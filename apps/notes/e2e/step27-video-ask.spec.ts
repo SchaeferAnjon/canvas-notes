@@ -1,12 +1,13 @@
 // 框一块问的问框（task-sta8n，方向 A 和旁支 A「就地展开」同一套样子，原型 /private/tmp/canvas-notes-webbar/proto.html#dir=a）：
 // 问框在视频下面、不挡视频；头上是框住那块的小图、「问框住的这一块」、「00:06 这一帧 ·」和默认勾上的「带上前后字幕」；
 // 四个建议（「讲解这一块」「换个说法讲」两颗固定，另两颗小活看字幕现想）；多行输入；谁来答 · 模型 · effort（看不了图的灰着写「看不了图」）；
-// 最底下「记进《…》▾」能换（开着的这篇、新建一篇、收件箱、只问不记），这个视频记住。回车后回答在问框里就地出来，
+// 最底下「剪藏到《…》▾」是这个网站配对的那篇（剪藏去处重新设计第 9 节：问 AI 记的和剪藏同一篇），点开是地址栏小牌那个菜单；没配对时第一问先问一次。回车后回答在问框里就地出来，
 // 写进那篇本身、插在光标处（2026-11-24 AI 对话记笔记开关：一问一个小标题 + AI 回答框，不再插老的讲解块）；
 // 接着问也记进去；「在 AI 标签里聊」把问答带去 AI 标签。esc：在答时停下，答完关掉。
 // 视频站是本机假的（e2e/fixtures/fake-video.ts，当成 YouTube），AI 是假的（CN_AI_FAKE）。
 import { expect, test, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
+import { pairWith } from './pair-web'
 import type { Server } from 'node:http'
 import { join } from 'node:path'
 import { launch, openNote, pane, rail, waitSaved } from './app'
@@ -64,16 +65,15 @@ async function videoBottom(page: Page): Promise<number> {
 
 const md = (vault: string) => readFileSync(join(vault, NOTE), 'utf8')
 
-/** 这个视频站记进这一篇（同「记到这篇」：剪藏去处规则 2026-11-25 起记下这一刻只照这个网站的去处走，中间开着的那篇不算） */
-const pickNote = (page: Page, path: string) => page.evaluate(([o, p]) => localStorage.setItem('cn.webTarget', JSON.stringify({ [o!]: p })), [base, path])
 
-test('问框：小图、带上前后字幕、四个建议、谁来答（看不了图的灰着）、多行输入、换记到哪；回车后回答在问框里出来、写进那篇本身；接着问接在后面；在 AI 标签里聊带过去', async () => {
+test('问框：小图、带上前后字幕、四个建议、谁来答（看不了图的灰着）、多行输入、剪藏到（同小牌的菜单）；回车后回答在问框里出来、写进那篇本身；接着问接在后面；在 AI 标签里聊带过去', async () => {
   test.setTimeout(120_000)
   const run = await launch({ [NOTE]: '# 看视频的笔记\n\n我先写的一句。\n' }, env())
   const { page, vault } = run
   try {
-    await pickNote(page, '看视频的笔记.md')
     await openNote(page, '看视频的笔记')
+    // 这篇和视频站配成一对（先开再配，网页不跟着跳到网站首页）
+    await pairWith(run, NOTE, `${base}/watch?v=${FAKE_VIDEO_ID}`)
     await pane(page).getByText('我先写的一句。').click()
     await page.keyboard.press('End')
     await openVideo(page)
@@ -117,17 +117,14 @@ test('问框：小图、带上前后字幕、四个建议、谁来答（看不�
     await ask.getByTestId('ai-effort').click()
     await page.getByRole('menu', { name: '想多久（effort）' }).getByRole('menuitemradio', { name: /Low/ }).click()
     await expect(ask.getByTestId('ai-effort')).toContainText('Low')
-    // 记到哪：四样，换收件箱再换回来
-    const dest = ask.getByRole('button', { name: /^记进/ })
-    await expect(dest).toContainText('记进《看视频的笔记》')
+    // 剪藏到：这个网站配对的那篇，点开是地址栏小牌那个菜单（那篇、换一篇…、新建笔记…、解除配对）
+    const dest = ask.getByRole('button', { name: /^剪藏到/ })
+    await expect(dest).toContainText('剪藏到《看视频的笔记》')
     await dest.click()
-    const dm = web(page).getByRole('menu', { name: '记到哪' })
-    await expect(dm.getByRole('menuitemradio')).toHaveText([/看视频的笔记.*开着的这篇/, /新建一篇.*用视频标题/, /收件箱/, /只问不记.*回答只在这张卡里/])
-    await dm.getByRole('menuitemradio', { name: /收件箱/ }).click()
-    await expect(dest).toContainText('记进《Linear transformations and matrices》')
+    const dm = page.getByRole('menu', { name: '剪藏到' })
+    await expect(dm.getByRole('menuitem')).toHaveText([/看视频的笔记/, '换一篇…', '新建笔记…', '解除配对'])
     await dest.click()
-    await dm.getByRole('menuitemradio', { name: /开着的这篇/ }).click()
-    await expect(dest).toContainText('记进《看视频的笔记》')
+    await expect(dm).toHaveCount(0)
     // 多行：⇧↵ 换行，框跟着长高
     await input.click()
     const h1 = (await input.boundingBox())!.height
@@ -199,7 +196,7 @@ test('问框：小图、带上前后字幕、四个建议、谁来答（看不�
   }
 })
 
-test('问框：esc 在答时停下（这一问不记），答完关掉；只问不记不写进文档；重框用视频那一行的「框一块问」', async () => {
+test('问框：没配对时第一问先问剪藏到哪，取消了这一问只答不记；配了以后 esc 在答时停下（这一问不记），答完关掉；重框用视频那一行的「框一块问」', async () => {
   test.setTimeout(120_000)
   const run = await launch({ [NOTE]: '# 看视频的笔记\n\n我先写的一句。\n' }, { ...env(), CN_AI_FAKE_ASK_MS: '2500' })
   const { page, vault } = run
@@ -211,7 +208,23 @@ test('问框：esc 在答时停下（这一问不记），答完关掉；只问�
     await pane(page).getByText('我先写的一句。').click()
     await box(page)
     const ask = askCard(page)
-    // 空着回车就是「讲解这一块」；在答时（焦点在视频上）按 esc：停下，文档里不多东西
+    // 没配对：底行写「剪藏到…」；第一问发出去以前在底行上问一次（中间开着文档：小菜单），取消了照样答、不记
+    await expect(ask.getByRole('button', { name: '剪藏到…' })).toBeVisible()
+    await ask.getByRole('textbox', { name: '想问什么' }).press('Enter')
+    await expect(page.getByTestId('clip-ask')).toBeVisible()
+    await page.getByTestId('clip-ask').press('Escape')
+    await expect(page.getByTestId('clip-ask')).toHaveCount(0)
+    await expect(ask.getByTestId('ak-answer')).toContainText('框里是 i 帽', { timeout: 15_000 })
+    await expect(ask).toContainText('没记进笔记（只问不记）')
+    await page.waitForTimeout(800)
+    expect(md(vault)).not.toContain('[!ai]')
+    await page.keyboard.press('Escape')
+    await expect(ask).toHaveCount(0)
+
+    // 配了以后：空着回车就是「讲解这一块」；在答时（焦点在视频上）按 esc：停下，文档里不多东西
+    await pairWith(run, NOTE, `${base}/watch?v=${FAKE_VIDEO_ID}`)
+    await pane(page).getByText('我先写的一句。').click()
+    await box(page)
     await ask.getByRole('textbox', { name: '想问什么' }).press('Enter')
     await expect(ask).toContainText('你问：讲解这一块')
     await expect(ask.getByTestId('ak-wait')).toBeVisible()
@@ -222,25 +235,8 @@ test('问框：esc 在答时停下（这一问不记），答完关掉；只问�
     expect(md(vault)).not.toContain('moment-ask')
     expect(md(vault)).not.toContain('[!ai]')
 
-    // 只问不记：回答只在问框里，文档不动；记住这个视频选的
     await pane(page).getByText('我先写的一句。').click()
     await box(page)
-    await ask.getByRole('button', { name: /^记进/ }).click()
-    await web(page).getByRole('menu', { name: '记到哪' }).getByRole('menuitemradio', { name: /只问不记/ }).click()
-    await expect(ask.getByRole('button', { name: /只问不记/ })).toBeVisible()
-    await ask.getByRole('button', { name: '讲解这一块', exact: true }).click()
-    await expect(ask.getByTestId('ak-answer')).toContainText('框里是 i 帽', { timeout: 15_000 })
-    await expect(ask).toContainText('没记进笔记（只问不记）')
-    await page.waitForTimeout(800)
-    expect(md(vault)).not.toContain('moment-ask')
-    expect(md(vault)).not.toContain('[!ai]')
-    // 答完 esc：关掉问框
-    await page.keyboard.press('Escape')
-    await expect(ask).toHaveCount(0)
-    // 这个视频记住了「只问不记」
-    await pane(page).getByText('我先写的一句。').click()
-    await box(page)
-    await expect(ask.getByRole('button', { name: /只问不记/ })).toBeVisible()
     // 重框：问框上没有那颗了（2026-11-25 拿掉，和「框一块问」重复），用视频那一行的「框一块问」，问框收起、拖框重新开始
     await expect(ask.getByRole('button', { name: '重框' })).toHaveCount(0)
     await web(page).getByRole('region', { name: '视频条' }).getByRole('button', { name: '框一块问' }).click()

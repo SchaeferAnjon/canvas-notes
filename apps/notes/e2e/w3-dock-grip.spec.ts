@@ -7,10 +7,9 @@
  * CN_SHOT_DIR 给了时最后一条拍交付截图（天青、深湖，栏在右、在左），CN_SHOT_TAG 是文件名前缀（before / after）。
  */
 import { _electron as electron, expect, test, type Locator, type Page } from '@playwright/test'
-import { rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import electronPath from 'electron'
-import { launch, openAi, rail } from './app'
+import { launch, openAi, rail, rmRoot } from './app'
 
 const files = { '周记/2026-W47.md': '# 2026-W47\n\n## 这周读线代\n\n第三讲。\n\n## 下周\n\n复习。\n' }
 
@@ -113,7 +112,7 @@ test('只开 AI：把手在 ⋯ 左边、提示照旧；按住把手拖到左边
       await app2.close()
     }
   } finally {
-    rmSync(root, { recursive: true, force: true })
+    rmRoot(root)
   }
 })
 

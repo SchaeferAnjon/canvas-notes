@@ -4,11 +4,11 @@
  * 网页里的点和打字都是发给那个网页的真的鼠标、键盘事件（sendInputEvent）。
  */
 import { expect, test, type Page } from '@playwright/test'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { launch, rail, type Running, starItem, webMore } from './app'
+import { launch, rail, type Running, starItem, webMore, rmRoot } from './app'
 
 const BUNDLED = join(__dirname, '../resources/bookmarkkeeper')
 const SHOTS = process.env.CN_SHOTS_DIR
@@ -229,7 +229,7 @@ test('新网页标签就是 BookmarkKeeper 的新标签页：别的 Mac 的快�
     await expect.poll(() => (JSON.parse(readFileSync(join(userData, 'web', 'bookmarks.json'), 'utf8')) as { url: string }[]).some((b) => b.url === `${base}/${encodeURIComponent('黑沙滩')}`)).toBe(true)
   } finally {
     await run.close()
-    rmSync(root, { recursive: true, force: true })
+    rmRoot(root)
   }
 })
 
@@ -270,7 +270,7 @@ test('新标签页的搜索只搜快捷书签（含分组里的）：快捷书�
     await shot(page, 'bk-search-manager-light')
   } finally {
     await run.close()
-    rmSync(root, { recursive: true, force: true })
+    rmRoot(root)
   }
 })
 
@@ -300,7 +300,7 @@ test('iCloud 容器不在（iCloud 云盘没开、没装 BookmarkKeeper App）�
     expect(existsSync(join(root, '没有这个容器'))).toBe(false)
   } finally {
     await run.close()
-    rmSync(root, { recursive: true, force: true })
+    rmRoot(root)
   }
 })
 
@@ -339,6 +339,6 @@ test('整理书签页：失效链接检测找出 404；AI 整理（OpenAI 兼容
     await expect(web(page).getByText(/AI 整理/).first()).toBeVisible()
   } finally {
     await run.close()
-    rmSync(root, { recursive: true, force: true })
+    rmRoot(root)
   }
 })

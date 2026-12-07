@@ -3,11 +3,11 @@
 // 右栏「笔记」：顶上搜、N 轮 · N 问，最近一轮展开、旧的收成一行；以前格式的笔记照旧显示，同一处再问时整段换成新格式；我的疑惑是原话。
 import { _electron as electron, expect, test, type Locator, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import electronPath from 'electron'
 import type { ReadingState } from '../src/shared/reading'
-import { launch, leftView, rail, tabOn } from './app'
+import { launch, leftView, rail, tabOn, rmRoot } from './app'
 import { LECTURE } from './fixtures/pdf'
 
 const PDF = '课程/线代/第3讲.pdf'
@@ -419,6 +419,6 @@ test('以前格式的笔记照旧读得回来、照旧显示（我的疑惑、�
     expect(md.endsWith('## 我自己记的\n\n考试要考。\n')).toBe(true)
   } finally {
     await app.close()
-    rmSync(root, { recursive: true, force: true })
+    rmRoot(root)
   }
 })

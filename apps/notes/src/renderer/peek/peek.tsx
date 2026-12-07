@@ -6,9 +6,10 @@
  *   链到某几行、某个标题、某个块的滚到那里，那几行左边一道强调色竖线 + 淡底（同 ⌘点打开时闪的那道）。
  *   白板卡弹那块白板（列和卡）转到那张卡；PDF 页码弹那一页（框画出来）；网页弹网址和那几个字；库里没有的照实说。
  * - 弹出来以后一直留着（⌘预览常驻）：松开 ⌘、鼠标移开都不收，点浮窗外面、Esc（收最上面一层）、按着 ⌘ 停到另一个链接上（换成那一篇）才收；
- *   浮窗里能滚、能点链接（点一下出预览卡、⌘点打开，和别处一样）；浮窗里的链接再 ⌘ 悬停套一层（最多 MAX_DEPTH 层）。
+ *   浮窗里能滚、能点链接（点一下在上面再套一层、⌘点打开，和别处一样）；浮窗里的链接再 ⌘ 悬停也套一层（最多 MAX_DEPTH 层）。
+ * - 左键点链接（cite.tsx 的点法）弹的也是这个浮窗（clickPeek）：链接点开和悬停同一套预览，同一个链接上再点一下收起。
  * - 快：按下 ⌘（或按着 ⌘ 移到链接上）就去认、去读，文件列表用记着的那份（files/store.ts 的 listFiles），整篇读好一次画出来。
- * - 认链接、开法全用 cite.tsx 的（findCite / pageCite / openCite）：点一下出预览卡、⌘点打开、⇧⌘点开在后面照旧，⌘ 悬停弹出后再 ⌘点 = 打开。
+ * - 认链接、开法全用 cite.tsx 的（findCite / pageCite / openCite）：点一下出预览、⌘点打开、⇧⌘点开在后面照旧，⌘ 悬停弹出后再 ⌘点 = 打开。
  * - 哪里的链接都认：AI 回答、旁支、讲解卡、白板卡里的 a.cite；读 PDF 的「第 N 页」；文档编辑器和只读文档（梦游对照、浮窗自己）里的
  *   .cm-wikilink / .cm-link；别处标了 data-peek-href / data-peek-wiki 的（数据库格子、读 PDF 笔记里的双链）。
  * 开着的那篇用编辑器里的字；几千行的也不卡：浮窗里是 CodeMirror，只画看得见的那一截。
@@ -19,6 +20,7 @@ import { anchorLines, type CiteAnchor, pageLinkOf, splitDoc, unitId } from '@cn/
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { EditorState, type Extension, Facet, Prec, RangeSetBuilder } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
+import { headingScroll } from '../heading-jump'
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { Root } from 'react-dom/client'
@@ -28,7 +30,8 @@ import { t } from '../../shared/i18n'
 import { titleOf } from '../../shared/layout'
 import { parseFragment } from '../../shared/web-link'
 import { blockGaps } from '../block-gaps'
-import { type BranchFiles, citeClicks, findCite, type Found, hideCiteCard, openCite, pageCite, pageOfOpenPdf } from '../cite'
+import { type BranchFiles, citeClicks, findCite, type Found, openCite, pageCite, pageOfOpenPdf, setClickPreview } from '../cite'
+import { citeAuto } from '../cite-names'
 import { app } from '../ctx/actions'
 import { linkAt } from '../ctx/editor-menu'
 import { usePdfPage, usePdfQuote } from '../doc-board/pdf-page'
@@ -175,7 +178,7 @@ let token = 0
 const under = () => (px < 0 ? null : document.elementFromPoint(px, py))
 /** n 在第几层浮窗里（最里面那层），不在浮窗里是 -1 */
 const depthOf = (n: Node | null) => layers.findLastIndex((l) => !!n && l.el.contains(n))
-/** 预览卡、链接卡（浮窗里点出来的）：点在它上面不收浮窗 */
+/** 链接卡（浮窗里指着 [字](网址) 出的）：点在它上面不收浮窗 */
 const onCard = (n: Element | null) => !!n?.closest?.('.lk-card-host')
 
 /** 从第 i 层起都收掉 */
@@ -186,7 +189,7 @@ function closeFrom(i: number) {
   }
 }
 
-/** 浮窗里 ⌘点打开了：先藏起来，等开好（预览卡那边还要读那个链接）再拆 */
+/** 浮窗里 ⌘点打开了：先藏起来，等开好（cite.tsx 那边还要读那个链接）再拆 */
 function closeSoon() {
   cancelOpen()
   const gone = layers.splice(0)
@@ -225,7 +228,10 @@ type Loaded = { found: Found; text: string | null }
 
 /** 认出是什么，是笔记的连字一起读好（浮窗一画出来就是整篇，不再空一下） */
 async function load(link: Link): Promise<Loaded> {
-  const found = await link.resolve()
+  return readFound(await link.resolve())
+}
+
+async function readFound(found: Found): Promise<Loaded> {
   stamp('resolved')
   const md = 'path' in found && /\.md$/i.test(found.path)
   // 读不出来（刚删了）：头上照样写是哪篇，正文空着
@@ -240,8 +246,12 @@ function show(link: Link, parent: number, got: Loaded) {
   if (!meta || !link.el.isConnected) return
   const at = under()
   if (!at || !link.el.contains(at)) return
+  mount(link.el, link.key, parent, got, link.label, press)
+}
+
+/** 在第 parent 层上面挂一层浮窗，贴着 src；press：⌘ 悬停时是这一次按 ⌘ 的编号，左键点开的是 -1（按 ⌘S 这种键时不收） */
+function mount(src: HTMLElement, key: string, parent: number, got: Loaded, label: string, pressed: number) {
   closeFrom(parent + 1)
-  hideCiteCard()
   hideLinkCard()
   const el = document.createElement('div')
   el.className = 'pk'
@@ -249,13 +259,33 @@ function show(link: Link, parent: number, got: Loaded) {
   el.style.zIndex = String(990 + layers.length)
   document.body.appendChild(el)
   const root = guardedRoot(el, 'peek')
-  const layer = { el, root, src: link.el, key: link.key, press }
+  const layer: Layer = { el, root, src, key, press: pressed }
   layers.push(layer)
-  flushSync(() => root.render(<Peek c={got.found} text={got.text} label={link.label} />))
+  // 软件按名字认的链接（AI 回答里没写成链接的名字）：多一行为什么认、「不是这篇」（cite-names.tsx，左键点和 ⌘ 悬停一样）
+  const auto = citeAuto(src, () => closeFrom(layers.indexOf(layer)))
+  flushSync(() => root.render(<Peek c={got.found} text={got.text} label={label} auto={auto} />))
   stamp('head')
   placeLayer(layer)
   requestAnimationFrame(() => stamp('shown'))
 }
+
+/**
+ * 左键点一个链接（cite.tsx 的点法：AI 回答、白板卡、梦游对照、浮窗里……）：弹出的和 ⌘ 悬停是同一个浮窗（链接点开和悬停同一套预览，
+ * 2026-11-26 用户：「鼠标左键这里和悬停预览用同一套吧」）。同一个链接上再点一下收起；点在浮窗里的链接上是在它上面再套一层
+ */
+function clickPeek(src: HTMLElement, found: Found, label: string) {
+  const parent = depthOf(src)
+  const next = layers[parent + 1]
+  if (next?.src === src) return closeFrom(parent + 1)
+  if (parent + 1 >= MAX_DEPTH) return
+  cancelOpen()
+  const my = token
+  startTimes()
+  void readFound(found).then((got) => my === token && src.isConnected && mount(src, 'c' + idOf(src), parent, got, label, -1))
+}
+
+/** 左键点开的那层还开着：点的是不是它的链接（同一个链接上再点一下是收起，按下时先别收）；⌘ 悬停弹的照旧按下就收 */
+const isSrc = (n: Element | null) => !!n && layers.some((l) => l.press === -1 && l.src.contains(n))
 
 /** 贴着它的链接放；右栏「相关」那种整栏都是条目的：浮窗放在那一栏左边，顶和这一条对齐（设计页 44 1.4），不盖住别的条目 */
 function placeLayer(l: Layer) {
@@ -335,6 +365,7 @@ const MODS = new Set(['Meta', 'Control', 'Shift', 'Alt'])
  * 松开 ⌘、鼠标移开都不收；点浮窗外面、按 Esc、按着 ⌘ 停到另一个链接上（换成那一篇）才收。
  */
 export function installPeek() {
+  setClickPreview({ show: clickPeek, hide: () => closeFrom(0) })
   // 文件列表先列好记着：第一次 ⌘ 悬停也不用等主进程走一遍整个库（还没打开库时列不出来，用到时再列）
   requestIdleCallback(() => void listFiles().catch(() => {}), { timeout: 3000 })
   window.addEventListener(
@@ -366,7 +397,7 @@ export function installPeek() {
         // 按键可能换了标签、关了那一篇：链接没了的收掉
         return followSoon()
       }
-      // esc 收最上面一层；浮窗里点出来的预览卡、链接卡开着时先收卡（它们自己接）
+      // esc 收最上面一层；浮窗里出的链接卡开着时先收卡（它们自己接）
       if (!layers.length || document.querySelector('.lk-card-host:not([hidden])')) return
       e.preventDefault()
       e.stopPropagation()
@@ -382,13 +413,13 @@ export function installPeek() {
     true,
   )
   window.addEventListener('blur', () => setMeta(false))
-  // 点浮窗外面（空白处、别的地方）：都收；点在第 i 层里：它上面那几层收；点在浮窗里点出来的预览卡上不算。按下了就不再弹（⌘点是要打开，不是看）
+  // 点浮窗外面（空白处、别的地方）：都收；点在第 i 层里：它上面那几层收；点在链接卡上、点在左键点开它的那个链接上（再点一下是收起，click 时管）不算。按下了就不再弹（⌘点是要打开，不是看）
   window.addEventListener(
     'pointerdown',
     (e) => {
       cancelOpen()
       const at = e.target as Element
-      if (layers.length && !onCard(at)) closeFrom(depthOf(at) + 1)
+      if (layers.length && !onCard(at) && !isSrc(at)) closeFrom(depthOf(at) + 1)
     },
     true,
   )
@@ -509,7 +540,8 @@ function hideTitle(text: string): Extension {
 function DocView(props: { path: string; text: string; anchor?: CiteAnchor; range?: { from: number; to: number } | null; branch?: () => BranchFiles }) {
   const { path, text, anchor } = props
   const host = useRef<HTMLDivElement>(null)
-  const range = useMemo(() => props.range ?? (anchor ? anchorLines(text, anchor) : null), [text, anchor, props.range])
+  // 链到一个标题的框整节，到下一个同级标题前（2026-11-27 用户看对比图选的）；节比浮窗长时标题停在浮窗顶上，往下滚着看，底条一直框到节末
+  const range = useMemo(() => props.range ?? (anchor ? anchorLines(text, anchor, { section: true }) : null), [text, anchor, props.range])
   useEffect(() => {
     const ext: Extension[] = [
       citeClicks(path, props.branch),
@@ -535,8 +567,9 @@ function DocView(props: { path: string; text: string; anchor?: CiteAnchor; range
     view.dom.classList.toggle('cn-meta', meta)
     if (range) {
       const line = view.state.doc.line(Math.max(1, Math.min(range.from, view.state.doc.lines)))
+      // 标题：和点开以后同一个滚法（heading-jump.ts），停在最上方；几行、一段滚到当中
       const head = !!anchor && 'heading' in anchor
-      view.dispatch({ effects: EditorView.scrollIntoView(line.from, { y: head ? 'start' : 'center', yMargin: 16 }) })
+      view.dispatch({ effects: head ? headingScroll(line.from) : EditorView.scrollIntoView(line.from, { y: 'center', yMargin: 16 }) })
     }
     return () => view.destroy()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -664,7 +697,7 @@ function Body({ children }: { children: ReactNode }) {
   )
 }
 
-function Peek({ c, text, label }: { c: Found; text: string | null; label: string }) {
+function Peek({ c, text, label, auto }: { c: Found; text: string | null; label: string; auto?: ReactNode }) {
   let icon: CodiconName = 'file'
   let title = label
   let sub = ''
@@ -762,8 +795,8 @@ function Peek({ c, text, label }: { c: Found; text: string | null; label: string
         {c.kind === 'web' ? <Favicon url={c.url} size={14} /> : <Codicon name={icon} size={14} />}
         <b className="pk-t">{title || label}</b>
         <span className="pk-sub">
-          {sub}
-          {at && ' · '}
+          <span className="f">{sub}</span>
+          {at && <span className="pk-sep">{' · '}</span>}
           {at && <span className="at">{at}</span>}
         </span>
         {canOpen && (
@@ -772,6 +805,7 @@ function Peek({ c, text, label }: { c: Found; text: string | null; label: string
           </button>
         )}
       </div>
+      {auto}
       {body && <Body>{body}</Body>}
     </div>
   )

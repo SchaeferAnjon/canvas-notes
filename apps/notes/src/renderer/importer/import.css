@@ -36,6 +36,18 @@
 .imp-note.imp-now {
   color: var(--t2);
 }
+/* ② 选文件夹下面「☁ 8个文件未下载 · 234 KB · 导入时下载」「⊘ 不导入：.git、.obsidian」：图标 14 + 一行名词，细的在悬停提示里 */
+.imp-note.imp-tag {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  max-width: 100%;
+}
+.imp-note.imp-tag > svg {
+  flex: none;
+  color: var(--t3);
+}
 /* ② 选文件夹：文件夹多、下面说明多时只让文件夹列表自己滚，说明一直露着（不出两层滚动条） */
 .imp-body.imp-pick {
   display: flex;

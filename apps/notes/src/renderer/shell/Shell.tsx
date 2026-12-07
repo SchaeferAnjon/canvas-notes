@@ -62,9 +62,20 @@ const LEFT_DRAG = 'application/x-cn-left'
  * 一条图标栏：只放图标，悬停才出名字；亮着的那个再点一下 = 收起那一侧。
  * 窗口矮、一列放不下时，能收的格子（fold）从最后往前收进一格「⋯」，点开是这几格的菜单（方案 v2 分类与入口 A2 第 3 条）；
  * 「待办」「书桌」不收（2026-11-22 用户看图定「用旧做法」）。收几格每次尺寸变了都直接算（bar-fold.ts，task-2okp6）。
- * 拖着排、从树里拖文件夹上来时（task-wniqx，原型 proto-pin-folder.html）：落点一道强调色线，栏右边一句「松手：挪到这里」/「松手：放到左边」
+ * 拖着排、从树里拖文件夹上来时（task-wniqx，原型 proto-pin-folder.html）：落点一道强调色线；从树里拖文件夹上来时栏右边再一句「松手：放到左边」
+ * （拖着排时那句「松手：挪到这里」2026-11-27 用户定拿掉，只留线）
  */
-export function ActivityBar(props: { side: 'left' | 'right'; label: string; groups: BarItem[][]; bottom?: React.ReactNode; accept?: BarDrop }) {
+export function ActivityBar(props: {
+  side: 'left' | 'right'
+  label: string
+  groups: BarItem[][]
+  bottom?: React.ReactNode
+  accept?: BarDrop
+  /** 右键栏上（格子或空处）：at 是右键点着的那一格（空处是 null），anchor 是弹菜单贴的那一格（右侧图标栏「显示哪几格」，2026-11-27） */
+  onMenu?(at: string | null, anchor: HTMLElement): void
+  /** 右键菜单开着时对着的那一格：画一圈，看得出菜单在说哪一格 */
+  menuOn?: string | null
+}) {
   const t = useT()
   const tipSide = props.side === 'left' ? 'right' : 'left'
   const nav = useRef<HTMLElement>(null)
@@ -143,7 +154,7 @@ export function ActivityBar(props: { side: 'left' | 'right'; label: string; grou
       const g = props.groups.find((x) => x.some((it) => it.drag?.key === dragKey.current))
       if (!g) return null
       keys = g.filter((it) => it.drag && !hide.has(it.id)).map((it) => [it.id, it.drag!.key] as const)
-      text = t('松手：挪到这里')
+      text = ''
     } else if (props.accept && types.includes(props.accept.type) && props.accept.ok()) {
       keys = props.accept.cells.filter((id) => !hide.has(id)).map((id) => [id, id] as const)
       after = props.accept.after
@@ -164,6 +175,18 @@ export function ActivityBar(props: { side: 'left' | 'right'; label: string; grou
       ref={nav}
       className={'abar ' + props.side + (slot ? ' accept' : '')}
       aria-label={props.label}
+      onContextMenu={
+        props.onMenu &&
+        ((e) => {
+          const cell = (e.target as HTMLElement).closest<HTMLElement>('[data-bar-id]')
+          // 格子自己有右键菜单的（左边摘出来的文件夹）照旧；栏底下别的按钮（AI 圆钮）不算
+          if (e.defaultPrevented || (!cell && (e.target as HTMLElement).closest('button'))) return
+          e.preventDefault()
+          const first = nav.current?.querySelector<HTMLElement>('[data-bar-id]')
+          const anchor = cell ?? first
+          if (anchor) props.onMenu!(cell?.dataset.barId ?? null, anchor)
+        })
+      }
       onDragOver={(e) => {
         const at = slotAt(e)
         if (!at) return slot && setSlot(null)
@@ -189,9 +212,12 @@ export function ActivityBar(props: { side: 'left' | 'right'; label: string; grou
         createPortal(
           <>
             <i className="ab-drop-line" data-testid="bar-drop-line" style={{ left: navRect.left + 8, width: navRect.width - 16, top: slot.y - 1 }} />
-            <div className="ab-drop-say" data-testid="bar-drop-say" style={{ left: navRect.right + 8, top: slot.y - 10 }}>
-              {slot.text}
-            </div>
+            {/* 说的那句在栏朝里的一侧：左栏在右边，右侧图标栏在左边 */}
+            {slot.text && (
+              <div className="ab-drop-say" data-testid="bar-drop-say" style={props.side === 'left' ? { left: navRect.right + 8, top: slot.y - 10 } : { right: window.innerWidth - navRect.left + 8, top: slot.y - 10 }}>
+                {slot.text}
+              </div>
+            )}
           </>,
           document.body,
         )}
@@ -201,7 +227,7 @@ export function ActivityBar(props: { side: 'left' | 'right'; label: string; grou
             {g.map((it) => (
               <button
                 key={it.id}
-                className={'ab' + (it.on ? ' on' : '') + (it.dim ? ' dim' : '') + (slot && it.drag && it.drag.key === dragKey.current ? ' dragging' : '')}
+                className={'ab' + (it.on ? ' on' : '') + (it.dim ? ' dim' : '') + (slot && it.drag && it.drag.key === dragKey.current ? ' dragging' : '') + (props.menuOn === it.id ? ' menu-on' : '')}
                 aria-label={it.label}
                 aria-pressed={it.on}
                 data-tip={it.tip ?? it.label}
@@ -416,6 +442,8 @@ export function Tooltips() {
     let timer = 0
     let lastHide = 0
     let cur: Element | null = null
+    /** 拖着东西时（图标栏拖着排、拖标签）不出悬停提示：落点那句「松手：…」已经在说话（偏好「一次只出一个悬停提示」） */
+    let dragging = false
     const hide = () => {
       window.clearTimeout(timer)
       if (cur) lastHide = Date.now()
@@ -423,6 +451,7 @@ export function Tooltips() {
       setTip(null)
     }
     const over = (e: MouseEvent) => {
+      if (dragging) return
       const el = (e.target as Element | null)?.closest?.('[data-tip]')
       if (el === cur) return
       // 图标栏上正说着「为什么变淡」的那格：不再叠一个悬停提示
@@ -440,12 +469,20 @@ export function Tooltips() {
         setTip({ text: el.getAttribute('data-tip')!, key: el.getAttribute('data-key') ?? undefined, cls: el.getAttribute('data-tip-class') ?? undefined, x, y, side, el })
       }, delay)
     }
+    const dragOn = () => ((dragging = true), hide())
+    const dragOff = () => (dragging = false)
     document.addEventListener('mouseover', over)
     document.addEventListener('mousedown', hide, true)
+    document.addEventListener('dragstart', dragOn, true)
+    document.addEventListener('dragend', dragOff, true)
+    document.addEventListener('drop', dragOff, true)
     window.addEventListener('blur', hide)
     return () => {
       document.removeEventListener('mouseover', over)
       document.removeEventListener('mousedown', hide, true)
+      document.removeEventListener('dragstart', dragOn, true)
+      document.removeEventListener('dragend', dragOff, true)
+      document.removeEventListener('drop', dragOff, true)
       window.removeEventListener('blur', hide)
       window.clearTimeout(timer)
     }

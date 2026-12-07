@@ -39,7 +39,10 @@ function prepare(vault: string) {
 const hashOf = (vault: string) => execFileSync('git', ['-C', vault, 'log', '-1', '--format=%h', `--grep=${SUBJECT}`], { encoding: 'utf8' }).trim()
 
 const chat = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
-const card = (page: Page) => page.getByRole('dialog', { name: '引用' })
+/** 点一下出的预览：和 ⌘ 悬停同一个浮窗（peek/peek.tsx，2026-11-26 链接点开和悬停同一套预览），最上面那层 */
+const card = (page: Page) => page.locator('.pk').last()
+/** 以前卡右上角写的是哪种，现在浮窗按种类挂 k-… 的类（图标跟着换） */
+const KIND: Record<string, string> = { 笔记: 'note', PDF: 'pdf', 网页: 'web', 白板卡: 'board', 数据库: 'row', 待办: 'todo', 历史: 'commit' }
 const tabs = (page: Page) => page.getByTestId('tab-list').locator(':scope > .tab')
 const toast = (page: Page) => page.getByTestId('toast')
 const pdfPane = (page: Page) => page.locator('.pdfpane:not([hidden])')
@@ -56,12 +59,12 @@ async function ask(run: Running): Promise<Locator> {
   return msg
 }
 
-/** 点一下出卡：卡右上角写是哪种；不开标签 */
+/** 点一下出预览：按是哪种画；不开标签 */
 async function cardOf(page: Page, link: Locator, kind: string) {
   const n = await tabs(page).count()
   await link.click()
   await expect(card(page)).toBeVisible()
-  await expect(card(page).locator('.top .kind')).toHaveText(kind)
+  await expect(card(page).locator('.pk-in')).toHaveClass(new RegExp(`\\bk-${KIND[kind]}\\b`))
   expect(await tabs(page).count()).toBe(n)
   return card(page)
 }
@@ -87,26 +90,26 @@ test('笔记几行、PDF 某页某块、网页某一段：卡上写是哪种；�
     // 笔记：右上角「笔记」，那两行
     const note = msg.locator('a.cite', { hasText: '小论文计划里排' })
     const c1 = await cardOf(page, note, '笔记')
-    await expect(c1.locator('.u')).toHaveText('课程 · 第42–43行')
-    await expect(c1.locator('.ex p')).toHaveText(['SAGE 排第 2 篇，编号 J52。', '作者和 C72 重叠（Chenpei Xie）。'])
+    await expect(c1.locator('.pk-sub')).toHaveText('课程 · 第42–43行')
+    await expect(c1.locator('.cm-line.pk-hit')).toHaveText(['SAGE 排第 2 篇，编号 J52。', '作者和 C72 重叠（Chenpei Xie）。'])
     await behind(page, note, /《小论文计划》开在后面的标签里了/)
 
     // PDF 页码小牌：先出卡，不翻
     const pg = msg.locator('a.pg.cite', { hasText: '第 4 页' })
     const c2 = await cardOf(page, pg, 'PDF')
-    await expect(c2.locator('.top b')).toHaveText('第3讲.pdf')
-    await expect(c2.locator('.u')).toHaveText('课程/线代 · 第4页')
-    // 那页的缩略图画出来了，框在缩略图里面
-    const img = c2.getByTestId('cite-thumb').locator('img')
+    await expect(c2.locator('.pk-t')).toHaveText('第3讲.pdf')
+    await expect(c2.locator('.pk-sub')).toHaveText('课程/线代 · 第4页')
+    // 那一页画出来了，框在那一页里面
+    const img = c2.getByTestId('peek-pdf').locator('img')
     await expect(img).toBeVisible({ timeout: 15_000 })
     await expect.poll(() => img.evaluate((e: HTMLImageElement) => e.naturalWidth)).toBeGreaterThan(300)
-    const box = c2.getByTestId('cite-thumb').locator('.box')
+    const box = c2.getByTestId('peek-pdf-box')
     await expect(box).toBeVisible()
-    const tb = (await c2.getByTestId('cite-thumb').boundingBox())!
+    const tb = (await img.boundingBox())!
     const bb = (await box.boundingBox())!
     expect(bb.y).toBeGreaterThanOrEqual(tb.y - 1)
     expect(bb.y + bb.height).toBeLessThanOrEqual(tb.y + tb.height + 1)
-    await expect(c2.locator('.acts button')).toHaveText(['翻到这页 ⌘点', '新标签打开 ⇧⌘点', '拷贝'])
+    await expect(c2.locator('.pk-head button')).toHaveText(['翻到这页 ⌘点'])
     await expect(tabOn(page)).toHaveText('随手')
     // ⌘点：翻到第 4 页，框闪
     await page.keyboard.press('Escape')
@@ -118,14 +121,14 @@ test('笔记几行、PDF 某页某块、网页某一段：卡上写是哪种；�
     // 网页：右上角「网页」，网址和那几个字
     const web = msg.locator('a.cite', { hasText: '注意力那段' })
     const c3 = await cardOf(page, web, '网页')
-    await expect(c3.locator('.u')).toHaveText('example.com/attn.html')
-    await expect(c3.locator('.ex p')).toHaveText(['注意力'])
+    await expect(c3.locator('.pk-sub')).toHaveText('example.com/attn.html')
+    await expect(c3.getByTestId('peek-web').locator('.q')).toHaveText('注意力')
   } finally {
     await run.close()
   }
 })
 
-test('白板卡、数据库一行、待办一条：卡上画那张卡 / 表头前四列 / 勾选框（能直接勾、⌘Z 撤回）；⌘点开白板转到那张卡外圈亮、右栏开这一行、待办那一行闪；⇧⌘点开在后面', async () => {
+test('白板卡、数据库一行、待办一条：浮窗画那块白板 / 那一篇 / 待办那一行亮着；⌘点开白板转到那张卡外圈亮、右栏开这一行、待办那一行闪；⇧⌘点开在后面', async () => {
   const run = await launch(FILES, { CN_AI_FAKE: '1' }, prepare)
   const { page, vault } = run
   const read = (p: string) => readFileSync(join(vault, p), 'utf8')
@@ -135,11 +138,12 @@ test('白板卡、数据库一行、待办一条：卡上画那张卡 / 表头�
     // ---- 白板卡：卡里画那张卡本身
     const bl = msg.locator('a.cite', { hasText: 'LOSO 那张卡' })
     const c1 = await cardOf(page, bl, '白板卡')
-    await expect(c1.locator('.top b')).toHaveText('读论文白板')
-    await expect(c1.locator('.u')).toHaveText('课程 · 白板里的一张卡')
-    await expect(c1.getByTestId('cite-board-card').locator('b')).toHaveText('LOSO 评估')
-    await expect(c1.getByTestId('cite-board-card').locator('p')).toHaveText(['随机划分 91.8%，留一被试 80.6%：差 11 个点。'])
-    await expect(c1.locator('.acts button').first()).toHaveText('打开白板 ⌘点')
+    await expect(c1.locator('.pk-t')).toHaveText('读论文白板')
+    await expect(c1.locator('.pk-sub')).toHaveText('课程 · 白板里的一张卡')
+    // 画那块白板，那张卡亮着
+    await expect(c1.getByTestId('peek-board').locator('.pk-card.hit')).toContainText('LOSO 评估')
+    await expect(c1.getByTestId('peek-board').locator('.pk-card.hit')).toContainText('随机划分 91.8%，留一被试 80.6%：差 11 个点。')
+    await expect(c1.locator('.pk-head button')).toHaveText(['打开白板 ⌘点'])
     // ⇧⌘点：开在后面；切过去时是白板看法、那张卡外圈亮一下
     await behind(page, bl, /《读论文白板》开在后面的标签里了/)
     await tabs(page).filter({ hasText: '读论文白板' }).click()
@@ -164,10 +168,11 @@ test('白板卡、数据库一行、待办一条：卡上画那张卡 / 表头�
     // ---- 数据库一行：表头前四列（第五列不上卡）
     const rl = msg.locator('a.cite', { hasText: 'SAGE 那一行' })
     const c2 = await cardOf(page, rl, '数据库')
-    await expect(c2.locator('.top b')).toHaveText('SAGE')
-    await expect(c2.locator('.u')).toHaveText('文献库 · 一行')
-    await expect(c2.getByTestId('cite-row').locator('span')).toHaveText(['状态', '在读', '年份', '2025', '和 C72', '同一组作者', '页数', '14'])
-    await expect(c2.locator('.acts button').first()).toHaveText('打开这一行 ⌘点')
+    await expect(c2.locator('.pk-t')).toHaveText('SAGE')
+    await expect(c2.locator('.pk-sub')).toHaveText('文献库 · 一行')
+    // 整篇照文档画（以前卡上列的表头前四列不再单列）
+    await expect(c2.getByTestId('peek-doc')).toContainText('图神经网络，和 C72 同一组作者。')
+    await expect(c2.locator('.pk-head button')).toHaveText(['打开 ⌘点'])
     await behind(page, rl, /《SAGE》开在后面的标签里了/)
     // ⌘点：和数据库里点一行一样，右栏「记录」开这一行
     await rl.click({ modifiers: ['Meta'] })
@@ -176,21 +181,13 @@ test('白板卡、数据库一行、待办一条：卡上画那张卡 / 表头�
     await expect(tabOn(page)).toHaveText('随手')
     await openAi(page)
 
-    // ---- 待办一条：勾选框 + 那一条 + 日子；卡上直接勾，文件里那一行勾上，底栏能撤回，⌘Z 也撤回
+    // ---- 待办一条：整篇待办，那一条亮着（以前卡上能直接勾，2026-11-26 起和 ⌘ 悬停同一个浮窗，只读）
     const tl = msg.locator('a.cite', { hasText: '周五前读完 SAGE' })
     const c3 = await cardOf(page, tl, '待办')
-    await expect(c3.locator('.u')).toHaveText('库根目录 · 第3行')
-    await expect(c3.locator('.td .tt')).toContainText('周五前读完 SAGE')
-    const box = c3.getByRole('checkbox', { name: '勾掉「周五前读完 SAGE」' })
-    await expect(box).toHaveAttribute('aria-checked', 'false')
-    await box.click()
-    await expect.poll(() => read(TODO).split('\n')[2]).toMatch(/^- \[x\] 周五前读完 SAGE/)
-    await expect(c3.getByRole('checkbox', { name: '取消勾选「周五前读完 SAGE」' })).toHaveAttribute('aria-checked', 'true')
-    await expect(toast(page)).toContainText('勾掉了「周五前读完 SAGE」')
-    await expect(toast(page).getByRole('button', { name: '撤回' })).toBeVisible()
+    await expect(c3.locator('.pk-sub')).toHaveText('库根目录 · 第3行')
+    await expect(c3.locator('.cm-line.pk-hit')).toContainText('周五前读完 SAGE')
     await page.keyboard.press('Escape')
-    await page.keyboard.press('Meta+z')
-    await expect.poll(() => read(TODO)).toBe(TODO_MD)
+    expect(read(TODO)).toBe(TODO_MD)
     // ⇧⌘点开在后面；⌘点开待办，那一行闪
     await behind(page, tl, /《待办》开在后面的标签里了/)
     await tl.click({ modifiers: ['Meta'] })
@@ -201,7 +198,7 @@ test('白板卡、数据库一行、待办一条：卡上画那张卡 / 表头�
   }
 })
 
-test('历史里一次提交：卡上说明、时间、改了哪几篇和加减行数；⌘点开对比标签，⇧⌘点开在后面', async () => {
+test('历史里一次提交：浮窗写提交号、改了哪几篇和加减行数；⌘点开对比标签，⇧⌘点开在后面', async () => {
   const run = await launch(FILES, { CN_AI_FAKE: '1' }, prepare)
   const { page, vault } = run
   try {
@@ -209,13 +206,12 @@ test('历史里一次提交：卡上说明、时间、改了哪几篇和加减�
     const h = hashOf(vault)
     const cl = msg.locator('a.cite', { hasText: '整理计划那次' })
     const c = await cardOf(page, cl, '历史')
-    await expect(c.locator('.top b')).toHaveText(SUBJECT)
-    await expect(c.locator('.u')).toContainText(`${h.slice(0, 7)} · 改了2篇`)
-    const files = c.getByTestId('cite-commit-files').locator(':scope > div')
+    await expect(c.locator('.pk-sub')).toContainText(h.slice(0, 7))
+    const files = c.locator('.pk-files > div')
     await expect(files).toHaveCount(2)
     await expect(files.filter({ hasText: '小论文计划' })).toContainText('+1')
     await expect(files.filter({ hasText: '读论文白板' })).toContainText('+2')
-    await expect(c.locator('.acts button').first()).toHaveText('看这次改动 ⌘点')
+    await expect(c.locator('.pk-head button')).toHaveText(['看这次改动 ⌘点'])
     await behind(page, cl, /这次改动开在后面的标签里了/)
     await expect(tabs(page).filter({ hasText: h.slice(0, 7) })).toHaveCount(1)
     await cl.click({ modifiers: ['Meta'] })
@@ -276,9 +272,9 @@ test('读 PDF 的旁支里 ⌘点一篇笔记：右栏还是读 PDF 的 AI、旁
     // 光写页码的「第 2 页」（这份 PDF 的）：点一下出卡（那页缩略图），不翻；⌘点才翻到第 2 页
     const p2 = msg.locator('a.pg', { hasText: '第 2 页' })
     await p2.click()
-    await expect(card(page).locator('.top .kind')).toHaveText('PDF')
-    await expect(card(page).locator('.u')).toHaveText('课程/线代 · 第2页')
-    await expect(card(page).getByTestId('cite-thumb').locator('img')).toBeVisible({ timeout: 15_000 })
+    await expect(card(page).locator('.pk-in')).toHaveClass(/\bk-pdf\b/)
+    await expect(card(page).locator('.pk-sub')).toHaveText('课程/线代 · 第2页')
+    await expect(card(page).getByTestId('peek-pdf').locator('img')).toBeVisible({ timeout: 15_000 })
     await expect(acts(page).getByTestId('pdf-pager')).toHaveText('1 / 5')
     await page.keyboard.press('Escape')
     await p2.click({ modifiers: ['Meta'] })

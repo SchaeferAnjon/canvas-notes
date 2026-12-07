@@ -112,6 +112,9 @@ test('问框里开旁支：旁支的输入框和「记到哪」钉在问框底�
     const ask = askCard(page)
     await expect(ask).toBeVisible()
     await ask.getByRole('textbox', { name: '想问什么' }).press('Enter')
+    // 剪藏去处重新设计（task-4ijnk）：这个视频还没配对，第一问发之前问一次剪进哪篇（小菜单挂在问框底行），放进中间开着的这篇
+    await expect(page.getByTestId('clip-ask')).toBeVisible()
+    await page.getByTestId('clip-ask').getByRole('menuitem', { name: /放进当前笔记/ }).click()
     const ans = ask.getByTestId('ak-answer').first()
     await expect(ans).toContainText('任何向量都是它俩的组合', { timeout: 15_000 })
     await expect(ask.getByRole('button', { name: /已记进《看视频的笔记》/ })).toBeVisible()

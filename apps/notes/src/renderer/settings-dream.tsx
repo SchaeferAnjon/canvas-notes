@@ -43,7 +43,7 @@ interface StepRow {
   max?: { key: 'linkMax' | 'vizMax' | 'dupMax'; choices: readonly number[]; fmt(n: number): string; label: string }
 }
 
-/** 八样（说的那一刻的界面语言） */
+/** 九样（说的那一刻的界面语言） */
 const steps = (t: T): StepRow[] => [
   { step: 'file', name: t('归类挪动收件箱里的笔记'), desc: t('挪进课程、项目、生活、写作、阅读、剪藏，这篇里图片、附件的相对链接跟着改；拿不准的留在收件箱'), icon: 'inbox', effects: ['move', 'edit'] },
   { step: 'rename', name: t('改名'), desc: t('收件箱里的临时名改成一看就懂的；开头的标题、别的笔记里指向它的 [[旧名]] 跟着换'), icon: 'whole-word', effects: ['move', 'edit'] },
@@ -53,6 +53,7 @@ const steps = (t: T): StepRow[] => [
   { step: 'attach', name: t('老图挪进各篇的附件文件夹'), desc: t('「附件」根目录平铺的老图挪进引用它那篇自己的文件夹，改那篇里的图片链接'), icon: 'file-media', effects: ['move', 'edit'] },
   { step: 'dup', name: t('提醒可能重复'), desc: t('两篇大半一样时列出来，不删也不改'), icon: 'copy', effects: ['remind'], max: { key: 'dupMax', choices: DUP_CHOICES, fmt: (n) => t('{n}对', { n }), label: t('一晚最多列几对可能重复') } },
   { step: 'video', name: t('提醒同一个视频记散在多篇'), desc: t('同一个视频的时刻、问答记在两篇以上时提醒合成一篇，不改文件'), icon: 'device-camera-video', effects: ['remind'] },
+  { step: 'broken', name: t('找失效链接'), desc: t('列出指向库里没有的笔记、附件的链接，不改文件'), icon: 'warning', effects: ['remind'] },
 ]
 
 /** 勾上一个文件夹，梦游在那里做什么（按分类的身份认） */

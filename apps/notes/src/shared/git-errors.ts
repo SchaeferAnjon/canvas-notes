@@ -4,6 +4,8 @@
  */
 export function syncErrorText(raw: string): string {
   const s = raw.replace(/^git \w+ 失败：/, '').trim()
+  // @cn/git 自己说的中文（同步停在半路、退回了同步前、库停在变基上、正在同步）：照原话
+  if (/^(同步中断|同步途中|库正在|正在同步|HEAD 没指向)/.test(s)) return s.split('\n')[0]!
   if (/does not appear to be a git repository|Repository not found|not a git repository|No such file or directory/i.test(s)) return '这个地址找不到仓库，检查一下远程地址'
   if (/Could not resolve host|unable to access|Connection (refused|timed out)|Network is unreachable|Operation timed out|没有回音/i.test(s)) return '连不上远程仓库，检查网络后再点「现在同步」'
   if (/Permission denied|Authentication failed|could not read Username|access denied/i.test(s)) return '远程仓库不让读写，检查登录或SSH钥匙'

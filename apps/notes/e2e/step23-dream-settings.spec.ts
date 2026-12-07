@@ -70,8 +70,8 @@ test('设置 › 梦游：关掉补双链和做可视化，点「现在梦游」
     await expect(dlg.getByTestId('dream-set-now')).toContainText('还没梦游过')
     // 默认：每样都开着，文件夹勾着 收件箱、阅读、剪藏、周记，改完先预览
     const steps = dlg.getByRole('list', { name: '梦游能做哪些事' }).getByRole('listitem')
-    await expect(steps).toHaveCount(8)
-    await expect(steps.locator('.hd b')).toHaveText(['归类挪动收件箱里的笔记', '改名', '补双链', '写本周小结', '做HTML可视化', '老图挪进各篇的附件文件夹', '提醒可能重复', '提醒同一个视频记散在多篇'])
+    await expect(steps).toHaveCount(9)
+    await expect(steps.locator('.hd b')).toHaveText(['归类挪动收件箱里的笔记', '改名', '补双链', '写本周小结', '做HTML可视化', '老图挪进各篇的附件文件夹', '提醒可能重复', '提醒同一个视频记散在多篇', '找失效链接'])
     // 不说「你写的正文一个字不动」：只有标了「改正文」的几样动正文，下面一段写清各动哪一处
     await expect(dlg).not.toContainText('正文一个字不动')
     await expect(dlg.locator('h4').first()).toHaveText('什么时候梦游改动先放在单独的分支上，看过再收')
@@ -82,7 +82,7 @@ test('设置 › 梦游：关掉补双链和做可视化，点「现在梦游」
     await expect(dlg.locator('[data-step="link"] .eff')).toHaveText(['改正文'])
     await expect(dlg.locator('[data-step="viz"] .eff')).toHaveText(['新建文件', '改正文'])
     await expect(dlg.locator('[data-step="dup"] .eff')).toHaveText(['只提醒'])
-    for (const name of ['自己梦游', '等上一份报告看完', '归类挪动收件箱里的笔记', '改名', '补双链', '写本周小结', '做HTML可视化', '老图挪进各篇的附件文件夹', '提醒可能重复', '提醒同一个视频记散在多篇'])
+    for (const name of ['自己梦游', '等上一份报告看完', '归类挪动收件箱里的笔记', '改名', '补双链', '写本周小结', '做HTML可视化', '老图挪进各篇的附件文件夹', '提醒可能重复', '提醒同一个视频记散在多篇', '找失效链接'])
       await expect(sw(page, name)).toHaveAttribute('aria-checked', 'true')
     await expect(dlg.getByLabel('没人动多久算闲')).toHaveValue('15')
     await expect(dlg.getByLabel('两次之间至少隔')).toHaveValue('20')

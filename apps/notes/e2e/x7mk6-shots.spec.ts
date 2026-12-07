@@ -41,7 +41,7 @@ test('梦游对照里点双链、⌘点、梦游分支上才有的那篇', async
     await home.getByRole('button', { name: '看报告' }).click()
     const panel = page.getByRole('complementary', { name: '梦游报告' })
     const dtab = page.locator('[data-testid="dream-tab"]:not([hidden])')
-    const card = page.getByRole('dialog', { name: '引用' })
+    const card = page.locator('.pk').last()
 
     // 用户截图那一处：收下后那一栏末尾「相关：[[极光预报]]」，点一下
     await panel.getByTestId('dream-item').filter({ hasText: '↔ [[极光预报]]' }).click()
@@ -65,7 +65,7 @@ test('梦游对照里点双链、⌘点、梦游分支上才有的那篇', async
     await expect(b).toBeVisible()
     await page.waitForTimeout(1800)
     await b.click()
-    if (!OLD) await expect(card.locator('.ex p').first()).toBeVisible()
+    if (!OLD) await expect(card.getByTestId('peek-doc')).toBeVisible()
     await shot(run, '3-branch')
   } finally {
     await run.close()

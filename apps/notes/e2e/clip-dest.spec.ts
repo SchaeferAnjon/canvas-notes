@@ -1,11 +1,9 @@
 /**
- * 剪藏去处（2026-11-25，页 142 推荐甲 + 用户「这里再加一个可以选目录。其他的没问题，修复。」），全是真点、真按 ⌘S、真右键：
- * 1. 「⋯ › 剪到哪篇…」第三种「放进一个文件夹…」：弹选文件夹（能新建），选了以后这个网站剪的每次一张卡片进那个文件夹，写法同收件箱；
- *    弹层里写着选的文件夹，随时能换回收件箱、一篇；
- * 2. 地址栏一直挂剪藏去处小牌：收件箱 / 某篇 / 某文件夹写对、点开能改；中间开着文件夹首页时多一项「放进这个文件夹」；
- * 3. 142 列的不一致：右键「剪进文档」带 md（公式）和回到那段的链接；右键图「剪成卡片」进收件箱；AI 剪整页抽正文、存图；
- *    剪成卡片的网页上也打 💬，点了打开那张卡片。
- * 本机假网页（自己起的小服务器、fixtures/d2l-conv），无头（CN_E2E=1），不上网。
+ * 剪藏去处（2026-11-25 页 142 那一版的测试，剪藏去处重新设计 2026-11-27 以后改成新做法），全是真点、真按 ⌘S、真右键：
+ * 1. 选择框挑一个深一层的文件夹新建一篇：剪两次都进这一篇（以前「选了文件夹每段一张卡片」拿掉了）；
+ * 2. 地址栏一直挂剪藏小牌：没配对灰、配了强调色，点开「选择笔记…」「新建笔记…」「换一篇…」「解除配对」；
+ * 3. 右键「剪进文档」带 md（公式）和回到那段的链接；以前剪成的卡片网页上照样打 💬，点了打开那张卡片；AI 剪整页抽正文、存图。
+ * 右键图「剪藏到…」归剪藏去处重新设计别的剪法那一组测试。本机假网页（自己起的小服务器、fixtures/d2l-conv），无头（CN_E2E=1），不上网。
  */
 import { expect, test, type Page } from '@playwright/test'
 import { existsSync, readdirSync } from 'node:fs'
@@ -16,6 +14,8 @@ import { armMenus, menuLabels, openedMenu, pickMenu } from './menu'
 import { guest, inboxFiles, openPickTarget, openWeb, pressInPage, read, selectPara, toast, web } from './clip-web'
 import { d2lConv, type D2lSite, XIJ } from './fixtures/d2l-conv'
 import { solidPng } from './fixtures/png'
+import { clipMarkdown } from '../src/shared/layout'
+import { fragmentUrl } from '../src/shared/web-link'
 
 test.setTimeout(240_000)
 
@@ -61,168 +61,106 @@ test.afterAll(async () => {
 })
 
 const NOTE = '课程/读书笔记.md'
-const dlg = (page: Page) => page.getByRole('dialog', { name: '记到哪篇' })
-const picker = (page: Page) => page.getByRole('dialog', { name: '移到' })
-const chip = (page: Page) => page.getByTestId('full-chip')
-
-const chipMenu = (page: Page) => web(page).getByRole('menu', { name: '剪到哪' })
+const ask = (page: Page) => page.getByTestId('clip-ask')
+const pick = (page: Page) => page.getByTestId('clip-pick')
+const go = (page: Page) => page.getByTestId('clip-pick-go')
+const chip = (page: Page) => page.getByTestId('clip-chip')
+const chipMenu = (page: Page) => page.getByRole('menu', { name: '剪藏到' })
+/** 选择框左栏「全部文件夹」那一组里的一个文件夹 */
+const folder = (page: Page, name: string) => pick(page).getByRole('listbox', { name: '文件夹' }).getByRole('option', { name, exact: true }).last()
 const mdIn = (vault: string, dir: string) => (existsSync(join(vault, dir)) ? readdirSync(join(vault, dir)).filter((f) => f.endsWith('.md')).sort() : [])
-/** 卡片去掉创建时间那一行 */
-const noStamp = (s: string) => s.replace(/^created: .*\n/m, '')
-/** 卡片的样子：去掉创建时间、引文里的字、来源里 #:~:text= 后面的字（比两张不同段的卡片写法是不是一样） */
-const shape = (s: string) =>
-  noStamp(s)
-    .replace(/^> .*$/gm, '> …')
-    .replace(/#:~:text=[^)\s]+/g, '#:~:text=…')
 
 async function clipPara(run: Awaited<ReturnType<typeof launch>>, id: string) {
   await selectPara(run.page, id)
   await pressInPage(run, 'S', ['meta'])
 }
 
-test('「剪到哪篇…」放进一个文件夹：新建文件夹、剪两次都进它（写法同收件箱），弹层写着它；换一个已有的文件夹、换回收件箱都生效', async () => {
+test('选择框挑一个深一层的文件夹新建一篇：剪两次都进这一篇（不再一段一张卡片），收件箱不多东西、中间那篇不动', async () => {
   const run = await launch({ [NOTE]: '# 读书笔记\n\n第一段。\n', '剪藏/视频/字幕.md': '# 字幕\n' })
   const { page, vault } = run
   try {
-    await openNote(page, '读书笔记')
     await openWeb(page, `${base}/book`)
     const before = read(vault, NOTE)
 
-    // ⋯ › 剪到哪篇…：弹层四项（中间那篇、选别的一篇、收件箱、放进一个文件夹…）；点「放进一个文件夹…」弹选文件夹
-    await selectPara(page, 'p1')
-    await openPickTarget(page)
-    await expect(dlg(page)).toBeVisible()
-    await expect(dlg(page).getByRole('radio')).toHaveText([/读书笔记/, /选别的一篇/, /放进收件箱/, /放进一个文件夹…/])
-    await dlg(page).getByRole('radio', { name: /放进一个文件夹/ }).click()
-    await expect(picker(page)).toBeVisible()
-    await expect(picker(page)).toContainText('这个网站剪的放进哪个文件夹…')
-    // 最后一行「新建文件夹…」：没选哪个就建在最外层；输名字回车
-    await picker(page).getByRole('menuitem', { name: '新建文件夹…' }).click()
-    await expect(picker(page)).toContainText('建在最外层')
-    await picker(page).getByRole('textbox', { name: '新文件夹的名字' }).fill('网页摘录')
-    await picker(page).getByRole('textbox', { name: '新文件夹的名字' }).press('Enter')
-    await expect(picker(page)).toHaveCount(0)
-    await expect.poll(() => existsSync(join(vault, '网页摘录'))).toBe(true)
-    // 弹层还开着：那一项写「网页摘录 · 选的文件夹」，选着它；按钮「放进这个文件夹」
-    const dirOpt = dlg(page).getByRole('radio', { name: /网页摘录/ })
-    await expect(dirOpt).toHaveAttribute('aria-checked', 'true')
-    await expect(dirOpt).toContainText('选的文件夹')
-    await expect(dlg(page)).toContainText('以后这个网站剪的每段一张卡片，放进「网页摘录」')
-    await expect(dlg(page).locator('.wh-go')).toHaveText(/放进这个文件夹/)
-    await dlg(page).locator('.wh-go').click()
-    await expect(dlg(page)).toHaveCount(0)
-    await expect(toast(page)).toContainText('这个网站以后剪进「网页摘录」')
-    await expect(chip(page)).toHaveText(/^剪进 网页摘录$/)
-
-    // 剪两次：都进 网页摘录/，一段一张卡片；那篇一个字不动、收件箱没有
+    // 中间什么都没开、没配对：⌘S 弹选择框；左栏点「视频」（剪藏下面一层，缩进），右栏列着它里面的一篇、第一行新建
     await clipPara(run, 'p1')
-    await expect(toast(page)).toContainText('剪成卡片，放进「网页摘录」了')
-    await expect.poll(() => mdIn(vault, '网页摘录').length).toBe(1)
+    await expect(pick(page)).toBeVisible()
+    await folder(page, '视频').click()
+    await expect(pick(page).locator('.where')).toHaveText('剪藏 / 视频')
+    await expect(pick(page).getByRole('listbox', { name: '笔记' }).getByRole('option')).toHaveText([/新建笔记/, /字幕/])
+    // 新建那一行名字先填网页标题（去掉「 · 小书」）
+    await expect(pick(page).getByRole('textbox', { name: '新笔记的名字' })).toHaveValue('1.1 数据预处理')
+    await go(page).click()
+    const made = '剪藏/视频/1.1 数据预处理.md'
+    await expect(toast(page)).toContainText('已新建《1.1 数据预处理》 · 剪藏 / 视频')
+    await expect.poll(() => existsSync(join(vault, made))).toBe(true)
+    await expect(chip(page)).toHaveClass(/\bon\b/)
+
+    // 再剪一段：不问，进同一篇末尾（中间开着它：光标处）
     await clipPara(run, 'p3')
-    await expect.poll(() => mdIn(vault, '网页摘录').length).toBe(2)
-    const cards = mdIn(vault, '网页摘录').map((f) => read(vault, `网页摘录/${f}`))
-    expect(cards.some((c) => c.includes(`> ${P[0]}`))).toBe(true)
-    expect(cards.some((c) => c.includes(`> ${P[2]}`))).toBe(true)
-    for (const c of cards) expect(c).toMatch(/\n—— \[[^\]]+\]\(http:\/\/127\.0\.0\.1:\d+\/book#:~:text=[^)]+\)/)
+    await expect(pick(page)).toHaveCount(0)
+    await expect.poll(() => read(vault, made)).toContain(`> ${P[2]}`)
+    const text = read(vault, made)
+    expect(text).toContain(`> ${P[0]}`)
+    expect(text.match(/\n—— \[[^\]]+\]\(http:\/\/127\.0\.0\.1:\d+\/book#:~:text=[^)]+\)/g)?.length).toBe(2)
+    expect(mdIn(vault, '剪藏/视频')).toEqual(['1.1 数据预处理.md', '字幕.md'])
     expect(inboxFiles(vault)).toEqual([])
     await page.waitForTimeout(600)
     expect(read(vault, NOTE)).toBe(before)
-
-    // 再开「剪到哪篇…」：右边写 网页摘录，弹层先选着它；点它换一个已有的文件夹「剪藏/视频」（打字找）
-    await selectPara(page, 'p2')
-    expect(await openPickTarget(page)).toContain('网页摘录')
-    await expect(dlg(page).getByRole('radio', { name: /网页摘录/ })).toHaveAttribute('aria-checked', 'true')
-    await dlg(page).getByRole('radio', { name: /网页摘录/ }).click()
-    await expect(picker(page)).toBeVisible()
-    await picker(page).getByRole('searchbox', { name: '挪到哪个文件夹' }).fill('视频')
-    await picker(page).getByRole('menuitem', { name: /视频/ }).click()
-    await expect(dlg(page).getByRole('radio', { name: /剪藏\/视频/ })).toHaveAttribute('aria-checked', 'true')
-    await dlg(page).locator('.wh-go').click()
-    await expect(toast(page)).toContainText('这个网站以后剪进「剪藏/视频」')
-    await clipPara(run, 'p2')
-    await expect.poll(() => mdIn(vault, '剪藏/视频').length).toBe(2)
-    const inVideo = read(vault, `剪藏/视频/${mdIn(vault, '剪藏/视频').find((f) => f !== '字幕.md')!}`)
-    expect(inVideo).toContain(`> ${P[1]}`)
-
-    // 换回收件箱：再剪进收件箱，卡片写法和文件夹里的一样
-    await selectPara(page, 'p4')
-    expect(await openPickTarget(page)).toContain('剪藏/视频')
-    await dlg(page).getByRole('radio', { name: /放进收件箱/ }).click()
-    await dlg(page).locator('.wh-go').click()
-    await expect(toast(page)).toContainText('这个网站以后剪进收件箱')
-    await clipPara(run, 'p4')
-    await expect(toast(page)).toContainText('剪成卡片，放进收件箱了')
-    await expect.poll(() => inboxFiles(vault).length).toBe(1)
-    const inInbox = read(vault, `收件箱/${inboxFiles(vault)[0]}`)
-    expect(inInbox).toContain(`> ${P[3]}`)
-    expect(shape(inInbox)).toBe(shape(cards[0]!))
-    expect(mdIn(vault, '网页摘录').length).toBe(2)
   } finally {
     await run.close()
   }
 })
 
-test('地址栏小牌一直挂着：收件箱 / 中间那篇 / 文件夹写对，点开能改；开着文件夹首页多一项「放进这个文件夹」', async () => {
-  const run = await launch({ [NOTE]: '# 读书笔记\n\n第一段。\n', '剪藏/视频/字幕.md': '# 字幕\n', '课程/线代/a.md': '# a\n' })
+test('地址栏小牌一直挂着：没配对灰色、「选择笔记…」「新建笔记…」；选了一篇变强调色、菜单列它在哪个文件夹并打勾，⌘S 不问直接进它', async () => {
+  const run = await launch({ [NOTE]: '# 读书笔记\n\n第一段。\n', '课程/线代/a.md': '# a\n' })
   const { page, vault } = run
   try {
-    // 什么都没开：网页一开，地址栏就挂「剪进 收件箱」（不只是网页占满时）
+    // 什么都没开：网页一开就挂着，没配对是灰的
     await openWeb(page, `${base}/book`)
-    await expect(chip(page)).toHaveText(/^剪进 收件箱$/)
-
-    // 中间开着《读书笔记》、这个网站还没定：照旧写「剪进 收件箱」（剪藏去处规则），菜单第一项列着中间那篇、没打勾
-    await openNote(page, '读书笔记')
-    await expect(chip(page)).toHaveText(/^剪进 收件箱$/)
+    await expect(chip(page)).toBeVisible()
+    await expect(chip(page)).not.toHaveClass(/\bon\b/)
+    await expect(chip(page)).toHaveAttribute('aria-label', '剪藏到…')
     await chip(page).click()
-    await expect(chipMenu(page).getByRole('menuitemradio', { name: /读书笔记/ })).toHaveAttribute('aria-checked', 'false')
-    await expect(chipMenu(page).getByRole('menuitem', { name: '放进这个文件夹' })).toHaveCount(0)
+    await expect(chipMenu(page).getByRole('menuitem')).toHaveText(['选择笔记…', '新建笔记…'])
 
-    // 放进一个文件夹…：弹选文件夹，选「课程/线代」：小牌写「剪进 课程/线代」，⌘S 进它
-    await chipMenu(page).getByRole('menuitem', { name: '放进一个文件夹…' }).click()
-    await expect(picker(page)).toBeVisible()
-    await picker(page).getByRole('searchbox', { name: '挪到哪个文件夹' }).fill('线代')
-    await picker(page).getByRole('menuitem', { name: /线代/ }).click()
-    await expect(chip(page)).toHaveText(/^剪进 课程\/线代$/)
-    await expect(toast(page)).toContainText('这个网站以后剪进「课程/线代」')
-    await clipPara(run, 'p1')
-    await expect(toast(page)).toContainText('剪成卡片，放进「课程/线代」了')
-    await expect.poll(() => mdIn(vault, '课程/线代').length).toBe(2)
-
-    // 菜单：选着的文件夹打勾；换成「剪成卡片，放进收件箱」
+    // 选择笔记…：同一个选择框；挑「课程」里的《读书笔记》
+    await chipMenu(page).getByRole('menuitem', { name: '选择笔记…' }).click()
+    await expect(pick(page)).toBeVisible()
+    await folder(page, '课程').click()
+    await pick(page).getByRole('listbox', { name: '笔记' }).getByRole('option', { name: /^读书笔记/ }).click()
+    await expect(go(page)).toContainText('放进《读书笔记》')
+    await go(page).click()
+    await expect(toast(page)).toContainText('已换到《读书笔记》')
+    await expect(chip(page)).toHaveClass(/\bon\b/)
+    await expect(chip(page)).toHaveAttribute('aria-label', '剪藏到《读书笔记》')
+    await expect.poll(() => read(vault, NOTE)).toMatch(/^---\nread-along: http:\/\/127\.0\.0\.1:\d+\/\n---\n# 读书笔记/)
     await chip(page).click()
-    await expect(chipMenu(page).getByRole('menuitemradio', { name: /课程\/线代/ })).toHaveAttribute('aria-checked', 'true')
-    await chipMenu(page).getByRole('menuitemradio', { name: '剪成卡片，放进收件箱' }).click()
-    await expect(chip(page)).toHaveText(/^剪进 收件箱$/)
-    await clipPara(run, 'p2')
-    await expect.poll(() => inboxFiles(vault).length).toBe(1)
-
-    // 菜单第一项那篇：点了「记进《读书笔记》」，打勾，⌘S 不问直接进它
-    await chip(page).click()
-    await chipMenu(page).getByRole('menuitemradio', { name: /读书笔记/ }).click()
-    await expect(chip(page)).toHaveText(/^记进 读书笔记$/)
-    await expect(toast(page)).toContainText('这个网站以后记进《读书笔记》')
-    await pane(page).locator('.cm-line', { hasText: '第一段' }).click()
-    await clipPara(run, 'p3')
-    await expect(dlg(page)).toHaveCount(0)
-    await expect.poll(() => read(vault, NOTE)).toContain(P[2])
-
-    // 中间开着文件夹首页（左栏点「剪藏」）：菜单多一项「放进这个文件夹 剪藏」，点了小牌写「剪进 剪藏」，⌘S 进它
-    await leftView(page, '文件')
-    await page.getByRole('tree', { name: '全部文件' }).locator('[data-path="剪藏"]').first().click()
-    await expect(tabOn(page)).toHaveText('剪藏')
-    await chip(page).click()
-    const here = chipMenu(page).getByRole('menuitem', { name: /放进这个文件夹/ })
-    await expect(here).toContainText('剪藏')
-    await here.click()
-    await expect(chip(page)).toHaveText(/^剪进 剪藏$/)
-    await clipPara(run, 'p4')
-    await expect.poll(() => mdIn(vault, '剪藏').length).toBe(1)
-    expect(read(vault, `剪藏/${mdIn(vault, '剪藏')[0]}`)).toContain(`> ${P[3]}`)
-    // 已经选着它：菜单里打勾那一项是它，不再列「放进这个文件夹」
-    await chip(page).click()
-    await expect(chipMenu(page).getByRole('menuitemradio', { name: /剪藏/ })).toHaveAttribute('aria-checked', 'true')
-    await expect(chipMenu(page).getByRole('menuitem', { name: /放进这个文件夹/ })).toHaveCount(0)
+    await expect(chipMenu(page).getByRole('menuitem')).toHaveText([/读书笔记\s*课程/, '换一篇…', '新建笔记…', '解除配对'])
+    await expect(chipMenu(page).locator('.pi[data-k="cur"] .ck')).toBeVisible()
     await page.keyboard.press('Escape')
+
+    // 中间开着别的一篇：⌘S 不问，进配好对的那篇末尾
+    await leftView(page, '文件')
+    await openNote(page, 'a')
+    await clipPara(run, 'p3')
+    await expect(ask(page)).toHaveCount(0)
+    await expect(toast(page)).toContainText('剪进《读书笔记》末尾')
+    await expect.poll(() => read(vault, NOTE)).toContain(`> ${P[2]}`)
+
+    // 新建笔记…：选择框亮着新建那一行、光标在名字里；建在「课程/线代」，小牌换成它
+    await chip(page).click()
+    await chipMenu(page).getByRole('menuitem', { name: '新建笔记…' }).click()
+    await expect(pick(page)).toBeVisible()
+    await expect(pick(page).getByRole('textbox', { name: '新笔记的名字' })).toBeFocused()
+    await folder(page, '线代').click()
+    await pick(page).getByRole('textbox', { name: '新笔记的名字' }).fill('线代摘抄')
+    await pick(page).getByRole('textbox', { name: '新笔记的名字' }).press('Enter')
+    await expect(toast(page)).toContainText('已新建《线代摘抄》 · 课程 / 线代')
+    await expect.poll(() => existsSync(join(vault, '课程/线代/线代摘抄.md'))).toBe(true)
+    await expect(chip(page)).toHaveAttribute('aria-label', '剪藏到《线代摘抄》')
+    // 一个网站只对一篇：《读书笔记》的配对解开了
+    await expect.poll(() => read(vault, NOTE)).not.toContain('read-along')
   } finally {
     await run.close()
   }
@@ -243,8 +181,9 @@ test('右键「剪进文档」和 ⌘S 一样：公式写成 $…$、来源带�
     await page.mouse.click(w.x + r.x, w.y + r.y, { button: 'right' })
     expect(menuLabels(await openedMenu(run))).toContain('剪进文档')
     await pickMenu(run, '剪进文档')
-    // 用户点明了「剪进文档」：进中间开着的这篇光标处，不问
-    await expect(dlg(page)).toHaveCount(0)
+    // 用户点明了「剪进文档」：进中间开着的这篇光标处，不问、不配对
+    await expect(ask(page)).toHaveCount(0)
+    await expect(pick(page)).toHaveCount(0)
     await expect(toast(page)).toContainText('剪进《读书笔记》')
     await expect.poll(() => read(vault, NOTE)).toContain(`$${XIJ}$`)
     const md = read(vault, NOTE)
@@ -254,46 +193,26 @@ test('右键「剪进文档」和 ⌘S 一样：公式写成 $…$、来源带�
   }
 })
 
-test('右键图「剪成卡片」进收件箱（图存进卡片的附件、图注、来源回到那张图）；收件箱里剪的网页上也打 💬，点了打开那张卡片', async () => {
-  const run = await launch({ 'a.md': '# a\n' })
+test('以前剪成的卡片不动（升级以后）：收件箱里那张来自这一页的卡片，网页上那段照样打 💬，点了打开那张卡片', async () => {
+  const card = `---\ncreated: 2026-11-25 10:00\nsource: ${fragmentUrl(`${base}/book`, P[1]!)}\n---\n${clipMarkdown(P[1]!, '1.1.1 读数据 · 小书', fragmentUrl(`${base}/book`, P[1]!))}\n`
+  const run = await launch({ 'a.md': '# a\n', '收件箱/读进来以后先看有没有缺失值.md': card })
   const { page, vault } = run
   try {
-    await armMenus(run)
     await openWeb(page, `${base}/book`)
-
-    // 图上右键：拷贝、存进附件……后面「剪成卡片」
-    await guest(page, `document.getElementById('img').scrollIntoView({ block: 'center' })`)
-    const w = (await web(page).locator('webview.on').boundingBox())!
-    const b = await guest<{ x: number; y: number }>(page, `(() => { const r = document.getElementById('img').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`)
-    await page.mouse.click(w.x + b.x, w.y + b.y, { button: 'right' })
-    expect(menuLabels(await openedMenu(run))).toContain('剪成卡片')
-    await pickMenu(run, '剪成卡片')
-    await expect(toast(page)).toContainText('图剪成卡片，放进收件箱了')
-    await expect.poll(() => inboxFiles(vault).length).toBe(1)
-    const name = inboxFiles(vault)[0]!
-    const card = read(vault, `收件箱/${name}`)
-    expect(card).toMatch(/^---\ncreated: .+\nsource: http:\/\/127\.0\.0\.1:\d+\/book/)
-    expect(card).toContain(`![${CAP}](../附件/收件箱/`)
-    expect(card).toMatch(/\.png\)\n\n—— \[图 ?1\.1 · [^\]]+\]\(http:\/\/127\.0\.0\.1:\d+\/book#:~:text=[^)]+\)/)
-    const att = /\(\.\.\/(附件\/收件箱\/[^)]+)\)/.exec(card)![1]!
-    expect(existsSync(join(vault, decodeURIComponent(att)))).toBe(true)
-
-    // 选一段 ⌘S（没定、中间没文档）：进收件箱；网页上那段打 💬（以前收件箱里的不算）
-    await clipPara(run, 'p2')
-    await expect.poll(() => inboxFiles(vault).length).toBe(2)
     const marks = () => guest<number>(page, `(() => { const h = document.getElementById('cn-mark-host'); return h && h.shadowRoot ? h.shadowRoot.querySelectorAll('[data-ids]').length : 0 })()`)
-    await expect.poll(marks, { timeout: 10_000 }).toBeGreaterThanOrEqual(2)
-    // 点那段的 💬：中间打开那张卡片
-    const cardOf = inboxFiles(vault).find((f) => f !== name)!
+    await expect.poll(marks, { timeout: 10_000 }).toBeGreaterThanOrEqual(1)
     await guest(page, `getSelection().removeAllRanges(); document.getElementById('p2').scrollIntoView({ block: 'center' })`)
     await page.waitForTimeout(400)
+    const w = (await web(page).locator('webview.on').boundingBox())!
     const m = await guest<{ x: number; y: number } | null>(
       page,
       `(() => { const h = document.getElementById('cn-mark-host').shadowRoot; const p = document.getElementById('p2').getBoundingClientRect(); const bs = [...h.querySelectorAll('[data-ids]')].map((e) => e.getBoundingClientRect()).filter((r) => r.height && Math.abs(r.top + r.height / 2 - (p.top + p.height / 2)) < p.height); const r = bs[0]; return r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null })()`,
     )
     expect(m, '那段旁边有 💬').not.toBeNull()
     await page.mouse.click(w.x + m!.x, w.y + m!.y)
-    await expect(tabOn(page)).toHaveText(cardOf.replace(/\.md$/, ''))
+    await expect(tabOn(page)).toHaveText('读进来以后先看有没有缺失值')
+    // 卡片一个字没动
+    expect(read(vault, '收件箱/读进来以后先看有没有缺失值.md')).toBe(card)
   } finally {
     await run.close()
   }
@@ -309,13 +228,16 @@ test('AI 剪整页（web_clip whole=true）：抽正文成一篇，图存进附�
     const box = ai.getByRole('textbox', { name: '问 AI' })
     await box.fill('把这个网页整页剪进收件箱')
     await box.press('Enter')
+    // 剪藏去处重新设计（已定第 7 件）：这个网站没配对，AI 剪之前先弹选择框问；从没剪过停在收件箱，回车新建整页那篇
+    await expect(page.getByTestId('clip-pick')).toBeVisible({ timeout: 60_000 })
+    await page.keyboard.press('Enter')
     await expect(ai.getByTestId('ai-msg').last()).toContainText('剪好了', { timeout: 60_000 })
     await expect.poll(() => inboxFiles(vault).length, { timeout: 20_000 }).toBe(1)
     const name = inboxFiles(vault)[0]!
     expect(name).toBe('1.1 数据预处理.md')
     const md = read(vault, `收件箱/${name}`)
     // 整页文章的写法：标题、来源一行、正文分段（小标题还是小标题），图是附件里的相对路径
-    expect(md).toMatch(/^---\ncreated: .+\nsource: http:\/\/127\.0\.0\.1:\d+\/book\n---\n# 1\.1 数据预处理 · 小书\n\n—— \[/)
+    expect(md).toMatch(/^---\ncreated: .+\nsource: http:\/\/127\.0\.0\.1:\d+\/book\nread-along: http:\/\/127\.0\.0\.1:\d+\/\n---\n# 1\.1 数据预处理\n\n—— \[/)
     expect(md).toMatch(/^#{2,3} 1\.1\.1 读数据$/m)
     expect(md).toContain(P[0])
     expect(md).toMatch(/\]\(\.\.\/附件\/收件箱\/[^)]+\.png\)/)

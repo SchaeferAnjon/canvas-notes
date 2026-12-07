@@ -333,21 +333,6 @@
   flex: none;
 }
 
-/* 整页剪藏后的一行：打开、撤回 */
-.wnote {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 8px 6px 14px;
-  border-bottom: 1px solid var(--line);
-  background: var(--card);
-  font-size: 12px;
-  color: var(--t2);
-}
-.wnote .truncate {
-  flex: 1;
-}
-
 /* 网页：开着的几个叠在一起，只露当前那个，切换时不重新载入 */
 .webbody .wstack {
   position: relative;

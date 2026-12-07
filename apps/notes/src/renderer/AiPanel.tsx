@@ -58,7 +58,7 @@ import { inboxEntry, placesOf, planInBatches } from '../shared/filing'
 import './ai.css'
 import { type AiCmd, type Ctx, tagsOf, whereCtx } from '../shared/ai-cmds'
 import type { DiffSource } from '../shared/diff'
-import { videoOf } from '../shared/video'
+import { videoOfPage } from './video/store'
 import { vaultFiles } from './files/store'
 import { boardSelection } from './doc-board/selection'
 import { openCmdEditor } from './commands/editor'
@@ -95,8 +95,9 @@ import { safeName } from '../shared/file-name'
 import { setNoteSwitch, useNoteSwitch } from './ai-note-switch'
 import { NotedLine, RecChip } from './ai-note-ui'
 import { askable, forgetNoted, mainAsk, notable, noteOne, refreshNoted, unnote, useNoted } from './ai-note-chat'
-import { pageDest, showAskIn, webNoteTo } from './web-notes/flow'
-import { dirLabel } from './web-notes/target'
+import { pageClipped, pageDestAsk, showAskIn, webNoteTo } from './web-notes/flow'
+import { rightPage } from './read-along/store'
+import { folderLabel as dirLabel } from './vault-name'
 import { NoteTip, TargetMenu } from './ai-note-target'
 import { anchorOf, type PopAnchor } from './pop-place'
 import { ipcOn } from './crash/ipc'
@@ -494,7 +495,7 @@ export function AiPanel(props: AiPanelProps) {
 
   // ---------- 菜单 ----------
   // / 菜单（task-9womr）：这里能用的全列出来，「我的命令 / 这一篇 / 整个库」，固定高度能滚（commands/SlashMenu.tsx）
-  const webCtx: Ctx | null = props.webOpen && props.webUrl ? (videoOf(props.webUrl) ? 'video' : 'web') : null
+  const webCtx: Ctx | null = props.webOpen && props.webUrl ? (videoOfPage(props.webUrl) ? 'video' : 'web') : null
   const pageCtx: Ctx = notePath ? (isBoard ? 'board' : props.digest ? 'book' : 'doc') : folder !== null ? 'folder' : 'none'
   const { mine, slash: slashCfg } = useAiCmds()
   /** 自己的命令里在这里能用、没藏起的（输入框上面那排小按钮竖线后面那几颗） */
@@ -1077,19 +1078,23 @@ export function AiPanel(props: AiPanelProps) {
   }
 
   /**
-   * 剪藏这一页（不经 AI，和网页面板的引号按钮同一件事）：右栏开着的网页整页进收件箱，单独一次提交。
-   * 回答和别的命令一样：一句剪到了哪、「打开」，下面「改了1个文件 · 撤回」（以前只回一行路径）
+   * 剪藏这一页（不经 AI，和网页面板的引号按钮同一件事）：右栏开着的网页整页另建一篇，配对的那篇末尾加一行链接（没配对先弹选择框），一次提交。
+   * 回答和别的命令一样：一句剪到了哪、「查看」，下面「改了几个文件 · 撤回」
    */
   async function clipPage(id: number) {
-    // 整页照剪藏去处：配对的那篇写进它末尾，选的文件夹新建在那里，都没有进收件箱（main/web 的 clipCurrentPage）
-    const dest = props.webUrl && /^https?:/i.test(props.webUrl) ? pageDest(props.webUrl) : {}
-    const { path, commit } = await window.cn.clipCurrentPage({ webUrl: props.webUrl, ...dest })
+    const url = props.webUrl && /^https?:/i.test(props.webUrl) ? props.webUrl : null
+    if (!url) throw new Error(t('右栏没有开着的网页'))
+    const dest = await pageDestAsk(url, rightPage()?.url === url ? rightPage()!.title : '', null)
+    if (!dest) return patch(id, { pending: false, text: t('已取消') })
+    const { path, commit } = await window.cn.clipCurrentPage(url, dest)
+    pageClipped(path, dest)
     props.onChanged()
+    const dir = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : dirLabel('')
     patch(id, {
       pending: false,
-      text: dest.into ? t('整页写进《{title}》末尾了。', { title: titleOf(path) }) : `剪好了「${titleOf(path)}」，放在「${dirLabel(path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '')}」。`,
-      actions: [{ label: '打开', primary: true, run: () => props.onOpen(path) }],
-      ...(commit ? { change: { commit, kinds: { [path]: dest.into ? '改' : '新' } } } : {}),
+      text: t('已新建《{title}》 · {dir}', { title: titleOf(path), dir: dir.split('/').join(' / ') }),
+      actions: [{ label: t('查看'), primary: true, run: () => props.onOpen(path) }],
+      ...(commit ? { change: { commit, kinds: { [path]: '新', ...(dest.link ? { [dest.link]: '改' } : {}) } } } : {}),
     })
   }
 

@@ -97,3 +97,54 @@ test('文档里点第 2 张图：软件里看大图「第2张，共4张」，→
     await run.close()
   }
 })
+
+// 2026-11-27 全套里两条被「看大图」挡住（r1-writing 删笔记、r8-docfix Obsidian 写法的图）：查下来都是测试点到了图本身。
+// 这条把「不点图就不弹」钉住：点一行字、点窄图旁边的空处、点图下的说明、点文末下面的空白、方向键把光标挪过图那一行，都不出看大图；只有点图才出
+test('点字、点图旁边、点说明、方向键走过图那一行：都不弹看大图；点图才弹，Esc 关；文件不变', async () => {
+  const DOC = '# 图旁\n\n上一段。\n\n![[窄.png|300]]\n\n![带说明的图](附件/宽.png)\n\n下一段。\n'
+  const run = await launch({ '图旁.md': DOC, '附件/窄.png': solidPng(600, 300, [40, 120, 200]), '附件/宽.png': solidPng(800, 300, [200, 120, 40]) })
+  const { page, vault } = run
+  try {
+    await openNote(page, '图旁')
+    const imgs = pane(page).locator('.cm-content .cm-image img')
+    await expect(imgs).toHaveCount(2)
+    for (let i = 0; i < 2; i++) await expect.poll(() => imgs.nth(i).evaluate((e: HTMLImageElement) => e.complete && e.naturalWidth)).toBeGreaterThan(100)
+    const big = page.getByRole('dialog', { name: '看大图' })
+    const none = async () => {
+      await page.waitForTimeout(150)
+      await expect(big).toHaveCount(0)
+    }
+
+    // 点一行字
+    await pane(page).locator('.cm-line', { hasText: '上一段' }).click()
+    await none()
+    // 方向键往下走，光标经过两张图那几行，再回来
+    for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowDown')
+    await none()
+    for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowUp')
+    await none()
+    // 窄图（|300）右边那块空处
+    const narrow = (await imgs.nth(0).boundingBox())!
+    expect(narrow.width).toBeCloseTo(300, 0)
+    await page.mouse.click(narrow.x + narrow.width + 60, narrow.y + narrow.height / 2)
+    await none()
+    // 图下面的说明
+    await pane(page).locator('.cm-image-cap', { hasText: '带说明的图' }).click()
+    await none()
+    await page.keyboard.press('Escape')
+    // 文末下面的空白
+    const last = (await pane(page).locator('.cm-line', { hasText: '下一段' }).boundingBox())!
+    await page.mouse.click(last.x + 40, last.y + last.height + 80)
+    await none()
+
+    // 点图才弹，Esc 关
+    await imgs.nth(1).click()
+    await expect(big.locator('p')).toHaveText('宽.png · 第2张，共2张')
+    await page.keyboard.press('Escape')
+    await expect(big).toHaveCount(0)
+    await page.waitForTimeout(1200)
+    expect(readFileSync(join(vault, '图旁.md'), 'utf8')).toBe(DOC)
+  } finally {
+    await run.close()
+  }
+})

@@ -301,6 +301,9 @@ test.describe('视频问框', () => {
       const ask = web(page).getByRole('dialog', { name: '问 AI' })
       await expect(ask).toBeVisible()
       await ask.getByRole('textbox', { name: '想问什么' }).press('Enter')
+      // 剪藏去处重新设计：这个视频还没配对，第一问发之前问一次剪进哪篇（小菜单挂在问框底行），放进中间开着的这篇
+      await expect(page.getByTestId('clip-ask')).toBeVisible()
+      await page.getByTestId('clip-ask').getByRole('menuitem', { name: /放进当前笔记/ }).click()
       await expect(ask.getByTestId('ak-answer').first()).toContainText('框里是 i 帽', { timeout: 15_000 })
       const row = ask.getByTestId('ak-ans-acts')
       await expect(row).toBeVisible()

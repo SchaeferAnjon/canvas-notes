@@ -83,8 +83,11 @@ for (const f of ['a', 'b'] as const) {
       await expect(tabOn(page)).toHaveText(NAMES[0]!)
       await expect.poll(async () => (await activeFit(page)).left).toBeGreaterThanOrEqual(0)
       await expect(page.getByTestId('tab-list')).toHaveClass(/\bmore-r\b/)
-      // 文档标签的动作少（没有页面说明），带字也放得下：B 带字
-      if (f === 'b') await expect(segLabel).toBeVisible()
+      // 九个标签照样放不下、要滚：动作只留图标（2026-11-27 标签开多了方案一「标签一放不下，动作就只留图标」），名字还在 aria-label 里
+      if (f === 'b') {
+        await expect(segLabel).toBeHidden()
+        await expect(acts(page).locator('.seg button.on')).toHaveAccessibleName('文档')
+      }
       expect((await activeFit(page)).right).toBeGreaterThanOrEqual(0)
       await expect(page.getByTestId('tab-list')).not.toHaveClass(/\bmore-l\b/)
       // 滚到中间：两边都渐隐

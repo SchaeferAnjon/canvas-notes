@@ -29,12 +29,12 @@ const changed = (a: string, b: string) => {
   const B = b.split('\n')
   return Array.from({ length: Math.max(A.length, B.length) }, (_, i) => i).filter((i) => A[i] !== B[i])
 }
-/** 焦点在哪：输入框 [行, 列, 'edit']，选中的格子 [行, 列, 'sel']，别的给标签名 */
+/** 焦点在哪：正在改的格子（小编辑器能打字的那一层 .cm-cellin） [行, 列, 'edit']，选中的格子 [行, 列, 'sel']，别的给标签名 */
 const focus = (page: Page) =>
   page.evaluate(() => {
     const a = document.activeElement as HTMLElement | null
     const td = a?.closest('td,th') as HTMLElement | null
-    if (td?.dataset.row !== undefined && td.closest('[data-part="表格"]')) return [Number(td.dataset.row), Number(td.dataset.col), a!.tagName === 'TEXTAREA' ? 'edit' : 'sel']
+    if (td?.dataset.row !== undefined && td.closest('[data-part="表格"]')) return [Number(td.dataset.row), Number(td.dataset.col), a!.classList.contains('cm-cellin') ? 'edit' : 'sel']
     return a ? a.tagName.toLowerCase() + '.' + String(a.className).split(' ')[0] : null
   })
 const selected = (page: Page) => page.evaluate(() => Array.from(document.querySelectorAll('.pane:not([hidden]) [data-part="表格"] .cn-cell-sel'), (e) => [Number((e as HTMLElement).dataset.row), Number((e as HTMLElement).dataset.col)]))
@@ -90,7 +90,16 @@ test('走格：点一格、方向键、←→ 跨格、Esc 选中、选中后方
     await page.keyboard.press('End')
     await page.keyboard.press('ArrowRight')
     expect(await focus(page)).toEqual([-1, 2, 'edit'])
-    expect(await page.evaluate(() => (document.activeElement as HTMLInputElement).selectionStart)).toBe(0)
+    // 光标前面看得见的字有几个（格子是个小编辑器，记号藏着）
+    expect(
+      await page.evaluate(() => {
+        const s = getSelection()!
+        const r = document.createRange()
+        r.setStart(document.activeElement!, 0)
+        r.setEnd(s.anchorNode!, s.anchorOffset)
+        return r.toString().length
+      }),
+    ).toBe(0)
     await page.keyboard.press('ArrowLeft')
     expect(await focus(page)).toEqual([-1, 1, 'edit'])
     // 字中间的 ← → 只挪光标

@@ -1,5 +1,5 @@
 // 看视频（2026-11-16，方向 A「视频条」）：右栏视频页地址栏下面的视频条和刻度；双语字幕（字幕从播放器自己的请求里读，翻译走双语翻译插件）；
-// ⌥S 记下这一刻（文档插光标处、白板进「时刻」列、什么都没开进收件箱），每次一次提交、能撤回；⌥D 框一块问，AI 浮窗里答，答完自动记进笔记和「视频里的疑惑」；
+// ⌥S 记下这一刻（记进这个网站配对的那篇：开在中间的文档插光标处、白板挂视频卡下面；没配对先问，什么都没开时选择框新建视频那篇），每次一次提交、能撤回；⌥D 框一块问，AI 浮窗里答，答完自动记进笔记和「视频里的疑惑」；
 // 字幕全文存进「剪藏/视频」带 AI 摘要；文档里点时刻块的时间跳回那一秒；白板上的视频卡、时刻卡；设置里改快捷键。
 // 视频站是本机假的（e2e/fixtures/fake-video.ts，当成 YouTube），AI 是假的（CN_AI_FAKE）。
 import { expect, test, type Page } from '@playwright/test'
@@ -9,6 +9,7 @@ import type { Server } from 'node:http'
 import { join } from 'node:path'
 import { editorText, gitStatus, launch, openNote, pane, rail, type Running, waitSaved } from './app'
 import { FAKE_NO_SUBS_ID, FAKE_VIDEO_ID, LINES, startFakeVideoSite } from './fixtures/fake-video'
+import { pairWith } from './pair-web'
 
 let server: Server
 let base: string
@@ -55,6 +56,8 @@ async function shot(run: Running, name: string) {
   writeFileSync(join(dir, `${name}.png`), Buffer.from(b64, 'base64'))
 }
 
+/** 没提交的改动（和视频站配了对、地址栏去过那个网站时「读到哪」记进库里，跟着下一次自动提交，不算这次的） */
+const dirty = (vault: string) => gitStatus(vault).split('\n').filter((l) => l && !l.includes('读到哪.json')).join('\n')
 const commits = (vault: string) => execFileSync('git', ['-C', vault, 'log', '--format=%s'], { encoding: 'utf8' }).trim().split('\n')
 /** 那次提交改了哪些文件 */
 function filesOf(vault: string, subject: string): string[] {
@@ -63,15 +66,20 @@ function filesOf(vault: string, subject: string): string[] {
   return part ? part.split('\n').slice(1).filter(Boolean) : []
 }
 
-/** 这个视频站记进这一篇（同「记到这篇」：剪藏去处规则 2026-11-25 起记下这一刻只照这个网站的去处走，中间开着的那篇不算） */
-const pickNote = (page: Page, path: string) => page.evaluate(([o, p]) => localStorage.setItem('cn.webTarget', JSON.stringify({ [o!]: p })), [base, path])
+/** 这个视频站和这一篇配成一对（剪藏去处 2026-11-27：记下这一刻、问 AI 记的都进配对的那篇） */
+const pickNote = (run: Running, path: string) => pairWith(run, path, `${base}/watch?v=${FAKE_VIDEO_ID}`)
+/** 还没配对时记下这一刻先弹选择框：回车新建视频那篇（名字是视频标题，中间空着就打开它） */
+async function newVideoNote(page: Page) {
+  await expect(page.getByTestId('clip-pick')).toBeVisible()
+  await page.keyboard.press('Enter')
+}
 
 test('视频页：地址栏下面出视频条和刻度；字幕从播放器自己的请求里读，双语盖在画面上，网站自己的字幕藏起来；普通网页没有视频条', async () => {
   const run = await launch({ '第3讲 笔记.md': '# 第3讲 笔记\n\n线性 = 直线变完还是直线。\n' }, env())
   const { page } = run
   try {
-    await pickNote(page, '第3讲 笔记.md')
     await openNote(page, '第3讲 笔记')
+    await pickNote(run, '第3讲 笔记.md')
     await openVideo(page)
     // 播放器自己取了一条（带 pot），我们照它的地址换成人工字幕 en 去取
     await expect.poll(() => requests.some((r) => r.startsWith(`/api/timedtext?v=${FAKE_VIDEO_ID}&lang=en&fmt=json3&pot=FAKEPOT`))).toBe(true)
@@ -80,8 +88,8 @@ test('视频页：地址栏下面出视频条和刻度；字幕从播放器自�
     // 字幕层：译文（假翻译「译文：原文」）在上，原文在下
     await expect.poll(() => subsText(page)).toBe(`译文：${LINES[1]}|${LINES[1]}`)
     await expect.poll(() => guest(page, `getComputedStyle(document.querySelector('.ytp-caption-window-container')).display`)).toBe('none')
-    // 记到：中间栏开着的文档
-    await expect(strip(page).getByRole('button', { name: '记到 第3讲 笔记' })).toBeVisible()
+    // 剪藏到：这个网站配对的那篇（同地址栏小牌）
+    await expect(strip(page).getByRole('button', { name: '剪藏到《第3讲 笔记》' })).toBeVisible()
     await expect(strip(page).getByRole('button', { name: '0 个时刻' }).or(strip(page).getByText('0个时刻'))).toBeVisible()
     await shot(run, 'video-strip')
     // 普通网页没有视频条
@@ -99,8 +107,8 @@ test('⌥S 记下这一刻：文档光标处多一块时刻（截图 + 时间 + 
   const run = await launch({ '第3讲 笔记.md': '# 第3讲 笔记\n\n线性 = 直线变完还是直线。\n' }, env())
   const { page, vault } = run
   try {
-    await pickNote(page, '第3讲 笔记.md')
     await openNote(page, '第3讲 笔记')
+    await pickNote(run, '第3讲 笔记.md')
     await pane(page).locator('.cm-content').click()
     await page.keyboard.press('Meta+End')
     await openVideo(page)
@@ -143,11 +151,11 @@ test('以前写法的白板（旧写法名单里的）开着时 ⌥S：时刻进
   const run = await launch({ '线性代数 白板.md': BOARD, '.canvas-notes/白板旧写法.json': JSON.stringify({ 版本: 1, 白板: ['线性代数 白板.md'] }) }, env())
   const { page, vault } = run
   try {
-    await pickNote(page, '线性代数 白板.md')
     await page.locator('.nav .si', { hasText: /^线性代数 白板/ }).first().click()
     await expect(pane(page).getByTestId('board')).toBeVisible()
+    await pickNote(run, '线性代数 白板.md')
     await openVideo(page)
-    await expect(strip(page).getByRole('button', { name: '记到 线性代数 白板' })).toBeVisible()
+    await expect(strip(page).getByRole('button', { name: '剪藏到《线性代数 白板》' })).toBeVisible()
     await expect(strip(page).getByRole('button', { name: '字幕' })).toContainText('英→中', { timeout: 15_000 })
     const secs = [2, 5, 9, 13]
     for (const sec of secs) {
@@ -177,7 +185,7 @@ test('以前写法的白板（旧写法名单里的）开着时 ⌥S：时刻进
     const md = read(vault, '线性代数 白板.md')
     expect(md).toContain(`moments=youtube:${FAKE_VIDEO_ID}`)
     expect(md.indexOf('t=13')).toBeLessThan(md.indexOf('t=9'))
-    await expect.poll(() => gitStatus(vault)).toBe('')
+    await expect.poll(() => dirty(vault)).toBe('')
     // 双击最下面那张（00:02）：视频跳回第 2 秒
     await seek(page, 20)
     await col.locator('.bcard.k-moment').last().dblclick()
@@ -191,12 +199,12 @@ test('白板（「## 列名」写法）开着时 ⌥S：时刻挂在这个视频
   const run = await launch({ '线性代数 白板.md': '---\ntype: board\n---\n# 线性代数 白板\n\n## 看过的\n\n线性 = 直线变完还是直线\n' }, env())
   const { page, vault } = run
   try {
-    await pickNote(page, '线性代数 白板.md')
     await page.locator('.nav .si', { hasText: /^线性代数 白板/ }).first().click()
     const board = pane(page).getByTestId('doc-board')
     await expect(board).toBeVisible()
+    await pickNote(run, '线性代数 白板.md')
     await openVideo(page)
-    await expect(strip(page).getByRole('button', { name: '记到 线性代数 白板' })).toBeVisible()
+    await expect(strip(page).getByRole('button', { name: '剪藏到《线性代数 白板》' })).toBeVisible()
     await expect(strip(page).getByRole('button', { name: '字幕' })).toContainText('英→中', { timeout: 15_000 })
     for (const sec of [2, 9]) {
       await seek(page, sec)
@@ -215,7 +223,7 @@ test('白板（「## 列名」写法）开着时 ⌥S：时刻挂在这个视频
     const md = read(vault, '线性代数 白板.md')
     expect(md.search(/ t=2(\.\d)? -->/)).toBeGreaterThan(md.indexOf('线性 = 直线变完还是直线'))
     expect(md.search(/ t=2(\.\d)? -->/)).toBeLessThan(md.search(/ t=9(\.\d)? -->/))
-    await expect.poll(() => gitStatus(vault)).toBe('')
+    await expect.poll(() => dirty(vault)).toBe('')
     await shot(run, 'video-docboard')
     // 点第一个时刻：视频跳回第 2 秒
     await seek(page, 20)
@@ -226,13 +234,13 @@ test('白板（「## 列名」写法）开着时 ⌥S：时刻挂在这个视频
   }
 })
 
-// 剪藏去处规则（2026-11-25）：这个网站没配对、没选文件夹时记进「收件箱/<视频标题>.md」，接在末尾、不在中间打开（以前什么都没开时新建在中间打开）
-test('什么都没开（首页）：记进「收件箱/<视频标题>.md」，同一个视频都进这一篇，第一次先放视频卡；字幕全文存进「剪藏/视频」带 AI 摘要和记下的时刻', async () => {
+// 剪藏去处（2026-11-27）：这个网站没配对、什么都没开时弹选择框，回车新建「收件箱/<视频标题>.md」（带「视频: 网址」、和视频站配对），在中间打开插进去
+test('什么都没开（首页）：选择框新建「收件箱/<视频标题>.md」并配对，同一个视频都进这一篇，第一次先放视频卡；字幕全文存进「剪藏/视频」带 AI 摘要和记下的时刻', async () => {
   const run = await launch({ 'a.md': '# a\n' }, env())
   const { page, vault } = run
   try {
     await openVideo(page)
-    await expect(strip(page).getByRole('button', { name: /^记到 / })).toHaveAttribute('aria-label', '记到 Linear transformations and matrices')
+    await expect(strip(page).getByRole('button', { name: '剪藏到…' })).toBeVisible()
     await expect(strip(page).getByRole('button', { name: '字幕' })).toContainText('英→中', { timeout: 15_000 })
     const matPath = '剪藏/视频/Linear transformations and matrices.md'
     await expect.poll(() => existsSync(join(vault, matPath)) && read(vault, matPath).includes('## AI 摘要\n- [00:00]'), { timeout: 15_000 }).toBe(true)
@@ -243,19 +251,21 @@ test('什么都没开（首页）：记进「收件箱/<视频标题>.md」，�
     expect(m0).toContain('## 00:12 Matrices')
     await seek(page, 10)
     await strip(page).getByRole('button', { name: '记下这一刻' }).click()
-    await expect(page.locator('.vtoast')).toContainText('记进了《Linear transformations and matrices》 · 00:10')
+    await newVideoNote(page)
+    await expect(page.locator('.vtoast')).toContainText('新建了《Linear transformations and matrices》，记了00:10')
     await seek(page, 16)
     await strip(page).getByRole('button', { name: '记下这一刻' }).click()
     await expect(page.locator('.vtoast')).toContainText('· 00:16')
     await expect.poll(() => read(vault, '收件箱/Linear transformations and matrices.md').match(/<!-- moment /g)?.length ?? 0).toBe(2)
     const inbox = read(vault, '收件箱/Linear transformations and matrices.md')
-    expect(inbox.startsWith(`# Linear transformations and matrices\n\n<!-- video video=youtube:${FAKE_VIDEO_ID} -->\n![Linear transformations and matrices](../附件/视频/youtube-${FAKE_VIDEO_ID}/cover.jpg)\n`)).toBe(true)
+    expect(inbox).toMatch(new RegExp(`^---\\nsource: [^\\n]+\\nread-along: ${base.replace(/\./g, '\\.')}/watch\\?v=${FAKE_VIDEO_ID}\\n视频: [^\\n]+\\n---\\n# Linear transformations and matrices\\n`))
+    expect(inbox).toContain(`<!-- video video=youtube:${FAKE_VIDEO_ID} -->\n![Linear transformations and matrices](../附件/视频/youtube-${FAKE_VIDEO_ID}/cover.jpg)\n`)
     expect(inbox.match(/<!-- moment /g)).toHaveLength(2)
     expect(existsSync(join(vault, `附件/视频/youtube-${FAKE_VIDEO_ID}/cover.jpg`))).toBe(true)
     // 字幕全文的「记下的时刻」跟着这次提交更新
     await expect.poll(() => read(vault, matPath)).toContain('## 记下的时刻\n- [00:10]')
     await expect.poll(() => gitStatus(vault)).toBe('')
-    expect(commits(vault)).toContain('视频：记下 00:16《Linear transformations and matrices》→ 收件箱')
+    expect(commits(vault)).toContain('视频：记下 00:16《Linear transformations and matrices》→ Linear transformations and matrices')
     // 「N 个时刻」弹层：按章节分组，点一个跳回去
     await strip(page).getByRole('button', { name: /2个时刻/ }).click()
     const pop = web(page).getByRole('dialog', { name: '时刻' })
@@ -273,8 +283,8 @@ test('⌥D 框一块问：视频暂停、拖一个框、问话框里回车；不
   const run = await launch({ '课程/线性代数/第3讲 笔记.md': '# 第3讲 笔记\n\n线性 = 直线变完还是直线。\n' }, env())
   const { page, vault } = run
   try {
-    await pickNote(page, '课程/线性代数/第3讲 笔记.md')
     await openNote(page, '第3讲 笔记')
+    await pickNote(run, '课程/线性代数/第3讲 笔记.md')
     await openVideo(page)
     await expect(strip(page).getByRole('button', { name: '字幕' })).toContainText('英→中', { timeout: 15_000 })
     await guest(page, 'document.querySelector("video").play()')
@@ -294,7 +304,7 @@ test('⌥D 框一块问：视频暂停、拖一个框、问话框里回车；不
     await expect(ask).toBeVisible()
     await expect(ask.getByRole('textbox', { name: '想问什么' })).toBeFocused()
     // 问框（task-sta8n）：底下「记进《…》▾」能换、右边「esc 关掉」
-    await expect(ask.getByRole('button', { name: /^记进/ })).toContainText('记进《第3讲 笔记》')
+    await expect(ask.getByRole('button', { name: /^剪藏到/ })).toContainText('剪藏到《第3讲 笔记》')
     await expect(ask).toContainText('esc 关掉')
     await shot(run, 'video-ask')
     const at = Math.floor(await videoTime(page))
@@ -318,7 +328,7 @@ test('⌥D 框一块问：视频暂停、拖一个框、问话框里回车；不
     expect(am).not.toContain('## Linear transformations and matrices')
     expect(am).not.toContain('AI 笔记')
     expect(existsSync(join(vault, '课程/线性代数/视频里的疑惑.md'))).toBe(false)
-    await expect.poll(() => gitStatus(vault)).toBe('')
+    await expect.poll(() => dirty(vault)).toBe('')
     expect(filesOf(vault, '笔记：第3讲 笔记 · 讲解这一块').sort()).toEqual([NOTE, jpg].sort())
     await expect(strip(page).locator('.vmark.asked')).toHaveCount(1)
   } finally {
@@ -330,8 +340,8 @@ test('文档里：时刻块画成卡片（截图、时间、这一秒的双语�
   const run = await launch({ '第3讲 笔记.md': '# 第3讲 笔记\n\n线性。\n' }, env())
   const { page } = run
   try {
-    await pickNote(page, '第3讲 笔记.md')
     await openNote(page, '第3讲 笔记')
+    await pickNote(run, '第3讲 笔记.md')
     await pane(page).locator('.cm-content').click()
     await page.keyboard.press('Meta+End')
     await openVideo(page)
@@ -428,7 +438,8 @@ test('没有字幕的视频：字幕开关写「没有字幕」，菜单里是�
     await page.keyboard.press('Escape')
     await seek(page, 3)
     await strip(page).getByRole('button', { name: '记下这一刻' }).click()
-    await expect(page.locator('.vtoast')).toContainText('· 00:03')
+    await newVideoNote(page)
+    await expect(page.locator('.vtoast')).toContainText('00:03')
     expect(read(vault, '收件箱/A video without subtitles.md')).toContain(`<!-- moment video=youtube:${FAKE_NO_SUBS_ID} t=3`)
   } finally {
     await run.close()
@@ -457,7 +468,8 @@ test('设置 › 快捷键：「记下这一刻」改成 ⌥M，视频条上跟�
     await seek(page, 5)
     await page.locator('.center').click({ position: { x: 300, y: 300 } })
     await page.keyboard.press('Alt+KeyM')
-    await expect(page.locator('.vtoast')).toContainText('· 00:05')
+    await newVideoNote(page)
+    await expect(page.locator('.vtoast')).toContainText('00:05')
   } finally {
     await run.close()
   }
@@ -509,8 +521,8 @@ for (const tone of ['light', 'dark'] as const) {
     })
     const { page } = run
     try {
-      await pickNote(page, '课程/线性代数/第3讲 线性映射 笔记.md')
       await openNote(page, '第3讲 线性映射 笔记')
+      await pickNote(run, '课程/线性代数/第3讲 线性映射 笔记.md')
       await pane(page).locator('.cm-content').click()
       await page.keyboard.press('Meta+End')
       await openVideo(page)

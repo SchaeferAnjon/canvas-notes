@@ -9,7 +9,7 @@ import type { EngineId } from './agent'
 import { JUDGE_DEFAULT, JUDGE_DEFAULTS } from './dream-judge'
 
 /** 梦游能做的事，一样一个开关 */
-export type DreamStep = 'file' | 'rename' | 'link' | 'week' | 'viz' | 'attach' | 'dup' | 'video'
+export type DreamStep = 'file' | 'rename' | 'link' | 'week' | 'viz' | 'attach' | 'dup' | 'video' | 'broken'
 
 export interface DreamSettings {
   /** 闲时自己梦游；关了只在点「现在梦游」时梦游 */
@@ -50,7 +50,7 @@ export interface DreamJudge {
   effort: string
 }
 
-export const DREAM_STEPS: DreamStep[] = ['file', 'rename', 'link', 'week', 'viz', 'attach', 'dup', 'video']
+export const DREAM_STEPS: DreamStep[] = ['file', 'rename', 'link', 'week', 'viz', 'attach', 'dup', 'video', 'broken']
 
 export const IDLE_CHOICES = [5, 10, 15, 30, 60] as const
 export const GAP_CHOICES = [6, 12, 20, 24, 48] as const
@@ -66,7 +66,7 @@ export const DEFAULT_DREAM: DreamSettings = {
   idleMinutes: 15,
   gapHours: 20,
   waitReport: true,
-  steps: { file: true, rename: true, link: true, week: true, viz: true, attach: true, dup: true, video: true },
+  steps: { file: true, rename: true, link: true, week: true, viz: true, attach: true, dup: true, video: true, broken: true },
   linkMax: 30,
   vizMax: 3,
   dupMax: 20,

@@ -2,7 +2,7 @@
  * task-h7oy8 梦游 Wiki 化真点一遍（设计页 24-梦游底层 W 节，用户定 A1 B1 C1 D1）。窗口不上屏（CN_E2E=1），假 AI（CN_AI_FAKE=1、CN_FAKE_WIKI=1 照 wiki-fake 判），临时库：
  * - 现在梦游 → 报告里一条「2026-10-11」：三个动作各链到解剖课那一节、三分化计划里那一段；点开看证据、点「收下」→ 文件里原句变成链接，计划那段行尾多了块编号；
  *   点「撤回」→ 两个文件一字节不差回到原样；再收下；
- * - 打开那篇日记，⌘点「上斜哑铃卧推」→ 开三分化计划、光标停在那一段；⌘点「双杠臂屈伸」→ 停在第九节；
+ * - 打开那篇日记，⌘点「上斜哑铃卧推」→ 开三分化计划、光标停在那一段；⌘点「双杠臂屈伸」→ 停在第九节（标题停在最上方、光标在标题末尾，同目录）；
  * - 解剖课里把第九节的标题改短 → 日记里指着它的链接跟着改；
  * - 日记的右栏「相关」顶上「海德堡 · 建词条页…」→ 点了才建：库最外层「词条/」多一篇「海德堡」（不再放收件箱），嵌进欧洲史那一段（画得出来），
  *   那段行尾加了块编号；「撤销」→ 词条页没了、加过块编号的几篇一字节不差。库里有「MOC」文件夹时建在它里面。
@@ -91,11 +91,13 @@ test('收下一条 Wiki 链接：原句里的字变成链接（那一节、那�
   // 块编号在编辑器里看不见
   await expect(pane(page).locator('.cm-content')).not.toContainText(`^${id2}`)
   await page.screenshot({ path: test.info().outputPath('03-jump-block.png') })
-  // 回到日记，⌘点「双杠臂屈伸」：停在第九节
+  // 回到日记，⌘点「双杠臂屈伸」：停在第九节。跳到标题和目录、大纲同一个跳法（2026-11-27 用户定「大纲跳转同一套」）：
+  // 光标在这一节的标题末尾（以前在标题下第一段末尾），下面第一段看得见
   await openNote(page, '2026-10-11')
   await pane(page).locator('.cm-wikilink', { hasText: '双杠臂屈伸' }).click({ modifiers: ['Meta'] })
   await expect(tabOn(page)).toHaveText('解剖02-练胸')
-  await expect.poll(() => caretLine(page)).toContain('双杠臂屈伸身体前倾练胸')
+  await expect.poll(() => caretLine(page)).toContain('动作评述④：双杠臂屈伸（多关节）')
+  await expect(pane(page).locator('.cm-line', { hasText: '双杠臂屈伸身体前倾练胸' })).toBeInViewport()
   await page.screenshot({ path: test.info().outputPath('04-jump-heading.png') })
 
   // 解剖课里把第九节的标题改短：日记里指着它的链接跟着改
@@ -112,7 +114,8 @@ test('收下一条 Wiki 链接：原句里的字变成链接（那一节、那�
   await expect.poll(() => editorText(page)).toContain('双杠臂屈伸（多关节）|双杠臂屈伸]]')
   await pane(page).locator('.cm-wikilink', { hasText: '双杠臂屈伸' }).click({ modifiers: ['Meta'] })
   await expect(tabOn(page)).toHaveText('解剖02-练胸')
-  await expect.poll(() => caretLine(page)).toContain('双杠臂屈伸身体前倾练胸')
+  await expect.poll(() => caretLine(page)).toContain('九、动作评述④：双杠臂屈伸（多关节）')
+  await expect(pane(page).locator('.cm-line', { hasText: '双杠臂屈伸身体前倾练胸' })).toBeInViewport()
 })
 
 test('词条页只建议、点了才建：右栏「相关」顶上「建词条页…」→ 「词条/」多一篇，嵌进那一段（画得出来），那段行尾加块编号；撤销一字节不差', async () => {

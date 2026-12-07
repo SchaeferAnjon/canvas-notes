@@ -9,6 +9,10 @@ describe('同步出错说中文（CN-45）', () => {
     expect(syncErrorText('git fetch 失败：git@github.com: Permission denied (publickey).')).toBe('远程仓库不让读写，检查登录或SSH钥匙')
     expect(syncErrorText('git push 失败：! [rejected] main -> main (fetch first)')).toBe('推不上去，远程有别处的新提交，再点一次「现在同步」先拉下来')
     expect(syncErrorText('git fetch 失败：something odd\nsecond line')).toBe('同步没成功：something odd')
+    // @cn/git 自己的中文（task-c4nmt）：照原话第一行，不再套「同步没成功」、不被里面的 git 原话带偏
+    expect(syncErrorText('同步中断，没能恢复到同步前：Permission denied\nx')).toBe('同步中断，没能恢复到同步前：Permission denied')
+    expect(syncErrorText('git push 没有回音：180 秒没有进展')).toBe('连不上远程仓库，检查网络后再点「现在同步」')
+    expect(syncErrorText('库正在变基（rebase，不是画布笔记开始的）：在终端里做完或放弃（git rebase --continue 或 --abort）再提交')).toMatch(/^库正在变基/)
   })
 })
 

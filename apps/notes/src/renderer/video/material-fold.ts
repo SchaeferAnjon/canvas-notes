@@ -5,7 +5,7 @@
  */
 import { type EditorState, type Range, StateEffect, StateField } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, WidgetType } from '@codemirror/view'
-import { videoOf } from '../../shared/video'
+import { videoAt } from '../../shared/video'
 
 const CHAPTER = /^## (\d+:\d{2}(?::\d{2})?) /
 const toggle = StateEffect.define<number>()
@@ -112,7 +112,7 @@ const field = StateField.define<FoldState>({
 
 /** 打开时展开上次看到的那一章 */
 function expandLast(view: EditorView) {
-  const ref = videoOf(videoSource(view.state))
+  const ref = videoAt(videoSource(view.state))
   if (!ref || !window.cnVideo) return
   void window.cnVideo.lastPos(ref.key).then((pos) => {
     const list = chapters(view.state)

@@ -108,11 +108,11 @@ const POPS: Pop[] = [
     open: (page) => strip(page).getByRole('button', { name: '字幕', exact: true }).click(),
     shown: (page) => web(page).locator('.vmenu').filter({ hasText: '双语' }),
   },
-  // 图13：记到哪
+  // 图13：记到哪（剪藏去处重新设计 task-4ijnk 以后是同地址栏小牌的「剪藏到」菜单）
   {
-    name: '记到哪（视频条）',
+    name: '剪藏到（视频条）',
     open: (page) => strip(page).locator('.vdest').click(),
-    shown: (page) => web(page).getByRole('menu', { name: '记到哪' }),
+    shown: (page) => page.getByRole('menu', { name: '剪藏到' }),
   },
   {
     name: 'N 个时刻',
@@ -143,7 +143,7 @@ const POPS: Pop[] = [
   // 标题栏「新建 ⌄」：shell 的 Popover（移到…、换图标、库、改动、同步这些都是它；以前冒泡阶段听 mousedown，白板、编辑器拦了就关不掉）
   {
     name: '新建（shell Popover）',
-    open: (page) => page.locator('.titlebar').getByRole('button', { name: '新建白板、数据库…' }).click(),
+    open: (page) => page.locator('.titlebar').getByRole('button', { name: '新建白板、数据库、文件夹' }).click(),
     shown: (page) => page.getByRole('dialog', { name: '新建', exact: true }),
   },
   // 编辑器块把手的块菜单（不是 React 画的，dismissable）
@@ -280,20 +280,20 @@ test('A2 弹框点外面就关：清单里每个弹层点空白处、按 Esc、�
   try {
     await setup(run)
     await all(POPS)
-    // 叠着的两层：视频问框里再开「记进…」菜单，Esc 先收菜单、问框留着；点外面（网页）两层一起收
+    // 叠着的两层：视频问框里再开「剪藏到」菜单，Esc 先收菜单、问框留着；点外面（网页）两层一起收
     try {
       await POPS.find((p) => p.name === '视频问 AI 小框')!.open(page)
       const ask = web(page).getByRole('dialog', { name: '问 AI' })
       await expect(ask).toBeVisible()
       await ask.locator('button.ak-dst').click()
-      await expect(page.getByRole('menu', { name: '记到哪' })).toBeVisible()
+      await expect(page.getByRole('menu', { name: '剪藏到' })).toBeVisible()
       await page.keyboard.press('Escape')
-      await expect(page.getByRole('menu', { name: '记到哪' })).toHaveCount(0)
+      await expect(page.getByRole('menu', { name: '剪藏到' })).toHaveCount(0)
       await expect(ask).toBeVisible()
       await ask.locator('button.ak-dst').click()
-      await expect(page.getByRole('menu', { name: '记到哪' })).toBeVisible()
+      await expect(page.getByRole('menu', { name: '剪藏到' })).toBeVisible()
       await clickAway(page, 'webview')
-      await expect(page.getByRole('menu', { name: '记到哪' })).toHaveCount(0)
+      await expect(page.getByRole('menu', { name: '剪藏到' })).toHaveCount(0)
       await expect(ask).toHaveCount(0)
       log.push('叠层（问框 + 记进菜单）：Esc 先收菜单问框留着，点网页两层都收')
     } catch (e) {

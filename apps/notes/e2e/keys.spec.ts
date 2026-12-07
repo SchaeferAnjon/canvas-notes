@@ -282,9 +282,11 @@ test('右栏网页有焦点：⌘L 地址栏、⌘R 重新载入、⇧⌘S 剪�
     await pressInWeb(run, '⌘R')
     await expect.poll(() => inWeb(page, 'window.cnMark ?? null')).toBeNull()
     await expect.poll(() => inWeb(page, 'document.readyState')).toBe('complete')
-    // ⇧⌘S：整页剪进收件箱
+    // ⇧⌘S：整页剪藏（剪藏去处重新设计：这个网站没配对，先弹选择框，回车在收件箱新建整页那篇）
     await pressInWeb(run, '⇧⌘S')
-    await expect(web(page).locator('.wnote')).toContainText('整页存进收件箱了')
+    await expect(page.getByTestId('clip-pick')).toBeVisible()
+    await page.keyboard.press('Enter')
+    await expect(page.getByTestId('toast')).toContainText('已新建《')
     // ⌥A：网页里的脚本开关双语（假引擎），按钮亮、再按灭
     const tr = web(page).getByRole('button', { name: '双语翻译', exact: true })
     await pressInWeb(run, '⌥A')

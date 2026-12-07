@@ -45,6 +45,7 @@ import {
   VIDEO_FOLDER,
   videoCardMd,
   type VideoMeta,
+  videoAt,
   videoOf,
   type VideoRef,
   watchUrl,
@@ -734,7 +735,7 @@ async function retrySummary(path: string): Promise<void> {
   }
   const v = needVault()
   const cur = await v.read(path)
-  const ref = videoOf(/\nsource: (\S+)/.exec(cur.text)?.[1] ?? '')
+  const ref = videoAt(/\nsource: (\S+)/.exec(cur.text)?.[1] ?? '')
   const cues = readCues(cur.text)
   if (!ref || !cues.length) throw new Error('这一篇里没有字幕，写不了摘要')
   const title = /^# (.+)$/m.exec(cur.text)?.[1] ?? ''
@@ -1491,11 +1492,18 @@ export function attachVideo(wc: WebContents) {
 }
 
 /** 我们窗口里的网页（给测试和别处用） */
+/** 这个网址是不是正开着的视频页（同界面 video/store.ts 的 videoOfPage）：YouTube、B 站看网址；别的网站要有一个网页认出了这个视频 */
+export function videoOfOpen(url: string): VideoRef | null {
+  const v = videoAt(url)
+  if (!v || v.site !== 'web') return v
+  return [...sessions.values()].some((s) => s.ref.key === v.key) ? v : null
+}
+
 export const videoSessions = () => [...sessions.values()].map((s) => ({ wcId: s.wc.id, key: s.ref.key }))
 
 /** 右栏开着这个视频、有字幕时：第 t 秒前后 30 秒的字幕（视频问答块「接着问」给 AI 看，和框一块问时一样多） */
 export function subsAround(url: string, t: number): string {
-  const key = videoOf(url)?.key
+  const key = videoAt(url)?.key
   const s = key ? [...sessions.values()].find((x) => x.ref.key === key && x.cues.length) : undefined
   if (!s) return ''
   return cuesBetween(s.cues, t - 30, t + 30)

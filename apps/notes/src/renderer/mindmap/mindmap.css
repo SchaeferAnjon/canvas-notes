@@ -1144,8 +1144,11 @@
 }
 
 /* ---------- 属性表：只在历史对比的文档看法里画（标题下面，上下 1px 线）；编辑器里不画（CN-122） ---------- */
+/* 上下留白用外面一层的内边距，不用外边距：CodeMirror 量块挂件的高矮不算外边距，少算了下面的行全往上错（梦游预览和失效链接一轮） */
 .cm-props {
-  margin: 4px 0 22px;
+  padding: 4px 0 22px;
+}
+.cm-props-box {
   padding: 8px 0;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);

@@ -35,6 +35,7 @@ const ALLOWED: Record<string, { calls: string[]; why: string }> = {
   'apps/notes/src/main/web/chrome-data.ts': { calls: ['copyFile', 'cp'], why: '拷 Chrome 数据库来读；插件文件夹整个拷到旁边再改名' },
   'apps/notes/src/main/web/favicon-source.ts': { calls: ['copyFile'], why: '把 Chrome 数据库拷到临时文件夹再读' },
   'apps/notes/src/main/video/stt.ts': { calls: ['writeFile'], why: '系统临时文件夹里给 yt-dlp 的 cookies.txt，用完删' },
+  'packages/git/src/index.ts': { calls: ['copyFile'], why: '修卡住的同步时把 .git/index 抄一份当临时暂存区（.git 里，用完删或整份换上），不是库里的文件' },
 }
 
 const CALL = /(?<![\w.])(writeFile|writeFileSync|appendFile|appendFileSync|copyFile|copyFileSync|createWriteStream|cp|cpSync)\(/g

@@ -13,7 +13,7 @@ import { focusNight, loadGrowth, setGrowth, useGrowth } from './store'
 
 /** 那晚每一样做了几条（短名字） */
 const shortName = (g: string): string =>
-  ({ link: t('补双链'), unsure: t('拿不准'), recheck: t('复查'), file: t('归类'), dup: t('可能重复'), viz: t('可视化'), week: t('小结'), attach: t('附件'), commit: t('提交'), log: t('整理') })[g] ?? g
+  ({ link: t('补双链'), unsure: t('拿不准'), recheck: t('复查'), file: t('归类'), dup: t('可能重复'), broken: t('失效链接'), viz: t('可视化'), week: t('小结'), attach: t('附件'), commit: t('提交'), log: t('整理') })[g] ?? g
 
 export function nightSummary(m: Model, n: GrowthNight): string {
   const c = new Map<string, number>()

@@ -1076,7 +1076,7 @@ export function DocBoardView(props: DocBoardViewProps) {
   const onClick = (e: React.MouseEvent, u: DocUnit) => {
     const t = e.target as HTMLElement
     const m = t.closest<HTMLElement>('.db-moment')
-    if (m?.dataset.url) return void openVideo(m.dataset.url)
+    if (m?.dataset.url) return void openVideo(m.dataset.url, false, m.dataset.key)
     const f = faceOf(u, ctx)
     // 问答卡里框的那块截图（task-yp8l7）：点一下直接回 PDF 那一页、那块闪一下，不出引用预览卡（页码小牌才先出卡）
     const crop = f.k === 'ask' || f.k === 'askpart' ? t.closest<HTMLElement>('a.db-ask-crop[data-href], a.db-ask-page[data-href]') : null
@@ -1097,7 +1097,7 @@ export function DocBoardView(props: DocBoardViewProps) {
   /** 视频卡（连光秃秃一行视频网址）、时刻卡：在右栏播，时刻从那一秒 */
   const playUnit = (u: DocUnit) => {
     const v = videoUrlOfCard(u.kind === 'video' && u.moments ? u.text.slice(0, u.moments[0]!.from - u.from) : u.text)
-    if (v) void openVideo(v.url, v.resume)
+    if (v) void openVideo(v.url, v.resume, v.key)
   }
   const openTarget = (o: OpenTarget) => {
     if (o.kind === 'url') return app().openInWeb(o.url)
@@ -1117,7 +1117,7 @@ export function DocBoardView(props: DocBoardViewProps) {
     // 视频卡、时刻卡双击也是播（时刻卡点在挂着的时刻上从那一秒）
     if (f.k === 'cardbody' && (f.kind === 'video' || f.kind === 'moment')) {
       const m = (e.target as HTMLElement).closest<HTMLElement>('.db-moment')
-      return m?.dataset.url ? void openVideo(m.dataset.url) : playUnit(u)
+      return m?.dataset.url ? void openVideo(m.dataset.url, false, m.dataset.key) : playUnit(u)
     }
     // 合成的一张（几段）不就地改：看全文（「拆开」在右键菜单里）
     if (!props.readOnly && inlineKinds.has(u.kind) && !u.parts) return setEdit({ kind: 'unit', key, unit: u, base: cur.current })
@@ -1985,7 +1985,7 @@ export function DocBoardView(props: DocBoardViewProps) {
               <UnitBody u={{ ...u, moments: u.moments }} f={f} ctx={ctx} acts={acts} />
             </div>
             {u.moments.map((m) => (
-              <div key={m.from} className="face fc-media db-moment" data-url={videoUrlOfCard(m.text)?.url}>
+              <div key={m.from} className="face fc-media db-moment" data-url={videoUrlOfCard(m.text)?.url} data-key={videoUrlOfCard(m.text)?.key}>
                 <CardBody text={m.text} info={{ kind: 'moment' }} notes={props.notes} notePath={props.notePath} small onToggle={() => undefined} />
               </div>
             ))}

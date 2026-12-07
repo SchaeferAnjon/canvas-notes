@@ -50,6 +50,9 @@ async function askOnce(page: Page) {
   await expect(askCard(page)).toBeVisible()
   await askCard(page).getByRole('textbox', { name: '想问什么' }).fill('这一块在讲什么？')
   await askCard(page).getByRole('textbox', { name: '想问什么' }).press('Enter')
+  // 剪藏去处重新设计（task-4ijnk）：这个视频还没配对，第一问发之前问一次剪进哪篇（小菜单挂在问框底行），放进中间开着的这篇
+  await expect(page.getByTestId('clip-ask')).toBeVisible()
+  await page.getByTestId('clip-ask').getByRole('menuitem', { name: /放进当前笔记/ }).click()
   await expect(askCard(page).locator('.ak-t')).toHaveText('你问：这一块在讲什么？', { timeout: 15_000 })
   await expect(askCard(page).getByRole('button', { name: /已记进/ })).toBeVisible({ timeout: 15_000 })
 }

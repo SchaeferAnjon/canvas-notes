@@ -298,18 +298,28 @@ function Folders(props: { scan: ImportScan; picked: Set<string>; onPicked(s: Set
           ))}
         </div>
         {scan.vault && t.notes > 0 && (
-          <p className="imp-note imp-where" data-testid="import-where">
-            {whole ? '整个库：原来的文件夹原样放在最外层，和分类同级；和分类同名的合在一起，同名的笔记加「 2」' : `只选了几个文件夹：先放进 收件箱/导入/${scan.source}/，梦游再分`}
+          // 同下面两行：一行名词带图标，整句放悬停提示（2026-11-27 用户：这一块旁白都要少）
+          <p
+            className="imp-note imp-where imp-tag"
+            data-testid="import-where"
+            data-tip={whole ? '原来的文件夹原样放在库的最外层，和分类同级；和分类同名的文件夹合在一起，同名的笔记加「 2」' : `只选了几个文件夹：先放进收件箱/导入/${scan.source}/，梦游再分到各处`}
+            data-side="above"
+          >
+            <Codicon name={whole ? 'root-folder' : 'inbox'} size={14} />
+            {whole ? '放在库最外层 · 同名文件夹合并 · 同名笔记加「 2」' : `放进收件箱/导入/${scan.source}/`}
           </p>
         )}
         {scan.cloud && (
-          <p className="imp-note imp-now" data-testid="import-cloud">
-            {`有${scan.cloud.files}个文件还在iCloud里没下载（${mb(scan.cloud.bytes)}）：导入时先下载，下不下来的不导，导完列出来。`}
+          // 2026-11-26 用户：「这种旁白要少，要言简意赅，要符合软件用语」：一行名词，细的放进悬停提示（DESIGN.md「界面文字」）
+          <p className="imp-note imp-now imp-tag" data-testid="import-cloud" data-tip="还在 iCloud 里的文件导入时先下载；下载不了的不导入，导完列出文件名" data-side="above">
+            <Codicon name="cloud-download" size={14} />
+            {`${scan.cloud.files}个文件未下载 · ${mb(scan.cloud.bytes)} · 导入时下载`}
           </p>
         )}
         {scan.skipped && scan.skipped.length > 0 && (
-          <p className="imp-note" data-testid="import-skipped">
-            {`${scan.skipped.join('、')}不拷（Obsidian的设置和原来的Git历史），原来的文件夹里都还在；新库从这次导入起记自己的历史。`}
+          <p className="imp-note imp-tag" data-testid="import-skipped" data-tip="Obsidian 的设置和原来的 Git 历史不拷进新库，原来的文件夹里都还在；新库从这次导入起记自己的历史" data-side="above">
+            <Codicon name="circle-slash" size={14} />
+            {`不导入：${scan.skipped.join('、')}`}
           </p>
         )}
         {(t.locked > 0 || t.already > 0) && (

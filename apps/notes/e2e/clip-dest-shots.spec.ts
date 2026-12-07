@@ -2,6 +2,8 @@
  * 剪藏去处的交付截图（/private/tmp/canvas-notes-visual/158-剪藏去处/）：同剪藏统计实测 B 的场景（中间开着 剪藏/视频 的文件夹首页，
  * 网站已经记进《读书笔记》），薄荷、深湖各一套：弹窗三种、选文件夹（新建）、选好以后、地址栏小牌、文件夹首页那一项。
  * 截图才跑：CN_SHOTS=<目录>
+ * 剪藏去处重新设计（2026-11-27）后旧样子不再有：黑底「记到哪篇」弹层、「放进一个文件夹…」、写字的「记进 / 剪进」小牌都拿掉了，
+ * 新样子的截图在 clip-redesign 那一组。这里留着当时的步骤，不再跑。
  */
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -12,7 +14,7 @@ import { d2l, type D2l } from './fixtures/d2l-pandas'
 import { skinned } from './fixtures/book-digest'
 
 const SHOTS = process.env.CN_SHOTS
-test.skip(!SHOTS, '截交付图才跑：CN_SHOTS=<目录>')
+test.skip(true, '剪藏去处重新设计后旧样子不再有')
 test.setTimeout(300_000)
 
 let pandas: D2l

@@ -33,6 +33,8 @@ let watcher: FSWatcher | null = null
 let timer: NodeJS.Timeout | null = null
 let opening: Promise<void> | null = null
 let embedState: EmbedFromWorker = { model: null, big: 'none', done: 0, total: 0 }
+/** 用户点了暂停：两份索引（查询用的、在用大模型建的）都停；换库时清掉 */
+let paused = false
 
 try {
   setPriority(10)
@@ -64,6 +66,7 @@ const score: Scorer = async (...args) => (await (scorer ??= ortScorer()))(...arg
 
 function makeIndexer(m: Open, embedder: Embedder | null, indexDir: string): Indexer {
   const me: Indexer = new Indexer({ root: m.root, userData: m.userData, indexDir, embedder, readPdf: readPdfText, onStatus: (s) => onStatus(me, s), scorer: score })
+  if (paused) me.setPaused(true)
   return me
 }
 
@@ -112,6 +115,8 @@ async function startBig(m: Open, big: BigModel) {
 }
 
 async function open(m: Open) {
+  // 换库、重开（「按意思找」开关）：暂停不带过去
+  paused = false
   ix?.close()
   next?.close()
   ix = null
@@ -186,6 +191,13 @@ port.on('message', async (e) => {
     if (!cur || next || embedState.big === 'ready' || !cur.modelDir) return
     cur = { ...cur, big: m.big }
     void startBig(cur, m.big)
+    return
+  }
+  if (m.t === 'pause') {
+    await opening
+    paused = m.on
+    ix?.setPaused(m.on)
+    next?.setPaused(m.on)
     return
   }
   if (m.t === 'scan') {

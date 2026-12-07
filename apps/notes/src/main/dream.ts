@@ -16,7 +16,7 @@ import * as git from '@cn/git'
 import type { DreamGroup, DreamItem, DreamReport, DuplicatePair } from '../shared/api'
 import { INBOX, previewOf, titleOf } from '../shared/layout'
 import { catName } from '../shared/categories'
-import { VIDEO_FOLDER, videoOf } from '../shared/video'
+import { VIDEO_FOLDER, videoAt } from '../shared/video'
 import { BRAND } from '../shared/brand'
 import { duplicatesOf, isAutoSummary, type LinkCand, linkCandidates, linkRanked } from './duplicates'
 import { type JudgeAsk, judgeLinks, type Related, stripShared } from './dream-links'
@@ -24,6 +24,7 @@ import { ensureBlocks, type WikiFind, wikiLinks, type WikiVec } from './dream-wi
 export { DreamInterrupted } from './dream-links'
 import { oldImagesOnBranch } from './dream-attach'
 import { makeDreamViz } from './dream-viz'
+import { brokenInVault, brokenItem } from './dream-broken'
 import { movedText, relinkText } from './dream-file'
 import { FILE_BATCH, type FileMode, type FileStay, inboxEntry, parsePlan, placesOf, planInBatches, redoPrompt, targetOf, type FilePlan } from '../shared/filing'
 import { DEFAULT_DREAM, type DreamSettings, filesOn, inDreamFolders, weekOn } from '../shared/dream-settings'
@@ -37,6 +38,8 @@ export const DREAM_FOLDERS = DEFAULT_DREAM.folders
 /** 一晚最多补几处双链、列几对可能重复的默认值（导入几百条旧笔记时不铺满报告） */
 export const LINK_MAX = DEFAULT_DREAM.linkMax
 export const DUP_MAX = DEFAULT_DREAM.dupMax
+/** 一晚最多列几篇有失效链接的（一篇一条） */
+const BROKEN_MAX = 50
 const allowedDefault = (p: string) => inDreamFolders(DEFAULT_DREAM, p)
 
 export type Ask = (system: string, prompt: string) => Promise<string>
@@ -371,6 +374,16 @@ export async function runDream(o: DreamOptions): Promise<DreamReport> {
       })
     }
 
+    // 5a2. 失效链接：指着库里没有的笔记、附件的链接（[[x]]、![[x]]、[[x|别名]]、[[x#标题]]、[[x#^块]]、[字](x.md)），一篇一条；
+    // 只是提醒，不改文件，没有提交；整个库都查（不改字，不受「能动哪些文件夹」管）
+    if (set.steps.broken) {
+      // 文件名单照分支上现在的（前面挪老图已经把图挪了地方、链接跟着改了，开头那份名单是挪之前的）
+      const now = (await git.git(wt, ['ls-files', '-z'])).split('\0').filter((f) => f && !isAppFile(f))
+      const broken = brokenInVault(texts, now)
+      for (const b of broken.slice(0, BROKEN_MAX)) add('broken', brokenItem(b.path, b.links))
+      if (broken.length > BROKEN_MAX) report.notes.push(`失效链接还有 ${broken.length - BROKEN_MAX} 篇没列出`)
+    }
+
     // 5b. 可视化：今天卡得最久的几处（挪动之前做，挂的是笔记现在的路径）。例外：挂在课程里读 PDF 的笔记上，提交前核对只动了那两个文件
     if (set.steps.viz) for (const it of await makeDreamViz({ wt, texts, ask, now, max: set.vizMax, notes: report.notes, commit: check, ...(o.by ? { by: o.by } : {}) })) add('viz', it)
 
@@ -424,7 +437,7 @@ export async function runDream(o: DreamOptions): Promise<DreamReport> {
   }
 
   // 列表按设计稿分组：归类和改名、双链、重复、小结；cherry-pick 按提交顺序
-  const order: DreamGroup[] = ['attach', 'file', 'viz', 'link', 'unsure', 'recheck', 'alias', 'entry', 'dup', 'week']
+  const order: DreamGroup[] = ['attach', 'file', 'viz', 'link', 'unsure', 'recheck', 'alias', 'entry', 'dup', 'broken', 'week']
   report.items.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group))
   report.finished = Date.now()
   ;(report as DreamReportInternal).worktree = wt
@@ -501,17 +514,18 @@ async function keepTimes(root: string, moves: { from: string; to: string }[]): P
 async function pickOne(root: string, commit: string, title: string): Promise<string | null> {
   try {
     // 不按「整个文件夹挪走了」去猜：丢掉的那几条挪动会让 git 以为 剪藏/旅行/ 整个挪回了收件箱
-    await git.git(root, ['-c', 'merge.directoryRenames=false', 'cherry-pick', commit])
+    // 本机改工作区的一步：不限时（半路杀掉库就停在 cherry-pick 的一半）
+    await git.git(root, ['-c', 'merge.directoryRenames=false', 'cherry-pick', commit], { timeoutMs: 0 })
     return null
   } catch (e) {
     if (!(e instanceof git.GitError)) throw e
     const files = (await git.git(root, ['diff', '--name-only', '--diff-filter=U', '-z'])).split('\0').filter(Boolean)
     if (!files.length) {
       if (/empty|nothing to commit/i.test(e.stderr + e.message)) {
-        await git.git(root, ['cherry-pick', '--skip']).catch(() => git.git(root, ['cherry-pick', '--abort']).catch(() => undefined))
+        await git.git(root, ['cherry-pick', '--skip'], { timeoutMs: 0 }).catch(() => git.git(root, ['cherry-pick', '--abort'], { timeoutMs: 0 }))
         return null
       }
-      await git.git(root, ['cherry-pick', '--abort']).catch(() => undefined)
+      await git.git(root, ['cherry-pick', '--abort'], { timeoutMs: 0 })
       throw e
     }
     const name = (f: string) => (titleOf(f) === title ? '这篇' : `「${titleOf(f)}」`)
@@ -531,7 +545,8 @@ async function pickOne(root: string, commit: string, title: string): Promise<str
       if (why) break
     }
     if (why) {
-      await git.git(root, ['cherry-pick', '--abort']).catch(() => undefined)
+      // 退回 pick 之前没成功：照实报（以前吞掉，库就停在 cherry-pick 的半路上）
+      await git.git(root, ['cherry-pick', '--abort'], { timeoutMs: 0 })
       return why
     }
     for (const [f, text] of merged) await atomicWrite(join(root, f), text)
@@ -615,39 +630,44 @@ export async function takeMany(root: string, r: DreamReport, ids: string[]): Pro
     const ok = items.filter((i) => !i.commit)
     const real = items.filter((i) => i.commit)
     let hash: string | null = null
-    if (real.length) {
-      const pending = await git.status(root)
-      if (pending.length) await git.commitAll(root, git.describeChanges(pending))
-      const start = await head(root)
-      const restore = await keepTimes(root, real.flatMap((i) => (i.move ? [i.move] : [])))
-      for (const it of real) {
-        const before = await head(root)
-        let why: string | null = null
-        for (const c of [it.commit!, ...(it.redoCommits ?? [])]) if ((why = await pickOne(root, c, it.title))) break
-        if (!why) {
-          delete it.conflict
-          // Wiki 链接链到的那一段：B 里还没有块编号（加它的那一条没收）就补上
-          if (it.wiki?.blocks.length && (await head(root)) !== before) await ensureBlocks(root, it)
-          ok.push(it)
-          continue
+    // 在提交队里收：这一串 cherry-pick、reset、提交之间别的提交插不进来；库停在同步的半路上就不收（ensureReady）
+    if (real.length)
+      hash = await git.withCommitLock(root, async (): Promise<string | null> => {
+        await git.ensureReady(root)
+        let hash: string | null = null
+        const pending = await git.status(root)
+        if (pending.length) await git.commitAll(root, git.describeChanges(pending))
+        const start = await head(root)
+        const restore = await keepTimes(root, real.flatMap((i) => (i.move ? [i.move] : [])))
+        for (const it of real) {
+          const before = await head(root)
+          let why: string | null = null
+          for (const c of [it.commit!, ...(it.redoCommits ?? [])]) if ((why = await pickOne(root, c, it.title))) break
+          if (!why) {
+            delete it.conflict
+            // Wiki 链接链到的那一段：B 里还没有块编号（加它的那一条没收）就补上
+            if (it.wiki?.blocks.length && (await head(root)) !== before) await ensureBlocks(root, it)
+            ok.push(it)
+            continue
+          }
+          // 重做过的那几个提交前面的已经进来了：一起退回
+          if ((await head(root)) !== before) await git.git(root, ['reset', '-q', '--hard', before], { timeoutMs: 0 })
+          it.conflict = why
         }
-        // 重做过的那几个提交前面的已经进来了：一起退回
-        if ((await head(root)) !== before) await git.git(root, ['reset', '-q', '--hard', before])
-        it.conflict = why
-      }
-      const taken = ok.filter((i) => i.commit)
-      if ((await head(root)) !== start) {
-        if (taken.length > 1 || taken.some((i) => i.redoCommits?.length)) {
-          const files = taken.filter((i) => i.group === 'file').length
-          const message = files === taken.length ? `收下梦游的归类和改名：${files} 处` : `收下梦游的整理：${taken.length} 处`
-          await git.git(root, ['reset', '-q', '--soft', start])
-          // 导入几百条后一次收下几百个提交，机器忙时 30 秒不够
-          await git.git(root, ['commit', '-q', '-m', message], { timeoutMs: 5 * 60_000 })
+        const taken = ok.filter((i) => i.commit)
+        if ((await head(root)) !== start) {
+          if (taken.length > 1 || taken.some((i) => i.redoCommits?.length)) {
+            const files = taken.filter((i) => i.group === 'file').length
+            const message = files === taken.length ? `收下梦游的归类和改名：${files} 处` : `收下梦游的整理：${taken.length} 处`
+            await git.git(root, ['reset', '-q', '--soft', start])
+            // 导入几百条后一次收下几百个提交，机器忙时 30 秒不够
+            await git.git(root, ['commit', '-q', '-m', message], { timeoutMs: 5 * 60_000 })
+          }
+          hash = await head(root)
         }
-        hash = await head(root)
-      }
-      await restore()
-    }
+        await restore()
+        return hash
+      })
     for (const i of ok) {
       i.state = 'taken'
       if (i.commit && hash) i.taken = hash
@@ -954,7 +974,7 @@ export function sameVideoNotes(texts: Map<string, string>): { key: string; title
   for (const [path, text] of texts) {
     if (path.startsWith(VIDEO_FOLDER + '/') || isAutoSummary(text)) continue
     const keys = new Set([...text.matchAll(/<!--\s*(?:video|moment|moment-ask)\s+video=(\S+)/g)].map((m) => m[1]!))
-    const own = videoOf(readProps(text).find((p) => p.key === '视频')?.value)
+    const own = videoAt(readProps(text).find((p) => p.key === '视频')?.value)
     if (own) keys.add(own.key)
     for (const k of keys) {
       const g = byKey.get(k) ?? { title: '', files: [] }

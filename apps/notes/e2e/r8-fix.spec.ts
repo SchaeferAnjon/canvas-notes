@@ -334,7 +334,7 @@ test('白板收件箱弹窗里的剪藏：干净的卡（标题、两行摘要�
   }
 })
 
-test('网页「⋯」第一项「剪藏这一页」：整页进收件箱，图存进附件、正文写相对路径；底部提示带「打开」，打开后图画得出来', async () => {
+test('网页「⋯」第一项「剪藏这一页」：没配对先弹选择框，回车在收件箱新建整页那篇，图存进附件、正文写相对路径；底部提示带「查看」，打开后图画得出来', async () => {
   const run = await launch({ 'a.md': '# a\n' })
   const { page, vault } = run
   try {
@@ -358,9 +358,12 @@ test('网页「⋯」第一项「剪藏这一页」：整页进收件箱，图�
     await shotWindow(run, 'r8-5-网页菜单')
     await first.click()
     await expect(menu).toHaveCount(0)
-    const note = web(page).locator('.wnote')
-    await expect(note).toContainText('整页存进收件箱了：Geography of Iceland')
-    await expect(note.getByRole('button', { name: '打开' })).toBeVisible()
+    // 剪藏去处重新设计：这个网站还没配对，先弹选择框（从没剪过停在收件箱，新建那一行名字是网页标题去掉网站名），回车
+    await expect(page.getByTestId('clip-pick')).toBeVisible()
+    await page.keyboard.press('Enter')
+    const note = page.getByTestId('toast')
+    await expect(note).toContainText('已新建《Geography of Iceland》 · 收件箱')
+    await expect(note.getByRole('button', { name: '查看' })).toBeVisible()
     expect(readdirSync(join(vault, '收件箱'))).toEqual(['Geography of Iceland.md'])
     const md = readFileSync(join(vault, '收件箱', 'Geography of Iceland.md'), 'utf8')
     // 图存进这篇的附件文件夹，正文是相对路径（不套链接）
@@ -373,21 +376,24 @@ test('网页「⋯」第一项「剪藏这一页」：整页进收件箱，图�
     const log = execFileSync('git', ['-C', vault, 'log', '--format=%s', '--name-only', '-1'], { encoding: 'utf8' })
     expect(log).toContain('剪藏整页：Geography of Iceland')
     expect(log).toContain('附件/收件箱/Geography of Iceland/250px-Dettifoss.png')
-    expect(gitStatus(vault)).toBe('')
-    await note.getByRole('button', { name: '打开' }).click()
+    // 配对以后网页读到哪记在库里，跟着下一次自动提交
+    expect(gitStatus(vault).split('\n').filter((l) => l && !l.includes('.canvas-notes/')).join('\n')).toBe('')
+    await note.getByRole('button', { name: '查看' }).click()
     await expect(tabOn(page)).toHaveText('Geography of Iceland')
     if ((await acts(page).getByRole('tab', { name: '白板' }).getAttribute('aria-selected')) === 'true') await acts(page).getByRole('tab', { name: '文档' }).click()
     await expect.poll(() => shownImages(page)).toEqual([250])
     await expect(pane(page).locator('.cm-image-cap')).toHaveText('Dettifoss, located in northeast Iceland.')
 
-    // ⌘K「剪藏这一页」：同一个名字、同一套（网页面板底部提示带「打开」），收件箱多一篇
+    // ⌘K「剪藏这一页」：同一个名字、同一套（网页面板底部提示带「查看」），收件箱多一篇
     await page.keyboard.press('Meta+k')
     const pal = page.getByRole('dialog', { name: '搜索和命令' })
     await pal.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('剪藏这一页')
     await pal.getByRole('option').filter({ has: page.locator('.nm', { hasText: /^剪藏这一页$/ }) }).click()
-    await expect(note).toContainText('整页存进收件箱了：Geography of Iceland 2')
-    await expect(note.getByRole('button', { name: '打开' })).toBeVisible()
+    // 这时网站已经和第一次那篇配好对：不再问，整页另建一篇在它旁边，它末尾只加一行双链
+    await expect(note).toContainText('已新建《Geography of Iceland 2》 · 收件箱')
+    await expect(note.getByRole('button', { name: '查看' })).toBeVisible()
     expect(readdirSync(join(vault, '收件箱')).sort()).toEqual(['Geography of Iceland 2.md', 'Geography of Iceland.md'])
+    await expect.poll(() => readFileSync(join(vault, '收件箱', 'Geography of Iceland.md'), 'utf8')).toMatch(/\[\[Geography of Iceland 2\]\]\n$/)
   } finally {
     await run.close()
   }

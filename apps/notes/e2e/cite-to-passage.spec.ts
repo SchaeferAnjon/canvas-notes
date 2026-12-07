@@ -73,9 +73,9 @@ test('读 PDF 的 AI 回答：「第 2 页」⌘点滚到引的那一段（视�
     const p3 = msgs(page).first().locator('a.pg', { hasText: '第 3 页' })
     await expect(p2).toHaveAttribute('data-text', 'We additionally extract a static feature stream')
 
-    // 点一下：预览卡，按钮写「翻到这段」
+    // 点一下：预览（和 ⌘ 悬停同一个浮窗），按钮写「翻到这段」
     await p2.click()
-    const card = page.getByRole('dialog', { name: '引用' })
+    const card = page.locator('.pk').last()
     await expect(card).toBeVisible()
     await expect(card).toContainText('翻到这段')
     await page.keyboard.press('Escape')

@@ -8,8 +8,6 @@ import {
   chaptersFor,
   cueAt,
   cuesAround,
-  destFor,
-  destForPick,
   followMd,
   partialAnswer,
   fillMoments,
@@ -29,6 +27,9 @@ import {
   timeUrl,
   videoCardMd,
   videoOf,
+  videoAt,
+  videoOfBlock,
+  webVideoRef,
   ytTracks,
 } from '../src/shared/video'
 
@@ -58,6 +59,8 @@ describe('认视频页', () => {
     expect(timeParam('https://www.youtube.com/watch?v=x&t=3m42s')).toBe(222)
     expect(timeParam('https://www.bilibili.com/video/BV1?p=1&t=90')).toBe(90)
     expect(timeParam('https://www.youtube.com/watch?v=x')).toBeNull()
+    // 别的网站的视频：时间写在 # 后面（timeUrl 写的）
+    expect(timeParam('https://example.com/lecture#t=7')).toBe(7)
     expect(fmtTime(222.4)).toBe('03:42')
     expect(fmtTime(3723)).toBe('1:02:03')
   })
@@ -163,6 +166,29 @@ describe('存进笔记', () => {
     expect(parseVideoCard('[看这个](https://www.youtube.com/watch?v=kYB8IZa5AuE)')?.title).toBe('看这个')
     expect(parseVideoCard('[一个网页](https://example.com/)')).toBeNull()
   })
+  it('别的网站的视频卡：网址本身认不出，块头的 web:<号> 和网址对得上才是视频卡（新建那篇顶上露出注释原文的那次）', () => {
+    const page = 'https://courses.example.com/lecture/3?id=9'
+    const w = webVideoRef(page)
+    const meta = { title: 'Lecture 3', channel: 'courses.example.com', duration: 24 }
+    const md = videoCardMd(w, meta, null, { comment: true })
+    expect(md.split('\n')[0]).toBe(`<!-- video video=${w.key} -->`)
+    expect(parseVideoCard(md)).toMatchObject({ ref: { site: 'web', key: w.key, url: page }, url: page, title: 'Lecture 3', meta: 'courses.example.com · 00:24' })
+    // 块头的号对不上（别的网页）、没有块头：不是视频卡
+    expect(parseVideoCard(md.replace(w.key, 'web:zzz'))).toBeNull()
+    expect(parseVideoCard(md.split('\n').slice(1).join('\n'))).toBeNull()
+    // 时刻的链接带 #t=：去掉 # 后面的还是这个视频
+    expect(videoOfBlock(timeUrl(w, 7), w.key)?.key).toBe(w.key)
+    expect(videoOfBlock('https://other.example.com/', w.key)).toBeNull()
+    expect(videoOfBlock('not a url', w.key)).toBeNull()
+    // 已经知道是视频的网址（问框、带时间的那一问、属性「视频: 网址」）：别的网站按网页地址认，和视频条同一个号
+    expect(videoAt(timeUrl(w, 7))?.key).toBe(w.key)
+    expect(videoAt('https://www.youtube.com/watch?v=kYB8IZa5AuE&t=3s')?.key).toBe('youtube:kYB8IZa5AuE')
+    expect(videoAt('')).toBeNull()
+    expect(videoAt('file:///x.mp4')).toBeNull()
+    // YouTube、B 站照旧按网址认，块头写什么都一样
+    expect(videoOfBlock('https://www.youtube.com/watch?v=kYB8IZa5AuE', undefined)?.key).toBe('youtube:kYB8IZa5AuE')
+    expect(videoOfBlock('https://www.bilibili.com/video/BV1xx411c7mD?p=2', 'bilibili:BV1xx411c7mD:2')?.key).toBe('bilibili:BV1xx411c7mD:2')
+  })
   it('字幕全文：摘要带时间链接、按章节、下一行译文；读回译文', () => {
     const cues = [
       { start: 0, end: 4, text: 'Hello.', tr: '你好。' },
@@ -198,14 +224,6 @@ describe('存进笔记', () => {
       { t: 180, text: '线性' },
       { t: 3723, text: '结尾' },
     ])
-  })
-  it('记到哪：文档插光标处，白板进时刻列，字幕全文记进上一篇文档；中间没开文档就新建「收件箱/<视频标题>.md」开在中间（CN-70）；明确选了收件箱才只追加', () => {
-    expect(destFor({ kind: 'doc', path: 'a.md', title: 'a' }, null, 'V')).toEqual({ kind: 'doc', path: 'a.md', title: 'a' })
-    expect(destFor({ kind: 'board', path: 'b.md', title: 'b' }, null, 'V').kind).toBe('board')
-    expect(destFor({ kind: 'material', path: '剪藏/视频/V.md', title: 'V' }, { path: 'a.md', title: 'a' }, 'V')).toEqual({ kind: 'doc', path: 'a.md', title: 'a' })
-    expect(destFor({ kind: 'none' }, null, 'Linear: transformations?')).toEqual({ kind: 'new', path: '收件箱/Linear transformations.md', title: 'Linear transformations' })
-    expect(destFor({ kind: 'material', path: '剪藏/视频/V.md', title: 'V' }, null, 'V').kind).toBe('new')
-    expect(destFor({ kind: 'doc', path: 'a.md', title: 'a' }, null, 'V', true)).toEqual({ kind: 'inbox', path: '收件箱/V.md', title: 'V' })
   })
   it('「未命名」「未命名 3」算没起过名字；别的不算（CN-80）', () => {
     expect(['未命名', '未命名 3', ' 未命名 12 '].map(isUntitled)).toEqual([true, true, true])
@@ -303,16 +321,8 @@ describe('问答块「接着问」带上那一问的回答', () => {
   })
 })
 
-describe('问框（task-sta8n）：记到哪四样、接着问写进同一块讲解、边答边认出回答', () => {
+describe('问框（task-sta8n）：接着问写进同一块讲解、边答边认出回答', () => {
   const doc = '# 笔记\n\n<!-- moment-ask video=youtube:abc t=6.2 -->\n![00:06 框住的地方](附件/视频/youtube-abc/00-06-问.jpg)\n[▶ 00:06 · 线性变换](https://www.youtube.com/watch?v=abc&t=6s)\n> **我的疑惑**：两个箭头？\n\n> [!ai] AI 讲解 · Claude Code · 看了 00:06 这一帧\n> 框里是 i 帽和 j 帽。\n>\n> - 要点一\n\n后面的字。\n'
-  it('记到哪：开着的这篇照原来的规矩，新建一篇、收件箱各是一种，只问不记是 null', () => {
-    const doc1 = { kind: 'doc' as const, path: 'a.md', title: 'a' }
-    expect(destForPick(doc1, null, 'V', 'open')).toEqual(doc1)
-    expect(destForPick({ kind: 'none' }, null, 'V', 'open')).toEqual({ kind: 'new', path: '收件箱/V.md', title: 'V' })
-    expect(destForPick(doc1, null, 'V', 'new')).toEqual({ kind: 'new', path: '收件箱/V.md', title: 'V' })
-    expect(destForPick(doc1, null, 'V', 'inbox')).toEqual({ kind: 'inbox', path: '收件箱/V.md', title: 'V' })
-    expect(destForPick(doc1, null, 'V', 'none')).toBeNull()
-  })
   it('接着问：接在那块讲解的最后一行后面，同一个提示块；找不到那块给 -1', () => {
     const at = askCalloutEnd(doc, 'youtube:abc', 6.2)
     expect(doc.slice(0, at).endsWith('> - 要点一')).toBe(true)

@@ -58,6 +58,8 @@ export function setPairNow(path: string, book: string | null) {
 
 export const usePairs = () => pairs.use()
 export const pairOf = (path: string): string | undefined => pairs.get().get(path)
+/** 现在哪几篇配了什么（笔记路径 → read-along 的值） */
+export const pairsNow = (): ReadonlyMap<string, string> => pairs.get()
 
 /** 这个网址是哪几篇配的书（几篇配了同一本时都算） */
 export function notesOfUrl(url: string, map: ReadonlyMap<string, string> = pairs.get()): string[] {

@@ -26,6 +26,14 @@ describe('打开一篇时光标放哪', () => {
     }
   })
 
+  it('视频卡、时刻整块跳过：放到它们下面第一段末尾，不落进卡片（落进去会被挪到卡片下面的块缝上，把缝撑高）', () => {
+    const t = '# 一节课\n\n<!-- video video=web:abc -->\n[Lecture 3](https://x.org/l)\nx.org · 00:24\n\n<!-- moment video=web:abc t=7 -->\n[▶ 00:07 · Lecture 3](https://x.org/l#t=7)\n\n记一句。\n'
+    expect(at(t, openCursor(t))).toBe(t.replace('记一句。', '记一句。|'))
+    // 只有视频那几块：标题行末尾
+    const only = '# 一节课\n\n<!-- video video=youtube:abcdefgh -->\n[T](https://www.youtube.com/watch?v=abcdefgh)\nch\n'
+    expect(at(only, openCursor(only))).toBe(only.replace('# 一节课', '# 一节课|'))
+  })
+
   it('跳过藏着的位置行', () => {
     const t = '# 合并\n\n<!-- card id=d2 x=900 y=200 -->\n收尾一段。\n'
     expect(at(t, openCursor(t))).toBe('# 合并\n\n<!-- card id=d2 x=900 y=200 -->\n收尾一段。|\n')

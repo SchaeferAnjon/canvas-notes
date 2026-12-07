@@ -84,3 +84,17 @@ export function sourceLabel(o: { head?: string; title: string; url: string }): s
   const where = backLabel(o)
   return where && where !== book ? `${where} · ${book}` : book
 }
+
+/**
+ * 剪藏新建那篇的名字：网页标题去掉网站名尾巴（「 - 知乎」「 | Medium」「Spacing effect - Fieldwiki」→「Spacing effect」），
+ * 没有标题用网站名。整页剪藏的文件名、选择框「新建笔记」先填的名字同一个
+ */
+export function clipFileName(title: string, url: string): string {
+  const t = title.replace(/\s+[-|–—_·]\s+[^-|–—_·]{1,30}$/, '').trim()
+  if (t) return t.slice(0, 60)
+  try {
+    return new URL(url).hostname.replace(/^www\./, '')
+  } catch {
+    return '网页' // 不翻：写进文件名
+  }
+}

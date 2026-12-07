@@ -160,6 +160,17 @@ export const CHECKS: Record<string, Check> = {
   'left-files': { check: (k, _c, p) => flips(p, () => left(k.run.page, '文件').getAttribute('aria-pressed')) },
   'left-recent': { check: (k, _c, p) => flips(p, () => left(k.run.page, '最近').getAttribute('aria-pressed')) },
   // 找文件（task-4891y）：左栏换到「文件」，光标到目录树上面那个框；esc 清空
+  // 打开的标签（⇧⌘A，2026-11-27「标签开多了」方案一）：弹出能搜的标签列表、光标在搜索框里；esc 收起。网页里按也要到（不被网页吃掉）
+  'tab-list': {
+    async check(k, _c, p) {
+      const pop = k.run.page.getByRole('dialog', { name: '打开的标签' })
+      await p()
+      await expect(pop).toBeVisible(T)
+      await expect(pop.getByRole('textbox', { name: '搜索标签' })).toBeFocused(T)
+      await k.run.page.keyboard.press('Escape')
+      await expect(pop).toHaveCount(0, T)
+    },
+  },
   'find-file': {
     async check(k, _c, p) {
       const box = k.run.page.locator('aside.side').getByRole('searchbox', { name: '找文件' })

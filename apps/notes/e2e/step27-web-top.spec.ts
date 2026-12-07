@@ -34,7 +34,8 @@ async function go(page: Page, url: string) {
 }
 
 async function openVideo(page: Page) {
-  await rail(page).getByRole('button', { name: '网页', exact: true }).click()
+  // 点开配好对的笔记时网页已经跟着开了：开着就不再点（再点是收起）
+  if (!(await page.getByRole('complementary', { name: '网页' }).isVisible())) await rail(page).getByRole('button', { name: '网页', exact: true }).click()
   await go(page, `${base}/watch?v=${FAKE_VIDEO_ID}`)
   await expect(strip(page)).toBeVisible({ timeout: 15_000 })
   await expect(strip(page).getByRole('button', { name: '字幕', exact: true })).toContainText('英→中', { timeout: 15_000 })
@@ -159,12 +160,11 @@ test('顶上两档：视频页展开 104、收起 70，普通网页 72；⌃、�
 
 test('视频那一行：记下这一刻、框一块问照常；点时间轴跳过去；收起时那一行的两颗图标、⌥S、⌥D、底边那根线照样能用', async () => {
   test.setTimeout(120_000)
-  const run = await launch({ [NOTE]: '# 看视频的笔记\n\n我先写的一句。\n' }, env())
+  // 记下这一刻照剪藏去处走（剪藏去处重新设计：这个网站配对的那篇）：视频网站一个视频一篇，先和这个视频配好对（属性 read-along 写这个视频的网址）
+  const run = await launch({ [NOTE]: `---\nread-along: ${base}/watch?v=${FAKE_VIDEO_ID}\n---\n# 看视频的笔记\n\n我先写的一句。\n` }, env())
   const { page, vault } = run
   const moments = () => (readFileSync(join(vault, NOTE), 'utf8').match(/<!-- moment /g) ?? []).length
   try {
-    // 剪藏去处规则（2026-11-25 用户定）：记下这一刻照这个网站的去处走，中间开着的那篇不算；先把视频站记进这篇（同「记到这篇」）
-    await page.evaluate(([o, p]) => localStorage.setItem('cn.webTarget', JSON.stringify({ [o!]: p })), [base, NOTE])
     await openNote(page, '看视频的笔记')
     await pane(page).getByText('我先写的一句。').click()
     await page.keyboard.press('End')
@@ -289,8 +289,8 @@ for (const skin of ['sky', 'petrol'] as const)
       expect(await list.evaluate((e) => ({ over: Math.max(0, e.scrollWidth - e.clientWidth), left: e.scrollLeft }))).toEqual({ over: 0, left: 0 })
       await expect(strip(page).getByRole('button', { name: '记下这一刻' }).locator('.lbl')).toBeHidden()
       await expect(strip(page).getByRole('button', { name: '字幕', exact: true }).locator('.lbl')).toBeHidden()
-      // 记到哪留一颗图标（默认 380 宽时也要能换记到哪）
-      await expect(strip(page).getByRole('button', { name: /^记到 / })).toBeVisible()
+      // 剪藏到留一颗图标（默认 380 宽时也要能换剪藏到哪篇；剪藏去处重新设计：和地址栏小牌同一个菜单）
+      await expect(strip(page).getByRole('button', { name: /^剪藏到/ })).toBeVisible()
       await page.getByTestId('web-fold').click()
       await expectTop(page, 70)
       await fitsInPanel(page, folded(page).locator(':scope > :not([data-testid="vhair"])'))

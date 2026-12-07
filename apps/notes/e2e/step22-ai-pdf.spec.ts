@@ -179,6 +179,9 @@ test('CN-24：读 PDF 的输入框和别处的 AI 对话都能 ⌘V 粘图：输
     await expect(ai(page).getByTestId('reading-msg').last().locator('.txt')).toContainText('图 1 张')
     await expect(att).toHaveCount(0)
     await expect(ai(page).locator('.um-wrap').last().locator('img[alt="粘贴的图"]')).toBeVisible()
+    // 答完以后记进笔记是另一步（写文件、提交），底栏那句「记进《…》第1页」比回答晚到：本机晚 0.1 秒上下，mini 跑全套时晚到粘完 5 张以后，
+    // 把「最多4张」顶掉（底栏一次只放一句）。先等它到了再粘
+    await expect(page.getByTestId('toast-text')).toHaveText('记进《第3讲 线性映射 笔记》第1页')
     // 一次最多 4 张：粘 5 张只收 4 张，底栏说一声
     await pasteImage(page, '.reading-in textarea', 5)
     await expect(att).toHaveCount(4)

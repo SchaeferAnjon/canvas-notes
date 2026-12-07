@@ -7,14 +7,14 @@
  */
 import { type DocAiBlock, docAiBlocks, parseChatLink, webSrc } from '@cn/format'
 import { useSyncExternalStore } from 'react'
-import { type Dest, fmtTime, type Site, timeUrl, videoOf, watchUrl } from '../../shared/video'
+import { type Dest, fmtTime, type Site, timeUrl, videoOfBlock, watchUrl } from '../../shared/video'
 import type { Box } from '../../shared/video-api'
 import { writeAskInto } from '../web-notes/flow'
 import { readKey } from '../../shared/ai-chats'
 import { titleOf } from '../../shared/layout'
 import { withoutEffort } from '@cn/ai-engines/shared'
-import { askDestNow } from './actions'
-import { videoParent } from './note-parent'
+import { videoParent, videoParentNow } from './note-parent'
+import { anchorOf } from '../pop-place'
 import { centerNow, clearBox, videoHost, videoStateOf } from './store'
 import { noteSwitchNow } from '../ai-note-switch'
 import * as Reading from '../reading/store'
@@ -233,15 +233,22 @@ export async function askCardQuestion(text: string, pick: VisionPick, pageUrl = 
   const id = ++turnSeq
   const prior = c.turns.filter((t) => t.state === 'done').map((t) => ({ q: t.q, a: t.a }))
   patch(s, (x) => ({ turns: [...x.turns, { q, a: '', state: 'wait', by: '', id }] }))
-  // 焦点回到视频：空格照样暂停 / 播放（弹窗不抢焦点）
-  videoHost()?.focus(c.wcId)
   let stopped = false
   stopNow = () => {
     stopped = true
   }
   try {
-    // 记不记按第一问发问那一刻定：视频的「记笔记」开着、「记到哪」不是只问不记；接着问的跟第一问
-    const record = first ? noteSwitchNow('video').main && !!askDestNow(st) : !!c.saved && c.saved !== 'none'
+    // 记不记按第一问发问那一刻定：视频的「记笔记」开着就记；接着问的跟第一问。
+    // 记进这个网站配对的那篇（剪藏去处重新设计第 9 节）；还没配对，第一问发出去以前先问一次（小菜单挂在问框底下那一行），取消了这一问只答不记
+    let record = first ? noteSwitchNow('video').main : !!c.saved && c.saved !== 'none'
+    let parent = record ? videoParentNow(c.url) : null
+    if (first && record && !parent) {
+      const at = document.querySelector('.ak-dst')
+      parent = await videoParent(c.url, st.title, at && at.getClientRects().length ? anchorOf(at) : null)
+      if (!parent) record = false
+    }
+    // 焦点回到视频：空格照样暂停 / 播放（弹窗不抢焦点）；问剪藏到哪的时候焦点还在软件里，不然窗口一失焦问的弹层就收起
+    videoHost()?.focus(c.wcId)
     const r = await window.cnVideo.ask({
       wcId: c.wcId,
       dest: null,
@@ -263,12 +270,12 @@ export async function askCardQuestion(text: string, pick: VisionPick, pageUrl = 
     }
     const was = state.saved && state.saved !== 'none' ? state.saved.path : null
     // 写进「记到哪」那篇本身（偏好「剪藏和AI笔记同一篇」）：中间看得见那篇插在光标处，不然接在末尾
-    const note = was ?? (await videoParent(c.url, st.title))
+    const note = was ?? parent ?? (await videoParent(c.url, st.title))
     if (!note) {
       patch(s, { saved: 'none' })
       return
     }
-    const v = videoOf(c.url)
+    const v = videoOfBlock(c.url, c.key)
     const res = await window.cnReading.noteAppend({
       note,
       ask: {

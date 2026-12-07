@@ -126,7 +126,7 @@ test(`真 ${ENGINE}：问题里不提链接，回答里提到库里的笔记、P
         continue
       }
       await msg.locator('a.cite').nth(i).click()
-      const card = page.getByRole('dialog', { name: '引用' })
+      const card = page.locator('.pk').last()
       await expect(card).toBeVisible()
       cards.push((await card.textContent())?.replace(/\s+/g, ' ').slice(0, 160) ?? '')
       await page.keyboard.press('Escape')

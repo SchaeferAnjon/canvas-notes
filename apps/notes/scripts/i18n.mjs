@@ -90,6 +90,7 @@ export const DONE = [
   'renderer/update.tsx',
   'renderer/shell/StatusBar.tsx',
   'renderer/shell/StatusExtras.tsx',
+  'renderer/shell/index-job.tsx',
   // 第一批抽过、这一批补登记的：待办、最近、废纸篓页、左栏的几个小文件
   'renderer/todo/store.ts',
   'renderer/todo/TaskView.tsx',
@@ -100,7 +101,6 @@ export const DONE = [
   'renderer/TrashPage.tsx',
   'renderer/files/category-store.ts',
   'renderer/files/left-store.ts',
-  'renderer/files/reveal.ts',
   // 第二批（task-zojmg）：外壳和设置 › 文件和附件（App.tsx、FileTree.tsx 还有几段在别的分支正改着，那几句合进来再抽，这两个先不登记）
   'renderer/shell/Shell.tsx',
   'renderer/shell/OutlineView.tsx',
@@ -377,6 +377,8 @@ export const DATA = [
   { file: 'renderer/settings/files.tsx', within: 'ASK', all: true },
   // App 交给 ⌘K 的那几条命令（Palette 画的时候 t(c.name)）；右栏几个标签的名字；目录树的排法
   { file: 'renderer/App.tsx', within: 'commands', props: ['name', 'hint'] },
+  // 右侧图标栏各格在「右侧图标栏」菜单、设置那张表里的短名字和灰字（2026-11-27）
+  { file: 'renderer/App.tsx', objects: ['RIGHT_NAME', 'RIGHT_NOTE'] },
   { file: 'shared/dock.ts', objects: ['VIEW_NAME'] },
   { file: 'shared/files.ts', within: 'TREE_SORTS', props: ['label', 'hint'] },
   // 目录树最外层的组名：分类的两组在 categories.ts 登记了，这里是最后一组「不在分类里的」

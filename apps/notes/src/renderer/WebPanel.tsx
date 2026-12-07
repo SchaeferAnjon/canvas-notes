@@ -22,8 +22,10 @@ import { updateCmds, useCmds } from './search/cmd-store'
 import type { WebPage } from './plugins/types'
 import { setWebHost } from './plugins/host'
 import { clipSuffix } from './plugins/translate/shared'
-import { dirLabel, useTargets } from './web-notes/target'
-import { clipDestNow, pageDest } from './web-notes/flow'
+import { useTargets } from './web-notes/target'
+import { folderLabel } from './vault-name'
+import { pageClipped, pageDestAsk, targetNow } from './web-notes/flow'
+import { anchorOf } from './pop-place'
 import { t as tNow } from '../shared/i18n'
 import { ProfileMenu } from './web/ProfileMenu'
 import { activate, closeTab, EMPTY as EMPTY_TABS, followOwner, loadWebTabs, newTabId, openOrSwitch, openTab, saveWebTabs, updateTab, type WebTabs } from './web/web-tabs'
@@ -35,9 +37,9 @@ import { syncExtTheme } from './web/ext-theme'
 import { useDismiss } from '@cn/design/dismiss'
 import './web/web.css'
 import './web/web-top.css'
-import { videoOf } from '../shared/video'
+import { videoOfBlock, watchUrl } from '../shared/video'
 import { useVideoKeys } from './video/keys'
-import { clearBox, setVideoHost, useBoxEvent } from './video/store'
+import { clearBox, seekWhenReady, setVideoHost, useBoxEvent, videoOfPage } from './video/store'
 import { VideoFoldTools, VideoHair, VideoRow, type WebWidth } from './video/VideoStrip'
 import { AskCard } from './video/AskCard'
 import { askCardNow, boxCanceled, cancelBoxing, closeAskCard, openAskCard } from './video/ask-card'
@@ -57,6 +59,8 @@ import { ipcOn } from './crash/ipc'
 /** 书桌（task-kbnc0）借右栏网页的本事：记下开着的网页标签和各读到哪、换成一套、换回去 */
 export interface WebDeskApi {
   snapshot(): { tabs: { id: string; url: string; title: string; pos: PagePos | null }[]; active: string | null }
+  /** 问一遍载着的网页现在读到哪（存书桌前）：网页载完 0.3 秒才报第一次、滚完 0.4 秒才报，存得快了 snapshot 里是上一次报的；1.5 秒没回话的照旧 */
+  fresh(): Promise<void>
   /** 换成这一套：前面那个回到读到的那段（亮一下，done 说结果）；后面的点到才载入、载入后回到那段。返回换之前的样子 */
   replace(tabs: { url: string; title: string; pos: PagePos | null }[], active: number, done?: (how: Went['how']) => void): WebTabs
   restore(s: WebTabs): void
@@ -158,7 +162,6 @@ export function WebPanel(props: {
   const [menu, setMenu] = useState<Menu>(null)
   const [importing, setImporting] = useState(false)
   const [clipping, setClipping] = useState(false)
-  const [clipped, setClipped] = useState<{ path: string; undone?: boolean; extra?: string; into?: boolean } | null>(null)
   const addr = useRef<HTMLInputElement>(null)
   const root = useRef<HTMLElement>(null)
   /** 网页叠放的那一格：AI 在网页里动手时外圈画在它上面 */
@@ -174,8 +177,8 @@ export function WebPanel(props: {
   const gotoSeq = useRef(0)
   /** 人在这个网页里按过键、按过鼠标（点链接翻页）；地址栏、前进后退：下一页载完算人翻过来的，记读到哪 */
   const touchAt = useRef(new Map<string, number>())
-  /** 等着网页回话「现在读到哪」 */
-  const nowWaits = useRef(new Map<string, (p: PagePos | null) => void>())
+  /** 等着网页回话「现在读到哪」（同一个标签可以有几处一起等） */
+  const nowWaits = useRef(new Map<string, Set<(p: PagePos | null) => void>>())
   const pairsMap = usePairs()
   useKeepPopsInside(root)
   const cb = useRef(props)
@@ -190,7 +193,6 @@ export function WebPanel(props: {
   const page = useMemo(() => (webUrl && activeWc !== undefined ? { wcId: activeWc, url: webUrl, title: active!.title } : null), [webUrl, active?.title, activeWc])
   // 这个网站的剪藏去处（整页剪藏也照它；引号按钮的提示照它写）
   useTargets()
-  const pageTo = webUrl ? clipDestNow(webUrl) : 'inbox'
   const keeperOn = usePluginOn(BOOKMARKS)
   const [newtab, setNewtab] = useState<NewTabInfo | null>(null)
   useEffect(() => void window.cnWeb.newtab().then(setNewtab), [])
@@ -428,8 +430,9 @@ export function WebPanel(props: {
         if (!id) return
         tabPos.current.set(id, pos)
         if (kind === 'now') {
-          const w = nowWaits.current.get(id)
-          if (w) nowWaits.current.delete(id), w(pos)
+          const ws = nowWaits.current.get(id)
+          nowWaits.current.delete(id)
+          for (const w of ws ?? []) w(pos)
           return
         }
         if (kind === 'land') {
@@ -450,6 +453,13 @@ export function WebPanel(props: {
         }
         reportPos(pos)
         cb.current.onWebChange()
+      },
+      none(wc) {
+        const id = tabOf(wc)
+        if (!id) return
+        const ws = nowWaits.current.get(id)
+        nowWaits.current.delete(id)
+        for (const w of ws ?? []) w(null)
       },
       touch(wc) {
         const id = tabOf(wc)
@@ -493,21 +503,33 @@ export function WebPanel(props: {
     setSt((x) => activate(x, hit.id, cb.current.owner))
   }, [props.readRequest?.seq])
 
-  // 右栏前面那个网页现在读到哪（问网页，1.5 秒没回话当没有）
-  props.pageNow.current = () =>
-    new Promise((res) => {
-      const id = stRef.current.active
-      const v = id ? views.current.get(id) : undefined
-      if (!id || !v) return res(null)
-      const done = (p: PagePos | null) => res(p)
-      nowWaits.current.set(id, done)
-      v.send('cn:readpos:now')
+  // 一个标签的网页现在读到哪（问网页，1.5 秒没回话当没有，比如正在翻页、预加载还没起来；回了的同时记进 tabPos）
+  function posNow(id: string): Promise<PagePos | null> {
+    const v = views.current.get(id)
+    if (!v || wcIdsRef.current[id] === undefined || dormant.current!.has(id)) return Promise.resolve(null)
+    return new Promise((res) => {
+      const ws = nowWaits.current.get(id) ?? new Set()
+      nowWaits.current.set(id, ws)
+      ws.add(res)
+      try {
+        v.send('cn:readpos:now')
+      } catch {
+        // 网页这时问不了（正在关、换网页）：当没回话，用上次报来的
+        ws.delete(res)
+        return res(null)
+      }
       setTimeout(() => {
-        if (nowWaits.current.get(id) !== done) return
-        nowWaits.current.delete(id)
+        if (!ws.delete(res)) return
+        if (!ws.size && nowWaits.current.get(id) === ws) nowWaits.current.delete(id)
         res(null)
       }, 1500)
     })
+  }
+  // 右栏前面那个网页现在读到哪
+  props.pageNow.current = () => {
+    const id = stRef.current.active
+    return id ? posNow(id) : Promise.resolve(null)
+  }
 
   // 书桌：记下开着的网页标签和各读到哪、换成一套、换回去
   props.deskApi.current = {
@@ -515,6 +537,7 @@ export function WebPanel(props: {
       tabs: stRef.current.tabs.filter((t) => /^https?:/.test(t.url)).map((t) => ({ id: t.id, url: t.url, title: t.title, pos: tabPos.current.get(t.id) ?? null })),
       active: stRef.current.active,
     }),
+    fresh: () => Promise.all(stRef.current.tabs.filter((t) => /^https?:/.test(t.url)).map((t) => posNow(t.id))).then(() => undefined),
     replace(list, at, done) {
       const prev = stRef.current
       const tabs = list.map((t) => ({ id: newTabId(), url: t.url, title: t.title }))
@@ -559,13 +582,15 @@ export function WebPanel(props: {
     }
   }
 
-  async function clipPage() {
+  /** 整页剪藏（引号按钮、⋯、右键、⌘K）：另建一篇；配对的那篇末尾加一行链接；没配对先问（at：引号按钮，中间开着文档时小菜单挂在它下面） */
+  async function clipPage(at: Element | null = null) {
+    if (!webUrl) return
     setClipping(true)
     try {
-      // 整页也照剪藏去处：配对的那篇写进它末尾，选的文件夹新建在那里，都没有进收件箱
-      const dest = webUrl ? pageDest(webUrl) : {}
-      const { path } = await window.cn.clipCurrentPage({ webUrl: webUrl || null, ...dest })
-      setClipped({ path, extra: clipSuffix(page), into: !!dest.into })
+      const dest = await pageDestAsk(webUrl, page?.title ?? '', at ? anchorOf(at) : null)
+      if (!dest) return
+      const { path } = await window.cn.clipCurrentPage(webUrl, dest)
+      pageClipped(path, dest, { say: true, extra: clipSuffix(page) })
     } catch (e) {
       props.onNotice(errText(e))
     } finally {
@@ -586,12 +611,6 @@ export function WebPanel(props: {
   // 点软件里弹层外面、按 Esc；点网页正文、在网页里按 Esc（网页预加载报过来，CN-43）
   // 公共的 useDismiss：书签小卡里自己的右键菜单是后开的一层，Esc 先收它；Esc 让面板里的输入框先处理（改书签时 Esc 是不改了）
   useDismiss(!!menu, [], () => setMenu(null), { keep: '.right.web .imp, .right.web .addr .star', esc: 'late' })
-
-  useEffect(() => {
-    if (!clipped) return
-    const t = setTimeout(() => setClipped(null), 10_000)
-    return () => clearTimeout(t)
-  }, [clipped])
 
   const starred = useMemo(() => (webUrl ? bookmarks.find((b) => b.url === webUrl) : undefined), [bookmarks, webUrl])
 
@@ -692,11 +711,15 @@ export function WebPanel(props: {
         const id = Object.entries(wcIdsRef.current).find(([, v]) => v === wcId)?.[0]
         return (id && views.current.get(id)?.getBoundingClientRect()) || null
       },
-      openAt(url, t, still) {
-        const ref = videoOf(url)
+      openAt(url, t, still, known) {
+        const ref = known ?? videoOfPage(url)
         cb.current.onShow()
-        const hit = ref && stRef.current.tabs.find((x) => videoOf(x.url)?.key === ref.key)
+        const hit = ref && stRef.current.tabs.find((x) => videoOfBlock(x.url, ref.key)?.key === ref.key)
+        // 别的网站的视频：网址里不能加 t=（就成了另一个网页），开的是网页本身，视频出来以后再跳（seekWhenReady）
+        const web = ref?.site === 'web'
+        if (web && t !== null && (!hit || dormant.current!.has(hit.id))) seekWhenReady(ref.key, t, !!still)
         const timed = (raw: string) => {
+          if (web) return watchUrl(ref)
           const u = new URL(raw)
           if (t !== null && ref?.site === 'youtube') u.searchParams.set('t', `${Math.floor(t)}s`)
           else if (t !== null) u.searchParams.set('t', String(Math.floor(t)))
@@ -705,7 +728,7 @@ export function WebPanel(props: {
         if (hit && dormant.current!.has(hit.id)) {
           // 恢复了还没载入的标签：带着时间载入；点的是「从那一秒播」就照新开的网页那样播（不再拦），「停在那一秒」照旧拦着
           if (!still) restored.current!.delete(hit.id)
-          setSt((s) => activate(updateTab(s, hit.id, { url: timed(hit.url) }), hit.id, cb.current.owner))
+          setSt((s) => activate(web ? s : updateTab(s, hit.id, { url: timed(hit.url) }), hit.id, cb.current.owner))
           return
         }
         if (hit) {
@@ -940,7 +963,7 @@ export function WebPanel(props: {
             </span>
           )}
           {props.chip}
-          <button className="wib wclip" aria-label="剪藏这一页" data-tip={pageTo === 'inbox' ? '剪藏这一页：整页进收件箱' : typeof pageTo === 'object' ? tNow('剪藏这一页：整页进「{dir}」', { dir: dirLabel(pageTo.dir) }) : tNow('剪藏这一页：整页写进《{title}》末尾', { title: titleOf(pageTo) })} data-side="below" disabled={!webUrl || clipping} onClick={() => void clipPage()}>
+          <button className="wib wclip" aria-label="剪藏这一页" data-tip={tNow('剪藏这一页')} data-side="below" disabled={!webUrl || clipping} onClick={(e) => void clipPage(e.currentTarget)}>
             <Codicon name="quote" size={14} className={clipping ? 'spin' : ''} />
           </button>
           <ActionButtons tabId={activeWc ?? -1}>
@@ -1001,41 +1024,6 @@ export function WebPanel(props: {
       {menu === 'star' && <PluginPopup id={BOOKMARKS} page={page} mode="this-page" style={cardPos()} onClose={() => setMenu(null)} />}
       {/* 书签栏默认不摆，「⋯ › 书签」里开（⇧⌘B）；新标签页自己就是书签，那时不摆 */}
       {!top.fold && top.bm && (webUrl || !newtabUrl) && <BookmarksBar bookmarks={bookmarks} onOpen={openUrl} />}
-      {clipped && (
-        <div className="wnote" role="status">
-          {clipped.undone ? (
-            <span>{clipped.into ? tNow('撤回了，《{title}》里那一节拿掉了', { title: titleOf(clipped.path) }) : clipped.path.startsWith(INBOX + '/') ? '撤回了，收件箱里那篇删掉了' : tNow('撤回了，剪下的那篇删掉了')}</span>
-          ) : (
-            <>
-              <span className="truncate">
-                {clipped.into
-                  ? tNow('整页写进《{title}》末尾了', { title: titleOf(clipped.path) })
-                  : <>
-                      {clipped.path.startsWith(INBOX + '/') ? '整页存进收件箱了：' : tNow('整页存进「{dir}」了：', { dir: dirLabel(clipped.path.includes('/') ? clipped.path.slice(0, clipped.path.lastIndexOf('/')) : '') })}
-                      {clipped.path.split('/').pop()?.replace(/\.md$/, '')}
-                    </>}
-                {clipped.extra}
-              </span>
-              <button className="btn btn-sm" onClick={() => props.onOpenNote(clipped.path)}>
-                打开
-              </button>
-              <button
-                className="btn btn-sm btn-ghost"
-                onClick={async () => {
-                  try {
-                    await window.cnWeb.undoClip(clipped.path)
-                    setClipped({ ...clipped, undone: true })
-                  } catch (e) {
-                    props.onNotice(errText(e))
-                  }
-                }}
-              >
-                撤回
-              </button>
-            </>
-          )}
-        </div>
-      )}
       <div className="rbody webbody">
         {/* 在这个网页里找（⇧⌘F）：交给网页自己找（findInPage） */}
         <WebFind view={() => (st.active ? views.current.get(st.active) : undefined)} host={() => stack.current} on={!props.hidden && !!st.active} owner="web" tab={st.active} />
@@ -1085,7 +1073,7 @@ export function WebPanel(props: {
               />
             ) : null
           })}
-          {/* AI 在网页里动手：网页外圈和顶上提示条（指针、亮的那段、「✂ 剪成卡片」画在网页里，main/agent/web.ts） */}
+          {/* AI 在网页里动手：网页外圈和顶上提示条（指针、亮的那段、「✂ 剪藏」画在网页里，main/agent/web.ts） */}
           <AiActLayer area="web" path="right" host={stack} />
           {/* 费曼学习讲着：配对的网页盖住，按住看一眼（feynman/cover.tsx） */}
           <WebCover url={active ? (srcOf(active) ?? null) : null} />

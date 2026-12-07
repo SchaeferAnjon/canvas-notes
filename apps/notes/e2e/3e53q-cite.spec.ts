@@ -1,6 +1,6 @@
 // task-3e53q：AI 回答里的引用能点开。用户截图（读 PDF 时右栏 AI 的旁支回答里「小论文计划里排」带下划线点不开）：
 // AI 写的是 [小论文计划里排](课程/小论文计划.md…)，md-render.tsx 把它画成一个光秃秃的 <u>，谁都不接点击。
-// 现在：点一下出预览卡（标题 + 引到的那几行）；⌘点打开（笔记到那几行、闪一下；PDF 翻到那页、框闪一下）；⇧⌘点开在后面的新标签、不切走。
+// 现在：点一下出预览（2026-11-26 起和 ⌘ 悬停是同一个浮窗：整篇、引到的那几行亮着）；⌘点打开（笔记到那几行、闪一下；PDF 翻到那页、框闪一下）；⇧⌘点开在后面的新标签、不切走。
 // AI 对话、读 PDF 的 AI 的旁支、白板卡、文档里都真点一遍。一律无头（CN_E2E=1）、假 AI（CN_AI_FAKE=1）、临时库。
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { acts, launch, openAi, openNote, pane, tabOn } from './app'
@@ -15,7 +15,9 @@ const HERE = '收件箱/随手.md'
 const files = { [PLAN]: PLAN_MD, [PDF]: LECTURE, [NOTE3]: NOTE3_MD, [HERE]: '# 随手\n\n问问 AI。\n' }
 
 const chat = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
-const card = (page: Page) => page.getByRole('dialog', { name: '引用' })
+/** 点一下出的预览：和 ⌘ 悬停同一个浮窗（peek/peek.tsx，链接点开和悬停同一套预览，2026-11-26），最上面那层 */
+const card = (page: Page) => page.locator('.pk').last()
+const hits = (page: Page) => card(page).locator('.cm-line.pk-hit')
 const tabs = (page: Page) => page.getByTestId('tab-list').locator(':scope > .tab')
 const flashBar = (page: Page) => pane(page).locator('.cm-flashbar:not([hidden])')
 const pdfPane = (page: Page) => page.locator('.pdfpane:not([hidden])')
@@ -49,16 +51,12 @@ test('AI 对话：引用画成能点的链接；点一下出预览卡（标题 +
     const before = await tabs(page).count()
     await link.click()
     await expect(card(page)).toBeVisible()
-    await expect(card(page).locator('.top b')).toHaveText('小论文计划')
-    await expect(card(page).locator('.u')).toHaveText('课程 · 第42–43行')
-    await expect(card(page).locator('.ex p')).toHaveText(['SAGE 排第 2 篇，编号 J52。', '作者和 C72 重叠（Chenpei Xie）。'])
-    await expect(card(page).locator('.acts button')).toHaveText(['打开 ⌘点', '新标签打开 ⇧⌘点', '拷贝'])
+    await expect(card(page).locator('.pk-t')).toHaveText('小论文计划')
+    await expect(card(page).locator('.pk-sub')).toHaveText('课程 · 第42–43行')
+    await expect(hits(page)).toHaveText(['SAGE 排第 2 篇，编号 J52。', '作者和 C72 重叠（Chenpei Xie）。'])
+    // 按钮只留「打开」（以前还有「新标签打开」「拷贝」）
+    await expect(card(page).locator('.pk-head button')).toHaveText(['打开 ⌘点'])
     expect(await tabs(page).count()).toBe(before)
-    // 卡收在右栏里，离两边至少 8（不伸进中间栏）
-    const col = (await chat(page).boundingBox())!
-    const cb = (await card(page).boundingBox())!
-    expect(cb.x).toBeGreaterThanOrEqual(col.x + 7)
-    expect(cb.x + cb.width).toBeLessThanOrEqual(col.x + col.width - 7)
     // esc 收起
     await page.keyboard.press('Escape')
     await expect(card(page)).toHaveCount(0)
@@ -74,10 +72,10 @@ test('AI 对话：引用画成能点的链接；点一下出预览卡（标题 +
     await tabs(page).filter({ hasText: '随手' }).click()
     // 绝对路径（AI 用 cd 进库里读文件时这样写）：一样认成库里那篇
     await msg.locator('a.cite', { hasText: /^小论文计划$/ }).click()
-    await expect(card(page).locator('.top b')).toHaveText('小论文计划')
-    await expect(card(page).locator('.u')).toHaveText('课程')
-    await expect(card(page).locator('.ex p').first()).toHaveText('第 1 条：先放着。')
-    // 卡上点「打开」= ⌘点
+    await expect(card(page).locator('.pk-t')).toHaveText('小论文计划')
+    await expect(card(page).locator('.pk-sub')).toHaveText('课程')
+    await expect(card(page).getByTestId('peek-doc')).toContainText('第 1 条：先放着。')
+    // 浮窗上点「打开」= ⌘点
     await card(page).getByRole('button', { name: /^打开/ }).click()
     await expect(card(page)).toHaveCount(0)
     await expect(tabOn(page)).toHaveText('小论文计划')
@@ -86,7 +84,7 @@ test('AI 对话：引用画成能点的链接；点一下出预览卡（标题 +
     // 库里没有的：卡上照实说，⌘点底栏说一句，不开空白标签
     const n = await tabs(page).count()
     await msg.locator('a.cite', { hasText: '没有这篇' }).click()
-    await expect(card(page).locator('.u')).toHaveText('库里没找到这一篇')
+    await expect(card(page)).toContainText('库里没找到这一篇')
     await expect(card(page).getByRole('button', { name: /^打开/ })).toHaveCount(0)
     await page.keyboard.press('Escape')
     await msg.locator('a.cite', { hasText: '没有这篇' }).click({ modifiers: ['Meta'] })
@@ -106,8 +104,8 @@ test('AI 对话：⇧⌘点 [[笔记#标题]] 开在后面的新标签、不切�
     // 不露 md 记号：「笔记 › 标题」
     await expect(wiki).toHaveText('第3讲 笔记 › 定义')
     await wiki.click()
-    await expect(card(page).locator('.u')).toHaveText('课程/线代 · 第83–84行')
-    await expect(card(page).locator('.ex p')).toHaveText(['定义', '线性：加起来再变和变了再加一样。'])
+    await expect(card(page).locator('.pk-sub')).toHaveText('课程/线代 · 「定义」那一段')
+    await expect(hits(page)).toHaveText(['定义', '线性：加起来再变和变了再加一样。'])
     await page.keyboard.press('Escape')
 
     const before = await tabs(page).count()
@@ -126,8 +124,8 @@ test('AI 对话：⇧⌘点 [[笔记#标题]] 开在后面的新标签、不切�
     const pg = msg.locator('a.pg.cite', { hasText: '第 4 页那块' })
     const n0 = await tabs(page).count()
     await pg.click()
-    await expect(card(page).locator('.top .kind')).toHaveText('PDF')
-    await expect(card(page).getByTestId('cite-thumb').locator('.box')).toBeVisible({ timeout: 15_000 })
+    await expect(card(page).locator('.pk-in')).toHaveClass(/\bk-pdf\b/)
+    await expect(card(page).getByTestId('peek-pdf-box')).toBeVisible({ timeout: 15_000 })
     expect(await tabs(page).count()).toBe(n0)
     await page.keyboard.press('Escape')
     await pg.click({ modifiers: ['Meta'] })
@@ -139,9 +137,9 @@ test('AI 对话：⇧⌘点 [[笔记#标题]] 开在后面的新标签、不切�
     // 网页某一段：卡上写网址（不带 #:~:text）和那一句；⇧⌘点在中间栏开一个网页标签
     const web = msg.locator('a.cite', { hasText: '注意力那段' })
     await web.click()
-    await expect(card(page).locator('.u')).toHaveText('example.com/attn.html')
-    await expect(card(page).locator('.ex p')).toHaveText(['注意力'])
-    await expect(card(page).locator('.acts button')).toHaveText(['右栏打开 ⌘点', '中间栏打开 ⌥⌘点', '拷贝'])
+    await expect(card(page).locator('.pk-sub')).toHaveText('example.com/attn.html')
+    await expect(card(page).getByTestId('peek-web').locator('.q')).toHaveText('注意力')
+    await expect(card(page).locator('.pk-head button')).toHaveText(['右栏打开 ⌘点'])
     await page.keyboard.press('Escape')
     const n = await tabs(page).count()
     await web.click({ modifiers: ['Meta', 'Alt'] })
@@ -208,7 +206,7 @@ test('用户截图那一处：读 PDF 时 AI 回答里开旁支，旁支回答�
 
     const link = ans.locator('a.cite', { hasText: '小论文计划里排' })
     await link.click()
-    await expect(card(page).locator('.ex p')).toHaveText(['SAGE 排第 2 篇，编号 J52。', '作者和 C72 重叠（Chenpei Xie）。'])
+    await expect(hits(page)).toHaveText(['SAGE 排第 2 篇，编号 J52。', '作者和 C72 重叠（Chenpei Xie）。'])
     // 点了链接不算选字：没出「选中的这句」小框
     await expect(askbox(page)).toHaveCount(0)
     await page.keyboard.press('Escape')
@@ -247,7 +245,7 @@ test('白板卡里的 [字](相对这篇的链接)：点一下出预览卡、不
     const cardEl = board.locator('.db-card', { has: page.locator('a.cite', { hasText: '计划那两句' }) })
     const at = await cardEl.boundingBox()
     await link.click()
-    await expect(card(page).locator('.ex p')).toHaveText(['SAGE 排第 2 篇，编号 J52。', '作者和 C72 重叠（Chenpei Xie）。'])
+    await expect(hits(page)).toHaveText(['SAGE 排第 2 篇，编号 J52。', '作者和 C72 重叠（Chenpei Xie）。'])
     expect(await cardEl.boundingBox()).toEqual(at)
     await page.keyboard.press('Escape')
     await link.click({ modifiers: ['Meta'] })

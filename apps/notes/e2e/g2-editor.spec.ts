@@ -190,15 +190,13 @@ async function guestRect(page: Page, code: string) {
   return { x: w.x + r.x + r.width / 2, y: w.y + r.y + r.height / 2 }
 }
 
-// task-6cxtc 起小条第一颗是「讲解一下」，剪藏是「剪藏 ⌘S」（button.clip）；这个网站还没和哪篇配对，第一次剪先问「记到哪篇」，
-// 点「记到这篇」顺手给这篇写上 read-along 配成一对，然后才剪进光标处；来源一行是「小标题 · 书名」+ 回到这一段的链接
+// task-6cxtc 起小条第一颗是「讲解一下」，剪藏是「剪藏 ⌘S」（button.clip）；这个网站还没和哪篇配对，第一次剪先问一次
+// （剪藏去处重新设计的小菜单），回车「放进当前笔记」顺手给这篇写上 read-along 配成一对，剪进光标处；来源一行是「小标题 · 书名」+ 回到这一段的链接
 test('CN-13 / CN-17 / CN-58 剪进文档：只有左边一道竖线、没有框；不点文档直接回车打字；出处行是链接不露网址', async () => {
   const run = await launch({ '所思所想.md': '# 所思所想\n\n财富是靠专长、杠杆。\n\n最后一段。\n' })
   const { page, vault } = run
   const label = sourceLabel({ title: '雷克雅未克 - 维基百科', url: `${base}/wiki` })
   try {
-    // 这个网站记进《所思所想》（同「记到这篇」）：剪藏去处规则（2026-11-25 用户定）没配对时点剪藏进收件箱，不再先问记到哪篇
-    await page.evaluate(([b, p]) => localStorage.setItem('cn.webTarget', JSON.stringify({ [b!]: p })), [base, '所思所想.md'])
     await openNote(page, '所思所想')
     await line(page, '财富是靠专长').click()
     await page.keyboard.press('End')
@@ -219,8 +217,13 @@ test('CN-13 / CN-17 / CN-58 剪进文档：只有左边一道竖线、没有框�
     expect(await ip.evaluate((e) => getComputedStyle(e).opacity)).toBe('0.45')
     const b = await guestRect(page, `document.getElementById('cn-clip-host').shadowRoot.querySelector('button.clip')`)
     await page.mouse.click(b.x, b.y)
-    await expect(page.getByRole('dialog', { name: '记到哪篇' })).toHaveCount(0)
-    await expect(page.locator('.toast-cn')).toContainText('剪进《所思所想》光标处')
+    // 还没配对：小条下面问一次，回车是「放进当前笔记」
+    const ask = page.getByTestId('clip-ask')
+    await expect(ask).toBeVisible()
+    await expect(ask.locator('.cask-in')).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(ask).toHaveCount(0)
+    await expect(page.locator('.toast-cn')).toContainText('剪进《所思所想》光标处 · 已配对')
     // 0.3 秒内：只有一道竖线，没有任何外圈
     await expect(pane(page).locator('.cm-flashbar:not([hidden])')).toHaveCount(1)
     const rings = await pane(page).evaluate((el) => Array.from(el.querySelectorAll('.cm-content, .cm-content *')).filter((e) => /0px 0px 0px 2px/.test(getComputedStyle(e).boxShadow)).length)
@@ -246,7 +249,8 @@ test('CN-13 / CN-17 / CN-58 剪进文档：只有左边一道竖线、没有框�
     const md = readFileSync(join(vault, '所思所想.md'), 'utf8')
     const quote = 'Seek wealth, not money or status.'
     const srcMd = `[${label}](${fragmentUrl(`${base}/wiki`, quote)})`
-    expect(md).toBe(`# 所思所想\n\n财富是靠专长、杠杆。\n\n> ${quote}\n—— ${srcMd}\n\n\nx\n\n最后一段。\n`)
+    // 配成一对：属性里写上这个网站（网站根）
+    expect(md).toBe(`---\nread-along: ${base}/\n---\n# 所思所想\n\n财富是靠专长、杠杆。\n\n> ${quote}\n—— ${srcMd}\n\n\nx\n\n最后一段。\n`)
     expect(await guest(page, `document.body.innerText.includes('x\\n') || document.activeElement?.tagName`)).not.toBe(true)
     // 光标走到链接文字上：后面什么都不露（cmdk 方案 A：CN-58 的域名小块拿掉了，网址在指着出的链接卡上）
     await line(page, label).click({ position: { x: 60, y: 8 } })
@@ -517,7 +521,8 @@ test('CN-39 / CN-40 粘贴一张截图：100 毫秒内看到图、只存一张�
     await expect(pane(page).locator('.cm-image-cap')).toHaveText('黑沙滩')
     // 改名：附件文件夹跟着改名，链接跟着改
     await waitSaved(page)
-    await pane(page).locator('.cm-content').click()
+    // 点在字上（点整块正文的正中会点到图、开出看大图，看大图开着时 F2 不进文档）
+    await line(page, '第二段').click()
     await page.keyboard.press('F2')
     const input = page.getByRole('textbox', { name: '笔记名字' })
     await input.fill('冰岛')

@@ -42,8 +42,8 @@ import {
   webSrc,
 } from '@cn/format'
 import { siteOf } from '../../shared/web-reader'
-import { fmtTime, videoOf } from '../../shared/video'
-import { subsAround } from '../video'
+import { fmtTime } from '../../shared/video'
+import { subsAround, videoOfOpen } from '../video'
 import type { EngineId } from '../../shared/agent'
 import type { CommitInfo } from '../../shared/api'
 import { titleOf } from '../../shared/layout'
@@ -105,7 +105,7 @@ const isWeb = (p: string) => p.startsWith('web:')
 /** 截图、完整对话的文件名前缀：PDF 名；网页是「网页-域名」，视频是「视频-youtube-视频号」 */
 function nameOf(p: string): string {
   if (!isWeb(p)) return stemOf(p)
-  const v = videoOf(p.slice(4))
+  const v = videoOfOpen(p.slice(4))
   // 不翻：磁盘上的名字
   return v ? `视频-${v.site}-${v.id}${v.p && v.p > 1 ? `-p${v.p}` : ''}` : `网页-${siteOf(p.slice(4))}`
 }
@@ -402,7 +402,7 @@ export function setupReading(deps: ReadingDeps) {
     const taken = new Set(readJson<ReadingState | null>(statePath(p), null)?.threads.map((t) => t.id) ?? [])
     if (!isWeb(p)) for (const s of parseReadingNote((await peekText(notePathFor(p))) ?? '', notePathFor(p))) taken.add(s.id)
     // 视频没有页码：「视频-youtube-视频号-1.md」
-    return freeName((n) => `${CONVO_DIR}/${nameOf(p)}${isWeb(p) && videoOf(p.slice(4)) ? '' : `-p${Math.max(1, Math.floor(page))}`}-${n}.md`, taken)
+    return freeName((n) => `${CONVO_DIR}/${nameOf(p)}${isWeb(p) && videoOfOpen(p.slice(4)) ? '' : `-p${Math.max(1, Math.floor(page))}`}-${n}.md`, taken)
   })
 
   // ---------- 全文（pdf-blocks 拼好的段落块，按内容指纹缓存） ----------

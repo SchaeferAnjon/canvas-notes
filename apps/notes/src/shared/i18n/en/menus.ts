@@ -31,7 +31,6 @@ export const MENUS: Table = {
   图剪进了文档光标处: 'Image clipped at the cursor',
   '问 AI 这张图': 'Ask AI about this image',
   '右栏 AI 没打开': 'The AI panel isn’t open',
-  剪成卡片: 'Clip as card',
   剪进文档: 'Clip to doc',
   // 问 AI 时输入框里那块引用的来源
   '网页《{title}》': 'Web page “{title}”',

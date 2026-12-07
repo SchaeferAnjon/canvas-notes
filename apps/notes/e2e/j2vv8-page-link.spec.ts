@@ -86,7 +86,7 @@ test('白板看法：卡里的「第 3 页」点一下出预览卡（task-3e53q 
     await expect(board).toBeVisible()
     // 点一下：预览卡（哪份 PDF 第几页），不翻
     await board.locator('a.pg', { hasText: '第 3 页' }).click()
-    await expect(page.getByRole('dialog', { name: '引用' }).locator('.u')).toContainText('第3页')
+    await expect(page.locator('.pk').last().locator('.pk-sub')).toContainText('第3页')
     await expect(tabs(page).filter({ hasText: '第3讲.pdf' })).toHaveCount(0)
     await page.keyboard.press('Escape')
     await board.locator('a.pg', { hasText: '第 3 页' }).click({ modifiers: ['Meta'] })

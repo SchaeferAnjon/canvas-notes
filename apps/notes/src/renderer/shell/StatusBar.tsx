@@ -1,5 +1,5 @@
 import { Codicon } from '@cn/design'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FrameStyle } from '../../shared/appearance'
 import type { GitState, StrandedNote } from '../../shared/api'
 import { when } from '../../shared/when'
@@ -30,7 +30,16 @@ export interface Job {
   ai?: AiJob
   text: string
   onClick?(): void
+  /** 有几个、共几个：后面画一条细进度（建搜索索引、下本机模型） */
+  progress?: { done: number; total: number }
+  /** 点了弹出的详情（有它就不走 onClick）；有它或有 progress 的，B 也单独写在底栏，不收进「后台 N 件」 */
+  detail?: React.ReactNode
+  /** 用户暂停了（建索引）：不转圈，画暂停的图标 */
+  paused?: boolean
 }
+
+/** 这一件在 B 里也单独写出来（用户要一眼看到进度） */
+const inline = (j: Job) => !!(j.detail || j.progress)
 
 /**
  * 底栏：管「后台在发生什么」。A 照 VS Code 写满；B 只留库、没提交、后台几件、新版本、本周提交，
@@ -70,7 +79,31 @@ export function StatusBar(props: {
   const t = useT()
   const { git, frame } = props
   const [busy, setBusy] = useState<'commit' | 'sync' | null>(null)
-  const [pop, setPop] = useState<{ kind: 'changes' | 'jobs' | 'sync'; el: HTMLElement } | null>(null)
+  const [pop, setPop] = useState<{ kind: 'changes' | 'jobs' | 'sync' | 'job'; el: HTMLElement; id?: string } | null>(null)
+  const popJob = pop?.kind === 'job' ? props.jobs.find((j) => j.id === pop.id && j.detail) : undefined
+  // 详情开着时那一件做完了（索引建好了）：弹层跟着收起，下回再忙不会自己又弹出来
+  const jobGone = pop?.kind === 'job' && !popJob
+  useEffect(() => {
+    if (jobGone) setPop(null)
+  }, [jobGone])
+  const jobBtn = (j: Job) => (
+    <button
+      key={j.id}
+      className="bi job"
+      data-testid={`job-${j.id}`}
+      aria-expanded={j.detail ? pop?.kind === 'job' && pop.id === j.id : undefined}
+      onClick={(e) => (j.detail ? setPop(pop?.kind === 'job' && pop.id === j.id ? null : { kind: 'job', id: j.id, el: e.currentTarget }) : j.onClick?.())}
+    >
+      {j.paused ? <Codicon name="debug-pause" size={14} /> : <Codicon name="loading" size={14} className="spin" />}
+      <span className="num">{j.text}</span>
+      {j.progress && (
+        <span className={'jbar' + (j.paused ? ' off' : '')} role="progressbar" aria-valuemin={0} aria-valuemax={j.progress.total} aria-valuenow={Math.min(j.progress.done, j.progress.total)}>
+          <i style={{ width: `${Math.min(100, (j.progress.done / Math.max(1, j.progress.total)) * 100)}%` }} />
+        </span>
+      )}
+    </button>
+  )
+  const grouped = frame === 'b' ? props.jobs.filter((j) => !inline(j)) : []
   const autoSyncMinutes = usePrefs((s) => s.sync.autoMinutes)
   const changed = git?.changes.length ?? 0
   /** 同步途中：这里点的，或库正在 rebase / merge（自动同步、终端里的）：写「正在同步」，提交、同步先不让点 */
@@ -134,17 +167,12 @@ export function StatusBar(props: {
           {next && !syncing && <span className="nxt">· {next}</span>}
         </button>
       )}
-      {frame === 'a' &&
-        props.jobs.map((j) => (
-          <button key={j.id} className="bi job" onClick={j.onClick}>
-            <Codicon name="loading" size={14} className="spin" />
-            {j.text}
-          </button>
-        ))}
-      {frame === 'b' && props.jobs.length > 0 && (
+      {frame === 'a' && props.jobs.map(jobBtn)}
+      {frame === 'b' && props.jobs.filter(inline).map(jobBtn)}
+      {grouped.length > 0 && (
         <button className="bi job" onClick={(e) => setPop(pop?.kind === 'jobs' ? null : { kind: 'jobs', el: e.currentTarget })}>
           <Codicon name="loading" size={14} className="spin" />
-          <span className="num">{t('后台{n}件', { n: props.jobs.length })}</span>
+          <span className="num">{t('后台{n}件', { n: grouped.length })}</span>
         </button>
       )}
       {props.away && (
@@ -251,9 +279,15 @@ export function StatusBar(props: {
       {pop?.kind === 'jobs' && (
         <Popover anchor={pop.el} label={t('后台在做的事')} onClose={() => setPop(null)}>
           <div className="mh">{t('后台在做的事')}</div>
-          {props.jobs.map((j) => (
+          {grouped.map((j) => (
             <MenuItem key={j.id} icon={j.icon} glyph={j.ai && <AiIcon job={j.ai} size={16} fallback={j.icon} />} label={j.text} onClick={() => (setPop(null), j.onClick?.())} />
           ))}
+        </Popover>
+      )}
+      {pop?.kind === 'job' && popJob && (
+        <Popover anchor={pop.el} label={t('后台在做的事')} className="idx" onClose={() => setPop(null)}>
+          {/* 详情里点了「到设置」那一项：弹层收起（「暂停」「继续」点了还开着，看得到变了） */}
+          <div onClick={(e) => (e.target as Element).closest('.mi.go') && setPop(null)}>{popJob.detail}</div>
         </Popover>
       )}
     </footer>

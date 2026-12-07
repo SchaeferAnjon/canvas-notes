@@ -1054,3 +1054,61 @@
   font-style: normal;
   color: var(--t2);
 }
+
+/* 外观页「右侧图标栏」那张表（2026-11-27「右图标栏」方案二，效果图「设置里一张表」）：--fill 底、圆角 12 的一块，每格一行 34 高，
+   把手 · 图标 · 名字 · 灰字 · 开关；按住一行拖着换先后，落点一道 2px 强调色线；「笔记」固定在最上面，把手淡掉 */
+.rb-table {
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: var(--fill);
+  font-size: 13px;
+}
+.rb-row {
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 6px;
+  border-radius: 8px;
+}
+.rb-row + .rb-row {
+  border-top: 1px solid var(--line);
+}
+.rb-row[draggable='true'] {
+  cursor: grab;
+}
+.rb-row .g {
+  display: inline-grid;
+  color: var(--t3);
+}
+.rb-row .g.off {
+  visibility: hidden;
+}
+.rb-row .ic {
+  display: inline-grid;
+  color: var(--t2);
+}
+.rb-row .nm {
+  flex: none;
+  color: var(--t1);
+}
+.rb-row .d {
+  min-width: 0;
+  font-size: 12px;
+  color: var(--t3);
+}
+.rb-row .sp {
+  flex: 1;
+}
+.rb-row.dragging {
+  opacity: 0.4;
+}
+.rb-row.over {
+  box-shadow: inset 0 2px 0 var(--acc);
+}
+.rb-end {
+  height: 10px;
+}
+.rb-end.over {
+  box-shadow: inset 0 2px 0 var(--acc);
+}

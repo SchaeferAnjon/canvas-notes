@@ -73,7 +73,7 @@ test('交付图', async () => {
   test.setTimeout(120_000)
   const run = await launch(files, { CN_AI_FAKE: '1' }, look)
   const { page } = run
-  const card = page.getByRole('dialog', { name: '引用' })
+  const card = page.locator('.pk').last()
   try {
     await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 887))
     await expect.poll(() => page.evaluate(() => innerHeight)).toBe(887)

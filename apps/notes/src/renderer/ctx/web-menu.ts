@@ -14,7 +14,8 @@ import { copy, fromShared, type MenuEntry, showMenu } from './menu'
 import { translateAt } from './translate'
 import { t } from '../../shared/i18n'
 import { ipcOn } from '../crash/ipc'
-import { imgCard } from '../web-notes/flow'
+import { clipImg, targetNow } from '../web-notes/flow'
+import { titleOf } from '../../shared/layout'
 
 /** 网页所在的地方（右栏还是中间栏）各自怎么做的几件事 */
 export interface WebMenuHost {
@@ -109,6 +110,8 @@ export function webMenu(wcId: number, p: CtxParams, page: WebMenuPage, host: Web
   const title = page.title() || url
   const http = /^https?:/i.test(url)
   const doc = a.doc()
+  /** 这个网站配对的那篇（剪藏到《它》） */
+  const paired = http ? targetNow(url) : null
   const out: MenuEntry[] = []
   const link = /^https?:/i.test(p.linkURL) ? p.linkURL : ''
   if (link) {
@@ -136,9 +139,10 @@ export function webMenu(wcId: number, p: CtxParams, page: WebMenuPage, host: Web
           a.notice(t('图存进了{path}', { path: saved.path }))
         },
       },
+      // 剪藏去处重新设计第 8 节第 4 行：「剪藏到《配对那篇》」（配了才有）「剪藏到…」（选择框），同选了字的那两项、同样的先后；图存进那篇的附件
+      http && paired && { label: t('剪藏到《{title}》', { title: titleOf(paired) }), run: () => clipImg(info, false) },
+      http && { label: t('剪藏到…'), run: () => clipImg(info, true) },
       doc && { label: t('剪进文档'), run: () => clipImage(info, doc) },
-      // 剪成一张卡片进收件箱（这个网站选了文件夹进它），同选了字的「剪成卡片」
-      http && { label: t('剪成卡片'), run: () => imgCard(info) },
       '-',
       { label: t('问 AI 这张图'), ai: 'chat', run: () => askAiImage(info) },
       '-',
@@ -149,13 +153,15 @@ export function webMenu(wcId: number, p: CtxParams, page: WebMenuPage, host: Web
   // 在链接上右键时系统会顺手选中点着的那个词：这时只给链接的几项
   else if (sel && !link) {
     const clip = { text: sel, url: http ? url : '', title }
-    // 剪成卡片、剪进文档：照网页报上来的那段写（同 ⌘S：带回到这一段的链接、公式代码写成 md、来源写那段上面的小标题）
+    // 剪藏到、剪进文档：照网页报上来的那段写（同 ⌘S：带回到这一段的链接、公式代码写成 md、来源写那段上面的小标题）
     const live = ctxSelFor(wcId)
     const card = live ? { text: live.text, ...(live.md && live.md !== live.text ? { md: live.md } : {}), url: live.url, title: live.title, ...(live.head ? { head: live.head } : {}) } : clip
     out.push(
       { edit: 'copy' },
       '-',
-      http && { label: t('剪成卡片'), run: () => a.clip(card, 'card') },
+      // 剪藏去处重新设计第 8 节第 4 行：「剪藏到《配对那篇》」（配了才有）「剪藏到…」（选择框），同 ⌘S 那一套
+      http && paired && { label: t('剪藏到《{title}》', { title: titleOf(paired) }), run: () => a.clip(card, 'paired') },
+      http && { label: t('剪藏到…'), run: () => a.clip(card, 'pick') },
       http && doc && { label: t('剪进文档'), run: () => a.clip(card, 'doc') },
       // AI 那两项（带引擎标志）自成一组
       '-',

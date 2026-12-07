@@ -161,6 +161,12 @@ export const SETTINGS: Table = {
   '每{n}小时': (p) => (Number(p.n) === 1 ? 'Every hour' : `Every ${count(p.n, 'hour')}`),
   '每{n}分钟': (p) => `Every ${count(p.n, 'minute')}`,
 
+  // ---------- 同步停在半路，打开库时修回同步前（main/index.ts recoverOnOpen，task-c4nmt） ----------
+  '上次同步中断，已恢复到同步前 · 补回 {n} 个文件': (p) => `Last sync was interrupted; restored to before the sync · ${count(p.n, 'file')} brought back`,
+  '上次同步中断，已恢复到同步前 · 补回 {n} 个文件 · 冲突副本 {m} 个': (p) => `Last sync was interrupted; restored to before the sync · ${count(p.n, 'file')} brought back · ${count(p.m, 'conflict copy', 'conflict copies')}`,
+  '上次同步中断，恢复失败：{text}': (p) => `Last sync was interrupted; restore failed: ${p.text}`,
+  '同步失败：{text}': (p) => `Sync failed: ${p.text}`,
+
   // ---------- Git和同步（settings/git.tsx） ----------
   '提交': 'Commit',
   '自动提交': 'Auto-commit',
@@ -416,6 +422,8 @@ export const SETTINGS: Table = {
   '老图挪进各篇的附件文件夹': 'Move old images into each note’s attachment folder',
   '「附件」根目录平铺的老图挪进引用它那篇自己的文件夹，改那篇里的图片链接': 'Moves old images loose in “Attachments” into the folder of the note that uses them and fixes that note’s image links',
   '提醒可能重复': 'Flag possible duplicates',
+  找失效链接: 'Find broken links',
+  '列出指向库里没有的笔记、附件的链接，不改文件': 'List links to notes or attachments that aren’t in the vault; no files are changed',
   '两篇大半一样时列出来，不删也不改': 'Lists notes that are mostly the same; deletes and changes nothing',
   '{n}对': (p) => count(p.n, 'pair'),
   '一晚最多列几对可能重复': 'Max duplicate pairs per night',
@@ -500,7 +508,6 @@ export const SETTINGS: Table = {
   '一般': 'General',
   '打开、速记、更新': 'Opening, quick notes, updates',
   '外观': 'Appearance',
-  '主题、界面风格、窗口背景、首页样式': 'Theme, layout style, window background, home style',
   '首页样式、封面、组件': 'Home style, cover, widgets',
   '文档和白板': 'Docs & boards',
   '写文档、摆白板、搜索时的习惯': 'How you write docs, lay out boards and search',
@@ -946,4 +953,6 @@ export const SETTINGS: Table = {
   '库里那篇留着，标上「{name}里删了」和日期，搜得出来': 'The note stays, marked “deleted in {name}” with the date, so you can search for it',
   '库里那篇你和梦游都没动过就换成新的；动过就只标上「{name}里有新版」': 'Replaced if neither you nor Dream touched it; otherwise only marked “newer in {name}”',
   '不连了': 'Cancel',
+  '主题、界面风格、窗口背景、首页样式、右侧图标栏': 'Theme, layout style, window background, home style, right icon bar',
+  '显示、隐藏和顺序；右键图标栏也能改': 'Show, hide and order; also from right-clicking the icon bar',
 }

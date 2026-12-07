@@ -1,11 +1,12 @@
 /**
  * 画布今日和待办详情小卡的「打开笔记，到这一行」（canvas-notes://open?file=<笔记>.md&line=N），
  * AI 回答里引用的「笔记#L12-L18」「笔记#标题」（task-3e53q，cite.tsx）：
- * 等这一篇的编辑器开好（刚开的标签要读文件），光标放到那几行末尾、滚到当中、左边闪一下（同插进文档的那道竖线）。
+ * 等这一篇的编辑器开好（刚开的标签要读文件），光标放到那几行末尾、滚到当中（「笔记#标题」是标题停在最上方）、左边闪一下（同插进文档的那道竖线）。
  */
 import { EditorView } from '@codemirror/view'
 import { flashRange } from './insert-flash'
 import { NoteDoc } from './note-doc'
+import { jumpToHeading } from './heading-jump'
 
 /** el 第一次有了大小（藏着的标签切到前面）时叫 run 一次；已经看得见就马上叫 */
 export function whenShown(el: Element, run: () => void) {
@@ -21,9 +22,11 @@ export function whenShown(el: Element, run: () => void) {
 
 /**
  * pick：第几行（1 起），或按全文算出哪几行（找不到给 null，只开不跳）。
- * later：标签开在后面（⇧⌘点）：等它切到前面再滚、再闪。返回找到的那几行（没开成或没找到是 null）
+ * later：标签开在后面（⇧⌘点）：等它切到前面再滚、再闪。
+ * heading：pick 找到的头一行是标题（「笔记#标题」）：和目录、大纲同一个跳法，标题停在最上方（heading-jump.ts），再闪那一节；
+ * 别的（几行、一段、待办那一行）照旧滚到当中。返回找到的那几行（没开成或没找到是 null）
  */
-export async function goToLines(path: string, pick: number | ((text: string) => { from: number; to: number } | null), opts: { wait?: number; later?: boolean } = {}): Promise<{ from: number; to: number } | null> {
+export async function goToLines(path: string, pick: number | ((text: string) => { from: number; to: number } | null), opts: { wait?: number; later?: boolean; heading?: boolean } = {}): Promise<{ from: number; to: number } | null> {
   const t0 = Date.now()
   const wait = opts.wait ?? 4000
   let doc: NoteDoc | undefined
@@ -40,8 +43,11 @@ export async function goToLines(path: string, pick: number | ((text: string) => 
     const d = view.state.doc
     const a = d.line(Math.min(Math.max(1, range.from), d.lines))
     const b = d.line(Math.min(Math.max(range.from, range.to), d.lines))
-    view.dispatch({ selection: { anchor: b.to }, effects: EditorView.scrollIntoView(a.from, { y: 'center' }) })
-    view.focus()
+    if (opts.heading) jumpToHeading(view, a.number - 1)
+    else {
+      view.dispatch({ selection: { anchor: b.to }, effects: EditorView.scrollIntoView(a.from, { y: 'center' }) })
+      view.focus()
+    }
     flashRange(view, { from: a.from, to: b.to })
   }
   // 那一篇本来就开着、在别的标签后面（⌘点一处链接切过去）：切到前面这一下还没画出来，等它看得见再滚、再闪（以前直接不跳）

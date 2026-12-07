@@ -1,16 +1,18 @@
 /**
  * AI 这一轮的改动卡（DESIGN.md「AI 改动预览」）：改了几个文件 +a −b · 提交号 · 撤回；读 PDF 的回答下面也用它（没有「在历史里看」时不放那颗）。
  * 改名、挪动的一篇只占一行「旧名 → 新名」（Git 没认出改名时旧路径那行不单列，加减行数也不写：那是整篇删了又加的数）。
- * 每个文件行点了就地展开这次的改动（改动卡展开，照 Orca 的样子、画法用历史那套 TextDiff）：行号、改的行淡绿淡红、没改的折起，
- * 新建的整篇绿、删掉的整篇红；限高能滚，再点收起；展开时行右边「打开这篇」「拷贝」。只改了一个文件时默认展开（限高里露前十几行）。
+ * 每个文件默认收起（2026-11-28 用户「这里这个对比不用默认展开」，偏好「改动卡默认收起」）：文件行下面一句改了什么（历史侧栏那句人话），
+ * 点文件行或这句就地展开这次的改动（改动卡展开，照 Orca 的样子、画法用历史那套 TextDiff）：行号、改的行淡绿淡红、没改的折起，
+ * 新建的整篇绿、删掉的整篇红；限高能滚，再点收起；展开时那句右边「打开这篇」「拷贝」。
  */
 import { Codicon } from '@cn/design'
 import { UndoButton } from '@cn/ai-chat/answer-bar'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { StoredMsg } from '../shared/agent'
 import type { CommitInfo } from '../shared/api'
-import type { DiffEntry, DiffResult } from '../shared/diff'
+import { type DiffEntry, type DiffResult, moveSay, relinkSay } from '../shared/diff'
 import { t } from '../shared/i18n'
+import { titleOf } from '../shared/layout'
 import { Images, TextDiff } from './diff/DiffTab'
 
 type Change = NonNullable<StoredMsg['change']>
@@ -40,11 +42,19 @@ export function ChangeBlock({ change, onRevert, onHistory, onOpen }: { change: C
   const counts = (p: string) => !moved[p] || !listed.has(moved[p]!)
   const added = files.reduce((n, f) => n + (counts(f.path) ? f.added : 0), 0)
   const removed = files.reduce((n, f) => n + (counts(f.path) ? f.removed : 0), 0)
-  // 只改了一个文件：默认展开（撤回了的不展开）
-  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(files.length === 1 && !change.reverted ? [files[0]!.path] : []))
-  // 这次提交改了什么：第一次展开时读一次，之后都用这一份
+  // 每个文件默认收起（几个文件、只改一个都一样）
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set())
+  // 这次提交改了什么：卡片露出来时读一次（文件行下面那句要用），展开也用这一份；一长串对话里没翻到的卡不读
   const [res, setRes] = useState<DiffResult | { error: string } | null>(null)
-  const want = open.size > 0
+  const [seen, setSeen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (seen || !box.current) return
+    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && setSeen(true), { rootMargin: '200px' })
+    io.observe(box.current)
+    return () => io.disconnect()
+  }, [seen])
+  const want = seen || open.size > 0
   useEffect(() => {
     if (!want || res) return
     let stale = false
@@ -56,6 +66,20 @@ export function ChangeBlock({ change, onRevert, onHistory, onOpen }: { change: C
       stale = true
     }
   }, [want, res, c.hash])
+  // 每个文件一句改了什么（同梦游那条的说法）：改名、挪动的那篇写挪到哪、改没改名；改名时换了双链的那篇写哪段的 [[旧名]] 换成了什么；别的照历史那句
+  const loaded = res && !('error' in res) ? new Map(res.files.map((e) => [e.path, e])) : null
+  const renames = Object.entries(moved).filter(([to, from]) => titleOf(from) !== titleOf(to))
+  const sayFor = (p: string): string | null => {
+    const e = loaded?.get(p)
+    if (!e) return null
+    const from = moved[p]
+    if (from) return moveSay(from, p, e.before ?? loaded!.get(from)?.before ?? null, e.after)
+    if (renames.length === 1 && e.status === 'changed' && e.kind === 'md') {
+      const [to, was] = renames[0]!
+      if (e.before?.includes(`[[${titleOf(was)}`) && e.after?.includes(`[[${titleOf(to)}`)) return relinkSay(titleOf(was), titleOf(to), e.before, e.after)
+    }
+    return e.before !== null && e.before === e.after ? t('内容没变') : e.summary
+  }
   const toggle = (p: string) =>
     setOpen((s) => {
       const n = new Set(s)
@@ -65,7 +89,7 @@ export function ChangeBlock({ change, onRevert, onHistory, onOpen }: { change: C
     })
 
   return (
-    <div className={'aichg' + (change.reverted ? ' reverted' : '')} data-testid="ai-change">
+    <div ref={box} className={'aichg' + (change.reverted ? ' reverted' : '')} data-testid="ai-change">
       <div className="hd">
         <Codicon name="git-commit" size={14} />
         {change.reverted ? t('已撤回') : t('改了{n}个文件', { n: files.length })}
@@ -83,7 +107,10 @@ export function ChangeBlock({ change, onRevert, onHistory, onOpen }: { change: C
       {files.map((f) => {
         const from = moved[f.path]
         const on = open.has(f.path)
-        const entry = res && !('error' in res) ? res.files.find((e) => e.path === f.path) : undefined
+        const entry = loaded?.get(f.path)
+        const say = sayFor(f.path)
+        // 新建、删掉的那篇收起时不写那句：「新」「删」小标和文件名已经说了（「新建「组会准备」」是重复），展开时顶上一条照写
+        const quiet = !from && (entry?.status === 'new' || entry?.status === 'deleted')
         return (
           <div key={f.path} className={'fi' + (on ? ' on' : '')}>
             <div className={'fr' + (from ? ' renamed' : '')}>
@@ -104,7 +131,16 @@ export function ChangeBlock({ change, onRevert, onHistory, onOpen }: { change: C
                 {counts(f.path) && <span className="num del">−{f.removed}</span>}
               </button>
             </div>
-            {on && <FileDiff res={res} entry={entry} onOpen={onOpen} />}
+            {on ? (
+              <FileDiff res={res} entry={entry} say={say ?? ''} onOpen={onOpen} />
+            ) : (
+              say &&
+              !quiet && (
+                <div className="fs truncate" title={say} onClick={() => toggle(f.path)}>
+                  {say}
+                </div>
+              )
+            )}
           </div>
         )
       })}
@@ -146,10 +182,10 @@ function FileActs({ f, onOpen }: { f: DiffEntry; onOpen?(path: string): void }) 
 }
 
 /**
- * 一个文件这次的改动：和文件行连成一块淡底。顶上一条左边一句人话（新文件 · 3行、改了 2 处…），右端「打开这篇」「拷贝」；
+ * 一个文件这次的改动：和文件行连成一块淡底。顶上一条左边一句改了什么（收起时文件行下面那句，同一句同一处），右端「打开这篇」「拷贝」；
  * 下面限高能滚。新建的当成从空白加上来的（整篇绿），删掉的当成删到空白（整篇红），合一一列、源码样子；挪了没改的写「内容没变」
  */
-function FileDiff({ res, entry, onOpen }: { res: DiffResult | { error: string } | null; entry: DiffEntry | undefined; onOpen?(path: string): void }) {
+function FileDiff({ res, entry, say, onOpen }: { res: DiffResult | { error: string } | null; entry: DiffEntry | undefined; say: string; onOpen?(path: string): void }) {
   const f = useMemo<DiffEntry | undefined>(() => {
     if (!entry) return undefined
     if (entry.before === null && entry.after !== null && entry.kind !== 'image') return { ...entry, before: '' }
@@ -163,7 +199,9 @@ function FileDiff({ res, entry, onOpen }: { res: DiffResult | { error: string } 
   return (
     <div className={'fx' + (entry!.status === 'new' ? ' is-new' : '')} data-testid="ai-change-diff">
       <div className="fx-bar">
-        <span className="truncate">{same ? t('内容没变') : f.summary}</span>
+        <span className="truncate" title={say}>
+          {say}
+        </span>
         <FileActs f={entry!} onOpen={onOpen} />
       </div>
       {f.kind === 'binary' ? (

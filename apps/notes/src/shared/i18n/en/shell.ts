@@ -317,6 +317,7 @@ export const SHELL: Table = {
   '梦游卡::{n}对': (p) => String(p.n),
   '梦游卡::可能重复': (p) => (Number(p.n) === 1 ? 'possible duplicate pair' : 'possible duplicate pairs'),
   '梦游卡::{n}篇': (p) => String(p.n),
+  '梦游卡::有失效链接': (p) => (Number(p.n) === 1 ? 'note with broken links' : 'notes with broken links'),
   '梦游卡::本周小结': (p) => (Number(p.n) === 1 ? 'weekly summary' : 'weekly summaries'),
   '{day}梦游 · {time}': 'Dreamed {day} · {time}',
   没什么要整理的: 'Nothing to tidy',
@@ -492,12 +493,9 @@ export const SHELL: Table = {
   // ---------- 标题栏「+」（renderer/shell/NewEntry.tsx） ----------
   新建文档: 'New doc',
   '新建文档 · 放进「{name}」': 'New doc · into “{name}”',
-  '新建白板、数据库…': 'New board, database…',
   新建数据库: 'New database',
   '从模板…': 'From template…',
-  要先做模板: 'Templates come later',
+  暂无模板: 'No templates yet',
   放进: 'Into',
-  '放进「{name}」，点它换地方': 'Into “{name}”, click to change',
-  点它换地方: 'Click to change',
   '放进哪个文件夹…': 'Put it in which folder…',
 }

@@ -66,10 +66,10 @@ export interface AppActions {
   /** 中间开着的文档（不是白板、不是只读）：剪进文档、插进文档用 */
   doc(): NoteDoc | null
   /**
-   * 剪一段：inbox 原样进收件箱成一张卡（链接），card 网页上选的字剪成卡片（同 ⌘S 进收件箱：带回到这一段的链接、字是 md），
+   * 剪一段：inbox 原样进收件箱成一张卡（链接），paired 网页上选的字剪进配对的那篇（同 ⌘S：还没配对先问），pick 弹选择框选一篇（剪藏到…），
    * doc 插到中间文档的光标处
    */
-  clip(c: Clip & { md?: string; head?: string }, to: 'inbox' | 'card' | 'doc'): Promise<void>
+  clip(c: Clip & { md?: string; head?: string }, to: 'inbox' | 'paired' | 'pick' | 'doc'): Promise<void>
   /** 库里的文件变了（新建、挪、删之后）：左栏、目录树重读 */
   refresh(): void
   newNote(folder: string): Promise<void>

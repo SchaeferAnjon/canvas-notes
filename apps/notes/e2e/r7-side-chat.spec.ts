@@ -4,10 +4,10 @@
 // esc 收起；重开软件旁支还在。四处（读 PDF、AI 对话、网页、文档）各走一遍的在 side-inline.spec.ts。
 // 一律无头（CN_E2E=1）、假 AI（CN_AI_FAKE=1）。
 import { _electron as electron, expect, test, type Locator, type Page } from '@playwright/test'
-import { readFileSync, rmSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import electronPath from 'electron'
-import { launch, noteBeside, rail, tabOn, widenRight } from './app'
+import { launch, noteBeside, rail, tabOn, widenRight, rmRoot } from './app'
 import { LECTURE } from './fixtures/pdf'
 
 const PDF = '课程/线代/第3讲.pdf'
@@ -406,7 +406,7 @@ test('工作区方向 A：开着旁支点竖条「笔记」，笔记标签落在
       await app.close()
     }
   } finally {
-    rmSync(root, { recursive: true, force: true })
+    rmRoot(root)
   }
 })
 

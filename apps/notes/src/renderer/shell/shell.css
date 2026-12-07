@@ -736,6 +736,67 @@
   font-size: 12px;
   color: var(--t2);
 }
+/* 底栏后台在做的事后面那条细进度（建搜索索引、下本机模型；2026-11-26 用户「放在我们底部的导航栏里面，这样你可以看到进度」）：
+   48 宽 3 高，底和条都取这一项的字色（A 的底栏十套主题底色各不同，有的就是强调色），条是字色，底是字色 22% */
+.status .bi .jbar {
+  flex: none;
+  width: 48px;
+  height: 3px;
+  margin-left: 1px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: color-mix(in srgb, currentColor 22%, transparent);
+}
+.status .bi .jbar > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: currentColor;
+  transition: width 0.4s ease-out;
+}
+/* 暂停着：条淡下去（字照旧，字后面写着「已暂停」） */
+.status .bi .jbar.off > i,
+.shell-menu .idx-pop dd.bar.off > i {
+  opacity: 0.45;
+}
+/* 点开的详情：两列「在建 / 进度 / 已经用了 / 大约还要」，12 号，名字 --t3、值 --t1（同弹层里的 .mh、.mtx） */
+.shell-menu.idx {
+  width: 300px;
+}
+.shell-menu .idx-pop dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 2px 10px 6px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.shell-menu .idx-pop dt {
+  color: var(--t3);
+}
+.shell-menu .idx-pop dd {
+  margin: 0;
+  color: var(--t1);
+}
+.shell-menu .idx-pop dd.bar {
+  grid-column: 2;
+  height: 4px;
+  margin: -1px 0 2px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--fill2);
+}
+.shell-menu .idx-pop dd.bar > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--acc);
+  transition: width 0.4s ease-out;
+}
+.shell-menu .idx-pop .mtx {
+  padding: 0 10px 6px;
+}
 /* 底栏「同步」后面的「· 下次 15:50」（自动同步开着时） */
 .status .bi .nxt {
   opacity: 0.7;
@@ -798,6 +859,53 @@
 }
 .shell-menu.pop12 .mh {
   padding: 4px 8px;
+}
+/*
+ * 弹层、菜单顶上的标题（偏好「菜单标题加粗」，2026-11-27 用户定全软件一起改）：弹层里打头的那一行 .mh 就是标题，
+ * 和面板标题一样 13/600、--t1；夹在中间的 .mh 是组名，照旧 12 灰字。全软件只这一条：
+ * Popover 弹层（.shell-menu）直接打头的、或打头那一块里打头的（「剪藏到」「搜索索引」这种外面包了一层的），
+ * 和几种自己画的弹层（AI「记进哪篇」、设置里的小弹层、视频「记到哪」、白板「放一张数据库卡」、AI「全部对话」、网页「导入哪个 Chrome 用户」）
+ */
+.shell-menu > .mh:first-child,
+.shell-menu > :first-child > .mh:first-child,
+:is(.ai-menu, .ntm, .sa-pop, .vdestmenu, .db-menu, .convmenu.wide) > .mh:first-child,
+.menu[role='menu'] > .mh:first-child {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--t1);
+}
+/* 右键菜单开着时对着的那一格：一圈 1.5px 强调色外圈（效果图「右键了图标栏」） */
+.abar .ab.menu-on {
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1.5px var(--acc-ring);
+}
+/* 右键右侧图标栏：「右侧图标栏」勾选菜单（2026-11-27「右图标栏」方案二，效果图宽 250） */
+.shell-menu.rbar-menu {
+  width: 250px;
+  /* 离图标栏 12（效果图；别的贴图标栏的弹层离 6） */
+  margin-left: -6px;
+}
+.rbar-menu .mi .ck {
+  width: 14px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+}
+.rbar-menu .mi > .ci {
+  flex: none;
+  color: var(--t2);
+}
+.rbar-menu .mi.off {
+  color: var(--t2);
+}
+.rbar-menu .mi .r {
+  margin-left: auto;
+  font-size: 12px;
+  /* 什么时候能用：要读的信息，用 --t2（--t3 对 --pop 不到 4.5，设计复审） */
+  color: var(--t2);
+}
+.rbar-menu .ms {
+  margin: 4px 8px;
 }
 .shell-menu.pop12 .mi,
 .shell-menu.pop12 .pi {
@@ -1351,40 +1459,110 @@
 .tabs .tedge.r {
   right: 2px;
 }
-/* 标签条右端「12 ⌄」：列出开着的全部标签 */
+/* 标签后面至少留的空处：按住拖整栏、双击占满（能按住的至少 28，所以右边「N 个标签」左边不再另留外边距） */
+.tabs .tgrab {
+  flex: none;
+  width: 28px;
+}
+/* 标签条右端「N 个标签 ⌄」（2026-11-27「标签开多了」方案一）：一直在，12/500、--fill2 底、圆角 6；列表开着时外面一圈 1.5px --acc-ring */
 .tabs .tmore {
   flex: none;
   align-self: center;
   height: 26px;
-  margin: 0 4px;
-  padding: 0 8px;
+  margin: 0 4px 0 0;
+  padding: 0 9px;
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--fill2);
+  color: var(--t1);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.tabs .tmore .ci {
+  flex: none;
+  color: var(--t2);
+}
+.tabs .tmore:hover {
+  color: var(--t1);
+}
+.tabs .tmore.open {
+  box-shadow: 0 0 0 1.5px var(--acc-ring);
+}
+/* 点开的列表：宽 360，顶上搜索框、两格排法、分组的行、底下两颗（效果图「点开列表打了『线性』」） */
+.shell-menu.tabs-pop {
+  width: 360px;
+  max-width: 360px;
+}
+.tabs-pop .tl-find {
+  height: 32px;
+  margin: 2px 2px 10px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 8px;
+  background: var(--fill);
+  color: var(--t3);
+}
+.tabs-pop .tl-find input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--t1);
+  font: inherit;
+}
+.tabs-pop .tl-find input::placeholder {
+  color: var(--t3);
+}
+.tabs-pop .tl-find .n {
+  flex: none;
+  font-size: 12px;
+}
+.tabs-pop .tl-seg {
+  display: flex;
+  gap: 4px;
+  margin: 0 2px 6px;
+}
+.tabs-pop .tl-seg button {
+  height: 22px;
+  padding: 0 8px;
   border: 0;
   border-radius: 6px;
   background: none;
   color: var(--t2);
   font-size: 12px;
 }
-.frame-b .tabs .tmore {
-  margin-bottom: 4px;
+.tabs-pop .tl-seg button:hover {
+  color: var(--t1);
 }
-.tabs .tmore:hover,
-.tabs .tmore.open {
+.tabs-pop .tl-seg button.on {
   background: var(--fill2);
   color: var(--t1);
 }
-.shell-menu.tabs-pop {
-  width: 280px;
-  max-width: 280px;
-}
-.tabs-pop .mh {
-  padding: 4px 8px;
-}
 .tabs-pop .tl-rows {
-  max-height: 480px;
+  max-height: min(420px, calc(100vh - 260px));
   overflow: auto;
+}
+.tabs-pop .tl-gh {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 8px 3px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--t3);
+}
+.tabs-pop .tl-gh .ci {
+  flex: none;
+}
+.tabs-pop .tl-gh .r {
+  margin-left: auto;
 }
 .tabs-pop .tl-row {
   height: 30px;
@@ -1396,17 +1574,15 @@
   white-space: nowrap;
   color: var(--t1);
 }
-.tabs-pop .tl-row:hover {
+.tabs-pop .tl-row.at {
   background: var(--fill);
 }
-.tabs-pop .tl-row .ck {
-  width: 14px;
-  flex: none;
-  display: inline-grid;
-  place-items: center;
+.tabs-pop .tl-row.on {
+  background: var(--fill2);
 }
 .tabs-pop .tl-row > .ci,
-.tabs-pop .tl-row > svg {
+.tabs-pop .tl-row > svg,
+.tabs-pop .tl-row > .sw {
   flex: none;
   color: var(--t2);
 }
@@ -1414,6 +1590,17 @@
   flex: 1;
   min-width: 0;
 }
+.tabs-pop .tl-row .r {
+  flex: none;
+  font-size: 12px;
+  color: var(--t3);
+}
+.tabs-pop mark {
+  background: color-mix(in srgb, var(--acc) 18%, transparent);
+  color: inherit;
+  border-radius: 2px;
+}
+/* 每行的 ×：悬停、走到时才露出来 */
 .tabs-pop .tl-row .x {
   width: 18px;
   height: 18px;
@@ -1424,10 +1611,47 @@
   border-radius: 4px;
   background: none;
   color: var(--t3);
+  visibility: hidden;
+}
+.tabs-pop .tl-row:hover .x,
+.tabs-pop .tl-row.at .x {
+  visibility: visible;
 }
 .tabs-pop .tl-row .x:hover {
   background: var(--fill2);
   color: var(--t1);
+}
+.tabs-pop .tl-none {
+  padding: 10px 8px;
+  font-size: 12px;
+  color: var(--t3);
+}
+.tabs-pop .tl-ft {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 8px 4px 2px;
+  border-top: 1px solid var(--line);
+}
+.tabs-pop .tl-ft button {
+  height: 24px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--fill);
+  color: var(--t2);
+  font-size: 12px;
+}
+.tabs-pop .tl-ft button:hover:not(:disabled) {
+  background: var(--fill2);
+  color: var(--t1);
+}
+.tabs-pop .tl-ft button:disabled {
+  color: var(--t3);
 }
 /* 标签不压缩（标签多了方向 A）：照原来的宽排，最窄 96、最宽 280（再长的名字打省略号），多了 .tlist 横着滚（照 VS Code） */
 .win .tabs .tab,

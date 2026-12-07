@@ -1,6 +1,8 @@
 /**
  * 剪藏两个毛病修好以后的对照截图（交付页 /private/tmp/canvas-notes-visual/150-剪藏两个毛病/）：同 clip-inbox-same 的流程，每步截一张。
  * 修以前的那几张是剪藏入口统计（design/clip-survey/img/B3、B4、C1）。
+ * 剪藏去处重新设计（2026-11-27）后旧样子不再有：「剪到哪篇…」黑底弹层、「剪成卡片，放进收件箱」、右键「剪成卡片」都拿掉了，
+ * 新样子的截图在 clip-redesign 那一组。这里留着当时的步骤，不再跑。
  */
 import { expect, test } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -12,8 +14,9 @@ import { d2lConv, type D2lSite } from './fixtures/d2l-conv'
 import { clipTip, flashed, guest, inboxFiles, metaClickText, openPickTarget, openWeb, pressInPage, selectPara, toast, web } from './clip-web'
 
 const DIR = '/private/tmp/canvas-notes-visual/150-剪藏两个毛病/img'
-mkdirSync(DIR, { recursive: true })
+test.skip(true, '剪藏去处重新设计后旧样子不再有')
 test.setTimeout(180_000)
+test.beforeAll(() => void mkdirSync(DIR, { recursive: true }))
 
 let pandas: D2l
 let conv: D2lSite

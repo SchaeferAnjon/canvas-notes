@@ -2,6 +2,8 @@
 import { count, type Table } from '../core'
 
 export const PALETTE: Table = {
+  '右栏的网页整页另建一篇，配对的那篇末尾加一行链接': 'Saves the whole page in the web tab as a new note; the paired note gets a link at the end',
+  '网页里选了字：剪进配对的那篇，没配对先选一篇': 'Text selected on a page: clip into the paired note, or pick one first',
   // ---------- ⌘K 的组名（shared/commands.ts） ----------
   钉住的: 'Pinned',
   最近打开: 'Recently opened',
@@ -316,7 +318,6 @@ export const PALETTE: Table = {
   '设置 › 读PDF › 出卡': 'Settings › PDF reading › Make cards',
   '送进 Anki 的那一组设置': 'Settings for sending to Anki',
   剪藏这一页: 'Clip this page',
-  右栏的网页整页进收件箱: 'The whole page in the web tab into the Inbox',
   '和右栏这个网页配成一对…': 'Pair with this web page…',
   '点开这篇，网页跟着开到读到的那段': 'Opening this note opens the page where you left off',
   新网页标签: 'New web tab',
@@ -334,7 +335,6 @@ export const PALETTE: Table = {
   引用选中的一段: 'Quote selection',
   '网页里选了字：放进 AI 输入框当材料，光标进去': 'Text selected on a page: add it to the AI input as material, cursor in the input',
   剪藏选中的一段: 'Clip selection',
-  '网页里选了字：剪进正在剪进去的那篇（白板上剪成卡片进收件箱）': 'Text selected on a page: clip into the note this site clips into (on a board, a card in the Inbox)',
   看历史: 'View history',
   每次提交改了哪些文件: 'Files changed in each commit',
   现在提交: 'Commit now',

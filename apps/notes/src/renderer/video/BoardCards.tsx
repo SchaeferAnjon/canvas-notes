@@ -96,14 +96,15 @@ export function MomentCard({ text, notePath, small }: { text: string; notePath: 
   )
 }
 
-/** 双击时刻卡、视频卡要开的地址 */
-export function videoUrlOfCard(text: string): { url: string; resume: boolean } | null {
+/** 双击时刻卡、视频卡要开的地址；key 是卡上块头写的视频（别的网站的视频网址认不出，openVideo 要它） */
+export function videoUrlOfCard(text: string): { url: string; resume: boolean; key: string } | null {
   const m = parseMoment(text.trim())
-  if (m) return { url: m.url, resume: false }
+  if (m) return { url: m.url, resume: false, key: m.key }
   const c = parseVideoCard(text)
-  if (c) return { url: c.url, resume: true }
+  if (c) return { url: c.url, resume: true, key: c.ref.key }
   const u = URL_ONLY.exec(text.trim())?.[2]
-  return u && videoOf(u) ? { url: u, resume: true } : null
+  const v = videoOf(u)
+  return u && v ? { url: u, resume: true, key: v.key } : null
 }
 
 /** 视频卡对着哪个视频 */

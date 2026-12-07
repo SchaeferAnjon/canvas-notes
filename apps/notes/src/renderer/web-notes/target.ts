@@ -1,23 +1,24 @@
 /**
- * 这个网页的问答、剪藏记进哪篇（task-6cxtc，偏好「网页的笔记记在正在剪进去的那篇」）：
- * 1. 「记到这篇」「换一篇」「剪到哪篇…」选过的那篇（这台 Mac 记着，cn.webTarget：网站 → 那篇）：还配着这个网站、或这个网站没配别的篇时用它
- *    （那篇已经配了别的网站时不动它的配对，只记在这里）；
- * 2. 和这个网页配成一对的那篇（笔记属性 read-along 对得上这个网址）；几篇都配了它时中间开着的那篇优先，不然第一篇；
- * 3. 都没有：第一次问、剪时问一句（Where.tsx）。问的时候选「这次只问，不记」是把网页的「记笔记」关掉（AI 栏输入框下面那一排），关着不再问。
- * 「剪到哪篇…」选了收件箱：这个网站记成收件箱（INBOX），配对、中间开着的都不看，剪的进收件箱，问的照没定那样先问一句；
- * 选了一个文件夹（「放进一个文件夹…」、地址栏小牌「放进这个文件夹」，剪藏去处 2026-11-25）：记成 DIR + 文件夹，剪的每次一张卡片进那个文件夹（写法同收件箱），问的同收件箱
+ * 这个网页剪的、问的记进哪篇（剪藏去处重新设计，2026-11-27 用户定）：一个网站只对一篇笔记。
+ * 配对只记一处：笔记属性 read-along（read-along/store 的 notesOfUrl），写网站根（bookPrefix）；几篇都配了这个网站时中间开着的那篇优先，不然第一篇。
+ * 没配对就是「还没定」：剪、问的时候先问一句（AskMenu 或 ClipPicker），选了就配成一对。
+ *
+ * 这台 Mac 记的只剩选择框停在哪个文件夹：
+ * - cn.clipRecent：最近剪进去过的文件夹（最多 3 个，选择框左栏「最近」，第一次打开停在第一个，从没剪过停在收件箱）；
+ * - cn.clipSiteDir：以前（2026-11-25 那一版）给网站选过文件夹的，升级后当成没配对，下次剪时选择框停在那个文件夹（决定第 11 件）。
+ * 以前的 cn.webTarget（网站 → 一篇 / 收件箱 / 文件夹）第一次读时搬过来就删掉。
  */
 import { useSyncExternalStore } from 'react'
-import { notesOfUrl, usePairs } from '../read-along/store'
-import { t } from '../../shared/i18n'
+import { bookPrefix } from '../../shared/read-along'
+import { videoOf, watchUrl } from '../../shared/video'
+import { notesOfUrl, pairsNow, usePairs } from '../read-along/store'
 
-const KEY = 'cn.webTarget'
-/** cn.webTarget 里记着「这个网站剪进收件箱」（不是一篇的路径：路径都带 .md） */
-const INBOX = ':inbox'
-/** cn.webTarget 里记着「这个网站剪进这个文件夹」：DIR + 库里的文件夹（'' 是库的最外层） */
-const DIR = ':dir:'
+const OLD_KEY = 'cn.webTarget'
+const RECENT_KEY = 'cn.clipRecent'
+const SITE_DIR_KEY = 'cn.clipSiteDir'
+const RECENT_MAX = 3
 
-const siteOf = (url: string) => {
+export const siteOf = (url: string) => {
   try {
     return new URL(url).origin
   } catch {
@@ -32,59 +33,104 @@ const bump = () => {
   for (const s of [...subs]) s()
 }
 
-function readChosen(): Record<string, string> {
+function readJson<T>(key: string, fallback: T): T {
   try {
-    const v = JSON.parse(localStorage.getItem(KEY) ?? '{}') as unknown
-    return v && typeof v === 'object' ? (v as Record<string, string>) : {}
+    const v = JSON.parse(localStorage.getItem(key) ?? 'null') as unknown
+    return v && typeof v === 'object' ? (v as T) : fallback
   } catch {
-    return {}
+    return fallback
   }
 }
 
-/** 「记到哪篇」里给这个网站选的那篇（选的是收件箱时是 null） */
-export function chosenFor(url: string): string | null {
-  const v = readChosen()[siteOf(url)]
-  return v && v !== INBOX && !v.startsWith(DIR) ? v : null
-}
-
-/** 给这个网站选的文件夹（没选文件夹是 null；'' 是库的最外层） */
-export function folderFor(url: string): string | null {
-  const v = readChosen()[siteOf(url)]
-  return v?.startsWith(DIR) ? v.slice(DIR.length) : null
-}
-
-/** 文件夹在底栏、提示、小牌里怎么写：库的最外层写「库里最外层」 */
-export const dirLabel = (dir: string) => dir || t('库里最外层')
-
-/** 「剪到哪篇…」给这个网站选了收件箱 */
-export const inboxFor = (url: string): boolean => readChosen()[siteOf(url)] === INBOX
-
-/** 记下这个网站剪进哪篇；'inbox'：以后剪进收件箱；{ dir }：以后剪进这个文件夹 */
-export function setChosen(url: string, path: string | 'inbox' | { dir: string }) {
-  const all = readChosen()
-  all[siteOf(url)] = typeof path === 'object' ? DIR + path.dir : path === 'inbox' ? INBOX : path
+function writeJson(key: string, v: unknown) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(all))
+    localStorage.setItem(key, JSON.stringify(v))
   } catch {
-    // 记不住：下次再问一句
+    // 记不住只是下次选择框停在收件箱
+  }
+}
+
+/**
+ * 以前的 cn.webTarget 搬一次（决定第 11 件「以前选了文件夹的网站：升级后当成没配对，下次剪时选择框停在那个文件夹，已有的卡片不动」）：
+ * 「:dir:<文件夹>」记成这个网站的文件夹；选过一篇的记成那篇所在的文件夹（配对本来就写在那篇属性里，这里不再另记）；「:inbox」什么都不记。
+ */
+export function migrateOldTargets() {
+  let old: Record<string, string>
+  try {
+    const raw = localStorage.getItem(OLD_KEY)
+    if (raw === null) return
+    old = JSON.parse(raw) as Record<string, string>
+  } catch {
+    old = {}
+  }
+  const dirs = readJson<Record<string, string>>(SITE_DIR_KEY, {})
+  for (const [site, v] of Object.entries(old && typeof old === 'object' ? old : {})) {
+    if (typeof v !== 'string' || v === ':inbox') continue
+    if (v.startsWith(':dir:')) dirs[site] = v.slice(5)
+    else if (/\.md$/i.test(v)) dirs[site] = v.includes('/') ? v.slice(0, v.lastIndexOf('/')) : ''
+  }
+  writeJson(SITE_DIR_KEY, dirs)
+  try {
+    localStorage.removeItem(OLD_KEY)
+  } catch {
+    // 删不掉下次再搬一遍，结果一样
+  }
+}
+
+/** 最近剪进去过的文件夹（新的在前） */
+export function recentClipDirs(): string[] {
+  const v = readJson<unknown>(RECENT_KEY, [])
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, RECENT_MAX) : []
+}
+
+/** 剪进了这个文件夹里的一篇：排到「最近」最前；这个网站以前选的文件夹用过了，不再记 */
+export function noteClipDir(url: string, dir: string) {
+  writeJson(RECENT_KEY, [dir, ...recentClipDirs().filter((d) => d !== dir)].slice(0, RECENT_MAX))
+  const dirs = readJson<Record<string, string>>(SITE_DIR_KEY, {})
+  if (siteOf(url) in dirs) {
+    delete dirs[siteOf(url)]
+    writeJson(SITE_DIR_KEY, dirs)
   }
   bump()
 }
 
-/**
- * 这个网页记进哪篇；还没定是 null。center：中间开着的那篇（文档看法、能写）；have：库里还有这一篇
- */
-export function targetOf(url: string, center: string | null, have: (path: string) => boolean): string | null {
-  if (!/^https?:\/\//i.test(url) || inboxFor(url) || folderFor(url) !== null) return null
-  const paired = notesOfUrl(url).filter(have)
-  const chosen = chosenFor(url)
-  // 「记到这篇」「换一篇」选过的优先（还配着这个网站，或者这个网站没配别的）；不然中间开着的那篇，再不然第一篇
-  if (chosen && have(chosen) && (paired.includes(chosen) || !paired.length)) return chosen
-  if (paired.length) return center && paired.includes(center) ? center : paired[0]!
-  return null
+/** 选择框第一次停在哪个文件夹：这个网站以前选过的 → 最近剪进去过的 → 收件箱（inbox） */
+export function startDir(url: string, inbox: string, have: (dir: string) => boolean): string {
+  const site = readJson<Record<string, string>>(SITE_DIR_KEY, {})[siteOf(url)]
+  if (site !== undefined && have(site)) return site
+  return recentClipDirs().find(have) ?? inbox
 }
 
-/** 配对、选过的变了就重画（右栏「笔记」标签亮不亮、小条上说剪进哪篇） */
+/**
+ * 配对写什么（笔记属性 read-along 的值）：视频网站（YouTube、B 站）一个视频一篇，写这个视频的网址；别的网站整个网站一篇，写网站根
+ * （2026-11-27 晚用户定：剪藏去处交付页第 6 件选 2）
+ */
+export function pairKey(url: string): string {
+  const v = videoOf(url)
+  return v ? watchUrl(v) : bookPrefix(url)
+}
+
+/**
+ * 这个网址算哪几篇配的：视频网站只认配了这个视频的（同一个视频换了写法、带时间也认；以前整个视频网站配的那篇不算，那个视频第一次剪时再问）；
+ * 别的网站是配了这个网站（或这一页）的
+ */
+export function pairedNotes(url: string): string[] {
+  const v = videoOf(url)
+  if (!v) return notesOfUrl(url)
+  return [...pairsNow()].filter(([, book]) => videoOf(book)?.key === v.key).map(([p]) => p)
+}
+
+/**
+ * 这个网页配对的那篇；没配对是 null。center：中间开着的那篇（几篇都配了时它优先）；have：库里还有这一篇
+ */
+export function pairedOf(url: string, center: string | null, have: (path: string) => boolean): string | null {
+  if (!/^https?:\/\//i.test(url)) return null
+  const paired = pairedNotes(url).filter(have)
+  if (!paired.length) return null
+  return center && paired.includes(center) ? center : paired[0]!
+}
+
+/** 配对、最近的文件夹变了就重画（地址栏小牌、右栏「笔记」标签、小条上说剪进哪篇） */
 export function useTargets(): number {
   usePairs()
   return useSyncExternalStore(

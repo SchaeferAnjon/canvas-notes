@@ -5,10 +5,9 @@
  * 都是真拖（鼠标按下、挪、松开），窗口不上屏。
  */
 import { _electron as electron, expect, test, type Locator, type Page } from '@playwright/test'
-import { rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import electronPath from 'electron'
-import { launch, openAi, rail, tabOn } from './app'
+import { launch, openAi, rail, tabOn, rmRoot } from './app'
 import { LECTURE } from './fixtures/pdf'
 
 const PDF = '课程/线代/第3讲.pdf'
@@ -41,16 +40,17 @@ async function drag(page: Page, from: { x: number; y: number }, to: { x: number;
   await page.waitForTimeout(120)
 }
 /**
- * 中间标签条最后一个标签右边的空处，按在空处正中。
- * 中间被挤到最窄 420 时（左栏 + 右边两栏，1440 宽）读 PDF 的标签条右端有页码、缩放「52%」（task-2onrm 加的，54 宽）、问这一页、⋯，
- * 两个标签后面只剩 24 来宽的空处：够按住，不再要 40
+ * 中间标签条最后一个看得见的标签右边、「N 个标签」前面的空处，按在空处正中。
+ * 中间被挤到最窄 420 时（左栏 + 右边两栏，1440 宽）读 PDF 的标签条右端有「N 个标签」、页码、缩放、问这一页、⋯，标签放不下要滚；
+ * 标签后面至少留 28 的空处（.tgrab）：够按住
  */
 async function tabsBlank(page: Page) {
   const list = await box(page.getByTestId('tab-list'))
   const last = await box(page.getByTestId('tab-list').locator('.tab').last())
-  const blank = list.x + list.width - (last.x + last.width)
+  const end = Math.min(last.x + last.width, list.x + list.width)
+  const blank = (await box(page.getByTestId('tab-more'))).x - end
   expect(blank).toBeGreaterThan(16)
-  return { x: last.x + last.width + blank / 2, y: list.y + list.height / 2 }
+  return { x: end + blank / 2, y: list.y + list.height / 2 }
 }
 const markSays = (text: string) => async (page: Page) => {
   await expect(page.getByTestId('drop-mark')).toBeVisible()
@@ -215,7 +215,7 @@ test('笔记是独立的标签：拖到中间左边成一栏；拖栏头空处�
       await app2.close()
     }
   } finally {
-    rmSync(root, { recursive: true, force: true })
+    rmRoot(root)
   }
 })
 

@@ -481,7 +481,7 @@ test('图片拖进文档：存进这篇的附件文件夹，插入 ![说明](附
   }
 })
 
-test('整页剪藏：右栏网页点剪刀，正文转成 md 进收件箱新的一篇（带 created、source），单独一次提交；撤回就删掉；window.cn.clipCurrentPage 也能调（AI 用）', async () => {
+test('整页剪藏：右栏网页点剪刀，没配对先弹选择框，回车在收件箱新建一篇（带 created、source、和网站配对），单独一次提交；撤回就删掉；window.cn.clipCurrentPage 也能调（AI 用）', async () => {
   const run = await launch({ 'a.md': '# a\n' })
   const { page, vault } = run
   try {
@@ -489,11 +489,14 @@ test('整页剪藏：右栏网页点剪刀，正文转成 md 进收件箱新的�
     // 网页栏窄于 470 时整页剪藏的引号收进「⋯」（2026-11-25 剪藏去处：地址栏挂了去处小牌，排不下）
     await web(page).getByRole('button', { name: '更多' }).click()
     await web(page).getByRole('menu', { name: '更多' }).getByRole('menuitem', { name: '剪藏这一页' }).click()
-    await expect(web(page).locator('.wnote')).toContainText('整页存进收件箱了：冰岛的黑沙滩')
+    // 剪藏去处（2026-11-27）：没配对先问；什么都没开时是选择框，停在收件箱，新建那一行是网页标题去掉网站名
+    await expect(page.getByTestId('clip-pick')).toBeVisible()
+    await page.keyboard.press('Enter')
+    await expect(page.getByTestId('toast')).toContainText('已新建《冰岛的黑沙滩》 · 收件箱')
     const files = readdirSync(join(vault, '收件箱'))
     expect(files).toEqual(['冰岛的黑沙滩.md'])
     const md = readFileSync(join(vault, '收件箱', files[0]!), 'utf8')
-    expect(md).toMatch(new RegExp(`^---\\ncreated: \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d\\nsource: ${base.replace(/\./g, '\\.')}/a\\n---\\n# 冰岛的黑沙滩 - 旅行杂志\\n\\n—— \\[冰岛的黑沙滩 - 旅行杂志\\]\\(`))
+    expect(md).toMatch(new RegExp(`^---\\ncreated: \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d\\nsource: ${base.replace(/\./g, '\\.')}/a\\nread-along: ${base.replace(/\./g, '\\.')}/\\n---\\n# 冰岛的黑沙滩\\n\\n—— \\[冰岛的黑沙滩 - 旅行杂志\\]\\(`))
     expect(md).toContain('Reynisfjara 是冰岛南岸最有名的黑沙滩')
     expect(md).toContain('## 怎么去')
     // 网页里的图顺手存进这篇的附件文件夹，正文写相对路径（第 8 轮）
@@ -504,13 +507,13 @@ test('整页剪藏：右栏网页点剪刀，正文转成 md 进收件箱新的�
     expect(log()).toMatch(/^剪藏整页：冰岛的黑沙滩 - 旅行杂志\n\nA\t收件箱\/冰岛的黑沙滩\.md\n/)
     expect(gitStatus(vault)).toBe('')
     // 撤回
-    await web(page).locator('.wnote').getByRole('button', { name: '撤回' }).click()
-    await expect(web(page).locator('.wnote')).toContainText('撤回了')
+    await page.getByTestId('toast').getByRole('button', { name: '撤回' }).click()
+    await expect(page.getByTestId('toast')).toContainText('已撤回')
     expect(existsSync(join(vault, '收件箱', '冰岛的黑沙滩.md'))).toBe(false)
     expect(existsSync(join(vault, '附件/收件箱/冰岛的黑沙滩/pic.png'))).toBe(false)
     expect(log()).toMatch(/^撤回剪藏整页：冰岛的黑沙滩 - 旅行杂志/)
     // AI 那边调的接口
-    const p = (await page.evaluate((u) => window.cn.clipCurrentPage({ webUrl: u }), `${base}/a`)).path
+    const p = (await page.evaluate((u) => window.cn.clipCurrentPage(u, { folder: '收件箱' }), `${base}/a`)).path
     expect(p).toBe('收件箱/冰岛的黑沙滩.md')
     expect(existsSync(join(vault, p))).toBe(true)
   } finally {

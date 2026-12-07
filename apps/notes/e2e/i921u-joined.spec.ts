@@ -80,8 +80,12 @@ test('四块接上：标签条切到看板 / 日历 / 画廊，点一条在右�
     await page.getByRole('button', { name: '下一条', exact: true }).click()
     await expect(recTab(page)).toHaveText(next)
 
-    // 日历：点一条在右栏开
+    // 日历：点一条在右栏开。日历打开在这个月，样本的日子在 2026 年 11 月：先翻到那个月（不随跑测试的日期变）
     await pickView(page, '日历')
+    const now = new Date()
+    const back = (now.getFullYear() - 2026) * 12 + now.getMonth() + 1 - 11
+    for (let i = 0; i < Math.abs(back); i++) await db(page).getByRole('button', { name: back > 0 ? '上个月' : '下个月' }).click()
+    await expect(db(page).getByText('2026年11月', { exact: true })).toBeVisible()
     const chip = db(page).locator('.cal-chip', { hasText: '第4讲 市场结构' })
     await expect(chip).toBeVisible()
     await chip.click()

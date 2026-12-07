@@ -49,8 +49,7 @@ import type { DiffSource } from '../../shared/diff'
 import { type Ctx, slashGroups, type SlashItem } from '../../shared/ai-cmds'
 import { useAiCmds } from '../commands/store'
 import { useProposal } from '../commands/proposals'
-import { videoOf } from '../../shared/video'
-import { useVideoTitle } from '../video/store'
+import { useVideoTitle, videoOfPage } from '../video/store'
 import { useSlash } from '../commands/SlashMenu'
 import { openCmdEditor } from '../commands/editor'
 import { libPlace, runIn } from '../commands/handoff'
@@ -142,7 +141,7 @@ export function ReadingAi(props: {
   const engineLabel = engines.find((e) => e.id === engine)?.label ?? 'Claude Code'
   // / 菜单（task-9womr）：「这份 PDF」或「这个视频」那一组，自己的命令在这里能用的，整个库的换到收件箱、首页那段对话跑
   const webUrl = R.isWebSrc(pdf) ? pdf.slice(4) : null
-  const here: Ctx = webUrl ? (videoOf(webUrl) ? 'video' : 'web') : /\.html?$/i.test(pdf) ? 'html' : 'pdf'
+  const here: Ctx = webUrl ? (videoOfPage(webUrl) ? 'video' : 'web') : /\.html?$/i.test(pdf) ? 'html' : 'pdf'
   /** 回答下面那排的快捷回复按哪一处排（task-eavzx）：PDF 和 HTML 是读 PDF，网页、视频各是各的 */
   const replyPlace: ReplyPlace = here === 'html' ? 'pdf' : here
   const cmds = useAiCmds()
@@ -498,10 +497,9 @@ export function ReadingAi(props: {
 
   async function toggleMain(at: HTMLElement | null) {
     const on = !sw.main
-    // 网页还没定剪藏那篇（AI 笔记挂在它下面）：先选一篇，取消就不开
-    if (on && !target && noteKind === 'web' && webUrl) {
-      const w = await pickTarget(webUrl, anchorOf(at ?? document.body))
-      if (w?.kind !== 'doc') return
+    // 网页、视频还没配对剪藏那篇（AI 笔记记进它，剪藏去处重新设计第 9 节）：先选一篇，取消就不开
+    if (on && !target && (noteKind === 'web' || noteKind === 'video') && webUrl) {
+      if (!(await pickTarget(webUrl, webTitle))) return
     }
     try {
       await setNoteSwitch(noteKind, { ...sw, main: on })
@@ -525,21 +523,18 @@ export function ReadingAi(props: {
     showTip({ text: !sw.side ? tNow('之后开的旁支也记，挂在被问那条下面') : tNow('之后的旁支不记') }, 3000)
   }
 
-  /** 「记进哪篇 ▾」的菜单：PDF 只有配对那篇；网页是剪藏那篇本身（能换一篇），视频是「记到哪」那篇本身 */
+  /** 「记进哪篇 ▾」的菜单：PDF 只有配对那篇；网页、视频是这个网站剪藏那篇本身（能换一篇，同地址栏小牌的选择框） */
   const menuItems: NoteTargetItem[] =
     noteKind === 'pdf'
       ? [{ id: 'pair', label: targetName ?? '', sub: tNow('配对的那篇'), checked: true }]
       : [
-          ...(targetName && target ? [{ id: 'self', label: targetName, sub: noteKind === 'web' ? tNow('剪藏那篇') : tNow('记到的那篇'), checked: true, onClick: () => props.onOpen(target.note) }] : []),
-          ...(noteKind === 'web' && webUrl ? [{ id: 'other', label: targetName ? tNow('换一篇…') : tNow('选一篇…'), onClick: () => void pickTarget(webUrl, anchorOf(menuAt ?? document.body)) }] : []),
-          ...(noteKind === 'video' && !targetName ? [{ id: 'none', label: tNow('只问不记（视频那一行「记到」选的）') }] : []),
+          ...(targetName && target ? [{ id: 'self', label: targetName, sub: tNow('剪藏那篇'), checked: true, onClick: () => props.onOpen(target.note) }] : []),
+          ...(webUrl ? [{ id: 'other', label: targetName ? tNow('换一篇…') : tNow('选一篇…'), onClick: () => void pickTarget(webUrl, webTitle) }] : []),
         ]
   const menuFoot =
     noteKind === 'pdf'
       ? tNow('读 PDF 时默认：记笔记开、旁支开。改了这两颗，下次读 PDF 照改后的来。')
-      : noteKind === 'web'
-        ? tNow('问答记进剪藏那篇下面挂的 AI 笔记。看网页时默认：记笔记开、旁支开；改了这两颗，下次照改后的来。')
-        : tNow('问答记进视频那一行「记到」那篇下面挂的 AI 笔记。看视频时默认：记笔记开、旁支开；改了这两颗，下次照改后的来。')
+      : tNow('问答记进剪藏那篇下面挂的 AI 笔记。看网页时默认：记笔记开、旁支开；改了这两颗，下次照改后的来。')
 
   const notedOf = (m: ReadingMsg): NotedState | null => {
     if (m.note === 'writing') return { state: 'writing' }

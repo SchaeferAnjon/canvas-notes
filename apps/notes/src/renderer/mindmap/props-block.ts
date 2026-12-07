@@ -49,9 +49,14 @@ class PropsTable extends WidgetType {
     return JSON.stringify([o.props, o.ai]) === JSON.stringify([this.props, this.ai])
   }
   toDOM(view: EditorView) {
+    // 外面一层只管上下留白（用内边距）：块挂件的外边距 CodeMirror 量不到，记的高矮会少 26，
+    // 下面每一行在它账上都往上挪 26（⌘ 悬停浮窗里引到那段的淡底条、对比的行号都按这本账画，梦游预览和失效链接一轮）
+    const outer = document.createElement('div')
+    outer.className = 'cm-props'
     const box = document.createElement('div')
-    box.className = 'cm-props'
+    box.className = 'cm-props-box'
     box.setAttribute('aria-label', t('属性', { ctx: '属性弹层' }))
+    outer.append(box)
     for (const p of this.props) {
       const row = document.createElement('div')
       row.className = 'pr'
@@ -77,7 +82,7 @@ class PropsTable extends WidgetType {
       })
       box.append(row)
     }
-    return box
+    return outer
   }
   ignoreEvent() {
     return false

@@ -176,7 +176,11 @@ function openBigView(view: EditorView, from: number) {
     if (w.from === from) at = items.length
     items.push({ path: vaultPathOfSrc(w.src) ?? nameOfSrc(w.src), src: w.src })
   })
-  if (items.length) window.dispatchEvent(new CustomEvent('cn:big-view', { detail: { items, at } }))
+  if (!items.length) return
+  // 关掉时光标放回点开时的那处（选中的那张图）：焦点还回来时页面上的选区落在图后面一行，编辑器读回来会差几个字
+  const sel = view.state.selection
+  const back = () => view.dom.isConnected && (view.hasFocus || view.focus(), view.dispatch({ selection: sel }))
+  window.dispatchEvent(new CustomEvent('cn:big-view', { detail: { items, at, from: view.dom, back } }))
 }
 
 class ImageWidget extends WidgetType {

@@ -135,11 +135,14 @@ test('剪藏来的维基：链接后面的域名小块 0 个，标题下写一�
     await openPage(page, '/wiki/Geography_of_Iceland')
     await web(page).getByRole('button', { name: '更多', exact: true }).click()
     await more(page).getByRole('menuitem', { name: '剪藏这一页' }).click()
-    await expect(web(page).locator('.wnote')).toContainText('整页存进收件箱了：Geography of Iceland')
+    // 剪藏去处重新设计：没配对先弹选择框，回车在收件箱新建整页那篇；剪完底栏说一句
+    await expect(page.getByTestId('clip-pick')).toBeVisible()
+    await page.keyboard.press('Enter')
+    await expect(page.getByTestId('toast')).toContainText('已新建《Geography of Iceland》 · 收件箱')
     const file = join(vault, '收件箱', readdirSync(join(vault, '收件箱'))[0]!)
     const md0 = readFileSync(file, 'utf8')
     for (const l of LINKS) expect(md0).toContain(`(${base}${W(l)})`)
-    await web(page).locator('.wnote').getByRole('button', { name: '打开' }).click()
+    await page.getByTestId('toast').getByRole('button', { name: '查看' }).click()
     await expect(pane(page).locator('.cm-link').first()).toBeVisible()
     // 13 个链接，后面一个域名小块都没有；字里不露网址
     await expect(pane(page).locator('.cm-link')).toHaveCount(LINKS.length + 1)

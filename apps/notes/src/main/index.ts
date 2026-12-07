@@ -80,6 +80,7 @@ import { setupImport } from './import'
 import { attachEditMenu, closeAllMenus, followOpen, forwardWebContext, popup, setupCtxMenu } from './ctx-menu'
 import { attachWebview, setupWeb } from './web'
 import { noteMediaHold } from './web/media-hold'
+import { applyWebIdentity, identityOf } from './web/identity'
 import { attachVideo, flushVideo, setupVideo } from './video'
 import { menuIn, settleVaultLang, setupLang, startLang } from './lang'
 import { t } from '../shared/i18n'
@@ -144,6 +145,8 @@ function scheduleAutoCommit() {
       // AI 正在答、还没提交完这一轮：这一轮的改动归它自己那一次提交（bulk.ts），这一回自动提交跳过，下一回照常
       !aiTurnsBusy() &&
       void commitPending().catch((e) => {
+        // 正在同步（rebase 那一会儿）：这一回跳过，下一回照常
+        if (e instanceof git.GitBusyError && e.why === 'syncing') return
         console.error('自动提交失败', e)
         if (!(e instanceof git.GitError)) return
         autoCommitError = { at: Date.now(), text: commitErrorText(e.message) }
@@ -181,10 +184,21 @@ function notify(text: string) {
  */
 const syncResolve = (path: string, base: string, remote: string, local: string): string | null => (/\.ink$/i.test(path) ? mergeVaultText(path, base, local, remote, 'remote')!.text : null)
 
+/** 正在跑的同步、打开时先拉（退出软件时停下它：rebase 停在半路的留给下次打开时修回同步前，见 @cn/git 的 recover） */
+const syncRuns = new Set<{ stop: AbortController; done: Promise<unknown> }>()
+function tracked<T>(fn: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const stop = new AbortController()
+  const done = fn(stop.signal)
+  const me = { stop, done }
+  syncRuns.add(me)
+  void done.finally(() => syncRuns.delete(me)).catch(() => undefined)
+  return done
+}
+
 /** 同步一次（底栏「同步」、设置里「现在同步」、自动同步都走这里）：记下上次同步的时间或没成的原因 */
 async function runSync(root: string): Promise<git.SyncResult> {
   try {
-    const r = await git.sync(root, { resolve: syncResolve })
+    const r = await tracked((signal) => git.sync(root, { resolve: syncResolve, signal }))
     if (r.kind === 'ok') {
       lastSync = Date.now()
       syncError = null
@@ -231,7 +245,7 @@ function scheduleAutoSync() {
 async function pullOnOpen(root: string) {
   if (!settings.app().sync.pullOnOpen || !(await git.hasRemote(root))) return
   try {
-    const r = await git.pull(root, { resolve: syncResolve })
+    const r = await tracked((signal) => git.pull(root, { resolve: syncResolve, signal }))
     if (vault?.root !== root) return
     if (r.kind === 'conflict') {
       syncError = { at: Date.now(), text: '远程和本机改了同一处，已经退回拉之前，本机的字都在。需要手动合并一次' }
@@ -243,6 +257,35 @@ async function pullOnOpen(root: string) {
     notify(`打开时先拉没成功：${text}`)
   }
   win?.webContents.send('files:changed')
+}
+
+/**
+ * 打开库时先看一眼同步有没有停在半路（上次退出、断电、被杀时正在 rebase；0.5.15 以前被 60 秒的上限杀掉的）：
+ * 修回同步前（卡住期间的提交、改动都留下，没写出来、写了一半的文件换回完整的，修之前的样子记在 refs/canvas-notes/ 下），
+ * 底栏说一句；返回修好没有（修好了接着同步一次）
+ */
+async function recoverOnOpen(root: string): Promise<boolean> {
+  try {
+    const r = await git.recover(root)
+    if (!r) return false
+    if (r.kind === 'busy') {
+      notify(r.message)
+      return false
+    }
+    console.log('同步停在半路，修回同步前', r)
+    notify(
+      r.copies.length
+        ? t('上次同步中断，已恢复到同步前 · 补回 {n} 个文件 · 冲突副本 {m} 个', { n: r.restored.length, m: r.copies.length })
+        : t('上次同步中断，已恢复到同步前 · 补回 {n} 个文件', { n: r.restored.length }),
+    )
+    return true
+  } catch (e) {
+    console.error('同步停在半路，没修好', e)
+    const text = String((e as Error).message ?? e).replace(/^git \w+ 失败：/, '')
+    syncError = { at: Date.now(), text: t('上次同步中断，恢复失败：{text}', { text }) }
+    notify(syncError.text)
+    return false
+  }
 }
 
 /** 每天备份一份放哪：iCloud 云盘里的「Canvas Notes 备份」或选的文件夹；测试用 CN_ICLOUD_DRIVE，测试模式没给时放在自己的数据目录，绝不碰真的 iCloud */
@@ -339,6 +382,8 @@ async function openVault(dir: string): Promise<VaultInfo> {
   if (id) console.log('git 没有署名，给库设了', id)
   // 换库前把旧库没提交的改动提交掉，和退出前一样
   if (vault && vault.root !== root) await commitPending().catch((e) => console.error('换库前提交失败', e))
+  // 同步上次停在半路：先修回同步前，再整理、扫库（不然整理挪文件夹、提交撞上半截的工作区）
+  const recovered = await recoverOnOpen(root)
   vault?.close()
   vault = new Vault(root)
   // 上次崩溃、断电留下的临时文件（没换上去的那次保存）挪进 .canvas-notes/回收/、记一行（task-8dula）；不挡着打开
@@ -366,7 +411,14 @@ async function openVault(dir: string): Promise<VaultInfo> {
   scheduleAutoCommit()
   scheduleAutoSync()
   scheduleBackup()
-  void pullOnOpen(root)
+  // 修回同步前以后照常同步一次（远程那边的、本机这一串都合上）
+  if (recovered)
+    void (async () => {
+      if (!(await git.hasRemote(root))) return
+      await runSync(root)
+      win?.webContents.send('files:changed')
+    })().catch((e) => notify(t('同步失败：{text}', { text: String((e as Error).message ?? e) })))
+  else void pullOnOpen(root)
   // 全能模式下 AI 这一轮结束时分清库里多出来的改动谁改的：软件自己写的不算，在外面改的（AI 自己的工具）算
   // 自动化（task-i921u）：编辑器存的、外面改的、新文件都让它扫一遍（新加一条、某一列改了）
   vault.onOwnWrite = (rel, text) => {
@@ -558,14 +610,12 @@ function registerIpc() {
     if (typeof text !== 'string') throw new Error('速记参数不对')
     return needVault().capture(text)
   })
-  // folder：这个网站选了剪进一个文件夹（剪藏去处 2026-11-25），卡片进它；不给进收件箱
-  ipcMain.handle('web:clip', async (_e, c: { text: unknown; url: unknown; title: unknown; folder?: unknown }) => {
+  // 网页右键链接「剪进收件箱」：那个链接进收件箱一张
+  ipcMain.handle('web:clip', async (_e, c: { text: unknown; url: unknown; title: unknown }) => {
     if (typeof c?.text !== 'string' || typeof c.url !== 'string' || typeof c.title !== 'string') throw new Error('剪藏参数不对')
     if (!/^https?:\/\//.test(c.url)) throw new Error('只剪 http(s) 网页')
-    if (c.folder !== undefined && typeof c.folder !== 'string') throw new Error('剪藏参数不对')
     const v = needVault()
-    if (c.folder) v.abs(c.folder)
-    const path = await v.clip(c.text.slice(0, 20000), c.url, c.title.slice(0, 300), new Date(), c.folder)
+    const path = await v.clip(c.text.slice(0, 20000), c.url, c.title.slice(0, 300), new Date())
     await logActivity(v.root, { t: Date.now(), kind: 'clip', path })
     return path
   })
@@ -954,11 +1004,11 @@ function createWindow() {
 guardScreen()
 
 app.whenReady().then(async () => {
-  // 网站看到的是普通 Chrome，不带 Electron 字样（有的网站会拦）
   const web = session.fromPartition(WEB_PARTITION)
   // 登录留得住：网站设的会话 cookie 留到下次、cookie 一变半秒内写盘（强杀、崩溃、更新重启不丢刚登录的；@cn/web-session，ui-b A11）
   keepLogins(web)
-  web.setUserAgent(web.getUserAgent().replace(/\s(Electron|canvas-notes|CanvasNotes|@cn\/notes)\/\S+/g, ''))
+  // 网站看到的身份：一般网站是 Chromium（不带 Electron 字样，有的网站会拦），Google 登录页如实说是画布笔记（web/identity.ts）
+  applyWebIdentity(web, identityOf(app.userAgentFallback, process.versions))
   app.setAboutPanelOptions({
     applicationName: BRAND.name,
     applicationVersion: app.getVersion(),
@@ -1392,9 +1442,15 @@ app.on('before-quit', (e) => {
     }
     quitLog(problems.length ? `没存好：${problems.join('；')}` : `存完${rescued.length ? `（原文件写不进去，字在另存的那篇：${rescued.join('；')}）` : ''}`)
     quitting = true
+    // 同步还在跑：停下（rebase 停在半路的，记号上的进程退出后就认得出是被打断的，下次打开时修回同步前），最多等 5 秒
+    if (syncRuns.size) {
+      const runs = [...syncRuns]
+      for (const r of runs) r.stop.abort(new Error('退出软件'))
+      await Promise.race([Promise.allSettled(runs.map((r) => r.done)), new Promise((r) => setTimeout(r, 5_000))])
+      quitLog('停下正在跑的同步')
+    }
     try {
-      if (vault) commitPendingSync(vault.root)
-      quitLog('提交完')
+      if (vault) quitLog(commitPendingSync(vault.root))
       // 设置 › Git和同步「退出前推一次」：最多等 8 秒，没网、远程比本机新都照常退出
       if (vault && settings.app().sync.pushOnQuit) quitLog(pushSync(vault.root))
     } catch (err) {
@@ -1414,16 +1470,19 @@ app.on('before-quit', (e) => {
  * 退出前的提交用同步的 git：不靠事件循环，正常一两百毫秒，每步最多 10 秒；失败了照样退出（改动还在文件里，下次自动提交时带上）。
  * 刚好撞上后台正在提交（视频、微信读书这些自己会提交），index.lock 被占着：等它一会儿再试，最多约 3 秒
  */
-function commitPendingSync(root: string) {
+function commitPendingSync(root: string): string {
+  // 库停在 rebase、merge 的半路上，或者 HEAD 没指着分支：不提交（不往分离的 HEAD 上记，不把写了一半的文件收进去）
+  const busy = git.busyNowSync(root)
+  if (busy) return `没提交：库${busy === 'rebase' ? '停在变基的半路上' : busy === 'merge' ? '停在合并的半路上' : '的 HEAD 没指着分支'}`
   const g = git.gitEnv()
   const run = (args: string[]) => execFileSync(g.file, ['-c', 'core.quotepath=false', ...args], { cwd: root, timeout: 10_000, encoding: 'utf8', stdio: 'pipe', env: g.env })
   for (let i = 0; ; i++) {
     try {
       const st = git.parseStatus(run(git.STATUS_ARGS))
-      if (!st.length) return
+      if (!st.length) return '提交完'
       run(['add', '-A'])
       run(['commit', '-q', '-m', git.describeChanges(st)])
-      return
+      return '提交完'
     } catch (err) {
       if (i >= 20 || !/index\.lock/.test(String((err as Error).message))) throw err
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 150)
@@ -1439,8 +1498,10 @@ function pushSync(root: string): string {
   try {
     const remote = run(['remote']).trim().split('\n')[0]
     if (!remote) return '退出前推：没有远程'
-    const branch = run(['rev-parse', '--abbrev-ref', 'HEAD']).trim()
-    run(['push', remote, `HEAD:${branch}`], 8000)
+    // 停在半路上、HEAD 分离时不推（以前推的是 HEAD，分离时会把半截的那一头推上去）
+    if (git.busyNowSync(root)) return '退出前没推：库停在半路上'
+    const branch = run(['symbolic-ref', '--short', 'HEAD']).trim()
+    run(['push', remote, `refs/heads/${branch}:refs/heads/${branch}`], 8000)
     return '退出前推完'
   } catch (err) {
     return `退出前没推上：${String((err as { stderr?: string }).stderr || (err as Error).message).trim().split('\n')[0]}`

@@ -260,7 +260,7 @@ test('整页剪藏维基百科这类网页：信息框、[编辑]、脚注 [1]�
     await expect
       .poll(() => page.evaluate(() => (document.querySelector('webview') as unknown as { executeJavaScript(c: string): Promise<string> }).executeJavaScript('document.readyState + location.pathname')))
       .toBe('complete/wiki/R')
-    const p = (await page.evaluate((u) => window.cn.clipCurrentPage({ webUrl: u }), url)).path
+    const p = (await page.evaluate((u) => window.cn.clipCurrentPage(u, { folder: '收件箱' }), url)).path
     expect(readdirSync(join(vault, '收件箱'))).toHaveLength(1)
     const md = read(vault, p as string)
     expect(md).toContain('第 1 段：雷克雅未克是冰岛首都')

@@ -31,6 +31,7 @@ export const GROUPS: Record<DreamGroup, string> = {
   unsure: t('拿不准，你来定'),
   recheck: t('旧「相关：」复查'),
   dup: '可能重复',
+  broken: t('失效链接'),
   week: '本周小结',
   alias: t('建议加的别名'),
   entry: t('可以建的词条页'),

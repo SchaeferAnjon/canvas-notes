@@ -12,7 +12,7 @@ const files = {
   '课程/ecp/a.md': '# a\n',
 }
 const plus = (page: Page) => page.locator('.titlebar').getByRole('button', { name: '新建文档', exact: true })
-const chev = (page: Page) => page.locator('.titlebar').getByRole('button', { name: '新建白板、数据库…' })
+const chev = (page: Page) => page.locator('.titlebar').getByRole('button', { name: '新建白板、数据库、文件夹' })
 const menu = (page: Page) => page.getByRole('dialog', { name: '新建', exact: true })
 const item = (page: Page, name: string) => menu(page).getByRole('menuitem', { name })
 const side = (page: Page) => page.locator('aside.side')
@@ -21,9 +21,10 @@ const treeItem = (page: Page, name: string) =>
 /** 库里某个文件夹下现在有的 .md（不往下钻） */
 const mds = (vault: string, dir: string) => (existsSync(join(vault, dir)) ? readdirSync(join(vault, dir)).filter((f) => f.endsWith('.md')).sort() : [])
 
-async function menuOk(page: Page) {
+async function menuOk(page: Page, folderAt = '测试库') {
   await expect(menu(page)).toBeVisible()
-  await expect(menu(page).getByRole('menuitem')).toHaveText([/新建文档\s*⌘N/, /新建白板\s*⇧⌘N/, '新建数据库', /从模板…\s*要先做模板/])
+  // 新建文件夹（2026-11-27）：右边灰字是建在哪，照左栏「文件」头上那颗的规矩（什么都没开着、没点过文件夹：库最外层，写库名）
+  await expect(menu(page).getByRole('menuitem')).toHaveText([/新建文档\s*⌘N/, /新建白板\s*⇧⌘N/, '新建数据库', new RegExp(`新建文件夹\\s*${folderAt}`), /从模板…\s*暂无模板/])
   await expect(item(page, '从模板…')).toBeDisabled()
   // 开着就停在「新建文档」上（回车就建）
   await expect(item(page, '新建文档')).toBeFocused()
@@ -222,7 +223,8 @@ test('⌘N、⇧⌘N 照旧；左栏收起时「+」还在、能用', async () =
     await expect(pane(page).locator('.cm-content')).toBeFocused()
     await expect.poll(() => mds(vault, '收件箱')).toEqual(['冰岛.md', '按键建的.md', '未命名.md', '未命名白板.md'])
     await chev(page).click()
-    await menuOk(page)
+    // 开着收件箱里的那篇：新建文件夹建在收件箱
+    await menuOk(page, '收件箱')
   } finally {
     await run.close()
   }

@@ -107,7 +107,9 @@ test('① 整个 Obsidian 库：顶层文件夹原样放在最外层、和分类
     await openImport(page)
     await expect(sheet(page).getByTestId('import-summary')).toContainText('10篇')
     // 选的是整个库：说清楚放哪
-    await expect(sheet(page).getByTestId('import-where')).toHaveText('整个库：原来的文件夹原样放在最外层，和分类同级；和分类同名的合在一起，同名的笔记加「 2」')
+    // 一行名词带图标，整句在悬停提示里（2026-11-27 用户：第二步那一块旁白都要少）
+    await expect(sheet(page).getByTestId('import-where')).toHaveText('放在库最外层 · 同名文件夹合并 · 同名笔记加「 2」')
+    await expect(sheet(page).getByTestId('import-where')).toHaveAttribute('data-tip', '原来的文件夹原样放在库的最外层，和分类同级；和分类同名的文件夹合在一起，同名的笔记加「 2」')
     await shot(page, 'wniqx-import-1-folders')
     await sheet(page).getByRole('button', { name: '导入10篇' }).click()
     const result = sheet(page).getByTestId('import-result')
@@ -139,7 +141,8 @@ test('① 整个 Obsidian 库：顶层文件夹原样放在最外层、和分类
     // 只选几个文件夹（去掉「日记」）：照旧先进 收件箱/导入/我的Obsidian库/
     await openImport(page)
     await sheet(page).getByRole('group', { name: '要导入的文件夹' }).getByRole('checkbox', { name: '日记', exact: true }).uncheck()
-    await expect(sheet(page).getByTestId('import-where')).toHaveText('只选了几个文件夹：先放进 收件箱/导入/我的Obsidian库/，梦游再分')
+    await expect(sheet(page).getByTestId('import-where')).toHaveText('放进收件箱/导入/我的Obsidian库/')
+    await expect(sheet(page).getByTestId('import-where')).toHaveAttribute('data-tip', /只选了几个文件夹：先放进收件箱\/导入\/我的Obsidian库\/，梦游再分到各处/)
     await sheet(page).getByRole('button', { name: '导入8篇' }).click()
     await expect(sheet(page).getByTestId('import-result')).toContainText('进了收件箱/导入/我的Obsidian库/', { timeout: 15_000 })
     expect(existsSync(join(vault, '收件箱/导入/我的Obsidian库/读书笔记/《思考，快与慢》.md'))).toBe(true)
@@ -286,7 +289,9 @@ test('③ 从树里拖一个文件夹到图标栏：落点一道线、「松手�
     const wb = (await cell(page, '工作').boundingBox())!
     const db = (await cell(page, '读书笔记').boundingBox())!
     await hold({ x: db.x + db.width / 2, y: db.y + db.height / 2 }, { x: wb.x + wb.width / 2, y: wb.y + 5 })
-    await expect(say).toHaveText('松手：挪到这里')
+    // 拖着排只有落点那道线，不写「松手：挪到这里」（2026-11-27 用户定拿掉）
+    await expect(line).toBeVisible()
+    await expect(say).toHaveCount(0)
     await shot(page, 'wniqx-drag-2-reorder')
     await page.mouse.up()
     await expect.poll(() => leftJson(vault).左边.slice(-2)).toEqual(['读书笔记', '工作'])

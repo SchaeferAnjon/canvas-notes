@@ -143,9 +143,15 @@ test('文档里 Obsidian 写法的图片 ![[图.png]]、![[图.png|300]]：画�
     // 原文一个记号都不露
     await expect(pane(page).locator('.cm-content')).not.toContainText('![[', { useInnerText: true })
     await expect(pane(page).locator('.cm-content')).not.toContainText('|300', { useInnerText: true })
-    // 点进前后的段落、点图，不改字：文件不变
+    // 点进前后的段落、点图，不改字：文件不变。
+    // 点图开「看大图」（2026-11-26 文档里点图放大看，以前点图只是选中）：Obsidian 写法的图一样放大，Esc 关了再点后面一段
     await pane(page).locator('.cm-line', { hasText: '第一段' }).click()
     await imgs.first().click()
+    const big = page.getByRole('dialog', { name: '看大图' })
+    await expect(big.locator('img')).toHaveAttribute('alt', '极光.png')
+    await expect(big.locator('p')).toHaveText('极光.png · 第1张，共3张')
+    await page.keyboard.press('Escape')
+    await expect(big).toHaveCount(0)
     await pane(page).locator('.cm-line', { hasText: '后面一段' }).click()
     await page.waitForTimeout(1200)
     expect(read(vault, '写作/看图.md')).toBe(md)

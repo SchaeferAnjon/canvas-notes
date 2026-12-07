@@ -261,6 +261,8 @@
   gap: 12px;
   background: rgba(0, 0, 0, 0.72);
   -webkit-app-region: no-drag;
+  /* 开着时键盘焦点在它身上（只认 ← → Esc），不画焦点框 */
+  outline: none;
 }
 .pa-big img {
   border-radius: 6px;

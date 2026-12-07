@@ -8,10 +8,10 @@
  */
 import { _electron as electron, expect, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { gitAct, pane, tabOn } from './app'
+import { gitAct, pane, tabOn, rmRoot } from './app'
 
 const APP = process.env.CN_APP
 test.skip(!APP, '只在给了 CN_APP=<打好的 .app> 时跑')
@@ -118,5 +118,5 @@ test('打好的 .app 在没装命令行工具的 Mac 上：只用包里的 git�
   for (const p of paths.keys()) expect(p === pkgGit || /^git-(upload-pack|receive-pack)$/.test(p), p).toBe(true)
   expect([...parents].sort()).toEqual(['Canvas Notes', 'git'])
   expect([...versions]).toEqual([readFileSync(join(res, 'SOURCE.txt'), 'utf8').match(/^Git (\S+),/)![1]])
-  rmSync(root, { recursive: true, force: true })
+  rmRoot(root)
 })

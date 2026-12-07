@@ -26,6 +26,23 @@ export interface AskWith {
 
 /** 用设置 › AI 里这个功能选的引擎问一次（不给工具；/ 命令是 AI 对话，梦游是梦游），onText 边生成边给；CN_AI_FAKE=1 时给固定回答 */
 export async function ask(system: string, prompt: string, signal: AbortSignal, onText: (delta: string) => void = () => {}, feature: AiFeature = 'chat', w: AskWith = {}): Promise<string> {
+  const log = process.env.CN_AI_ASK_LOG
+  if (!log) return askOnce(system, prompt, signal, onText, feature, w)
+  // 量测（e2e/import-measure.ts）看真 AI 问了几次、每次多久、哪个功能问的：一问一行，不记问的话（真库的句子不落进日志）
+  const start = Date.now()
+  const kind = isJudgePrompt(prompt) ? '梦游判断' : isWikiPrompt(prompt) ? '梦游Wiki判断' : isEntryPrompt(prompt) || isEntryLinkPrompt(prompt) ? '词条页' : (/^命令：(\S+)/.exec(prompt)?.[1] ?? '')
+  const line = (ok: boolean) => appendFileSync(log, JSON.stringify({ feature, kind, start, end: Date.now(), ok }) + '\n')
+  try {
+    const out = await askOnce(system, prompt, signal, onText, feature, w)
+    line(true)
+    return out
+  } catch (e) {
+    line(false)
+    throw e
+  }
+}
+
+async function askOnce(system: string, prompt: string, signal: AbortSignal, onText: (delta: string) => void, feature: AiFeature, w: AskWith): Promise<string> {
   if (process.env.CN_AI_FAKE === '1') {
     // 测试看每一问用的哪一家、哪一档（task-0fhyo）、交给 AI 的是什么话：CN_FAKE_PICK_LOG 给了就一问记一行
     if (process.env.CN_FAKE_PICK_LOG) appendFileSync(process.env.CN_FAKE_PICK_LOG, JSON.stringify({ cmd: isJudgePrompt(prompt) ? '梦游判断' : isWikiPrompt(prompt) ? '梦游Wiki判断' : (/^命令：(\S+)/.exec(prompt)?.[1] ?? ''), feature, pick: w.pick ?? null, prompt }) + '\n')

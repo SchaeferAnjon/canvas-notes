@@ -8,10 +8,10 @@
  * 都是真点、真拖，窗口不上屏。
  */
 import { _electron as electron, expect, test, type Locator, type Page } from '@playwright/test'
-import { readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import electronPath from 'electron'
-import { acts, launch, openNote, pane, rail, type Running, waitSaved } from './app'
+import { acts, launch, openNote, pane, rail, type Running, waitSaved, rmRoot } from './app'
 import { solidPng } from './fixtures/png'
 
 const VIDEO = '剪藏/视频/为了使用Claude，中国地区用户都搞出了什么招.md'
@@ -349,7 +349,7 @@ test('网页栏和中间栏的分隔线：真拖到超过 640（中间不小于 
     await expect.poll(async () => Math.round(await width(webCol(p2)))).toBe(Math.round(back))
   } finally {
     await app2?.close()
-    rmSync(root, { recursive: true, force: true })
+    rmRoot(root)
   }
 })
 

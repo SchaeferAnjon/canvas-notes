@@ -1,10 +1,10 @@
 /**
  * 长文档的目录条（CN-26 A）：文档有 3 个以上标题、并且长过两屏时，中间栏右边贴边一列短横线，一条横线一个标题，
- * 读到的那条 --t1，其余 --line2；鼠标移上去 0.2 秒展开成 264 宽的目录浮层，点一项滚到那里，头一行「⌥⌘O 在右栏打开」。
+ * 读到的那条 --t1，其余 --line2；鼠标移上去 0.2 秒展开成 264 宽的目录浮层，点一项把那个标题滚到最上方（和右栏大纲同一个跳法，heading-jump.ts），头一行「⌥⌘O 在右栏打开」。
  * 一直看得见、不占地方、不推开正文；不自动打开右栏大纲（不跳动）。
  */
-import { EditorView } from '@codemirror/view'
 import { keyFor } from './keys'
+import { jumpToHeading } from './heading-jump'
 import { useEffect, useRef, useState } from 'react'
 import type { NoteDoc } from './note-doc'
 import { docOutline, type OutlineItem } from './shell/outline'
@@ -61,9 +61,8 @@ export function DocToc(props: { text: string; doc: () => NoteDoc | null; scrolle
   const go = (it: OutlineItem) => {
     const view = props.doc()?.view
     if (!view) return
-    const line = view.state.doc.line(Math.min(view.state.doc.lines, it.line! + 1))
-    view.dispatch({ selection: { anchor: line.to }, effects: EditorView.scrollIntoView(line.from, { y: 'start', yMargin: 24 }) })
-    view.focus()
+    // 和右栏大纲同一个跳法：标题停在最上方
+    jumpToHeading(view, it.line!)
     setOpen(false)
   }
   const enter = () => {

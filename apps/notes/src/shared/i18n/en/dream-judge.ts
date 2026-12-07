@@ -25,6 +25,9 @@ export const DREAM_JUDGE: Table = {
   '判过没提的{n}对': (p) => `${count(p.n, 'pair')} judged and not suggested`,
   '{n}对AI抄的原话在原文里找不到，作废了': (p) => `${count(p.n, 'pair')} dropped: the AI’s quotes were not in the notes`,
   '拿不准，你来定': 'Unsure: you decide',
+  失效链接: 'Broken links',
+  '还有{n}处': '{n} more',
+  '浅色底：失效链接': 'Shaded: broken links',
   '旧「相关：」复查': 'Rechecked “Related:” lines',
   // ---------- 设置 › 梦游（renderer/settings-dream.tsx） ----------
   '归类、小结、可视化用哪家AI': 'AI for filing, weekly summary and visuals',

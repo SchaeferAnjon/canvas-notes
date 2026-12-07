@@ -19,6 +19,26 @@ const hex = (v: string | undefined) => {
   return c
 }
 
+/** 同 CSS 的 color-mix(in oklab, a k, b)：0–255 的 sRGB 进出 */
+function mixOklab(a: readonly number[], b: readonly number[], k: number): number[] {
+  const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+  const gam = (c: number) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055)
+  const lab = (rgb: readonly number[]) => {
+    const [r, g, bb] = [0, 1, 2].map((i) => lin(rgb[i]! / 255)) as [number, number, number]
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * bb)
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * bb)
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * bb)
+    return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s]
+  }
+  const [A, B] = [lab(a), lab(b)]
+  const [L, x, y] = [0, 1, 2].map((i) => A[i]! * k + B[i]! * (1 - k)) as [number, number, number]
+  const l = (L + 0.3963377774 * x + 0.2158037573 * y) ** 3
+  const m = (L - 0.1055613458 * x - 0.0638541728 * y) ** 3
+  const s = (L - 0.0894841775 * x - 1.291485548 * y) ** 3
+  const rgb = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s]
+  return rgb.map((c) => Math.round(gam(Math.min(1, Math.max(0, c))) * 255))
+}
+
 describe('自带的十套主题', () => {
   it('每套都有一段样式，变量一个不少', () => {
     expect([...blocks.keys()].sort()).toEqual(SKINS.map((s) => s.id).sort())
@@ -71,6 +91,23 @@ describe('自带的十套主题', () => {
     const tinted = [0, 1, 2].map((i) => dot[i]! * 0.08 + pop[i]! * 0.92).concat(1) as [number, number, number, number]
     expect(contrast(red, pop), `${id} --red-t 对 --pop`).toBeGreaterThanOrEqual(4.5)
     expect(contrast(red, tinted), `${id} --red-t 对 8% 红的 --pop`).toBeGreaterThanOrEqual(4.5)
+  })
+
+  // 弹层、菜单、浮窗带一点主题色（2026-11-27 用户定「弹框颜色」方案一「主题色掺进去」）：浅色五套在 OKLab 里掺 6%、深色五套 5%，
+  // 石白、石墨的强调色是黑白，改用主题渐变里那一抹（石白晨雾蓝 #6f8ba6、石墨余烬琥珀 #b0703a）。不能是纯白纯黑；正文 ≥ 7、次要字 ≥ 4.5
+  // （深湖掺 6% 时次要字只有 4.50，所以深色是 5%）
+  it.each(SKINS.map((s) => [s.id, s] as const))('%s：弹层底 --pop 带主题色，正文 ≥ 7、次要字 ≥ 4.5', (id, s) => {
+    const v = blocks.get(id)!
+    const pop = hex(v.pop)
+    // 掺之前的底就是 --card（浅色白、深色卡片色）
+    const base = hex(v.card)
+    const src = hex(({ stone: '#6f8ba6', graphite: '#b0703a' } as Record<string, string>)[id] ?? v.acc)
+    const k = s.tone === 'light' ? 0.06 : 0.05
+    const want = mixOklab(src, base, k)
+    for (const i of [0, 1, 2]) expect(Math.abs(pop[i]! - want[i]!), `${id} --pop 是 ${v.pop}，应约 ${want.map((x) => Math.round(x).toString(16).padStart(2, '0')).join('')}`).toBeLessThanOrEqual(1)
+    expect(v.pop.toLowerCase(), `${id} --pop 不是纯白`).not.toBe('#ffffff')
+    expect(contrast(hex(v.t1), pop), `${id} 正文对 --pop`).toBeGreaterThanOrEqual(7)
+    expect(contrast(hex(v.t2), pop), `${id} 次要字对 --pop`).toBeGreaterThanOrEqual(4.5)
   })
 
   // 「更弱」的字（时间、篇数、说明、占位）也要看得清（第 2 轮美学：天青 2.65、深湖 2.87 读着费劲）：

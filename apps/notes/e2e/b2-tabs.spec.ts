@@ -47,13 +47,13 @@ async function open(page: Page, name: string) {
   await expect(tabOn(page)).toHaveText(name)
 }
 
-test('标签多了：照原来的宽排、名字是全的，放不下才滚，两端淡出加箭头，点箭头、滚轮一次挪一整个标签停在边上；放不下才有「14 ⌄」，列出全部能选能关', async () => {
+test('标签多了：照原来的宽排、名字是全的，放不下才滚，两端淡出加箭头，点箭头、滚轮一次挪一整个标签停在边上；「N 个标签 ⌄」一直在，列出全部能选能关', async () => {
   const run = await launch(files)
   const { page } = run
   try {
-    // 只有首页一个标签：放得下，右端没有「1 ⌄」
+    // 只有首页一个标签：「1 个标签 ⌄」也在（2026-11-27「标签开多了」方案一：一直在）
     await expect(tabOn(page)).toBeVisible()
-    await expect(page.getByTestId('tab-more')).toHaveCount(0)
+    await expect(page.getByTestId('tab-more')).toHaveText('1 个标签')
     for (const n of NAMES) await open(page, n)
     // 首页 + 13 篇 = 14 个：谁都不缩，名字都是全的（「趣说明朝276年（微信读书出品）」也整个露着），没有缩过的标记
     await expect.poll(async () => (await strip(page)).tabs.length).toBe(14)
@@ -95,15 +95,14 @@ test('标签多了：照原来的宽排、名字是全的，放不下才滚，�
     await settle(page)
     expect(edgeOk(await strip(page))).toBe(true)
 
-    // 右端「14 ⌄」：列出全部，当前那个打勾；点一个就换过去，它整个露出来
+    // 右端「14 个标签 ⌄」：列出全部，正在看的那个选中；点一个就换过去，它整个露出来
     const more = page.getByTestId('tab-more')
-    await expect(more).toHaveText('14')
+    await expect(more).toHaveText('14 个标签')
     await more.click()
-    const pop = page.getByRole('dialog', { name: '开着的标签' })
-    await expect(pop.locator('.mh')).toHaveText('开着的14个标签')
-    const rows = pop.getByRole('menuitemradio')
+    const pop = page.getByRole('dialog', { name: '打开的标签' })
+    const rows = pop.getByRole('option')
     await expect(rows).toHaveCount(14)
-    await expect(rows.filter({ hasText: '周记' })).toHaveAttribute('aria-checked', 'true')
+    await expect(rows.filter({ hasText: '周记' })).toHaveAttribute('aria-selected', 'true')
     await rows.filter({ hasText: '我的疑惑' }).click()
     await expect(pop).toHaveCount(0)
     await expect(tabOn(page)).toHaveText('我的疑惑')
@@ -112,8 +111,11 @@ test('标签多了：照原来的宽排、名字是全的，放不下才滚，�
     expect(s.scroll === 0 || edgeOk(s)).toBe(true)
     // 列表里点 ×：关掉那一个，列表还开着
     await more.click()
+    // × 悬停那一行才露出来（效果图「每行鼠标停上去右边出 ×」）
+    await rows.filter({ hasText: '冰岛行程' }).hover()
     await pop.getByRole('button', { name: '关闭「冰岛行程」' }).click()
-    await expect(pop.locator('.mh')).toHaveText('开着的13个标签')
+    await expect(rows).toHaveCount(13)
+    await expect(more).toHaveText('13 个标签')
     await expect(list(page).locator('.tab', { hasText: '冰岛行程' })).toHaveCount(0)
     await page.keyboard.press('Escape')
     await expect(pop).toHaveCount(0)
@@ -133,12 +135,12 @@ test('标签多了：照原来的宽排、名字是全的，放不下才滚，�
     expect(long.left).toBeGreaterThanOrEqual(0)
     expect(long.right).toBeGreaterThanOrEqual(0)
     expect(await list(page).locator('.tab.on .truncate').evaluate((e) => getComputedStyle(e).textOverflow)).toBe('ellipsis')
-    // 关到剩 4 个：放得下，不渐隐、没有箭头，右端的「N ⌄」也不画
+    // 关到剩 4 个：放得下，不渐隐、没有箭头；「4 个标签」照样在
     for (const n of [...NAMES.slice(2, 12), LONG]) if (n !== '冰岛行程') await list(page).locator('.tab', { hasText: n }).getByRole('button', { name: '关闭标签' }).click()
     await expect.poll(async () => (await strip(page)).tabs.length).toBe(4)
     await expect(list(page)).not.toHaveClass(/\bmore-l\b|\bmore-r\b/)
     await expect(page.getByTestId('tab-edge-left')).toHaveCount(0)
-    await expect(more).toHaveCount(0)
+    await expect(more).toHaveText('4 个标签')
   } finally {
     await run.close()
   }

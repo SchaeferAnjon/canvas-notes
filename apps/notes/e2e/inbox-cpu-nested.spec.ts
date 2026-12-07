@@ -4,10 +4,11 @@
 // 现在只认库文件夹自己的仓库：上层是仓库也给库建自己的，底栏「都提交了」，退出后上层一个提交都不多、一个文件都没被收进去。
 import { _electron as electron, expect, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import electronPath from 'electron'
+import { rmRoot } from './app'
 
 const g = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
 
@@ -56,5 +57,5 @@ test('空文件夹放在一个 Git 仓库下面当库：建自己的仓库，不
   const mine = g(vault, 'ls-files').split('\n')
   expect(mine).toContain('第一篇.md')
   expect(mine.some((f) => f.startsWith('Downloads') || f.includes('.zshrc'))).toBe(false)
-  rmSync(root, { recursive: true, force: true })
+  rmRoot(root)
 })

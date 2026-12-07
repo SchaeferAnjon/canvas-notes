@@ -215,7 +215,9 @@ export function DreamTab(props: {
 
       {res && !('error' in res) && (dup || f) && (
         <div className="dv-body" ref={scroller} data-testid="dream-scroll">
-          {dup && item ? (
+          {dup && item?.broken ? (
+            <BrokenView files={files} links={item.broken} onOpenPath={props.onOpenPath} />
+          ) : dup && item ? (
             <DupView files={files} entry={item.entry?.name} onOpenPath={props.onOpenPath} />
           ) : html ? (
             <HtmlView key={f!.path} f={f!} res={res} layout={shown} item={item} />
@@ -272,7 +274,7 @@ function ItemHead(props: { item: DreamItem; index: number; total: number; base: 
                 <ChangeBar testId="dream-change-bar" reject={{ label: actNames(item).drop, onClick: () => void actOn('drop', item) }} accept={{ label: actNames(item).take, onClick: () => void actOn('take', item) }} solid />
               )}
             </div>
-            <div className="hint">{item.entry ? t('点了才建，建好后底栏能撤销') : dup ? '只是提醒，不改任何文件' : [props.keys.take && `${props.keys.take} ${actNames(item).take}`, props.keys.drop && `${props.keys.drop} ${actNames(item).drop}`, `收下 = 一次提交进${props.base}`].filter(Boolean).join(' · ')}</div>
+            <div className="hint">{item.entry ? t('点了才建，建好后底栏能撤销') : item.broken ? '' : dup ? '只是提醒，不改任何文件' : [props.keys.take && `${props.keys.take} ${actNames(item).take}`, props.keys.drop && `${props.keys.drop} ${actNames(item).drop}`, `收下 = 一次提交进${props.base}`].filter(Boolean).join(' · ')}</div>
           </>
         ) : (
           <div className="r">
@@ -635,6 +637,49 @@ function DupView(props: { files: DiffEntry[]; entry?: string; onOpenPath(path: s
       <div className="dt-rows">
         <div className="doc dt-cell" ref={ha} />
         <div className="doc dt-cell" ref={hb} />
+      </div>
+    </div>
+  )
+}
+
+/**
+ * 失效链接那条：这一篇整篇照文档的样子画，有失效链接的那几行铺淡底（同可能重复的淡底），上面一行说淡底是什么；
+ * 只是提醒，不改文件。链接照样能点（点一下出预览，库里没有的写「库里没找到这一篇」）
+ */
+function BrokenView(props: { files: DiffEntry[]; links: { line: number }[]; onOpenPath(path: string, line?: number): void }) {
+  const f = props.files[0]
+  const path = f?.path ?? ''
+  const host = useRef<HTMLDivElement>(null)
+  const text = f?.after ?? f?.before ?? null
+  useEffect(() => {
+    if (text === null) return
+    const lines = text.split('\n')
+    let pos = 0
+    const starts = lines.map((l) => ((pos += l.length + 1), pos - l.length - 1))
+    const ranges = [...new Set(props.links.map((l) => l.line))].filter((n) => n >= 1 && n <= lines.length).map((n) => ({ from: starts[n - 1]!, to: starts[n - 1]! + lines[n - 1]!.length }))
+    const view = new EditorView({ parent: host.current!, state: EditorState.create({ doc: text, extensions: [...docExt(path), markExt(ranges)] }) })
+    // 滚到第一处
+    const first = ranges[0]
+    if (first) view.dispatch({ effects: EditorView.scrollIntoView(first.from, { y: 'center' }) })
+    return () => view.destroy()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [text, path])
+  return (
+    <div className="dv-diff dt-diff dv-split doc-look dt-dup" data-testid="dream-broken">
+      <div className="dv-cols dt-cols dup one" data-testid="dream-cols">
+        <span className="dt-duph">
+          <Codicon name="file-text" size={14} />
+          <b className="truncate">{titleOf(path)}</b>
+          <span className="dir truncate">{dirOf(path) || vaultLabel()}</span>
+          <button className="btn btn-ghost btn-xs" aria-label={`打开「${titleOf(path)}」`} data-tip={`打开「${titleOf(path)}」`} data-side="below" onClick={() => props.onOpenPath(path, props.links[0]?.line)}>
+            <Codicon name="go-to-file" size={14} />
+            打开
+          </button>
+        </span>
+      </div>
+      <p className="dt-same">{t('浅色底：失效链接')}</p>
+      <div className="dt-rows one">
+        <div className="doc dt-cell" ref={host} />
       </div>
     </div>
   )

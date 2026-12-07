@@ -1,12 +1,13 @@
 /**
- * 视频条上的记下这一刻（⌥S）和两件事共用的：「记到哪」（这个视频记住，shared/video.ts 的 destForPick），
- * 文档插到光标处、白板进「时刻」列、收件箱由主进程写；插好、存好以后一次提交，底部提示能撤回。
- * 框一块问（⌥D）的问框在 ask-card.ts。
+ * 视频条上的记下这一刻（⌥S）和问 AI 记的笔记：记进这个网站配对的那篇（剪藏去处重新设计第 8 节第 1 行、第 9 节，2026-11-27 用户定：
+ * 和网页上剪的、问的同一套，一个网站只对一篇）。配对的那篇开在中间：文档插光标处、白板挂在视频卡下面；没开着接在末尾（主进程写）。
+ * 还没配对先问一次（web-notes/flow.ts 的 settleNote：中间开着文档时小菜单挂在「记下这一刻」下面，不然选择框），新建那篇名字是视频标题、
+ * 属性带「视频: 网址」；插好、存好以后一次提交，底部提示能撤回。框一块问（⌥D）的问框在 ask-card.ts。
  */
-import { useSyncExternalStore } from 'react'
-import { type Dest, destForPick, type DestPick, inboxPathFor, safeTitle, type Site, siteName, timeParam, videoOf, watchUrl } from '../../shared/video'
+import { type Dest, safeTitle, type Site, siteName, timeParam, videoOfBlock, watchUrl } from '../../shared/video'
 import { titleOf } from '../../shared/layout'
-import { clipDestNow } from '../web-notes/flow'
+import { centerEmptyNow, settleNote, targetNow } from '../web-notes/flow'
+import { anchorOf, type PopAnchor } from '../pop-place'
 import { hasOldLayout, isMindmap } from '@cn/format'
 import { addMomentToBoard, addMomentToDocBoard } from './board'
 import { prepareDest } from './dest'
@@ -14,82 +15,46 @@ import { centerNow, showSaved, videoHost, videoStateOf } from './store'
 
 const errText = (e: unknown) => String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
-// ---------------------------------------------------------------- 记到哪（这个视频记住）
-
-/**
- * 「记到哪」选的（task-sta8n 方向 A：视频那一行和问框底下同一个菜单）：每个视频记住自己选的，记在本机；
- * 只存不是默认的（「开着的这篇」不存）
- */
-const PICK_KEY = 'cn.videoDest'
-let picks: Record<string, DestPick> = (() => {
-  try {
-    const v = JSON.parse(localStorage.getItem(PICK_KEY) ?? '{}') as Record<string, unknown>
-    return Object.fromEntries(Object.entries(v).filter(([, p]) => p === 'new' || p === 'inbox' || p === 'none')) as Record<string, DestPick>
-  } catch {
-    // 读不到：都当「开着的这篇」
-    return {}
-  }
-})()
-const pickSubs = new Set<() => void>()
-
-export const destPickOf = (key: string): DestPick => picks[key] ?? 'open'
-
-export function setDestPick(key: string, p: DestPick) {
-  const { [key]: _old, ...rest } = picks
-  picks = p === 'open' ? rest : { ...rest, [key]: p }
-  try {
-    localStorage.setItem(PICK_KEY, JSON.stringify(picks))
-  } catch {
-    // 存不下只是下次不记得
-  }
-  pickSubs.forEach((f) => f())
-}
-
-export function useDestPick(key: string): DestPick {
-  useSyncExternalStore(
-    (f) => {
-      pickSubs.add(f)
-      return () => pickSubs.delete(f)
-    },
-    () => picks,
-  )
-  return destPickOf(key)
+// 以前每个视频在「记到哪」里另选的（开着的这篇 / 新建一篇 / 收件箱 / 只问不记，cn.videoDest）：升级后当成没配对，读到就删
+try {
+  localStorage.removeItem('cn.videoDest')
+} catch {
+  // 删不掉不碍事：再也没人读它
 }
 
 /**
- * 这个视频问 AI 记到哪；只问不记是 null。问 AI 的记笔记照原来的默认（开着的这篇，destForPick），不跟剪藏去处规则走：
- * 用户定的规则说的是剪藏，问 AI 记进哪篇是不是一回事等用户定（2026-11-26）
+ * 这个视频记进哪篇（记下这一刻、问 AI 记的笔记同一篇）：这个网站配对的那篇。开在中间的文档、白板记成 doc / board（插光标处、挂视频卡下面），
+ * 没开着记成 inbox（主进程接在那篇末尾）；还没配对是 null（记的时候先问）
  */
-export function askDestNow(v: { title: string; key: string; site: Site; id: string; p?: number }): Dest | null {
-  const c = centerNow()
-  if (!c) return null
-  return destForPick(c.center, c.lastDoc, v.title, destPickOf(v.key))
+export function destNow(v: { site: Site; id: string; p?: number; url?: string }): Dest | null {
+  const d = targetNow(watchUrl(v))
+  return d ? destOf(d) : null
 }
 
-/**
- * 记下这一刻照剪藏去处规则（2026-11-25 用户定，和网页上剪的同一套）：这个网站配对的那篇（开在中间就插光标处，不然接在末尾）、
- * 选的文件夹里这个视频那篇、都没有进收件箱里这个视频那篇；中间开着什么（文档、白板、首页）都不改去处
- */
-export function ruleDest(v: { title: string; site: Site; id: string; p?: number }): Dest {
-  const d = clipDestNow(watchUrl(v))
-  const name = safeTitle(v.title)
-  if (d === 'inbox') return { kind: 'inbox', path: inboxPathFor(v.title), title: name }
-  if (typeof d === 'object') return { kind: 'inbox', path: `${d.dir ? `${d.dir}/` : ''}${name}.md`, title: name }
-  // 配对的那篇正开在中间：文档插光标处、白板挂在视频卡下面（同以前开着它时）；没开着接在末尾
+/** 记进 d 这篇：开在中间的文档、白板插光标处、挂视频卡下面，没开着接在末尾 */
+function destOf(d: string): Dest {
   const c = centerNow()?.center
   if (c && (c.kind === 'doc' || c.kind === 'board') && c.path === d) return { kind: c.kind, path: d, title: titleOf(d) }
   return { kind: 'inbox', path: d, title: titleOf(d) }
 }
 
+/** 视频条上「记下这一刻」那颗（还没配对时小菜单挂在它下面）；收起、看不见时没有 */
+function momentAnchor(): PopAnchor | null {
+  const b = [...document.querySelectorAll<HTMLElement>('[aria-label="记下这一刻"]')].find((e) => e.getClientRects().length)
+  return b ? anchorOf(b) : null
+}
+
 /**
- * 这个视频记下这一刻记到哪：没在「记到哪」里另选的照剪藏去处规则（ruleDest）；另选了新建一篇、收件箱的照选的
- * （记下这一刻没有「不记」：选了只问不记的也照剪藏去处）
+ * 还没配对：问一次（小菜单或选择框），选了就配成一对；新建那篇名字是视频标题、属性带「视频: 网址」。
+ * 中间空着时新建的那篇在中间打开（记下这一刻插在它末尾）。返回要记进去的那篇；取消是 null
  */
-export function destNow(v: { title: string; key: string; site: Site; id: string; p?: number }): Dest | null {
-  const c = centerNow()
-  if (!c) return null
-  const p = destPickOf(v.key)
-  return p === 'open' || p === 'none' ? ruleDest(v) : destForPick(c.center, c.lastDoc, v.title, p)
+export async function askDest(v: { title: string; site: Site; id: string; p?: number; url?: string }, at: PopAnchor | null): Promise<{ dest: Dest; made: boolean } | null> {
+  const url = watchUrl(v)
+  const open = centerEmptyNow()
+  const n = await settleNote(url, at, safeTitle(v.title), { 视频: url }) // 不翻：写进文件的属性名
+  if (!n) return null
+  // 刚新建的那篇笔记表里可能还没有（配对按笔记表认）：直接照选的那篇记
+  return { dest: n.created && open ? { kind: 'new', path: n.path, title: titleOf(n.path) } : destOf(n.path), made: n.created }
 }
 
 let busy = false
@@ -118,9 +83,13 @@ export async function saveMoment(wcId: number) {
   const c = centerNow()
   const h = videoHost()
   if (!st || !c || !h || busy) return
-  const want = destNow(st)
-  if (!want) return
   busy = true
+  const now = destNow(st)
+  const asked = now ? null : await askDest(st, momentAnchor()).catch((e: unknown) => (c.notice(errText(e)), null))
+  const want = now ?? asked?.dest
+  // 问过了：焦点交回视频（空格照样暂停 / 播放）
+  if (!now) h.focus(wcId)
+  if (!want) return void (busy = false)
   h.cmd(wcId, 'flash')
   try {
     // 截帧和开好那篇文档一起做（截的是按下那一刻）；新建、改名都不换文件夹，图片的相对链接不变
@@ -132,7 +101,7 @@ export async function saveMoment(wcId: number) {
       hash = await window.cnVideo.commit([path, ...(from ? [from] : []), ...r.files], `视频：记下 ${r.time}《${st.title.slice(0, 40)}》→ ${dest.title}`, { wcId, t: r.t, note: dest.title, text: lineText(r.moment), image: r.files[0] })
     }
     c.refresh()
-    showSaved({ text: created ? `新建了《${dest.title}》，记了${r.time}` : `记进了《${dest.title}》 · ${r.time} · 截了这一帧和前后4行`, hash, mark: { wcId, t: r.t } })
+    showSaved({ text: created || asked?.made ? `新建了《${dest.title}》，记了${r.time}` : `记进了《${dest.title}》 · ${r.time} · 截了这一帧和前后4行`, hash, mark: { wcId, t: r.t } })
   } catch (e) {
     c.notice(errText(e))
   } finally {
@@ -177,9 +146,12 @@ export function videoCardFor(st: { key: string; title: string; channel: string; 
   return [...(dest.kind === 'board' ? [] : [`<!-- video video=${st.key} -->`]), `[${st.title.replace(/[[\]]/g, ' ')}](${url})`, meta || siteName(st.site)].join('\n')
 }
 
-/** 点了一个视频链接（文档里的时间、时刻块、视频卡）：右栏打开并跳到那一秒；不带时间的从上次看到的地方接着看 */
-export async function openVideo(url: string, resume = false) {
-  const ref = videoOf(url)
+/**
+ * 点了一个视频链接（文档里的时间、时刻块、视频卡）：右栏打开并跳到那一秒；不带时间的从上次看到的地方接着看。
+ * key：链接所在那块的块头写的视频（<站>:<号>），别的网站的视频只能靠它认（videoOfBlock）
+ */
+export async function openVideo(url: string, resume = false, key?: string) {
+  const ref = videoOfBlock(url, key)
   const h = videoHost()
   if (!ref || !h) return false
   let t = timeParam(url)
@@ -187,6 +159,6 @@ export async function openVideo(url: string, resume = false) {
     const pos = await window.cnVideo.lastPos(ref.key)
     if (pos > 3) t = pos
   }
-  h.openAt(url, t)
+  h.openAt(url, t, false, ref)
   return true
 }

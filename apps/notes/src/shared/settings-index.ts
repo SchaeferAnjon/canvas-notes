@@ -36,7 +36,7 @@ export const SETTINGS_SECTIONS = ['常用', '写和读', 'AI', '库和同步', '
 
 export const SETTINGS_PAGES: SettingsPageInfo[] = [
   { id: 'general', name: '一般', icon: 'settings-gear', sec: '常用', desc: '打开、速记、更新' },
-  { id: 'look', name: '外观', icon: 'symbol-color', sec: '常用', desc: '主题、界面风格、窗口背景、首页样式' },
+  { id: 'look', name: '外观', icon: 'symbol-color', sec: '常用', desc: '主题、界面风格、窗口背景、首页样式、右侧图标栏' },
   { id: 'home', name: '首页', icon: 'home', sec: '常用', desc: '首页样式、封面、组件' },
   { id: 'editor', name: '文档和白板', icon: 'edit', sec: '写和读', desc: '写文档、摆白板、搜索时的习惯' },
   { id: 'files', name: '文件和附件', icon: 'files', sec: '写和读', desc: '新笔记放哪、左栏、附件、删除和归档' },
@@ -79,6 +79,7 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
   { id: 'wallMove', pg: 'look', grp: '窗口背景', label: '慢慢动', desc: '主题渐变的色块慢慢挪；窗口在后台、系统减少动态效果时不动', kw: '渐变 动 动画 速度 快慢' },
   { id: 'wallMix', pg: 'look', grp: '窗口背景', label: '浓淡', desc: '主题渐变的颜色：淡、标准、浓', kw: '渐变 浓淡 浓度 颜色 深浅' },
   { id: 'glass', pg: 'look', grp: '窗口背景', label: '面板透明度', desc: '有窗口背景时左栏、中间、右栏透多少', kw: '透明 半透明 磨砂 玻璃 不透明 面板' },
+  { id: 'rightBar', pg: 'look', grp: '右侧图标栏', label: '右侧图标栏', desc: '显示、隐藏和顺序；右键图标栏也能改', kw: '图标栏 右栏 活动栏 隐藏 顺序 排序 大纲 相关 历史 记录 自动化' },
   // ---------- 首页（照现在的页） ----------
   { id: 'homeStyle', pg: 'home', grp: '首页样式', label: '首页样式', desc: 'A 封面长图加组件；B 整页背景加玻璃组件', kw: '首页 样式 封面' },
   { id: 'homeWinBg', pg: 'home', grp: '首页样式', label: '整页背景用窗口背景那张图', desc: '只在样式 B 里有用', kw: '首页 背景' },

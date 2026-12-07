@@ -5,7 +5,7 @@
  * 条上、⋯ 里有哪几颗、什么顺序照设置 › 选中小条（task-26nz7，软件发来的 cn:bar；没发来之前照默认的）：自己加的 AI 命令排在竖线前面，
  * 只在网页才有的「剪藏」永远在竖线后面。× 点一下只是这次收起，右键或按住半秒出小菜单「这个网站不弹」「哪里都不弹」；
  * 名单上的网站、总开关关着时不弹，选了字按 ↵、⌘↵ 这些键照样能用。
- * 指着「剪藏」说剪进哪篇（软件发来的 cn:clip-to）。「⋯」里：收进 ⋯ 的那几颗（只看译文在双语翻译插件开着时才有）、翻译设置…、剪到哪篇…、加一颗…、小条设置…。
+ * 指着「剪藏」说剪进哪篇（软件发来的 cn:clip-to）。「⋯」里：收进 ⋯ 的那几颗（只看译文在双语翻译插件开着时才有）、翻译设置…、剪藏到…、加一颗…、小条设置…。
  * 键照命令表：↵ 讲解一下，⌘↵ 引用，⌘S 剪藏，自己那颗设的键；焦点在网页自己的输入框里时不拦。网页太窄放不下整条：先藏键帽，
  * 再把自己加的、「翻译 + 讲一讲」「剪藏」只留图标，再不够这几颗收进「⋯」，不挤字、不切半颗。
  */
@@ -32,13 +32,13 @@ import './webview-reader'
 import './webview-readpos'
 import './webview-marks'
 
-/** 剪藏剪进哪篇（悬停提示两行、「⋯ › 剪到哪篇…」右边写的那篇）：软件按这个网页现在剪进哪篇发来 */
+/** 剪藏剪进哪篇（悬停提示两行、「⋯ › 剪藏到…」右边写的那篇）：软件按这个网页现在剪进哪篇发来 */
 interface ClipTo {
   tip: string
   sub: string
   target: string | null
 }
-let clipTo: ClipTo = { tip: '剪成卡片，放进收件箱', sub: '剪完底栏说剪到了哪，能撤回', target: null }
+let clipTo: ClipTo = { tip: '剪藏到…', sub: '', target: null }
 ipcRenderer.on('cn:clip-to', (_e, t: ClipTo) => {
   if (!t || typeof t.tip !== 'string') return
   clipTo = { tip: t.tip, sub: String(t.sub ?? ''), target: typeof t.target === 'string' ? t.target : null }
@@ -59,7 +59,7 @@ let spec: WebBarSpec = {
     more: '更多',
     close: '收起（右键或按住：这个网站不弹…）',
     trSettings: '翻译设置…',
-    target: '剪到哪篇…',
+    target: '剪藏到…',
     add: '加一颗…',
     addR: '拿这段试',
     settings: '小条设置…',
@@ -505,7 +505,7 @@ function update() {
   host!.style.transform = `translate(${left}px, ${top}px)`
 }
 
-// 右键时选着字：先把这段的字、md、小标题报上去（同小条上剪藏取的），右键「剪成卡片」照它写，和 ⌘S 进收件箱的卡片一字不差（右键参数里只有纯文字）
+// 右键时选着字：先把这段的字、md、小标题报上去（同小条上剪藏取的），右键「剪藏到…」照它写，和 ⌘S 剪的一字不差（右键参数里只有纯文字）
 document.addEventListener(
   'contextmenu',
   () => {

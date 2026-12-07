@@ -123,7 +123,7 @@ test('/写成文章：草稿写在白板所在的文件夹，回答卡片和改�
   }
 })
 
-test('AI 里 /剪藏这一页：回答下面有「打开」和「改了1个文件 · 撤回」，打开就是剪下的那篇，撤回把剪藏翻回去', async () => {
+test('AI 里 /剪藏这一页：没配对先弹「剪藏到」（停在收件箱、名字是网页标题），新建以后回答下面有「查看」和「改了1个文件 · 撤回」，查看就是剪下的那篇，撤回把剪藏翻回去', async () => {
   const server = createServer((_q, r) =>
     r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end('<title>张量</title><article><h1>张量</h1><p>张量是多维数组，是后面所有计算的基本数据结构。</p><p>第二段也是正文。</p></article>'),
   )
@@ -144,16 +144,22 @@ test('AI 里 /剪藏这一页：回答下面有「打开」和「改了1个文�
     await openAi(page)
     await webAboveAi(page)
     await slash(page, '剪藏', '剪藏这一页')
+    // 这个网站没配对：先弹「剪藏到」（剪藏去处重新设计，和网页面板的引号按钮同一个框），停在收件箱、新笔记名字是网页标题
+    const pick = page.getByTestId('clip-pick')
+    await expect(pick.locator('.where')).toHaveText('收件箱')
+    await expect(pick.getByRole('textbox', { name: '新笔记的名字' })).toHaveValue('张量')
+    await page.getByTestId('clip-pick-go').click()
+    await expect(pick).toHaveCount(0)
     const msg = chat(page).getByTestId('ai-msg').last()
     const chg = msg.getByTestId('ai-change')
     await expect(chg.locator('.hd')).toContainText('改了1个文件')
     await expect(chg.locator('.fr')).toHaveText([/^收件箱\/张量\.md新/])
-    await expect(msg.locator('.txt')).toHaveText('剪好了「张量」，放在「收件箱」。')
+    await expect(msg.locator('.txt')).toHaveText('已新建《张量》 · 收件箱')
     expect(existsSync(join(vault, '收件箱/张量.md'))).toBe(true)
     expect(subjects(vault, 1)).toEqual(['剪藏整页：张量'])
-    // 打开：中间开的是剪下的那篇（AI 那一格换成这一篇的对话）
+    // 查看：中间开的是剪下的那篇（AI 那一格换成这一篇的对话）
     const where = (await chat(page).getByTestId('ai-conv').innerText()).trim()
-    await msg.getByRole('button', { name: '打开', exact: true }).click()
+    await msg.getByRole('button', { name: '查看', exact: true }).click()
     await expect(tabOn(page)).toHaveText('张量')
     await expect(pane(page)).toContainText('张量是多维数组')
     // 回到剪藏那段对话（头上「张量 ⌄」里点它），点撤回：那一篇不在了，历史里多一次「撤回剪藏整页：张量」

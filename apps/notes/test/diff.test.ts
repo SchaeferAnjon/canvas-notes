@@ -139,9 +139,14 @@ describe('改了什么的一句人话', () => {
     const links = base.replace('一句。', '一句。\n看 [[高维准正交]]\n和这个。')
     expect(summarize(e('changed'), run(base, links), links)).toBe('「第 5 页」那段加了链接「高维准正交」')
     const many = base.replace('一句。', '一句。\n二。\n三。')
-    expect(summarize(e('changed'), run(base, many), many)).toBe('「第 5 页」那段加了2行')
+    expect(summarize(e('changed'), run(base, many), many)).toBe('「第 5 页」那段加了 2 行')
     const edit = base.replace('两句。', '改过的两句。')
     expect(summarize(e('changed'), run(base, edit), edit)).toBe('改了「第 6 页」那段')
+    // AI 新写的包在 [!ai] 块里：头一行和它的「回到 AI 对话」链接不算，说块里的字
+    const ai = base + '\n> [!ai] AI 写的 · Claude Code · Opus 5.5 · [回到 AI 对话](canvas-notes://chat?key=a&msg=1)\n> 转换插头。\n'
+    expect(summarize(e('changed'), run(base, ai), ai)).toBe('末尾加了一行「转换插头。」')
+    const ai2 = base + '\n> [!ai] AI 写的 · Claude Code · [回到 AI 对话](canvas-notes://chat?key=a&msg=1)\n> 一。\n>\n> 看 [[极光]]\n'
+    expect(summarize(e('changed'), run(base, ai2), ai2)).toBe('末尾加了链接「极光」')
     const del = base.replace('## 第 6 页\n\n两句。\n', '')
     expect(summarize(e('changed'), run(base, del), del)).toBe('删了「第 6 页」那段')
   })

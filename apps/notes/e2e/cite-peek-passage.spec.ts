@@ -104,20 +104,20 @@ test('读 PDF 的 AI 回答：按住 ⌘ 悬停「第 2 页」浮窗里那一页
     await page.keyboard.press('Escape')
     await expect(page.getByTestId('peek')).toHaveCount(0, { timeout: 3000 })
 
-    // 点一下「第 2 页」：预览卡缩略图上也框那一段，按钮写「翻到这段」
+    // 点一下「第 2 页」：弹的也是这个浮窗（链接点开和悬停同一套预览），那一页上框那一段，按钮写「翻到这段」
     await p2.click()
-    const card = page.getByRole('dialog', { name: '引用' })
+    const card = page.locator('.pk').last()
     await expect(card).toContainText('翻到这段')
-    const cb = card.getByTestId('cite-thumb-box')
+    const cb = card.getByTestId('peek-pdf-box')
     await expect(cb).toBeVisible({ timeout: 10_000 })
     const inThumb = await cb.evaluate((b) => {
-      const th = b.closest('[data-testid="cite-thumb"]')!.getBoundingClientRect()
+      const th = b.closest('.pk-page')!.getBoundingClientRect()
       const r = b.getBoundingClientRect()
       return { inside: r.top >= th.top - 1 && r.bottom <= th.bottom + 1, h: r.height / th.height }
     })
     expect(inThumb.inside).toBe(true)
     expect(inThumb.h).toBeLessThan(0.9)
-    await page.screenshot({ path: join(SHOTS, '4-预览卡缩略图框出那一段.png') })
+    await page.screenshot({ path: join(SHOTS, '4-点一下的浮窗框出那一段.png') })
     await page.keyboard.press('Escape')
 
     // 中间开一篇笔记（PDF 换走了）：正文里带文件的页码链接 ⌘ 悬停，浮窗里同样框那一段

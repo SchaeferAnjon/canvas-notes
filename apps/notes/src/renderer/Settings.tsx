@@ -34,6 +34,7 @@ import { KeysPage } from './settings/keys'
 import { AdvancedPage } from './settings/advanced'
 import { SelBarPage } from './settings/sel-bar'
 import { RepliesPage } from './settings/replies'
+import { RightBarTable, type RightCell } from './shell/RightBar'
 import '@cn/design/settings.css'
 import './settings.css'
 import './settings/settings-a.css'
@@ -48,6 +49,8 @@ export interface SettingsProps {
   settings: AppSettings
   systemDark: boolean
   onChange(p: Patch): Promise<AppSettings>
+  /** 右侧图标栏能放的每一格（外观页那张表，和右键图标栏的菜单同一份） */
+  rightCells: RightCell[]
   vault: VaultInfo
   onSwitchVault(): void
   onSync(): Promise<void>
@@ -206,6 +209,7 @@ function SettingsPageBody(props: SettingsProps & { page: SettingsPage; autoSub: 
       {props.page === 'look' && (
         <div className="sa-keep">
           <LookPage {...pp} />
+          <RightBarSection cells={props.rightCells} settings={props.settings} onChange={props.onChange} />
         </div>
       )}
       {props.page === 'home' && (
@@ -405,6 +409,21 @@ function LookPage(props: { settings: AppSettings; systemDark: boolean; onChange(
         ),
       }}
     />
+  )
+}
+
+/** 外观页最后一节「右侧图标栏」（2026-11-27「右图标栏」方案二：设置里放同一张表，右键图标栏改的是同一份） */
+function RightBarSection(props: { cells: RightCell[]; settings: AppSettings; onChange(p: Patch): Promise<AppSettings> }) {
+  const t = useT()
+  const cfg = props.settings.appearance.rightBar
+  return (
+    <>
+      <h4>
+        {t('右侧图标栏')}
+        <span>{t('隐藏的格子仍能从命令面板和快捷键打开')}</span>
+      </h4>
+      <RightBarTable cells={props.cells} cfg={cfg} onChange={(rightBar) => void props.onChange({ appearance: { rightBar } })} />
+    </>
   )
 }
 

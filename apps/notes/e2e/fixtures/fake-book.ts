@@ -77,6 +77,12 @@ function plain(title: string, secs: { h: string; ps: string[] }[], next: string 
 </head><body><div class="page">${headH(title, 1)}${secs.map((s) => headH(s.h, 2) + s.ps.map((p) => `<p>${esc(p)}</p>`).join('')).join('')}${next ? `<p><a id="next" href="${next}">下一页</a></p>` : ''}</div></body></html>`
 }
 
+/** 图很慢的一章：正文马上就有，页里一张图 SLOW_MS 后才回，网页的 load 跟着晚这么久（软件在 load 后 0.3 秒才报第一次读到哪） */
+export const SLOW = '/chapter_slow/index.html'
+export const SLOW_HEAD = '慢的一章'
+export const SLOW_MS = 6000
+const GIF = Buffer.from('R0lGODlhAQABAAAAACw=', 'base64')
+
 export async function fakeBook(): Promise<FakeBook> {
   const book: FakeBook = { base: '', changed: false, hits: [], close: async () => {} }
   const server: Server = createServer((req, res) => {
@@ -96,6 +102,15 @@ export async function fakeBook(): Promise<FakeBook> {
         ),
       )
     if (path === '/chapter_preliminaries/ndarray.html') return res.end(ndarray(book.changed, book.base))
+    if (path === SLOW)
+      return res.end(
+        plain(SLOW_HEAD, [{ h: '图很慢的这一节', ps: ['这一页正文马上就出来了，可页里那张图要好几秒才下完。', ...FILL.map((s, i) => `慢 第${i + 1}段：${s}`)] }], null).replace('</body>', '<img src="/slow.gif" alt=""></body>'),
+      )
+    if (path === '/slow.gif') {
+      const t = setTimeout(() => (res.setHeader('content-type', 'image/gif'), res.end(GIF)), SLOW_MS)
+      res.on('close', () => clearTimeout(t))
+      return
+    }
     if (path === '/chapter_preliminaries/pandas.html')
       return res.end(
         plain(

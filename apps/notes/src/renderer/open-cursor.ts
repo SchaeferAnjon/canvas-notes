@@ -4,8 +4,10 @@
  * - 没有记录：正文第一段看得见的字末尾，开头的标题（# 写法、下划线写法）、分隔线、属性、空行都跳过（第 4 轮：下划线标题、分隔线、
  *   属性下面空一行再写标题时，字粘在 ==== / ___ 后面或打进标题）；第一段不是普通字（代码块、表格、图片），放在标题行末尾；
  * - 无论哪种，都不落在标题的「# 」记号前面或里面（文档模式里它藏着，字打进去标题就坏了），不落在下划线、分隔线上，也不落在 frontmatter 里。
+ * - 视频卡、时刻、问答那几块（块头 <!-- video|moment|moment-ask … -->）整块画成卡片，光标放进去会被挪到块下面那道块缝上、把缝撑高：整块跳过。
  * 新建的笔记不走这里（NoteTab 把标题里的「未命名」整个选上，光标在标题行末尾，打字就替换）。
  */
+import { HEAD as VIDEO_HEAD } from './video/block-head'
 
 const KEY = 'cn.openCursor'
 /** 最多记这么多篇，多了丢最早的 */
@@ -51,6 +53,12 @@ function defaultCursor(text: string): number {
   let i = 0
   while (i < lines.length) {
     const l = lines[i]!
+    // 视频那几块：到空行（或下一块的块头）为止整块跳过（同 video/doc-widgets.ts 的 videoBlocks）
+    if (VIDEO_HEAD.test(l)) {
+      i++
+      while (i < lines.length && !blank(lines[i]!) && !VIDEO_HEAD.test(lines[i]!)) i++
+      continue
+    }
     if (blank(l) || cardLine(l) || HR.test(l)) {
       i++
       continue

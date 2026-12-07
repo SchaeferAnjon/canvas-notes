@@ -83,11 +83,17 @@
 .vcount {
   color: var(--t2);
 }
-/* 记到哪：最宽 150、能压窄；网页栏窄于 720 时只留图标和小箭头 */
+/* 剪藏到哪（同地址栏小牌）：最宽 150、能压窄；网页栏窄于 720 时只留图标和小箭头；没配对时图标灰着（同小牌） */
 .vdest {
   flex: 0 1 auto;
   max-width: 150px;
   min-width: 60px;
+}
+.vdest.none > svg:first-child {
+  color: var(--t3);
+}
+.vdest:not(.none) > svg:first-child {
+  color: var(--acc-t);
 }
 /* 网页栏窄于 720（原型 .mid）：快捷键提示、记到哪的名字收起；窄于 470（.narrow）：「字幕」「记下这一刻」「框一块问」「个时刻」这些字也收起，只留图标 */
 .right.web:not(.w-wide) .vrow kbd,
@@ -279,67 +285,6 @@
   width: 330px;
   padding: 10px 6px;
 }
-/* 「记到哪」：和引擎菜单一个样子（DESIGN.v3 2.1）——280 宽、圆角 12、行 30 高、左边 12 宽放勾 */
-.vdestmenu {
-  right: 8px;
-  width: 280px;
-  max-width: 280px;
-  padding: 4px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--pop);
-  box-shadow: var(--shadow-up);
-}
-.vdestmenu button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-width: 0;
-  height: 30px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--t1);
-  font: inherit;
-  font-size: 13px;
-  text-align: left;
-  cursor: default;
-}
-.vdestmenu button:hover {
-  background: var(--fill);
-}
-.vdestmenu button > .ci {
-  flex: none;
-  color: var(--t2);
-}
-.vdestmenu .ck {
-  flex: none;
-  width: 12px;
-  display: inline-flex;
-  color: var(--acc);
-}
-.vdestmenu .mlabel {
-  flex: 1;
-  min-width: 0;
-}
-/* 「记到哪（这个视频记住）」：头一行 12 --t3（原型 .ph2，和勾那一列的字对齐），每行右边一句 12 --t3 */
-.vdestmenu .mh {
-  padding: 4px 8px 4px 28px;
-  font-size: 12px;
-  color: var(--t3);
-}
-.vdestmenu .r {
-  flex: none;
-  padding-left: 12px;
-  font-size: 12px;
-  color: var(--t3);
-}
-/* 问框底栏上：往上弹 */
-.vdestmenu.up {
-  right: auto;
-}
 .vseg {
   width: 100%;
 }
@@ -463,14 +408,6 @@
 }
 .vmt .t3 {
   font-size: 12px;
-}
-.vdestmenu .vfoot {
-  margin: 4px 0 0;
-  padding: 8px 8px 4px;
-  border-top: 1px solid var(--line);
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--t3);
 }
 
 /* ---------- 记好以后底部那条提示 ---------- */

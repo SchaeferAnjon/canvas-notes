@@ -39,6 +39,8 @@
 .pk-t {
   flex: 0 1 auto;
   min-width: 0;
+  /* 标题最多六成宽：后面的「哪几行」比标题全不全要紧 */
+  max-width: 60%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -46,15 +48,32 @@
 }
 .pk-sub {
   flex: 0 10 auto;
+  display: flex;
+  align-items: baseline;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 12px;
   color: var(--t3);
 }
+/* 放不下时文件夹先省略，「哪几行」最后才省略 */
+.pk-sub .f {
+  flex: 0 1000 auto;
+  /* 文件夹至少留几个字（不缩成只剩省略号） */
+  min-width: 4em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pk-sub .pk-sep {
+  flex: none;
+  white-space: pre;
+}
 /* 为什么滚到这里（哪几行、哪一段）比文件夹要紧：深一档 */
 .pk-sub .at {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--t2);
 }
 .pk-open {
@@ -99,6 +118,46 @@
   padding: 12px 14px;
   font-size: 12px;
   color: var(--t3);
+}
+
+/* 软件按名字认的链接（AI 回答里没写成链接的名字，cite-names.tsx）：头下面一行小字说为什么认，行尾「不是这篇」（按钮同头上「打开」的样子） */
+.pk .why {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 6px 6px 6px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--t3);
+}
+.pk .why > svg {
+  flex: none;
+  margin-top: 4px;
+}
+.pk .why > span {
+  min-width: 0;
+  text-wrap: pretty;
+}
+.pk .why > button {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  margin: -2px 0 -2px auto;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: 12px var(--sans);
+  color: var(--t2);
+  white-space: nowrap;
+}
+.pk .why > button:hover {
+  background: var(--fill);
+  color: var(--t1);
 }
 
 /* ---------- 整篇 ---------- */

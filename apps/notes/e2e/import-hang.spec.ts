@@ -3,6 +3,8 @@
 // 带 .git 指针文件和 .obsidian），点导入；一边导一边量主进程卡顿、每个进程的 CPU、每次 git 调用（import-measure.ts）。
 // 自动提交调成每 10 秒、闲时梦游调成马上就算闲（用户导一个大库时干等着不动电脑，过一阵这两样都会来）。
 // CN_IMPORT_SRC=<文件夹>：换成别的来源量（用户真库的副本只拿来量，不截图、不判对错）。CN_MEASURE_DIR：结果和截图存在这里。
+// 给了 CN_MEASURE_DIR（量）或 CN_IMPORT_SRC 时照量测工具的默认用真 AI（闲时梦游真问，结果里 dream 一栏单独写；MEASURE_FAKE_AI=1 换假的）；
+// 平时当自动化回归跑用假 AI（要稳、要快：样本库导完梦游马上就来，真问几千篇要很久）。
 import { expect, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
@@ -15,9 +17,9 @@ const OUT = process.env.CN_MEASURE_DIR
 if (OUT) mkdirSync(OUT, { recursive: true })
 const REAL = process.env.CN_IMPORT_SRC
 /** 导的这一阵自动提交、闲时梦游都会来 */
-const BUSY_ENV = { CN_MINUTE_MS: '1000', CN_DREAM_CHECK_MS: '2000', CN_DREAM_IDLE_SEC: '0', CN_AI_FAKE: '1' }
-/** 用户真库的副本：AI 一律用假的（闲时梦游会把笔记里的句子发给 AI，真库的内容不能出这台电脑） */
-const REAL_ENV = { CN_AI_FAKE: '1' }
+const BUSY_ENV = { CN_MINUTE_MS: '1000', CN_DREAM_CHECK_MS: '2000', CN_DREAM_IDLE_SEC: '0' }
+/** 量（不是回归）：AI 照量测工具的默认（真的） */
+const MEASURING = !!(OUT || REAL)
 const gitIn = (dir: string, ...a: string[]) => execFileSync('/usr/bin/git', ['-C', dir, '-c', 'core.quotepath=false', ...a], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
 
 test('整个 Obsidian 库（3000 篇、3000 个图片和 PDF）导进新库：一次提交全带上，导的时候不起几千个 git、不被自动提交和梦游拆开，进度一步步报', async () => {
@@ -28,9 +30,9 @@ test('整个 Obsidian 库（3000 篇、3000 个图片和 PDF）导进新库：�
     src = join(mkdtempSync(join(tmpdir(), 'cn-obs-big-')), '样本Obsidian库')
     notes = makeObsidianBig(src).notes
   }
-  const m = await measureImport({ label: process.env.CN_MEASURE_LABEL ?? 'run', src, outDir: OUT, shots: !REAL, settleSec: Number(process.env.CN_SETTLE_SEC ?? 90), env: REAL ? REAL_ENV : BUSY_ENV })
+  const m = await measureImport({ label: process.env.CN_MEASURE_LABEL ?? 'run', src, outDir: OUT, shots: !REAL, settleSec: Number(process.env.CN_SETTLE_SEC ?? 90), env: REAL ? {} : BUSY_ENV, ...(MEASURING ? {} : { fakeAi: true }) })
   try {
-    console.log(JSON.stringify({ scanMs: m.scanMs, importMs: m.importMs, commitMs: m.commitMs, mainMaxLagMs: m.mainMaxLagMs, rt: m.rendererMaxRoundtripMs, git: m.git.total, after: m.after, vault: m.vault, errors: m.errors.slice(0, 10) }, null, 1))
+    console.log(JSON.stringify({ scanMs: m.scanMs, importMs: m.importMs, commitMs: m.commitMs, mainMaxLagMs: m.mainMaxLagMs, rt: m.rendererMaxRoundtripMs, git: m.git.total, after: m.after, dream: m.dream, vault: m.vault, errors: m.errors.slice(0, 10) }, null, 1))
     if (REAL) return
     // 导入那一次提交带上了全部 3000 篇（以前导到一半被自动提交、梦游 git add -A 提交走一大半）
     const hash = gitIn(m.dir, 'log', '--format=%H', '--grep=^导入旧笔记', '-1').trim()
@@ -75,6 +77,7 @@ test.describe(() => {
     const m = await measureImport({
       label: 'stop',
       src,
+      fakeAi: true,
       settleSec: 5,
       expectDone: false,
       async during({ page }) {
@@ -111,13 +114,21 @@ test.describe(() => {
     const m = await measureImport({
       label: 'cloud',
       src,
+      fakeAi: true,
       settleSec: 5,
       outDir: OUT,
       shots: true,
       env: { CN_IMPORT_FAKE_CLOUD: spec },
-      async onScan(sheet) {
-        await expect(sheet.getByTestId('import-cloud')).toContainText('有8个文件还在iCloud里没下载')
-        await expect(sheet.getByTestId('import-skipped')).toContainText('.git、.gitignore、.obsidian、.trash不拷')
+      async onScan(sheet, page) {
+        // 软件说法一行名词，细的在悬停提示里（2026-11-27 用户：「这种旁白要少，要言简意赅，要符合软件用语」）
+        await expect(sheet.getByTestId('import-where')).toHaveText('放在库最外层 · 同名文件夹合并 · 同名笔记加「 2」')
+        await expect(sheet.getByTestId('import-cloud')).toHaveText(/^8个文件未下载 · \d+ KB · 导入时下载$/)
+        await expect(sheet.getByTestId('import-cloud')).toHaveAttribute('data-tip', /下载不了的不导入，导完列出文件名/)
+        await expect(sheet.getByTestId('import-skipped')).toHaveText('不导入：.git、.gitignore、.obsidian、.trash')
+        await expect(sheet.getByTestId('import-skipped')).toHaveAttribute('data-tip', /原来的文件夹里都还在；新库从这次导入起记自己的历史/)
+        await sheet.getByTestId('import-cloud').hover()
+        await expect(page.getByTestId('tooltip')).toContainText('下载不了的不导入')
+        if (OUT) await page.screenshot({ path: join(OUT, 'cloud-选文件夹.png') })
       },
       async during({ page }) {
         const sheet = page.getByRole('dialog', { name: '导入旧笔记' })

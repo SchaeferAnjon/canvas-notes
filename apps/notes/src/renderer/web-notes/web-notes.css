@@ -1,156 +1,212 @@
-/* 网页的笔记写进那篇（task-6cxtc）：「记到哪篇」弹层（黑底，同网页小条）和右栏「笔记」标签里来自这个网页的几条 */
+/* 剪藏到哪（剪藏去处重新设计）：小菜单（.cask）和选择框（.cpick），右栏「笔记」标签里来自这个网页的几条 */
 
-/* ---------- 记到哪篇：贴着网页小条下面 8，宽 330，黑底白字（浅深一样，同小条） ---------- */
-.wh-pop {
-  position: fixed;
+/* ---------- 小菜单：挂在网页小条下面 6，宽 328；同标题栏「+」新建菜单（.shell-menu.pop12：圆角 12、行 30、选中行圆角 8，底色 --pop） ---------- */
+.shell-menu.cask {
   z-index: 1200;
-  width: 330px;
-  border-radius: 12px;
-  background: #1c1c1e;
-  color: #fff;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 16px 40px rgba(0, 0, 0, 0.35);
-  font: 13px/1.5 var(--sans);
+  width: 328px;
+  max-width: none;
 }
-/* 选文件夹的小框开着（剪藏去处）：这一层先藏起来，小框不压出半截；选好、esc 再露出来 */
-.wh-pop.hold {
-  visibility: hidden;
-}
-.wh-in {
-  padding: 14px 14px 12px;
+.cask-in {
   outline: none;
 }
-.wh-t {
-  margin: 0 2px 8px;
-  font-weight: 600;
+.shell-menu:is(.cask, .cpick, .cmenu) .pi.hi {
+  background: var(--fill2);
 }
-.wh-opts {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.wh-opt,
-.wh-list button {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  height: 30px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.wh-opt:hover,
-.wh-opt.on,
-.wh-list button.on {
-  background: rgba(255, 255, 255, 0.08);
-}
-.wh-dot {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.55);
-}
-.wh-opt.on .wh-dot {
-  background: #fff;
-  box-shadow: inset 0 0 0 4px #fff, inset 0 0 0 7px #1c1c1e;
-}
-.wh-l {
-  flex: 1;
+.shell-menu:is(.cask, .cpick, .cmenu) .pi .t {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.wh-r {
-  flex: none;
-  max-width: 120px;
+.shell-menu:is(.cask, .cpick, .cmenu) .pi .r {
+  margin-left: auto;
+  padding-left: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--t3);
+  white-space: nowrap;
+}
+.shell-menu:is(.cask, .cpick, .cmenu) .pi .r .rt {
+  max-width: 150px;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.5);
 }
-.wh-find {
-  margin: 2px 0 4px 24px;
-}
-.wh-find input {
-  width: 100%;
-  height: 28px;
-  padding: 0 10px;
+.shell-menu:is(.cask, .cpick, .cmenu) .pi kbd {
+  font: 11px var(--sans);
+  color: var(--t3);
+  background: none;
   border: 0;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.1);
-  color: #fff;
-  font: 12px var(--sans);
-  outline: none;
+  padding: 0;
 }
-.wh-find input::placeholder {
-  color: rgba(255, 255, 255, 0.45);
+.shell-menu:is(.cask, .cpick, .cmenu) .pi .r + .ck {
+  margin-left: 8px;
 }
-.wh-list {
-  margin-top: 4px;
-  max-height: 192px;
-  overflow-y: auto;
+.shell-menu:is(.cask, .cpick, .cmenu) .pi .ck {
+  flex: none;
+  color: var(--acc-t);
 }
-.wh-list button {
-  height: 28px;
-  gap: 8px;
+
+/* ---------- 选择框：照 ⌘K 摆在窗口上方正中（.pal-back：顶边 84、淡遮罩），宽 572；左文件夹 212、右笔记 ---------- */
+.pal-back.cpick-back {
+  z-index: 1200;
 }
-.wh-empty {
-  padding: 6px 10px;
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.5);
+.shell-menu.cpick {
+  position: relative;
+  width: 572px;
+  max-width: calc(100vw - 32px);
+  height: max-content;
+  padding: 6px;
 }
-.wh-n {
-  margin: 10px 2px 12px;
-  font-size: 12px;
-  line-height: 1.6;
-  color: rgba(255, 255, 255, 0.6);
-}
-.wh-b {
+.cpick .hd {
   display: flex;
-  justify-content: flex-end;
   align-items: center;
   gap: 8px;
+  padding: 4px 4px 8px 8px;
 }
-.wh-x,
-.wh-go {
+.cpick .hd .mh {
+  padding: 0;
+}
+.cpick .find {
+  margin-left: auto;
+  width: 220px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--fill);
+  color: var(--t3);
+}
+.cpick .find.on {
+  box-shadow: 0 0 0 1px var(--acc-ring);
+  background: var(--card);
+}
+.cpick .find input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  font: 12px var(--sans);
+  color: var(--t1);
+}
+.cpick .find input::placeholder {
+  color: var(--t3);
+}
+.cpick .cols {
+  display: grid;
+  grid-template-columns: 212px 1fr;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.cpick .col {
+  height: 276px;
+  overflow-y: auto;
+  /* 系统设成一直显示滚动条时，两边留一样宽（选中行不被挤得左右不齐） */
+  scrollbar-gutter: stable both-edges;
+  padding: 6px 4px;
+}
+.cpick .col + .col {
+  border-left: 1px solid var(--line);
+  padding-left: 6px;
+}
+.cpick .gh {
+  padding: 6px 8px 2px;
+  font-size: 12px;
+  color: var(--t3);
+}
+/* 指着 --fill，选着的（亮着的那篇、选着的文件夹）--fill2（DESIGN.md 颜色：--fill 悬停、--fill2 选中行） */
+.shell-menu.cpick .pi:hover {
+  background: var(--fill);
+}
+.shell-menu.cpick .pi.sel,
+.shell-menu.cpick .pi.hi {
+  background: var(--fill2);
+}
+.cpick .pi .fglyph {
+  display: inline-flex;
+  flex: none;
+}
+.cpick .where {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px 4px;
+  font-size: 12px;
+  color: var(--t3);
+}
+/* 「新建笔记」那一行不管选没选它都是 --fill 底，选着时 --fill2（压过共用菜单行的 background: none） */
+.shell-menu.cpick .pi.newrow {
+  background: var(--fill);
+  cursor: text;
+}
+.shell-menu.cpick .pi.newrow.hi {
+  background: var(--fill2);
+}
+.cpick .newrow .lead {
+  color: var(--t2);
+  white-space: nowrap;
+}
+/* 名字直接写在行里能改，不套白框（照「移到…」最后一行） */
+.cpick .newrow .nm {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: none;
+  background: none;
+  padding: 0;
+  font: 13px var(--sans);
+  color: var(--t1);
+  caret-color: var(--acc);
+}
+.cpick .ft {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 4px 4px 8px;
+}
+.cpick .ft .sp {
+  flex: 1;
+}
+.cpick .btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 30px;
+  height: 28px;
   padding: 0 12px;
+  font-size: 13px;
+  border: 1px solid var(--line2);
+}
+.cpick .btn-ghost {
+  border-color: transparent;
+  color: var(--t2);
+  background: transparent;
+}
+.cpick .btn-primary {
+  border-color: transparent;
+  max-width: 260px;
+}
+.cpick .btn-primary .bt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cpick .btn-primary kbd {
+  font: 11px var(--sans);
+  opacity: 0.7;
+  background: none;
   border: 0;
-  border-radius: 8px;
-  font: 600 13px var(--sans);
-  cursor: pointer;
-}
-.wh-x {
-  background: none;
-  color: #fff;
-}
-.wh-x:hover {
-  background: rgba(255, 255, 255, 0.1);
-}
-.wh-go {
-  background: #fff;
-  color: #111113;
-}
-.wh-go:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-.wh-go kbd {
-  font: 12px/1 var(--sans);
-  color: inherit;
-  background: none;
   padding: 0;
+  color: inherit;
+}
+.cpick .btn-primary:disabled {
+  opacity: 1;
+  background: var(--fill);
+  color: var(--t3);
 }
 
 /* ---------- 右栏「笔记」：来自这个网页的几条（和读 PDF 的笔记一个用法，设计稿摆法 B） ---------- */
@@ -296,4 +352,10 @@
   padding: 8px 14px 10px;
   font-size: 12px;
   color: var(--t3);
+}
+
+/* ---------- 地址栏小牌点开的菜单：300 宽 ---------- */
+.shell-menu.cmenu {
+  width: 300px;
+  max-width: none;
 }

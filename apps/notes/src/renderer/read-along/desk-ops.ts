@@ -60,6 +60,12 @@ function tabOf(t: { url: string; title: string; pos: PagePos | null }, books: It
   return { url: t.url, title: t.title, ...(t.pos ? { pos: t.pos } : {}) }
 }
 
+/**
+ * 先问一遍右栏载着的网页现在读到哪，再 snapshotDesk：网页只在载完 0.3 秒后、滚完 0.4 秒后才报，图慢的网页载完要好几秒，
+ * 不问的话刚开的网页记不下读到哪、刚翻页的记成上一页的那段。每个网页最多等 1.5 秒（WebPanel 的 posNow），没回话的用上次报来的
+ */
+export const freshWeb = (): Promise<void> => H().web()?.fresh() ?? Promise.resolve()
+
 /** 现在的样子写成一张书桌；pick：要带的网页标签（存的时候勾的） */
 export function snapshotDesk(name: string, books: Iterable<string>, pick?: (id: string) => boolean, notes?: (p: string) => boolean, layout = true, auto = true): Desk {
   const h = H()
@@ -187,6 +193,7 @@ export async function updateDesk(file: string, books: Iterable<string>) {
   const e = desksNow().find((x) => x.file === file)
   if (!e) return
   const before = deskJson(e.desk)
+  await freshWeb()
   const d = snapshotDesk(e.desk.name, books, undefined, undefined, !!e.desk.layout, e.desk.auto)
   try {
     await window.cnRead.saveDesk(d, file)
@@ -254,10 +261,17 @@ export function deskChanged(books: Iterable<string>) {
   if (!file || !host) return
   clearTimeout(autoTimer)
   const list = [...books]
-  autoTimer = setTimeout(() => {
-    if (Date.now() - onSince < SETTLE) return deskChanged(list)
+  const still = () => {
     const e = desksNow().find((x) => x.file === file)
-    if (!e || !e.desk.auto || !host || deskOnNow() !== file) return
+    return e && e.desk.auto && host && deskOnNow() === file ? e : null
+  }
+  autoTimer = setTimeout(async () => {
+    if (Date.now() - onSince < SETTLE) return deskChanged(list)
+    if (!still()) return
+    // 切标签、翻页、开关标签、中间换篇都会走到这里，这时网页多半还没报新的读到哪：先问一遍（问的这一会儿换了书桌、关了自动记下就不写）
+    await freshWeb()
+    const e = still()
+    if (!e) return
     const now = snapshotDesk(e.desk.name, list, undefined, undefined, false, true)
     const next: Desk = { ...e.desk, notes: now.notes.length ? now.notes : e.desk.notes, web: now.web.length ? now.web : e.desk.web, saved: now.saved }
     if (next.active && !next.notes.includes(next.active)) delete next.active

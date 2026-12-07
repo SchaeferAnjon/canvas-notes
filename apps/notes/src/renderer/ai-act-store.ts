@@ -226,6 +226,8 @@ export function wireActs() {
     'keydown',
     (e) => {
       if (e.key !== 'Escape' || e.isComposing || !acting()) return
+      // AI 剪之前弹出来问剪进哪篇（剪藏去处的选择框、小菜单）：esc 是关这一问（= 取消，AI 那边收到「用户没选」），不停下整轮
+      if (document.querySelector('.cpick, .cask')) return
       e.preventDefault()
       e.stopImmediatePropagation()
       stopActing(escTurn())

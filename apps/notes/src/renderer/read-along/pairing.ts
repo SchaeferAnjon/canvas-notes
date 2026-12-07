@@ -71,19 +71,36 @@ const errText = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Err
 
 export { bookName, headOf } from './store'
 
-/** 配成一对：写属性，记下右栏这一页现在读到哪；底栏能撤回 */
-export async function pairNote(note: string, book: string): Promise<void> {
+/** 写上配对（属性 read-along），记下右栏这一页现在读到哪；不说话。写不上抛出来 */
+async function pairQuiet(note: string, book: string): Promise<void> {
   const h = H()
-  try {
-    await writeBook(note, book)
-  } catch (e) {
-    return h.notice(errText(e))
-  }
+  await writeBook(note, book)
   setPairNow(note, book)
   h.refresh()
   const now = await h.pageNow().catch(() => null)
   if (now && inBook(book, now.url)) recordPos(book, now)
+}
+
+/** 配成一对：写属性，记下右栏这一页现在读到哪；底栏能撤回 */
+export async function pairNote(note: string, book: string): Promise<void> {
+  const h = H()
+  try {
+    await pairQuiet(note, book)
+  } catch (e) {
+    return h.notice(errText(e))
+  }
   h.notice('配成一对了：点开这篇，网页跟着开到读到的那段', { undo: () => void unpairNote(note) })
+}
+
+/**
+ * 剪藏去处换配对（剪藏去处重新设计：一个网站只对一篇，配对只记在笔记属性里）：book 给了配上、不给是解除；
+ * 不说话（底栏那句由剪藏说），写不上抛出来
+ */
+export async function setPairQuiet(note: string, book: string | undefined): Promise<void> {
+  if (book !== undefined) return pairQuiet(note, book)
+  await writeBook(note, undefined)
+  setPairNow(note, null)
+  H().refresh()
 }
 
 /** 解除：属性那一行删掉（读到哪留在库里，再配上接着读）；底栏能撤回 */

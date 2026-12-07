@@ -14,7 +14,7 @@ import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from
 import type { EngineInfo } from '../../shared/agent'
 import { fitPick, pickLabel, resolvePick } from '@cn/ai-engines/shared'
 import { titleOf as titleOfPath } from '../../shared/layout'
-import { fmtTime } from '../../shared/video'
+import { fmtTime, watchUrl } from '../../shared/video'
 import { AiPicker, engineFamily, type Family } from '@cn/ai-chat/ai-picker'
 import { AiIcon } from '../engine-logo'
 import { composing } from '../ime'
@@ -22,14 +22,15 @@ import { useKeys } from '../keys'
 import { Markdown } from '../md-render'
 import { closeFileSide, SideText, type Spot, useFileSideHost, useFileText } from '../side/file-side'
 import { useDismiss } from '@cn/design/dismiss'
-import { askDestNow, setDestPick, useDestPick } from './actions'
+import { destNow } from './actions'
+import { ClipMenu } from '../web/ClipMenu'
+import { useTargets } from '../web-notes/target'
 import { askCardNow, askCardQuestion, type AskCardState, findAskBlock, chatInAiTab, closeAskCard, dropFailedTurn, goToSaved, setAskCtx, stopAskCard, useAskCard, type VisionPick } from './ask-card'
 import { AnswerRow } from '../answer-row'
 import { AiError } from '@cn/ai-chat/ai-error'
 import { t as tNow } from '../../shared/i18n'
 import { useTick, videoHost, videoStateOf } from './store'
 import { useNoteSwitch } from '../ai-note-switch'
-import { DestPickMenu } from './VideoStrip'
 import { hideToolMarkup } from '../../shared/tool-markup'
 import './ask-card.css'
 import { ipcOn } from '../crash/ipc'
@@ -105,7 +106,8 @@ function Card({ c, pageUrl }: { c: AskCardState; pageUrl: string }) {
   /** 写在问框里的键照命令表（esc、回车、换行这类固定的也从那里取） */
   const K = useKeys()
   const st = videoStateOf(c.wcId)
-  const dpick = useDestPick(c.key)
+  const destBtn = useRef<HTMLButtonElement>(null)
+  useTargets()
   const pos = usePlace(ref, c)
   const answered = c.turns.length > 0
   const asking = c.turns.some((t) => t.state === 'wait')
@@ -185,9 +187,9 @@ function Card({ c, pageUrl }: { c: AskCardState; pageUrl: string }) {
   const sugg = c.sugg.length ? [FIXED[0], ...c.sugg, FIXED[1]] : [...FIXED]
   // 写进「记到哪」那篇本身（2026-11-24 偏好「剪藏和AI笔记同一篇」）；视频的「记笔记」关着就不记
   const sw = useNoteSwitch('video')
-  const dest = st && sw.main ? askDestNow(st) : null
+  // 记进这个网站配对的那篇（剪藏去处重新设计第 9 节：问 AI 记的和剪藏同一篇）；没配对第一问发出去以前先问一次
+  const dest = st && sw.main ? destNow(st) : null
   const saved = c.saved
-  const destName = !dest ? tNow('只问不记') : titleOfPath(dest.path)
   const last = c.turns.length - 1
   // 开着的旁支是不是这个问框里的（看全软件那一份，不靠各问回报）
   const sideOpen = (useFileSideHost() ?? '').startsWith(`ask:${c.seq}:`)
@@ -388,14 +390,14 @@ function Card({ c, pageUrl }: { c: AskCardState; pageUrl: string }) {
             <span className="truncate">没记进笔记（只问不记）</span>
           </span>
         ) : (
-          <button type="button" className="ak-dst" aria-haspopup="menu" aria-expanded={destOpen} disabled={answered} onClick={() => setDestOpen((o) => !o)}>
-            <Codicon name="note" size={13} />
-            <span className="truncate">{dest ? `记进《${destName}》` : sw.main ? '只问不记' : tNow('只问不记 · 记笔记关着')}</span>
+          <button ref={destBtn} type="button" className="ak-dst" aria-haspopup="menu" aria-expanded={destOpen} disabled={answered || !sw.main} onClick={() => setDestOpen((o) => !o)}>
+            <Codicon name="go-to-file" size={13} />
+            <span className="truncate">{dest ? tNow('剪藏到《{name}》', { name: titleOfPath(dest.path) }) : sw.main ? tNow('剪藏到…') : tNow('不记笔记')}</span>
             <Codicon name="chevron-down" size={10} />
           </button>
         )}
         <span className="ak-esc">{`${K('escape')} 关掉`}</span>
-        {destOpen && st && <DestPickMenu st={st} pick={dpick} up onPick={(p) => (setDestPick(c.key, p), setDestOpen(false))} onClose={() => setDestOpen(false)} />}
+        {destOpen && st && destBtn.current && <ClipMenu anchor={destBtn.current} url={watchUrl(st)} title={st.title} note={dest?.path ?? null} onClose={() => setDestOpen(false)} />}
       </div>
     </div>
   )

@@ -7,7 +7,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir, userInfo } from 'node:os'
 import { dirname, join } from 'node:path'
 import electronPath from 'electron'
-import { acts, launch, leftView, openNote, pane, waitSaved } from './app'
+import { acts, launch, leftView, openNote, pane, waitSaved, rmRoot } from './app'
 import { ICELAND } from './fixtures/board'
 import { DREAM_VAULT } from './fixtures/dream'
 
@@ -410,7 +410,7 @@ test('梦游跑到一半 ⌘Q：留下的半截 dream/ 分支和临时检出，�
       await app.close()
     }
   } finally {
-    rmSync(root, { recursive: true, force: true })
+    rmRoot(root)
   }
 })
 

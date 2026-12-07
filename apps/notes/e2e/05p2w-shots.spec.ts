@@ -120,15 +120,15 @@ for (const theme of ['light', 'dark'] as const) {
       await pair(`1-原样-${theme}`, proto['1-normal']!, await winShot(run))
 
       await page.locator('.dhead:has([data-testid="dtab-web"]) .maxbtn').click()
-      await expect(page.getByTestId('full-chip')).toBeVisible()
+      await expect(page.getByTestId('clip-chip')).toBeVisible()
       await pair(`2-网页占满-${theme}`, proto['2-full']!, await winShot(run))
 
       await clipFromPage(page, TARGET2.slice(0, 16))
-      await expect(page.getByTestId('toast')).toContainText('记进《')
+      await expect(page.getByTestId('toast')).toContainText('剪进《')
       await pair(`3-占满后剪一段-${theme}`, proto['3-clip']!, await winShot(run))
 
-      await page.getByTestId('full-chip').click()
-      await expect(page.getByRole('menu', { name: '记进哪篇' })).toBeVisible()
+      await page.getByTestId('clip-chip').click()
+      await expect(page.getByRole('menu', { name: '剪藏到' })).toBeVisible()
       await pair(`4-点开记进小牌-${theme}`, proto['4-chip']!, await winShot(run))
       await page.keyboard.press('Escape')
 

@@ -36,7 +36,8 @@ async function shot(run: Running, name: string, marks: Locator[] = []) {
 }
 
 const chat = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
-const card = (page: Page) => page.getByRole('dialog', { name: '引用' })
+/** 点一下出的预览：和 ⌘ 悬停同一个浮窗（2026-11-26 链接点开和悬停同一套预览），最上面那层 */
+const card = (page: Page) => page.locator('.pk').last()
 
 test('交付图：按名字认的链接、预览卡、不是这篇、设置', async () => {
   const run = await launch(files, { CN_AI_FAKE: '1' }, look)

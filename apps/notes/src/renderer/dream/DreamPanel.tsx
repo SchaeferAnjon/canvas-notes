@@ -24,7 +24,7 @@ import { GrowthSide } from '../growth/GrowthSide'
 import { DreamReplay, onReplayRelease, replayHolds } from '../growth/DreamReplay'
 import { loadGrowth, setGrowth, useGrowth } from '../growth/store'
 
-const ICONS: Record<DreamGroup, CodiconName> = { attach: 'file-media', file: 'inbox', viz: 'graph', link: 'link', unsure: 'question', recheck: 'circle-slash', dup: 'copy', week: 'edit', alias: 'tag', entry: 'book' }
+const ICONS: Record<DreamGroup, CodiconName> = { attach: 'file-media', file: 'inbox', viz: 'graph', link: 'link', unsure: 'question', recheck: 'circle-slash', dup: 'copy', broken: 'warning', week: 'edit', alias: 'tag', entry: 'book' }
 
 /**
  * 左栏「梦游报告」（task-m552v 照 demo proto.html 重做）：顶上进度（一条一格，看过灰、收下绿、丢掉淡，当前那格一圈）、摘要、按组列出；
@@ -264,7 +264,7 @@ export function DreamPanel(props: {
                   </span>
                   <span className="tx">
                     <b>{it.title}</b>
-                    <span>{it.sub}</span>
+                    {it.broken ? <BrokenSub item={it} /> : <span>{it.sub}</span>}
                     <Stuck item={it} />
                   </span>
                   <span className="st">{it.state === 'taken' ? (it.commit ? '已收下' : '看过了') : it.state === 'dropped' ? '已丢掉' : ''}</span>
@@ -374,7 +374,7 @@ function Detail(props: { item: DreamItem; index: number; total: number; base: st
     <div className="dd" data-testid="dream-detail" ref={box}>
       {/* 一段一段不折开，放不下只在「 · 」处换行（梦游对照复审：「改了1」和「个文件」被折开） */}
       <div className="pv-k">
-        {[GROUPS[item.group], `第${props.index + 1}条，共${props.total}条`, dup ? '只是提醒' : `改了${n}个文件`].map((x, i) => (
+        {[GROUPS[item.group], `第${props.index + 1}条，共${props.total}条`, ...(item.broken ? [] : [dup ? '只是提醒' : `改了${n}个文件`])].map((x, i) => (
           <Fragment key={i}>
             {i ? ' · ' : ''}
             <span>{x}</span>
@@ -384,7 +384,8 @@ function Detail(props: { item: DreamItem; index: number; total: number; base: st
       {item.oldImages && <OldImagesSummary info={item.oldImages} />}
       {/* 为什么在中间的条目头上（DESIGN.v3 2.5、2.7a），小卡不再写一遍；Wiki 链接的原话也在中间 */}
       {!item.wiki && <Evidence item={item} />}
-      {dup && !item.oldImages && !item.entry && (
+      {item.broken && <BrokenRows item={item} />}
+      {dup && !item.oldImages && !item.entry && !item.broken && (
         <button className="dchg" data-testid="dream-change" onClick={() => openDream(item.id)}>
           <Codicon name="diff-single" size={14} />
           <span className="tx">
@@ -444,6 +445,36 @@ function Detail(props: { item: DreamItem; index: number; total: number; base: st
           )}
         </div>
       )}
+    </div>
+  )
+}
+
+/** 失效链接那条列表里的第二行：前两个名字（放不下省略）+「 · 5」（一直露着） */
+function BrokenSub({ item }: { item: DreamItem }) {
+  const links = item.broken ?? []
+  const names = [...new Set(links.map((l) => l.name))].slice(0, 2).map((n) => `「${n}」`).join('')
+  return (
+    <span className="bsub">
+      <span className="nm">{names}</span>
+      {links.length > 1 && <span className="n">{` · ${links.length}`}</span>}
+    </span>
+  )
+}
+
+/** 失效链接那条展开：每一处两行字（链接原样一行、放不下省略，悬停看全；下一行「第3行」），不套底、不带图标；多了只列前 6 处 */
+function BrokenRows({ item }: { item: DreamItem }) {
+  const links = item.broken ?? []
+  return (
+    <div className="dbroken">
+      {links.slice(0, 6).map((b, k) => (
+        <div key={k} className="bl" data-testid="dream-change">
+          <span className="lk" title={b.text}>
+            {b.text}
+          </span>
+          <span className="ln">{t('第{line}行', { line: b.line })}</span>
+        </div>
+      ))}
+      {links.length > 6 && <span className="dmore">{t('还有{n}处', { n: links.length - 6 })}</span>}
     </div>
   )
 }

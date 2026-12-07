@@ -332,18 +332,16 @@ export interface CnApi {
   trashFiles(paths: string[]): Promise<void>
   /** 速记：一句话进收件箱，返回新文件路径 */
   capture(text: string): Promise<string>
-  /** 网页里剪的一段进收件箱（带来源），返回新文件路径；folder：这个网站选了剪进一个文件夹（'' 是库的最外层），卡片进它 */
-  clipToInbox(clip: Clip & { folder?: string }): Promise<string>
-  /** 网页右键图「剪成卡片」：收件箱（或 folder）新建一张卡片，图存进它的附件；alt 是图注，title、url 是来源一行（回到那张图） */
-  clipImageCard(c: { src: string; alt: string; title: string; url: string; name?: string; folder?: string }): Promise<string>
-  /** 网页上剪成卡片的那几张（frontmatter 的 source 是这一页，# 后面不算）：网页上打 💬 */
+  /** 网页右键链接「剪进收件箱」：那个链接进收件箱一张（带来源），返回新文件路径 */
+  clipToInbox(clip: Clip): Promise<string>
+  /** 网页上剪成卡片的那几张（以前剪的，frontmatter 的 source 是这一页，# 后面不算）：网页上打 💬 */
   webCards(url: string): Promise<{ path: string; text: string }[]>
   /**
-   * 整页剪藏右栏开着的网页（AI 的 /剪藏这一页、网页面板的剪刀按钮都用它）：正文转成 md 进收件箱新的一篇，
-   * frontmatter 带 created 和 source，单独一次提交（可撤回）；返回新文件的库内路径和那次提交（AI 的回答下面画「改了1个文件 · 撤回」用）。
-   * webUrl 是右栏开着的网址：当前网页不是它时，找开着这个网址的那个标签剪。folder：这个网站选了剪进一个文件夹时进它；into：这个网站配对的那篇，整页写进它末尾（都不给进收件箱，剪藏去处规则）。
+   * 整页剪藏右栏开着的网页（引号按钮、⋯、右键、⌘K、AI 的 /剪藏这一页）：正文转成 md 另建一篇（dest.folder，名字 dest.name 或网页标题），
+   * frontmatter 带 created、source（dest.pair：和网站配对的 read-along）；dest.link 那篇（配对的）末尾加一行双链指到它；一次提交（可撤回）。
+   * 返回新文件的库内路径和那次提交（AI 的回答下面画「改了1个文件 · 撤回」用）。webUrl 是右栏开着的网址：当前网页不是它时，找开着这个网址的那个标签剪
    */
-  clipCurrentPage(arg?: { webUrl?: string | null; folder?: string | null; into?: string | null }): Promise<{ path: string; commit: CommitInfo | null }>
+  clipCurrentPage(webUrl: string | null, dest: { folder: string; name?: string; link?: string; pair?: string }): Promise<{ path: string; commit: CommitInfo | null }>
   /** Chrome 的用户（导入登录用） */
   chromeProfiles(): Promise<{ id: string; name: string; account?: string }[]>
   /** 把 Chrome 某个用户的登录状态导入内置浏览器 */
@@ -701,7 +699,8 @@ export interface DuplicatePair {
 /** file：归类和改名（收件箱里的挪进课程、项目、生活、写作、素材，顺手起好名字） */
 /** viz：今天卡得最久的几处做的可视化（新的 HTML，挂到读 PDF 笔记那一段） */
 /** unsure：AI 拿不准的一对（把握 0.5 到 0.75），你来定连不连；recheck：已经收下的旧「相关：」行复查下来判成不相关，建议去掉（task-h7oy8） */
-export type DreamGroup = 'attach' | 'file' | 'viz' | 'link' | 'unsure' | 'recheck' | 'dup' | 'week' | 'alias' | 'entry'
+/** broken：一篇里指着库里没有的东西的链接（失效链接，只是提醒，main/dream-broken.ts） */
+export type DreamGroup = 'attach' | 'file' | 'viz' | 'link' | 'unsure' | 'recheck' | 'dup' | 'broken' | 'week' | 'alias' | 'entry'
 
 export interface DreamItem {
   id: string
@@ -754,6 +753,8 @@ export interface DreamItem {
   }
   /** 建议给这篇加别名（D1）：这几个写法在别的笔记里指的都是它 */
   alias?: { path: string; names: string[] }
+  /** 失效链接（broken 组）：这篇里每一处，第几行（1 起）、链接原样、指着的名字 */
+  broken?: { line: number; text: string; name: string }[]
   /** 建议建词条页（C1）：库里几篇提到它、还没有讲它的一篇；只是建议，没有提交，点了才建 */
   entry?: { name: string; count: number; notes: string[] }
   /** 老图挪进各篇自己的附件文件夹：每张从哪到哪、不挪的和原因、改了几处链接（预览标签按笔记分组列出来） */

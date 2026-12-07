@@ -12,7 +12,8 @@ const PLAN_MD = ['# 小论文计划', ...Array.from({ length: 40 }, (_, i) => `�
 const files = { [PLAN]: PLAN_MD, '课程/线代/第3讲 笔记.md': '# 第3讲 笔记\n\n## 定义\n线性：加起来再变和变了再加一样。\n', '收件箱/随手.md': '# 随手\n\n问问 AI。\n' }
 
 const chat = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
-const card = (page: Page) => page.getByRole('dialog', { name: '引用' })
+/** 点一下出的预览：和 ⌘ 悬停同一个浮窗（链接点开和悬停同一套预览，2026-11-26），最上面那层 */
+const card = (page: Page) => page.locator('.pk').last()
 const dialog = (page: Page) => page.getByRole('dialog', { name: '设置' })
 
 async function ask(page: Page) {
@@ -43,19 +44,19 @@ test('按名字认：读过的「小论文计划」认成链接、卡上写是�
     const colon = msg.locator('a.cite', { hasText: '课程/小论文计划.md:42-43' })
     await expect(colon).toHaveCount(1)
     await colon.click()
-    await expect(card(page).locator('.u')).toHaveText('课程 · 第42–43行')
+    await expect(card(page).locator('.pk-sub')).toHaveText('课程 · 第42–43行')
     await expect(card(page).getByTestId('cite-auto')).toHaveCount(0)
     await page.keyboard.press('Escape')
     // 书名号包着、这一轮没读过的：也认（为什么写的是书名号）
     const quoted = msg.locator('a.cite[data-auto="quoted"]', { hasText: '第3讲 笔记' })
     await expect(quoted).toHaveCount(1)
 
-    // 点一下：预览卡和 AI 写的链接一样，多一行小字「软件按名字认的」，按钮多一个「不是这篇」
+    // 点一下：预览和 AI 写的链接一样，头下面多一行小字「软件按名字认的」和「不是这篇」
     await named.click()
-    await expect(card(page).locator('.top b')).toHaveText('小论文计划')
+    await expect(card(page).locator('.pk-t')).toHaveText('小论文计划')
     await expect(card(page).getByTestId('cite-auto')).toHaveText('软件按名字认的：AI读过这篇')
     await expect(card(page).locator('.why button')).toHaveText('不是这篇')
-    await expect(card(page).locator('.acts button')).toHaveText(['打开 ⌘点', '新标签打开 ⇧⌘点', '拷贝'])
+    await expect(card(page).locator('.pk-head button')).toHaveText(['打开 ⌘点'])
     // ⌘点照样打开
     await page.keyboard.press('Escape')
     await named.click({ modifiers: ['Meta'] })

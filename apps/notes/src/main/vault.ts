@@ -253,7 +253,10 @@ export class Vault {
       if (away?.busy) continue
       // 撞名加了「 2」：开头的「# 名字」跟着写成新名字，标题和文件名对得上（第一行标题跟文件名走，title-follow.ts）。
       // 每次都从传进来的原文算：改写过一次再拿去比，第 3 篇起就认不出开头，标题停在「未命名 2」
-      const body = n > 1 && text.startsWith(`# ${name}\n`) ? `# ${title}\n` + text.slice(name.length + 3) : text
+      // 开头有属性（剪藏新建的那篇：来源、配对）：标题是属性下面那一行
+      const fm = /^---\n[\s\S]*?\n---\n/.exec(text)?.[0] ?? ''
+      const rest = text.slice(fm.length)
+      const body = n > 1 && rest.startsWith(`# ${name}\n`) ? `${fm}# ${title}\n` + rest.slice(name.length + 3) : text
       try {
         await atomicWrite(target, encodeNote(body, DEFAULT_META), { exclusive: true })
         const rel = this.rel(target)
@@ -415,12 +418,12 @@ export class Vault {
     return this.create(INBOX, first, `---\ncreated: ${localStamp(now)}\n${src}---\n${body}\n`)
   }
 
-  /** 网页剪的一段进收件箱（folder：这个网站选了文件夹时进它，写法一样）：引文加来源，来源网址写进 frontmatter */
-  async clip(text: string, url: string, title: string, now = new Date(), folder: string = INBOX): Promise<string> {
+  /** 网页右键链接「剪进收件箱」：引文加来源，来源网址写进 frontmatter */
+  async clip(text: string, url: string, title: string, now = new Date()): Promise<string> {
     const body = text.trim()
     if (!body) throw new Error('没有选中文字')
     const first = body.split('\n')[0]!.slice(0, 24)
-    return this.create(folder, first, `---\ncreated: ${localStamp(now)}\nsource: ${url}\n---\n${clipMarkdown(body, title, url)}\n`)
+    return this.create(INBOX, first, `---\ncreated: ${localStamp(now)}\nsource: ${url}\n---\n${clipMarkdown(body, title, url)}\n`)
   }
 
   /**

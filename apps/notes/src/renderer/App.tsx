@@ -66,7 +66,7 @@ import { isTodoNote, todoLabel } from '../shared/todo'
 import { isBookDigest } from '../shared/plugins/weread'
 import { Palette, type PaletteCommand } from './Palette'
 import { QuickOpen } from './search/QuickOpen'
-import { fileOpened, markRestored, refreshVaultFiles, requestReveal, treePicked, useTrashCount, useVaultFiles, vaultFiles } from './files/store'
+import { askFolderIn, fileOpened, folderAround, markRestored, refreshVaultFiles, requestReveal, treeFolderTarget, treePicked, useTrashCount, useVaultFiles, vaultFiles } from './files/store'
 import { MovePicker, noteMovedTo } from './files/move-pick'
 import { DRAG_ITEM, draggedItem } from './folder-home/drag-item'
 import { allFolders } from './ctx/move-menu'
@@ -102,14 +102,14 @@ import { fitPanels, loadSideW, RIGHT_MIN, SIDE_DEFAULT, SideSash } from './shell
 import { loadTabs, newId, retargetTabs, saveTabs, type Tab, tabsOutside } from './tabs'
 import { CLIP_PAGE_EVENT, hostOf, WebPanel, type WebDeskApi } from './WebPanel'
 import { WebNotes } from './web-notes/WebNotes'
-import { WhereHost } from './web-notes/Where'
-import { anchorOf, boxIntoConvo, CLIPPED, clipDestNow, dirLabel, inbox as clipCard, clipIntoOpen, ensureAsk, type NoticeAct, pickTarget, setDest, setWebNotesHost } from './web-notes/flow'
+import { ClipAskHost } from './web-notes/ClipAsk'
+import { anchorOf, boxIntoConvo, clipIntoOpen, clipPicked, clipSel, ensureAsk, type NoticeAct, setWebNotesHost } from './web-notes/flow'
 import { readSrc } from '../shared/ai-chats'
 import { convoFor } from './ai-web-stay'
 import { loadPages } from './ai-pages'
-import { type ChipDest, FullChip } from './web/FullChip'
+import { ClipChip } from './web/ClipChip'
 import { CARD, refreshWebNotes, setBridgeCenter, setBridgeOpen, setMarkHandler } from './web-notes/bridge'
-import { chosenFor, targetOf, useTargets } from './web-notes/target'
+import { pairedOf, useTargets } from './web-notes/target'
 import { parseFragment } from '../shared/web-link'
 import { openTranslateSettings } from './plugins/translate/shared'
 import type { PagePos } from '../shared/read-along'
@@ -138,10 +138,10 @@ import { onlyBase, type FolderEntry } from '../shared/folder-home'
 import { FolderHomeView } from './folder-home/FolderHomeView'
 import { FolderListPage } from './folder-home/FolderListPage'
 import { onOpenFolderHome, openFolderHome } from './folder-home/store'
-import { type AskFrom, setCenter, useSavedToast, videoHost } from './video/store'
+import { type AskFrom, setCenter, useSavedToast, videoHost, videoOfPage } from './video/store'
 import { useAskJobs } from './video/ask-pending'
 import { VideoToast } from './video/VideoToast'
-import { VIDEO_FOLDER, videoOf } from '../shared/video'
+import { VIDEO_FOLDER, videoAt } from '../shared/video'
 import { list, t as tNow, tv } from '../shared/i18n'
 import { useT } from './i18n'
 // 四条栏的骨架最后加载，盖过各组件自己的旧摆法
@@ -157,6 +157,10 @@ import { closeAiCol, onAiColOpen } from './base/ai-col'
 import { ipcOn } from './crash/ipc'
 import { usePhoneWants, type WantNotice } from './mobile-ai/phone-wants'
 import { NewEntry } from './shell/NewEntry'
+import { TabsList, type TabsListRow } from './shell/TabsList'
+import { RightBarMenu, type RightCell } from './shell/RightBar'
+import { arrangeRight, moveRight, type RightBar } from '../shared/right-bar'
+import { loadSeen, saveSeen, type Seen, staleTabs, touchSeen } from './tab-seen'
 import { createBase } from './base/base-block'
 import { DocBigView } from './PropsAttach'
 
@@ -414,10 +418,6 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   const centerFold = !!max && max.kind !== 'center'
   /** 中间要看得见（左栏点一篇、开生长图、看一眼）：右边一组占满着就回原样；中间自己占满不动 */
   const showCenter = () => setMax((m) => (m && m.kind !== 'center' ? null : m))
-  /** 网页占满时（task-05p2w 方向 A）：占满以后剪了几条（地址栏小牌上的数）；还原就清掉 */
-  const [fullCount, setFullCount] = useState(0)
-  /** 占满时在小牌里「换一篇…」选的那篇（这一阵剪进它，配对、选过的都不管） */
-  const [fullPick, setFullPick] = useState<string | null>(null)
   /** 左边图标栏选中的那一页，记在本机；默认「最近」 */
   const [leftView, setLeftViewState] = useState<SideView>(() => {
     try {
@@ -1090,11 +1090,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     const p = Sp.paneOf(split, t.id)
     const mine = tabs.filter((x) => Sp.paneOf(split, x.id) === p)
     const i = mine.findIndex((x) => x.id === t.id)
-    const drop = (gone: Tab[], keep: string) => {
-      leaveTabs(gone)
-      const ids = new Set(gone.map((x) => x.id))
-      setTabState((s) => ({ tabs: s.tabs.filter((x) => !ids.has(x.id)), active: ids.has(s.active ?? '') ? keep : s.active }))
-    }
+    const drop = (gone: Tab[], keep: string) => closeTabsByUser(gone, keep)
     const path = 'path' in t ? t.path : null
     return [
       { label: tNow('关闭'), accel: accelFor('close'), run: () => closeByUser(t.id) },
@@ -1243,6 +1239,28 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
           return { tabs: [...base.slice(0, i), back, ...base.slice(i)], active: back.id }
         })
       }),
+    )
+  }
+  /**
+   * 一次关好几个标签（标签右键「关闭其他 / 关闭右侧 / 关闭这一格」、「N 个标签」列表底下「关闭 3 天没看的」「关闭其他」）：
+   * 底栏一条「关掉了 N 个标签」带撤回，撤回时放回原来的位置（同 closeByUser 关一个）；keep 是关完以后在前面的
+   */
+  function closeTabsByUser(gone: Tab[], keep: string | null) {
+    if (!gone.length) return
+    const before = tabsNow.current.map((x) => x.id)
+    const left = leaveTabs(gone)
+    const ids = new Set(gone.map((x) => x.id))
+    setTabState((s) => ({ tabs: s.tabs.filter((x) => !ids.has(x.id)), active: ids.has(s.active ?? '') ? keep : s.active }))
+    noticeClosed(gone.length === 1 ? tNow('关掉了「{name}」', { name: tabName(gone[0]!) }) : tNow('已关闭 {n} 个标签', { n: gone.length }), () =>
+      void Promise.all(gone.map((t) => (left.get(t.id) ?? Promise.resolve(null)).then((now): Tab => (t.type === 'note' && now ? { ...t, path: now, fresh: false } : t)))).then((back) =>
+        setTabState((s) => {
+          const put = new Map<string, Tab>([...back.map((t) => [t.id, t] as const), ...s.tabs.map((t) => [t.id, t] as const)])
+          // 关完以后自己开的那个首页：撤回时换回来
+          if (s.tabs.length === 1 && s.tabs[0]!.id === autoHome.current) put.delete(s.tabs[0]!.id)
+          const tabs = [...before.filter((id) => put.has(id)), ...s.tabs.filter((t) => !before.includes(t.id) && put.has(t.id)).map((t) => t.id)].map((id) => put.get(id)!)
+          return { tabs, active: tabs.some((t) => t.id === s.active) ? s.active : (tabs[0]?.id ?? null) }
+        }),
+      ),
     )
   }
   /** 标签关完了（⌘W 关到最后一个、右键「关闭全部」、删了开着的那篇）：回到首页，不留一块空白（用户 2026-11-18 补的） */
@@ -1443,8 +1461,6 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
    */
   const tlistRef = useRef<HTMLDivElement>(null)
   const [tabFade, setTabFade] = useState({ left: false, right: false })
-  /** 标签放不下（要滚）：这时右端才有「N ⌄」 */
-  const [tabsOver, setTabsOver] = useState(false)
   /**
    * B 的动作带字时当前标签放不下（中间还宽于 640，可动作多：白板「属性 · 任务 / 白板 / 文档 · 80% · 收件箱」）：
    * 动作只留图标，位置让给标签（同中间窄于 640）。收着时先拿掉 .tight 量一下带字放不放得下，放得下才让字回来（同一帧里量，不闪）
@@ -1460,13 +1476,15 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     // 停在标签边上（方向 A）：滚到最右时左端也停在某个标签开头，差的那一段补在标签后面（.tlist[data-tail]::after）
     const boxes = tabBoxes(el)
     const center = el.closest('.frame-b .center')
-    if (onAt >= 0 && center) {
-      const fits = () => el.clientWidth + 0.5 >= boxes[onAt]!.width
+    if (center) {
+      // 标签开多了（2026-11-27 方案一的共同改法）：标签一放不下（要滚），或当前标签露不全，动作就只留图标，给标签腾地方
+      const last = boxes[boxes.length - 1]
+      const need = () => (!!last && last.left + last.width > el.clientWidth + 0.5) || (onAt >= 0 && el.clientWidth + 0.5 < boxes[onAt]!.width)
       let want = tight.current
-      if (!want) want = !fits()
+      if (!want) want = need()
       else {
         center.classList.remove('tight')
-        want = !fits()
+        want = need()
         center.classList.add('tight')
       }
       if (want !== tight.current) {
@@ -1487,12 +1505,6 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     }
     const e = tabEdges(el.scrollLeft, el.scrollWidth, el.clientWidth)
     setTabFade((f) => (f.left === e.left && f.right === e.right ? f : e))
-    // 右端「N ⌄」只在放不下时画：它自己也占地方，量的时候把它让出来的宽算回标签条
-    const last = boxes[boxes.length - 1]
-    const more = el.parentElement?.nextElementSibling
-    const room = el.clientWidth + (more instanceof HTMLElement && more.dataset.testid === 'tab-more' ? more.offsetWidth + (parseFloat(getComputedStyle(more).marginLeft) || 0) + (parseFloat(getComputedStyle(more).marginRight) || 0) : 0)
-    const over = !!last && last.left + last.width > room + 0.5
-    setTabsOver((o) => (o === over ? o : over))
   }, [])
   useLayoutEffect(syncTabs, [shown, settingsFront, tabs, syncTabs])
   /**
@@ -1554,6 +1566,21 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   }, [syncTabs, snapTabs])
   /** 标签条右端「12 ⌄」：列出开着的全部标签 */
   const [tabsMenu, setTabsMenu] = useState<HTMLElement | null>(null)
+  /** 右键右侧图标栏出的「右侧图标栏」勾选菜单：右键点着的那一格、贴着哪一格弹 */
+  const [rbMenu, setRbMenu] = useState<{ at: string | null; anchor: HTMLElement } | null>(null)
+  /** 「N 个标签」那颗（⇧⌘A 从它弹列表） */
+  const tabMoreRef = useRef<HTMLButtonElement>(null)
+  /** 每个标签上次在前面的时间（tab-seen.ts）：换标签时换到的和刚才那个记成现在 */
+  const [tabSeen, setTabSeen] = useState<Seen>(() => loadSeen(vault.path))
+  const lastShown = useRef<string | null>(null)
+  useEffect(() => {
+    setTabSeen((s) => {
+      const next = touchSeen(s, tabs, [shown, lastShown.current], Date.now())
+      saveSeen(vault.path, next)
+      return next
+    })
+    lastShown.current = shown
+  }, [tabs, shown, vault.path])
   /** 中间窄于 640 时 B 的标签条右端动作只留图标，把位置让给标签 */
   const centerRef = useRef<HTMLElement>(null)
   const [centerNarrow, setCenterNarrow] = useState(false)
@@ -1638,7 +1665,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   /** 网页的笔记（task-6cxtc）：配好对、选过记到哪篇的那一篇（中间没开 PDF、HTML 时），右栏「笔记」标签列那篇里来自这个网页的几条 */
   useTargets()
   const webCenter = activeTab?.type === 'note' && activeMode !== 'board' && !centerFold ? activeTab.path : null
-  const webNotePath = !readingDoc && rightWeb && /^https?:/i.test(rightWeb) ? targetOf(rightWeb, webCenter, (p) => notes.some((n) => n.path === p)) : null
+  const webNotePath = !readingDoc && rightWeb && /^https?:/i.test(rightWeb) ? pairedOf(rightWeb, webCenter, (p) => notes.some((n) => n.path === p)) : null
   /** 这一页有边读边记的笔记（PDF、HTML；右栏网页配好对时是那篇里来自这个网页的几条） */
   const notesOk = (!!readingPdf && !Reading.isWebSrc(readingPdf)) || !!webNotePath
   /** 网页上点了小标、底栏「在笔记里看」：笔记标签翻到那一条（头一行的原文） */
@@ -1667,11 +1694,6 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   const centerOff = maxNow?.kind === 'group'
   /** 网页那一组占满、网页在前面（以前的「网页占满」）：剪的照样记进中间那篇，地址栏挂「记进」小牌 */
   const folded = centerOff && Dk.findView(dockShown, 'web')?.group.id === maxNow.id && vis('web')
-  useEffect(() => {
-    if (folded) return
-    setFullCount(0)
-    setFullPick(null)
-  }, [folded])
   /** 网页看得见（右栏一组、浮窗都算）：网页 ⋯ 里有「占满 / 还原」 */
   const webGroup = vis('web') ? (Dk.findView(dockShown, 'web')?.group.id ?? null) : null
   /** 当前这栏（⌃⌘\ 占满它）：右边一组、浮窗是它自己；中间、左栏是中间正在用的那一格 */
@@ -1722,14 +1744,6 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     if (webInColWas.current && !webInCol) showCenter()
     webInColWas.current = webInCol
   }, [webInCol])
-  // 占满以后剪了几条（地址栏小牌上的数）
-  const foldedRef = useRef(folded)
-  foldedRef.current = folded
-  useEffect(() => {
-    const on = () => foldedRef.current && setFullCount((n) => n + 1)
-    window.addEventListener(CLIPPED, on)
-    return () => window.removeEventListener(CLIPPED, on)
-  }, [])
   /** AI 标签开着（在别的标签后面也算） */
   const aiOpen = Dk.isOpen(dockShown, 'ai')
   /** AI 看得见 */
@@ -2204,8 +2218,9 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
 
   const pluginCommands = usePluginCommands()
   const cardCommands = useCardCommands({ pdf: lastPdf, folder: activeTab?.type === 'folder' ? activeTab.folder : null, openNotes: (pdf) => app().openWithNote(pdf), openSettings: () => openSettingsAt('ankiAll') })
-  /** 新建文件夹（⌘K、它的快捷键）：左栏换到「文件」，目录树画出来以后在树里原地新建（树登记了 new-folder） */
-  function newFolderInTree() {
+  /** 新建文件夹（⌘K、它的快捷键、标题栏「+ 新建」菜单）：左栏换到「文件」，目录树画出来以后在树里原地新建（树登记了 new-folder）；folder 给了就建在那里 */
+  function newFolderInTree(folder?: string) {
+    askFolderIn(folder ?? null)
     openLeft('files')
     const tryIt = (n: number) => void (!runLocal('new-folder') && n > 0 && requestAnimationFrame(() => tryIt(n - 1)))
     requestAnimationFrame(() => tryIt(20))
@@ -2290,6 +2305,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     C('close', 'close', () => closeHereRef.current()),
     ...(activeTab && canRenameTab(activeTab) ? [C('rename', 'edit', () => setRenaming(activeTab.id))] : []),
     C('new-folder', 'new-folder', () => newFolderInTree()),
+    C('tab-list', 'list-flat', () => tabMoreRef.current && setTabsMenu(tabMoreRef.current)),
     ...(activeTab?.type === 'note' ? [C('toggle-view', 'layout', () => void runLocal('toggle-view'))] : []),
     // 导图白板开着时（task-wuv05）：收起到第一层、全部展开（NoteTab 登记的跑法，mindmap/LayoutMenu.tsx）
     ...(activeNote && notes.find((n) => n.path === activeNote)?.board?.nodes !== undefined ? [C('mm-fold-all', 'collapse-all', () => void runLocal('mm-fold-all')), C('mm-unfold-all', 'expand-all', () => void runLocal('mm-unfold-all')), C('mm-export', 'export', () => void runLocal('mm-export'))] : []),
@@ -2561,7 +2577,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   function toggleAi() {
     if (aiShown) return closeView('ai')
     // 右栏开着视频、还没在问它：AI 问的是这个视频（和读 PDF 一样，CN-84）
-    if (!readingPdf && Dk.isOpen(dock, 'web') && videoOf(rightWeb ?? '')) return askInRight()
+    if (!readingPdf && Dk.isOpen(dock, 'web') && videoOfPage(rightWeb)) return askInRight()
     if (readingPdf) Reading.wantAiFocus()
     openAi()
   }
@@ -2571,7 +2587,8 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   function askInRight(from?: AskFrom) {
     const cur = rightWeb ?? ''
     // 「接着问」：右栏开着的就是这个视频就接着用它；不是（或右栏没开网页）先把视频开到那一秒
-    const same = !!from && videoOf(cur)?.key === videoOf(from.url)?.key
+    const now = videoOfPage(cur)
+    const same = !!from && !!now && now.key === videoAt(from.url)?.key
     const u = from && !same ? from.url : cur
     if (!/^https?:/i.test(u)) return openAi()
     // 同一个视频：跳回那一秒停住，看着那一帧追问
@@ -2627,6 +2644,14 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     if (t.type === 'note' && isDigestTab(t.path)) return <Codicon name="quote" size={15} />
     return <Codicon name={TAB_ICON[t.type]} size={15} />
   }
+  /** 「N 个标签」列表的行：笔记、PDF、HTML 按所在文件夹分组，文件夹首页、文件夹列表归那个文件夹，别的（首页、网页、设置…）不分组 */
+  const tabRows: TabsListRow[] = [
+    ...tabs.map((x): TabsListRow => {
+      const folder = x.type === 'folder' || x.type === 'flist' ? x.folder : 'path' in x ? folderOfPath(x.path) : null
+      return { id: x.id, name: tabName(x), folder, folderName: folder === null ? '' : folderLabel(folder), icon: tabIcon(x), closable: !(tabs.length === 1 && x.type === 'home') }
+    }),
+    ...(settingsTab ? [{ id: SETTINGS_ROW, name: tNow('设置'), folder: null, folderName: '', icon: <Codicon name="settings-gear" size={15} />, closable: true }] : []),
+  ]
   // AI 动手时要的：现在看的是什么、编辑器、打开右栏网页
   const aiState = {
     tab: activeTab,
@@ -2674,7 +2699,8 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
         refreshNotes()
         refreshGit()
       },
-      open: (p) => openNote(p),
+      // 视频记下这一刻新建的那篇（和视频站配了对）：打开它，右栏视频不跟着跳到网站首页
+      open: (p) => openNote(p, false, true),
       rename: async (p, name) => {
         if (activeTab?.type === 'note' && activeTab.path === p) await noteRenamers.get(activeTab.id)?.(name)
       },
@@ -2709,16 +2735,25 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     }
     requestAnimationFrame(look)
   }
+  /** 撤回剪藏时删掉这次新建的那篇：开着的标签关掉，进「最近删掉的」（同删一篇，没有图不问） */
+  const trashClip = async (path: string) => {
+    await NoteDoc.saveAll()
+    setTabState((s) => {
+      const tabs = s.tabs.filter((t) => !(t.type === 'note' && t.path === path))
+      return { tabs, active: tabs.some((t) => t.id === s.active) ? s.active : (tabs[tabs.length - 1]?.id ?? null) }
+    })
+    await window.cnAttach.trashNote(path, false)
+    refreshNotes()
+    refreshGit()
+  }
   setWebNotesHost({
     center: webCenterNow,
     readingDoc: () => readingDoc,
     notes: () => notes.flatMap((n) => (/\.md$/i.test(n.path) ? [n.path] : [])),
-    clipToInbox: async (c, folder) => {
-      await window.cn.clipToInbox(folder === undefined ? c : { ...c, folder })
-      setNotice(folder === undefined ? '剪成卡片，放进收件箱了' : tNow('剪成卡片，放进「{dir}」了', { dir: dirLabel(folder) }))
-      refreshNotes()
-      refreshGit()
-    },
+    files: () => notes.map((n) => ({ path: n.path, mtimeMs: n.mtimeMs })),
+    centerEmpty: () => !folded && (!activeTab || activeTab.type === 'home'),
+    open: (path) => openNote(path, false, true),
+    trash: trashClip,
     askIn: (src) => {
       if (Reading.isWebSrc(src)) setWebAsk(src)
       openAi()
@@ -2735,7 +2770,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       refreshNotes()
       refreshGit()
     },
-    full: () => (folded ? { note: foldNote, pick: fullPick } : null),
+    full: () => (folded ? { note: foldNote } : null),
     showWeb: () => {
       setWebAsk(null)
       openView('web')
@@ -2764,55 +2799,16 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     const line = ids[0]!.slice(0, ids[0]!.lastIndexOf('\n'))
     setWebNoteFocus((f) => ({ line, seq: (f?.seq ?? 0) + 1 }))
   })
-  // 地址栏的剪藏去处小牌（task-05p2w 方向 A 的「记进《这篇》」；剪藏去处 2026-11-25 推荐甲：一直挂着）：如实写 flow.ts 的 clipDestNow
-  // （剪藏去处规则：配对的那篇 / 选的文件夹 / 收件箱，中间开着什么都一样）
+  // 地址栏的剪藏小牌（剪藏去处重新设计）：这个网站配对的那篇（flow.ts 的 targetNow：几篇都配了时中间开着的优先，占满时看不见的那篇也算）
   const fullUrl = rightWeb && /^https?:/i.test(rightWeb) ? rightWeb : null
   const haveNote = (p: string) => notes.some((n) => n.path === p)
-  /** 中间开着、能写的那篇（同 webCenterNow，但只看状态：编辑器刚挂上时 activeDoc 还没到，小牌要跟着这次渲染写对） */
-  const chipCenter = !folded && webCenter && !(activeDoc.current?.path === webCenter && activeDoc.current.readOnly) ? webCenter : null
-  const chipDest: ChipDest | null = (() => {
-    if (!fullUrl) return null
-    const d = clipDestNow(fullUrl)
-    if (d === 'inbox') return { kind: 'inbox' }
-    if (typeof d === 'object') return { kind: 'dir', path: d.dir }
-    return { kind: 'doc', path: d }
-  })()
-  /** 小牌菜单第一项那篇：现在记进的那篇；不然配好对、选过的、中间开着的那篇 */
-  const chipDoc = chipDest?.kind === 'doc' ? chipDest.path : fullUrl ? (fullPick ?? targetOf(fullUrl, folded ? foldNote : chipCenter, haveNote) ?? (folded ? foldNote : chipCenter) ?? [chosenFor(fullUrl), ...notesOfUrl(fullUrl)].find((p): p is string => !!p && haveNote(p)) ?? null) : null
-  /** 中间开着的文件夹首页（小牌菜单「放进这个文件夹」） */
-  const homeFolder = activeTab?.type === 'folder' ? activeTab.folder : null
-  const [chipDir, setChipDir] = useState<HTMLElement | null>(null)
-  const chipAt = (r: DOMRect) => ({ left: r.left, top: r.top, bottom: r.bottom, right: r.right })
-  const fullChip = chipDest && fullUrl && (
-    <>
-      <FullChip
-        dest={chipDest}
-        doc={chipDoc}
-        paired={!!chipDoc && notesOfUrl(fullUrl).includes(chipDoc)}
-        count={fullCount}
-        wide={folded}
-        center={chipCenter}
-        here={homeFolder}
-        dirName={dirLabel}
-        onDoc={(p) => {
-          if (folded) setFullPick(p)
-          void setDest(fullUrl, { kind: 'doc', path: p }).catch((e: unknown) => setNotice(String((e as Error).message ?? e)))
-        }}
-        onPick={(r) => {
-          void pickTarget(fullUrl, chipAt(r)).then((w) => {
-            if (w?.kind === 'doc' && folded) setFullPick(w.path)
-          })
-        }}
-        onInbox={() => void setDest(fullUrl, { kind: 'inbox' })}
-        onHere={(f) => void setDest(fullUrl, { kind: 'dir', path: f })}
-        onDir={(el) => setChipDir(el)}
-      />
-      {chipDir && <MovePicker paths={[]} head={tNow('这个网站剪的放进哪个文件夹…')} dirs={[]} anchor={chipDir} allowNew onPick={(f) => void setDest(fullUrl, { kind: 'dir', path: f })} onClose={() => setChipDir(null)} />}
-    </>
+  const chipNote = fullUrl ? pairedOf(fullUrl, folded ? foldNote : webCenter, haveNote) : null
+  const fullChip = fullUrl && (
+    <ClipChip url={fullUrl} title={rightPage()?.url === fullUrl ? rightPage()!.title : ''} note={chipNote} />
   )
   // 中间换了一篇、配对变了、笔记列表变了：网页上的剪藏提示、记号重发
   const pairsSig = [...usePairs()].join('\n')
-  useEffect(() => refreshWebNotes(), [webCenter, activeNote, pairsSig, notes, folded, foldNote, fullPick])
+  useEffect(() => refreshWebNotes(), [webCenter, activeNote, pairsSig, notes, folded, foldNote])
 
   // 右键菜单要用的整个软件的动作（ctx/actions.ts）：每次渲染都换成最新的
   const openWide = (url: string, title?: string) => open((t) => t.type === 'web' && t.url === url, () => ({ id: newId(), type: 'web', url, title }))
@@ -2916,12 +2912,17 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
         // 右键「剪进文档」：用户点明了，进中间开着的这篇光标处（剪藏去处规则里「用户明确点的」那一种，不看这个网站的去处）
         return clipIntoOpen(c)
       }
-      // 右键选字「剪成卡片」：和 ⌘S 进收件箱同一条路（web-notes/flow.ts 的 inbox），卡片一字不差
-      if (to === 'card') return clipCard(c)
-      await window.cn.clipToInbox(c)
-      setNotice(tNow('剪成卡片，放进收件箱了'))
+      // 右键选字「剪藏到《配对那篇》」：同 ⌘S（还没配对先问）；「剪藏到…」：弹选择框（剪藏去处重新设计第 8 节第 4 行）
+      if (to === 'paired') return void (await clipSel(c, null))
+      if (to === 'pick') return void (await clipPicked(c))
+      // 链接右键「剪进收件箱」：底栏同别的剪法（设计复审）：「已剪进收件箱」带「查看」「撤回」
+      const path = await window.cn.clipToInbox(c)
       refreshNotes()
       refreshGit()
+      webSay(tNow('已剪进收件箱'), {
+        act: { label: tNow('查看'), icon: 'eye', run: () => openNote(path, false, true) },
+        undo: () => void trashClip(path).then(() => setNotice(tNow('已撤回')), (e: unknown) => setNotice(errText(e))),
+      })
     },
     openWebAt,
     refresh: () => (refreshNotes(), refreshGit()),
@@ -3301,6 +3302,19 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     },
     { id: 'history', label: t('历史'), icon: 'history' as const, on: vis('history'), onClick: () => toggleView('history'), key: keyFor('history') ?? undefined },
   ]
+  // 右侧图标栏显示哪几格、什么顺序（2026-11-27「右图标栏」方案二：右键就地改、按住拖；设置 › 外观里同一张表）。「笔记」一直在最上面，能藏不能排
+  const rbCfg = settings.appearance.rightBar
+  const setRb = (rightBar: RightBar) => void setSettings({ appearance: { rightBar } })
+  const rbAll = arrangeRight(rightItems, rbCfg)
+  const rbShown = rbAll
+    .filter((it) => !rbCfg.hidden.includes(it.id))
+    .map((it): BarItem => ({ ...it, drag: { key: it.id, onDrop: (from, before) => setRb(moveRight(rbCfg, rbAll.map((x) => x.id), from, before)) } }))
+  const rbGroups = [readingItems.filter((it) => !rbCfg.hidden.includes(it.id)), rbShown].filter((g) => g.length > 0)
+  /** 菜单、设置里那张表的每一格：短名字和平时淡着时什么时候能用 */
+  const rightCells: RightCell[] = [
+    { id: 'notes', name: tNow('笔记'), icon: 'note', note: tNow('读 PDF · 配对网页'), fixed: true },
+    ...rightItems.map((it): RightCell => ({ id: it.id, name: RIGHT_NAME[it.id] ? tNow(RIGHT_NAME[it.id]!) : it.label, icon: it.icon, glyph: it.glyph, note: RIGHT_NOTE[it.id] ? tNow(RIGHT_NOTE[it.id]!) : pluginEntries.some((x) => x.id === it.id) ? tNow('插件') : undefined })),
+  ]
   // AI 的入口一直在（D 组方向 A）：B 是右图标栏最下面的圆钮（窗口右下角），A 是底栏最右一项；画正在用的那家的标志（CN-127），AI 开着时多一圈强调色
   /** 占满时顶上那条提示写的名字：中间写那一篇（那一格前面的标签），右边一组写前面那个标签 */
   const maxGroup = maxNow?.kind === 'group' ? Dk.findGroup(dockShown, maxNow.id)?.group : null
@@ -3357,7 +3371,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       />
       {maxNow && <MaxHint name={maxName} onRestore={() => setMax(null)} />}
       <Tooltips />
-      <WhereHost />
+      <ClipAskHost />
       <PaneMark pane={livePane} />
       <TitleBar
         leftOpen={!sidebarHidden}
@@ -3372,7 +3386,17 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
         onForward={() => navTo(1)}
         onHome={openHome}
         onSearch={() => (setQuickOpen(false), setPaletteOpen(true))}
-        newEntry={<NewEntry where={() => newNoteWhere.current()} newNote={(f) => void newNote(f)} newBoard={(f) => void newBoard(f)} newBase={(f) => void newNote(f, 'base')} />}
+        newEntry={
+          <NewEntry
+            where={() => newNoteWhere.current()}
+            newNote={(f) => void newNote(f)}
+            newBoard={(f) => void newBoard(f)}
+            newBase={(f) => void newNote(f, 'base')}
+            // 树没画着（左栏在别的格、收着）时照同一个规矩算：树一打开点过的就清了，剩开着的东西所在的文件夹、最外层
+            folderWhere={() => treeFolderTarget() ?? folderAround(activePath, (p) => vaultFiles().some((f) => f.kind === 'dir' && f.path === p)) ?? ''}
+            newFolder={(f) => newFolderInTree(f)}
+          />
+        }
       />
       {/* 文档里一行待办点「看详情」弹的那张小卡（task-kzr3n，todo/doc-dates.ts） */}
       <TodoPop owner={DOC_OWNER} />
@@ -3591,45 +3615,33 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
             </button>
           )}
           </div>
-          {p === 0 && (tabsOver || tabsMenu) && <button className={'tmore' + (tabsMenu ? ' open' : '')} aria-label={t('开着的标签')} aria-expanded={!!tabsMenu} data-tip={t('开着的标签')} data-side="below" data-testid="tab-more" onClick={(e) => setTabsMenu(tabsMenu ? null : e.currentTarget)}>
-            <Codicon name="list-flat" size={13} />
-            <span className="num">{`${tabs.length + (settingsTab ? 1 : 0)}`}</span>
-            <Codicon name="chevron-down" size={11} />
-          </button>}
+          {/* 标签后面至少留 28 的空处，按住拖整栏、双击占满；剩下的不够就先横着滚（「N 个标签」一直在以后，窄处标签一滚就没有空处可按了） */}
+          {p === 0 && <div className="tgrab" data-testid="tab-grab" onPointerDown={startCenterColDrag} onDoubleClick={(e) => e.target === e.currentTarget && toggleMax({ kind: 'center', pane: p })} />}
+          {/* 「N 个标签 ⌄」一直在（2026-11-27 用户选「标签开多了」方案一）：点开能搜的列表（shell/TabsList.tsx），⇧⌘A 也开；
+              中间挤到最窄（.tiny，窄于 440）时只写个数，让当前标签和那段空处都放得下 */}
+          {p === 0 && (
+            <button ref={tabMoreRef} className={'tmore' + (tabsMenu ? ' open' : '')} aria-label={t('打开的标签')} aria-expanded={!!tabsMenu} data-tip={t('打开的标签')} data-key={keyFor('tab-list') ?? undefined} data-side="below" data-testid="tab-more" onClick={(e) => setTabsMenu(tabsMenu ? null : e.currentTarget)}>
+              <Codicon name="list-flat" size={13} />
+              <span>{centerTiny ? tabs.length + (settingsTab ? 1 : 0) : t('{n} 个标签', { n: tabs.length + (settingsTab ? 1 : 0) })}</span>
+              <Codicon name="chevron-down" size={11} />
+            </button>
+          )}
           {p === 0 && tabsMenu && (
-            <Popover anchor={tabsMenu} label={t('开着的标签')} className="pop12 tabs-pop" align="end" onClose={() => setTabsMenu(null)}>
-              <div className="mh">{t('开着的{n}个标签', { n: tabs.length + (settingsTab ? 1 : 0) })}</div>
-              <div className="tl-rows" role="menu" aria-label={t('开着的标签')}>
-                {tabs.map((t) => (
-                  <div
-                    key={t.id}
-                    className={'tl-row' + (t.id === shown ? ' on' : '')}
-                    role="menuitemradio"
-                    aria-checked={t.id === shown}
-                    onClick={() => (setTabs((x) => x, t.id), setSettingsFront(false), setTabsMenu(null))}
-                  >
-                    <span className="ck">{t.id === shown && <Codicon name="check" size={12} />}</span>
-                    {tabIcon(t)}
-                    <span className="truncate">{tabName(t)}</span>
-                    {!(tabs.length === 1 && t.type === 'home') && (
-                      <button className="x" aria-label={tNow('关闭「{name}」', { name: tabName(t) })} onClick={(e) => (e.stopPropagation(), closeByUser(t.id))}>
-                        <Codicon name="close" size={11} />
-                      </button>
-                    )}
-                  </div>
-                ))}
-                {settingsTab && (
-                  <div className={'tl-row' + (settingsFront ? ' on' : '')} role="menuitemradio" aria-checked={settingsFront} onClick={() => (setSettingsFront(true), setTabsMenu(null))}>
-                    <span className="ck">{settingsFront && <Codicon name="check" size={12} />}</span>
-                    <Codicon name="settings-gear" size={13} />
-                    <span className="truncate">{t('设置')}</span>
-                    <button className="x" aria-label={t('关闭「设置」')} onClick={(e) => (e.stopPropagation(), setSettingsPage(null))}>
-                      <Codicon name="close" size={11} />
-                    </button>
-                  </div>
-                )}
-              </div>
-            </Popover>
+            <TabsList
+              anchor={tabsMenu}
+              rows={tabRows}
+              current={settingsTab && settingsFront ? SETTINGS_ROW : shown}
+              seen={tabSeen}
+              stale={staleTabs(tabs, tabSeen, shown, Date.now()).filter((x) => !(tabs.length === 1 && x.type === 'home')).map((x) => x.id)}
+              onPick={(id) => (id === SETTINGS_ROW ? setSettingsFront(true) : (setTabs((x) => x, id), setSettingsFront(false)), setTabsMenu(null))}
+              onCloseOne={(id) => (id === SETTINGS_ROW ? setSettingsPage(null) : closeByUser(id))}
+              onCloseMany={(ids) => {
+                if (ids.includes(SETTINGS_ROW)) setSettingsPage(null)
+                closeTabsByUser(tabs.filter((x) => ids.includes(x.id)), shown)
+                setTabsMenu(null)
+              }}
+              onClose={() => setTabsMenu(null)}
+            />
           )}
           {p === 0 ? <div className="acts" id="tab-acts" data-testid="tab-acts" ref={setActsEl} /> : <div className="acts" data-testid="tab-acts-2" ref={setActs2El} />}
           <MaxButton on={maxNow?.kind === 'center'} name={!split ? tNow('中间这栏') : split.dir === 'row' ? (p === 0 ? tNow('左边这格') : tNow('右边这格')) : p === 0 ? tNow('上面这格') : tNow('下面这格')} tid={`max-center-${p}`} size={16} onClick={() => toggleMax({ kind: 'center', pane: p })} />
@@ -3653,6 +3665,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
             settings={settings}
             systemDark={systemDark}
             onChange={setSettings}
+            rightCells={rightCells}
             vault={vault}
             onSwitchVault={() => void switchVault()}
             onSync={sync}
@@ -4104,7 +4117,8 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
         </PanelGuard>
       </div>
 
-      <ActivityBar side="right" label={t('右栏')} groups={[readingItems, rightItems]} bottom={frame === 'b' ? aiCorner : undefined} />
+      <ActivityBar side="right" label={t('右栏')} groups={rbGroups} bottom={frame === 'b' ? aiCorner : undefined} onMenu={(at, anchor) => setRbMenu({ at, anchor })} menuOn={rbMenu?.at ?? null} />
+      {rbMenu && <RightBarMenu anchor={rbMenu.anchor} cells={rightCells} cfg={rbCfg} at={rbMenu.at} onChange={setRb} onClose={() => setRbMenu(null)} />}
 
       {settingsPage && !settingsTab && (
         <Settings
@@ -4113,6 +4127,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
           settings={settings}
           systemDark={systemDark}
           onChange={setSettings}
+          rightCells={rightCells}
           vault={vault}
           onSwitchVault={() => void switchVault()}
           onSync={sync}
@@ -4261,6 +4276,13 @@ function PaneMark({ pane }: { pane: Pane }) {
 }
 
 /** 标签上写的名字 */
+/** 右侧图标栏各格在菜单、设置里的短名字（图标栏上的悬停提示在淡着时会长一点）和淡着时什么时候能用 */
+const RIGHT_NAME: Record<string, string> = { outline: '大纲', related: '相关', web: '网页', record: '记录', auto: '自动化', history: '历史' }
+const RIGHT_NOTE: Record<string, string> = { record: '数据库记录', auto: '数据库块' }
+
+/** 「N 个标签」列表里「设置」那一行（设置不是一个 Tab，A 风格里是一个标签） */
+const SETTINGS_ROW = '__settings'
+
 function tabName(t: Tab): string {
   switch (t.type) {
     case 'note':

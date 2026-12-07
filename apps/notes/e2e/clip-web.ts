@@ -1,4 +1,4 @@
-/** 网页剪藏的测试共用（clip-inbox-same 和它的截图）：右栏网页里执行、按键、真拖选一段、小条「⋯ › 剪到哪篇…」、收件箱里的卡片、⌘ 点编辑器里的字 */
+/** 网页剪藏的测试共用（clip-inbox-same、clip-redesign 和它们的截图）：右栏网页里执行、按键、真拖选一段、小条「⋯ › 剪藏到…」、收件箱里的文件、⌘ 点编辑器里的字 */
 import { expect, type Page } from '@playwright/test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -62,11 +62,11 @@ export async function barPoint(page: Page, code: string) {
   return { x: w.x + p.x, y: w.y + p.y }
 }
 
-/** 小条「⋯」打开，读出菜单里「剪到哪篇…」那一项右边写的，再点它 */
+/** 小条「⋯」打开，读出菜单里「剪藏到…」那一项右边写的（配对的那篇），再点它 */
 export async function openPickTarget(page: Page): Promise<string> {
   const more = await barPoint(page, `${SR}.querySelector('button[data-k="__more"]')`)
   await page.mouse.click(more.x, more.y)
-  // 机器忙时 ⋯ 的菜单晚一点才摆好：等「剪到哪篇…」那一项有了位置再点（不然点在 0,0 上什么都没发生）
+  // 机器忙时 ⋯ 的菜单晚一点才摆好：等「剪藏到…」那一项有了位置再点（不然点在 0,0 上什么都没发生）
   await expect.poll(() => guest<number>(page, `${SR}.querySelector('.menu button[data-k="__target"]').getBoundingClientRect().width`)).toBeGreaterThan(0)
   const right = await guest<string>(page, `${SR}.querySelector('.menu button[data-k="__target"]').textContent.trim()`)
   const tgt = await barPoint(page, `${SR}.querySelector('.menu button[data-k="__target"]')`)

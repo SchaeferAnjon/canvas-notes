@@ -1,4 +1,5 @@
 import { GLASS_DEFAULT, normalizeGlass } from '@cn/design/glass'
+import { DEFAULT_RIGHT_BAR, normalizeRightBar, type RightBar } from './right-bar'
 import { type ArchiveDays, DEFAULT_ARCHIVE_DAYS, isArchiveDays } from './sidebar'
 import { type Lang, tIn, uiLang } from './i18n'
 import { DEFAULT_DREAM, type DreamPatch, type DreamSettings, normalizeDream } from './dream-settings'
@@ -122,6 +123,8 @@ export interface Appearance {
   wallSpeed: WallSpeed
   /** 面板透明度：有窗口背景时半透明面板透多少，0 实、50 主题默认、100 最透（@cn/design/glass；2026-11-24 前存在 glass 里，是另一种数） */
   glassLevel: number
+  /** 右侧图标栏显示哪几格、什么顺序（shared/right-bar.ts，2026-11-27「右图标栏」方案二）：这台电脑的设置，不进库 */
+  rightBar: RightBar
 }
 
 export interface AppSettings {
@@ -188,6 +191,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     wallMove: WALL_MOVE_DEFAULT,
     wallSpeed: 'slow',
     glassLevel: GLASS_DEFAULT,
+    rightBar: DEFAULT_RIGHT_BAR,
   },
   autoCommitMinutes: 10,
   archiveDays: DEFAULT_ARCHIVE_DAYS,
@@ -238,6 +242,7 @@ export function normalizeSettings(raw: unknown, user: readonly SkinInfo[] = []):
       wallMove: typeof a.wallMove === 'boolean' ? a.wallMove : d.wallMove,
       wallSpeed: WALL_SPEEDS.includes(a.wallSpeed as WallSpeed) ? (a.wallSpeed as WallSpeed) : d.wallSpeed,
       glassLevel: normalizeGlass(a.glassLevel, a.glass),
+      rightBar: normalizeRightBar(a.rightBar),
     },
     autoCommitMinutes: Number.isFinite(mins) && mins >= 0 && mins <= 24 * 60 ? Math.round(mins) : DEFAULT_SETTINGS.autoCommitMinutes,
     archiveDays: isArchiveDays(r.archiveDays) ? r.archiveDays : DEFAULT_SETTINGS.archiveDays,
@@ -261,7 +266,7 @@ export function panelsGlass(a: Pick<Appearance, 'frame' | 'winBg'>): boolean {
 }
 
 /** 现在该用哪套：跟系统时看系统是不是深色 */
-export function activeSkin(a: Appearance, systemDark: boolean): SkinId {
+export function activeSkin(a: Pick<Appearance, 'followSystem' | 'day' | 'night' | 'skin'>, systemDark: boolean): SkinId {
   if (!a.followSystem) return a.skin
   return systemDark ? a.night : a.day
 }

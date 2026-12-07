@@ -1040,6 +1040,52 @@
   display: block;
   color: var(--t3);
 }
+/* 列表里失效链接那条的第二行：名字先省略，「 · 5」一直露着 */
+.di .tx .bsub {
+  display: flex;
+}
+.di .tx .bsub .nm {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.di .tx .bsub .n {
+  flex: none;
+  overflow: visible;
+  white-space: pre;
+}
+/* 失效链接那条展开：每一处两行字，不套底、不带图标，行和行之间空 8 */
+.dd .dbroken {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 6px 0 8px;
+}
+.dd .dbroken .bl {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.dd .dbroken .lk {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--t1);
+}
+.dd .dbroken .ln {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--t2);
+}
+/* 失效链接那条：列不下的几处一行（同上面「等 N 篇」） */
+.dd .dmore {
+  display: block;
+  margin: 2px 0 6px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--t3);
+}
 .dd .derr {
   margin: 6px 0 0;
   font-size: 12px;

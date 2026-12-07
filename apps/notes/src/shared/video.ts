@@ -90,10 +90,36 @@ function bili(u: URL): VideoRef | null {
   return { site: 'bilibili', id: bv, ...(p > 1 ? { p } : {}), key: `bilibili:${bv}${p > 1 ? `:${p}` : ''}` }
 }
 
-/** 视频页的网址里带的时间（t=222、t=3m42s、t=222s） */
+/**
+ * 认视频的几种说法（2026-11-28 统一，以前处处只看网址认，一般网站的视频到处认不出）：
+ * - videoOf：只看网址，只认 YouTube、B 站（光秃秃的链接、配对规矩、网页导航用）；
+ * - videoAt：已经知道是视频的网址（问框、带时间的那一问、笔记属性「视频: 网址」、字幕全文那篇的 source、右栏认出视频的网页）；
+ * - videoOfBlock：笔记里一块视频的链接，块头写着 video=<站>:<号>；
+ * - 右栏的网页是不是视频页：界面 video/store.ts 的 videoOfPage、主进程 video/index.ts 的 videoOfOpen（YouTube、B 站看网址，别的网站要网页里认出了视频）。
+ * 别的网站（site 是 web）的视频都按网页地址（去掉 # 后面的）算编号（webVideoRef），和视频条认的是同一个
+ */
+export function videoAt(url: string | null | undefined): VideoRef | null {
+  const ref = videoOf(url)
+  if (ref || !url || !/^https?:\/\//i.test(url)) return ref
+  try {
+    return webVideoRef(url)
+  } catch {
+    // 网址写坏了：不是视频
+    return null
+  }
+}
+
+/** 笔记里一块视频的链接是哪个视频：YouTube、B 站按网址认；别的网站的网址算出来的号要和块头写的 web:<号> 对得上 */
+export function videoOfBlock(url: string, key: string | null | undefined): VideoRef | null {
+  const v = videoAt(url)
+  return v && (v.site !== 'web' || v.key === key) ? v : null
+}
+
+/** 视频页的网址里带的时间（t=222、t=3m42s、t=222s；别的网站的视频写在 # 后面：#t=222，见 timeUrl） */
 export function timeParam(raw: string): number | null {
   try {
-    const t = new URL(raw).searchParams.get('t')
+    const u = new URL(raw)
+    const t = u.searchParams.get('t') ?? new URLSearchParams(u.hash.slice(1)).get('t')
     if (!t) return null
     const m = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s?)?$/.exec(t)
     if (!m || !t.length) return null
@@ -450,17 +476,16 @@ export function parseMoment(text: string): MomentInfo | null {
 
 /** 认视频卡（白板卡片正文：封面 + 标题链接 + 频道行；文档里前面多一行注释） */
 export function parseVideoCard(text: string): { ref: VideoRef; url: string; title: string; cover: string | null; meta: string } | null {
-  const lines = text
-    .split('\n')
-    .map((l) => l.trim())
-    .filter((l) => l && !/^<!--\s*video\s/.test(l))
+  const all = text.split('\n').map((l) => l.trim())
+  const head = all.map((l) => /^<!--\s*video\s+video=(\S+)/.exec(l)).find(Boolean)
+  const lines = all.filter((l) => l && !/^<!--\s*video\s/.test(l))
   if (lines.length < 1 || lines.length > 3) return null
   let i = 0
   const img = /^!\[[^\]]*\]\(([^)\s]+)\)$/.exec(lines[0]!)
   if (img) i++
   const link = /^\[([^\]]+)\]\((https?:\/\/\S+)\)$/.exec(lines[i] ?? '')
   if (!link) return null
-  const ref = videoOf(link[2])
+  const ref = videoOfBlock(link[2]!, head?.[1])
   if (!ref) return null
   const meta = lines[i + 1] ?? ''
   if (lines.length > i + 2 || /^[>#!-]/.test(meta)) return null
@@ -593,40 +618,13 @@ export function parseSummary(text: string): { t: number; text: string }[] {
 /** 中间栏现在开着什么 */
 export type CenterKind = { kind: 'doc'; path: string; title: string } | { kind: 'board'; path: string; title: string } | { kind: 'material'; path: string; title: string } | { kind: 'none' }
 
-/** 记下的东西落在哪；new：中间没开文档，记的时候新建「收件箱/<视频标题>.md」在中间打开（已经有就用那篇），再当文档插 */
+/** 记下的东西落在哪：doc / board 开在中间（插光标处、挂视频卡下面）；inbox 没开着（主进程接在末尾）；new 刚新建、在中间打开再当文档插 */
 export type Dest = { kind: 'doc'; path: string; title: string } | { kind: 'board'; path: string; title: string } | { kind: 'inbox'; path: string; title: string } | { kind: 'new'; path: string; title: string }
 
 export const inboxPathFor = (title: string) => `${catName('收件箱')}/${safeTitle(title)}.md`
 
-/**
- * 记到哪（spec 第 2 节）：开着文档插到光标处；开着白板进这个视频的「时刻」列；
- * 开着的是这个视频自己的字幕全文就记进上一篇开着的文档；中间没开文档（HTML、PDF、首页、什么都没开）：
- * 新建「收件箱/<视频标题>.md」在中间打开再插（CN-70）。inbox：用户在「记到」里明确选了收件箱，只往那篇末尾追加、不打开。
- */
-export function destFor(center: CenterKind, lastDoc: { path: string; title: string } | null, videoTitle: string, inbox = false): Dest {
-  const path = inboxPathFor(videoTitle)
-  if (inbox) return { kind: 'inbox', path, title: safeTitle(videoTitle) }
-  if (center.kind === 'doc') return { kind: 'doc', path: center.path, title: center.title }
-  if (center.kind === 'board') return { kind: 'board', path: center.path, title: center.title }
-  if (center.kind === 'material' && lastDoc) return { kind: 'doc', ...lastDoc }
-  return { kind: 'new', path, title: safeTitle(videoTitle) }
-}
-
 /** 「未命名」「未命名 3」：还没起过名字的那篇，第一次记一个视频时直接改成视频名（CN-80） */
 export const isUntitled = (title: string) => /^未命名(?: \d+)?$/.test(title.trim())
-
-/**
- * 「记到哪」选的（task-sta8n 方向 A，视频那一行和问框底下同一个菜单，这个视频记住）：
- * open 开着的这篇（按中间开着什么定，destFor 的规矩）、new 新建一篇（用视频标题）、inbox 收件箱、none 只问不记（回答只在问框里）
- */
-export type DestPick = 'open' | 'new' | 'inbox' | 'none'
-
-/** 选的落成哪一篇；只问不记是 null（记下这一刻没有「不记」：按开着的这篇记） */
-export function destForPick(center: CenterKind, lastDoc: { path: string; title: string } | null, videoTitle: string, pick: DestPick): Dest | null {
-  if (pick === 'none') return null
-  if (pick === 'new') return { kind: 'new', path: inboxPathFor(videoTitle), title: safeTitle(videoTitle) }
-  return destFor(center, lastDoc, videoTitle, pick === 'inbox')
-}
 
 /** 那一问的讲解块认哪一行：<!-- moment-ask video=… t=… -->（t 保留一位小数，和写进去时一样） */
 export const askHead = (key: string, t: number) => `<!-- moment-ask video=${key} t=${Math.round(t * 10) / 10} -->`

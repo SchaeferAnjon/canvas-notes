@@ -101,6 +101,8 @@ export const KEYMAP: readonly KeyDef[] = [
   T('left-desks', '左栏：书桌', 'app', 'go', { home: 'more', hint: '存好的一整套：笔记、网页、读到哪' }),
   T('left-trash', '左栏：最近删掉的', 'app', 'go', { home: 'more', hint: '30天里删掉的，能放回原来的文件夹' }),
   T('find-file', '找文件', 'app', 'go', { keys: ['⌥⌘F'], home: 'more', hint: '左栏目录树上面的框，打字筛' }),
+  // 「N 个标签」列表（2026-11-27「标签开多了」方案一）：⇧⌘A 同 Chrome 的「搜索标签页」
+  T('tab-list', '打开的标签', 'app', 'go', { keys: ['⇧⌘A'], home: 'more', hint: '标签条右端「N 个标签」：搜索、按文件夹或最近查看排、关闭' }),
   T('fold-center', '当前这栏占满 / 还原', 'app', 'go', { keys: ['⌃⌘\\'], home: 'more', hint: '焦点在哪栏就占满哪栏，别的栏让开；再按或 Esc 回原样' }),
   T('dream-report', '打开梦游报告', 'app', 'go', { keys: ['⇧⌘D'], home: 'go', hint: '左栏' }),
   T('inbox', '打开收件箱', 'app', 'go', { home: 'go' }),
@@ -160,7 +162,7 @@ export const KEYMAP: readonly KeyDef[] = [
   T('cards-settings', '设置 › 读PDF › 出卡', 'app', 'reading', { home: 'app', hint: '送进 Anki 的那一组设置' }),
 
   // ---- 网页
-  T('clip-page', '剪藏这一页', 'app', 'web', { keys: ['⇧⌘S'], home: 'web', hint: '右栏的网页整页进收件箱' }),
+  T('clip-page', '剪藏这一页', 'app', 'web', { keys: ['⇧⌘S'], home: 'web', hint: '右栏的网页整页另建一篇，配对的那篇末尾加一行链接' }),
   T('pair-web', '和右栏这个网页配成一对…', 'app', 'web', { home: 'web', hint: '点开这篇，网页跟着开到读到的那段' }),
   T('web-new-tab', '新网页标签', 'app', 'web', { keys: ['⌘T'], home: 'web', hint: '右栏网页' }),
   T('web-address', '地址栏', 'app', 'web', { keys: ['⌘L'], home: 'more', hint: '右栏网页开着时' }),
@@ -170,7 +172,7 @@ export const KEYMAP: readonly KeyDef[] = [
   T('translate', '双语翻译', 'app', 'web', { keys: ['⌥A'], alt: true, hint: '右栏网页，再按一次恢复原文；视频页上开关字幕' }),
   // 网页里选了字（task-6cxtc 小条统一）：引用 ⌘↵ 和读 PDF 框着时一个键；剪藏 ⌘S 和「剪藏这一页 ⇧⌘S」成一对（⌘S 在文档里是马上存盘，网页里按不到存盘）
   T('quote-selection', '引用选中的一段', 'page', 'web', { keys: ['⌘↵'], shadows: ['ask-page'], hint: '网页里选了字：放进 AI 输入框当材料，光标进去' }),
-  T('clip-selection', '剪藏选中的一段', 'page', 'web', { keys: ['⌘S'], hint: '网页里选了字：剪进正在剪进去的那篇（白板上剪成卡片进收件箱）' }),
+  T('clip-selection', '剪藏选中的一段', 'page', 'web', { keys: ['⌘S'], hint: '网页里选了字：剪进配对的那篇，没配对先选一篇' }),
 
   // ---- 库和同步
   T('history', '看历史', 'app', 'lib', { keys: ['⌘Y'], home: 'lib', hint: '每次提交改了哪些文件' }),

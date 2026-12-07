@@ -14,7 +14,7 @@ import { type AttachIndex, buildTree, type FileEntry, fileName, filterTree, fold
 import { MovedMark, type DreamPreview } from '../dream/preview'
 import { fileIcon } from '../Palette'
 import { Progress } from '../search/QuickOpen'
-import { onReveal, setTreePicked, takeReveal, useVaultFiles } from './store'
+import { folderAround, onReveal, setTreeFolderTarget, setTreePicked, takeFolderIn, takeReveal, useVaultFiles } from './store'
 import { folderMenu, onFileMenu, type TreeMenu } from '../ctx/file-menu'
 import { DRAG_ITEM, DRAG_NOTE, draggedItem, endItemDrag, startItemDrag } from '../folder-home/drag-item'
 import { copy, menuAt } from '../ctx/menu'
@@ -502,10 +502,13 @@ export function FileTree(props: {
   /** 新建文件夹放在哪：点过的文件夹；没点过就是开着的文件所在的文件夹；都没有是最外层（摘出来的文件夹里是它自己） */
   const isDir = (p: string) => files.some((f) => f.kind === 'dir' && f.path === p)
   const inRoot = (p: string) => !props.root || p === props.root || p.startsWith(props.root + '/')
-  const around = activePath && inRoot(activePath) ? (isDir(activePath) ? activePath : folderOfPath(activePath)) : null
+  const around = activePath && inRoot(activePath) ? folderAround(activePath, isDir) : null
   const target = picked ?? around ?? props.root ?? ''
-  // ⌘K「新建文件夹」、它的快捷键：在点过的文件夹里（没点过放最外层）原地新建
-  useKeyHandler('new-folder', () => (startFolder(target), true))
+  // 标题栏「+ 新建」菜单写「新建文件夹」建在哪时读它（树画着时以树算的为准）
+  useEffect(() => setTreeFolderTarget(target), [target])
+  useEffect(() => () => setTreeFolderTarget(null), [])
+  // ⌘K「新建文件夹」、它的快捷键、标题栏「+ 新建」菜单：在点过的文件夹里（没点过放最外层）原地新建；菜单底下临时挑了地方就建在那里
+  useKeyHandler('new-folder', () => (startFolder(takeFolderIn() ?? target), true))
   const startFolder = (parent: string) => {
     if (parent) setOpen((o) => new Set([...o, parent, ...ancestors(parent)]))
     else setRootOpen(true)
@@ -518,7 +521,7 @@ export function FileTree(props: {
       const f = await window.cnFolder.make(parent, name)
       setPicked(f)
       app().refresh()
-      app().notice(t('建好了「{name}」', { name: f }))
+      // 树里已经原地出现了，不再弹「建好了」（2026-11-27 用户定拿掉；偏好「小操作不弹成功提示」）
     } catch (e) {
       app().notice(String((e as Error).message).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
     }

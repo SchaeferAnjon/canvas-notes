@@ -4,7 +4,7 @@
  * MathJax 3、MathJax 2、KaTeX 的公式写成 $…$ / $$…$$，代码块带语言、页签只带显示的那个；文档里画成公式；打开再保存不变
  */
 import { expect, test, type Page } from '@playwright/test'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { launch, openNote, pane, rail, type Running, waitSaved, webAboveAi } from './app'
 import { mathSite, type MathSite, TAGGED } from './fixtures/math-page'
@@ -152,20 +152,17 @@ test('整页剪藏：公式写成 $…$ / $$…$$，代码块带语言、只带�
       w.sendInputEvent({ type: 'keyDown', keyCode: 'S', modifiers: ['meta', 'shift'] })
       w.sendInputEvent({ type: 'keyUp', keyCode: 'S', modifiers: ['meta', 'shift'] })
     }, wc)
-    const inbox = join(run.vault, '收件箱')
-    const newest = () => {
-      try {
-        const all = readdirSync(inbox, { recursive: true }) as string[]
-        const mds = all.filter((f) => f.endsWith('.md')).map((f) => join(inbox, f))
-        return mds.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0] ?? null
-      } catch {
-        return null
-      }
-    }
-    // 剪藏去处规则（2026-11-25）：这个网站配好对，整页写进那篇末尾（以前另建一篇进收件箱）
-    await expect.poll(() => file(run), { timeout: 30_000 }).toContain('$i$')
-    expect(newest()).toBeNull()
-    const md = file(run)
+    // 剪藏去处重新设计（2026-11-27 用户定，设计页第 8 节第 2 行）：整页另建一篇，放在配对那篇所在的文件夹；配对那篇末尾只加一行双链。
+    // 公式、代码块写在整页那篇里（以前 11-25 的规则是写进配对那篇末尾）
+    const dir = join(run.vault, '课程')
+    const pageNote = () => readdirSync(dir).find((f) => f.endsWith('.md') && f !== '学习笔记.md') ?? null
+    await expect.poll(pageNote, { timeout: 30_000 }).not.toBeNull()
+    const made = join(dir, pageNote()!)
+    await expect.poll(() => readFileSync(made, 'utf8'), { timeout: 30_000 }).toContain('$i$')
+    expect(existsSync(join(run.vault, '收件箱'))).toBe(false)
+    await expect.poll(() => file(run)).toBe(`${paired()}\n[[${pageNote()!.replace(/\.md$/, '')}]]\n`)
+    expect(file(run)).not.toContain('$i$')
+    const md = readFileSync(made, 'utf8')
     expect(md).toContain(String.raw`$m\times n$`)
     expect(md).toContain(`$$\n${TAGGED}\n$$`)
     expect(md).not.toMatch(/^\(2\.3\.7\)/m)

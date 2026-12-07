@@ -559,7 +559,8 @@ test('删笔记：刚打的字删之前先提交进 Git；「撤回」停 10 秒
   try {
     await armMenus(run)
     await openNote(page, '冰岛旅游 3')
-    await pane(page).locator('.cm-content').click()
+    // 点标题那行放光标（以前点 .cm-content 正中，正中是那张撑满一栏宽的图；2026-11-26 起点图开「看大图」盖住窗口，左栏点不到）
+    await pane(page).locator('.cm-line', { hasText: '冰岛旅游 3' }).click()
     await page.keyboard.press('Meta+End')
     await page.keyboard.type('刚打的一句')
     await waitSaved(page)

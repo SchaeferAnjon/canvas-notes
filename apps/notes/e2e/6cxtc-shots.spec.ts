@@ -162,9 +162,8 @@ for (const [skin, frame] of LOOKS) {
       await page.mouse.click(q2.x, q2.y)
       await expect(page.getByRole('complementary', { name: '边读边问 AI' }).getByTestId('ai-mat')).toHaveCount(2)
       await shot(run, `1-quote-${tag}`)
-      // ⑦ 还没配对：第一次讲解一下问记到哪篇（另一篇、没配对的网页）
+      // ⑦ 还没配对：第一次讲解一下问一次（剪藏去处重新设计的小菜单；另一篇、没配对的网页）
       await openNote(page, '读论文')
-      await page.evaluate(() => localStorage.removeItem('cn.webTarget'))
       // 这一篇没配网站：换到另一个网站（同一个假网页，用 localhost 打开算另一个网站）
       if (!(await web(page).isVisible())) await page.getByTestId('dtab-web').click()
       await openWeb(page, site.pandas.replace('127.0.0.1', 'localhost'))
@@ -172,7 +171,7 @@ for (const [skin, frame] of LOOKS) {
       await selectIn(page, 'p1', '举一个例子', '写入CSV文件中。')
       const ex = await barPoint(page, 'button.ex')
       await page.mouse.click(ex.x, ex.y)
-      await expect(page.getByRole('dialog', { name: '记到哪篇' })).toBeVisible()
+      await expect(page.getByTestId('clip-ask')).toBeVisible()
       await shot(run, `2-where-${tag}`)
       await page.keyboard.press('Escape')
       // ⑧ PDF 选字的小条和 ⋯

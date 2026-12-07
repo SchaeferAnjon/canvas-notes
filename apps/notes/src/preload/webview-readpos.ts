@@ -58,6 +58,8 @@ function measure(): PagePos | null {
 function report(kind: Kind) {
   const pos = measure()
   if (pos) ipcRenderer.sendToHost('cn:readpos', { ...pos, kind })
+  // 界面在等回话（存书桌前问一遍）：没有能认的段落也回一句，不让它干等 1.5 秒
+  else if (kind === 'now') ipcRenderer.sendToHost('cn:readpos:none')
 }
 
 // ---------------------------------------------------------------- 人在动网页吗

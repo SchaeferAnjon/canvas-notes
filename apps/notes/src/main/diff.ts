@@ -176,9 +176,9 @@ export async function diffOf(root: string, src: DiffSource, report: DreamReport 
   const it = report.items.find((i) => i.id === src.id)
   if (!it) throw new Error('报告里没有这一条')
   if (!it.commit) {
-    // 可能重复：只是提醒，没有提交，就是两篇并排
+    // 可能重复：只是提醒，没有提交，就是两篇并排；失效链接只有一篇（两边是同一篇）
     const [a, b] = it.files
-    return diffOf(root, { kind: 'pair', a: a!, b: b! }, report)
+    return diffOf(root, { kind: 'pair', a: a!, b: b ?? a! }, report)
   }
   // 重做过的：从第一次提交之前到最后一次重做
   const commits = [it.commit, ...(it.redoCommits ?? [])]
@@ -191,7 +191,7 @@ export async function diffOf(root: string, src: DiffSource, report: DreamReport 
       if (n.from) touched.add(n.from)
     }
   const said = new Map((it.changes ?? []).map((c) => [c.path, c.text]))
-  // 挪的那篇按改了什么重拼一句（「挪到剪藏/旅行，标题加「2」，2张图的地址跟着改」）；别的笔记写哪段的 [[旧名]] 换成了什么
+  // 挪的那篇按改了什么重拼一句（「挪到剪藏/旅行，标题加「2」，2 张图的地址跟着改」）；别的笔记写哪段的 [[旧名]] 换成了什么
   if (it.move) said.delete(it.move.to)
   const files = await between(root, `${it.commit}^`, tip, [...touched], said)
   const vault = basename(root)

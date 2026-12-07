@@ -5,6 +5,7 @@ import type { Tab } from '../tabs'
 import { boardOutline, docOutline, type OutlineItem } from './outline'
 import { HeadBtn, ViewHead } from './Shell'
 import { useT } from '../i18n'
+import { jumpToHeading } from '../heading-jump'
 
 type PdfOutlineNode = { title: string; dest: string | unknown[] | null; items: PdfOutlineNode[] }
 
@@ -104,9 +105,8 @@ export function OutlineView(props: { tab: Tab | null; doc(): NoteDoc | null; onC
     }
     const d = props.doc()
     if (!d || o.line === undefined) return
-    const line = d.view.state.doc.line(o.line + 1)
-    d.view.dispatch({ selection: { anchor: line.from }, scrollIntoView: true })
-    d.view.focus()
+    // 和中间的目录浮层同一个跳法：标题停在文档最上方（以前只滚到刚好看得见，常落在最底下）
+    jumpToHeading(d.view, o.line)
     setCur(i)
   }
 

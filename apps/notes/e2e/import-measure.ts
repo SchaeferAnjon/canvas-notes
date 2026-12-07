@@ -5,6 +5,11 @@
  * 导完再接着量一会儿（看导完以后还在不在忙）。测试模式（CN_E2E=1）窗口不上屏；设置目录、库都在临时目录；
  * git 全局配置换成临时文件（不带这台 Mac 的全局钩子，和一台普通的 Mac 一样）。
  * CN_PKG=<Canvas Notes.app> 量打好的包（比如 0.5.14 正式包），不给量这份代码构建的 out/。
+ *
+ * AI 默认是真的（2026-11-26 用户：「测试工具用真 AI 点击的时候也模仿用户，一切要面向真实的你，真实才能测出来问题，你用假的能测出来什么？」）：
+ * 用这台 Mac 上登录的 Claude Code，和用户从访达打开软件一样（起软件前去掉 Claude Code 终端带的 CLAUDE_* 这些变量）。闲时梦游会真跑、真问 AI，
+ * 结果里 dream 一栏单独写：梦游跑了几回、各从第几秒到第几秒、问了 AI 几次、问 AI 一共花了多久（主进程 CN_AI_ASK_LOG 一问记一行，不记问的话），
+ * 不算进导入的时间。只有明确要假 AI 兜底时才用假的：环境变量 MEASURE_FAKE_AI=1，或调用时给 fakeAi: true（自动化回归测试要稳、要快时）。
  */
 import { _electron as electron, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { execFile, execFileSync } from 'node:child_process'
@@ -30,8 +35,26 @@ export interface Sample {
   total: number
 }
 
+/** 闲时梦游这一段（真 AI 时它会真问）：和导入分开记 */
+export interface DreamMeasured {
+  /** 这次量用的是不是假 AI */
+  fakeAi: boolean
+  /** 梦游每一回：从点「导入」算起的第几秒开始、第几秒结束（量完还没完的 end 是 null） */
+  runs: { start: number; end: number | null }[]
+  /** 梦游问了 AI 几次（梦游判断、Wiki 判断、词条页、归类……都算），没问成的几次 */
+  asks: number
+  failed: number
+  /** 这些问一共花了多少秒（几问同时在跑时各算各的） */
+  askSec: number
+  /** 按问的是什么分 */
+  byKind: Record<string, { n: number; sec: number }>
+  /** 别的功能问 AI（不是梦游）的次数 */
+  otherAsks: number
+}
+
 export interface Measured {
   label: string
+  dream: DreamMeasured
   /** 这台机器测量时的负载（uptime 的 1 分钟平均） */
   load: string[]
   scanMs: number
@@ -87,9 +110,11 @@ export async function measureImport(o: {
   /** 导的途中做点什么（点「停下」） */
   during?: (r: { app: ElectronApplication; page: Page; vault: string }) => Promise<void>
   /** 选好文件夹、还没点导入时看一眼第二步（窗口 locator） */
-  onScan?: (sheet: ReturnType<Page['getByRole']>) => Promise<void>
+  onScan?: (sheet: ReturnType<Page['getByRole']>, page: Page) => Promise<void>
   /** 等不等导完（测「停下」时不等） */
   expectDone?: boolean
+  /** 用假 AI（默认看 MEASURE_FAKE_AI=1；不给、也没设就是真 AI） */
+  fakeAi?: boolean
 }): Promise<Measured & { root: string; dir: string; page: Page; app: ElectronApplication; close(): Promise<void> }> {
   const root = mkdtempSync(join(tmpdir(), 'cn-imp-'))
   const vault = join(root, '导入目标')
@@ -97,9 +122,14 @@ export async function measureImport(o: {
   const trash = join(root, 'trash')
   const bin = join(root, 'bin')
   const gitlog = join(root, 'git.log')
+  const asklog = join(root, 'ai-asks.log')
+  const fakeAi = o.fakeAi ?? process.env.MEASURE_FAKE_AI === '1'
+  // 真 AI：和从访达打开的软件一样，不带 Claude Code 终端的变量（不然本机的 claude 会当自己是套在别的会话里）
+  const baseEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => fakeAi || !/^(CLAUDE|ANTHROPIC_)/.test(k)))
   for (const d of [vault, trash, bin]) mkdirSync(d, { recursive: true })
   writeFileSync(join(root, 'gitconfig'), '[user]\n\tname = Test\n\temail = test@example.com\n[core]\n\tautocrlf = false\n')
   writeFileSync(gitlog, '')
+  writeFileSync(asklog, '')
   // 垫一个 git：转给 /usr/bin/git（用户那台 Mac 从访达打开拿到的就是它），记下起止时间、退出码、CPU、在哪个文件夹、命令行
   writeFileSync(
     join(bin, 'git'),
@@ -126,7 +156,7 @@ exit $rc
     executablePath: process.env.CN_PKG ? join(process.env.CN_PKG, 'Contents/MacOS/Canvas Notes') : (electronPath as unknown as string),
     args: process.env.CN_PKG ? [] : [join(__dirname, '../out/main/index.js')],
     env: {
-      ...process.env,
+      ...baseEnv,
       PATH: `${bin}:/usr/bin:/bin:/usr/sbin:/sbin`,
       GIT_CONFIG_GLOBAL: join(root, 'gitconfig'),
       GIT_CONFIG_NOSYSTEM: '1',
@@ -138,8 +168,8 @@ exit $rc
       CN_TRASH_DIR: trash,
       CN_ICLOUD_CONTAINER: join(root, 'icloud'),
       CN_IMPORT_DIR: o.src,
-      // AI 一律假的：梦游、整理会把库里的句子发给 AI，量测用的库（尤其用户真库的副本）不能出这台电脑
-      CN_AI_FAKE: '1',
+      CN_AI_ASK_LOG: asklog,
+      ...(fakeAi ? { CN_AI_FAKE: '1' } : {}),
       ...o.env,
     },
   })
@@ -166,14 +196,16 @@ exit $rc
       last = now
     }, 20)
   })
-  // 界面：主进程报的每一步（导入进度）记下时间
+  // 界面：主进程报的每一步（导入进度）记下时间；梦游什么时候开始、什么时候完
   await page.evaluate(() => {
-    const w = window as unknown as { __imp: unknown[]; cnImport: { onProgress(cb: (p: unknown) => void): void } }
+    const w = window as unknown as { __imp: unknown[]; __dream: [number, boolean][]; cnImport: { onProgress(cb: (p: unknown) => void): void } }
     w.__imp = []
+    w.__dream = []
     w.cnImport.onProgress((p) => {
       const x = p as { phase: string; done?: number; total?: number; step?: string }
       w.__imp.push({ at: Date.now(), phase: x.phase, done: x.done, total: x.total, step: x.step })
     })
+    window.cn.onDream((_r, running) => w.__dream.push([Date.now(), running]))
   })
 
   // 每秒量一次这棵进程树
@@ -243,7 +275,7 @@ exit $rc
   const go = sheet.getByRole('button', { name: /^导入\d+篇$/ })
   await expect(go).toBeVisible({ timeout: 10 * 60_000 })
   const scanMs = Date.now() - at
-  if (o.onScan) await o.onScan(sheet)
+  if (o.onScan) await o.onScan(sheet, page)
   if (o.shots && o.outDir) await page.screenshot({ path: join(o.outDir, `${o.label}-1-选文件夹.png`) })
   t0 = Date.now()
   at = Date.now()
@@ -311,6 +343,36 @@ exit $rc
   for (const b of Object.values(byCmd)) b.cpu = Math.round(b.cpu * 100) / 100
   const afterSamples = samples.filter((s) => s.t * 1000 >= doneAt - t0)
 
+  // 梦游：哪几段在跑（界面收到的 dream:changed），这一阵问了 AI 几次、花了多久（主进程一问一行）
+  const flips = (await page.evaluate(() => (window as unknown as { __dream: [number, boolean][] }).__dream)) ?? []
+  const runs: DreamMeasured['runs'] = []
+  for (const [at, on] of flips) {
+    const sec = Math.round((at - t0) / 100) / 10
+    const open = runs.at(-1)
+    if (on && (!open || open.end !== null)) runs.push({ start: sec, end: null })
+    else if (!on && open && open.end === null) open.end = sec
+  }
+  const asks = readFileSync(asklog, 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => JSON.parse(l) as { feature: string; kind: string; start: number; end: number; ok: boolean })
+  const dreamAsks = asks.filter((a) => a.feature === 'dream')
+  const byKind: DreamMeasured['byKind'] = {}
+  for (const a of dreamAsks) {
+    const k = (byKind[a.kind || '其它'] ??= { n: 0, sec: 0 })
+    k.n++
+    k.sec = Math.round((k.sec + (a.end - a.start) / 1000) * 10) / 10
+  }
+  const dream: DreamMeasured = {
+    fakeAi,
+    runs,
+    asks: dreamAsks.length,
+    failed: dreamAsks.filter((a) => !a.ok).length,
+    askSec: Math.round(dreamAsks.reduce((s, a) => s + (a.end - a.start) / 1000, 0) * 10) / 10,
+    byKind,
+    otherAsks: asks.length - dreamAsks.length,
+  }
+
   const git = (...a: string[]) => {
     try {
       return execFileSync('/usr/bin/git', ['-C', vault, ...a], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, env: { ...process.env, GIT_CONFIG_GLOBAL: join(root, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1' } })
@@ -323,6 +385,7 @@ exit $rc
   const rootGitIsDir = existsSync(join(vault, '.git', 'HEAD'))
   const m: Measured = {
     label: o.label,
+    dream,
     load: loads,
     scanMs,
     importMs,

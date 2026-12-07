@@ -59,7 +59,7 @@ async function rightClick(page: Page, id: string) {
 
 const inbox = (vault: string) => (existsSync(join(vault, '收件箱')) ? readdirSync(join(vault, '收件箱')) : [])
 
-test('网页：链接右键「在中间栏打开」「剪进收件箱」「拷贝链接」；空白处前进灰着、整页剪藏进收件箱', async () => {
+test('网页：链接右键「在中间栏打开」「剪进收件箱」「拷贝链接」；空白处前进灰着、整页剪藏（没配对先选，回车进收件箱）', async () => {
   const run = await launch({ 'a.md': '# a\n' })
   const { page, vault } = run
   try {
@@ -86,7 +86,11 @@ test('网页：链接右键「在中间栏打开」「剪进收件箱」「拷�
     expect(enabledOf(m2, '前进')).toBe(false)
     expect(menuLabels(m2)).toEqual(['后退', '前进', '重新载入', '双语翻译', '剪藏这一页'])
     await pickMenu(run, '剪藏这一页')
-    await expect.poll(() => inbox(vault).length).toBe(2)
+    // 剪藏去处（2026-11-27）：没配对先弹选择框，回车在收件箱新建整页那篇
+    await expect(page.getByTestId('clip-pick')).toBeVisible()
+    await expect(page.getByTestId('clip-pick-go')).toContainText('新建笔记')
+    await page.getByTestId('clip-pick-go').click()
+    await expect.poll(() => inbox(vault).length, { timeout: 20_000 }).toBe(2)
   } finally {
     await run.close()
   }
@@ -94,7 +98,7 @@ test('网页：链接右键「在中间栏打开」「剪进收件箱」「拷�
 
 // task-6cxtc 起右键「剪进文档」和小条的「剪藏」走同一个剪藏：这个网站还没和哪篇配对时先问「记到哪篇」，「记到这篇」顺手配成一对，
 // 再插到光标处，来源一行是回到这一段的链接，底栏「剪进《X》光标处」
-test('网页：选了字右键「剪成卡片」进收件箱、「剪进文档」插到中间开着的这篇光标处（用户点明了，不问）、「问 AI」放进输入框', async () => {
+test('网页：选了字右键「剪藏到…」（选择框，选了配对）、「剪进文档」插到中间开着的这篇光标处（用户点明了，不问）、「问 AI」放进输入框', async () => {
   const run = await launch({ '读书.md': '# 读书\n\n第一段。\n' })
   const { page, vault } = run
   try {
@@ -106,7 +110,8 @@ test('网页：选了字右键「剪成卡片」进收件箱、「剪进文档�
     await guest(page, `(() => { const r = document.createRange(); r.selectNodeContents(document.getElementById('p1')); getSelection().removeAllRanges(); getSelection().addRange(r) })()`)
     await rightClick(page, 'p1')
     const m = await openedMenu(run)
-    expect(menuLabels(m).slice(0, 5)).toEqual(['拷贝', '剪成卡片', '剪进文档', '翻译', '问 AI'])
+    // 剪藏去处重新设计第 8 节第 4 行：「剪成卡片」改成「剪藏到《配对那篇》」（配了才有）「剪藏到…」
+    expect(menuLabels(m).slice(0, 5)).toEqual(['拷贝', '剪藏到…', '剪进文档', '翻译', '问 AI'])
     await pickMenu(run, '剪进文档')
     await expect(page.getByRole('dialog', { name: '记到哪篇' })).toHaveCount(0)
     await expect(page.getByTestId('toast')).toContainText('剪进《读书》光标处')
@@ -116,8 +121,16 @@ test('网页：选了字右键「剪成卡片」进收件箱、「剪进文档�
 
     await guest(page, `(() => { const r = document.createRange(); r.selectNodeContents(document.getElementById('p1')); getSelection().removeAllRanges(); getSelection().addRange(r) })()`)
     await rightClick(page, 'p1')
-    await pickMenu(run, '剪成卡片')
-    await expect.poll(() => inbox(vault).length).toBe(1)
+    await pickMenu(run, '剪藏到…')
+    // 选择框：现在开着的这篇所在的文件夹（最外层）里选它，选了和这个网站配对；收件箱不动
+    const pick = page.getByTestId('clip-pick')
+    await expect(pick).toBeVisible()
+    await pick.getByRole('textbox', { name: '找文件夹、笔记' }).fill('读书')
+    await pick.getByRole('listbox', { name: '笔记' }).getByRole('option', { name: /^读书/ }).click()
+    await page.getByTestId('clip-pick-go').click()
+    await expect(page.getByTestId('toast')).toContainText('里已有这段')
+    await expect.poll(() => readFileSync(join(vault, '读书.md'), 'utf8')).toContain(`read-along: ${base}/`)
+    expect(inbox(vault)).toEqual([])
 
     await guest(page, `(() => { const r = document.createRange(); r.selectNodeContents(document.getElementById('p1')); getSelection().removeAllRanges(); getSelection().addRange(r) })()`)
     await rightClick(page, 'p1')

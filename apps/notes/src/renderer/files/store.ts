@@ -3,7 +3,7 @@
  * 另外记着最近打开过的文件（本机，⌘O 空着时列出来）。
  */
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { type FileEntry, hideTodos } from '../../shared/files'
+import { type FileEntry, folderOfPath, hideTodos } from '../../shared/files'
 import type { HistoryEntry } from '../../shared/web-api'
 import { usePrefs } from '../settings-store'
 import { ipcOn } from '../crash/ipc'
@@ -248,6 +248,30 @@ export const treePicked = () => picked
 
 export function setTreePicked(folder: string | null) {
   picked = folder
+}
+
+// ---------- 新建文件夹放在哪（左栏「文件」头上那颗、⌘K「新建文件夹」、标题栏「+ 新建」菜单同一个规矩） ----------
+
+/** 开着的东西所在的文件夹：开着的是文件夹（首页）就是它，是文件就是它所在的那一层；没开着库里的东西是 null */
+export const folderAround = (activePath: string | null, isDir: (p: string) => boolean): string | null =>
+  activePath === null ? null : isDir(activePath) ? activePath : folderOfPath(activePath)
+
+let folderTarget: string | null = null
+/** 目录树画着时它算好的「新建文件夹放哪」（点过的文件夹 ?? 开着的东西所在的文件夹 ?? 最外层）；树没画着是 null */
+export const treeFolderTarget = () => folderTarget
+export function setTreeFolderTarget(folder: string | null) {
+  folderTarget = folder
+}
+
+let folderIn: string | null = null
+/** 下一次「新建文件夹」建在这里（标题栏菜单底下临时挑了地方）；树接手时拿走 */
+export function askFolderIn(folder: string | null) {
+  folderIn = folder
+}
+export function takeFolderIn(): string | null {
+  const f = folderIn
+  folderIn = null
+  return f
 }
 
 // ---------- 刚放回的（历史里「放回」以后，文件夹首页那张卡写「刚放回」、亮一圈约 2 秒，CN-108 小样） ----------

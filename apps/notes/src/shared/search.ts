@@ -40,6 +40,8 @@ export interface SearchStatus {
   total: number
   /** 库里建进索引的文件数 */
   files: number
+  /** 用户点了暂停（底栏建索引的详情里），点「继续」以前不往下算 */
+  paused?: boolean
   error?: string
 }
 
@@ -97,6 +99,8 @@ export interface CnSearchApi {
   meaning(q: string): Promise<MeaningHit[]>
   status(): Promise<SearchStatus>
   onStatus(cb: (s: SearchStatus) => void): () => void
+  /** 暂停 / 继续建索引（读 PDF 的字、算向量；查询照常） */
+  setPaused(on: boolean): Promise<void>
   claudeFind(id: number, q: string): Promise<ClaudeFindResult>
   claudeStop(id: number): Promise<void>
   onClaude(cb: (id: number, e: ClaudeFindEvent) => void): () => void

@@ -82,6 +82,9 @@ export class Indexer {
   private closed = false
   /** 先不算向量（换大模型时：大模型在建自己那份，这份只管查询和 PDF 里的字，不和它抢） */
   private held = false
+  /** 用户点了「暂停」（底栏建索引的详情里）：读 PDF 的字、算向量都停在下一个文件 / 下一批之前，查询照常；「继续」接着算 */
+  private paused = false
+  private wake: (() => void) | null = null
 
   constructor(private o: IndexerOptions) {
     this.index = o.embedder ? VectorIndex.load(o.indexDir, o.embedder.model, o.embedder.dims) : null
@@ -131,6 +134,23 @@ export class Indexer {
 
   close() {
     this.closed = true
+    this.wake?.()
+  }
+
+  /** 暂停 / 继续建索引（2026-11-27 用户要能暂停）：正在算的这一个文件、这一批算完就停；状态里带 paused */
+  setPaused(on: boolean) {
+    if (this.paused === on) return
+    this.paused = on
+    this.set({ paused: on })
+    if (!on) {
+      this.wake?.()
+      this.wake = null
+    }
+  }
+
+  /** 暂停着就在这里等「继续」（或关掉） */
+  private async gate() {
+    while (this.paused && !this.closed) await new Promise<void>((r) => (this.wake = r))
   }
 
   /** 停下算向量：正在算的这一批算完就停（算好的存盘），以后扫库只读 PDF 的字。查询照常用已有的索引 */
@@ -202,6 +222,7 @@ export class Indexer {
       }
       if (this.status.phase !== 'off') this.set({ done: ++n })
       await tick()
+      await this.gate()
     }
     if (!this.index || !this.o.embedder) return
     if (this.held) {
@@ -246,6 +267,7 @@ export class Indexer {
         done += Math.min(BATCH, chunks.length - i)
         this.set({ done })
         await tick()
+        await this.gate()
       }
       index.set(f.path, f.sig, chunks, vecs)
       sinceSave += chunks.length

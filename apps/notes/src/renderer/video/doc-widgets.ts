@@ -9,7 +9,7 @@ import { syntaxTree } from '@codemirror/language'
 import { type EditorState, type Range, StateField } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, WidgetType } from '@codemirror/view'
 import { linkTo } from '@cn/format'
-import { askAnswerAfter, fmtTime, parseMoment, parseVideoCard, siteName, videoOf } from '../../shared/video'
+import { askAnswerAfter, fmtTime, parseMoment, parseVideoCard, siteName, videoOfBlock } from '../../shared/video'
 import { editorHost } from '../editor-host'
 import { type Hidden, hiddenSyntax, wholeBlock } from '../hidden-syntax'
 import { imageSrc } from '../md-widgets'
@@ -51,7 +51,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: s
   return e
 }
 
-function pill(label: string, url: string): HTMLButtonElement {
+function pill(label: string, url: string, key: string): HTMLButtonElement {
   const b = el('button', 'vpill', `▶ ${label}`)
   b.type = 'button'
   // 块里的按钮不进 Tab 顺序：Tab 不把光标带离正文（CN-18）
@@ -60,7 +60,7 @@ function pill(label: string, url: string): HTMLButtonElement {
   b.addEventListener('mousedown', (e) => {
     e.preventDefault()
     e.stopPropagation()
-    void openVideo(url)
+    void openVideo(url, false, key)
   })
   return b
 }
@@ -90,7 +90,7 @@ class MomentWidget extends WidgetType {
     }
     shot.appendChild(el('span', 'tm', time))
     const hd = el('div', 'hd')
-    hd.appendChild(pill(time, m.url))
+    hd.appendChild(pill(time, m.url, m.key))
     hd.appendChild(el('span', 'ttl', m.asked ? '问过 AI · 自动记下的' : m.title))
     if (m.asked) {
       // 在课程里的文档：这一问也在那门课的「我的疑惑」里（课程首页、⌘K「我的疑惑」直接读这一块）
@@ -137,7 +137,7 @@ class MomentWidget extends WidgetType {
       gen.addEventListener('mousedown', (e) => {
         e.preventDefault()
         e.stopPropagation()
-        void openVideo(m.url).then(() => window.cnVideo?.transcribe({ key: m.key }))
+        void openVideo(m.url, false, m.key).then(() => window.cnVideo?.transcribe({ key: m.key }))
       })
       none.append(gen, '后自动补上原文和译文。')
       main.appendChild(none)
@@ -198,7 +198,7 @@ class CardWidget extends WidgetType {
     go.addEventListener('mousedown', (e) => {
       e.preventDefault()
       e.stopPropagation()
-      void openVideo(c.url, true)
+      void openVideo(c.url, true, c.ref.key)
     })
     void window.cnVideo?.lastPos(c.ref.key).then((p) => p > 3 && (go.textContent = `▶ 接着看${fmtTime(p)}`))
     box.appendChild(go)
@@ -258,9 +258,13 @@ const clicks = EditorView.domEventHandlers({
         return undefined
       },
     })
-    if (!url || !videoOf(url)) return false
+    if (!url) return false
+    // 这一篇里记过的视频（块头的 video=<站>:<号>）：别的网站的视频网址认不出，问答的来源行「▶ 00:07 · …」也要认得
+    const href: string = url
+    const ref = videoBlocks(view.state).reduce((hit, b) => hit ?? videoOfBlock(href, b.key), videoOfBlock(href, null))
+    if (!ref) return false
     e.preventDefault()
-    void openVideo(url)
+    void openVideo(href, false, ref.key)
     return true
   },
 })

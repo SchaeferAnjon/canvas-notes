@@ -43,16 +43,7 @@ export function extractPage(wc: WebContents): Promise<ExtractedPage> {
   })
 }
 
-/** 文件名：标题去掉网站名尾巴（「 - 知乎」「 | Medium」） */
-export function clipFileName(title: string, url: string): string {
-  const t = title.replace(/\s+[-|–—_·]\s+[^-|–—_·]{1,30}$/, '').trim()
-  if (t) return t.slice(0, 60)
-  try {
-    return new URL(url).hostname.replace(/^www\./, '')
-  } catch {
-    return '网页'
-  }
-}
+export { clipFileName } from '../../shared/web-link'
 
 /** 收件箱里那篇：frontmatter（created、source）+ 一级标题 + 来源行 + 正文 */
 export function pageClipText(page: ExtractedPage, stamp: string): string {

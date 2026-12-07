@@ -2,7 +2,7 @@
  * 网页剪藏 / 引用碰到数学公式（用户在 zh.d2l.ai 6.1：选中公式 6.1.1 小条上「引用」「剪藏」都没反应；剪了带行内公式的段落网页上不标；
  * 整段剪了两次紫色点线只画到第二行）。一个原因：选中的「这段字」用浏览器选区的字（MathJax 3 的公式选不出字），网页上找段落用藏着的
  * MathML 的字，文件里是 `$…$`，三样对不上。现在三处都把公式写成 `$…$` / `$$…$$`。
- * 再剪同一段进同一篇：不写第二份，底栏「这段已经剪过了 · 跳到那一处 · 再剪一份」。
+ * 再剪同一段进同一篇：不写第二份，底栏「《X》里已有这段 · 查看 · 再剪一份」。
  * 本机假网页 fixtures/d2l-conv.ts（照 d2l 6.1 的 MathJax 3.2 输出精简），无头（CN_E2E=1）、假 AI。
  */
 import { expect, test, type Page } from '@playwright/test'
@@ -270,18 +270,18 @@ test('剪带行内公式的段落：文件里是 $…$，网页上点线盖满�
       expect((await underlines(page, id)).total, id).toBe(0)
     }
 
-    // 同一段再剪：不写第二份，底栏「这段已经剪过了」带「跳到那一处」「再剪一份」
+    // 同一段再剪：不写第二份，底栏「《X》里已有这段」带「查看」「再剪一份」
     await selectPara(page, 'p1')
     await clickBar(page, '剪藏')
-    await expect(toast(page)).toContainText('这段已经剪过了')
-    await expect(toast(page).getByRole('button')).toHaveText(['跳到那一处', '再剪一份'])
+    await expect(toast(page)).toContainText('里已有这段')
+    await expect(toast(page).getByRole('button')).toHaveText(['查看', '再剪一份'])
     await page.waitForTimeout(400)
     expect(count(file(run), P1)).toBe(1)
     await guest(page, 'window.scrollTo(0, 0)')
     await expect.poll(() => badges(page)).toEqual(['1', '1'])
-    // 跳到那一处：中间那篇滚到剪过的那一段
+    // 查看：中间那篇滚到剪过的那一段
     await pane(page).locator('.cm-scroller').evaluate((s) => (s.scrollTop = s.scrollHeight))
-    await toast(page).getByRole('button', { name: '跳到那一处' }).click()
+    await toast(page).getByRole('button', { name: '查看' }).click()
     await expect(pane(page).locator('.cm-line', { hasText: '首先，多层感知机的输入是二维图像' }).first()).toBeInViewport()
 
     // ↩ 回到那段：网页滚走，⌘ 点文档里来源那一行的链接（第一段的），网页回到带公式的那段、亮那几句
@@ -295,7 +295,7 @@ test('剪带行内公式的段落：文件里是 $…$，网页上点线盖满�
     // 再剪一份：点了才写，计数 2
     await selectPara(page, 'p1')
     await clickBar(page, '剪藏')
-    await expect(toast(page)).toContainText('这段已经剪过了')
+    await expect(toast(page)).toContainText('里已有这段')
     await toast(page).getByRole('button', { name: '再剪一份' }).click()
     await expect.poll(() => count(file(run), P1)).toBe(2)
     await guest(page, 'window.scrollTo(0, 0)')

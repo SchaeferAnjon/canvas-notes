@@ -217,7 +217,7 @@ const guest = (page: Page, code: string) =>
     return w ? w.executeJavaScript(c).catch(() => null) : null
   }, code)
 
-test('AI 在网页里剪段落：指针去拿、那段亮一下，剪完段尾「✂ 剪成卡片」、左边一道竖线；撤回后标记没了', async () => {
+test('AI 在网页里剪段落：没配对先问剪进哪篇，指针去拿、那段亮一下，剪完段尾「✂ 剪藏」、左边一道竖线；撤回后标记没了', async () => {
   const run = await launch({ '随笔.md': '# 随笔\n\n第一段。\n' }, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   try {
@@ -231,6 +231,9 @@ test('AI 在网页里剪段落：指针去拿、那段亮一下，剪完段尾�
     await webAboveAi(page)
     const before = commits(vault)
     await send(page, '把网页里「certified glacier guide」「crampons and a helmet」这两段剪进收件箱')
+    // 剪藏去处重新设计（已定第 7 件）：这个网站没配对，AI 剪之前先弹选择框问；回车在收件箱新建一篇（名字是网页标题），两段都进它
+    await expect(page.getByTestId('clip-pick')).toBeVisible({ timeout: 60_000 })
+    await page.keyboard.press('Enter')
     // 网页外圈和提示条
     const web = page.getByRole('complementary', { name: '网页' })
     await expect(web.getByTestId('ai-acting')).toBeVisible()
@@ -240,12 +243,12 @@ test('AI 在网页里剪段落：指针去拿、那段亮一下，剪完段尾�
     await expect.poll(() => guest(page, `document.querySelector('[data-cn-ai-hit]')?.innerText.slice(0, 20) ?? ''`), { intervals: [50] }).not.toBe('')
     await page.screenshot({ path: 'test-results/b2-ai-web.png' })
     const msg = ai(page).getByTestId('ai-msg').last()
-    await expect(msg.getByTestId('ai-change')).toContainText('改了2个文件', { timeout: 30_000 })
+    await expect(msg.getByTestId('ai-change')).toContainText('改了1个文件', { timeout: 30_000 })
     // 两段都标上了，标的就是那两段；左边一道竖线（::before）
     const tags = await guest(page, `[...document.querySelectorAll('.cn-ai-cliptag')].map((t) => [t.textContent, t.parentElement.innerText.slice(0, 40)])`)
     expect(tags).toEqual([
-      ['剪成卡片', 'Only enter ice caves with a certified gl'],
-      ['剪成卡片', 'Wear crampons and a helmet. Your guide w'],
+      ['剪藏', 'Only enter ice caves with a certified gl'],
+      ['剪藏', 'Wear crampons and a helmet. Your guide w'],
     ])
     const bar = await guest(page, `getComputedStyle(document.querySelector('[data-cn-ai-clip]'), '::before').width`)
     expect(bar).toBe('3px')
@@ -254,8 +257,10 @@ test('AI 在网页里剪段落：指针去拿、那段亮一下，剪完段尾�
     expect(await guest(page, `!!document.querySelector('#cn-ai-cursor.on')`)).toBe(false)
     expect(commits(vault)).toBe(before + 1)
     const clipped = gitOut(vault, 'show', '--name-only', '--format=', 'HEAD').split('\n')
-    expect(clipped).toHaveLength(2)
+    // 两段进同一篇（新建在收件箱、和这个网站配好对）
+    expect(clipped).toEqual(['收件箱/Ice caves in Iceland.md'])
     expect(readFileSync(join(vault, clipped[0]!), 'utf8')).toContain('Only enter ice caves with a certified glacier guide.')
+    expect(readFileSync(join(vault, clipped[0]!), 'utf8')).toContain('Wear crampons and a helmet.')
     // 撤回：两篇没了，网页里的标记也没了
     await msg.getByRole('button', { name: '撤回' }).click()
     await expect(msg.getByTestId('ai-change')).toContainText('已撤回')

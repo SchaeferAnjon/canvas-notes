@@ -3,7 +3,7 @@
  * 右栏网页面板借来的本事（给网页发命令、在右栏打开网址），中间栏开着什么（记到哪要用）。
  */
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { type CenterKind, setVideoTestOrigin, videoOf } from '../../shared/video'
+import { type CenterKind, setVideoTestOrigin, type VideoRef, videoAt } from '../../shared/video'
 import { DEFAULT_VIDEO_SETTINGS, type PlayTick, type VideoSettings, type VideoState } from '../../shared/video-api'
 import type { NoteDoc } from '../note-doc'
 import { ipcOn } from '../crash/ipc'
@@ -68,11 +68,23 @@ export function useVideoState(wcId: number | undefined): VideoState | null {
 
 export const videoStateOf = (wcId: number) => states.get().get(wcId) ?? null
 
+/**
+ * 右栏这个网址是不是视频页、是哪个视频：YouTube、B 站看网址；别的网站要右栏开着它、网页里认出了视频（主进程推来的视频状态里有它）。
+ * 以前只看网址，一般网站的视频页在 AI 标签、⌘J 里都当普通网页（shared/video.ts 头上那段说了几种认法）
+ */
+export function videoOfPage(url: string | null | undefined): VideoRef | null {
+  start()
+  const v = videoAt(url)
+  if (!v || v.site !== 'web') return v
+  for (const st of states.get().values()) if (st.key === v.key) return v
+  return null
+}
+
 /** 网址是哪个视频、右栏开着它时它的标题（看视频那一格「看得到」、头上胶囊写它，不写网址最后一截「watch」） */
 export function useVideoTitle(url: string | null): string | undefined {
   useEffect(start, [])
   const all = useSyncExternalStore(states.sub, states.get)
-  const key = videoOf(url)?.key
+  const key = videoAt(url)?.key
   if (!key) return undefined
   for (const st of all.values()) if (st.key === key && st.title) return st.title
   return undefined
@@ -80,7 +92,7 @@ export function useVideoTitle(url: string | null): string | undefined {
 
 /** 同上，不是钩子：右栏开着这个视频时它的标题 */
 export function videoTitleOf(url: string): string | undefined {
-  const key = videoOf(url)?.key
+  const key = videoAt(url)?.key
   if (!key) return undefined
   for (const st of states.get().values()) if (st.key === key && st.title) return st.title
   return undefined
@@ -103,9 +115,23 @@ const ticks = bus(new Map<number, PlayTick>())
 type BoxEvent = { wcId: number; box: { x: number; y: number; w: number; h: number }; rect: { x: number; y: number; w: number; h: number } } | { wcId: number; cancel: true }
 const boxes = bus<BoxEvent | null>(null)
 
+/**
+ * 新开的网页、视频出来以后才跳的那一秒：别的网站的网址里没法带时间（YouTube、B 站带 t=，网站自己跳），
+ * 等这个视频报来第一下播到哪再跳（30 秒内）
+ */
+let seekLater: { key: string; t: number; still: boolean; until: number } | null = null
+export function seekWhenReady(key: string, t: number, still: boolean) {
+  seekLater = { key, t, still, until: Date.now() + 30_000 }
+}
+
 /** WebView 收到网页预加载的 'cn:video' 时调 */
 export function videoReported(wcId: number, payload: unknown) {
   const p = payload as { type?: string } & Record<string, unknown>
+  if (p?.type === 'tick' && seekLater && p.key === seekLater.key) {
+    const s = seekLater
+    seekLater = null
+    if (Date.now() < s.until) host?.cmd(wcId, s.still ? 'still' : 'seek', s.t)
+  }
   if (p?.type === 'tick') {
     const m = new Map(ticks.get())
     m.set(wcId, { t: Number(p.t) || 0, duration: Number(p.duration) || 0, paused: !!p.paused, rect: (p.rect as PlayTick['rect']) ?? null })
@@ -133,8 +159,8 @@ export interface VideoHost {
   cmd(wcId: number, cmd: string, arg?: unknown): void
   /** 网页元素在窗口里的位置（问话框贴着视频） */
   webviewRect(wcId: number): DOMRect | null
-  /** 右栏打开带时间的视频链接：开着同一个视频就切过去、跳到那一秒（still：跳过去停住，看着那一帧） */
-  openAt(url: string, t: number | null, still?: boolean): void
+  /** 右栏打开带时间的视频链接：开着同一个视频就切过去、跳到那一秒（still：跳过去停住，看着那一帧）；ref：笔记块头认出的视频（别的网站的视频网址认不出） */
+  openAt(url: string, t: number | null, still?: boolean, ref?: VideoRef | null): void
   /** 现在右栏的网页（webContents id） */
   activeWc(): number | null
   /** 焦点交回视频网页（点完视频条上的按钮，空格还是暂停 / 播放，CN-70） */

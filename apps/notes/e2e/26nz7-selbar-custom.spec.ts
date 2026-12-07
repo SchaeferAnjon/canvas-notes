@@ -147,7 +147,7 @@ test('原型那条路：网页上拖选 → ⋯ →「加一颗…」→ 例子�
     // 默认的小条：讲解一下 ↵ · 翻译 + 讲一讲 · 引用 ⌘↵ ｜ 剪藏 ⌘S ｜ ⋯ ×
     expect(await barTexts(page)).toEqual(['讲解一下↵', '翻译 + 讲一讲', '引用⌘↵', '|', '剪藏⌘S', '|', '', ''])
     await clickBar(page, '更多')
-    await expect.poll(() => menuTexts(page, 'more-menu')).toEqual(['只看译文不进对话', '拷贝⌘C', '翻译设置…', `剪到哪篇…${TITLE}`, '加一颗…拿这段试', '小条设置…'])
+    await expect.poll(() => menuTexts(page, 'more-menu')).toEqual(['只看译文不进对话', '拷贝⌘C', '翻译设置…', `剪藏到…${TITLE}`, '加一颗…拿这段试', '小条设置…'])
     await clickMenu(page, 'more-menu', '加一颗…')
 
     // 设置 › 选中小条 的编辑页：拿刚选的那段举例

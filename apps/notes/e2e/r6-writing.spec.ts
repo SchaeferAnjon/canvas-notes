@@ -169,7 +169,7 @@ test('挨着图片、视频卡、时刻块按 ⌥↑ / ⌥↓、Ctrl+T，⌘/ �
   }
 })
 
-test('点一下图片（选中这张图）再打字：整串字落在图下面一段，不拆到图上面', async () => {
+test('点一下图片出看大图，开着时打字不进文档；Esc 关掉后（选中的还是这张图）再打字：整串字落在图下面一段，不拆到图上面', async () => {
   const DOC = '# 一图\n\n上一段。\n\n![图一](附件/c.png)\n\n下一段。\n'
   const run = await launch({ '一图.md': DOC, '附件/c.png': solidPng(160, 90, [90, 140, 200]) })
   const { page } = run
@@ -178,6 +178,14 @@ test('点一下图片（选中这张图）再打字：整串字落在图下面�
     const img = pane(page).locator('.cm-image img')
     await expect(img).toBeVisible()
     await img.click()
+    // 点图出看大图（2026-11-27 用户定：开着时键盘只认 ← → 和 Esc，别的键都不进文档）
+    const big = page.getByRole('dialog', { name: '看大图' })
+    await expect(big).toBeVisible()
+    await page.keyboard.type('xyz')
+    await page.waitForTimeout(400)
+    expect(read(run, '一图.md')).toBe(DOC)
+    await page.keyboard.press('Escape')
+    await expect(big).toHaveCount(0)
     await page.keyboard.type('xyz')
     await page.keyboard.type('点图后打字')
     await waitSaved(page)

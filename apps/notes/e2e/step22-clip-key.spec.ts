@@ -56,7 +56,9 @@ async function shot(run: Running, name: string) {
 }
 
 test('选中一段按 ⌘S：这个网站记进《布什》，文档光标处多一段带来源的引文；再选一段按 ⌘↵ 是引用，进 AI 输入框、文档不变；在网页的文本框里按 ⌘↵、⌘S，网页照常处理、文档不变', async () => {
-  const run = await launch({ '布什.md': '# 布什\n\n笔记：\n' })
+  // 这个网站已经和《布什》配好对（属性 read-along 写网站根）：⌘S 不问，直接剪进它
+  const fm = `---\nread-along: ${base}/\n---\n`
+  const run = await launch({ '布什.md': `${fm}# 布什\n\n笔记：\n` })
   const { page, vault } = run
   const selectP1 = async () => {
     const p = await guestRect(page, `document.getElementById('p1')`)
@@ -67,12 +69,11 @@ test('选中一段按 ⌘S：这个网站记进《布什》，文档光标处多
     await expect.poll(() => guest(page, `document.getElementById('cn-clip-host')?.style.display`)).toBe('block')
   }
   try {
-    // 这个网站记进《布什》（同「记到这篇」；剪藏去处规则：没配对、没选文件夹时 ⌘S 进收件箱）
-    await page.evaluate(([b, p]) => localStorage.setItem('cn.webTarget', JSON.stringify({ [b!]: p })), [base, '布什.md'])
     await openNote(page, '布什')
     await pane(page).locator('.cm-line', { hasText: '笔记：' }).click()
     await page.keyboard.press('End')
-    await rail(page).getByRole('button', { name: '网页' }).click()
+    // 点开配好对的这篇时网页已经跟着在右栏开了（配对的书）：开着就不再点（再点是收起）
+    if (!(await web(page).isVisible())) await rail(page).getByRole('button', { name: '网页' }).click()
     const addr = web(page).getByRole('textbox', { name: '网址' })
     await addr.fill(`${base}/bush`)
     await addr.press('Enter')
@@ -95,13 +96,13 @@ test('选中一段按 ⌘S：这个网站记进《布什》，文档光标处多
     expect(await guest(page, `getComputedStyle(document.getElementById('cn-clip-host').shadowRoot.querySelector('button.clip kbd')).display`)).not.toBe('none')
     await shot(run, 'clip-key-bar')
     await pressInPage(run, 'S', ['meta'])
-    await expect(page.getByRole('dialog', { name: '记到哪篇' })).toHaveCount(0)
+    await expect(page.getByTestId('clip-ask')).toHaveCount(0)
     await expect(page.locator('.toast-cn')).toContainText('剪进《布什》光标处')
     await waitSaved(page)
-    // 引文后面补一个空段落放光标（编辑器组 CN-17：插入后光标落到下面新空段）；来源一行是回到这一段的链接；配成一对写上 read-along
+    // 引文后面补一个空段落放光标（编辑器组 CN-17：插入后光标落到下面新空段）；来源一行是回到这一段的链接
     const quote = '乔治·赫伯特·沃克·布什，美国政治人物，第41任美国总统。'
     const src = `[${sourceLabel({ title: '乔治·赫伯特·沃克·布什 - 维基百科', url: `${base}/bush` })}](${fragmentUrl(`${base}/bush`, quote)})`
-    const want = `# 布什\n\n笔记：\n\n> ${quote}\n—— ${src}\n\n`
+    const want = `${fm}# 布什\n\n笔记：\n\n> ${quote}\n—— ${src}\n\n`
     expect(await editorText(page)).toBe(want)
     expect(readFileSync(join(vault, '布什.md'), 'utf8')).toBe(want)
     // 小条收起、选区清掉
@@ -138,7 +139,7 @@ test('选中一段按 ⌘S：这个网站记进《布什》，文档光标处多
     await page.waitForTimeout(500)
     expect(await editorText(page)).toBe(want)
     await expect(ai.getByTestId('ai-mat')).toHaveCount(1)
-    await expect(page.getByRole('dialog', { name: '记到哪篇' })).toHaveCount(0)
+    await expect(page.getByTestId('clip-ask')).toHaveCount(0)
   } finally {
     await run.close()
   }

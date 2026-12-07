@@ -1,5 +1,5 @@
-// 用本机真的 Claude Code 验「网页的笔记写进正在剪进去的那篇」（task-6cxtc）：本机假的 d2l 网页上选一句点「讲解一下」，
-// 第一次问记到哪篇、记到这篇，真答完一块 [!ai] 写进那篇（块头带回到那一段的链接），网页滚走后点「↩」网页回到那几句、亮一下。要联网、花一点额度，平时跳过：
+// 用本机真的 Claude Code 验「网页的笔记写进正在剪进去的那篇」（task-6cxtc；2026-11-27 剪藏去处重新设计后问法换成小菜单）：本机假的 d2l 网页上选一句点「讲解一下」，
+// 第一次问一次（小菜单「放进当前笔记」），真答完一块 [!ai] 写进那篇（块头带回到那一段的链接），网页滚走后点「↩」网页回到那几句、亮一下。要联网、花一点额度，平时跳过：
 //   env -i HOME="$HOME" USER="$USER" LOGNAME="$LOGNAME" PATH="$PATH" TMPDIR="$TMPDIR" ANTHROPIC_API_KEY="$(dispatch env get CN_TEST_ANTHROPIC_API_KEY)" \
 //     CN_REAL_AI=1 CN_SHOTS=<目录> npx playwright test e2e/real-6cxtc-web-notes.spec.ts
 // （在 Claude Code 的终端里跑要像上面这样去掉父会话的 CLAUDE_* 环境变量；测试用的 API key 只在运行时从 dispatch env 读，不写进任何文件、不打印。
@@ -15,6 +15,8 @@ import { d2l, type D2l, P1_LAST } from './fixtures/d2l-pandas'
 import { fragmentUrl } from '../src/shared/web-link'
 
 test.skip(!process.env.CN_REAL_AI, '真 AI 才跑：CN_REAL_AI=1')
+// 在 Claude Code 的会话里跑：父会话的环境变量不传给软件里的 Claude Code（用本机登录的订阅账号，CLAUDE_CONFIG_DIR 留着）
+for (const k of Object.keys(process.env)) if (/^(CLAUDECODE|CLAUDE_CODE_.*|CLAUDE_API_KEY_\d+|CN_TEST_ANTHROPIC_API_KEY)$/.test(k)) delete process.env[k]
 test.setTimeout(10 * 60_000)
 
 const DIR = process.env.CN_SHOTS ?? ''
@@ -84,7 +86,7 @@ function forgetCodex(run: Running, since: number) {
   console.log(`删掉了这次的 Codex 会话记录：${gone.join('、') || '（没有）'}`)
 }
 
-test('真 Claude Code：网页上选一句讲解一下，问记到哪篇、记到这篇，回答一块 [!ai] 写进那篇；点「↩」网页回到那几句', async () => {
+test('真 Claude Code：网页上选一句讲解一下，小菜单问一次、放进当前笔记，回答一块 [!ai] 写进那篇；点「↩」网页回到那几句', async () => {
   const since = Date.now()
   const run = await launch({ [NOTE]: BODY }, { CN_AI_MODEL: 'sonnet' }, look)
   const { page, vault } = run
@@ -121,10 +123,12 @@ test('真 Claude Code：网页上选一句讲解一下，问记到哪篇、记�
     await expect.poll(() => guest(page, `document.getElementById('cn-clip-host')?.style.display`)).toBe('block')
     const ex = await guest<{ x: number; y: number }>(page, `(() => { const b = document.getElementById('cn-clip-host').shadowRoot.querySelector('button.ex').getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 } })()`)
     await page.mouse.click(w.x + ex.x, w.y + ex.y)
-    const dlg = page.getByRole('dialog', { name: '记到哪篇' })
-    await expect(dlg).toBeVisible()
-    await shot(run, '记到哪篇')
-    await dlg.getByRole('button', { name: /记到这篇/ }).click()
+    // 剪藏去处重新设计：还没配对，中间开着这篇，小条下面问一次（小菜单），回车是「放进当前笔记」
+    const menu = page.getByTestId('clip-ask')
+    await expect(menu).toBeVisible()
+    await expect(menu.locator('.pi.hi')).toContainText(TITLE)
+    await shot(run, '剪藏到')
+    await page.keyboard.press('Enter')
     const link = `[2.2.1 读取数据集 ↩](${fragmentUrl(site.pandas, P1_LAST)})`
     // 等这一问答完（回答下面「已记进」或出错的一句），答不出来时把右栏 AI 里看得到的字打出来
     const ai = page.getByRole('complementary', { name: '边读边问 AI' })
@@ -138,11 +142,13 @@ test('真 Claude Code：网页上选一句讲解一下，问记到哪篇、记�
     }
     expect(ok).toBe(true)
     const md = await editorText(page)
-    const block = md.slice(md.indexOf('> [!ai] 讲解一下'))
+    // 2026-11-24 起的新写法（@cn/format renderAsk）：问的那句做小标题，引的那句带回到那一段的来源，下面一块 AI 回答
+    const block = md.slice(md.lastIndexOf('\n### ', md.indexOf(link)) + 1)
     console.log('写进那篇的一块：\n' + block)
-    expect(block).toMatch(/^> \[!ai\] 讲解一下 · (Claude Code|Codex)[^\n]* · \[2\.2\.1 读取数据集 ↩\]/)
-    expect(block).toContain(`> > ${P1_LAST}`)
-    expect(block.split('\n').slice(3).join('').length).toBeGreaterThan(30)
+    expect(block).toMatch(/^### 给我讲解一下/)
+    expect(block).toContain(`> ${P1_LAST}`)
+    expect(block).toMatch(/AI 回答 · (Claude Code|Codex)/)
+    expect(block.length).toBeGreaterThan(120)
     expect(md).toContain(`read-along: ${site.base}/`)
     await expect.poll(() => readFileSync(join(vault, NOTE), 'utf8'), { timeout: 15_000 }).toContain(link)
     await shot(run, '写进那篇')

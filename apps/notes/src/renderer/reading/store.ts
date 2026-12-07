@@ -12,7 +12,8 @@ import { imageNames, type Material, PASTED_NAME, shiftMarks } from '../../shared
 import { blocksRect, locateShot } from '../../shared/locate'
 import { type AskResult, type ReadingChat, type ReadingMsg, type ReadingSide, type ReadingState, type ReadingThread, readLine, withoutVizMark } from '../../shared/reading'
 import { titleOf } from '../../shared/layout'
-import { fmtTime, timeUrl, videoOf } from '../../shared/video'
+import { fmtTime, timeUrl, videoAt } from '../../shared/video'
+import { videoOfPage } from '../video/store'
 import { pageText, pdfDoc, renderCrop } from './pdf'
 import { type FormulaCrop, formulaCrops, formulaPicks } from './formula-crops'
 import { pageTitle } from '../../shared/pdf-page-title'
@@ -238,7 +239,7 @@ async function pickNow(pdf: string): Promise<{ pick: AiPick; by: string; req: { 
 /** 这一处在看什么（记笔记开关按它分，shared/ai-note.ts）：PDF、库里的 HTML 是 pdf；网页上问的看是视频（视频网页、问框带过来的那一处）还是网页 */
 export function kindOf(src: string, th?: { web?: { t?: number } } | null): Extract<NoteKind, 'pdf' | 'web' | 'video'> {
   if (!isWebSrc(src)) return 'pdf'
-  return th?.web?.t !== undefined || videoOf(src.slice(4)) ? 'video' : 'web'
+  return th?.web?.t !== undefined || videoOfPage(src.slice(4)) ? 'video' : 'web'
 }
 
 /**
@@ -1223,7 +1224,7 @@ function fromOf(src: string, th: ReadingThread): { label: string; url: string } 
   const w = th.web
   if (!w || !/^https?:/i.test(w.url)) return undefined
   if (w.t !== undefined) {
-    const v = videoOf(w.url)
+    const v = videoAt(w.url)
     return { label: `▶ ${fmtTime(w.t)} · ${w.title}`, url: v ? timeUrl(v, w.t) : w.url }
   }
   const passage = th.quote ?? w.text ?? ''

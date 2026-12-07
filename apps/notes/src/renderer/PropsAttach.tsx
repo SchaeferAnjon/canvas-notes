@@ -100,14 +100,34 @@ export function BigImage(props: { item: BigItem; sub?: string; nav?: { go(d: -1 
   const t = useT()
   const src = props.item.src ?? imgUrl(props.item.path)
   const [fit, setFit] = useState<{ src: string; width: number; height: number } | null>(null)
+  const box = useRef<HTMLDivElement>(null)
+  // 开着时键盘焦点在它身上（2026-11-27 用户定：大图开着时键盘只认 ← → 和 Esc，别的键都不进文档）：
+  // 以前焦点还留在下面的文档里，打字打进文档、选中图按退格把图删掉、⌘V 贴进去。关掉时焦点还给原来那处，光标还在原地
+  // 页面上的选区也拿掉：它还在文档里时，输入法打的字、不经按键进来的字照样落进文档（编辑器自己记着光标，焦点还回去时放回原处）；
+  // 再挡一道：开着时任何要改可编辑区的输入（打字、退格、撤销、粘贴）都不让进
+  useEffect(() => {
+    const was = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    document.getSelection()?.removeAllRanges()
+    box.current?.focus({ preventScroll: true })
+    const block = (e: Event) => (e.preventDefault(), e.stopPropagation())
+    window.addEventListener('beforeinput', block, true)
+    window.addEventListener('paste', block, true)
+    return () => {
+      window.removeEventListener('beforeinput', block, true)
+      window.removeEventListener('paste', block, true)
+      const now = document.activeElement
+      if (was?.isConnected && (!now || now === document.body || box.current?.contains(now) || !now.isConnected)) was.focus({ preventScroll: true })
+    }
+  }, [])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') return void (e.stopPropagation(), props.onClose())
-      const d = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
-      if (!d || !props.nav) return
+      // ⌘、⌃ 的组合是菜单和软件的快捷键（⌘W 关标签、⌘Q 退出）：照常；焦点不在文档里，⌘Z、⌘V 也到不了文档
+      if (e.metaKey || e.ctrlKey) return
       e.preventDefault()
       e.stopPropagation()
-      props.nav.go(d)
+      if (e.key === 'Escape') return props.onClose()
+      const d = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
+      if (d && props.nav) props.nav.go(d)
     }
     window.addEventListener('keydown', key, true)
     return () => window.removeEventListener('keydown', key, true)
@@ -120,7 +140,7 @@ export function BigImage(props: { item: BigItem; sub?: string; nav?: { go(d: -1 
   const style = fit?.src === src ? { width: fit.width, height: fit.height } : { visibility: 'hidden' as const }
   const name = nameOf(props.item.path)
   return createPortal(
-    <div className="pa-big" role="dialog" aria-label={t('看大图')} onClick={(e) => e.detail < 2 && props.onClose()}>
+    <div ref={box} className="pa-big" role="dialog" aria-modal="true" tabIndex={-1} aria-label={t('看大图')} onClick={(e) => e.detail < 2 && props.onClose()}>
       {props.item.video ? (
         <video key={src} src={src} controls autoPlay style={style} onLoadedMetadata={(e) => place(e.currentTarget.videoWidth, e.currentTarget.videoHeight)} onClick={(e) => e.stopPropagation()} />
       ) : (
@@ -136,7 +156,7 @@ export function BigImage(props: { item: BigItem; sub?: string; nav?: { go(d: -1 
 
 /** 文档里点了一张图、一个视频（md-widgets.ts 发 cn:big-view，带这一篇里画出来的全部图和视频、点的是第几个）：看大图，← → 切同一篇里的 */
 export const BIG_VIEW_EVENT = 'cn:big-view'
-export type BigView = { items: BigItem[]; at: number }
+export type BigView = { items: BigItem[]; at: number; from?: Element; back?(): void }
 export function DocBigView() {
   const t = useT()
   const [v, setV] = useState<BigView | null>(null)
@@ -145,6 +165,15 @@ export function DocBigView() {
     window.addEventListener(BIG_VIEW_EVENT, on)
     return () => window.removeEventListener(BIG_VIEW_EVENT, on)
   }, [])
+  // 它是从哪篇文档点开的：那一篇的标签关了（⌘W）、换走了，大图跟着关
+  const from = v?.from
+  useEffect(() => {
+    if (!from) return
+    const gone = () => !from.isConnected || !!from.closest('[hidden]')
+    const mo = new MutationObserver(() => gone() && setV(null))
+    mo.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden'] })
+    return () => mo.disconnect()
+  }, [from])
   if (!v) return null
   const n = v.items.length
   const go = (d: -1 | 1) => setV({ ...v, at: (v.at + d + n) % n })
@@ -154,7 +183,11 @@ export function DocBigView() {
       // 「第2张，共3张」（中文和数字之间不手打空格，同「第{i}处，共{n}处」）；有视频时数「个」
       sub={n < 2 ? '' : v.items.some((i) => i.video) ? t('第{i}个，共{n}个', { i: v.at + 1, n }) : t('第{i}张，共{n}张', { i: v.at + 1, n })}
       nav={n > 1 ? { go } : undefined}
-      onClose={() => setV(null)}
+      onClose={() => {
+        setV(null)
+        // 等大图拿掉、焦点还回去以后再放光标
+        if (v.back) requestAnimationFrame(v.back)
+      }}
     />
   )
 }

@@ -145,7 +145,7 @@ export function WebView(props: {
         const d = webImgOf(args[0])
         if (d) noteCtxImg(d)
       } else if (channel === 'cn:ctx-sel') {
-        // 右键时选着的那段（「剪成卡片」照它写，同 ⌘S）
+        // 右键时选着的那段（「剪藏到…」照它写，同 ⌘S）
         const c = args[0] as { text?: unknown; md?: unknown; url?: unknown; title?: unknown; head?: unknown } | undefined
         if (typeof c?.text === 'string' && typeof c.url === 'string')
           noteCtxSel(w.getWebContentsId(), { text: c.text.slice(0, 20_000), ...(typeof c.md === 'string' ? { md: c.md.slice(0, 40_000) } : {}), url: c.url, title: typeof c.title === 'string' ? c.title.slice(0, 300) : '', ...(typeof c.head === 'string' && c.head ? { head: c.head.slice(0, 200) } : {}) })

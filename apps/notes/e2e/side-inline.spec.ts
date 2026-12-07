@@ -5,11 +5,11 @@
 // AI 对话跟着那段对话存（重开软件还在）、网页上问的只在对话记录里、文档里写进这篇（`> [!side]`，打开再保存不变）。右栏窄到 340 也放得下。
 // 一律无头（CN_E2E=1）、假 AI（CN_AI_FAKE=1）。
 import { _electron as electron, expect, test, type Locator, type Page } from '@playwright/test'
-import { readFileSync, rmSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { dirname, join } from 'node:path'
 import electronPath from 'electron'
-import { gitStatus, launch, openAi, openNote, pane, rail, tabOn, waitSaved, widenRight } from './app'
+import { gitStatus, launch, openAi, openNote, pane, rail, tabOn, waitSaved, widenRight, rmRoot } from './app'
 import { LECTURE } from './fixtures/pdf'
 
 const PDF = '课程/线代/第3讲.pdf'
@@ -387,7 +387,7 @@ test('AI 对话：回答里选一句也能「问这句」，就地展开、主�
       await app.close()
     }
   } finally {
-    rmSync(root, { recursive: true, force: true })
+    rmRoot(root)
   }
 })
 

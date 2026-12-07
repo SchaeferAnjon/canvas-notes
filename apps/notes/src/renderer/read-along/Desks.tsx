@@ -13,7 +13,7 @@ import { menuAt } from '../ctx/menu'
 import { HeadBtn, MenuItem, Popover, ViewHead } from '../shell/Shell'
 import { Favicon } from '../web/favicons'
 import { useT, rich } from '../i18n'
-import { backToBefore, type DeskHost, deskHost, openDesk, readingOf, removeDesk, renameDesk, saveNewDesk, snapshotDesk, summary, updateDesk } from './desk-ops'
+import { backToBefore, type DeskHost, deskHost, freshWeb, openDesk, readingOf, removeDesk, renameDesk, saveNewDesk, snapshotDesk, summary, updateDesk } from './desk-ops'
 import { type Away, type DeskEntry, useAway, useDeskOn, useDesks, usePairs } from './store'
 import './read-along.css'
 import './desks.css'
@@ -52,7 +52,17 @@ function Check(props: { on: boolean; onClick?(): void; children: React.ReactNode
 function DeskDialog(props: { host: DeskHost }) {
   const h = props.host
   const pairs = usePairs()
-  const [snap] = useState(() => ({ center: h.center(), web: h.web()?.snapshot() ?? { tabs: [], active: null }, layout: h.layoutText() }))
+  const [snap, setSnap] = useState(() => ({ center: h.center(), web: h.web()?.snapshot() ?? { tabs: [], active: null }, layout: h.layoutText() }))
+  // 一打开就问一遍各网页现在读到哪（上一次报来的可能还是翻页前、刚载完还没报），回来了「读到 …」跟着换；存的时候等它问完
+  const [fresh] = useState(freshWeb)
+  useEffect(() => {
+    let live = true
+    void fresh.then(() => {
+      const now = h.web()?.snapshot().tabs
+      if (live && now) setSnap((s) => ({ ...s, web: { ...s.web, tabs: s.web.tabs.map((t) => ({ ...t, pos: now.find((x) => x.id === t.id)?.pos ?? t.pos })) } }))
+    })
+    return () => void (live = false)
+  }, [])
   const books = [...pairs.values()]
   const front = snap.web.tabs.find((t) => t.id === snap.web.active)
   const [name, setName] = useState(() => (front ? bookTitle(front.title, front.url) : snap.center.active ? titleOf(snap.center.active) : '书桌'))
@@ -71,9 +81,8 @@ function DeskDialog(props: { host: DeskHost }) {
   }
   const save = () => {
     const nm = name.trim() || '书桌'
-    const d = snapshotDesk(nm, books, (id) => webs.has(id), (p) => notes.has(p), layout, auto)
     closeDialog()
-    void saveNewDesk(d)
+    void fresh.then(() => saveNewDesk(snapshotDesk(nm, books, (id) => webs.has(id), (p) => notes.has(p), layout, auto)))
   }
   const k = keyFor('search')
   return createPortal(

@@ -1,10 +1,10 @@
 import { _electron as electron, expect, test, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
-import { readFileSync, rmSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { dirname, join } from 'node:path'
 import electronPath from 'electron'
-import { gitStatus, launch, openAi, pane, rail, waitSaved, tabOn, railItems } from './app'
+import { gitStatus, launch, openAi, pane, rail, waitSaved, tabOn, railItems, rmRoot } from './app'
 import { DREAM_VAULT } from './fixtures/dream'
 
 const ai = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
@@ -115,7 +115,7 @@ test('AI 只住右栏：右下角的圆钮打开右栏 AI 那一格，切引擎�
       await app.close()
     }
   } finally {
-    rmSync(root, { recursive: true, force: true })
+    rmRoot(root)
   }
 })
 

@@ -11,6 +11,7 @@ export const searchApi: CnSearchApi = {
     ipcRenderer.on('search:status', h)
     return () => ipcRenderer.removeListener('search:status', h)
   },
+  setPaused: (on) => ipcRenderer.invoke('search:pause', on),
   claudeFind: (id, q) => ipcRenderer.invoke('search:claude', id, q),
   claudeStop: (id) => ipcRenderer.invoke('search:claude:stop', id),
   onClaude(cb) {

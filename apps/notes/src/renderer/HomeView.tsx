@@ -494,7 +494,7 @@ function WallLegend() {
   )
 }
 
-const DREAM_ICONS: Record<DreamGroup, CodiconName> = { attach: 'file-media', file: 'inbox', viz: 'preview', link: 'link', unsure: 'question', recheck: 'circle-slash', dup: 'copy', week: 'edit', alias: 'tag', entry: 'book' }
+const DREAM_ICONS: Record<DreamGroup, CodiconName> = { attach: 'file-media', file: 'inbox', viz: 'preview', link: 'link', unsure: 'question', recheck: 'circle-slash', dup: 'copy', broken: 'warning', week: 'edit', alias: 'tag', entry: 'book' }
 
 /**
  * 首页的「分类」（方向 C「首页分类卡」）：八张卡四列，上面一条 60 高的封面（和那一类首页的横幅同一张），
@@ -747,7 +747,9 @@ function DreamBody(props: HomeProps) {
             ? [t('{n}处', { ctx: '梦游卡', n: c }), t('补了双链', { ctx: '梦游卡', n: c })]
             : g === 'dup'
               ? [t('{n}对', { ctx: '梦游卡', n: c }), t('可能重复', { ctx: '梦游卡', n: c })]
-              : [t('{n}篇', { ctx: '梦游卡', n: c }), t('本周小结', { ctx: '梦游卡', n: c })]
+              : g === 'broken'
+                ? [t('{n}篇', { ctx: '梦游卡', n: c }), t('有失效链接', { ctx: '梦游卡', n: c })]
+                : [t('{n}篇', { ctx: '梦游卡', n: c }), t('本周小结', { ctx: '梦游卡', n: c })]
   const w = dreamWhen(r)
   const sp = w.indexOf(' ')
   const counts = (Object.keys(DREAM_ICONS) as DreamGroup[]).map((g) => [g, r.items.filter((i) => i.group === g).length] as const).filter(([, c]) => c > 0)

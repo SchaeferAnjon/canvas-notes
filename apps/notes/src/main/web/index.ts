@@ -9,8 +9,8 @@ import { join } from 'node:path'
 import * as git from '@cn/git'
 import type { ImageSource } from '../../shared/web-api'
 import type { CommitInfo } from '../../shared/api'
-import { INBOX, mdUrl } from '../../shared/layout'
-import { imageMarkdown } from '../../shared/web-img'
+import { READ_ALONG_KEY } from '../../shared/read-along'
+import { wikiLink } from '../dream-wiki'
 import { listChromeProfiles } from '@cn/web-session'
 import { localStamp, type Vault } from '../vault'
 import { logActivity } from '../activity'
@@ -24,6 +24,7 @@ import { Extensions } from './extensions'
 import { Bookmarks, History } from './library'
 import { clipFileName, type ExtractedPage, extractPage, listenForExtracts, localizeImages, pageClipText } from './page-clip'
 import { setupMediaHold } from './media-hold'
+import { followIdentity } from './identity'
 
 interface Deps {
   partition: string
@@ -203,30 +204,7 @@ export async function setupWeb(d: Deps): Promise<void> {
     return { bytes, type: mime }
   })
   ipcMain.handle('web:favicon-tone', (_e, url: unknown) => faviconTone(ses, url))
-  ipcMain.handle('web:clip-page', (_e, webUrl: unknown, folder: unknown, into: unknown) => clipCurrentPage(typeof webUrl === 'string' ? webUrl : null, { folder: folderArg(folder), into: noteArg(into) }))
-  // 网页右键图「剪成卡片」（剪藏去处 2026-11-25「网页图片也能剪进收件箱」）：收件箱（或这个网站选的文件夹）新建一张卡片，
-  // 图存进这张卡片的附件（用网页的登录分区取），写法同剪进文档的图：![图注](附件) + 来源一行回到那张图
-  ipcMain.handle('web:clip-img', async (_e, c: unknown) => {
-    const o = (c && typeof c === 'object' ? c : {}) as Record<string, unknown>
-    const { src, alt, title, url } = o
-    if (typeof src !== 'string' || !/^(https?:|data:image\/)/i.test(src) || typeof alt !== 'string' || typeof title !== 'string' || typeof url !== 'string' || !/^https?:\/\//.test(url)) throw new Error('剪藏参数不对')
-    const v = needVault()
-    const folder = folderArg(o.folder) ?? INBOX
-    const name = typeof o.name === 'string' ? o.name : undefined
-    const head = `---\ncreated: ${localStamp(new Date())}\nsource: ${url}\n---\n`
-    const card = { alt: alt.slice(0, 200), source: { title: title.slice(0, 300), url } }
-    // 先建好卡片（图要存进它的附件文件夹，得先有路径），存好图再换成相对路径
-    const first = `${head}![${card.alt.replace(/[\[\]\n]/g, ' ').trim()}](${mdUrl(src)})\n`
-    const path = await v.create(folder, alt.trim().slice(0, 24) || '网页图片', first)
-    // 存不下（下载失败、不是图）：同整页剪藏，留网上的地址，来源一行照写
-    const saved = await saveImage(v.root, ses, { kind: 'url', url: src }, name ?? (alt || undefined), { note: path }).catch(() => null)
-    const img = saved ? imageMarkdown(path, saved, card, '\n\n') : `${first.slice(head.length).trimEnd()}\n\n—— [${card.source.title.replace(/[\[\]\n]/g, ' ').trim()}](${mdUrl(url)})`
-    await v.write(path, `${head}${img}\n`, first)
-    await git.commitPaths(v.root, saved ? [path, saved] : [path], `剪藏：${alt.slice(0, 40) || title.slice(0, 40)}`)
-    await logActivity(v.root, { t: Date.now(), kind: 'clip', path })
-    send('files:changed')
-    return path
-  })
+  ipcMain.handle('web:clip-page', (_e, webUrl: unknown, dest: unknown) => clipCurrentPage(typeof webUrl === 'string' ? webUrl : null, pageDestArg(dest)))
   ipcMain.handle('web:undo-clip', async (_e, path: unknown) => {
     const hash = typeof path === 'string' ? clipCommits.get(path) : undefined
     if (!hash) throw new Error('找不到这次剪藏的提交，撤回不了')
@@ -263,13 +241,6 @@ function pageToClip(webUrl: string | null): WebContents | null {
   return allWebContents.getAllWebContents().find((wc) => !wc.isDestroyed() && wc.hostWebContents?.id === host && wc.getURL() === webUrl) ?? cur
 }
 
-/** 界面交来的文件夹（这个网站选的剪藏去处）：库里的相对路径，'' 是最外层；不给是 undefined（进收件箱） */
-function folderArg(f: unknown): string | undefined {
-  if (typeof f !== 'string') return undefined
-  if (f) needVault().abs(f)
-  return f
-}
-
 /** 界面交来的一篇（这个网站配对的那篇）：库里的 md 路径；不给是 undefined */
 function noteArg(p: unknown): string | undefined {
   if (typeof p !== 'string' || !p) return undefined
@@ -278,10 +249,23 @@ function noteArg(p: unknown): string | undefined {
   return p
 }
 
-/** 整页剪藏到哪（剪藏去处规则）：into 这个网站配对的那篇（写进它末尾），folder 选的文件夹，都不给进收件箱 */
-export type PageDest = { folder?: string; into?: string }
+/**
+ * 整页剪藏去哪（剪藏去处重新设计第 8 节第 2 行：整页另建一篇，配对那篇只留链接）：folder 整页那篇建在哪（'' 是库最外层）、name 叫什么（不给用网页标题）；
+ * link 配对的那篇（末尾加一行链接到整页那篇）；pair 整页那篇自己和网站配对时写的 read-along（网站根）
+ */
+export type PageDest = { folder: string; name?: string; link?: string; pair?: string }
 
-/** 整页剪藏：照剪藏去处新建一篇或写进配对的那篇，单独一次提交（可撤回）；返回那篇的库内路径和那次提交 */
+function pageDestArg(raw: unknown): PageDest {
+  const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  if (typeof o.folder !== 'string') throw new Error('剪藏参数不对')
+  if (o.folder) needVault().abs(o.folder)
+  const link = noteArg(o.link)
+  if (o.name !== undefined && (typeof o.name !== 'string' || !o.name.trim())) throw new Error('剪藏参数不对')
+  if (o.pair !== undefined && (typeof o.pair !== 'string' || !/^https?:\/\/\S+$/.test(o.pair))) throw new Error('剪藏参数不对')
+  return { folder: o.folder, ...(typeof o.name === 'string' ? { name: o.name.trim().slice(0, 120) } : {}), ...(link ? { link } : {}), ...(typeof o.pair === 'string' ? { pair: o.pair } : {}) }
+}
+
+/** 整页剪藏：照去处新建一篇，单独一次提交（可撤回）；返回那篇的库内路径和那次提交 */
 async function clipCurrentPage(webUrl: string | null, dest: PageDest): Promise<{ path: string; commit: CommitInfo | null }> {
   const wc = pageToClip(webUrl)
   if (!wc) throw new Error('右栏没有开着的网页')
@@ -290,38 +274,32 @@ async function clipCurrentPage(webUrl: string | null, dest: PageDest): Promise<{
 
 /**
  * 把这个网页整页剪下来（引号按钮、⋯、右键、⌘K、AI 输入框 /剪藏这一页，AI 工具 web_clip 剪整页也走这里）：
- * 预加载里 Readability 抽正文、Turndown 转 md，网页里的图存进那篇的附件，单独一次提交。
- * 去处照剪藏去处规则（2026-11-25）：这个网站配对了一篇就写进那篇末尾（二级标题 + 来源一行 + 正文），选了文件夹新建在那里，都没有新建在收件箱
+ * 预加载里 Readability 抽正文、Turndown 转 md，网页里的图存进那篇的附件。
+ * 永远另建一篇整页的笔记（建在 dest.folder，名字 dest.name 或网页标题）；dest.link 那篇（配对的）末尾加一行双链指到它，
+ * 整页、图和那一行一次提交，撤回一起撤（2026-11-27 剪藏去处重新设计）
  */
-export async function clipPage(wc: WebContents, dest: PageDest = {}): Promise<{ path: string; commit: CommitInfo | null }> {
+export async function clipPage(wc: WebContents, dest: PageDest): Promise<{ path: string; commit: CommitInfo | null }> {
   const v = needVault()
   if (!/^https?:/.test(wc.getURL())) throw new Error('只剪 http(s) 网页')
   const page = await extractPage(wc)
   if (!page.markdown.trim()) throw new Error('这个网页里没抽到正文')
-  if (dest.into) return clipPageInto(v, wc, page, dest.into)
-  const folder = dest.folder ?? INBOX
-  const text = pageClipText(page, localStamp(new Date()))
-  const path = await v.create(folder, clipFileName(page.title, page.url), text)
+  const name = dest.name ?? clipFileName(page.title, page.url)
+  let text = pageClipText(page, localStamp(new Date()))
+  // 名字改过了：标题跟着名字（标题和文件名对得上）；整页那篇自己和网站配对：属性加 read-along
+  if (dest.name) text = text.replace(/^(---\n[\s\S]*?\n---\n)# .*\n/, `$1# ${name}\n`)
+  if (dest.pair) text = text.replace(/^(---\n[\s\S]*?)\n---\n/, `$1\n${READ_ALONG_KEY}: ${dest.pair}\n---\n`)
+  const path = await v.create(dest.folder, name, text)
   // 网页里的图顺手存进这篇的附件文件夹（用网页的登录分区下，要登录才看得到的图也拿得到），正文改成相对路径；存不下的留网址
   const local = await localizeImages(text, path, (url) => saveImage(v.root, wc.session, { kind: 'url', url }, undefined, { note: path }))
   if (local.files.length) await v.write(path, local.text, text)
-  const hash = await git.commitPaths(v.root, [path, ...local.files], `剪藏整页：${page.title.slice(0, 60) || page.url}`)
-  if (hash) clipCommits.set(path, hash)
-  await logActivity(v.root, { t: Date.now(), kind: 'clip', path })
-  send('files:changed')
-  return { path, commit: hash ? ((await git.log(v.root, 1, hash))[0] ?? null) : null }
-}
-
-/** 整页写进这个网站配对的那篇末尾：「## 网页标题」+ 来源一行 + 正文，图存进那篇的附件；开着的编辑器照外部改动合进来 */
-async function clipPageInto(v: Vault, wc: WebContents, page: ExtractedPage, path: string): Promise<{ path: string; commit: CommitInfo | null }> {
-  const article = pageClipText(page, '')
-    .replace(/^---\n[\s\S]*?\n---\n/, '')
-    .replace(/^# /, '## ')
-  const local = await localizeImages(article, path, (url) => saveImage(v.root, wc.session, { kind: 'url', url }, undefined, { note: path }))
-  const cur = await v.read(path)
-  const r = await v.write(path, cur.text.replace(/\n*$/, '\n\n') + local.text.trim() + '\n', cur.text)
-  if (!r.ok) throw new Error('那篇刚被改了，再剪一次')
-  const hash = await git.commitPaths(v.root, [path, ...local.files], `剪藏整页：${page.title.slice(0, 60) || page.url} → ${path.split('/').pop()!.replace(/\.md$/i, '')}`)
+  // 配对那篇末尾只留一行双链（编辑器开着它的照外部改动合进来）
+  if (dest.link) {
+    const cur = await v.read(dest.link)
+    const stem = path.split('/').pop()!.replace(/\.md$/i, '')
+    const r = await v.write(dest.link, cur.text.replace(/\n*$/, '\n\n') + wikiLink(stem, '', stem) + '\n', cur.text)
+    if (!r.ok) throw new Error('那篇刚被改了，再剪一次')
+  }
+  const hash = await git.commitPaths(v.root, [path, ...local.files, ...(dest.link ? [dest.link] : [])], `剪藏整页：${page.title.slice(0, 60) || page.url}`)
   if (hash) clipCommits.set(path, hash)
   await logActivity(v.root, { t: Date.now(), kind: 'clip', path })
   send('files:changed')
@@ -333,6 +311,8 @@ const ESC_FREE = `(() => { let a = document.activeElement; while (a && a.shadowR
 
 /** will-attach-webview 之后：新窗口开成新标签、记历史、插件把它当成标签、网页焦点时的快捷键转给界面 */
 export function attachWebview(wc: WebContents, win: BrowserWindow) {
+  // 去 Google 登录页时整页换成如实的 UA，离开换回来（identity.ts）
+  followIdentity(wc)
   wc.setWindowOpenHandler(({ url, disposition }) => {
     if (/^https?:/.test(url)) send('web:open-tab', { url, background: disposition === 'background-tab' })
     return { action: 'deny' }

@@ -5,10 +5,10 @@
  * ⌃\ 分屏、⌘1 / ⌘2 换格、⌘W 关当前格的、⌘O 打开落在当前格；同一篇两格一边打字另一边跟着、看法各看各的；重开软件布局还在。
  */
 import { _electron as electron, expect, test, type Locator, type Page } from '@playwright/test'
-import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import electronPath from 'electron'
-import { gitStatus, launch, openAi, tabOn } from './app'
+import { gitStatus, launch, openAi, tabOn, rmRoot } from './app'
 import { LECTURE } from './fixtures/pdf'
 import { MAP, MAP_PATH } from './fixtures/mindmap-b1'
 import { armMenus, openedMenu, pickMenu } from './menu'
@@ -57,6 +57,9 @@ test('拖标签到右边缘：出落点、松手两格；拖分隔条宽度变�
   const run = await launch(files)
   const { page } = run
   try {
+    // 标签条右端「N 个标签」一直在（2026-11-27 标签开多了方案一），1440 宽分两格后左边那格放不下三个标签、要横着滚；
+    // 这条测的是拖着换顺序、拖到另一格，拉到 1680 宽让左边那格的标签都露着，好直接拖到「首页」上
+    await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1680, 887))
     await open(page, '甲')
     await open(page, '乙')
     await open(page, '丙')
@@ -101,6 +104,7 @@ test('拖标签到右边缘：出落点、松手两格；拖分隔条宽度变�
     await slot(page, 0).locator('.cm-content').click()
     await expect(tabOn(page)).toHaveText('丙')
     await expect(page.getByTestId('tab-on-other')).toHaveText('乙')
+    expect(await list1(page).evaluate((l) => l.scrollWidth <= l.clientWidth)).toBe(true)
 
     // 一格里拖着换顺序：「丙」拖到「首页」前面
     await drag(page, mid(await box(tabIn(list1(page), '丙'))), { x: (await box(tabIn(list1(page), '首页'))).x + 6, y: mid(await box(tabIn(list1(page), '首页'))).y }, async () => {
@@ -238,7 +242,7 @@ test('⌃\\ 分屏：同一篇两格，一边打字另一边马上跟着、只�
       await app2.close()
     }
   } finally {
-    rmSync(root, { recursive: true, force: true })
+    rmRoot(root)
   }
 })
 

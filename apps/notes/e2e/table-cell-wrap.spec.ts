@@ -11,6 +11,8 @@ import { gitStatus, launch, openNote, pane, type Running, waitSaved } from './ap
 test.setTimeout(180_000)
 
 const LONG = '集合点在雷克雅未克 BSÍ 车站，导游说冬季路况要看前一天的预报，如果下雪就改走一号公路南线：**待确认**'
+/** 格子里看得见的字：记号不露（用户选 B，编辑时也不露） */
+const SHOWN = LONG.replaceAll('**', '')
 const NOTE = `# 冰岛行程备忘
 
 下面这张表记每天的安排。
@@ -36,20 +38,30 @@ const focus = (page: Page) =>
     if (td?.dataset.row !== undefined) return [Number(td.dataset.row), Number(td.dataset.col), a!.classList.contains('cm-cellin') ? 'edit' : 'sel']
     return a ? a.tagName.toLowerCase() : null
   })
-/** 编辑框量一下：字有没有被藏（要滚才看得见）、多高、光标在第几个字 */
+/** 编辑框量一下：字有没有被藏（要滚才看得见）、多高、光标前面有几个看得见的字（格子是个小编辑器，记号藏着） */
 const measure = (page: Page) =>
   page.evaluate(() => {
-    const t = document.activeElement as HTMLTextAreaElement
-    const r = t.getBoundingClientRect()
+    const c = document.activeElement as HTMLElement
+    const ed = c.closest('.cm-cellbox') as HTMLElement
+    const sc = ed.querySelector('.cm-scroller') as HTMLElement
+    const r = ed.getBoundingClientRect()
+    const cr = c.getBoundingClientRect()
+    const s = getSelection()!
+    const upTo = (n: Node, o: number) => {
+      const x = document.createRange()
+      x.setStart(c, 0)
+      x.setEnd(n, o)
+      return x.toString().length
+    }
     return {
-      tag: t.tagName,
-      value: t.value,
+      tag: c.tagName,
+      value: c.textContent,
       height: r.height,
-      hiddenY: t.scrollHeight - t.clientHeight,
-      hiddenX: t.scrollWidth - t.clientWidth,
-      scrolled: t.scrollTop + t.scrollLeft,
-      caret: t.selectionStart,
-      caretEnd: t.selectionEnd,
+      hiddenY: Math.max(cr.bottom - r.bottom, ed.scrollHeight - ed.clientHeight, sc.scrollHeight - sc.clientHeight),
+      hiddenX: Math.max(cr.right - r.right, ed.scrollWidth - ed.clientWidth, sc.scrollWidth - sc.clientWidth),
+      scrolled: ed.scrollTop + ed.scrollLeft + sc.scrollTop + sc.scrollLeft,
+      caret: upTo(s.anchorNode!, s.anchorOffset),
+      caretEnd: upTo(s.focusNode!, s.focusOffset),
     }
   })
 /** 格子里第 n 个字（画出来的字，不算记号）的正中，点它右半边：光标该落在它后面 */
@@ -94,7 +106,9 @@ test('长内容带粗体的一格点进去：字全看得见、框不比格子�
     await page.mouse.click(p.x, p.y)
     expect(await focus(page)).toEqual([1, 3, 'edit'])
     const m = await measure(page)
-    expect(m.value).toBe(LONG)
+    expect(m.value).toBe(SHOWN)
+    // 编辑时也不露记号，粗体照样是粗体
+    await expect(td.locator('.cm-cellin b')).toHaveText('待确认')
     // 全部字看得见：不用滚、没有藏起来的
     expect(m.hiddenY).toBeLessThanOrEqual(1)
     expect(m.hiddenX).toBeLessThanOrEqual(1)
@@ -110,7 +124,7 @@ test('长内容带粗体的一格点进去：字全看得见、框不比格子�
     const add = '（周一再打电话问一次车站，顺便问问能不能退票）'
     await page.keyboard.type(add)
     const m2 = await measure(page)
-    expect(m2.value).toBe(LONG.replace('预报', '预报' + add))
+    expect(m2.value).toBe(SHOWN.replace('预报', '预报' + add))
     expect(m2.hiddenY).toBeLessThanOrEqual(1)
     expect(m2.scrolled).toBe(0)
     expect(m2.height).toBeGreaterThan(m.height + 10)
@@ -138,7 +152,7 @@ test('点在粗体字中间：光标落在原文对应的位置（记号后面�
     const p = await charPoint(page, 1, 3, '待确认', 0)
     await page.mouse.click(p.x, p.y)
     expect(await focus(page)).toEqual([1, 3, 'edit'])
-    expect((await measure(page)).caret).toBe(LONG.indexOf('**待确认**') + 3)
+    expect((await measure(page)).caret).toBe(SHOWN.indexOf('待确认') + 1)
     await page.keyboard.type('再')
     await page.keyboard.press('Escape')
     await waitSaved(page)
@@ -165,7 +179,7 @@ test('多行格子里的按键照旧：↑↓ 上下一格、⇧回车不插换�
     expect(await focus(page)).toEqual([1, 3, 'edit'])
     // ⇧回车：格子里不插换行（md 表格一格只能一行）
     await page.keyboard.press('Shift+Enter')
-    expect((await measure(page)).value).toBe(LONG)
+    expect((await measure(page)).value).toBe(SHOWN)
     // 回车：到下一行同一列
     await page.keyboard.press('Enter')
     expect(await focus(page)).toEqual([2, 3, 'edit'])

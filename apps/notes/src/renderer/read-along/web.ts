@@ -1,6 +1,6 @@
 /**
  * 网页预加载报来的「读到哪」（preload/webview-readpos.ts）转给右栏网页面板（WebPanel 登记自己）：
- * cn:readpos 读到的地方（人滚的、网页载完的、要的），cn:readpos:touch 人在网页里按了键、按了鼠标，cn:readpos:went 回到那段的结果。
+ * cn:readpos 读到的地方（人滚的、网页载完的、要的），cn:readpos:none 要的时候网页上没有能认的段落，cn:readpos:touch 人在网页里按了键、按了鼠标，cn:readpos:went 回到那段的结果。
  */
 import type { PagePos } from '../../shared/read-along'
 
@@ -9,6 +9,8 @@ export type Went = { id: number; how: 'exact' | 'fuzzy' | 'ratio' | 'top' }
 
 export interface ReadPosHost {
   pos(wcId: number, pos: PagePos, kind: PosKind): void
+  /** 问「现在读到哪」，网页上没有能认的段落 */
+  none(wcId: number): void
   touch(wcId: number): void
   went(wcId: number, r: Went): void
 }
@@ -19,6 +21,7 @@ export const setReadPosHost = (h: ReadPosHost | null) => void (host = h)
 export function readPosIpc(wcId: number, channel: string, args: unknown[]) {
   if (!host) return
   if (channel === 'cn:readpos:touch') return host.touch(wcId)
+  if (channel === 'cn:readpos:none') return host.none(wcId)
   const a = args[0] as Record<string, unknown> | undefined
   if (!a || typeof a !== 'object') return
   if (channel === 'cn:readpos:went') {

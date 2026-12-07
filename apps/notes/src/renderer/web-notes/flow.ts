@@ -2,30 +2,32 @@
  * 网页选字的小条、按住 ⌘ 框一块的工具条点了以后（task-6cxtc，偏好「选中小条统一、合成那颗叫引用」「网页的笔记记在正在剪进去的那篇」）：
  * - 讲解一下、翻译 + 讲一讲：进这个网页那一处的 AI（中间开着 PDF、HTML 时进它的，同框一块问），答完一问一块 [!ai] 写进这个网页正在剪进去的那篇；
  * - 引用：这段成为那一处 AI 输入框顶上的一块材料、光标进去，接着选别处再引用攒成 ①②；问完同样写进那篇；
- * - 剪藏：写进那篇（中间看得见那篇插在光标处，不然接在末尾），来源一行是回到这一段的链接；底栏说剪到了哪，带「撤回」「换一篇」；
- * - 还没定记到哪篇（没配对、没选过）：第一次问、剪时贴着小条问一句（Where.tsx），「记到这篇」顺手配成一对。
+ * - 剪藏：写进这个网站配对的那篇（中间看得见那篇插在光标处，不然接在末尾），来源一行是回到这一段的链接；底栏说剪到了哪，带「查看」「换一篇」「撤回」；
+ * - 还没配对（剪藏去处重新设计，2026-11-27 用户定：一个网站只对一篇笔记）：第一次问、剪时问一次（ClipAsk.tsx：中间开着文档是小条下面的小菜单，
+ *   不然是 ⌘K 位置的选择框），选了就配成一对，以后不再问；撤回把这一次做的全撤（那段、新建的那篇、配上的对）。
  * 软件别处（中间开着什么、底栏、AI 那一格、笔记标签）由 App 交进来（setWebNotesHost）。
  */
 import type { CodiconName } from '@cn/design'
 import type { Clip } from '../../shared/api'
-import { clipMarkdown, titleOf } from '../../shared/layout'
+import { setProp } from '@cn/format'
+import { clipMarkdown, INBOX, titleOf } from '../../shared/layout'
 import type { Material } from '../../shared/materials'
-import { bookPrefix } from '../../shared/read-along'
-import { backLabel, fragmentUrl, sourceLabel } from '../../shared/web-link'
+import { READ_ALONG_KEY } from '../../shared/read-along'
+import { backLabel, clipFileName, fragmentUrl, sourceLabel } from '../../shared/web-link'
 import { webEntries } from '../../shared/web-notes'
 import type { PageRect, WebSel } from '../../shared/web-reader'
-import { setWebClipMd, WEB_IMG_CLIPPED } from '../web/image-drop'
+import { asClip, saveImages, setWebClipMd, WEB_IMG_CLIPPED } from '../web/image-drop'
+import { app } from '../ctx/actions'
 import { copy } from '../ctx/menu'
 import type { PopAnchor } from '../pop-place'
-import { pairNote } from '../read-along/pairing'
-import { pairOf } from '../read-along/store'
+import { setPairQuiet } from '../read-along/pairing'
+import { pairOf, setPairNow } from '../read-along/store'
 import * as Reading from '../reading/store'
-import { askWhere, type Where } from './Where'
+import { askMenu, askPick, type PickFile, type Picked } from './ClipAsk'
 import { readSrc } from '../../shared/ai-chats'
 import { type Convo, convoFor, feedConvo, showConvo } from '../ai-web-stay'
-import { chosenFor, dirLabel, folderFor, inboxFor, setChosen, targetOf } from './target'
-export { dirLabel }
-import { imgClip, type WebImgInfo } from '../../shared/web-img'
+import { migrateOldTargets, noteClipDir, pairedNotes, pairedOf, pairKey, recentClipDirs, startDir } from './target'
+import type { WebImgInfo } from '../../shared/web-img'
 import { noteSwitchNow, setNoteSwitch } from '../ai-note-switch'
 import { videoParent, videoParentNow } from '../video/note-parent'
 import { notesChanged, noteTime } from './times'
@@ -50,8 +52,14 @@ export interface WebNotesHost {
   readingDoc(): string | null
   /** 库里的笔记（md 的路径） */
   notes(): readonly string[]
-  /** 剪成卡片进收件箱（白板、首页在中间，或者「记到哪篇」里选了收件箱）；folder：这个网站选了文件夹，卡片进它 */
-  clipToInbox(c: Clip, folder?: string): Promise<void>
+  /** 库里的笔记带改动时间（选择框右边列的） */
+  files(): readonly PickFile[]
+  /** 中间空着（首页、什么都没开）：问过以后剪完把那篇打开 */
+  centerEmpty(): boolean
+  /** 中间打开这篇（配成一对的网页不跟着跳） */
+  open(path: string): void
+  /** 撤回时删掉这次新建的那篇：关掉它的标签，移到「最近删掉的」 */
+  trash(path: string): Promise<void>
   /** 右栏 AI 换到这一处（PDF、HTML 的，或网页的 web:<网址>）、打开 */
   askIn(src: string): void
   /** 打开右栏 AI，不换对话（引用、讲解进右栏正看着、留过的那段，ai-web-stay.ts） */
@@ -66,12 +74,9 @@ export interface WebNotesHost {
   showNote(path: string, key?: string): void
   /** 文件改了：左栏、底栏 */
   refresh(): void
-  /**
-   * 网页占满（task-05p2w 方向 A）：占满时中间那篇（看不见，文档看法；中间开的不是文档是 null）、地址栏小牌里「换一篇…」选的那篇；
-   * 没占满是 null（剪进收件箱、文件夹记在这个网站的去处里，target.ts）
-   */
-  full(): { note: string | null; pick: string | null } | null
-  /** 占满时剪进了一篇：「看一眼」还原、那篇里刚剪的那段亮一下 */
+  /** 网页占满（task-05p2w 方向 A）：占满时中间那篇（看不见，文档看法；中间开的不是文档是 null）；没占满是 null */
+  full(): { note: string | null } | null
+  /** 「查看」：中间打开那篇（占满时先还原），刚剪的那段滚到当中亮一下 */
   peek(path: string, md: string): void
   /** 「已记进《…》」点了：中间打开那篇（配成一对的网页不跟着开，右栏网页不动），滚到那一问（AI 块带的消息号是 msg）、亮一下 */
   showAsk(path: string, msg: number): void
@@ -93,65 +98,188 @@ export const anchorOf = (r: PageRect, frame: DOMRect): PopAnchor => ({ left: fra
 
 const have = (p: string) => H().notes().includes(p)
 
-/**
- * 这个网页现在记进哪篇（没定是 null）。网页占满时：配好对、选过的那篇（中间那篇也配了它时它优先），都没有就是中间那篇
- * （偏好「读网页时能收起中间栏、摘录照写」：地址栏小牌一直写着记进哪篇，不用再问）
- */
+/** 中间开着、能写的那篇；网页占满时是看不见的那篇（小菜单「放进当前笔记」照样是它） */
+const centerDoc = () => H().center() ?? H().full()?.note ?? null
+
+/** 这个网页剪的、问的记进哪篇：这个网站配对的那篇（几篇都配了时中间开着的优先）；还没配对是 null */
 export function targetNow(url: string): string | null {
-  const f = H().full()
-  if (f) return (f.pick && have(f.pick) ? f.pick : null) ?? targetOf(url, f.note, have) ?? f.note
-  return targetOf(url, H().center(), have)
+  return pairedOf(url, centerDoc(), have)
 }
 
-/** 剪藏剪到哪：一篇的路径、收件箱，或这个网站选的文件夹（每次一张卡片进它，写法同收件箱） */
-export type ClipDest = string | 'inbox' | { dir: string }
-
-/**
- * 这个网页剪的东西去哪（剪藏去处规则，2026-11-25 用户定：「⌘S 直接按，就存到收件箱；我选了目录之后，就存到那个目录；已经配对的，肯定写进配对的文档里。」）：
- * 这个网站在小牌、「剪到哪篇…」里明确选了文件夹、收件箱的进它（最后一次选的算数）；配好对、「记到这篇」选过的那篇；都没有进收件箱。
- * 中间开着什么（文档、白板、文件夹首页、网页占满时看不见的那篇）都不改去处。选中文字、整页、AI 剪的、视频记下这一刻都照它；
- * 地址栏小牌照它写
- */
-export function clipDestNow(url: string): ClipDest {
-  const dir = folderFor(url)
-  if (dir !== null) return { dir }
-  if (inboxFor(url) || !/^https?:\/\//i.test(url)) return 'inbox'
-  const f = H().full()
-  // 网页占满时小牌「换一篇…」选的那篇（这一阵剪进它）；配对、选过的那篇在中间也开着时它优先（targetOf）
-  const pick = f?.pick && have(f.pick) ? f.pick : null
-  return pick ?? targetOf(url, f ? f.note : H().center(), have) ?? 'inbox'
-}
-
-
-/** 整页剪藏照剪藏去处去哪：配对的那篇（写进它末尾）、选的文件夹、收件箱（都不给） */
-export function pageDest(url: string): { folder?: string; into?: string } {
-  const d = clipDestNow(url)
-  return d === 'inbox' ? {} : typeof d === 'object' ? { folder: d.dir } : { into: d }
-}
-
-/** 剪了一段（剪进哪篇或收件箱）：地址栏「记进」小牌数这一阵剪了几条 */
+/** 剪了一段（剪进哪篇）：右栏笔记标签、网页上的记号跟着重画 */
 export const CLIPPED = 'cn:web-clipped'
 const clipped = (to: string) => window.dispatchEvent(new CustomEvent(CLIPPED, { detail: to }))
 
-/** 「记到这篇」：记下这个网站选的这篇；那篇还没配别的网站就顺手配成一对（属性 read-along 写网站根） */
-async function choose(url: string, path: string) {
-  setChosen(url, path)
-  if (!pairOf(path)) await pairNote(path, bookPrefix(url))
+// 以前这台 Mac 记的「网站 → 一篇 / 收件箱 / 文件夹」搬一次（target.ts）
+if (typeof window !== 'undefined') migrateOldTargets()
+
+/**
+ * 这个网站（视频网站是这个视频）和 path 配成一对（一个网站只对一篇）：写 path 的属性 read-along（pairKey），别的几篇配了这个网站的解开。
+ * 返回撤回的办法：path 回到原来的配对（配过别的网站的写回去），解开的几篇配回去
+ */
+export async function pairSite(url: string, path: string | null): Promise<() => Promise<void>> {
+  const book = pairKey(url)
+  const others = pairedNotes(url).filter((p) => p !== path && have(p))
+  const was = others.map((p) => [p, pairOf(p)!] as const)
+  const mine = path ? pairOf(path) : undefined
+  for (const p of others) await setPairQuiet(p, undefined)
+  if (path && mine !== book) await setPairQuiet(path, book)
   notesChanged()
+  return async () => {
+    if (path && mine !== book) await setPairQuiet(path, mine)
+    for (const [p, b] of was) await setPairQuiet(p, b)
+    notesChanged()
+  }
+}
+
+/** 新建那篇的正文：属性写来源、配对（网站根）和别的（视频那篇的「视频: 网址」），第一行标题，下面 body */
+function freshText(url: string, name: string, body: string, props: Record<string, string> = {}) {
+  let fm = setProp(setProp('', 'source', url), READ_ALONG_KEY, pairKey(url))
+  for (const [k, v] of Object.entries(props)) fm = setProp(fm, k, v)
+  return `${fm}# ${name}\n${body ? `\n${body.trimEnd()}\n` : ''}`
 }
 
 /**
- * 问、引用之前：这个网页记进哪篇定了没有，没定（「记笔记」开着）就问一句；选「这次只问，不记」是把网页的「记笔记」关掉
- * （AI 栏输入框下面那一排的开关，问答都不记；选了一篇照旧配成一对）。取消返回 false（这一下不做了）
+ * 新建一篇和这个网站配成一对（别的配了它的解开）：属性、标题、剪的那段一次写好（一次提交）；
+ * 返回那篇和撤回的办法（删掉那篇进「最近删掉的」、解开的配回去）
  */
-export async function ensureAsk(url: string, at: PopAnchor): Promise<boolean> {
-  const sw = noteSwitchNow('web')
-  if (targetNow(url) || !sw.main) return true
-  const w = await askWhere({ kind: 'ask', at, center: H().center(), notes: H().notes() })
-  if (!w) return false
-  if (w.kind === 'doc') await choose(url, w.path)
-  else await setNoteSwitch('web', { ...sw, main: false }).catch((e: unknown) => H().notice(errText(e)))
-  return true
+export async function makeNote(url: string, dir: string, name: string, body: string, props?: Record<string, string>): Promise<{ path: string; undo(): Promise<void> }> {
+  const unpair = await pairSite(url, null)
+  const path = await window.cn.createNote(dir, name, freshText(url, name, body, props))
+  setPairNow(path, pairKey(url))
+  noteClipDir(url, dir)
+  notesChanged()
+  H().refresh()
+  return {
+    path,
+    async undo() {
+      await H().trash(path)
+      setPairNow(path, null)
+      await unpair()
+      H().refresh()
+    },
+  }
+}
+
+const parentOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '')
+/** 底栏里文件夹的写法「阅读 / 学习方法」 */
+const dirText = (dir: string) => dir.split('/').join(' / ')
+
+/** 选择框（还没配对、换一篇、新建笔记）：停在这个网站以前选过的、最近剪进去过的文件夹，或收件箱 */
+function pick(url: string, title: string, o: { current?: string | null; fresh?: boolean } = {}): Promise<Picked | null> {
+  const folders = app().allFolders()
+  return askPick({ title, dir: startDir(url, INBOX, (d) => folders.includes(d)), folders, files: H().files(), recent: recentClipDirs(), ...o })
+}
+
+/**
+ * 还没配对：问一次放进哪篇。中间开着文档、有地方挂（网页小条、AI 输入框、视频条）时是小菜单，「换一篇…」「新建笔记…」再弹选择框；不然直接选择框。
+ * 「放进收件箱」是在收件箱新建一篇（名字是网页标题）。取消是 null
+ */
+async function decide(url: string, at: PopAnchor | null, title: string): Promise<Picked | null> {
+  const center = centerDoc()
+  if (center && at) {
+    const m = await askMenu(at, center)
+    if (!m) return null
+    if (m === 'center') return { kind: 'note', path: center }
+    if (m === 'inbox') return { kind: 'new', dir: INBOX, name: title }
+    return pick(url, title, { fresh: m === 'new' })
+  }
+  return pick(url, title)
+}
+
+/**
+ * 定下这个网站记进哪篇（问 AI 记笔记、视频记下这一刻、视频问 AI、AI 剪一段之前）：配了直接给；没配问一次（at：小菜单挂在哪，没有是选择框），
+ * 选了就配成一对。name：新建那篇先填的名字；props：新建那篇多写的属性。created：这次新建的；取消是 null
+ */
+export async function settleNote(url: string, at: PopAnchor | null, name: string, props?: Record<string, string>): Promise<{ path: string; created: boolean; undo(): Promise<void> } | null> {
+  const now = targetNow(url)
+  if (now) return { path: now, created: false, undo: async () => undefined }
+  const d = await decide(url, at, name)
+  if (!d) return null
+  if (d.kind === 'new') {
+    const m = await makeNote(url, d.dir, d.name, '', props)
+    return { path: m.path, created: true, undo: m.undo }
+  }
+  const undo = await pairSite(url, d.path)
+  noteClipDir(url, parentOf(d.path))
+  return { path: d.path, created: false, undo }
+}
+
+/**
+ * 问、引用之前（AI 记的笔记和剪藏进同一篇，2026-11-27 用户定）：这个网站还没配对、「记笔记」开着就问一次（同剪藏的小菜单、选择框），
+ * 选了就配成一对。取消返回 false（这一下不做了）
+ */
+export async function ensureAsk(url: string, at: PopAnchor | null, title = ''): Promise<boolean> {
+  if (targetNow(url) || !noteSwitchNow('web').main) return true
+  return !!(await settleNote(url, at, clipFileName(title, url)))
+}
+
+/** 「剪藏到」菜单里点了配对的那篇：中间打开它（配成一对的网页不跟着跳） */
+export const openPaired = (path: string) => H().open(path)
+
+/** 出错了：底栏说一句 */
+export const noticeErr = (e: unknown) => (host ? H().notice(errText(e)) : console.warn(errText(e)))
+
+/** 中间空着（首页、什么都没开）：剪完、新建完把那篇打开 */
+export const centerEmptyNow = () => !!host && H().centerEmpty()
+
+/** 整页剪藏：整页那篇建在哪、叫什么，配对那篇（link）末尾加一行链接，整页那篇自己和网站配对时 pair 是网站根 */
+export type PageDest = { folder: string; name?: string; link?: string; pair?: string }
+
+/**
+ * 整页剪藏去哪（剪藏去处重新设计第 8 节第 2 行：整页另建一篇，配对那篇只留链接）：配了 → 建在配对那篇旁边、它末尾加一行链接；
+ * 没配先问（at：小菜单挂在哪）：选了现成的一篇 → 建在它旁边、它加链接、和网站配对；新建笔记 / 放进收件箱 → 整页那篇就是新建的那篇
+ * （名字、文件夹照选的），和网站配对。取消是 null
+ */
+export async function pageDestAsk(url: string, title: string, at: PopAnchor | null): Promise<PageDest | null> {
+  const now = targetNow(url)
+  if (now) return { folder: parentOf(now), link: now }
+  const d = await decide(url, at, clipFileName(title, url))
+  if (!d) return null
+  if (d.kind === 'note') {
+    await pairSite(url, d.path)
+    noteClipDir(url, parentOf(d.path))
+    return { folder: parentOf(d.path), link: d.path }
+  }
+  await pairSite(url, null)
+  noteClipDir(url, d.dir)
+  return { folder: d.dir, name: d.name, pair: pairKey(url) }
+}
+
+/**
+ * 整页剪好了：整页那篇配了对的界面这边先记上，左栏、记号重画；say 时底栏说一句（同 ⌘S 剪完，设计复审：剪完的反馈都在底栏）
+ * 「已新建《X》 · 文件夹」带「查看」「撤回」（撤回是撤掉整页剪藏那一次提交：整页那篇、配对那篇末尾那一行一起）；extra：「 · 带了译文」这类半句
+ */
+export function pageClipped(path: string, dest: PageDest, o: { say?: boolean; extra?: string } = {}) {
+  if (dest.pair) setPairNow(path, dest.pair)
+  notesChanged()
+  clipped(path)
+  if (!host) return
+  H().refresh()
+  if (!o.say) return
+  H().notice(t('已新建《{title}》 · {dir}', { title: titleOf(path), dir: dirText(parentOf(path)) }) + (o.extra ?? ''), {
+    act: { label: t('查看'), icon: 'eye', run: () => H().open(path) },
+    undo: () =>
+      void window.cnWeb.undoClip(path).then(
+        () => {
+          if (dest.pair) setPairNow(path, null)
+          notesChanged()
+          H().refresh()
+          H().notice(t('已撤回'))
+        },
+        (e: unknown) => H().notice(errText(e)),
+      ),
+  })
+}
+
+/**
+ * AI 剪（web_clip）去哪：整页照整页剪藏（pageDestAsk）；一段进配对的那篇（into）。没配对先弹选择框问（已定第 7 件选项 1）；取消是 null
+ */
+export async function aiClipDest(url: string, title: string, whole: boolean): Promise<(PageDest | { into: string }) | null> {
+  if (!host) return null
+  if (whole) return pageDestAsk(url, title, null)
+  const n = await settleNote(url, null, clipFileName(title, url))
+  return n ? { into: n.path } : null
 }
 
 /**
@@ -173,12 +301,15 @@ export async function onSel(sel: WebSel, frame: DOMRect, done: (keep: boolean) =
       return H().notice('这段拷贝好了')
     }
     if (sel.action === 'settings') return H().openTranslateSettings()
-    if (sel.action === 'target') return void (await pickTarget(sel.url, at))
+    if (sel.action === 'target') {
+      settle(false)
+      return void (await pickTarget(sel.url, sel.title))
+    }
     if (sel.action === 'clip') {
       const c = { text: sel.text, ...(sel.md ? { md: sel.md } : {}), url: sel.url, title: sel.title, ...(sel.head ? { head: sel.head } : {}) }
-      // 在中间开成一页的网页也照同一套去处（以前一律进收件箱）
-      settle(false)
-      return await clipTo(c, clipDestNow(c.url))
+      // 还没配对先问（小菜单挂在小条下面，小条和选区留着）；取消了小条照旧留着
+      const done = await clipSel(c, at)
+      return settle(!done)
     }
     // 选中小条能自定义（task-26nz7）：⋯ 里「加一颗…」「小条设置…」，× 的小菜单，自己加的那颗
     const sample = { text: sel.md ?? sel.text, title: sel.title, url: sel.url, ...(sel.head ? { head: sel.head } : {}) }
@@ -192,7 +323,7 @@ export async function onSel(sel: WebSel, frame: DOMRect, done: (keep: boolean) =
       const out = cmdOut(c)
       // 进哪段对话同引用（convoFor）；进这个网页自己那段、写进笔记的先定记到哪篇，只在 AI 栏答的不用问
       const to = H().readingDoc() ? null : convoFor(sel.url)
-      if (out === 'note' && !H().readingDoc() && !(to && readSrc(to.key)) && !(await ensureAsk(sel.url, at))) return settle(true)
+      if (out === 'note' && !H().readingDoc() && !(to && readSrc(to.key)) && !(await ensureAsk(sel.url, at, sel.title))) return settle(true)
       settle(false)
       return await runOwnWeb(sel, cmdText(c, sample), c.name, out, to)
     }
@@ -200,7 +331,7 @@ export async function onSel(sel: WebSel, frame: DOMRect, done: (keep: boolean) =
     // 进这个网页自己那段、普通对话（看文档、首页……）的先定记到哪篇：问答照网页的「记笔记」写进剪藏那篇（AiPanel 认带着网页引用的一问，webNoteTo）；
     // 进读 PDF 那一套的记进它自己的笔记
     const to = H().readingDoc() ? null : convoFor(sel.url)
-    if (!H().readingDoc() && !(to && readSrc(to.key)) && !(await ensureAsk(sel.url, at))) return settle(true)
+    if (!H().readingDoc() && !(to && readSrc(to.key)) && !(await ensureAsk(sel.url, at, sel.title))) return settle(true)
     settle(false)
     if (sel.action === 'quote') return await quoteWeb(sel, at, to)
     await askWeb(sel, at, sel.action === 'explain' ? '给我讲解一下' : '先把这块翻译成中文，再讲一讲', to)
@@ -266,7 +397,7 @@ async function askWeb(sel: WebSel, at: PopAnchor, prompt: string, to: Convo | nu
     return askReading(doc, sel, prompt)
   }
   if (to) return intoConvo(to, sel, prompt)
-  if (!(await ensureAsk(sel.url, at))) return
+  if (!(await ensureAsk(sel.url, at, sel.title))) return
   const src = `web:${sel.url}`
   H().askIn(src)
   await Reading.load(src)
@@ -326,7 +457,7 @@ async function quoteWeb(sel: WebSel, at: PopAnchor, to: Convo | null = null) {
     return Reading.addMaterial(doc, mat)
   }
   if (to) return intoConvo(to, sel)
-  if (!(await ensureAsk(sel.url, at))) return
+  if (!(await ensureAsk(sel.url, at, sel.title))) return
   const src = `web:${sel.url}`
   H().askIn(src)
   await Reading.load(src)
@@ -343,22 +474,91 @@ export const clipMdOf = (c: Clip & { head?: string; md?: string }) => clipMarkdo
 setWebClipMd((c) => clipMdOf(c))
 
 /**
- * 右键选字「剪进文档」：用户点明了要进文档，进中间开着的这篇光标处（不看这个网站的去处；菜单只在中间开着能写的文档时有这一项）。
+ * 剪的一份：网页上选的一段字（md 现成），或网页上一张图（存进那篇的附件以后才有 md：图的相对路径看那篇在哪）。
+ * ⌘S、右键「剪藏到…」、图的「剪藏到…」都走同一条路（剪藏去处重新设计第 8 节第 4 行）
+ */
+interface Piece {
+  url: string
+  title: string
+  /** 写进 path 的那几行 */
+  md(path: string): Promise<string>
+  /** 选的字：md 现成（新建那篇时和标题一次写好；查「这段已经剪过了」） */
+  text?: string
+}
+
+const textPiece = (c: Clip & { head?: string; md?: string }): Piece => {
+  const md = clipMdOf(c)
+  return { url: c.url, title: c.title, text: md, md: async () => md }
+}
+
+/** 网页上的一张图：存进那篇的附件，写法同右键「剪进文档」的图（![图注](附件) + 来源一行回到那张图） */
+const imgPiece = (img: WebImgInfo): Piece => ({
+  url: img.url,
+  title: img.title,
+  async md(path) {
+    const r = await saveImages(path, [asClip({ src: { kind: 'url', url: img.src }, alt: img.alt, web: img })], '\n\n')
+    if (r.errors.length) throw new Error(r.errors[0])
+    return r.md.join('\n\n')
+  },
+})
+
+/**
+ * 右键选字「剪进文档」：用户点明了要进文档，进中间开着的这篇光标处（不看配对，不配对；菜单只在中间开着能写的文档时有这一项）。
  * 写法同 ⌘S 剪进一篇：md、公式、来源带回到这一段的链接；底栏能撤回、能换一篇
  */
 export async function clipIntoOpen(c: Clip & { head?: string }) {
   const center = H().center()
   if (!center) throw new Error(t('中间没开着能写的文档'))
-  return clipInto(c, center)
+  return clipInto(textPiece(c), center)
 }
 
-/** 照剪到哪写：一篇插进去，收件箱、文件夹剪成一张卡片 */
-function clipTo(c: Clip & { head?: string }, to: ClipDest) {
-  if (to === 'inbox') return inboxCard(c, undefined)
-  if (typeof to === 'object') return inboxCard(c, to.dir)
-  return clipInto(c, to)
+/** 配对的那篇直接进；还没配对先问一次（at：小菜单挂在哪，没有就弹选择框），选了就配成一对。取消返回 false */
+async function clipAuto(p: Piece, at: PopAnchor | null): Promise<boolean> {
+  const to = targetNow(p.url)
+  if (to) {
+    await clipInto(p, to)
+    return true
+  }
+  const d = await decide(p.url, at, clipFileName(p.title, p.url))
+  if (!d) return false
+  await clipChosen(p, d)
+  return true
 }
 
+/** 不管配没配对都弹选择框（现在那篇打勾），选了就配成一对。取消返回 false */
+async function clipPick(p: Piece): Promise<boolean> {
+  const cur = targetNow(p.url)
+  const d = await pick(p.url, clipFileName(p.title, p.url), { current: cur })
+  if (!d) return false
+  if (d.kind === 'note' && d.path === cur) await clipInto(p, d.path)
+  else await clipChosen(p, d)
+  return true
+}
+
+/** 剪一段（⌘S、小条「剪藏」、右键「剪藏到《…》」）：小条和选区在取消时留着 */
+export const clipSel = (c: Clip & { head?: string; md?: string }, at: PopAnchor | null) => clipAuto(textPiece(c), at)
+
+/** 右键选字「剪藏到…」 */
+export const clipPicked = (c: Clip & { head?: string; md?: string }) => clipPick(textPiece(c))
+
+/** 网页右键图「剪藏到《配对那篇》」（pick false：同 ⌘S，没配对先问）、「剪藏到…」（pick true：选择框） */
+export const clipImg = (img: WebImgInfo, pickIt: boolean) => (pickIt ? clipPick(imgPiece(img)) : clipAuto(imgPiece(img), null))
+
+/** 问过了：剪进选的那篇（和这个网站配成一对），或新建一篇（名字、文件夹照选的）；中间空着就把那篇打开。moved：底栏「换一篇」挪过来的 */
+async function clipChosen(p: Piece, d: Picked, moved = false) {
+  const open = H().centerEmpty()
+  if (d.kind === 'note') {
+    const undoPair = await pairSite(p.url, d.path)
+    return clipInto(p, d.path, { undoPair, open, moved })
+  }
+  // 字：标题和那段一次写好（一次提交）；图：先建好那篇（图存进它的附件要它的路径），再接在末尾
+  const made = await makeNote(p.url, d.dir, d.name, p.text ?? '')
+  const md = p.text ?? (await p.md(made.path))
+  if (!p.text) await put(made.path, md, false)
+  afterClip(made.path, md)
+  if (open) H().open(made.path)
+  say(p, made.path, md, moved ? t('已换到《{title}》', { title: titleOf(made.path) }) : t('已新建《{title}》 · {dir}', { title: titleOf(made.path), dir: dirText(d.dir) }), async () => (await made.undo(), true), !open)
+}
 
 /**
  * 那篇里已经剪过这一段（这一页剪的、引着的原文一样）：给那一块的 md（「跳到那一处」照它找）；没剪过是 null
@@ -371,75 +571,79 @@ async function clippedBefore(path: string, md: string, url: string): Promise<str
   return hit ? text.split('\n').slice(hit.line, hit.keyAt + 1).join('\n') : null
 }
 
-/**
- * 剪进那篇（光标处或末尾），底栏说剪到了哪，带「换一篇」「撤回」。
- * 同一段已经剪进这篇了：不写第二份，底栏「这段已经剪过了」带「跳到那一处」「再剪一份」（again：点了「再剪一份」，照写）
- */
-async function clipInto(c: Clip & { head?: string }, path: string, again = false) {
-  const md = clipMdOf(c)
-  const before = again ? null : await clippedBefore(path, md, c.url)
-  if (before !== null)
-    return H().notice(t('这段已经剪过了'), {
-      act: { label: t('跳到那一处'), icon: 'go-to-file', run: () => H().peek(path, before) },
-      more: { label: t('再剪一份'), icon: 'add', run: () => void clipInto(c, path, true).catch((e: unknown) => H().notice(errText(e))) },
-    })
-  const wrote = await put(path, md, true)
+/** 剪进了一篇：记下时间、活动，右栏笔记和网页上的记号重画，选择框「最近」的文件夹 */
+function afterClip(path: string, md: string, url?: string) {
   void window.cn.logActivity('clip', path)
   noteTime(path, md)
   notesChanged()
   clipped(path)
-  // 网页占满：底栏「记进《X》」带「看一眼」（还原、刚剪的那段亮一下）；换一篇在地址栏的小牌里
-  if (H().full()) return H().notice(`记进《${titleOf(path)}》`, { act: { label: '看一眼', icon: 'eye', run: () => H().peek(path, md) }, undo: () => void undoWrote(wrote) })
-  H().notice(`剪进《${titleOf(path)}》${wrote.where === 'cursor' ? '光标处' : '末尾'}`, {
-    act: { label: '换一篇', icon: 'arrow-swap', run: () => void moveClip(c, md, wrote, toastAnchor()) },
-    undo: () => void undoWrote(wrote),
+  if (url) noteClipDir(url, parentOf(path))
+}
+
+/**
+ * 剪进那篇（光标处或末尾），底栏说剪到了哪，带「查看」「换一篇」「撤回」。
+ * o.undoPair：这一次顺手配上的对（底栏多写「· 已配对」，撤回一起解开）；o.open：剪完在中间打开那篇；
+ * 同一段已经剪进这篇了：不写第二份，底栏「《X》里已有这段」带「查看」「再剪一份」（o.again：点了「再剪一份」，照写）
+ */
+async function clipInto(p: Piece, path: string, o: { undoPair?: () => Promise<void>; open?: boolean; again?: boolean; moved?: boolean } = {}) {
+  const before = o.again || !p.text ? null : await clippedBefore(path, p.text, p.url)
+  if (before !== null) {
+    if (o.open) H().open(path)
+    return H().notice(t('《{title}》里已有这段', { title: titleOf(path) }), {
+      act: { label: t('查看'), icon: 'eye', run: () => H().peek(path, before) },
+      more: { label: t('再剪一份'), icon: 'add', run: () => void clipInto(p, path, { again: true }).catch((e: unknown) => H().notice(errText(e))) },
+      ...(o.undoPair ? { undo: () => void o.undoPair!().then(() => H().notice(t('已撤回'))) } : {}),
+    })
+  }
+  const md = await p.md(path)
+  const wrote = await put(path, md, true)
+  afterClip(path, md, p.url)
+  if (o.open) H().open(path)
+  const title = titleOf(path)
+  const cursor = wrote.where === 'cursor'
+  const text = o.moved
+    ? t('已换到《{title}》', { title })
+    : o.undoPair
+      ? cursor
+        ? t('剪进《{title}》光标处 · 已配对', { title })
+        : t('剪进《{title}》末尾 · 已配对', { title })
+      : cursor
+        ? t('剪进《{title}》光标处', { title })
+        : t('剪进《{title}》末尾', { title })
+  say(p, path, md, text, async () => {
+    if (!(await wrote.undo())) return false
+    await o.undoPair?.()
+    notesChanged()
+    return true
+  }, !cursor && !o.open)
+}
+
+/**
+ * 剪完底栏那一句：「查看」（look：那篇不在中间看得见）、「换一篇」（这一段挪到别的一篇，以后剪进那篇）、「撤回」（这一次做的全撤：
+ * 那段、这次新建的那篇、这次配上的对；undo 返回 false 是那段已经改过、没拿掉）
+ */
+function say(p: Piece, path: string, md: string, text: string, undo: () => Promise<boolean>, look: boolean) {
+  const swap: NoticeAct = { label: t('换一篇'), icon: 'arrow-swap', run: () => void moveClip(p, path, undo).catch((e: unknown) => H().notice(errText(e))) }
+  const view: NoticeAct = { label: t('查看'), icon: 'eye', run: () => H().peek(path, md) }
+  H().notice(text, {
+    ...(look ? { act: view, more: swap } : { act: swap }),
+    undo: () =>
+      void undo().then(
+        (ok) => H().notice(ok ? t('已撤回') : t('撤回失败：《{title}》里那段已改过', { title: titleOf(path) })),
+        (e: unknown) => H().notice(errText(e)),
+      ),
   })
 }
 
 /**
- * 网页里的图剪进了一篇（拖进文档、右键「剪进文档」，网页图拖进对话）：和剪藏一样记下时间、活动；
- * 这个网页还没定记到哪篇时就记进这篇（拖进来就是选了它），网页上那张图标「剪过」
+ * 网页里的图剪进了一篇（拖进文档、右键「剪进文档」，网页图拖进对话）：和剪藏一样记下时间、活动，网页上那张图标「剪过」；
+ * 拖进来不配对（剪藏去处：配对只在问过、明确选的时候变）
  */
-function imgClipped(path: string, md: string, url: string) {
-  void window.cn.logActivity('clip', path)
-  noteTime(path, md)
-  // 拖进来不再顺手把这个网站的去处定成这篇（剪藏去处规则：去处只在配对、明确选的时候变，⌘S 照旧进收件箱）
-  notesChanged()
-  clipped(path)
-}
 if (typeof window !== 'undefined')
   window.addEventListener(WEB_IMG_CLIPPED, (e) => {
     const d = (e as CustomEvent<{ path: string; md: string; url: string }>).detail
-    imgClipped(d.path, d.md, d.url)
+    afterClip(d.path, d.md)
   })
-
-/**
- * 剪成卡片进收件箱：⌘S 进收件箱、网页右键选字「剪成卡片」都走这里（卡片一字不差，来源带回到这一段的链接、字是 md）。
- * 这个网站选了文件夹时进那个文件夹（写法一样，剪藏去处 2026-11-25）
- */
-export function inbox(c: Clip & { md?: string }) {
-  return inboxCard(c, folderFor(c.url) ?? undefined)
-}
-
-/** 剪成一张卡片进收件箱（dir 给了进那个文件夹） */
-async function inboxCard(c: Clip & { md?: string }, dir: string | undefined) {
-  await H().clipToInbox({ text: c.md ?? c.text, url: fragmentUrl(c.url, c.text), title: c.title }, dir)
-  clipped(dir === undefined ? 'inbox' : `dir:${dir}`)
-}
-
-/**
- * 网页右键图「剪成卡片」（剪藏去处 2026-11-25「网页图片也能剪进收件箱」）：收件箱（这个网站选了文件夹时进它）新建一张卡片，
- * 图存进卡片的附件，说明是图注、来源一行回到那张图（同右键「剪进文档」的图）
- */
-export async function imgCard(img: WebImgInfo) {
-  const dir = folderFor(img.url)
-  const clip = imgClip(img)
-  await window.cn.clipImageCard({ src: img.src, alt: clip.alt, title: clip.source.title, url: clip.source.url, ...(/^https?:/i.test(img.src) ? { name: img.src } : {}), ...(dir !== null ? { folder: dir } : {}) })
-  clipped(dir === null ? 'inbox' : `dir:${dir}`)
-  notesChanged()
-  H().refresh()
-  H().notice(dir === null ? t('图剪成卡片，放进收件箱了') : t('图剪成卡片，放进「{dir}」了', { dir: dirLabel(dir) }))
-}
 
 /** 写进那篇：中间看得见这篇插在光标处（剪藏把光标交回那篇），不然接在末尾 */
 function put(path: string, md: string, clip: boolean): Promise<Wrote> {
@@ -447,81 +651,49 @@ function put(path: string, md: string, clip: boolean): Promise<Wrote> {
   return writeInto(path, md, { cursor, focus: clip && cursor })
 }
 
-async function undoWrote(w: Wrote) {
-  const ok = await w.undo()
-  notesChanged()
-  H().notice(ok ? `从《${titleOf(w.path)}》拿掉了` : `《${titleOf(w.path)}》里那段已经改过了，没拿掉`)
-}
+/** 在网页那一处的 AI 输入框里回车（框一块以后、接着问）：还没配对先问一次（选择框）；取消返回 false（这一问不发） */
+export const ensureBeforeSend = (url: string, title = '') => (host ? ensureAsk(url, composerAnchor(), title) : Promise.resolve(true))
 
-/** 在网页那一处的 AI 输入框里回车（框一块以后、接着问）：还没定记到哪篇先贴着输入框问一句；取消返回 false（这一问不发） */
-export const ensureBeforeSend = (url: string) => (host ? ensureAsk(url, composerAnchor()) : Promise.resolve(true))
-
-/** 右栏 AI 输入框在哪（贴着它往上问记到哪篇） */
+/** 右栏 AI 输入框在哪（贴着它往上问） */
 function composerAnchor(): PopAnchor {
   const r = document.querySelector('.reading-ai [data-composer]')?.getBoundingClientRect() ?? new DOMRect(innerWidth - 400, innerHeight - 160, 360, 120)
   return { left: r.left, top: r.top, bottom: r.top, right: r.right }
 }
 
-/** 底栏那一句在哪（「换一篇」贴着它往上问） */
-function toastAnchor(): PopAnchor {
-  const r = document.querySelector('[data-testid="toast"]')?.getBoundingClientRect() ?? new DOMRect(innerWidth / 2 - 160, innerHeight - 40, 320, 30)
-  return { left: r.left, top: r.top, bottom: r.bottom, right: r.right }
-}
-
-/** 「换一篇」：问剪到哪篇，从这篇拿掉、写进那篇；以后这个网站记进那篇 */
-async function moveClip(c: Clip & { head?: string }, md: string, wrote: Wrote, at: PopAnchor) {
-  const w = await askWhere({ kind: 'clip', at, center: H().center(), notes: H().notes(), current: wrote.path })
-  if (!w || (w.kind === 'doc' && w.path === wrote.path)) return
-  try {
-    if (!(await wrote.undo())) return H().notice(`《${titleOf(wrote.path)}》里那段已经改过了，没挪`)
-    if (w.kind === 'dir') {
-      setChosen(c.url, { dir: w.path })
-      await inboxCard(c, w.path)
-      notesChanged()
-      return H().notice(t('挪进「{dir}」了，剪成了一张卡片', { dir: dirLabel(w.path) }))
-    }
-    if (w.kind !== 'doc') {
-      await inboxCard(c, undefined)
-      return H().notice('挪进收件箱了，剪成了一张卡片')
-    }
-    await choose(c.url, w.path)
-    const again = await put(w.path, md, true)
-    noteTime(w.path, md)
-    notesChanged()
-    H().notice(`挪到《${titleOf(w.path)}》了`, { undo: () => void undoWrote(again) })
-    H().refresh()
-  } catch (e) {
-    H().notice(errText(e))
-  }
+/** 底栏「换一篇」：选择框（现在那篇打勾），这一段从这篇拿掉（连同这次新建的那篇、配上的对）写进选的那篇，以后这个网站剪进它 */
+async function moveClip(p: Piece, from: string, undo: () => Promise<boolean>) {
+  const d = await pick(p.url, clipFileName(p.title, p.url), { current: from })
+  if (!d || (d.kind === 'note' && d.path === from)) return
+  if (!(await undo())) return H().notice(t('换一篇失败：《{title}》里那段已改过', { title: titleOf(from) }))
+  await clipChosen(p, d, true)
 }
 
 /**
- * 「⋯ › 剪到哪篇…」：换这个网站剪进哪篇（以后讲解、引用、剪藏都记进它）；
- * 选「剪成卡片，放进收件箱」：这个网站以后剪进收件箱（选过的那篇、配好对的都不用了，配对本身不动）；
- * 选「放进一个文件夹…」：这个网站以后每剪一次一张卡片进那个文件夹（同收件箱的写法）
+ * 地址栏小牌「换一篇…」「新建笔记…」「选择笔记…」、小条「⋯ › 剪藏到…」、AI 栏「换一篇…」：换这个网站配对的那篇（选择框，现在那篇打勾）。
+ * 以前剪的留在原来那篇；新建的那篇只有标题，中间空着就打开它。底栏能撤回。返回现在配对的那篇（取消是 null）
  */
-export async function pickTarget(url: string, at: PopAnchor): Promise<Where | null> {
-  const cur = targetNow(url) ?? chosenFor(url)
-  // 网页占满时（小牌「换一篇…」）中间那篇看不见，照样算「中间开着的」那一项
-  const w = await askWhere({ kind: 'clip', at, center: H().center() ?? H().full()?.note ?? null, notes: H().notes(), current: cur, inbox: inboxFor(url), dir: folderFor(url), site: true })
-  if (w) await setDest(url, w)
-  return w
+export async function pickTarget(url: string, title = '', fresh = false): Promise<string | null> {
+  const cur = targetNow(url)
+  const d = await pick(url, clipFileName(title, url), { current: cur, fresh })
+  if (!d) return null
+  const back = (undo: () => Promise<unknown>) => () => void undo().then(() => H().notice(t('已撤回')), (e: unknown) => H().notice(errText(e)))
+  if (d.kind === 'new') {
+    const made = await makeNote(url, d.dir, d.name, '')
+    if (H().centerEmpty()) H().open(made.path)
+    H().notice(t('已新建《{title}》 · {dir}', { title: titleOf(made.path), dir: dirText(d.dir) }), { undo: back(made.undo) })
+    return made.path
+  }
+  if (d.path === cur) return cur
+  const undo = await pairSite(url, d.path)
+  noteClipDir(url, parentOf(d.path))
+  H().notice(t('已换到《{title}》', { title: titleOf(d.path) }), { undo: back(undo) })
+  return d.path
 }
 
-/** 这个网站以后剪到哪（「剪到哪篇…」、地址栏小牌里选的）：一篇顺手配成一对；底栏说一句 */
-export async function setDest(url: string, w: Where) {
-  if (w.kind === 'doc') {
-    await choose(url, w.path)
-    H().notice(`这个网站以后记进《${titleOf(w.path)}》`)
-  } else if (w.kind === 'inbox') {
-    setChosen(url, 'inbox')
-    notesChanged()
-    H().notice(t('这个网站以后剪进收件箱'))
-  } else if (w.kind === 'dir') {
-    setChosen(url, { dir: w.path })
-    notesChanged()
-    H().notice(t('这个网站以后剪进「{dir}」，一段一张卡片', { dir: dirLabel(w.path) }))
-  }
+/** 地址栏小牌「解除配对」：这个网站和配对的那篇解开（以后剪时再问），底栏能撤回 */
+export async function unpairSite(url: string) {
+  const undo = await pairSite(url, null)
+  H().notice(t('已解除配对'), { undo: () => void undo().then(() => H().notice(t('已撤回')), (e: unknown) => H().notice(errText(e))) })
 }
 
 // ---------------------------------------------------------------- 问完写进剪藏那篇
@@ -561,7 +733,7 @@ Reading.setNoteParents({
   async ask(kind, url, title) {
     if (kind === 'video') return videoParent(url, title)
     if (!host) return null
-    if (!targetNow(url) && !(await ensureAsk(url, composerAnchor()))) return null
+    if (!targetNow(url) && !(await ensureAsk(url, composerAnchor(), title))) return null
     return targetNow(url)
   },
   put: (note, md, o) => writeAskInto(note, md, o),

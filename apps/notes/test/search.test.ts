@@ -204,6 +204,37 @@ describe('索引进程的活（假模型、真的 pdf.js）', () => {
     expect((await ix2.meaning('爬山')).map((h) => h.path)[0]).toBe('周末.md')
   })
 
+  it('暂停：算到一半停在下一批之前、状态带 paused、数不再往上走；继续以后建完（底栏建索引详情里的「暂停」「继续」，2026-11-27 用户要能暂停）', async () => {
+    for (let i = 0; i < 40; i++) writeFileSync(join(root, '库', `长${i}.md`), Array.from({ length: 12 }, (_, k) => `第 ${k} 段，讲线性映射的第 ${i} 个性质。`.repeat(8)).join('\n\n'))
+    let ix!: Indexer
+    let paused = false
+    ix = new Indexer({
+      root: join(root, '库'),
+      userData: join(root, 'ud'),
+      indexDir: join(root, 'ud', 'search', 'k'),
+      embedder: fakeEmbedder(),
+      readPdf: readPdfText,
+      onStatus: (st) => {
+        // 算向量算出第一批就点暂停
+        if (!paused && st.phase === 'embed' && st.done > 0) ((paused = true), ix.setPaused(true))
+      },
+    })
+    const run = ix.scan()
+    await expect.poll(() => ix.state.paused, { timeout: 10_000 }).toBe(true)
+    await new Promise((r) => setTimeout(r, 100))
+    const at = ix.state.done
+    expect(ix.state.phase).toBe('embed')
+    expect(at).toBeLessThan(ix.state.total)
+    await new Promise((r) => setTimeout(r, 300))
+    expect(ix.state.done).toBe(at)
+    // 暂停着查询照常
+    expect(ix.pdfSearch('rotated e1')).toHaveLength(1)
+    ix.setPaused(false)
+    expect(ix.state.paused).toBe(false)
+    await run
+    expect(ix.state).toMatchObject({ phase: 'ready', paused: false })
+  })
+
   it('改了的重算、删了的去掉', async () => {
     const ix = make()
     await ix.scan()

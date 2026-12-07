@@ -90,7 +90,7 @@ test('交付图', async () => {
   test.setTimeout(180_000)
   const run = await launch(FILES, { CN_AI_FAKE: '1' }, prepare)
   const { page, vault } = run
-  const card = page.getByRole('dialog', { name: '引用' })
+  const card = page.locator('.pk').last()
   const chat = page.getByRole('complementary', { name: 'AI 对话' })
   try {
     await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 887))
@@ -118,9 +118,9 @@ test('交付图', async () => {
       const link = msg.locator('a.cite', { hasText: text })
       await link.click()
       await expect(card).toBeVisible()
-      if (name === '2-pdf') await expect(card.getByTestId('cite-thumb').locator('img')).toBeVisible({ timeout: 15_000 })
-      if (name === '5-row') await expect(card.getByTestId('cite-row')).toBeVisible()
-      if (name === '7-commit') await expect(card.getByTestId('cite-commit-files')).toBeVisible()
+      if (name === '2-pdf') await expect(card.getByTestId('peek-pdf').locator('img')).toBeVisible({ timeout: 15_000 })
+      if (name === '5-row') await expect(card.getByTestId('peek-doc')).toBeVisible()
+      if (name === '7-commit') await expect(card.locator('.pk-files')).toBeVisible()
       await shot(run, name, [link, card])
       await page.keyboard.press('Escape')
     }
@@ -159,7 +159,7 @@ test('交付图', async () => {
     await expect(rm.locator('.txt')).toContainText('列就是基向量去哪', { timeout: 20_000 })
     const p2 = rm.locator('a.pg', { hasText: '第 2 页' })
     await p2.click()
-    await expect(card.getByTestId('cite-thumb').locator('img')).toBeVisible({ timeout: 15_000 })
+    await expect(card.getByTestId('peek-pdf').locator('img')).toBeVisible({ timeout: 15_000 })
     await shot(run, '11-page-pill', [p2, card])
     await page.keyboard.press('Escape')
     await selectText(page, rm.locator('.txt'), '列就是', '去哪')

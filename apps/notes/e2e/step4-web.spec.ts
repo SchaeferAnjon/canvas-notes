@@ -67,23 +67,22 @@ async function selectAndClip(page: Page, id: string, tip: string) {
   await page.mouse.click(b.x, b.y)
 }
 
-// task-6cxtc 起剪藏写进「这个网页正在剪进去的那篇」：这个网站还没和哪篇配对、中间开着文档时第一次剪先问「记到哪篇」，
-// 「记到这篇」顺手配成一对（属性 read-along）；来源一行是「小标题 · 书名」+ 回到这一段的链接；底栏「剪进《X》光标处」
-test('文档里剪藏：这个网站记进《所思所想》，选中一段点「剪藏」，引文插到光标所在段后面，带回到这一段的来源；收件箱不变', async () => {
+// 剪藏去处重新设计（2026-11-27）：这个网站还没配对、中间开着文档时第一次剪先问（小条下面的小菜单），回车「放进当前笔记」
+// 配成一对（属性 read-along）；来源一行是「小标题 · 书名」+ 回到这一段的链接；底栏「剪进《X》光标处 · 已配对」
+test('文档里剪藏：第一次问一次、放进当前笔记《所思所想》并配对，引文插到光标所在段后面，带回到这一段的来源；再剪不问；收件箱不变', async () => {
   const run = await launch({ '所思所想.md': '# 所思所想\n\n财富是靠专长、杠杆。\n\n最后一段。\n' })
   const { page, vault } = run
   try {
-    // 这个网站记进《所思所想》（同「记到这篇」；剪藏去处规则：没配对时 ⌘S、剪藏进收件箱）
-    await page.evaluate(([b, p]) => localStorage.setItem('cn.webTarget', JSON.stringify({ [b!]: p })), [base, '所思所想.md'])
     await openNote(page, '所思所想')
     await pane(page).locator('.cm-line', { hasText: '财富是靠专长' }).click()
     await page.keyboard.press('End')
     await openWeb(page, `${base}/rich`)
     // 网页开着时，文档光标是李子紫竖线
     await expect(page.locator('.win')).toHaveClass(/web-open/)
-    await selectAndClip(page, 'p1', '剪进《所思所想》光标处|剪完底栏说剪到了哪，能撤回、能换一篇')
-    await expect(page.getByRole('dialog', { name: '记到哪篇' })).toHaveCount(0)
-    await expect(page.locator('.toast-cn')).toContainText('剪进《所思所想》光标处')
+    await selectAndClip(page, 'p1', '剪藏到…')
+    await expect(page.getByTestId('clip-ask')).toBeVisible()
+    await page.keyboard.press('Enter')
+    await expect(page.locator('.toast-cn')).toContainText('剪进《所思所想》光标处 · 已配对')
     await expect(page.getByTestId('toast').getByRole('button', { name: '撤回' })).toBeVisible()
     await expect(pane(page).locator('.cm-flashbar:not([hidden])')).toHaveCount(1)
     await waitSaved(page)
@@ -91,21 +90,21 @@ test('文档里剪藏：这个网站记进《所思所想》，选中一段点�
     const quote = 'Seek wealth, not money or status.'
     const src = `[${sourceLabel({ title: 'How to Get Rich', url: `${base}/rich` })}](${fragmentUrl(`${base}/rich`, quote)})`
     // 引文和「最后一段」之间夹一个空块：多一个空行就是一个空块（task-axoxy 空块一套数法）
-    const want = `# 所思所想\n\n财富是靠专长、杠杆。\n\n> ${quote}\n—— ${src}\n\n\n最后一段。\n`
+    const want = `---\nread-along: ${base}/\n---\n# 所思所想\n\n财富是靠专长、杠杆。\n\n> ${quote}\n—— ${src}\n\n\n最后一段。\n`
     expect(readFileSync(join(vault, '所思所想.md'), 'utf8')).toBe(want)
     expect(await editorText(page)).toBe(want)
     expect(readdirSync(vault)).not.toContain('收件箱')
     // 配好对了：再指着「剪藏」，说剪进这篇、能换一篇
-    await selectAndClip(page, 'p2', '剪进《所思所想》光标处|剪完底栏说剪到了哪，能撤回、能换一篇')
-    await expect(page.getByRole('dialog', { name: '记到哪篇' })).toHaveCount(0)
+    await selectAndClip(page, 'p2', '剪进《所思所想》光标处')
+    await expect(page.getByTestId('clip-ask')).toHaveCount(0)
     await expect.poll(() => readFileSync(join(vault, '所思所想.md'), 'utf8')).toContain('> Wealth is having assets that earn while you sleep.')
   } finally {
     await run.close()
   }
 })
 
-// 中间是白板：不问记到哪篇，照旧剪成卡片放进收件箱（来源是回到这一段的链接）
-test('白板里剪藏：指着「剪藏」说「剪成卡片，放进收件箱」，收件箱多一篇带来源，白板右上角「收件箱 N」加一', async () => {
+// 中间是白板、这个网站还没配对：弹选择框（停在收件箱，新建那一行是网页标题），回车新建一篇配成一对；白板不动
+test('白板里剪藏：没配对弹选择框，回车在收件箱新建《How to Get Rich》（带来源、配对、标题），白板右上角「收件箱 N」加一，白板不动', async () => {
   const run = await launch({ '冰岛自驾.md': ICELAND })
   const { page, vault } = run
   try {
@@ -117,16 +116,17 @@ test('白板里剪藏：指着「剪藏」说「剪成卡片，放进收件箱�
     await expect.poll(() => readFileSync(join(vault, '冰岛自驾.md'), 'utf8')).not.toBe(ICELAND)
     const converted = readFileSync(join(vault, '冰岛自驾.md'), 'utf8')
     await openWeb(page, `${base}/rich`)
-    await selectAndClip(page, 'p2', '剪成卡片，放进收件箱|剪完底栏说剪到了哪，能撤回')
-    await expect(page.getByRole('dialog', { name: '记到哪篇' })).toHaveCount(0)
-    await expect(page.locator('.toast-cn')).toContainText('放进收件箱')
+    await selectAndClip(page, 'p2', '剪藏到…')
+    await expect(page.getByTestId('clip-pick')).toBeVisible()
+    await page.keyboard.press('Enter')
+    await expect(page.locator('.toast-cn')).toContainText('已新建《How to Get Rich》 · 收件箱')
     await expect(inboxBtn).toHaveText('收件箱1')
     const files = readdirSync(join(vault, '收件箱'))
     expect(files).toHaveLength(1)
     const md = readFileSync(join(vault, '收件箱', files[0]!), 'utf8')
     const quote = 'Wealth is having assets that earn while you sleep.'
     const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    expect(md).toMatch(new RegExp(`^---\\ncreated: .+\\nsource: ${esc(fragmentUrl(`${base}/rich`, quote))}\\n---\\n> ${esc(quote)}\\n—— \\[How to Get Rich\\]`))
+    expect(md).toMatch(new RegExp(`^---\\nsource: ${esc(`${base}/rich`)}\\nread-along: ${esc(base)}/\\n---\\n# How to Get Rich\\n\\n> ${esc(quote)}\\n—— \\[How to Get Rich`))
     expect(readFileSync(join(vault, '冰岛自驾.md'), 'utf8')).toBe(converted)
     // 右栏开着时白板缩到 0.8
     await expect.poll(() => pane(page).locator('.db-plane').evaluate((el) => (el as HTMLElement).style.zoom)).toBe('0.8')

@@ -11,7 +11,7 @@ import { onWebBarChange, webBarSpec } from '../sel-bar/web'
 import { webEntries } from '../../shared/web-notes'
 import type { WebviewEl } from '../web/WebView'
 import { noteText } from './write'
-import { clipDestNow, dirLabel, onSel, targetNow } from './flow'
+import { onSel, targetNow } from './flow'
 import { t as tNow } from '../../shared/i18n'
 import { WEB_NOTES_CHANGED } from './times'
 
@@ -30,14 +30,11 @@ function accColor(): string {
   return c || '#0a7ea4'
 }
 
-/** 这个网页的小条上「剪藏」说剪进哪篇（剪藏去处规则：配对的那篇 / 选的文件夹 / 收件箱，中间开着什么都一样） */
+/** 这个网页的小条上「剪藏」说剪进哪篇（剪藏去处重新设计：配对的那篇；还没配对剪的时候问，提示只写「剪藏到…」） */
 function clipTo(url: string, center: string | null): { tip: string; sub: string; target: string | null } {
-  const dest = clipDestNow(url)
-  // 进收件箱、文件夹：「⋯ › 剪到哪篇…」右边写收件箱 / 那个文件夹
-  if (dest === 'inbox') return { tip: '剪成卡片，放进收件箱', sub: '剪完底栏说剪到了哪，能撤回', target: '收件箱' }
-  if (typeof dest === 'object') return { tip: tNow('剪成卡片，放进「{dir}」', { dir: dirLabel(dest.dir) }), sub: tNow('一段一张卡片，写法同收件箱'), target: dirLabel(dest.dir) }
-  const t = dest
-  return { tip: `剪进《${titleOf(t)}》${t === center ? '光标处' : '末尾'}`, sub: '剪完底栏说剪到了哪，能撤回、能换一篇', target: titleOf(t) }
+  const t = targetNow(url)
+  if (!t) return { tip: tNow('剪藏到…'), sub: '', target: null }
+  return { tip: t === center ? tNow('剪进《{title}》光标处', { title: titleOf(t) }) : tNow('剪进《{title}》末尾', { title: titleOf(t) }), sub: '', target: titleOf(t) }
 }
 
 let center: () => string | null = () => null
@@ -60,7 +57,7 @@ async function push(el: WebviewEl) {
   const http = /^https?:/i.test(url)
   const t = http ? targetNow(url) : null
   const marks = t ? webEntries(await noteText(t).catch(() => ''), url).map((e) => ({ id: e.key, quote: e.quote, text: e.text, ...(e.img ? { img: true } : {}) })) : []
-  // 剪成卡片的（收件箱、选的文件夹里 source 是这一页的）也打 💬（剪藏去处 2026-11-25）；id 是 CARD + 那张卡片，点了打开它
+  // 以前剪成卡片的（收件箱、选的文件夹里 source 是这一页的，2026-11-27 以前）也打 💬；id 是 CARD + 那张卡片，点了打开它
   const cards = http ? await window.cn.webCards(url).catch(() => []) : []
   for (const c of cards) if (c.path !== t) for (const e of webEntries(c.text, url)) marks.push({ id: `${CARD}${c.path}`, quote: e.quote, text: e.text, ...(e.img ? { img: true } : {}) })
   // 中间开着的那篇不是去处时（右键「剪进文档」、拖进去的进它）：它里面来自这一页的也标，点了打开它

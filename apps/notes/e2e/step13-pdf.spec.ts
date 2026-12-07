@@ -1,10 +1,10 @@
 import { _electron as electron, expect, test, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { dirname, join } from 'node:path'
 import electronPath from 'electron'
-import { launch, openAi, rail, acts, tabOn, railItems } from './app'
+import { launch, openAi, rail, acts, tabOn, railItems, rmRoot } from './app'
 import { LECTURE } from './fixtures/pdf'
 
 const PDF = '课程/线性代数/第3讲 线性映射.pdf'
@@ -110,7 +110,7 @@ test('PDF 框一块问：右栏 AI 带图回答，后台记笔记（我框的图
     // AI 回答里的「第 2 页」：和别的引用一样点一下先出预览卡（task-3e53q 已定 1），⌘点 PDF 翻过去
     const p2 = ai(page).getByTestId('reading-msg').first().locator('a.pg', { hasText: '第 2 页' })
     await p2.click()
-    await expect(page.getByRole('dialog', { name: '引用' }).locator('.u')).toContainText('第2页')
+    await expect(page.locator('.pk').last().locator('.pk-sub')).toContainText('第2页')
     await page.keyboard.press('Escape')
     await p2.click({ modifiers: ['Meta'] })
     await expect(acts(page).getByTestId('pdf-pager')).toHaveText('2 / 5')
@@ -255,7 +255,7 @@ test('⌘↵ 问整页；选中一段字问；esc 取消框；重开软件回到
       await app.close()
     }
   } finally {
-    rmSync(root, { recursive: true, force: true })
+    rmRoot(root)
   }
 })
 

@@ -138,7 +138,7 @@ async function lastMs(page: Page): Promise<number> {
 
 /**
  * 每个地方都走一遍（⌘预览常驻）：⌘ 悬停 a → 弹出（量时间）→ 松 ⌘ 还在 → 点空白收；再弹 → Esc 收；
- * 按着 ⌘ 停到 b → 换成 b（还是一层）；松 ⌘ 移进浮窗滚轮不收（能滚的滚得动）；inner：浮窗里的链接，单击出预览卡、浮窗留着，Esc 先收卡；最后点空白收
+ * 按着 ⌘ 停到 b → 换成 b（还是一层）；松 ⌘ 移进浮窗滚轮不收（能滚的滚得动）；inner：浮窗里的链接，单击在上面再套一层（链接点开和悬停同一套预览），Esc 先收上面那层；最后点空白收
  */
 async function round(page: Page, where: string, o: { a: Locator; aTitle: string; b: Locator; bTitle: string; inner?: (p: Locator) => Locator }) {
   await hoverThenMeta(page, o.a)
@@ -171,16 +171,15 @@ async function round(page: Page, where: string, o: { a: Locator; aTitle: string;
   if (can) await expect.poll(() => body.evaluate((el) => el.scrollTop)).not.toBe(top0)
   await page.waitForTimeout(300)
   await expect(peeks(page)).toHaveCount(1)
-  // 浮窗里的链接：单击照现在的规矩出预览卡，浮窗留着；Esc 先收卡
+  // 浮窗里的链接：单击在上面再套一层（同一个浮窗），下面那层留着；Esc 先收上面那层
   if (o.inner) {
     const l = o.inner(layer(page, 0))
     await toBottom(page, 0)
     await expect(l).toBeVisible()
     await l.click()
-    await expect(card(page)).toBeVisible()
-    await expect(peeks(page)).toHaveCount(1)
+    await expect(layer(page, 1)).toBeVisible()
+    await expect(peeks(page)).toHaveCount(2)
     await page.keyboard.press('Escape')
-    await expect(card(page)).toHaveCount(0)
     await expect(peeks(page)).toHaveCount(1)
   }
   await blank(page)
@@ -236,8 +235,8 @@ test('文档里：双链弹整篇（先停再按 ⌘、先按 ⌘ 再移过去�
     // 先按 ⌘ 再移过去：标题链接滚到「方法」那一段、亮着
     await metaThenHover(page, doc.locator('.cm-link', { hasText: '方法那段' }))
     await expect(layer(page, 0).locator('.pk-sub')).toHaveText('课程 · 「方法」那一段')
-    // 标题那一段：标题、空行、下面那一段
-    await hitShown(page, 0, ['方法', '', '方法这一段：先读再写。'])
+    // 链到标题的框整节（2026-11-27 用户看对比图选的）：这一节到文末
+    await hitShown(page, 0, ['方法', '', '方法这一段：先读再写。', '', '块那一段在这里。', '', '相关'])
     // 松开 ⌘ 还在；Esc 收
     await page.keyboard.up('Meta')
     await page.waitForTimeout(500)
@@ -266,16 +265,14 @@ test('文档里：双链弹整篇（先停再按 ⌘、先按 ⌘ 再移过去�
     const top0 = await body.evaluate((el) => el.scrollTop)
     await page.mouse.wheel(0, 400)
     await expect.poll(() => body.evaluate((el) => el.scrollTop)).toBeGreaterThan(top0)
-    // 浮窗里的双链：单击照现在的规矩出预览卡，浮窗留着；Esc 先收卡，浮窗还在
+    // 浮窗里的双链：单击在上面再套一层（同一个浮窗），下面那层留着；Esc 先收上面那层
     const inner = layer(page, 0).locator('.cm-wikilink', { hasText: '第三篇' })
     await toBottom(page, 0)
     await expect(inner).toBeVisible()
     await inner.click()
-    await expect(card(page)).toBeVisible()
-    await expect(card(page)).toContainText('第三篇')
-    await expect(peeks(page)).toHaveCount(1)
+    await expect(layer(page, 1).locator('.pk-t')).toHaveText('第三篇')
+    await expect(peeks(page)).toHaveCount(2)
     await page.keyboard.press('Escape')
-    await expect(card(page)).toHaveCount(0)
     await expect(peeks(page)).toHaveCount(1)
     // 浮窗里的双链再 ⌘ 悬停：套一层
     await hoverThenMeta(page, inner)
@@ -416,7 +413,6 @@ function prepare(vault: string) {
 }
 const hashOf = (vault: string) => execFileSync('git', ['-C', vault, 'log', '-1', '--format=%h', `--grep=${SUBJECT}`], { encoding: 'utf8' }).trim()
 const chat = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
-const card = (page: Page) => page.getByRole('dialog', { name: '引用' })
 
 async function ask(run: Running): Promise<Locator> {
   const { page } = run
@@ -498,13 +494,14 @@ test('AI 回答里：笔记几行弹整篇滚到那两行、PDF 页码弹那一�
     await expect(layer(page, 0).locator('webview, iframe')).toHaveCount(0)
     await releaseThenBlank(page)
 
-    // 单击照旧出预览卡，不弹浮窗
+    // 单击弹的也是这个浮窗（链接点开和悬停同一套预览，2026-11-26）；Esc 收
     const note = msg.locator('a.cite', { hasText: '小论文计划里排' })
     await note.click()
-    await expect(card(page)).toBeVisible()
-    await expect(peeks(page)).toHaveCount(0)
+    await expect(layer(page, 0).locator('.pk-t')).toHaveText('小论文计划')
+    await expect(peeks(page)).toHaveCount(1)
+    await expect(page.getByRole('dialog', { name: '引用' })).toHaveCount(0)
     await page.keyboard.press('Escape')
-    await expect(card(page)).toHaveCount(0)
+    await expect(peeks(page)).toHaveCount(0)
     // ⌘ 悬停弹出后再 ⌘点 = 打开
     await hoverThenMeta(page, note)
     await expect(layer(page, 0)).toBeVisible()

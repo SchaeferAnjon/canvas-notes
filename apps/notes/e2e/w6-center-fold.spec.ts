@@ -79,11 +79,13 @@ test('网页占满：网页上剪一段照样记进中间那篇，底栏说记�
     // 标题栏那颗换成「还原」
     await expect(page.locator('.dhead:has([data-testid="dtab-web"]) .maxbtn')).toHaveAccessibleName('还原')
 
-    // 网页上选一段剪下来：记进配好对的《杀死一只知更鸟》（中间看不见也照写，接在末尾、不问记到哪篇），底栏说一句
+    // 网页上选一段剪下来：剪进配好对的《杀死一只知更鸟》（中间看不见也照写，接在末尾、不问），底栏说一句，带「查看」（还原、那段亮一下）
     await clipFromPage(page, '这本书想让深度学习平易近人')
-    await expect(toast(page)).toContainText('记进《杀死一只知更鸟》')
+    await expect(toast(page)).toContainText('剪进《杀死一只知更鸟》末尾')
+    await expect(toast(page).getByRole('button', { name: '查看' })).toBeVisible()
     await expect(toast(page).getByRole('button', { name: '撤回' })).toBeVisible()
-    await expect(page.getByRole('dialog', { name: '记到哪篇' })).toHaveCount(0)
+    await expect(page.getByTestId('clip-ask')).toHaveCount(0)
+    await expect(page.getByTestId('clip-pick')).toHaveCount(0)
     await expect.poll(() => readFileSync(join(vault, NOTE), 'utf8'), { timeout: 10_000 }).toContain('这本书想让深度学习平易近人')
     // 原来的字一个没动，剪的那段（引文 + 来源一行）接在后面
     const saved = readFileSync(join(vault, NOTE), 'utf8')

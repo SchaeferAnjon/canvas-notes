@@ -262,6 +262,9 @@ test('视频问框：问视频外的基础知识，记进那篇的那一问带 #
     await expect(card).toBeVisible()
     // 先问这一块本身（不带），再接着问「什么是向量」（带）
     await card.getByRole('button', { name: '讲解这一块', exact: true }).click()
+    // 剪藏去处重新设计（task-4ijnk）：这个视频还没配对，第一问发之前问一次剪进哪篇（小菜单挂在问框底行），放进中间开着的这篇
+    await expect(page.getByTestId('clip-ask')).toBeVisible()
+    await page.getByTestId('clip-ask').getByRole('menuitem', { name: /放进当前笔记/ }).click()
     await expect(card.getByTestId('ak-answer').first()).toContainText('框里是 i 帽', { timeout: 15_000 })
     await expect(card.getByRole('button', { name: /已记进《看视频的笔记》/ })).toBeVisible({ timeout: 15_000 })
     await card.getByRole('textbox', { name: '想问什么' }).fill('什么是向量')

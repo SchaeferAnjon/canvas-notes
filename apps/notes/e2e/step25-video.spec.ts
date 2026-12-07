@@ -8,6 +8,7 @@ import { launch, openNote, pane, rail, waitSaved } from './app'
 import { FAKE_VIDEO_ID, startFakeVideoSite } from './fixtures/fake-video'
 import { OLD_ASK_FRAME, oldAskBlock, oldAskFrame } from './fixtures/old-ask-block'
 import { shotTone, shotWindow } from './shots'
+import { pairWith } from './pair-web'
 
 let server: Server
 let base: string
@@ -44,9 +45,9 @@ test('CN-70：视频播着点「记下这一刻」，焦点回到视频（按钮
   const { page, vault } = run
   const moments = () => (readFileSync(join(vault, NOTE), 'utf8').match(/<!-- moment /g) ?? []).length
   try {
-    // 剪藏去处规则（2026-11-25 用户定）：记下这一刻照这个网站的去处走，中间开着的那篇不算；先把视频站记进这篇（同「记到这篇」）
-    await page.evaluate(([o, p]) => localStorage.setItem('cn.webTarget', JSON.stringify({ [o!]: p })), [base, NOTE])
+    // 剪藏去处（2026-11-27）：记下这一刻进这个网站配对的那篇；先打开这篇再和视频站配成一对（先配再开，网页会跟着跳到网站首页）
     await openNote(page, '看视频的笔记')
+    await pairWith(run, NOTE, `${base}/watch?v=${FAKE_VIDEO_ID}`)
     await pane(page).getByText('我先写的一句。').click()
     await page.keyboard.press('End')
     await openVideo(page)
@@ -73,6 +74,8 @@ test('CN-84：问答块上「接着问」：引文标「00:06 · 视频名」不
   try {
     await shotTone(page)
     await openNote(page, '看视频的笔记')
+    // 问 AI 记的笔记和剪藏同一篇（剪藏去处重新设计第 9 节）：这篇和视频站配成一对
+    await pairWith(run, NOTE, `${base}/watch?v=${FAKE_VIDEO_ID}`)
     await openVideo(page)
     await seek(page, 6)
 
@@ -115,6 +118,8 @@ test('第 2 轮：「接着问」带上那一帧和上一问的回答、前后�
   try {
     await shotTone(page)
     await openNote(page, '看视频的笔记')
+    // 问 AI 记的笔记和剪藏同一篇（剪藏去处重新设计第 9 节）：这篇和视频站配成一对
+    await pairWith(run, NOTE, `${base}/watch?v=${FAKE_VIDEO_ID}`)
     await openVideo(page)
     await seek(page, 6)
 

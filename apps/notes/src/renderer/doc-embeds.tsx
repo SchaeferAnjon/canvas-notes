@@ -230,7 +230,7 @@ function SectionEmbed(props: { note: NoteFile; section: string }) {
   return (
     // 不翻：data-part 给 e2e 和样式认
     <div className="emb" data-part="嵌进来的一节" aria-label={t('引用自《{name}》 {section}', { name, section: props.section })}>
-      <Head icon="references" go={t('去原文 ›')} onGo={() => app().openFile(props.note.path)}>{t('引用自《{name}》› {section}', { name, section: props.section })}</Head>
+      <Head icon="references" go={t('去原文 ›')} onGo={() => openCite({ kind: 'note', path: props.note.path, anchor: { heading: props.section } }, 'open', name)}>{t('引用自《{name}》› {section}', { name, section: props.section })}</Head>
       <div className="emb-sec">
         {text !== null && !sec && <p className="none">{t('《{name}》里没有「{section}」这一节', { name, section: props.section })}</p>}
         {parts.map((p, i) =>

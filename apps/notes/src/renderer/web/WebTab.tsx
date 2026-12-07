@@ -10,6 +10,10 @@ import { Popover } from '../shell/Shell'
 import { WebFind } from '../find/WebFind'
 import { noteWebWc, touchWeb } from './web-pages'
 import { AiActLayer } from '../ai-act'
+import { pageClipped, pageDestAsk } from '../web-notes/flow'
+import { titleOf } from '../../shared/layout'
+import { folderLabel } from '../vault-name'
+import { t } from '../../shared/i18n'
 
 /** 中间栏里的宽网页标签：一个网页单独开成一个标签读 */
 export function WebTab(props: {
@@ -56,10 +60,15 @@ export function WebTab(props: {
   useKeyHandler('web-address', props.active ? () => (addr.current?.focus(), addr.current?.select(), true) : null, 1)
   useKeyHandler('web-reload', props.active ? () => (view.current?.reload(), true) : null, 1)
 
+  /** 整页剪藏：同右栏网页的引号按钮（另建一篇，配对的那篇加一行链接；没配对先弹选择框） */
   async function clipPage() {
+    const url = cur
+    if (!/^https?:/i.test(url)) return
     try {
-      const { path } = await window.cn.clipCurrentPage()
-      props.onNotice(`整页存进收件箱了：${path.split('/').pop()?.replace(/\.md$/, '')}`)
+      const dest = await pageDestAsk(url, view.current?.getTitle() ?? '', null)
+      if (!dest) return
+      const { path } = await window.cn.clipCurrentPage(url, dest)
+      pageClipped(path, dest, { say: true })
     } catch (e) {
       props.onNotice(errText(e))
     }
@@ -105,7 +114,7 @@ export function WebTab(props: {
           <Codicon name="globe" size={13} />
           <input ref={addr} aria-label="网址" value={address} onChange={(e) => setAddress(e.target.value)} onFocus={(e) => e.currentTarget.select()} />
         </form>
-        <button className="iconbtn" aria-label="剪藏这一页" title="剪藏这一页：整页进收件箱" onClick={() => void clipPage()}>
+        <button className="iconbtn" aria-label={t('剪藏这一页')} title={t('剪藏这一页')} onClick={() => void clipPage()}>
           <Codicon name="quote" size={14} />
         </button>
       </div>

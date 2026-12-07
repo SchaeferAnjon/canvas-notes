@@ -711,7 +711,7 @@ export async function scroll(wc: WebContents, to: ScrollTo | Target): Promise<st
   return `滚到了 ${r[0]} / ${Math.max(0, r[1])}`
 }
 
-// ---------- AI 动手看得见（DESIGN.v3 2.3）：网页里「AI」小指针、正在选的那段亮一下、剪下的段落标「✂ 剪成卡片」 ----------
+// ---------- AI 动手看得见（DESIGN.v3 2.3）：网页里「AI」小指针、正在选的那段亮一下、剪下的段落标「✂ 剪藏」 ----------
 
 /** 软件的强调色（跟着主题，界面量好交过来）：指针、亮的那一圈、剪下的竖线都用它 */
 export interface AccentColors {
@@ -806,11 +806,12 @@ export async function pickBlock(wc: WebContents, text: string, colors: AccentCol
 }
 
 /** 剪进收件箱的那篇 → 网页里标着它的那一段的编号（撤回后按它去掉标记） */
-const clipMarks = new Map<string, { wc: WebContents; id: string }>()
+/** 那篇 → 剪进它的几段的标记（剪藏去处重新设计后几段常进同一篇：一篇可以有好几个标记） */
+const clipMarks = new Map<string, { wc: WebContents; id: string }[]>()
 let markSeq = 0
 
 /**
- * 剪下的那一段（AI 刚选的，或用户自己选中的那段所在的块）：左边一道竖线、段尾黑色小胶囊「✂ 剪成卡片」。剪完留着，撤回后去掉（unmarkClips）
+ * 剪下的那一段（AI 刚选的，或用户自己选中的那段所在的块）：左边一道竖线、段尾黑色小胶囊「✂ 剪藏」。剪完留着，撤回后去掉（unmarkClips）
  */
 export async function markClip(wc: WebContents, path: string, colors: AccentColors, engine: EngineId): Promise<void> {
   if (wc.isDestroyed()) return
@@ -832,29 +833,31 @@ export async function markClip(wc: WebContents, path: string, colors: AccentColo
       const tag = document.createElement('span')
       tag.className = 'cn-ai-cliptag'
       tag.setAttribute('data-cn-ai-tag', ${JSON.stringify(id)})
-      tag.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="4.2" cy="4.2" r="2.2"/><circle cx="4.2" cy="11.8" r="2.2"/><path d="M6 5.6 14 12.6M6 10.4 14 3.4"/></svg>剪成卡片'
+      tag.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="4.2" cy="4.2" r="2.2"/><circle cx="4.2" cy="11.8" r="2.2"/><path d="M6 5.6 14 12.6M6 10.4 14 3.4"/></svg>剪藏'
       el.appendChild(tag)
       getSelection()?.removeAllRanges()
       return true
     })()`,
     true,
   )) as boolean
-  if (ok) clipMarks.set(path, { wc, id })
+  if (ok) clipMarks.set(path, [...(clipMarks.get(path) ?? []), { wc, id }])
 }
 
 /** 撤回了：这几篇对应的标记去掉（网页没换页时） */
 export async function unmarkClips(paths: string[]): Promise<void> {
   for (const p of paths) {
-    const m = clipMarks.get(p)
-    if (!m) continue
+    const ms = clipMarks.get(p)
+    if (!ms) continue
     clipMarks.delete(p)
-    if (m.wc.isDestroyed()) continue
-    await m.wc
-      .executeJavaScript(
-        `(() => { document.querySelectorAll('[data-cn-ai-tag="${m.id}"]').forEach((t) => t.remove()); document.querySelectorAll('[data-cn-ai-clip="${m.id}"]').forEach((e) => e.removeAttribute('data-cn-ai-clip')) })()`,
-        true,
-      )
-      .catch(() => undefined)
+    for (const m of ms) {
+      if (m.wc.isDestroyed()) continue
+      await m.wc
+        .executeJavaScript(
+          `(() => { document.querySelectorAll('[data-cn-ai-tag="${m.id}"]').forEach((t) => t.remove()); document.querySelectorAll('[data-cn-ai-clip="${m.id}"]').forEach((e) => e.removeAttribute('data-cn-ai-clip')) })()`,
+          true,
+        )
+        .catch(() => undefined)
+    }
   }
 }
 

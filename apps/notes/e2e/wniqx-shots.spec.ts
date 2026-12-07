@@ -95,7 +95,7 @@ test('导入后左栏：放到左边、拖到图标栏、换顺序、换图标�
     const w = (await cell(page, '工作').boundingBox())!
     const d2 = (await cell(page, '读书笔记').boundingBox())!
     await hold({ x: w.x + w.width / 2, y: w.y + w.height / 2 }, { x: d2.x + d2.width / 2, y: d2.y + 4 })
-    await expect(page.getByTestId('bar-drop-say')).toHaveText('松手：挪到这里')
+    await expect(page.getByTestId('bar-drop-line')).toBeVisible()
     await shot(run, '4-reorder', false)
     await page.mouse.up()
 

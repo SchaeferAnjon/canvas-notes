@@ -385,7 +385,7 @@ test('网页：问一句写进剪藏那篇本身（插在光标处，和剪藏�
   }
 })
 
-test('网页还没配对：第一次问「记到哪篇」选「这次只问，不记」= 关掉网页的「记笔记」；再打开选一篇，补进去写进那篇本身', async () => {
+test('网页还没配对：第一次讲解一下先问一次（小条下面的小菜单），Esc 取消就不问；「放进当前笔记」配成一对、回答写进那篇本身', async () => {
   const run = await launch({ [WEB_NOTE]: `# ${WEB_TITLE}\n\n先把数据读进来。\n` }, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   try {
@@ -394,30 +394,25 @@ test('网页还没配对：第一次问「记到哪篇」选「这次只问，�
     await widenRight(page, 200)
     await selectIn(page, 'p1', '下面我们将', '写入CSV文件中。')
     await clickBar(page, '讲解一下')
-    const dlg = page.getByRole('dialog', { name: '记到哪篇' })
-    await expect(dlg).toBeVisible()
-    await expect(dlg).toContainText('以后在这里讲解、引用、剪藏的都记进这篇')
-    await expect(dlg).not.toContainText('AI 笔记')
-    await dlg.getByRole('radio', { name: '这次只问，不记' }).click()
-    await expect(dlg).toContainText('「记笔记」跟着关上')
-    await dlg.getByRole('button', { name: /只问这次/ }).click()
-    await answered(page, 1)
-    await expect(ai(page).getByTestId('ai-note-main')).toHaveAttribute('aria-checked', 'false')
-    await expect(ai(page).getByTestId('ai-note-target')).toContainText('选一篇')
+    // 剪藏去处重新设计第 9 节：问 AI 记的和剪藏同一篇，没配对时第一次问用同一个小菜单
+    const menu = page.getByTestId('clip-ask')
+    await expect(menu).toBeVisible()
+    await expect(menu.getByRole('menuitem')).toHaveText([new RegExp(`放进当前笔记\\s*${WEB_TITLE}`), '换一篇…', '新建笔记…', '放进收件箱'])
+    await page.keyboard.press('Escape')
+    await expect(menu).toHaveCount(0)
     await page.waitForTimeout(800)
     expect(read(vault, WEB_NOTE)).toBe(`# ${WEB_TITLE}\n\n先把数据读进来。\n`)
-    await expect(noted(msgs(page).first())).toHaveCount(0)
-    await expect.poll(() => JSON.parse(read(vault, '.canvas-notes/ai-note.json') || '{}').web).toEqual({ main: false, side: true })
-    // 再打开「记笔记」：还没定剪藏那篇，先问一篇；选了中间这篇，前面那一问提示补进去
-    await ai(page).getByTestId('ai-note-main').click()
-    await expect(dlg).toBeVisible()
-    await dlg.getByRole('button', { name: /记到这篇/ }).click()
-    await expect(ai(page).getByTestId('ai-note-main')).toHaveAttribute('aria-checked', 'true')
-    await expect(ai(page).getByTestId('ai-note-tip')).toContainText('前面 1 问没记')
-    await ai(page).getByTestId('ai-note-tip').getByRole('button', { name: '补进去' }).click()
+    // 小条还在：再点一次，选「放进当前笔记」
+    await clickBar(page, '讲解一下')
+    await menu.getByRole('menuitem', { name: /放进当前笔记/ }).click()
+    await answered(page, 1)
     await expect(noted(msgs(page).first())).toHaveAttribute('data-state', 'done', { timeout: 15_000 })
     await expect.poll(() => read(vault, WEB_NOTE)).toContain(`> ${P1_LAST}\n> —— [2.2.1 读取数据集`)
+    expect(read(vault, WEB_NOTE)).toContain(`read-along: ${site.base}/`)
     expect(read(vault, WEB_NOTE)).toContain('先把数据读进来。')
+    // 关掉「记笔记」：之后问的不记
+    await ai(page).getByTestId('ai-note-main').click()
+    await expect(ai(page).getByTestId('ai-note-main')).toHaveAttribute('aria-checked', 'false')
     expect(existsSync(join(vault, WEB_AI))).toBe(false)
   } finally {
     await run.close()
@@ -491,7 +486,8 @@ test('网页引用、框的一块进了这篇笔记自己那段对话：问的�
     expect(md).not.toContain('AI 笔记')
     // 新写法带材料不再写脚注（0.5.7 以前的 [^p1-4-1]: 定义，r119）：①② 直接写在这一问下面
     expect(md).not.toMatch(/\[\^/)
-    expect(gitOut(vault, 'status', '--porcelain')).toBe('')
+    // 「读到哪」（配了对的网站，地址栏去过）跟着下一次自动提交，不算这次的
+    expect(gitOut(vault, 'status', '--porcelain').split('\n').filter((l) => l && !l.includes('读到哪.json') && l !== '?? .canvas-notes/').join('\n')).toBe('')
     // 引文的来源点一下：右栏网页回到那一段
     await guest(page, 'window.scrollTo(0, document.body.scrollHeight)')
     await pane(page).locator('.cm-line', { hasText: '读取数据集' }).filter({ hasText: '↩' }).first().getByText(/↩/).click()
@@ -506,7 +502,7 @@ test('网页引用、框的一块进了这篇笔记自己那段对话：问的�
 const VIDEO_NOTE = '看视频的笔记.md'
 const askCard = (page: Page) => webPane(page).getByRole('dialog', { name: '问 AI' })
 
-test('视频问框：问一句写进「记到哪」那篇本身（插在光标处：框住那块的小图、回到那一秒、AI 回答框）；接着问的接在后面', async () => {
+test('视频问框：没配对时第一问先问一次，「放进当前笔记」配成一对、问一句写进那篇本身（插在光标处：框住那块的小图、回到那一秒、AI 回答框）；接着问的接在后面', async () => {
   test.setTimeout(120_000)
   const run = await launch({ [VIDEO_NOTE]: '# 看视频的笔记\n\n我先写的一句。\n' }, { CN_AI_FAKE: '1', CN_AI_FAKE_DELAY_MS: '150', CN_AI_FAKE_ASK_MS: '600', CN_VIDEO_TEST_ORIGIN: video.base })
   const { page, vault } = run
@@ -531,8 +527,10 @@ test('视频问框：问一句写进「记到哪」那篇本身（插在光标�
     await page.mouse.up()
     const ask = askCard(page)
     await expect(ask).toBeVisible()
-    await expect(ask.getByRole('button', { name: /^记进/ })).toContainText('记进《看视频的笔记》')
+    await expect(ask.getByRole('button', { name: '剪藏到…' })).toBeVisible()
     await ask.getByRole('button', { name: '讲解这一块', exact: true }).click()
+    await expect(page.getByTestId('clip-ask')).toBeVisible()
+    await page.getByTestId('clip-ask').getByRole('menuitem', { name: /放进当前笔记/ }).click()
     await expect(ask.getByTestId('ak-answer').first()).toContainText('框里是 i 帽', { timeout: 15_000 })
     await expect(ask.getByRole('button', { name: /已记进《看视频的笔记》/ })).toBeVisible({ timeout: 15_000 })
     await waitSaved(page)

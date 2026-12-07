@@ -363,9 +363,14 @@ test('整页剪藏带上译文：默认关只存原文；菜单里打开，每�
       // 网页栏窄于 470 时整页剪藏的引号收进「⋯」（2026-11-25 剪藏去处：地址栏挂了去处小牌，排不下）
       await web(page).getByRole('button', { name: '更多' }).click()
       await web(page).getByRole('menu', { name: '更多' }).getByRole('menuitem', { name: '剪藏这一页' }).click()
-      await expect(web(page).locator('.wnote')).toContainText('整页存进收件箱了')
+      // 剪藏去处重新设计：没配对先弹选择框，回车在收件箱新建整页那篇；剪完底栏说一句
+      await expect(page.getByTestId('clip-pick')).toBeVisible()
+      // 焦点进了选择框再回车（机器忙时选择框露出来以后焦点晚一两帧才从网页里拿过来）
+      await expect(page.getByTestId('clip-pick').locator('input:focus')).toHaveCount(1)
+      await page.keyboard.press('Enter')
+      await expect(page.getByTestId('toast')).toContainText('已新建《')
       const files = readdirSync(join(vault, '收件箱')).sort()
-      return { md: readFileSync(join(vault, '收件箱', files.at(-1)!), 'utf8'), note: await web(page).locator('.wnote').innerText() }
+      return { md: readFileSync(join(vault, '收件箱', files.at(-1)!), 'utf8'), note: await page.getByTestId('toast').innerText() }
     }
     const off = await clip()
     expect(off.md).toContain(SRC.p1)
@@ -378,12 +383,12 @@ test('整页剪藏带上译文：默认关只存原文；菜单里打开，每�
     await expect(menu(page).getByText('原文下面跟译文')).toBeVisible()
     await menu(page).getByRole('radio', { name: '只看译文' }).click()
     await page.keyboard.press('Escape')
-    await web(page).locator('.wnote').getByRole('button', { name: '撤回' }).click()
-    await expect(web(page).locator('.wnote')).toContainText('撤回了')
+    await page.getByTestId('toast').getByRole('button', { name: '撤回' }).click()
+    await expect(page.getByTestId('toast')).toContainText('已撤回')
     const on = await clip()
     expect(on.md).toContain(`${SRC.p1}\n\n> ${fake(SRC.p1)}`)
     expect(on.md).toContain(`> ${fake(SRC.li)}`)
-    await expect(web(page).locator('.wnote')).toContainText('· 带了译文')
+    await expect(page.getByTestId('toast')).toContainText('· 带了译文')
     expect(savedSettings(run).clipWithTranslation).toBe(true)
     expect(gitStatus(vault)).toBe('')
   } finally {

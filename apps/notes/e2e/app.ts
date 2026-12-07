@@ -19,6 +19,13 @@ export interface Running {
   close(opts?: { keep?: boolean }): Promise<void>
 }
 
+/**
+ * 删一条测试的临时目录（库、设置目录）。软件退了以后，退出时起的那个盯网络进程的 sh（packages/quit-fast）还要再扫 1 秒孤儿，
+ * 测试模式下边扫边往设置目录的 quit-sh.log 里记，边删边写会报 ENOTEMPTY：删不干净就再试，最多 10 次（每次多等 100 毫秒，一共 5.5 秒）。
+ * 自己重开软件的测试收尾也用它，不直接 rmSync
+ */
+export const rmRoot = (root: string) => rmSync(root, { recursive: true, force: true, maxRetries: 10 })
+
 /** 建一个临时库（Git 仓库，文件都已提交），用它启动软件 */
 export async function launch(
   files: Record<string, Uint8Array | string>,
@@ -122,12 +129,12 @@ export async function launch(
         const where = `主进程${mainAlive ? '还在' : '已经没了'}；子进程：${ps || '无'}${left.length ? `；带这个设置目录的进程：${left.join(' | ')}` : ''}`
         console.error(`[关不掉] ${log} · ${where}`)
         proc.kill('SIGKILL')
-        rmSync(root, { recursive: true, force: true, maxRetries: 5 })
+        rmRoot(root)
         throw new Error(`软件 ${process.env.CN_E2E_QUIT_WAIT ?? 20} 秒没退出，退出走到：${log}；${where}`)
       }
       if (opts.keep) return
-      // 大库（几千个文件）删的时候系统可能还在写别的东西，删不干净就再试几次
-      rmSync(root, { recursive: true, force: true, maxRetries: 5 })
+      // 退出后 quit-fast 的 sh 还在记 quit-sh.log、大库删的时候系统还在写别的：删不干净就再试几次（rmRoot）
+      rmRoot(root)
     },
   }
 }

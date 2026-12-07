@@ -17,7 +17,6 @@ import {
   deleteTableRow,
   findBlocks,
   gridToTable,
-  inlineMath,
   insertTableCol,
   insertTableRow,
   type MdBlock,
@@ -31,15 +30,15 @@ import {
   setTableWidths,
   type TableAlign,
   tableWidths,
-  wikiLabel,
 } from '@cn/format'
 import { redo, undo } from '@codemirror/commands'
-import { EditorSelection, Prec, type EditorState, StateEffect, StateField } from '@codemirror/state'
+import { type ChangeSet, EditorSelection, Prec, type EditorState, StateEffect, StateField, type Text, Transaction } from '@codemirror/state'
 import { EditorView, keymap, WidgetType } from '@codemirror/view'
 import { gridKey, gridText, parseGridText, tabFrom } from './grid-focus'
 import { hiddenOk } from './hidden-syntax'
 import { openTableMenu, type TableMenuItem, tableMenuOpen } from './table-menu'
-import { fadeEdges, renderTex } from './tex'
+import { CellEditor, atVisibleEdge, rawAt, renderCell } from './table-cell'
+import { fadeEdges } from './tex'
 import { t as tNow } from '../shared/i18n'
 
 /** 这一格的状态：第几行（-1 表头）、第几列 */
@@ -91,62 +90,6 @@ export const tableCellFlush = Prec.highest(EditorView.domEventHandlers({ keydown
 
 function tableAt(text: string, from: number): MdBlock | null {
   return findBlocks(text).find((b) => b.kind === 'table' && b.from === from) ?? null
-}
-
-/**
- * 格子里画出来的字对应原文哪一段（点一格时把点的位置换回原文第几个字）：
- * exact 的是原文照搬的一段字（正文、粗体里的字……），点在第 k 个字就是原文 from + k；
- * 不是照搬的（公式、带别名的双链）整颗算，点在左半边落在它前面，右半边落在它后面
- */
-const rawAt = new WeakMap<Node, { from: number; to: number; exact: boolean }>()
-
-function rawText(s: string, from: number) {
-  const n = document.createTextNode(s)
-  rawAt.set(n, { from, to: from + s.length, exact: true })
-  return n
-}
-
-/** 格子里的 md 画成字：公式（和正文同一个认法，task-o48fa）排好，别的交给 marks */
-function inline(text: string, into: HTMLElement) {
-  let last = 0
-  for (const m of inlineMath(text)) {
-    marks(text.slice(last, m.from), into, last)
-    const t = renderTex(m.tex, false)
-    const el = document.createElement('span')
-    if (t.html !== null) {
-      el.className = 'cm-math'
-      el.innerHTML = t.html
-    } else {
-      el.className = 'cm-math-err'
-      el.title = t.error
-      el.textContent = text.slice(m.from, m.to)
-    }
-    rawAt.set(el, { from: m.from, to: m.to, exact: false })
-    into.append(el)
-    last = m.to
-  }
-  marks(text.slice(last), into, last)
-}
-
-/** **粗**、*斜*、`代码`、[字](网址)、[[双链]]、==高亮==（记号不露）；base：text 在这一格原文里从第几个字起 */
-function marks(text: string, into: HTMLElement, base: number) {
-  const re = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|\[\[[^\]]+\]\]|\[[^\]]*\]\([^)]*\)|==[^=]+==)/g
-  let last = 0
-  for (const m of text.matchAll(re)) {
-    const at = base + m.index!
-    if (m.index! > last) into.append(rawText(text.slice(last, m.index), base + last))
-    const t = m[0]
-    let el: HTMLElement
-    if (t.startsWith('**')) (el = document.createElement('b')), el.append(rawText(t.slice(2, -2), at + 2))
-    else if (t.startsWith('`')) (el = document.createElement('code')), el.append(rawText(t.slice(1, -1), at + 1))
-    else if (t.startsWith('[[')) (el = document.createElement('span')), (el.className = 'cm-wikilink'), (el.textContent = wikiLabel(t.slice(2, -2))), rawAt.set(el, { from: at, to: at + t.length, exact: false })
-    else if (t.startsWith('[')) (el = document.createElement('span')), (el.className = 'cm-link'), el.append(rawText(t.slice(1, t.indexOf('](')), at + 1))
-    else if (t.startsWith('==')) (el = document.createElement('span')), (el.className = 'cm-hl'), el.append(rawText(t.slice(2, -2), at + 2))
-    else (el = document.createElement('i')), el.append(rawText(t.slice(1, -1), at + 1))
-    into.append(el)
-    last = m.index! + t.length
-  }
-  if (last < text.length) into.append(rawText(text.slice(last), base + last))
 }
 
 const shown = (md: string) => md.replace(/\\\|/g, '|')
@@ -233,7 +176,7 @@ class TableCtl {
   /** cells[行 + 1][列]：表头是第 0 行 */
   private cells: HTMLTableCellElement[][] = []
   private cur: Cell | null = null
-  private input: HTMLTextAreaElement | null = null
+  private input: CellEditor | null = null
   /** 写回正在改的那一格并换到 next（null：不再改格子） */
   private commit: ((next: Cell | null, opts?: { addRow?: boolean; keepSel?: boolean; leave?: 'up' | 'down'; then?: (v: EditorView) => void }) => void) | null = null
   private readonly quoted: { bot: boolean } | null
@@ -335,7 +278,7 @@ class TableCtl {
     el.dataset.col = String(col)
     const a = this.t.align[col]
     if (a) el.style.textAlign = a
-    inline(this.text(row, col), el)
+    renderCell(this.text(row, col), el)
     tr.appendChild(el)
     el.addEventListener('mousedown', (e) => this.cellDown(e, row, col))
     if (this.editable) el.addEventListener('keydown', (e) => this.selKey(e, row, col))
@@ -364,7 +307,7 @@ class TableCtl {
             const el = this.cell(r, k)
             if (!el || was === this.text(r, k) || (this.cur && !this.cur.sel && this.cur.row === r && this.cur.col === k)) continue
             el.textContent = ''
-            inline(this.text(r, k), el)
+            renderCell(this.text(r, k), el)
           }
       }
     }
@@ -410,8 +353,9 @@ class TableCtl {
       el.classList.remove('editing', 'cn-cell-edit', 'cn-cell-sel')
       el.removeAttribute('tabindex')
       if (input) {
+        input.destroy()
         el.textContent = ''
-        inline(this.text(c.row, c.col), el)
+        renderCell(this.text(c.row, c.col), el)
       }
     }
   }
@@ -441,33 +385,39 @@ class TableCtl {
     this.openInput(el, c, now)
   }
 
-  /** 这一格的输入框：字写回 md 里这一格；键盘照文件头说的走 */
+  /** 这一格的小编辑器：字写回 md 里这一格；键盘照文件头说的走 */
   private openInput(el: HTMLTableCellElement, c: Cell, now: boolean, seed?: string) {
     const { row, col } = c
     const text = this.text(row, col)
-    // 多行的编辑框，和不改时一样折行、跟着字长高（CSS field-sizing），至少和原来的格子一样高（这一行不缩、表格不跳）；
-    // 以前是单行 input：长内容只露一行、横着滚到末尾，别的字都看不见
-    const input = document.createElement('textarea')
-    input.className = 'cm-cellin'
-    input.rows = 1
-    input.value = seed ?? text
-    input.style.minHeight = el.clientHeight + 'px'
-    input.setAttribute('aria-label', row < 0 ? tNow('表头第 {col} 格', { col: col + 1 }) : tNow('第 {row} 行第 {col} 格', { row: row + 1, col: col + 1 }))
-    el.textContent = ''
-    el.classList.add('editing', 'cn-cell-edit')
-    el.appendChild(input)
-    this.input = input
     const view = this.view
+    const rows = this.rows()
+    const cols = this.cols
     let done = false
+    let input: CellEditor | null = null
+    // 一下一下的写回不进撤销；记下它们合起来的改动（written）、第一次写回前的文档（before）、最后一次写回后的文档（after）。
+    // 离开时照原样倒回去（也不进撤销），再一次写进最终的字：⌘Z 一下撤回这一格，回到原来的每一个字节。
+    // 用改动本身倒回去，不重新比字：比出来的改动和写回时的不一定一样，撤销记录里以前的改动（刚加的一行）会对不上位置
+    let written: { set: ChangeSet; before: Text; after: Text } | null = null
+    let tangled = false
     const commit = (next: Cell | null, opts: { addRow?: boolean; keepSel?: boolean; leave?: 'up' | 'down'; then?: (v: EditorView) => void } = {}) => {
-      if (done) return
+      if (done || !input) return
       done = true
       pendingCommit.delete(view)
-      const doc = view.state.doc.toString()
+      const value = input.value
       const from = this.pos()
-      const b = tableAt(doc, from)
+      let doc = view.state.doc.toString()
+      let b = tableAt(doc, from)
       if (!b) return view.dispatch({ effects: editCell.of(null) })
-      let out = input.value === text ? doc : setTableCell(doc, b, row, col, input.value)
+      // 打的字一下一下写回过（sync，不进撤销）：表还是写回后的样子就先还原成进来时的原文（也不进撤销），
+      // 下面照原来一样一次写进最终的字，⌘Z 一下撤回这一格、回到原来的每一个字节
+      // 写回以后文档又被别处改过（外面改了文件）：不倒回，照现在的样子写最终的字
+      if (written && !tangled && view.state.doc === written.after) {
+        view.dispatch({ changes: written.set.invert(written.before), annotations: [hiddenOk.of(true), Transaction.addToHistory.of(false)] })
+        doc = view.state.doc.toString()
+        b = tableAt(doc, from)
+        if (!b) return view.dispatch({ effects: editCell.of(null) })
+      }
+      let out = value === text ? doc : setTableCell(doc, b, row, col, value)
       if (opts.addRow) {
         const b2 = tableAt(out, from)
         if (b2) out = addTableRow(out, b2)
@@ -484,98 +434,124 @@ class TableCtl {
       else if (!next && !opts.keepSel) view.focus()
       opts.then?.(view)
     }
-    this.commit = commit
-    const rows = this.rows()
-    const cols = this.cols
-    const go = (r: number, k: number, more: Partial<Cell> = {}) => commit({ row: r, col: k, ...more })
-    input.addEventListener('keydown', (e) => {
-      e.stopPropagation()
-      if (e.isComposing || e.keyCode === 229) return
-      const mod = e.metaKey || e.ctrlKey
-      if (mod && (e.key === 'z' || e.key === 'Z')) {
-        // 输入框里还没改过字：⌘Z 撤的是文档上一步（加的行、改的上一格），不是输入框自己的
-        if (input.value !== text) return
-        e.preventDefault()
-        commit({ row, col, sel: true }, { then: (v) => (e.shiftKey ? redo : undo)(v) })
-        return
+    /**
+     * 格子里的字一变就写回文档（不等离开这一格）：以前等离开时（失焦后的定时器里）才写回，
+     * 这中间文档还是旧的、显示「已存」，⌘S 存不进去，关掉标签打的字就没了；机器忙、定时器晚跑时点完外面马上看文件也还是旧的
+     */
+    const sync = () => {
+      if (done || !input || input.value === this.text(row, col)) return
+      const doc = view.state.doc.toString()
+      const b = tableAt(doc, this.pos())
+      if (!b) return
+      const out = setTableCell(doc, b, row, col, input.value)
+      if (out === doc) return
+      const before = view.state.doc
+      if (written && before !== written.after) {
+        tangled = true
+        written = null
       }
-      // 别的 ⌘ ⌥ 键：输入框自己的（⌘A、⌘C……）；全局命令（⌘K 搜索、⌘[ 后退……）上面拦着不往上冒，窗口照样收得到（keys.ts 的 listenAppKeys）
-      if (mod || e.altKey) return
-      const atStart = input.selectionStart === 0 && input.selectionEnd === 0
-      const atEnd = input.selectionStart === input.value.length && input.selectionEnd === input.value.length
+      const set = view.state.changes(minimalChange(doc, out))
+      view.dispatch({ changes: set, userEvent: 'input.table', annotations: [hiddenOk.of(true), Transaction.addToHistory.of(false)] })
+      written = { set: written ? written.set.compose(set) : set, before: written ? written.before : before, after: view.state.doc }
+    }
+    const go = (r: number, k: number, more: Partial<Cell> = {}) => commit({ row: r, col: k, ...more })
+    /** 表格的键：走格、出表、Esc；别的交给小编辑器 */
+    const nav = (e: KeyboardEvent, ed: EditorView): boolean => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return false
+      const s = ed.state.selection.main
+      const value = ed.state.doc.toString()
+      // 光标前面 / 后面没有看得见的字了（藏着的记号不算）
+      const atStart = s.empty && atVisibleEdge(value, s.head, false)
+      const atEnd = s.empty && atVisibleEdge(value, s.head, true)
       if (e.key === 'Tab') {
-        e.preventDefault()
         const at = { row: row + 1, col }
         const to = tabFrom(at, { rows: rows + 1, cols }, e.shiftKey ? -1 : 1)
         if (to.row === at.row && to.col === at.col) {
           // 最后一格 Tab：加一行，进新一行第一格（第一格 ⇧Tab 不动）
           if (!e.shiftKey) commit({ row: rows, col: 0, all: true }, { addRow: true })
-          return
+          return true
         }
         go(to.row - 1, to.col, { all: true })
-      } else if (e.key === 'Enter') {
+        return true
+      }
+      if (e.key === 'Enter') {
         // md 表格一格只能一行：⇧回车也不在格子里换行
-        e.preventDefault()
-        if (e.shiftKey) return
+        if (e.shiftKey) return true
         if (row >= rows - 1) commit({ row: row + 1, col, all: true }, { addRow: true })
         else go(row + 1, col, { all: true })
-      } else if (e.key === 'Escape') {
+        return true
+      }
+      if (e.key === 'Escape') {
         // 停下：打的字留着（像 Notion），这一格变成选中
-        e.preventDefault()
         go(row, col, { sel: true })
-      } else if (e.key === 'ArrowUp' && !e.shiftKey) {
-        e.preventDefault()
+        return true
+      }
+      if (e.key === 'ArrowUp' && !e.shiftKey) {
         if (row < 0) commit(null, { leave: 'up' })
         else go(row - 1, col)
-      } else if (e.key === 'ArrowDown' && !e.shiftKey) {
-        e.preventDefault()
+        return true
+      }
+      if (e.key === 'ArrowDown' && !e.shiftKey) {
         if (row >= rows - 1) commit(null, { leave: 'down' })
         else go(row + 1, col)
-      } else if (e.key === 'ArrowLeft' && !e.shiftKey && atStart) {
-        const to = tabFrom({ row: row + 1, col }, { rows: rows + 1, cols }, -1)
-        if (to.row === row + 1 && to.col === col) return
-        e.preventDefault()
-        go(to.row - 1, to.col)
-      } else if (e.key === 'ArrowRight' && !e.shiftKey && atEnd) {
-        const to = tabFrom({ row: row + 1, col }, { rows: rows + 1, cols }, 1)
-        if (to.row === row + 1 && to.col === col) return
-        e.preventDefault()
-        go(to.row - 1, to.col, { caret: 0 })
+        return true
       }
+      if (e.key === 'ArrowLeft' && !e.shiftKey && atStart) {
+        const to = tabFrom({ row: row + 1, col }, { rows: rows + 1, cols }, -1)
+        if (to.row === row + 1 && to.col === col) return true
+        go(to.row - 1, to.col)
+        return true
+      }
+      if (e.key === 'ArrowRight' && !e.shiftKey && atEnd) {
+        const to = tabFrom({ row: row + 1, col }, { rows: rows + 1, cols }, 1)
+        if (to.row === row + 1 && to.col === col) return true
+        go(to.row - 1, to.col, { caret: 0 })
+        return true
+      }
+      return false
+    }
+    el.textContent = ''
+    el.classList.add('editing', 'cn-cell-edit')
+    // 和不改时一样的样子（记号藏着、加粗就是加粗），一样折行、跟着字长高，至少和原来的格子一样高（这一行不缩、表格不跳）
+    const minH = el.clientHeight
+    const ed = new CellEditor(el, {
+      text: seed ?? text,
+      caret: c.caret,
+      all: c.all,
+      label: row < 0 ? tNow('表头第 {col} 格', { col: col + 1 }) : tNow('第 {row} 行第 {col} 格', { row: row + 1, col: col + 1 }),
+      nav,
+      // 格子里还没改过字：⌘Z 撤的是文档上一步（加的行、改的上一格）
+      undoDoc: (re) => commit({ row, col, sel: true }, { then: (v) => (re ? redo : undo)(v) }),
+      onChange: sync,
+      gridPaste: (t) => {
+        const g = parseGridText(t)
+        return !(g.length === 1 && g[0]!.length === 1)
+      },
     })
+    input = ed
+    ed.dom.style.minHeight = minH + 'px'
+    this.input = ed
+    this.commit = commit
     // 点了正文别处：这一格的字写回去，光标留在点的地方
-    input.addEventListener('blur', () => {
+    ed.view.contentDOM.addEventListener('blur', () => {
       // 这个框已经收掉了（贴一块、加删行列时先收的）：不再写回
-      if (done || this.input !== input) return
+      if (done || this.input !== ed) return
       const run = () => commit(null, { keepSel: true })
       pendingCommit.set(view, run)
       setTimeout(run, 0)
     })
-    for (const t of ['mousedown', 'keyup', 'input', 'beforeinput'] as const) input.addEventListener(t, (e) => e.stopPropagation())
-    // 贴进来、拖进来的换行当空格（写回 md 时也是空格，这里先换，看到的就是存下的）
-    input.addEventListener('input', () => {
-      if (!input.value.includes('\n')) return
-      const at = input.selectionStart
-      input.value = input.value.replaceAll('\n', ' ')
-      input.setSelectionRange(at, at)
-    })
     const take = () => {
-      if (!input.isConnected || this.input !== input) return
-      input.focus()
-      if (c.all) input.setSelectionRange(0, input.value.length)
-      else {
-        const at = c.caret === undefined ? input.value.length : Math.min(c.caret, input.value.length)
-        input.setSelectionRange(at, at)
-      }
+      if (!ed.dom.isConnected || this.input !== ed) return
+      ed.focus()
     }
     // 编辑器这一轮画完就把焦点给新格子（微任务，下一个按键之前）；还没挂上就等下一帧
     if (now) take()
-    else queueMicrotask(() => (input.isConnected ? take() : requestAnimationFrame(take)))
+    else queueMicrotask(() => (ed.dom.isConnected ? take() : requestAnimationFrame(take)))
   }
 
   /** 点一格：进这一格改字，光标落在点的地方（格子里有记号、公式的落在末尾） */
   private cellDown(e: MouseEvent, row: number, col: number) {
-    if (e.button !== 0 || this.view.state.readOnly || (e.target as HTMLElement).tagName === 'TEXTAREA') return
+    if (e.button !== 0 || this.view.state.readOnly || (e.target as HTMLElement).closest('.cm-cellbox')) return
     e.preventDefault()
     // 提示块里的表格（每行前面有「> 」，就地改写回去会丢「> 」）：光标放进这一行原文（「> 」后面），这一块露出原文能改（md-widgets.ts calloutWidgets）
     if (this.quoted) {
@@ -974,7 +950,10 @@ class TableCtl {
     this.colGrip?.remove()
     this.drop?.remove()
     this.view.scrollDOM.removeEventListener('scroll', this.onScroll)
-    if (this.input) pendingCommit.delete(this.view)
+    if (this.input) {
+      pendingCommit.delete(this.view)
+      this.input.destroy()
+    }
     this.unfade()
     this.ro.disconnect()
   }

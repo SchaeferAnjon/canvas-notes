@@ -181,6 +181,10 @@ export function setupSearch(deps: SearchDeps) {
   ipcMain.handle('search:meaning', (_e, q: unknown) => ask({ t: 'meaning', q: needQ(q) }))
   meaningQ = (q) => ask<MeaningHit[]>({ t: 'meaning', q: needQ(q) })
   ipcMain.handle('search:status', () => status)
+  // 底栏建索引详情里的「暂停」「继续」：搜索进程没起来时没什么可停
+  ipcMain.handle('search:pause', (_e, on: unknown) => {
+    if (proc) post({ t: 'pause', on: on === true })
+  })
   ipcMain.handle('embed:status', () => embedModel.status())
   ipcMain.handle('embed:retry', () => embedModel.retry())
 

@@ -26,7 +26,7 @@ export function webBarSpec(acc: string): WebBarSpec {
       more: t('更多'),
       close: t('收起（右键或按住：这个网站不弹…）'),
       trSettings: t('翻译设置…'),
-      target: t('剪到哪篇…'),
+      target: t('剪藏到…'),
       add: t('加一颗…'),
       addR: t('拿这段试'),
       settings: t('小条设置…'),

@@ -9,6 +9,8 @@ export type ToWorker =
   /** bge-m3 刚下好：在后台用它重建索引，建完再换过去（查询照用现在的） */
   | { t: 'upgrade'; big: BigModel }
   | { t: 'scan' }
+  /** 暂停 / 继续建索引（底栏详情里的「暂停」「继续」） */
+  | { t: 'pause'; on: boolean }
   | ({ id: number } & Query)
 
 /** 要回答的查询 */

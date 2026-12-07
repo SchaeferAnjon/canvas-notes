@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { launch, leftView, pane, rail, tabOn, type Running } from './app'
-import { BOOK, fakeBook, type FakeBook, TARGET, TARGET_HEAD } from './fixtures/fake-book'
+import { BOOK, fakeBook, type FakeBook, SLOW, SLOW_HEAD, TARGET, TARGET_HEAD } from './fixtures/fake-book'
 
 const A = '课程/学习笔记：动手学深度学习.md'
 const B = '课程/小论文计划.md'
@@ -147,6 +147,8 @@ test('存一张书桌 → 换一台 Mac 什么都没开 → 从左栏「书桌�
     await expect(webChecks.nth(0)).toBeChecked()
     await expect(webChecks.nth(0)).toContainText(`读到 ${TARGET_HEAD}`)
     await expect(webChecks.nth(1)).not.toBeChecked()
+    // 另一个网站刚开 0.3 秒内网页还没报读到哪：对话框打开时问一遍，这一行也写读到哪
+    await expect(webChecks.nth(1)).toContainText('读到 关于本书')
     await expect(webChecks.nth(2)).not.toBeChecked()
     await webChecks.nth(1).click()
     await expect(dlg.getByRole('switch', { name: /开着时自动记下改动/ })).toBeChecked()
@@ -276,6 +278,67 @@ test('开着时自动记下多开的标签；「⋯」里改名、用现在的�
     // 笔记改了名：书桌里记着的路径跟着换（和置顶一样）
     await page.evaluate(() => window.cn.renameNote('课程/小论文计划.md', '小论文计划二稿'))
     await expect.poll(() => readDesk(vault, '动手学深度学习').notes, { timeout: 10_000 }).toEqual([A, '课程/小论文计划二稿.md'])
+  } finally {
+    await run.close()
+  }
+})
+
+/** 右栏开着另一个网站的前言，存一张书桌「慢」（auto：开着时自动记下），交回存好的那一刻 */
+async function deskOnPreface(run: Running, auto: boolean) {
+  const { page, vault } = run
+  await openInTree(page, A)
+  await rail(page).getByRole('button', { name: '网页', exact: true }).click()
+  await go(page, `${other.base}/chapter_preface/index.html`)
+  await leftView(page, '书桌')
+  await desks(page).getByRole('button', { name: '把现在的样子存成书桌' }).click()
+  const dlg = page.getByRole('dialog', { name: '存成书桌' })
+  await dlg.getByRole('textbox', { name: '书桌的名字' }).fill('慢')
+  if (!auto) await dlg.getByRole('switch', { name: /开着时自动记下改动/ }).click()
+  await dlg.getByRole('button', { name: '存成书桌', exact: true }).click()
+  await expect.poll(() => existsSync(deskPath(vault, '慢'))).toBe(true)
+  expect(readDesk(vault, '慢').web[0].pos?.url).toBe(`${other.base}/chapter_preface/index.html`)
+}
+
+// 网页只在载完 0.3 秒后才报第一次读到哪；这一页的图 6 秒后才下完，下面两条都在它报之前就记
+/** 前面那个标签翻到图很慢的那一页，标签上出了标题就算到了（go 用的 executeJavaScript 要等网页载完才跑，这里不能用） */
+async function goSlow(page: Page) {
+  await addr(page).click()
+  await addr(page).fill(`${other.base}${SLOW}`)
+  await addr(page).press('Enter')
+  await expect(webTabs(page).first()).toContainText(SLOW_HEAD)
+}
+test('网页刚翻到一页、图还没下完（还没报过读到哪）就「用现在的样子更新」：记的是这一页读到哪，不是上一页那段', async () => {
+  test.setTimeout(120_000)
+  const run = await launch({ [A]: A_TEXT })
+  const { page, vault } = run
+  try {
+    await deskOnPreface(run, false)
+    await goSlow(page)
+    await card(page, '慢').hover()
+    await card(page, '慢').getByRole('button', { name: '这张书桌的菜单' }).click()
+    await page.getByRole('dialog', { name: '书桌「慢」' }).getByRole('menuitem', { name: /^用现在的样子更新/ }).click()
+    await expect(toast(page)).toContainText('书桌「慢」更新成现在的样子了')
+    const w = readDesk(vault, '慢').web[0]
+    expect(w.url).toBe(`${other.base}${SLOW}`)
+    expect(w.pos?.url).toBe(`${other.base}${SLOW}`)
+    expect(w.pos?.head).toBe('图很慢的这一节')
+  } finally {
+    await run.close()
+  }
+})
+
+test('开着自动记下、网页刚翻到一页图还没下完：自动记下的第一次就是这一页读到哪，不是上一页那段', async () => {
+  test.setTimeout(120_000)
+  const run = await launch({ [A]: A_TEXT })
+  const { page, vault } = run
+  try {
+    await deskOnPreface(run, true)
+    await goSlow(page)
+    // 记下网址换成这一页的那一次（之后网页报了读到哪还会再记一次，那次不算）
+    let first: { url: string; pos?: { url: string; head?: string } } | undefined
+    await expect.poll(() => (first = readDesk(vault, '慢').web[0])!.url, { timeout: 5_000 }).toBe(`${other.base}${SLOW}`)
+    expect(first!.pos?.url).toBe(`${other.base}${SLOW}`)
+    expect(first!.pos?.head).toBe('图很慢的这一节')
   } finally {
     await run.close()
   }

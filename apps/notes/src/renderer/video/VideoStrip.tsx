@@ -12,14 +12,17 @@ import { VIDEO_SUBS_EVENT } from '../settings/jump'
 import { useEffect, useRef, useState } from 'react'
 import { LANGS, langName, primary, SHORT } from '../../shared/plugins/translate'
 import { sttErrorView } from '../../shared/stt-errors'
-import { type DestPick, fmtTime, inboxPathFor, trackId } from '../../shared/video'
+import { fmtTime, trackId, watchUrl } from '../../shared/video'
 import { type MomentMark, type SubMode, type SubPlace, type VideoState } from '../../shared/video-api'
 import { setPluginSettings, webHost } from '../plugins/host'
 import { settingsNow as trSettings } from '../plugins/translate/shared'
 import { Toggle } from '../Settings'
-import { askDestNow, destNow, saveMoment, setDestPick, useDestPick } from './actions'
+import { destNow, saveMoment } from './actions'
+import { ClipMenu } from '../web/ClipMenu'
+import { useTargets } from '../web-notes/target'
+import { t as tNow } from '../../shared/i18n'
 import { startAsk } from './ask-card'
-import { setVideoSettings, useCenter, useSavedToast, useTick, useVideoSettings, useVideoState, videoHost } from './store'
+import { setVideoSettings, useCenter, useSavedToast, useTick, useVideoSettings, useVideoState, videoHost, videoStateOf } from './store'
 import './video.css'
 
 const errText = (e: unknown) => String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
@@ -36,11 +39,14 @@ function short(code: string | null): string {
 type Pop = null | 'subs' | 'dest' | 'moments'
 
 /** 弹层开着时：点外面、点进网页（视频）、按 esc 收起（公共的 useDismiss） */
-const useOutside = (ref: React.RefObject<HTMLElement | null>, pop: Pop, close: () => void) => useDismiss(!!pop, [ref], close, { esc: 'late' })
+// 「剪藏到」菜单（ClipMenu）挂在 body 上、比这一行先登记（子组件的 effect 先跑）：点它不算点外面
+const useOutside = (ref: React.RefObject<HTMLElement | null>, pop: Pop, close: () => void) => useDismiss(!!pop, [ref], close, { esc: 'late', keep: '.shell-menu.cmenu' })
 
 /** 记下这一刻：按钮不留焦点，点完焦点回到视频，按空格是暂停 / 播放，不会再记一刻（CN-70） */
 const momentNow = (wcId: number) => {
-  videoHost()?.focus(wcId)
+  // 还没配对要先问（小菜单、选择框）：焦点先留在软件里，不然网页一拿焦点窗口失焦、问的弹层跟着收起；问完 saveMoment 再把焦点交回视频
+  const st = videoStateOf(wcId)
+  if (st && destNow(st)) videoHost()?.focus(wcId)
   void saveMoment(wcId)
 }
 
@@ -65,7 +71,8 @@ export function VideoRow({ wcId, width }: { wcId: number; width: WebWidth }) {
   }, [])
   const ref = useRef<HTMLDivElement>(null)
   useOutside(ref, pop, () => setPop(null))
-  const pick = useDestPick(st?.key ?? '')
+  const destBtn = useRef<HTMLButtonElement>(null)
+  useTargets()
 
   if (!st) return null
   const dest = destNow(st)
@@ -73,7 +80,8 @@ export function VideoRow({ wcId, width }: { wcId: number; width: WebWidth }) {
   const lab = subLabel(st, set.mode)
   const failed = trFailed(st)
   const keys = width === 'wide'
-  const destName = pick === 'none' ? '只问不记' : pick === 'inbox' ? '收件箱' : !dest ? '' : dest.kind === 'new' ? `新建《${dest.title}》` : dest.title
+  /** 记下这一刻、问 AI 记进哪篇：这个网站配对的那篇（剪藏去处重新设计，同地址栏小牌）；没配对时记的时候先问 */
+  const destLabel = dest ? tNow('剪藏到《{name}》', { name: dest.title }) : tNow('剪藏到…')
   return (
     <div className="vrow" ref={ref} role="region" aria-label="视频条" data-testid="web-row2">
       <button type="button" className={'vchip vsub' + (on ? ' on' : '') + (failed ? ' warn' : '')} aria-label="字幕" aria-haspopup="dialog" aria-expanded={pop === 'subs'} title={failed ? `${st.trFailed}句没翻成${st.trError ? `：${st.trError}` : ''}。点开再试一次` : '字幕：双语、翻成什么、放在哪'} onClick={() => setPop(pop === 'subs' ? null : 'subs')}>
@@ -107,24 +115,23 @@ export function VideoRow({ wcId, width }: { wcId: number; width: WebWidth }) {
         <span className="lbl">个时刻</span>
         <Codicon name="chevron-down" size={10} />
       </button>
-      {/* 记到哪：网页栏窄于 720 只留图标（原型窄于 470 不摆；默认 380 宽时要能换记到哪，留一颗图标） */}
-      {dest && (
-        <button
-          type="button"
-          className="vchip vdest"
-          aria-label={`记到 ${destName}`}
-          aria-haspopup="menu"
-          aria-expanded={pop === 'dest'}
-          data-tip={`记到哪：${destName}`}
-          onClick={() => setPop(pop === 'dest' ? null : 'dest')}
-        >
-          <Codicon name={pick === 'none' ? 'close' : pick === 'inbox' ? 'inbox' : dest.kind === 'board' ? 'layout' : dest.kind === 'new' ? 'new-file' : 'note'} size={13} />
-          <span className="dn truncate">{destName}</span>
-          <Codicon name="chevron-down" size={10} />
-        </button>
-      )}
+      {/* 剪藏到哪（同地址栏小牌，点开同一个「剪藏到」菜单）：网页栏窄于 720 只留图标 */}
+      <button
+        ref={destBtn}
+        type="button"
+        className={'vchip vdest' + (dest ? '' : ' none')}
+        aria-label={destLabel}
+        aria-haspopup="menu"
+        aria-expanded={pop === 'dest'}
+        data-tip={destLabel}
+        onClick={() => setPop(pop === 'dest' ? null : 'dest')}
+      >
+        <Codicon name={dest?.kind === 'board' ? 'layout' : 'go-to-file'} size={13} />
+        <span className="dn truncate">{dest ? dest.title : tNow('剪藏到…')}</span>
+        <Codicon name="chevron-down" size={10} />
+      </button>
       {pop === 'subs' && <SubMenu st={st} onClose={() => setPop(null)} />}
-      {pop === 'dest' && <DestPickMenu st={st} pick={pick} onPick={(p) => (setDestPick(st.key, p), setPop(null))} onClose={() => setPop(null)} />}
+      {pop === 'dest' && destBtn.current && <ClipMenu anchor={destBtn.current} url={watchUrl(st)} title={st.title} note={dest?.path ?? null} align="end" onClose={() => setPop(null)} />}
       {pop === 'moments' && <MomentsMenu st={st} wcId={wcId} onClose={() => setPop(null)} />}
     </div>
   )
@@ -483,44 +490,6 @@ function RawWords({ raw }: { raw: string }) {
         <Codicon name={open ? 'chevron-down' : 'chevron-right'} size={12} />
       </button>
       {open && <pre className="raw">{raw}</pre>}
-    </div>
-  )
-}
-
-// ---------------------------------------------------------------- 记到哪
-
-/**
- * 「记到哪（这个视频记住）」（task-sta8n 方向 A，视频那一行和问框底下同一个菜单）：开着的这篇、新建一篇（用视频标题）、收件箱、只问不记；
- * 选了这个视频就一直用它（记在本机）。第一项照剪藏去处（2026-11-25）：这个网站配对的那篇、选的文件夹里这个视频那篇、收件箱里这个视频那篇。
- * up：在问框底栏上往上弹
- */
-export function DestPickMenu({ st, pick, up, onPick, onClose }: { st: VideoState; pick: DestPick; up?: boolean; onPick(p: DestPick): void; onClose(): void }) {
-  const center = useCenter()
-  const ref = useRef<HTMLDivElement>(null)
-  // 问框里：点外面、esc 收起（只收这个菜单，问框留着；视频那一行的由那一行管）
-  useDismiss(!!up, [ref], onClose, { keep: '.ak-dst' })
-  if (!center) return null
-  // 问框里（up）的「记到哪」管问 AI 记进哪篇，照原来的默认（开着的这篇）；视频那一行的管记下这一刻，照剪藏去处
-  const open = up ? askDestNow({ ...st, key: '' }) : destNow({ ...st, key: '' })
-  const openName = !open ? '' : open.kind === 'new' ? `新建《${open.title}》` : open.title
-  const rows: { p: DestPick; icon: 'file-text' | 'layout' | 'new-file' | 'inbox' | 'close'; name: string; note: string }[] = [
-    // 视频那一行：记下这一刻照剪藏去处（配对的那篇 / 选的文件夹 / 收件箱，2026-11-25）；问框里：问 AI 照旧记进开着的这篇
-    { p: 'open', icon: open?.kind === 'board' ? 'layout' : open?.kind === 'new' ? 'new-file' : 'file-text', name: openName, note: up ? '开着的这篇' : '照剪藏去处' },
-    { p: 'new', icon: 'new-file', name: '新建一篇', note: '用视频标题' },
-    { p: 'inbox', icon: 'inbox', name: '收件箱', note: '' },
-    { p: 'none', icon: 'close', name: '只问不记', note: '回答只在这张卡里' },
-  ]
-  return (
-    <div ref={ref} className={'menu vmenu vdestmenu' + (up ? ' up' : '')} role="menu" aria-label="记到哪">
-      <div className="mh">记到哪（这个视频记住）</div>
-      {rows.map((r) => (
-        <button key={r.p} role="menuitemradio" aria-checked={pick === r.p} title={r.p === 'open' ? open?.path : r.p === 'inbox' || r.p === 'new' ? inboxPathFor(st.title) : undefined} onClick={() => onPick(r.p)}>
-          <span className="ck">{pick === r.p && <Codicon name="check" size={12} />}</span>
-          <Codicon name={r.icon} size={14} className="ci" />
-          <span className="mlabel truncate">{r.name}</span>
-          {r.note && <span className="r">{r.note}</span>}
-        </button>
-      ))}
     </div>
   )
 }

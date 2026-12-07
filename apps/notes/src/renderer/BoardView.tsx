@@ -877,7 +877,7 @@ export function BoardView(props: BoardViewProps) {
           else if ((info.kind === 'video' || info.kind === 'moment') && videoUrlOfCard(body)) {
             // 视频卡：右栏打开，从上次看到的地方接着播；时刻卡：跳回那一秒
             const v = videoUrlOfCard(body)!
-            void openVideo(v.url, v.resume)
+            void openVideo(v.url, v.resume, v.key)
           }
           else if (!props.readOnly) {
             // 双击待办的某一行：编辑器打开后光标落在那一行

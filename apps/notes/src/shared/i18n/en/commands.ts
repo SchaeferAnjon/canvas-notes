@@ -267,4 +267,5 @@ export const COMMANDS: Table = {
   // ---------- 先给你看的对比（renderer/commands/proposals.ts） ----------
   '/{name} 改后': 'After /{name}',
   '删了{n}节：{names}': (p) => `Removed ${count(p.n, 'section')}: ${p.names}`,
+  '标签条右端「N 个标签」：搜索、按文件夹或最近查看排、关闭': 'The “N tabs” button at the end of the tab bar: search, group by folder or recent, close',
 }

@@ -56,12 +56,11 @@ const log = (vault: string) => execFileSync('git', ['-C', vault, '-c', 'core.quo
 const VTT = `.canvas-notes/字幕/youtube-${FAKE_NO_SUBS_ID}.vtt`
 
 test('CN-69 没字幕的视频：菜单里点「生成字幕」→ 下载音频、Soniox 听写、翻译三步 → 多一条「English（听写 · Soniox）」并选上，画面上双语；之前记的时刻块补上原文和译文；关掉再开不再听写', async () => {
-  const run = await launch({ '看视频.md': '# 看视频\n\n先记一句。\n' }, env())
+  // 记下这一刻照剪藏去处走（剪藏去处重新设计：这个网站配对的那篇）：视频网站一个视频一篇，先和这个视频配好对（属性 read-along 写这个视频的网址）
+  const run = await launch({ '看视频.md': `---\nread-along: ${base}/watch?v=${FAKE_NO_SUBS_ID}\n---\n# 看视频\n\n先记一句。\n` }, env())
   const { page, vault } = run
   try {
     await shotTone(page)
-    // 剪藏去处规则（2026-11-25 用户定）：记下这一刻照这个网站的去处走，中间开着的那篇不算；先把视频站记进这篇（同「记到这篇」）
-    await page.evaluate(([o, p]) => localStorage.setItem('cn.webTarget', JSON.stringify({ [o!]: p })), [base, '看视频.md'])
     await openNote(page, '看视频')
     await pane(page).getByText('先记一句。').click()
     await page.keyboard.press('Meta+End')
@@ -105,7 +104,8 @@ test('CN-69 没字幕的视频：菜单里点「生成字幕」→ 下载音频�
     await pane(page).getByText('先记一句。').click()
     await expect(pane(page).locator('.cm-vmoment[data-part="时刻块"] .o')).toHaveText(STT_LINES_EN[1]!)
     // 生成、补块都提交了，库里没有落下没提交的
-    await expect.poll(() => gitStatus(vault), { timeout: 10_000 }).toBe('')
+    // 配好对的视频页读到哪记在库里，跟着下一次自动提交（不算没提交的改动）
+    await expect.poll(() => gitStatus(vault).split('\n').filter((l) => l && !l.includes('.canvas-notes/读到哪.json')).join('\n'), { timeout: 10_000 }).toBe('')
     if (process.env.CN_SHOTS) {
       await subsBtn(page).click()
       await shotPart(menu(page), 'cn69-done')

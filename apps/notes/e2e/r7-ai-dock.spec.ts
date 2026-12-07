@@ -8,7 +8,7 @@ import { createServer } from 'node:http'
 import { dirname, join } from 'node:path'
 import electronPath from 'electron'
 import { execFileSync } from 'node:child_process'
-import { launch, leftView, openNote, pane, rail, tabOn, webAboveAi } from './app'
+import { launch, leftView, openNote, pane, rail, tabOn, webAboveAi, rmRoot } from './app'
 import { pickQuick, quickTexts } from './ai-quick'
 import { BOOK, DOC as BOOK_DOC, PATH as BOOK_PATH } from './fixtures/book-digest'
 import { LECTURE } from './fixtures/pdf'
@@ -350,7 +350,7 @@ test('按地方存对话：PDF 上问过一句，文件夹页是空的「周记�
       await app2.close()
     }
   } finally {
-    rmSync(root, { recursive: true, force: true })
+    rmRoot(root)
   }
 })
 

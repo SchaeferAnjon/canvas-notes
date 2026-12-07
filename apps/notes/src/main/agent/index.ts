@@ -259,7 +259,8 @@ function needVault(): Vault {
 let callSeq = 0
 const calls = new Map<number, { resolve(v: unknown): void; reject(e: Error): void; timer: NodeJS.Timeout }>()
 
-export function bridge<T>(op: BridgeOp, arg?: unknown): Promise<T> {
+/** ms：等界面多久（AI 剪之前弹选择框问用户：等他选，十分钟） */
+export function bridge<T>(op: BridgeOp, arg?: unknown, ms = 30_000): Promise<T> {
   const win = deps.win()
   if (!win) return Promise.reject(new Error('窗口关了'))
   const id = ++callSeq
@@ -267,13 +268,13 @@ export function bridge<T>(op: BridgeOp, arg?: unknown): Promise<T> {
     const timer = setTimeout(() => {
       calls.delete(id)
       reject(new Error('软件界面没有回应'))
-    }, 30_000)
+    }, ms)
     calls.set(id, { resolve: resolve as (v: unknown) => void, reject, timer })
     win.webContents.send('ai:call', id, op, arg)
   })
 }
 
-/** AI 剪的一段写进这个网站配对的那篇末尾（剪藏去处规则）；开着的编辑器照外部改动合进来 */
+/** AI 剪的一段写进这个网站配对的那篇末尾（剪藏去处）；开着的编辑器照外部改动合进来 */
 async function appendClip(v: Vault, path: string, md: string): Promise<string> {
   const cur = await v.read(path)
   const r = await v.write(path, cur.text.replace(/\n*$/, '\n\n') + md + '\n', cur.text)
@@ -621,20 +622,22 @@ function hostFor(t: Turn): ToolHost {
           // 给了那一段里的几个字：指针先去找到那一段、亮一下、选中它，再剪（DESIGN.v3 2.3、B3）
           if (text && !whole && !(await web.pickBlock(wc, text, colors, t.engine, () => t.signal.aborted))) throw new Error(`网页上没找到含「${text.slice(0, 20)}」的那一段。先 web_read 看看原文。`)
           const c = await web.pageForClip(wc, whole)
-          // 去处照剪藏去处规则（2026-11-25）：这个网站配对的那篇、选的文件夹、收件箱（去处记在界面那边，问它）
-          const dest = await bridge<{ folder?: string; into?: string }>('clipDest', c.url)
-          // 剪整页（whole，或网页上没选中字）：和地址栏引号、⌘K「剪藏这一页」同一条路，抽正文、图存进附件、单独一次提交；
-          // 一段：卡片来源带回到这一段的链接（同 ⌘S），配对了写进那篇末尾
+          // 去处照剪藏去处（2026-11-27 重新设计）：配对的那篇；没配对界面那边先弹选择框问用户（已定第 7 件选项 1），用户没选就不剪
+          const dest = await bridge<{ folder: string; name?: string; link?: string; pair?: string } | { into: string } | null>('clipDest', { url: c.url, title: c.title, whole: c.whole }, 600_000)
+          if (!dest) throw new Error('用户没选剪进哪篇，这次没剪')
+          // 剪整页（whole，或网页上没选中字）：和地址栏引号、⌘K「剪藏这一页」同一条路，另建一篇、图存进附件、配对那篇末尾加一行链接，一次提交；
+          // 一段：写进配对的那篇末尾，来源带回到这一段的链接（同 ⌘S）
           // （main/web 拉着插件、窗口那一串 electron 模块：用到时才载，不让只读提示词的测试跟着载）
           const src = fragmentUrl(c.url, c.text)
-          const path = c.whole
-            ? (await (await import('../web')).clipPage(wc, dest)).path
-            : dest.into
-              ? await appendClip(v, dest.into, clipMarkdown(c.text, c.title.slice(0, 300), src))
-              : await v.clip(c.text, src, c.title.slice(0, 300), new Date(), dest.folder)
-          t.touched.set(path, dest.into ? '改' : '新')
-          // 剪下的那一段：左边一道竖线、段尾「✂ 剪成卡片」，撤回后去掉
-          if (c.whole) return path
+          if (c.whole === ('into' in dest)) throw new Error('剪藏参数不对')
+          const path = 'into' in dest ? await appendClip(v, dest.into, clipMarkdown(c.text, c.title.slice(0, 300), src)) : (await (await import('../web')).clipPage(wc, dest)).path
+          if (!('into' in dest)) {
+            t.touched.set(path, '新')
+            if (dest.link) t.touched.set(dest.link, '改')
+            return path
+          }
+          t.touched.set(path, '改')
+          // 剪下的那一段：左边一道竖线、段尾一个标，撤回后去掉
           await web.markClip(wc, path, colors, t.engine)
           await logActivity(v.root, { t: Date.now(), kind: 'clip', path })
           send('files:changed')

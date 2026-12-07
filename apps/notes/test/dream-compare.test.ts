@@ -60,7 +60,7 @@ describe('梦游对照（task-m552v）', { timeout: 30_000 }, () => {
     expect(it.move!.to).toBe('剪藏/旅行/极光 2.md')
     const d = await diffOf(root, { kind: 'dream', id: it.id }, r)
     expect(d.files.map((f) => f.path)).toEqual(['剪藏/旅行/极光 2.md', '剪藏/旅行/冰岛行程.md'])
-    expect(d.files[0]!.summary).toBe('挪到剪藏/旅行，标题加「2」，2张图的地址跟着改')
+    expect(d.files[0]!.summary).toBe('挪到剪藏/旅行，标题加「2」，2 张图的地址跟着改')
     expect(d.files[1]!.summary).toBe('「记下的时刻」那段的 [[极光]] 换成 [[极光 2]]')
     expect(d.right).toBe(`收下后 · ${r.branch}`)
     expect(d.rev).toBe(it.commit)
@@ -94,7 +94,7 @@ describe('挪动、换双链的人话', () => {
   it('挪到哪、改名、正文跟着改了什么', () => {
     expect(moveSay('收件箱/a.md', '剪藏/旅行/a.md', 'x', 'x', '库')).toBe('挪到剪藏/旅行')
     expect(moveSay('收件箱/a.md', '收件箱/b.md', '# a\n', '# b\n', '库')).toBe('改名「b」，标题跟着改')
-    expect(moveSay('收件箱/a.md', '写作/b.md', '# a\n[x](../x.md)\n', '# b\n[x](../../x.md)\n', '库')).toBe('挪到写作并改名，标题和1处链接跟着改')
+    expect(moveSay('收件箱/a.md', '写作/b.md', '# a\n[x](../x.md)\n', '# b\n[x](../../x.md)\n', '库')).toBe('挪到写作并改名，标题和 1 处链接跟着改')
     expect(moveSay('收件箱/a.md', 'a.md', 'x', 'x', '测试库')).toBe('挪到测试库')
     expect(relinkSay('旧', '新', '# 甲\n\n[[旧]]\n', '# 甲\n\n[[新]]\n')).toBe('「甲」那段的 [[旧]] 换成 [[新]]')
   })

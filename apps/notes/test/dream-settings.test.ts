@@ -25,7 +25,7 @@ describe('梦游的设置', () => {
       idleMinutes: 15,
       gapHours: 20,
       waitReport: true,
-      steps: { file: true, rename: true, link: true, week: true, viz: true, attach: true, dup: true, video: true },
+      steps: { file: true, rename: true, link: true, week: true, viz: true, attach: true, dup: true, video: true, broken: true },
       linkMax: 30,
       vizMax: 3,
       dupMax: 20,

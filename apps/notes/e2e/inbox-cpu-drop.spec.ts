@@ -106,7 +106,7 @@ test('PDF 拖进文件夹首页：课程的课件进度卡、挪进项目的那�
     const name = page.getByRole('textbox', { name: '新文件夹的名字' })
     await name.fill('数据集')
     await name.press('Enter')
-    await expect(toast(page)).toContainText('建好了「项目/study project 2/数据集」')
+    // 树里原地出现，不再弹「建好了」（2026-11-27 用户定拿掉）
     await expect(treeRow(page, '数据集')).toHaveCount(1)
     await treeRow(page, '数据集').click()
     await expect(home(page)).toHaveAttribute('data-folder', '项目/study project 2/数据集')

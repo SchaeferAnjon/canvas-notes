@@ -276,8 +276,8 @@ describe('同步途中的库（git:state 不抛「HEAD is not a symbolic ref」�
     await forked()
     await expect(git(dir, ['rebase', 'other'])).rejects.toThrow()
     expect(existsSync(join(dir, '.git', 'rebase-merge'))).toBe(true)
-    // 以前 git:state 就是这一步抛的
-    await expect(currentBranch(dir)).rejects.toThrow(/not a symbolic ref/)
+    // 以前 git:state 就是这一步抛的（「ref HEAD is not a symbolic ref」）；现在说清是停在变基的半路上
+    await expect(currentBranch(dir)).rejects.toThrow(/库正在变基/)
     expect(await headState(dir)).toEqual({ branch: 'main', busy: 'rebase' })
     expect((await status(dir)).map((s) => s.path)).toEqual(['a.md'])
     await git(dir, ['rebase', '--abort'])

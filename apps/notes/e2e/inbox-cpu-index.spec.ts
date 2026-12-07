@@ -1,5 +1,5 @@
 // 第一次打开一个有一批 PDF 的库，搜索进程读 PDF、算向量要一阵子（2026-11-25 收件箱「打开软件 CPU 直接占满」：以前看不出在忙什么）：
-// 底栏「后台在做的事」里写着「正在建搜索索引 N%」（A 写在底栏，B 收进「后台 N 件」），建完就没了。
+// 底栏「后台在做的事」里写着「建索引 N/M」带细进度（2026-11-26 起 A、B 都单独写在底栏，点开是详情），建完就没了。
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -22,23 +22,25 @@ function frame(f: 'a' | 'b') {
   }
 }
 
-test('第一次打开有一批 PDF 的库：底栏写「正在建搜索索引 N%」，数往上走，建完就没了', async () => {
+test('第一次打开有一批 PDF 的库：底栏写「建索引 N/M」，数往上走，建完就没了', async () => {
   test.setTimeout(360_000)
   const run = await launch(VAULT, {}, frame('a'))
   const { page } = run
   try {
     await page.setViewportSize({ width: 1440, height: 900 })
-    const job = footer(page).locator('.bi.job', { hasText: '正在建搜索索引' })
+    const job = footer(page).locator('.bi.job', { hasText: '建索引' })
     await expect(job).toBeVisible({ timeout: 30_000 })
-    await expect(job).toHaveText(/正在建搜索索引 \d+%/, { timeout: 60_000 })
-    const pct = async () => Number((await job.innerText()).match(/(\d+)%/)?.[1] ?? -1)
-    const first = await pct()
-    expect(first).toBeGreaterThanOrEqual(0)
+    await expect(job).toHaveText(/建索引\d+\/\d+/, { timeout: 60_000 })
+    // 数往上走（同一层里 N 变大，换了一层 M 变了也算在走）
+    const nums = async () => (await job.innerText()).match(/(\d+)\/(\d+)/)?.slice(1).join('/') ?? ''
+    const first = await nums()
     await shotWindow(run, 'inbox-cpu-index-a')
-    await expect.poll(pct, { timeout: 60_000 }).toBeGreaterThan(first)
-    // 点了到设置「按意思找」那一行
+    await expect.poll(nums, { timeout: 60_000 }).not.toBe(first)
+    // 点开是详情，最下面「搜索设置…」到设置「按意思找」那一行
     await job.click()
+    await page.getByTestId('index-detail').getByRole('menuitem', { name: '搜索设置…' }).click()
     await expect(page.locator('[data-row="semantic"]')).toBeVisible()
+    await expect(page.getByTestId('index-detail')).toHaveCount(0)
     await page.keyboard.press('Escape')
     // 建完：这一件没了，搜索进程闲下来
     // 建完以前这一件一直在（不一会儿没一会儿有），建完就没了
@@ -57,16 +59,17 @@ test('第一次打开有一批 PDF 的库：底栏写「正在建搜索索引 N%
   }
 })
 
-test('B 浮岛书桌：建索引收进「后台 1 件」，点开写「正在建搜索索引 N%」', async () => {
+test('B 浮岛书桌：建索引单独写在底栏（不收进「后台 N 件」），点开是详情', async () => {
   test.setTimeout(360_000)
   const run = await launch(VAULT, {}, frame('b'))
   const { page } = run
   try {
     await page.setViewportSize({ width: 1440, height: 900 })
     const jobs = footer(page).locator('.bi.job')
-    await expect(jobs).toContainText('后台1件', { timeout: 30_000 })
-    await jobs.click()
-    await expect(page.getByRole('menuitem', { name: /正在建搜索索引/ })).toBeVisible()
+    await expect(jobs.first()).toContainText('建索引', { timeout: 30_000 })
+    await expect(footer(page)).not.toContainText(/后台\d+件/)
+    await jobs.first().click()
+    await expect(page.getByTestId('index-detail')).toContainText('搜索索引')
     await shotWindow(run, 'inbox-cpu-index-b')
     await page.keyboard.press('Escape')
     await expect(jobs).toHaveCount(0, { timeout: 240_000 })

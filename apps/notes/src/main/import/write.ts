@@ -355,6 +355,8 @@ export async function commitImport(
       o.signal?.throwIfAborted()
       // add 和提交排进这个库的提交队（别的提交插不进这中间；「提交落没落下」照这一段开始时的 HEAD 认）
       const done = await git.withCommitLock(root, async () => {
+        // 库停在同步的半路上：不往分离的 HEAD 上记（被打断留下的先修回同步前）
+        await git.ensureReady(root)
         before = await revParse(root, 'HEAD')
         await git.git(root, ['add', '--pathspec-from-file=' + (await listOf('add', written)), '--pathspec-file-nul'], long)
         if (hashed < written.length) o.onCommit?.(written.length, written.length)

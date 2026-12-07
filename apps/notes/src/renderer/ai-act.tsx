@@ -8,7 +8,7 @@
  *   做完「✓ 改好了 · +20 −0 · 撤回」；改到的那一段竖线、字一点点长出来由编辑器自己画（ai-spot.ts）
  *   这篇以白板看法开着（或是白板文件）时白板那一格照样整块亮，顶上「AI 正在改这块白板 · 停下 esc」，收尾同一句「改好了 · +N −M」
  * - 「AI」小指针（20 的箭头 + 右下一个「AI」小胶囊）每去拿一样东西先移过去（0.55 秒），到了那样东西边上跑一圈光，挪的时候跟着走。
- * 主进程在 ai:act 里说（ai-act-store.ts 记着）。网页里的指针和「✂ 剪成卡片」画在网页自己里面（main/agent/web.ts）。
+ * 主进程在 ai:act 里说（ai-act-store.ts 记着）。网页里的指针和「✂ 剪藏」画在网页自己里面（main/agent/web.ts）。
  */
 import { UndoButton } from '@cn/ai-chat/answer-bar'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'

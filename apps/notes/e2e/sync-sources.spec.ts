@@ -244,7 +244,8 @@ test('开软件时拉一次；那边改了：没动过的换新、动过的只�
     expect(k).toContain('我自己加的一行')
     expect(k).not.toContain('那边补了一段')
     expect(k).toContain('getnote_newer: 2026-11-24 08:00:00')
-    expect(read(run, `${FOLDER}/AI-Tech/早就有的 1.md`)).toMatch(/getnote_deleted: \d{4}-\d{2}-\d{2}/)
+    // 「删了」的标记在「有新版」之后另写一下（runner.ts 一篇一篇写），也要等它写上
+    await expect.poll(() => read(run, `${FOLDER}/AI-Tech/早就有的 1.md`)).toMatch(/getnote_deleted: \d{4}-\d{2}-\d{2}/)
     await expect.poll(() => commits(run)[0]).toMatch(/^同步来源 Get笔记：拉了1篇；1篇Get笔记那边改了，换成新的；1篇标了「Get笔记里有新版」；1篇标了「Get笔记里删了」/)
 
     // 拉取记录里撤回刚才那一次：新拉的那篇没了，换新的那篇换回去，之后也不拉回来

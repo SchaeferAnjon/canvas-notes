@@ -157,13 +157,28 @@ export function summarize(e: Pick<DiffEntry, 'path' | 'from' | 'status' | 'kind'
   return [moved, change].filter(Boolean).join('，') || '内容没变'
 }
 
+/** AI 块的头一行（`> [!ai] AI 写的 · Claude Code · … · [回到 AI 对话](…)`）是标记不是内容 */
+const AI_HEAD = /^\s*>\s*\[!ai\][+-]?(\s|$)/i
+
+/**
+ * 这几行里有字的：AI 新写的内容包在 [!ai] 块里（ai-block.ts），头一行不算一行、它的「回到 AI 对话」不当加了链接，
+ * 块里的字去掉开头的「> 」再说（「加了一行「转换插头。」」，不是「末尾加了链接「回到 AI 对话」」）
+ */
+function said(lines: string[]): string[] {
+  if (!lines.some((l) => AI_HEAD.test(l))) return lines.filter((l) => l.trim())
+  return lines
+    .filter((l) => !AI_HEAD.test(l))
+    .map((l) => l.replace(/^\s*>\s?/, ''))
+    .filter((l) => l.trim())
+}
+
 function mdChange(hunks: Hunk[], after: string): string {
   if (!hunks.length) return ''
   const lines = after.split('\n')
   const addOnly = hunks.every((h) => !h.del.length)
   const delOnly = hunks.every((h) => !h.add.length)
-  const added = hunks.flatMap((h) => h.add).filter((l) => l.trim())
-  const removed = hunks.flatMap((h) => h.del).filter((l) => l.trim())
+  const added = said(hunks.flatMap((h) => h.add))
+  const removed = said(hunks.flatMap((h) => h.del))
   const sections = new Set(hunks.map((h) => headingAt(lines, Math.max(1, h.newStart))))
   const one = sections.size === 1 ? [...sections][0] : null
   if (addOnly) {
@@ -175,15 +190,15 @@ function mdChange(hunks: Hunk[], after: string): string {
     const link = added.map((l) => LINK.exec(l)).find(Boolean)
     if (link) return `${where}加了链接「${clip(link[1] ?? link[2] ?? '')}」`
     if (added.length === 1) return `${where}加了一行「${clip(added[0]!)}」`
-    return `${where}加了${added.length}行`
+    return `${where}加了 ${added.length} 行`
   }
   if (delOnly) {
     const head = removed.map((l) => HEADING.exec(l)).find(Boolean)
     if (head) return `删了「${clip(head[1]!)}」那段`
-    return `${one ? `「${clip(one)}」那段` : ''}删了${removed.length}行`
+    return `${one ? `「${clip(one)}」那段` : ''}删了 ${removed.length} 行`
   }
   if (one) return `改了「${clip(one)}」那段`
-  return `改了${hunks.length}处`
+  return `改了 ${hunks.length} 处`
 }
 
 const titleOfPath = (p: string) => baseName(p).replace(/\.md$/i, '')
@@ -197,7 +212,7 @@ const changed = (a: string[], b: string[]) => a.reduce((n, x, i) => n + (b[i] !=
 
 /**
  * 归类和改名挪的那篇（task-m552v 对照的文件条、左栏小卡里那一行）：挪到哪、改没改名、正文跟着改了什么。
- * 「挪到剪藏/旅行」「挪到剪藏/旅行，标题加「2」，2张图的地址跟着改」「挪到写作并改名，标题和1处链接跟着改」「改名「新名」，标题跟着改」
+ * 「挪到剪藏/旅行」「挪到剪藏/旅行，标题加「2」，2 张图的地址跟着改」「挪到写作并改名，标题和 1 处链接跟着改」「改名「新名」，标题跟着改」
  */
 export function moveSay(from: string, to: string, before: string | null, after: string | null, vault?: string): string {
   const was = titleOfPath(from)
@@ -212,8 +227,10 @@ export function moveSay(from: string, to: string, before: string | null, after: 
     const title = !suffix && H1.exec(before)?.[1] !== H1.exec(after)?.[1]
     const imgs = changed(links(before, IMG_LINK), links(after, IMG_LINK))
     const other = changed(links(before, REL_LINK), links(after, REL_LINK))
-    const what = [title ? '标题' : '', imgs ? `${imgs}张图的地址` : '', other ? `${other}处链接` : ''].filter(Boolean)
-    if (what.length) parts.push(`${what.length > 1 ? what.slice(0, -1).join('、') + '和' + what[what.length - 1] : what[0]}跟着改`)
+    const what = [title ? '标题' : '', imgs ? `${imgs} 张图的地址` : '', other ? `${other} 处链接` : ''].filter(Boolean)
+    // 「标题和 1 处链接」：「和」挨着数字时空一格（中文和数字之间空格）
+    const last = what[what.length - 1]!
+    if (what.length) parts.push(`${what.length > 1 ? what.slice(0, -1).join('、') + (/^\d/.test(last) ? '和 ' : '和') + last : what[0]}跟着改`)
   }
   return parts.filter(Boolean).join('，') || '内容没变'
 }

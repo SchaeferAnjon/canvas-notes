@@ -8,11 +8,11 @@
  */
 import { _electron as electron, expect, test, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import electronPath from 'electron'
 import { newReadingNote, renderSection, type AskSection, withDerived } from '@cn/format'
-import { acts, launch, leftView, noteBeside, openAi, rail, tabOn } from './app'
+import { acts, launch, leftView, noteBeside, openAi, rail, tabOn, rmRoot } from './app'
 import { armMenus, openedMenu, pickMenu } from './menu'
 import { LECTURE } from './fixtures/pdf'
 
@@ -150,7 +150,7 @@ test('老库打开整理一次：生成版「我的疑惑」删掉、改过的�
       await app2.close()
     }
   } finally {
-    rmSync(root, { recursive: true, force: true })
+    rmRoot(root)
   }
 })
 
