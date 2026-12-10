@@ -59,7 +59,7 @@ export function stored(m: Msg): StoredMsg {
   void live
   void actions
   void dupProgress
-  return pending && !rest.text && !rest.error ? { ...rest, error: t('没做完（软件关了）') } : rest
+  return pending && !rest.text && !rest.error ? { ...rest, error: t('未完成（应用已退出）') } : rest
 }
 
 const storedSide = (s: Side): ChatSide => ({ ...s, msgs: s.msgs.map(stored) })
@@ -155,6 +155,17 @@ function listen() {
       return { ...m, steps }
     }),
   )
+}
+
+/**
+ * 不在 React 里的（笔记里展开的旁支，side/doc-side.tsx）：读进这个地方的对话、跟着变。
+ * 返回取消跟着的函数；f 在任何一段对话变了时都叫
+ */
+export function watchChat(place: Place, f: () => void): () => void {
+  listen()
+  void load(place)
+  subs.add(f)
+  return () => subs.delete(f)
 }
 
 /** 这个地方的对话：第一次用到时读进来，跟着变 */
@@ -386,6 +397,17 @@ export function openSide(key: string, label: string, at: { msg: number; quote: s
   ui.set(key, { open: side.id, flash: null })
   wantFocus = true
   emit()
+  return side.id
+}
+
+/**
+ * 在别处（笔记里记下的这条回答，side/doc-side.tsx）开一条：进这段对话的旁支，右栏这条回答上同一句跟着出小标；
+ * 右栏开着哪一条、光标都不动。问之前就建，第一问发出去以前是空的（右栏不画空的）
+ */
+export function addSide(key: string, label: string, at: { msg: number; quote: string }): string {
+  const side: Side = { id: `cs-${Date.now().toString(36)}-${(++seq).toString(36)}`, msg: at.msg, quote: at.quote.replace(/\s+/g, ' ').trim(), msgs: [], createdAt: Date.now() }
+  if (!chats.has(key)) chats.set(key, { label, msgs: [], loaded: false, sides: [] })
+  updateSides(key, (all) => [...all, side])
   return side.id
 }
 

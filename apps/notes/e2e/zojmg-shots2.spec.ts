@@ -242,7 +242,7 @@ async function walk(lang: Lang) {
 
     // 6 历史：底栏「N 处没提交」弹层里点历史
     await page.getByTestId('git-changed').click()
-    await page.getByRole('dialog', { name: L(lang, '没提交的改动', 'Uncommitted changes') }).getByRole('button', { name: L(lang, '历史', 'History'), exact: true }).click()
+    await page.getByRole('dialog', { name: L(lang, '未提交的改动', 'Uncommitted changes') }).getByRole('button', { name: L(lang, '历史', 'History'), exact: true }).click()
     await expect(page.getByRole('complementary', { name: L(lang, '历史', 'History') })).toBeVisible()
     await shot(page, 'history', lang)
 

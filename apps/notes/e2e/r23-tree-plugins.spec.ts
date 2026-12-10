@@ -44,7 +44,7 @@ for (const [skin, tone] of [
       await expect(dlg(page)).toBeVisible()
       await dlg(page).getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '插件', exact: true }).click()
       const we = dlg(page).getByRole('region', { name: '微信读书' })
-      const login = we.getByRole('group', { name: '微信读书登录' }).getByRole('button', { name: '在右栏打开登录' })
+      const login = we.getByRole('group', { name: '微信读书登录' }).getByRole('button', { name: '在右栏登录' })
       await expect(login).toBeVisible()
       // 微信读书三个开关：启用、划线插进左边开着的文档、划线和想法同步进「阅读」
       const wr = await rightGap(page, '.plug-set[aria-label="微信读书"] .pair > .sw-toggle')
@@ -133,7 +133,7 @@ for (const [skin, tone] of [
 
       // ⌘ 点三篇：从空开始，不把正在看的算进来
       for (const n of ['考试安排', '期末复习提纲', '作业1 讲评']) await row(page, n).click({ modifiers: ['Meta'] })
-      await expect(bar(page).locator('b')).toHaveText('已选3个')
+      await expect(bar(page).locator('b')).toHaveText('已选 3 个')
       await expect(tree(page).locator('.ft-row.sel')).toHaveCount(3)
       await expect(tree(page).locator('[role=treeitem][aria-selected="true"]')).toHaveCount(3)
       for (const n of ['考试安排', '期末复习提纲', '作业1 讲评']) {
@@ -150,7 +150,7 @@ for (const [skin, tone] of [
 
       // 再 ⌘ 点 Lecture05：这时它也算选中（竖线 + 灰底）
       await row(page, 'Lecture05').click({ modifiers: ['Meta'] })
-      await expect(bar(page).locator('b')).toHaveText('已选4个')
+      await expect(bar(page).locator('b')).toHaveText('已选 4 个')
       await expect(tree(page).locator('.ft-row.sel')).toHaveCount(4)
       l5 = await look(page, L5)
       expect(l5.bg).toBe(l5.want.fill2)

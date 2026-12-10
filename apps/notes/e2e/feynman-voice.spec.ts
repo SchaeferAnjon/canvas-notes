@@ -52,7 +52,7 @@ async function shot(page: Page, name: string) {
 const liveParts = (page: Page) =>
   live(page).evaluate((el) => ({ fin: el.querySelector('.fin')!.textContent!, int: el.querySelector('.int')!.textContent! }))
 
-test('点一下开始、再点一下停：框红边、顶上听写中 · Soniox 和音量条用时，灰字变黑接在打的字后面；停了字留在框里、光标在末尾能直接改，一按键提示就收起', async () => {
+test('点一下开始、再次点击停止：框红边、顶上听写中 · Soniox 和音量条用时，灰字变黑接在打的字后面；停了字留在框里、光标在末尾能直接改，一按键提示就收起', async () => {
   const run = await open()
   const { page } = run
   try {
@@ -60,7 +60,7 @@ test('点一下开始、再点一下停：框红边、顶上听写中 · Soniox 
     await page.keyboard.type('先打几个字：')
     await mic(page).click()
     await expect(bar(page)).toContainText('听写中 · Soniox')
-    await expect(bar(page)).toContainText('再点一下停')
+    await expect(bar(page)).toContainText('再次点击停止')
     await expect(inp(page)).toHaveClass(/dict-rec/)
     // 红边真画出来了（不被框自己的灰边盖掉）：边框色就是 --red-t
     const [border, red] = await inp(page).evaluate((el) => {
@@ -101,7 +101,7 @@ test('点一下开始、再点一下停：框红边、顶上听写中 · Soniox 
     const v = await field(page).inputValue()
     expect(v.startsWith('先打几个字：' + FAKE_RT_TEXT.slice(0, 8))).toBe(true)
     expect(FAKE_RT_TEXT.startsWith(v.slice('先打几个字：'.length))).toBe(true)
-    await expect(note(page)).toHaveText('听写好了：能直接改，改好了再发')
+    await expect(note(page)).toHaveText('听写完成：可直接编辑后发送')
     // 光标在末尾、焦点在框里：直接打字接着改
     expect(await field(page).evaluate((el: HTMLTextAreaElement) => [document.activeElement === el, el.selectionStart, el.selectionEnd])).toEqual([true, v.length, v.length])
     await shot(page, '22-说完能改')
@@ -143,7 +143,7 @@ test('按住说、松手停（按住超过半秒）；光标在字中间时说�
     // 短按（点一下）不算按住：松手后还在听写，再点一下才停
     await mic(page).click()
     await page.waitForTimeout(800)
-    await expect(bar(page)).toContainText('再点一下停')
+    await expect(bar(page)).toContainText('再次点击停止')
     await mic(page).click()
     await expect(bar(page)).toBeHidden()
   } finally {
@@ -157,7 +157,7 @@ test('说的时候点「讲完了」：先停下听写、等最后的字定稿�
   try {
     await mic(page).click()
     await expect.poll(async () => (await liveParts(page)).fin.length, { timeout: 10_000 }).toBeGreaterThanOrEqual(4)
-    await box(page).getByRole('button', { name: /讲完了/ }).click()
+    await box(page).getByRole('button', { name: /完成讲解/ }).click()
     const sent = box(page).getByTestId('dict-sent')
     await expect(sent).toHaveCount(1)
     const text = await sent.textContent()
@@ -178,7 +178,7 @@ test('说到一半网断了：说人话、已经说出来的字留在框里能�
   try {
     fake.opts.dropAfterChars = 5
     await mic(page).click()
-    await expect(note(page)).toHaveText('网络断了，听写停了；说过的字都在框里', { timeout: 10_000 })
+    await expect(note(page)).toHaveText('网络已断开，听写已停止；已听写的文字保留在输入框中', { timeout: 10_000 })
     await expect(note(page).locator('.dict-msg')).toHaveAttribute('title', /连接断了/)
     await expect(bar(page)).toBeHidden()
     await expect(field(page)).toHaveValue(FAKE_RT_TEXT.slice(0, 5))
@@ -205,7 +205,7 @@ test('没填 Soniox 密钥：麦克风还在，点了出「先在设置里填 So
     const dialog = page.getByRole('dialog', { name: '设置' })
     const keyBox = dialog.getByRole('textbox', { name: 'Soniox 密钥' })
     await expect(keyBox).toBeInViewport()
-    await expect(dialog.locator('[data-row="soniox"]')).toContainText('生成字幕和费曼的语音输入都用它')
+    await expect(dialog.locator('[data-row="soniox"]')).toContainText('用于字幕生成和语音输入')
     await keyBox.fill('wrong-key')
     await keyBox.press('Enter')
     await expect(dialog.getByTestId('stt-key-state')).toContainText('已填')
@@ -213,7 +213,7 @@ test('没填 Soniox 密钥：麦克风还在，点了出「先在设置里填 So
     await expect(dialog).toBeHidden()
 
     await mic(page).click()
-    await expect(note(page)).toContainText('Soniox 密钥不对或过期了，听写停了', { timeout: 10_000 })
+    await expect(note(page)).toContainText('Soniox 密钥无效或已过期，听写已停止', { timeout: 10_000 })
     await expect(note(page).locator('.dict-msg')).toHaveAttribute('title', /401/)
     await expect(note(page).getByRole('button', { name: '到设置里换一个 →' })).toBeVisible()
 
@@ -225,7 +225,7 @@ test('没填 Soniox 密钥：麦克风还在，点了出「先在设置里填 So
     await mic(page).click()
     await expect.poll(async () => (await liveParts(page)).fin.length, { timeout: 10_000 }).toBeGreaterThanOrEqual(2)
     await mic(page).click()
-    await expect(note(page)).toHaveText('听写好了：能直接改，改好了再发')
+    await expect(note(page)).toHaveText('听写完成：可直接编辑后发送')
   } finally {
     await run.close()
   }
@@ -236,7 +236,7 @@ test('系统设置里没给麦克风权限：说清去哪里开，「打开系�
   const { page, app } = run
   try {
     await mic(page).click()
-    await expect(note(page)).toContainText('没有麦克风权限，听不到你说话')
+    await expect(note(page)).toContainText('无麦克风权限，无法听写')
     await expect(note(page).locator('.dict-msg')).toHaveAttribute('title', '系统设置 › 隐私与安全性 › 麦克风，打开 Canvas Notes')
     await shot(page, '25-没麦克风权限')
     await note(page).getByRole('button', { name: '打开系统设置 →' }).click()

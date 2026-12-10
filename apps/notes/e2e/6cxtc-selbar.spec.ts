@@ -1,8 +1,8 @@
 // 选中小条统一、网页的笔记写进正在剪进去的那篇、拿掉术语表（task-6cxtc，设计稿 /private/tmp/canvas-notes-visual/11-选中小条/，
 // 偏好「选中小条统一、合成那颗叫引用」「网页的笔记记在正在剪进去的那篇」「术语表功能拿掉」）：
-// - 四处小条一个顺序：讲解一下 ↵ · 翻译 + 讲一讲 · 引用 ⌘↵ ｜ 各自特有的（网页选字「剪藏 ⌘S」）· ⋯（框着的还有 ×）；
+// - 四处小条一个顺序：讲解一下 ↵ · 翻译 · 引用 ⌘↵ ｜ 各自特有的（网页选字「剪藏 ⌘S」）· ⋯（框着的还有 ×）；
 // - 引用：这段（字或截图）成为那一处 AI 输入框顶上的一块材料、光标进去，接着选别处再点攒成 ①②；
-// - 网页上讲解一下、翻译 + 讲一讲、引用后问的，写进这个网页正在剪进去的那篇本身（2026-11-24 AI 对话记笔记开关，
+// - 网页上讲解一下、翻译、引用后问的，写进这个网页正在剪进去的那篇本身（2026-11-24 AI 对话记笔记开关，
 //   偏好「剪藏和AI笔记同一篇」：中间开着插在光标处，一问一个小标题，选的那段带回到网页那一段的来源行，再是 AI 回答框）；
 //   剪藏 ⌘S 也写进那篇，来源那一行是同样的链接；底栏说剪到了哪，带「撤回」「换一篇」；
 // - 右栏「笔记」标签在开着配好对的网页时也亮，只列那篇里来自这一页的，点一条网页跳回那段、亮一下；
@@ -138,7 +138,11 @@ async function shownBox(page: Page, code: string) {
   return r && { x: w.x + r.x, y: w.y + r.y, width: r.width, height: r.height }
 }
 const selBar = (page: Page) => shownBox(page, `document.getElementById('cn-clip-host')?.style.display === 'block' ? document.getElementById('cn-clip-host').shadowRoot.querySelector('.bar') : null`)
-const boxBar = (page: Page) => shownBox(page, `(() => { const c = document.getElementById('cn-box-host')?.shadowRoot?.querySelector('.cap'); return c && c.style.display === 'flex' ? c : null })()`)
+/** 框好一块的工具栏：界面这边画（web/WebBoxBar.tsx，task-4y6p0），在窗口里的方框；没有是 null */
+const boxBar = async (page: Page) => {
+  const l = page.getByTestId('web-box-bar')
+  return (await l.count()) ? await l.boundingBox() : null
+}
 /** 小条离选中的底色多远：底色按整行高铺（d2l 行高是字的两倍），字的方框上下各矮半个行距 */
 const barGap = (page: Page) =>
   guest<number>(
@@ -151,7 +155,7 @@ const pdfPage = (page: Page, n: number) => pdfPane(page).locator(`.pdfpage[data-
 
 async function openFile(page: Page, name: string, tab: string) {
   await page.keyboard.press('Meta+o')
-  await page.getByRole('textbox', { name: '按名字跳到文件' }).fill(name)
+  await page.getByRole('textbox', { name: '快速打开文件' }).fill(name)
   await page.keyboard.press('Enter')
   await expect(tabOn(page)).toHaveText(tab)
 }
@@ -210,7 +214,7 @@ const textInView = (page: Page, id: string, text: string) =>
 /** 网页上亮着的那几块（回到那段时亮 1.6 秒） */
 const flashed = (page: Page) => guest<number>(page, `(() => { const h = document.getElementById('cn-mark-host'); return h && h.shadowRoot ? h.shadowRoot.querySelectorAll('.flash').length : 0 })()`)
 
-test('网页选字的小条：讲解一下 ↵ · 翻译 + 讲一讲 · 引用 ⌘↵ ｜ 剪藏 ⌘S · ⋯；「剪藏」悬停说剪进哪篇；⋯ 里只看译文、翻译设置…、剪藏到…、拷贝；选一个词也没有术语表', async () => {
+test('网页选字的小条：讲解 ↵ · 翻译 · 引用 ⌘↵ ｜ 剪藏 ⌘S · ⋯；「剪藏」悬停说剪进哪篇；⋯ 里只看译文、翻译设置…、剪藏到…、拷贝；选一个词也没有术语表', async () => {
   const run = await launch({ [NOTE]: paired() }, { CN_AI_FAKE: '1' })
   const { page } = run
   try {
@@ -219,7 +223,7 @@ test('网页选字的小条：讲解一下 ↵ · 翻译 + 讲一讲 · 引用 �
     await openWeb(page, site.pandas)
     await selectIn(page, 'p1', '举一个例子', '写入CSV文件中。')
     // task-26nz7：⋯ 前面也一道竖线，最后多一颗 ×（右键：这个网站不弹）
-    expect(await barTexts(page)).toEqual(['讲解一下↵', '翻译 + 讲一讲', '引用⌘↵', '剪藏⌘S', '', ''])
+    expect(await barTexts(page)).toEqual(['讲解↵', '翻译', '引用⌘↵', '剪藏⌘S', '', ''])
     // 离选中的底色 6（designer 复审：原来只差 1）
     expect(Math.abs((await barGap(page)) - 6)).toBeLessThanOrEqual(1)
     expect(await guest(page, `document.getElementById('cn-clip-host').shadowRoot.querySelector('.bar > button:last-of-type').getAttribute('aria-label')`)).toBe('收起（右键或按住：这个网站不弹…）')
@@ -228,12 +232,12 @@ test('网页选字的小条：讲解一下 ↵ · 翻译 + 讲一讲 · 引用 �
     // 指着「剪藏」：说剪进哪篇（一行，剪藏去处重新设计拿掉了第二行说明）
     const clip = await guestPoint(page, `[...document.getElementById('cn-clip-host').shadowRoot.querySelectorAll('.bar > button')].find((b) => b.textContent.includes('剪藏'))`)
     await page.mouse.move(clip.x, clip.y)
-    await expect.poll(() => guest(page, `document.getElementById('cn-clip-host').shadowRoot.querySelector('.tip')?.innerText.replace(/\\n+/g, '|')`)).toBe(`剪进《${TITLE}》光标处`)
+    await expect.poll(() => guest(page, `document.getElementById('cn-clip-host').shadowRoot.querySelector('.tip')?.innerText.replace(/\\n+/g, '|')`)).toBe(`剪藏到《${TITLE}》光标处`)
     // ⋯
     await clickBar(page, '更多')
     await expect
       .poll(() => guest(page, `[...document.getElementById('cn-clip-host').shadowRoot.querySelectorAll('.more-menu [role=menuitem]')].map((b) => b.textContent.replace(/\\s+/g, ' ').trim())`))
-      .toEqual(['只看译文不进对话', '拷贝⌘C', '翻译设置…', `剪藏到…${TITLE}`, '加一颗…拿这段试', '小条设置…'])
+      .toEqual(['只看译文不进对话', '拷贝⌘C', '翻译设置…', `剪藏到…${TITLE}`, '加一颗…拿这段试', '工具栏设置…'])
     await pressInPage(run, 'Escape')
 
     // 选一个词：没有「加进术语表」，⋯ 里也没有「固定这个词的译法」
@@ -253,7 +257,7 @@ test('网页选字的小条：讲解一下 ↵ · 翻译 + 讲一讲 · 引用 �
   }
 })
 
-test('四处小条一个样：网页按住 ⌘ 框一块、PDF 选字、PDF 框一块、HTML 框一块都是 讲解一下 ↵ · 翻译 + 讲一讲 · 引用 ⌘↵ ｜ ⋯ · ×；PDF 的 ⋯ 是拷贝、翻译设置', async () => {
+test('四处小条一个样：网页按住 ⌘ 框一块、PDF 选字、PDF 框一块、HTML 框一块都是 讲解 ↵ · 翻译 · 引用 ⌘↵ ｜ ⋯ · ×；PDF 的 ⋯ 是拷贝、翻译设置', async () => {
   const run = await launch({ [NOTE]: paired(), [PDF]: LECTURE, [HTML]: VIZ }, { CN_AI_FAKE: '1' })
   const { page } = run
   try {
@@ -262,10 +266,11 @@ test('四处小条一个样：网页按住 ⌘ 框一块、PDF 选字、PDF 框�
     await openWeb(page, site.pandas)
     // 网页上按住 ⌘ 框一块
     await boxIn(page, 'p1')
-    await expect.poll(() => guest(page, `document.getElementById('cn-box-host')?.shadowRoot?.querySelector('.cap')?.style.display`)).toBe('flex')
-    expect(await guest(page, `[...document.getElementById('cn-box-host').shadowRoot.querySelectorAll('.cap > button')].map((b) => b.textContent.replace(/\\s+/g, ' ').trim() || b.getAttribute('aria-label'))`)).toEqual([
-      '讲解一下↵',
-      '翻译 + 讲一讲',
+    // 框好 AI 就开了、叠在网页前面（工具栏跟着网页在后面）：这里只看它有哪几颗
+    await expect(page.getByTestId('web-box-bar')).toHaveCount(1)
+    expect(await page.getByTestId('web-box-bar').locator(':scope > button').evaluateAll((bs) => bs.map((b) => b.textContent!.replace(/\s+/g, ' ').trim() || b.getAttribute('aria-label')))).toEqual([
+      '讲解↵',
+      '翻译',
       '引用⌘↵',
       '更多',
       '取消',
@@ -279,18 +284,18 @@ test('四处小条一个样：网页按住 ⌘ 框一块、PDF 选字、PDF 框�
     const cap = pdfPane(page).getByRole('toolbar', { name: '框好的这块' })
     await expect(cap).toBeVisible()
     // 选了字时「引用」后面是这一处特有的四颗划线（ParaRead 联动：重点、定义、想引用、看不懂）
-    await expect(cap.getByRole('button')).toHaveText(['讲解一下↵', '翻译 + 讲一讲', '引用⌘↵', '重点', '定义', '想引用', '看不懂', '', ''])
+    await expect(cap.getByRole('button')).toHaveText(['讲解↵', '翻译', '引用⌘↵', '重点', '定义', '想引用', '看不懂', '', ''])
     await expect(cap.getByRole('button').nth(7)).toHaveAttribute('aria-label', '更多')
     await expect(cap.getByRole('button').nth(8)).toHaveAttribute('aria-label', '取消')
     await cap.getByRole('button', { name: '更多' }).click()
-    await expect(page.getByRole('menu', { name: '这段还能做什么' }).getByRole('menuitem')).toHaveText(['拷贝这段⌘C', '翻译设置…', '加一颗…拿这段试', '小条设置…'])
+    await expect(page.getByRole('menu', { name: '这段还能做什么' }).getByRole('menuitem')).toHaveText(['拷贝这段⌘C', '翻译设置…', '加一颗…拿这段试', '工具栏设置…'])
     await page.keyboard.press('Escape')
     // PDF 框一块
     await drawPdfBox(page, 2)
     await expect(cap).toBeVisible()
-    await expect(cap.getByRole('button')).toHaveText(['讲解一下↵', '翻译 + 讲一讲', '引用⌘↵', '', ''])
+    await expect(cap.getByRole('button')).toHaveText(['讲解↵', '翻译', '引用⌘↵', '', ''])
     await cap.getByRole('button', { name: '更多' }).click()
-    await expect(page.getByRole('menu', { name: '这块还能做什么' }).getByRole('menuitem')).toHaveText(['拷贝这块', '翻译设置…', '加一颗…拿这段试', '小条设置…'])
+    await expect(page.getByRole('menu', { name: '这块还能做什么' }).getByRole('menuitem')).toHaveText(['拷贝这块', '翻译设置…', '加一颗…拿这段试', '工具栏设置…'])
     await page.keyboard.press('Escape')
     await page.keyboard.press('Escape')
 
@@ -306,7 +311,7 @@ test('四处小条一个样：网页按住 ⌘ 框一块、PDF 选字、PDF 框�
     await page.mouse.up()
     const hcap = hp.getByRole('toolbar', { name: '框好的这块' })
     await expect(hcap).toBeVisible()
-    await expect(hcap.getByRole('button')).toHaveText(['讲解一下↵', '翻译 + 讲一讲', '引用⌘↵', '', ''])
+    await expect(hcap.getByRole('button')).toHaveText(['讲解↵', '翻译', '引用⌘↵', '', ''])
   } finally {
     await run.close()
   }
@@ -353,7 +358,7 @@ test('引用 ⌘↵：网页上选一段按 ⌘↵、再选一段点「引用」
     await expect(ta).toHaveValue('①②')
     await expect(ta).toBeFocused()
     await expect(r.getByTestId('ai-mat')).toHaveCount(2)
-    await expect(r.getByTestId('ai-mat').nth(1)).toHaveAttribute('data-src', '第3页 · 我框的')
+    await expect(r.getByTestId('ai-mat').nth(1)).toHaveAttribute('data-src', '第 3 页 · 框选截图')
     await expect(cap).toHaveCount(0)
     await expect(r.getByTestId('reading-att')).toHaveCount(0)
   } finally {
@@ -361,7 +366,7 @@ test('引用 ⌘↵：网页上选一段按 ⌘↵、再选一段点「引用」
   }
 })
 
-test('网页剪藏 ⌘S：写进配好对的那篇光标处，来源一行是回到这一段的链接；底栏说剪到了哪，「撤回」拿掉，「换一篇」挪到别的一篇', async () => {
+test('网页剪藏 ⌘S：写进配好对的那篇光标处，来源一行是回到这一段的链接；底栏说剪到了哪，「撤销」拿掉，「换一篇」挪到别的一篇', async () => {
   const run = await launch({ [NOTE]: paired(), [NOTE2]: `# ${TITLE2}\n\n第一题。\n` }, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   try {
@@ -373,15 +378,15 @@ test('网页剪藏 ⌘S：写进配好对的那篇光标处，来源一行是回
     await selectIn(page, 'p1', '举一个例子', '写入CSV文件中。')
     await pressInPage(run, 'S', ['meta'])
     const toast = page.getByTestId('toast')
-    await expect(toast).toContainText(`剪进《${TITLE}》光标处`)
-    await expect(toast.getByRole('button', { name: '换一篇' })).toBeVisible()
-    await expect(toast.getByRole('button', { name: '撤回' })).toBeVisible()
+    await expect(toast).toContainText(`剪藏到《${TITLE}》光标处`)
+    await expect(toast.getByRole('button', { name: '更换笔记' })).toBeVisible()
+    await expect(toast.getByRole('button', { name: '撤销' })).toBeVisible()
     const clipMd = `> ${P1}\n—— [2.2.1 读取数据集 · 动手学深度学习](${fragmentUrl(site.pandas, P1)})`
     await waitSaved(page)
     expect(await editorText(page)).toBe(paired().replace('再处理缺失值。\n', `再处理缺失值。\n\n${clipMd}\n\n`))
     expect(readFileSync(join(vault, NOTE), 'utf8')).toContain(clipMd)
     // 撤回：那篇回到剪之前
-    await toast.getByRole('button', { name: '撤回' }).click()
+    await toast.getByRole('button', { name: '撤销' }).click()
     await waitSaved(page)
     // 撤回是盘上原子写回去再由监听合进编辑器，等它到
     await expect.poll(() => editorText(page)).toBe(paired())
@@ -389,16 +394,16 @@ test('网页剪藏 ⌘S：写进配好对的那篇光标处，来源一行是回
     // 再剪一次，点「换一篇」：弹选择框（现在那篇打勾），打字找到另一篇，挪过去；以后这个网站剪进它（一个网站只对一篇）
     await selectIn(page, 'p1', '举一个例子', '写入CSV文件中。')
     await clickBar(page, '剪藏')
-    await expect(toast).toContainText(`剪进《${TITLE}》光标处`)
-    await toast.getByRole('button', { name: '换一篇' }).click()
+    await expect(toast).toContainText(`剪藏到《${TITLE}》光标处`)
+    await toast.getByRole('button', { name: '更换笔记' }).click()
     const dlg = picker(page)
     await expect(dlg).toBeVisible()
     await expect(dlg.getByRole('option', { name: new RegExp(`^${TITLE}`) }).locator('.ck')).toBeVisible()
-    await dlg.getByRole('textbox', { name: '找文件夹、笔记' }).fill('习题')
+    await dlg.getByRole('textbox', { name: '搜索文件夹、笔记' }).fill('习题')
     await dlg.getByRole('listbox', { name: '笔记' }).getByRole('option', { name: new RegExp(`^${TITLE2}`) }).click()
     await dlg.getByTestId('clip-pick-go').click()
     await expect(dlg).toHaveCount(0)
-    await expect(toast).toContainText(`已换到《${TITLE2}》`)
+    await expect(toast).toContainText(`已切换到《${TITLE2}》`)
     await waitSaved(page)
     await expect.poll(() => editorText(page)).toBe(BODY)
     await expect.poll(() => readFileSync(join(vault, NOTE2), 'utf8')).toContain(clipMd)
@@ -408,7 +413,7 @@ test('网页剪藏 ⌘S：写进配好对的那篇光标处，来源一行是回
   }
 })
 
-test('网页上讲解一下：写进剪藏那篇本身、插在光标处（问的原话做小标题、选的那段带回到网页那一段的链接、AI 回答框）；点「↩」网页滚回那段、亮一下', async () => {
+test('网页上讲解：写进剪藏那篇本身、插在光标处（问的原话做小标题、选的那段带回到网页那一段的链接、AI 回答框）；点「↩」网页滚回那段、亮一下', async () => {
   const run = await launch({ [NOTE]: paired() }, { CN_AI_FAKE: '1', CN_FAKE_NOTE_MS: '50' })
   const { page, vault } = run
   try {
@@ -418,7 +423,7 @@ test('网页上讲解一下：写进剪藏那篇本身、插在光标处（问�
     await page.keyboard.press('End')
     await openWeb(page, site.pandas)
     await selectIn(page, 'p1', '下面我们将', '写入CSV文件中。')
-    await clickBar(page, '讲解一下')
+    await clickBar(page, '讲解')
     await expect(reading(page).locator('.um').last()).toHaveText('给我讲解一下')
     const link = `[2.2.1 读取数据集 ↩](${fragmentUrl(site.pandas, P1_LAST)})`
     await expect.poll(() => noteMd(vault), { timeout: 15_000 }).toContain(link)
@@ -453,7 +458,7 @@ test('右栏「笔记」：开着配好对的网页时亮，只列那篇里来�
   const one = (label: string, url: string, quote: string, head: string) => `> [!ai] ${label} · Claude Code · Opus 5.5 · [${head} ↩](${url})\n> > ${quote}\n>\n> 回答。\n`
   const pandas = site.pandas
   const longFill = Array.from({ length: 40 }, (_, i) => `自己写的第${i + 1}段。`).join('\n\n')
-  const text = `${paired()}\n> ${P1}\n—— [2.2.1 读取数据集 · 动手学深度学习](${fragmentUrl(pandas, P1)})\n\n${one('讲解一下', fragmentUrl(pandas, P1_LAST), P1_LAST, '2.2.1 读取数据集')}\n${longFill}\n\n${one('你问：插值法和删除法各适合什么时候？', fragmentUrl(pandas, P2_PART), P2_PART, '2.2.2 处理缺失值')}\n${one('讲解一下', fragmentUrl(site.ndarray, '张量表示一个由数值组成的数组'), '张量表示一个由数值组成的数组', '2.1.1 入门')}`
+  const text = `${paired()}\n> ${P1}\n—— [2.2.1 读取数据集 · 动手学深度学习](${fragmentUrl(pandas, P1)})\n\n${one('讲解', fragmentUrl(pandas, P1_LAST), P1_LAST, '2.2.1 读取数据集')}\n${longFill}\n\n${one('你问：插值法和删除法各适合什么时候？', fragmentUrl(pandas, P2_PART), P2_PART, '2.2.2 处理缺失值')}\n${one('讲解', fragmentUrl(site.ndarray, '张量表示一个由数值组成的数组'), '张量表示一个由数值组成的数组', '2.1.1 入门')}`
   const run = await launch({ [NOTE]: text }, { CN_AI_FAKE: '1' })
   const { page } = run
   try {
@@ -470,8 +475,8 @@ test('右栏「笔记」：开着配好对的网页时亮，只列那篇里来�
     await expect(page.getByTestId('dtab-note').locator('..').locator('.dsub')).toHaveText(`《${TITLE}》· 来自这个网页`)
     await expect(n.getByRole('tab')).toHaveText(['全部 3', '问的 2', '剪的 1'])
     const rows = n.getByTestId('web-note')
-    await expect(rows.locator('.t')).toHaveText(['插值法和删除法各适合什么时候？', `讲解一下「${P1_LAST}」`, /^「举一个例子，我们首先创建一个人工数据集/])
-    await expect(rows.locator('.s')).toHaveText(['2.2.2 处理缺失值 · 你问', '2.2.1 读取数据集 · 讲解一下', '2.2.1 读取数据集 · 剪藏'])
+    await expect(rows.locator('.t')).toHaveText(['插值法和删除法各适合什么时候？', `讲解「${P1_LAST}」`, /^「举一个例子，我们首先创建一个人工数据集/])
+    await expect(rows.locator('.s')).toHaveText(['2.2.2 处理缺失值 · 你问', '2.2.1 读取数据集 · 讲解', '2.2.1 读取数据集 · 剪藏'])
     await expect(n.getByText('点一条：网页跳回那段、亮一下；中间那篇滚到这一条')).toBeVisible()
     // 点「你问」那一条：网页跳到 2.2.2 那段、亮一下；中间那篇滚到这一块
     await guest(page, 'window.scrollTo(0, 0)')
@@ -488,7 +493,7 @@ test('右栏「笔记」：开着配好对的网页时亮，只列那篇里来�
     await openWeb(page, site.ndarray)
     await n.getByRole('tab', { name: /^全部/ }).click()
     await expect(rows).toHaveCount(1)
-    await expect(rows.locator('.t')).toHaveText(['讲解一下「张量表示一个由数值组成的数组」'])
+    await expect(rows.locator('.t')).toHaveText(['讲解「张量表示一个由数值组成的数组」'])
   } finally {
     await run.close()
   }
@@ -537,7 +542,7 @@ test('网页上的小标画在段落左边的空白里、离段首的字 6，不
   }
 })
 
-test('还没配对：第一次点讲解一下，小条下面问一次（小菜单，亮着「放进当前笔记」）；回车顺手配成一对，回答写进那篇本身；再问不再问', async () => {
+test('还没配对：第一次点讲解，小条下面问一次（小菜单，亮着「保存到当前笔记」）；回车顺手配成一对，回答写进那篇本身；再问不再问', async () => {
   const run = await launch({ [NOTE]: BODY }, { CN_AI_FAKE: '1', CN_FAKE_NOTE_MS: '50' })
   const { page, vault } = run
   try {
@@ -547,7 +552,7 @@ test('还没配对：第一次点讲解一下，小条下面问一次（小菜�
     await openWeb(page, site.pandas)
     await widenRight(page, 200)
     await selectIn(page, 'p1', '下面我们将', '写入CSV文件中。')
-    await clickBar(page, '讲解一下')
+    await clickBar(page, '讲解')
     const dlg = chooser(page)
     await expect(dlg).toBeVisible()
     // 小条和选区留着，弹层贴在小条下面 6、和小条左对齐（设计稿「第一次问记到哪」）
@@ -564,11 +569,11 @@ test('还没配对：第一次点讲解一下，小条下面问一次（小菜�
     expect(await selBar(page)).not.toBeNull()
     expect(await guest<string>(page, 'getSelection().toString()')).toContain('写入CSV文件中。')
     expect(await editorText(page)).not.toContain('[!ai]')
-    await clickBar(page, '讲解一下')
+    await clickBar(page, '讲解')
     await expect(dlg).toBeVisible()
     await expect(dlg.locator('.mh')).toHaveText('剪藏到')
-    await expect(dlg.getByRole('menuitem')).toHaveText([new RegExp(`^放进当前笔记\\s*${TITLE}`), '换一篇…', '新建笔记…', '放进收件箱'])
-    await expect(dlg.locator('.pi.hi')).toContainText('放进当前笔记')
+    await expect(dlg.getByRole('menuitem')).toHaveText([new RegExp(`^保存到当前笔记\\s*${TITLE}`), '换一篇…', '新建笔记…', '保存到收件箱'])
+    await expect(dlg.locator('.pi.hi')).toContainText('保存到当前笔记')
     await expect(dlg.locator('.cask-in')).toBeFocused()
     await page.keyboard.press('Enter')
     await expect(dlg).toHaveCount(0)
@@ -584,7 +589,7 @@ test('还没配对：第一次点讲解一下，小条下面问一次（小菜�
     // 再问一段：不再问记到哪篇（AI 叠在网页前面：把网页拖到上半，同人一边看一边问）
     await webAboveAi(page)
     await selectIn(page, 'p2', '典型的方法', '插值法和删除法')
-    await clickBar(page, '讲解一下')
+    await clickBar(page, '讲解')
     await expect.poll(() => noteMd(vault), { timeout: 15_000 }).toContain(`[2.2.2 处理缺失值 ↩](${fragmentUrl(site.pandas, P2_PART)})`)
     await expect(dlg).toHaveCount(0)
     expect(noteMd(vault)).toContain(`> ${P2_PART}`)
@@ -594,7 +599,7 @@ test('还没配对：第一次点讲解一下，小条下面问一次（小菜�
   }
 })
 
-test('选区刚换、小条还没跟上就按回车：讲解的是现在选中的这句，不是小条上一次记下的', async () => {
+test('选区刚换、小条还没跟上就按回车：讲解的是现在选中内容，不是小条上一次记下的', async () => {
   const run = await launch({ [NOTE]: paired() }, { CN_AI_FAKE: '1', CN_FAKE_NOTE_MS: '50' })
   const { page } = run
   try {
@@ -616,10 +621,13 @@ test('选区刚换、小条还没跟上就按回车：讲解的是现在选中�
   }
 })
 
-test('网页上按住 ⌘ 框一块点「讲解一下」（还没配对）：框和工具条留着，小菜单贴在工具条下面；Esc 取消了框照旧在，放进当前笔记以后框收起、回答带截图写进那篇本身', async () => {
+test('网页上按住 ⌘ 框一块点「讲解」（还没配对）：框和工具条留着，小菜单贴在工具条下面；Esc 取消了框照旧在，保存到当前笔记以后框收起、回答带截图写进那篇本身', async () => {
   const run = await launch({ [NOTE]: BODY }, { CN_AI_FAKE: '1', CN_FAKE_NOTE_MS: '50' })
   const { page } = run
-  const explainAt = () => guestPoint(page, `document.getElementById('cn-box-host').shadowRoot.querySelector('[data-k="explain"]')`)
+  const explainAt = async () => {
+    const b = (await page.getByTestId('web-box-bar').locator('[data-k="explain"]').boundingBox())!
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2 }
+  }
   try {
     await openNote(page, TITLE)
     await pane(page).locator('.cm-line', { hasText: '先把数据读进来' }).click()
@@ -656,7 +664,7 @@ test('网页上按住 ⌘ 框一块点「讲解一下」（还没配对）：框
     const ex2 = await explainAt()
     await page.mouse.click(ex2.x, ex2.y)
     await expect(dlg).toBeVisible()
-    await dlg.getByRole('menuitem', { name: /放进当前笔记/ }).click()
+    await dlg.getByRole('menuitem', { name: /保存到当前笔记/ }).click()
     await expect(dlg).toHaveCount(0)
     await expect.poll(() => boxBar(page)).toBeNull()
     await expect.poll(() => noteMd(run.vault), { timeout: 15_000 }).toContain('### 给我讲解一下\n\n![我框的')
@@ -686,7 +694,7 @@ test('术语表拿掉了：网页小条、⋯、翻译菜单、设置里都没�
     const set = page.getByRole('dialog', { name: '设置' })
     await set.getByRole('button', { name: '插件' }).click()
     // 默认只用 Claude Code（2026-11-25 起）时这一块是单选（radiogroup），自动换家时是列表
-    await expect(set.getByRole('radiogroup', { name: '翻译用什么' })).toBeVisible()
+    await expect(set.getByRole('radiogroup', { name: '翻译引擎', exact: true })).toBeVisible()
     await expect(set).not.toContainText('术语表')
     await page.keyboard.press('Escape')
   } finally {

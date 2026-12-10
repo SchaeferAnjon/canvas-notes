@@ -46,7 +46,7 @@ export function RuleSentence(props: { rule: AutoRule; typeOf: (col: string) => F
   // 「当」「就」后面那一串是 format 的 whenLabel / stepLabel（同 ruleSentence）
   return (
     <>
-      {B(t('当'))} {rule.when.length ? rule.when.map(whenLabel).join(t('，或') + ' ') : t('还没选')}
+      {B(t('当'))} {rule.when.length ? rule.when.map(whenLabel).join(t('，或') + ' ') : t('未选择')}
       {rule.if && rule.if.items.length > 0 && (
         <>
           {' · '}
@@ -62,7 +62,7 @@ export function RuleSentence(props: { rule: AutoRule; typeOf: (col: string) => F
               <StepText step={s} />
             </Fragment>
           ))
-        : t('还没加')}
+        : t('未添加')}
     </>
   )
 }

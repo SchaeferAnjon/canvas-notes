@@ -124,7 +124,7 @@ for (const theme of ['light', 'dark'] as const) {
       await pair(`2-网页占满-${theme}`, proto['2-full']!, await winShot(run))
 
       await clipFromPage(page, TARGET2.slice(0, 16))
-      await expect(page.getByTestId('toast')).toContainText('剪进《')
+      await expect(page.getByTestId('toast')).toContainText('剪藏到《')
       await pair(`3-占满后剪一段-${theme}`, proto['3-clip']!, await winShot(run))
 
       await page.getByTestId('clip-chip').click()
@@ -143,7 +143,7 @@ for (const theme of ['light', 'dark'] as const) {
 
       await acts(page).getByRole('button', { name: '更多' }).click()
       await expect(page.getByRole('dialog', { name: '这一页' })).toBeVisible()
-      await pair(`7-这一页⋯放回右栏-${theme}`, proto['7-center-menu']!, await winShot(run))
+      await pair(`7-这一页⋯移回右栏-${theme}`, proto['7-center-menu']!, await winShot(run))
     } finally {
       await run.close()
     }

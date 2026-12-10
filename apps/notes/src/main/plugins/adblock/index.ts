@@ -18,6 +18,7 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { ADBLOCK, type AdblockSettings, type AdblockStatus, allowed, DEFAULT_LISTS, normalizeAdblock, REFRESH_MS } from '../../../shared/plugins/adblock'
 import type { MainPlugin, PluginHost } from '../host'
+import { webRequestChain } from '../../web/web-request-chain'
 import { atomicWriteSync } from '@cn/atomic'
 
 /** 引擎自带的网页预加载（问隐藏规则、看页面上新加的元素） */
@@ -114,7 +115,7 @@ export const adblockPlugin: MainPlugin<AdblockSettings> = {
 
     // 网络：拦广告请求；页面元素：引擎的网页预加载要隐藏规则。
     // 网页里去网站（有 webContents、http(s)）才去取规则；软件自己在主进程里取的（规则本身、网站小图标）不算
-    ses.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (d, cb) => {
+    webRequestChain(ses).onBeforeRequest((d, cb) => {
       const fromPage = (d.webContentsId !== undefined || !!d.webContents) && /^https?:/i.test(d.url)
       const wc = wcOf(d)
       const go = () => {
@@ -132,7 +133,7 @@ export const adblockPlugin: MainPlugin<AdblockSettings> = {
       if (!engine && loading && left > 0) void Promise.race([p, new Promise((r) => setTimeout(r, left))]).then(go)
       else go()
     })
-    ses.webRequest.onHeadersReceived({ urls: ['<all_urls>'] }, (d, cb) => (on(pageOf(d), wcOf(d)) ? engine!.onHeadersReceived(d, cb) : cb({})))
+    webRequestChain(ses).onHeadersReceived((d, cb) => (on(pageOf(d), wcOf(d)) ? engine!.onHeadersReceived(d, cb) : cb({})))
     ses.registerPreloadScript({ type: 'frame', filePath: PRELOAD() })
     ipcMain.handle('@ghostery/adblocker/inject-cosmetic-filters', (e: IpcMainInvokeEvent, url: string, msg?: unknown) =>
       on(typeof url === 'string' ? url : '', e.sender.id) ? engine!.onInjectCosmeticFilters(e, url, msg as never) : undefined,

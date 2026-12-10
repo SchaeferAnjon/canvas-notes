@@ -61,7 +61,7 @@ export function DecorDrawer(props: { tab: DrawerTab; onTab(t: DrawerTab): void; 
               </div>
             ))}
           </div>
-          <div className="dw-tip">{t('拖到卡片的角或边上会吸住；放在空白处就钉在白板上')}</div>
+          <div className="dw-tip">{t('拖到卡片的角或边上会吸附；放在空白处则固定在白板上')}</div>
         </>
       )}
       {props.tab === 'sticker' && (

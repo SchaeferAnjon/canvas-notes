@@ -45,7 +45,7 @@ async function send(page: Page, text: string) {
 }
 
 async function answered(page: Page) {
-  await expect(chat(page).getByRole('button', { name: '停下' })).toBeHidden({ timeout: 20_000 })
+  await expect(chat(page).getByRole('button', { name: '停止' })).toBeHidden({ timeout: 20_000 })
   await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 20_000 })
   return chat(page).getByTestId('ai-msg').last()
 }
@@ -53,7 +53,7 @@ async function answered(page: Page) {
 /** 文档里画出来的 AI 块：框头那一行（引擎标志 +「AI 写的」+ 灰字） */
 const aiHeads = (page: Page) => pane(page).locator('.cm-line.cm-callout-ai.cm-callout-head')
 
-test('全能模式：AI 用 Edit 在书摘末尾加「## 评价」和两段普通的字，这一轮结束补包成 AI 块（同一次提交、能撤回），文档里画成带框带 Claude 标志的块', async () => {
+test('全能模式：AI 用 Edit 在书摘末尾加「## 评价」和两段普通的字，这一轮结束补包成 AI 块（同一次提交、可撤销），文档里画成带框带 Claude 标志的块', async () => {
   const run = await launch({ [BOOK_PATH]: BOOK }, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   try {
@@ -82,7 +82,7 @@ test('全能模式：AI 用 Edit 在书摘末尾加「## 评价」和两段普�
     await expect(head.locator('.cm-callout-meta')).toContainText('Claude Code · Opus 5.5')
     await expect(pane(page).locator('.cm-line.cm-callout-ai')).toHaveCount(4)
     // 撤回这一轮：AI 写的和补的框一起没了，文件回到原样
-    await msg.getByRole('button', { name: '撤回' }).click()
+    await msg.getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => disk(run, BOOK_PATH)).toBe(BOOK)
   } finally {
     await run.close()
@@ -102,7 +102,7 @@ test('AI 改了用户原有的字不包；这一轮里用户自己在同一篇�
     // AI 在写的时候，用户在同一篇的第一章后面自己打了一段
     await openNote(page, '杀死一只知更鸟')
     await send(page, `在「${BOOK_PATH}」末尾写一节评价`)
-    await expect(chat(page).getByRole('button', { name: '停下' })).toBeVisible()
+    await expect(chat(page).getByRole('button', { name: '停止' })).toBeVisible()
     const cm = pane(page).locator('.cm-content')
     await cm.click()
     await page.keyboard.press('Meta+ArrowUp')
@@ -138,7 +138,7 @@ test('笔记工具在末尾加的一段当场就包好（全能模式关着也�
   }
 })
 
-test('已有的两段：右键「标成 AI 写的」包成「AI 写的 · 补标」、⌘Z 撤回；块里改字头上多「改过」、⌘Z 一起撤；块菜单「变成我的字」去掉框、⌘Z 撤回', async () => {
+test('已有的两段：右键「标成 AI 写的」包成「AI 写的 · 补标」、⌘Z 撤销；块里改字头上多「改过」、⌘Z 一起撤；块菜单「变成我的字」去掉框、⌘Z 撤销', async () => {
   const run = await launch({ [BOOK_PATH]: OLD_REVIEW }, { CN_AI_FAKE: '1' })
   const { page } = run
   try {

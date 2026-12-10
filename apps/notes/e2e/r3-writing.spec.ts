@@ -15,7 +15,7 @@ async function expand(page: Page, path: string) {
   for (const p of path.split('/')) if ((await treeRow(page, p).getAttribute('aria-expanded')) !== 'true') await treeRow(page, p).locator('.ft-tw').click()
 }
 
-test('文件树点开一篇直接打字：字落在正文第一段末尾，不插到「# 」前面；撤回删除后恢复的那篇也一样', async () => {
+test('文件树点开一篇直接打字：字落在正文第一段末尾，不插到「# 」前面；撤销删除后恢复的那篇也一样', async () => {
   const run = await launch({
     '生活/日记.md': '# 日记\n\n今天下雪了。\n',
     '生活/投稿清单.md': '# 投稿清单\n',
@@ -161,7 +161,7 @@ test('数据库连点「新一条」起名：每条打的名字都存成文件�
     await page.keyboard.type('冰岛:机票?')
     await page.keyboard.press('Enter')
     await expect.poll(() => existsSync(join(vault, '项目/库/冰岛-机票.md'))).toBe(true)
-    await expect(toast).toContainText('「:」「?」不能用在文件名里，已换成「冰岛-机票」')
+    await expect(toast).toContainText('文件名不能包含「:」「?」，已改为「冰岛-机票」')
     await expect(toast).not.toContainText('已经有')
   } finally {
     await run.close()
@@ -178,7 +178,7 @@ test('新建笔记标题带「?」：存成去掉问号的文件名，提示说�
     await page.keyboard.type('为什么?')
     await page.keyboard.press('Enter')
     await expect.poll(() => existsSync(join(vault, '收件箱/为什么.md'))).toBe(true)
-    await expect(toast).toContainText('「?」不能用在文件名里，已换成「为什么」')
+    await expect(toast).toContainText('文件名不能包含「?」，已改为「为什么」')
     await expect(toast).not.toContainText('已经有')
   } finally {
     await run.close()
@@ -202,7 +202,7 @@ test('数据库的数据源文件夹在文件树里拖进别的文件夹、右�
     // 按住名字拖：一行里名字以外的空处按下是框选（2026-11-24 文件树附件）
     await treeRow(page, '库').locator('.truncate').dragTo(treeRow(page, '写作'))
     await expect.poll(() => existsSync(join(vault, '写作/库/一号.md'))).toBe(true)
-    await expect(page.getByTestId('toast')).toContainText('链接一起改好了')
+    await expect(page.getByTestId('toast')).toContainText('库中指向它的链接已更新')
     expect(file()).toBe(`# 表\n\n${BASE('写作/库')}\n`)
     await treeRow(page, '表').click()
     await expect(tabOn(page)).toHaveText('表')
@@ -418,7 +418,7 @@ test('外面改了正在改的同一段、又改了别的段：同一段留我�
     const bb = (await board.locator('.board-wrap').boundingBox())!
     await page.mouse.click(bb.x + bb.width - 60, bb.y + bb.height - 60)
     await expect(box).toHaveCount(0)
-    await expect(page.locator('.db-toast')).toContainText('外面别处改的也合进来了')
+    await expect(page.locator('.db-toast')).toContainText('并合并外部其他改动')
     await expect.poll(() => file('合并')).toBe(NOTE.replace('外面加的一段。', '外面加的一段。我的').replace('收尾一段。', '收尾一段。外面也改了收尾。'))
     await expect.poll(() => readdirSync(vault).filter((f) => f.startsWith('合并（冲突 ')).length).toBe(1)
 
@@ -428,7 +428,7 @@ test('外面改了正在改的同一段、又改了别的段：同一段留我�
     await page.keyboard.press('End')
     await page.keyboard.type('我的')
     writeFileSync(join(vault, '文档里.md'), NOTE.replace('# 合并', '# 文档里').replace('外面加的一段。', '外面加的一段，手机上补的。').replace('收尾一段。', '收尾一段。外面也改了收尾。'))
-    await expect(page.getByTestId('toast')).toContainText('外面别处改的也合进来了', { timeout: 10_000 })
+    await expect(page.getByTestId('toast')).toContainText('并合并外部其他改动', { timeout: 10_000 })
     await waitSaved(page)
     expect(file('文档里')).toBe(NOTE.replace('# 合并', '# 文档里').replace('外面加的一段。', '外面加的一段。我的').replace('收尾一段。', '收尾一段。外面也改了收尾。'))
     expect(readdirSync(vault).filter((f) => f.startsWith('文档里（冲突 ')).length).toBe(1)
@@ -437,7 +437,7 @@ test('外面改了正在改的同一段、又改了别的段：同一段留我�
   }
 })
 
-test('连删两篇、⌘Z 恢复一篇后在里面打了字：再 ⌘Z 先撤打的字，不去恢复下一篇；提示条上的「撤回」照样能恢复下一篇', async () => {
+test('连删两篇、⌘Z 恢复一篇后在里面打了字：再 ⌘Z 先撤打的字，不去恢复下一篇；提示条上的「撤销」照样能恢复下一篇', async () => {
   const run = await launch({ '写作/甲.md': '# 甲\n\n甲的正文。\n', '写作/乙.md': '# 乙\n\n乙的正文。\n' })
   const { page, vault } = run
   const toast = page.getByTestId('toast')
@@ -462,7 +462,7 @@ test('连删两篇、⌘Z 恢复一篇后在里面打了字：再 ⌘Z 先撤打
     await waitSaved(page)
     expect(readFileSync(join(vault, '写作/乙.md'), 'utf8')).toBe('# 乙\n\n乙的正文。\n')
     expect(existsSync(join(vault, '写作/甲.md'))).toBe(false)
-    await toast.getByRole('button', { name: '撤回' }).click()
+    await toast.getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => existsSync(join(vault, '写作/甲.md'))).toBe(true)
   } finally {
     await run.close()

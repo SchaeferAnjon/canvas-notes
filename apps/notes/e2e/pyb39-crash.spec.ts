@@ -68,7 +68,7 @@ test('右栏 AI 渲染出错：只那一格换成出错卡，左栏、文档照�
     expect(readFileSync(join(vault, '学习笔记：动手学深度学习.md'), 'utf8')).toBe(NOTE.replace('矩阵。', '矩阵。出错时也能写'))
 
     // 错误详情能展开，写着是哪一块出的错
-    await ai.getByRole('button', { name: '看原话' }).click()
+    await ai.getByRole('button', { name: '查看原始输出' }).click()
     await expect(ai.getByTestId('crash-raw')).toContainText('测试注入的渲染错误：ai')
     await expect(ai.getByTestId('crash-raw')).toContainText('出错的地方：AI')
     await shot(run, 'panel-crash-open')
@@ -214,7 +214,7 @@ test('整窗出错：出错页不白屏，能看、能复制错误；点「重�
     await expect(cp.getByRole('button', { name: '重新加载' })).toBeVisible()
     await expect(cp.getByRole('button', { name: '用默认布局打开' })).toBeVisible()
     await shot(run, 'crash-page')
-    await cp.getByRole('button', { name: '看原话' }).click()
+    await cp.getByRole('button', { name: '查看原始输出' }).click()
     await expect(cp.getByTestId('crash-raw')).toContainText('测试注入的渲染错误：window')
     // 复制：换掉页面的剪贴板写入（不动这台 Mac 的系统剪贴板），看拷的是错误摘要
     await page.evaluate(() => {
@@ -267,7 +267,7 @@ test('开库失败（以前一直空着、白屏）：显示出错页', async ()
     })
     await page.reload()
     await expect(page.getByTestId('crash-page')).toBeVisible()
-    await page.getByTestId('crash-page').getByRole('button', { name: '看原话' }).click()
+    await page.getByTestId('crash-page').getByRole('button', { name: '查看原始输出' }).click()
     await expect(page.getByTestId('crash-raw')).toContainText('模拟开库失败')
   } finally {
     await run.close()
@@ -291,7 +291,7 @@ test('恢复的状态坏了（标签少字段、布局和网页标签不是 JSON
     // 好的那个标签照样恢复，能写
     await expect(tabOn(page)).toHaveText('第二篇')
     await expect(pane(page).locator('.cm-content')).toBeVisible()
-    await expect.poll(() => logText(run)).toContain('[renderer-restore] [tabs] 恢复时丢掉了坏数据：丢掉 3 个标签')
+    await expect.poll(() => logText(run)).toContain('[renderer-restore] [tabs] 恢复时丢掉了坏数据：已丢弃 3 个标签页')
     expect(logText(run)).toContain('[renderer-restore] [dock] 恢复时丢掉了坏数据')
     expect(logText(run)).toContain('[renderer-restore] [webtabs] 恢复时丢掉了坏数据')
   } finally {

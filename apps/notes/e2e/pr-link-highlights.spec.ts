@@ -98,7 +98,7 @@ test('读 PDF 划四种线：写进配对笔记、纸面上画出来、右栏按
     await expect(notes(page).getByTestId('note-hl')).toHaveCount(1)
     await expect(notes(page).getByTestId('note-hl')).toContainText('Both rules together keep linear combinations.')
     await filter.getByRole('tab', { name: /看不懂/ }).click()
-    await expect(notes(page).getByTestId('note-hl')).toContainText('还没问')
+    await expect(notes(page).getByTestId('note-hl')).toContainText('未提问')
     await filter.getByRole('tab', { name: /看不懂/ }).click()
 
     // 看不懂一键问 AI（假 AI）：回答接在看不懂那一问下面，那一问还是原文和身份注释
@@ -121,7 +121,7 @@ test('读 PDF 划四种线：写进配对笔记、纸面上画出来、右栏按
     const ob = (await one.boundingBox())!
     await page.mouse.click(ob.x + ob.width / 2, ob.y + ob.height / 2, { button: 'right' })
     const m = await openedMenu(run)
-    expect(menuLabels(m).slice(0, 5)).toEqual(['换成「重点」', '换成「定义」', '换成「想引用」', '删掉这条划线', '在笔记里看'])
+    expect(menuLabels(m).slice(0, 5)).toEqual(['换成「重点」', '换成「定义」', '换成「想引用」', '删除划线', '在笔记中查看'])
     await pickMenu(run, '换成「定义」')
     await expect.poll(() => note()).toContain('<!-- cn:hl=p1-h1 k=def -->')
     expect(note()).toContain('· 定义 · [第 1 页]')
@@ -138,14 +138,14 @@ test('读 PDF 划四种线：写进配对笔记、纸面上画出来、右栏按
     // 设置 › 读PDF › 划线颜色：「定义」改叫「术语」，问一次要不要把已写的 2 处一起改
     await page.keyboard.press('Meta+Comma')
     const set = page.getByRole('dialog', { name: '设置' })
-    await set.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '读PDF', exact: true }).click()
+    await set.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '读 PDF', exact: true }).click()
     const kindsBox = set.getByTestId('hl-kinds')
     await expect(kindsBox.getByRole('textbox')).toHaveCount(4)
-    const defName = kindsBox.getByRole('textbox', { name: '第2种颜色的名字' })
+    const defName = kindsBox.getByRole('textbox', { name: '第 2 种颜色的名字' })
     await expect(defName).toHaveValue('定义')
     await defName.fill('术语')
     await defName.press('Enter')
-    await expect(set.getByTestId('hl-rename-ask')).toContainText('库里已经写了2处，一起改成「术语」？')
+    await expect(set.getByTestId('hl-rename-ask')).toContainText('库中已有 2 处，是否一并改为「术语」？')
     await set.getByTestId('hl-rename-ask').getByRole('button', { name: '一起改' }).click()
     await expect.poll(() => note().match(/ · 术语 · /g)?.length ?? 0).toBe(2)
     expect(note()).not.toContain(' · 定义 · ')

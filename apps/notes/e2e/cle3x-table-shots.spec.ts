@@ -100,7 +100,7 @@ test('读过的论文：表格一项一项真按、截图', async () => {
     })
 
     await step('3 新建一列（表头「+」）', async () => {
-      await db.getByRole('button', { name: '加一列' }).click()
+      await db.getByRole('button', { name: '添加列' }).click()
       await shot('newcol-menu', 'pane')
       await page.keyboard.press('Escape')
     })
@@ -214,7 +214,7 @@ test('读过的论文：表格一项一项真按、截图', async () => {
     })
 
     await step('10 视图切换', async () => {
-      await db.getByRole('button', { name: '加一个视图' }).click()
+      await db.getByRole('button', { name: '添加视图' }).click()
       await shot('view-add', 'pane')
       await page.keyboard.press('Escape')
       for (const v of ['看板', '日历', '画廊']) {

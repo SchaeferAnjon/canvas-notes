@@ -34,7 +34,7 @@ test('问「公式 (1) 是什么」：第 1 页没有，去第 2 页找到公式
     await expect(tabOn(page)).toHaveText('第7讲 图注意力.pdf')
     await expect(pdfPage(page, 1).locator('canvas[data-ready="1"]')).toBeAttached({ timeout: 15_000 })
     await openAi(page)
-    await expect(ai(page).getByTestId('reading-sees')).toContainText('读过全文3页')
+    await expect(ai(page).getByTestId('reading-sees')).toContainText('全文 · 3 页')
 
     // 1. 在第 1 页问公式 (1)：假 AI 收到一张图，说明里写的是第 2 页公式 (1)
     await ask(page, '公式 (1) 是什么', 1)

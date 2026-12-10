@@ -365,7 +365,7 @@ test.describe('A2 费曼两处', () => {
     }
   })
 
-  test('「聊到哪了」小单：点空白处、按 Esc、点网页、点白板画布都关', async () => {
+  test('「对话进度」小单：点空白处、按 Esc、点网页、点白板画布都关', async () => {
     test.setTimeout(200_000)
     const run = await feynmanRun(feynmanFiles(book), book)
     const { page } = run
@@ -391,7 +391,7 @@ test.describe('A2 费曼两处', () => {
       log.push(
         await check(
           page,
-          { name: '聊到哪了', open: (page) => pane(page).getByTestId('fy-col').getByTestId('fy-dots').click(), shown: (page) => page.getByTestId('fy-talk-list'), away: ['webview', 'board'] },
+          { name: '对话进度', open: (page) => pane(page).getByTestId('fy-col').getByTestId('fy-dots').click(), shown: (page) => page.getByTestId('fy-talk-list'), away: ['webview', 'board'] },
           fails,
         ),
       )

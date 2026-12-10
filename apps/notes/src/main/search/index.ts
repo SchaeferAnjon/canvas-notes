@@ -41,6 +41,7 @@ const bigModelDir = () =>
 
 let openVault: (root: string) => void = () => undefined
 let reopen: () => void = () => undefined
+let rescan: () => void = () => undefined
 let statusNow: () => SearchStatus = () => ({ phase: 'loading', done: 0, total: 0, files: 0 })
 /** 搜索索引建到哪了（右栏「相关」写「正在读全库找像的」；对外接口也报这个，task-av5t8） */
 export const searchStatus = () => statusNow()
@@ -71,6 +72,11 @@ export const searchPassages = (qs: string[], k = 8): Promise<PassagesReply> => a
 export const searchVault = (root: string) => openVault(root)
 /** 「按意思找」开关换了：按新的样子重开索引 */
 export const reopenSearch = () => reopen()
+/**
+ * 主进程自己成批写了库（同步换了工作区、解决冲突写回）：叫搜索马上重扫一遍（只算签名变了的文件）。
+ * 平时靠搜索进程的文件监听（FSEvents），这台 Mac 忙的时候它的事件会晚到一两分钟甚至更久（task-urq7b 实测），同步拉下来的笔记就迟迟搜不到
+ */
+export const rescanSearch = () => rescan()
 
 let meaningQ: (q: string) => Promise<MeaningHit[]> = () => Promise.reject(new Error('搜索还没起来'))
 /** 按意思找（对外接口的 search_notes 用，task-av5t8）：和 ⌘K 的「意思相近」同一个索引 */
@@ -139,7 +145,7 @@ export function setupSearch(deps: SearchDeps) {
   }
   const ensure = () => {
     if (proc) return
-    if (!root) throw new Error('还没有打开库')
+    if (!root) throw new Error('未打开库')
     start()
     post(openMsg(root))
   }
@@ -157,6 +163,9 @@ export function setupSearch(deps: SearchDeps) {
     if (proc) post(openMsg(r))
     else ensure()
     embedModel.sync()
+  }
+  rescan = () => {
+    if (root && proc) post({ t: 'scan' })
   }
   reopen = () => {
     if (root && proc) post(openMsg(root))
@@ -195,7 +204,7 @@ export function setupSearch(deps: SearchDeps) {
     if (typeof id !== 'number') throw new Error('参数不对')
     const query = needQ(q).trim()
     const v = deps.vault()
-    if (!v) throw new Error('还没有打开库')
+    if (!v) throw new Error('未打开库')
     if (process.env.CN_AI_FAKE !== '1' && !findCli('claude')) return { found: [], looked: 0, error: INSTALL_HINT.claude }
     const ac = new AbortController()
     finding.set(id, ac)

@@ -47,7 +47,7 @@ async function ask(page: Page, q: string) {
   await box.press('Enter')
 }
 
-test('没登录：问一句出引导卡（没有红字那行）→ 点「用Claude会员登录」授权页交给系统浏览器 → 登好了刚才那句接着发、有回答，问话只有一条', async () => {
+test('没登录：问一句出引导卡（没有红字那行）→ 点「用 Claude 会员登录」授权页交给系统浏览器 → 登好了刚才那句接着发、有回答，问话只有一条', async () => {
   const fake = fakeClaude({ loggedIn: false })
   const run = await launch(files, fake.env)
   const { page } = run
@@ -58,14 +58,14 @@ test('没登录：问一句出引导卡（没有红字那行）→ 点「用Clau
     const card = ai.getByTestId('ai-login')
     await expect(card).toBeVisible({ timeout: 15_000 })
     await expect(card).toHaveAttribute('data-mode', 'login')
-    await expect(card.locator('h3')).toHaveText('Claude Code还没登录')
-    await expect(card).toContainText('用你的Claude会员账号（Pro、Max）登录一次，登好后刚才那句接着发出去。')
-    await expect(card).toContainText('会打开浏览器，在Anthropic自己的页面登录。')
+    await expect(card.locator('h3')).toHaveText('Claude Code 尚未登录')
+    await expect(card).toContainText('使用 Claude 会员账户（Pro、Max）登录，登录后自动发送刚才的消息。')
+    await expect(card).toContainText('会打开浏览器，在 Anthropic 自己的页面登录。')
     // 不再是那行「在终端里运行claude登录一下」
     await expect(ai.getByTestId('ai-error')).toHaveCount(0)
     await expect(ai).not.toContainText('在终端里运行')
     const go = card.getByTestId('login-go')
-    await expect(go).toHaveText('用Claude会员登录')
+    await expect(go).toHaveText('用 Claude 会员登录')
     await expect(go).toHaveClass(/btn-primary/)
     await expect(card.getByTestId('login-switch')).toHaveText('换一家')
 
@@ -103,7 +103,7 @@ test('等浏览器时点「取消」：停下登录、回到原样不报错；�
     await expect.poll(async () => (await screen(run)).some((s) => s.startsWith('用浏览器打开 https://claude.com/')), { timeout: 10_000 }).toBe(true)
     await card.getByTestId('login-cancel').click()
     await expect(card.getByTestId('login-go')).not.toHaveAttribute('aria-busy', 'true', { timeout: 10_000 })
-    await expect(card.getByTestId('login-go')).toHaveText('用Claude会员登录')
+    await expect(card.getByTestId('login-go')).toHaveText('用 Claude 会员登录')
     await expect(card.getByRole('alert')).toHaveCount(0)
     await expect(card.getByTestId('login-switch')).toBeVisible()
     expect(fake.state().loggedIn).toBe(false)
@@ -138,7 +138,7 @@ test('登录没成（命令行报错退出）：卡上一句「还没登好」�
     const card = chat(page).getByTestId('ai-login')
     await expect(card).toBeVisible({ timeout: 15_000 })
     await card.getByTestId('login-go').click()
-    await expect(card.getByRole('alert')).toHaveText('还没登好：在浏览器里登完，再点一次「用Claude会员登录」', { timeout: 10_000 })
+    await expect(card.getByRole('alert')).toHaveText('尚未登录：在浏览器中完成登录后，再次点击「用 Claude 会员登录」', { timeout: 10_000 })
     await expect(card.getByTestId('login-go')).toBeEnabled()
     await expect(card).toHaveAttribute('data-state', 'failed')
     // 再问一句还是没登录：只有最新那张能点，前一张收成一行（一屏一颗实心按钮）
@@ -146,7 +146,7 @@ test('登录没成（命令行报错退出）：卡上一句「还没登好」�
     await box.fill('再问一句')
     await box.press('Enter')
     await expect(chat(page).getByTestId('ai-login')).toHaveCount(1, { timeout: 15_000 })
-    await expect(chat(page).getByTestId('ai-login-past')).toHaveText('Claude Code还没登录')
+    await expect(chat(page).getByTestId('ai-login-past')).toHaveText('Claude Code 尚未登录')
     await expect(chat(page).locator('.btn-primary')).toHaveCount(1)
   } finally {
     await run.close()
@@ -170,7 +170,7 @@ test('问的时候 claude 不见了（卸掉、挪走）：同一张卡先装 Cl
     await expect(card.or(setup)).toBeVisible({ timeout: 15_000 })
     if (await card.count()) {
       await expect(card).toHaveAttribute('data-mode', 'install')
-      await expect(card.locator('h3')).toHaveText('这台Mac上没装Claude Code')
+      await expect(card.locator('h3')).toHaveText('本机未安装 Claude Code')
       await expect(card.locator('.aiset-code')).toHaveText('curl -fsSL https://claude.ai/install.sh | bash')
       // 测试实例不真装（演几行输出）；装好的样子：claude 回来了
       renameSync(away, fake.bin)

@@ -90,7 +90,7 @@ export function WebFind(props: { view: () => WebviewEl | null | undefined; host:
       onNext={() => find(q, { forward: true })}
       onPrev={() => find(q, { forward: false })}
       onClose={close}
-      placeholder={t('在这个网页里找')}
+      placeholder={t('在此网页中查找')}
       toggles={[{ key: 'case', icon: 'case-sensitive', label: t('区分大小写'), on: caseSens, onToggle: () => setCaseSens((v) => !v) }]}
       focusSeq={seq}
       inputRef={input}

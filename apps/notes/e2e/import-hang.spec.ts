@@ -35,7 +35,7 @@ test('整个 Obsidian 库（3000 篇、3000 个图片和 PDF）导进新库：�
     console.log(JSON.stringify({ scanMs: m.scanMs, importMs: m.importMs, commitMs: m.commitMs, mainMaxLagMs: m.mainMaxLagMs, rt: m.rendererMaxRoundtripMs, git: m.git.total, after: m.after, dream: m.dream, vault: m.vault, errors: m.errors.slice(0, 10) }, null, 1))
     if (REAL) return
     // 导入那一次提交带上了全部 3000 篇（以前导到一半被自动提交、梦游 git add -A 提交走一大半）
-    const hash = gitIn(m.dir, 'log', '--format=%H', '--grep=^导入旧笔记', '-1').trim()
+    const hash = gitIn(m.dir, 'log', '--format=%H', '--grep=^导入笔记', '-1').trim()
     expect(hash).not.toBe('')
     const mds = gitIn(m.dir, 'show', '--name-only', '--format=', hash).split('\n').filter((l) => l.endsWith('.md'))
     expect(mds).toHaveLength(notes)
@@ -81,17 +81,17 @@ test.describe(() => {
       settleSec: 5,
       expectDone: false,
       async during({ page }) {
-        const sheet = page.getByRole('dialog', { name: '导入旧笔记' })
-        await expect(sheet.getByTestId('import-progress')).toContainText(/在写进库里 · \d+\/\d+个文件/, { timeout: 120_000 })
-        await sheet.getByRole('button', { name: '停下' }).click()
+        const sheet = page.getByRole('dialog', { name: '导入笔记' })
+        await expect(sheet.getByTestId('import-progress')).toContainText(/在写进库里 · \d+\/\d+ 个文件/, { timeout: 120_000 })
+        await sheet.getByRole('button', { name: '停止' }).click()
         await expect(sheet.getByTestId('import-stopped')).toHaveText('库里什么都没动，原来的文件夹也没动。', { timeout: 120_000 })
-        await expect(sheet.getByRole('heading', { name: '停下了' })).toBeVisible()
+        await expect(sheet.getByRole('heading', { name: '已停止' })).toBeVisible()
         if (OUT) await page.screenshot({ path: join(OUT, 'stop-停下了.png') })
       },
     })
     try {
       for (const d of ['00-Inbox', '10-Journal', '30-Courses', '附件/导入']) expect(existsSync(join(m.dir, d)), d).toBe(false)
-      expect(gitIn(m.dir, 'log', '--all', '--format=%s', '--grep=^导入旧笔记')).toBe('')
+      expect(gitIn(m.dir, 'log', '--all', '--format=%s', '--grep=^导入笔记')).toBe('')
       // 暂存区里没有导入的东西
       expect(gitIn(m.dir, 'diff', '--cached', '--name-only')).toBe('')
       expect(m.errors.filter((e) => /Uncaught|ENOENT/.test(e))).toEqual([])
@@ -121,8 +121,8 @@ test.describe(() => {
       env: { CN_IMPORT_FAKE_CLOUD: spec },
       async onScan(sheet, page) {
         // 软件说法一行名词，细的在悬停提示里（2026-11-27 用户：「这种旁白要少，要言简意赅，要符合软件用语」）
-        await expect(sheet.getByTestId('import-where')).toHaveText('放在库最外层 · 同名文件夹合并 · 同名笔记加「 2」')
-        await expect(sheet.getByTestId('import-cloud')).toHaveText(/^8个文件未下载 · \d+ KB · 导入时下载$/)
+        await expect(sheet.getByTestId('import-where')).toHaveText('放在库根目录 · 同名文件夹合并 · 同名笔记加「 2」')
+        await expect(sheet.getByTestId('import-cloud')).toHaveText(/^8 个文件未下载 · \d+ KB · 导入时下载$/)
         await expect(sheet.getByTestId('import-cloud')).toHaveAttribute('data-tip', /下载不了的不导入，导完列出文件名/)
         await expect(sheet.getByTestId('import-skipped')).toHaveText('不导入：.git、.gitignore、.obsidian、.trash')
         await expect(sheet.getByTestId('import-skipped')).toHaveAttribute('data-tip', /原来的文件夹里都还在；新库从这次导入起记自己的历史/)
@@ -131,17 +131,17 @@ test.describe(() => {
         if (OUT) await page.screenshot({ path: join(OUT, 'cloud-选文件夹.png') })
       },
       async during({ page }) {
-        const sheet = page.getByRole('dialog', { name: '导入旧笔记' })
-        await expect(sheet.getByTestId('import-progress')).toContainText(/在从iCloud下载 · \d\/8个文件/, { timeout: 60_000 })
+        const sheet = page.getByRole('dialog', { name: '导入笔记' })
+        await expect(sheet.getByTestId('import-progress')).toContainText(/正在从 iCloud 下载 · \d\/8 个文件/, { timeout: 60_000 })
         if (OUT) await page.screenshot({ path: join(OUT, 'cloud-下载中.png') })
       },
     })
     try {
-      const sheet = m.page.getByRole('dialog', { name: '导入旧笔记' })
+      const sheet = m.page.getByRole('dialog', { name: '导入笔记' })
       const down = m.phases.filter((p) => p.phase === 'downloading')
       expect(down.at(-1)).toMatchObject({ done: 8, total: 8 })
       const lost = await sheet.getByRole('list', { name: '没导全的' }).textContent()
-      expect(lost).toContain('2个文件在iCloud里没下载下来，没导')
+      expect(lost).toContain('2 个文件未能从 iCloud 下载，未导入')
       for (const f of fail) expect(lost).toContain(f.split('/').pop()!)
       // 下不下来的那篇没导，下下来了的导进来了
       expect(existsSync(join(m.dir, md[0]!))).toBe(false)

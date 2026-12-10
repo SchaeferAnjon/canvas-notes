@@ -49,5 +49,5 @@ export function Row(props: {
 /** 「开了 / 关了 / 改成」的默认说法 */
 export function hintFor(label: string, v: boolean | string): string {
   if (typeof v !== 'boolean') return tNow('「{label}」改成「{value}」', { label, value: v })
-  return v ? tNow('「{label}」开了', { label }) : tNow('「{label}」关了', { label })
+  return v ? tNow('已开启「{label}」', { label }) : tNow('已关闭「{label}」', { label })
 }

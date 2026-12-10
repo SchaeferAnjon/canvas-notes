@@ -267,7 +267,7 @@ export function usePdfInk(p: PdfInkProps): { layer(n: number): ReactNode; down(e
     const step = from.current.pop()
     if (!step) return false
     to.current.push(step)
-    write(step[pick], textRef.current, pick === 'before' ? '笔迹：撤回' : '笔迹：重做') // 不翻：提交说明
+    write(step[pick], textRef.current, pick === 'before' ? '笔迹：撤销' : '笔迹：重做') // 不翻：提交说明
     return true
   }
 
@@ -310,7 +310,7 @@ export function usePdfInk(p: PdfInkProps): { layer(n: number): ReactNode; down(e
       },
       end: () => {
         setDrag(null)
-        if (moved) save(moveInk(docRef.current, [...next], last.x, last.y, { now: now() }), `笔迹：挪了 ${next.size} 笔`) // 不翻：提交说明
+        if (moved) save(moveInk(docRef.current, [...next], last.x, last.y, { now: now() }), `笔迹：移动 ${next.size} 笔`) // 不翻：提交说明
       },
     })
     return true
@@ -393,10 +393,10 @@ export function usePdfInk(p: PdfInkProps): { layer(n: number): ReactNode; down(e
     <>
       {sel.size > 0 && p.active && (
         <SelBar
-          count={t('已选{n}笔', { n: sel.size })}
+          count={t('已选 {n} 笔', { n: sel.size })}
           items={[
             { k: 'color', label: t('颜色'), ...(same ? { dot: same, dotRing: faint(same) } : { icon: 'symbol-color' as const }), menu: true, tip: t('改这几笔的颜色') },
-            { k: 'delete', label: t('删除'), icon: 'trash', red: true, sep: true, tip: t('删掉这几笔'), keys: '⌫' },
+            { k: 'delete', label: t('删除'), icon: 'trash', red: true, sep: true, tip: t('删除所选笔迹'), keys: '⌫' },
           ]}
           foldOrder={[]}
           label={t('选中的笔迹')}

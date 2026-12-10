@@ -124,7 +124,7 @@ export class RemHelper extends EventEmitter {
     if (!c) return
     for (const w of this.waiting.values()) {
       clearTimeout(w.timer)
-      w.reject(new HelperError('exited', '提醒事项小助手关了'))
+      w.reject(new HelperError('exited', '提醒事项小助手已关闭'))
     }
     this.waiting.clear()
     c.stdin.end()

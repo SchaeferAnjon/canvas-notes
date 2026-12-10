@@ -189,7 +189,7 @@ test('文末那一行打「/ai」，问的小框开着时那一行留着（AI �
   }
 })
 
-test('/ AI 写一段写到一半按 esc：停在那里，已经显出来的留着、没显的不要；「停下了：写到一半的这段留着」；⌘Z 一步撤掉', async () => {
+test('/ AI 写一段写到一半按 esc：停在那里，已经显出来的留着、没显的不要；「已停止：保留已写入的部分」；⌘Z 一步撤掉', async () => {
   const run = await launch({ '书摘.md': '# 书摘\n\n第一段。\n' }, { CN_AI_FAKE: '1', CN_FAKE_SAY_MS: '90' })
   const { page, vault } = run
   try {
@@ -217,7 +217,7 @@ test('/ AI 写一段写到一半按 esc：停在那里，已经显出来的留�
     expect(geo.gap).toBeGreaterThan(0)
     await page.screenshot({ path: 'test-results/grow-slash-run.png' })
     await page.keyboard.press('Escape')
-    await expect(inl).toContainText('停下了：写到一半的这段留着')
+    await expect(inl).toContainText('已停止：保留已写入的部分')
     await expect(inl.getByRole('button', { name: '停下 esc' })).toHaveCount(0)
     const kept = await shown(page, LONG_PARA)
     expect(kept).toBeGreaterThan(0)
@@ -322,7 +322,7 @@ test('AI 对话里 AI 自己往开着的这篇末尾续写一节（像 Claude Co
     expect(await cometRunning(line)).toBe(1)
     // 整篇四边亮、顶上「AI 正在改这篇 · 停下 esc」（2026-11-24）：那一段下面不再挂一颗「停下」
     await expect(pane(page).getByTestId('ai-acting')).toBeVisible()
-    await expect(pane(page).getByTestId('ai-actbar')).toContainText('AI 正在改这篇')
+    await expect(pane(page).getByTestId('ai-actbar')).toContainText('AI 正在编辑此笔记')
     await expect(pane(page).getByTestId('ai-spot-bar')).toHaveCount(0)
     await page.keyboard.press('Escape')
     await expect.poll(() => shown(page, more), { timeout: 400 }).toBe(more.length)
@@ -336,7 +336,7 @@ test('AI 对话里 AI 自己往开着的这篇末尾续写一节（像 Claude Co
   }
 })
 
-test('AI 写完文件还在答（这一轮没做完）：整篇四边亮、顶上「AI 正在改这篇 · 停下 esc」跟着这一轮；esc 停的是这一轮，字一下全显、「停下了 · 改的留着 · +N −M」，已经写的照样提交', async () => {
+test('AI 写完文件还在答（这一轮没做完）：整篇四边亮、顶上「AI 正在编辑此笔记 · 停下 esc」跟着这一轮；esc 停的是这一轮，字一下全显、「已停止 · +N −M」，已经写的照样提交', async () => {
   // 写完以后 AI 一直「还在答」，看完这一会儿该有的样子再放它答完（以前固定答 4 秒，机器忙时没看完这一轮就结束了）
   const gate = join(mkdtempSync(join(tmpdir(), 'cn-hold-')), '放行')
   const release = () => writeFileSync(gate, '')
@@ -352,12 +352,12 @@ test('AI 写完文件还在答（这一轮没做完）：整篇四边亮、顶�
     await expect.poll(() => editorText(page), { timeout: 15_000 }).toBe(want)
     expect(await shown(page, REVIEW_SEEN)).toBeLessThan(REVIEW_SEEN.length)
     const bar = pane(page).getByTestId('ai-actbar')
-    await expect(bar).toContainText('AI 正在改这篇')
+    await expect(bar).toContainText('AI 正在编辑此笔记')
     await expect(pane(page).getByTestId('ai-spot-bar')).toHaveCount(0)
     // 字显完了这一轮还在答：顶上那条照样在、四边的光照样走
     // （这一轮答完补包成 AI 块以后框头插在标题和第一段之间，量最后一段）
     await expect.poll(() => shown(page, REVIEW_P2), { timeout: 6000 }).toBe(REVIEW_P2.length)
-    await expect(bar.getByRole('button', { name: /停下/ })).toBeVisible()
+    await expect(bar.getByRole('button', { name: /停止/ })).toBeVisible()
     await expect(pane(page).getByTestId('ai-acting')).toHaveAttribute('data-phase', 'run')
     release()
     // 再写一回、长到一半按 esc：停的是这一轮（AI 那边「停下了」），字一下全显
@@ -370,17 +370,17 @@ test('AI 写完文件还在答（这一轮没做完）：整篇四边亮、顶�
     await send(page, `自己写文件「书摘.md」「${cur.trimEnd()}\n\n${more}\n」`)
     await expect.poll(() => editorText(page), { timeout: 15_000 }).toContain(more)
     expect(await shown(page, more)).toBeLessThan(more.length)
-    await expect(ai(page).getByRole('button', { name: '停下' })).toBeVisible()
+    await expect(ai(page).getByRole('button', { name: '停止' })).toBeVisible()
     await page.keyboard.press('Escape')
     await expect.poll(() => shown(page, more), { timeout: 600 }).toBe(more.length)
-    await expect(pane(page).getByTestId('ai-actbar')).toContainText(/停下了/)
+    await expect(pane(page).getByTestId('ai-actbar')).toContainText(/已停止/)
     await expect(ai(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 15_000 })
     await expect.poll(() => disk(vault, '书摘.md')).toBe(noLink(wrapped(cur, `${cur.trimEnd()}\n\n${more}\n`)))
     await waitSaved(page)
     await expect.poll(() => gitOut(vault, 'show', 'HEAD:书摘.md')).toContain(more)
     // 停下的那一条说这次提交留下的行数，再收掉
     const [a, r] = gitOut(vault, 'show', '--numstat', '--format=', 'HEAD', '--', '书摘.md').split(/\s+/)
-    await expect(pane(page).getByTestId('ai-actbar')).toContainText(`停下了 · 改的留着 · +${a} −${r}`)
+    await expect(pane(page).getByTestId('ai-actbar')).toContainText(`已停止 · +${a} −${r}`)
     await expect(pane(page).getByTestId('ai-act')).toHaveCount(0, { timeout: 4000 })
   } finally {
     await run.close()

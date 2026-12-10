@@ -10,7 +10,7 @@ import { BOARD } from './decor-samples'
 const decorLines = (ink: string) => ink.split('\n').filter((l) => l.startsWith('{"sticker"'))
 const parse = (l: string) => JSON.parse(l) as Record<string, unknown>
 
-test('拖着挪卡、挪贴纸、改贴纸大小都不出提示条，⌘Z 照样撤回；删卡照旧出提示带「撤回」', async () => {
+test('拖着挪卡、挪贴纸、改贴纸大小都不出提示条，⌘Z 照样撤销；删卡照旧出提示带「撤销」', async () => {
   test.setTimeout(240_000)
   const { run, page, board } = await openDecorBoard()
   const f = files(run)
@@ -67,11 +67,11 @@ test('拖着挪卡、挪贴纸、改贴纸大小都不出提示条，⌘Z 照样
     const del = board.locator('.db-card', { hasText: '如实说进度' }).first()
     await del.click()
     await page.keyboard.press('Backspace')
-    await expect(toast).toContainText('删了1张卡')
-    await expect(toast.getByRole('button', { name: '撤回' })).toBeVisible()
-    await shot(run, '删卡照旧有撤回')
+    await expect(toast).toContainText('已删除 1 张卡片')
+    await expect(toast.getByRole('button', { name: '撤销' })).toBeVisible()
+    await shot(run, '删卡照旧有撤销')
     await expect.poll(f.md).not.toContain('如实说进度')
-    await toast.getByRole('button', { name: '撤回' }).click()
+    await toast.getByRole('button', { name: '撤销' }).click()
     await expect.poll(f.md).toContain('如实说进度')
   } finally {
     await run.close()

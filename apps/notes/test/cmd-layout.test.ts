@@ -29,14 +29,14 @@ const base = { cfg: defaultCommands(), cmds: CMDS, recent: ['a.md', 'b.md', 'c.m
 const shape = (s: ReturnType<typeof emptySections>) => s.map((x) => `${x.name || x.id}:${x.rows.map((r) => ('id' in r ? r.id : 'path' in r ? r.path : r.kind)).join(',')}`)
 
 describe('⌘K 没打字时的八组', () => {
-  it('从近到远：钉住的、最近打开 3 篇、去哪（文件夹首页收成一行）……空组不画；最后是加一条自己的命令', () => {
+  it('从近到远：已固定、最近打开 3 篇、转到（文件夹首页收成一行）……空组不画；最后是新建命令', () => {
     expect(shape(emptySections(base))).toEqual([
-      '钉住的:new-note,ask-ai,goto',
+      '已固定:new-note,ask-ai,goto',
       '书桌:save-desk',
       '最近打开:a.md,b.md,c.md',
-      '去哪:home,inbox,folders,recent,archive',
+      '转到:home,inbox,folders,recent,archive',
       '新建和导入:new-board',
-      '让AI做:tidy-inbox',
+      '让 AI 做:tidy-inbox',
       '网页:clip-page',
       '库和同步:commit,sync,dup',
       '设置和外观:settings',
@@ -45,7 +45,7 @@ describe('⌘K 没打字时的八组', () => {
     ])
   })
 
-  it('书桌一组（task-xy89o）：没有书桌时也在、只有「存成书桌…」；有书桌时书桌在前、「存成书桌…」在最后', () => {
+  it('书桌一组（task-xy89o）：没有书桌时也在、只有「存储为书桌…」；有书桌时书桌在前、「存储为书桌…」在最后', () => {
     expect(shape(emptySections(base))).toContain('书桌:save-desk')
     const s = emptySections({ ...base, cmds: [...CMDS, { id: 'desk:a.json', desk: true }, { id: 'desk:b.json', desk: true }] })
     expect(s.find((x) => x.id === 'desks')!.rows).toEqual([
@@ -65,9 +65,9 @@ describe('⌘K 没打字时的八组', () => {
       { kind: 'cmd', id: 'outline', gid: 'more' },
     ])
     expect(shape(o).join('|')).not.toContain('tr-lang')
-    // 钉住的从更多命令里出来、在钉住的那组
+    // 钉住的从更多命令里出来、在「已固定」那组
     const cfg = pinCmd(defaultCommands(), CMDS, 'back')
-    expect(shape(emptySections({ ...base, cfg }))).toContain('钉住的:new-note,ask-ai,goto,back')
+    expect(shape(emptySections({ ...base, cfg }))).toContain('已固定:new-note,ask-ai,goto,back')
     expect(emptySections({ ...base, cfg }).find((x) => x.id === 'more')!.rows[0]).toEqual({ kind: 'more', n: 1, open: false })
   })
 
@@ -81,14 +81,14 @@ describe('⌘K 没打字时的八组', () => {
     cfg = hideCmd(cfg, 'archive')
     cfg = moveCmd(newGroup(cfg, CMDS, '常用', 'g-a'), CMDS, 'dup', 'g-a', null)
     const s = emptySections({ ...base, cfg })
-    expect(shape(s)).toContain('钉住的:new-note,ask-ai,goto,sync')
-    expect(shape(s)).toContain('去哪:home,inbox,folders,recent')
+    expect(shape(s)).toContain('已固定:new-note,ask-ai,goto,sync')
+    expect(shape(s)).toContain('转到:home,inbox,folders,recent')
     expect(shape(s)).toContain('常用:dup')
     expect(s.at(-1)!.rows).toEqual([{ kind: 'add' }, { kind: 'hidden', n: 1, open: false }])
     expect(emptySections({ ...base, cfg, showHidden: true }).at(-1)!.rows.at(-1)).toEqual({ kind: 'put', id: 'archive' })
     let empty = defaultCommands()
     for (const id of ['new-note', 'ask-ai', 'goto']) empty = moveCmd(empty, CMDS, id, 'go', null)
-    expect(emptySections({ ...base, cfg: empty })[0]).toEqual({ id: 'pin', name: '钉住的', rows: [{ kind: 'empty', gid: 'pin' }] })
+    expect(emptySections({ ...base, cfg: empty })[0]).toEqual({ id: 'pin', name: '已固定', rows: [{ kind: 'empty', gid: 'pin' }] })
   })
 
   it('正文那一小段开头就是标题：行里已经写了名字，不再重复', () => {

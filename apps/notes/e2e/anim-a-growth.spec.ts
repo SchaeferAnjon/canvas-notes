@@ -98,7 +98,7 @@ test('打开先长一遍；拖点、拖画布、滚轮缩放、点一篇看邻�
     for (let i = 0; i < 4; i++) await page.mouse.wheel(0, 120)
     await expect.poll(() => perf(page, (p) => p.zoom())).toBeLessThan(kz * 0.8)
     // 看全部回到起点
-    await page.getByRole('button', { name: '看全部' }).click()
+    await page.getByRole('button', { name: '查看全部' }).click()
     await page.waitForTimeout(300)
     const kFit = await perf(page, (p) => p.zoom())
 
@@ -107,7 +107,7 @@ test('打开先长一遍；拖点、拖画布、滚轮缩放、点一篇看邻�
     await page.mouse.click(pa.x, pa.y)
     const card = page.getByTestId('growth-card')
     await expect(card.locator('h3')).toHaveText('Amdahl定律')
-    await expect(card).toContainText('连着5篇')
+    await expect(card).toContainText('连着 5 篇')
     await expect(canvas(page)).toHaveAttribute('data-sel', AMDAHL)
     await expect.poll(() => perf(page, (p) => p.dimmed)).toBe(TOTAL - 6)
     await expect.poll(() => perf(page, (p) => p.zoom()), { timeout: 3000 }).toBeGreaterThan(kFit * 1.2)

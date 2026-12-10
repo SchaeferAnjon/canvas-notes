@@ -1,5 +1,5 @@
 // 框一块问的问框（task-sta8n，方向 A 和旁支 A「就地展开」同一套样子，原型 /private/tmp/canvas-notes-webbar/proto.html#dir=a）：
-// 问框在视频下面、不挡视频；头上是框住那块的小图、「问框住的这一块」、「00:06 这一帧 ·」和默认勾上的「带上前后字幕」；
+// 问框开在网页栏左边、不挡视频（2026-12-09 task-h89x0 做法 1，以前在视频下面）；头上是框住那块的小图、「问框住的这一块」、「00:06 这一帧 ·」和默认勾上的「带上前后字幕」；
 // 四个建议（「讲解这一块」「换个说法讲」两颗固定，另两颗小活看字幕现想）；多行输入；谁来答 · 模型 · effort（看不了图的灰着写「看不了图」）；
 // 最底下「剪藏到《…》▾」是这个网站配对的那篇（剪藏去处重新设计第 9 节：问 AI 记的和剪藏同一篇），点开是地址栏小牌那个菜单；没配对时第一问先问一次。回车后回答在问框里就地出来，
 // 写进那篇本身、插在光标处（2026-11-24 AI 对话记笔记开关：一问一个小标题 + AI 回答框，不再插老的讲解块）；
@@ -56,11 +56,11 @@ async function box(page: Page) {
   await expect(askCard(page)).toBeVisible()
 }
 
-/** 视频下沿在窗口里的位置 */
-async function videoBottom(page: Page): Promise<number> {
+/** 视频左沿在窗口里的位置 */
+async function videoLeft(page: Page): Promise<number> {
   const wv = (await web(page).locator('webview.on').boundingBox())!
-  const r = (await guest(page, `(() => { const b = document.getElementById('movie_player').getBoundingClientRect(); return b.bottom })()`)) as number
-  return wv.y + r
+  const r = (await guest(page, `(() => { const b = document.getElementById('movie_player').getBoundingClientRect(); return b.left })()`)) as number
+  return wv.x + r
 }
 
 const md = (vault: string) => readFileSync(join(vault, NOTE), 'utf8')
@@ -82,10 +82,10 @@ test('问框：小图、带上前后字幕、四个建议、谁来答（看不�
     await pane(page).getByText('我先写的一句。').click()
     await box(page)
     const ask = askCard(page)
-    // 放在视频下面，不挡视频
+    // 放在网页栏左边（task-h89x0 做法 1，摆法细节见 h89x0-askcard-left）：宽 480，不盖视频
     const ab = (await ask.boundingBox())!
-    expect(ab.y).toBeGreaterThanOrEqual((await videoBottom(page)) + 4)
-    expect(Math.round(ab.width)).toBe(Math.min(380, Math.round((await web(page).boundingBox())!.width) - 24))
+    expect(ab.x + ab.width).toBeLessThanOrEqual(await videoLeft(page))
+    expect(Math.round(ab.width)).toBe(480)
     // 头：框住那块的小图（真的画出来了）、标题、这一帧、带上前后字幕（默认勾上）
     const thumb = ask.getByRole('img', { name: '框住的那块' })
     await expect(thumb).toBeVisible()
@@ -115,7 +115,7 @@ test('问框：小图、带上前后字幕、四个建议、谁来答（看不�
     await expect(fam).toHaveCount(0)
     // effort 换成 Low：回答头上跟着写
     await ask.getByTestId('ai-effort').click()
-    await page.getByRole('menu', { name: '想多久（effort）' }).getByRole('menuitemradio', { name: /Low/ }).click()
+    await page.getByRole('menu', { name: '推理强度' }).getByRole('menuitemradio', { name: /Low/ }).click()
     await expect(ask.getByTestId('ai-effort')).toContainText('Low')
     // 剪藏到：这个网站配对的那篇，点开是地址栏小牌那个菜单（那篇、换一篇…、新建笔记…、解除配对）
     const dest = ask.getByRole('button', { name: /^剪藏到/ })
@@ -132,12 +132,20 @@ test('问框：小图、带上前后字幕、四个建议、谁来答（看不�
     await page.keyboard.press('Shift+Enter')
     await page.keyboard.type('为什么能定整个网格？')
     expect(await input.inputValue()).toBe('这两个箭头\n为什么能定整个网格？')
+    // 默认就有 3 行高（task-h89x0 用户定），两行字不长高；打到第 4 行起跟着长高
+    expect(Math.round((await input.boundingBox())!.height)).toBe(Math.round(h1))
+    await page.keyboard.press('Shift+Enter')
+    await page.keyboard.type('第三行')
+    await page.keyboard.press('Shift+Enter')
+    await page.keyboard.type('第四行')
     expect((await input.boundingBox())!.height).toBeGreaterThan(h1 + 10)
+    await input.fill('这两个箭头\n为什么能定整个网格？')
     // 回车问：问框里先是「AI 正在看 00:06 这一帧…」和停下；焦点回到视频（文档里不再出占位：答好才写进那篇）
     await page.keyboard.press('Enter')
-    await expect(ask).toContainText('你问：这两个箭头')
+    // 头上一句就是问的那句（task-h89x0：不再写「你问：」，第一问下面也不重复气泡）
+    await expect(ask.getByTestId('ak-title')).toContainText('这两个箭头')
     await expect(ask.getByTestId('ak-wait')).toContainText('AI 正在看 00:06 这一帧…')
-    await expect(ask.getByRole('button', { name: /停下/ })).toBeVisible()
+    await expect(ask.getByRole('button', { name: /停止/ })).toBeVisible()
     await expect.poll(() => page.evaluate(() => document.activeElement?.tagName.toLowerCase())).toBe('webview')
     // 答好：回答在问框里，头上写着看了哪一帧、谁答的；写进那篇（问的原话做小标题、框住那块的小图）；底行「已记进《…》」
     const answer = ask.getByTestId('ak-answer').first()
@@ -179,10 +187,6 @@ test('问框：小图、带上前后字幕、四个建议、谁来答（看不�
     await expect.poll(() => md(vault), { timeout: 10_000 }).toContain('\n### 那网格线为什么还平行？\n')
     expect(md(vault).match(/^### /gm)).toHaveLength(2)
     expect(md(vault)).not.toContain('AI 笔记')
-    // 「已记进」点了：中间是那篇
-    await ask.getByRole('button', { name: /已记进/ }).click()
-    await expect(page.getByTestId('tab-on')).toContainText('看视频的笔记')
-
     // ⋯ 里「到 AI 对话里接着聊」：问答都带过去
     await ask.getByTestId('ak-ans-acts').locator('[data-act="more"]').click()
     await page.getByRole('menuitem', { name: '到 AI 对话里接着聊' }).click()
@@ -191,6 +195,7 @@ test('问框：小图、带上前后字幕、四个建议、谁来答（看不�
     await expect(reading).toContainText('这两个箭头')
     await expect(reading).toContainText('框里是 i 帽和 j 帽变换后的位置')
     await expect(reading).toContainText('那网格线为什么还平行？')
+    // 「已记进」点了中间是那篇、问框收起：见 h89x0-askcard-left（问框开在中间栏上面以后，点了要收起，不挡着那篇）
   } finally {
     await run.close()
   }
@@ -226,10 +231,10 @@ test('问框：没配对时第一问先问剪藏到哪，取消了这一问只�
     await pane(page).getByText('我先写的一句。').click()
     await box(page)
     await ask.getByRole('textbox', { name: '想问什么' }).press('Enter')
-    await expect(ask).toContainText('你问：讲解这一块')
+    await expect(ask.getByTestId('ak-title')).toHaveText('讲解这一块')
     await expect(ask.getByTestId('ak-wait')).toBeVisible()
     await page.keyboard.press('Escape')
-    await expect(page.getByText('停下了，这一问没记')).toBeVisible()
+    await expect(page.getByText('已停止，这一问未记录')).toBeVisible()
     await expect(ask).toHaveCount(0)
     await page.waitForTimeout(3000)
     expect(md(vault)).not.toContain('moment-ask')
@@ -248,7 +253,7 @@ test('问框：没配对时第一问先问剪藏到哪，取消了这一问只�
   }
 })
 
-test('网页栏 380 窄：问框宽是栏宽减 24，放在栏里；输入框底行（谁来答、模型、effort、发送）都在框里', async () => {
+test('网页栏 380 窄：问框照样开在网页栏左边、480 宽（task-h89x0 做法 1，和网页栏宽窄无关）；输入框底行（谁来答、模型、effort、发送）都在框里', async () => {
   const run = await launch({ [NOTE]: '# 看视频的笔记\n\n' }, env())
   const { page } = run
   try {
@@ -260,9 +265,8 @@ test('网页栏 380 窄：问框宽是栏宽减 24，放在栏里；输入框底
     const ask = askCard(page)
     const panel = (await web(page).boundingBox())!
     const ab = (await ask.boundingBox())!
-    expect(Math.round(ab.width)).toBe(Math.round(panel.width) - 24)
-    expect(ab.x).toBeGreaterThanOrEqual(panel.x + 11)
-    expect(ab.x + ab.width).toBeLessThanOrEqual(panel.x + panel.width - 11)
+    expect(Math.round(ab.width)).toBe(480)
+    expect(Math.round(panel.x - (ab.x + ab.width))).toBe(8)
     const inBox = (await ask.getByTestId('ak-in').boundingBox())!
     for (const id of ['ai-engine', 'ai-model', 'ai-effort']) {
       const b = (await ask.getByTestId(id).boundingBox())!

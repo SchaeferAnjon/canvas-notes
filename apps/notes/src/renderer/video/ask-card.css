@@ -1,10 +1,11 @@
 /*
- * 框一块问的问框（task-sta8n，AskCard.tsx）。数值照原型 /private/tmp/canvas-notes-webbar/proto.html 的 .ask（量过 DOM）：
+ * 框一块问的问框（task-sta8n，AskCard.tsx；2026-12-09 做法 1「视频左边」task-h89x0，原型 relay-from-dage/问框和截图/问框设计/proto.html）。数值照原型 /private/tmp/canvas-notes-webbar/proto.html 的 .ask（量过 DOM）：
  * 圆角 12、--pop 底、--shadow-up；头的小图 96 × 54；建议 26 高、圆角 6、--fill 底；输入框圆角 10、--card 底、1px --line2；
  * 回答左边 2px 强调色竖线；底栏 12px --t3。和旁支 A「就地展开」同一套。
  */
 .ak {
-  position: absolute;
+  /* 窗口坐标（ask-place.ts）：开在网页栏外面，不被右栏那一格的 overflow 截掉 */
+  position: fixed;
   z-index: 44;
   display: flex;
   flex-direction: column;
@@ -16,17 +17,29 @@
   font-size: 13px;
   -webkit-app-region: no-drag;
 }
-/* 尖角对着框的中间 */
+/* 尖角对着框的中间：在视频下面时在上沿，在网页栏旁边时在靠网页栏那一边（问框矮时不跟出去） */
 .ak::before {
   content: '';
   position: absolute;
-  top: -6px;
-  left: var(--ax, 40px);
   width: 12px;
   height: 12px;
   background: var(--pop);
   transform: rotate(45deg);
+}
+.ak.tip-up::before {
+  top: -6px;
+  left: var(--at, 40px);
   box-shadow: -1px -1px 0 var(--line2);
+}
+.ak.tip-right::before {
+  right: -6px;
+  top: min(var(--at, 40px), calc(100% - 26px));
+  box-shadow: 1px -1px 0 var(--line2);
+}
+.ak.tip-left::before {
+  left: -6px;
+  top: min(var(--at, 40px), calc(100% - 26px));
+  box-shadow: -1px 1px 0 var(--line2);
 }
 
 /* ---------- 头：小图 · 问框住的这一块 / 这一帧 · 带上前后字幕 · × ---------- */
@@ -53,6 +66,19 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
+}
+/* 问过以后头压成一行：小图 64 × 36（不带时间小牌，时间在下一行），标题就是问的那句 */
+.ak-head.compact {
+  gap: 8px;
+  padding: 8px 8px 6px 10px;
+}
+.ak-head.compact .ak-thumb {
+  width: 64px;
+  height: 36px;
+  border-radius: 5px;
+}
+.ak-head.compact .ak-thumb b {
+  display: none;
 }
 .ak-thumb b {
   position: absolute;
@@ -150,6 +176,15 @@
   padding: 0 12px;
   scrollbar-width: thin;
   scrollbar-color: var(--line2) transparent;
+}
+/* 回答区下面还有字：下沿渐隐 28（滚到底就不隐） */
+.ak-body.more {
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 28px), transparent);
+}
+/* 问出去以后问框长满（.grow 带了高）：回答区占掉剩下的地方，长回答在这里滚 */
+.ak.grow .ak-body {
+  flex: 1 1 auto;
 }
 .ak-q {
   display: flex;
@@ -299,8 +334,9 @@
 .ak-in textarea {
   display: block;
   width: 100%;
-  min-height: 20px;
-  max-height: 80px;
+  /* 默认 3 行、最多 10 行再滚（13/1.5 一行 19.5；用户定「输入框默认 3 行」） */
+  min-height: 58.5px;
+  max-height: 195px;
   padding: 0;
   border: 0;
   outline: 0;

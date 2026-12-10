@@ -260,6 +260,7 @@ export function docImages(doc: string, notePath: string, find: (name: string) =>
   return out
 }
 
+// ui-text-keep-start：写给 AI 的提示词（图几是和回答对号用的编号）
 export function ocrPrompt(o: { path: string; title: string; doc: string; images: DocImage[] }): string {
   const list = o.images.map((im, i) => `图${i + 1}：第 ${im.line + 1} 行 ${im.raw}`).join('\n')
   return `命令：截图转成文字
@@ -277,6 +278,7 @@ ${list}
 ${clip(o.doc, 20_000)}
 </note>`
 }
+// ui-text-keep-end
 
 export function parseOcr(text: string, n: number): { n: number; text: string }[] {
   const j = jsonIn(text)
@@ -366,6 +368,7 @@ export function alreadyBelow(doc: string, im: DocImage, text: string): boolean {
 // ---------------------------------------------------------------- 补双链
 
 export function linksPrompt(o: { path: string; title: string; doc: string; titles: string[] }): string {
+  // ui-text-keep：写给 AI 的提示词，不在界面上
   return `命令：补双链
 文件：${o.path}
 
@@ -584,6 +587,7 @@ export function cardsOf(doc: string): string[] {
 }
 
 export function splitPrompt(o: { path: string; title: string; cards: string[] }): string {
+  // ui-text-keep：写给 AI 的提示词，不在界面上
   return `命令：拆成白板卡片
 文件：${o.path}
 
@@ -656,6 +660,7 @@ export function boardCards(text: string): BoardCard[] {
 }
 
 export function planPrompt(o: { path: string; title: string; cards: BoardCard[]; today: string }): string {
+  // ui-text-keep：写给 AI 的提示词，不在界面上
   return `命令：白板排成计划
 文件：${o.path}
 今天：${o.today}
@@ -1076,6 +1081,7 @@ export function digestOf(doc: string): Digest | null {
 }
 
 export function bthemePrompt(o: { title: string; groups: DigestGroup[] }): string {
+  // ui-text-keep：写给 AI 的提示词，不在界面上
   return `命令：书摘按主题分节
 书：${o.title}
 
@@ -1244,6 +1250,7 @@ export function mergeWeek(had: string, body: string): string {
 
 const block = (prompt: string, tag: string) => new RegExp(`<${tag}[^>]*>\\n([\\s\\S]*?)\\n</${tag}>`).exec(prompt)?.[1] ?? ''
 
+// ui-text-keep-start：测试用假 AI 的回答
 /** 新加的这几条命令的假回答：照提示里给的东西拼一个像样的、确定的回答；不认识的命令是 null */
 export function fakeCmdAnswer(prompt: string): string | null {
   const cmd = /^命令：(\S+)/.exec(prompt)?.[1]
@@ -1332,11 +1339,11 @@ export function fakeCmdAnswer(prompt: string): string | null {
     case '写这周的周记': {
       const notes = [...prompt.matchAll(/^- \[\[(.+?)\]\]/gm)].map((m) => m[1]!)
       // 自动化「周记」那一问（main/automation-engine.ts 的 weekAsk，task-i921u）：照设计页三节，小标题加粗
-      if (prompt.includes('**这周写了、剪了什么**')) {
+      if (prompt.includes('**这周写了、剪了什么**')) { // ui-text-keep：假 AI 认周记那一问
         const list = (title: string) => (/^这周(?:做完的待办|梦游整理了什么)/.test(title) ? (new RegExp(`^${title}（\\d+ [条处]）：\\n([\\s\\S]*?)(?:\\n\\n|(?![\\s\\S]))`, 'm').exec(prompt)?.[1] ?? '').split('\n').filter((l) => l.startsWith('- ')) : [])
         const done = list('这周做完的待办')
-        const dream = list('这周梦游整理了什么')
-        const secs = [['这周写了、剪了什么', notes.map((n) => `- 改了 [[${n}]]`)], ['做完的待办', done], ['梦游整理了什么', dream]] as const
+        const dream = list('这周梦游整理了什么') // ui-text-keep
+        const secs = [['这周写了、剪了什么', notes.map((n) => `- 改了 [[${n}]]`)], ['做完的待办', done], ['梦游整理了什么', dream]] as const // ui-text-keep
         return secs.filter(([, ls]) => ls.length).map(([t, ls]) => `**${t}**\n${ls.join('\n')}`).join('\n\n') || '没有要加的'
       }
       // 「读了什么」照提示里「这周读的」那几行原样写（书名一行，下面每条一行）
@@ -1356,3 +1363,4 @@ export function fakeCmdAnswer(prompt: string): string | null {
       return null
   }
 }
+// ui-text-keep-end

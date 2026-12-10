@@ -82,9 +82,9 @@ for (const [skin, label] of [['mint', '薄荷'], ['petrol', '深湖']] as const)
     try {
       await size(run)
       const card = page.getByTestId('dream-card')
-      await card.getByRole('button', { name: '现在梦游' }).click()
+      await card.getByRole('button', { name: '立即梦游' }).click()
       await expect(card.locator('h3')).toContainText('等你过目', { timeout: 60_000 })
-      await card.getByRole('button', { name: '看报告' }).click()
+      await card.getByRole('button', { name: '查看报告' }).click()
       const panel = page.getByRole('complementary', { name: '梦游报告' })
       const box = panel.getByTestId('dream-replay')
       await expect(box).toBeVisible({ timeout: 20_000 })
@@ -151,7 +151,7 @@ for (const [skin, label] of [['mint', '薄荷'], ['petrol', '深湖']] as const)
           await page.waitForTimeout(60)
         }
         await page.waitForTimeout(500)
-        await page.getByRole('button', { name: '看全部' }).click()
+        await page.getByRole('button', { name: '查看全部' }).click()
         await page.waitForTimeout(500)
       }
       const a = (await at('课程/HPDC/Amdahl定律.md'))!

@@ -129,7 +129,7 @@ export function setupAutomation(d: AutomationDeps) {
     dreamItems: (from) => d.dream.weekItems(from),
     async tidyInbox() {
       const r = await d.dream.tidyInbox()
-      return { did: r.moved ? `梦游把收件箱里 ${r.moved} 篇归了类${r.stay ? `，${r.stay} 篇拿不准留着` : ''}（梦游报告里能撤回）` : `收件箱里没有要挪的${r.notes.length ? '：' + r.notes[0] : ''}`, files: [] }
+      return { did: r.moved ? `梦游把收件箱里 ${r.moved} 篇归了类${r.stay ? `，${r.stay} 篇拿不准留着` : ''}（可在梦游报告中撤销）` : `收件箱中没有要移动的${r.notes.length ? '：' + r.notes[0] : ''}`, files: [] }
     },
     settleMs: Number(process.env.CN_AUTO_SETTLE_MS) || 4000,
     builtInClock: !E2E,
@@ -138,7 +138,7 @@ export function setupAutomation(d: AutomationDeps) {
 
   // ---------------------------------------------------------------- IPC
 
-  const dreamInfo = (): AutoSystemInfo => ({ id: 'dream', name: '梦游', on: d.dream.on(), desc: d.dream.on() ? '闲时自己整理库，改完给你看' : '关着：只在点「现在梦游」时梦游' })
+  const dreamInfo = (): AutoSystemInfo => ({ id: 'dream', name: '梦游', on: d.dream.on(), desc: d.dream.on() ? '空闲时整理库，改动待审阅' : '已关闭：仅在点击「立即梦游」时梦游' })
   ipcMain.handle('auto:list', async (_e, where: unknown) => ({ ...(await engine.listing(local.prefs, where === undefined || where === null ? undefined : needWhere(where))), system: [dreamInfo(), ...((await d.sources?.()?.systems()) ?? [])] }))
   ipcMain.handle('auto:save', async (_e, req: unknown) => {
     const r = req as Partial<AutoSaveReq> | null

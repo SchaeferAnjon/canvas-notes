@@ -76,7 +76,7 @@ async function check(page: Page) {
   return r
 }
 
-test('① 键盘：⇧↵ 前面加同级、⌘↵ 加父主题、⌥↑ ⌥↓ 挪、⌘⌫ 只删这一个、Tab、↵；每一下文件只动那几行，⌘Z 撤回到一字不差', async () => {
+test('① 键盘：⇧↵ 前面加同级、⌘↵ 加父主题、⌥↑ ⌥↓ 挪、⌘⌫ 只删这一个、Tab、↵；每一下文件只动那几行，⌘Z 撤销到一字不差', async () => {
   const run = await launch(B1_FILES, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   const type = async (text: string) => {
@@ -184,8 +184,8 @@ test('① 右键菜单把键全写出来（照命令表），中心上灰掉同�
       '在前面加同级||Shift+Return',
       '加父主题||Command+Return',
       '—',
-      '往上挪||Alt+Up',
-      '往下挪||Alt+Down',
+      '上移||Alt+Up',
+      '下移||Alt+Down',
       '收起这一枝||Space',
       '只看这一枝||Alt+Return',
       '—',
@@ -199,8 +199,8 @@ test('① 右键菜单把键全写出来（照命令表），中心上灰掉同�
       '加图片…||',
       '—',
       '改字||F2',
-      '删掉这一枝||Backspace',
-      '只删这一个（下面的往上提）||Command+Backspace',
+      '删除此分支||Backspace',
+      '仅删除此项（子项上移）||Command+Backspace',
     ])
     await expect(node(page, '核与像')).toHaveClass(/\bsel\b/)
     await dismissMenu(run)
@@ -208,14 +208,14 @@ test('① 右键菜单把键全写出来（照命令表），中心上灰掉同�
     await node(page, '线性映射').click({ button: 'right' })
     await openedMenu(run)
     const center = await items()
-    for (const name of ['在后面加同级', '在前面加同级', '加父主题', '往上挪', '往下挪', '收起这一枝', '删掉这一枝', '只删这一个（下面的往上提）'])
+    for (const name of ['在后面加同级', '在前面加同级', '加父主题', '上移', '下移', '收起这一枝', '删除此分支', '仅删除此项（子项上移）'])
       expect(center.find((x) => x.startsWith(name + '|')), name).toContain('|灰|')
     expect(center.find((x) => x.startsWith('加子主题|'))).toBe('加子主题||Tab')
     await dismissMenu(run)
     // 第一个往上挪灰着
     await node(page, '定义').click({ button: 'right' })
     await openedMenu(run)
-    expect((await items()).find((x) => x.startsWith('往上挪|'))).toContain('|灰|')
+    expect((await items()).find((x) => x.startsWith('上移|'))).toContain('|灰|')
     await dismissMenu(run)
     // 点「在前面加同级」：真加，进改字
     await node(page, '例子').click({ button: 'right' })
@@ -287,7 +287,7 @@ test('② 拖：两个同级中间换位置（强调色插入线、小牌说去�
     await expect(node(page, '定义')).toHaveClass(/\bdrop\b/)
     const outline = await node(page, '定义').evaluate((e) => [getComputedStyle(e).outlineStyle, getComputedStyle(e).outlineColor])
     expect(outline).toEqual(['dashed', accent])
-    await expect(page.getByTestId('map-drag-hint')).toHaveText('放进「定义」，排在最后')
+    await expect(page.getByTestId('map-drag-hint')).toHaveText('添加到「定义」末尾')
     await page.mouse.up()
     await expect.poll(() => read(run)).toContain('    - 先加再映射，和先映射再加，结果一样；数乘也一样\n    - ker T 映到 0 <!-- box=0.812,0.567,0.164,0.064 -->\n  - 矩阵表示')
 
@@ -326,7 +326,7 @@ test('② 拖：两个同级中间换位置（强调色插入线、小牌说去�
   }
 })
 
-test('③ 折叠：点圆点收起 / 展开（文件只多一个 fold）、空格、关了再开还收着；收起到第一层、全部展开（布局菜单、⇧⌘/、⌘K）', async () => {
+test('③ 折叠：点圆点收起 / 展开（文件只多一个 fold）、空格、重新打开后保持收起；收起到第一层、全部展开（布局菜单、⇧⌘/、⌘K）', async () => {
   const run = await launch(B1_FILES, { CN_AI_FAKE: '1' })
   const { page } = run
   try {
@@ -447,13 +447,13 @@ test('④ 布局：标签条「布局 ▾」换成左右展开、向下展开，
     await check(page)
     await btn.click()
     const menu = page.getByTestId('map-layout-menu')
-    await expect(menu.locator('.head')).toHaveText('这块导图怎么摆')
+    await expect(menu.locator('.head')).toHaveText('导图布局')
     // 第二批又加了鱼骨、时间线两种（配色、骨架两排小图另外测）
     await expect(menu.locator('.lay')).toHaveText([
       '向右展开逻辑图：中心在左，一层层往右',
       '左右展开思维导图：第一层分到左右两边',
       '向下展开组织结构：中心在上，一层层往下',
-      '鱼骨找原因：中心是鱼头，原因一根根长在骨头上',
+      '鱼骨分析原因：中心是鱼头，原因长在鱼骨上',
       '时间线按先后：第一层排在一根横线上',
     ])
     await expect(menu.getByRole('menuitemradio', { name: /向右展开/ })).toHaveAttribute('aria-checked', 'true')

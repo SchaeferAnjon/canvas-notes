@@ -60,7 +60,7 @@ test('真 Claude Code：文档的空对话点「翻译」，回答是译文', as
   }
 })
 
-test('真 Claude Code：左栏多选 3 篇「问AI」→「合成一篇」，真建一篇新笔记、一次提交，撤回能拿掉', async () => {
+test('真 Claude Code：左栏多选 3 篇「问AI」→「合成一篇」，真建一篇新笔记、一次提交，撤销能拿掉', async () => {
   const run = await launch(files, { CN_AI_MODEL: 'sonnet' })
   const { page, vault } = run
   try {
@@ -72,12 +72,12 @@ test('真 Claude Code：左栏多选 3 篇「问AI」→「合成一篇」，真
     await row('冰岛-机票').click({ modifiers: ['Meta'] })
     await row('冰岛-住宿').click({ modifiers: ['Meta'] })
     await row('冰岛-路线').click({ modifiers: ['Meta'] })
-    await page.locator('aside.side').getByRole('toolbar', { name: '选中的' }).getByRole('button', { name: '问AI' }).click()
+    await page.locator('aside.side').getByRole('toolbar', { name: '选中的' }).getByRole('button', { name: '问 AI' }).click()
     const ai = chat(page)
-    await expect(ai.getByTestId('ai-picked')).toHaveText('选中的3个')
+    await expect(ai.getByTestId('ai-picked')).toHaveAttribute('data-tip', '选中 · 3')
     // effort 选 Low（便宜）
     await ai.getByTestId('ai-effort').click()
-    await page.getByRole('menu', { name: '想多久（effort）' }).getByRole('menuitemradio', { name: /^Low/ }).click()
+    await page.getByRole('menu', { name: '推理强度' }).getByRole('menuitemradio', { name: /^Low/ }).click()
     await expect(ai.getByTestId('ai-effort')).toHaveText('Low')
     const before = git(vault, 'rev-parse', 'HEAD')
     await pickQuick(ai, '合成一篇')
@@ -92,7 +92,7 @@ test('真 Claude Code：左栏多选 3 篇「问AI」→「合成一篇」，真
     const body = readFileSync(join(vault, made), 'utf8')
     for (const w of ['12 月 3 日', '阿克雷里', '冰河湖']) expect(body.replace(/\s/g, '')).toContain(w.replace(/\s/g, ''))
     // 撤回：新建的那篇没了
-    await a.getByTestId('ai-change').getByRole('button', { name: '撤回' }).click()
+    await a.getByTestId('ai-change').getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => existsSync(join(vault, made))).toBe(false)
   } finally {
     forgetSessions(run)

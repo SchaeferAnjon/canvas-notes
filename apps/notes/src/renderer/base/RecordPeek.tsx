@@ -110,7 +110,7 @@ export function RecordTools() {
       <button className="dbtn" aria-label={t('整页打开这一条')} data-tip={t('整页打开这一条')} data-side="below" onClick={() => navActs.full()}>
         <Codicon name="screen-full" size={14} />
       </button>
-      <button className={'dbtn' + (n.raw ? ' on' : '')} aria-label={t('看这篇的写法')} aria-pressed={n.raw} data-tip={t('看这篇的写法')} data-side="below" onClick={() => navActs.raw(!n.raw)}>
+      <button className={'dbtn' + (n.raw ? ' on' : '')} aria-label={t('查看此笔记的写法')} aria-pressed={n.raw} data-tip={t('查看此笔记的写法')} data-side="below" onClick={() => navActs.raw(!n.raw)}>
         <Codicon name="code" size={14} />
       </button>
     </span>
@@ -243,7 +243,7 @@ export function RecordPeek(props: { shown: boolean; onClose(): void; onFull(path
     for (const w of writes) {
       const r = await window.cn.writeNote(w.path, w.after, w.before)
       if (!r.ok) {
-        app().notice(t('《{name}》刚被别处改过，没改成，再试一次', { name: titleOf(w.path) }))
+        app().notice(t('《{name}》刚在别处被修改，修改失败，请重试', { name: titleOf(w.path) }))
         return again()
       }
       for (const d of NoteDoc.open) if (d.path === w.path) void d.applyRemote(w.after)
@@ -256,7 +256,7 @@ export function RecordPeek(props: { shown: boolean; onClose(): void; onFull(path
         for (const w of [...writes].reverse()) {
           const r = await window.cn.writeNote(w.path, w.before, w.after)
           if (!r.ok) {
-            app().notice(t('《{name}》后来又改过，没撤回', { name: titleOf(w.path) }))
+            app().notice(t('《{name}》之后又被修改，未撤销', { name: titleOf(w.path) }))
             continue
           }
           for (const d of NoteDoc.open) if (d.path === w.path) void d.applyRemote(w.before)
@@ -272,7 +272,7 @@ export function RecordPeek(props: { shown: boolean; onClose(): void; onFull(path
     setEditing(null)
     if (!rec) return
     const p = rec.path
-    void commit((c) => writeCell(c, p, col.id, value), t('改了「{col}」', { col: col.label }))
+    void commit((c) => writeCell(c, p, col.id, value), t('已修改「{col}」', { col: col.label }))
   }
 
   /** 改名：文件跟着改名（重名加「 2」），别处的 [[旧名]] 一起改；第一行是「# 旧名」也跟着换 */
@@ -300,7 +300,7 @@ export function RecordPeek(props: { shown: boolean; onClose(): void; onFull(path
     }
   }
 
-  if (!rec) return <div className="rpeek rec-empty">{t('在数据库里点一条，在这里打开')}</div>
+  if (!rec) return <div className="rpeek rec-empty">{t('在数据库中点击一条，在此打开')}</div>
 
   const dbName = folder ? folder.split('/').pop()! : t('数据库')
   const name = titleOf(rec.path)
@@ -505,10 +505,10 @@ export function RecordPeek(props: { shown: boolean; onClose(): void; onFull(path
           <span className="truncate">{name}</span>
         </div>
       )}
-      {ctx && !here && <p className="rec-gone">{t('「{name}」不在这个数据库里了（删了、挪走了，或者改了名）', { name })}</p>}
+      {ctx && !here && <p className="rec-gone">{t('「{name}」已不在此数据库中（已删除、移动或重命名）', { name })}</p>}
       {raw ? (
         <>
-          <h4 className="rec-rawcap">{t('这篇 md 现在的样子（刚改过的几行上了底色）')}</h4>
+          <h4 className="rec-rawcap">{t('此 md 的当前内容（刚修改的行带底色）')}</h4>
           <pre className="rec-md" data-testid="record-md">
             {lines.map((l, i) => (
               <span key={i} className={before && before[i] !== l ? 'hl' : undefined}>
@@ -536,7 +536,7 @@ export function RecordPeek(props: { shown: boolean; onClose(): void; onFull(path
               onBlur={(e) => !cancelled.current && void rename(e.currentTarget.value)}
             />
           ) : (
-            <h3 className="rec-title" role="button" tabIndex={0} title={t('点一下改名')} onClick={() => setNaming(true)} onKeyDown={(e) => e.key === 'Enter' && setNaming(true)}>
+            <h3 className="rec-title" role="button" tabIndex={0} title={t('点击重命名')} onClick={() => setNaming(true)} onKeyDown={(e) => e.key === 'Enter' && setNaming(true)}>
               {name}
             </h3>
           )}
@@ -553,13 +553,13 @@ export function RecordPeek(props: { shown: boolean; onClose(): void; onFull(path
                   setAdding(null)
                   if (!k) return
                   const p = rec.path
-                  void commit((c) => writeCell(c, p, k, v), t('加了「{col}」', { col: k }))
+                  void commit((c) => writeCell(c, p, k, v), t('已添加「{col}」', { col: k }))
                 }}
               />
             ) : (
               <button className="rec-add" onClick={() => setAdding({ name: '' })}>
                 <Codicon name="add" size={12} />
-                {t('加一个属性')}
+                {t('添加属性')}
               </button>
             ))}
           <hr className="rec-hr" />
@@ -622,8 +622,8 @@ function OptionsPop(p: { ctx: BaseCtx; col: ColumnInfo; at: HTMLElement; cur: st
           className="rec-q"
           autoFocus
           value={q}
-          placeholder={t('找一个，或者打一个新的')}
-          aria-label={t('找一个，或者打一个新的')}
+          placeholder={t('搜索或输入新的')}
+          aria-label={t('搜索或输入新的')}
           onChange={(e) => setQ(e.currentTarget.value)}
           onKeyDown={(e) => {
             e.stopPropagation()
@@ -695,7 +695,7 @@ function AddProp(p: { taken: string[]; onDone(name: string | null, value: string
       <span className="v ed">
         <input ref={val} value={v} placeholder={t('值')} aria-label={t('值')} onChange={(e) => setV(e.currentTarget.value)} onKeyDown={(e) => keys(e, true)} />
       </span>
-      {bad && <span className="rec-err">{t('已经有一列叫「{name}」了', { name: k.trim() })}</span>}
+      {bad && <span className="rec-err">{t('已存在名为「{name}」的列', { name: k.trim() })}</span>}
     </div>
   )
 }

@@ -62,7 +62,7 @@ export function toggleTranslate(page: WebPage | null) {
   if (page && videoPageToggle?.(page.wcId)) return h.show()
   if (!page?.url) {
     h.show()
-    h.notice('先在右栏打开一个网页，再开双语翻译')
+    h.notice('请先在右栏打开网页，再开启双语翻译')
     return
   }
   h.show()
@@ -118,7 +118,7 @@ export function FailBox(props: {
   const [how, setHow] = useState(false)
   const now = useNow(!!props.retryAt)
   const s = settingsNow()
-  const title = (failed ? `${failed}段没翻成：` : '') + errorTitle(e) + (props.retryAt && e.code === 'rate-limit' ? `，${Math.max(0, Math.ceil((props.retryAt - now) / 1000))}秒后再试` : '')
+  const title = (failed ? `${failed} 段没翻成：` : '') + errorTitle(e) + (props.retryAt && e.code === 'rate-limit' ? `，${Math.max(0, Math.ceil((props.retryAt - now) / 1000))} 秒后再试` : '')
   const next = nextUsable(engines?.list, e.engine)
   const cli = e.engine && engineMeta(e.engine).kind === 'cli' ? (e.engine as keyof typeof HOW_LOGIN) : null
   const api = e.engine === 'deepseek' || e.engine === 'zhipu' ? e.engine : null
@@ -130,13 +130,13 @@ export function FailBox(props: {
     void setPluginSettings(ID, { engineMode: 'pick', pick: id }).then(retryAll, (err) => props.onNotice(errText(err)))
   }
   const useAuto = () => void setPluginSettings(ID, { engineMode: 'auto' }).then(retryAll, (err) => props.onNotice(errText(err)))
-  const copy = (t: string, what: string) => void navigator.clipboard.writeText(t).then(() => props.onNotice(`${what}复制好了`))
+  const copy = (t: string, what: string) => void navigator.clipboard.writeText(t).then(() => props.onNotice(`已拷贝${what}`))
 
   const why =
     e.code === 'none'
-      ? `${e.raw.replace(/。?$/, '。')}装好一个命令行并登录，或者填一个API Key。`
+      ? `${e.raw.replace(/。?$/, '。')}安装一个命令行并登录，或填写 API Key。`
       : s.engineMode === 'pick' && e.engine
-        ? `设置里指定了只用${nameOf(e.engine)}。`
+        ? `设置里指定了只用 ${nameOf(e.engine)}。`
         : e.code === 'bad-output'
           ? '已经自动重问过一次。'
           : e.code === 'rate-limit'
@@ -161,13 +161,13 @@ export function FailBox(props: {
       acts.push(btn('去设置', () => (props.onDone?.(), openTranslateSettings()), 'btn btn-sm btn-primary'))
       acts.push(
         <span key="fast" className="tr-fast">
-          最快：填一个DeepSeek Key
+          最快：填写 DeepSeek Key
         </span>,
       )
       break
     case 'not-installed':
-      if (cli) acts.push(btn(how ? '收起' : '怎么装', () => setHow(!how)))
-      acts.push(btn('改用自动换家', useAuto))
+      if (cli) acts.push(btn(how ? '收起' : '安装方法', () => setHow(!how)))
+      acts.push(btn('改用自动切换', useAuto))
       break
     case 'not-logged-in':
       if (cli) acts.push(btn(how ? '收起' : '怎么登录', () => setHow(!how)))
@@ -178,7 +178,7 @@ export function FailBox(props: {
       break
     case 'bad-key':
     case 'no-key':
-      acts.push(btn(e.code === 'no-key' ? '填Key' : '换Key', () => (props.onDone?.(), openTranslateSettings(e.engine))))
+      acts.push(btn(e.code === 'no-key' ? '填写 Key' : '更换 Key', () => (props.onDone?.(), openTranslateSettings(e.engine))))
       break
     case 'no-balance':
       if (api) acts.push(btn('去充值 ↗', () => (props.onDone?.(), webHost()?.open(API_PAGES[api].billing, true))))

@@ -77,7 +77,7 @@ for (const frame of ['b', 'a'] as const)
       await expect(webTabs(page)).toHaveText(['第 1 页 - 雷克雅未克'])
       await expect(full).toHaveAccessibleName('占满：网页')
       // 网页收起：这颗跟着没了
-      await titleBar(page).getByRole('button', { name: '收起右栏' }).click()
+      await titleBar(page).getByRole('button', { name: '隐藏右栏' }).click()
       await expect(full).toHaveCount(0)
     } finally {
       await run.close()

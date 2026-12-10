@@ -1,6 +1,6 @@
 // 配对笔记每一节带上框的那块（task-yp8l7）：每条问法真鼠标走一遍，读盘核笔记那一节——
-// 拖框问（工具条「讲解一下」「翻译 + 讲一讲」、自己加的那颗、输入框回车、接着问）：那一节第一问上面一张「我框的」图；⌘↵ 整页问是「整页」图；
-// 选字问（「翻译 + 讲一讲」、自己加的那颗）：原文写成第一问上面的引用块，不截图。
+// 拖框问（工具条「讲解一下」、「翻译」小卡上的「问 AI」、自己加的那颗、输入框回车、接着问）：那一节第一问上面一张「我框的」图；⌘↵ 整页问是「整页」图；
+// 选字问（「翻译」小卡上的「问 AI」、自己加的那颗）：原文写成第一问上面的引用块，不截图。
 // 文档看法、白板看法、右栏笔记里都显示这张图，点图回 PDF 那一页、框闪一下。一律无头、假 AI。
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { existsSync, readFileSync } from 'node:fs'
@@ -44,7 +44,7 @@ async function openPdf(page: Page) {
   await expect(tabOn(page)).toHaveText('第3讲.pdf')
   await expect(pdfPage(page, 1).locator('canvas[data-ready="1"]')).toBeAttached({ timeout: 15_000 })
   await page.keyboard.press('Meta+j')
-  await expect(ai(page).getByTestId('reading-sees')).toContainText('读过全文5页')
+  await expect(ai(page).getByTestId('reading-sees')).toContainText('全文 · 5 页')
 }
 /** 开配对笔记：左栏「最近」里配对笔记并进 PDF 那一行，点那一行右边的「笔记」小字（同 paste-img-locate）；开在文档看法 */
 async function openPairNote(page: Page) {
@@ -87,7 +87,8 @@ async function noted(page: Page, n: number) {
 function cropAbove(section: string, cap: '我框的' | '整页', file: string, q: string, page: number) {
   const first = /^### (.+)$/m.exec(section)
   expect(first?.[1], section).toBe(q)
-  const m = new RegExp(`\\n### ${esc(q)}\\n\\n!\\[${cap}\\|(\\d+)\\]\\(\\.\\./\\.\\./附件/第3讲/${esc(file)}\\)\\n\\n—— \\[第 ${page} 页\\]\\(第3讲\\.pdf#page=${page}[^)]*\\)\\n\\n> \\[!ai\\] AI 回答 · `).exec(section)
+  // 译文小卡上「问 AI」的那一问：小标题下面先是译文（task-7g4l8），再是图
+  const m = new RegExp(`\\n### ${esc(q)}\\n\\n(?:译文：\\n[^\\n]+\\n\\n)?!\\[${cap}\\|(\\d+)\\]\\(\\.\\./\\.\\./附件/第3讲/${esc(file)}\\)\\n\\n—— \\[第 ${page} 页\\]\\(第3讲\\.pdf#page=${page}[^)]*\\)\\n\\n> \\[!ai\\] AI 回答 · `).exec(section)
   expect(m, section).not.toBeNull()
   return Number(m![1])
 }
@@ -105,16 +106,18 @@ test('拖框问：工具条两颗、自己加的那颗、输入框回车、接�
     await openPdf(page)
     let n = 0
     await drawBox(page, 2, [0.11, 0.085], [0.42, 0.135])
-    await cap(page).getByRole('button', { name: '讲解一下' }).click()
+    await cap(page).getByRole('button', { name: /^讲解/ }).click()
     await noted(page, ++n)
     const w2 = cropAbove(sectionOf(vault, '第3讲-p2-1'), '我框的', 'p2-1.png', '给我讲解一下', 2)
     expect(Math.abs(w2 - 612 * 0.31)).toBeLessThanOrEqual(2)
     expect(existsSync(join(vault, '附件/第3讲/p2-1.png'))).toBe(true)
 
+    // 翻译（task-7g4l8）：框下面弹译文小卡，不问 AI；卡上点「问 AI」才问，这一问照样带着框的图
     await drawBox(page, 3, [0.11, 0.085], [0.6, 0.2])
-    await cap(page).getByRole('button', { name: '翻译 + 讲一讲' }).click()
+    await cap(page).getByRole('button', { name: '翻译', exact: true }).click()
+    await page.getByRole('dialog', { name: '译文' }).getByRole('button', { name: '问 AI' }).click()
     await noted(page, ++n)
-    cropAbove(sectionOf(vault, '第3讲-p3-1'), '我框的', 'p3-1.png', '先把这块翻译成中文，再讲一讲', 3)
+    cropAbove(sectionOf(vault, '第3讲-p3-1'), '我框的', 'p3-1.png', '讲一讲这段', 3)
 
     await drawBox(page, 4, [0.11, 0.085], [0.6, 0.2])
     await cap(page).getByRole('button', { name: MINE }).click()
@@ -183,18 +186,20 @@ test('拖框问：工具条两颗、自己加的那颗、输入框回车、接�
   }
 })
 
-test('选字问：工具条「翻译 + 讲一讲」、自己加的那颗，原文写成第一问上面的引用块、不截图；右栏笔记里是一段原文，点了回 PDF', async () => {
+test('选字问：工具栏「翻译」小卡上的「问 AI」、自己加的那颗，原文写成第一问上面的引用块、不截图；右栏笔记里是一段原文，点了回 PDF', async () => {
   test.setTimeout(120_000)
   const run = await launch({ [PDF]: LECTURE, [CMDS]: cmds }, { CN_AI_FAKE: '1', CN_FAKE_NOTE_MS: '50' })
   const { page, vault } = run
   try {
     await openPdf(page)
     const said1 = await selectLine(page, 1, 1)
-    await cap(page).getByRole('button', { name: '翻译 + 讲一讲' }).click()
+    await cap(page).getByRole('button', { name: '翻译', exact: true }).click()
+    await page.getByRole('dialog', { name: '译文' }).getByRole('button', { name: '问 AI' }).click()
     await noted(page, 1)
     const s1 = sectionOf(vault, '第3讲-p1-1')
     // 新写法：问的原话做小标题，下面是选的那段原文（引用块）和回到 PDF 那一页的来源行，再是 AI 回答块
-    const q1 = /\n### 先把这块翻译成中文，再讲一讲\n\n> ([^\n]+)\n> —— \[第 1 页\]\(第3讲\.pdf#page=1[^)]*\)\n\n> \[!ai\] AI 回答 · /.exec(s1)?.[1] ?? ''
+    // 「问 AI」那一问：头一行「讲一讲这段」做小标题，下面是译文，再是原文
+    const q1 = /\n### 讲一讲这段\n\n译文：\n译文：[^\n]+\n\n> ([^\n]+)\n> —— \[第 1 页\]\(第3讲\.pdf#page=1[^)]*\)\n\n> \[!ai\] AI 回答 · /.exec(s1)?.[1] ?? ''
     // 原文是鼠标选中的那段（选到这一行最后一个字前面）
     expect(q1.length).toBeGreaterThan(20)
     expect(said1.startsWith(q1)).toBe(true)

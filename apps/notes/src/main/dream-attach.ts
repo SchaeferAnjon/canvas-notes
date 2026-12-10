@@ -45,15 +45,15 @@ export async function oldImagesOnBranch(
   }
   await git.git(wt, ['add', '--', ...plan.edits.map((e) => e.note)])
   const links = plan.edits.reduce((n, e) => n + e.links.length, 0)
-  const c = await commit(`梦游：把 ${plan.moves.length} 张老图挪进各篇自己的附件文件夹，改 ${plan.edits.length} 篇里 ${links} 处链接`, ok)
+  const c = await commit(`梦游：把 ${plan.moves.length} 张旧图片移到各篇自己的附件文件夹，修改 ${plan.edits.length} 篇里 ${links} 处链接`, ok)
   const shared = plan.kept.filter((k) => k.why === 'shared').length
   return {
-    title: `把${plan.moves.length}张老图挪进各篇自己的附件文件夹`,
-    sub: `改${plan.edits.length}篇里的链接`,
-    why: `这${plan.moves.length}张是按篇分文件夹以前存的，平铺在「附件/」根目录。挪进各篇自己的文件夹，以后删笔记、改名时图跟着走。图不改名，笔记里只改指向它们的链接${shared ? `；${shared}张几篇共用的留在原处` : ''}`,
+    title: `把 ${plan.moves.length} 张旧图片移到各篇自己的附件文件夹`,
+    sub: `修改 ${plan.edits.length} 篇里的链接`,
+    why: `这 ${plan.moves.length} 张是按篇分文件夹之前保存的，平铺在「附件/」根目录。移到各篇自己的文件夹后，删除或重命名笔记时图片随之移动。图片不重命名，笔记中只更新指向它们的链接${shared ? `；${shared} 张几篇共用的留在原处` : ''}`,
     commit: c,
     files: [...ok],
-    changes: plan.edits.map((e) => ({ path: e.note, text: `改了 ${e.links.length} 处图片链接` })),
+    changes: plan.edits.map((e) => ({ path: e.note, text: `已修改 ${e.links.length} 处图片链接` })),
     oldImages: {
       moves: plan.moves,
       kept: plan.kept,

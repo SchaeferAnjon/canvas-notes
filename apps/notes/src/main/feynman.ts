@@ -35,7 +35,7 @@ export function setupFeynman(d: { vault(): Vault | null; win(): BrowserWindow | 
   const running = new Map<number, AbortController>()
   const needVault = () => {
     const v = d.vault()
-    if (!v) throw new Error('还没有打开库')
+    if (!v) throw new Error('未打开库')
     return v
   }
 

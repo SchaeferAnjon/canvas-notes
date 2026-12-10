@@ -60,11 +60,11 @@ test('「在哪」标注图', async () => {
       await expect(chat.getByTestId('ai-msg').last().getByTestId('ai-change')).toBeVisible({ timeout: 15_000 })
     }
     const a = await shot(run, [{ css: '[data-testid="cmd-saverow"]', n: 1 }])
-    await chat.getByRole('button', { name: '存成命令' }).click()
-    const dlg = page.getByRole('dialog', { name: '存成命令' })
+    await chat.getByRole('button', { name: '存储为命令' }).click()
+    const dlg = page.getByRole('dialog', { name: '存储为命令' })
     await expect(dlg).toBeVisible()
     await page.waitForTimeout(800)
-    const b = await shot(run, [{ css: '[role="dialog"][aria-label="存成命令"]', n: 2 }])
+    const b = await shot(run, [{ css: '[role="dialog"][aria-label="存储为命令"]', n: 2 }])
     await page.keyboard.press('Meta+Enter')
     await expect(dlg).toHaveCount(0)
     await open('第2讲 预备知识')
@@ -79,7 +79,7 @@ test('「在哪」标注图', async () => {
       { css: '[data-testid="ai-msg"]:last-child .acts', n: 5 },
     ])
     // 拼成 2×2，编号框照 DOM 量的位置画
-    const notes = ['① 好几轮把一篇改成想要的样子以后，对话最后一行「存成命令」', '② 那张表：左边改前改后对照，右边看出的规矩和怎么用，底下存之前看清它会改什么', '③ 另一篇里打 /：我的命令在最上面，下面这一篇、整个库，列全、定死高度能滚', '④ 跑了以后先给你看：中间对比标签底下「收下 · 不要」', '⑤ 回答里也能收下、不要；收下才写进去，一次提交，回答下面能撤回']
+    const notes = ['① 好几轮把一篇改成想要的样子以后，对话最后一行「存储为命令」', '② 那张表：左边改前改后对照，右边推断的规则和怎么用，底下保存前确认它会修改的内容', '③ 另一篇里打 /：我的命令在最上面，下面这一篇、整个库，列全、定死高度能滚', '④ 跑了以后先预览：中间对比标签底下「收下 · 不要」', '⑤ 回答里也能收下、不要；收下才写进去，一次提交，回答下面可撤销']
     const cell = (s: { png: Buffer; boxes: Box[] }) =>
       `<div class="c"><img src="data:image/png;base64,${s.png.toString('base64')}">${s.boxes.map((x) => `<div class="b" style="left:${x.x - 4}px;top:${x.y - 4}px;width:${x.w + 8}px;height:${x.h + 8}px"><span>${'①②③④⑤'[x.n - 1]}</span></div>`).join('')}</div>`
     const bw = await chromium.launch(CHROMIUM)

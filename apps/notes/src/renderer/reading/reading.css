@@ -423,7 +423,6 @@
   min-width: 0;
   overflow: hidden;
 }
-.reading-ai .sees .chip .ok,
 .reading-ai .am .read .ok {
   color: var(--green);
 }

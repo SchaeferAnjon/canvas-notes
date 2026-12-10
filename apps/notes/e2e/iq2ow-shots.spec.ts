@@ -35,7 +35,7 @@ test.describe('交付图', () => {
     ['a', 'light', 'sky'],
     ['a', 'dark', 'petrol'],
   ] as const) {
-    test(`${frame.toUpperCase()} ${tone}：平常、点开最近删掉的、矮窗口`, async () => {
+    test(`${frame.toUpperCase()} ${tone}：平常、点开最近删除、矮窗口`, async () => {
       test.setTimeout(120_000)
       const run = await launch(TRASH_VAULT, {}, look(frame, skin))
       const { page, app } = run
@@ -52,7 +52,7 @@ test.describe('交付图', () => {
         const tree = page.getByRole('tree', { name: '全部文件' })
         await expect(tree).toBeVisible()
         // 改前：文件树最底下那一行，滚到看得见
-        const row = tree.getByRole('button', { name: /^最近删掉的/ })
+        const row = tree.getByRole('button', { name: /^最近删除/ })
         if (await row.count()) await row.scrollIntoViewIfNeeded()
         await shot(`${frame}-${tone}-1-files`)
         const cell = bar(page).getByTestId('ab-trash')
@@ -60,7 +60,7 @@ test.describe('交付图', () => {
         else await row.click()
         const item = page.getByRole('listitem').filter({ hasText: '旧的读书计划' }).first()
         await item.click()
-        await expect(page.getByRole('region', { name: '删掉前的样子' })).toContainText('巴菲特传')
+        await expect(page.getByRole('region', { name: '删除前的内容' })).toContainText('巴菲特传')
         await shot(`${frame}-${tone}-2-trash`)
         // 指着一行：「看一看」「放回」
         await page.getByRole('listitem').filter({ hasText: '随手记' }).first().hover()

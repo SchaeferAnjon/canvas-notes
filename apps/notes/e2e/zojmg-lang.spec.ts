@@ -116,7 +116,7 @@ test('CN_LANG=en 开局就是英文：菜单栏、菜单栏图标的菜单、设
   }
 })
 
-test('真点设置切语言：中文 → English（提示条带撤回）→ 撤回 → English → 简体中文；菜单栏跟着换，正在打的字不丢', async () => {
+test('真点设置切语言：中文 → English（提示条带撤销）→ 撤销 → English → 简体中文；菜单栏跟着换，正在打的字不丢', async () => {
   const run = await launch({ '随手记.md': '# 随手记\n\n一段字。\n' }, { CN_LANG_SWITCH: '1' })
   const { page, app, userData, vault } = run
   try {
@@ -158,7 +158,7 @@ test('真点设置切语言：中文 → English（提示条带撤回）→ 撤�
     await expect(dlg(page)).toHaveAttribute('aria-label', 'Settings')
     await sel.selectOption('zh')
     await expect(dlg(page)).toHaveAttribute('aria-label', '设置')
-    await expect(toast(page)).toContainText('已存 · 界面换成简体中文；系统自带的几处（编辑菜单、文件对话框）重开后换')
+    await expect(toast(page)).toContainText('已保存 · 界面换成简体中文；系统自带的几处（编辑菜单、文件对话框）重开后换')
     expect(settingsJson(userData).lang).toBe('zh')
 
     // 关上设置：那篇还开着，刚才打的字还在，存得进文件

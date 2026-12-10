@@ -30,14 +30,14 @@ const COURSE = {
   '生活/日记.md': '# 日记\n',
 }
 
-test('CN-1、CN-3：课程列表右键有菜单；有文件的课程改名，链接跟着改、点得开；首页标题双击改名；生活、写作不改名；删课程先确认', async () => {
+test('CN-1、CN-3：课程列表右键有菜单；有文件的课程改名，链接跟着改、点得开；首页标题双击重命名；生活、写作不改名；删课程先确认', async () => {
   const run = await launch(COURSE)
   const { page, vault } = run
   try {
     await armMenus(run)
     await leftView(page, '课程')
     await sideRow(page, 'ecp').click({ button: 'right' })
-    expect(menuLabels(await openedMenu(run))).toEqual(['新建笔记', '新建白板', '新建文件夹', '打开首页', '在新标签打开首页', '钉到最上面', '放到左边', '换图标和颜色…', '重命名…', '移到…', '在访达中显示', '拷贝路径', '移到废纸篓'])
+    expect(menuLabels(await openedMenu(run))).toEqual(['新建笔记', '新建白板', '新建文件夹', '打开首页', '在新标签页中打开首页', '置顶', '添加到图标栏', '更改图标和颜色…', '重命名…', '移到…', '在访达中显示', '拷贝路径', '移到废纸篓'])
     await pickMenu(run, '在访达中显示')
     await expect.poll(() => screen(run)).toContain(`在访达中显示 ${join(vault, '课程/ecp')}`)
 
@@ -51,9 +51,9 @@ test('CN-1、CN-3：课程列表右键有菜单；有文件的课程改名，链
     await expect.poll(() => existsSync(join(vault, '课程/ECP 经济学/Lecture05.pdf'))).toBe(true)
     expect(existsSync(join(vault, '课程/ecp'))).toBe(false)
     await expect(sideRow(page, 'ECP 经济学')).toBeVisible()
-    await expect(page.getByTestId('toast')).toContainText('链接一起改好了')
+    await expect(page.getByTestId('toast')).toContainText('库中指向它的链接已更新')
     expect(readFileSync(join(vault, '复习.md'), 'utf8')).toBe('# 复习\n\n[[课程/ECP 经济学/Lecture05 笔记]] · [讲义](课程/ECP%20经济学/Lecture05.pdf#page=2)\n')
-    expect(lastCommit(vault)).toBe('文件夹改名：课程/ecp → 课程/ECP 经济学')
+    expect(lastCommit(vault)).toBe('文件夹重命名：课程/ecp → 课程/ECP 经济学')
     expect(gitStatus(vault)).toBe('')
 
     // 改完以后从复习里 ⌘ 点带路径的双链，打得开
@@ -90,10 +90,10 @@ test('CN-1、CN-3：课程列表右键有菜单；有文件的课程改名，链
     await item(page, '写作').click()
     await expect(tabOn(page)).toHaveText('写作')
     await pane(page).locator('h2', { hasText: '写作' }).dblclick()
-    await expect(page.getByTestId('toast')).toContainText('「写作」是软件自带的分类，不改名')
+    await expect(page.getByTestId('toast')).toContainText('「写作」是内置分类，无法重命名')
     await expect(page.getByRole('textbox', { name: '文件夹名字' })).toHaveCount(0)
     await item(page, '写作').click({ button: 'right' })
-    expect(menuLabels(await openedMenu(run))).toEqual(['新建笔记', '新建白板', '新建文件夹', '打开首页', '在新标签打开首页', '钉到最上面', '从左边拿下', '换图标和颜色…', '在访达中显示', '拷贝路径'])
+    expect(menuLabels(await openedMenu(run))).toEqual(['新建笔记', '新建白板', '新建文件夹', '打开首页', '在新标签页中打开首页', '置顶', '从图标栏移除', '更改图标和颜色…', '在访达中显示', '拷贝路径'])
     await pickMenu(run, '打开首页')
     await leftView(page, '课程')
 
@@ -105,7 +105,7 @@ test('CN-1、CN-3：课程列表右键有菜单；有文件的课程改名，链
     expect(existsSync(join(vault, "课程/e'c'p"))).toBe(false)
     expect(readdirSync(run.trash)).toHaveLength(1)
     expect(lastCommit(vault)).toBe("移到废纸篓：课程/e'c'p（1 个文件）")
-    await expect(page.getByTestId('toast')).toContainText('历史里能撤回')
+    await expect(page.getByTestId('toast')).toContainText('可在历史中撤销')
   } finally {
     await run.close()
   }
@@ -162,14 +162,14 @@ test('CN-5：文件树工具栏六个按钮；在选中的文件夹里新建文�
 
     // 文件夹右键：固定的没有重命名、删除；别的有，还能原地新建文件夹；「课程」多一项「新建一门课」（task-xy89o，同 ⌘K「新建一门课」）
     await item(page, '课程').click({ button: 'right' })
-    expect(menuLabels(await openedMenu(run))).toEqual(['新建笔记', '新建白板', '新建一门课', '新建文件夹', '打开首页', '在新标签打开首页', '钉到最上面', '从左边拿下', '换图标和颜色…', '在访达中显示', '拷贝路径'])
+    expect(menuLabels(await openedMenu(run))).toEqual(['新建笔记', '新建白板', '新建课程', '新建文件夹', '打开首页', '在新标签页中打开首页', '置顶', '从图标栏移除', '更改图标和颜色…', '在访达中显示', '拷贝路径'])
     await pickMenu(run, '新建文件夹')
     await tree(page).getByRole('textbox', { name: '新文件夹的名字' }).fill('数学')
     await tree(page).getByRole('textbox', { name: '新文件夹的名字' }).press('Enter')
     await expect.poll(() => existsSync(join(vault, '课程/数学/.gitkeep'))).toBe(true)
     await tree(page).getByRole('button', { name: '展开 写作' }).click()
     await item(page, '旅行').click({ button: 'right' })
-    expect(menuLabels(await openedMenu(run))).toEqual(['新建笔记', '新建白板', '新建文件夹', '打开首页', '在新标签打开首页', '钉到最上面', '放到左边', '换图标和颜色…', '重命名…', '移到…', '在访达中显示', '拷贝路径', '移到废纸篓'])
+    expect(menuLabels(await openedMenu(run))).toEqual(['新建笔记', '新建白板', '新建文件夹', '打开首页', '在新标签页中打开首页', '置顶', '添加到图标栏', '更改图标和颜色…', '重命名…', '移到…', '在访达中显示', '拷贝路径', '移到废纸篓'])
     await pickMenu(run, '重命名…')
     await tree(page).getByRole('textbox', { name: '新名字' }).fill('冰岛')
     await tree(page).getByRole('textbox', { name: '新名字' }).press('Enter')
@@ -262,7 +262,7 @@ test('CN-12：新建笔记写标题、回车，文件名和标签跟着变；同
     await page.keyboard.type('冰岛')
     await page.keyboard.press('ArrowDown')
     await expect(tabOn(page)).toHaveText('冰岛 2')
-    await expect(page.getByTestId('toast')).toContainText('已经有一篇叫「冰岛」了，这篇存成「冰岛 2」')
+    await expect(page.getByTestId('toast')).toContainText('已经有一篇叫「冰岛」了，这篇已保存为「冰岛 2」')
     expect(readFileSync(join(vault, '收件箱/冰岛.md'), 'utf8')).toBe('# 冰岛\n')
 
     // 拼字中途（输入法还没上屏）点到别处不改名，上屏后离开才改
@@ -347,7 +347,7 @@ test('CN-50 和图标栏：底栏库名只显示（悬停看路径、点了没�
   }
 })
 
-test('CN-8：目录树里白板是它自己的颜色方块、课程是 folder-library、PDF 和 HTML 名字后面有小标', async () => {
+test('CN-8：目录树里白板是单独设置颜色方块、课程是 folder-library、PDF 和 HTML 名字后面有小标', async () => {
   const run = await launch({
     '冰岛十天环岛.md': ICELAND,
     '课程/ecp/Lecture05.pdf': '%PDF-1.4\n',
@@ -451,7 +451,7 @@ test('CN-11：新建笔记默认进收件箱；目录树里点过文件夹、开
     // 这篇本来就在的「收件箱」灰着列出来（task-5yp97「藏之后」图）
     expect(menuLabels(moveTo)).toEqual(['测试库', '收件箱', '课程', '阅读', '剪藏', '周记', '写作', '项目', '生活'])
     expect(moveTo.find((i) => i.label === '收件箱')!.enabled).toBe(false)
-    expect(menuLabels(moveTo.find((i) => i.label === '课程')!.submenu!)).toEqual(['放进「课程」', 'ecp'])
+    expect(menuLabels(moveTo.find((i) => i.label === '课程')!.submenu!)).toEqual(['移到「课程」', 'ecp'])
     await pickMenu(run, '写作')
     await expect.poll(() => existsSync(join(vault, '写作/未命名.md'))).toBe(true)
     expect(existsSync(join(vault, '收件箱/未命名.md'))).toBe(false)

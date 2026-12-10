@@ -286,6 +286,7 @@ export function decide(m: FeynmanMeta, req: { cmd?: TurnReq['cmd']; entries: rea
 
 /** 聊到底的 AI 学生（教学审核给的，照「少给限制」写短）；轮数和顺序不写这里，由 longPrompt 的状态行每次告诉它 */
 export function longSystem(topic: string): string {
+  // ui-text-keep：写给 AI 的提示词，不在界面上
   return `你是没学过「${topic}」的同学，正在听对面的人讲，想真弄懂。要点单子他只看得到名字；答案和常见误解只有你知道，答案只在说穿时用。
 
 他多半用语音听写：没标点、同音字、口头禅、改口、中英混说都正常，按最通的意思听，不提。只有意思可能正好相反（加还是减）时，先问一句确认（act 用 confirm）。
@@ -299,6 +300,7 @@ const named = (m: FeynmanMeta, id?: string) => {
 }
 const hide = (p?: Point, what = '问题') => (p?.words?.length ? `；${what}里不出现：${p.words.join('、')}` : '')
 
+// ui-text-keep-start：以下到 longPrompt 结束都是写给 AI 的提示词
 /** 这一步怎么问（状态行里的那半句） */
 export function stepLine(m: FeynmanMeta, q: QItem, reveal?: { point: string }): string {
   const p = q.point ? m.points.find((x) => x.id === q.point) : undefined
@@ -348,6 +350,7 @@ export function queueLine(m: FeynmanMeta): string {
   return `${stepLine(m, top)}（要是你这次判出哪条核心说反了或还没讲清，先照排法问那条。）`
 }
 
+// ui-text-keep：写给 AI 的提示词，不在界面上
 export const QUEUE_RULE = '清单的排法（先按你这次判的 wrong / weak / touched 重排）：他说反了的（拿挂在那条上的常见误解，用外行的口气当成你自己的理解问「那……对吧？」）→ 碰到了、关键那层没说出来的（问那层关系）→ 还没碰的（外行的问法，问题里不带答案）；他自己讲清了的不问。'
 
 /**
@@ -366,7 +369,7 @@ export function longPrompt(m: FeynmanMeta, entries: readonly Lite[], req: Pick<T
   const lines: string[] = [QUEUE_RULE]
   if (req.cmd === 'reveal' || req.cmd === 'skip' || req.cmd === 'deep' || !prev || !answered) {
     const d = decide(m, { entries, ...(req.cmd ? { cmd: req.cmd } : {}) }, base)
-    const why = req.cmd === 'reveal' ? '他点了「说穿吧」。' : req.cmd === 'skip' ? '他点了「先跳过」这一条。' : req.cmd === 'deep' ? '他选了「接着往深里聊」。' : ''
+    const why = req.cmd === 'reveal' ? '他点了「说穿」。' : req.cmd === 'skip' ? '他点了「先跳过」这一条。' : req.cmd === 'deep' ? '他选了「接着往深里聊」。' : ''
     lines.push(`${why}last 写 none。${way(d)}`)
   } else {
     const r = (last: Reading['last']) => decide(m, { entries }, { ...base, last })
@@ -392,6 +395,7 @@ ${lines.join('\n')}
 touched 写到现在为止他讲到了的核心编号（只算他自己说的）；weak 写到现在为止讲到了、关键那层关系还没说出来的核心（前面写过、他后来没补上的照写）；wrong 写他说反了、还没改过来的核心。
 只回 JSON：{"last":"right|miss|pick|none","act":"ask|confirm|answer|redirect|offer","point":"这一问盯的核心编号","quote":"引的他的原话","say":"你这一句","reveal":"说穿的那一句（不说穿就不写）","touched":["c1"],"weak":[],"wrong":[]}`
 }
+// ui-text-keep-end
 
 /** 软件说定了、AI 第一次没照着问：只给这一条再问一次 */
 function retryPrompt(m: FeynmanMeta, entries: readonly Lite[], d: Decision, leak?: string[]): string {
@@ -458,6 +462,7 @@ export const leaks = (say: string, p: Point | undefined): string[] => (p?.words 
 const zh = (entries: readonly Lite[]) => /[㐀-鿿]/.test(entries.filter((e) => e.kind === 'me').map((e) => e.text).join(''))
 
 /** 问你收尾还是接着往深里聊（只说问的人自己的事，不说「都听明白了」） */
+// ui-text-keep：费曼里 AI 扮的学生说的话（对话原文，写进笔记），不是界面上的提示
 export const offerLine = (isZh: boolean) => (isZh ? '我想问的都问完了。收个尾看判定，还是接着往深里聊？' : "That's all I wanted to ask. Wrap up and see the verdict, or keep going deeper?")
 
 /** 说穿那一句：AI 没写就照答案和出处补 */
@@ -628,7 +633,7 @@ export function longStats(meta: FeynmanMeta): { asks: number; hints: number; sec
 /** 「聊了14分钟 · 问了9次 · 提示1次」：0 的项不写，分钟取整，不到 1 分钟写「不到1分钟」 */
 export function longLine(meta: FeynmanMeta): string {
   const s = longStats(meta)
-  return [s.secs > 0 ? (s.secs < 60 ? '聊了不到1分钟' : `聊了${Math.round(s.secs / 60)}分钟`) : '', s.asks ? `问了${s.asks}次` : '', s.hints ? `提示${s.hints}次` : ''].filter(Boolean).join(' · ')
+  return [s.secs > 0 ? (s.secs < 60 ? '聊了不到1分钟' : `聊了${Math.round(s.secs / 60)}分钟`) : '', s.asks ? `问了${s.asks}次` : '', s.hints ? `提示${s.hints}次` : ''].filter(Boolean).join(' · ') // ui-text-keep：写进笔记判定块的长谈记录，旧笔记照这个认
 }
 
 /** 收尾时还有几条核心没聊到（从头到尾没提过、也没问到） */

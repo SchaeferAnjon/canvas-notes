@@ -26,7 +26,7 @@ async function openPdf(page: Page) {
   await expect(tabOn(page)).toHaveText('第3讲 线性映射.pdf')
   await expect(pdfPage(page, 1).locator('canvas[data-ready="1"]')).toBeAttached({ timeout: 15_000 })
   await openAi(page)
-  await expect(ai(page).getByTestId('reading-sees')).toContainText('读过全文5页')
+  await expect(ai(page).getByTestId('reading-sees')).toContainText('全文 · 5 页')
 }
 
 async function drawBox(page: Page, n: number, a: [number, number], b: [number, number]) {
@@ -56,7 +56,7 @@ test('输入框里先打了问题再框一块：字留着、框的图挂上（�
     await box(page).fill('这里 T 指的是什么映射？')
     await drawBox(page, 2, [0.08, 0.15], [0.7, 0.3])
     await expect(ai(page).getByTestId('reading-att').locator('img')).toBeVisible()
-    await expect(ai(page).getByTestId('reading-att')).toContainText('第2页')
+    await expect(ai(page).getByTestId('reading-att')).toContainText('第 2 页')
     await expect(box(page)).toHaveValue('这里 T 指的是什么映射？')
     await expect(box(page)).toBeFocused()
     expect(await box(page).evaluate((t: HTMLTextAreaElement) => [t.selectionStart, t.selectionEnd])).toEqual([13, 13])
@@ -78,7 +78,7 @@ test('输入框里先打了问题再框一块：字留着、框的图挂上（�
   }
 })
 
-test('打了自己的问题按 ⌘↵：发的是这句（带上这一页的整页图），不是「给我讲解一下这一页」；空着按 ⌘↵ 还是问这一页', async () => {
+test('打了自己的问题按 ⌘↵：发的是这句（带上这一页的整页图），不是「给我讲解这一页」；空着按 ⌘↵ 还是问这一页', async () => {
   const run = await launch(files, { CN_AI_FAKE: '1' })
   const { page } = run
   try {
@@ -101,7 +101,7 @@ test('打了自己的问题按 ⌘↵：发的是这句（带上这一页的整�
   }
 })
 
-test('框一块连点两下「讲解一下」只发一次、笔记只记一段', async () => {
+test('框一块连点两下「讲解」只发一次、笔记只记一段', async () => {
   const run = await launch(files, { CN_AI_FAKE: '1', CN_FAKE_SAY_MS: '120' })
   const { page, vault } = run
   try {
@@ -109,7 +109,7 @@ test('框一块连点两下「讲解一下」只发一次、笔记只记一段',
     // 1. 连点两下
     await drawBox(page, 3, [0.08, 0.25], [0.6, 0.42])
     await expect(ai(page).getByTestId('reading-att').locator('img')).toBeVisible()
-    await cap(page).getByRole('button', { name: /讲解一下/ }).dblclick()
+    await cap(page).getByRole('button', { name: /^讲解/ }).dblclick()
     await answered(page, 1)
     // 记笔记、晚到的第二下都过去了也还是一问一答
     await expect(ai(page).getByTestId('reading-msg').last().getByTestId('ai-noted')).toHaveAttribute('data-state', 'done', { timeout: 15_000 })
@@ -123,7 +123,7 @@ test('框一块连点两下「讲解一下」只发一次、笔记只记一段',
   }
 })
 
-test('AI 还在答时框一块点「讲解一下」：排在后面（输入框上写着），答完自动发；排着时按 × 不要了就不发', async () => {
+test('AI 还在答时框一块点「讲解」：排在后面（输入框上写着），答完自动发；排着时按 × 不要了就不发', async () => {
   // AI 答到一半停着，等测试框好、点好再放行（以前靠答得慢，机器忙时框好之前就答完了，排不上）
   const gate = join(mkdtempSync(join(tmpdir(), 'cn-hold-')), '放行')
   const release = () => writeFileSync(gate, '')
@@ -135,10 +135,10 @@ test('AI 还在答时框一块点「讲解一下」：排在后面（输入框�
     await openPdf(page)
     // 问这一页，答的时候框另一块点「讲解一下」
     await acts(page).getByRole('button', { name: /问这一页/ }).click()
-    await expect(ai(page).getByRole('button', { name: '停下' })).toBeVisible()
+    await expect(ai(page).getByRole('button', { name: '停止' })).toBeVisible()
     await drawBox(page, 4, [0.1, 0.15], [0.6, 0.3])
     await expect(ai(page).getByTestId('reading-att').locator('img')).toBeVisible()
-    await cap(page).getByRole('button', { name: /讲解一下/ }).click()
+    await cap(page).getByRole('button', { name: /^讲解/ }).click()
     // 排上了：输入框上面一行写着，框的工具条收起，图还挂着
     await expect(ai(page).getByTestId('reading-queued')).toContainText('答完上一问自动发出：给我讲解一下')
     await shotWindow(run, 'r1-queued')
@@ -150,17 +150,17 @@ test('AI 还在答时框一块点「讲解一下」：排在后面（输入框�
     await expect(userMsgs(page).nth(0)).toHaveText('给我讲解一下这一页')
     await expect(userMsgs(page).nth(1)).toHaveText('给我讲解一下')
     await answered(page, 2)
-    await expect(ai(page).locator('.daysep').last()).toContainText('第4页')
+    await expect(ai(page).locator('.daysep').last()).toContainText('第 4 页')
     await expect(ai(page).getByTestId('reading-queued')).toHaveCount(0)
     await expect(ai(page).getByTestId('reading-att')).toHaveCount(0)
 
     // 3. 排着的时候按 × 不要这块了：答完不再发
     hold()
     await acts(page).getByRole('button', { name: /问这一页/ }).click()
-    await expect(ai(page).getByRole('button', { name: '停下' })).toBeVisible()
+    await expect(ai(page).getByRole('button', { name: '停止' })).toBeVisible()
     await drawBox(page, 2, [0.1, 0.15], [0.6, 0.3])
     await expect(ai(page).getByTestId('reading-att').locator('img')).toBeVisible()
-    await cap(page).getByRole('button', { name: /讲解一下/ }).click()
+    await cap(page).getByRole('button', { name: /^讲解/ }).click()
     await expect(ai(page).getByTestId('reading-queued')).toBeVisible()
     await ai(page).getByRole('button', { name: '不要这块了' }).click()
     await expect(ai(page).getByTestId('reading-queued')).toHaveCount(0)
@@ -192,7 +192,7 @@ test('AI 面板头上换引擎只改「AI 对话」那一行：设置 › AI 的
 
     await openAiSettings(page)
     await expect(dialog(page).getByTestId('ai-default')).toContainText('Claude Code')
-    await expect(dialog(page).locator('[data-row="fDream"]')).toContainText('跟默认Claude Code · Opus 5.5')
+    await expect(dialog(page).locator('[data-row="fDream"]')).toContainText('默认Claude Code · Opus 5.5')
     await expect(dialog(page).getByTestId('ai-pick-chat')).toContainText('Gemini')
   } finally {
     await run.close()
@@ -210,7 +210,7 @@ test('设置里改「AI 对话」：开着的读 PDF 面板和文档浮窗马上
     // 设置开着改「AI 对话」成 Claude Code · Sonnet；关掉设置，右栏头上已经换了，问一句真的是 Sonnet 答
     // 先选家，再选模型（task-m55m7）
     await dialog(page).getByTestId('ai-pick-chat').click()
-    await page.getByRole('menu', { name: 'AI对话用哪一家' }).getByRole('menuitemradio').filter({ has: page.locator('.nm', { hasText: /^Claude Code$/ }) }).click()
+    await page.getByRole('menu', { name: 'AI 对话使用的引擎' }).getByRole('menuitemradio').filter({ has: page.locator('.nm', { hasText: /^Claude Code$/ }) }).click()
     await dialog(page).getByTestId('ai-pick-chat-model').click()
     await page.getByRole('menu', { name: '模型' }).getByRole('menuitemradio').filter({ has: page.locator('.nm', { hasText: /^Sonnet$/ }) }).click()
     await expect(dialog(page).locator('[data-row="fChat"]')).toContainText('Claude CodeSonnet')
@@ -233,14 +233,14 @@ test('设置里改「AI 对话」：开着的读 PDF 面板和文档浮窗马上
     await expect(float.getByTestId('ai-engine')).toHaveText('Claude Code')
     await openAiSettings(page)
     await dialog(page).getByTestId('ai-pick-chat').click()
-    await page.getByRole('menu', { name: 'AI对话用哪一家' }).getByRole('menuitemradio').filter({ hasText: 'Codex' }).click()
+    await page.getByRole('menu', { name: 'AI 对话使用的引擎' }).getByRole('menuitemradio').filter({ hasText: 'Codex' }).click()
     await page.keyboard.press('Escape')
     await expect(float.getByTestId('ai-engine')).toHaveText('Codex')
     // 浮窗头上选回 Claude Code（默认那家）：「AI 对话」回到跟默认，梦游还是跟默认
     await float.getByTestId('ai-engine').click()
     await page.getByRole('menu', { name: 'AI 引擎' }).getByRole('menuitemradio').filter({ hasText: 'Claude Code' }).click()
     await openAiSettings(page)
-    await expect(dialog(page).locator('[data-row="fChat"]')).toContainText('跟默认Claude Code · Opus 5.5')
+    await expect(dialog(page).locator('[data-row="fChat"]')).toContainText('默认Claude Code · Opus 5.5')
     await expect(dialog(page).getByTestId('ai-default')).toContainText('Claude Code')
   } finally {
     await run.close()

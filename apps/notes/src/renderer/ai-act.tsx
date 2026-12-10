@@ -29,7 +29,7 @@ export function useActs(): number {
 }
 
 // 不翻：键，画的地方翻（ActBar 里 t(TEXT[area])）
-const TEXT: Record<AiActArea, string> = { board: 'AI 正在整理这块白板', doc: 'AI 正在改这篇', web: 'AI 正在操作这个网页' }
+const TEXT: Record<AiActArea, string> = { board: 'AI 正在整理这块白板', doc: 'AI 正在编辑此笔记', web: 'AI 正在操作这个网页' }
 
 type Box = { x: number; y: number; w: number; h: number; r: string }
 
@@ -53,12 +53,12 @@ function ActBar(props: { e: ActEntry; area: AiActArea }) {
     ? null
     : fin
       ? end!.undone
-        ? t('撤回了')
+        ? t('已撤销')
         : actDoneText(e.area, end!.tally)
       : end?.stopped
         ? actHaltText(end.tally)
         : e.stopping
-          ? t('停下了：这一步做完就停')
+          ? t('将在当前步骤完成后停止')
           : e.area === 'doc' && area === 'board'
             ? t('AI 正在改这块白板')
             : t(TEXT[area])
@@ -69,10 +69,10 @@ function ActBar(props: { e: ActEntry; area: AiActArea }) {
       {fin ? <Codicon name="check" size={12} className="ok" /> : <i className={'pulse' + (running ? ' on' : '')} />}
       {lines ? <LinesSaid l={lines} stopped={!!end?.stopped} /> : <span>{text}</span>}
       {/* 撤回：各处同一颗（无边框、discard 图标，task-eavzx） */}
-      {fin && end!.commit && !end!.undone && <UndoButton label={t('撤回')} onClick={() => undoActing(e)} />}
+      {fin && end!.commit && !end!.undone && <UndoButton label={t('撤销')} onClick={() => undoActing(e)} />}
       {!end && !e.stopping && (
         <button type="button" className="ai-stop" onClick={() => stopActing(e.turn)}>
-          {t('停下')}
+          {t('停止')}
           <kbd>esc</kbd>
         </button>
       )}
@@ -272,7 +272,7 @@ function SpotCard(props: { e: ActEntry; find(id: string): HTMLElement | null; re
   if (!box) return null
   const end = e.end
   const mode: RingMode | null = !end ? 'loop' : end.stopped ? null : end.step >= 2 ? 'fade' : 'settle'
-  const said = !end ? t('AI 在写这张卡') : end.stopped ? t('停下了：这张卡留着') : null
+  const said = !end ? t('AI 在写这张卡') : end.stopped ? t('已停止：保留此卡') : null
   return (
     <>
       {mode && (

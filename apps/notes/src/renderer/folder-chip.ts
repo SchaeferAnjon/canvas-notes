@@ -224,20 +224,20 @@ class ReadHint extends WidgetType {
     const box = document.createElement('div')
     box.className = 'cm-ra-hint'
     box.setAttribute('role', 'note')
-    box.setAttribute('aria-label', h.kind === 'pair' ? t('配成一对？') : t('存成一张书桌？'))
+    box.setAttribute('aria-label', h.kind === 'pair' ? t('配对？') : t('存储为书桌？'))
     box.dataset.part = h.kind === 'pair' ? '配对提示' : '书桌提示' // 不翻：data-part 是设计复审圈图认的名字，不显示
     const txt = document.createElement('span')
     txt.className = 't'
     const name = document.createElement('b')
     name.textContent = t('「{title}」', { title: h.title })
     // 整句一个模板，{title} 换成加粗的名字（title 不给值，原样留着好切开）
-    const say = h.kind === 'pair' ? t('网页{title}这周和这篇一起开了 {n} 次。配成一对？以后点开这篇，它跟着开到上次读到的那段。', { n: h.n }) : t('这篇和网页{title}这周一起开了 {n} 次。存成一张书桌？以后一下回到这一整套。', { n: h.n })
+    const say = h.kind === 'pair' ? t('网页{title}本周与此笔记同时打开了 {n} 次。配对？配对后打开此笔记时，该网页一同打开并定位到上次阅读的段落。', { n: h.n }) : t('此笔记与网页{title}本周同时打开了 {n} 次。存储为书桌？之后可一键恢复这一整套。', { n: h.n })
     const [before, after] = say.split('{title}')
     txt.append(before ?? '', name, after ?? '')
     const go = document.createElement('button')
     go.type = 'button'
     go.className = 'btn btn-sm ra-26'
-    go.append(codiconEl(h.kind === 'pair' ? 'link' : 'layout', 13), h.kind === 'pair' ? t('配成一对') : t('存成书桌…'))
+    go.append(codiconEl(h.kind === 'pair' ? 'link' : 'layout', 13), h.kind === 'pair' ? t('配成一对') : t('存储为书桌…'))
     go.addEventListener('mousedown', (e) => e.preventDefault())
     go.addEventListener('click', () => {
       const page = rightPage()
@@ -258,7 +258,7 @@ class ReadHint extends WidgetType {
       } else {
         hintOff(hintKey('desk', this.path))
         const k = keyFor('search')
-        app().notice(t('不再提。想存时：{where}「存成书桌…」或左栏「书桌」的 +', { where: k ?? t('搜索框') }))
+        app().notice(t('不再提示。需要保存时：{where}「存储为书桌…」或左栏「书桌」的 +', { where: k ?? t('搜索框') }))
       }
     })
     box.append(h.kind === 'pair' && rightPage() ? faviconEl(rightPage()!.url, 14) : codiconEl('layout', 15), txt, go, x)
@@ -286,7 +286,7 @@ function chips(state: EditorState, m: Omit<Meta, 'deco'>): DecorationSet {
   if (!h || h.line > state.doc.lines) return Decoration.none
   const line = state.doc.line(h.line)
   const n = countWords(text)
-  const at = m.fresh && n === 0 ? t('刚建') : m.mtime ? t('改于{when}', { when: when(m.mtime, { time: true }) }) : ''
+  const at = m.fresh && n === 0 ? t('刚建') : m.mtime ? t('修改于{when}', { when: when(m.mtime, { time: true }) }) : ''
   const rest = [at, t('{n} 字', { n: thousands(n) })].filter(Boolean)
   const out: Range<Decoration>[] = [Decoration.widget({ widget: new FolderChip(m.path, rest, sourceOf(text), m.ra?.chip ?? null), block: true, side: 1 }).range(line.to)]
   if (m.ra?.hint) out.push(Decoration.widget({ widget: new ReadHint(m.path, m.ra.hint), block: true, side: 2 }).range(line.to))

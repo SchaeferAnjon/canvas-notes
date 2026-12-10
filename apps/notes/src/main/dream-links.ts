@@ -232,7 +232,7 @@ export async function judgeLinks(o: JudgeLinksOptions): Promise<{ stats: DreamJu
   const vec = o.related
     ? await Promise.race([
         o.related(loose, K + 3).catch((e) => (o.notes.push(`向量那一路没用上：${(e as Error).message}`), null)),
-        new Promise<null>((r) => (waited = setTimeout(() => (o.notes.push('搜索索引还在建，这次找候选没用上向量那一路'), r(null)), RELATED_WAIT_MS))),
+        new Promise<null>((r) => (waited = setTimeout(() => (o.notes.push('搜索索引仍在建立，本次查找候选未使用向量检索'), r(null)), RELATED_WAIT_MS))),
       ]).finally(() => clearTimeout(waited))
     : null
   const titles = titleHits(texts, loose)
@@ -401,7 +401,7 @@ export async function judgeLinks(o: JudgeLinksOptions): Promise<{ stats: DreamJu
       state: 'pending',
       title: `${titleOf(r.p)} + ${titleOf(r.c.path)}`,
       sub: `${LEVEL_NAME[r.j.level]} · 把握 ${r.j.confidence.toFixed(2)}`,
-      why: `${sentence(humanWhy(r.j.why, r.c.path))}。不删也不改任何一篇，你来决定留哪篇`,
+      why: `${sentence(humanWhy(r.j.why, r.c.path))}。不删除也不修改任何一篇，由你决定保留哪篇`,
       by: o.by,
       judged: judged(r),
       commit: null,

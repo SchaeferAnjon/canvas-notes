@@ -74,7 +74,7 @@ export function folderSugs(folder: string, notes: readonly NoteFile[], day: stri
   const weekly = isWeekly(latest)
   const out: FolderSug[] = []
   if (sumTargets(folder, notes).length) out.push({ kind: 'sum', icon: 'notebook', text: weekly ? t('把这周的{name}总结成三句话', { name }) : t('把「{name}」总结成三句话', { name }) })
-  if (notes.some((n) => n.kind === 'inbox')) out.push({ kind: 'file', icon: 'inbox', text: t('收件箱里和{name}有关的挪进来', { name }) })
+  if (notes.some((n) => n.kind === 'inbox')) out.push({ kind: 'file', icon: 'inbox', text: t('将收件箱中与{name}相关的笔记移入', { name }) })
   const from = latest ? titleOf(latest.path) : null
   const next = from ? nextName(from, day) : null
   if (from && next && !notes.some((n) => n.path === `${folder}/${next}.md`))
@@ -144,9 +144,9 @@ export function fileInPrompt(folder: string, items: { path: string; text: string
 /** 从回答里取要挪进来的路径（只要收件箱里真有的） */
 export function parseFileIn(reply: string, inbox: readonly NoteFile[]): string[] {
   const m = /```(?:json)?\s*([\s\S]*?)```/.exec(reply) ?? /(\[[\s\S]*\])/.exec(reply)
-  if (!m) throw new Error(t('AI没给出能用的方案'))
+  if (!m) throw new Error(t('AI 未给出可用方案'))
   const raw = JSON.parse(m[1]!) as unknown
-  if (!Array.isArray(raw)) throw new Error(t('AI没给出能用的方案'))
+  if (!Array.isArray(raw)) throw new Error(t('AI 未给出可用方案'))
   const paths = new Set(inbox.map((n) => n.path))
   return [...new Set(raw.filter((x): x is string => typeof x === 'string' && paths.has(x)))]
 }

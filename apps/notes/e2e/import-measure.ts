@@ -266,13 +266,13 @@ exit $rc
 
   // 等打开库那一阵忙完（建分类、首次提交、搜索进程起来）再开始
   await page.waitForTimeout(8000)
-  const sheet = page.getByRole('dialog', { name: '导入旧笔记' })
+  const sheet = page.getByRole('dialog', { name: '导入笔记' })
   await page.keyboard.press('Meta+k')
-  await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('导入旧笔记')
-  await page.getByRole('option', { name: /导入旧笔记…/ }).click()
+  await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('导入笔记')
+  await page.getByRole('option', { name: /导入笔记…/ }).click()
   let at = Date.now()
-  await sheet.getByRole('button', { name: /^Markdown文件夹/ }).click()
-  const go = sheet.getByRole('button', { name: /^导入\d+篇$/ })
+  await sheet.getByRole('button', { name: /^Markdown 文件夹/ }).click()
+  const go = sheet.getByRole('button', { name: /^导入 \d+ 篇$/ })
   await expect(go).toBeVisible({ timeout: 10 * 60_000 })
   const scanMs = Date.now() - at
   if (o.onScan) await o.onScan(sheet, page)

@@ -26,7 +26,7 @@ export function setupVoice(d: { win(): BrowserWindow | null }) {
   let next = 1
   const fromApp = (e: IpcMainInvokeEvent | IpcMainEvent) => e.sender.id === d.win()?.webContents.id
   const appOnly = (e: IpcMainInvokeEvent) => {
-    if (!fromApp(e)) throw new Error('只有软件界面能调')
+    if (!fromApp(e)) throw new Error('只能由应用界面调用')
   }
   const watched = new WeakSet<WebContents>()
   const send = (wc: WebContents, ev: DictEvent) => {

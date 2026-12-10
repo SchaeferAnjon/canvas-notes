@@ -90,7 +90,7 @@ async function lassoInbox(page: Page): Promise<string[]> {
   await page.mouse.down()
   await page.mouse.move(t.x + 130, top.y + top.height / 2, { steps: 8 })
   await page.mouse.up()
-  await expect(page.locator('aside.side').getByRole('toolbar', { name: '选中的' }).locator('b')).toHaveText('已选3个')
+  await expect(page.locator('aside.side').getByRole('toolbar', { name: '选中的' }).locator('b')).toHaveText('已选 3 个')
   return Promise.all([0, 1, 2].map(async (i) => (await rows.nth(i).getAttribute('data-path'))!))
 }
 
@@ -100,10 +100,10 @@ test('1 文件树多选，底部浮条「问AI」（r171）：看得到「选中
   try {
     await awayFrom(page, () => openNote(page, DOC_TITLE))
     const picked = await lassoInbox(page)
-    await page.locator('aside.side').getByRole('toolbar', { name: '选中的' }).getByRole('button', { name: '问AI' }).click()
+    await page.locator('aside.side').getByRole('toolbar', { name: '选中的' }).getByRole('button', { name: '问 AI' }).click()
     // 左栏点「收件箱」时中间开的是收件箱首页：这一页是「收件箱」
     await onThisPage(page, '收件箱')
-    await expect(chat(page).getByTestId('ai-picked')).toHaveText('选中的3个')
+    await expect(chat(page).getByTestId('ai-picked')).toHaveAttribute('data-tip', '选中 · 3')
     await expect(input(page)).toBeFocused()
     const got = await send(run, '选中的这几篇讲什么')
     for (const p of picked) expect(got.prompt).toContain(p)
@@ -123,7 +123,7 @@ test('2 文件树多选，右键「问 AI」：同一条路', async () => {
     expect((await openedMenu(run)).find((i) => i.label === '问 AI')?.enabled).toBe(true)
     await pickMenu(run, '问 AI')
     await onThisPage(page, '收件箱')
-    await expect(chat(page).getByTestId('ai-picked')).toHaveText('选中的3个')
+    await expect(chat(page).getByTestId('ai-picked')).toHaveAttribute('data-tip', '选中 · 3')
     const got = await send(run, '选中的这几篇讲什么')
     for (const p of picked) expect(got.prompt).toContain(p)
   } finally {
@@ -142,7 +142,7 @@ async function frameBlocks(page: Page) {
   await page.mouse.move(a.x - 28, a.y + 40, { steps: 4 })
   await page.mouse.move(a.x - 26, z.y + 10, { steps: 10 })
   await page.mouse.up()
-  await expect(page.getByTestId('doc-selbar').locator('.cnt')).toHaveText('已选3块')
+  await expect(page.getByTestId('doc-selbar').locator('.cnt')).toHaveText('已选 3 块')
 }
 
 test('3 文档里选 3 块，操作条「问AI」（r172 图1）：看得到「这篇里选中的3块」，发一句 AI 收到这 3 块的原文', async () => {
@@ -151,11 +151,11 @@ test('3 文档里选 3 块，操作条「问AI」（r172 图1）：看得到「�
   try {
     await awayFrom(page, () => openNote(page, DOC_TITLE))
     await frameBlocks(page)
-    await page.getByTestId('doc-selbar').getByRole('button', { name: '问AI' }).click()
+    await page.getByTestId('doc-selbar').getByRole('button', { name: '问 AI' }).click()
     // CN_SHOTS 给了：点完的样子截一张（修前修后并排看）
     if (process.env.CN_SHOTS) await page.waitForTimeout(400).then(() => page.screenshot({ path: join(process.env.CN_SHOTS!, 'doc-blocks-ask.png') }))
     await onThisPage(page, DOC_TITLE)
-    await expect(chat(page).getByTestId('ai-cards')).toHaveText('这篇里选中的3块')
+    await expect(chat(page).getByTestId('ai-cards')).toHaveAttribute('data-tip', '这篇选中 · 3 块')
     await expect(input(page)).toBeFocused()
     const got = await send(run, '讲一讲这几块')
     for (const s of ['矩阵-矩阵乘法 AB 可以看作', 'Hadamard积', '范数：向量有多大']) expect(got.prompt).toContain(s)
@@ -170,7 +170,7 @@ test('4 文档里选 3 块，操作条「AI整理」：在这一页的对话里�
   try {
     await awayFrom(page, () => openNote(page, DOC_TITLE))
     await frameBlocks(page)
-    await page.getByTestId('doc-selbar').getByRole('button', { name: 'AI整理' }).click()
+    await page.getByTestId('doc-selbar').getByRole('button', { name: 'AI 整理' }).click()
     await onThisPage(page, DOC_TITLE)
     await expect(chat(page).locator('.um').last()).toHaveText('/整理这几段')
     await expect.poll(() => run.asks().find((a) => a.cmd === '整理这几段')?.prompt ?? '', { timeout: 15_000 }).toContain('范数：向量有多大')
@@ -186,11 +186,11 @@ test('4b「AI整理」答着时点「停下」（r172 图1「Claude Code没答�
   try {
     await openNote(page, DOC_TITLE)
     await frameBlocks(page)
-    await page.getByTestId('doc-selbar').getByRole('button', { name: 'AI整理' }).click()
+    await page.getByTestId('doc-selbar').getByRole('button', { name: 'AI 整理' }).click()
     const last = chat(page).getByTestId('ai-msg').last()
-    await expect(last).toContainText('读了选中的3块')
-    await chat(page).getByRole('button', { name: '停下' }).click()
-    await expect(last).toContainText('停下了')
+    await expect(last).toContainText('已读取选中的 3 块')
+    await chat(page).getByRole('button', { name: '停止' }).click()
+    await expect(last).toContainText('已停止')
     await expect(last).not.toContainText('没答出来')
     await expect(last).not.toContainText('AbortError')
   } finally {
@@ -209,7 +209,7 @@ async function pickCards(page: Page) {
     await page.mouse.click(b.x + 40, b.y + 16)
     if (i) await page.keyboard.up('Shift')
   }
-  await expect(page.getByTestId('db-selbar').locator('.cnt')).toHaveText('已选2张')
+  await expect(page.getByTestId('db-selbar').locator('.cnt')).toHaveText('已选 2 张')
 }
 
 test('5 白板上选 2 张，操作条「问AI」：看得到「白板上选中的2张」，发一句 AI 收到这 2 张', async () => {
@@ -218,9 +218,9 @@ test('5 白板上选 2 张，操作条「问AI」：看得到「白板上选中�
   try {
     await awayFrom(page, () => openBoard(page, BOARD_TITLE))
     await pickCards(page)
-    await page.getByTestId('db-selbar').getByRole('button', { name: '问AI' }).click()
+    await page.getByTestId('db-selbar').getByRole('button', { name: '问 AI' }).click()
     await onThisPage(page, BOARD_TITLE)
-    await expect(chat(page).getByTestId('ai-cards')).toHaveText('白板上选中的2张')
+    await expect(chat(page).getByTestId('ai-cards')).toHaveAttribute('data-tip', '白板选中 · 2 张')
     const got = await send(run, '总结这几张')
     for (const s of ['范数：向量有多大', '矩阵-矩阵乘法 AB 可以看作']) expect(got.prompt).toContain(s)
   } finally {
@@ -234,7 +234,7 @@ test('6 白板上选 2 张，操作条「AI整理」：在这一页的对话里�
   try {
     await awayFrom(page, () => openBoard(page, BOARD_TITLE))
     await pickCards(page)
-    await page.getByTestId('db-selbar').getByRole('button', { name: 'AI整理' }).click()
+    await page.getByTestId('db-selbar').getByRole('button', { name: 'AI 整理' }).click()
     await onThisPage(page, BOARD_TITLE)
     await expect(chat(page).locator('.um').last()).toHaveText('/整理这几张')
     await expect.poll(() => run.asks().find((a) => a.cmd === '整理这几张')?.prompt ?? '', { timeout: 15_000 }).toContain('范数：向量有多大')
@@ -332,8 +332,8 @@ test('11 ⌘K「问AI」：右栏 AI 打开，输入框能发，AI 收到这一�
     await openNote(page, DOC_TITLE)
     await page.keyboard.press('Meta+k')
     const pal = page.getByRole('dialog', { name: '搜索和命令' })
-    await pal.getByRole('textbox').fill('问AI')
-    await pal.locator('.pal-row').filter({ has: page.locator('.nm', { hasText: /^问AI$/ }) }).first().click()
+    await pal.getByRole('textbox').fill('问 AI')
+    await pal.locator('.pal-row').filter({ has: page.locator('.nm', { hasText: /^问 AI$/ }) }).first().click()
     await expect(chat(page)).toBeVisible()
     const got = await send(run, '这一篇讲什么')
     expect(got.said).toBe('这一篇讲什么')
@@ -366,7 +366,7 @@ test('13 左栏「最近」头上「问AI」：右栏 AI 打开，能发', async
   try {
     await openNote(page, DOC_TITLE)
     await leftView(page, '最近')
-    await page.locator('aside.side').getByRole('button', { name: '问AI' }).click()
+    await page.locator('aside.side').getByRole('button', { name: '问 AI' }).click()
     await expect(chat(page)).toBeVisible()
     const got = await send(run, '你好')
     expect(got.said).toBe('你好')
@@ -377,7 +377,7 @@ test('13 左栏「最近」头上「问AI」：右栏 AI 打开，能发', async
 
 // ---------- 读 PDF：选字的小条 ----------
 
-test('14 PDF 选字，小条「讲解一下」：右栏换成这份 PDF 的 AI，那段字带进去、AI 答了', async () => {
+test('14 PDF 选字，小条「讲解」：右栏换成这份 PDF 的 AI，那段字带进去、AI 答了', async () => {
   const run = await start()
   const { page } = run
   try {
@@ -388,7 +388,7 @@ test('14 PDF 选字，小条「讲解一下」：右栏换成这份 PDF 的 AI�
     await input(page).press('Enter')
     await expect(chat(page).getByTestId('ai-msg').last().locator('.txt')).toHaveText('这是测试回答（Claude Code）。', { timeout: 15_000 })
     await page.keyboard.press('Meta+o')
-    await page.getByRole('textbox', { name: '按名字跳到文件' }).fill('第3讲')
+    await page.getByRole('textbox', { name: '快速打开文件' }).fill('第3讲')
     await page.keyboard.press('Enter')
     await expect(tabOn(page)).toHaveText('第3讲.pdf')
     const pdfPage = page.locator('.pdfpane:not([hidden]) .pdfpage[data-page="2"]')
@@ -400,11 +400,11 @@ test('14 PDF 选字，小条「讲解一下」：右栏换成这份 PDF 的 AI�
     await page.mouse.down()
     await page.mouse.move(sb.x + sb.width - 2, sb.y + sb.height / 2, { steps: 6 })
     await page.mouse.up()
-    await page.locator('.pdfpane:not([hidden])').getByRole('toolbar', { name: '框好的这块' }).getByRole('button', { name: /^讲解一下/ }).click()
+    await page.locator('.pdfpane:not([hidden])').getByRole('toolbar', { name: '框好的这块' }).getByRole('button', { name: /^讲解/ }).click()
     const reading = page.getByRole('complementary', { name: '边读边问 AI' })
     await expect(reading).toBeVisible()
     await expect(reading.getByTestId('reading-msg').last().locator('.txt')).toContainText('这是讲解', { timeout: 15_000 })
-    await expect(reading.locator('.um').last()).toContainText('讲解一下')
+    await expect(reading.locator('.um').last()).toContainText('讲解')
   } finally {
     await run.close()
   }
@@ -428,9 +428,9 @@ test('真 Claude Code：右栏开着别处的对话（输入框里打了半句�
     await openNote(page, DOC_TITLE)
     await expect(away(page)).toContainText('这是在《另一页》问的')
     await frameBlocks(page)
-    await page.getByTestId('doc-selbar').getByRole('button', { name: '问AI' }).click()
+    await page.getByTestId('doc-selbar').getByRole('button', { name: '问 AI' }).click()
     await onThisPage(page, DOC_TITLE)
-    await expect(chat(page).getByTestId('ai-cards')).toHaveText('这篇里选中的3块')
+    await expect(chat(page).getByTestId('ai-cards')).toHaveAttribute('data-tip', '这篇选中 · 3 块')
     await input(page).fill('这几块各讲什么？每块一句')
     await input(page).press('Enter')
     const a = chat(page).getByTestId('ai-msg').last().locator('.txt')

@@ -34,8 +34,8 @@ const dlg = (page: Page) => page.getByRole('dialog', { name: '设置' })
 const toast = (page: Page) => dlg(page).getByTestId('settings-toast')
 const keyBtn = (page: Page) => dlg(page).getByRole('group', { name: '自定义一颗' }).getByRole('button', { name: '快捷键' })
 const list = (page: Page) => dlg(page).getByRole('group', { name: '按钮' })
-const zone = (page: Page, name: '条上' | '收进 ⋯' | '不出现') => list(page).getByRole('list', { name, exact: true })
-const rowsOf = (page: Page, name: '条上' | '收进 ⋯' | '不出现') => zone(page, name).getByRole('listitem').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))
+const zone = (page: Page, name: '条上' | '收进 ⋯' | '隐藏') => list(page).getByRole('list', { name, exact: true })
+const rowsOf = (page: Page, name: '条上' | '收进 ⋯' | '隐藏') => zone(page, name).getByRole('listitem').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))
 const cmdsOnDisk = (vault: string) => JSON.parse(readFileSync(join(vault, CMDS), 'utf8')) as Record<string, unknown> & { own: { id: string; name: string; prompt?: string; out?: string; where: string[] }[]; bar: { on: string[]; more: string[]; off: string[]; enabled: boolean; offSites?: { site: string }[] }; keys?: Record<string, string> }
 
 function guest<T = unknown>(page: Page, code: string): Promise<T> {
@@ -116,7 +116,7 @@ async function clickMenu(page: Page, which: 'more-menu' | 'x-menu', label: strin
 }
 
 /** 设置里真拖一行：按住那一行，挪到另一行的上半截（before）或某一段的末尾 */
-async function dragRow(page: Page, name: string, to: { before: string } | { zoneEnd: '条上' | '收进 ⋯' | '不出现' }) {
+async function dragRow(page: Page, name: string, to: { before: string } | { zoneEnd: '条上' | '收进 ⋯' | '隐藏' }) {
   const row = list(page).getByRole('listitem', { name, exact: true })
   const a = (await row.boundingBox())!
   let y: number
@@ -144,54 +144,54 @@ test('原型那条路：网页上拖选 → ⋯ →「加一颗…」→ 例子�
     await page.keyboard.press('End')
     await openWeb(page, site.pandas)
     await selectIn(page, 'p1', '举一个例子', '写入CSV文件中。')
-    // 默认的小条：讲解一下 ↵ · 翻译 + 讲一讲 · 引用 ⌘↵ ｜ 剪藏 ⌘S ｜ ⋯ ×
-    expect(await barTexts(page)).toEqual(['讲解一下↵', '翻译 + 讲一讲', '引用⌘↵', '|', '剪藏⌘S', '|', '', ''])
+    // 默认的小条：讲解 ↵ · 翻译 · 引用 ⌘↵ ｜ 剪藏 ⌘S ｜ ⋯ ×
+    expect(await barTexts(page)).toEqual(['讲解↵', '翻译', '引用⌘↵', '|', '剪藏⌘S', '|', '', ''])
     await clickBar(page, '更多')
-    await expect.poll(() => menuTexts(page, 'more-menu')).toEqual(['只看译文不进对话', '拷贝⌘C', '翻译设置…', `剪藏到…${TITLE}`, '加一颗…拿这段试', '小条设置…'])
+    await expect.poll(() => menuTexts(page, 'more-menu')).toEqual(['只看译文不进对话', '拷贝⌘C', '翻译设置…', `剪藏到…${TITLE}`, '加一颗…拿这段试', '工具栏设置…'])
     await clickMenu(page, 'more-menu', '加一颗…')
 
     // 设置 › 选中小条 的编辑页：拿刚选的那段举例
     await expect(dlg(page)).toBeVisible()
-    await expect(dlg(page).getByText('从网页小条的 ⋯ 来的：拿你刚选的那段举例')).toBeVisible()
+    await expect(dlg(page).getByText('来自网页工具栏的 ⋯：以刚选中的段落为例')).toBeVisible()
     await dlg(page).getByRole('button', { name: '用高中生能懂的话讲' }).click()
     await expect(dlg(page).getByRole('textbox', { name: '名字' })).toHaveValue('用高中生能懂的话讲')
-    await expect(dlg(page).getByTestId('selbar-sample')).toContainText('用高中生能听懂的话讲举一个例子，我们首先创建一个人工数据集')
+    await expect(dlg(page).getByTestId('selbar-sample')).toContainText('用高中生能听懂的话讲 举一个例子，我们首先创建一个人工数据集')
     // 设键：先按 ⌘↵（和「引用」撞了），再换 ⌥G
     await keyBtn(page).click()
     await expect(keyBtn(page)).toHaveText('按下新键…')
     await page.keyboard.press('Meta+Enter')
-    await expect(dlg(page).getByRole('status').filter({ hasText: '撞了' })).toContainText('和「引用」撞了')
+    await expect(dlg(page).getByRole('status').filter({ hasText: '冲突' })).toContainText('与「引用」冲突')
     await expect(dlg(page).getByRole('button', { name: '换给这一条' })).toBeVisible()
     await keyBtn(page).click()
     await page.keyboard.press('Alt+g')
     await expect(keyBtn(page)).toHaveText('⌥G')
-    await expect(dlg(page).getByText('撞了')).toHaveCount(0)
-    await dlg(page).getByRole('button', { name: /^存好/ }).click()
-    await expect(toast(page)).toContainText('已存 · 「用高中生能懂的话讲」放上了条上，回网页再选一段试试')
+    await expect(dlg(page).getByText('冲突')).toHaveCount(0)
+    await dlg(page).getByRole('button', { name: /^保存/ }).click()
+    await expect(toast(page)).toContainText('已保存 · 「用高中生能懂的话讲」已添加到工具栏，回网页再选一段试试')
     // 设置里看得到它：条上第 5 颗，标「我的」
-    expect(await rowsOf(page, '条上')).toEqual(['讲解一下', '翻译 + 讲一讲', '引用', '剪藏', '用高中生能懂的话讲'])
+    expect(await rowsOf(page, '条上')).toEqual(['讲解', '翻译', '引用', '剪藏', '用高中生能懂的话讲'])
     await expect(list(page).getByRole('listitem', { name: '用高中生能懂的话讲' })).toContainText('我的')
-    await expect(list(page).getByRole('listitem', { name: '用高中生能懂的话讲' })).toContainText('四处都有')
+    await expect(list(page).getByRole('listitem', { name: '用高中生能懂的话讲' })).toContainText('全部位置')
     await page.keyboard.press('Escape')
     await expect(dlg(page)).toBeHidden()
 
     // 读盘：命令.json 里多了这条命令、它在条上、它的键；别的不动
     const file = cmdsOnDisk(vault)
     const own = file.own.find((o) => o.name === '用高中生能懂的话讲')!
-    expect(own).toMatchObject({ kind: 'ai', out: 'note', where: ['web', 'pdf', 'html', 'doc'], prompt: '用高中生能听懂的话讲{选中的字}：先一句话说它在干什么，再举一个生活里的例子。不用术语，非用不可就先解释。' })
+    expect(own).toMatchObject({ kind: 'ai', out: 'note', where: ['web', 'pdf', 'html', 'doc'], prompt: '用高中生能听懂的话讲 {选中的字}：先一句话说它在干什么，再举一个生活里的例子。不用术语，非用不可就先解释。' })
     expect(file.bar.on).toEqual(['explain', 'translate', 'quote', 'clip', own.id])
     expect(file.keys).toEqual({ [own.id]: '⌥G' })
     expect(Object.keys(file).sort()).toEqual(['bar', 'groups', 'homes', 'keys', 'own', 'version'])
 
     // 再选一段：条上多了它（竖线前、带键帽、描一圈强调色）
     await selectIn(page, 'p2', '注意', '缺失值。')
-    expect(await barTexts(page)).toEqual(['讲解一下↵', '翻译 + 讲一讲', '引用⌘↵', '用高中生能懂的话讲⌥G', '|', '剪藏⌘S', '|', '', ''])
+    expect(await barTexts(page)).toEqual(['讲解↵', '翻译', '引用⌘↵', '用高中生能懂的话讲⌥G', '|', '剪藏⌘S', '|', '', ''])
     expect(await guest(page, `document.getElementById('cn-clip-host').shadowRoot.querySelector('.bar button.new')?.textContent.trim()`)).toBe('用高中生能懂的话讲⌥G')
     await clickBar(page, '用高中生能懂的话讲')
     // 写进剪藏那篇本身（2026-11-24 AI 对话记笔记开关）：小标题写那颗的名字（不写一长段提示词），选的那段带回到网页的链接
     await expect.poll(() => noteMd(vault), { timeout: 15_000 }).toMatch(/\n### 用高中生能懂的话讲\n\n> 注意，“NaN”项代表缺失值。[^\n]*\n> —— \[[^\n]+\n\n> \[!ai\] AI 回答 · Claude Code · [^\n]+\n> 这是讲解/)
     await expect(reading(page).getByTestId('ai-noted').last()).toContainText(`已记进《${TITLE}》`)
-    await expect(reading(page).locator('.um').last()).toContainText('用高中生能听懂的话讲注意，“NaN”项代表缺失值。')
+    await expect(reading(page).locator('.um').last()).toContainText('用高中生能听懂的话讲 注意，“NaN”项代表缺失值。')
     // 第二次不再描圈；按 ⌥G 也一样写进去（右栏和「讲解一下」一样换到了 AI，点回网页）
     await rail(page).getByRole('button', { name: '网页' }).click()
     await selectIn(page, 'p1', '举一个例子', '写入CSV文件中。')
@@ -219,22 +219,22 @@ const seeded = () =>
 async function openBarSettings(page: Page) {
   await page.keyboard.press('Meta+,')
   await expect(dlg(page)).toBeVisible()
-  await dlg(page).getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '选中小条' }).click()
+  await dlg(page).getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '选中工具栏' }).click()
   await expect(list(page)).toBeVisible()
 }
 
-test('设置 › 选中小条：自己的那颗看得到、能改；拖着排；第 6 颗被拦；去掉勾再撤回；从我的命令里挑；删一条', async () => {
+test('设置 › 选中工具栏：自己的那颗看得到、能改；拖着排；第 6 颗被拦；去掉勾再撤销；从我的命令里挑；删一条', async () => {
   const run = await launch({ [NOTE]: paired(), [CMDS]: seeded() }, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   try {
     await openNote(page, TITLE)
     await openBarSettings(page)
-    expect(await rowsOf(page, '条上')).toEqual(['讲解一下', '翻译 + 讲一讲', '引用', '剪藏'])
+    expect(await rowsOf(page, '条上')).toEqual(['讲解', '翻译', '引用', '剪藏'])
     expect(await rowsOf(page, '收进 ⋯')).toEqual(['只看译文', '查这个词的词源', '拷贝'])
-    await expect(list(page)).toContainText('4 / 5颗')
+    await expect(list(page)).toContainText('4 / 5 颗')
     // 预览：文档那格是右键菜单，最上面是勾了「文档」的那颗
     await dlg(page).getByTestId('selbar-preview').getByRole('radio', { name: '文档' }).click()
-    await expect(dlg(page).getByRole('menu', { name: '文档里选了字的右键菜单' })).toContainText('查这个词的词源')
+    await expect(dlg(page).getByRole('menu', { name: '文档选中文字的右键菜单' })).toContainText('查这个词的词源')
 
     // 自己的那颗能改：名字、提示词
     await list(page).getByRole('listitem', { name: '查这个词的词源' }).getByRole('button', { name: '这一颗还能…' }).click()
@@ -242,52 +242,52 @@ test('设置 › 选中小条：自己的那颗看得到、能改；拖着排；
     await expect(dlg(page).getByRole('textbox', { name: '提示词' })).toHaveValue('说说{选中的字}这个词是怎么来的')
     await dlg(page).getByRole('textbox', { name: '名字' }).fill('查词源')
     await dlg(page).getByRole('textbox', { name: '提示词' }).fill('三句话说说{选中的字}的词源')
-    await dlg(page).getByRole('button', { name: /^存好/ }).click()
-    await expect(toast(page)).toContainText('「查词源」收进了 ⋯')
+    await dlg(page).getByRole('button', { name: /^保存/ }).click()
+    await expect(toast(page)).toContainText('「查词源」已收进 ⋯')
     expect(await rowsOf(page, '收进 ⋯')).toEqual(['只看译文', '查词源', '拷贝'])
     await expect.poll(() => cmdsOnDisk(vault).own.find((o) => o.id === 'own-et')).toMatchObject({ name: '查词源', prompt: '三句话说说{选中的字}的词源' })
 
-    // 拖着排：「拷贝」拖到条上「翻译 + 讲一讲」前面
-    await dragRow(page, '拷贝', { before: '翻译 + 讲一讲' })
+    // 拖着排：「拷贝」拖到条上「翻译」前面
+    await dragRow(page, '拷贝', { before: '翻译' })
     await expect(toast(page)).toContainText('「拷贝」在条上第 2 颗')
-    expect(await rowsOf(page, '条上')).toEqual(['讲解一下', '拷贝', '翻译 + 讲一讲', '引用', '剪藏'])
-    await expect(list(page)).toContainText('5 / 5颗')
+    expect(await rowsOf(page, '条上')).toEqual(['讲解', '拷贝', '翻译', '引用', '剪藏'])
+    await expect(list(page)).toContainText('5 / 5 颗')
     // 第 6 颗被拦：描红、说一句，松手回原处
     await dragRow(page, '只看译文', { before: '引用' })
-    await expect(list(page).getByText('条上最多 5颗：先把一颗拖下去')).toBeVisible()
+    await expect(list(page).getByText('条上最多 5 颗：先把一颗拖下去')).toBeVisible()
     await expect(zone(page, '条上')).toHaveClass(/deny/)
-    expect(await rowsOf(page, '条上')).toEqual(['讲解一下', '拷贝', '翻译 + 讲一讲', '引用', '剪藏'])
+    expect(await rowsOf(page, '条上')).toEqual(['讲解', '拷贝', '翻译', '引用', '剪藏'])
     expect(await rowsOf(page, '收进 ⋯')).toEqual(['只看译文', '查词源'])
     // 一会儿就退掉，不一直描红
     await expect(zone(page, '条上')).not.toHaveClass(/deny/, { timeout: 4000 })
-    await expect(list(page).getByText('条上最多 5颗：先把一颗拖下去')).not.toHaveClass(/show/)
+    await expect(list(page).getByText('条上最多 5 颗：先把一颗拖下去')).not.toHaveClass(/show/)
     // ⋯ 菜单里的「放上条」灰着、写「满了」
     await list(page).getByRole('listitem', { name: '只看译文' }).getByRole('button', { name: '这一颗还能…' }).click()
-    await expect(dlg(page).getByRole('menuitem', { name: /放上条/ })).toContainText('满了')
+    await expect(dlg(page).getByRole('menuitem', { name: /放上条/ })).toContainText('已满')
     await page.keyboard.press('Escape')
 
     // 去掉勾：掉进「不出现」；撤回又回来
-    await list(page).getByRole('listitem', { name: '翻译 + 讲一讲' }).getByRole('checkbox').click()
-    await expect(toast(page)).toContainText('「翻译 + 讲一讲」不出现了')
-    expect(await rowsOf(page, '不出现')).toEqual(['翻译 + 讲一讲'])
-    await toast(page).getByRole('button', { name: '撤回' }).click()
-    await expect.poll(() => rowsOf(page, '条上')).toEqual(['讲解一下', '拷贝', '翻译 + 讲一讲', '引用', '剪藏'])
+    await list(page).getByRole('listitem', { name: '翻译', exact: true }).getByRole('checkbox').click()
+    await expect(toast(page)).toContainText('「翻译」已隐藏')
+    expect(await rowsOf(page, '隐藏')).toEqual(['翻译'])
+    await toast(page).getByRole('button', { name: '撤销' }).click()
+    await expect.poll(() => rowsOf(page, '条上')).toEqual(['讲解', '拷贝', '翻译', '引用', '剪藏'])
     await expect.poll(() => cmdsOnDisk(vault).bar.off).toEqual([])
 
     // 从我的命令里挑：条上满了进 ⋯；放上以后网页、PDF、HTML、文档都有它
-    await dlg(page).getByRole('button', { name: '从我的命令里挑…' }).click()
+    await dlg(page).getByRole('button', { name: '从命令添加…' }).click()
     const pick = dlg(page).getByRole('menu', { name: '从我的命令里挑' })
     await expect(pick).toContainText('已在 ⋯ 里')
     await expect(pick).toContainText('存在库里 · 文档')
-    await pick.getByRole('button', { name: '放上小条' }).click()
-    await expect(toast(page)).toContainText('「整理成通顺笔记」放上了⋯ 里')
+    await pick.getByRole('button', { name: '添加到工具栏' }).click()
+    await expect(toast(page)).toContainText('「整理成通顺笔记」已添加到⋯ 里')
     expect(await rowsOf(page, '收进 ⋯')).toEqual(['只看译文', '查词源', '整理成通顺笔记'])
     await expect.poll(() => cmdsOnDisk(vault).own.find((o) => o.id === 'own-tidy')?.where).toEqual(['doc', 'web', 'pdf', 'html'])
 
     // 删一条：表里、命令.json 里都没了
     await list(page).getByRole('listitem', { name: '查词源' }).getByRole('button', { name: '这一颗还能…' }).click()
-    await dlg(page).getByRole('menuitem', { name: '删掉这条命令' }).click()
-    await expect(toast(page)).toContainText('已删掉「查词源」')
+    await dlg(page).getByRole('menuitem', { name: '删除此命令' }).click()
+    await expect(toast(page)).toContainText('已删除「查词源」')
     expect(await rowsOf(page, '收进 ⋯')).toEqual(['只看译文', '整理成通顺笔记'])
     await expect.poll(() => cmdsOnDisk(vault).own.map((o) => o.id)).toEqual(['own-tidy'])
     expect(cmdsOnDisk(vault).bar.more).toEqual(['only', 'own-tidy'])
@@ -311,13 +311,13 @@ test('× 点一下只是收起；右键「这个网站不弹」以后再选字�
     await selectIn(page, 'p2', '注意', '缺失值。')
     await clickBar(page, '收起', { button: 'right' })
     const host = new URL(site.pandas).hostname
-    await expect.poll(() => menuTexts(page, 'x-menu')).toEqual([`${host} 不弹记进名单`, '哪里都不弹总开关关掉', '点 × 只是这次收起。这两项在 设置 › 选中小条 改回来'])
+    await expect.poll(() => menuTexts(page, 'x-menu')).toEqual([`${host} 不弹记进名单`, '均不弹出总开关已关闭', '点 × 只是这次收起。这两项在 设置 › 选中工具栏 改回来'])
     await clickMenu(page, 'x-menu', `${host} 不弹`)
-    await expect(page.getByTestId('toast')).toContainText(`${host} 不再弹小条，选了字按 ↵、⌘↵ 照样能用`)
+    await expect(page.getByTestId('toast')).toContainText(`${host} 不再弹出工具栏，选中文字后 ↵、⌘↵ 仍可用`)
     await expect.poll(() => cmdsOnDisk(vault).bar.offSites?.map((s) => s.site)).toEqual([host])
     // 底栏「改名单」：打开设置 › 选中小条，名单上有它
-    await page.getByTestId('toast').getByRole('button', { name: '改名单' }).click()
-    await expect(dlg(page).getByRole('group', { name: '这些网站不弹' })).toContainText(host)
+    await page.getByTestId('toast').getByRole('button', { name: '编辑名单' }).click()
+    await expect(dlg(page).getByRole('group', { name: '不显示的网站' })).toContainText(host)
     await page.keyboard.press('Escape')
     await expect(dlg(page)).toBeHidden()
 
@@ -330,11 +330,11 @@ test('× 点一下只是收起；右键「这个网站不弹」以后再选字�
 
     // 设置里拿掉：又弹
     await openBarSettings(page)
-    const sites = dlg(page).getByRole('group', { name: '这些网站不弹' })
+    const sites = dlg(page).getByRole('group', { name: '不显示的网站' })
     await expect(sites).toContainText(host)
     await expect(sites).toContainText('今天加的')
-    await sites.getByRole('button', { name: `从名单拿掉 ${host}` }).click()
-    await expect(toast(page)).toContainText(`${host} 又会弹了`)
+    await sites.getByRole('button', { name: `从名单移除 ${host}` }).click()
+    await expect(toast(page)).toContainText(`${host} 已恢复弹出`)
     await expect.poll(() => cmdsOnDisk(vault).bar?.offSites ?? []).toEqual([])
     await page.keyboard.press('Escape')
     await rail(page).getByRole('button', { name: '网页' }).click()
@@ -371,7 +371,7 @@ test('文档里选了字：不弹条，右键菜单最上面是勾了「文档�
 
     // PDF：选一段字，工具条上自己的那颗在「引用」后面
     await page.keyboard.press('Meta+o')
-    await page.getByRole('textbox', { name: '按名字跳到文件' }).fill('第3讲')
+    await page.getByRole('textbox', { name: '快速打开文件' }).fill('第3讲')
     await page.keyboard.press('Enter')
     await expect(tabOn(page)).toHaveText('第3讲.pdf')
     const span = page.locator('.pdfpane:not([hidden]) .pdfpage[data-page="1"] .textLayer span').first()
@@ -384,13 +384,13 @@ test('文档里选了字：不弹条，右键菜单最上面是勾了「文档�
     const cap = page.getByRole('toolbar', { name: '框好的这块' })
     await expect(cap).toBeVisible()
     // 自己的那颗后面是选了字时 PDF 特有的四颗划线（ParaRead 联动）
-    await expect(cap.locator('> button')).toHaveText(['讲解一下↵', '翻译 + 讲一讲', '引用⌘↵', '用高中生能懂的话讲', '重点', '定义', '想引用', '看不懂', '', ''])
+    await expect(cap.locator('> button')).toHaveText(['讲解↵', '翻译', '引用⌘↵', '用高中生能懂的话讲', '重点', '定义', '想引用', '看不懂', '', ''])
   } finally {
     await run.close()
   }
 })
 
-test('别的入口：⌘K 里自己那条命令右键「放到选中小条」，条上有空就上条；再开右键写「已在小条上」', async () => {
+test('别的入口：⌘K 里自己那条命令右键「添加到选中工具栏」，条上有空就上条；再开右键写「已在小条上」', async () => {
   const run = await launch({ [NOTE]: paired(), [CMDS]: seeded() }, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   try {
@@ -401,13 +401,13 @@ test('别的入口：⌘K 里自己那条命令右键「放到选中小条」，
     const row = pal.locator('.pal-row').filter({ has: page.locator('.nm', { hasText: /^整理成通顺笔记$/ }) }).first()
     await row.click({ button: 'right' })
     const menu = page.getByRole('menu').filter({ has: page.locator('.pal-mhead') })
-    await menu.getByRole('menuitem', { name: /放到选中小条/ }).click()
-    await expect(pal.locator('.pal-toast')).toContainText('「整理成通顺笔记」放上了选中小条')
+    await menu.getByRole('menuitem', { name: /添加到选中工具栏/ }).click()
+    await expect(pal.locator('.pal-toast')).toContainText('已将「整理成通顺笔记」添加到选中工具栏')
     await expect.poll(() => cmdsOnDisk(vault).bar.on).toEqual(['explain', 'translate', 'quote', 'clip', 'own-tidy'])
     expect(cmdsOnDisk(vault).own.find((o) => o.id === 'own-tidy')!.where).toEqual(['doc', 'web', 'pdf', 'html'])
     await row.click({ button: 'right' })
-    await expect(menu.getByRole('menuitem', { name: /放到选中小条/ })).toBeDisabled()
-    await expect(menu.getByRole('menuitem', { name: /放到选中小条/ })).toContainText('已在小条上')
+    await expect(menu.getByRole('menuitem', { name: /添加到选中工具栏/ })).toBeDisabled()
+    await expect(menu.getByRole('menuitem', { name: /添加到选中工具栏/ })).toContainText('已在工具栏上')
   } finally {
     await run.close()
   }

@@ -43,11 +43,11 @@ test('⌘K 书桌一组、更多命令', async () => {
     await page.mouse.move(5, 5)
     await shot(run, '01-no-desk')
     // 2 点它存一张
-    await pal(page).locator('.pal-sec[data-g="desks"] .pal-row', { hasText: '存成书桌…' }).click()
-    const dlg = page.getByRole('dialog', { name: '存成书桌' })
+    await pal(page).locator('.pal-sec[data-g="desks"] .pal-row', { hasText: '存储为书桌…' }).click()
+    const dlg = page.getByRole('dialog', { name: '存储为书桌' })
     await dlg.getByRole('textbox', { name: '书桌的名字' }).fill('动手学深度学习')
     await shot(run, '02-save-dialog')
-    await dlg.getByRole('button', { name: '存成书桌', exact: true }).click()
+    await dlg.getByRole('button', { name: '存储为书桌', exact: true }).click()
     await expect(dlg).toHaveCount(0)
     // 3 存了以后：书桌在前、「存成书桌…」在最后
     await page.keyboard.press('Meta+k')

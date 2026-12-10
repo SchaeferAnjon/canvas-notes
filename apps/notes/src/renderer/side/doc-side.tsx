@@ -7,8 +7,13 @@
  *   答好了一次写进去（不进撤销，软件写的）；文档里那几行藏起来，只在那句后面露小标（一句一个，数字是这一句几条），点小标开 / 收；
  * - 讲解块没有会话可分叉：第一问开新会话、那段讲解放在前面（ai:side 带 fresh），接着问接着旁支自己的会话（主进程记在这篇的对话文件里）。
  * 只加装饰、藏起来的行原样留着，打开再保存文件不变。
+ *
+ * 笔记里记下的 AI 回答（task-63npl，存法 1「原文加链接」）：块头带「回到 AI 对话」链接、那段对话在这台 Mac 上的，
+ * 这块回答上的旁支就是右栏那段对话里的旁支（ai-chats.ts）：文件里写着的（回答末尾那一行链接认出是哪一条）和对话里有、
+ * 没写进文件的（「旁支不记」开着时问的）一起画小标、就地展开；接着问、新开一条都问进那段对话的同一条旁支（side/chat-side.ts，
+ * 和右栏同一套），右栏跟着变；「旁支」开着时答完记进这篇，挂在这块下面。画的时候文件里有的那几轮照文件画，没有的从对话补。
  */
-import { aiBodyAt, type DocAiBlock, docAiBlocks, isSummaryHead, locateQuote, quoteOfRange, sideInsert, sideRemove } from '@cn/format'
+import { aiBodyAt, type DocAiBlock, docAiBlocks, isSummaryHead, locateQuote, mdPlain, parseChatLink, quoteOfRange, rawQuoteOf, sideInsert, sideRemove } from '@cn/format'
 import { EditorState, Prec, type Range, StateEffect, StateField, Transaction } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, keymap, type PluginValue, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view'
 import { type ReactNode, useEffect, useState } from 'react'
@@ -32,13 +37,80 @@ import { SideInline, type SideMsgView } from '@cn/ai-chat/side/SideInline'
 import { useT } from '../i18n'
 import { t as tNow } from '../../shared/i18n'
 import { ipcOn } from '../crash/ipc'
+import * as C from '../ai-chats'
+import { placeOfKey } from '../ai-place'
+import { askChatSide } from './chat-side'
+import { noteName, type NoteKind } from '../../shared/ai-note'
+import { noteSwitchNow, useNoteSwitch } from '../ai-note-switch'
 
-/** 开着的那一条：哪一块讲解（头一行行首，跟着改动挪）、第几条（等于已有的条数是刚开、还没写进去的那条）、那一句 */
+/**
+ * 开着的那一条：哪一块讲解（头一行行首，跟着改动挪）、第几条（等于已有的条数是刚开、还没写进去的那条）、那一句；
+ * chat：对话里的哪条旁支（笔记里记下的 AI 回答，按它认第几条：写进文件、别的旁支写进来时位置会变）
+ */
 interface Open {
   head: number
   side: number
   quote: string
+  chat?: string
 }
+
+/** 链回的那段对话在这台 Mac 上的样子（只留要画的：旁支、有哪几条回答、读进来没有） */
+interface ChatSnap {
+  sides: C.Side[]
+  msgs: number[]
+  loaded: boolean
+}
+
+/** 一块回答上的一条旁支：文件里第几条（file）、对话里哪一条（chat），两样都有是同一条 */
+interface Item {
+  quote: string
+  file?: number
+  chat?: C.Side
+}
+
+/** 块头「回到 AI 对话」链到的那段对话、那条回答（只认按地方存的那几种，placeOfKey） */
+function linkOf(state: EditorState, b: DocAiBlock): { key: string; msg: number } | null {
+  const head = state.doc.line(b.head + 1).text
+  for (const m of head.matchAll(/\]\((canvas-notes:\/\/chat\?[^)\s]+)\)/g)) {
+    const c = parseChatLink(m[1]!)
+    if (c && placeOfKey(c.key)) return { key: c.key, msg: c.msg }
+  }
+  return null
+}
+
+/** 这块回答上的旁支：文件里的按文件的先后（链接对得上的连着对话里那条），再接对话里有、文件里没有的 */
+function itemsOf(state: EditorState, b: DocAiBlock, chat: Record<string, ChatSnap>): Item[] {
+  const link = linkOf(state, b)
+  const sides = link ? (chat[link.key]?.sides ?? []).filter((s) => s.msg === link.msg && s.msgs.length) : []
+  const used = new Set<string>()
+  const out: Item[] = b.sides.map((s, i) => {
+    const c = sides.find((x) => !used.has(x.id) && s.turns.some((t) => t.ref && t.ref.key === link!.key && x.msgs.some((m) => m.id === t.ref!.msg)))
+    if (c) used.add(c.id)
+    return { quote: s.quote, file: i, ...(c ? { chat: c } : {}) }
+  })
+  if (!sides.length) return out
+  const text = state.doc.toString()
+  for (const c of sides) if (!used.has(c.id)) out.push({ quote: rawQuoteOf(text, b, c.quote) ?? c.quote, chat: c })
+  return out
+}
+
+/** 开着的那条是第几条：对话里那条按编号认，不然按第几条 */
+function idxOf(items: Item[], open: Open): number {
+  if (open.chat) {
+    const i = items.findIndex((x) => x.chat?.id === open.chat)
+    if (i >= 0) return i
+  }
+  return open.side
+}
+
+/** 这块回答能不能问进对话：块头链回的那段对话在这台 Mac 上、有那条回答 */
+function chatOk(state: EditorState, b: DocAiBlock, chat: Record<string, ChatSnap>): { key: string; msg: number } | null {
+  const link = linkOf(state, b)
+  return link && chat[link.key]?.msgs.includes(link.msg) ? link : null
+}
+
+/** 那段对话「旁支」那颗开关按「在看什么」记：文档的对话是看文档，别的是什么都没开（同 AiPanel 的 noteKind） */
+const kindOf = (key: string): NoteKind => (key.startsWith('file:') ? 'doc' : 'none')
 
 /** 问出去、还没写进文档的那一问：答着、或者没答出来（出错的留着，再问一次换掉它） */
 interface Pend {
@@ -61,6 +133,8 @@ interface State {
   pend: Pend[]
   /** 刚收起的那一句（那句闪一下） */
   flash: { key: string; seq: number } | null
+  /** 块头链回的那几段对话（key → 这台 Mac 上的样子），ChatWatch 跟着对话变 */
+  chat: Record<string, ChatSnap>
   /** 变一次加一：块部件按它重画 */
   ver: number
 }
@@ -75,6 +149,8 @@ const pendEnd = StateEffect.define<{ id: number; drop: boolean; error?: string }
  * 排在它前面、还没写进去的那几条往后挪一个，开着的那条跟着
  */
 const pendWrote = StateEffect.define<{ head: number; slot: number; at: number }>()
+/** 链回的那几段对话变了（读进来了、问了一句、出字了） */
+const chatSet = StateEffect.define<Record<string, ChatSnap>>()
 
 let flashSeq = 0
 
@@ -85,7 +161,7 @@ const lineTo = (state: EditorState, n: number) => state.doc.line(n + 1).to
 const keyOf = (head: number, first: number) => `d${head}-${first}`
 
 /** 一块讲解里同一句开的几条并成一组（按开的先后）；开着的那条刚开、还没写进去时也算进它那一句 */
-function groupsOf(state: EditorState, b: DocAiBlock, open: Open | null): { key: string; quote: string; idx: number[] }[] {
+function groupsOf(state: EditorState, b: DocAiBlock, open: Open | null, items: Item[]): { key: string; quote: string; idx: number[] }[] {
   const head = lineFrom(state, b.head)
   const out: { key: string; quote: string; idx: number[] }[] = []
   const add = (quote: string, i: number) => {
@@ -93,13 +169,16 @@ function groupsOf(state: EditorState, b: DocAiBlock, open: Open | null): { key: 
     if (g) g.idx.push(i)
     else out.push({ key: keyOf(head, i), quote, idx: [i] })
   }
-  b.sides.forEach((s, i) => add(s.quote, i))
-  if (open && open.head === head && open.side >= b.sides.length) add(open.quote, open.side)
+  items.forEach((s, i) => add(s.quote, i))
+  if (open && open.head === head) {
+    const i = idxOf(items, open)
+    if (i >= items.length) add(open.quote, i)
+  }
   return out
 }
 
 const field = StateField.define<State>({
-  create: (s) => ({ blocks: docAiBlocks(s.doc.toString()), open: null, pend: [], flash: null, ver: 0 }),
+  create: (s) => ({ blocks: docAiBlocks(s.doc.toString()), open: null, pend: [], flash: null, chat: {}, ver: 0 }),
   update(v, tr) {
     let next = v
     if (tr.docChanged) {
@@ -119,13 +198,14 @@ const field = StateField.define<State>({
         let flash = next.flash
         if (!e.value && was) {
           const b = next.blocks.find((x) => lineFrom(tr.state, x.head) === was.head)
-          const g = b && groupsOf(tr.state, b, null).find((x) => x.quote === was.quote)
+          const g = b && groupsOf(tr.state, b, null, itemsOf(tr.state, b, next.chat)).find((x) => x.quote === was.quote)
           if (g) flash = { key: g.key, seq: ++flashSeq }
         }
         next = { ...next, open: e.value, flash }
-      } else if (e.is(pendAdd)) next = { ...next, pend: [...next.pend.filter((p) => !(p.head === e.value.head && p.side === e.value.side && !p.running)), e.value] }
+      } else if (e.is(chatSet)) next = { ...next, chat: e.value }
+      else if (e.is(pendAdd)) next = { ...next, pend: [...next.pend.filter((p) => !(p.head === e.value.head && p.side === e.value.side && !p.running)), e.value] }
       else if (e.is(pendText)) next = { ...next, pend: next.pend.map((p) => (p.id === e.value.id ? { ...p, a: p.a + e.value.delta } : p)) }
-      else if (e.is(pendEnd)) next = { ...next, pend: e.value.drop ? next.pend.filter((p) => p.id !== e.value.id) : next.pend.map((p) => (p.id === e.value.id ? { ...p, running: false, error: e.value.error ?? tNow('没有回答') } : p)) }
+      else if (e.is(pendEnd)) next = { ...next, pend: e.value.drop ? next.pend.filter((p) => p.id !== e.value.id) : next.pend.map((p) => (p.id === e.value.id ? { ...p, running: false, error: e.value.error ?? tNow('无回答') } : p)) }
       else if (e.is(pendWrote)) {
         const { head, slot, at } = e.value
         const move = (i: number) => (i === slot ? at : i >= at && i < slot ? i + 1 : i)
@@ -178,14 +258,21 @@ class BadgeWidget extends WidgetType {
 function toggle(view: EditorView, key: string) {
   const st = view.state.field(field)
   for (const b of st.blocks) {
-    const g = groupsOf(view.state, b, st.open).find((x) => x.key === key)
+    const items = itemsOf(view.state, b, st.chat)
+    const g = groupsOf(view.state, b, st.open, items).find((x) => x.key === key)
     if (!g) continue
     const head = lineFrom(view.state, b.head)
-    if (st.open && st.open.head === head && g.idx.includes(st.open.side)) return close(view)
+    if (st.open && st.open.head === head && g.idx.includes(idxOf(items, st.open))) return close(view)
     wantFocus = true
-    view.dispatch({ effects: setOpen.of({ head, side: g.idx[g.idx.length - 1]!, quote: g.quote }) })
+    view.dispatch({ effects: setOpen.of(openAt(items, head, g.idx[g.idx.length - 1]!, g.quote)) })
     return
   }
+}
+
+/** 打开第 i 条：对话里的那条带上它的编号（之后按编号认） */
+function openAt(items: Item[], head: number, i: number, quote: string): Open {
+  const c = items[i]?.chat
+  return { head, side: i, quote: items[i]?.quote ?? quote, ...(c ? { chat: c.id } : {}) }
 }
 
 /** 收起：那句闪一下；焦点在旁支里的回到正文 */
@@ -246,10 +333,12 @@ function build(state: EditorState): { deco: DecorationSet; hidden: Hidden[] } {
     const head = lineFrom(state, b.head)
     const open = st.open && st.open.head === head ? st.open : null
     const folded = calloutFolded(state, head)
-    for (const g of groupsOf(state, b, open)) {
+    const items = itemsOf(state, b, st.chat)
+    const oi = open ? idxOf(items, open) : -1
+    for (const g of groupsOf(state, b, open, items)) {
       const at = locateQuote(text, b, g.quote)
       if (!at || folded) continue
-      const cur = !!open && g.idx.includes(open.side)
+      const cur = !!open && g.idx.includes(oi)
       // 紧跟着的收尾标点算进那一句（小标跟在「。」后面，同回答里）
       const ln = state.doc.lineAt(at.to)
       const to = ln.from + closeRun(ln.text, at.to - ln.from)
@@ -310,12 +399,38 @@ function msgsOf(b: DocAiBlock | undefined, side: number, pend: Pend[], head: num
   return out
 }
 
+/**
+ * 对话里那条旁支的问答（和右栏画的同一份，答着的边答边出字）；文件里写着的那几轮照文件画（在笔记里改过的字照样看得到），
+ * 链接认出是哪一轮
+ */
+function chatMsgsOf(b: DocAiBlock, item: Item): SideMsgView[] {
+  const turns = item.file !== undefined ? (b.sides[item.file]?.turns ?? []) : []
+  const byRef = new Map(turns.flatMap((t) => (t.ref ? [[t.ref.msg, t] as const] : [])))
+  const msgs = item.chat?.msgs ?? []
+  return msgs.map((m, i) => {
+    const own = m.role === 'ai' ? byRef.get(m.id) : msgs[i + 1]?.role === 'ai' ? byRef.get(msgs[i + 1]!.id) : undefined
+    const text = own ? (m.role === 'ai' ? own.a : own.q) : (m.text ?? '')
+    return { id: m.id, role: m.role, text, ...(m.error ? { error: m.error } : {}), ...(m.mats ? { mats: m.mats } : {}), ...(m.engine ? { engine: m.engine } : {}), ...(m.steps ? { steps: m.steps } : {}) }
+  })
+}
+
+/** 一条的名字：对话里的照对话（右栏改的名字），文件里的照这台 Mac 上记的 */
+function itemName(path: string, b: DocAiBlock, item: Item | undefined, quote: string, pend: Pend[], head: number, side: number): string {
+  if (item?.chat) return sideName({ name: item.chat.name, quote: item.chat.quote, msgs: item.chat.msgs.map((m) => ({ role: m.role, text: m.text ?? '' })) })
+  const first = b.sides[side]?.turns[0]?.q ?? pend.find((p) => p.head === head && p.side === side)?.q
+  return sideName({ name: nameOf(path, quote, first), quote, msgs: msgsOf(b, side, pend, head) })
+}
+
 function DocSide({ view }: { view: EditorView }): ReactNode {
   const t = useT()
   const st = view.state.field(field)
   const open = st.open
   const path = view.state.facet(editorHost).path()
-  const place = `file:${path}`
+  const b0 = open ? st.blocks.find((x) => lineFrom(view.state, x.head) === open.head) : undefined
+  // 笔记里记下的 AI 回答：问进块头链回的那段对话（模型、effort、「旁支」开关都跟那段对话）
+  const link = b0 ? chatOk(view.state, b0, st.chat) : null
+  const place = link ? link.key : `file:${path}`
+  const sw = useNoteSwitch(kindOf(link?.key ?? ''))
   // 改了名字重画一次（名字不在编辑器的状态里）
   const [, setNamed] = useState(0)
   // 模型、effort 跟这篇的 AI 对话（谁来答不放，跟「AI 对话」那一行）
@@ -329,62 +444,86 @@ function DocSide({ view }: { view: EditorView }): ReactNode {
   }, [place])
   const cp = useConvPick<AiPick, EngineInfo>(own, (p) => {
     setOwn(p)
-    void window.cn.aiChatSetPick(place, p)
+    if (link) C.setPick(link.key, p)
+    else void window.cn.aiChatSetPick(place, p)
   }, (t) => app().notice(t))
-  if (!open) return null
-  const b = st.blocks.find((x) => lineFrom(view.state, x.head) === open.head)
-  if (!b) return null
-  const groups = groupsOf(view.state, b, open)
-  const g = groups.find((x) => x.idx.includes(open.side))
-  // 第 i 条的第一问：写进文件的那一问，还没写进去的是正在答的那一问
-  const firstQ = (i: number) => b.sides[i]?.turns[0]?.q ?? st.pend.find((p) => p.head === open.head && p.side === i)?.q
-  const nameAt = (i: number) => sideName({ name: nameOf(path, open.quote, firstQ(i)), quote: open.quote, msgs: msgsOf(b, i, st.pend, open.head) })
-  const msgs = msgsOf(b, open.side, st.pend, open.head)
-  const running = st.pend.some((p) => p.head === open.head && p.side === open.side && p.running)
+  if (!open || !b0) return null
+  const b = b0
+  const items = itemsOf(view.state, b, st.chat)
+  const oi = idxOf(items, open)
+  const item = items[oi]
+  // 问进对话：对话里那条，或块头链回的对话在这台 Mac 上、新开的这一条；文件里有、对话里没有的（别处记的、对话删了）照文档讲解块那套
+  const toChat = !!item?.chat || (!item && !!link)
+  const groups = groupsOf(view.state, b, open, items)
+  const g = groups.find((x) => x.idx.includes(oi))
+  const nameAt = (i: number) => itemName(path, b, items[i], items[i]?.quote ?? open.quote, st.pend, open.head, i)
+  const msgs = item?.chat ? chatMsgsOf(b, item) : msgsOf(b, oi, st.pend, open.head)
+  const chatRun = item?.chat ? C.sideRunning(item.chat.id) : undefined
+  const running = item?.chat ? chatRun !== undefined : st.pend.some((p) => p.head === open.head && p.side === oi && p.running)
   const all = st.blocks.flatMap((x) => {
     const h = lineFrom(view.state, x.head)
-    return x.sides.map((s, i) => ({ id: `${h}:${i}`, name: sideName({ name: nameOf(path, s.quote, s.turns[0]?.q), quote: s.quote, msgs: s.turns.map((t) => ({ role: 'user', text: t.q })) }), right: t('{n} 问', { n: sideAsks({ msgs: s.turns.map(() => ({ role: 'user' })) }) }) }))
+    return itemsOf(view.state, x, st.chat).map((s, i) => {
+      const asks = s.chat ? s.chat.msgs.filter((m) => m.role === 'user').length : sideAsks({ msgs: (x.sides[s.file!]?.turns ?? []).map(() => ({ role: 'user' })) })
+      return { id: `${h}:${i}`, name: itemName(path, x, s, s.quote, st.pend, h, i), right: t('{n} 问', { n: asks }) }
+    })
   })
-  const current = `${open.head}:${open.side}`
+  const current = `${open.head}:${oi}`
+  const record = toChat
+    ? sw.side
+      ? { icon: 'note', text: t('回答后记录到《{name}》', { name: noteName(titleOf(path), 18) }) }
+      : { icon: 'comment-discussion', text: t('不记入笔记，随此对话保存') }
+    : { icon: 'file', text: isSummaryHead(view.state.doc.line(b.head + 1).text) ? t('写在这篇文档里，挂在这段总结下面') : t('写在这篇文档里，挂在这段讲解下面') }
   return (
     <SideInline
-      side={{ id: current, quote: open.quote, name: nameAt(open.side), msgs }}
-      group={(g?.idx ?? [open.side]).map((i) => ({ id: `${open.head}:${i}`, name: nameAt(i) }))}
+      side={{ id: current, quote: open.quote, name: nameAt(oi), msgs }}
+      group={(g?.idx ?? [oi]).map((i) => ({ id: `${open.head}:${i}`, name: nameAt(i) }))}
       running={running}
-      record={{ icon: 'file', text: isSummaryHead(view.state.doc.line(b.head + 1).text) ? t('写在这篇文档里，挂在这段总结下面') : t('写在这篇文档里，挂在这段讲解下面') }}
+      record={record}
+      {...(link ? { conv: link.key, link: { key: link.key, msg: link.msg } } : {})}
       picks={cp.picks}
-      onSend={(text, mats) => void send(view, open, text, mats, { engine: cp.pick.engine, req: cp.req })}
+      onSend={(text, mats) => {
+        const how = { engine: cp.pick.engine, req: cp.req, label: cp.label }
+        if (toChat && link) void sendChat(view, open, item, link, text, mats, how)
+        else void send(view, { ...open, side: oi }, text, mats, how)
+      }}
       onStop={() => {
-        const p = st.pend.find((x) => x.head === open.head && x.side === open.side && x.running)
+        if (chatRun !== undefined) return void window.cn.aiTurnStop(chatRun)
+        const p = st.pend.find((x) => x.head === open.head && x.side === oi && x.running)
         if (p) void window.cn.aiTurnStop(p.id)
       }}
       onClose={() => close(view)}
       onNew={() => {
         wantFocus = true
-        view.dispatch({ effects: setOpen.of({ head: open.head, side: Math.max(b.sides.length, ...st.pend.filter((p) => p.head === open.head).map((p) => p.side + 1)), quote: open.quote }) })
+        view.dispatch({ effects: setOpen.of({ head: open.head, side: Math.max(items.length, ...st.pend.filter((p) => p.head === open.head).map((p) => p.side + 1)), quote: open.quote }) })
       }}
       onSwitch={(id) => {
         const [h, i] = id.split(':').map(Number) as [number, number]
         const to = st.blocks.find((x) => lineFrom(view.state, x.head) === h)
         wantFocus = true
-        view.dispatch({ effects: setOpen.of({ head: h, side: i, quote: to?.sides[i]?.quote ?? open.quote }) })
+        view.dispatch({ effects: setOpen.of(openAt(to ? itemsOf(view.state, to, st.chat) : [], h, i, open.quote)) })
       }}
       onPut={(text) => {
-        app().askAi(text, t('旁支 · {name}', { name: nameAt(open.side) }))
-        app().notice(t('插进了主对话的输入框，没发'))
+        app().askAi(text, t('旁支 · {name}', { name: nameAt(oi) }))
+        app().notice(t('已插入主对话输入框，未发送'))
       }}
       menu={{
         title: t('这篇文档的旁支'),
-        all: all.length && all.some((x) => x.id === current) ? all : [...all, { id: current, name: nameAt(open.side), right: t('{n} 问', { n: 0 }) }],
+        all: all.length && all.some((x) => x.id === current) ? all : [...all, { id: current, name: nameAt(oi), right: t('{n} 问', { n: 0 }) }],
         onRename: (name) => {
-          const first = firstQ(open.side)
-          if (!first) return app().notice(t('先问一句，再给这条旁支改名'))
+          if (item?.chat && link) {
+            C.renameSide(link.key, item.chat.id, name)
+            return
+          }
+          const first = b.sides[oi]?.turns[0]?.q ?? st.pend.find((p) => p.head === open.head && p.side === oi)?.q
+          if (!first) return app().notice(t('提问后才能重命名此旁支'))
           setName(path, open.quote, first, name)
           setNamed((n) => n + 1)
         },
         onDelete: () => {
-          const s = b.sides[open.side]
+          // 在笔记里删：对话里那条和写进这篇的一起删（右栏里删只删对话里的，写进笔记的留着）
           view.dispatch({ effects: setOpen.of(null) })
+          if (item?.chat && link) C.deleteSide(link.key, item.chat.id)
+          const s = item?.file !== undefined ? b.sides[item.file] : undefined
           if (!s) return
           if (s.turns[0]) setName(path, s.quote, s.turns[0].q, '')
           const r = sideRemove(view.state.doc.toString(), s)
@@ -399,6 +538,42 @@ function DocSide({ view }: { view: EditorView }): ReactNode {
       }}
     />
   )
+}
+
+// ---------------------------------------------------------------- 笔记里记下的 AI 回答：问进那段对话的同一条旁支
+
+/** 对话里的消息编号（全软件不重：和右栏 AiPanel 的 Date.now() 起的那一串隔开） */
+let msgSeq = Date.now() * 10 + 5_000_000_000
+
+/**
+ * 问进块头链回的那段对话：这条已经在对话里就接着问；新开的一条先在那段对话里开（右栏那条回答上同一句跟着出小标）。
+ * 「旁支」开着（发问那一刻）答完记进这篇，挂在这块下面（side/chat-side.ts → noteOne）
+ */
+async function sendChat(view: EditorView, open: Open, item: Item | undefined, link: { key: string; msg: number }, text: string, mats: Material[], how: { engine: AiPick['engine']; req: { model?: string; effort?: string }; label: string }) {
+  const p = placeOfKey(link.key)
+  if (!p) return
+  const path = view.state.facet(editorHost).path()
+  const title = titleOf(path)
+  const place = { key: link.key, label: C.chatOf(link.key).label || p.label }
+  let id = item?.chat?.id
+  if (!id) {
+    // 对话里存排好的字（右栏按它找那一句）；文件里存原文
+    id = C.addSide(link.key, place.label, { msg: link.msg, quote: mdPlain(open.quote) })
+    view.dispatch({ effects: setOpen.of({ ...open, chat: id }) })
+  }
+  const sw = noteSwitchNow(kindOf(link.key))
+  await askChatSide({
+    place,
+    id,
+    text,
+    mats,
+    engine: how.engine,
+    by: how.label,
+    req: how.req,
+    context: { tab: { type: 'note', title, path, mode: 'doc' }, web: { open: false, url: null } },
+    noteAt: sw.side ? { path } : null,
+    newId: () => ++msgSeq,
+  })
 }
 
 // ---------------------------------------------------------------- 问：交给 ai:side，答好了写进文档
@@ -456,7 +631,7 @@ async function send(view: EditorView, open: Open, text: string, mats: Material[]
     return
   }
   if (res.error || !answer) {
-    view.dispatch({ effects: pendEnd.of({ id, drop: false, error: res.error ?? tNow('没有回答') }) })
+    view.dispatch({ effects: pendEnd.of({ id, drop: false, error: res.error ?? tNow('无回答') }) })
     return
   }
   // 写进文档：这块讲解（跟着改动挪过的位置）下面，新开的写在最后、接着问的写在那条最后一块后面
@@ -464,7 +639,7 @@ async function send(view: EditorView, open: Open, text: string, mats: Material[]
   const head = pend?.head ?? open.head
   const blk = now.field(field).blocks.find((x) => lineFrom(now, x.head) === head)
   if (!blk) {
-    view.dispatch({ effects: pendEnd.of({ id, drop: false, error: tNow('那段讲解不在了，这条回答没写进文档') }) })
+    view.dispatch({ effects: pendEnd.of({ id, drop: false, error: tNow('原讲解已不存在，此回答未写入文档') }) })
     return
   }
   const at = sideIndex(blk, target)
@@ -536,15 +711,18 @@ class AskPlugin implements PluginValue {
     const st = v.state.field(field)
     const blk = st.blocks.find((x) => lineFrom(v.state, x.head) === b.head)
     if (!blk) return
-    const side = Math.max(blk.sides.length, ...st.pend.filter((p) => p.head === b.head).map((p) => p.side + 1))
+    const side = Math.max(itemsOf(v.state, blk, st.chat).length, ...st.pend.filter((p) => p.head === b.head).map((p) => p.side + 1))
     const open: Open = { head: b.head, side, quote: b.quote }
     wantFocus = true
     v.dispatch({ effects: setOpen.of(open), selection: { anchor: v.state.selection.main.to } })
     if (question.trim()) {
+      const link = chatOk(v.state, blk, st.chat)
       const ai = window.cn.aiEngines()
-      void Promise.all([ai, window.cn.aiChatPick(`file:${v.state.facet(editorHost).path()}`)]).then(([e, own]) => {
+      void Promise.all([ai, window.cn.aiChatPick(link ? link.key : `file:${v.state.facet(editorHost).path()}`)]).then(([e, own]) => {
         const pick = convPick(e.engines, e.chat, own)
-        void send(v, open, question, [], { engine: pick.engine, req: hasEffort(pick.engine) ? { model: pick.model ?? '', ...(pick.effort ? { effort: pick.effort } : {}) } : {} })
+        const how = { engine: pick.engine, req: hasEffort(pick.engine) ? { model: pick.model ?? '', ...(pick.effort ? { effort: pick.effort } : {}) } : {}, label: e.engines.find((x) => x.id === pick.engine)?.label ?? '' }
+        if (link) void sendChat(v, open, undefined, link, question, [], how)
+        else void send(v, open, question, [], how)
       })
     }
   }
@@ -600,11 +778,80 @@ class AskPlugin implements PluginValue {
 
 const askPlugin = ViewPlugin.fromClass(AskPlugin)
 
+// ---------------------------------------------------------------- 块头链回的那几段对话：读进来、跟着变
+
+/** 这篇里 AI 回答块头链回的那几段对话（这台 Mac 上按地方存的那几种） */
+function keysOf(state: EditorState): Set<string> {
+  const out = new Set<string>()
+  for (const b of state.field(field).blocks) {
+    const l = linkOf(state, b)
+    if (l) out.add(l.key)
+  }
+  return out
+}
+
+/**
+ * 跟着那几段对话（右栏问了一句、出字、开了一条、改名、删掉）：照对话的样子交给编辑器状态（chatSet），小标、开着的那一块跟着重画。
+ * 一段对话还没读进来的先读（读的是这台 Mac 上的对话记录，不在库里）
+ */
+class ChatWatch implements PluginValue {
+  private offs = new Map<string, () => void>()
+  private queued = false
+
+  constructor(readonly view: EditorView) {
+    this.sync(view.state)
+  }
+
+  update(u: ViewUpdate) {
+    if (u.docChanged) this.sync(u.state)
+  }
+
+  private sync(state: EditorState) {
+    const want = keysOf(state)
+    for (const k of want) if (!this.offs.has(k)) this.offs.set(k, C.watchChat(placeOfKey(k)!, () => this.push()))
+    for (const [k, off] of this.offs)
+      if (!want.has(k)) {
+        off()
+        this.offs.delete(k)
+      }
+    this.push()
+  }
+
+  /** 和编辑器状态里的比，变了才交（对话一变 ai-chats 通知一次，出字时很密：等这一轮做完再交） */
+  private push() {
+    if (this.queued) return
+    this.queued = true
+    queueMicrotask(() => {
+      this.queued = false
+      if (!this.view.dom.isConnected && !this.offs.size) return
+      const cur = this.view.state.field(field).chat
+      const next: Record<string, ChatSnap> = {}
+      let changed = Object.keys(cur).length !== this.offs.size
+      for (const k of this.offs.keys()) {
+        const c = C.chatOf(k)
+        const was = cur[k]
+        const snap = was && was.sides === c.sides && was.loaded === c.loaded && was.msgs.length === c.msgs.length ? was : { sides: c.sides, msgs: c.msgs.map((m) => m.id), loaded: c.loaded }
+        if (snap !== was) changed = true
+        next[k] = snap
+      }
+      if (changed) this.view.dispatch({ effects: chatSet.of(next) })
+    })
+  }
+
+  destroy() {
+    for (const off of this.offs.values()) off()
+    this.offs.clear()
+  }
+}
+
+const chatWatch = ViewPlugin.fromClass(ChatWatch)
+
 /** 文档里 AI 讲解块的旁支：放进文档模式的扩展里（note-doc.ts） */
 export const docSides = [
   field,
   decoField,
   askPlugin,
+  chatWatch,
   Prec.highest(
     keymap.of([
       {

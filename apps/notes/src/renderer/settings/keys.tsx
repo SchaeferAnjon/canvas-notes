@@ -105,10 +105,10 @@ export function useKeyRecorder(props: Pick<SettingsProps, 'settings' | 'onChange
     const canTake = other?.kind === 'cmd'
     // 对调：那一格要放得下这一格原来的键（视频的键只认 ⌥ 加字母，固定的键不动）
     const canSwap = !!other && other.kind !== 'fixed' && !!mine && !problemFor(other, mine)
-    if (!canSwap && !canTake) return setWarn({ row: slot.row, text: tNow('{key} 已经给了「{name}」，换一个', { key: combo, name: clashName }) })
+    if (!canSwap && !canTake) return setWarn({ row: slot.row, text: tNow('{key} 已分配给「{name}」，请更换', { key: combo, name: clashName }) })
     setWarn({
       row: slot.row,
-      text: tNow('{key} 已经给了「{name}」', { key: combo, name: clashName }),
+      text: tNow('{key} 已分配给「{name}」', { key: combo, name: clashName }),
       pending: combo,
       take: !canTake
         ? undefined
@@ -118,7 +118,7 @@ export function useKeyRecorder(props: Pick<SettingsProps, 'settings' | 'onChange
               await put(slot, combo)
               // 这一格不是命令表里的（速记、视频）：放好以后那条命令再让出来
               if (slot.kind !== 'cmd' && other?.kind === 'cmd') await put(other, null)
-              said.say(tNow('「{name}」换成 {key}，「{other}」没有快捷键了', { name: slot.label, key: combo, other: clashName }))
+              said.say(tNow('「{name}」已改为 {key}，「{other}」的快捷键已移除', { name: slot.label, key: combo, other: clashName }))
             })()
           },
       swap: !canSwap
@@ -132,7 +132,7 @@ export function useKeyRecorder(props: Pick<SettingsProps, 'settings' | 'onChange
             await put(other!, mine)
             await put(slot, combo)
           }
-          said.say(tNow('对调了：「{name}」{key}，「{other}」{otherKey}', { name: slot.label, key: combo, other: clashName, otherKey: mine }))
+          said.say(tNow('已对调：「{name}」{key}，「{other}」{otherKey}', { name: slot.label, key: combo, other: clashName, otherKey: mine }))
         })()
       },
     })
@@ -260,7 +260,7 @@ export function KeysPage(props: SettingsProps) {
         <button type="button" className="sa-btn ghost sa-ic" hidden={!s.custom} aria-label={t('{name} 回到默认', { name: s.label })} title={s.def ? t('回到默认 {key}', { key: s.def }) : t('回到默认：没有键')} onClick={() => void updateCmds((c) => resetKey(c, availNow(), s.cmd)).then(() => said.say(s.def ? t('「{name}」回到默认 {key}', { name: s.label, key: s.def }) : t('「{name}」回到默认：没有键', { name: s.label })))}>
           <Codicon name="discard" size={14} />
         </button>
-        <button type="button" className="sa-btn ghost sa-ic" hidden={!s.keys.length} aria-label={t('清掉 {name} 的快捷键', { name: s.label })} title={t('清掉')} onClick={() => void updateCmds((c) => setKey(c, availNow(), s.cmd, null)).then(() => said.say(t('「{name}」的快捷键清掉了', { name: s.label })))}>
+        <button type="button" className="sa-btn ghost sa-ic" hidden={!s.keys.length} aria-label={t('清掉 {name} 的快捷键', { name: s.label })} title={t('清掉')} onClick={() => void updateCmds((c) => setKey(c, availNow(), s.cmd, null)).then(() => said.say(t('已清除「{name}」的快捷键', { name: s.label })))}>
           <Codicon name="close" size={14} />
         </button>
       </>
@@ -277,11 +277,11 @@ export function KeysPage(props: SettingsProps) {
       <div className="sa-keytools" ref={bar}>
         <label className="sa-srch">
           <Codicon name="search" size={14} />
-          <input value={q} placeholder={t('搜命令或键')} aria-label={t('搜快捷键')} onChange={(e) => setQ(e.currentTarget.value)} />
+          <input value={q} placeholder={t('搜索命令或按键')} aria-label={t('搜快捷键')} onChange={(e) => setQ(e.currentTarget.value)} />
         </label>
         <label className="sa-only">
-          <Toggle on={onlySet} label={t('只看已设的')} onChange={setOnlySet} />
-          {t('只看已设的')}
+          <Toggle on={onlySet} label={t('仅显示已设置')} onChange={setOnlySet} />
+          {t('仅显示已设置')}
         </label>
       </div>
       {groups.map((g) => (
@@ -290,7 +290,7 @@ export function KeysPage(props: SettingsProps) {
         </Group>
       ))}
       {!groups.length && <p className="sa-note">{t('没有「{q}」', { q: q.trim() })}</p>}
-      <p className="sa-note">{withKeys(t('点键位再按新的组合，esc 取消；撞了别的能换给这一条或两个对调。命令和 {k:search} 里的是同一份。'))}</p>
+      <p className="sa-note">{withKeys(t('点击键位后按下新组合，esc 取消；与其他命令冲突时可转给此命令或互换。命令列表和 {k:search} 共用此设置。'))}</p>
     </>
   )
 }

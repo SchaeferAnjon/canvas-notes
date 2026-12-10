@@ -24,7 +24,8 @@ const ICON: Record<Exclude<D.ViewId, 'ai' | 'aicol'>, CodiconName> = { web: 'glo
 const logoView = (v: D.ViewId): v is 'ai' | 'aicol' => v === 'ai' || v === 'aicol'
 /** 标签上写的名字：names 里给了用它（数据库点开的一条写那一条的名字），不然是这一样的名字 */
 const nameOf = (p: { names?: Partial<Record<D.ViewId, string>> }, v: D.ViewId) => p.names?.[v] || D.VIEW_NAME[v]
-const CN_NUM = ['零', '一', '两', '三', '四', '五']
+/** 标签页上 × 的读屏名：「收起大纲」「收起 AI」（中文和西文之间空一格） */
+const collapseLabel = (name: string) => (/^[A-Za-z]/.test(name) ? tNow('收起 {name}', { name }) : tNow('收起{name}', { name }))
 /** 按下挪过这么多才算拖，不然是点 */
 const SLOP = 4
 
@@ -101,7 +102,7 @@ function Head(p: { g: D.Group | D.FloatWin; float: boolean; cur: boolean; props:
           >
             {logoView(v) ? <span className="dic">{props.aiLogo}</span> : <Codicon name={ICON[v]} size={15} />}
             <span className="dname">{nameOf(props, v)}</span>
-            <button className="x" aria-label={`收起${nameOf(props, v)}`} onPointerDown={(e) => e.stopPropagation()} onClick={() => props.onCloseView(v)}>
+            <button className="x" aria-label={collapseLabel(nameOf(props, v))} onPointerDown={(e) => e.stopPropagation()} onClick={() => props.onCloseView(v)}>
               <Codicon name="close" size={12} />
             </button>
           </div>
@@ -141,8 +142,8 @@ function Head(p: { g: D.Group | D.FloatWin; float: boolean; cur: boolean; props:
             }}
           />
           <div className="ms" />
-          <MenuItem icon="arrow-left" label="这一栏往左挪" disabled={p.colIdx <= 0} onClick={() => (setMenu(null), drag.shiftCol(g.id, -1))} />
-          <MenuItem icon="arrow-right" label="这一栏往右挪" disabled={p.colIdx >= p.colCount - 1} onClick={() => (setMenu(null), drag.shiftCol(g.id, 1))} />
+          <MenuItem icon="arrow-left" label="此栏向左移" disabled={p.colIdx <= 0} onClick={() => (setMenu(null), drag.shiftCol(g.id, -1))} />
+          <MenuItem icon="arrow-right" label="此栏向右移" disabled={p.colIdx >= p.colCount - 1} onClick={() => (setMenu(null), drag.shiftCol(g.id, 1))} />
           <div className="ms" />
           <MenuItem icon="discard" label="恢复默认布局" onClick={() => (setMenu(null), props.onReset())} />
         </Popover>
@@ -306,7 +307,7 @@ export function DockFrame(props: DockProps) {
       if (zone === 'left') m.width /= 2
       if (zone === 'right') (m.left += r.width / 2), (m.width /= 2)
       if (zone === 'center') (m.top += head), (m.height -= head)
-      const lab = { center: ['叠成标签', 'layers'], top: ['放到上半', 'split-vertical'], bottom: ['放到下半', 'split-vertical'], left: ['在左边并排一栏', 'split-horizontal'], right: ['在右边并排一栏', 'split-horizontal'] } as const
+      const lab = { center: ['叠成标签', 'layers'], top: ['移到上半', 'split-vertical'], bottom: ['移到下半', 'split-vertical'], left: ['在左边并排一栏', 'split-horizontal'], right: ['在右边并排一栏', 'split-horizontal'] } as const
       return { target: { kind: 'group', group: id, zone }, mark: { ...m, label: lab[zone][0], icon: lab[zone][1] } }
     }
     const c = win.querySelector(':scope > main.center')
@@ -314,8 +315,8 @@ export function DockFrame(props: DockProps) {
     if (!r) return null
     const fx = (x - r.left) / r.width
     const w = Math.min(360, r.width * 0.4)
-    if (fx < 0.2) return { target: { kind: 'center', side: 'left' }, mark: { left: r.left, top: r.top, width: w, height: r.height, label: '放到中间左边', icon: 'arrow-left' } }
-    if (fx > 0.8) return { target: { kind: 'center', side: 'right' }, mark: { left: r.right - w, top: r.top, width: w, height: r.height, label: '放到中间右边', icon: 'arrow-right' } }
+    if (fx < 0.2) return { target: { kind: 'center', side: 'left' }, mark: { left: r.left, top: r.top, width: w, height: r.height, label: '移到中间左边', icon: 'arrow-left' } }
+    if (fx > 0.8) return { target: { kind: 'center', side: 'right' }, mark: { left: r.right - w, top: r.top, width: w, height: r.height, label: '移到中间右边', icon: 'arrow-right' } }
     const wr = rectOf(win)
     return { target: { kind: 'float', x: x - 190 - wr.left, y: y - 60 - wr.top }, mark: { left: x - 190, top: y - 60, width: 380, height: 460, label: '浮在这里', icon: 'multiple-windows' } }
   }
@@ -399,7 +400,7 @@ export function DockFrame(props: DockProps) {
     track(e as React.PointerEvent, {
       start: () => cb.current.onHintDone(),
       move: (ev) => {
-        ghostAt(ev, <Codicon name="gripper" size={14} />, '挪这一栏')
+        ghostAt(ev, <Codicon name="gripper" size={14} />, '移动此栏')
         const cols = colRects()
         const idx = cols.findIndex((c) => c.id === colId)
         let to = cols.length
@@ -434,11 +435,9 @@ export function DockFrame(props: DockProps) {
     return () => window.removeEventListener('cn:dock-col-drag', on)
   }, [])
 
-  // 第一次有两个以上标签：那一组靠中间的一侧一张小卡
+  // 第一次有两个以上标签：那一组标签条下面一条说明
   const many = D.sideCols(shown).flatMap((c) => c.groups).find((g) => g.views.length > 1) ?? shown.floats.find((f) => f.views.length > 1) ?? null
-  const ci = shown.cols.findIndex(D.isCenter)
-  const sides = D.sideCols(shown)
-  const head = frame === 'b' ? 38 : 35
+  const hintIn = props.hint ? (many?.id ?? null) : null
   return (
     <div ref={ref} className="dock-host" data-frame={frame}>
       {shown.cols.map((c, i) => {
@@ -447,16 +446,15 @@ export function DockFrame(props: DockProps) {
         return (
           <div key={c.id} className={'dcol' + (i === 0 ? ' first' : '') + (i === shown.cols.length - 1 ? ' last' : '') + (c.groups.some((g) => g.id === props.max) ? ' maxed' : '')} data-col={c.id} style={{ gridColumn: 3 + 2 * i, gridRow: 2 }}>
             {c.groups.map((g, gi) => (
-              <GroupBox key={g.id} g={g} gi={gi} col={c} cur={cur === g.id} props={props} drag={drag} colIdx={i} colCount={shown.cols.length} />
+              <GroupBox key={g.id} g={g} gi={gi} col={c} cur={cur === g.id} props={props} drag={drag} colIdx={i} colCount={shown.cols.length} hint={hintIn === g.id} />
             ))}
           </div>
         )
       })}
       {shown.cols.map((c, i) => (i > 0 ? <ColSash key={'s' + c.id} i={i} props={props} /> : null))}
       {shown.floats.map((f) => (
-        <FloatBox key={f.id} f={f} cur={props.pane === f.id} props={props} drag={drag} />
+        <FloatBox key={f.id} f={f} cur={props.pane === f.id} props={props} drag={drag} hint={hintIn === f.id} />
       ))}
-      {many && props.hint && <Hint g={many} shown={shown} ci={ci} sides={sides} head={head} onDone={props.onHintDone} />}
       {createPortal(
         <>
           {mark && (
@@ -482,13 +480,14 @@ export function DockFrame(props: DockProps) {
 }
 
 /** 一组：头 + 空的身子（内容由 App 摆上来）；下面一组前面是能拖的缝 */
-function GroupBox(p: { g: D.Group; gi: number; col: D.SideCol; cur: boolean; props: DockProps; drag: Drag; colIdx: number; colCount: number }) {
+function GroupBox(p: { g: D.Group; gi: number; col: D.SideCol; cur: boolean; props: DockProps; drag: Drag; colIdx: number; colCount: number; hint: boolean }) {
   const { g, col } = p
   return (
     <>
       {p.gi > 0 && <RowSash a={col.groups[p.gi - 1]!} b={g} props={p.props} />}
       <section className={'dgrp' + (p.cur ? ' cur' : '') + (p.props.max === g.id ? ' maxed' : '')} data-group={g.id} style={{ flex: `${g.f} 1 0` }} aria-label={`右栏：${g.views.map((v) => D.VIEW_NAME[v]).join('、')}`}>
         <Head g={g} float={false} cur={p.cur} props={p.props} drag={p.drag} colIdx={p.colIdx} colCount={p.colCount} />
+        {p.hint && <Hint onDone={p.props.onHintDone} />}
         <div className="dbody" data-group={g.id} data-active={g.active} />
       </section>
     </>
@@ -604,12 +603,13 @@ function CenterSash(p: { i: number; props: DockProps }) {
 }
 
 /** 浮窗：头（标签、空处挪、停靠）、身子、右下角拉大小 */
-function FloatBox(p: { f: D.FloatWin; cur: boolean; props: DockProps; drag: Drag }) {
+function FloatBox(p: { f: D.FloatWin; cur: boolean; props: DockProps; drag: Drag; hint: boolean }) {
   const { f } = p
   const ref = useRef<HTMLElement>(null)
   return (
     <section ref={ref} className={'dfloat' + (p.cur ? ' cur' : '') + (p.props.max === f.id ? ' maxed' : '')} data-group={f.id} style={{ left: f.x, top: f.y, width: f.w, height: f.h }} aria-label={`浮窗：${f.views.map((v) => D.VIEW_NAME[v]).join('、')}`}>
       <Head g={f} float cur={p.cur} props={p.props} drag={p.drag} colIdx={0} colCount={0} />
+      {p.hint && <Hint onDone={p.props.onHintDone} />}
       <div className="dbody" data-group={f.id} data-active={f.active} />
       <div
         className="drz"
@@ -639,28 +639,21 @@ function FloatBox(p: { f: D.FloatWin; cur: boolean; props: DockProps; drag: Drag
   )
 }
 
-/** 第一次有两个以上标签：那一组靠中间的一侧（组在中间右边就在它左边），组顶下 64 */
-function Hint(p: { g: D.Group | D.FloatWin; shown: D.Dock; ci: number; sides: D.SideCol[]; head: number; onDone(): void }) {
-  const ref = useRef<HTMLDivElement>(null)
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
-  useLayoutEffect(() => {
-    const el = document.querySelector<HTMLElement>(`[data-group="${p.g.id}"].dgrp, [data-group="${p.g.id}"].dfloat`)
-    if (!el) return
-    const r = rectOf(el)
-    const colIdx = p.shown.cols.findIndex((c) => !D.isCenter(c) && c.groups.some((x) => x.id === p.g.id))
-    const left = colIdx >= 0 && colIdx < p.ci ? r.right + 12 : r.left - 262
-    setPos({ left: Math.max(8, left), top: r.top + 64 })
-  }, [p.g.id, p.shown])
-  const names = p.g.views.map((v) => D.VIEW_NAME[v])
-  return createPortal(
-    <div ref={ref} className="dhint" data-testid="dock-hint" role="note" style={pos ?? { visibility: 'hidden' }}>
-      <b>想两样一起看？拖标签</b>
-      {`${names.join('、')}现在是${CN_NUM[names.length] ?? names.length}个标签，只开一样时占满整栏。把标签拖到下半、拖到旁边成一栏，或拖到中间就浮起来。按住「⋯」左边的六点拖，整栏换左右。`}
-      <button className="x" aria-label="关掉" onClick={p.onDone}>
+/**
+ * 第一次有两个以上标签：那一组标签条下面一条说明，排在组里、把内容往下推（以前是浮在旁边的小卡，字多一行就盖住中间 PDF 右边那列）。
+ * 只写标签页能拖到哪、拖了是什么（不写「想两样一起看？」这类旁白）
+ */
+function Hint(p: { onDone(): void }) {
+  return (
+    <div className="dhint" data-testid="dock-hint" role="note">
+      <div className="tx">
+        <b>{tNow('拖动标签页')}</b>
+        {tNow('拖到下半或旁边分栏，拖到中间浮动；拖「⋯」左边的六点，整栏左右互换')}
+      </div>
+      <button className="x" aria-label={tNow('关闭')} onClick={p.onDone}>
         <Codicon name="close" size={12} />
       </button>
-    </div>,
-    document.body,
+    </div>
   )
 }
 

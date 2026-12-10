@@ -139,7 +139,7 @@ test('配成一对 → 网页滚到中间某段 → 关掉重开 → 点笔记�
     // 属性写进文件开头：只多了这一段，别的一个字不变
     await expect.poll(() => noteFile(vault)).toBe(`---\nread-along: ${book.base}/\n---\n${NOTE_TEXT}`)
     await expect(toast(page)).toContainText('配成一对了：点开这篇，网页跟着开到读到的那段')
-    await expect(toast(page).getByRole('button', { name: '撤回' })).toBeVisible()
+    await expect(toast(page).getByRole('button', { name: '撤销' })).toBeVisible()
     // 标题下「对着看 · 动手学深度学习 · 读到 …」，目录树这一行、网页标签各多一个小标
     await expect(chip(page)).toContainText('对着看')
     await expect(chip(page)).toContainText(BOOK)
@@ -173,7 +173,7 @@ test('配成一对 → 网页滚到中间某段 → 关掉重开 → 点笔记�
     await expect(web(page)).toBeVisible()
     await expectInView(page, TARGET)
     await expect.poll(async () => (await where(page, TARGET))?.flash).toBe(true)
-    await expect(toast(page)).toContainText(`网页跟着开了：回到上次读到的「${TARGET_HEAD}」那段`)
+    await expect(toast(page)).toContainText(`已打开配对的网页：回到上次读到的「${TARGET_HEAD}」那段`)
     // 亮 1.6 秒就收
     await expect.poll(async () => (await where(page, TARGET))?.flash, { timeout: 5000 }).toBe(false)
 
@@ -226,7 +226,7 @@ test('网页改版了：按上次的比例停在差不多的地方，网页顶�
     await go(page, `${book.base}/chapter_preliminaries/pandas.html`)
     await noteRow(page).click()
     const lost = web(page).getByRole('alert')
-    await expect(lost).toContainText('上次那段找不到了：网页改过版。')
+    await expect(lost).toContainText('找不到上次那段：网页已改版。')
     await expect(lost).toContainText('按上次的位置停在了差不多的地方。上次那段是「和 Python 的列表一样，张量里的元素可…」')
     // 按比例停：正文区滚到了差不多同样的几成
     const now = await guest<number>(page, `(() => { const sc = document.querySelector('main.mdl-layout__content'); return sc.scrollTop / (sc.scrollHeight - sc.clientHeight) })()`)
@@ -241,7 +241,7 @@ test('网页改版了：按上次的比例停在差不多的地方，网页顶�
   }
 })
 
-test('解除：「对着看」菜单、右键这一行，底栏能撤回；右键「只打开笔记，网页不跟着开」；⌘K 配对、改成只配这一页', async () => {
+test('解除：「对着看」菜单、右键这一行，底栏可撤销；右键「只打开笔记，网页不跟着开」；⌘K 配对、改成只配这一页', async () => {
   test.setTimeout(150_000)
   const run = await launch({ [NOTE]: `---\nread-along: ${book.base}/\n---\n${NOTE_TEXT}`, '课程/别的笔记.md': '# 别的笔记\n' })
   const { page } = run
@@ -255,10 +255,10 @@ test('解除：「对着看」菜单、右键这一行，底栏能撤回；右�
     await expect(menu.getByRole('menuitem')).toHaveText([/^在右栏打开/, /^从头读/, /^改成只配这一页/, /^解除配对/])
     await menu.getByRole('menuitem', { name: /^解除配对/ }).click()
     await expect.poll(() => noteFile(run.vault)).toBe(NOTE_TEXT)
-    await expect(toast(page)).toContainText('不再一起开了：属性「对着看」删掉了')
+    await expect(toast(page)).toContainText('不再一起打开：已删除属性「对着看」')
     await expect(chip(page)).toHaveCount(0)
     await expect(noteRow(page).locator('.ft-pair')).toHaveCount(0)
-    await toast(page).getByRole('button', { name: '撤回' }).click()
+    await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => noteFile(run.vault)).toBe(`---\nread-along: ${book.base}/\n---\n${NOTE_TEXT}`)
     await expect(toast(page)).toContainText('配对回来了')
     await expect(chip(page)).toBeVisible()
@@ -304,7 +304,7 @@ test('解除：「对着看」菜单、右键这一行，底栏能撤回；右�
   }
 })
 
-test('第一次怎么建：同一个网站和这篇这周一起开了几次，标题下出一句「配成一对？」，× 掉不再提；点「配成一对」问整本书还是只这一页', async () => {
+test('第一次怎么建：同一个网站和这篇这周一起开了几次，标题下出一句「配对？」，× 掉不再提；点「配成一对」问整本书还是只这一页', async () => {
   test.setTimeout(120_000)
   const run = await launch({ [NOTE]: NOTE_TEXT, '课程/第二篇.md': '# 第二篇\n' })
   const { page } = run
@@ -318,8 +318,8 @@ test('第一次怎么建：同一个网站和这篇这周一起开了几次，�
     await openTreeNote(page)
     await rail(page).getByRole('button', { name: '网页', exact: true }).click()
     await go(page, `${book.base}/chapter_preliminaries/ndarray.html`)
-    const hint = pane(page).getByRole('note', { name: '配成一对？' })
-    await expect(hint).toContainText(`网页「${BOOK}」这周和这篇一起开了 4 次。配成一对？以后点开这篇，它跟着开到上次读到的那段。`)
+    const hint = pane(page).getByRole('note', { name: '配对？' })
+    await expect(hint).toContainText(`网页「${BOOK}」本周与此笔记同时打开了 4 次。配对？配对后打开此笔记时，该网页一同打开并定位到上次阅读的段落。`)
     await hint.getByRole('button', { name: '不用，不再提' }).click()
     await expect(hint).toHaveCount(0)
     await expect(toast(page)).toContainText('不再提这一对。想配时：右键这篇「和右栏这个网页配成一对…」')
@@ -339,8 +339,8 @@ test('第一次怎么建：同一个网站和这篇这周一起开了几次，�
       { n: '课程/第二篇.md', h: '127.0.0.1', day },
     )
     await tree(page).locator('[data-path="课程/第二篇.md"]').click()
-    const hint2 = pane(page).getByRole('note', { name: '配成一对？' })
-    await expect(hint2).toContainText('这周和这篇一起开了 4 次')
+    const hint2 = pane(page).getByRole('note', { name: '配对？' })
+    await expect(hint2).toContainText('本周与此笔记同时打开了 4 次')
     await hint2.getByRole('button', { name: '配成一对' }).click()
     const pop = page.getByRole('dialog', { name: '和网页配成一对' })
     await expect(pop).toContainText('写进这篇的属性「对着看」，跟着 Git 走；读到哪也记在库里，换一台 Mac 打开接着读。')

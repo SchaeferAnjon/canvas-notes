@@ -171,9 +171,9 @@ test('CN-107 文末常驻一行灰字：悬停出「+ ⋮⋮」和深色提示�
     const add = pane(page).locator('.blk-bar:not([hidden]) .blk-add')
     await expect(add).toBeVisible()
     await add.hover()
-    await expect(page.getByTestId('blk-tip')).toHaveText('点一下插入块 · 也可以打 /')
+    await expect(page.getByTestId('blk-tip')).toHaveText('点击插入块 · 或输入 /')
     await pane(page).locator('.blk-bar:not([hidden]) .blk-grip').hover()
-    await expect(page.getByTestId('blk-tip')).toHaveText('拖动挪位置 · 点一下打开菜单')
+    await expect(page.getByTestId('blk-tip')).toHaveText('拖动以移动 · 点击打开菜单')
     // 提示条是深色的（--solid 底）
     const bg = await page.getByTestId('blk-tip').evaluate((el) => getComputedStyle(el).backgroundColor)
     const solid = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--solid').trim())
@@ -211,7 +211,7 @@ test('CN-107 点「+」直接弹插入菜单不写「/」，点别处什么都�
     await expect(slash(page)).toBeVisible()
     expect(await editorText(page)).toBe(md)
     // 四组，右边是 md 写法，底部一句
-    await expect(slash(page).locator('.slash-g')).toHaveText(['基本', '图片和表格', '链接', 'AI'])
+    await expect(slash(page).locator('.slash-g')).toHaveText(['基础', '图片和表格', '链接', 'AI'])
     await expect(slash(page).getByRole('option').first()).toContainText('正文纯文字')
     await expect(slash(page).getByRole('option', { name: /^标题/ }).locator('code')).toHaveText('##')
     await expect(slash(page).locator('.keys')).toHaveText('右边是它在 md 里的写法 · ↑↓ 选择 · ↵ 插入 · esc 关闭')

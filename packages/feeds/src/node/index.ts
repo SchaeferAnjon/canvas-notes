@@ -178,7 +178,7 @@ export async function openFeeds(o: OpenFeedsOptions): Promise<FeedsCore> {
       } catch (e) {
         if (e instanceof HttpError) return fail(e.status, e.status ? failReason({ status: e.status }) : e.message, retryAfterMs(e.headers?.get('retry-after'), now()))!
         if (e instanceof NotAFeedError) return fail(undefined, e.message)!
-        return fail(undefined, `读不出这个源：${(e as Error).message}`)!
+        return fail(undefined, `无法读取此订阅源：${(e as Error).message}`)!
       }
     })()
     inflight.set(id, p)
@@ -281,7 +281,7 @@ export async function openFeeds(o: OpenFeedsOptions): Promise<FeedsCore> {
     }
     if (out.length) return { input, candidates: out }
     const page = await tryFeed(s)
-    if (!page) return { input, candidates: [], error: '这个网址打不开' }
+    if (!page) return { input, candidates: [], error: '无法打开此网址' }
     if ('parsed' in page) return { input, candidates: [candidateOf(normalizeFeedUrl(s), page.parsed, 'direct')] }
     const links = findFeedLinks(page.html, page.finalUrl).slice(0, 6)
     for (const l of links) {
@@ -475,7 +475,7 @@ export async function openFeeds(o: OpenFeedsOptions): Promise<FeedsCore> {
       let headers: Headers | null = null
       const target = isRoute(url) ? resolveRoute(url, s.rsshubBase, s.rsshubAccessKey || undefined) : url
       const got = await tryFeed(target)
-      if (!got) throw new Error(isRoute(url) ? '你的 RSSHub 没有回这个路由（地址填对了吗？实例开着吗？）' : '这个地址打不开')
+      if (!got) throw new Error(isRoute(url) ? '你的 RSSHub 没有返回此路由（请检查地址和实例是否运行）' : '无法打开此地址')
       if ('parsed' in got) {
         parsed = got.parsed
         fetchedFrom = got.finalUrl
@@ -729,7 +729,7 @@ export async function openFeeds(o: OpenFeedsOptions): Promise<FeedsCore> {
       return { path: notePath(folder, name, n), markdown: text }
     },
     async saveToNotes(articleId, opts): Promise<SaveResult> {
-      if (!vault) throw new Error('还没有选画布笔记的库')
+      if (!vault) throw new Error('尚未选择画布笔记的库')
       const root = vault
       const { page, text, folder } = await buildNote(articleId, opts)
       const name = clipFileName(page.title, page.url)

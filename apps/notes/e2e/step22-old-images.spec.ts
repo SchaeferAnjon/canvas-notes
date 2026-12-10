@@ -24,7 +24,7 @@ const FILES: Record<string, string | Uint8Array> = {
 const git = (vault: string, ...a: string[]) => execFileSync('git', ['-C', vault, '-c', 'core.quotepath=false', ...a], { encoding: 'utf8' })
 const panel = (page: Page) => page.getByRole('complementary', { name: '梦游报告' })
 
-test('老图：报告里一条，预览按笔记分组列出每张从哪到哪；收下一次提交、图挪了链接改了；撤回回到原样', async () => {
+test('老图：报告里一条，预览按笔记分组列出每张从哪到哪；收下一次提交、图挪了链接改了；撤销回到原样', async () => {
   const run = await launch(FILES, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   try {
@@ -32,35 +32,35 @@ test('老图：报告里一条，预览按笔记分组列出每张从哪到哪�
     await leftView(page, '梦游报告')
     await panel(page).getByRole('button', { name: '现在梦游' }).click()
     await expect(panel(page).getByTestId('dream-summary')).toContainText('整理了', { timeout: 30_000 })
-    await expect(panel(page).locator('.dg').first()).toHaveText('附件1条')
-    const item = panel(page).getByTestId('dream-item').filter({ hasText: '把3张老图挪进各篇自己的附件文件夹' })
-    await expect(item).toContainText('改2篇里的链接')
+    await expect(panel(page).locator('.dg').first()).toHaveText('附件1 条')
+    const item = panel(page).getByTestId('dream-item').filter({ hasText: '把 3 张旧图片移到各篇自己的附件文件夹' })
+    await expect(item).toContainText('修改 2 篇里的链接')
     await item.click()
     const detail = panel(page).getByTestId('dream-detail')
     const sum = detail.getByTestId('old-images-summary')
     await expect(sum).toContainText('附件/image-1.png→ 附件/课程/ecp/Lecture05 笔记/')
-    await expect(sum).toContainText('还有1张 · 共改2篇3处链接')
-    await expect(detail.locator('.dkeep')).toHaveText('2张不挪：1张几篇都在用，1张没有哪篇在用。')
+    await expect(sum).toContainText('还有 1 张 · 共修改 2 篇 3 处链接')
+    await expect(detail.locator('.dkeep')).toHaveText('2 张不移动：1 张几篇都在用，1 张没有哪篇在用。')
     await shotPart(panel(page), 'old-images-report')
 
     // 点这一条中间就开它的预览标签（task-m552v：点一条中间开这一条，小卡里不再另有「预览」），按笔记分组
     await expect(detail.getByRole('button', { name: '预览' })).toHaveCount(0)
-    await expect(tabOn(page)).toHaveText('梦游预览 · 挪老图')
+    await expect(tabOn(page)).toHaveText('梦游预览 · 移动旧图')
     const pv = page.getByTestId('old-images')
-    await expect(pv.locator('h1')).toHaveText('挪3张老图')
-    await expect(pv.locator('.oi-chip')).toHaveText(['3张挪走', '1张几篇都在用，留在原处', '1张没有哪篇在用，不动'])
-    await expect(pv.locator('.oi-gh b')).toHaveText(['课程/ecp/Lecture05 笔记', '读书/置身事内', '不挪的2张'])
+    await expect(pv.locator('h1')).toHaveText('移动 3 张旧图片')
+    await expect(pv.locator('.oi-chip')).toHaveText(['3 张移走', '1 张几篇都在用，留在原处', '1 张没有哪篇在用，不动'])
+    await expect(pv.locator('.oi-gh b')).toHaveText(['课程/ecp/Lecture05 笔记', '读书/置身事内', '不移动的 2 张'])
     await expect(pv.getByTestId('old-image-move')).toHaveText([
       /^附件\/image-1\.png附件\/课程\/ecp\/Lecture05 笔记\/image-1\.pngLecture05 笔记$/,
       /^附件\/image-2\.png附件\/课程\/ecp\/Lecture05 笔记\/image-2\.png为什么要先看符号$/,
       /^附件\/image-14\.png附件\/读书\/置身事内\/image-14\.png第二章 · 土地财政$/,
     ])
     await expect(pv.locator('.oi-link').first()).toContainText('![](../../附件/image-1.png)→![](../../附件/课程/ecp/Lecture05%20笔记/image-1.png)')
-    await expect(pv.getByTestId('old-image-kept')).toHaveText(['附件/image-12.png《Lecture04 笔记》《Lecture05 笔记》都在用，留在原处', '附件/image-30.png没有哪篇在用：不动，要删在这里右键'])
+    await expect(pv.getByTestId('old-image-kept')).toHaveText(['附件/image-12.png《Lecture04 笔记》《Lecture05 笔记》都在用，留在原处', '附件/image-30.png没有笔记引用：不移动，如需删除请在此右键'])
     // 搜索
-    await pv.getByRole('textbox', { name: '找一张图或一篇笔记' }).fill('置身')
+    await pv.getByRole('textbox', { name: '搜索图片或笔记' }).fill('置身')
     await expect(pv.getByTestId('old-image-move')).toHaveCount(1)
-    await pv.getByRole('textbox', { name: '找一张图或一篇笔记' }).fill('')
+    await pv.getByRole('textbox', { name: '搜索图片或笔记' }).fill('')
     // 没人用的右键能删
     await armMenus(run)
     await pv.getByTestId('old-image-kept').last().click({ button: 'right' })
@@ -73,7 +73,7 @@ test('老图：报告里一条，预览按笔记分组列出每张从哪到哪�
     // 收下这一条：一次提交，图挪了（不改名），链接改了；共用的、没人用的留原处
     const before = git(vault, 'rev-parse', 'HEAD').trim()
     await page.getByTestId('tab-acts').getByRole('button', { name: '收下', exact: true }).click()
-    await expect(page.getByTestId('toast')).toContainText('老图挪好了，一次提交进了main')
+    await expect(page.getByTestId('toast')).toContainText('旧图片已移动，已提交到 main')
     await expect.poll(() => existsSync(join(vault, '附件/课程/ecp/Lecture05 笔记/image-1.png'))).toBe(true)
     expect(existsSync(join(vault, '附件/image-1.png'))).toBe(false)
     expect(readFileSync(join(vault, '附件/读书/置身事内/image-14.png'))).toEqual(Buffer.from(png))
@@ -84,7 +84,7 @@ test('老图：报告里一条，预览按笔记分组列出每张从哪到哪�
     await expect(page.getByTestId('tab-acts').getByTestId('page-note')).toHaveText('梦游 · 已收下')
 
     // 撤回：一次反向提交，回到收下前
-    await page.getByTestId('toast').getByRole('button', { name: '撤回' }).click()
+    await page.getByTestId('toast').getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => existsSync(join(vault, '附件/image-1.png'))).toBe(true)
     expect(readFileSync(join(vault, '课程/ecp/Lecture05 笔记.md'), 'utf8')).toBe(L5)
     expect(git(vault, 'diff', '--stat', before, 'HEAD').trim()).toBe('')

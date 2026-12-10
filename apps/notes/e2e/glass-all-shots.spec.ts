@@ -37,7 +37,7 @@ const FILES: Record<string, string | Uint8Array> = {
   '课程/线代/第3讲.pdf': LECTURE,
   '课程/线代/第3讲 笔记.md': '# 第3讲 笔记\n\n## 定义\n\n线性：加起来再变和变了再加一样。\n\n## 例子\n\n旋转、投影、伸缩都是线性变换；平移不是。\n',
   '旅行/冰岛.md': ICELAND,
-  '写作/小论文计划.md': `# 小论文计划\n\n截稿前把实验和初稿弄完，周五交给导师。\n\n## 这周\n\n- [ ] 读完三篇相关论文 📅 ${D(0)}\n- [ ] 交论文初稿 📅 ${D(1)} 15:00 🔔 提前1小时 ⏫\n- [x] 和导师约时间\n\n## 下周\n\n先把第二章的实验图补上，再改摘要。引用的几篇放在**参考文献**那一节，格式统一成 APA。\n\n> 写作不是把想好的东西抄下来，是在写的时候想清楚。\n\n- 补实验图\n- 改摘要\n- 查重\n`,
+  '写作/小论文计划.md': `# 小论文计划\n\n截稿前把实验和初稿弄完，周五交给导师。\n\n## 这周\n\n- [ ] 读完三篇相关论文 📅 ${D(0)}\n- [ ] 交论文初稿 📅 ${D(1)} 15:00 🔔 提前1小时 ⏫\n- [x] 和导师约时间\n\n## 下周\n\n先把第二章的实验图补上，再改摘要。引用的几篇放在**参考文献**那一节，格式统一成 APA。\n\n> 写作不是把想好的东西抄下来，是在编辑想清楚。\n\n- 补实验图\n- 改摘要\n- 查重\n`,
   '收件箱/待办.md': `# 待办\n\n- [ ] 交 ecp 作业 2 📅 ${D(-1)} 23:59 🔔 准时 ⏫\n- [ ] 回导师邮件 📅 ${D(0)} 10:30\n- [ ] 取快递 📅 ${D(0)} 18:00 🔔 提前30分钟\n- [ ] 订冰岛租车 📅 ${D(1)} 20:00 🔔 准时\n- [ ] 买打印纸\n`,
   '写作/待办.md': `# 待办\n\n- [ ] 改第二章的开头 📅 ${D(2)}\n- [ ] 给编辑发邮件 📅 ${D(3)} 10:00\n- [ ] 定专栏下期题目\n`,
   '收件箱/冰洞.md': '冰洞只在冬天开放，必须跟导游进去，提前两周订。\n',
@@ -185,9 +185,9 @@ for (const skin of SKINS) {
     const { page } = run
     try {
       const card = page.getByTestId('dream-card')
-      await card.getByRole('button', { name: '现在梦游' }).click()
+      await card.getByRole('button', { name: '立即梦游' }).click()
       await expect(card.locator('h3')).toContainText('等你过目', { timeout: 60_000 })
-      await card.getByRole('button', { name: '看报告' }).click()
+      await card.getByRole('button', { name: '查看报告' }).click()
       const panel = page.getByRole('complementary', { name: '梦游报告' })
       await panel.getByTestId('dream-item').filter({ hasText: '原名「极光」' }).click()
       await page.waitForTimeout(600)

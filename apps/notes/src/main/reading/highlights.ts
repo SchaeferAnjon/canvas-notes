@@ -34,7 +34,7 @@ import {
   putReadAt,
   type ReadAt,
   READ_AT_FILE,
-  readAtJson,
+  withPdfReadAt,
   readAtLabel,
   type Rect,
   removeHighlight,
@@ -47,6 +47,7 @@ import {
 import { t } from '../../shared/i18n'
 import type { FolderReads, HlAddRequest } from '../../shared/reading'
 import type { Vault } from '../vault'
+import { inReadAtTurn, ReadAtUnreadable, readReadAtFile } from '../read-at-file'
 
 export interface HighlightDeps {
   win(): BrowserWindow | null
@@ -61,7 +62,7 @@ const BY = 'canvas-notes'
 export function setupHighlights(deps: HighlightDeps) {
   const needVault = () => {
     const v = deps.vault()
-    if (!v) throw new Error(t('还没有打开库'))
+    if (!v) throw new Error(t('未打开库'))
     return v
   }
   const send = (ch: string, ...args: unknown[]) => deps.win()?.webContents.send(ch, ...args)
@@ -163,7 +164,7 @@ export function setupHighlights(deps: HighlightDeps) {
         send('files:changed')
         return next
       }
-      if (tries >= 2) throw new Error(t('笔记刚被改过，这条线没记上，再划一次'))
+      if (tries >= 2) throw new Error(t('笔记刚被修改，划线未保存，请重新划线'))
     }
   }
 
@@ -220,7 +221,7 @@ export function setupHighlights(deps: HighlightDeps) {
       pdf,
       (md, note) => {
         const h = highlightsOf(md, note).find((x) => x.id === id)
-        if (!h || h.key === CONFUSED) throw new Error(t('笔记里找不到这条线了'))
+        if (!h || h.key === CONFUSED) throw new Error(t('笔记中找不到这条划线'))
         return upsertHighlight(md, { ...h, key: kind.key, file: h.file || pdf }, note, kind.name)
       },
       `笔记：${stemOf(pdf)} 划线换成 ${kind.name}`, // 不翻：提交说明
@@ -237,7 +238,7 @@ export function setupHighlights(deps: HighlightDeps) {
         const h = highlightsOf(md, note).find((x) => x.id === id)
         if (!h) return md
         if (h.key !== CONFUSED) return removeHighlight(md, id, note)
-        if (h.asked) throw new Error(t('这处已经问过 AI，回答在笔记里；要删请在笔记里删那一段'))
+        if (h.asked) throw new Error(t('此处已询问 AI，回答在笔记中；要删除请在笔记中删除该段'))
         const sec = parseReadingNote(md, note).find((s) => s.id === h.thread)
         if (!sec) return md
         return removeSection(md, sec.id, note)
@@ -264,20 +265,25 @@ export function setupHighlights(deps: HighlightDeps) {
     const pages = typeof p.pages === 'number' && p.pages >= 1 ? p.pages : undefined
     const addMs = typeof p.addMs === 'number' && p.addMs > 0 && p.addMs < 3600_000 ? p.addMs : undefined
     if (page === undefined && !addMs) return
-    // 一个接一个写（翻得快时不互相盖掉）
-    saving = saving.catch(() => undefined).then(async () => {
-      const map = await readAtMap(v)
+    // 一个接一个写（翻得快时不互相盖掉），和网页「对着看」那边（read-along.ts）排同一个队；读到半截这次不写（read-at-file.ts）
+    saving = inReadAtTurn(async () => {
+      const { text: prev, file } = await readReadAtFile(v.abs(READ_AT_FILE))
+      const map = file.files
       const next = putReadAt(map, pdf, BY, { ...(page !== undefined ? { page, pct: pages ? Math.round((page / pages) * 1000) / 10 : undefined } : {}), ...(pages ? { pages } : {}), ...(addMs ? { addMs } : {}), now: Date.now() })
       if (next === map) return
       await mkdir(dirname(v.abs(READ_AT_FILE)), { recursive: true })
-      await atomicWrite(v.abs(READ_AT_FILE), readAtJson(next))
-      await keepOutOfGit(v.root)
+      // 只换 PDF 那一半（files），网页「对着看」的那几条原样留着（规则第十一节版本 5）
+      await atomicWrite(v.abs(READ_AT_FILE), withPdfReadAt(prev, next))
+      // 以前写进 .git/info/exclude 的那一行去掉：它要跟着同步（规则第十一节，iPad 也读）
+      git.unexcludeReadAt(v.root)
+    }).catch((e) => {
+      if (!(e instanceof ReadAtUnreadable)) throw e
     })
     await saving
   })
   /**
    * 关 PDF 时：配对笔记的属性「读到」「读了」跟上（笔记已经有了才写，不为这个新建一篇），变了就提交一次。
-   * 换一台电脑读到哪靠这两个属性跟着 Git 走（读到哪.json 只在这台 Mac 上两个软件之间共用，不进 Git）
+   * 换一台电脑读到哪靠这两个属性跟着 Git 走；读到哪.json 2026-12-10 起也跟着同步（规则第十一节，iPad 也读）
    */
   ipcMain.handle('reading:readAt:props', async (_e, pdfIn: unknown) => {
     const pdf = needPdf(pdfIn)
@@ -339,29 +345,5 @@ export function setupHighlights(deps: HighlightDeps) {
   })
 }
 
-/**
- * 读到哪.json 不进 Git（翻一页写一次，进了 Git 一天几百个改动）：写进这个库自己的 .git/info/exclude（不碰用户的 .gitignore）。
- * 两个软件在这台 Mac 上读写同一份；换一台电脑靠配对笔记的属性「读到」「读了」
- */
-async function keepOutOfGit(root: string) {
-  // .git 是文件（工作副本、子模块）时不管：那样的库少见，读到哪.json 照常写，只是会出现在未提交里
-  try {
-    if (!(await stat(join(root, '.git'))).isDirectory()) return
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return
-    throw e
-  }
-  const ex = join(root, '.git', 'info', 'exclude')
-  const line = `/${READ_AT_FILE}`
-  let cur = ''
-  try {
-    cur = await readFile(ex, 'utf8')
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
-  }
-  if (cur.split('\n').includes(line)) return
-  await mkdir(dirname(ex), { recursive: true })
-  await atomicWrite(ex, `${cur}${cur && !cur.endsWith('\n') ? '\n' : ''}${line}\n`)
-}
 
 export type { HlKind }

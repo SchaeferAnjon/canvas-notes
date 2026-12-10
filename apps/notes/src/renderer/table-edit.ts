@@ -5,8 +5,11 @@
  *   Tab / ⇧Tab 走格（最后一格 Tab 加一行），回车到下一行同一列（最后一行回车加一行），↑↓ 上下一格，←→ 字走到头跨到隔壁格，
  *   第一行再 ↑、最后一行再 ↓ 出表回到正文；Esc 停下、这一格变成「选中」。
  * - 选中：一格蓝框（cn-cell-sel），方向键 / Tab 走格，回车进改字、直接打字换掉这一格，退格清空，⌘C ⌘X ⌘V 一格或一块，Esc 回正文。
- * 悬停一行左边出行把手（拖着挪行，点开：上面 / 下面加一行、删掉这一行），一列上边出列把手（拖着挪列，点开：左边 / 右边加一列、
- * 靠左 / 居中 / 靠右、删掉这一列）；两列之间的竖线能拖宽窄（存在第二行「-」的个数里，见 @cn/format table-ops）。
+ * 悬停一行左边出行把手（拖着挪行，点开：上面 / 下面加一行、上移 / 下移、删掉这一行），一列上边出列把手（拖着挪列，点开：左边 / 右边加一列、
+ * 左移 / 右移、升序 / 降序、靠左 / 居中 / 靠右、删掉这一列）；两列之间的竖线能拖宽窄（存在第二行「-」的个数里，见 @cn/format table-ops）。
+ * 照 Obsidian 1.5 补的（task-84e7a）：鼠标挨着表格右边框、下边框出细条「+」，点了在最后加一列、一行；右键一格出表格那几项
+ * （和把手菜单同一份 menuItems：加删行列、挪行挪列、按这一列升序 / 降序、对齐），文档右键菜单的剪切、复制、粘贴照留（table-ctx.ts）；
+ * 点行把手、列把手选中整行、整列（菜单跟着出来），选中后 ⌘C 复制、退格清空、菜单里删掉；格子里连点三下选中整张表（同表格旁边退格选中整块）。
  * 只看、选中、进出格子不改字时文件一字节不变；改一格只动那一格；每一样改动一次 ⌘Z 撤回。
  */
 import { codiconSvg } from '@cn/design/codicon-svg'
@@ -28,14 +31,18 @@ import {
   setTableAlign,
   setTableCell,
   setTableWidths,
+  sortTableRows,
   type TableAlign,
   tableWidths,
 } from '@cn/format'
 import { redo, undo } from '@codemirror/commands'
-import { type ChangeSet, EditorSelection, Prec, type EditorState, StateEffect, StateField, type Text, Transaction } from '@codemirror/state'
+import { type ChangeSet, EditorSelection, EditorState, Prec, StateEffect, StateField, type Text, Transaction } from '@codemirror/state'
 import { EditorView, keymap, WidgetType } from '@codemirror/view'
+import { linkAt } from './link-at'
+import { editorHost } from './editor-host'
 import { gridKey, gridText, parseGridText, tabFrom } from './grid-focus'
 import { hiddenOk } from './hidden-syntax'
+import { setTableCtx } from './table-ctx'
 import { openTableMenu, type TableMenuItem, tableMenuOpen } from './table-menu'
 import { CellEditor, atVisibleEdge, rawAt, renderCell } from './table-cell'
 import { fadeEdges } from './tex'
@@ -52,6 +59,8 @@ export interface CellAt {
   sel?: boolean
   /** 改字时光标放在第几个字后面（不给：末尾） */
   caret?: number
+  /** 选中整行（row）、整列（col）：点行把手、列把手选的（照 Obsidian）；row / col 是这一行第一格、这一列表头那一格。只和 sel 一起用 */
+  span?: 'row' | 'col'
 }
 type Cell = Omit<CellAt, 'table'>
 
@@ -64,6 +73,31 @@ export const tableEditField = StateField.define<CellAt | null>({
     return v && tr.docChanged ? { ...v, table: tr.changes.mapPos(v.table, 1) } : v
   },
 })
+
+/**
+ * 进一格（改字或选中）时，文档的选区还盖着这张表（点过表格旁边、退格选中过整块）：收成选区末尾一点
+ * （收到表格开头那一点时，光标挨着上面的空行，空行撑开，整张表往下跳 14）。
+ * 不收的话整张表一直铺着选中的底色（atomic-blocks.ts 的 cm-blk-selbg），点哪一格看着都还是整张表被选中
+ */
+export const cellTakesSel = EditorState.transactionFilter.of((tr) => {
+  for (const e of tr.effects) {
+    if (!e.is(editCell) || !e.value) continue
+    const s = tr.newSelection.main
+    if (!s.empty && s.from <= e.value.table && s.to > e.value.table) return [tr, { selection: EditorSelection.cursor(s.to), sequential: true }]
+  }
+  return tr
+})
+
+/** 点表格左右两边的空白（block-flow.ts MarginClicks）：高度落在哪张表上，就进那张表这一行离得近的那一格；不在表上返回 false */
+export function enterTableBeside(view: EditorView, x: number, y: number): boolean {
+  for (const el of Array.from(view.contentDOM.children) as HTMLElement[]) {
+    const c = ctls.get(el)
+    if (!c) continue
+    const r = el.getBoundingClientRect()
+    if (y >= r.top && y <= r.bottom) return c.enterBeside(x, y)
+  }
+  return false
+}
 
 /** 下一帧开始改这一格（刚插进来的表格：部件这一帧才画出来） */
 export function editCellLater(view: EditorView, table: number, row: number, col: number) {
@@ -95,17 +129,29 @@ function tableAt(text: string, from: number): MdBlock | null {
 const shown = (md: string) => md.replace(/\\\|/g, '|')
 
 const sameCell = (a: Cell | null, b: Cell | null) =>
-  a === b || (!!a && !!b && a.row === b.row && a.col === b.col && !!a.all === !!b.all && !!a.sel === !!b.sel && a.caret === b.caret)
+  a === b || (!!a && !!b && a.row === b.row && a.col === b.col && !!a.all === !!b.all && !!a.sel === !!b.sel && a.caret === b.caret && a.span === b.span)
 
 /** 每列至少多宽（和 CSS 的 6em 一样，13px 字） */
 const MIN_COL = 78
+/** 表格右边、下边的「+」：鼠标离边框里面几像素、外面几像素以内算挨着（条 12 宽，贴在边框外 3 像素，外面到 18 为止） */
+const NEAR_IN = 6
+const NEAR_OUT = 18
 
 const ctls = new WeakMap<HTMLElement, TableCtl>()
+
+// 右键一格：文档的右键菜单从这里要表格那几项（只给能改的表）
+setTableCtx((e) => {
+  const td = (e.target as HTMLElement | null)?.closest?.('td,th') as HTMLElement | null
+  const wrap = td?.closest('[data-part="表格"]') as HTMLElement | null // 不翻：e2e 也认的 data-part
+  const c = wrap ? ctls.get(wrap) : undefined
+  return c && td && c.editable ? c.ctxMenu(td, e) : null
+})
 /** 把手的深色提示（和块把手同一个样子 .blk-tip：悬停 0.4 秒，贴在下面 6） */
 const tip = {
   el: null as HTMLDivElement | null,
   timer: undefined as ReturnType<typeof setTimeout> | undefined,
-  show(btn: HTMLElement, text: string) {
+  /** mid：贴着按钮正中下面（表格下边那条「+」很宽，贴左边会离加号很远） */
+  show(btn: HTMLElement, text: string, mid = false) {
     clearTimeout(this.timer)
     this.timer = setTimeout(() => {
       if (!btn.isConnected || !btn.matches(':hover')) return
@@ -117,7 +163,7 @@ const tip = {
       }
       const r = btn.getBoundingClientRect()
       this.el.textContent = text
-      this.el.style.left = Math.round(r.left - 4) + 'px'
+      this.el.style.left = Math.round(mid ? r.left + r.width / 2 - 12 : r.left - 4) + 'px'
       this.el.style.top = Math.round(r.bottom + 6) + 'px'
       this.el.hidden = false
     }, 400)
@@ -188,6 +234,11 @@ class TableCtl {
   private hover: { row: number; col: number } | null = null
   private hideTimer: ReturnType<typeof setTimeout> | undefined
   private dragging = false
+  /** 表格右边、下边的细条「+」：点了加一列、加一行（照 Obsidian 1.5.3） */
+  private addCol: HTMLButtonElement | null = null
+  private addRow: HTMLButtonElement | null = null
+  /** 选中整行、整列时框住那一行 / 列的一圈（格子各自铺淡底，框只画一个，格子之间的线不把框截断） */
+  private selBox: HTMLDivElement | null = null
 
   constructor(
     readonly view: EditorView,
@@ -199,7 +250,10 @@ class TableCtl {
     this.wrap.dataset.part = '表格' // 不翻：e2e 认的 data-part
     // 放不下横着滚时，哪一边还有列哪一边渐隐（和公式同一套，task-c22p9）
     this.unfade = fadeEdges(this.wrap)
-    this.ro = new ResizeObserver(() => this.layout())
+    this.ro = new ResizeObserver(() => {
+      this.layout()
+      this.placeSelBox()
+    })
     this.ro.observe(this.wrap)
     this.build(w.src)
     if (this.quoted) {
@@ -215,7 +269,7 @@ class TableCtl {
     this.setCell(w.editing)
   }
 
-  private get editable() {
+  get editable() {
     return !this.quoted && !this.view.state.readOnly
   }
 
@@ -312,6 +366,7 @@ class TableCtl {
       }
     }
     this.setCell(w.editing)
+    this.placeSelBox()
     if (this.hover) this.placeGrips()
     return true
   }
@@ -348,6 +403,7 @@ class TableCtl {
     this.commit = null
     this.cur = null
     if (input) pendingCommit.delete(this.view)
+    if (c.span) this.markSpan(c, false)
     const el = this.cell(c.row, c.col)
     if (el) {
       el.classList.remove('editing', 'cn-cell-edit', 'cn-cell-sel')
@@ -375,14 +431,66 @@ class TableCtl {
     if (!el) return
     this.cur = c
     if (c.sel) {
-      el.classList.add('cn-cell-sel')
+      // 整行、整列：每一格铺淡底、外面一圈框，键盘焦点在第一格上（复制、清空、方向键都从它算）
+      if (c.span) this.markSpan(c, true)
+      else el.classList.add('cn-cell-sel')
       el.tabIndex = 0
-      const take = () => el.isConnected && this.cur === c && el.focus()
+      // 点把手选中、菜单跟着弹出来：焦点留给菜单（↑↓ 回车、Esc），菜单关了再还给这一格（menu 的 onClose）
+      const take = () => el.isConnected && this.cur === c && !(c.span && tableMenuOpen()) && el.focus()
       if (now) take()
       else queueMicrotask(() => (el.isConnected ? take() : requestAnimationFrame(take)))
       return
     }
     this.openInput(el, c, now)
+  }
+
+  /** 换到这一格（改字或选中）：正在改的那一格先写回去 */
+  private go(next: Cell) {
+    if (this.commit && this.cur && !this.cur.sel) this.commit(next)
+    else this.view.dispatch({ effects: editCell.of({ table: this.pos(), ...next }) })
+  }
+
+  /** 选中的整行 / 整列有哪几格 [行, 列]；c 不是整行整列时就是它自己 */
+  private spanCells(c: Cell): [number, number][] {
+    if (c.span === 'row') return Array.from({ length: this.cols }, (_, k) => [c.row, k])
+    if (c.span === 'col') return Array.from({ length: this.rows() + 1 }, (_, r) => [r - 1, c.col])
+    return [[c.row, c.col]]
+  }
+
+  /** 这一格在选中的整行 / 整列里 */
+  private inSel(row: number, col: number) {
+    const c = this.cur
+    return !!c?.sel && this.spanCells(c).some(([r, k]) => r === row && k === col)
+  }
+
+  private markSpan(c: Cell, on: boolean) {
+    for (const [r, k] of this.spanCells(c)) this.cell(r, k)?.classList.toggle('tbl-sel', on)
+    if (!on) {
+      this.selBox?.remove()
+      this.selBox = null
+      return
+    }
+    this.selBox ??= document.createElement('div')
+    this.selBox.className = 'tbl-selbox'
+    this.wrap.appendChild(this.selBox)
+    this.placeSelBox()
+  }
+
+  /** 框跟着格子：横着滚、列宽变了、字变多行高变了都重摆 */
+  private placeSelBox() {
+    const c = this.cur
+    if (!this.selBox || !c?.span) return
+    const cells = this.spanCells(c)
+    const a = this.cell(...cells[0]!)?.getBoundingClientRect()
+    const z = this.cell(...cells[cells.length - 1]!)?.getBoundingClientRect()
+    if (!a || !z) return
+    const w = this.wrap.getBoundingClientRect()
+    Object.assign(this.selBox.style, {
+      left: a.left - w.left + this.wrap.scrollLeft + 'px',
+      top: a.top - w.top + 'px',
+      width: z.right - a.left + 'px',
+      height: z.bottom - a.top + 'px',
+    })
   }
 
   /** 这一格的小编辑器：字写回 md 里这一格；键盘照文件头说的走 */
@@ -523,6 +631,7 @@ class TableCtl {
       // 格子里还没改过字：⌘Z 撤的是文档上一步（加的行、改的上一格）
       undoDoc: (re) => commit({ row, col, sel: true }, { then: (v) => (re ? redo : undo)(v) }),
       onChange: sync,
+      openLink: (e, t, at) => this.openLink(e, t, at),
       gridPaste: (t) => {
         const g = parseGridText(t)
         return !(g.length === 1 && g[0]!.length === 1)
@@ -551,7 +660,10 @@ class TableCtl {
 
   /** 点一格：进这一格改字，光标落在点的地方（格子里有记号、公式的落在末尾） */
   private cellDown(e: MouseEvent, row: number, col: number) {
-    if (e.button !== 0 || this.view.state.readOnly || (e.target as HTMLElement).closest('.cm-cellbox')) return
+    if (e.button !== 0 || (e.target as HTMLElement).closest('.cm-cellbox')) return
+    // ⌘点格子里的双链、网址：打开（和正文里 ⌘点同一个开法）；点的不是链接照旧进这一格
+    if (this.openLink(e, this.text(row, col), caretAt(this.cell(row, col)!, e))) return
+    if (this.view.state.readOnly) return
     e.preventDefault()
     // 提示块里的表格（每行前面有「> 」，就地改写回去会丢「> 」）：光标放进这一行原文（「> 」后面），这一块露出原文能改（md-widgets.ts calloutWidgets）
     if (this.quoted) {
@@ -561,9 +673,37 @@ class TableCtl {
       this.view.dispatch({ selection: { anchor: line.from + (/^\s*>\s?/.exec(line.text)?.[0].length ?? 0) }, userEvent: 'select.pointer' })
       return
     }
-    const next: Cell = { row, col, caret: caretAt(this.cell(row, col)!, e) }
-    if (this.commit) this.commit(next)
-    else this.view.dispatch({ effects: editCell.of({ table: this.pos(), ...next }) })
+    this.go({ row, col, caret: caretAt(this.cell(row, col)!, e) })
+  }
+
+  /**
+   * ⌘点格子里的链接（text：这一格的原文，at：点在原文第几个字上）：交给正文 ⌘点那一套开（editorHost.openLink）。
+   * 格子是部件（ignoreEvent），正文编辑器的点击不收这里的；以前 ⌘点也只是进格子改字，格子里的链接一个都打不开
+   */
+  private openLink(e: MouseEvent, text: string, at: number | undefined): boolean {
+    const open = this.view.state.facet(editorHost).openLink
+    if (!open || at === undefined || !(e.metaKey || e.ctrlKey) || e.button !== 0) return false
+    const hit = linkAt(text, at)
+    if (!hit || hit.kind === 'image') return false
+    e.preventDefault()
+    e.stopPropagation()
+    open(hit, e, this.pos())
+    return true
+  }
+
+  /**
+   * 点表格左右两边的空白，高度在第几行：进这一行离得近的那一格（点右边进最后一格、点左边进第一格），光标在字末尾，不滚。
+   * 同正文：点一行字左右的留白光标落到这一行的开头、末尾（block-flow.ts MarginClicks）。提示块里的表格只看不改：不管
+   */
+  enterBeside(x: number, y: number): boolean {
+    if (!this.editable) return false
+    const rows = this.cells.map((r) => r[0]!.parentElement!.getBoundingClientRect())
+    if (!rows.length || y < rows[0]!.top || y > rows[rows.length - 1]!.bottom) return false
+    let k = rows.findIndex((r) => y < r.bottom)
+    if (k < 0) k = rows.length - 1
+    const col = x < this.table.getBoundingClientRect().left ? 0 : this.cols - 1
+    this.go({ row: k - 1, col })
+    return true
   }
 
   /** 选中一格时按的键（grid-focus 翻成要做什么） */
@@ -580,6 +720,14 @@ class TableCtl {
     if (!act) return
     e.stopPropagation()
     const from = this.pos()
+    // 选中整行 / 整列：退格清空这几格（一次撤回），Esc 收成第一格；别的键（方向键、回车、打字）从第一格算，照一格的走
+    const span = this.cur.span
+    if (span && (act.kind === 'clear' || act.kind === 'escape')) {
+      e.preventDefault()
+      const cells = this.spanCells(this.cur)
+      if (act.kind === 'escape') return this.view.dispatch({ effects: editCell.of({ table: from, row, col, sel: true }) })
+      return this.edit((doc, b) => clearCells(doc, b, cells), { ...this.cur }, 'delete.table')
+    }
     if (act.kind === 'edit' && act.typed) {
       // 直接打字：同一下就把输入框放进这一格、拿到焦点，这个键的字落进去换掉原来的字（输入法也是）
       const el = this.cell(row, col)!
@@ -645,8 +793,11 @@ class TableCtl {
     if (!c.sel) return
     e.preventDefault()
     e.stopPropagation()
-    e.clipboardData.setData('text/plain', gridText([[this.text(c.row, c.col)]]))
-    if (e.type === 'cut') this.edit((doc, b) => setTableCell(doc, b, c.row, c.col, ''), { ...c }, 'delete.cut')
+    // 整行复制成一行（格子之间制表符），整列一格一行：贴进别的表格软件还是一行 / 一列
+    const cells = this.spanCells(c)
+    const grid = c.span === 'row' ? [cells.map(([r, k]) => this.text(r, k))] : cells.map(([r, k]) => [this.text(r, k)])
+    e.clipboardData.setData('text/plain', gridText(grid))
+    if (e.type === 'cut') this.edit((doc, b) => clearCells(doc, b, cells), { ...c }, 'delete.cut')
   }
 
   // ---------- 行把手、列把手、拖列宽 ----------
@@ -675,8 +826,8 @@ class TableCtl {
       b.addEventListener('mousedown', () => tip.hide(), true)
       return b
     }
-    this.rowGrip = grip('tbl-rgrip', tNow('拖动挪这一行 · 点一下打开菜单'))
-    this.colGrip = grip('tbl-cgrip', tNow('拖动挪这一列 · 点一下打开菜单'))
+    this.rowGrip = grip('tbl-rgrip', tNow('拖动以移动此行 · 点击打开菜单'))
+    this.colGrip = grip('tbl-cgrip', tNow('拖动以移动此列 · 点击打开菜单'))
     this.rowGrip.addEventListener('mousedown', (e) => this.gripDown(e, 'row'))
     this.colGrip.addEventListener('mousedown', (e) => this.gripDown(e, 'col'))
     this.wrap.addEventListener('mousemove', (e) => {
@@ -697,6 +848,116 @@ class TableCtl {
     // 挂在横滑那一层上（表格本身加删行列后会整张重画，挂在它上面的会丢）
     for (const t of ['copy', 'cut', 'paste'] as const) this.wrap.addEventListener(t, (e) => this.clip(e))
     this.resizers()
+    this.addBars()
+    // 格子里连点三下：选中整张表（照 Obsidian 1.5.2）。和表格旁边按退格、Delete 选中整块是同一种选中：⌘C 复制整张表、退格删掉、点一格回到格子
+    this.wrap.addEventListener(
+      'mousedown',
+      (e) => {
+        if (e.button !== 0 || e.detail < 3 || e.metaKey || e.ctrlKey || !this.table.contains((e.target as HTMLElement).closest('td,th'))) return
+        e.preventDefault()
+        e.stopPropagation()
+        this.selectTable()
+      },
+      true,
+    )
+    // 右键一格：还没选中、没在改的这一格先选中（菜单里的剪切、复制、粘贴对着它），菜单是文档的右键菜单加上表格那几项（table-ctx.ts）
+    this.wrap.addEventListener('contextmenu', (e) => {
+      const td = (e.target as HTMLElement).closest('td,th') as HTMLElement | null
+      if (!td || !this.table.contains(td)) return
+      const row = Number(td.dataset.row)
+      const col = Number(td.dataset.col)
+      const c = this.cur
+      if (c && !c.sel && c.row === row && c.col === col) return
+      if (!this.inSel(row, col)) this.go({ row, col, sel: true })
+    })
+  }
+
+  /** 右键菜单里表格那几项（文档的右键菜单从 table-ctx.ts 来要） */
+  ctxMenu(td: HTMLElement, e: MouseEvent) {
+    const at = { row: Number(td.dataset.row), col: Number(td.dataset.col) }
+    const text = this.text(at.row, at.col)
+    const i = caretAt(td, e)
+    const hit = i === undefined ? null : linkAt(text, i)
+    return { items: this.menuItems(at, ['row', 'col']), pick: (id: string) => this.pick(id, at), hit: hit?.kind === 'image' ? null : hit }
+  }
+
+  /** 选中整张表：正在改的那一格先写回去，文档的选区盖住整张表（atomic-blocks.ts 画那一层选中色） */
+  private selectTable() {
+    const pick = (v: EditorView) => {
+      const b = tableAt(v.state.doc.toString(), this.pos())
+      if (!b) return
+      v.focus()
+      v.dispatch({ selection: EditorSelection.range(b.from, b.to), userEvent: 'select.pointer' })
+    }
+    if (this.commit && this.cur && !this.cur.sel) return this.commit(null, { keepSel: true, then: pick })
+    this.view.dispatch({ effects: editCell.of(null) })
+    pick(this.view)
+  }
+
+  /**
+   * 表格右边、下边的细条「+」（照 Obsidian 1.5.3「点表格的边加行加列」）：鼠标挨着表格右边框、下边框时露出来，点了在最后加一列 / 一行，
+   * 进新的那一格打字。只挨着边框那一窄条：再往外点还是正文的空白（点右边空白进这一行最后一格，task-xickf）
+   */
+  private addBars() {
+    const bar = (cls: string, label: string, add: () => void) => {
+      const b = document.createElement('button')
+      b.className = 'tbl-add ' + cls
+      b.type = 'button'
+      b.tabIndex = -1
+      b.setAttribute('aria-label', label)
+      b.innerHTML = codiconSvg('add', { size: 12 })
+      b.hidden = true
+      this.view.dom.appendChild(b)
+      b.addEventListener('mouseenter', () => tip.show(b, label, cls === 'tbl-add-row'))
+      b.addEventListener('mouseleave', () => tip.hide())
+      // 按下不抢焦点、不落到正文的点空白上；松手算点
+      b.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return
+        e.preventDefault()
+        e.stopPropagation()
+        tip.hide()
+      })
+      b.addEventListener('click', () => {
+        b.hidden = true
+        add()
+      })
+      return b
+    }
+    this.addCol = bar('tbl-add-col', tNow('在右侧插入列'), () => this.edit((doc, b) => insertTableCol(doc, b, this.cols - 1, 'right'), { row: -1, col: this.cols }))
+    this.addRow = bar('tbl-add-row', tNow('在下方插入行'), () => this.edit((doc, b) => addTableRow(doc, b), { row: this.rows(), col: 0 }))
+    this.nearHost = this.view.dom.closest('.body') ?? this.view.dom.parentElement ?? this.view.dom
+    this.nearHost.addEventListener('mousemove', this.onNear, { passive: true })
+    this.nearHost.addEventListener('mouseleave', this.offNear)
+  }
+
+  private nearHost: Element | null = null
+
+  /** 鼠标挨着表格右边框（里外各几像素）出右边的「+」，挨着下边框出下边的；条贴着边框外面 3 像素 */
+  private onNear = (e: Event) => {
+    const m = e as MouseEvent
+    if (!this.addCol || !this.addRow || !this.wrap.isConnected) return
+    if (this.dragging || m.buttons !== 0) return this.offNear()
+    const box = this.view.dom.getBoundingClientRect()
+    const tb = this.table.getBoundingClientRect()
+    const vis = this.wrap.getBoundingClientRect()
+    const right = Math.min(tb.right, vis.right)
+    const nearR = m.clientY >= tb.top && m.clientY <= tb.bottom && m.clientX >= right - NEAR_IN && m.clientX <= right + NEAR_OUT
+    const nearB = m.clientX >= vis.left && m.clientX <= right && m.clientY >= tb.bottom - NEAR_IN && m.clientY <= tb.bottom + NEAR_OUT
+    this.addCol.hidden = !nearR
+    this.addRow.hidden = !nearB
+    if (nearR) {
+      // 比窗口还高的表：条只画看得见的那一段，「+」在看得见的中间
+      const host = this.nearHost!.getBoundingClientRect()
+      const top = Math.max(tb.top, host.top)
+      const bottom = Math.min(tb.bottom, host.bottom)
+      Object.assign(this.addCol.style, { left: right - box.left + 3 + 'px', top: top - box.top + 'px', height: Math.max(0, bottom - top) + 'px' })
+    }
+    if (nearB) Object.assign(this.addRow.style, { left: vis.left - box.left + 'px', top: tb.bottom - box.top + 2 + 'px', width: right - vis.left + 'px' })
+  }
+
+  private offNear = () => {
+    if (this.addCol) this.addCol.hidden = true
+    if (this.addRow) this.addRow.hidden = true
   }
 
   private onScroll = () => this.placeGrips()
@@ -826,54 +1087,103 @@ class TableCtl {
     return k
   }
 
+  /**
+   * 点把手：选中这一行 / 这一列（照 Obsidian 1.5.2「点拖动把手就选中整行、整列」），菜单贴着把手弹出来；
+   * 菜单开着时这一行 / 列再盖一层强调色，删之前看得清删的是哪一处。菜单关了选中留着：⌘C 复制、退格清空、菜单里删掉
+   */
   private menu(kind: 'row' | 'col', at: number, grip: HTMLElement) {
     grip.classList.add('on')
-    // 菜单开着：这一行 / 这一列盖一层强调色（和块菜单开着时那一块一样），删之前看得清删的是哪一处
     this.markHot(kind, at, true)
-    const rows = this.rows()
-    const items: TableMenuItem[] =
-      kind === 'row'
-        ? [
-            { id: 'above', label: tNow('上面加一行'), icon: 'arrow-up' },
-            { id: 'below', label: tNow('下面加一行'), icon: 'arrow-down' },
-            { id: 'del', label: tNow('删掉这一行'), icon: 'trash', sep: true, off: at < 0 && rows === 0 },
-          ]
-        : [
-            { id: 'left', label: tNow('左边加一列'), icon: 'arrow-left' },
-            { id: 'right', label: tNow('右边加一列'), icon: 'arrow-right' },
-            { id: 'a-left', label: tNow('靠左'), icon: 'blank', sep: true, on: (this.t.align[at] ?? null) === null || this.t.align[at] === 'left' },
-            { id: 'a-center', label: tNow('居中'), icon: 'blank', on: this.t.align[at] === 'center' },
-            { id: 'a-right', label: tNow('靠右'), icon: 'blank', on: this.t.align[at] === 'right' },
-            { id: 'del', label: tNow('删掉这一列'), icon: 'trash', sep: true, off: this.cols <= 1 },
-          ]
-    openTableMenu(grip, kind === 'row' ? tNow('行菜单') : tNow('列菜单'), items, (id) => this.pick(kind, at, id), () => {
+    const cell: Cell = kind === 'row' ? { row: at, col: 0, sel: true, span: 'row' } : { row: -1, col: at, sel: true, span: 'col' }
+    this.go(cell)
+    openTableMenu(grip, kind === 'row' ? tNow('行菜单') : tNow('列菜单'), this.menuItems(cell, [kind]), (id) => this.pick(id, cell, true), () => {
       grip.classList.remove('on')
       this.markHot(kind, at, false)
       if (!this.wrap.matches(':hover')) {
         this.hover = null
         this.placeGrips()
       }
+      // Esc、点空白关的菜单：焦点还回选中的那一行 / 列（键盘接着能复制、清空）
+      const a = document.activeElement
+      if (this.cur?.span && (!a || a === document.body || a.closest('.blk-pop'))) this.cell(this.cur.row, this.cur.col)?.focus()
     })
   }
 
-  private pick(kind: 'row' | 'col', at: number, id: string) {
-    if (kind === 'row') {
-      if (id === 'above' || id === 'below') {
-        // 新的一行：进它第一格打字
-        const row = id === 'above' ? at : at + 1
-        return this.edit((doc, b) => insertTableRow(doc, b, at, id), { row: Math.max(0, row), col: 0 })
+  /**
+   * 表格菜单的几项，把手菜单和右键菜单同一份（task-84e7a）：kinds 有哪几样（行、列）列哪几样；
+   * 加、挪、排序、对齐、删各成一组，同一组里行在前、列在后，组和组之间一道分隔线
+   */
+  menuItems(at: { row: number; col: number }, kinds: ('row' | 'col')[]): TableMenuItem[] {
+    const rows = this.rows()
+    const { row: r, col: k } = at
+    const align = this.t.align[k] ?? null
+    const g: Record<'add' | 'move' | 'sort' | 'align' | 'del', TableMenuItem[]> = { add: [], move: [], sort: [], align: [], del: [] }
+    if (kinds.includes('row')) {
+      // 表头上面加不了一行（Markdown 的第一行就是表头），也挪不了
+      g.add.push({ id: 'row:above', label: tNow('在上方插入行'), icon: 'arrow-up', off: r < 0 }, { id: 'row:below', label: tNow('在下方插入行'), icon: 'arrow-down' })
+      g.move.push({ id: 'row:up', label: tNow('上移行'), icon: 'chevron-up', off: r <= 0 }, { id: 'row:down', label: tNow('下移行'), icon: 'chevron-down', off: r < 0 || r >= rows - 1 })
+      g.del.push({ id: 'row:del', label: tNow('删除行'), icon: 'trash', off: r < 0 && rows === 0 })
+    }
+    if (kinds.includes('col')) {
+      g.add.push({ id: 'col:left', label: tNow('在左侧插入列'), icon: 'arrow-left' }, { id: 'col:right', label: tNow('在右侧插入列'), icon: 'arrow-right' })
+      g.move.push({ id: 'col:mleft', label: tNow('左移列'), icon: 'chevron-left', off: k <= 0 }, { id: 'col:mright', label: tNow('右移列'), icon: 'chevron-right', off: k >= this.cols - 1 })
+      // 和数据库表格列菜单的排序同一个叫法（升序 / 降序）
+      g.sort.push({ id: 'col:asc', label: tNow('升序'), icon: 'triangle-up', off: rows < 2 }, { id: 'col:desc', label: tNow('降序'), icon: 'triangle-down', off: rows < 2 })
+      g.align.push(
+        { id: 'col:a-left', label: tNow('靠左'), icon: 'blank', on: align === null || align === 'left' },
+        { id: 'col:a-center', label: tNow('居中'), icon: 'blank', on: align === 'center' },
+        { id: 'col:a-right', label: tNow('靠右'), icon: 'blank', on: align === 'right' },
+      )
+      g.del.push({ id: 'col:del', label: tNow('删除列'), icon: 'trash', off: this.cols <= 1 })
+    }
+    const out: TableMenuItem[] = []
+    for (const items of Object.values(g)) items.forEach((it, i) => out.push(i === 0 && out.length ? { ...it, sep: true } : it))
+    return out
+  }
+
+  /**
+   * 做菜单里的一项（id 见 menuItems）。at：菜单是哪一格的（把手菜单是选中的那一行第一格 / 那一列表头）；
+   * grip：从把手菜单来的，挪、排序、对齐以后接着选中挪到的那一行 / 列；右键来的选中同一处的一格
+   */
+  pick(id: string, at: { row: number; col: number }, grip = false) {
+    const { row, col } = at
+    const rowSel = (r: number): Cell => (grip ? { row: r, col: 0, sel: true, span: 'row' } : { row: r, col, sel: true })
+    const colSel = (k: number): Cell => (grip ? { row: -1, col: k, sel: true, span: 'col' } : { row, col: k, sel: true })
+    switch (id) {
+      // 新的一行、一列：进它第一格打字
+      case 'row:above':
+      case 'row:below': {
+        const where = id === 'row:above' ? 'above' : 'below'
+        return this.edit((doc, b) => insertTableRow(doc, b, row, where), { row: Math.max(0, where === 'above' ? row : row + 1), col: 0 })
+      }
+      case 'row:up':
+      case 'row:down': {
+        const to = id === 'row:up' ? row - 1 : row + 1
+        return this.edit((doc, b) => moveTableRow(doc, b, row, to), rowSel(to), 'move.table')
       }
       // 删了以后选中同一处的一格（键盘接着能用，⌘Z 撤得回）
-      if (id === 'del') return this.edit((doc, b) => deleteTableRow(doc, b, at), { row: Math.max(-1, Math.min(at, this.rows() - 2)), col: 0, sel: true }, 'delete.table')
-      return
+      case 'row:del':
+        return this.edit((doc, b) => deleteTableRow(doc, b, row), { row: Math.max(-1, Math.min(row, this.rows() - 2)), col: 0, sel: true }, 'delete.table')
+      case 'col:left':
+      case 'col:right':
+        return this.edit((doc, b) => insertTableCol(doc, b, col, id === 'col:left' ? 'left' : 'right'), { row: -1, col: id === 'col:left' ? col : col + 1 })
+      case 'col:mleft':
+      case 'col:mright': {
+        const to = id === 'col:mleft' ? col - 1 : col + 1
+        return this.edit((doc, b) => moveTableCol(doc, b, col, to), colSel(to), 'move.table')
+      }
+      case 'col:asc':
+      case 'col:desc':
+        return this.edit((doc, b) => sortTableRows(doc, b, col, id === 'col:asc' ? 'asc' : 'desc'), colSel(col), 'move.table')
+      case 'col:del':
+        return this.edit((doc, b) => deleteTableCol(doc, b, col), { row: -1, col: Math.max(0, Math.min(col, this.cols - 2)), sel: true }, 'delete.table')
     }
-    if (id === 'left' || id === 'right') return this.edit((doc, b) => insertTableCol(doc, b, at, id), { row: -1, col: id === 'left' ? at : at + 1 })
-    if (id === 'del') return this.edit((doc, b) => deleteTableCol(doc, b, at), { row: -1, col: Math.max(0, Math.min(at, this.cols - 2)), sel: true }, 'delete.table')
-    const align: TableAlign = id === 'a-center' ? 'center' : id === 'a-right' ? 'right' : null
-    const now = this.t.align[at] ?? null
+    if (!id.startsWith('col:a-')) return
+    const align: TableAlign = id === 'col:a-center' ? 'center' : id === 'col:a-right' ? 'right' : null
+    const now = this.t.align[col] ?? null
     // 「靠左」：本来写着 :--- 的留着，没写的不加（默认就是靠左）
-    if (id === 'a-left' && (now === null || now === 'left')) return
-    this.edit((doc, b) => setTableAlign(doc, b, at, align), { row: -1, col: at, sel: true })
+    if (id === 'col:a-left' && (now === null || now === 'left')) return this.go(grip ? colSel(col) : { row, col, sel: true })
+    this.edit((doc, b) => setTableAlign(doc, b, col, align), colSel(col))
   }
 
   /** 两列之间的缝：按住左右拖改宽窄（左右两列此消彼长，整张表还是那么宽），松手写进第二行 */
@@ -949,6 +1259,10 @@ class TableCtl {
     this.rowGrip?.remove()
     this.colGrip?.remove()
     this.drop?.remove()
+    this.addCol?.remove()
+    this.addRow?.remove()
+    this.nearHost?.removeEventListener('mousemove', this.onNear)
+    this.nearHost?.removeEventListener('mouseleave', this.offNear)
     this.view.scrollDOM.removeEventListener('scroll', this.onScroll)
     if (this.input) {
       pendingCommit.delete(this.view)
@@ -1003,6 +1317,18 @@ function leaveTable(view: EditorView, b: { from: number; to: number }, dir: 'up'
   view.dispatch({ selection: EditorSelection.single(b.from, b.to) })
   // 选中整块再收到头 / 尾：block-flow 的 gapFilter 照「选中的卡片按方向键收起」走到上一块末尾 / 下一块开头
   view.dispatch({ selection: EditorSelection.cursor(dir === 'up' ? b.from : b.to), userEvent: 'select', scrollIntoView: true })
+}
+
+/** 清空这几格（[行, 列]，行 -1 是表头）：一格一格写空，只动这几格 */
+function clearCells(doc: string, b: MdBlock, cells: [number, number][]): string {
+  let out = doc
+  for (const [r, k] of cells) {
+    const bb = tableAt(out, b.from) ?? b
+    const t = parseTable(out, bb)
+    // 本来就空的格子不碰（「||」不改写成「|  |」）
+    if ((r < 0 ? t.head[k] : t.rows[r]?.[k])?.text) out = setTableCell(out, bb, r, k, '')
+  }
+  return out
 }
 
 /** 整篇换成 next 时只改有差别的那一段（一次 ⌘Z 撤回，光标、外部合并都按最小改动走） */

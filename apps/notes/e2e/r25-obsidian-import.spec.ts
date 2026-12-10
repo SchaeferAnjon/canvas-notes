@@ -13,7 +13,7 @@ import { editorText, gitStatus, launch, openNote, pane, shownText } from './app'
 const SHOTS = process.env.CN_SHOTS_DIR
 const shot = async (page: Page, name: string) => SHOTS && (await page.screenshot({ path: join(SHOTS, `${name}.png`) }))
 const git = (vault: string, ...args: string[]) => execFileSync('git', ['-C', vault, '-c', 'core.quotepath=false', ...args], { encoding: 'utf8' })
-const sheet = (page: Page) => page.getByRole('dialog', { name: '导入旧笔记' })
+const sheet = (page: Page) => page.getByRole('dialog', { name: '导入笔记' })
 
 const MAIN =
   '---\ntags:\n  - 线代\n---\n# 线性映射\n\n定义：线性映射保持加法和数乘。 ^def1\n\n![[极光.jpg|300]]\n\n%%这句是 Obsidian 的注释，读的时候看不见%%\n\n' +
@@ -61,7 +61,7 @@ for (const [tone, skin] of [
   ['light', 'sky'],
   ['dark', 'petrol'],
 ] as const) {
-  test(`Obsidian 库：⌘K 导入旧笔记，图宽、同名双链、^块编号、%%注释%% 都对；源库不动，一次提交，撤回回到导入前（${tone === 'light' ? '浅色天青' : '深色深湖'}）`, async () => {
+  test(`Obsidian 库：⌘K 导入笔记，图宽、同名双链、^块编号、%%注释%% 都对；源库不动，一次提交，撤销回到导入前（${tone === 'light' ? '浅色天青' : '深色深湖'}）`, async () => {
     const src = obsidianVault()
     const srcBefore = digest(src)
     // 库里本来就有一篇「第二讲」：导进来的「第二讲」同名，链接要写路径
@@ -70,20 +70,20 @@ for (const [tone, skin] of [
     try {
       const before = Number(git(vault, 'rev-list', '--count', 'HEAD').trim())
       await page.keyboard.press('Meta+k')
-      await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('导入旧笔记')
-      await page.getByRole('option', { name: /导入旧笔记…/ }).click()
-      await sheet(page).getByRole('button', { name: /^Markdown文件夹/ }).click()
-      await expect(sheet(page).getByTestId('import-summary')).toContainText('5篇')
-      await sheet(page).getByRole('button', { name: '导入5篇' }).click()
+      await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('导入笔记')
+      await page.getByRole('option', { name: /导入笔记…/ }).click()
+      await sheet(page).getByRole('button', { name: /^Markdown 文件夹/ }).click()
+      await expect(sheet(page).getByTestId('import-summary')).toContainText('5 篇')
+      await sheet(page).getByRole('button', { name: '导入 5 篇' }).click()
       const result = sheet(page).getByTestId('import-result')
-      await expect(result).toContainText('从「我的Obsidian库」导入了5篇', { timeout: 15_000 })
+      await expect(result).toContainText('已从「我的Obsidian库」导入 5 篇', { timeout: 15_000 })
       // 行内的 %%注释%% 照原文留着：结果页「没导全的」里列出来
       await expect.soft(sheet(page).getByRole('list', { name: '没导全的' })).toContainText('一行里夹着的%%注释%%照原文留着 · 1 处')
       await shot(page, `obs-1-result-${tone}`)
 
       // 文件：一次提交；宽留着；同名的写路径、不重的写名字；整段注释变成收起的提示块、行内的原样；^块编号原样
       expect(Number(git(vault, 'rev-list', '--count', 'HEAD').trim())).toBe(before + 1)
-      expect(git(vault, 'log', '-1', '--format=%s')).toBe('导入旧笔记：从「我的Obsidian库」导入 5 篇\n')
+      expect(git(vault, 'log', '-1', '--format=%s')).toBe('导入笔记：从「我的Obsidian库」导入 5 篇\n')
       expect(gitStatus(vault)).toBe('')
       // 整个 Obsidian 库：原来的文件夹原样放在库的最外层（task-wniqx）
       const at = '课程'
@@ -98,8 +98,8 @@ for (const [tone, skin] of [
       expect(digest(src)).toBe(srcBefore)
 
       // 撤回这次导入：库回到导入前（一次反向提交）；再导一次，接着看打开的样子
-      await sheet(page).getByRole('button', { name: '撤回这次导入' }).click()
-      await expect(page.getByTestId('toast')).toContainText('撤回了这次导入')
+      await sheet(page).getByRole('button', { name: '撤销此次导入' }).click()
+      await expect(page.getByTestId('toast')).toContainText('已撤销此次导入')
       expect(Number(git(vault, 'rev-list', '--count', 'HEAD').trim())).toBe(before + 2)
       expect(existsSync(join(vault, '收件箱/导入'))).toBe(false)
       expect(existsSync(join(vault, '课程/线代'))).toBe(false)
@@ -107,11 +107,11 @@ for (const [tone, skin] of [
       expect(gitStatus(vault)).toBe('')
       expect(readFileSync(join(vault, '课程/线性代数/第二讲.md'), 'utf8')).toBe('# 第二讲\n\n库里原来的。\n')
       await page.keyboard.press('Meta+k')
-      await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('导入旧笔记')
-      await page.getByRole('option', { name: /导入旧笔记…/ }).click()
-      await sheet(page).getByRole('button', { name: /^Markdown文件夹/ }).click()
-      await sheet(page).getByRole('button', { name: '导入5篇' }).click()
-      await expect(sheet(page).getByTestId('import-result')).toContainText('从「我的Obsidian库」导入了5篇', { timeout: 15_000 })
+      await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('导入笔记')
+      await page.getByRole('option', { name: /导入笔记…/ }).click()
+      await sheet(page).getByRole('button', { name: /^Markdown 文件夹/ }).click()
+      await sheet(page).getByRole('button', { name: '导入 5 篇' }).click()
+      await expect(sheet(page).getByTestId('import-result')).toContainText('已从「我的Obsidian库」导入 5 篇', { timeout: 15_000 })
       expect(readFileSync(join(vault, at, '线代/线性映射.md'), 'utf8').replace(/^---\n[\s\S]*?\n---\n/, '')).toBe(main.replace(/^---\n[\s\S]*?\n---\n/, ''))
       expect(digest(src)).toBe(srcBefore)
 

@@ -224,7 +224,7 @@ export function HomeView(props: HomeProps) {
           <Codicon name={ICONS[id]} size={14} />
           {t(WIDGETS.find((w) => w.id === id)!.name)}
           {id === 'wall' && <WallLegend />}
-          {id === 'cats' && <span className="r num">{t('{n}个 · 点开看它的首页', { n: CATEGORIES.length })}</span>}
+          {id === 'cats' && <span className="r num">{t('{n} 个', { n: CATEGORIES.length })}</span>}
         </div>
         <Widget id={id} {...props} a={a} act={act} />
       </div>
@@ -248,7 +248,7 @@ export function HomeView(props: HomeProps) {
               onClick={(e) =>
                 void menuAt(e, [
                   {
-                    label: t('换封面'),
+                    label: t('更换封面'),
                     run: () => {
                       if (props.winBg) return props.onNotice(t('首页现在用窗口背景那张图：设置 › 外观 › 首页样式 里取消「整页背景用窗口背景那张图」，就能换封面'))
                       document.querySelector('.homev:not([hidden]) .hscroll')?.closest('.body')?.scrollTo({ top: 0, behavior: 'smooth' })
@@ -319,13 +319,13 @@ export function HomeView(props: HomeProps) {
                   onClick={() => props.onNotice(t('首页现在用窗口背景那张图：设置 › 外观 › 首页样式 里取消「整页背景用窗口背景那张图」，就能换封面'))}
                 >
                   <Codicon name="file-media" size={14} />
-                  {t('换封面')}
+                  {t('更换封面')}
                 </button>
               ) : adjustY === null ? (
                 <>
                   <button className="cbtn" onClick={() => setGallery((v) => !v)} aria-expanded={gallery}>
                     <Codicon name="file-media" size={14} />
-                    {t('换封面')}
+                    {t('更换封面')}
                   </button>
                   <button className="cbtn" onClick={() => (setGallery(false), setAdjustY(cfg.coverY))}>
                     <Codicon name="arrow-swap" size={14} />
@@ -358,10 +358,10 @@ export function HomeView(props: HomeProps) {
                 <h2 data-testid="home-title">{empty ? t('欢迎，这是一个新库') : t(greeting(now))}</h2>
                 <p className="lead">
                   {empty
-                    ? t('先存点东西进来，首页会慢慢长出来。')
+                    ? t('添加内容后，首页会逐渐丰富。')
                     : a.wrote + a.clipped
-                      ? t('{date} · 这周攒下了{n}样东西', { date: dateText(now.getTime()), n: a.wrote + a.clipped })
-                      : t('{date} · 这周还没攒下东西', { date: dateText(now.getTime()) })}
+                      ? t('{date} · 本周新增 {n} 项', { date: dateText(now.getTime()), n: a.wrote + a.clipped })
+                      : t('{date} · 本周暂无内容', { date: dateText(now.getTime()) })}
                 </p>
               </div>
             </div>
@@ -373,10 +373,10 @@ export function HomeView(props: HomeProps) {
               <div className="tray" data-testid="home-tray">
                 <div className="hd">
                   <Codicon name="add" size={14} />
-                  {t('收起来的组件，点一下放回首页')}
+                  {t('已收起的组件，点击恢复到首页')}
                 </div>
                 <div className="items">
-                  {cfg.hidden.length === 0 && <span className="none">{t('都在首页上了')}</span>}
+                  {cfg.hidden.length === 0 && <span className="none">{t('全部组件已在首页')}</span>}
                   {cfg.hidden.map((id) => (
                     <button key={id} className="ti" onClick={() => save(showWidget(cfg, id))}>
                       <Codicon name={ICONS[id]} size={14} />
@@ -403,7 +403,7 @@ export function CoverGallery(props: { cfg: HomeConfig; onPick(c: HomeConfig): vo
   // 点外面（网页里也算）、Esc 收起（公共的 useDismiss）；里面能挑本机图片（系统对话框会让窗口失焦），失焦不算
   useDismiss(true, [box], () => props.onClose(), { keep: '.cacts', blur: false })
   return (
-    <div className="gal" ref={box} role="dialog" aria-label={t('换封面')}>
+    <div className="gal" ref={box} role="dialog" aria-label={t('更换封面')}>
       <div className="gt">
         <button className={tab === 'photo' ? 'on' : ''} onClick={() => setTab('photo')}>
           {t('照片')}
@@ -421,7 +421,7 @@ export function CoverGallery(props: { cfg: HomeConfig; onPick(c: HomeConfig): vo
             }
           }}
         >
-          {t('从电脑选')}
+          {t('选取图片…')}
         </button>
         <span className="sp" />
         <button
@@ -454,9 +454,9 @@ export function CoverGallery(props: { cfg: HomeConfig; onPick(c: HomeConfig): vo
 function StartWidget(props: HomeProps) {
   const t = useT()
   const steps: [string, string, string, CodiconName, () => void][] = [
-    [t('剪一段网页'), t('在右栏打开网页，选中一段就能剪进收件箱'), t('开网页'), 'globe', props.onOpenWeb],
+    [t('剪一段网页'), t('在右栏打开网页，选中一段即可剪藏到收件箱'), t('开网页'), 'globe', props.onOpenWeb],
     [t('建一块白板'), t('把想法摊开成卡片，拖来拖去排位置'), t('新建白板'), 'layout', props.onNewBoard],
-    [t('搬进旧笔记'), t('Obsidian之类的文件夹直接打开就能用'), t('选文件夹'), 'root-folder', props.onChooseFolder],
+    [t('搬进旧笔记'), t('Obsidian 等文件夹可直接打开'), t('选文件夹'), 'root-folder', props.onChooseFolder],
   ]
   return (
     <div className="wd s4 w-start" data-testid="widget-start">
@@ -525,7 +525,7 @@ function Categories(props: { onOpen(name: string): void }) {
           return fp ? { done: p.done + fp.done, total: p.total + fp.total } : p
         }, { done: 0, total: 0 })
         // 不翻：磁盘上的文件夹名
-        const meta = c.name === catName('课程') ? [t('{n}门课', { n: courses.length }), ...(prog.total ? [t('{done}/{total}讲', { done: prog.done, total: prog.total })] : [])] : [t('{n}篇', { n })]
+        const meta = c.name === catName('课程') ? [t('{n} 门课', { n: courses.length }), ...(prog.total ? [t('{done}/{total} 讲', { done: prog.done, total: prog.total })] : [])] : [t('{n} 篇', { n })]
         /** 「放什么」：用户自己改过的照原样，默认那句跟界面语言 */
         const d = desc(c.name)
         const look = folderLook(c.name)
@@ -570,11 +570,11 @@ function Widget(props: HomeProps & { id: WidgetId; a: ReturnType<typeof accumula
           <div className="wk-big" data-testid="home-stats">
             <div>
               <b className="num">{a.wrote}</b>
-              <span>{t('篇自己写的', { n: a.wrote })}</span>
+              <span>{t('篇笔记', { n: a.wrote })}</span>
             </div>
             <div>
               <b className="num">{a.clipped}</b>
-              <span>{t('段剪来的', { n: a.clipped })}</span>
+              <span>{t('段剪藏', { n: a.clipped })}</span>
             </div>
           </div>
           <div className={'bars' + (none ? ' none' : '')}>
@@ -596,10 +596,10 @@ function Widget(props: HomeProps & { id: WidgetId; a: ReturnType<typeof accumula
             {none
               ? t('这周还空着。剪一段网页，或者写一句话，这里就会长出第一根柱子。')
               : more > 0
-                ? rich(t('比上周多{n}，{day}存得最多', { day: wk(best, uiLang() === 'en' ? 'long' : 'short') }), { n: <b className="num">{t('{n}段', { ctx: '本周积累', n: more })}</b> })
+                ? rich(t('比上周多 {n}，{day}最多', { day: wk(best, uiLang() === 'en' ? 'long' : 'short') }), { n: <b className="num">{t('{n} 段', { ctx: '本周积累', n: more })}</b> })
                 : more < 0
-                  ? t('比上周少{n}段，{day}存得最多', { n: -more, day: wk(best, uiLang() === 'en' ? 'long' : 'short') })
-                  : t('{day}存得最多', { day: wk(best, uiLang() === 'en' ? 'long' : 'short') })}
+                  ? t('比上周少 {n} 段，{day}最多', { n: -more, day: wk(best, uiLang() === 'en' ? 'long' : 'short') })
+                  : t('{day}最多', { day: wk(best, uiLang() === 'en' ? 'long' : 'short') })}
           </p>
         </>
       )
@@ -611,9 +611,9 @@ function Widget(props: HomeProps & { id: WidgetId; a: ReturnType<typeof accumula
         <>
           <button className="big" onClick={props.onInbox}>
             <span className="num">{items.length}</span>
-            <small>{warn ? t('条没整理 · 堆多了') : t('条没整理')}</small>
+            <small>{warn ? t('条未整理 · 积压过多') : t('条待归类')}</small>
           </button>
-          {items.length === 0 && <p className="empty-note">{t('收件箱是空的。在任何软件里按 {key} 速记，回车就落到这里。', { key: K('quick-note') })}</p>}
+          {items.length === 0 && <p className="empty-note">{t('收件箱是空的。全局按 {key} 速记，回车就落到这里。', { key: K('quick-note') })}</p>}
           {items.slice(0, 3).map((n) => (
             <button key={n.path} className="li" onClick={() => props.onOpen(n.path)} onContextMenu={(e) => onFileMenu(e, n.path)}>
               <Codicon name="inbox" size={12} />
@@ -624,7 +624,7 @@ function Widget(props: HomeProps & { id: WidgetId; a: ReturnType<typeof accumula
             <div className="wgo">
               <button className={'btn btn-sm' + (warn ? ' btn-primary' : '')} onClick={props.onTidy}>
                 <AiIcon job="chat" size={14} />
-                {t('让AI分一分')}
+                {t('AI 归类')}
               </button>
             </div>
           )}
@@ -645,9 +645,9 @@ function Widget(props: HomeProps & { id: WidgetId; a: ReturnType<typeof accumula
                 <span>
                   <span>
                     {n.board!.nodes !== undefined ? (
-                      <span className="num">{t('{n}个节点', { n: n.board!.nodes })}</span>
+                      <span className="num">{t('{n} 个节点', { n: n.board!.nodes })}</span>
                     ) : (
-                      <span className="num">{t('{n}张卡片', { n: n.board!.cards })}</span>
+                      <span className="num">{t('{n} 张卡片', { n: n.board!.cards })}</span>
                     )}
                   </span>
                   <span>· {when(n.mtimeMs)}</span>
@@ -671,7 +671,7 @@ function Widget(props: HomeProps & { id: WidgetId; a: ReturnType<typeof accumula
     case 'recent': {
       // 名字叫「待办」的笔记在左边「待办」格里，不算写的东西（设置 › 文件打开「文件树里显示待办」才列，task-pd1d1）
       const works = notes.filter((n) => n.kind === 'work' && !n.board && (appSettings().files.showTodo || !isTodoNote(n.path))).sort((x, y) => y.mtimeMs - x.mtimeMs).slice(0, 3)
-      if (!works.length) return <p className="empty-note">{t('还没写东西。左栏「我写的」旁边的加号建一篇。')}</p>
+      if (!works.length) return <p className="empty-note">{t('尚无笔记。点击左栏「创作」旁的加号新建。')}</p>
       return (
         <div className="recent">
           {works.map((n) => (
@@ -717,16 +717,16 @@ function DreamBody(props: HomeProps) {
   if (props.dreamRunning || !r) {
     return (
       <div className="dreamw" data-testid="dream-card">
-        <h3>{props.dreamRunning ? t('正在梦游，跑完这里出报告') : t('第一晚还没到')}</h3>
-        <p>{props.dreamSettings.auto ? t('Mac闲着时自己{does}。', { does: dreamDoes(props.dreamSettings) || t('梦游', { ctx: '首页梦游卡' }) }) : t('自己梦游关着（设置 › 梦游），点「现在梦游」才整理。')}</p>
-        <p>{t('改动放在单独的分支上，你点收下才算数。')}</p>
+        <h3>{props.dreamRunning ? t('梦游中，完成后在此显示报告') : t('首晚尚未开始')}</h3>
+        <p>{props.dreamSettings.auto ? t('Mac 闲着时自己{does}。', { does: dreamDoes(props.dreamSettings) || t('梦游', { ctx: '首页梦游卡' }) }) : t('自己梦游关着（设置 › 梦游），点「立即梦游」才整理。')}</p>
+        <p>{t('改动位于单独的分支，点击「收下」后生效。')}</p>
         {/* 第一次梦游前说清在哪关（task-587os：梦游默认开、不拦着） */}
         {props.dreamSettings.auto && !props.dreamRunning && <p data-testid="dream-off-hint">{t('不想让它自己整理：设置 › 梦游 里关。')}</p>}
         {!props.dreamRunning && (
           <div className="wgo">
             <button className="btn btn-sm" onClick={props.onDreamNow}>
               <AiIcon job="dream" size={14} />
-              {t('现在梦游')}
+              {t('立即梦游')}
             </button>
           </div>
         )}
@@ -738,25 +738,25 @@ function DreamBody(props: HomeProps) {
   /** 一行：粗体的数（带量词）和后面那句 */
   const line = (g: DreamGroup, c: number): [string, string] =>
     g === 'attach'
-      ? [t('{n}张', { ctx: '梦游卡', n: c }), t('老图挪进各篇的文件夹', { n: c })]
+      ? [t('{n} 张', { ctx: '梦游卡', n: c }), t('将旧图移到各笔记的文件夹', { n: c })]
       : g === 'file'
-        ? [t('{n}处', { ctx: '梦游卡', n: c }), t('归类和改名', { ctx: '梦游卡', n: c })]
+        ? [t('{n} 处', { ctx: '梦游卡', n: c }), t('归类和重命名', { ctx: '梦游卡', n: c })]
         : g === 'viz'
-          ? [t('{n}个', { ctx: '梦游卡', n: c }), t('可视化', { ctx: '梦游卡', n: c })]
+          ? [t('{n} 个', { ctx: '梦游卡', n: c }), t('可视化', { ctx: '梦游卡', n: c })]
           : g === 'link'
-            ? [t('{n}处', { ctx: '梦游卡', n: c }), t('补了双链', { ctx: '梦游卡', n: c })]
+            ? [t('{n} 处', { ctx: '梦游卡', n: c }), t('补全双链', { ctx: '梦游卡', n: c })]
             : g === 'dup'
-              ? [t('{n}对', { ctx: '梦游卡', n: c }), t('可能重复', { ctx: '梦游卡', n: c })]
+              ? [t('{n} 对', { ctx: '梦游卡', n: c }), t('可能重复', { ctx: '梦游卡', n: c })]
               : g === 'broken'
-                ? [t('{n}篇', { ctx: '梦游卡', n: c }), t('有失效链接', { ctx: '梦游卡', n: c })]
-                : [t('{n}篇', { ctx: '梦游卡', n: c }), t('本周小结', { ctx: '梦游卡', n: c })]
+                ? [t('{n} 篇', { ctx: '梦游卡', n: c }), t('有失效链接', { ctx: '梦游卡', n: c })]
+                : [t('{n} 篇', { ctx: '梦游卡', n: c }), t('本周小结', { ctx: '梦游卡', n: c })]
   const w = dreamWhen(r)
   const sp = w.indexOf(' ')
   const counts = (Object.keys(DREAM_ICONS) as DreamGroup[]).map((g) => [g, r.items.filter((i) => i.group === g).length] as const).filter(([, c]) => c > 0)
   return (
     <div className="dreamw" data-testid="dream-card">
       <span className="dk">{sp < 0 ? w : t('{day}梦游 · {time}', { day: w.slice(0, sp), time: w.slice(sp + 1) })}</span>
-      <h3>{n === 0 ? t('没什么要整理的') : left === 0 ? t('整理了{n}处，都看完了', { n }) : t('整理了{n}处，等你过目', { n })}</h3>
+      <h3>{n === 0 ? t('没什么要整理的') : left === 0 ? t('已整理 {n} 处，已全部查看', { n }) : t('已整理 {n} 处，待查看', { n })}</h3>
       <div className="drows">
         {counts.map(([g, c]) => (
           <div key={g} className="l">
@@ -768,9 +768,9 @@ function DreamBody(props: HomeProps) {
       </div>
       <div className="wgo">
         <button className="btn btn-sm btn-primary" onClick={props.onOpenDream}>
-          {t('看报告')}
+          {t('查看报告')}
         </button>
-        <span className="hint">{t('在分支{branch}上，收下才进main', { branch: r.branch })}</span>
+        <span className="hint">{t('在分支{branch}上，收下才进 main', { branch: r.branch })}</span>
       </div>
     </div>
   )
@@ -780,7 +780,7 @@ function FlipBody(props: HomeProps) {
   const t = useT()
   const clips = props.notes.filter((n) => n.kind === 'clip' || (n.kind === 'inbox' && n.source))
   const [i, setI] = useState(() => Math.floor(Math.random() * 1000))
-  if (!clips.length) return <p className="empty-note">{t('剪来的东西多了，这里每次随手翻一张给你看。')}</p>
+  if (!clips.length) return <p className="empty-note">{t('剪藏较多时，此处每次随机显示一张。')}</p>
   const c = clips[i % clips.length]!
   return (
     <div className="flip">
@@ -845,7 +845,7 @@ function Wall({ days }: { days: Record<string, number> }) {
           <i key={c.k} className={(c.future ? 'future' : 'l' + level(c.n)) + (c.k === todayKey ? ' today' : '')} title={t('{day} · {n} 样', { day: c.k, n: c.n })} />
         ))}
       </div>
-      {none && <p className="empty-note">{t('每格一天，存得越多颜色越深。今天这一格等你填上。')}</p>}
+      {none && <p className="empty-note">{t('每格为一天，保存越多颜色越深。今天暂无内容。')}</p>}
     </div>
   )
 }

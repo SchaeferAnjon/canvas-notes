@@ -34,11 +34,11 @@ async function pick(page: Page, db: Locator, col: string, label: string, item: s
   const menu = page.getByRole('menu', { name: `「${label}」算什么 · 这个视图` })
   await expect(menu).toBeVisible()
   // 每样后面带着算出来的数（「求和5,656」）；「求和」不要点成「求和，组里画占比」
-  await menu.getByRole('menuitemradio').filter({ hasText: new RegExp('^' + item + '(?![，占])') }).click()
+  await menu.getByRole('menuitemradio').filter({ hasText: new RegExp('^' + item + '(?![，占（])') }).click()
   await expect(menu).toHaveCount(0)
 }
 
-test('表底合计：表底一格选算法（公式列也算）、按月分组、全收起看每月小计、组头占比条；每步只换 base 块那几行，撤回回到上一步，全去掉回到原样', async () => {
+test('表底合计：表底一格选算法（公式列也算）、按月分组、全收起看每月小计、组头占比条；每步只换 base 块那几行，撤销回到上一步，全去掉回到原样', async () => {
   expect(START).not.toBe(SUMS_BASE)
   expect(parseBaseDoc(START).views[0]!.groupBy).toBeNull()
   const run = await launch({ [DOC]: withBase(START), ...SUMS_ROWS })
@@ -49,7 +49,7 @@ test('表底合计：表底一格选算法（公式列也算）、按月分组�
     await openNote(page, '记账本')
     const db = pane(page).locator('[data-part="数据库块"]')
     await expect(db.locator('.base-count')).toHaveText('10 条')
-    await expect(foot(db, 'file.name')).toHaveText('条数10条')
+    await expect(foot(db, 'file.name')).toHaveText('条数10 条')
 
     // 1. 点表底「支出」那一格：菜单照原型（不算、数字七种、计数六种，每样后面是现在算出来的数，最下面一句说明）
     await openSum(page, db, 'formula.支出')
@@ -57,18 +57,18 @@ test('表底合计：表底一格选算法（公式列也算）、按月分组�
     await expect(menu.getByRole('menuitemradio')).toHaveText([
       '不算',
       '求和5,656',
-      '求和，组里画占比5,656',
+      '求和（组内显示占比）5,656',
       '平均808',
       '中位数89',
       '最小6',
       '最大2,600',
-      '最大减最小2,594',
-      '全部条数10条',
-      '有值的7',
-      '空着的3',
-      '不同的值6',
-      '有值的占几成70%',
-      '空着的占几成30%',
+      '范围2,594',
+      '计数（全部）10 条',
+      '已填写7',
+      '未填写3',
+      '唯一值6',
+      '已填写百分比70%',
+      '未填写百分比30%',
     ])
     await expect(menu.getByRole('menuitemradio', { name: '不算' })).toHaveAttribute('aria-checked', 'true')
     await expect(menu).toContainText('分组时每组按同一种算法出小计')
@@ -97,15 +97,15 @@ test('表底合计：表底一格选算法（公式列也算）、按月分组�
     const s4 = setViewSummary(s3, 0, 'formula.支出', 'Average')
     await expect.poll(file).toBe(withBase(s4))
     await expect(foot(db, 'formula.支出')).toHaveText('平均808')
-    await toast(page).getByRole('button', { name: '撤回' }).click()
+    await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect.poll(file).toBe(withBase(s3))
     await expect(foot(db, 'formula.支出')).toHaveText('求和5,656')
 
     // 日期列：最早、跨了几天；勾选列：勾了的占几成
-    await pick(page, db, '日期', '日期', '跨了几天')
+    await pick(page, db, '日期', '日期', '日期范围')
     const s5 = setViewSummary(s3, 0, '日期', 'Range')
     await expect.poll(file).toBe(withBase(s5))
-    await expect(foot(db, '日期')).toHaveText('跨了327天')
+    await expect(foot(db, '日期')).toHaveText('跨度327 天')
 
     // 2. 分组：日期按月（新的在前）
     await tool(db, '分组').click()
@@ -115,21 +115,21 @@ test('表底合计：表底一格选算法（公式列也算）、按月分组�
     await gmenu.getByRole('menuitemradio', { name: '日期 · 按月' }).click()
     const s6 = setViewGroup(s5, 0, { prop: '日期', by: 'month', desc: true })
     await expect.poll(file).toBe(withBase(s6))
-    await expect(toast(page)).toContainText(`按月分组，存进了「按月」 · ${SUB}`)
+    await expect(toast(page)).toContainText(`按月分组，已保存到「按月」 · ${SUB}`)
     await expect(tool(db, '分组')).toHaveText('按月分组')
     const heads = db.locator('tr.base-grp')
-    await expect(heads.locator('td.gl')).toHaveText(['11月4', '10月3', '9月1', '2025年12月1', '没填1'])
+    await expect(heads.locator('td.gl')).toHaveText(['11月4', '10月3', '9月1', '2025年12月1', '未填写1'])
     // 组头小计：和表底同一种算法，写在组头那一行同一列
     const nov = heads.filter({ hasText: '11月' })
     await expect(nov.locator('td.gv[data-col="formula.收入"]')).toHaveText('8,800')
     await expect(nov.locator('td.gv[data-col="formula.支出"]')).toHaveText('2,647')
     await expect(nov.locator('td.gv[data-col="formula.结余"]')).toHaveText('6,153')
-    await expect(nov.locator('td.gv[data-col="日期"]')).toHaveText('21天')
+    await expect(nov.locator('td.gv[data-col="日期"]')).toHaveText('21 天')
     await page.screenshot({ path: 'test-results/i921u-sums-month.png' })
 
     // 3. 全收起：每月一行，小计还在，就是一张月度汇总；文件不动（收起记在本机）
     const before = file()
-    for (const h of ['11月', '10月', '9月', '2025年12月', '没填']) await heads.filter({ hasText: h }).getByRole('button').click()
+    for (const h of ['11月', '10月', '9月', '2025年12月', '未填写']) await heads.filter({ hasText: h }).getByRole('button').click()
     await expect(db.locator('tbody tr:not(.base-grp)')).toHaveCount(0)
     await expect(nov.locator('td.gv[data-col="formula.支出"]')).toHaveText('2,647')
     await expect(heads.filter({ hasText: '10月' }).locator('td.gv[data-col="formula.收入"]')).toHaveText('8,200')
@@ -142,18 +142,18 @@ test('表底合计：表底一格选算法（公式列也算）、按月分组�
     await page.getByRole('menu', { name: '分组' }).getByRole('menuitemradio', { name: '日期 · 按周' }).click()
     const s7 = setViewGroup(s6, 0, { prop: '日期', by: 'week', desc: true })
     await expect.poll(file).toBe(withBase(s7))
-    await expect(heads.first().locator('td.gl')).toHaveText('第47周2')
-    await toast(page).getByRole('button', { name: '撤回' }).click()
+    await expect(heads.first().locator('td.gl')).toHaveText('第 47 周2')
+    await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect.poll(file).toBe(withBase(s6))
 
     // 4. 「按分类」视图：支出改成「求和，组里画占比」，组头画占比条
     await db.getByRole('tab', { name: '按分类' }).click()
     await expect(db.getByRole('tab', { selected: true })).toHaveText('按分类')
     await expect(db.locator('[data-part="占比条"]')).toHaveCount(0)
-    await pick(page, db, 'formula.支出', '支出', '求和，组里画占比')
+    await pick(page, db, 'formula.支出', '支出', '求和（组内显示占比）')
     const s8 = setViewSummary(s6, 1, 'formula.支出', 'SumShare')
     await expect.poll(file).toBe(withBase(s8))
-    await expect(toast(page)).toContainText(`「按分类」表底「支出」改成「求和，组里画占比」 · ${SUB}`)
+    await expect(toast(page)).toContainText(`「按分类」表底「支出」改成「求和（组内显示占比）」 · ${SUB}`)
     const cats = db.locator('tr.base-grp')
     await expect(cats.filter({ hasText: '住房' }).locator('[data-part="占比条"]')).toHaveText('92%')
     await expect(cats.filter({ hasText: '住房' }).locator('[data-part="占比条"]')).toHaveAttribute('aria-label', '占「支出」的 92%')

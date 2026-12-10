@@ -51,7 +51,7 @@ export function TrControl({ page, open, onPopup }: { page: WebPage | null; open:
     }
     if (st.pdfSeq > (seenPdf.get(page.wcId) ?? 0)) {
       seenPdf.set(page.wcId, st.pdfSeq)
-      webHost()?.notice('这是PDF，网页里的双语翻译翻不了它。放进库里用PDF阅读器打开，框一块点「翻译 + 讲一讲」')
+      webHost()?.notice('这是 PDF，网页双语翻译无法翻译。添加到库中用 PDF 阅读器打开，选中一段后点「翻译」')
     }
   }, [page, st, onPopup])
 
@@ -218,10 +218,10 @@ export function TrMenu({ page, onClose }: { page: WebPage | null; onClose(): voi
         <span className="t3">阅读视图，原文跟译文</span>
       </button>
       <div className="trm-row">
-        <span>整页剪藏带上译文</span>
-        <span className="t3">{s.clipWithTranslation ? '原文下面跟译文' : '关着只存原文'}</span>
+        <span>整页剪藏包含译文</span>
+        <span className="t3">{s.clipWithTranslation ? '原文下面跟译文' : '关闭时仅保存原文'}</span>
         <span className="sp" />
-        <Toggle on={s.clipWithTranslation} label="整页剪藏带上译文" onChange={(v) => set({ clipWithTranslation: v })} />
+        <Toggle on={s.clipWithTranslation} label="整页剪藏包含译文" onChange={(v) => set({ clipWithTranslation: v })} />
       </div>
       <div className="trm-foot">
         <Codicon name={used && engineMeta(used).kind === 'api' ? 'key' : 'terminal'} size={12} />

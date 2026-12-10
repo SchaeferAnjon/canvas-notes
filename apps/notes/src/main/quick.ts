@@ -222,10 +222,10 @@ export function setupQuick(o: {
 
   async function save(text: string): Promise<string> {
     const v = o.vault()
-    if (!v) throw new Error(t('还没有打开库，先打开 {app} 选一个文件夹', { app: BRAND.name }))
+    if (!v) throw new Error(t('未打开库：打开 {app} 并选择文件夹', { app: BRAND.name }))
     if (typeof text !== 'string') throw new Error(t('速记参数不对'))
     const body = quickMarkdown(text, ctx)
-    if (!body) throw new Error(t('速记是空的'))
+    if (!body) throw new Error(t('速记为空'))
     const path = await v.capture(body, new Date(), ctx.url)
     const first = (text.trim() || ctx.selection?.trim() || '').split('\n')[0]!.slice(0, 40)
     await git.commitPaths(v.root, [path], tv('速记：{text}', { text: first }))
@@ -272,7 +272,7 @@ export function setupQuick(o: {
       ...(o.topItems?.() ?? []),
       { label: t('速记', { ctx: '菜单栏' }), accelerator: registered && key ? key : undefined, registerAccelerator: false, click: () => void show() },
       { label: t('打开 {app}', { app: BRAND.name, ctx: '菜单栏' }), click: () => o.openMain() },
-      { label: t('现在梦游', { ctx: '菜单栏' }), click: () => o.dreamNow() },
+      { label: t('立即梦游', { ctx: '菜单栏' }), click: () => o.dreamNow() },
       { type: 'separator' },
       { label: t('退出', { ctx: '菜单栏' }), role: 'quit' },
     ])

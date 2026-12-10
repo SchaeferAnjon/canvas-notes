@@ -14,7 +14,7 @@ export function VaultPage(props: SettingsProps & { sub: string | null; onSub(s: 
   const path = props.vault.path.replace(/^\/Users\/[^/]+/, '~')
   return (
     <>
-      <Group title={t('现在的库')}>
+      <Group title={t('当前库')}>
         <Row
           id="vaultNow"
           label={props.vault.name}
@@ -23,12 +23,12 @@ export function VaultPage(props: SettingsProps & { sub: string | null; onSub(s: 
               <span className="sa-path" title={props.vault.path}>
                 {path}
               </span>
-              <span className="sa-line">{t('一个普通文件夹，里面是md文件；换库前这个库没提交的改动先提交')}</span>
+              <span className="sa-line">{t('普通文件夹，内含 Markdown 文件；切换库前自动提交')}</span>
             </>
           }
         >
           <button type="button" className="sa-btn" onClick={props.onSwitchVault}>
-            {t('打开别的文件夹…')}
+            {t('打开其他文件夹…')}
           </button>
         </Row>
       </Group>
@@ -42,7 +42,7 @@ export function VaultPage(props: SettingsProps & { sub: string | null; onSub(s: 
               openImport()
             }}
           >
-            {t('导入旧笔记…')}
+            {t('导入笔记…')}
           </button>
         </Row>
       </Group>

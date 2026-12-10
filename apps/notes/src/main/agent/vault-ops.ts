@@ -47,7 +47,7 @@ const parentOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')
 const join2 = (dir: string, name: string) => (dir ? `${dir}/${name}` : name)
 const baseOf = (p: string) => p.slice(p.lastIndexOf('/') + 1)
 // 不翻：回给 AI 的工具结果（附件是磁盘上的文件夹名）
-const where = (folder: string) => `「${folder || '库的最外层'}」`
+const where = (folder: string) => `「${folder || '库的根目录'}」`
 
 async function kind(v: Vault, rel: string): Promise<'dir' | 'file' | null> {
   try {
@@ -155,7 +155,7 @@ export async function makeFolder(v: Vault, parentArg: unknown, nameArg: unknown)
   if (bad) throw new Error(bad)
   const f = join2(parent, name)
   // 不翻：回给 AI 的工具结果（附件是磁盘上的文件夹名）
-  if (await kind(v, f)) throw new Error(`${where(parent)}里已经有「${name}」了`)
+  if (await kind(v, f)) throw new Error(`${where(parent)}中已存在「${name}」`)
   await mkdir(v.abs(f), { recursive: true })
   await atomicWrite(v.abs(`${f}/${GITKEEP}`), '')
   return { path: f, touched: [`${f}/${GITKEEP}`] }
@@ -180,7 +180,7 @@ export async function renamePath(v: Vault, deps: OpsDeps, pathArg: unknown, name
     if (to === rel) throw new Error('名字没变')
     // 只改大小写（ecp → ECP）在 Mac 上是同一个文件夹，不算重名
     // 不翻：回给 AI 的工具结果（附件是磁盘上的文件夹名）
-    if (to.toLowerCase() !== rel.toLowerCase() && (await kind(v, to))) throw new Error(`${where(parent)}里已经有「${asked}」了`)
+    if (to.toLowerCase() !== rel.toLowerCase() && (await kind(v, to))) throw new Error(`${where(parent)}中已存在「${asked}」`)
     const plan = await planRelocate(v, rel, to)
     await commitPendingUnder(v.root, plan.touches)
     const relinked = await relocateNow(v, plan, (f, t) => {
@@ -232,7 +232,7 @@ export async function movePath(v: Vault, deps: OpsDeps, pathArg: unknown, folder
   if (dir && (folder === rel || folder.startsWith(rel + '/'))) throw new Error(`不能把「${base}」挪进它自己里面`)
   const dest = join2(folder, base)
   // 不翻：回给 AI 的工具结果（附件是磁盘上的文件夹名）
-  if (await kind(v, dest)) throw new Error(`${where(folder)}里已经有「${base.replace(/\.md$/i, '')}」了（${dest}）`)
+  if (await kind(v, dest)) throw new Error(`${where(folder)}中已存在「${base.replace(/\.md$/i, '')}」（${dest}）`)
   const plan = await planMoveMany(v, [rel], folder)
   await commitPendingUnder(v.root, plan.touches)
   const linked = [...plan.candidates]

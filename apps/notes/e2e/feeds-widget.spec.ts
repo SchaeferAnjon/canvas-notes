@@ -49,13 +49,13 @@ test('文件夹首页的「画布订阅」组件：没读到时引导打开；�
     await page.getByTestId('tab-acts').getByRole('button', { name: '编辑首页' }).click()
     await home(page).getByRole('button', { name: '加组件' }).click()
     const lib = page.getByRole('dialog', { name: '加组件' })
-    await expect(lib.getByTestId('lib-feeds')).toContainText('绑一组订阅，列它的新文章')
-    await lib.getByRole('button', { name: '加上 画布订阅' }).click()
+    await expect(lib.getByTestId('lib-feeds')).toContainText('绑定一组订阅，列出新文章')
+    await lib.getByRole('button', { name: '添加 画布订阅' }).click()
     await lib.getByRole('button', { name: '完成' }).click()
     await page.getByTestId('tab-acts').getByRole('button', { name: '完成' }).click()
 
     // 还没有 widget.json：一句话 + 打开画布订阅
-    await expect(widget(page)).toContainText('还没读到画布订阅')
+    await expect(widget(page)).toContainText('未读取到画布订阅')
     await widget(page).getByRole('button', { name: '打开画布订阅' }).click()
     await expect.poll(() => screenLog(run)).toContainEqual('用浏览器打开 canvas-feeds://')
 
@@ -63,10 +63,10 @@ test('文件夹首页的「画布订阅」组件：没读到时引导打开；�
     writeFileSync(join(feedsDir, 'widget.json'), JSON.stringify(DATA))
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
     await expect(widget(page).getByTestId('feeds-row')).toHaveCount(2)
-    await expect(widget(page)).toContainText('2 篇没读')
+    await expect(widget(page)).toContainText('2 篇未读')
     await expect(home(page).getByTestId('feeds-group')).toHaveText('订阅 · 全部')
     await expect(widget(page).getByTestId('feeds-row').first()).toContainText('提示词缓存省下的钱')
-    await expect(widget(page).getByTestId('feeds-row').first()).toContainText('测试博客 · 30分钟前')
+    await expect(widget(page).getByTestId('feeds-row').first()).toContainText('测试博客 · 30 分钟前')
     // CN_FEEDS_SHOT=<文件> 时截一张（交付页用）
     if (process.env.CN_FEEDS_SHOT) {
       // 组件刚加上会闪一下：等闪完

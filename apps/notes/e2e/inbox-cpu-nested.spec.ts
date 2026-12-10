@@ -43,10 +43,10 @@ test('空文件夹放在一个 Git 仓库下面当库：建自己的仓库，不
     await expect.poll(() => existsSync(join(vault, '.git'))).toBe(true)
     expect(execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: vault, encoding: 'utf8' }).trim().endsWith('Documents/新库')).toBe(true)
     // 底栏数的是库自己的：都提交了（以前是上层那 200 个下载的文件「没提交」）
-    await expect(page.getByTestId('git-changed')).toHaveText('都提交了')
+    await expect(page.getByTestId('git-changed')).toHaveText('已全部提交')
     // 写一篇再退出：退出前的提交只进库自己的仓库
     writeFileSync(join(vault, '第一篇.md'), '# 第一篇\n\n一段字。\n')
-    await expect(page.getByTestId('git-changed')).toContainText('1处没提交')
+    await expect(page.getByTestId('git-changed')).toContainText('未提交 · 1')
   } finally {
     await app.close()
   }

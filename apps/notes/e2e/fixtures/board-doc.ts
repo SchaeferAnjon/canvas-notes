@@ -51,8 +51,8 @@ export const col = (page: Page, name: string) => board(page).getByRole('region',
 /** ⌘O 按名字跳过去（白板默认白板看法） */
 export async function openBoard(page: Page, title: string) {
   await page.keyboard.press('Meta+o')
-  const quick = page.getByRole('dialog', { name: '按名字跳到' })
-  await quick.getByRole('textbox', { name: '按名字跳到文件' }).fill(title)
+  const quick = page.getByRole('dialog', { name: '快速打开' })
+  await quick.getByRole('textbox', { name: '快速打开文件' }).fill(title)
   await quick.getByRole('option').filter({ hasText: title }).first().click()
   await expect(tabOn(page)).toHaveText(title)
 }

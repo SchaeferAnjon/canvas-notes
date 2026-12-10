@@ -73,7 +73,7 @@ function PropsPop(props: PropsProps) {
           {r.kind === 'select' ? (
             <span className="sel">
               <select aria-label={t(r.label)} value={r.raw} disabled={props.readOnly} onChange={(e) => set(r.key, e.target.value)}>
-                <option value="">{t('（没填）')}</option>
+                <option value="">{t('（未填写）')}</option>
                 {/* 不翻：'类型' 是文件里的属性键；类型的值写进文件，下拉里显示翻过的 */}
                 {[...new Set([...(r.key === '类型' ? TYPES : courses), ...(r.raw ? [r.raw] : [])])].map((o) => (
                   <option key={o} value={o}>
@@ -105,15 +105,15 @@ function PropsPop(props: PropsProps) {
         !props.readOnly && (
           <button className="add" onClick={() => setAdding(true)}>
             <Codicon name="add" size={12} />
-            {t('加一个属性')}
+            {t('添加属性')}
           </button>
         )
       )}
       {att && <AttachList a={att} onAll={() => setGrid(true)} onReveal={reveal} reload={reload} open={open} />}
       {open.viewer}
       <p className="foot">
-        <span>{t('AI 认出来当场填好，你改了以你为准。')}</span>
-        <span>{t('存在文件开头；改属性不挪文件、不改名。')}</span>
+        <span>{t('由 AI 识别后自动填写，手动修改优先。')}</span>
+        <span>{t('存储在文件开头；更改属性不会移动或重命名文件。')}</span>
       </p>
     </div>
   )

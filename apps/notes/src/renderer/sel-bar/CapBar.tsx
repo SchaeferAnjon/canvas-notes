@@ -1,5 +1,5 @@
 /**
- * PDF、HTML 上框好一块、选好一段的工具条里的按钮（task-26nz7）：照设置 › 选中小条的表画——条上那几颗（自己加的排在竖线前），
+ * PDF、HTML 上框好一块、选好一段的工具条里的按钮（task-26nz7）、网页上按住 ⌘ 框好一块的工具条（task-4y6p0，web/WebBoxBar.tsx）：照设置 › 选中小条的表画——条上那几颗（自己加的排在竖线前），
  * ⋯ 里收进去的那几颗、翻译设置…、加一颗…、小条设置…，最后 ×。样子照旧是 composer.css 的 .capbar（34 高）。
  */
 import { Codicon, type CodiconName } from '@cn/design'
@@ -36,11 +36,11 @@ function run(b: BarBtn, a: CapActs) {
 }
 
 /** 条上、⋯ 里的按钮；quote：选的是字（拷贝写「拷贝这段」），框的是图写「拷贝这块」 */
-export function CapButtons(props: { place: 'pdf' | 'html'; quote: boolean; more: boolean; setMore(v: boolean): void; onCancel(): void; acts: CapActs; escKey: string | null; /** 这一处特有的几颗（PDF 选字时划线的颜色），排在通用那几颗后面、⋯ 前面 */ own?: ReactNode }) {
+export function CapButtons(props: { place: 'pdf' | 'html' | 'web'; quote: boolean; more: boolean; setMore(v: boolean): void; onCancel(): void; acts: CapActs; escKey: string | null; /** 这一处特有的几颗（PDF 选字时划线的颜色），排在通用那几颗后面、⋯ 前面 */ own?: ReactNode }) {
   const t = useT()
   const { bar, mine } = useBar()
   const fresh = useFresh()
-  const v = barView(bar, mine, props.place)
+  const v = frameView(barView(bar, mine, props.place), props.place)
   // ⋯ 菜单：点外面（网页里也算）、Esc、窗口失焦只收这个菜单，小条和框留着（公共的 useDismiss；它是后开的一层，Esc 先收它）
   const menuRef = useRef<HTMLDivElement>(null)
   const moreBtn = useRef<HTMLButtonElement>(null)
@@ -92,12 +92,20 @@ export function CapButtons(props: { place: 'pdf' | 'html'; quote: boolean; more:
           </button>
           <button role="menuitem" onClick={close(props.acts.settings)}>
             <Codicon name="list-selection" size={14} />
-            {t('小条设置…')}
+            {t('工具栏设置…')}
           </button>
         </div>
       )}
     </>
   )
+}
+
+/** 网页上框的是一块图：只对选中的字才有的「剪藏」「只看译文」不出现（PDF、HTML 的表里本来就没有它俩） */
+const FRAME_OFF = new Set(['clip', 'only'])
+function frameView(v: ReturnType<typeof barView>, place: 'pdf' | 'html' | 'web'): ReturnType<typeof barView> {
+  if (place !== 'web') return v
+  const keep = (bs: BarBtn[]) => bs.filter((b) => !FRAME_OFF.has(b.id))
+  return { main: keep(v.main), tail: keep(v.tail), more: keep(v.more) }
 }
 
 /** 框着、选着时自己加的那颗的键（PDF、HTML 的键盘监听里用）：按的是哪颗的键 */

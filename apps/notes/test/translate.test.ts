@@ -72,12 +72,12 @@ describe('没翻成的原因：原话认成 11 种', () => {
   })
 
   it('汇总那句', () => {
-    expect(errorTitle({ code: 'not-logged-in', engine: 'claude', raw: '' })).toBe('Claude Code还没登录')
-    expect(errorTitle({ code: 'bad-model', engine: 'claude', raw: '' })).toBe('Claude Code用不了Haiku这个模型')
-    expect(errorTitle({ code: 'bad-key', engine: 'deepseek', raw: '' })).toBe('DeepSeek的Key不对')
-    expect(errorTitle({ code: 'rate-limit', engine: 'deepseek', raw: '' })).toBe('问得太快，DeepSeek让等一会儿')
-    expect(errorTitle({ code: 'timeout', engine: 'codex', raw: 'Codex 等了 60 秒没回应' })).toBe('Codex 60秒没回应')
-    expect(errorTitle({ code: 'bad-output', raw: 'AI 回的格式不对，漏了 3 段（已经自动重问过一次）' })).toBe('AI回的格式不对，漏了 3 段')
+    expect(errorTitle({ code: 'not-logged-in', engine: 'claude', raw: '' })).toBe('Claude Code 尚未登录')
+    expect(errorTitle({ code: 'bad-model', engine: 'claude', raw: '' })).toBe('Claude Code 无法使用 Haiku 模型')
+    expect(errorTitle({ code: 'bad-key', engine: 'deepseek', raw: '' })).toBe('DeepSeek 的 Key 无效')
+    expect(errorTitle({ code: 'rate-limit', engine: 'deepseek', raw: '' })).toBe('问得太快，DeepSeek 让等一会儿')
+    expect(errorTitle({ code: 'timeout', engine: 'codex', raw: 'Codex 等了 60 秒没回应' })).toBe('Codex 60 秒没回应')
+    expect(errorTitle({ code: 'bad-output', raw: 'AI 回的格式不对，漏了 3 段（已经自动重问过一次）' })).toBe('AI 返回的格式不对，漏了 3 段')
     expect(errorTitle({ code: 'other', raw: 'A'.repeat(80) })).toBe('A'.repeat(60) + '…')
     expect(errorTitle({ code: 'none', raw: '' })).toBe('现在没有能翻的')
   })
@@ -122,7 +122,7 @@ describe('API：OpenAI 兼容的流式 chat/completions', () => {
     })
     handler = () => undefined // 不回
     await expect(askApi(PROVIDERS.deepseek, 'sk-xxxxxxxx', 's', 'p', new AbortController().signal, () => undefined, 300, env())).rejects.toMatchObject({
-      info: { code: 'timeout', raw: 'DeepSeek 等了 0 秒没回应' },
+      info: { code: 'timeout', raw: 'DeepSeek 0 秒无响应' },
     })
   })
 })
@@ -208,8 +208,8 @@ describe('翻译用什么：自动按顺序换、指定一个就只用它', () =
     const none = setup({ cli: { gemini: 'login' } })
     const pre = none.r.preflight()
     expect(pre).toMatchObject({ ok: false, error: { code: 'none' } })
-    expect(!pre.ok && pre.error.raw).toBe('Claude Code、Codex、OpenCode没装，Gemini没登录，API都没填Key')
-    expect(noneReason([{ id: 'deepseek', name: 'DeepSeek', kind: 'api', state: 'badkey' }])).toBe('DeepSeek Key不对')
+    expect(!pre.ok && pre.error.raw).toBe('Claude Code、Codex、OpenCode 未安装，Gemini 未登录，API 均未填写 Key')
+    expect(noneReason([{ id: 'deepseek', name: 'DeepSeek', kind: 'api', state: 'badkey' }])).toBe('DeepSeek Key 无效')
   })
 
   it('指定一个：它不行就直接报，不换别的', async () => {
@@ -247,7 +247,7 @@ describe('翻译用什么：自动按顺序换、指定一个就只用它', () =
   it('命令行一分钟（测试里缩短）一个字都不吐：报「等了 N 秒没回应」', async () => {
     const cli: CliBackend = { state: () => 'ok', ask: (_id, _s, _p, signal) => new Promise((_r, rej) => signal.addEventListener('abort', () => rej(new Error('停下了')))) }
     const r = new EngineRouter({ cli, keys: new KeyStore(null, null), settings: () => ({ ...DEFAULT_TRANSLATE, engineMode: 'pick', pick: 'codex' }), idleMs: 200 })
-    await expect(r.ask('s', 'p', new AbortController().signal, () => undefined)).rejects.toMatchObject({ info: { code: 'timeout', engine: 'codex', raw: 'Codex 等了 0 秒没回应' } })
+    await expect(r.ask('s', 'p', new AbortController().signal, () => undefined)).rejects.toMatchObject({ info: { code: 'timeout', engine: 'codex', raw: 'Codex 0 秒无响应' } })
   })
 
   it('同一个 API 同时问的次数有上限（智谱 2）', async () => {

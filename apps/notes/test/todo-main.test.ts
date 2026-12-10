@@ -57,7 +57,7 @@ describe('改一行只动那几个字', () => {
   })
 })
 
-describe('加一条', () => {
+describe('新建', () => {
   it('接在最后一条待办后面；这一篇还没有就建「# 待办」', () => {
     expect(addTodoText('# 待办\n\n- [ ] 回导师邮件\n\n一段字\n', '待办', '- [ ] 交论文 📅 2026-11-23 15:00')).toEqual({ text: '# 待办\n\n- [ ] 回导师邮件\n- [ ] 交论文 📅 2026-11-23 15:00\n\n一段字\n', line: 3 })
     expect(addTodoText(null, '待办', '- [ ] 周末整理参考文献')).toEqual({ text: '# 待办\n\n- [ ] 周末整理参考文献\n', line: 2 })
@@ -65,7 +65,7 @@ describe('加一条', () => {
   })
 })
 
-describe('撤回', () => {
+describe('撤销', () => {
   it('盘上还是改完的样子就换回去；后来别处又改了，只退这一处；合不了是 null', () => {
     const before = 'a\n- [ ] x\nb\n'
     const after = 'a\n- [x] x ✅ 2026-11-22\nb\n'

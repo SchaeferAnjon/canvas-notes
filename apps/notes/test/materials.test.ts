@@ -44,8 +44,8 @@ describe('输入框里的材料（多段引用方向 B）', () => {
     expect(withMaterials('①', [mats[0]!], 1)).toBe(`①\n\n${head}\n① 图①（粘贴的图；附图里排第 2）`)
     expect(withMaterials('只有字', undefined)).toBe('只有字')
     expect(withMaterials('只有字', [])).toBe('只有字')
-    expect(countLine(mats)).toBe('1段引用、2张图')
-    expect(countLine([mats[1]!])).toBe('1段引用')
+    expect(countLine(mats)).toBe('1 段引用、2 张图')
+    expect(countLine([mats[1]!])).toBe('1 段引用')
     expect(imageNames(mats)).toEqual([IMG, IMG])
   })
 

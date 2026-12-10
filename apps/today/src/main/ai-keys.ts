@@ -21,7 +21,7 @@ export function initKeys(userData: string, notesDir: string | null) {
     ? new KeyStore(null, null)
     : new KeyStore(join(userData, 'ai-keys.json'), {
         encrypt: (s) => {
-          if (!safeStorage.isEncryptionAvailable()) throw new Error('这台 Mac 的钥匙串现在用不了，Key 没存')
+          if (!safeStorage.isEncryptionAvailable()) throw new Error('本机钥匙串当前不可用，Key 未保存')
           return safeStorage.encryptString(s)
         },
         decrypt: (b) => safeStorage.decryptString(b),
@@ -48,6 +48,6 @@ export function needBorrow(engine: string): ApiId | null {
 
 /** 用画布笔记那把：解出来，存一份到画布今日自己这里 */
 export async function borrowFromNotes(id: ApiId): Promise<void> {
-  if (!store) throw new Error('还没准备好')
+  if (!store) throw new Error('尚未就绪')
   store.set(id, await readNotesKey(notes, id))
 }

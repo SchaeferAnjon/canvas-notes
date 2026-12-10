@@ -16,9 +16,9 @@ test('真的认：拖进一张照片，认出大纲，放上白板', async () =>
   const { page, vault } = run
   try {
     await page.keyboard.press('Meta+k')
-    await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('拍一张导图')
+    await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('拍照导图')
     await page.keyboard.press('Enter')
-    const sheet = page.getByRole('dialog', { name: /拍一张导图|核对认出来的/ })
+    const sheet = page.getByRole('dialog', { name: /拍照导图|核对认出来的/ })
     const b64 = readFileSync(join(__dirname, 'fixtures/handwritten-map.jpg')).toString('base64')
     await sheet.evaluate((el, b64) => {
       const dt = new DataTransfer()
@@ -31,7 +31,7 @@ test('真的认：拖进一张照片，认出大纲，放上白板', async () =>
     console.log(`认了 ${((Date.now() - t) / 1000).toFixed(1)} 秒，${await sheet.locator('.mm-rows .or').count()} 个节点：`, await sheet.locator('.mm-ft .help').textContent())
     if (process.env.CN_SHOTS_DIR) await page.screenshot({ path: join(process.env.CN_SHOTS_DIR, 'real-check-light.png') })
     await sheet.getByRole('button', { name: '做成白板导图' }).click()
-    await expect(pane(page).getByTestId('map-pill')).toContainText(/做好了|放好了/, { timeout: 15_000 })
+    await expect(pane(page).getByTestId('map-pill')).toContainText(/已完成|已放好/, { timeout: 15_000 })
     if (process.env.CN_SHOTS_DIR) await page.screenshot({ path: join(process.env.CN_SHOTS_DIR, 'real-map-light.png') })
     const [md] = readdirSync(join(vault, '收件箱'))
     console.log(readFileSync(join(vault, '收件箱', md!), 'utf8'))

@@ -14,7 +14,7 @@ const dlg = (page: Page) => page.getByRole('dialog', { name: '设置' })
 const nav = (page: Page) => dlg(page).getByRole('navigation', { name: '设置分页' })
 const row = (page: Page, id: string) => dlg(page).locator(`[data-row="${id}"]`)
 const toast = (page: Page) => dlg(page).getByTestId('settings-toast')
-const sw = (page: Page) => row(page, 'mcpOn').getByRole('switch', { name: '让别的AI连进来' })
+const sw = (page: Page) => row(page, 'mcpOn').getByRole('switch', { name: '允许其他 AI 连接' })
 
 const MOC = '---\n类型: MOC\n---\n# 旅行 MOC\n\n## 城市攻略\n\n### 法国\n\n- 巴黎\n\n### 德国\n\n- 柏林\n- 慕尼黑\n\n## 相关 MOC\n\n- [[学习MOC]]\n'
 const FILES = {
@@ -74,13 +74,13 @@ test('总开关默认关；打开后有 socket；Claude Code、Codex 一键装�
     const sockPath = Buffer.byteLength(sock) < 100 ? sock : null
     // 默认关：开关关着、装上灰着、没有 socket 文件
     await expect(sw(page)).toHaveAttribute('aria-checked', 'false')
-    await expect(row(page, 'mcp-claude-code').getByRole('button', { name: '装上' })).toBeDisabled()
-    await expect(dlg(page).locator('.mcp-set .sa-note').first()).toContainText('先打开上面的开关')
+    await expect(row(page, 'mcp-claude-code').getByRole('button', { name: '安装' })).toBeDisabled()
+    await expect(dlg(page).locator('.mcp-set .sa-note').first()).toContainText('开关关闭时，已安装的配置保留')
     if (sockPath) expect(existsSync(sockPath)).toBe(false)
 
     await sw(page).click()
     await expect(sw(page)).toHaveAttribute('aria-checked', 'true')
-    await expect(toast(page)).toContainText('别的AI能连进来了')
+    await expect(toast(page)).toContainText('已允许其他 AI 连接')
     if (sockPath) {
       await expect.poll(() => existsSync(sockPath)).toBe(true)
       expect(statSync(sockPath).mode & 0o777).toBe(0o600)
@@ -89,10 +89,10 @@ test('总开关默认关；打开后有 socket；Claude Code、Codex 一键装�
 
     // Claude Code：装上 → 临时家目录的 ~/.claude.json
     const cc = row(page, 'mcp-claude-code')
-    await expect(cc).toContainText('点「装上」写进')
-    await cc.getByRole('button', { name: '装上' }).click()
-    await expect(toast(page)).toContainText('装上了')
-    await expect(cc).toContainText('已装上 · 还没用过')
+    await expect(cc).toContainText('，新会话生效')
+    await cc.getByRole('button', { name: '安装' }).click()
+    await expect(toast(page)).toContainText('已安装：已写入')
+    await expect(cc).toContainText('已安装 · 未使用')
     await expect(cc.getByRole('combobox', { name: 'Claude Code能做到哪' })).toHaveValue('read')
     await expect(cc.getByRole('combobox', { name: 'Claude Code能做到哪' }).locator('option[value="write"]')).toBeDisabled()
     const entry = claudeEntry()
@@ -103,8 +103,8 @@ test('总开关默认关；打开后有 socket；Claude Code、Codex 一键装�
     expect(statSync(join(home, '.claude.json')).mode & 0o777).toBe(0o600)
 
     // Codex：装上 → ~/.codex/config.toml
-    await row(page, 'mcp-codex').getByRole('button', { name: '装上' }).click()
-    await expect(row(page, 'mcp-codex')).toContainText('已装上')
+    await row(page, 'mcp-codex').getByRole('button', { name: '安装' }).click()
+    await expect(row(page, 'mcp-codex')).toContainText('已安装')
     const toml = readFileSync(join(home, '.codex/config.toml'), 'utf8')
     expect(toml).toContain('[mcp_servers.canvas-notes]')
     expect(toml).not.toContain(entry.env.CN_MCP_KEY) // 每家一把钥匙
@@ -159,27 +159,27 @@ test('总开关默认关；打开后有 socket；Claude Code、Codex 一键装�
     // 设置页：开着的页跟着变（调了 7 次），看记录里一行行写着
     await page.keyboard.press('Meta+Comma')
     await openPage(page)
-    await expect(row(page, 'mcp-claude-code')).toContainText('7天调了7次')
-    await expect(row(page, 'mcpLog')).toContainText('最近7天8次 · 没成2次')
-    await row(page, 'mcpLog').getByRole('button', { name: '看记录' }).click()
+    await expect(row(page, 'mcp-claude-code')).toContainText('7 天内调用 7 次')
+    await expect(row(page, 'mcpLog')).toContainText('最近 7 天 8 次 · 失败 2 次')
+    await row(page, 'mcpLog').getByRole('button', { name: '查看记录' }).click()
     await expect(dlg(page).getByRole('heading', { name: '调用记录' })).toBeVisible()
     const list = dlg(page).getByRole('list', { name: '今天的调用' })
     await expect(list.getByRole('listitem')).toHaveCount(8)
     const texts = await list.getByRole('listitem').allInnerTexts()
-    expect(texts[0]).toMatch(/不认识的钥匙[\s\S]*search_notes[\s\S]*没成：钥匙不对/)
+    expect(texts[0]).toMatch(/未知密钥[\s\S]*search_notes[\s\S]*没成：密钥无效/)
     expect(texts.join('\n')).toContain('没成：这篇里没有「意大利」一节')
-    expect(texts.join('\n')).toContain('在画布笔记里打开《36-Travel-MOC》第12行')
+    expect(texts.join('\n')).toContain('在画布笔记中打开《36-Travel-MOC》第 12 行')
     expect(texts.join('\n')).toContain('读《36-Travel-MOC》「德国」一节')
-    expect(texts.join('\n')).toContain('搜「海德堡」· 回了2篇')
+    expect(texts.join('\n')).toContain('搜索「海德堡」· 返回 2 篇')
     // 只看 Claude Code
-    await dlg(page).getByRole('combobox', { name: '哪家AI' }).selectOption('claude-code')
+    await dlg(page).getByRole('combobox', { name: '客户端' }).selectOption('claude-code')
     await expect(list.getByRole('listitem')).toHaveCount(7)
     await dlg(page).locator('.mcp-back').click()
     await expect(row(page, 'mcpOn')).toBeVisible()
 
     // 断开 Claude Code：配置里拿掉、钥匙作废，再调被拒
     await row(page, 'mcp-claude-code').getByRole('button', { name: '断开' }).click()
-    await expect(toast(page)).toContainText('Claude Code断开了')
+    await expect(toast(page)).toContainText('已断开Claude Code')
     expect(JSON.parse(readFileSync(join(home, '.claude.json'), 'utf8')).mcpServers).toEqual({})
     const gone = await connect(entry)
     try {
@@ -210,8 +210,8 @@ test('画布笔记没开着：小程序直接读库里的文件、自己记一�
   const { page } = run
   await openPage(page)
   await sw(page).click()
-  await row(page, 'mcp-claude-code').getByRole('button', { name: '装上' }).click()
-  await expect(row(page, 'mcp-claude-code')).toContainText('已装上')
+  await row(page, 'mcp-claude-code').getByRole('button', { name: '安装' }).click()
+  await expect(row(page, 'mcp-claude-code')).toContainText('已安装')
   const entry = claudeEntry()
   let t = Date.now()
   const lap = (what: string) => (console.log(`[用时] ${what} ${Date.now() - t}ms`), (t = Date.now()))
@@ -280,35 +280,35 @@ test('ParaRead 装着：接上写一份接法、断开删掉；没装的 MeetCap
     await openPage(page)
     await sw(page).click()
     const pr = row(page, 'mcp-pararead')
-    await expect(pr).toContainText('已装 0.1.5 · 接上后它能找你的笔记')
+    await expect(pr).toContainText('已安装 0.1.5 · 连接后可搜索笔记')
     await pr.getByRole('button', { name: '接上' }).click()
     await expect(pr).toContainText('已接上')
     const f = join(run.userData, 'mcp-clients/pararead.json')
     expect(JSON.parse(readFileSync(f, 'utf8')).mcpServers['canvas-notes'].env.CN_MCP_KEY).toMatch(/^[\w-]{43}$/)
     await pr.getByRole('button', { name: '断开' }).click()
-    await expect(pr).toContainText('接上后它能找你的笔记')
+    await expect(pr).toContainText('连接后可搜索笔记')
     expect(existsSync(f)).toBe(false)
 
     const other = row(page, 'mcp-other')
-    await other.getByRole('button', { name: '拷贝 别的AI 的配置' }).click()
-    await expect(toast(page)).toContainText('拷好了')
+    await other.getByRole('button', { name: '拷贝 其他 AI 的配置' }).click()
+    await expect(toast(page)).toContainText('已拷贝')
     await expect.poll(() => run.app.evaluate(() => (globalThis as unknown as { cnScreen: string[] }).cnScreen.slice())).toContain('拷贝配置 other')
     await expect(other).toContainText('拷过一份配置')
     await expect(other.getByRole('button', { name: '作废钥匙' })).toBeVisible()
 
     // Claude 桌面版：这一版只拷贝配置
-    await expect(row(page, 'mcp-claude-desktop')).toContainText('没找到 Claude 桌面版')
+    await expect(row(page, 'mcp-claude-desktop')).toContainText('未找到 Claude 桌面版')
     await expect(row(page, 'mcp-claude-desktop').getByRole('button', { name: '拷贝 Claude 桌面版 的配置' })).toBeEnabled()
 
     // 自动化：外面怎么跑写着，让外面的 AI 跑灰着
-    await expect(dlg(page).locator('.sa-grph', { hasText: '能用深链和命令行跑一条规则' })).toBeVisible()
+    await expect(dlg(page).locator('.sa-grph', { hasText: '通过深链或命令行运行规则' })).toBeVisible()
     const weekly = row(page, 'mcpAuto').locator('.sa-row', { hasText: '周记' })
-    await expect(weekly).toContainText('关着 · canvas-notes://automation/run?name=周记')
+    await expect(weekly).toContainText('已关闭 · canvas-notes://automation/run?name=周记')
     await weekly.getByRole('button', { name: '拷贝「周记」的链接' }).click()
     await expect.poll(() => run.app.evaluate(() => (globalThis as unknown as { cnScreen: string[] }).cnScreen.slice())).toContain('拷贝 canvas-notes://automation/run?name=%E5%91%A8%E8%AE%B0')
     await expect(row(page, 'mcpAutoAi').getByRole('switch')).toBeDisabled()
 
-    await row(page, 'mcp-meetcaption').getByRole('button', { name: '去软件家族看MeetCaption' }).click()
+    await row(page, 'mcp-meetcaption').getByRole('button', { name: '在软件家族中查看MeetCaption' }).click()
     await expect(dlg(page).getByRole('heading', { name: '软件家族' })).toBeVisible()
   } finally {
     await run.close()

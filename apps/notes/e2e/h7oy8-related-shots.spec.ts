@@ -144,8 +144,8 @@ test('交付图：真库副本', async () => {
     await size(run)
     // 左栏「最近」不一定列着它：⌘O 按名字跳
     await page.keyboard.press('Meta+o')
-    await page.getByRole('textbox', { name: '按名字跳到文件' }).fill('05-Amdahl定律')
-    await page.getByRole('dialog', { name: '按名字跳到' }).getByRole('option').filter({ hasText: '05-Amdahl定律' }).first().click({ timeout: 60_000 })
+    await page.getByRole('textbox', { name: '快速打开文件' }).fill('05-Amdahl定律')
+    await page.getByRole('dialog', { name: '快速打开' }).getByRole('option').filter({ hasText: '05-Amdahl定律' }).first().click({ timeout: 60_000 })
     await expect(page.getByTestId('tab-list').locator('.tab.on')).toContainText('05-Amdahl定律')
     await relatedBtn(page).click()
     await expect(related(page).getByTestId('related-row').first()).toBeVisible({ timeout: 60_000 })

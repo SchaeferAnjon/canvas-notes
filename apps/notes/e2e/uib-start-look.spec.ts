@@ -61,10 +61,10 @@ for (const withVault of [true, false]) {
     const run = await start(withVault)
     try {
       if (withVault) await expect(run.page.locator('.vault b')).toHaveText('测试库', { timeout: 30_000 })
-      else await expect(run.page.getByRole('heading', { name: '打开一个文件夹当库' })).toBeVisible({ timeout: 30_000 })
+      else await expect(run.page.getByRole('heading', { name: '打开文件夹作为库' })).toBeVisible({ timeout: 30_000 })
       const shown = await expect
         .poll(() => run.app.evaluate(() => (globalThis as { cnShown?: { by: string; at: number; skin?: string } }).cnShown ?? null), { timeout: 10_000 })
-        .toMatchObject({ by: '主题套上了', skin: 'pine' })
+        .toMatchObject({ by: '主题已套用', skin: 'pine' })
         .then(() => run.app.evaluate(() => (globalThis as { cnShown?: { at: number } }).cnShown!.at))
       await run.page.waitForTimeout(1500)
       await run.cdp.send('Page.stopScreencast')

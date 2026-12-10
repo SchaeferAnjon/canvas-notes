@@ -21,7 +21,7 @@ async function openPdf(page: Page) {
   await expect(tabOn(page)).toHaveText('第3讲 线性映射.pdf')
   await expect(pdfPage(page, 1).locator('canvas[data-ready="1"]')).toBeAttached({ timeout: 15_000 })
   await openAi(page)
-  await expect(ai(page).getByTestId('reading-sees')).toContainText('读过全文5页')
+  await expect(ai(page).getByTestId('reading-sees')).toContainText('全文 · 5 页')
 }
 
 async function drawBox(page: Page, n: number, a: [number, number], b: [number, number]) {
@@ -41,7 +41,7 @@ async function answered(page: Page, n: number) {
   await expect(ai(page).getByRole('button', { name: '发送' })).toBeVisible()
 }
 
-test('CN-23/28/30：讲解一下、翻译 + 讲一讲、问这一页、⌘↵ 发出后输入框是空的、没有附件小图；引用：图成为带编号的材料、预填清掉、光标在里面', async () => {
+test('CN-23/28/30：讲解、翻译小卡上的问 AI、问这一页、⌘↵ 发出后输入框是空的、没有附件小图；引用：图成为带编号的材料、预填清掉、光标在里面', async () => {
   const run = await launch(files, { CN_AI_FAKE: '1' })
   const { page } = run
   try {
@@ -52,16 +52,17 @@ test('CN-23/28/30：讲解一下、翻译 + 讲一讲、问这一页、⌘↵ �
     await drawBox(page, 3, [0.08, 0.25], [0.6, 0.42])
     await expect(ai(page).getByTestId('reading-att').locator('img')).toBeVisible()
     await expect(box(page)).toHaveValue('给我讲解一下')
-    await cap.getByRole('button', { name: /讲解一下/ }).click()
+    await cap.getByRole('button', { name: /^讲解/ }).click()
     await answered(page, 1)
     await expect(ai(page).locator('.um-wrap').last().locator('.um')).toHaveText('给我讲解一下')
     await expect(box(page)).toHaveValue('')
     await expect(ai(page).getByTestId('reading-att')).toHaveCount(0)
 
-    // 2. 框一块 → 翻译 + 讲一讲
+    // 2. 框一块 → 翻译（译文小卡，task-7g4l8）→ 卡上「问 AI」
     await drawBox(page, 2, [0.1, 0.2], [0.7, 0.5])
     await expect(ai(page).getByTestId('reading-att').locator('img')).toBeVisible()
-    await cap.getByRole('button', { name: '翻译 + 讲一讲' }).click()
+    await cap.getByRole('button', { name: '翻译', exact: true }).click()
+    await page.getByRole('dialog', { name: '译文' }).getByRole('button', { name: '问 AI' }).click()
     await answered(page, 2)
     await expect(box(page)).toHaveValue('')
     await expect(ai(page).getByTestId('reading-att')).toHaveCount(0)
@@ -91,7 +92,7 @@ test('CN-23/28/30：讲解一下、翻译 + 讲一讲、问这一页、⌘↵ �
     await expect(ai(page).getByTestId('reading-att')).toHaveCount(0)
     await expect(ai(page).getByTestId('ai-mat')).toHaveCount(1)
     await expect(ai(page).getByTestId('ai-mat').locator('img')).toBeVisible()
-    await expect(ai(page).getByTestId('ai-mat')).toHaveAttribute('data-src', '第4页 · 我框的')
+    await expect(ai(page).getByTestId('ai-mat')).toHaveAttribute('data-src', '第 4 页 · 框选截图')
     await expect(cap).toHaveCount(0)
     // 自己打的字发出去也清掉，材料一排跟着收起
     await page.keyboard.type('这里的箭头是什么意思')
@@ -105,7 +106,7 @@ test('CN-23/28/30：讲解一下、翻译 + 讲一讲、问这一页、⌘↵ �
   }
 })
 
-test('CN-75：AI 报英文错时面板上是一句中文和「再问一次」「换个问法」，看不到 req_ / msg_，点「看原话」才看到；CN-29：表格排成表，右栏 340 宽不出框', async () => {
+test('CN-75：AI 报英文错时面板上是一句中文和「重试」「编辑问题」，看不到 req_ / msg_，点「看原话」才看到；CN-29：表格排成表，右栏 340 宽不出框', async () => {
   const run = await launch(files, { CN_AI_FAKE: '1' })
   const { page } = run
   try {
@@ -115,14 +116,14 @@ test('CN-75：AI 报英文错时面板上是一句中文和「再问一次」「
     const err = ai(page).getByTestId('ai-error')
     await expect(err).toBeVisible()
     await expect(err).toHaveAttribute('data-code', 'blocked')
-    await expect(err).toContainText('被Claude的安全检查拦下了，常是误拦')
+    await expect(err).toContainText('被Claude的安全检查拦截，通常为误判')
     await expect(ai(page).locator('.msgs')).not.toContainText('req_')
     await expect(ai(page).locator('.msgs')).not.toContainText('msg_')
-    await expect(err.getByRole('button', { name: '再问一次' })).toBeVisible()
-    await err.getByRole('button', { name: '看原话' }).click()
+    await expect(err.getByRole('button', { name: '重试' })).toBeVisible()
+    await err.getByRole('button', { name: '查看原始输出' }).click()
     await expect(err.locator('pre.raw')).toContainText('Request ID: req_011FAKE')
     // 换个问法：原话放回输入框，光标在里面
-    await err.getByRole('button', { name: '换个问法' }).click()
+    await err.getByRole('button', { name: '编辑问题' }).click()
     await expect(box(page)).toHaveValue('假装被拦：讲讲这页')
     await expect(box(page)).toBeFocused()
 
@@ -181,12 +182,12 @@ test('CN-24：读 PDF 的输入框和别处的 AI 对话都能 ⌘V 粘图：输
     await expect(ai(page).locator('.um-wrap').last().locator('img[alt="粘贴的图"]')).toBeVisible()
     // 答完以后记进笔记是另一步（写文件、提交），底栏那句「记进《…》第1页」比回答晚到：本机晚 0.1 秒上下，mini 跑全套时晚到粘完 5 张以后，
     // 把「最多4张」顶掉（底栏一次只放一句）。先等它到了再粘
-    await expect(page.getByTestId('toast-text')).toHaveText('记进《第3讲 线性映射 笔记》第1页')
+    await expect(page.getByTestId('toast-text')).toHaveText('记进《第3讲 线性映射 笔记》第 1 页')
     // 一次最多 4 张：粘 5 张只收 4 张，底栏说一声
     await pasteImage(page, '.reading-in textarea', 5)
     await expect(att).toHaveCount(4)
-    await expect(page.getByText('最多4张')).toBeVisible()
-    await att.first().getByRole('button', { name: '删掉这块' }).click()
+    await expect(page.getByText('最多 4 张')).toBeVisible()
+    await att.first().getByRole('button', { name: '移除' }).click()
     await expect(att).toHaveCount(3)
 
     // 别处的 AI 对话（同一格，AI 开着就还开着）：开一篇文档，粘图，发出去
@@ -233,7 +234,7 @@ test('CN-22 / 工作区方向 A：读 PDF 时 AI 是右栏的一个标签，竖�
     await expect(page.locator('.abar .ab[aria-label="AI"], .ai-corner')).toHaveCount(0)
     await expect(ai(page).getByRole('button', { name: '收起 AI' })).toHaveCount(0)
     await page.getByTestId('dtab-ai').hover()
-    await page.getByTestId('dtab-ai').getByRole('button', { name: '收起AI' }).click()
+    await page.getByTestId('dtab-ai').getByRole('button', { name: '收起 AI' }).click()
     await expect(ai(page)).toHaveCount(0)
     await expect(fab).toBeVisible()
     await expect(fab).not.toHaveClass(/\bon\b/)
@@ -278,7 +279,7 @@ test('CN-60 拿掉了（2026-11-24 新写法不配图）：AI 回答里给的配
     await page.locator('.pal-row', { hasText: 'Lecture05' }).first().click()
     await expect(tabOn(page)).toHaveText('Lecture05.pdf')
     await openAi(page)
-    await expect(ai(page).getByTestId('reading-sees')).toContainText('读过全文2页', { timeout: 15_000 })
+    await expect(ai(page).getByTestId('reading-sees')).toContainText('全文 · 2 页', { timeout: 15_000 })
     await acts(page).getByRole('button', { name: /问这一页/ }).click()
     const msg = ai(page).getByTestId('reading-msg').last()
     await expect(msg.getByTestId('ai-noted')).toHaveAttribute('data-state', 'done', { timeout: 15_000 })

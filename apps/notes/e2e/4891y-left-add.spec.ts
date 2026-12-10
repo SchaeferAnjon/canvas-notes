@@ -17,8 +17,8 @@ const side = (page: Page) => page.locator('aside.side')
 const tree = (page: Page) => side(page).getByRole('tree', { name: '全部文件' })
 const item = (page: Page, path: string) => tree(page).locator(`[role="treeitem"][data-path="${path}"]`)
 const shownPaths = (page: Page) => tree(page).locator('[role="treeitem"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-path')))
-const pins = (page: Page) => side(page).getByRole('group', { name: '钉住' })
-const finder = (page: Page) => side(page).getByRole('searchbox', { name: '找文件' })
+const pins = (page: Page) => side(page).getByRole('group', { name: '置顶' })
+const finder = (page: Page) => side(page).getByRole('searchbox', { name: '搜索文件' })
 const mover = (page: Page) => page.getByRole('dialog', { name: '移到' })
 const moverNames = (page: Page) => mover(page).getByRole('menuitem').locator('.truncate').allTextContents()
 const pinsJson = (vault: string) => JSON.parse(readFileSync(join(vault, '.canvas-notes/置顶.json'), 'utf8')) as string[]
@@ -42,7 +42,7 @@ async function openDir(page: Page, path: string) {
   }
 }
 
-test('① 钉住：右键「钉到最上面」放到库那一行上面一组，存在 置顶.json；点它打开；右键「取消钉住」拿下', async () => {
+test('① 钉住：右键「置顶」放到库那一行上面一组，存在 置顶.json；点它打开；右键「取消置顶」拿下', async () => {
   const run = await start()
   const { page, vault } = run
   try {
@@ -50,18 +50,18 @@ test('① 钉住：右键「钉到最上面」放到库那一行上面一组，�
     await openDir(page, '课程/study project')
     await item(page, '课程/study project 2').click({ button: 'right' })
     const m = await openedMenu(run)
-    expect(menuLabels(m)).toContain('钉到最上面')
-    expect(menuLabels(m)).not.toContain('置顶')
-    await pickMenu(run, '钉到最上面')
+    expect(menuLabels(m)).toContain('置顶')
+    expect(menuLabels(m)).not.toContain('钉到最上面')
+    await pickMenu(run, '置顶')
     await expect(pins(page).locator('.ft-row .truncate')).toHaveText(['study project 2'])
     await expect.poll(() => pinsJson(vault)).toEqual(['课程/study project 2/'])
     // 一篇（白板）也能钉，排在后面
     await item(page, BOARD).click({ button: 'right' })
-    await pickMenu(run, '钉到最上面')
+    await pickMenu(run, '置顶')
     await expect(pins(page).locator('.ft-row .truncate')).toHaveText(['study project 2', '小论文计划'])
     await expect.poll(() => pinsJson(vault)).toEqual(['课程/study project 2/', BOARD])
     // 组头「钉住」，整组在库那一行上面
-    await expect(pins(page).locator('.ft-gh')).toHaveText('钉住')
+    await expect(pins(page).locator('.ft-gh')).toHaveText('置顶')
     const g = (await pins(page).boundingBox())!
     const root = (await item(page, '').boundingBox())!
     expect(g.y + g.height).toBeLessThanOrEqual(root.y + 1)
@@ -73,8 +73,8 @@ test('① 钉住：右键「钉到最上面」放到库那一行上面一组，�
     await expect(tabOn(page)).toHaveText('study project 2')
     // 右键钉住的那一行：「取消钉住」
     await pins(page).locator('.ft-row', { hasText: 'study project 2' }).click({ button: 'right' })
-    expect(menuLabels(await openedMenu(run))).toContain('取消钉住')
-    await pickMenu(run, '取消钉住')
+    expect(menuLabels(await openedMenu(run))).toContain('取消置顶')
+    await pickMenu(run, '取消置顶')
     await expect(pins(page).locator('.ft-row .truncate')).toHaveText(['小论文计划'])
     await expect.poll(() => pinsJson(vault)).toEqual([BOARD])
   } finally {
@@ -87,7 +87,7 @@ test('② 找文件的框：在类型筛选下面，⌥⌘F 到它，打字把�
   const { page } = run
   try {
     const box = finder(page)
-    await expect(box).toHaveAttribute('placeholder', '找文件、文件夹')
+    await expect(box).toHaveAttribute('placeholder', '搜索文件')
     await expect(side(page).locator('.ft-find .ft-k')).toHaveText('⌥⌘F')
     // 在类型筛选那一排下面、树上面
     const chips = (await side(page).locator('.side-chips').boundingBox())!
@@ -216,7 +216,7 @@ test('⑤ 拖着一篇停在收着的文件夹上约 0.6 秒，它自己展开�
   }
 })
 
-test('⑦ 右键「移到…」是能打字找的小弹层：本来就在的灰着、数据库记录文件夹不列；打字找、回车挪；刚挪去过的排最前；文件夹、多选也用它', async () => {
+test('⑦ 右键「移到…」是能打字找的小弹层：本来就在的灰着、数据库记录文件夹不列；打字找、回车挪；最近使用的排最前；文件夹、多选也用它', async () => {
   const run = await start()
   const { page, vault } = run
   try {
@@ -228,7 +228,7 @@ test('⑦ 右键「移到…」是能打字找的小弹层：本来就在的灰�
     await pickMenu(run, '移到…')
     await expect(mover(page)).toBeVisible()
     await expect(mover(page).locator('.mv-hd')).toHaveText('把「周三组会要问的」移到…')
-    const q = mover(page).getByRole('searchbox', { name: '挪到哪个文件夹' })
+    const q = mover(page).getByRole('searchbox', { name: '移到文件夹' })
     await expect(q).toBeFocused()
     // 全部文件夹：库本身在最前；收件箱是它本来就在的，灰着；数据库的记录文件夹不列
     const all = await moverNames(page)
@@ -250,7 +250,7 @@ test('⑦ 右键「移到…」是能打字找的小弹层：本来就在的灰�
     // 再挪一篇：「刚挪去过」在最前
     await item(page, '收件箱/Kindle 导出的标注.md').click({ button: 'right' })
     await pickMenu(run, '移到…')
-    await expect(mover(page).locator('.mh').first()).toHaveText('刚挪去过')
+    await expect(mover(page).locator('.mh').first()).toHaveText('最近使用')
     expect((await moverNames(page))[0]).toBe('study project 2')
     await page.keyboard.press('Escape')
     await expect(mover(page)).toHaveCount(0)
@@ -273,7 +273,7 @@ test('⑦ 右键「移到…」是能打字找的小弹层：本来就在的灰�
     await item(page, '课程/ecp/第5讲.md').click({ modifiers: ['Meta'] })
     await item(page, '阅读').click({ modifiers: ['Meta'] })
     await side(page).getByRole('toolbar', { name: '选中的' }).getByRole('button', { name: '移到…' }).click()
-    await expect(mover(page).locator('.mv-hd')).toHaveText('把选中的2个移到…')
+    await expect(mover(page).locator('.mv-hd')).toHaveText('把选中的 2 个移到…')
     await page.keyboard.press('Escape')
   } finally {
     await run.close()

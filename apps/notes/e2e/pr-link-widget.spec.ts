@@ -63,29 +63,29 @@ test('课程首页的 ParaRead 组件：没装时下载引导，装上后在读�
     await page.getByTestId('tab-acts').getByRole('button', { name: '编辑首页' }).click()
     await home(page).getByRole('button', { name: '加组件' }).click()
     const lib = page.getByRole('dialog', { name: '加组件' })
-    await expect(lib.getByTestId('lib-pararead')).toContainText('对照读这个文件夹的PDF：读到哪、还有几处看不懂')
-    await lib.getByRole('button', { name: '加上 ParaRead' }).click()
+    await expect(lib.getByTestId('lib-pararead')).toContainText('对照读这个文件夹的 PDF：读到哪、还有几处看不懂')
+    await lib.getByRole('button', { name: '添加 ParaRead' }).click()
     await lib.getByRole('button', { name: '完成' }).click()
     await page.getByTestId('tab-acts').getByRole('button', { name: '完成' }).click()
 
     // 没装：说明、下载，PDF 照样列，右边是画布笔记「问到第几页」
-    await expect(widget(page)).toContainText('这台 Mac 上没装 ParaRead')
-    await expect(widget(page)).toContainText('读英文论文：每段原文下面跟一段译文')
+    await expect(widget(page)).toContainText('本机未安装 ParaRead')
+    await expect(widget(page)).toContainText('英文论文双语阅读：每段原文下方显示译文')
     await expect(widget(page).getByTestId('pararead-row')).toHaveCount(2)
     await expect(widget(page).getByTestId('pararead-row').first()).toContainText('问到 4 / 5 页')
     await widget(page).getByTestId('pararead-download').click()
     await expect.poll(() => screenLog(run)).toContainEqual(expect.stringContaining('https://pararead.us-cloud.uk'))
-    await expect(widget(page)).toContainText('等你装好')
+    await expect(widget(page)).toContainText('等待安装')
 
     // 装好了，再看一下：换成在读那篇
     writeFileSync(installed, JSON.stringify({ pararead: '0.2.0' }))
-    await widget(page).getByRole('button', { name: '装好了，再看一下' }).click()
+    await widget(page).getByRole('button', { name: '已安装，重新检测' }).click()
     await expect(widget(page)).toContainText('在读 第3讲 线性映射 · 读到 40%')
     await expect(widget(page)).toContainText('Example 3.4 Rotation')
-    await expect(widget(page)).toContainText('读了 39 分钟')
+    await expect(widget(page)).toContainText('已读 39 分钟')
     await expect(widget(page)).toContainText('还有 1 处看不懂')
     await expect(widget(page).getByTestId('pararead-row').first()).toContainText('40% · 看不懂 1')
-    await expect(widget(page).getByTestId('pararead-row').nth(1)).toContainText('没读过')
+    await expect(widget(page).getByTestId('pararead-row').nth(1)).toContainText('未读')
     await expect(home(page).locator('[data-widget] .wk-app')).toHaveCount(1)
 
     // 继续读：深链 pararead://open，翻到第 3 页，带着库和这个文件夹
@@ -105,7 +105,7 @@ test('课程首页的 ParaRead 组件：没装时下载引导，装上后在读�
     await expect(tag).toHaveText('线代 · 对照')
     await tag.click()
     await expect(tag).toHaveText('线代 · 原文')
-    await expect(widget(page).getByTestId('pararead-alt')).toHaveText('换成对照看')
+    await expect(widget(page).getByTestId('pararead-alt')).toHaveText('换成并排查看')
     await widget(page).getByTestId('pararead-continue').click()
     await expect.poll(async () => (await screenLog(run)).filter((x) => x.includes('view=original')).length).toBe(2)
 
@@ -120,12 +120,12 @@ test('课程首页的 ParaRead 组件：没装时下载引导，装上后在读�
     await expect(tabOn(page)).toHaveText('第3讲 线性映射.pdf')
     const notes = page.getByRole('complementary', { name: '笔记', exact: true })
     if (!(await notes.isVisible())) await rail(page).getByRole('button', { name: '笔记' }).first().click()
-    await expect(notes.getByTestId('cards-open')).toHaveText('出卡 · 1问')
+    await expect(notes.getByTestId('cards-open')).toHaveText('出卡 · 1 问')
     await notes.getByTestId('cards-open').click()
     const dlg = page.getByRole('dialog', { name: '出卡' })
-    await expect(dlg).toContainText('你划成「定义」的：「Both rules together keep linear combinations.」')
+    await expect(dlg).toContainText('划线为「定义」：「Both rules together keep linear combinations.」')
     await expect(dlg).toContainText('「Both rules together keep linear combinations.」是什么意思？')
-    await expect(dlg.getByRole('button', { name: '送进Anki · 1张' })).toBeVisible()
+    await expect(dlg.getByRole('button', { name: '送进 Anki · 1 张' })).toBeVisible()
   } finally {
     await run.close()
   }

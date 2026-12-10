@@ -2,7 +2,8 @@
  * 内置浏览器在主进程这边的一切：多标签的新窗口和按键、书签、历史、Chrome 插件、整页剪藏、图片附件。
  * main/index.ts 只调这里的 setupWeb 和 attachWebview。
  */
-import { app, type BrowserWindow, ipcMain, session, webContents as allWebContents, type WebContents } from 'electron'
+import { app, type BrowserWindow, ipcMain, MenuItem, session, webContents as allWebContents, type WebContents } from 'electron'
+import { inspect } from './devtools'
 import type { WebPrefs } from '../../shared/prefs'
 import { setupDownloads } from './downloads'
 import { join } from 'node:path'
@@ -13,18 +14,22 @@ import { READ_ALONG_KEY } from '../../shared/read-along'
 import { wikiLink } from '../dream-wiki'
 import { listChromeProfiles } from '@cn/web-session'
 import { localStamp, type Vault } from '../vault'
+import { recheckCommit } from '../git-retry'
 import { logActivity } from '../activity'
 import { setActiveWeb } from '../agent/web'
 import { faviconTone } from './favicon-tone'
 import { forwardedKey } from '../commands'
+import { comboOf } from '../../shared/cmd-keys'
 import { download, saveImage, sniffImage } from './save-image'
 import { chromeRoot, readChromeBookmarks, readChromeHistory } from './chrome-data'
-import { noteIcon, notifyBookmarksChanged, setupBookmarkKeeper } from './bookmarkkeeper'
+import { bookmarkTree, noteIcon, notifyBookmarksChanged, onBookmarksChanged, setupBookmarkKeeper } from './bookmarkkeeper'
 import { Extensions } from './extensions'
+import { storeIdOf } from './chrome-store'
 import { Bookmarks, History } from './library'
 import { clipFileName, type ExtractedPage, extractPage, listenForExtracts, localizeImages, pageClipText } from './page-clip'
 import { setupMediaHold } from './media-hold'
 import { followIdentity } from './identity'
+import { setWebMenuExtras } from '../ctx-menu'
 
 interface Deps {
   partition: string
@@ -42,6 +47,9 @@ let history: History
 /** 左栏「最近」里的网页：只记标题和网址，存在设置目录，不进库（2026-11-24） */
 let recentWeb: History
 let extensions: Extensions | null = null
+/** 侧边栏那个网页（不算网页标签，不在 ourWebviews 里） */
+const sidePanels = new Set<number>()
+
 /** 界面告诉我们的当前网页 */
 let activeId: number | null = null
 /** 等界面开好新标签：请求号 → 拿到 webContents 后 resolve */
@@ -76,7 +84,7 @@ function openTab(url: string, background: boolean): Promise<WebContents> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       pendingTabs.delete(reqId)
-      reject(new Error('新标签没开成'))
+      reject(new Error('新标签页未能打开'))
     }, 15_000)
     pendingTabs.set(reqId, (wc) => {
       clearTimeout(timer)
@@ -88,7 +96,7 @@ function openTab(url: string, background: boolean): Promise<WebContents> {
 
 function needVault(): Vault {
   const v = deps.vault()
-  if (!v) throw new Error('还没有打开库')
+  if (!v) throw new Error('未打开库')
   return v
 }
 
@@ -118,13 +126,46 @@ export async function setupWeb(d: Deps): Promise<void> {
 
   const ses = session.fromPartition(d.partition)
   // 右栏网页里的下载（设置 › 网页和视频「下载放在」）
-  setupDownloads(ses, { window: d.window, vault: d.vault, mode: d.downloads })
-  extensions = new Extensions(join(dir, 'extensions'), ses, {
-    openTab,
-    selectTab: (wc) => !quiet && send('web:tab-command', { type: 'select', webContentsId: wc.id }),
-    closeTab: (wc) => send('web:tab-command', { type: 'close', webContentsId: wc.id }),
-    window: d.window,
+  const downloads = setupDownloads(ses, { window: d.window, vault: d.vault, mode: d.downloads })
+  extensions = new Extensions(
+    join(dir, 'extensions'),
+    ses,
+    {
+      openTab,
+      selectTab: (wc) => !quiet && send('web:tab-command', { type: 'select', webContentsId: wc.id }),
+      closeTab: (wc) => send('web:tab-command', { type: 'close', webContentsId: wc.id }),
+      window: d.window,
+    },
+    {
+      activeTab: () => (activeId === null ? null : ourWebview(activeId)),
+      showSidePanel: (state) => send('web:side-panel', state),
+      runAction: (extId) => send('web:ext-run-action', extId),
+      // Chrome 插件的 downloads、history、bookmarks、topSites 用的就是右栏的下载、书签和历史（同一份）
+      history: () => history,
+      bookmarkTree,
+      onBookmarksChanged,
+      downloads,
+    },
+  )
+  // 右栏网页的右键菜单里有 Chrome 插件的菜单项（chrome.contextMenus）
+  setWebMenuExtras((wc, p) => {
+    if (!extensions || wc.session !== ses) return []
+    const items = extensions.crx.getContextMenuItems(wc, p)
+    // 「检查」（照 Chrome）：开这个网页的开发者工具，插件的开发者工具页（devtools_page）跟着出来。只在装了带开发者工具页的插件时才有，平时菜单不多这一项
+    if (extensions.hasDevtoolsPage()) items.push(new MenuItem({ label: '检查', click: () => inspect(wc, p.x, p.y, d.partition) }))
+    return items
   })
+  ipcMain.on('web:side-panel-shown', (_e, ext: unknown, wcId: unknown) => {
+    if (typeof ext !== 'string' || typeof wcId !== 'number') return
+    const wc = allWebContents.fromId(wcId)
+    if (!wc || wc.hostWebContents?.id !== deps.window()?.webContents.id) return
+    sidePanels.add(wc.id)
+    wc.once('destroyed', () => sidePanels.delete(wcId))
+    // 侧边栏不是标签：插件的 tabs.query 里不该有它
+    quietly(() => extensions?.crx.removeTab(wc))
+    extensions?.apis.sidePanel.shown(ext, wc.id)
+  })
+  ipcMain.on('web:side-panel-close', (_e, ext: unknown) => typeof ext === 'string' && extensions?.apis.sidePanel.closedByUser(ext))
   ipcMain.handle('web:bookmarks', () => bookmarks.all())
   ipcMain.handle('web:bookmark-add', (_e, b: { title: unknown; url: unknown; folder?: unknown }) => {
     if (typeof b?.url !== 'string' || typeof b.title !== 'string') throw new Error('书签参数不对')
@@ -157,9 +198,22 @@ export async function setupWeb(d: Deps): Promise<void> {
     if (typeof profileId !== 'string') throw new Error('参数不对')
     return extensions!.importFrom(profileId, await profileName(profileId))
   })
+  ipcMain.handle('web:store-item', (_e, url: unknown) => (typeof url === 'string' ? storeIdOf(url) : null))
+  ipcMain.handle('web:extension-install-store', (_e, id: unknown) => {
+    if (typeof id !== 'string' || !/^[a-p]{32}$/.test(id)) throw new Error('参数不对')
+    return extensions!.installFromStore(id)
+  })
   ipcMain.handle('web:extension-enable', (_e, id: unknown, on: unknown) => {
     if (typeof id !== 'string' || typeof on !== 'boolean') throw new Error('参数不对')
     return extensions!.setEnabled(id, on)
+  })
+  ipcMain.handle('web:extension-file-access', (_e, id: unknown, on: unknown) => {
+    if (typeof id !== 'string' || typeof on !== 'boolean') throw new Error('参数不对')
+    return extensions!.setFileAccess(id, on)
+  })
+  ipcMain.handle('web:extension-permission-revoke', (_e, id: unknown, item: unknown) => {
+    if (typeof id !== 'string' || typeof item !== 'string') throw new Error('参数不对')
+    return extensions!.revokePermission(id, item)
   })
   ipcMain.handle('web:extension-remove', (_e, id: unknown) => {
     if (typeof id !== 'string') throw new Error('参数不对')
@@ -207,8 +261,8 @@ export async function setupWeb(d: Deps): Promise<void> {
   ipcMain.handle('web:clip-page', (_e, webUrl: unknown, dest: unknown) => clipCurrentPage(typeof webUrl === 'string' ? webUrl : null, pageDestArg(dest)))
   ipcMain.handle('web:undo-clip', async (_e, path: unknown) => {
     const hash = typeof path === 'string' ? clipCommits.get(path) : undefined
-    if (!hash) throw new Error('找不到这次剪藏的提交，撤回不了')
-    await git.revert(needVault().root, hash)
+    if (!hash) throw new Error('找不到此次剪藏的提交，无法撤销')
+    await recheckCommit(needVault(), await git.revert(needVault().root, hash))
     clipCommits.delete(path as string)
     send('files:changed')
   })
@@ -222,7 +276,14 @@ export function webLibrary(): { bookmarks: Bookmarks; history: History } {
   return { bookmarks, history }
 }
 
+/** 已加载的 Chrome 插件自己的页面（设置页、侧边栏、插件开成网页标签的）：右栏网页里许它挂上（main/index.ts will-attach-webview） */
+export function isExtensionPage(url: string | undefined): boolean {
+  const m = /^chrome-extension:\/\/([a-p]{32})\//.exec(url ?? '')
+  return !!m && !!extensions?.isLoaded(m[1]!)
+}
+
 /** 网页 webContents 是不是我们窗口里的 webview（插件只认它们发来的话） */
+
 export function isOurWebview(wc: WebContents): boolean {
   return ourWebview(wc.id) !== null
 }
@@ -230,7 +291,7 @@ export function isOurWebview(wc: WebContents): boolean {
 /** 我们窗口里所有开着的网页 */
 export function ourWebviews(): WebContents[] {
   const host = deps.window()?.webContents.id
-  return allWebContents.getAllWebContents().filter((wc) => !wc.isDestroyed() && wc.hostWebContents?.id === host)
+  return allWebContents.getAllWebContents().filter((wc) => !wc.isDestroyed() && wc.hostWebContents?.id === host && !sidePanels.has(wc.id))
 }
 
 /** 要剪的网页：当前网页；给了网址而当前网页不是它时，找开着这个网址的标签 */
@@ -268,7 +329,7 @@ function pageDestArg(raw: unknown): PageDest {
 /** 整页剪藏：照去处新建一篇，单独一次提交（可撤回）；返回那篇的库内路径和那次提交 */
 async function clipCurrentPage(webUrl: string | null, dest: PageDest): Promise<{ path: string; commit: CommitInfo | null }> {
   const wc = pageToClip(webUrl)
-  if (!wc) throw new Error('右栏没有开着的网页')
+  if (!wc) throw new Error('右栏没有打开的网页')
   return clipPage(wc, dest)
 }
 
@@ -297,7 +358,7 @@ export async function clipPage(wc: WebContents, dest: PageDest): Promise<{ path:
     const cur = await v.read(dest.link)
     const stem = path.split('/').pop()!.replace(/\.md$/i, '')
     const r = await v.write(dest.link, cur.text.replace(/\n*$/, '\n\n') + wikiLink(stem, '', stem) + '\n', cur.text)
-    if (!r.ok) throw new Error('那篇刚被改了，再剪一次')
+    if (!r.ok) throw new Error('那篇已在外部修改，请重新剪藏')
   }
   const hash = await git.commitPaths(v.root, [path, ...local.files, ...(dest.link ? [dest.link] : [])], `剪藏整页：${page.title.slice(0, 60) || page.url}`)
   if (hash) clipCommits.set(path, hash)
@@ -340,7 +401,12 @@ export function attachWebview(wc: WebContents, win: BrowserWindow) {
     }
     // 软件的快捷键（命令表里「软件里」的，task-spsmf）：网页有焦点时也转给界面，界面照样按一下；网页里自己的脚本接的（双语翻译、剪下选中的一段）不转
     const own = forwardedKey(input)
-    if (!own) return
+    if (!own) {
+      // 软件没接的带修饰键的组合：是不是哪个 Chrome 插件的快捷键（web/ext-api/commands.ts，软件用着的键不算插件的）
+      const combo = input.type === 'keyDown' && !input.isAutoRepeat ? comboOf(input) : null
+      if (combo && /[⌃⌥⌘]|^F\d/.test(combo) && extensions?.apis.commands.press(combo, wc)) e.preventDefault()
+      return
+    }
     e.preventDefault()
     send('app:key', own)
   })

@@ -50,7 +50,7 @@ export class SettingsFile {
     }
     if (v && typeof v === 'object' && !Array.isArray(v) && !(v instanceof Error)) return v as StoredSettings
     renameSync(this.path, this.path + '.broken')
-    logDropped('settings', `settings.json ${v instanceof Error ? `读不出来：${v.message}` : '不是对象'}，原文件改名成 settings.json.broken，按默认设置打开`)
+    logDropped('settings', `settings.json ${v instanceof Error ? `读不出来：${v.message}` : '不是对象'}，原文件已重命名为 settings.json.broken，按默认设置打开`)
     return {}
   }
 

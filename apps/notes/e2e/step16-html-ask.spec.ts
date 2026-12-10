@@ -16,7 +16,7 @@ const gitOut = (vault: string, ...args: string[]) => execFileSync('git', ['-C', 
 
 async function openHtml(page: Page) {
   await page.keyboard.press('Meta+o')
-  await page.getByRole('textbox', { name: '按名字跳到文件' }).fill('旋转矩阵')
+  await page.getByRole('textbox', { name: '快速打开文件' }).fill('旋转矩阵')
   await page.keyboard.press('Enter')
   await expect(tabOn(page)).toHaveText('旋转矩阵')
   await expect(page.frameLocator('[data-testid="html-frame"]').locator('#box')).toBeVisible()
@@ -30,7 +30,7 @@ test('打开 HTML：沙箱里跑，右栏是它的 AI；「框一块」拖一个
     await acts(page).getByRole('button', { name: '更多' }).click()
     await expect(acts(page).getByRole('menu', { name: '更多' })).toContainText('在隔离环境里运行 · 不联网')
     await acts(page).getByRole('button', { name: '更多' }).click()
-    await expect(acts(page).getByTestId('page-note')).toHaveText('可视化 · 第3讲')
+    await expect(acts(page).getByTestId('page-note')).toHaveText('可视化 · 第 3 讲')
     // 读 HTML 时右栏 AI 那一格是它的 AI（AI 只住右栏，第 2a 段）：打开不自己开，右下角的圆钮开它；竖条上只多「笔记」
     await expect.poll(() => railItems(page)).toEqual(['笔记', '大纲', '相关', '网页', '微信读书', '记录', '自动化', '历史'])
     await expect(ai(page)).toBeHidden()
@@ -43,7 +43,7 @@ test('打开 HTML：沙箱里跑，右栏是它的 AI；「框一块」拖一个
 
     // 点「框一块」，拖一个框：框下面黑色工具条，输入框里有截图
     await acts(page).getByRole('button', { name: '框一块问' }).click()
-    await expect(pane(page).getByText('拖一个框问AI · esc 取消')).toBeVisible()
+    await expect(pane(page).getByText('拖出一个框询问 AI · esc 取消')).toBeVisible()
     const b = (await page.frameLocator('[data-testid="html-frame"]').locator('#box').boundingBox())!
     await page.mouse.move(b.x - 6, b.y - 6)
     await page.mouse.down()
@@ -62,7 +62,7 @@ test('打开 HTML：沙箱里跑，右栏是它的 AI；「框一块」拖一个
     expect(tr.x + tr.width).toBeLessThanOrEqual(br.x + br.width - 8 + 0.5)
     await page.screenshot({ path: 'test-results/step16-html-cap.png' })
     await expect(ai(page).getByTestId('reading-att').locator('img')).toBeVisible()
-    await pane(page).getByRole('toolbar', { name: '框好的这块' }).getByRole('button', { name: /讲解一下/ }).click()
+    await pane(page).getByRole('toolbar', { name: '框好的这块' }).getByRole('button', { name: /^讲解/ }).click()
     await expect(pane(page).getByTestId('html-box')).toHaveCount(0)
     await expect(ai(page).locator('.um').last()).toHaveText('给我讲解一下')
     await expect(ai(page).getByText('看了框的这一块')).toBeVisible()

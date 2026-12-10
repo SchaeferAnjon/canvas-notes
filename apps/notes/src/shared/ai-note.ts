@@ -66,6 +66,11 @@ export interface NoteAppendRequest {
   subject?: string
   /** PDF 一共几页：配对笔记的属性「进度」跟上（问到第几页 / 一共几页，ParaRead、课程首页读它） */
   pages?: number
+  /**
+   * 旁支挂在被问那一问的 AI 回答块下面（`> [!side]`，笔记里就地展开，task-63npl）；那一问不在这篇里时照旧写成「#### 旁支」一节。
+   * 右栏 AI 对话的旁支给（AiPanel、笔记里展开的旁支）；读 PDF 那一套照旧
+   */
+  under?: boolean
 }
 
 /**

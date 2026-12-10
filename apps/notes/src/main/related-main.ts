@@ -625,7 +625,7 @@ export function registerRelated(o: RelatedDeps) {
           if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
           now = null
         }
-        if (now !== f.after) throw new Error(`《${titleOf(f.path)}》后来又改过，撤不回了；要以前的那份在历史里找`)
+        if (now !== f.after) throw new Error(`《${titleOf(f.path)}》之后又被修改，无法撤销；以前的版本可在历史中搜索`)
       }
       for (const f of files) {
         if (f.before === null) {
@@ -659,7 +659,7 @@ export function registerRelated(o: RelatedDeps) {
       const { path, before, after } = u.file
       if (typeof path !== 'string' || typeof before !== 'string' || typeof after !== 'string') throw new Error('撤销的参数不对')
       const { text: now } = await v.read(path)
-      if (now !== after) throw new Error(`《${titleOf(path)}》后来又改过，撤不回了；要以前的那份在历史里找`)
+      if (now !== after) throw new Error(`《${titleOf(path)}》之后又被修改，无法撤销；以前的版本可在历史中搜索`)
       await writeAndCommit(v, path, after, before, `撤销：相关栏${u.kind === 'link' ? '连上' : '撤掉'}「${titleOf(u.a)}」和「${titleOf(u.b)}」`)
     }
     const s = await loadStore(v.root)

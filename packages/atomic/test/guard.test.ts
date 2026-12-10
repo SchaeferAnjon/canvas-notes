@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { expect, it } from 'vitest'
 
@@ -33,6 +33,7 @@ const ALLOWED: Record<string, { calls: string[]; why: string }> = {
   'apps/notes/src/main/import/apple-notes.ts': { calls: ['copyFileSync'], why: '把备忘录数据库拷到临时文件夹再读' },
   'apps/notes/src/main/chrome-import.ts': { calls: ['copyFile'], why: '把 Chrome 数据库拷到临时文件夹再读' },
   'apps/notes/src/main/web/chrome-data.ts': { calls: ['copyFile', 'cp'], why: '拷 Chrome 数据库来读；插件文件夹整个拷到旁边再改名' },
+  'apps/notes/src/main/web/chrome-store.ts': { calls: ['writeFileSync'], why: '商店装的插件包解到旁边的临时文件夹，解完整个改名换上' },
   'apps/notes/src/main/web/favicon-source.ts': { calls: ['copyFile'], why: '把 Chrome 数据库拷到临时文件夹再读' },
   'apps/notes/src/main/video/stt.ts': { calls: ['writeFile'], why: '系统临时文件夹里给 yt-dlp 的 cookies.txt，用完删' },
   'packages/git/src/index.ts': { calls: ['copyFile'], why: '修卡住的同步时把 .git/index 抄一份当临时暂存区（.git 里，用完删或整份换上），不是库里的文件' },
@@ -51,7 +52,8 @@ function walk(dir: string, out: string[] = []): string[] {
 
 it('写文件都走 @cn/atomic：没有新冒出来的 writeFile / appendFile / copyFile', () => {
   const found: string[] = []
-  for (const d of DIRS) {
+  // 公开仓库只带各自软件要的（画布订阅的公开仓库里没有 apps/today、packages/calendar）：没有的跳过
+  for (const d of DIRS.filter((d) => existsSync(join(ROOT, d)))) {
     for (const f of walk(join(ROOT, d))) {
       const rel = relative(ROOT, f).split('\\').join('/')
       const text = readFileSync(f, 'utf8')

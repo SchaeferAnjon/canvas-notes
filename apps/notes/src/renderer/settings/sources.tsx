@@ -42,20 +42,20 @@ export function SourceLogo(props: { id: string; size?: number }) {
 function useFailText() {
   const t = useT()
   return (name: string, f: SourceFail): string => {
-    if (f.kind === 'auth') return t('{name}不认这个Key：看看API Key和Client ID有没有抄全、是不是同一个应用的', { name })
-    if (f.kind === 'nokey') return t('这台Mac还没填{name}的Key', { name })
+    if (f.kind === 'auth') return t('{name}无法识别此 Key：检查 API Key 和 Client ID 是否完整、是否属于同一应用', { name })
+    if (f.kind === 'nokey') return t('本机尚未填写{name}的 Key', { name })
     if (f.kind === 'perm') return t('{name}说这个应用没有「读笔记」的权限：在开放平台给它勾上', { name })
     if (f.kind === 'member') return t('{name}的开放接口要会员：开通以后再连', { name })
-    if (f.kind === 'quota') return t('{name}的读取次数用完了，明天再拉', { name })
-    if (f.kind === 'busy') return t('{name}说拉得太快了，过一会儿再拉', { name })
-    if (f.kind === 'net') return t('连不上{name}：看看网络', { name })
+    if (f.kind === 'quota') return t('{name}的读取次数已用完，请明天再拉取', { name })
+    if (f.kind === 'busy') return t('{name}提示请求过于频繁，请稍后再拉取', { name })
+    if (f.kind === 'net') return t('无法连接 {name}：检查网络', { name })
     return f.error
   }
 }
 
 function useEveryLabel() {
   const t = useT()
-  return (e: SyncEvery): string => ({ 'open+1h': t('开软件时和每小时'), 'open+2h': t('开软件时和每2小时'), 'open+22': t('开软件时和每天22:00'), open: t('只在开软件时'), manual: t('只手动') })[e]
+  return (e: SyncEvery): string => ({ 'open+1h': t('打开应用时和每小时'), 'open+2h': t('打开应用时和每 2 小时'), 'open+22': t('打开应用时和每天 22:00'), open: t('仅在打开应用时'), manual: t('只手动') })[e]
 }
 
 function useListing() {
@@ -100,12 +100,12 @@ export function SourcesGroup(props: SettingsProps & { onSub(id: string): void })
     reload()
     if (!r.ok) return said.say(fail(s.name, r))
     const log = r.log
-    if (r.pulled && log) said.ok(t('{name}：拉了{n}篇进{folder}', { name: s.name, n: r.pulled, folder: s.settings.folder }), () => void window.cn.auto.undo(log), { label: t('看是哪几篇'), run: () => props.onSub(s.id) })
-    else said.say(r.pulled ? t('{name}：拉了{n}篇进{folder}', { name: s.name, n: r.pulled, folder: s.settings.folder }) : t('{name}：没有新的', { name: s.name }))
+    if (r.pulled && log) said.ok(t('{name}：已拉取 {n} 篇到{folder}', { name: s.name, n: r.pulled, folder: s.settings.folder }), () => void window.cn.auto.undo(log), { label: t('查看笔记'), run: () => props.onSub(s.id) })
+    else said.say(r.pulled ? t('{name}：已拉取 {n} 篇到{folder}', { name: s.name, n: r.pulled, folder: s.settings.folder }) : t('{name}：没有新的', { name: s.name }))
   }
   const toggle = (s: SourceInfo, on: boolean) => {
     void api().settings(s.id, { on }).then(reload)
-    said.saved(on ? t('{name}开了：{every}', { name: s.name, every: every(s.settings.every) }) : t('{name}关了：不再定时拉，「现在拉一次」照样能点', { name: s.name }), () => void api().settings(s.id, { on: !on }).then(reload))
+    said.saved(on ? t('已开启{name}：{every}', { name: s.name, every: every(s.settings.every) }) : t('已关闭{name}：不再定时拉取，「立即拉取」仍可使用', { name: s.name }), () => void api().settings(s.id, { on: !on }).then(reload))
   }
   // 库里已经有某家拉进来的排第一个；然后按界面语言（中文 Get笔记、flomo 在前）
   const catalog = [...list.catalog].sort((a, b) => b.inVault - a.inVault || Number(b.ready) - Number(a.ready) || Number(b.lang === (zh ? 'zh' : 'en')) - Number(a.lang === (zh ? 'zh' : 'en')))
@@ -116,7 +116,7 @@ export function SourcesGroup(props: SettingsProps & { onSub(id: string): void })
       title={
         <>
           {t('同步来源')}
-          <small className="src-gsub">{t('定时从别的服务拉进库；只拉，不改也不删那边')}</small>
+          <small className="src-gsub">{t('定时从其他服务导入，只读')}</small>
         </>
       }
     >
@@ -150,20 +150,20 @@ export function SourcesGroup(props: SettingsProps & { onSub(id: string): void })
               }
               desc={null}
             >
-              <button type="button" className="sa-btn" disabled={s.running || !s.hasKey} aria-label={t('现在拉一次{name}', { name: s.name })} onClick={() => void pull(s)}>
+              <button type="button" className="sa-btn" disabled={s.running || !s.hasKey} aria-label={t('立即拉取{name}', { name: s.name })} onClick={() => void pull(s)}>
                 <Codicon name={s.running ? 'loading' : 'sync'} size={14} className={s.running ? 'spin' : undefined} />
-                {s.running ? t('在拉') : t('现在拉一次')}
+                {s.running ? t('在拉') : t('立即拉取')}
               </button>
               <Toggle on={s.settings.on} label={s.name} onChange={(on) => toggle(s, on)} />
             </Row>
           </div>
         )
       })}
-      <Row id="sourceAdd" label={list.sources.length ? t('再接一个') : t('从别的服务拉进库')} desc={t('有开放接口、能只读拉的服务；Key只存在这台Mac')}>
+      <Row id="sourceAdd" label={list.sources.length ? t('再接一个') : t('从别的服务拉进库')} desc={t('提供开放接口、支持只读拉取的服务；Key 仅保存在本机')}>
         <div className="sa-popwrap" ref={box}>
           <button type="button" className="sa-btn" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>
             <Codicon name="add" size={14} />
-            {t('接一个…')}
+            {t('添加来源…')}
           </button>
           {menu && (
             <div className="sa-pop src-pop" role="menu" aria-label={t('能接的')}>
@@ -201,18 +201,18 @@ function CatalogItem(props: { c: SourceCatalogItem; onPick(): void }) {
       <span className="src-it">
         <b>{c.name}</b>
         {/* 不翻：主进程给的说明是中文；英文界面按 id 换 */}
-        <span>{c.inVault ? t('库里有{n}篇来自{name}，接上就能接着拉', { n: c.inVault, name: c.name }) : catalogDesc(t, c)}</span>
+        <span>{c.inVault ? t('库里有 {n} 篇来自{name}，接上就能接着拉', { n: c.inVault, name: c.name }) : catalogDesc(t, c)}</span>
       </span>
     </button>
   )
 }
 
 function catalogDesc(t: ReturnType<typeof useT>, c: SourceCatalogItem): string {
-  if (c.id === 'getnote') return t('链接、图片、录音的AI笔记 · 填API Key和Client ID')
+  if (c.id === 'getnote') return t('链接、图片、录音的 AI 笔记 · 填 API Key 和 Client ID')
   if (c.id === 'readwise') return t('书和文章里的划线')
-  if (c.id === 'flomo') return t('每一条memo')
-  if (c.id === 'raindrop') return t('收藏的网址和划线')
-  if (c.id === 'zotero') return t('文献和PDF标注')
+  if (c.id === 'flomo') return t('每一条 memo')
+  if (c.id === 'raindrop') return t('书签和划线')
+  if (c.id === 'zotero') return t('文献和 PDF 标注')
   return c.desc
 }
 
@@ -224,7 +224,7 @@ function LastLine(props: { s: SourceInfo; progress?: SourceProgress }) {
   const s = props.s
   const p = props.progress
   const last = runs[0]
-  const head = s.running ? (p?.phase === 'pull' && p.total ? t('在拉{done}/{total}', { done: p.done, total: p.total }) : t('在读{name}的列表…', { name: s.name })) : !s.hasKey ? t('这台Mac还没填Key') : last ? `${atText(last.t)} ${last.ok ? last.did[0]!.split(' · ')[0] : last.error}` : s.lastPull ? t('{at}拉过', { at: atText(s.lastPull) }) : t('还没拉过')
+  const head = s.running ? (p?.phase === 'pull' && p.total ? t('在拉 {done}/{total}', { done: p.done, total: p.total }) : t('在读{name}的列表…', { name: s.name })) : !s.hasKey ? t('本机尚未填写 Key') : last ? `${atText(last.t)} ${last.ok ? last.did[0]!.split(' · ')[0] : last.error}` : s.lastPull ? t('{at}拉过', { at: atText(s.lastPull) }) : t('尚未拉取')
   return (
     <>
       <span className={'src-dot' + (!s.hasKey || (last && !last.ok) ? ' off' : '')} />
@@ -269,7 +269,7 @@ export function SourcePage(props: SettingsProps & { id: string; onBack(): void }
     setEditKey(false)
     if (s?.connected && s.settings.on) {
       // 换 Key：不再问拉哪些
-      said.say(t('{name}的Key换好了', { name }))
+      said.say(t('已更换{name}的 Key', { name }))
       return reload()
     }
     setFirst(r.plan)
@@ -283,14 +283,14 @@ export function SourcePage(props: SettingsProps & { id: string; onBack(): void }
     reload()
     if (!r.ok) return said.say(fail(name, r))
     const log = r.log
-    const text = r.pulled ? t('{name}：拉了{n}篇进{folder}', { name, n: r.pulled, folder: s?.settings.folder ?? '' }) : t('{name}：没有新的', { name })
-    if (r.pulled && log) said.ok(text, () => void window.cn.auto.undo(log), { label: t('看是哪几篇'), run: () => setOpen(log) })
+    const text = r.pulled ? t('{name}：已拉取 {n} 篇到{folder}', { name, n: r.pulled, folder: s?.settings.folder ?? '' }) : t('{name}：没有新的', { name })
+    if (r.pulled && log) said.ok(text, () => void window.cn.auto.undo(log), { label: t('查看笔记'), run: () => setOpen(log) })
     else said.say(text)
   }
   const undo = async (row: AutoLogRow) => {
     const r = await window.cn.auto.undo(row.id)
-    if (!r.ok) return said.say(t('撤回不了：{why}', { why: r.error }))
-    said.ok(t('撤回了{at}那一次：拉来的这几篇删了，以后也不再拉', { at: atText(row.t) }))
+    if (!r.ok) return said.say(t('无法撤销：{why}', { why: r.error }))
+    said.ok(t('已撤销{at}的拉取：已删除拉取的笔记，之后也不再拉取', { at: atText(row.t) }))
   }
   const st = s?.settings
   const link = OPENAPI[props.id]
@@ -301,13 +301,13 @@ export function SourcePage(props: SettingsProps & { id: string; onBack(): void }
         <button type="button" className="ib" aria-label={t('回到库')} onClick={props.onBack}>
           <Codicon name="arrow-left" size={14} />
         </button>
-        <BasePageHead icon={<SourceLogo id={props.id} size={20} />} title={name} desc={t('链接、图片、录音的AI笔记拉进库；只读，不在{name}里改、删任何东西', { name })} />
-        {s && st && <Toggle on={st.on} label={name} onChange={(on) => set({ on }, on ? t('{name}开了：{every}', { name, every: every(st.every) }) : t('{name}关了：不再定时拉，「现在拉一次」照样能点', { name }), { on: !on })} />}
+        <BasePageHead icon={<SourceLogo id={props.id} size={20} />} title={name} desc={t('将链接、图片、录音的 AI 笔记拉取到库；只读，不修改或删除{name}中的内容', { name })} />
+        {s && st && <Toggle on={st.on} label={name} onChange={(on) => set({ on }, on ? t('已开启{name}：{every}', { name, every: every(st.every) }) : t('已关闭{name}：不再定时拉取，「立即拉取」仍可使用', { name }), { on: !on })} />}
       </div>
 
-      <Group title={t('账号')}>
+      <Group title={t('账户')}>
         {keyed ? (
-          <Row id="sourceKey" full label="API Key" desc={t('存在这台Mac的钥匙串，不进库、不进Git；别的Mac要拉就在那台再填一次')}>
+          <Row id="sourceKey" full label="API Key" desc={t('存储在本机钥匙串中，不保存到库和 Git；其他 Mac 需拉取时请在该设备上重新填写')}>
             <div className="sa-inline">
               <span className="sa-fld mono src-keyshow">
                 <Codicon name="key" size={14} />
@@ -322,15 +322,15 @@ export function SourcePage(props: SettingsProps & { id: string; onBack(): void }
           <Row
             id="sourceKey"
             full
-            label={s?.hasKey ? t('换一个Key') : t('填Key')}
+            label={s?.hasKey ? t('换一个 Key') : t('填写 Key')}
             desc={
               <>
-                {t('在{name}开放平台建一个应用就有这两样，只要「读笔记」权限', { name })}
+                {t('在{name}开放平台创建应用即可获得，仅需「读笔记」权限', { name })}
                 {link && !err && (
                   <>
                     {' '}
                     <button type="button" className="sa-lnk" onClick={() => props.onOpenUrl(link)}>
-                      {t('去开放平台 ›')}
+                      {t('开放平台 ›')}
                     </button>
                   </>
                 )}
@@ -346,7 +346,7 @@ export function SourcePage(props: SettingsProps & { id: string; onBack(): void }
                       <>
                         {' '}
                         <button type="button" className="sa-lnk" onClick={() => props.onOpenUrl(err.link!)}>
-                          {err.kind === 'member' ? t('去开通 ›') : t('去开放平台 ›')}
+                          {err.kind === 'member' ? t('开通 ›') : t('开放平台 ›')}
                         </button>
                       </>
                     )}
@@ -366,11 +366,11 @@ export function SourcePage(props: SettingsProps & { id: string; onBack(): void }
               <input className="sa-fld mono" aria-label="Client ID" placeholder={t('Client ID（cli_…）')} value={client} onChange={(e) => (setClient(e.target.value), setErr(null))} />
               <button type="submit" className="sa-btn primary" disabled={!key.trim() || !client.trim() || busy}>
                 {busy && <Codicon name="loading" size={14} className="spin" />}
-                {busy ? (p?.phase === 'list' ? t('在读列表{n}篇', { n: p.done }) : t('在连')) : t('连上')}
+                {busy ? (p?.phase === 'list' ? t('在读列表 {n} 篇', { n: p.done }) : t('在连')) : t('连上')}
               </button>
               {s?.hasKey && (
                 <button type="button" className="sa-btn ghost" onClick={() => (setEditKey(false), setErr(null))}>
-                  {t('不换了')}
+                  {t('取消')}
                 </button>
               )}
             </form>
@@ -380,15 +380,15 @@ export function SourcePage(props: SettingsProps & { id: string; onBack(): void }
 
       {s && st && (
         <>
-          <Group title={t('放到哪')}>
+          <Group title={t('保存位置')}>
             <Row
               id="sourceFolder"
               full
               label={t('文件夹')}
               desc={
                 st.folder === s.folderGuess && s.inVault
-                  ? t('自己认出来的：库里{n}篇{name}都在这里和它下面。新的落在这一层，梦游照你的分法挪进子文件夹、连双链', { n: s.inVault, name })
-                  : t('新的落在这一层，梦游照你的分法挪进子文件夹、连双链')
+                  ? t('自动识别：库中 {n} 篇{name}笔记位于此文件夹及其子文件夹。新笔记保存到此层，梦游按现有分类移到子文件夹并添加双链', { n: s.inVault, name })
+                  : t('新笔记保存到此层，梦游按现有分类移到子文件夹并添加双链')
               }
             >
               {folderEdit === null ? (
@@ -408,29 +408,29 @@ export function SourcePage(props: SettingsProps & { id: string; onBack(): void }
                     e.preventDefault()
                     const f = folderEdit.trim().replace(/^\/+|\/+$/g, '')
                     if (!f || f.split('/').includes('..')) return
-                    set({ folder: f }, t('新的以后放进「{folder}」', { folder: f }), { folder: st.folder })
+                    set({ folder: f }, t('新笔记保存到「{folder}」', { folder: f }), { folder: st.folder })
                     setFolderEdit(null)
                   }}
                 >
                   <input className="sa-fld" aria-label={t('文件夹')} value={folderEdit} onChange={(e) => setFolderEdit(e.target.value)} autoFocus />
                   <button type="submit" className="sa-btn">
-                    {t('存')}
+                    {t('保存')}
                   </button>
                   <button type="button" className="sa-btn ghost" onClick={() => setFolderEdit(null)}>
-                    {t('不换了')}
+                    {t('取消')}
                   </button>
                 </form>
               )}
             </Row>
-            <Row id="sourceDedupe" label={t('认重复')} desc={t('按属性getnote_id（合并过的认getnote_ids）整个库里找，挪到哪、改了名都认得')}>
-              <span className="sa-val">{t('已认出{n}篇', { n: s.inVault })}</span>
+            <Row id="sourceDedupe" label={t('认重复')} desc={t('按属性 getnote_id（合并过的按 getnote_ids）在整个库中查找，移动或重命名后仍可识别')}>
+              <span className="sa-val">{t('已认出 {n} 篇', { n: s.inVault })}</span>
             </Row>
           </Group>
 
-          <Group title={t('什么时候拉')}>
-            <Row id="sourceEvery" label={t('定时')} desc={t('和自动化共用一个钟：自动化的总开关关了不定时拉，跑完告诉我照「自动化」那条设置')}>
+          <Group title={t('拉取时间')}>
+            <Row id="sourceEvery" label={t('定时')} desc={t('与自动化共用计时：自动化总开关关闭时不定时拉取，完成通知沿用「自动化」中的设置')}>
               <Sel
-                label={t('什么时候拉')}
+                label={t('拉取时间')}
                 value={st.every}
                 options={(['open+1h', 'open+2h', 'open+22', 'open', 'manual'] as const).map((e) => [e, every(e)] as const)}
                 onChange={(v) => set({ every: v }, t('以后{every}拉', { every: every(v) }), { every: st.every })}
@@ -446,18 +446,18 @@ export function SourcePage(props: SettingsProps & { id: string; onBack(): void }
               <Toggle on={st.transcript} label={t('录音转写')} onChange={(v) => set({ transcript: v }, v ? t('录音带上逐句转写') : t('录音只要总结，不带转写'), { transcript: !v })} />
             </Row>
             <Row id="sourceOriginal" label={t('链接的网页原文')} desc={t('收在文末「原文」里，默认折起；网址去掉微信那串跟踪参数')}>
-              <Toggle on={st.original} label={t('链接的网页原文')} onChange={(v) => set({ original: v }, v ? t('链接带上网页原文') : t('链接只要总结，不带原文'), { original: !v })} />
+              <Toggle on={st.original} label={t('链接的网页原文')} onChange={(v) => set({ original: v }, v ? t('链接附带网页原文') : t('链接只要总结，不带原文'), { original: !v })} />
             </Row>
-            <Row id="sourceEmpty" label={t('跳过空录音')} desc={t('没有转写、AI也说「空白语音」的不拉，记在拉取记录里')}>
+            <Row id="sourceEmpty" label={t('跳过空录音')} desc={t('没有转写、AI 也说「空白语音」的不拉，记在拉取记录里')}>
               <Toggle on={st.skipEmpty} label={t('跳过空录音')} onChange={(v) => set({ skipEmpty: v }, v ? t('空录音不拉') : t('空录音也拉'), { skipEmpty: !v })} />
             </Row>
           </Group>
 
-          <Group title={t('{name}那边删了、改了', { name })}>
-            <Row id="sourceDeleted" label={t('删了')} desc={t('库里那篇留着，标上「{name}里删了」和日期，搜得出来', { name })}>
-              <span className="sa-val">{t('只标，不删')}</span>
+          <Group title={t('{name}中删除或修改时', { name })}>
+            <Row id="sourceDeleted" label={t('删除')} desc={t('保留库中笔记，标注「{name}里删了」和日期，可搜索', { name })}>
+              <span className="sa-val">{t('仅标注，不删除')}</span>
             </Row>
-            <Row id="sourceChanged" label={t('改了')} desc={t('库里那篇你和梦游都没动过就换成新的；动过就只标上「{name}里有新版」', { name })}>
+            <Row id="sourceChanged" label={t('修改')} desc={t('库中笔记未经手动或梦游修改时替换为新版；已修改时仅标注「{name}里有新版」', { name })}>
               <span className="sa-val">{t('没动过才换')}</span>
             </Row>
           </Group>
@@ -467,18 +467,18 @@ export function SourcePage(props: SettingsProps & { id: string; onBack(): void }
             title={
               <>
                 {t('拉取记录')}
-                <small className="src-gsub">{t('每次一个提交，能撤回')}</small>
+                <small className="src-gsub">{t('每次一个提交，可撤销')}</small>
               </>
             }
           >
             <Row
               id="sourcePull"
-              label={t('现在拉一次')}
-              desc={s.running ? (p?.phase === 'pull' && p.total ? t('在拉{done}/{total}', { done: p.done, total: p.total }) : t('在读{name}的列表…', { name })) : [s.lastPull ? t('上次{at}', { at: atText(s.lastPull) }) : t('还没拉过'), s.next ? t('下次{at}', { at: atText(s.next) }) : ''].filter(Boolean).join(t('，', { ctx: '列举' }))}
+              label={t('立即拉取')}
+              desc={s.running ? (p?.phase === 'pull' && p.total ? t('在拉 {done}/{total}', { done: p.done, total: p.total }) : t('在读{name}的列表…', { name })) : [s.lastPull ? t('上次{at}', { at: atText(s.lastPull) }) : t('尚未拉取'), s.next ? t('下次{at}', { at: atText(s.next) }) : ''].filter(Boolean).join(t('，', { ctx: '列举' }))}
             >
               <button type="button" className="sa-btn" disabled={s.running || !s.hasKey} onClick={() => void pull()}>
                 <Codicon name={s.running ? 'loading' : 'sync'} size={14} className={s.running ? 'spin' : undefined} />
-                {s.running ? t('在拉') : t('现在拉一次')}
+                {s.running ? t('在拉') : t('立即拉取')}
               </button>
             </Row>
             {runs.slice(0, 8).map((r) => (
@@ -489,10 +489,10 @@ export function SourcePage(props: SettingsProps & { id: string; onBack(): void }
                 desc={
                   <>
                     <span className="src-when">{atText(r.t)}</span>
-                    {r.undone && <span className="src-when"> · {t('撤回了')}</span>}
+                    {r.undone && <span className="src-when"> · {t('已撤销')}</span>}
                     {r.files.some((f) => f.endsWith('.md')) && !r.undone && (
                       <button type="button" className="sa-lnk" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)}>
-                        {t('看是哪几篇 ›')}
+                        {t('查看笔记 ›')}
                       </button>
                     )}
                   </>
@@ -515,7 +515,7 @@ export function SourcePage(props: SettingsProps & { id: string; onBack(): void }
               >
                 {r.undoable && !r.undone && (
                   <button type="button" className="sa-btn" onClick={() => void undo(r)}>
-                    {t('撤回')}
+                    {t('撤销')}
                   </button>
                 )}
               </Row>
@@ -523,7 +523,7 @@ export function SourcePage(props: SettingsProps & { id: string; onBack(): void }
           </Group>
 
           <Group title={t('断开')}>
-            <Row id="sourceDisconnect" label={t('断开{name}', { name })} desc={t('Key从这台Mac的钥匙串删掉，不再拉；库里已经拉来的笔记一篇不动')}>
+            <Row id="sourceDisconnect" label={t('断开{name}', { name })} desc={t('从本机钥匙串删除 Key，不再拉取；库中已拉取的笔记保持不变')}>
               <button type="button" className="sa-btn" disabled={!s.hasKey && !st.on} onClick={() => setAsk(true)}>
                 {t('断开…')}
               </button>
@@ -550,8 +550,8 @@ export function SourcePage(props: SettingsProps & { id: string; onBack(): void }
             if (!r.ok) return said.say(fail(name, r))
             const log = r.log
             const folder = (await api().list()).sources.find((x) => x.id === props.id)?.settings.folder ?? ''
-            const text = r.pulled ? t('{name}：拉了{n}篇进{folder}', { name, n: r.pulled, folder }) : t('{name}连上了，没有要拉的', { name })
-            if (log && r.pulled) said.ok(text, () => void window.cn.auto.undo(log), { label: t('看是哪几篇'), run: () => setOpen(log) })
+            const text = r.pulled ? t('{name}：已拉取 {n} 篇到{folder}', { name, n: r.pulled, folder }) : t('已连接{name}，无新内容', { name })
+            if (log && r.pulled) said.ok(text, () => void window.cn.auto.undo(log), { label: t('查看笔记'), run: () => setOpen(log) })
             else said.ok(text)
           }}
         />
@@ -560,7 +560,7 @@ export function SourcePage(props: SettingsProps & { id: string; onBack(): void }
         <div className="trash-scrim" onMouseDown={(e) => e.target === e.currentTarget && setAsk(false)}>
           <div className="trash-dlg" role="alertdialog" aria-label={t('断开{name}？', { name })} onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), setAsk(false))}>
             <h3>{t('断开{name}？', { name })}</h3>
-            <p className="sub">{t('Key从这台Mac的钥匙串删掉，不再定时拉；库里已经拉来的{n}篇一篇不动。以后再接，删过的照样不拉回来。', { n: s.inVault })}</p>
+            <p className="sub">{t('从本机钥匙串删除 Key，不再定时拉取；库中已拉取的 {n} 篇保持不变。重新连接后，已删除的笔记不会重新拉取。', { n: s.inVault })}</p>
             <div className="act">
               <button type="button" className="sa-btn" onClick={() => setAsk(false)} autoFocus>
                 {t('不断开')}
@@ -571,7 +571,7 @@ export function SourcePage(props: SettingsProps & { id: string; onBack(): void }
                 onClick={async () => {
                   setAsk(false)
                   await api().disconnect(props.id)
-                  said.say(t('{name}断开了：Key从这台Mac删掉了，拉来的笔记都在', { name }))
+                  said.say(t('已断开{name}：已从本机删除 Key，拉取的笔记保留', { name }))
                   props.onBack()
                 }}
               >
@@ -598,11 +598,11 @@ function useKinds() {
     const audio = n((k) => /audio|meeting|record/.test(k) && k !== 'class_audio')
     const pic = n((k) => k === 'img_text')
     const text = items.length - link - cls - audio - pic
-    if (link) parts.push(t('{n}篇链接', { n: link }))
-    if (cls) parts.push(t('{n}篇课堂录音', { n: cls }))
-    if (audio) parts.push(t('{n}篇录音', { n: audio }))
-    if (pic) parts.push(t('{n}篇图片', { n: pic }))
-    if (text) parts.push(t('{n}篇文字', { n: text }))
+    if (link) parts.push(t('{n} 篇链接', { n: link }))
+    if (cls) parts.push(t('{n} 篇课堂录音', { n: cls }))
+    if (audio) parts.push(t('{n} 篇录音', { n: audio }))
+    if (pic) parts.push(t('{n} 篇图片', { n: pic }))
+    if (text) parts.push(t('{n} 篇文字', { n: text }))
     return parts.join(t('、', { ctx: '列举' }))
   }
 }
@@ -634,18 +634,18 @@ function FirstDialog(props: { name: string; plan: FirstPlanInfo; progress?: Sour
   useEffect(() => ok.current?.focus(), [])
   return (
     <div className="trash-scrim">
-      <div className="trash-dlg src-first" role="dialog" aria-label={t('连上了：{name}里有{n}篇', { name, n: plan.total })} onKeyDown={(e) => e.key === 'Escape' && !busy && (e.stopPropagation(), props.onCancel())}>
-        <h3>{t('连上了：{name}里有{n}篇', { name, n: plan.total })}</h3>
-        <p className="sub">{plan.inVault ? t('库里已经有{n}篇（认出getnote_id），还差{m}篇：', { n: plan.inVault, m: missing }) : t('库里还没有来自{name}的笔记：', { name })}</p>
+      <div className="trash-dlg src-first" role="dialog" aria-label={t('已连接：{name}中有 {n} 篇', { name, n: plan.total })} onKeyDown={(e) => e.key === 'Escape' && !busy && (e.stopPropagation(), props.onCancel())}>
+        <h3>{t('已连接：{name}中有 {n} 篇', { name, n: plan.total })}</h3>
+        <p className="sub">{plan.inVault ? t('库里已经有 {n} 篇（认出 getnote_id），还差 {m} 篇：', { n: plan.inVault, m: missing }) : t('库中尚无来自{name}的笔记：', { name })}</p>
         <label className="src-grp">
           <input type="checkbox" checked={newer} disabled={!plan.newer.length} onChange={(e) => setNewer(e.target.checked)} />
           <span className="tx">
             <span className="t1">
-              <b>{t('{n}篇', { n: plan.newer.length })}</b>{plan.newest ? t('比库里最新那篇（{day}）还新', { day: dayOf(plan.newest) }) : t('最近30天的')}
+              <b>{t('{n} 篇', { n: plan.newer.length })}</b>{plan.newest ? t('比库里最新那篇（{day}）还新', { day: dayOf(plan.newest) }) : t('最近 30 天的')}
             </span>
             <span className="t2">
               {kinds(plan.newer)}
-              {emptyNewer > 0 && props.skipEmpty && t('；其中{n}篇是空录音，照「跳过空录音」不拉', { n: emptyNewer })}
+              {emptyNewer > 0 && props.skipEmpty && t('；其中 {n} 篇是空录音，照「跳过空录音」不拉', { n: emptyNewer })}
             </span>
           </span>
         </label>
@@ -653,7 +653,7 @@ function FirstDialog(props: { name: string; plan: FirstPlanInfo; progress?: Sour
           <div className="src-grp src-older">
             <input
               type="checkbox"
-              aria-label={t('更早的{n}篇', { n: plan.older.length })}
+              aria-label={t('更早的 {n} 篇', { n: plan.older.length })}
               checked={olderAll}
               ref={(el) => void (el && (el.indeterminate = !olderAll && older.size > 0))}
               disabled={!allOlder.length}
@@ -661,11 +661,11 @@ function FirstDialog(props: { name: string; plan: FirstPlanInfo; progress?: Sour
             />
             <span className="tx">
               <span className="t1">
-                <b>{t('{n}篇', { n: plan.older.length })}</b>{plan.newest ? t('更早的，库里没有') : t('更早的')}
+                <b>{t('{n} 篇', { n: plan.older.length })}</b>{plan.newest ? t('更早的，库里没有') : t('更早的')}
               </span>
               <span className="t2">
-                {plan.newest ? t('多半是整理时删掉的') : kinds(plan.older)}
-                {emptyOlder > 0 && t('；{n}篇空录音', { n: emptyOlder })}
+                {plan.newest ? t('可能在整理时已删除') : kinds(plan.older)}
+                {emptyOlder > 0 && t('；{n} 篇空录音', { n: emptyOlder })}
                 {allOlder.length > 0 && (
                   <button type="button" className="sa-lnk" aria-expanded={unfold} onClick={() => setUnfold(!unfold)}>
                     {unfold ? t('收起') : t('展开勾几篇')}
@@ -697,10 +697,10 @@ function FirstDialog(props: { name: string; plan: FirstPlanInfo; progress?: Sour
             </span>
           </div>
         )}
-        <p className="note">{t('没勾的以后也不拉；以后{name}里新存的照「什么时候拉」自己进来。', { name })}</p>
+        <p className="note">{t('未勾选的之后也不拉取；之后{name}中新保存的内容按「拉取时间」自动拉取。', { name })}</p>
         <div className="act">
           <button type="button" className="sa-btn" disabled={busy} onClick={props.onCancel}>
-            {t('不连了')}
+            {t('断开')}
           </button>
           <button
             ref={ok}
@@ -713,7 +713,7 @@ function FirstDialog(props: { name: string; plan: FirstPlanInfo; progress?: Sour
             }}
           >
             {busy && <Codicon name="loading" size={14} className="spin" />}
-            {busy ? (p?.phase === 'pull' && p.total ? t('在拉{done}/{total}', { done: p.done, total: p.total }) : t('在拉')) : pick.length ? t('拉{n}篇', { n: pick.length }) : t('连上，先不拉旧的')}
+            {busy ? (p?.phase === 'pull' && p.total ? t('在拉 {done}/{total}', { done: p.done, total: p.total }) : t('在拉')) : pick.length ? t('拉 {n} 篇', { n: pick.length }) : t('连上，先不拉旧的')}
           </button>
         </div>
       </div>

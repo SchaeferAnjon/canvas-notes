@@ -39,7 +39,7 @@ export function moveMenu(folders: readonly string[], here: string | null, pick: 
     const self = f !== here
     // 这篇本来就在的文件夹（3-藏之后 图）：灰着，看得出在哪、点不了
     if (!sub.length) return self ? { label: nameOf(f), run: () => pick(f) } : { label: nameOf(f), run: () => undefined, enabled: false }
-    return { label: nameOf(f), submenu: [self && { label: t('放进「{name}」', { name: nameOf(f) }), run: () => pick(f) }, self && '-', ...sub] }
+    return { label: nameOf(f), submenu: [self && { label: t('移到「{name}」', { name: nameOf(f) }), run: () => pick(f) }, self && '-', ...sub] }
   }
   // 最外层：顶级分类按分类表的先后在前（收件箱、课程、阅读、剪藏、周记、写作、项目、生活），别的按名字在后
   const top = (kids.get('') ?? []).sort((a, b) => categoryRank(a) - categoryRank(b) || a.localeCompare(b, 'zh')).map(node).filter(Boolean)

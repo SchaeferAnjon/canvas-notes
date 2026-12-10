@@ -30,12 +30,12 @@ export function calcShort(id: string, kind: SumKind): string {
     Median: t('中位', { ctx: '表底' }),
     Min: t('最小', { ctx: '表底' }),
     Max: t('最大', { ctx: '表底' }),
-    Range: kind === 'date' ? t('跨了', { ctx: '表底' }) : t('范围', { ctx: '表底' }),
-    Earliest: t('最早', { ctx: '表底' }),
-    Latest: t('最晚', { ctx: '表底' }),
-    Checked: t('勾了', { ctx: '表底' }),
+    Range: kind === 'date' ? t('跨度', { ctx: '表底' }) : t('范围', { ctx: '表底' }),
+    Earliest: t('最早日期', { ctx: '表底' }),
+    Latest: t('最晚日期', { ctx: '表底' }),
+    Checked: t('已勾选', { ctx: '表底' }),
     Unchecked: t('没勾', { ctx: '表底' }),
-    PercentChecked: t('勾了', { ctx: '表底' }),
+    PercentChecked: t('已勾选', { ctx: '表底' }),
   }
   return S[id]
 }
@@ -44,7 +44,7 @@ export function calcShort(id: string, kind: SumKind): string {
 export function sumText(s: Summary): string {
   switch (s.kind) {
     case 'count':
-      return t('{n}条', { n: s.num ?? 0 })
+      return t('{n} 条', { n: s.num ?? 0 })
     case 'percent':
       return s.text
     case 'number':
@@ -52,7 +52,7 @@ export function sumText(s: Summary): string {
     case 'date':
       return dayText(s.text)
     case 'days':
-      return t('{n}天', { n: s.num ?? 0 })
+      return t('{n} 天', { n: s.num ?? 0 })
     case 'none':
       return ''
   }

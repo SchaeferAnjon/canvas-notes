@@ -58,7 +58,7 @@ async function openWeb(page: Page, u: string) {
   await expect.poll(() => guest(page, 'document.readyState + "|" + location.href')).toBe(`complete|${u}`)
 }
 
-test('网页阅读视图：翻译菜单「在中间栏左右对照读」开成中间栏标签，同一个重排组件对照读；公式、代码、图不翻；只看译文；回到网页；存成双语笔记进收件箱带原网址', async () => {
+test('网页阅读视图：翻译菜单「在中间栏左右对照读」开成中间栏标签，同一个重排组件对照读；公式、代码、图不翻；只看译文；回到网页；保存为双语笔记进收件箱带原网址', async () => {
   const run = await launch({ 'a.md': '# a\n' }, { CN_AI_FAKE: '1', CN_AI_FAKE_DELAY_MS: '50' })
   const { page, vault } = run
   try {
@@ -79,7 +79,7 @@ test('网页阅读视图：翻译菜单「在中间栏左右对照读」开成�
     await expect(flow.locator('.fc.formula img')).toHaveAttribute('src', `${base}/math.png`)
     await expect(flow.locator('.fc.formula pre')).toHaveText('R = [[cos t, -sin t], [sin t, cos t]]')
     await expect(flow.locator('.fc.figure img')).toHaveAttribute('src', `${base}/fig.png`)
-    await expect(pane.getByTestId('bi-status')).toHaveText('译文4/4段')
+    await expect(pane.getByTestId('bi-status')).toHaveText('译文 4/4 段')
 
     // 只看译文
     await acts(page).getByRole('radio', { name: '只看译文' }).click()
@@ -88,9 +88,9 @@ test('网页阅读视图：翻译菜单「在中间栏左右对照读」开成�
     await expect(p1tr.locator('.t')).toBeVisible()
 
     // 存成双语笔记：收件箱，来源是网址，一次提交
-    await pane.getByRole('button', { name: '存成双语笔记' }).click()
+    await pane.getByRole('button', { name: '保存为双语笔记' }).click()
     const note = '收件箱/Rotation matrix - Wikipedia 双语.md'
-    await expect(page.getByText(`已存成${note} · 带原网址`)).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByText(`已保存为 ${note} · 带原网址`)).toBeVisible({ timeout: 15_000 })
     const md = readFileSync(join(vault, note), 'utf8')
     expect(md).toContain(`来源: ${base}/wiki/Rotation_matrix`)
     expect(md).toContain(`[回到网页](${base}/wiki/Rotation_matrix)`)

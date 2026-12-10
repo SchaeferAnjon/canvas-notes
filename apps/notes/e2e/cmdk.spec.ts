@@ -31,23 +31,23 @@ async function openPal(page: Page) {
   await expect(input(page)).toBeFocused()
 }
 
-test('⌘K 没打字时八组、组间横线；钉住、藏起再从「藏着的」放回、拖一条换组、每次改完能撤回', async () => {
+test('⌘K 没打字时八组、组间横线；钉住、藏起再从「藏着的」放回、拖一条换组、每次改完可撤销', async () => {
   const run = await launch(FILES)
   const { page } = run
   try {
     await openPal(page)
     // 八组，组名写在横线下面
-    await expect(pal(page).locator('.pal-sec > .pal-g')).toHaveText(['钉住的', '书桌', '最近打开', '去哪', '新建和导入', '让AI做', '网页', '库和同步', '设置和外观'])
+    await expect(pal(page).locator('.pal-sec > .pal-g')).toHaveText(['已固定', '书桌', '最近打开', '转到', '新建和导入', '让 AI 做', '网页', '库和同步', '设置和外观'])
     const line = await pal(page).locator('.pal-sec').nth(1).evaluate((e) => getComputedStyle(e).borderTopWidth + ' ' + getComputedStyle(e).borderTopStyle)
     expect(line).toBe('1px solid')
-    expect(await names(sec(page, '钉住的'))).toEqual(['新建笔记', '问AI', '按名字跳到…'])
-    expect(await names(sec(page, '库和同步'))).toEqual(['现在提交', '同步', '看历史', '找重复'])
+    expect(await names(sec(page, '已固定'))).toEqual(['新建笔记', '问 AI', '快速打开…'])
+    expect(await names(sec(page, '库和同步'))).toEqual(['立即提交', '同步', '查看历史', '找重复'])
     // 输入条 60 高、17px；面板 680 宽
     expect((await pal(page).locator('.pal-in').boundingBox())!.height).toBe(60)
     expect(await input(page).evaluate((e) => getComputedStyle(e).fontSize)).toBe('17px')
     expect(Math.round((await pal(page).boundingBox())!.width)).toBe(680)
     // 底部提示
-    await expect(pal(page).locator('.pal-foot')).toHaveText('↑↓ 选择 · ↵ 打开 · ⌘. 这一条能做什么 · ⌘↵ 网页搜 · ⌥↵ 让Claude找 · esc 关闭')
+    await expect(pal(page).locator('.pal-foot')).toHaveText('↑↓ 选择 · ↵ 打开 · ⌘. 这一条能做什么 · ⌘↵ 网页搜索 · ⌥↵ 询问 Claude · esc 关闭')
 
     // 文件夹首页收成一行，点开才一个个列出来
     const folders = row(page, '文件夹首页')
@@ -66,24 +66,24 @@ test('⌘K 没打字时八组、组间横线；钉住、藏起再从「藏着的
     await sync.locator('.pal-more').click()
     await expect(menu(page)).toBeVisible()
     await expect(menu(page).locator('.pal-mhead')).toHaveText('同步')
-    await expect(menu(page).getByRole('menuitem')).toHaveText(['钉住⌘P', '挪到', '设快捷键…', '起别名…', '藏起⌘⌫'])
+    await expect(menu(page).getByRole('menuitem')).toHaveText(['固定⌘P', '移到', '设快捷键…', '起别名…', '藏起⌘⌫'])
     await page.screenshot({ path: 'test-results/cmdk-menu.png' })
-    await menu(page).getByRole('menuitem', { name: /钉住/ }).click()
-    await expect(toast(page)).toContainText('钉住了「同步」，没打字时排在最上面')
-    expect(await names(sec(page, '钉住的'))).toEqual(['新建笔记', '问AI', '按名字跳到…', '同步'])
-    expect(await names(sec(page, '库和同步'))).toEqual(['现在提交', '看历史', '找重复'])
+    await menu(page).getByRole('menuitem', { name: /^固定/ }).click()
+    await expect(toast(page)).toContainText('已置顶「同步」，未输入时显示在最上方')
+    expect(await names(sec(page, '已固定'))).toEqual(['新建笔记', '问 AI', '快速打开…', '同步'])
+    expect(await names(sec(page, '库和同步'))).toEqual(['立即提交', '查看历史', '找重复'])
     await expect.poll(() => (cmdsJson(run).groups as { id: string; items: string[] }[]).find((g) => g.id === 'pin')?.items).toEqual(['new-note', 'ask-ai', 'goto', 'sync'])
     // 撤回
-    await toast(page).getByRole('button', { name: '撤回' }).click()
+    await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect(toast(page)).toHaveCount(0)
-    expect(await names(sec(page, '钉住的'))).toEqual(['新建笔记', '问AI', '按名字跳到…'])
-    expect(await names(sec(page, '库和同步'))).toEqual(['现在提交', '同步', '看历史', '找重复'])
+    expect(await names(sec(page, '已固定'))).toEqual(['新建笔记', '问 AI', '快速打开…'])
+    expect(await names(sec(page, '库和同步'))).toEqual(['立即提交', '同步', '查看历史', '找重复'])
 
     // 右键「归档」藏起：列表里没了，最下面「藏着的 1 条」点开能放回
     await row(page, '归档').click({ button: 'right' })
     await menu(page).getByRole('menuitem', { name: /藏起/ }).click()
-    await expect(toast(page)).toContainText('藏起了「归档」，打字搜照样找得到')
-    expect(await names(sec(page, '去哪'))).not.toContain('归档')
+    await expect(toast(page)).toContainText('已隐藏「归档」，仍可搜索到')
+    expect(await names(sec(page, '转到'))).not.toContain('归档')
     const hidden = row(page, '藏着的 1 条')
     await hidden.click()
     const put = pal(page).locator('.pal-row.hid')
@@ -93,12 +93,12 @@ test('⌘K 没打字时八组、组间横线；钉住、藏起再从「藏着的
     await expect(pal(page).locator('.pal-row').filter({ hasText: '归档' }).first().locator('.pal-tag')).toHaveText('藏着的')
     await input(page).fill('')
     await row(page, '藏着的 1 条').click()
-    await pal(page).locator('.pal-row.hid').getByRole('button', { name: '放回' }).click()
-    await expect(toast(page)).toContainText('放回了「归档」')
-    expect(await names(sec(page, '去哪'))).toContain('归档')
+    await pal(page).locator('.pal-row.hid').getByRole('button', { name: '恢复' }).click()
+    await expect(toast(page)).toContainText('已恢复「归档」')
+    expect(await names(sec(page, '转到'))).toContain('归档')
     await expect(row(page, '藏着的 1 条')).toHaveCount(0)
 
-    // 按住「找重复」左边的把手拖到「让AI做」
+    // 按住「找重复」左边的把手拖到「让 AI 做」
     const dup = row(page, '找重复')
     await dup.scrollIntoViewIfNeeded()
     await dup.hover()
@@ -119,9 +119,9 @@ test('⌘K 没打字时八组、组间横线；钉住、藏起再从「藏着的
     expect(lb.y + lb.height).toBeLessThanOrEqual(listBox.y + listBox.height + 1)
     await page.screenshot({ path: 'test-results/cmdk-drag.png' })
     await page.mouse.up()
-    await expect(toast(page)).toContainText('「找重复」挪到了「让AI做」')
-    expect(await names(sec(page, '让AI做'))).toEqual(['整理收件箱', '总结这块白板', '写成文章', '找重复', '现在梦游'])
-    expect(await names(sec(page, '库和同步'))).toEqual(['现在提交', '同步', '看历史'])
+    await expect(toast(page)).toContainText('已将「找重复」移到「让 AI 做」')
+    expect(await names(sec(page, '让 AI 做'))).toEqual(['整理收件箱', '总结这块白板', '写成文章', '找重复', '立即梦游'])
+    expect(await names(sec(page, '库和同步'))).toEqual(['立即提交', '同步', '查看历史'])
     // 指着哪一行就选中哪一行：⌘. 打开它的菜单；⌘P 钉住 / 取消钉住它
     await row(page, '新建笔记').hover()
     await expect(row(page, '新建笔记')).toHaveClass(/\bon\b/)
@@ -132,11 +132,11 @@ test('⌘K 没打字时八组、组间横线；钉住、藏起再从「藏着的
     await expect(pal(page)).toBeVisible()
     await expect(input(page)).toBeFocused()
     await input(page).press('Meta+p')
-    await expect(toast(page)).toContainText('取消钉住「新建笔记」')
-    expect(await names(sec(page, '钉住的'))).toEqual(['问AI', '按名字跳到…'])
+    await expect(toast(page)).toContainText('取消置顶「新建笔记」')
+    expect(await names(sec(page, '已固定'))).toEqual(['问 AI', '快速打开…'])
     expect((await names(sec(page, '新建和导入')))[0]).toBe('新建笔记')
-    await toast(page).getByRole('button', { name: '撤回' }).click()
-    expect(await names(sec(page, '钉住的'))).toEqual(['新建笔记', '问AI', '按名字跳到…'])
+    await toast(page).getByRole('button', { name: '撤销' }).click()
+    expect(await names(sec(page, '已固定'))).toEqual(['新建笔记', '问 AI', '快速打开…'])
   } finally {
     await run.close()
   }
@@ -171,7 +171,7 @@ test('起别名后搜别名排第一；设快捷键撞了别的命令说撞了�
     await row(page, '同步').click({ button: 'right' })
     await menu(page).getByRole('menuitem', { name: /设快捷键/ }).click()
     const keys = page.getByRole('dialog', { name: '设快捷键' })
-    await expect(keys).toContainText('给「同步」设快捷键（软件开着时在哪都能按）')
+    await expect(keys).toContainText('给「同步」设快捷键（应用运行时在任何地方都可使用）')
     await expect(keys.locator('.keys')).toHaveText('现在按下组合键…')
     await expect(keys.getByRole('button', { name: '好' })).toBeDisabled()
     // 系统的键：不给（软件自己的命令都在命令表里能改，⌘W 是「关掉」，撞了说撞了谁，见下面 ⌘N）
@@ -182,7 +182,7 @@ test('起别名后搜别名排第一；设快捷键撞了别的命令说撞了�
     // 按 ⌘N 不会新建笔记（键只记在这里）
     await page.keyboard.press('Meta+n')
     await expect(keys.locator('.keys')).toHaveText('⌘N')
-    await expect(keys.locator('.why')).toHaveText('已经给了「新建笔记」，按「好」就换给这一条')
+    await expect(keys.locator('.why')).toHaveText('已分配给「新建笔记」，按「好」改为分配给此项')
     await page.screenshot({ path: 'test-results/cmdk-keys-clash.png' })
     await keys.getByRole('button', { name: '好' }).click()
     await expect(toast(page)).toContainText('「同步」的快捷键是 ⌘N')
@@ -206,7 +206,7 @@ test('起别名后搜别名排第一；设快捷键撞了别的命令说撞了�
 
     // 在主窗口按 ⌥⌘S：跑同步（这个库没有远程仓库，底部说同步不了）
     await page.keyboard.press('Alt+Meta+KeyS')
-    await expect(page.locator('.toast-cn')).toContainText('这个库还没有远程仓库')
+    await expect(page.locator('.toast-cn')).toContainText('此库没有远程仓库')
     // ⌘N 已经给出去了：不再新建笔记
     const before = await page.evaluate(() => document.querySelectorAll('[data-testid="tab-on"]').length)
     await page.keyboard.press('Meta+n')
@@ -227,7 +227,7 @@ test('起别名后搜别名排第一；设快捷键撞了别的命令说撞了�
     await expect(pal(p2).locator('.pal-row').first().locator('kbd')).toHaveText('⌥⌘S')
     await p2.keyboard.press('Escape')
     await p2.keyboard.press('Alt+Meta+KeyS')
-    await expect(p2.locator('.toast-cn')).toContainText('这个库还没有远程仓库')
+    await expect(p2.locator('.toast-cn')).toContainText('此库没有远程仓库')
   } finally {
     if (second) await second.close()
     if (!closed) await run.close()
@@ -235,42 +235,42 @@ test('起别名后搜别名排第一；设快捷键撞了别的命令说撞了�
   }
 })
 
-test('加一条自己的命令（打开一处）：放进钉住的，点了打开那个文件夹；存在库里的 命令.json', async () => {
+test('新建命令（打开一处）：放进钉住的，点了打开那个文件夹；存在库里的 命令.json', async () => {
   const run = await launch(FILES)
   const { page } = run
   try {
     await openPal(page)
-    await row(page, '加一条自己的命令…').click()
-    const form = pal(page).getByRole('form', { name: '加一条自己的命令' })
+    await row(page, '新建命令…').click()
+    const form = pal(page).getByRole('form', { name: '新建命令' })
     await expect(form).toBeVisible()
     await expect(pal(page).locator('.pal-foot')).toHaveText('esc 回到列表 · ⌘↵ 加上')
     // 选中的输入框边框换成强调色（设计复审）
-    const target = form.getByRole('textbox', { name: '打开哪里' })
+    const target = form.getByRole('textbox', { name: '打开位置' })
     await expect(target).toBeFocused()
     const ring = await target.evaluate((e) => getComputedStyle(e).borderTopColor)
     const idle = await form.getByRole('textbox', { name: '名字' }).evaluate((e) => getComputedStyle(e).borderTopColor)
     expect(ring).not.toBe(idle)
     // 没填就加：说先填打开哪里
-    await form.getByRole('button', { name: '加上' }).click()
-    await expect(form.getByRole('alert')).toHaveText('先填打开哪里')
-    await form.getByRole('textbox', { name: '打开哪里' }).fill('没有这个')
+    await form.getByRole('button', { name: '添加' }).click()
+    await expect(form.getByRole('alert')).toHaveText('请先填写打开位置')
+    await form.getByRole('textbox', { name: '打开位置' }).fill('没有这个')
     await form.getByRole('textbox', { name: '名字' }).fill('打开没有')
-    await form.getByRole('button', { name: '加上' }).click()
+    await form.getByRole('button', { name: '添加' }).click()
     await expect(form.getByRole('alert')).toHaveText('库里没有「没有这个」')
     await form.getByRole('textbox', { name: '名字' }).fill('')
     await form.getByRole('group', { name: '建议' }).getByRole('button', { name: '写作' }).click()
-    await expect(form.getByRole('textbox', { name: '打开哪里' })).toHaveValue('写作')
+    await expect(form.getByRole('textbox', { name: '打开位置' })).toHaveValue('写作')
     await expect(form.getByRole('textbox', { name: '名字' })).toHaveValue('打开 写作')
     await form.getByRole('textbox', { name: '别名' }).fill('xz')
     await page.screenshot({ path: 'test-results/cmdk-form.png' })
-    await form.getByRole('button', { name: '加上' }).click()
-    await expect(toast(page)).toContainText('加上了「打开 写作」')
-    expect(await names(sec(page, '钉住的'))).toEqual(['新建笔记', '问AI', '按名字跳到…', '打开 写作'])
+    await form.getByRole('button', { name: '添加' }).click()
+    await expect(toast(page)).toContainText('已添加「打开 写作」')
+    expect(await names(sec(page, '已固定'))).toEqual(['新建笔记', '问 AI', '快速打开…', '打开 写作'])
     // 提示是加上的当下出的，命令.json 随后才写到盘上：等写好再读
     await expect.poll(() => (cmdsJson(run).own as unknown[] | undefined)?.[0]).toMatchObject({ name: '打开 写作', kind: 'open', target: '写作' })
     // 自己加的：菜单里多「改这条命令…」「删掉这条」
     await row(page, '打开 写作').click({ button: 'right' })
-    await expect(menu(page).getByRole('menuitem')).toHaveText(['钉住⌘P'.replace('钉住', '取消钉住'), '挪到', '设快捷键…', '起别名…xz', '改这条命令…', '删掉这条', '藏起⌘⌫'])
+    await expect(menu(page).getByRole('menuitem')).toHaveText(['取消固定⌘P', '移到', '设快捷键…', '起别名…xz', '改这条命令…', '删除此条', '藏起⌘⌫'])
     await page.keyboard.press('Escape')
     // 搜别名 xz：排第一，回车打开写作的首页
     await input(page).fill('xz')

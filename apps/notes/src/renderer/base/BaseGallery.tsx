@@ -56,7 +56,7 @@ export function BaseGallery(props: LayoutPart) {
           </button>
         ))}
       </div>
-      {res.rows.length > rows.length && <div className="bl-more">{t('这里只列前{n}张，整页打开看全部', { n: rows.length })}</div>}
+      {res.rows.length > rows.length && <div className="bl-more">{t('这里只列前 {n} 张，整页打开看全部', { n: rows.length })}</div>}
     </div>
   )
 }

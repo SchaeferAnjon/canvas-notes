@@ -34,8 +34,8 @@ test('⌘↵ 在右栏网页里搜、⌥↵ 让 Claude 找；两行写着键帽�
     const webRow = pal(page).getByRole('option').filter({ hasText: '在右栏网页里搜' })
     await expect(webRow).toContainText('google.com/search?q=老布什')
     await expect(webRow.locator('kbd')).toHaveText('⌘↵')
-    await expect(pal(page).getByRole('option').filter({ hasText: '让Claude帮我找「老布什」' }).locator('kbd')).toHaveText('⌥↵')
-    await expect(pal(page).getByLabel('快捷键')).toHaveText('↑↓ 选择 · ↵ 打开 · ⌘. 这一条能做什么 · ⌘↵ 网页搜 · ⌥↵ 让Claude找 · esc 关闭')
+    await expect(pal(page).getByRole('option').filter({ hasText: '让 Claude 搜索「老布什」' }).locator('kbd')).toHaveText('⌥↵')
+    await expect(pal(page).getByLabel('快捷键')).toHaveText('↑↓ 选择 · ↵ 打开 · ⌘. 这一条能做什么 · ⌘↵ 网页搜索 · ⌥↵ 询问 Claude · esc 关闭')
     // 选中的不是网页那一行（第一行是「笔记和 PDF 里都没有」之后的网页行；先往下挪到 Claude 那行再按，证明不看选中哪行）
     await box(page).press('ArrowDown')
     await shot(run, 'palette-keys')
@@ -58,14 +58,14 @@ test('⌘↵ 在右栏网页里搜、⌥↵ 让 Claude 找；两行写着键帽�
     await box(page).fill('冰岛')
     await expect(pal(page).getByRole('option').filter({ hasText: '冰岛' }).first()).toBeVisible()
     await box(page).press('Alt+Enter')
-    await expect(pal(page).getByRole('option').filter({ hasText: 'Claude在翻文件…' })).toBeVisible()
-    await expect(pal(page).locator('.pal-g', { hasText: 'Claude找到的' })).toBeVisible({ timeout: 10_000 })
+    await expect(pal(page).getByRole('option').filter({ hasText: 'Claude 在翻文件…' })).toBeVisible()
+    await expect(pal(page).locator('.pal-g', { hasText: 'Claude 找到的' })).toBeVisible({ timeout: 10_000 })
     await page.keyboard.press('Escape')
 
     // ---- 像网址：⌘↵ 直接打开这个网址 ----
     await page.keyboard.press('Meta+k')
     await box(page).fill('www.google.com/maps')
-    await expect(pal(page).getByRole('option').filter({ hasText: '在右栏网页里打开' })).toContainText('google.com/maps')
+    await expect(pal(page).getByRole('option').filter({ hasText: '在右栏网页中打开' })).toContainText('google.com/maps')
     await box(page).press('Meta+Enter')
     await expect(web(page).getByRole('textbox', { name: '网址' })).toHaveValue(/^(https:\/\/)?www\.google\.com\/maps$/)
   } finally {

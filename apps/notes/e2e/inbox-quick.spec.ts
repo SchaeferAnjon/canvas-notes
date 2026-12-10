@@ -38,7 +38,7 @@ async function quick(app: ElectronApplication, front?: Front): Promise<Page> {
 
 const inbox = (vault: string) => readdirSync(join(vault, '收件箱')).map((f) => readFileSync(join(vault, '收件箱', f), 'utf8'))
 
-test('前台就是画布笔记、笔记里选了一句：速记框带上这一句和「来自 Canvas Notes」，回车存进收件箱；没有辅助功能权限也行', async () => {
+test('前台就是画布笔记、笔记里选了一句：速记框带上这一句和「来自 Canvas Notes」，回车保存到收件箱；没有辅助功能权限也行', async () => {
   const run = await launch({ '游记.md': '# 游记\n\n速记要带上的这一句。\n\n别的一段。\n' })
   const { app, page, vault } = run
   try {

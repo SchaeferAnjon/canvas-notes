@@ -1963,6 +1963,10 @@ a.db-ask-page:hover {
   flex: none;
   color: var(--acc);
 }
+/* 存盘撞上外部改动、出了冲突副本：警告图标（同底栏那句） */
+.db-toast.warn > .ci {
+  color: var(--yellow);
+}
 .db-toast > span {
   min-width: 0;
   overflow: hidden;

@@ -1,11 +1,12 @@
 /**
  * AI 对话记笔记开关的几样小东西（2026-11-24 方向 A，shared/ai-note.ts）：读 PDF 的 AI、别处的 AI 对话共用。
- * - RecChip：头上「● 正在记进《…》」（强调色呼吸点，不用红；旁支关着时后面加「· 旁支不记」），点了打开那篇。
+ * - recItem：「看得到」那一行（@cn/ai-chat SeenStrip）右边的「记入」那颗：呼吸点，悬停「记入 那篇 · 不含旁支」，点了打开那篇。
  * - NotedLine：每条记了的回答下面「✓ 已记进《…》 · 撤回」；正在记、没记成也在这一行。
  * - NoteTargetMenu：输入框下面「《记进哪篇》▾」弹的菜单（原型 proto.html 的 target 菜单：一组几项、一句默认的说明）。
  * - NoteTip：中途拨开关时输入框上面那一条（「前面 N 问没记 · 补进去 / 只记以后的」「之后的不记了……」）。
  */
 import { Codicon } from '@cn/design'
+import type { SeenItem } from '@cn/ai-chat/seen'
 import { noteName } from '../shared/ai-note'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -14,17 +15,10 @@ import { useT } from './i18n'
 import './ai-note.css'
 
 
-export function RecChip(p: { target: string; side: boolean; onOpen?: () => void }) {
-  const t = useT()
-  const text = t('正在记进《{name}》', { name: noteName(p.target, 22) }) + (p.side ? '' : ' · ' + t('旁支不记'))
-  return (
-    <div className="ai-rec-row">
-      <button className="rec-chip" data-testid="ai-note-rec" data-tip={t('这段对话答一条记一条，点了打开那篇')} data-side="below" onClick={p.onOpen} disabled={!p.onOpen}>
-        <i className="dot" aria-hidden="true" />
-        <span className="tx">{text}</span>
-      </button>
-    </div>
-  )
+/** 「看得到」那一行的「记入」那颗：旁支开关关着时全称后面加「 · 不含旁支」；onOpen 没给（那篇还没建）时点了和别的一样展开 */
+export function recItem(t: (k: string, p?: Record<string, string | number>) => string, p: { target: string; side: boolean; onOpen?: () => void }): SeenItem {
+  const full = t('记入 {name}', { name: p.target }) + (p.side ? '' : ` · ${t('不含旁支')}`)
+  return { key: 'rec', tone: 'rec', full, testid: 'ai-note-rec', ...(p.onOpen ? { onClick: p.onOpen, act: { label: t('打开'), run: p.onOpen } } : {}) }
 }
 
 export type NotedState = { state: 'writing' } | { state: 'done'; to: string; undoing?: boolean } | { state: 'error'; error: string }
@@ -42,7 +36,7 @@ export function NotedLine(p: { s: NotedState; onUndo?: () => void; onOpen?: () =
   if (s.state === 'error')
     return (
       <div className="noted err" data-testid={p.testId ?? 'ai-noted'} data-state="error">
-        {t('没记进笔记：{why}', { why: s.error })}
+        {t('未记录到笔记：{why}', { why: s.error })}
       </div>
     )
   return (
@@ -59,7 +53,7 @@ export function NotedLine(p: { s: NotedState; onUndo?: () => void; onOpen?: () =
         <>
           <span aria-hidden="true">·</span>
           <button className="lnk undo" data-testid="ai-noted-undo" disabled={s.undoing} onClick={p.onUndo}>
-            {t('撤回')}
+            {t('撤销')}
           </button>
         </>
       )}
@@ -91,8 +85,8 @@ export function NoteTargetMenu(p: { anchor: HTMLElement; items: NoteTargetItem[]
   }, [p.anchor, p.items.length])
   useDismiss(true, [ref, at], p.onClose)
   return createPortal(
-    <div ref={ref} className="ai-menu ai-note-menu" role="menu" aria-label={t('记进哪篇')} data-testid="ai-note-menu" data-composer-pop="" style={pos ?? { left: -9999, top: -9999 }}>
-      <div className="mh">{t('记进哪篇')}</div>
+    <div ref={ref} className="ai-menu ai-note-menu" role="menu" aria-label={t('记录到笔记')} data-testid="ai-note-menu" data-composer-pop="" style={pos ?? { left: -9999, top: -9999 }}>
+      <div className="mh">{t('记录到笔记')}</div>
       {p.items.map((it) => (
         <button
           key={it.id}

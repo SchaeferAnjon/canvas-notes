@@ -77,7 +77,7 @@ export function McTag(p: { folder: string; mode: McMode | undefined; onMode(m: M
   const mode = p.mode ?? pr.mode
   const label = [pr.id, modeName(t, mode), mode === 'class' ? t('教室现场') : mode === 'online' ? t('电脑声音') : null].filter(Boolean).join(' · ')
   return (
-    <button className="prw-tag truncate" data-testid="mc-tag" data-tip={t('点一下换这个文件夹默认的模式')} onClick={() => p.onMode(PAIR[mode])}>
+    <button className="prw-tag truncate" data-testid="mc-tag" data-tip={t('点击更改此文件夹的默认模式')} onClick={() => p.onMode(PAIR[mode])}>
       {label}
     </button>
   )
@@ -144,7 +144,7 @@ export function McBody(props: { c: WCtx; mode: McMode | undefined }) {
 
   const left = (at: Date) => {
     const m = Math.round((at.getTime() - now) / 60_000)
-    if (m <= 0) return t('到点了')
+    if (m <= 0) return t('已到时间')
     if (m < 60) return t('还有 {n} 分钟', { n: m })
     if (m < 24 * 60) return t('还有 {n} 小时', { n: Math.round(m / 60) })
     return t('还有 {n} 天', { n: Math.round(m / 1440) })
@@ -155,15 +155,15 @@ export function McBody(props: { c: WCtx; mode: McMode | undefined }) {
       {!installed ? (
         <>
           <div className="prw-now">
-            <b>{t('这台 Mac 上没装 MeetCaption')}</b>
+            <b>{t('本机未安装 MeetCaption')}</b>
           </div>
-          <p className="prw-say">{`${one}${t('装了以后在这里一键开始上课。')}`}</p>
+          <p className="prw-say">{`${one}${t('安装后可在此一键开始上课。')}`}</p>
           <div className="prw-acts">
             {waiting ? (
               <span className="prw-wait">
-                {t('等你装好')} ·{' '}
+                {t('等待安装')} ·{' '}
                 <button className="lnk" onClick={() => void recheckFamily().then(load)}>
-                  {t('装好了，再看一下')}
+                  {t('已安装，重新检测')}
                 </button>
               </span>
             ) : (
@@ -202,8 +202,8 @@ export function McBody(props: { c: WCtx; mode: McMode | undefined }) {
             <div className="mcw-after" data-testid="mc-after">
               <Codicon name="check" size={14} />
               <span className="truncate">
-                {t('刚下课 · 写进了「{name}」', { name: fileTitle(ended.file) })}
-                {ended.todos ? ` · ${t('作业 {n} 件', { n: ended.todos })}${ended.dated ? t('，{n} 件带日子', { n: ended.dated }) : ''}` : ''}
+                {t('刚下课 · 已写入「{name}」', { name: fileTitle(ended.file) })}
+                {ended.todos ? ` · ${t('作业 {n} 件', { n: ended.todos })}${ended.dated ? t('，{n} 件带日期', { n: ended.dated }) : ''}` : ''}
               </span>
             </div>
           )}
@@ -233,7 +233,7 @@ export function McBody(props: { c: WCtx; mode: McMode | undefined }) {
         {meeting ? t('最近几次', { ctx: 'MeetCaption' }) : t('最近几节', { ctx: 'MeetCaption' })}
         {sub ? ` · ${t('落在「{dir}」', { dir: sub })}` : ''}
       </div>
-      {rows.length === 0 && <p className="fw-empty">{meeting ? t('这个文件夹里还没有MeetCaption记的会。') : t('这个文件夹里还没有MeetCaption记的课。')}</p>}
+      {rows.length === 0 && <p className="fw-empty">{meeting ? t('此文件夹中暂无 MeetCaption 会议记录。') : t('此文件夹中暂无 MeetCaption 课程记录。')}</p>}
       {rows.slice(0, 5).map((r) => (
         <div key={r.path} className={'fw-row prw-row mcw-row' + (flash === r.path ? ' on' : '')} data-testid="mc-row">
           <span className="mcw-date num">{r.date.slice(5)}</span>
@@ -252,7 +252,7 @@ export function McBody(props: { c: WCtx; mode: McMode | undefined }) {
       ))}
       {rows.length > 5 && (
         <button className="fw-more" onClick={c.onAll}>
-          {meeting ? t('全部{n}次 · 打开列表看', { n: rows.length }) : t('全部{n}节 · 打开列表看', { n: rows.length })}
+          {meeting ? t('全部 {n} 次 · 打开列表看', { n: rows.length }) : t('全部 {n} 节 · 打开列表看', { n: rows.length })}
         </button>
       )}
     </div>

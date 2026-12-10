@@ -206,9 +206,9 @@ function MapLinkCard(props: { seg: MapSeg; notePath: string; readOnly: boolean; 
   const { files } = useVaultFiles()
   const hit = seg.wiki !== undefined ? files.find((f) => f.kind === 'md' && (f.path === seg.wiki + '.md' || f.path.split('/').pop() === seg.wiki + '.md')) : undefined
   const where = hit
-    ? [hit.path.split('/').slice(0, -1).join(' / ') || t('库的根目录'), t('改于{when}', { when: when(hit.mtimeMs) })].join(' · ')
+    ? [hit.path.split('/').slice(0, -1).join(' / ') || t('库的根目录'), t('修改于{when}', { when: when(hit.mtimeMs) })].join(' · ')
     : seg.wiki !== undefined
-      ? t('库里还没有这一篇')
+      ? t('库中尚无此笔记')
       : ''
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
@@ -228,7 +228,7 @@ function MapLinkCard(props: { seg: MapSeg; notePath: string; readOnly: boolean; 
         {edit ? (
           <input
             ref={input}
-            aria-label={seg.wiki !== undefined ? t('链到哪一篇') : t('链接的网址')}
+            aria-label={seg.wiki !== undefined ? t('链接到笔记') : t('链接的网址')}
             defaultValue={target}
             onKeyDown={(e) => {
               e.stopPropagation()

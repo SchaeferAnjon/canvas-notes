@@ -29,7 +29,7 @@ type Step =
 type LocalRow = { id: LocalId; on: boolean; models: { id: string; size?: number }[] }
 
 /** 每家选它时右边那一句（原型「选一家」那一列） */
-const providerNote = (id: ApiId, t: ReturnType<typeof useT>) => ({ anthropic: t('Claude，梦游最准'), deepseek: t('便宜，中文好'), openai: t('GPT系列'), openrouter: t('一个Key用多家模型') })[id]
+const providerNote = (id: ApiId, t: ReturnType<typeof useT>) => ({ anthropic: t('Claude，梦游最准'), deepseek: t('便宜，中文好'), openai: t('GPT 系列'), openrouter: t('一个 Key 用多家模型') })[id]
 /** 列的顺序照原型：Anthropic、DeepSeek、OpenAI、OpenRouter */
 const PROVIDER_ORDER: ApiId[] = ['anthropic', 'deepseek', 'openai', 'openrouter']
 
@@ -115,7 +115,7 @@ export function SetupCard(props: {
   async function login() {
     setStep((x) => (x.s === 'cc' ? { ...x, state: 'login' } : x))
     const r = await window.cn.aiCcLogin()
-    if (!r.ok) return setStep((x) => (x.s === 'cc' ? { ...x, state: 'installed', error: r.error ?? t('还没登好：在浏览器里登完再点一次「登录」') } : x))
+    if (!r.ok) return setStep((x) => (x.s === 'cc' ? { ...x, state: 'installed', error: r.error ?? t('尚未登录：在浏览器中完成登录后再次点击「登录」') } : x))
     // 订阅用户梦游照旧 Sonnet · Medium；AI 对话用 Claude Code 的默认模型
     await connect({ engine: 'claude', model: 'claude-opus-5-5' }, [])
   }
@@ -131,36 +131,36 @@ export function SetupCard(props: {
   if (step.s === 'pick') {
     body = (
       <>
-        <h3>{t('先接上一个AI')}</h3>
-        <p className="aiset-lead" data-testid="setup-lead">{ccBroken ? t('这台Mac上的Claude Code运行不了，也没找到Codex、Gemini或OpenCode。修好它，或者选别的一种接上。') : t('这台Mac上没找到Claude Code、Codex、Gemini或OpenCode。选一种接上，以后在 设置 › AI随时换。')}</p>
+        <h3>{t('先接上一个 AI')}</h3>
+        <p className="aiset-lead" data-testid="setup-lead">{ccBroken ? t('本机的 Claude Code 无法运行，且未找到 Codex、Gemini 或 OpenCode。修复后重试，或选择其他方式连接。') : t('本机未找到 Claude Code、Codex、Gemini 或 OpenCode。选择一种连接，之后可在 设置 › AI 随时更改。')}</p>
         <button className="aiset-opt" data-testid="setup-key" onClick={() => setStep({ s: 'provider', id: 'anthropic' })}>
           <Codicon name="key" size={16} className="ic" />
           <span className="tx">
             <span className="aiset-tt">
-              {t('填一个API Key')}
+              {t('填一个 API Key')}
               <span className="aiset-tag">{t('推荐')}</span>
             </span>
-            <span className="aiset-dd">{t('Anthropic、OpenAI、DeepSeek、OpenRouter都行，按用量付费，两分钟能用')}</span>
+            <span className="aiset-dd">{t('支持 Anthropic、OpenAI、DeepSeek、OpenRouter，按用量付费，约两分钟完成设置')}</span>
           </span>
         </button>
         <button className="aiset-opt" data-testid="setup-local" onClick={() => void findLocal()}>
           <Codicon name="chip" size={16} className="ic" />
           <span className="tx">
-            <span className="aiset-tt">{t('用这台Mac上的模型')}</span>
-            <span className="aiset-dd">{t('Ollama或LM Studio：免费、笔记不出这台电脑；慢一些，也不如云端准')}</span>
+            <span className="aiset-tt">{t('使用本机模型')}</span>
+            <span className="aiset-dd">{t('Ollama 或 LM Studio：免费，笔记不离开本机；速度较慢，准确度不如云端')}</span>
           </span>
         </button>
         <button className="aiset-opt" data-testid="setup-cc" onClick={() => setStep({ s: 'cc', lines: [], state: 'idle' })}>
           <EngineLogo id="claude" size={16} className="ic" />
           <span className="tx">
-            <span className="aiset-tt">{ccBroken ? t('修复Claude Code') : t('装Claude Code')}</span>
-            <span className="aiset-dd">{ccBroken ? t('照官方的装法重新装一遍，再在浏览器里登录') : t('有Claude订阅选这个：在这里装，在浏览器里登录')}</span>
+            <span className="aiset-tt">{ccBroken ? t('修复 Claude Code') : t('安装 Claude Code')}</span>
+            <span className="aiset-dd">{ccBroken ? t('按官方方式重新安装，然后在浏览器中登录') : t('有 Claude 订阅时选择：在此安装，然后在浏览器中登录')}</span>
           </span>
         </button>
         <p className="aiset-foot">
-          {t('装了Codex、Gemini或OpenCode？')}
+          {t('已安装 Codex、Gemini 或 OpenCode？')}
           <button className="aiset-link" onClick={() => void window.cn.aiEngines(true)}>
-            {t('再找一遍')}
+            {t('重新检测')}
           </button>
         </p>
       </>
@@ -208,13 +208,13 @@ export function SetupCard(props: {
           }}
         >
           <label className="aiset-field">
-            <input type="password" autoFocus value={key} placeholder={KEY_SHAPE[step.id]} aria-label={t('{name}的API Key', { name })} data-testid="setup-key-input" onChange={(e) => setKey(e.target.value)} spellCheck={false} autoComplete="off" />
+            <input type="password" autoFocus value={key} placeholder={KEY_SHAPE[step.id]} aria-label={t('{name}的 API Key', { name })} data-testid="setup-key-input" onChange={(e) => setKey(e.target.value)} spellCheck={false} autoComplete="off" />
           </label>
           <button type="button" className="aiset-link" onClick={() => void window.cn.aiOpenPage(step.id)}>
-            {t('去{name}拿Key', { name })}
+            {t('前往 {name} 获取 Key', { name })}
             <Codicon name="link-external" size={12} />
           </button>
-          <p className="aiset-note">{t('存在这台Mac的钥匙串里，不进库、不进Git、不发给我们。')}</p>
+          <p className="aiset-note">{t('存储在本机钥匙串中，不写入库、不进入 Git、不发送给我们。')}</p>
           {step.error && (
             <p className="aiset-bad" role="alert" data-testid="setup-key-error">
               <Codicon name="error" size={14} className="bic" />
@@ -237,7 +237,7 @@ export function SetupCard(props: {
         {step.found === null ? (
           <p className="aiset-note" data-testid="setup-local-finding">
             <span className="aiset-spin" />
-            {t('在找Ollama和LM Studio…')}
+            {t('正在检测 Ollama 和 LM Studio…')}
           </p>
         ) : on.length ? (
           <>
@@ -245,7 +245,7 @@ export function SetupCard(props: {
             {step.found.map((r) => (
               <p key={r.id} className={r.on && r.models.length ? 'aiset-ok' : 'aiset-note'}>
                 {r.on && r.models.length ? <Codicon name="check" size={14} className="okic" /> : null}
-                {r.on && r.models.length ? t('{name}开着，有{n}个模型', { name: SOURCE_LABEL[r.id], n: r.models.length }) : r.on ? t('{name}开着，里面还没有模型', { name: SOURCE_LABEL[r.id] }) : t('{name}没开', { name: SOURCE_LABEL[r.id] })}
+                {r.on && r.models.length ? t('{name}开着，有 {n} 个模型', { name: SOURCE_LABEL[r.id], n: r.models.length }) : r.on ? t('{name} 已打开，尚无模型', { name: SOURCE_LABEL[r.id] }) : t('{name} 未打开', { name: SOURCE_LABEL[r.id] })}
               </p>
             ))}
             <div role="radiogroup" aria-label={t('选一个模型')}>
@@ -276,21 +276,21 @@ export function SetupCard(props: {
         ) : (
           <>
             <Steps at={1} />
-            <h3>{t('没找到Ollama或LM Studio')}</h3>
+            <h3>{t('未找到 Ollama 或 LM Studio')}</h3>
             <p className="aiset-lead" data-testid="setup-local-none">
-              {t('装一个，开着它，再点「再找一遍」。模型5到10 GB，下载一次。')}
+              {t('安装其中一个并保持运行，再点「重新检测」。模型 5 到 10 GB，只需下载一次。')}
             </p>
             <div className="aiset-btns">
               <button className="btn btn-sm" onClick={() => void window.cn.aiOpenPage('ollama')}>
-                {t('装Ollama')}
+                {t('安装 Ollama')}
                 <Codicon name="link-external" size={12} />
               </button>
               <button className="btn btn-sm" onClick={() => void window.cn.aiOpenPage('lmstudio')}>
-                {t('装LM Studio')}
+                {t('安装 LM Studio')}
                 <Codicon name="link-external" size={12} />
               </button>
               <button className="btn btn-primary btn-sm" data-testid="setup-local-again" onClick={() => void findLocal()}>
-                {t('再找一遍')}
+                {t('重新检测')}
               </button>
             </div>
           </>
@@ -304,9 +304,9 @@ export function SetupCard(props: {
         <Steps at={step.state === 'idle' || step.state === 'installing' || step.state === 'failed' ? 1 : 2} />
         <h3 className="aiset-name">
           <EngineLogo id="claude" size={16} />
-          {ccBroken ? t('修复Claude Code') : t('装Claude Code')}
+          {ccBroken ? t('修复 Claude Code') : t('安装 Claude Code')}
         </h3>
-        <p className="aiset-lead">{t('要Claude订阅（Pro起）或Anthropic账号。会跑官方的安装命令：')}</p>
+        <p className="aiset-lead">{t('需要 Claude 订阅（Pro 及以上）或 Anthropic 账户。将运行官方安装命令：')}</p>
         <pre className="aiset-code">{'curl -fsSL https://claude.ai/install.sh | bash'}</pre>
         {step.lines.length > 0 && (
           <pre className="aiset-log" data-testid="setup-cc-log">
@@ -315,8 +315,8 @@ export function SetupCard(props: {
         )}
         {(step.state === 'installed' || step.state === 'login') && (
           <>
-            <p className="aiset-note">{t('装在 ~/.local/bin/claude，不用Node；以后它自己更新。')}</p>
-            <p className="aiset-note">{t('登录：会打开浏览器，在Anthropic自己的页面登录。')}</p>
+            <p className="aiset-note">{t('安装在 ~/.local/bin/claude，无需 Node；之后自动更新。')}</p>
+            <p className="aiset-note">{t('登录：会打开浏览器，在 Anthropic 自己的页面登录。')}</p>
           </>
         )}
         {step.error && (
@@ -328,12 +328,12 @@ export function SetupCard(props: {
         <div className="aiset-btns">
           {step.state === 'idle' || step.state === 'failed' ? (
             <button className="btn btn-primary btn-sm" data-testid="setup-cc-install" onClick={() => void install()}>
-              {step.state === 'failed' ? t('再装一次') : ccBroken ? t('修复', { ctx: '按钮' }) : t('装')}
+              {step.state === 'failed' ? t('重新安装') : ccBroken ? t('修复', { ctx: '按钮' }) : t('安装')}
             </button>
           ) : step.state === 'installing' ? (
             <span className="aiset-note">
               <span className="aiset-spin" />
-              {t('在装…')}
+              {t('正在安装…')}
             </span>
           ) : (
             <button className="btn btn-primary btn-sm" data-testid="setup-cc-login" disabled={step.state === 'login'} onClick={() => void login()}>
@@ -362,42 +362,42 @@ function DoneCard(p: { step: Extract<Step, { s: 'done' }>; notes: number | null;
   const dream = (() => {
     if (engine === 'anthropic') {
       const first = p.notes === null ? '' : t('，第一次补全库约{cost}', { cost: money(p.notes * PER_NOTE) })
-      return t('闲{idle}分钟后整理收件箱和剪藏、补双链，用Haiku 5.5，按用量算在你的Key上：一晚50篇约{night}{first}。设置 › 梦游里关。', { idle: p.idle, night: money(50 * PER_NOTE), first })
+      return t('空闲 {idle} 分钟后整理收件箱和剪藏、补全双链，使用 Haiku 5.5，按用量计入当前 Key：每晚 50 篇约 {night}{first}。可在 设置 › 梦游 中关闭。', { idle: p.idle, night: money(50 * PER_NOTE), first })
     }
-    if (engine === 'claude') return t('闲{idle}分钟后整理收件箱和剪藏、补双链，用Sonnet 5.5，占你的订阅额度。设置 › 梦游里关。', { idle: p.idle })
-    return t('闲{idle}分钟后整理收件箱和剪藏，用{name}，按用量算在你的Key上；补双链要Claude（Claude Code或Claude API）。设置 › 梦游里关。', { idle: p.idle, name: SOURCE_LABEL[engine as ApiId] ?? engine })
+    if (engine === 'claude') return t('空闲 {idle} 分钟后整理收件箱和剪藏、补全双链，使用 Sonnet 5.5，占用订阅额度。可在 设置 › 梦游 中关闭。', { idle: p.idle })
+    return t('空闲 {idle} 分钟后整理收件箱和剪藏，使用 {name}，按用量计入当前 Key；补全双链需要 Claude（Claude Code 或 Claude API）。可在 设置 › 梦游 中关闭。', { idle: p.idle, name: SOURCE_LABEL[engine as ApiId] ?? engine })
   })()
   return (
     <>
       <Steps at={3} />
       <p className="aiset-ok aiset-done" data-testid="setup-done">
         <Codicon name="check" size={14} className="okic" />
-        <b>{t('接上了：')}</b>
+        <b>{t('已连接：')}</b>
         <EngineLogo id={engine} size={16} />
         <span>{label}</span>
       </p>
-      <p className="aiset-lead">{p.home === 'today' ? t('画布今日的拆步、排时间、认时间用它。') : t('以后默认用它；每个功能用哪个在设置 › AI改。')}</p>
+      <p className="aiset-lead">{p.home === 'today' ? t('画布今日的拆步、排时间、认时间用它。') : t('之后默认使用；各功能使用的引擎可在 设置 › AI 中更改。')}</p>
       {p.home === 'notes' &&
         (local ? (
           <>
             <p className="aiset-info">
               <Codicon name="info" size={14} className="iic" />
-              <span>{t('本机模型只聊天、做小活，不动手改笔记（9B到12B的模型调工具不稳）。')}</span>
+              <span>{t('本机模型只聊天、做小活，不动手改笔记（9B 到 12B 的模型调工具不稳）。')}</span>
             </p>
             <p className="aiset-info">
               <Codicon name="info" size={14} className="iic" />
-              <Head text={t('梦游不用本机模型：本机模型判双链准确率50%到64%（云端约97%）。要梦游，再接一把API Key或装Claude Code。')} />
+              <Head text={t('梦游不支持本机模型：本机模型判断双链的准确率为 50%–64%（云端约 97%）。如需梦游，请添加 API Key 或安装 Claude Code。')} />
             </p>
             <p className="aiset-info">
               <Codicon name="info" size={14} className="iic" />
-              <span>{t('一问大约10到80秒，这段时间风扇会转。')}</span>
+              <span>{t('一问大约 10 到 80 秒，这段时间风扇会转。')}</span>
             </p>
           </>
         ) : (
           <>
             <p className="aiset-info" data-testid="setup-omni">
               <Codicon name="workspace-trusted" size={14} className="iic" />
-              <Head text={t('全能模式开着：AI能读写这台Mac上的文件、跑命令、上网，不再一步步问你。AI栏底下那颗开关随时关。')} />
+              <Head text={t('全能模式已开启：AI 可读写本机文件、运行命令、联网，不再逐步确认。可随时用 AI 栏底部的开关关闭。')} />
             </p>
             <p className="aiset-info" data-testid="setup-dream">
               <Codicon name="wand" size={14} className="iic" />
@@ -420,7 +420,7 @@ function DoneCard(p: { step: Extract<Step, { s: 'done' }>; notes: number | null;
           {t('开始用')}
         </button>
         <button className="btn btn-sm" onClick={p.onSettings}>
-          {t('去设置看看')}
+          {t('打开设置')}
         </button>
       </div>
     </>
@@ -475,7 +475,7 @@ export function LoginCard(props: { mode: 'login' | 'install' | 'repair'; onDone(
     if (r.ok) return finish()
     if (canceled.current && !r.error) return setState('idle')
     setState('failed')
-    setError(r.error ?? t('还没登好：在浏览器里登完，再点一次「用Claude会员登录」'))
+    setError(r.error ?? t('尚未登录：在浏览器中完成登录后，再次点击「用 Claude 会员登录」'))
   }
 
   async function install() {
@@ -492,7 +492,7 @@ export function LoginCard(props: { mode: 'login' | 'install' | 'repair'; onDone(
     setState('idle')
   }
 
-  const head = mode === 'install' ? t('这台Mac上没装Claude Code') : mode === 'repair' ? t('Claude Code装了但运行不了') : t('Claude Code还没登录')
+  const head = mode === 'install' ? t('本机未安装 Claude Code') : mode === 'repair' ? t('Claude Code 已安装但无法运行') : t('Claude Code 尚未登录')
   // 不是最后一轮（后面又问过）：收成 AI 出错那一行，不带按钮（一屏只留最新那张能点，设计复审）
   if (props.live === false && state !== 'busy')
     return (
@@ -523,7 +523,7 @@ export function LoginCard(props: { mode: 'login' | 'install' | 'repair'; onDone(
       </h3>
       {mode !== 'login' ? (
         <>
-          <p className="aiset-lead">{mode === 'repair' ? t('照官方的装法重新装一遍就好，装好后刚才那句接着发出去。会跑：') : t('有Claude会员就能用：装好、在浏览器里登录以后，刚才那句接着发出去。会跑官方的安装命令：')}</p>
+          <p className="aiset-lead">{mode === 'repair' ? t('按官方方式重新安装，安装后自动发送刚才的消息。将运行：') : t('需要 Claude 会员：安装并在浏览器中登录后，自动发送刚才的消息。将运行官方安装命令：')}</p>
           <pre className="aiset-code">{'curl -fsSL https://claude.ai/install.sh | bash'}</pre>
           {lines.length > 0 && (
             <pre className="aiset-log" data-testid="login-install-log">
@@ -535,7 +535,7 @@ export function LoginCard(props: { mode: 'login' | 'install' | 'repair'; onDone(
             {/* 在装：同一颗按钮转圈（不灰掉：字要看得清，点不了） */}
             <button className="btn btn-primary btn-sm" data-testid="login-install" aria-busy={state === 'busy' || undefined} onClick={() => state !== 'busy' && void install()}>
               {state === 'busy' ? <span className="aiset-spin" /> : <Codicon name={mode === 'repair' ? 'tools' : 'cloud-download'} size={14} />}
-              {state === 'busy' ? (mode === 'repair' ? t('在修…') : t('在装…')) : state === 'failed' ? (mode === 'repair' ? t('再修一次') : t('再装一次')) : mode === 'repair' ? t('修复', { ctx: '按钮' }) : t('装Claude Code')}
+              {state === 'busy' ? (mode === 'repair' ? t('在修…') : t('正在安装…')) : state === 'failed' ? (mode === 'repair' ? t('再修一次') : t('重新安装')) : mode === 'repair' ? t('修复', { ctx: '按钮' }) : t('安装 Claude Code')}
             </button>
             {switchBtn}
           </div>
@@ -543,17 +543,17 @@ export function LoginCard(props: { mode: 'login' | 'install' | 'repair'; onDone(
       ) : state === 'done' ? (
         <p className="aiset-ok" data-testid="login-done">
           <Codicon name="check" size={14} className="okic" />
-          {t('登好了，接着发刚才那句')}
+          {t('已登录，发送刚才的消息')}
         </p>
       ) : (
         <>
-          <p className="aiset-lead">{t('用你的Claude会员账号（Pro、Max）登录一次，登好后刚才那句接着发出去。')}</p>
-          <p className="aiset-note">{t('会打开浏览器，在Anthropic自己的页面登录。')}</p>
+          <p className="aiset-lead">{t('使用 Claude 会员账户（Pro、Max）登录，登录后自动发送刚才的消息。')}</p>
+          <p className="aiset-note">{t('会打开浏览器，在 Anthropic 自己的页面登录。')}</p>
           {bad}
           <div className="aiset-btns">
             <button className="btn btn-primary btn-sm" data-testid="login-go" aria-busy={state === 'busy' || undefined} onClick={() => state !== 'busy' && void login()}>
               {state === 'busy' ? <span className="aiset-spin" /> : <EngineLogo id="claude" size={14} />}
-              {state === 'busy' ? t('等浏览器里登好…') : t('用Claude会员登录')}
+              {state === 'busy' ? t('等浏览器里登好…') : t('用 Claude 会员登录')}
             </button>
             {state === 'busy' ? (
               <button
@@ -583,9 +583,9 @@ export function AiIntro(p: { onSeen(): void }) {
   return (
     <div className="aiset-intro" data-testid="ai-intro">
       <Codicon name="workspace-trusted" size={14} className="iic" />
-      <Head text={t('全能模式开着：AI能读写这台Mac上的文件、跑命令、上网，不再一步步问你。输入框底下那颗开关随时关。')} />
+      <Head text={t('全能模式已开启：AI 可读写本机文件、运行命令、联网，不再逐步确认。可随时用输入框底部的开关关闭。')} />
       <button className="aiset-link" onClick={p.onSeen}>
-        {t('知道了')}
+        {t('好')}
       </button>
     </div>
   )

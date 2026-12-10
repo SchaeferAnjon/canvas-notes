@@ -34,7 +34,7 @@ export function sttErrorView(raw: string, site: Site): SttErrorView {
     if (/Unable to download webpage|urlopen error|timed? ?out|Connection (reset|refused|aborted)|Network is unreachable|nodename nor servname/i.test(rest!)) return { title: '网络断了，音频没下载下来', raw: rest! }
     return { title: '音频没下载下来', raw: rest! }
   }
-  if (head === '连不上 Soniox') return { title: '网络不通，没连上Soniox', raw: rest! }
-  if (status) return { title: Number(status) >= 500 ? 'Soniox那边出错了，过一会儿再试' : 'Soniox出错了', raw: rest! }
-  return { title: 'Soniox没听写成，再试一次', raw: rest! }
+  if (head === '连不上 Soniox') return { title: '网络不通，未能连接 Soniox', raw: rest! }
+  if (status) return { title: Number(status) >= 500 ? 'Soniox 出错，请稍后重试' : 'Soniox 出错', raw: rest! }
+  return { title: 'Soniox 听写失败，请重试', raw: rest! }
 }

@@ -52,7 +52,7 @@ export async function saveRoles(root: string, rows: RoleRow[], now = new Date())
   const confirmed = today(now)
   await mkdir(dirname(join(root, ROLES_FILE)), { recursive: true })
   await writeQueued(join(root, ROLES_FILE), rolesMd({ rows, confirmed }), { mkdir: true })
-  const commit = await git.commitPaths(root, [ROLES_FILE], `梦游：确认这个库怎么分（${rows.length} 个文件夹）`)
+  const commit = await git.commitPaths(root, [ROLES_FILE], `梦游：确认库结构（${rows.length} 个文件夹）`)
   return { confirmed, commit }
 }
 

@@ -36,10 +36,10 @@ export function EmbedModelRow() {
   const name = modelName(s?.model ?? null)
   if (!s) line = t('读取中')
   else if (!s.semantic) {
-    line = t('设置 › 文档和白板里开了「按意思找」才会下载')
+    line = t('在设置 › 文档和白板中开启「语义搜索」后才会下载')
     side = (
       <button className="dset-go" onClick={() => openSettingsAt('semantic')}>
-        {t('去打开')}
+        {t('打开')}
         <Codicon name="chevron-right" size={12} />
       </button>
     )
@@ -52,7 +52,7 @@ export function EmbedModelRow() {
       </span>
     )
   } else if (s.phase === 'error') {
-    line = t('bge-m3没弄好，先接着用{model}', { model: name })
+    line = t('bge-m3 没弄好，先接着用{model}', { model: name })
     side = (
       <button className="btn btn-sm" onClick={() => void window.cn.embedRetry()}>
         {t('重试')}
@@ -61,12 +61,12 @@ export function EmbedModelRow() {
   } else {
     if (s.phase === 'downloading') {
       bar = s.size ? s.got / s.size : 0
-      line = t('在下载bge-m3：已下{got} MB / {size} MB · {pct}%', { got: mb(s.got), size: mb(s.size), pct: Math.floor(bar * 100) })
-    } else if (s.phase === 'verifying') line = t('bge-m3下好了，在校验')
+      line = t('在下载 bge-m3：已下 {got} MB / {size} MB · {pct}%', { got: mb(s.got), size: mb(s.size), pct: Math.floor(bar * 100) })
+    } else if (s.phase === 'verifying') line = t('bge-m3 已下载，正在校验')
     else if (s.phase === 'indexing') {
       bar = s.total ? s.done / s.total : 0
-      line = s.total ? t('bge-m3建索引{done} / {total}段，建好以前先用右边这个', { done: s.done, total: s.total }) : t('bge-m3下好了，在准备建索引')
-    } else line = t('一会儿在后台下bge-m3（约{size} MB）', { size: mb(s.size) })
+      line = s.total ? t('bge-m3 建索引 {done} / {total} 段，建好以前先用右边这个', { done: s.done, total: s.total }) : t('bge-m3 已下载，正在准备建立索引')
+    } else line = t('一会儿在后台下 bge-m3（约 {size} MB）', { size: mb(s.size) })
     side = <span className="dset-model">{t('现在用{model}', { model: name })}</span>
   }
 
@@ -75,12 +75,12 @@ export function EmbedModelRow() {
     <div className="dset-list dset-embed" data-row="dEmbed" data-testid="embed-model-row" data-phase={s ? (s.semantic ? s.phase : 'off') : 'loading'}>
       <div className="row">
         <span className="tx">
-          <b>{t('找候选用的本机模型')}</b>
+          <b>{t('用于查找候选的本机模型')}</b>
           <span className={err !== undefined ? 'err' : undefined}>
             {line}
             {err && (
               <button className="dset-raw" onClick={() => setRaw(!raw)}>
-                {raw ? t('收起原话') : t('看原话 ›')}
+                {raw ? t('收起原话') : t('查看原始输出 ›')}
               </button>
             )}
           </span>

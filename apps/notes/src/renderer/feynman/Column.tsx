@@ -178,7 +178,7 @@ export function FeynmanColumn(p: ColumnProps) {
           <span className="sp" />
           <Dots m={m} judged={judged} talking={long && talking && !live?.redo} />
           {m.status === 'draft' && !p.readOnly && (
-            <button type="button" className="fy-x" data-testid="fy-discard" aria-label={t('不讲了')} data-tip={t('不讲了：这一列拿掉')} data-side="below" onClick={() => S.discard(p.path, p.id)}>
+            <button type="button" className="fy-x" data-testid="fy-discard" aria-label={t('停止讲解')} data-tip={t('停止讲解：移除此列')} data-side="below" onClick={() => S.discard(p.path, p.id)}>
               <Codicon name="close" size={14} />
             </button>
           )}
@@ -194,8 +194,8 @@ export function FeynmanColumn(p: ColumnProps) {
                 void showMenu([
                   // 聊到底讲着时暂停钮并进这里（列头留给标题）；三轮照旧是单独一颗
                   long && talking && !live?.redo && { label: t('暂停'), run: () => S.pause(p.path, p.id) },
-                  ...(talking && !live?.thinking && r.entries.some((e) => e.kind === 'me') ? [{ label: t('现在结束，看判定'), run: () => void (long ? S.wrap(p.path, p.id) : S.finish(p.path, p.id)) }] : []),
-                  { label: t('删掉这一轮'), run: () => S.discard(p.path, p.id) },
+                  ...(talking && !live?.thinking && r.entries.some((e) => e.kind === 'me') ? [{ label: t('立即结束并查看判定'), run: () => void (long ? S.wrap(p.path, p.id) : S.finish(p.path, p.id)) }] : []),
+                  { label: t('删除本轮'), run: () => S.discard(p.path, p.id) },
                 ])
               }
             >
@@ -213,7 +213,7 @@ export function FeynmanColumn(p: ColumnProps) {
               type="button"
               className="fy-btn sm"
               data-testid="fy-wrap"
-              data-tip={t('收尾：说反了、还没问清的先说穿，然后看判定')}
+              data-tip={t('收尾：先说穿说反和尚未问清的内容，再查看判定')}
               data-side="below"
               disabled={!!live?.thinking || !r.entries.some((e) => e.kind === 'me')}
               onClick={() => void S.wrap(p.path, p.id)}
@@ -229,7 +229,7 @@ export function FeynmanColumn(p: ColumnProps) {
           <span className="lb fy-nw" title={label}>
             <span className="dim">·</span>{label}
           </span>
-          {m.peeks > 0 && <span className="peeks" data-testid="fy-peeks">{t('看过材料{n}次', { n: m.peeks })}</span>}
+          {m.peeks > 0 && <span className="peeks" data-testid="fy-peeks">{t('看过材料 {n} 次', { n: m.peeks })}</span>}
           {long && m.status !== 'draft' && <LongMeta m={m} />}
         </div>
         {long && talking && <Tired m={m} live={live!} />}
@@ -245,8 +245,8 @@ export function FeynmanColumn(p: ColumnProps) {
         <div className="fy-pzline" data-testid="fy-paused">
           <span>
             {long
-              ? t('暂停在第{n}问。讲过的、问过的都存在这一节里；材料先露出来，接着讲时再盖上，这次暂停记成看过一次材料。', { n: longStats(m).asks || 1 })
-              : t('暂停在第{n}轮。讲过的、问过的都存在这一节里；材料先露出来，接着讲时再盖上，这次暂停记成看过一次材料。', { n: roundNo(m) || 1 })}
+              ? t('暂停在第 {n} 问。讲过的、问过的都存在这一节里；材料先露出来，接着讲时再盖上，这次暂停记成看过一次材料。', { n: longStats(m).asks || 1 })
+              : t('暂停在第 {n} 轮。讲过的、问过的都存在这一节里；材料先露出来，接着讲时再盖上，这次暂停记成看过一次材料。', { n: roundNo(m) || 1 })}
           </span>
           <button type="button" className="fy-btn solid" data-testid="fy-resume" onClick={() => S.resume(p.path, p.id)}>
             <Codicon name="play" size={14} />
@@ -291,15 +291,15 @@ export function FeynmanColumn(p: ColumnProps) {
           )}
           {live?.input === 'end' && !live.thinking && (
             <div className="fy-done end">
-              <div className="say">{t('问了{n}轮。了解即可的不追问。', { n: roundNo(m) })}</div>
+              <div className="say">{t('已问 {n} 轮。「了解即可」的内容不追问。', { n: roundNo(m) })}</div>
               <div className="acts">
                 {!long && !live.redo && !p.readOnly && (
-                  <button type="button" className="fy-btn sm" data-testid="fy-go-long" data-tip={t('不限轮接着问，前面{n}轮照算；转过去就不能回到三轮', { n: roundNo(m) })} onClick={() => void S.command(p.path, p.id, 'more')}>
+                  <button type="button" className="fy-btn sm" data-testid="fy-go-long" data-tip={t('不限轮接着问，前面 {n} 轮照算；转过去就不能回到三轮', { n: roundNo(m) })} onClick={() => void S.command(p.path, p.id, 'more')}>
                     {t('接着聊下去')}
                   </button>
                 )}
                 <button type="button" className="fy-btn solid sm" data-testid="fy-finish" onClick={() => void S.finish(p.path, p.id)}>
-                  {t('讲完了，看判定')}
+                  {t('结束并查看判定')}
                 </button>
               </div>
             </div>
@@ -308,7 +308,7 @@ export function FeynmanColumn(p: ColumnProps) {
             <div className="fy-done">
               <span className="sp" />
               <button type="button" className="fy-btn ghost" onClick={() => void S.finish(p.path, p.id)}>
-                {t('讲完了，看判定')}
+                {t('结束并查看判定')}
               </button>
             </div>
           )}
@@ -423,7 +423,7 @@ function labelFrom(m: FeynmanMeta, t: ReturnType<typeof useT>): string {
   const web = m.cover.some((c) => c.kind === 'web')
   const cards = m.from.filter((f) => f.kind === 'card').length
   if (map && map.kind === 'map') return web ? t('照导图「{name}」这一支和配对的网页核对', { name: map.text }) : t('照导图「{name}」这一支核对', { name: map.text })
-  if (cards) return web ? t('照这{n}张卡和配对的网页核对', { n: cards }) : t('照这{n}张卡核对', { n: cards })
+  if (cards) return web ? t('照这 {n} 张卡和配对的网页核对', { n: cards }) : t('照这 {n} 张卡核对', { n: cards })
   const pdf = m.from.find((f) => f.kind === 'pdf')
   if (pdf && pdf.kind === 'pdf') return t('照《{name}》核对', { name: pdf.path.split('/').pop()!.replace(/\.pdf$/i, '') })
   return m.noMaterial ? t('没有材料，AI 自己定的要点') : t('照库里的笔记核对')
@@ -476,13 +476,13 @@ function Dots({ m, judged, talking }: { m: FeynmanMeta; judged: boolean; talking
   })
   if (!talking)
     return (
-      <span className="fy-dots" data-testid="fy-dots" data-tip={t('核心{n}条：讲的时候讲到了变灰；判过以后绿 讲清 · 黄 含糊 · 红 讲错 · 虚线 没讲到', { n: cores.length })} data-side="below">
+      <span className="fy-dots" data-testid="fy-dots" data-tip={t('核心 {n} 条：讲解中已讲到的变灰；判定后绿 讲清 · 黄 含糊 · 红 讲错 · 虚线 未讲到', { n: cores.length })} data-side="below">
         {dots}
       </span>
     )
   return (
     <span className="fy-dots-w" ref={wrap}>
-      <button type="button" className={'fy-dots' + (open ? ' on' : '')} data-testid="fy-dots" aria-expanded={open} aria-label={t('聊到哪了')} data-tip={open ? undefined : t('聊到哪了')} data-side="below" onClick={() => setOpen((v) => !v)}>
+      <button type="button" className={'fy-dots' + (open ? ' on' : '')} data-testid="fy-dots" aria-expanded={open} aria-label={t('对话进度')} data-tip={open ? undefined : t('对话进度')} data-side="below" onClick={() => setOpen((v) => !v)}>
         {dots}
       </button>
       {open && <TalkList m={m} />}
@@ -493,10 +493,10 @@ function Dots({ m, judged, talking }: { m: FeynmanMeta; judged: boolean; talking
 /** 「聊到哪了」小单：每条核心聊过 / 正在聊 / 还没聊 / 说穿过 / 跳过了；点只有 --t1（正在聊）、--t3、空心（还没聊），不出绿黄红 */
 function TalkList({ m }: { m: FeynmanMeta }) {
   const t = useT()
-  const WORD: Record<TalkState, string> = { done: t('聊过'), now: t('正在聊'), todo: t('还没聊'), revealed: t('说穿过'), skipped: t('跳过了') }
+  const WORD: Record<TalkState, string> = { done: t('聊过'), now: t('正在聊'), todo: t('未开始'), revealed: t('说穿过'), skipped: t('已跳过') }
   return (
-    <div className="fy-talk" data-testid="fy-talk-list" role="dialog" aria-label={t('聊到哪了')}>
-      <b>{t('聊到哪了')}</b>
+    <div className="fy-talk" data-testid="fy-talk-list" role="dialog" aria-label={t('对话进度')}>
+      <b>{t('对话进度')}</b>
       {talkStates(m).map((x) => (
         <div key={x.id} className="row" data-testid="fy-talk-row" data-k={x.id} data-state={x.state}>
           <i className={x.state} />
@@ -513,7 +513,7 @@ function TalkList({ m }: { m: FeynmanMeta }) {
 function LongMeta({ m }: { m: FeynmanMeta }) {
   const t = useT()
   const s = longStats(m)
-  const parts = m.status === 'judged' ? [t('聊到底'), t('判过了')] : [t('聊到底'), s.asks ? t('问了{n}次', { n: s.asks }) : '', s.secs ? minutes(s.secs, t) : ''].filter(Boolean)
+  const parts = m.status === 'judged' ? [t('聊到底'), t('已判定')] : [t('聊到底'), s.asks ? t('已问 {n} 次', { n: s.asks }) : '', s.secs ? minutes(s.secs, t) : ''].filter(Boolean)
   // 每一段连着前面的分隔点整段走，只在点前换行（不让「聊到 / 底」掉一个字，点也不挂在行尾）
   return (
     <span className="mode" data-testid="fy-long-meta">
@@ -528,7 +528,7 @@ function LongMeta({ m }: { m: FeynmanMeta }) {
 }
 
 /** 分钟取整，不到 1 分钟写「不到1分钟」 */
-const minutes = (secs: number, t: ReturnType<typeof useT>) => (secs < 60 ? t('不到1分钟') : t('{n}分钟', { n: Math.round(secs / 60) }))
+const minutes = (secs: number, t: ReturnType<typeof useT>) => (secs < 60 ? t('不到 1 分钟') : t('{n} 分钟', { n: Math.round(secs / 60) }))
 
 /**
  * 聊过 20 分钟：列头多一行灰字，能点掉；下一问出来自己收起（store 收），只出一次。
@@ -543,7 +543,7 @@ function Tired({ m, live }: { m: FeynmanMeta; live: S.Live }) {
   if (live.tired !== 'on') return null
   return (
     <div className="fy-tired" data-testid="fy-long-tired">
-      <span>{t('聊了挺久了，累了可以先暂停，下次从这里接着问')}</span>
+      <span>{t('本次对话时间较长，可暂停，下次从此处继续')}</span>
       <button type="button" className="fy-x" aria-label={t('收起')} data-tip={t('收起')} onClick={() => S.tired(m.id, 'off')}>
         <Codicon name="close" size={12} />
       </button>
@@ -563,7 +563,7 @@ function TellSkip({ m, last, path }: { m: FeynmanMeta; last: Entry | undefined; 
   return (
     <div className="fy-qa" data-part="说穿吧 · 先跳过">
       <button type="button" data-testid="fy-tell" data-tip={t('直接告诉我，记成靠说穿')} onClick={() => void S.command(path, m.id, 'reveal')}>
-        {t('说穿吧')}
+        {t('说穿')}
       </button>
       <button type="button" data-testid="fy-skip" data-tip={t('这一条排到最后，别的问完再回来问一次')} onClick={() => void S.command(path, m.id, 'skip')}>
         {t('先跳过')}
@@ -588,7 +588,7 @@ function Progress({ text, m }: { text: string; m: FeynmanMeta }) {
           return <i key={s} className={v === 'pass' ? 'ok' : v === 'almost' ? 'near' : v === 'fail' ? 'bad' : v === 'cur' ? 'cur' : ''} title={s} />
         })}
       </span>
-      {at >= 0 ? t('这一节第{i}个 · 共{n}个', { i: at + 1, n: sib.length }) : t('这一节共{n}个', { n: sib.length })}
+      {at >= 0 ? t('这一节第 {i} 个 · 共 {n} 个', { i: at + 1, n: sib.length }) : t('这一节共 {n} 个', { n: sib.length })}
     </div>
   )
 }
@@ -618,7 +618,7 @@ function Plan({ r, path, readOnly, onSay }: { r: RoundSection; path: string; rea
               className="sw"
               onClick={() => {
                 const to = pt.kind === 'core' ? 'extra' : 'core'
-                if (to === 'core' && cores.length + 1 > CORE_MAX) onSay(t('核心超过{n}条：拆成两个点讲？', { n: CORE_MAX }))
+                if (to === 'core' && cores.length + 1 > CORE_MAX) onSay(t('核心超过 {n} 条：是否拆分为两个点？', { n: CORE_MAX }))
                 S.movePoint(path, m.id, pt.id, to)
               }}
             >
@@ -637,20 +637,20 @@ function Plan({ r, path, readOnly, onSay }: { r: RoundSection; path: string; rea
       <div className="h">
         <ByLogo by={m.by ?? ''} />
         <b>{t('这次要讲到')}</b>
-        <span>{draft ? t('核心{n}条，讲清就过', { n: cores.length }) : t('核心{n}条 · 了解即可{k}条', { n: cores.length, k: lites.length })}</span>
+        <span>{draft ? t('核心 {n} 条，讲清就过', { n: cores.length }) : t('核心 {n} 条 · 了解即可 {k} 条', { n: cores.length, k: lites.length })}</span>
       </div>
       <div className="rows core">{cores.map(row)}</div>
       {draft && cores.length > CORE_MAX && (
         <div className="fy-split" data-testid="fy-split">
           <Codicon name="lightbulb" size={13} />
-          {t('核心超过{n}条：拆成两个点讲？', { n: CORE_MAX })}
+          {t('核心超过 {n} 条：是否拆分为两个点？', { n: CORE_MAX })}
         </div>
       )}
       {draft && lites.length > 0 && (
         <>
           <button type="button" className="lhd" data-testid="fy-lite" onClick={() => setLiteOpen((v) => !v)}>
             <Codicon name="chevron-right" size={12} />
-            <b>{t('了解即可 {n}条', { n: lites.length })}</b>
+            <b>{t('了解即可 {n} 条', { n: lites.length })}</b>
             {t('讲不到不影响过')}
           </button>
           <div className="rows lite">{lites.map(row)}</div>
@@ -662,8 +662,8 @@ function Plan({ r, path, readOnly, onSay }: { r: RoundSection; path: string; rea
             <input
               className="fy-add"
               autoFocus
-              aria-label={t('加一条要讲的事')}
-              placeholder={t('写一句要讲的事（不写答案），回车放进核心')}
+              aria-label={t('添加要讲的内容')}
+              placeholder={t('输入要讲的内容（不含答案），按回车添加到核心')}
               onKeyDown={(e) => {
                 if (composing(e)) return
                 if (e.key === 'Enter') {
@@ -678,7 +678,7 @@ function Plan({ r, path, readOnly, onSay }: { r: RoundSection; path: string; rea
           ) : (
             <button type="button" className="fy-btn ghost" data-testid="fy-addp" onClick={() => setAdding(true)}>
               <Codicon name="add" size={14} />
-              {t('加一条')}
+              {t('新建')}
             </button>
           )}
         </div>
@@ -692,7 +692,7 @@ function Plan({ r, path, readOnly, onSay }: { r: RoundSection; path: string; rea
 function Begin({ path, id, disabled }: { path: string; id: string; disabled: boolean }) {
   const t = useT()
   const f = usePrefs((s) => s.feynman)
-  const why = t('不限轮：没讲清的一条条问，你随时点「收尾」；它想问的都问完了，会问你要不要收尾。')
+  const why = t('不限轮数：逐条追问未讲清的内容，可随时点击「收尾」；问题问完后会询问是否收尾。')
   const hint = f.mode === 'long' && !f.longSeen
   return (
     <>
@@ -798,7 +798,7 @@ function Entries({ r, live, path, fromMap, readOnly, onSay }: { r: RoundSection;
         redoShown = true
         out.push(
           <div key={'rd' + i} className="fy-round">
-            {t('第2轮 · 只讲这几处')}
+            {t('第 2 轮 · 只讲这几处')}
           </div>,
         )
       }
@@ -828,7 +828,7 @@ function Entries({ r, live, path, fromMap, readOnly, onSay }: { r: RoundSection;
           {offer && offerOpen && i === lastStudent && (
             <div className="acts">
               <button type="button" className="fy-btn solid sm" data-testid="fy-offer-wrap" onClick={() => void S.wrap(path, m.id)}>
-                {t('收尾，看判定')}
+                {t('收尾并查看判定')}
               </button>
               <button type="button" className="fy-btn sm" data-testid="fy-offer-deep" onClick={() => void S.command(path, m.id, 'deep')}>
                 {t('接着往深里聊')}
@@ -847,7 +847,7 @@ function Entries({ r, live, path, fromMap, readOnly, onSay }: { r: RoundSection;
       const end = labels && !afterVerdict ? labels.reveals[ri++] === 'end' : false
       out.push(
         <div key={i} className="fy-ai reveal" data-part={end ? '收尾前说穿' : '说穿'} data-testid="fy-reveal" data-end={end || undefined}>
-          {long ? <AiHead who={t('学生')} by={e.by} tag={end ? t('收尾前说穿') : t('说穿')} /> : <AiHead who={t('说穿了')} by={e.by} icon="lightbulb" />}
+          {long ? <AiHead who={t('学生')} by={e.by} tag={end ? t('收尾前说穿') : t('说穿')} /> : <AiHead who={t('说穿')} by={e.by} icon="lightbulb" />}
           <div className="q">
             <Grow text={main} on={fresh} id={m.id} />
           </div>
@@ -879,7 +879,7 @@ function Entries({ r, live, path, fromMap, readOnly, onSay }: { r: RoundSection;
   if (live?.redo && !redoShown)
     out.push(
       <div key="rd" className="fy-round">
-        {t('第2轮 · 只讲这几处')}
+        {t('第 2 轮 · 只讲这几处')}
       </div>,
     )
   return <>{out}</>
@@ -903,7 +903,7 @@ function Mine({ e, first, again, hl }: { e: Entry; first: boolean; again: boolea
   const sents = e.text.split(/(?<=[。；！？!?;])/)
   return (
     <div className={'fy-mine' + (first || again ? '' : ' reply')} data-part="我讲的" data-testid="fy-mine">
-      <div className="l">{again ? t('我讲的 · 第2轮') : first ? t('我讲的') : t('我答')}</div>
+      <div className="l">{again ? t('我讲的 · 第 2 轮') : first ? t('我讲的') : t('我答')}</div>
       {sents.map((s, k) => (
         <span key={k} className={'s' + (hl && s.includes(hl) ? ' fy-hl' : '')}>
           {s}
@@ -1034,7 +1034,7 @@ function Answer({ path, id, live, first, demo, terms, long }: { path: string; id
           <span className="chip" data-testid="fy-img">
             <img src={`data:${img.mime};base64,${img.base64}`} alt="" />
             {img.name}
-            <button type="button" aria-label={t('拿掉这张图')} onClick={() => setImg(null)}>
+            <button type="button" aria-label={t('移除图片')} onClick={() => setImg(null)}>
               <Codicon name="close" size={11} />
             </button>
           </span>
@@ -1061,8 +1061,8 @@ function Answer({ path, id, live, first, demo, terms, long }: { path: string; id
           type="button"
           className="ib"
           data-testid="fy-photo"
-          data-tip={t('拍一张手画的图放进来（AI 看图）')}
-          aria-label={t('拍一张手画的图放进来（AI 看图）')}
+          data-tip={t('添加手绘图照片（AI 识图）')}
+          aria-label={t('添加手绘图照片（AI 识图）')}
           disabled={hold}
           onClick={() => file.current?.click()}
         >
@@ -1075,7 +1075,7 @@ function Answer({ path, id, live, first, demo, terms, long }: { path: string; id
         )}
         <span className="sp" />
         <button type="button" className="fy-btn solid" data-testid="fy-send" disabled={hold || (!v.trim() && !d.active)} onClick={() => void go()}>
-          {reply ? t('回') : t('讲完了')}
+          {reply ? t('回') : t('完成讲解')}
           {keyFor('submit') && <kbd>{keyFor('submit')}</kbd>}
         </button>
       </div>
@@ -1098,7 +1098,7 @@ function Verdict({ m }: { m: FeynmanMeta }) {
         <b>{w.word}</b>
         {m.redone && <span className="fy-tag">{t('· 当场补讲')}</span>}
         <span className="sp" />
-        <span className="m">{m.mode === 'long' ? t('第{n}次', { n: m.nth }) : t('第{n}次 · 问了{k}轮', { n: m.nth, k: asks })}</span>
+        <span className="m">{m.mode === 'long' ? t('第 {n} 次', { n: m.nth }) : t('第 {n} 次 · 已问 {k} 轮', { n: m.nth, k: asks })}</span>
       </div>
       <div className="why">{w.why}</div>
       {m.mode === 'long' && <LongLine m={m} />}
@@ -1114,7 +1114,7 @@ function Verdict({ m }: { m: FeynmanMeta }) {
           const st = s?.state ?? 'missing'
           const fixedNow = !!m.gaps?.some((g) => g.point === c.id && g.redone)
           // 右边只写状态；怎么补上的（说穿后、当场、提示后）跟在引文后面一截小字
-          const how = fixedNow ? (s?.via === 'again' ? t('说穿后补讲清') : t('当场补讲清了')) : s?.via === 'hint' ? t('提示后') : ''
+          const how = fixedNow ? (s?.via === 'again' ? t('说穿后补讲清') : t('当场补讲清')) : s?.via === 'hint' ? t('提示后') : ''
           // 说穿后补讲清的点照它的状态上色（含糊就是黄点），当场补讲清的才是绿点（用户 2026-11-24 定）
           const cls = fixedNow && s?.via !== 'again' ? 'good' : STATE_CLS[st]
           return (
@@ -1135,9 +1135,9 @@ function Verdict({ m }: { m: FeynmanMeta }) {
         })}
       </div>
       <div className="rule" data-part="怎么判">
-        {t('怎么判：有一条核心讲错就没过；没有讲错时，含糊和没讲到合起来 0条过、1条差一点、2条以上没过。追问后补上、说错后改对都算讲清；了解即可不算。')}
+        {t('判定规则：任一核心讲错即未通过；无讲错时，含糊和未讲到合计 0 条为通过、1 条为差一点、2 条以上为未通过。追问后补上、说错后改对均算讲清；「了解即可」不计入。')}
       </div>
-      {m.peeks > 0 && <div className="rm">{t('讲的时候看过一眼材料：判定照常，下次再讲的日子提前。')}</div>}
+      {m.peeks > 0 && <div className="rm">{t('讲的时候看过材料：判定照常，下次复讲的日期提前。')}</div>}
     </div>
   )
 }
@@ -1146,7 +1146,7 @@ function Verdict({ m }: { m: FeynmanMeta }) {
 function LongLine({ m }: { m: FeynmanMeta }) {
   const t = useT()
   const s = longStats(m)
-  const parts = [s.secs ? (s.secs < 60 ? t('聊了不到1分钟') : t('聊了{n}分钟', { n: Math.round(s.secs / 60) })) : '', s.asks ? t('问了{n}次', { n: s.asks }) : '', s.hints ? t('提示{n}次', { n: s.hints }) : ''].filter(Boolean)
+  const parts = [s.secs ? (s.secs < 60 ? t('对话不到 1 分钟') : t('对话 {n} 分钟', { n: Math.round(s.secs / 60) })) : '', s.asks ? t('已问 {n} 次', { n: s.asks }) : '', s.hints ? t('提示 {n} 次', { n: s.hints }) : ''].filter(Boolean)
   if (!parts.length) return null
   return (
     <div className="rec" data-testid="fy-long-line">
@@ -1170,7 +1170,7 @@ function Gaps({ r, path, fromMap, readOnly, wording, redoing, onSay }: { r: Roun
   const t = useT()
   const m = r.meta
   const gaps = m.gaps ?? []
-  const KIND: Record<Gap['kind'], string> = { wrong: t('讲错'), vague: t('含糊'), missing: t('没讲到'), fixed: t('说错后改对'), asked: t('追问后补上'), clear: t('讲清'), extra: t('了解即可'), recap: t('过了也出一张') }
+  const KIND: Record<Gap['kind'], string> = { wrong: t('讲错'), vague: t('含糊'), missing: t('没讲到'), fixed: t('说错后改对'), asked: t('追问后补上'), clear: t('讲清'), extra: t('了解即可'), recap: t('通过也出卡') }
   const nameOf = (g: Gap) => (g.kind === 'recap' ? t('用两三句讲清{topic}', { topic: m.topic }) : (m.points.find((x) => x.id === g.point)?.text ?? ''))
   const core = gaps.filter((g) => g.kind === 'wrong' || g.kind === 'vague' || g.kind === 'missing')
   const lite = gaps.filter((g) => g.kind === 'extra').length
@@ -1181,9 +1181,9 @@ function Gaps({ r, path, fromMap, readOnly, wording, redoing, onSay }: { r: Roun
     <div className="fy-gaps" data-part="缺口清单" data-testid="fy-gaps">
       <div className="h">
         <ByLogo by={m.by ?? ''} />
-        <b>{core.length ? t('缺口 {n}处', { n: core.length }) : t('出卡')}</b>
+        <b>{core.length ? t('缺口 {n} 处', { n: core.length }) : t('出卡')}</b>
         <span className="sp" />
-        {lite > 0 && <span>{t('了解即可{n}条不算', { n: lite })}</span>}
+        {lite > 0 && <span>{t('了解即可 {n} 条不算', { n: lite })}</span>}
       </div>
       {gaps.map((g, i) => (
         <div key={i} className={'g' + (g.kind === 'extra' ? ' lite' : '')} data-testid="fy-gap" data-kind={g.kind}>
@@ -1195,9 +1195,9 @@ function Gaps({ r, path, fromMap, readOnly, wording, redoing, onSay }: { r: Roun
           <div className="fix">{g.right}</div>
           {g.src && <div className="src">{t('出处：{src}', { src: g.src })}</div>}
           {g.sent ? (
-            <div className="st">{t('✓ 已送进Anki')}</div>
+            <div className="st">{t('✓ 已送进 Anki')}</div>
           ) : g.redone ? (
-            <div className="st">{g.via === 'again' ? t('✓ 说穿后补讲清') : t('✓ 当场补讲清了')}</div>
+            <div className="st">{g.via === 'again' ? t('✓ 说穿后补讲清') : t('✓ 当场补讲清')}</div>
           ) : null}
           {!g.sent && (
             <label className={'ck' + (g.card ? ' on' : '')}>
@@ -1225,7 +1225,7 @@ function Gaps({ r, path, fromMap, readOnly, wording, redoing, onSay }: { r: Roun
         <div className="gacts">
           {core.length > 0 && !m.redone && (
             <button type="button" className="fy-btn ghost" data-testid="fy-redo" disabled={redoing} onClick={() => S.redo(path, m.id)}>
-              {t('再讲这{n}处', { n: core.length })}
+              {t('再讲这 {n} 处', { n: core.length })}
             </button>
           )}
           <span className="sp" />
@@ -1234,7 +1234,7 @@ function Gaps({ r, path, fromMap, readOnly, wording, redoing, onSay }: { r: Roun
             {fromMap ? t('补进导图') : t('拍成导图')}
           </button>
           <button type="button" className="fy-btn solid" data-testid="fy-cards" disabled={!cards} onClick={() => A.makeCards(ctx)}>
-            {cards ? t('出卡 · {n}张', { n: cards }) : t('出卡')}
+            {cards ? t('出卡 · {n} 张', { n: cards }) : t('出卡')}
           </button>
         </div>
       )}
@@ -1265,7 +1265,7 @@ export function PendingColumn({ p, style }: { p: S.Pending; style?: React.CSSPro
           <Codicon name="mortar-board" size={15} />
           <b>{t('费曼学习')}</b>
           <span className="sp" />
-          <button type="button" className="fy-x" aria-label={t('不讲了')} data-tip={t('不讲了')} onClick={() => S.dropPending(p.key)}>
+          <button type="button" className="fy-x" aria-label={t('停止讲解')} data-tip={t('停止讲解')} onClick={() => S.dropPending(p.key)}>
             <Codicon name="close" size={14} />
           </button>
         </div>
@@ -1281,7 +1281,7 @@ export function PendingColumn({ p, style }: { p: S.Pending; style?: React.CSSPro
         ) : p.pick ? (
           <div className="fy-pick" data-testid="fy-pick">
             <div className="h">
-              <b>{p.pick.why === 'pdf' ? t('这一讲的知识点') : p.pick.why === 'branch' ? t('「{name}」这一支分成几个点', { name: p.pick.title }) : t('核心超过5条，分成了几个点')}</b>
+              <b>{p.pick.why === 'pdf' ? t('这一讲的知识点') : p.pick.why === 'branch' ? t('「{name}」这一支分成几个点', { name: p.pick.title }) : t('核心超过 5 条，已拆分为多个点')}</b>
               <span>{t('挑一个先讲；一次讲一个点，3 到 5 分钟')}</span>
             </div>
             {p.pick.items.map((c: Candidate, i) => (
@@ -1305,9 +1305,9 @@ export function PendingColumn({ p, style }: { p: S.Pending; style?: React.CSSPro
 /** 单子上一项后面的小字：第几页、估几条核心、上次讲的结果 */
 function pickNote(c: Candidate, t: ReturnType<typeof useT>): string {
   const pdf = c.refs.find((r) => r.kind === 'pdf')
-  const pages = pdf && pdf.kind === 'pdf' && pdf.pages ? (pdf.pages[0] === pdf.pages[1] ? t('第{n}页', { n: pdf.pages[0] }) : t('第{a}–{b}页', { a: pdf.pages[0], b: pdf.pages[1] })) : ''
+  const pages = pdf && pdf.kind === 'pdf' && pdf.pages ? (pdf.pages[0] === pdf.pages[1] ? t('第 {n} 页', { n: pdf.pages[0] }) : t('第{a}–{b}页', { a: pdf.pages[0], b: pdf.pages[1] })) : ''
   const last = c.last === 'pass' ? t('上次过') : c.last === 'almost' ? t('上次差一点') : c.last === 'fail' ? t('上次没过') : ''
-  return [pages, c.cores ? t('核心{n}条', { n: c.cores }) : '', last].filter(Boolean).join(' · ')
+  return [pages, c.cores ? t('核心 {n} 条', { n: c.cores }) : '', last].filter(Boolean).join(' · ')
 }
 
 /** 盖住的东西上浮的一颗「讲完再看 · 按住看一眼」：按住露出、松手又盖上，每按一次记一次 */

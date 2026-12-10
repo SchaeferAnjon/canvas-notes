@@ -143,7 +143,7 @@ test('首页聊、记进收件箱新建的那篇（不是看着的那篇本身�
     await chat(page).getByTestId('ai-note-main').click()
     const menu = page.getByTestId('ai-note-menu')
     await menu.getByTestId('ai-note-to-inbox').click()
-    await chat(page).getByTestId('ai-note-tip').getByRole('button', { name: '补进去' }).click()
+    await chat(page).getByTestId('ai-note-tip').getByRole('button', { name: '补录' }).click()
     const INBOX = '收件箱/和 AI 聊：这一段讲了什么.md'
     await expect.poll(() => read(vault, INBOX), { timeout: 15_000 }).toContain('## 首页\n\n### 这一段讲了什么\n')
     const a4 = await ask(page, '什么是 softmax', '这是眼前内容外的前置知识')
@@ -162,7 +162,7 @@ test('首页聊、记进收件箱新建的那篇（不是看着的那篇本身�
   }
 })
 
-test('网页：选一句点「讲解一下」后接着问基础知识，剪藏那篇里那一问带 #前置知识，「讲解一下」那一问不带', async () => {
+test('网页：选一句点「讲解」后接着问基础知识，剪藏那篇里那一问带 #前置知识，「讲解」那一问不带', async () => {
   test.setTimeout(180_000)
   const TITLE = '学习笔记：动手学深度学习'
   const NOTE = `课程/${TITLE}.md`
@@ -176,7 +176,7 @@ test('网页：选一句点「讲解一下」后接着问基础知识，剪藏�
     await openWeb(page, site.pandas)
     // 选一句点「讲解一下」（边读边问），再接着问「什么是 softmax」
     await selectIn(page, 'p1', '下面我们将', '写入CSV文件中。')
-    await clickBar(page, '讲解一下')
+    await clickBar(page, '讲解')
     const msgs = reading(page).getByTestId('reading-msg')
     await expect(msgs.first().getByTestId('reading-ans-acts')).toBeVisible({ timeout: 20_000 })
     await expect(msgs.first().getByTestId('ai-noted')).toHaveAttribute('data-state', 'done', { timeout: 20_000 })
@@ -264,7 +264,7 @@ test('视频问框：问视频外的基础知识，记进那篇的那一问带 #
     await card.getByRole('button', { name: '讲解这一块', exact: true }).click()
     // 剪藏去处重新设计（task-4ijnk）：这个视频还没配对，第一问发之前问一次剪进哪篇（小菜单挂在问框底行），放进中间开着的这篇
     await expect(page.getByTestId('clip-ask')).toBeVisible()
-    await page.getByTestId('clip-ask').getByRole('menuitem', { name: /放进当前笔记/ }).click()
+    await page.getByTestId('clip-ask').getByRole('menuitem', { name: /保存到当前笔记/ }).click()
     await expect(card.getByTestId('ak-answer').first()).toContainText('框里是 i 帽', { timeout: 15_000 })
     await expect(card.getByRole('button', { name: /已记进《看视频的笔记》/ })).toBeVisible({ timeout: 15_000 })
     await card.getByRole('textbox', { name: '想问什么' }).fill('什么是向量')

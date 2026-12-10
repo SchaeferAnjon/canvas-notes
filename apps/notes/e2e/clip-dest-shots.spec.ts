@@ -50,7 +50,7 @@ for (const [skin, tag] of [['mint', '薄荷'], ['petrol', '深湖']] as const) {
       await selectPara(page, 'p1')
       await pressInPage(run, 'S', ['meta'])
       await dlg(page).getByRole('button', { name: /记到这篇/ }).click()
-      await expect(toast(page)).toContainText('剪进《读书笔记》')
+      await expect(toast(page)).toContainText('剪藏到《读书笔记》')
 
       // 中间换成 剪藏/视频 的文件夹首页（同截图那一下）
       await leftView(page, '文件')
@@ -79,14 +79,14 @@ for (const [skin, tag] of [['mint', '薄荷'], ['petrol', '深湖']] as const) {
       await expect(chip(page)).toHaveText(/^剪进 网页摘录$/)
       await selectPara(page, 'p2')
       await pressInPage(run, 'S', ['meta'])
-      await expect(toast(page)).toContainText('剪成卡片，放进「网页摘录」了')
+      await expect(toast(page)).toContainText('已剪藏为卡片，存入「网页摘录」')
       await shot(run, `6-剪进文件夹-${skin}`)
 
       // 地址栏小牌点开：中间开着 剪藏/视频 首页，多一项「放进这个文件夹」
       await chip(page).click()
       await expect(page.getByRole('menu', { name: '剪到哪' })).toBeVisible()
       await shot(run, `7-文件夹首页那一项-${skin}`)
-      await page.getByRole('menu', { name: '剪到哪' }).getByRole('menuitemradio', { name: '剪成卡片，放进收件箱' }).click()
+      await page.getByRole('menu', { name: '剪到哪' }).getByRole('menuitemradio', { name: '剪成卡片，保存到收件箱' }).click()
       await expect(chip(page)).toHaveText(/^剪进 收件箱$/)
       await page.mouse.move(10, 400)
       await shot(run, `8-胶囊收件箱-${skin}`)

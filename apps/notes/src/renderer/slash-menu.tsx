@@ -170,7 +170,7 @@ export interface SlashItem {
   /** 右边一列：它在 md 里的写法（没有写法的空着） */
   md: string
   /** 哪一组 */
-  group: '基本' | '图片和表格' | '链接' | 'AI'
+  group: '基础' | '图片和表格' | '链接' | 'AI'
   /** 筛选用的别名（英文、拼音） */
   keys: string
   run(view: EditorView, from: number, to: number): void | Promise<void>
@@ -204,21 +204,21 @@ export function itemMd(id: string, inCard: boolean): string {
 const heading = (id: 'h2' | 'h3', md: string) => (view: EditorView, from: number, to: number) => replace(view, from, to, (view.state.facet(inCard) ? CARD_MD[id]! : md) + ' ')
 
 // 不翻：组名是键（排序、比较用），画的地方翻
-export const GROUPS = ['基本', '图片和表格', '链接', 'AI'] as const
+export const GROUPS = ['基础', '图片和表格', '链接', 'AI'] as const
 
 /** 名字、说明、写法照 DESIGN.v3 6.3 的表；表外的几项（提示块、折叠块、日期、数据库）排在各组最后 */
 // 不翻：名字、说明、组名是键，画的地方翻（名字带「插入菜单」）；插进文档的 md 是写进文件的
 const ITEMS: SlashItem[] = [
-  { id: 'text', group: '基本', label: '正文', desc: '纯文字', md: '', icon: 'text-size', keys: 'text paragraph zhengwen zw p', run: prefix('') }, // 不翻
-  { id: 'h2', group: '基本', label: '标题', desc: '大一号的小标题', md: '##', icon: 'symbol-keyword', keys: 'h2 heading title biaoti bt erji', run: heading('h2', '##') }, // 不翻
-  { id: 'h3', group: '基本', label: '小标题', desc: '再小一号', md: '###', icon: 'symbol-keyword', keys: 'h3 heading xiaobiaoti xbt sanji', run: heading('h3', '###') }, // 不翻
-  { id: 'todo', group: '基本', label: '待办', desc: '带勾选框的一条', md: '- [ ]', icon: 'checklist', keys: 'todo task check daiban db', run: prefix('- [ ] ') }, // 不翻
-  { id: 'bullet', group: '基本', label: '列表', desc: '圆点列表', md: '-', icon: 'list-unordered', keys: 'bullet list ul liebiao lb', run: prefix('- ') }, // 不翻
-  { id: 'ordered', group: '基本', label: '编号列表', desc: '1. 2. 3.', md: '1.', icon: 'list-ordered', keys: 'ordered number list ol bianhao bh', run: prefix('1. ') }, // 不翻
-  { id: 'quote', group: '基本', label: '引用', desc: '左边一道竖线', md: '>', icon: 'quote', keys: 'quote blockquote yinyong yy', run: prefix('> ') }, // 不翻
+  { id: 'text', group: '基础', label: '正文', desc: '纯文字', md: '', icon: 'text-size', keys: 'text paragraph zhengwen zw p', run: prefix('') }, // 不翻
+  { id: 'h2', group: '基础', label: '标题', desc: '大一号的小标题', md: '##', icon: 'symbol-keyword', keys: 'h2 heading title biaoti bt erji', run: heading('h2', '##') }, // 不翻
+  { id: 'h3', group: '基础', label: '小标题', desc: '再小一号', md: '###', icon: 'symbol-keyword', keys: 'h3 heading xiaobiaoti xbt sanji', run: heading('h3', '###') }, // 不翻
+  { id: 'todo', group: '基础', label: '待办', desc: '带勾选框的一条', md: '- [ ]', icon: 'checklist', keys: 'todo task check daiban db', run: prefix('- [ ] ') }, // 不翻
+  { id: 'bullet', group: '基础', label: '列表', desc: '圆点列表', md: '-', icon: 'list-unordered', keys: 'bullet list ul liebiao lb', run: prefix('- ') }, // 不翻
+  { id: 'ordered', group: '基础', label: '编号列表', desc: '1. 2. 3.', md: '1.', icon: 'list-ordered', keys: 'ordered number list ol bianhao bh', run: prefix('1. ') }, // 不翻
+  { id: 'quote', group: '基础', label: '引用', desc: '左边一道竖线', md: '>', icon: 'quote', keys: 'quote blockquote yinyong yy', run: prefix('> ') }, // 不翻
   {
     id: 'code',
-    group: '基本', // 不翻
+    group: '基础', // 不翻
     label: '代码', // 不翻
     desc: '等宽，原样保留', // 不翻
     md: '```',
@@ -237,7 +237,7 @@ const ITEMS: SlashItem[] = [
   },
   {
     id: 'hr',
-    group: '基本', // 不翻
+    group: '基础', // 不翻
     label: '分隔线', // 不翻
     desc: '一条细线', // 不翻
     md: '***',
@@ -250,7 +250,7 @@ const ITEMS: SlashItem[] = [
   ...CALLOUTS.map(
     ([type, name, icon, own]): SlashItem => ({
       id: 'callout-' + type,
-      group: '基本', // 不翻
+      group: '基础', // 不翻
       label: name,
       desc: '先写标题，回车写正文', // 不翻
       md: `> [!${type}]`,
@@ -261,7 +261,7 @@ const ITEMS: SlashItem[] = [
   ),
   {
     id: 'details',
-    group: '基本', // 不翻
+    group: '基础', // 不翻
     label: '折叠块', // 不翻
     desc: '点开才看得到里面的字', // 不翻
     md: '<details>',
@@ -275,7 +275,7 @@ const ITEMS: SlashItem[] = [
       view.dispatch({ effects: toggleFold.of(view.state.doc.lineAt(view.state.selection.main.head).from) })
     },
   },
-  { id: 'date', group: '基本', label: '日期', desc: '今天的日期', md: '', icon: 'calendar', keys: 'date today riqi rq jintian', run: (view, from, to) => replace(view, from, to, today()) }, // 不翻
+  { id: 'date', group: '基础', label: '日期', desc: '今天的日期', md: '', icon: 'calendar', keys: 'date today riqi rq jintian', run: (view, from, to) => replace(view, from, to, today()) }, // 不翻
   {
     id: 'image',
     group: '图片和表格', // 不翻
@@ -286,7 +286,7 @@ const ITEMS: SlashItem[] = [
     keys: 'image picture img tupian tp',
     async run(view, from, to) {
       const host = view.state.facet(editorHost)
-      if (typeof window.cn.pickImage !== 'function') return host.notice(tNow('「图片」这条还在做'))
+      if (typeof window.cn.pickImage !== 'function') return host.notice(tNow('「图片」开发中'))
       replace(view, from, to, '')
       const picked = await window.cn.pickImage(host.path())
       if (!picked) return
@@ -335,7 +335,7 @@ const ITEMS: SlashItem[] = [
       replace(view, from, to, '')
       // place.ts 载入时登记进来（note-doc 要 DOM，单元测试里只读这张表，不静态引它）
       const captureIntoView = placeRef.captureIntoView
-      if (!captureIntoView?.(view)) view.state.facet(editorHost).notice(tNow('这一篇是只读的，插不了导图'))
+      if (!captureIntoView?.(view)) view.state.facet(editorHost).notice(tNow('此篇为只读，无法插入导图'))
     },
   },
   {
@@ -374,7 +374,7 @@ const ITEMS: SlashItem[] = [
     icon: 'edit',
     keys: 'ai write xie xieyiduan',
     run(view, from, to) {
-      if (typeof window.cn.aiAsk !== 'function') return view.state.facet(editorHost).notice(tNow('「AI 写一段」这条还在做'))
+      if (typeof window.cn.aiAsk !== 'function') return view.state.facet(editorHost).notice(tNow('「AI 写一段」开发中'))
       replace(view, from, to, '')
       view.dispatch({ effects: openSlash.of({ from, mode: 'ai', made: aiMade(view, from) }) })
     },
@@ -388,7 +388,7 @@ const ITEMS: SlashItem[] = [
     icon: 'list-flat',
     keys: 'ai summary zongjie zj',
     run(view, from, to) {
-      if (typeof window.cn.aiAsk !== 'function') return view.state.facet(editorHost).notice(tNow('「AI 总结这页」这条还在做'))
+      if (typeof window.cn.aiAsk !== 'function') return view.state.facet(editorHost).notice(tNow('「AI 总结这页」开发中'))
       replace(view, from, to, '')
       view.dispatch({ effects: openSlash.of({ from, mode: 'ai', summary: true, made: aiMade(view, from) }) })
     },
@@ -494,7 +494,7 @@ function Menu(props: { label: string; rows: Row[]; idx: number; empty: string; f
 }
 
 /** 写的语言默认跟界面语言（task-zojmg），所以每次现取 */
-// 不翻：给 AI 的提示词
+// 不翻：给 AI 的提示词 ui-text-keep
 const aiSystem = () => `你是 ${BRAND.name} 笔记软件里的写作助手。用户在写一篇笔记，请你按要求写一段能直接放进文中的文字。
 用${answerLangName()}（除非笔记是别的语言），平实、直接；只输出要插入的那段 Markdown，不加解释、不加引号、不重复原文。`
 
@@ -539,7 +539,7 @@ function AiBox(props: { summary: boolean; onSubmit(want: string, id: number): Pr
         <input
           autoFocus
           aria-label={t('让 AI 写什么')}
-          placeholder={busy !== null ? (props.summary ? t('AI正在总结这页…') : t('AI正在写…')) : t('接着上下文往下写，或者说一句要写什么')}
+          placeholder={busy !== null ? (props.summary ? t('AI 正在总结这页…') : t('AI 正在写…')) : t('接着上下文往下写，或者说一句要写什么')}
           value={want}
           disabled={busy !== null}
           onChange={(e) => setWant(e.target.value)}
@@ -568,7 +568,7 @@ function AiBox(props: { summary: boolean; onSubmit(want: string, id: number): Pr
           </button>
         )}
       </div>
-      <div className="keys">{error || (busy !== null ? (props.summary ? t('AI正在总结，写好放在开头 · esc 停下') : t('AI正在写，写好插在光标处 · esc 停下')) : t('↵ 开始写 · esc 关闭'))}</div>
+      <div className="keys">{error || (busy !== null ? (props.summary ? t('AI 正在总结，写好放在开头 · esc 停下') : t('AI 正在写，写好插在光标处 · esc 停下')) : t('↵ 开始写 · esc 关闭'))}</div>
     </div>
   )
 }
@@ -733,7 +733,7 @@ class SlashView {
     const host = this.view.state.facet(editorHost)
     const p = await window.cn.createBoard(folderOf(host.path()), '未命名白板') // 不翻：新建时的默认名字（文件名）
     this.putBoard(this.view.state.selection.main.head === at ? at : this.view.state.selection.main.head, titleOf(p))
-    host.notice(tNow('新建了白板「{name}」', { name: titleOf(p) }))
+    host.notice(tNow('已新建白板「{name}」', { name: titleOf(p) }))
   }
 
   /** [[白板]] 独占一行（画成白板卡）：插在光标那一行，前后和别的段落隔开，光标落到卡下面新起的一段 */

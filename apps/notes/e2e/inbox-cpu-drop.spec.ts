@@ -84,7 +84,7 @@ test('PDF 拖进文件夹首页：课程的课件进度卡、挪进项目的那�
     await expect(home(page)).toHaveAttribute('data-folder', '课程/ecp')
     await expect(home(page).getByTestId('fw-slides').getByTestId('slide-cover')).toHaveCount(1)
     await dropFiles(page, [join(outside, 'Lecture06.pdf')], '[data-testid="fw-slides"]')
-    await expect(toast(page)).toContainText('拷进了ecp：Lecture06.pdf')
+    await expect(toast(page)).toContainText('已拷贝到ecp：Lecture06.pdf')
     expect(existsSync(join(vault, '课程/ecp/Lecture06.pdf'))).toBe(true)
 
     // 2) 挪进「项目」的那门课：卡上照旧写「拖PDF」，拖上去要拷得进去（以前什么都不发生）
@@ -92,12 +92,12 @@ test('PDF 拖进文件夹首页：课程的课件进度卡、挪进项目的那�
     await treeRow(page, 'study project 2').click()
     await expect(home(page)).toHaveAttribute('data-folder', '项目/study project 2')
     const slides = home(page).getByTestId('fw-slides')
-    await expect(slides.getByTestId('slides-dropcell')).toHaveText('拖PDF')
+    await expect(slides.getByTestId('slides-dropcell')).toHaveText('拖 PDF')
     await dropFiles(page, [join(outside, 'SAGE.pdf')], '[data-testid="fw-slides"]', false)
     await expect(slides).toHaveClass(/drop-hot/)
     await shotWindow(run, 'inbox-cpu-slides-drop-over')
     await dropFiles(page, [join(outside, 'SAGE.pdf')], '[data-testid="fw-slides"]')
-    await expect(toast(page)).toContainText('拷进了study project 2：SAGE.pdf')
+    await expect(toast(page)).toContainText('已拷贝到study project 2：SAGE.pdf')
     expect(existsSync(join(vault, '项目/study project 2/SAGE.pdf'))).toBe(true)
     await expect(slides.getByTestId('slide-cover').filter({ hasText: 'SAGE' }).locator('.tag-new')).toHaveText('新')
 
@@ -120,12 +120,12 @@ test('PDF 拖进文件夹首页：课程的课件进度卡、挪进项目的那�
     await shotWindow(run, 'inbox-cpu-home-drop-over')
     await dropFiles(page, [join(outside, 'ASCERTAIN.pdf'), join(outside, '作业.txt')], '[data-testid="folder-home"] .fh-title')
     await expect(home(page).getByTestId('home-drop')).toHaveCount(0)
-    await expect(toast(page)).toContainText('拷进了数据集：ASCERTAIN.pdf · 1个不是PDF，没收')
+    await expect(toast(page)).toContainText('已拷贝到数据集：ASCERTAIN.pdf · 1 个不是 PDF，没收')
     expect(readFileSync(join(vault, '项目/study project 2/数据集/ASCERTAIN.pdf'))).toEqual(readFileSync(join(outside, 'ASCERTAIN.pdf')))
     expect(existsSync(join(outside, 'ASCERTAIN.pdf'))).toBe(true)
     expect(existsSync(join(vault, '项目/study project 2/数据集/作业.txt'))).toBe(false)
     await expect(home(page)).toContainText('ASCERTAIN')
-    await toast(page).getByRole('button', { name: '撤回' }).click()
+    await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => existsSync(join(vault, '项目/study project 2/数据集/ASCERTAIN.pdf'))).toBe(false)
     await dropFiles(page, [join(outside, 'ASCERTAIN.pdf')], '[data-testid="folder-home"] .fh-title')
     await expect.poll(() => existsSync(join(vault, '项目/study project 2/数据集/ASCERTAIN.pdf'))).toBe(true)
@@ -138,7 +138,7 @@ test('PDF 拖进文件夹首页：课程的课件进度卡、挪进项目的那�
     await expect.poll(() => existsSync(join(vault, '项目/study project 2/数据集/WESAD.pdf'))).toBe(true)
     expect(existsSync(join(vault, '项目/study project 2/数据集/WESAD 笔记.md'))).toBe(true)
     expect(existsSync(join(vault, '收件箱/WESAD.pdf'))).toBe(false)
-    await expect(toast(page)).toContainText('「WESAD.pdf」和它的笔记挪到了「项目/study project 2/数据集」')
+    await expect(toast(page)).toContainText('已将「WESAD.pdf」及其笔记移到「项目/study project 2/数据集」')
 
     // 6) 文件树里的 PDF 直接拖到开着的新文件夹首页上：也挪进去
     await expect(home(page)).toHaveAttribute('data-folder', '项目/study project 2/数据集')
@@ -147,14 +147,14 @@ test('PDF 拖进文件夹首页：课程的课件进度卡、挪进项目的那�
     expect(existsSync(join(vault, '收件箱/K-EmoCon.pdf'))).toBe(false)
     await expect(home(page)).toContainText('K-EmoCon')
     // 挪完那句说完再拖下一个（挪文件那一步说话晚，会盖掉下一句）
-    await expect(toast(page)).toContainText('「K-EmoCon.pdf」挪到了「项目/study project 2/数据集」')
+    await expect(toast(page)).toContainText('已将「K-EmoCon.pdf」移到「项目/study project 2/数据集」')
 
     // 7) 访达拖 PDF 松在文件树的文件夹那一行上：拷进那个文件夹
     await expand(page, '项目/study project 2')
     await dropFiles(page, [join(outside, 'Lecture06.pdf')], '[role="tree"] [data-path="项目/study project 2/论文"]', false)
     await expect(treeRow(page, '论文')).toHaveClass(/\bdrop\b/)
     await dropFiles(page, [join(outside, 'Lecture06.pdf')], '[role="tree"] [data-path="项目/study project 2/论文"]')
-    await expect(toast(page)).toContainText('拷进了论文：Lecture06.pdf')
+    await expect(toast(page)).toContainText('已拷贝到论文：Lecture06.pdf')
     expect(existsSync(join(vault, '项目/study project 2/论文/Lecture06.pdf'))).toBe(true)
     expect(existsSync(join(outside, 'Lecture06.pdf'))).toBe(true)
     await shotWindow(run, 'inbox-cpu-home-dropped')

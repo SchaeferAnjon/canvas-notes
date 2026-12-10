@@ -103,10 +103,11 @@ async function boxPara(page: Page, id: string) {
   await page.mouse.move(w.x + r.x + r.width + 4, w.y + r.y + r.height + 4, { steps: 5 })
   await page.mouse.up()
   await page.keyboard.up('Meta')
-  await expect.poll(() => guest(page, `document.getElementById('cn-box-host')?.shadowRoot?.querySelector('.cap')?.style.display`)).toBe('flex')
+  // 工具栏在界面这边画（web/WebBoxBar.tsx，task-4y6p0）
+  await expect(page.getByTestId('web-box-bar')).toBeVisible()
 }
 
-async function onPara(page: Page, id: string, label: '引用' | '讲解一下' | typeof OWN) {
+async function onPara(page: Page, id: string, label: '引用' | '讲解' | typeof OWN) {
   await selectPara(page, id)
   await clickBar(page, label)
 }
@@ -201,9 +202,9 @@ test('网页上点引用进右栏正开着的那段对话；「留在这个对�
     await q.press('Enter')
     await expect(chat(page).locator('.um')).toHaveCount(3)
     await expect(chat(page).getByTestId('ai-msg').last().locator('.txt')).toHaveText('这是测试回答（Claude Code，材料 2 块）。', { timeout: 15_000 })
-    await onPara(page, 'p2', '讲解一下')
+    await onPara(page, 'p2', '讲解')
     await expect(chat(page).locator('.um')).toHaveCount(4)
-    await expect(chat(page).locator('.um').last()).toContainText('给我讲解一下')
+    await expect(chat(page).locator('.um').last()).toContainText('给我讲解')
     await expect(chat(page).locator('.um').last()).toContainText('6.1.2 多层感知机的限制')
     await expect(chat(page).getByTestId('ai-msg').last().locator('.txt')).toHaveText('这是测试回答（Claude Code，材料 1 块）。', { timeout: 15_000 })
     await expect(chat(page).getByTestId('ai-away')).toHaveCount(0)
@@ -219,8 +220,7 @@ test('网页上点引用进右栏正开着的那段对话；「留在这个对�
     // 按住 ⌘ 框一块点「引用」：这块截图成为这段输入框顶上的一块图，来源是那段的小标题；右栏不被拽回网页自己那段
     await boxPara(page, 'p2')
     await expect(reading(page)).toBeHidden()
-    const boxQuote = await point(page, `document.getElementById('cn-box-host').shadowRoot.querySelector('[data-k="quote"]')`)
-    await page.mouse.click(boxQuote.x, boxQuote.y)
+    await page.getByTestId('web-box-bar').getByRole('button', { name: /^引用/ }).click()
     const img = chat(page).getByTestId('ai-mat')
     await expect(img).toHaveCount(1)
     await expect(img.first()).toHaveClass(/\bimg\b/)

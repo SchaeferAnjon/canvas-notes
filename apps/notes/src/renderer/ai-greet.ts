@@ -79,10 +79,10 @@ export function quickCmds(tab: Tab | null, o: { web: boolean; board: boolean; in
 export const MULTI: readonly { text: string; icon: CodiconName; ask: string }[] = [
   { text: '总结这几篇', icon: 'notebook', ask: '总结选中的这几篇' },
   { text: '合成一篇', icon: 'new-file', ask: '把选中的这几篇合成一篇新笔记' },
-  { text: '找出重复的', icon: 'files', ask: '找出选中的这几篇里重复的内容' },
+  { text: '查找重复', icon: 'files', ask: '查找选中的这几篇中重复的内容' },
   { text: '归到该去的分类', icon: 'folder-opened', ask: '把选中的这几篇归到该去的分类' },
   { text: '列成表', icon: 'table', ask: '把选中的这几篇列成一张表' },
 ]
 
 /** 选了好几个时问候下面那一句 */
-export const pickAsk = (n: number) => `要对选中的${n}个做点什么？`
+export const pickAsk = (n: number) => `要对选中的 ${n} 个做点什么？`

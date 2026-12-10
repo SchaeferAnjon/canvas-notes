@@ -112,7 +112,7 @@ describe('跳转、超时、大小、出错', () => {
   it('连不上：给人看的原因', async () => {
     const http = new Http({ hostGapMs: 0, timeoutMs: 2000 })
     // 端口 1 上没有服务
-    await expect(http.get('http://127.0.0.1:1/x')).rejects.toThrow(/拒绝连接|连不上/)
+    await expect(http.get('http://127.0.0.1:1/x')).rejects.toThrow(/拒绝连接|无法连接/)
   })
 })
 

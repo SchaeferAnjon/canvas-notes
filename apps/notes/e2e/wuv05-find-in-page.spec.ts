@@ -78,7 +78,7 @@ test.beforeAll(async () => {
 })
 test.afterAll(() => server.close())
 
-test('文档：⇧⌘F 出找的条（注释里的不算），↵ / ⇧↵ 走，替换一处、全部替换（⌘Z 一下撤回）；esc 关掉光标回正文；⌘F 照旧是全库搜索', async () => {
+test('文档：⇧⌘F 出找的条（注释里的不算），↵ / ⇧↵ 走，替换一处、全部替换（⌘Z 一下撤销）；esc 关掉光标回正文；⌘F 照旧是全库搜索', async () => {
   const run = await launch(FILES)
   const { page } = run
   try {
@@ -86,7 +86,7 @@ test('文档：⇧⌘F 出找的条（注释里的不算），↵ / ⇧↵ 走�
     await pane(page).locator('.cm-content').click()
     await page.keyboard.press('Meta+Shift+F')
     await expect(bar(page)).toBeVisible()
-    await expect(bar(page).getByRole('textbox', { name: '在这一篇里找' })).toBeFocused()
+    await expect(bar(page).getByRole('textbox', { name: '在此笔记中查找' })).toBeFocused()
     await page.keyboard.type('矩阵')
     // 正文里 3 处（HTML 注释里那一处不算）
     await expect(count(page)).toHaveText('1/3')
@@ -118,7 +118,7 @@ test('文档：⇧⌘F 出找的条（注释里的不算），↵ / ⇧↵ 走�
     // 菜单栏「编辑 › 在这一页里找」：写着 ⇧⌘F，点了一样
     const item = await run.app.evaluate(({ Menu }) => {
       const edit = Menu.getApplicationMenu()!.items.find((i) => i.label === '编辑')!
-      const it = edit.submenu!.items.find((i) => i.label === '在这一页里找')!
+      const it = edit.submenu!.items.find((i) => i.label === '查找')!
       return { accel: it.accelerator, labels: edit.submenu!.items.map((i) => i.label || i.role) }
     })
     expect(item.accel).toBe('Shift+Command+F')
@@ -126,7 +126,7 @@ test('文档：⇧⌘F 出找的条（注释里的不算），↵ / ⇧↵ 走�
     await pane(page).locator('.cm-content').click()
     await run.app.evaluate(({ Menu, BrowserWindow }) => {
       const edit = Menu.getApplicationMenu()!.items.find((i) => i.label === '编辑')!
-      edit.submenu!.items.find((i) => i.label === '在这一页里找')!.click(undefined, BrowserWindow.getAllWindows()[0], undefined)
+      edit.submenu!.items.find((i) => i.label === '查找')!.click(undefined, BrowserWindow.getAllWindows()[0], undefined)
     })
     await expect(bar(page)).toBeVisible()
   } finally {
@@ -166,8 +166,8 @@ test('白板：⇧⌘F 找卡片里的字，跳到那张卡、闪一下；⇧⌘
     const dlg = page.getByRole('dialog', { name: '设置' })
     await dlg.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '快捷键', exact: true }).click()
     const row = dlg.locator('[data-row="k-cmd-find-in-page"]')
-    await expect(row).toContainText('在这一页里找')
-    await row.getByRole('button', { name: '改 在这一页里找 的快捷键' }).click()
+    await expect(row).toContainText('在此页中查找')
+    await row.getByRole('button', { name: '改 在此页中查找 的快捷键' }).click()
     await page.keyboard.press('Alt+Shift+Meta+KeyF')
     await expect(row.locator('.sa-keyb')).toHaveText('⌥⇧⌘F')
     // 第一下 esc 退出按键框，第二下关设置

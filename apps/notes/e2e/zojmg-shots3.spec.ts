@@ -38,7 +38,7 @@ const MARKS: Record<string, string> = {
   chat: '[role=complementary][aria-label="AI 对话"], [role=complementary][aria-label="AI chat"]',
   input: '[data-testid="ai-input"]',
   omni: '[data-testid="ai-omni"]',
-  sees: '.sees',
+  sees: '.seen',
   head: '.aih',
   slash: '[data-testid="slash-menu"]',
   savecmd: '.scmd',
@@ -179,7 +179,7 @@ async function walk(lang: Lang) {
     const first = page.getByTestId('slash-menu').locator('.it[data-sl]').first()
     await first.hover()
     await first.locator('.more').click()
-    await page.getByRole('menuitem', { name: L(lang, '复制一份再改…', 'Copy and edit…') }).click()
+    await page.getByRole('menuitem', { name: L(lang, '复制后编辑…', 'Copy and edit…') }).click()
     await expect(page.locator('.scmd')).toBeVisible()
     await shot(page, 'save-cmd', lang)
     await page.keyboard.press('Escape')
@@ -191,24 +191,24 @@ async function walk(lang: Lang) {
     await ta.press('Enter')
     const msg = chat.getByTestId('ai-msg').last()
     await expect(msg).toContainText('Softmax turns', { timeout: 60_000 })
-    await expect(chat.getByRole('button', { name: L(lang, '停下', 'Stop') })).toHaveCount(0, { timeout: 60_000 })
+    await expect(chat.getByRole('button', { name: L(lang, '停止', 'Stop') })).toHaveCount(0, { timeout: 60_000 })
     // 回答下面那一排（task-83vl3，合进 dev 后补的英文）
     await expect(msg.getByTestId('ai-ans-acts').getByRole('button')).toHaveText([L(lang, '拷贝', 'Copy'), L(lang, '插进文档', 'Insert into doc'), ''])
     await shot(page, 'ai-answer', lang)
 
     // 5 回答里选一句：小框「问这句」
     await selectText(page, msg.locator('.txt'), 'Each word', 'the most.')
-    const askbox = page.getByRole('dialog', { name: L(lang, '选中的这句', 'Selected sentence') })
+    const askbox = page.getByRole('dialog', { name: L(lang, '选中内容', 'Selected sentence') })
     await expect(askbox).toBeVisible()
     await shot(page, 'askbox', lang)
 
     // 6 问这句（空着回车开旁支自己打），旁支里再空着回车问默认那一句：就地展开的旁支（假 AI 答完）
-    await askbox.getByRole('textbox', { name: L(lang, '问这句', 'Ask about this') }).press('Enter')
+    await askbox.getByRole('textbox', { name: L(lang, '询问 AI', 'Ask about this') }).press('Enter')
     const side = chat.getByRole('region', { name: L(lang, '旁支', 'Side thread') })
     await expect(side).toBeVisible()
     // 空着回车：问的是旁支默认那一句
     await side.getByRole('textbox', { name: L(lang, '问 AI', 'Ask AI') }).press('Enter')
-    await expect(side.getByTestId('side-msg').last()).not.toContainText(L(lang, '在答…', 'Answering…'), { timeout: 60_000 })
+    await expect(side.getByTestId('side-msg').last()).not.toContainText(L(lang, '回答中…', 'Answering…'), { timeout: 60_000 })
     // 答完才拍：回答下面出「放进主对话」那一排（第一次拍的中文图停在还在答的时候，和英文图对不上）
     await expect(side.getByRole('group', { name: L(lang, '这条回答', 'This answer') })).toBeVisible({ timeout: 60_000 })
     await shot(page, 'side', lang)

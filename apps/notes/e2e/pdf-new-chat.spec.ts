@@ -27,7 +27,7 @@ async function openPdf(page: Page) {
   await expect(tabOn(page)).toHaveText('第3讲.pdf')
   await expect(pdfPage(page, 1).locator('canvas[data-ready="1"]')).toBeAttached({ timeout: 15_000 })
   await page.keyboard.press('Meta+j')
-  await expect(ai(page).getByTestId('reading-sees')).toContainText('读过全文5页')
+  await expect(ai(page).getByTestId('reading-sees')).toContainText('全文 · 5 页')
 }
 
 async function ask(page: Page, text: string, n: number) {
@@ -67,9 +67,9 @@ test('读 PDF 答完点「+」：一段空的新对话；以前那段在对话�
     await ai(page).getByTestId('ai-conv').click()
     await expect(menu(page).getByRole('menuitemradio').first()).toContainText('新对话')
     await expect(older(page)).toHaveCount(1)
-    await expect(older(page).locator('.r')).toHaveText(/^今天 \d\d:\d\d · 1问$/)
+    await expect(older(page).locator('.r')).toHaveText(/^今天 \d\d:\d\d · 1 问$/)
     await expect(older(page).first()).toContainText('第一段：这一页讲什么')
-    await expect(older(page).first()).toHaveAttribute('title', /1问$/)
+    await expect(older(page).first()).toHaveAttribute('title', /1 问$/)
     mkdirSync(SHOTS, { recursive: true })
     await ai(page).screenshot({ path: join(SHOTS, '1-点加号后-对话菜单.png') })
     await page.keyboard.press('Escape')
@@ -95,7 +95,7 @@ test('读 PDF 答完点「+」：一段空的新对话；以前那段在对话�
     await expect(list(page)).not.toContainText('第二段')
     await expect(msgs(page).first().getByTestId('ai-noted')).toHaveAttribute('data-state', 'done')
     await ai(page).getByTestId('ai-conv').click()
-    await expect(menu(page).getByRole('menuitemradio').first()).toContainText('1问')
+    await expect(menu(page).getByRole('menuitemradio').first()).toContainText('1 问')
     await expect(older(page)).toHaveCount(1)
     await expect(older(page).first()).toContainText('第二段：再讲一遍')
     await page.keyboard.press('Escape')

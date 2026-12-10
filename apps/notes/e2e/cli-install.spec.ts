@@ -57,7 +57,7 @@ function home(bins: Record<string, string>, states: Record<string, object> = {})
 
 const chat = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
 const dialog = (page: Page) => page.getByRole('dialog', { name: '设置' })
-const cli = (page: Page, id: string) => dialog(page).getByRole('group', { name: '各家命令行' }).locator(`[data-row="cli${id.charAt(0).toUpperCase()}${id.slice(1)}"]`)
+const cli = (page: Page, id: string) => dialog(page).getByRole('group', { name: '命令行工具' }).locator(`[data-row="cli${id.charAt(0).toUpperCase()}${id.slice(1)}"]`)
 const claudeInfo = (page: Page) => page.evaluate(async () => (await window.cn.aiEngines()).engines.find((e) => e.id === 'claude')!)
 
 async function ask(page: Page, q: string) {
@@ -74,7 +74,7 @@ async function openAiSettings(page: Page) {
   await expect(dialog(page).getByTestId('ai-default')).toBeVisible()
 }
 
-test('A7：claude 装坏了、又没有别的 AI：右栏上手卡说运行不了，「修复Claude Code」照官方装法重装，问话接着发、有回答', async () => {
+test('A7：claude 装坏了、又没有别的 AI：右栏上手卡说不可用，「修复Claude Code」照官方装法重装，问话接着发、有回答', async () => {
   const f = home({ claude: BROKEN }, { claude: { loggedIn: true } })
   const run = await launch(files, f.env)
   const { page } = run
@@ -83,10 +83,10 @@ test('A7：claude 装坏了、又没有别的 AI：右栏上手卡说运行不�
     await ask(page, '讲讲这一段')
     const card = chat(page).getByTestId('ai-setup')
     await expect(card).toBeVisible({ timeout: 15_000 })
-    await expect(card.getByTestId('setup-lead')).toHaveText('这台Mac上的Claude Code运行不了，也没找到Codex、Gemini或OpenCode。修好它，或者选别的一种接上。')
+    await expect(card.getByTestId('setup-lead')).toHaveText('本机的 Claude Code 无法运行，且未找到 Codex、Gemini 或 OpenCode。修复后重试，或选择其他方式连接。')
     // 没有去问坏掉的 claude（不再是「中途退出了」）
     await expect(chat(page).getByTestId('ai-error')).toHaveCount(0)
-    await expect(card.getByTestId('setup-cc')).toContainText('修复Claude Code')
+    await expect(card.getByTestId('setup-cc')).toContainText('修复 Claude Code')
     await card.getByTestId('setup-cc').click()
     f.fixes('claude')
     await card.getByTestId('setup-cc-install').click()
@@ -102,7 +102,7 @@ test('A7：claude 装坏了、又没有别的 AI：右栏上手卡说运行不�
   }
 })
 
-test('A7：claude 用着用着坏了：那一问的回答处是「装了但运行不了」引导卡（不是「中途退出了」），点「修复」修好接着发', async () => {
+test('A7：claude 用着用着坏了：那一问的回答处是「装了但不可用」引导卡（不是「中途退出了」），点「修复」修好接着发', async () => {
   test.setTimeout(120_000)
   const f = home({ claude: 'fake' }, { claude: { loggedIn: true } })
   const run = await launch(files, f.env)
@@ -123,7 +123,7 @@ test('A7：claude 用着用着坏了：那一问的回答处是「装了但运�
     const card = chat(page).getByTestId('ai-login')
     await expect(card).toBeVisible({ timeout: 15_000 })
     await expect(card).toHaveAttribute('data-mode', 'repair')
-    await expect(card.locator('h3')).toHaveText('Claude Code装了但运行不了')
+    await expect(card.locator('h3')).toHaveText('Claude Code 已安装但无法运行')
     await expect(chat(page)).not.toContainText('中途退出了')
     // 软件随后也认出它运行不了（没有能用的 AI 了）：不再在下面叠一张三选一卡
     await expect.poll(async () => (await claudeInfo(page)).broken ?? '', { timeout: 15_000 }).toContain('退出码 134')
@@ -159,7 +159,7 @@ test('A7：claude -p 什么都没吐就退出、auth status 说没登录：认�
   }
 })
 
-test('A6：设置 › AI 各家命令行：没装的「安装」、运行不了的「修复」，照官方命令装在家目录；装的时候写进度；没装上一句人话 +「看原话」', async () => {
+test('A6：设置 › AI 命令行工具：没装的「安装」、不可用的「修复」，照官方命令装在家目录；装的时候写进度；没装上一句人话 +「看原话」', async () => {
   test.setTimeout(150_000)
   // claude、opencode、gemini 没装；codex 装坏了；临时家目录里没有 npm、brew
   const f = home({ codex: BROKEN })
@@ -168,13 +168,13 @@ test('A6：设置 › AI 各家命令行：没装的「安装」、运行不了�
   const { page } = run
   try {
     await openAiSettings(page)
-    await expect(cli(page, 'codex')).toContainText('找到了，运行不了', { timeout: 15_000 })
+    await expect(cli(page, 'codex')).toContainText('已找到，无法运行', { timeout: 15_000 })
     // 按钮：没装的「安装」、运行不了的「修复」；不再有「怎么装」
     await expect(cli(page, 'claude').getByRole('button')).toHaveText(['安装'])
     await expect(cli(page, 'codex').getByRole('button')).toHaveText(['修复'])
     await expect(cli(page, 'gemini').getByRole('button')).toHaveText(['安装'])
     await expect(cli(page, 'opencode').getByRole('button')).toHaveText(['安装'])
-    await expect(dialog(page).getByRole('button', { name: '怎么装' })).toHaveCount(0)
+    await expect(dialog(page).getByRole('button', { name: '安装方法' })).toHaveCount(0)
 
     // 安装 Claude Code：记录器慢一点，看得到进度那一行
     f.fixes('claude')
@@ -187,20 +187,20 @@ test('A6：设置 › AI 各家命令行：没装的「安装」、运行不了�
     // 装好以后重新找一遍、读版本、自查（四家一起，机器忙时要一会儿）
     await expect(cli(page, 'claude').getByTestId('cli-desc-claude')).toContainText('2.1.330', { timeout: 45_000 })
     await expect(cli(page, 'claude').getByRole('button')).toHaveText(['检查更新'])
-    await expect(page.getByText('Claude Code装好了')).toBeVisible()
+    await expect(page.getByText('已安装Claude Code')).toBeVisible()
 
     // 修复 Codex：照官方安装脚本重装，修好了写版本
     f.fixes('codex')
     await cli(page, 'codex').getByTestId('cli-repair-codex').click()
     await expect(cli(page, 'codex').getByTestId('cli-desc-codex')).toContainText('0.163.0', { timeout: 45_000 })
-    await expect(page.getByText('Codex修好了')).toBeVisible()
+    await expect(page.getByText('已修复Codex')).toBeVisible()
 
     // OpenCode 装不上（连不上下载的地方）：一句人话 +「看原话」展开输出、能拷贝
     f.fails('opencode', 'curl: (6) Could not resolve host: opencode.ai')
     await cli(page, 'opencode').getByTestId('cli-install-opencode').click()
-    await expect(cli(page, 'opencode').getByTestId('cli-desc-opencode')).toContainText('没装上：连不上下载的地方，看看网络再试一次', { timeout: 15_000 })
+    await expect(cli(page, 'opencode').getByTestId('cli-desc-opencode')).toContainText('安装失败：无法连接下载服务器，检查网络后重试', { timeout: 15_000 })
     await expect(cli(page, 'opencode').getByRole('button', { name: '安装' })).toBeEnabled()
-    await expect(cli(page, 'opencode').getByTestId('cli-log-opencode')).toHaveText('看原话')
+    await expect(cli(page, 'opencode').getByTestId('cli-log-opencode')).toHaveText('查看原始输出')
     await cli(page, 'opencode').getByTestId('cli-log-opencode').click()
     await expect(cli(page, 'opencode').getByTestId('cli-log-opencode')).toHaveText('收起原话')
     await expect(cli(page, 'opencode').locator('.aipk-cli-log')).toContainText('curl: (6) Could not resolve host: opencode.ai')
@@ -208,7 +208,7 @@ test('A6：设置 › AI 各家命令行：没装的「安装」、运行不了�
 
     // Gemini CLI：家里没有 npm、brew，说先装 Node.js（不跑任何命令）
     await cli(page, 'gemini').getByTestId('cli-install-gemini').click()
-    await expect(cli(page, 'gemini').getByTestId('cli-desc-gemini')).toContainText('没装上：Gemini CLI要先有Node.js：到 nodejs.org 装好Node.js，再点「安装」', { timeout: 15_000 })
+    await expect(cli(page, 'gemini').getByTestId('cli-desc-gemini')).toContainText('安装失败：Gemini CLI 需要 Node.js：在 nodejs.org 安装后点「安装」', { timeout: 15_000 })
 
     // 记录器收到的：每家官方的命令，都不带 sudo
     expect(f.calls()).toEqual([
@@ -230,7 +230,7 @@ test('A6：Gemini CLI 家里有 npm：装到 ~/.local（npm install -g --prefix 
     await openAiSettings(page)
     await cli(page, 'gemini').getByTestId('cli-install-gemini').click()
     // 记录器没把 gemini 装上：装完还是没找到
-    await expect(cli(page, 'gemini').getByTestId('cli-desc-gemini')).toContainText('没装上：装完还是没找到gemini', { timeout: 15_000 })
+    await expect(cli(page, 'gemini').getByTestId('cli-desc-gemini')).toContainText('安装失败：安装后仍未找到 gemini', { timeout: 15_000 })
     expect(f.calls()).toEqual([['gemini', 'install', 'npm install -g --prefix ~/.local @google/gemini-cli@latest']])
   } finally {
     await run.close()
@@ -256,7 +256,7 @@ test('A6：有新版时按钮是「更新」，点了跑它官方的更新，跑
     const btn = cli(page, 'codex').getByRole('button', { name: '更新到 0.164.0' })
     await expect(btn).toHaveText('更新')
     await btn.click()
-    await expect(page.getByText('Codex更新好了：0.163.0 → 0.164.0')).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByText('已更新Codex：0.163.0 → 0.164.0')).toBeVisible({ timeout: 20_000 })
     await expect(cli(page, 'codex')).toContainText('0.164.0')
   } finally {
     await run.close()
@@ -267,7 +267,7 @@ test('A6：有新版时按钮是「更新」，点了跑它官方的更新，跑
 
 // ---------------------------------------------------------------- 交付对照图（CN_SHOTS=<目录>，CN_SHOT_STAGE=before|after）
 for (const skin of ['mint', 'graphite']) {
-  test(`对照图：${skin} 的各家命令行（安装 / 修复 / 正在装 / 没装上 + 看原话）和右栏「装了但运行不了」卡（CN_SHOTS）`, async () => {
+  test(`对照图：${skin} 的命令行工具（安装 / 修复 / 正在装 / 没装上 + 看原话）和右栏「装了但不可用」卡（CN_SHOTS）`, async () => {
     const dir = process.env.CN_SHOTS
     test.skip(!dir, '只在截交付图时跑（CN_SHOTS=目录）')
     const stage = process.env.CN_SHOT_STAGE ?? 'after'
@@ -282,8 +282,8 @@ for (const skin of ['mint', 'graphite']) {
     try {
       await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1280, 820))
       await openAiSettings(page)
-      const group = dialog(page).getByRole('group', { name: '各家命令行' })
-      await expect(cli(page, 'codex')).toContainText('找到了，运行不了', { timeout: 15_000 })
+      const group = dialog(page).getByRole('group', { name: '命令行工具' })
+      await expect(cli(page, 'codex')).toContainText('已找到，无法运行', { timeout: 15_000 })
       await page.mouse.move(0, 0)
       await page.waitForTimeout(400)
       await group.screenshot({ path: join(dir!, `${stage}-cli-${skin}.png`) })

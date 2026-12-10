@@ -47,7 +47,7 @@ export function TrashDialog(props: { ask: TrashAsk }) {
     }
   }, [ask])
   const n = ask.own.length - (shared ?? 0)
-  const title = ask.paths.length === 1 ? t('把《{name}》移到废纸篓？', { name: titleOf(ask.paths[0]!) }) : t('把选中的{n}个移到废纸篓？', { n: ask.paths.length })
+  const title = ask.paths.length === 1 ? t('将《{name}》移到废纸篓？', { name: titleOf(ask.paths[0]!) }) : t('将选中的 {n} 项移到废纸篓？', { n: ask.paths.length })
   const answer = (v: boolean | null) => {
     if (v !== null) {
       try {
@@ -69,14 +69,14 @@ export function TrashDialog(props: { ask: TrashAsk }) {
         }}
       >
         <h3>{title}</h3>
-        <p className="sub">{t('在废纸篓里能找回，Git里也留着这一版。')}</p>
+        <p className="sub">{t('可在废纸篓中恢复，Git 历史中也保留此版本。')}</p>
         {ask.own.length > 0 && (
           <>
             <label className={'trash-imgs' + (n > 0 ? '' : ' none')}>
               <input type="checkbox" aria-label={t('连同图一起移到废纸篓')} checked={on && n > 0} disabled={n <= 0} onChange={(e) => setOn(e.target.checked)} />
               <span className="tx">
-                <span className="t1">{n > 0 ? t('连同{n}张图一起移到废纸篓', { n }) : ask.paths.length === 1 ? t('这篇的图别的笔记都在用，一张不删') : t('这些的图别的笔记都在用，一张不删')}</span>
-                <span className="t2">{ask.dirs.length > 1 ? t('{dir}/ 等{n}处', { dir: ask.dirs[0], n: ask.dirs.length }) : `${ask.dirs[0]}/`}</span>
+                <span className="t1">{n > 0 ? t('连同 {n} 张图一起移到废纸篓', { n }) : ask.paths.length === 1 ? t('此笔记的图片均被其他笔记引用，不会删除') : t('这些笔记的图片均被其他笔记引用，不会删除')}</span>
+                <span className="t2">{ask.dirs.length > 1 ? t('{dir}/ 等 {n} 处', { dir: ask.dirs[0], n: ask.dirs.length }) : `${ask.dirs[0]}/`}</span>
               </span>
               <span className="trash-thumbs">
                 {ask.own.slice(0, 3).map((i) => (
@@ -88,8 +88,8 @@ export function TrashDialog(props: { ask: TrashAsk }) {
               {shared === null
                 ? t('正在查别的笔记有没有也在用这些图…勾不勾下次照这次。')
                 : shared > 0
-                  ? t('别的笔记也在用的{n}张不会一起删。勾不勾下次照这次。', { n: shared })
-                  : t('别的笔记也在用的图不会一起删。勾不勾下次照这次。')}
+                  ? t('其他笔记引用的 {n} 张图片不会删除。下次默认使用本次的选择。', { n: shared })
+                  : t('其他笔记引用的图片不会删除。下次默认使用本次的选择。')}
             </p>
           </>
         )}

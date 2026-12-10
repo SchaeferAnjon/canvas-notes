@@ -206,7 +206,7 @@ export function stopAskCard() {
   set(null)
   videoHost()?.cmd(c.wcId, 'boxDone')
   clearBox()
-  centerNow()?.notice('停下了，这一问没记')
+  centerNow()?.notice('已停止，这一问未记录')
 }
 
 /** 选的模型、effort（问框底下那两颗；看图问只有 Claude Code） */

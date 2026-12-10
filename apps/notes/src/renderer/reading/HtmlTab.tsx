@@ -2,7 +2,8 @@
  * 中间栏打开库里的 HTML（做好的可视化、Claude Code 生成的网页，spec 1.11）：放在没有来源的沙箱 iframe 里跑，能拖能点，不联网、碰不到别的文件。
  * 工具栏：标题 + 「可视化 · 课程/线性代数 · 第 3 讲」+ 右端「在隔离环境里运行 · 不联网」、「框一块问」、「问这一屏」（⌘↵）。
  * 框一块问和 PDF 一样（spec 1.3）：点「框一块问」或按住 ⌘（焦点在软件里时）拖一个框，框下面黑色工具条，右栏 AI 输入框里放好截图。
- * 工具条和 PDF、网页上的一个样（task-6cxtc）：讲解一下 ↵ · 翻译 + 讲一讲 · 引用 ⌘↵ ｜ ⋯（拷贝这块、翻译设置…）· ×。
+ * 工具条和 PDF、网页上的一个样（task-6cxtc）：讲解一下 ↵ · 翻译 · 引用 ⌘↵ ｜ ⋯（拷贝这块、翻译设置…）· ×。
+ * 翻译（task-7g4l8）：框下面弹译文小卡，不进右栏 AI 对话；HTML 在沙箱里，框的只是一张图、取不到字，卡上直接说，「问 AI」照旧带着这块图问。
  * 截图是窗口上画出来的那一块（主进程 capturePage），沙箱里的页面不用开口子。
  * dream：梦游分支上还没收下的那份（报告里「预览可视化」），只看不问。
  */
@@ -20,6 +21,8 @@ import { capStyle, useCapPlace } from './cap-place'
 import type { Material } from '../../shared/materials'
 import './reading.css'
 import { CapButtons, ownKeyHit } from '../sel-bar/CapBar'
+import { openTrCard } from '../tr-card'
+import { trAskText } from '../../shared/tr-card'
 import { useBar } from '../sel-bar/store'
 import { cmdById, cmdOut, cmdText, openBarSettings } from '../sel-bar/run'
 import { comboOf } from '../../shared/cmd-keys'
@@ -55,6 +58,8 @@ export function HtmlTab(props: { path: string; active: boolean; onAsk(): void; o
   const [boxed, setBoxed] = useState<Box | null>(null)
   /** 工具条上「⋯」开着 */
   const [capMore, setCapMore] = useState(false)
+  /** 框着的这块弹着译文小卡（工具栏收起） */
+  const [trOn, setTrOn] = useState(false)
   const body = useRef<HTMLDivElement>(null)
   const capRef = useRef<HTMLDivElement>(null)
   const r = R.useReading(path)!
@@ -190,11 +195,37 @@ export function HtmlTab(props: { path: string; active: boolean; onAsk(): void; o
     }
   }
 
-  async function capAsk(kind: 'explain' | 'translate') {
+  async function capAsk(text: string) {
     props.onAsk()
     const p = R.get(path).pending
     if (!p) return
-    await R.send(path, kind === 'explain' ? '给我讲解一下' : '先把这块翻译成中文，再讲一讲')
+    await R.send(path, text)
+  }
+
+  /** 翻译：框下面弹译文小卡（框留着、工具栏收起）；框的是沙箱里的一张图，取不到字，卡上直接说；关了卡（没问 AI）框一起取消 */
+  function capTranslate() {
+    const b = boxed
+    if (!b) return
+    setCapMore(false)
+    setTrOn(true)
+    const at = () => {
+      const r = body.current?.getBoundingClientRect()
+      return r ? { left: r.left + Math.min(b.x0, b.x1), top: r.top + Math.min(b.y0, b.y1), right: r.left + Math.max(b.x0, b.x1), bottom: r.top + Math.max(b.y0, b.y1) } : null
+    }
+    openTrCard({
+      text: '',
+      error: tNow('框选区域内没有可选的文字'),
+      anchor: at,
+      bounds: () => {
+        const r = body.current!.getBoundingClientRect()
+        return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
+      },
+      ask: (tr) => void capAsk(trAskText(tr)),
+      onClose: (asked) => {
+        setTrOn(false)
+        if (!asked) cancel()
+      },
+    })
   }
 
   /** 选中小条上自己加的那颗（task-26nz7）：框的那块照它的提示词问；只在 AI 栏答的不记笔记 */
@@ -224,7 +255,7 @@ export function HtmlTab(props: { path: string; active: boolean; onAsk(): void; o
     if (!png) return props.onNotice('这块还没截好，再框一次')
     try {
       await window.cnMenu.copyImage(png)
-      props.onNotice('这块图拷贝好了')
+      props.onNotice('已拷贝这块图')
     } catch (err) {
       props.onNotice(errText(err))
     }
@@ -261,7 +292,7 @@ export function HtmlTab(props: { path: string; active: boolean; onAsk(): void; o
     <section className="pane htmlpane" hidden={!props.active} data-path={path}>
       <TabActs active={props.active}>
         <PageNote>
-          {[meta.type ?? 'HTML', meta.lecture && `第${meta.lecture}讲`, meta.by].filter(Boolean).join(' · ')}
+          {[meta.type ?? 'HTML', meta.lecture && `第 ${meta.lecture} 讲`, meta.by].filter(Boolean).join(' · ')}
         </PageNote>
         <ActBtn icon="refresh" label="重新载入" onClick={() => setSeq((n) => n + 1)} />
         {canAsk && (
@@ -289,7 +320,7 @@ export function HtmlTab(props: { path: string; active: boolean; onAsk(): void; o
       <div className="htmlbody" ref={body}>
         {props.active && <iframe key={seq} title={meta.title ?? stem(path)} src={src(path, props.dream ? 'dream' : 'vault')} sandbox="allow-scripts" data-testid="html-frame" />}
         <div className={'htmlframe' + (layer ? ' on' : '')} data-testid="html-frame-layer" onPointerDown={layer ? onDown : undefined}>
-          {framing && !drag && <span className="hint">拖一个框问AI · esc 取消</span>}
+          {framing && !drag && <span className="hint">拖出一个框询问 AI · esc 取消</span>}
           {box && (
             <div
               className={'fr ' + (drag ? 'drawing' : 'pending')}
@@ -297,7 +328,7 @@ export function HtmlTab(props: { path: string; active: boolean; onAsk(): void; o
               style={{ left: Math.min(box.x0, box.x1), top: Math.min(box.y0, box.y1), width: Math.abs(box.x1 - box.x0), height: Math.abs(box.y1 - box.y0) }}
             />
           )}
-          {boxed && !drag && bar.enabled && (
+          {boxed && !drag && bar.enabled && !trOn && (
             <div
               ref={capRef}
               className={'cap capbar' + (capAt?.nohl ? ' nohl' : '') + (capAt?.nokbd ? ' nokbd' : '')}
@@ -314,8 +345,8 @@ export function HtmlTab(props: { path: string; active: boolean; onAsk(): void; o
                 onCancel={cancel}
                 escKey={K('escape')}
                 acts={{
-                  explain: () => void capAsk('explain'),
-                  translate: () => void capAsk('translate'),
+                  explain: () => void capAsk('给我讲解一下'),
+                  translate: () => capTranslate(),
                   quote: () => void capQuote(),
                   copy: () => void capCopy(),
                   cmd: (id) => void capCmd(id),

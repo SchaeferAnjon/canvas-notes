@@ -9,6 +9,9 @@ import { type Desk, DESK_DIR, deskFile, deskJson, deskNameOfFile, isPairUrl, nor
 import { safeName } from '../shared/file-name'
 import type { Vault } from './vault'
 import { writeQueued } from '@cn/atomic'
+import { parseReadFile, withWebReadAt } from '@cn/format'
+import * as git from '@cn/git'
+import { inReadAtTurn, ReadAtUnreadable, readReadAtFile } from './read-at-file'
 
 /** 读到哪.json 和书桌文件的写排一个队：连着记几次（滚得快、几张书桌一起改）不互相盖掉 */
 let turn: Promise<unknown> = Promise.resolve()
@@ -26,15 +29,8 @@ async function readText(p: string): Promise<string | null> {
 }
 
 export async function readPositions(vault: Vault): Promise<ReadPositions> {
-  const text = await readText(vault.abs(READ_POS_FILE))
-  if (text === null) return {}
-  try {
-    return normalizePositions(JSON.parse(text))
-  } catch (e) {
-    // 文件坏了（手改、合并冲突）：当还没记过，不挡着打开网页；下一次记的时候整份重写
-    if (e instanceof SyntaxError) return {}
-    throw e
-  }
+  // 读到哪.json 里 files 是 PDF 的（reading/highlights.ts、ParaRead 写），这里只要网页那几条；文件坏了（手改、合并冲突）当还没记过
+  return normalizePositions(parseReadFile(await readText(vault.abs(READ_POS_FILE))).web)
 }
 
 /** 记一本书读到哪：和记着的是同一处就不写（免得 Git 里多出假改动） */
@@ -46,7 +42,16 @@ export function setPosition(vault: Vault, book: string, raw: unknown): Promise<v
     const all = await readPositions(vault)
     const was = all[book]
     if (was && samePos(was, pos) && (was.book ?? '') === (pos.book ?? '') && (was.title ?? '') === (pos.title ?? '')) return
-    await writeQueued(vault.abs(READ_POS_FILE), positionsJson({ ...all, [book]: pos }), { mkdir: true })
+    // 先读整份、只换网页这一条，PDF 那一半（files）原样留着（以前整份重写，把 PDF 读到哪盖掉：规则第十一节版本 5）。
+    // 和 PDF 那边（reading/highlights.ts）排同一个队；读到半截这次不写（read-at-file.ts）
+    await inReadAtTurn(async () => {
+      const { text: prev, file } = await readReadAtFile(vault.abs(READ_POS_FILE))
+      const web = { ...file.web, [book]: JSON.parse(positionsJson({ [book]: pos }))[book] as Record<string, unknown> }
+      await writeQueued(vault.abs(READ_POS_FILE), withWebReadAt(prev, web), { mkdir: true })
+      git.unexcludeReadAt(vault.root)
+    }).catch((e) => {
+      if (!(e instanceof ReadAtUnreadable)) throw e
+    })
   })
 }
 

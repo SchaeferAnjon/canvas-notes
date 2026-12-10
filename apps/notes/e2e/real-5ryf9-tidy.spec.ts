@@ -34,13 +34,13 @@ function forgetSessions(run: Running) {
 async function low(page: Page) {
   await openAi(page)
   await chat(page).getByTestId('ai-effort').click()
-  await page.getByRole('menu', { name: '想多久（effort）' }).getByRole('menuitemradio', { name: /^Low/ }).click()
+  await page.getByRole('menu', { name: '推理强度' }).getByRole('menuitemradio', { name: /^Low/ }).click()
 }
 
 /** 收下以后：每一段原文都还在、一字不改 */
 const keeps = (text: string, parts: string[]) => parts.every((p) => text.includes(p))
 
-test('真 Claude Code：白板 AI整理三张、文档 AI整理六块；先看改前改后，收下一次提交，字一个不改，撤回回到原样', async () => {
+test('真 Claude Code：白板 AI整理三张、文档 AI整理六块；先看改前改后，收下一次提交，字一个不改，撤销回到原样', async () => {
   const run = await launch(FILES, { CN_AI_MODEL: 'sonnet' })
   const { page, vault } = run
   const bf = () => readFileSync(join(vault, BOARD_PATH), 'utf8')
@@ -60,7 +60,7 @@ test('真 Claude Code：白板 AI整理三张、文档 AI整理六块；先看�
       if (i) await page.keyboard.up('Shift')
     }
     const t0 = Date.now()
-    await page.getByTestId('db-selbar').getByRole('button', { name: 'AI整理' }).click()
+    await page.getByTestId('db-selbar').getByRole('button', { name: 'AI 整理' }).click()
     const msg = chat(page).getByTestId('ai-msg').last()
     await expect(msg.getByRole('button', { name: '收下', exact: true })).toBeVisible({ timeout: 8 * 60_000 })
     console.log(`【白板 ${((Date.now() - t0) / 1000).toFixed(0)} 秒】${(await msg.innerText()).replace(/\n+/g, ' ⏎ ')}`)
@@ -72,7 +72,7 @@ test('真 Claude Code：白板 AI整理三张、文档 AI整理六块；先看�
     expect(keeps(after, parts)).toBe(true)
     expect(after).toMatch(/> \[!ai\] AI 写的 · Claude Code/)
     expect(after).not.toContain('id=f3 ')
-    await chat(page).getByTestId('ai-msg').last().getByRole('button', { name: '撤回' }).click()
+    await chat(page).getByTestId('ai-msg').last().getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => bf()).toBe(BOARD)
 
     // 文档：从左边空白拖选六块 → AI整理
@@ -86,7 +86,7 @@ test('真 Claude Code：白板 AI整理三张、文档 AI整理六块；先看�
     await page.mouse.move(a.x - 26, z.y + 10, { steps: 10 })
     await page.mouse.up()
     const t1 = Date.now()
-    await page.getByTestId('doc-selbar').getByRole('button', { name: 'AI整理' }).click()
+    await page.getByTestId('doc-selbar').getByRole('button', { name: 'AI 整理' }).click()
     const m2 = chat(page).getByTestId('ai-msg').last()
     await expect(m2.getByRole('button', { name: '收下', exact: true })).toBeVisible({ timeout: 8 * 60_000 })
     console.log(`【文档 ${((Date.now() - t1) / 1000).toFixed(0)} 秒】${(await m2.innerText()).replace(/\n+/g, ' ⏎ ')}`)
@@ -96,7 +96,7 @@ test('真 Claude Code：白板 AI整理三张、文档 AI整理六块；先看�
     console.log(d2)
     expect(keeps(d2, ['矩阵-矩阵乘法 AB 可以看作 m 次矩阵-向量积，再把结果拼在一起。', '范数：向量有多大。L2 是各元素平方和再开方，L1 是各元素绝对值之和。', '- 范数非负', '- 三角不等式', '- 按常数缩放'])).toBe(true)
     expect(d2).toMatch(/\n### \S/)
-    await chat(page).getByTestId('ai-msg').last().getByRole('button', { name: '撤回' }).click()
+    await chat(page).getByTestId('ai-msg').last().getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => df()).toBe(DOC)
   } finally {
     await run.close({ keep: true })

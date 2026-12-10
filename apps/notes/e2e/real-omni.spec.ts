@@ -31,7 +31,7 @@ async function ask(page: Page, text: string): Promise<{ text: string; steps: str
   await box.fill(text)
   await box.press('Enter')
   const t = Date.now()
-  await expect(chat(page).getByRole('button', { name: '停下' })).toBeVisible()
+  await expect(chat(page).getByRole('button', { name: '停止' })).toBeVisible()
   await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 5 * 60_000 })
   const msg = chat(page).getByTestId('ai-msg').last()
   const r = { text: (await msg.locator('.txt').textContent().catch(() => '')) ?? '', steps: await msg.getByTestId('ai-step').allTextContents() }
@@ -43,7 +43,7 @@ async function ask(page: Page, text: string): Promise<{ text: string; steps: str
 /** 输入框底行把 effort 选成 Low（这个对话用） */
 async function lowEffort(page: Page) {
   await chat(page).getByTestId('ai-effort').click()
-  await page.getByRole('menu', { name: '想多久（effort）' }).getByRole('menuitemradio', { name: /^Low/ }).click()
+  await page.getByRole('menu', { name: '推理强度' }).getByRole('menuitemradio', { name: /^Low/ }).click()
   await expect(chat(page).getByTestId('ai-effort')).toHaveText('Low')
 }
 
@@ -86,7 +86,7 @@ test('真 Claude Code：全能模式开着、关着各走一遍', async () => {
     expect(existsSync(tmp)).toBe(false)
 
     const before = Number(git(vault, 'rev-list', '--count', 'HEAD'))
-    const a3 = await ask(page, '在库的最外层新建一篇笔记，标题「真AI测试」，正文写一句「全能模式下新建的」。')
+    const a3 = await ask(page, '在库的根目录新建一篇笔记，标题「真AI测试」，正文写一句「全能模式下新建的」。')
     expect(existsSync(join(vault, '真AI测试.md'))).toBe(true)
     expect(Number(git(vault, 'rev-list', '--count', 'HEAD'))).toBeGreaterThan(before)
     expect(git(vault, 'log', '-1', '--format=%s')).toMatch(/^AI：/)
@@ -122,8 +122,8 @@ test('真 Claude Code：全能模式开着、关着各走一遍', async () => {
     expect(a8.steps.join(' ')).toContain('在废纸篓里能找回')
     console.log(`  删掉那一轮的提交：${git(vault, 'log', '-1', '--format=%h %s')}`)
     // 撤回：那一轮的改动块上点「撤回」，笔记回来
-    await chat(page).getByTestId('ai-msg').last().getByTestId('ai-change').getByRole('button', { name: '撤回' }).click()
-    await expect(chat(page).getByTestId('ai-msg').last().getByTestId('ai-change')).toContainText('已撤回')
+    await chat(page).getByTestId('ai-msg').last().getByTestId('ai-change').getByRole('button', { name: '撤销' }).click()
+    await expect(chat(page).getByTestId('ai-msg').last().getByTestId('ai-change')).toContainText('已撤销')
     expect(readFileSync(join(vault, '课程/冰岛自驾行程.md'), 'utf8')).toContain('第一天到雷克雅未克')
     console.log(`\n一共问了 ${asks} 次；提交：\n${git(vault, 'log', '--format=  %h %s')}`)
   } finally {
@@ -144,7 +144,7 @@ test('真 Claude Code：读 PDF 的 AI 在全能模式下也能动手（照 CN-8
     await expect(page.locator('.pdfpane:not([hidden]) .pdfpage[data-page="1"] canvas[data-ready="1"]')).toBeAttached({ timeout: 15_000 })
     await openAi(page)
     await reading.getByTestId('ai-effort').click()
-    await page.getByRole('menu', { name: '想多久（effort）' }).getByRole('menuitemradio', { name: /^Low/ }).click()
+    await page.getByRole('menu', { name: '推理强度' }).getByRole('menuitemradio', { name: /^Low/ }).click()
     await expect(reading.getByRole('switch', { name: '全能模式' })).toHaveAttribute('aria-checked', 'true')
     asks++
     const t = Date.now()

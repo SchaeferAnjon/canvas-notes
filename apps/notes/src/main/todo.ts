@@ -33,13 +33,13 @@ interface Change {
 
 class ReadOnlyError extends Error {
   constructor(path: string) {
-    super(`「${noteName(path)}」只能只读打开（有软件读不懂的字节），改不了`)
+    super(`「${noteName(path)}」只能只读打开（含有应用无法识别的字节），无法修改`)
   }
 }
 
 /** 没打开库就调：界面不该走到这里 */
 function need(v: Vault | null): Vault {
-  if (!v) throw new Error('还没有打开库')
+  if (!v) throw new Error('未打开库')
   return v
 }
 
@@ -328,7 +328,7 @@ export function registerTodo(o: { vault: () => Vault | null; win: () => BrowserW
     }
     await writeFolderHome(v, folder, next)
     const after = await readFile(v.abs(homePath), 'utf8')
-    const said = `首页待办卡里的${lines.length}条搬进了「${todoPath}」`
+    const said = `已将首页待办卡中的 ${lines.length} 条移到「${todoPath}」`
     let commitError: string | undefined
     await git.commitPaths(v.root, [todoPath, homePath], said).catch((e: Error) => (commitError = String(e.message ?? e)))
     tell(todoPath, r.change.after)
@@ -350,7 +350,7 @@ export function registerTodo(o: { vault: () => Vault | null; win: () => BrowserW
     const raw = JSON.parse(m.home.before) as { widgets?: Record<string, Record<string, unknown>> }
     for (const w of Object.values(raw.widgets ?? {})) if (w && w.type === 'todo' && Array.isArray(w.todos) && w.todos.length) w.todosKept = true
     await writeFolderHome(v, m.folder, raw)
-    await git.commitPaths(v.root, [c.path, homePath], `撤回：首页待办卡里的${m.moved}条搬进了「${c.path}」`).catch((e: Error) => console.error('撤回搬家没提交上', e))
+    await git.commitPaths(v.root, [c.path, homePath], `撤销：已将首页待办卡中的 ${m.moved} 条移到「${c.path}」`).catch((e: Error) => console.error('撤回搬家没提交上', e))
     undos.delete(id as string)
     o.win()?.webContents.send('files:changed')
     return { ok: true }

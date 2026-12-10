@@ -72,7 +72,7 @@ test('框选操作条「费曼讲这几张」：这次要讲到能改；开始�
     // ⌘ 点四张剪藏卡：操作条「费曼讲这几张」
     for (const t of ['范数表示一个向量有多大', '按常数 α 缩放向量', '三角不等式', '范数必须非负']) await card(page, t).click({ modifiers: ['Meta'] })
     const bar = page.getByTestId('db-selbar')
-    await expect(bar).toContainText('已选4张')
+    await expect(bar).toContainText('已选 4 张')
     await shot(page, 'entry-selbar')
     await bar.getByRole('button', { name: '费曼讲这几张' }).click()
     await expect(pane(page).getByTestId('fy-pending')).toBeVisible()
@@ -94,7 +94,7 @@ test('框选操作条「费曼讲这几张」：这次要讲到能改；开始�
     await plan.locator('[data-k="c4"]').getByRole('button', { name: '移到核心' }).click()
     await expect(cores).toHaveCount(4)
     await plan.getByTestId('fy-addp').click()
-    await plan.getByRole('textbox', { name: '加一条要讲的事' }).fill('为什么要满足三角不等式')
+    await plan.getByRole('textbox', { name: '添加要讲的内容' }).fill('为什么要满足三角不等式')
     await page.keyboard.press('Enter')
     await expect(cores).toHaveCount(5)
     await plan.locator('[data-k="u1"]').hover()
@@ -140,7 +140,7 @@ test('框选操作条「费曼讲这几张」：这次要讲到能改；开始�
     await shot(page, 'doc-peek')
     await page.mouse.up()
     await expect(card(page, '范数必须非负')).toHaveClass(/fy-covered/)
-    await expect(c.getByTestId('fy-peeks')).toHaveText('看过材料1次')
+    await expect(c.getByTestId('fy-peeks')).toHaveText('看过材料 1 次')
 
     // 先讲一段（只讲了量的是什么）；学生在想时 esc 先停下它，不暂停
     await say(c, '范数就是量一个向量有多大，比如 (3, 4) 的长度是 5。')
@@ -160,7 +160,7 @@ test('框选操作条「费曼讲这几张」：这次要讲到能改；开始�
     // 接着讲：再盖上，记一次看过材料
     await c.getByTestId('fy-resume').click()
     await expect(card(page, '范数必须非负')).toHaveClass(/fy-covered/)
-    await expect(c.getByTestId('fy-peeks')).toHaveText('看过材料2次')
+    await expect(c.getByTestId('fy-peeks')).toHaveText('看过材料 2 次')
 
     // 补一句再交（停下的那问不要了）：学生问没碰的几条，前两条答得不着边（没讲到），最后答对
     await say(c, '它总是一个数。')
@@ -181,11 +181,11 @@ test('框选操作条「费曼讲这几张」：这次要讲到能改；开始�
     await expect(v).toHaveAttribute('data-verdict', 'fail')
     await expect(v.locator('.rt b')).toHaveText('没过')
     await expect(v).toContainText('下一步：')
-    await expect(v).toContainText('讲的时候看过一眼材料')
+    await expect(v).toContainText('讲的时候看过材料')
     // 判完露出来
     await expect(card(page, '范数必须非负')).not.toHaveClass(/fy-covered/)
     await expect(page.getByTestId('fy-webcover')).toHaveCount(0)
-    await expect(c.getByTestId('fy-gaps')).toContainText('缺口 2处')
+    await expect(c.getByTestId('fy-gaps')).toContainText('缺口 2 处')
     await expect(c.getByTestId('fy-tomap')).toHaveText('拍成导图')
     await expect(c.getByTestId('fy-full')).toBeVisible()
     await shot(page, 'doc-judged')
@@ -201,11 +201,11 @@ test('框选操作条「费曼讲这几张」：这次要讲到能改；开始�
     // 再讲这 2 处：当场只讲这几处，盖上；讲清了改成「过 · 当场补讲」
     await c.getByTestId('fy-redo').click()
     await expect(card(page, '范数必须非负')).toHaveClass(/fy-covered/)
-    await expect(c.locator('.fy-round')).toHaveText('第2轮 · 只讲这几处')
+    await expect(c.locator('.fy-round')).toHaveText('第 2 轮 · 只讲这几处')
     await say(c, '放大 α 倍，范数变成 |α| 倍；两段路绕路不比直走短，这是三角不等式。')
     await expect(v).toHaveAttribute('data-verdict', 'pass', { timeout: 20_000 })
     await expect(v).toContainText('当场补讲')
-    await expect(c.getByTestId('fy-gaps')).toContainText('✓ 当场补讲清了')
+    await expect(c.getByTestId('fy-gaps')).toContainText('✓ 当场补讲清')
     await expect(card(page, '范数必须非负')).not.toHaveClass(/fy-covered/)
     await shot(page, 'doc-redo')
     // 文档里：这一节在文末，判定、缺口、完整版都是 AI 块，缺口不写成待办
@@ -269,7 +269,7 @@ test('导图白板：点「范数」这一支，工具板「费曼学习」直�
     const mm = (await mapBoard(page).getByTestId('mindmap').boundingBox())!
     expect((await c.boundingBox())!.x).toBeGreaterThan(mm.x + mm.width - 4)
     // 列头这一节的进度：同级的三支，范数是第 3 个
-    await expect(c.getByTestId('fy-progress')).toContainText('这一节第3个 · 共3个')
+    await expect(c.getByTestId('fy-progress')).toContainText('这一节第 3 个 · 共 3 个')
     await shot(page, 'map-plan')
     await c.getByTestId('fy-begin').click()
     // 那一支（连同下面）盖住，别的支照常；剪自同一页、讲同一件事的卡一起盖
@@ -292,7 +292,7 @@ test('导图白板：点「范数」这一支，工具板「费曼学习」直�
     await shot(page, 'map-peek')
     await page.mouse.up()
     await expect(node(page, '范数')).toHaveClass(/fy-covered/)
-    await expect(c.getByTestId('fy-peeks')).toHaveText('看过材料1次')
+    await expect(c.getByTestId('fy-peeks')).toHaveText('看过材料 1 次')
     // 列头「暂停」：列收成一句和「接着讲」，那一支露出来；接着讲再盖上，记一次看过
     await c.getByTestId('fy-pause').click()
     await expect(c.getByTestId('fy-paused')).toBeVisible()
@@ -301,7 +301,7 @@ test('导图白板：点「范数」这一支，工具板「费曼学习」直�
     await shot(page, 'map-paused')
     await c.getByTestId('fy-resume').click()
     await expect(node(page, '范数')).toHaveClass(/fy-covered/)
-    await expect(c.getByTestId('fy-peeks')).toHaveText('看过材料2次')
+    await expect(c.getByTestId('fy-peeks')).toHaveText('看过材料 2 次')
     // 四条核心都讲到：学生要带数的例子，答了就过
     await say(c, '范数量的是一个向量有多大；放大 α 倍，范数变成 |α| 倍；两段路绕路不比直走短，这是三角不等式；它不能是负的，只有零向量是 0。')
     for (let i = 0; i < 4; i++) {
@@ -381,8 +381,8 @@ test('选中一整份 PDF 的卡点「费曼学习」：先出这一讲的知识
     await c.getByTestId('fy-begin').click()
     // 打开那份 PDF：盖着
     await page.keyboard.press('Meta+o')
-    const quick = page.getByRole('dialog', { name: '按名字跳到' })
-    await quick.getByRole('textbox', { name: '按名字跳到文件' }).fill('第2周 习题')
+    const quick = page.getByRole('dialog', { name: '快速打开' })
+    await quick.getByRole('textbox', { name: '快速打开文件' }).fill('第2周 习题')
     await quick.getByRole('option').filter({ hasText: '第2周 习题' }).first().click()
     await expect(page.getByTestId('fy-pdfcover')).toBeVisible({ timeout: 10_000 })
     await shot(page, 'pdf-cover')
@@ -418,7 +418,7 @@ test('差一点：一条核心两次没答上，学生说穿；判「差一点�
     const v = c.getByTestId('fy-verdict')
     await expect(v).toHaveAttribute('data-verdict', 'almost', { timeout: 15_000 })
     await expect(v.locator('.rt b')).toHaveText('差一点')
-    await expect(c.getByTestId('fy-redo')).toHaveText('再讲这1处')
+    await expect(c.getByTestId('fy-redo')).toHaveText('再讲这 1 处')
     await shot(page, 'doc-almost')
   } finally {
     await run.close()

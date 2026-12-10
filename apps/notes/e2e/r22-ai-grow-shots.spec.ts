@@ -255,7 +255,7 @@ for (const dark of [false, true]) {
       await expect.poll(() => shown(page, PARA), { timeout: 15_000, intervals: [30] }).toBeGreaterThanOrEqual(28)
       writeFileSync(join(SHOTS!, `app-slash-${tone}.png`), await winShot(run))
       await page.keyboard.press('Escape')
-      await expect(pane(page).getByTestId('ai-spot-bar')).toContainText('停下了：写到一半的这段留着')
+      await expect(pane(page).getByTestId('ai-spot-bar')).toContainText('已停止：保留已写入的部分')
       await page.waitForTimeout(150)
       const app = await winShot(run)
       const [proto] = await protoShots(dark, 'para', size.w, size.h, [1100], true)

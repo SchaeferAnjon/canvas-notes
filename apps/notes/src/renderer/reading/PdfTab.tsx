@@ -4,7 +4,7 @@ import { accelFor, isKey, useKeys } from '../keys'
 /**
  * 中间栏的 PDF 标签：一页一页往下滚（只画看得到的几页），文字层能选字；
  * 拖一个框就问（框完右栏 AI 输入框顶上那一排第一张就是这块截图，回车就发），没框时 ⌘↵ 问整页、框着时 ⌘↵ 是引用；
- * 框好、选好的工具条和网页、HTML 上的一个样（task-6cxtc）「讲解一下 ↵ · 翻译 + 讲一讲 · 引用 ⌘↵ ｜ ⋯ · ×」，
+ * 框好、选好的工具条和网页、HTML 上的一个样（task-6cxtc）「讲解一下 ↵ · 翻译 · 引用 ⌘↵ ｜ ⋯ · ×」（翻译弹译文小卡、不进对话，task-7g4l8），
  * 「⋯」里拷贝这段（框的是拷贝这块）、翻译设置…；点外面就收（CN-97）；
  * 纸里右边一列「这里问过」的竖线（PdfMarks，task-2onrm），点了右栏切到笔记那一段、框闪一下；从笔记点回来，翻到那页、框闪两下。
  * 照 design/pdf 方向 A（右栏切换）的 spec 1.2–1.4。
@@ -35,6 +35,8 @@ import { useDismiss } from '@cn/design/dismiss'
 import { capStyle, clientArea, useCapPlace } from './cap-place'
 import { PanelGuard } from '../crash/Guard'
 import { CapButtons, ownKeyHit } from '../sel-bar/CapBar'
+import { openTrCard } from '../tr-card'
+import { trAskText } from '../../shared/tr-card'
 import { useBar } from '../sel-bar/store'
 import { cmdById, cmdOut, cmdText, openBarSettings } from '../sel-bar/run'
 import { comboOf } from '../../shared/cmd-keys'
@@ -484,7 +486,7 @@ export function PdfTab(props: {
     setCapOpen(true)
   }
 
-  /** 右键（DESIGN.v3 9.2）：选了字是拷贝、问 AI（就是引用：这段进输入框、光标进去）、讲解一下、翻译 + 讲一讲；页面上是问这一页、跳到笔记、在访达中显示 */
+  /** 右键（DESIGN.v3 9.2）：选了字是拷贝、问 AI（就是引用：这段进输入框、光标进去）、讲解一下、翻译（译文小卡）；页面上是问这一页、跳到笔记、在访达中显示 */
   function onContext(e: React.MouseEvent) {
     const pageEl = pageAt(e.target)
     if (!pageEl) return
@@ -505,8 +507,8 @@ export function PdfTab(props: {
             : kinds
                 .filter((k) => k.key !== CONFUSED)
                 .map((k) => ({ label: tNow('换成「{name}」', { name: k.name }), checked: k.key === hit.key, run: () => void R.setHighlight(path, hit.id, k.key).catch((x: unknown) => props.onNotice(errText(x))) }))),
-          { label: tNow('删掉这条划线'), run: () => void R.removeHl(path, hit.id).catch((x: unknown) => props.onNotice(errText(x))) },
-          { label: tNow('在笔记里看'), run: () => props.onShowNote(hit.thread ?? `hl:${hit.id}`) },
+          { label: tNow('删除划线'), run: () => void R.removeHl(path, hit.id).catch((x: unknown) => props.onNotice(errText(x))) },
+          { label: tNow('在笔记中查看'), run: () => props.onShowNote(hit.thread ?? `hl:${hit.id}`) },
         ]
       : []
     void menuAt(e, [
@@ -515,8 +517,9 @@ export function PdfTab(props: {
       // AI 那几项（带引擎标志）自成一组
       '-',
       sel && { label: '问 AI', ai: 'chat', run: () => void capQuote(sel) },
-      sel && { label: '讲解一下', ai: 'chat', run: () => capAsk('explain', sel) },
-      sel && { label: '翻译 + 讲一讲', ai: 'chat', run: () => capAsk('translate', sel) },
+      sel && { label: '讲解', ai: 'chat', run: () => capAsk('给我讲解一下', sel) },
+      // 翻译（task-7g4l8）：译文小卡出在选区下面，不进右栏 AI 对话（同工具栏上的「翻译」）
+      sel && { label: '翻译', ai: 'translate', run: () => capTranslate(sel) },
       '-',
       { label: `问这一页（第 ${n} 页）`, accel: accelFor('ask-page'), ai: 'chat', enabled: !!doc && r.running === null, run: () => askPage(n) },
       '-',
@@ -535,7 +538,7 @@ export function PdfTab(props: {
     try {
       const got = await R.addHighlight(path, { page: b.page, rect: b.rect, text: b.quote, key })
       if (got.thread) props.onShowNote(got.thread)
-      else props.onNotice(tNow('划成「{name}」，记进了笔记', { name: kind.name }))
+      else props.onNotice(tNow('已划线为「{name}」并记入笔记', { name: kind.name }))
     } catch (e) {
       props.onNotice(errText(e))
     }
@@ -558,7 +561,7 @@ export function PdfTab(props: {
     props.onAsk()
     if (b.quote) {
       cancelBox()
-      R.addMaterial(path, { kind: 'quote', text: b.quote, src: `第${b.page}页` })
+      R.addMaterial(path, { kind: 'quote', text: b.quote, src: `第 ${b.page} 页` })
       return
     }
     // 截图还在截的话等它好（最多 5 秒）
@@ -567,7 +570,7 @@ export function PdfTab(props: {
     cancelBox()
     if (!png) return props.onNotice('这块还没截好，再框一次')
     try {
-      const mat: Material = { kind: 'image', name: await window.cn.aiPaste(png, 'image/png'), src: `第${b.page}页 · 我框的`, page: b.page }
+      const mat: Material = { kind: 'image', name: await window.cn.aiPaste(png, 'image/png'), src: `第 ${b.page} 页 · 框选截图`, page: b.page }
       R.addMaterial(path, mat)
     } catch (e) {
       props.onNotice(String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
@@ -585,16 +588,16 @@ export function PdfTab(props: {
         if (!png) return props.onNotice('这块还没截好，再框一次')
         await window.cnMenu.copyImage(png)
       }
-      props.onNotice(b.quote ? '这段拷贝好了' : '这块图拷贝好了')
+      props.onNotice(b.quote ? '已拷贝这段' : '已拷贝这块图')
     } catch (e) {
       props.onNotice(String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
     }
   }
 
-  /** 已经点过「讲解一下」「翻译 + 讲一讲」的那一块：手快连点两下，第二下不再发（CN-28） */
+  /** 已经点过「讲解一下」（译文小卡上的「问 AI」）的那一块：手快连点两下，第二下不再发（CN-28） */
   const asking = useRef<Boxed | null>(null)
-  /** 工具条上的按钮：讲解一下 / 翻译 + 讲一讲 直接发（AI 还在答就排在后面） */
-  async function capAsk(kind: 'explain' | 'translate', b = boxed) {
+  /** 工具条上的「讲解一下」、译文小卡上的「问 AI」：这一块带着 text 直接发（AI 还在答就排在后面） */
+  async function capAsk(text: string, b = boxed) {
     if (!b) return
     if (asking.current === b) return
     asking.current = b
@@ -604,7 +607,59 @@ export function PdfTab(props: {
     // 截图还在截的话等它好；5 秒还没好就不带图问这一块（框的位置还在），晚到的截图丢掉
     for (let i = 0; i < 125 && !b.quote && !R.get(path).pending?.png; i++) await new Promise((res) => setTimeout(res, 40))
     if (!R.get(path).pending) R.stage(path, { page: b.page, rect: b.rect, direct: true })
-    await R.send(path, kind === 'explain' ? '给我讲解一下' : '先把这块翻译成中文，再讲一讲')
+    await R.send(path, text)
+  }
+
+  /** 框的那块里文字层上的字（框里看得到的那几截，按先后）；扫描的、图里的取不到是空的 */
+  function boxText(b: Boxed): string {
+    const pageEl = scroller.current?.querySelector<HTMLElement>(`.pdfpage[data-page="${b.page}"]`)
+    if (!pageEl) return ''
+    const pb = pageEl.getBoundingClientRect()
+    const [x, y, w, h] = b.rect
+    const L = pb.left + x * pb.width
+    const T = pb.top + y * pb.height
+    const out: string[] = []
+    for (const s of pageEl.querySelectorAll<HTMLElement>('.textLayer span')) {
+      if (s.querySelector('span')) continue
+      const r = s.getBoundingClientRect()
+      const cx = r.left + r.width / 2
+      const cy = r.top + r.height / 2
+      if (r.width && cx >= L && cx <= L + w * pb.width && cy >= T && cy <= T + h * pb.height) out.push(s.textContent ?? '')
+    }
+    return out.join(' ').replace(/\s+/g, ' ').trim()
+  }
+
+  /**
+   * 翻译（task-7g4l8，偏好「划词翻译别进AI对话」）：工具栏收起，选区（框）正下方弹译文小卡，用翻译设置里那一家翻，
+   * 不进右栏 AI 对话、不进对话的上下文、不记笔记。框的是图：翻框里文字层上的字，取不到字直接说。
+   * 卡上「问 AI」才把这一块（选的字或框的图）带着译文问一轮；关了卡（没问）框的那块一起取消，选的字留着
+   */
+  function capTranslate(b = boxed) {
+    if (!b) return
+    setCapOpen(false)
+    setCapMore(false)
+    const text = b.quote ?? boxText(b)
+    const live = b.quote ? window.getSelection() : null
+    const range = live && !live.isCollapsed && live.rangeCount ? live.getRangeAt(0).cloneRange() : null
+    const anchor = () => {
+      const r = range?.getBoundingClientRect()
+      if (r && (r.width || r.height)) return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
+      const pageEl = scroller.current?.querySelector<HTMLElement>(`.pdfpage[data-page="${b.page}"]`)
+      if (!pageEl) return null
+      const pb = pageEl.getBoundingClientRect()
+      const top = pb.top + b.rect[1] * pb.height
+      return { left: pb.left + b.rect[0] * pb.width, top, right: pb.left + (b.rect[0] + b.rect[2]) * pb.width, bottom: top + b.rect[3] * pb.height }
+    }
+    openTrCard({
+      text,
+      anchor,
+      ...(scroller.current ? { bounds: () => clientArea(scroller.current!) } : {}),
+      ...(text ? {} : { error: tNow('框选区域内没有可选的文字') }),
+      ask: (tr) => void capAsk(trAskText(tr), b),
+      onClose: (asked) => {
+        if (!asked && !b.quote) cancelBox()
+      },
+    })
   }
 
   /**
@@ -624,7 +679,7 @@ export function PdfTab(props: {
     if (!p) R.stage(path, { page: b.page, rect: b.rect, direct: true, ...extra })
     else if (!b.quote) R.stage(path, { ...p, ...extra })
     const title = (path.split('/').pop() ?? path).replace(/\.pdf$/i, '')
-    await R.send(path, cmdText(c, { text: b.quote ?? tNow('框下来的那张图'), title: `${title} · ${tNow('第{n}页', { n: b.page })}` }))
+    await R.send(path, cmdText(c, { text: b.quote ?? tNow('框下来的那张图'), title: `${title} · ${tNow('第 {n} 页', { n: b.page })}` }))
   }
 
   /** 问这一页：整页当一个框，直接发出；text：输入框里自己打的那句（不给是「给我讲解一下这一页」），mats：输入框里带的材料 */
@@ -668,7 +723,7 @@ export function PdfTab(props: {
         else void askPage()
       } else if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.isComposing && boxed && capOpen && !typing) {
         e.preventDefault()
-        void capAsk('explain')
+        void capAsk('给我讲解一下')
       } else if (isKey(e, 'quote') && boxed) {
         e.preventDefault()
         void capQuote()
@@ -809,14 +864,14 @@ export function PdfTab(props: {
               {paraRead && (
                 <button role="menuitem" onClick={() => (setMore(false), void window.cnFamily.readInParaRead(path).catch((e: unknown) => props.onNotice(String((e as Error).message ?? e))))}>
                   <Codicon name="link-external" size={14} />
-                  {tNow('在ParaRead里读（双语）')}
+                  {tNow('在 ParaRead 中阅读（双语）')}
                 </button>
               )}
               <div className="sep" />
               {/* 从用的地方跳到设置（方向 A 的 A3）：最下面一项写清现在的值 */}
               <button role="menuitem" className="go" onClick={() => (setMore(false), openSettingsAt('pdfZoom'))}>
                 <Codicon name="settings-gear" size={14} />
-                {`新打开的PDF默认用「${pdfZoomName(appSettings().pdf.zoom)}」`}
+                {`新打开的 PDF 默认使用「${pdfZoomName(appSettings().pdf.zoom)}」`}
                 <Codicon name="chevron-right" size={12} className="go-r" />
               </button>
               {paraTip && (
@@ -827,7 +882,7 @@ export function PdfTab(props: {
                   </button>
                   <button
                     className="iconbtn"
-                    aria-label={tNow('不再提ParaRead')}
+                    aria-label={tNow('不再提 ParaRead')}
                     data-tip={tNow('不再提')}
                     onClick={() => {
                       try {
@@ -849,7 +904,7 @@ export function PdfTab(props: {
       {/* 费曼学习讲着、材料是这一份：盖住，按住看一眼 */}
       <PdfCover path={path} />
       <div className="pdfbody" ref={bodyRef}>
-        {error && <div className="pdferr">打不开这份PDF：{error}</div>}
+        {error && <div className="pdferr">无法打开此 PDF：{error}</div>}
         {/* 在这份 PDF 里找（⇧⌘F）：读各页的字找，跳到那一页、文字层上铺淡底 */}
         <PdfFind doc={doc} host={() => bodyRef.current} scroller={() => scroller.current} goPage={goPage} on={props.active} owner={path} />
         {/* PDF 的页面出错只这一格换成出错卡（task-pyb39），工具条、右栏照常 */}
@@ -899,7 +954,7 @@ export function PdfTab(props: {
                     height={s.h * scale}
                     threads={threads}
                     rounds={rounds}
-                    title={(id) => r.note.sections.find((x) => x.id === id)?.title ?? tNow('还在记')}
+                    title={(id) => r.note.sections.find((x) => x.id === id)?.title ?? tNow('记录中')}
                     current={current}
                     fresh={fresh && Date.now() - fresh.createdAt < 1500 ? fresh.id : null}
                     hover={hoverThread}
@@ -925,8 +980,8 @@ export function PdfTab(props: {
                       onCancel={cancelBox}
                       escKey={K('escape')}
                       acts={{
-                        explain: () => void capAsk('explain'),
-                        translate: () => void capAsk('translate'),
+                        explain: () => void capAsk('给我讲解一下'),
+                        translate: () => capTranslate(),
                         quote: () => void capQuote(),
                         copy: () => void capCopy(),
                         cmd: (id) => void capCmd(id),

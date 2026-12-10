@@ -1,12 +1,13 @@
 /**
  * 网页选字的小条、按住 ⌘ 框一块的工具条点了以后（task-6cxtc，偏好「选中小条统一、合成那颗叫引用」「网页的笔记记在正在剪进去的那篇」）：
- * - 讲解一下、翻译 + 讲一讲：进这个网页那一处的 AI（中间开着 PDF、HTML 时进它的，同框一块问），答完一问一块 [!ai] 写进这个网页正在剪进去的那篇；
+ * - 讲解一下、译文小卡上的「问 AI」（翻译本身在网页里弹卡，不进对话，task-7g4l8）：进这个网页那一处的 AI（中间开着 PDF、HTML 时进它的，同框一块问），答完一问一块 [!ai] 写进这个网页正在剪进去的那篇；
  * - 引用：这段成为那一处 AI 输入框顶上的一块材料、光标进去，接着选别处再引用攒成 ①②；问完同样写进那篇；
  * - 剪藏：写进这个网站配对的那篇（中间看得见那篇插在光标处，不然接在末尾），来源一行是回到这一段的链接；底栏说剪到了哪，带「查看」「换一篇」「撤回」；
  * - 还没配对（剪藏去处重新设计，2026-11-27 用户定：一个网站只对一篇笔记）：第一次问、剪时问一次（ClipAsk.tsx：中间开着文档是小条下面的小菜单，
  *   不然是 ⌘K 位置的选择框），选了就配成一对，以后不再问；撤回把这一次做的全撤（那段、新建的那篇、配上的对）。
  * 软件别处（中间开着什么、底栏、AI 那一格、笔记标签）由 App 交进来（setWebNotesHost）。
  */
+import { trAskText } from '../../shared/tr-card'
 import type { CodiconName } from '@cn/design'
 import type { Clip } from '../../shared/api'
 import { setProp } from '@cn/format'
@@ -87,7 +88,7 @@ export interface WebNotesHost {
 let host: WebNotesHost | null = null
 export const setWebNotesHost = (h: WebNotesHost | null) => void (host = h)
 const H = () => {
-  if (!host) throw new Error('软件还没准备好')
+  if (!host) throw new Error('应用尚未就绪')
   return host
 }
 
@@ -265,7 +266,7 @@ export function pageClipped(path: string, dest: PageDest, o: { say?: boolean; ex
           if (dest.pair) setPairNow(path, null)
           notesChanged()
           H().refresh()
-          H().notice(t('已撤回'))
+          H().notice(t('已撤销'))
         },
         (e: unknown) => H().notice(errText(e)),
       ),
@@ -298,7 +299,7 @@ export async function onSel(sel: WebSel, frame: DOMRect, done: (keep: boolean) =
   try {
     if (sel.action === 'copy') {
       await copy(sel.text)
-      return H().notice('这段拷贝好了')
+      return H().notice('已拷贝这段')
     }
     if (sel.action === 'settings') return H().openTranslateSettings()
     if (sel.action === 'target') {
@@ -319,7 +320,7 @@ export async function onSel(sel: WebSel, frame: DOMRect, done: (keep: boolean) =
     if (sel.action === 'mute-all') return await muteAll()
     if (sel.action === 'cmd') {
       const c = cmdById(sel.cmd ?? '')
-      if (!c) return H().notice(t('这条命令没有了'))
+      if (!c) return H().notice(t('此命令已不存在'))
       const out = cmdOut(c)
       // 进哪段对话同引用（convoFor）；进这个网页自己那段、写进笔记的先定记到哪篇，只在 AI 栏答的不用问
       const to = H().readingDoc() ? null : convoFor(sel.url)
@@ -334,7 +335,8 @@ export async function onSel(sel: WebSel, frame: DOMRect, done: (keep: boolean) =
     if (!H().readingDoc() && !(to && readSrc(to.key)) && !(await ensureAsk(sel.url, at, sel.title))) return settle(true)
     settle(false)
     if (sel.action === 'quote') return await quoteWeb(sel, at, to)
-    await askWeb(sel, at, sel.action === 'explain' ? '给我讲解一下' : '先把这块翻译成中文，再讲一讲', to)
+    // 讲解一下；译文小卡上点了「问 AI」（task-7g4l8）：这段引着、问的话里带上译文
+    await askWeb(sel, at, sel.action === 'explain' ? '给我讲解一下' : trAskText(sel.tr ?? null), to)
   } catch (e) {
     H().notice(errText(e))
   } finally {
@@ -367,10 +369,10 @@ async function intoConvo(to: Convo, sel: WebSel, prompt?: string) {
 
 /**
  * 按住 ⌘ 框的一块（截图）进别的一段对话（App 的 onWebBox 里 convoFor 定了 to）：这块图存进 pasted/ 成一块图材料，来源写那段上面的小标题；
- * 引用放进输入框，讲解一下、翻译 + 讲一讲带着它直接问。读 PDF 那一套的（PDF、HTML）照框着问那样进它
+ * 引用放进输入框，讲解一下、译文小卡上的「问 AI」带着它直接问。读 PDF 那一套的（PDF、HTML）照框着问那样进它
  */
-export async function boxIntoConvo(to: Convo, box: { url: string; title: string; text?: string; head?: string }, png: Uint8Array, action: 'quote' | 'explain' | 'translate') {
-  const prompt = action === 'quote' ? undefined : action === 'explain' ? '给我讲解一下' : '先把这块翻译成中文，再讲一讲'
+export async function boxIntoConvo(to: Convo, box: { url: string; title: string; text?: string; head?: string; tr?: string }, png: Uint8Array, action: 'quote' | 'explain' | 'translate') {
+  const prompt = action === 'quote' ? undefined : action === 'explain' ? '给我讲解一下' : trAskText(box.tr ?? null)
   H().showAi()
   showConvo(to)
   const web = { url: box.url, title: box.title || box.url, text: box.text ?? '', ...(box.head ? { head: box.head } : {}) }
@@ -387,7 +389,7 @@ export async function boxIntoConvo(to: Convo, box: { url: string; title: string;
   Reading.addMaterial(src, mat)
 }
 
-/** 讲解一下、翻译 + 讲一讲：选中的这段带进这个网页那一处的 AI 直接问（to：进别的一段对话） */
+/** 讲解一下、译文小卡上的「问 AI」：选中的这段带进这个网页那一处的 AI 直接问（to：进别的一段对话） */
 async function askWeb(sel: WebSel, at: PopAnchor, prompt: string, to: Convo | null = null) {
   const web = webOf(sel)
   const doc = H().readingDoc()
@@ -436,13 +438,13 @@ async function muteSiteOf(url: string) {
   const site = siteKey(url)
   if (!site) return
   const undo = await updateBar((b) => muteSite(b, site, today()))
-  H().notice(withKeys(t('{site} 不再弹小条，选了字按 {k:enter}、{k:quote-selection} 照样能用', { site })), { act: { label: t('改名单'), icon: 'list-selection', run: () => openBarSettings({ view: 'list', focus: 'sites' }) }, undo: () => void undo() })
+  H().notice(withKeys(t('{site} 不再弹出工具栏，选中文字后 {k:enter}、{k:quote-selection} 仍可用', { site })), { act: { label: t('编辑名单'), icon: 'list-selection', run: () => openBarSettings({ view: 'list', focus: 'sites' }) }, undo: () => void undo() })
 }
 
 /** × 的小菜单「哪里都不弹」：关掉总开关；底栏带撤回、在设置里打开 */
 async function muteAll() {
   const undo = await updateBar((b) => ({ ...b, enabled: false }))
-  H().notice(t('哪里都不弹小条了'), { act: { label: t('在设置里打开'), icon: 'settings-gear', run: () => openBarSettings({ view: 'list', focus: 'on' }) }, undo: () => void undo() })
+  H().notice(t('已在所有位置停止弹出工具栏'), { act: { label: t('在设置中打开'), icon: 'settings-gear', run: () => openBarSettings({ view: 'list', focus: 'on' }) }, undo: () => void undo() })
 }
 
 /** 引用的那一块：来源写那段上面的小标题「6.1.2.1 平移不变性 · zh.d2l.ai」，带网址（回到那一段） */
@@ -508,7 +510,7 @@ const imgPiece = (img: WebImgInfo): Piece => ({
  */
 export async function clipIntoOpen(c: Clip & { head?: string }) {
   const center = H().center()
-  if (!center) throw new Error(t('中间没开着能写的文档'))
+  if (!center) throw new Error(t('中栏未打开可编辑的文档'))
   return clipInto(textPiece(c), center)
 }
 
@@ -557,7 +559,7 @@ async function clipChosen(p: Piece, d: Picked, moved = false) {
   if (!p.text) await put(made.path, md, false)
   afterClip(made.path, md)
   if (open) H().open(made.path)
-  say(p, made.path, md, moved ? t('已换到《{title}》', { title: titleOf(made.path) }) : t('已新建《{title}》 · {dir}', { title: titleOf(made.path), dir: dirText(d.dir) }), async () => (await made.undo(), true), !open)
+  say(p, made.path, md, moved ? t('已切换到《{title}》', { title: titleOf(made.path) }) : t('已新建《{title}》 · {dir}', { title: titleOf(made.path), dir: dirText(d.dir) }), async () => (await made.undo(), true), !open)
 }
 
 /**
@@ -589,10 +591,10 @@ async function clipInto(p: Piece, path: string, o: { undoPair?: () => Promise<vo
   const before = o.again || !p.text ? null : await clippedBefore(path, p.text, p.url)
   if (before !== null) {
     if (o.open) H().open(path)
-    return H().notice(t('《{title}》里已有这段', { title: titleOf(path) }), {
+    return H().notice(t('《{title}》中已有此段落', { title: titleOf(path) }), {
       act: { label: t('查看'), icon: 'eye', run: () => H().peek(path, before) },
       more: { label: t('再剪一份'), icon: 'add', run: () => void clipInto(p, path, { again: true }).catch((e: unknown) => H().notice(errText(e))) },
-      ...(o.undoPair ? { undo: () => void o.undoPair!().then(() => H().notice(t('已撤回'))) } : {}),
+      ...(o.undoPair ? { undo: () => void o.undoPair!().then(() => H().notice(t('已撤销'))) } : {}),
     })
   }
   const md = await p.md(path)
@@ -602,14 +604,14 @@ async function clipInto(p: Piece, path: string, o: { undoPair?: () => Promise<vo
   const title = titleOf(path)
   const cursor = wrote.where === 'cursor'
   const text = o.moved
-    ? t('已换到《{title}》', { title })
+    ? t('已切换到《{title}》', { title })
     : o.undoPair
       ? cursor
-        ? t('剪进《{title}》光标处 · 已配对', { title })
-        : t('剪进《{title}》末尾 · 已配对', { title })
+        ? t('剪藏到《{title}》光标处 · 已配对', { title })
+        : t('剪藏到《{title}》末尾 · 已配对', { title })
       : cursor
-        ? t('剪进《{title}》光标处', { title })
-        : t('剪进《{title}》末尾', { title })
+        ? t('剪藏到《{title}》光标处', { title })
+        : t('剪藏到《{title}》末尾', { title })
   say(p, path, md, text, async () => {
     if (!(await wrote.undo())) return false
     await o.undoPair?.()
@@ -623,13 +625,13 @@ async function clipInto(p: Piece, path: string, o: { undoPair?: () => Promise<vo
  * 那段、这次新建的那篇、这次配上的对；undo 返回 false 是那段已经改过、没拿掉）
  */
 function say(p: Piece, path: string, md: string, text: string, undo: () => Promise<boolean>, look: boolean) {
-  const swap: NoticeAct = { label: t('换一篇'), icon: 'arrow-swap', run: () => void moveClip(p, path, undo).catch((e: unknown) => H().notice(errText(e))) }
+  const swap: NoticeAct = { label: t('更换笔记'), icon: 'arrow-swap', run: () => void moveClip(p, path, undo).catch((e: unknown) => H().notice(errText(e))) }
   const view: NoticeAct = { label: t('查看'), icon: 'eye', run: () => H().peek(path, md) }
   H().notice(text, {
     ...(look ? { act: view, more: swap } : { act: swap }),
     undo: () =>
       void undo().then(
-        (ok) => H().notice(ok ? t('已撤回') : t('撤回失败：《{title}》里那段已改过', { title: titleOf(path) })),
+        (ok) => H().notice(ok ? t('已撤销') : t('撤销失败：《{title}》中该段落已修改', { title: titleOf(path) })),
         (e: unknown) => H().notice(errText(e)),
       ),
   })
@@ -664,7 +666,7 @@ function composerAnchor(): PopAnchor {
 async function moveClip(p: Piece, from: string, undo: () => Promise<boolean>) {
   const d = await pick(p.url, clipFileName(p.title, p.url), { current: from })
   if (!d || (d.kind === 'note' && d.path === from)) return
-  if (!(await undo())) return H().notice(t('换一篇失败：《{title}》里那段已改过', { title: titleOf(from) }))
+  if (!(await undo())) return H().notice(t('更换失败：《{title}》中该段落已修改', { title: titleOf(from) }))
   await clipChosen(p, d, true)
 }
 
@@ -676,7 +678,7 @@ export async function pickTarget(url: string, title = '', fresh = false): Promis
   const cur = targetNow(url)
   const d = await pick(url, clipFileName(title, url), { current: cur, fresh })
   if (!d) return null
-  const back = (undo: () => Promise<unknown>) => () => void undo().then(() => H().notice(t('已撤回')), (e: unknown) => H().notice(errText(e)))
+  const back = (undo: () => Promise<unknown>) => () => void undo().then(() => H().notice(t('已撤销')), (e: unknown) => H().notice(errText(e)))
   if (d.kind === 'new') {
     const made = await makeNote(url, d.dir, d.name, '')
     if (H().centerEmpty()) H().open(made.path)
@@ -686,14 +688,14 @@ export async function pickTarget(url: string, title = '', fresh = false): Promis
   if (d.path === cur) return cur
   const undo = await pairSite(url, d.path)
   noteClipDir(url, parentOf(d.path))
-  H().notice(t('已换到《{title}》', { title: titleOf(d.path) }), { undo: back(undo) })
+  H().notice(t('已切换到《{title}》', { title: titleOf(d.path) }), { undo: back(undo) })
   return d.path
 }
 
 /** 地址栏小牌「解除配对」：这个网站和配对的那篇解开（以后剪时再问），底栏能撤回 */
 export async function unpairSite(url: string) {
   const undo = await pairSite(url, null)
-  H().notice(t('已解除配对'), { undo: () => void undo().then(() => H().notice(t('已撤回')), (e: unknown) => H().notice(errText(e))) })
+  H().notice(t('已解除配对'), { undo: () => void undo().then(() => H().notice(t('已撤销')), (e: unknown) => H().notice(errText(e))) })
 }
 
 // ---------------------------------------------------------------- 问完写进剪藏那篇
@@ -713,7 +715,7 @@ export async function writeAskInto(note: string, md: string, o: { files: string[
   await window.cnReading.commit([note, ...o.files], `笔记：${title} · ${[...q].length > 40 ? [...q].slice(0, 40).join('') + '…' : q}`)
   if (!host) return
   H().refresh()
-  if (wrote.where === 'end') H().notice(t('记进《{title}》末尾', { title }), H().notesShown() ? undefined : { act: { label: t('在笔记里看'), icon: 'note', run: () => H().showNote(note, md.split('\n')[0]) } })
+  if (wrote.where === 'end') H().notice(t('记进《{title}》末尾', { title }), H().notesShown() ? undefined : { act: { label: t('在笔记中查看'), icon: 'note', run: () => H().showNote(note, md.split('\n')[0]) } })
 }
 
 // 记了一问、撤回了一问：右栏「笔记」那几条重读

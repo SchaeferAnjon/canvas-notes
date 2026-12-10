@@ -60,7 +60,7 @@ const pickNote = (run: Running, path: string) => pairWith(run, path, `${base}/wa
 /** 还没配对时记下这一刻先弹选择框：回车新建视频那篇（名字是视频标题） */
 async function newVideoNote(page: Page) {
   await expect(page.getByTestId('clip-pick')).toBeVisible()
-  await expect(page.getByTestId('clip-pick').getByRole('textbox', { name: '新笔记的名字' })).toHaveValue(TITLE)
+  await expect(page.getByTestId('clip-pick').getByRole('textbox', { name: '新笔记名称' })).toHaveValue(TITLE)
   await page.keyboard.press('Enter')
 }
 
@@ -84,7 +84,7 @@ test('CN-74 时刻块照稿子：截图 170×96；有字幕时原文、译文、
     const withSubs = pane(page).locator('.cm-vmoment[data-part="时刻块"]').last()
     await expect(withSubs.locator('.o')).toHaveText('Watch where i-hat lands.')
     await expect(withSubs.locator('.t')).toHaveText('译文：Watch where i-hat lands.')
-    await expect(withSubs.locator('.more')).toHaveText('› 前后4行')
+    await expect(withSubs.locator('.more')).toHaveText('› 前后 4 行')
     expect(await momentBox(page)).toEqual({ w: 170, h: 96, inside: true, hscroll: false })
 
     // 没字幕的视频：块里那一句，「生成字幕」是能点的字
@@ -96,7 +96,7 @@ test('CN-74 时刻块照稿子：截图 170×96；有字幕时原文、译文、
     await strip(page).getByRole('button', { name: '记下这一刻' }).click()
     // 视频网站一个视频一篇（2026-11-27 晚用户定）：另一个视频还没配对，先问一次，放进中间开着的这篇
     await expect(page.getByTestId('clip-ask')).toBeVisible()
-    await page.getByTestId('clip-ask').getByRole('menuitem', { name: /放进当前笔记/ }).click()
+    await page.getByTestId('clip-ask').getByRole('menuitem', { name: /保存到当前笔记/ }).click()
     await expect(page.locator('.vtoast')).toContainText('· 00:03')
     await pane(page).getByText('线性 = 直线变完还是直线。').click()
     const none = pane(page).locator('.cm-vmoment[data-part="时刻块"]').last()
@@ -132,7 +132,7 @@ test('CN-70 中间开着 HTML、这个视频站还没配对时按 ⌥S：选择�
     await webview(page).focus()
     await page.keyboard.press('Alt+KeyS')
     await newVideoNote(page)
-    await expect(page.locator('.vtoast')).toContainText(`新建了《${TITLE}》，记了00:07`)
+    await expect(page.locator('.vtoast')).toContainText(`已新建《${TITLE}》 · 00:07`)
     // 中间开着 HTML（不是空着）：不换走它，接在新建那篇末尾
     await expect(tabOn(page)).toHaveText('加速器为何又快又省')
     await expect(strip(page).getByRole('button', { name: `剪藏到《${TITLE}》` })).toBeVisible()
@@ -150,7 +150,7 @@ test('CN-70 中间开着 HTML、这个视频站还没配对时按 ⌥S：选择�
     // 再记一次（点视频条上那颗）：进同一篇，不再新建、不再问
     await seek(page, 13)
     await strip(page).getByRole('button', { name: '记下这一刻' }).click()
-    await expect(page.locator('.vtoast')).toContainText(`记进了《${TITLE}》 · 00:13`)
+    await expect(page.locator('.vtoast')).toContainText(`已记录到《${TITLE}》 · 00:13`)
     await expect.poll(() => (read(vault, path).match(/<!-- moment /g) ?? []).length).toBe(2)
     expect(existsSync(join(vault, `收件箱/${TITLE} 2.md`))).toBe(false)
     expect(['webview', 'body']).toContain(await focusedTag(page))
@@ -159,7 +159,7 @@ test('CN-70 中间开着 HTML、这个视频站还没配对时按 ⌥S：选择�
   }
 })
 
-test('CN-70 撤回刚新建的那一篇：文件没了', async () => {
+test('CN-70 撤销刚新建的那一篇：文件没了', async () => {
   const run = await launch({ 'a.md': '# a\n' }, env())
   const { page, vault } = run
   try {
@@ -168,10 +168,10 @@ test('CN-70 撤回刚新建的那一篇：文件没了', async () => {
     await seek(page, 4)
     await strip(page).getByRole('button', { name: '记下这一刻' }).click()
     await newVideoNote(page)
-    await expect(page.locator('.vtoast')).toContainText(`新建了《${TITLE}》`)
+    await expect(page.locator('.vtoast')).toContainText(`已新建《${TITLE}》`)
     expect(existsSync(join(vault, `收件箱/${TITLE}.md`))).toBe(true)
-    await page.locator('.vtoast').getByRole('button', { name: '撤回' }).click()
-    await expect(page.locator('.vtoast')).toContainText('撤回了')
+    await page.locator('.vtoast').getByRole('button', { name: '撤销' }).click()
+    await expect(page.locator('.vtoast')).toContainText('已撤销')
     await expect.poll(() => existsSync(join(vault, `收件箱/${TITLE}.md`))).toBe(false)
   } finally {
     await run.close()
@@ -191,7 +191,7 @@ test('CN-80 在「未命名 3」里第一次记这个视频：这篇改名成视
     await expect(strip(page).getByRole('button', { name: '字幕' })).toContainText('英→中', { timeout: 15_000 })
     await seek(page, 7)
     await strip(page).getByRole('button', { name: '记下这一刻' }).click()
-    await expect(page.locator('.vtoast')).toContainText(`记进了《${TITLE}》 · 00:07`)
+    await expect(page.locator('.vtoast')).toContainText(`已记录到《${TITLE}》 · 00:07`)
     await expect(tabOn(page)).toHaveText(TITLE)
     await expect.poll(() => existsSync(join(vault, '未命名 3.md'))).toBe(false)
     // 「读到哪」（和视频站配了对、地址栏去过）跟着下一次自动提交，不算这次的
@@ -209,7 +209,7 @@ test('CN-80 在「未命名 3」里第一次记这个视频：这篇改名成视
     await pane(page).getByText('线性。').click()
     await seek(page, 10)
     await strip(page).getByRole('button', { name: '记下这一刻' }).click()
-    await expect(page.locator('.vtoast')).toContainText('记进了《第3讲 笔记》 · 00:10')
+    await expect(page.locator('.vtoast')).toContainText('已记录到《第3讲 笔记》 · 00:10')
     await expect.poll(() => read(vault, '第3讲 笔记.md')).toContain('<!-- moment ')
     expect(read(vault, '第3讲 笔记.md').startsWith(`---\nread-along: ${base}/watch?v=${FAKE_VIDEO_ID}\n---\n# 第3讲 笔记\n`)).toBe(true)
 

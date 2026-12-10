@@ -80,7 +80,7 @@ export function NewEntry(props: NewEntryActions) {
         aria-label={t('新建文档')}
         aria-haspopup="menu"
         aria-busy={busy || undefined}
-        data-tip={t('新建文档 · 放进「{name}」', { name: nameOf(where) })}
+        data-tip={t('新建文档 · 位于「{name}」', { name: nameOf(where) })}
         data-key={K('new-note') ?? undefined}
         data-side="below"
         onMouseEnter={() => setTipWhere(props.where())}
@@ -139,7 +139,7 @@ export function NewEntry(props: NewEntryActions) {
           />
         </Popover>
       )}
-      {open && chip && <MovePicker paths={[]} dirs={[]} head={t('放进哪个文件夹…')} anchor={chip} onPick={(f) => setPicked(f)} onClose={() => setChip(null)} />}
+      {open && chip && <MovePicker paths={[]} dirs={[]} head={t('选择文件夹…')} anchor={chip} onPick={(f) => setPicked(f)} onClose={() => setChip(null)} />}
     </span>
   )
 }
@@ -198,8 +198,8 @@ function NewMenu(props: { where: string; folder: string; keys: { note: string | 
       </button>
       <div className="ms" />
       <div className="ne-foot">
-        <span>{t('放进')}</span>
-        <button className="ne-chip" aria-label={t('放进「{name}」', { name: nameOf(props.where) })} title={folderLabel(props.where)}
+        <span>{t('位置')}</span>
+        <button className="ne-chip" aria-label={t('移到「{name}」', { name: nameOf(props.where) })} title={folderLabel(props.where)}
           aria-expanded={props.picking}
           // 小框开着时再点胶囊是收起：别让小框的「点外面就收」先收、这一下又打开
           onMouseDown={(e) => props.picking && e.stopPropagation()}

@@ -171,8 +171,8 @@ function CmdEditor(props: { init: CmdEditorInit; here: string | null; onNotice(t
   const offN = rules.filter((r) => r.off).length
   const ready = phase === 'ready'
   /** 底栏左边那句：等比对的是灰字，存不了的是黄字 */
-  const wait = chat && phase === 'loading' ? t('正在比对，比完再存') : null
-  const problem = wait ?? (typeof phase === 'object' ? t('比对没成，存不了') : !chat && !rules.length ? t('先写一条规矩') : saveProblem({ rules, name: clean, where }))
+  const wait = chat && phase === 'loading' ? t('正在比对，完成后保存') : null
+  const problem = wait ?? (typeof phase === 'object' ? t('比对失败，无法保存') : !chat && !rules.length ? t('先写一条规矩') : saveProblem({ rules, name: clean, where }))
 
   const active = chat && ready ? (hover ?? pin) : null
   const activeRule = active !== null ? (rules[active] ?? null) : null
@@ -197,7 +197,7 @@ function CmdEditor(props: { init: CmdEditorInit; here: string | null; onNotice(t
       await saveAiCmd(cmd)
       if (bar !== barAt) await putOnBar(cmd, bar === 'none' ? null : bar)
       if (sel !== selAt) await updateCmds((x) => ({ ...x, answerSel: setAnswerSel(x.answerSel, cmd.id, sel) }))
-      props.onNotice(withKeys(t('存好了：/{name} · 在 / 菜单和 {k:search} 的「让AI做」里', { name: cmd.name })))
+      props.onNotice(withKeys(t('已保存：/{name} · 位于 / 菜单和 {k:search} 的「让 AI 做」中', { name: cmd.name })))
       props.onClose()
     } catch (e) {
       setSaveErr(errText(e))
@@ -237,14 +237,14 @@ function CmdEditor(props: { init: CmdEditorInit; here: string | null; onNotice(t
     return () => window.removeEventListener('keydown', k, true)
   }, [])
 
-  const title = chat ? t('存成命令') : init.kind === 'new' ? t('加一条 AI 命令') : init.kind === 'edit' ? t('改这条命令') : t('复制「{name}」再改', { name: t(copyOf!.name) })
+  const title = chat ? t('存储为命令') : init.kind === 'new' ? t('新建 AI 命令') : init.kind === 'edit' ? t('改这条命令') : t('复制「{name}」后编辑', { name: t(copyOf!.name) })
   const sub = chat
-    ? t('照「{title}」{n} 轮之前和现在的样子，看出你要的是哪几条', { title: chat.title, n: chat.rounds })
+    ? t('根据「{title}」{n} 轮之前和当前的内容，推断所需的规则', { title: chat.title, n: chat.rounds })
     : init.kind === 'new'
       ? t('从头写一条，没有对话就没有左边对照，只填规矩')
       : init.kind === 'edit'
-        ? t('改好了点存好，下次打 /{name} 就照新的做', { name: init.cmd.name })
-        : t('自带的「{name}」不能改字：复制一份成你自己的，改哪条都行', { name: t(copyOf!.name) })
+        ? t('修改后点击保存，下次输入 /{name} 将按新规则执行', { name: init.cmd.name })
+        : t('内置的「{name}」不可编辑：复制为自定义命令后可任意修改', { name: t(copyOf!.name) })
 
   const ruleList = (
     <Rules
@@ -284,7 +284,7 @@ function CmdEditor(props: { init: CmdEditorInit; here: string | null; onNotice(t
           <span className="tt">{title}</span>
           <span className="st">{sub}</span>
           <span className="sp" />
-          <button className="sc-ib" aria-label={t('关上')} title={t('关上 esc')} onClick={props.onClose}>
+          <button className="sc-ib" aria-label={t('关闭')} title={t('关闭 esc')} onClick={props.onClose}>
             <Codicon name="close" size={16} />
           </button>
         </header>
@@ -294,12 +294,12 @@ function CmdEditor(props: { init: CmdEditorInit; here: string | null; onNotice(t
               {prep ? (
                 <Compare prep={prep} chat={chat} view={view} onView={setView} rule={activeRule} pinned={pin !== null && active === pin} onUnpin={() => setPin(null)} />
               ) : (
-                <div className="sc-cp">{typeof phase === 'object' ? <p className="sc-note">{t('读不出改之前的样子：{error}', { error: phase.error })}</p> : <p className="sc-note">{t('读取中…')}</p>}</div>
+                <div className="sc-cp">{typeof phase === 'object' ? <p className="sc-note">{t('无法读取修改前的内容：{error}', { error: phase.error })}</p> : <p className="sc-note">{t('读取中…')}</p>}</div>
               )}
             </section>
             <section className="sc-rc">
               <div className="sc-sec">
-                <b>{t('看出的规矩')}</b>
+                <b>{t('推断的规则')}</b>
                 <span className="c">{t('勾着的写进说明 · 指一条，左边亮出依据')}</span>
               </div>
               {phase === 'loading' ? (
@@ -329,7 +329,7 @@ function CmdEditor(props: { init: CmdEditorInit; here: string | null; onNotice(t
                 </>
               )}
               {ready && unused.length > 0 && (
-                <div className="sc-said" title={t('你说过、结果里看不出来的，没算进去：{list}', { list: quoted(lang, unused) })}>
+                <div className="sc-said" title={t('已说明但结果中未体现的，未计入：{list}', { list: quoted(lang, unused) })}>
                   <Codicon name="info" size={12} />
                   <span>{t('没算进去的话：{list}', { list: quoted(lang, unused) })}</span>
                 </div>
@@ -356,7 +356,7 @@ function CmdEditor(props: { init: CmdEditorInit; here: string | null; onNotice(t
         <footer className="sc-foot">
           {showText && (
             <div className="sc-pop" role="dialog" aria-label={t('说明全文')}>
-              <div className="t">{t('存进去的说明（AI 每次照这几条做）')}</div>
+              <div className="t">{t('已保存的说明（AI 每次遵循）')}</div>
               <ol>
                 {live.map((r) => (
                   <li key={r.key}>{r.t.trim()}</li>
@@ -373,18 +373,18 @@ function CmdEditor(props: { init: CmdEditorInit; here: string | null; onNotice(t
           )}
           <span className={'lt' + ((problem && !wait) || saveErr ? ' warn' : '')}>
             {((problem && !wait) || saveErr) && <Codicon name="warning" size={14} />}
-            {saveErr ? t('没存上：{error}', { error: saveErr }) : (problem ?? t('勾着的 {n} 条会写成命令的说明', { n: live.length }))}
+            {saveErr ? t('保存失败：{error}', { error: saveErr }) : (problem ?? t('勾着的 {n} 条会写成命令的说明', { n: live.length }))}
           </span>
           <button className="btn btn-sm btn-ghost" data-act="text" onClick={() => setShowText((v) => !v)}>
             <Codicon name={showText ? 'eye-closed' : 'eye'} size={14} />
-            {showText ? t('收起说明') : t('看说明全文')}
+            {showText ? t('收起说明') : t('查看说明全文')}
           </button>
           <button className="btn btn-sm btn-ghost" onClick={props.onClose}>
             {t('取消')}
           </button>
           <button className="btn btn-sm btn-primary" disabled={!!problem || saving} onClick={() => void save()}>
             <Codicon name="check" size={14} />
-            {t('存好')}
+            {t('保存')}
             <span className="sc-kbd">{keyFor('submit')}</span>
           </button>
         </footer>
@@ -408,7 +408,7 @@ function Compare(p: { prep: Prep; chat: ChatInit; view: View; onView(v: View): v
     return { path: chat.path, status: 'changed', kind: 'md', before: b, after: a, size: a.length, added: stat.add, removed: stat.del, summary: '', exists: true }
   }, [view, before, after, chat.path, stat])
   const res = useMemo<DiffResult>(
-    () => ({ note: '', left: t('改之前 · {n} 轮之前 · {hash}', { n: chat.rounds, hash: short(prep.beforeHash) }), right: prep.dirty ? t('现在 · 还没提交') : t('现在 · {hash}', { hash: short(prep.afterHash) }), files: [] }),
+    () => ({ note: '', left: t('改之前 · {n} 轮之前 · {hash}', { n: chat.rounds, hash: short(prep.beforeHash) }), right: prep.dirty ? t('当前 · 未提交') : t('现在 · {hash}', { hash: short(prep.afterHash) }), files: [] }),
     [chat.rounds, prep, t],
   )
   /** 两列抬头：提交号用等宽字（和工具条右边同一个号同一种字） */
@@ -416,7 +416,7 @@ function Compare(p: { prep: Prep; chat: ChatInit; view: View; onView(v: View): v
     () =>
       [
         <>{rich(t('改之前 · {n} 轮之前 · {hash}', { n: chat.rounds }), { hash: <span className="mono">{short(prep.beforeHash)}</span> })}</>,
-        prep.dirty ? t('现在 · 还没提交') : <>{rich(t('现在 · {hash}'), { hash: <span className="mono">{short(prep.afterHash)}</span> })}</>,
+        prep.dirty ? t('当前 · 未提交') : <>{rich(t('现在 · {hash}'), { hash: <span className="mono">{short(prep.afterHash)}</span> })}</>,
       ] as const,
     [chat.rounds, prep, t],
   )
@@ -500,11 +500,11 @@ function Compare(p: { prep: Prep; chat: ChatInit; view: View; onView(v: View): v
   if (ev) {
     if (!ev.before.length && !ev.after.length) empty = t('这条指不出具体哪几行：依据只有右边那一句')
     else if (view === 'before' && !ev.before.length) empty = t('改前没有这一样：切到「改后」或「并排对照」看它多出来的地方')
-    else if (view === 'after' && !ev.after.length) empty = t('改后没有这一样了：切到「改前」或「并排对照」看原来的样子')
+    else if (view === 'after' && !ev.after.length) empty = t('修改后已无此项：切换到「改前」或「并排对照」查看原内容')
   }
   const name = baseName(chat.path)
   const unpin = (
-    <button className="sc-ib sm" aria-label={t('不钉了')} title={t('不钉了')} onClick={p.onUnpin}>
+    <button className="sc-ib sm" aria-label={t('取消固定')} title={t('取消固定')} onClick={p.onUnpin}>
       <Codicon name="close" size={14} />
     </button>
   )
@@ -562,7 +562,7 @@ function Compare(p: { prep: Prep; chat: ChatInit; view: View; onView(v: View): v
       <div className={'sc-cp ' + (view === 'split' ? 'v-split' : 'v-one') + (ev ? ' spot' : '')}>
         {rule?.scope && (
           <div className="sc-commits">
-            <div className="t">{t('这条看的是提交：{n} 轮都只改了「{name}」', { n: chat.commits.length, name })}</div>
+            <div className="t">{t('此规则依据提交：{n} 轮均只修改「{name}」', { n: chat.commits.length, name })}</div>
             {chat.commits.map((c: DistillCommit) => {
               const fl = c.files.find((x) => x.path === chat.path) ?? c.files[0]
               return (
@@ -705,7 +705,7 @@ function AddRule(p: { full: boolean; onAdd(t: string): void }) {
     <div className="sc-add">
       <Codicon name="add" size={14} />
       <input
-        aria-label={t('加一条规矩')}
+        aria-label={t('添加一条规矩')}
         placeholder={p.full ? t('最多 {n} 条', { n: MAX_RULES }) : t('写一条规矩，回车加上')}
         disabled={p.full}
         maxLength={RULE_MAX}
@@ -747,9 +747,9 @@ function HowForm(p: {
   const t = useT()
   const dup = sameAsBuiltin(cleanName(p.name))
   return (
-    <div className="sc-form" role="group" aria-label={t('怎么用')}>
+    <div className="sc-form" role="group" aria-label={t('用法')}>
       <div className="sc-sec">
-        <b>{t('怎么用')}</b>
+        <b>{t('用法')}</b>
       </div>
       <div className="sc-frow">
         <label htmlFor="sc-name">{t('名字')}</label>
@@ -770,7 +770,7 @@ function HowForm(p: {
         </div>
       )}
       <div className="sc-frow">
-        <label id="sc-l-where">{t('在哪能用')}</label>
+        <label id="sc-l-where">{t('适用位置')}</label>
         <div className="ctl" role="group" aria-labelledby="sc-l-where">
           {WHERE.map(([k, n, icon]) => {
             const on = p.where.includes(k)
@@ -781,7 +781,7 @@ function HowForm(p: {
               </button>
             )
           })}
-          <button role="checkbox" aria-checked={p.sel} className={'sc-chip' + (p.sel ? ' on' : '')} title={t('AI 回答里选中一句，小菜单「问这句」下面列出它')} onClick={() => p.onSel(!p.sel)}>
+          <button role="checkbox" aria-checked={p.sel} className={'sc-chip' + (p.sel ? ' on' : '')} title={t('AI 回答里选中一句，小菜单「询问 AI」下面列出它')} onClick={() => p.onSel(!p.sel)}>
             <Codicon name={p.sel ? 'check' : 'comment-discussion'} size={14} />
             {t('回答里选中一句')}
           </button>
@@ -800,7 +800,7 @@ function HowForm(p: {
         </div>
       </div>
       <div className="sc-frow">
-        <label id="sc-l-bar">{t('选中小条')}</label>
+        <label id="sc-l-bar">{t('选中工具栏')}</label>
         <div className="ctl">
           <div className="seg" role="radiogroup" aria-labelledby="sc-l-bar">
             {(
@@ -879,11 +879,11 @@ function Impact(p: { m: ReturnType<typeof impactOf>; example: string; name: stri
   const facts: { k: string; l: string; v: React.ReactNode; text: string; warn?: boolean }[] = [
     m.appear
       ? { k: 'appear', l: t('在哪出现'), v: withKeys(m.appear), text: withKeys(m.appear) }
-      : { k: 'appear', l: t('在哪出现'), v: [<Codicon key="i" name="warning" size={14} />, t('一处都没选：存了也调不出来')], text: '', warn: true },
+      : { k: 'appear', l: t('在哪出现'), v: [<Codicon key="i" name="warning" size={14} />, t('未选择任何位置：保存后无法调用')], text: '', warn: true },
     { k: 'touch', l: t('能碰的'), v: m.touch, text: m.touch },
-    { k: 'preview', l: t('先给你看'), v: [m.locked && <Codicon key="i" name="lock" size={14} />, <span key="t">{m.preview}</span>], text: m.preview },
+    { k: 'preview', l: t('先预览'), v: [m.locked && <Codicon key="i" name="lock" size={14} />, <span key="t">{m.preview}</span>], text: m.preview },
     { k: 'commit', l: t('提交'), v: m.commit, text: m.commit },
-    { k: 'who', l: t('谁来做'), v: [<EngineLogo key="i" id={p.engine} size={14} />, <span key="t">{m.who}</span>], text: m.who },
+    { k: 'who', l: t('AI 引擎'), v: [<EngineLogo key="i" id={p.engine} size={14} />, <span key="t">{m.who}</span>], text: m.who },
     { k: 'store', l: t('存在哪'), v: m.store, text: m.store },
   ]
   // 改了上面哪一项，变了的那一格闪一下（--acc-soft 渐隐 .8s）；比对完以前的不算
@@ -905,11 +905,11 @@ function Impact(p: { m: ReturnType<typeof impactOf>; example: string; name: stri
   const keep = (k: string) => (el: HTMLElement | null) => void (el ? els.current.set(k, el) : els.current.delete(k))
   return (
     <div className="sc-band">
-      <div className="sc-imp" role="group" aria-label={t('存之前看清它会改什么')}>
+      <div className="sc-imp" role="group" aria-label={t('保存前确认它会修改的内容')}>
         <div className="ih">
           <b>
             <Codicon name="eye" size={14} />
-            {t('存之前看清它会改什么')}
+            {t('保存前确认它会修改的内容')}
           </b>
           <span className="x" title={exampleLine(p.example, p.name)}>
             {short ? t('照「{example}」演示；用在别的笔记上就是那一篇', { example: p.example }) : exampleLine(p.example, p.name)}

@@ -15,6 +15,18 @@ function on<T extends unknown[]>(channel: string, cb: (...args: T) => void): () 
 
 let observing = 0
 
+/** electron-chrome-extensions 给的一个插件按钮的状态（整体的，或某个标签的）；enabled、textColor、shown 是 main/web/ext-api/action.ts 补的 */
+interface TabActionState {
+  title?: string
+  text?: string
+  color?: string
+  textColor?: string
+  popup?: string
+  iconModified?: number
+  enabled?: boolean
+  shown?: boolean
+}
+
 export const webApi: CnWebApi = {
   bookmarks: () => ipcRenderer.invoke('web:bookmarks'),
   addBookmark: (b) => ipcRenderer.invoke('web:bookmark-add', b),
@@ -31,10 +43,23 @@ export const webApi: CnWebApi = {
   importExtensions: (id) => ipcRenderer.invoke('web:extensions-import', id),
   setExtensionEnabled: (id, on) => ipcRenderer.invoke('web:extension-enable', id, on),
   removeExtension: (id) => ipcRenderer.invoke('web:extension-remove', id),
+  storeItem: (url) => ipcRenderer.invoke('web:store-item', url),
+  installFromStore: (id) => ipcRenderer.invoke('web:extension-install-store', id),
+  setExtensionNewtab: (id, on) => ipcRenderer.invoke('web:extension-newtab', id, on),
+  setExtensionFileAccess: (id, on) => ipcRenderer.invoke('web:extension-file-access', id, on),
+  revokeExtensionPermission: (id, item) => ipcRenderer.invoke('web:extension-permission-revoke', id, item),
+  onExtPermissionAsk: (cb) => on('web:ext-permission-ask', cb),
+  answerExtPermission: (reqId, allow) => ipcRenderer.send('web:ext-permission-answer', reqId, allow),
+  extNewtab: () => ipcRenderer.invoke('web:ext-newtab'),
+  onExtNewtabChanged: (cb) => on('web:ext-newtab-changed', cb),
+  onTabGroups: (cb) => on('web:tab-groups', cb),
+  setTabGroupCollapsed: (id, collapsed) => ipcRenderer.send('web:tab-group-collapsed', id, collapsed),
+  omniboxKeywords: () => ipcRenderer.invoke('web:omnibox-keywords'),
+  omnibox: (action, extId, text) => ipcRenderer.invoke('web:omnibox', action, extId, text),
   async actions() {
     const state = (await crx('browserAction.getState')) as {
       activeTabId?: number
-      actions: { id: string; title?: string; text?: string; color?: string; popup?: string; iconModified?: number; tabs?: Record<string, { title?: string; text?: string; color?: string; popup?: string; iconModified?: number }> }[]
+      actions: ({ id: string; tabs?: Record<string, TabActionState> } & TabActionState)[]
     }
     const tab = state.activeTabId
     const actions: ActionState[] = state.actions.map((a) => {
@@ -47,12 +72,16 @@ export const webApi: CnWebApi = {
         title: t.title ?? a.title ?? '',
         ...((t.text ?? a.text) ? { text: t.text ?? a.text } : {}),
         ...((t.color ?? a.color) ? { color: t.color ?? a.color } : {}),
+        ...((t.textColor ?? a.textColor) ? { textColor: t.textColor ?? a.textColor } : {}),
+        // 关没关：标签自己的开关 > 页面规则让它在这一页亮 > 整体的开关（main/web/ext-api/action.ts 的 enabled 同一个规矩）
+        ...((t.enabled ?? (t.shown ? true : a.enabled !== false)) ? {} : { disabled: true }),
         ...((t.popup ?? a.popup) ? { popup: t.popup ?? a.popup } : {}),
         icon: `crx://extension-icon/${a.id}/32/2?${q}`,
       }
     })
     return { ...(tab !== undefined ? { activeTabId: tab } : {}), actions }
   },
+  onRunAction: (cb) => on('web:ext-run-action', cb),
   activateAction: (id, rect, tabId) => crx('browserAction.activate', { eventType: 'click', extensionId: id, tabId, alignment: '', anchorRect: rect }),
   onActionsChanged(cb) {
     if (observing++ === 0) void crx('browserAction.addObserver')
@@ -62,6 +91,9 @@ export const webApi: CnWebApi = {
       if (--observing === 0) void crx('browserAction.removeObserver')
     }
   },
+  onSidePanel: (cb) => on('web:side-panel', cb),
+  sidePanelShown: (ext, wc) => ipcRenderer.send('web:side-panel-shown', ext, wc),
+  closeSidePanel: (ext) => ipcRenderer.send('web:side-panel-close', ext),
   setActiveTab: (id) => ipcRenderer.invoke('web:active', id),
   onOpenTab: (cb) => on('web:open-tab', cb),
   onFocused: (cb) => on('web:focused', cb),

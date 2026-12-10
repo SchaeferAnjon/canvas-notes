@@ -81,7 +81,7 @@ describe('自己存的命令：正文里有代码块也整篇读回（task-1l29q
     expect(R.saysDelete('1. 删掉「参考资料」那一节')).toBe(true)
     expect(R.saysDelete('1. 只留和考试有关的部分')).toBe(true)
   })
-  it('先给你看：文件条那句人话写删了几节、哪几节；命令没说要删时标红', () => {
+  it('先预览：文件条那句人话写删了几节、哪几节；命令没说要删时标红', () => {
     const p: Proposal = {
       id: 'p1',
       name: '整理成通顺笔记',
@@ -93,10 +93,10 @@ describe('自己存的命令：正文里有代码块也整篇读回（task-1l29q
       drop: () => {},
     }
     const f = proposalDiff(p).files[0]!
-    expect(f.summary).toBe('删了3节：广播、自动微分、线性回归回顾')
+    expect(f.summary).toBe('已删除 3 节：广播、自动微分、线性回归回顾')
     expect(f.warn).toBe(true)
     const calm = proposalDiff({ ...p, warn: undefined }).files[0]!
-    expect(calm.summary).toBe('删了3节：广播、自动微分、线性回归回顾')
+    expect(calm.summary).toBe('已删除 3 节：广播、自动微分、线性回归回顾')
     expect(calm.warn).toBeFalsy()
     expect(proposalDiff({ ...p, files: [{ ...p.files[0]!, after: LECTURE.replace('张量就是', '张量是') }] }).files[0]!.summary).toBe('')
     // 周记并进那一篇：文件条写调用的给的那句（设计复审）

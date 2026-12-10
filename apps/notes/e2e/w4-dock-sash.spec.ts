@@ -65,7 +65,7 @@ async function openWeb(page: Page) {
   await addr.press('Enter')
   await expect(page.locator('.right.web webview.on')).toBeVisible()
   const hint = page.getByTestId('dock-hint')
-  if (await hint.count()) await hint.getByRole('button', { name: '关掉' }).click()
+  if (await hint.count()) await hint.getByRole('button', { name: '关闭' }).click()
 }
 
 /** 按住 AI 标签拖到网页那一组的 zone（右边：并排一栏；下半：上下叠） */
@@ -76,7 +76,7 @@ async function dragAi(page: Page, zone: 'right' | 'bottom') {
   await page.mouse.down()
   await page.mouse.move(t.x + 8, t.y + 3, { steps: 2 })
   await page.mouse.move(zone === 'right' ? g.x + g.width * 0.9 : g.x + g.width / 2, zone === 'right' ? g.y + g.height / 2 : g.y + g.height * 0.9, { steps: 12 })
-  await expect(page.getByTestId('drop-mark')).toHaveText(zone === 'right' ? '在右边并排一栏' : '放到下半')
+  await expect(page.getByTestId('drop-mark')).toHaveText(zone === 'right' ? '在右边并排一栏' : '移到下半')
   await page.mouse.up()
 }
 

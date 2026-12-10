@@ -76,7 +76,7 @@ export function setupDocExport(needVault: () => Vault) {
     const dir = await savePath(BrowserWindow.fromWebContents(e.sender), {
       title: '导出为 Markdown',
       buttonLabel: '导出',
-      message: '会建一个文件夹，里面是这篇的 .md 和它用到的图、附件',
+      message: '将新建文件夹，包含此笔记的 .md 及其使用的图片和附件',
       nameFieldLabel: '文件夹名',
       defaultPath: join(app.getPath('downloads'), title),
     })

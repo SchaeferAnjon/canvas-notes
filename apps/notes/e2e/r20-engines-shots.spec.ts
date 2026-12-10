@@ -30,7 +30,7 @@ async function shot(run: Running, name: string) {
   writeFileSync(join(DIR!, `${name}-${DARK ? 'dark' : 'light'}.png`), Buffer.from(b64, 'base64'))
 }
 
-test('截图：设置 › AI 的选择器和各家命令行、AI 输入框底下的三颗', async () => {
+test('截图：设置 › AI 的选择器和命令行工具、AI 输入框底下的三颗', async () => {
   mkdirSync(DIR!, { recursive: true })
   const home = mkdtempSync(join(tmpdir(), 'cn-e2e-home-'))
   const state = join(home, 'fake-state')
@@ -73,24 +73,24 @@ test('截图：设置 › AI 的选择器和各家命令行、AI 输入框底下
     await expect(dialog(page).getByTestId('ai-default')).toBeVisible()
     // 小活单独指定 Claude Code · Haiku 9 · Low，翻译只用 Codex：几种样子都露出来
     await dialog(page).getByTestId('ai-pick-quick-effort').click()
-    await item(page, '想多久（effort）', 'Low').click()
+    await item(page, '推理强度', 'Low').click()
     await mark(page, '1-设置AI', '1', '[data-testid="ai-default"] .aipk')
-    await mark(page, '1-设置AI', '2', '[role="group"][aria-label="各功能用哪个"]')
+    await mark(page, '1-设置AI', '2', '[role="group"][aria-label="按功能设置"]')
     await shot(run, '1-设置AI')
     await dialog(page).getByTestId('ai-default-pick').click()
     await shot(run, '2-设置AI-默认-家')
     await page.keyboard.press('Escape')
     await dialog(page).getByTestId('ai-pick-chat').click()
-    await item(page, 'AI对话用哪一家', 'Claude Code').click()
+    await item(page, 'AI对话使用的引擎', 'Claude Code').click()
     await dialog(page).getByTestId('ai-pick-chat-model').click()
     await shot(run, '3-设置AI-AI对话-模型')
     await item(page, '模型', 'Sonnet 9').click()
     await dialog(page).getByTestId('ai-pick-chat-effort').click()
-    await shot(run, '4-设置AI-AI对话-想多久')
-    await item(page, '想多久（effort）', 'Low').click()
-    await dialog(page).getByRole('group', { name: '各家命令行' }).scrollIntoViewIfNeeded()
-    await mark(page, '5-设置AI-各家命令行', '3', '[role="group"][aria-label="各家命令行"]')
-    await shot(run, '5-设置AI-各家命令行')
+    await shot(run, '4-设置AI-AI对话- · 推理强度')
+    await item(page, '推理强度', 'Low').click()
+    await dialog(page).getByRole('group', { name: '命令行工具' }).scrollIntoViewIfNeeded()
+    await mark(page, '5-设置AI-命令行工具', '3', '[role="group"][aria-label="命令行工具"]')
+    await shot(run, '5-设置AI-命令行工具')
     await page.keyboard.press('Escape')
 
     await openNote(page, '随手记')

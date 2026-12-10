@@ -64,7 +64,7 @@ export async function download(ses: Session, url: string, max = MAX_BYTES): Prom
     const bytes = m[2] ? Buffer.from(m[3]!, 'base64') : Buffer.from(decodeURIComponent(m[3]!), 'utf8')
     return { bytes, type: m[1]! }
   }
-  if (!/^https?:\/\//i.test(url)) throw new Error('只能存网页上的图（http/https）')
+  if (!/^https?:\/\//i.test(url)) throw new Error('只能保存网页上的图片（http/https）')
   const ac = new AbortController()
   const timer = setTimeout(() => ac.abort(), 30_000)
   try {

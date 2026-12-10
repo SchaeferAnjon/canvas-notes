@@ -84,7 +84,7 @@ export async function importPdfs(v: Vault, folder: string, paths: string[]): Pro
 /** 撤回刚拷进来的（只删这次会话里拷进来的那几份） */
 export async function unimportPdfs(v: Vault, paths: string[]): Promise<void> {
   for (const p of paths) {
-    if (!imported.has(p)) throw new Error('只能撤回刚拷进来的课件')
+    if (!imported.has(p)) throw new Error('只能撤销刚拷贝进来的课件')
     await rm(v.abs(p), { force: true })
     imported.delete(p)
   }

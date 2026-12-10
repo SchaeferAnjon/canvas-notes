@@ -88,7 +88,7 @@ export function ClassRecordBar(props: { path: string; text: string; view: () => 
       const state = data.audio[i]
       if (!rel || state !== 'ready') {
         // 没录音、还没下：字幕照样跳到那一句
-        setWhy(state === 'pointer' ? t('这一段的录音还没下到这台 Mac 上；字幕在，先跳到那一句') : t('这一段没有录音；字幕在，先跳到那一句'))
+        setWhy(state === 'pointer' ? t('此段录音尚未下载到本机；字幕可用，已跳转到对应字幕') : t('这一段没有录音；字幕在，先跳到那一句'))
         setOpen('subs')
         return
       }
@@ -109,7 +109,7 @@ export function ClassRecordBar(props: { path: string; text: string; view: () => 
         const ok = await new Promise<boolean>((r) => (a.readyState >= 1 ? r(true) : (a.addEventListener('loadedmetadata', () => r(true), { once: true }), a.addEventListener('error', () => r(false), { once: true }))))
         if (!ok) {
           loaded.current = null
-          setWhy(t('这一段的录音放不了：{why}', { why: a.error?.message || String(a.error?.code ?? '') }))
+          setWhy(t('无法播放此段录音：{why}', { why: a.error?.message || String(a.error?.code ?? '') }))
           return
         }
       }
@@ -212,7 +212,7 @@ export function ClassRecordBar(props: { path: string; text: string; view: () => 
           min={0}
           max={Math.max(1, Math.floor(dur))}
           value={Math.floor(time)}
-          aria-label={t('拖到哪一秒')}
+          aria-label={t('播放位置')}
           onChange={(e) => void seekTo(seg, Number(e.target.value), playing)}
         />
       )}

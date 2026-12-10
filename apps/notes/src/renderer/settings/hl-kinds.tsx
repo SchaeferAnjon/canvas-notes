@@ -52,7 +52,7 @@ export function HlKinds(props: { onNotice(text: string): void }) {
         <div key={k.key} className="hlk-row">
           <i className={k.key === CONFUSED ? 'wv' : ''} style={{ ['--hl' as string]: HL_DOT[k.color] }} />
           <input
-            aria-label={t('第{n}种颜色的名字', { n: i + 1 })}
+            aria-label={t('第 {n} 种颜色的名字', { n: i + 1 })}
             value={draft[k.key] ?? k.name}
             maxLength={12}
             onChange={(e) => setDraft((d) => ({ ...d, [k.key]: e.target.value }))}
@@ -65,9 +65,9 @@ export function HlKinds(props: { onNotice(text: string): void }) {
           ) : (
             <button
               className="iconbtn"
-              aria-label={t('删掉「{name}」', { name: k.name })}
-              data-tip={t('删掉这种：已划的变成没分类，线不删')}
-              onClick={() => void save(kinds.filter((x) => x.key !== k.key), t('删了「{name}」：已划的那些变成没分类', { name: k.name }))}
+              aria-label={t('删除「{name}」', { name: k.name })}
+              data-tip={t('删除此类型：已有划线改为未分类，划线保留')}
+              onClick={() => void save(kinds.filter((x) => x.key !== k.key), t('已删除「{name}」：相关划线改为未分类', { name: k.name }))}
             >
               <Codicon name="close" size={12} />
             </button>
@@ -76,7 +76,7 @@ export function HlKinds(props: { onNotice(text: string): void }) {
       ))}
       {ask && (
         <div className="hlk-ask" data-testid="hl-rename-ask">
-          <span>{t('库里已经写了{n}处，一起改成「{name}」？', { n: ask.n, name: ask.name })}</span>
+          <span>{t('库中已有 {n} 处，是否一并改为「{name}」？', { n: ask.n, name: ask.name })}</span>
           <button
             className="btn btn-xs"
             onClick={async () => {
@@ -84,7 +84,7 @@ export function HlKinds(props: { onNotice(text: string): void }) {
               setAsk(null)
               try {
                 const n = await window.cnReading.hlRename(a.key, a.name)
-                said.ok(t('笔记里{n}处一起改成了「{name}」', { n, name: a.name }))
+                said.ok(t('已将笔记中 {n} 处一并改为「{name}」', { n, name: a.name }))
               } catch (e) {
                 props.onNotice(String((e as Error).message ?? e))
               }
@@ -98,9 +98,9 @@ export function HlKinds(props: { onNotice(text: string): void }) {
         </div>
       )}
       {kinds.length < 8 && (
-        <button className="btn btn-sm hlk-add" onClick={() => void save(addKind(kinds, tv('新的一种')), t('加了一种颜色，名字能改'))}>
+        <button className="btn btn-sm hlk-add" onClick={() => void save(addKind(kinds, tv('新的一种')), t('已添加颜色，可重命名'))}>
           <Codicon name="add" size={14} />
-          {t('加一种')}
+          {t('添加颜色')}
         </button>
       )}
     </div>

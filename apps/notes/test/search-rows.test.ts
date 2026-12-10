@@ -21,7 +21,7 @@ const base = (o: Partial<RowsInput<C>>): RowsInput<C> => ({
 const kinds = (rows: { kind: string; group: string }[]) => rows.map((r) => `${r.group}:${r.kind}`)
 const cmdName = (r: unknown) => (r as { cmd: { name: string } }).cmd.name
 
-describe('⌘K 打字以后的行（cmdk 方案 A：最合适 → 笔记 → 命令 → 笔记和PDF里的字 → 意思相近 → 网页和AI）', () => {
+describe('⌘K 打字以后的行（cmdk 方案 A：最合适 → 笔记 → 命令 → 笔记和 PDF 里的字 → 意思相近 → 网页和AI）', () => {
   it('没打字：这里不出行（没打字时的八组在 cmd-layout 里排）', () => {
     expect(buildRows(base({ q: '', recent: ['a.md'], commands: [{ name: '换主题…' }] }))).toEqual([])
   })
@@ -52,8 +52,8 @@ describe('⌘K 打字以后的行（cmdk 方案 A：最合适 → 笔记 → 命
     expect(rows[7]).toMatchObject({ hit: { path: '线性映射.md' } })
     expect(groupHead('best', { q: '矩阵', claudeDone: false, why: '' })).toEqual({ name: '最合适' })
     expect(groupHead('notes', { q: '矩阵', claudeDone: false })).toEqual({ name: '笔记' })
-    expect(groupHead('text', { q: '矩阵', claudeDone: false })).toEqual({ name: '笔记和PDF里的字' })
-    expect(groupHead('web', { q: '矩阵', claudeDone: false })).toEqual({ name: '网页和AI' })
+    expect(groupHead('text', { q: '矩阵', claudeDone: false })).toEqual({ name: '笔记和 PDF 里的字' })
+    expect(groupHead('web', { q: '矩阵', claudeDone: false })).toEqual({ name: '网页和 AI' })
   })
 
   it('最合适：名字一样的笔记比只是开头对上的命令合适；最近用过的命令往前；别名打全了排第一', () => {
@@ -269,7 +269,7 @@ describe('第 3 轮：像网址的笔记名、意思相近的门槛、按第几�
     expect(keyIsFinal(none, null, 'enter', { text: true, all: true })).toBe(true)
   })
 
-  it('PDF 里的字还没回来（搜索进程刚起、在载模型）：默认是命令、名字对上的笔记就能回车；默认在「笔记和PDF里的字」那一组的要等它（task-wuv05）', () => {
+  it('PDF 里的字还没回来（搜索进程刚起、在载模型）：默认是命令、名字对上的笔记就能回车；默认在「笔记和 PDF 里的字」那一组的要等它（task-wuv05）', () => {
     const cmds = [{ name: '拍一张导图' }, { name: '新建白板' }]
     const cmd = buildRows(base({ q: '拍一张导图', commands: cmds }))
     expect(cmd[defaultIndex(cmd)]).toMatchObject({ kind: 'cmd', group: 'best' })

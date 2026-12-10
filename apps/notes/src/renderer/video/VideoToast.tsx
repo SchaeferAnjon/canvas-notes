@@ -1,4 +1,4 @@
-/** 记好以后中间栏底部那条：「记进了《…》 · 03:42 · 截了这一帧和前后 4 行 · 撤回」，约 6 秒后收起 */
+/** 记好以后中间栏底部那条：「已记录到《…》 · 03:42 · 含此帧和前后 4 行 · 撤回」，约 6 秒后收起 */
 import { Codicon } from '@cn/design'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { centerNow, setToast, useSavedToast } from './store'
@@ -45,7 +45,7 @@ export function VideoToast() {
           ))}
         </span>
       ) : (
-        <span className="truncate">{t.undone ? '撤回了，那一块和截图都拿掉了' : t.text}</span>
+        <span className="truncate">{t.undone ? '已撤销，已移除此块和截图' : t.text}</span>
       )}
       {!t.undone && t.hash && (
         <button
@@ -62,7 +62,7 @@ export function VideoToast() {
           }}
         >
           <Codicon name="discard" size={13} />
-          撤回
+          撤销
         </button>
       )}
     </div>

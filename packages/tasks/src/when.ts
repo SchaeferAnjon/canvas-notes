@@ -174,6 +174,7 @@ const lastDay = (d: ISODate) => dayOfMonth(Number(d.slice(0, 4)), Number(d.slice
 
 export function parseWhen(text: string, now: string): When | null {
   const today = now.slice(0, 10)
+  // ui-text-keep：内部报错，不显示
   if (!isISODate(today)) throw new Error(`now 不是日子：${now}`)
   const nowTime = now.length >= 16 ? normTime(now.slice(11, 16)) : null
   /** 原话的一份：认出来的那几截换成同样长的空格（下标和原话对得上） */
@@ -260,21 +261,26 @@ export function parseWhen(text: string, now: string): When | null {
       repeat = `每月${d}日`
     }) ||
     take(/每天|每日|天天|every\s*day|daily/i, () => void (repeat = '每天')) ||
+    // ui-text-keep：写进任务行的重复 / 提醒写法（iPad 版 Mirror 同一份）
     take(/隔天|每隔一天|every\s+other\s+day/i, () => void (repeat = '每2天')) ||
+    // ui-text-keep：写进任务行的重复 / 提醒写法（iPad 版 Mirror 同一份）
     take(/隔周|每隔一周|every\s+other\s+week|biweekly/i, () => void (repeat = '每2周')) ||
     take(new RegExp(`每\\s*(${N})\\s*天`), (m) => {
       const n = cnNum(m[1]!)
       if (!(n >= 1 && n <= 999)) return false
+      // ui-text-keep：写进任务行的重复 / 提醒写法（iPad 版 Mirror 同一份）
       repeat = n === 1 ? '每天' : `每${n}天`
     }) ||
     take(new RegExp(`每\\s*(${N})\\s*个?${WEEK}`), (m) => {
       const n = cnNum(m[1]!)
       if (!(n >= 1 && n <= 999)) return false
+      // ui-text-keep：写进任务行的重复 / 提醒写法（iPad 版 Mirror 同一份）
       repeat = n === 1 ? '每周' : `每${n}周`
     }) ||
     take(new RegExp(`每\\s*(${N})\\s*个月`), (m) => {
       const n = cnNum(m[1]!)
       if (!(n >= 1 && n <= 99)) return false
+      // ui-text-keep：写进任务行的重复 / 提醒写法（iPad 版 Mirror 同一份）
       repeat = n === 1 ? '每月' : `每${n}个月`
     }) ||
     take(new RegExp(`每个?${WEEK}|weekly|every\\s+week\\b`, 'i'), () => void (repeat = '每周')) ||
@@ -285,6 +291,7 @@ export function parseWhen(text: string, now: string): When | null {
       const n = enCount(m[1]!)
       if (!(n >= 1)) return false
       const u = m[2]!.toLowerCase()
+      // ui-text-keep：写进任务行的重复 / 提醒写法（iPad 版 Mirror 同一份）
       repeat = u.startsWith('d') ? (n === 1 ? '每天' : `每${n}天`) : u.startsWith('w') ? (n === 1 ? '每周' : `每${n}周`) : n === 1 ? '每月' : `每${n}个月`
     })
 
@@ -306,6 +313,7 @@ export function parseWhen(text: string, now: string): When | null {
       /* 12 */ `(下下|下)个?${WEEK}(?![一二三四五六日天末])`,
       /* 13 14 */ `(下|这|本)个?月\\s*(${N2})\\s*[号日]`,
       /* 15 */ `(下个?|这个?|本)?月[底末]`,
+      // ui-text-keep：认日期的正则
       /* 16 */ `(?<![\\d月])(${N2})\\s*号`,
       /* 17 18 */ `(${N})\\s*(天|个?${WEEK}|个月)(?:以后|之后|后)`,
       /* 19 */ `\\b(?:the\\s+)?(day\\s+after\\s+tomorrow|tomorrow|tmrw|tonight|today)\\b`,
@@ -548,10 +556,15 @@ export function whenFromAi(answer: string, text: string, now: string): When | nu
 export const WHEN_AI_SYSTEM = [
   '你把一行待办里写的时间整理成固定的格式。只回答一个 JSON 对象，不要别的字：',
   '{"title":"…","date":"YYYY-MM-DD 或 null","time":"HH:MM 或 null","repeat":"… 或 null","remind":"… 或 null"}',
+  // ui-text-keep：写给 AI 的提示词，不在界面上
   '- title：原话删掉说时间的那几个字以后剩下的。只能删字，不能改写、不能翻译、不能加字。',
+  // ui-text-keep：写给 AI 的提示词，不在界面上
   '- date：要做的那一天。「X前」「X之前」「by X」是截止，写 X 那天。农历节日（春节、中秋…）换成公历那一天。',
+  // ui-text-keep：写给 AI 的提示词，不在界面上
   '- time：24 小时制；没说钟点写 null。',
+  // ui-text-keep：写给 AI 的提示词，不在界面上
   '- repeat 只能是这几种写法：每天、每N天、工作日、每周、每N周、每周一（几天用顿号：每周一、三、五；周日写「日」）、每月、每N个月、每月N日、每年；不重复写 null。',
+  // ui-text-keep：写给 AI 的提示词，不在界面上
   '- remind 只能是：准时、提前N分钟、提前N小时、提前N天、前一天HH:MM；没说提醒写 null。',
   '- 这一行没有说时间：date、time、repeat、remind 都写 null。',
 ].join('\n')
@@ -649,10 +662,11 @@ export function quickDays(today: ISODate): { date: ISODate; kind: 'today' | 'tom
 export const TIME_CHOICES: readonly string[] = [...Array.from({ length: 34 }, (_, i) => hhmm(7 * 60 + i * 30)), '23:59']
 
 /** 提醒能选的（🔔 的写法） */
-export const REMIND_CHOICES: readonly string[] = ['准时', '提前5分钟', '提前10分钟', '提前30分钟', '提前1小时', '提前2小时', '提前1天', '前一天20:00']
+export const REMIND_CHOICES: readonly string[] = ['准时', '提前5分钟', '提前10分钟', '提前30分钟', '提前1小时', '提前2小时', '提前1天', '前一天20:00'] // ui-text-keep：写进待办行的提醒写法
 
 /** 重复能选的（🔁 的写法）：每周、每月几日照选着的那天 */
 export function repeatChoices(date: ISODate | null): string[] {
+  // ui-text-keep：写进任务行的重复 / 提醒写法（iPad 版 Mirror 同一份）
   return ['每天', '工作日', date ? `每周${WD[weekday(date)]}` : '每周', '每2周', `每月${date ? Number(date.slice(8, 10)) : 1}日`, '每年']
 }
 

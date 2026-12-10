@@ -104,9 +104,9 @@ test('梦游对照里：⌘ 悬停和左键点同一个链接弹的是同一个�
   const { page } = run
   try {
     const card = page.getByTestId('dream-card')
-    await card.getByRole('button', { name: '现在梦游' }).click()
-    await expect(card.locator('h3')).toContainText('等你过目', { timeout: 60_000 })
-    await card.getByRole('button', { name: '看报告' }).click()
+    await card.getByRole('button', { name: '立即梦游' }).click()
+    await expect(card.locator('h3')).toContainText('待查看', { timeout: 60_000 })
+    await card.getByRole('button', { name: '查看报告' }).click()
     const panel = page.getByRole('complementary', { name: '梦游报告' })
 
     // ---- 一、悬停：浮窗贴着链接，淡底条和标题、下面那一行严丝合缝 ----
@@ -147,7 +147,7 @@ test('梦游对照里：⌘ 悬停和左键点同一个链接弹的是同一个�
     const rows = panel.getByTestId('dream-detail').getByTestId('dream-change')
     await expect(rows).toHaveCount(5)
     await expect(rows.nth(0)).toContainText('![[Geography of Iceland]]')
-    await expect(rows.nth(0)).toContainText('第3行')
+    await expect(rows.nth(0)).toContainText('第 3 行')
     await expect(rows.nth(1)).toContainText('没写的那篇')
     await expect(rows.nth(2)).toContainText('也没有')
     await expect(rows.nth(3)).toContainText('还是没有')
@@ -158,14 +158,14 @@ test('梦游对照里：⌘ 悬停和左键点同一个链接弹的是同一个�
     const view = dtab(page).getByTestId('dream-broken')
     await expect(view).toBeVisible()
     await expect(view.locator('.cm-line.dv-mark')).toHaveCount(3)
-    await expect(dtab(page).getByTestId('dream-head')).toContainText('5处链接找不到对应的笔记或附件')
+    await expect(dtab(page).getByTestId('dream-head')).toContainText('5 处链接找不到对应的笔记或附件')
     // 失效链接左键点开：同一个浮窗，写「库里没找到这一篇」
     await view.locator('.cm-wikilink[data-target="没写的那篇"]').first().click()
-    await expect(layer(page, 0)).toContainText('库里没找到这一篇')
+    await expect(layer(page, 0)).toContainText('库中未找到此笔记')
     await expect(oldCard(page)).toHaveCount(0)
     await blank(page)
-    await dtab(page).getByTestId('dream-head').getByRole('button', { name: '知道了' }).click()
-    await expect(broken).toContainText('看过了')
+    await dtab(page).getByTestId('dream-head').getByRole('button', { name: '好' }).click()
+    await expect(broken).toContainText('已查看')
   } finally {
     await run.close()
   }

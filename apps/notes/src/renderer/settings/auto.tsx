@@ -30,7 +30,7 @@ function titleNow(kind: TitleKind, now = new Date()): string {
   const w = isoWeekOf(now)
   if (kind === 'iso') return `${w.year}-W${String(w.week).padStart(2, '0')}`
   // 不翻：写进文件的、e2e 认的
-  if (kind === 'cn') return `${w.year}年第${w.week}周`
+  if (kind === 'cn') return `${w.year}年第 ${w.week} 周`
   // 不翻：写进文件的、e2e 认的
   const d = (x: Date) => `${x.getMonth() + 1}月${x.getDate()}日`
   return `${d(w.monday)}—${d(w.sunday)}`
@@ -79,14 +79,14 @@ function Last(props: { info: AutoRuleInfo | null; extra?: ReactNode }) {
   return (
     <span className="sa-blk">
       {i?.error ? (
-        <span className="au-e">{t('上次出错停下了：{why}', { why: i.error })}</span>
+        <span className="au-e">{t('上次因出错停止：{why}', { why: i.error })}</span>
       ) : i?.last ? (
         <>
           {t('上次')} <b className="au-b">{atText(i.last)}</b>
-          {i.runs ? ` · ${t('跑过{n}次', { n: i.runs })}` : ''}
+          {i.runs ? ` · ${t('已运行 {n} 次', { n: i.runs })}` : ''}
         </>
       ) : (
-        t('还没跑过')
+        t('尚未运行')
       )}
       {props.extra}
     </span>
@@ -111,14 +111,14 @@ function AutoListPage(props: SettingsProps & { list: AutoListing | null; recent:
     setRunning(key)
     const r = await runRule(it.ref)
     setRunning(null)
-    if ('error' in r) said.say(t('「{name}」没跑成：{why}', { name: it.rule.name, why: r.error }))
+    if ('error' in r) said.say(t('「{name}」运行失败：{why}', { name: it.rule.name, why: r.error }))
     else if ('ask' in r) said.say(r.ask)
-    else said.say(t('「{name}」在跑，跑完底下说一句、记录多一行', { name: it.rule.name }))
+    else said.say(t('「{name}」运行中，完成后底栏显示提示并新增一条记录', { name: it.rule.name }))
   }
   const toggle = (it: AutoRuleInfo, on: boolean) => {
     void toggleRule(it.ref, on).then((r) => (r.ok ? props.reload() : said.say(t('没写进去：{why}', { why: r.error }))))
     const where = it.kind === 'base' ? t('，数据库里跟着变') : ''
-    said.saved(on ? t('打开了「{name}」{where}', { name: it.rule.name, where }) : t('关掉了「{name}」{where}', { name: it.rule.name, where }), () => void toggleRule(it.ref, !on).then(props.reload))
+    said.saved(on ? t('已打开「{name}」{where}', { name: it.rule.name, where }) : t('已关闭「{name}」{where}', { name: it.rule.name, where }), () => void toggleRule(it.ref, !on).then(props.reload))
   }
   /** 改：跳回右栏那一条（数据库的先打开那篇；库里的在右栏「库里」那一页） */
   const edit = (it: AutoRuleInfo, pane: 'edit' | 'log' = 'edit') => {
@@ -132,12 +132,12 @@ function AutoListPage(props: SettingsProps & { list: AutoListing | null; recent:
     running === `${it.ref.where}#${it.ref.index}` ? (
       <span className="sa-btn au-run">
         <EngineLogo id={chat.id} size={12} className="aic-pulse" />
-        {t('在跑')}
+        {t('正在运行')}
       </span>
     ) : (
-      <button type="button" className="sa-btn" aria-label={t('现在跑一次「{name}」', { name: it.rule.name })} onClick={() => void run(it)}>
+      <button type="button" className="sa-btn" aria-label={t('立即运行「{name}」', { name: it.rule.name })} onClick={() => void run(it)}>
         <Codicon name="play" size={12} />
-        {t('现在跑一次')}
+        {t('立即运行')}
       </button>
     )
 
@@ -149,37 +149,37 @@ function AutoListPage(props: SettingsProps & { list: AutoListing | null; recent:
 
   return (
     <div className="au-set">
-      <Group title={t('全部的开关')}>
-        <Row id="autoAll">{p && <Toggle on={p.on} label={t('自动化')} onChange={(on) => setPrefs({ on }, on ? t('自动化开回来了') : t('自动化全部停下，规则都留着'), { on: !on })} />}</Row>
+      <Group title={t('启用全部规则')}>
+        <Row id="autoAll">{p && <Toggle on={p.on} label={t('自动化')} onChange={(on) => setPrefs({ on }, on ? t('已重新开启自动化') : t('自动化全部停下，规则都留着'), { on: !on })} />}</Row>
         <Row id="autoMissed">
           {p && (
             <Sel
-              label={t('Mac 关着时错过的')}
+              label={t('错过的定时规则')}
               value={p.missed}
               options={[
-                ['once', t('下次打开补跑一次')],
-                ['skip', t('跳过，记一行「错过了」')],
+                ['once', t('下次打开时补运行一次')],
+                ['skip', t('跳过，记录一行「Mac 关机时错过」')],
               ]}
-              onChange={(missed) => setPrefs({ missed }, missed === 'once' ? t('错过的下次打开补跑一次') : t('错过的跳过，记一行「错过了」'), { missed: p.missed })}
+              onChange={(missed) => setPrefs({ missed }, missed === 'once' ? t('错过的下次打开时补运行一次') : t('跳过错过的运行，记录一行「错过了」'), { missed: p.missed })}
             />
           )}
         </Row>
         <Row id="autoTell">
           {p && (
             <Sel
-              label={t('跑完告诉我')}
+              label={t('运行后通知')}
               value={p.notify ? 'notify' : 'toast'}
               options={[
                 ['notify', t('底栏一句 + 要紧的发通知')],
                 ['toast', t('只在底栏说一句')],
               ]}
-              onChange={(v) => setPrefs({ notify: v === 'notify' }, v === 'notify' ? t('跑完底栏说一句，周记、发通知那一步再发系统通知') : t('跑完只在底栏说一句'), { notify: p.notify })}
+              onChange={(v) => setPrefs({ notify: v === 'notify' }, v === 'notify' ? t('运行完成后在底栏提示；周记和发通知步骤另发系统通知') : t('运行完成后仅在底栏提示'), { notify: p.notify })}
             />
           )}
         </Row>
       </Group>
 
-      <Group title={t('软件自带的')}>
+      <Group title={t('内置')}>
         {weekly && (
           <div
             className="au-click"
@@ -215,14 +215,14 @@ function AutoListPage(props: SettingsProps & { list: AutoListing | null; recent:
           }
         >
           <button type="button" className="sa-lnk" onClick={() => props.onGoRow('dAuto')}>
-            {t('去梦游页 ›')}
+            {t('梦游设置 ›')}
           </button>
           <Toggle
             on={dream.auto}
             label={t('梦游')}
             onChange={(auto) => {
               void dreamOn(auto).then(() => props.onChange({ dream: { auto } }))
-              said.saved(auto ? t('自己梦游开了（梦游页里是同一个开关）') : t('自己梦游关了（梦游页里是同一个开关）'), () => void dreamOn(!auto).then(() => props.onChange({ dream: { auto: !auto } })))
+              said.saved(auto ? t('已开启自动梦游（与梦游页为同一开关）') : t('已关闭自动梦游（与梦游页为同一开关）'), () => void dreamOn(!auto).then(() => props.onChange({ dream: { auto: !auto } })))
             }}
           />
         </Row>
@@ -252,7 +252,7 @@ function AutoListPage(props: SettingsProps & { list: AutoListing | null; recent:
               desc={
                 <>
                   <span className="sa-blk">{s.desc}</span>
-                  <Last info={{ runs: s.runs ?? 0, last: s.last ?? null, error: s.error ?? null } as AutoRuleInfo} extra={<button type="button" className="sa-lnk au-inl src-go" onClick={() => props.onGoRow('sources')}>{t('去库页 ›')}</button>} />
+                  <Last info={{ runs: s.runs ?? 0, last: s.last ?? null, error: s.error ?? null } as AutoRuleInfo} extra={<button type="button" className="sa-lnk au-inl src-go" onClick={() => props.onGoRow('sources')}>{t('库设置 ›')}</button>} />
                 </>
               }
             >
@@ -265,7 +265,7 @@ function AutoListPage(props: SettingsProps & { list: AutoListing | null; recent:
                 <button
                   type="button"
                   className="sa-btn"
-                  aria-label={t('现在跑一次「{name}」', { name: s.name })}
+                  aria-label={t('立即运行「{name}」', { name: s.name })}
                   onClick={async () => {
                     setRunning(s.id)
                     await window.cn.auto.systemRun(s.id).catch(() => undefined)
@@ -274,7 +274,7 @@ function AutoListPage(props: SettingsProps & { list: AutoListing | null; recent:
                   }}
                 >
                   <Codicon name="play" size={12} />
-                  {t('现在跑一次')}
+                  {t('立即运行')}
                 </button>
               )}
               <Toggle
@@ -282,7 +282,7 @@ function AutoListPage(props: SettingsProps & { list: AutoListing | null; recent:
                 label={s.name}
                 onChange={(on) => {
                   void window.cn.auto.system(s.id, on).then(props.reload)
-                  said.saved(on ? t('打开了「{name}」{where}', { name: s.name, where: '' }) : t('关掉了「{name}」{where}', { name: s.name, where: '' }), () => void window.cn.auto.system(s.id, !on).then(props.reload))
+                  said.saved(on ? t('已打开「{name}」{where}', { name: s.name, where: '' }) : t('已关闭「{name}」{where}', { name: s.name, where: '' }), () => void window.cn.auto.system(s.id, !on).then(props.reload))
                 }}
               />
             </Row>
@@ -297,7 +297,7 @@ function AutoListPage(props: SettingsProps & { list: AutoListing | null; recent:
           title={
             <>
               {g.lib ? t('库里建的') : t('数据库里建的')}
-              <span className="au-gsub">{g.lib ? t('· {doc} · {n}条', { doc: AUTO_LIB_PATH, n: g.rows.length }) : t('· {doc} · {n}条', { doc: g.place, n: g.rows.length })}</span>
+              <span className="au-gsub">{g.lib ? t('· {doc} · {n} 条', { doc: AUTO_LIB_PATH, n: g.rows.length }) : t('· {doc} · {n} 条', { doc: g.place, n: g.rows.length })}</span>
             </>
           }
         >
@@ -326,7 +326,7 @@ function AutoListPage(props: SettingsProps & { list: AutoListing | null; recent:
                         </button>
                         {' · '}
                         <button type="button" className="sa-lnk au-inl" onClick={() => edit(it, 'log')}>
-                          {t('看记录')}
+                          {t('查看记录')}
                         </button>
                       </>
                     }
@@ -342,19 +342,19 @@ function AutoListPage(props: SettingsProps & { list: AutoListing | null; recent:
       ))}
       {list && !groups.length && (
         <>
-          <div className="sa-grph">{t('自己建的')}</div>
+          <div className="sa-grph">{t('自定义')}</div>
           <div className="sa-card au-none" /* 不翻：data-part 给 e2e 和样式认 */ data-part="还没有自己建的" data-row="autoBase">
-            <span>{t('还没有自己建的自动化。在数据库块头点「自动化」，或者在这里新建一条只看时间的（比如每周日晚上提醒我整理）。')}</span>
+            <span>{t('尚无自建的自动化。在数据库块顶部点击「自动化」，或在此新建一条按时间运行的规则（例如每周日晚上提醒整理）。')}</span>
             <button type="button" className="sa-btn" onClick={() => (props.onClose(), openAuto({ table: null, folder: '', lib: true }))}>
               <Codicon name="add" size={12} />
-              {t('新建一条')}
+              {t('新建规则')}
             </button>
           </div>
         </>
       )}
       {groups.length > 0 && (
         <p className="sa-note">
-          {(list?.buttons.length ?? 0) > 0 ? t('按钮列点了才跑，不在这里；在数据库里加的自动化会自己出现在这里') : t('在数据库里加的自动化会自己出现在这里')}
+          {(list?.buttons.length ?? 0) > 0 ? t('按钮列仅在点击时运行，不在此列出；在数据库中添加的自动化会自动显示在这里') : t('在数据库里加的自动化会自己出现在这里')}
           {' · '}
           <button type="button" className="sa-lnk au-inl" onClick={() => (props.onClose(), openAuto({ table: null, folder: '', lib: true }))}>
             {t('新建一条只看时间的')}
@@ -362,7 +362,7 @@ function AutoListPage(props: SettingsProps & { list: AutoListing | null; recent:
         </p>
       )}
 
-      <Group title={t('最近跑的')}>
+      <Group title={t('最近运行')}>
         <Row id="autoRecent" label={null} desc={null} full>
           <div className="au-mini">
             {props.recent.length ? (
@@ -374,7 +374,7 @@ function AutoListPage(props: SettingsProps & { list: AutoListing | null; recent:
                 </div>
               ))
             ) : (
-              <span className="t3">{t('还没跑过')}</span>
+              <span className="t3">{t('尚未运行')}</span>
             )}
           </div>
         </Row>
@@ -467,8 +467,8 @@ function WeeklyPage(props: SettingsProps & { list: AutoListing | null; reload():
     setRunning(true)
     const r = await runRule(info.ref)
     setRunning(false)
-    if ('error' in r) said.say(t('周记没跑成：{why}', { why: r.error }))
-    else said.say(t('周记在跑：新建「{title}」，跑完底下说一句、能撤回', { title }))
+    if ('error' in r) said.say(t('周记运行失败：{why}', { why: r.error }))
+    else said.say(t('周记运行中：新建「{title}」，完成后在底栏提示，可撤销', { title }))
   }
   const ck = (k: (typeof READS)[number], name: string) => (
     <label className="au-ck" key={k}>
@@ -496,7 +496,7 @@ function WeeklyPage(props: SettingsProps & { list: AutoListing | null; reload():
           onChange={(on) => {
             setMine({ ...rule, on })
             void toggleRule(info.ref, on).then(props.reload)
-            said.saved(on ? t('周记开了：每周{day} {at} 新建本周那篇', { day: day(w.day), at: w.at }) : t('周记关了：到点不再新建'), () => void toggleRule(info.ref, !on).then(props.reload))
+            said.saved(on ? t('已开启周记：每周{day} {at} 新建本周周记', { day: day(w.day), at: w.at }) : t('已关闭周记：到时间不再新建'), () => void toggleRule(info.ref, !on).then(props.reload))
           }}
         />
       </div>
@@ -514,7 +514,7 @@ function WeeklyPage(props: SettingsProps & { list: AutoListing | null; reload():
           <Sel label={t('几点')} value={w.at} options={[...new Set(['18:00', '19:00', '20:00', '21:00', '22:00', w.at])].map((x) => [x, x] as const)} onChange={(at) => put({ at }, t('以后每周{day} {at} 新建周记', { day: day(w.day), at }))} />
         </Row>
       </Group>
-      <Group title={t('新建哪一篇')}>
+      <Group title={t('新建笔记')}>
         <Row id="weekFolder" desc={t('顶级分类「{folder}」', { folder: w.folder })}>
           <span className="au-val">
             <Codicon name="calendar" size={14} />
@@ -553,9 +553,9 @@ function WeeklyPage(props: SettingsProps & { list: AutoListing | null; reload():
         <Row
           id="weekAi"
           // 不翻：命令名和模板里留给你写的那一节是文件里的字
-          desc={t('就是「{cmd}」那条命令：写进带标志的 AI 块，「{keep}」留给你写 · 用 {engine}（跟 AI 对话）', { cmd: WEEK_CMD, keep: '这周最想记住的', engine: chat.label })}
+          desc={t('即「{cmd}」命令：写入带标志的 AI 块，「{keep}」留空供手写 · 使用 {engine}（AI 对话）', { cmd: WEEK_CMD, keep: '这周最想记住的', engine: chat.label })}
           // 不翻：写进文件的、e2e 认的
-          more={w.ai ? <div className="au-cks">{[ck('写了剪了', t('这周写了、剪了什么')), ck('做完的待办', t('做完的待办')), ck('梦游报告', t('梦游整理了什么'))]}</div> : undefined}
+          more={w.ai ? <div className="au-cks">{[ck('写了剪了', t('本周创作与剪藏')), ck('做完的待办', t('做完的待办')), ck('梦游报告', t('梦游整理内容'))]}</div> : undefined}
         >
           <Toggle on={w.ai} label={t('建好以后让 AI 先填一段')} onChange={(ai) => put({ ai }, ai ? t('建好以后 AI 先填本周摘要') : t('建好以后不让 AI 填，只照模板建'))} />
         </Row>
@@ -566,11 +566,11 @@ function WeeklyPage(props: SettingsProps & { list: AutoListing | null; reload():
       </Group>
       <Group title={t('提醒我写')}>
         <Row id="weekRemind">
-          <Toggle on={w.remind} label={t('建好就提醒')} onChange={(remind) => put({ remind }, remind ? t('周记建好就提醒你写') : t('周记建好不提醒'))} />
+          <Toggle on={w.remind} label={t('建好就提醒')} onChange={(remind) => put({ remind }, remind ? t('周记创建后提醒撰写') : t('周记建好不提醒'))} />
         </Row>
       </Group>
-      <Group title={t('现在就试')}>
-        <Row id="weekRun" desc={t('新建「{title}」，和到点时一样；能撤回 · 上次 {last}', { title, last: info.last ? atText(info.last) : t('还没跑过') })}>
+      <Group title={t('立即试用')}>
+        <Row id="weekRun" desc={t('新建「{title}」，和到点时一样；可撤销 · 上次 {last}', { title, last: info.last ? atText(info.last) : t('尚未运行') })}>
           {running ? (
             <span className="sa-btn au-run">
               <EngineLogo id={chat.id} size={12} className="aic-pulse" />
@@ -579,7 +579,7 @@ function WeeklyPage(props: SettingsProps & { list: AutoListing | null; reload():
           ) : (
             <button type="button" className="sa-btn primary" onClick={() => void run()}>
               <Codicon name="play" size={12} />
-              {t('现在跑一次')}
+              {t('立即运行')}
             </button>
           )}
         </Row>

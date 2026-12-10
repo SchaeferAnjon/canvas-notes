@@ -74,7 +74,7 @@ for (const [tone, skin] of [
       await page.keyboard.press('Meta+a')
       await page.keyboard.type('3')
       await page.keyboard.press('Enter')
-      await expect(board(page).locator('.db-toast')).toContainText('晚数改成了「3」')
+      await expect(board(page).locator('.db-toast')).toContainText('已将「Mývatn 小屋」的 晚数 改为「3」')
       await shoot(page, `${tone}-04-base-expanded`)
       await big.getByTestId('db-collapse').click()
       // 空白卡：点「卡片」，正中那一列多一张空卡；打 / 出插入菜单

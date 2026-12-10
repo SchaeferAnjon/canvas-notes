@@ -78,7 +78,7 @@ interface Scope {
 function scopeOf(o: AutoOpen): Scope | null {
   if (o.lib) {
     const rules = (listOf('lib')?.rules ?? []).filter((x) => x.kind === 'library' && !x.builtIn).map((x) => ({ rule: x.rule, index: x.ref.index }))
-    return { where: 'lib', lib: true, tb: null, ctx: null, cols: [], rules, place: t('库里') }
+    return { where: 'lib', lib: true, tb: null, ctx: null, cols: [], rules, place: t('库内') }
   }
   const tb = autoTable()
   if (!tb?.ctx || !tb.where) return null
@@ -98,8 +98,8 @@ export function AutoPane() {
   const sc = o ? scopeOf(o) : null
   const where = o?.lib ? 'lib' : (autoTable()?.where ?? null)
   useEffect(() => void reload(where), [where])
-  if (!o) return <div className="au au-empty">{t('在数据库块头点「自动化」，在这里看规则、建规则')}</div>
-  if (!sc) return <div className="au au-empty">{autoTable()?.ctx ? t('这个数据库还没存进文档：存好以后再建自动化') : t('先打开放这个数据库的那篇文档')}</div>
+  if (!o) return <div className="au au-empty">{t('在数据库块头点击「自动化」，在此查看和新建规则')}</div>
+  if (!sc) return <div className="au au-empty">{autoTable()?.ctx ? t('此数据库尚未保存到文档：保存后才能新建自动化') : t('先打开放这个数据库的那篇文档')}</div>
   if (o.pane === 'edit' && o.edit) return <AutoEditor key={o.edit.kind === 'rule' ? `r${o.edit.index}` : `b${o.edit.col}`} sc={sc} edit={o.edit} />
   return o.pane === 'log' ? <LogPage sc={sc} /> : <ListPage sc={sc} say={o.say} />
 }
@@ -137,7 +137,7 @@ function examples(sc: Scope): string[] {
   const opt = sel ? ctx.recs.map((r) => r.props[sel.id]).find((v) => v && v.trim()) : undefined
   if (sel && opt) out.push(t('{col}改成{opt}，就提醒我下周一处理', { col: sel.label, opt }))
   const num = sc.cols.find((c) => c.type === 'number')
-  out.push(num ? t('{col}超过 500 就通知我', { col: num.label }) : t('新加一条就通知我'))
+  out.push(num ? t('{col}超过 500 就通知我', { col: num.label }) : t('新增时通知我'))
   out.push(t('每周日晚上 9 点提醒我看一眼{db}', { db: dbName(sc.tb?.folder ?? '') }))
   out.push(t('每月最后一天把这个月的写成摘要'))
   return out
@@ -161,7 +161,7 @@ function ListPage(props: { sc: Scope; say: string }) {
             <EngineLogo id={chat.id} size={13} />
             {t('说一句，AI 填成下面的规则')}
             <span className="sp" />
-            <span className="t3">{t('你看过再存')}</span>
+            <span className="t3">{t('确认后保存')}</span>
           </div>
           <textarea
             ref={box}
@@ -217,7 +217,7 @@ function startSay(where: string, said: string) {
     if (!o?.edit || o.edit.kind !== 'rule' || o.edit.said !== said) return
     if (!r.ok) {
       setDraft((e) => ({ ...e, filling: false }) as AutoEdit)
-      app().notice(t('没填出来：{why}', { why: r.error }))
+      app().notice(t('填写失败：{why}', { why: r.error }))
       return
     }
     setDraft(() => ({ kind: 'rule', index: null, draft: r.rule, said, filling: false, problems: r.problems }))
@@ -246,11 +246,11 @@ function RuleCard(props: { sc: Scope; rule: AutoRule; index: number }) {
   const chat = useChatEngine()
   const edit = () => setAuto({ pane: 'edit', edit: { kind: 'rule', index, draft: structuredClone(rule), said: null, filling: false, problems: info?.problems ?? [] } })
   const where1 = sc.lib ? t('写进 {file} 那一行 on', { file: AUTO_LIB_PATH }) : t('写进 base 块那一行 on')
-  const toggle = (on: boolean) => void toggleRule(ref, on).then((r) => written(r, on ? t('打开了「{name}」 · {where}', { name: rule.name, where: where1 }) : t('关掉了「{name}」 · {where}: false', { name: rule.name, where: where1 }), () => void toggleRule(ref, !on)))
+  const toggle = (on: boolean) => void toggleRule(ref, on).then((r) => written(r, on ? t('已开启「{name}」 · {where}', { name: rule.name, where: where1 }) : t('已关闭「{name}」 · {where}: false', { name: rule.name, where: where1 }), () => void toggleRule(ref, !on)))
   const run = async () => {
     setMenu(null)
     const r = await runRule(ref)
-    if ('error' in r) app().notice(t('「{name}」没跑成：{why}', { name: rule.name, why: r.error }))
+    if ('error' in r) app().notice(t('「{name}」运行失败：{why}', { name: rule.name, why: r.error }))
   }
   return (
     <div
@@ -278,31 +278,31 @@ function RuleCard(props: { sc: Scope; rule: AutoRule; index: number }) {
       {running ? (
         <div className="runline">
           <EngineLogo id={chat.id} size={12} className="aic-pulse" />
-          <span>{running.reading ? t('在跑 · 读了 {n}条', { n: running.reading }) : t('在跑「{name}」', { name: rule.name })}</span>
+          <span>{running.reading ? t('运行中 · 已读取 {n} 条', { n: running.reading }) : t('正在运行「{name}」', { name: rule.name })}</span>
           <span className="aic-shim" />
         </div>
       ) : (
         <div className="am">
           <Codicon name="history" size={12} />
-          {info?.error ? <span className="e">{t('上次出错停下了：{why}', { why: info.error })}</span> : info?.runs ? t('跑过{n}次 · 上次{at}', { n: info.runs, at: atText(info.last!) }) : t('还没跑过')}
-          {timed && rule.missed !== 'skip' && ` · ${t('Mac 关着错过的，下次打开补跑')}`}
+          {info?.error ? <span className="e">{t('上次因出错停止：{why}', { why: info.error })}</span> : info?.runs ? t('已运行 {n} 次 · 上次{at}', { n: info.runs, at: atText(info.last!) }) : t('尚未运行')}
+          {timed && rule.missed !== 'skip' && ` · ${t('Mac 关机时错过的，下次打开时补运行')}`}
         </div>
       )}
       {menu && (
         <Menu at={menu} label={rule.name} onClose={() => setMenu(null)}>
           <div className="mlab">{rule.name}</div>
           <MenuItem icon="play" onClick={() => void run()}>
-            {t('现在跑一次')}
+            {t('立即运行')}
           </MenuItem>
-          <MenuItem icon="copy" onClick={() => (setMenu(null), void saveRule(where, null, { ...structuredClone(rule), name: t('{name} 副本', { name: rule.name }) }).then((r) => written(r, t('复制了「{name}」', { name: rule.name }))))}>
-            {t('复制一份')}
+          <MenuItem icon="copy" onClick={() => (setMenu(null), void saveRule(where, null, { ...structuredClone(rule), name: t('{name} 副本', { name: rule.name }) }).then((r) => written(r, t('已复制「{name}」', { name: rule.name }))))}>
+            {t('复制')}
           </MenuItem>
           <MenuItem icon="history" onClick={() => (setMenu(null), setAuto({ pane: 'log' }))}>
-            {t('看它的记录')}
+            {t('查看记录')}
           </MenuItem>
           <div className="sep" />
-          <MenuItem icon="trash" onClick={() => (setMenu(null), void removeRule(ref).then((r) => written(r, sc.lib ? t('删掉了「{name}」', { name: rule.name }) : t('删掉了「{name}」 · 只拿掉 base 块里这一条那几行', { name: rule.name }), () => void saveRule(where, null, rule))))}>
-            {t('删掉')}
+          <MenuItem icon="trash" onClick={() => (setMenu(null), void removeRule(ref).then((r) => written(r, sc.lib ? t('已删除「{name}」', { name: rule.name }) : t('已删除「{name}」 · 仅移除 base 块中此规则的几行', { name: rule.name }), () => void saveRule(where, null, rule))))}>
+            {t('删除')}
           </MenuItem>
         </Menu>
       )}
@@ -341,8 +341,8 @@ function LogPage(props: { sc: Scope }) {
     <div className="au" /* 不翻：data-part 给 e2e 和样式认 */ data-part="自动化记录">
       <Seg sc={props.sc} pane="log" />
       <div className="au-body">
-        <div className="note12">{t('每次跑一行：什么时候、哪一条、因为什么、做了什么。改了文件的那次是一次提交，点「撤回」退回那一次。')}</div>
-        <div className="au-log">{rows === null ? <div className="t3 sm">{t('在读记录…')}</div> : rows.length ? rows.map((r) => <LogRow key={r.id} run={r} />) : <div className="t3 sm">{t('还没跑过')}</div>}</div>
+        <div className="note12">{t('每次运行记一行：时间、规则、原因、操作。修改文件的运行记为一次提交，点击「撤销」可撤销该次运行。')}</div>
+        <div className="au-log">{rows === null ? <div className="t3 sm">{t('在读记录…')}</div> : rows.length ? rows.map((r) => <LogRow key={r.id} run={r} />) : <div className="t3 sm">{t('尚未运行')}</div>}</div>
       </div>
       <div className="au-foot">
         <Codicon name="history" size={14} />
@@ -364,10 +364,10 @@ export function LogRow(props: { run: AutoLogRow }) {
     const res = await undoRun(r.id)
     setBusy(false)
     if (!res.ok) app().notice(t('撤不回：{why}', { why: res.error }))
-    else app().notice(t('撤回了「{name}」那一次 · 撤回本身也是一次提交', { name: r.rule }), 'discard')
+    else app().notice(t('已撤销「{name}」的该次运行 · 撤销也记为一次提交', { name: r.rule }), 'discard')
     void reload(r.where)
   }
-  const note = r.by === 'missed' ? t('打开画布笔记时补跑的；错过几次也只补最近一次') : r.by === 'auto' && r.ok && !!r.path && r.files.includes(r.path) ? t('这一格是自动化写的：不会再触发别的自动化') : null
+  const note = r.by === 'missed' ? t('打开画布笔记时补运行；错过多次也只补最近一次') : r.by === 'auto' && r.ok && !!r.path && r.files.includes(r.path) ? t('这一格是自动化写的：不会再触发别的自动化') : null
   return (
     <div className={'au-lrow' + (r.undone ? ' undone' : '') + (r.ok ? '' : ' err')} /* 不翻：data-part 给 e2e 和样式认 */ data-part="一行记录" data-name={r.rule} data-id={r.id}>
       <div className="t">
@@ -378,15 +378,15 @@ export function LogRow(props: { run: AutoLogRow }) {
       <div className="w">
         <span className="k">{t('因为')}</span> {r.why}
         <br />
-        <span className="k">{t('做了')}</span> {r.ok ? (r.skipped ? t('跳过了') : r.did.join('，')) : <span className="e">{r.error}</span>}
+        <span className="k">{t('操作')}</span> {r.ok ? (r.skipped ? t('已跳过') : r.did.join('，')) : <span className="e">{r.error}</span>}
       </div>
       <div className="u">
         {r.undone ? (
-          <span className="t3 sm">{t('撤回了')}</span>
+          <span className="t3 sm">{t('已撤销')}</span>
         ) : r.undoable ? (
           <button type="button" className="btn-au ghost" disabled={busy} onClick={() => void undo()}>
             <Codicon name="discard" size={12} />
-            {t('撤回')}
+            {t('撤销')}
           </button>
         ) : r.ok && !r.skipped ? (
           <span className="t3 sm">{t('通知收不回')}</span>
@@ -558,12 +558,12 @@ function AutoEditor(props: { sc: Scope; edit: AutoEdit }) {
           }
           return out
         })
-        app().toast({ text: edit.isNew ? t('加了按钮列「{col}」 · 写进 base 块 properties 那一段', { col }) : t('存好了按钮「{col}」 · 写进 base 块 properties 那一段', { col }), icon: 'play-circle', undo: () => tb.edit(() => before) })
+        app().toast({ text: edit.isNew ? t('已添加按钮列「{col}」 · 写入 base 块的 properties 段', { col }) : t('已保存按钮「{col}」 · 写入 base 块的 properties 段', { col }), icon: 'play-circle', undo: () => tb.edit(() => before) })
       } else {
         const named = { ...rule, name: rule.name.trim() || t('没起名的自动化') }
         const r = await saveRule(where, edit.index, named)
         const index = r.ok ? r.ref.index : null
-        const said = edit.index === null ? (sc.lib ? t('加了自动化「{name}」 · 写进 {file}', { name: named.name, file: AUTO_LIB_PATH }) : t('加了自动化「{name}」 · 写进 base 块的 automations', { name: named.name })) : sc.lib ? t('存好了「{name}」', { name: named.name }) : t('存好了「{name}」 · 只换了 base 块里这一条那几行', { name: named.name })
+        const said = edit.index === null ? (sc.lib ? t('已添加自动化「{name}」 · 写入 {file}', { name: named.name, file: AUTO_LIB_PATH }) : t('已添加自动化「{name}」 · 写入 base 块的 automations', { name: named.name })) : sc.lib ? t('已保存「{name}」', { name: named.name }) : t('已保存「{name}」 · 仅替换 base 块中此规则的几行', { name: named.name })
         if (!written(r, said, edit.index === null && index !== null ? () => void removeRule({ where, index }) : undefined)) return
       }
       setAuto({ pane: 'list', edit: null, say: '' })
@@ -572,8 +572,8 @@ function AutoEditor(props: { sc: Scope; edit: AutoEdit }) {
     }
   }
   const tryIt = async () => {
-    if (!rule.when.length) return setTrial({ kind: 'note', text: t('还没选「当」：先选什么时候跑') })
-    if (!rule.do.length) return setTrial({ kind: 'note', text: t('还没有「就」：加一步') })
+    if (!rule.when.length) return setTrial({ kind: 'note', text: t('尚未选择「当」：先选择运行时机') })
+    if (!rule.do.length) return setTrial({ kind: 'note', text: t('尚无「就」：添加一步') })
     const r = await trialRule(where, rule, sample?.path)
     setTrial({ kind: 'trial', ...r })
   }
@@ -603,7 +603,7 @@ function AutoEditor(props: { sc: Scope; edit: AutoEdit }) {
                 )}
                 <Codicon name="chevron-down" size={12} />
               </button>
-              <button type="button" className="ib x" aria-label={t('拿掉这一样')} onClick={() => put((r) => ({ ...r, when: r.when.filter((_, k) => k !== i) }))}>
+              <button type="button" className="ib x" aria-label={t('移除此项')} onClick={() => put((r) => ({ ...r, when: r.when.filter((_, k) => k !== i) }))}>
                 <Codicon name="close" size={12} />
               </button>
             </div>
@@ -626,9 +626,9 @@ function AutoEditor(props: { sc: Scope; edit: AutoEdit }) {
       {timed && (
         <div className="offrow" /* 不翻：data-part 给 e2e 和样式认 */ data-part="Mac 关着时">
           <Codicon name="info" size={12} />
-          {t('Mac 关着、画布笔记没开时：')}
+          {t('Mac 关机或画布笔记未打开时：')}
           <button type="button" className="ch" onClick={(e) => setPop({ kind: 'missed', at: anchorOf(e.currentTarget) })}>
-            {rule.missed === 'skip' ? t('跳过，记一行「错过了」') : t('下次打开补跑一次')}
+            {rule.missed === 'skip' ? t('跳过，记录一行「Mac 关机时错过」') : t('下次打开时补运行一次')}
             <Codicon name="chevron-down" size={12} />
           </button>
         </div>
@@ -653,7 +653,7 @@ function AutoEditor(props: { sc: Scope; edit: AutoEdit }) {
           return (
             <div className="trow" key={i}>
               {i > 0 && <span className="or">{rule.if?.conj === 'or' ? t('或') : t('且')}</span>}
-              <select className="ch sel" aria-label={t('哪一列')} value={col?.id ?? c.prop} onChange={(e) => set({ prop: e.currentTarget.value })}>
+              <select className="ch sel" aria-label={t('列')} value={col?.id ?? c.prop} onChange={(e) => set({ prop: e.currentTarget.value })}>
                 {cols
                   .filter((x) => x.type !== 'button')
                   .map((x) => (
@@ -670,13 +670,13 @@ function AutoEditor(props: { sc: Scope; edit: AutoEdit }) {
                 ))}
               </select>
               {op.value && <Chip label={t('值')} value={c.value} placeholder={t('值')} onChange={(v) => set({ value: v })} />}
-              <button type="button" className="ib x" aria-label={t('拿掉这一条条件')} onClick={() => putConds(conds.filter((_, k) => k !== i))}>
+              <button type="button" className="ib x" aria-label={t('移除此条件')} onClick={() => putConds(conds.filter((_, k) => k !== i))}>
                 <Codicon name="close" size={12} />
               </button>
             </div>
           )
         })}
-        {rest.length > 0 && <div className="note12">{t('还有 {n} 条写法里的条件，这里不改：点上面「看写法」看', { n: rest.length })}</div>}
+        {rest.length > 0 && <div className="note12">{t('还有 {n} 条写法里的条件，这里不改：点上面「查看写法」看', { n: rest.length })}</div>}
         <button
           type="button"
           className="au-addl"
@@ -687,7 +687,7 @@ function AutoEditor(props: { sc: Scope; edit: AutoEdit }) {
           }}
         >
           <Codicon name="add" size={12} />
-          {t('加一条条件')}
+          {t('添加条件')}
         </button>
       </div>
     </div>
@@ -698,7 +698,7 @@ function AutoEditor(props: { sc: Scope; edit: AutoEdit }) {
     <div className="au-sec" /* 不翻：data-part 给 e2e 和样式认 */ data-part="就">
       <div className="lab">
         <Codicon name={isBtn ? 'play-circle' : 'run-all'} size={14} />
-        {isBtn ? t('点一下就') : t('就')}
+        {isBtn ? t('点击后') : t('就')}
         <span className="t3">{t('· 从上到下一步步做')}</span>
       </div>
       <div className="box">
@@ -711,7 +711,7 @@ function AutoEditor(props: { sc: Scope; edit: AutoEdit }) {
                 {s.do === 'ai' ? <EngineLogo id={chat.id} size={14} /> : <Codicon name={ICON(info?.icon ?? 'question')} size={14} />}
                 {info ? fmt(info.label) : stepLabel(s)}
               </span>
-              <button type="button" className="ib" aria-label={t('拿掉第 {n} 步', { n: i + 1 })} onClick={() => put((r) => ({ ...r, do: r.do.filter((_, k) => k !== i) }))}>
+              <button type="button" className="ib" aria-label={t('移除第 {n} 步', { n: i + 1 })} onClick={() => put((r) => ({ ...r, do: r.do.filter((_, k) => k !== i) }))}>
                 <Codicon name="close" size={12} />
               </button>
               <div className="pp">
@@ -752,7 +752,7 @@ function AutoEditor(props: { sc: Scope; edit: AutoEdit }) {
           }}
           onKeyDown={(e) => e.stopPropagation()}
         />
-        <button type="button" className={'ib' + (yaml ? ' on' : '')} aria-label={t('看写法')} aria-pressed={yaml} data-tip={t('看写法')} onClick={() => setYaml((x) => !x)}>
+        <button type="button" className={'ib' + (yaml ? ' on' : '')} aria-label={t('查看写法')} aria-pressed={yaml} data-tip={t('查看写法')} onClick={() => setYaml((x) => !x)}>
           <Codicon name="code" size={14} />
         </button>
       </div>
@@ -760,10 +760,10 @@ function AutoEditor(props: { sc: Scope; edit: AutoEdit }) {
         {edit.kind === 'rule' && edit.said && (
           <div className="au-filled">
             <EngineLogo id={chat.id} size={13} className={filling ? 'aic-pulse' : undefined} />
-            <span>{filling ? t('AI 在把「{said}」填成下面三段…', { said: edit.said }) : t('照「{said}」填好了：看一眼再存，没填对的直接改', { said: edit.said })}</span>
+            <span>{filling ? t('AI 在把「{said}」填成下面三段…', { said: edit.said }) : t('已按「{said}」填写：确认后保存，有误可直接修改', { said: edit.said })}</span>
           </div>
         )}
-        {isBtn && <div className="note12">{t('按钮是一列：每一行一颗，点了对那一行做下面这几步；右栏打开一条时也能点。按钮做的事能触发自动化（比如新建的那条照样会被别的自动化接着做）。')}</div>}
+        {isBtn && <div className="note12">{t('按钮为一列：每行一个按钮，点击后对该行执行以下步骤；在右栏打开一条时也可点击。按钮执行的操作可触发自动化（例如新建的条目会继续由其他自动化处理）。')}</div>}
         {problems.length > 0 && !filling && (
           <div className="au-warn" /* 不翻：data-part 给 e2e 和样式认 */ data-part="规则的问题">
             <Codicon name="warning" size={12} />
@@ -779,7 +779,7 @@ function AutoEditor(props: { sc: Scope; edit: AutoEdit }) {
               trial.text
             ) : (
               <>
-                <b>{t('试跑')}</b>
+                <b>{t('试运行')}</b>
                 {trial.fits ? t('：{why}，会做：', { why: trial.why }) : t('：{why}。', { why: trial.why })}
                 {trial.fits &&
                   trial.steps.map((l, i) => (
@@ -795,7 +795,7 @@ function AutoEditor(props: { sc: Scope; edit: AutoEdit }) {
                   </>
                 )}
                 <br />
-                <span className="t3">{t('只是给你看，什么都没写')}</span>
+                <span className="t3">{t('仅预览，未写入任何内容')}</span>
               </>
             )}
           </div>
@@ -810,16 +810,16 @@ function AutoEditor(props: { sc: Scope; edit: AutoEdit }) {
         )}
       </div>
       <div className="au-edfoot">
-        <span className="msg">{isBtn ? t('点了直接做，底部能撤回') : sample ? t('试跑拿「{name}」走一遍，只给你看', { name: sample.name }) : t('试跑只给你看，不写文件')}</span>
+        <span className="msg">{isBtn ? t('点击后直接执行，可在底部撤销') : sample ? t('试运行以「{name}」为例，仅预览', { name: sample.name }) : t('试运行仅预览，不写入文件')}</span>
         <span className="sp" />
         {!isBtn && (
           <button type="button" className="btn-au" disabled={filling} onClick={() => void tryIt()}>
             <Codicon name="play" size={12} />
-            {t('试跑')}
+            {t('试运行')}
           </button>
         )}
         <button type="button" className="btn-au solid" disabled={busy || filling || (isBtn && !rule.do.length)} onClick={() => void save()}>
-          {t('存')}
+          {t('保存')}
         </button>
       </div>
       {pop?.kind === 'when' && (
@@ -882,13 +882,13 @@ function AutoEditor(props: { sc: Scope; edit: AutoEdit }) {
         </Menu>
       )}
       {pop?.kind === 'missed' && (
-        <Menu at={pop.at} label={t('Mac 关着时错过了')} wide onClose={() => setPop(null)}>
-          <div className="mlab">{t('Mac 关着时错过了')}</div>
+        <Menu at={pop.at} label={t('Mac 关机时错过')} wide onClose={() => setPop(null)}>
+          <div className="mlab">{t('Mac 关机时错过')}</div>
           <MenuItem desc={t('错过几次也只补最近一次')} on={rule.missed !== 'skip'} onClick={() => (put((r) => ({ ...r, missed: 'once' })), setPop(null))}>
-            {t('下次打开补跑一次')}
+            {t('下次打开时补运行一次')}
           </MenuItem>
           <MenuItem on={rule.missed === 'skip'} onClick={() => (put((r) => ({ ...r, missed: 'skip' })), setPop(null))}>
-            {t('跳过，记一行「错过了」')}
+            {t('跳过，记录一行「Mac 关机时错过」')}
           </MenuItem>
           <div className="hint2">{t('提醒类的一步（加待办带提醒）交给画布今日，Mac 关着也准时响')}</div>
         </Menu>
@@ -905,7 +905,7 @@ function WhenParams(props: { w: AutoWhen; cols: ColumnInfo[]; onChange(w: AutoWh
   if (w.on === 'changed')
     return (
       <>
-        <ColChip label={t('哪一列')} value={w.prop} cols={trig} onChange={(prop) => props.onChange({ ...w, prop })} />
+        <ColChip label={t('列')} value={w.prop} cols={trig} onChange={(prop) => props.onChange({ ...w, prop })} />
         {w.to !== undefined && (
           <>
             <span className="t3">{t('改成')}</span>
@@ -917,7 +917,7 @@ function WhenParams(props: { w: AutoWhen; cols: ColumnInfo[]; onChange(w: AutoWh
   if (w.on === 'date')
     return (
       <>
-        <ColChip label={t('哪一列')} value={w.prop} cols={cols.filter((c) => c.type === 'date')} onChange={(prop) => props.onChange({ ...w, prop })} />
+        <ColChip label={t('列')} value={w.prop} cols={cols.filter((c) => c.type === 'date')} onChange={(prop) => props.onChange({ ...w, prop })} />
         <span className="t3">{t('提前')}</span>
         <Chip label={t('提前几天')} value={w.before ? String(w.before) : ''} placeholder="0" onChange={(v) => props.onChange({ ...w, before: Math.max(0, Number(v) || 0) || undefined })} />
         <span className="t3">{t('天')}</span>
@@ -976,7 +976,7 @@ function StepParams(props: { s: AutoStep; cols: ColumnInfo[]; engine: string; on
       return (
         <>
           <span>{t('把')}</span>
-          <ColChip label={t('哪一列')} value={prop} cols={ed} onChange={(p) => props.onChange({ ...s, values: { [p]: value } })} />
+          <ColChip label={t('列')} value={prop} cols={ed} onChange={(p) => props.onChange({ ...s, values: { [p]: value } })} />
           <span>{t('改成')}</span>
           <Chip label={t('改成')} value={value} placeholder={t('什么')} onChange={(v) => props.onChange({ ...s, values: { [prop]: v } })} />
         </>
@@ -1014,7 +1014,7 @@ function StepParams(props: { s: AutoStep; cols: ColumnInfo[]; engine: string; on
         return (
           <>
             <span>{t('写进')}</span>
-            <ColChip label={t('写进哪一格')} value={s.prop ?? ''} cols={ed} onChange={(prop) => props.onChange({ ...s, prop })} />
+            <ColChip label={t('目标格')} value={s.prop ?? ''} cols={ed} onChange={(prop) => props.onChange({ ...s, prop })} />
             <span>{t('要求')}</span>
             <Chip label={t('要求')} value={s.prompt} placeholder={t('写什么')} onChange={(prompt) => props.onChange({ ...s, prompt })} />
             <span className="t3">{t('读：这一条的笔记 · 用 {engine}（跟 AI 对话）', { engine: props.engine })}</span>
@@ -1023,8 +1023,8 @@ function StepParams(props: { s: AutoStep; cols: ColumnInfo[]; engine: string; on
       if (ai('note'))
         return (
           <>
-            <span>{t('给这一条新建一篇，放进')}</span>
-            <Chip label={t('放进哪个文件夹')} value={s.folder ?? ''} onChange={(folder) => props.onChange({ ...s, folder })} />
+            <span>{t('为此条新建笔记，保存到')}</span>
+            <Chip label={t('目标文件夹')} value={s.folder ?? ''} onChange={(folder) => props.onChange({ ...s, folder })} />
             <span>{t('要求')}</span>
             <Chip label={t('要求')} value={s.prompt} placeholder={t('写什么')} onChange={(prompt) => props.onChange({ ...s, prompt })} />
             <span className="t3">{t('两边都写关联 · 用 {engine}', { engine: props.engine })}</span>
@@ -1036,8 +1036,8 @@ function StepParams(props: { s: AutoStep; cols: ColumnInfo[]; engine: string; on
           <Chip label={t('读哪几条')} value={s.rows ?? ''} placeholder={t('这一条')} onChange={(rows) => props.onChange({ ...s, rows })} />
           <span>{t('写')}</span>
           <Chip label={t('要求')} value={s.prompt} placeholder={t('写什么')} onChange={(prompt) => props.onChange({ ...s, prompt })} />
-          <span>{t('新建一篇放进')}</span>
-          <Chip label={t('放进哪个文件夹')} value={s.folder ?? ''} onChange={(folder) => props.onChange({ ...s, folder })} />
+          <span>{t('新建笔记保存到')}</span>
+          <Chip label={t('目标文件夹')} value={s.folder ?? ''} onChange={(folder) => props.onChange({ ...s, folder })} />
           <span className="t3">{t('关联回这个数据库 · 正文是带标志的 AI 块 · 用 {engine}', { engine: props.engine })}</span>
         </>
       )
@@ -1046,9 +1046,9 @@ function StepParams(props: { s: AutoStep; cols: ColumnInfo[]; engine: string; on
         <>
           <Chip label={t('待办写什么')} vars value={s.text} placeholder={t('写什么')} onChange={(text) => props.onChange({ ...s, text })} />
           <span>{t('写进')}</span>
-          <Chip label={t('写进哪一篇')} icon="file" value={s.file ?? ''} onChange={(file) => props.onChange({ ...s, file })} />
-          <span>{t('日子')}</span>
-          <Chip label={t('日子')} value={s.date ?? ''} placeholder={t('明天 9:00')} onChange={(date) => props.onChange({ ...s, date })} />
+          <Chip label={t('目标笔记')} icon="file" value={s.file ?? ''} onChange={(file) => props.onChange({ ...s, file })} />
+          <span>{t('日期')}</span>
+          <Chip label={t('日期')} value={s.date ?? ''} placeholder={t('明天 9:00')} onChange={(date) => props.onChange({ ...s, date })} />
           {/\d:\d\d/.test(s.date ?? '') && <span className="t3">{t('提醒交给画布今日，Mac 关着也准时响')}</span>}
         </>
       )
@@ -1056,28 +1056,28 @@ function StepParams(props: { s: AutoStep; cols: ColumnInfo[]; engine: string; on
       return (
         <>
           <Chip label={t('通知写什么')} vars value={s.text} placeholder={t('写什么')} onChange={(text) => props.onChange({ ...s, text })} />
-          <span className="t3">{t('这台 Mac 的系统通知，也记进底栏的通知铃')}</span>
+          <span className="t3">{t('本机系统通知，同时记录到底栏的通知铃')}</span>
         </>
       )
     case 'command':
       return (
         <>
-          <Chip label={t('哪一条命令')} value={s.command} placeholder={t('/命令')} onChange={(command) => props.onChange({ ...s, command })} />
+          <Chip label={t('命令')} value={s.command} placeholder={t('/命令')} onChange={(command) => props.onChange({ ...s, command })} />
           <span>{t('对')}</span>
           <span className="ch ro">{t('这一条的笔记')}</span>
-          <span className="t3">{t('命令自己的「先给你看」照旧')}</span>
+          <span className="t3">{t('沿用命令自身的「先预览」设置')}</span>
         </>
       )
     case 'ask':
       return (
         <>
           <span>{t('弹一句')}</span>
-          <Chip label={t('问什么')} value={s.text} placeholder={t('真的要…吗？')} onChange={(text) => props.onChange({ ...s, text })} />
-          <span>{t('点了「好」才往下做')}</span>
+          <Chip label={t('问什么')} value={s.text} placeholder={t('确定要…吗？')} onChange={(text) => props.onChange({ ...s, text })} />
+          <span>{t('点击「好」后继续')}</span>
         </>
       )
     case 'open':
-      return <span>{t('新建的那条在右栏打开，名字格等你改')}</span>
+      return <span>{t('新建的条目在右栏打开，可编辑名称')}</span>
     default:
       return <span className="t3">{t('这一步在写法里改')}</span>
   }

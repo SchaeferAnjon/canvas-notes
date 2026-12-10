@@ -18,7 +18,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { diffSums, makeRepos, put, type Repos, sh, sums, waitStep } from './stuck-lib'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -136,9 +136,12 @@ async function scenario(version: Row['version'], kind: Kind): Promise<Row> {
 }
 
 describe.runIf(process.env.CN_REPRO)(`同步中途打断：${FILES} 个约 ${MB} MB 的大文件`, () => {
-  // 旧版：开发版这次修改之前的 packages/git/src/index.ts，放在 repro/.old/（测试完挪走）
-  mkdirSync(OLD_DIR, { recursive: true })
-  writeFileSync(OLD, execFileSync('git', ['show', `${process.env.CN_REPRO_OLD ?? '5a515b1c'}:packages/git/src/index.ts`], { cwd: REPO }))
+  // 旧版：开发版这次修改之前的 packages/git/src/index.ts，放在 repro/.old/（测试完挪走）。放在 beforeAll 里：不跑时 describe 的回调照样执行，
+  // 直接写在这里会在每次 vitest 收集时取一遍，公开仓库（没有这段历史）里整个文件报错
+  beforeAll(() => {
+    mkdirSync(OLD_DIR, { recursive: true })
+    writeFileSync(OLD, execFileSync('git', ['show', `${process.env.CN_REPRO_OLD ?? '5a515b1c'}:packages/git/src/index.ts`], { cwd: REPO }))
+  })
   afterAll(() => {
     rmSync(OLD_DIR, { recursive: true, force: true })
     process.stderr.write(`\n${JSON.stringify(rows, null, 1)}\n`)

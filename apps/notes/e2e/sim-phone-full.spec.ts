@@ -39,7 +39,7 @@ test(`手机全能模式真连：iPad 模拟器切全能模式问「${ASK}」，
     await page.keyboard.press('Meta+,')
     await page.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: 'AI', exact: true }).click()
     const group = page.getByRole('dialog', { name: '设置' }).getByRole('group', { name: 'iPhone 和 iPad' })
-    await group.getByRole('switch', { name: '让iPhone / iPad用这台Mac的AI' }).click()
+    await group.getByRole('switch', { name: '允许 iPhone / iPad 使用本机的 AI' }).click()
     const qr = group.getByRole('img', { name: '配对二维码' })
     await expect(qr).toBeVisible()
     const link = (await qr.getAttribute('data-link'))!

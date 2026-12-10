@@ -38,14 +38,14 @@ function KeyForm(p: { id: ApiId; has: boolean; onDone(msg: string): void; onCanc
         setError(null)
         void window.cn.aiKeySet(p.id, key).then((r) => {
           setBusy(false)
-          if (r.ok) p.onDone(t('{name}的Key验过了，存在钥匙串里', { name }))
+          if (r.ok) p.onDone(t('{name}的 Key 已验证，已存储在钥匙串中', { name }))
           else setError(r.error.split('\n')[0]!)
         })
       }}
     >
-      <input className="sa-fld" type="password" autoFocus value={key} placeholder={KEY_SHAPE[p.id]} aria-label={t('{name}的API Key', { name })} data-testid={`key-input-${p.id}`} spellCheck={false} autoComplete="off" onChange={(e) => setKey(e.target.value)} />
+      <input className="sa-fld" type="password" autoFocus value={key} placeholder={KEY_SHAPE[p.id]} aria-label={t('{name}的 API Key', { name })} data-testid={`key-input-${p.id}`} spellCheck={false} autoComplete="off" onChange={(e) => setKey(e.target.value)} />
       <button type="button" className="aisrc-link" onClick={() => void window.cn.aiOpenPage(p.id)}>
-        {t('去{name}拿Key ↗', { name })}
+        {t('前往{name}获取 Key ↗', { name })}
       </button>
       {error && (
         <p className="aisrc-err" role="alert">
@@ -61,8 +61,8 @@ function KeyForm(p: { id: ApiId; has: boolean; onDone(msg: string): void; onCanc
           {t('取消')}
         </button>
         {p.has && (
-          <button type="button" className="aisrc-del" onClick={() => void window.cn.aiKeyRemove(p.id).then(() => p.onDone(t('{name}的Key删掉了', { name })))}>
-            {t('删掉这把Key')}
+          <button type="button" className="aisrc-del" onClick={() => void window.cn.aiKeyRemove(p.id).then(() => p.onDone(t('已删除{name}的 Key', { name })))}>
+            {t('删除此 Key')}
           </button>
         )}
       </div>
@@ -101,14 +101,14 @@ export function SourceRows(p: { engines: EngineInfo[]; onNotice(t: string): void
             desc={
               <span>
                 <span className="dot" />
-                {t('能用 · ••••{tail} · 存在钥匙串', { tail: info(id)?.tail ?? '' })}
+                {t('可用 · ••••{tail} · 已存储在钥匙串', { tail: info(id)?.tail ?? '' })}
               </span>
             }
             more={editing === id ? <KeyForm id={id} has onDone={done} onCancel={() => setEditing(null)} /> : undefined}
           >
             {editing !== id && (
               <button type="button" className="sa-btn aipk-cli-btn" data-testid={`key-change-${id}`} onClick={() => setEditing(id)}>
-                {t('换Key')}
+                {t('换 Key')}
               </button>
             )}
           </Row>
@@ -119,14 +119,14 @@ export function SourceRows(p: { engines: EngineInfo[]; onNotice(t: string): void
             label={
               <>
                 <Codicon name="plug" size={16} />
-                {t('加一家')}
+                {t('添加引擎')}
               </>
             }
             desc={missing.map((id) => PROVIDER_NAME[id]).join(t('、'))}
             more={
               adding ? (
                 <>
-                  <div className="aisrc-pick" role="radiogroup" aria-label={t('加哪一家')}>
+                  <div className="aisrc-pick" role="radiogroup" aria-label={t('添加服务商')}>
                     {missing.map((id) => (
                       <button key={id} type="button" role="radio" aria-checked={adding === id} className={adding === id ? 'on' : ''} onClick={() => setAdding(id)}>
                         <EngineLogo id={id} size={14} />
@@ -141,7 +141,7 @@ export function SourceRows(p: { engines: EngineInfo[]; onNotice(t: string): void
           >
             {!adding && (
               <button type="button" className="sa-btn aipk-cli-btn" data-testid="key-add" onClick={() => setAdding(missing[0]!)}>
-                {t('加Key')}
+                {t('添加 Key')}
               </button>
             )}
           </Row>
@@ -165,7 +165,7 @@ export function SourceRows(p: { engines: EngineInfo[]; onNotice(t: string): void
               desc={
                 <span>
                   <span className={'dot' + (on ? '' : ' off')} />
-                  {on ? t('开着 · {n}个模型', { n }) : t('没找到')}
+                  {on ? t('开着 · {n} 个模型', { n }) : t('未找到')}
                 </span>
               }
             >
@@ -182,7 +182,7 @@ export function SourceRows(p: { engines: EngineInfo[]; onNotice(t: string): void
                       .finally(() => setFinding(false))
                   }}
                 >
-                  {finding ? t('正在找…') : t('刷新')}
+                  {finding ? t('正在搜索…') : t('刷新')}
                 </button>
               ) : (
                 <button type="button" className="sa-btn aipk-cli-btn" onClick={() => void window.cn.aiOpenPage(id)}>
@@ -193,7 +193,7 @@ export function SourceRows(p: { engines: EngineInfo[]; onNotice(t: string): void
           )
         })}
       </Group>
-      <p className="aisrc-note">{t('不用工具的活直接问接口；动手（改笔记、全能模式）由软件自带的OpenCode {v}（MIT）执行。装了别的命令行就用你的。', { v: BUNDLED_OPENCODE })}</p>
+      <p className="aisrc-note">{t('对话直接调用接口；编辑笔记和全能模式由内置 OpenCode {v}（MIT）执行，已安装的命令行优先。', { v: BUNDLED_OPENCODE })}</p>
     </>
   )
 }

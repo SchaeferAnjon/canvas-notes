@@ -76,7 +76,7 @@ export const bookmarksPlugin: MainPlugin<Record<string, never>> = {
       const stamp = localStamp(new Date())
       const paths: string[] = []
       for (const b of picked) paths.push(await v.create(INBOX, b.title.slice(0, 60) || '书签', bookmarkNote(b, stamp, mdUrl)))
-      const subject = picked.length === 1 ? `书签存进库：${picked[0]!.title.slice(0, 50)}` : `书签存进库：${picked.length} 个`
+      const subject = picked.length === 1 ? `书签保存到库：${picked[0]!.title.slice(0, 50)}` : `书签保存到库：${picked.length} 个`
       const hash = await git.commitPaths(v.root, paths, subject)
       for (const path of paths) await logActivity(v.root, { t: Date.now(), kind: 'clip', path })
       host.filesChanged()

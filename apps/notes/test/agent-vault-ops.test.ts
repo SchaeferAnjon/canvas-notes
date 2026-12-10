@@ -76,7 +76,7 @@ describe('新建笔记、新建文件夹', () => {
     const r = await ops.makeFolder(v, '课程', 'ecp')
     expect(r).toEqual({ path: '课程/ecp', touched: ['课程/ecp/.gitkeep'] })
     expect(existsSync(join(root, '课程/ecp/.gitkeep'))).toBe(true)
-    await expect(ops.makeFolder(v, '课程', 'ecp')).rejects.toThrow('「课程」里已经有「ecp」了')
+    await expect(ops.makeFolder(v, '课程', 'ecp')).rejects.toThrow('「课程」中已存在「ecp」')
     await expect(ops.makeFolder(v, '没有', 'x')).rejects.toThrow('没有「没有」这个文件夹')
     await expect(ops.makeFolder(v, '', 'a/b')).rejects.toThrow('名字里不能有 /')
   })
@@ -121,7 +121,7 @@ describe('改名（链接跟着改）', () => {
 
   it('改名：重名、没有这篇、名字没变、固定的文件夹、新名字带 / 都说清楚', async () => {
     const { root, v, deps } = vaultWith({ '冰岛.md': '# 冰岛\n', '冰岛自驾.md': '# 冰岛自驾\n', '收件箱/a.md': '# a\n' })
-    await expect(ops.renamePath(v, deps, '冰岛.md', '冰岛自驾')).rejects.toThrow('「库的最外层」里已经有一篇叫「冰岛自驾」了（冰岛自驾.md）')
+    await expect(ops.renamePath(v, deps, '冰岛.md', '冰岛自驾')).rejects.toThrow('「库的根目录」里已经有一篇叫「冰岛自驾」了（冰岛自驾.md）')
     await expect(ops.renamePath(v, deps, '没有的.md', '新')).rejects.toThrow('没有「没有的.md」')
     await expect(ops.renamePath(v, deps, '冰岛.md', '冰岛')).rejects.toThrow('名字没变')
     await expect(ops.renamePath(v, deps, '收件箱', '新收件箱')).rejects.toThrow('固定的文件夹')
@@ -168,7 +168,7 @@ describe('挪动（链接跟着改）', () => {
 
   it('挪动：目标里有同名的、目标文件夹不在、已经在那里、挪进自己里面、PDF 都说清楚', async () => {
     const { root, v, deps } = vaultWith({ '收件箱/冰岛.md': '# 冰岛\n', '课程/冰岛.md': '# 冰岛\n', '项目/x/a.md': '# a\n', '课程/讲义.pdf': 'pdf' })
-    await expect(ops.movePath(v, deps, '收件箱/冰岛.md', '课程')).rejects.toThrow('「课程」里已经有「冰岛」了（课程/冰岛.md）')
+    await expect(ops.movePath(v, deps, '收件箱/冰岛.md', '课程')).rejects.toThrow('「课程」中已存在「冰岛」（课程/冰岛.md）')
     await expect(ops.movePath(v, deps, '收件箱/冰岛.md', '生活')).rejects.toThrow('没有「生活」这个文件夹')
     await expect(ops.movePath(v, deps, '课程/冰岛.md', '课程')).rejects.toThrow('已经在「课程」里了')
     await expect(ops.movePath(v, deps, '项目', '项目/x')).rejects.toThrow('挪进它自己里面')

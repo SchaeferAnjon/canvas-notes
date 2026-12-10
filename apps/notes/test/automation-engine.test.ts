@@ -111,7 +111,7 @@ const read = (root: string, p: string) => readFileSync(join(root, p), 'utf8')
 const dones = (w: World) => w.events.filter((x) => x.ch === 'auto:done').map((x) => x.payload as AutoDone)
 
 describe('触发', () => {
-  it('新加一条 + 如果（分类为空）→ AI 写这一格：写了分类、记一行、一次提交；有分类的新一条不跑', async () => {
+  it('新建 + 如果（分类为空）→ AI 写这一格：写了分类、记一行、一次提交；有分类的新一条不跑', async () => {
     const root = makeVault()
     const w = await world(root)
     await edit(w, '生活/账目/机场打车.md', row(620, '支出'))
@@ -119,9 +119,9 @@ describe('触发', () => {
     expect(text).toContain('分类: 交通')
     expect(text).toMatch(/AI填的: \[?分类\]?/)
     const [e] = log(root)
-    expect(e).toMatchObject({ rule: '自动猜分类', by: 'auto', why: '新加了「机场打车」', ok: true, undoable: true, path: '生活/账目/机场打车.md', files: ['生活/账目/机场打车.md'] })
-    expect(e!.did).toEqual(['AI 写了「分类」：交通（《机场打车》）'])
-    expect(subjects(root)[0]).toBe('自动化「自动猜分类」：AI 写了「分类」：交通（《机场打车》）')
+    expect(e).toMatchObject({ rule: '自动猜分类', by: 'auto', why: '新增「机场打车」', ok: true, undoable: true, path: '生活/账目/机场打车.md', files: ['生活/账目/机场打车.md'] })
+    expect(e!.did).toEqual(['AI 已填写「分类」：交通（《机场打车》）'])
+    expect(subjects(root)[0]).toBe('自动化「自动猜分类」：AI 已填写「分类」：交通（《机场打车》）')
     // 用户新建的那一条（没提交的字）先单独提交，这一次的提交里只有 AI 写的
     expect(subjects(root)[1]).toMatch(/机场打车/)
     expect(g(root, 'status', '--porcelain')).toBe('')
@@ -129,7 +129,7 @@ describe('触发', () => {
     expect(log(root)).toHaveLength(1)
   })
 
-  it('新加一条要停手够久才算：还在填的时候不跑', async () => {
+  it('新建要停手够久才算：还在填的时候不跑', async () => {
     const root = makeVault()
     const w = await world(root, { settleMs: 60_000 })
     await edit(w, '生活/账目/机场打车.md', row(620, '支出'))
@@ -210,7 +210,7 @@ describe('触发', () => {
       ['跳过的', 'missed', '2026-11-24T21:00:00', true],
       ['每天提醒记账', 'missed', '2026-11-24T21:00:00', false],
     ])
-    expect(l[1]!.why).toBe('每天 21:00那次 Mac 关着，打开后补跑')
+    expect(l[1]!.why).toBe('每天 21:00那次 Mac 关机，打开后补运行')
     expect(w.notes).toEqual(['每天提醒记账：记账'])
   })
 
@@ -315,7 +315,7 @@ describe('动作', () => {
     expect(w.asks[0]).toContain('这周做完的待办（1 条）：\n- 交小论文提纲')
     expect(w.asks[0]).toContain('**这周写了、剪了什么**')
     expect(w.asks[0]).toContain('- [[第3讲]]（课程/第3讲.md）')
-    expect(w.notes).toEqual(['周记：这周的周记建好了'])
+    expect(w.notes).toEqual(['周记：已新建这周的周记'])
     expect(read(root, '周记/待办.md')).toBe('# 待办\n\n- [ ] 写周记 [[2026-W47]] 📅 2026-11-22 21:00 🔔 准时\n')
     expect(log(root)[0]).toMatchObject({ rule: '周记', where: 'lib', by: 'auto', ok: true })
     expect(subjects(root)[0]).toMatch(/^自动化「周记」：新建了《2026-W47》/)
@@ -370,7 +370,7 @@ describe('动作', () => {
   })
 })
 
-describe('撤回', () => {
+describe('撤销', () => {
   it('撤回一次：那一篇回到原样、一次提交、记录多一行；再撤回说撤回过了；只发通知的收不回', async () => {
     const root = makeVault()
     const w = await world(root)
@@ -378,9 +378,9 @@ describe('撤回', () => {
     const e = log(root)[0]!
     expect(await w.e.undo(e.id)).toMatchObject({ ok: true })
     expect(existsSync(join(root, '生活/待办.md'))).toBe(false)
-    expect(subjects(root)[0]).toBe('撤回自动化「交报销单」')
+    expect(subjects(root)[0]).toBe('撤销自动化「交报销单」')
     expect(log(root).pop()).toMatchObject({ undo: e.id })
-    expect(await w.e.undo(e.id)).toEqual({ ok: false, error: '这一次已经撤回了' })
+    expect(await w.e.undo(e.id)).toEqual({ ok: false, error: '此次运行已撤销' })
     // 只剩用户自己改的那一篇没提交（软件的自动提交会收它）
     expect(g(root, 'status', '--porcelain')).toBe(' M 生活/账目/外卖.md\n')
   })
@@ -390,7 +390,7 @@ describe('撤回', () => {
     await edit(w, '生活/账目/外卖.md', row(41, '支出', '报销'))
     const e = log(root)[0]!
     await edit(w, '生活/待办.md', read(root, '生活/待办.md') + '- [ ] 我加的\n')
-    expect(await w.e.undo(e.id)).toEqual({ ok: false, error: '《待办》后来又改过，撤回不了' })
+    expect(await w.e.undo(e.id)).toEqual({ ok: false, error: '《待办》之后又被修改，无法撤销' })
     expect(read(root, '生活/待办.md')).toContain('我加的')
   })
 })
@@ -403,10 +403,10 @@ describe('存规则、试跑、一句话', () => {
     const r = await w.e.writeRule(`${DOC}#0`, { set: { index: 1, rule: { ...parseAutomations(ACCOUNT_BASE)[1]!, on: false } } })
     expect(r).toMatchObject({ ok: true, ref: { where: `${DOC}#0`, index: 1 }, problems: [] })
     expect(read(root, DOC)).toBe(before.replace('  - name: 交报销单\n', '  - name: 交报销单\n    on: false\n'))
-    expect(subjects(root)[0]).toBe('自动化：改了「交报销单」')
+    expect(subjects(root)[0]).toBe('自动化：已修改「交报销单」')
     const l = await w.e.listing(w.prefs)
     const info = l.rules.find((x) => x.rule.name === '自动猜分类')!
-    expect(info).toMatchObject({ kind: 'base', place: '2026 记账', sentence: '当 新加一条 · 如果 分类 为空 · 就 AI 写「分类」这一格', runs: 0, problems: [] })
+    expect(info).toMatchObject({ kind: 'base', place: '2026 记账', sentence: '当 新建 · 如果 分类 为空 · 就 AI 写「分类」这一格', runs: 0, problems: [] })
     expect(l.rules.find((x) => x.rule.name === '月底写账单摘要')!.next).toBe('2026-11-30T21:00:00')
     expect(l.rules.filter((x) => x.kind === 'library').map((x) => [x.rule.name, x.builtIn])).toEqual([
       ['周记', 'week'],
@@ -426,7 +426,7 @@ describe('存规则、试跑、一句话', () => {
     const w = await world(root)
     const reimb = parseAutomations(ACCOUNT_BASE)[1]!
     const t = await w.e.trial(`${DOC}#0`, reimb, '生活/账目/外卖.md')
-    expect(t).toEqual({ path: '生活/账目/外卖.md', why: '拿《外卖》试：合条件', fits: true, steps: ['在「生活/待办」加一条「交报销单：外卖 41」（明天 09:00 提醒）'], problems: [] })
+    expect(t).toEqual({ path: '生活/账目/外卖.md', why: '拿《外卖》试：合条件', fits: true, steps: ['在「生活/待办」新建一条「交报销单：外卖 41」（明天 09:00 提醒）'], problems: [] })
     expect(g(root, 'status', '--porcelain')).toBe('')
     expect(existsSync(join(root, '.canvas-notes'))).toBe(false)
   })
@@ -436,7 +436,7 @@ describe('存规则、试跑、一句话', () => {
     const w = await world(root)
     w.answer.text = '```yaml\n- name: 交报销单\n  when: {changed: 分类, to: 报销}\n  do:\n    - todo: 交报销单：{{名字}} {{金额}}\n      date: 下周一 9:00\n```'
     const r = await w.e.fromSentence('分类改成报销就提醒我下周一交报销单', `${DOC}#0`, new AbortController().signal)
-    expect(r).toMatchObject({ ok: true, rule: { name: '交报销单 2' }, sentence: '当 「分类」改成「报销」 · 就 加一条待办「交报销单：名字 金额」', problems: [], by: '假 AI' })
+    expect(r).toMatchObject({ ok: true, rule: { name: '交报销单 2' }, sentence: '当 「分类」改成「报销」 · 就 新建待办「交报销单：名字 金额」', problems: [], by: '假 AI' })
     expect(w.asks[0]).toContain('- 分类（select：餐饮、工资）')
     w.answer.text = '嗯'
     expect(await w.e.fromSentence('随便', `${DOC}#0`, new AbortController().signal)).toEqual({ ok: false, error: 'AI 这次没填出规则，换个说法再试一次' })
@@ -449,7 +449,7 @@ describe('存规则、试跑、一句话', () => {
     const where = `${DOC}#0`
     expect(w.e.places.map((p) => p.where)).toEqual(['lib'])
     const reimb = parseAutomations(ACCOUNT_BASE)[1]!
-    expect(await w.e.trial(where, reimb, '生活/账目/外卖.md')).toEqual({ path: '生活/账目/外卖.md', why: '拿《外卖》试：合条件', fits: true, steps: ['在「生活/待办」加一条「交报销单：外卖 41」（明天 09:00 提醒）'], problems: [] })
+    expect(await w.e.trial(where, reimb, '生活/账目/外卖.md')).toEqual({ path: '生活/账目/外卖.md', why: '拿《外卖》试：合条件', fits: true, steps: ['在「生活/待办」新建一条「交报销单：外卖 41」（明天 09:00 提醒）'], problems: [] })
     w.answer.text = '```yaml\n- name: 交报销单\n  when: {changed: 分类, to: 报销}\n  do:\n    - notify: 交 {{名字}}\n```'
     const r = await w.e.fromSentence('分类改成报销就通知我', where, new AbortController().signal)
     expect(r).toMatchObject({ ok: true, rule: { name: '交报销单' }, problems: [] })

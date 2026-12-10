@@ -175,7 +175,7 @@ test('重开软件：记住的网页标签里的视频都停着、不出声；�
     // 剪藏去处重新设计（task-4ijnk）：这个视频还没配对，记的时候先问剪进哪篇；中间没开文档时是选择框，新建那一行是视频标题，回车新建进收件箱
     await expect(p2.getByTestId('clip-pick')).toBeVisible()
     await p2.keyboard.press('Enter')
-    await expect(p2.locator('.vtoast')).toContainText(/新建了《Autoplay autoplayAA》，记了00:0/, { timeout: 10_000 })
+    await expect(p2.locator('.vtoast')).toContainText(/已新建《Autoplay autoplayAA》 · 00:0/, { timeout: 10_000 })
     expect(readFileSync(join(run.vault, '收件箱/Autoplay autoplayAA.md'), 'utf8')).toContain('<!-- moment video=youtube:autoplayAA t=')
     // 点过以后，在网页里点链接开下一个视频：照常自己播
     await clickInPage(p2, '#next')

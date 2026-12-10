@@ -16,7 +16,7 @@ const NOTE = '课程/线代/第3讲 笔记.md'
 const ai = (page: Page) => page.getByRole('complementary', { name: '边读边问 AI' })
 const side = (page: Page) => page.getByRole('complementary', { name: '边读边问 AI' }).getByRole('region', { name: '旁支' })
 const notes = (page: Page) => page.getByRole('complementary', { name: '笔记', exact: true })
-const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中的这句' })
+const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中内容' })
 const pdfPane = (page: Page) => page.locator('.pdfpane:not([hidden])')
 const pdfPage = (page: Page, n: number) => pdfPane(page).locator(`.pdfpage[data-page="${n}"]`)
 const gitOut = (vault: string, ...args: string[]) => execFileSync('git', ['-C', vault, ...args], { encoding: 'utf8' }).trim()
@@ -94,7 +94,7 @@ test('笔记逐字核（2026-11-24 新写法）：一问一个小标题是原话
   try {
     await openPdf(page)
     await page.keyboard.press('Meta+j')
-    await expect(ai(page).getByTestId('reading-sees')).toContainText('读过全文5页')
+    await expect(ai(page).getByTestId('reading-sees')).toContainText('全文 · 5 页')
     // 框两个词：第 2 页的标题「3.2 Definition」
     await drawBox(page, 2, [0.11, 0.085], [0.42, 0.135])
     await expect(ai(page).getByTestId('reading-att').locator('img')).toBeVisible()
@@ -117,7 +117,7 @@ test('笔记逐字核（2026-11-24 新写法）：一问一个小标题是原话
     await expect(ai(page).getByTestId('reading-msg').last().getByTestId('ai-noted')).toHaveAttribute('data-state', 'done', { timeout: 20_000 })
     // 旁支：在第一个回答里选一句，问，再追问一句
     await selectText(page, first.locator('.txt'), '列就是', '去哪')
-    await askbox(page).getByRole('button', { name: '问这句' }).click()
+    await askbox(page).getByRole('button', { name: '询问 AI' }).click()
     // 「问这句」直接开旁支，光标在旁支的输入框里，问题在那里打（r129 小条上不再常驻问题那一格）
     await page.keyboard.insertText('为什么是列？')
     await page.keyboard.press('Enter')
@@ -177,7 +177,8 @@ test('笔记逐字核（2026-11-24 新写法）：一问一个小标题是原话
     // 完整对话不再另写一份（笔记里就是问答原文）
     expect(() => readdirSync(join(vault, '.canvas-notes/对话'))).toThrow()
     // 笔记写进去和提交是先后两步（原子写带 fsync 后机器忙时中间隔得开）：等提交到
-    await expect.poll(() => gitOut(vault, 'status', '--porcelain', '--untracked-files=all')).toBe('')
+    // 读到哪.json 2026-12-10 起跟着同步、不单独提交（跟着下一次提交带上，同步重写 task-urq7b），不算没提交的
+    await expect.poll(() => gitOut(vault, 'status', '--porcelain', '--untracked-files=all').split('\n').filter((l) => l && !l.includes('读到哪.json')).join('\n')).toBe('')
 
     // CN-111：笔记里我框的图按 100% 的宽显示（不超过栏宽），截图是 2 倍
     await rail(page).getByRole('button', { name: '笔记', exact: true }).click()
@@ -188,11 +189,11 @@ test('笔记逐字核（2026-11-24 新写法）：一问一个小标题是原话
     expect(Math.abs(size.nat - cropW * 2)).toBeLessThanOrEqual(2)
 
     // 出卡（「我的疑惑」那一页 2026-11-22 拿掉了，task-tz7y3）：一问一张，原话（主问题 + 旁支问题；「还是不懂」并进上一问）
-    await notes(page).getByRole('button', { name: '出卡 · 3问' }).click()
+    await notes(page).getByRole('button', { name: '出卡 · 3 问' }).click()
     const dlg = page.getByRole('dialog', { name: '出卡' })
     await expect(dlg.getByRole('group', { name: '每一张' }).getByRole('button')).toHaveCount(3)
     for (const q of ['给我讲解一下', '为什么是列？', '那行呢？']) {
-      await expect(dlg.locator('.orig')).toContainText(`你当时问的：「${q}」`)
+      await expect(dlg.locator('.orig')).toContainText(`原问题：「${q}」`)
       await page.keyboard.press('ArrowRight')
     }
     await page.keyboard.press('Escape')
@@ -223,7 +224,7 @@ test('笔记标签一篇长文档（工作区方向 A 原型 buildNote）：顶�
     const first = ai(page).getByTestId('reading-msg').first()
     await expect(first.getByTestId('ai-noted')).toHaveAttribute('data-state', 'done', { timeout: 20_000 })
     await selectText(page, first.locator('.txt'), '列就是', '去哪')
-    await askbox(page).getByRole('button', { name: '问这句' }).click()
+    await askbox(page).getByRole('button', { name: '询问 AI' }).click()
     // 「问这句」直接开旁支，光标在旁支的输入框里，问题在那里打（r129 小条上不再常驻问题那一格）
     await page.keyboard.insertText('为什么是列？')
     await page.keyboard.press('Enter')
@@ -244,15 +245,15 @@ test('笔记标签一篇长文档（工作区方向 A 原型 buildNote）：顶�
     await expect(n).toBeVisible()
     // 顶上：28 高、圆角 8、--fill 底的搜；下面一行筛选，右边「2轮 · 3问」
     const srch = n.locator('.nsub .srch')
-    await expect(srch.getByRole('textbox', { name: '在这份笔记里找' })).toHaveAttribute('placeholder', '在这份笔记里找')
+    await expect(srch.getByRole('textbox', { name: '在此笔记中查找' })).toHaveAttribute('placeholder', '在此笔记中查找')
     expect((await box(srch)).height).toBe(28)
     expect(await css(srch, ['border-radius'])).toEqual({ 'border-radius': '8px' })
-    await expect(n.getByTestId('cards-open')).toHaveText('出卡 · 3问')
+    await expect(n.getByTestId('cards-open')).toHaveText('出卡 · 3 问')
     await expect(n.getByRole('tablist', { name: '笔记筛选' }).getByRole('tab')).toHaveText(['全部', '只看我问的', '旁支'])
     // 每一轮默认展开（2026-11-23 起）；点「全部收起」都收成一行：40 高，「第2页 · 问的原话」+ 右边「2问 · 今天 时间」（新写法没有小结）
     const rounds = n.getByTestId('note-round')
     await expect(rounds).toHaveCount(2)
-    await expect(rounds.locator('.rh h3')).toHaveText(['第2页 · 给我讲解一下', '第4页 · 给我讲解一下'])
+    await expect(rounds.locator('.rh h3')).toHaveText(['第 2 页 · 给我讲解一下', '第 4 页 · 给我讲解一下'])
     await expect(n.getByText('测试小标题')).toHaveCount(0)
     await expect(n.locator('.recap')).toHaveCount(0)
     // 回答原文照排：两轮的回答都在
@@ -263,16 +264,16 @@ test('笔记标签一篇长文档（工作区方向 A 原型 buildNote）：顶�
     const fold = rounds.first()
     await expect(fold).toHaveClass(/\bfold\b/)
     expect((await box(fold.locator('.fh'))).height).toBe(40)
-    await expect(fold.locator('.tt')).toHaveText('第2页 · 给我讲解一下')
+    await expect(fold.locator('.tt')).toHaveText('第 2 页 · 给我讲解一下')
     await expect(fold.locator('.rc')).toHaveText('')
-    await expect(fold.locator('.r')).toHaveText(/^2问 · 今天 \d\d:\d\d$/)
+    await expect(fold.locator('.r')).toHaveText(/^2 问 · 今天 \d\d:\d\d$/)
     // 点开第 4 页那轮：「第4页 · 问的原话」15/600 + 右边「1问 · 时间」，下一行「第4页 ›」「· 我框的」，主问题条整栏宽 --fill2 圆角 6
     await rounds.last().locator('.fh').click()
     const open = rounds.last()
-    await expect(open.locator('.rh h3')).toHaveText('第4页 · 给我讲解一下')
+    await expect(open.locator('.rh h3')).toHaveText('第 4 页 · 给我讲解一下')
     expect(await css(open.locator('.rh h3'), ['font-size', 'font-weight'])).toEqual({ 'font-size': '15px', 'font-weight': '600' })
-    await expect(open.locator('.rh .r')).toHaveText(/^1问 · 今天 \d\d:\d\d$/)
-    await expect(open.locator('.loc')).toHaveText('第4页 ›· 我框的')
+    await expect(open.locator('.rh .r')).toHaveText(/^1 问 · 今天 \d\d:\d\d$/)
+    await expect(open.locator('.loc')).toHaveText('第 4 页 ›· 我框的')
     const qs = open.locator('.qs')
     await expect(qs).toHaveText(['给我讲解一下'])
     expect(await css(qs, ['border-radius', 'font-weight'])).toEqual({ 'border-radius': '6px', 'font-weight': '500' })
@@ -286,7 +287,7 @@ test('笔记标签一篇长文档（工作区方向 A 原型 buildNote）：顶�
     // 点开旧的那轮：展开；旁支缩进一级（左边距 18、左内边距 12、2px 竖线），被问的那句一行 12 --t3，旁支的问题条 78% 宽
     await fold.locator('.fh').click()
     const r2 = rounds.first()
-    await expect(r2.locator('.rh h3')).toHaveText('第2页 · 给我讲解一下')
+    await expect(r2.locator('.rh h3')).toHaveText('第 2 页 · 给我讲解一下')
     const sd = r2.locator('.nside')
     expect(await css(sd, ['margin-left', 'padding-left', 'border-left-width', 'border-left-style'])).toEqual({ 'margin-left': '18px', 'padding-left': '12px', 'border-left-width': '2px', 'border-left-style': 'solid' })
     // 不带上左栏（.side）的样子：没有底色、右边线、上边的空，也不是拖窗口的区域（以前撞名，旁支那块点不了、选不了字）
@@ -303,15 +304,15 @@ test('笔记标签一篇长文档（工作区方向 A 原型 buildNote）：顶�
     await expect(r2.locator('.qa > .am .asked')).toHaveText('列就是基向量去哪。')
     await expect(r2.locator('.qa > .am .badge')).toHaveText('1')
     // 搜：原话、回答、旁支都搜得到；搜的时候命中的那几轮都展开
-    const find = n.getByRole('textbox', { name: '在这份笔记里找' })
+    const find = n.getByRole('textbox', { name: '在此笔记中查找' })
     await find.fill('为什么是列')
     await expect(rounds).toHaveCount(1)
-    await expect(n.getByTestId('cards-open')).toHaveText('出卡 · 3问')
+    await expect(n.getByTestId('cards-open')).toHaveText('出卡 · 3 问')
     await find.fill('门槛减掉')
     await expect(rounds).toHaveCount(1)
     await find.fill('第 4 页，图 1 张')
     await expect(rounds).toHaveCount(1)
-    await expect(rounds.locator('.rh h3')).toHaveText('第4页 · 给我讲解一下')
+    await expect(rounds.locator('.rh h3')).toHaveText('第 4 页 · 给我讲解一下')
     await find.fill('没有这句话')
     await expect(rounds).toHaveCount(0)
     await expect(n.locator('.nempty')).toHaveText('这份笔记里没有「没有这句话」')
@@ -358,7 +359,7 @@ const OLD = [
   '',
 ].join('\n')
 
-test('以前格式的笔记照旧读得回来、照旧显示（我的疑惑、讲通的讲法、要点、完整对话），不自动改写；同一处再问时新写法接在那一段后面（那一段一字节不动），别的段、自己写的字不动', async () => {
+test('以前格式的笔记照旧读得回来、照旧显示（我的疑惑、讲通的讲法、要点、完整对话），不自动改写；同一处再问时新写法接在那一段后面（那一段一字节不动），别的段、创作字不动', async () => {
   const FILLED = OLD.replace('· 10:20\n', '· 10:20\n\n![我框的](../../附件/第3讲/p2-1.png)\n')
   const run = await launch({ [PDF]: LECTURE, [NOTE]: OLD, '课程/线代/第4讲 特征值.md': '# 第4讲 特征值\n' }, { CN_AI_FAKE: '1' })
   const { page, vault, userData } = run
@@ -368,17 +369,17 @@ test('以前格式的笔记照旧读得回来、照旧显示（我的疑惑、�
     await rail(page).getByRole('button', { name: '笔记', exact: true }).click()
     const n = notes(page)
     await expect(n.getByTestId('note-round')).toHaveCount(2)
-    await expect(n.getByTestId('cards-open')).toHaveText('出卡 · 2问')
+    await expect(n.getByTestId('cards-open')).toHaveText('出卡 · 2 问')
     // 旧的段收成一行（右边小结的位置写讲通的讲法）；点开照旧是我的疑惑、讲通的讲法、要点、完整对话
     await n.getByTestId('notes-fold-all').click()
     const r1 = n.getByTestId('note-round').first()
-    await expect(r1.locator('.tt')).toHaveText('第2页 · 旧的一段')
+    await expect(r1.locator('.tt')).toHaveText('第 2 页 · 旧的一段')
     await expect(r1.locator('.rc')).toHaveText('先看图，再看公式。')
     await r1.locator('.fh').click()
     await expect(r1.locator('.doubt')).toContainText('整块没看懂：第 2 页框的这块')
     await expect(r1.locator('.good')).toContainText('先看图，再看公式。')
     await expect(r1.locator('.pts li')).toHaveText(['要点一：列就是基向量去哪'])
-    await expect(r1.locator('.nsf')).toContainText('完整对话 · 1轮')
+    await expect(r1.locator('.nsf')).toContainText('完整对话 · 1 轮')
     await expect(r1.locator('.nsf .wl')).toHaveText('[[第4讲 特征值]]')
     // 看过不改写；只是有框的位置、没有图的那一段补上一张「我框的」图（task-yp8l7，只插一行，别的字不动）；第 4 页那段没记框的位置，不补
     await expect.poll(() => readFileSync(join(vault, NOTE), 'utf8'), { timeout: 15_000 }).toBe(FILLED)

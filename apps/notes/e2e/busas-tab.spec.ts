@@ -67,7 +67,7 @@ async function clipOne(page: Page) {
   await expect.poll(() => guest(page, `document.getElementById('cn-clip-host')?.style.display`)).toBe('block')
   const b = await guestRect(page, `document.getElementById('cn-clip-host').shadowRoot.querySelector('button.clip')`)
   await page.mouse.click(b.x, b.y)
-  await expect(page.locator('.toast-cn')).toContainText('剪进《学习笔记》光标处')
+  await expect(page.locator('.toast-cn')).toContainText('剪藏到《学习笔记》光标处')
   await expect(line(page, '向量只是一个数字数组')).toBeVisible()
 }
 
@@ -83,7 +83,7 @@ test('刚剪进来的一段后面按 Tab：开一段「我的评价」、光标�
     await page.keyboard.press('Tab')
     const tag = pane(page).locator('.cm-review-tag')
     await expect(tag).toHaveText('我的评价')
-    await expect(pane(page).locator('.cm-review-ph')).toHaveText('写下你对这一段的看法…')
+    await expect(pane(page).locator('.cm-review-ph')).toHaveText('写下对此段的看法…')
     expect(await inEditor(page)).toBe(true)
     expect(await caretLine(page)).toContain('我的评价')
     await page.screenshot({ path: 'test-results/busas-tab-open.png' })

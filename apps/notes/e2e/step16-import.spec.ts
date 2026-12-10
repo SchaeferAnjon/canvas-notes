@@ -14,7 +14,7 @@ const SHOTS = process.env.CN_SHOTS_DIR
 const shot = async (page: Page, name: string) => SHOTS && (await page.screenshot({ path: join(SHOTS, `${name}.png`) }))
 const git = (vault: string, ...args: string[]) => execFileSync('git', ['-C', vault, '-c', 'core.quotepath=false', ...args], { encoding: 'utf8' })
 
-const sheet = (page: Page) => page.getByRole('dialog', { name: '导入旧笔记' })
+const sheet = (page: Page) => page.getByRole('dialog', { name: '导入笔记' })
 const panel = (page: Page) => page.getByRole('complementary', { name: '梦游报告' })
 const side = (page: Page) => page.locator('aside.side')
 const bar = (page: Page) => page.getByTestId('preview-bar')
@@ -55,15 +55,15 @@ function notesData(): string {
 
 async function openFromPalette(page: Page, shotName?: string) {
   await page.keyboard.press('Meta+k')
-  await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('导入旧笔记')
-  await expect(page.getByRole('option', { name: /导入旧笔记…/ })).toBeVisible()
+  await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('导入笔记')
+  await expect(page.getByRole('option', { name: /导入笔记…/ })).toBeVisible()
   if (shotName) await shot(page, shotName)
-  await page.getByRole('option', { name: /导入旧笔记…/ }).click()
+  await page.getByRole('option', { name: /导入笔记…/ }).click()
   await expect(sheet(page)).toBeVisible()
 }
 
 for (const tone of ['light', 'dark'] as const) {
-  test(`备忘录：⌘K 打开、选文件夹、导入、提交；现在梦游、预览、收下（${tone === 'light' ? '浅色' : '深色'}）`, async () => {
+  test(`备忘录：⌘K 打开、选文件夹、导入、提交；立即梦游、预览、收下（${tone === 'light' ? '浅色' : '深色'}）`, async () => {
     const data = notesData()
     const run = await launch({ '课程/线性代数/第1讲.md': '# 第1讲\n' }, { CN_AI_FAKE: '1', CN_NOTES_DIR: data, CN_IMPORT_DELAY_MS: '150' }, tone === 'dark' ? darkSettings : undefined)
     const { page, vault } = run
@@ -72,36 +72,36 @@ for (const tone of ['light', 'dark'] as const) {
       // ① 选来源
       await expect(sheet(page).locator('.mm-steps .now')).toHaveText('1选来源')
       await expect(sheet(page).getByRole('button', { name: /^备忘录/ })).toBeVisible()
-      await expect(sheet(page).getByRole('button', { name: /^Markdown文件夹/ })).toBeVisible()
+      await expect(sheet(page).getByRole('button', { name: /^Markdown 文件夹/ })).toBeVisible()
       await shot(page, `import-1-source-${tone}`)
       await sheet(page).getByRole('button', { name: /^备忘录/ }).click()
 
       // ② 选文件夹：带层级、篇数、上锁的；不列最近删除；默认全选
       const list = sheet(page).getByRole('group', { name: '要导入的文件夹' })
       await expect(list.locator('.imp-row:not(.all) .nm')).toHaveText(['生活', '随手记', '学习', '线性代数'])
-      await expect(list.locator('.imp-row', { hasText: '生活' }).locator('.tag')).toHaveText('1条上锁')
-      await expect(sheet(page).getByTestId('import-summary')).toHaveText('选了3个文件夹 · 6条 · 2个图片和附件')
+      await expect(list.locator('.imp-row', { hasText: '生活' }).locator('.tag')).toHaveText('1 条上锁')
+      await expect(sheet(page).getByTestId('import-summary')).toHaveText('已选 3 个文件夹 · 6 条 · 2 个图片和附件')
       // 随手记不要
       await list.getByRole('checkbox', { name: '随手记' }).uncheck()
-      await expect(sheet(page).getByTestId('import-summary')).toHaveText('选了2个文件夹 · 5条 · 2个图片和附件')
-      await expect(sheet(page)).toContainText('上了锁的1条读不了，会跳过')
+      await expect(sheet(page).getByTestId('import-summary')).toHaveText('已选 2 个文件夹 · 5 条 · 2 个图片和附件')
+      await expect(sheet(page)).toContainText('上了锁的 1 条无法读取，会跳过')
       await shot(page, `import-2-folders-${tone}`)
       const before = Number(git(vault, 'rev-list', '--count', 'HEAD').trim())
-      await sheet(page).getByRole('button', { name: '导入5条' }).click()
+      await sheet(page).getByRole('button', { name: '导入 5 条' }).click()
 
       // ③ 进度，然后结果
-      await expect(sheet(page).getByTestId('import-progress')).toContainText(/在读 · \d\/5条/)
+      await expect(sheet(page).getByTestId('import-progress')).toContainText(/在读 · \d\/5 条/)
       await shot(page, `import-3-progress-${tone}`)
       const result = sheet(page).getByTestId('import-result')
-      await expect(result).toContainText('从备忘录导入了5条', { timeout: 15_000 })
-      await expect(result).toContainText('进了收件箱/导入/备忘录/ · 1个图片和附件')
-      await expect(sheet(page).getByRole('list', { name: '没导全的' })).toContainText('1条上了锁，没导')
+      await expect(result).toContainText('已从备忘录导入 5 条', { timeout: 15_000 })
+      await expect(result).toContainText('位于 收件箱/导入/备忘录/ · 1 个图片和附件')
+      await expect(sheet(page).getByRole('list', { name: '没导全的' })).toContainText('1 条上了锁，未导入')
       await expect(sheet(page).getByRole('button', { name: '现在就让梦游整理' })).toHaveClass(/btn-primary/)
       await shot(page, `import-4-done-${tone}`)
 
       // 库里：一次提交；笔记带原来的属性、勾选清单、图片、表格；修改时间是原来的
       expect(Number(git(vault, 'rev-list', '--count', 'HEAD').trim())).toBe(before + 1)
-      expect(git(vault, 'log', '-1', '--format=%s')).toBe('导入旧笔记：从备忘录导入 5 条\n')
+      expect(git(vault, 'log', '-1', '--format=%s')).toBe('导入笔记：从备忘录导入 5 条\n')
       expect(gitStatus(vault)).toBe('')
       const la = readFileSync(join(vault, '收件箱/导入/备忘录/学习/线性代数/第4讲 特征值.md'), 'utf8')
       expect(la).toContain('created: 2023-03-01 09:30\nupdated: 2023-03-02 21:15\n来源: 备忘录\n原文件夹: 学习/线性代数\n')
@@ -113,21 +113,21 @@ for (const tone of ['light', 'dark'] as const) {
       await sheet(page).getByRole('button', { name: '现在就让梦游整理' }).click()
       await expect(sheet(page)).toHaveCount(0)
       await expect(panel(page).getByTestId('dream-summary')).toContainText('收下才合进main', { timeout: 30_000 })
-      const file = panel(page).getByRole('region', { name: '归类和改名' })
-      await expect(file.locator('.dsub')).toHaveText(['课程/线性代数3条收下这组', '生活2条收下这组'])
+      const file = panel(page).getByRole('region', { name: '归类和重命名' })
+      await expect(file.locator('.dsub')).toHaveText(['课程/线性代数3 条收下这组', '生活2 条收下这组'])
       await file.getByRole('button', { name: '在树里看' }).click()
-      await expect(bar(page)).toContainText('5处挪动和改名')
+      await expect(bar(page)).toContainText('5 处移动和重命名')
       // 点「预览」左栏换到「文件」页；「最近」页里也是改好后的样子
       await expect(page.getByRole('navigation', { name: '左栏' }).getByRole('button', { name: '文件', exact: true })).toHaveAttribute('aria-pressed', 'true')
       await leftView(page, '最近')
       // 左栏：收件箱里留影子「挪到 …」，新出现的文件夹「生活」标「新」（导入的笔记修改时间是原来的，不进「这周动过的」）
-      await expect(side(page).getByRole('group', { name: '收件箱 · 挪走的' }).locator('.pv-ghost', { hasText: '第4讲 特征值' })).toHaveText('第4讲 特征值挪到线性代数')
+      await expect(side(page).getByRole('group', { name: '收件箱 · 已移走' }).locator('.pv-ghost', { hasText: '第4讲 特征值' })).toHaveText('第4讲 特征值移到线性代数')
       // 「文件」树里也是改好后的样子：新出现的文件夹「生活」
       await leftView(page, '文件')
       await expect(page.getByRole('tree', { name: '全部文件' }).getByRole('treeitem', { level: 2 }).locator('.truncate', { hasText: /^生活$/ })).toBeVisible()
       await leftView(page, '最近')
       await shot(page, `import-5-preview-${tone}`)
-      await bar(page).getByRole('button', { name: '收下这5处' }).click()
+      await bar(page).getByRole('button', { name: '收下这 5 处' }).click()
       await expect(bar(page)).toHaveCount(0)
       expect(existsSync(join(vault, '课程/线性代数/第4讲 特征值.md'))).toBe(true)
       // 挪过去以后图片链接跟着改，还指得到
@@ -141,14 +141,14 @@ for (const tone of ['light', 'dark'] as const) {
   })
 }
 
-test('窗口关了接着在后台导，底下一条小进度；导完提示带「撤回」，撤回是一次反向提交', async () => {
+test('窗口关了接着在后台导，底下一条小进度；导完提示带「撤销」，撤销是一次反向提交', async () => {
   const data = notesData()
   const run = await launch({ 'a.md': '# a\n' }, { CN_AI_FAKE: '1', CN_NOTES_DIR: data, CN_IMPORT_DELAY_MS: '500' })
   const { page, vault } = run
   try {
     await openFromPalette(page)
     await sheet(page).getByRole('button', { name: /^备忘录/ }).click()
-    await sheet(page).getByRole('button', { name: '导入6条' }).click()
+    await sheet(page).getByRole('button', { name: '导入 6 条' }).click()
     await expect(sheet(page).getByTestId('import-progress')).toBeVisible()
     await sheet(page).getByRole('button', { name: '在后台导' }).click()
     await expect(sheet(page)).toHaveCount(0)
@@ -157,12 +157,12 @@ test('窗口关了接着在后台导，底下一条小进度；导完提示带�
     await shot(page, 'import-6-pill-light')
     // 导完：提示，点「撤回」
     const toast = page.getByTestId('import-toast')
-    await expect(toast).toContainText('导入了6条，在收件箱/导入/备忘录', { timeout: 15_000 })
+    await expect(toast).toContainText('已导入 6 条，在 收件箱/导入/备忘录', { timeout: 15_000 })
     await expect(pill).toHaveCount(0)
     await shot(page, 'import-7-toast-light')
     const n = Number(git(vault, 'rev-list', '--count', 'HEAD').trim())
-    await toast.getByRole('button', { name: '撤回' }).click()
-    await expect(page.getByTestId('toast')).toContainText('撤回了这次导入')
+    await toast.getByRole('button', { name: '撤销' }).click()
+    await expect(page.getByTestId('toast')).toContainText('已撤销此次导入')
     expect(Number(git(vault, 'rev-list', '--count', 'HEAD').trim())).toBe(n + 1)
     expect(existsSync(join(vault, '收件箱/导入'))).toBe(false)
     expect(existsSync(join(vault, '附件/导入'))).toBe(false)
@@ -189,17 +189,17 @@ test('Markdown 文件夹：从设置 › 库进；附件拷过来、[[链接]] �
   try {
     await page.keyboard.press('Meta+,')
     await page.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '库' }).click()
-    await expect(page.getByRole('dialog', { name: '设置' }).getByRole('button', { name: '导入旧笔记…' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: '设置' }).getByRole('button', { name: '导入笔记…' })).toBeVisible()
     await shot(page, 'import-0-settings-light')
-    await page.getByRole('dialog', { name: '设置' }).getByRole('button', { name: '导入旧笔记…' }).click()
+    await page.getByRole('dialog', { name: '设置' }).getByRole('button', { name: '导入笔记…' }).click()
     await expect(page.getByRole('dialog', { name: '设置' })).toHaveCount(0)
-    await sheet(page).getByRole('button', { name: /^Markdown文件夹/ }).click()
+    await sheet(page).getByRole('button', { name: /^Markdown 文件夹/ }).click()
     const list = sheet(page).getByRole('group', { name: '要导入的文件夹' })
     await expect(list.locator('.imp-row:not(.all) .nm')).toHaveText(['旧库', '课程', '线代', 'assets'])
-    await expect(sheet(page).getByTestId('import-summary')).toHaveText('选了3个文件夹 · 3篇 · 1个图片和附件')
+    await expect(sheet(page).getByTestId('import-summary')).toHaveText('已选 3 个文件夹 · 3 篇 · 1 个图片和附件')
     await shot(page, 'import-8-md-folders-light')
-    await sheet(page).getByRole('button', { name: '导入3篇' }).click()
-    await expect(sheet(page).getByTestId('import-result')).toContainText('从「旧库」导入了3篇')
+    await sheet(page).getByRole('button', { name: '导入 3 篇' }).click()
+    await expect(sheet(page).getByTestId('import-result')).toContainText('已从「旧库」导入 3 篇')
     // 有 .obsidian 的整个库：原来的文件夹原样放在库的最外层（task-wniqx）
     const one = readFileSync(join(vault, '课程/线代/第一讲.md'), 'utf8')
     expect(one).toContain('tags: [线代]\n')
@@ -211,10 +211,10 @@ test('Markdown 文件夹：从设置 › 库进；附件拷过来、[[链接]] �
 
     // 再导一次：导过的标出来，一条都不会多
     await openFromPalette(page)
-    await sheet(page).getByRole('button', { name: /^Markdown文件夹/ }).click()
-    await expect(sheet(page).locator('.imp-row', { hasText: '线代' }).locator('.tag')).toHaveText('2篇导过')
-    await expect(sheet(page).getByTestId('import-summary')).toHaveText('选了0个文件夹 · 0篇')
-    await expect(sheet(page).getByRole('button', { name: '导入0篇' })).toBeDisabled()
+    await sheet(page).getByRole('button', { name: /^Markdown 文件夹/ }).click()
+    await expect(sheet(page).locator('.imp-row', { hasText: '线代' }).locator('.tag')).toHaveText('2 篇已导入')
+    await expect(sheet(page).getByTestId('import-summary')).toHaveText('已选 0 个文件夹 · 0 篇')
+    await expect(sheet(page).getByRole('button', { name: '导入 0 篇' })).toBeDisabled()
   } finally {
     await run.close()
     rmSync(dirname(src), { recursive: true, force: true })

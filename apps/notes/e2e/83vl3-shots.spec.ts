@@ -87,7 +87,7 @@ test('第 3 条对照图：回答底下一排', async () => {
     await mark('ins-head', ed.locator('.cm-callout-head').first())
     await mark('ins-table', ed.locator('.cm-inquote .cm-table').last())
     await mark('ins-code', ed.locator('.cm-inquote-code'))
-    await mark('toast', page.getByText('插进了《学习笔记：动手学深度学习》'))
+    await mark('toast', page.getByText('已插入《学习笔记：动手学深度学习》'))
 
     // 再问一句：之前那条回答下面那排平时藏着，指着那条才露；点「拷贝」变「已拷贝」
     await box.fill('把这周总结成三句话')
@@ -109,7 +109,7 @@ test('第 3 条对照图：回答底下一排', async () => {
 
     // 中间没开文档：关掉文档回首页，对话菜单里点开「学习笔记」那段，「插进文档」变淡、悬停说为什么
     await page.getByTestId('tab-on').hover()
-    await page.getByTestId('tab-on').getByRole('button', { name: '关闭标签' }).click()
+    await page.getByTestId('tab-on').getByRole('button', { name: '关闭标签页' }).click()
     await expect(page.getByTestId('tab-on')).toHaveText('首页')
     await chat.getByTestId('ai-conv').click()
     await chat.locator('.convmenu .it', { hasText: '学习笔记' }).click()

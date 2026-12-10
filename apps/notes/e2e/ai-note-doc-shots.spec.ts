@@ -40,7 +40,7 @@ async function ask(page: Page, q: string): Promise<Locator> {
   return msgs.nth(n)
 }
 
-test(`截图（${TONE}）：看文档补进去、记进哪篇、⋯ 记进、没开东西先问`, async () => {
+test(`截图（${TONE}）：看文档补进去、记录到笔记、⋯ 记进、没开东西先问`, async () => {
   test.setTimeout(240_000)
   mkdirSync(SHOTS!, { recursive: true })
   const run = await launch(files, { CN_AI_FAKE: '1' }, look)
@@ -52,9 +52,9 @@ test(`截图（${TONE}）：看文档补进去、记进哪篇、⋯ 记进、没
     await ask(page, '帮我想想下周组会讲什么')
     await chat(page).getByTestId('ai-note-main').click()
     await expect(page.getByTestId('ai-note-menu')).toBeVisible()
-    await shot(run, 'b1-没开东西-先问记进哪篇')
+    await shot(run, 'b1-没开东西-先问记录到笔记')
     await page.getByTestId('ai-note-to-find').click()
-    await page.getByTestId('ai-note-menu').getByRole('textbox', { name: '找一篇' }).fill('周')
+    await page.getByTestId('ai-note-menu').getByRole('textbox', { name: '搜索笔记' }).fill('周')
     await shot(run, 'b2-没开东西-找一篇')
     await page.keyboard.press('Escape')
 
@@ -63,14 +63,14 @@ test(`截图（${TONE}）：看文档补进去、记进哪篇、⋯ 记进、没
     await ask(page, '我这段对汇聚层的理解对吗？')
     const a2 = await ask(page, '帮我补一句总结')
     await chat(page).getByTestId('ai-note-main').click()
-    await expect(chat(page).getByTestId('ai-note-tip')).toContainText('前面 2 问没记')
+    await expect(chat(page).getByTestId('ai-note-tip')).toContainText('前 2 问未记录')
     await shot(run, 'b3-看文档-补进去')
-    await chat(page).getByTestId('ai-note-tip').getByRole('button', { name: '补进去' }).click()
+    await chat(page).getByTestId('ai-note-tip').getByRole('button', { name: '补录' }).click()
     await expect(a2.getByTestId('ai-noted')).toHaveAttribute('data-state', 'done', { timeout: 15_000 })
     await shot(run, 'b4-看文档-已记进')
     await chat(page).getByTestId('ai-note-target').click()
     await expect(page.getByTestId('ai-note-menu')).toBeVisible()
-    await shot(run, 'b5-看文档-记进哪篇')
+    await shot(run, 'b5-看文档-记录到笔记')
     await page.keyboard.press('Escape')
     // 关掉再问一句，⋯ 里「记进《…》」
     await chat(page).getByTestId('ai-note-main').click()

@@ -122,7 +122,7 @@ async function realDrag(run: Running, page: Page, from: { x: number; y: number }
 const imgMarks = (page: Page) => guest(page, `(() => { const h = document.getElementById('cn-mark-host'); return h ? h.shadowRoot.querySelectorAll('.mk[data-img]').length : 0 })()`)
 const file = (vault: string, rel: string) => readFileSync(join(vault, rel), 'utf8')
 
-test('网页图真拖进文档：落在松手那一段后面（不是光标处），和右键「剪进文档」写的一字不差；剪过（💬）的再拖一次照样进；松在文末下面的空白里落到文末；AI 操作网页的边框亮着也能拖', async () => {
+test('网页图真拖进文档：落在松手那一段后面（不是光标处），和右键「剪藏到文档」写的一字不差；剪过（💬）的再拖一次照样进；松在文末下面的空白里落到文末；AI 操作网页的边框亮着也能拖', async () => {
   const run = await launch({ '过度捕鱼.md': '# 过度捕鱼\n\n第一段。\n\n第二段。\n\n第三段。\n' })
   const { page, vault } = run
   try {
@@ -135,7 +135,7 @@ test('网页图真拖进文档：落在松手那一段后面（不是光标处�
     // 先照用户那样右键「剪进文档」剪一次：网页上那张图挂「💬1」
     const img = await inWeb(page, 'document.getElementById("png")')
     await page.mouse.click(img.x, img.y, { button: 'right' })
-    await pickMenu(run, '剪进文档')
+    await pickMenu(run, '剪藏到文档')
     await waitSaved(page)
     await expect.poll(() => file(vault, '过度捕鱼.md')).toContain('第三段。\n\n![')
     const byMenu = file(vault, '过度捕鱼.md').split('第三段。\n\n')[1]!.trim()
@@ -189,7 +189,7 @@ test('网页里选中的字真拖进文档：写成和点「剪藏」一样的�
   }
 })
 
-test('网页图真拖进白板的第一列：放成一张卡，写法和剪进文档一样（图注、回到那张图的来源），落在松手的那一列', async () => {
+test('网页图真拖进白板的第一列：放成一张卡，写法和剪藏到文档一样（图注、回到那张图的来源），落在松手的那一列', async () => {
   const run = await launch({ '白板.md': '---\ntype: board\n---\n# 白板\n\n## 第一列\n\n卡一\n\n## 第二列\n\n卡二\n' })
   const { page, vault } = run
   try {

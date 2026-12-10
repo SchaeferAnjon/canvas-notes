@@ -32,7 +32,7 @@ it('CN-2：拖进来的 PDF 拷进课程文件夹（原文件不动），重名�
   expect(files.find((f) => f.path === '课程/ecp/Lecture06 2.pdf')?.props).toMatchObject({ 类型: '课件', 第几讲: '6' })
   // 库最外层、软件自己的文件夹、跑出库的不收
   for (const bad of ['', '.canvas-notes', '课程/../..', '收件箱/.git']) await expect(importPdfs(v, bad, [join(finder, 'Lecture06.pdf')])).rejects.toThrow('只能拷进库里的一个文件夹')
-  await expect(unimportPdfs(v, ['课程/ecp/Lecture06.pdf'])).rejects.toThrow('只能撤回刚拷进来的课件')
+  await expect(unimportPdfs(v, ['课程/ecp/Lecture06.pdf'])).rejects.toThrow('只能撤销刚拷贝进来的课件')
   await unimportPdfs(v, r.added)
   expect(existsSync(join(root, '课程/ecp/Lecture06 2.pdf'))).toBe(false)
   expect(existsSync(join(root, '课程/ecp/Lecture06.pdf'))).toBe(true)

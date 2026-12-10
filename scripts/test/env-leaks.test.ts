@@ -133,7 +133,7 @@ function fakeDispatch(fail = false) {
 }
 
 // 画布笔记的公开仓库里只有第一个（别的软件的导出脚本不公开）
-const SCRIPTS = ['scripts/public-export.mjs', 'apps/today/scripts/public-export.mjs', 'apps/meetcaption/scripts/public-export.mjs', 'apps/pararead/scripts/public-export.mjs'].filter((s) => existsSync(join(ROOT, s)))
+const SCRIPTS = ['scripts/public-export.mjs', 'apps/today/scripts/public-export.mjs', 'apps/meetcaption/scripts/public-export.mjs', 'apps/pararead/scripts/public-export.mjs', 'apps/feeds/scripts/public-export.mjs'].filter((s) => existsSync(join(ROOT, s)))
 const check = (script: string, dir: string, path: string) => spawnSync(process.execPath, [join(ROOT, script), '--check', dir], { encoding: 'utf8', env: { PATH: path, HOME: tmpdir() }, timeout: 60_000 })
 
 describe.each(SCRIPTS)('%s --check 接上了', (script) => {

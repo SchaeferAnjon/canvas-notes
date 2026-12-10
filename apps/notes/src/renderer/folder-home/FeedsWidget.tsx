@@ -14,10 +14,10 @@ import type { WCtx } from './widgets'
 
 const agoText = (t: ReturnType<typeof useT>, ms: number, now: number) => {
   const m = Math.max(0, Math.round((now - ms) / 60_000))
-  if (m < 60) return t('{n}分钟前', { n: Math.max(1, m) })
+  if (m < 60) return t('{n} 分钟前', { n: Math.max(1, m) })
   const h = Math.round(m / 60)
-  if (h < 24) return t('{n}小时前', { n: h })
-  return t('{n}天前', { n: Math.round(h / 24) })
+  if (h < 24) return t('{n} 小时前', { n: h })
+  return t('{n} 天前', { n: Math.round(h / 24) })
 }
 
 /** 组件头一行右边的小标签：这个文件夹绑的订阅分组；点一下换下一组（同 McTag 点一下换模式） */
@@ -35,7 +35,7 @@ export function FeedsTag({ group, onGroup }: { group: string | undefined; onGrou
   const k = Math.max(0, data.groups.findIndex((x) => x.id === group))
   const g = data.groups[k]!
   return (
-    <button className="prw-tag truncate" data-testid="feeds-group" data-tip={t('点一下换这个文件夹绑的订阅分组')} onClick={() => onGroup(data.groups[(k + 1) % data.groups.length]!.id)}>
+    <button className="prw-tag truncate" data-testid="feeds-group" data-tip={t('点击更改此文件夹绑定的订阅分组')} onClick={() => onGroup(data.groups[(k + 1) % data.groups.length]!.id)}>
       {`${t('订阅')} · ${g.id === 'all' ? t('全部') : g.name}`}
     </button>
   )
@@ -65,9 +65,9 @@ export function FeedsBody({ c: _c, group }: { c: WCtx; group: string | undefined
     return (
       <div className="prw" data-testid="feeds-widget">
         <div className="prw-now">
-          <b>{t('还没读到画布订阅')}</b>
+          <b>{t('未读取到画布订阅')}</b>
         </div>
-        <p className="prw-say">{t('画布订阅是这一家的 RSS 阅读器：装好、打开过一次以后，这里列你绑的那一组订阅的新文章。')}</p>
+        <p className="prw-say">{t('画布订阅是同系列的 RSS 阅读器：安装并打开一次后，此处列出所绑定订阅分组的新文章。')}</p>
         <div className="prw-acts">
           <button className="prw-go" onClick={() => void window.cnFeeds.openApp()}>
             {t('打开画布订阅')}
@@ -79,14 +79,14 @@ export function FeedsBody({ c: _c, group }: { c: WCtx; group: string | undefined
   const now = Date.now()
   return (
     <div className="prw" data-testid="feeds-widget">
-      <div className="prw-now">{g && g.unread > 0 ? t('{n} 篇没读', { n: g.unread }) : t('都读过了')}</div>
+      <div className="prw-now">{g && g.unread > 0 ? t('{n} 篇未读', { n: g.unread }) : t('全部已读')}</div>
       <div className="prw-acts">
         <button className="prw-go" onClick={() => void window.cnFeeds.openApp()}>
           {t('打开画布订阅')}
         </button>
       </div>
       <div className="prw-hd">{t('新文章')}</div>
-      {!g?.articles.length && <p className="fw-empty">{t('这一组还没有文章。')}</p>}
+      {!g?.articles.length && <p className="fw-empty">{t('此分组暂无文章。')}</p>}
       {g?.articles.slice(0, 6).map((a) => (
         <div key={a.id} className={'fw-row prw-row fdw-row' + (a.read ? ' rd' : '')} data-testid="feeds-row">
           <i className="fdw-dot" aria-label={a.read ? undefined : t('未读')} />

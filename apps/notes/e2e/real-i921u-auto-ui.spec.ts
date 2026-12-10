@@ -52,10 +52,10 @@ test('真 AI：说一句「分类改成报销就提醒我下周一交报销单�
     const name = await side.getByRole('textbox', { name: '规则叫什么' }).inputValue()
     console.log('AI 起的名字：', name)
     await expect(side.locator('[data-part="当"] .trow .ch').first()).toContainText('「分类」改成「报销」')
-    await expect(side.locator('[data-part="一步"]').first()).toContainText('加一条待办或提醒')
-    await side.getByRole('button', { name: '试跑' }).click()
+    await expect(side.locator('[data-part="一步"]').first()).toContainText('添加待办或提醒')
+    await side.getByRole('button', { name: '试运行' }).click()
     await expect(side.locator('[data-part="试跑"]')).toContainText('拿《')
-    await side.getByRole('button', { name: '存', exact: true }).click()
+    await side.getByRole('button', { name: '保存', exact: true }).click()
     await expect.poll(() => parseAutomations(/```base\n([\s\S]*?)\n```/.exec(readFileSync(join(vault, LEDGER_DOC_PATH), 'utf8'))?.[1] ?? '').length).toBe(1)
     const rule = parseAutomations(/```base\n([\s\S]*?)\n```/.exec(readFileSync(join(vault, LEDGER_DOC_PATH), 'utf8'))![1]!)[0]!
     console.log('存进去的：', JSON.stringify(rule))

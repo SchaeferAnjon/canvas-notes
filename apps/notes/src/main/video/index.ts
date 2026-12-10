@@ -5,7 +5,7 @@
  * 界面那半在 renderer/video/，网页里那半在 preload/video.ts。
  */
 import { commitPaths } from '@cn/git'
-import { revertRetry } from '../git-retry'
+import { recheckCommit, revertRetry } from '../git-retry'
 import { app, type BrowserWindow, ipcMain, type IpcMainInvokeEvent, nativeImage, type Session, type WebContents } from 'electron'
 import { existsSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
@@ -137,7 +137,7 @@ const sleep = (ms: number, signal?: AbortSignal) =>
 
 function needVault(): Vault {
   const v = deps.vault()
-  if (!v) throw new Error('还没有打开库')
+  if (!v) throw new Error('未打开库')
   return v
 }
 
@@ -508,7 +508,7 @@ async function savedTranslations(s: Sess): Promise<Map<string, string>> {
 }
 
 /** 「4分钟」「3秒」 */
-const waited = (ms: number) => (ms >= 60_000 ? `${Math.round(ms / 60_000)}分钟` : `${Math.round(ms / 1000)}秒`)
+const waited = (ms: number) => (ms >= 60_000 ? `${Math.round(ms / 60_000)} 分钟` : `${Math.round(ms / 1000)} 秒`)
 
 /** 多久一句新译文都没来算卡住（真的命令行一批最慢一分多钟；测试里用 CN_VIDEO_TR_STALL_MS 缩短） */
 const trStallMs = () => Number(process.env.CN_VIDEO_TR_STALL_MS) || 4 * 60_000
@@ -564,7 +564,7 @@ async function translateCues(s: Sess) {
         answered.add(i)
         rearm()
         if (r.text === null || !r.text.trim()) {
-          firstError ??= r.error ?? { code: 'other', raw: 'AI回的译文是空的' }
+          firstError ??= r.error ?? { code: 'other', raw: 'AI 返回的译文为空' }
           return
         }
         if (!cues[i]!.tr) s.translated++
@@ -589,12 +589,12 @@ async function translateCues(s: Sess) {
   // 「AI回的格式不对」后面不再带「，漏了 N 段」：前面已经说了几句没翻成
   // 回调里赋的值 TS 看不到
   const fe = firstError as TrError | null
-  s.trError = left ? (stalled && !fe ? `${waited(trStallMs())}没有新译文，停下了` : fe ? errorTitle(fe.code === 'bad-output' ? { ...fe, raw: '' } : fe) : '没翻成') : undefined
+  s.trError = left ? (stalled && !fe ? `${waited(trStallMs())}没有新译文，已停止` : fe ? errorTitle(fe.code === 'bad-output' ? { ...fe, raw: '' } : fe) : '没翻成') : undefined
   s.trRaw = left && fe && fe.raw !== s.trError ? fe.raw : undefined
   dbg('translated', s.ref.key, `${s.translated}/${cues.length}`, left ? `没翻成 ${left} 句（${answered.size} 句有回音）：${s.trError}；${missed.slice(0, 5).map(({ c }) => JSON.stringify(c.text)).join(' ')}` : '全翻好了')
   if (left) console.warn(`[video] 字幕有 ${left} 句没翻成：${s.trError}`)
   pushState(s, true)
-  await writeMaterial(s).catch((e) => send('video:notice', `字幕全文没存成：${(e as Error).message}`))
+  await writeMaterial(s).catch((e) => send('video:notice', `字幕全文未保存：${(e as Error).message}`))
 }
 
 // ---------------------------------------------------------------- 字幕全文进素材
@@ -640,7 +640,7 @@ function writeMaterial(s: Sess, commit = true): Promise<string | null> {
         store.update(s.ref.key, { material: s.material })
       } else if (cur.text !== text) {
         const r = await v.write(s.material, text, cur.text)
-        if (!r.ok) throw new Error('那一篇刚被改了，下次更新再写')
+        if (!r.ok) throw new Error('那一篇已在外部修改，下次更新时再写入')
         // 中间开着这一篇的编辑器跟着换（软件自己写的，监听不报；以前不报，开着的那一篇一直停在「AI 在写摘要…」、没有译文）
         send('note:changed', s.material, text)
       }
@@ -720,7 +720,7 @@ async function summarize(s: Sess) {
   }
   dbg('summary', s.ref.key, s.summary ? `${s.summary.length} 条` : s.summaryNote)
   pushState(s, true)
-  await writeMaterial(s).catch((e) => send('video:notice', `字幕全文没存成：${(e as Error).message}`))
+  await writeMaterial(s).catch((e) => send('video:notice', `字幕全文未保存：${(e as Error).message}`))
 }
 
 /** 「AI 摘要没写成 · 重试」：视频开着按它重写；没开着按那一篇里存的字幕写，只换「AI 摘要」这一节 */
@@ -746,7 +746,7 @@ async function retrySummary(path: string): Promise<void> {
     const next = replaceSummary(now.text, ref, body)
     if (next === now.text) return
     const r = await v.write(path, next, now.text)
-    if (!r.ok) throw new Error('那一篇刚被改了，再点一次重试')
+    if (!r.ok) throw new Error('那一篇已在外部修改，请再点一次重试')
     send('note:changed', path, next)
   }
   await save(SUMMARY_WRITING)
@@ -832,13 +832,13 @@ async function appendInbox(v: Vault, s: Sess, dest: Dest, block: string, coverRe
     await mkdir(v.abs(dirname(dest.path)), { recursive: true })
     const card = videoCardMd(s.ref, s.meta, coverRel ? relLink(dest.path, coverRel) : null, { comment: true })
     const r = await v.write(dest.path, `# ${safeTitle(s.meta.title)}\n\n${card}\n\n${block}\n`, '')
-    if (!r.ok) throw new Error('收件箱里那篇刚被改了，再按一次')
+    if (!r.ok) throw new Error('收件箱里那篇已在外部修改，请再按一次')
     return dest.path
   }
   const cur = await v.read(dest.path)
   const card = cur.text.includes(`video=${s.ref.key}`) ? '' : videoCardMd(s.ref, s.meta, coverRel ? relLink(dest.path, coverRel) : null, { comment: true }) + '\n\n'
   const r = await v.write(dest.path, cur.text.replace(/\n*$/, '\n\n') + card + block + '\n', cur.text)
-  if (!r.ok) throw new Error(`《${dest.title}》刚被改了，再按一次`)
+  if (!r.ok) throw new Error(`《${dest.title}》已在外部修改，请再按一次`)
   return dest.path
 }
 
@@ -1120,7 +1120,7 @@ async function askOnce(s: Sess, raw: AskRequest, signal: AbortSignal): Promise<A
       const at = askCalloutEnd(cur.text, s.ref.key, t)
       if (at < 0) throw new Error('收件箱那篇里找不到这一问的讲解了，没记进去')
       const w = await v.write(dest.path, cur.text.slice(0, at) + '\n' + res.follow + cur.text.slice(at), cur.text)
-      if (!w.ok) throw new Error('收件箱里那篇刚被改了，再问一次')
+      if (!w.ok) throw new Error('收件箱里那篇已在外部修改，请再问一次')
       const hash = await commitWith(s, [dest.path], `视频：接着问 ${time}《${s.meta.title.slice(0, 40)}》→ 收件箱`, { t, note: dest.title, asked: true, text: prior[0]!.q, image: image! })
       if (hash) res.commit = hash
     }
@@ -1279,7 +1279,7 @@ export function setupVideo(d: Deps) {
   })
 
   const appOnly = (e: IpcMainInvokeEvent) => {
-    if (e.sender.id !== deps.window()?.webContents.id) throw new Error('只有软件界面能调')
+    if (e.sender.id !== deps.window()?.webContents.id) throw new Error('只能由应用界面调用')
   }
   ipcMain.handle('video:state', (e, wcId: unknown) => {
     appOnly(e)
@@ -1366,8 +1366,8 @@ export function setupVideo(d: Deps) {
   ipcMain.handle('video:undo', async (e, hash: unknown, mark: unknown) => {
     appOnly(e)
     if (typeof hash !== 'string') throw new Error('参数不对')
-    const root = needVault().root
-    await serial(() => revertRetry(root, hash))
+    const v = needVault()
+    await recheckCommit(v, await serial(() => revertRetry(v.root, hash)))
     const m = (mark ?? {}) as { wcId?: unknown; t?: unknown }
     const s = typeof m.wcId === 'number' ? sessions.get(m.wcId) : undefined
     if (s && typeof m.t === 'number') {

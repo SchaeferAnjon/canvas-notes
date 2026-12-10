@@ -76,7 +76,7 @@ for (const [tone, skin] of [
       await page.waitForTimeout(200)
       await shoot('board-more')
       await page.keyboard.press('Escape')
-      await page.getByTestId('db-selbar').getByRole('button', { name: '放进列' }).click()
+      await page.getByTestId('db-selbar').getByRole('button', { name: '添加到列' }).click()
       await page.waitForTimeout(200)
       await shoot('board-col')
       await page.keyboard.press('Escape')

@@ -244,7 +244,7 @@ export function useFadePen(p: { wrap: RefObject<HTMLDivElement | null>; plane: R
 
   const secs = prefs.fadeSecs
   const [glow] = glowColors(prefs.fadeColor, 'var(--acc)')
-  const tip = t('消失笔：在白板上用鼠标写，停笔 {n} 秒后淡掉，不存进文件；开着时再点一下改颜色和秒数；按住 L 也能写', { n: secs })
+  const tip = t('消失笔：在白板上用鼠标书写，停笔 {n} 秒后淡出，不保存到文件；开启时再次点击可更改颜色和秒数；按住 L 也可书写', { n: secs })
   const button = (
     <div className="db-corner dc-fade-corner" onMouseDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
       <button
@@ -282,7 +282,7 @@ export function useFadePen(p: { wrap: RefObject<HTMLDivElement | null>; plane: R
       {pop && (
         <FloatPop at={pop} gap={6} align="end" className="dc-fpop" role="dialog" aria-label={t('消失笔')} data-testid="fade-pop" onMouseDown={(e) => e.preventDefault()}>
           <div className="fp-h">
-            {t('消失笔')} <span>{t('写给别人看，不存')}</span>
+            {t('消失笔')} <span>{t('写给别人看，不保存')}</span>
           </div>
           <div className="fp-row">
             <span className="fp-l">{t('颜色')}</span>
@@ -306,8 +306,8 @@ export function useFadePen(p: { wrap: RefObject<HTMLDivElement | null>; plane: R
             </div>
           </div>
           <div className="fp-row">
-            <span className="fp-l">{t('怎么消失')}</span>
-            <div className="dc-seg" role="radiogroup" aria-label={t('怎么消失')}>
+            <span className="fp-l">{t('消失方式')}</span>
+            <div className="dc-seg" role="radiogroup" aria-label={t('消失方式')}>
               <button type="button" role="radio" aria-checked={prefs.fadeMode === 'all'} className={prefs.fadeMode === 'all' ? 'on' : ''} onClick={() => save({ fadeMode: 'all' })}>
                 {t('写完一起')}
               </button>

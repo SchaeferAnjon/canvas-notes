@@ -163,17 +163,17 @@ export const CHECKS: Record<string, Check> = {
   // 打开的标签（⇧⌘A，2026-11-27「标签开多了」方案一）：弹出能搜的标签列表、光标在搜索框里；esc 收起。网页里按也要到（不被网页吃掉）
   'tab-list': {
     async check(k, _c, p) {
-      const pop = k.run.page.getByRole('dialog', { name: '打开的标签' })
+      const pop = k.run.page.getByRole('dialog', { name: '打开的标签页' })
       await p()
       await expect(pop).toBeVisible(T)
-      await expect(pop.getByRole('textbox', { name: '搜索标签' })).toBeFocused(T)
+      await expect(pop.getByRole('textbox', { name: '搜索标签页' })).toBeFocused(T)
       await k.run.page.keyboard.press('Escape')
       await expect(pop).toHaveCount(0, T)
     },
   },
   'find-file': {
     async check(k, _c, p) {
-      const box = k.run.page.locator('aside.side').getByRole('searchbox', { name: '找文件' })
+      const box = k.run.page.locator('aside.side').getByRole('searchbox', { name: '搜索文件' })
       await p()
       await expect(box).toBeFocused(T)
       await k.run.page.keyboard.press('Escape')
@@ -234,8 +234,8 @@ export const CHECKS: Record<string, Check> = {
     },
   },
   search: opens(palette),
-  goto: opens((page) => page.getByRole('dialog', { name: '按名字跳到' })),
-  capture: opens((page) => page.getByRole('dialog', { name: '拍一张导图' })),
+  goto: opens((page) => page.getByRole('dialog', { name: '快速打开' })),
+  capture: opens((page) => page.getByRole('dialog', { name: '拍照导图' })),
   settings: opens(settingsBox),
   'ask-ai': {
     async check(k, ctx, p) {
@@ -302,7 +302,7 @@ export const CHECKS: Record<string, Check> = {
   'web-new-tab': {
     async check(k, _c, p) {
       // 网页那一格藏在别的标签后面时标签还在：连藏着的一起数
-      const tabs = k.run.page.locator('aside.right.web button[aria-label="关闭网页标签"]')
+      const tabs = k.run.page.locator('aside.right.web button[aria-label="关闭网页标签页"]')
       const n = await tabs.count()
       await p()
       await expect(web(k.run.page)).toBeVisible(T)

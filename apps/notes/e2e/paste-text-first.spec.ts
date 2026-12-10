@@ -40,7 +40,7 @@ const pastedFiles = (userData: string) => {
   }
 }
 
-test('AI 输入框：字和图一起粘是字，下面给「同时有一张图 · 改贴图片」，点了那段字换成一块图；接着打字提示收起', async () => {
+test('AI 输入框：字和图一起粘是字，下面给「1 张图片 · 粘贴为图片」，点了那段字换成一块图；接着打字提示收起', async () => {
   const run = await launch({ '学习笔记.md': '# 学习笔记\n\n第一段。\n' }, { CN_AI_FAKE: '1' })
   const { page } = run
   try {
@@ -54,10 +54,10 @@ test('AI 输入框：字和图一起粘是字，下面给「同时有一张图 �
     await expect(box).toHaveValue('帮我总结：' + WX)
     await expect(ai.getByTestId('ai-mat')).toHaveCount(0)
     const alt = ai.getByTestId('ai-paste-alt')
-    await expect(alt).toHaveText('同时有一张图·改贴图片')
-    await shotPart(ai.getByTestId('ai-input'), 'paste-1-贴成字下面给改贴图片')
+    await expect(alt).toHaveText('1 张图片·粘贴为图片')
+    await shotPart(ai.getByTestId('ai-input'), 'paste-1-贴成字下面给粘贴为图片')
     await ai.getByTestId('ai-paste-alt-go').hover()
-    await shotPart(ai.getByTestId('ai-input'), 'paste-1b-悬停改贴图片')
+    await shotPart(ai.getByTestId('ai-input'), 'paste-1b-悬停粘贴为图片')
     // ⌘Z 撤得掉（insertText 写进去的，和真粘贴一样），撤了提示收起
     await box.press('Meta+z')
     await expect(box).toHaveValue('帮我总结：')
@@ -106,7 +106,7 @@ test('AI 输入框：只有图（截图）照旧贴成一块图，不给提示�
   }
 })
 
-test('文档：字和图一起粘贴进来是字、不存附件；只有图照旧存进附件插图', async () => {
+test('文档：字和图一起粘贴进来是字、不存附件；只有图照旧保存到附件插图', async () => {
   const run = await launch({ '学习笔记.md': '# 学习笔记\n\n第一段。\n' })
   const { page, vault } = run
   const file = () => readFileSync(join(vault, '学习笔记.md'), 'utf8')
@@ -132,7 +132,7 @@ test('文档：字和图一起粘贴进来是字、不存附件；只有图照�
   }
 })
 
-test('白板（一份文字两种看法）空白处：字和图一起粘是文字卡、不存附件；只有图照旧是图片卡、存进附件', async () => {
+test('白板（一份文字两种看法）空白处：字和图一起粘是文字卡、不存附件；只有图照旧是图片卡、保存到附件', async () => {
   const run = await launch(BOARD_DOC)
   const { page, vault } = run
   const NOTE = '项目/冰岛十天环岛.md'

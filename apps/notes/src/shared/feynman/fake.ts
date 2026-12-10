@@ -22,6 +22,7 @@ const GD: Known = {
   match: /梯度下降|gradient descent/i,
   topic: '梯度下降',
   points: [
+    // ui-text-keep：测试用的假 AI 回答
     { id: 'c1', kind: 'core', text: '从哪里开始、怎么一步步走', answer: '从一个初始猜测出发，反复挪参数，让损失一步步变小', basis: 'PPT p20', keys: /初始|随便猜|随机|一步|重复|迭代/ },
     { id: 'c2', kind: 'core', text: '每一步怎么改 θ', answer: '新 θ = 旧 θ − α × 坡度，沿负梯度走；坡度为负时 θ 变大', basis: 'p20 公式', keys: /减去|减阿尔法|减学习|旧的减|反方向|负梯度/, wrong: /加上/, fixedBy: /减去|减阿尔法/, words: ['减去', '负梯度'] },
     { id: 'c3', kind: 'core', text: '学习率太大、太小会怎样', answer: 'α 太小走得慢，太大来回跳甚至发散', basis: 'p20', keys: /跳|发散|震荡|振荡/ },

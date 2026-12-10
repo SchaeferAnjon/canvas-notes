@@ -51,7 +51,7 @@ test('别人分类法的库：推断角色、照它归类和补双链，报告�
     writeFileSync(join(shots, 'roles.json'), JSON.stringify(roles, null, 2))
     await page.keyboard.press('Meta+,')
     await page.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '梦游', exact: true }).click()
-    const list = page.getByRole('dialog', { name: '设置' }).getByRole('list', { name: '这个库怎么分' })
+    const list = page.getByRole('dialog', { name: '设置' }).getByRole('list', { name: '库结构' })
     await expect(list.getByRole('listitem').first()).toBeVisible({ timeout: 60_000 })
     await list.scrollIntoViewIfNeeded()
     await page.screenshot({ path: join(shots, 'settings-roles.png') })

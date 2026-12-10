@@ -40,7 +40,7 @@ onVaultLang(() => {
   INBOX_DIR = catName('收件箱')
 })
 /** 一格的名字：摘出来的文件夹照磁盘上的名字，不翻 */
-export const viewName = (v: SideView) => (v === 'files' ? t('文件') : v === 'todo' ? t('待办') : v === 'calendar' ? t('日历') : v === 'recent' ? t('最近') : v === 'dream' ? t('梦游报告') : v === 'desks' ? t('书桌') : v === 'trash' ? t('最近删掉的') : v.slice(4).split('/').pop()!)
+export const viewName = (v: SideView) => (v === 'files' ? t('文件') : v === 'todo' ? t('待办') : v === 'calendar' ? t('日历') : v === 'recent' ? t('最近') : v === 'dream' ? t('梦游报告') : v === 'desks' ? t('书桌') : v === 'trash' ? t('最近删除') : v.slice(4).split('/').pop()!)
 
 const EN_MONTH = { now: new Intl.DateTimeFormat('en-US', { month: 'long' }), old: new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' }) }
 
@@ -165,16 +165,16 @@ export function Sidebar(props: {
           {/* 收件箱堆多了（超过 20 条）：底下多一行琥珀色「让 AI 分一分」（平时没有，和小样里的样子一样） */}
           {folder === INBOX_DIR && inboxN > INBOX_WARN && (
             <div className="sall s-warn">
-              <button className="si s-tidy" aria-label={t('收件箱堆了{n}条，让AI分进课程、周记、剪藏这些', { n: inboxN })} data-tip={t('跑 /整理收件箱：只给建议，点同意之前一条都不挪')} data-side="right" onClick={props.onTidy}>
+              <button className="si s-tidy" aria-label={t('收件箱积压 {n} 条，可让 AI 分类到课程、周记、剪藏等', { n: inboxN })} data-tip={t('运行 /整理收件箱：仅提供建议，同意前不移动任何条目')} data-side="right" onClick={props.onTidy}>
                 <AiIcon job="chat" size={14} />
-                <span className="truncate">{t('收件箱堆了{n}条 · 让AI分一分', { n: inboxN })}</span>
+                <span className="truncate">{t('收件箱积压 {n} 条 · AI 分类', { n: inboxN })}</span>
               </button>
             </div>
           )}
           <div className="sall s-loc">
             <button className="si" onClick={() => props.onShowInFiles(folder)}>
               <Codicon name="files" size={14} />
-              <span className="truncate">{t('在「文件」里看位置')}</span>
+              <span className="truncate">{t('在「文件」中显示')}</span>
               <span className="c">{folder}/</span>
             </button>
           </div>
@@ -296,7 +296,7 @@ function RecentSide(props: Parameters<typeof Sidebar>[0] & { row: RowFn }) {
           <button className="si s-fold" aria-expanded={open} onClick={() => setOpenMonths((s) => (s.has(g.key) ? new Set([...s].filter((x) => x !== g.key)) : new Set([...s, g.key])))}>
             <Codicon name={open ? 'chevron-down' : 'chevron-right'} size={12} />
             <span className="truncate">{recentLabel(g)}</span>
-            <span className="c num">{t('{n}篇', { n: g.items.length })}</span>
+            <span className="c num">{t('{n} 篇', { n: g.items.length })}</span>
           </button>
         ) : (
           <div className="sh">{recentLabel(g)}</div>
@@ -304,7 +304,7 @@ function RecentSide(props: Parameters<typeof Sidebar>[0] & { row: RowFn }) {
         {open && g.items.slice(0, limit).map(one)}
         {open && g.items.length > limit && (
           <button className="si s-more" onClick={() => setShown((s) => ({ ...s, [g.key]: limit + RECENT_PAGE }))}>
-            <span className="num">{t('还有{n}篇 · 再显示{more}篇', { n: g.items.length - limit, more: Math.min(RECENT_PAGE, g.items.length - limit) })}</span>
+            <span className="num">{t('还有 {n} 篇 · 再显示 {more} 篇', { n: g.items.length - limit, more: Math.min(RECENT_PAGE, g.items.length - limit) })}</span>
           </button>
         )}
       </div>
@@ -316,13 +316,13 @@ function RecentSide(props: Parameters<typeof Sidebar>[0] & { row: RowFn }) {
         title={t('最近')}
         sub={
           <span className="num" data-testid="recent-count">
-            {t('{n}篇', { n: m.total })}
+            {t('{n} 篇', { n: m.total })}
           </span>
         }
       >
         <HeadBtn icon="new-file" label={t('新建笔记')} keys={K('new-note') ?? undefined} busy={newBusy} onClick={props.onNewNote} />
         <HeadBtn icon="layout" label={t('新建白板')} onClick={props.onNewBoard} />
-        <HeadBtn icon="comment-discussion" glyph={<EngineLogo id={engine.id} size={15} />} label={t('问AI')} keys={K('ask-ai') ?? undefined} onClick={props.onAskAi} />
+        <HeadBtn icon="comment-discussion" glyph={<EngineLogo id={engine.id} size={15} />} label={t('问 AI')} keys={K('ask-ai') ?? undefined} onClick={props.onAskAi} />
         <HeadBtn icon="link-external" label={t('在中间打开')} onClick={props.onOpenRecent} />
       </ViewHead>
       <TypeChips value={type} onChange={setType} className="side-chips" kinds={kinds} />
@@ -338,18 +338,18 @@ function RecentSide(props: Parameters<typeof Sidebar>[0] & { row: RowFn }) {
         )}
         {m.groups.map(group)}
         {props.preview && <GhostRows pv={props.preview} />}
-        {!m.pinned.length && !m.groups.length && <p className="s-none">{type === 'all' ? t('还没有笔记') : t('没有这一类的笔记')}</p>}
+        {!m.pinned.length && !m.groups.length && <p className="s-none">{type === 'all' ? t('尚无笔记') : t('没有这一类的笔记')}</p>}
       </nav>
       <div className="sall">
         <button
           className={'si' + (props.active?.type === 'archive' ? ' on' : '')}
           onClick={props.onOpenArchive}
-          title={props.archiveDays ? t('{n} 天没改过的，左栏不显示', { n: props.archiveDays }) : t('没开自动归档')}
+          title={props.archiveDays ? t('{n} 天没改过的，左栏不显示', { n: props.archiveDays }) : t('未开启自动归档')}
         >
           <Codicon name="archive" />
           {t('归档')}
           <span className="c num" data-testid="archive-count">
-            {t('{n}篇', { n: m.archived })}
+            {t('{n} 篇', { n: m.archived })}
           </span>
         </button>
       </div>

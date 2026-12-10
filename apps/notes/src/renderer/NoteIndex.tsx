@@ -91,8 +91,8 @@ export function NoteIndex(props: {
     <section className="pane ix" data-testid={archive ? 'archive-view' : 'all-view'}>
       <TabActs active>
         <PageNote>
-          {rich(archive ? (off ? t('{count} · 没开自动归档') : t('{count} · {n}天没改过的，左栏不显示', { n: props.archiveDays })) : t('{count} · 按修改时间排'), {
-            count: <span className="num">{t('{n}篇', { n: pool.length })}</span>,
+          {rich(archive ? (off ? t('{count} · 未开启自动归档') : t('{count} · {n} 天没改过的，左栏不显示', { n: props.archiveDays })) : t('{count} · 按修改时间排'), {
+            count: <span className="num">{t('{n} 篇', { n: pool.length })}</span>,
           })}
         </PageNote>
       </TabActs>
@@ -126,15 +126,15 @@ export function NoteIndex(props: {
       <div className="body" ref={body} onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}>
         {off ? (
           <div className="ix-empty">
-            <p>{t('没开自动归档，所有笔记都按「这周动过」进左栏。')}</p>
+            <p>{t('未开启自动归档，所有笔记按「这周动过」显示在左栏。')}</p>
             <button className="btn btn-sm" onClick={props.onOpenSettings}>
               <Codicon name="settings-gear" size={14} />
-              {t('在设置里打开')}
+              {t('在设置中打开')}
             </button>
           </div>
         ) : rows.length === 0 ? (
           <div className="ix-empty">
-            <p>{q || kind !== 'any' ? t('没有符合「{what}」的笔记', { what: [q.trim(), kind !== 'any' ? t(kinds.find(([k]) => k === kind)![1]) : ''].filter(Boolean).join(' · ') }) : archive ? t('还没有归档的笔记。') : t('库里还没有笔记。')}</p>
+            <p>{q || kind !== 'any' ? t('没有符合「{what}」的笔记', { what: [q.trim(), kind !== 'any' ? t(kinds.find(([k]) => k === kind)![1]) : ''].filter(Boolean).join(' · ') }) : archive ? t('尚无已归档的笔记。') : t('库中尚无笔记。')}</p>
           </div>
         ) : (
           <div className="ix-list" role="list" aria-label={archive ? t('归档的笔记') : t('全部笔记')} aria-rowcount={rows.length} style={{ height: rows.length * ROW_H }}>

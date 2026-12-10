@@ -31,7 +31,9 @@ export function parseRemind(raw: string): Remind | null {
 export function formatRemind(r: Remind): string {
   if (r.kind === 'dayBefore') return `前一天${r.at}`
   if (r.minutes === 0) return '准时'
+  // ui-text-keep：写进任务行的重复 / 提醒写法（iPad 版 Mirror 同一份）
   if (r.minutes % 1440 === 0) return `提前${r.minutes / 1440}天`
+  // ui-text-keep：写进任务行的重复 / 提醒写法（iPad 版 Mirror 同一份）
   if (r.minutes % 60 === 0) return `提前${r.minutes / 60}小时`
   return `提前${r.minutes}分钟`
 }

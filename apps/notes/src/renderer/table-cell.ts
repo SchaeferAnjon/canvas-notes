@@ -541,6 +541,8 @@ export interface CellEditorOpts {
   gridPaste: (text: string) => boolean
   /** 格子里的字变了（输入法拼字时不算，拼完那一下算）：马上写回文档，不等离开这一格 */
   onChange: () => void
+  /** ⌘点在原文第 at 个字上：是链接就打开、返回 true（改字时和不改时一样能 ⌘点开链接） */
+  openLink: (e: MouseEvent, text: string, at: number) => boolean
 }
 
 /** 一格里的小编辑器：和不改时一样的样子，记号藏着；value 是这一格的原文 */
@@ -581,6 +583,11 @@ export class CellEditor {
                   return true
                 }
                 return false
+              },
+              mousedown: (e, view) => {
+                if (!(e.metaKey || e.ctrlKey)) return false
+                const at = view.posAtCoords({ x: e.clientX, y: e.clientY })
+                return at !== null && o.openLink(e, view.state.doc.toString(), at)
               },
               paste: (e) => {
                 const t = e.clipboardData?.getData('text/plain') ?? ''

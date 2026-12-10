@@ -42,7 +42,7 @@ export interface ParsedFeed {
 
 export class NotAFeedError extends Error {
   constructor(public readonly looksLikeHtml: boolean) {
-    super(looksLikeHtml ? '这是网页，不是订阅源' : '读不出订阅源')
+    super(looksLikeHtml ? '这是网页，不是订阅源' : '无法读取订阅源')
   }
 }
 

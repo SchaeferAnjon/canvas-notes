@@ -133,8 +133,8 @@ export function PdfFind(props: { doc: PdfDoc | null; host: () => HTMLElement | n
       onNext={() => hits.length && setCur((at % hits.length) + 1)}
       onPrev={() => hits.length && setCur(((at - 2 + hits.length) % hits.length) + 1)}
       onClose={close}
-      placeholder={t('在这份 PDF 里找')}
-      note={reading && q.trim() ? t('正在一页页找…') : undefined}
+      placeholder={t('在此 PDF 中查找')}
+      note={reading && q.trim() ? t('正在逐页查找…') : undefined}
       focusSeq={seq}
     />
   )

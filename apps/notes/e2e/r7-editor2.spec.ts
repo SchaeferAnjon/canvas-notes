@@ -66,11 +66,11 @@ test('CN-12 文件名还是软件起的「未命名」：打开时标题已经�
     await expect(tabOn(page)).toHaveText('冰岛旅游2')
     await expect.poll(() => existsSync(join(vault, '收件箱/冰岛旅游2.md'))).toBe(true)
     expect(existsSync(join(vault, '收件箱/未命名.md'))).toBe(false)
-    await expect(page.getByTestId('toast')).toContainText('《未命名》按第一行标题改名为《冰岛旅游2》')
+    await expect(page.getByTestId('toast')).toContainText('已按第一行标题将《未命名》重命名为《冰岛旅游2》')
     await expect.poll(() => read(vault, '收件箱/目录.md')).toBe('# 目录\n\n见 [[冰岛旅游2]]。\n')
     // 改名和链接跟着改是同一件事：「现在提交」只出一条提交，git 认得是改名
     await page.keyboard.press('Meta+k')
-    await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('现在提交')
+    await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('立即提交')
     await page.keyboard.press('Enter')
     await expect.poll(() => log().length).toBe(before + 1)
     const changed = execFileSync('git', ['-C', vault, '-c', 'core.quotePath=false', 'show', '-M', '--name-status', '--format=', 'HEAD'], { encoding: 'utf8' })
@@ -94,12 +94,12 @@ test('标题下一行：「文件夹 ▾ · 改于… · N 字」；新建笔记
     await openNote(page, '所思所想')
     const meta = pane(page).locator('.cm-meta')
     await expect(meta.locator('.cm-folder')).toHaveText('写作')
-    await expect(meta.locator('.cm-meta-rest')).toHaveText(/^改于今天 \d\d:\d\d · 11 字$/)
+    await expect(meta.locator('.cm-meta-rest')).toHaveText(/^修改于今天 \d\d:\d\d · 11 字$/)
     // 新建一篇：刚建 · 0 字，正文位置是「回车开始写正文；标题改了，文件名和标签跟着改」
     await page.locator('aside.side .vh').getByRole('button', { name: '新建笔记' }).click()
     await expect(tabOn(page)).toHaveText('未命名')
     await expect(pane(page).locator('.cm-meta-rest')).toHaveText('刚建 · 0 字')
-    await expect(pane(page).locator('.cm-tailline')).toHaveText('回车开始写正文；标题改了，文件名和标签跟着改')
+    await expect(pane(page).locator('.cm-tailline')).toHaveText('按回车开始编辑正文；修改标题时文件名和标签页同步更新')
     await page.keyboard.type('冰岛旅游 3')
     await page.keyboard.press('Enter')
     // 光标进了正文那一行：灰字换成「输入 / 插入块，或者直接写」
@@ -111,7 +111,7 @@ test('标题下一行：「文件夹 ▾ · 改于… · N 字」；新建笔记
   }
 })
 
-test('独占一行的 [[白板]] 画成白板卡（颜色方块、名字、「白板 · N 张卡片 · 点开在新标签」），点了开那块白板', async () => {
+test('独占一行的 [[白板]] 画成白板卡（颜色方块、名字、「白板 · N 张卡片 · 点开在新标签页」），点了开那块白板', async () => {
   const board = '---\ntype: board\n---\n# 冰岛自驾\n\n<!-- card id=a1 x=0 y=0 -->\n住哪\n\n<!-- card id=a2 x=300 y=0 -->\n吃什么\n'
   const run = await launch({ '冰岛自驾.md': board, '游记.md': '# 游记\n\n要去的地方：\n\n[[冰岛自驾]]\n\n路上记一笔。\n' })
   const { page, vault } = run
@@ -120,7 +120,7 @@ test('独占一行的 [[白板]] 画成白板卡（颜色方块、名字、「�
     const card = pane(page).locator('[data-part="白板链接"]')
     await expect(card).toBeVisible()
     await expect(card.locator('b')).toHaveText('冰岛自驾')
-    await expect(card.locator('.tx > span')).toHaveText('白板 · 2 张卡片 · 点开在新标签')
+    await expect(card.locator('.tx > span')).toHaveText('白板 · 2 张卡片 · 点开在新标签页')
     // 撑满版心
     const w = (await card.boundingBox())!.width
     const content = (await pane(page).locator('.cm-content').boundingBox())!.width

@@ -157,18 +157,18 @@ export function BaseLayout(props: BaseLayoutProps) {
       const ok = await writeFiles(ws, folder)
       if (!ok)
         return app().notice(
-          t('《{name}》刚被别处改过，没改成，再试一次', {
+          t('《{name}》刚在别处被修改，修改失败，请重试', {
             name: said.rec.name,
           }),
         )
       const col = columnInfo(ctx, said.col).label
       const text = said.shown
-        ? t('「{name}」的{col}改成了「{value}」', {
+        ? t('已将「{name}」的 {col} 改为「{value}」', {
             name: said.rec.name,
             col,
             value: said.shown,
           })
-        : t('「{name}」的{col}清掉了', { name: said.rec.name, col })
+        : t('已清除「{name}」的 {col}', { name: said.rec.name, col })
       const w = ws[0]!
       if (props.onCell && ws.length === 1)
         props.onCell({
@@ -179,7 +179,7 @@ export function BaseLayout(props: BaseLayoutProps) {
           before: w.before,
           after: w.after,
         })
-      else app().noticeUndo(`${text} · ${t('写进 {path}', { path: w.path })}`, () => void writeFiles(undoWrites(ws), folder).then((back) => !back && app().notice(t('那一条刚被别处改过，撤不回了'))))
+      else app().noticeUndo(`${text} · ${t('写进 {path}', { path: w.path })}`, () => void writeFiles(undoWrites(ws), folder).then((back) => !back && app().notice(t('该条刚在别处被修改，无法撤销'))))
     } finally {
       busy.current = false
     }

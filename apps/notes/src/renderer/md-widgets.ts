@@ -6,12 +6,15 @@ import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate
 import { editorHost } from './editor-host'
 import { type Hidden, hiddenSyntax, wholeBlock } from './hidden-syntax'
 import { inVideoBlock } from './video/block-head'
-import { editCell, pasteGrid, tableCellFlush, tableEditField, tableNav, TableWidget } from './table-edit'
+import { cellTakesSel, editCell, pasteGrid, tableCellFlush, tableEditField, tableNav, TableWidget } from './table-edit'
 import { isVizUrl, vizHost, VizWidget } from './viz-embed'
 import { parseCallout } from './callout'
 import { calloutFolded, toggleFold } from './fold-block'
 import { openPageLink } from './page-link'
 import { t as tNow } from '../shared/i18n'
+
+/** 图下面那行说明怎么显示：读 PDF、网页框一块问写进笔记的「我框的」（文件里照旧这么写，打开再保存不变）界面上写「框选截图」（2026-11-28 界面文字） */
+const capShown = (caption: string) => caption.trim().replace(/^我框的(?= · 译文$|$)/, '框选截图')
 
 /**
  * 文档模式里画成控件的 md：待办的勾选框、表格、图片、嵌着的可视化（库里的 HTML，viz-embed.ts）。
@@ -219,11 +222,14 @@ class ImageWidget extends WidgetType {
       fig.textContent = `图片打不开：${caption || (this.embed ? decodeURIComponent(new URL(this.src).pathname.slice(1)) : this.src)}`
     })
     fig.appendChild(img)
+    // 「我框的」图（PDF、网页、视频上框一块问记进来的）：照原图比例整张显示，不按普通图的 220 高裁（task-xickf：视频框的那张下面一截被裁掉）
+    const framed = !this.embed && /^((?:框选截图|我框的)(?: · 译文)?|整页)$/.test(caption.trim())
+    if (framed) img.classList.add('framed')
     // 配对笔记里那一段的「我框的」图：点图回到 PDF 那一页、框闪一下（task-yp8l7）；ParaRead 对照看法里框的译文那张写「我框的 · 译文」
-    const back = !this.embed && /^(我框的(?: · 译文)?|整页)$/.test(caption.trim()) ? cropBack(view.state.doc, this.from) : null
+    const back = framed ? cropBack(view.state.doc, this.from) : null
     if (back) {
       img.classList.add('jump')
-      img.title = tNow('点一下回到 PDF {label}', { label: back.label })
+      img.title = tNow('点击返回 PDF {label}', { label: back.label })
       img.addEventListener('mousedown', (e) => {
         if (e.button !== 0) return
         e.preventDefault()
@@ -235,8 +241,23 @@ class ImageWidget extends WidgetType {
       // 点图：软件里看大图，← → 切这一篇里别的图（按下照旧选中这一块，看完按退格还能删）
       img.addEventListener('click', (e) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && openBigView(view, this.from))
     }
-    // 库里的图：悬停时右上角写它存在哪（附件 / 未命名 3 / 截图 1.png），能在访达中显示（CN-40）
+    // 图下面一行：左边说明，右边悬停时写它存在哪（不压在图上，task-xickf）
+    const foot = document.createElement('div')
+    foot.className = 'cm-image-foot'
+    // 库里的图：悬停时写它存在哪（附件 / 未命名 3 / 截图 1.png），能在访达中显示（CN-40）
     const rel = this.src.startsWith('cn-file://vault/') ? this.src.slice('cn-file://vault/'.length).split('/').map(decodeURIComponent).join('/') : null
+    // 说明（alt）写在图下面一行（DESIGN.v3 6.5）；没写说明时什么都不显示，悬停才出一行灰字「加说明…」，点了就地写
+    const cap = document.createElement('div')
+    cap.className = 'cm-image-cap' + (caption.trim() ? '' : ' add')
+    cap.textContent = capShown(caption) || '加说明…'
+    if (this.embed && !caption.trim()) cap.hidden = true
+    cap.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || view.state.readOnly || this.embed) return
+      e.preventDefault()
+      e.stopPropagation()
+      this.editCaption(view, cap)
+    })
+    foot.appendChild(cap)
     if (rel) {
       const tag = document.createElement('div')
       tag.className = 'cm-image-tag'
@@ -252,20 +273,9 @@ class ImageWidget extends WidgetType {
         void window.cnMenu.reveal(rel)
       })
       tag.append(where, show)
-      fig.appendChild(tag)
+      foot.appendChild(tag)
     }
-    // 说明（alt）写在图下面一行（DESIGN.v3 6.5）；没写说明时什么都不显示，悬停才出一行灰字「加说明…」，点了就地写
-    const cap = document.createElement('div')
-    cap.className = 'cm-image-cap' + (caption.trim() ? '' : ' add')
-    cap.textContent = caption.trim() || '加说明…'
-    if (this.embed && !caption.trim()) cap.hidden = true
-    cap.addEventListener('mousedown', (e) => {
-      if (e.button !== 0 || view.state.readOnly || this.embed) return
-      e.preventDefault()
-      e.stopPropagation()
-      this.editCaption(view, cap)
-    })
-    fig.appendChild(cap)
+    fig.appendChild(foot)
     fig.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return
       e.preventDefault()
@@ -298,7 +308,7 @@ class ImageWidget extends WidgetType {
       else {
         cap.classList.remove('editing')
         cap.classList.toggle('add', !caption.trim())
-        cap.textContent = caption.trim() || '加说明…'
+        cap.textContent = capShown(caption) || '加说明…'
       }
       view.focus()
     }
@@ -339,7 +349,7 @@ function blockWidgets(state: EditorState): DecorationSet {
       // 光标在哪都画成表格（方向 A：不露「| a | b |」），点格子就地改（table-edit.ts）
       const src = state.doc.sliceString(b.from, b.to)
       const ed = state.field(tableEditField, false)
-      out.push(Decoration.replace({ widget: new TableWidget(src, b.from, ed && ed.table === b.from ? { row: ed.row, col: ed.col, all: ed.all, sel: ed.sel, caret: ed.caret } : null), block: true }).range(b.from, b.to))
+      out.push(Decoration.replace({ widget: new TableWidget(src, b.from, ed && ed.table === b.from ? { row: ed.row, col: ed.col, all: ed.all, sel: ed.sel, caret: ed.caret, span: ed.span } : null), block: true }).range(b.from, b.to))
     } else if (b.kind === 'image' || b.kind === 'paragraph') {
       // 视频块里的截图由 video/doc-widgets 画
       if (inVideoBlock(state, b.from)) continue
@@ -509,4 +519,4 @@ const widgets = StateField.define<DecorationSet>({
   ],
 })
 
-export const mdWidgets = [tableEditField, tableCellFlush, tableNav, pasteGrid, tasks, taskInput, widgets]
+export const mdWidgets = [tableEditField, cellTakesSel, tableCellFlush, tableNav, pasteGrid, tasks, taskInput, widgets]

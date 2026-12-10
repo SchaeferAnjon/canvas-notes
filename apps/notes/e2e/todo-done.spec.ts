@@ -56,7 +56,7 @@ async function open() {
   return run
 }
 
-test('过期里勾一条：原处「已完成 · 撤回」，点撤回回来；再勾 2 秒后从过期、首页消失，进「已完成」；日历来的那种同样', async () => {
+test('过期里勾一条：原处「已完成 · 撤销」，点撤销回来；再勾 2 秒后从过期、首页消失，进「已完成」；日历来的那种同样', async () => {
   const run = await open()
   const { page } = run
   try {
@@ -68,10 +68,10 @@ test('过期里勾一条：原处「已完成 · 撤回」，点撤回回来；�
     await expect.poll(() => read(run, '生活/WS 2026 27 待办.md')).toBe(WS.replace(`- [ ] 给房东发邮件 📅 ${day(-5)} 18:00`, `- [x] 给房东发邮件 📅 ${day(-5)} 18:00 ✅ ${T0}`))
     const just = row(side(page), '给房东发邮件')
     await expect(just).toHaveClass(/just/)
-    await expect(just.locator('.td-just')).toHaveText('已完成 · 撤回')
+    await expect(just.locator('.td-just')).toHaveText('已完成 · 撤销')
     await expect.poll(() => subs(side(page))).toEqual(['过期 2', '今天 1'])
     // 点行里的「撤回」：文件回到原样，回到过期里（没打勾），底栏那句也收了
-    await just.getByRole('button', { name: '撤回' }).click()
+    await just.getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => read(run, '生活/WS 2026 27 待办.md')).toBe(WS)
     await expect(row(side(page), '给房东发邮件')).not.toHaveClass(/done|just/)
     await expect(toast(page)).toHaveCount(0)
@@ -89,8 +89,8 @@ test('过期里勾一条：原处「已完成 · 撤回」，点撤回回来；�
     await expect.poll(() => read(run, '生活/日历.md')).toContain(`- [x] 练车 📅 ${day(-15)} 14:30 🔔 准时 ✅ ${T0}`)
     await expect(row(side(page), '练车')).toHaveCount(0, { timeout: 4000 })
     await expect(titles(side(page))).resolves.toEqual(['Generative Neural Networks（讲课）', '交房租'])
-    await expect(toast(page).locator('span').first()).toHaveText('勾掉了「练车」')
-    await toast(page).getByRole('button', { name: '撤回' }).click()
+    await expect(toast(page).locator('span').first()).toHaveText('已完成「练车」')
+    await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => read(run, '生活/日历.md')).toBe(CAL)
     await expect(row(side(page), '练车')).toBeVisible()
     await expect(row(side(page), '练车')).not.toHaveClass(/done/)
@@ -104,7 +104,7 @@ test('全部有没写日子的（文件夹下按笔记分）；已完成按完�
   const { page } = run
   try {
     // 分类：今天 / 七天 / 全部 / 按文件夹 / 收件箱 / 已完成
-    await expect(side(page).getByRole('tab')).toHaveText(['今天', '七天', '全部', '按文件夹', '收件箱', '已完成'])
+    await expect(side(page).getByRole('tab')).toHaveText(['今天', '未来 7 天', '全部', '按文件夹', '收件箱', '已完成'])
 
     // 全部：没写日子的「买打印纸」「想题目」在；做完的不在；文件夹下按笔记分
     await seg(page, '全部').click()
@@ -143,14 +143,14 @@ test('全部有没写日子的（文件夹下按笔记分）；已完成按完�
 
     // 按文件夹：生活里的「组会 yiting」收成一行「已完成1条 ›」，点开看得到
     await seg(page, '按文件夹').click()
-    const fold = life.getByRole('button', { name: '已完成1条 ›' })
+    const fold = life.getByRole('button', { name: '已完成 · 1 ›' })
     await expect(fold).toBeVisible()
     await expect(row(life, '组会 yiting')).toHaveCount(0)
     await shot(run, '04-按文件夹已完成收成一行')
     await fold.click()
     await expect(row(life, '组会 yiting')).toBeVisible()
     await expect(row(life, '组会 yiting')).toHaveClass(/done/)
-    await expect(life.getByRole('button', { name: '已完成1条 ⌄' })).toBeVisible()
+    await expect(life.getByRole('button', { name: '已完成 · 1 ⌄' })).toBeVisible()
   } finally {
     await run.close()
   }

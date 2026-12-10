@@ -52,7 +52,7 @@ describe('⌘K 的自定义（.canvas-notes/命令.json）', () => {
     expect(sameAsDefault(c)).toBe(true)
   })
 
-  it('钉住：从原来那组拿出来放到钉住的最后；取消钉住回到原来那组最前（照小样）', () => {
+  it('钉住：从原来那组拿出来放到钉住的最后；取消置顶回到原来那组最前（照小样）', () => {
     let c = pinCmd(defaultCommands(), AVAIL, 'sync')
     expect(items(c, 'pin')).toEqual(['new-note', 'ask-ai', 'goto', 'sync'])
     expect(items(c, 'lib')).toEqual(['commit', 'dup'])

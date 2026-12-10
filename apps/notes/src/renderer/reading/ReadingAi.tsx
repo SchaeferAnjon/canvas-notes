@@ -24,7 +24,8 @@ import { openEnginePick } from '@cn/ai-chat/ai-picker'
 import { aiErrorCode } from '../../shared/ai-errors'
 import { LoginCard } from '../ai-setup'
 import { AnswerTurn, UserTurn } from '@cn/ai-chat/turns'
-import { AiHead, AwayBar, Chip, type DockNav, type OlderChat, Sees } from '../ai-head'
+import { AiHead, AwayBar, type DockNav, type OlderChat } from '../ai-head'
+import { type SeenItem, SeenStrip } from '@cn/ai-chat/seen'
 import { AiInput, type Lead, MatMsg, sendText, useComposer, useConvPick } from '@cn/ai-chat/composer'
 import type { AiPick, EngineInfo } from '@cn/ai-engines/shared'
 import { ChangeBlock } from '../ai-change'
@@ -57,13 +58,13 @@ import { runReadingCmd } from './cmds'
 import { ensureBeforeSend, pickTarget, showAskIn } from '../web-notes/flow'
 import { useTargets } from '../web-notes/target'
 import { setNoteSwitch, useNoteSwitch } from '../ai-note-switch'
-import { type NotedState, NotedLine, NoteTargetMenu, type NoteTargetItem, NoteTip, type NoteTipState, RecChip } from '../ai-note-ui'
+import { type NotedState, NotedLine, NoteTargetMenu, type NoteTargetItem, NoteTip, type NoteTipState, recItem } from '../ai-note-ui'
 import type { AbMenuItem } from '@cn/ai-chat/answer-bar'
 import type { PopAnchor } from '../pop-place'
 
 /** 待问那块的小标签：PDF「第28页」；网页、HTML；视频「接着问」是「00:06 · 视频名」 */
 function pendingLabel(p: R.Pending): string {
-  if (!p.web) return `第${p.page}页`
+  if (!p.web) return `第 ${p.page} 页`
   if (p.web.t !== undefined) return `${fmtTime(p.web.t)} · ${p.web.title}`
   return /^https?:/i.test(p.web.url) ? '网页' : 'HTML'
 }
@@ -79,7 +80,7 @@ const PREFILL = '给我讲解一下'
  */
 function tocLabel(m: ReadingMsg): string {
   const text = m.text.replace(/\s+/g, ' ').trim()
-  if (m.page && (!text || text.startsWith(PREFILL))) return tNow('第{page}页 · {text}', { page: m.page, text: text || tNow('框的那块') })
+  if (m.page && (!text || text.startsWith(PREFILL))) return tNow('第 {page} 页 · {text}', { page: m.page, text: text || tNow('框的那块') })
   return text || tNow('框的那块')
 }
 
@@ -89,7 +90,7 @@ const stamp = (t: number) => when(t, { time: true })
 
 /** 旁支最下面那一行「记到哪」：记进的那篇（挂在被问那一问后面）；这条旁支不记、还没定记进哪篇时说只跟着这段对话存 */
 function recordOf(target: string | null, on: boolean): { icon: 'note' | 'comment-discussion'; text: string } {
-  if (!target || !on) return { icon: 'comment-discussion', text: tNow('不记进笔记，跟着这段对话存') }
+  if (!target || !on) return { icon: 'comment-discussion', text: tNow('不记入笔记，随此对话保存') }
   return { icon: 'note', text: tNow('记进《{name}》，挂在被问那一问后面', { name: target }) }
 }
 
@@ -318,7 +319,7 @@ export function ReadingAi(props: {
     if (old !== null && !R.busy(r)) return void R.switchChat(pdf, old)
     const el = list.current?.querySelector<HTMLElement>(`[data-msg="${jump.msg}"]`)
     jumpDone(jump.seq)
-    if (!el) return app().notice(tNow('这段对话里找不到那条回答了（点过「新对话」）'))
+    if (!el) return app().notice(tNow('此对话中未找到该回答（已点击「新对话」）'))
     fol.pinned.current = false
     el.scrollIntoView({ block: 'center' })
     el.classList.remove('jumped')
@@ -492,7 +493,7 @@ export function ReadingAi(props: {
   async function backfill(ids: number[]) {
     showTip(null)
     for (const id of ids) await R.noteAsk(pdf, id)
-    showTip({ ok: true, text: tNow('补进去了，按问的先后排好') }, 3000)
+    showTip({ ok: true, text: tNow('已补录，按提问顺序排列') }, 3000)
   }
 
   async function toggleMain(at: HTMLElement | null) {
@@ -509,9 +510,9 @@ export function ReadingAi(props: {
     const name = noteName(titleOf(R.noteTargetNow(pdf, pend ? null : activeTh)?.note ?? ''), 18)
     if (on) {
       const ids = unnoted.map((m) => m.id)
-      if (ids.length) showTip({ text: tNow('前面 {n} 问没记', { n: ids.length }), acts: [{ label: tNow('补进去'), run: () => void backfill(ids) }, { label: tNow('只记以后的'), dim: true, run: () => showTip(null) }] })
-      else showTip({ ok: true, text: tNow('之后答一条记一条，记进《{name}》', { name }) }, 3500)
-    } else showTip({ text: noted.length ? tNow('之后的不记了；已记的 {n} 问留在《{name}》里', { n: noted.length, name: noteName(name, 14) }) : tNow('之后的不记了') }, 4000)
+      if (ids.length) showTip({ text: tNow('前 {n} 问未记录', { n: ids.length }), acts: [{ label: tNow('补录'), run: () => void backfill(ids) }, { label: tNow('仅记录新回答'), dim: true, run: () => showTip(null) }] })
+      else showTip({ ok: true, text: tNow('之后的回答将记录到《{name}》', { name }) }, 3500)
+    } else showTip({ text: noted.length ? tNow('之后不再记录；已记录的 {n} 问保留在《{name}》', { n: noted.length, name: noteName(name, 14) }) : tNow('之后不再记录') }, 4000)
   }
 
   async function toggleNoteSide() {
@@ -520,7 +521,7 @@ export function ReadingAi(props: {
     } catch (e) {
       return toastErr(e)
     }
-    showTip({ text: !sw.side ? tNow('之后开的旁支也记，挂在被问那条下面') : tNow('之后的旁支不记') }, 3000)
+    showTip({ text: !sw.side ? tNow('之后的旁支也记录，挂在对应问题下') : tNow('之后的旁支不记录') }, 3000)
   }
 
   /** 「记进哪篇 ▾」的菜单：PDF 只有配对那篇；网页、视频是这个网站剪藏那篇本身（能换一篇，同地址栏小牌的选择框） */
@@ -533,8 +534,8 @@ export function ReadingAi(props: {
         ]
   const menuFoot =
     noteKind === 'pdf'
-      ? tNow('读 PDF 时默认：记笔记开、旁支开。改了这两颗，下次读 PDF 照改后的来。')
-      : tNow('问答记进剪藏那篇下面挂的 AI 笔记。看网页时默认：记笔记开、旁支开；改了这两颗，下次照改后的来。')
+      ? tNow('阅读 PDF 时默认开启记笔记和旁支。更改这两个开关后，下次阅读 PDF 沿用更改后的设置。')
+      : tNow('问答记入该剪藏下附属的 AI 笔记。浏览网页时默认开启记笔记和旁支；更改这两个开关后，下次沿用更改后的设置。')
 
   const notedOf = (m: ReadingMsg): NotedState | null => {
     if (m.note === 'writing') return { state: 'writing' }
@@ -573,49 +574,51 @@ export function ReadingAi(props: {
   /** ⋯ 最前面那一项：记了的「从《…》拿掉」，没记的「记进《…》」（开关关着也能单记这一条） */
   const noteItemOf = (m: ReadingMsg): AbMenuItem | null => {
     if (isCmdTurn(m) || m.note === 'writing') return null
-    if (m.note === 'done') return m.notePath ? { id: 'unnote', icon: 'note', label: tNow('从《{name}》拿掉', { name: noteName(titleOf(m.notePath), 12) }), tip: tNow('只拿掉记进去的这一问（连着它的旁支）'), onClick: () => void undoNote(m.id) } : null
-    return targetName ? { id: 'note', icon: 'note', label: tNow('记进《{name}》', { name: noteName(targetName, 12) }), tip: tNow('只把这一条记进去'), onClick: () => void R.noteAsk(pdf, m.id) } : null
+    if (m.note === 'done') return m.notePath ? { id: 'unnote', icon: 'note', label: tNow('从《{name}》移除', { name: noteName(titleOf(m.notePath), 12) }), tip: tNow('仅移除已记录的这一问（含其旁支）'), onClick: () => void undoNote(m.id) } : null
+    return targetName ? { id: 'note', icon: 'note', label: tNow('记录到《{name}》', { name: noteName(targetName, 12) }), tip: tNow('只把这一条记进去'), onClick: () => void R.noteAsk(pdf, m.id) } : null
   }
   /** 开着的那条旁支记不记：单拨过照它，没拨过跟「旁支」开关 */
   const openSideOn = open ? (open.note ?? sw.side) : false
 
+  // 「看得到」那一行：最左一句是这份 PDF / HTML / 网页 / 视频，右边全文、记入、笔记几轮、这次带上的网页
+  const page = r.seePage || r.state.page
+  const seeMain: SeenItem = R.isWebSrc(pdf)
+    ? here === 'video'
+      ? { key: 'page', icon: 'device-camera-video', label: webHead ?? '', full: tNow('视频 · {name}', { name: webHead ?? '' }) }
+      : { key: 'page', icon: 'globe', label: webHead ?? '', full: tNow('网页 · {name}', { name: webHead ?? '' }) }
+    : html
+      ? { key: 'page', icon: 'file-code', label: stemOf(pdf), full: `${stemOf(pdf)}.html` }
+      : {
+          key: 'page',
+          icon: 'file-pdf',
+          label: stemOf(pdf),
+          tail: ` · ${r.pages ? tNow('第 {p} / {n} 页', { p: page, n: r.pages }) : tNow('第 {p} 页', { p: page })}`,
+          full: `${stemOf(pdf)}.pdf · ${r.pages ? tNow('第 {p} / {n} 页', { p: page, n: r.pages }) : tNow('第 {p} 页', { p: page })}`,
+        }
+  const recOn = sw.main && !!targetName && !!target
+  const seeItems: SeenItem[] = [
+    ...(r.pages > 0
+      ? [
+          r.readN < r.pages
+            ? { key: 'read', icon: 'loading', spin: true, label: `${r.readN} / ${r.pages}`, full: tNow('全文 · {a} / {n} 页', { a: r.readN, n: r.pages }) }
+            : { key: 'read', icon: 'check', tone: 'ok' as const, label: tNow('全文'), full: tNow('全文 · {n} 页', { n: r.pages }) },
+        ]
+      : []),
+    // 开着「记笔记」、定了记进哪篇：「记入」那颗，点了打开那篇（PDF 开右栏「笔记」）
+    ...(recOn ? [recItem(tNow, { target: targetName!, side: sw.side, onOpen: () => (noteKind === 'pdf' ? props.onShowNotes() : props.onOpen(target!.note)) })] : []),
+    // 记入那颗在时不再单列「笔记几轮」
+    ...(!R.isWebSrc(pdf) && sectionCount > 0 && !recOn ? [{ key: 'notes', icon: 'note', label: String(sectionCount), full: tNow('笔记 · {n} 轮', { n: sectionCount }) }] : []),
+    ...(!R.isWebSrc(pdf) && r.pending?.web && /^https?:/i.test(r.pending.web.url) ? [{ key: 'web', icon: 'globe', full: tNow('网页 · {name}', { name: r.pending.web.title }) }] : []),
+  ]
+
   return (
     <aside className="right aicell reading-ai ai" aria-label="边读边问 AI" hidden={props.hidden}>
       <AiHead label={label} nav={props.nav} newTip="新对话：现在这段收进对话菜单，能切回；笔记都留着" newDisabled={R.busy(r)} onNew={() => void R.newChat(pdf)} older={props.nav.away ? undefined : olderItems} />
-      {/* 看得到（A 组读 PDF 小样）：这份 PDF · 第几页 | ✓ 读过全文几页 | 笔记几轮（还没记过不画）；看别处的对话时换成「这是在…问的」；下格开着旁支时藏起来 */}
+      {/* 看得到（2026-11-27 方案 2，@cn/ai-chat SeenStrip）：这份 PDF · 第几页 / 共几页 | ✓ 全文 | 记入 | 笔记几轮；看别处的对话时换成「这是在…问的」 */}
       {props.nav.away && !props.nav.onPage ? (
         <AwayBar nav={props.nav} />
       ) : (
-      <Sees testid="reading-sees">
-        {R.isWebSrc(pdf) ? (
-          <Chip on>{`网页 · ${webHead}`}</Chip>
-        ) : /\.html?$/i.test(pdf) ? (
-          <Chip on>{`${stemOf(pdf)}.html`}</Chip>
-        ) : (
-          <Chip on>{`${stemOf(pdf)}.pdf · 第${r.seePage || r.state.page}页`}</Chip>
-        )}
-        {!R.isWebSrc(pdf) && r.pending?.web && /^https?:/i.test(r.pending.web.url) && <Chip on>{`网页 · ${r.pending.web.title}`}</Chip>}
-        {r.pages > 0 &&
-          (r.readN < r.pages ? (
-            <Chip>
-              <Codicon name="loading" size={12} className="spin" />
-              <span className="num">{`正在读全文${r.readN}/${r.pages}`}</span>
-            </Chip>
-          ) : (
-            <Chip>
-              <Codicon name="check" size={12} className="ok" />
-              <span className="num">{`读过全文${r.pages}页`}</span>
-            </Chip>
-          ))}
-        {/* 正在记进的小牌出来时不再单列「笔记N轮」（设计复审：省一行） */}
-        {!R.isWebSrc(pdf) && sectionCount > 0 && !(sw.main && targetName && target) && (
-          <Chip>
-            <span className="num">{`笔记${sectionCount}轮`}</span>
-          </Chip>
-        )}
-        {/* 开着「记笔记」、定了记进哪篇：「● 正在记进《…》」，点了打开那篇 */}
-        {sw.main && targetName && target && <RecChip target={targetName} side={sw.side} onOpen={() => (noteKind === 'pdf' ? props.onShowNotes() : props.onOpen(target.note))} />}
-      </Sees>
+      <SeenStrip testid="reading-sees" main={seeMain} items={seeItems} />
       )}
       {/* 对话目录（task-3e53q「三、b」）：问过一问就在右边贴边出一列短横线 */}
       <div className={'msgs-box' + (asked ? ' toc' : '')}>
@@ -652,7 +655,7 @@ export function ReadingAi(props: {
               chatKey={readKey(pdf)}
               key={m.id}
               m={m}
-              sep={startsThread ? `${Date.now() - m.time < 10 * 60_000 ? '现在' : stamp(m.time)}${m.page ? ` · 第${m.page}页` : ''}` : null}
+              sep={startsThread ? `${Date.now() - m.time < 10 * 60_000 ? '现在' : stamp(m.time)}${m.page ? ` · 第 ${m.page} 页` : ''}` : null}
               flash={flashMsg === m.thread && startsThread}
               last={m === lastAi && !running}
               primary={m === lastOpen}
@@ -740,7 +743,7 @@ export function ReadingAi(props: {
             onPut={(text) => {
               // 直接进主对话的输入框（不走「外面带进来的」那条路：那条会把旁支收起）；旁支照旧开着（原型 A）
               c.add({ kind: 'quote', text, src: `旁支 · ${R.sideName(open)}` })
-              props.onNotice(tNow('插进了主对话的输入框，没发'))
+              props.onNotice(tNow('已插入主对话输入框，未发送'))
             }}
             menu={{
               title: R.isWebSrc(pdf) ? '这个网页的旁支' : /\.html?$/i.test(pdf) ? '这一份 HTML 的旁支' : '这一份 PDF 的旁支',
@@ -756,7 +759,7 @@ export function ReadingAi(props: {
             onNotice={props.onNotice}
             takeFocus={R.takeSideFocus}
             onGrow={() => revealSide(list.current, host, openGroup.key)}
-            omniWhere={tNow('收起旁支后，在输入框下面那行改')}
+            omniWhere={tNow('收起旁支后在输入框下方更改')}
           />,
           host,
         )}
@@ -811,7 +814,7 @@ export function ReadingAi(props: {
                   <Codicon name="history" size={12} />
                   <span className="truncate">
                     {i === 0 ? '答完上一问自动发出' : '再接着发'}
-                    {q.page ? `（带第${q.page}页）` : ''}：{q.text}
+                    {q.page ? `（带第 ${q.page} 页）` : ''}：{q.text}
                   </span>
                   <button className="lnk" onClick={() => R.cancelQueued(pdf, i)}>
                     不发了
@@ -906,7 +909,7 @@ function Msg(p: {
       ) : (
         <AnswerTurn
           msg={m.id}
-          src={m.page ? `AI的回答 · 第${m.page}页` : 'AI的回答'}
+          src={m.page ? `AI 的回答 · 第 ${m.page} 页` : 'AI 的回答'}
           testId="reading-msg"
           onContextMenu={(e) => m.text && onMessageMenu(e, withoutVizMark(m.text).text, { ...(m.by ? { by: m.by } : {}), key: p.chatKey, msg: m.id })}
           // 出错的那条不写「✓ 读了第几页」：没答出来，下面红字说为什么
@@ -931,10 +934,10 @@ function Msg(p: {
           {cmd && proposal && (
             <ChangeBar
               testId="reading-change-bar"
-              view={{ label: tNow('看改动'), onClick: () => p.onOpenDiff({ kind: 'proposal', id: proposal.id }, `${proposal.title} · /${proposal.name} 改的`) }}
-              reject={{ label: tNow('不要'), onClick: proposal.drop }}
+              view={{ label: tNow('查看改动'), onClick: () => p.onOpenDiff({ kind: 'proposal', id: proposal.id }, `${proposal.title} · /${proposal.name} 改的`) }}
+              reject={{ label: tNow('丢掉'), onClick: proposal.drop }}
               // 少了整节、命令没说要删（task-1l29q）：同中间底下那一条，叫「照样收下」
-              accept={{ label: proposal.warn ? tNow('照样收下') : tNow('收下'), onClick: () => void proposal.take() }}
+              accept={{ label: proposal.warn ? tNow('仍然收下') : tNow('收下'), onClick: () => void proposal.take() }}
             />
           )}
           {cmd && m.open && !m.change?.reverted && !m.error && !m.cant && (
@@ -961,7 +964,7 @@ function Msg(p: {
                 ...(m.vizOk && !m.viz ? { viz: p.onViz } : {}),
                 vars: () => ({ question: p.ask ?? '', ...(m.page ? { page: String(m.page) } : {}) }),
               }}
-              menu={p.onShowNotes ? [{ id: 'note', icon: 'note', label: tNow('在笔记里看'), onClick: p.onShowNotes }] : []}
+              menu={p.onShowNotes ? [{ id: 'note', icon: 'note', label: tNow('在笔记中查看'), onClick: p.onShowNotes }] : []}
               noteItem={p.noteItem}
               testId="reading-ans-acts"
             />
@@ -973,7 +976,7 @@ function Msg(p: {
               <span className="go">
                 <span aria-hidden="true">·</span>
                 <button className="lnk" onClick={p.move.onMove}>
-                  {tNow('放到第 {n} 页', { n: p.move.page })}
+                  {tNow('移到第 {n} 页', { n: p.move.page })}
                 </button>
               </span>
             </div>
@@ -989,7 +992,7 @@ function Msg(p: {
           {m.viz?.state === 'done' && (
             <div className="vizpill done">
               <Codicon name="preview" size={14} />
-              <span className="truncate">可视化做好了：{m.viz.path.split('/').pop()}</span>
+              <span className="truncate">已生成可视化：{m.viz.path.split('/').pop()}</span>
               <button className="btn btn-xs btn-primary" onClick={() => p.onOpenHtml((m.viz as { path: string }).path)}>
                 打开
               </button>

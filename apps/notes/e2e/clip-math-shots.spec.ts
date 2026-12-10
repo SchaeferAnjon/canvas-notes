@@ -117,7 +117,7 @@ for (const skin of ['sky', 'petrol'] as const) {
       await guest(page, `document.getElementById('m1').scrollIntoView({ block: 'start' }); scrollBy(0, -60)`)
       await dragSelect(page, 'm1', 'm4')
       await barClick(page, 'button.clip')
-      await expect(page.locator('.toast-cn')).toContainText(`剪进《${TITLE}》`)
+      await expect(page.locator('.toast-cn')).toContainText(`剪藏到《${TITLE}》`)
       await waitSaved(page)
       await pane(page).locator('.cm-line', { hasText: '先看矩阵' }).click()
       await expect(pane(page).locator('.cm-math-inquote .cm-math-block')).toHaveCount(1)

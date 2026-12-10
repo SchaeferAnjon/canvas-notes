@@ -72,7 +72,7 @@ test('真 YouTube + 真 Claude Code：框一块问，回答在问框里长出来
     await shot(run, 'real-ask-card')
     // 想多久：真点，选 Low
     await ask.getByTestId('ai-effort').click()
-    await page.getByRole('menu', { name: '想多久（effort）' }).getByRole('menuitemradio', { name: /Low/ }).click()
+    await page.getByRole('menu', { name: '推理强度' }).getByRole('menuitemradio', { name: /Low/ }).click()
     await expect(ask.getByTestId('ai-effort')).toContainText('Low')
     await ask.getByRole('textbox', { name: '想问什么' }).fill('框住的这一块在讲什么？用两三句说。')
     await ask.getByRole('textbox', { name: '想问什么' }).press('Enter')

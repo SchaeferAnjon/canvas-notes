@@ -64,7 +64,7 @@ test('样本：按「##」分列、按来源分小列、问答成组旁支在下
 
     // 6.1.2 那一小列：两段剪藏、第一问那一组（问的那张 + 回答）、自己打的字，照文档顺序
     const c1 = col(page, '6.1.2 多层感知机的限制')
-    await expect(c1.locator('h3 .meta')).toHaveText('5张')
+    await expect(c1.locator('h3 .meta')).toHaveText('5 张')
     const g1 = c1.locator('.db-askgroup')
     await expect(g1).toHaveCount(1)
     expect(await parts(g1)).toEqual(['q', 'qa'])
@@ -153,7 +153,7 @@ test('样本：按「##」分列、按来源分小列、问答成组旁支在下
     await page.keyboard.press('Meta+ArrowDown')
     await page.keyboard.type('（我补）')
     await board(page).locator('.board-wrap').click({ position: { x: 20, y: 600 } })
-    await expect(board(page).locator('.db-toast')).toContainText('改好了')
+    await expect(board(page).locator('.db-toast')).toContainText('已修改')
     await waitSaved(page)
     const edited = read(run, MX_NOTE)
     // 改的那一行变了；AI 块头上照 ai-block.ts 的规矩多一个「改过」（文档里改 AI 回答也一样），别的一个字不动
@@ -171,7 +171,7 @@ test('样本：按「##」分列、按来源分小列、问答成组旁支在下
     await page.keyboard.press('Meta+ArrowDown')
     await page.keyboard.type('（对）')
     await board(page).locator('.board-wrap').click({ position: { x: 20, y: 600 } })
-    await expect(board(page).locator('.db-toast')).toContainText('改好了')
+    await expect(board(page).locator('.db-toast')).toContainText('已修改')
     await waitSaved(page)
     expect(read(run, MX_NOTE)).toBe(edited.replace('谁挨着谁就丢了。\n', '谁挨着谁就丢了。（对）\n'))
   } finally {

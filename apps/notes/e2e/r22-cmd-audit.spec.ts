@@ -85,13 +85,13 @@ backward 只能对标量调用，要对向量求导先把它加起来变成一�
 const OWN = {
   version: 1,
   own: [
-    { id: 'own-tidy', name: '整理成通顺笔记', kind: 'ai', target: '1. 同一个出处只写一次', rules: [{ t: '同一个出处只写一次' }], where: ['doc'], write: 'inplace', desc: '照「学习笔记」4 轮前后的对比提炼，每次先给你看' },
+    { id: 'own-tidy', name: '整理成通顺笔记', kind: 'ai', target: '1. 同一个出处只写一次', rules: [{ t: '同一个出处只写一次' }], where: ['doc'], write: 'inplace', desc: '按「学习笔记」4 轮前后的对比提炼，每次先预览' },
     // 假 AI 照「（测试：漏掉后面几节）」只交回第一节，演 AI 漏掉整节
     { id: 'own-short', name: '整理成要点', kind: 'ai', target: '1. 把正文整理成要点\n2. （测试：漏掉后面几节）', rules: [{ t: '把正文整理成要点' }, { t: '（测试：漏掉后面几节）' }], where: ['doc'], write: 'inplace', desc: '整理成要点' },
   ],
 }
 
-test('自己的命令：笔记里有代码块，改好的整篇照样完整写回；少了整节、命令没说要删时先给你看标红，只有「照样收下」（task-1l29q）', async () => {
+test('自己的命令：笔记里有代码块，改好的整篇照样完整写回；少了整节、命令没说要删时先预览标红，只有「仍然收下」（task-1l29q）', async () => {
   test.setTimeout(120_000)
   const run = await launch({ '课程/第2讲 预备知识.md': CODE_NOTE, '.canvas-notes/命令.json': JSON.stringify(OWN) }, { CN_AI_FAKE: '1' })
   const { page, vault } = run
@@ -102,11 +102,11 @@ test('自己的命令：笔记里有代码块，改好的整篇照样完整写�
     await slash(page, '整理成通', '整理成通顺笔记')
     const bar = page.getByTestId('proposal-bar')
     await expect(bar).toBeVisible({ timeout: 15_000 })
-    await expect(bar).toContainText('/整理成通顺笔记 改好了，还没写进去')
+    await expect(bar).toContainText('/整理成通顺笔记 已修改，尚未写入')
     await expect(page.getByTestId('diff-tab').locator('.dv-sum')).toHaveText('')
     const calmBg = await bar.evaluate((e) => getComputedStyle(e).backgroundColor)
     await bar.getByRole('button', { name: '收下' }).click()
-    await expect(lastMsg(page).getByTestId('ai-change')).toContainText('改了1个文件')
+    await expect(lastMsg(page).getByTestId('ai-change')).toContainText('已修改 1 个文件')
     const done = read(vault, path)
     // 代码块后面三节都在，代码块完整收尾
     for (const h of ['## 广播', '## 自动微分', '## 线性回归回顾']) expect(done).toContain(h)
@@ -119,20 +119,20 @@ test('自己的命令：笔记里有代码块，改好的整篇照样完整写�
     await slash(page, '整理成要', '整理成要点')
     await expect(bar).toBeVisible({ timeout: 15_000 })
     await expect(bar).toHaveClass(/warn/)
-    await expect(bar.locator('.lt')).toHaveText('比原文少了3节，命令里没说要删，先看清再决定：广播、自动微分、线性回归回顾')
-    await expect(bar.locator('.lt')).toHaveAttribute('data-tip', '比原文少了3节，命令里没说要删，先看清再决定：广播、自动微分、线性回归回顾')
-    await expect(bar.getByRole('button')).toHaveText(['不要', '照样收下'])
-    await expect(bar.getByRole('button', { name: '照样收下' }).locator('svg')).toHaveCount(1)
+    await expect(bar.locator('.lt')).toHaveText('比原文少 3 节，命令中未要求删除，请先确认再决定：广播、自动微分、线性回归回顾')
+    await expect(bar.locator('.lt')).toHaveAttribute('data-tip', '比原文少 3 节，命令中未要求删除，请先确认再决定：广播、自动微分、线性回归回顾')
+    await expect(bar.getByRole('button')).toHaveText(['丢掉', '仍然收下'])
+    await expect(bar.getByRole('button', { name: '仍然收下' }).locator('svg')).toHaveCount(1)
     await expect(bar.locator('.btn-primary')).toHaveCount(0)
     expect(await bar.evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe(calmBg)
     const sum = page.getByTestId('diff-tab').locator('.dv-sum')
-    await expect(sum).toHaveText('删了3节：广播、自动微分、线性回归回顾')
+    await expect(sum).toHaveText('已删除 3 节：广播、自动微分、线性回归回顾')
     await expect(sum).toHaveClass(/warn/)
     const msg = lastMsg(page)
-    await expect(msg.getByTestId('ai-alert')).toHaveText('比原文少了3节（广播、自动微分、线性回归回顾），命令里没说要删')
+    await expect(msg.getByTestId('ai-alert')).toHaveText('比原文少 3 节（广播、自动微分、线性回归回顾），命令中未要求删除')
     await expect(msg.getByTestId('ai-alert').locator('svg')).toHaveCount(1)
-    await expect(msg).toContainText('改好了，先在中间看清：真要这样就点「照样收下」。')
-    await expect(msg.getByRole('button', { name: '照样收下' })).toBeVisible()
+    await expect(msg).toContainText('已修改，请先在中间栏确认：如确需如此，点击「仍然收下」。')
+    await expect(msg.getByRole('button', { name: '仍然收下' })).toBeVisible()
     await expect(msg.getByRole('button', { name: '收下', exact: true })).toHaveCount(0)
     // 软件最窄的窗口 960×600：那句放不下时出省略号（不从半个字处切），图标不被挤
     await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(960, 600))
@@ -140,18 +140,18 @@ test('自己的命令：笔记里有代码块，改好的整篇照样完整写�
       .poll(() => bar.locator('.lt .truncate').evaluate((e) => ({ cut: e.scrollWidth > e.clientWidth, dots: getComputedStyle(e).textOverflow, icon: Math.round(e.parentElement!.querySelector('svg')!.getBoundingClientRect().width) })))
       .toEqual({ cut: true, dots: 'ellipsis', icon: 14 })
     // 不要：文件不动
-    await bar.getByRole('button', { name: '不要' }).click()
+    await bar.getByRole('button', { name: '丢掉' }).click()
     await expect(bar).toHaveCount(0)
     expect(read(vault, path)).toBe(done)
     // 再跑一次，照样收下：写进去、一次提交，能撤回
     await slash(page, '整理成要', '整理成要点')
     await expect(bar).toBeVisible({ timeout: 15_000 })
-    await bar.getByRole('button', { name: '照样收下' }).click()
-    await expect(lastMsg(page).getByTestId('ai-change')).toContainText('改了1个文件')
+    await bar.getByRole('button', { name: '仍然收下' }).click()
+    await expect(lastMsg(page).getByTestId('ai-change')).toContainText('已修改 1 个文件')
     expect(read(vault, path)).not.toContain('## 广播')
     expect(subjects(vault, 1)).toEqual(['AI：/整理成要点 · 第2讲 预备知识'])
-    await lastMsg(page).getByTestId('ai-change').getByRole('button', { name: '撤回' }).click()
-    await expect(lastMsg(page).getByTestId('ai-change')).toContainText('已撤回')
+    await lastMsg(page).getByTestId('ai-change').getByRole('button', { name: '撤销' }).click()
+    await expect(lastMsg(page).getByTestId('ai-change')).toContainText('已撤销')
     await expect.poll(() => read(vault, path)).toBe(done)
   } finally {
     await run.close()
@@ -208,7 +208,7 @@ test('截图转成文字：再跑一次认出转过的、不再加一遍；10 �
     expect(ocrAsks()).toBe(1)
     await slash(page, '截图', '截图转成文字')
     const again = await answered(page)
-    await expect(again).toContainText('这篇的2张图下面都已经写过字了（上次「/截图转成文字」加的），没再问AI。')
+    await expect(again).toContainText('这篇的 2 张图下面都已经写过字了（上次「/截图转成文字」加的），未再询问 AI。')
     await expect(again.getByTestId('ai-change')).toHaveCount(0)
     expect(read(vault, '课程/两张图.md')).toBe(once)
     expect(commits(vault)).toBe(n0)
@@ -218,7 +218,7 @@ test('截图转成文字：再跑一次认出转过的、不再加一遍；10 �
     await openByName(page, '十张图')
     await slash(page, '截图', '截图转成文字')
     await expect((await answered(page)).getByTestId('ai-change')).toBeVisible()
-    await expect(lastMsg(page)).toContainText('把10张图里的字写在了图下面，原图留着。')
+    await expect(lastMsg(page)).toContainText('已把 10 张图里的字写在图下面，原图保留。')
     expect(written(read(vault, '课程/十张图.md'))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
     expect(ocrAsks()).toBe(3)
     expect(subjects(vault, 1)).toEqual(['AI：/截图转成文字 · 十张图'])
@@ -227,13 +227,13 @@ test('截图转成文字：再跑一次认出转过的、不再加一遍；10 �
     await openByName(page, '二十六张图')
     await slash(page, '截图', '截图转成文字')
     await expect((await answered(page)).getByTestId('ai-change')).toBeVisible()
-    await expect(lastMsg(page)).toContainText('把24张图里的字写在了图下面，原图留着。还剩2张没做：再打一次「/截图转成文字」接着做后面的。')
+    await expect(lastMsg(page)).toContainText('已把 24 张图里的字写在图下面，原图保留。还剩 2 张没做：再打一次「/截图转成文字」接着做后面的。')
     const first = read(vault, '课程/二十六张图.md')
     expect(written(first)).toEqual(Array.from({ length: 24 }, (_x, i) => i + 1))
     expect(ocrAsks()).toBe(6)
     await slash(page, '截图', '截图转成文字')
     await expect((await answered(page)).getByTestId('ai-change')).toBeVisible()
-    await expect(lastMsg(page)).toContainText('把2张图里的字写在了图下面，原图留着。另外24张上次转过，跳过了。')
+    await expect(lastMsg(page)).toContainText('已把 2 张图里的字写在图下面，原图保留。另外 24 张上次已转过，已跳过。')
     const all = read(vault, '课程/二十六张图.md')
     expect(written(all)).toEqual(Array.from({ length: 26 }, (_x, i) => i + 1))
     expect(inserted(all)).toBe(26)
@@ -261,7 +261,7 @@ test('出几道自测题：再出接在原来那一节后面、编号接着往�
     await expect((await answered(page)).getByTestId('ai-change')).toBeVisible()
     await slash(page, '自测', '出几道自测题')
     await expect((await answered(page)).getByTestId('ai-change')).toBeVisible()
-    await expect(lastMsg(page)).toContainText('「自测题」一节里接着加了5道（第6–10题），和原来的不重复；答案先折着。')
+    await expect(lastMsg(page)).toContainText('已在「自测题」一节追加 5 道（第 6–10 题），与原有题目不重复；答案默认折叠。')
     const doc = read(vault, '课程/梯度下降.md')
     expect(doc.match(/^## 自测题$/gm)).toHaveLength(1)
     expect(doc.match(/^\d+\. /gm)).toEqual(['1. ', '2. ', '3. ', '4. ', '5. ', '6. ', '7. ', '8. ', '9. ', '10. '])
@@ -292,7 +292,7 @@ test('出几道自测题：再出接在原来那一节后面、编号接着往�
 
 const BOARD = '---\ntype: board\n---\n## 想法\n\n订机票\n\n看极光\n\n## 杂\n\n写游记\n\n买雪地靴\n'
 
-test('写成文章：空白板不问 AI、不建文件；AI 回的不是文章也不建；写成文章、存成卡片、整理收件箱的提交说明都是「AI：/命令 · 对象」（task-nphy3、task-gj0l0）', async () => {
+test('写成文章：空白板不问 AI、不建文件；AI 回的不是文章也不建；写成文章、保存为卡片、整理收件箱的提交说明都是「AI：/命令 · 对象」（task-nphy3、task-gj0l0）', async () => {
   test.setTimeout(120_000)
   const log = join(mkdtempSync(join(tmpdir(), 'cn-article-')), 'ask.log')
   const run = await launch(
@@ -319,7 +319,7 @@ test('写成文章：空白板不问 AI、不建文件；AI 回的不是文章�
     // AI 回的是一句拒绝话（没有标题、不像一篇文章）：照实说它的话，不建文件
     await openByName(page, '太少')
     await slash(page, '写成', '写成文章')
-    await expect(await answered(page)).toContainText('AI这次没写成文章，什么都没建。它说：白板上的内容太少，写不成一篇文章。')
+    await expect(await answered(page)).toContainText('AI 本次未写成文章，未新建任何文件。它说：白板上的内容太少，写不成一篇文章。')
     expect(readdirSync(join(vault, '项目/搬家')).sort()).toEqual(['太少.md', '空白板.md'])
     expect(commits(vault)).toBe(n0)
 
@@ -329,14 +329,14 @@ test('写成文章：空白板不问 AI、不建文件；AI 回的不是文章�
     expect(subjects(vault, 1)).toEqual(['AI：/写成文章 · 冰岛'])
 
     await slash(page, '总结', '总结这块白板')
-    await (await answered(page)).getByRole('button', { name: '存成卡片' }).click()
+    await (await answered(page)).getByRole('button', { name: '保存为卡片' }).click()
     await expect(lastMsg(page).getByTestId('ai-change')).toBeVisible()
     expect(subjects(vault, 1)).toEqual(['AI：/总结这块白板 · 冰岛'])
 
     await slash(page, '整理收', '整理收件箱')
-    await (await answered(page)).getByRole('button', { name: '同意，挪过去' }).click()
+    await (await answered(page)).getByRole('button', { name: '同意，移过去' }).click()
     await expect(lastMsg(page).getByTestId('ai-change')).toBeVisible()
-    expect(subjects(vault, 1)).toEqual(['AI：/整理收件箱 · 1条'])
+    expect(subjects(vault, 1)).toEqual(['AI：/整理收件箱 · 1 条'])
   } finally {
     await run.close()
   }
@@ -379,11 +379,11 @@ test('翻译不带属性；PDF 上翻全文；复习提纲再收换掉旧的那�
     const rchat = page.getByRole('complementary', { name: '边读边问 AI' })
     const rbox = rchat.getByRole('textbox', { name: '问 AI' })
     const rlast = () => rchat.getByTestId('reading-msg').last()
-    await expect(rchat.getByTestId('reading-sees')).toContainText('读过全文5页', { timeout: 15_000 })
+    await expect(rchat.getByTestId('reading-sees')).toContainText('全文 · 5 页', { timeout: 15_000 })
     await rbox.click()
     await page.keyboard.type('/翻译')
     await menu(page).locator('.it:has(.n:text-is("翻译"))').click()
-    await expect(rlast()).toContainText('读了全文5页', { timeout: 15_000 })
+    await expect(rlast()).toContainText('已读取全文 5 页', { timeout: 15_000 })
     await expect(rlast()).toContainText('（译文）')
     await expect.poll(() => trAsks().length).toBe(2)
     expect(trAsks()[1]!.prompt).toContain('Lecture 3 Linear Maps')
@@ -395,16 +395,16 @@ test('翻译不带属性；PDF 上翻全文；复习提纲再收换掉旧的那�
     await page.keyboard.type('/复习')
     await page.keyboard.press('Enter')
     await expect(rlast().getByTestId('ai-change')).toBeVisible({ timeout: 15_000 })
-    await expect(rlast()).toContainText('在笔记最上面加了「复习提纲」，1条')
+    await expect(rlast()).toContainText('已在笔记顶部添加「复习提纲」，共 1 条')
     const more = '\n## 第 4 页 · 核\n[第 4 页](第3讲.pdf#page=4) · 10:40 <!-- cn:thread=第3讲-p4-1 -->\n\n> [!question] 核是什么\n\n被送到零的那些向量。\n'
     writeFileSync(join(vault, path), read(vault, path) + more)
     execFileSync('git', ['-C', vault, 'commit', '-qam', '又问了一问'])
     await rbox.click()
     await page.keyboard.type('/复习')
     await page.keyboard.press('Enter')
-    await expect(rlast()).toContainText('读了笔记里问过的2问', { timeout: 15_000 })
+    await expect(rlast()).toContainText('已读取笔记中的 2 问', { timeout: 15_000 })
     await expect(rlast().getByTestId('ai-change')).toBeVisible({ timeout: 15_000 })
-    await expect(rlast()).toContainText('换掉了原来的「复习提纲」，现在2条；问答原文没动。')
+    await expect(rlast()).toContainText('已替换原有的「复习提纲」，现为 2 条；问答原文未更改。')
     const review = read(vault, path)
     expect(review.match(/^## 复习提纲$/gm)).toHaveLength(1)
     expect(review).toMatch(/## 复习提纲\n\n- \[第 2 页\]\(.+\)：测试：弄懂了「线性是什么意思」\n- \[第 4 页\]\(.+\)：测试：弄懂了「核是什么」\n\n## 第 2 页 · 定义/)
@@ -424,7 +424,7 @@ test('翻译不带属性；PDF 上翻全文；复习提纲再收换掉旧的那�
       await page.keyboard.press('Enter')
       await expect(rlast().getByTestId('ai-change')).toBeVisible({ timeout: 15_000 })
     }
-    await expect(rlast()).toContainText('「自测题」一节里接着加了5道（第6–10题）')
+    await expect(rlast()).toContainText('已在「自测题」一节追加 5 道（第 6–10 题）')
     expect(read(vault, path).match(/^## 自测题$/gm)).toHaveLength(1)
     expect(read(vault, path).match(/<details>/g)).toHaveLength(10)
   } finally {
@@ -448,8 +448,8 @@ test('书摘按主题分节：一章里挨着几条划线也分得了节，七�
     await slash(page, '书摘', '书摘按主题分节')
     const m = await answered(page)
     await expect(m.getByTestId('ai-change')).toBeVisible()
-    await expect(m).toContainText('读了《趣说明朝276年（微信读书出品）》的7条划线')
-    await expect(m).toContainText('划线、想法和你的评价一字没改')
+    await expect(m).toContainText('读了《趣说明朝276年（微信读书出品）》的 7 条划线')
+    await expect(m).toContainText('划线、想法和评价一字未改')
     const out = read(vault, BOOK_PATH)
     expect(out).toContain('## 测试主题一')
     for (const l of BOOK.split('\n').filter((x) => /^>|想法：|评价：/.test(x))) expect(out).toContain(l)
@@ -502,7 +502,7 @@ test('写这周的周记：读了什么照这周新划的线、问过的问题�
     const bar = page.getByTestId('proposal-bar')
     await expect(bar).toBeVisible({ timeout: 15_000 })
     await bar.getByRole('button', { name: '收下' }).click()
-    await expect(lastMsg(page).getByTestId('ai-change')).toContainText('改了1个文件')
+    await expect(lastMsg(page).getByTestId('ai-change')).toContainText('已修改 1 个文件')
     const first = read(vault, weekPath)
     // 读了什么：这周新划的那条、这周问的那一问、这周才开始读的那本，原话；三周前的不算，也没有「笔记里没记」这种话
     expect(first).toContain(Q[5]!)
@@ -523,7 +523,7 @@ test('写这周的周记：读了什么照这周新划的线、问过的问题�
     await expect(page.getByTestId('diff-tab').locator('.dv-sum')).toHaveText('并进这周那一篇')
     await bar.getByRole('button', { name: '收下' }).click()
     const msg = lastMsg(page)
-    await expect(msg).toContainText(`收下了，写进了「${week} 周记」`)
+    await expect(msg).toContainText(`已收下，已写入「${week} 周记」`)
     expect(readdirSync(join(vault, '周记'))).toEqual([`${week} 周记.md`])
     const merged = read(vault, weekPath)
     expect(merged).toContain('[[新的一篇]]')

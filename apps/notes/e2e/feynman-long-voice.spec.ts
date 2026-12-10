@@ -115,7 +115,7 @@ test('聊到底点一下麦克风是连着说：⌘↵ 发出去听写不停；�
     // ⌘↵：这一段定稿发出去，听写不停（条还在、麦克风还按着），学生在想时停一下
     await page.keyboard.press('Meta+Enter')
     await expect(col(page).getByTestId('fy-thinking')).toBeVisible()
-    await expect(bar(page)).toContainText('听写停一下 · 等它问完')
+    await expect(bar(page)).toContainText('听写已暂停 · 等待提问结束')
     await expect(bar(page)).toHaveAttribute('data-held', '')
     // esc 这时先停听写：右边写「esc 停听写」，「学生在想…」那行不出「停下 esc」
     await expect(bar(page).locator('.dict-hint')).toHaveText('esc 停听写')
@@ -172,7 +172,7 @@ test('聊到底点一下麦克风是连着说：⌘↵ 发出去听写不停；�
   }
 })
 
-test('聊到底：按住说、松手停照旧是一次；点一下连着说，没声音到时长（测试里改短）自动停，框下面「两分钟没声音，听写停了」', async () => {
+test('聊到底：按住说、松手停照旧是一次；点一下连着说，没声音到时长（测试里改短）自动停，框下面「2 分钟无声音，听写已停止」', async () => {
   test.setTimeout(120_000)
   const run = await open(true, { CN_DICT_IDLE_MS: '1500' })
   const { page } = run
@@ -188,7 +188,7 @@ test('聊到底：按住说、松手停照旧是一次；点一下连着说，�
     await page.mouse.up()
     await expect(bar(page)).toBeHidden({ timeout: 10_000 })
     await expect(mic(page)).toHaveAttribute('aria-pressed', 'false')
-    await expect(note(page)).toHaveText('听写好了：能直接改，改好了再发')
+    await expect(note(page)).toHaveText('听写完成：可直接编辑后发送')
     const v = await field(page).inputValue()
     expect(FAKE_RT_TEXT.startsWith(v)).toBe(true)
     await field(page).fill('')
@@ -198,7 +198,7 @@ test('聊到底：按住说、松手停照旧是一次；点一下连着说，�
     await mic(page).click()
     await expect(bar(page).locator(':scope > span').first()).toHaveText('听写中')
     await expect.poll(async () => ((await fin(page)) ?? '').length, { timeout: 15_000 }).toBeGreaterThanOrEqual(4)
-    await expect(note(page)).toHaveText('两分钟没声音，听写停了', { timeout: 20_000 })
+    await expect(note(page)).toHaveText('2 分钟无声音，听写已停止', { timeout: 20_000 })
     await expect(bar(page)).toBeHidden()
     await expect(mic(page)).toHaveAttribute('aria-pressed', 'false')
     // 说过的那一整句都在框里，能直接改；没自己再连
@@ -224,7 +224,7 @@ test('三轮模式：点麦克风还是原来那样，「讲完了」先停听�
   try {
     await mic(page).click()
     await expect(bar(page)).toContainText('听写中 · Soniox')
-    await expect(bar(page)).toContainText('再点一下停')
+    await expect(bar(page)).toContainText('再次点击停止')
     await expect(bar(page)).not.toContainText('连着说')
     await expect.poll(async () => ((await fin(page)) ?? '').length, { timeout: 15_000 }).toBeGreaterThanOrEqual(4)
     // 「讲完了」：先停听写、等定稿再发（照旧）

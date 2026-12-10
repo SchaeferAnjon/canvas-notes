@@ -139,7 +139,7 @@ export function BuiltinPlugins(props: { onNotice(t: string): void; onSettings():
             <div className="wmain">
               <b className="truncate">{name}</b>
               <span className="plug-desc">{t(i.description)}</span>
-              <span className="plug-perm">{t('要用：{perms}', { perms: perms(t, i) })}</span>
+              <span className="plug-perm">{t('权限：{perms}', { perms: perms(t, i) })}</span>
             </div>
             {p?.Settings && (
               <button className="iconbtn" aria-label={t('{name} 设置', { name })} title={t('设置')} onClick={props.onSettings}>
@@ -169,7 +169,7 @@ export function PluginsSettings(props: { onNotice(t: string): void }) {
         return (
           <section key={i.id} className="plug-set" aria-label={name} data-row={PLUGIN_ROW[i.id]}>
             <h4>
-              {name} <span>{t('要用：{perms}', { perms: perms(t, i) })}</span>
+              {name} <span>{t('权限：{perms}', { perms: perms(t, i) })}</span>
             </h4>
             <p className="note plug-about">{t(i.description)}</p>
             <div className="pair">
@@ -180,7 +180,7 @@ export function PluginsSettings(props: { onNotice(t: string): void }) {
           </section>
         )
       })}
-      <p className="note">{t('内置插件是软件自己的功能，按插件的方式写：各自声明要用的权限，关掉就不再碰网页和库。')}</p>
+      <p className="note">{t('内置插件是应用自带的功能，按插件方式实现：各自声明所需权限，关闭后不再访问网页和库。')}</p>
     </>
   )
 }

@@ -12,7 +12,7 @@ import { armMenus, dismissMenu, menuLabels, openedMenu } from './menu'
 
 const SHOTS = process.env.CN_SHOTS
 const chat = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
-const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中的这句' })
+const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中内容' })
 
 /** 浅色天青、B 款（交付图用这一套） */
 const sky = (vault: string) => {
@@ -95,7 +95,7 @@ test('回答下面一排只剩「拷贝 · 插进文档 · ⋯」；选一句点
     expect(await page.evaluate(() => window.getSelection()!.toString())).toBe(S2)
     const ab = askbox(page)
     await expect(ab).toBeVisible()
-    await expect(ab.locator(':scope > button')).toHaveText(['问这句↵', '引用⌘↵'])
+    await expect(ab.locator(':scope > button')).toHaveText(['询问 AI↵', '引用⌘↵'])
     // 「引用」的图标同网页、PDF 小条上的引用：comment（quote 那个 ” 在网页小条上是剪藏）
     expect(await ab.locator(':scope > button').nth(1).locator('svg path').first().getAttribute('d')).toBe(/ d="([^"]+)"/.exec(CODICONS.comment[1])![1])
     const ib = (await chat(page).locator('.aiin').boundingBox())!
@@ -107,10 +107,10 @@ test('回答下面一排只剩「拷贝 · 插进文档 · ⋯」；选一句点
     await expect(ab).toHaveCount(0)
     const mats = chat(page).getByTestId('ai-mat')
     await expect(mats).toHaveCount(1)
-    await expect(mats.first()).toHaveAttribute('data-src', 'AI的回答')
-    await expect(mats.first()).toHaveAttribute('title', `AI的回答：${S2}`)
+    await expect(mats.first()).toHaveAttribute('data-src', 'AI 的回答')
+    await expect(mats.first()).toHaveAttribute('title', `AI 的回答：${S2}`)
     await expect(mats.first().locator('.nb')).toHaveText('1')
-    await expect(mats.first().locator('.cs')).toHaveText('AI的回答')
+    await expect(mats.first().locator('.cs')).toHaveText('AI 的回答')
     await expect(mats.first().locator('.ct')).toHaveText(S2)
     await expect(box).toBeFocused()
     await expect(box).toHaveValue('①')
@@ -122,7 +122,7 @@ test('回答下面一排只剩「拷贝 · 插进文档 · ⋯」；选一句点
     await page.keyboard.press('Meta+Enter')
     await expect(askbox(page)).toHaveCount(0)
     await expect(mats).toHaveCount(2)
-    await expect(mats.nth(1)).toHaveAttribute('title', `AI的回答：${S3}`)
+    await expect(mats.nth(1)).toHaveAttribute('title', `AI 的回答：${S3}`)
     await expect(mats.nth(1).locator('.nb')).toHaveText('2')
     await expect(box).toBeFocused()
     await expect(box).toHaveValue('①和②')
@@ -146,7 +146,7 @@ test('回答下面一排只剩「拷贝 · 插进文档 · ⋯」；选一句点
     await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
     const sent = chat(page).locator('.um.mq').last()
     await expect(sent.locator('.fni .fq')).toHaveText([S2, S3])
-    await expect(sent.locator('.fni .fs')).toHaveText(['· AI的回答', '· AI的回答'])
+    await expect(sent.locator('.fni .fs')).toHaveText(['· AI 的回答', '· AI 的回答'])
     await expect(mats).toHaveCount(0)
   } finally {
     await run.close()
@@ -166,7 +166,7 @@ test('右键回答：菜单里没有「引用再问」', async () => {
     await armMenus(run)
     await chat(page).getByTestId('ai-msg').last().locator('.txt').click({ button: 'right' })
     const labels = menuLabels(await openedMenu(run))
-    expect(labels).toEqual(['拷贝', '拷贝为 Markdown', '插进文档', '存进收件箱'])
+    expect(labels).toEqual(['拷贝', '拷贝为 Markdown', '插进文档', '保存到收件箱'])
     await dismissMenu(run)
   } finally {
     await run.close()
@@ -192,7 +192,7 @@ test('读 PDF 的回答里选一句按 ⌘↵：是引用（输入框顶上一�
     const n = await r.getByTestId('reading-msg').count()
     await drag(page, answer, '列就是', '去哪')
     await expect(askbox(page)).toBeVisible()
-    await expect(askbox(page).locator(':scope > button')).toHaveText(['问这句↵', '引用⌘↵'])
+    await expect(askbox(page).locator(':scope > button')).toHaveText(['询问 AI↵', '引用⌘↵'])
     await page.keyboard.press('Meta+Enter')
     await expect(askbox(page)).toHaveCount(0)
     const mats = r.getByTestId('ai-mat')

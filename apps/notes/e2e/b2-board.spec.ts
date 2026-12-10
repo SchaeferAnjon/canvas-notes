@@ -74,7 +74,7 @@ test('AI 在白板上排卡片看得见：外圈、顶上提示条、AI 指针�
     // 2. 顶上居中：「AI 正在整理这块白板 · 停下 esc」，32 高，居中
     const bar = board.getByTestId('ai-actbar')
     await expect(bar).toContainText('AI 正在整理这块白板')
-    await expect(bar.getByRole('button', { name: /停下/ })).toContainText('esc')
+    await expect(bar.getByRole('button', { name: /停止/ })).toContainText('esc')
     // 居中在白板那一格上（右边一格收件箱不算：光和提示条只盖 AI 在动的白板）
     const bb = (await board.locator('.db-area').boundingBox())!
     const barBox = (await bar.boundingBox())!
@@ -116,7 +116,7 @@ test('AI 在白板上排卡片看得见：外圈、顶上提示条、AI 指针�
     expect(seen.size).toBeGreaterThanOrEqual(3)
     // 做完：外圈、提示条、指针都收起；一次提交
     const msg = ai(page).getByTestId('ai-msg').last()
-    await expect(msg.getByTestId('ai-change')).toContainText('改了1个文件', { timeout: 30_000 })
+    await expect(msg.getByTestId('ai-change')).toContainText('已修改 1 个文件', { timeout: 30_000 })
     await expect(board.getByTestId('ai-act')).toHaveCount(0)
     expect(commits(vault)).toBe(before + 1)
     const md = readFileSync(join(vault, '冰岛准备.md'), 'utf8')
@@ -142,7 +142,7 @@ test('AI 排卡片时按 esc 停下：手上这一步做完就停，已经做了
     await expect(board.getByTestId('ai-cursor')).toHaveClass(/\bon\b/)
     await page.keyboard.press('Escape')
     const msg = ai(page).getByTestId('ai-msg').last()
-    await expect(msg).toContainText('停下了', { timeout: 20_000 })
+    await expect(msg).toContainText('已停止', { timeout: 20_000 })
     await expect(board.getByTestId('ai-act')).toHaveCount(0)
     await expect(ai(page)).toBeVisible()
     // 只加了第一张，没排
@@ -152,7 +152,7 @@ test('AI 排卡片时按 esc 停下：手上这一步做完就停，已经做了
     // 没排：散着的卡还在原处（旧坐标换到新白板上是 + (4, 64)）
     expect(md).toContain('<!-- card id=a x=624 y=484 -->')
     expect(commits(vault)).toBe(before + 1)
-    await expect(msg.getByTestId('ai-change')).toContainText('改了1个文件')
+    await expect(msg.getByTestId('ai-change')).toContainText('已修改 1 个文件')
   } finally {
     await run.close()
   }
@@ -178,7 +178,7 @@ test('文档切成的白板上 AI 动手也看得见：加卡时只亮那张卡�
     await page.screenshot({ path: 'test-results/b2-ai-docboard.png' })
     await spot.getByRole('button', { name: '停下 esc' }).click()
     const msg = ai(page).getByTestId('ai-msg').last()
-    await expect(msg).toContainText('停下了', { timeout: 20_000 })
+    await expect(msg).toContainText('已停止', { timeout: 20_000 })
     await expect(docBoard(page).getByTestId('ai-act')).toHaveCount(0)
     await waitSaved(page)
     const md = readFileSync(join(vault, '冰岛.md'), 'utf8')
@@ -217,7 +217,7 @@ const guest = (page: Page, code: string) =>
     return w ? w.executeJavaScript(c).catch(() => null) : null
   }, code)
 
-test('AI 在网页里剪段落：没配对先问剪进哪篇，指针去拿、那段亮一下，剪完段尾「✂ 剪藏」、左边一道竖线；撤回后标记没了', async () => {
+test('AI 在网页里剪段落：没配对先问剪进哪篇，指针去拿、那段亮一下，剪完段尾「✂ 剪藏」、左边一道竖线；撤销后标记没了', async () => {
   const run = await launch({ '随笔.md': '# 随笔\n\n第一段。\n' }, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   try {
@@ -230,7 +230,7 @@ test('AI 在网页里剪段落：没配对先问剪进哪篇，指针去拿、�
     // 工作区方向 A（task-9okg5）：AI 开的网页在 AI 后面；要看 AI 在网页里动手，把网页拖到上半（真拖）
     await webAboveAi(page)
     const before = commits(vault)
-    await send(page, '把网页里「certified glacier guide」「crampons and a helmet」这两段剪进收件箱')
+    await send(page, '把网页里「certified glacier guide」「crampons and a helmet」这两段剪藏到收件箱')
     // 剪藏去处重新设计（已定第 7 件）：这个网站没配对，AI 剪之前先弹选择框问；回车在收件箱新建一篇（名字是网页标题），两段都进它
     await expect(page.getByTestId('clip-pick')).toBeVisible({ timeout: 60_000 })
     await page.keyboard.press('Enter')
@@ -243,7 +243,7 @@ test('AI 在网页里剪段落：没配对先问剪进哪篇，指针去拿、�
     await expect.poll(() => guest(page, `document.querySelector('[data-cn-ai-hit]')?.innerText.slice(0, 20) ?? ''`), { intervals: [50] }).not.toBe('')
     await page.screenshot({ path: 'test-results/b2-ai-web.png' })
     const msg = ai(page).getByTestId('ai-msg').last()
-    await expect(msg.getByTestId('ai-change')).toContainText('改了1个文件', { timeout: 30_000 })
+    await expect(msg.getByTestId('ai-change')).toContainText('已修改 1 个文件', { timeout: 30_000 })
     // 两段都标上了，标的就是那两段；左边一道竖线（::before）
     const tags = await guest(page, `[...document.querySelectorAll('.cn-ai-cliptag')].map((t) => [t.textContent, t.parentElement.innerText.slice(0, 40)])`)
     expect(tags).toEqual([
@@ -262,8 +262,8 @@ test('AI 在网页里剪段落：没配对先问剪进哪篇，指针去拿、�
     expect(readFileSync(join(vault, clipped[0]!), 'utf8')).toContain('Only enter ice caves with a certified glacier guide.')
     expect(readFileSync(join(vault, clipped[0]!), 'utf8')).toContain('Wear crampons and a helmet.')
     // 撤回：两篇没了，网页里的标记也没了
-    await msg.getByRole('button', { name: '撤回' }).click()
-    await expect(msg.getByTestId('ai-change')).toContainText('已撤回')
+    await msg.getByRole('button', { name: '撤销' }).click()
+    await expect(msg.getByTestId('ai-change')).toContainText('已撤销')
     await expect.poll(() => guest(page, `document.querySelectorAll('.cn-ai-cliptag').length`)).toBe(0)
     expect(await guest(page, `document.querySelectorAll('[data-cn-ai-clip]').length`)).toBe(0)
     for (const p of clipped) expect(existsSync(join(vault, p))).toBe(false)
@@ -297,18 +297,18 @@ test('文档切到白板不露原文：书摘卡头《书》· 章、PDF 页缩�
     // [[冰岛自驾]]：白板卡（颜色方块、名字、几张卡片）
     const boardCard = col(page, '住哪').locator('.db-card[data-face="board"]')
     await expect(boardCard).toContainText('冰岛自驾')
-    await expect(boardCard).toContainText('白板 · 2张卡片 · 双击打开')
+    await expect(boardCard).toContainText('白板 · 2 张卡片 · 双击打开')
     expect(await boardCard.locator('.sq').evaluate((e) => getComputedStyle(e).backgroundColor)).toBe('rgb(74, 127, 167)')
     // 数据库（2026-11-21 方向 A4 小样）：卡头「住宿 · 表格 … 8条」，不画表头的小表露 4 条（名字、状态小色块），虚线下「还有4条 … 展开」；
     // 展开：原地长成整张表（文档里那张数据库表），Esc 收起
     const base = col(page, '住哪').locator('.db-card[data-face="base"]')
     await expect(base.locator('.kh')).toContainText('住宿 · 表格')
-    await expect(base.locator('.kh .r')).toHaveText('8条')
+    await expect(base.locator('.kh .r')).toHaveText('8 条')
     await expect(base.locator('thead')).toHaveCount(0)
     await expect(base.locator('tbody tr')).toHaveCount(4)
     await expect(base.locator('tbody tr').first()).toContainText('雷克雅未克订了')
     await expect(base.locator('.db-tag').first()).toHaveText('订了')
-    await expect(base.locator('.dbfoot')).toContainText('还有4条')
+    await expect(base.locator('.dbfoot')).toContainText('还有 4 条')
     await base.getByTestId('db-expand').click()
     const big = docBoard(page).locator('.dbx')
     await expect(big.locator('tbody tr')).toHaveCount(8)
@@ -332,7 +332,7 @@ test('文档切到白板不露原文：书摘卡头《书》· 章、PDF 页缩�
     for (const raw of ['$$', '\\frac', '![[', '](../../', '<details', '[[Lecture05']) await expect(docBoard(page).locator('.db-cols')).not.toContainText(raw, { useInnerText: true })
     // PDF 那一页：卡头「Lecture05 · 第3页」，缩略图画出来了
     const pdf = col(page, '这一讲讲什么').locator('.db-card[data-face="pdf"]')
-    await expect(pdf.locator('.kh')).toHaveText('Lecture05 · 第3页')
+    await expect(pdf.locator('.kh')).toHaveText('Lecture05 · 第 3 页')
     await expect.poll(() => pdf.locator('.db-slide img').evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth), { timeout: 15_000 }).toBeGreaterThan(200)
     // 公式：KaTeX 排好的两条
     const math = col(page, '用代码验证').locator('.db-card[data-face="math"]')
@@ -343,13 +343,13 @@ test('文档切到白板不露原文：书摘卡头《书》· 章、PDF 页缩�
     await expect(docBoard(page).locator('.db-col[data-ask="1"] h3 .truncate')).toHaveText(['第3页 · 计算栈为什么分成九层', '第5页 · 矩阵乘法在 GPU 上为什么快', '第12页 · 搬一次数据比算一次还费电？'])
     const asks = docBoard(page).locator('.db-col[data-ask="1"] .db-card[data-face="ask"]')
     await expect(asks).toHaveCount(3)
-    await expect(asks.nth(0).locator('.kh')).toContainText('第3页')
+    await expect(asks.nth(0).locator('.kh')).toContainText('第 3 页')
     await expect(asks.nth(0).locator('.tt')).toHaveText('计算栈为什么分成九层')
-    await expect(asks.nth(0).locator('.foot')).toHaveText('完整对话 · 2轮 · 没讲通1版')
+    await expect(asks.nth(0).locator('.foot')).toHaveText('完整对话 · 2 轮 · 没讲通 1 版')
     await expect.poll(() => asks.nth(0).locator('.thumb img').evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth)).toBe(320)
     await expect.poll(() => asks.nth(2).locator('.thumb img').evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth), { timeout: 15_000 }).toBeGreaterThan(100)
     // 代码卡头：语言 … 14行；HTML 链接卡；嵌入的笔记
-    await expect(col(page, '用代码验证').locator('.db-card[data-face="code"] .kh')).toContainText('python14行')
+    await expect(col(page, '用代码验证').locator('.db-card[data-face="code"] .kh')).toContainText('python14 行')
     // 配对笔记（「Lecture05 笔记.md」）所有列完整显示、一行往右排：问过 AI 一处一列以后这一节是第 7 列，也不收成列头
     await expect(col(page, '我还没懂的')).not.toHaveClass(/\bfold\b/)
     const html = col(page, '我还没懂的').locator('.db-card[data-face="link"]')
@@ -362,7 +362,7 @@ test('文档切到白板不露原文：书摘卡头《书》· 章、PDF 页缩�
     const full = page.getByRole('dialog', { name: '全文' })
     await expect(full.locator('.db-full-hd')).toContainText('问过 AI· 在文档「第 3 页 · 计算栈为什么分成九层」里')
     await expect(full).toContainText('指令集 = 软件看得到的约定')
-    await full.getByRole('button', { name: '关掉' }).click()
+    await full.getByRole('button', { name: '关闭' }).click()
     // 折叠块点开（只在白板上展开）
     await col(page, '我还没懂的').locator('.det').click()
     await expect(col(page, '我还没懂的').locator('.det-b')).toContainText('推到拐点')
@@ -401,10 +401,10 @@ test('文档切成的白板：工具板七样、顶上那条说明、右边一�
     await expect(pal).toHaveText(['卡片', '待办', '列', '数据库', '子白板', '装饰', '拍导图', '费曼学习'])
     // 顶上居中：第一次打开说一次「按「##」摆成列 · 挪动了才写进文件」，右边 ×；没东西可摆时没有「摆回原样」（task-wn3x5）
     const hint = docBoard(page).locator('.db-hint')
-    await expect(hint).toHaveText('按「##」摆成列 · 挪动了才写进文件')
+    await expect(hint).toHaveText('按「##」摆成列 · 移动后才写入文件')
     await expect(hint.getByRole('button', { name: '摆回原样' })).toHaveCount(0)
     await expect(hint.getByRole('button', { name: '收起这条说明' })).toBeVisible()
-    await expect(hint.locator('b')).toHaveText('挪动了才写进文件')
+    await expect(hint.locator('b')).toHaveText('移动后才写入文件')
     const hb = (await hint.boundingBox())!
     // 进场动画（落下 6px 淡入，带着 transform）还在走时量出来是 32.0000076 这种浮点尾数：差在百分之一像素以内就是 32
     expect(hb.height).toBeCloseTo(32, 2)
@@ -440,7 +440,7 @@ test('文档切成的白板：工具板七样、顶上那条说明、右边一�
     await waitSaved(page)
     expect(file()).toMatch(/\n<!-- card id=d1 x=\d+ y=\d+ -->\n记得带转换插头\n$/)
     expect(file().replace(/\n<!-- card id=d1 x=\d+ y=\d+ -->\n记得带转换插头\n$/, '')).toBe(TRAVEL_NOTE.replace(/\n$/, '') + '\n')
-    await expect(hint).toContainText('1张卡离开了自己那一节 · 文件里多了1行位置')
+    await expect(hint).toContainText('1 张卡已离开所属节 · 文件中新增 1 行位置')
     await expect(docBoard(page).locator('.db-card.placed .from')).toHaveCount(0)
     // 空着收起：什么都不写
     await pal.filter({ hasText: '卡片' }).click()
@@ -532,7 +532,7 @@ test('文档切成的白板：工具板「子白板」建一块白板、在新�
     await page.locator('.tab', { hasText: '复习' }).first().click()
     const card = docBoard(page).locator('.db-col .db-card[data-face="board"]')
     await expect(card).toContainText('未命名白板')
-    await expect(card).toContainText('白板 · 0张卡片 · 双击打开')
+    await expect(card).toContainText('白板 · 0 张卡片 · 双击打开')
     await waitSaved(page)
     expect(file()).toMatch(/\n\n\[\[未命名白板\]\]\n/)
     expect(file()).not.toContain('<!-- card')
@@ -545,8 +545,8 @@ test('文档切成的白板：工具板「子白板」建一块白板、在新�
     await page.mouse.move(b.x + 80, b.y + 20, { steps: 4 })
     await page.mouse.move(col3.x + 80, col3.y + col3.height - 8, { steps: 10 })
     await page.mouse.up()
-    const sheet = page.getByRole('dialog', { name: /拍一张导图|核对认出来的/ })
-    await expect(sheet).toHaveAccessibleName('拍一张导图')
+    const sheet = page.getByRole('dialog', { name: /拍照导图|核对认出来的/ })
+    await expect(sheet).toHaveAccessibleName('拍照导图')
     const b64 = readFileSync(join(__dirname, 'fixtures/handwritten-map.jpg')).toString('base64')
     await sheet.evaluate((el, b64) => {
       const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
@@ -562,7 +562,7 @@ test('文档切成的白板：工具板「子白板」建一块白板、在新�
     await expect.poll(() => readdirSync(dir).filter((f) => f.startsWith('导图 '))).toHaveLength(1)
     const title = readdirSync(dir).find((f) => f.startsWith('导图 '))!.replace(/\.md$/, '')
     await expect.poll(file, { timeout: 10_000 }).toContain(`线性映射的定义。\n\n[[${title}]]\n\n## 第四讲`)
-    await expect(col(page, '第三讲').locator('.mm-card-row')).toContainText(`${title}导图 · 15个主题`)
+    await expect(col(page, '第三讲').locator('.mm-card-row')).toContainText(`${title}导图 · 15 个主题`)
   } finally {
     await run.close()
   }

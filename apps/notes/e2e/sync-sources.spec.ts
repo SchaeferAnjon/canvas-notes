@@ -54,7 +54,7 @@ function grepDir(dir: string, needle: string): string[] {
 /** 填 Key 连上，交回对话框 */
 async function connect(page: Page, key = GN_KEY) {
   const g = group(page, '同步来源')
-  await g.getByRole('button', { name: '接一个…' }).click()
+  await g.getByRole('button', { name: '添加来源…' }).click()
   await dlg(page).getByRole('menuitem', { name: /Get笔记/ }).click()
   await expect(dlg(page).getByRole('heading', { name: 'Get笔记' })).toBeVisible()
   await dlg(page).getByLabel('API Key', { exact: true }).fill(key)
@@ -73,9 +73,9 @@ test('没接任何来源：同步来源一组只有「接一个…」；Key 错�
     await expect(g).toContainText('从别的服务拉进库')
     await expect(g).not.toContainText('Get笔记')
     // 小菜单：库里已经有 Get笔记 拉进来的，排第一个、写库里有几篇；还没做的几家点不了
-    await g.getByRole('button', { name: '接一个…' }).click()
+    await g.getByRole('button', { name: '添加来源…' }).click()
     const items = dlg(page).getByRole('menuitem')
-    await expect(items.first()).toContainText('库里有11篇来自Get笔记，接上就能接着拉')
+    await expect(items.first()).toContainText('库里有 11 篇来自Get笔记，接上就能接着拉')
     await expect(dlg(page).getByRole('menuitem', { name: /Readwise/ })).toBeDisabled()
     await page.keyboard.press('Escape')
     await expect(dlg(page).getByRole('menu')).toHaveCount(0)
@@ -83,31 +83,31 @@ test('没接任何来源：同步来源一组只有「接一个…」；Key 错�
     // Key 错了
     await connect(page, 'gk_live_wrongkey0001')
     const alert = dlg(page).getByRole('alert')
-    await expect(alert).toContainText('Get笔记不认这个Key：看看API Key和Client ID有没有抄全、是不是同一个应用的')
+    await expect(alert).toContainText('Get笔记无法识别此 Key：检查 API Key 和 Client ID 是否完整、是否属于同一应用')
     await expect(alert).not.toContainText('10004')
-    await expect(alert.getByRole('button', { name: '去开放平台 ›' })).toBeVisible()
+    await expect(alert.getByRole('button', { name: '开放平台 ›' })).toBeVisible()
     expect(await page.evaluate(() => window.cn.sources.list())).toMatchObject({ sources: [] })
     expect(existsSync(join(run.vault, '.canvas-notes/同步来源/getnote.json'))).toBe(false)
 
     // Key 对了：对话框分新旧，默认只勾新的（空录音不算）
     await dlg(page).getByLabel('API Key', { exact: true }).fill(GN_KEY)
     await dlg(page).getByRole('button', { name: '连上' }).click()
-    const first = page.getByRole('dialog', { name: '连上了：Get笔记里有17篇' })
+    const first = page.getByRole('dialog', { name: '已连接：Get笔记中有 17 篇' })
     await expect(first).toBeVisible()
-    await expect(first).toContainText('库里已经有10篇（认出getnote_id），还差7篇：')
-    await expect(first).toContainText('5篇比库里最新那篇（9月7日）还新')
-    await expect(first).toContainText('1篇链接、1篇课堂录音、1篇录音、1篇图片、1篇文字；其中1篇是空录音，照「跳过空录音」不拉')
-    await expect(first.getByRole('button', { name: '拉4篇' })).toBeVisible()
+    await expect(first).toContainText('库里已经有 10 篇（认出 getnote_id），还差 7 篇：')
+    await expect(first).toContainText('5 篇比库里最新那篇（9月7日）还新')
+    await expect(first).toContainText('1 篇链接、1 篇课堂录音、1 篇录音、1 篇图片、1 篇文字；其中 1 篇是空录音，照「跳过空录音」不拉')
+    await expect(first.getByRole('button', { name: '拉 4 篇' })).toBeVisible()
     // 更早的能展开一篇篇勾，按钮上的篇数跟着变
     await first.getByRole('button', { name: '展开勾几篇' }).click()
     await first.getByRole('checkbox', { name: /更早的一篇/ }).check()
-    await expect(first.getByRole('button', { name: '拉5篇' })).toBeVisible()
+    await expect(first.getByRole('button', { name: '拉 5 篇' })).toBeVisible()
     await first.getByRole('checkbox', { name: /更早的一篇/ }).uncheck()
     await page.screenshot({ path: 'test-results/sync-sources/1-第一次连上.png' })
-    await first.getByRole('button', { name: '拉4篇' }).click()
+    await first.getByRole('button', { name: '拉 4 篇' }).click()
     await expect(first).toHaveCount(0, { timeout: 20_000 })
-    await expect(toast(page)).toContainText('Get笔记：拉了4篇进40-Clippings/Getnotes')
-    await expect(toast(page).getByRole('button', { name: '撤回' })).toBeVisible()
+    await expect(toast(page)).toContainText('Get笔记：已拉取 4 篇到40-Clippings/Getnotes')
+    await expect(toast(page).getByRole('button', { name: '撤销' })).toBeVisible()
 
     // 盘上：四篇、四张图（一张在链接原文里），照用户库的写法，一次提交，Key 不落盘
     const kindle = read(run, `${FOLDER}/旧 Kindle 越狱：装上读书插件.md`)
@@ -126,10 +126,10 @@ test('没接任何来源：同步来源一组只有「接一个…」；Key 错�
     // 子页：Key 只显示最后 4 位、文件夹自己认出来、拉取记录一行能看是哪几篇
     await expect(dlg(page).locator('.src-keyshow').first()).toHaveText('••••0001')
     await expect(dlg(page).locator('[data-row="sourceFolder"] .src-keyshow')).toHaveText(FOLDER)
-    await expect(dlg(page).locator('[data-row="sourceDedupe"]')).toContainText('已认出16篇')
+    await expect(dlg(page).locator('[data-row="sourceDedupe"]')).toContainText('已认出 16 篇')
     const row = dlg(page).locator('[data-row^="sourceRun-"]').first()
     await expect(row).toContainText('拉了4篇 · 下了4张图 · 跳过1篇空录音')
-    await row.getByRole('button', { name: '看是哪几篇 ›' }).click()
+    await row.getByRole('button', { name: '查看笔记 ›' }).click()
     await expect(row.locator('.src-files li')).toHaveCount(4)
     await page.screenshot({ path: 'test-results/sync-sources/2-子页.png' })
     await dlg(page).locator('.set-body').evaluate((e) => (e.scrollTop = e.scrollHeight))
@@ -139,7 +139,7 @@ test('没接任何来源：同步来源一组只有「接一个…」；Key 错�
     await dlg(page).getByRole('button', { name: '回到库' }).click()
     const line = group(page, '同步来源').locator('[data-source="getnote"]')
     await expect(line).toContainText('拉了4篇')
-    await expect(line).toContainText('开软件时和每2小时 · 40-Clippings/Getnotes')
+    await expect(line).toContainText('打开应用时和每 2 小时 · 40-Clippings/Getnotes')
     await expect(group(page, '同步来源')).toContainText('再接一个')
     await page.screenshot({ path: 'test-results/sync-sources/4-库页.png' })
   } finally {
@@ -147,14 +147,14 @@ test('没接任何来源：同步来源一组只有「接一个…」；Key 错�
   }
 })
 
-test('定时拉（和自动化共用的钟）：到点拉新的，底栏一句带「看一眼」「撤回」；设置 › 自动化里多一行；同一天第二次不全量', async () => {
+test('定时拉（和自动化共用的钟）：到点拉新的，底栏一句带「看一眼」「撤销」；设置 › 自动化里多一行；同一天第二次不全量', async () => {
   const run = await launch(VAULT_HAS, env())
   const { page, app } = run
   try {
     await openVaultPage(page)
     await connect(page)
-    await page.getByRole('dialog', { name: /连上了/ }).getByRole('button', { name: '拉4篇' }).click()
-    await expect(toast(page)).toContainText('拉了4篇')
+    await page.getByRole('dialog', { name: /^已连接：/ }).getByRole('button', { name: '拉 4 篇' }).click()
+    await expect(toast(page)).toContainText('已拉取 4 篇')
     await page.keyboard.press('Escape')
     await expect(dlg(page)).toHaveCount(0)
 
@@ -178,7 +178,7 @@ test('定时拉（和自动化共用的钟）：到点拉新的，底栏一句�
     expect(fake.requests.filter((r) => r.includes('/list')).length).toBe(1)
     const bar = page.getByTestId('toast').filter({ hasText: 'Get笔记：拉了1篇' })
     await expect(bar).toBeVisible()
-    await expect(bar.getByRole('button', { name: '看一眼' })).toBeVisible()
+    await expect(bar.getByRole('button', { name: '查看' })).toBeVisible()
     await page.screenshot({ path: 'test-results/sync-sources/5-定时拉底栏.png' })
     await expect.poll(() => commits(run)[0]).toBe('同步来源 Get笔记：拉了1篇')
 
@@ -187,8 +187,8 @@ test('定时拉（和自动化共用的钟）：到点拉新的，底栏一句�
     await nav(page).getByRole('button', { name: '自动化', exact: true }).click()
     const auto = dlg(page).locator('[data-row="autoSource-getnote"]')
     await expect(auto).toContainText('同步来源 · Get笔记')
-    await expect(auto).toContainText('开软件时和每2小时 · 40-Clippings/Getnotes')
-    await expect(auto).toContainText('跑过2次')
+    await expect(auto).toContainText('打开应用时和每 2 小时 · 40-Clippings/Getnotes')
+    await expect(auto).toContainText('已运行 2 次')
     await page.screenshot({ path: 'test-results/sync-sources/6-自动化页.png' })
     // 关掉：库页那一行跟着关
     await auto.getByRole('switch').click()
@@ -200,15 +200,15 @@ test('定时拉（和自动化共用的钟）：到点拉新的，底栏一句�
   }
 })
 
-test('开软件时拉一次；那边改了：没动过的换新、动过的只标；那边删了只标；拉取记录里撤回；断开', async () => {
+test('开软件时拉一次；那边改了：没动过的换新、动过的只标；那边删了只标；拉取记录里撤销；断开', async () => {
   // 先接上拉一次（第一个实例），再用同一个库、带着 Key 重开（测试实例的钥匙串只在内存里）
   const run1 = await launch(VAULT_HAS, env())
   let vault = ''
   try {
     await openVaultPage(run1.page)
     await connect(run1.page)
-    await run1.page.getByRole('dialog', { name: /连上了/ }).getByRole('button', { name: '拉4篇' }).click()
-    await expect(toast(run1.page)).toContainText('拉了4篇')
+    await run1.page.getByRole('dialog', { name: /^已连接：/ }).getByRole('button', { name: '拉 4 篇' }).click()
+    await expect(toast(run1.page)).toContainText('已拉取 4 篇')
     vault = run1.vault
   } finally {
     await run1.close({ keep: true })
@@ -246,20 +246,20 @@ test('开软件时拉一次；那边改了：没动过的换新、动过的只�
     expect(k).toContain('getnote_newer: 2026-11-24 08:00:00')
     // 「删了」的标记在「有新版」之后另写一下（runner.ts 一篇一篇写），也要等它写上
     await expect.poll(() => read(run, `${FOLDER}/AI-Tech/早就有的 1.md`)).toMatch(/getnote_deleted: \d{4}-\d{2}-\d{2}/)
-    await expect.poll(() => commits(run)[0]).toMatch(/^同步来源 Get笔记：拉了1篇；1篇Get笔记那边改了，换成新的；1篇标了「Get笔记里有新版」；1篇标了「Get笔记里删了」/)
+    await expect.poll(() => commits(run)[0]).toMatch(/^同步来源 Get笔记：拉了1篇；1篇Get笔记那边改了，换成新的；1篇已标注「Get笔记里有新版」；1篇已标注「Get笔记里删了」/)
 
     // 拉取记录里撤回刚才那一次：新拉的那篇没了，换新的那篇换回去，之后也不拉回来
     await openVaultPage(page)
     await group(page, '同步来源').locator('[data-source="getnote"]').click()
     const row = dlg(page).locator('[data-row^="sourceRun-"]').first()
     await expect(row).toContainText('拉了1篇')
-    await row.getByRole('button', { name: '撤回' }).click()
-    await expect(toast(page)).toContainText('撤回了')
+    await row.getByRole('button', { name: '撤销' }).click()
+    await expect(toast(page)).toContainText('已撤销')
     expect(existsSync(join(vault, `${FOLDER}/开软件时拉到的.md`))).toBe(false)
     expect(read(run, `${FOLDER}/对人骨的疑问.md`)).not.toContain('那边重写了总结')
-    await expect(row).toContainText('撤回了')
+    await expect(row).toContainText('已撤销')
     expect(status(run)).toBe('')
-    await dlg(page).getByRole('button', { name: '现在拉一次' }).last().click()
+    await dlg(page).getByRole('button', { name: '立即拉取' }).last().click()
     await expect(toast(page)).toContainText('Get笔记：没有新的')
     expect(existsSync(join(vault, `${FOLDER}/开软件时拉到的.md`))).toBe(false)
 

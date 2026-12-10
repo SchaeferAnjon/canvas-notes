@@ -42,7 +42,7 @@ async function pickView(page: Page, name: string) {
   await page.getByRole('menu', { name: '视图' }).getByRole('group', { name: '视图' }).getByRole('menuitemradio', { name, exact: true }).click()
 }
 
-test('四块接上：标签条切到看板 / 日历 / 画廊，点一条在右栏开（↑ ↓ 照这个视图的顺序）；表格关联小块在右栏开；右栏「练习」点开关联选择，勾一下两篇各一行、撤回', async () => {
+test('四块接上：标签条切到看板 / 日历 / 画廊，点一条在右栏开（↑ ↓ 照这个视图的顺序）；表格关联小块在右栏开；右栏「练习」点开关联选择，勾一下两篇各一行、撤销', async () => {
   const run = await launch(FILES, {}, skin)
   const { page, vault, app } = run
   const read = (p: string) => readFileSync(join(vault, p), 'utf8')
@@ -52,8 +52,8 @@ test('四块接上：标签条切到看板 / 日历 / 画廊，点一条在右�
     await expect(db(page).locator('.base-count')).toHaveText('8 条')
 
     // 视图标签条「+」：四种看法下面最后一行「AI 生成一列」，点了右栏开「AI 生成一列」那一页；只开不写
-    await db(page).getByRole('button', { name: '加一个视图' }).click()
-    const addMenu = page.getByRole('menu', { name: '加一个视图' })
+    await db(page).getByRole('button', { name: '添加视图' }).click()
+    const addMenu = page.getByRole('menu', { name: '添加视图' })
     await expect(addMenu.getByRole('menuitem')).toHaveText(['表格', '看板', '日历', '画廊', /^AI 生成一列/])
     await shot(page, '0-加视图菜单')
     await addMenu.getByRole('menuitem', { name: /AI 生成一列/ }).click()
@@ -124,7 +124,7 @@ test('四块接上：标签条切到看板 / 日历 / 画廊，点一条在右�
     for (const w of ws) await expect.poll(() => read(w.path)).toBe(w.after)
     await expect(peek(page).locator('.rec-row[data-col="练习"] .rec-rel')).toHaveText(['练习 3.1', '练习 3.2', '练习 4.1'])
     await page.keyboard.press('Escape')
-    await page.getByTestId('toast').getByRole('button', { name: '撤回' }).click()
+    await page.getByTestId('toast').getByRole('button', { name: '撤销' }).click()
     for (const w of ws) await expect.poll(() => read(w.path)).toBe(w.before)
     expect(read(DOC)).toBe(ECP_DOC)
   } finally {

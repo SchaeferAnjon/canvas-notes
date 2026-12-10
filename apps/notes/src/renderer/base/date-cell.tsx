@@ -58,7 +58,7 @@ export function DatePop(props: { at: PopAnchor; label: string; value: string; on
         className="base-date-in"
         autoFocus
         aria-label={props.label}
-        placeholder={tNow('打一个日子，比如 4/20、明天')}
+        placeholder={tNow('输入日期，例如 4/20、明天')}
         value={q}
         onFocus={(e) => e.currentTarget.select()}
         onChange={(e) => {
@@ -74,7 +74,7 @@ export function DatePop(props: { at: PopAnchor; label: string; value: string; on
         }}
       />
       <div className={'base-date-hint' + (day === null ? ' bad' : '')} aria-live="polite">
-        {day === null ? tNow('认不出这个日子') : day ? dayText(day) : tNow('空着')}
+        {day === null ? tNow('无法识别此日期') : day ? dayText(day) : tNow('空着')}
       </div>
       <MiniMonth lang={lang === 'en' ? 'en' : 'zh'} month={month} today={today} marks={new Set()} week={false} onMonth={setMonth} onPick={pick} sel={shown} focus={null} />
       <div className="base-date-foot">

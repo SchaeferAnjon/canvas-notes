@@ -395,8 +395,8 @@ export class AutoEngine {
           if (!ran.has(`${p.where}|${rule.name}|${key}`)) {
             const missed = late(slot)
             const policy = rule.missed ?? this.d.prefs().missed
-            if (missed && policy === 'skip') await this.skip(p.where, rule.name, `${whenLabel(w)}那次 Mac 关着，跳过了`, key)
-            else this.enqueue({ where: p.where, place: p, rule, name: rule.name, path: null, why: missed ? `${whenLabel(w)}那次 Mac 关着，打开后补跑` : whenLabel(w), by: missed ? 'missed' : 'auto', slot: key })
+            if (missed && policy === 'skip') await this.skip(p.where, rule.name, `${whenLabel(w)}那次 Mac 未开机，已跳过`, key)
+            else this.enqueue({ where: p.where, place: p, rule, name: rule.name, path: null, why: missed ? `${whenLabel(w)}那次 Mac 关机，打开后补运行` : whenLabel(w), by: missed ? 'missed' : 'auto', slot: key })
           }
         }
         // 到了某一列的日子：每一条各算各的
@@ -412,10 +412,10 @@ export class AutoEngine {
             if (rule.if && !recordHolds(ctx, rec, rule.if)) continue
             const missed = late(at)
             if (missed && (rule.missed ?? this.d.prefs().missed) === 'skip') {
-              await this.skip(p.where, rule.name, `「${rec.name}」${whenLabel(x)}那次 Mac 关着，跳过了`, key)
+              await this.skip(p.where, rule.name, `「${rec.name}」${whenLabel(x)}那次 Mac 未开机，已跳过`, key)
               continue
             }
-            this.enqueue({ where: p.where, place: p, rule, name: rule.name, path: rec.path, why: `「${rec.name}」${whenLabel(x)}${missed ? '（Mac 关着错过了，打开后补跑）' : ''}`, by: missed ? 'missed' : 'auto', slot: key })
+            this.enqueue({ where: p.where, place: p, rule, name: rule.name, path: rec.path, why: `「${rec.name}」${whenLabel(x)}${missed ? '（Mac 关机时错过，打开后补运行）' : ''}`, by: missed ? 'missed' : 'auto', slot: key })
           }
         }
       }
@@ -541,7 +541,7 @@ export class AutoEngine {
     const logPath = await this.appendLog(entry)
     if (files.size) {
       try {
-        entry.commit = await git.commitPaths(v.root, [...files.keys(), logPath], `自动化「${c.name}」：${did.join('；') || error || '跑了一次'}`)
+        entry.commit = await git.commitPaths(v.root, [...files.keys(), logPath], `自动化「${c.name}」：${did.join('；') || error || '已运行一次'}`)
       } catch (e) {
         if (!(e instanceof git.GitError)) throw e
       }
@@ -582,7 +582,7 @@ export class AutoEngine {
       }
       return
     }
-    if (cur === null) throw new Error(`《${nameOf(p.doc)}》不在了`)
+    if (cur === null) throw new Error(`《${nameOf(p.doc)}》不存在`)
     const b = baseBlocks(cur)[p.block]
     if (!b) throw new Error(`《${nameOf(p.doc)}》里找不到这个数据库`)
     const next = replaceBaseBlock(cur, p.block, edit(b.src))
@@ -661,7 +661,7 @@ export class AutoEngine {
       case 'command': {
         if (st.command.replace(/^\//, '') === '写这周的周记') return this.weekStep(o)
         this.d.emit('auto:command', { run: o.run, command: st.command, path: o.created ?? c.path })
-        return { did: `交给界面跑 ${st.command}` }
+        return { did: `交给界面运行 ${st.command}` }
       }
       case 'newNote': {
         const folder = fill(st.folder).replace(/\/+$/, '')
@@ -679,7 +679,7 @@ export class AutoEngine {
         return { did: `新建了《${nameOf(target)}》${tpl !== null ? `（照「${nameOf(st.template!)}」）` : ''}`, created: target, open: target }
       }
       case 'tidyInbox': {
-        if (!this.d.tidyInbox) throw new Error('整理收件箱要开着画布笔记才能跑')
+        if (!this.d.tidyInbox) throw new Error('整理收件箱需要画布笔记处于打开状态才能运行')
         const r = await this.d.tidyInbox(o.signal)
         for (const f of r.files) o.files.set(f, o.files.get(f) ?? { before: '', after: '' })
         return { did: r.did }
@@ -720,7 +720,7 @@ export class AutoEngine {
       const name = fillTemplate(st.name ?? `{{年}}-{{月}} ${c.name}`, o.vars).replace(/[\\/:]/g, ' ').trim()
       const folder = fillTemplate(st.folder ?? (p ? dirOf(p.doc) : '收件箱'), o.vars).replace(/\/+$/, '')
       const table = rows.map((r) => `- ${r.name}：${Object.entries(fieldValues(r.text)).map(([k, x]) => `${k} ${x}`).join('，')}`).join('\n') // 不翻：给 AI 的话
-      const prompt = `命令：自动化写摘要\n要求：${st.prompt || '把下面这几条写成一段摘要：总数、最多的几类、值得注意的'}\n数据库：${p ? nameOf(p.doc) : '库里'}（${rows.length} 条）\n\n${table || '（没有合条件的）'}` // 不翻：给 AI 的话
+      const prompt = `命令：自动化写摘要\n要求：${st.prompt || '把下面这几条写成一段摘要：总数、最多的几类、值得注意的'}\n数据库：${p ? nameOf(p.doc) : '库里'}（${rows.length} 条）\n\n${table || '（没有合条件的）'}` // 不翻：给 AI 的话（ui-text-keep）
       const { text, by } = await this.d.ask('你替用户读数据库里的几条记录写一段摘要。用中文，平实、具体，数要和给的对得上，不编。只回摘要正文（Markdown，不要标题）。', prompt, o.signal, st.use) // 不翻：给 AI 的话
       if (o.signal.aborted) throw new Error('停下了')
       if (!text.trim()) throw new Error('AI 这次没写出来')
@@ -760,17 +760,17 @@ export class AutoEngine {
     const value = Array.isArray(res.value) ? res.value.join('、') : res.value
     return st.ai === 'note'
       ? { did: `AI 新建了《${nameOf(res.writes.find((w) => w.before === '')?.path ?? res.writes[res.writes.length - 1]!.path)}》，关联到「${col}」`, created: res.writes.find((w) => w.before === '')?.path }
-      : { did: `AI 写了「${col}」：${value}（《${nameOf(path)}》）` }
+      : { did: `AI 已填写「${col}」：${value}（《${nameOf(path)}》）` }
   }
 
   /** 写这周的周记：AI 读这周改过的笔记、做完的待办，写进那篇周记的「AI 本周摘要」块（已经有了只补新的事） */
   private async weekStep(o: Parameters<AutoEngine['step']>[1]): Promise<{ did?: string }> {
     const { v, put, read } = o
-    if (!this.d.weekFacts) throw new Error('写这周的周记要开着画布笔记才能跑')
+    if (!this.d.weekFacts) throw new Error('写本周周记需要画布笔记处于打开状态才能运行')
     const path = o.created
     if (!path) throw new Error('「/写这周的周记」要跟在「新建一篇」后面')
     const cur = await read(path)
-    if (cur === null) throw new Error(`《${nameOf(path)}》不在了`)
+    if (cur === null) throw new Error(`《${nameOf(path)}》不存在`)
     const w = await this.d.weekFacts(v, o.now)
     const done = await this.doneTodos(w.from, w.to)
     const [y, m, d] = w.from.split('-').map(Number)
@@ -853,7 +853,7 @@ export class AutoEngine {
   record(e: Omit<AutoLogEntry, 'id' | 't' | 'commit' | 'undoable'>, message: string): Promise<AutoLogEntry> {
     const run = async () => {
       const v = this.d.vault()
-      if (!v) throw new Error('还没有打开库')
+      if (!v) throw new Error('未打开库')
       const now = this.d.now()
       const entry: AutoLogEntry = { id: logId(now, Math.random), t: stampText(now), ...e, commit: null, undoable: e.files.length > 0 }
       const logPath = await this.appendLog(entry)
@@ -875,16 +875,16 @@ export class AutoEngine {
 
   async undo(id: string): Promise<{ ok: true; hash: string | null } | { ok: false; error: string }> {
     const v = this.d.vault()
-    if (!v) return { ok: false, error: '还没有打开库' }
+    if (!v) return { ok: false, error: '未打开库' }
     // 排着、正在跑的先跑完（那一次的提交可能还没做完）
     await this.queue
     const log = await this.readLog()
     const e = log.find((x) => x.id === id && !x.undo)
     if (!e) return { ok: false, error: '找不到这一次' }
-    if (undoneIds(log).has(id)) return { ok: false, error: '这一次已经撤回了' }
+    if (undoneIds(log).has(id)) return { ok: false, error: '此次运行已撤销' }
     if (!e.undoable) return { ok: false, error: '这一次只发了通知，收不回' }
     const commit = await this.commitOf(e)
-    if (!commit) return { ok: false, error: '这一次没提交上，撤回不了' }
+    if (!commit) return { ok: false, error: '此次运行未提交，无法撤销' }
     const show = (rev: string, f: string) => git.git(v.root, ['show', `${rev}:${f}`]).then((t) => t, () => '')
     const plan: { path: string; before: string; after: string }[] = []
     /** 图（同步来源下进附件的）：那次新建的删掉，那次换过的从那次之前取回来；只认 md 是字，别的按字节比 */
@@ -896,14 +896,14 @@ export class AutoEngine {
         const was = await git.git(v.root, ['cat-file', '-e', `${commit}^:${f}`]).then(() => true, () => false)
         const blob = await git.git(v.root, ['rev-parse', `${commit}:${f}`]).then((x) => x.trim(), () => '')
         const cur = existsSync(v.abs(f)) ? (await git.git(v.root, ['hash-object', '--', f])).trim() : ''
-        if (blob && cur !== blob) return { ok: false, error: `「${f.split('/').pop()}」后来又改过，撤回不了` }
+        if (blob && cur !== blob) return { ok: false, error: `「${f.split('/').pop()}」之后又被修改，无法撤销` }
         bins.push({ path: f, existed: was })
         continue
       }
       const after = await show(commit, f)
       const before = await show(`${commit}^`, f)
       const cur = existsSync(v.abs(f)) ? (await v.read(f)).text : ''
-      if (cur !== after.replace(/\r\n/g, '\n').replace(/^﻿/, '')) return { ok: false, error: `《${nameOf(f)}》后来又改过，撤回不了` }
+      if (cur !== after.replace(/\r\n/g, '\n').replace(/^﻿/, '')) return { ok: false, error: `《${nameOf(f)}》之后又被修改，无法撤销` }
       plan.push({ path: f, before, after: cur })
     }
     for (const b of bins) {
@@ -915,17 +915,17 @@ export class AutoEngine {
         await rm(v.abs(w.path), { force: true })
       } else {
         const r = await v.write(w.path, w.before, w.after)
-        if (!r.ok) return { ok: false, error: `《${nameOf(w.path)}》刚被别处改过，撤回不了` }
+        if (!r.ok) return { ok: false, error: `《${nameOf(w.path)}》刚在别处被修改，无法撤销` }
       }
       this.own.set(w.path, w.before)
       for (const [folder, m] of this.snap) if (folder === '' || w.path.startsWith(folder + '/')) (w.before === '' ? m.delete(w.path) : m.set(w.path, JSON.stringify(fieldValues(w.before))), this.snapText.set(w.path, w.before))
       this.d.tell(w.path, w.before)
     }
     const now = this.d.now()
-    const logPath = await this.appendLog({ id: logId(now, Math.random), t: stampText(now), rule: e.rule, where: e.where, by: 'run', why: `撤回了 ${e.t.slice(5, 16).replace('T', ' ')} 那一次`, did: [`撤回：${e.did.join('；')}`], files: e.files, commit: null, ok: true, undoable: false, undo: id })
+    const logPath = await this.appendLog({ id: logId(now, Math.random), t: stampText(now), rule: e.rule, where: e.where, by: 'run', why: `已撤销 ${e.t.slice(5, 16).replace('T', ' ')} 那一次`, did: [`撤销：${e.did.join('；')}`], files: e.files, commit: null, ok: true, undoable: false, undo: id })
     let hash: string | null = null
     try {
-      hash = await git.commitPaths(v.root, [...e.files, logPath], `撤回自动化「${e.rule}」`)
+      hash = await git.commitPaths(v.root, [...e.files, logPath], `撤销自动化「${e.rule}」`)
     } catch (err) {
       if (!(err instanceof git.GitError)) throw err
     }
@@ -953,7 +953,7 @@ export class AutoEngine {
         rules.push({
           ref: { where: p.where, index },
           kind: p.block === -1 ? 'library' : 'base',
-          place: p.block === -1 ? '库里' : nameOf(p.doc),
+          place: p.block === -1 ? '库内' : nameOf(p.doc),
           doc: p.doc,
           rule,
           sentence: ruleSentence(rule, (col) => scope.columns.find((x) => x.name === col)?.type ?? 'text'),
@@ -990,7 +990,7 @@ export class AutoEngine {
   /** 存一条、开关、删：改那篇、一次提交 */
   async writeRule(where: AutoWhere, edit: { set?: { index: number | null; rule: AutoRule }; remove?: number }): Promise<AutoWriteResult> {
     const v = this.d.vault()
-    if (!v) return { ok: false, error: '还没有打开库' }
+    if (!v) return { ok: false, error: '未打开库' }
     // 这个数据库还没有规则：placeOf 现读那一块
     const p = await this.placeOf(where)
     if (!p) return { ok: false, error: where === LIB_WHERE ? '找不到这一处' : '找不到这个数据库' }
@@ -1019,7 +1019,7 @@ export class AutoEngine {
     }
     let hash: string | null = null
     if (files.size) {
-      const what: string = edit.remove !== undefined ? `删了「${p.rules[edit.remove]?.name ?? ''}」` : edit.set!.index === null ? `加了「${edit.set!.rule.name}」` : `改了「${edit.set!.rule.name}」` // 不翻：提交说明
+      const what: string = edit.remove !== undefined ? `删了「${p.rules[edit.remove]?.name ?? ''}」` : edit.set!.index === null ? `已添加「${edit.set!.rule.name}」` : `已修改「${edit.set!.rule.name}」` // 不翻：提交说明
       try {
         hash = await git.commitPaths(v.root, [...files.keys()], `自动化：${what}`)
       } catch (e) {
@@ -1045,7 +1045,7 @@ export class AutoEngine {
       row = ctx.recs.find((r) => !rule.if || recordHolds(ctx, r, rule.if))?.path ?? null
       if (!row && rule.do.some((s) => s.do !== 'notify' && !(s.do === 'ai' && s.ai === 'summary'))) return { error: '数据库里没有合条件的一条' }
     }
-    const why = by === 'link' ? '深链、命令行叫它跑的' : '你点了「现在跑一次」' // 不翻：写进记录
+    const why = by === 'link' ? '深链、命令行叫它跑的' : '你点了「立即运行」' // 不翻：写进记录
     return { run: this.enqueue({ where: p.where, place: p, rule, name: rule.name, path: row, why: row ? `${why}（《${nameOf(row)}》）` : why, by }) }
   }
 
@@ -1066,7 +1066,7 @@ export class AutoEngine {
     const d = p.base?.props[col]
     if (!d || d.type !== 'button') return { error: `「${col}」不是按钮列` }
     const ask = d.do.find((s): s is Extract<AutoStep, { do: 'ask' }> => s.do === 'ask')
-    if (ask && !confirmed) return { ask: ask.text || `要跑「${col}」吗？` }
+    if (ask && !confirmed) return { ask: ask.text || `要运行「${col}」吗？` }
     p = { ...p }
     const rule: AutoRule = { name: col, on: true, when: [], if: null, missed: null, do: d.do }
     return { run: this.enqueue({ where, place: p, rule, name: col, path, why: `你点了《${nameOf(path)}》的「${col}」`, by: 'button', button: true }) }
@@ -1090,7 +1090,7 @@ export class AutoEngine {
         row = rec.path
         Object.assign(vars, rowVars(rec.path, rec.text))
         fits = !rule.if || recordHolds(ctx, rec, rule.if)
-        why = `拿《${rec.name}》试：${fits ? '合条件' : '不合「如果」，到时候不会跑'}`
+        why = `拿《${rec.name}》试：${fits ? '合条件' : '不满足「如果」，到时不会运行'}`
       }
     }
     const steps = rule.do.map((st) => {
@@ -1098,7 +1098,7 @@ export class AutoEngine {
       switch (st.do) {
         case 'todo': {
           const q = st.date ? parseQuick(`x ${st.date.replace(/^当天/, '今天')}`, stampText(now).slice(0, 10)) : null
-          return `在「${(st.file ?? '待办.md').replace(/\.md$/i, '')}」加一条「${f(st.text)}」${q?.date ? `（${dueText(q.date, q.time ?? null, now.getTime(), 'zh')} 提醒）` : ''}`
+          return `在「${(st.file ?? '待办.md').replace(/\.md$/i, '')}」新建一条「${f(st.text)}」${q?.date ? `（${dueText(q.date, q.time ?? null, now.getTime(), 'zh')} 提醒）` : ''}`
         }
         case 'notify':
           return `发通知「${f(st.text)}」`
@@ -1107,7 +1107,7 @@ export class AutoEngine {
         case 'newNote':
           return `新建《${f(st.name)}》（放在「${f(st.folder)}」${st.ifExists === 'keep' || !st.ifExists ? '，已经有了就不新建' : ''}）`
         case 'ai':
-          return `${stepLabel(st)}：问 AI「${st.prompt || '写摘要'}」（试跑不问）`
+          return `${stepLabel(st)}：问 AI「${st.prompt || '写摘要'}」（试运行不问）`
         default:
           return stepLabel(st)
       }
@@ -1143,14 +1143,14 @@ const uniqueName = (taken: string[], base: string) => {
 // ---------------------------------------------------------------- 周记里的「AI 本周摘要」块
 
 /** 周记 AI 那一块的三节（设计页 w5）；「这周最想记住的」「下周想做」照模板留给用户写 */
-export const WEEK_SECTIONS = ['这周写了、剪了什么', '做完的待办', '梦游整理了什么'] // 不翻：写进文件、给 AI 的话
+export const WEEK_SECTIONS = ['这周写了、剪了什么', '做完的待办', '梦游整理了什么'] // 不翻：写进文件、给 AI 的话（ui-text-keep：周记里的小标题，改了旧周记对不上）
 
 /**
  * 问 AI 的话：头一行「命令：写这周的周记」（假 AI 认这个），笔记一行「- [[名字]]（路径）：开头」；
  * had 是那一块已经写着的（再跑一次时只写新的事）
  */
 export function weekAsk(w: WeekFacts, done: string[], dreamed: string[], had: string | null): string {
-  const books = w.books.map((b) => `- 《${b.title}》：${b.items.slice(0, 6).join('；')}`).join('\n')
+  const books = w.books.map((b) => `- 《${b.title}》：${b.items.slice(0, 6).join('；')}`).join('\n') // ui-text-keep：下面是给 AI 的话
   return `命令：写这周的周记
 这周：${w.week}（${w.from} 到 ${w.to}）
 

@@ -25,7 +25,7 @@ async function ask(page: Page) {
   const msg = chat(page).getByTestId('ai-msg').last()
   await expect(msg).toContainText('别的几篇先放着', { timeout: 15_000 })
   // 答完（「停下」没了）
-  await expect(chat(page).getByRole('button', { name: '停下' })).toHaveCount(0, { timeout: 15_000 })
+  await expect(chat(page).getByRole('button', { name: '停止' })).toHaveCount(0, { timeout: 15_000 })
   return msg
 }
 
@@ -44,7 +44,7 @@ test('按名字认：读过的「小论文计划」认成链接、卡上写是�
     const colon = msg.locator('a.cite', { hasText: '课程/小论文计划.md:42-43' })
     await expect(colon).toHaveCount(1)
     await colon.click()
-    await expect(card(page).locator('.pk-sub')).toHaveText('课程 · 第42–43行')
+    await expect(card(page).locator('.pk-sub')).toHaveText('课程 · 第 42–43 行')
     await expect(card(page).getByTestId('cite-auto')).toHaveCount(0)
     await page.keyboard.press('Escape')
     // 书名号包着、这一轮没读过的：也认（为什么写的是书名号）
@@ -54,7 +54,7 @@ test('按名字认：读过的「小论文计划」认成链接、卡上写是�
     // 点一下：预览和 AI 写的链接一样，头下面多一行小字「软件按名字认的」和「不是这篇」
     await named.click()
     await expect(card(page).locator('.pk-t')).toHaveText('小论文计划')
-    await expect(card(page).getByTestId('cite-auto')).toHaveText('软件按名字认的：AI读过这篇')
+    await expect(card(page).getByTestId('cite-auto')).toHaveText('应用按名称识别：AI 读过这篇')
     await expect(card(page).locator('.why button')).toHaveText('不是这篇')
     await expect(card(page).locator('.pk-head button')).toHaveText(['打开 ⌘点'])
     // ⌘点照样打开
@@ -80,7 +80,7 @@ test('按名字认：读过的「小论文计划」认成链接、卡上写是�
   }
 })
 
-test('设置 › AI「回答里提到的笔记名自动认成链接」关掉：光写名字的不再认，路径照认；不认的名单里加了的名字也不认', async () => {
+test('设置 › AI「将回答中的笔记名转为链接」关掉：光写名字的不再认，路径照认；不认的名单里加了的名字也不认', async () => {
   const run = await launch(files, { CN_AI_FAKE: '1' })
   const { page } = run
   try {
@@ -92,14 +92,14 @@ test('设置 › AI「回答里提到的笔记名自动认成链接」关掉：�
     await page.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: 'AI', exact: true }).click()
     const group = dialog(page).getByRole('group', { name: '回答里的链接' })
     await expect(group).toBeVisible()
-    const skip = group.getByRole('textbox', { name: '这些名字不认' })
+    const skip = group.getByRole('textbox', { name: '不识别的名称' })
     await skip.fill('第3讲 笔记')
     await skip.blur()
     await expect(msg.locator('a.cite[data-auto]', { hasText: '第3讲 笔记' })).toHaveCount(0)
     await expect(msg.locator('a.cite[data-auto]', { hasText: '小论文计划' })).toHaveCount(1)
 
     // 关掉开关：光写名字的都不认，反引号路径、路径:行号照认
-    const sw = group.getByRole('switch', { name: '回答里提到的笔记名自动认成链接' })
+    const sw = group.getByRole('switch', { name: '将回答中的笔记名转为链接' })
     await expect(sw).toHaveAttribute('aria-checked', 'true')
     await sw.click()
     await expect(sw).toHaveAttribute('aria-checked', 'false')
@@ -156,14 +156,14 @@ test('回答上划了旁支小标时点「不是这篇」、⌘Z：小标还在�
     const txt = msg.locator('.txt')
     // 选「线性的定义另见」开一条旁支，收起后那句划着虚线、后面一个小标
     await selectText(page, txt, '线性的定义', '另见')
-    const box = page.getByRole('toolbar', { name: '选中的这句' })
+    const box = page.getByRole('toolbar', { name: '选中内容' })
     await expect(box).toBeVisible()
-    await box.getByRole('button', { name: '问这句' }).click()
+    await box.getByRole('button', { name: '询问 AI' }).click()
     // 「问这句」直接开旁支，光标在旁支的输入框里，问题在那里打（r129 小条上不再常驻问题那一格）
     await page.keyboard.insertText('这是哪一篇？')
     await page.keyboard.press('Enter')
     const side = chat(page).getByRole('region', { name: '旁支' })
-    await expect(side.getByTestId('side-msg').last()).not.toContainText('在答…', { timeout: 15_000 })
+    await expect(side.getByTestId('side-msg').last()).not.toContainText('回答中…', { timeout: 15_000 })
     await page.keyboard.press('Escape')
     await expect(side).toHaveCount(0)
     await expect(txt.locator('.asked')).toHaveCount(1)

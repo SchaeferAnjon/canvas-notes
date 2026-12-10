@@ -25,13 +25,13 @@ export function TranslateItem() {
   const name = cur ? engineMeta(cur).name : engines ? t('没有能翻的') : '…'
   return (
     <>
-      <button className={'bi' + (el ? ' on' : '')} data-tip={t('翻译用哪个AI')} data-side="above" data-testid="translate-engine" aria-expanded={!!el} onClick={(e) => (setErr(null), setEl(el ? null : e.currentTarget))}>
+      <button className={'bi' + (el ? ' on' : '')} data-tip={t('翻译 AI 引擎')} data-side="above" data-testid="translate-engine" aria-expanded={!!el} onClick={(e) => (setErr(null), setEl(el ? null : e.currentTarget))}>
         {/* 画翻译现在用的那一家（和后面写的名字同一家）；没有能翻的照旧「ab」 */}
         {cur ? <EngineLogo id={cur} size={14} /> : <Codicon name="whole-word" size={14} />}
         <span>{t('译 · {name}', { name })}</span>
       </button>
       {el && (
-        <Popover anchor={el} label={t('翻译用哪个AI')} onClose={() => setEl(null)}>
+        <Popover anchor={el} label={t('翻译 AI 引擎')} onClose={() => setEl(null)}>
           <div className="mh">{t('网页和视频翻译用')}</div>
           {engines?.list.map((e) => (
             <MenuItem

@@ -50,7 +50,7 @@ test('CN-121 悬停没写评价的引文，右下角出「写评价」；点了�
     // 开出来的一段：小标签「我的评价」+ 灰字，弯钩连着引文
     const rev = pane(page).locator('.cm-line.cm-review').nth(1)
     await expect(rev.locator('.cm-review-tag')).toHaveText('我的评价')
-    await expect(rev.locator('.cm-review-ph')).toHaveText('写下你对这一段的看法…')
+    await expect(rev.locator('.cm-review-ph')).toHaveText('写下对此段的看法…')
     await shotWindow(run, 'review-2-open')
     await page.keyboard.type('这一脚踢掉的是自己的命')
     await expect(rev.locator('.cm-review-ph')).toHaveCount(0)

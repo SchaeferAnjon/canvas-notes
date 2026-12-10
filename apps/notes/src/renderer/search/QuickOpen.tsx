@@ -10,7 +10,7 @@ export function Progress(props: { p: FileEntry['progress'] }) {
   const t = useT()
   const p = props.p
   if (!p || p.asked <= 0) return null
-  if (progressDone(p)) return <Codicon name="check" size={12} className="done" aria-label={t('问完了')} />
+  if (progressDone(p)) return <Codicon name="check" size={12} className="done" aria-label={t('已问完')} />
   return (
     <span className="num">
       {p.asked}/{p.pages}
@@ -23,7 +23,8 @@ export function Progress(props: { p: FileEntry['progress'] }) {
  * 空着时列最近打开的；输入就按名字筛（字都出现就算），md、PDF、HTML、文件夹都在里面；PDF 右边是问到哪。
  */
 /** onOpenFolder 不给时不列文件夹 */
-export function QuickOpen(props: { onOpen(path: string): void; onOpenFolder?(path: string): void; onClose(): void }) {
+/** onClose(true)：esc、点框外，没选东西 */
+export function QuickOpen(props: { onOpen(path: string): void; onOpenFolder?(path: string): void; onClose(cancel?: boolean): void }) {
   const t = useT()
   const all = useVaultFiles().files
   // 文件夹只列有首页的（课程/<课>、项目/<项目>、生活、写作），点了开首页
@@ -58,14 +59,14 @@ export function QuickOpen(props: { onOpen(path: string): void; onOpenFolder?(pat
   }
 
   return (
-    <div className="pal-back" onMouseDown={props.onClose}>
-      <div className="pal" role="dialog" aria-label={t('按名字跳到')} onMouseDown={(e) => e.stopPropagation()}>
+    <div className="pal-back" onMouseDown={() => props.onClose(true)}>
+      <div className="pal" role="dialog" aria-label={t('快速打开')} onMouseDown={(e) => e.stopPropagation()}>
         <div className="pal-in">
           <Codicon name="go-to-file" size={18} />
           <input
             autoFocus
-            aria-label={t('按名字跳到文件')}
-            placeholder={t('按名字跳到…')}
+            aria-label={t('快速打开文件')}
+            placeholder={t('快速打开…')}
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => {
@@ -73,7 +74,7 @@ export function QuickOpen(props: { onOpen(path: string): void; onOpenFolder?(pat
               if (e.key === 'ArrowDown') (e.preventDefault(), setIdx((i) => Math.min(items.length - 1, i + 1)))
               else if (e.key === 'ArrowUp') (e.preventDefault(), setIdx((i) => Math.max(0, i - 1)))
               else if (e.key === 'Enter') (e.preventDefault(), pick(items[idx]))
-              else if (e.key === 'Escape') (e.preventDefault(), props.onClose())
+              else if (e.key === 'Escape') (e.preventDefault(), props.onClose(true))
             }}
           />
           <kbd>esc</kbd>
@@ -91,7 +92,7 @@ export function QuickOpen(props: { onOpen(path: string): void; onOpenFolder?(pat
               </span>
             </button>
           ))}
-          {more > 0 && <div className="pal-none more">{t('还有{n}个，多打几个字', { n: more })}</div>}
+          {more > 0 && <div className="pal-none more">{t('还有 {n} 个，多打几个字', { n: more })}</div>}
         </div>
         <div className="pal-foot">{t('↑↓ 选择 · ↵ 打开 · esc 关闭')}</div>
       </div>

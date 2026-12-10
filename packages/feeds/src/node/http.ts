@@ -193,5 +193,5 @@ function netReason(e: unknown, aborted: boolean, timeoutMs: number): string {
   if (code === 'ECONNREFUSED') return '网站拒绝连接'
   if (code === 'ECONNRESET' || code === 'UND_ERR_SOCKET') return '连接被断开'
   if (/CERT|SSL|TLS/i.test(code)) return '网站的证书不对'
-  return `连不上（${code || (e as Error)?.message || '网络错误'}）`
+  return `无法连接（${code || (e as Error)?.message || '网络错误'}）`
 }

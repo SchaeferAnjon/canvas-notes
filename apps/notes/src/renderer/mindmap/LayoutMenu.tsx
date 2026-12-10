@@ -195,17 +195,17 @@ function LayoutPop(props: {
     ['right', t('向右展开'), t('逻辑图：中心在左，一层层往右')],
     ['both', t('左右展开'), t('思维导图：第一层分到左右两边')],
     ['down', t('向下展开'), t('组织结构：中心在上，一层层往下')],
-    ['fish', t('鱼骨'), t('找原因：中心是鱼头，原因一根根长在骨头上')],
+    ['fish', t('鱼骨'), t('分析原因：中心是鱼头，原因长在鱼骨上')],
     ['time', t('时间线'), t('按先后：第一层排在一根横线上')],
   ]
   const pal: [MapPalette, string, string][] = [
-    ['theme', t('跟主题'), t('跟着软件主题')],
+    ['theme', t('跟主题'), t('跟着应用主题')],
     ['rainbow', t('彩虹'), t('第一层每枝一个颜色')],
     ['ink', t('墨线'), t('只有黑白线，打印用')],
   ]
   const sk: [MapSkeleton, string, string][] = [
     ['card', t('卡片'), t('第一层是小卡片，往下是线')],
-    ['line', t('线条'), t('除了中心都是线')],
+    ['line', t('线条'), t('除中心外均为线条')],
     ['box', t('方框'), t('每个主题都套框')],
   ]
   const codes = [
@@ -247,8 +247,8 @@ function LayoutPop(props: {
     )
   }
   return (
-    <div ref={pop} className="mm-laypop" role="menu" aria-label={t('这块导图怎么摆')} data-testid="map-layout-menu">
-      <div className="head">{t('这块导图怎么摆')}</div>
+    <div ref={pop} className="mm-laypop" role="menu" aria-label={t('导图布局')} data-testid="map-layout-menu">
+      <div className="head">{t('导图布局')}</div>
       {rows.map(([k, title, desc]) => (
         <button key={k} type="button" role="menuitemradio" aria-checked={k === props.kind} className={'lay' + (k === props.kind ? ' on' : '')} disabled={props.readOnly} onClick={() => props.onPick(k)}>
           <span className="dia">{DIA[k]}</span>

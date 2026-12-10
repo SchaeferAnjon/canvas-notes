@@ -34,7 +34,7 @@ async function openFamily(page: Page) {
   await expect(dlg(page).getByRole('heading', { name: '软件家族' })).toBeVisible()
 }
 
-test('侧栏 20 页（task-av5t8 加了「对外接口」、task-eavzx 加了「回答下面那排」）：768 高的弹窗不再加高，侧栏滚、能滚的那头渐隐，滚到底「高级」整行露出来', async () => {
+test('侧栏 20 页（task-av5t8 加了「对外接口」、task-eavzx 加了「回答工具栏」）：768 高的弹窗不再加高，侧栏滚、能滚的那头渐隐，滚到底「高级」整行露出来', async () => {
   const run = await launch({ '随手记.md': '# 随手记\n' })
   const { page } = run
   try {
@@ -43,7 +43,7 @@ test('侧栏 20 页（task-av5t8 加了「对外接口」、task-eavzx 加了「
     const list = nav(page).locator('.sa-navlist')
     const pages = nav(page).locator('.si')
     await expect(pages).toHaveCount(20)
-    expect(await pages.allInnerTexts()).toEqual(['一般', '外观', '首页', '文档和白板', '文件和附件', '读PDF', '网页和视频', 'AI', '对外接口', '梦游', '自动化', '选中小条', '回答下面那排', '库', 'Git和同步', '隐私和联网', '软件家族', '插件', '快捷键', '高级'])
+    expect(await pages.allInnerTexts()).toEqual(['一般', '外观', '首页', '文档和白板', '文件和附件', '读 PDF', '网页和视频', 'AI', '对外接口', '梦游', '自动化', '选中工具栏', '回答工具栏', '库', 'Git 和同步', '隐私和联网', '软件家族', '插件', '快捷键', '高级'])
     expect(Math.round((await dlg(page).boundingBox())!.height)).toBe(768)
     // 放不下：能滚，滚动条藏着；在顶上时只有下面渐隐（遮罩最后一截透明），上面不渐隐
     expect(await list.evaluate((e) => e.scrollHeight - e.clientHeight)).toBeGreaterThan(0)
@@ -64,46 +64,50 @@ test('侧栏 20 页（task-av5t8 加了「对外接口」、task-eavzx 加了「
   }
 })
 
-test('一个都没装：联动那几行写「装了以后能开」；点「下载」开官网（测试里只记下来）、那一格变成「等你装好」；装好了再看一下，整张表闪一下、开关出来', async () => {
+test('一个都没装：联动那几行写「安装后可开启」；点「下载」开官网（测试里只记下来）、那一格变成「等待安装」；装好了重新检测，整张表闪一下、开关出来', async () => {
   install({})
   const run = await launch({ '随手记.md': '# 随手记\n' }, { CN_FAMILY_INSTALLED_FILE: installedFile() })
   const { page } = run
   try {
     await openFamily(page)
-    // 能联动的五个在前，其余四个收在下面
-    expect(await dlg(page).locator('.fm-card').evaluateAll((els) => els.map((e) => e.getAttribute('data-app')))).toEqual(['canvas-today', 'pararead', 'meetcaption', 'bookmarkkeeper', 'chatcards'])
+    // 能联动的六个在前，其余四个收在下面
+    expect(await dlg(page).locator('.fm-card').evaluateAll((els) => els.map((e) => e.getAttribute('data-app')))).toEqual(['canvas-today', 'canvas-feeds', 'pararead', 'meetcaption', 'bookmarkkeeper', 'chatcards'])
+    // 画布订阅：存进这个库、文件夹首页组件，两行说明、没有开关
+    const cf = card(page, '画布订阅')
+    expect(await cf.locator('.fm-link').evaluateAll((els) => els.map((e) => e.getAttribute('data-row')))).toEqual(['cf-save', 'cf-widget'])
+    await expect(cf.getByRole('switch')).toHaveCount(0)
     expect(await dlg(page).locator('.fm-more .fm-row').evaluateAll((els) => els.map((e) => e.getAttribute('data-app')))).toEqual(['askfree', 'getnewword', 'typeright', 'dispatch'])
     const ct = card(page, '画布今日')
-    await expect(ct.locator('.fm-link[data-row="ct-open"]')).toContainText('装了以后：待办点开能直接跳过去')
-    await expect(ct.locator('.fm-link[data-row="ct-open"] .fm-val')).toHaveText('装了以后能开')
+    await expect(ct.locator('.fm-link[data-row="ct-open"]')).toContainText('安装后可从待办直接跳转')
+    await expect(ct.locator('.fm-link[data-row="ct-open"] .fm-val')).toHaveText('安装后可开启')
     await expect(ct.getByRole('switch')).toHaveCount(0)
     // BookmarkKeeper 没装也能去插件里设
-    await expect(card(page, 'BookmarkKeeper').getByRole('button', { name: '在插件里设' })).toBeVisible()
+    await expect(card(page, 'BookmarkKeeper').getByRole('button', { name: '插件设置' })).toBeVisible()
 
     await ct.getByRole('button', { name: '下载' }).click()
     await expect.poll(() => screenLog(run)).toContain('用浏览器打开 https://canvas-note.us-cloud.uk/#today')
-    await expect(toast(page)).toContainText('在浏览器里打开了画布今日的下载页：canvas-note.us-cloud.uk/#today')
-    await expect(ct.locator('.fm-wait')).toContainText('等你装好')
+    await expect(toast(page)).toContainText('已在浏览器中打开画布今日的下载页：canvas-note.us-cloud.uk/#today')
+    await expect(ct.locator('.fm-wait')).toContainText('等待安装')
 
     // 还没装好就点：说一句，接着等
-    await ct.getByRole('button', { name: '装好了，再看一下' }).click()
-    await expect(toast(page)).toContainText('还没认出画布今日：装进「应用程序」以后再点一下')
+    await ct.getByRole('button', { name: '已安装，重新检测' }).click()
+    await expect(toast(page)).toContainText('未检测到画布今日：安装到「应用程序」后重新检测')
     await expect(ct.locator('.fm-wait')).toBeVisible()
 
     install({ 'canvas-today': '0.3.0' })
-    await ct.getByRole('button', { name: '装好了，再看一下' }).click()
-    await expect(toast(page)).toContainText('认出来了：画布今日 0.3.0已装，联动的开关能开了')
+    await ct.getByRole('button', { name: '已安装，重新检测' }).click()
+    await expect(toast(page)).toContainText('已检测到画布今日 0.3.0，可开启连接')
     await expect(ct).toHaveClass(/sa-flash/)
-    await expect(ct.locator('.fm-st')).toHaveText('已装 0.3.0')
-    await expect(ct.getByRole('switch', { name: '待办旁边放「在画布今日里打开」' })).toHaveAttribute('aria-checked', 'true')
-    await expect(ct.locator('.fm-link[data-row="same-vault"] .sa-ds')).toHaveText('画布今日也在用「测试库」：清单里每一条就是这边笔记里的一行')
+    await expect(ct.locator('.fm-st')).toHaveText('已安装 0.3.0')
+    await expect(ct.getByRole('switch', { name: '在待办中显示「在画布今日中打开」' })).toHaveAttribute('aria-checked', 'true')
+    await expect(ct.locator('.fm-link[data-row="same-vault"] .sa-ds')).toHaveText('画布今日也在使用「测试库」：每条任务对应笔记中的一行')
     await expect(ct.locator('.fm-link[data-row="same-vault"] .dot')).toBeVisible()
   } finally {
     await run.close()
   }
 })
 
-test('已装：「打开」打开那个 App（测试里只记下来）；拨联动开关马上写进库里的联动.json，带「撤回」；待办里的按钮跟着变', async () => {
+test('已装：「打开」打开那个 App（测试里只记下来）；拨联动开关马上写进库里的联动.json，带「撤销」；待办里的按钮跟着变', async () => {
   install({ 'canvas-today': '0.3.0', pararead: '0.1.4', dispatch: '0.9.5' })
   const run = await launch({ '收件箱/待办.md': '# 待办\n\n- [ ] 回导师邮件\n' }, { CN_FAMILY_INSTALLED_FILE: installedFile() })
   const { page } = run
@@ -112,7 +116,7 @@ test('已装：「打开」打开那个 App（测试里只记下来）；拨联�
     const ct = card(page, '画布今日')
     await ct.getByRole('button', { name: '打开' }).click()
     await expect.poll(() => screenLog(run)).toContain('打开 /Applications/canvas-today.app')
-    await expect(toast(page)).toContainText('打开了画布今日')
+    await expect(toast(page)).toContainText('已打开画布今日')
     // 家族里还有的那几行也能打开
     await dlg(page).locator('.fm-row[data-app="dispatch"]').getByRole('button', { name: '打开' }).click()
     await expect.poll(() => screenLog(run)).toContain('打开 /Applications/dispatch.app')
@@ -120,13 +124,13 @@ test('已装：「打开」打开那个 App（测试里只记下来）；拨联�
     // ParaRead 写进配对笔记要等 ParaRead 0.2.0
     await expect(card(page, 'ParaRead').locator('.fm-link[data-row="pr-write"] .fm-val')).toHaveText('先更新ParaRead')
 
-    const sw = ct.getByRole('switch', { name: '待办旁边放「在画布今日里打开」' })
+    const sw = ct.getByRole('switch', { name: '在待办中显示「在画布今日中打开」' })
     expect(existsSync(linksFile(run))).toBe(false)
     await sw.click()
     await expect(sw).toHaveAttribute('aria-checked', 'false')
     await expect.poll(() => links(run)).toEqual({ 'ct-open': false })
     expect(readFileSync(linksFile(run), 'utf8')).toBe('{\n  "ct-open": false\n}\n')
-    await expect(toast(page)).toContainText('已存 · 待办里不再放「在画布今日里打开」')
+    await expect(toast(page)).toContainText('已保存 · 待办中不再显示「在画布今日中打开」')
 
     // 待办详情里不再放那个按钮
     await page.keyboard.press('Escape')
@@ -134,22 +138,22 @@ test('已装：「打开」打开那个 App（测试里只记下来）；拨联�
     const detail = page.getByRole('dialog', { name: '详情' })
     await page.locator('aside.side[aria-label="待办"] .td-r .td-t', { hasText: '回导师邮件' }).click()
     await expect(detail.getByRole('button', { name: '打开笔记，到这一行' })).toBeVisible()
-    await expect(detail.getByRole('button', { name: '在画布今日里打开' })).toHaveCount(0)
+    await expect(detail.getByRole('button', { name: '在画布今日中打开' })).toHaveCount(0)
     await page.keyboard.press('Escape')
 
     // 撤回：库里那份回到开着，按钮回来
     await openFamily(page)
-    await card(page, '画布今日').getByRole('switch', { name: '待办旁边放「在画布今日里打开」' }).click()
-    await expect(toast(page)).toContainText('已存 · 点开待办，最下面多了「在画布今日里打开」')
+    await card(page, '画布今日').getByRole('switch', { name: '在待办中显示「在画布今日中打开」' }).click()
+    await expect(toast(page)).toContainText('已保存 · 待办中将显示「在画布今日中打开」')
     await expect.poll(() => links(run)).toEqual({ 'ct-open': true })
-    await card(page, '画布今日').getByRole('switch', { name: '待办旁边放「在画布今日里打开」' }).click()
+    await card(page, '画布今日').getByRole('switch', { name: '在待办中显示「在画布今日中打开」' }).click()
     await expect.poll(() => links(run)).toEqual({ 'ct-open': false })
-    await toast(page).getByRole('button', { name: '撤回' }).click()
+    await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => links(run)).toEqual({ 'ct-open': true })
-    await expect(card(page, '画布今日').getByRole('switch', { name: '待办旁边放「在画布今日里打开」' })).toHaveAttribute('aria-checked', 'true')
+    await expect(card(page, '画布今日').getByRole('switch', { name: '在待办中显示「在画布今日中打开」' })).toHaveAttribute('aria-checked', 'true')
     await page.keyboard.press('Escape')
     await page.locator('aside.side[aria-label="待办"] .td-r .td-t', { hasText: '回导师邮件' }).click()
-    await expect(detail.getByRole('button', { name: '在画布今日里打开' })).toBeVisible()
+    await expect(detail.getByRole('button', { name: '在画布今日中打开' })).toBeVisible()
   } finally {
     await run.close()
   }
@@ -161,7 +165,7 @@ test('另一个软件改了库里的联动.json（画布今日拨了、Git 拉�
   const { page } = run
   try {
     await openFamily(page)
-    const sw = card(page, '画布今日').getByRole('switch', { name: '待办旁边放「在画布今日里打开」' })
+    const sw = card(page, '画布今日').getByRole('switch', { name: '在待办中显示「在画布今日中打开」' })
     await expect(sw).toHaveAttribute('aria-checked', 'true')
     mkdirSync(dirname(linksFile(run)), { recursive: true })
     writeFileSync(linksFile(run), '{\n  "cn-open": false,\n  "ct-open": false\n}\n')
@@ -180,13 +184,13 @@ test('「在插件里设 ›」翻到插件页的书签管家、闪一下；搜�
   const { page } = run
   try {
     await openFamily(page)
-    await card(page, 'BookmarkKeeper').getByRole('button', { name: '在插件里设' }).click()
+    await card(page, 'BookmarkKeeper').getByRole('button', { name: '插件设置' }).click()
     await expect(nav(page).getByRole('button', { name: '插件', exact: true })).toHaveAttribute('aria-current', 'page')
     await expect(dlg(page).locator('[data-row="plBook"]')).toHaveClass(/sa-flash/)
 
     const search = dlg(page).getByRole('textbox', { name: '搜设置' })
     await search.fill('ParaRead')
-    await expect(dlg(page).getByRole('list', { name: '搜到的设置' })).toContainText('软件家族 › 能和画布笔记接上的')
+    await expect(dlg(page).getByRole('list', { name: '搜到的设置' })).toContainText('软件家族 › 可连接的应用')
     await search.press('Enter')
     await expect(dlg(page).getByRole('heading', { name: '软件家族' })).toBeVisible()
     await expect(card(page, 'ParaRead')).toHaveClass(/sa-flash/)
@@ -199,7 +203,7 @@ test('「在插件里设 ›」翻到插件页的书签管家、闪一下；搜�
   }
 })
 
-test('装了 ParaRead：PDF「⋯」里有「在ParaRead里读（双语）」，点了用 ParaRead 打开这份；家族页里关了就不放', async () => {
+test('装了 ParaRead：PDF「⋯」里有「在 ParaRead 中阅读（双语）」，点了用 ParaRead 打开这份；家族页里关了就不放', async () => {
   install({ pararead: '0.1.4' })
   const run = await launch({ '课程/第3讲 线性映射.pdf': LECTURE }, { CN_FAMILY_INSTALLED_FILE: installedFile() })
   const { page } = run
@@ -210,18 +214,18 @@ test('装了 ParaRead：PDF「⋯」里有「在ParaRead里读（双语）」，
     await page.locator('.pal-row', { hasText: '第3讲 线性映射' }).first().click()
     await expect(tabOn(page)).toHaveText('第3讲 线性映射.pdf')
     await more().click()
-    await page.getByRole('menu', { name: '更多' }).getByRole('menuitem', { name: '在ParaRead里读（双语）' }).click()
+    await page.getByRole('menu', { name: '更多' }).getByRole('menuitem', { name: '在 ParaRead 中阅读（双语）' }).click()
     // 走深链 pararead://open（ParaRead 联动）：库里这份 PDF 的绝对路径、库
     await expect.poll(async () => (await screenLog(run)).some((x) => x.startsWith('用 ParaRead 打开 pararead://open?file=') && decodeURIComponent(x.replace(/\+/g, ' ')).includes('课程/第3讲 线性映射.pdf'))).toBe(true)
 
     await openFamily(page)
-    await card(page, 'ParaRead').getByRole('switch', { name: 'PDF的「⋯」里放「在ParaRead里读（双语）」' }).click()
-    await expect(toast(page)).toContainText('已存 · PDF的「⋯」里不再放ParaRead')
+    await card(page, 'ParaRead').getByRole('switch', { name: '在 PDF 的「⋯」菜单中显示「在 ParaRead 中阅读（双语）」' }).click()
+    await expect(toast(page)).toContainText('已保存 · PDF 的「⋯」菜单中不再显示 ParaRead')
     await expect.poll(() => links(run)).toEqual({ 'pr-menu': false })
     await page.keyboard.press('Escape')
     await more().click()
     await expect(page.getByRole('menu', { name: '更多' })).toContainText('在访达中显示')
-    await expect(page.getByRole('menu', { name: '更多' }).getByRole('menuitem', { name: '在ParaRead里读（双语）' })).toHaveCount(0)
+    await expect(page.getByRole('menu', { name: '更多' }).getByRole('menuitem', { name: '在 ParaRead 中阅读（双语）' })).toHaveCount(0)
   } finally {
     await run.close()
   }
@@ -239,13 +243,13 @@ test('没装 ParaRead：PDF「⋯」最下面顺手提一句，点了到设置 �
     await page.locator('.pal-row', { hasText: '第3讲 线性映射' }).first().click()
     await expect(tabOn(page)).toHaveText('第3讲 线性映射.pdf')
     await more().click()
-    await expect(menu().getByRole('menuitem', { name: '在ParaRead里读（双语）' })).toHaveCount(0)
+    await expect(menu().getByRole('menuitem', { name: '在 ParaRead 中阅读（双语）' })).toHaveCount(0)
     await menu().getByRole('menuitem', { name: '想原文下面跟着译文读：ParaRead' }).click()
     await expect(dlg(page).getByRole('heading', { name: '软件家族' })).toBeVisible()
     await expect(card(page, 'ParaRead')).toHaveClass(/sa-flash/)
     await page.keyboard.press('Escape')
     await more().click()
-    await menu().getByRole('button', { name: '不再提ParaRead' }).click()
+    await menu().getByRole('button', { name: '不再提 ParaRead' }).click()
     await expect(page.getByTestId('pararead-tip')).toHaveCount(0)
     await page.reload()
     await expect(tabOn(page)).toHaveText('第3讲 线性映射.pdf')
@@ -257,7 +261,7 @@ test('没装 ParaRead：PDF「⋯」最下面顺手提一句，点了到设置 �
   }
 })
 
-test('名单每天从总站看一次：总站加了新软件，不用发版就出现在「家族里还有」；隐私和联网里关了只用带的那份', async () => {
+test('名单每天从总站看一次：总站加了新软件，不用发版就出现在「其他应用」；隐私和联网里关了只用带的那份', async () => {
   install({})
   const remote = {
     ...BUILTIN,
@@ -278,17 +282,17 @@ test('名单每天从总站看一次：总站加了新软件，不用发版就�
     await expect.poll(() => hits).toBe(1)
     await openFamily(page)
     await expect(dlg(page).locator('.fm-row[data-app="newapp"]')).toContainText('新软件总站上刚加的一个软件。')
-    await expect(dlg(page).locator('.fm-note')).toContainText(/名单每天从apps\.us-cloud\.uk看一次有没有新软件（上次 今天 \d\d:\d\d），没网时用软件里带的那份。/)
+    await expect(dlg(page).locator('.fm-note')).toContainText(/每天从 apps\.us-cloud\.uk 检查名单更新（上次检查：今天 \d\d:\d\d）；离线时使用内置名单。/)
     expect(JSON.parse(readFileSync(join(run.userData, 'family.json'), 'utf8')).list.apps.at(-1).id).toBe('newapp')
 
     await nav(page).getByRole('button', { name: '隐私和联网', exact: true }).click()
-    const sw = dlg(page).locator('[data-row="netFamily"]').getByRole('switch', { name: '每天看一次家族名单' })
+    const sw = dlg(page).locator('[data-row="netFamily"]').getByRole('switch', { name: '每天获取家族应用列表' })
     await expect(sw).toHaveAttribute('aria-checked', 'true')
     await sw.click()
-    await expect(toast(page)).toContainText('已存 · 不再去总站看家族名单，只用软件里带的那份')
+    await expect(toast(page)).toContainText('已保存 · 不再从总站获取家族名单，仅使用内置名单')
     await expect.poll(() => JSON.parse(readFileSync(join(run.userData, 'settings.json'), 'utf8')).familyFetch).toBe(false)
     await nav(page).getByRole('button', { name: '软件家族', exact: true }).click()
-    await expect(dlg(page).locator('.fm-note')).toContainText('名单只用软件里带的那份（隐私和联网里关了每天看一次）。')
+    await expect(dlg(page).locator('.fm-note')).toContainText('仅使用内置名单（已在「隐私和联网」中关闭每日检查）。')
   } finally {
     await run.close()
     srv.close()

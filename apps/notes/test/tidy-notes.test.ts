@@ -84,7 +84,7 @@ describe('老库整理一次', () => {
     // 一次提交，说明就是底栏那一句
     expect(g(root, 'rev-list', '--count', `${before}..HEAD`).trim()).toBe('1')
     expect(g(root, 'log', '-1', '--format=%s').trim()).toBe(`整理：${t.said}`)
-    expect(t.said).toBe('「我的疑惑」「视频里的疑惑」改在课程首页看，改过的「我的疑惑」改名留着，两篇《第4讲 卷积网络 笔记》并成一篇')
+    expect(t.said).toBe('「我的疑惑」「视频里的疑惑」改在课程首页看，改过的「我的疑惑」重命名已保留，两篇《第4讲 卷积网络 笔记》并成一篇')
     expect(g(root, 'status', '--porcelain').trim()).toBe('')
     // 没动过的删掉；改过的改名留下；自己起名的不碰
     expect(existsSync(join(root, '课程/机器学习/我的疑惑.md'))).toBe(false)
@@ -109,7 +109,7 @@ describe('老库整理一次', () => {
 
     // 撤回：五篇回到整理之前的样子；记号留着，再开也不再整理
     const said = await undoTidy(v, t)
-    expect(said).toBe('撤回了这次整理：「我的疑惑.md」「视频里的疑惑.md」和《第4讲 卷积网络 笔记 2》回来了')
+    expect(said).toBe('已撤销此次整理：「我的疑惑.md」「视频里的疑惑.md」和《第4讲 卷积网络 笔记 2》已恢复')
     for (const [p, text] of Object.entries(orig)) expect(read(root, p)).toBe(text)
     expect(existsSync(join(root, '课程/线代/我的疑惑（我改过的）.md'))).toBe(false)
     expect(g(root, 'status', '--porcelain').trim()).toBe('')

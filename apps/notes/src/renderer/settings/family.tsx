@@ -28,30 +28,30 @@ export function FamilySettingsPage(props: SettingsProps) {
   const view = useMemo(() => (s ? familyView({ host: 'canvas-notes', hostVersion: s.version, list: s.list, installed: s.installed, links: s.links, knows: NOTES_KNOWS, lang, vault: s.vault }) : null), [s, lang])
   const text = useMemo(
     () => ({
-      linked: t('能和画布笔记接上的'),
-      linkedNote: t('开关存在库里，两边看到的是同一个'),
-      more: t('家族里还有'),
-      moreNote: t('暂时不和画布笔记联动'),
-      installed: (v: string | null) => (v ? tNow('已装 {version}', { version: v }) : tNow('已装')),
+      linked: t('可连接的应用'),
+      linkedNote: t('设置存储在库中，两个应用共用'),
+      more: t('其他应用'),
+      moreNote: '',
+      installed: (v: string | null) => (v ? tNow('已安装 {version}', { version: v }) : tNow('已安装')),
       open: t('打开', { ctx: '软件' }),
       download: t('下载', { ctx: '按钮' }),
-      waiting: t('等你装好'),
-      recheck: t('装好了，再看一下'),
-      after: t('装了以后能开'),
+      waiting: t('等待安装'),
+      recheck: t('已安装，重新检测'),
+      after: t('安装后可开启'),
       update: (name: string) => tNow('先更新{name}', { name }),
-      novault: t('先打开一个库'),
+      novault: t('先打开库'),
       source: !s?.fetchOn
-        ? t('名单只用软件里带的那份（隐私和联网里关了每天看一次）。家族软件都开源，不用注册账号。')
+        ? t('仅使用内置名单（已在「隐私和联网」中关闭每日检查）。家族应用均开源，无需注册账户。')
         : s.checkedAt
-          ? t('名单每天从apps.us-cloud.uk看一次有没有新软件（上次 {when}），没网时用软件里带的那份。家族软件都开源，不用注册账号。', { when: when(s.checkedAt, { time: true }) })
-          : t('名单每天从apps.us-cloud.uk看一次有没有新软件，没网时用软件里带的那份。家族软件都开源，不用注册账号。'),
-      hub: t('去总站看看'),
-      opened: (name: string) => tNow('打开了{name}', { name }),
-      openFailed: (name: string) => tNow('没打开{name}：它不在原来的地方了，要用再下载一次', { name }),
-      downloadOpened: (name: string, url: string) => tNow('在浏览器里打开了{name}的下载页：{url}', { name, url }),
+          ? t('每天从 apps.us-cloud.uk 检查名单更新（上次检查：{when}）；离线时使用内置名单。家族应用均开源，无需注册账户。', { when: when(s.checkedAt, { time: true }) })
+          : t('每天从 apps.us-cloud.uk 检查名单更新；离线时使用内置名单。家族应用均开源，无需注册账户。'),
+      hub: t('访问官网'),
+      opened: (name: string) => tNow('已打开{name}', { name }),
+      openFailed: (name: string) => tNow('无法打开{name}：应用已不在原位置，请重新下载', { name }),
+      downloadOpened: (name: string, url: string) => tNow('已在浏览器中打开{name}的下载页：{url}', { name, url }),
       found: (name: string, version: string | null, linked: boolean) =>
-        linked ? tNow('认出来了：{name} {version}已装，联动的开关能开了', { name, version: version ?? '' }) : tNow('认出来了：{name} {version}已装', { name, version: version ?? '' }),
-      notYet: (name: string) => tNow('还没认出{name}：装进「应用程序」以后再点一下', { name }),
+        linked ? tNow('已检测到{name} {version}，可开启连接', { name, version: version ?? '' }) : tNow('已检测到{name} {version}', { name, version: version ?? '' }),
+      notYet: (name: string) => tNow('未检测到{name}：安装到「应用程序」后重新检测', { name }),
     }),
     [t, s?.fetchOn, s?.checkedAt],
   )

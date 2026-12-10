@@ -108,7 +108,7 @@ export function proposalDiff(p: Proposal): DiffResult {
         size: new TextEncoder().encode(f.after).length,
         added: f.before === null ? f.after.split('\n').length : c.added,
         removed: f.before === null ? 0 : c.removed,
-        summary: gone.length ? t('删了{n}节：{names}', { n: gone.length, names: sectionNames(gone) }) : (f.note ?? ''),
+        summary: gone.length ? t('已删除 {n} 节：{names}', { n: gone.length, names: sectionNames(gone) }) : (f.note ?? ''),
         ...(gone.length && p.warn ? { warn: true } : {}),
         exists: f.before !== null,
       }

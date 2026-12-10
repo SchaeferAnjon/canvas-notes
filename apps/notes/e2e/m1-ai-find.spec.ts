@@ -14,7 +14,7 @@ function script(p: string, body: string) {
   chmodSync(p, 0o755)
 }
 
-test('CN-87：PATH 只有 /usr/bin:/bin、codex 只在 .zshrc 加的目录里：找得到、写着 ~/my-tools/bin、菜单里能选；运行不了的说原因；指定 Codex.app 用包里的', async () => {
+test('CN-87：PATH 只有 /usr/bin:/bin、codex 只在 .zshrc 加的目录里：找得到、写着 ~/my-tools/bin、菜单里能选；不可用的说原因；指定 Codex.app 用包里的', async () => {
   const home = mkdtempSync(join(tmpdir(), 'cn-e2e-home-'))
   const codex = join(home, 'my-tools/bin/codex')
   script(codex, 'echo "codex-cli 9.9.9-test"')
@@ -42,7 +42,7 @@ test('CN-87：PATH 只有 /usr/bin:/bin、codex 只在 .zshrc 加的目录里：
     script(codex, 'echo "dyld: Library not loaded: libssl.3.dylib" >&2\nexit 134')
     const broken = await info(true)
     expect(broken).toMatchObject({ path: null, where: '~/my-tools/bin', broken: '运行 codex --version 出错（退出码 134）：dyld: Library not loaded: libssl.3.dylib' })
-    expect(broken.hint).toContain('运行不了')
+    expect(broken.hint).toContain('无法运行')
     await ai.getByTestId('ai-engine').click()
     await expect(page.getByRole('menu', { name: 'AI 引擎' }).getByRole('menuitemradio').filter({ hasText: 'Codex' })).toBeDisabled()
     await page.keyboard.press('Escape')
@@ -54,9 +54,9 @@ test('CN-87：PATH 只有 /usr/bin:/bin、codex 只在 .zshrc 加的目录里：
       dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [p] })) as typeof dialog.showOpenDialog
     }, app)
     const picked = await page.evaluate(() => window.cn.aiPickCli('codex'))
-    expect(picked).toMatchObject({ id: 'codex', path: join(app, 'Contents/Resources/codex'), where: '在 Codex.app 里找到', custom: true })
+    expect(picked).toMatchObject({ id: 'codex', path: join(app, 'Contents/Resources/codex'), where: '在 Codex.app 中找到', custom: true })
     expect(JSON.parse(readFileSync(join(run.userData, 'ai/settings.json'), 'utf8')).cli).toEqual({ codex: join(app, 'Contents/Resources/codex') })
-    await expect.poll(info).toMatchObject({ path: join(app, 'Contents/Resources/codex'), where: '在 Codex.app 里找到' })
+    await expect.poll(info).toMatchObject({ path: join(app, 'Contents/Resources/codex'), where: '在 Codex.app 中找到' })
     await ai.getByTestId('ai-engine').click()
     await expect(page.getByRole('menu', { name: 'AI 引擎' }).getByRole('menuitemradio').filter({ hasText: 'Codex' })).toBeEnabled()
     await page.keyboard.press('Escape')
@@ -80,7 +80,7 @@ test('CN-87：PATH 只有 /usr/bin:/bin、codex 只在 .zshrc 加的目录里：
   }
 })
 
-test('CN-87：测试模式的假命令行能演「没找到」「运行不了」（CN_AI_FAKE_CLI），在哪找到照真的样子写', async () => {
+test('CN-87：测试模式的假命令行能演「没找到」「不可用」（CN_AI_FAKE_CLI），在哪找到照真的样子写', async () => {
   const run = await launch({ '甲.md': '# 甲\n' }, { CN_AI_FAKE: '1', CN_AI_FAKE_CLI: 'codex=missing,gemini=broken' })
   const { page } = run
   try {
@@ -88,11 +88,11 @@ test('CN-87：测试模式的假命令行能演「没找到」「运行不了」
     const engines = (await page.evaluate(async () => (await window.cn.aiEngines()).engines)).filter((e) => e.route === 'cli')
     expect(engines.map((e) => [e.id, e.path, e.where, e.broken ?? ''])).toEqual([
       ['claude', '/fake/claude', '~/.local/bin', ''],
-      ['codex', null, '没找到', ''],
+      ['codex', null, '未找到', ''],
       ['gemini', null, '/opt/homebrew/bin', '运行 gemini --version 出错（退出码 1）：测试用的坏命令行'],
       ['opencode', '/fake/opencode', '~/.opencode/bin', ''],
     ])
-    expect(engines[1]!.hint).toContain('没找到 codex 命令')
+    expect(engines[1]!.hint).toContain('未找到 codex 命令')
   } finally {
     await run.close()
   }

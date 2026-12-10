@@ -20,7 +20,7 @@ function sample(): string {
     id: threadId('BST-GATNet-p1-4'),
     file: PDF,
     page: 1,
-    title: '讲解一下这部分',
+    title: '讲解这部分',
     time: '08:55',
     figures: [],
     doubts: [],

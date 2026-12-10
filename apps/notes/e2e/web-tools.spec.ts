@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { launch, type Running, webAboveAi } from './app'
+import { launch, type Running, webAboveAi, seenTips } from './app'
 import { armMenus, openedMenu, pickMenu } from './menu'
 
 const SHOTS = process.env.CN_SHOTS ?? ''
@@ -245,8 +245,8 @@ test('右栏网页：每个工具真跑一遍；提交、登录、上传先问�
     await send(p, `打开 ${base}/?p=right 看看标题`)
     await expect(ai(p).getByTestId('ai-msg').last().locator('.txt')).toContainText('网页标题是「网页工具测试页」', { timeout: 30_000 })
     // 看得到：右栏的网页写「右栏网页」，能动手写默认操纵的是右栏网页
-    await expect(p.getByTestId('ai-sees').locator('.chip').nth(1)).toHaveText('右栏网页：127.0.0.1')
-    await expect(p.getByTestId('ai-sees').locator('.chip.hands')).toHaveText('能动手：在右栏网页点、填表、剪藏')
+    await expect(p.getByTestId('ai-sees').locator('.seen-row [data-seen^="web:"]').first()).toHaveAttribute('data-tip', '右栏网页 · 127.0.0.1')
+    await expect(p.getByTestId('ai-sees').locator('.seen-row [data-seen="hands"]')).toHaveAttribute('data-tip', '操作 · 在右栏网页中点击、填写表单、剪藏')
     // 网页开在 AI 后面看不见也能操纵（下面的 everyTool 全在 AI 后面那一页上跑）
     await expect(p.getByTestId('dtab-web')).toHaveAttribute('aria-selected', 'false')
 
@@ -300,28 +300,28 @@ test('右栏网页：每个工具真跑一遍；提交、登录、上传先问�
     // 回答下面那排换成两颗按钮「不要 · 可以，上传」（偏好「等点头给两颗按钮」）；点「不要」= 回一句「不要」：AI 不传、说一声
     const asking = ai(p).getByTestId('ai-msg').last()
     const bar = ai(p).getByTestId('ai-ask-bar')
-    await expect(bar.locator('button')).toHaveText(['不要', '可以，上传'])
+    await expect(bar.locator('button')).toHaveText(['拒绝', '允许上传'])
     await expect(asking.getByTestId('ai-ans-acts')).toHaveCount(0)
     const nAsk = await ai(p).getByTestId('ai-msg').count()
-    await bar.getByRole('button', { name: '不要' }).click()
-    await expect(ai(p).locator('.um').last()).toHaveText('不要')
+    await bar.getByRole('button', { name: '拒绝' }).click()
+    await expect(ai(p).locator('.um').last()).toHaveText('拒绝')
     await expect(ai(p).getByTestId('ai-msg').nth(nAsk).locator('.txt')).toHaveText('好，不做了。', { timeout: 30_000 })
     await expect(bar).toHaveCount(0)
     expect(await logOf(run, 'right')).not.toContain('file:')
     // 再问一次，点「可以，上传」= 回一句「可以，上传」：AI 带 confirmed 再调一次，真传上了
     await tools(p, [['web_upload', { label: '附件', files: ['资料/行程单.txt'] }]])
-    await expect(bar.locator('button')).toHaveText(['不要', '可以，上传'])
+    await expect(bar.locator('button')).toHaveText(['拒绝', '允许上传'])
     if (SHOTS) await ai(p).screenshot({ path: join(SHOTS, '1b-等点头两颗按钮.png') })
     const nYes = await ai(p).getByTestId('ai-msg').count()
-    await bar.getByRole('button', { name: '可以，上传' }).click()
-    await expect(ai(p).locator('.um').last()).toHaveText('可以，上传')
+    await bar.getByRole('button', { name: '允许上传' }).click()
+    await expect(ai(p).locator('.um').last()).toHaveText('允许上传')
     await expect(ai(p).getByTestId('ai-msg').nth(nYes).locator('.txt')).toContainText('【web_upload】给「附件」选好了：行程单.txt', { timeout: 30_000 })
     await expect(bar).toHaveCount(0)
     expect(await logOf(run, 'right')).toContain('file:行程单.txt:22')
     // 用户自己打字回照旧：问提交，打「可以」
     const r4 = await tools(p, [['web_read', {}]])
     expect(await tools(p, [['web_click', { ref: refOf(r4, '提交') }]])).toBe('【web_click】要我点「提交」吗？')
-    await expect(bar.locator('button')).toHaveText(['不要', '可以，提交'])
+    await expect(bar.locator('button')).toHaveText(['拒绝', '允许提交'])
     const before = (await logOf(run, 'right')).split('submit:trip').length
     await send(p, '可以')
     await expect(ai(p).getByTestId('ai-msg').last().locator('.txt')).toContainText('【web_click】点了「提交」', { timeout: 30_000 })
@@ -359,11 +359,11 @@ test('中间栏网页：page=center 开在中间、每个工具真跑一遍；�
     expect(await tools(p, [['web_open', { url: `${base}/?p=center`, page: 'center' }]])).toContain('【web_open】打开了：网页工具测试页（中间栏）')
     await expect(p.locator('main.center .tab.on, main.center [data-testid="tab-on"]').first()).toContainText('网页工具测试页')
     // 中间换成了网页那一页：AI 这一格还看着《随笔》那段对话，切到这一页自己的
-    await ai(p).getByRole('button', { name: /切到《网页工具测试页》的 AI/ }).click()
+    await ai(p).getByRole('button', { name: /切换到《网页工具测试页》的 AI/ }).click()
     // 中间是网页、右栏也是：看得到两颗都写清在哪
     const sees = p.getByTestId('ai-sees')
-    await expect(sees.locator('.chip').first()).toHaveText('网页：127.0.0.1')
-    await expect(sees.locator('.chip').nth(1)).toHaveText('右栏网页：127.0.0.1')
+    await expect(sees.locator('[data-seen="page"]')).toHaveAttribute('data-tip', '网页 · 127.0.0.1')
+    await expect(sees.locator('.seen-row [data-seen^="web:"]').first()).toHaveAttribute('data-tip', '右栏网页 · 127.0.0.1')
 
     await everyTool(run, 'center', 'center', '3-中间栏')
 
@@ -371,7 +371,7 @@ test('中间栏网页：page=center 开在中间、每个工具真跑一遍；�
     const box = await p.locator('main.center webview').first().boundingBox()
     await p.mouse.click(box!.x + box!.width / 2, box!.y + 40)
     // 默认操纵的就是这一页（中间开着的网页）：不写在哪，同别的「能动手」
-    await expect(sees.locator('.chip.hands')).toHaveText('能动手：点、填表、剪藏网页')
+    await expect(sees.locator('.seen-row [data-seen="hands"]')).toHaveAttribute('data-tip', '操作 · 点、填表、剪藏网页')
     expect(await tools(p, [['web_read', {}]])).toContain('哪个网页：中间栏')
     if (SHOTS) {
       mkdirSync(SHOTS, { recursive: true })
@@ -394,8 +394,9 @@ test('中间栏网页：page=center 开在中间、每个工具真跑一遍；�
     await armMenus(run)
     await p.getByTestId('tab-list').getByRole('tab', { name: /网页工具测试页/ }).click({ button: 'right' })
     await openedMenu(run)
-    await pickMenu(run, '向右分屏')
-    await expect(sees.locator('.chip')).toHaveText(['网页：127.0.0.1', '分屏左格网页：127.0.0.1', '右栏网页：127.0.0.1', /^能动手：/])
+    await pickMenu(run, '向右拆分')
+    await expect.poll(async () => (await seenTips(sees)).slice(0, 3)).toEqual(['网页 · 127.0.0.1', '分屏左格网页 · 127.0.0.1', '右栏网页 · 127.0.0.1'])
+    await expect(sees.locator('.seen-row [data-seen="hands"]')).toHaveAttribute('data-tip', /^操作 · /)
     expect(await tools(p, [['web_read', { page: 'center-left' }]])).toContain('哪个网页：分屏左格')
     expect(await tools(p, [['web_read', { page: 'center-right' }]])).toContain('哪个网页：分屏右格')
     if (SHOTS) await p.screenshot({ path: join(SHOTS, '6-分屏两格加右栏三个网页.png') })

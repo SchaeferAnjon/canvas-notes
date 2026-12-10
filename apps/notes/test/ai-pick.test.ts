@@ -18,7 +18,7 @@ describe('选中的展开成文件', () => {
     expect(pickedFiles(items, files)).toEqual(['冰岛.md', '周记/2026-W47.md', '周记/旧/2026-W40.md', '周记/讲义.pdf'])
   })
   it('悬停提示一个一行，文件夹写里面几篇', () => {
-    expect(pickTip([{ path: '冰岛.md', dir: false }, { path: '周记', dir: true }], files)).toBe('冰岛\n周记（3篇）')
+    expect(pickTip([{ path: '冰岛.md', dir: false }, { path: '周记', dir: true }], files)).toBe('冰岛\n周记（3 篇）')
   })
 })
 
@@ -38,8 +38,8 @@ describe('交给 AI 的那一行', () => {
 
 describe('选了好几个时的问候和快捷命令', () => {
   it('问候那一句写选了几个；快捷命令五条，点了发的话都说「选中的这几篇」', () => {
-    expect(pickAsk(5)).toBe('要对选中的5个做点什么？')
-    expect(MULTI.map((m) => m.text)).toEqual(['总结这几篇', '合成一篇', '找出重复的', '归到该去的分类', '列成表'])
+    expect(pickAsk(5)).toBe('要对选中的 5 个做点什么？')
+    expect(MULTI.map((m) => m.text)).toEqual(['总结这几篇', '合成一篇', '查找重复', '归到该去的分类', '列成表'])
     for (const m of MULTI) expect(m.ask).toContain('选中的这几篇')
   })
 })

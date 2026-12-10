@@ -166,7 +166,7 @@ export function DreamTab(props: {
       ) : item ? (
         <ItemHead item={item} index={n} total={items.length} base={report?.base ?? 'main'} keys={{ take: K('dream-take'), drop: K('dream-drop') }} />
       ) : (
-        <p className="dv-empty">这份梦游报告已经没有这一条了</p>
+        <p className="dv-empty">这份梦游报告中已无此条</p>
       )}
 
       {!res && <p className="dv-empty">读取中…</p>}
@@ -174,7 +174,7 @@ export function DreamTab(props: {
       {res && !('error' in res) && !files.length && <p className="dv-empty">这一条没有改动</p>}
       {item && mentions && mentions.length > 2 && (
         <div className="dt-files" role="tablist" aria-label="提到它的几篇" data-testid="dream-mentions">
-          <span className="lb">{t('提到它的{n}篇', { n: mentions.length })}</span>
+          <span className="lb">{t('提到它的 {n} 篇', { n: mentions.length })}</span>
           {mentions.map((p, k) => (
             <button
               key={p}
@@ -193,7 +193,7 @@ export function DreamTab(props: {
       )}
       {res && !('error' in res) && item && !dup && files.length > 1 && (
         <div className="dt-files" role="tablist" aria-label="这条改的文件">
-          <span className="lb">{`这条改了${files.length}个文件`}</span>
+          <span className="lb">{`这条已修改 ${files.length} 个文件`}</span>
           {files.map((x, k) => (
             <button key={x.path} className={'dt-chip' + (k === fi ? ' on' : '')} role="tab" aria-selected={k === fi} data-testid="dream-file" onClick={() => (hist ? props.onFocus(x.path) : openDream(item.id, x.path))}>
               <Codicon name={dreamIcon(x.path, isBoard(x.after))} size={14} />
@@ -224,7 +224,7 @@ export function DreamTab(props: {
           ) : f!.kind === 'image' ? (
             <Images f={f!} res={res} />
           ) : f!.kind === 'binary' ? (
-            <p className="dv-empty">{`${f!.status === 'new' ? '新文件' : '改了'}，看不了内容`}</p>
+            <p className="dv-empty">{`${f!.status === 'new' ? '新文件' : '修改'}，看不了内容`}</p>
           ) : (
             <TextDiff f={f!} res={res} look={f!.kind === 'md' ? 'doc' : 'source'} layout={shown} sides={sides} cols={colsOf(res, hist)} />
           )}
@@ -248,7 +248,7 @@ function ItemHead(props: { item: DreamItem; index: number; total: number; base: 
   return (
     <div className="dt-head" data-testid="dream-head">
       <div className="k">
-        <span data-testid="dream-k">{`${GROUPS[item.group]} · 第${props.index + 1}条，共${props.total}条`}</span>
+        <span data-testid="dream-k">{`${GROUPS[item.group]} · 第 ${props.index + 1} 条，共 ${props.total} 条`}</span>
         <span className="dt-nav">
           <button className="iconbtn" aria-label="上一条" data-tip="上一条 K" data-side="below" onClick={() => stepDream(-1)}>
             <Codicon name="chevron-up" size={14} />
@@ -267,14 +267,14 @@ function ItemHead(props: { item: DreamItem; index: number; total: number; base: 
               ) : dup ? (
                 <button className="btn btn-sm" onClick={() => void actOn('take', item)}>
                   <Codicon name="check" size={14} />
-                  知道了
+                  好
                 </button>
               ) : (
                 // 收不收那一套（task-eavzx）：不要（无边框）· 收下（实心，这一屏只有它一颗）；左边报告里同一个顺序
                 <ChangeBar testId="dream-change-bar" reject={{ label: actNames(item).drop, onClick: () => void actOn('drop', item) }} accept={{ label: actNames(item).take, onClick: () => void actOn('take', item) }} solid />
               )}
             </div>
-            <div className="hint">{item.entry ? t('点了才建，建好后底栏能撤销') : item.broken ? '' : dup ? '只是提醒，不改任何文件' : [props.keys.take && `${props.keys.take} ${actNames(item).take}`, props.keys.drop && `${props.keys.drop} ${actNames(item).drop}`, `收下 = 一次提交进${props.base}`].filter(Boolean).join(' · ')}</div>
+            <div className="hint">{item.entry ? t('点击后创建，创建后可在底栏撤销') : item.broken ? '' : dup ? '只是提醒，不改任何文件' : [props.keys.take && `${props.keys.take} ${actNames(item).take}`, props.keys.drop && `${props.keys.drop} ${actNames(item).drop}`, `收下 = 一次提交进${props.base}`].filter(Boolean).join(' · ')}</div>
           </>
         ) : (
           <div className="r">
@@ -286,13 +286,13 @@ function ItemHead(props: { item: DreamItem; index: number; total: number; base: 
                     已收下 · <code className="num">{item.taken.slice(0, 7)}</code>
                   </>
                 ) : (
-                  '看过了'
+                  '已查看'
                 )}
               </span>
             ) : (
               <span className="chip-drop">已丢掉</span>
             )}
-            <UndoButton label={t('撤回')} onClick={() => void undoItem(item)} />
+            <UndoButton label={t('撤销')} onClick={() => void undoItem(item)} />
           </div>
         )}
       </div>
@@ -323,7 +323,7 @@ function FileBar(props: { f: DiffEntry; item: DreamItem; hist: boolean; files: D
   const board = isBoard(f.after)
   const label = `打开「${name}」${board ? ' · 白板' : ''}${branch ? '· 梦游分支上的' : ''}`
   const can = !!nowPath || branch
-  const why = can ? undefined : item.state === 'dropped' ? '这条丢掉了，库里没有这个文件' : '这篇现在已经不在原处了（挪走或删了）'
+  const why = can ? undefined : item.state === 'dropped' ? '已丢掉这条，库里没有这个文件' : '此笔记已不在原处（已移动或删除）'
   const at = props.hist ? f.path : (f.now ?? f.path)
   return (
     <div className="dt-fbar" data-testid="dream-fbar">
@@ -335,13 +335,13 @@ function FileBar(props: { f: DiffEntry; item: DreamItem; hist: boolean; files: D
         className="btn btn-ghost btn-sm dt-open"
         data-testid="dream-open"
         disabled={!can}
-        data-tip={why ?? (moved ? `这篇已经挪到「${dirOf(nowPath!) || vaultLabel()}」，开的是现在那份` : undefined)}
+        data-tip={why ?? (moved ? `此笔记已移到「${dirOf(nowPath!) || vaultLabel()}」，打开的是当前版本` : undefined)}
         data-side="below"
         onClick={() => (branch ? props.onOpenBranch(f.path, props.rev) : nowPath && props.onOpenPath(nowPath, nowPath === f.path || nowPath === f.from ? props.firstLine : undefined))}
       >
         <Codicon name="go-to-file" size={14} />
         <span className="truncate">{label}</span>
-        {moved && <span className="kbd">{`挪到了${(dirOf(nowPath!) || vaultLabel()).split('/').pop()}`}</span>}
+        {moved && <span className="kbd">{`已移到${(dirOf(nowPath!) || vaultLabel()).split('/').pop()}`}</span>}
       </button>
     </div>
   )
@@ -391,7 +391,7 @@ function MoveBlock(props: { item: DreamItem; files: DiffEntry[]; onNotice(text: 
       if (titleOf(r.to) !== titleOf(to)) openDream(item.id)
       const dir = dirOf(r.to) || vaultLabel()
       if (r.clash) props.onNotice(t('「{dir}」里已经有「{name}」，这篇改叫「{now}」', { dir, name: want.name ?? titleOf(to), now: titleOf(r.to) }))
-      else if (want.folder !== undefined) props.onNotice(t('去处改成「{dir}/」，收下时挪到这里', { dir }))
+      else if (want.folder !== undefined) props.onNotice(t('目标位置已改为「{dir}/」，收下时移到此处', { dir }))
       else props.onNotice(t('新名字改成「{name}」，收下时提到它的链接跟着换', { name: titleOf(r.to) }))
     } catch (e) {
       props.onNotice(errText(e))
@@ -415,7 +415,7 @@ function MoveBlock(props: { item: DreamItem; files: DiffEntry[]; onNotice(text: 
           data-testid="dream-dest"
           disabled={busy}
           aria-haspopup="menu"
-          aria-label={t('挪到「{dir}」，点了换个文件夹', { dir: toDir || vaultLabel() })}
+          aria-label={t('移到「{dir}」，点击更换文件夹', { dir: toDir || vaultLabel() })}
           data-tip={was ? t('换个文件夹 · 梦游原来建议「{dir}/」', { dir: was }) : t('换个文件夹')}
           data-side="below"
           onClick={(e) => setPicker(picker ? null : e.currentTarget)}
@@ -439,7 +439,7 @@ function MoveBlock(props: { item: DreamItem; files: DiffEntry[]; onNotice(text: 
           }}
         />
       ) : can ? (
-        <button className="dt-name" data-testid="dream-name" disabled={busy} aria-label={t('新名字「{name}」，点了改', { name: titleOf(to) })} data-tip={t('改名字')} data-side="below" onClick={() => setEditing(true)}>
+        <button className="dt-name" data-testid="dream-name" disabled={busy} aria-label={t('新名称「{name}」，点击修改', { name: titleOf(to) })} data-tip={t('重命名')} data-side="below" onClick={() => setEditing(true)}>
           <span className="to truncate">{titleOf(to)}</span>
           <Codicon name="edit" size={12} />
         </button>
@@ -449,7 +449,7 @@ function MoveBlock(props: { item: DreamItem; files: DiffEntry[]; onNotice(text: 
         </span>
       )}
       <span className="note">
-        {`这篇的图片、附件跟着挪${renamed ? `；别的笔记里写着 [[${titleOf(from)}]] 的跟着换成新名${others ? `（就是这条里的第2${others > 1 ? `到${others + 1}` : ''}个文件）` : ''}` : ''}。`}
+        {`此笔记的图片、附件随之移动${renamed ? `；别的笔记里写着 [[${titleOf(from)}]] 随之换成新名称${others ? `（就是这条里的第 2${others > 1 ? ` 到 ${others + 1}` : ''} 个文件）` : ''}` : ''}。`}
       </span>
       {picker && (
         <MovePicker

@@ -364,7 +364,7 @@ class Handles {
             className="blk-add"
             tabIndex={-1}
             aria-label={tNow('插入块')}
-            onMouseEnter={(e) => this.tip.show(e.currentTarget, tNow('点一下插入块 · 也可以打 /'))}
+            onMouseEnter={(e) => this.tip.show(e.currentTarget, tNow('点击插入块 · 或输入 /'))}
             onMouseLeave={() => this.tip.hide()}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => this.add()}
@@ -374,8 +374,8 @@ class Handles {
           <button
             className="blk-grip"
             tabIndex={-1}
-            aria-label={tNow('拖动挪位置，点一下打开菜单')}
-            onMouseEnter={(e) => this.tip.show(e.currentTarget, tNow('拖动挪位置 · 点一下打开菜单'))}
+            aria-label={tNow('拖动以移动，点击打开菜单')}
+            onMouseEnter={(e) => this.tip.show(e.currentTarget, tNow('拖动以移动 · 点击打开菜单'))}
             onMouseLeave={() => this.tip.hide()}
             onMouseDown={(e) => this.gripDown(e.nativeEvent)}
           >
@@ -654,7 +654,7 @@ class Handles {
       const g = document.createElement('div')
       g.className = 'blk-ghost'
       g.dataset.testid = 'blk-ghost'
-      g.textContent = d.group ? tNow('{n}块', { n: d.group.length }) : plainOf(this.view.state.doc.toString(), b).split('\n').find((l) => l.trim())?.trim() || tNow('（一块）')
+      g.textContent = d.group ? tNow('{n} 块', { n: d.group.length }) : plainOf(this.view.state.doc.toString(), b).split('\n').find((l) => l.trim())?.trim() || tNow('（一块）')
       document.body.appendChild(g)
       this.ghost = g
     }
@@ -688,7 +688,7 @@ class Handles {
         const bs = this.blocks
         const start = bs.findIndex((b) => b.from === edit.at)
         if (start >= 0) selectBlocks(this.view, bs.slice(start, start + n))
-        app().noticeUndo(tNow('挪了{n}块：md 里这{n}段整段挪过去，字不变', { n }), () => (this.view.focus(), undo(this.view)))
+        app().noticeUndo(tNow('已移动 {n} 块：md 中这 {n} 段整段移动，内容不变', { n }), () => (this.view.focus(), undo(this.view)))
       }
       this.view.focus()
       return

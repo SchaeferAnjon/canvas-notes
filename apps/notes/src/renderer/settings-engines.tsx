@@ -22,9 +22,9 @@ export const CLI_ROW: Record<CliId, string> = { claude: 'cliClaude', codex: 'cli
 
 /** 说明那一行：前面一个小点（绿 能用，黄 没查成、正在查、只是提醒，红 不兼容、没更新成），后面一句 */
 export function engineStatus(e: EngineInfo): { dot: 'ok' | 'warn' | 'bad' | 'off' | null; text: string } {
-  if (!e.path) return { dot: e.broken ? 'bad' : 'off', text: e.broken ? tNow('找到了，运行不了') : tNow('没找到') }
+  if (!e.path) return { dot: e.broken ? 'bad' : 'off', text: e.broken ? tNow('已找到，无法运行') : tNow('未找到') }
   if (e.update?.state === 'running') return { dot: 'warn', text: tNow('正在运行 {cmd}…', { cmd: e.update.text }) }
-  if (!e.version) return { dot: 'warn', text: tNow('正在读版本…') }
+  if (!e.version) return { dot: 'warn', text: tNow('正在读取版本…') }
   const parts: string[] = []
   let dot: 'ok' | 'warn' | 'bad' = 'ok'
   if (e.update?.state === 'failed') {
@@ -43,7 +43,7 @@ export function engineStatus(e: EngineInfo): { dot: 'ok' | 'warn' | 'bad' | 'off
     if (dot === 'ok') dot = 'warn'
   }
   // 不兼容时只说问题（模型几个、什么时候拉的这会儿不要紧）
-  if (e.health?.state !== 'bad' && e.pulled) parts.push(e.pulledCount ? tNow('{n}个模型，{when}', { n: e.pulledCount, when: e.pulled }) : e.pulled)
+  if (e.health?.state !== 'bad' && e.pulled) parts.push(e.pulledCount ? tNow('{n} 个模型，{when}', { n: e.pulledCount, when: e.pulled }) : e.pulled)
   if (e.update?.state === 'ok' && e.update.from && e.update.to && e.update.from !== e.update.to) parts.push(tNow('刚从 {from} 更新到 {to}', { from: e.update.from, to: e.update.to }))
   if (e.latest) parts.push(tNow('有新版 {v}', { v: e.latest }))
   if (e.latestNote) parts.push(e.latestNote)
@@ -93,7 +93,7 @@ export function EngineRows(props: { engines: EngineInfo[]; onNotice(t: string): 
     const r = await window.cn.aiCliInstall(e.id, mode)
     if (r.ok) {
       patch(e.id, null)
-      said.say(mode === 'repair' ? tNow('{name}修好了', { name: e.label }) : tNow('{name}装好了', { name: e.label }))
+      said.say(mode === 'repair' ? tNow('已修复{name}', { name: e.label }) : tNow('已安装{name}', { name: e.label }))
     } else patch(e.id, { failed: { error: r.error, log: r.log } })
   }
   /** 正在「检查更新」的那几家（等主进程做完） */
@@ -119,7 +119,7 @@ export function EngineRows(props: { engines: EngineInfo[]; onNotice(t: string): 
     try {
       const r = await window.cn.aiCliUpdate(e.id)
       if (r.update?.state === 'failed') said.say(tNow('{name}没更新成：{why}', { name: e.label, why: r.update.why }))
-      else if (r.update?.state === 'ok') said.say(r.update.from && r.update.to && r.update.from !== r.update.to ? tNow('{name}更新好了：{from} → {to}', { name: e.label, from: r.update.from, to: r.update.to }) : tNow('{name}已是最新', { name: e.label }))
+      else if (r.update?.state === 'ok') said.say(r.update.from && r.update.to && r.update.from !== r.update.to ? tNow('已更新{name}：{from} → {to}', { name: e.label, from: r.update.from, to: r.update.to }) : tNow('{name}已是最新', { name: e.label }))
     } catch (err) {
       props.onNotice(errText(err))
     }
@@ -127,12 +127,12 @@ export function EngineRows(props: { engines: EngineInfo[]; onNotice(t: string): 
   // 「更新到 x」实心黑只给一颗：不兼容、又有新版的第一家（design 复审：一页一颗主按钮，给真坏了的那家）；别的有新版的是次按钮「更新」
   const urgent = props.engines.find((e) => e.health?.state === 'bad' && e.latest)?.id
   return (
-    <Group title={t('各家命令行')}>
+    <Group title={t('命令行工具')}>
       {props.engines.map((e) => {
         const ins = inst[e.id]
         const st = ins
           ? ins.failed
-            ? { dot: 'bad' as const, text: ins.mode === 'repair' ? tNow('没修好：{why}', { why: ins.failed.error }) : tNow('没装上：{why}', { why: ins.failed.error }) }
+            ? { dot: 'bad' as const, text: ins.mode === 'repair' ? tNow('没修好：{why}', { why: ins.failed.error }) : tNow('安装失败：{why}', { why: ins.failed.error }) }
             : { dot: 'warn' as const, text: ins.line ? '' : ins.mode === 'repair' ? tNow('正在修复…') : tNow('正在安装…') }
           : engineStatus(e)
         const running = e.update?.state === 'running'
@@ -158,7 +158,7 @@ export function EngineRows(props: { engines: EngineInfo[]; onNotice(t: string): 
                   <>
                     <span className="aipk-cli-sep"> · </span>
                     <button type="button" className="aipk-cli-more" aria-expanded={!!ins?.open} data-testid={`cli-log-${e.id}`} onClick={() => patch(e.id, { open: !ins?.open })}>
-                      {ins?.open ? t('收起原话') : t('看原话')}
+                      {ins?.open ? t('收起原话') : t('查看原始输出')}
                       <Codicon name={ins?.open ? 'chevron-down' : 'chevron-right'} size={12} />
                     </button>
                   </>

@@ -32,15 +32,15 @@ async function expand(page: Page, name: string) {
   if ((await row(page, name).getAttribute('aria-expanded')) !== 'true') await row(page, name).locator('.ft-tw').click()
 }
 
-test('中文和数字、西文挨着：空隙全靠 autospace（量到 1–2.5px），不被 flex gap 撑开、不手打空格', async () => {
+test('中文和数字之间手打一个空格（量到正好一个空格宽），中文和西文、日期不手打、靠 autospace（量到 1–2.5px），都不被 flex gap 撑开', async () => {
   const run = await launch({ ...LEFT_VAULT, '课程/线性代数/第4讲 特征值.pdf': LECTURE }, { CN_AI_FAKE: '1' }, (v) => withTimes(v))
   const { page, vault } = run
   try {
-    // 底栏「本周2次提交」
+    // 底栏「本周 2 次提交」
     await expect(page.getByTestId('week-commits')).toBeVisible()
     expect.soft(await gaps(page, '.status')).toEqual([])
 
-    // 文件夹首页：头上「剪藏 / 冰岛旅行 · 18篇」、「文件夹3」「再显示3篇」
+    // 文件夹首页：头上「剪藏 / 冰岛旅行 · 18 篇」、「文件夹 3」「再显示 3 篇」
     await leftView(page, '文件')
     await expand(page, '剪藏')
     await row(page, '冰岛旅行').click()
@@ -48,32 +48,33 @@ test('中文和数字、西文挨着：空隙全靠 autospace（量到 1–2.5px
     await expect(page.getByTestId('folder-content').locator('.fc-more').first()).toBeVisible()
     expect.soft(await gaps(page, '.pane:not([hidden])')).toEqual([])
 
-    // 读 PDF：右栏「看得到」的芯片「读过全文5页」「笔记0段」
+    // 读 PDF：右栏「看得到」的芯片「读过全文 5 页」「笔记 0 段」
     await expand(page, '课程')
     await expand(page, '线性代数')
     await row(page, '第4讲 特征值').click()
     await openAi(page)
     const r = page.getByRole('complementary', { name: '边读边问 AI' })
-    await expect(r.getByTestId('reading-sees')).toContainText('读过全文', { timeout: 20_000 })
-    expect.soft(await gaps(page, '[data-testid="reading-sees"]')).toEqual([])
+    await expect(r.getByTestId('reading-sees')).toContainText('全文 · ', { timeout: 20_000 })
+    // 「看得到」那一句尾巴「 · 第 1 / 5 页」中文和数字之间是手打的空格（DESIGN.md「字体」2026-11-27：界面上中文和数字之间手打一个空格），不算
+    expect.soft((await gaps(page, '[data-testid="reading-sees"]')).filter((g) => g.el !== 'span.seen-tl')).toEqual([])
 
-    // 历史：「还没提交的改动」那一行「…每10分钟自动提交」
+    // 历史：「还没提交的改动」那一行「…每 10 分钟自动提交」
     const f = join(vault, '写作/投稿清单.md')
     writeFileSync(f, readFileSync(f, 'utf8') + '\n外面加的一句。\n')
     await rail(page).getByRole('button', { name: /^历史/ }).click()
     const h = page.getByRole('complementary', { name: '历史' })
-    await expect(h).toContainText('每10分钟自动提交', { timeout: 10_000 })
+    await expect(h).toContainText('每 10 分钟自动提交', { timeout: 10_000 })
     expect.soft(await gaps(page, 'aside.right[aria-label="历史"]')).toEqual([])
 
     // ⌘K：组头「文字 · 笔记和PDF里的字」
     await page.keyboard.press('Meta+k')
     const pal = page.getByRole('dialog', { name: '搜索和命令' })
     await pal.getByRole('textbox').fill('冰岛')
-    await expect(pal.locator('.pal-g', { hasText: /^(最合适|笔记|笔记和PDF里的字)$/ }).first()).toBeVisible({ timeout: 10_000 })
+    await expect(pal.locator('.pal-g', { hasText: /^(最合适|笔记|笔记和 PDF 里的字)$/ }).first()).toBeVisible({ timeout: 10_000 })
     expect.soft(await gaps(page, '.pal')).toEqual([])
     await page.keyboard.press('Escape')
 
-    // 右栏新网页（自带的 BookmarkKeeper）：开 autospace，日期「11月17日 · 星期二」，「0个网站」不手打空格
+    // 右栏新网页（自带的 BookmarkKeeper）：开 autospace，日期「11月17日 · 星期二」，「0个网站」的空隙照上面的规矩量
     await rail(page).getByRole('button', { name: '网页', exact: true }).click()
     const date = () => guest<string>(page, `document.getElementById('dateDisplay')?.textContent ?? ''`)
     await expect.poll(date, { timeout: 15_000 }).toMatch(/^\d{1,2}月\d{1,2}日 · 星期[日一二三四五六]$/)
@@ -121,7 +122,7 @@ test('窄窗文件夹首页：卡片底下的「没开始」「2篇 · 10月8日
         expect(m.whole, `${w}：${m.text} 露了半截`).toBe(true)
       }
       await page.screenshot({ path: `test-results/r2-folder-cards-${w}.png` })
-      if (w === 1600) expect(all.find((m) => m.text === '没开始')).toMatchObject({ cut: false })
+      if (w === 1600) expect(all.find((m) => m.text === '未开始')).toMatchObject({ cut: false })
     }
   } finally {
     await run.close()
@@ -147,7 +148,7 @@ test('窗口最窄 960、读 PDF 又开着网页：右栏 250 上下时 AI 头�
     await expand(page, '线性代数')
     await row(page, '第4讲 特征值').click()
     await openAi(page)
-    await expect(ai.getByTestId('reading-sees')).toContainText('读过全文', { timeout: 20_000 })
+    await expect(ai.getByTestId('reading-sees')).toContainText('全文 · ', { timeout: 20_000 })
     // 问一页，等它答完：回答头上「✓ 读了第1页 · 引擎 · 模型」
     await acts(page).getByRole('button', { name: /问这一页/ }).click()
     await expect(ai.locator('.am .read').first()).toBeVisible({ timeout: 20_000 })
@@ -168,7 +169,7 @@ test('窗口最窄 960、读 PDF 又开着网页：右栏 250 上下时 AI 头�
     expect(right.width).toBeLessThan(300)
     // 收起 AI 是组头上「AI」标签的 ×（AI 头上不再有「收起 ⌘J」）：整个在这一组里；组头、AI 头都不溢出
     const grp = page.locator('.dgrp').filter({ has: page.getByTestId('dtab-ai') })
-    const cb = (await page.getByTestId('dtab-ai').getByRole('button', { name: '收起AI' }).boundingBox())!
+    const cb = (await page.getByTestId('dtab-ai').getByRole('button', { name: '收起 AI' }).boundingBox())!
     const gb = (await grp.boundingBox())!
     expect(inside(cb, gb), `收起 ${cb.x}+${cb.width} 组 ${gb.x}+${gb.width}`).toBe(true)
     expect(await grp.locator('.dhead').evaluate((h) => h.scrollWidth <= h.clientWidth)).toBe(true)
@@ -248,7 +249,7 @@ test('⌘K 换一个词：新结果回来之前不露上一个词的结果，先
       requestAnimationFrame(frame)
     })
     await box.fill('完全不存在的词')
-    await expect(pal.locator('.pal-none')).toHaveText('笔记和PDF里都没有「完全不存在的词」这几个字')
+    await expect(pal.locator('.pal-none')).toHaveText('笔记和 PDF 里都没有「完全不存在的词」这几个字')
     expect(await page.evaluate(() => (window as unknown as { stale: string[] }).stale)).toEqual([])
   } finally {
     await run.close()

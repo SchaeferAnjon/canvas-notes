@@ -30,7 +30,7 @@ test('第一次打开有一批 PDF 的库：底栏写「建索引 N/M」，数�
     await page.setViewportSize({ width: 1440, height: 900 })
     const job = footer(page).locator('.bi.job', { hasText: '建索引' })
     await expect(job).toBeVisible({ timeout: 30_000 })
-    await expect(job).toHaveText(/建索引\d+\/\d+/, { timeout: 60_000 })
+    await expect(job).toHaveText(/建索引 \d+\/\d+/, { timeout: 60_000 })
     // 数往上走（同一层里 N 变大，换了一层 M 变了也算在走）
     const nums = async () => (await job.innerText()).match(/(\d+)\/(\d+)/)?.slice(1).join('/') ?? ''
     const first = await nums()

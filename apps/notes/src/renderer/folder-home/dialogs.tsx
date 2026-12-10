@@ -44,9 +44,9 @@ export function WidgetLibrary(props: { title: string; home: FolderHome; kind: Fo
       {added ? (
         <em>{t('已在页面上')}</em>
       ) : (
-        <button className="add" aria-label={t('加上 {name}', { name })} onClick={add}>
+        <button className="add" aria-label={t('添加 {name}', { name })} onClick={add}>
           <Codicon name="add" size={12} />
-          {t('加上')}
+          {t('添加')}
         </button>
       )}
     </div>
@@ -70,7 +70,7 @@ export function WidgetLibrary(props: { title: string; home: FolderHome; kind: Fo
           <span className="sp" />
           <label className="find">
             <Codicon name="search" size={14} />
-            <input aria-label={t('找组件')} placeholder={t('找组件')} value={q} onChange={(e) => setQ(e.target.value)} />
+            <input aria-label={t('搜索组件')} placeholder={t('搜索组件')} value={q} onChange={(e) => setQ(e.target.value)} />
           </label>
           <button className="iconbtn" aria-label={t('关闭')} onClick={props.onClose}>
             <Codicon name="close" size={16} />
@@ -91,7 +91,7 @@ export function WidgetLibrary(props: { title: string; home: FolderHome; kind: Fo
           {total === 0 && <p className="none">{t('没有叫「{q}」的组件', { q })}</p>}
         </div>
         <div className="ft">
-          <span className="help">{t('加上的组件放在最后，闪一下；删掉组件不删任何文件。')}</span>
+          <span className="help">{t('新添加的组件放在末尾并闪烁提示；删除组件不会删除任何文件。')}</span>
           <button className="btn" onClick={props.onClose}>
             {t('完成')}
           </button>
@@ -124,7 +124,7 @@ export function CondEditor(props: { initial: Cond; found(c: Cond): number; previ
       <div className="fh-win cond" role="dialog" aria-label={t('按条件列出')}>
         <div className="hd">
           <h3>{t('按条件列出')}</h3>
-          <span className="sub">{t('像Notion的数据库视图，只是一页看法，不改文件')}</span>
+          <span className="sub">{t('像 Notion 的数据库视图，只是一页看法，不改文件')}</span>
           <span className="sp" />
           <button className="iconbtn" aria-label={t('关闭')} onClick={props.onCancel}>
             <Codicon name="close" size={16} />
@@ -137,13 +137,13 @@ export function CondEditor(props: { initial: Cond; found(c: Cond): number; previ
               <input id="fh-cond-name" className="wide" aria-label={t('名字')} value={c.name} onChange={(e) => setC({ ...c, name: e.target.value })} />
             </div>
             <div className="cf-field">
-              <label>{t('从哪里找')}</label>
-              {seg(c.scope, [['folder', t('这个文件夹'), t('这个文件夹')], ['vault', t('整个库'), t('整个库')]], (v) => setC({ ...c, scope: v }), t('从哪里找'))}
+              <label>{t('搜索范围')}</label>
+              {seg(c.scope, [['folder', t('这个文件夹'), t('这个文件夹')], ['vault', t('整个库'), t('整个库')]], (v) => setC({ ...c, scope: v }), t('搜索范围'))}
             </div>
             <div className="cf-field">
               <label>
                 {t('条件', { ctx: '按条件列出' })}
-                {seg(c.all ? 'all' : 'any', [['all', t('全部满足'), t('全部满足')], ['any', t('满足任一'), t('满足任一')]], (v) => setC({ ...c, all: v === 'all' }), t('条件怎么算'), 'sm')}
+                {seg(c.all ? 'all' : 'any', [['all', t('全部满足'), t('全部满足')], ['any', t('满足任一'), t('满足任一')]], (v) => setC({ ...c, all: v === 'all' }), t('条件匹配方式'), 'sm')}
               </label>
               {c.rules.map((r, i) => (
                 <div key={i} className="rule">
@@ -174,7 +174,7 @@ export function CondEditor(props: { initial: Cond; found(c: Cond): number; previ
                     // 不翻：属性键和例子里的属性值照文件里的写
                     <input aria-label={t('值')} className="val" value={r.value} placeholder={r.prop === '类型' ? '笔记, 导图' : ''} onChange={(e) => rule(i, { value: e.target.value })} />
                   )}
-                  <button className="iconbtn sm" aria-label={t('删掉这条')} onClick={() => setC({ ...c, rules: c.rules.filter((_, j) => j !== i) })}>
+                  <button className="iconbtn sm" aria-label={t('删除此条')} onClick={() => setC({ ...c, rules: c.rules.filter((_, j) => j !== i) })}>
                     <Codicon name="close" size={12} />
                   </button>
                 </div>
@@ -224,18 +224,18 @@ export function CondEditor(props: { initial: Cond; found(c: Cond): number; previ
             </div>
           </div>
           <div className="pvw">
-            <div className="k" data-testid="cond-found">{t('预览 · 找到{n}个', { n: props.found(c) })}</div>
+            <div className="k" data-testid="cond-found">{t('预览 · 找到 {n} 个', { n: props.found(c) })}</div>
             {props.preview(c)}
           </div>
         </div>
         <div className="ft">
           {/* 不翻：.首页.json 是磁盘上的文件名 */}
-          <span className="help">{t('条件存在这个文件夹的 {file}里，跟着Git走。', { file: '.首页.json' })}</span>
+          <span className="help">{t('条件存在这个文件夹的 {file}里，跟着 Git 走。', { file: '.首页.json' })}</span>
           <button className="btn" onClick={props.onCancel}>
             {t('取消')}
           </button>
           <button className="btn btn-primary" onClick={() => props.onSave(c.name === t(props.initial.name) ? { ...c, name: props.initial.name } : c)}>
-            {t('放到首页')}
+            {t('添加到首页')}
           </button>
         </div>
       </div>

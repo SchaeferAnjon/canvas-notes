@@ -8,7 +8,7 @@ import { acts, launch, openAi, openNote, pane, tabOn } from './app'
 import { col } from './fixtures/board-doc'
 import { LECTURE } from './fixtures/pdf'
 
-const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中的这句' })
+const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中内容' })
 
 /** 在 scope 里用鼠标从 from 拖到 to（真拖，选区是浏览器自己算的） */
 async function selectText(page: Page, scope: Locator, from: string, to: string) {

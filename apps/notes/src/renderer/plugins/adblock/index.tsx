@@ -47,7 +47,7 @@ function statusText(s: AdblockStatus): string {
   if (s.state === 'loading') return '正在取规则…'
   if (s.state === 'off') return '没有规则（测试实例不联网取）'
   if (s.state === 'error') return s.error ?? '规则没取到'
-  return `EasyList + EasyPrivacy · ${s.rules >= 10_000 ? `${(s.rules / 10_000).toFixed(1)}万` : s.rules}条规则 · ${day(s.updated)}更新 · 这次打开拦了${s.blocked}个`
+  return `EasyList + EasyPrivacy · ${s.rules >= 10_000 ? `${(s.rules / 10_000).toFixed(1)} 万` : s.rules} 条规则 · ${day(s.updated)}更新 · 这次打开已拦截 ${s.blocked} 个`
 }
 
 function AdblockSettingsPane({ info, onChange, onNotice }: { info: { settings: Record<string, unknown> }; onChange(p: Record<string, unknown>): void; onNotice(t: string): void }) {
@@ -77,11 +77,11 @@ function AdblockSettingsPane({ info, onChange, onNotice }: { info: { settings: R
           }}
         >
           <Codicon name="refresh" size={13} className={busy ? 'spin' : ''} />
-          现在更新
+          立即更新
         </button>
       </div>
-      <div className="ab-allow" role="list" aria-label="不拦的网站">
-        <span className="ab-allow-h">不拦的网站</span>
+      <div className="ab-allow" role="list" aria-label="例外网站">
+        <span className="ab-allow-h">例外网站</span>
         {set.allow.length ? (
           set.allow.map((h) => (
             <span key={h} className="ab-chip" role="listitem">

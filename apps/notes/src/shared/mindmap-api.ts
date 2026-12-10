@@ -26,7 +26,7 @@ export interface CnMapApi {
   watchAirdrop(on: boolean): Promise<void>
   onAirdrop(cb: (photo: StagedPhoto) => void): () => void
   onAirdropError(cb: (message: string) => void): () => void
-  /** 菜单「文件 › 拍一张导图」 */
+  /** 菜单「文件 › 拍照导图」 */
   onOpen(cb: () => void): () => void
   /** 导出导图（第二批）：PNG 给字节，SVG、OPML 给文字；存储面板里挑地方，取消是 null，存好了返回路径 */
   exportFile(fmt: 'png' | 'svg' | 'opml', name: string, data: Uint8Array | string): Promise<string | null>

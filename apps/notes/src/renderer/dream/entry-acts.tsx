@@ -25,11 +25,11 @@ export function EntryActs(props: { item: DreamItem; busy: boolean; solid?: boole
       app().openFile(u.b)
       const n = new Set((u.linked ?? []).map((l) => l.path)).size
       const say = n
-        ? t('建好了词条页《{name}》，{n}篇里提到它的字链过来了；拿不准的{k}处列在那几篇右栏「相关」的「像但还没连的」里，你来定', { name: titleOf(u.b), n, k: u.unsure?.length ?? 0 })
-        : t('建好了词条页《{name}》：开头几句是 AI 起草的，下面嵌进库里讲它的段', { name: titleOf(u.b) })
+        ? t('已创建词条页《{name}》，{n} 篇中提到它的文字已链接到此页；{k} 处待确认，列在这些笔记右栏「相关」的「相似未链接」中', { name: titleOf(u.b), n, k: u.unsure?.length ?? 0 })
+        : t('已创建词条页《{name}》：开头由 AI 起草，下方嵌入库中相关段落', { name: titleOf(u.b) })
       app().noticeUndo(say, () =>
         void window.cn.relatedUndo(u).then(
-          () => app().notice(t('词条页撤销了，几篇原文回到建之前，一字不差')),
+          () => app().notice(t('已撤销词条页，相关原文已完全恢复到创建前')),
           (e: Error) => app().notice(errText(e)),
         ),
       )
@@ -46,7 +46,7 @@ export function EntryActs(props: { item: DreamItem; busy: boolean; solid?: boole
         className={props.className}
         testId={props.testId}
         solid={props.solid}
-        reject={{ label: t('不要'), disabled: props.busy || making, onClick: () => void actOn('drop', item) }}
+        reject={{ label: t('丢掉'), disabled: props.busy || making, onClick: () => void actOn('drop', item) }}
         accept={{ label: making ? t('正在起草…') : t('建词条页'), icon: <Codicon name={making ? 'loading' : 'book'} size={14} className={making ? 'spin' : undefined} />, disabled: props.busy || making, onClick: () => void make() }}
       />
       {err && <p className="derr">{err}</p>}

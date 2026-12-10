@@ -31,7 +31,7 @@ test('周记默认关着：周日 20:00 过了打开也不建周记、不提交�
     await page.keyboard.press('Meta+,')
     const settings = page.getByRole('dialog', { name: '设置' })
     await settings.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '自动化', exact: true }).click()
-    const sys = settings.getByRole('group', { name: '软件自带的' })
+    const sys = settings.getByRole('group', { name: '内置' })
     const weekly = sys.getByRole('switch', { name: '周记' })
     await expect(weekly).toHaveAttribute('aria-checked', 'false')
     await expect(sys.getByRole('switch', { name: '定时整理收件箱' })).toHaveAttribute('aria-checked', 'false')

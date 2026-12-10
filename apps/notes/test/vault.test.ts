@@ -113,7 +113,7 @@ it('速记进收件箱，带创建时间；列表里分出收件箱、剪藏、�
   expect(byPath['收件箱/周末去看一下 Raycast.md']!.createdMs).toBe(new Date(2026, 10, 15, 14, 3).getTime())
   expect(byPath['剪藏/AI 与工具/剪的.md']).toMatchObject({ kind: 'clip', topic: 'AI 与工具', source: 'https://nav.al/rich' })
   expect(byPath['所思所想.md']).toMatchObject({ kind: 'work' })
-  await expect(v.capture('   ')).rejects.toThrow('空的')
+  await expect(v.capture('   ')).rejects.toThrow('速记为空')
 })
 
 it('只有数据库表的笔记：摘要写「数据库」，不当空的（第 6 轮：文件夹首页写成「空的」）', async () => {
@@ -256,21 +256,89 @@ it('盘上刚被改过、监听还没对账时别处读一下（右栏笔记、�
     () => files++,
   )
   try {
-    // 监听真的在听了（改一篇别的，等它报「文件变了」）再开始
-    await vi.waitFor(() => {
-      writeFileSync(join(root, '别的.md'), `# 别的\n\n${Date.now()}\n`)
-      expect(files).toBeGreaterThan(0)
-    }, { timeout: 10_000, interval: 200 })
+    // 监听真的在听了（探针报回来、补对完账）再开始。以前写「别的.md」等它报：开库那一两秒的通知可能是监听起流前那一下的，
+    // 报过了监听却还没真在听，接着改的「第3讲」就漏了（十几次里一次，和开库后漏掉外部改动同一个原因）
+    await v.ready
+    expect(files).toBeGreaterThan(0)
     // 外面改了（甲改名成乙，别处的双链改好），对账前马上有一处读了它
     writeFileSync(join(root, '第3讲 笔记.md'), '# 第3讲 笔记\n\n见 [[乙]]。\n')
     expect((await v.read('第3讲 笔记.md')).text).toContain('[[乙]]')
     expect(await v.peek('第3讲 笔记.md')).toContain('[[乙]]')
-    await vi.waitFor(() => expect(changed).toEqual(['# 第3讲 笔记\n\n见 [[乙]]。\n']), { timeout: 10_000 })
+    // 对账（监听报上来那一下；这里不等系统通知，机器忙时晚到 7 到 10 秒，直接走同一套 recheck）：读过的那一下没把改动吞掉
+    await v.recheck(['第3讲 笔记.md'])
+    expect(changed).toEqual(['# 第3讲 笔记\n\n见 [[乙]]。\n'])
     expect(await v.peek('没有.md')).toBeNull()
   } finally {
     v.close()
   }
 })
+
+it('开库后监听还没真在听（macOS 起流要 0.4 到 2 秒）时外面改了开着的一篇、新建了一篇：真在听以后补对一次账，照样报给编辑器、左栏和底栏', async () => {
+  writeFileSync(join(root, '周记.md'), '# 周记\n\n第一段。\n')
+  await v.read('周记.md')
+  const changed: string[] = []
+  let files = 0
+  v.watch(
+    (rel, text) => changed.push(`${rel}：${text}`),
+    () => files++,
+  )
+  try {
+    // 监听刚开、还没真在听：这时外面改的、新建的，监听自己不会再报
+    writeFileSync(join(root, '周记.md'), '# 周记\n\n第一段。\n\n外面加的一段。\n')
+    writeFileSync(join(root, '外面新建.md'), '# 外面新建\n')
+    await v.ready
+    expect(changed).toEqual(['周记.md：# 周记\n\n第一段。\n\n外面加的一段。\n'])
+    expect(files).toBeGreaterThan(0)
+    // 探针不留在库里
+    expect(readdirSync(root).sort()).toEqual(['周记.md', '外面新建.md'])
+  } finally {
+    v.close()
+  }
+}, 30_000)
+
+it('开着的一篇没了一会儿又回来（同步的 rebase 冲突、退回同步前；git checkout、stash 先删再写）：接着认它，之后外面再改照样报；回来时就变了的也报（task-xickf）', async () => {
+  const { rmSync: rm } = await import('node:fs')
+  const changed: string[] = []
+  let files = 0
+  v.watch(
+    (rel, text) => changed.push(`${rel}：${text}`),
+    () => files++,
+  )
+  // 每动一下马上对账（recheck，和 AI 一轮做完时同一套）：不等系统的文件通知。机器忙时通知晚到 7 到 10 秒（实测），
+  // 以前这里等监听报、十秒一到就挂（二十次里一两次）；监听照样开着，晚到的通知再对一次是一样的、不重复报
+  const now = () => v.recheck(['周会纪要.md'])
+  try {
+    await v.ready
+    const n = files
+    writeFileSync(join(root, '周会纪要.md'), '# 周会纪要\n\n第一段。\n')
+    await now()
+    expect(files).toBeGreaterThan(n)
+    await v.read('周会纪要.md')
+    // 没了（报「文件变了」），又原样回来：不算改了，不报
+    rm(join(root, '周会纪要.md'))
+    await now()
+    expect(await v.changedOutside('周会纪要.md')).toBe(false)
+    writeFileSync(join(root, '周会纪要.md'), '# 周会纪要\n\n第一段。\n')
+    await now()
+    expect(await v.changedOutside('周会纪要.md')).toBe(false)
+    expect(changed).toEqual([])
+    // 之后 AI 在外面改它：报（以前当成新出现的一篇，一次都不报，开着的编辑器一直是旧字）
+    writeFileSync(join(root, '周会纪要.md'), '# 周会纪要\n\n第一段。\n\nAI 加的一段。\n')
+    await now()
+    expect(changed).toEqual(['周会纪要.md：# 周会纪要\n\n第一段。\n\nAI 加的一段。\n'])
+    // 回来时内容就变了：照外部改动报
+    rm(join(root, '周会纪要.md'))
+    await now()
+    writeFileSync(join(root, '周会纪要.md'), '# 周会纪要\n\n换过的。\n')
+    await now()
+    expect(changed.at(-1)).toBe('周会纪要.md：# 周会纪要\n\n换过的。\n')
+    // 晚到的系统通知再对一次：不重复报
+    await new Promise((r) => setTimeout(r, 1500))
+    expect(changed).toHaveLength(2)
+  } finally {
+    v.close()
+  }
+}, 30_000)
 
 it('软件自己的、隐藏的 md（.obsidian/、.canvas-notes/对话/、. 开头的）不是笔记：左栏、⌘F 都没有；存了、外面改了也不进搜索', async () => {
   const { mkdirSync } = await import('node:fs')
@@ -294,15 +362,11 @@ it('软件自己的、隐藏的 md（.obsidian/、.canvas-notes/对话/、. 开�
     () => files++,
   )
   try {
-    await vi.waitFor(
-      () => {
-        writeFileSync(join(root, '别的.md'), `# 别的\n\n${Date.now()}\n`)
-        expect(files).toBeGreaterThan(0)
-      },
-      { timeout: 10_000, interval: 200 },
-    )
+    await v.ready
     writeFileSync(join(root, '.canvas-notes/对话/t1.md'), '# 对话\n\n极光外面改的\n')
-    await vi.waitFor(() => expect(changed).toContain('.canvas-notes/对话/t1.md'), { timeout: 10_000, interval: 100 })
+    // 对账不等系统通知（机器忙时晚到 7 到 10 秒），走监听同一套 recheck
+    await v.recheck(['.canvas-notes/对话/t1.md'])
+    expect(changed).toContain('.canvas-notes/对话/t1.md')
     expect((await v.search('极光')).map((h) => h.path)).toEqual(['课程/极光.md'])
   } finally {
     v.close()

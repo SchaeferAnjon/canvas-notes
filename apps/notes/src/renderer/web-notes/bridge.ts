@@ -14,6 +14,7 @@ import { noteText } from './write'
 import { onSel, targetNow } from './flow'
 import { t as tNow } from '../../shared/i18n'
 import { WEB_NOTES_CHANGED } from './times'
+import { onTrLookChange, trLook } from '../tr-card'
 
 const views = new Set<WebviewEl>()
 
@@ -34,7 +35,7 @@ function accColor(): string {
 function clipTo(url: string, center: string | null): { tip: string; sub: string; target: string | null } {
   const t = targetNow(url)
   if (!t) return { tip: tNow('剪藏到…'), sub: '', target: null }
-  return { tip: t === center ? tNow('剪进《{title}》光标处', { title: titleOf(t) }) : tNow('剪进《{title}》末尾', { title: titleOf(t) }), sub: '', target: titleOf(t) }
+  return { tip: t === center ? tNow('剪藏到《{title}》光标处', { title: titleOf(t) }) : tNow('剪藏到《{title}》末尾', { title: titleOf(t) }), sub: '', target: titleOf(t) }
 }
 
 let center: () => string | null = () => null
@@ -54,6 +55,8 @@ async function push(el: WebviewEl) {
   el.send('cn:clip-to', clipTo(url, center()))
   // 选中小条（task-26nz7）：条上、⋯ 里有哪几颗，总开关、不弹的网站
   el.send('cn:bar', webBarSpec(accColor()))
+  // 译文小卡（task-7g4l8）：当前主题的颜色、照界面语言的字
+  el.send('cn:tr-look', trLook())
   const http = /^https?:/i.test(url)
   const t = http ? targetNow(url) : null
   const marks = t ? webEntries(await noteText(t).catch(() => ''), url).map((e) => ({ id: e.key, quote: e.quote, text: e.text, ...(e.img ? { img: true } : {}) })) : []
@@ -83,6 +86,17 @@ export function refreshWebNotes() {
 
 if (typeof window !== 'undefined') {
   window.addEventListener(WEB_NOTES_CHANGED, () => refreshWebNotes())
+  // 换主题、换界面语言：每个网页的译文小卡照新的画
+  onTrLookChange(() => {
+    const look = trLook()
+    for (const v of views) {
+      try {
+        v.send('cn:tr-look', look)
+      } catch {
+        // 还没挂好的网页：挂好时 push 会发
+      }
+    }
+  })
   // 选中小条的表、自己的命令、刚存好的那颗变了：每个网页的小条照新的画（只发小条那一份）
   onWebBarChange(() => {
     const spec = webBarSpec(accColor())
@@ -96,6 +110,17 @@ if (typeof window !== 'undefined') {
   })
 }
 
+/** 网页右键「翻译」：让那个网页翻它选着的那段，译文小卡出在选区下面（同小条上的「翻译」） */
+export function translateInPage(wcId: number) {
+  for (const v of views) {
+    try {
+      if (v.getWebContentsId() === wcId) return v.send('cn:tr-sel')
+    } catch {
+      // 还没挂好的网页
+    }
+  }
+}
+
 /** 网页说刚存好的那颗已经描过一圈了 */
 export const webBarSeen = () => markFresh(null)
 
@@ -106,7 +131,7 @@ export function webSelIpc(el: WebviewEl, raw: unknown) {
   if (s.action === 'cmd' && (typeof s.cmd !== 'string' || !/^own-[\w-]{1,40}$/.test(s.cmd))) return
   const b = s.bar
   const bar = b && [b.x, b.y, b.w, b.h].every((n) => typeof n === 'number' && Number.isFinite(n)) ? b : { x: 0, y: 0, w: 0, h: 0 }
-  const sel: WebSel = { action: s.action, ...(s.action === 'cmd' ? { cmd: s.cmd } : {}), text: s.text.slice(0, 20_000), ...(typeof s.md === 'string' && s.md.trim() ? { md: s.md.slice(0, 40_000) } : {}), url: s.url, title: s.title.slice(0, 300), bar, ...(typeof s.head === 'string' && s.head ? { head: s.head.slice(0, 200) } : {}) }
+  const sel: WebSel = { action: s.action, ...(s.action === 'cmd' ? { cmd: s.cmd } : {}), text: s.text.slice(0, 20_000), ...(typeof s.md === 'string' && s.md.trim() ? { md: s.md.slice(0, 40_000) } : {}), url: s.url, title: s.title.slice(0, 300), bar, ...(typeof s.head === 'string' && s.head ? { head: s.head.slice(0, 200) } : {}), ...(s.action === 'tr-ask' && typeof s.tr === 'string' && s.tr.trim() ? { tr: s.tr.slice(0, 20_000) } : {}) }
   // 定了记到哪篇（或不用问）告诉网页：小条收起、选区清掉；取消了 keep，小条和选区留着
   void onSel(sel, el.getBoundingClientRect(), (keep) => el.send('cn:sel-done', keep))
 }

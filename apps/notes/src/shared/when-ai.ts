@@ -31,6 +31,7 @@ export function fakeWhenAnswer(text: string, now: string): string {
     const first = addMonths(`${today.slice(0, 8)}01`, 1)
     return say('下个月第一个周一', addDays(first, (8 - weekday(first)) % 7))
   }
+  // ui-text-keep：测试用假 AI；「提前1天」是任务行里提醒的写法
   if (text.includes('春节前')) return say('春节前', '2027-02-05', { remind: '提前1天' })
   return JSON.stringify({ title: text, date: null, time: null, repeat: null, remind: null })
 }

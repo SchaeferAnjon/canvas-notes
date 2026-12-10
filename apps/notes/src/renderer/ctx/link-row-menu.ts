@@ -6,10 +6,10 @@ import { t } from '../../shared/i18n'
 export function linkRowMenu(e: React.MouseEvent, url: string, title: string, open: () => void, openTab: () => void, remove?: () => Promise<void>) {
   void menuAt(e, [
     { label: t('打开'), run: open },
-    { label: t('在新标签打开'), run: openTab },
+    { label: t('在新标签页中打开'), run: openTab },
     { label: t('在中间栏打开'), run: () => app().openWide(url, title) },
     { label: t('拷贝链接'), run: () => copy(url) },
     remove ? '-' : null,
-    remove ? { label: t('删掉书签'), run: remove } : null,
+    remove ? { label: t('删除书签'), run: remove } : null,
   ])
 }

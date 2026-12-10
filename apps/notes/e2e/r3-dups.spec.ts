@@ -22,7 +22,7 @@ async function findDups(page: Page) {
   // 大库里全文搜「找重复」的结果陆续回来，列表会动：等它停下再点命令那一行
   const opt = pal.getByRole('option').filter({ hasText: /^找重复/ }).first()
   await expect(opt).toBeVisible()
-  await expect(pal.getByText('在找…')).toHaveCount(0, { timeout: 15_000 })
+  await expect(pal.getByText('正在搜索…')).toHaveCount(0, { timeout: 15_000 })
   await page.waitForTimeout(300)
   await opt.click()
   await expect(pal).toBeHidden()
@@ -44,9 +44,9 @@ test('7000 篇的大库 ⌘K 找重复：边算边报已比几篇、先找到的
     const msg = ai(page).getByTestId('ai-msg').nth((await ai(page).getByTestId('ai-msg').count()) - 1)
     const prog = msg.getByTestId('dup-progress')
     await expect(prog).toBeVisible()
-    await expect(prog).toContainText(/已比 ?\d+\/70\d\d ?篇/, { timeout: 30_000 })
-    const n1 = Number(/已比 ?(\d+)/.exec((await prog.textContent())!)![1])
-    await expect.poll(async () => Number(/已比 ?(\d+)/.exec((await prog.textContent()) ?? '')?.[1] ?? 0), { timeout: 20_000 }).toBeGreaterThan(n1)
+    await expect(prog).toContainText(/已比较 ?\d+\/70\d\d ?篇/, { timeout: 30_000 })
+    const n1 = Number(/已比较 ?(\d+)/.exec((await prog.textContent())!)![1])
+    await expect.poll(async () => Number(/已比较 ?(\d+)/.exec((await prog.textContent()) ?? '')?.[1] ?? 0), { timeout: 20_000 }).toBeGreaterThan(n1)
     await expect(msg.getByTestId('ai-dups').locator('.dup').first()).toBeVisible({ timeout: 20_000 })
     expect(await prog.isVisible()).toBe(true)
     await page.screenshot({ path: test.info().outputPath('dups-progress.png') })
@@ -60,17 +60,17 @@ test('7000 篇的大库 ⌘K 找重复：边算边报已比几篇、先找到的
     await expect(prog).toBeVisible()
 
     // ③ 停下：算的进程马上没了，已经找到的留着
-    await prog.getByRole('button', { name: '停下' }).click()
+    await prog.getByRole('button', { name: '停止' }).click()
     await expect.poll(() => running(run), { timeout: 2_000 }).toEqual([])
     await expect(prog).toHaveCount(0)
-    await expect(msg.locator('.txt')).toContainText(/^停下了（比了 ?\d+\/70\d\d ?篇），先找到的\d+对，像的在前：/)
+    await expect(msg.locator('.txt')).toContainText(/^已停止（已比较 \d+\/70\d\d 篇），已找到 \d+ 对，相似度高的在前：/)
 
     // ④ 再算一遍，等它算完：60 秒内，埋的那对排第一
     const t = Date.now()
     await findDups(page)
     await expect(ai(page).getByTestId('ai-msg').last().getByTestId('dup-progress')).toBeVisible()
     const again = ai(page).getByTestId('ai-msg').nth((await ai(page).getByTestId('ai-msg').count()) - 1)
-    await expect(again.locator('.txt')).toContainText(/^找到\d+对可能重复的，像的在前：/, { timeout: 60_000 })
+    await expect(again.locator('.txt')).toContainText(/^找到 \d+ 对可能重复的内容，相似度高的在前：/, { timeout: 60_000 })
     const ms = Date.now() - t
     console.log(`7000 篇找重复用了 ${ms} ms，${await again.locator('.txt').textContent()}`)
     expect(ms).toBeLessThan(60_000)
@@ -79,7 +79,7 @@ test('7000 篇的大库 ⌘K 找重复：边算边报已比几篇、先找到的
     // 上万对不一次铺开：先列 50 对，「再显示50对」往下加
     const rows = again.getByTestId('ai-dups').locator('.dup')
     await expect(rows).toHaveCount(50)
-    await again.getByRole('button', { name: /^再显示50对/ }).click()
+    await again.getByRole('button', { name: /^再显示 50 对/ }).click()
     await expect(rows).toHaveCount(100)
   } finally {
     await run.close()

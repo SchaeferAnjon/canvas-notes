@@ -48,7 +48,7 @@ test('样本：每一处一列，旁支在它那一问下面，划线进那一�
     await expect(board(page).locator('.db-col[data-ask="1"]')).toHaveCount(3)
     await expect(board(page).locator('.db-col h3 .truncate')).toHaveText(['第1页 · 线性映射的定义', '第2页 · 加法条件', '第4页 · 核与像', '第 5 页 · 划的线', '我的总结'])
     const p1 = col(page, '第1页 · 线性映射的定义')
-    await expect(p1.locator('h3 .meta')).toHaveText('5问')
+    await expect(p1.locator('h3 .meta')).toHaveText('5 问')
     // 第 1 页：框的图（点了回 PDF）、两问、三条旁支、小结
     await expect(p1.locator('a.db-ask-crop img')).toBeVisible()
     const qa1 = p1.locator('.db-card', { hasText: '这块在讲什么？' })

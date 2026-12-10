@@ -427,7 +427,7 @@ describe('服务真起来：配对、在吗、问一问（假的 AI）', () => {
     const s = await start({ full: deleting([]) })
     const p = await pairWith(s.link, s.base, '小手机', 'iPhone')
     s.devices[0]!.noFull = true
-    expect((await ask(p, { kind: 'chat', text: '删掉「甲.md」', mode: 'full' }))[0]).toMatchObject({ t: 'meta', mode: 'read', why: '这台iPhone在 Mac 的设置 › AI 里关了全能模式，这次只读' })
+    expect((await ask(p, { kind: 'chat', text: '删掉「甲.md」', mode: 'full' }))[0]).toMatchObject({ t: 'meta', mode: 'read', why: '这台 iPhone 在 Mac 的设置 › AI 中关闭了全能模式，本次只读' })
     expect(s.asked.at(-1)).toMatchObject({ mode: 'full' })
   })
 
@@ -549,14 +549,14 @@ describe('手机全能模式：按哪种答、哪几步要先点头（danger.ts�
     expect(askMode({ ...base, mode: 'read' })).toEqual({ mode: 'read' })
     expect(askMode({ ...base, kind: 'explain' })).toEqual({ mode: 'read' })
     expect(askMode({ ...base, kind: 'cmd' })).toEqual({ mode: 'read' })
-    expect(askMode({ ...base, addr: '8.8.8.8' })).toMatchObject({ mode: 'read', why: expect.stringContaining('同一个 Wi‑Fi') })
+    expect(askMode({ ...base, addr: '8.8.8.8' })).toMatchObject({ mode: 'read', why: expect.stringContaining('同一 Wi‑Fi') })
     expect(askMode({ ...base, addr: '::1' })).toEqual({ mode: 'full' })
     expect(askMode({ ...base, addr: '100.85.1.2' })).toEqual({ mode: 'full' })
-    expect(askMode({ ...base, noFull: true })).toMatchObject({ mode: 'read', why: '这台iPhone在 Mac 的设置 › AI 里关了全能模式，这次只读' })
+    expect(askMode({ ...base, noFull: true })).toMatchObject({ mode: 'read', why: '这台 iPhone 在 Mac 的设置 › AI 中关闭了全能模式，本次只读' })
     expect(askMode({ ...base, vault: false })).toMatchObject({ mode: 'read', why: 'Mac 上没开库，这次只读' })
     // 2026-11-25 起 Codex、Gemini、OpenCode 的每一步也拦得住：也能全能；一把 Key、本机模型照旧只读
     for (const engine of ['codex', 'gemini', 'opencode']) expect(askMode({ ...base, engine, engineLabel: engine })).toEqual({ mode: 'full' })
-    expect(askMode({ ...base, engine: 'anthropic', engineLabel: 'Claude API' })).toMatchObject({ mode: 'read', why: '全能模式要用这台 Mac 上的命令行（Claude Code、Codex、Gemini、OpenCode；Mac 的 AI 对话选的是 Claude API），这次只读' })
+    expect(askMode({ ...base, engine: 'anthropic', engineLabel: 'Claude API' })).toMatchObject({ mode: 'read', why: '全能模式需要使用本机的命令行（Claude Code、Codex、Gemini、OpenCode；Mac 的 AI 对话选择的是 Claude API），本次只读' })
   })
 
   test('commandDanger：删、推送、发、上传、改库外东西要问；库里的读写、只读的命令不问', () => {
@@ -593,6 +593,6 @@ describe('手机全能模式：按哪种答、哪几步要先点头（danger.ts�
     expect(outsideVault('/private/tmp/x', root)).toBe(false)
     expect(outsideVault('../x', root, `${root}/课程`)).toBe(false)
     expect(outsideVault('../../x', root, `${root}/课程`)).toBe(true)
-    expect(YES).toMatchObject({ delete: '可以，删除', submit: '可以，提交', upload: '可以，上传', login: '可以，登录', pay: '可以，付款' })
+    expect(YES).toMatchObject({ delete: '可以，删除', submit: '允许提交', upload: '允许上传', login: '允许登录', pay: '允许付款' })
   })
 })

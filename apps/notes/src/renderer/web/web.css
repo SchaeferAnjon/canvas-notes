@@ -62,9 +62,90 @@
 .wact {
   position: relative;
 }
+/* 插件把按钮关了（action.disable，或页面规则没让它在这一页亮）：图标淡下去，和 Chrome 一样还在原处 */
+.wact.off img,
+.wact-pop .prun.off img {
+  opacity: 0.4;
+  filter: grayscale(1);
+}
 .wact img {
   width: 16px;
   height: 16px;
+}
+/* 网页栏那排的 Chrome 插件：彩色图标 18（《浏览器插件规范》第 2 节：网页栏 18 像素），按钮 28 宽 */
+.right.web .wrow1 .wactions .wact-x {
+  width: 28px;
+}
+.right.web .wrow1 .wactions .wact-x img {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+}
+.right.web .wrow1 .wactions .wact.on {
+  background: var(--fill);
+}
+/* 拼图：管插件的那颗，灰的单色线条，和彩色插件隔开一点 */
+.right.web .wrow1 .wactions .puz {
+  margin-left: 2px;
+  color: var(--t2);
+}
+/* 拼图弹层：一行一颗，右边图钉（固定的是强调色），最下面「管理插件」 */
+.wact-pop {
+  width: 264px;
+  max-height: calc(100vh - 120px);
+  overflow-y: auto;
+}
+.wact-pop .pr {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 4px;
+}
+.wact-pop .prun {
+  flex: 1;
+  min-width: 0;
+  gap: 10px;
+}
+.wact-pop .prun img {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+}
+.wact-pop .ppin {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  background: none;
+  color: var(--t3);
+}
+.wact-pop .ppin.on {
+  color: var(--acc);
+}
+.wact-pop .ppin:hover {
+  background: var(--fill);
+}
+/* 右键：第一行加粗的名字和灰色版本号 */
+.wact-ctx .wact-ctxh {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 10px 4px;
+  min-width: 0;
+}
+.wact-ctx .wact-ctxh b {
+  font-weight: 600;
+  font-size: 13px;
+}
+.wact-ctx .wact-ctxh .num {
+  flex: none;
+  font-size: 12px;
+  color: var(--t3);
 }
 .wact .badge {
   position: absolute;
@@ -322,6 +403,8 @@
 .wextrow .wmain .verdict {
   white-space: normal;
   line-height: 1.45;
+  /* 折两行时最后一行不剩一个字（「…只能录声\n音」） */
+  text-wrap: pretty;
 }
 .wextrow .verdict.ok {
   color: var(--green);
@@ -574,4 +657,133 @@
   width: 18px;
   height: 18px;
   border-radius: 4px;
+}
+
+/* 插件面板里「Chrome 应用商店」那一行：当前网页是商店里某个插件的详情页时才有 */
+.wext .wstore {
+  margin: 2px 0 6px;
+  padding: 4px 8px;
+  background: var(--fill);
+}
+.wext .wstore > svg {
+  flex: none;
+  color: var(--t2);
+}
+
+/* 插件面板里带新标签页的插件：「用它当新标签页」一行（默认关，书签主页照旧） */
+.wextrow .wmain .wext-nt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  color: var(--t2);
+}
+
+/* 插件面板里插件运行中要过的可选权限（permissions.ts）：一项一行，状态（已允许强调色、已拒绝 --t3）· 说法 --t2 · 右边「移除」「撤销」 */
+.wextrow .wmain .wext-perms {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: 2px;
+  margin-top: 4px;
+}
+.wextrow .wmain .wext-perm {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--t2);
+}
+.wextrow .wmain .wext-perm .st {
+  flex: none;
+  color: var(--t3);
+}
+.wextrow .wmain .wext-perm .st.on {
+  color: var(--acc-t);
+}
+.wextrow .wmain .wext-perm .tx {
+  flex: 1;
+  min-width: 0;
+  color: var(--t2);
+  line-height: 1.45;
+  /* 网址要看全：折行，不省略；最后一行不剩一个字 */
+  text-wrap: pretty;
+}
+.wextrow .wmain .wext-perm .btn {
+  flex: none;
+  font-size: 12px;
+}
+
+/* Chrome 插件的侧边栏（chrome.sidePanel）：网页右边一栏，宽度照 Chrome 侧边栏（320 起），网页栏窄时最多占四成 */
+/* 左边那条缝（@cn/design 的 .sash）骑在侧边栏的边线上 */
+.webbody .wside-sash {
+  margin: 0 -3px;
+}
+.webbody .wside {
+  flex: none;
+  width: clamp(240px, 40%, 360px);
+  max-width: max(240px, calc(100% - 320px));
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--line);
+  min-height: 0;
+}
+/* 顶上一行和网页栏第一行一样 34 高；插件名用列表、标签那一档字 */
+.wside-top {
+  height: 34px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px 0 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--t2);
+}
+.wside-top img {
+  flex: none;
+}
+.wside-top .truncate {
+  flex: 1;
+  min-width: 0;
+}
+.wside webview {
+  flex: 1;
+  background: #fff;
+}
+
+/* 网页上按住 ⌘ 框好一块的工具栏（WebBoxBar.tsx，task-4y6p0）：样子是 composer.css 的 .capbar（同 PDF、HTML 框一块），这里只管位置：
+   窗口坐标（cap-place.ts 量：框上方 6，上面放不下放下面 6，左右限在网页里各留 8） */
+.capbar.webcap {
+  position: fixed;
+  z-index: 46;
+  width: max-content;
+  animation: cap-in 0.16s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+/* 插件面板：插件的快捷键（键帽 11 号、圆角 4，底色描边同设置 › 快捷键），没生效的划掉，下面一行说和谁撞了（同设置 › 快捷键的说法） */
+.wext-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+.wext-keys kbd {
+  font: 11px var(--sans);
+  padding: 0 5px;
+  line-height: 18px;
+  border-radius: 4px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--line);
+  color: var(--t2);
+}
+.wext-keys kbd.off {
+  color: var(--t3);
+  text-decoration: line-through;
+}
+.wrow .wmain .wext-taken {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--t3);
+  /* 同判定那行：折行时最后一行不剩一个字（「未生\n效」） */
+  text-wrap: pretty;
 }

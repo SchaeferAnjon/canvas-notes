@@ -71,7 +71,7 @@ export async function editNote(path: string, f: (text: string) => string): Promi
 
 function roundOf(text: string, roundId: string): FeynmanMeta {
   const r = findRounds(text).find((x) => x.meta.id === roundId)
-  if (!r) throw new Error(tNow('这一轮不在这篇里了'))
+  if (!r) throw new Error(tNow('这一轮已不在此笔记中'))
   return r.meta
 }
 
@@ -138,11 +138,11 @@ export async function applyMerge(notePath: string, plan: MergePlan, branchText: 
       if (op.mark) n[op.mark]++
     } else n[op.kind]++
   }
-  const parts = [n.add && tNow('加了{n}个节点', { n: n.add }), n.wrong && tNow('标红{n}处', { n: n.wrong }), n.blank && tNow('留了{n}个空框', { n: n.blank })].filter(Boolean)
-  say(tNow('补进导图了：{what}', { what: parts.join(tNow('，')) || tNow('没有要改的') }), () => {
+  const parts = [n.add && tNow('已添加 {n} 个节点', { n: n.add }), n.wrong && tNow('标红 {n} 处', { n: n.wrong }), n.blank && tNow('已留 {n} 个空框', { n: n.blank })].filter(Boolean)
+  say(tNow('已补充到导图：{what}', { what: parts.join(tNow('，')) || tNow('没有要改的') }), () => {
     // 撤回：原来那棵树写回去（没动过的行原样，加的、标的拿掉）
     void editNote(notePath, (text) => withMindmap(text, roots)).then(
-      () => say(tNow('撤回了：导图回到补进去之前')),
+      () => say(tNow('已撤销：导图已恢复到补充前')),
       (e) => say(errText(e)),
     )
   })
@@ -204,9 +204,9 @@ export async function feynmanToNote(o: AfterReq): Promise<void> {
   try {
     const text = await noteText(o.notePath)
     const r = findRounds(text).find((x) => x.meta.id === o.roundId)
-    if (!r) throw new Error(tNow('这一轮不在这篇里了'))
+    if (!r) throw new Error(tNow('这一轮已不在此笔记中'))
     const meta = r.meta
-    if (!meta.verdict) throw new Error(tNow('这一轮还没判，先点「讲完了，看判定」'))
+    if (!meta.verdict) throw new Error(tNow('本轮尚未判定，请先点击「结束并查看判定」'))
     const target = materialNote(meta)
     if (!target) throw new Error(tNow('这一轮是直接写的一个词，没有材料那篇；缺口在这一列里'))
     const verdict = [...r.entries].reverse().find((e) => e.kind === 'verdict')
@@ -221,7 +221,7 @@ export async function feynmanToNote(o: AfterReq): Promise<void> {
       now = withGapNote(t, meta.topic, block)
       return now
     })
-    say(tNow('记进了《{name}》末尾：「费曼缺口 · {topic}」', { name: titleOf(target), topic: meta.topic }), () => {
+    say(tNow('已记入《{name}》末尾：「费曼缺口 · {topic}」', { name: titleOf(target), topic: meta.topic }), () => {
       void editNote(target, (t) => {
         // 这中间没再改过：整篇回到记之前，一字不差
         if (t === now) return was
@@ -233,7 +233,7 @@ export async function feynmanToNote(o: AfterReq): Promise<void> {
         while (from > 0 && t[from - 1] === '\n' && t[from - 2] === '\n') from--
         return t.slice(0, from) + t.slice(at.to)
       }).then(
-        () => say(tNow('撤回了：《{name}》末尾那一块拿掉了', { name: titleOf(target) })),
+        () => say(tNow('已撤销：已移除《{name}》末尾的内容块', { name: titleOf(target) })),
         (e) => say(errText(e)),
       )
     })

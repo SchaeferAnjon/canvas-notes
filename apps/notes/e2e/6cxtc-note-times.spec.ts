@@ -138,7 +138,7 @@ test('别处写的几条（git 里有、本机没记）右边也有时间：用�
     // 这台 Mac 上真点一次「讲解一下」：新写进去的一条有时间（本机记下的），排在最上面
     await selectIn(page, 'p1', '下面我们将', '写入CSV文件中。')
     const clicked = Date.now()
-    await clickBar(page, '讲解一下')
+    await clickBar(page, '讲解')
     // 问答写进剪藏那篇本身（2026-11-24 AI 对话记笔记开关）；新的这条时间从这次提交来
     const notePath = join(run.vault, NOTE)
     await expect.poll(() => (existsSync(notePath) ? readFileSync(notePath, 'utf8') : ''), { timeout: 15_000 }).toContain(`[2.2.1 读取数据集 ↩](${fragmentUrl(site.pandas, P1_LAST)})`)

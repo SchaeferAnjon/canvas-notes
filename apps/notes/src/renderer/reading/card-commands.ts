@@ -32,13 +32,13 @@ export function useCardCommands(o: { pdf: string | null; folder?: string | null;
     return { id, name, hint, icon: 'symbol-event', ai: 'cards', home: d.home, kw: 'anki 出卡 卡片 送进Anki', run: () => (scope ? openCards(scope) : run()) }
   }
   const out: PaletteCommand[] = []
-  if (pdf) out.push(C('cards-pdf', t('出卡：{name} 没送的', { name: stem(pdf) }), t('{n}问', { n: unsentOf(pdfView, sides).length }), () => undefined, { kind: 'pdf', pdf }))
-  if (folder !== null) out.push(C('cards-course', t('出卡：这门课 {name} 没送的', { name: folder.split('/').pop() || t('库的根目录') }), t('{n}问', { n: unsentOf(courseView, sides).length }), () => undefined, { kind: 'folder', folder }))
-  out.push({ ...C('cards-settings', t('设置 › 读PDF › 出卡'), '', o.openSettings), icon: 'settings-gear', ai: undefined })
+  if (pdf) out.push(C('cards-pdf', t('出卡：{name} 没送的', { name: stem(pdf) }), t('{n} 问', { n: unsentOf(pdfView, sides).length }), () => undefined, { kind: 'pdf', pdf }))
+  if (folder !== null) out.push(C('cards-course', t('出卡：这门课 {name} 没送的', { name: folder.split('/').pop() || t('库的根目录') }), t('{n} 问', { n: unsentOf(courseView, sides).length }), () => undefined, { kind: 'folder', folder }))
+  out.push({ ...C('cards-settings', t('设置 › 读 PDF › 出卡'), '', o.openSettings), icon: 'settings-gear', ai: undefined })
   // 打「我的疑惑」：那一页拿掉了，说一句问过的在哪；回车开这份 PDF 的「只看我问的」
   out.push({
     id: 'doubts-gone',
-    name: t('这一页拿掉了：问过的在每份PDF的笔记「只看我问的」里'),
+    name: t('已移除此页：提问记录位于每份 PDF 笔记的「只看我问的」中'),
     icon: 'info',
     searchOnly: true,
     kw: '我的疑惑 疑惑',

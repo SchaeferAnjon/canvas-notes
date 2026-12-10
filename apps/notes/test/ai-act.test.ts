@@ -37,15 +37,15 @@ describe('actScope：光在哪亮', () => {
 
 describe('提示条上的话', () => {
   it('做完：照原型写', () => {
-    expect(actDoneText('board', { ...noTally(), moved: 4 })).toBe('整理好了 · 挪了4张卡')
-    expect(actDoneText('board', { ...noTally(), moved: 2, added: 1 })).toBe('整理好了 · 挪了2张卡 · 加了1张卡')
-    expect(actDoneText('board', noTally())).toBe('整理好了')
-    expect(actDoneText('doc', { ...noTally(), changed: 3 })).toBe('改好了 · 改了3段')
-    expect(actDoneText('web', { ...noTally(), clipped: 2 })).toBe('做好了 · 剪了2段')
+    expect(actDoneText('board', { ...noTally(), moved: 4 })).toBe('已整理 · 已移动 4 张卡片')
+    expect(actDoneText('board', { ...noTally(), moved: 2, added: 1 })).toBe('已整理 · 已移动 2 张卡片 · 已添加 1 张卡片')
+    expect(actDoneText('board', noTally())).toBe('已整理')
+    expect(actDoneText('doc', { ...noTally(), changed: 3 })).toBe('已修改 · 已修改 3 段')
+    expect(actDoneText('web', { ...noTally(), clipped: 2 })).toBe('已完成 · 剪藏 2 段')
   })
-  it('停下：做完的几步留着', () => {
-    expect(actHaltText({ ...noTally(), moved: 2 })).toBe('停下了 · 做完的2步留着')
-    expect(actHaltText(noTally())).toBe('停下了 · 什么也没改')
+  it('停下：保留已完成的几步', () => {
+    expect(actHaltText({ ...noTally(), moved: 2 })).toBe('已停止 · 保留已完成的 2 步')
+    expect(actHaltText(noTally())).toBe('已停止 · 未修改')
   })
 })
 
@@ -60,8 +60,8 @@ describe('changedParas：整篇改写改了几段', () => {
 })
 
 describe('docLinesHead：文档栏收尾那句的前半', () => {
-  it('做完「改好了」，停下「停下了 · 改的留着」', () => {
-    expect(docLinesHead(false)).toBe('改好了')
-    expect(docLinesHead(true)).toBe('停下了 · 改的留着')
+  it('做完「已修改」，停下「已停止」', () => {
+    expect(docLinesHead(false)).toBe('已修改')
+    expect(docLinesHead(true)).toBe('已停止')
   })
 })

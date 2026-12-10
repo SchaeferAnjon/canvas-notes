@@ -30,7 +30,7 @@ async function dropFile(page: Page, x: number, y: number, name: string, bytes: B
   )
 }
 
-test('自带贴纸：拖上白板只多一行、SVG 拷一次；挪、转、缩放、摆正、放到最上面、删、⌘Z；挂卡', async () => {
+test('自带贴纸：拖上白板只多一行、SVG 拷一次；挪、转、缩放、摆正、移到最上层、删、⌘Z；挂卡', async () => {
   test.setTimeout(300_000)
   const { run, page, board } = await openDecorBoard()
   const f = files(run)
@@ -76,7 +76,7 @@ test('自带贴纸：拖上白板只多一行、SVG 拷一次；挪、转、缩�
     await expect(el.locator('[data-handle="scale"]')).toBeVisible()
     const bar = page.getByTestId('decor-bar')
     await expect(bar).toBeVisible()
-    await expect(bar.getByRole('button')).toHaveText(['摆正', '放到最上面', '删除'])
+    await expect(bar.getByRole('button')).toHaveText(['摆正', '移到最上层', '删除'])
 
     // ---- 再放一张星星：SVG 不再拷，提交只多一次 ----
     const spot2 = await toScreen(page, 960, 430)
@@ -115,7 +115,7 @@ test('自带贴纸：拖上白板只多一行、SVG 拷一次；挪、转、缩�
     await expect.poll(() => Number(parse(decorLines(f.ink()).find((l) => l.includes(String(s1.sticker)))!).w)).toBeGreaterThan(85)
     // ---- 放到最上面：第一张的行挪到最后 ----
     expect(decorLines(f.ink())[0]).toContain(String(s1.sticker))
-    await bar.getByRole('button', { name: '放到最上面' }).click()
+    await bar.getByRole('button', { name: '移到最上层' }).click()
     await expect.poll(() => decorLines(f.ink())[1]).toContain(String(s1.sticker))
     expect(f.md()).toBe(BOARD)
 
@@ -184,7 +184,7 @@ test('透明图贴纸：访达拖进透明 PNG 成贴纸、不透明的成图片
     // 无框、两层柔影
     expect(await el.locator('img').evaluate((i) => getComputedStyle(i).filter)).toContain('drop-shadow')
     const bar = page.getByTestId('decor-bar')
-    await expect(bar.getByRole('button')).toHaveText(['摆正', '放到最上面', '改成图片卡', '删除'])
+    await expect(bar.getByRole('button')).toHaveText(['摆正', '移到最上层', '改成图片卡', '删除'])
 
     // ---- 改成图片卡：笔迹少这一行、md 末尾多一张图片卡；⌘Z 一下两样都回去 ----
     const ink1 = f.ink()

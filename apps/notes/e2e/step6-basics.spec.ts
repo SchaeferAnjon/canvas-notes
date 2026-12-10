@@ -43,7 +43,7 @@ test('⌘F 全局搜索：搜到正文里的词（刚打的字也算），回车
     await page.getByRole('button', { name: '搜索' }).click()
     await expect(box).toBeFocused()
     await box.fill('没有这个词')
-    await expect(palette(page).locator('.pal-none')).toHaveText('笔记和PDF里都没有「没有这个词」这几个字')
+    await expect(palette(page).locator('.pal-none')).toHaveText('笔记和 PDF 里都没有「没有这个词」这几个字')
   } finally {
     await run.close()
   }
@@ -96,7 +96,7 @@ test('左栏右键「重命名」：原地改名，文件和标签跟着变', as
   }
 })
 
-test('自动提交：到点把没提交的改动提交掉，底栏变回已提交', async () => {
+test('自动提交：到点把未提交的改动提交掉，底栏变回已提交', async () => {
   const run = await launch({ '所思所想.md': '# 所思所想\n\n' }, { CN_MINUTE_MS: '150' })
   const { page, vault } = run
   try {
@@ -115,7 +115,7 @@ test('自动提交：到点把没提交的改动提交掉，底栏变回已提�
   }
 })
 
-test('退出前提交：关软件时没提交的改动提交掉', async () => {
+test('退出前提交：关软件时未提交的改动提交掉', async () => {
   const run = await launch({ 'a.md': 'a\n' })
   const { page, vault } = run
   try {

@@ -51,22 +51,58 @@ export interface ExtensionInfo {
   error?: string
   /** 内置浏览器没有、插件却要用的接口（可能有功能用不了） */
   missing: string[]
+  /** 补了但和 Chrome 不全一样的接口（shared/extension-apis.ts 的 API_LIMITS） */
+  limited?: string[]
   /** 一句话：能不能用 */
   verdict: 'ok' | 'partial' | 'unlikely'
   /** 有工具栏按钮 */
   hasAction: boolean
+  /** 插件自己的设置页（相对插件文件夹，比如 options.html） */
+  options?: string
+  /** 插件带新标签页（chrome_url_overrides.newtab）时才有：现在是不是用它当新标签页 */
+  newtab?: boolean
+  /** 插件要碰 file:// 网页时才有：「允许访问文件网址」开着没有 */
+  fileAccess?: boolean
   /** 来自哪个 Chrome 用户 */
   from?: string
+  /** 插件快捷键（manifest 的 commands，有建议键的那几条）：key 是软件快捷键的写法（⌥W）；takenBy 有值是没生效、被谁占着 */
+  keys?: { name: string; description: string; key: string; takenBy?: string }[]
+  /** 插件运行中要过的可选权限、用户怎么答的（permissions.ts）：item 是权限名或网址，text 是说法，granted false 是拒绝了 */
+  optional?: { item: string; text: string; granted: boolean }[]
+}
+
+/** 插件运行中要可选权限，问用户（照 Chrome 的「请求获得以下权限」框） */
+export interface ExtPermissionAsk {
+  reqId: number
+  /** 插件面板里的名字 */
+  name: string
+  /** 每一项权限的说法（shared/extension-apis.ts 的 permissionWarning） */
+  lines: string[]
 }
 
 /** 工具栏上一个插件按钮现在的样子（electron-chrome-extensions 的 browserAction 状态） */
 export interface ActionState {
   id: string
   title: string
+  /** 角标的字、底色、字色 */
   text?: string
   color?: string
+  textColor?: string
+  /** 插件把按钮关了（action.disable，或页面规则没让它在这一页亮）：画灰、点了不做事 */
+  disabled?: boolean
   /** 有弹窗 */
   popup?: string
+  /** crx:// 图标地址 */
+  icon: string
+}
+
+/** 插件开着的侧边栏（chrome.sidePanel）：右栏网页右边一栏 */
+export interface SidePanelState {
+  /** 加载后的插件 id */
+  extensionId: string
+  name: string
+  /** chrome-extension://<id>/<页面> */
+  url: string
   /** crx:// 图标地址 */
   icon: string
 }
@@ -111,10 +147,40 @@ export interface CnWebApi {
   importExtensions(profileId: string): Promise<ImportExtensionsResult>
   setExtensionEnabled(id: string, enabled: boolean): Promise<ExtensionInfo[]>
   removeExtension(id: string): Promise<ExtensionInfo[]>
+  /** 这个网址是 Chrome 应用商店某个插件的详情页：回插件 id，不是回 null */
+  storeItem(url: string): Promise<string | null>
+  /** 从 Chrome 应用商店装一个插件（下载 .crx、验签名、解开、加载） */
+  installFromStore(id: string): Promise<ExtensionInfo>
+  /** 用这个插件的新标签页（on false：换回书签主页）；回现在新网页标签该开的插件页 */
+  setExtensionNewtab(id: string, on: boolean): Promise<string | null>
+  /** 插件设置里「允许访问文件网址」 */
+  setExtensionFileAccess(id: string, on: boolean): Promise<ExtensionInfo[]>
+  /** 插件面板里收回一项可选权限（允许过的移除，拒绝过的撤销：下次插件再要时再问） */
+  revokeExtensionPermission(id: string, item: string): Promise<ExtensionInfo[]>
+  /** 插件运行中要可选权限：界面弹框问，答了回 answerExtPermission */
+  onExtPermissionAsk(cb: (ask: ExtPermissionAsk) => void): () => void
+  answerExtPermission(reqId: number, allow: boolean): void
+  /** 新网页标签该开的插件页（没开用书签主页时是 null） */
+  extNewtab(): Promise<string | null>
+  onExtNewtabChanged(cb: () => void): () => void
+  /** 插件建的标签分组变了（chrome.tabGroups，main/web/ext-api/tab-groups.ts） */
+  onTabGroups(cb: (groups: TabGroupView[]) => void): () => void
+  /** 网页栏上点组名块：收起 / 展开这一组 */
+  setTabGroupCollapsed(id: number, collapsed: boolean): void
+  /** 地址栏关键词（插件的 omnibox） */
+  omniboxKeywords(): Promise<{ extId: string; keyword: string; name: string }[]>
+  omnibox(action: 'start' | 'input' | 'enter' | 'cancel', extId: string, text?: string): Promise<{ default: string; suggestions: { content: string; description: string }[] } | undefined>
   actions(): Promise<{ activeTabId?: number; actions: ActionState[] }>
   /** 点工具栏上的插件按钮：rect 是按钮在窗口里的位置，弹窗贴着它开 */
   activateAction(id: string, rect: { x: number; y: number; width: number; height: number }, tabId: number): Promise<void>
   onActionsChanged(cb: () => void): () => void
+  /** 插件快捷键 _execute_action：开这个插件（runtime id）的弹窗，和点它的按钮一样 */
+  onRunAction(cb: (extId: string) => void): () => void
+  /** 插件开 / 关侧边栏（null 是关掉） */
+  onSidePanel(cb: (state: SidePanelState | null) => void): () => void
+  /** 侧边栏那个网页挂好了 / 用户点了关闭 */
+  sidePanelShown(extensionId: string, webContentsId: number): void
+  closeSidePanel(extensionId: string): void
   // 标签
   /** 告诉主进程哪个网页是当前的（插件的「当前标签」、整页剪藏用） */
   setActiveTab(webContentsId: number | null): Promise<void>
@@ -148,4 +214,14 @@ export interface CnWebApi {
   undoClip(path: string): Promise<void>
   /** 网站小图标多深：dark 很黑（深色主题里垫白底）、light 很白、empty 几乎透明（当没有） */
   faviconTone(url: string): Promise<'dark' | 'light' | 'mid' | 'empty'>
+}
+
+/** 网页栏上画的一个标签分组（Chrome 插件用 chrome.tabs.group 建的）；tabs 是组里网页的 webContents id */
+export interface TabGroupView {
+  id: number
+  title: string
+  /** Chrome 的九种颜色：grey blue red yellow green pink purple cyan orange */
+  color: string
+  collapsed: boolean
+  tabs: number[]
 }

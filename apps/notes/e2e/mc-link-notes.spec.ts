@@ -95,7 +95,7 @@ test('课程首页的 MeetCaption 组件：自动放上、下一节、最近几�
     // 下课：写进了 11-04 那一篇（样本里就是它），作业几件
     live({ session: S1, startedAt: Date.now() - 150 * 60_000, endedAt: Date.now(), project: 'ecp', mode: 'class', file: REC_A, todos: 2, dated: 1 })
     await expect(widget(page)).toHaveAttribute('data-state', 'after', { timeout: 15_000 })
-    await expect(widget(page).getByTestId('mc-after')).toContainText('刚下课 · 写进了「2026-11-04 近似加法器与 CDM8 乘法器」 · 作业 2 件，1 件带日子')
+    await expect(widget(page).getByTestId('mc-after')).toContainText('刚下课 · 已写入「2026-11-04 近似加法器与 CDM8 乘法器」 · 作业 2 件，1 件带日期')
     await expect(rows.first()).toHaveClass(/\bon\b/)
     await shot(page, '03-组件-下课回来')
 
@@ -126,14 +126,14 @@ test('没装 MeetCaption：一句说明、下载，最近几节照样列、照�
   try {
     await openUrl(run, 'canvas-notes://open?file=' + encodeURIComponent(FOLDER))
     await expect(widget(page)).toHaveAttribute('data-state', 'missing')
-    await expect(widget(page)).toContainText('这台 Mac 上没装 MeetCaption')
-    await expect(widget(page)).toContainText('装了以后在这里一键开始上课。')
+    await expect(widget(page)).toContainText('本机未安装 MeetCaption')
+    await expect(widget(page)).toContainText('安装后可在此一键开始上课。')
     await expect(widget(page).getByTestId('mc-start')).toHaveCount(0)
     await expect(widget(page).getByTestId('mc-row')).toHaveCount(2)
     await shot(page, '05-组件-没装')
     await widget(page).getByTestId('mc-download').click()
     await expect.poll(() => screenLog(run)).toContainEqual(expect.stringContaining('meetcaption.us-cloud.uk'))
-    await expect(widget(page)).toContainText('等你装好')
+    await expect(widget(page)).toContainText('等待安装')
     // ▶ 听：在画布笔记里开那一篇、从头放；没装时没有「在 MeetCaption 里打开」
     await widget(page).getByTestId('mc-row').first().getByRole('button', { name: '▶ 听' }).click()
     await expect(tabOn(page)).toHaveText('2026-11-04 近似加法器与 CDM8 乘法器')
@@ -213,10 +213,10 @@ test('上课记录：录音条、字幕全文、关键画面，▶ 就地播，�
     await openUrl(run, 'canvas-notes://open?file=' + encodeURIComponent(REC_B))
     await expect(tabOn(page)).toHaveText('2026-10-21 AI、ML 方法与硬件导论')
     await pane(page).locator('.cm-content .cm-link', { hasText: '▶ 14:15' }).click()
-    await expect(bar(page).getByTestId('mc-why')).toContainText('这一段的录音还没下到这台 Mac 上；字幕在，先跳到那一句')
+    await expect(bar(page).getByTestId('mc-why')).toContainText('此段录音尚未下载到本机；字幕可用，已跳转到对应字幕')
     await expect(bar(page).getByTestId('mc-subs')).toBeVisible()
     await bar(page).getByRole('button', { name: '下下来' }).click()
-    await expect(bar(page).getByTestId('mc-why')).toContainText('按需下载录音还没做')
+    await expect(bar(page).getByTestId('mc-why')).toContainText('这一节的录音尚未下载到本机')
     await shot(page, '08-上课记录-录音没下')
 
     // MeetCaption 跳过来：先回课程首页，再开那一篇，滚到第 2 段第 100 秒那一行（horizontal cut，60 秒那一条），录音停在那一秒
@@ -236,7 +236,7 @@ test('上课记录：录音条、字幕全文、关键画面，▶ 就地播，�
     await expect(pane(page).locator('.cm-line', { hasText: '脉动阵列' })).toBeInViewport()
     // 库里没有的那一场：说一句
     await openUrl(run, `canvas-notes://meetcaption?session=${encodeURIComponent('2030-01-01 08.00')}&t=1`)
-    await expect(page.getByText('库里没找到这一场的上课记录')).toBeVisible()
+    await expect(page.getByText('库中未找到此次上课记录')).toBeVisible()
     void S1
     // 看过、点过、跳过：库里一个字没动
     expect(readFileSync(join(vault, REC_A), 'utf8')).toBe(TEXT_A)

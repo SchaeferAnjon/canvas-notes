@@ -20,7 +20,7 @@ export function setupPasted(appDir: string) {
     const n = typeof room === 'number' && room > 0 ? Math.min(MAX_PASTED, Math.floor(room)) : 0
     if (!n) return []
     const win = BrowserWindow.fromWebContents(e.sender)
-    const opts: Electron.OpenDialogOptions = { title: '加图', properties: ['openFile', 'multiSelections'], filters: [{ name: '图片', extensions: PASTED_PICK_EXTS }] }
+    const opts: Electron.OpenDialogOptions = { title: '添加图片', properties: ['openFile', 'multiSelections'], filters: [{ name: '图片', extensions: PASTED_PICK_EXTS }] }
     const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
     if (r.canceled) return []
     return store.addFiles(r.filePaths, n, toPng)

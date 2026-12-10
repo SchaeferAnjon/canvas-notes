@@ -62,16 +62,16 @@ export function MapSelBar(props: {
   }
   return createPortal(
     <div ref={bar} className="mm-selbar" role="toolbar" aria-label={t('选中的主题')} data-testid="map-selbar" style={pos ?? { visibility: 'hidden' }} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-      <span className="cnt">{t('已选{n}个', { n: props.count })}</span>
+      <span className="cnt">{t('已选 {n} 个', { n: props.count })}</span>
       <span className="vs" />
       {item('frame', 'surround-with', t('外框'), t('框住选中的几个'), { key: key('mm-frame') })}
       {item('sum', 'symbol-namespace', t('概要'), t('用一个括号把这几个收成一句话'))}
       {item('rel', 'merge', t('联系线'), t('在这两个之间连一条弯线'), { key: key('mm-rel') })}
       <span className="vs" />
-      {item('ai', 'ai', t('问AI'), t('把这几个主题一起交给 AI'))}
+      {item('ai', 'ai', t('问 AI'), t('把这几个主题一起交给 AI'))}
       <span className="vs" />
       {item('copy', 'copy', null, t('拷贝'), { key: key('copy') })}
-      {item('del', 'trash', null, t('删掉这几个（连同下面的）'), { red: true, key: key('mm-del') })}
+      {item('del', 'trash', null, t('删除所选主题（含子主题）'), { red: true, key: key('mm-del') })}
       {item('more', 'ellipsis', null, t('更多'))}
     </div>,
     props.overlay,

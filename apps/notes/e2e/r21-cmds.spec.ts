@@ -11,7 +11,7 @@ import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import type { Server } from 'node:http'
 import { join } from 'node:path'
-import { launch, openAi, pane, rail, tabOn } from './app'
+import { editorText, launch, openAi, pane, rail, tabOn } from './app'
 import { DOC as DIGEST, PATH as DIGEST_PATH } from './fixtures/book-digest'
 import { FAKE_VIDEO_ID, startFakeVideoSite } from './fixtures/fake-video'
 import { solidPng } from './fixtures/png'
@@ -71,7 +71,7 @@ const MINE = {
       rules: [{ t: '同一个出处只写一次', e: '「—— 出处」从 6 行变成 3 处节头' }, { t: '问答保留原样', e: '3 组问答一字没改' }],
       where: ['doc'],
       write: 'inplace',
-      desc: '照「学习笔记」4 轮前后的对比提炼，每次先给你看',
+      desc: '按「学习笔记」4 轮前后的对比提炼，每次先预览',
       from: { path: '课程/学习笔记.md', title: '学习笔记', rounds: 4, place: 'file:课程/学习笔记.md' },
     },
   ],
@@ -97,7 +97,7 @@ async function slash(page: Page, typed: string, name: string) {
 const groupTitles = (page: Page) => menu(page).locator('.g:not(.hid)').allTextContents()
 const listBox = (page: Page) => menu(page).locator('.sl-list')
 
-test('/ 菜单：文档里三组列全，列表定死 392 高能滚，打字筛的时候高度不变；写这周的周记先给你看，收下才写，一次提交，能撤回', async () => {
+test('/ 菜单：文档里三组列全，列表定死 392 高能滚，打字筛的时候高度不变；写这周的周记先预览，收下才写，一次提交，可撤销', async () => {
   test.setTimeout(120_000)
   const run = await launch(FILES, { CN_AI_FAKE: '1' })
   const { page, vault } = run
@@ -108,8 +108,8 @@ test('/ 菜单：文档里三组列全，列表定死 392 高能滚，打字筛�
     await page.keyboard.type('/')
     await expect(menu(page)).toBeVisible()
     expect(await groupTitles(page)).toEqual(['我的命令', '这一篇', '整个库'])
-    await expect(menu(page).locator('.ph').first()).toHaveText('调出满意的样子后点「存成命令」，就会在这里')
-    await expect(page.getByTestId('slash-count')).toHaveText('这里能用 11 条')
+    await expect(menu(page).locator('.ph').first()).toHaveText('尚无命令：在 AI 对话中点「存储为命令」后显示在此处')
+    await expect(page.getByTestId('slash-count')).toHaveText('此处可用 11 条')
     expect(await menu(page).locator('.it .n').allTextContents()).toEqual(['截图转成文字', '补双链', '出几道自测题', '拆成白板卡片', '总结这块白板', '翻译', '写这周的周记', '整理收件箱', '剪藏这一页', '找重复', '现在梦游'])
     const h = () => listBox(page).evaluate((e) => Math.round(e.getBoundingClientRect().height))
     expect(await h()).toBe(392)
@@ -140,18 +140,18 @@ test('/ 菜单：文档里三组列全，列表定死 392 高能滚，打字筛�
     await expect(page.getByTestId('proposal-bar')).toBeVisible({ timeout: 15_000 })
     await expect(tabOn(page)).toContainText('周记 · /写这周的周记 改的')
     const msg = lastMsg(page)
-    await expect(msg).toContainText('改好了，摆在中间先给你看：收下才写进去。')
+    await expect(msg).toContainText('已修改，已显示在中间栏供预览：收下后写入。')
     expect(existsSync(join(vault, '周记'))).toBe(false)
     await page.getByTestId('proposal-bar').getByRole('button', { name: '收下' }).click()
     await expect(page.getByTestId('proposal-bar')).toHaveCount(0)
-    await expect(msg.getByTestId('ai-change')).toContainText('改了1个文件')
+    await expect(msg.getByTestId('ai-change')).toContainText('已修改 1 个文件')
     const week = subjects(vault, 1)[0]!
     expect(week).toMatch(/^AI：\/写这周的周记 · \d{4}-W\d{2}$/)
     const path = `周记/${week.split(' · ')[1]} 周记.md`
     expect(read(vault, path)).toMatch(/^---\n类型: 周记\n日期: \d{4}-\d{2}-\d{2}\n---\n# \d{4}-W\d{2} 周记\n\n## 这周做了什么/)
-    await expect(msg.getByTestId('ai-change')).toContainText('改了1个文件')
-    await msg.getByTestId('ai-change').getByRole('button', { name: '撤回' }).click()
-    await expect(msg.getByTestId('ai-change')).toContainText('已撤回')
+    await expect(msg.getByTestId('ai-change')).toContainText('已修改 1 个文件')
+    await msg.getByTestId('ai-change').getByRole('button', { name: '撤销' }).click()
+    await expect(msg.getByTestId('ai-change')).toContainText('已撤销')
     expect(existsSync(join(vault, path))).toBe(false)
     // esc 关掉菜单、清掉 /
     await box(page).click()
@@ -165,7 +165,7 @@ test('/ 菜单：文档里三组列全，列表定死 392 高能滚，打字筛�
   }
 })
 
-test('文档、书摘、白板上的新命令：截图转成文字只在图下加字、补双链只加链接、自测题只接在末尾、拆成白板新建一块放旁边、书摘分节只挪顺序、排成计划只挪卡加列、拆成待办只加一张卡；都是一次提交、能撤回', async () => {
+test('文档、书摘、白板上的新命令：截图转成文字只在图下加字、补双链只加链接、自测题只接在末尾、拆成白板新建一块放旁边、书摘分节仅调整顺序、排成计划只挪卡加列、拆成待办只加一张卡；都是一次提交、可撤销', async () => {
   test.setTimeout(180_000)
   const run = await launch(FILES, { CN_AI_FAKE: '1' })
   const { page, vault } = run
@@ -177,15 +177,15 @@ test('文档、书摘、白板上的新命令：截图转成文字只在图下�
     // 截图转成文字：两张图下面各插一段，原文一行不少
     await slash(page, '截图', '截图转成文字')
     await expect(lastMsg(page).getByTestId('ai-change')).toBeVisible({ timeout: 15_000 })
-    await expect(lastMsg(page)).toContainText('把2张图里的字写在了图下面，原图留着。')
+    await expect(lastMsg(page)).toContainText('已把 2 张图里的字写在图下面，原图保留。')
     expect(subjects(vault, 1)).toEqual(['AI：/截图转成文字 · 第2讲 预备知识'])
     const ocr = read(vault, lec)
     expect(ocr).toContain('![](../附件/截图 1.png)\n\n| 写法 | 意思 |')
     expect(ocr).toContain('![](../附件/截图%202.png)\n\n图2里的字：测试文字2')
     for (const line of LECTURE.split('\n')) expect(ocr.split('\n')).toContain(line)
     // 撤回：文件回到原样
-    await lastMsg(page).getByTestId('ai-change').getByRole('button', { name: '撤回' }).click()
-    await expect(lastMsg(page).getByTestId('ai-change')).toContainText('已撤回')
+    await lastMsg(page).getByTestId('ai-change').getByRole('button', { name: '撤销' }).click()
+    await expect(lastMsg(page).getByTestId('ai-change')).toContainText('已撤销')
     await expect.poll(() => read(vault, lec)).toBe(LECTURE)
 
     // 补双链：只把「张量」「矩阵」包成 [[…]]，别的字不动
@@ -231,7 +231,7 @@ test('文档、书摘、白板上的新命令：截图转成文字只在图下�
     await box(page).click()
     await page.keyboard.type('/')
     expect(await groupTitles(page)).toEqual(['我的命令', '这块白板', '整个库'])
-    await expect(page.getByTestId('slash-count')).toHaveText('这里能用 12 条')
+    await expect(page.getByTestId('slash-count')).toHaveText('此处可用 12 条')
     await slash(page, '排成', '白板排成计划')
     await expect(lastMsg(page).getByTestId('ai-change')).toBeVisible({ timeout: 15_000 })
     const plan = read(vault, '计划/冰岛.md')
@@ -249,13 +249,46 @@ test('文档、书摘、白板上的新命令：截图转成文字只在图下�
   }
 })
 
+test('撤销以后马上跑下一条命令（task-x532g）：文件监听晚到 8 秒也不把撤销掉的字写回去，编辑器撤销完马上是原文', async () => {
+  test.setTimeout(90_000)
+  // 文件监听晚到 8 秒（macOS 机器忙时实测 6 到 12 秒）：以前撤销后编辑器要等监听才知道文件回去了，这 8 秒里跑命令读的是撤销前的字
+  const run = await launch(FILES, { CN_AI_FAKE: '1', CN_WATCH_LATE_MS: '8000' })
+  const { page, vault } = run
+  try {
+    await openByName(page, '第2讲 预备知识')
+    await openAi(page)
+    const lec = '课程/第2讲 预备知识.md'
+    await slash(page, '截图', '截图转成文字')
+    await expect(lastMsg(page).getByTestId('ai-change')).toBeVisible({ timeout: 15_000 })
+    // AI 写的字马上进了编辑器（ai:change 自己发 note:changed，不等监听）
+    await expect.poll(() => editorText(page)).toContain('图2里的字：测试文字2')
+    const undoneAt = Date.now()
+    await lastMsg(page).getByTestId('ai-change').getByRole('button', { name: '撤销' }).click()
+    await expect(lastMsg(page).getByTestId('ai-change')).toContainText('已撤销')
+    expect(read(vault, lec)).toBe(LECTURE)
+    // 编辑器马上回到原文，不等 8 秒后的监听
+    await expect.poll(() => editorText(page), { timeout: 3000 }).toBe(LECTURE)
+    // 紧接着跑 /补双链：只在原文上包链接，撤销掉的图下文字不回来
+    await slash(page, '补双', '补双链')
+    await expect(lastMsg(page).getByTestId('ai-change')).toBeVisible({ timeout: 15_000 })
+    expect(Date.now() - undoneAt).toBeLessThan(8000)
+    const linked = read(vault, lec)
+    expect(linked).not.toContain('测试文字')
+    expect(linked.replace(/\[\[([^\]]+)\]\]/g, '$1')).toBe(LECTURE)
+    expect(subjects(vault, 3)).toEqual(['AI：/补双链 · 第2讲 预备知识', '撤销AI：/截图转成文字 · 第2讲 预备知识', 'AI：/截图转成文字 · 第2讲 预备知识'])
+    await expect.poll(() => editorText(page)).toBe(linked)
+  } finally {
+    await run.close()
+  }
+})
+
 test('视频：要点带时间、字幕整理成一篇新建进收件箱，每条能点回那一秒；自己的命令在视频里写一行「在这里用不了」', async () => {
   test.setTimeout(120_000)
   const { server, base } = await startFakeVideoSite()
   const run = await launch({ ...FILES, '.canvas-notes/命令.json': JSON.stringify(MINE) }, { CN_AI_FAKE: '1', CN_VIDEO_TEST_ORIGIN: base })
   const { page, vault } = run
   try {
-    await rail(page).getByRole('button', { name: '网页' }).click()
+    await rail(page).getByRole('button', { name: '网页', exact: true }).click()
     const web = page.getByRole('complementary', { name: '网页' })
     const addr = web.getByRole('textbox', { name: '网址' })
     await addr.fill(`${base}/watch?v=${FAKE_VIDEO_ID}`)
@@ -271,12 +304,12 @@ test('视频：要点带时间、字幕整理成一篇新建进收件箱，每�
     await rbox.click()
     await page.keyboard.type('/')
     expect(await groupTitles(page)).toEqual(['我的命令', '这个视频', '整个库'])
-    await expect(menu(page).locator('.ph').first()).toHaveText('「整理成通顺笔记」在这里用不了：它只选了文档')
-    await expect(page.getByTestId('slash-count')).toHaveText('这里能用 8 条')
+    await expect(menu(page).locator('.ph').first()).toHaveText('「整理成通顺笔记」在此处不可用：仅适用于文档')
+    await expect(page.getByTestId('slash-count')).toHaveText('此处可用 8 条')
     await page.keyboard.type('视频')
     await menu(page).locator('.it:has(.n:text-is("视频要点带时间"))').click()
     await expect(rlast().getByTestId('ai-change')).toBeVisible({ timeout: 30_000 })
-    await expect(rlast()).toContainText('写了')
+    await expect(rlast()).toContainText('已写')
     const note = commitOf(vault, 'AI：/视频要点带时间')
     expect(note[0]).toMatch(/^AI：\/视频要点带时间 · /)
     expect(note[1]).toMatch(/^收件箱\/.+ 要点\.md$/)
@@ -289,15 +322,15 @@ test('视频：要点带时间、字幕整理成一篇新建进收件箱，每�
     expect(text[0]).toMatch(/^AI：\/字幕整理成一篇 · /)
     expect(read(vault, text[1]!)).toMatch(/### \[00:00\]\(.+&t=0s\)\n\n/)
     // 撤回：新建的那篇没了
-    await rlast().getByTestId('ai-change').getByRole('button', { name: '撤回' }).click()
-    await expect(rlast().getByTestId('ai-change')).toContainText('已撤回')
+    await rlast().getByTestId('ai-change').getByRole('button', { name: '撤销' }).click()
+    await expect(rlast().getByTestId('ai-change')).toContainText('已撤销')
     expect(existsSync(join(vault, text[1]!))).toBe(false)
     // 整个库的命令：换到收件箱那段对话里跑
     await rbox.click()
     await page.keyboard.type('/整理收件箱')
     await page.keyboard.press('Enter')
     // （收件箱里有刚才视频要点那一篇）
-    await expect(chat(page).getByTestId('ai-msg').last()).toContainText(/读了收件箱\d+条/, { timeout: 15_000 })
+    await expect(chat(page).getByTestId('ai-msg').last()).toContainText(/读了收件箱 \d+ 条/, { timeout: 15_000 })
     await expect(chat(page).getByTestId('ai-away')).toContainText('收件箱')
   } finally {
     await run.close()
@@ -305,7 +338,7 @@ test('视频：要点带时间、字幕整理成一篇新建进收件箱，每�
   }
 })
 
-test('自己存的命令：/ 菜单最上面；跑的时候只读这一篇、先给你看，收下才写、一次提交「AI：/名字 · 这篇」，能撤回；空对话那排小按钮在竖线后面列它、点了就跑', async () => {
+test('自己存的命令：/ 菜单最上面；跑的时候只读这一篇、先预览，收下才写、一次提交「AI：/名字 · 这篇」，可撤销；空对话那排小按钮在竖线后面列它、点了就跑', async () => {
   test.setTimeout(120_000)
   const run = await launch({ ...FILES, '.canvas-notes/命令.json': JSON.stringify(MINE) }, { CN_AI_FAKE: '1' })
   const { page, vault } = run
@@ -319,8 +352,8 @@ test('自己存的命令：/ 菜单最上面；跑的时候只读这一篇、先
     await box(page).click()
     await page.keyboard.type('/')
     await expect(menu(page).locator('.it').first().locator('.n')).toHaveText('整理成通顺笔记')
-    await expect(menu(page).locator('.it').first().locator('.tg span')).toHaveText(['改这一篇', '先给你看', '能撤回'])
-    await expect(page.getByTestId('slash-count')).toHaveText('这里能用 12 条')
+    await expect(menu(page).locator('.it').first().locator('.tg span')).toHaveText(['改这一篇', '先预览', '可撤销'])
+    await expect(page.getByTestId('slash-count')).toHaveText('此处可用 12 条')
     await page.keyboard.press('Enter')
     // 先给你看：中间开对比标签，文件没动
     await expect(page.getByTestId('proposal-bar')).toBeVisible({ timeout: 15_000 })
@@ -328,20 +361,20 @@ test('自己存的命令：/ 菜单最上面；跑的时候只读这一篇、先
     const msg = lastMsg(page)
     await expect(msg.getByRole('button', { name: '收下' })).toBeVisible()
     await page.getByTestId('proposal-bar').getByRole('button', { name: '收下' }).click()
-    await expect(msg.getByTestId('ai-change')).toContainText('改了1个文件')
+    await expect(msg.getByTestId('ai-change')).toContainText('已修改 1 个文件')
     expect(subjects(vault, 1)).toEqual(['AI：/整理成通顺笔记 · 第2讲 预备知识'])
     const done = read(vault, '课程/第2讲 预备知识.md')
     expect(done).toContain('（测试：照 2 条规矩改过）')
     expect(done).not.toContain('—— 出处')
-    await msg.getByTestId('ai-change').getByRole('button', { name: '撤回' }).click()
-    await expect(msg.getByTestId('ai-change')).toContainText('已撤回')
+    await msg.getByTestId('ai-change').getByRole('button', { name: '撤销' }).click()
+    await expect(msg.getByTestId('ai-change')).toContainText('已撤销')
     await expect.poll(() => read(vault, '课程/第2讲 预备知识.md')).toBe(LECTURE)
     // 不要：文件不动、标签关掉
     await box(page).click()
     await page.keyboard.type('/整理成')
     await page.keyboard.press('Enter')
     await expect(page.getByTestId('proposal-bar')).toBeVisible({ timeout: 15_000 })
-    await page.getByTestId('proposal-bar').getByRole('button', { name: '不要' }).click()
+    await page.getByTestId('proposal-bar').getByRole('button', { name: '丢掉' }).click()
     await expect(page.getByTestId('proposal-bar')).toHaveCount(0)
     await expect(lastMsg(page)).toContainText('没收下，文件没动')
     expect(read(vault, '课程/第2讲 预备知识.md')).toBe(LECTURE)
@@ -371,7 +404,7 @@ test('/ 命令跟着输入框底行选的模型和想多久走（task-0fhyo）�
   }
 })
 
-test('读 PDF 那一格打 /：这份 PDF 三条写进它的笔记（每页讲什么、自测题接在末尾，复习提纲插在最上面、问答原文不动），一次提交能撤回；整个库的换到首页那段对话跑', async () => {
+test('读 PDF 那一格打 /：这份 PDF 三条写进它的笔记（每页讲什么、自测题接在末尾，复习提纲插在最上面、问答原文不动），一次提交可撤销；整个库的换到首页那段对话跑', async () => {
   test.setTimeout(150_000)
   const note = '# 第3讲 笔记\n\n## 第 2 页 · 定义\n[第 2 页](第3讲.pdf#page=2) · 10:20 <!-- cn:thread=第3讲-p2-1 -->\n\n> [!question] 线性是什么意思\n\n加起来再变和变了再加一样。\n'
   const run = await launch({ '课程/线代/第3讲.pdf': PDF_BYTES, '课程/线代/第3讲 笔记.md': note }, { CN_AI_FAKE: '1' })
@@ -385,16 +418,16 @@ test('读 PDF 那一格打 /：这份 PDF 三条写进它的笔记（每页讲�
     const rchat = page.getByRole('complementary', { name: '边读边问 AI' })
     const rbox = rchat.getByRole('textbox', { name: '问 AI' })
     const rlast = () => rchat.getByTestId('reading-msg').last()
-    await expect(rchat.getByTestId('reading-sees')).toContainText('读过全文5页', { timeout: 15_000 })
+    await expect(rchat.getByTestId('reading-sees')).toContainText('全文 · 5 页', { timeout: 15_000 })
     await rbox.click()
     await page.keyboard.type('/')
     expect(await groupTitles(page)).toEqual(['我的命令', '这份 PDF', '整个库'])
-    await expect(page.getByTestId('slash-count')).toHaveText('这里能用 9 条')
+    await expect(page.getByTestId('slash-count')).toHaveText('此处可用 9 条')
     expect(await menu(page).locator('.g:has-text("这份 PDF") ~ .it .n').allTextContents()).toContain('这份课件每页讲什么')
     await page.keyboard.type('每页')
     await page.keyboard.press('Enter')
     await expect(rlast().getByTestId('ai-change')).toBeVisible({ timeout: 15_000 })
-    await expect(rlast()).toContainText('在笔记末尾加了「每页讲什么」，5页各一两句。')
+    await expect(rlast()).toContainText('已在笔记末尾添加「每页讲什么」，5 页各一两句。')
     const path = '课程/线代/第3讲 笔记.md'
     const pages = read(vault, path)
     expect(pages.startsWith(note.trimEnd() + '\n\n## 每页讲什么\n\n- [第 1 页](%E7%AC%AC3%E8%AE%B2.pdf#page=1)：') || pages.startsWith(note.trimEnd() + '\n\n## 每页讲什么\n\n- [第 1 页](第3讲.pdf#page=1)：')).toBe(true)
@@ -404,19 +437,19 @@ test('读 PDF 那一格打 /：这份 PDF 三条写进它的笔记（每页讲�
     await rbox.click()
     await page.keyboard.type('/复习')
     await page.keyboard.press('Enter')
-    await expect(rlast()).toContainText('在笔记最上面加了「复习提纲」', { timeout: 15_000 })
+    await expect(rlast()).toContainText('已在笔记顶部添加「复习提纲」', { timeout: 15_000 })
     const review = read(vault, path)
     expect(review.startsWith('# 第3讲 笔记\n\n## 复习提纲\n\n- [第 2 页]')).toBe(true)
     expect(review).toContain(note.slice('# 第3讲 笔记\n\n'.length).trimEnd())
     // 撤回：回到加提纲之前
-    await rlast().getByTestId('ai-change').getByRole('button', { name: '撤回' }).click()
-    await expect(rlast().getByTestId('ai-change')).toContainText('已撤回')
+    await rlast().getByTestId('ai-change').getByRole('button', { name: '撤销' }).click()
+    await expect(rlast().getByTestId('ai-change')).toContainText('已撤销')
     await expect.poll(() => read(vault, path)).toBe(pages)
     // 自测题：末尾一节
     await rbox.click()
     await page.keyboard.type('/自测')
     await page.keyboard.press('Enter')
-    await expect(rlast()).toContainText('在笔记末尾加了「自测题」一节', { timeout: 15_000 })
+    await expect(rlast()).toContainText('已在笔记末尾添加「自测题」一节', { timeout: 15_000 })
     expect(read(vault, path).match(/<details><summary>答案<\/summary>/g)).toHaveLength(5)
     // 整个库的：换到首页那段对话里跑（这里写「这是在「首页」问的」）
     await rbox.click()
@@ -429,7 +462,7 @@ test('读 PDF 那一格打 /：这份 PDF 三条写进它的笔记（每页讲�
   }
 })
 
-test('/ 菜单里右键一条：往下挪、藏起（最下面「藏着的 1 条」里放回，底部能撤回）；顺序和藏起记在库里的命令.json', async () => {
+test('/ 菜单里右键一条：往下挪、藏起（最下面「藏着的 1 条」里放回，底部可撤销）；顺序和藏起记在库里的命令.json', async () => {
   const run = await launch(FILES, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   try {
@@ -442,11 +475,11 @@ test('/ 菜单里右键一条：往下挪、藏起（最下面「藏着的 1 条
     // 右键「截图转成文字」→ 往下挪：和补双链换个位置
     await menu(page).locator('.it:has(.n:text-is("截图转成文字"))').click({ button: 'right' })
     const rowMenu = page.getByRole('menu', { name: '截图转成文字' })
-    await expect(rowMenu.getByRole('menuitem')).toHaveText(['复制一份再改…', '往上挪', '往下挪', '藏起'])
-    await expect(rowMenu.getByRole('menuitem', { name: '往上挪' })).toBeDisabled()
-    await rowMenu.getByRole('menuitem', { name: '往下挪' }).click()
+    await expect(rowMenu.getByRole('menuitem')).toHaveText(['复制后编辑…', '上移', '下移', '藏起'])
+    await expect(rowMenu.getByRole('menuitem', { name: '上移' })).toBeDisabled()
+    await rowMenu.getByRole('menuitem', { name: '下移' }).click()
     await expect.poll(async () => (await names()).slice(0, 2)).toEqual(['补双链', '截图转成文字'])
-    await expect(menu(page).locator('.ft .sl-toast')).toContainText('「截图转成文字」往下挪了一格')
+    await expect(menu(page).locator('.ft .sl-toast')).toContainText('已将「截图转成文字」下移一格')
     // 底栏那一句就是底栏里的一行字：不带浮层的边框、底色、阴影，不超出 28 高的底栏
     const look = await menu(page)
       .locator('.ft .sl-toast')
@@ -463,10 +496,10 @@ test('/ 菜单里右键一条：往下挪、藏起（最下面「藏着的 1 条
     await expect(menu(page).locator('.it:not(.put) .n', { hasText: /^翻译$/ })).toHaveCount(0)
     const rows = menu(page).locator('.it:not(.put)')
     await expect(rows).toHaveCount(10)
-    await expect(menu(page).locator('.ft .sl-toast')).toContainText('藏起了「翻译」')
+    await expect(menu(page).locator('.ft .sl-toast')).toContainText('已隐藏「翻译」')
     await expect.poll(() => JSON.parse(read(vault, '.canvas-notes/命令.json')).slash).toEqual({ hidden: ['tr'], order: ['link', 'ocr', 'quiz', 'split', 'sum', 'tr'] })
     // 底部「撤回」：翻译又回来
-    await menu(page).locator('.ft .sl-toast').getByRole('button', { name: '撤回' }).click()
+    await menu(page).locator('.ft .sl-toast').getByRole('button', { name: '撤销' }).click()
     await expect(rows).toHaveCount(11)
     await expect.poll(() => JSON.parse(read(vault, '.canvas-notes/命令.json')).slash.hidden ?? []).toEqual([])
     // 再藏一次，从「藏着的 1 条」里放回
@@ -474,7 +507,7 @@ test('/ 菜单里右键一条：往下挪、藏起（最下面「藏着的 1 条
     await page.getByRole('menu', { name: '翻译' }).getByRole('menuitem', { name: '藏起' }).click()
     await expect(rows).toHaveCount(10)
     await menu(page).getByRole('button', { name: '藏着的 1 条' }).click()
-    await menu(page).locator('.it.put:has(.n:text-is("翻译"))').getByRole('button', { name: '放回' }).click()
+    await menu(page).locator('.it.put:has(.n:text-is("翻译"))').getByRole('button', { name: '恢复' }).click()
     await expect(rows).toHaveCount(11)
     await expect.poll(() => JSON.parse(read(vault, '.canvas-notes/命令.json')).slash.hidden ?? []).toEqual([])
   } finally {
@@ -482,7 +515,7 @@ test('/ 菜单里右键一条：往下挪、藏起（最下面「藏着的 1 条
   }
 })
 
-test('/现在梦游 也跟着输入框底行选的想多久走（task-0fhyo）：梦游问 AI 的每一问带的是输入框选的 Low', async () => {
+test('/立即梦游 也跟着输入框底行选的想多久走（task-0fhyo）：梦游问 AI 的每一问带的是输入框选的 Low', async () => {
   const log = join(mkdtempSync(join(tmpdir(), 'cn-pick-')), 'pick.log')
   const run = await launch({ ...FILES, '收件箱/极光.md': '# 极光\n\n冰岛看极光的几个地方。\n' }, { CN_AI_FAKE: '1', CN_FAKE_PICK_LOG: log })
   const { page } = run
@@ -493,10 +526,10 @@ test('/现在梦游 也跟着输入框底行选的想多久走（task-0fhyo）�
     await page.getByRole('menuitemradio', { name: /^Low/ }).click()
     await expect(chat(page).getByTestId('ai-effort')).toContainText('Low')
     await slash(page, '梦游', '现在梦游')
-    await expect(lastMsg(page)).toContainText('梦游跑完了', { timeout: 30_000 })
+    await expect(lastMsg(page)).toContainText('梦游已完成', { timeout: 30_000 })
     const asks = readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { cmd: string; feature: string; pick: { engine: string; effort?: string } | null })
     // 补双链、Wiki 的 AI 判断照设置 › 梦游「AI判断补双链」那一家走（去掉本机模型后默认 Claude Code · Sonnet · Medium，task-h7oy8），不跟输入框
-    const judged = (a: { cmd: string }) => /^梦游(Wiki)?判断/.test(a.cmd)
+    const judged = (a: { cmd: string }) => /^梦游( Wiki )?判断/.test(a.cmd)
     const dream = asks.filter((a) => a.feature === 'dream' && !judged(a))
     expect(dream.length).toBeGreaterThan(0)
     for (const a of dream) expect(a.pick).toMatchObject({ engine: 'claude', effort: 'low' })
@@ -526,7 +559,7 @@ test('软件最窄的窗口 960×600：/ 菜单里每条的名字都看得全（
     const count = await menu(page).getByTestId('slash-count').boundingBox()
     const m = await menu(page).boundingBox()
     expect(count!.x + count!.width).toBeLessThanOrEqual(m!.x + m!.width)
-    await expect(menu(page).getByTestId('slash-count')).toHaveText(/^这里能用 \d+ 条$/)
+    await expect(menu(page).getByTestId('slash-count')).toHaveText(/^此处可用 \d+ 条$/)
   } finally {
     await run.close()
   }

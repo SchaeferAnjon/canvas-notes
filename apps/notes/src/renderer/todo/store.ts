@@ -112,7 +112,7 @@ function say(text: string, undoId: string, title: string) {
 /** 撤回一次改动（提示条上的「撤回」、⌘Z） */
 async function undo(id: string, title: string) {
   const r = await window.cnTodo.undo(id).catch((e: unknown) => ({ ok: false as const, reason: 'failed' as const, message: errText(e) }))
-  if (!r.ok) app().notice(r.reason === 'changed' ? tNow('「{title}」那一行后来又被改过，撤不回了', { title }) : r.reason === 'gone' ? tNow('撤不回了') : tNow('没撤回：{err}', { err: r.message ?? '' }))
+  if (!r.ok) app().notice(r.reason === 'changed' ? tNow('「{title}」所在行已被修改，无法撤销', { title }) : r.reason === 'gone' ? tNow('无法撤销') : tNow('未撤销：{err}', { err: r.message ?? '' }))
   app().refresh()
 }
 
@@ -123,7 +123,7 @@ async function edit(t: TodoItem, op: TodoOp) {
   NoteDoc.expectOwnChange([t.path, ...copiesOf(state.items, t).map((c) => c.path)])
   const r = await window.cnTodo.edit({ path: t.path, line: t.line, raw: t.raw, edit: op }).catch((e: unknown) => ({ ok: false as const, reason: 'failed' as const, message: errText(e) }))
   if (!r.ok) {
-    app().notice(r.reason === 'gone' ? tNow('「{title}」那一行刚被别处改了，没改', { title: t.title }) : r.reason === 'readonly' ? (r.message ?? tNow('这一篇只能只读打开')) : tNow('没改成：{err}', { err: r.message ?? '' }))
+    app().notice(r.reason === 'gone' ? tNow('「{title}」所在行刚被其他位置修改，未更改', { title: t.title }) : r.reason === 'readonly' ? (r.message ?? tNow('这一篇只能只读打开')) : tNow('修改失败：{err}', { err: r.message ?? '' }))
     app().refresh()
     return null
   }
@@ -152,10 +152,10 @@ export async function tickTodo(t: TodoItem) {
   const key = `${r.path}#${r.line}`
   const said = done
     ? r.next
-      ? tNow('勾掉了「{title}」 · 下一次{when}', { title: t.title, when: dayName(r.next.date, isoToday()) })
+      ? tNow('已完成「{title}」 · 下次{when}', { title: t.title, when: dayName(r.next.date, isoToday()) })
       : r.copies
-        ? tNow('勾掉了「{title}」，{n}处一起勾上了', { title: t.title, n: r.copies + 1 })
-        : tNow('勾掉了「{title}」', { title: t.title })
+        ? tNow('已完成「{title}」，{n} 处同步勾选', { title: t.title, n: r.copies + 1 })
+        : tNow('已完成「{title}」', { title: t.title })
     : tNow('取消勾选「{title}」', { ctx: '提示', title: t.title })
   dropJust(key)
   if (done && r.undo) {
@@ -198,10 +198,10 @@ export async function timesTodo(items: { t: TodoItem; time: string }[]): Promise
   const r = await window.cnTodo.times(items.map((x) => ({ path: x.t.path, line: x.t.line, raw: x.t.raw, time: x.time }))).catch((e: unknown) => ({ ok: false as const, reason: 'failed' as const, message: errText(e) }))
   app().refresh()
   if (!r.ok) {
-    app().notice(r.reason === 'gone' ? tNow('那几行刚被别处改了，没写上') : tNow('没改成：{err}', { err: r.message ?? '' }))
+    app().notice(r.reason === 'gone' ? tNow('这些行刚被其他位置修改，未写入') : tNow('修改失败：{err}', { err: r.message ?? '' }))
     return false
   }
-  say(tNow('排好了{n}条 · 这几行的 📅 日子后面加上了钟点', { n: items.length }), r.undo, items[0]!.t.title)
+  say(tNow('已排定 {n} 条 · 已在这些行的 📅 日期后添加时间', { n: items.length }), r.undo, items[0]!.t.title)
   return true
 }
 
@@ -213,7 +213,7 @@ export async function fieldTodo(t: TodoItem, k: Field, v: string) {
   const r = await edit(t, k === 'time' ? { op: 'time', time: value } : k === 'remind' ? { op: 'remind', remind: value } : { op: 'repeat', repeat: value })
   if (!r) return
   const title = t.title
-  say(k === 'time' ? tNow('「{title}」改了钟点', { title }) : k === 'remind' ? tNow('「{title}」改了提醒', { title }) : tNow('「{title}」改了重复', { title }), r.undo, title)
+  say(k === 'time' ? tNow('已更改「{title}」的时间', { title }) : k === 'remind' ? tNow('已更改「{title}」的提醒', { title }) : tNow('已更改「{title}」的重复', { title }), r.undo, title)
 }
 
 /**
@@ -231,13 +231,13 @@ export async function scheduleTodo(t: Pick<TodoItem, 'path' | 'line' | 'raw' | '
 export function sayWhen(title: string, w: WhenFields, undos: string[]) {
   const ids = undos.filter(Boolean)
   if (!ids.length) return
-  const said = w.date ? tNow('「{title}」改到{when}', { title, when: whenText(w.date, w.time, isoToday()) + (w.remind ? ' · 🔔 ' + w.remind : '') + (w.repeat ? ' · 🔁 ' + w.repeat : '') }) : tNow('「{title}」拿掉了日子', { title })
+  const said = w.date ? tNow('「{title}」改到{when}', { title, when: whenText(w.date, w.time, isoToday()) + (w.remind ? ' · 🔔 ' + w.remind : '') + (w.repeat ? ' · 🔁 ' + w.repeat : '') }) : tNow('已移除「{title}」的日期', { title })
   app().noticeUndo(said, () => {
     void (async () => {
       for (const id of [...ids].reverse()) {
         const r = await window.cnTodo.undo(id).catch(() => ({ ok: false as const, reason: 'failed' as const }))
         if (!r.ok) {
-          app().notice(tNow('「{title}」那一行后来又被改过，撤不回了', { title }))
+          app().notice(tNow('「{title}」所在行已被修改，无法撤销', { title }))
           break
         }
       }
@@ -252,11 +252,11 @@ export async function addTodo(text: string, where: TodoWhere, day?: string | nul
   await NoteDoc.saveAll()
   const r = await window.cnTodo.add(text, where, day, when).catch((e: unknown) => ({ ok: false as const, reason: 'failed' as const, message: errText(e) }))
   if (!r.ok) {
-    app().notice(r.reason === 'empty' ? tNow('只认出了日子，没有要做什么') : r.reason === 'readonly' ? (r.message ?? tNow('这一篇只能只读打开')) : tNow('没加上：{err}', { err: r.message ?? '' }))
+    app().notice(r.reason === 'empty' ? tNow('仅识别到日期，缺少待办内容') : r.reason === 'readonly' ? (r.message ?? tNow('这一篇只能只读打开')) : tNow('没加上：{err}', { err: r.message ?? '' }))
     return false
   }
   flashKey(`${r.path}#${r.line}`)
-  say(r.date ? tNow('加上了「{title}」 · {when}', { title: r.title, when: whenText(r.date, r.time, isoToday()) }) : tNow('加上了「{title}」', { title: r.title }), r.undo, r.title)
+  say(r.date ? tNow('已添加「{title}」 · {when}', { title: r.title, when: whenText(r.date, r.time, isoToday()) }) : tNow('已添加「{title}」', { title: r.title }), r.undo, r.title)
   app().refresh()
   return true
 }
@@ -265,17 +265,17 @@ export async function addTodo(text: string, where: TodoWhere, day?: string | nul
 export async function deleteTodo(t: TodoItem) {
   const r = await edit(t, { op: 'delete' })
   if (!r) return
-  say(tNow('删掉了「{title}」', { title: t.title }), r.undo, t.title)
+  say(tNow('已删除「{title}」', { title: t.title }), r.undo, t.title)
 }
 
 /** 打开画布今日（左栏头上那一颗） */
 export function openTodayApp() {
-  void window.cnTodo.openToday().catch((e: unknown) => app().notice(tNow('没打开画布今日：{err}', { err: errText(e) })))
+  void window.cnTodo.openToday().catch((e: unknown) => app().notice(tNow('无法打开画布今日：{err}', { err: errText(e) })))
 }
 
 /** 没装画布今日：开官网上介绍和下载它的那一节 */
 export function aboutToday() {
-  void window.cnTodo.aboutToday().catch((e: unknown) => app().notice(tNow('没打开：{err}', { err: errText(e) })))
+  void window.cnTodo.aboutToday().catch((e: unknown) => app().notice(tNow('无法打开：{err}', { err: errText(e) })))
 }
 
 /**
@@ -295,7 +295,7 @@ export async function openInToday(t: Pick<TodoItem, 'path' | 'line' | 'raw' | 't
   await NoteDoc.saveAll()
   NoteDoc.expectOwnChange([t.path])
   const r = await window.cnTodo.openInToday({ path: t.path, line: t.line, raw: t.raw }).catch((e: unknown) => ({ ok: false as const, reason: 'failed' as const, message: errText(e) }))
-  if (!r.ok) app().notice(r.reason === 'gone' ? tNow('「{title}」那一行刚被别处改了', { title: t.title }) : tNow('没打开：{err}', { err: r.message ?? '' }))
+  if (!r.ok) app().notice(r.reason === 'gone' ? tNow('「{title}」所在行刚被其他位置修改', { title: t.title }) : tNow('无法打开：{err}', { err: r.message ?? '' }))
   app().refresh()
 }
 

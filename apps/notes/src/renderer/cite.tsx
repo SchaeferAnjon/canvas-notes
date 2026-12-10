@@ -110,7 +110,7 @@ async function pageCite(note: string, href: string, text: string, pos: number, l
   return { kind: 'pdf', path: f.path, page: a.page, ...(a.rect ? { rect: a.rect } : {}), ...(a.text ? { text: a.text } : {}), mtimeMs: f.mtimeMs }
 }
 
-const lineText = (from: number, to: number) => (to > from ? t('第{from}–{to}行', { from, to }) : t('第{line}行', { line: from }))
+const lineText = (from: number, to: number) => (to > from ? t('第 {from}–{to} 行', { from, to }) : t('第 {line} 行', { line: from }))
 const anchorText = (a: CiteAnchor) => ('line' in a ? lineText(a.line, a.end) : 'block' in a ? t('^{block} 那一段', { block: a.block }) : t('「{heading}」那一段', { heading: a.heading }))
 
 /** open：⌘点；behind：⇧⌘点（开在后面的新标签，不切走）；wide：⌥⌘点（网页在中间栏开，和文档里一样） */
@@ -138,10 +138,10 @@ function revealCard(path: string, id: string) {
 export function openCite(c: Found, how: CiteHow = 'open', label = '') {
   const a = app()
   const behind = how === 'behind'
-  const back = (path: string) => behind && a.noticeBehind(t('《{name}》开在后面的标签里了', { name: /\.md$/i.test(path) ? titleOf(path) : baseName(path) }), (x) => 'path' in x && x.path === path)
+  const back = (path: string) => behind && a.noticeBehind(t('已在后台标签页中打开《{name}》', { name: /\.md$/i.test(path) ? titleOf(path) : baseName(path) }), (x) => 'path' in x && x.path === path)
   switch (c.kind) {
     case 'missing':
-      return a.notice(t('库里没找到「{label}」', { label: c.label }))
+      return a.notice(t('库中未找到「{label}」', { label: c.label }))
     case 'outside':
       return a.notice(t('这个文件不在库里：{path}', { path: c.path }))
     case 'web':
@@ -160,7 +160,7 @@ export function openCite(c: Found, how: CiteHow = 'open', label = '') {
       return void window.cn.commitInfo(c.hash).then((info) => {
         if (!info) return a.notice(t('历史里没有这次提交：{hash}', { hash: c.hash.slice(0, 7) }))
         a.openDiff({ kind: 'commit', hash: info.hash }, `${info.subject.slice(0, 24)} · ${info.hash.slice(0, 7)}`, behind)
-        if (behind) a.noticeBehind(t('这次改动开在后面的标签里了'), (x) => x.type === 'diff' && x.src.kind === 'commit' && x.src.hash === info.hash)
+        if (behind) a.noticeBehind(t('已在后台标签页中打开此次改动'), (x) => x.type === 'diff' && x.src.kind === 'commit' && x.src.hash === info.hash)
       })
     case 'row':
       // 和数据库里点一行一样：右栏「记录」开这一行；⇧⌘ 是这一篇开在后面的新标签
@@ -196,7 +196,7 @@ export function openCite(c: Found, how: CiteHow = 'open', label = '') {
       const anchor = c.kind === 'todo' ? { line: c.line, end: c.line } : c.anchor
       if (!anchor) return
       void goToLines(c.path, (text) => anchorLines(text, anchor), { later: behind, heading: 'heading' in anchor }).then((r) => {
-        if (!r) a.notice(t('《{name}》里没找到{where}，开在上次看到的地方', { name: titleOf(c.path), where: anchorText(anchor) }))
+        if (!r) a.notice(t('《{name}》中未找到 {where}，已打开上次查看的位置', { name: titleOf(c.path), where: anchorText(anchor) }))
       })
     }
   }

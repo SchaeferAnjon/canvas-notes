@@ -304,11 +304,11 @@ export function FileTree(props: {
     const names = (l: string[]) => listNames(l.map((p) => p.split('/').pop()!))
     try {
       const r = await window.cnFolder.importPdfs(folder, paths)
-      const had = r.already.length ? t('{folder}里已经有「{names}」了', { folder: name, names: names(r.already) }) : ''
-      if (!r.added.length) return app().notice(had || t('只收PDF，没有拷进「{folder}」', { folder: name }))
+      const had = r.already.length ? t('{folder}中已存在「{names}」', { folder: name, names: names(r.already) }) : ''
+      if (!r.added.length) return app().notice(had || t('只收 PDF，没有拷进「{folder}」', { folder: name }))
       app().refresh()
-      const skipped = r.skipped.length ? t('{n}个不是PDF，没收', { n: r.skipped.length }) : ''
-      app().noticeUndo([t('拷进了{folder}：{names}', { folder: name, names: names(r.added) }), had, skipped].filter(Boolean).join(' · '), () =>
+      const skipped = r.skipped.length ? t('{n} 个不是 PDF，没收', { n: r.skipped.length }) : ''
+      app().noticeUndo([t('已拷贝到{folder}：{names}', { folder: name, names: names(r.added) }), had, skipped].filter(Boolean).join(' · '), () =>
         void window.cnFolder.unimportPdfs(r.added).then(
           () => app().refresh(),
           (e: Error) => app().notice(String(e.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')),
@@ -601,11 +601,11 @@ export function FileTree(props: {
       '-',
       { label: t('重命名…'), enabled: false, run: () => undefined },
       { label: t('移到…'), run: () => openMover(paths, el, 'right') },
-      { label: t('放到左边'), enabled: false, run: () => undefined },
+      { label: t('添加到图标栏'), enabled: false, run: () => undefined },
       '-',
       { label: t('拷贝路径'), run: () => copy(paths.map((p) => app().absPath(p)).join('\n')) },
       '-',
-      { label: t('移到废纸篓（{n}个）', { n: paths.length }), accel: accelFor('tree-trash'), run: () => void app().trashMany(paths).then(() => setSel(new Set())) },
+      { label: t('移到废纸篓（{n} 个）', { n: paths.length }), accel: accelFor('tree-trash'), run: () => void app().trashMany(paths).then(() => setSel(new Set())) },
     ])
   }
   /** ⌘⌫：删选中的（没选好几个时删现在这一行），和右键「移到废纸篓」同一个确认 */
@@ -743,7 +743,7 @@ export function FileTree(props: {
     const use = att?.usage[path]
     const other = !users.length && use?.state === 'used' ? use.by : null
     const unused = !!att && !users.length && !other
-    const useText = users.length ? t('被{n}篇用', { n: users.length }) : other ? t('在用') : t('没用到')
+    const useText = users.length ? t('被 {n} 篇用', { n: users.length }) : other ? t('在用') : t('没用到')
     const size = () => bytes ?? files.find((f) => f.path === path)?.bytes ?? 0
     const openIt = () => (img ? setBig({ path, bytes: size(), sub: att ? useText : '' }) : void window.cnMenu.openPath(path).catch((e: Error) => app().notice(String(e.message))))
     return (
@@ -768,12 +768,12 @@ export function FileTree(props: {
           if (many && sel.has(path)) return groupMenu(e)
           setSel(new Set([path]))
           void menuAt(e, [
-            { label: img ? t('看大图') : t('打开'), run: openIt },
+            { label: img ? t('查看大图') : t('打开'), run: openIt },
             { label: t('在访达中显示'), run: () => void window.cnMenu.reveal(path) },
             { label: t('拷贝路径'), run: () => copy(app().absPath(path)) },
             '-',
             users.length
-              ? { label: t('在哪用到（{n}篇）', { n: users.length }), submenu: users.map((u) => ({ label: shown(fileName(u)), run: () => void openUse(u, path) })) }
+              ? { label: t('在哪用到（{n} 篇）', { n: users.length }), submenu: users.map((u) => ({ label: shown(fileName(u)), run: () => void openUse(u, path) })) }
               : other
                 ? { label: t('在哪用到：{name}提到它', { name: other[0]! }), enabled: false, run: () => undefined }
                 : { label: att ? t('在哪用到：没有笔记用它') : t('在哪用到'), enabled: false, run: () => undefined },
@@ -870,7 +870,7 @@ export function FileTree(props: {
         data-path={d.path}
         className={'si ft-row ft-dbrow' + (g ? ' ft-hg' : '') + (sel.has(d.path) ? ' sel' : '') + (on ? ' on' : '') + (ring?.has(d.path) ? ' ring' : '') + (hit(d.name) ? ' hit' : '')}
         style={{ paddingLeft: 8 + depth * 14 }}
-        title={t('{path} · 数据库的{n}条记录（磁盘上是一个文件夹）', { path: d.path, n })}
+        title={t('{path} · 数据库的 {n} 条记录（磁盘上是一个文件夹）', { path: d.path, n })}
         {...selProps(d.path)}
         {...dirDrag(d.path)}
         onClick={(e) => pick(e, d.path) || openFolder(d.path)}
@@ -890,7 +890,7 @@ export function FileTree(props: {
         <Codicon name="database" size={16} className="ft-db" />
         {renaming === d.path ? <FolderRename folder={d.path} onDone={() => setRenaming(null)} /> : <span className="truncate">{hl(d.name)}</span>}
         <span className="ft-fl" />
-        {view.counts && <span className="ft-count num">{t('{n}条', { n, ctx: '目录树' })}</span>}
+        {view.counts && <span className="ft-count num">{t('{n} 条', { n, ctx: '目录树' })}</span>}
       </div>
     )
   }
@@ -973,14 +973,14 @@ export function FileTree(props: {
             )}
             <span className="ft-fl" />
             {n.pinned && (
-              <span className="ft-pin" aria-label={t('置顶了')}>
+              <span className="ft-pin" aria-label={t('已置顶')}>
                 <Codicon name="pinned" size={12} />
               </span>
             )}
             {/* 课程文件夹：问完了几讲 / 一共几讲（一讲都没问完不写）；「课程」这一行是几门课加起来；别的写篇数 */}
             {fp && fp.done > 0 && type !== 'att' ? (
               <span className="ft-meta num">
-                {t('{done}/{total}讲', { done: fp.done, total: fp.total })}
+                {t('{done}/{total} 讲', { done: fp.done, total: fp.total })}
               </span>
             ) : (
               // 「只看没用到的」开着：附件/ 里的文件夹写筛出来的个数（以前写的是里面一共几个，和下面露出来的对不上）
@@ -1003,7 +1003,7 @@ export function FileTree(props: {
                 // 按钮只写「清理」（2026-11-25 用户看 141 定：「清理 N 个」在默认左栏宽度下挤不下一行），个数放悬停提示
                 <button
                   className="ft-attclean"
-                  title={c < k ? t('清理{n}个没用到的附件，{m}个拿不准不清', { n: c, m: k - c }) : t('清理{n}个没用到的附件', { n: c })}
+                  title={c < k ? t('清理 {n} 个没用到的附件，{m} 个拿不准不清', { n: c, m: k - c }) : t('清理 {n} 个没用到的附件', { n: c })}
                   onClick={() => void app().cleanAttachments(n.path)}
                 >
                   {t('清理')}
@@ -1025,11 +1025,11 @@ export function FileTree(props: {
       const ghostTo = ghosts.get(n.path)
       if (ghostTo) {
         rows.push(
-          <div key={'ghost:' + n.path} role="treeitem" aria-level={depth + 1} aria-selected={false} className="si ft-row pv-ghost" style={pad} title={t('挪到 {path}', { path: ghostTo })}>
+          <div key={'ghost:' + n.path} role="treeitem" aria-level={depth + 1} aria-selected={false} className="si ft-row pv-ghost" style={pad} title={t('移到 {path}', { path: ghostTo })}>
             <span className="ft-tw" />
             <Codicon name="inbox" size={16} />
             <s className="truncate">{shown(n.name)}</s>
-            <span className="to truncate">{t('挪到{name}', { name: fileName(folderOfPath(ghostTo)) })}</span>
+            <span className="to truncate">{t('移到{name}', { name: fileName(folderOfPath(ghostTo)) })}</span>
           </div>,
         )
         continue
@@ -1146,13 +1146,13 @@ export function FileTree(props: {
             </span>
           )}
           {n.pinned && (
-            <span className="ft-pin" aria-label={t('置顶了')}>
+            <span className="ft-pin" aria-label={t('已置顶')}>
               <Codicon name="pinned" size={12} />
             </span>
           )}
-          {items && <span className="ft-count num">{`${items.length}张`}</span>}
+          {items && <span className="ft-count num">{`${items.length} 张`}</span>}
           {n.hung === 'note' && n.asks ? (
-            <span className="ft-q num" data-testid="ft-note" aria-label={`问了${n.asks.n}问${n.asks.sent ? '，都送进Anki了' : ''}`}>
+            <span className="ft-q num" data-testid="ft-note" aria-label={`提问 ${n.asks.n} 次${n.asks.sent ? '，已全部送进 Anki' : ''}`}>
               <Codicon name="comment-discussion" size={13} />
               {n.asks.n}
               {n.asks.sent && <Codicon name="check" size={13} className="ft-sent" />}
@@ -1163,7 +1163,7 @@ export function FileTree(props: {
               <Progress p={n.entry?.progress} />
             </span>
           ) : note ? (
-            <span className="ft-nb num" data-testid="ft-note" aria-label={`笔记里问了${note.asks}问${note.sent ? '，都送进Anki了' : ''}`}>
+            <span className="ft-nb num" data-testid="ft-note" aria-label={`笔记里提问 ${note.asks} 次${note.sent ? '，已全部送进 Anki' : ''}`}>
               <Codicon name="note" size={13} />
               {note.asks}
               {note.sent && <Codicon name="check" size={13} className="ft-sent" />}
@@ -1188,7 +1188,7 @@ export function FileTree(props: {
         if (items.length > lim)
           rows.push(
             <button key={'more:' + attKey} className="si s-more ft-more" style={{ paddingLeft: 36 + (depth + 1) * 14 }} onClick={() => setPages((p) => ({ ...p, [attKey]: items.length }))}>
-              <span className="num">{t('再显示{n}张', { n: items.length - lim })}</span>
+              <span className="num">{t('再显示 {n} 张', { n: items.length - lim })}</span>
             </button>,
           )
       }
@@ -1196,7 +1196,7 @@ export function FileTree(props: {
     if (nodes.length > limit) {
       rows.push(
         <button key={'more:' + pageKey} className="si s-more ft-more" style={{ paddingLeft: 36 + depth * 14 }} onClick={() => setPages((p) => ({ ...p, [pageKey]: limit + PAGE }))}>
-          <span className="num">{t('还有{n}个 · 再显示{more}个', { n: nodes.length - limit, more: Math.min(PAGE, nodes.length - limit) })}</span>
+          <span className="num">{t('还有 {n} 个 · 再显示 {more} 个', { n: nodes.length - limit, more: Math.min(PAGE, nodes.length - limit) })}</span>
         </button>,
       )
     }
@@ -1281,7 +1281,7 @@ export function FileTree(props: {
           if (list.length > lim)
             rows.push(
               <button key={'more:' + key} className="si s-more ft-more" style={{ paddingLeft: 50 }} onClick={() => setPages((p) => ({ ...p, [key]: lim + PAGE }))}>
-                <span className="num">{t('还有{n}张 · 再显示{more}张', { n: list.length - lim, more: Math.min(PAGE, list.length - lim) })}</span>
+                <span className="num">{t('还有 {n} 张 · 再显示 {more} 张', { n: list.length - lim, more: Math.min(PAGE, list.length - lim) })}</span>
               </button>,
             )
         }
@@ -1335,7 +1335,7 @@ export function FileTree(props: {
               {dir ? <FolderGlyph folder={path} /> : props.boards.has(path) ? <i className="sw ft-sw" style={{ background: props.boards.get(path) }} /> : <Codicon name={fileIcon(path, false, props.digests.has(path))} size={16} />}
               <span className="truncate">{dir ? n.name : shown(n.name)}</span>
               <span className="ft-fl" />
-              <span className="ft-pin" aria-label={t('钉住了')}>
+              <span className="ft-pin" aria-label={t('已固定')}>
                 <Codicon name="pinned" size={12} />
               </span>
               {dir && view.counts && <span className="ft-count num">{n.count}</span>}
@@ -1348,7 +1348,7 @@ export function FileTree(props: {
     <>
       <ViewHead title={props.title}>
         <HeadBtn icon="new-file" label={t('新建笔记')} keys={K('new-note') ?? undefined} onClick={props.onNewNote} />
-        <HeadBtn icon="new-folder" label={t('新建文件夹')} keys={target ? t('放进「{name}」', { name: fileName(target) }) : t('放在「{name}」最外层', { name: props.vaultName })} onClick={() => startFolder(target)} />
+        <HeadBtn icon="new-folder" label={t('新建文件夹')} keys={target ? t('移到「{name}」', { name: fileName(target) }) : t('放在「{name}」根目录', { name: props.vaultName })} onClick={() => startFolder(target)} />
         <HeadBtn icon="layout" label={t('新建白板')} onClick={props.onNewBoard} />
         <HeadBtn icon="target" label={t('定位当前文件')} onClick={reveal} />
         <HeadBtn icon="sort-precedence" label={t('排序')} keys={`${t(sortNow.label)} · ${t(sortNow.hint)}`} on={!!sortMenu} onClick={(e) => {
@@ -1365,8 +1365,8 @@ export function FileTree(props: {
         <input
           ref={findRef}
           type="search"
-          aria-label={t('找文件')}
-          placeholder={t('找文件、文件夹')}
+          aria-label={t('搜索文件')}
+          placeholder={t('搜索文件')}
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
@@ -1398,7 +1398,7 @@ export function FileTree(props: {
           <MenuItem icon={view.autoReveal ? 'check' : undefined} label={t('自动定位当前文件')} onClick={() => setV({ autoReveal: !view.autoReveal })} />
           {/* 从用的地方跳到设置（方向 A 的 A3）：文件树头上的菜单最下面一项到设置 › 文件和附件 */}
           <div className="ms" />
-          <MenuItem icon="settings-gear" className="go" label={t('新笔记放哪、附件、删除…')} right={<Codicon name="chevron-right" size={12} />} onClick={() => (setSortMenu(null), openSettingsAt('newWhere'))} />
+          <MenuItem icon="settings-gear" className="go" label={t('新笔记位置、附件、删除…')} right={<Codicon name="chevron-right" size={12} />} onClick={() => (setSortMenu(null), openSettingsAt('newWhere'))} />
         </Popover>
       )}
       {look && <LookPicker folder={look.folder} anchor={look.el} onClose={() => setLook(null)} />}
@@ -1426,9 +1426,9 @@ export function FileTree(props: {
           }
         >
           {pinRows.length > 0 && (
-            <div className="ft-pins" role="group" aria-label={t('钉住')}>
+            <div className="ft-pins" role="group" aria-label={t('置顶')}>
               <div className="ft-gh" role="presentation" style={{ paddingLeft: 22 }}>
-                <span>{t('钉住')}</span>
+                <span>{t('置顶')}</span>
                 <span className="ln" />
               </div>
               {pinRows}
@@ -1449,11 +1449,11 @@ export function FileTree(props: {
       {selN > 1 && (
         <div className="ft-selbar" role="toolbar" aria-label={t('选中的')}>
           <Codicon name="check" size={14} />
-          <b className="num">{t('已选{n}个', { n: selN })}</b>
+          <b className="num">{t('已选 {n} 个', { n: selN })}</b>
           {/* 「问AI」（task-0tgz2）：前面是 AI 对话那一家的标志（偏好「AI 图标用引擎标志」） */}
           <button className="act" onClick={askSel}>
             <AiIcon job="chat" size={14} />
-            {t('问AI')}
+            {t('问 AI')}
           </button>
           {/* 左栏窄（默认 240）放不下三颗带字的：「移到…」「删除」只留图标（名字在 aria-label 和悬停提示里），file-tree.css 的容器查询 */}
           <button

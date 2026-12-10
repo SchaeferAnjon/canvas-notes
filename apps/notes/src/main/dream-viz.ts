@@ -76,6 +76,7 @@ export function dreamVizPrompt(spot: StuckSpot): string {
   const s = spot.section
   const name = spot.pdf.split('/').pop()!.replace(/\.pdf$/i, '')
   const again = againOf(s)
+  // ui-text-keep：写给 AI 的提示词
   const head = `命令：梦游可视化
 PDF「${name}」第 ${s.page} 页「${s.title}」，他今天在这里卡了很久（问了 ${s.rounds} 轮${again ? `，${again} 次说还是不懂` : ''}）。`
   const body = s.qas
@@ -150,18 +151,18 @@ export async function makeDreamViz(o: {
       const c = await o.commit(`梦游：做了可视化「${title}」（${spot.pdf.split('/').pop()!.replace(/\.pdf$/i, '')} 第 ${s.page} 页）`, new Set([rel, spot.note]))
       out.push({
         title,
-        sub: `新文件 ${rel} · 挂到「${spot.note.split('/').pop()!.replace(/\.md$/, '')}」第${s.page}页`,
-        why: `你今天在第${s.page}页「${s.title}」问了${s.rounds}轮${againOf(s) ? `、${againOf(s)}次还是不懂` : ''}。做了一个能拖的小网页，收下才进课程文件夹`,
+        sub: `新文件 ${rel} · 挂到「${spot.note.split('/').pop()!.replace(/\.md$/, '')}」第 ${s.page} 页`,
+        why: `今天在第 ${s.page} 页「${s.title}」问了 ${s.rounds} 轮${againOf(s) ? `，${againOf(s)} 次仍未懂` : ''}。已做成一个可拖动的网页，收下后添加到课程文件夹`,
         commit: c,
         files: [rel, spot.note],
         ...(o.by ? { by: o.by } : {}),
         changes: [
           { path: rel, text: `新建，${sizeText(Buffer.byteLength(html))}` },
-          { path: spot.note, text: `第${s.page}页那段末尾嵌进可视化` },
+          { path: spot.note, text: `第 ${s.page} 页那段末尾嵌入可视化` },
         ],
       })
     } catch (e) {
-      o.notes.push(`第${s.page}页「${s.title}」的可视化没做成：${(e as Error).message}`)
+      o.notes.push(`第 ${s.page} 页「${s.title}」的可视化未生成：${(e as Error).message}`)
     }
   }
   return out

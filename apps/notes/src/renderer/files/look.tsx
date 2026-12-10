@@ -91,16 +91,16 @@ export function LookPicker(props: { folder: string; anchor: HTMLElement; onClose
       </div>
       <label className="lp-find">
         <Codicon name="search" size={14} />
-        <input ref={input} aria-label={t('找图标')} placeholder={t('找图标（Codicons）')} value={q} onChange={(e) => setQ(e.target.value)} />
+        <input ref={input} aria-label={t('搜索图标')} placeholder={t('搜索图标（Codicons）')} value={q} onChange={(e) => setQ(e.target.value)} />
       </label>
-      <div className="lp-lab">{found ? t('找到{n}个', { n: found.length === 48 ? '48+' : found.length }) : t('图标')}</div>
+      <div className="lp-lab">{found ? t('找到 {n} 个', { n: found.length === 48 ? '48+' : found.length }) : t('图标')}</div>
       <div className="lp-icons" role="listbox" aria-label={t('图标')}>
         {icons.map((n) => (
           <button key={n} role="option" aria-selected={look.icon === n} aria-label={n} title={n} className={look.icon === n ? 'on' : ''} onClick={() => put({ icon: n })}>
             <AnyCodicon name={n} />
           </button>
         ))}
-        {found && !found.length && <p className="lp-none">{t('Codicons里没有叫这个的')}</p>}
+        {found && !found.length && <p className="lp-none">{t('Codicons 里无匹配结果')}</p>}
       </div>
       <div className="lp-lab">{t('颜色')}</div>
       <div className="lp-cols" role="listbox" aria-label={t('颜色')}>

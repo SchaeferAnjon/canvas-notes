@@ -59,7 +59,7 @@ test('读 PDF 的 AI 回答：按住 ⌘ 悬停「第 2 页」浮窗里那一页
     await expect(tabOn(page)).toHaveText('YitingWei_2026_C72_BST-GATNet.pdf')
     await expect(pdfPane(page).locator('.pdfpage[data-page="1"] canvas[data-ready="1"]')).toBeAttached({ timeout: 15_000 })
     await page.keyboard.press('Meta+j')
-    await expect(ai(page).getByTestId('reading-sees')).toContainText('读过全文3页', { timeout: 15_000 })
+    await expect(ai(page).getByTestId('reading-sees')).toContainText('全文 · 3 页', { timeout: 15_000 })
     const box = ai(page).getByRole('textbox', { name: '问 AI' })
     await box.fill('这两种输入 我怎么在之前看的时候没看到有两种输入呢')
     await box.press('Enter')

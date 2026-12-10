@@ -17,7 +17,7 @@ const files = { [PDF]: LECTURE }
 const ai = (page: Page) => page.getByRole('complementary', { name: '边读边问 AI' })
 const side = (page: Page) => ai(page).getByRole('region', { name: '旁支' })
 const notes = (page: Page) => page.getByRole('complementary', { name: '笔记', exact: true })
-const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中的这句' })
+const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中内容' })
 const sideBox = (page: Page) => side(page).getByRole('textbox', { name: '问 AI' })
 const pdfPane = (page: Page) => page.locator('.pdfpane:not([hidden])')
 const pdfPage = (page: Page, n: number) => pdfPane(page).locator(`.pdfpage[data-page="${n}"]`)
@@ -117,7 +117,7 @@ test('小框（照小样）、空着回车就地开旁支光标在旁支里、�
     expect(Math.abs(b.x + b.width / 2 - (sel.left + sel.right) / 2)).toBeLessThanOrEqual(1.5)
     // 问题那一格不常驻：条上只有按钮（「问这句」直接开旁支自己打）
     await expect(ab.getByRole('textbox')).toHaveCount(0)
-    await expect(ab.locator(':scope > button')).toHaveText(['问这句↵', '引用⌘↵'])
+    await expect(ab.locator(':scope > button')).toHaveText(['询问 AI↵', '引用⌘↵'])
     // esc：小框收起、选区取消
     await page.keyboard.press('Escape')
     await expect(ab).toHaveCount(0)
@@ -131,7 +131,7 @@ test('小框（照小样）、空着回车就地开旁支光标在旁支里、�
     await expect(side(page)).toBeVisible()
     await expect(msg.getByRole('region', { name: '旁支' })).toBeVisible()
     await expect(sideBox(page)).toBeFocused()
-    await expect(sideBox(page)).toHaveAttribute('placeholder', '问这句…（直接 ↵ 就是「讲讲这句」）')
+    await expect(sideBox(page)).toHaveAttribute('placeholder', '提问…（↵ 发送「讲讲这句」）')
     // 头：28 高；「旁支」500 +「· 新旁支」12 --t3；不再有下格和「看得到」藏起来那回事
     const head = side(page).locator('.sd-head')
     await expect(head.locator('b')).toHaveText('旁支')
@@ -171,9 +171,9 @@ test('小框（照小样）、空着回车就地开旁支光标在旁支里、�
     expect((await box(acts.first())).height).toBe(24)
     expect(await css(acts.first(), ['font-size', 'border-top-width'])).toEqual({ 'font-size': '12px', 'border-top-width': '0px' })
     await side(page).locator('.acts [data-act="more"]').click()
-    await expect(page.locator('.cn-ab-menu [data-item]')).toHaveText(['插进主对话', '在笔记里看', '拷贝为 Markdown', '调整这一排…', '存进收件箱'])
+    await expect(page.locator('.cn-ab-menu [data-item]')).toHaveText(['插进主对话', '在笔记中查看', '拷贝为 Markdown', '调整这一排…', '保存到收件箱'])
     await page.keyboard.press('Escape')
-    await expect(sideBox(page)).toHaveAttribute('placeholder', '接着问这条旁支…')
+    await expect(sideBox(page)).toHaveAttribute('placeholder', '继续提问…')
     await expect(head.locator('.s')).toHaveText('· 为什么是基向量')
     // 问过以后：空着回车不发、发送键灰着；打了字接着问
     const sendBtn = side(page).getByRole('button', { name: '发送' })
@@ -219,7 +219,7 @@ test('小框（照小样）、空着回车就地开旁支光标在旁支里、�
   }
 })
 
-test('⋯ 菜单（300 宽、往下弹、右对齐）改名真能改、两条旁支切来切去、删掉；点小标开 / 收；放进主对话进了输入框那一排（旁支开着时输入框缩成一行，收起后看得到）', async () => {
+test('⋯ 菜单（300 宽、往下弹、右对齐）改名真能改、两条旁支切来切去、删掉；点小标开 / 收；移到主对话进了输入框那一排（旁支开着时输入框缩成一行，收起后看得到）', async () => {
   const run = await launch(files, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   try {
@@ -243,12 +243,12 @@ test('⋯ 菜单（300 宽、往下弹、右对齐）改名真能改、两条旁
     expect(mb.width).toBe(300)
     expect(Math.abs(mb.x + mb.width - (bb.x + bb.width))).toBeLessThanOrEqual(1)
     expect(Math.abs(mb.y - (bb.y + bb.height + 6))).toBeLessThanOrEqual(1)
-    await expect(menu.getByRole('menuitem')).toHaveText(['改名…', '删掉这条旁支'])
+    await expect(menu.getByRole('menuitem')).toHaveText(['重命名…', '删除旁支'])
     await expect(menu.locator('.mh')).toHaveText('这一份 PDF 的旁支')
     await expect(menu.getByRole('menuitemradio')).toHaveText(['为什么是基向量第 2 页 · 1 问'])
     await expect(menu.getByRole('menuitemradio')).toHaveAttribute('aria-checked', 'true')
     // 改名：名字那一处就地换成一格，回车存下；头上、菜单里都是新名字
-    await menu.getByRole('menuitem', { name: '改名…' }).click()
+    await menu.getByRole('menuitem', { name: '重命名…' }).click()
     const rn = head.getByRole('textbox', { name: '旁支的名字' })
     await expect(rn).toBeFocused()
     await expect(rn).toHaveValue('为什么是基向量')
@@ -258,7 +258,7 @@ test('⋯ 菜单（300 宽、往下弹、右对齐）改名真能改、两条旁
 
     // 第二条旁支：另选一句，在小框里先打问题
     await selectText(page, txt, '这是讲解', '新会话')
-    await askbox(page).getByRole('button', { name: '问这句' }).click()
+    await askbox(page).getByRole('button', { name: '询问 AI' }).click()
     // 「问这句」直接开旁支，光标在旁支的输入框里，问题在那里打（r129 小条上不再常驻问题那一格）
     await page.keyboard.insertText('新会话是什么意思？')
     await page.keyboard.press('Enter')
@@ -294,7 +294,7 @@ test('⋯ 菜单（300 宽、往下弹、右对齐）改名真能改、两条旁
     await expect.poll(() => readFileSync(join(vault, NOTE), 'utf8'), { timeout: 15_000 }).toContain('#### 旁支：新会话是什么意思？\n')
     await side(page).locator('.acts [data-act="more"]').click()
     await page.getByRole('menuitem', { name: '插进主对话' }).click()
-    await expect(page.getByTestId('toast')).toContainText('插进了主对话的输入框，没发')
+    await expect(page.getByTestId('toast')).toContainText('已插入主对话输入框，未发送')
     await expect(ai(page).getByTestId('ai-input-slim')).toBeVisible()
     await side(page).getByRole('button', { name: '收起旁支' }).last().click()
     const mat = ai(page).getByTestId('ai-mat')
@@ -307,7 +307,7 @@ test('⋯ 菜单（300 宽、往下弹、右对齐）改名真能改、两条旁
     await badgeOf('这是讲解').click()
     await expect(side(page).locator('.sq')).toHaveText(['新会话是什么意思？'])
     await side(page).locator('.sd-head').getByRole('button', { name: '旁支菜单' }).click()
-    await menu.getByRole('menuitem', { name: '删掉这条旁支' }).click()
+    await menu.getByRole('menuitem', { name: '删除旁支' }).click()
     await expect(side(page)).toHaveCount(0)
     await expect(txt.locator('.badge')).toHaveText(['1'])
     await badgeOf('列就是').click()
@@ -321,7 +321,7 @@ test('⋯ 菜单（300 宽、往下弹、右对齐）改名真能改、两条旁
   }
 })
 
-test('工作区方向 A：开着旁支点竖条「笔记」，笔记标签落在那条旁支上；笔记拖到 PDF 左边，旁支照旧能问，问完笔记里这一问马上长出来、闪一下；「在笔记里看」滚到那条旁支；重开软件旁支还在（答完马上退出也存下整条回答）', async () => {
+test('工作区方向 A：开着旁支点竖条「笔记」，笔记标签落在那条旁支上；笔记拖到 PDF 左边，旁支照旧能问，问完笔记里这一问马上长出来、闪一下；「在笔记中查看」滚到那条旁支；重开软件旁支还在（答完马上退出也存下整条回答）', async () => {
   const run = await launch(files, { CN_AI_FAKE: '1' })
   const { page, vault, userData } = run
   const root = dirname(vault)
@@ -366,7 +366,7 @@ test('工作区方向 A：开着旁支点竖条「笔记」，笔记标签落在
     await notes(page).locator('.notes').evaluate((e) => (e.scrollTop = 0))
     await expect(side(page).locator('.acts')).toBeVisible({ timeout: 15_000 })
     await side(page).locator('.acts [data-act="more"]').click()
-    await page.getByRole('menuitem', { name: '在笔记里看' }).click()
+    await page.getByRole('menuitem', { name: '在笔记中查看' }).click()
     await expect(notes(page)).toBeVisible()
     await expect(round.locator('.nside').first()).toBeInViewport()
     // 笔记里也有虚线和小标

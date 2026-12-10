@@ -542,7 +542,7 @@ class SpotBars {
       if (inl) {
         if (stopped) {
           const cut = this.view.state.field(aiDoc).spots.find((x) => x.id === id)?.cut
-          inl.querySelector('.t')!.textContent = cut ? tNow('停下了：写到一半的这段留着') : tNow('停下了：这一段留着')
+          inl.querySelector('.t')!.textContent = cut ? tNow('已停止：保留已写入的部分') : tNow('已停止：保留此段')
           inl.querySelector('.stop')?.remove()
           inl.querySelector('.dot')?.classList.remove('on')
         } else inl.classList.add('hide')

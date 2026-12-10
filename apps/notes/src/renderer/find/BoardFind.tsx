@@ -128,7 +128,7 @@ export function BoardFind(props: {
       onNext={() => hits.length && setCur((at % hits.length) + 1)}
       onPrev={() => hits.length && setCur(((at - 2 + hits.length) % hits.length) + 1)}
       onClose={close}
-      placeholder={props.placeholder ?? t('在这块白板里找')}
+      placeholder={props.placeholder ?? t('在此白板中查找')}
       {...(props.toText ? { toggles: [{ key: 'case', icon: 'case-sensitive' as const, label: t('区分大小写'), on: caseSens, onToggle: () => (setCaseSens((v) => !v), setCur(1)) }] } : {})}
       focusSeq={seq}
     />,

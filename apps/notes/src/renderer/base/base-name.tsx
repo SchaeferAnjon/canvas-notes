@@ -38,7 +38,7 @@ export function BaseName(props: { name: string; folder: string | null | undefine
   return (
     <b
       className="base-name"
-      data-tip={canRename ? `${props.tip ? props.tip + ' · ' : ''}${t('双击改名')}` : props.tip}
+      data-tip={canRename ? `${props.tip ? props.tip + ' · ' : ''}${t('双击重命名')}` : props.tip}
       onDoubleClick={canRename ? (e) => (e.stopPropagation(), e.preventDefault(), setRenaming(true)) : undefined}
     >
       {name}

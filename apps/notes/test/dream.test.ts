@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { type Ask, clearStrayDreams, DUP_MAX, sameVideoNotes, type DreamReportInternal, dropItem, isoWeek, LINK_MAX, movesOf, runDream, takeAll, takeItem, takeMany, undo } from '../src/main/dream'
+import { type Ask, clearStrayDreams, DUP_MAX, sameVideoNotes, type DreamReportInternal, dropItem, editsOf, isoWeek, LINK_MAX, movesOf, runDream, takeAll, takeItem, takeMany, undo } from '../src/main/dream'
 import { diffOf } from '../src/main/diff'
 import { parseHunks } from '../src/shared/diff'
 import { writeImport } from '../src/main/import/write'
@@ -111,7 +111,7 @@ describe('梦游', { timeout: 30_000 }, () => {
 
     const ice = r.items.find((i) => i.group === 'file' && i.files[0] === '收件箱/冰洞.md')!
     // 剪藏下面新开的主题标出来（task-h7oy8）
-    expect(ice.sub).toBe('从收件箱挪来 · 原名「冰洞」 · 新建文件夹')
+    expect(ice.sub).toBe('从收件箱移来 · 原名「冰洞」 · 新建文件夹')
     expect(ice.move).toEqual({ from: '收件箱/冰洞.md', to: '剪藏/旅行/冰洞.md' })
     expect(ice.why).toBe('都是旅行的事')
     await dropItem(root, r, ice.id)
@@ -162,6 +162,23 @@ describe('梦游', { timeout: 30_000 }, () => {
     expect(movesOf(before, r.items)).toEqual([{ from: '剪藏/旅行/极光.md', to: '收件箱/极光.md' }])
   })
 
+  it('收下、撤回原地改了字的几篇（开着的那篇马上重载用）：补双链那篇算，挪走的那篇不算（movesOf 管），丢掉不算', async () => {
+    const r = await dream()
+    const snap = () => new Map(r.items.map((i) => [i.id, i.state] as const))
+    const link = r.items.find((i) => i.group === 'link')!
+    const move = r.items.find((i) => i.group === 'file' && i.files[0] === '收件箱/冰洞.md')!
+    let before = snap()
+    await takeItem(root, r, link.id)
+    expect(editsOf(before, r.items)).toEqual(link.files.filter((p) => p.endsWith('.md')))
+    before = snap()
+    await takeItem(root, r, move.id)
+    expect(editsOf(before, r.items)).not.toContain('收件箱/冰洞.md')
+    expect(editsOf(before, r.items)).not.toContain('剪藏/旅行/冰洞.md')
+    before = snap()
+    await undo(root, r, [link.id], link.taken!)
+    expect(editsOf(before, r.items)).toEqual(link.files.filter((p) => p.endsWith('.md')))
+  })
+
   it('那篇在 main 上末尾也加了一句（第 6 轮）：两边都只往末尾加，合得上，收下后两句都在', async () => {
     const r = await dream()
     writeFileSync(join(root, '收件箱/极光.md'), DREAM_VAULT['收件箱/极光.md'] + '用户后来加的一行')
@@ -178,7 +195,7 @@ describe('梦游', { timeout: 30_000 }, () => {
     const r = await dream()
     rmSync(join(root, '收件箱/极光.md'))
     const link = r.items.find((i) => i.group === 'link')!
-    await expect(takeItem(root, r, link.id)).rejects.toThrow('「极光」没收下：你后来删了这篇')
+    await expect(takeItem(root, r, link.id)).rejects.toThrow('「极光」没收下：此笔记已删除')
     expect(link.state).toBe('pending')
     expect(g(root, 'status', '--porcelain')).toBe('')
     expect(existsSync(join(root, '.git/CHERRY_PICK_HEAD'))).toBe(false)
@@ -196,12 +213,12 @@ describe('梦游', { timeout: 30_000 }, () => {
     expect(Object.values(state).filter((s) => s === 'taken')).toHaveLength(3)
     const left = r.items.filter((i) => i.state === 'pending')
     expect(left.map((i) => i.group).sort()).toEqual(['file', 'link', 'week'])
-    for (const i of left.filter((x) => x.title === '极光')) expect(i.conflict).toBe('你后来删了这篇')
-    expect(left.find((i) => i.group === 'week')!.conflict).toBe('你后来也建了一篇「2026-W46」')
+    for (const i of left.filter((x) => x.title === '极光')) expect(i.conflict).toBe('此笔记已删除')
+    expect(left.find((i) => i.group === 'week')!.conflict).toBe('已有同名笔记「2026-W46」')
     expect(r.items.filter((i) => i.state === 'taken').every((i) => !i.conflict)).toBe(true)
     // 删掉的那篇：用户删的提交 + 收下的一次提交
     expect(count()).toBe(before + 2)
-    expect(g(root, 'log', '-1', '--format=%s').trim()).toBe('收下梦游的归类和改名：2 处')
+    expect(g(root, 'log', '-1', '--format=%s').trim()).toBe('收下梦游的归类和重命名：2 处')
     expect(existsSync(join(root, '剪藏/旅行/冰洞.md'))).toBe(true)
     expect(existsSync(join(root, '剪藏/旅行/巴黎自由行全景指南.md'))).toBe(true)
     expect(readFileSync(join(root, '周记/2026-W46.md'), 'utf8')).toBe('# 这周\n\n我自己写的小结。\n')
@@ -285,13 +302,13 @@ describe('梦游', { timeout: 30_000 }, () => {
     rmSync(join(root, c!.move!.to))
     const title = (p: string) => p.split('/').pop()!.replace(/\.md$/, '')
     const before = count()
-    await expect(undo(root, r, [a!.id], a!.taken)).rejects.toThrow(`撤回不了：「${title(a!.move!.to)}」收下以后改名成了「${title(renamed)}」，什么都没动`)
+    await expect(undo(root, r, [a!.id], a!.taken)).rejects.toThrow(`无法撤销：「${title(a!.move!.to)}」收下后已重命名为「${title(renamed)}」，未做任何更改`)
     // 撤回前先把外面的改动提交了：改名写成「挪了」，不是「新增…；删除…」
     expect(count()).toBe(before + 1)
-    expect(g(root, 'log', '-1', '--format=%s').trim()).toMatch(/^挪了 \d+ 个文件：/)
+    expect(g(root, 'log', '-1', '--format=%s').trim()).toMatch(/^移动 \d+ 个文件：/)
     expect(g(root, 'log', '-1', '--format=%s')).toContain(`${a!.move!.to.replace(/\.md$/, '')} → ${renamed.replace(/\.md$/, '')}`)
-    await expect(undo(root, r, [b!.id], b!.taken)).rejects.toThrow(`撤回不了：「${title(b!.move!.to)}」收下以后挪到了剪藏/别处，什么都没动`)
-    await expect(undo(root, r, [c!.id], c!.taken)).rejects.toThrow(`撤回不了：「${title(c!.move!.to)}」收下以后被删了，什么都没动`)
+    await expect(undo(root, r, [b!.id], b!.taken)).rejects.toThrow(`无法撤销：「${title(b!.move!.to)}」收下后已移到剪藏/别处，未做任何更改`)
+    await expect(undo(root, r, [c!.id], c!.taken)).rejects.toThrow(`无法撤销：「${title(c!.move!.to)}」收下后已被删除，未做任何更改`)
     expect(g(root, 'status', '--porcelain')).toBe('')
     expect(existsSync(join(root, '.git/REVERT_HEAD'))).toBe(false)
     expect(existsSync(join(root, renamed))).toBe(true)
@@ -306,7 +323,7 @@ describe('梦游', { timeout: 30_000 }, () => {
     const renamed = join(dirname(to), '冰岛冰洞.md')
     writeFileSync(renamed, readFileSync(to, 'utf8') + '\n去之前看天气预报，零下十度要穿雪地靴。\n导游会给冰爪和头盔，不用自己带。\n')
     rmSync(to)
-    await expect(undo(root, r, [it.id], it.taken)).rejects.toThrow('撤回不了：「冰洞」收下以后改名成了「冰岛冰洞」，什么都没动')
+    await expect(undo(root, r, [it.id], it.taken)).rejects.toThrow('无法撤销：「冰洞」收下后已重命名为「冰岛冰洞」，未做任何更改')
     expect(existsSync(renamed)).toBe(true)
     expect(g(root, 'status', '--porcelain')).toBe('')
   })
@@ -324,7 +341,7 @@ describe('梦游', { timeout: 30_000 }, () => {
       const renamed = join(dirname(to), '冰岛冰洞.md')
       writeFileSync(renamed, edit(readFileSync(to, 'utf8')))
       rmSync(to)
-      await expect(undo(root, r, [it.id], it.taken)).rejects.toThrow('撤回不了：「冰洞」收下以后改名成了「冰岛冰洞」，什么都没动')
+      await expect(undo(root, r, [it.id], it.taken)).rejects.toThrow('无法撤销：「冰洞」收下后已重命名为「冰岛冰洞」，未做任何更改')
       expect(existsSync(renamed)).toBe(true)
     })
 
@@ -334,7 +351,7 @@ describe('梦游', { timeout: 30_000 }, () => {
     await takeItem(root, r, it.id)
     rmSync(join(root, it.move!.to))
     writeFileSync(join(root, '剪藏/旅行/蓝湖.md'), '---\ncreated: 2026-11-16 09:00\n---\n蓝湖要提前订票，下午人少。\n')
-    await expect(undo(root, r, [it.id], it.taken)).rejects.toThrow('撤回不了：「冰洞」收下以后被删了，什么都没动')
+    await expect(undo(root, r, [it.id], it.taken)).rejects.toThrow('无法撤销：「冰洞」收下后已被删除，未做任何更改')
   })
 
   it('导入几百条旧笔记：双链最多补 LINK_MAX 处、重复最多列 DUP_MAX 对，挑最像的，剩下的报告里说一句', { timeout: 90_000 }, async () => {
@@ -348,7 +365,7 @@ describe('梦游', { timeout: 30_000 }, () => {
     const r = await dream()
     expect(r.items.filter((i) => i.group === 'link').length).toBeLessThanOrEqual(LINK_MAX)
     expect(r.items.filter((i) => i.group === 'dup')).toHaveLength(DUP_MAX)
-    const scores = r.items.filter((i) => i.group === 'dup').map((i) => Number(/^相似度(\d+)%$/.exec(i.sub)![1]))
+    const scores = r.items.filter((i) => i.group === 'dup').map((i) => Number(/^相似度 (\d+)%$/.exec(i.sub)![1]))
     expect(scores).toEqual([...scores].sort((a, b) => b - a))
     expect(r.notes.some((n) => /^还有 \d+ 对可能重复的没列出来/.test(n))).toBe(true)
   })
@@ -464,8 +481,8 @@ describe('老图挪进各篇自己的附件文件夹', { timeout: 30_000 }, () =
     const r = (await dream()) as DreamReportInternal
     const it = r.items.find((i) => i.group === 'attach')!
     expect(r.items[0]).toBe(it)
-    expect(it.title).toBe('把2张老图挪进各篇自己的附件文件夹')
-    expect(it.sub).toBe('改1篇里的链接')
+    expect(it.title).toBe('把 2 张旧图片移到各篇自己的附件文件夹')
+    expect(it.sub).toBe('修改 1 篇里的链接')
     expect(it.oldImages!.moves.map((m) => [m.from, m.to, m.section])).toEqual([
       ['附件/image-1.png', '附件/课程/ecp/Lecture05 笔记/image-1.png', 'Lecture05 笔记'],
       ['附件/image-2.png', '附件/课程/ecp/Lecture05 笔记/image-2.png', '符号'],
@@ -493,7 +510,7 @@ describe('老图挪进各篇自己的附件文件夹', { timeout: 30_000 }, () =
     expect(readFileSync(join(root, '课程/ecp/Lecture05 笔记.md'), 'utf8')).toBe(note.replace('# Lecture05 笔记', '# Lecture05 笔记（后来打的字）'))
     expect(g(root, 'status', '--porcelain')).toBe('')
     // 撤回的提交说明是中文
-    expect(g(root, 'log', '-1', '--format=%s').trim()).toBe('撤回梦游：把 2 张老图挪进各篇自己的附件文件夹，改 1 篇里 2 处链接')
+    expect(g(root, 'log', '-1', '--format=%s').trim()).toBe('撤销梦游：把 2 张旧图片移到各篇自己的附件文件夹，修改 1 篇里 2 处链接')
   })
 
   /** 第 3 轮：收下挪老图、在图那一行后面接着打字，再撤回 */
@@ -520,7 +537,7 @@ describe('老图挪进各篇自己的附件文件夹', { timeout: 30_000 }, () =
     expect(existsSync(join(root, '附件/image-1.png'))).toBe(true)
     expect(existsSync(join(root, '附件/课程/ecp/Lecture05 笔记/image-1.png'))).toBe(false)
     expect(g(root, 'status', '--porcelain')).toBe('')
-    expect(g(root, 'log', '-1', '--format=%s').trim()).toMatch(/^撤回梦游：把 1 张老图/)
+    expect(g(root, 'log', '-1', '--format=%s').trim()).toMatch(/^撤销梦游：把 1 张旧图片/)
     expect(existsSync(join(root, '.git/REVERT_HEAD'))).toBe(false)
   })
 
@@ -529,7 +546,7 @@ describe('老图挪进各篇自己的附件文件夹', { timeout: 30_000 }, () =
     const edited = readFileSync(path, 'utf8').replace(moved, '![](../../附件/课程/ECP/Lecture05%20笔记/image-1.png)')
     writeFileSync(path, edited)
     const head = g(root, 'rev-parse', 'HEAD').trim()
-    await expect(undo(root, r, [it.id], it.taken)).rejects.toThrow(/撤回不了：「Lecture05 笔记」里这次改过的地方后来又改了.*历史/)
+    await expect(undo(root, r, [it.id], it.taken)).rejects.toThrow(/无法撤销：「Lecture05 笔记」中此次修改过的地方之后又被修改.*历史/)
     // 打的字先提交了一次，别的都没动、没卡在撤回中间
     expect(g(root, 'rev-parse', 'HEAD~1').trim()).toBe(head)
     expect(readFileSync(path, 'utf8')).toBe(edited)

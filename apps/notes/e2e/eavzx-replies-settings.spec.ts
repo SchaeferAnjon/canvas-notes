@@ -21,7 +21,7 @@ const reading = (page: Page) => page.getByRole('complementary', { name: '边读�
 const dlg = (page: Page) => page.getByRole('dialog', { name: '设置' })
 const toast = (page: Page) => dlg(page).getByTestId('settings-toast')
 const list = (page: Page) => dlg(page).getByRole('group', { name: '快捷回复', exact: true })
-type Zone = '排上' | '收进 ⋯' | '不出现'
+type Zone = '已启用' | '收进 ⋯' | '隐藏'
 const zone = (page: Page, name: Zone) => list(page).getByRole('list', { name, exact: true })
 const rowsOf = (page: Page, name: Zone) => zone(page, name).getByRole('listitem').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))
 const preview = (page: Page) => dlg(page).getByTestId('replies-preview')
@@ -31,7 +31,7 @@ const previewBtns = (page: Page) =>
     .getByTestId('replies-preview-bar')
     .locator(':scope > button')
     .evaluateAll((els) => els.map((e) => (e.textContent ?? '').trim() || (e.getAttribute('aria-label') ?? '')).filter((s) => s && s !== '这条回答还能做什么'))
-const card = (page: Page) => page.getByRole('dialog', { name: '存成快捷回复' })
+const card = (page: Page) => page.getByRole('dialog', { name: '存储为快捷回复' })
 
 interface Own {
   id: string
@@ -62,7 +62,7 @@ async function ask(page: Page, text: string) {
 async function openReplies(page: Page) {
   if (!(await dlg(page).isVisible())) await page.keyboard.press('Meta+,')
   await expect(dlg(page)).toBeVisible()
-  await dlg(page).getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '回答下面那排' }).click()
+  await dlg(page).getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '回答工具栏' }).click()
   await expect(list(page)).toBeVisible()
 }
 
@@ -89,23 +89,23 @@ const seeded = () =>
     own: [{ id: 'own-tidy', name: '整理成通顺笔记', kind: 'ai', target: '1. 把这篇整理成通顺的笔记', rules: [{ t: '把这篇整理成通顺的笔记' }], where: ['doc'], write: 'inplace', desc: '把这篇整理成通顺的笔记，每次先给你看' }],
   }) + '\n'
 
-test('设置 › 回答下面那排：四处的样子（真的 AnswerBar）和默认三颗；功能按钮只列不改；搜「快捷回复」到这一页', async () => {
+test('设置 › 回答工具栏：四处的样子（真的 AnswerBar）和默认三颗；功能按钮只列不改；搜「快捷回复」到这一页', async () => {
   const run = await launch({ [NOTE]: '# 学习笔记\n\n一段。\n' }, { CN_AI_FAKE: '1' })
   const { page } = run
   try {
     await openReplies(page)
-    await expect(dlg(page).getByTestId('settings-head').locator('h2')).toHaveText('回答下面那排')
-    expect(await rowsOf(page, '排上')).toEqual(['还是不懂', '换个方式讲', '做个可视化'])
+    await expect(dlg(page).getByTestId('settings-head').locator('h2')).toHaveText('回答工具栏')
+    expect(await rowsOf(page, '已启用')).toEqual(['还是不懂', '换个方式讲', '做个可视化'])
     expect(await rowsOf(page, '收进 ⋯')).toEqual([])
-    expect(await rowsOf(page, '不出现')).toEqual([])
-    await expect(list(page).getByRole('listitem', { name: '还是不懂' })).toContainText('自带')
-    await expect(list(page).getByRole('listitem', { name: '还是不懂' })).toContainText('四处都有')
+    expect(await rowsOf(page, '隐藏')).toEqual([])
+    await expect(list(page).getByRole('listitem', { name: '还是不懂' })).toContainText('内置')
+    await expect(list(page).getByRole('listitem', { name: '还是不懂' })).toContainText('全部位置')
     await expect(list(page).getByRole('listitem', { name: '做个可视化' })).toContainText('读 PDF · HTML · AI 觉得适合画图时')
     // 四处的样子：读 PDF 三颗，网页、视频、AI 对话前两颗（AI 对话 r100 起也排上）
     await expect(preview(page).getByRole('radio', { name: '读 PDF' })).toHaveAttribute('aria-checked', 'true')
     expect(await previewBtns(page)).toEqual(['拷贝', '插进文档', '还是不懂', '换个方式讲', '做个可视化'])
     await expect(preview(page)).toContainText('这是讲解（第 1 页）')
-    await expect(preview(page)).toContainText('⋯ 里：在笔记里看 · 拷贝为 Markdown · 调整这一排… · 存进收件箱')
+    await expect(preview(page)).toContainText('⋯ 里：在笔记中查看 · 拷贝为 Markdown · 调整这一排… · 保存到收件箱')
     await preview(page).getByRole('radio', { name: 'AI 对话' }).click()
     expect(await previewBtns(page)).toEqual(['拷贝', '插进文档', '还是不懂', '换个方式讲'])
     await preview(page).getByRole('radio', { name: '网页' }).click()
@@ -124,14 +124,14 @@ test('设置 › 回答下面那排：四处的样子（真的 AnswerBar）和�
     await dlg(page).getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '一般' }).click()
     await box.fill('快捷回复')
     await box.press('Enter')
-    await expect(dlg(page).getByTestId('settings-head').locator('h2')).toHaveText('回答下面那排')
+    await expect(dlg(page).getByTestId('settings-head').locator('h2')).toHaveText('回答工具栏')
     await expect(dlg(page).locator('[data-row="replyList"]')).toHaveClass(/sa-flash/)
   } finally {
     await run.close()
   }
 })
 
-test('加一颗（例子「考考我」）→ AI 对话那一排多一颗，点它真发出那句；改名改那句、拖着排、收进 ⋯、去掉勾再撤回、复制一份再改、从我的命令里挑、删掉，每步看这一排和命令.json', async () => {
+test('加一颗（例子「考考我」）→ AI 对话那一排多一颗，点它真发出那句；改名改那句、拖着排、收进 ⋯、去掉勾再撤销、复制再改、从我的命令里挑、删掉，每步看这一排和命令.json', async () => {
   const run = await launch({ [NOTE]: '# 学习笔记\n\n一段。\n', [CMDS]: seeded() }, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   try {
@@ -151,28 +151,28 @@ test('加一颗（例子「考考我」）→ AI 对话那一排多一颗，点�
     await expect(preview(page).getByRole('radio', { name: 'AI 对话' })).toHaveAttribute('aria-checked', 'true')
 
     // ---------- 加一颗：例子「考考我」，⌘↵ 存好
-    await dlg(page).getByRole('button', { name: '加一颗' }).click()
+    await dlg(page).getByRole('button', { name: '添加按钮' }).click()
     await expect(dlg(page).getByTestId('settings-head').locator('h2')).toHaveText('新的一颗快捷回复')
     await dlg(page).getByRole('button', { name: '考考我' }).click()
     await expect(dlg(page).getByRole('textbox', { name: '名字' })).toHaveValue('考考我')
-    await expect(dlg(page).getByRole('textbox', { name: '提示词' })).toHaveValue('就{这条回答}出三道选择题考我，我答完再告诉我对错。')
+    await expect(dlg(page).getByRole('textbox', { name: '提示词' })).toHaveValue('就 {这条回答} 出三道选择题考我，我答完再告诉我对错。')
     // AI 收到的样子：拿示例回答填好空
-    await expect(dlg(page).getByTestId('replies-sample')).toContainText('就「这是一条回答：先说结论，再举一个例子……」出三道选择题考我')
+    await expect(dlg(page).getByTestId('replies-sample')).toContainText('就 「这是一条回答：先说结论，再举一个例子……」 出三道选择题考我')
     // 插空按钮：光标放在最后点「+ 你问的那句」
     const say = dlg(page).getByRole('textbox', { name: '提示词' })
     await say.click()
     await page.keyboard.press('End')
     await dlg(page).getByRole('button', { name: '你问的那句' }).click()
-    await expect(say).toHaveValue('就{这条回答}出三道选择题考我，我答完再告诉我对错。{你问的那句}')
+    await expect(say).toHaveValue('就 {这条回答} 出三道选择题考我，我答完再告诉我对错。{你问的那句}')
     await say.fill('就{这条回答}出三道选择题考我，我答完再告诉我对错。')
     // 在哪能用默认四处，还有「AI 回答里选中」（回答里选中一句的小菜单，新的默认勾着）；在哪答默认这段对话里
-    await expect(dlg(page).getByRole('group', { name: '在哪能用' }).getByRole('button', { pressed: true })).toHaveText(['AI 对话', '读 PDF', '网页', '视频', '回答里选中一句'])
+    await expect(dlg(page).getByRole('group', { name: '适用位置' }).getByRole('button', { pressed: true })).toHaveText(['AI 对话', '读 PDF', '网页', '视频', '回答里选中一句'])
     await expect(dlg(page).getByRole('radiogroup', { name: '在哪答' }).getByRole('radio', { name: '这段对话里' })).toHaveAttribute('aria-checked', 'true')
     await page.keyboard.press('Meta+Enter')
-    await expect(toast(page)).toContainText('「考考我」排在了这一排最后')
-    expect(await rowsOf(page, '排上')).toEqual(['还是不懂', '换个方式讲', '做个可视化', '考考我'])
+    await expect(toast(page)).toContainText('已将「考考我」添加到回答工具栏末尾')
+    expect(await rowsOf(page, '已启用')).toEqual(['还是不懂', '换个方式讲', '做个可视化', '考考我'])
     await expect(list(page).getByRole('listitem', { name: '考考我' })).toContainText('我的')
-    await expect(list(page).getByRole('listitem', { name: '考考我' })).toContainText('四处都有')
+    await expect(list(page).getByRole('listitem', { name: '考考我' })).toContainText('全部位置')
     await expect.poll(() => cmdsOnDisk(vault).own.find((o) => o.name === '考考我')).toMatchObject({ prompt: '就{这条回答}出三道选择题考我，我答完再告诉我对错。', write: 'answer', where: [], reply: { where: ['chat', 'pdf', 'web', 'video'], out: 'here' } })
     const quiz = cmdsOnDisk(vault).own.find((o) => o.name === '考考我')!.id
     expect(cmdsOnDisk(vault).replies).toEqual({ on: ['still', 'another', 'viz', quiz], more: [], off: [] })
@@ -192,36 +192,36 @@ test('加一颗（例子「考考我」）→ AI 对话那一排多一颗，点�
 
     // ---------- 改名、改那句（⋯ › 编辑…）
     await openReplies(page)
-    await rowMenu(page, '考考我', '编辑…')
+    await rowMenu(page, '考考我', /^编辑…/)
     await expect(dlg(page).getByTestId('settings-head').locator('h2')).toHaveText('考考我')
     await dlg(page).getByRole('textbox', { name: '名字' }).fill('小测验')
     await dlg(page).getByRole('textbox', { name: '提示词' }).fill('就{这条回答}出两道题考我')
-    await dlg(page).getByRole('button', { name: /^存好/ }).click()
-    await expect(toast(page)).toContainText('「小测验」改好了')
-    expect(await rowsOf(page, '排上')).toEqual(['还是不懂', '换个方式讲', '做个可视化', '小测验'])
+    await dlg(page).getByRole('button', { name: /^保存/ }).click()
+    await expect(toast(page)).toContainText('已更新「小测验」')
+    expect(await rowsOf(page, '已启用')).toEqual(['还是不懂', '换个方式讲', '做个可视化', '小测验'])
     await expect.poll(() => cmdsOnDisk(vault).own.find((o) => o.id === quiz)).toMatchObject({ name: '小测验', prompt: '就{这条回答}出两道题考我' })
 
     // ---------- 拖着排：「小测验」拖到「还是不懂」前面
     await dragRow(page, '小测验', '还是不懂')
     await expect(toast(page)).toContainText('「小测验」排在第 1 颗')
-    expect(await rowsOf(page, '排上')).toEqual(['小测验', '还是不懂', '换个方式讲', '做个可视化'])
+    expect(await rowsOf(page, '已启用')).toEqual(['小测验', '还是不懂', '换个方式讲', '做个可视化'])
     await expect.poll(() => cmdsOnDisk(vault).replies?.on).toEqual([quiz, 'still', 'another', 'viz'])
 
     // ---------- 收进 ⋯：AI 对话那一排不排它，⋯ 里有它
     await rowMenu(page, '小测验', '收进 ⋯')
-    await expect(toast(page)).toContainText('「小测验」挪到⋯ 里')
+    await expect(toast(page)).toContainText('「小测验」已移到⋯ 里')
     expect(await rowsOf(page, '收进 ⋯')).toEqual(['小测验'])
     await expect.poll(() => cmdsOnDisk(vault).replies?.more).toEqual([quiz])
 
     // ---------- 去掉勾：「换个方式讲」不出现；读 PDF 的预览少了它；撤回又回来
     await list(page).getByRole('listitem', { name: '换个方式讲' }).getByRole('checkbox').click()
-    await expect(toast(page)).toContainText('「换个方式讲」不出现了')
-    expect(await rowsOf(page, '不出现')).toEqual(['换个方式讲'])
+    await expect(toast(page)).toContainText('「换个方式讲」已隐藏')
+    expect(await rowsOf(page, '隐藏')).toEqual(['换个方式讲'])
     await expect.poll(() => cmdsOnDisk(vault).replies?.off).toEqual(['another'])
     await preview(page).getByRole('radio', { name: '读 PDF' }).click()
     expect(await previewBtns(page)).toEqual(['拷贝', '插进文档', '还是不懂', '做个可视化'])
-    await toast(page).getByRole('button', { name: '撤回' }).click()
-    await expect.poll(() => rowsOf(page, '排上')).toEqual(['还是不懂', '换个方式讲', '做个可视化'])
+    await toast(page).getByRole('button', { name: '撤销' }).click()
+    await expect.poll(() => rowsOf(page, '已启用')).toEqual(['还是不懂', '换个方式讲', '做个可视化'])
     await expect.poll(() => cmdsOnDisk(vault).replies?.off).toEqual([])
 
     await page.keyboard.press('Escape')
@@ -236,28 +236,28 @@ test('加一颗（例子「考考我」）→ AI 对话那一排多一颗，点�
     await openReplies(page)
     await list(page).getByRole('listitem', { name: '还是不懂' }).getByRole('button', { name: '这一颗还能…' }).click()
     const m = dlg(page).getByRole('menu', { name: '这一颗还能…' })
-    await expect(m.getByRole('menuitem', { name: '编辑…' })).toHaveCount(0)
-    await expect(m.getByRole('menuitem', { name: /删掉|不当快捷回复了/ })).toHaveCount(0)
+    await expect(m.getByRole('menuitem', { name: '编辑…', exact: true })).toHaveCount(0)
+    await expect(m.getByRole('menuitem', { name: /删掉|已从快捷回复移除/ })).toHaveCount(0)
     await expect(m.getByRole('menuitem', { name: /设快捷键/ })).toBeDisabled()
-    await m.getByRole('menuitem', { name: '复制一份再改…' }).click()
+    await m.getByRole('menuitem', { name: '复制后编辑…' }).click()
     await expect(dlg(page).getByRole('textbox', { name: '名字' })).toHaveValue('还是不懂')
     await expect(dlg(page).getByRole('textbox', { name: '提示词' })).toHaveValue('还是不懂')
-    await expect(dlg(page).getByRole('group', { name: '在哪能用' }).getByRole('button', { pressed: true })).toHaveText(['AI 对话', '读 PDF', '网页', '视频', '回答里选中一句'])
+    await expect(dlg(page).getByRole('group', { name: '适用位置' }).getByRole('button', { pressed: true })).toHaveText(['AI 对话', '读 PDF', '网页', '视频', '回答里选中一句'])
     await dlg(page).getByRole('textbox', { name: '名字' }).fill('再细一点')
     await dlg(page).getByRole('textbox', { name: '提示词' }).fill('还是不懂，再讲细一点')
-    await dlg(page).getByRole('button', { name: /^存好/ }).click()
-    await expect(toast(page)).toContainText('「再细一点」排在了这一排最后')
-    expect(await rowsOf(page, '排上')).toEqual(['还是不懂', '换个方式讲', '做个可视化', '再细一点'])
+    await dlg(page).getByRole('button', { name: /^保存/ }).click()
+    await expect(toast(page)).toContainText('已将「再细一点」添加到回答工具栏末尾')
+    expect(await rowsOf(page, '已启用')).toEqual(['还是不懂', '换个方式讲', '做个可视化', '再细一点'])
     await expect.poll(() => cmdsOnDisk(vault).own.find((o) => o.name === '再细一点')?.reply).toEqual({ where: ['chat', 'pdf', 'web', 'video'], out: 'here' })
 
     // ---------- 从我的命令里挑：「整理成通顺笔记」排到最后；命令原样（规矩、写到哪不动），多了 reply
-    await dlg(page).getByRole('button', { name: '从我的命令里挑…' }).click()
+    await dlg(page).getByRole('button', { name: '从命令添加…' }).click()
     const pick = dlg(page).getByRole('menu', { name: '从我的命令里挑' })
     await expect(pick).toContainText('整理成通顺笔记')
     await expect(pick).toContainText('已在 ⋯ 里')
     await pick.getByRole('button', { name: '放上这一排' }).click()
-    await expect(toast(page)).toContainText('「整理成通顺笔记」排在了这一排最后')
-    expect(await rowsOf(page, '排上')).toEqual(['还是不懂', '换个方式讲', '做个可视化', '再细一点', '整理成通顺笔记'])
+    await expect(toast(page)).toContainText('已将「整理成通顺笔记」添加到回答工具栏末尾')
+    expect(await rowsOf(page, '已启用')).toEqual(['还是不懂', '换个方式讲', '做个可视化', '再细一点', '整理成通顺笔记'])
     await expect.poll(() => cmdsOnDisk(vault).own.find((o) => o.id === 'own-tidy')).toMatchObject({ write: 'inplace', where: ['doc'], reply: { where: ['chat'], out: 'here' } })
     expect(cmdsOnDisk(vault).own.find((o) => o.id === 'own-tidy')!.prompt).toBeUndefined()
 
@@ -267,22 +267,22 @@ test('加一颗（例子「考考我」）→ AI 对话那一排多一颗，点�
 
     // ---------- 删掉：只当快捷回复的连命令删；挑来的只拿掉快捷回复，命令留着
     await openReplies(page)
-    await rowMenu(page, '小测验', '删掉')
-    await expect(toast(page)).toContainText('已删掉「小测验」')
+    await rowMenu(page, '小测验', '删除')
+    await expect(toast(page)).toContainText('已删除「小测验」')
     expect(await rowsOf(page, '收进 ⋯')).toEqual([])
     await expect.poll(() => cmdsOnDisk(vault).own.some((o) => o.id === quiz)).toBe(false)
-    await rowMenu(page, '整理成通顺笔记', '不当快捷回复了')
-    await expect(toast(page)).toContainText('「整理成通顺笔记」不当快捷回复了，命令还在')
+    await rowMenu(page, '整理成通顺笔记', '已从快捷回复移除')
+    await expect(toast(page)).toContainText('「整理成通顺笔记」已从快捷回复移除，命令保留')
     await expect.poll(() => cmdsOnDisk(vault).own.find((o) => o.id === 'own-tidy')).toMatchObject({ name: '整理成通顺笔记', where: ['doc'] })
     expect(cmdsOnDisk(vault).own.find((o) => o.id === 'own-tidy')!.reply).toBeUndefined()
-    expect(await rowsOf(page, '排上')).toEqual(['还是不懂', '换个方式讲', '做个可视化', '再细一点'])
+    expect(await rowsOf(page, '已启用')).toEqual(['还是不懂', '换个方式讲', '做个可视化', '再细一点'])
     await expect.poll(() => [...(cmdsOnDisk(vault).replies?.on ?? []), ...(cmdsOnDisk(vault).replies?.more ?? [])].includes(quiz)).toBe(false)
   } finally {
     await run.close()
   }
 })
 
-test('存成快捷回复：AI 对话里悬停你发的那句点「存成快捷回复」、读 PDF 里右键那句，同一张填好的小卡，存好这一排当场多一颗', async () => {
+test('存储为快捷回复：AI 对话里悬停你发的那句点「存储为快捷回复」、读 PDF 里右键那句，同一张填好的小卡，存好这一排当场多一颗', async () => {
   const run = await launch({ [NOTE]: '# 学习笔记\n\n一段。\n', [PDF]: LECTURE }, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   try {
@@ -299,22 +299,22 @@ test('存成快捷回复：AI 对话里悬停你发的那句点「存成快捷�
     await expect(acts1).toHaveCSS('opacity', '0')
     await um.locator('.um').hover()
     await expect(acts1).toHaveCSS('opacity', '1')
-    await acts1.getByRole('button', { name: '存成快捷回复' }).click()
+    await acts1.getByRole('button', { name: '存储为快捷回复' }).click()
     // 填好的小卡：名字取前 6 个字、那句原样、在哪出现勾上 AI 对话
     await expect(card(page)).toBeVisible()
     await expect(card(page).getByRole('textbox', { name: '名字（排上就写这几个字）' })).toHaveValue('举个生活里的')
-    await expect(card(page).getByRole('textbox', { name: '点了替你发的那句' })).toHaveValue('举个生活里的例子')
+    await expect(card(page).getByRole('textbox', { name: '点击时发送的内容' })).toHaveValue('举个生活里的例子')
     await expect(card(page).getByRole('group', { name: '在哪出现' }).getByRole('button', { pressed: true })).toHaveText(['AI 对话'])
-    await expect(card(page)).toContainText('存好就排在这一排最后')
+    await expect(card(page)).toContainText('存储后添加到回答工具栏末尾')
     // 取消：什么都不存
     await card(page).getByRole('button', { name: '取消' }).click()
     await expect(card(page)).toBeHidden()
     await um.locator('.um').hover()
-    await acts1.getByRole('button', { name: '存成快捷回复' }).click()
+    await acts1.getByRole('button', { name: '存储为快捷回复' }).click()
     await card(page).getByRole('textbox', { name: '名字（排上就写这几个字）' }).fill('举个例子')
     await page.keyboard.press('Meta+Enter')
     await expect(card(page)).toBeHidden()
-    await expect(page.getByTestId('toast')).toContainText('「举个例子」排在了这一排最后')
+    await expect(page.getByTestId('toast')).toContainText('已将「举个例子」添加到回答工具栏末尾')
     await expect.poll(() => rowReplies(a1)).toEqual(['举个例子'])
     await expect.poll(() => cmdsOnDisk(vault).own.find((o) => o.name === '举个例子')).toMatchObject({ prompt: '举个生活里的例子', write: 'answer', reply: { where: ['chat'], out: 'here' } })
     // 点它：照样发那句
@@ -328,7 +328,7 @@ test('存成快捷回复：AI 对话里悬停你发的那句点「存成快捷�
 
     // ---------- 读 PDF：右键你发的那句 → 存成快捷回复…，小卡勾上的是「读 PDF」
     await page.keyboard.press('Meta+o')
-    await page.getByRole('textbox', { name: '按名字跳到文件' }).fill('第3讲')
+    await page.getByRole('textbox', { name: '快速打开文件' }).fill('第3讲')
     await page.keyboard.press('Enter')
     await expect(tabOn(page)).toHaveText('第3讲.pdf')
     // 刚才那段问过：换页留着（AI 对话绑页面），点头上那颗切到这一页的 AI
@@ -344,17 +344,17 @@ test('存成快捷回复：AI 对话里悬停你发的那句点「存成快捷�
     await rum.locator('.um').hover()
     await expect(rum.getByTestId('um-acts')).toHaveCSS('opacity', '1')
     await rum.locator('.um').click({ button: 'right' })
-    await pickMenu(run, '存成快捷回复…')
+    await pickMenu(run, '存储为快捷回复…')
     await expect(card(page)).toBeVisible()
-    await expect(card(page).getByRole('textbox', { name: '点了替你发的那句' })).toHaveValue('给我讲解一下这一页')
+    await expect(card(page).getByRole('textbox', { name: '点击时发送的内容' })).toHaveValue('给我讲解一下这一页')
     await expect(card(page).getByRole('group', { name: '在哪出现' }).getByRole('button', { pressed: true })).toHaveText(['读 PDF'])
     await card(page).getByRole('textbox', { name: '名字（排上就写这几个字）' }).fill('讲这一页')
-    await card(page).getByRole('button', { name: /^存好/ }).click()
-    await expect(page.getByTestId('toast')).toContainText('「讲这一页」排在了这一排最后')
+    await card(page).getByRole('button', { name: /^保存/ }).click()
+    await expect(page.getByTestId('toast')).toContainText('已将「讲这一页」添加到回答工具栏末尾')
     await expect.poll(() => cmdsOnDisk(vault).own.find((o) => o.name === '讲这一页')?.reply).toEqual({ where: ['pdf'], out: 'here' })
     // 设置里看读 PDF 那一处：排在最后
     await openReplies(page)
-    expect(await rowsOf(page, '排上')).toEqual(['还是不懂', '换个方式讲', '做个可视化', '举个例子', '讲这一页'])
+    expect(await rowsOf(page, '已启用')).toEqual(['还是不懂', '换个方式讲', '做个可视化', '举个例子', '讲这一页'])
     // 读 PDF 那一处多了它（右栏宽画，放不下的进 ⋯）
     const bar = preview(page).getByTestId('replies-preview-bar')
     expect((await previewBtns(page)).includes('讲这一页') || (await bar.getAttribute('data-spill')) !== null).toBe(true)
@@ -411,12 +411,12 @@ test('⌘K 和 / 菜单：快捷回复是一条命令，跑它就是在 AI 对�
     await expect(dlg(page).getByRole('group', { name: '快捷回复这一颗' }).getByRole('button', { name: '快捷键' })).toHaveText('按下新键…')
     // 全局键要带 ⌘ 或 ⌃（⌥ 加字母会挡着打字）：先按 ⌥Q 说不能用，再按 ⌃⌥Q
     await page.keyboard.press('Alt+q')
-    await expect(dlg(page).locator('.sb-clash')).toContainText('「⌥Q」不能用：要带 ⌘ 或 ⌃')
+    await expect(dlg(page).locator('.sb-clash')).toContainText('「⌥Q」不可用：需包含 ⌘ 或 ⌃')
     await dlg(page).getByRole('group', { name: '快捷回复这一颗' }).getByRole('button', { name: '快捷键' }).click()
     await page.keyboard.press('Control+Alt+q')
     await expect(dlg(page).getByRole('group', { name: '快捷回复这一颗' }).getByRole('button', { name: '快捷键' })).toHaveText('⌃⌥Q')
-    await dlg(page).getByRole('button', { name: /^存好/ }).click()
-    await expect(toast(page)).toContainText('「考考我」改好了')
+    await dlg(page).getByRole('button', { name: /^保存/ }).click()
+    await expect(toast(page)).toContainText('已更新「考考我」')
     await expect(list(page).getByRole('listitem', { name: '考考我' })).toContainText('⌃⌥Q')
     await expect.poll(() => JSON.stringify(cmdsOnDisk(run.vault).keys ?? {})).toContain('own-quiz')
     await page.keyboard.press('Escape')

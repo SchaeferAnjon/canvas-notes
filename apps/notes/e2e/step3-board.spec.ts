@@ -44,7 +44,7 @@ test('打开白板什么都不做：文件不变；挪一张卡只改它那一�
     await openBoard(page, '冰岛自驾')
     await expect(card(page, 'k1')).toContainText('出发前先定')
     await expect(card(page, 'k2')).toContainText('safetravel.is')
-    await expect(card(page, 'k7')).toContainText('1张卡片')
+    await expect(card(page, 'k7')).toContainText('1 张卡片')
     await expect(board(page).locator('.bcol h3')).toContainText('极光看哪两晚')
     await expect(board(page).locator('.wire')).toHaveCount(1)
     await page.waitForTimeout(1200)
@@ -131,7 +131,7 @@ test('列：卡片拖进列、在列里排序、拖出来；列名可改', async
     const from = await center(page, card(page, 'k1'))
     await dragBy(page, from, target.x + 40 - from.x, target.y + 4 - from.y)
     await expect(col.locator('.bcard')).toHaveCount(3)
-    await expect(col.locator('h3 .meta')).toHaveText('3张卡片')
+    await expect(col.locator('h3 .meta')).toHaveText('3 张卡片')
     await waitSaved(page)
     let md = read(vault, '冰岛自驾.md')
     expect(md).toContain('<!-- column id=c1 x=820 y=90 w=300 title="极光看哪两晚" -->\n<!-- card id=k1 in=c1 -->\n## 出发前先定')
@@ -210,7 +210,7 @@ test('待办打勾；子白板新建、起名后父白板里的链接跟着改�
 
     await page.locator('.tab', { hasText: '冰岛自驾' }).locator('.tl').click()
     const sub = board(page).locator('.bcard.k-board', { hasText: '环岛路线' })
-    await expect(sub).toContainText('0张卡片')
+    await expect(sub).toContainText('0 张卡片')
     await sub.dblclick()
     await expect(tabOn(page)).toHaveText('环岛路线')
   } finally {

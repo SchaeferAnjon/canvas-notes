@@ -1,4 +1,4 @@
-import { _electron as electron, expect, type ElectronApplication, type Page, test } from '@playwright/test'
+import { _electron as electron, expect, type ElectronApplication, type Locator, type Page, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -77,6 +77,7 @@ export async function launch(
   await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 0)))))
   // 用系统剪贴板的测试（playwright.config.ts 的 clipboard 一组，一条一条跑）：先存下本机剪贴板里原来的，关软件前还回去
   const clip = test.info().project.name === 'clipboard' ? await saveClipboard(app) : null
+  let closed = false
   return {
     app,
     page,
@@ -85,6 +86,9 @@ export async function launch(
     userData,
     launchedAt,
     async close(opts: { keep?: boolean } = {}) {
+      // 重开软件的测试：先关、再 launch，launch 抛错时 finally 里又关一次这个已经关了的，别让「关第二次」的报错盖掉 launch 的真错
+      if (closed) return
+      closed = true
       if (clip) await restoreClipboard(app, clip)
       // 关不掉时别把整条测试的时间耗完：20 秒还没退出就杀掉，报出退出卡在哪一步（软件在 quit.log 里记的）
       const proc = app.process()
@@ -176,8 +180,8 @@ export const railItems = (page: Page) =>
     .locator('button.ab')
     .evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')!.replace(/ · .*|（.*$/, '')))
 
-/** 右栏网页面板地址栏右边的「⋯」里点一项（书签和历史、导入Chrome登录、插件） */
-export async function webMore(page: Page, item: '书签和历史' | '导入Chrome登录' | '插件') {
+/** 右栏网页面板地址栏右边的「⋯」里点一项（书签和历史、导入 Chrome 登录、插件） */
+export async function webMore(page: Page, item: '书签和历史' | '导入 Chrome 登录' | '插件') {
   const web = page.getByRole('complementary', { name: '网页' })
   await web.getByRole('button', { name: '更多', exact: true }).click()
   await web.getByRole('menu', { name: '更多', exact: true }).getByRole('menuitem', { name: new RegExp('^' + item) }).click()
@@ -188,7 +192,7 @@ export async function starItem(page: Page) {
   const web = page.getByRole('complementary', { name: '网页' })
   await web.getByRole('button', { name: '更多', exact: true }).click()
   // 「显示书签栏 ⇧⌘B」也是一项勾选（task-sta8n）：不算
-  return web.getByRole('menu', { name: '更多', exact: true }).getByRole('menuitemcheckbox').filter({ hasText: /书签|收藏/ }).filter({ hasNotText: '显示书签栏' })
+  return web.getByRole('menu', { name: '更多', exact: true }).getByRole('menuitemcheckbox').filter({ hasText: /书签/ }).filter({ hasNotText: '显示书签栏' })
 }
 
 /**
@@ -244,7 +248,7 @@ export async function webAboveAi(page: Page, view = 'web') {
   await page.mouse.down()
   await page.mouse.move(t.x + t.width / 2 + 8, t.y + t.height / 2 + 3, { steps: 2 })
   await page.mouse.move(g.x + g.width / 2, g.y + g.height * 0.12, { steps: 10 })
-  await expect(page.getByTestId('drop-mark')).toHaveText('放到上半')
+  await expect(page.getByTestId('drop-mark')).toHaveText('移到上半')
   await page.mouse.up()
   await expect(page.locator('.dgrp')).toHaveCount(2)
 }
@@ -260,7 +264,7 @@ export async function noteBeside(page: Page, view = 'note') {
   await page.mouse.down()
   await page.mouse.move(t.x + t.width / 2 + 8, t.y + t.height / 2 + 3, { steps: 2 })
   await page.mouse.move(c.x + c.width * 0.08, c.y + c.height / 2, { steps: 12 })
-  await expect(page.getByTestId('drop-mark')).toHaveText('放到中间左边')
+  await expect(page.getByTestId('drop-mark')).toHaveText('移到中间左边')
   await page.mouse.up()
   await expect(page.locator('.dcol').filter({ has: page.getByTestId(`dtab-${view}`) })).toHaveCount(1)
 }
@@ -288,10 +292,19 @@ export async function openInboxTab(page: Page) {
   await expect(page.getByTestId('tab-on')).toHaveText('收件箱')
 }
 
+/**
+ * 在外面（同步盘、别的程序）写库里的一个文件，写到软件认出来为止（seen 给 true）。
+ * 开库后文件监听要几百毫秒到一两秒才真的在听（macOS 的文件事件，机器忙时更久，test/vault.test.ts 也是先等监听在听再测），
+ * 刚开好就写的那一下收不到、之后也不会再报；照样再写一遍同样的字，监听开好以后就报了。等的是「软件认出来」，不是固定的时间
+ */
+export async function writeUntilSeen(file: string, text: string, seen: () => Promise<boolean>) {
+  await expect.poll(async () => (writeFileSync(file, text), seen()), { timeout: 15_000, intervals: [700] }).toBe(true)
+}
+
 /** 底栏的提交、同步、历史：B（默认）收在「N 处没提交」的弹层里 */
 export async function gitAct(page: Page, name: '提交' | '同步' | '历史') {
-  if (name === '提交') await expect(page.getByTestId('git-changed')).toContainText('没提交')
-  const pop = page.getByRole('dialog', { name: '没提交的改动' })
+  if (name === '提交') await expect(page.getByTestId('git-changed')).toContainText('未提交')
+  const pop = page.getByRole('dialog', { name: '未提交的改动' })
   // 弹层提交完还开着；再点「N 处没提交」会把它关上
   if (!(await pop.isVisible())) await page.getByTestId('git-changed').click()
   await pop.getByRole('button', { name, exact: true }).click()
@@ -397,3 +410,6 @@ export async function slowDisk(run: Running, ms: { read?: number; write?: number
     }
   }, ms)
 }
+
+/** 「看得到」那一行（@cn/ai-chat SeenStrip）里每一颗的全称（data-tip）：最左那一句在前，接着右边的小图标 */
+export const seenTips = (strip: Locator): Promise<(string | null)[]> => strip.locator('.seen-row [data-seen]').evaluateAll((els) => els.map((e) => e.getAttribute('data-tip')))

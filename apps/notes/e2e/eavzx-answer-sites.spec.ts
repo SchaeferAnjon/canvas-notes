@@ -33,7 +33,7 @@ async function openPdf(page: Page) {
   await expect(tabOn(page)).toHaveText('第3讲 线性映射.pdf')
   await expect(pdfPane(page).locator('.pdfpage[data-page="1"] canvas[data-ready="1"]')).toBeAttached({ timeout: 15_000 })
   await openAi(page)
-  await expect(reading(page).getByTestId('reading-sees')).toContainText('读过全文5页')
+  await expect(reading(page).getByTestId('reading-sees')).toContainText('全文 · 5 页')
 }
 
 /** 读 PDF 那一格问一句、等它答完 */
@@ -99,19 +99,19 @@ test('读 PDF：回答下面 拷贝 · 插进文档（变淡）· ⋯ ｜ 还是
     // ⋯ 里：最前面记进 / 拿掉这一条（AI 对话记笔记开关，记好了是「从《…》拿掉」）· 在笔记里看 · 存进收件箱 · 拷贝为 Markdown，最下面 调整这一排…
     await expect(msg.getByTestId('ai-noted')).toHaveAttribute('data-state', 'done', { timeout: 15_000 })
     await row.locator('[data-act="more"]').click()
-    await expect(page.locator('.cn-ab-menu [data-item]')).toHaveText(['从《第3讲 线性映射 笔记》拿掉', '在笔记里看', '拷贝为 Markdown', '调整这一排…', '存进收件箱'])
+    await expect(page.locator('.cn-ab-menu [data-item]')).toHaveText(['从《第3讲 线性映射 笔记》移除', '在笔记中查看', '拷贝为 Markdown', '调整这一排…', '保存到收件箱'])
     await page.keyboard.press('Escape')
 
     // 右键这条回答：和 AI 对话同一套，插进文档灰着（中间是 PDF）
     await msg.locator('.txt').click({ button: 'right' })
     const m1 = await openedMenu(run)
-    expect(menuLabels(m1)).toEqual(['拷贝', '拷贝为 Markdown', '插进文档', '存进收件箱'])
+    expect(menuLabels(m1)).toEqual(['拷贝', '拷贝为 Markdown', '插进文档', '保存到收件箱'])
     expect(enabledOf(m1, '插进文档')).toBe(false)
     await page.keyboard.press('Escape')
     await armMenus(run)
     // 你发的那句右键多「存成快捷回复…」
     await ai.locator('.um').first().click({ button: 'right' })
-    expect(menuLabels(await openedMenu(run))).toContain('存成快捷回复…')
+    expect(menuLabels(await openedMenu(run))).toContain('存储为快捷回复…')
     await page.keyboard.press('Escape')
     await armMenus(run)
 
@@ -135,7 +135,7 @@ test('读 PDF：回答下面 拷贝 · 插进文档（变淡）· ⋯ ｜ 还是
     const err = ai.getByTestId('ai-error')
     await expect(err).toBeVisible({ timeout: 15_000 })
     await expect(ai.getByRole('button', { name: '发送' })).toBeVisible({ timeout: 15_000 })
-    await expect(err.locator('.acts button')).toHaveText(['再问一次', '换个问法', '换一家'])
+    await expect(err.locator('.acts button')).toHaveText(['重试', '编辑问题', '换一家'])
     await expect(err.locator('[data-act="retry"] .eng-logo')).toHaveAttribute('data-engine', 'claude')
     // 出错的那条下面不出回答那排
     await expect(ai.getByTestId('reading-msg').last().getByTestId('reading-ans-acts')).toHaveCount(0)
@@ -162,7 +162,7 @@ test('插进文档只有一种做法：读 PDF 的回答（看别处的对话）
     await expect(rrow.locator('[data-act="insert"]')).not.toHaveAttribute('aria-disabled', 'true')
     await rmsg.locator('.txt').hover()
     await rrow.locator('[data-act="insert"]').click()
-    await expect(page.getByText('插进了《学习笔记》')).toBeVisible()
+    await expect(page.getByText('已插入《学习笔记》')).toBeVisible()
     await expect.poll(file, { timeout: 10_000 }).toContain('[!ai] AI 回答')
     const one = file()
     const h1 = [...one.matchAll(HEAD)]
@@ -253,7 +253,7 @@ test('网页上框着问：回答下面同一排，快捷回复两颗（还是�
     expect(await replyNames(page, row)).toEqual(['还是不懂', '换个方式讲'])
     // ⋯ 里没有「在笔记里看」（网页那一问写进了剪藏那篇本身，不是读 PDF 的笔记）；最前面是「从《…》拿掉」
     await row.locator('[data-act="more"]').click()
-    await expect(page.locator('.cn-ab-menu [data-item]')).toHaveText(['从《plain》拿掉', '拷贝为 Markdown', '调整这一排…', '存进收件箱'])
+    await expect(page.locator('.cn-ab-menu [data-item]')).toHaveText(['从《plain》移除', '拷贝为 Markdown', '调整这一排…', '保存到收件箱'])
     await page.keyboard.press('Escape')
     await clickReply(page, row, '换个方式讲')
     await expect(ai.locator('.um').last()).toHaveText('换个方式讲')
@@ -303,7 +303,7 @@ test.describe('视频问框', () => {
       await ask.getByRole('textbox', { name: '想问什么' }).press('Enter')
       // 剪藏去处重新设计：这个视频还没配对，第一问发之前问一次剪进哪篇（小菜单挂在问框底行），放进中间开着的这篇
       await expect(page.getByTestId('clip-ask')).toBeVisible()
-      await page.getByTestId('clip-ask').getByRole('menuitem', { name: /放进当前笔记/ }).click()
+      await page.getByTestId('clip-ask').getByRole('menuitem', { name: /保存到当前笔记/ }).click()
       await expect(ask.getByTestId('ak-answer').first()).toContainText('框里是 i 帽', { timeout: 15_000 })
       const row = ask.getByTestId('ak-ans-acts')
       await expect(row).toBeVisible()
@@ -320,7 +320,7 @@ test.describe('视频问框', () => {
       await expect(ask.getByTestId('ak-ans-acts')).toBeVisible({ timeout: 15_000 })
       // ⋯ 里「到 AI 对话里接着聊」：问答都带去右栏 AI
       await ask.getByTestId('ak-ans-acts').locator('[data-act="more"]').click()
-      await expect(page.locator('.cn-ab-menu [data-item]')).toHaveText(['到 AI 对话里接着聊', '拷贝为 Markdown', '调整这一排…', '存进收件箱'])
+      await expect(page.locator('.cn-ab-menu [data-item]')).toHaveText(['到 AI 对话里接着聊', '拷贝为 Markdown', '调整这一排…', '保存到收件箱'])
       await page.getByRole('menuitem', { name: '到 AI 对话里接着聊' }).click()
       await expect(reading(page)).toBeVisible()
       await expect(reading(page)).toContainText('框里是 i 帽和 j 帽变换后的位置')
@@ -350,12 +350,12 @@ test('AI整理：右栏回答下面 看改动 ……… 不要（无边框）· 
     await page.mouse.move(a.x - 28, a.y + 40, { steps: 4 })
     await page.mouse.move(a.x - 26, z.y + 10, { steps: 10 })
     await page.mouse.up()
-    await page.getByTestId('doc-selbar').getByRole('button', { name: 'AI整理' }).click()
+    await page.getByTestId('doc-selbar').getByRole('button', { name: 'AI 整理' }).click()
     const ai = chat(page)
     const msg = ai.getByTestId('ai-msg').last()
-    await expect(msg).toContainText('理成了2节', { timeout: 20_000 })
+    await expect(msg).toContainText('已整理为 2 节', { timeout: 20_000 })
     const bar = msg.getByTestId('ai-change-bar')
-    expect(await order(bar)).toEqual(['view:ghost:看改动', 'reject:ghost:不要', 'accept:out:收下'])
+    expect(await order(bar)).toEqual(['view:ghost:查看改动', 'reject:ghost:丢掉', 'accept:out:收下'])
     // 看改动在最左，收下在最右（中间空着）
     const vb = (await bar.locator('[data-act="view"]').boundingBox())!
     const rb = (await bar.locator('[data-act="reject"]').boundingBox())!
@@ -363,7 +363,7 @@ test('AI整理：右栏回答下面 看改动 ……… 不要（无边框）· 
     // 中间对比标签底条：不要 · 收下（实心）
     const take = page.getByTestId('proposal-bar')
     await expect(take).toBeVisible()
-    expect(await order(take.locator('.cn-cb'))).toEqual(['reject:ghost:不要', 'accept:solid:收下'])
+    expect(await order(take.locator('.cn-cb'))).toEqual(['reject:ghost:丢掉', 'accept:solid:收下'])
     await page.screenshot({ path: test.info().outputPath('tidy.png') })
     // 先切走再点「看改动」：对比标签回来
     await openNote(page, '2.3 线性代数')
@@ -373,40 +373,41 @@ test('AI整理：右栏回答下面 看改动 ……… 不要（无边框）· 
     await expect.poll(() => readFileSync(join(vault, DOC_PATH), 'utf8')).toContain('### 矩阵乘法')
     // 收下以后：改动块里撤回是同一颗（无边框、discard）
     const undo = ai.getByTestId('ai-msg').last().getByTestId('ai-change').locator('[data-act="undo"]')
-    await expect(undo).toHaveText('撤回')
+    await expect(undo).toHaveText('撤销')
     await expect(undo).toHaveClass(/ghost/)
   } finally {
     await run.close()
   }
 })
 
-test('梦游：中间 不要 · 收下（实心），左边报告 跟 AI 说（标志）……… 不要 · 收下（描边）；没有「丢掉」「收下这条」；真点不要、撤回', async () => {
+test('梦游：中间 不要 · 收下（实心），左边报告 跟 AI 说（标志）……… 不要 · 收下（描边）；没有「丢掉」「收下这条」；真点不要、撤销', async () => {
   const run = await launch(DREAM2_VAULT, { CN_AI_FAKE: '1' }, prepareDream2)
   const { page } = run
   try {
     const card = page.getByTestId('dream-card')
-    await card.getByRole('button', { name: '现在梦游' }).click()
-    await expect(card.locator('h3')).toContainText('等你过目', { timeout: 60_000 })
-    await card.getByRole('button', { name: '看报告' }).click()
+    await card.getByRole('button', { name: '立即梦游' }).click()
+    await expect(card.locator('h3')).toContainText('待查看', { timeout: 60_000 })
+    await card.getByRole('button', { name: '查看报告' }).click()
     const panel = page.getByRole('complementary', { name: '梦游报告' })
     const ice = panel.getByTestId('dream-item').filter({ hasText: '原名「冰洞」' })
     await ice.click()
     const dt = page.locator('[data-testid="dream-tab"]:not([hidden])')
     await expect(dt).toBeVisible()
-    expect(await order(dt.getByTestId('dream-change-bar'))).toEqual(['reject:ghost:不要', 'accept:solid:收下'])
-    await expect(dt.getByText('⌘⌫ 不要')).toBeVisible()
+    expect(await order(dt.getByTestId('dream-change-bar'))).toEqual(['reject:ghost:丢掉', 'accept:solid:收下'])
+    await expect(dt.getByText('⌘⌫ 丢掉')).toBeVisible()
     const pbar = panel.getByTestId('dream-panel-bar')
-    expect(await order(pbar)).toEqual(['lead0:out:', 'reject:ghost:不要', 'accept:out:收下'])
-    await expect(pbar.locator('[data-act="lead0"]')).toHaveAttribute('data-tip', /跟 AI 说/)
+    expect(await order(pbar)).toEqual(['lead0:out:', 'reject:ghost:丢掉', 'accept:out:收下'])
+    await expect(pbar.locator('[data-act="lead0"]')).toHaveAttribute('data-tip', /AI 按说明重做/)
     await expect(pbar.locator('[data-act="lead0"] .eng-logo')).toBeVisible()
-    await expect(page.getByRole('button', { name: '丢掉', exact: true })).toHaveCount(0)
+    // 2026-11-28 按钮改回「收下 / 丢掉」（用户早先定的），旧的「不要」不该再有
+    await expect(page.getByRole('button', { name: '拒绝', exact: true })).toHaveCount(0)
     await expect(page.getByRole('button', { name: '收下这条' })).toHaveCount(0)
     await page.screenshot({ path: test.info().outputPath('dream.png') })
     await pbar.locator('[data-act="reject"]').click()
     await expect(ice).toContainText(/已丢掉|留在收件箱/)
     await ice.click()
     const undo = panel.getByTestId('dream-detail').locator('[data-act="undo"]')
-    await expect(undo).toHaveText('撤回')
+    await expect(undo).toHaveText('撤销')
     await undo.click()
     await expect(panel.getByTestId('dream-panel-bar')).toBeVisible()
   } finally {
@@ -434,9 +435,9 @@ test('日历帮我排：不要（无边框）· 收下（实心）；真点收�
     const calp = page.locator('.pane.calp:not([hidden])')
     await calp.getByRole('button', { name: '帮我排进空着的时间' }).click()
     const ai = calp.locator('[data-part="AI 帮忙"]')
-    await expect(ai).toContainText(/想把\d条排进空着的时间/, { timeout: 15_000 })
+    await expect(ai).toContainText(/想把 \d 条排进空着的时间/, { timeout: 15_000 })
     const bar = ai.getByTestId('cal-change-bar')
-    expect(await order(bar)).toEqual(['reject:ghost:不要', 'accept:solid:收下'])
+    expect(await order(bar)).toEqual(['reject:ghost:丢掉', 'accept:solid:收下'])
     await page.screenshot({ path: test.info().outputPath('calendar.png') })
     await bar.locator('[data-act="accept"]').click()
     await expect(ai).toHaveCount(0)

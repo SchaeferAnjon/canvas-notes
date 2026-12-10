@@ -75,7 +75,7 @@ test('打好的 .app 在没装命令行工具的 Mac 上：只用包里的 git�
 
     // 底栏提交
     await gitAct(page, '提交')
-    await expect(page.getByTestId('git-changed')).toHaveText('都提交了', { timeout: 15_000 })
+    await expect(page.getByTestId('git-changed')).toHaveText('已全部提交', { timeout: 15_000 })
     const log = g(vault, 'log', '--format=%an|%s')
     expect(log).toMatch(/自带的git/)
     if (process.env.CN_SHOTS) await page.screenshot({ path: join(process.env.CN_SHOTS, 'pkg-git-2-committed.png') })
@@ -83,12 +83,12 @@ test('打好的 .app 在没装命令行工具的 Mac 上：只用包里的 git�
     // 设置 › Git和同步：填本地远端，现在同步
     await page.keyboard.press('Meta+Comma')
     const set = page.getByRole('dialog', { name: '设置' })
-    await set.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: 'Git和同步', exact: true }).click()
+    await set.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: 'Git 和同步', exact: true }).click()
     await set.getByRole('textbox', { name: '远程地址' }).fill(`file://${bare}`)
     await set.getByRole('textbox', { name: '远程地址' }).press('Enter')
-    await expect(set.getByTestId('git-remote-state')).toHaveText('地址存好了 · 还没同步过：点「现在同步」推上去')
-    await set.getByRole('button', { name: '现在同步' }).click()
-    await expect(set.getByTestId('git-remote-state')).toHaveText(/^地址存好了 · 上次同步今天 \d\d:\d\d$/, { timeout: 20_000 })
+    await expect(set.getByTestId('git-remote-state')).toHaveText('已保存地址 · 尚未同步：点击「立即同步」推送')
+    await set.getByRole('button', { name: '立即同步' }).click()
+    await expect(set.getByTestId('git-remote-state')).toHaveText(/^已保存地址 · 上次同步今天 \d\d:\d\d$/, { timeout: 20_000 })
     if (process.env.CN_SHOTS) await page.screenshot({ path: join(process.env.CN_SHOTS, 'pkg-git-3-synced.png') })
     expect(g(bare, 'log', '--format=%s', 'main')).toBe(g(vault, 'log', '--format=%s', 'main'))
     expect(g(bare, 'show', 'main:收件箱/自带的git.md')).toContain('没装命令行工具也能提交。')

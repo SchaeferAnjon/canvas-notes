@@ -44,7 +44,7 @@ const textOf = (frames: Frame[]) =>
     .map((f) => f.d)
     .join('')
 
-test('真 AI：iPad 配对以后问 Mac，Mac 用本机的命令行答，一帧一帧传回；讲解一下带着那一页和选中的字', async () => {
+test('真 AI：iPad 配对以后问 Mac，Mac 用本机的命令行答，一帧一帧传回；讲解带着那一页和选中的字', async () => {
   const since = Date.now()
   const run = await launch({ '随手记.md': '# 随手记\n' }, { CN_AI_MODEL: 'sonnet', CN_MAC_NAME: '测试 Mac' })
   const { page } = run
@@ -56,7 +56,7 @@ test('真 AI：iPad 配对以后问 Mac，Mac 用本机的命令行答，一帧�
     await page.keyboard.press('Meta+,')
     await page.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: 'AI', exact: true }).click()
     const group = page.getByRole('dialog', { name: '设置' }).getByRole('group', { name: 'iPhone 和 iPad' })
-    await group.getByRole('switch', { name: '让iPhone / iPad用这台Mac的AI' }).click()
+    await group.getByRole('switch', { name: '允许 iPhone / iPad 使用本机的 AI' }).click()
     const link = parsePairLink((await group.getByRole('img', { name: '配对二维码' }).getAttribute('data-link'))!)
     const pad = await pairWith(link, `http://127.0.0.1:${link.port}`, 'iPad', 'iPad')
 
@@ -80,7 +80,7 @@ test('真 AI：iPad 配对以后问 Mac，Mac 用本机的命令行答，一帧�
     })
     expect(ex.at(-1)).toMatchObject({ t: 'done' })
     const answer = textOf(ex)
-    console.log(`讲解一下：${answer.slice(0, 300)}`)
+    console.log(`讲解：${answer.slice(0, 300)}`)
     expect(answer).toMatch(/[一-鿿]/)
     expect(answer.length).toBeGreaterThan(40)
 

@@ -9,7 +9,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import electronPath from 'electron'
-import { acts, launch, openAi, pane, rail, type Running, tabOn } from './app'
+import { acts, launch, openAi, pane, rail, rmRoot, type Running, tabOn } from './app'
 import { LECTURE } from './fixtures/pdf'
 import { armMenus, pickMenu } from './menu'
 
@@ -50,7 +50,7 @@ async function openDoc(page: Page, name: string) {
   await expect(tabOn(page)).toHaveText(name)
 }
 
-test('Git和同步：在临时库 + 本机 bare 远程里真同步：自动同步拉下别处的、推上本机的；退出前推一次；打开库时先拉一次', async () => {
+test('Git和同步：在临时库 + 本机 bare 远程里真同步：自动同步拉下别处的、推上本机的；退出前推送；打开库时拉取', async () => {
   const tmp = mkdtempSync(join(tmpdir(), 'cn-remote-'))
   const bare = join(tmp, 'remote.git')
   const other = join(tmp, 'other')
@@ -59,12 +59,12 @@ test('Git和同步：在临时库 + 本机 bare 远程里真同步：自动同�
   const run = await launch(files, { CN_MINUTE_MS: '100' })
   const { page } = run
   try {
-    await goPage(page, 'Git和同步')
+    await goPage(page, 'Git 和同步')
     const remote = row(page, 'remote').getByRole('textbox', { name: '远程地址' })
     await remote.fill(bare)
     await remote.press('Enter')
-    await expect(row(page, 'remote').getByTestId('git-remote-state')).toContainText('地址存好了 · 还没同步过')
-    await row(page, 'remote').getByRole('button', { name: '现在同步' }).click()
+    await expect(row(page, 'remote').getByTestId('git-remote-state')).toContainText('已保存地址 · 尚未同步')
+    await row(page, 'remote').getByRole('button', { name: '立即同步' }).click()
     await expect(row(page, 'remote').getByTestId('git-remote-state')).toContainText('上次同步', { timeout: 15_000 })
     expect(git(bare, 'log', '--format=%s', 'main')).toContain('样本')
     // 另一台电脑：clone、改一篇、推上去
@@ -77,14 +77,14 @@ test('Git和同步：在临时库 + 本机 bare 远程里真同步：自动同�
     git(other, 'push', '-q')
     // 自动同步：每30分钟（测试里 3 秒），说明里写下次的时间
     await row(page, 'autoSync').getByRole('combobox').selectOption('30')
-    await expect(toast(page)).toContainText('已存 · 每隔30分钟同步一次 · 底栏「同步」旁会写下次的时间')
-    await expect(row(page, 'autoSync')).toContainText(/每30分钟一次，下次 \d\d:\d\d/)
+    await expect(toast(page)).toContainText('已保存 · 每隔 30 分钟同步一次 · 底栏「同步」旁会写下次的时间')
+    await expect(row(page, 'autoSync')).toContainText(/每 30 分钟一次，下次 \d\d:\d\d/)
     await expect.poll(() => existsSync(join(run.vault, '另一台.md')), { timeout: 20_000 }).toBe(true)
     // 打开库时先拉、退出前推
     await row(page, 'pullOpen').getByRole('switch').click()
-    await expect(toast(page)).toContainText('已存 · 下次打开这个库时先拉一次')
+    await expect(toast(page)).toContainText('已保存 · 下次打开这个库时先拉一次')
     await row(page, 'pushQuit').getByRole('switch').click()
-    await expect(toast(page)).toContainText('已存 · 退出前推一次，没网时照常退出')
+    await expect(toast(page)).toContainText('已保存 · 退出前推送，没网时照常退出')
     await row(page, 'autoSync').getByRole('combobox').selectOption('0')
     expect(settingsJson(run).sync).toMatchObject({ autoMinutes: 0, pullOnOpen: true, pushOnQuit: true })
     await page.keyboard.press('Escape')
@@ -103,40 +103,40 @@ test('Git和同步：在临时库 + 本机 bare 远程里真同步：自动同�
     git(other, 'push', '-q')
     const again = await relaunch(run)
     try {
-      await expect(again.page.getByTestId('toast')).toContainText('打开时先拉了一次：拉下1次提交', { timeout: 15_000 })
+      await expect(again.page.getByTestId('toast')).toContainText('打开时先拉了一次：已拉取 1 个提交', { timeout: 15_000 })
       expect(existsSync(join(run.vault, '再一篇.md'))).toBe(true)
     } finally {
       await again.app.close()
     }
   } finally {
     rmSync(tmp, { recursive: true, force: true })
-    rmSync(join(run.vault, '..'), { recursive: true, force: true })
+    rmRoot(join(run.vault, '..'))
   }
 })
 
-test('不进Git的文件（.gitignore 编辑一次提交一次）、每天备份一份（iCloud 云盘，clone 回来什么都在）', async () => {
+test('忽略的文件（.gitignore 编辑一次提交一次）、每天备份一份（iCloud 云盘，clone 回来什么都在）', async () => {
   const drive = mkdtempSync(join(tmpdir(), 'cn-icloud-'))
   const run = await launch(files, { CN_ICLOUD_DRIVE: drive })
   const { page, vault } = run
   try {
-    await goPage(page, 'Git和同步')
-    await expect(row(page, 'ignore')).toContainText('还没有：库里的文件都进Git')
+    await goPage(page, 'Git 和同步')
+    await expect(row(page, 'ignore')).toContainText('未设置：库中文件全部纳入 Git')
     await row(page, 'ignore').getByRole('button', { name: '编辑…' }).click()
-    await row(page, 'ignore').getByRole('textbox', { name: '不进Git的文件' }).fill('*.mp4\n大文件夹/')
+    await row(page, 'ignore').getByRole('textbox', { name: '忽略的文件' }).fill('*.mp4\n大文件夹/')
     await row(page, 'ignore').getByRole('button', { name: '保存' }).click()
-    await expect(toast(page)).toContainText('已存 · 不进Git的文件')
+    await expect(toast(page)).toContainText('已保存 · 忽略的文件')
     expect(readFileSync(join(vault, '.gitignore'), 'utf8')).toBe('*.mp4\n大文件夹/\n')
-    expect(git(vault, 'log', '-1', '--format=%s')).toBe('改了不进Git的文件')
-    await expect(row(page, 'ignore')).toContainText('*.mp4、大文件夹/ · 写在库里的 .gitignore')
+    expect(git(vault, 'log', '-1', '--format=%s')).toBe('改了忽略的文件')
+    await expect(row(page, 'ignore')).toContainText('*.mp4、大文件夹/ · 写入库中的 .gitignore')
     await row(page, 'backup').getByRole('combobox').selectOption('icloud')
-    await expect(toast(page)).toContainText('每天备份一份到「iCloud云盘」')
+    await expect(toast(page)).toContainText('每日备份到「iCloud 云盘」')
     const file = join(drive, 'Canvas Notes 备份', '测试库.bundle')
     await expect.poll(() => existsSync(file), { timeout: 15_000 }).toBe(true)
     await expect(row(page, 'backup').getByTestId('backup-state')).toContainText('上次备份 · ', { timeout: 10_000 })
     const back = join(drive, 'back')
     execFileSync('git', ['clone', '-q', file, back])
     expect(readFileSync(join(back, '随手记.md'), 'utf8')).toBe('# 随手记\n\n一段字。\n')
-    expect(git(back, 'log', '-1', '--format=%s')).toBe('改了不进Git的文件')
+    expect(git(back, 'log', '-1', '--format=%s')).toBe('改了忽略的文件')
   } finally {
     await run.close()
     rmSync(drive, { recursive: true, force: true })
@@ -164,13 +164,13 @@ test('右栏网页的下载：放进下载文件夹、库里的「附件/下载�
       await wc.executeJavaScript('document.getElementById("go").click()')
     }, base)
   try {
-    await rail(page).getByRole('button', { name: '网页' }).click()
+    await rail(page).getByRole('button', { name: '网页', exact: true }).click()
     const addr = page.getByRole('complementary', { name: '网页' }).getByRole('textbox', { name: '网址' })
     await addr.fill(`${base}/page`)
     await addr.press('Enter')
     await expect.poll(() => app.evaluate(({ webContents }, u) => webContents.getAllWebContents().some((w) => w.getURL().startsWith(u + '/page')), base), { timeout: 15_000 }).toBe(true)
     await click()
-    await expect(page.getByTestId('toast')).toContainText('下载好了：笔记.txt', { timeout: 15_000 })
+    await expect(page.getByTestId('toast')).toContainText('已下载：笔记.txt', { timeout: 15_000 })
     expect(readFileSync(join(dl, '笔记.txt'), 'utf8')).toBe('下载的字')
     // 同名的不盖掉
     await click()
@@ -179,7 +179,7 @@ test('右栏网页的下载：放进下载文件夹、库里的「附件/下载�
     expect(await screen(run)).toContain(`在访达中显示 ${join(dl, '笔记 (1).txt')}`)
     await goPage(page, '网页和视频')
     await row(page, 'dlDir').getByRole('combobox').selectOption('vault')
-    await expect(toast(page)).toContainText('已存 · 右栏网页里的下载放进「库里的「附件/下载」」')
+    await expect(toast(page)).toContainText('已保存 · 右栏网页的下载保存到「库里的「附件/下载」」')
     await page.keyboard.press('Escape')
     await click()
     await expect.poll(() => existsSync(join(vault, '附件', '下载', '笔记.txt')), { timeout: 15_000 }).toBe(true)
@@ -195,17 +195,17 @@ test('右栏网页的下载：放进下载文件夹、库里的「附件/下载�
   }
 })
 
-test('给AI的长期说明：离开框就存，下一问真的带上（假引擎复述）；全能模式和输入框下面那颗是同一个开关', async () => {
+test('自定义指令：离开框就存，下一问真的带上（假引擎复述）；全能模式和输入框下面那颗是同一个开关', async () => {
   const run = await launch(files, { CN_AI_FAKE: '1' })
   const { page } = run
   try {
     await goPage(page, 'AI')
-    const box = row(page, 'prompt').getByRole('textbox', { name: '给AI的长期说明' })
+    const box = row(page, 'prompt').getByRole('textbox', { name: '自定义指令' })
     await box.fill('回答用中文，先说结论')
     await row(page, 'omni').click({ position: { x: 5, y: 5 } })
-    await expect(toast(page)).toContainText('已存 · 给AI的长期说明：下一问起都带上')
+    await expect(toast(page)).toContainText('已保存 · 给 AI 的长期说明：下一问起都带上')
     await row(page, 'omni').getByRole('switch').click()
-    await expect(toast(page)).toContainText('AI输入框下面那颗开关也关了')
+    await expect(toast(page)).toContainText('已同时关闭 AI 输入框下方的开关')
     expect((await page.evaluate(() => window.cn.aiEngines())).omni).toBe(false)
     await page.keyboard.press('Escape')
     await openAi(page)
@@ -228,13 +228,13 @@ test('快捷键：撞了别的说撞了谁、两个对调；速记的全局键�
     await row(page, 'k-cmd-new-note').getByRole('button', { name: '改 新建笔记 的快捷键' }).click()
     await expect(row(page, 'k-cmd-new-note').getByRole('button', { name: '改 新建笔记 的快捷键' })).toHaveText('按新的组合键…')
     await page.keyboard.press('Meta+J')
-    await expect(row(page, 'k-cmd-new-note').getByRole('alert')).toContainText('⌘J 已经给了「问AI」')
+    await expect(row(page, 'k-cmd-new-note').getByRole('alert')).toContainText('⌘J 已分配给「问 AI」')
     // 录键时 ⌘J 没去开 AI，esc 也没关设置
     await expect(dlg(page)).toBeVisible()
     await row(page, 'k-cmd-new-note').getByRole('button', { name: '两个对调' }).click()
     await expect(row(page, 'k-cmd-new-note').getByRole('button', { name: '改 新建笔记 的快捷键' })).toHaveText('⌘J')
-    await expect(row(page, 'k-cmd-ask-ai').getByRole('button', { name: '改 问AI 的快捷键' })).toHaveText('⌘N')
-    await expect(toast(page)).toContainText('对调了：「新建笔记」⌘J，「问AI」⌘N')
+    await expect(row(page, 'k-cmd-ask-ai').getByRole('button', { name: '改 问 AI 的快捷键' })).toHaveText('⌘N')
+    await expect(toast(page)).toContainText('已对调：「新建笔记」⌘J，「问 AI」⌘N')
     await expect.poll(() => JSON.parse(readFileSync(join(vault, '.canvas-notes/命令.json'), 'utf8')).keys).toMatchObject({ 'new-note': '⌘J', 'ask-ai': '⌘N' })
     // 照 Obsidian：命令就是 ⌘K 那一份，没有默认键的也在；顶上搜、只看已设的；改过的能回到默认、能清掉
     await expect(row(page, 'k-cmd-sync')).toBeVisible()
@@ -245,13 +245,13 @@ test('快捷键：撞了别的说撞了谁、两个对调；速记的全局键�
     await dlg(page).getByRole('textbox', { name: '搜快捷键' }).fill('同步')
     await expect(dlg(page).locator('[data-row^="k-cmd-"]').first()).toContainText('同步')
     await dlg(page).getByRole('textbox', { name: '搜快捷键' }).fill('')
-    await dlg(page).getByRole('switch', { name: '只看已设的' }).click()
+    await dlg(page).getByRole('switch', { name: '仅显示已设置' }).click()
     await expect(row(page, 'k-cmd-tidy-inbox')).toHaveCount(0)
     await expect(row(page, 'k-cmd-sync')).toBeVisible()
     // 真点（像人一样用鼠标）：两颗小按钮一直占着位置、不跟着动
     await row(page, 'k-cmd-sync').getByRole('button', { name: '清掉 同步 的快捷键' }).click()
     await expect(row(page, 'k-cmd-sync')).toHaveCount(0)
-    await dlg(page).getByRole('switch', { name: '只看已设的' }).click()
+    await dlg(page).getByRole('switch', { name: '仅显示已设置' }).click()
     await row(page, 'k-cmd-new-note').getByRole('button', { name: '新建笔记 回到默认' }).click()
     await expect(row(page, 'k-cmd-new-note').locator('.sa-keyb')).toHaveText('⌘N')
     // 速记：⌥⌘J（一般页的「速记快捷键」是同一个）
@@ -266,7 +266,7 @@ test('快捷键：撞了别的说撞了谁、两个对调；速记的全局键�
     await goPage(page, '快捷键')
     await row(page, 'kSnap').getByRole('button', { name: '改 记下这一刻 的快捷键' }).click()
     await page.keyboard.press('Meta+E')
-    await expect(row(page, 'kSnap').getByRole('alert')).toContainText('视频的键只能用 ⌥ 加一个字母或数字')
+    await expect(row(page, 'kSnap').getByRole('alert')).toContainText('视频快捷键只能使用 ⌥ + 字母或数字')
   } finally {
     await run.close()
   }
@@ -281,7 +281,7 @@ test('写死的值放进设置：一般、文档和白板、文件和附件、�
     await goPage(page, '一般')
     expect(await app.evaluate(() => (globalThis as unknown as { cnQuick: { tray: boolean } }).cnQuick.tray)).toBe(true)
     await flip('tray')
-    await expect(toast(page)).toContainText('菜单栏图标拿掉了')
+    await expect(toast(page)).toContainText('已移除菜单栏图标')
     await expect.poll(() => app.evaluate(() => (globalThis as unknown as { cnQuick: { tray: boolean } }).cnQuick.tray)).toBe(false)
     await flip('quickSrc')
     await expect.poll(() => settingsJson(run).general.quickSrc).toBe(false)
@@ -303,14 +303,14 @@ test('写死的值放进设置：一般、文档和白板、文件和附件、�
     await page.keyboard.press('Escape')
     await page.keyboard.press('Meta+k')
     await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('冰岛')
-    await expect(page.getByRole('dialog', { name: '搜索和命令' })).toContainText('按意思找关着（设置 › 文档和白板）', { timeout: 10_000 })
+    await expect(page.getByRole('dialog', { name: '搜索和命令' })).toContainText('语义搜索关着（设置 › 文档和白板）', { timeout: 10_000 })
     await page.keyboard.press('Escape')
     // 文件和附件：新笔记总是收件箱；删笔记前每次都问；附件在访达里看
     await goPage(page, '文件和附件')
     await row(page, 'newWhere').getByRole('combobox').selectOption('inbox')
-    await expect(toast(page)).toContainText('⌘N 以后放进「总是收件箱」')
+    await expect(toast(page)).toContainText('⌘N 新建到「总是收件箱」')
     await row(page, 'delAsk').getByRole('combobox').selectOption('always')
-    await row(page, 'attach').getByRole('button', { name: '在访达里看' }).click()
+    await row(page, 'attach').getByRole('button', { name: '在访达中显示' }).click()
     await expect.poll(() => screen(run)).toContain(`在访达中显示 ${vault}`)
     await goPage(page, '文档和白板')
     await row(page, 'newView').getByRole('radio', { name: '文档' }).click()
@@ -322,13 +322,13 @@ test('写死的值放进设置：一般、文档和白板、文件和附件、�
     await armMenus(run)
     await acts(page).getByRole('button', { name: '更多' }).click()
     await pickMenu(run, '移到废纸篓')
-    await expect(page.getByRole('dialog', { name: '把《随手记》移到废纸篓？' })).toBeVisible()
-    await page.getByRole('dialog', { name: '把《随手记》移到废纸篓？' }).getByRole('button', { name: '取消' }).click()
+    await expect(page.getByRole('dialog', { name: '将《随手记》移到废纸篓？' })).toBeVisible()
+    await page.getByRole('dialog', { name: '将《随手记》移到废纸篓？' }).getByRole('button', { name: '取消' }).click()
     // 读PDF：打开 PDF 时开着 AI；新打开的 PDF 用 100%
-    await goPage(page, '读PDF')
+    await goPage(page, '读 PDF')
     await flip('pdfAi')
     await row(page, 'pdfZoom').getByRole('combobox').selectOption('actual')
-    await expect(toast(page)).toContainText('下次新打开的PDF用「100%」；看过的照旧')
+    await expect(toast(page)).toContainText('下次新打开的 PDF 用「100%」；看过的照旧')
     await page.keyboard.press('Escape')
     await page.keyboard.press('Meta+k')
     await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('第3讲')
@@ -342,7 +342,7 @@ test('写死的值放进设置：一般、文档和白板、文件和附件、�
     await goPage(page, '网页和视频')
     await row(page, 'newTab').getByRole('combobox').selectOption('blank')
     await row(page, 'engine').getByRole('combobox').selectOption('bing')
-    await expect(toast(page)).toContainText('地址栏里打的不是网址时，用Bing搜')
+    await expect(toast(page)).toContainText('在地址栏输入非网址时用 Bing 搜索')
     await flip('autoSubs')
     await expect.poll(async () => (await page.evaluate(() => window.cnVideo.settings())).autoStt).toBe(true)
     // 隐私：拦广告关了 = 插件关了；检查更新和一般页是同一个
@@ -353,11 +353,11 @@ test('写死的值放进设置：一般、文档和白板、文件和附件、�
     await expect.poll(async () => (await page.evaluate(() => window.cnPlugins.list())).find((p) => p.id === 'weread')?.settings.sync).toBe(false)
     // 高级：软件设置目录在访达里看
     await goPage(page, '高级')
-    await expect(row(page, 'cfgDir')).toContainText('设置、对话截图、意思索引')
-    await row(page, 'cfgDir').getByRole('button', { name: '在访达里看' }).click()
+    await expect(row(page, 'cfgDir')).toContainText('设置、对话截图、语义索引')
+    await row(page, 'cfgDir').getByRole('button', { name: '在访达中显示' }).click()
     await expect.poll(() => screen(run)).toContain(`打开 ${userData}`)
     // Git：历史里藏起设置文件和历史头上「⋯」是同一个开关
-    await goPage(page, 'Git和同步')
+    await goPage(page, 'Git 和同步')
     await flip('hideInternal')
     expect(await page.evaluate(() => localStorage.getItem('cn.historyHideInternal'))).toBe('0')
     // 一般：不回到上次的样子 → 重开只有首页
@@ -374,7 +374,7 @@ test('写死的值放进设置：一般、文档和白板、文件和附件、�
     }
   } finally {
     await run.close().catch(() => undefined)
-    rmSync(join(vault, '..'), { recursive: true, force: true })
+    rmRoot(join(vault, '..'))
   }
 })
 

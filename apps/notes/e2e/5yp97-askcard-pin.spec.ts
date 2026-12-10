@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { launch, openNote, pane, rail, waitSaved } from './app'
 import { FAKE_VIDEO_ID, startFakeVideoSite } from './fixtures/fake-video'
 
-const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中的这句' })
+const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中内容' })
 const sideIn = (scope: Locator) => scope.getByRole('region', { name: '旁支' })
 const box = async (l: Locator) => (await l.boundingBox())!
 
@@ -114,7 +114,7 @@ test('问框里开旁支：旁支的输入框和「记到哪」钉在问框底�
     await ask.getByRole('textbox', { name: '想问什么' }).press('Enter')
     // 剪藏去处重新设计（task-4ijnk）：这个视频还没配对，第一问发之前问一次剪进哪篇（小菜单挂在问框底行），放进中间开着的这篇
     await expect(page.getByTestId('clip-ask')).toBeVisible()
-    await page.getByTestId('clip-ask').getByRole('menuitem', { name: /放进当前笔记/ }).click()
+    await page.getByTestId('clip-ask').getByRole('menuitem', { name: /保存到当前笔记/ }).click()
     const ans = ask.getByTestId('ak-answer').first()
     await expect(ans).toContainText('任何向量都是它俩的组合', { timeout: 15_000 })
     await expect(ask.getByRole('button', { name: /已记进《看视频的笔记》/ })).toBeVisible()
@@ -124,7 +124,7 @@ test('问框里开旁支：旁支的输入框和「记到哪」钉在问框底�
     // 回答里选一句开旁支
     await selectText(page, ans, '任何向量', '的组合，')
     await expect(askbox(page)).toBeVisible()
-    await askbox(page).getByRole('button', { name: '问这句' }).click()
+    await askbox(page).getByRole('button', { name: '询问 AI' }).click()
     // 「问这句」直接开旁支，光标在旁支的输入框里，问题在那里打（r129 小条上不再常驻问题那一格）
     await page.keyboard.insertText('为什么是组合？')
     await page.keyboard.press('Enter')
@@ -133,7 +133,7 @@ test('问框里开旁支：旁支的输入框和「记到哪」钉在问框底�
     await expect(s.getByTestId('side-msg').last()).toContainText('旁支的回答', { timeout: 15_000 })
 
     // 接着问两句，旁支越来越长：输入框一直在问框里点得到，光标在里面（以前它在旁支那一块里，旁支一长就落到问框下沿外面）
-    const sin = ask.locator('textarea[placeholder="接着问这条旁支…"]')
+    const sin = ask.locator('textarea[placeholder="继续提问…"]')
     await expect(sin).toHaveCount(1)
     await expect(s.locator('.acts')).toBeVisible({ timeout: 15_000 })
     for (const q of ['那三维呢？', '换个说法讲一遍？']) {
@@ -151,7 +151,7 @@ test('问框里开旁支：旁支的输入框和「记到哪」钉在问框底�
     // 旁支的输入框、记到哪：钉在问框底部（不在旁支那一块里、不在会滚的回答区里）；主输入框那一行让给它（缩成的一行灰字也没有）
     const dock = ask.getByTestId('ak-side-dock')
     await expect(dock).toBeVisible()
-    await expect(dock.getByRole('textbox')).toHaveAttribute('placeholder', '接着问这条旁支…')
+    await expect(dock.getByRole('textbox')).toHaveAttribute('placeholder', '继续提问…')
     await expect(s.getByRole('textbox')).toHaveCount(0)
     await expect(dock.locator('.rec')).toHaveText('写在《看视频的笔记》里，挂在这段回答下面')
     await expect(ask.getByRole('textbox', { name: '想问什么' })).toHaveCount(0)

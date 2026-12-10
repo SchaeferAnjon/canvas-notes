@@ -192,7 +192,7 @@ async function guestRect(page: Page, code: string) {
 
 // task-6cxtc 起小条第一颗是「讲解一下」，剪藏是「剪藏 ⌘S」（button.clip）；这个网站还没和哪篇配对，第一次剪先问一次
 // （剪藏去处重新设计的小菜单），回车「放进当前笔记」顺手给这篇写上 read-along 配成一对，剪进光标处；来源一行是「小标题 · 书名」+ 回到这一段的链接
-test('CN-13 / CN-17 / CN-58 剪进文档：只有左边一道竖线、没有框；不点文档直接回车打字；出处行是链接不露网址', async () => {
+test('CN-13 / CN-17 / CN-58 剪藏到文档：只有左边一道竖线、没有框；不点文档直接回车打字；出处行是链接不露网址', async () => {
   const run = await launch({ '所思所想.md': '# 所思所想\n\n财富是靠专长、杠杆。\n\n最后一段。\n' })
   const { page, vault } = run
   const label = sourceLabel({ title: '雷克雅未克 - 维基百科', url: `${base}/wiki` })
@@ -223,7 +223,7 @@ test('CN-13 / CN-17 / CN-58 剪进文档：只有左边一道竖线、没有框�
     await expect(ask.locator('.cask-in')).toBeFocused()
     await page.keyboard.press('Enter')
     await expect(ask).toHaveCount(0)
-    await expect(page.locator('.toast-cn')).toContainText('剪进《所思所想》光标处 · 已配对')
+    await expect(page.locator('.toast-cn')).toContainText('剪藏到《所思所想》光标处 · 已配对')
     // 0.3 秒内：只有一道竖线，没有任何外圈
     await expect(pane(page).locator('.cm-flashbar:not([hidden])')).toHaveCount(1)
     const rings = await pane(page).evaluate((el) => Array.from(el.querySelectorAll('.cm-content, .cm-content *')).filter((e) => /0px 0px 0px 2px/.test(getComputedStyle(e).boxShadow)).length)
@@ -613,7 +613,7 @@ test('CN-19 打 /数据库 插一个 ```base 表格：每条是一篇 md；新�
     // 「状态」是选项列（照 Notion）：点格子弹选项小框，打一个新的回车就建、写进去
     // 单击只选中一格（task-cle3x 格子焦点），双击进编辑 / 开选项
     await db.locator('tbody tr', { hasText: '第一条' }).locator('td').nth(1).dblclick()
-    const cell = page.getByRole('dialog', { name: '第一条 · 状态' }).getByRole('textbox', { name: '找一个，或者打一个新的' })
+    const cell = page.getByRole('dialog', { name: '第一条 · 状态' }).getByRole('textbox', { name: '搜索或输入新的' })
     await cell.fill('在读')
     await cell.press('Enter')
     await expect.poll(() => readFileSync(join(vault, '未命名数据库', '第一条.md'), 'utf8')).toMatch(/^---\n状态: 在读\n日期: \d{4}-\d{2}-\d{2}\n---\n$/)
@@ -672,7 +672,7 @@ test('数据库表头：筛选面板（且 / 或）改了就存进视图、面�
     await filterBtn.click()
     const panel = page.getByRole('dialog', { name: '筛选' })
     await expect(panel).toBeVisible()
-    await panel.getByRole('button', { name: '加一条' }).click()
+    await panel.getByRole('button', { name: '新建' }).click()
     const row = (i: number) => panel.locator('.fbody > .frow').nth(i)
     await row(0).getByRole('combobox', { name: '列' }).selectOption('状态')
     await row(0).getByRole('combobox', { name: '条件' }).selectOption({ label: '是' })
@@ -682,7 +682,7 @@ test('数据库表头：筛选面板（且 / 或）改了就存进视图、面�
     await expect.poll(file).toBe(docWith(y))
     await expect(db.locator('tbody tr')).toHaveCount(3)
     // 加一条：评分 ≥ 8（打字，停手后写回）
-    await panel.getByRole('button', { name: '加一条' }).click()
+    await panel.getByRole('button', { name: '新建' }).click()
     await row(1).getByRole('combobox', { name: '列' }).selectOption('评分')
     await row(1).getByRole('combobox', { name: '条件' }).selectOption({ label: '≥' })
     await row(1).getByRole('textbox', { name: '值' }).fill('8')
@@ -722,11 +722,11 @@ test('数据库表头：筛选面板（且 / 或）改了就存进视图、面�
     await expect(db.locator('tbody tr').first()).toContainText('人类简史')
     // 隐藏「读完」：从 order 里拿掉；分组筛选排序前面 eye-closed 1，点开勾回来
     await db.getByRole('button', { name: '读完', exact: true }).click()
-    await page.getByRole('menu', { name: '读完 这一列' }).getByRole('menuitem', { name: '隐藏这一列' }).click()
+    await page.getByRole('menu', { name: '读完 这一列' }).getByRole('menuitem', { name: '隐藏列' }).click()
     await expect.poll(file).not.toContain('      - 读完\n')
     await expect(db.locator('th', { hasText: '读完' })).toHaveCount(0)
     await page.screenshot({ path: 'test-results/g2-19-hidden.png' })
-    await db.getByRole('button', { name: '隐藏了 1 列' }).click()
+    await db.getByRole('button', { name: '已隐藏 1 列' }).click()
     await page.getByRole('menu', { name: '隐藏的列' }).getByRole('menuitemcheckbox', { name: '读完' }).click()
     await expect.poll(file).toBe(docWith(y))
     // 按这一列筛选…：面板打开，先填好这一列

@@ -60,7 +60,7 @@ class PropsTable extends WidgetType {
     for (const p of this.props) {
       const row = document.createElement('div')
       row.className = 'pr'
-      row.title = t('点一下改')
+      row.title = t('点击修改')
       const k = document.createElement('span')
       k.className = 'k'
       k.textContent = t(p.key)

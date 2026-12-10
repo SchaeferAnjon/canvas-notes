@@ -25,13 +25,13 @@ test('窗口从 1440 拉到 900 宽：没翻页，PDF 页码还是「1 / 5」，
       await page.waitForTimeout(700)
       await expect(acts(page).getByTestId('pdf-pager')).toHaveText('1 / 5')
     }
-    await expect(page.getByRole('complementary', { name: '边读边问 AI' }).getByTestId('reading-sees')).toContainText('第1页')
+    await expect(page.getByRole('complementary', { name: '边读边问 AI' }).getByTestId('reading-sees')).toContainText(/第 1( \/ \d+)? 页/)
   } finally {
     await run.close()
   }
 })
 
-test('历史：刚打的字还没到自动提交，最上面一行「还没提交的改动」写着是哪篇；点「现在提交」就成了第一条提交', async () => {
+test('历史：刚打的字还没到自动提交，最上面一行「未提交的改动」写着是哪篇；点「立即提交」就成了第一条提交', async () => {
   const run = await launch({ '随手记.md': '# 随手记\n\n一段字。\n' })
   const { page } = run
   try {
@@ -40,14 +40,14 @@ test('历史：刚打的字还没到自动提交，最上面一行「还没提�
     await pane(page).getByText('一段字。').click()
     await page.keyboard.press('End')
     await page.keyboard.type('刚打的字')
-    await expect(page.getByTestId('git-changed')).toContainText('1处没提交', { timeout: 10_000 })
+    await expect(page.getByTestId('git-changed')).toContainText('未提交 · 1', { timeout: 10_000 })
     await rail(page).getByRole('button', { name: '历史' }).click()
     const hist = page.getByRole('complementary', { name: '历史' })
     const row = hist.getByTestId('history-pending')
-    await expect(row).toContainText('还没提交的改动')
-    await expect(row).toContainText(/^还没提交的改动随手记 · 每\d+(分钟|小时)自动提交/)
+    await expect(row).toContainText('未提交的改动')
+    await expect(row).toContainText(/^未提交的改动随手记 · 每 \d+ (分钟|小时)自动提交/)
     await shotWindow(run, 'r1-history-pending')
-    await row.getByRole('button', { name: '现在提交' }).click()
+    await row.getByRole('button', { name: '立即提交' }).click()
     await expect(row).toHaveCount(0)
     await expect(hist.locator('.commit .subj').first()).toContainText('随手记')
   } finally {

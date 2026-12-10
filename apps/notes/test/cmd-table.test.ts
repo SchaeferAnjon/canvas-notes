@@ -56,7 +56,7 @@ describe('命令表', () => {
   it('撞了谁：同一处能按才算；编辑器里和 ⌘K 里不撞；速记是全局键，和谁都撞', () => {
     expect(clashOf('sync', '⌘N', keysOf())).toEqual({ id: 'new-note', name: '新建笔记' })
     expect(clashOf('bold', '⌘P', keysOf())).toBeNull()
-    expect(clashOf('bold', '⌘J', keysOf())).toEqual({ id: 'ask-ai', name: '问AI' })
+    expect(clashOf('bold', '⌘J', keysOf())).toEqual({ id: 'ask-ai', name: '问 AI' })
     expect(clashOf('quick-note', '⌘B', keysOf())).toEqual({ id: 'bold', name: '加粗' })
     // 加链接有意和搜索同一个 ⌘K
     expect(clashOf('add-link', '⌘K', keysOf())).toBeNull()
@@ -70,7 +70,7 @@ describe('命令表', () => {
     expect(keyProblemFor('sync', '⌘←')).toBe('⌘← 编辑时要用，换一个')
     expect(keyProblemFor('sync', '⌥T')).toBe('要带上 ⌘ 或 ⌃，不然打字时会按到')
     expect(keyProblemFor('translate', '⌥T')).toBeNull()
-    expect(keyProblemFor('video-moment', '⌘S')).toBe('视频的键只能用 ⌥ 加一个字母或数字：网站自己的键都不带 ⌥，不会打架')
+    expect(keyProblemFor('video-moment', '⌘S')).toBe('视频快捷键只能使用 ⌥ + 字母或数字：网站自身的快捷键不含 ⌥，不会冲突')
     expect(keyProblemFor('video-moment', '⌥K')).toBe('⌥K 是「播放 / 暂停」，换一个')
     expect(keyProblemFor('video-moment', '⌥X')).toBeNull()
     // 命令表里本来就这么用的编辑键（⌘↵、⌥⇧↑）给得出去，别的不给

@@ -92,9 +92,9 @@ test('只开 AI 占满整栏；网页和 AI 是同一组两个标签；拖网页
     // 第一次有两个标签：旁边一张小卡教怎么拖，× 关掉
     const hint = page.getByTestId('dock-hint')
     await expect(hint).toBeVisible()
-    await expect(hint.locator('b')).toHaveText('想两样一起看？拖标签')
-    await expect(hint).toContainText('AI、网页现在是两个标签，只开一样时占满整栏。把标签拖到下半、拖到旁边成一栏，或拖到中间就浮起来。按住「⋯」左边的六点拖，整栏换左右。')
-    await hint.getByRole('button', { name: '关掉' }).click()
+    await expect(hint.locator('b')).toHaveText('拖动标签页')
+    await expect(hint).toContainText('拖到下半或旁边分栏，拖到中间浮动；拖「⋯」左边的六点，整栏左右互换')
+    await hint.getByRole('button', { name: '关闭' }).click()
     await expect(hint).toHaveCount(0)
     // 点标签换着看
     await tab(page, 'ai').click()
@@ -103,7 +103,7 @@ test('只开 AI 占满整栏；网页和 AI 是同一组两个标签；拖网页
 
     // 拖网页到下半：落点写「放到下半」，放下是上下两块，AI 在上、网页在下，各一半
     const g = await box(groups(page).first())
-    await drag(page, mid(await box(tab(page, 'web'))), { x: g.x + g.width / 2, y: g.y + g.height * 0.88 }, markSays('放到下半'))
+    await drag(page, mid(await box(tab(page, 'web'))), { x: g.x + g.width / 2, y: g.y + g.height * 0.88 }, markSays('移到下半'))
     await expect.poll(() => tabsOf(page)).toEqual([['ai'], ['web']])
     const [top, bottom] = [await box(groups(page).nth(0)), await box(groups(page).nth(1))]
     expect(top.y).toBeLessThan(bottom.y)
@@ -115,7 +115,7 @@ test('只开 AI 占满整栏；网页和 AI 是同一组两个标签；拖网页
     expect(aiV.y).toBeGreaterThan(top.y + 30)
     expect(aiV.y + aiV.height).toBeLessThanOrEqual(top.y + top.height + 1)
     // 挪过底栏说一句，带「恢复默认」
-    await expect(page.getByTestId('toast')).toContainText('布局记住了：下次打开还是这样')
+    await expect(page.getByTestId('toast')).toContainText('布局已保存，下次打开保持不变')
     await expect(page.getByTestId('toast').getByRole('button', { name: '恢复默认' })).toBeVisible()
 
     // 拖 AI 到中间的内容上：「浮在这里」，放下是浮窗 380 × 500
@@ -163,7 +163,7 @@ test('笔记是独立的标签：拖到中间左边成一栏；拖栏头空处�
     await expect.poll(() => tabsOf(page)).toEqual([['note', 'ai']])
     // 笔记拖到中间左边：「放到中间左边」，放下是 PDF 左边一栏（340）
     const c = await box(page.locator('main.center'))
-    await drag(page, mid(await box(tab(page, 'note'))), { x: c.x + c.width * 0.08, y: c.y + c.height / 2 }, markSays('放到中间左边'))
+    await drag(page, mid(await box(tab(page, 'note'))), { x: c.x + c.width * 0.08, y: c.y + c.height / 2 }, markSays('移到中间左边'))
     await expect.poll(() => colOrder(page)).toEqual(['note', 'center', 'ai'])
     expect(Math.round((await box(page.locator('.dcol').filter({ has: tab(page, 'note') }))).width)).toBe(340)
     await expect(view(page, 'note')).toBeVisible()
@@ -174,7 +174,7 @@ test('笔记是独立的标签：拖到中间左边成一栏；拖栏头空处�
     const noteCol = await box(page.locator('.dcol').filter({ has: tab(page, 'note') }))
     await drag(page, mid(await box(aiCol.locator('.dgrab'))), { x: noteCol.x + 10, y: noteCol.y + 300 }, async (p) => {
       await expect(p.getByTestId('drop-bar')).toBeVisible()
-      await expect(p.getByTestId('drag-ghost')).toHaveText('挪这一栏')
+      await expect(p.getByTestId('drag-ghost')).toHaveText('移动此栏')
     })
     await expect.poll(() => colOrder(page)).toEqual(['ai', 'note', 'center'])
 
@@ -186,8 +186,8 @@ test('笔记是独立的标签：拖到中间左边成一栏；拖栏头空处�
     // ⋯：这一栏往右挪
     await aiCol.getByRole('button', { name: '这一栏的布局' }).click()
     const menu = page.getByRole('dialog', { name: '这一栏的布局' })
-    await expect(menu.locator('.mi')).toHaveText(['把「AI」浮起来', '这一栏往左挪', '这一栏往右挪', '恢复默认布局'])
-    await menu.getByRole('menuitem', { name: '这一栏往右挪' }).click()
+    await expect(menu.locator('.mi')).toHaveText(['把「AI」浮起来', '此栏向左移', '此栏向右移', '恢复默认布局'])
+    await menu.getByRole('menuitem', { name: '此栏向右移' }).click()
     await expect.poll(() => colOrder(page)).toEqual(['center', 'note', 'ai'])
     await page.waitForTimeout(400)
 
@@ -205,12 +205,12 @@ test('笔记是独立的标签：拖到中间左边成一栏；拖栏头空处�
       // 恢复默认：右栏一栏，开着的几样叠成一组
       await p2.locator('.dcol').filter({ has: tab(p2, 'ai') }).getByRole('button', { name: '这一栏的布局' }).click()
       // AI 那栏已经在最右：「这一栏往右挪」用不了，淡下去（原型 .45）
-      const right = p2.getByRole('dialog', { name: '这一栏的布局' }).getByRole('menuitem', { name: '这一栏往右挪' })
+      const right = p2.getByRole('dialog', { name: '这一栏的布局' }).getByRole('menuitem', { name: '此栏向右移' })
       await expect(right).toBeDisabled()
       expect(await right.evaluate((e) => getComputedStyle(e).opacity)).toBe('0.45')
       await p2.getByRole('dialog', { name: '这一栏的布局' }).getByRole('menuitem', { name: '恢复默认布局' }).click()
       await expect.poll(() => colOrder(p2)).toEqual(['center', 'note+ai'])
-      await expect(p2.getByTestId('toast')).toHaveText('回到默认：右栏一栏，笔记、AI是两个标签')
+      await expect(p2.getByTestId('toast')).toHaveText('已恢复默认：右栏 1 栏，笔记、AI 2 个标签页')
     } finally {
       await app2.close()
     }
@@ -219,7 +219,7 @@ test('笔记是独立的标签：拖到中间左边成一栏；拖栏头空处�
   }
 })
 
-test('不读 PDF 时笔记标签藏起来（它独占的那栏一起藏），回到 PDF 又在原处；⌘W 收起当前那组的标签、能撤回', async () => {
+test('不读 PDF 时笔记标签藏起来（它独占的那栏一起藏），回到 PDF 又在原处；⌘W 收起当前那组的标签、可撤销', async () => {
   const run = await launch(files, { CN_AI_FAKE: '1' })
   const { page } = run
   try {
@@ -244,8 +244,8 @@ test('不读 PDF 时笔记标签藏起来（它独占的那栏一起藏），回
     await view(page, 'ai').click({ position: { x: 40, y: 200 } })
     await page.keyboard.press('Meta+w')
     await expect.poll(() => colOrder(page)).toEqual(['note', 'center'])
-    await expect(page.getByTestId('toast')).toContainText('收起了「AI」')
-    await page.getByTestId('toast').getByRole('button', { name: '撤回' }).click()
+    await expect(page.getByTestId('toast')).toContainText('已收起「AI」')
+    await page.getByTestId('toast').getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => colOrder(page)).toEqual(['note', 'center', 'ai'])
   } finally {
     await run.close()

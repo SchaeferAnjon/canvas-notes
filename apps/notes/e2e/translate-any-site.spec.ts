@@ -141,7 +141,7 @@ test('别的网站的视频也能记下这一刻：截图、带时间的链接�
     // 剪藏去处重新设计（task-4ijnk）：这个网站还没配对，记的时候先问剪进哪篇；中间没开文档时是选择框，新建那一行是网页标题，回车新建
     await expect(page.getByTestId('clip-pick')).toBeVisible()
     await page.keyboard.press('Enter')
-    await expect(page.locator('.vtoast')).toContainText('新建了《Lecture 3》', { timeout: 20_000 })
+    await expect(page.locator('.vtoast')).toContainText('已新建《Lecture 3》', { timeout: 20_000 })
     const inbox = readdirSync(join(vault, '收件箱')).filter((f) => f.endsWith('.md'))
     const md = inbox.map((f) => readFileSync(join(vault, '收件箱', f), 'utf8')).join('\n')
     expect(md).toContain(`${base}/lecture#t=7`)

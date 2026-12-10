@@ -74,7 +74,7 @@ test('插入一个数据库：记录文件夹挂在那篇下面写「N条」，�
     await expect(note).toHaveAttribute('aria-expanded', 'true')
     await expect(rec).toHaveCount(1)
     await expect(rec).toHaveAttribute('aria-level', String(noteLevel + 1))
-    await expect(rec.locator('.ft-count')).toHaveText('2条')
+    await expect(rec.locator('.ft-count')).toHaveText('2 条')
     await expect(rec.locator('svg.ft-db')).toHaveCount(1)
     // 记录本身不在树里一条条列（点开在首页里看）
     await expect(item(page, `${DB}/第一条.md`)).toHaveCount(0)
@@ -162,7 +162,7 @@ test('挂在那篇下面的记录文件夹：右键改名、拖进别的文件�
     await tree(page).getByRole('button', { name: '展开 表 的数据库' }).click()
     const rec = item(page, '项目/库')
     await expect(rec).toHaveAttribute('aria-level', String(level + 1))
-    await expect(rec.locator('.ft-count')).toHaveText('2条')
+    await expect(rec.locator('.ft-count')).toHaveText('2 条')
     // 「表」开着（看着它往别处放是常见的用法）
     await table.click()
     await expect(tabOn(page)).toHaveText('表')
@@ -178,11 +178,11 @@ test('挂在那篇下面的记录文件夹：右键改名、拖进别的文件�
     await input.press('Enter')
     await expect.poll(() => existsSync(join(vault, '项目/项目库/一号.md'))).toBe(true)
     await expect.poll(() => text('项目/表.md')).toBe(`# 表\n\n${BASE('项目/项目库')}\n`)
-    await expect(toast).toContainText('「库」改名为「项目库」，库里指向它的链接一起改好了')
+    await expect(toast).toContainText('已将「库」重命名为「项目库」，库中指向它的链接已更新')
     const renamed = item(page, '项目/项目库')
     await expect(renamed).toHaveAttribute('aria-level', String(level + 1))
     await expect(renamed).toHaveClass(/ft-dbrow/)
-    await expect(renamed.locator('.ft-count')).toHaveText('2条')
+    await expect(renamed.locator('.ft-count')).toHaveText('2 条')
     // 改名后中间开着「项目库」的首页（和普通文件夹一样）：切回开着的「表」，路径已经换了
     await page.getByRole('tab', { name: /^表/ }).click()
     await expect(tabOn(page)).toHaveText('表')
@@ -195,7 +195,7 @@ test('挂在那篇下面的记录文件夹：右键改名、拖进别的文件�
     await table.locator('.truncate').first().dragTo(item(page, '写作'))
     await expect.poll(() => existsSync(join(vault, '写作/项目库/一号.md'))).toBe(true)
     // 文件先挪、链接随后改：等提示说挪完、链接改好了再看盘上（以前文件一到就读，机器快时读到的还是没改的链接）
-    await expect(toast).toContainText('「表」和它的数据库「项目库」挪到了写作，库里指向它们的链接一起改好了')
+    await expect(toast).toContainText('已将 「表」 及其数据库 「项目库」 移到 写作，库中指向它们的链接已更新')
     expect(existsSync(join(vault, '写作/表.md'))).toBe(true)
     expect(existsSync(join(vault, '项目/表.md'))).toBe(false)
     expect(existsSync(join(vault, '项目/项目库'))).toBe(false)
@@ -203,7 +203,7 @@ test('挂在那篇下面的记录文件夹：右键改名、拖进别的文件�
     expect(text('写作/表.md')).toBe(`# 表\n\n${BASE('写作/项目库')}\n`)
     // 记录里指回「表」的相对链接照样指着它
     expect(text('写作/项目库/二号.md')).toBe('---\n状态: 完成\n---\n[回到表](../表.md)\n')
-    await expect(toast).toContainText('「表」和它的数据库「项目库」挪到了写作，库里指向它们的链接一起改好了')
+    await expect(toast).toContainText('已将 「表」 及其数据库 「项目库」 移到 写作，库中指向它们的链接已更新')
     // 一次提交：那篇和每一条都在这一次里，工作区干净
     const commits = git(vault, 'log', '--format=%H', `${before}..HEAD`, '--', '项目', '写作').split('\n').filter(Boolean)
     expect(commits).toHaveLength(1)
@@ -218,7 +218,7 @@ test('挂在那篇下面的记录文件夹：右键改名、拖进别的文件�
     const there = item(page, '写作/项目库')
     await expect(there).toHaveAttribute('aria-level', String(level + 1))
     await expect(there).toHaveClass(/ft-dbrow/)
-    await expect(there.locator('.ft-count')).toHaveText('2条')
+    await expect(there.locator('.ft-count')).toHaveText('2 条')
     // 开着的表不用重开就换成新路径，那两条都在；接着打字存下去，数据库块里还是新路径（编辑器里没留着旧的）
     await expect(tabOn(page)).toHaveText('表')
     await expect(db.locator('.base-foot')).toHaveText('每条是「写作/项目库」里的一篇笔记')
@@ -234,7 +234,7 @@ test('挂在那篇下面的记录文件夹：右键改名、拖进别的文件�
     await there.locator('.truncate').first().dragTo(item(page, '生活'))
     await expect.poll(() => existsSync(join(vault, '生活/项目库/二号.md'))).toBe(true)
     expect(existsSync(join(vault, '写作/项目库'))).toBe(false)
-    await expect(toast).toContainText('「项目库」挪到了生活，库里指向它的链接一起改好了')
+    await expect(toast).toContainText('已将「项目库」移到 生活，库中指向它的链接已更新')
     await expect.poll(() => text('写作/表.md')).toContain(`# 表\n\n${BASE('生活/项目库')}\n`)
     await expect(moved).not.toHaveAttribute('aria-expanded')
     await openDir(page, '生活')

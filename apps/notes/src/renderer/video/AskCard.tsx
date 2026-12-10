@@ -1,8 +1,9 @@
 /**
  * 框一块问的问框（task-sta8n 方向 A，原型 /private/tmp/canvas-notes-webbar/proto.html#dir=a 的 .ask；和旁支 A「就地展开」同一套：
- * 圆角 12、--pop 底、--shadow-up，回答左边 2px 强调色竖线）。放在视频下沿下面 10，尖角对着框的中间，不盖视频；宽 380（网页栏窄时栏宽减 24）。
- * 头：框住那块的小图 96 × 54（左下角时间小牌）、「问框住的这一块」、「00:06 这一帧 ·」和默认勾上的「带上前后字幕」，右边「×」（以前还有一颗「重框」，图标和「占满」一样、当放大点了问框就没了，也和视频那一行的「框一块问」重复：2026-11-25 拿掉，重框用「框一块问」）；
- * 建议四颗（两颗固定、两颗小活现想）；多行输入（最多 4 行再滚），底下谁来答 · 模型 · effort（ai-picker.tsx，看不了图的灰着写「看不了图」）、发送；
+ * 圆角 12、--pop 底、--shadow-up，回答左边 2px 强调色竖线）。2026-12-09 用户选设计页做法 1「放到视频左边吧」（task-h89x0，原型 relay-from-dage/问框和截图/问框设计/proto.html）：
+ * 放在网页栏靠中间栏那一边、宽 480、上沿对齐视频上沿、尖角对着框的中间，不盖视频，问出去长到网页栏底；旁边放不下退回视频下面（ask-place.ts）。
+ * 头：框住那块的小图 96 × 54（左下角时间小牌）、「问框住的这一块」（问过以后压成一行：小图 64 × 36、标题就是问的那句，第一问不再重复气泡）、「00:06 这一帧 ·」和默认勾上的「带上前后字幕」，右边「×」（以前还有一颗「重框」，图标和「占满」一样、当放大点了问框就没了，也和视频那一行的「框一块问」重复：2026-11-25 拿掉，重框用「框一块问」）；
+ * 建议四颗（两颗固定、两颗小活现想）；多行输入（默认 3 行、最多 10 行再滚），底下谁来答 · 模型 · effort（ai-picker.tsx，看不了图的灰着写「看不了图」）、发送；
  * 最底下「记进《…》▾」能换（这个视频记住）、「esc 关掉」。问出去回答就在问框里长出来，下面是回答下面那排（task-eavzx）：
  * 拷贝 · 插进文档 · ⋯（到 AI 对话里接着聊、存进收件箱、拷贝为 Markdown）｜ 快捷回复（默认还是不懂 · 换个方式讲）；
  * 「接着问」去掉了（问框下面就是输入框）。没答出来是 再问一次 · 换个问法 · 换一家 那排。
@@ -27,6 +28,7 @@ import { ClipMenu } from '../web/ClipMenu'
 import { useTargets } from '../web-notes/target'
 import { askCardNow, askCardQuestion, type AskCardState, findAskBlock, chatInAiTab, closeAskCard, dropFailedTurn, goToSaved, setAskCtx, stopAskCard, useAskCard, type VisionPick } from './ask-card'
 import { AnswerRow } from '../answer-row'
+import { askPlace, type Place } from './ask-place'
 import { AiError } from '@cn/ai-chat/ai-error'
 import { t as tNow } from '../../shared/i18n'
 import { useTick, videoHost, videoStateOf } from './store'
@@ -108,8 +110,8 @@ function Card({ c, pageUrl }: { c: AskCardState; pageUrl: string }) {
   const st = videoStateOf(c.wcId)
   const destBtn = useRef<HTMLButtonElement>(null)
   useTargets()
-  const pos = usePlace(ref, c)
   const answered = c.turns.length > 0
+  const pos = usePlace(ref, c, answered)
   const asking = c.turns.some((t) => t.state === 'wait')
   const time = fmtTime(c.t ?? 0)
 
@@ -132,6 +134,12 @@ function Card({ c, pageUrl }: { c: AskCardState; pageUrl: string }) {
     b.scrollTop = last.getBoundingClientRect().top - b.getBoundingClientRect().top + b.scrollTop - 4
     f.set = b.scrollTop
   }, [c.turns])
+  // 回答区下面还有字：下沿渐隐 28（原型「读不完时下沿渐隐」），滚到底就不隐
+  const more = () => {
+    const b = body.current
+    b?.classList.toggle('more', b.scrollTop + b.clientHeight < b.scrollHeight - 2)
+  }
+  useLayoutEffect(more)
   // 公共的弹层关闭（偏好「弹框点外面就关」）：点外面、点进视频、窗口失焦：答完了才关，在答时不关（问出去焦点回到视频、点视频播放暂停，
   // 不能把答到一半的停掉）；在网页里按 esc：在答就停下，答完关掉。焦点在问框里的 esc 归下面的 onKey（旁支开着时先收旁支）。
   // 看问框现在的状态，不看这一帧画的：问出去那一下先记上「在答」、再把焦点交给视频（窗口跟着失焦），这时还没重画
@@ -182,7 +190,7 @@ function Card({ c, pageUrl }: { c: AskCardState; pageUrl: string }) {
     else closeAskCard()
   }
 
-  const families: Family[] = vision.engines.map((e) => (e.id === 'claude' ? { ...engineFamily(e), note: '能看图' } : { ...engineFamily(e), note: '看不了图', off: true, title: '看图问只有 Claude Code 能看图' }))
+  const families: Family[] = vision.engines.map((e) => (e.id === 'claude' ? { ...engineFamily(e), note: '能看图' } : { ...engineFamily(e), note: '看不了图', off: true, title: '识图只有 Claude Code 能看图' }))
   const by = vision.pick ? pickLabel({ engine: 'claude', model: vision.pick.model, ...(vision.pick.effort ? { effort: vision.pick.effort } : {}) }) : ''
   const sugg = c.sugg.length ? [FIXED[0], ...c.sugg, FIXED[1]] : [...FIXED]
   // 写进「记到哪」那篇本身（2026-11-24 偏好「剪藏和AI笔记同一篇」）；视频的「记笔记」关着就不记
@@ -215,14 +223,15 @@ function Card({ c, pageUrl }: { c: AskCardState; pageUrl: string }) {
   return (
     <div
       ref={ref}
-      className={'ak' + (answered ? ' answered' : '') + (pos?.up ? ' up' : '')}
+      className={'ak' + (answered ? ' answered' : '') + (pos ? ` tip-${pos.tip}` : '') + (pos?.grow ? ' grow' : '')}
       role="dialog"
       aria-label="问 AI"
       data-part="框一块问的问框"
       onKeyDown={onKey}
-      style={(pos ? { left: pos.left, top: pos.top, width: pos.width, maxHeight: pos.maxHeight, ['--ax' as string]: `${pos.ax}px` } : { visibility: 'hidden' }) as CSSProperties}
+      style={(pos ? { left: pos.left, top: pos.top, width: pos.width, maxHeight: pos.maxHeight, ...(pos.grow ? { height: pos.maxHeight } : {}), ['--at' as string]: `${pos.at}px` } : { visibility: 'hidden' }) as CSSProperties}
     >
-      <div className="ak-head">
+      {/* 问过以后头压成一行：小图 64 × 36，标题就是问的那句（下面第一问不再重复一个气泡；task-h89x0 用户定「头上只留一句」） */}
+      <div className={'ak-head' + (answered ? ' compact' : '')}>
         <div className="ak-thumb">
           {c.thumb && <img src={c.thumb} alt="框住的那块" draggable={false} />}
           <b>{time}</b>
@@ -230,9 +239,9 @@ function Card({ c, pageUrl }: { c: AskCardState; pageUrl: string }) {
         <div className="ak-ht">
           {/* × 和标题同一行、对着标题的中线（只剩一颗以后「这一帧 · 带上前后字幕」不再折行，标题往下挪，× 留在顶上就低了一截） */}
           <div className="ak-tr">
-            <div className="ak-t truncate">{answered ? `你问：${c.turns[0]!.q}` : '问框住的这一块'}</div>
+            <div className="ak-t truncate" data-testid="ak-title">{answered ? c.turns[0]!.q : '问框住的这一块'}</div>
             <div className="ak-x">
-              <button type="button" className="ak-ib" aria-label="关掉" data-tip="关掉" data-key={K('escape') ?? undefined} data-side="below" onClick={closeAskCard}>
+              <button type="button" className="ak-ib" aria-label="关闭" data-tip="关闭" data-key={K('escape') ?? undefined} data-side="below" onClick={closeAskCard}>
                 <Codicon name="close" size={14} />
               </button>
             </div>
@@ -255,13 +264,16 @@ function Card({ c, pageUrl }: { c: AskCardState; pageUrl: string }) {
           aria-label="回答"
           onScroll={(e) => {
             if (Math.abs(e.currentTarget.scrollTop - follow.current.set) > 2) follow.current.off = true
+            more()
           }}
         >
           {c.turns.map((t, i) => (
             <div key={i} className="ak-turn">
-              <div className="ak-q">
-                <span>{t.q}</span>
-              </div>
+              {i > 0 && (
+                <div className="ak-q">
+                  <span>{t.q}</span>
+                </div>
+              )}
               <div className="ak-an" data-side-host="video-ask" data-turn={i}>
                 <div className="ak-meta" data-testid="ak-meta">
                   <Codicon name="check" size={12} />
@@ -272,7 +284,7 @@ function Card({ c, pageUrl }: { c: AskCardState; pageUrl: string }) {
                     <i className="ak-breath" />
                     <span>{`AI 正在看 ${time} 这一帧…`}</span>
                     <button type="button" className="ak-stop" onMouseDown={(e) => e.preventDefault()} onClick={stopAskCard}>
-                      停下 <kbd>{K('escape')}</kbd>
+                      停止 <kbd>{K('escape')}</kbd>
                     </button>
                   </div>
                 )}
@@ -313,7 +325,7 @@ function Card({ c, pageUrl }: { c: AskCardState; pageUrl: string }) {
                     last
                     keepLabels
                     host={{ place: 'video', busy: asking, send: ask, vars: () => ({ question: t.q }) }}
-                    menu={[{ id: 'to-chat', icon: <AiIcon job="chat" size={14} />, label: tNow('到 AI 对话里接着聊'), tip: tNow('这几问几答带去右栏 AI 对话，AI 看得到这一帧'), onClick: () => void chatInAiTab(pageUrl) }]}
+                    menu={[{ id: 'to-chat', icon: <AiIcon job="chat" size={14} />, label: tNow('到 AI 对话里接着聊'), tip: tNow('将这些问答带到右栏 AI 对话，AI 可读取此帧'), onClick: () => void chatInAiTab(pageUrl) }]}
                     testId="ak-ans-acts"
                   />
                 )}
@@ -339,7 +351,7 @@ function Card({ c, pageUrl }: { c: AskCardState; pageUrl: string }) {
       <div className="ak-in" data-testid="ak-in">
         <textarea
           ref={input}
-          rows={1}
+          rows={3}
           aria-label="想问什么"
           placeholder={answered ? '接着问这一块…' : `问这一块…（空着 ${K('enter')} 就是「讲解这一块」）`}
           value={q}
@@ -355,12 +367,12 @@ function Card({ c, pageUrl }: { c: AskCardState; pageUrl: string }) {
             <AiPicker
               look="bar"
               ids={{ family: 'ai-engine', model: 'ai-model', effort: 'ai-effort' }}
-              familyMenu="AI 引擎"
+              familyMenu={tNow('AI 引擎')}
               familyHead="谁来看这一帧"
               families={families}
               value={{ family: 'claude', model: vision.pick.model, ...(vision.pick.effort ? { effort: vision.pick.effort } : {}) }}
               unsetEffort={null}
-              effortFoot="只管看图问；默认在设置 › AI「看图问」那一行。"
+              effortFoot="只管识图；默认在设置 › AI「识图」那一行。"
               hideFamily={answered}
               onFamily={() => undefined}
               onModel={(id) => vision.set({ model: id, ...(vision.pick?.effort ? { effort: vision.pick.effort } : {}) })}
@@ -379,7 +391,15 @@ function Card({ c, pageUrl }: { c: AskCardState; pageUrl: string }) {
       )}
       <div className="ak-foot">
         {saved && saved !== 'none' ? (
-          <button type="button" className="ak-dst saved" onClick={goToSaved}>
+          <button
+            type="button"
+            className="ak-dst saved"
+            onClick={() => {
+              goToSaved()
+              // 问框开在中间栏上面（做法 1）时盖着那篇：点「已记进」是要看那篇，答完了就收起问框（问答已经在那篇里）
+              if (pos && pos.tip !== 'up' && !asking) closeAskCard()
+            }}
+          >
             <Codicon name="check" size={12} />
             <span className="truncate">{`已记进《${saved.dest.title}》`}</span>
             <Codicon name="chevron-right" size={10} />
@@ -396,7 +416,7 @@ function Card({ c, pageUrl }: { c: AskCardState; pageUrl: string }) {
             <Codicon name="chevron-down" size={10} />
           </button>
         )}
-        <span className="ak-esc">{`${K('escape')} 关掉`}</span>
+        <span className="ak-esc">{`${K('escape')} 关闭`}</span>
         {destOpen && st && destBtn.current && <ClipMenu anchor={destBtn.current} url={watchUrl(st)} title={st.title} note={dest?.path ?? null} onClose={() => setDestOpen(false)} />}
       </div>
     </div>
@@ -431,40 +451,51 @@ function turnSpot(c: AskCardState, i: number, text: string, pageUrl: string, onQ
 }
 
 /**
- * 问框摆在哪：视频下沿下面 10、尖角对着框的中间，左右离网页栏边至少 12；宽 380，网页栏窄时栏宽减 24。
- * 最高：视频下面剩下的地方（240 到 520）；不够 240 时让网页往上滚一点（框的上沿还看得见为止），问框跟着视频走
+ * 问框摆在哪（ask-place.ts，task-h89x0 做法 1）：网页栏靠中间栏那一边外 8、宽 480、上沿对齐视频上沿、尖角对着框的中间，问出去长到网页栏底；
+ * 旁边放不下退回视频下面（宽 = 栏宽减 24，最多 640）。问框是 position: fixed（窗口坐标），不被右栏那一格截掉。
+ * 网页要滚的（视频下面放不下、退路里问出去让视频顶贴网页顶）：没问时滚一次、问出去再滚一次
  */
-function usePlace(ref: React.RefObject<HTMLDivElement | null>, c: AskCardState): { left: number; top: number; width: number; maxHeight: number; ax: number; up: boolean } | null {
+function usePlace(ref: React.RefObject<HTMLDivElement | null>, c: AskCardState, answered: boolean): Place | null {
   const tick = useTick(c.wcId)
   const rect = tick?.rect ?? c.rect
   const [size, setSize] = useState(0)
-  const scrolled = useRef(false)
-  const [pos, setPos] = useState<ReturnType<typeof usePlace>>(null)
+  const scrolled = useRef({ ask: false, answer: false })
+  const [pos, setPos] = useState<Place | null>(null)
   useEffect(() => {
     const panel = ref.current?.closest('.right.web')
     if (!panel) return
-    const ro = new ResizeObserver(() => setSize((n) => n + 1))
+    const bump = () => setSize((n) => n + 1)
+    const ro = new ResizeObserver(bump)
     ro.observe(panel)
-    return () => ro.disconnect()
+    const center = document.querySelector('main.center')
+    if (center) ro.observe(center)
+    window.addEventListener('resize', bump)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', bump)
+    }
   }, [ref])
   useLayoutEffect(() => {
     const panel = ref.current?.closest('.right.web')?.getBoundingClientRect()
     const wv = videoHost()?.webviewRect(c.wcId)
     if (!panel || !wv) return
-    const W = panel.width
-    const width = Math.min(380, W - 24)
-    const cx = wv.left - panel.left + rect.x + (c.box.x + c.box.w / 2) * rect.w
-    const left = Math.max(12, Math.min(cx - width / 2, W - width - 12))
-    const top = wv.top - panel.top + rect.y + rect.h + 10
-    const room = panel.height - top - 8
-    // 视频下面不够放：网页往上滚一点（只滚一次，框的上沿留在网页里看得见）
-    if (room < 240 && !scrolled.current) {
-      scrolled.current = true
-      const boxTop = rect.y + c.box.y * rect.h
-      const by = Math.min(240 - room, Math.max(0, boxTop - 8))
-      if (by > 4) videoHost()?.cmd(c.wcId, 'scrollBy', by)
+    const center = document.querySelector('main.center')?.getBoundingClientRect()
+    const r = (b: DOMRect) => ({ left: b.left, top: b.top, width: b.width, height: b.height })
+    const p = askPlace({
+      panel: r(panel),
+      center: center && center.width > 0 ? r(center) : null,
+      webview: r(wv),
+      video: rect,
+      box: c.box,
+      viewport: { w: window.innerWidth, h: window.innerHeight },
+      answered,
+    })
+    const phase = answered ? 'answer' : 'ask'
+    if (p.scrollBy > 4 && !scrolled.current[phase]) {
+      scrolled.current[phase] = true
+      videoHost()?.cmd(c.wcId, 'scrollBy', p.scrollBy)
     }
-    setPos({ left, top, width, maxHeight: Math.max(240, Math.min(520, room)), ax: Math.max(14, Math.min(width - 26, cx - left - 6)), up: false })
-  }, [rect.x, rect.y, rect.w, rect.h, size, c.box, c.wcId])
+    setPos(p)
+  }, [rect.x, rect.y, rect.w, rect.h, size, c.box, c.wcId, answered])
   return pos
 }

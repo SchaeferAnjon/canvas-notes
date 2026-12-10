@@ -71,13 +71,13 @@ test('真 Claude Code 全能模式：在书摘末尾加一节评价，文件里�
     await openNote(page, '杀死一只知更鸟')
     await openAi(page)
     await chat(page).getByTestId('ai-effort').click()
-    await page.getByRole('menu', { name: '想多久（effort）' }).getByRole('menuitemradio', { name: /^Low/ }).click()
+    await page.getByRole('menu', { name: '推理强度' }).getByRole('menuitemradio', { name: /^Low/ }).click()
     await expect(chat(page).getByRole('switch', { name: '全能模式' })).toHaveAttribute('aria-checked', 'true')
     const box = chat(page).getByRole('textbox', { name: '问 AI' })
     await box.fill('在这篇书摘的末尾加一节「评价」，写两段你对第一章的看法，每段两三句。')
     await box.press('Enter')
     const t0 = Date.now()
-    await expect(chat(page).getByRole('button', { name: '停下' })).toBeVisible()
+    await expect(chat(page).getByRole('button', { name: '停止' })).toBeVisible()
     await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 5 * 60_000 })
     const msg = chat(page).getByTestId('ai-msg').last()
     console.log(`【${((Date.now() - t0) / 1000).toFixed(0)} 秒】步骤：${(await msg.getByTestId('ai-step').allTextContents()).join(' / ')}\n回答：${(await msg.locator('.txt').textContent()) ?? ''}`)
@@ -100,7 +100,7 @@ test('真 Claude Code 全能模式：在书摘末尾加一节评价，文件里�
       await run.close({ keep: true })
     } finally {
       seen = inspectAndForget(run)
-      console.log(`AI 用过的工具：${seen.tools.join('、') || '（没有）'}；AI 自己写的那一步里${seen.ownWrap ? '有' : '没有'} [!ai]（${seen.ownWrap ? 'AI 自己包的' : '软件这一轮结束补包的'}）`)
+      console.log(`AI 用过的工具：${seen.tools.join('、') || '（没有）'}；AI 创作那一步里${seen.ownWrap ? '有' : '没有'} [!ai]（${seen.ownWrap ? 'AI 自己包的' : '软件这一轮结束补包的'}）`)
       rmSync(dirname(run.vault), { recursive: true, force: true })
     }
   }
@@ -138,13 +138,13 @@ test('真 Claude Code 全能模式：往学习笔记末尾加一组自测题和�
     await openNote(page, '学习笔记')
     await openAi(page)
     await chat(page).getByTestId('ai-effort').click()
-    await page.getByRole('menu', { name: '想多久（effort）' }).getByRole('menuitemradio', { name: /^Low/ }).click()
+    await page.getByRole('menu', { name: '推理强度' }).getByRole('menuitemradio', { name: /^Low/ }).click()
     await expect(chat(page).getByRole('switch', { name: '全能模式' })).toHaveAttribute('aria-checked', 'true')
     const box = chat(page).getByRole('textbox', { name: '问 AI' })
     await box.fill('照这篇笔记出 5 道自测题，连同答案加到这篇末尾，放在新标题「自测题（第 1 章 – 2.3）」下面，答案集中写在「答案」小标题下。')
     await box.press('Enter')
     const t0 = Date.now()
-    await expect(chat(page).getByRole('button', { name: '停下' })).toBeVisible()
+    await expect(chat(page).getByRole('button', { name: '停止' })).toBeVisible()
     await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 5 * 60_000 })
     const msg = chat(page).getByTestId('ai-msg').last()
     console.log(`【${((Date.now() - t0) / 1000).toFixed(0)} 秒】步骤：${(await msg.getByTestId('ai-step').allTextContents()).join(' / ')}\n回答：${(await msg.locator('.txt').textContent()) ?? ''}`)
@@ -172,7 +172,7 @@ test('真 Claude Code 全能模式：往学习笔记末尾加一组自测题和�
       await run.close({ keep: true })
     } finally {
       const seen = inspectAndForget(run)
-      console.log(`AI 用过的工具：${seen.tools.join('、') || '（没有）'}；AI 自己写的那一步里${seen.ownWrap ? '有' : '没有'} [!ai]（${seen.ownWrap ? 'AI 自己包的' : '软件这一轮结束补包的'}）`)
+      console.log(`AI 用过的工具：${seen.tools.join('、') || '（没有）'}；AI 创作那一步里${seen.ownWrap ? '有' : '没有'} [!ai]（${seen.ownWrap ? 'AI 自己包的' : '软件这一轮结束补包的'}）`)
       rmSync(dirname(run.vault), { recursive: true, force: true })
     }
   }

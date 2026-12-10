@@ -18,9 +18,9 @@ const AURORA = '收件箱/极光.md'
 
 async function dreamAndOpen(page: Page) {
   const card = page.getByTestId('dream-card')
-  await card.getByRole('button', { name: '现在梦游' }).click()
-  await expect(card.locator('h3')).toContainText('等你过目', { timeout: 60_000 })
-  await card.getByRole('button', { name: '看报告' }).click()
+  await card.getByRole('button', { name: '立即梦游' }).click()
+  await expect(card.locator('h3')).toContainText('待查看', { timeout: 60_000 })
+  await card.getByRole('button', { name: '查看报告' }).click()
   const panel = page.getByRole('complementary', { name: '梦游报告' })
   await expect(panel.getByTestId('dream-replay')).toBeVisible({ timeout: 20_000 })
   return panel
@@ -64,8 +64,8 @@ test('第一次打开自己播；重播回到开头、暂停不动、拖进度�
 
     // 播到第一处：「冰洞」从收件箱沿弧线挪到剪藏，挪的时候 y 先往上（弧线顶）再落下
     await expect(box).toHaveAttribute('data-phase', 'step0', { timeout: 5000 })
-    await expect(panel.getByTestId('dream-replay-corner')).toHaveText('第1处，共5处')
-    await expect(panel.getByTestId('dream-replay-cap')).toContainText('挪到旅行：冰洞')
+    await expect(panel.getByTestId('dream-replay-corner')).toHaveText('第 1 处，共 5 处')
+    await expect(panel.getByTestId('dream-replay-cap')).toContainText('移到旅行：冰洞')
     // 量帧率：播着的时候 2 秒里浏览器走了几帧
     const fps = await page.evaluate(
       () =>
@@ -78,9 +78,9 @@ test('第一次打开自己播；重播回到开头、暂停不动、拖进度�
     )
     // 播完停在梦游后
     await expect(box).toHaveAttribute('data-phase', 'after', { timeout: 12_000 })
-    await expect(panel.getByTestId('dream-replay-cap')).toContainText('挪了3篇')
+    await expect(panel.getByTestId('dream-replay-cap')).toContainText('已移动 3 篇')
     // 还有没收下的：图右下角一个「虚线是还没收下的」小图例
-    await expect(panel.getByTestId('dream-replay-key')).toHaveText('虚线是还没收下的')
+    await expect(panel.getByTestId('dream-replay-key')).toHaveText('虚线为尚未收下的')
     await expect.poll(() => probe(page, (r) => r.playing())).toBe(false)
     expect(await time(page)).toBeCloseTo(end, 1)
     // 梦游后原处的空心圈都淡掉了（先挪走、后来又合并的「巴黎自由行」也是）

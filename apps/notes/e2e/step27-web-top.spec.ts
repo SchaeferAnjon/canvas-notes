@@ -171,7 +171,7 @@ test('视频那一行：记下这一刻、框一块问照常；点时间轴跳�
     await openVideo(page)
     // 展开时：记下这一刻
     await strip(page).getByRole('button', { name: '记下这一刻' }).click()
-    await expect(page.locator('.vtoast')).toContainText('记进了《看视频的笔记》')
+    await expect(page.locator('.vtoast')).toContainText('已记录到《看视频的笔记》')
     await expect.poll(moments).toBe(1)
     await expect(strip(page).getByRole('button', { name: /个时刻/ })).toContainText('1')
     // 框一块问：画面变成拖框

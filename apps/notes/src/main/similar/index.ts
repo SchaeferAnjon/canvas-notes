@@ -26,11 +26,11 @@ interface Run<T> {
 }
 
 function offThread<T>(job: SimilarJob, onProgress?: (p: SimilarProgress) => void): Run<T> {
-  if (stopped) return { done: Promise.reject(new Error('软件在退出，没算')), stop: () => undefined }
+  if (stopped) return { done: Promise.reject(new Error('应用正在退出，未计算')), stop: () => undefined }
   let proc: UtilityProcess | null = null
   let cancelled = false
   const done = new Promise<T>((resolve, reject) => {
-    const p = utilityProcess.fork(join(__dirname, 'similar-worker.js'), [], { serviceName: '找像的笔记', stdio: 'inherit' })
+    const p = utilityProcess.fork(join(__dirname, 'similar-worker.js'), [], { serviceName: '查找相似笔记', stdio: 'inherit' })
     proc = p
     running.set(p, job.t)
     expose()
@@ -45,7 +45,7 @@ function offThread<T>(job: SimilarJob, onProgress?: (p: SimilarProgress) => void
     p.once('exit', (code) => {
       running.delete(p)
       expose()
-      if (!over) reject(new Error(cancelled ? STOPPED : stopped ? '软件在退出，没算完' : `找像的笔记的进程退出了（${code}）`))
+      if (!over) reject(new Error(cancelled ? STOPPED : stopped ? '应用正在退出，未计算完' : `查找相似笔记的进程已退出（${code}）`))
     })
     p.postMessage(job)
   })

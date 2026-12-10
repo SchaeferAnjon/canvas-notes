@@ -511,30 +511,31 @@ body.docking iframe {
   pointer-events: none;
 }
 
-/* ---------- 第一次的小卡 ---------- */
+/* ---------- 第一次有两个标签：标签条下面一条说明（排在组里，把内容往下推，不盖住内容） ---------- */
 .dhint {
-  position: fixed;
-  z-index: 45;
-  width: 250px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: var(--pop);
-  box-shadow: var(--shadow-up);
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 6px 8px 12px;
+  border-bottom: 1px solid var(--seam);
+  background: var(--fill);
   font-size: 12px;
-  line-height: 1.6;
+  line-height: 1.5;
   color: var(--t2);
+}
+.dhint .tx {
+  flex: 1;
+  min-width: 0;
 }
 .dhint b {
   display: block;
-  margin-bottom: 2px;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--t1);
 }
 .dhint .x {
-  position: absolute;
-  right: 6px;
-  top: 6px;
+  flex: none;
   width: 20px;
   height: 20px;
   border: 0;

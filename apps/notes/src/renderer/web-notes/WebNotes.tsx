@@ -140,14 +140,14 @@ export function WebNotes(props: {
             {label}
           </button>
         ))}
-        <button type="button" className="iconbtn wn-find" aria-label="在这几条里找" aria-pressed={find} data-tip="在这几条里找" data-side="below" onClick={() => (setFind((v) => !v), setQ(''))}>
+        <button type="button" className="iconbtn wn-find" aria-label="在这几条中搜索" aria-pressed={find} data-tip="在这几条中搜索" data-side="below" onClick={() => (setFind((v) => !v), setQ(''))}>
           <Codicon name="search" size={14} />
         </button>
       </div>
       {find && (
         <label className="wn-q">
           <Codicon name="search" size={14} />
-          <input autoFocus aria-label="在这几条里找" placeholder="在这几条里找" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && (setFind(false), setQ(''))} />
+          <input autoFocus aria-label="在这几条中搜索" placeholder="在这几条中搜索" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && (setFind(false), setQ(''))} />
         </label>
       )}
       <div className="wn-list">

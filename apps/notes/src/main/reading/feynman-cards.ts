@@ -31,12 +31,12 @@ export async function feynmanRound(v: Vault, note: string, round: string): Promi
   try {
     text = await readFile(v.abs(note), 'utf8')
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') throw new Error(t('《{name}》不在了', { name: note.split('/').pop()!.replace(/\.md$/i, '') }))
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') throw new Error(t('《{name}》不存在', { name: note.split('/').pop()!.replace(/\.md$/i, '') }))
     throw e
   }
   const r = findRounds(text).find((x) => x.meta.id === round)
-  if (!r) throw new Error(t('这一轮不在这篇里了'))
-  if (!r.meta.gaps?.length) throw new Error(t('这一轮还没判，没有缺口'))
+  if (!r) throw new Error(t('这一轮已不在此笔记中'))
+  if (!r.meta.gaps?.length) throw new Error(t('本轮尚未评判，没有缺口'))
   return r.meta
 }
 

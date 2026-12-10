@@ -15,9 +15,9 @@ import { t as tNow } from '../../shared/i18n'
 import { useT } from '../i18n'
 
 const HINT: Partial<Record<keyof GeneralPrefs, (v: boolean) => string>> = {
-  reopen: (v) => (v ? tNow('下次打开接着上次开着的标签和右栏的网页') : tNow('下次打开从首页开始，右栏收着；库照样是上次那个')),
-  tray: (v) => (v ? tNow('菜单栏里又有那一叠卡片了') : tNow('菜单栏图标拿掉了；速记还能按快捷键')),
-  quickSrc: (v) => (v ? tNow('速记时选中了字，记下是哪个软件、哪个网页') : tNow('速记只记选中的字，不记从哪来')),
+  reopen: (v) => (v ? tNow('下次打开时恢复上次的标签页和右栏网页') : tNow('下次打开从首页开始，右栏收着；库照样是上次那个')),
+  tray: (v) => (v ? tNow('已显示菜单栏图标') : tNow('已移除菜单栏图标；速记仍可用快捷键打开')),
+  quickSrc: (v) => (v ? tNow('速记时记录选中文字的来源应用和网页') : tNow('速记只记选中的字，不记从哪来')),
 }
 
 export function GeneralPage(props: SettingsProps) {
@@ -42,7 +42,7 @@ export function GeneralPage(props: SettingsProps) {
       <LangGroup />
       <Group title={t('启动和窗口')}>
         <Row id="reopen">
-          <Toggle on={g.reopen} label={t('打开时回到上次的样子')} onChange={(v) => set('reopen', v, t('打开时回到上次的样子'))} />
+          <Toggle on={g.reopen} label={t('启动时恢复上次的窗口')} onChange={(v) => set('reopen', v, t('启动时恢复上次的窗口'))} />
         </Row>
         <Row id="tray">
           <Toggle on={g.tray} label={t('菜单栏图标')} onChange={(v) => set('tray', v, t('菜单栏图标'))} />
@@ -55,7 +55,7 @@ export function GeneralPage(props: SettingsProps) {
             quickOk ? undefined : (
               <>
                 <i className="dot warn" />
-                {t('{key} 被别的软件占了，现在只能从菜单栏打开速记；换一个键', { key: g.quickKey })}
+                {t('{key} 已被其他应用占用，目前只能从菜单栏打开速记；请更换快捷键', { key: g.quickKey })}
               </>
             )
           }
@@ -83,7 +83,7 @@ function UpdateGroup(props: SettingsProps) {
   const off = st.phase === 'off'
   const err = st.phase === 'error' ? updateError(st.error, st.version) : null
   const busy = checking || st.phase === 'checking' || st.phase === 'downloading'
-  const line = moveErr ? t('没挪成：{err}', { err: moveErr }) : updateLine(st, props.settings.autoUpdate)
+  const line = moveErr ? t('移动失败：{err}', { err: moveErr }) : updateLine(st, props.settings.autoUpdate)
   async function check() {
     setChecking(true)
     try {
@@ -94,14 +94,14 @@ function UpdateGroup(props: SettingsProps) {
   }
   return (
     <Group title={t('更新')}>
-      <Row id="autoUpdate" dim={off} desc={off ? t('开发版和自己打的包不查更新；正式版从官网或GitHub Release下载') : undefined}>
+      <Row id="autoUpdate" dim={off} desc={off ? t('开发版和自行构建的版本不检查更新') : undefined}>
         <Toggle
           on={props.settings.autoUpdate && !off}
           label={t('自动检查更新')}
           onChange={(v) => {
             if (off) return
             void props.onChange({ autoUpdate: v })
-            said.saved(v ? t('打开30秒后查一次，之后每6小时') : t('不再自己查；点「现在检查」查一次'), () => void props.onChange({ autoUpdate: !v }))
+            said.saved(v ? t('打开 30 秒后查一次，之后每 6 小时') : t('不再自己查；点「立即检查」查一次'), () => void props.onChange({ autoUpdate: !v }))
           }}
         />
       </Row>
@@ -109,7 +109,7 @@ function UpdateGroup(props: SettingsProps) {
         id="checkNow"
         label={
           <>
-            {t('现在是')} <span className="num">{st.current}</span>
+            {t('当前版本')} <span className="num">{st.current}</span>
           </>
         }
         desc={
@@ -120,7 +120,7 @@ function UpdateGroup(props: SettingsProps) {
               <>
                 {' · '}
                 <button type="button" className="sa-lnk" onClick={() => void window.cn.releaseUrl().then(props.onOpenUrl)}>
-                  {t('看看改了什么')}
+                  {t('查看更新内容')}
                 </button>
               </>
             )}
@@ -134,7 +134,7 @@ function UpdateGroup(props: SettingsProps) {
       >
         {err?.action === 'site' && (
           <button type="button" className="sa-btn" onClick={() => props.onOpenUrl(BRAND.site)}>
-            {t('去官网下载')}
+            {t('从官网下载')}
           </button>
         )}
         {st.phase === 'ready' ? (
@@ -143,7 +143,7 @@ function UpdateGroup(props: SettingsProps) {
           </button>
         ) : (
           <button type="button" className="sa-btn" disabled={off || busy} onClick={() => void check()}>
-            {st.phase === 'checking' || checking ? t('正在检查') : err ? t('再查一次') : t('现在检查')}
+            {st.phase === 'checking' || checking ? t('正在检查') : err ? t('再查一次') : t('立即检查')}
           </button>
         )}
       </Row>
@@ -154,13 +154,13 @@ function UpdateGroup(props: SettingsProps) {
           desc={
             <>
               <i className="dot warn" />
-              {t('从「下载」或安装盘里直接打开时，新版本可能装不上')}
+              {t('从「下载」或安装盘里直接打开时，新版本可能无法安装')}
             </>
           }
         >
           <button type="button" className="sa-btn ghost" onClick={() => void window.cn.revealApp()}>
             <Codicon name="search" size={14} />
-            {t('在Finder中显示')}
+            {t('在 Finder 中显示')}
           </button>
           <button
             type="button"
@@ -170,7 +170,7 @@ function UpdateGroup(props: SettingsProps) {
               void window.cn.moveToApps().catch((e: unknown) => setMoveErr(e instanceof Error ? e.message : String(e)))
             }}
           >
-            {t('挪到「应用程序」并重开')}
+            {t('移到「应用程序」并重新打开')}
           </button>
         </Row>
       )}

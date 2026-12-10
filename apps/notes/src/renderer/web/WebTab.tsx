@@ -77,7 +77,13 @@ export function WebTab(props: {
   const cur = nav?.url && /^https?:/.test(nav.url) ? nav.url : props.url
 
   return (
-    <section className="pane wpane" hidden={!props.active}>
+    <section
+      className="pane wpane"
+      hidden={!props.active}
+      // 点回这一页、在这一页打字：它又是插件眼里的当前标签（右栏也开着网页时）
+      onPointerDownCapture={() => wc !== null && void window.cnWeb.setActiveTab(wc)}
+      onFocusCapture={() => wc !== null && void window.cnWeb.setActiveTab(wc)}
+    >
       {/* 这一页的「⋯」（task-05p2w 方向 A）：放回右栏。在中间开成一页时标题栏右上角那颗不出，回去走这里或标签右键 */}
       <TabActs active={props.active}>
         <ActBtn icon="ellipsis" label="更多" aria-expanded={!!more} on={!!more} onClick={(e) => setMore(more ? null : e.currentTarget)} />
@@ -86,7 +92,7 @@ export function WebTab(props: {
         <Popover anchor={more} label="这一页" className="pop12 wput-pop" align="end" onClose={() => setMore(null)}>
           <button className="mi" role="menuitem" onClick={() => (setMore(null), props.onPutBack())}>
             <Codicon name="layout-sidebar-right" size={14} />
-            放回右栏
+            移回右栏
             <span className="r">回到原来那一组</span>
           </button>
         </Popover>

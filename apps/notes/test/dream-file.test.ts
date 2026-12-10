@@ -140,8 +140,8 @@ describe('归类和改名：在梦游分支上', { timeout: 30_000 }, () => {
     const r = await dream()
     const files = r.items.filter((i) => i.group === 'file')
     expect(files.map((i) => [i.title, i.sub])).toEqual([
-      ['第3讲 线性映射 导图', '从收件箱挪来 · 原名「导图 11-15 21∶40」'],
-      ['周末花市', '从收件箱挪来 · 原名「周末去花市」'],
+      ['第3讲 线性映射 导图', '从收件箱移来 · 原名「导图 11-15 21∶40」'],
+      ['周末花市', '从收件箱移来 · 原名「周末去花市」'],
     ])
     expect(r.stay).toBe(1)
     // main 上什么都没变
@@ -164,7 +164,7 @@ describe('归类和改名：在梦游分支上', { timeout: 30_000 }, () => {
     const before = count()
     const hash = await takeMany(root, r, ids)
     expect(count()).toBe(before + 1)
-    expect(g(root, 'log', '-1', '--format=%s').trim()).toBe('收下梦游的归类和改名：2 处')
+    expect(g(root, 'log', '-1', '--format=%s').trim()).toBe('收下梦游的归类和重命名：2 处')
     expect(existsSync(join(root, NEW_MAP))).toBe(true)
     expect(read('生活/周末花市.md')).toBe(VAULT['收件箱/周末去花市.md'])
     expect(read('复习.md')).toContain('[[第3讲 线性映射 导图]]')
@@ -173,7 +173,7 @@ describe('归类和改名：在梦游分支上', { timeout: 30_000 }, () => {
     const back = await undo(root, r, ids, hash!)
     expect(back).toMatch(/^[0-9a-f]{40}$/)
     // 撤回的说明是中文（第 3 轮：历史里是「Revert "…"」）
-    expect(g(root, 'log', '-1', '--format=%s').trim()).toBe('撤回梦游的归类和改名：2 处')
+    expect(g(root, 'log', '-1', '--format=%s').trim()).toBe('撤销梦游的归类和重命名：2 处')
     expect(read('收件箱/导图 11-15 21∶40.md')).toBe(MAP)
     expect(read('复习.md')).toContain('[[导图 11-15 21∶40]]')
     expect(existsSync(join(root, '生活/周末花市.md'))).toBe(false)
@@ -207,7 +207,7 @@ describe('归类和改名：在梦游分支上', { timeout: 30_000 }, () => {
     expect(map.redoCommits).toBeUndefined()
     // 改了什么：从收件箱直接到写作（这一句照真改动说，task-m552v；「按你说的」在小卡的标签上）
     const d = (await diffOf(root, { kind: 'dream', id: flower.id }, r)).files
-    expect(d).toEqual([expect.objectContaining({ path: '写作/花市.md', from: '收件箱/周末去花市.md', status: 'moved', summary: '挪到写作并改名' })])
+    expect(d).toEqual([expect.objectContaining({ path: '写作/花市.md', from: '收件箱/周末去花市.md', status: 'moved', summary: '移到 写作 并重命名' })])
     await takeMany(root, r, [flower.id])
     expect(read('写作/花市.md')).toBe(VAULT['收件箱/周末去花市.md'])
     expect(existsSync(join(root, '生活'))).toBe(false)

@@ -89,7 +89,7 @@ export class SourceRunner<Doc = unknown> {
 
   private v(): Vault {
     const v = this.d.vault()
-    if (!v) throw new Error('还没有打开库')
+    if (!v) throw new Error('未打开库')
     return v
   }
 
@@ -214,10 +214,11 @@ export class SourceRunner<Doc = unknown> {
     files.add(await this.writeState(st))
     r.files = [...files]
     // 不翻：写进库里自动化记录的一句（和自动化别的记录一样是中文）
-    if (r.pulled.length) r.did.push(`拉了${r.pulled.length}篇` + (r.images ? ` · 下了${r.images}张图` : ''))
+    if (r.pulled.length) r.did.push(`拉了${r.pulled.length}篇` + (r.images ? ` · 下了${r.images}张图` : '')) // 不翻：写进自动化记录
     if (r.replaced) r.did.push(`${r.replaced}篇${this.a.name}那边改了，换成新的`)
-    if (r.marked) r.did.push(`${r.marked}篇标了「${this.a.name}里有新版」`)
-    if (r.deleted) r.did.push(`${r.deleted}篇标了「${this.a.name}里删了」`)
+    if (r.marked) r.did.push(`${r.marked}篇已标注「${this.a.name}里有新版」`)
+    // ui-text-keep：「…里删了」是写进笔记的标记
+    if (r.deleted) r.did.push(`${r.deleted}篇已标注「${this.a.name}里删了」`)
     if (r.skippedEmpty) r.did.push(`跳过${r.skippedEmpty}篇空录音`)
     if (r.imageFailed) r.did.push(`${r.imageFailed}张图没下来，留着原地址`)
     if (!r.did.length && !r.error) r.did.push('没有新的')
@@ -241,7 +242,7 @@ export class SourceRunner<Doc = unknown> {
         k++
         try {
           const bytes = await this.d.download(url, signal)
-          const rel = `${attachmentDir(path)}/图${k}.${imageExt(bytes)}`
+          const rel = `${attachmentDir(path)}/图${k}.${imageExt(bytes)}` // ui-text-keep：附件的文件名
           await mkdir(dirname(v.abs(rel)), { recursive: true })
           await atomicWrite(v.abs(rel), bytes)
           local.set(url, rel)

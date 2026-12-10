@@ -40,6 +40,8 @@ export function isLanAddress(input: string): boolean {
 export function toUrl(input: string): string {
   const s = input.trim()
   if (/^https?:\/\//i.test(s)) return s
+  // Chrome 插件自己的页面（设置页）：照打的开，主进程只认装着的插件
+  if (/^chrome-extension:\/\/[a-p]{32}\//.test(s)) return s
   if (isLanAddress(s)) return 'http://' + s
   if (looksLikeUrl(s)) return 'https://' + s
   return searchUrl() + encodeURIComponent(s)

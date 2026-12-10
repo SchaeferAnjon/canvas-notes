@@ -137,7 +137,7 @@ test('多标签：新建、切换、新窗口链接开成新标签、关闭；�
     // 这一页标签条右端 ⋯ › 放回右栏（task-05p2w）。右上角那颗只管右栏的网页：右栏还开着「第二页」，它写「网页占满」，不是「放回右栏」
     await expect(page.locator('.dhead:has([data-testid="dtab-web"]) .maxbtn')).toHaveAccessibleName('占满：网页')
     await page.getByTestId('tab-acts').getByRole('button', { name: '更多' }).click()
-    await page.getByRole('dialog', { name: '这一页' }).getByRole('menuitem', { name: /放回右栏/ }).click()
+    await page.getByRole('dialog', { name: '这一页' }).getByRole('menuitem', { name: /移回右栏/ }).click()
     await expect(page.locator('.wpane')).toHaveCount(0)
     await expect(webTabs(page)).toHaveText(['第二页', '冰岛的黑沙滩 - 旅行杂志'])
   } finally {
@@ -195,17 +195,17 @@ test('书签：一键从 Chrome 导入（按用户选）、书签栏和文件夹
     await webMore(page, '书签和历史')
     const lib = page.getByRole('dialog', { name: '书签和历史' })
     await expect(lib).toContainText('还没有书签')
-    await lib.getByRole('button', { name: '从Chrome导入' }).click()
+    await lib.getByRole('button', { name: '从 Chrome 导入' }).click()
     await page.getByRole('menu', { name: '选 Chrome 用户' }).getByRole('menuitem', { name: /工作/ }).click()
-    await expect(page.locator('.toast-cn')).toContainText('从Chrome导入了4个书签')
+    await expect(page.locator('.toast-cn')).toContainText('从 Chrome 导入了 4 个书签')
     await expect(lib.getByRole('list', { name: '书签' }).getByRole('listitem')).toHaveCount(4)
     // 按文件夹看
     await lib.getByRole('list', { name: '书签文件夹' }).getByRole('button', { name: '旅行' }).click()
     await expect(lib.getByRole('list', { name: '书签' }).getByRole('listitem')).toHaveText([/黑沙滩/, /第三页/])
     // 再导一次不重复
-    await lib.getByRole('button', { name: '从Chrome导入' }).click()
+    await lib.getByRole('button', { name: '从 Chrome 导入' }).click()
     await page.getByRole('menu', { name: '选 Chrome 用户' }).getByRole('menuitem', { name: /工作/ }).click()
-    await expect(page.locator('.toast-cn')).toContainText('导入了0个书签，4个已经有了')
+    await expect(page.locator('.toast-cn')).toContainText('从 Chrome 导入了 0 个书签，4 个已存在')
     // 点面板外面收起
     await web(page).getByRole('textbox', { name: '网址' }).click()
     await expect(lib).toHaveCount(0)
@@ -222,16 +222,16 @@ test('书签：一键从 Chrome 导入（按用户选）、书签栏和文件夹
     // 当前网页已经在书签里：「⋯」里那一项是勾上的（实心星）；点开书签管家删掉，再点一下又收藏上（像 Chrome，收藏并开书签管家）
     let star = await starItem(page)
     await expect(star).toHaveAttribute('aria-checked', 'true')
-    await expect(star).toHaveText('已收藏 · 改标签和备注')
+    await expect(star).toHaveText('已添加书签 · 编辑标签和备注')
     await star.click()
     const keeper = page.getByRole('dialog', { name: '书签管家' })
-    await keeper.getByRole('button', { name: '删掉书签', exact: true }).click()
+    await keeper.getByRole('button', { name: '删除书签', exact: true }).click()
     await expect(keeper).toHaveCount(0)
     star = await starItem(page)
     await expect(star).toHaveAttribute('aria-checked', 'false')
     await expect(star).toHaveText('加书签')
     await star.click()
-    await expect(keeper).toContainText('已收藏')
+    await expect(keeper).toContainText('已添加书签')
     await expect(bar).toContainText('冰岛的黑沙滩 - 旅行杂志')
     // 再点「⋯」：小卡收起，菜单打开
     await web(page).getByRole('button', { name: '更多', exact: true }).click()
@@ -239,7 +239,7 @@ test('书签：一键从 Chrome 导入（按用户选）、书签栏和文件夹
     await page.keyboard.press('Escape')
     // 面板里删一个
     await webMore(page, '书签和历史')
-    await lib.getByRole('button', { name: '删掉书签 第二页' }).click()
+    await lib.getByRole('button', { name: '删除书签 第二页' }).click()
     await expect(bar).not.toContainText('第二页')
 
     // 历史：刚才去过的能搜到；从 Chrome 导入后也能搜
@@ -247,9 +247,9 @@ test('书签：一键从 Chrome 导入（按用户选）、书签栏和文件夹
     await lib.getByRole('textbox', { name: '搜历史' }).fill('黑沙滩')
     await expect(lib.getByRole('list', { name: '历史' }).getByRole('listitem')).toHaveCount(1)
     await expect(lib.getByRole('list', { name: '历史' })).toContainText(`${base}/a`)
-    await lib.getByRole('button', { name: '从Chrome导入' }).click()
+    await lib.getByRole('button', { name: '从 Chrome 导入' }).click()
     await page.getByRole('menu', { name: '选 Chrome 用户' }).getByRole('menuitem', { name: /工作/ }).click()
-    await expect(page.locator('.toast-cn')).toContainText('从Chrome导入了2条历史')
+    await expect(page.locator('.toast-cn')).toContainText('从 Chrome 导入了 2 条历史')
     await lib.getByRole('textbox', { name: '搜历史' }).fill('瀑布')
     await expect(lib.getByRole('list', { name: '历史' }).getByRole('listitem')).toHaveText([/黄金瀑布攻略/])
     await lib.getByRole('list', { name: '历史' }).getByRole('button', { name: /黄金瀑布攻略/ }).click({ modifiers: ['Meta'] })
@@ -264,7 +264,7 @@ test('书签：一键从 Chrome 导入（按用户选）、书签栏和文件夹
   }
 })
 
-test('Chrome 插件：一键导入（拷一份，Chrome 那边不动）、内容脚本生效、工具栏按钮点开弹窗、关掉和移除；缺接口的标出多半用不了', async () => {
+test('Chrome 插件：一键导入（拷一份，Chrome 那边不动）、内容脚本生效、工具栏按钮点开弹窗、关掉和移除；和电脑上的程序通话的也能用', async () => {
   const chrome = mkdtempSync(join(tmpdir(), 'cn-fake-chrome-'))
   makeFakeChrome(chrome, [])
   const good = installExtension(
@@ -295,12 +295,12 @@ test('Chrome 插件：一键导入（拷一份，Chrome 那边不动）、内容
     await webMore(page, '插件')
     const panel = page.getByRole('dialog', { name: '插件' })
     await expect(panel).toContainText('还没有插件')
-    await panel.getByRole('button', { name: '从Chrome导入' }).click()
+    await panel.getByRole('button', { name: '从 Chrome 导入' }).click()
     await page.getByRole('menu', { name: '选 Chrome 用户' }).getByRole('menuitem', { name: /工作/ }).click()
-    await expect(page.locator('.toast-cn')).toContainText('导入了2个插件，其中1个多半用不了')
+    await expect(page.locator('.toast-cn')).toContainText('导入了 2 个扩展程序。')
     const list = panel.getByRole('list', { name: '插件列表' })
-    await expect(list.getByRole('listitem', { name: '测试高亮' }).getByTestId('verdict')).toHaveText('应该能用')
-    await expect(list.getByRole('listitem', { name: '假密码管理器' }).getByTestId('verdict')).toHaveText('多半用不了：缺和电脑上的程序通信')
+    await expect(list.getByRole('listitem', { name: '测试高亮' }).getByTestId('verdict')).toHaveText('能用')
+    await expect(list.getByRole('listitem', { name: '假密码管理器' }).getByTestId('verdict')).toHaveText('能用')
     // 拷了一份到软件设置目录；Chrome 那边原样
     expect(existsSync(join(userData, 'web', 'extensions', good, 'content.js'))).toBe(true)
     expect(existsSync(join(chrome, 'Default', 'Extensions', good, '1.0.0_0', 'content.js'))).toBe(true)
@@ -308,11 +308,21 @@ test('Chrome 插件：一键导入（拷一份，Chrome 那边不动）、内容
 
     // 导入后网页重新载入，内容脚本进去了
     await expect.poll(() => guest(page, 'document.documentElement.dataset.cnTestExt ?? "none"'), { timeout: 10_000 }).toBe('on')
-    // 插件按钮默认不摆出来；在插件面板里点图钉固定到地址栏右边，点开是插件的弹窗（一个小窗口）
-    const btn = web(page).getByRole('toolbar', { name: '插件按钮' }).getByRole('button', { name: '测试插件' })
-    await expect(btn).toHaveCount(0)
+    // 新装的插件按钮默认就在网页栏那排（task-d0gek：和以前「固定到地址栏右边最多 2 个」合成一套）；插件面板里的图钉能取消固定、再固定回来。
+    // 右栏默认 380 宽时那排放不下（收进拼图），先把窗口拉宽、右栏拖宽
+    await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1440, 900))
+    const sash = (await page.getByRole('separator', { name: '拖动调整右栏宽度' }).boundingBox())!
+    await page.mouse.move(sash.x + sash.width / 2, sash.y + 300)
+    await page.mouse.down()
+    await page.mouse.move(sash.x - 300, sash.y + 300, { steps: 8 })
+    await page.mouse.up()
+    // 按钮的名字和插件面板里同一个（插件名，不是 action 的 default_title「测试插件」，task-d0gek）
+    const btn = web(page).getByRole('toolbar', { name: '插件按钮' }).getByRole('button', { name: '测试高亮' })
+    await expect(btn).toBeVisible()
     await webMore(page, '插件')
-    await list.getByRole('button', { name: '固定到地址栏 测试高亮' }).click()
+    await list.getByRole('button', { name: '取消固定 测试高亮' }).click()
+    await expect(btn).toHaveCount(0)
+    await list.getByRole('button', { name: '固定 测试高亮' }).click()
     await expect(btn).toBeVisible()
     await expect.poll(() => btn.locator('img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0)
     const popupP = app.waitForEvent('window')
@@ -325,7 +335,7 @@ test('Chrome 插件：一键导入（拷一份，Chrome 那边不动）、内容
     await webMore(page, '插件')
     await list.getByRole('switch', { name: '启用 测试高亮' }).click()
     await expect(list.getByRole('switch', { name: '启用 测试高亮' })).not.toBeChecked()
-    await expect(web(page).getByRole('toolbar', { name: '插件按钮' }).getByRole('button', { name: '测试插件' })).toHaveCount(0)
+    await expect(web(page).getByRole('toolbar', { name: '插件按钮' }).getByRole('button', { name: '测试高亮' })).toHaveCount(0)
     // 点面板外面（重新载入）面板就收起
     await web(page).getByRole('button', { name: '重新载入' }).click()
     await expect(panel).toHaveCount(0)
@@ -481,7 +491,7 @@ test('图片拖进文档：存进这篇的附件文件夹，插入 ![说明](附
   }
 })
 
-test('整页剪藏：右栏网页点剪刀，没配对先弹选择框，回车在收件箱新建一篇（带 created、source、和网站配对），单独一次提交；撤回就删掉；window.cn.clipCurrentPage 也能调（AI 用）', async () => {
+test('整页剪藏：右栏网页点剪刀，没配对先弹选择框，回车在收件箱新建一篇（带 created、source、和网站配对），单独一次提交；撤销就删掉；window.cn.clipCurrentPage 也能调（AI 用）', async () => {
   const run = await launch({ 'a.md': '# a\n' })
   const { page, vault } = run
   try {
@@ -507,11 +517,11 @@ test('整页剪藏：右栏网页点剪刀，没配对先弹选择框，回车�
     expect(log()).toMatch(/^剪藏整页：冰岛的黑沙滩 - 旅行杂志\n\nA\t收件箱\/冰岛的黑沙滩\.md\n/)
     expect(gitStatus(vault)).toBe('')
     // 撤回
-    await page.getByTestId('toast').getByRole('button', { name: '撤回' }).click()
-    await expect(page.getByTestId('toast')).toContainText('已撤回')
+    await page.getByTestId('toast').getByRole('button', { name: '撤销' }).click()
+    await expect(page.getByTestId('toast')).toContainText('已撤销')
     expect(existsSync(join(vault, '收件箱', '冰岛的黑沙滩.md'))).toBe(false)
     expect(existsSync(join(vault, '附件/收件箱/冰岛的黑沙滩/pic.png'))).toBe(false)
-    expect(log()).toMatch(/^撤回剪藏整页：冰岛的黑沙滩 - 旅行杂志/)
+    expect(log()).toMatch(/^撤销剪藏整页：冰岛的黑沙滩 - 旅行杂志/)
     // AI 那边调的接口
     const p = (await page.evaluate((u) => window.cn.clipCurrentPage(u, { folder: '收件箱' }), `${base}/a`)).path
     expect(p).toBe('收件箱/冰岛的黑沙滩.md')

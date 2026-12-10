@@ -44,7 +44,7 @@ describe('AI 认出来的', () => {
   it('不像导图、字太糊、没回 JSON', () => {
     expect(parseRecognition('{"mindmap": false}')).toMatchObject({ ok: false, reason: 'not-map' })
     expect(parseRecognition('{"mindmap": true, "legible": false}')).toMatchObject({ ok: false, reason: 'blurry' })
-    expect(() => parseRecognition('认不出来')).toThrow(/没按要求/)
+    expect(() => parseRecognition('认不出来')).toThrow(/未按要求/)
     expect(() => parseRecognition('{坏的')).toThrow()
   })
 

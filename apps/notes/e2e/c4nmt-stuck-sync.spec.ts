@@ -4,14 +4,14 @@
  * 库是造的（packages/git/test/stuck-lib.ts：本机一串带大文件的提交没推，另一台推了新的），远程是本机临时目录里的裸仓库。
  * 1. 照现场造一个停在半路的库打开：底栏说「上次同步停在半路，已恢复」，同步前的每个文件都回来、写了一半的换回完整的，
  *    卡住期间改的都在，接着同步一次推上去，另一台拉下来一样。
- * 2. 点「现在同步」，rebase 走到第 2 步时退出软件：退出时停下同步、不往半路上提交；再打开时修回同步前、同步做完。
+ * 2. 点「立即同步」马上退出软件：task-urq7b 起同步在内存里接，库不会停在半路；再打开再同步做完。
  */
 import { _electron as electron, expect, type Page, test } from '@playwright/test'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import electronPath from 'electron'
-import { diffSums, halfWrite, killedRebase, makeRepos, put, REMOTE_FILES, type Repos, sh, sums, waitStep, wantAfterSync } from '../../../packages/git/test/stuck-lib'
+import { diffSums, halfWrite, killedRebase, makeRepos, put, REMOTE_FILES, type Repos, sh, sums, wantAfterSync } from '../../../packages/git/test/stuck-lib'
 import { rmRoot } from './app'
 
 const DAILY = '日记/2026-11-27.md'
@@ -51,12 +51,6 @@ function synced(r: Repos, extra: Record<string, string>) {
   expect(readFileSync(join(r.a, '笔记/旅行.md'), 'utf8')).toBe(REMOTE_FILES['笔记/旅行.md'])
   return diffSums(wantAfterSync(r, extra, [DAILY]), sums(r.a))
 }
-function slow(root: string, r: Repos, s: number) {
-  put(join(root, 'hooks'), 'post-commit', `#!/bin/sh\nsleep ${s}\n`)
-  chmodSync(join(root, 'hooks', 'post-commit'), 0o755)
-  sh(r.a, 'config', 'core.hooksPath', join(root, 'hooks'))
-}
-
 test('打开停在半路的库（照现场造：rebase 被杀在第 2 步、动图写了一半、之后往分离的 HEAD 上提交了 3 次）：修回同步前、文件一个不少，接着同步推上去', async () => {
   const root = mkdtempSync(join(tmpdir(), 'cn-c4nmt-'))
   const r = makeRepos(root, { bigCount: 8, bigBytes: 3 << 20, aName: '测试库' })
@@ -95,7 +89,7 @@ test('打开停在半路的库（照现场造：rebase 被杀在第 2 步、动�
     expect(existsSync(join(r.a, '.git', 'rebase-merge'))).toBe(false)
     sh(r.b, 'pull', '-q')
     expect(diffSums(sums(r.a), sums(r.b))).toEqual({ missing: [], truncated: [], different: [] })
-    expect(sh(r.a, 'for-each-ref', '--format=%(refname)', 'refs/canvas-notes/')).toMatch(/stuck-\d{8}-\d{6}\/worktree/)
+    expect(sh(r.a, 'for-each-ref', '--format=%(refname)', 'refs/canvas-notes/')).toMatch(/recover-\d{8}-\d{6}\/worktree/)
     expect(existsSync(join(userData, 'logs', 'main.log')) ? readFileSync(join(userData, 'logs', 'main.log'), 'utf8') : '').not.toContain('symbolic-ref')
   } finally {
     await app.close()
@@ -103,11 +97,10 @@ test('打开停在半路的库（照现场造：rebase 被杀在第 2 步、动�
   }
 })
 
-test('点「现在同步」、rebase 走到第 2 步时退出软件：退出时停下同步、不提交；再打开修回同步前，同步做完', async () => {
+// task-urq7b 起同步在内存里接、最后一次换工作区，不再停在 rebase 的半路：点了同步马上退出，库要么原样要么已经同步好，再打开照常
+test('点「立即同步」、马上退出软件：库不停在半路（不在 rebase 上、HEAD 在分支上），同步时写的那篇在；再打开再同步做完', async () => {
   const root = mkdtempSync(join(tmpdir(), 'cn-c4nmt-'))
   const r = makeRepos(root, { bigCount: 8, bigBytes: 3 << 20, aName: '测试库' })
-  // 每一步 rebase 提交后等 0.5 秒（像装了 Git LFS 钩子的 Mac），好在半路退出
-  slow(root, r, 0.5)
   let first = await open(root, r.a)
   let closed = false
   try {
@@ -115,31 +108,26 @@ test('点「现在同步」、rebase 走到第 2 步时退出软件：退出时�
     await first.page.reload()
     await expect(first.page.locator('.vault b')).toHaveText('测试库')
     await first.page.getByTestId('sync-btn').click()
-    await first.page.getByText('现在同步', { exact: true }).click()
-    expect(await waitStep(r.a, 2, 60_000)).toBe(true)
-    // 正在 rebase：底栏写「正在同步」
-    await expect(first.page.getByTestId('sync-btn')).toContainText('正在同步')
-    await first.page.screenshot({ path: join(SHOTS, '2-syncing.png') })
-    // 用户这时在库里写了一篇（还没提交）
+    await first.page.getByText('立即同步', { exact: true }).click()
+    // 用户这时在库里写了一篇（还没提交），然后退出
     put(r.a, '笔记/同步时写的.md', '同步的时候写的\n')
     await first.app.close()
     closed = true
-    const quitLog = readFileSync(join(first.userData, 'quit.log'), 'utf8')
-    console.log('[quit.log]', quitLog.trim().replace(/\n/g, ' → '))
-    expect(quitLog).toContain('停下正在跑的同步')
-    expect(quitLog).toContain('没提交：库停在变基的半路上')
-    // 退出后：库停在半路（留给下次修），分离的 HEAD 上没有多出提交
-    expect(existsSync(join(r.a, '.git', 'rebase-merge'))).toBe(true)
-    expect(sh(r.a, 'log', '-1', '--format=%s', 'HEAD')).not.toMatch(/同步时写的/)
+    console.log('[quit.log]', readFileSync(join(first.userData, 'quit.log'), 'utf8').trim().replace(/\n/g, ' → '))
+    expect(existsSync(join(r.a, '.git', 'rebase-merge'))).toBe(false)
+    expect(existsSync(join(r.a, '.git', 'canvas-notes-sync.json'))).toBe(false)
+    expect(branchOf(r.a)).toBe('main')
+    expect(readFileSync(join(r.a, '笔记/同步时写的.md'), 'utf8')).toBe('同步的时候写的\n')
 
     first = await open(root, r.a)
     closed = false
-    await expect(toast(first.page)).toContainText(/上次同步中断，已恢复到同步前 · 补回 \d+ 个文件/, { timeout: 30_000 })
-    await first.page.screenshot({ path: join(SHOTS, '3-reopened-recovered.png') })
+    await first.page.evaluate(() => window.cn.setSettings({ appearance: { frame: 'a' } }))
+    await first.page.reload()
+    await expect(first.page.locator('.vault b')).toHaveText('测试库')
+    await first.page.getByTestId('sync-btn').click()
+    await first.page.getByText('立即同步', { exact: true }).click()
     await expect.poll(() => sh(r.bare, 'log', '--format=%s', 'main').split('\n'), { timeout: 60_000 }).toContain('本机新写一篇')
-    expect(synced(r, { '笔记/同步时写的.md': '同步的时候写的\n' })).toEqual({ missing: [], truncated: [], different: [] })
-    // 日记：同步前最新的那版（本机没在同步时改它）
-    expect(readFileSync(join(r.a, DAILY), 'utf8')).toBe(sh(r.a, 'show', `HEAD:${DAILY}`))
+    await expect.poll(() => synced(r, { '笔记/同步时写的.md': '同步的时候写的\n' }), { timeout: 30_000 }).toEqual({ missing: [], truncated: [], different: [] })
     expect(sums(r.a).get(DAILY)).toEqual(r.before.get(DAILY))
     expect(branchOf(r.a)).toBe('main')
     sh(r.b, 'pull', '-q')

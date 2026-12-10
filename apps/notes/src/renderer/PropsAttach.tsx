@@ -83,7 +83,7 @@ export function useAttachOpen(note: string, text: string, onJump: (offset: numbe
   const count = (i: AttachItem) => {
     const n = placesOf(text, note, i).length
     if (n < 2) return null
-    return at?.path === i.path && at.n === n ? `${at.k + 1}/${n}` : tNow('{n}处', { n, ctx: '附件用了几处' })
+    return at?.path === i.path && at.n === n ? `${at.k + 1}/${n}` : tNow('{n} 处', { n, ctx: '附件用了几处' })
   }
   const viewer = big && <BigImage item={big} onClose={() => setBig(null)} />
   return { open, count, viewer }
@@ -140,7 +140,7 @@ export function BigImage(props: { item: BigItem; sub?: string; nav?: { go(d: -1 
   const style = fit?.src === src ? { width: fit.width, height: fit.height } : { visibility: 'hidden' as const }
   const name = nameOf(props.item.path)
   return createPortal(
-    <div ref={box} className="pa-big" role="dialog" aria-modal="true" tabIndex={-1} aria-label={t('看大图')} onClick={(e) => e.detail < 2 && props.onClose()}>
+    <div ref={box} className="pa-big" role="dialog" aria-modal="true" tabIndex={-1} aria-label={t('查看大图')} onClick={(e) => e.detail < 2 && props.onClose()}>
       {props.item.video ? (
         <video key={src} src={src} controls autoPlay style={style} onLoadedMetadata={(e) => place(e.currentTarget.videoWidth, e.currentTarget.videoHeight)} onClick={(e) => e.stopPropagation()} />
       ) : (
@@ -181,7 +181,7 @@ export function DocBigView() {
     <BigImage
       item={v.items[v.at]!}
       // 「第2张，共3张」（中文和数字之间不手打空格，同「第{i}处，共{n}处」）；有视频时数「个」
-      sub={n < 2 ? '' : v.items.some((i) => i.video) ? t('第{i}个，共{n}个', { i: v.at + 1, n }) : t('第{i}张，共{n}张', { i: v.at + 1, n })}
+      sub={n < 2 ? '' : v.items.some((i) => i.video) ? t('第 {i} 个，共 {n} 个', { i: v.at + 1, n }) : t('第 {i} 张，共 {n} 张', { i: v.at + 1, n })}
       nav={n > 1 ? { go } : undefined}
       onClose={() => {
         setV(null)
@@ -206,7 +206,7 @@ export function AttachList(props: { a: NoteAttachments; onAll(): void; onReveal(
           {t('{n} 张 · {size}', { n: a.items.length, size: sizeText(a.bytes) })}
         </span>
         <span className="sp" />
-        <button className="pa-ib" aria-label={t('在访达里打开附件文件夹')} data-tip={t('在访达里打开附件文件夹')} data-side="below" onClick={props.onReveal}>
+        <button className="pa-ib" aria-label={t('在访达中打开附件文件夹')} data-tip={t('在访达中打开附件文件夹')} data-side="below" onClick={props.onReveal}>
           <Codicon name="folder-opened" size={16} />
         </button>
       </div>
@@ -220,7 +220,7 @@ export function AttachList(props: { a: NoteAttachments; onAll(): void; onReveal(
           <span className="sz num">{sizeText(i.bytes)}</span>
           <span className="rv">
             <Codicon name={i.offset === null ? 'zoom-in' : 'go-to-file'} size={14} />
-            {i.offset === null ? t('看大图') : t('跳到文中')}
+            {i.offset === null ? t('查看大图') : t('跳到文中')}
           </span>
         </button>
       ))}
@@ -266,15 +266,15 @@ export function AttachGrid(props: { a: NoteAttachments; onBack(): void; onReveal
           {t('{n} 张 · {size}', { n: a.items.length, size: sizeText(a.bytes) })}
         </span>
         <span className="sp" />
-        <button className="pa-ib" aria-label={t('在访达里打开附件文件夹')} onClick={props.onReveal}>
+        <button className="pa-ib" aria-label={t('在访达中打开附件文件夹')} onClick={props.onReveal}>
           <Codicon name="folder-opened" size={16} />
         </button>
       </div>
       <label className="pa-find">
         <Codicon name="search" size={14} />
-        <input aria-label={t('找名字')} placeholder={t('找名字')} value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+        <input aria-label={t('搜索名称')} placeholder={t('搜索名称')} value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
       </label>
-      <div className="pa-tg" role="tablist" aria-label={t('怎么排')}>
+      <div className="pa-tg" role="tablist" aria-label={t('排列方式')}>
         {(
           [
             ['text', t('按文中先后')],

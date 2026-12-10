@@ -58,7 +58,7 @@ test('白板看法：长配对笔记', async () => {
       const notes = page.getByRole('complementary', { name: '笔记', exact: true })
       if (!(await notes.isVisible())) await rail(page).getByRole('button', { name: '笔记', exact: true }).click()
       await expect(notes.locator('.crop img').first()).toBeVisible()
-      await expect(notes.getByTestId('crop-filled')).toContainText('补上了 12 张截图；1 条当时没记下框的位置，补不了')
+      await expect(notes.getByTestId('crop-filled')).toContainText('已补充 12 张截图；1 条未记录框选位置，无法补充')
       await shot(run, 'panel')
     }
   } finally {
@@ -81,7 +81,7 @@ test('现问：拖框问一块、选字问一段，右栏笔记里的图和原�
     await expect(pg(1).locator('canvas[data-ready="1"]')).toBeAttached({ timeout: 15_000 })
     const ai = page.getByRole('complementary', { name: '边读边问 AI' })
     await page.keyboard.press('Meta+j')
-    await expect(ai.getByTestId('reading-sees')).toContainText('读过全文5页')
+    await expect(ai.getByTestId('reading-sees')).toContainText('全文 · 5 页')
     // 选字问：第 1 页第二行
     const span = pg(1).locator('.textLayer span').nth(1)
     const sb = (await span.boundingBox())!
@@ -89,7 +89,8 @@ test('现问：拖框问一块、选字问一段，右栏笔记里的图和原�
     await page.mouse.down()
     await page.mouse.move(sb.x + sb.width - 2, sb.y + sb.height / 2, { steps: 6 })
     await page.mouse.up()
-    await page.getByRole('toolbar', { name: '框好的这块' }).getByRole('button', { name: '翻译 + 讲一讲' }).click()
+    await page.getByRole('toolbar', { name: '框好的这块' }).getByRole('button', { name: '翻译', exact: true }).click()
+    await page.getByRole('dialog', { name: '译文' }).getByRole('button', { name: '问 AI' }).click()
     await expect(ai.getByTestId('reading-msg').nth(0).getByTestId('ai-noted')).toHaveAttribute('data-state', 'done', { timeout: 20_000 })
     // 拖框问：第 3 页那张图
     await pg(3).scrollIntoViewIfNeeded()
@@ -99,13 +100,13 @@ test('现问：拖框问一块、选字问一段，右栏笔记里的图和原�
     await page.mouse.move(r.x + r.width * 0.91, r.y + r.height * 0.74, { steps: 6 })
     await page.mouse.up()
     await expect(ai.getByTestId('reading-att').locator('img')).toBeVisible()
-    await page.getByRole('toolbar', { name: '框好的这块' }).getByRole('button', { name: '讲解一下' }).click()
+    await page.getByRole('toolbar', { name: '框好的这块' }).getByRole('button', { name: '讲解' }).click()
     await expect(ai.getByTestId('reading-msg').nth(1).getByTestId('ai-noted')).toHaveAttribute('data-state', 'done', { timeout: 20_000 })
     await rail(page).getByRole('button', { name: '笔记', exact: true }).click()
     const notes = page.getByRole('complementary', { name: '笔记', exact: true })
     await expect(notes.locator('.crop img').first()).toBeVisible()
     // 第一次开两个标签时的提示「想两样一起看？拖标签」收起来，不挡 PDF
-    if (await page.getByTestId('dock-hint').isVisible()) await page.getByTestId('dock-hint').getByRole('button', { name: '关掉' }).click()
+    if (await page.getByTestId('dock-hint').isVisible()) await page.getByTestId('dock-hint').getByRole('button', { name: '关闭' }).click()
     await page.mouse.move(1, 1)
     await shot(run, 'ask-panel')
     // 选字问那一节展开看原文

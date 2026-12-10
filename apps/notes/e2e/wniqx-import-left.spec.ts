@@ -4,7 +4,7 @@
 //    双链、图片照旧；一次提交，能撤回；只选几个文件夹时照旧先进 收件箱/导入/<库名>/。
 // ② 设置 › 文件和附件 › 左栏「用预设的分类」（默认开）：关掉以后图标栏只剩收件箱和自己放上去的几格，树里不分组、分类当普通文件夹按名字排、
 //    空的分类不画、首页不写「分类」和「放什么」；文件一篇不动；再打开回到原样。
-// ③ 从树里按住一个文件夹拖到图标栏：落点一道线、旁边「松手：放到左边」，松手就放上去；自己放的几格能拖着换顺序（「松手：挪到这里」）；
+// ③ 从树里按住一个文件夹拖到图标栏：落点一道线（不写字），松手就放上去；自己放的几格能拖着换顺序（「松手：挪到这里」）；
 //    右键那一格「换图标和颜色…」排最前；「从左边拿下」能撤回。
 // 一律无头（CN_E2E=1），菜单换成记录器（e2e/menu.ts），开关真点、拖是真按下真挪真松手、导入真导一个假的 Obsidian 库。
 import { expect, test, type Page } from '@playwright/test'
@@ -28,7 +28,7 @@ const item = (page: Page, path: string) => tree(page).locator(`[role="treeitem"]
 const topNames = (page: Page) => tree(page).locator('[role=treeitem][aria-level="2"] .truncate').allTextContents()
 const groupHeads = (page: Page) => tree(page).locator('.ft-gh span:first-child').allTextContents()
 const leftJson = (vault: string) => JSON.parse(readFileSync(join(vault, '.canvas-notes/左栏.json'), 'utf8')) as { 左边: string[]; 预设分类?: boolean; 收起的分类?: string[] }
-const sheet = (page: Page) => page.getByRole('dialog', { name: '导入旧笔记' })
+const sheet = (page: Page) => page.getByRole('dialog', { name: '导入笔记' })
 const settings = (page: Page) => page.getByRole('dialog', { name: '设置' })
 
 /** 照设计图那个样本库：八个分类里有几篇（写作、生活空着），加上自己的几个文件夹（像导进来以后的样子） */
@@ -92,12 +92,12 @@ function obsidianVault(): string {
 
 async function openImport(page: Page) {
   await page.keyboard.press('Meta+k')
-  await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('导入旧笔记')
-  await page.getByRole('option', { name: /导入旧笔记…/ }).click()
-  await sheet(page).getByRole('button', { name: /^Markdown文件夹/ }).click()
+  await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('导入笔记')
+  await page.getByRole('option', { name: /导入笔记…/ }).click()
+  await sheet(page).getByRole('button', { name: /^Markdown 文件夹/ }).click()
 }
 
-test('① 整个 Obsidian 库：顶层文件夹原样放在最外层、和分类同级；同名文件夹合并、同名笔记加「 2」；双链和图照旧；一次提交，撤回回到导入前；只选几个文件夹进收件箱', async () => {
+test('① 整个 Obsidian 库：顶层文件夹原样放在最外层、和分类同级；同名文件夹合并、同名笔记加「 2」；双链和图照旧；一次提交，撤销回到导入前；只选几个文件夹进收件箱', async () => {
   const src = obsidianVault()
   const base = { '收件箱/周三组会要问的.md': '# 周三组会要问的\n', '阅读/杀死一只知更鸟.md': '# 杀死一只知更鸟\n\n库里原来的。\n', '课程/ecp/课程大纲.md': '# 课程大纲\n' }
   const run = await start(base, { CN_IMPORT_DIR: src })
@@ -105,16 +105,16 @@ test('① 整个 Obsidian 库：顶层文件夹原样放在最外层、和分类
   try {
     const before = Number(git(vault, 'rev-list', '--count', 'HEAD').trim())
     await openImport(page)
-    await expect(sheet(page).getByTestId('import-summary')).toContainText('10篇')
+    await expect(sheet(page).getByTestId('import-summary')).toContainText('10 篇')
     // 选的是整个库：说清楚放哪
     // 一行名词带图标，整句在悬停提示里（2026-11-27 用户：第二步那一块旁白都要少）
-    await expect(sheet(page).getByTestId('import-where')).toHaveText('放在库最外层 · 同名文件夹合并 · 同名笔记加「 2」')
-    await expect(sheet(page).getByTestId('import-where')).toHaveAttribute('data-tip', '原来的文件夹原样放在库的最外层，和分类同级；和分类同名的文件夹合在一起，同名的笔记加「 2」')
+    await expect(sheet(page).getByTestId('import-where')).toHaveText('放在库根目录 · 同名文件夹合并 · 同名笔记加「 2」')
+    await expect(sheet(page).getByTestId('import-where')).toHaveAttribute('data-tip', '原来的文件夹原样放在库的根目录，和分类同级；和分类同名的文件夹合在一起，同名的笔记加「 2」')
     await shot(page, 'wniqx-import-1-folders')
-    await sheet(page).getByRole('button', { name: '导入10篇' }).click()
+    await sheet(page).getByRole('button', { name: '导入 10 篇' }).click()
     const result = sheet(page).getByTestId('import-result')
-    await expect(result).toContainText('从「我的Obsidian库」导入了10篇', { timeout: 15_000 })
-    await expect(result).toContainText('原样放在库的最外层')
+    await expect(result).toContainText('已从「我的Obsidian库」导入 10 篇', { timeout: 15_000 })
+    await expect(result).toContainText('原样放在库的根目录')
     await shot(page, 'wniqx-import-2-result')
     expect(Number(git(vault, 'rev-list', '--count', 'HEAD').trim())).toBe(before + 1)
     expect(git(vault, 'status', '--porcelain')).toBe('')
@@ -132,8 +132,8 @@ test('① 整个 Obsidian 库：顶层文件夹原样放在最外层、和分类
     expect(existsSync(join(vault, '附件/导入/我的Obsidian库/附件/封面.jpg'))).toBe(true)
     expect(readFileSync(join(vault, '首页.md'), 'utf8')).toContain('[[2026-11-18|昨天]]')
     // 撤回：一次反向提交，库回到导入前
-    await sheet(page).getByRole('button', { name: '撤回这次导入' }).click()
-    await expect(page.getByTestId('toast')).toContainText('撤回了这次导入')
+    await sheet(page).getByRole('button', { name: '撤销此次导入' }).click()
+    await expect(page.getByTestId('toast')).toContainText('已撤销此次导入')
     expect(Number(git(vault, 'rev-list', '--count', 'HEAD').trim())).toBe(before + 2)
     for (const p of ['读书笔记', '工作', '灵感', '日记', '首页.md', '阅读/杀死一只知更鸟 2.md', '附件/导入']) expect(existsSync(join(vault, p)), p).toBe(false)
     expect(readFileSync(join(vault, '阅读/杀死一只知更鸟.md'), 'utf8')).toBe('# 杀死一只知更鸟\n\n库里原来的。\n')
@@ -141,19 +141,19 @@ test('① 整个 Obsidian 库：顶层文件夹原样放在最外层、和分类
     // 只选几个文件夹（去掉「日记」）：照旧先进 收件箱/导入/我的Obsidian库/
     await openImport(page)
     await sheet(page).getByRole('group', { name: '要导入的文件夹' }).getByRole('checkbox', { name: '日记', exact: true }).uncheck()
-    await expect(sheet(page).getByTestId('import-where')).toHaveText('放进收件箱/导入/我的Obsidian库/')
-    await expect(sheet(page).getByTestId('import-where')).toHaveAttribute('data-tip', /只选了几个文件夹：先放进收件箱\/导入\/我的Obsidian库\/，梦游再分到各处/)
-    await sheet(page).getByRole('button', { name: '导入8篇' }).click()
-    await expect(sheet(page).getByTestId('import-result')).toContainText('进了收件箱/导入/我的Obsidian库/', { timeout: 15_000 })
+    await expect(sheet(page).getByTestId('import-where')).toHaveText('保存到收件箱/导入/我的Obsidian库/')
+    await expect(sheet(page).getByTestId('import-where')).toHaveAttribute('data-tip', /只选了几个文件夹：先保存到收件箱\/导入\/我的Obsidian库\/，梦游再分到各处/)
+    await sheet(page).getByRole('button', { name: '导入 8 篇' }).click()
+    await expect(sheet(page).getByTestId('import-result')).toContainText('位于 收件箱/导入/我的Obsidian库/', { timeout: 15_000 })
     expect(existsSync(join(vault, '收件箱/导入/我的Obsidian库/读书笔记/《思考，快与慢》.md'))).toBe(true)
     expect(existsSync(join(vault, '读书笔记'))).toBe(false)
-    await sheet(page).getByRole('button', { name: '撤回这次导入' }).click()
+    await sheet(page).getByRole('button', { name: '撤销此次导入' }).click()
     await expect.poll(() => existsSync(join(vault, '收件箱/导入'))).toBe(false)
 
     // 再导整个库：树里分类照旧在上面分组，导进来的文件夹在「不在分类里的」，和分类同一层；打开那一篇，图画得出来
     await openImport(page)
-    await sheet(page).getByRole('button', { name: '导入10篇' }).click()
-    await expect(sheet(page).getByTestId('import-result')).toContainText('原样放在库的最外层', { timeout: 15_000 })
+    await sheet(page).getByRole('button', { name: '导入 10 篇' }).click()
+    await expect(sheet(page).getByTestId('import-result')).toContainText('原样放在库的根目录', { timeout: 15_000 })
     await sheet(page).getByRole('button', { name: '关闭' }).click()
     await expect.poll(() => topNames(page)).toEqual(['收件箱', '课程', '阅读', '剪藏', '周记', '写作', '项目', '生活', '读书笔记', '附件', '工作', '灵感', '日记', '首页'])
     await item(page, '读书笔记').locator('.ft-tw').click()
@@ -168,37 +168,37 @@ test('① 整个 Obsidian 库：顶层文件夹原样放在最外层、和分类
   }
 })
 
-test('② 设置 › 文件和附件 › 左栏「用预设的分类」：关掉后图标栏只剩收件箱和自己放的几格，树不分组、按名字排、空的分类不画，首页不写「分类」；文件不动；打开回到原样', async () => {
+test('② 设置 › 文件和附件 › 左栏「使用预设分类」：关掉后图标栏只剩收件箱和自己放的几格，树不分组、按名字排、空的分类不画，首页不写「分类」；文件不动；打开回到原样', async () => {
   const run = await start()
   const { page, vault } = run
   try {
     // 读书笔记先放到左边（自己放的一格，关掉预设也留着）
     await item(page, '读书笔记').click({ button: 'right' })
-    await pickMenu(run, '放到左边')
+    await pickMenu(run, '添加到图标栏')
     await leftView(page, '文件')
     const CATS = ['收件箱', '课程', '阅读', '剪藏', '周记', '写作', '项目', '生活']
-    expect(await barNames(page)).toEqual(['文件', '待办', '日历', '最近', '书桌', ...CATS, '读书笔记', '梦游报告', '最近删掉的', '库', '设置和外观'])
-    expect(await groupHeads(page)).toEqual(['读进来的', '自己写的', '不在分类里的'])
+    expect(await barNames(page)).toEqual(['文件', '待办', '日历', '最近', '书桌', ...CATS, '读书笔记', '梦游报告', '最近删除', '库', '设置和外观'])
+    expect(await groupHeads(page)).toEqual(['收集', '创作', '不在分类里的'])
     const notesBefore = git(vault, 'ls-files').split('\n').filter((p) => p.endsWith('.md')).sort()
 
     await page.keyboard.press('Meta+,')
     await settings(page).getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '文件和附件', exact: true }).click()
     const group = settings(page).getByRole('group', { name: '左栏' })
-    await expect(group.locator('.sa-lb')).toHaveText(['用预设的分类', '收件箱', '放在左边的文件夹'])
-    await expect(group.locator('[data-row="leftOwn"] .sa-cc')).toHaveText('1个')
-    await expect(group.locator('[data-row="leftInbox"] .sa-cc')).toHaveText('一直在')
-    const sw = group.getByRole('switch', { name: '用预设的分类' })
+    await expect(group.locator('.sa-lb')).toHaveText(['使用预设分类', '收件箱', '图标栏中的文件夹'])
+    await expect(group.locator('[data-row="leftOwn"] .sa-cc')).toHaveText('1 个')
+    await expect(group.locator('[data-row="leftInbox"] .sa-cc')).toHaveText('始终保留')
+    const sw = group.getByRole('switch', { name: '使用预设分类' })
     await expect(sw).toHaveAttribute('aria-checked', 'true')
     await shot(page, 'wniqx-presets-1-settings')
     await sw.click()
     await expect(sw).toHaveAttribute('aria-checked', 'false')
-    await expect(page.getByTestId('settings-toast')).toContainText('预设分类关掉了：文件夹和笔记都没动，只是当普通文件夹显示')
+    await expect(page.getByTestId('settings-toast')).toContainText('已关闭预设分类：文件夹和笔记未改动，仅按普通文件夹显示')
     await shot(page, 'wniqx-presets-2-settings-off')
     await page.keyboard.press('Escape')
     await expect(settings(page)).toHaveCount(0)
 
     // 图标栏：收件箱和自己放的那一格
-    expect(await barNames(page)).toEqual(['文件', '待办', '日历', '最近', '书桌', '收件箱', '读书笔记', '梦游报告', '最近删掉的', '库', '设置和外观'])
+    expect(await barNames(page)).toEqual(['文件', '待办', '日历', '最近', '书桌', '收件箱', '读书笔记', '梦游报告', '最近删除', '库', '设置和外观'])
     // 树：没有分组标题；收件箱在最前，别的按名字排；空的写作、生活不画；分类是普通文件夹的图标
     expect(await groupHeads(page)).toEqual([])
     expect(await topNames(page)).toEqual(['收件箱', '读书笔记', '工作', '剪藏', '课程', '灵感', '日记', '项目', '阅读', '周记', '首页'])
@@ -207,7 +207,7 @@ test('② 设置 › 文件和附件 › 左栏「用预设的分类」：关掉
     await item(page, '课程').locator('.truncate').click()
     await expect(tabOn(page)).toHaveText('课程')
     await expect(pane(page).getByTestId('cat-desc')).toHaveCount(0)
-    await expect(pane(page).getByTestId('folder-lead')).toContainText(/^文件夹 · 2门课/)
+    await expect(pane(page).getByTestId('folder-lead')).toContainText(/^文件夹 · 2 门课/)
     await shot(page, 'wniqx-presets-3-off')
     // 文件一篇不动；左栏.json 记着关了、收起了哪几个
     expect(git(vault, 'ls-files').split('\n').filter((p) => p.endsWith('.md')).sort()).toEqual(notesBefore)
@@ -218,26 +218,26 @@ test('② 设置 › 文件和附件 › 左栏「用预设的分类」：关掉
     // 图标栏上收件箱那格右键：没有「不想要预设分类？」（已经关了）
     // 再打开：一切回到原样
     await page.keyboard.press('Meta+,')
-    await settings(page).getByRole('switch', { name: '用预设的分类' }).click()
+    await settings(page).getByRole('switch', { name: '使用预设分类' }).click()
     await page.keyboard.press('Escape')
-    expect(await barNames(page)).toEqual(['文件', '待办', '日历', '最近', '书桌', ...CATS, '读书笔记', '梦游报告', '最近删掉的', '库', '设置和外观'])
+    expect(await barNames(page)).toEqual(['文件', '待办', '日历', '最近', '书桌', ...CATS, '读书笔记', '梦游报告', '最近删除', '库', '设置和外观'])
     await leftView(page, '文件')
-    expect(await groupHeads(page)).toEqual(['读进来的', '自己写的', '不在分类里的'])
+    expect(await groupHeads(page)).toEqual(['收集', '创作', '不在分类里的'])
     await expect.poll(() => leftJson(vault).预设分类).toBeUndefined()
 
     // 分类那一格右键：「换图标和颜色…」排最前，最后一项去设置里关掉
     await cell(page, '课程').click({ button: 'right' })
     const m = menuLabels(await openedMenu(run))
-    expect(m[0]).toBe('换图标和颜色…')
-    expect(m.at(-1)).toBe('不想要预设分类？去设置里关掉…')
-    await pickMenu(run, '不想要预设分类？去设置里关掉…')
+    expect(m[0]).toBe('更改图标和颜色…')
+    expect(m.at(-1)).toBe('关闭预设分类…')
+    await pickMenu(run, '关闭预设分类…')
     await expect(settings(page).locator('[data-row="leftPresets"]')).toBeVisible()
   } finally {
     await run.close()
   }
 })
 
-test('③ 从树里拖一个文件夹到图标栏：落点一道线、「松手：放到左边」，松手放上去；几格之间拖着换顺序；右键「换图标和颜色…」排最前；「从左边拿下」能撤回', async () => {
+test('③ 从树里拖一个文件夹到图标栏：落点一道线、不写字，松手放上去；几格之间拖着换顺序；右键「更改图标和颜色…」排最前；「从图标栏移除」可撤销', async () => {
   const run = await start()
   const { page, vault } = run
   try {
@@ -262,7 +262,7 @@ test('③ 从树里拖一个文件夹到图标栏：落点一道线、「松手�
     // 拖「读书笔记」到最后一格分类的下面
     await hold(await center(item(page, '读书笔记')), { x: barBox.x + barBox.width / 2, y: lastCat.y + lastCat.height + 6 })
     await expect(line).toBeVisible()
-    await expect(say).toHaveText('松手：放到左边')
+    await expect(say).toHaveCount(0)
     const lb = (await line.boundingBox())!
     expect(Math.abs(lb.y - (lastCat.y + lastCat.height))).toBeLessThan(12)
     await shot(page, 'wniqx-drag-1-tree')
@@ -276,7 +276,7 @@ test('③ 从树里拖一个文件夹到图标栏：落点一道线、「松手�
     await leftView(page, '文件')
     const rb = (await cell(page, '读书笔记').boundingBox())!
     await hold(await center(item(page, '工作')), { x: rb.x + rb.width / 2, y: rb.y + 6 })
-    await expect(say).toHaveText('松手：放到左边')
+    await expect(say).toHaveCount(0)
     await page.mouse.up()
     await expect.poll(() => leftJson(vault).左边.slice(-2)).toEqual(['工作', '读书笔记'])
     // 已经在左边的、分类，拖过去不出线
@@ -298,12 +298,12 @@ test('③ 从树里拖一个文件夹到图标栏：落点一道线、「松手�
 
     // 右键自己放的那一格：「换图标和颜色…」排最前
     await cell(page, '工作').click({ button: 'right' })
-    expect(menuLabels(await openedMenu(run))).toEqual(['换图标和颜色…', '从左边拿下', '在「文件」里看位置', '上移', '下移'])
-    await pickMenu(run, '从左边拿下')
+    expect(menuLabels(await openedMenu(run))).toEqual(['更改图标和颜色…', '从图标栏移除', '在「文件」中显示', '上移', '下移'])
+    await pickMenu(run, '从图标栏移除')
     await expect(cell(page, '工作')).toHaveCount(0)
-    await expect(page.getByTestId('toast')).toContainText('「工作」从左边拿下了')
+    await expect(page.getByTestId('toast')).toContainText('已将「工作」从图标栏移除')
     expect(existsSync(join(vault, '工作/项目A 需求.md'))).toBe(true)
-    await page.getByTestId('toast').getByRole('button', { name: '撤回' }).click()
+    await page.getByTestId('toast').getByRole('button', { name: '撤销' }).click()
     await expect(cell(page, '工作')).toHaveCount(1)
     await expect.poll(() => leftJson(vault).左边.slice(-2)).toEqual(['读书笔记', '工作'])
   } finally {

@@ -101,14 +101,14 @@ export interface RenameResult {
 export async function renameFolder(v: Vault, folder: unknown, name: unknown, moved?: (from: string, to: string) => void): Promise<RenameResult> {
   const from = needFolder(folder)
   if (typeof name !== 'string') throw new Error('名字不对')
-  if (fixedFolder(from)) throw new Error(`「${from}」是固定的文件夹，不改名`)
+  if (fixedFolder(from)) throw new Error(`「${from}」是固定的文件夹，不能重命名`)
   const bad = checkFolderName(name)
   if (bad) throw new Error(bad)
   const to = join2(parentOf(from), name.trim())
   if (to === from) return { to, relinked: [], commit: null }
   // 只改大小写（ecp → ECP）在 Mac 上是同一个文件夹，不算重名
   if (to.toLowerCase() !== from.toLowerCase() && (await exists(v.abs(to)))) throw new Error(`已经有「${name.trim()}」了`)
-  return relocate(v, from, to, `文件夹改名：${from} → ${to}`, moved)
+  return relocate(v, from, to, `文件夹重命名：${from} → ${to}`, moved)
 }
 
 /** 文件夹挪进另一个文件夹（右键「移到 ›」；parent 是 '' 挪到最外层）：链接、置顶、左栏一起换，一次提交 */
@@ -116,8 +116,8 @@ export async function moveFolder(v: Vault, folder: unknown, parent: unknown, mov
   const from = needFolder(folder)
   if (typeof parent !== 'string') throw new Error('文件夹不对')
   if (parent) needFolder(parent)
-  if (fixedFolder(from)) throw new Error(`「${from}」是固定的文件夹，不挪`)
-  if (parent === from || parent.startsWith(from + '/')) throw new Error('不能挪进它自己里面')
+  if (fixedFolder(from)) throw new Error(`「${from}」是固定的文件夹，不能移动`)
+  if (parent === from || parent.startsWith(from + '/')) throw new Error('不能移到它自己里面')
   const to = join2(parent, from.split('/').pop()!)
   if (to === from) return { to, relinked: [], commit: null }
   if (await exists(v.abs(to))) throw new Error(`「${parent || v.name}」里已经有「${from.split('/').pop()}」了`)
@@ -214,7 +214,7 @@ export const folderTrashMessage = (f: string, files: number, att: number) => `�
  */
 export async function trashFolder(v: Vault, folder: unknown, put: (abs: string) => Promise<void>): Promise<FolderTrashed> {
   const f = needFolder(folder)
-  if (fixedFolder(f)) throw new Error(`「${f}」是固定的文件夹，不能删`)
+  if (fixedFolder(f)) throw new Error(`「${f}」是固定的文件夹，不能删除`)
   const n = await countFiles(v, f)
   const att = await folderAttachments(v, f)
   const goes = new Set(att.go)
@@ -235,7 +235,7 @@ export async function trashFolder(v: Vault, folder: unknown, put: (abs: string) 
  * 返回删除那次的提交号；都没进过 Git 时没有
  */
 export async function trashFiles(v: Vault, paths: unknown, put: (abs: string) => Promise<void>): Promise<string | null> {
-  if (!Array.isArray(paths) || !paths.length || paths.some((p) => typeof p !== 'string' || /\.md$/i.test(p))) throw new Error('要删的不对')
+  if (!Array.isArray(paths) || !paths.length || paths.some((p) => typeof p !== 'string' || /\.md$/i.test(p))) throw new Error('要删除的项无效')
   // 已经不在了的（界面上那一行是旧的：导入停下删掉了、撤回了、在访达里删了）：当已经删了，不再报 ENOENT
   const list: string[] = []
   for (const p of new Set(paths as string[])) {
@@ -278,7 +278,7 @@ export async function moveMany(v: Vault, paths: unknown, folder: unknown, moved?
   const commit = await commitTouched(
     v.root,
     touched,
-    `移动 ${own.length} 个：${names.slice(0, 5).join('、')}${names.length > 5 ? ' 等' : ''} → ${plan.folder || v.name}${carried.length ? `（${own.length > 1 ? '它们' : '它'}的数据库跟着挪：${carried.join('、')}）` : ''}`,
+    `移动 ${own.length} 个：${names.slice(0, 5).join('、')}${names.length > 5 ? ' 等' : ''} → ${plan.folder || v.name}${carried.length ? `（${own.length > 1 ? '它们' : '它'}的数据库随之移动：${carried.join('、')}）` : ''}`,
   )
   return { moves, skipped: plan.skipped, commit }
 }
@@ -410,7 +410,7 @@ export interface MovePlan {
 }
 
 export async function planMoveMany(v: Vault, paths: unknown, folder: unknown): Promise<MovePlan> {
-  if (!Array.isArray(paths) || !paths.length || paths.some((p) => typeof p !== 'string')) throw new Error('要挪的不对')
+  if (!Array.isArray(paths) || !paths.length || paths.some((p) => typeof p !== 'string')) throw new Error('要移动的项无效')
   if (typeof folder !== 'string') throw new Error('文件夹不对')
   if (folder) needFolder(folder)
   const list = [...new Set(paths as string[])]
@@ -424,8 +424,8 @@ export async function planMoveMany(v: Vault, paths: unknown, folder: unknown): P
     const st = await stat(v.abs(p)).catch(() => null)
     if (!st) continue
     if (st.isDirectory()) {
-      if (fixedFolder(p)) throw new Error(`「${p}」是固定的文件夹，不挪`)
-      if (folder === p || inside(folder, p)) throw new Error(`不能把「${p.split('/').pop()}」挪进它自己里面`)
+      if (fixedFolder(p)) throw new Error(`「${p}」是固定的文件夹，不能移动`)
+      if (folder === p || inside(folder, p)) throw new Error(`不能把「${p.split('/').pop()}」移到它自己里面`)
       if (parentOf(p) !== folder) dirs.push(p)
     } else if (/\.md$/i.test(p)) {
       if (parentOf(p) !== folder) notes.push(p)

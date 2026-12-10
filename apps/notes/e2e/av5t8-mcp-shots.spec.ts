@@ -53,8 +53,8 @@ for (const [skin, tone] of [
       await shot('mcp-off')
 
       await row(page, 'mcpOn').getByRole('switch').click()
-      await row(page, 'mcp-claude-code').getByRole('button', { name: '装上' }).click()
-      await row(page, 'mcp-claude-code').getByText('已装上').waitFor()
+      await row(page, 'mcp-claude-code').getByRole('button', { name: '安装' }).click()
+      await row(page, 'mcp-claude-code').getByText('已安装').waitFor()
       const e = JSON.parse(readFileSync(join(home, '.claude.json'), 'utf8')).mcpServers['canvas-notes'] as { command: string; args: string[]; env: Record<string, string> }
       const c = new Client({ name: 'shots', version: '0' })
       await c.connect(new StdioClientTransport({ command: e.command, args: e.args, env: { PATH: process.env.PATH ?? '', ...e.env } }))
@@ -71,11 +71,11 @@ for (const [skin, tone] of [
       await page.keyboard.press('Meta+Comma')
       await page.keyboard.press('Meta+Comma')
       await dlg(page).getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '对外接口', exact: true }).click()
-      await row(page, 'mcp-claude-code').getByText('7天调了6次').waitFor()
+      await row(page, 'mcp-claude-code').getByText('7 天内调用 6 次').waitFor()
       await shot('mcp-on')
       await dlg(page).locator('.set-body').evaluate((el) => (el.scrollTop = 99999))
       await shot('mcp-on-bottom')
-      await row(page, 'mcpLog').getByRole('button', { name: '看记录' }).click()
+      await row(page, 'mcpLog').getByRole('button', { name: '查看记录' }).click()
       await dlg(page).getByRole('list', { name: '今天的调用' }).getByRole('listitem').first().waitFor()
       await shot('mcp-log')
       // 窄的设置（A 风格开成标签、窗口窄）：记录一条折成两行

@@ -277,11 +277,11 @@ export function groupHead(g: Group, o: { q: string; claudeDone: boolean; why?: s
   if (g === 'recent') return { name: t('最近打开') }
   if (g === 'best') return o.why ? { name: t('最合适'), why: `· ${o.why}` } : { name: t('最合适') }
   if (g === 'notes') return { name: t('笔记') }
-  if (g === 'text') return { name: t('笔记和PDF里的字') }
+  if (g === 'text') return { name: t('笔记和 PDF 里的字') }
   if (g === 'meaning') return { name: t('意思相近'), why: t('· 本机小模型，不联网') }
   if (g === 'cmd') return { name: t('命令') }
-  if (g === 'web') return { name: t('网页和AI') }
-  if (g === 'claude' && o.claudeDone) return { name: t('Claude找到的') }
+  if (g === 'web') return { name: t('网页和 AI') }
+  if (g === 'claude' && o.claudeDone) return { name: t('Claude 找到的') }
   return null
 }
 

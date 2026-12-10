@@ -69,25 +69,25 @@ export function actScope(name: string, args: Record<string, unknown>, tab: ActTa
 /** 做完时提示条上的话（原型 A：「整理好了 · 挪了4张卡」「改好了 · 改了3段」），后面跟「撤回」 */
 export function actDoneText(area: AiActArea, t: ActTally): string {
   if (area === 'board') {
-    const parts = [t.moved && tNow('挪了{n}张卡', { n: t.moved }), t.added && tNow('加了{n}张卡', { n: t.added }), t.changed && tNow('改了{n}张卡', { n: t.changed })].filter(Boolean)
-    return [tNow('整理好了'), ...parts].join(' · ')
+    const parts = [t.moved && tNow('已移动 {n} 张卡片', { n: t.moved }), t.added && tNow('已添加 {n} 张卡片', { n: t.added }), t.changed && tNow('已修改 {n} 张卡片', { n: t.changed })].filter(Boolean)
+    return [tNow('已整理'), ...parts].join(' · ')
   }
   if (area === 'doc') {
-    const parts = [t.changed && tNow('改了{n}段', { n: t.changed }), t.added && tNow('加了{n}段', { n: t.added })].filter(Boolean)
-    return [tNow('改好了'), ...parts].join(' · ')
+    const parts = [t.changed && tNow('已修改 {n} 段', { n: t.changed }), t.added && tNow('已添加 {n} 段', { n: t.added })].filter(Boolean)
+    return [tNow('已修改'), ...parts].join(' · ')
   }
-  return t.clipped ? tNow('做好了 · 剪了{n}段', { n: t.clipped }) : tNow('做好了')
+  return t.clipped ? tNow('已完成 · 剪藏 {n} 段', { n: t.clipped }) : tNow('已完成')
 }
 
 /** 文档栏收尾那句的前半（后面跟这一篇加减的行数「+20 −0」，数字照改动卡上色）：做完「改好了」，停下「停下了 · 改的留着」 */
 export function docLinesHead(stopped: boolean): string {
-  return stopped ? tNow('停下了 · 改的留着') : tNow('改好了')
+  return stopped ? tNow('已停止') : tNow('已修改')
 }
 
 /** 停下以后（这一步做完了）提示条上的话 */
 export function actHaltText(t: ActTally): string {
   const n = t.moved + t.added + t.changed + t.clipped
-  return n ? tNow('停下了 · 做完的{n}步留着', { n }) : tNow('停下了 · 什么也没改')
+  return n ? tNow('已停止 · 保留已完成的 {n} 步', { n }) : tNow('已停止 · 未修改')
 }
 
 /** 整篇改写时改了几段：新的一篇里有几段是原来没有的（按空行分段，空段不算） */

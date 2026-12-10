@@ -19,7 +19,7 @@ const look = (vault: string) => {
   mkdirSync(ud, { recursive: true })
   writeFileSync(join(ud, 'settings.json'), JSON.stringify({ appearance: { followSystem: false, skin: DARK ? 'petrol' : 'sky', frame: 'b', winBg: 'aurora' } }))
 }
-const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中的这句' })
+const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中内容' })
 const sideIn = (scope: Locator) => scope.getByRole('region', { name: '旁支' })
 
 async function shot(run: Running, name: string) {
@@ -100,7 +100,7 @@ test('白板上的 AI 讲解卡：小框、开着旁支、收起只留小标', a
     await selectText(page, body, '分数要先', '变成权重。')
     await expect(askbox(page)).toBeVisible()
     await shot(run, 'board-askbox')
-    await askbox(page).getByRole('button', { name: '问这句' }).click()
+    await askbox(page).getByRole('button', { name: '询问 AI' }).click()
     await page.keyboard.insertText('V 在这里是什么？')
     await page.keyboard.press('Enter')
     const s = sideIn(card)
@@ -162,7 +162,7 @@ test('问框的回答：开着旁支（旁支的输入框钉在问框底部）�
     await selectText(page, ans, '任何向量', '的组合，')
     await expect(askbox(page)).toBeVisible()
     await shot(run, 'ask-askbox')
-    await askbox(page).getByRole('button', { name: '问这句' }).click()
+    await askbox(page).getByRole('button', { name: '询问 AI' }).click()
     await page.keyboard.insertText('为什么是组合？')
     await page.keyboard.press('Enter')
     const s = sideIn(ask)

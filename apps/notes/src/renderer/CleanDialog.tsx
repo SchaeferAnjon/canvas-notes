@@ -34,19 +34,19 @@ export function CleanDialog(props: { ask: CleanAsk }) {
   const why = (w: UnsureWhy): string => {
     switch (w.k) {
       case 'hand':
-        return t('iPad手写')
+        return t('iPad 手写')
       case 'download':
         return t('网页里下载的')
       case 'cover':
         return t('首页封面')
       case 'frame':
-        return t('像MeetCaption的关键画面')
+        return t('像 MeetCaption 的关键画面')
       case 'recent':
-        return t('刚加进来（1分钟内）')
+        return t('刚添加（1 分钟内）')
       case 'ignored':
-        return t('Git不管它，清了放不回来')
+        return t('不受 Git 管理，清理后无法恢复')
       case 'nogit':
-        return t('库不是Git仓库，清了放不回来')
+        return t('库不是 Git 仓库，清理后无法恢复')
       case 'owner':
         return t('是《{name}》的截图', { name: fileName(w.name) })
       case 'stem':
@@ -83,7 +83,7 @@ export function CleanDialog(props: { ask: CleanAsk }) {
             <span>{t('全选')}</span>
           </label>
           <span className="clean-sum num" data-testid="clean-total">
-            {t('已选{n}个 · {size}', { n: picked.length, size: sizeText(total) })}
+            {t('已选 {n} 个 · {size}', { n: picked.length, size: sizeText(total) })}
           </span>
         </div>
         <ul className="clean-list" aria-label={t('要清理的附件')}>
@@ -109,7 +109,7 @@ export function CleanDialog(props: { ask: CleanAsk }) {
         </ul>
         {ask.unsure.length > 0 && (
           <>
-            <p className="clean-unsure-h">{t('拿不准，不清（{n}个）', { n: ask.unsure.length })}</p>
+            <p className="clean-unsure-h">{t('拿不准，不清（{n} 个）', { n: ask.unsure.length })}</p>
             <ul className="clean-list unsure" aria-label={t('拿不准，不清')}>
               {ask.unsure.map((i) => (
                 <li key={i.path} className="clean-row unsure" title={i.path}>
@@ -129,14 +129,14 @@ export function CleanDialog(props: { ask: CleanAsk }) {
             </ul>
           </>
         )}
-        <p className="note">{t('移到废纸篓是一次提交，底栏能撤回，「最近删掉的」里也能放回原处。')}</p>
+        <p className="note">{t('移到废纸篓记为一次提交，可在底栏撤销，也可在「最近删除」中恢复。')}</p>
         <div className="act">
           <button className="btn btn-sm" onClick={() => ask.done(null)}>
             {t('取消')}
           </button>
           <button className="btn btn-primary btn-sm" ref={ok} disabled={!picked.length} onClick={() => ask.done(picked.map((i) => i.path))}>
             <Codicon name="trash" size={14} />
-            {t('移到废纸篓{n}个', { n: picked.length })}
+            {t('移到废纸篓 {n} 个', { n: picked.length })}
           </button>
         </div>
       </div>

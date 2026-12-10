@@ -87,6 +87,17 @@
   margin-top: 16px;
 }
 
+/* 插件要可选权限时问的框（web/ExtPermissionDialog.tsx）：同上，标题下一块 --fill 底列出要的几项，13 号 --t1，左边小圆点 */
+.ext-perm-list {
+  margin: 12px 0 0;
+  padding: 10px 12px 10px 28px;
+  border-radius: 8px;
+  background: var(--fill);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--t1);
+}
+
 /* 清理没用到的附件的确认框（CleanDialog）：520 宽；一行全选和勾着的合计，下面列表最高 300 能滚：勾、缩略图 40×30、名字 13 --t1 和文件夹 12 等宽 --t3、右边大小；
    拿不准的另一组，不能勾，问号 + 名字 + 右边为什么（12 --t3） */
 .clean-dlg {

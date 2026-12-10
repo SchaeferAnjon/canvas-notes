@@ -58,7 +58,7 @@ async function viewMenu(page: Page, db: Locator, name: string) {
   return page.getByRole('menu', { name: '视图' })
 }
 
-test('视图标签条：切换只记在本机不写文件；加一个看板直接起名、复制、换看法、删除、双击改名、拖着换顺序，每一步只换 base 块那几行，撤回回到上一步', async () => {
+test('视图标签条：切换只记在本机不写文件；加一个看板直接起名、复制、换看法、删除、双击重命名、拖着换顺序，每一步只换 base 块那几行，撤销回到上一步', async () => {
   const run = await launch(FILES)
   const { page, vault, app } = run
   const file = () => readFileSync(join(vault, DOC), 'utf8')
@@ -85,11 +85,11 @@ test('视图标签条：切换只记在本机不写文件；加一个看板直�
     await page.screenshot({ path: 'test-results/i921u-views-1.png' })
 
     // 最右「+」加一个看板：叫「看板 2」，标签上直接起名「学习看板」
-    await db.getByRole('button', { name: '加一个视图' }).click()
-    await page.getByRole('menu', { name: '加一个视图' }).getByRole('menuitem', { name: '看板' }).click()
+    await db.getByRole('button', { name: '添加视图' }).click()
+    await page.getByRole('menu', { name: '添加视图' }).getByRole('menuitem', { name: '看板' }).click()
     const s1 = addView(ECP_BASE, { type: 'kanban', name: '看板 2', groupBy: defaultGroupProp(ctx) })
     await expect.poll(file).toBe(withBase(s1))
-    await expect(toast(page)).toContainText(`加了视图「看板 2」 · ${SUB}`)
+    await expect(toast(page)).toContainText(`已添加视图「看板 2」 · ${SUB}`)
     const box = db.getByRole('textbox', { name: '视图名' })
     await expect(box).toBeFocused()
     await box.fill('学习看板')
@@ -104,7 +104,7 @@ test('视图标签条：切换只记在本机不写文件；加一个看板直�
     // 点当前那个出菜单：复制这个视图（「学习看板 2」，esc 不改名）
     await db.getByRole('tab', { name: '学习看板' }).click()
     const menu = page.getByRole('menu', { name: '视图「学习看板」' })
-    await expect(menu.getByRole('menuitem')).toHaveText(['重命名双击标签', '复制这个视图', '删除这个视图'])
+    await expect(menu.getByRole('menuitem')).toHaveText(['重命名双击标签页', '复制这个视图', '删除这个视图'])
     await expect(menu.getByRole('menuitemradio')).toHaveText(['表格', '看板', '日历', '画廊'])
     await expect(menu.getByRole('menuitemradio', { name: '看板' })).toHaveAttribute('aria-checked', 'true')
     await page.screenshot({ path: 'test-results/i921u-views-menu.png' })
@@ -128,7 +128,7 @@ test('视图标签条：切换只记在本机不写文件；加一个看板直�
     await page.getByRole('menu', { name: '视图「学习看板 2」' }).getByRole('menuitemradio', { name: '表格' }).click()
     const s4 = setViewType(s3, 6, 'table', { groupBy: '状态', date: '日期' })
     await expect.poll(file).toBe(withBase(s4))
-    await expect(toast(page)).toContainText('「学习看板 2」换成了表格')
+    await expect(toast(page)).toContainText('已将「学习看板 2」切换为 表格')
 
     // 删除这个视图：只拿掉那一段，回到左边那个
     // 换成表格以后多了「隐藏了 N 列」，七个标签又摆不下：收成下拉，下拉里删
@@ -137,7 +137,7 @@ test('视图标签条：切换只记在本机不写文件；加一个看板直�
     const s5 = removeView(s4, 6)
     expect(s5).toBe(s2)
     await expect.poll(file).toBe(withBase(s5))
-    await expect(toast(page)).toContainText('删掉了视图「学习看板 2」 · 数据没动，只拿掉 base 块里这个视图')
+    await expect(toast(page)).toContainText('已删除视图「学习看板 2」 · 数据未改动，仅移除 base 块中的此视图')
     await expect(db.getByRole('tab', { selected: true })).toHaveText('学习看板')
 
     // 双击「日历」直接改名「月历」
@@ -163,7 +163,7 @@ test('视图标签条：切换只记在本机不写文件；加一个看板直�
     // 双击时先切到了「月历」，改名、挪位置以后还看着它（按名字记）
     await expect(db.getByRole('tab', { selected: true })).toHaveText('月历')
     // 底部「撤回」：只撤这一步
-    await toast(page).getByRole('button', { name: '撤回' }).click()
+    await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect.poll(file).toBe(withBase(s6))
     await expect(tabs(db)).toHaveText(['全部', '看板', '月历', '画廊', '没学完的', '学习看板'])
   } finally {
@@ -171,7 +171,7 @@ test('视图标签条：切换只记在本机不写文件；加一个看板直�
   }
 })
 
-test('筛选面板改了就存：加一条、选值才写；加一组里另算或；且 / 或；撤回回到上一步；全部去掉一个字不差回到原样', async () => {
+test('筛选面板改了就存：加一条、选值才写；加一组里另算或；且 / 或；撤销回到上一步；全部去掉一个字不差回到原样', async () => {
   const run = await launch(FILES)
   const { page, vault, app } = run
   const file = () => readFileSync(join(vault, DOC), 'utf8')
@@ -180,9 +180,9 @@ test('筛选面板改了就存：加一条、选值才写；加一组里另算�
     const db = await setup(page)
     await tool(db, '筛选').click()
     const panel = page.getByRole('dialog', { name: '筛选' })
-    await expect(panel.locator('.fhd')).toHaveText('筛选「全部」改了就存进这个视图留下 8 条')
-    await expect(panel).toContainText('还没有条件')
-    await panel.getByRole('button', { name: '加一条' }).click()
+    await expect(panel.locator('.fhd')).toHaveText('筛选「全部」更改将保存到此视图留下 8 条')
+    await expect(panel).toContainText('尚无条件')
+    await panel.getByRole('button', { name: '新建' }).click()
     const top = (i: number) => panel.locator('.fbody > .frow').nth(i)
     await expect(top(0).getByRole('combobox', { name: '列' })).toHaveValue('状态')
     // 值没选：只在面板上，文件不动
@@ -192,7 +192,7 @@ test('筛选面板改了就存：加一条、选值才写；加一组里另算�
     const f1: BaseFilter = { conj: 'and', items: [{ prop: '状态', op: '==', value: '在学' }] }
     const s1 = setViewFilter(ECP_BASE, 0, f1)
     await expect.poll(file).toBe(withBase(s1))
-    await expect(toast(page)).toContainText(`改了筛选，存进了「全部」 · ${SUB}`)
+    await expect(toast(page)).toContainText(`已修改筛选，已保存到「全部」 · ${SUB}`)
     await expect(db.locator('.base-count')).toHaveText(countOf(s1, 0))
     await expect(panel.locator('.fhd .left')).toHaveText(`留下 ${queryView(ctxOf(s1), 0).rows.length} 条`)
     await expect(tool(db, '筛选')).toHaveText('筛选 1')
@@ -206,9 +206,9 @@ test('筛选面板改了就存：加一条、选值才写；加一组里另算�
     await g(0).getByRole('combobox', { name: '条件' }).selectOption({ label: '为空' })
     const s2 = setViewFilter(s1, 0, { conj: 'and', items: [f1.items[0]!, { conj: 'or', items: [{ prop: '日期', op: 'empty', value: '' }] }] })
     await expect.poll(file).toBe(withBase(s2))
-    await group.getByRole('button', { name: '在这组加一条' }).click()
+    await group.getByRole('button', { name: '在此组中新建' }).click()
     await g(1).getByRole('combobox', { name: '列' }).selectOption('日期')
-    await g(1).getByRole('combobox', { name: '值' }).selectOption({ label: '7天后' })
+    await g(1).getByRole('combobox', { name: '值' }).selectOption({ label: '7 天后' })
     const f3: BaseFilter = {
       conj: 'and',
       items: [
@@ -234,7 +234,7 @@ test('筛选面板改了就存：加一条、选值才写；加一组里另算�
     await expect.poll(file).toBe(withBase(s4))
     await expect(db.locator('.base-count')).toHaveText(countOf(s4, 0))
     // 撤回：只撤这一步，回到「且」
-    await toast(page).getByRole('button', { name: '撤回' }).click()
+    await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect.poll(file).toBe(withBase(s3))
     await expect(db.locator('.base-count')).toHaveText(countOf(s3, 0))
 
@@ -245,7 +245,7 @@ test('筛选面板改了就存：加一条、选值才写；加一组里另算�
     await expect(db.locator('.base-count')).toHaveText('8 条')
     // 再开面板：加一条又「全部去掉」，文件还是原样
     await tool(db, '筛选').click()
-    await panel.getByRole('button', { name: '加一条' }).click()
+    await panel.getByRole('button', { name: '新建' }).click()
     await top(0).getByRole('combobox', { name: '值' }).selectOption('学完')
     await expect.poll(file).toBe(withBase(setViewFilter(ECP_BASE, 0, { conj: 'and', items: [{ prop: '状态', op: '==', value: '学完' }] })))
     await panel.getByRole('button', { name: '全部去掉' }).click()
@@ -255,7 +255,7 @@ test('筛选面板改了就存：加一条、选值才写；加一组里另算�
   }
 })
 
-test('排序和分组改了就存：加一个排序、换降序、×；按状态分组画组头、点组名收起只记在本机；不分组回到原样', async () => {
+test('排序和分组改了就存：添加排序、换降序、×；按状态分组画组头、点组名收起只记在本机；不分组回到原样', async () => {
   const run = await launch(FILES)
   const { page, vault, app } = run
   const file = () => readFileSync(join(vault, DOC), 'utf8')
@@ -266,10 +266,10 @@ test('排序和分组改了就存：加一个排序、换降序、×；按状态
     await tool(db, '排序').click()
     const sort = page.getByRole('dialog', { name: '排序' })
     await expect(sort).toContainText('没排序：照文件名')
-    await sort.getByRole('button', { name: '加一个排序' }).click()
+    await sort.getByRole('button', { name: '添加排序' }).click()
     const s1 = setViewSort(ECP_BASE, 0, [{ prop: '状态', desc: false }])
     await expect.poll(file).toBe(withBase(s1))
-    await expect(toast(page)).toContainText(`按「状态」升序，存进了「全部」 · ${SUB}`)
+    await expect(toast(page)).toContainText(`按「状态」升序，已保存到「全部」 · ${SUB}`)
     await sort.getByRole('combobox', { name: '升序还是降序' }).selectOption('desc')
     const s2 = setViewSort(s1, 0, [{ prop: '状态', desc: true }])
     await expect.poll(file).toBe(withBase(s2))
@@ -286,7 +286,7 @@ test('排序和分组改了就存：加一个排序、换降序、×；按状态
     await menu.getByRole('menuitemradio', { name: '状态' }).click()
     const s3 = setViewGroup(ECP_BASE, 0, { prop: '状态', desc: false })
     await expect.poll(file).toBe(withBase(s3))
-    await expect(toast(page)).toContainText(`按「状态」分组，存进了「全部」 · ${SUB}`)
+    await expect(toast(page)).toContainText(`按「状态」分组，已保存到「全部」 · ${SUB}`)
     await expect(tool(db, '分组')).toHaveText('按「状态」分组')
     const heads = db.locator('tr.base-grp')
     await expect(heads).toHaveText(['未开始4', '在学2', '学完2'])
@@ -332,7 +332,7 @@ test('窄于 560：标签收成一个下拉、分组筛选排序只留图标，�
     await bar.getByRole('button', { name: '切换视图：全部' }).click()
     const menu = page.getByRole('menu', { name: '视图' })
     await expect(menu.getByRole('group', { name: '视图' }).getByRole('menuitemradio')).toHaveText(['全部', '看板', '日历', '画廊', '没学完的'])
-    await expect(menu.getByRole('menuitem')).toHaveText(['重命名双击标签', '复制这个视图', '删除这个视图', '加一个视图'])
+    await expect(menu.getByRole('menuitem')).toHaveText(['重命名双击标签页', '复制这个视图', '删除这个视图', '添加视图'])
     await menu.getByRole('group', { name: '视图' }).getByRole('menuitemradio', { name: '没学完的' }).click()
     await expect(bar.getByRole('button', { name: '切换视图：没学完的' })).toBeVisible()
     await expect(db.locator('.base-count')).toHaveText(countOf(ECP_BASE, 4))

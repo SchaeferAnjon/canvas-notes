@@ -30,7 +30,7 @@ export async function ask(system: string, prompt: string, signal: AbortSignal, o
   if (!log) return askOnce(system, prompt, signal, onText, feature, w)
   // 量测（e2e/import-measure.ts）看真 AI 问了几次、每次多久、哪个功能问的：一问一行，不记问的话（真库的句子不落进日志）
   const start = Date.now()
-  const kind = isJudgePrompt(prompt) ? '梦游判断' : isWikiPrompt(prompt) ? '梦游Wiki判断' : isEntryPrompt(prompt) || isEntryLinkPrompt(prompt) ? '词条页' : (/^命令：(\S+)/.exec(prompt)?.[1] ?? '')
+  const kind = isJudgePrompt(prompt) ? '梦游判断' : isWikiPrompt(prompt) ? '梦游 Wiki 判断' : isEntryPrompt(prompt) || isEntryLinkPrompt(prompt) ? '词条页' : (/^命令：(\S+)/.exec(prompt)?.[1] ?? '')
   const line = (ok: boolean) => appendFileSync(log, JSON.stringify({ feature, kind, start, end: Date.now(), ok }) + '\n')
   try {
     const out = await askOnce(system, prompt, signal, onText, feature, w)
@@ -45,7 +45,7 @@ export async function ask(system: string, prompt: string, signal: AbortSignal, o
 async function askOnce(system: string, prompt: string, signal: AbortSignal, onText: (delta: string) => void, feature: AiFeature, w: AskWith): Promise<string> {
   if (process.env.CN_AI_FAKE === '1') {
     // 测试看每一问用的哪一家、哪一档（task-0fhyo）、交给 AI 的是什么话：CN_FAKE_PICK_LOG 给了就一问记一行
-    if (process.env.CN_FAKE_PICK_LOG) appendFileSync(process.env.CN_FAKE_PICK_LOG, JSON.stringify({ cmd: isJudgePrompt(prompt) ? '梦游判断' : isWikiPrompt(prompt) ? '梦游Wiki判断' : (/^命令：(\S+)/.exec(prompt)?.[1] ?? ''), feature, pick: w.pick ?? null, prompt }) + '\n')
+    if (process.env.CN_FAKE_PICK_LOG) appendFileSync(process.env.CN_FAKE_PICK_LOG, JSON.stringify({ cmd: isJudgePrompt(prompt) ? '梦游判断' : isWikiPrompt(prompt) ? '梦游 Wiki 判断' : (/^命令：(\S+)/.exec(prompt)?.[1] ?? ''), feature, pick: w.pick ?? null, prompt }) + '\n')
     failOnce(prompt)
     // / 命令想一会儿再答（CN_FAKE_ASK_MS，默认不等）：测答着时点「停下」（ai-entries.spec.ts）
     const hold = Number(process.env.CN_FAKE_ASK_MS ?? 0)
@@ -174,6 +174,7 @@ function fakeAutoRule(said: string): string {
   if (big) return yaml(['- name: 大额支出提醒', '  when: [{added: true}, {changed: 金额}]', `  if: {and: [收支 == "支出", 金额 > ${big[1]}]}`, '  do:', '    - notify: 这笔有点大：{{名字}} {{金额}}'])
   if (/每周日/.test(said)) return yaml(['- name: 提醒记账', '  when: {every: week, day: 日, at: "21:00"}', '  missed: once', '  do:', '    - todo: 记这周的账', '      file: 生活/待办.md', '      date: 今天 21:00'])
   if (/每月最后一天|月底/.test(said)) return yaml(['- name: 月底写账单摘要', '  when: {every: month, day: last, at: "21:00"}', '  missed: once', '  do:', '    - ai: summary', '      rows: 日期.month == today().month', '      prompt: 收入、支出、结余，花得最多的三类', '      folder: 生活/记账/账单摘要'])
+  // ui-text-keep：写给 AI 的提示词，不在界面上
   return yaml(['- name: 新加就通知', '  when: {added: true}', '  do:', `    - notify: ${said.slice(0, 20) || '新加了一条'}`])
 }
 
@@ -218,7 +219,8 @@ function fake(prompt: string): string {
     case '总结这页':
       return '这一页记了冰岛自驾要先定的三件事：住处、租车和看极光的两晚。住处还没订，车要四驱。极光看预报再定是哪两晚。'
     case '文件夹小结':
-      return '这周主要在读 ECP 的第 5 讲。冰岛的机票订好了。住宿还没定。'
+      return '这周主要在读 ECP 的第 5 讲。冰岛的机票订好了。住宿还没定。' // ui-text-keep：测试用假 AI 的回答
+    // ui-text-keep：认 folder-ai.ts fileInPrompt 的头一行「命令：挪进文件夹」（给 AI 的话，不在界面上），两边要一字不差
     case '挪进文件夹': {
       // 内容里写着这个文件夹名字的那几条
       const folder = /^文件夹：(.+)$/m.exec(prompt)?.[1]?.split('/').pop() ?? ''
@@ -228,7 +230,7 @@ function fake(prompt: string): string {
         .map((b) => /^路径：(.+)$/m.exec(b)![1]!)
       return '```json\n' + JSON.stringify(hits) + '\n```'
     }
-    case '归类和改名':
+    case '归类和改名': // ui-text-keep：假 AI 认归类那一问的开头
       return '```json\n' + JSON.stringify(fakeFiling(prompt)) + '\n```'
     case '整理这几张':
     case '整理这几段': {
@@ -270,13 +272,13 @@ function fakeFiling(prompt: string) {
     if (orig && !/杂/.test(orig)) {
       const last = orig.split('/').pop()!
       const folder = /^学习/.test(orig) ? `${courseTop}/${last}` : /^工作/.test(orig) ? `${top('项目') ?? '项目'}/${last}` : (top('生活') ?? '生活')
-      out.push({ path, folder, name: null, why: `旧笔记在「${orig}」里，放进 ${folder}。` })
+      out.push({ path, folder, name: null, why: `旧笔记在「${orig}」中，移到 ${folder}。` })
     } else if (course) {
       const map = /类型: 导图/.test(props)
-      out.push({ path, folder: `${courseTop}/${course}`, name: map ? `第${lecture ?? '?'}讲 ${course} 导图` : null, why: `属性里写着课程「${course}」${lecture ? `、第${lecture}讲` : ''}，放进这门课。` })
+      out.push({ path, folder: `${courseTop}/${course}`, name: map ? `第${lecture ?? '?'}讲 ${course} 导图` : null, why: `属性里写着课程「${course}」${lecture ? `、第${lecture}讲` : ''}，移到这门课。` })
     } else if (courses.some((c) => text.includes(c))) {
       const c = courses.find((x) => text.includes(x))!
-      out.push({ path, folder: `${courseTop}/${c}`, name: null, why: `讲的是「${c}」这门课，放进这门课。` })
+      out.push({ path, folder: `${courseTop}/${c}`, name: null, why: `讲的是「${c}」这门课，移到这门课。` })
     } else if (/极光|冰洞|巴黎/.test(text)) out.push({ path, folder: `${top('剪藏') ?? '剪藏'}/旅行`, name: null, why: '都是旅行的事' })
     else if (/周记/.test(text) && top('周记')) out.push({ path, folder: top('周记')!, name: null, why: '要写进周记的' })
     else if (/花市|周末|买菜|房租/.test(text) && top('生活')) out.push({ path, folder: top('生活')!, name: text.replace(/\s+/g, '').slice(0, 6), why: '日常的事，放生活' })

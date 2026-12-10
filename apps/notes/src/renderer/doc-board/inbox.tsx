@@ -73,7 +73,7 @@ export function InboxButton(props: { count: number }) {
       className={'dbc-btn db-inbox-btn' + (on ? ' on' : '')}
       aria-expanded={on}
       aria-haspopup="dialog"
-      aria-label={props.count ? t('收件箱 {n}条', { n: props.count }) : t('收件箱')}
+      aria-label={props.count ? t('收件箱 {n} 条', { n: props.count }) : t('收件箱')}
       data-testid="db-inbox"
       data-tip={on ? t('收起收件箱') : t('打开收件箱')}
       data-key={k ?? undefined}
@@ -294,20 +294,20 @@ export function InboxPop(props: { items: NoteFile[]; readOnly: boolean; onItemDo
       <div className="dbr-head">
         <Codicon name="inbox" size={15} />
         <b>{t('收件箱')}</b>
-        <span className="num">{t('{n}条', { n: all.length })}</span>
+        <span className="num">{t('{n} 条', { n: all.length })}</span>
         <span className="grow" />
         {k && <kbd>{k}</kbd>}
       </div>
       {all.length ? (
         <>
           <div className="dbr-hint">
-            <span>{t('拖进一列，就放进文档的那一节；')}</span>
+            <span>{t('拖到列中即添加到文档对应节；')}</span>
             <span>{t('拖到空白处，就放在那里。')}</span>
           </div>
           {all.length > 20 && (
             <label className="dbr-search">
               <Codicon name="search" size={13} />
-              <input aria-label={t('在收件箱里找')} placeholder={t('在收件箱里找')} value={q} onChange={(e) => setQ(e.currentTarget.value)} />
+              <input aria-label={t('在收件箱中查找')} placeholder={t('在收件箱中查找')} value={q} onChange={(e) => setQ(e.currentTarget.value)} />
             </label>
           )}
           <div className="dbr-list" ref={list} role="list" aria-label={t('收件箱里的')}>

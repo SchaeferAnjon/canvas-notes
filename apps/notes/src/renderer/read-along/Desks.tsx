@@ -87,9 +87,9 @@ function DeskDialog(props: { host: DeskHost }) {
   const k = keyFor('search')
   return createPortal(
     <div className="ra-scrim" onMouseDown={(e) => e.target === e.currentTarget && closeDialog()}>
-      <div className="ra-dlg" role="dialog" aria-label="存成书桌" data-part="存成书桌的对话框" onKeyDown={(e) => e.key === 'Escape' && (e.preventDefault(), closeDialog())}>
-        <h3>存成书桌</h3>
-        <p className="lead">{`记下现在这一整套。以后从左栏「书桌」或 ${k ?? '搜索框'} 一下回到这个样子，网页回到读到的那段。`}</p>
+      <div className="ra-dlg" role="dialog" aria-label="存储为书桌" data-part="存成书桌的对话框" onKeyDown={(e) => e.key === 'Escape' && (e.preventDefault(), closeDialog())}>
+        <h3>存储为书桌</h3>
+        <p className="lead">{`保存当前标签页、网页和阅读位置。之后从左栏「书桌」或 ${k ?? '搜索框'} 即可回到此布局，网页回到上次阅读的段落。`}</p>
         <input ref={input} className="ra-name" aria-label="书桌的名字" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && save()} />
         <div className="gl">中间</div>
         <div role="group" aria-label="中间">
@@ -140,7 +140,7 @@ function DeskDialog(props: { host: DeskHost }) {
           </button>
           <button type="button" className="btn btn-sm btn-primary ra-26" onClick={save}>
             <Codicon name="layout" size={13} />
-            存成书桌
+            存储为书桌
           </button>
         </div>
       </div>
@@ -160,7 +160,7 @@ export function DeskPanel() {
   return (
     <aside className="side desk-side" aria-label="书桌">
       <ViewHead title="书桌">
-        <HeadBtn icon="add" label="把现在的样子存成书桌" onClick={() => openDeskDialog()} />
+        <HeadBtn icon="add" label="将当前布局存储为书桌" onClick={() => openDeskDialog()} />
       </ViewHead>
       <ul className="desk-list" aria-label="书桌">
         {away && <BeforeCard a={away} />}
@@ -169,7 +169,7 @@ export function DeskPanel() {
         ))}
       </ul>
       <p className="desk-foot">
-        {t('书桌记下中间开着哪几篇、右栏哪几个网页、各自读到哪一段。点一张就换成那一套，按后退回到换之前。')}
+        {t('书桌保存中间打开的笔记、右栏的网页和各自的阅读位置。点击即切换到该书桌，按后退返回切换前。')}
         <br />
         {rich(t('存在库里 {path}，跟着 Git 走。'), { path: <code>.canvas-notes/书桌/</code> })}
       </p>
@@ -214,7 +214,7 @@ function DeskCard(props: { e: DeskEntry; on: boolean; books: string[] }) {
   const items = [
     { label: '打开', icon: 'layout' as const, run: () => openDesk(e.file) },
     { label: '用现在的样子更新', icon: 'refresh' as const, run: () => void updateDesk(e.file, props.books) },
-    { label: '改名…', icon: 'edit' as const, run: () => setRenaming(true) },
+    { label: '重命名…', icon: 'edit' as const, run: () => setRenaming(true) },
   ]
   const saved = d.saved ? Date.parse(d.saved) : NaN
   return (
@@ -250,7 +250,7 @@ function DeskCard(props: { e: DeskEntry; on: boolean; books: string[] }) {
           className="desk-open"
           aria-label={`书桌「${d.name}」：${summary(d)}`}
           onClick={() => openDesk(e.file)}
-          onContextMenu={(ev) => void menuAt(ev, [...items.map((x) => ({ label: x.label, run: x.run })), '-', { label: '删掉这张书桌', run: () => void removeDesk(e.file) }])}
+          onContextMenu={(ev) => void menuAt(ev, [...items.map((x) => ({ label: x.label, run: x.run })), '-', { label: '删除此书桌', run: () => void removeDesk(e.file) }])}
         >
           <Thumb d={d} />
           <span className="desk-tx">
@@ -270,7 +270,7 @@ function DeskCard(props: { e: DeskEntry; on: boolean; books: string[] }) {
               <MenuItem key={x.label} icon={x.icon} label={x.label} onClick={() => (setMenu(null), x.run())} />
             ))}
             <div className="ms" />
-            <MenuItem icon="trash" label="删掉这张书桌" right="笔记和网页都不动" onClick={() => (setMenu(null), void removeDesk(e.file))} />
+            <MenuItem icon="trash" label="删除此书桌" right="笔记和网页不受影响" onClick={() => (setMenu(null), void removeDesk(e.file))} />
           </div>
         </Popover>
       )}

@@ -37,7 +37,7 @@ test('大图开着：字母、退格、回车、Tab、⌘Z、⌘V 都不进文�
 
     const imgs = pane(page).locator('.cm-content .cm-image img')
     await imgs.nth(0).click()
-    const big = page.getByRole('dialog', { name: '看大图' })
+    const big = page.getByRole('dialog', { name: '查看大图' })
     await expect(big.locator('p')).toContainText('a.png')
     const before = await ed(page)
     expect(before.text).toBe(edited)

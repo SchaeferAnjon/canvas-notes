@@ -867,6 +867,19 @@ a.wl.cite:hover {
 a.wl.cite:hover {
   background: color-mix(in srgb, var(--acc) 22%, transparent);
 }
+/* AI 回答（右栏对话、旁支）里的链接要一眼看出能点（task-xickf，用户：「这个下划线太不明显了」，要像 Orca 对话里那样有颜色加下划线）：
+   网址、软件按名字认出的笔记、双链、页码一律强调色字 + 同色 1px 下划线（文档、白板卡里的链接照旧，那里是读写的正文） */
+:is(.am .txt, .sa .sat) :is(a.cite, a.pg) {
+  color: var(--acc-t);
+  text-decoration: underline;
+  text-decoration-color: currentColor;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+/* 双链平时不再垫淡底（和别的链接一个样子，不叠两种记号）；指着时那层底照旧 */
+:is(.am .txt, .sa .sat) a.wl.cite:not(:hover) {
+  background: none;
+}
 .doc .cm-wikilink {
   color: var(--acc-t);
   background: var(--acc-soft);
@@ -2168,48 +2181,6 @@ a.wl.cite:hover {
   min-width: 1.9em;
   text-align: right;
   color: var(--t3);
-}
-/* 「看得到」那一行（D 组小样 .see）：12px，每颗 22 高、圆角 6、--fill 底 --t2 字，这一页前面一个 6 的强调色圆点；能动手那颗透明底 1px --line2 描边 */
-.sees {
-  flex: none;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 5px;
-  padding: 0 12px 8px;
-  border-bottom: 1px solid var(--line);
-  font-size: 12px;
-}
-.sees .k {
-  color: var(--t3);
-}
-.sees .chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 100%;
-  height: 22px;
-  padding: 0 8px;
-  border-radius: 6px;
-  background: var(--fill);
-  color: var(--t2);
-  white-space: nowrap;
-}
-.sees .chip .tx {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.sees .chip.hands {
-  background: none;
-  box-shadow: 0 0 0 1px var(--line2);
-}
-.sees .dot {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--acc);
 }
 /* 消息列表 .msgs、空对话（问候、快捷命令）搬进了 @cn/ai-chat 的 chat.css、greeting.css（家族对话框样式统一） */
 /* 宽了在自己框里横着滚的一块（scroll-x.tsx，表格：白板卡、AI 回答、读 PDF 讲解卡、文档里的表格，task-83vl3）：

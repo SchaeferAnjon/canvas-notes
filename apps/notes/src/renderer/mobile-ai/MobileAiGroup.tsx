@@ -17,14 +17,14 @@ const errText = (e: unknown) => String((e as Error).message ?? e).replace(/^Erro
 function ago(t: number, now: number): string {
   const m = Math.floor((now - t) / 60_000)
   if (m < 1) return '刚刚'
-  if (m < 60) return `${m}分钟前`
+  if (m < 60) return `${m} 分钟前`
   const d = new Date(t)
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
 /** 手机全能模式的风险说明（设置里一句话） */
-export const RISK = '风险：开着全能模式时，拿着这台配好设备的人能让这台Mac的AI读写文件、跑命令、上网，只有删除、推送、发消息、提交表单、上传、付款、登录和改库外东西的命令要先在那台设备上点头（两分钟没回当不要）。'
+export const RISK = '风险：全能模式开启时，持有已配对设备的人可以让本机的 AI 读写文件、运行命令、联网，只有删除、推送、发消息、提交表单、上传、付款、登录和修改库外内容的命令需要先在该设备上确认（两分钟未确认视为拒绝）。'
 
 export function MobileAiGroup(props: { onNotice(t: string): void }) {
   const said = useSaid()
@@ -70,9 +70,9 @@ export function MobileAiGroup(props: { onNotice(t: string): void }) {
                     </svg>
                   </div>
                   <div className="mai-txt">
-                    <b>用iPhone或iPad扫一下</b>
-                    <p>在那边的画布笔记里：设置 › AI › 扫码配对。配好以后在同一个Wi‑Fi里问AI，先找这台Mac「{s.macName}」，用AI对话那一行选的那家答；两秒没回话就换云端。这台Mac答时，AI对话开着全能模式（手机上不切就跟这里的全能模式开关）和右栏AI一样能动手，关着只读这里的笔记库。全能模式要AI对话选这台Mac上的命令行（Claude Code、Codex、Gemini、OpenCode），选Key或本机模型时只读；只读时如果选的是Codex，读不了库。</p>
-                    <p className="mai-exp" data-testid="mobile-ai-expiry">{expired ? '这个码过期了，换一个再扫' : `这个码${left}分钟内有效，用一次就作废`}</p>
+                    <b>用 iPhone 或 iPad 扫码</b>
+                    <p>在那台设备的画布笔记中：设置 › AI › 扫码配对。配对后在同一 Wi‑Fi 中询问 AI，先连接本机「{s.macName}」，由「AI 对话」一行选择的引擎回答；两秒无响应则改用云端。由本机回答时，AI 对话开启全能模式（手机上未切换时跟随此处的全能模式开关）则与右栏 AI 一样可以操作，关闭时只读此笔记库。全能模式需要 AI 对话选择本机的命令行（Claude Code、Codex、Gemini、OpenCode），选择 Key 或本机模型时只读；只读时如果选择的是 Codex，无法读取库。</p>
+                    <p className="mai-exp" data-testid="mobile-ai-expiry">{expired ? '这个码过期了，换一个再扫' : `这个码 ${left} 分钟内有效，用一次就作废`}</p>
                     <div className="mai-acts">
                       <button type="button" className="sa-btn" onClick={() => void run(window.cnMobileAi.newCode())}>
                         换一个码
@@ -81,8 +81,8 @@ export function MobileAiGroup(props: { onNotice(t: string): void }) {
                         type="button"
                         className="sa-btn"
                         disabled={expired}
-                        title="拷贝以后在iPhone或iPad上粘贴（同一个Apple账号能用通用剪贴板）"
-                        onClick={() => void navigator.clipboard.writeText(s.pair!.link).then(() => said.say('拷贝好了：在iPhone或iPad的「扫码配对」里粘贴'))}
+                        title="拷贝后在 iPhone 或 iPad 上粘贴（同一 Apple 账户可使用通用剪贴板）"
+                        onClick={() => void navigator.clipboard.writeText(s.pair!.link).then(() => said.say('已拷贝：在 iPhone 或 iPad 的「扫码配对」中粘贴'))}
                       >
                         拷贝配对链接
                       </button>
@@ -105,10 +105,10 @@ export function MobileAiGroup(props: { onNotice(t: string): void }) {
       >
         <Toggle
           on={s.on}
-          label="让iPhone / iPad用这台Mac的AI"
+          label="允许 iPhone / iPad 使用本机的 AI"
           onChange={(on) =>
             void run(window.cnMobileAi.set(on), () =>
-              said.saved(on ? '开了：iPhone、iPad扫码配对一次就能用这台Mac的AI' : '关了：iPhone、iPad问AI直接走云端', () => void run(window.cnMobileAi.set(!on))),
+              said.saved(on ? '已开启：iPhone、iPad 扫码配对一次即可使用本机的 AI' : '已关闭：iPhone、iPad 询问 AI 时直接使用云端', () => void run(window.cnMobileAi.set(!on))),
             )
           }
         />
@@ -122,7 +122,7 @@ export function MobileAiGroup(props: { onNotice(t: string): void }) {
               label={`${d.kind}「${d.name}」能用全能模式`}
               onChange={(on) =>
                 void run(window.cnMobileAi.setFull(d.id, on), () =>
-                  said.saved(on ? `${d.kind}「${d.name}」能用全能模式了` : `${d.kind}「${d.name}」的全能模式关了：这台再问只读`, () => void run(window.cnMobileAi.setFull(d.id, !on))),
+                  said.saved(on ? `${d.kind}「${d.name}」已可使用全能模式` : `${d.kind}「${d.name}」的全能模式已关闭：此设备再询问时只读`, () => void run(window.cnMobileAi.setFull(d.id, !on))),
                 )
               }
             />

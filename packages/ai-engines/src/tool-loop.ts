@@ -102,6 +102,7 @@ export function visibleText(full: string): string {
 
 const tidy = (s: string) => s.replace(/\n{3,}/g, '\n\n')
 
+// ui-text-keep：交回给 AI 的工具结果
 const cut = (s: string) => (s.length > RESULT_MAX ? `${s.slice(0, RESULT_MAX)}\n…（太长，后面省掉了 ${s.length - RESULT_MAX} 字；要看后面就换个参数再取）` : s)
 
 const aborted = () => Object.assign(new Error('停下了'), { name: 'AbortError' })

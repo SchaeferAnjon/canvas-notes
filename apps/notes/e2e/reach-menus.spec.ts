@@ -30,7 +30,7 @@ const menuBar = (run: Running, top: string) =>
 const clickMenuBar = (run: Running, top: string, label: string) =>
   run.app.evaluate(({ Menu }, [top, label]) => Menu.getApplicationMenu()!.items.find((i) => i.label === top)!.submenu!.items.find((i) => i.label === label)!.click(), [top, label] as const)
 
-test('「课程」右键有「新建一门课」，点了建 课程/新的课程、开它的首页', async () => {
+test('「课程」右键有「新建课程」，点了建 课程/新课程、开它的首页', async () => {
   const run = await launch({ '课程/ecp/讲义.md': '# 讲义\n\n第一段。\n' })
   const { page, vault } = run
   try {
@@ -38,14 +38,14 @@ test('「课程」右键有「新建一门课」，点了建 课程/新的课程
     await armMenus(run)
     await page.locator('aside.side [role=tree] [role=treeitem]', { hasText: /^课程/ }).first().click({ button: 'right' })
     const labels = menuLabels(await openedMenu(run))
-    expect(labels.slice(0, 3)).toEqual(['新建笔记', '新建白板', '新建一门课'])
-    await pickMenu(run, '新建一门课')
-    await expect.poll(() => existsSync(join(vault, '课程/新的课程'))).toBe(true)
-    await expect(tabOn(page)).toContainText('新的课程')
+    expect(labels.slice(0, 3)).toEqual(['新建笔记', '新建白板', '新建课程'])
+    await pickMenu(run, '新建课程')
+    await expect.poll(() => existsSync(join(vault, '课程/新课程'))).toBe(true)
+    await expect(tabOn(page)).toContainText('新课程')
     // 别的文件夹没有这一项
     await armMenus(run)
     await page.locator('aside.side [role=tree] [role=treeitem]', { hasText: /^ecp/ }).first().click({ button: 'right' })
-    expect(menuLabels(await openedMenu(run))).not.toContain('新建一门课')
+    expect(menuLabels(await openedMenu(run))).not.toContain('新建课程')
   } finally {
     await run.close()
   }
@@ -78,30 +78,30 @@ test('块菜单「上移」「下移」：真挪这一块，写进文件；最�
   }
 })
 
-test('菜单栏：显示有当前这栏占满 / 还原、左栏：书桌、左栏：最近删掉的、梦游报告；文件有新建一门课、新建文件夹、存成书桌…，点了真跑', async () => {
+test('菜单栏：显示有最大化当前栏 / 还原、左栏：书桌、左栏：最近删除、梦游报告；文件有新建课程、新建文件夹、存储为书桌…，点了真跑', async () => {
   const run = await launch({ '写作/草稿.md': '# 草稿\n\n还没写完。\n' })
   const { page } = run
   try {
     const show = await menuBar(run, '显示')
-    expect(show).toEqual(expect.arrayContaining(['当前这栏占满 / 还原', '左栏：书桌', '左栏：最近删掉的', '梦游报告']))
+    expect(show).toEqual(expect.arrayContaining(['最大化当前栏 / 还原', '左栏：书桌', '左栏：最近删除', '梦游报告']))
     // 「最近删掉的」挨着「左栏：书桌」（task-iq2ow 挪到图标栏底部那一格以后，菜单栏补上）
-    expect(show.indexOf('左栏：最近删掉的')).toBe(show.indexOf('左栏：书桌') + 1)
-    await clickMenuBar(run, '显示', '左栏：最近删掉的')
-    await expect(page.locator('aside.side[aria-label="最近删掉的"]')).toBeVisible()
-    expect(await menuBar(run, '文件')).toEqual(expect.arrayContaining(['新建一门课', '新建文件夹', '存成书桌…']))
+    expect(show.indexOf('左栏：最近删除')).toBe(show.indexOf('左栏：书桌') + 1)
+    await clickMenuBar(run, '显示', '左栏：最近删除')
+    await expect(page.locator('aside.side[aria-label="最近删除"]')).toBeVisible()
+    expect(await menuBar(run, '文件')).toEqual(expect.arrayContaining(['新建课程', '新建文件夹', '存储为书桌…']))
     await clickMenuBar(run, '显示', '左栏：书桌')
     await expect(page.locator('aside.side[aria-label="书桌"]')).toBeVisible()
     await clickMenuBar(run, '显示', '梦游报告')
     await expect(page.locator('aside.side[aria-label="梦游报告"]')).toBeVisible()
     await leftView(page, '最近')
     await openNote(page, '草稿')
-    await clickMenuBar(run, '文件', '存成书桌…')
-    const dlg = page.getByRole('dialog', { name: '存成书桌' })
+    await clickMenuBar(run, '文件', '存储为书桌…')
+    const dlg = page.getByRole('dialog', { name: '存储为书桌' })
     await expect(dlg).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(dlg).toHaveCount(0)
-    await clickMenuBar(run, '文件', '新建一门课')
-    await expect(tabOn(page)).toContainText('新的课程')
+    await clickMenuBar(run, '文件', '新建课程')
+    await expect(tabOn(page)).toContainText('新课程')
   } finally {
     await run.close()
   }

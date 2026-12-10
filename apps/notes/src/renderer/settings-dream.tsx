@@ -30,7 +30,7 @@ type T = (key: string, p?: Params) => string
 /** 它会动什么：一眼看出是挪文件、改字、新建，还是只提醒 */
 type Effect = 'move' | 'edit' | 'new' | 'remind'
 const EFFECT_ICON: Record<Effect, CodiconName> = { move: 'arrow-right', edit: 'edit', new: 'new-file', remind: 'bell' }
-const effectName = (t: T, e: Effect) => ({ move: t('挪动'), edit: t('改正文'), new: t('新建文件'), remind: t('只提醒') })[e]
+const effectName = (t: T, e: Effect) => ({ move: t('移动'), edit: t('改正文'), new: t('新建文件'), remind: t('仅提示') })[e]
 
 interface StepRow {
   step: DreamStep
@@ -45,21 +45,21 @@ interface StepRow {
 
 /** 九样（说的那一刻的界面语言） */
 const steps = (t: T): StepRow[] => [
-  { step: 'file', name: t('归类挪动收件箱里的笔记'), desc: t('挪进课程、项目、生活、写作、阅读、剪藏，这篇里图片、附件的相对链接跟着改；拿不准的留在收件箱'), icon: 'inbox', effects: ['move', 'edit'] },
-  { step: 'rename', name: t('改名'), desc: t('收件箱里的临时名改成一看就懂的；开头的标题、别的笔记里指向它的 [[旧名]] 跟着换'), icon: 'whole-word', effects: ['move', 'edit'] },
-  { step: 'link', name: t('补双链'), desc: t('两篇讲同一件事时，在这篇正文末尾加一行「相关：[[那篇]]」'), icon: 'link', effects: ['edit'], max: { key: 'linkMax', choices: LINK_CHOICES, fmt: (n) => t('{n}处', { n }), label: t('一晚最多补几处双链') } },
+  { step: 'file', name: t('归类收件箱笔记'), desc: t('移到课程、项目、生活、写作、阅读、剪藏，笔记中图片和附件的相对链接随之更新；无法确定的留在收件箱'), icon: 'inbox', effects: ['move', 'edit'] },
+  { step: 'rename', name: t('重命名'), desc: t('收件箱里的临时名改成一看就懂的；开头的标题、别的笔记里指向它的 [[旧名]] 跟着换'), icon: 'whole-word', effects: ['move', 'edit'] },
+  { step: 'link', name: t('补双链'), desc: t('两篇讲同一件事时，在这篇正文末尾加一行「相关：[[那篇]]」'), icon: 'link', effects: ['edit'], max: { key: 'linkMax', choices: LINK_CHOICES, fmt: (n) => t('{n} 处', { n }), label: t('一晚最多补几处双链') } },
   { step: 'week', name: t('写本周小结'), desc: t('按这周的提交写一段，新建在「周记」里'), icon: 'calendar', effects: ['new'] },
-  { step: 'viz', name: t('做HTML可视化'), desc: t('今天读PDF卡得最久的几处各做一个能拖能点的网页，放进课程文件夹、挂在笔记那一段的脚上'), icon: 'preview', effects: ['new', 'edit'], max: { key: 'vizMax', choices: VIZ_CHOICES, fmt: (n) => t('{n}个', { n, ctx: '可视化' }), label: t('一晚最多做几个可视化') } },
-  { step: 'attach', name: t('老图挪进各篇的附件文件夹'), desc: t('「附件」根目录平铺的老图挪进引用它那篇自己的文件夹，改那篇里的图片链接'), icon: 'file-media', effects: ['move', 'edit'] },
-  { step: 'dup', name: t('提醒可能重复'), desc: t('两篇大半一样时列出来，不删也不改'), icon: 'copy', effects: ['remind'], max: { key: 'dupMax', choices: DUP_CHOICES, fmt: (n) => t('{n}对', { n }), label: t('一晚最多列几对可能重复') } },
+  { step: 'viz', name: t('生成 HTML 可视化'), desc: t('为当天阅读 PDF 时停留最久的几处各生成一个可交互网页，保存到课程文件夹，并链接在笔记对应段落末尾'), icon: 'preview', effects: ['new', 'edit'], max: { key: 'vizMax', choices: VIZ_CHOICES, fmt: (n) => t('{n} 个', { n, ctx: '可视化' }), label: t('一晚最多做几个可视化') } },
+  { step: 'attach', name: t('将旧图片移到各笔记的附件文件夹'), desc: t('将「附件」根目录下平铺的旧图片移到引用它的笔记所在文件夹，并更新该笔记中的图片链接'), icon: 'file-media', effects: ['move', 'edit'] },
+  { step: 'dup', name: t('提示疑似重复'), desc: t('列出内容相似的笔记，不改动'), icon: 'copy', effects: ['remind'], max: { key: 'dupMax', choices: DUP_CHOICES, fmt: (n) => t('{n} 对', { n }), label: t('一晚最多列几对可能重复') } },
   { step: 'video', name: t('提醒同一个视频记散在多篇'), desc: t('同一个视频的时刻、问答记在两篇以上时提醒合成一篇，不改文件'), icon: 'device-camera-video', effects: ['remind'] },
-  { step: 'broken', name: t('找失效链接'), desc: t('列出指向库里没有的笔记、附件的链接，不改文件'), icon: 'warning', effects: ['remind'] },
+  { step: 'broken', name: t('查找失效链接'), desc: t('列出指向库里没有的笔记、附件的链接，不改文件'), icon: 'warning', effects: ['remind'] },
 ]
 
 /** 勾上一个文件夹，梦游在那里做什么（按分类的身份认） */
 const doesIn = (t: T, id: CatId) =>
   // 不翻：分类的身份
-  id === '收件箱' ? t('归类、改名、补双链') : id === '周记' ? t('写本周小结') : t('补双链')
+  id === '收件箱' ? t('归类、重命名、补双链') : id === '周记' ? t('写本周小结') : t('补双链')
 
 export function DreamSettingsPage(props: { settings: AppSettings; onChange(p: { dream: DreamPatch }): Promise<AppSettings>; onNotice(t: string): void; onOpenDream(): void; onAiRow(): void }) {
   const t = useT()
@@ -102,8 +102,8 @@ export function DreamSettingsPage(props: { settings: AppSettings; onChange(p: { 
   return (
     <div className="dset">
       <h4>
-        {t('什么时候梦游')}
-        <span>{t('改动先放在单独的分支上，看过再收')}</span>
+        {t('梦游时间')}
+        <span>{t('改动保存到独立分支，审阅后合并')}</span>
       </h4>
       <div className="dset-now" data-testid="dream-set-now">
         <span className="ic">
@@ -113,74 +113,73 @@ export function DreamSettingsPage(props: { settings: AppSettings; onChange(p: { 
           {running ? (
             <>
               <b>{t('正在梦游')}</b>
-              <span>{does ? t('{does}；跑完左栏「梦游报告」出新报告', { does }) : t('跑完左栏「梦游报告」出新报告')}</span>
+              <span>{does ? t('{does}；运行完成后左栏「梦游报告」生成新报告', { does }) : t('运行完成后左栏「梦游报告」生成新报告')}</span>
             </>
           ) : report ? (
             <>
               <b>{t('上次梦游 · {when}', { when: dreamWhen(report) })}</b>
-              <span>{report.items.length ? (report.autoTaken ? t('整理了{n}处，已直接收下', { n: report.items.length }) : t('整理了{n}处', { n: report.items.length })) : t('没什么要整理的')}</span>
+              <span>{report.items.length ? (report.autoTaken ? t('已整理 {n} 处，已直接收下', { n: report.items.length }) : t('已整理 {n} 处', { n: report.items.length })) : t('没什么要整理的')}</span>
             </>
           ) : (
             <>
-              <b>{t('还没梦游过')}</b>
-              <span>{s.auto ? t('Mac闲着超过{n}分钟时会自己梦游一次', { n: s.idleMinutes }) : t('自己梦游关着，点「现在梦游」才梦游')}</span>
+              <b>{t('尚未梦游')}</b>
+              <span>{s.auto ? t('Mac 空闲 {n} 分钟后自动梦游', { n: s.idleMinutes }) : t('自己梦游关着，点「立即梦游」才梦游')}</span>
             </>
           )}
         </span>
         {report && !running && (
           <button className="btn btn-sm btn-ghost" onClick={props.onOpenDream}>
-            {t('看报告')}
+            {t('查看报告')}
           </button>
         )}
         <button className="btn btn-sm" disabled={busy} onClick={() => void dreamNow()}>
           {busy ? <Codicon name="loading" size={14} className="spin" /> : <AiIcon job="dream" size={14} />}
-          {busy ? t('正在梦游') : t('现在梦游')}
+          {busy ? t('正在梦游') : t('立即梦游')}
         </button>
       </div>
       <div className="dset-list">
         <div className="row" data-row="dAuto">
           <span className="tx">
-            <b>{t('自己梦游')}</b>
-            <span>{withKeys(t('关了只在点「现在梦游」时梦游（左栏梦游报告、{k:search}、菜单栏里都有）'))}</span>
+            <b>{t('自动梦游')}</b>
+            <span>{withKeys(t('关闭后仅在点击「立即梦游」时梦游（左栏梦游报告、{k:search} 和菜单栏中均有此项）'))}</span>
           </span>
-          <Toggle on={s.auto} label={t('自己梦游')} onChange={(auto) => set({ auto })} />
+          <Toggle on={s.auto} label={t('自动梦游')} onChange={(auto) => set({ auto })} />
         </div>
         <div className={'row' + (s.auto ? '' : ' dim')} data-row="dIdle">
           <span className="tx">
-            <b>{t('没人动多久算闲')}</b>
-            <span>{t('这台Mac没人碰键盘和鼠标这么久')}</span>
+            <b>{t('空闲时间')}</b>
+            <span>{t('键盘和鼠标无操作的时长')}</span>
           </span>
-          <select aria-label={t('没人动多久算闲')} disabled={!s.auto} value={s.idleMinutes} onChange={(e) => set({ idleMinutes: Number(e.target.value) })}>
+          <select aria-label={t('空闲时间')} disabled={!s.auto} value={s.idleMinutes} onChange={(e) => set({ idleMinutes: Number(e.target.value) })}>
             {IDLE_CHOICES.map((m) => (
-              <option key={m} value={m}>{t('{n}分钟', { n: m })}</option>
+              <option key={m} value={m}>{t('{n} 分钟', { n: m })}</option>
             ))}
           </select>
         </div>
         <div className={'row' + (s.auto ? '' : ' dim')} data-row="dGap">
           <span className="tx">
-            <b>{t('两次之间至少隔')}</b>
+            <b>{t('最短间隔')}</b>
             <span>{t('从上次梦游完算起')}</span>
           </span>
-          <select aria-label={t('两次之间至少隔')} disabled={!s.auto} value={s.gapHours} onChange={(e) => set({ gapHours: Number(e.target.value) })}>
+          <select aria-label={t('最短间隔')} disabled={!s.auto} value={s.gapHours} onChange={(e) => set({ gapHours: Number(e.target.value) })}>
             {GAP_CHOICES.map((h) => (
-              <option key={h} value={h}>{t('{n}小时', { n: h })}</option>
+              <option key={h} value={h}>{t('{n} 小时', { n: h })}</option>
             ))}
           </select>
         </div>
         <div className={'row' + (s.auto ? '' : ' dim')} data-row="dWait">
           <span className="tx">
-            <b>{t('等上一份报告看完')}</b>
+            <b>{t('等待上一份报告处理完')}</b>
             <span>{t('上一份还有没收下、没丢掉的就不自己梦游')}</span>
           </span>
-          <Toggle on={s.waitReport} label={t('等上一份报告看完')} onChange={(waitReport) => s.auto && set({ waitReport })} />
+          <Toggle on={s.waitReport} label={t('等待上一份报告处理完')} onChange={(waitReport) => s.auto && set({ waitReport })} />
         </div>
       </div>
 
       <h4>
-        {t('能做哪些事')}
-        <span>{t('每样一个开关；关掉的那样不做，报告里也没有那一组')}</span>
+        {t('任务')}
       </h4>
-      <div className="dset-steps" role="list" aria-label={t('梦游能做哪些事')} data-row="dSteps">
+      <div className="dset-steps" role="list" aria-label={t('梦游任务')} data-row="dSteps">
         {steps(t).map((r) => {
           const on = s.steps[r.step]
           const why = on ? blocked(r.step) : null
@@ -202,7 +201,7 @@ export function DreamSettingsPage(props: { settings: AppSettings; onChange(p: { 
               </span>
               {r.max && (
                 <label className="max">
-                  {r.step === 'dup' ? t('最多') : t('一晚最多')}
+                  {r.step === 'dup' ? t('最多') : t('每晚最多')}
                   <select aria-label={r.max.label} disabled={!on} value={s[r.max.key]} onChange={(e) => set({ [r.max!.key]: Number(e.target.value) })}>
                     {r.max.choices.map((n) => (
                       <option key={n} value={n}>{r.max!.fmt(n)}</option>
@@ -217,20 +216,20 @@ export function DreamSettingsPage(props: { settings: AppSettings; onChange(p: { 
       </div>
 
       <p className="note" data-testid="dream-set-edits">
-        {t('会动正文的只有标了「改正文」的几样，各动一处：归类挪动改挪走那篇里图片、附件的相对链接；改名换开头的标题和别的笔记里指向它的 [[旧名]]；补双链把原句里提到那篇的几个字变成链接（链到一段时那段行尾加一个看不见的块编号），没有合适的字才在末尾加一行「相关：[[…]]」；做可视化在读PDF笔记那一段的脚上加一行链接；挪老图改引用它那几篇里的图片链接。别处的字一个不动。')}
+        {t('只有标为「改正文」的几项会修改正文，且各只改一处：归类移动时更新所移笔记中图片和附件的相对链接；重命名时更新开头的标题和其他笔记中指向它的 [[旧名]]；补双链将原句中提到该笔记的文字转为链接（链接到段落时在该段行尾添加一个隐藏的块编号），没有合适的文字时才在末尾添加一行「相关：[[…]]」；做可视化时在 PDF 阅读笔记对应段落末尾添加一行链接；移动旧图片时更新引用它的笔记中的图片链接。其他文字均不更改。')}
       </p>
 
       <h4>
-        {t('这个库怎么分')}
+        {t('库结构')}
         <span>{t('梦游照这张表整理：收件箱角色的文件夹是归类的来源，归类只挑已有的文件夹，归档、模板、附件不碰')}</span>
       </h4>
       <RolesSection view={roles} onView={setRoles} onNotice={props.onNotice} />
 
       <h4>
-        {t('能动哪些文件夹')}
+        {t('可修改的文件夹')}
         <span>{t('梦游只在勾上的文件夹里改字、建文件')}</span>
       </h4>
-      <div className="dset-folders" role="group" aria-label={t('梦游能动哪些文件夹')} data-row="dFolders">
+      <div className="dset-folders" role="group" aria-label={t('梦游可修改的文件夹')} data-row="dFolders">
         {CATEGORIES.map((c, i) => {
           // 设置里存分类的身份（中文名），显示这个库磁盘上的名字
           const id = CATEGORY_IDS[i]!
@@ -251,22 +250,22 @@ export function DreamSettingsPage(props: { settings: AppSettings; onChange(p: { 
       </div>
       {foreign && (
         <p className="note" data-testid="dream-folders-foreign">
-          {t('领域、资料、日记、按时间这几种角色的文件夹，梦游只把收件箱里的笔记归类放进去，不在里面改字；归档、模板、附件不碰。')}
+          {t('领域、资料、日记、按时间这几种角色的文件夹，梦游只将收件箱中的笔记归类移入，不修改其中的文字；归档、模板、附件文件夹不做任何改动。')}
         </p>
       )}
       <p className="note">
-        {t('课程、写作、项目、生活默认不勾：勾上后梦游会在那里的笔记末尾补双链。例外照旧由上面各自的开关管：可视化挂在课程里读PDF的笔记那一段的脚上；挪老图改引用它那几篇里的图片链接；改名时别处指向它的 [[旧名]] 跟着换；归类时从收件箱挪去哪个分类都行。')}
+        {t('课程、写作、项目、生活默认不勾选：勾选后梦游会在其中的笔记末尾补双链。以下例外仍由上方各自的开关控制：可视化链接添加在课程中 PDF 阅读笔记对应段落末尾；移动旧图片时更新引用它的笔记中的图片链接；重命名时其他笔记中指向它的 [[旧名]] 随之更新；归类时可从收件箱移到任意分类。')}
       </p>
 
       <h4>
-        {t('改完怎么收')}
-        <span>{t('两种都能撤回')}</span>
+        {t('收下方式')}
+        <span>{t('两种都可撤销')}</span>
       </h4>
-      <div className="dset-list" role="radiogroup" aria-label={t('改完怎么收')} data-row="dTake">
+      <div className="dset-list" role="radiogroup" aria-label={t('收下方式')} data-row="dTake">
         {(
           [
             [false, t('先预览，收下才进库'), t('改动放在单独的分支上，在梦游报告里逐条收下或丢掉')],
-            [true, t('改完直接收下'), t('梦游完一次提交进main，梦游报告顶上能一键撤回；可能重复这类提醒照样留着看')],
+            [true, t('改完直接收下'), t('梦游完成后一次提交进 main，可在梦游报告顶部一键撤销；可能重复这类提醒照常保留')],
           ] as const
         ).map(([v, name, desc]) => (
           <button key={String(v)} className="row radio" role="radio" aria-checked={s.autoTake === v} onClick={() => set({ autoTake: v })}>
@@ -282,8 +281,8 @@ export function DreamSettingsPage(props: { settings: AppSettings; onChange(p: { 
       <JudgeSection s={s} report={report} set={set} onNotice={props.onNotice} />
 
       <h4>
-        {t('归类、小结、可视化用哪家AI')}
-        <span>{t('在设置 › AI的「梦游」那一行换')}</span>
+        {t('归类、小结、可视化的 AI 引擎')}
+        <span>{t('在设置 › AI 的「梦游」那一行换')}</span>
       </h4>
       <button className="dset-ai" data-testid="dream-set-ai" data-row="dAi" onClick={props.onAiRow}>
         {ai ? <EngineLogo id={ai.engine} size={16} /> : <Codicon name="wand" size={16} />}
@@ -291,7 +290,7 @@ export function DreamSettingsPage(props: { settings: AppSettings; onChange(p: { 
         {ai && <span className="m truncate">{ai.label.split(' · ').slice(1).join(' · ') || t('它自己的默认模型')}</span>}
         <span className="sp" />
         <span className="go">
-          {t('去AI页换')}
+          {t('在 AI 页中更改')}
           <Codicon name="chevron-right" size={12} />
         </span>
       </button>
@@ -318,25 +317,25 @@ function JudgeSection(props: { s: DreamSettings; report: DreamReport | null; set
   return (
     <>
       <h4>
-        {t('AI判断补双链')}
+        {t('AI 判断补双链')}
         <span>{t('补双链、拿不准的、复查旧「相关：」都由它判；准确第一，宁可少连')}</span>
       </h4>
       <div className="dset-judge" data-testid="dream-judge-detail" data-row="dJudge">
         {v ? (
           <div className="dset-pick">
             <span className="tx">
-              <b>{t('哪家、哪个模型、想多久')}</b>
-              <span>{t('用这台Mac上已登录的命令行，算在你的订阅用量里。默认Sonnet 5.5 · Medium（真库评测准确率97.5%）；用Codex时默认{codex}；换Haiku省额度，自动连的把握线提到0.85', { codex: CODEX_PICK })}</span>
+              <b>{t('引擎、模型、推理强度')}</b>
+              <span>{t('使用本机已登录的命令行，计入订阅用量。默认 Sonnet 5.5 · Medium（真实库评测准确率 97.5%）；使用 Codex 时默认{codex}；切换为 Haiku 可节省额度，自动连接的置信阈值提高到 0.85', { codex: CODEX_PICK })}</span>
             </span>
             <AiPicker
               look="box"
               ids={{ family: 'dream-judge-family', model: 'dream-judge-model', effort: 'dream-judge-effort' }}
-              familyMenu={t('判断用哪一家')}
-              familyHead={t('判断用哪一家')}
+              familyMenu={t('判断引擎')}
+              familyHead={t('判断引擎')}
               label={t('梦游判断')}
               families={v.engines.map(engineFamily)}
               value={valueOf({ engine: j.engine, model: j.model, ...(j.effort ? { effort: j.effort } : {}) })}
-              unsetEffort={{ label: t('默认档'), note: t('不指定，用它自己的') }}
+              unsetEffort={{ label: t('默认'), note: t('不指定，用它自己的') }}
               onFamily={(id) => {
                 if (!id) return
                 const p = nextPick({ engine: j.engine, model: j.model, effort: j.effort }, v.engines, { family: id })
@@ -353,11 +352,11 @@ function JudgeSection(props: { s: DreamSettings; report: DreamReport | null; set
         <div className="row">
           <span className="tx">
             <b>{t('每晚最多判几篇')}</b>
-            <span>{t('一篇问一次AI；判过又没改过的不再问。第一次整库补全分几晚做完，报告末尾写还剩几篇明晚接着')}</span>
+            <span>{t('一篇问一次 AI；判过又没改过的不再问。第一次整库补全分几晚做完，报告末尾写还剩几篇明晚接着')}</span>
           </span>
           <select aria-label={t('每晚最多判几篇')} value={s.nightCap} onChange={(e) => set({ nightCap: Number(e.target.value) })}>
             {CAP_CHOICES.map((n) => (
-              <option key={n} value={n}>{t('{n}篇', { n })}</option>
+              <option key={n} value={n}>{t('{n} 篇', { n })}</option>
             ))}
           </select>
         </div>
@@ -366,8 +365,8 @@ function JudgeSection(props: { s: DreamSettings; report: DreamReport | null; set
       {last && (
         <p className="note" data-testid="dream-judge-last">
           {last.left
-            ? t('上次梦游：{by}判了{n}篇、问了{asked}次AI，到了每晚{cap}篇的上限，还剩{left}篇明晚接着', { by: last.by, n: last.notes, asked: last.asked, cap: last.cap, left: last.left })
-            : t('上次梦游：{by}判了{n}篇、问了{asked}次AI，{cached}篇用的是以前判过的结果，全库都判过了', { by: last.by, n: last.notes, asked: last.asked, cached: last.cached })}
+            ? t('上次梦游：{by}判断 {n} 篇，询问 AI {asked} 次，已达每晚 {cap} 篇上限，剩余 {left} 篇明晚继续', { by: last.by, n: last.notes, asked: last.asked, cap: last.cap, left: last.left })
+            : t('上次梦游：{by}判断 {n} 篇，询问 AI {asked} 次，{cached} 篇沿用以往判断结果，全库已全部判断', { by: last.by, n: last.notes, asked: last.asked, cached: last.cached })}
         </p>
       )}
     </>

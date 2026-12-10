@@ -1,0 +1,310 @@
+/**
+ * chrome.declarativeNetRequest：插件按规则拦、改网络请求（拦广告、给翻译接口改 Referer / Origin 这类）。
+ * Electron 45 自带这个名字空间、规则也存得进去，但一条都不生效（实测），所以接口换成这里这份（preload/ext-api.ts），
+ * 规则在内置浏览器分区的请求处理链上生效（web-request-chain.ts）；规则怎么对上、怎么改在 dnr-match.ts。
+ * - 静态规则集（manifest 里的 rule_resources）：开软件、加载插件时读；updateEnabledRulesets、updateStaticRules 的开关记下来。
+ * - 动态规则：存在 <userData>/web/extension-rules/<插件 id>.json，重开软件还在；会话规则只在内存里。
+ * - getMatchedRules、onRuleMatchedDebug、testMatchOutcome、isRegexSupported 都有；setExtensionActionOptions（按钮上数拦了几个）收下不做。
+ * 管得到：网页标签、插件页面和插件后台发的请求（http、https、ws）。规则数上限不查。
+ */
+import type { Session } from 'electron'
+import { mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { atomicWriteSync } from '@cn/atomic'
+import { webRequestChain } from '../web-request-chain'
+import { applyHeaderOps, compileRule, decide, type CompiledRule, type ExtRules, hostPermits, type Matched, type Request, type ResourceType, resourceTypeOf, type Rule } from './dnr-match'
+import type { Register } from './index'
+
+const DYNAMIC = '_dynamic'
+const SESSION = '_session'
+const MATCHED_KEEP = 1000
+
+interface Saved {
+  dynamic: Rule[]
+  /** 改过开关的静态规则集：开着的那些 id（没改过就照 manifest） */
+  enabledRulesets?: string[]
+  /** 静态规则集里单独关掉的规则 */
+  disabledStatic?: Record<string, number[]>
+}
+
+interface ExtState {
+  extensionId: string
+  manifestRulesets: { id: string; path: string; enabled: boolean }[]
+  staticRules: Map<string, CompiledRule[]>
+  saved: Saved
+  dynamic: CompiledRule[]
+  session: CompiledRule[]
+  hostPatterns: string[]
+  needsHostForAll: boolean
+  matched: (Matched & { tabId: number; timeStamp: number })[]
+}
+
+
+const DNR_PERMS = ['declarativeNetRequest', 'declarativeNetRequestWithHostAccess']
+
+function compileAll(rules: unknown, where: string): CompiledRule[] {
+  if (!Array.isArray(rules)) throw new Error(`${where}：规则要是一个列表`)
+  const seen = new Set<number>()
+  return rules.map((r) => {
+    const c = compileRule(r)
+    if (seen.has(c.id)) throw new Error(`${where}：规则 id ${c.id} 重复`)
+    seen.add(c.id)
+    return c
+  })
+}
+
+/** emit：给插件发事件（onRuleMatchedDebug） */
+export function setupDeclarativeNetRequest(ses: Session, dir: string, emit: (extId: string, event: string, ...args: unknown[]) => void) {
+  mkdirSync(dir, { recursive: true })
+  const exts = new Map<string, ExtState>()
+  const fileOf = (id: string) => {
+    if (!/^[a-p]{32}$/.test(id) && !/^[\w-]{1,64}$/.test(id)) throw new Error('插件 id 不对')
+    return join(dir, `${id}.json`)
+  }
+  const persist = (s: ExtState) => atomicWriteSync(fileOf(s.extensionId), JSON.stringify(s.saved))
+
+  const enabledRulesetIds = (s: ExtState) => s.saved.enabledRulesets ?? s.manifestRulesets.filter((r) => r.enabled).map((r) => r.id)
+
+  /** 静态规则集：用到时才读文件（读过的留着）；单条写错的跳过（和 Chrome 装插件时一样只警告） */
+  const loadRuleset = async (ext: Electron.Extension, s: ExtState, id: string) => {
+    if (s.staticRules.has(id)) return
+    const def = s.manifestRulesets.find((r) => r.id === id)
+    if (!def) throw new Error(`没有这个规则集：${id}`)
+    const raw = JSON.parse(await readFile(join(ext.path, def.path), 'utf8')) as unknown
+    const out: CompiledRule[] = []
+    for (const r of Array.isArray(raw) ? raw : []) {
+      try {
+        out.push(compileRule(r))
+      } catch (e) {
+        console.warn(`[插件规则] ${ext.name} 规则集 ${id} 里有一条不对，跳过：${(e as Error).message}`)
+      }
+    }
+    s.staticRules.set(id, out)
+  }
+
+  const add = async (ext: Electron.Extension) => {
+    const m = ext.manifest as { permissions?: unknown[]; host_permissions?: unknown[]; declarative_net_request?: { rule_resources?: { id?: unknown; path?: unknown; enabled?: unknown }[] } }
+    const perms = (m.permissions ?? []).filter((p): p is string => typeof p === 'string')
+    if (!perms.some((p) => DNR_PERMS.includes(p))) return
+    let saved: Saved = { dynamic: [] }
+    try {
+      saved = { ...({ dynamic: [] } as Saved), ...(JSON.parse(readFileSync(fileOf(ext.id), 'utf8')) as Partial<Saved>) }
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') console.warn(`[插件规则] ${ext.name} 存着的动态规则读不出来，当作没有`, (e as Error).message)
+    }
+    let dynamic: CompiledRule[] = []
+    try {
+      dynamic = compileAll(saved.dynamic, '动态规则')
+    } catch (e) {
+      console.warn(`[插件规则] ${ext.name} 存着的动态规则不对，当作没有`, (e as Error).message)
+      saved.dynamic = []
+    }
+    const s: ExtState = {
+      extensionId: ext.id,
+      manifestRulesets: (m.declarative_net_request?.rule_resources ?? [])
+        .filter((r) => typeof r.id === 'string' && typeof r.path === 'string')
+        .map((r) => ({ id: r.id as string, path: r.path as string, enabled: r.enabled === true })),
+      staticRules: new Map(),
+      saved,
+      dynamic,
+      session: [],
+      hostPatterns: [...(m.host_permissions ?? []), ...perms].filter((p): p is string => typeof p === 'string' && (p === '<all_urls>' || p.includes('://'))),
+      needsHostForAll: !perms.includes('declarativeNetRequest'),
+      matched: [],
+    }
+    exts.set(ext.id, s)
+    for (const id of enabledRulesetIds(s)) {
+      await loadRuleset(ext, s, id).catch((e: Error) => console.warn(`[插件规则] ${ext.name} 规则集 ${id} 读不了：${e.message}`))
+    }
+  }
+  ses.extensions.on('extension-loaded', (_e, ext) => void add(ext))
+  ses.extensions.on('extension-unloaded', (_e, ext) => exts.delete(ext.id))
+  for (const ext of ses.extensions.getAllExtensions()) void add(ext)
+
+  const stateOf = (extId: string) => {
+    const s = exts.get(extId)
+    if (!s) throw new Error('插件没有声明 declarativeNetRequest 权限')
+    return s
+  }
+  const arg = (a: unknown) => (a && typeof a === 'object' ? (a as Record<string, unknown>) : {})
+  const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is number => Number.isInteger(x)) : [])
+  const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
+  const plain = (rules: CompiledRule[]): Rule[] => rules.map(({ test: _t, ...r }) => r)
+
+  /** 删掉再加：先删 removeRuleIds，加的里面和剩下的重 id 就整次不算（和 Chrome 一样） */
+  const update = (list: CompiledRule[], o: unknown, where: string): CompiledRule[] => {
+    const a = arg(o)
+    const remove = new Set(ids(a.removeRuleIds))
+    const kept = list.filter((r) => !remove.has(r.id))
+    const added = compileAll(a.addRules ?? [], where)
+    for (const r of added) if (kept.some((k) => k.id === r.id)) throw new Error(`${where}：规则 id ${r.id} 已经有了`)
+    return [...kept, ...added]
+  }
+
+  const rulesOf = (s: ExtState): ExtRules | null => {
+    const rules: ExtRules['rules'] = []
+    for (const id of enabledRulesetIds(s)) {
+      const off = new Set(s.saved.disabledStatic?.[id] ?? [])
+      for (const rule of s.staticRules.get(id) ?? []) if (!off.has(rule.id)) rules.push({ rulesetId: id, rule })
+    }
+    for (const rule of s.dynamic) rules.push({ rulesetId: DYNAMIC, rule })
+    for (const rule of s.session) rules.push({ rulesetId: SESSION, rule })
+    if (!rules.length) return null
+    return { extensionId: s.extensionId, hostAccess: (u) => hostPermits(s.hostPatterns, u), needsHostForAll: s.needsHostForAll, rules }
+  }
+
+  const all = () => {
+    const out: ExtRules[] = []
+    for (const s of exts.values()) {
+      const r = rulesOf(s)
+      if (r) out.push(r)
+    }
+    return out
+  }
+
+  const requestOf = (d: { url: string; method: string; resourceType: string; initiatorOrigin?: string; webContents?: Electron.WebContents; webContentsId?: number }): Request => ({
+    url: d.url,
+    method: d.method,
+    type: resourceTypeOf(d.resourceType),
+    ...(d.initiatorOrigin && d.initiatorOrigin !== 'null' ? { initiator: d.initiatorOrigin } : {}),
+    tabId: d.webContents && !d.webContents.isDestroyed() && d.webContents.getType() === 'webview' ? (d.webContentsId ?? -1) : -1,
+  })
+  const handled = (url: string) => /^(https?|wss?):/i.test(url)
+
+  const chain = webRequestChain(ses)
+  chain.onBeforeRequest((d, done) => {
+    const rules = handled(d.url) ? all() : []
+    if (!rules.length) return done({})
+    const req = requestOf(d)
+    const out = decide(rules, req)
+    const now = Date.now()
+    for (const m of out.matched) {
+      const s = exts.get(m.extensionId)
+      if (!s) continue
+      s.matched.push({ ...m, tabId: req.tabId, timeStamp: now })
+      if (s.matched.length > MATCHED_KEEP) s.matched.splice(0, s.matched.length - MATCHED_KEEP)
+      emit(m.extensionId, 'declarativeNetRequest.onRuleMatchedDebug', {
+        request: { requestId: String(d.id), url: d.url, method: d.method.toLowerCase(), type: req.type, tabId: req.tabId, frameId: -1, parentFrameId: -1, ...(req.initiator ? { initiator: req.initiator } : {}) },
+        rule: { ruleId: m.ruleId, rulesetId: m.rulesetId },
+      })
+    }
+    if (out.cancel) return done({ cancel: true })
+    if (out.redirectUrl) return done({ redirectURL: out.redirectUrl })
+    done({})
+  })
+  chain.onBeforeSendHeaders((d, done) => {
+    const rules = handled(d.url) ? all() : []
+    if (!rules.length) return done({})
+    const ops = decide(rules, requestOf(d)).requestHeaders.map((x) => x.op)
+    if (!ops.length) return done({})
+    const names = new Map<string, string>()
+    const map = new Map<string, string[]>()
+    for (const [k, v] of Object.entries(d.requestHeaders)) (names.set(k.toLowerCase(), k), map.set(k.toLowerCase(), [v]))
+    for (const op of ops) if (!names.has(op.header.toLowerCase())) names.set(op.header.toLowerCase(), op.header)
+    applyHeaderOps(ops, map)
+    // 请求头一个名字一个值：append 的照 Chrome 用逗号接起来
+    done({ requestHeaders: Object.fromEntries([...map].map(([k, v]) => [names.get(k)!, v.join(', ')])) })
+  })
+  chain.onHeadersReceived((d, done) => {
+    const rules = handled(d.url) ? all() : []
+    if (!rules.length) return done({})
+    const ops = decide(rules, requestOf(d)).responseHeaders.map((x) => x.op)
+    if (!ops.length) return done({})
+    const names = new Map<string, string>()
+    const map = new Map<string, string[]>()
+    for (const [k, v] of Object.entries(d.responseHeaders ?? {})) (names.set(k.toLowerCase(), k), map.set(k.toLowerCase(), [...(map.get(k.toLowerCase()) ?? []), ...v]))
+    for (const op of ops) if (!names.has(op.header.toLowerCase())) names.set(op.header.toLowerCase(), op.header)
+    applyHeaderOps(ops, map)
+    done({ responseHeaders: Object.fromEntries([...map].map(([k, v]) => [names.get(k)!, v])) })
+  })
+
+  return {
+    register(handle: Register) {
+    handle('declarativeNetRequest.updateDynamicRules', ({ extId }, o) => {
+      const s = stateOf(extId)
+      s.dynamic = update(s.dynamic, o, '动态规则')
+      s.saved.dynamic = plain(s.dynamic)
+      persist(s)
+    })
+    handle('declarativeNetRequest.getDynamicRules', ({ extId }, f) => {
+      const want = arg(f).ruleIds ? new Set(ids(arg(f).ruleIds)) : null
+      return plain(stateOf(extId).dynamic.filter((r) => !want || want.has(r.id)))
+    })
+    handle('declarativeNetRequest.updateSessionRules', ({ extId }, o) => {
+      const s = stateOf(extId)
+      s.session = update(s.session, o, '会话规则')
+    })
+    handle('declarativeNetRequest.getSessionRules', ({ extId }, f) => {
+      const want = arg(f).ruleIds ? new Set(ids(arg(f).ruleIds)) : null
+      return plain(stateOf(extId).session.filter((r) => !want || want.has(r.id)))
+    })
+    handle('declarativeNetRequest.updateEnabledRulesets', async ({ extId }, o) => {
+      const s = stateOf(extId)
+      const a = arg(o)
+      const on = new Set(enabledRulesetIds(s))
+      for (const id of strs(a.disableRulesetIds)) on.delete(id)
+      for (const id of strs(a.enableRulesetIds)) {
+        await loadRuleset(ses.extensions.getExtension(extId)!, s, id)
+        on.add(id)
+      }
+      s.saved.enabledRulesets = [...on]
+      persist(s)
+    })
+    handle('declarativeNetRequest.getEnabledRulesets', ({ extId }) => enabledRulesetIds(stateOf(extId)))
+    handle('declarativeNetRequest.updateStaticRules', ({ extId }, o) => {
+      const s = stateOf(extId)
+      const a = arg(o)
+      const id = String(a.rulesetId ?? '')
+      if (!s.manifestRulesets.some((r) => r.id === id)) throw new Error(`没有这个规则集：${id}`)
+      const off = new Set(s.saved.disabledStatic?.[id] ?? [])
+      for (const r of ids(a.disableRuleIds)) off.add(r)
+      for (const r of ids(a.enableRuleIds)) off.delete(r)
+      s.saved.disabledStatic = { ...s.saved.disabledStatic, [id]: [...off] }
+      persist(s)
+    })
+    handle('declarativeNetRequest.getDisabledRuleIds', ({ extId }, o) => stateOf(extId).saved.disabledStatic?.[String(arg(o).rulesetId ?? '')] ?? [])
+    handle('declarativeNetRequest.getAvailableStaticRuleCount', ({ extId }) => {
+      const s = stateOf(extId)
+      const used = enabledRulesetIds(s).reduce((n, id) => n + (s.staticRules.get(id)?.length ?? 0), 0)
+      return Math.max(0, 330_000 - used)
+    })
+    handle('declarativeNetRequest.getMatchedRules', ({ extId }, f) => {
+      const a = arg(f)
+      const since = typeof a.minTimeStamp === 'number' ? a.minTimeStamp : 0
+      const tab = typeof a.tabId === 'number' ? a.tabId : undefined
+      return {
+        rulesMatchedInfo: stateOf(extId)
+          .matched.filter((m) => m.timeStamp >= since && (tab === undefined || m.tabId === tab))
+          .map((m) => ({ rule: { ruleId: m.ruleId, rulesetId: m.rulesetId }, tabId: m.tabId, timeStamp: m.timeStamp })),
+      }
+    })
+    handle('declarativeNetRequest.isRegexSupported', (_c, o) => {
+      try {
+        new RegExp(String(arg(o).regex ?? ''))
+        return { isSupported: true }
+      } catch {
+        return { isSupported: false, reason: 'syntaxError' }
+      }
+    })
+    handle('declarativeNetRequest.setExtensionActionOptions', () => undefined)
+    handle('declarativeNetRequest.testMatchOutcome', ({ extId }, o) => {
+      const a = arg(o)
+      const req: Request = {
+        url: String(a.url ?? ''),
+        method: typeof a.method === 'string' ? a.method : 'get',
+        type: (typeof a.type === 'string' ? a.type : 'other') as ResourceType,
+        ...(typeof a.initiator === 'string' ? { initiator: a.initiator } : {}),
+        tabId: typeof a.tabId === 'number' ? a.tabId : -1,
+      }
+      const r = rulesOf(stateOf(extId))
+      return { matchedRules: decide(r ? [r] : [], req).matched.map((m) => ({ ruleId: m.ruleId, rulesetId: m.rulesetId })) }
+    })
+    },
+    /** 插件被移除：存着的动态规则也删 */
+    forget(extensionId: string) {
+      exts.delete(extensionId)
+      rmSync(fileOf(extensionId), { force: true })
+    },
+  }
+}

@@ -57,6 +57,7 @@ import { typingIn } from '../../typing'
 import { imageMarkdown } from '../../web/image-drop'
 import type { InkLayer } from '../ink-layer'
 import { InlineCard } from '../inline-card'
+import { topRowBoxes } from '../top-hint'
 import { freshStickerRot, freshTape, PAPER_NAMES, STICKER_NAMES, stickerAspect, tapeSVG } from './art'
 import { DecorDrawer, type DrawerItem, type DrawerTab } from './drawer'
 import { awayFrom, cardLook, colLook, type Look, noteLayers, PaperPop, StylePop, TapePop } from './look'
@@ -233,7 +234,7 @@ export function useDecor(c: DecorCtx): Decor {
     if (!unit) return null
     const r = inkCardId(cur, unit)
     if (r.text === cur) return { id: r.id, md: false }
-    cRef.current.write(r.text, quiet ? '' : tNow('给「{name}」记了编号：挂在它上面的装饰跟着它走', { name: nameOf(unit) }))
+    cRef.current.write(r.text, quiet ? '' : tNow('已为「{name}」添加编号：附着在它上面的装饰随它移动', { name: nameOf(unit) }))
     return { id: r.id, md: true }
   }
   /** 写一行装饰；要先给卡记编号的，两步算一步撤回 */
@@ -266,7 +267,7 @@ export function useDecor(c: DecorCtx): Decor {
       if (d <= bd) {
         bd = d
         const q = turn(s.x, s.y, h.x + h.w / 2, h.y + h.h / 2, h.rot)
-        best = { host: h, at: s.at, x: q.x, y: q.y, rot: s.rot + h.rot, say: tNow('贴在「{name}」{where}，跟着这张卡走', { name: h.name, where: tNow(ANCHOR_NAMES[s.at]) }) }
+        best = { host: h, at: s.at, x: q.x, y: q.y, rot: s.rot + h.rot, say: tNow('固定在「{name}」{where}，随卡片移动', { name: h.name, where: tNow(ANCHOR_NAMES[s.at]) }) }
       }
     }
     void len
@@ -327,7 +328,7 @@ export function useDecor(c: DecorCtx): Decor {
         return addDecor(inkNow(), { kind: 'sticker', id, k, src: null, on, x: pos.x, y: pos.y, w, rot: pos.rot, t: Date.now() })
       },
       h?.key ?? null,
-      h ? tNow('贴了一张「{name}」在「{card}」上：笔迹文件多了一行，跟着这张卡走', { name, card: h.name }) : tNow('贴了一张「{name}」：笔迹文件多了一行，文档一个字没动', { name }),
+      h ? tNow('已在「{card}」上添加「{name}」：笔迹文件新增一行，随此卡片移动', { name, card: h.name }) : tNow('已添加「{name}」：笔迹文件新增一行，文档未更改', { name }),
       `装饰：贴纸 ${k}`, // 不翻：提交说明
     )
     setSel(`sticker:${id}`)
@@ -343,7 +344,7 @@ export function useDecor(c: DecorCtx): Decor {
           s && on ? { kind: 'tape', id, on, at: s.at, x: 0, y: 0, pat, len: f.len, rot: Math.round((f.rot - s.host.rot) * 10) / 10, seed: f.seed, t: Date.now() } : { kind: 'tape', id, on: null, at: null, x: Math.round(x), y: Math.round(y), pat, len: f.len, rot: f.rot, seed: f.seed, t: Date.now() },
         ),
       s?.host.key ?? null,
-      s ? s.say : tNow('钉在白板上（没挂卡）：笔迹文件多了一行，文档一个字没动'),
+      s ? s.say : tNow('已固定在白板上（未附着卡片）：笔迹文件新增一行，文档未更改'),
       `装饰：胶带 ${pat}`, // 不翻：提交说明
     )
     setSel(`tape:${id}`)
@@ -390,7 +391,7 @@ export function useDecor(c: DecorCtx): Decor {
     const d = draft
     setDraft(null)
     if (!d || v === null) return
-    c.write(addNote(c.cur.current, v, Math.max(0, d.x), Math.max(0, d.y), d.color, d.rot), tNow('放了一张{color}便签：文档末尾多了这一段，前面一行记着位置、纸色和歪的角度', { color: t(PAPER_NAMES[d.color]) }))
+    c.write(addNote(c.cur.current, v, Math.max(0, d.x), Math.max(0, d.y), d.color, d.rot), tNow('已添加一张{color}便签：文档末尾新增此段，前面一行记录位置、纸色和倾斜角度', { color: t(PAPER_NAMES[d.color]) }))
   }
 
   // ----- 透明图：访达拖进来、抽屉「从照片…」 -----
@@ -412,7 +413,7 @@ export function useDecor(c: DecorCtx): Decor {
         n++
         writeInk(
           addDecor(inkNow(), { kind: 'sticker', id, k: null, src: saved.path, on: null, x, y, w: photoWidth(info.w, info.h), rot: -4, t: Date.now() }),
-          tNow('认出是透明图，放成了贴纸：图拷进了这篇的附件，笔迹文件多了一行'),
+          tNow('已识别为透明图片并添加为贴纸：图片已拷贝到本篇附件，笔迹文件新增一行'),
           '装饰：透明图贴纸', // 不翻：提交说明
         )
         setSel(`sticker:${id}`)
@@ -535,17 +536,17 @@ export function useDecor(c: DecorCtx): Decor {
   const remove = (key: string) => {
     const d = decorOf(key)
     if (!d) return
-    writeInk(deleteDecors(inkNow(), [key]), d.kind === 'tape' ? tNow('删了这段胶带：笔迹文件少了一行') : tNow('删了这张贴纸：笔迹文件少了一行'), d.kind === 'tape' ? '装饰：删了胶带' : '装饰：删了贴纸') // 不翻：提交说明
+    writeInk(deleteDecors(inkNow(), [key]), d.kind === 'tape' ? tNow('已删除胶带：笔迹文件减少一行') : tNow('已删除贴纸：笔迹文件减少一行'), d.kind === 'tape' ? '装饰：删了胶带' : '装饰：删了贴纸') // 不翻：提交说明
     setSel(null)
     setPop(null)
   }
   const straighten = (d: ParsedDecor) => {
     const host = d.on ? hostById.get(d.on) : null
-    writeInk(updateDecor(inkNow(), d.kind, d.id, { rot: -(host?.rot ?? 0) }, Date.now()), tNow('摆正了：笔迹文件里只改了这一行'), '装饰：摆正') // 不翻：提交说明
+    writeInk(updateDecor(inkNow(), d.kind, d.id, { rot: -(host?.rot ?? 0) }, Date.now()), tNow('已摆正：笔迹文件中仅更改了这一行'), '装饰：摆正') // 不翻：提交说明
   }
   const raise = (d: ParsedDecor) => {
     const next = raiseDecor(inkNow(), d.kind, d.id)
-    if (!writeInk(next, tNow('放到了最上面：笔迹文件里这一行挪到了最后'), '装饰：放到最上面')) c.toast(tNow('已经在最上面了')) // 不翻：提交说明
+    if (!writeInk(next, tNow('已移到最上层：笔迹文件中此行已移到末尾'), '装饰：移到最上层')) c.toast(tNow('已在最上层')) // 不翻：提交说明
   }
   /** 拖进来的图贴纸改成图片卡：笔迹里删掉这一行，文档末尾放一张图片卡（两步算一步撤回） */
   const toImage = (d: ParsedDecor) => {
@@ -553,7 +554,7 @@ export function useDecor(c: DecorCtx): Decor {
     const p = placeOf(d)
     if (!p) return
     const md = imageMarkdown(c.notePath, d.src, { alt: d.src.replace(/^.*\//, '').replace(/\.[a-z0-9]+$/i, '') })
-    if (!writeInk(deleteDecors(inkNow(), [`sticker:${d.id}`]), tNow('改成了图片卡：笔迹文件少了一行，文档末尾多了一张图'), '装饰：贴纸改成图片卡')) return // 不翻：提交说明
+    if (!writeInk(deleteDecors(inkNow(), [`sticker:${d.id}`]), tNow('已转换为图片卡片：笔迹文件减少一行，文档末尾新增一张图片'), '装饰：贴纸改成图片卡')) return // 不翻：提交说明
     const at = { x: Math.max(0, Math.round(p.x - d.w / 2)), y: Math.max(0, Math.round(p.y - d.w / 2)) }
     c.putImages([md], null, at)
     c.linkLast()
@@ -561,7 +562,7 @@ export function useDecor(c: DecorCtx): Decor {
   }
   const setPat = (d: ParsedDecor, pat: string) => {
     if (d.kind !== 'tape' || d.pat === pat) return
-    writeInk(updateDecor(inkNow(), 'tape', d.id, { pat }, Date.now()), tNow('换了花样：笔迹文件里只改了这一行'), '装饰：换了胶带花样') // 不翻：提交说明
+    writeInk(updateDecor(inkNow(), 'tape', d.id, { pat }, Date.now()), tNow('已更换样式：笔迹文件中仅更改了这一行'), '装饰：换了胶带花样') // 不翻：提交说明
   }
 
   // ⌫ 删、Esc 取消（选着装饰时）；点别处取消
@@ -637,7 +638,7 @@ export function useDecor(c: DecorCtx): Decor {
   const cardBar =
     oneOk && oneKey && c.active && !c.quiet && !c.readOnly ? (
       <SelBar
-        count={oneNote ? t('便签') : t('已选{n}张', { n: 1 })}
+        count={oneNote ? t('便签') : t('已选 {n} 张', { n: 1 })}
         items={
           c.readOnly
             ? []
@@ -664,11 +665,11 @@ export function useDecor(c: DecorCtx): Decor {
           const el = c.plane.current?.querySelector<HTMLElement>(`.db-card[data-id="${CSS.escape(oneKey)}"]`)
           const a = area.getBoundingClientRect()
           const r = el?.getBoundingClientRect()
-          return { sel: r ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null, area: { left: a.left, top: a.top, right: a.right, bottom: a.bottom } }
+          return { sel: r ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null, area: { left: a.left, top: a.top, right: a.right, bottom: a.bottom }, avoid: topRowBoxes(area) }
         }}
         onAct={(k, el) => {
           if (k === 'delete') return c.removeKeys([oneKey])
-          if (k === 'straight') return styleKeys([oneKey], { rot: '0' }, tNow('摆正了这张便签：只改了它前面那一行的 rot'))
+          if (k === 'straight') return styleKeys([oneKey], { rot: '0' }, tNow('已摆正便签：仅更改了其前一行的 rot'))
           if (k === 'style' || k === 'paper') {
             const card = c.plane.current?.querySelector<HTMLElement>(`.db-card[data-id="${CSS.escape(oneKey)}"]`)?.getBoundingClientRect() ?? null
             const away = awayFrom(el, card, k === 'style' ? 200 : 96)
@@ -690,13 +691,13 @@ export function useDecor(c: DecorCtx): Decor {
             : sd.kind === 'tape'
               ? [
                   { k: 'pat', label: t('换花样'), menu: true, tip: t('换一种胶带花样') },
-                  { k: 'delete', label: t('删除'), red: true, tip: t('删掉这段胶带'), keys: '⌫' },
+                  { k: 'delete', label: t('删除'), red: true, tip: t('删除胶带'), keys: '⌫' },
                 ]
               : [
                   { k: 'straight', label: t('摆正'), tip: t('转回 0°') },
-                  { k: 'raise', label: t('放到最上面'), tip: t('盖在别的装饰上面') },
-                  ...(sd.src ? [{ k: 'toimg', label: t('改成图片卡'), tip: t('不当贴纸了：放成一张带框的图片卡') }] : []),
-                  { k: 'delete', label: t('删除'), red: true as const, tip: t('删掉这张贴纸'), keys: '⌫' },
+                  { k: 'raise', label: t('移到最上层'), tip: t('盖在别的装饰上面') },
+                  ...(sd.src ? [{ k: 'toimg', label: t('改成图片卡'), tip: t('转换为带边框的图片卡片') }] : []),
+                  { k: 'delete', label: t('删除'), red: true as const, tip: t('删除贴纸'), keys: '⌫' },
                 ]
         }
         foldOrder={[]}
@@ -713,7 +714,7 @@ export function useDecor(c: DecorCtx): Decor {
           const r = el?.getBoundingClientRect()
           // 贴纸顶上有旋转把手：小条再往上让 30
           const up = sd.kind === 'sticker' ? 30 * (c.scale || 1) : 0
-          return { sel: r ? { left: r.left, top: r.top - up, right: r.right, bottom: r.bottom } : null, area: { left: a.left, top: a.top, right: a.right, bottom: a.bottom } }
+          return { sel: r ? { left: r.left, top: r.top - up, right: r.right, bottom: r.bottom } : null, area: { left: a.left, top: a.top, right: a.right, bottom: a.bottom }, avoid: topRowBoxes(area) }
         }}
         onAct={(k, el) => {
           if (k === 'delete') return remove(sel!)
@@ -748,13 +749,13 @@ export function useDecor(c: DecorCtx): Decor {
           title={t('卡片样式')}
           style={oneStyle.style}
           color={oneStyle.color}
-          onStyle={(s) => styleKeys([oneKey], stylePatch(s), tNow('这张卡换成了「{name}」：只改了它前面那一行注释', { name: styleName(s) }))}
-          onColor={(col) => styleKeys([oneKey], { color: col === null ? null : String(col) }, col === null ? tNow('颜色回到跟主题：只改了它前面那一行注释') : tNow('换了颜色：只改了这张卡前面那一行注释'))}
+          onStyle={(s) => styleKeys([oneKey], stylePatch(s), tNow('已将此卡片更改为「{name}」：仅更改了其前一行注释', { name: styleName(s) }))}
+          onColor={(col) => styleKeys([oneKey], { color: col === null ? null : String(col) }, col === null ? tNow('已恢复为跟随主题的颜色：仅更改了其前一行注释') : tNow('已更改颜色：仅更改了此卡片前一行注释'))}
           onClose={() => setPop(null)}
         />
       )
     if (pop.k === 'paper' && oneKey && oneNote)
-      return <PaperPop at={pop.at} up={pop.up} color={oneNote.color} onPick={(col) => (styleKeys([oneKey], { note: col }, tNow('便签换成了{color}：只改了它前面那一行注释', { color: t(PAPER_NAMES[col]) })), setPop(null))} />
+      return <PaperPop at={pop.at} up={pop.up} color={oneNote.color} onPick={(col) => (styleKeys([oneKey], { note: col }, tNow('已将便签更改为{color}：仅更改了其前一行注释', { color: t(PAPER_NAMES[col]) })), setPop(null))} />
     if (pop.k === 'tape' && sd?.kind === 'tape') return <TapePop at={pop.at} up={pop.up} pat={sd.pat} onPick={(p) => (setPat(sd, p), setPop(null))} />
     if (pop.k === 'colstyle' && pop.ci !== undefined) {
       const col = c.board.columns[pop.ci]
@@ -767,8 +768,8 @@ export function useDecor(c: DecorCtx): Decor {
           title={t('「{name}」这一列的样式', { name: col.title ?? '' })}
           style={cs.style}
           color={cs.color}
-          onStyle={(s) => styleCol(ci, stylePatch(s), tNow('这一列换成了「{name}」：只改了列名下面那一行', { name: styleName(s) }))}
-          onColor={(col2) => styleCol(ci, { color: col2 === null ? null : String(col2) }, col2 === null ? tNow('这一列的颜色回到跟主题：只改了列名下面那一行') : tNow('这一列换了颜色：只改了列名下面那一行'))}
+          onStyle={(s) => styleCol(ci, stylePatch(s), tNow('已将此列更改为「{name}」：仅更改了列名下方一行', { name: styleName(s) }))}
+          onColor={(col2) => styleCol(ci, { color: col2 === null ? null : String(col2) }, col2 === null ? tNow('已将此列恢复为跟随主题的颜色：仅更改了列名下方一行') : tNow('已更改此列颜色：仅更改了列名下方一行'))}
           onClose={() => setPop(null)}
         />
       )
@@ -781,11 +782,11 @@ export function useDecor(c: DecorCtx): Decor {
         <StylePop
           at={pop.at}
           up={pop.up}
-          title={t('这{n}张卡的样式', { n: ks.size })}
+          title={t('这 {n} 张卡的样式', { n: ks.size })}
           style={cs.style}
           color={cs.color}
-          onStyle={(s) => styleKeys(ks, stylePatch(s), tNow('这{n}张卡换成了「{name}」：只改了它们前面那一行注释', { n: ks.size, name: styleName(s) }))}
-          onColor={(col) => styleKeys(ks, { color: col === null ? null : String(col) }, tNow('这{n}张卡换了颜色：只改了它们前面那一行注释', { n: ks.size }))}
+          onStyle={(s) => styleKeys(ks, stylePatch(s), tNow('已将 {n} 张卡片更改为「{name}」：仅更改了它们前一行注释', { n: ks.size, name: styleName(s) }))}
+          onColor={(col) => styleKeys(ks, { color: col === null ? null : String(col) }, tNow('已更改 {n} 张卡片的颜色：仅更改了它们前一行注释', { n: ks.size }))}
           onClose={() => setPop(null)}
         />
       )

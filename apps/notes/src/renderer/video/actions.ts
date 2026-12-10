@@ -101,7 +101,7 @@ export async function saveMoment(wcId: number) {
       hash = await window.cnVideo.commit([path, ...(from ? [from] : []), ...r.files], `视频：记下 ${r.time}《${st.title.slice(0, 40)}》→ ${dest.title}`, { wcId, t: r.t, note: dest.title, text: lineText(r.moment), image: r.files[0] })
     }
     c.refresh()
-    showSaved({ text: created || asked?.made ? `新建了《${dest.title}》，记了${r.time}` : `记进了《${dest.title}》 · ${r.time} · 截了这一帧和前后4行`, hash, mark: { wcId, t: r.t } })
+    showSaved({ text: created || asked?.made ? `已新建《${dest.title}》 · ${r.time}` : `已记录到《${dest.title}》 · ${r.time} · 含此帧和前后 4 行`, hash, mark: { wcId, t: r.t } })
   } catch (e) {
     c.notice(errText(e))
   } finally {

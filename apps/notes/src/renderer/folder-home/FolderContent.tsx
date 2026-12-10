@@ -65,8 +65,8 @@ export function FolderContent(props: { folder: string; notes: NoteFile[]; onOpen
   const docs = here.filter((n) => (n.kind === 'md' && !byPath.get(n.path)?.board) || n.kind === 'html')
   const limit = (k: keyof typeof FIRST) => more[k] ?? FIRST[k]
   // 「再显示N个」「还有N个」：每块自己的量词，各是一整句
-  const showMore = (k: keyof typeof FIRST, n: number) => (k === 'folders' ? t('再显示{n}个', { n }) : k === 'boards' ? t('再显示{n}块', { n }) : k === 'pdfs' ? t('再显示{n}份', { n }) : t('再显示{n}篇', { n }))
-  const left = (k: keyof typeof FIRST, n: number) => (k === 'folders' ? t('还有{n}个', { n }) : k === 'boards' ? t('还有{n}块', { n }) : k === 'pdfs' ? t('还有{n}份', { n }) : t('还有{n}篇', { n }))
+  const showMore = (k: keyof typeof FIRST, n: number) => (k === 'folders' ? t('再显示 {n} 个', { n }) : k === 'boards' ? t('再显示 {n} 块', { n }) : k === 'pdfs' ? t('再显示 {n} 份', { n }) : t('再显示 {n} 篇', { n }))
+  const left = (k: keyof typeof FIRST, n: number) => (k === 'folders' ? t('还有 {n} 个', { n }) : k === 'boards' ? t('还有 {n} 块', { n }) : k === 'pdfs' ? t('还有 {n} 份', { n }) : t('还有 {n} 篇', { n }))
   const moreBtn = (k: keyof typeof FIRST, list: unknown[]) =>
     list.length > limit(k) && (
       <button className="fc-more" onClick={() => setMore((m) => ({ ...m, [k]: limit(k) + MORE }))}>
@@ -83,7 +83,7 @@ export function FolderContent(props: { folder: string; notes: NoteFile[]; onOpen
       <div className="fc-bar">
         <TypeChips value={type} onChange={setType} />
         <span className="sp" />
-        <span className="fc-n num">{t('{n}篇', { n: total })}</span>
+        <span className="fc-n num">{t('{n} 篇', { n: total })}</span>
         <button
           className="fc-sort"
           aria-label={t('排序')}
@@ -101,7 +101,7 @@ export function FolderContent(props: { folder: string; notes: NoteFile[]; onOpen
       {dirs.length > 0 && (
         <section className="fc-sec" aria-label={t('文件夹')}>
           <div className="fc-g">
-            <span className="num">{t('文件夹{n}', { n: dirs.length })}</span>
+            <span className="num">{t('文件夹 {n}', { n: dirs.length })}</span>
             <span className="ln" />
           </div>
           <div className="fc-fgrid">
@@ -116,7 +116,7 @@ export function FolderContent(props: { folder: string; notes: NoteFile[]; onOpen
                     <span className="fn">
                       <span className="truncate">{d.name}</span>
                       {/* 课程下面每门课写问完几讲（和「在上的课」一样），别的写篇数（方案 v2 小样，不带日期）；刚从历史放回的后面写「刚放回」 */}
-                      <span className="fm num">{just ? t('{meta} · 刚放回', { meta: courseProgress(d) ?? t('{n}篇', { n: d.count }) }) : (courseProgress(d) ?? t('{n}篇', { n: d.count }))}</span>
+                      <span className="fm num">{just ? t('{meta} · 刚恢复', { meta: courseProgress(d) ?? t('{n} 篇', { n: d.count }) }) : (courseProgress(d) ?? t('{n} 篇', { n: d.count }))}</span>
                     </span>
                     <span className="fp">{firstNames(d)}</span>
                   </span>
@@ -133,7 +133,7 @@ export function FolderContent(props: { folder: string; notes: NoteFile[]; onOpen
           {boards.length > 0 && (
             <section className="fc-sec" aria-label={t('白板')}>
               <div className="fc-g">
-                <span className="num">{t('白板{n}', { n: boards.length })}</span>
+                <span className="num">{t('白板 {n}', { n: boards.length })}</span>
                 <span className="ln" />
               </div>
               <div className="fc-tgrid">
@@ -145,7 +145,7 @@ export function FolderContent(props: { folder: string; notes: NoteFile[]; onOpen
                       <span className="tn">
                         <span className="truncate">{stem(b.name)}</span>
                         <span className="fm num">
-                          {n.board!.nodes !== undefined ? t('{n}个节点', { n: n.board!.nodes }) : t('{n}张卡片', { n: n.board!.cards })} · {when(n.mtimeMs, { now })}
+                          {n.board!.nodes !== undefined ? t('{n} 个节点', { n: n.board!.nodes }) : t('{n} 张卡片', { n: n.board!.cards })} · {when(n.mtimeMs, { now })}
                         </span>
                       </span>
                     </button>
@@ -175,7 +175,7 @@ export function FolderContent(props: { folder: string; notes: NoteFile[]; onOpen
       {docs.length > 0 && (
         <section className="fc-sec" aria-label={t('笔记')}>
           <div className="fc-g">
-            <span className="num">{t('笔记{n}', { n: docs.length })}</span>
+            <span className="num">{t('笔记 {n}', { n: docs.length })}</span>
             <span className="ln" />
           </div>
           {docs.slice(0, limit('notes')).map((d) => {
@@ -250,7 +250,7 @@ function PdfCard(props: { node: TreeNode; onOpen(): void; item: React.ButtonHTML
       <span className="pth">{url && url !== 'failed' ? <img src={url} alt="" draggable={false} /> : <Codicon name="file-pdf" size={28} />}</span>
       <span className="tn">
         <span className="truncate">{stem(fileName(e.path))}</span>
-        <span className="fm num">{p ? (p.asked ? t('{pages}页 · 读到{at}', { pages: p.pages, at: p.asked }) : t('{pages}页 · 没开始', { pages: p.pages })) : t('没开始')}</span>
+        <span className="fm num">{p ? (p.asked ? t('{pages} 页 · 读到{at}', { pages: p.pages, at: p.asked }) : t('{pages} 页 · 未开始', { pages: p.pages })) : t('未开始')}</span>
       </span>
     </button>
   )
@@ -260,5 +260,5 @@ function PdfCard(props: { node: TreeNode; onOpen(): void; item: React.ButtonHTML
 function courseProgress(d: TreeNode): string | null {
   if (!isChildOf(d.path, '课程')) return null
   const p = folderProgress(d)
-  return p ? tNow('{done}/{total}讲', { done: p.done, total: p.total }) : null
+  return p ? tNow('{done}/{total} 讲', { done: p.done, total: p.total }) : null
 }

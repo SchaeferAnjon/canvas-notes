@@ -137,7 +137,7 @@ export function citeAuto(el: HTMLElement | null, hide: () => void): ReactNode {
   return (
     <div className="why">
       <Codicon name="info" size={12} />
-      <span data-testid="cite-auto">{why === 'touched' ? t('软件按名字认的：AI读过这篇') : t('软件按名字认的：名字加了书名号')}</span>
+      <span data-testid="cite-auto">{why === 'touched' ? t('应用按名称识别：AI 读过这篇') : t('按名称识别：名称已加书名号')}</span>
       <button
         onClick={() => {
           hide()

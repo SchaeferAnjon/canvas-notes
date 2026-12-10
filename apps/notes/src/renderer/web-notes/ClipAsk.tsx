@@ -107,10 +107,10 @@ function AskMenu({ r }: { r: Extract<Req, { kind: 'menu' }> }) {
   const t = useT()
   const ref = useRef<HTMLDivElement>(null)
   const rows: { k: MenuPick; icon: 'file' | 'arrow-swap' | 'new-file' | 'inbox'; label: string }[] = [
-    { k: 'center', icon: 'file', label: t('放进当前笔记') },
+    { k: 'center', icon: 'file', label: t('保存到当前笔记') },
     { k: 'other', icon: 'arrow-swap', label: t('换一篇…') },
     { k: 'new', icon: 'new-file', label: t('新建笔记…') },
-    { k: 'inbox', icon: 'inbox', label: t('放进收件箱') },
+    { k: 'inbox', icon: 'inbox', label: t('保存到收件箱') },
   ]
   const [hi, setHi] = useState(0)
   // 弹层先量好位置才摆好、焦点还在网页里：一帧帧等到焦点进来为止（回车就是亮着的那行；同新建菜单）
@@ -182,7 +182,7 @@ function ClipPicker({ r }: { r: Extract<Req, { kind: 'pick' }> }) {
   const rows = ['new', ...notes.map((n) => n.path)]
   const hiNote = hi === 'new' ? null : hi
   const same = !!hiNote && hiNote === r.current
-  const go = hiNote ? (r.current ? (same ? t('换一篇') : t('换到《{name}》', { name: titleOf(hiNote) })) : t('放进《{name}》', { name: titleOf(hiNote) })) : t('新建笔记')
+  const go = hiNote ? (r.current ? (same ? t('更换笔记') : t('切换到《{name}》', { name: titleOf(hiNote) })) : t('保存到《{name}》', { name: titleOf(hiNote) })) : t('新建笔记')
   const ok = hiNote ? !same : !!name.trim()
   const done = () => {
     if (!ok) return
@@ -245,7 +245,7 @@ function ClipPicker({ r }: { r: Extract<Req, { kind: 'pick' }> }) {
           <span className="mh">{t('剪藏到')}</span>
           <label className={'find' + (w ? ' on' : '')}>
             <Codicon name="search" size={14} />
-            <input ref={findRef} aria-label={t('找文件夹、笔记')} placeholder={t('找文件夹、笔记')} value={q} onChange={(e) => (setQ(e.target.value), setHi('new'))} />
+            <input ref={findRef} aria-label={t('搜索文件夹、笔记')} placeholder={t('搜索文件夹、笔记')} value={q} onChange={(e) => (setQ(e.target.value), setHi('new'))} />
           </label>
         </div>
         <div className="cols">
@@ -263,7 +263,7 @@ function ClipPicker({ r }: { r: Extract<Req, { kind: 'pick' }> }) {
             <div className={'pi newrow' + (hi === 'new' ? ' hi' : '')} role="option" aria-selected={hi === 'new'} data-k="new" onClick={() => (setHi('new'), nameRef.current?.focus())}>
               <Codicon name="new-file" />
               <span className="lead">{t('新建笔记')}</span>
-              <input ref={nameRef} className="nm" aria-label={t('新笔记的名字')} value={name} onFocus={() => setHi('new')} onChange={(e) => setName(e.target.value)} />
+              <input ref={nameRef} className="nm" aria-label={t('新笔记名称')} value={name} onFocus={() => setHi('new')} onChange={(e) => setName(e.target.value)} />
             </div>
             {notes.map((n) => (
               <button type="button" key={n.path} role="option" aria-selected={hi === n.path} className={'pi' + (hi === n.path ? ' hi' : '')} data-path={n.path} onClick={() => setHi(n.path)} onDoubleClick={() => (setHi(n.path), n.path !== r.current && r.done({ kind: 'note', path: n.path }))}>

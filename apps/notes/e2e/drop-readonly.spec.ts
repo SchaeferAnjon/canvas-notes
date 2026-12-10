@@ -103,7 +103,7 @@ test('拖进只读 / 普通 / 带隔离标记的 PDF 都收进课程、能打开
 
     for (const [src, name] of [[ro, 'alr170025'], [plain, 'Lecture06'], [qt, 'Safari下载']] as const) {
       await dropFiles(page, [src])
-      await expect(toast(page)).toContainText(`拷进了ecp：${name}.pdf`)
+      await expect(toast(page)).toContainText(`已拷贝到ecp：${name}.pdf`)
       const dest = join(dir, `${name}.pdf`)
       expect(readFileSync(dest).equals(readFileSync(src))).toBe(true)
       // 本人能写（改名、以后再盖都不卡），其他位照留
@@ -112,7 +112,7 @@ test('拖进只读 / 普通 / 带隔离标记的 PDF 都收进课程、能打开
     }
     // 卡上最多列 3 份，「全部 4 份」
     await expect(covers(page)).toHaveCount(3)
-    await expect(slides(page)).toContainText('全部4份')
+    await expect(slides(page)).toContainText('全部 4 份')
     // 原文件不动：还是只读、还带隔离标记
     expect(mode(ro)).toBe(0o444)
     expect(execFileSync('xattr', ['-p', 'com.apple.quarantine', ro], { encoding: 'utf8' })).toContain('WeChat')

@@ -42,7 +42,7 @@ const notePath = (prompt: string) => {
   return t === '冰岛的火山' ? '剪藏/冰岛的火山.md' : `收件箱/${t}.md`
 }
 
-test('设置里只剩走订阅、每晚最多判 20 篇 → 现在梦游：判 20 篇停下，报告说还剩 6 篇明晚接着', async () => {
+test('设置里只剩走订阅、每晚最多判 20 篇 → 立即梦游：判 20 篇停下，报告说还剩 6 篇明晚接着', async () => {
   test.setTimeout(150_000)
   const run = await launch(vault(), { CN_AI_FAKE: '1', CN_FAKE_PICK_LOG: '' }, onlyLinks)
   const log = join(run.userData, 'picks.jsonl')
@@ -55,16 +55,16 @@ test('设置里只剩走订阅、每晚最多判 20 篇 → 现在梦游：判 2
     // 本地模型那条路去掉了：没有「走哪条路」的单选，直接是选哪家、哪个模型、想多久
     await expect(dlg.getByRole('radiogroup', { name: 'AI判断走哪条路' })).toHaveCount(0)
     await expect(dlg.getByText('本地模型')).toHaveCount(0)
-    await expect(dlg.getByTestId('dream-judge-detail')).toContainText('哪家、哪个模型、想多久')
-    await expect(dlg.getByTestId('dream-judge-detail')).toContainText('用Codex时默认')
+    await expect(dlg.getByTestId('dream-judge-detail')).toContainText('引擎、模型、推理强度')
+    await expect(dlg.getByTestId('dream-judge-detail')).toContainText('使用 Codex 时默认')
     await dlg.getByTestId('dream-judge-detail').scrollIntoViewIfNeeded()
     await page.screenshot({ path: test.info().outputPath('settings-judge-cli.png') })
     // 每晚上限 20
     await dlg.getByRole('combobox', { name: '每晚最多判几篇' }).selectOption('20')
     await expect.poll(() => JSON.parse(readFileSync(join(userData, 'settings.json'), 'utf8')).dream.nightCap).toBe(20)
 
-    await dlg.getByTestId('dream-set-now').getByRole('button', { name: '现在梦游' }).click()
-    await expect(dlg.getByTestId('dream-judge-last')).toContainText('到了每晚20篇的上限，还剩6篇明晚接着', { timeout: 60_000 })
+    await dlg.getByTestId('dream-set-now').getByRole('button', { name: '立即梦游' }).click()
+    await expect(dlg.getByTestId('dream-judge-last')).toContainText('已达每晚 20 篇上限，剩余 6 篇明晚继续', { timeout: 60_000 })
     const calls = judgeCalls(log)
     expect(calls).toHaveLength(20)
     // 判断用的是设置里这一档（默认 Claude Code · Sonnet · Medium），不是梦游那一行
@@ -76,7 +76,7 @@ test('设置里只剩走订阅、每晚最多判 20 篇 → 现在梦游：判 2
     await page.keyboard.press('Escape')
     await leftView(page, '梦游报告')
     const panel = page.getByRole('complementary', { name: '梦游报告' })
-    await expect(panel.getByTestId('dream-judge')).toContainText('补双链：Claude Code · Sonnet · Medium判了20篇、问了20次AI；到了每晚20篇的上限，还剩6篇明晚接着。')
+    await expect(panel.getByTestId('dream-judge')).toContainText('补双链：Claude Code · Sonnet · Medium判断 20 篇，询问 AI 20 次；已达每晚 20 篇上限，剩余 6 篇明晚继续。')
     await expect(panel.getByTestId('dream-group-by').first()).toHaveText('Sonnet · Medium判的')
     await page.screenshot({ path: test.info().outputPath('report-capped.png') })
   } finally {
@@ -84,7 +84,7 @@ test('设置里只剩走订阅、每晚最多判 20 篇 → 现在梦游：判 2
   }
 })
 
-test('报告里「拿不准，你来定」收下一条、不要一条；旧「相关：」复查点「去掉这行」；点的都记下', async () => {
+test('报告里「待确认」收下一条、不要一条；旧「相关：」复查点「去掉这行」；点的都记下', async () => {
   test.setTimeout(150_000)
   const run = await launch(vault(), { CN_AI_FAKE: '1' }, onlyLinks)
   const { page, vault: dir, userData } = run
@@ -92,15 +92,15 @@ test('报告里「拿不准，你来定」收下一条、不要一条；旧「�
     await page.evaluate(() => window.cn.dreamNow())
     await leftView(page, '梦游报告')
     const panel = page.getByRole('complementary', { name: '梦游报告' })
-    await expect(panel.locator('.dg').filter({ hasText: '拿不准，你来定' })).toContainText('2条', { timeout: 60_000 })
-    await expect(panel.locator('.dg').filter({ hasText: '旧「相关：」复查' })).toContainText('1条')
+    await expect(panel.locator('.dg').filter({ hasText: '待确认' })).toContainText('2 条', { timeout: 60_000 })
+    await expect(panel.locator('.dg').filter({ hasText: '旧「相关：」复查' })).toContainText('1 条')
 
     // 拿不准的一条：展开看理由、两边原话、把握，点「收下」→ 那篇末尾多一行
     const u3 = panel.getByTestId('dream-item').filter({ hasText: '冰岛笔记 3' })
     await u3.click()
     const detail = panel.getByTestId('dream-detail')
     await expect(detail.getByTestId('dream-evidence')).toContainText('「冰岛笔记第 3 篇：')
-    await expect(detail.getByTestId('dream-evidence')).toContainText('判成拿不准 · 把握 0.60 · 原话软件逐字核对过')
+    await expect(detail.getByTestId('dream-evidence')).toContainText('判成拿不准 · 把握 0.60 · 原话已由应用逐字核对')
     await page.screenshot({ path: test.info().outputPath('report-unsure.png') })
     await detail.getByRole('button', { name: '收下', exact: true }).click()
     await expect(u3).toContainText('已收下')
@@ -110,7 +110,7 @@ test('报告里「拿不准，你来定」收下一条、不要一条；旧「�
     // 另一条点「不要」：文件不动，这一对记进「不再建议」
     const u7 = panel.getByTestId('dream-item').filter({ hasText: '冰岛笔记 7' })
     await u7.click()
-    await panel.getByTestId('dream-detail').getByRole('button', { name: '不要', exact: true }).click()
+    await panel.getByTestId('dream-detail').getByRole('button', { name: '丢掉', exact: true }).click()
     await expect(u7).toContainText('已丢掉')
     expect(readFileSync(join(dir, '收件箱/冰岛笔记 7.md'), 'utf8')).not.toContain('相关：')
 
@@ -141,7 +141,7 @@ test('报告里「拿不准，你来定」收下一条、不要一条；旧「�
   }
 })
 
-test('夜里自己梦游判到一半睡着了：醒来闲下来接着判，判完的不再问', async () => {
+test('夜里自动梦游判到一半睡着了：醒来闲下来接着判，判完的不再问', async () => {
   test.setTimeout(150_000)
   const run = await launch(vault(), { CN_AI_FAKE: '1', CN_FAKE_JUDGE_MS: '400', CN_DREAM_IDLE_SEC: '0', CN_DREAM_CHECK_MS: '1000', CN_DREAM_JUDGE_PARALLEL: '2' }, onlyLinks)
   const log = join(run.userData, 'picks.jsonl')

@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import electronPath from 'electron'
-import { gitStatus, launch, pane, tabOn, acts, gitAct } from './app'
+import { gitStatus, launch, pane, tabOn, acts, gitAct, rmRoot } from './app'
 import { ICELAND, LODGING } from './fixtures/board'
 import { DREAM_VAULT } from './fixtures/dream'
 
@@ -52,8 +52,8 @@ test('四条栏：左右两条图标栏只放图标、悬停出名字，点亮�
     const left = page.getByRole('navigation', { name: '左栏' })
     const names = (nav: typeof rail) => nav.getByRole('button').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))
     // 「笔记」一直在最上面，不读 PDF 时和「大纲」一样原地变淡（右图标栏方向 A）；左边是八个分类分段（分类与入口方向 A）
-    expect(await names(rail)).toEqual(['笔记（打开 PDF、或右栏开着配好对的网站时才有笔记）', '大纲（这一页没有标题，没有大纲）', '相关（这一页不是笔记）', '网页', '微信读书', '记录（在数据库里点一条，在这里打开）', '自动化（在数据库块头点「自动化」，在这里打开）', '历史', '打开 AI'])
-    expect(await names(left)).toEqual(['文件', '待办', '日历', '最近', '书桌', '收件箱', '课程', '阅读', '剪藏', '周记', '写作', '项目', '生活', '梦游报告', '最近删掉的', '库', '设置和外观'])
+    expect(await names(rail)).toEqual(['笔记', '大纲', '相关', '网页', '微信读书', '记录', '自动化', '历史', '打开 AI'])
+    expect(await names(left)).toEqual(['文件', '待办', '日历', '最近', '书桌', '收件箱', '课程', '阅读', '剪藏', '周记', '写作', '项目', '生活', '梦游报告', '最近删除', '库', '设置和外观'])
     // 图标栏贴着窗口右边，B 里 44 宽
     const box = (await rail.boundingBox())!
     const width = await page.evaluate(() => window.innerWidth)
@@ -107,8 +107,8 @@ test('主题：十套都能换，窗口底色和当前标签的标记跟着变�
     await page.getByRole('dialog', { name: '设置和外观' }).getByRole('menuitem', { name: '外观和主题' }).click()
     const dlg = settingsDialog(page)
     await expect(dlg.getByRole('radiogroup', { name: '主题' }).getByRole('radio')).toHaveCount(10)
-    await dlg.getByRole('switch', { name: '跟着系统换浅深' }).click()
-    await expect(dlg.getByRole('switch', { name: '跟着系统换浅深' })).toHaveAttribute('aria-checked', 'false')
+    await dlg.getByRole('switch', { name: '跟随系统外观' }).click()
+    await expect(dlg.getByRole('switch', { name: '跟随系统外观' })).toHaveAttribute('aria-checked', 'false')
 
     const expected: [string, 'light' | 'dark', string, string][] = [
       ['mint', 'light', 'rgb(250, 253, 251)', 'top'],
@@ -141,7 +141,7 @@ test('主题：十套都能换，窗口底色和当前标签的标记跟着变�
     await page.screenshot({ path: test.info().outputPath('graphite-aurora.png') })
 
     // 跟着系统：白天樱花、夜里可可；系统换成深色就是可可
-    await dlg.getByRole('switch', { name: '跟着系统换浅深' }).click()
+    await dlg.getByRole('switch', { name: '跟随系统外观' }).click()
     await dlg.getByRole('combobox', { name: '白天用' }).selectOption('sakura')
     await dlg.getByRole('combobox', { name: '夜里用' }).selectOption('cocoa')
     await page.emulateMedia({ colorScheme: 'light' })
@@ -168,7 +168,7 @@ test('主题：十套都能换，窗口底色和当前标签的标记跟着变�
       await again.app.close()
     }
   } finally {
-    rmSync(dirname(vault), { recursive: true, force: true })
+    rmRoot(dirname(vault))
   }
 })
 
@@ -226,7 +226,7 @@ test('编辑首页：拖把手把梦游报告挪到最前，收起、放回、�
     // 收起收件箱，抽屉里有它；放回最近写的；时钟变宽
     await page.getByTestId('widget-inbox').getByRole('button', { name: '收起' }).click()
     const tray = page.getByTestId('home-tray')
-    await expect(tray.getByRole('button')).toHaveText(['最近写的', '随手翻一张', '收件箱'])
+    await expect(tray.getByRole('button')).toHaveText(['最近写的', '随机回顾', '收件箱'])
     await tray.getByRole('button', { name: '最近写的' }).click()
     await page.getByTestId('widget-clock').getByRole('button', { name: '变宽' }).click()
     await expect(page.getByTestId('widget-clock')).toHaveClass(/\bs2\b/)
@@ -251,11 +251,11 @@ test('编辑首页：拖把手把梦游报告挪到最前，收起、放回、�
       await again.app.close()
     }
   } finally {
-    rmSync(dirname(vault), { recursive: true, force: true })
+    rmRoot(dirname(vault))
   }
 })
 
-test('换封面：自带的照片和渐变点一下就换；从电脑选或拖到封面上的图拷进库里 附件/封面/ 并显示出来；调整位置拖一下保存', async () => {
+test('换封面：自带的照片和渐变点击后换；选取图片…或拖到封面上的图拷进库里 附件/封面/ 并显示出来；调整位置拖一下保存', async () => {
   const run = await launch(files)
   const { page, vault } = run
   const tmp = mkdtempSync(join(tmpdir(), 'cn-cover-'))
@@ -266,8 +266,8 @@ test('换封面：自带的照片和渐变点一下就换；从电脑选或拖�
     const cover = page.getByTestId('home-cover')
     await expect(cover).toHaveAttribute('data-cover', 'aurora')
     await cover.hover()
-    await page.getByRole('button', { name: '换封面' }).click()
-    const gal = page.getByRole('dialog', { name: '换封面' })
+    await page.getByRole('button', { name: '更换封面' }).click()
+    const gal = page.getByRole('dialog', { name: '更换封面' })
     await gal.getByRole('button', { name: '冰河湖' }).click()
     await expect(cover).toHaveAttribute('data-cover', 'icebergs')
     await expect(gal).toBeVisible()
@@ -280,7 +280,7 @@ test('换封面：自带的照片和渐变点一下就换；从电脑选或拖�
     await run.app.evaluate(({ dialog }, file) => {
       dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [file] })) as typeof dialog.showOpenDialog
     }, join(tmp, '我的海.png'))
-    await gal.getByRole('button', { name: '从电脑选' }).click()
+    await gal.getByRole('button', { name: '选取图片…' }).click()
     await expect(cover).toHaveAttribute('data-cover', '附件/封面/我的海.png')
     expect(readFileSync(join(vault, '附件', '封面', '我的海.png')).equals(png)).toBe(true)
     // 封面图真的读得出来（cn-file:// 读的是库里的文件）
@@ -331,7 +331,7 @@ test('设置页：⌘, 打开，改自动提交间隔马上生效（关掉就不
   const run = await launch(files, { CN_MINUTE_MS: '300' })
   const { page, vault, userData } = run
   try {
-    await openSettings(page, 'Git和同步')
+    await openSettings(page, 'Git 和同步')
     const sel = settingsDialog(page).getByRole('combobox', { name: '自动提交' })
     await expect(sel).toHaveValue('10')
     await sel.selectOption('0')
@@ -379,7 +379,7 @@ test('设置页：AI 默认引擎和 AI 浮窗是同一个；库页能换到别�
   try {
     await openSettings(page, 'AI')
     await settingsDialog(page).getByTestId('ai-default-pick').click()
-    await page.getByRole('menu', { name: '默认用哪一家' }).getByRole('menuitemradio', { name: /Codex/ }).click()
+    await page.getByRole('menu', { name: '默认引擎' }).getByRole('menuitemradio', { name: /Codex/ }).click()
     await expect(settingsDialog(page).getByTestId('ai-default')).toContainText('Codex')
     await page.keyboard.press('Escape')
     await page.getByRole('navigation', { name: '右栏' }).getByRole('button', { name: '打开 AI' }).click()
@@ -393,7 +393,7 @@ test('设置页：AI 默认引擎和 AI 浮窗是同一个；库页能换到别�
     await run.app.evaluate(({ dialog }, dir) => {
       dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [dir] })) as typeof dialog.showOpenDialog
     }, other)
-    await settingsDialog(page).getByRole('button', { name: '打开别的文件夹…' }).click()
+    await settingsDialog(page).getByRole('button', { name: '打开其他文件夹…' }).click()
     await expect(page.locator('.vault b')).toHaveText('另一个库')
     await expect(page.locator('.nav .si', { hasText: '别处' })).toHaveCount(1)
     expect(gitStatus(vault)).toBe('')
@@ -408,7 +408,7 @@ test('速记小卡跟着主窗口的主题', async () => {
   const { app, page } = run
   try {
     await openSettings(page, '外观')
-    await settingsDialog(page).getByRole('switch', { name: '跟着系统换浅深' }).click()
+    await settingsDialog(page).getByRole('switch', { name: '跟随系统外观' }).click()
     await settingsDialog(page).locator('[data-skin-card="petrol"]').click()
     await expect(page.locator('html')).toHaveAttribute('data-skin', 'petrol')
     type QuickHook = { show(): Promise<void> }

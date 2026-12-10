@@ -1,18 +1,16 @@
 /**
  * 右栏网页预加载（隔离环境）里给「读」用的两件事：
  * 1. 阅读视图：界面要正文时，用 Readability 抽正文，拆成一块块（标题、段落、列表项、公式、图），交给中间栏的对照读（spec 2.4）。
- * 2. 框一块问：按住 ⌘ 在网页上拖一个框（和 PDF 一样），松手后框下面出黑色工具条，把框的位置、框里的字、上面的小标题和网址交给界面（spec 3「网页上问」）。
- *    工具条和别处框一块、选字的一个样（task-6cxtc）：讲解一下 ↵ · 翻译 + 讲一讲 · 引用 ⌘↵ ｜ ⋯（拷贝这块、翻译设置…）· ×。
- *    框和工具条画在 shadow DOM 里，网页的样式碰不到。
+ * 2. 框一块问：按住 ⌘ 在网页上拖一个框（和 PDF 一样），松手后把框的位置、框里的字、上面的小标题和网址交给界面（spec 3「网页上问」）。
+ *    框画在 shadow DOM 里，网页的样式碰不到；框旁边的工具栏在界面那边画（web/WebBoxBar.tsx，和 PDF、HTML 同一个，照设置 › 选中小条的表，task-4y6p0）。
+ *    焦点在网页里时 ↵ 讲解一下、⌘↵ 引用、esc 取消照旧在这里认。
  */
-import { codiconSvg } from '@cn/design/codicon-svg'
 import { Readability } from '@mozilla/readability'
 import { ipcRenderer } from 'electron'
-import { defaultKeysOf } from '../shared/cmd-table'
 import type { ReaderBlock, ReaderPage, WebBox } from '../shared/web-reader'
-import { aiLogoHtml, onAiLogo } from './ai-logo'
-import { isPageKey, onPageKeys, pageKey } from './page-keys'
+import { isPageKey } from './page-keys'
 import { headAbove } from './webview-head'
+import { openPageTrCard, TR_CARD_HOST } from './tr-card'
 import { fixLazyImages, stripNoise } from './webview-page'
 
 // ---------------------------------------------------------------- 阅读视图
@@ -109,20 +107,10 @@ ipcRenderer.on('cn:reader', (_e, id: number) => {
 let host: HTMLDivElement | null = null
 let root: ShadowRoot | null = null
 let frame: HTMLDivElement | null = null
-let bar: HTMLDivElement | null = null
-let menu: HTMLDivElement | null = null
 let start: { x: number; y: number } | null = null
 let boxed: WebBox | null = null
 
-const LANG = codiconSvg('whole-word')
-const COMMENT = codiconSvg('comment')
-const MORE = codiconSvg('ellipsis')
-const X = codiconSvg('close')
-const COPY = codiconSvg('copy')
-const GEAR = codiconSvg('settings-gear')
-
-const kbd = (k: string | null) => (k ? `<kbd>${k.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)}</kbd>` : '')
-
+/** 框画在 shadow DOM 里，网页的样式碰不到；工具栏在界面那边画（web/WebBoxBar.tsx，照设置 › 选中小条的表，task-4y6p0） */
 function ensure() {
   if (host) return
   host = document.createElement('div')
@@ -131,71 +119,40 @@ function ensure() {
   root = host.attachShadow({ mode: 'open' })
   root.innerHTML = `<style>
     .fr{position:fixed;display:none;border:1.5px solid #9a48ad;background:rgba(154,72,173,.12);border-radius:3px}
-    .cap{position:fixed;display:none;align-items:center;gap:2px;height:32px;padding:0 4px;border-radius:999px;background:#111113;color:#fff;
-      font:500 12px/1 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;white-space:nowrap;box-shadow:0 8px 24px rgba(0,0,0,.18);pointer-events:auto}
-    button{height:24px;border:0;border-radius:999px;padding:0 10px;display:flex;align-items:center;gap:6px;background:none;color:inherit;font:inherit;cursor:pointer}
-    button:hover,button.on{background:rgba(127,127,127,.25)}
-    .cap .icon{padding:0 7px}
-    kbd{margin-left:2px;padding:2px 5px;border-radius:4px;background:rgba(255,255,255,.14);font:11px/1 -apple-system,BlinkMacSystemFont,sans-serif;color:rgba(255,255,255,.86)}
-    .sep{width:1px;height:14px;background:currentColor;opacity:.2}
-    svg,img{width:14px;height:14px;flex:none}
-    .menu{position:fixed;display:none;min-width:200px;padding:6px;border-radius:10px;background:#1c1c1e;color:#fff;pointer-events:auto;
-      font:400 13px/1 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 12px 32px rgba(0,0,0,.35)}
-    .menu button{width:100%;height:32px;padding:0 10px;border-radius:6px;gap:10px;justify-content:flex-start;font-weight:400}
-  </style><div class="fr"></div><div class="cap" role="toolbar" aria-label="框好的这块"><button data-k="explain"></button><button data-k="translate">${LANG}翻译 + 讲一讲</button><button data-k="quote"></button><span class="sep"></span><button class="icon" data-k="more" aria-label="更多" aria-haspopup="menu">${MORE}</button><button class="icon" data-k="cancel" aria-label="取消">${X}</button></div><div class="menu" role="menu" aria-label="这块还能做什么"><button role="menuitem" data-k="copy">${COPY}拷贝这块</button><button role="menuitem" data-k="settings">${GEAR}翻译设置…</button></div>`
+  </style><div class="fr"></div>`
   frame = root.querySelector('.fr')
-  bar = root.querySelector('.cap')
-  menu = root.querySelector('.menu')
-  draw()
-  onAiLogo(draw)
-  onPageKeys(draw)
-  for (const b of Array.from(root.querySelectorAll('button'))) {
-    b.addEventListener('mousedown', (e) => e.preventDefault())
-    b.addEventListener('click', (e) => {
-      e.preventDefault()
-      const k = (b as HTMLElement).dataset.k
-      if (k === 'more') return toggleMenu()
-      act(k as BoxKey)
-    })
-  }
   document.documentElement.appendChild(host)
 }
 
-/** 「讲解一下」交给 AI 对话那一家：前面画它的标志（同 PDF 框一块的浮条），换了引擎跟着换；「引用」的键照命令表 */
-function draw() {
-  if (!root) return
-  root.querySelector('[data-k="explain"]')!.innerHTML = `${aiLogoHtml('chat') ?? COMMENT}讲解一下${kbd(defaultKeysOf('enter')[0] ?? null)}`
-  root.querySelector('[data-k="quote"]')!.innerHTML = `${COMMENT}引用${kbd(pageKey('quote-selection'))}`
-}
+type BoxKey = 'explain' | 'quote'
 
-type BoxKey = 'explain' | 'translate' | 'quote' | 'copy' | 'settings' | 'cancel'
+/** 框着的这块弹着译文小卡（这时框留着、工具栏收起，键不再当讲解、引用） */
+let trOpen = false
 
 /**
- * 工具条上点了一颗（或按了它的键）：交给界面，带上工具条在哪。讲解、翻译、引用以后框和工具条由界面收起（cn:read:clear）：
- * 还没定记到哪篇时界面先问一句，这时框和工具条留着、弹层贴在工具条下面，取消了照旧留着；拷贝、翻译设置留着框
+ * 工具栏上点了「翻译」（界面发 cn:tr-box，task-7g4l8）：框里的字在框下面弹译文小卡（tr-card.ts，和选字小条、PDF、文档同一张），
+ * 不进右栏 AI 对话；框里没有字（图）直接说，卡上照样能问 AI。卡上「问 AI」才把这块交给界面（tr-ask，带译文）；关了卡框一起取消
  */
+function translateBox() {
+  const b = boxed
+  if (!b) return
+  const r = b.rect
+  trOpen = true
+  openPageTrCard({
+    text: b.text,
+    rect: { left: r.x, top: r.y, right: r.x + r.w, bottom: r.y + r.h },
+    ...(b.text.trim() ? {} : { error: '框选区域内没有可选的文字' }),
+    ask: (tr) => ipcRenderer.sendToHost('cn:read:box', { ...b, action: 'tr-ask', bar: { x: r.x, y: r.y + r.h + 8, w: r.w, h: 0 }, ...(tr ? { tr } : {}) }),
+    onClose: (asked) => {
+      trOpen = false
+      if (!asked && boxed === b) clear('cancel')
+    },
+  })
+}
+
+/** 框着、焦点在网页里按了键（↵ 讲解一下、⌘↵ 引用）：交给界面，和点工具栏上那一颗走同一条路（App 的 onWebBox） */
 function act(k: BoxKey) {
-  closeMenu()
-  if (k === 'cancel') return clear(true)
-  const r = bar?.getBoundingClientRect()
-  if (boxed) ipcRenderer.sendToHost('cn:read:box', { ...boxed, action: k, ...(r && r.width ? { bar: { x: r.left, y: r.top, w: r.width, h: r.height } } : {}) })
-}
-
-function toggleMenu() {
-  if (!menu || !bar || !root) return
-  if (menu.style.display === 'block') return closeMenu()
-  menu.style.display = 'block'
-  const more = root.querySelector('[data-k="more"]')!
-  more.classList.add('on')
-  const b = bar.getBoundingClientRect()
-  const m = more.getBoundingClientRect()
-  menu.style.left = `${Math.max(4, m.right - menu.offsetWidth)}px`
-  menu.style.top = `${b.bottom + 6 + menu.offsetHeight > innerHeight ? b.top - 6 - menu.offsetHeight : b.bottom + 6}px`
-}
-
-function closeMenu() {
-  if (menu) menu.style.display = 'none'
-  root?.querySelector('[data-k="more"]')?.classList.remove('on')
+  if (boxed) ipcRenderer.sendToHost('cn:read:box', { ...boxed, action: k })
 }
 
 function place(x0: number, y0: number, x1: number, y1: number) {
@@ -215,7 +172,7 @@ function textIn(r: { x: number; y: number; w: number; h: number }): { text: stri
   const range = document.createRange()
   for (let n = walker.nextNode(); n && out.join(' ').length < 4000; n = walker.nextNode()) {
     const t = n.textContent ?? ''
-    if (!t.trim() || n.parentElement?.closest('#cn-clip-host, #cn-box-host, #cn-mark-host')) continue
+    if (!t.trim() || n.parentElement?.closest(`#cn-clip-host, #cn-box-host, #cn-mark-host, #${TR_CARD_HOST}`)) continue
     range.selectNodeContents(n)
     const b = range.getBoundingClientRect()
     if (b.right < r.x || b.left > r.x + r.w || b.bottom < r.y || b.top > r.y + r.h || !b.width) continue
@@ -225,13 +182,13 @@ function textIn(r: { x: number; y: number; w: number; h: number }): { text: stri
   return { text: norm(out.join(' ')), first }
 }
 
-function clear(tell: boolean) {
+/** 收起框；tell：告诉界面（cancel：取消了，截图拿掉；gone：网页滚了框没了，截图留着），界面收起工具栏 */
+function clear(tell: 'cancel' | 'gone' | null) {
+  const had = !!boxed
   boxed = null
   start = null
-  closeMenu()
   if (frame) frame.style.display = 'none'
-  if (bar) bar.style.display = 'none'
-  if (tell) ipcRenderer.sendToHost('cn:read:box', { action: 'cancel' })
+  if (tell && (had || tell === 'cancel')) ipcRenderer.sendToHost('cn:read:box', { action: tell })
 }
 
 if (location.protocol === 'http:' || location.protocol === 'https:' || location.protocol === 'file:') {
@@ -242,8 +199,6 @@ if (location.protocol === 'http:' || location.protocol === 'https:' || location.
     'pointerdown',
     (e) => {
       down = e.metaKey && e.button === 0 ? { x: e.clientX, y: e.clientY } : null
-      // 点了「⋯」菜单以外：菜单收起
-      if (menu?.style.display === 'block' && host && !e.composedPath().includes(host)) closeMenu()
     },
     true,
   )
@@ -252,7 +207,7 @@ if (location.protocol === 'http:' || location.protocol === 'https:' || location.
     (e) => {
       if (down && !start && e.metaKey && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) {
         ensure()
-        clear(false)
+        clear(boxed ? 'gone' : null)
         start = down
         saved = document.documentElement.style.userSelect
         document.documentElement.style.userSelect = 'none'
@@ -276,18 +231,12 @@ if (location.protocol === 'http:' || location.protocol === 'https:' || location.
       start = null
       const w = Math.abs(e.clientX - s.x)
       const h = Math.abs(e.clientY - s.y)
-      if (w < 14 || h < 14) return clear(false)
+      if (w < 14 || h < 14) return clear(null)
       const r = { x: Math.min(s.x, e.clientX), y: Math.min(s.y, e.clientY), w, h }
       const got = textIn(r)
       const head = headAbove(got.first)
       boxed = { rect: r, text: got.text, url: location.href, title: document.title, vw: window.innerWidth, vh: window.innerHeight, ...(head ? { head } : {}) }
-      if (bar) {
-        bar.style.display = 'flex'
-        const below = r.y + h + 8
-        bar.style.left = `${Math.max(4, Math.min(r.x, window.innerWidth - bar.offsetWidth - 4))}px`
-        bar.style.top = `${below + 32 > window.innerHeight ? Math.max(4, r.y - 40) : below}px`
-      }
-      // 框好就把图交给界面：右栏 AI 输入框里先放好截图
+      // 框好就把图交给界面：右栏 AI 输入框里先放好截图，界面在框旁边摆工具栏
       ipcRenderer.sendToHost('cn:read:box', { ...boxed, action: 'stage' })
     },
     true,
@@ -306,8 +255,8 @@ if (location.protocol === 'http:' || location.protocol === 'https:' || location.
   window.addEventListener(
     'keydown',
     (e) => {
-      if (!boxed) return
-      if (e.key === 'Escape') return clear(true)
+      if (!boxed || trOpen) return
+      if (e.key === 'Escape') return clear('cancel')
       // 框着、焦点还在网页里：⌘↵ 引用（同选字的小条），↵ 讲解一下
       if (isPageKey(e, 'quote-selection')) {
         e.preventDefault()
@@ -321,15 +270,18 @@ if (location.protocol === 'http:' || location.protocol === 'https:' || location.
     },
     true,
   )
-  // 右栏下格开了 AI，网页变矮：工具条放回看得见的地方（框下面放不下就放上面，再不行贴底）
-  window.addEventListener('resize', () => {
-    if (!boxed || !bar) return
-    const r = boxed.rect
-    const below = r.y + r.h + 8
-    const top = below + 32 <= window.innerHeight ? below : r.y - 40 >= 4 ? r.y - 40 : Math.max(4, window.innerHeight - 40)
-    bar.style.top = `${top}px`
-  })
-  window.addEventListener('scroll', () => boxed && clear(false), true)
-  // 界面那边发出去了、或取消了：收起框和工具条
-  ipcRenderer.on('cn:read:clear', () => clear(false))
+  // 网页滚了：框对不上了，收起（截图留着），界面收起工具栏；弹着译文小卡时只藏框，卡跟着网页走，关卡时一起收
+  window.addEventListener(
+    'scroll',
+    () => {
+      if (!boxed) return
+      if (!trOpen) return clear('gone')
+      if (frame) frame.style.display = 'none'
+    },
+    true,
+  )
+  // 工具栏上点了「翻译」（task-7g4l8）
+  ipcRenderer.on('cn:tr-box', () => translateBox())
+  // 界面那边发出去了、或取消了：收起框（工具栏界面自己收）
+  ipcRenderer.on('cn:read:clear', () => clear(null))
 }

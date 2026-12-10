@@ -45,7 +45,7 @@ async function clipPara(run: Running, id: string) {
   await pressInPage(run, 'S', ['meta'])
 }
 
-test('网页占满：没配对时 ⌘S 问一次，「放进当前笔记」是看不见的中间那篇（接在末尾）并配成一对；以后不再问', async () => {
+test('网页占满：没配对时 ⌘S 问一次，「保存到当前笔记」是看不见的中间那篇（接在末尾）并配成一对；以后不再问', async () => {
   const run = await launch({ [NOTE]: '# 读书笔记\n\n第一段。\n' })
   const { page, vault } = run
   try {
@@ -59,7 +59,7 @@ test('网页占满：没配对时 ⌘S 问一次，「放进当前笔记」是�
     await page.keyboard.press('Enter')
     await expect.poll(() => read(vault, NOTE)).toContain(`> ${P[0]}`)
     expect(pairedTo(vault, NOTE, base)).toBe(true)
-    await expect(toast(page)).toContainText('剪进《读书笔记》末尾 · 已配对')
+    await expect(toast(page)).toContainText('剪藏到《读书笔记》末尾 · 已配对')
     await clipPara(run, 'p2')
     await expect.poll(() => read(vault, NOTE)).toContain(`> ${P[1]}`)
     await expect(ask(page)).toHaveCount(0)
@@ -112,7 +112,7 @@ test('在中间开成一页的网页：剪藏照配对，进配对的那篇（�
   }
 })
 
-test('整页剪藏（配了）：另建一篇整页的笔记放在配对那篇旁边（图存进它的附件），配对那篇末尾只加一行双链；一次提交，撤回一起撤', async () => {
+test('整页剪藏（配了）：另建一篇整页的笔记放在配对那篇旁边（图存进它的附件），配对那篇末尾只加一行双链；一次提交，撤销一起撤', async () => {
   const run = await launch({ [NOTE]: PAIRED(base), 'x.md': '# x\n' })
   const { page, vault } = run
   try {
@@ -132,8 +132,8 @@ test('整页剪藏（配了）：另建一篇整页的笔记放在配对那篇�
     const log = execFileSync('git', ['-C', vault, 'log', '-1', '--format=%s', '--name-only'], { encoding: 'utf8' })
     expect(log).toContain(made)
     expect(log).toContain(NOTE)
-    await page.getByTestId('toast').getByRole('button', { name: '撤回' }).click()
-    await expect(page.getByTestId('toast')).toContainText('已撤回')
+    await page.getByTestId('toast').getByRole('button', { name: '撤销' }).click()
+    await expect(page.getByTestId('toast')).toContainText('已撤销')
     await expect.poll(() => existsSync(join(vault, made))).toBe(false)
     expect(read(vault, NOTE)).toBe(was)
     expect(inboxFiles(vault)).toEqual([])
@@ -142,7 +142,7 @@ test('整页剪藏（配了）：另建一篇整页的笔记放在配对那篇�
   }
 })
 
-test('右键「剪进文档」进中间开着的这篇光标处（用户点明了），不进这个网站配对的另一篇；之后 ⌘S 照样进配对的那篇', async () => {
+test('右键「剪藏到文档」进中间开着的这篇光标处（用户点明了），不进这个网站配对的另一篇；之后 ⌘S 照样进配对的那篇', async () => {
   const run = await launch({ [NOTE]: PAIRED(base), '另一篇.md': '# 另一篇\n\n开头。\n' })
   const { page, vault } = run
   try {
@@ -157,11 +157,11 @@ test('右键「剪进文档」进中间开着的这篇光标处（用户点明�
     const r = await guest<{ x: number; y: number }>(page, `(() => { const t = document.getElementById('p2').firstChild; const g = document.createRange(); g.setStart(t, 0); g.setEnd(t, 1); const b = g.getBoundingClientRect(); return { x: b.right + 2, y: b.top + b.height / 2 } })()`)
     await page.mouse.click(w.x + r.x, w.y + r.y, { button: 'right' })
     const labels = menuLabels(await openedMenu(run))
-    expect(labels).toContain('剪进文档')
+    expect(labels).toContain('剪藏到文档')
     expect(labels).toContain('剪藏到《读书笔记》')
     expect(labels).toContain('剪藏到…')
     expect(labels).not.toContain('剪成卡片')
-    await pickMenu(run, '剪进文档')
+    await pickMenu(run, '剪藏到文档')
     await expect.poll(() => read(vault, '另一篇.md')).toContain(P[1])
     await page.waitForTimeout(500)
     expect(read(vault, NOTE)).toBe(paired)
@@ -214,7 +214,7 @@ async function seek(page: Page, sec: number) {
 }
 const venv = () => ({ CN_AI_FAKE: '1', CN_AI_FAKE_DELAY_MS: '150', CN_VIDEO_TEST_ORIGIN: vbase })
 
-test('视频记下这一刻：没配对、中间开着文档时，「记下这一刻」下面问一次，「放进当前笔记」插在光标处并配对；配了以后直接进那篇（没开着就接在末尾）', async () => {
+test('视频记下这一刻：没配对、中间开着文档时，「记下这一刻」下面问一次，「保存到当前笔记」插在光标处并配对；配了以后直接进那篇（没开着就接在末尾）', async () => {
   const run = await launch({ '第3讲 笔记.md': '# 第3讲 笔记\n\n线性。\n', [NOTE]: '# 读书笔记\n\n第一段。\n' }, venv())
   const { page, vault } = run
   try {
@@ -228,7 +228,7 @@ test('视频记下这一刻：没配对、中间开着文档时，「记下这�
     const btn = (await strip(page).getByRole('button', { name: '记下这一刻' }).boundingBox())!
     const menu = (await ask(page).boundingBox())!
     expect(Math.abs(menu.y - (btn.y + btn.height + 6))).toBeLessThan(2)
-    await ask(page).getByRole('menuitem', { name: /放进当前笔记/ }).click()
+    await ask(page).getByRole('menuitem', { name: /保存到当前笔记/ }).click()
     await expect(page.locator('.vtoast')).toContainText('00:04', { timeout: 30_000 })
     await expect.poll(() => read(vault, '第3讲 笔记.md'), { timeout: 20_000 }).toContain(`<!-- moment video=youtube:${FAKE_VIDEO_ID} t=4`)
     // 视频网站一个视频一篇：配的是这个视频的网址

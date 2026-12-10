@@ -102,7 +102,7 @@ const IN_CONTEXT: Record<string, string> = {
   'web-address': '网页里',
   'web-reload': '网页里',
   translate: '网页里',
-  'todo-when': '文档、白板卡里光标在一行待办上，待办详情小卡开着时（pd289-when 按 ⌥⌘T 弹定日子和时间的选择器）',
+  'todo-when': '文档、白板卡里光标在一行待办上，待办详情小卡开着时（pd289-when 按 ⌥⌘T 弹设置日期和时间的选择器）',
   'find-in-page': '文档、白板、PDF、网页、导图里（wuv05-find-in-page、wuv05-mindmap-b2 逐个按 ⇧⌘F，改键）',
   'ai-follow': '从 AI 回答里 ⌘点开一篇以后右栏还在原来那段对话时（3e53q-kinds 按 ⌥⌘J 换成那篇的 AI）',
 }
@@ -138,7 +138,7 @@ test('命令表里「软件里」的命令：照命令表的键，在编辑器�
   }
 })
 
-test('文档里：⌘E 切白板、F2 改名、⌘W 关标签；加粗、斜体、高亮、加链接、复制这一块、上下挪、马上存盘照命令表；⌘[ 是后退不是缩进', async () => {
+test('文档里：⌘E 切白板、F2 改名、⌘W 关标签；加粗、斜体、高亮、加链接、复制这一块、上下挪、立即保存照命令表；⌘[ 是后退不是缩进', async () => {
   const run = await launch(KEY_FILES)
   const { page } = run
   try {
@@ -268,7 +268,7 @@ test('白板上：⌘= ⌘- ⌘0 ⇧⌘1 缩放（比例按钮上的数跟着变
   }
 })
 
-test('右栏网页有焦点：⌘L 地址栏、⌘R 重新载入、⇧⌘S 剪藏这一页、⌥A 双语翻译（网页里的脚本接）、⌘T 新网页标签、⌘W 关网页标签', async () => {
+test('右栏网页有焦点：⌘L 地址栏、⌘R 重新载入、⇧⌘S 剪藏这一页、⌥A 双语翻译（网页里的脚本接）、⌘T 新网页标签页、⌘W 关网页标签', async () => {
   const run = await launch(KEY_FILES, { CN_AI_FAKE: '1', CN_AI_FAKE_DELAY_MS: '100' })
   const { page } = run
   try {
@@ -316,7 +316,7 @@ test('改了键：提示、⌘K、设置、菜单栏都跟着变，新键能用�
     await expect(left(page, '文件')).toHaveAttribute('data-key', '⇧⌘E')
     await expect(left(page, '最近')).toHaveAttribute('data-key', '⇧⌘R')
     const menu = await menuAccels(run)
-    const want: Record<string, string> = { '显示 › 左栏：文件': '⇧⌘E', '显示 › 左栏：最近': '⇧⌘R', '前往 › 后退': '⌘[', '前往 › 前进': '⌘]', '文件 › 新建白板': '⇧⌘N', '文件 › 关闭': '⌘W', '显示 › 白板 / 文档切换': '⌘E', '显示 › 历史': '⌘Y' }
+    const want: Record<string, string> = { '显示 › 左栏：文件': '⇧⌘E', '显示 › 左栏：最近': '⇧⌘R', '前往 › 后退': '⌘[', '前往 › 前进': '⌘]', '文件 › 新建白板': '⇧⌘N', '文件 › 关闭': '⌘W', '显示 › 切换白板 / 文档': '⌘E', '显示 › 历史': '⌘Y' }
     for (const [item, key] of Object.entries(want)) expect(menu[item], item).toBe(accelOf(key))
     // 菜单栏里没有会把整个软件重新载入的那两项（以前 ⇧⌘R 在这里）
     expect(Object.values(menu)).not.toContain('Shift+CmdOrCtrl+R')
@@ -389,7 +389,7 @@ test('没有默认键的命令（新建文件夹）在设置里设了键，真�
     await keysMenu('新建文件夹')
     await expect(mini.getByRole('button', { name: '回到默认：没有键' })).toBeVisible()
     await mini.getByRole('button', { name: '清掉', exact: true }).click()
-    await expect(palette(p2).locator('.pal-toast')).toContainText('「新建文件夹」没有快捷键了')
+    await expect(palette(p2).locator('.pal-toast')).toContainText('已移除「新建文件夹」的快捷键')
     await expect(row('新建文件夹').locator('kbd')).toHaveCount(0)
     await expect.poll(() => cmdsJson(run).keys ?? {}).toEqual({})
     await p2.keyboard.press('Escape')
@@ -400,9 +400,9 @@ test('没有默认键的命令（新建文件夹）在设置里设了键，真�
     // 两个对调：新建白板拿 ⌘N，新建笔记拿新建白板原来的 ⇧⌘N
     await keysMenu('新建白板')
     await p2.keyboard.press('Meta+n')
-    await expect(mini.locator('.why')).toHaveText('已经给了「新建笔记」，按「好」就换给这一条')
+    await expect(mini.locator('.why')).toHaveText('已分配给「新建笔记」，按「好」改为分配给此项')
     await mini.getByRole('button', { name: '两个对调' }).click()
-    await expect(palette(p2).locator('.pal-toast')).toContainText('对调了：「新建白板」⌘N，「新建笔记」⇧⌘N')
+    await expect(palette(p2).locator('.pal-toast')).toContainText('已对调：「新建白板」⌘N，「新建笔记」⇧⌘N')
     await expect(row('新建白板').locator('kbd')).toHaveText('⌘N')
     await expect.poll(() => cmdsJson(run).keys).toEqual({ 'new-board': '⌘N', 'new-note': '⇧⌘N' })
     await p2.keyboard.press('Escape')

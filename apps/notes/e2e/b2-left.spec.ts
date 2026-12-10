@@ -39,7 +39,7 @@ test('活动栏平铺：文件、最近 | 收件箱 | 课程 阅读 剪藏 | 周
   const { page } = run
   try {
     const names = await bar(page).locator('button.ab').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))
-    expect(names).toEqual(['文件', '待办', '日历', '最近', '书桌', ...CATS, '梦游报告', '最近删掉的', '库', '设置和外观'])
+    expect(names).toEqual(['文件', '待办', '日历', '最近', '书桌', ...CATS, '梦游报告', '最近删除', '库', '设置和外观'])
     // 每段之间一条线：最近后、收件箱后、剪藏后、生活后
     const groups = await bar(page).locator('.abg').evaluateAll((els) => els.map((g) => [...g.querySelectorAll('button.ab')].map((b) => b.getAttribute('aria-label'))))
     expect(groups).toEqual([['文件', '待办', '日历', '最近', '书桌'], ['收件箱'], ['课程', '阅读', '剪藏'], ['周记', '写作', '项目', '生活'], ['梦游报告']])
@@ -50,7 +50,7 @@ test('活动栏平铺：文件、最近 | 收件箱 | 课程 阅读 剪藏 | 周
     await expect(root.locator('.ft-count')).toHaveText(String(Object.keys(B2_VAULT).length - 1))
     const top = await tree(page).locator('[role=treeitem][aria-level="2"] .truncate').allTextContents()
     expect(top.slice(0, 8)).toEqual(CATS)
-    expect(await tree(page).locator('.ft-gh').allTextContents()).toEqual(['读进来的', '自己写的', '不在分类里的'])
+    expect(await tree(page).locator('.ft-gh').allTextContents()).toEqual(['收集', '创作', '不在分类里的'])
     // 组头：12 号 500、颜色 --t3、后面一条 1px 线
     const gh = await tree(page).locator('.ft-gh').first().evaluate((e) => ({ fs: getComputedStyle(e).fontSize, fw: getComputedStyle(e).fontWeight, ln: getComputedStyle(e.querySelector('.ln')!).height }))
     expect(gh).toEqual({ fs: '12px', fw: '500', ln: '1px' })
@@ -59,7 +59,7 @@ test('活动栏平铺：文件、最近 | 收件箱 | 课程 阅读 剪藏 | 周
   }
 })
 
-test('点一格：左栏是那一枝（底下「在「文件」里看位置」），中间开它的首页；亮着的再点收起左栏；新建笔记建在这一类里', async () => {
+test('点一格：左栏是那一枝（底下「在「文件」中显示」），中间开它的首页；亮着的再点隐藏左栏；新建笔记建在这一类里', async () => {
   const run = await start()
   const { page, vault } = run
   try {
@@ -69,7 +69,7 @@ test('点一格：左栏是那一枝（底下「在「文件」里看位置」�
     await expect(tabOn(page)).toHaveText('阅读')
     await expect(side(page).locator('.vh .t')).toHaveText('阅读')
     expect(await tree(page).locator('[aria-level="1"] .truncate').allTextContents()).toEqual(['趣说明朝276年', '人类简史', '长安的荔枝'])
-    await expect(side(page).locator('.sall')).toContainText('在「文件」里看位置')
+    await expect(side(page).locator('.sall')).toContainText('在「文件」中显示')
     await expect(side(page).locator('.sall')).toContainText('阅读/')
     // 头上的「新建笔记」：建在阅读里
     await side(page).getByRole('button', { name: '新建笔记' }).click()
@@ -94,33 +94,33 @@ test('点一格：左栏是那一枝（底下「在「文件」里看位置」�
   }
 })
 
-test('活动栏右键：从左边拿下（底部能撤回）、在「文件」里看位置；窗口矮时放不下的收进「⋯」', async () => {
+test('活动栏右键：从图标栏移除（底部可撤销）、在「文件」中显示；窗口矮时放不下的收进「⋯」', async () => {
   const run = await start()
   const { page, vault } = run
   try {
     await cell(page, '写作').click({ button: 'right' })
     // 「换图标和颜色…」排最前；分类那几格最后一项去设置里关掉预设（task-wniqx）
-    expect(menuLabels(await openedMenu(run))).toEqual(['换图标和颜色…', '从左边拿下', '在「文件」里看位置', '上移', '下移', '不想要预设分类？去设置里关掉…'])
-    await pickMenu(run, '从左边拿下')
+    expect(menuLabels(await openedMenu(run))).toEqual(['更改图标和颜色…', '从图标栏移除', '在「文件」中显示', '上移', '下移', '关闭预设分类…'])
+    await pickMenu(run, '从图标栏移除')
     await expect(cell(page, '写作')).toHaveCount(0)
-    await expect(toast(page)).toContainText('「写作」从左边拿下了；文件夹没动，右键文件夹「放到左边」能放回')
+    await expect(toast(page)).toContainText('已将「写作」从图标栏移除；文件夹未改动，右键文件夹「添加到图标栏」可恢复')
     // 左栏.json 是界面变了以后才写的：还没写出来时接着等（readFileSync 抛 ENOENT 会让 poll 当场失败，机器忙时偶发）
     await expect.poll(() => (existsSync(join(vault, '.canvas-notes/左栏.json')) ? JSON.parse(readFileSync(join(vault, '.canvas-notes/左栏.json'), 'utf8')).左边 : null)).toEqual(CATS.filter((c) => c !== '写作'))
-    await toast(page).getByRole('button', { name: '撤回' }).click()
+    await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect(cell(page, '写作')).toHaveCount(1)
     // 窗口最矮（600）、又摘了三个文件夹上来：放不下的从最后一格往前收进「⋯」，点开是这几格。
     // 「待办」「书桌」不收（2026-11-22 用户看图定「用旧做法」，task-2okp6）；库、设置不再被压扁腾地方；底部多了「最近删掉的」一格（task-iq2ow）以后 600 高时末尾四个分类收进「⋯」，
     // 又多了「日历」一格（task-kzr3n）以后是末尾五个
     await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1200, 600))
     await page.waitForTimeout(300)
-    await expect(bar(page).getByTestId('ab-more')).toHaveAttribute('data-tip', '还有5个：剪藏、周记、写作、项目、生活')
+    await expect(bar(page).getByTestId('ab-more')).toHaveAttribute('data-tip', '还有 5 个：剪藏、周记、写作、项目、生活')
     for (const c of ['待办', '日历', '书桌', ...CATS.slice(0, 3)]) await expect(cell(page, c)).toBeVisible()
     await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 900))
     for (const [parent, f] of [['项目', '冰岛旅行'], ['项目', '搬家'], ['阅读', '人类简史']] as const) {
       await openFiles(page)
       await expand(page, parent)
       await row(page, f).click({ button: 'right' })
-      await pickMenu(run, '放到左边')
+      await pickMenu(run, '添加到图标栏')
       await expect(cell(page, f)).toHaveAttribute('aria-pressed', 'true')
     }
     // 先换回「文件」（亮着的那格再点是收起左栏，菜单里点它也一样）
@@ -128,7 +128,7 @@ test('活动栏右键：从左边拿下（底部能撤回）、在「文件」�
     await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1200, 600))
     await expect(bar(page).getByTestId('ab-more')).toBeVisible()
     const hidden = await bar(page).getByTestId('ab-more').getAttribute('aria-label')
-    expect(hidden).toMatch(/^还有\d+个$/)
+    expect(hidden).toMatch(/^还有 \d+ 个$/)
     const fits = await bar(page).evaluate((el) => el.scrollHeight <= el.clientHeight + 1)
     expect(fits).toBe(true)
     // 库、设置还在最下面
@@ -147,17 +147,17 @@ test('活动栏右键：从左边拿下（底部能撤回）、在「文件」�
   }
 })
 
-test('分类的首页：横幅、图标压在下沿、「分类 · N篇 · 改于」、「放什么」点一下改（写进分类.json）、双击名字说不改名；课程页是在上的课、复习、考试倒计时', async () => {
+test('分类的首页：横幅、图标压在下沿、「分类 · N篇 · 改于」、「放什么」点击修改（写进分类.json）、双击名字说不改名；课程页是在修、复习、考试倒计时', async () => {
   const run = await start()
   const { page, vault } = run
   try {
     await cell(page, '课程').click()
     await expect(home(page)).toHaveAttribute('data-folder', '课程')
     // Lecture05.pdf 和它的笔记算一篇（一个 PDF 一篇笔记，和左栏那一行数得一样，task-9okg5）
-    await expect(page.getByTestId('folder-lead')).toHaveText(/^分类 · 2门课 · 4篇 · 改于今天 \d\d:\d\d$/)
+    await expect(page.getByTestId('folder-lead')).toHaveText(/^分类 · 2 门课 · 4 篇 · 修改于今天 \d\d:\d\d$/)
     expect(await home(page).locator('.wgrid [data-widget]').evaluateAll((els) => els.map((e) => e.getAttribute('data-widget')))).toEqual(['courses', 'review', 'exam'])
     await expect(home(page).locator('[data-widget=courses] .fw-course')).toHaveCount(2)
-    await expect(home(page).locator('[data-widget=courses] .fw-course').filter({ hasText: 'ecpc' }).locator('.r')).toHaveText('1/1讲')
+    await expect(home(page).locator('[data-widget=courses] .fw-course').filter({ hasText: 'ecpc' }).locator('.r')).toHaveText('1/1 讲')
     // 量：横幅 150 高，图标方块 64、压进横幅 32
     const m = await home(page).evaluate((el) => {
       const r = (s: string) => el.querySelector(s)!.getBoundingClientRect()
@@ -166,27 +166,27 @@ test('分类的首页：横幅、图标压在下沿、「分类 · N篇 · 改�
     expect(m).toEqual({ bn: 150, ico: [64, 64], over: 32, title: '28px', lead: '13px' })
     // 放什么：点一下就能改，回车存进 .canvas-notes/分类.json
     const desc = page.getByTestId('cat-desc')
-    await expect(desc).toHaveText('放什么：在上的课：课件、笔记、疑惑，一门课一个文件夹')
+    await expect(desc).toHaveText('用途：在修课程：课件、笔记、疑问，每门课一个文件夹')
     await desc.locator('.ed').click()
-    await desc.getByRole('textbox', { name: '这一类放什么' }).fill('在上的课和讲座')
+    await desc.getByRole('textbox', { name: '这一类放什么' }).fill('在修和讲座')
     await page.keyboard.press('Enter')
-    await expect(toast(page)).toContainText('写进了库里的「.canvas-notes/分类.json」：梦游归类、「移到…」菜单都按这句排')
-    await expect(desc).toHaveText('放什么：在上的课和讲座')
-    expect(JSON.parse(readFileSync(join(vault, '.canvas-notes/分类.json'), 'utf8'))).toEqual({ 放什么: { 课程: '在上的课和讲座' } })
+    await expect(toast(page)).toContainText('已写入库中的「.canvas-notes/分类.json」：梦游归类和「移到…」菜单均按此描述排序')
+    await expect(desc).toHaveText('用途：在修和讲座')
+    expect(JSON.parse(readFileSync(join(vault, '.canvas-notes/分类.json'), 'utf8'))).toEqual({ 放什么: { 课程: '在修和讲座' } })
     // 首页分类卡（方向 C）也换成这一句
     await page.getByRole('banner').getByRole('button', { name: '首页', exact: true }).click()
-    await expect(page.getByTestId('cat-课程')).toContainText('在上的课和讲座')
+    await expect(page.getByTestId('cat-课程')).toContainText('在修和讲座')
     await page.getByTestId('cat-课程').click()
     await expect(home(page)).toHaveAttribute('data-folder', '课程')
     // 双击名字：自带的分类不改名
     await home(page).locator('.fh-tx h2').dblclick()
-    await expect(toast(page)).toContainText('「课程」是软件自带的分类，不改名；封面、图标、颜色都能换')
+    await expect(toast(page)).toContainText('「课程」是内置分类，无法重命名；封面、图标和颜色可更改')
   } finally {
     await run.close()
   }
 })
 
-test('文件夹封面：没选图是自己颜色的渐变；悬停「换封面」，图片八张、颜色八个；换好「封面换好了 · 撤回」，git 里只多了这个文件夹的 .首页.json；调整位置拖一下「存好」', async () => {
+test('文件夹封面：没选图是自己颜色的渐变；悬停「换封面」，图片八张、颜色八个；换好「已更换封面 · 撤销」，git 里只多了这个文件夹的 .首页.json；调整位置拖一下「存好」', async () => {
   const run = await start()
   const { page, vault } = run
   try {
@@ -194,15 +194,15 @@ test('文件夹封面：没选图是自己颜色的渐变；悬停「换封面�
     await expand(page, '项目')
     await row(page, '冰岛旅行').click()
     await expect(home(page)).toHaveAttribute('data-folder', '项目/冰岛旅行')
-    await expect(page.getByTestId('folder-lead')).toHaveText(/^项目 \/ 冰岛旅行 · 4篇 · 改于今天 \d\d:\d\d$/)
+    await expect(page.getByTestId('folder-lead')).toHaveText(/^项目 \/ 冰岛旅行 · 4 篇 · 修改于今天 \d\d:\d\d$/)
     const cover = page.getByTestId('folder-cover')
     // 冰岛旅行在「项目」里、自己没设颜色：项目的橙色渐变
     expect(await cover.evaluate((e) => getComputedStyle(e).backgroundImage)).toContain('linear-gradient')
     await expect(cover.getByRole('button', { name: '调整位置' })).toHaveCount(0)
     await cover.hover()
-    await cover.getByRole('button', { name: '换封面' }).click()
-    const gal = page.getByRole('dialog', { name: '换封面' })
-    await expect(gal.locator('.ft-hd')).toHaveText('换封面只改这个文件夹')
+    await cover.getByRole('button', { name: '更换封面' }).click()
+    const gal = page.getByRole('dialog', { name: '更换封面' })
+    await expect(gal.locator('.ft-hd')).toHaveText('更换封面只改这个文件夹')
     await expect(gal.locator('.gh2')).toHaveText(['图片', '颜色（没选图时用文件夹自己的颜色）'])
     await expect(gal.locator('.th:not(.sw)')).toHaveCount(8)
     await expect(gal.locator('.th.sw')).toHaveCount(8)
@@ -210,27 +210,27 @@ test('文件夹封面：没选图是自己颜色的渐变；悬停「换封面�
     const before = git(vault, 'status', '--porcelain')
     await gal.getByRole('button', { name: '教会山' }).click()
     await expect(gal).toHaveCount(0)
-    await expect(toast(page)).toContainText('封面换好了')
+    await expect(toast(page)).toContainText('已更换封面')
     await expect.poll(() => git(vault, 'status', '--porcelain')).toBe([before, '?? 项目/冰岛旅行/.首页.json'].filter(Boolean).join('\n'))
     expect(JSON.parse(readFileSync(join(vault, '项目/冰岛旅行/.首页.json'), 'utf8')).cover).toEqual({ kind: 'builtin', id: 'kirkjufell' })
     // 撤回：回到原来的渐变
-    await toast(page).getByRole('button', { name: '撤回' }).click()
+    await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => JSON.parse(readFileSync(join(vault, '项目/冰岛旅行/.首页.json'), 'utf8')).cover).toEqual({ kind: 'none' })
     // 换一张图再调整位置：上下拖、存好
     await cover.hover()
-    await cover.getByRole('button', { name: '换封面' }).click()
+    await cover.getByRole('button', { name: '更换封面' }).click()
     await gal.getByRole('button', { name: '黄金瀑布' }).click()
     await cover.hover()
     await cover.getByRole('button', { name: '调整位置' }).click()
     await expect(cover.locator('.hint')).toHaveText('上下拖动图片')
-    await expect(cover.getByRole('button')).toHaveText(['存好', '取消'])
+    await expect(cover.getByRole('button')).toHaveText(['保存', '取消'])
     const b = (await cover.boundingBox())!
     await page.mouse.move(b.x + b.width / 2, b.y + 70)
     await page.mouse.down()
     await page.mouse.move(b.x + b.width / 2, b.y + 20, { steps: 5 })
     await page.mouse.up()
-    await cover.getByRole('button', { name: '存好' }).click()
-    await expect(toast(page)).toContainText('位置存好了：写在这个文件夹的「.首页.json」里')
+    await cover.getByRole('button', { name: '保存' }).click()
+    await expect(toast(page)).toContainText('已保存位置：写入此文件夹的「.首页.json」')
     // 提示是点「存好」当下就出的，写盘随后：等写到盘上再读（以前紧跟着读，机器忙时读到的还是原来的位置）
     await expect.poll(() => JSON.parse(readFileSync(join(vault, '项目/冰岛旅行/.首页.json'), 'utf8')).coverY).toBeGreaterThan(50)
     // 别的文件夹（不是分类）双击名字能改名
@@ -242,7 +242,7 @@ test('文件夹封面：没选图是自己颜色的渐变；悬停「换封面�
   }
 })
 
-test('写作首页只有「最近改的」「待办」两块（走样修）；按条件列出没找到东西时平时不占一整块，编辑首页时照常在', async () => {
+test('写作首页只有「最近修改」「待办」两块（走样修）；按条件列出没找到东西时平时不占一整块，编辑首页时照常在', async () => {
   const run = await start()
   const { page } = run
   try {
@@ -257,7 +257,7 @@ test('写作首页只有「最近改的」「待办」两块（走样修）；�
     await page.getByTestId('tab-acts').getByRole('button', { name: '编辑首页' }).click()
     await home(page).getByRole('button', { name: '加组件' }).click()
     const lib = page.getByRole('dialog', { name: '加组件' })
-    await lib.getByRole('button', { name: '加上 这个月写完的' }).click()
+    await lib.getByRole('button', { name: '添加 这个月写完的' }).click()
     await lib.getByRole('button', { name: '完成' }).click()
     await expect(home(page).locator('[data-widget=list]')).toHaveCount(1)
     await page.getByTestId('tab-acts').getByRole('button', { name: '完成' }).click()
@@ -286,7 +286,7 @@ test('CN-102、103、114 加组件：一个列表三组（这门课的 / 通用 
     await expect(lib.getByTestId('lib-pararead')).toBeVisible()
     await expect(lib.getByTestId('lib-meetcaption')).toBeVisible()
     await expect(lib.getByTestId('lib-slides')).toContainText('已在页面上')
-    await expect(lib.getByTestId('lib-drafts')).toContainText('正文不到100字的笔记')
+    await expect(lib.getByTestId('lib-drafts')).toContainText('正文不到 100 字的笔记')
     await expect(lib.getByTestId('lib-clips')).toContainText('剪藏只列主题和篇数')
     // 每项一行：「加上」按钮整个在那一行里（以前定高网格把卡片压到 145、按钮露出 0）
     const out = await lib.locator('.lw').evaluateAll((rows) =>
@@ -300,12 +300,12 @@ test('CN-102、103、114 加组件：一个列表三组（这门课的 / 通用 
     )
     expect(out).toEqual([])
     // 通用里的能加：加上以后出现在最后、闪一下
-    await lib.getByTestId('lib-board').getByRole('button', { name: '加上 嵌一块白板' }).click()
+    await lib.getByTestId('lib-board').getByRole('button', { name: '添加 嵌一块白板' }).click()
     await expect(lib.getByTestId('lib-board')).toContainText('已在页面上')
     // 搜索：只剩命中的，没有项的组标题藏起来
-    await lib.getByRole('textbox', { name: '找组件' }).fill('日历')
+    await lib.getByRole('textbox', { name: '搜索组件' }).fill('日历')
     await expect(lib.locator('.gh')).toHaveText(['这门课的1', '通用1'])
-    await lib.getByRole('textbox', { name: '找组件' }).fill('预设')
+    await lib.getByRole('textbox', { name: '搜索组件' }).fill('预设')
     await expect(lib.locator('.gh')).toHaveText(['按条件列出3'])
     await lib.getByRole('button', { name: '完成' }).click()
     const last = home(page).locator('.wgrid [data-widget]').last()
@@ -330,8 +330,8 @@ test('CN-113 中间栏 420 宽：课件进度最后一格只有加号和一行�
     await expect(page.getByRole('complementary', { name: '历史' })).toBeVisible()
     await expect.poll(async () => Math.round((await page.locator('.center').boundingBox())!.width)).toBeLessThan(460)
     const cellEl = home(page).getByTestId('slides-dropcell')
-    await expect(cellEl).toHaveText('拖PDF')
-    await expect(cellEl).toHaveAttribute('data-tip', '把PDF拖到这张卡上，就收进ecpc')
+    await expect(cellEl).toHaveText('拖 PDF')
+    await expect(cellEl).toHaveAttribute('data-tip', '把 PDF 拖到这张卡上，就收进ecpc')
     const lines = await cellEl.locator('span').evaluate((e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)))
     expect(lines).toBe(1)
     const name = home(page).getByTestId('slide-cover').first().locator('.nm .truncate')
@@ -341,7 +341,7 @@ test('CN-113 中间栏 420 宽：课件进度最后一格只有加号和一行�
   }
 })
 
-test('CN-106 放在最外层的：标题下写库名（库图标），「移到」菜单第一项是库名；软件里看不到「库的最外层」', async () => {
+test('CN-106 放在最外层的：标题下写库名（库图标），「移到」菜单第一项是库名；软件里看不到「库的根目录」', async () => {
   const run = await start()
   const { page } = run
   try {
@@ -353,9 +353,9 @@ test('CN-106 放在最外层的：标题下写库名（库图标），「移到�
     await chip.click()
     const m = menuLabels(await openedMenu(run))
     expect(m.slice(0, 3)).toEqual(['收件箱', '课程', '阅读'])
-    await pickMenu(run, '阅读 › 放进「阅读」')
+    await pickMenu(run, '阅读 › 移到「阅读」')
     await expect(chip).toHaveText('阅读')
-    await expect(page.locator('body')).not.toContainText('库的最外层')
+    await expect(page.locator('body')).not.toContainText('库的根目录')
     // 阅读里那篇右键「移到…」（task-4891y 起是打字找的小弹层）：第一项是库名
     await expand(page, '阅读')
     await row(page, '视频里的疑惑').click({ button: 'right' })
@@ -387,13 +387,13 @@ test('CN-104 白板筛选：最外层的白板挂在库名下面；附件筛选�
     await expect(tree(page).locator('.ft-root')).toContainText('测试库')
     // 最外层的「未命名白板」挂在库下面（第 2 层），在「不在分类里的」那一组
     await expect(row(page, '未命名白板')).toHaveAttribute('aria-level', '2')
-    await expect(tree(page).locator('.ft-gh')).toHaveText(['自己写的', '不在分类里的'])
+    await expect(tree(page).locator('.ft-gh')).toHaveText(['创作', '不在分类里的'])
     // 附件
     await side(page).getByRole('tab', { name: '附件' }).click()
     await expand(page, '写作', '游记')
-    await expect(row(page, '去冰岛之前要知道的十件事').locator('.ft-count')).toHaveText('4张')
+    await expect(row(page, '去冰岛之前要知道的十件事').locator('.ft-count')).toHaveText('4 张')
     await expand(page, '课程', 'ecpc', '第五讲')
-    await expect(row(page, 'Lecture05 读书笔记和这一讲的疑惑').locator('.ft-count')).toHaveText('1张')
+    await expect(row(page, 'Lecture05 读书笔记和这一讲的疑惑').locator('.ft-count')).toHaveText('1 张')
     // 「N张」整个在这一行里看得见（没掉到藏起来的第二行），展开箭头和行竖直居中，名字让位打省略号
     for (const n of ['去冰岛之前要知道的十件事', 'Lecture05 读书笔记和这一讲的疑惑']) {
       const box = await row(page, n).evaluate((r) => {
@@ -411,7 +411,7 @@ test('CN-104 白板筛选：最外层的白板挂在库名下面；附件筛选�
     await row(page, '去冰岛之前要知道的十件事').locator('.ft-tw').click()
     await expect(tree(page).locator('.ft-att')).toHaveCount(3 + 1)
     await expect(tree(page).locator('.ft-att .ft-thumb').first()).toBeVisible()
-    await tree(page).getByRole('button', { name: '再显示1张' }).click()
+    await tree(page).getByRole('button', { name: '再显示 1 张' }).click()
     await expect(tree(page).locator('.ft-att')).toHaveCount(4 + 1)
     await expect(tree(page).locator('.ft-gh').last()).toHaveText('没有笔记的附件')
     await expect(tree(page).locator('.ft-att').last()).toContainText('没人用.png')
@@ -449,12 +449,12 @@ test('task-1df7j 附件筛选：读 PDF 的完整对话在用的截图挂在那�
     const head0 = git(vault, 'rev-parse', 'HEAD')
     await openFiles(page)
     await side(page).getByRole('tab', { name: '附件' }).click()
-    await expect(tree(page).locator('.ft-gh')).toHaveText(['读进来的', '完整对话在用的附件', '没有笔记的附件'])
+    await expect(tree(page).locator('.ft-gh')).toHaveText(['收集', '完整对话在用的附件', '没有笔记的附件'])
     // 对话记录本身不进树
     await expect(tree(page).locator('[data-path^=".canvas-notes"]')).toHaveCount(0)
     // 只有对话在用的截图：挂在 Lecture05 笔记下面，不在「没有笔记的附件」里
     await expand(page, '课程', 'ecpc')
-    await expect(row(page, 'Lecture05 笔记').locator('.ft-count')).toHaveText('1张')
+    await expect(row(page, 'Lecture05 笔记').locator('.ft-count')).toHaveText('1 张')
     await row(page, 'Lecture05 笔记').locator('.ft-tw').click()
     await expect(tree(page).locator('.ft-att[data-path="附件/Lecture05/p1-1.png"]')).toHaveCount(1)
     const groupOf = (path: string) =>
@@ -477,7 +477,7 @@ test('task-1df7j 附件筛选：读 PDF 的完整对话在用的截图挂在那�
     await expect(tree(page).locator('.ft-att[data-path="附件/Lecture05/p1-1.png"] .truncate')).toHaveText('p1-1.png')
     // 完整对话那一组：右键「在哪用到」点那份对话打开它（双击是看大图）
     await tree(page).locator('.ft-att[data-path="附件/旧讲义/p2-1.png"]').click({ button: 'right' })
-    await pickMenu(run, '在哪用到（1篇） › 旧讲义-p2-1')
+    await pickMenu(run, '在哪用到（1 篇） › 旧讲义-p2-1')
     await expect(tabOn(page)).toHaveText('旧讲义-p2-1')
     await expect(pane(page).locator('.cm-content')).toContainText('旧讲义 · 第 2 页 · 完整对话')
     await expect(tree(page).locator('.ft-gh').last()).toHaveText('没有笔记的附件')
@@ -490,11 +490,11 @@ test('task-1df7j 附件筛选：读 PDF 的完整对话在用的截图挂在那�
     await tree(page).locator('.ft-att[data-path="附件/老的/也没人用.png"]').click()
     await tree(page).locator('.ft-att[data-path="附件/老的/没人用.png"]').click({ modifiers: ['Shift'] })
     const bar2 = side(page).getByRole('toolbar', { name: '选中的' })
-    await expect(bar2.locator('b')).toHaveText('已选2个')
+    await expect(bar2.locator('b')).toHaveText('已选 2 个')
     await bar2.getByRole('button', { name: '删除' }).click()
-    const dlg = page.getByRole('dialog', { name: '把选中的2个移到废纸篓？' })
+    const dlg = page.getByRole('dialog', { name: '将选中的 2 项移到废纸篓？' })
     await dlg.getByRole('button', { name: '移到废纸篓' }).click()
-    await expect(toast(page)).toContainText('2个移到了废纸篓')
+    await expect(toast(page)).toContainText('2 项已移到废纸篓')
     expect(existsSync(join(vault, '附件/老的/没人用.png'))).toBe(false)
     expect(readdirSync(trash).filter((f) => f.endsWith('没人用.png'))).toHaveLength(2)
     // 当场一次提交，只含这两张；工作区里没有挂着的删除
@@ -505,14 +505,14 @@ test('task-1df7j 附件筛选：读 PDF 的完整对话在用的截图挂在那�
     // 对话在用的那张还在、还挂在笔记下面
     expect(existsSync(join(vault, '附件/Lecture05/p1-1.png'))).toBe(true)
     await expect(tree(page).locator('.ft-att[data-path="附件/Lecture05/p1-1.png"]')).toHaveCount(1)
-    await expect(tree(page).locator('.ft-gh')).toHaveText(['读进来的', '完整对话在用的附件'])
+    await expect(tree(page).locator('.ft-gh')).toHaveText(['收集', '完整对话在用的附件'])
     // 历史里撤回：右键那次提交「把删掉的 2 个文件放回来」
     await rail(page).getByRole('button', { name: '历史' }).click()
     const hist = page.getByRole('complementary', { name: '历史' })
     const del = hist.getByTestId('history-commit').filter({ has: page.locator('.subj', { hasText: '删除 2 个文件：附件/老的/也没人用.png、附件/老的/没人用.png' }) })
     await expect(del).toHaveCount(1)
     await del.locator('.ch').click({ button: 'right' })
-    await pickMenu(run, '把删掉的 2 个文件放回来')
+    await pickMenu(run, '恢复已删除的 2 个文件')
     await expect.poll(() => ['附件/老的/没人用.png', '附件/老的/也没人用.png'].every((p) => existsSync(join(vault, p)))).toBe(true)
     expect(readFileSync(join(vault, '附件/老的/没人用.png'))).toEqual(png(3))
     // 放回是一次提交：等它提交完
@@ -534,27 +534,27 @@ test('CN-105 Shift 连选 5 篇、⌘ 加选、空白处拖框选；底部「已
     await row(page, inbox[0]!).click()
     await row(page, inbox[3]!).click({ modifiers: ['Shift'] })
     const bar2 = side(page).getByRole('toolbar', { name: '选中的' })
-    await expect(bar2.locator('b')).toHaveText('已选4个')
+    await expect(bar2.locator('b')).toHaveText('已选 4 个')
     // ⌘ 点去掉一个、再加回来
     await row(page, inbox[1]!).click({ modifiers: ['Meta'] })
-    await expect(bar2.locator('b')).toHaveText('已选3个')
+    await expect(bar2.locator('b')).toHaveText('已选 3 个')
     await row(page, inbox[1]!).click({ modifiers: ['Meta'] })
     // 再 ⌘ 加一篇别处的：一共 5 个
     await expand(page, '周记')
     await row(page, '2026 第44周').click({ modifiers: ['Meta'] })
-    await expect(bar2.locator('b')).toHaveText('已选5个')
+    await expect(bar2.locator('b')).toHaveText('已选 5 个')
     // 右键对着这一组
     await row(page, inbox[2]!).click({ button: 'right' })
     const m = await openedMenu(run)
     expect(m.find((i) => i.label === '重命名…')!.enabled).toBe(false)
-    expect(m.find((i) => i.label === '移到废纸篓（5个）')).toBeTruthy()
+    expect(m.find((i) => i.label === '移到废纸篓（5 个）')).toBeTruthy()
     // 「移到…」小弹层（task-4891y）：打「项目」，点「项目」那一项
     await pickMenu(run, '移到…')
     const mover = page.getByRole('dialog', { name: '移到' })
-    await expect(mover.locator('.mv-hd')).toHaveText('把选中的5个移到…')
+    await expect(mover.locator('.mv-hd')).toHaveText('把选中的 5 个移到…')
     await mover.getByRole('searchbox').fill('项目')
     await mover.getByRole('menuitem').filter({ has: page.locator('.truncate', { hasText: /^项目$/ }) }).click()
-    await expect(toast(page)).toContainText('5个挪进了「项目」，库里指向它们的链接一起改好了')
+    await expect(toast(page)).toContainText('已将 5 项移到 「项目」，库中指向它们的链接已更新')
     expect(git(vault, 'log', '-1', '--format=%s')).toMatch(/^移动 5 个：.* → 项目$/)
     expect(git(vault, 'status', '--porcelain')).toBe('')
     expect(readFileSync(join(vault, '写作/索引.md'), 'utf8')).toContain('(../项目/')
@@ -569,7 +569,7 @@ test('CN-105 Shift 连选 5 篇、⌘ 加选、空白处拖框选；底部「已
     await page.mouse.move(t.x + 130, first.y + 4, { steps: 8 })
     await expect(tree(page).locator('.ft-lasso')).toBeVisible()
     await page.mouse.up()
-    await expect(bar2.locator('b')).toHaveText(/^已选\d+个$/)
+    await expect(bar2.locator('b')).toHaveText(/^已选 \d+ 个$/)
     await page.keyboard.press('Escape')
     await expect(bar2).toHaveCount(0)
   } finally {
@@ -607,14 +607,14 @@ test('删笔记时的图：粘贴一张图 → 文件树右键删 → 弹窗、�
     // 文件树右键删
     await row(page, '周三组会要问的').click({ button: 'right' })
     await pickMenu(run, '移到废纸篓')
-    const dlg = page.getByRole('dialog', { name: '把《周三组会要问的》移到废纸篓？' })
+    const dlg = page.getByRole('dialog', { name: '将《周三组会要问的》移到废纸篓？' })
     await expect(dlg).toBeVisible()
-    await expect(dlg.locator('.t1')).toHaveText('连同1张图一起移到废纸篓')
+    await expect(dlg.locator('.t1')).toHaveText('连同 1 张图一起移到废纸篓')
     await expect(dlg.locator('.t2')).toHaveText('附件/收件箱/周三组会要问的/')
     await expect(dlg.locator('.trash-thumbs img')).toHaveCount(1)
     await expect.poll(() => dlg.locator('.trash-thumbs img').evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth)).toBeGreaterThan(100)
     await dlg.getByRole('button', { name: '移到废纸篓' }).click()
-    await expect(toast(page)).toContainText('已删除《周三组会要问的》和1张图')
+    await expect(toast(page)).toContainText('已删除《周三组会要问的》和 1 张图')
     expect(existsSync(join(vault, '附件/收件箱/周三组会要问的'))).toBe(false)
     expect(readdirSync(trash).some((f) => f.endsWith('截图 1.png'))).toBe(true)
     // 图在 附件/视频/…（不在这篇自己的附件文件夹里）：以前不问也不删，现在一样问
@@ -622,8 +622,8 @@ test('删笔记时的图：粘贴一张图 → 文件树右键删 → 弹窗、�
     await row(page, '看过的视频').click()
     await row(page, '看过的视频').focus()
     await page.keyboard.press('Meta+Backspace')
-    const dlg2 = page.getByRole('dialog', { name: '把《看过的视频》移到废纸篓？' })
-    await expect(dlg2.locator('.t1')).toHaveText('连同1张图一起移到废纸篓')
+    const dlg2 = page.getByRole('dialog', { name: '将《看过的视频》移到废纸篓？' })
+    await expect(dlg2.locator('.t1')).toHaveText('连同 1 张图一起移到废纸篓')
     await expect(dlg2.locator('.t2')).toHaveText('附件/视频/youtube-abc/')
     await dlg2.getByRole('button', { name: '移到废纸篓' }).click()
     await expect.poll(() => existsSync(join(vault, '附件/视频'))).toBe(false)
@@ -636,8 +636,8 @@ test('删笔记时的图：粘贴一张图 → 文件树右键删 → 弹窗、�
     await expect.poll(() => existsSync(join(vault, '附件/收件箱/一个 App 的点子/截图 1.png'))).toBe(true)
     await page.getByTestId('tab-acts').getByRole('button', { name: '更多' }).click()
     await pickMenu(run, '移到废纸篓')
-    const dlg4 = page.getByRole('dialog', { name: '把《一个 App 的点子》移到废纸篓？' })
-    await expect(dlg4.locator('.t1')).toHaveText('连同1张图一起移到废纸篓')
+    const dlg4 = page.getByRole('dialog', { name: '将《一个 App 的点子》移到废纸篓？' })
+    await expect(dlg4.locator('.t1')).toHaveText('连同 1 张图一起移到废纸篓')
     await dlg4.getByRole('button', { name: '移到废纸篓' }).click()
     await expect.poll(() => existsSync(join(vault, '附件/收件箱/一个 App 的点子'))).toBe(false)
     // 多选删除：一个确认框（没有图时也问一次）
@@ -645,12 +645,12 @@ test('删笔记时的图：粘贴一张图 → 文件树右键删 → 弹窗、�
     await row(page, '2026 第44周').click()
     await row(page, '2026 第46周').click({ modifiers: ['Shift'] })
     await side(page).getByRole('toolbar', { name: '选中的' }).getByRole('button', { name: '删除' }).click()
-    const dlg3 = page.getByRole('dialog', { name: '把选中的3个移到废纸篓？' })
+    const dlg3 = page.getByRole('dialog', { name: '将选中的 3 项移到废纸篓？' })
     await expect(dlg3).toBeVisible()
     await dlg3.getByRole('button', { name: '移到废纸篓' }).click()
-    await expect(toast(page)).toContainText('已删除3个')
+    await expect(toast(page)).toContainText('已删除 3 个')
     expect(readdirSync(join(vault, '周记'))).toEqual([])
-    await toast(page).getByRole('button', { name: '撤回' }).click()
+    await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => existsSync(join(vault, '周记/2026 第46周.md'))).toBe(true)
   } finally {
     await run.close()
@@ -681,24 +681,24 @@ test('老库打开时整理一次：素材 → 剪藏、素材/微信读书 → 
   }
 })
 
-test('空库首页：「欢迎，这是一个新库」「先存点东西进来，首页会慢慢长出来。」，封面是深海光；首页有分类卡八张', async () => {
+test('空库首页：「欢迎，这是一个新库」「添加内容后，首页会逐渐丰富。」，封面是深海光；首页有分类卡八张', async () => {
   // 一篇笔记都没有的库（git 要有一次提交，放一个 .gitignore）
   const run = await launch({ '.gitignore': '.DS_Store\n' })
   const { page } = run
   try {
     await expect(page.getByTestId('home-title')).toHaveText('欢迎，这是一个新库')
-    await expect(page.getByTestId('home').locator('.hello .lead')).toHaveText('先存点东西进来，首页会慢慢长出来。')
+    await expect(page.getByTestId('home').locator('.hello .lead')).toHaveText('添加内容后，首页会逐渐丰富。')
     expect(await page.getByTestId('home-cover').evaluate((e) => getComputedStyle(e).backgroundImage)).toContain('radial-gradient')
     await expect(page.getByTestId('home-cats').locator('.ccard')).toHaveCount(8)
-    await expect(page.getByTestId('widget-cats').locator('.wk')).toHaveText('分类8个 · 点开看它的首页')
-    await expect(page.getByTestId('cat-收件箱')).toContainText('0篇 · 还没想好放哪的先进这里')
+    await expect(page.getByTestId('widget-cats').locator('.wk')).toHaveText('分类8 个')
+    await expect(page.getByTestId('cat-收件箱')).toContainText('0 篇 · 待归类的笔记，梦游每周归类')
   } finally {
     await run.close()
   }
 })
 
-test('书摘（frontmatter 有 bookId）开成标签用 quote 图标，和「阅读」首页的 book 分得开；阅读/ 里自己写的照旧是文档图标', async () => {
-  const run = await launch({ [DIGEST_PATH]: DIGEST, '阅读/三体读后.md': '# 三体读后\n\n自己写的。\n' })
+test('书摘（frontmatter 有 bookId）开成标签用 quote 图标，和「阅读」首页的 book 分得开；阅读/ 里创作照旧是文档图标', async () => {
+  const run = await launch({ [DIGEST_PATH]: DIGEST, '阅读/三体读后.md': '# 三体读后\n\n创作。\n' })
   const { page } = run
   // 标签上那个图标的第一段路径：quote 的是「M5.99902 2.99902」开头（@cn/design 的 codicons.gen.ts）
   const iconOf = () => tabOn(page).locator('svg').first().evaluate((s) => s.innerHTML.slice(0, 40))
@@ -714,7 +714,7 @@ test('书摘（frontmatter 有 bookId）开成标签用 quote 图标，和「阅
   }
 })
 
-test('同一篇在哪都是同一个图标：剪藏页「最近改的」、下面的笔记列表、左栏树、⌘K 都一样；书摘（bookId）都是 quote，剪来的普通笔记都是文档', async () => {
+test('同一篇在哪都是同一个图标：剪藏页「最近修改」、下面的笔记列表、左栏树、⌘K 都一样；书摘（bookId）都是 quote，剪来的普通笔记都是文档', async () => {
   const run = await start({ ...B2_VAULT, [DIGEST_PATH]: DIGEST })
   const { page } = run
   // 一个 svg 图标的样子（路径），比较是不是同一个图标；quote 的路径以「M5.99902 2.99902」开头（@cn/design 的 codicons.gen.ts）

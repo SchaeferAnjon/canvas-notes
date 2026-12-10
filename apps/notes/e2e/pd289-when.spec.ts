@@ -29,7 +29,7 @@ const read = (run: Running, p: string) => readFileSync(join(run.vault, p), 'utf8
 const ed = (page: Page) => pane(page).locator('.cm-content')
 const line = (page: Page, text: string | RegExp) => ed(page).locator('.cm-line', { hasText: text })
 const ghost = (page: Page) => page.getByTestId('when-ghost')
-const picker = (page: Page) => page.getByRole('dialog', { name: '定日子和时间' })
+const picker = (page: Page) => page.getByRole('dialog', { name: '设置日期和时间' })
 const toast = (page: Page) => page.getByTestId('toast')
 
 /** 在「写提纲」那一行末尾按回车：下面多一行「- [ ] 」，光标在那里 */
@@ -153,7 +153,7 @@ test('打 @ 弹选择器：方向键挪到明天、回车选定，@ 拿掉；⌥
     await page.keyboard.type('交周报 @')
     await expect(picker(page)).toBeVisible()
     // 光标还在编辑器里（键盘打开的：底下一行说键怎么用）
-    await expect(picker(page)).toContainText('方向键挑一天')
+    await expect(picker(page)).toContainText('方向键选择日期')
     await expect(picker(page).locator('.cal-mini-g .kf')).toHaveText(String(Number(T0.slice(8))))
     await page.screenshot({ path: 'test-results/pd289-picker-at.png' })
     await page.keyboard.press('ArrowRight')
@@ -167,7 +167,7 @@ test('打 @ 弹选择器：方向键挪到明天、回车选定，@ 拿掉；⌥
     // ⌥⌘T：同一行再弹；钟点、提醒下拉，选了马上写
     await page.keyboard.press('Alt+Meta+KeyT')
     await expect(picker(page)).toBeVisible()
-    await picker(page).getByRole('combobox', { name: '钟点' }).selectOption('09:00')
+    await picker(page).getByRole('combobox', { name: '时间' }).selectOption('09:00')
     await picker(page).getByRole('combobox', { name: '提醒' }).selectOption('提前1小时')
     await expect.poll(() => read(run, '写作/计划.md'), { timeout: 5000 }).toMatch(new RegExp(`- \\[ \\] 交周报 📅 ${T1} 09:00 🔔 提前1小时 🆔 [a-z0-9]{6}\\n`))
     await page.keyboard.press('Escape')
@@ -183,12 +183,12 @@ test('打 @ 弹选择器：方向键挪到明天、回车选定，@ 拿掉；⌥
     await expect(picker(page)).toHaveCount(0)
     await waitSaved(page)
     await expect.poll(() => read(run, '写作/计划.md')).toMatch(/- \[ \] 交周报 🆔 [a-z0-9]{6}\n/)
-    await expect(toast(page)).toContainText('「交周报」拿掉了日子')
+    await expect(toast(page)).toContainText('已移除「交周报」的日期')
 
     // 悬停「定日子」弹：点小月历上的一天，不关；点外面关上
     const plain = line(page, '写提纲')
     await plain.hover()
-    await plain.getByRole('button', { name: '定日子' }).click()
+    await plain.getByRole('button', { name: '设置日期' }).click()
     await expect(picker(page)).toBeVisible()
     await picker(page).locator(`.cal-mini-g button[data-day="${T1}"]`).click()
     await expect(picker(page)).toBeVisible()
@@ -264,14 +264,14 @@ test('白板卡里：双击卡改字，打「明天下午三点交论文」出�
   }
 })
 
-test('待办首页加一条：打 @ 选明天，插进输入框，回车加进收件箱；AI 认出来的写在下面那一行，回车照它加；点日子小块弹选择器改钟点', async () => {
+test('在待办首页新建待办：打 @ 选明天，插进输入框，回车加进收件箱；AI 认出来的写在下面那一行，回车照它加；点日子小块弹选择器改钟点', async () => {
   const run = await launch({ '写作/计划.md': PLAN }, { CN_AI_FAKE: '1' })
   const { page } = run
   try {
     await page.getByRole('navigation', { name: '左栏' }).getByRole('button', { name: '待办', exact: true }).click()
     const home = pane(page).getByTestId('todo-home')
     await expect(home).toBeVisible()
-    const input = home.getByRole('textbox', { name: '待办首页加一条' })
+    const input = home.getByRole('textbox', { name: '在待办首页新建待办' })
     await input.click()
     await page.keyboard.type('交论文 @')
     await expect(picker(page)).toBeVisible()
@@ -294,7 +294,7 @@ test('待办首页加一条：打 @ 选明天，插进输入框，回车加进�
     const row = home.locator('.td-r', { has: page.locator('.td-t', { hasText: /^交论文$/ }) })
     await row.locator('.td-chip').click()
     await expect(picker(page)).toBeVisible()
-    await picker(page).getByRole('combobox', { name: '钟点' }).selectOption('15:00')
+    await picker(page).getByRole('combobox', { name: '时间' }).selectOption('15:00')
     await expect.poll(() => read(run, '收件箱/待办.md')).toContain(`- [ ] 交论文 📅 ${T1} 15:00\n`)
     await page.keyboard.press('Escape')
     await expect(picker(page)).toHaveCount(0)
@@ -304,7 +304,7 @@ test('待办首页加一条：打 @ 选明天，插进输入框，回车加进�
     await row.locator('.td-t').click()
     const pop = page.getByRole('dialog', { name: '详情' })
     await expect(pop).toBeVisible()
-    await pop.getByRole('button', { name: '定日子和时间…' }).click()
+    await pop.getByRole('button', { name: '设置日期和时间…' }).click()
     await expect(picker(page)).toBeVisible()
     await picker(page).getByRole('combobox', { name: '重复' }).selectOption({ label: '工作日' })
     await expect.poll(() => read(run, '收件箱/待办.md')).toContain(`- [ ] 交论文 📅 ${T1} 15:00 🔁 工作日\n`)

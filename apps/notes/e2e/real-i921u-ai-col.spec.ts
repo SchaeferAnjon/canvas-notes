@@ -61,7 +61,7 @@ function forgetSessions(run: Running) {
   console.log(`删掉了这次的会话记录：${mine.join('、') || '（没有）'}（会话 ${ids.length} 个）`)
 }
 
-test('真 Claude Code：AI 列「每一讲的练习题」看样例、全跑、单格重跑、手改、整列重跑不动手改的、撤回', async () => {
+test('真 Claude Code：AI 列「每一讲的练习题」看样例、全跑、单格重跑、手改、整列重新运行不动手改的、撤销', async () => {
   const run = await launch(FILES, { CN_AI_MODEL: 'sonnet' }, look)
   const { page, vault, app } = run
   try {
@@ -74,14 +74,14 @@ test('真 Claude Code：AI 列「每一讲的练习题」看样例、全跑、�
     await expect(db(page).locator('tbody tr')).toHaveCount(8)
 
     // ---------- 加 AI 列
-    await clickSteady(page, db(page).getByRole('button', { name: '加一列' }))
-    await page.getByRole('dialog', { name: '加一列' }).getByRole('menuitem', { name: /AI 生成一列/ }).click()
+    await clickSteady(page, db(page).getByRole('button', { name: '添加列' }))
+    await page.getByRole('dialog', { name: '添加列' }).getByRole('menuitem', { name: /AI 生成一列/ }).click()
     await side(page).getByRole('textbox', { name: '这一列放什么' }).pressSequentially('每一讲的练习题')
     await expect(side(page).getByRole('radio', { name: '新建一篇笔记，关联过来' })).toHaveAttribute('aria-checked', 'true')
     await shot(run, '1-form')
 
     // ---------- 先跑前 3 条：看样例
-    await side(page).getByRole('button', { name: '先跑前 3 条' }).click()
+    await side(page).getByRole('button', { name: '先运行前 3 条' }).click()
     await expect(side(page).locator('.scard.run').first()).toBeVisible({ timeout: 30_000 })
     await shot(run, '2-sampling')
     await expect(toast(page)).toContainText('前 3 条写好了', { timeout: 5 * 60_000 })
@@ -97,10 +97,10 @@ test('真 Claude Code：AI 列「每一讲的练习题」看样例、全跑、�
     }
 
     // ---------- 全跑剩下 5 条
-    await side(page).getByRole('button', { name: '全跑剩下 5 条' }).click()
+    await side(page).getByRole('button', { name: '运行剩下的 5 条' }).click()
     await expect(side(page).locator('.rowlist [data-state="running"]').first()).toBeVisible({ timeout: 30_000 })
     await shot(run, '4-running')
-    await expect(side(page).locator('.pfoot')).toContainText('8 格都填好了', { timeout: 8 * 60_000 })
+    await expect(side(page).locator('.pfoot')).toContainText('已填写全部 8 格', { timeout: 8 * 60_000 })
     await shot(run, '5-done')
     for (const p of Object.keys(LECTURES)) {
       expect(aiFilled(read(vault, p))).toEqual(['练习题'])
@@ -112,8 +112,8 @@ test('真 Claude Code：AI 列「每一讲的练习题」看样例、全跑、�
     const p3 = P('第3讲')
     const before3 = read(vault, NOTE(p3))
     await cell(page, '第3讲', '练习题').hover()
-    await cell(page, '第3讲', '练习题').getByRole('button', { name: '重跑这一格' }).click()
-    await expect(toast(page)).toContainText('重跑了「第3讲 生产」这一格', { timeout: 3 * 60_000 })
+    await cell(page, '第3讲', '练习题').getByRole('button', { name: '重新运行这一格' }).click()
+    await expect(toast(page)).toContainText('已重新运行「第3讲 生产」这一格', { timeout: 3 * 60_000 })
     const after3 = read(vault, NOTE(p3))
     expect(after3).toMatch(/^> \[!ai\] 练习题（第 2 版） · /m)
     expect(lineDiff(before3, after3).removed.every((l) => l.startsWith('>'))).toBe(true)
@@ -137,8 +137,8 @@ test('真 Claude Code：AI 列「每一讲的练习题」看样例、全跑、�
     const lecBefore = Object.fromEntries(Object.keys(LECTURES).map((p) => [p, read(vault, p)]))
     await clickSteady(page, db(page).locator('thead .base-th[data-col="练习题"]'))
     const menu = page.getByRole('menu', { name: '练习题 这一列' })
-    await expect(menu.getByRole('menuitem', { name: /整列重跑/ })).toContainText('你改过的 1 格不动')
-    await menu.getByRole('menuitem', { name: /整列重跑/ }).click()
+    await expect(menu.getByRole('menuitem', { name: /整列重新运行/ })).toContainText('不覆盖手动修改的 1 格')
+    await menu.getByRole('menuitem', { name: /整列重新运行/ }).click()
     await expect(toast(page)).toContainText('「练习题」7 格写好了', { timeout: 8 * 60_000 })
     await shot(run, '6-rerun-all')
     expect(read(vault, NOTE(p2))).toBe(mine2)
@@ -148,8 +148,8 @@ test('真 Claude Code：AI 列「每一讲的练习题」看样例、全跑、�
     }
 
     // ---------- 撤回：回到整列重跑之前
-    await toast(page).getByRole('button', { name: '撤回' }).click()
-    await expect(toast(page)).toContainText('撤回了')
+    await toast(page).getByRole('button', { name: '撤销' }).click()
+    await expect(toast(page)).toContainText('已撤销')
     for (const p of Object.keys(LECTURES)) await expect.poll(() => read(vault, NOTE(p))).toBe(notesBefore[p])
     expect(prop(read(vault, p3), '练习题')).toBe(`[[${nameOf(p3)} 练习题]]`)
     await shot(run, '7-undone')

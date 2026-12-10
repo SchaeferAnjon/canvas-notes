@@ -76,7 +76,7 @@ test('AI 只住右栏：右下角的圆钮打开右栏 AI 那一格，切引擎�
     // 第 2b 段（CN-91 方向 C）：菜单挂在 body 上，每行右边写在哪找到
     const items = page.getByRole('menu', { name: 'AI 引擎' }).getByRole('menuitemradio')
     // 后面是 API Key、本机模型那几家（task-587os），没填 Key、没找到的灰着
-    await expect(items).toHaveText(['Claude Code~/.local/bin', 'Codex/opt/homebrew/bin', 'Gemini/opt/homebrew/bin', 'OpenCode~/.opencode/bin', 'Claude API没填Key', 'OpenAI API没填Key', 'DeepSeek API没填Key', 'OpenRouter API没填Key', 'Ollama没找到', 'LM Studio没找到'])
+    await expect(items).toHaveText(['Claude Code~/.local/bin', 'Codex/opt/homebrew/bin', 'Gemini/opt/homebrew/bin', 'OpenCode~/.opencode/bin', 'Claude API未设置 Key', 'OpenAI API未设置 Key', 'DeepSeek API未设置 Key', 'OpenRouter API未设置 Key', 'Ollama未找到', 'LM Studio未找到'])
     await items.filter({ hasText: 'Codex' }).click()
     await expect(eng).toHaveText('Codex')
     await send(page, '你好')
@@ -119,7 +119,7 @@ test('AI 只住右栏：右下角的圆钮打开右栏 AI 那一格，切引擎�
   }
 })
 
-test('白板上让 AI 加卡片并排整齐：文件里对、一次提交、撤回还原', async () => {
+test('白板上让 AI 加卡片并排整齐：文件里对、一次提交、撤销还原', async () => {
   const run = await launch(files, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   try {
@@ -135,7 +135,7 @@ test('白板上让 AI 加卡片并排整齐：文件里对、一次提交、撤�
     // 白板开在屏幕上时 AI 一张一张拿、一张一张挪，人看得清（DESIGN.v3 2.3，每张约 1 秒）
     await expect(msg.locator('.txt')).toHaveText('我加 3 张卡片，再按网格排整齐。好了。', { timeout: 30_000 })
     // 字是边生成边出的，这一轮做完（提交好）才出改动预览
-    await expect(msg.getByTestId('ai-change')).toContainText('改了1个文件')
+    await expect(msg.getByTestId('ai-change')).toContainText('已修改 1 个文件')
     await expect(msg.getByTestId('ai-step')).toHaveText(['看白板上有什么', '加卡片「订机票」', '加卡片「订租车」', '加卡片「看极光」', '按网格排整齐'])
     await expect(msg.locator('.tstep.ok')).toHaveCount(5)
 
@@ -167,12 +167,12 @@ test('白板上让 AI 加卡片并排整齐：文件里对、一次提交、撤�
     expect(commits(vault)).toBe(before + 1)
     expect(gitOut(vault, 'log', '-1', '--format=%s')).toBe('AI：在白板上加卡片「订机票」「订租车」「看极光」，再排整齐')
     expect(gitOut(vault, 'show', '--name-only', '--format=', 'HEAD')).toBe('旅行计划.md')
-    await expect(msg.getByTestId('ai-change')).toContainText('改了1个文件')
+    await expect(msg.getByTestId('ai-change')).toContainText('已修改 1 个文件')
     expect(gitOut(vault, 'status', '--porcelain')).toBe('')
 
     // 撤回：文件回到原样，白板上的新卡片没了
-    await msg.getByRole('button', { name: '撤回' }).click()
-    await expect(msg.getByTestId('ai-change')).toContainText('已撤回')
+    await msg.getByRole('button', { name: '撤销' }).click()
+    await expect(msg.getByTestId('ai-change')).toContainText('已撤销')
     expect(readFileSync(join(vault, '旅行计划.md'), 'utf8')).toBe(converted)
     await expect(pane(page).locator('.db-card', { hasText: '订机票' })).toHaveCount(0)
     await expect(pane(page).locator('.db-card')).toHaveCount(2)
@@ -202,11 +202,11 @@ test('网页上让 AI 打开网址并读出标题：网页开在 AI 后面、底
     // 工作区方向 A（task-9okg5）：AI 看得见时网页开在 AI 那一组的后面，AI 不被换下去；底栏说一句，带「看网页」
     await expect(ai(page)).toBeVisible()
     await expect(page.getByTestId('dtab-web')).toHaveAttribute('aria-selected', 'false')
-    await expect(page.getByTestId('toast')).toContainText('AI在「网页」标签里打开了127.0.0.1')
+    await expect(page.getByTestId('toast')).toContainText('AI 已在「网页」标签页中打开 127.0.0.1')
     // 「看得到」里有这个网页（在后面也算）
-    await expect(page.getByTestId('ai-sees')).toContainText('网页：127.0.0.1')
+    await expect(page.getByTestId('ai-sees')).toContainText('网页 · 127.0.0.1')
     // 点「看网页」：换到网页标签，地址栏是那个网址
-    await page.getByTestId('toast').getByRole('button', { name: '看网页' }).click()
+    await page.getByTestId('toast').getByRole('button', { name: '查看网页' }).click()
     const web = page.getByRole('complementary', { name: '网页' })
     await expect(web).toBeVisible()
     await expect(web.getByRole('textbox', { name: '网址' })).toHaveValue(url.replace(/^http:\/\//, ''))
@@ -215,7 +215,7 @@ test('网页上让 AI 打开网址并读出标题：网页开在 AI 后面、底
   }
 })
 
-test('文档里让 AI 在光标处插入：用户没提交的字先单独提交，撤回 AI 的不带走用户的字', async () => {
+test('文档里让 AI 在光标处插入：用户没提交的字先单独提交，撤销 AI 的不带走用户的字', async () => {
   const run = await launch(files, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   try {
@@ -228,15 +228,15 @@ test('文档里让 AI 在光标处插入：用户没提交的字先单独提交�
     await send(page, '在光标处插入「AI 写的一段」')
     const msg = ai(page).getByTestId('ai-msg').last()
     await expect(msg.locator('.txt')).toHaveText('插好了。')
-    await expect(msg.getByTestId('ai-change')).toContainText('改了1个文件')
+    await expect(msg.getByTestId('ai-change')).toContainText('已修改 1 个文件')
     await expect(msg.getByTestId('ai-step')).toHaveText(['读文档', '插入「AI 写的一段」'])
     await expect(pane(page).locator('.cm-content')).toContainText('AI 写的一段')
     // AI 插的一段包成 AI 块（task-dtc34）：头上写哪家哪个模型、链回这段对话
     expect(readFileSync(join(vault, '随笔.md'), 'utf8')).toMatch(/^# 随笔\n\n第一段。用户加的\n\n> \[!ai\] AI 写的 · Claude Code · Opus 5\.5 · \[回到 AI 对话\]\(canvas-notes:\/\/chat\?key=[^)\s]+&msg=\d+\)\n> AI 写的一段\n\n第二段。\n$/)
     expect(gitOut(vault, 'log', '-2', '--format=%s').split('\n')).toEqual(['AI：在光标处插入「AI 写的一段」', '更新 1 个文件：随笔'])
 
-    await msg.getByRole('button', { name: '撤回' }).click()
-    await expect(msg.getByTestId('ai-change')).toContainText('已撤回')
+    await msg.getByRole('button', { name: '撤销' }).click()
+    await expect(msg.getByTestId('ai-change')).toContainText('已撤销')
     await expect(pane(page).locator('.cm-content')).not.toContainText('AI 写的一段')
     expect(readFileSync(join(vault, '随笔.md'), 'utf8')).toBe('# 随笔\n\n第一段。用户加的\n\n第二段。\n')
   } finally {
@@ -251,12 +251,12 @@ test('/找重复：每一对列出来（两篇能点开、相似度、为什么�
     await page.getByRole('navigation', { name: '右栏' }).getByRole('button', { name: '打开 AI' }).click()
     await send(page, '/找重复')
     const msg = ai(page).getByTestId('ai-msg').last()
-    await expect(msg.locator('.txt')).toHaveText('找到1对可能重复的，像的在前：')
+    await expect(msg.locator('.txt')).toHaveText('找到 1 对可能重复的内容，相似度高的在前：')
     const dup = msg.getByTestId('ai-dups').locator('.dup')
     await expect(dup).toHaveCount(1)
     // 一对两篇按路径先后：「剪藏/巴黎/…」排在「收件箱/…」前面（以前「素材/…」排在后面）
     await expect(dup.locator('.pair')).toHaveText(/^巴黎深度漫游指南↔巴黎自由行全景指南\d+%$/)
-    await expect(dup.locator('.why')).toHaveText(/^两篇约\d+%的字句相同，都有「.+」$/)
+    await expect(dup.locator('.why')).toHaveText(/^两篇约 \d+% 的字句相同，都有「.+」$/)
     expect(gitStatus(vault)).toBe('')
     await page.screenshot({ path: test.info().outputPath('ai-dups.png') })
     await dup.getByRole('button', { name: '巴黎深度漫游指南' }).click()
@@ -274,19 +274,19 @@ test('/找重复：每一对列出来（两篇能点开、相似度、为什么�
   }
 })
 
-test('/现在梦游：跑完说整理了几条、分几组，按钮在右栏打开梦游报告；main 上的文件不动', async () => {
+test('/立即梦游：跑完说整理了几条、分几组，按钮在右栏打开梦游报告；main 上的文件不动', async () => {
   const run = await launch(DREAM_VAULT, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   try {
     await page.getByRole('navigation', { name: '右栏' }).getByRole('button', { name: '打开 AI' }).click()
     await send(page, '/现在梦游')
     const msg = ai(page).getByTestId('ai-msg').last()
-    await expect(msg.locator('.txt')).toContainText('梦游跑完了：整理了6条，分4组（归类和改名3 · 补上的双链1 · 可能重复1 · 本周小结1）。改动在dream/', { timeout: 30_000 })
+    await expect(msg.locator('.txt')).toContainText('梦游已完成：已整理 6 条，分为 4 组（归类和重命名3 · 补上的双链1 · 可能重复1 · 本周小结1）。改动位于 dream/', { timeout: 30_000 })
     expect(gitStatus(vault)).toBe('')
     await expect(page.getByRole('complementary', { name: '梦游报告' })).toHaveCount(0)
     await msg.getByRole('button', { name: '打开梦游报告' }).click()
     const panel = page.getByRole('complementary', { name: '梦游报告' })
-    await expect(panel.getByTestId('dream-summary')).toContainText('整理了6处')
+    await expect(panel.getByTestId('dream-summary')).toContainText('整理了 6 处')
     await page.screenshot({ path: test.info().outputPath('ai-dream.png') })
     // AI 浮窗还在右下角；关了再开，按钮还在
     await expect(ai(page)).toBeVisible()

@@ -52,7 +52,7 @@ const ZONES: readonly BarZone[] = ['on', 'more', 'off']
 /** 表里「在哪出现」那一格 */
 function whereText(t: T, it: { note?: string; where: readonly BarPlace[] }): string {
   if (it.note) return t(it.note)
-  if (it.where.length === 4) return t('四处都有')
+  if (it.where.length === 4) return t('全部位置')
   return BAR_PLACES.filter(([k]) => it.where.includes(k))
     .map(([, n]) => t(n, { ctx: '在哪能用' }))
     .join(' · ')
@@ -134,7 +134,7 @@ export function SelBarPage() {
 }
 
 /** 「从我的命令里挑」每条下面一行：存在哪 · 在哪能用 */
-const cmdNote = (t: T, c: AiCmd) => t('{store} · {where}', { store: c.store === 'vault' ? t('存在库里') : t('只在这台 Mac'), where: cmdWhereText(c.where) || t('别处') })
+const cmdNote = (t: T, c: AiCmd) => t('{store} · {where}', { store: c.store === 'vault' ? t('存在库里') : t('仅限本机'), where: cmdWhereText(c.where) || t('别处') })
 
 /** 编辑页里提示词那一格：小条上加的是它的提示词，「存成命令」存的是勾着的规矩一行一条 */
 const rulesText = (c: AiCmd) => c.prompt ?? c.rules.filter((r) => !r.off).map((r) => r.t).join('\n')
@@ -199,13 +199,13 @@ function ListView(props: {
     el.classList.add('sb-flash')
   }, [props.focusSeq])
 
-  const zn = (z: BarZone) => (z === 'on' ? t('条上') : z === 'more' ? t('⋯ 里') : t('不出现'))
+  const zn = (z: BarZone) => (z === 'on' ? t('条上') : z === 'more' ? t('⋯ 里') : t('隐藏'))
 
   /** 拖着排松手：挪到那一段的第 idx 颗前面 */
   function onMove(id: string, z: BarZone, idx: number) {
     void change(
       (b) => moveTo(b, id, z, idx),
-      (b) => (z === 'on' ? t('「{name}」在条上第 {n} 颗', { name: name(id), n: b.on.indexOf(id) + 1 }) : t('「{name}」挪到{zone}', { name: name(id), zone: zn(z) })),
+      (b) => (z === 'on' ? t('「{name}」在条上第 {n} 颗', { name: name(id), n: b.on.indexOf(id) + 1 }) : t('「{name}」已移到{zone}', { name: name(id), zone: zn(z) })),
       id,
     )
   }
@@ -213,7 +213,7 @@ function ListView(props: {
   function toggleCk(id: string) {
     const z = zoneOf(bar, id)
     if (z === 'off') void change((b) => moveTo(b, id, 'more'), () => t('「{name}」收进 ⋯', { name: name(id) }), id)
-    else void change((b) => moveTo(b, id, 'off', 0), () => t('「{name}」不出现了', { name: name(id) }), id)
+    else void change((b) => moveTo(b, id, 'off', 0), () => t('「{name}」已隐藏', { name: name(id) }), id)
   }
 
   async function removeOwn(id: string) {
@@ -223,7 +223,7 @@ function ListView(props: {
     const beforeLocal = localAiCmds()
     await deleteAiCmd(c)
     await updateBar((b) => dropFromBar(b, id))
-    said.saved(t('已删掉「{name}」', { name: c.name }), () => {
+    said.saved(t('已删除「{name}」', { name: c.name }), () => {
       void updateCmds(() => before)
       if (c.store === 'local') void setLocalAiCmds(beforeLocal)
     })
@@ -234,7 +234,7 @@ function ListView(props: {
     setMenu(null)
     const r = await putOnBar(c, 'on')
     props.setFlash({ id: c.id, seq: Date.now() })
-    said.saved(t('「{name}」放上了{zone}', { name: c.name, zone: zn(r.zone ?? 'more') }), () => void r.undo())
+    said.saved(t('「{name}」已添加到{zone}', { name: c.name, zone: zn(r.zone ?? 'more') }), () => void r.undo())
   }
 
   const v = previewAt === 'doc' ? null : barView(bar, mine, previewAt)
@@ -246,11 +246,10 @@ function ListView(props: {
 
   return (
     <div className="sb-page" ref={root}>
-      <BasePageHead icon={<Codicon name="list-selection" size={18} />} title={t('选中小条')} desc={t('网页、PDF、HTML 里选了字弹出的那一条：放哪几颗、在哪出现、哪些网站不弹')} />
-      <div className="sa-grph">{t('条上现在是这样')}</div>
+      <BasePageHead icon={<Codicon name="list-selection" size={18} />} title={t('选中工具栏')} desc={t('选中文字时弹出的工具栏')} />
+      <div className="sa-grph">{t('预览')}</div>
       <div className="sb-prev" data-testid="selbar-preview">
         <div className="top">
-          <span>{t('看看在这几处长什么样')}</span>
           <div className="sb-seg" role="radiogroup" aria-label={t('在哪')}>
             {BAR_PLACES.map(([p, n]) => (
               <button key={p} type="button" role="radio" aria-checked={previewAt === p} className={previewAt === p ? 'on' : ''} onClick={() => setPreviewAt(p)}>
@@ -265,30 +264,30 @@ function ListView(props: {
               <BarPreview t={t} v={v} pdf={previewAt !== 'web'} fresh={fresh} />
             </div>
             <div className="why">
-              {t('⋯ 里：{names}', { names: moreNames.join(' · ') || t('没有') })}　{t('四处共用这一份，每颗按「在哪能用」出现')}
+              {t('⋯ 里：{names}', { names: moreNames.join(' · ') || t('没有') })}　{t('四处共用此列表，各按钮按「适用位置」显示')}
             </div>
           </>
         ) : (
           <>
-            <div className="sb-docmenu" role="menu" aria-label={t('文档里选了字的右键菜单')}>
+            <div className="sb-docmenu" role="menu" aria-label={t('文档选中文字的右键菜单')}>
               <DocMenuRows t={t} btns={docBtns(bar, mine)} />
             </div>
-            <div className="why">{t('文档里选了字不弹条（会挡着打字）：右键菜单最上面列出勾了「文档」的几颗，键照样能按')}</div>
+            <div className="why">{t('在文档中选中文字时不弹出工具栏（避免遮挡输入）：右键菜单顶部列出勾选「文档」的按钮，快捷键仍可用')}</div>
           </>
         )}
       </div>
 
       <div className="sa-grph sb-gt">
         {t('按钮')}
-        <span className="sub">{t('按住把手拖着排；去掉勾就不出现')}</span>
+        <span className="sub">{t('拖动排序，取消勾选以隐藏')}</span>
         <span className="acts">
           <button type="button" className="sb-btn" onClick={(e) => setMenu({ kind: 'pick', at: e.currentTarget.getBoundingClientRect() })}>
             <Codicon name="bookmark" size={14} />
-            {t('从我的命令里挑…')}
+            {t('从命令添加…')}
           </button>
           <button type="button" className="sb-btn" onClick={() => props.onEdit(null)}>
             <Codicon name="add" size={14} />
-            {t('加一颗')}
+            {t('添加按钮')}
           </button>
         </span>
       </div>
@@ -300,14 +299,14 @@ function ListView(props: {
         flash={props.flash}
         zones={ZONES.map((z) => ({
           z,
-          title: z === 'on' ? t('条上') : z === 'more' ? t('收进 ⋯') : t('不出现'),
+          title: z === 'on' ? t('条上') : z === 'more' ? t('收进 ⋯') : t('隐藏'),
           head: (
             <>
-              <span className={'cnt' + (z === 'on' && onN >= BAR_CAP ? ' full' : '')}>{z === 'on' ? t('{n} / {cap}颗', { n: onN, cap: BAR_CAP }) : t('{n}颗', { n: zoneItems(z).length })}</span>
-              {z === 'on' && <span className={'warn' + (deny || dragDeny ? ' show' : '')}>{t('条上最多 {cap}颗：先把一颗拖下去', { cap: BAR_CAP })}</span>}
+              <span className={'cnt' + (z === 'on' && onN >= BAR_CAP ? ' full' : '')}>{z === 'on' ? t('{n} / {cap} 颗', { n: onN, cap: BAR_CAP }) : t('{n} 颗', { n: zoneItems(z).length })}</span>
+              {z === 'on' && <span className={'warn' + (deny || dragDeny ? ' show' : '')}>{t('条上最多 {cap} 颗：先把一颗拖下去', { cap: BAR_CAP })}</span>}
             </>
           ),
-          empty: z === 'on' ? t('拖到这里') : z === 'more' ? t('拖到这里，点了 ⋯ 才看得到') : t('拖到这里，或去掉勾'),
+          empty: z === 'on' ? t('拖到这里') : z === 'more' ? t('拖到这里，点击 ⋯ 后显示') : t('拖到这里，或去掉勾'),
           cls: (z === 'on' && (deny || dragDeny) ? 'deny' : '') + (z === 'on' && deny ? ' shake' : ''),
         }))}
         rows={(z) =>
@@ -320,26 +319,26 @@ function ListView(props: {
         onToggle={toggleCk}
         onMenu={(id, at) => setMenu({ kind: 'row', id, at })}
       />
-      <div className="sb-fall">{t('「翻译设置…」「剪到哪篇…」「加一颗…」「小条设置…」固定在 ⋯ 最下面，不在这张表里。自带的能挪、能收、能藏，字不能改；要改就「复制一份再改」。')}</div>
+      <div className="sb-fall">{t('「翻译设置…」「剪藏到笔记…」「添加按钮…」「工具栏设置…」固定在 ⋯ 底部，不在此列表中。内置项可移动、收起、隐藏，不可修改文字；如需修改，请使用「复制后编辑」。')}</div>
 
-      <div className="sa-grph">{t('弹不弹')}</div>
-      <div className="sb-tbl" role="group" aria-label={t('弹不弹')}>
+      <div className="sa-grph">{t('显示时机')}</div>
+      <div className="sb-tbl" role="group" aria-label={t('显示时机')}>
         <div className="sb-row" data-row="barOn">
           <div className="nm">
-            <b>{t('选好字就弹小条')}</b>
-            <span>{bar.enabled ? t('网页、PDF、HTML 里选了字就弹；下面名单上的网站除外') : withKeys(t('关着：哪里都不弹。选了字按 {k:enter}、{k:quote-selection} 这些键照样能用'))}</span>
+            <b>{t('选中文字时显示工具栏')}</b>
+            <span>{bar.enabled ? t('在网页、PDF、HTML 中选中文字时弹出；下方名单中的网站除外') : withKeys(t('已关闭：所有位置均不弹出。选中文字后 {k:enter}、{k:quote-selection} 等快捷键仍可用'))}</span>
           </div>
           <div className="rc">
-            <Toggle on={bar.enabled} label={t('选好字就弹小条')} onChange={(on) => void change((b) => ({ ...b, enabled: on }), () => (on ? t('选好字就弹') : t('哪里都不弹了')))} />
+            <Toggle on={bar.enabled} label={t('选中文字时显示工具栏')} onChange={(on) => void change((b) => ({ ...b, enabled: on }), () => (on ? t('选好字就弹') : t('已在所有位置停止弹出')))} />
           </div>
         </div>
       </div>
 
       <div className="sa-grph sb-gt">
-        {t('这些网站不弹')}
-        <span className="sub">{t('默认哪里都弹；存在库里，换台 Mac 也在')}</span>
+        {t('不显示的网站')}
+        <span className="sub">{t('默认在所有位置弹出；保存在库中，更换 Mac 后保留')}</span>
       </div>
-      <div className="sb-tbl" role="group" aria-label={t('这些网站不弹')} data-row="barSites">
+      <div className="sb-tbl" role="group" aria-label={t('不显示的网站')} data-row="barSites">
         {bar.offSites.length ? (
           bar.offSites.map((s) => (
             <div className="sb-site" key={s.site}>
@@ -348,14 +347,14 @@ function ListView(props: {
               </span>
               <b>{s.site}</b>
               {s.at && <span>{s.at === today() ? t('今天加的') : t('{day}加的', { day: s.at })}</span>}
-              <button type="button" className="x" aria-label={t('从名单拿掉 {site}', { site: s.site })} title={t('从名单拿掉')} onClick={() => void change((b) => unmuteSite(b, s.site), () => t('{site} 又会弹了', { site: s.site }))}>
+              <button type="button" className="x" aria-label={t('从名单移除 {site}', { site: s.site })} title={t('从名单移除')} onClick={() => void change((b) => unmuteSite(b, s.site), () => t('{site} 已恢复弹出', { site: s.site }))}>
                 <Codicon name="close" size={16} />
               </button>
             </div>
           ))
         ) : (
           <div className="sb-site">
-            <span>{t('没有，哪个网站都弹。右键小条上的 ×，选「这个网站不弹」就记在这里。')}</span>
+            <span>{t('无')}</span>
           </div>
         )}
         <div className="sb-site">
@@ -363,15 +362,15 @@ function ListView(props: {
             className="sb-input"
             style={{ flex: 1 }}
             value={siteIn}
-            aria-label={t('加一个网站')}
-            placeholder={t('加一个网站，比如 youtube.com')}
+            aria-label={t('添加网站')}
+            placeholder={t('添加网站，例如 youtube.com')}
             onChange={(e) => setSiteIn(e.currentTarget.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.nativeEvent.isComposing) addSite()
             }}
           />
           <button type="button" className="sb-btn" onClick={addSite}>
-            {t('加上')}
+            {t('添加')}
           </button>
         </div>
       </div>
@@ -380,7 +379,7 @@ function ListView(props: {
       {menu?.kind === 'row' && <RowMenu t={t} bar={bar} mine={mine} id={menu.id} at={menu.at} onClose={() => setMenu(null)} onMove={(z) => void move(menu.id, z)} onEdit={props.onEdit} onDelete={() => void removeOwn(menu.id)} onDeny={denyFull} />}
       {menu?.kind === 'pick' && (
         <Pop at={menu.at} width={420} onClose={() => setMenu(null)} className="sb-pick" label={t('从我的命令里挑')}>
-          <div className="ph">{withKeys(t('「存成命令」存下的、还没放上小条的。放上以后它拿的是选中的那段，不是整篇；{k:search}、/ 菜单里照旧叫得到。'))}</div>
+          <div className="ph">{withKeys(t('用「存储为命令」保存、尚未添加到工具栏的命令。添加后作用于选中的段落而非整篇；{k:search} 和 / 菜单中仍可调用。'))}</div>
           {notPicked.map((c) => (
             <div className="pr" key={c.id}>
               <span className="ico">
@@ -391,7 +390,7 @@ function ListView(props: {
                 <span>{cmdNote(t, c)}</span>
               </div>
               <button type="button" className="sb-btn" onClick={() => void pick(c)}>
-                {t('放上小条')}
+                {t('添加到工具栏')}
               </button>
             </div>
           ))}
@@ -404,10 +403,10 @@ function ListView(props: {
                 <b>{c.name}</b>
                 <span>{cmdNote(t, c)}</span>
               </div>
-              <span className="st">{zoneOf(bar, c.id) === 'on' ? t('已在条上') : zoneOf(bar, c.id) === 'more' ? t('已在 ⋯ 里') : t('已在「不出现」里')}</span>
+              <span className="st">{zoneOf(bar, c.id) === 'on' ? t('已在条上') : zoneOf(bar, c.id) === 'more' ? t('已在 ⋯ 里') : t('已在「隐藏」里')}</span>
             </div>
           ))}
-          {!mine.length && <div className="ph">{t('还没存过命令：在 AI 对话里调出满意的样子后点「存成命令」')}</div>}
+          {!mine.length && <div className="ph">{t('尚无已保存的命令：在 AI 对话中得到满意的结果后点击「存储为命令」')}</div>}
         </Pop>
       )}
     </div>
@@ -416,14 +415,14 @@ function ListView(props: {
   async function move(id: string, z: BarZone) {
     setMenu(null)
     if (z === 'on' && barFull(bar, id)) return denyFull()
-    await change((b) => moveTo(b, id, z), () => t('「{name}」挪到{zone}', { name: name(id), zone: zn(z) }), id)
+    await change((b) => moveTo(b, id, z), () => t('「{name}」已移到{zone}', { name: name(id), zone: zn(z) }), id)
   }
 
   function addSite() {
     const s = siteKey(siteIn)
     if (!s) return
     setSiteIn('')
-    void change((b) => muteSite(b, s, today()), () => t('{site} 不弹了', { site: s }))
+    void change((b) => muteSite(b, s, today()), () => t('{site} 已停止弹出', { site: s }))
   }
 }
 
@@ -438,7 +437,7 @@ function BarPreview(props: { t: T; v: { main: BarBtn[]; tail: BarBtn[]; more: Ba
     </button>
   )
   return (
-    <div className={'sb-bar' + (props.pdf ? ' pdf' : '')} role="toolbar" aria-label={t('小条预览')}>
+    <div className={'sb-bar' + (props.pdf ? ' pdf' : '')} role="toolbar" aria-label={t('工具栏预览')}>
       {v.main.map(b)}
       {v.tail.length > 0 && <span className="sep" />}
       {v.tail.map(b)}
@@ -511,11 +510,11 @@ function RowMenu(props: { t: T; bar: BarConfig; mine: AiCmd[]; id: string; at: D
           type="button"
           role="menuitem"
           onClick={close(() =>
-            props.onEdit(null, { preset: { name: t('{name}（我的）', { name: label }), prompt: id === 'explain' ? t('用三五句讲清楚{v}在说什么，先说结论。', { v: selToken() }) : t('照「{name}」的做法处理{v}。', { name: label, v: selToken() }), where: [...it.where] } }),
+            props.onEdit(null, { preset: { name: t('{name}（我的）', { name: label }), prompt: id === 'explain' ? t('用三五句讲清楚 {v} 在说什么，先说结论。', { v: selToken() }) : t('照「{name}」的做法处理 {v}。', { name: label, v: selToken() }), where: [...it.where] } }),
           )}
         >
           <Codicon name="copy" size={14} />
-          {t('复制一份再改…')}
+          {t('复制后编辑…')}
         </button>
       )}
       <button
@@ -532,8 +531,8 @@ function RowMenu(props: { t: T; bar: BarConfig; mine: AiCmd[]; id: string; at: D
       {ZONES.filter((x) => x !== z).map((x) => (
         <button key={x} type="button" role="menuitem" disabled={x === 'on' && full} onClick={() => props.onMove(x)}>
           <Codicon name={x === 'on' ? 'arrow-right' : x === 'more' ? 'ellipsis' : 'eye-closed'} size={14} />
-          {x === 'on' ? t('放上条') : x === 'more' ? t('收进 ⋯') : t('不出现')}
-          {x === 'on' && full && <span className="r">{t('满了')}</span>}
+          {x === 'on' ? t('放上条') : x === 'more' ? t('收进 ⋯') : t('隐藏')}
+          {x === 'on' && full && <span className="r">{t('已满')}</span>}
         </button>
       ))}
       {it.mine && (
@@ -541,7 +540,7 @@ function RowMenu(props: { t: T; bar: BarConfig; mine: AiCmd[]; id: string; at: D
           <div className="ms" />
           <button type="button" role="menuitem" className="red" onClick={close(props.onDelete)}>
             <Codicon name="trash" size={14} />
-            {t('删掉这条命令')}
+            {t('删除此命令')}
           </button>
         </>
       )}
@@ -571,9 +570,9 @@ interface Draft {
 
 // 不翻：名字是键（画的地方 t()），提示词是写给 AI 的例子，画的地方 t()
 const SUGS: readonly (readonly [string, string, 'note' | 'answer'])[] = [
-  ['用高中生能懂的话讲', '用高中生能听懂的话讲{v}：先一句话说它在干什么，再举一个生活里的例子。不用术语，非用不可就先解释。', 'note'], // 不翻
-  ['查这个词的词源', '说说{v}这个词是怎么来的：词根、最早的意思、后来怎么变成现在的意思。三句以内。', 'answer'], // 不翻
-  ['改成一道自测题', '照{v}出一道自测题，答案先折起来。', 'note'], // 不翻
+  ['用高中生能懂的话讲', '用高中生能听懂的话讲 {v}：先一句话说它在干什么，再举一个生活里的例子。不用术语，非用不可就先解释。', 'note'], // 不翻
+  ['查这个词的词源', '说说 {v} 这个词是怎么来的：词根、最早的意思、后来怎么变成现在的意思。三句以内。', 'answer'], // 不翻
+  ['改成一道自测题', '照 {v} 出一道自测题，答案先折起来。', 'note'], // 不翻
 ]
 
 function EditView(props: { t: T; bar: BarConfig; mine: AiCmd[]; draft: Draft; sample: Sample | null; setDraft(d: Draft): void; onBack(): void; onSaved(id: string, hint: string, undo: () => void): void }) {
@@ -666,7 +665,7 @@ function EditView(props: { t: T; bar: BarConfig; mine: AiCmd[]; draft: Draft; sa
       await updateCmds((cfg) => (d.key ? (d.keyMode === 'swap' ? swapKey(cfg, avail, id, d.key) : setKey(cfg, avail, id, d.key)) : setKey(cfg, avail, id, null)))
     }
     markFresh(zone === 'on' ? id : null)
-    const where2 = zone === 'on' ? t('放上了条上') : zone === 'more' ? t('收进了 ⋯') : t('存好了，先不出现')
+    const where2 = zone === 'on' ? t('已添加到工具栏') : zone === 'more' ? t('已收进 ⋯') : t('已保存，暂不显示')
     props.onSaved(id, d.fromWeb ? t('「{name}」{where}，回网页再选一段试试', { name, where: where2 }) : t('「{name}」{where}', { name, where: where2 }), () => {
       markFresh(null)
       void updateCmds(() => before)
@@ -679,14 +678,14 @@ function EditView(props: { t: T; bar: BarConfig; mine: AiCmd[]; draft: Draft; sa
     <div className="sb-page sb-edit">
       <button type="button" className="sb-back" onClick={props.onBack}>
         <Codicon name="chevron-left" size={14} />
-        {t('选中小条')}
+        {t('选中工具栏')}
       </button>
-      <BasePageHead icon={<AiIcon job="chat" size={18} />} title={d.name || t('新的一颗')} desc={d.fromWeb ? t('从网页小条的 ⋯ 来的：拿你刚选的那段举例') : withKeys(t('一颗按钮就是一条命令：{k:search}、AI 输入框打 / 也叫得到'))} />
+      <BasePageHead icon={<AiIcon job="chat" size={18} />} title={d.name || t('新的一颗')} desc={d.fromWeb ? t('来自网页工具栏的 ⋯：以刚选中的段落为例') : withKeys(t('一颗按钮就是一条命令：{k:search}、AI 输入框打 / 也叫得到'))} />
       <div className="sb-tbl" role="group" aria-label={t('自定义一颗')}>
         <div className="sb-row">
           <div className="nm">
             <b>{t('名字')}</b>
-            <span>{t('小条上就写这几个字；{n} 个字以内，长了条会挤', { n: BAR_NAME_MAX })}</span>
+            <span>{t('工具栏上显示的文字；不超过 {n} 个字，过长会拥挤', { n: BAR_NAME_MAX })}</span>
           </div>
           <div className="rc">
             <input ref={nameIn} className="sb-input" style={{ width: 220 }} value={d.name} maxLength={BAR_NAME_MAX * 3} aria-label={t('名字')} placeholder={t('比如：用高中生能懂的话讲')} onChange={(e) => set({ name: e.currentTarget.value })} />
@@ -695,9 +694,9 @@ function EditView(props: { t: T; bar: BarConfig; mine: AiCmd[]; draft: Draft; sa
         <div className="sb-row col">
           <div className="nm">
             <b>{t('提示词')}</b>
-            <span>{t('跟 AI 说拿选中的这段做什么。点下面的词把它放进去')}</span>
+            <span>{t('对选中内容执行的指令。点击下方的词插入')}</span>
           </div>
-          <textarea ref={prIn} className="sb-input" value={d.prompt} aria-label={t('提示词')} placeholder={t('比如：用高中生能听懂的话讲{v}，举一个生活里的例子', { v: selToken() })} onChange={(e) => set({ prompt: e.currentTarget.value.slice(0, PROMPT_MAX) })} />
+          <textarea ref={prIn} className="sb-input" value={d.prompt} aria-label={t('提示词')} placeholder={t('比如：用高中生能听懂的话讲 {v}，举一个生活里的例子', { v: selToken() })} onChange={(e) => set({ prompt: e.currentTarget.value.slice(0, PROMPT_MAX) })} />
           <div className="sb-chips">
             {PROMPT_VARS.map((v) => (
               <button
@@ -715,7 +714,7 @@ function EditView(props: { t: T; bar: BarConfig; mine: AiCmd[]; draft: Draft; sa
             ))}
           </div>
           <div className="sb-sug">
-            {t('没想好？试试：')}
+            {t('示例：')}
             {SUGS.map(([n, p, out]) => (
               <a key={n} role="button" tabIndex={0} onClick={() => set({ name: t(n), prompt: t(p, { v: selToken() }), out })}>
                 {t(n)}
@@ -725,7 +724,7 @@ function EditView(props: { t: T; bar: BarConfig; mine: AiCmd[]; draft: Draft; sa
           <div className="sb-fall">{t('没写 {v} 时，选中的那段接在最后当材料，照样收得到。框一块（网页按住 ⌘ 框、PDF、HTML）时，{v} 是框下来的那张图。', { v: selToken() })}</div>
           <div className="sb-sample" data-testid="selbar-sample">
             <b>{t('AI 收到的样子')}</b>
-            {s ? t('（拿网页上你选着的这段举例）') : t('（拿一段例子给你看）')}
+            {s ? t('（以网页上选中的段落为例）') : t('（示例预览）')}
             <br />
             <SampleText prompt={d.prompt} vars={vars} short={short} tail={filled.tail} t={t} />
           </div>
@@ -733,7 +732,7 @@ function EditView(props: { t: T; bar: BarConfig; mine: AiCmd[]; draft: Draft; sa
         <div className="sb-row">
           <div className="nm">
             <b>{t('结果去哪')}</b>
-            <span>{d.out === 'note' ? t('写进网页正在剪进去的那篇（读 PDF 时是这份的笔记），带框带标志，和「讲解一下」一样') : t('在右栏 AI 里答，不动笔记；想留下来再点「插到文档」')}</span>
+            <span>{d.out === 'note' ? t('写入网页当前剪藏的笔记（阅读 PDF 时为该 PDF 的笔记），带边框和标志，与「讲解」相同') : t('在右栏 AI 里答，不动笔记；想留下来再点「插到文档」')}</span>
           </div>
           <div className="rc">
             <SmallSeg label={t('结果去哪')} value={d.out} options={[['note', t('写进笔记')], ['answer', t('只在 AI 栏答')]]} onChange={(v) => set({ out: v })} />
@@ -746,17 +745,17 @@ function EditView(props: { t: T; bar: BarConfig; mine: AiCmd[]; draft: Draft; sa
           rec={rec}
           setRec={setRec}
           self={d.id ?? 'own-new'}
-          desc={withKeys(t('记进命令表；设置 › 快捷键、{k:search} 里也能改。小条出来时按它就行'))}
+          desc={withKeys(t('记入命令表；也可在设置 › 快捷键、{k:search} 中修改。工具栏显示时按此键即可'))}
           clashOf={barClashOf}
           onChange={(key, keyMode) => set({ key, keyMode })}
         />
         <div className="sb-row">
           <div className="nm">
-            <b>{t('在哪能用')}</b>
-            <span>{t('勾了哪处，哪处才有它：网页、PDF、HTML 在小条上，文档里在选了字的右键菜单最上面')}</span>
+            <b>{t('适用位置')}</b>
+            <span>{t('仅在勾选的位置显示：网页、PDF、HTML 在工具栏上，文档在选中文字后的右键菜单顶部')}</span>
           </div>
           <div className="rc" style={{ width: 300 }}>
-            <div className="sb-chips nowrap" role="group" aria-label={t('在哪能用')}>
+            <div className="sb-chips nowrap" role="group" aria-label={t('适用位置')}>
               {BAR_PLACES.map(([p, n, icon]) => {
                 const on = d.where.includes(p as BarPlace & Where)
                 return (
@@ -782,7 +781,7 @@ function EditView(props: { t: T; bar: BarConfig; mine: AiCmd[]; draft: Draft; sa
         <div className="sb-row">
           <div className="nm">
             <b>{t('放在')}</b>
-            <span>{fullOn ? t('条上满了（{n} / {cap}），先收进 ⋯；要放上去先拿下一颗', { n: bar.on.length, cap: BAR_CAP }) : t('条上一眼看得到；⋯ 里点一下才出来')}</span>
+            <span>{fullOn ? t('工具栏已满（{n} / {cap}），已收进 ⋯；如需添加，请先移除一个按钮', { n: bar.on.length, cap: BAR_CAP }) : t('工具栏上直接显示；⋯ 中需点击后显示')}</span>
           </div>
           <div className="rc">
             <SmallSeg
@@ -791,7 +790,7 @@ function EditView(props: { t: T; bar: BarConfig; mine: AiCmd[]; draft: Draft; sa
               options={[
                 ['on', t('条上'), fullOn],
                 ['more', t('收进 ⋯')],
-                ['off', t('不出现')],
+                ['off', t('隐藏')],
               ]}
               onChange={(v) => set({ place: v })}
             />
@@ -800,7 +799,7 @@ function EditView(props: { t: T; bar: BarConfig; mine: AiCmd[]; draft: Draft; sa
         <div className="sb-row">
           <div className="nm">
             <b>{t('存在哪')}</b>
-            <span>{d.store === 'vault' ? t('库里的 .canvas-notes/命令.json，跟 Git 走，换台 Mac 也在') : t('只在这台 Mac 的软件设置里')}</span>
+            <span>{d.store === 'vault' ? t('库里的 .canvas-notes/命令.json，跟 Git 走，换台 Mac 也在') : t('仅保存在本机的应用设置中')}</span>
           </div>
           <div className="rc">
             <SmallSeg
@@ -808,7 +807,7 @@ function EditView(props: { t: T; bar: BarConfig; mine: AiCmd[]; draft: Draft; sa
               value={d.store}
               options={[
                 ['vault', t('存在库里')],
-                ['local', t('只在这台 Mac')],
+                ['local', t('仅限本机')],
               ]}
               onChange={(v) => set({ store: v })}
             />
@@ -816,13 +815,13 @@ function EditView(props: { t: T; bar: BarConfig; mine: AiCmd[]; draft: Draft; sa
         </div>
       </div>
       <div className="sb-foot">
-        <span className="l">{d.id ? withKeys(t('改了以后小条、{k:search}、/ 菜单一起变')) : t('存好以后它也是一条命令')}</span>
+        <span className="l">{d.id ? withKeys(t('修改后同步更新工具栏、{k:search} 和 / 菜单')) : t('保存后它也是一条命令')}</span>
         <button type="button" className="sb-btn ghost" onClick={props.onBack}>
           {t('取消')}
         </button>
         <button type="button" className="sb-btn solid" disabled={!ok} onClick={() => void save()}>
           <Codicon name="check" size={14} />
-          {withKeys(t('存好 {k:submit}'))}
+          {withKeys(t('保存 {k:submit}'))}
         </button>
       </div>
     </div>
@@ -832,7 +831,7 @@ function EditView(props: { t: T; bar: BarConfig; mine: AiCmd[]; draft: Draft; sa
 /** AI 收到的样子：空填好的地方染色；没写 {选中的字} 时选中的那段接在最后 */
 function SampleText(props: { prompt: string; vars: Record<string, string>; short: string; tail: boolean; t: T }) {
   const { t } = props
-  if (!props.prompt.trim()) return <>{t('（还没写）')}</>
+  if (!props.prompt.trim()) return <>{t('（未填写）')}</>
   const re = new RegExp(`\\{(${PROMPT_VARS.flatMap((v) => [v.zh, v.en]).join('|')})\\}`, 'g')
   const parts: React.ReactNode[] = []
   let last = 0

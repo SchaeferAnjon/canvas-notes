@@ -20,6 +20,7 @@ export const HABIT_DIR = '习惯'
 export const HABIT_ATTR = `${HABIT_DIR}/*.md merge=union`
 
 /** 新建习惯时能选的重复 */
+// ui-text-keep：写进任务行的重复 / 提醒写法（iPad 版 Mirror 同一份）
 export const HABIT_RULES = ['每天', '工作日', '每周一、三、五', '每周二、四', '每周六、日', '每2天', '每3天']
 
 export interface Habit {

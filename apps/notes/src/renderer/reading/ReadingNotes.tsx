@@ -17,6 +17,7 @@ import { usePrefs } from '../settings-store'
 import { openCards, openSpot, unsentOf, useAskedRequest, useCardsView } from './cards-store'
 import { when } from '../../shared/when'
 import { Markdown } from '../md-render'
+import { MatRows } from '@cn/ai-chat/composer'
 import { applyMarks, type Mark } from '@cn/ai-chat/side/marks'
 import * as R from './store'
 import { useLang, useT } from '../i18n'
@@ -253,10 +254,10 @@ export function ReadingNotes(props: {
   // 「只看我问的」：主问题一条一行，旁支里问的缩进；「旁支」：只列旁支里问的
   const rows: QRow[] = []
   for (const s of filter === 'all' ? [] : sections) {
-    const at = s.page > 0 ? t('第{page}页 · {title}', { page: s.page, title: s.title }) : s.title
+    const at = s.page > 0 ? t('第 {page} 页 · {title}', { page: s.page, title: s.title }) : s.title
     const ids = turnIds(pdf, s)
     const side = (quote: string, q: string, id?: string, pre?: true) =>
-      rows.push({ sec: s.id, id, quote, q, ...(pre ? { pre } : {}), sub: s.page > 0 ? t('旁支 · 第{page}页 · 「{quote}…」', { page: s.page, quote: quote.slice(0, 14) }) : t('旁支 · 「{quote}…」', { quote: quote.slice(0, 14) }) })
+      rows.push({ sec: s.id, id, quote, q, ...(pre ? { pre } : {}), sub: s.page > 0 ? t('旁支 · 第 {page} 页 · 「{quote}…」', { page: s.page, quote: quote.slice(0, 14) }) : t('旁支 · 「{quote}…」', { quote: quote.slice(0, 14) }) })
     if (!s.qas) {
       if (filter === 'q') rows.push({ sec: s.id, id: s.id, q: s.doubts[0] ?? s.title, sub: at })
       continue
@@ -312,7 +313,7 @@ export function ReadingNotes(props: {
         <div className="nsub">
           <label className="srch">
             <Codicon name="search" size={14} />
-            <input placeholder={t('在这份笔记里找')} aria-label={t('在这份笔记里找')} value={q} onChange={(e) => setQ(e.target.value)} />
+            <input placeholder={t('在此笔记中查找')} aria-label={t('在此笔记中查找')} value={q} onChange={(e) => setQ(e.target.value)} />
           </label>
           <div className="nfil" role="tablist" aria-label={t('笔记筛选')}>
             {FILTERS.filter(([f]) => f !== 'pre' || hasPre || filter === 'pre').map(([f, label]) => (
@@ -335,12 +336,12 @@ export function ReadingNotes(props: {
               </button>
             )}
             {isPdf && sections.length > 0 ? (
-              <button className="btn btn-xs cards-open" data-testid="cards-open" title={t('AI 把这几问改成能单独看懂的卡，你一张张过，再送进 Anki')} onClick={() => openCards({ kind: 'pdf', pdf })}>
+              <button className="btn btn-xs cards-open" data-testid="cards-open" title={t('AI 将这几问改写为可独立理解的卡片，逐张审阅后送入 Anki')} onClick={() => openCards({ kind: 'pdf', pdf })}>
                 <AiIcon job="cards" size={14} />
-                {t('出卡 · {n}问', { ctx: '笔记栏', n: unsentOf(cardsView, sides).length })}
+                {t('出卡 · {n} 问', { ctx: '笔记栏', n: unsentOf(cardsView, sides).length })}
               </button>
             ) : (
-              <span className="cnt num" data-testid="note-count">{t('{n}轮 · {asks}问', { n: sections.length, asks })}</span>
+              <span className="cnt num" data-testid="note-count">{t('{n} 轮 · {asks} 问', { n: sections.length, asks })}</span>
             )}
             </span>
           </div>
@@ -379,8 +380,8 @@ export function ReadingNotes(props: {
       >
         {!text && !writingNew.length ? (
           <div className="nempty">
-            <p>{t('还没有笔记。')}</p>
-            <p>{t('在PDF上框一块问AI，问完它在后台记一段：你框的图、你问的原话和AI的回答，在回答里选一句开的旁支挂在后面。')}</p>
+            <p>{t('暂无笔记。')}</p>
+            <p>{t('在 PDF 上框选区域提问 AI，提问后在后台记录一段：框选的图片、提问原文和 AI 的回答；从回答中选句开启的旁支附在其后。')}</p>
           </div>
         ) : mean ? (
           <>
@@ -409,14 +410,14 @@ export function ReadingNotes(props: {
             {filter === 'side' ? (
               <div className="qhint">{t('开过的旁支')}</div>
             ) : filter === 'pre' ? (
-              <div className="qhint">{t('讲论文外基础知识的问：挂在哪一页的照旧在那一页，没挂在哪一处的在笔记末尾「前置知识」一节')}</div>
+              <div className="qhint">{t('关于论文外基础知识的提问：关联到页面的仍在该页，未关联的位于笔记末尾「前置知识」一节')}</div>
             ) : (
               isPdf &&
               hint && (
                 <div className="qhint cards-hint">
                   <Codicon name="info" size={14} />
-                  <span>{t('点右上「出卡」，AI 把这几问改成能单独看懂的卡，你一张张过。')}</span>
-                  <button className="x" aria-label={t('知道了')} onClick={hideHint}>
+                  <span>{t('点击右上角「出卡」，AI 将这几问改写为可独立理解的卡片，逐张审阅。')}</span>
+                  <button className="x" aria-label={t('好')} onClick={hideHint}>
                     <Codicon name="close" size={12} />
                   </button>
                 </div>
@@ -440,7 +441,7 @@ export function ReadingNotes(props: {
                 )}
               </button>
             ))}
-            {!qrows.length && <div className="nempty">{needle ? t('这份笔记里没有「{q}」', { q: q.trim() }) : filter === 'q' ? t('还没问过。') : filter === 'pre' ? t('还没有标了前置知识的问。') : t('还没开过旁支。')}</div>}
+            {!qrows.length && <div className="nempty">{needle ? t('这份笔记里没有「{q}」', { q: q.trim() }) : filter === 'q' ? t('暂无提问。') : filter === 'pre' ? t('暂无标为前置知识的提问。') : t('暂无旁支。')}</div>}
           </>
         ) : (
           <>
@@ -448,7 +449,7 @@ export function ReadingNotes(props: {
               <div className="qhint cards-hint" data-testid="crop-filled">
                 <Codicon name="info" size={14} />
                 <span>{r.filled}</span>
-                <button className="x" aria-label={t('知道了')} onClick={() => R.setFilled(pdf, null)}>
+                <button className="x" aria-label={t('好')} onClick={() => R.setFilled(pdf, null)}>
                   <Codicon name="close" size={12} />
                 </button>
               </div>
@@ -461,13 +462,13 @@ export function ReadingNotes(props: {
                     <Codicon name="loading" size={14} className="spin cv" />
                     <h3>{t('正在记…')}</h3>
                   </div>
-                  <div className="loc">{th && th.page > 0 ? <span>{t('第{page}页', { page: th.page })}</span> : null}</div>
+                  <div className="loc">{th && th.page > 0 ? <span>{t('第 {page} 页', { page: th.page })}</span> : null}</div>
                   {th?.crop && (
                     <span className="crop">
                       <img src={vaultImg(th.crop)} alt={cropCaption(th)} style={th.cropW ? { width: th.cropW } : undefined} />
                     </span>
                   )}
-                  <p className="wnote">{t('AI在后台记这一段，你可以接着问')}</p>
+                  <p className="wnote">{t('AI 正在后台记录此段，可继续提问')}</p>
                 </section>
               )
             })}
@@ -475,7 +476,7 @@ export function ReadingNotes(props: {
               ...(hlShown.some((h) => h.page === page && h.key !== CONFUSED)
                 ? [
                     <section key={`hl-${page}`} className="nhl" data-testid="note-hl-page">
-                      <h4>{t('第{page}页 · 划的线', { page })}</h4>
+                      <h4>{t('第 {page} 页 · 划的线', { page })}</h4>
                       {hlShown
                         .filter((h) => h.page === page && h.key !== CONFUSED)
                         .map((h) => (
@@ -526,7 +527,7 @@ function FoldRow(p: { s: AskSection; time: string; grow: boolean; onOpen(): void
     <section className={'rnd fold' + (p.grow ? ' grow' : '')} data-sec={s.id} data-testid="note-round">
       <button className="fh" aria-expanded={false} onClick={p.onOpen}>
         <Codicon name="chevron-right" size={14} className="cv" />
-        <span className="tt">{s.page > 0 ? t('第{page}页 · {title}', { page: s.page, title: s.title }) : s.title}</span>
+        <span className="tt">{s.page > 0 ? t('第 {page} 页 · {title}', { page: s.page, title: s.title }) : s.title}</span>
         <Recap text={recap.replace(/\s+/g, ' ')} />
         <span className="r num">
           <AskCount n={asksOf(s)} time={p.time} />
@@ -541,11 +542,11 @@ function FoldRow(p: { s: AskSection; time: string; grow: boolean; onOpen(): void
  */
 function AskCount(p: { n: number; time: string }) {
   const t = useT()
-  if (useLang() !== 'en') return <>{p.time ? t('{n}问 · {time}', { n: p.n, time: p.time }) : t('{n}问', { n: p.n })}</>
+  if (useLang() !== 'en') return <>{p.time ? t('{n} 问 · {time}', { n: p.n, time: p.time }) : t('{n} 问', { n: p.n })}</>
   return (
-    <span className="asks" title={t('{n}问', { n: p.n })}>
+    <span className="asks" title={t('{n} 问', { n: p.n })}>
       <Codicon name="comment-discussion" size={12} />
-      {p.time ? t('{n}问 · {time}', { n: p.n, time: p.time }) : p.n}
+      {p.time ? t('{n} 问 · {time}', { n: p.n, time: p.time }) : p.n}
     </span>
   )
 }
@@ -618,26 +619,7 @@ function QBar(p: { t: AskTurn; k: string; grow: boolean; mark?: ReactNode }) {
         </span>
         {p.mark}
       </div>
-      {mats.length > 0 && (
-        <div className="qmats">
-          {mats.map((m: AskMat, i) => (
-            <div key={i} className="fni" title={m.kind === 'quote' ? m.text : m.src}>
-              <span className="fn">{i + 1}</span>
-              {m.kind === 'image' ? (
-                <>
-                  <img src={vaultImg(m.path)} alt={m.src} />
-                  <span className="fs">{m.src}</span>
-                </>
-              ) : (
-                <>
-                  <span className="fq">{m.text}</span>
-                  <span className="fs">{`· ${m.src}`}</span>
-                </>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
+      {mats.length > 0 && <MatRows className="qmats" rows={mats.map((m: AskMat) => (m.kind === 'image' ? { kind: 'image', src: m.src, img: vaultImg(m.path) } : { kind: 'quote', text: m.text, src: m.src }))} />}
     </>
   )
 }
@@ -687,8 +669,8 @@ function Round(p: {
       {`${w.label} ›`}
     </button>
   ) : (
-    <button title={t('翻到这一页，框过的那块闪一下')} onClick={p.onJump}>
-      {t('第{page}页 ›', { page: s.page })}
+    <button title={t('跳转到该页并高亮框选区域')} onClick={p.onJump}>
+      {t('第 {page} 页 ›', { page: s.page })}
     </button>
   )
   let n = 0
@@ -696,7 +678,7 @@ function Round(p: {
     <section className={'rnd' + (p.ring ? ' flash' : '') + (p.writing ? ' writing' : '') + (p.grow.has(`r:${s.id}`) ? ' grow' : '')} data-sec={s.id} data-testid="note-round">
       <div className="rh" role="button" tabIndex={0} aria-expanded onClick={p.onFold} onKeyDown={(e) => e.key === 'Enter' && p.onFold()}>
         <Codicon name="chevron-right" size={14} className="cv" />
-        <h3>{s.page > 0 ? t('第{page}页 · {title}', { page: s.page, title: s.title }) : s.title}</h3>
+        <h3>{s.page > 0 ? t('第 {page} 页 · {title}', { page: s.page, title: s.title }) : s.title}</h3>
         <span className="r num">
           <AskCount n={asksOf(s)} time={p.time} />
           {p.writing && <Codicon name="loading" size={12} className="spin" />}
@@ -710,12 +692,12 @@ function Round(p: {
         </div>
       )}
       {s.crop && (
-        <button className="crop" title={t('点一下回到原处')} onClick={p.onJump}>
+        <button className="crop" title={t('点击返回原处')} onClick={p.onJump}>
           <img src={vaultImg(s.crop)} alt={cropCaption(s)} style={s.cropW ? { width: s.cropW } : undefined} className={s.cropW ? '' : 'old'} />
         </button>
       )}
       {s.quote && (
-        <button className="nquote" title={t('翻到这一页，选过的那段闪一下')} onClick={p.onJump}>
+        <button className="nquote" title={t('跳转到该页并高亮所选段落')} onClick={p.onJump}>
           {s.quote}
         </button>
       )}
@@ -797,7 +779,7 @@ function Round(p: {
           {!s.qas && (
             <button className="lnk" onClick={p.onConvo}>
               <Codicon name="comment" size={12} />
-              {t('完整对话 · {n}轮', { n: s.rounds })}
+              {t('完整对话 · {n} 轮', { n: s.rounds })}
             </button>
           )}
           {s.links.map((l) => (
@@ -832,7 +814,7 @@ function OldBody({ s }: { s: AskSection }) {
           <div className="lab2">
             <Codicon name="check" size={12} />
             {t('讲通的讲法')}
-            {s.goodVersion && <span className="ver">{t('第{n}版', { n: s.goodVersion })}</span>}
+            {s.goodVersion && <span className="ver">{t('第 {n} 版', { n: s.goodVersion })}</span>}
           </div>
           <p>{s.good}</p>
         </div>
@@ -850,7 +832,7 @@ function OldBody({ s }: { s: AskSection }) {
             <details key={f.version}>
               <summary>
                 <Codicon name="chevron-right" size={12} />
-                {t('没讲通 · 第{n}版：{line}', { n: f.version, line: f.line })}
+                {t('没讲通 · 第 {n} 版：{line}', { n: f.version, line: f.line })}
               </summary>
               <div className="body2">{f.text}</div>
             </details>
@@ -869,7 +851,7 @@ function HlRow(p: { h: Highlight; kind?: HlKind; ring?: boolean; onJump(): void;
   const confused = h.key === CONFUSED
   return (
     <div className={'nhr' + (p.ring ? ' flash' : '')} data-sec={`hl:${h.id}`} data-k={h.key} data-testid="note-hl">
-      <button className="tx" title={t('翻到这一页，划的那句闪一下')} onClick={p.onJump}>
+      <button className="tx" title={t('跳转到该页并高亮划线句子')} onClick={p.onJump}>
         <span className={confused ? 'wv' : 'mk'} style={{ ['--hl' as string]: c }}>
           {h.text}
         </span>
@@ -877,8 +859,8 @@ function HlRow(p: { h: Highlight; kind?: HlKind; ring?: boolean; onJump(): void;
       <div className="sub">
         <i className={confused ? 'wv' : ''} style={{ ['--hl' as string]: c }} />
         <span>{kind?.name ?? (h.name || h.key)}</span>
-        <span>{t('第{page}页', { page: h.page })}</span>
-        {confused && <span>{h.asked ? t('问过了') : h.understood ? t('看懂了') : t('还没问')}</span>}
+        <span>{t('第 {page} 页', { page: h.page })}</span>
+        {confused && <span>{h.asked ? t('已提问') : h.understood ? t('已理解') : t('未提问')}</span>}
         {p.onAsk && (
           <button className="btn btn-xs" data-testid="hl-ask" onClick={p.onAsk}>
             <AiIcon job="chat" size={12} />

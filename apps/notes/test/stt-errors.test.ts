@@ -21,8 +21,8 @@ it('403、网络断了、别的下载错误：各一句中文，原话收起来'
 })
 
 it('Soniox 出错：说是 Soniox 那边，原话收起来', () => {
-  expect(sttErrorView('Soniox 出错（500）：internal error', 'youtube')).toEqual({ title: 'Soniox那边出错了，过一会儿再试', raw: 'internal error' })
-  expect(sttErrorView('Soniox 没听写成：audio decode failed', 'youtube')).toEqual({ title: 'Soniox没听写成，再试一次', raw: 'audio decode failed' })
+  expect(sttErrorView('Soniox 出错（500）：internal error', 'youtube')).toEqual({ title: 'Soniox 出错，请稍后重试', raw: 'internal error' })
+  expect(sttErrorView('Soniox 没听写成：audio decode failed', 'youtube')).toEqual({ title: 'Soniox 听写失败，请重试', raw: 'audio decode failed' })
 })
 
 it('我们自己写的中文短话原样显示，不收「看原话」', () => {
@@ -36,8 +36,8 @@ it('认不出的英文原话：不再重复上面那行「字幕没生成成」�
 })
 
 it('连不上 Soniox（第 5 轮：标题、说明都写「字幕没生成成」，原话 fetch failed）：说清是网络问题，英文原话收起来', () => {
-  expect(sttErrorView('连不上 Soniox：fetch failed (ECONNREFUSED)', 'youtube')).toEqual({ title: '网络不通，没连上Soniox', raw: 'fetch failed (ECONNREFUSED)' })
-  expect(sttErrorView('连不上 Soniox：The operation was aborted due to timeout', 'bilibili').title).toBe('网络不通，没连上Soniox')
+  expect(sttErrorView('连不上 Soniox：fetch failed (ECONNREFUSED)', 'youtube')).toEqual({ title: '网络不通，未能连接 Soniox', raw: 'fetch failed (ECONNREFUSED)' })
+  expect(sttErrorView('连不上 Soniox：The operation was aborted due to timeout', 'bilibili').title).toBe('网络不通，未能连接 Soniox')
   // 没带开头的网络原话（别处冒出来的）：也说是网络
   for (const raw of ['fetch failed', 'connect ECONNREFUSED 127.0.0.1:9', 'getaddrinfo ENOTFOUND api.soniox.com', 'read ETIMEDOUT'])
     expect(sttErrorView(raw, 'youtube'), raw).toEqual({ title: '网络不通', raw })

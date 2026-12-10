@@ -74,9 +74,20 @@ function broadcast(ev: Record<string, unknown>, except?: WebContents) {
   for (const wc of deps.webviews()) if (wc !== except && isExtUrl(wc.getURL())) wc.send('ext:event', ev)
 }
 
+/** 书签变了还要告诉谁（Chrome 插件的 bookmarks 事件，ext-api/bookmarks.ts） */
+const bookmarkListeners: (() => void)[] = []
+export const onBookmarksChanged = (fn: () => void) => void bookmarkListeners.push(fn)
+
 /** 书签变了（不管是插件改的、星星改的还是导入的）：插件页面跟着刷新 */
 export function notifyBookmarksChanged() {
   if (deps) broadcast({ type: 'bookmarks' })
+  for (const f of bookmarkListeners) f()
+}
+
+/** 书签表摆成的 Chrome 那样的树（书签管家和 Chrome 插件的 chrome.bookmarks 用同一棵）；setupBookmarkKeeper 之后才有 */
+export function bookmarkTree(): BookmarkTree {
+  if (!tree) throw new Error('书签还没准备好')
+  return tree
 }
 
 /** 插件页面才能调：我们窗口里的网页，当前页面是 cn-ext:// */
@@ -111,14 +122,15 @@ function favicon(pageUrl: string): Promise<Response> {
   } catch {
     // 不是网址：给地球
   }
-  const globe = () => new Response(GLOBE, { headers: { 'content-type': 'image/svg+xml', 'cache-control': 'max-age=3600' } })
+  // 允许跨域读：Chrome 插件页面 fetch 自己的 _favicon 时换成这里（preload/ext-api.ts）
+  const globe = () => new Response(GLOBE, { headers: { 'content-type': 'image/svg+xml', 'cache-control': 'max-age=3600', 'access-control-allow-origin': '*' } })
   if (!origin) return Promise.resolve(globe())
   let p = iconCache.get(origin)
   if (!p) {
     p = loadIcon(pageUrl, origin, host)
     iconCache.set(origin, p)
   }
-  return p.then((icon) => (icon ? new Response(new Uint8Array(icon.body), { headers: { 'content-type': icon.type, 'cache-control': 'max-age=3600' } }) : globe()))
+  return p.then((icon) => (icon ? new Response(new Uint8Array(icon.body), { headers: { 'content-type': icon.type, 'cache-control': 'max-age=3600', 'access-control-allow-origin': '*' } }) : globe()))
 }
 
 async function loadIcon(pageUrl: string, origin: string, host: string): Promise<Icon | null> {
@@ -443,34 +455,8 @@ export async function setupBookmarkKeeper(d: Deps): Promise<void> {
     const wc = check(e)
     if (typeof ns !== 'string' || typeof method !== 'string' || !Array.isArray(args)) throw new Error('参数不对')
     switch (ns) {
-      case 'bookmarks': {
-        const a = args as [never, never]
-        switch (method) {
-          case 'getTree':
-            return tree.getTree()
-          case 'getSubTree':
-            return tree.getSubTree(a[0])
-          case 'getChildren':
-            return tree.getChildren(a[0])
-          case 'get':
-            return tree.get(a[0])
-          case 'getRecent':
-            return tree.getRecent(a[0])
-          case 'search':
-            return tree.search(a[0])
-          case 'create':
-            return tree.create(a[0] ?? {})
-          case 'update':
-            return tree.update(a[0], a[1] ?? {})
-          case 'move':
-            return tree.move(a[0], a[1] ?? {})
-          case 'remove':
-            return tree.remove(a[0])
-          case 'removeTree':
-            return tree.removeTree(a[0])
-        }
-        throw new Error(`chrome.bookmarks.${method} 还没有`)
-      }
+      case 'bookmarks':
+        return tree.call(method, args)
       case 'storage': {
         const [ar, x] = args
         if (method === 'get') return storageGet(ar, x)

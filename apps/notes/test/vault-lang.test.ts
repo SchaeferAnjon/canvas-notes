@@ -49,7 +49,7 @@ describe('英文库：八个分类叫英文名，认分类、拼路径的地方�
     expect(isCategory('阅读')).toBe(false)
     expect(categoryOf('Clippings')?.icon).toBe('bookmark')
     // 图标、颜色、组跟着分类走，和中文库一样
-    expect(categoryOf('Courses')).toMatchObject({ icon: 'folder-library', color: 'sky', group: '读进来的' })
+    expect(categoryOf('Courses')).toMatchObject({ icon: 'folder-library', color: 'sky', group: '收集' })
   })
 
   it('收件箱、剪藏、待办那篇、视频、周记、书摘、新视频那篇都在英文文件夹里', () => {
@@ -76,14 +76,14 @@ describe('英文库：八个分类叫英文名，认分类、拼路径的地方�
     expect([underCat('Weekly/2026-W47.md', '周记'), underCat('周记/x.md', '周记')]).toEqual([true, false])
   })
 
-  it('文件树最外层：收件箱单独在前，「读进来的」「自己写的」两组按英文名排', () => {
+  it('文件树最外层：收件箱单独在前，「收集」「创作」两组按英文名排', () => {
     setVaultLang('en')
     const dir = (name: string) => ({ path: name, name, kind: 'dir' as const, children: [], count: 1, time: 0 })
     const groups = topGroups([dir('Life'), dir('Inbox'), dir('Courses'), dir('Trips')], true)
     expect(groups.map((g) => [g.title, g.nodes.map((n) => n.name)])).toEqual([
       ['', ['Inbox']],
-      ['读进来的', ['Courses', 'Reading', 'Clippings']],
-      ['自己写的', ['Weekly', 'Writing', 'Projects', 'Life']],
+      ['收集', ['Courses', 'Reading', 'Clippings']],
+      ['创作', ['Weekly', 'Writing', 'Projects', 'Life']],
       ['不在分类里的', ['Trips']],
     ])
   })

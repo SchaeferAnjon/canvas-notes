@@ -80,7 +80,7 @@ it('CN-89 公式：钱数「$5 和 $10」、代码里的 $HOME、没配上的半
   expect(half).toContain('V = IR')
   // 坏的 LaTeX 不抛错：原文照写，标红色波浪（math-err），悬停说哪里错
   const bad = renderToStaticMarkup(<Markdown text={'坏的 $\\frac{a$ 公式'} />)
-  expect(bad).toContain('坏的 <span class="math-err" title="公式写错了：')
+  expect(bad).toContain('坏的 <span class="math-err" title="公式错误：')
   expect(bad).toContain('>$\\frac{a$</span> 公式')
 })
 

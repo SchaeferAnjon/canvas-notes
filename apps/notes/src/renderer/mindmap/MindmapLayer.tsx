@@ -607,7 +607,7 @@ export function MindmapLayer(p: MindmapLayerProps) {
     if (!n) return
     commit(setAttrs(roots, keyPath(key), { img, imgW: n.imgW ?? IMG_W }))
     // 第一次挂上图：底栏说一句怎么改（同原型的提示）
-    if (!n.img) p.onNotice(t('挂上了图：拖右下角改大小 · 右键「换一张图…」「去掉图片」 · 也能把图拖到主题上、或者 {key} 贴', { key: K('paste') ?? '' }))
+    if (!n.img) p.onNotice(t('已添加图片：拖动右下角调整大小 · 右键「换一张图…」「去掉图片」 · 也可将图片拖到主题上或按 {key} 粘贴', { key: K('paste') ?? '' }))
   }
   /** 从 ![说明](路径) 里拿出图 */
   const imgOfMd = (md: string) => {
@@ -624,7 +624,7 @@ export function MindmapLayer(p: MindmapLayerProps) {
       const found = await imagesFrom(dt)
       if (!found.length) return null
       const { md, errors } = await saveImages(p.notePath, paste ? found.map((c) => ({ ...c, alt: '', shot: true })) : found.slice(0, 1))
-      if (errors.length) p.onNotice(t('图没存成：{why}', { why: errors[0]! }))
+      if (errors.length) p.onNotice(t('图片保存失败：{why}', { why: errors[0]! }))
       return md[0] ? imgOfMd(md[0]) : null
     })
 
@@ -720,12 +720,12 @@ export function MindmapLayer(p: MindmapLayerProps) {
         return true
       case 'mm-rel':
         setRelFrom(key)
-        p.onNotice(t('点另一个主题，连一条线过去 · esc 不连了'))
+        p.onNotice(t('点击另一个主题以连线 · esc 取消'))
         return true
       case 'mm-del':
         if (key === focusKey) return true
         if (path.length === 1 && !float && roots.filter((_, i) => !isFloating(roots, [i])).length === 1) {
-          p.onNotice('中心不能删；整张不要了，把这块白板移到废纸篓')
+          p.onNotice('中心不能删除；如不需要整张导图，请将这块白板移到废纸篓')
           return true
         }
         commit(removeAt(roots, path))
@@ -785,7 +785,7 @@ export function MindmapLayer(p: MindmapLayerProps) {
     if (isKey(e.nativeEvent, 'copy') && selected.length) {
       stop()
       const list = outermost(selected).map((k) => nodeAt(roots, keyPath(k))!)
-      void copy(plainList(list)).then(() => p.onNotice(t('拷好了{n}个主题：贴进文档是一段缩进列表', { n: list.length })))
+      void copy(plainList(list)).then(() => p.onNotice(t('已拷贝 {n} 个主题：粘贴到文档为缩进列表', { n: list.length })))
       return
     }
     if (e.key === 'Escape') {
@@ -966,7 +966,7 @@ export function MindmapLayer(p: MindmapLayerProps) {
     const drop = d.drop
     if (!drop && isFloating(roots, keyPath(d.key))) return t('松手放在这里')
     if (!drop || (d.keys.length === 1 && stays(d.key, drop))) return t('松手放回原处')
-    if ('into' in drop) return t('放进「{name}」，排在最后', { name: textOf(drop.into) })
+    if ('into' in drop) return t('添加到「{name}」末尾', { name: textOf(drop.into) })
     const to = keyPath(drop.beside)
     const parent = to.slice(0, -1)
     const from = keyPath(d.key)
@@ -1126,8 +1126,8 @@ export function MindmapLayer(p: MindmapLayerProps) {
       item('mm-before', t('在前面加同级'), tree),
       item('mm-parent', t('加父主题'), tree),
       '-',
-      item('mm-up', t('往上挪'), tree && at > 0),
-      item('mm-down', t('往下挪'), tree && at < sibs - 1),
+      item('mm-up', t('上移'), tree && at > 0),
+      item('mm-down', t('下移'), tree && at < sibs - 1),
       item('mm-fold', folded.has(key) ? t('展开') : t('收起这一枝'), !center && node.children.length > 0),
       { label: focusKey === key ? t('回到整张') : t('只看这一枝'), accel: accelFor('mm-focus'), run: () => run('mm-focus', key) },
       '-',
@@ -1161,8 +1161,8 @@ export function MindmapLayer(p: MindmapLayerProps) {
         : [{ label: t('加图片…'), enabled: !ro, run: () => pickImage(key) }]),
       '-',
       item('mm-edit', t('改字')),
-      item('mm-del', t('删掉这一枝'), !center),
-      item('mm-del-one', t('只删这一个（下面的往上提）'), tree),
+      item('mm-del', t('删除此分支'), !center),
+      item('mm-del-one', t('仅删除此项（子项上移）'), tree),
     ]
   }
 
@@ -1177,9 +1177,9 @@ export function MindmapLayer(p: MindmapLayerProps) {
       case 'rel':
         return addRel(msel[0]!, msel[1]!)
       case 'ai':
-        return app().askAi(plainList(list), t('《{name}》里选中的{n}个主题', { name: p.notePath.split('/').pop()!.replace(/\.md$/i, ''), n: list.length }))
+        return app().askAi(plainList(list), t('《{name}》里选中的 {n} 个主题', { name: p.notePath.split('/').pop()!.replace(/\.md$/i, ''), n: list.length }))
       case 'copy':
-        return void copy(plainList(list)).then(() => p.onNotice(t('拷好了{n}个主题：贴进文档是一段缩进列表', { n: list.length })))
+        return void copy(plainList(list)).then(() => p.onNotice(t('已拷贝 {n} 个主题：粘贴到文档为缩进列表', { n: list.length })))
       case 'del':
         return deleteKeys(msel)
       case 'more': {
@@ -1189,7 +1189,7 @@ export function MindmapLayer(p: MindmapLayerProps) {
           { label: t('收起这几个'), accel: accelFor('mm-fold'), enabled: !p.readOnly && can.some((k) => !folded.has(k)), run: () => commit(can.reduce((r, k) => setFold(r, keyPath(k), true), roots)) },
           { label: t('展开这几个'), enabled: !p.readOnly && can.some((k) => folded.has(k)), run: () => commit(can.reduce((r, k) => setFold(r, keyPath(k), false), roots)) },
           '-',
-          { label: t('不选了'), accel: accelFor('escape'), run: () => setMsel([]) },
+          { label: t('取消选择'), accel: accelFor('escape'), run: () => setMsel([]) },
         ])
       }
     }
@@ -1259,16 +1259,16 @@ export function MindmapLayer(p: MindmapLayerProps) {
     ? null
     : !find.q.trim()
       ? find.notes
-        ? t('找主题的字和备注；收着的枝里找到了会临时展开')
-        : t('找主题的字；收着的枝里找到了会临时展开')
+        ? t('搜索主题文字和备注；折叠分支中的结果会临时展开')
+        : t('搜索主题文字；折叠分支中的结果会临时展开')
       : !cur
-        ? rich(t('这块导图里没有「{q}」 · 到全库找 {key}'), { q: find.q.trim(), key: <b>{K('search')}</b> })
+        ? rich(t('此导图中没有「{q}」 · 在全库中搜索 {key}'), { q: find.q.trim(), key: <b>{K('search')}</b> })
         : (
             <>
               {cur.inNote
                 ? rich(t('第 {n} 处在{topic}的备注里'), { n: Math.min(find.cur, hits.length), topic: <b>{t('「{name}」', { name: textOf(cur.key) })}</b> })
                 : rich(t('第 {n} 处：{topic}'), { n: Math.min(find.cur, hits.length), topic: <b>{t('「{name}」', { name: textOf(cur.key) })}</b> })}
-              {hitOpened && ` · ${t('{names}本来收着，先临时展开了，关掉就收回', { names: hitOpened })}`}
+              {hitOpened && ` · ${t('{names}原为折叠，已临时展开，关闭后恢复折叠', { names: hitOpened })}`}
             </>
           )
 
@@ -1510,8 +1510,8 @@ export function MindmapLayer(p: MindmapLayerProps) {
                 type="button"
                 tabIndex={-1}
                 className={'fold' + (isFolded ? ' folded num' : '') + (tmp ? ' tmp' : '')}
-                aria-label={tmp ? t('为了给你看找到的，先临时展开了；关掉找就收回') : isFolded ? t('展开（藏着{n}个）', { n: hiddenCount(n) }) : t('收起这一枝')}
-                data-tip={tmp ? t('为了给你看找到的，先临时展开了；关掉找就收回') : isFolded ? t('展开（藏着{n}个）', { n: hiddenCount(n) }) : t('收起这一枝')}
+                aria-label={tmp ? t('已临时展开以显示搜索结果；关闭查找后恢复折叠') : isFolded ? t('展开（藏着 {n} 个）', { n: hiddenCount(n) }) : t('收起这一枝')}
+                data-tip={tmp ? t('已临时展开以显示搜索结果；关闭查找后恢复折叠') : isFolded ? t('展开（藏着 {n} 个）', { n: hiddenCount(n) }) : t('收起这一枝')}
                 data-key={K('mm-fold') ?? undefined}
                 data-side="below"
                 onPointerDown={(e) => e.stopPropagation()}
@@ -1561,7 +1561,7 @@ export function MindmapLayer(p: MindmapLayerProps) {
           .filter((b) => b.depth === 0 && !b.float && b.key === '0')
           .map((c) => (
             <div key="fprog" className="mm-fprog num" data-testid="map-feynman-progress" style={{ left: c.x + 4, top: c.y + c.h + 8 }}>
-              {t('费曼 讲过{done}/{total}', { done: progress.done, total: progress.total })}
+              {t('费曼 讲过 {done}/{total}', { done: progress.done, total: progress.total })}
             </div>
           ))}
       {blankEdit && Lfull.byKey[blankEdit] && (
@@ -1606,7 +1606,7 @@ export function MindmapLayer(p: MindmapLayerProps) {
                     setSelRel(i)
                     void showMenu([
                       { label: t('改线上的字'), enabled: !p.readOnly, run: () => setInline({ kind: 'rel', i }) },
-                      { label: t('删掉这条联系线'), accel: accelFor('mm-del'), enabled: !p.readOnly, run: () => removeRel(i) },
+                      { label: t('删除联系线'), accel: accelFor('mm-del'), enabled: !p.readOnly, run: () => removeRel(i) },
                     ])
                   }}
                 />
@@ -1670,7 +1670,7 @@ export function MindmapLayer(p: MindmapLayerProps) {
       {p.overlay && drag?.moved && dragNode && createPortal(<DragHand overlay={p.overlay} at={drag.at} text={mapShown(dragNode.text)} more={dragMore} hint={dragHint(drag)} />, p.overlay)}
       {p.overlay && focusPath && createPortal(<FocusPill roots={roots} path={focusPath} onExit={() => (setFocus(null), focusLayer())} />, p.overlay)}
       {p.overlay && pill && createPortal(<Pill kind={pill} total={counts.all} unsure={counts.unsure} shown={Math.min(shown, order.length)} inbox={underCat(p.notePath, '收件箱')} onClose={() => setPill(null)} />, p.overlay)}
-      {p.overlay && relFrom && createPortal(<div className="mm-pill" role="status" data-testid="map-rel-mode">{t('点另一个主题，连一条线过去 · esc 不连了')}</div>, p.overlay)}
+      {p.overlay && relFrom && createPortal(<div className="mm-pill" role="status" data-testid="map-rel-mode">{t('点击另一个主题以连线 · esc 取消')}</div>, p.overlay)}
       {p.overlay &&
         find &&
         createPortal(
@@ -1682,9 +1682,9 @@ export function MindmapLayer(p: MindmapLayerProps) {
             onNext={() => hits.length && setFind({ ...find, cur: (find.cur % hits.length) + 1 })}
             onPrev={() => hits.length && setFind({ ...find, cur: ((find.cur - 2 + hits.length) % hits.length) + 1 })}
             onClose={closeFind}
-            placeholder={t('在这块导图里找')}
+            placeholder={t('在此导图中查找')}
             note={findNote}
-            toggles={[{ key: 'notes', icon: 'note', label: t('也找备注'), on: find.notes, onToggle: () => setFind({ ...find, notes: !find.notes, cur: 1 }) }]}
+            toggles={[{ key: 'notes', icon: 'note', label: t('也搜索备注'), on: find.notes, onToggle: () => setFind({ ...find, notes: !find.notes, cur: 1 }) }]}
             focusSeq={find.seq}
           />,
           p.overlay,
@@ -1730,7 +1730,7 @@ export function MindmapLayer(p: MindmapLayerProps) {
           onDone={(path) => {
             setExporting(null)
             focusLayer()
-            if (path) p.onNotice(t('存好了：{path}', { path: path.split('/').slice(-2).join(' / ') }))
+            if (path) p.onNotice(t('已保存：{path}', { path: path.split('/').slice(-2).join(' / ') }))
           }}
         />
       )}
@@ -1826,25 +1826,25 @@ function FocusPill(props: { roots: MapNode[]; path: MapPath; onExit(): void }) {
 }
 
 function Pill(props: { kind: 'growing' | 'done'; total: number; unsure: number; shown: number; inbox: boolean; onClose(): void }) {
-  const where = props.inbox ? '放在收件箱' : '放好了'
+  const where = props.inbox ? '已放在收件箱' : '已放好'
   return (
     <div className="mm-pill" role="status" data-testid="map-pill">
       {props.kind === 'growing' ? (
         <>
           <span className="pd" />
-          {`正在放上白板 · ${props.shown} / ${props.total}个`}
+          {`正在放上白板 · ${props.shown} / ${props.total} 个`}
         </>
       ) : (
         <>
           <Codicon name="check" size={14} />
           {props.unsure ? (
             <span>
-              {`放好了${props.total}个节点，`}<b className="yel">{`${props.unsure}个拿不准`}</b>，点「?」对照照片改 · {where}
+              {`已放好 ${props.total} 个节点，`}<b className="yel">{`${props.unsure} 个拿不准`}</b>，点「?」对照照片改 · {where}
             </span>
           ) : (
-            <span>做好了，{where}{props.inbox ? ' · 今晚梦游时归类、起名' : ''}</span>
+            <span>已完成，{where}{props.inbox ? ' · 今晚梦游时归类、起名' : ''}</span>
           )}
-          <button className="btn btn-ghost" aria-label="关掉提示" onClick={props.onClose}>
+          <button className="btn btn-ghost" aria-label="关闭提示" onClick={props.onClose}>
             <Codicon name="close" size={12} />
           </button>
         </>
@@ -1962,7 +1962,7 @@ function FixPop(props: { overlay: HTMLElement; anchor: HTMLElement | null; node:
   return createPortal(
     <div ref={box} className="mm-fix" role="dialog" aria-label="照片上这块写的是？" style={pos ?? { visibility: 'hidden' }} onPointerDown={(e) => e.stopPropagation()}>
       <h4>照片上这块写的是？</h4>
-      <p className="help">左边照片上框出来的就是这一块。字写得潦草，AI读成了「{props.node.text}」。</p>
+      <p className="help">左边照片上框出来的就是这一块。字迹潦草，AI 识别为「{props.node.text}」。</p>
       <input
         ref={input}
         aria-label="改成"
@@ -1976,7 +1976,7 @@ function FixPop(props: { overlay: HTMLElement; anchor: HTMLElement | null; node:
         }}
       />
       <div className="guess">
-        <span className="help">AI猜：</span>
+        <span className="help">AI 猜测：</span>
         {guesses.map((g) => (
           <button key={g} className="chip" onClick={() => setV(g)}>
             {g}
@@ -1987,11 +1987,11 @@ function FixPop(props: { overlay: HTMLElement; anchor: HTMLElement | null; node:
         {/* 收不收那一套的叫法和图标（task-eavzx）：不要（无边框）· 改好了（实心） */}
         <button className="btn btn-ghost btn-sm" onClick={props.onCancel}>
           <Codicon name="close" size={14} />
-          不要
+          取消
         </button>
         <button className="btn btn-primary btn-sm" disabled={!v.trim()} onClick={() => props.onOk(v)}>
           <Codicon name="check" size={14} />
-          改好了<span className="kbd-in">↵</span>
+          完成<span className="kbd-in">↵</span>
         </button>
       </div>
     </div>,
@@ -2006,10 +2006,10 @@ function ProgressDot({ dot }: { dot: MapDot }) {
   const day = dot.day ? dayLabel(dot.day) : ''
   const tip =
     dot.state === 'none'
-      ? t('还没讲过')
+      ? t('未讲解')
       : dot.state === 'talking'
         ? t('正在讲 · {day}开讲', { day })
-        : t('{verdict} · {day}讲的 · 讲过{n}次', { verdict: t(dot.state === 'pass' ? '过' : dot.state === 'almost' ? '差一点' : '没过'), day, n: Math.max(1, dot.times) })
+        : t('{verdict} · {day}讲的 · 讲过 {n} 次', { verdict: t(dot.state === 'pass' ? '过' : dot.state === 'almost' ? '差一点' : '没过'), day, n: Math.max(1, dot.times) })
   return <i className={'fdot fs-' + dot.state} data-testid="map-feynman-dot" data-state={dot.state} data-tip={tip} aria-label={tip} />
 }
 

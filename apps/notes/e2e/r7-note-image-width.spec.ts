@@ -24,7 +24,7 @@ test('中间打开读 PDF 笔记：「我框的|245」说明只露前半，图 2
     await expect(tabOn(page)).toHaveText(/第3讲 笔记/)
     const fig = pane(page).locator('.cm-image').first()
     await expect(fig.locator('img')).toBeVisible()
-    await expect(fig.locator('.cm-image-cap')).toHaveText('我框的')
+    await expect(fig.locator('.cm-image-cap')).toHaveText('框选截图')
     const w = await fig.locator('img').evaluate((e) => Math.round(e.getBoundingClientRect().width))
     expect(w).toBe(245)
     // 改说明：只改前半，宽度那一截留着

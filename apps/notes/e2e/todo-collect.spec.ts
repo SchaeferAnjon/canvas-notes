@@ -51,17 +51,17 @@ test('待办首页：提示块里的、行尾带块编号 / 注释的都在，�
     expect(await titles(today)).toEqual(expect.arrayContaining(['🚗 驾照刷题', 'Q1 读完 11 个原子', '做了一半的实验', '导图主题']))
     expect((await titles(home(page))).some((t) => /📅|\^dida|<!--/.test(t))).toBe(false)
     expect((await titles(home(page))).filter((t) => t === '🚗 驾照刷题')).toHaveLength(1)
-    await expect(row(today, '🚗 驾照刷题').locator('.td-dup')).toHaveText('3处')
+    await expect(row(today, '🚗 驾照刷题').locator('.td-dup')).toHaveText('3 处')
     await expect(row(today, '做了一半的实验').getByRole('checkbox')).toHaveClass(/half/)
     await expect(row(today, '做了一半的实验').getByRole('checkbox')).toHaveAttribute('aria-checked', 'mixed')
     // 今天 4 条（含过期 1 条）：抄了三遍的只算一条
-    await expect(home(page).getByTestId('tdh-meta')).toContainText('今天4条（含过期1条）')
+    await expect(home(page).getByTestId('tdh-meta')).toContainText('今天 4 条（含过期 1 条）')
   } finally {
     await run.close()
   }
 })
 
-test('勾掉抄了三遍的驾照刷题：三篇各只改那一行（✅ 在 ^块编号前面），撤回三篇回到原来的字节；提示块里的勾掉「> 」留着', async () => {
+test('勾掉抄了三遍的驾照刷题：三篇各只改那一行（✅ 在 ^块编号前面），撤销三篇回到原来的字节；提示块里的勾掉「> 」留着', async () => {
   const run = await launch(VAULT)
   const { page } = run
   try {
@@ -70,8 +70,8 @@ test('勾掉抄了三遍的驾照刷题：三篇各只改那一行（✅ 在 ^�
     await row(home(page), '🚗 驾照刷题').getByRole('checkbox').click()
     const done = `- [x] 🚗 驾照刷题 📅 ${Y5} ✅ ${T0} ^dida-6a98574d`
     await expect.poll(() => [D1, D2, D3].map((p) => read(run, p))).toEqual(before.map((b) => b.replace(COPY, done)))
-    await expect(toast(page).locator('span').first()).toHaveText('勾掉了「🚗 驾照刷题」，3处一起勾上了')
-    await toast(page).getByRole('button', { name: '撤回' }).click()
+    await expect(toast(page).locator('span').first()).toHaveText('已完成「🚗 驾照刷题」，3 处同步勾选')
+    await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => [D1, D2, D3].map((p) => read(run, p))).toEqual(before)
 
     const hw = read(run, HW)

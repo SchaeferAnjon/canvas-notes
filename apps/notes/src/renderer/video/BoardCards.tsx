@@ -90,7 +90,7 @@ export function MomentCard({ text, notePath, small }: { text: string; notePath: 
       </div>
       <div className="tx">
         {orig && <div>{orig}</div>}
-        {tr && <div className="t">{doubt ? `问过AI：${tr}` : tr}</div>}
+        {tr && <div className="t">{doubt ? `问过 AI：${tr}` : tr}</div>}
       </div>
     </div>
   )

@@ -1,5 +1,5 @@
 import { Codicon } from '@cn/design'
-import { type CiteRun, codeCite, detailsHead, findAutoCites, inlineMath, linkedSeen, mathBlockAt, wikiLabel } from '@cn/format'
+import { bareUrls, type CiteRun, codeCite, detailsHead, findAutoCites, inlineMath, linkedSeen, mathBlockAt, wikiLabel } from '@cn/format'
 import type { ReactNode } from 'react'
 import { parseCallout } from './callout'
 import { autoLinkProps, type CiteScope, useCiteRun } from './cite-names'
@@ -358,21 +358,36 @@ export function inline(s: string, keyBase: string | number = '', math = true): R
   const spans = math ? inlineMath(s) : []
   let text = ''
   const plain = (x: string) => (math ? x.replace(/\\\$/g, '$') : x)
-  const flush = () => {
-    if (!text) return
-    // AI 回答里没写成链接的路径、笔记名（task-3e53q）：认出来的那几截画成链接
-    const hits = auto ? findAutoCites(text, auto.run) : []
+  /** 一截普通字：AI 回答里没写成链接的路径、笔记名（task-3e53q）认出来的那几截画成链接 */
+  const named = (seg: string) => {
+    const hits = auto ? findAutoCites(seg, auto.run) : []
     let at = 0
     for (const h of hits) {
-      if (h.from > at) out.push(plain(text.slice(at, h.from)))
+      if (h.from > at) out.push(plain(seg.slice(at, h.from)))
       out.push(
         <a key={`${keyBase}-a${out.length}`} {...autoLinkProps(h.href, h.why, auto!.conv, h.name)}>
-          {plain(text.slice(h.from, h.to))}
+          {plain(seg.slice(h.from, h.to))}
         </a>,
       )
       at = h.to
     }
-    if (at < text.length) out.push(plain(text.slice(at)))
+    if (at < seg.length) out.push(plain(seg.slice(at)))
+  }
+  const flush = () => {
+    if (!text) return
+    // AI 回答里没写成链接的网址（https://…）：和 [字](网址) 一样画成能点的链接（点了出预览、⌘点右栏网页开，cite.tsx；task-xickf）。
+    // 先切出网址，网址以外的字再认笔记名（网址里的字不当笔记名）
+    let at = 0
+    for (const u of auto ? bareUrls(text) : []) {
+      if (u.from > at) named(text.slice(at, u.from))
+      out.push(
+        <a key={`${keyBase}-u${out.length}`} className="cite" data-href={u.url}>
+          {u.url}
+        </a>,
+      )
+      at = u.to
+    }
+    if (at < text.length) named(text.slice(at))
     text = ''
   }
   let k = 0

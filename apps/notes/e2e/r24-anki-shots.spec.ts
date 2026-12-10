@@ -82,7 +82,7 @@ test('出卡的几个样子', async () => {
     await shot(run, 'b3-edit')
     await page.keyboard.press('Enter')
     await dlg(page).getByRole('button', { name: /^送进Anki · / }).click()
-    await expect(page.getByTestId('toast')).toContainText('已送进Anki')
+    await expect(page.getByTestId('toast')).toContainText('已送进 Anki')
     await shot(run, 'b4-sent')
     // 「在哪」图：笔记栏右上「出卡」、说明一句、送过的「已送」、提示条，各画一个编号框
     await mark(page, ['[data-testid="cards-open"]', '.reading-notes .cards-hint', '.reading-notes .qonly .st', '[data-testid="toast"]'])
@@ -118,7 +118,7 @@ test('出卡的几个样子', async () => {
     // 设置 › 读PDF
     await page.keyboard.press('Meta+,')
     const set = page.getByRole('dialog', { name: '设置' })
-    await set.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '读PDF', exact: true }).click()
+    await set.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '读 PDF', exact: true }).click()
     await set.locator('[data-row="ankiAll"]').scrollIntoViewIfNeeded()
     await shot(run, 'b9-settings')
     await page.keyboard.press('Escape')
@@ -131,7 +131,7 @@ test('出卡的几个样子', async () => {
     await expect(dlg(page).locator('.dh .sub')).toHaveText(/^改好了/, { timeout: 20_000 })
     await dlg(page).getByRole('button', { name: /^送进Anki · / }).click()
     await expect(dlg(page).locator('.warnrow')).toBeVisible()
-    await dlg(page).locator('.warnrow').getByRole('button', { name: '怎么装' }).click()
+    await dlg(page).locator('.warnrow').getByRole('button', { name: '安装方法' }).click()
     await shot(run, 'b10-off')
   } finally {
     await run.close()
@@ -174,7 +174,7 @@ test('牌组跟着目录来的样子', async () => {
     // 设置 › 读PDF「送进哪个牌组」和它上下几行
     await page.keyboard.press('Meta+,')
     const set = page.getByRole('dialog', { name: '设置' })
-    await set.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '读PDF', exact: true }).click()
+    await set.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '读 PDF', exact: true }).click()
     await set.locator('[data-row="ankiDeck"]').scrollIntoViewIfNeeded()
     await mark(page, ['[data-row="ankiDeck"]'])
     await shot(run, 'deck-settings')

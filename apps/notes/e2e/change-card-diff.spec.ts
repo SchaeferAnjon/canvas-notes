@@ -49,13 +49,13 @@ test('改动卡：每个文件默认收起只露文件行和一句改了什么�
     await send(page, '新建一篇「组会准备」放到「」写上「先讲三个方向。」')
     let msg = await answered(page)
     let card = msg.getByTestId('ai-change')
-    await expect(card.locator('.hd')).toContainText('改了1个文件')
+    await expect(card.locator('.hd')).toContainText('已修改 1 个文件')
     await expect(card.locator('.hd .tot')).toHaveText('+3')
     // 名字跟着开合换（展开改动 / 收起改动），按文件认这一颗
     const row = card.getByRole('button', { name: /^(展开|收起)改动：组会准备\.md$/ })
     await expect(row).toHaveAccessibleName('展开改动：组会准备.md')
     await expect(row).toHaveAttribute('aria-expanded', 'false')
-    await expect(card.locator('.k')).toHaveText(['新'])
+    await expect(card.locator('.k')).toHaveText(['新建'])
     await expect(card.locator('.fs')).toHaveCount(0)
     let diff = card.getByTestId('ai-change-diff')
     await expect(diff).toHaveCount(0)
@@ -94,7 +94,7 @@ test('改动卡：每个文件默认收起只露文件行和一句改了什么�
     msg = await answered(page)
     card = msg.getByTestId('ai-change')
     await expect(card.locator('.hd .tot')).toHaveText('+2−1')
-    await expect(card.locator('.fs')).toHaveText(['改了「随手记」那段'])
+    await expect(card.locator('.fs')).toHaveText(['修改「随手记」一节'])
     diff = card.getByTestId('ai-change-diff')
     await expect(diff).toHaveCount(0)
     if (SHOTS) {
@@ -104,11 +104,11 @@ test('改动卡：每个文件默认收起只露文件行和一句改了什么�
     }
     // 点文件行下面那句也展开；展开后那句在顶上一条左边，同一句
     await card.locator('.fs').click()
-    await expect(diff.locator('.fx-bar')).toContainText('改了「随手记」那段')
+    await expect(diff.locator('.fx-bar')).toContainText('修改「随手记」一节')
     await expect(diff.locator('.cm-changedLine', { hasText: '第20行：AI 改过的字。' })).toHaveCount(1)
     await expect(diff.locator('.cm-deletedChunk', { hasText: '第20行：没改的字。' })).toHaveCount(1)
     await expect(diff.locator('.cm-changedLine', { hasText: '最后加的一行。' })).toHaveCount(1)
-    await expect(diff.locator('.cm-collapsedLines').first()).toContainText('展开没改的')
+    await expect(diff.locator('.cm-collapsedLines').first()).toContainText(/展开 \d+ 行未修改内容/)
     await expect(diff.locator('.cm-content')).not.toContainText('第5行：没改的字。')
     // 限高：卡片里的改动框不超过 280
     expect((await diff.locator('.fx-scroll').boundingBox())!.height).toBeLessThanOrEqual(281)
@@ -124,11 +124,11 @@ test('改动卡：每个文件默认收起只露文件行和一句改了什么�
     await send(page, '把「冰岛.md」改名为「冰岛自驾」')
     msg = await answered(page)
     card = msg.getByTestId('ai-change')
-    await expect(card.locator('.hd')).toContainText('改了2个文件')
+    await expect(card.locator('.hd')).toContainText('已修改 2 个文件')
     await expect(card.getByTestId('ai-change-diff')).toHaveCount(0)
     await expect(card.locator('.fr button[aria-expanded="false"]')).toHaveCount(2)
     // 改名那篇写改名后标题怎么跟着改（同梦游那条的说法），跟着换了双链的那篇写哪段的 [[旧名]] 换成了什么
-    await expect(card.locator('.fs')).toHaveText(['标题加「自驾」', '「旅行」那段的 [[冰岛]] 换成 [[冰岛自驾]]'])
+    await expect(card.locator('.fs')).toHaveText(['标题添加「自驾」', '「旅行」一节的 [[冰岛]] 改为 [[冰岛自驾]]'])
     if (SHOTS) await chat(page).screenshot({ path: join(SHOTS, '两个文件-收起.png') })
     const trip = card.getByRole('button', { name: '展开改动：旅行.md' })
     await trip.click()

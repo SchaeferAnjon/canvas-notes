@@ -150,6 +150,8 @@ export interface DocBoardViewProps {
   onDraft?(flush: (() => void) | null): void
   /** 底栏提示（全软件那条）：关标签、退出时存回去的冲突说在这里 */
   onNotice(text: string): void
+  /** 这篇存盘撞上外部改动、出了冲突副本时叫（NoteDoc.onSameSpot）：白板底部也说这一句，点「打开」开冲突副本；卸下时登记 null */
+  onSameSpot?(f: ((said: string, copy: string) => void) | null): void
   /** 子白板：建一块新白板，在新标签打开改名，返回它的名字 */
   onCreateSubBoard?(): Promise<string | null>
 }
@@ -158,8 +160,8 @@ export interface DocBoardViewProps {
 type PalKind = 'card' | 'todo' | 'column' | 'base' | 'board' | 'map'
 // 不翻：键，画的地方翻（label 是工具板上的字，带「工具板」；tip 是悬停提示）
 const PAL: { kind: PalKind; label: string; tip: string; icon: CodiconName }[] = [
-  { kind: 'card', label: '卡片', tip: '新卡片：点一下放进正中那一列，或按住拖到白板上、拖进一列；卡里打 / 插入块', icon: 'note' }, // 不翻
-  { kind: 'todo', label: '待办', tip: '待办：点一下，或按住拖到白板上、拖进一列', icon: 'checklist' }, // 不翻
+  { kind: 'card', label: '卡片', tip: '新卡片：点击添加到中间列，或拖到白板上或列中；在卡片中输入 / 插入块', icon: 'note' }, // 不翻
+  { kind: 'todo', label: '待办', tip: '待办：点击添加，或拖到白板上或列中', icon: 'checklist' }, // 不翻
   { kind: 'column', label: '列', tip: '新的列：文档里新起一节；按住拖到两列之间', icon: 'split-horizontal' }, // 不翻
   { kind: 'base', label: '数据库', tip: '数据库：放一张小表卡，「展开」就地改；每一条是一篇笔记', icon: 'database' }, // 不翻
   { kind: 'board', label: '子白板', tip: '子白板：新建一块白板，这里放一张指向它的卡片', icon: 'layout' }, // 不翻
@@ -188,6 +190,8 @@ interface Toast {
   text: string
   path?: string
   undo?: () => void
+  /** 出了冲突副本：图标换成警告，带「打开」开那份副本 */
+  conflict?: string
 }
 
 /** 量到的每张卡、每列在白板上的位置（白板坐标） */
@@ -415,20 +419,20 @@ export function DocBoardView(props: DocBoardViewProps) {
       // 笔迹：按编号三方合并着撤（外面同时改了别的笔照留；同一笔外面后改过的，留外面的）
       const nowInk = inkRef.current.latest()
       const back = nowInk === was ? want : mergeInk(was, want, nowInk, 'local').text
-      inkRef.current.restore(back, redo ? '重做' : '撤回') // 不翻：提交说明
+      inkRef.current.restore(back, redo ? '重做' : '撤销') // 不翻：提交说明
       to.current.push(redo ? { before: nowInk, after: back, ink: true } : { before: back, after: nowInk, ink: true })
-      return redo ? tNow('重做了这一步') : tNow('撤回了这一步')
+      return redo ? tNow('已重做此步') : tNow('已撤销此步')
     }
     const now = cur.current
     const m = now === was ? { text: want, conflict: false } : merge3(was, want, now)
     if (m.conflict) {
       done.current = []
       undone.current = []
-      return tNow('文件在外面改过，这一步撤不回了')
+      return tNow('文件已在外部被修改，无法撤销此步')
     }
     apply(m.text)
     to.current.push(redo ? { before: now, after: m.text } : { before: m.text, after: now })
-    return redo ? tNow('重做了这一步') : tNow('撤回了这一步')
+    return redo ? tNow('已重做此步') : tNow('已撤销此步')
   }
   const stepRef = useRef(step)
   stepRef.current = step
@@ -451,7 +455,7 @@ export function DocBoardView(props: DocBoardViewProps) {
   }, [props.active, props.readOnly])
   useEffect(() => {
     if (!toast) return
-    const t = setTimeout(() => setToast(null), toast.undo ? 8000 : 5000)
+    const t = setTimeout(() => setToast(null), toast.undo || toast.conflict ? 8000 : 5000)
     return () => clearTimeout(t)
   }, [toast])
 
@@ -462,7 +466,7 @@ export function DocBoardView(props: DocBoardViewProps) {
    */
   const saveCard = (f: { unit: DocUnit; base: string }, body: string, closing = false) => {
     const mine = f.base.slice(0, f.unit.from) + body + f.base.slice(f.unit.to)
-    if (cur.current === f.base) return void write(mine, tNow('改好了：文档里就是这一段'))
+    if (cur.current === f.base) return void write(mine, tNow('已修改：文档中已同步此段'))
     // 外面改的是别处（或者只挪了这张卡的位置行），这一段的字没动：就在现在的全文里换掉这一段，外面改的都留着
     const now = splitDoc(cur.current)
     const again = findUnitAgain(f.unit, f.base, cur.current, now)
@@ -475,7 +479,7 @@ export function DocBoardView(props: DocBoardViewProps) {
     const others = r.text !== mine
     // 外面把正在改的这一段删了：这段连同打的字放回去，外面那版存成冲突副本（和以前的自由白板一个说法）
     const said = (copy: { path: string } | { error: string } | null) =>
-      !gone ? saySameSpot(props.notePath, others, copy) : copy ? sayCardBack(copy) : tNow('外面删了你正在改的卡：已放回')
+      !gone ? saySameSpot(props.notePath, others, copy) : copy ? sayCardBack(copy) : tNow('正在编辑的卡在外部被删除：已恢复')
     write(r.text, said(null))
     const tell = (t: string) => (closing ? props.onNotice(t) : setToast({ text: t }))
     void window.cn.saveConflictCopy(props.notePath, theirs).then(
@@ -487,6 +491,13 @@ export function DocBoardView(props: DocBoardViewProps) {
   const fullBody = useRef<string | null>(null)
   const saveCardRef = useRef(saveCard)
   saveCardRef.current = saveCard
+  // 改卡存回以后，这篇的存盘（先比后写）才发现外面同时改了同一段、出了冲突副本：底部那条换成底栏同一句，带「打开」到冲突副本
+  const onSameSpot = props.onSameSpot
+  useEffect(() => {
+    if (!onSameSpot) return
+    onSameSpot((said, copy) => setToast({ text: said, conflict: copy }))
+    return () => onSameSpot(null)
+  }, [onSameSpot])
   const onDraftRef = useRef(props.onDraft)
   onDraftRef.current = props.onDraft
   useEffect(() => {
@@ -504,7 +515,7 @@ export function DocBoardView(props: DocBoardViewProps) {
     const l = lines[line]
     if (l === undefined) return
     lines[line] = toggleTask(l)
-    write(cur.current.slice(0, u.from) + lines.join('\n') + cur.current.slice(u.to), /\[[xX]\]/.test(lines[line]!) ? tNow('勾上了：文件里只改了这一行的一个字') : tNow('取消勾选：文件里只改了这一行的一个字'))
+    write(cur.current.slice(0, u.from) + lines.join('\n') + cur.current.slice(u.to), /\[[xX]\]/.test(lines[line]!) ? tNow('已勾选：文件中仅修改此行的一个字符') : tNow('已取消勾选：文件中仅修改此行的一个字符'))
   }
 
   // ----- 新东西写进文件：放进列就插进那一节，放在空白处就加在文末带一行位置 -----
@@ -536,10 +547,10 @@ export function DocBoardView(props: DocBoardViewProps) {
         : 'x' in where
           ? appendPlaced(cur.current, body, Math.max(0, where.x), Math.max(0, where.y))
           : null
-    if (next === null) throw new Error(tNow('那一列不在了，导图没放上去'))
+    if (next === null) throw new Error(tNow('该列已不存在，导图未添加'))
     setFlash(body)
     apply(next)
-    return settlePlaced(props.notePath, r, col ? tNow('导图放进了「{col}」：是这块白板的子白板，文件在它旁边', { col: col.title ?? tNow('开头') }) : tNow('导图放在这里：是这块白板的子白板，文件在它旁边'))
+    return settlePlaced(props.notePath, r, col ? tNow('已将导图添加到「{col}」：为此白板的子白板，文件位于其旁', { col: col.title ?? tNow('开头') }) : tNow('导图放在这里：是这块白板的子白板，文件在它旁边'))
   }
   const hangMapRef = useRef(hangMap)
   hangMapRef.current = hangMap
@@ -596,13 +607,13 @@ export function DocBoardView(props: DocBoardViewProps) {
       const before = 'col' in where ? (board.columns[where.col] ?? null) : null
       const name = '新的列' // 不翻：写进文件的默认节名，下面还拿它认出新加的那一列
       pendingRename.current = { name }
-      write(addSection(cur.current, name, before?.head ? before : null, board.level), tNow('加了一列：文档里新起了一节「## 新的列」'))
+      write(addSection(cur.current, name, before?.head ? before : null, board.level), tNow('已添加一列：文档中新增一节「## 新的列」'))
       return
     }
     if (kind === 'board') {
       const name = await props.onCreateSubBoard?.()
       if (!name) return
-      put(where, `[[${name}]]`, { col: tNow('子白板放进了「%s」：文档里多了一个链接'), free: tNow('子白板放在这里：文档末尾多了一个链接') })
+      put(where, `[[${name}]]`, { col: tNow('已将子白板添加到「%s」：文档中新增一个链接'), free: tNow('已放置子白板：文档末尾新增一个链接') })
       return
     }
     // 拍导图：拍好、做成导图白板后，它是这块白板的子白板，落点放一张子白板卡（task-wuv05）
@@ -631,8 +642,8 @@ export function DocBoardView(props: DocBoardViewProps) {
         where,
         md,
         b === 'new'
-          ? { col: tNow('放了一张「新数据库」数据库卡：文档「%s」这一节多了一个数据库块'), free: tNow('放了一张「新数据库」数据库卡：文档末尾多了一个数据库块，带一行位置') }
-          : { col: tNow('放了一张「{name}」数据库卡：文档「%s」这一节多了一个数据库块', { name: b.name }), free: tNow('放了一张「{name}」数据库卡：文档末尾多了一个数据库块，带一行位置', { name: b.name }) },
+          ? { col: tNow('已放置「新数据库」数据库卡：文档「%s」一节中新增一个数据库块'), free: tNow('已放置「新数据库」数据库卡：文档末尾新增一个数据库块，带一行位置信息') }
+          : { col: tNow('已放置「{name}」数据库卡：文档「%s」一节中新增一个数据库块', { name: b.name }), free: tNow('已放置「{name}」数据库卡：文档末尾新增一个数据库块，带一行位置信息', { name: b.name }) },
       )
       if (b === 'new') app().refresh()
     } catch (e) {
@@ -660,12 +671,12 @@ export function DocBoardView(props: DocBoardViewProps) {
     const body = note.text.replace(/^---\n[\s\S]*?\n---\n?/, '').trim()
     if ((/^---\n[\s\S]*?\nsource:/.test(note.text) && /^# /m.test(body)) || body.length > 800) {
       const moved = (await window.cnMenu.moveNote(path, `${CLIPS}/${titleOf(props.notePath)}`)).to
-      put(where, `![[${titleOf(moved)}]]`, { col: tNow('收件箱里那篇放进了「%s」：那篇挪进了「{path}/」，这里是指向它的卡片', { path: `${CLIPS}/${titleOf(props.notePath)}` }), free: tNow('收件箱里那篇放在这里：挪进了「{path}/」，这里是指向它的卡片', { path: `${CLIPS}/${titleOf(props.notePath)}` }) }, { undo: () => void window.cnMenu.moveNote(moved, INBOX).then(() => app().refresh()) })
+      put(where, `![[${titleOf(moved)}]]`, { col: tNow('已将收件箱中的笔记添加到「%s」：笔记已移到「{path}/」，此处为指向它的卡片', { path: `${CLIPS}/${titleOf(props.notePath)}` }), free: tNow('已放置收件箱中的笔记：已移到「{path}/」，此处为指向它的卡片', { path: `${CLIPS}/${titleOf(props.notePath)}` }) }, { undo: () => void window.cnMenu.moveNote(moved, INBOX).then(() => app().refresh()) })
     } else {
       // 开头那行「# 名字」是那篇的名字，放进文档就不要了（不然文档里多一个一级标题，按节摆就乱了）；图的相对链接按这篇改
       const piece = relinkMovedNote(body.replace(/^#\s+[^\n]*\n+/, ''), path, props.notePath)
       const image = /^!\[[^\]]*\]\([^)]*\)\s*$/.test(piece.trim())
-      const ok = put(where, piece, { col: image ? tNow('收件箱里那条放进了「%s」：图还在原来的附件里，这里是它') : tNow('收件箱里那条放进了「%s」：收件箱里那篇移到了废纸篓'), free: tNow('收件箱里那条放在这里：文档末尾多了这一段，带一行位置') }, { undo: () => void window.cn.createNote(INBOX, titleOf(path), note.text).then(() => app().refresh()) })
+      const ok = put(where, piece, { col: image ? tNow('已将收件箱中的条目添加到「%s」：图片仍位于原附件中，此处为该图片') : tNow('已将收件箱中的条目添加到「%s」：收件箱中的原笔记已移到废纸篓'), free: tNow('已放置收件箱中的条目：文档末尾新增此段，带一行位置信息') }, { undo: () => void window.cn.createNote(INBOX, titleOf(path), note.text).then(() => app().refresh()) })
       if (ok) await window.cn.trashNote(path)
     }
     app().refresh()
@@ -940,7 +951,7 @@ export function DocBoardView(props: DocBoardViewProps) {
         const from = byKey.get(d.from)
         if (!to || !from || to === from) return
         const r = linkUnits(cur.current, from, to)
-        write(r.text, tNow('连好了一条线：文件开头的 links 里多了一条'))
+        write(r.text, tNow('已连线：文件开头的 links 中新增一条'))
         return
       }
       if (!d.moved) {
@@ -968,10 +979,10 @@ export function DocBoardView(props: DocBoardViewProps) {
         if (!col?.head) return
         const right = rowColumnAt(e.clientX, e.clientY)
         try {
-          if (right !== null && right !== d.ci) write(moveColumn(cur.current, col, board.columns[right]!), tNow('「{name}」这一节挪到了「{before}」前面：文档里整节跟着挪', { name: col.title, before: board.columns[right]!.title }))
+          if (right !== null && right !== d.ci) write(moveColumn(cur.current, col, board.columns[right]!), tNow('已将「{name}」一节移到「{before}」前：文档中整节一同移动', { name: col.title, before: board.columns[right]!.title }))
           else if (onCanvas(e.clientX, e.clientY)) {
             const p = planeXY(e.clientX - d.grab.x, e.clientY - d.grab.y)
-            write(placeColumn(cur.current, col, Math.max(0, p.x), Math.max(0, p.y)), tNow('「{name}」摆在了这里：标题前面多了一行位置，正文没动', { name: col.title }))
+            write(placeColumn(cur.current, col, Math.max(0, p.x), Math.max(0, p.y)), tNow('已放置「{name}」：标题前新增一行位置信息，正文未改动', { name: col.title }))
           }
         } catch (err) {
           setToast({ text: String((err as Error).message) })
@@ -1063,9 +1074,9 @@ export function DocBoardView(props: DocBoardViewProps) {
       // 不翻：提交说明（写进 Git）
       const msg = order.length > 1 ? `挪了${order.length}段：《${titleOf(props.notePath)}》→《${titleOf(target)}》` : `挪了一段：《${titleOf(props.notePath)}》→《${titleOf(target)}》`
       const hash = await window.cn.boardCommit([props.notePath, target], msg)
-      app().noticeUndo(tNow('挪了一段：《{from}》→《{to}》，两篇一起提交了', { from: titleOf(props.notePath), to: titleOf(target) }), () => {
+      app().noticeUndo(tNow('已移动一段：《{from}》→《{to}》，两篇一同提交', { from: titleOf(props.notePath), to: titleOf(target) }), () => {
         if (!hash) return
-        void NoteDoc.saveAll().then(() => window.cn.boardRevert(hash).then(() => app().notice(tNow('撤回了：那一段回到了白板上'))))
+        void NoteDoc.saveAll().then(() => window.cn.boardRevert(hash).then(() => app().notice(tNow('已撤销：该段已移回白板'))))
       })
     } catch (e) {
       app().notice(String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
@@ -1130,7 +1141,7 @@ export function DocBoardView(props: DocBoardViewProps) {
       // 字删光了就是删掉这一段；外面也改了这一段时不删（留着外面那版）
       const now = splitDoc(cur.current)
       const again = findUnitAgain(e.unit, e.base, cur.current, now)
-      if ('same' in again && again.same) write(removeUnit(cur.current, again.unit), tNow('字删光了，这张卡也删了：文档里这一段没了'))
+      if ('same' in again && again.same) write(removeUnit(cur.current, again.unit), tNow('内容已清空，卡片已删除：文档中对应段落已移除'))
       return
     }
     if (v !== e.unit.text) saveCard({ unit: e.unit, base: e.base }, v, closing)
@@ -1144,8 +1155,8 @@ export function DocBoardView(props: DocBoardViewProps) {
       e.where,
       v,
       todo
-        ? { col: tNow('待办放进了「%s」：文档这一节多了这一段'), free: tNow('待办放在这里：文档末尾多了这一段和一行位置') }
-        : { col: tNow('新卡片放进了「%s」：文档这一节多了这一段'), free: tNow('新卡片放在这里：文档末尾多了这一段和一行位置') },
+        ? { col: tNow('已将待办添加到「%s」：文档中该节新增此段'), free: tNow('已在此处添加待办：文档末尾新增此段和一行位置') }
+        : { col: tNow('已将新卡片添加到「%s」：文档中该节新增此段'), free: tNow('已在此处添加新卡片：文档末尾新增此段和一行位置') },
     )
   }
 
@@ -1155,7 +1166,7 @@ export function DocBoardView(props: DocBoardViewProps) {
     const now = [...unitKeys(splitDoc(cur.current))]
     const units = [...ks].flatMap((k) => now.filter(([, x]) => x === k).map(([u]) => u))
     const n = units.length
-    if (n) write(removeUnits(cur.current, units), n === 1 ? tNow('删了{n}张卡：文档里这一段一起删了', { n }) : tNow('删了{n}张卡：文档里这{n}段一起删了', { n }))
+    if (n) write(removeUnits(cur.current, units), n === 1 ? tNow('已删除 {n} 张卡片：文档中对应段落一并删除', { n }) : tNow('已删除 {n} 张卡片：文档中对应的 {n} 段一并删除', { n }))
     setSelected(new Set())
   }
   const onKey = (e: React.KeyboardEvent) => {
@@ -1185,7 +1196,7 @@ export function DocBoardView(props: DocBoardViewProps) {
     if ((e.key === 'Backspace' || e.key === 'Delete') && !props.readOnly) {
       if (selWire) {
         const [from, to] = selWire.split('>')
-        write(unlink(cur.current, from!, to!), tNow('删了这条线'))
+        write(unlink(cur.current, from!, to!), tNow('已删除连线'))
         setSelWire(null)
       } else if (selected.size) removeKeys(selected)
       else return
@@ -1564,7 +1575,7 @@ export function DocBoardView(props: DocBoardViewProps) {
       } else t = appendPlaced(t, md, at.x + i * 24, at.y + i * 24)
     })
     setFlash(mds[mds.length - 1]!.trim())
-    write(t, slot ? tNow('放了{n}张图：存进了这篇的附件，文档那一节多了一段', { n: mds.length }) : tNow('放了{n}张图：存进了这篇的附件，文档末尾多了一段，带一行位置', { n: mds.length }))
+    write(t, slot ? tNow('已添加 {n} 张图片：已保存到本篇附件，文档中该节新增一段', { n: mds.length }) : tNow('已添加 {n} 张图片：已保存到本篇附件，文档末尾新增一段，带一行位置', { n: mds.length }))
   }
   const imageDrop = useBoardImageDrop({
     notePath: props.notePath,
@@ -1575,7 +1586,7 @@ export function DocBoardView(props: DocBoardViewProps) {
       return 'x' in w ? w : { x: 40, y: 80 }
     },
     onNotice: (t) => setToast({ text: t }),
-    pasteText: (t) => put(centerWhere(), t, { col: tNow('贴进了「%s」：文档这一节多了这一段'), free: tNow('贴在了这里：文档末尾多了这一段，带一行位置') }),
+    pasteText: (t) => put(centerWhere(), t, { col: tNow('已粘贴到「%s」：文档中该节新增此段'), free: tNow('已粘贴到此处：文档末尾新增此段，带一行位置') }),
     addCards: addImageCards,
   })
 
@@ -1657,11 +1668,11 @@ export function DocBoardView(props: DocBoardViewProps) {
       t,
       slot
         ? single !== null
-          ? tNow('《{name}》放进了「{col}」：文档里多了一行嵌入', { name: single, col })
-          : tNow('{n}篇放进了「{col}」：文档里多了{n}行嵌入', { n, col })
+          ? tNow('已将《{name}》添加到「{col}」：文档中新增一行嵌入', { name: single, col })
+          : tNow('已将 {n} 篇添加到「{col}」：文档中新增 {n} 行嵌入', { n, col })
         : single !== null
-          ? tNow('《{name}》放在这里：文档末尾多了嵌入，带位置', { name: single })
-          : tNow('{n}篇放在这里：文档末尾多了嵌入，带位置', { n }),
+          ? tNow('已在此处添加《{name}》：文档末尾新增嵌入，带位置', { name: single })
+          : tNow('已在此处添加 {n} 篇：文档末尾新增嵌入，带位置', { n }),
     )
     return true
   }
@@ -1675,7 +1686,7 @@ export function DocBoardView(props: DocBoardViewProps) {
     const dir = props.notePath.includes('/') ? props.notePath.slice(0, props.notePath.lastIndexOf('/')) : ''
     const doc = /^#\s/.test(body.trimStart()) ? body.trim() + '\n' : `# ${name}\n\n${body.trim()}\n`
     const path = await window.cn.createNote(dir, name, doc)
-    write(cur.current.slice(0, u.from) + `[[${titleOf(path)}]]` + cur.current.slice(u.to), tNow('转成了文档「{name}」：这里换成指向它的链接', { name: titleOf(path) }))
+    write(cur.current.slice(0, u.from) + `[[${titleOf(path)}]]` + cur.current.slice(u.to), tNow('已转换为文档「{name}」：此处替换为指向它的链接', { name: titleOf(path) }))
     app().refresh()
   }
   const cardMenu = (u: DocUnit, key: string, one?: { unit: DocUnit; key: string }): MenuEntry[] => {
@@ -1687,18 +1698,18 @@ export function DocBoardView(props: DocBoardViewProps) {
     return [
       target ? { label: tNow('打开'), run: () => app().openFile(target) } : !videoUrlOfCard(u.text) && { label: tNow('编辑'), run: () => (inlineKinds.has(ed.unit.kind) && !ed.unit.parts ? setEdit({ kind: 'unit', key: ed.key, unit: ed.unit, base: cur.current }) : setFull({ unit: ed.unit, base: cur.current, edit: true })) },
       // 合成的一张（task-5ryf9）：拆开就是去掉前面那一行注释
-      u.parts && { label: tNow('拆开'), run: () => write(splitMerged(cur.current, u), tNow('拆开了：去掉了前面那一行注释，{n}段各是各的卡', { n: u.parts!.length })) },
-      { label: tNow('复制一份'), run: () => (setFlash(u.text.trim()), write(duplicateUnit(cur.current, u), tNow('复制了一份：文档里紧跟着多了这一段'))) },
+      u.parts && { label: tNow('拆开'), run: () => write(splitMerged(cur.current, u), tNow('已拆分：已移除前面的注释行，{n} 段各为一张卡片', { n: u.parts!.length })) },
+      { label: tNow('复制'), run: () => (setFlash(u.text.trim()), write(duplicateUnit(cur.current, u), tNow('已创建副本：文档中紧随其后新增此段'))) },
       inCol && colOf?.head
         ? {
             label: tNow('从列里拿出来'),
             run: () => {
               const r = rects[key]
               const c = rects['col:' + board.columns.indexOf(colOf)]
-              write(placeUnit(cur.current, u, Math.round((c ? c.x + c.w : (r?.x ?? 0) + (r?.w ?? 0)) + 24), Math.round(r?.y ?? 0)), tNow('拿出来了：放在列的右边，文档里这段前面多了一行位置'))
+              write(placeUnit(cur.current, u, Math.round((c ? c.x + c.w : (r?.x ?? 0) + (r?.w ?? 0)) + 24), Math.round(r?.y ?? 0)), tNow('已移出列：放在列的右侧，文档中此段前新增一行位置'))
             },
           }
-        : u.place && { label: tNow('放回那一节'), run: () => write(unplaceUnit(cur.current, u), tNow('放回了那一节：位置行去掉了，正文没动')) },
+        : u.place && { label: tNow('移回原节'), run: () => write(unplaceUnit(cur.current, u), tNow('已移回原节：已移除位置行，正文未更改')) },
       '-',
       u.text.trim() && { label: tNow('问 AI 这张'), ai: 'chat', run: () => app().askAi(u.text) },
       '-',
@@ -1717,7 +1728,7 @@ export function DocBoardView(props: DocBoardViewProps) {
         const shown = placed.find((p) => keys.get(p) === k)
         if (u?.place) t = placeUnit(t, u, edgeKey === 'x' ? v : shown ? xOf(shown) : u.place.x, edgeKey === 'y' ? v : u.place.y)
       }
-      write(t, edgeKey === 'x' ? tNow('左对齐了：只改了这几行位置') : tNow('顶对齐了：只改了这几行位置'))
+      write(t, edgeKey === 'x' ? tNow('已左对齐：仅更改了这几行位置') : tNow('已顶对齐：仅更改了这几行位置'))
     }
     const tidy = () => {
       const order = [...placed].sort((a, b) => a.place!.y - b.place!.y || xOf(a) - xOf(b))
@@ -1735,7 +1746,7 @@ export function DocBoardView(props: DocBoardViewProps) {
         const u = [...unitKeys(splitDoc(t))].find(([, x]) => x === k)?.[0]
         if (u) t = placeUnit(t, u, p.x, p.y)
       }
-      write(t, tNow('排整齐了：只改了这几行位置'))
+      write(t, tNow('已整齐排列：仅更改了这几行位置'))
     }
     const intoColumn = () => {
       let t = addSection(cur.current, '新的列', null, board.level) // 不翻：写进文件的默认节名
@@ -1748,7 +1759,7 @@ export function DocBoardView(props: DocBoardViewProps) {
         if (u) t = moveUnit(t, u, col, null)
       }
       pendingRename.current = { name: '新的列', filled: true } // 不翻：拿它认出上面新加的那一节
-      write(t, tNow('放进了新的一列：文档末尾新起一节，这{n}段挪了进去', { n: order.length }))
+      write(t, tNow('已添加到新列：文档末尾新建一节，{n} 段已移入', { n: order.length }))
       setSelected(new Set())
     }
     return [
@@ -1756,7 +1767,7 @@ export function DocBoardView(props: DocBoardViewProps) {
       { label: tNow('顶对齐'), enabled: placed.length > 1, run: () => alignTo('y') },
       { label: tNow('排整齐'), enabled: placed.length > 1, run: tidy },
       '-',
-      { label: tNow('放进新列'), run: intoColumn },
+      { label: tNow('添加到新列'), run: intoColumn },
       '-',
       { label: tNow('删除 {n} 张', { n: ks.size }), accel: accelFor('delete'), run: () => removeKeys(ks) },
     ]
@@ -1780,7 +1791,7 @@ export function DocBoardView(props: DocBoardViewProps) {
             enabled: clip.text,
             run: async () => {
               const t = (await window.cnMenu.readClipboardText()).trim()
-              if (t) put(where, t, { col: tNow('贴进了「%s」：文档这一节多了这一段'), free: tNow('贴在了这里：文档末尾多了这一段，带一行位置') })
+              if (t) put(where, t, { col: tNow('已粘贴到「%s」：文档中该节新增此段'), free: tNow('已粘贴到此处：文档末尾新增此段，带一行位置') })
             },
           },
     ]
@@ -1800,7 +1811,7 @@ export function DocBoardView(props: DocBoardViewProps) {
       setSelWire(key)
       setSelected(new Set())
       const [from, to] = key.split('>')
-      items = [{ label: tNow('删除连线'), accel: accelFor('delete'), run: () => (write(unlink(cur.current, from!, to!), tNow('删了这条线')), setSelWire(null)) }]
+      items = [{ label: tNow('删除连线'), accel: accelFor('delete'), run: () => (write(unlink(cur.current, from!, to!), tNow('已删除连线')), setSelWire(null)) }]
     } else if (cardEl?.dataset.id && byKey.get(cardEl.dataset.id)) {
       const key = groupKeyOf(cardEl.dataset.id)
       setSelWire(null)
@@ -1817,11 +1828,11 @@ export function DocBoardView(props: DocBoardViewProps) {
       if (!col?.head || col.ask) return
       const at = { left: e.clientX, top: e.clientY, bottom: e.clientY }
       items = [
-        { label: tNow('改名'), run: () => setRenaming(ci) },
+        { label: tNow('重命名'), run: () => setRenaming(ci) },
         // 列的样式（白板装饰）：记在列名下面那一行
         { label: tNow('样式…'), run: () => decor.styleColumn(ci, at) },
         '-',
-        { label: tNow('删除列（卡片留下）'), run: () => write(removeColumn(cur.current, col), tNow('删了「{name}」这一列：只删了标题那一行，卡并进了上一节', { name: col.title })) },
+        { label: tNow('删除列（卡片留下）'), run: () => write(removeColumn(cur.current, col), tNow('已删除列「{name}」：仅删除标题行，卡片已并入上一节', { name: col.title })) },
       ]
     } else {
       const p = planeXY(e.clientX, e.clientY)
@@ -2057,7 +2068,7 @@ export function DocBoardView(props: DocBoardViewProps) {
               onBlur={(e) => {
                 setRenaming(null)
                 const t = e.currentTarget.value.trim()
-                if (t && t !== c.title) write(renameColumn(cur.current, c, t), tNow('列名改成了「{name}」：文档里这一节的标题跟着改了', { name: t }))
+                if (t && t !== c.title) write(renameColumn(cur.current, c, t), tNow('已将列重命名为「{name}」：文档中该节标题已同步更新', { name: t }))
               }}
               onKeyDown={(e) => {
                 // 输入法还在组字：回车、Esc 交给输入法（CN-115）
@@ -2089,7 +2100,7 @@ export function DocBoardView(props: DocBoardViewProps) {
                 )}
               </span>
               {/* 新写法一问一列（列头就是那一问，没有标题行）：不写「1问」 */}
-              {(!c.ask || c.head) && <span className="meta num">{c.ask ? t('{n}问', { n: asks }) : t('{n}张', { n: count })}</span>}
+              {(!c.ask || c.head) && <span className="meta num">{c.ask ? t('{n} 问', { n: asks }) : t('{n} 张', { n: count })}</span>}
               {folded && <Codicon name="chevron-down" size={14} />}
             </h3>
           ))}
@@ -2101,7 +2112,7 @@ export function DocBoardView(props: DocBoardViewProps) {
                 {(k ? (uiLang() === 'en' ? ', ' : '、') : '') + titleOf(r.path)}
               </button>
             ))}
-            <span>{t('引用了这一节')}</span>
+            <span>{t('已引用此节')}</span>
           </div>
         )}
         {!folded &&
@@ -2126,7 +2137,7 @@ export function DocBoardView(props: DocBoardViewProps) {
         {!folded && !showAll && !c.ask && cards.length > per && (
           <button type="button" className="db-more" onClick={() => setMore(new Set(more).add(ci))}>
             <Codicon name="chevron-down" size={14} />
-            {t('还有{n}张，点开', { n: cards.length - per })}
+            {t('还有 {n} 张，点开', { n: cards.length - per })}
           </button>
         )}
       </section>
@@ -2182,7 +2193,7 @@ export function DocBoardView(props: DocBoardViewProps) {
           </div>
         ))}
         <div className="db-drag-count num" data-testid="db-drag-count" style={{ left: drag.at.x + 14, top: drag.at.y + 14 }}>
-          {t('{n}张', { n: drag.group.length })}
+          {t('{n} 张', { n: drag.group.length })}
         </div>
       </>
     ) : drag?.type === 'unit' && drag.moved ? (
@@ -2196,7 +2207,7 @@ export function DocBoardView(props: DocBoardViewProps) {
       </div>
     ) : drag && (drag.type === 'pal' || drag.type === 'inbox') && drag.moved ? (
       <div className={'db-pal-ghost' + (onCanvas(drag.at.x, drag.at.y) ? '' : ' off')} style={{ left: drag.at.x - 24, top: drag.at.y - 16 }}>
-        {drag.type === 'inbox' ? previewOf(drag.text, 60) : drag.kind === 'todo' ? t('待办') : drag.kind === 'column' ? t('新的列') : drag.kind === 'base' ? t('数据库') : drag.kind === 'board' ? t('子白板') : drag.kind === 'map' ? t('拍一张导图') : t('新卡片')}
+        {drag.type === 'inbox' ? previewOf(drag.text, 60) : drag.kind === 'todo' ? t('待办') : drag.kind === 'column' ? t('新的列') : drag.kind === 'base' ? t('数据库') : drag.kind === 'board' ? t('子白板') : drag.kind === 'map' ? t('拍照导图') : t('新卡片')}
       </div>
     ) : null
 
@@ -2306,14 +2317,14 @@ export function DocBoardView(props: DocBoardViewProps) {
                       } catch (e) {
                         return setToast({ text: String((e as Error).message) })
                       }
-                      if (src !== m[2]) write(cur.current.slice(0, u.from) + m[1] + src + m[3] + cur.current.slice(u.to), tNow('改了这张表的写法：文档里这个数据库块跟着变'))
+                      if (src !== m[2]) write(cur.current.slice(0, u.from) + m[1] + src + m[3] + cur.current.slice(u.to), tNow('已更改表格定义：文档中的数据库块已同步更新'))
                     }}
                     onClose={() => setExpanded(null)}
                     onCell={(w: BaseCellWrite) =>
                       setToast({
-                        text: tNow('「{name}」的{col}改成了「{value}」', { name: w.name, col: w.col.replace(/^note\./, ''), value: w.value }),
+                        text: tNow('已将「{name}」的 {col} 改为「{value}」', { name: w.name, col: w.col.replace(/^note\./, ''), value: w.value }),
                         path: tNow('写进 {path}', { path: w.path }),
-                        undo: () => void window.cn.writeNote(w.path, w.before, w.after).then((r) => setToast({ text: r.ok ? tNow('撤回了：那一条改回去了') : tNow('那一条刚被别处改过，撤不回了') })),
+                        undo: () => void window.cn.writeNote(w.path, w.before, w.after).then((r) => setToast({ text: r.ok ? tNow('已撤销：该项已还原') : tNow('该条刚在别处被修改，无法撤销') })),
                       })
                     }
                   />
@@ -2360,7 +2371,7 @@ export function DocBoardView(props: DocBoardViewProps) {
             <hr />
             <button
               type="button"
-              data-tip={t('拍一张导图：点一下放进正中那一列，或按住拖到白板上（做好后是这块白板的子白板）')}
+              data-tip={t('导图：点击添加到中间列，或拖到白板上（创建后为此白板的子白板）')}
               data-key={keyFor('capture') ?? undefined}
               data-side="right"
               data-kind="map"
@@ -2401,20 +2412,26 @@ export function DocBoardView(props: DocBoardViewProps) {
             active={props.active}
             away={!!expanded}
             area={outer}
-            onReset={() => write(resetLayout(cur.current), tNow('摆回原样：去掉了{n}行位置，正文一个字没动', { n: moved + placedCols }))}
+            onReset={() => write(resetLayout(cur.current), tNow('已还原布局：已移除 {n} 行位置，正文未更改', { n: moved + placedCols }))}
           />
           {props.corner && fade.button}
           {props.corner}
         </div>
         {toast && (
-          <div className="db-toast" role="status">
-            <Codicon name="pass" size={15} />
+          <div className={'db-toast' + (toast.conflict ? ' warn' : '')} role="status" data-testid="board-toast">
+            <Codicon name={toast.conflict ? 'warning' : 'pass'} size={15} />
             <span title={toast.text}>{toast.text}</span>
             {toast.path && <span className="path">{toast.path}</span>}
+            {toast.conflict && (
+              <button type="button" className="db-pill" onClick={() => (setToast(null), app().openFile(toast.conflict!))}>
+                <Codicon name="go-to-file" size={13} />
+                {t('打开')}
+              </button>
+            )}
             {toast.undo && (
               <button type="button" className="db-pill" onClick={() => (setToast(null), toast.undo!(), outer.current?.focus({ preventScroll: true }))}>
                 <Codicon name="discard" size={13} />
-                {t('撤回')}
+                {t('撤销')}
               </button>
             )}
           </div>
@@ -2584,9 +2601,9 @@ function FullCard(props: {
           )}
           <button type="button" className="db-pill" onClick={() => (close(), props.onOpenDoc(props.unit.from))}>
             <Codicon name="file-text" size={13} />
-            {t('在文档里看')}
+            {t('在文档中查看')}
           </button>
-          <button type="button" className="db-ib" aria-label={t('关掉')} onClick={close}>
+          <button type="button" className="db-ib" aria-label={t('关闭')} onClick={close}>
             <Codicon name="close" size={15} />
           </button>
         </div>
@@ -2595,7 +2612,7 @@ function FullCard(props: {
             <UnitEditor text={body} notePath={props.ctx.notePath} onChange={setBody} onNotice={props.onNotice} placeholder={t(EMPTY_HINT)} />
             <div className="db-full-ft edit">
               <button type="button" className="btn" onClick={() => props.onSave(body)}>
-                {t('存好')}
+                {t('保存')}
               </button>
             </div>
           </>

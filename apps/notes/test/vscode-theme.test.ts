@@ -114,7 +114,7 @@ describe('导入 VS Code 主题（spec 6.1）', () => {
 
   it('include 互相引用时报错，不死循环', () => {
     const files: Record<string, string> = { 'a.json': '{"include":"./b.json"}', 'b.json': '{"include":"./a.json"}' }
-    expect(() => loadThemeChain('a.json', (p) => files[p]!)).toThrow(/互相include/)
+    expect(() => loadThemeChain('a.json', (p) => files[p]!)).toThrow(/互相 include/)
   })
 
   it('id：名字转成 vsc-字母数字，中文名用一段散列', () => {
@@ -212,6 +212,6 @@ describe('导入的文件和设置目录', () => {
     dir = mkdtempSync(join(tmpdir(), 'cn-theme-'))
     const src = join(dir, 'x.json')
     writeFileSync(src, '[1, 2]')
-    expect(() => themesFromFile(src)).toThrow(/不是VS Code主题文件/)
+    expect(() => themesFromFile(src)).toThrow(/不是 VS Code 主题文件/)
   })
 })

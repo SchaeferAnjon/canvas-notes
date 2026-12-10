@@ -78,7 +78,7 @@ async function barPoint(page: Page, sel: string) {
 function notesDoc(base: string, pandas: string) {
   const clip = clipMarkdown(P1_FIRST, '2.2.1 读取数据集 · 动手学深度学习', fragmentUrl(pandas, P1_FIRST))
   const explain = webAskBlock({
-    label: '讲解一下',
+    label: '讲解',
     by: 'Claude Code · Opus 5.5',
     links: [{ text: '2.2.1 读取数据集 ↩', url: fragmentUrl(pandas, P1_LAST) }],
     quotes: [P1_LAST],
@@ -112,7 +112,7 @@ for (const [skin, frame] of LOOKS) {
         const d = new Date()
         const at = (h: number, m: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m).getTime()
         localStorage.setItem('cn.webNoteAt', JSON.stringify({ [`${path}\n${clipLine}`]: at(12, 45), [`${path}\n${explainLine}`]: at(12, 47), [`${path}\n${askLine}`]: at(12, 52) }))
-      }, [NOTE, `—— [2.2.1 读取数据集 · 动手学深度学习](${fragmentUrl(site.pandas, P1_FIRST)})`, `> [!ai] 讲解一下 · Claude Code · Opus 5.5 · [2.2.1 读取数据集 ↩](${fragmentUrl(site.pandas, P1_LAST)})`, `> [!ai] 你问：插值法和删除法各适合什么时候？ · Claude Code · Opus 5.5 · [2.2.2 处理缺失值 ↩](${fragmentUrl(site.pandas, P2_PART)})`])
+      }, [NOTE, `—— [2.2.1 读取数据集 · 动手学深度学习](${fragmentUrl(site.pandas, P1_FIRST)})`, `> [!ai] 讲解 · Claude Code · Opus 5.5 · [2.2.1 读取数据集 ↩](${fragmentUrl(site.pandas, P1_LAST)})`, `> [!ai] 你问：插值法和删除法各适合什么时候？ · Claude Code · Opus 5.5 · [2.2.2 处理缺失值 ↩](${fragmentUrl(site.pandas, P2_PART)})`])
       await openNote(page, TITLE)
       await openWeb(page, site.pandas)
       await widenRight(page, 270)
@@ -176,7 +176,7 @@ for (const [skin, frame] of LOOKS) {
       await page.keyboard.press('Escape')
       // ⑧ PDF 选字的小条和 ⋯
       await page.keyboard.press('Meta+o')
-      await page.getByRole('textbox', { name: '按名字跳到文件' }).fill('第3讲')
+      await page.getByRole('textbox', { name: '快速打开文件' }).fill('第3讲')
       await page.keyboard.press('Enter')
       await expect(tabOn(page)).toHaveText('第3讲.pdf')
       const pg = page.locator('.pdfpane:not([hidden]) .pdfpage[data-page="2"]')

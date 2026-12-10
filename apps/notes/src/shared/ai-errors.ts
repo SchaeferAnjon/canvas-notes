@@ -34,16 +34,17 @@ export function aiErrorCode(raw: string, status?: number): AiErrorCode {
   if (s.startsWith(INCOMPATIBLE) || /unknown option '--|' argument '[^']*' is invalid\. Allowed choices|Unknown --[\w-]+ value '/.test(s)) return 'incompatible'
   // 被安全检查拦下：Claude 的 safeguards / flagged / 使用政策（aup）；先认它，原话里也带 API Error
   if (/safeguards?|flagged|\/aup\b|acceptable use|usage polic|content.?filter|安全检查/i.test(s)) return 'blocked'
-  if (/等了 \d+ 秒没回应|timed? ?out|ETIMEDOUT/i.test(s)) return 'timeout'
+  // 认的是我们自己报错的原句：界面文字对照表（2026-11-27）换了说法，新旧两种都认（旧的还在存下的对话、读 PDF 记录里）
+  if (/等了 \d+ 秒没回应|\d+ 秒无响应|timed? ?out|ETIMEDOUT/i.test(s)) return 'timeout'
   if (status === 402 || /insufficient|余额不足|余额不够|\b1113\b|balance/i.test(s)) return 'no-balance'
   if (status === 401 || status === 403) return 'bad-key'
   if (status === 429 || /rate.?limit|too many requests|请求过于频繁|overloaded/i.test(s)) return 'rate-limit'
-  if (/没找到 \S+ 命令|command not found|启动不了：.*ENOENT/i.test(s)) return 'not-installed'
+  if (/[没未]找到 \S+ 命令|command not found|启动不了：.*ENOENT|无法启动 .*ENOENT/i.test(s)) return 'not-installed'
   if (/unrecognized_model|issue with the selected model|model[^.\n]{0,40}(not found|does not exist|not available|not supported)|invalid model|模型不存在/i.test(s)) return 'bad-model'
-  if (/没登录|not logged in|log ?in|\/login|auth|credential|unauthori[sz]ed|\b401\b|api key/i.test(s)) return 'not-logged-in'
-  if (/ENOTFOUND|ECONNREFUSED|ECONNRESET|ECONNABORTED|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|fetch failed|socket hang up|network|中途断了/i.test(s)) return 'network'
+  if (/[没未]登录|not logged in|log ?in|\/login|auth|credential|unauthori[sz]ed|\b401\b|api key/i.test(s)) return 'not-logged-in'
+  if (/ENOTFOUND|ECONNREFUSED|ECONNRESET|ECONNABORTED|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|fetch failed|socket hang up|network|中途断了|连接中断/i.test(s)) return 'network'
   if (/格式不对|漏了 \d+ 段/.test(s)) return 'bad-output'
-  if (/退出了|没答完|没做完|没有回答|exited|killed|AI 进程已经退出|软件关了/.test(s)) return 'exited'
+  if (/退出了|已退出|没答完|未完成回答|没做完|未完成（|没有回答|没有返回回答|^无回答$|exited|killed|AI 进程已经退出|软件关了|软件已关闭/.test(s)) return 'exited'
   return 'other'
 }
 
@@ -85,27 +86,27 @@ export function aiErrorView(raw: string, engine?: { id?: string; label?: string 
   const keep = ownWords(zhOf(s) ?? s) ? null : s
   switch (code) {
     case 'blocked':
-      return { code, title: t('被{vendor}的安全检查拦下了，常是误拦', { vendor }), acts: ['retry', 'rephrase'], raw: keep }
+      return { code, title: t('被{vendor}的安全检查拦截，通常为误判', { vendor }), acts: ['retry', 'rephrase'], raw: keep }
     case 'not-logged-in':
-      return { code, title: t('{name}还没登录：在终端里运行{cmd}登录一下', { name, cmd: (engine?.id && LOGIN[engine.id]) || 'claude' }), acts: ['retry'], raw: keep }
+      return { code, title: t('{name}未登录：在终端中运行{cmd}登录', { name, cmd: (engine?.id && LOGIN[engine.id]) || 'claude' }), acts: ['retry'], raw: keep }
     case 'network':
-      return { code, title: t('网络断了，没问成'), acts: ['retry'], raw: keep }
+      return { code, title: t('网络已断开，提问失败'), acts: ['retry'], raw: keep }
     case 'bad-model':
-      return { code, title: t('{name}用不了设置的模型：去设置 › AI换一个', { name }), acts: ['settings'], raw: keep }
+      return { code, title: t('{name}无法使用所设置的模型：打开设置 › AI 更换', { name }), acts: ['settings'], raw: keep }
     case 'timeout':
-      return { code, title: t('{name}等太久没回应', { name }), acts: ['retry'], raw: keep }
+      return { code, title: t('{name}长时间无响应', { name }), acts: ['retry'], raw: keep }
     case 'broken':
-      return { code, title: t('{name}装了但运行不了：去 设置 › AI点「修复」重新装一遍', { name }), acts: ['settings', 'switch'], raw: s }
+      return { code, title: t('{name}已安装但无法运行：打开 设置 › AI 点击「修复」重新安装', { name }), acts: ['settings', 'switch'], raw: s }
     case 'not-installed':
-      return { code, title: t('这台Mac上没装{name}：去设置 › AI换一个', { name }), acts: ['settings'], raw: keep }
+      return { code, title: t('本机未安装{name}：打开设置 › AI 更换', { name }), acts: ['settings'], raw: keep }
     case 'bad-key':
-      return { code, title: t('{name}的Key不对：去设置 › AI换一个', { name }), acts: ['settings'], raw: keep }
+      return { code, title: t('{name}的 Key 无效：打开设置 › AI 更换', { name }), acts: ['settings'], raw: keep }
     case 'no-balance':
       return { code, title: t('{name}余额不够', { name }), acts: ['settings'], raw: keep }
     case 'rate-limit':
       return { code, title: t('问得太快，{name}让等一会儿', { name }), acts: ['retry'], raw: keep }
     case 'exited':
-      return { code, title: keep ? t('{name}中途退出了，没答完', { name }) : s, acts: ['retry'], raw: keep }
+      return { code, title: keep ? t('{name}中途退出，未完成回答', { name }) : s, acts: ['retry'], raw: keep }
     case 'bad-output':
       return { code, title: t('{name}给的格式不对', { name }), acts: ['retry'], raw: keep }
     case 'incompatible': {
@@ -116,12 +117,14 @@ export function aiErrorView(raw: string, engine?: { id?: string; label?: string 
       const said = own ? head!.slice(INCOMPATIBLE.length).replace(/，[^，]*可能出错$/, '').replace(/，多半是命令行更新了$/, '') : null
       return {
         code,
-        title: said !== null ? t('{said}，这一问没答上', { said }) : t('{name}不认我们给的参数，这一问没答上', { name }),
+        title: said !== null ? t('{said}，这一问没答上', { said }) : t('{name}无法识别传入的参数，本次提问失败', { name }),
         acts: ['switch', 'settings'],
         raw: own ? rest.join('\n').trim() || null : s,
       }
     }
     default:
+      // 不翻：主进程停下时抛的「停下了」是认停下用的原话（AbortError），给人看写「已停止」
+      if (s === '停下了') return { code, title: t('已停止'), acts: [], raw: null }
       return { code, title: keep ? t('{name}没答出来', { name }) : s, acts: keep ? ['retry'] : [], raw: keep }
   }
 }

@@ -29,7 +29,7 @@ const LFS_HEAD = 'version https://git-lfs.github.com/spec/v1'
 
 /** 下录音（Git LFS 按需下这一节）：这一步还没做，留接口；做好的人调 setAudioFetcher 换掉 */
 let fetchAudio: (root: string, rel: string) => Promise<void> = async () => {
-  throw new Error(t('这一节的录音还没下到这台 Mac 上（按需下载录音还没做）；字幕在，先跳到那一句'))
+  throw new Error(t('这一节的录音尚未下载到本机；字幕可用，已跳到对应句'))
 }
 export const setAudioFetcher = (f: typeof fetchAudio) => (fetchAudio = f)
 
@@ -95,7 +95,7 @@ function rowOf(path: string, text: string): McRow | null {
 export function registerMeetCaption(o: { vault: () => Vault | null; win: () => BrowserWindow | null; installed: () => Promise<Installed> }) {
   const need = () => {
     const v = o.vault()
-    if (!v) throw new Error(t('还没有打开库'))
+    if (!v) throw new Error(t('未打开库'))
     return v
   }
   const inVault = (rel: unknown, under?: string): string => {
@@ -137,14 +137,14 @@ export function registerMeetCaption(o: { vault: () => Vault | null; win: () => B
   ipcMain.handle('mc:start', async (_e, opt: unknown) => {
     const p = (opt ?? {}) as { project?: unknown; mode?: unknown; back?: unknown }
     if (typeof p.project !== 'string' || !p.project || !isMcMode(p.mode)) throw new Error(t('开始上课的参数不对'))
-    if (!(await isInstalled())) throw new Error(t('这台Mac上没装MeetCaption'))
+    if (!(await isInstalled())) throw new Error(t('本机未安装 MeetCaption'))
     const mode: McMode = p.mode
     await say(mcStartUrl({ project: p.project, mode, source: MC_MODE_SOURCE[mode], ...(typeof p.back === 'string' ? { back: p.back } : {}) }))
   })
 
   ipcMain.handle('mc:open', async (_e, session: unknown, at: unknown) => {
-    if (typeof session !== 'string' || !session) throw new Error(t('哪一场不对'))
-    if (!(await isInstalled())) throw new Error(t('这台Mac上没装MeetCaption'))
+    if (typeof session !== 'string' || !session) throw new Error(t('场次无效'))
+    if (!(await isInstalled())) throw new Error(t('本机未安装 MeetCaption'))
     await say(mcOpenUrl({ session, ...(typeof at === 'number' && at >= 0 ? { t: at } : {}) }))
   })
 
@@ -167,7 +167,7 @@ export function registerMeetCaption(o: { vault: () => Vault | null; win: () => B
     const rel = inVault(path)
     const text = await readFile(v.abs(rel), 'utf8')
     const r = readMcRecord(text)
-    if (!r) throw new Error(t('这一篇不是MeetCaption的上课记录'))
+    if (!r) throw new Error(t('这一篇不是 MeetCaption 的上课记录'))
     const subtitles = await Promise.all(
       r.subtitles.map(async (s) => {
         if (!s) return []
@@ -196,8 +196,8 @@ export function registerMeetCaption(o: { vault: () => Vault | null; win: () => B
     const v = need()
     const p = inVault(rel, '.canvas-notes/录音/')
     const st = await stat(v.abs(p))
-    if (st.size > MAX_AUDIO) throw new Error(t('这一节的录音太大，打不开'))
-    if ((await audioState(v, p)) !== 'ready') throw new Error(t('这一节的录音还没下到这台 Mac 上'))
+    if (st.size > MAX_AUDIO) throw new Error(t('录音文件过大，无法打开'))
+    if ((await audioState(v, p)) !== 'ready') throw new Error(t('录音尚未下载到本机'))
     return new Uint8Array(await readFile(v.abs(p)))
   })
 

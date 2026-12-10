@@ -124,8 +124,8 @@ describe('外观设置', () => {
 
   it('自动提交间隔的说法', () => {
     expect(autoCommitLabel(0)).toBe('不自动提交')
-    expect(autoCommitLabel(10)).toBe('每10分钟')
-    expect(autoCommitLabel(60)).toBe('每1小时')
+    expect(autoCommitLabel(10)).toBe('每 10 分钟')
+    expect(autoCommitLabel(60)).toBe('每 1 小时')
   })
 })
 

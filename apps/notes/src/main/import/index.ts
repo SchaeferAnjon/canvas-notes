@@ -10,6 +10,7 @@ import * as git from '@cn/git'
 import { existsSync } from 'node:fs'
 import { type ImportFolder, type ImportKind, type ImportProgress, type ImportResult, type ImportScan, wholeVault } from '../../shared/import'
 import type { Vault } from '../vault'
+import { recheckCommit } from '../git-retry'
 import { NoteStore, type ReadNote } from './apple-notes'
 import { mdFolders, readMdFolder, scanMdFolder, withoutFiles, type MdScan } from './md-folder'
 import { cleanSegment, importDir, importedIds, writeImport, type ImportNote } from './write'
@@ -31,7 +32,7 @@ export function setupImport(d: { vault(): Vault | null; win(): BrowserWindow | n
 
   const needVault = () => {
     const v = d.vault()
-    if (!v) throw new Error('还没有打开库')
+    if (!v) throw new Error('未打开库')
     return v
   }
   const send = (p: ImportProgress) => {
@@ -141,12 +142,12 @@ export function setupImport(d: { vault(): Vault | null; win(): BrowserWindow | n
       const toFetch = wanted.filter((f) => cloud.has(f.rel)).map((f) => f.rel)
       const drop = new Set<string>()
       if (toFetch.length) {
-        send({ phase: 'downloading', done: 0, total: toFetch.length, step: '在从iCloud下载', unit: '个文件' })
-        const failed = await download(picked.md.dir, toFetch, { signal, onProgress: (done, total, rel) => send({ phase: 'downloading', done, total, title: basename(rel), step: '在从iCloud下载', unit: '个文件' }) })
+        send({ phase: 'downloading', done: 0, total: toFetch.length, step: '正在从 iCloud 下载', unit: '个文件' })
+        const failed = await download(picked.md.dir, toFetch, { signal, onProgress: (done, total, rel) => send({ phase: 'downloading', done, total, title: basename(rel), step: '正在从 iCloud 下载', unit: '个文件' }) })
         for (const r of failed) drop.add(r)
         if (failed.size) {
           const names = [...failed].map((r) => basename(r))
-          lost[`${failed.size}个文件在iCloud里没下载下来，没导：${names.slice(0, 20).join('、')}${names.length > 20 ? '等' : ''}（联网后在访达里点一下它们的云朵，再导一次就补上，导过的会跳过）`] = 0
+          lost[`${failed.size} 个文件未能从 iCloud 下载，未导入：${names.slice(0, 20).join('、')}${names.length > 20 ? '等' : ''}（联网后在访达中点击它们的云朵图标，再导入一次即可补上，已导入的会跳过）`] = 0
         }
       }
       // ② 读不了的（没权限）先挑出来：不导、列出来，链接指到它们的原样留着
@@ -163,7 +164,7 @@ export function setupImport(d: { vault(): Vault | null; win(): BrowserWindow | n
                 }),
           ),
         )
-      if (locked.length) lost[`${locked.length}个文件读不了（没有权限），没导：${locked.slice(0, 20).map((r) => basename(r)).join('、')}${locked.length > 20 ? '等' : ''}`] = 0
+      if (locked.length) lost[`${locked.length} 个文件无法读取（没有权限），未导入：${locked.slice(0, 20).map((r) => basename(r)).join('、')}${locked.length > 20 ? '等' : ''}`] = 0
       // ③ 读笔记
       const md = withoutFiles(picked.md, drop)
       send({ phase: 'reading', done: 0, total: md.notes.filter((n) => pickedDirs.has(dirOf(n.rel))).length, step: '在读笔记', unit: '篇' })
@@ -186,17 +187,17 @@ export function setupImport(d: { vault(): Vault | null; win(): BrowserWindow | n
         notes,
         extra,
         top,
-        message: `导入旧笔记：从${kind === 'notes' ? '备忘录' : `「${scan.source}」`}导入 ${total} ${unit}`,
+        message: `导入笔记：从${kind === 'notes' ? '备忘录' : `「${scan.source}」`}导入 ${total} ${unit}`,
         signal,
         onWrite: (rel) => quiet.add(rel),
         onProgress: (done, all, title) => send({ phase: 'writing', done, total: all, title, step: '在写进库里', unit: '个文件' }),
-        onCommit: (done, all) => send({ phase: 'committing', done, total: all, step: done < all ? '在记进Git历史' : '在提交', unit: '个文件' }),
+        onCommit: (done, all) => send({ phase: 'committing', done, total: all, step: done < all ? '正在记入 Git 历史' : '在提交', unit: '个文件' }),
       })
     } finally {
       quiet.end()
     }
     const out: string[] = []
-    if (locked) out.push(`${locked}条上了锁，没导（在备忘录里去掉锁再导一次就行）`)
+    if (locked) out.push(`${locked} 条上了锁，未导入（在备忘录里去掉锁再导一次就行）`)
     // 0：已经是一整句（列了名字），不再加「· N 处」
     for (const [k, v] of Object.entries(lost)) out.push(v === 0 || (v === 1 && k.startsWith('读不出来')) ? k : `${k} · ${v} 处`)
     return { source: scan.source, dir: top ? '' : importDir(scan.source), notes: total, attachments: w.attachments, bytes: w.bytes, commit: w.commit, skipped: { locked, already }, lost: out }
@@ -208,7 +209,7 @@ export function setupImport(d: { vault(): Vault | null; win(): BrowserWindow | n
     const ac = new AbortController()
     running = ac
     // 导的这一阵别处别「把没提交的都提交掉」（自动提交、梦游、同步）：会把写了一半的导入提交走
-    const endBulk = beginBulk('导入旧笔记')
+    const endBulk = beginBulk('导入笔记')
     send({ phase: 'reading', done: 0, total: 0, step: '在准备' })
     void run(kind, folders as string[], ac.signal)
       .then(
@@ -227,6 +228,7 @@ export function setupImport(d: { vault(): Vault | null; win(): BrowserWindow | n
   ipcMain.handle('import:undo', async (_e, commit: unknown) => {
     if (typeof commit !== 'string') throw new Error('参数不对')
     const hash = await git.revert(needVault().root, commit)
+    await recheckCommit(needVault(), hash)
     d.filesChanged()
     return hash
   })

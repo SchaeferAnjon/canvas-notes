@@ -96,7 +96,7 @@ describe('AI 对话里的旁支（task-4edsc）：跟着这段对话存', () => 
 })
 
 describe('全能模式开关（2026-11-19，默认开）', () => {
-  it('从没设过是开着；关了记在软件设置目录（重开软件还是关着），换引擎、改设置 › AI 不动它', () => {
+  it('从没设过是开着；关了记在应用设置目录（重开软件还是关着），换引擎、改设置 › AI 不动它', () => {
     const s = new AgentStore(dir)
     expect(s.omni()).toBe(true)
     s.setOmni(false)
@@ -201,7 +201,7 @@ describe('找回清掉的对话（Claude Code 的会话记录，一次性）', (
   const aiLine = (text: string, ts: string) => line({ type: 'assistant', timestamp: ts, message: { content: [{ type: 'thinking', thinking: '想' }, { type: 'text', text }] } })
   const tool = line({ type: 'user', timestamp: '2026-11-20T10:00:03Z', message: { content: [{ type: 'tool_result', content: '工具' }] } })
 
-  it('只收没被引用的会话：认出首页、文档的进那一处的「之前的对话」，认不出的进「找回的对话」；读 PDF 的（没有「用户说」）不收；只做一次', () => {
+  it('只收没被引用的会话：认出首页、文档的进那一处的「之前的对话」，认不出的进「恢复的对话」；读 PDF 的（没有「用户说」）不收；只做一次', () => {
     const cdir = join(dir, 'claude')
     const proj = join(cdir, 'projects', projectDirName(V))
     mkdirSync(proj, { recursive: true })

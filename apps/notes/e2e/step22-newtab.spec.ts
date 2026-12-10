@@ -76,7 +76,7 @@ const englishWords = (page: Page) =>
     `(() => { const skip = new Set(['Tab', 'Out', 'Zara']); const t = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { const el = n.parentElement; if (!el || el.closest('.bk-t-title, .chip-text, .mission-name, .bk-r-title, script, style') || !el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') continue; for (const m of n.textContent.matchAll(/[A-Za-z]{2,}/g)) if (!skip.has(m[0])) t.push(m[0]) } return t })()`,
   )
 
-test('新网页全是中文：问候、日期和首页一样；问候区底线到书签标题不超过 40；开两个新网页时提示条贴着问候；用的是软件自带的那份', async () => {
+test('新网页全是中文：问候、日期和首页一样；问候区底线到书签标题不超过 40；开两个新网页时提示条贴着问候；用的是内置那份', async () => {
   const icloud = mkdtempSync(join(tmpdir(), 'cn-icloud-'))
   const run = await launch({ 'a.md': '# a\n' }, { CN_ICLOUD_CONTAINER: icloud }, prepare({ skin: 'sky', frame: 'b' }))
   const { page } = run

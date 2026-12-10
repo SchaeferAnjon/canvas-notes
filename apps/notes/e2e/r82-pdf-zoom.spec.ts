@@ -139,7 +139,7 @@ async function drift(page: Page, l: Locator, f: { x: number; y: number; w: numbe
   return Math.max(Math.abs(b.x - (p.x + f.x * p.width)), Math.abs(b.y - (p.y + f.y * p.height)), Math.abs(b.width - f.w * p.width), Math.abs(b.height - f.h * p.height))
 }
 
-test('捏合以手指为中心；放大缩小后页边标记、问过的框、框好的框、选中小条、跳回时闪的框都跟着对齐（≤ 2px）', async () => {
+test('捏合以手指为中心；放大缩小后页边标记、问过的框、框好的框、选中工具栏、跳回时闪的框都跟着对齐（≤ 2px）', async () => {
   const run: Running = await launch(files, { CN_AI_FAKE: '1' })
   const { page } = run
   try {
@@ -257,7 +257,7 @@ test('捏合以手指为中心；放大缩小后页边标记、问过的框、�
     // 从笔记跳回来：闪的框和问过的框重合
     await rail(page).getByRole('button', { name: '笔记', exact: true }).click()
     const notes = page.getByRole('complementary', { name: '笔记', exact: true })
-    await notes.getByRole('button', { name: '第1页 ›' }).click()
+    await notes.getByRole('button', { name: '第 1 页 ›' }).click()
     const flash = pdfPane(page).getByTestId('pdf-flash')
     await expect(flash).toBeVisible()
     // 跳回去是平滑滚动：同一刻量两个框

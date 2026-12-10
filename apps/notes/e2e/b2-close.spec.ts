@@ -57,7 +57,7 @@ test.beforeAll(async () => {
 })
 test.afterAll(() => server.close())
 
-test('点历史空白处按 ⌘W：收起历史，中间的标签不动；撤回回来；点左栏再按 ⌘W 关中间的当前标签；中间不是当前栏时标记变灰、历史标签的标记是强调色', async () => {
+test('点历史空白处按 ⌘W：收起历史，中间的标签不动；撤销回来；点左栏再按 ⌘W 关中间的当前标签；中间不是当前栏时标记变灰、历史标签的标记是强调色', async () => {
   const run = await launch({ '冰岛行程.md': '# 冰岛行程\n\n第一天。\n', '冰岛旅游 3.md': '# 冰岛旅游 3\n\n正文。\n' })
   const { page } = run
   try {
@@ -80,9 +80,9 @@ test('点历史空白处按 ⌘W：收起历史，中间的标签不动；撤回
     await expect(hist(page)).toHaveCount(0)
     await expect(centerTabs(page)).toHaveCount(3)
     await expect(tabOn(page)).toHaveText('冰岛旅游 3')
-    await expect(toast(page)).toContainText('收起了「历史」')
+    await expect(toast(page)).toContainText('已收起「历史」')
     // 撤回：历史回来
-    await toast(page).getByRole('button', { name: '撤回' }).click()
+    await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect(hist(page)).toBeVisible()
     // 历史这一格收起以后当前栏回到中间：标记又是强调色
     await page.keyboard.press('Meta+w')
@@ -102,15 +102,15 @@ test('点历史空白处按 ⌘W：收起历史，中间的标签不动；撤回
     expect(m.tab).toBe(m.line2)
     await page.keyboard.press('Meta+w')
     await expect(centerTabs(page)).toHaveCount(2)
-    await expect(toast(page)).toContainText('关掉了「冰岛行程」')
+    await expect(toast(page)).toContainText('已关闭「冰岛行程」')
     await expect(page.getByRole('complementary', { name: '文件' })).toBeVisible()
     // ⌘Z 不当成点「撤回」（留给文档里撤字）：按了标签也不回来，撤回按钮上也不写 ⌘Z
-    await expect(toast(page).getByRole('button', { name: '撤回' })).not.toHaveAttribute('data-key', /./)
+    await expect(toast(page).getByRole('button', { name: '撤销' })).not.toHaveAttribute('data-key', /./)
     await page.keyboard.press('Meta+z')
     await page.waitForTimeout(300)
     await expect(centerTabs(page)).toHaveCount(2)
     // 撤回：放回原来的位置、切过去
-    await toast(page).getByRole('button', { name: '撤回' }).click()
+    await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect(centerTabs(page)).toHaveText(['首页', '冰岛行程', '冰岛旅游 3'])
     await expect(tabOn(page)).toHaveText('冰岛行程')
   } finally {
@@ -131,7 +131,7 @@ test('读 PDF 时在右栏下格「笔记」里按 ⌘W：只收起笔记，PDF 
     await page.keyboard.press('Meta+w')
     await expect(notes(page)).toHaveCount(0)
     await expect(tabOn(page)).toHaveText('第3讲 线性映射.pdf')
-    await expect(toast(page)).toContainText('收起了「笔记」')
+    await expect(toast(page)).toContainText('已收起「笔记」')
     // 用鼠标也能收起：笔记标签上的 ×（悬停才出来）
     await rail(page).getByRole('button', { name: /^笔记/ }).click()
     await expect(notes(page)).toBeVisible()
@@ -164,7 +164,7 @@ test('读 PDF 时在右栏下格「笔记」里按 ⌘W：只收起笔记，PDF 
   }
 })
 
-test('右栏网页：点网页标签条按两次 ⌘W，两个网页标签一个个关掉，最后一个关掉网页这格收起；撤回放回来；焦点在网页里 ⌘W 也一样', async () => {
+test('右栏网页：点网页标签条按两次 ⌘W，两个网页标签一个个关掉，最后一个关掉网页这格收起；撤销放回来；焦点在网页里 ⌘W 也一样', async () => {
   const run = await launch({ 'a.md': '# a\n\n正文。\n' })
   const { page } = run
   try {
@@ -188,7 +188,7 @@ test('右栏网页：点网页标签条按两次 ⌘W，两个网页标签一个
     await web(page).getByTestId('web-row1').click({ position: { x: 2, y: 17 } })
     await page.keyboard.press('Meta+w')
     await expect(webTabs(page)).toHaveCount(1)
-    await expect(toast(page)).toContainText('关掉了网页「乔治·赫伯特·沃克·布什」')
+    await expect(toast(page)).toContainText('已关闭网页「乔治·赫伯特·沃克·布什」')
     await expect(page.getByTestId('tab-list').getByRole('tab')).toHaveCount(2)
     // 先点一下中间（当前栏回到中间），再点进网页正文：焦点进了网页，右栏上格又是当前栏
     await page.locator('.center').click({ position: { x: 300, y: 300 } })
@@ -199,11 +199,11 @@ test('右栏网页：点网页标签条按两次 ⌘W，两个网页标签一个
     // 焦点在网页里再按：关掉最后一个，网页这格收起
     await page.keyboard.press('Meta+w')
     await expect(web(page)).toBeHidden()
-    await expect(toast(page)).toContainText('关掉了网页「趣说明朝276年」，网页标签收起了')
+    await expect(toast(page)).toContainText('已关闭网页「趣说明朝276年」，已收起网页标签页')
     await expect(page.locator('.win')).not.toHaveClass(/with-right/)
     await expect(page.getByTestId('tab-list').getByRole('tab')).toHaveCount(2)
     // 撤回：网页这格回来，标签也回来
-    await toast(page).getByRole('button', { name: '撤回' }).click()
+    await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect(web(page)).toBeVisible()
     await expect(webTabs(page)).toHaveCount(1)
     await expect(webTabs(page).first()).toContainText('趣说明朝276年')
@@ -227,11 +227,11 @@ test('标签都关完回首页；右键「关闭全部」也是；只剩首页�
     // 只剩首页：⌘W 不关；它上面也不画 ×（点了也关不掉的按钮不放）
     await page.keyboard.press('Meta+w')
     await expect(centerTabs(page)).toHaveText(['首页'])
-    await expect(centerTabs(page).getByRole('button', { name: '关闭标签' })).toHaveCount(0)
+    await expect(centerTabs(page).getByRole('button', { name: '关闭标签页' })).toHaveCount(0)
     // 右键「关闭全部」：回到首页
     await open(page, '甲')
     // 又开了别的：首页的 × 回来
-    await expect(centerTabs(page).filter({ hasText: '首页' }).getByRole('button', { name: '关闭标签' })).toHaveCount(1)
+    await expect(centerTabs(page).filter({ hasText: '首页' }).getByRole('button', { name: '关闭标签页' })).toHaveCount(1)
     await open(page, '乙')
     await centerTabs(page).filter({ hasText: '乙' }).click({ button: 'right' })
     await pickMenu(run, '关闭全部')
@@ -246,9 +246,9 @@ test('标签都关完回首页；右键「关闭全部」也是；只剩首页�
     expect(await tabMark(page, 'ai')).toBe((await marks(page)).acc)
     await page.keyboard.press('Meta+w')
     await expect(ai).toBeHidden()
-    await expect(toast(page)).toContainText('收起了「AI」')
+    await expect(toast(page)).toContainText('已收起「AI」')
     await expect(centerTabs(page)).toHaveText(['首页'])
-    await toast(page).getByRole('button', { name: '撤回' }).click()
+    await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect(ai).toBeVisible()
   } finally {
     await run.close()

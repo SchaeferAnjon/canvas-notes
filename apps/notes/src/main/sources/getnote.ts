@@ -54,8 +54,8 @@ export async function getnoteApi(k: GetnoteKey, path: string, signal: AbortSigna
   if (res.status === 401 || code === 10001 || code === 10004 || reason === 'unauthorized') throw new SourceError('auth', 'Get笔记 不认这个 Key：在 Get笔记 开放平台看看 API Key 和 Client ID 有没有抄全，是不是建在同一个应用里', GETNOTE_OPENAPI)
   if (code === 10201 || reason === 'not_member') throw new SourceError('member', 'Get笔记 的开放接口要会员：开通以后再连', MEMBER)
   if (res.status === 429 || code === 42900) {
-    if (reason === 'quota_day') throw new SourceError('quota', 'Get笔记 今天的读取次数用完了，明天再拉')
-    if (reason === 'quota_month') throw new SourceError('quota', 'Get笔记 这个月的读取次数用完了')
+    if (reason === 'quota_day') throw new SourceError('quota', 'Get笔记 今天的读取次数已用完，明天再拉取')
+    if (reason === 'quota_month') throw new SourceError('quota', 'Get笔记 这个月的读取次数已用完')
     throw new SourceError('busy', 'Get笔记 说拉得太快了，过一会儿再拉')
   }
   if (res.status === 403) throw new SourceError('perm', 'Get笔记 说这个应用没有「读笔记」的权限：在开放平台给它勾上 note.content.read', GETNOTE_OPENAPI)
@@ -65,7 +65,7 @@ export async function getnoteApi(k: GetnoteKey, path: string, signal: AbortSigna
 export function getnoteAdapter(key: () => GetnoteKey | null): SyncAdapter<GetnoteDoc> {
   const need = () => {
     const k = key()
-    if (!k) throw new SourceError('nokey', '这台 Mac 还没填 Get笔记 的 Key')
+    if (!k) throw new SourceError('nokey', '本机尚未填写 Get笔记 的 Key')
     return k
   }
   const detail = async (id: string, signal: AbortSignal) => gnNoteOf(await getnoteApi(need(), `/open/api/v1/resource/note/detail?id=${encodeURIComponent(id)}`, signal))

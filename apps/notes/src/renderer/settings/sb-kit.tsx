@@ -224,7 +224,7 @@ export function ZoneList<Z extends string>(p: {
                     <Ico icon={it.icon} />
                   </span>
                   <span className="sb-n">{it.label}</span>
-                  <span className={'sb-tag' + (it.mine ? ' mine' : '')}>{it.mine ? t('我的') : t('自带')}</span>
+                  <span className={'sb-tag' + (it.mine ? ' mine' : '')}>{it.mine ? t('我的') : t('内置')}</span>
                   <span className="sb-wh">{it.where}</span>
                   <span className="sb-kk">{it.key && <span className="sb-kbd">{it.key}</span>}</span>
                   <button type="button" className="sb-more" aria-label={t('这一颗还能…')} title={t('这一颗还能…')} onClick={(e) => p.onMenu(it.id, e.currentTarget.getBoundingClientRect())}>
@@ -286,14 +286,14 @@ export function KeyRow(p: {
       const p = now.current
       const c = comboOf(e)
       if (!c || ['Meta', 'Alt', 'Control', 'Shift'].includes(e.key)) return
-      if (p.strict ? !/[⌘⌃]/.test(c) : !barKeyOk(c)) return setClash({ text: p.strict ? t('「{key}」不能用：要带 ⌘ 或 ⌃', { key: c }) : t('「{key}」不能用：要带 ⌘ 或 ⌃，或 ⌥ 加字母', { key: c }) })
+      if (p.strict ? !/[⌘⌃]/.test(c) : !barKeyOk(c)) return setClash({ text: p.strict ? t('「{key}」不可用：需包含 ⌘ 或 ⌃', { key: c }) : t('「{key}」不可用：需包含 ⌘ 或 ⌃，或 ⌥ 加字母', { key: c }) })
       p.setRec(false)
       const hit = p.clashOf?.(c)
       const app = hit ? null : checkKey(p.self, c)
       if (app?.problem) return setClash({ text: app.problem })
       const who = hit ?? app?.clash?.name
       p.onChange(c, who ? 'give' : null)
-      setClash(who ? { text: t('和「{name}」撞了', { name: who }), who } : null)
+      setClash(who ? { text: t('与「{name}」冲突', { name: who }), who } : null)
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
@@ -309,10 +309,10 @@ export function KeyRow(p: {
             {clash.text}
             {clash.who && (
               <>
-                <a role="button" tabIndex={0} className={p.mode === 'give' ? 'on' : ''} onClick={() => (p.onChange(p.value, 'give'), setClash({ text: t('「{name}」的键给这一条；存好时改', { name: clash.who! }), who: clash.who }))}>
+                <a role="button" tabIndex={0} className={p.mode === 'give' ? 'on' : ''} onClick={() => (p.onChange(p.value, 'give'), setClash({ text: t('「{name}」的快捷键改给这一条；保存时生效', { name: clash.who! }), who: clash.who }))}>
                   {t('换给这一条')}
                 </a>
-                <a role="button" tabIndex={0} className={p.mode === 'swap' ? 'on' : ''} onClick={() => (p.onChange(p.value, 'swap'), setClash({ text: t('和「{name}」两个对调；存好时改', { name: clash.who! }), who: clash.who }))}>
+                <a role="button" tabIndex={0} className={p.mode === 'swap' ? 'on' : ''} onClick={() => (p.onChange(p.value, 'swap'), setClash({ text: t('与「{name}」对调；保存时生效', { name: clash.who! }), who: clash.who }))}>
                   {t('两个对调')}
                 </a>
               </>

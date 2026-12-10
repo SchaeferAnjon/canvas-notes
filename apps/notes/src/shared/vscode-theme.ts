@@ -32,7 +32,7 @@ export const themeInfo = (t: ThemeFile): SkinInfo => ({
   tone: t.tone,
   tab: t.tab,
   win: t.vars.win ?? (t.tone === 'dark' ? '#1e1e1e' : '#ffffff'),
-  note: `导入的VS Code主题 · ${t.source}`,
+  note: `导入的 VS Code 主题 · ${t.source}`,
   imported: true,
 })
 
@@ -79,10 +79,10 @@ export function parseJsonc(text: string): unknown {
 export function loadThemeChain(entry: string, load: (path: string) => string): VsTheme {
   const seen = new Set<string>()
   const read = (path: string): VsTheme => {
-    if (seen.has(path)) throw new Error(`主题文件互相include：${path}`)
+    if (seen.has(path)) throw new Error(`主题文件互相 include：${path}`)
     seen.add(path)
     const raw = parseJsonc(load(path))
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error(`${path}不是VS Code主题文件`)
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error(`${path}不是 VS Code 主题文件`)
     const t = raw as VsTheme
     if (typeof t.include !== 'string') return t
     const base = read(joinPosix(dirOf(path), t.include))

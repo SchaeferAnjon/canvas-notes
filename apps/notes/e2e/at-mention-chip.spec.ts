@@ -110,7 +110,7 @@ test('输入法组着字时候选照样出、底下那行说先选好字；字�
     await cdp.send('Input.imeSetComposition', { text: '情绪', selectionStart: 2, selectionEnd: 2 })
     const menu = ai(page).getByRole('listbox', { name: '引用笔记' })
     await expect(menu.getByRole('option').first()).toContainText('情绪识别调研')
-    await expect(menu).toContainText('先选好字，再按 Tab 或 ↵ 选中')
+    await expect(menu).toContainText('Tab 或 ↵ 选中')
     await cdp.send('Input.insertText', { text: '情绪' })
     await expect(menu).toContainText('Tab / ↵ 选中')
     await page.keyboard.press('Tab')

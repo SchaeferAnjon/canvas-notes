@@ -254,7 +254,7 @@ test('⌘C / ⌘V 复制粘贴一格，贴一块制表符隔开的字往右下�
     await app.evaluate(({ clipboard }) => clipboard.writeText('很好'))
     await cell(page, nu, '评分').click()
     await page.keyboard.press('Meta+v')
-    await expect(page.getByText('「评分」这一列收不了「很好」')).toBeVisible()
+    await expect(page.getByText('「评分」列无法接受「很好」')).toBeVisible()
     expect(paper(run, 'NUMA An Overview')).toBe(before)
     // 从别的表格软件复制的两行两格：从选中的格往右下铺
     await app.evaluate(({ clipboard }) => clipboard.writeText('Lamport L.\t1978\nLi K.\t1988\n'))

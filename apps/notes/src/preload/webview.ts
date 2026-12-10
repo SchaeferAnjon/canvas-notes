@@ -1,13 +1,13 @@
 /**
  * 右栏网页里的预加载（隔离环境，网页碰不到）：选中一段文字时，在选区上方 6px 弹出黑色胶囊小条（task-6cxtc，四处小条一个样）：
- * 讲解一下 ↵ · 翻译 + 讲一讲 · 引用 ⌘↵ · 自己加的 ｜ 剪藏 ⌘S ｜ ⋯ ×。点了把选中的字、它上面的小标题、网页网址标题和小条在哪交给软件（cn:sel），
+ * 讲解一下 ↵ · 翻译 · 引用 ⌘↵ · 自己加的 ｜ 剪藏 ⌘S ｜ ⋯ ×。点了把选中的字、它上面的小标题、网页网址标题和小条在哪交给软件（cn:sel），
  * 软件决定进哪个 AI、记进哪篇（没定过的问一句「记到哪篇」）。
  * 条上、⋯ 里有哪几颗、什么顺序照设置 › 选中小条（task-26nz7，软件发来的 cn:bar；没发来之前照默认的）：自己加的 AI 命令排在竖线前面，
  * 只在网页才有的「剪藏」永远在竖线后面。× 点一下只是这次收起，右键或按住半秒出小菜单「这个网站不弹」「哪里都不弹」；
  * 名单上的网站、总开关关着时不弹，选了字按 ↵、⌘↵ 这些键照样能用。
  * 指着「剪藏」说剪进哪篇（软件发来的 cn:clip-to）。「⋯」里：收进 ⋯ 的那几颗（只看译文在双语翻译插件开着时才有）、翻译设置…、剪藏到…、加一颗…、小条设置…。
  * 键照命令表：↵ 讲解一下，⌘↵ 引用，⌘S 剪藏，自己那颗设的键；焦点在网页自己的输入框里时不拦。网页太窄放不下整条：先藏键帽，
- * 再把自己加的、「翻译 + 讲一讲」「剪藏」只留图标，再不够这几颗收进「⋯」，不挤字、不切半颗。
+ * 再把自己加的、「翻译」「剪藏」只留图标，再不够这几颗收进「⋯」，不挤字、不切半颗。
  */
 import { codiconSvg } from '@cn/design/codicon-svg'
 import type { CodiconName } from '@cn/design'
@@ -20,7 +20,8 @@ import type { SelAction, WebBarBtn, WebBarSpec, WebSel } from '../shared/web-rea
 import { aiLogoHtml, onAiLogo } from './ai-logo'
 import { installExtPage } from './ext-page'
 import { onPluginState, pluginEnabled } from './plugins/state'
-import { clipKeepsTranslation, translateSelection } from './plugins/translate'
+import { clipKeepsTranslation } from './plugins/translate'
+import { inTrCard, openPageTrCard, pageTrCardOpen, setCtxTrAsk } from './tr-card'
 import { blockAt, markSelBlocks, rangeToMd, sectionRange, selectBlock } from './webview-md'
 import { tagMathJax } from './webview-mathjax'
 import { setBeforeExtract } from './webview-page'
@@ -48,7 +49,7 @@ ipcRenderer.on('cn:clip-to', (_e, t: ClipTo) => {
 /** 软件还没发来设置时照默认的（设置 › 选中小条没改过的样子），字是中文 */
 const btn = (id: string, label: string, icon: string, key: string | null, right?: string): WebBarBtn => ({ id, label, icon, key, mine: false, ...(right ? { right } : {}) })
 let spec: WebBarSpec = {
-  main: [btn('explain', '讲解一下', 'ai', defaultKeysOf('enter')[0] ?? null), btn('translate', '翻译 + 讲一讲', 'whole-word', null), btn('quote', '引用', 'comment', null)],
+  main: [btn('explain', '讲解', 'ai', defaultKeysOf('enter')[0] ?? null), btn('translate', '翻译', 'tr', null), btn('quote', '引用', 'comment', null)],
   tail: [btn('clip', '剪藏', 'quote', null)],
   more: [btn('only', '只看译文', 'tr', null, '不进对话'), btn('copy', '拷贝', 'copy', defaultKeysOf('copy')[0] ?? null)],
   enabled: true,
@@ -62,17 +63,17 @@ let spec: WebBarSpec = {
     target: '剪藏到…',
     add: '加一颗…',
     addR: '拿这段试',
-    settings: '小条设置…',
+    settings: '工具栏设置…',
     section: '剪整节',
     mute: '{site} 不弹',
     muteR: '记进名单',
-    all: '哪里都不弹',
-    allR: '总开关关掉',
+    all: '均不弹出',
+    allR: '总开关已关闭',
     note: '点 × 只是这次收起。这两项在 {link} 改回来',
-    noteLink: '设置 › 选中小条',
+    noteLink: '设置 › 选中工具栏',
     bar: '选中的这段',
     menu: '这段还能做什么',
-    xmenu: '不弹小条',
+    xmenu: '不显示工具栏',
   },
 }
 ipcRenderer.on('cn:bar', (_e, s: WebBarSpec) => {
@@ -229,19 +230,15 @@ function ensure() {
 
 /** 小条上、⋯ 里点了一颗（或 × 小菜单里的一项） */
 function press(k: string) {
-  if (k === 'only') {
-    if (!pending) return
-    const { text, rect } = pending
-    hide()
-    return translateSelection(text.trim(), rect)
-  }
+  // 翻译、只看译文（task-7g4l8）：选区下面弹译文小卡，不进右栏 AI 对话；卡上「问 AI」才把原文和译文交给软件问一轮
+  if (k === 'translate' || k === 'only') return translateSel()
   if (k === '__trset') return act('settings')
   if (k === '__target') return act('target')
   if (k === '__add') return act('add')
   if (k === '__set') return act('barset')
   if (k === '__site') return act('mute-site')
   if (k === '__all') return act('mute-all')
-  if (k === 'explain' || k === 'translate' || k === 'quote' || k === 'clip' || k === 'copy') return act(k)
+  if (k === 'explain' || k === 'quote' || k === 'clip' || k === 'copy') return act(k)
   if (allBtns().some((b) => b.id === k && b.mine)) act('cmd', k)
 }
 
@@ -259,7 +256,7 @@ function render() {
   const bar = root.querySelector<HTMLElement>('.bar')!
   bar.setAttribute('aria-label', spec.text.bar)
   bar.style.setProperty('--acc', spec.acc)
-  // 窄了先收的：自己加的、翻译 + 讲一讲、剪藏（只留图标，再不够收进 ⋯）
+  // 窄了先收的：自己加的、翻译、剪藏（只留图标，再不够收进 ⋯）
   const fold = (b: WebBarBtn) => b.mine || b.id === 'translate' || b.id === 'clip'
   bar.innerHTML =
     spec.main.map((b) => btnHtml(b, fold(b))).join('') +
@@ -278,7 +275,7 @@ function item(k: string, icon: string, label: string, right = '') {
 function renderMenu() {
   const menu = root!.querySelector<HTMLElement>('.more-menu')!
   const T = spec.text
-  // 窄得放不下自己加的、「翻译 + 讲一讲」「剪藏」时，它们收进这里（排在最前）
+  // 窄得放不下自己加的、「翻译」「剪藏」时，它们收进这里（排在最前）
   const folded = root!.querySelector('.bar')!.classList.contains('tightest')
   const foldedBtns = folded ? [...spec.main, ...spec.tail].filter((b) => b.mine || b.id === 'translate' || b.id === 'clip') : []
   // 选着（或光标在）一个标题：「剪整节」排第一，这个标题到下一个同级标题之间的全部剪进来（含公式、代码、图）
@@ -370,21 +367,20 @@ function hideTip() {
   if (tip) tip.style.display = 'none'
 }
 
-/** 小条上点了一颗（或按了它的键）：交给软件。cmd：自己那颗的命令 */
-function act(action: SelAction, cmd?: string) {
-  if (!pending) return
-  // 选好马上点（机器忙时 120ms 的防抖还没轮到，小条记着的还是拖到一半的选区）：照现在的选区取字
+/** 选着的这段交给软件的样子（选好马上点、机器忙时 120ms 的防抖还没轮到，小条记着的还是拖到一半的选区：照现在的选区取字） */
+function selNow(action: SelAction, cmd?: string): WebSel | null {
+  if (!pending) return null
   const live = window.getSelection()
-  if (live && !live.isCollapsed && live.rangeCount && !(live.anchorNode && host?.contains(live.anchorNode))) {
+  if (live && !live.isCollapsed && live.rangeCount && !(live.anchorNode && (host?.contains(live.anchorNode) || inTrCard(live.anchorNode)))) {
     const range = live.getRangeAt(0)
     const text = rangeToMd(range, !clipKeepsTranslation(), true)
     const head = headAbove(range.startContainer)
-    if (text) pending = { ...pending, text, md: rangeToMd(range, !clipKeepsTranslation()) || text, ...(head ? { head } : {}) }
+    if (text) pending = { ...pending, text, md: rangeToMd(range, !clipKeepsTranslation()) || text, rect: range.getBoundingClientRect(), ...(head ? { head } : {}) }
   }
   // 小条没出来（名单上的网站、总开关关着时按的键）：「记到哪篇」贴着选区问
   const shown = host?.style.display === 'block'
   const b = shown ? host!.shadowRoot!.querySelector<HTMLElement>('.bar')!.getBoundingClientRect() : pending.rect
-  const sel: WebSel = {
+  return {
     action,
     ...(cmd ? { cmd } : {}),
     text: pending.text,
@@ -394,11 +390,50 @@ function act(action: SelAction, cmd?: string) {
     ...(pending.head ? { head: pending.head } : {}),
     bar: { x: b.left, y: b.top, w: b.width, h: b.height },
   }
+}
+
+/**
+ * 翻译（task-7g4l8）：小条收起、选区留着，选区正下方弹译文小卡（翻译设置里那一家，不进右栏 AI 对话、不记笔记）。
+ * 卡上「问 AI」：这段和译文交给软件（tr-ask），照「讲解一下」那条路进这个网页那一处的 AI 问一轮
+ */
+function translateSel() {
+  const sel = selNow('tr-ask')
+  if (!sel || !pending) return
+  const r = pending.rect
+  const text = pending.text.trim()
+  hide()
+  openPageTrCard({ text, rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom }, ask: (tr) => ipcRenderer.sendToHost('cn:sel', { ...sel, ...(tr ? { tr } : {}) }) })
+}
+
+// 网页右键「翻译」：卡上问 AI 时照小条那样交给软件（右键时选着的那段）
+setCtxTrAsk((text, tr) => {
+  const live = window.getSelection()
+  const range = live && !live.isCollapsed && live.rangeCount ? live.getRangeAt(0) : null
+  const head = range ? headAbove(range.startContainer) : ''
+  const md = range ? rangeToMd(range, !clipKeepsTranslation()) : ''
+  const r = range?.getBoundingClientRect()
+  const sel: WebSel = {
+    action: 'tr-ask',
+    text,
+    ...(md && md !== text ? { md } : {}),
+    url: location.href,
+    title: document.title,
+    ...(head ? { head } : {}),
+    bar: r ? { x: r.left, y: r.bottom + 6, w: r.width, h: 0 } : { x: 0, y: 0, w: 0, h: 0 },
+    ...(tr ? { tr } : {}),
+  }
+  ipcRenderer.sendToHost('cn:sel', sel)
+})
+
+/** 小条上点了一颗（或按了它的键）：交给软件。cmd：自己那颗的命令 */
+function act(action: SelAction, cmd?: string) {
+  const sel = selNow(action, cmd)
+  if (!sel) return
   closeMenu()
   hideTip()
   // 剪藏、讲解这些：等软件定了记到哪篇（cn:sel-done）再收起小条、清掉选区；「剪到哪篇」「翻译设置」「拷贝」留着选区（接着点）；
   // 加一颗、小条设置、不弹：小条收起，选区留着
-  waiting = action === 'explain' || action === 'translate' || action === 'quote' || action === 'clip' || action === 'cmd'
+  waiting = action === 'explain' || action === 'quote' || action === 'clip' || action === 'cmd'
   if (action === 'add' || action === 'barset' || action === 'mute-site' || action === 'mute-all') {
     pending = null
     if (host) host.style.display = 'none'
@@ -453,6 +488,8 @@ function update() {
   const sel = window.getSelection()
   if (!sel || sel.isCollapsed || sel.rangeCount === 0) return hide()
   if (host && sel.anchorNode && host.contains(sel.anchorNode)) return
+  // 选的是译文小卡里的字（要拷贝一句）、卡开着（翻译时收起小条以后选区还在）：小条不出
+  if (inTrCard(sel.anchorNode) || pageTrCardOpen()) return
   let range = sel.getRangeAt(0)
   // 拖到公式、代码块上松手（原生选区停在它前面的字上，公式本身选不上）：选区接到这一块为止
   const over = upAt && Date.now() - upAt.t < 800 ? blockAt(document.elementFromPoint(upAt.x, upAt.y)) : null

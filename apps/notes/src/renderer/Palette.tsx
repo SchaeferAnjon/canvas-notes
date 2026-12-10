@@ -96,13 +96,13 @@ function Marked(props: { text: string; words: string[] }) {
 
 const statusWhy = (s: SearchStatus | null, t: (k: string, p?: Params) => string): string => {
   // 设置 › 文档和白板「按意思找」关着：不载本机模型（PDF 里的字照样在读）
-  if (!appSettings().editor.semantic) return t('· 按意思找关着（设置 › 文档和白板）')
+  if (!appSettings().editor.semantic) return t('· 语义搜索关着（设置 › 文档和白板）')
   if (!s) return t('· 本机小模型，不联网')
   if (s.phase === 'loading') return t('· 本机小模型在载入')
-  if (s.phase === 'text') return t('· 在读PDF里的字{done}/{total}', { done: s.done, total: s.total })
-  if (s.phase === 'embed') return t('· 在建索引{done}/{total}段，先找建好的', { done: s.done, total: s.total })
+  if (s.phase === 'text') return t('· 在读 PDF 里的字 {done}/{total}', { done: s.done, total: s.total })
+  if (s.phase === 'embed') return t('· 正在建立索引 {done}/{total} 段，先搜索已建好的部分', { done: s.done, total: s.total })
   if (s.phase === 'off') return t('· 这台机器上没有本机模型')
-  if (s.phase === 'error') return t('· 出错了：{error}', { error: s.error ?? '' })
+  if (s.phase === 'error') return t('· 出错：{error}', { error: s.error ?? '' })
   return t('· 本机小模型，不联网')
 }
 
@@ -138,7 +138,8 @@ export function Palette(props: {
   onOpen(path: string): void
   onOpenPdfAt(path: string, page: number, rect?: Rect): void
   onUrl(url: string): void
-  onClose(): void
+  /** cancel：esc、点框外，没选东西 */
+  onClose(cancel?: boolean): void
 }) {
   const t = useT()
   const cfg = useCmds()
@@ -443,15 +444,15 @@ export function Palette(props: {
   }, [toast])
   function change(fn: (c: CmdConfig) => CmdConfig, text: string) {
     const before = cmdConfig()
-    void updateCmds(fn).catch((e) => say(tNow('没存上：{error}', { error: String((e as Error)?.message ?? e) })))
+    void updateCmds(fn).catch((e) => say(tNow('保存失败：{error}', { error: String((e as Error)?.message ?? e) })))
     say(text, before)
   }
   const nameOfId = (id: string) => view.get(id)?.name ?? id
   function togglePin(id: string) {
-    if (pinned.has(id)) change((c) => unpinCmd(c, avail, id), t('取消钉住「{name}」', { name: nameOfId(id) }))
-    else change((c) => pinCmd(c, avail, id), t('钉住了「{name}」，没打字时排在最上面', { name: nameOfId(id) }))
+    if (pinned.has(id)) change((c) => unpinCmd(c, avail, id), t('取消置顶「{name}」', { name: nameOfId(id) }))
+    else change((c) => pinCmd(c, avail, id), t('已置顶「{name}」，未输入时显示在最上方', { name: nameOfId(id) }))
   }
-  const hide = (id: string) => change((c) => hideCmd(c, id), t('藏起了「{name}」，打字搜照样找得到', { name: nameOfId(id) }))
+  const hide = (id: string) => change((c) => hideCmd(c, id), t('已隐藏「{name}」，仍可搜索到', { name: nameOfId(id) }))
   /** 能改的行（有自己的菜单）：命令和文件夹首页那一行；文件夹首页一个个的、笔记没有 */
   const editable = (id: string | undefined) => !!id && view.has(id) && !view.get(id)!.folder && !view.get(id)!.desk
 
@@ -475,7 +476,7 @@ export function Palette(props: {
     setMenu(null)
     if (a.kind === 'pin') togglePin(id)
     else if (a.kind === 'hide') hide(id)
-    else if (a.kind === 'move') change((c) => moveCmd(c, avail, id, a.to, null), t('挪到了「{group}」', { group: groupName(cfg, a.to) }))
+    else if (a.kind === 'move') change((c) => moveCmd(c, avail, id, a.to, null), t('已移到「{group}」', { group: groupName(cfg, a.to) }))
     else if (a.kind === 'newGroup') setMini({ kind: 'group', id, at })
     else if (a.kind === 'keys') {
       // 设快捷键的小弹层放在这一行下面 4，这一行整行露出来
@@ -496,17 +497,17 @@ export function Palette(props: {
       const cmd = mine.find((c) => c.id === id)
       if (cmd)
         void putOnBar(cmd, 'on').then(
-          (r) => setToast({ text: r.zone === 'on' ? tNow('「{name}」放上了选中小条', { name: cmd.name }) : tNow('「{name}」收进了选中小条的 ⋯', { name: cmd.name }), undoFn: r.undo, seq: ++toastSeq }),
+          (r) => setToast({ text: r.zone === 'on' ? tNow('已将「{name}」添加到选中工具栏', { name: cmd.name }) : tNow('已将「{name}」收入选中工具栏的 ⋯', { name: cmd.name }), undoFn: r.undo, seq: ++toastSeq }),
           (e: unknown) => say(String((e as Error)?.message ?? e)),
         )
     } else if (a.kind === 'delete') {
       const cmd = mine.find((c) => c.id === id)
-      if (!cmd) change((c) => deleteOwn(c, id), t('删掉了这条自己的命令'))
+      if (!cmd) change((c) => deleteOwn(c, id), t('已删除此自定义命令'))
       // AI 命令走 commands/store：只在这台 Mac 上的也删得掉，撤回放回原来那一份
       else
         void deleteAiCmd(cmd).then(
-          (undo) => setToast({ text: tNow('删掉了这条自己的命令'), undoFn: undo, seq: ++toastSeq }),
-          (e: unknown) => say(tNow('没删掉：{error}', { error: String((e as Error)?.message ?? e) })),
+          (undo) => setToast({ text: tNow('已删除此自定义命令'), undoFn: undo, seq: ++toastSeq }),
+          (e: unknown) => say(tNow('删除失败：{error}', { error: String((e as Error)?.message ?? e) })),
         )
     }
     if (a.kind !== 'newGroup' && a.kind !== 'keys' && a.kind !== 'alias') input.current?.focus()
@@ -577,7 +578,7 @@ export function Palette(props: {
       // 放回原处（落点就是它自己后面那一条前面）不算改
       const items = L.find((g) => g.id === to.gid)?.items.filter((x) => view.has(x) && !cmdConfig().hidden.includes(x)) ?? []
       if (from === to.gid && (items[items.indexOf(d.id) + 1] ?? null) === to.before) return
-      change((c) => moveCmd(c, avail, d.id, to.gid, to.before), from !== to.gid ? tNow('「{name}」挪到了「{group}」', { name: d.name, group: groupName(cmdConfig(), to.gid) }) : tNow('「{name}」换了位置', { name: d.name }))
+      change((c) => moveCmd(c, avail, d.id, to.gid, to.before), from !== to.gid ? tNow('已将「{name}」移到「{group}」', { name: d.name, group: groupName(cmdConfig(), to.gid) }) : tNow('已移动「{name}」', { name: d.name }))
     }
     // 松手没送到页面（窗口外松手、失焦）：当没拖过，命令不挪（trackDrag，task-0nz63）
     return trackDrag<PointerEvent>({ type: 'pointerdown', button: 0 }, {
@@ -607,7 +608,7 @@ export function Palette(props: {
         if (!edit || cur !== v.group) next = moveCmd(next, all, id, v.group, null)
         return setAlias(next, id, v.alias)
       },
-      edit ? t('存好了「{name}」', { name: cmd.name }) : t('加上了「{name}」', { name: cmd.name }),
+      edit ? t('已保存「{name}」', { name: cmd.name }) : t('已添加「{name}」', { name: cmd.name }),
     )
     input.current?.focus()
   }
@@ -636,7 +637,7 @@ export function Palette(props: {
   const finding = noText && (doneFor !== qt || pdfHits.q !== qt)
   const urlish = looksLikeUrl(qt)
   const groups = [...GROUPS.filter((g) => g.id !== 'recent' && g.id !== 'pin'), ...materialize(cfg, avail).filter((g) => !GROUPS.some((b) => b.id === g.id))].map((g) => ({ id: g.id, name: groupName(cfg, g.id) }))
-  const formGroups = [{ id: 'pin', name: t('钉住的') }, ...groups]
+  const formGroups = [{ id: 'pin', name: t('已固定') }, ...groups]
   const menuCmd = menu ? view.get(menu.id) : undefined
   let lastGroup: Group | '' = ''
   let n = -1
@@ -675,7 +676,7 @@ export function Palette(props: {
     if (r.kind === 'empty')
       return (
         <div key={key} className={'pal-empty' + (drag?.over === r.gid ? ' drop' : '')} data-drop={r.gid} data-empty="1">
-          {r.gid === 'pin' ? t('点一条右边的 ⋯「钉住」，或者拖到这里') : t('拖到这里')}
+          {r.gid === 'pin' ? t('点击一项右侧 ⋯ 中的「置顶」，或拖到此处') : t('拖到这里')}
         </div>
       )
     const i = ++n
@@ -698,8 +699,8 @@ export function Palette(props: {
       return (
         <div key={key} {...common} className={'pal-row sr add' + (on ? ' on' : '')}>
           <Codicon name="add" size={16} className="i" />
-          <span className="nm">{t('加一条自己的命令…')}</span>
-          <span className="lc">{t('打开一处、打开网址、让AI做')}</span>
+          <span className="nm">{t('新建命令…')}</span>
+          <span className="lc">{t('打开一处、打开网址、让 AI 做')}</span>
         </div>
       )
     if (r.kind === 'more')
@@ -721,7 +722,7 @@ export function Palette(props: {
           <span className="chev">
             <Codicon name="chevron-right" size={12} />
           </span>
-          <span className="lc">{t('打字搜照样找得到')}</span>
+          <span className="lc">{t('输入文字也能搜索到')}</span>
         </div>
       )
     const id = r.kind === 'folders' ? FOLDERS_ID : r.id
@@ -761,10 +762,10 @@ export function Palette(props: {
               onMouseDown={(e) => e.preventDefault()}
               onClick={(e) => {
                 e.stopPropagation()
-                change((x) => unhideCmd(x, id), t('放回了「{name}」', { name: c.name }))
+                change((x) => unhideCmd(x, id), t('已恢复「{name}」', { name: c.name }))
               }}
             >
-              {t('放回')}
+              {t('恢复')}
             </button>
           ) : (
             r.kind !== 'child' && r.kind !== 'desk' && more(id)
@@ -775,7 +776,7 @@ export function Palette(props: {
   }
 
   return (
-    <div className="pal-back" onMouseDown={props.onClose}>
+    <div className="pal-back" onMouseDown={() => props.onClose(true)}>
       <div className="pal" role="dialog" aria-label={t('搜索和命令')} onMouseDown={(e) => (e.stopPropagation(), menu && !(e.target as HTMLElement).closest('.pal-more') && setMenu(null), mini && setMini(null))}>
         <div className="pal-in">
           <Codicon name="search" size={18} />
@@ -783,7 +784,7 @@ export function Palette(props: {
             ref={input}
             autoFocus
             aria-label={t('搜索笔记、输入网址或命令')}
-            placeholder={t('搜笔记、PDF里的字，或者说说你要找什么')}
+            placeholder={t('搜索笔记、PDF 和命令')}
             value={q}
             onChange={(e) => (setQ(e.target.value), setShowHidden(false), setMenu(null))}
             onKeyDown={(e) => {
@@ -808,7 +809,7 @@ export function Palette(props: {
                   scrollSel.current = true
                   if (flat.length) setEsel((eidx + (e.key === 'ArrowDown' ? 1 : flat.length - 1)) % flat.length)
                 } else if (e.key === 'Enter' && !e.metaKey && !e.altKey) (e.preventDefault(), act(flat[eidx]))
-                else if (e.key === 'Escape') (e.preventDefault(), props.onClose())
+                else if (e.key === 'Escape') (e.preventDefault(), props.onClose(true))
                 return
               }
               // ↓ ↑ 只在键盘能选的本地结果里挪；结果没出齐时先记着（第 3 轮：40ms 内 ↓ 回车去了 Google；第 4 轮：早按 ↓ 落到没把握的那篇）
@@ -820,7 +821,7 @@ export function Palette(props: {
               // 回车只按出齐了会选中的那一行走：没出齐、后到的结果还能改它，就等（CN 第 2 轮：手快回车把笔记名发到了网上）；
               // 自己用鼠标挪到网页、Claude 那一行的马上走
               else if (e.key === 'Enter') (e.preventDefault(), press('enter'))
-              else if (e.key === 'Escape') (e.preventDefault(), props.onClose())
+              else if (e.key === 'Escape') (e.preventDefault(), props.onClose(true))
             }}
           />
           <kbd>esc</kbd>
@@ -851,11 +852,11 @@ export function Palette(props: {
           ) : (
             <>
               {finding ? (
-                <div className="pal-none">{t('在找「{q}」…', { q: qt })}</div>
+                <div className="pal-none">{t('正在搜索「{q}」…', { q: qt })}</div>
               ) : (
                 noText && (
                   <>
-                    <div className="pal-none">{t('笔记和PDF里都没有「{q}」这几个字', { q: qt })}</div>
+                    <div className="pal-none">{t('笔记和 PDF 里都没有「{q}」这几个字', { q: qt })}</div>
                     {idx === -1 && !urlish && <div className="pal-none-why">{K('pal-web') ? t('回车没有可打开的，{key} 去网页搜', { key: K('pal-web') }) : t('回车没有可打开的')}</div>}
                   </>
                 )
@@ -879,7 +880,7 @@ export function Palette(props: {
                 if (r.group !== lastGroup && !sameSec) {
                   const h =
                     r.group === 'claude' && r.kind === 'claude'
-                      ? { name: t('网页和AI') }
+                      ? { name: t('网页和 AI') }
                       : r.group === 'web' && r.kind === 'url' && r.typed
                         ? { name: t('网页') }
                         : r.group === 'aside' && r.kind === 'cmd' && r.cmd.aside
@@ -955,7 +956,7 @@ export function Palette(props: {
                   void (undoFn ? undoFn() : updateCmds(() => before!))
                 }}
               >
-                {t('撤回')}
+                {t('撤销')}
               </button>
             )}
           </div>
@@ -990,12 +991,12 @@ export function Palette(props: {
             const mine = K(id)
             const other = checkKey(id, combo).clash?.name ?? ''
             closeMini()
-            change((c) => swapKey(c, availNow(), id, combo), t('对调了：「{name}」{key}，「{other}」{otherKey}', { name: nameOfId(id), key: combo, other, otherKey: mine ?? '' }))
+            change((c) => swapKey(c, availNow(), id, combo), t('已对调：「{name}」{key}，「{other}」{otherKey}', { name: nameOfId(id), key: combo, other, otherKey: mine ?? '' }))
           }}
           onClear={() => {
             const id = mini.id
             closeMini()
-            change((c) => setKey(c, availNow(), id, null), t('「{name}」没有快捷键了', { name: nameOfId(id) }))
+            change((c) => setKey(c, availNow(), id, null), t('已移除「{name}」的快捷键', { name: nameOfId(id) }))
           }}
           onReset={() => {
             const id = mini.id
@@ -1018,7 +1019,7 @@ export function Palette(props: {
             const a = v.trim()
             closeMini()
             if (a === (cfg.alias[id] ?? '')) return
-            change((c) => setAlias(c, id, a), a ? t('打「{alias}」就是「{name}」', { alias: a, name: nameOfId(id) }) : t('「{name}」没有别名了', { name: nameOfId(id) }))
+            change((c) => setAlias(c, id, a), a ? t('打「{alias}」就是「{name}」', { alias: a, name: nameOfId(id) }) : t('已移除「{name}」的别名', { name: nameOfId(id) }))
           }}
         />
       )}
@@ -1035,7 +1036,7 @@ export function Palette(props: {
             const name = v.trim() || t('我的一组')
             const gid = `g-${Date.now().toString(36)}`
             closeMini()
-            change((c) => moveCmd(newGroup(c, avail, name, gid), avail, id, gid, null), t('挪到了「{group}」', { group: name }))
+            change((c) => moveCmd(newGroup(c, avail, name, gid), avail, id, gid, null), t('已移到「{group}」', { group: name }))
           }}
         />
       )}
@@ -1058,7 +1059,7 @@ function footKeys(K: (id: string) => string | null, t: (k: string, p?: Params) =
   // 底栏是一串小写的短语（英文「↑↓ select · ↵ open」），和命令名不是一个写法：带上「用在哪」
   const menu = part('pal-menu', t('这一条能做什么', { ctx: '命令面板底栏' }))
   const before = [part('up-down', t('选择', { ctx: '命令面板底栏' })), part('enter', t('打开', { ctx: '命令面板底栏' }))].filter(Boolean).join(' · ')
-  const after = [part('pal-web', t('网页搜', { ctx: '命令面板底栏' })), part('pal-claude', t('让Claude找', { ctx: '命令面板底栏' })), part('escape', t('关闭', { ctx: '命令面板底栏' }))].filter(Boolean).join(' · ')
+  const after = [part('pal-web', t('网页搜索', { ctx: '命令面板底栏' })), part('pal-claude', t('询问 Claude', { ctx: '命令面板底栏' })), part('escape', t('关闭', { ctx: '命令面板底栏' }))].filter(Boolean).join(' · ')
   return (
     <>
       {before}
@@ -1154,7 +1155,7 @@ function RowView(p: {
       <>
         <NoteIcon path={h.path} boards={p.boards} digests={p.digests} />
         <span className="nm">{/\.pdf$/i.test(h.path) ? nameOf(h.path) : titleOf(h.path)}</span>
-        <span className="lc">{h.page ? t('第{n}页', { n: h.page }) : folderOf(h.path)}</span>
+        <span className="lc">{h.page ? t('第 {n} 页', { n: h.page }) : folderOf(h.path)}</span>
         <span className="sn">
           <Marked text={h.snippet} words={p.words} />
         </span>
@@ -1164,12 +1165,12 @@ function RowView(p: {
     body = (
       <>
         <Codicon name="globe" size={16} className="i" />
-        <span className="nm">{isSearchUrl(r.url) ? t('在右栏网页里搜') : t('在右栏网页里打开')}</span>
+        <span className="nm">{isSearchUrl(r.url) ? t('在右栏网页里搜') : t('在右栏网页中打开')}</span>
         <span className="sn">{decodeUrl(r.url).replace(/^https?:\/\/(www\.)?/, '')}</span>
         {keyFor('pal-web') && <kbd className="rt">{keyFor('pal-web')}</kbd>}
       </>
     )
-  else if (r.kind === 'more') body = <span className="nm">{t('还有{n}条', { n: r.n })}</span>
+  else if (r.kind === 'more') body = <span className="nm">{t('还有 {n} 条', { n: r.n })}</span>
   else if (r.kind === 'found')
     body = (
       <>
@@ -1177,7 +1178,7 @@ function RowView(p: {
         <span className="col">
           <span className="nm">
             {/\.(pdf|html?)$/i.test(r.found.path) ? nameOf(r.found.path) : titleOf(r.found.path)}
-            {r.found.page ? ` · ${t('第{n}页', { n: r.found.page })}` : ''}
+            {r.found.page ? ` · ${t('第 {n} 页', { n: r.found.page })}` : ''}
           </span>
           <span className="sn">{r.found.why || folderOf(r.found.path)}</span>
         </span>
@@ -1187,24 +1188,24 @@ function RowView(p: {
     body = (
       <>
         <Codicon name="loading" size={16} className="i spin" />
-        <span className="nm">{t('Claude在翻文件…')}</span>
-        <span className="sn">{t('已看{n}个 · {step}', { n: p.claude.looked, step: p.claude.step })}</span>
-        <span className="rt">{t('停下')}</span>
+        <span className="nm">{t('Claude 在翻文件…')}</span>
+        <span className="sn">{t('已看 {n} 个 · {step}', { n: p.claude.looked, step: p.claude.step })}</span>
+        <span className="rt">{t('停止')}</span>
       </>
     )
   else if (p.claude.phase === 'done')
     body = (
       <>
         <EngineLogo id="claude" size={16} className="i" />
-        <span className="nm">{t('Claude也没找到「{q}」', { q: p.q })}</span>
-        <span className="sn">{p.claude.error ?? t('换个说法再试，或者回车让它再找一遍')}</span>
+        <span className="nm">{t('Claude 也未找到「{q}」', { q: p.q })}</span>
+        <span className="sn">{p.claude.error ?? t('换个说法再试，或按回车重新搜索')}</span>
       </>
     )
   else
     body = (
       <>
         <EngineLogo id="claude" size={16} className="i" />
-        <span className="nm">{t('让Claude帮我找「{q}」', { q: p.q })}</span>
+        <span className="nm">{t('让 Claude 搜索「{q}」', { q: p.q })}</span>
         <span className="rt">{t('几秒到十几秒')}</span>
         {keyFor('pal-claude') && <kbd className="rt2">{keyFor('pal-claude')}</kbd>}
       </>

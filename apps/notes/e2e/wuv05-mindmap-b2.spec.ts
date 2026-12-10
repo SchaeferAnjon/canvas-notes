@@ -34,7 +34,7 @@ const mid = async (page: Page, text: string) => {
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 }
 }
 
-test('① 备注：续行是备注（不并进主题的字），点小图标打开、改了只动那几行；⇧⌘N 给没备注的加一段；⌘Z 撤回', async () => {
+test('① 备注：续行是备注（不并进主题的字），点小图标打开、改了只动那几行；⇧⌘N 给没备注的加一段；⌘Z 撤销', async () => {
   const run = await launch(map2Files(MAP2_OPEN), { CN_AI_FAKE: '1' })
   const { page } = run
   try {
@@ -81,7 +81,7 @@ test('① 备注：续行是备注（不并进主题的字），点小图标打�
   }
 })
 
-test('② 在导图里找：⇧⌘F 右上角出找的条，找主题的字和备注，↵ 下一处，收着的枝临时展开（不写文件），esc 关掉就收回；⌘F 照旧是全库搜', async () => {
+test('② 在导图中查找：⇧⌘F 右上角出找的条，找主题的字和备注，↵ 下一处，收着的枝临时展开（不写文件），esc 关掉就收回；⌘F 照旧是全库搜', async () => {
   const run = await launch(map2Files(), { CN_AI_FAKE: '1' })
   const { page } = run
   try {
@@ -91,12 +91,12 @@ test('② 在导图里找：⇧⌘F 右上角出找的条，找主题的字和�
     const bar = board(page).getByTestId('find-bar')
     await expect(bar).toBeVisible()
     await expect(bar.getByRole('textbox')).toBeFocused()
-    await expect(bar.getByTestId('find-note')).toHaveText('找主题的字和备注；收着的枝里找到了会临时展开')
+    await expect(bar.getByTestId('find-note')).toHaveText('搜索主题文字和备注；折叠分支中的结果会临时展开')
     await page.keyboard.type('矩阵')
     // 4 处：主题「矩阵表示」、「列 = 基向量的像」的备注、「复合 = 矩阵相乘」、链接「详见 第3讲 矩阵乘法」
     await expect(bar.getByTestId('find-count')).toHaveText('1/4')
     await expect(node(page, '矩阵表示')).toHaveClass(/\bhitcur\b/)
-    await expect(bar.getByTestId('find-note')).toHaveText('第 1 处：「矩阵表示」 · 「矩阵表示」本来收着，先临时展开了，关掉就收回')
+    await expect(bar.getByTestId('find-note')).toHaveText('第 1 处：「矩阵表示」 · 「矩阵表示」原为折叠，已临时展开，关闭后恢复折叠')
     // 收着的「矩阵表示」临时展开了：17 个，圆点是虚线；文件一个字节没变
     await expect(board(page).locator('.mm-node:not(.sumt)')).toHaveCount(17)
     await expect(node(page, '矩阵表示').locator('.fold.tmp')).toHaveCount(1)
@@ -117,12 +117,12 @@ test('② 在导图里找：⇧⌘F 右上角出找的条，找主题的字和�
     await page.keyboard.press('Shift+Enter')
     await expect(bar.getByTestId('find-count')).toHaveText('3/4')
     // 不找备注：3 处
-    await bar.getByRole('button', { name: '也找备注' }).click()
+    await bar.getByRole('button', { name: '也搜索备注' }).click()
     await expect(bar.getByTestId('find-count')).toHaveText('1/3')
     // 没有的：提示到全库找
     await bar.getByRole('textbox').fill('没有这个词')
     await expect(bar.getByTestId('find-count')).toHaveText('0')
-    await expect(bar.getByTestId('find-note')).toHaveText('这块导图里没有「没有这个词」 · 到全库找 ⌘K')
+    await expect(bar.getByTestId('find-note')).toHaveText('此导图中没有「没有这个词」 · 在全库中搜索 ⌘K')
     // esc 关掉：收回去，文件没变
     await page.keyboard.press('Escape')
     await expect(bar).toHaveCount(0)
@@ -136,7 +136,7 @@ test('② 在导图里找：⇧⌘F 右上角出找的条，找主题的字和�
     // 标签条「⋯」›「在导图里找」：一样开找的条（写着 ⇧⌘F）
     await armMenus(run)
     await acts(page).getByRole('button', { name: '更多' }).click()
-    await pickMenu(run, '在导图里找')
+    await pickMenu(run, '在导图中查找')
     await expect(bar).toBeVisible()
     await expect(bar.getByRole('textbox')).toBeFocused()
   } finally {
@@ -198,7 +198,7 @@ test('⑤⑥⑨ 多选：⌘ 点、⇧ 点、空白处拖框；操作条加外�
     await node(page, 'im T 所有的像').click({ modifiers: ['Meta'] })
     const bar = board(page).getByTestId('map-selbar')
     await expect(bar).toBeVisible()
-    await expect(bar).toContainText('已选2个')
+    await expect(bar).toContainText('已选 2 个')
     await expect(node(page, 'ker T 映到 0')).toHaveClass(/\bsel\b/)
     await expect(node(page, 'im T 所有的像')).toHaveClass(/\bsel\b/)
     // 外框：记在前面那个上，从它起 2 个；接着写名字
@@ -244,7 +244,7 @@ test('⑤⑥⑨ 多选：⌘ 点、⇧ 点、空白处拖框；操作条加外�
     const a = (await node(page, '旋转').boundingBox())!
     const c = (await node(page, '求导 d/dx').boundingBox())!
     await dragTo(page, { x: a.x - 16, y: a.y - 6 }, { x: c.x + c.width + 30, y: c.y + c.height + 6 })
-    await expect(bar).toContainText('已选3个')
+    await expect(bar).toContainText('已选 3 个')
     // 概要：一个括号收成一句话
     await bar.getByRole('button', { name: '概要' }).click()
     await expect.poll(() => line(read(run), '旋转')).toBe('    - 旋转 <!-- box=0.073,0.591,0.072,0.068 sum=3 -->')
@@ -262,14 +262,14 @@ test('⑤⑥⑨ 多选：⌘ 点、⇧ 点、空白处拖框；操作条加外�
     })
     await node(page, 'T(u+v)=T(u)+T(v)').click()
     await node(page, '先加再映射，和先映射再加，结果一样；数乘也一样').click({ modifiers: ['Shift'] })
-    await expect(bar).toContainText('已选3个')
+    await expect(bar).toContainText('已选 3 个')
     await bar.getByRole('button', { name: '拷贝' }).click()
     await expect
       .poll(() => run.app.evaluate(() => (globalThis as unknown as { cnCopied: string[] }).cnCopied.at(-1)))
       .toBe('- T(u+v)=T(u)+T(v)\n- T(cv)=cT(v)\n- 先加再映射，和先映射再加，结果一样；数乘也一样')
     // 删除：三个一起删，联系线的那一头没了（属性早删了），⌘Z 回来
     const before = read(run)
-    await bar.getByRole('button', { name: '删掉这几个（连同下面的）' }).click()
+    await bar.getByRole('button', { name: '删除所选主题（含子主题）' }).click()
     await expect.poll(() => read(run)).not.toContain('T(u+v)=T(u)+T(v)')
     await expect(node(page, '定义')).toHaveCount(1)
     await layer(page).focus()
@@ -288,7 +288,7 @@ test('⑤ 几个一起拖：⌘ 点选两个，拖其中一个到别的主题正
     await openMap(page, 17)
     await node(page, 'T(cv)=cT(v)').click()
     await node(page, '投影').click({ modifiers: ['Meta'] })
-    await expect(board(page).getByTestId('map-selbar')).toContainText('已选2个')
+    await expect(board(page).getByTestId('map-selbar')).toContainText('已选 2 个')
     await dragTo(page, await mid(page, '投影'), await mid(page, '核与像'))
     await expect.poll(() => read(run)).toContain(
       '    - 秩-零化度定理 <!-- box=0.579,0.872,0.186,0.068 -->\n      dim V = dim ker T + dim im T。\n\n      老师说这是这一章最要紧的一条，期末必考。\n    - T(cv)=cT(v) <!-- box=0.054,0.338,0.166,0.066 -->\n    - 投影 <!-- box=0.061,0.754,0.072,0.068 -->\n',
@@ -351,7 +351,7 @@ test('⑦ 浮动主题：双击空白处加一个（直接打字，写在大树�
   }
 })
 
-test('⑧ 图片：选中主题贴一张图（存进附件，写在字后面、宽记在行尾），图在字上面；拖右下角改宽；右键去掉图片回到原样', async () => {
+test('⑧ 图片：选中主题贴一张图（保存到附件，写在字后面、宽记在行尾），图在字上面；拖右下角改宽；右键去掉图片回到原样', async () => {
   const run = await launch(map2Files(MAP2_OPEN), { CN_AI_FAKE: '1' })
   const { page } = run
   try {
@@ -456,7 +456,7 @@ test('④⑫ 导出：⌘K「导出导图…」和标签条「⋯」都能开；
     await expect(dlg.getByTestId('map-export-preview').locator('img')).toBeVisible()
     // PNG 2 倍
     await dlg.getByTestId('map-export-fmt').getByRole('radio', { name: 'PNG 图片' }).click()
-    await dlg.getByTestId('map-export-scale').getByRole('radio', { name: '2倍' }).click()
+    await dlg.getByTestId('map-export-scale').getByRole('radio', { name: '2 倍' }).click()
     const note = await dlg.locator('.note').textContent()
     const px = Number(/(\d+) 像素宽/.exec(note!)![1])
     await dlg.getByTestId('map-export-go').click()

@@ -9,13 +9,13 @@ const s = (phase: SearchStatus['phase'], done = 0, total = 0): SearchStatus => (
 const e = (phase: EmbedModelStatus['phase'], o: Partial<EmbedModelStatus> = {}): EmbedModelStatus => ({ phase, model: 'e5', semantic: true, got: 0, size: 0, done: 0, total: 0, ...o })
 
 it('建索引时写 N/M 和在建哪一层；下模型一句百分比；闲着、只是在等时没有', () => {
-  expect(indexJobText(s('text', 3, 18), e('e5'), t)).toEqual({ icon: 'search', layer: 'text', text: '建索引3/18', progress: { done: 3, total: 18 } })
-  expect(indexJobText(s('embed', 320, 1000), e('e5'), t)).toEqual({ icon: 'search', layer: 'embed', text: '建索引320/1000', progress: { done: 320, total: 1000 } })
+  expect(indexJobText(s('text', 3, 18), e('e5'), t)).toEqual({ icon: 'search', layer: 'text', text: '建索引 3/18', progress: { done: 3, total: 18 } })
+  expect(indexJobText(s('embed', 320, 1000), e('e5'), t)).toEqual({ icon: 'search', layer: 'embed', text: '建索引 320/1000', progress: { done: 320, total: 1000 } })
   // 报过头了也不写超过总数
-  expect(indexJobText(s('embed', 1003, 1000), e('e5'), t)?.text).toBe('建索引1000/1000')
+  expect(indexJobText(s('embed', 1003, 1000), e('e5'), t)?.text).toBe('建索引 1000/1000')
   expect(indexJobText(s('ready'), e('downloading', { got: 242, size: 605 }), t)).toEqual({ icon: 'cloud-download', text: '下载本机模型 40%', progress: { done: 242, total: 605 } })
   expect(indexJobText(s('ready'), e('verifying'), t)?.text).toBe('校验本机模型')
-  expect(indexJobText(s('ready'), e('indexing', { done: 5, total: 10 }), t)).toMatchObject({ layer: 'big', text: '建索引5/10', progress: { done: 5, total: 10 } })
+  expect(indexJobText(s('ready'), e('indexing', { done: 5, total: 10 }), t)).toMatchObject({ layer: 'big', text: '建索引 5/10', progress: { done: 5, total: 10 } })
   // 还没切出段数：不写一直不动的 0，也不画进度
   expect(indexJobText(s('embed', 0, 0), e('indexing', { done: 0, total: 0 }), t)).toEqual({ icon: 'search', layer: 'big', text: '建索引…' })
   expect(indexJobText(s('ready'), e('ready'), t)).toBeNull()
@@ -25,15 +25,15 @@ it('建索引时写 N/M 和在建哪一层；下模型一句百分比；闲着�
 })
 
 it('已用多久：秒、分秒、小时分', () => {
-  expect(spent(42_400, t)).toBe('42秒')
-  expect(spent(200_000, t)).toBe('3分20秒')
-  expect(spent(3_900_000, t)).toBe('1小时5分')
+  expect(spent(42_400, t)).toBe('42 秒')
+  expect(spent(200_000, t)).toBe('3 分 20 秒')
+  expect(spent(3_900_000, t)).toBe('1 小时 5 分')
 })
 
 it('暂停着：底栏写「已暂停」，带 paused', () => {
   const p = (phase: SearchStatus['phase'], done: number, total: number): SearchStatus => ({ ...s(phase, done, total), paused: true })
-  expect(indexJobText(p('embed', 193, 3000), e('e5'), t)).toMatchObject({ text: '建索引193/3000 · 已暂停', paused: true, progress: { done: 193, total: 3000 } })
-  expect(indexJobText(p('ready', 0, 0), e('indexing', { done: 5, total: 10 }), t)).toMatchObject({ text: '建索引5/10 · 已暂停', paused: true })
+  expect(indexJobText(p('embed', 193, 3000), e('e5'), t)).toMatchObject({ text: '建索引 193/3000 · 已暂停', paused: true, progress: { done: 193, total: 3000 } })
+  expect(indexJobText(p('ready', 0, 0), e('indexing', { done: 5, total: 10 }), t)).toMatchObject({ text: '建索引 5/10 · 已暂停', paused: true })
   expect(indexJobText(p('ready', 0, 0), e('indexing'), t)).toMatchObject({ text: '建索引 · 已暂停', paused: true })
   expect(indexJobText(s('embed', 193, 3000), e('e5'), t)?.paused).toBeUndefined()
 })
@@ -47,11 +47,11 @@ it('约剩：按最近半分钟的快慢估；这一阶段量了不到 15 秒不
   for (let s = 21; s <= 60; s++) addSample(m, s * 1000, 10 + (s - 20) * 10)
   // 窗口只留最近半分钟（外面留一个起点）：每秒 10 段，还剩 2590 段 ≈ 4.3 分钟
   expect(m.samples[0]![0]).toBeGreaterThanOrEqual(29_000)
-  expect(eta(m, 3000, t)).toBe('5分钟')
+  expect(eta(m, 3000, t)).toBe('5 分钟')
   // 同一条轨迹按整段平均（60 秒 410 段）会估成 7 分钟：开头慢把它拖多了
-  expect(eta({ first: 0, samples: [[0, 0], [60_000, 410]] }, 3000, t)).toBe('7分钟')
+  expect(eta({ first: 0, samples: [[0, 0], [60_000, 410]] }, 3000, t)).toBe('7 分钟')
   // 最近半分钟没往前走：不估
   expect(eta({ first: 0, samples: [[30_000, 500], [60_000, 500]] }, 3000, t)).toBeNull()
-  expect(eta({ first: 0, samples: [[0, 0], [60_000, 2990]] }, 3000, t)).toBe('不到1分钟')
-  expect(eta({ first: 0, samples: [[0, 100], [60_000, 101]] }, 1000, t)).toBe('15小时')
+  expect(eta({ first: 0, samples: [[0, 0], [60_000, 2990]] }, 3000, t)).toBe('不到 1 分钟')
+  expect(eta({ first: 0, samples: [[0, 100], [60_000, 101]] }, 1000, t)).toBe('15 小时')
 })

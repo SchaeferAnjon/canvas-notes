@@ -67,7 +67,7 @@ test('输入框：拼错的词右键给拼写建议，点一个就换掉', async
 
 const DOC = '# 读书\n\n看 [[另一篇]] 和 [官网](https://example.com/x)\n\n第二段文字\n\n第三段 hello world\n'
 
-test('文档：双链右键「在新标签打开」、段落「转成 › 待办」、选字「加粗」都真的改了', async () => {
+test('文档：双链右键「在新标签页中打开」、段落「转成 › 待办」、选字「加粗」都真的改了', async () => {
   const run = await launch({ '读书.md': DOC, '另一篇.md': '# 另一篇\n' })
   const { page, vault } = run
   try {
@@ -77,8 +77,8 @@ test('文档：双链右键「在新标签打开」、段落「转成 › 待办
 
     await ed.locator('.cm-wikilink', { hasText: '另一篇' }).click({ button: 'right' })
     const m = await openedMenu(run)
-    expect(menuLabels(m).slice(0, 3)).toEqual(['打开', '在新标签打开', '拷贝双链'])
-    await pickMenu(run, '在新标签打开')
+    expect(menuLabels(m).slice(0, 3)).toEqual(['打开', '在新标签页中打开', '拷贝双链'])
+    await pickMenu(run, '在新标签页中打开')
     await expect(tabOn(page)).toHaveText('另一篇')
     await expect(page.getByRole('tab', { name: '读书' })).toHaveCount(1)
 
@@ -119,7 +119,7 @@ test('文档：双链右键「在新标签打开」、段落「转成 › 待办
   }
 })
 
-test('文档：网址右键「拷贝链接」；段落「问 AI」把引文放进 AI 输入框；「翻译」在右键的地方弹出译文，能拷贝', async () => {
+test('文档：网址右键「拷贝链接」；段落「问 AI」把引文放进 AI 输入框；「翻译」在这一块下面弹出译文小卡，能拷贝', async () => {
   const run = await launch({ '读书.md': DOC }, { CN_AI_FAKE: '1', CN_AI_FAKE_DELAY_MS: '50' })
   const { page } = run
   try {
@@ -143,12 +143,15 @@ test('文档：网址右键「拷贝链接」；段落「问 AI」把引文放�
     await pickMenu(run, '翻译这一块')
     const tr = page.getByRole('dialog', { name: '译文' })
     await expect(tr).toBeVisible()
-    await expect(tr.locator('.tr-pop-text')).not.toHaveText('正在翻译…', { timeout: 15_000 })
-    const got = (await tr.locator('.tr-pop-text').textContent())!
+    // 译文小卡（task-7g4l8）：翻好了写译文，拷贝以后按钮变「已拷贝」、卡还在，Esc 收起
+    await expect(tr.locator('[data-tr]')).toBeVisible({ timeout: 15_000 })
+    const got = (await tr.locator('[data-tr]').textContent())!
     expect(got).toContain('hello world')
     await tr.getByRole('button', { name: '拷贝' }).click()
-    await expect(tr).toBeHidden()
     await expect.poll(() => clipboardText(run)).toBe(got)
+    await expect(tr.getByRole('button', { name: '已拷贝' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(tr).toBeHidden()
   } finally {
     await run.close()
   }

@@ -25,10 +25,10 @@ export async function migrateTodos(folder: string, reload: () => void, force = f
     if (!r) return
     reload()
     app().refresh()
-    const said = t('首页待办卡里的{n}条搬进了「{path}」', { n: r.moved, path: r.path })
-    app().noticeUndo(r.commitError ? t('{said}；提交没成功：{err}', { said, err: r.commitError }) : said, () => {
+    const said = t('已将首页待办卡中的 {n} 条移到「{path}」', { n: r.moved, path: r.path })
+    app().noticeUndo(r.commitError ? t('{said}；提交失败：{err}', { said, err: r.commitError }) : said, () => {
       void window.cnTodo.unmigrate(r.undo).then((u) => {
-        if (!u.ok) app().notice(u.reason === 'changed' ? t('「{path}」后来又改过，撤不回了', { path: r.path }) : t('撤不回了'))
+        if (!u.ok) app().notice(u.reason === 'changed' ? t('「{path}」已被修改，无法撤销', { path: r.path }) : t('无法撤销'))
         reload()
         app().refresh()
       })
@@ -59,10 +59,10 @@ export function TodoCard(props: { folder: string; w: WidgetData; reload(): void 
       <TodoGroups list={list} owner={owner} src showDone limit={12} />
       {legacy > 0 && props.w.todosKept && (
         <button className="td-more td-btn td-legacy" onClick={() => void migrateTodos(props.folder, props.reload, true)}>
-          {t('首页卡里还有{n}条旧待办 · 搬进「{path}」', { n: legacy, path: todoNoteOf(props.folder) })}
+          {t('首页卡里还有 {n} 条旧待办 · 搬进「{path}」', { n: legacy, path: todoNoteOf(props.folder) })}
         </button>
       )}
-      <QuickAdd where={{ folder: props.folder }} label={t('首页加一条')} placeholder={t('加一条，写进 {path}', { path: todoNoteOf(props.folder) })} className="td-qa-card" />
+      <QuickAdd where={{ folder: props.folder }} label={t('在首页新建待办')} placeholder={t('新建待办 · {path}', { path: todoNoteOf(props.folder) })} className="td-qa-card" />
       <TodoPop owner={owner} />
     </div>
   )

@@ -177,7 +177,7 @@ export function FolderHomeView(props: {
     const prev = home
     save({ ...home, cover })
     setGallery(false)
-    props.onNotice(t('封面换好了'), () => save(prev))
+    props.onNotice(t('已更换封面'), () => save(prev))
   }
   // 拖进这一页（2026-11-25 收件箱「新建的文件夹 PDF 没有办法直接拖进去」）：哪一类文件夹的首页都收。
   // 访达拖来的 PDF 拷一份进这个文件夹（有课件进度卡时卡亮起来、盖那句话，没有时整页盖一层）；
@@ -222,12 +222,12 @@ export function FolderHomeView(props: {
       try {
         const r = await window.cnFolder.importPdfs(folder, paths)
         const names = (l: string[]) => list(l.map((p) => p.split('/').pop()!))
-        const had = r.already.length ? (r.already.length > 1 || r.added.length ? t('{folder}里已经有「{names}」了', { folder: title, names: names(r.already) }) : t('{folder}里已经有这份了', { folder: title })) : ''
-        if (!r.added.length) return props.onNotice(had || (slidesId ? t('课件进度只收PDF') : t('只收PDF，没有拷进「{folder}」', { folder: title })))
+        const had = r.already.length ? (r.already.length > 1 || r.added.length ? t('{folder}中已存在「{names}」', { folder: title, names: names(r.already) }) : t('{folder}中已存在此文件', { folder: title })) : ''
+        if (!r.added.length) return props.onNotice(had || (slidesId ? t('课件进度只收 PDF') : t('只收 PDF，没有拷进「{folder}」', { folder: title })))
         setJustIn((s) => new Set([...s, ...r.added]))
         if (slidesId) setFlash(slidesId)
-        const skipped = r.skipped.length ? t('{n}个不是PDF，没收', { n: r.skipped.length }) : ''
-        props.onNotice([t('拷进了{folder}：{names}', { folder: title, names: names(r.added) }), had, skipped].filter(Boolean).join(' · '), () => {
+        const skipped = r.skipped.length ? t('{n} 个不是 PDF，没收', { n: r.skipped.length }) : ''
+        props.onNotice([t('已拷贝到{folder}：{names}', { folder: title, names: names(r.added) }), had, skipped].filter(Boolean).join(' · '), () => {
           void window.cnFolder.unimportPdfs(r.added).catch((err) => props.onNotice(errText(err)))
         })
       } catch (err) {
@@ -257,7 +257,7 @@ export function FolderHomeView(props: {
       {dropOver && !(dropOver === 'files' && slidesId) && (
         <div className="fw-dropover fh-dropover" data-testid="home-drop">
           <div className="fw-drop-tag">
-            <b>{dropOver === 'files' ? t('松手收进{name}', { name: title }) : t('松手挪进{name}', { name: title })}</b>
+            <b>{dropOver === 'files' ? t('松手收进{name}', { name: title }) : t('松开以移到{name}', { name: title })}</b>
             {dropOver === 'files' && <span>{t('拷一份进这个文件夹，访达里的原文件不动')}</span>}
           </div>
         </div>
@@ -290,7 +290,7 @@ export function FolderHomeView(props: {
                   <span className="cpick">
                     <button className="cbtn" data-cover-pick onClick={() => setGallery((v) => !v)} aria-expanded={gallery}>
                       <Codicon name="file-media" size={14} />
-                      {t('换封面')}
+                      {t('更换封面')}
                     </button>
                     {gallery && <FolderCoverGallery cover={home.cover} onPick={pickCover} onNotice={props.onNotice} onClose={() => setGallery(false)} />}
                   </span>
@@ -309,10 +309,10 @@ export function FolderHomeView(props: {
                       save({ ...home, coverY: adjustY })
                       setAdjustY(null)
                       // 不翻：.首页.json 是磁盘上的文件名
-                      props.onNotice(t('位置存好了：写在这个文件夹的「{file}」里', { file: '.首页.json' }))
+                      props.onNotice(t('已保存位置：写入此文件夹的「{file}」', { file: '.首页.json' }))
                     }}
                   >
-                    {t('存好')}
+                    {t('保存')}
                   </button>
                   <button className="cbtn" autoFocus onClick={() => setAdjustY(null)}>
                     {t('取消')}
@@ -348,10 +348,10 @@ export function FolderHomeView(props: {
                   />
                 ) : (
                   <h2
-                    data-tip={t('双击改名')}
+                    data-tip={t('双击重命名')}
                     data-side="below"
                     onDoubleClick={() =>
-                      fixed ? props.onNotice(cat ? t('「{name}」是软件自带的分类，不改名；封面、图标、颜色都能换', { name: title }) : t('「{name}」是软件自带的文件夹，不改名', { name: title })) : setNaming(true)
+                      fixed ? props.onNotice(cat ? t('「{name}」是内置分类，无法重命名；封面、图标和颜色可更改', { name: title }) : t('「{name}」是内置文件夹，无法重命名', { name: title })) : setNaming(true)
                     }
                   >
                     {title}
@@ -390,8 +390,8 @@ export function FolderHomeView(props: {
                   </div>
                 )}
                 {(menu === 'tpl' || menu === 'reset') && (
-                  <div className="fh-pop confirm" role="dialog" aria-label={menu === 'tpl' ? t('设为{name}？', { name: tplName }) : t('恢复成默认的{kind}首页？', { kind: kindLabel })}>
-                    <h4>{menu === 'tpl' ? t('设为{name}？', { name: tplName }) : t('恢复成默认的{kind}首页？', { kind: kindLabel })}</h4>
+                  <div className="fh-pop confirm" role="dialog" aria-label={menu === 'tpl' ? t('设为{name}？', { name: tplName }) : t('恢复为默认{kind}首页？', { kind: kindLabel })}>
+                    <h4>{menu === 'tpl' ? t('设为{name}？', { name: tplName }) : t('恢复为默认{kind}首页？', { kind: kindLabel })}</h4>
                     <p>
                       {menu === 'tpl'
                         ? t('以后新建的{kind}文件夹，首页都用这一页的组件、排法和外观。已有的不变。存在{path}。', { kind: kindLabel, path: templateFileOf(kind) })
@@ -410,11 +410,11 @@ export function FolderHomeView(props: {
                             if (which === 'tpl') {
                               await window.cnFolder.set(folder, home)
                               await window.cnFolder.setTemplate(folder)
-                              props.onNotice(t('设为{name}了 · 以后新建的{kind}用这个样子', { name: tplName, kind: kindLabel }))
+                              props.onNotice(t('已设为{name} · 之后新建的{kind}将使用此样式', { name: tplName, kind: kindLabel }))
                             } else {
                               const prev = home
                               setHome(await window.cnFolder.reset(folder))
-                              props.onNotice(t('恢复成默认的样子了 · 文件一个没动'), () => save(prev))
+                              props.onNotice(t('已恢复默认样式 · 文件未更改'), () => save(prev))
                             }
                           } catch (e) {
                             props.onNotice(errText(e))
@@ -431,7 +431,7 @@ export function FolderHomeView(props: {
             </div>
             {cat && (
               <div className="fh-desc" data-testid="cat-desc">
-                <span className="q">{t('放什么：')}</span>
+                <span className="q">{t('用途：')}</span>
                 {descEdit ? (
                   <input
                     aria-label={t('这一类放什么')}
@@ -450,13 +450,13 @@ export function FolderHomeView(props: {
                       if (!text || text === descShown) return
                       void setDesc(cat.name, text).then(
                         // 不翻：.canvas-notes/分类.json 是磁盘上的文件名
-                        () => props.onNotice(t('写进了库里的「{file}」：梦游归类、「移到…」菜单都按这句排', { file: '.canvas-notes/分类.json' })),
+                        () => props.onNotice(t('已写入库中的「{file}」：梦游归类和「移到…」菜单均按此描述排序', { file: '.canvas-notes/分类.json' })),
                         (err) => props.onNotice(errText(err)),
                       )
                     }}
                   />
                 ) : (
-                  <span className="ed" role="button" tabIndex={0} aria-label={t('这一类放什么：{desc}（点一下改）', { desc: descShown })} onClick={() => setDescEdit(true)} onKeyDown={(e) => e.key === 'Enter' && setDescEdit(true)}>
+                  <span className="ed" role="button" tabIndex={0} aria-label={t('用途：{desc}（点击修改）', { desc: descShown })} onClick={() => setDescEdit(true)} onKeyDown={(e) => e.key === 'Enter' && setDescEdit(true)}>
                     {descShown}
                     <Codicon name="edit" size={12} className="pen" />
                   </span>
@@ -470,16 +470,16 @@ export function FolderHomeView(props: {
                     <span className="k">{t('样式')}</span>
                     <div className="seg">
                       <button className={home.style === 'a' ? 'on' : ''} onClick={() => save({ ...home, style: 'a' })}>
-                        {t('A封面')}
+                        {t('A 封面')}
                       </button>
                       <button className={home.style === 'b' ? 'on' : ''} onClick={() => save({ ...home, style: 'b' })}>
-                        {t('B整页背景')}
+                        {t('B 整页背景')}
                       </button>
                     </div>
                     <span className="bar" />
                     <button className="btn btn-sm" onClick={() => (setMenu(null), setGallery(true), document.querySelector('.fhome .hscroll')?.scrollTo({ top: 0, behavior: 'smooth' }))}>
                       <Codicon name="file-media" size={14} />
-                      {t('换封面')}
+                      {t('更换封面')}
                     </button>
                   </>
                 )}
@@ -557,11 +557,11 @@ export function FolderHomeView(props: {
                             <span className="lbl">{t('收起')}</span>
                           </button>
                           <button
-                            aria-label={t('删掉{name}', { name: t(w.cond?.name ?? info.name) })}
-                            title={t('删掉这个组件（文件不动）')}
+                            aria-label={t('删除{name}', { name: t(w.cond?.name ?? info.name) })}
+                            title={t('删除组件（不删除文件）')}
                             onClick={() => {
                               save(removeWidget(home, id))
-                              props.onNotice(t('删了「{name}」组件 · 文件一个没动', { name: t(w.cond?.name ?? info.name) }), () => save(home))
+                              props.onNotice(t('已删除「{name}」组件 · 文件未更改', { name: t(w.cond?.name ?? info.name) }), () => save(home))
                             }}
                           >
                             <Codicon name="trash" size={12} />
@@ -576,8 +576,8 @@ export function FolderHomeView(props: {
                       <span className="truncate">{t(w.type === 'list' ? w.cond!.name : info.name)}</span>
                       <span className="sp" />
                       {total > 0 && <span className="n num">{total}</span>}
-                      {w.type === 'courses' && courses > 0 && <span className="n num">{t('{n}门', { n: courses })}</span>}
-                      {w.type === 'doubts' && !!asked?.items.length && <span className="n num">{t('{n}问', { n: asked.items.length })}</span>}
+                      {w.type === 'courses' && courses > 0 && <span className="n num">{t('{n} 门', { n: courses })}</span>}
+                      {w.type === 'doubts' && !!asked?.items.length && <span className="n num">{t('{n} 问', { n: asked.items.length })}</span>}
                       {w.type === 'notes' && !editing && <CaptureAction onCapture={() => openCapture({ course: title })} />}
                       {w.type === 'slides' && !editing && <SlidesResume c={ctx(id)} />}
                       {w.type === 'todo' && !editing && <TodoOpen folder={folder} />}
@@ -593,9 +593,9 @@ export function FolderHomeView(props: {
             )}
             {editing && (
               <div className="tray">
-                <div className="hd">{t('收起来的组件，点一下放回首页')}</div>
+                <div className="hd">{t('已收起的组件，点击恢复到首页')}</div>
                 <div className="items">
-                  {home.hidden.length === 0 && <span className="none">{t('都在首页上了')}</span>}
+                  {home.hidden.length === 0 && <span className="none">{t('全部组件已在首页')}</span>}
                   {home.hidden.map((id) => (
                     <button key={id} className="ti" onClick={() => save(showW(home, id))}>
                       <Codicon name={widgetIcon(home.widgets[id]!.type)} size={14} />

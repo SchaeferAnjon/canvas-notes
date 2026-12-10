@@ -129,9 +129,9 @@ test('真 Claude Code：截图转成文字、出几道自测题、白板排成�
     log(`白板排成计划（${Math.round((Date.now() - t) / 1000)} 秒）：提交「${commitOf(vault, 'AI：/白板排成计划')[0]}」；6 张卡一张不少、字没改，原来两列留着，排好的样子：\n${plan.slice(plan.indexOf('## 这周'), plan.indexOf('## 冰岛')).trim()}`)
 
     // 撤回：白板回到排之前
-    await chat(page).getByTestId('ai-msg').last().getByTestId('ai-change').getByRole('button', { name: '撤回' }).click()
+    await chat(page).getByTestId('ai-msg').last().getByTestId('ai-change').getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => read(vault, '计划/冰岛.md')).toBe(BOARD)
-    log('白板排成计划：撤回以后白板一字不差回到原样')
+    log('白板排成计划：撤销以后白板一字不差回到原样')
   } finally {
     forgetSessions(run)
     await run.close()

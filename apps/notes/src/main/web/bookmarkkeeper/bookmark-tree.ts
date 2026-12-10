@@ -171,6 +171,36 @@ export class BookmarkTree {
     this.onFoldersChange()
   }
 
+  /** chrome.bookmarks.<method>(...args)：书签管家页面和 Chrome 插件（ext-api/bookmarks.ts）都从这里进 */
+  call(method: string, args: unknown[]): unknown {
+    const a = args as [never, never]
+    switch (method) {
+      case 'getTree':
+        return this.getTree()
+      case 'getSubTree':
+        return this.getSubTree(a[0])
+      case 'getChildren':
+        return this.getChildren(a[0])
+      case 'get':
+        return this.get(a[0])
+      case 'getRecent':
+        return this.getRecent(a[0])
+      case 'search':
+        return this.search(a[0])
+      case 'create':
+        return this.create(a[0] ?? {})
+      case 'update':
+        return this.update(a[0], a[1] ?? {})
+      case 'move':
+        return this.move(a[0], a[1] ?? {})
+      case 'remove':
+        return this.remove(a[0])
+      case 'removeTree':
+        return this.removeTree(a[0])
+    }
+    throw new Error(`chrome.bookmarks.${method} 还没有`)
+  }
+
   // ---------------------------------------------------------------- 读
 
   getTree(): BookmarkNode[] {
@@ -263,8 +293,8 @@ export class BookmarkTree {
     if (n.kind === 'b') {
       if (n.b.folder !== parent) this.lib.replace((list) => list.map((b) => (b.id === n.b.id ? { ...b, folder: parent } : b)))
     } else {
-      if (parentPath(n.path) === null) throw new Error('不能挪根文件夹')
-      if (under(parent, n.path)) throw new Error('不能把文件夹挪进它自己里面')
+      if (parentPath(n.path) === null) throw new Error('不能移动根文件夹')
+      if (under(parent, n.path)) throw new Error('不能把文件夹移到它自己里面')
       const to = parent + SEP + lastName(n.path)
       if (to !== n.path) this.renamePrefix(n.path, to)
       newId = folderId(to)
@@ -285,7 +315,7 @@ export class BookmarkTree {
     if (!n) throw new Error(`找不到书签 ${id}`)
     if (n.kind === 'b') this.lib.remove(n.b.id)
     else {
-      if (parentPath(n.path) === null) throw new Error('不能删根文件夹')
+      if (parentPath(n.path) === null) throw new Error('不能删除根文件夹')
       if (!tree && s.children(n.path).length) throw new Error('文件夹不是空的')
       this.lib.replace((list) => list.filter((b) => !under(b.folder, n.path)))
       this.saveFolders(this.explicit.filter((f) => !under(f.path, n.path)))

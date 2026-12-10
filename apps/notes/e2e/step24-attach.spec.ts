@@ -49,7 +49,7 @@ async function openLecture(page: Page) {
   await expect(tabOn(page)).toHaveText('Lecture05 笔记')
 }
 
-test('删笔记：确认框里「连同 N 张图」默认勾上、别的笔记也在用的不删；删完底部「撤回」把笔记和图放回原处；勾不勾记住；没附件的不问', async () => {
+test('删笔记：确认框里「连同 N 张图」默认勾上、别的笔记也在用的不删；删完底部「撤销」把笔记和图放回原处；勾不勾记住；没附件的不问', async () => {
   const run = await launch(vault(5))
   const { page, vault: v } = run
   try {
@@ -57,12 +57,12 @@ test('删笔记：确认框里「连同 N 张图」默认勾上、别的笔记�
     await openLecture(page)
     await row(page, 'Lecture05 笔记').click({ button: 'right' })
     await pickMenu(run, '移到废纸篓')
-    const dlg = page.getByRole('dialog', { name: '把《Lecture05 笔记》移到废纸篓？' })
+    const dlg = page.getByRole('dialog', { name: '将《Lecture05 笔记》移到废纸篓？' })
     await expect(dlg).toBeVisible()
-    await expect(dlg).toContainText('在废纸篓里能找回，Git里也留着这一版。')
+    await expect(dlg).toContainText('可在废纸篓中恢复，Git 历史中也保留此版本。')
     // 截图 2 复习.md 也在用：查完以后是 4 张，灰字说一句
-    await expect(dlg.getByTestId('trash-note')).toHaveText('别的笔记也在用的1张不会一起删。勾不勾下次照这次。')
-    await expect(dlg.locator('.t1')).toHaveText('连同4张图一起移到废纸篓')
+    await expect(dlg.getByTestId('trash-note')).toHaveText('其他笔记引用的 1 张图片不会删除。下次默认使用本次的选择。')
+    await expect(dlg.locator('.t1')).toHaveText('连同 4 张图一起移到废纸篓')
     await expect(dlg.locator('.t2')).toHaveText(`${DIR}/`)
     await expect(dlg.getByRole('checkbox', { name: '连同图一起移到废纸篓' })).toBeChecked()
     await expect(dlg.locator('.trash-thumbs img')).toHaveCount(3)
@@ -70,13 +70,13 @@ test('删笔记：确认框里「连同 N 张图」默认勾上、别的笔记�
     await dlg.getByRole('button', { name: '移到废纸篓' }).click()
     await expect(dlg).toHaveCount(0)
     const toast = page.getByTestId('toast')
-    await expect(toast).toContainText('已删除《Lecture05 笔记》和4张图')
-    await shot(run, '1b-删完能撤回')
+    await expect(toast).toContainText('已删除《Lecture05 笔记》和 4 张图')
+    await shot(run, '1b-删完可撤销')
     expect(existsSync(join(v, NOTE))).toBe(false)
     expect(readdirSync(join(v, DIR))).toEqual(['截图 2.png'])
     expect(readdirSync(run.trash)).toHaveLength(5)
     // 撤回：笔记和图都回来，标签重新开着
-    await toast.getByRole('button', { name: '撤回' }).click()
+    await toast.getByRole('button', { name: '撤销' }).click()
     await expect(tabOn(page)).toHaveText('Lecture05 笔记')
     expect(readdirSync(join(v, DIR)).sort()).toEqual(['截图 1.png', '截图 2.png', '截图 3.png', '截图 4.png', '截图 5.png'])
     expect(readFileSync(join(v, NOTE), 'utf8')).toBe(vault(5)[NOTE])
@@ -86,9 +86,9 @@ test('删笔记：确认框里「连同 N 张图」默认勾上、别的笔记�
     await pickMenu(run, '移到废纸篓')
     await dlg.getByRole('checkbox', { name: '连同图一起移到废纸篓' }).uncheck()
     await dlg.getByRole('button', { name: '移到废纸篓' }).click()
-    await expect(toast).toHaveText(/已删除《Lecture05 笔记》撤回/)
+    await expect(toast).toHaveText(/已删除《Lecture05 笔记》撤销/)
     expect(readdirSync(join(v, DIR))).toHaveLength(5)
-    await toast.getByRole('button', { name: '撤回' }).click()
+    await toast.getByRole('button', { name: '撤销' }).click()
     await expect(tabOn(page)).toHaveText('Lecture05 笔记')
     await row(page, 'Lecture05 笔记').click({ button: 'right' })
     await pickMenu(run, '移到废纸篓')
@@ -104,7 +104,7 @@ test('删笔记：确认框里「连同 N 张图」默认勾上、别的笔记�
     await expect(toast).toContainText('已删除《别的》')
     await expect(page.getByRole('dialog', { name: /移到废纸篓？/ })).toHaveCount(0)
     expect(existsSync(join(v, '别的.md'))).toBe(false)
-    await toast.getByRole('button', { name: '撤回' }).click()
+    await toast.getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => existsSync(join(v, '别的.md'))).toBe(true)
   } finally {
     await run.close()
@@ -138,7 +138,7 @@ test('属性弹层列附件：前 5 张（缩略图、名字、在哪一节、�
     await pickMenu(run, '在访达中显示')
     await expect.poll(() => run.app.evaluate(() => (globalThis as unknown as { cnScreen: string[] }).cnScreen)).toContain(`在访达中显示 ${join(v, DIR, '截图 1.png')}`)
     // 文件夹图标：在访达里打开整个附件文件夹
-    await sec.getByRole('button', { name: '在访达里打开附件文件夹' }).click()
+    await sec.getByRole('button', { name: '在访达中打开附件文件夹' }).click()
     await expect.poll(() => run.app.evaluate(() => (globalThis as unknown as { cnScreen: string[] }).cnScreen)).toContain(`在访达中显示 ${join(v, DIR)}`)
 
     // 全部 9 张：同一个弹层换成网格
@@ -153,9 +153,9 @@ test('属性弹层列附件：前 5 张（缩略图、名字、在哪一节、�
     await grid.getByRole('tab', { name: '文中没用到 2' }).click()
     await expect(grid.locator('.pa-cell')).toHaveCount(2)
     await grid.getByRole('tab', { name: '按文中先后' }).click()
-    await grid.getByRole('textbox', { name: '找名字' }).fill('截图 4')
+    await grid.getByRole('textbox', { name: '搜索名称' }).fill('截图 4')
     await expect(grid.locator('.pa-cell')).toHaveCount(1)
-    await grid.getByRole('textbox', { name: '找名字' }).fill('')
+    await grid.getByRole('textbox', { name: '搜索名称' }).fill('')
     // 右键：文中用到的不能在这里删，没用到的能
     await grid.locator('.pa-cell').first().click({ button: 'right' })
     const m = await openedMenu(run)
@@ -171,9 +171,9 @@ test('属性弹层列附件：前 5 张（缩略图、名字、在哪一节、�
     await expect(pane(page).locator('.cm-content')).toBeFocused()
     // 滚到了第 6 张图那里（文档里的图画成图，看得见它）；第二下放大看图，Esc 收起
     await expect(pane(page).locator('.cm-content img[src$="%206.png"]')).toBeInViewport()
-    await expect(page.getByRole('dialog', { name: '看大图' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: '查看大图' })).toBeVisible()
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('dialog', { name: '看大图' })).toHaveCount(0)
+    await expect(page.getByRole('dialog', { name: '查看大图' })).toHaveCount(0)
     // 网格还开着：返回箭头回到属性，「全部 8 张」（刚删了一张）
     await grid.getByRole('button', { name: '回到属性' }).click()
     await expect(pop.getByRole('region', { name: '附件' }).getByRole('button', { name: /全部 8 张/ })).toBeVisible()
@@ -202,10 +202,10 @@ for (const frame of ['b', 'a'] as const)
         await page.keyboard.press('Escape')
         await row(page, 'Lecture05 笔记').click({ button: 'right' })
         await pickMenu(run, '移到废纸篓')
-        await expect(page.getByRole('dialog', { name: /移到废纸篓？/ }).getByTestId('trash-note')).toContainText('1 张不会一起删')
+        await expect(page.getByRole('dialog', { name: /移到废纸篓？/ }).getByTestId('trash-note')).toContainText('其他笔记引用的 1 张图片不会删除')
         await shot(run, `1a-删除确认-${tag}`)
         await page.getByRole('dialog', { name: /移到废纸篓？/ }).getByRole('button', { name: '移到废纸篓' }).click()
-        await shot(run, `1b-删完能撤回-${tag}`)
+        await shot(run, `1b-删完可撤销-${tag}`)
       } finally {
         await run.close()
       }

@@ -40,7 +40,7 @@ test('AI 标了前置知识：挂在第 2 页的那一问带标签、没挂在�
     await page.locator('.pal-row', { hasText: '第3讲.pdf' }).first().click()
     await expect(pdfPage(page, 1).locator('canvas[data-ready="1"]')).toBeAttached({ timeout: 15_000 })
     await page.keyboard.press('Meta+j')
-    await expect(ai(page).getByTestId('reading-sees')).toContainText('读过全文5页')
+    await expect(ai(page).getByTestId('reading-sees')).toContainText('全文 · 5 页')
 
     // 1. 没框没选直接问的背景问题：进笔记末尾「## 前置知识」，不写回到哪一页的来源行；回答里看不到〔前置知识〕
     await ask(page, '什么是 softmax', 1)
@@ -69,7 +69,8 @@ test('AI 标了前置知识：挂在第 2 页的那一问带标签、没挂在�
     md = read(vault)
     expect(md).toContain('\n### 还是不懂\n\n> [!ai] ')
     expect(md.match(/#前置知识/g)).toHaveLength(2)
-    await expect.poll(() => gitOut(vault, 'status', '--porcelain', '--untracked-files=all')).toBe('')
+    // 读到哪.json 2026-12-10 起跟着同步、不单独提交（跟着下一次提交带上，同步重写 task-urq7b），不算没提交的
+    await expect.poll(() => gitOut(vault, 'status', '--porcelain', '--untracked-files=all').split('\n').filter((l) => l && !l.includes('读到哪.json')).join('\n')).toBe('')
 
     // 4. 右栏「笔记」：问题条带小标签；筛「前置知识」只剩那两问
     await rail(page).getByRole('button', { name: '笔记', exact: true }).click()
@@ -111,7 +112,8 @@ test('白板看法：带前置知识标签的那两问列头有同样的小标�
     await page.keyboard.press('Meta+s')
     await waitSaved(page)
     expect(read(vault)).toBe(written)
-    await expect.poll(() => gitOut(vault, 'status', '--porcelain', '--untracked-files=all')).toBe('')
+    // 读到哪.json 2026-12-10 起跟着同步、不单独提交（跟着下一次提交带上，同步重写 task-urq7b），不算没提交的
+    await expect.poll(() => gitOut(vault, 'status', '--porcelain', '--untracked-files=all').split('\n').filter((l) => l && !l.includes('读到哪.json')).join('\n')).toBe('')
   } finally {
     await run.close()
   }

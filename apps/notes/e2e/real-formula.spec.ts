@@ -42,7 +42,7 @@ test('真 Claude Code：第 3 页问公式 (1)，回答照原文写出 LeakyReLU
     await expect(tabOn(page)).toHaveText('BST-GATNet.pdf')
     await openAi(page)
     await widenRight(page, 160)
-    await expect(ai(page).getByTestId('reading-sees')).toContainText('读过全文7页', { timeout: 30_000 })
+    await expect(ai(page).getByTestId('reading-sees')).toContainText('全文 · 7 页', { timeout: 30_000 })
     await acts(page).getByTestId('pdf-pager').getByRole('button').click()
     await page.getByRole('textbox', { name: '跳到第几页' }).fill('3')
     await page.keyboard.press('Enter')

@@ -36,7 +36,7 @@ const askMenu = (page: Page) => page.getByTestId('clip-ask')
 /** 选择框里打字找《读书笔记》、选它、换过去 */
 async function pickOther(page: Page) {
   await expect(chooser(page)).toBeVisible()
-  await chooser(page).getByRole('textbox', { name: '找文件夹、笔记' }).fill('读书')
+  await chooser(page).getByRole('textbox', { name: '搜索文件夹、笔记' }).fill('读书')
   await chooser(page).getByRole('listbox', { name: '笔记' }).getByRole('option', { name: /^读书笔记/ }).click()
   await page.getByTestId('clip-pick-go').click()
   await expect(chooser(page)).toHaveCount(0)
@@ -134,7 +134,7 @@ test('网页占满：右上角那颗、⌃⌘\\、网页 ⋯ 是同一个开关�
     // 剪一段：写进配对的那篇（看不见也照写，不问），底栏「剪进《杀死一只知更鸟》末尾」带「查看」
     const p0 = await para(page, 0)
     await clipFromPage(page, p0.slice(0, 16))
-    await expect(toast(page)).toContainText('剪进《杀死一只知更鸟》末尾')
+    await expect(toast(page)).toContainText('剪藏到《杀死一只知更鸟》末尾')
     await expect(toast(page).getByRole('button', { name: '查看' })).toBeVisible()
     await expect(chooser(page)).toHaveCount(0)
     await expect(askMenu(page)).toHaveCount(0)
@@ -149,11 +149,11 @@ test('网页占满：右上角那颗、⌃⌘\\、网页 ⋯ 是同一个开关�
     // 换一篇…：选择框里选《读书笔记》；小牌跟着变，再剪的进它
     await m.getByRole('menuitem', { name: '换一篇…' }).click()
     await pickOther(page)
-    await expect(toast(page)).toContainText('已换到《读书笔记》')
+    await expect(toast(page)).toContainText('已切换到《读书笔记》')
     await expect(chip(page)).toHaveAttribute('aria-label', '剪藏到《读书笔记》')
     const p1 = await para(page, 1)
     await clipFromPage(page, p1.slice(0, 16))
-    await expect(toast(page)).toContainText('剪进《读书笔记》末尾')
+    await expect(toast(page)).toContainText('剪藏到《读书笔记》末尾')
     await expect.poll(() => readFileSync(join(vault, OTHER), 'utf8'), { timeout: 10_000 }).toContain(p1.slice(0, 16))
     expect(readFileSync(join(vault, NOTE), 'utf8')).not.toContain(p1.slice(0, 16))
 
@@ -168,7 +168,7 @@ test('网页占满：右上角那颗、⌃⌘\\、网页 ⋯ 是同一个开关�
     await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[data-testid="clip-ask"]'))).toBe(true)
     await expect(askMenu(page).getByRole('menuitem').first()).toContainText('杀死一只知更鸟')
     await page.keyboard.press('Enter')
-    await expect(toast(page)).toContainText('剪进《杀死一只知更鸟》末尾 · 已配对')
+    await expect(toast(page)).toContainText('剪藏到《杀死一只知更鸟》末尾 · 已配对')
     await expect.poll(() => readFileSync(join(vault, NOTE), 'utf8'), { timeout: 10_000 }).toContain(p2.slice(0, 16))
 
     // ⌃⌘\：还原，中间那篇回来；再按一次又占满，小牌照旧写配对的那篇
@@ -201,7 +201,7 @@ test('网页占满：右上角那颗、⌃⌘\\、网页 ⋯ 是同一个开关�
     // 剪一段，点底栏「看一眼」：还原，开着《读书笔记》，刚剪的那段亮一下（左边一道竖线）
     const p3 = await para(page, 3)
     await clipFromPage(page, p3.slice(0, 16))
-    await expect(toast(page)).toContainText('剪进《读书笔记》末尾')
+    await expect(toast(page)).toContainText('剪藏到《读书笔记》末尾')
     await toast(page).getByRole('button', { name: '查看' }).click()
     await expect(center(page)).not.toHaveClass(/folded/)
     await expect(tabOn(page)).toHaveText('读书笔记')
@@ -212,7 +212,7 @@ test('网页占满：右上角那颗、⌃⌘\\、网页 ⋯ 是同一个开关�
   }
 })
 
-test('没配对的网页占满：剪的时候先问（小菜单），「放进当前笔记」是看不见的中间那篇，接在末尾并配对；不进收件箱', async () => {
+test('没配对的网页占满：剪的时候先问（小菜单），「保存到当前笔记」是看不见的中间那篇，接在末尾并配对；不进收件箱', async () => {
   test.setTimeout(120_000)
   const run = await launch({ 'a.md': '# 甲\n\n正文。\n' })
   const { page, vault } = run
@@ -230,7 +230,7 @@ test('没配对的网页占满：剪的时候先问（小菜单），「放进�
     // 焦点进了小菜单再按键（机器忙时网页晚一两帧才交出焦点）
     await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[data-testid="clip-ask"]'))).toBe(true)
     await page.keyboard.press('Enter')
-    await expect(toast(page)).toContainText('剪进《a》末尾 · 已配对')
+    await expect(toast(page)).toContainText('剪藏到《a》末尾 · 已配对')
     await expect.poll(() => readFileSync(join(vault, 'a.md'), 'utf8'), { timeout: 10_000 }).toContain(p0.slice(0, 16))
     expect(inInbox(vault, p0)).toBe(false)
     await expect(chip(page)).toHaveClass(/\bon\b/)
@@ -239,7 +239,7 @@ test('没配对的网页占满：剪的时候先问（小菜单），「放进�
   }
 })
 
-test('混用一：占满 → 网页 ⋯ 在中间开成一页（剪的照剪藏去处，右上角那颗不出）→ 这一页 ⋯ 放回右栏：中间那篇看得见', async () => {
+test('混用一：占满 → 网页 ⋯ 在中间开成一页（剪的照剪藏去处，右上角那颗不出）→ 这一页 ⋯ 移回右栏：中间那篇看得见', async () => {
   test.setTimeout(120_000)
   const TEXT = `---\nread-along: ${book.base}/\n---\n${BODY}`
   const run = await launch({ [NOTE]: TEXT })
@@ -261,13 +261,13 @@ test('混用一：占满 → 网页 ⋯ 在中间开成一页（剪的照剪藏�
     await expect.poll(() => guest(page, 'document.readyState', MIDDLE)).toBe('complete')
     const p0 = await para(page, 0, MIDDLE)
     await clipFromPage(page, p0.slice(0, 16), MIDDLE)
-    await expect(toast(page)).toContainText('剪进《杀死一只知更鸟》')
+    await expect(toast(page)).toContainText('剪藏到《杀死一只知更鸟》')
     await expect.poll(() => readFileSync(join(vault, NOTE), 'utf8'), { timeout: 10_000 }).toContain(p0.slice(0, 16))
     expect(inInbox(vault, p0)).toBe(false)
 
     // 这一页标签条右端 ⋯ › 放回右栏：网页回右栏，中间那篇看得见，右上角那颗回来写「网页占满」
     await acts(page).getByRole('button', { name: '更多' }).click()
-    await page.getByRole('dialog', { name: '这一页' }).getByRole('menuitem', { name: /放回右栏/ }).click()
+    await page.getByRole('dialog', { name: '这一页' }).getByRole('menuitem', { name: /移回右栏/ }).click()
     await expect(page.locator(MIDDLE)).toHaveCount(0)
     await expect(web(page)).toBeVisible()
     await expect(center(page)).not.toHaveClass(/folded/)
@@ -279,7 +279,7 @@ test('混用一：占满 → 网页 ⋯ 在中间开成一页（剪的照剪藏�
   }
 })
 
-test('混用二：网页 ⋯ 在中间开成一页 → 按 ⌃⌘\\（什么都不记）→ 标签右键放回右栏：中间那篇看得见', async () => {
+test('混用二：网页 ⋯ 在中间开成一页 → 按 ⌃⌘\\（什么都不记）→ 标签右键移回右栏：中间那篇看得见', async () => {
   test.setTimeout(120_000)
   const run = await launch({ [NOTE]: BODY })
   const { page } = run
@@ -297,7 +297,7 @@ test('混用二：网页 ⋯ 在中间开成一页 → 按 ⌃⌘\\（什么都�
     await expect(center(page)).not.toHaveClass(/folded/)
 
     await page.locator('.center .tabs .tab.on').click({ button: 'right' })
-    await pickMenu(run, '放回右栏')
+    await pickMenu(run, '移回右栏')
     // 布局变了：先回原样
     await expect(page.getByTestId('max-hint')).toHaveCount(0)
     await expect(page.locator(MIDDLE)).toHaveCount(0)

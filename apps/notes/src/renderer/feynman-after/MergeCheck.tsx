@@ -43,9 +43,9 @@ function MergeCheck({ req }: { req: MergeRequest }) {
       try {
         const text = await noteText(req.notePath)
         const meta = findRounds(text).find((r) => r.meta.id === req.roundId)?.meta
-        if (!meta) throw new Error(t('这一轮不在这篇里了'))
+        if (!meta) throw new Error(t('这一轮已不在此笔记中'))
         const branch = branchOf(text, req.notePath, meta)
-        if (branch === null) throw new Error(t('导图上找不到这一轮讲的那一支了'))
+        if (branch === null) throw new Error(t('导图上找不到这一轮对应的分支'))
         const r = await window.cnAfter.mapPlan(job, text, req.notePath, req.roundId)
         if (stale) return
         const roots = parseMindmap(text).roots
@@ -106,15 +106,15 @@ function MergeCheck({ req }: { req: MergeRequest }) {
   const line = (l: MergeLine) => {
     switch (l.kind) {
       case 'add':
-        return rich(t('加一个节点，用你的原话：「{text}」'), { text: q(l.text) })
+        return rich(t('添加节点（原话）：「{text}」'), { text: q(l.text) })
       case 'add-wrong':
         return rich(t('加「{text}」标红，下面挂一句正确说法：「{fix}」'), { text: q(l.text), fix: q(l.fix) })
       case 'add-blank':
-        return rich(t('加「{text}」，后面留一个虚线空框，你自己补一句'), { text: q(l.text) })
+        return rich(t('添加「{text}」，并在后面留一个待补充的虚线空框'), { text: q(l.text) })
       case 'wrong':
         return rich(t('「{node}」标红，下面挂一句正确说法：「{fix}」'), { node: q(l.node), fix: q(l.fix) })
       case 'blank':
-        return rich(t('「{node}」后面留一个虚线空框，你自己补一句'), { node: q(l.node) })
+        return rich(t('在「{node}」后留一个待补充的虚线空框'), { node: q(l.node) })
       case 'kept':
         return t('讲清的节点不动')
     }
@@ -137,7 +137,7 @@ function MergeCheck({ req }: { req: MergeRequest }) {
       {st.phase === 'planning' && (
         <div className="fa-wait" role="status">
           <span className="fa-spin" />
-          {t('正在把你讲的话对到这一支上…')}
+          {t('正在将讲解内容匹配到此分支…')}
         </div>
       )}
       {st.phase === 'error' && (
@@ -147,7 +147,7 @@ function MergeCheck({ req }: { req: MergeRequest }) {
       )}
       {st.phase === 'ready' &&
         (empty ? (
-          <p className="fa-empty">{t('你讲的和这一支对得上，没有要改的')}</p>
+          <p className="fa-empty">{t('讲解与此分支一致，无需更改')}</p>
         ) : (
           <ul className="fa-lines">
             {st.lines.map((l, i) => (
@@ -171,10 +171,10 @@ function MergeCheck({ req }: { req: MergeRequest }) {
           </button>
         )}
         <button className="btn btn-sm btn-ghost" onClick={closeMerge}>
-          {t('算了')}
+          {t('取消')}
         </button>
         <button className="btn btn-sm btn-primary" disabled={st.phase !== 'ready' || empty || busy} onClick={() => void put()} data-testid="feynman-merge-put">
-          {t('放进去')}
+          {t('添加')}
         </button>
       </div>
     </div>

@@ -78,7 +78,7 @@ for (const when of ['后台', '当前'] as const)
       await expect(dreamPanel(page).getByTestId('dream-item').filter({ hasText: /^极光/ })).toHaveCount(2)
       if (when === '当前') await page.locator('.tab', { hasText: '极光' }).first().click()
       await dreamPanel(page).getByRole('button', { name: '全部收下' }).click()
-      await expect(page.getByTestId('toast')).toContainText('剩下的都收下了')
+      await expect(page.getByTestId('toast')).toContainText('已收下其余各条')
       await expect.poll(() => existsSync(join(vault, '收件箱/极光.md'))).toBe(false)
       const moved = join(vault, '剪藏/旅行/极光.md')
       expect(readFileSync(moved, 'utf8')).toContain('[[极光预报]]')
@@ -93,30 +93,30 @@ for (const when of ['后台', '当前'] as const)
       expect(readFileSync(moved, 'utf8')).toMatch(/\[\[极光预报\]\][\s\S]*收下以后打的。/)
       expect(existsSync(join(vault, '收件箱/极光.md'))).toBe(false)
       // 软件自己挪的、改的：不说「在外面」「外部改动」
-      expect((await toasts()).filter((t) => /在外面|外部改动|不在了/.test(t))).toEqual([])
+      expect((await toasts()).filter((t) => /在外面|在外部|外部改动|不在了/.test(t))).toEqual([])
       await shotWindow(run, `r5-dream-takeall-follow-${when === '后台' ? 'bg' : 'active'}`)
       await quit(run)
       expect(withText(vault, '收下以后打的。')).toEqual(['剪藏/旅行/极光.md'])
-      expect(readFileSync(join(run.userData, 'quit.log'), 'utf8')).toMatch(/存完/)
+      expect(readFileSync(join(run.userData, 'quit.log'), 'utf8')).toMatch(/已保存/)
     } finally {
       await run.close().catch(() => undefined)
     }
   })
 
 // 第 6 轮重做：原文件写不进去时另存成一篇，编辑器从此指向那篇（只有一个落盘目标）；哪都写不进去的情形见 r6-read-ai.spec.ts
-test('保存一直没成功（文件写不进去）：字另存成一篇，标签换到那篇、标明原文件写不进去；底栏不说「都提交了」；退出时字在另存那篇里', async () => {
+test('保存一直没成功（文件写不进去）：字另存成一篇，标签换到那篇、标明原文件写不进去；底栏不说「已全部提交」；退出时字在另存那篇里', async () => {
   const run = await launch({ '随手记.md': '# 随手记\n\n正文。\n' }, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   const file = join(vault, '随手记.md')
   try {
     await shotTone(page)
     await openNote(page, '随手记')
-    await expect(page.getByTestId('git-changed')).toHaveText('都提交了')
+    await expect(page.getByTestId('git-changed')).toHaveText('已全部提交')
     // 像别的程序把这个文件锁成只读：写不进去
     chmodSync(file, 0o444)
     await typeAtEnd(page, '写不进去的字。')
     const toast = page.getByTestId('toast')
-    await expect(toast).toContainText('「随手记」写不进去：文件不让写（可能锁成了只读）。字另存成了「随手记（没存上的字', { timeout: 10_000 })
+    await expect(toast).toContainText('「随手记」无法写入：文件不让写（可能锁成了只读）。已另存为「随手记（没存上的字', { timeout: 10_000 })
     // 打的字另存成了一篇，库里找得到；原文件一字不动
     await expect.poll(() => withText(vault, '写不进去的字。').length, { timeout: 10_000 }).toBe(1)
     expect(readFileSync(file, 'utf8')).toBe('# 随手记\n\n正文。\n')
@@ -124,14 +124,14 @@ test('保存一直没成功（文件写不进去）：字另存成一篇，标�
     await expect(page.locator('aside.side .nav .si', { hasText: /没存上的字 \d\d-\d\d/ })).toHaveCount(1)
     // 标签换到另存那篇，标明原文件写不进去；字已经在那篇里了
     await expect(tabOn(page)).toHaveText(/随手记（没存上的字 \d\d-\d\d）/)
-    await expect(acts(page).getByTestId('page-note')).toHaveText('原文件写不进去，字在这里')
+    await expect(acts(page).getByTestId('page-note')).toHaveText('无法写入原文件，内容保存在此')
     await expect(saveState(page)).toHaveAttribute('data-state', 'saved')
-    await expect(page.getByTestId('git-changed')).not.toHaveText('都提交了')
+    await expect(page.getByTestId('git-changed')).not.toHaveText('已全部提交')
     await shotWindow(run, 'r5-save-failed')
     await expect.poll(() => editorText(page)).toContain('写不进去的字。')
     await quit(run)
     expect(withText(vault, '写不进去的字。')).toEqual([expect.stringMatching(/^随手记（没存上的字 \d\d-\d\d）\.md$/)])
-    expect(readFileSync(join(run.userData, 'quit.log'), 'utf8')).toMatch(/存完（原文件写不进去，字在另存的那篇/)
+    expect(readFileSync(join(run.userData, 'quit.log'), 'utf8')).toMatch(/已保存（原文件写不进去，字在另存的那篇/)
   } finally {
     if (existsSync(file)) chmodSync(file, 0o644)
     await run.close().catch(() => undefined)
@@ -288,7 +288,7 @@ test('⌘K 打「3.14」「3.1415926」「2.0」：不当网址，正文里有�
 
 // ---------------------------------------------------------------- 收下后在外面改名又加字，再撤回
 
-test('收下《冰洞》后在外面改名成「冰岛冰洞」、同时添两句，再点「撤回」：说「改名成了「冰岛冰洞」」，不说「被删了」；文件还在、库干净', async () => {
+test('收下《冰洞》后在外面改名成「冰岛冰洞」、同时添两句，再点「撤销」：说「改名成了「冰岛冰洞」」，不说「被删了」；文件还在、库干净', async () => {
   const run = await launch({ ...DREAM_VAULT }, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   try {
@@ -298,7 +298,7 @@ test('收下《冰洞》后在外面改名成「冰岛冰洞」、同时添两�
     await dreamPanel(page).getByTestId('dream-detail').getByRole('button', { name: '收下', exact: true }).click()
     // 收下的提示在底栏，带「在历史里看」「撤回」（task-m552v：不再有中间上浮的预览提示条）
     const pv = page.getByTestId('toast')
-    await expect(pv).toContainText('收下了「冰洞」')
+    await expect(pv).toContainText('已收下「冰洞」')
     const taken = join(vault, '剪藏/旅行/冰洞.md')
     await expect.poll(() => existsSync(taken)).toBe(true)
     // 像在访达里改名、再用别的编辑器添两句
@@ -306,8 +306,8 @@ test('收下《冰洞》后在外面改名成「冰岛冰洞」、同时添两�
     writeFileSync(renamed, readFileSync(taken, 'utf8') + '\n去之前看天气预报，零下十度要穿雪地靴。\n导游会给冰爪和头盔，不用自己带。\n')
     rmSync(taken)
     await page.waitForTimeout(2500)
-    await pv.getByRole('button', { name: /撤回/ }).click()
-    await expect(page.getByTestId('toast')).toContainText('撤回不了：「冰洞」收下以后改名成了「冰岛冰洞」，什么都没动')
+    await pv.getByRole('button', { name: /撤销/ }).click()
+    await expect(page.getByTestId('toast')).toContainText('无法撤销：「冰洞」收下后已重命名为「冰岛冰洞」，未做任何更改')
     await expect(page.getByTestId('toast')).not.toContainText('被删了')
     await shotWindow(run, 'r5-dream-undo-renamed-edited')
     expect(existsSync(renamed)).toBe(true)

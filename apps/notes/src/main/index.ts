@@ -5,7 +5,8 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } fro
 import { stat } from 'node:fs/promises'
 import { dirname, extname, join, resolve } from 'node:path'
 import * as git from '@cn/git'
-import { attachmentDir, mergeVaultText } from '@cn/format'
+import { attachmentDir, inkId, isStateFile, noteOfInk } from '@cn/format'
+import { conflictDetail, DEVICE, listConflicts, mergeOldStateCopies, resolveConflict, setThisDevice } from './sync-conflicts'
 import type { Activity, AiAskOpts, AiChange, AiCommitFailed, BackupState, GitState, StrandedNote, VaultInfo } from '../shared/api'
 import { activeSkin, type AppSettings, skinOf } from '../shared/appearance'
 import { themeCss, themeInfo, type ThemeFile } from '../shared/vscode-theme'
@@ -35,6 +36,7 @@ import { duplicatesWithProgress, stopSimilar } from './similar'
 import { registerHome } from './home'
 import { organizeCategories } from './categories'
 import { type Tidied, tidyNotes, undoTidy } from './tidy-notes'
+import { recheckCommit } from './git-retry'
 import { registerFolderHome } from './folder-home'
 import { menuKey, registerCommands } from './commands'
 import { accelOf } from '../shared/cmd-keys'
@@ -66,7 +68,7 @@ import { Vault } from './vault'
 import { macIdentity } from './git-identity'
 import { setupPlugins } from './plugins'
 import { moveReadingState, setupReading } from './reading'
-import { reopenSearch, searchMeaning, searchPassages, searchRelated, searchStatus, searchVault, setupSearch } from './search'
+import { reopenSearch, rescanSearch, searchMeaning, searchPassages, searchRelated, searchStatus, searchVault, setupSearch } from './search'
 import { setupMcpExt } from './mcp-ext'
 import { registerFiles } from './files'
 import { registerTodo } from './todo'
@@ -78,12 +80,13 @@ import { registerMobileAi } from './mobile-ai'
 import { planCarry, testTrash, trashFiles } from './folder-ops'
 import { setupImport } from './import'
 import { attachEditMenu, closeAllMenus, followOpen, forwardWebContext, popup, setupCtxMenu } from './ctx-menu'
-import { attachWebview, setupWeb } from './web'
+import { attachWebview, isExtensionPage, setupWeb } from './web'
 import { noteMediaHold } from './web/media-hold'
 import { applyWebIdentity, identityOf } from './web/identity'
 import { attachVideo, flushVideo, setupVideo } from './video'
 import { menuIn, settleVaultLang, setupLang, startLang } from './lang'
 import { t } from '../shared/i18n'
+import { warnLargeFiles } from './large-files'
 import { RECYCLE_DIR, atomicCopySync, atomicWriteSync, sweepTemps } from '@cn/atomic'
 import { useBundledGit } from './bundled-git'
 
@@ -101,8 +104,9 @@ app.setPath('userData', process.env.CN_USER_DATA || join(app.getPath('appData'),
 registerFileScheme()
 // 界面语言：交给浏览器内核要在 app ready 之前（main/lang.ts）
 startLang()
-// 端到端测试用 Chromium 的假摄像头：不碰真的摄像头、不弹系统的授权框
-if (E2E) {
+// 端到端测试用 Chromium 的假摄像头：不碰真的摄像头、不弹系统的授权框。
+// CN_REAL_MEDIA=1：不换假设备（假设备把录网页标签的声音也换成了嘀嘀声，测 Chrome 插件的 tabCapture 时要真的）
+if (E2E && process.env.CN_REAL_MEDIA !== '1') {
   app.commandLine.appendSwitch('use-fake-device-for-media-stream')
   app.commandLine.appendSwitch('use-fake-ui-for-media-stream')
   // 语音输入的测试：假麦克风循环放这段 wav，不用 Chromium 自带的嘀嘀声
@@ -127,6 +131,17 @@ let family: ReturnType<typeof registerFamily> | null = null
 let lastSync: number | null = null
 /** 最近一次同步没成功的原因（中文）；成功一次就清掉 */
 let syncError: { at: number; text: string } | null = null
+/** 软件正在同步（自动同步、点的、打开时先拉）：哪一步、推送传了多少；底栏写「正在同步」「正在推送 · 45%」（task-9qvqk） */
+let syncing: GitState['syncing'] = null
+function setSyncing(s: GitState['syncing']) {
+  syncing = s
+  if (win && !win.isDestroyed()) win.webContents.send('git:sync-state')
+}
+/** 联网那几步多久没进展算卡住（@cn/git 的 net-watch）：测试用 CN_NET_IDLE_MS、CN_NET_WAIT_MS 缩短，平时用 @cn/git 的默认（3 分钟、10 分钟） */
+const netLimits = {
+  ...(Number(process.env.CN_NET_IDLE_MS) ? { idleMs: Number(process.env.CN_NET_IDLE_MS) } : {}),
+  ...(Number(process.env.CN_NET_WAIT_MS) ? { waitMs: Number(process.env.CN_NET_WAIT_MS) } : {}),
+}
 /** 最近一次自动提交没成功的原因（中文）；随便哪次提交成功就清掉（第 5 轮：以前只在主进程 console.error，底栏弹层只列文件、不说为什么） */
 let autoCommitError: { at: number; text: string } | null = null
 
@@ -156,19 +171,51 @@ function scheduleAutoCommit() {
   )
 }
 
-async function commitPending(): Promise<string | null> {
+async function commitPending(opts: { all?: boolean } = {}): Promise<string | null> {
   if (!vault) return null
   // 正在导入旧笔记：写了一半的别提交走（导入写完自己提交一次），下一轮再看
   if (bulkBusy()) return null
   const st = await git.status(vault.root)
   if (!st.length) return null
+  // 只有应用的状态文件（读到哪、书桌、左栏……）变了：不单为它们提交一次，跟着下一次提交、同步、退出时带上（task-urq7b，偏好「状态文件不算没提交的改动」）
+  if (!opts.all && st.every((c) => isStateFile(c.path))) return null
+  await warnLarge(vault.root, st)
   const hash = await git.commitAll(vault.root, git.describeChanges(st))
   autoCommitError = null
   win?.webContents.send('files:changed')
+  syncSoon()
   return hash
 }
 
+/**
+ * 提交以后 2 秒内同步一次（推上去），几次提交挨着只同步一次（task-urq7b 规则第七节「改完马上推」）。
+ * 设置 › Git和同步「自动同步」选了「只在我点时」不推；没远程、正在导入不推；推失败照旧等下一次定时同步
+ */
+let soonTimer: NodeJS.Timeout | null = null
+function syncSoon() {
+  if (soonTimer) clearTimeout(soonTimer)
+  // 正在退出：不再排（退出时已经停下正在跑的同步，2 秒后再起一次会和退出前的提交、推撞上：审查第 12 条）
+  if (quitStarted) return
+  soonTimer = setTimeout(() => {
+    soonTimer = null
+    const root = vault?.root
+    if (!root || quitStarted || settings.app().sync.autoMinutes === 0 || bulkBusy()) return
+    void (async () => {
+      if (!(await git.hasRemote(root))) return
+      const r = await runSync(root)
+      if (r.kind === 'ok' && r.conflicts.length) notify(t('已同步 · 冲突 · {n}', { n: conflictUnits(r.conflicts) }))
+      win?.webContents.send('files:changed')
+    })().catch((e) => console.error('提交后同步没成功（等下一次定时同步）', e))
+  }, Number(process.env.CN_SYNC_SOON_MS) || 2000)
+}
+
 // ---------- 设置 › Git和同步：自动同步、打开库时先拉、每天备份（2026-11-21 方向 A 第一批新加） ----------
+
+/** 要提交的里有大于 20 MB 的文件：底栏说一句（远程是 GitHub 时大于 100 MB 说推送会被拒） */
+async function warnLarge(root: string, st: git.FileStatus[]) {
+  const github = /github\.com/i.test((await git.remote(root))?.url ?? '')
+  await warnLargeFiles(root, st, github, notify)
+}
 
 /** 主进程要在底栏说的话：界面还没听上时先排着，界面一听上就取走（app:notices） */
 const pendingNotices: string[] = []
@@ -179,10 +226,22 @@ function notify(text: string) {
 }
 
 /**
- * 同步时两边都改了、Git 按行合不了的文件：白板笔迹（.ink，iPad 写、Mac 改）按笔画编号合（@cn/format mergeVaultText，
- * 两边各写各的都留下，同一笔两边都改了取后改的，不出副本）；md 和别的照旧退回同步前、交给人
+ * 这台 Mac 的编号（冲突记录 copyFrom.deviceId，审查第 8 条）：userData/device-id，第一次用时随机起 8 个字，不进库、不带电脑名和用户名。
+ * 两台都叫 Mac 时，解决页凭它认哪边是这台
  */
-const syncResolve = (path: string, base: string, remote: string, local: string): string | null => (/\.ink$/i.test(path) ? mergeVaultText(path, base, local, remote, 'remote')!.text : null)
+let deviceIdKnown: string | null = null
+function thisDeviceId(): string {
+  if (deviceIdKnown) return deviceIdKnown
+  const file = join(app.getPath('userData'), 'device-id')
+  const had = existsSync(file) ? readFileSync(file, 'utf8').trim() : ''
+  deviceIdKnown = /^[0-9a-z]{8}$/.test(had) ? had : inkId()
+  if (deviceIdKnown !== had) atomicWriteSync(file, deviceIdKnown + '\n')
+  setThisDevice(deviceIdKnown)
+  return deviceIdKnown
+}
+
+/** 同步出的冲突有几个：一篇算一个（笔记和它的笔迹都冲突了也是 1 个，同底栏「N 个冲突」） */
+const conflictUnits = (cs: { kind: string; path: string }[]) => new Set(cs.map((c) => (c.kind === 'ink' ? (noteOfInk(c.path) ?? c.path) : c.path))).size
 
 /** 正在跑的同步、打开时先拉（退出软件时停下它：rebase 停在半路的留给下次打开时修回同步前，见 @cn/git 的 recover） */
 const syncRuns = new Set<{ stop: AbortController; done: Promise<unknown> }>()
@@ -197,12 +256,19 @@ function tracked<T>(fn: (signal: AbortSignal) => Promise<T>): Promise<T> {
 
 /** 同步一次（底栏「同步」、设置里「现在同步」、自动同步都走这里）：记下上次同步的时间或没成的原因 */
 async function runSync(root: string): Promise<git.SyncResult> {
+  setSyncing({ step: 'pull' })
   try {
-    const r = await tracked((signal) => git.sync(root, { resolve: syncResolve, signal }))
+    // 同步会先提交没提交的：大文件先说一句（main/large-files.ts）
+    await warnLarge(root, await git.status(root))
+    // 推送进度只在这一次同步还没结束时记（结束后晚到的不算）
+    let running = true
+    const r = await tracked((signal) => git.sync(root, { device: DEVICE, deviceId: thisDeviceId(), signal, ...netLimits, onStep: (s) => running && setSyncing(s) })).finally(() => (running = false))
     if (r.kind === 'ok') {
       lastSync = Date.now()
       syncError = null
-    } else if (r.kind === 'conflict') syncError = { at: Date.now(), text: '远程和本机改了同一处，已经退回同步前，本机的字都在。需要手动合并一次' }
+      // 拉下来了、出了冲突副本：搜索马上重扫，不等文件监听（search/index.ts 的 rescanSearch）
+      if (r.pulled || r.conflicts.length) rescanSearch()
+    }
     return r
   } catch (e) {
     // git 的英文原话换成一句中文，记下来（设置 › Git 和同步的状态行一直写着，直到下次同步成功）
@@ -210,6 +276,8 @@ async function runSync(root: string): Promise<git.SyncResult> {
     console.error('同步失败', e.message)
     syncError = { at: Date.now(), text: syncErrorText(e.message) }
     throw new Error(syncError.text)
+  } finally {
+    setSyncing(null)
   }
 }
 
@@ -225,16 +293,21 @@ function scheduleAutoSync() {
   if (!vault || min === 0) return
   const root = vault.root
   nextSyncAt = Date.now() + min * MINUTE_MS
+  // 底栏、设置里「下次 HH:MM」跟着换（同步失败后写的是这一次排的时间，不是刚过去的那个）
+  if (win && !win.isDestroyed()) win.webContents.send('git:sync-state')
   syncTimer = setTimeout(() => {
     void (async () => {
       // 正在导入旧笔记：同步会先把没提交的都提交掉（写了一半的导入），这一轮跳过，下一轮再同步
       if (vault?.root !== root || bulkBusy() || !(await git.hasRemote(root))) return
       try {
         const r = await runSync(root)
-        if (r.kind === 'conflict') notify('自动同步没成功：远程和本机改了同一处，已经退回同步前，本机的字都在')
-        else if (r.kind === 'ok' && r.pulled) notify(`自动同步：拉下${r.pulled}次提交${r.pushed ? '，推上去了' : ''}`)
+        if (r.kind === 'ok' && r.conflicts.length) notify(t('已同步 · 冲突 · {n}', { n: conflictUnits(r.conflicts) }))
+        else if (r.kind === 'ok' && r.pulled) notify(`自动同步：已拉取 ${r.pulled} 个提交${r.pushed ? '，已推送' : ''}`)
       } catch (e) {
-        notify(`自动同步没成功：${String((e as Error).message ?? e)}`)
+        // 推送、拉取卡住了：原因后面写下次几点再试（底栏那一项、设置 › Git和同步也写着），不只说「正在同步」然后没下文
+        const text = String((e as Error).message ?? e)
+        const next = new Date(Date.now() + min * MINUTE_MS).toTimeString().slice(0, 5)
+        notify(/^(推送|拉取)失败/.test(text) ? t('{text} · 下次 {time}', { text, time: next }) : `自动同步失败：${text}`)
       }
       win?.webContents.send('files:changed')
     })().finally(scheduleAutoSync)
@@ -245,12 +318,12 @@ function scheduleAutoSync() {
 async function pullOnOpen(root: string) {
   if (!settings.app().sync.pullOnOpen || !(await git.hasRemote(root))) return
   try {
-    const r = await tracked((signal) => git.pull(root, { resolve: syncResolve, signal }))
+    setSyncing({ step: 'pull' })
+    const r = await tracked((signal) => git.pull(root, { device: DEVICE, deviceId: thisDeviceId(), signal, ...netLimits })).finally(() => setSyncing(null))
     if (vault?.root !== root) return
-    if (r.kind === 'conflict') {
-      syncError = { at: Date.now(), text: '远程和本机改了同一处，已经退回拉之前，本机的字都在。需要手动合并一次' }
-      notify('打开时先拉没成功：远程和本机改了同一处，已经退回拉之前，本机的字都在')
-    } else if (r.kind === 'ok') notify(r.pulled ? `打开时先拉了一次：拉下${r.pulled}次提交` : '打开时先拉了一次：已经是最新的')
+    if (r.kind === 'ok' && (r.pulled || r.conflicts.length)) rescanSearch()
+    if (r.kind === 'ok' && r.conflicts.length) notify(t('已同步 · 冲突 · {n}', { n: conflictUnits(r.conflicts) }))
+    else if (r.kind === 'ok') notify(r.pulled ? `打开时先拉了一次：已拉取 ${r.pulled} 个提交` : '打开时先拉了一次：已是最新')
   } catch (e) {
     const text = e instanceof git.GitError ? syncErrorText(e.message) : String((e as Error).message ?? e)
     syncError = { at: Date.now(), text }
@@ -381,9 +454,14 @@ async function openVault(dir: string): Promise<VaultInfo> {
   const id = await git.ensureIdentity(root, await macIdentity())
   if (id) console.log('git 没有署名，给库设了', id)
   // 换库前把旧库没提交的改动提交掉，和退出前一样
-  if (vault && vault.root !== root) await commitPending().catch((e) => console.error('换库前提交失败', e))
+  if (vault && vault.root !== root) await commitPending({ all: true }).catch((e) => console.error('换库前提交失败', e))
   // 同步上次停在半路：先修回同步前，再整理、扫库（不然整理挪文件夹、提交撞上半截的工作区）
   const recovered = await recoverOnOpen(root)
+  // 以前同步出的状态文件副本（「读到哪（iPhone 上的一版）.json」）合回主文件、副本挪进回收处（task-urq7b 规则第十一节）
+  await mergeOldStateCopies(root).then(
+    (m) => m.length && console.log('状态文件的副本合回去了', m),
+    (e) => console.error('状态文件的副本没合成', e),
+  )
   vault?.close()
   vault = new Vault(root)
   // 上次崩溃、断电留下的临时文件（没换上去的那次保存）挪进 .canvas-notes/回收/、记一行（task-8dula）；不挡着打开
@@ -455,7 +533,7 @@ function startOfWeek(d: Date): Date {
 }
 
 function needVault(): Vault {
-  if (!vault) throw new Error('还没有打开库')
+  if (!vault) throw new Error('未打开库')
   return vault
 }
 
@@ -468,7 +546,7 @@ function registerIpc() {
   })
   ipcMain.handle('vault:tidy:undo', async (_e, t: unknown) => {
     const o = t as Partial<Tidied> | null
-    if (!o || typeof o.commit !== 'string' || !Array.isArray(o.paths) || !o.paths.every((p) => typeof p === 'string') || typeof o.back !== 'string') throw new Error('撤回的参数不对')
+    if (!o || typeof o.commit !== 'string' || !Array.isArray(o.paths) || !o.paths.every((p) => typeof p === 'string') || typeof o.back !== 'string') throw new Error('撤销的参数不对')
     const back = await undoTidy(needVault(), { commit: o.commit, paths: o.paths, back: o.back })
     win?.webContents.send('files:changed')
     return back
@@ -551,7 +629,9 @@ function registerIpc() {
   })
   ipcMain.handle('note:write', (_e, path: string, text: string, base: string) => {
     if (typeof text !== 'string' || typeof base !== 'string') throw new Error('写入参数不对')
-    return needVault().write(path, text, base)
+    const v = needVault()
+    // 同步正在换工作区：等换完再写（盘上换成远程那一版后「先比后写」对不上，交给编辑器合，不被 git 盖掉：审查第 7 条）
+    return git.whileApplying(v.root).then(() => v.write(path, text, base))
   })
   ipcMain.handle('note:rescue', (_e, path: string, text: string) => {
     if (typeof path !== 'string' || typeof text !== 'string') throw new Error('写入参数不对')
@@ -567,6 +647,7 @@ function registerIpc() {
     return name
   })
   ipcMain.handle('note:revealStash', (_e, file: unknown) => {
+    // ui-text-keep：文件夹名，旧库里已有这个名字的文件夹
     if (typeof file !== 'string' || dirname(file) !== stashDir()) throw new Error('不是没存上的字的备份')
     shell.showItemInFolder(file)
   })
@@ -579,7 +660,7 @@ function registerIpc() {
     return needVault().create(folder, name, text)
   })
   ipcMain.handle('note:rename', async (_e, path: string, newName: string, free?: unknown) => {
-    if (typeof newName !== 'string') throw new Error('改名参数不对')
+    if (typeof newName !== 'string') throw new Error('重命名参数无效')
     const v = needVault()
     const to = await v.rename(path, newName, free === true)
     await repin(v, path, to)
@@ -729,6 +810,7 @@ function registerIpc() {
       throw new Error(commitErrorText(e.message))
     }
     win?.webContents.send('files:changed')
+    if (hash) syncSoon()
     if (hash) return (await git.log(v.root, 1, hash))[0] ?? null
     // 没有要提交的：自动提交（或「现在提交」）已经把这几个文件收进去了。告诉界面是哪一次，撤回时只撤这几个文件
     // （第 6 轮：以前只说「没有要提交的改动了」，没有撤回）
@@ -739,10 +821,13 @@ function registerIpc() {
   ipcMain.handle('ai:revert', async (_e, hash: string, only?: { paths: string[]; message: string }) => {
     const v = needVault()
     // 自动提交收进去的：只撤回 AI 改的那几个文件，同一次里别处的字不动
+    let head: string
     if (only) {
-      if (!Array.isArray(only.paths) || only.paths.some((p) => typeof p !== 'string') || typeof only.message !== 'string') throw new Error('撤回参数不对')
-      await git.revertPaths(v.root, hash, only.paths, `撤回${only.message}`)
-    } else await git.revert(v.root, hash)
+      if (!Array.isArray(only.paths) || only.paths.some((p) => typeof p !== 'string') || typeof only.message !== 'string') throw new Error('撤销参数不对')
+      head = await git.revertPaths(v.root, hash, only.paths, `撤销${only.message}`)
+    } else head = await git.revert(v.root, hash)
+    // 开着的编辑器马上换成撤回后的字（不等监听）：紧接着跑的 / 命令读的就是撤回后的（task-x532g）
+    await recheckCommit(v, head)
     // AI 在网页里剪的段落：剪进去的那篇撤回后不在了，网页里那一段的「✂ 剪成卡片」标记跟着去掉（DESIGN.v3 2.3）
     const gone = markedClips().filter((p) => !existsSync(v.abs(p)))
     if (gone.length) await unmarkClips(gone)
@@ -751,17 +836,18 @@ function registerIpc() {
   ipcMain.handle('git:state', () => gitState())
   const gitState = sharedRun(async (): Promise<GitState> => {
     const v = needVault()
-    if (!(await git.isRepo(v.root))) return { isRepo: false, branch: null, busy: null, changes: [], weekCommits: 0, hasRemote: false, lastSync: null, syncError: null, autoCommitMinutes: 0, autoCommitError: null, nextSync: null }
+    if (!(await git.isRepo(v.root))) return { isRepo: false, branch: null, busy: null, changes: [], conflicts: [], weekCommits: 0, hasRemote: false, lastSync: null, syncError: null, autoCommitMinutes: 0, autoCommitError: null, nextSync: null, syncing: null }
     // 同步途中（pull --rebase，HEAD 临时分离）也照常回状态，不抛「HEAD is not a symbolic ref」
-    const [{ branch, busy }, changes, weekCommits, hasRemote] = await Promise.all([
+    const [{ branch, busy }, changes, weekCommits, hasRemote, conflicts] = await Promise.all([
       git.headState(v.root),
       git.status(v.root),
       git.countCommitsSince(v.root, startOfWeek(new Date())),
       git.hasRemote(v.root),
+      listConflicts(v.root),
     ])
     // 没有要提交的了（别处提交上了）：自动提交的那次失败不再挂着
     if (!changes.length) autoCommitError = null
-    return { isRepo: true, branch, busy, changes: changes.map((c) => ({ ...c, internal: git.isInternalPath(c.path) })), weekCommits, hasRemote, lastSync, syncError, autoCommitMinutes: settings.app().autoCommitMinutes, autoCommitError, nextSync: hasRemote ? nextSyncAt : null }
+    return { isRepo: true, branch, busy, changes: changes.map((c) => ({ ...c, internal: git.isInternalPath(c.path), ...(isStateFile(c.path) ? { state: true } : {}) })), conflicts, weekCommits, hasRemote, lastSync, syncError, autoCommitMinutes: settings.app().autoCommitMinutes, autoCommitError, nextSync: hasRemote ? nextSyncAt : null, syncing }
   })
   ipcMain.handle('git:commit', async () => {
     const v = needVault()
@@ -769,6 +855,7 @@ function registerIpc() {
     if (busy) throw new Error(`正在${busy}，导完会自己提交一次，到时再点`)
     const st = await git.status(v.root)
     if (!st.length) return null
+    await warnLarge(v.root, st)
     let hash: string | null
     try {
       hash = await git.commitAll(v.root, git.describeChanges(st))
@@ -780,7 +867,27 @@ function registerIpc() {
     }
     autoCommitError = null
     if (!hash) return null
+    syncSoon()
     return (await git.log(v.root, 1))[0] ?? null
+  })
+  // 同步冲突（task-urq7b）：解决页要的两版、完成合并
+  ipcMain.handle('sync:conflict-detail', (_e, id: unknown) => {
+    if (typeof id !== 'string') throw new Error('冲突编号不对')
+    return conflictDetail(needVault().root, id)
+  })
+  ipcMain.handle('sync:conflict-resolve', async (_e, id: unknown, how: unknown) => {
+    const h = how as { kind?: unknown; text?: unknown; pick?: unknown }
+    if (typeof id !== 'string' || !h || typeof (h as { stamp?: unknown }).stamp !== 'string' || !((h.kind === 'md' && typeof h.text === 'string') || (h.kind === 'pick' && ['mine', 'theirs', 'both'].includes(h.pick as string)))) throw new Error('完成合并的参数不对')
+    const v = needVault()
+    const trashDir = process.env.CN_TRASH_DIR
+    const r = await resolveConflict(v.root, id, how as Parameters<typeof resolveConflict>[2], { trash: trashDir ? testTrash(trashDir) : (abs) => shell.trashItem(abs), ownWrite: (p) => agentOwnWrite(p) })
+    if ('changed' in r) return r
+    // 开着的那篇马上换上合好的字（同 AI 列、待办写回，不等文件监听）
+    if (r.wrote) win?.webContents.send('note:changed', r.wrote.path, r.wrote.text)
+    win?.webContents.send('files:changed')
+    rescanSearch()
+    syncSoon()
+    return { hash: r.hash }
   })
   ipcMain.handle('git:identity', () => git.identity(needVault().root))
   ipcMain.handle('git:setIdentity', async (_e, name: unknown, email: unknown) => {
@@ -802,13 +909,13 @@ function registerIpc() {
     const file = join(v.root, '.gitignore')
     if (text.trim()) atomicWriteSync(file, text.endsWith('\n') ? text : text + '\n')
     else if (existsSync(file)) rmSync(file)
-    await git.commitPaths(v.root, ['.gitignore'], '改了不进Git的文件')
+    await git.commitPaths(v.root, ['.gitignore'], '改了忽略的文件')
     win?.webContents.send('files:changed')
   })
   ipcMain.handle('git:backup-state', () => backupState())
   ipcMain.handle('git:backup-now', () => backupNow())
   ipcMain.handle('git:pick-backup-dir', async () => {
-    const r = await dialog.showOpenDialog(win!, { title: '每天备份一份到哪个文件夹', buttonLabel: '备份到这里', properties: ['openDirectory', 'createDirectory'] })
+    const r = await dialog.showOpenDialog(win!, { title: '每日备份到哪个文件夹', buttonLabel: '备份到这里', properties: ['openDirectory', 'createDirectory'] })
     if (r.canceled || !r.filePaths[0]) return null
     settings.setApp({ sync: { backup: 'folder', backupDir: r.filePaths[0] } })
     scheduleBackup()
@@ -946,7 +1053,10 @@ function createWindow() {
   // 右栏网页：只许用我们的预加载、我们的登录分区，网页拿不到 Node
   win.webContents.on('will-attach-webview', (_e, prefs, params) => {
     delete (prefs as { preloadURL?: string }).preloadURL
-    prefs.preload = webviewPreload()
+    // 从 Chrome 导入的插件自己的页面（设置页、侧边栏）：能开，不要网页用的预加载
+    const ext = isExtensionPage(params.src)
+    if (ext) delete prefs.preload
+    else prefs.preload = webviewPreload()
     prefs.nodeIntegration = false
     prefs.contextIsolation = true
     prefs.sandbox = true
@@ -955,7 +1065,7 @@ function createWindow() {
     if (E2E) prefs.disableHtmlFullscreenWindowResize = true
     // 重开软件时恢复的标签：视频不自己播（web/media-hold.ts）
     noteMediaHold(prefs)
-    if (!/^(https?:|about:blank)/.test(params.src ?? '') && !isExtUrl(params.src)) params.src = 'about:blank'
+    if (!ext && !/^(https?:|about:blank)/.test(params.src ?? '') && !isExtUrl(params.src)) params.src = 'about:blank'
   })
   win.webContents.on('did-attach-webview', (_e, wc) => {
     // AI 要能操纵右栏网页
@@ -980,7 +1090,7 @@ function createWindow() {
     g.cnShown = { by, at: Date.now() }
     void w0.webContents.executeJavaScript('document.documentElement.dataset.skin').then((skin: string) => (g.cnShown!.skin = skin))
   }
-  w0.webContents.ipc.once('look:ready', () => show('主题套上了'))
+  w0.webContents.ipc.once('look:ready', () => show('主题已套用'))
   w0.once('ready-to-show', () => setTimeout(() => show('等满 2 秒'), 2000))
   // 关主窗口（软件不退）：先存编辑器里没存的字再关。退出时（含装更新）字已经存过，这里不拦：拦了 Electron 会取消这次退出
   const w = win
@@ -1004,6 +1114,7 @@ function createWindow() {
 guardScreen()
 
 app.whenReady().then(async () => {
+  thisDeviceId()
   const web = session.fromPartition(WEB_PARTITION)
   // 登录留得住：网站设的会话 cookie 留到下次、cookie 一变半秒内写盘（强杀、崩溃、更新重启不丢刚登录的；@cn/web-session，ui-b A11）
   keepLogins(web)
@@ -1042,13 +1153,17 @@ app.whenReady().then(async () => {
     send: (ch, ...args) => win?.webContents.send(ch, ...args),
     // 收下、撤回时 git 挪文件、改字：和写笔记排同一个队，挪完开着的那篇跟到新路径、拿新内容重载（单条、一组、全部收下都走这里）
     exclusive: (f) => (vault ? vault.exclusive(f) : f()),
-    async followMoves(moves) {
+    async followMoves(moves, edits) {
       const v = vault
       if (!v) return
       for (const m of moves) {
         const text = await v.followOwnMove(m.from, m.to)
         win?.webContents.send('note:renamed', m.from, m.to, true)
         if (text !== null) win?.webContents.send('note:changed', m.to, text)
+      }
+      for (const p of edits) {
+        const text = await v.followOwnEdit(p)
+        if (text !== null) win?.webContents.send('note:changed', p, text)
       }
     },
   })
@@ -1114,7 +1229,19 @@ app.whenReady().then(async () => {
   registerCalendar({ win: () => win, todos: todo.list, root: () => vault?.root ?? null })
   // 待办写时间：本地认不出的那一行问 AI（task-pd289）
   registerWhen()
-  registerMobileAi({ vault: () => vault, win: () => win })
+  registerMobileAi({
+    vault: () => vault,
+    win: () => win,
+    // iPad 让这台的 AI 改了笔记：这一轮提交完马上推（不看「只在我点时」），推上去了 iPad 收到就拉（task-urq7b 规则第七节）
+    pushNow: async () => {
+      const root = vault?.root
+      if (!root || bulkBusy() || !(await git.hasRemote(root))) return false
+      return runSync(root).then(
+        (r) => r.kind === 'ok',
+        (e) => (console.error('给 iPad 推上去没成功', e), false),
+      )
+    },
+  })
   // 设置 › 对外接口（task-av5t8）：别的 AI 经小程序 canvas-notes-mcp 连进来读笔记、在这里打开某篇
   const mcpExt = setupMcpExt({
     userData: app.getPath('userData'),
@@ -1201,7 +1328,7 @@ async function setupUpdater() {
 async function installUpdate(): Promise<boolean> {
   if (updater?.status().phase !== 'ready') return false
   await saveOpenNotes()
-  await commitPending().catch((err) => console.error('更新前提交失败', err))
+  await commitPending({ all: true }).catch((err) => console.error('更新前提交失败', err))
   quitting = true
   return updater.install()
 }
@@ -1256,11 +1383,11 @@ function buildMenu() {
         submenu: [
           cmd('new-note', '新建笔记'),
           cmd('new-board', '新建白板'),
-          cmd('new-course', '新建一门课'),
+          cmd('new-course', '新建课程'),
           cmd('new-folder', '新建文件夹'),
-          cmd('capture', '拍一张导图'),
-          cmd('import', '导入旧笔记…'),
-          cmd('save-desk', '存成书桌…'),
+          cmd('capture', '拍照导图'),
+          cmd('import', '导入笔记…'),
+          cmd('save-desk', '存储为书桌…'),
           { type: 'separator' },
           // 关闭走界面那条路（CN-98）：主窗口里关当前栏里的东西（标签、网页标签、收起历史这一格……），不关整个窗口；别的窗口照旧关掉，所以这一项注册键
           {
@@ -1288,7 +1415,7 @@ function buildMenu() {
           { role: 'delete' },
           { role: 'selectAll' },
           { type: 'separator' },
-          cmd('find-in-page', '在这一页里找'),
+          cmd('find-in-page', '查找'),
           { type: 'separator' },
           { label: '朗读', submenu: [{ role: 'startSpeaking' }, { role: 'stopSpeaking' }] },
         ],
@@ -1296,15 +1423,15 @@ function buildMenu() {
       {
         label: '显示',
         submenu: [
-          cmd('toggle-left', '收起 / 展开左栏'),
-          cmd('toggle-right', '收起 / 展开右栏'),
-          cmd('fold-center', '当前这栏占满 / 还原'),
-          cmd('split-center', '分屏 / 合成一格'),
+          cmd('toggle-left', '显示/隐藏左栏'),
+          cmd('toggle-right', '显示/隐藏右栏'),
+          cmd('fold-center', '最大化当前栏 / 还原'),
+          cmd('split-center', '拆分 / 合并'),
           { type: 'separator' },
           cmd('left-files', '左栏：文件'),
           cmd('left-recent', '左栏：最近'),
           cmd('left-desks', '左栏：书桌'),
-          cmd('left-trash', '左栏：最近删掉的'),
+          cmd('left-trash', '左栏：最近删除'),
           cmd('dream-report', '梦游报告'),
           cmd('outline', '大纲'),
           cmd('related', '相关'),
@@ -1312,11 +1439,11 @@ function buildMenu() {
           cmd('history', '历史'),
           cmd('ask-ai', 'AI'),
           { type: 'separator' },
-          cmd('toggle-view', '白板 / 文档切换'),
+          cmd('toggle-view', '切换白板 / 文档'),
           { type: 'separator' },
           { role: 'zoomIn', label: '放大', accelerator: accel('zoom-in') },
           { role: 'zoomOut', label: '缩小', accelerator: accel('zoom-out') },
-          { role: 'resetZoom', label: '原大', accelerator: accel('zoom-reset') },
+          { role: 'resetZoom', label: '实际大小', accelerator: accel('zoom-reset') },
           { type: 'separator' },
           { role: 'togglefullscreen' },
           { role: 'toggleDevTools' },
@@ -1324,7 +1451,7 @@ function buildMenu() {
       },
       {
         label: '前往',
-        submenu: [cmd('back', '后退'), cmd('forward', '前进'), cmd('home', '回到首页'), { type: 'separator' }, cmd('goto', '按名字跳到…'), cmd('search', '搜索…')],
+        submenu: [cmd('back', '后退'), cmd('forward', '前进'), cmd('home', '首页'), { type: 'separator' }, cmd('goto', '快速打开…'), cmd('search', '搜索…')],
       },
       { role: 'windowMenu' },
       // 白屏这类问题让用户把日志发过来（task-pyb39）
@@ -1370,13 +1497,13 @@ async function saveOpenNotes(wins = BrowserWindow.getAllWindows()): Promise<Save
             (r: unknown): SavedNotes => {
               const s = (r ?? {}) as Partial<SavedNotes>
               const stranded = Array.isArray(s.stranded) ? s.stranded : []
-              return { problems: stranded.map((x) => `${x.path} 写不进去，字只在内存里`), stranded, rescued: Array.isArray(s.rescued) ? s.rescued : [] }
+              return { problems: stranded.map((x) => `${x.path} 无法写入，内容仅在内存中`), stranded, rescued: Array.isArray(s.rescued) ? s.rescued : [] }
             },
             (e): SavedNotes => (console.error('退出前保存失败', e), { problems: [`保存出错：${String((e as Error)?.message ?? e)}`], stranded: [], rescued: [] }),
           ),
         ),
     ),
-    new Promise<SavedNotes[]>((r) => (timer = setTimeout(() => (console.error('退出前保存 5 秒没完，接着退出'), r([{ problems: ['5 秒没存完'], stranded: [], rescued: [] }])), 5000))),
+    new Promise<SavedNotes[]>((r) => (timer = setTimeout(() => (console.error('退出前保存 5 秒没完，接着退出'), r([{ problems: ['5 秒内未保存完'], stranded: [], rescued: [] }])), 5000))),
   ])
   clearTimeout(timer)
   return { problems: each.flatMap((x) => x.problems), stranded: each.flatMap((x) => x.stranded), rescued: each.flatMap((x) => x.rescued) }
@@ -1392,8 +1519,8 @@ async function confirmStranded(stranded: StrandedNote[]): Promise<boolean> {
   const where = stranded.map((s) => `《${titleOf(s.path)}》：${s.stash ? s.stash.replace(home, '~') : '备份也没写进去'}`)
   const opts: Electron.MessageBoxOptions = {
     type: 'warning',
-    message: `有 ${stranded.length} 篇写不进去，字只在内存里`,
-    detail: `原文件和它旁边都写不进去（磁盘满了，或者没有写权限）。字备了一份在：\n${where.join('\n')}\n\n先腾出空间或改好权限，回到那篇再打一个字就会存上。现在退出，编辑器里的字只剩这份备份。`,
+    message: `有 ${stranded.length} 篇无法写入，内容仅在内存中`,
+    detail: `原文件和它旁边都写不进去（磁盘满了，或者没有写权限）。文字已备份到：\n${where.join('\n')}\n\n请先腾出空间或修正权限，回到该笔记再输入一个字即可保存。现在退出，编辑器中的文字只保留这份备份。`,
     buttons: ['先不退出', '仍然退出'],
     defaultId: 0,
     cancelId: 0,
@@ -1403,6 +1530,7 @@ async function confirmStranded(stranded: StrandedNote[]): Promise<boolean> {
 }
 
 /** 没存上的字的备份放这里（软件自己的设置目录，不在库里，不进 Git） */
+// ui-text-keep：文件夹名，旧库里已有这个名字的文件夹
 const stashDir = () => join(app.getPath('userData'), '没存上的字')
 /** 2026-11-17 18.25 */
 function stashStamp(d: Date): string {
@@ -1420,12 +1548,17 @@ app.on('before-quit', (e) => {
   quitLog('before-quit')
   quietErrorsWhileQuitting()
   quitStarted = true
+  // 提交后 2 秒的同步、定时同步都不再起（审查第 12 条）
+  if (soonTimer) clearTimeout(soonTimer)
+  soonTimer = null
+  if (syncTimer) clearTimeout(syncTimer)
+  syncTimer = null
   // 开着的系统菜单（右键、「更多」）先收起：不收，进程出不了菜单循环（ctx-menu.ts）
   const menus = closeAllMenus()
   if (menus) quitLog(`收起菜单 ${menus} 个`)
   // 梦游、找重复正在算的（大库要几分钟）直接停掉，下次再算
   const jobs = stopSimilar()
-  if (jobs) quitLog(`停下找像的笔记 ${jobs} 个`)
+  if (jobs) quitLog(`停止查找相似笔记 ${jobs} 个`)
   if (stopGrowth()) quitLog('停下生长图')
   if (quitting || !vault) return
   // 先拦下这次退出：存字要等界面回话
@@ -1440,14 +1573,14 @@ app.on('before-quit', (e) => {
       quitStarted = false
       return
     }
-    quitLog(problems.length ? `没存好：${problems.join('；')}` : `存完${rescued.length ? `（原文件写不进去，字在另存的那篇：${rescued.join('；')}）` : ''}`)
+    quitLog(problems.length ? `未保存：${problems.join('；')}` : `已保存${rescued.length ? `（原文件写不进去，字在另存的那篇：${rescued.join('；')}）` : ''}`)
     quitting = true
     // 同步还在跑：停下（rebase 停在半路的，记号上的进程退出后就认得出是被打断的，下次打开时修回同步前），最多等 5 秒
     if (syncRuns.size) {
       const runs = [...syncRuns]
-      for (const r of runs) r.stop.abort(new Error('退出软件'))
+      for (const r of runs) r.stop.abort(new Error('退出应用'))
       await Promise.race([Promise.allSettled(runs.map((r) => r.done)), new Promise((r) => setTimeout(r, 5_000))])
-      quitLog('停下正在跑的同步')
+      quitLog('停止正在运行的同步')
     }
     try {
       if (vault) quitLog(commitPendingSync(vault.root))
@@ -1471,9 +1604,10 @@ app.on('before-quit', (e) => {
  * 刚好撞上后台正在提交（视频、微信读书这些自己会提交），index.lock 被占着：等它一会儿再试，最多约 3 秒
  */
 function commitPendingSync(root: string): string {
-  // 库停在 rebase、merge 的半路上，或者 HEAD 没指着分支：不提交（不往分离的 HEAD 上记，不把写了一半的文件收进去）
+  // 库停在 rebase、merge 的半路上，HEAD 没指着分支，或者同步正在换工作区（记号在：停下同步只等 5 秒，写工作区的 git 可能还在写）：
+  // 不提交（不往分离的 HEAD 上记，不把写了一半的文件、远程拉下来的改动当成本机改动收进去，审查第 5 条）。字都在文件里，下次打开再提交
   const busy = git.busyNowSync(root)
-  if (busy) return `没提交：库${busy === 'rebase' ? '停在变基的半路上' : busy === 'merge' ? '停在合并的半路上' : '的 HEAD 没指着分支'}`
+  if (busy) return `没提交：${busy === 'rebase' ? '库停在变基的半路上' : busy === 'merge' ? '库停在合并的半路上' : busy === 'syncing' ? '同步还在换工作区' : '库的 HEAD 没指着分支'}`
   const g = git.gitEnv()
   const run = (args: string[]) => execFileSync(g.file, ['-c', 'core.quotepath=false', ...args], { cwd: root, timeout: 10_000, encoding: 'utf8', stdio: 'pipe', env: g.env })
   for (let i = 0; ; i++) {

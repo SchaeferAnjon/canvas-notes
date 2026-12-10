@@ -10,6 +10,7 @@ import type { ApiId, LocalId } from '@cn/ai-engines/shared'
 import type { AppSettings, SettingsPatch } from './appearance'
 import type { ThemeFile } from './vscode-theme'
 import type { HomeConfig } from './home'
+import type { ConflictKind, ConflictSide } from '@cn/format'
 import type { NoteKind } from './layout'
 import type { DiffResult, DiffSource } from './diff'
 import type { EmbedModelStatus } from './search'
@@ -83,8 +84,13 @@ export interface GitState {
   branch: string | null
   /** 库正在 rebase / merge（同步的 pull --rebase 途中，或终端里做到一半）：底栏写「正在同步」，提交、同步先不让点 */
   busy: 'rebase' | 'merge' | null
-  /** 没提交的文件；internal：软件自己的文件（主进程照 @cn/git 的 isInternalPath 标） */
-  changes: { path: string; code: string; internal?: boolean }[]
+  /**
+   * 没提交的文件；internal：软件自己的文件（主进程照 @cn/git 的 isInternalPath 标）；
+   * state：应用的状态文件（读到哪、书桌、左栏……，@cn/format 的 isStateFile）：底栏不数、不列，跟着下一次提交、同步带上（task-urq7b）
+   */
+  changes: { path: string; code: string; internal?: boolean; state?: boolean }[]
+  /** 同步出的、还没解决的冲突（库里 .canvas-notes/冲突/，task-urq7b） */
+  conflicts: ConflictItem[]
   /** 本周（周一起）的提交数 */
   weekCommits: number
   hasRemote: boolean
@@ -98,6 +104,8 @@ export interface GitState {
   autoCommitError: { at: number; text: string } | null
   /** 自动同步开着（设置 › Git和同步）、有远程时下次同步的时间（毫秒）；只在点时同步是 null */
   nextSync: number | null
+  /** 软件正在同步（自动同步、点的、打开时先拉）：在拉还是在推，推送量得到时传了多少（字节）；没在同步是 null */
+  syncing: { step: 'pull' | 'push'; sent?: number; total?: number } | null
 }
 
 /** 每天备份一份（设置 › Git和同步）：上次备好的时间、文件、没备成的原因 */
@@ -126,10 +134,44 @@ export interface RestoreResult {
   folder: string | null
 }
 
-export type SyncOutcome =
-  | { kind: 'no-remote' }
-  | { kind: 'conflict'; message: string }
-  | { kind: 'ok'; committed: string | null; pulled: number; pushed: boolean }
+export type SyncOutcome = { kind: 'no-remote' } | { kind: 'ok'; committed: string | null; pulled: number; pushed: boolean; conflicts: { kind: ConflictKind; path: string; copy: string }[] }
+
+/** 一个没解决的同步冲突（底栏「N 个冲突」的一行、那篇顶上的提示条） */
+export interface ConflictItem {
+  id: string
+  kind: ConflictKind
+  /** 原处 */
+  path: string
+  /** 副本（笔迹是记录旁边那份） */
+  copy: string
+  /** 挂在哪一篇上（md 是它自己，笔迹是它那块白板 / 笔记；别的文件是 null） */
+  note: string | null
+  /** 列表里写的名字 */
+  name: string
+  copyFrom: ConflictSide
+  keptFrom: ConflictSide
+  /** 这台是哪一边（主进程 mineSide 认）：copy 副本那边、kept 原处那边、null 都不是。解决页左边是这台的那一版 */
+  mine: 'copy' | 'kept' | null
+}
+
+/** 解决页要的两版：kept 原处现在的字、copyText 副本现在的字（file 两个都是 null），remote 笔迹远程那一版 */
+export interface ConflictDetail {
+  id: string
+  kind: ConflictKind
+  path: string
+  copy: string
+  copyFrom: ConflictSide
+  keptFrom: ConflictSide
+  mine: 'copy' | 'kept' | null
+  kept: string | null
+  copyText: string | null
+  remote: string | null
+  /** 读这两版时它们的指纹：完成合并时原样交回，主进程对不上（打开之后又改过）就不写 */
+  stamp: string
+}
+
+/** 完成合并：md 给勾出来的字；笔迹、别的文件三选一（这台的 = 左边那栏、另一台的、都保留）；stamp 是 ConflictDetail 的 */
+export type ConflictResolve = ({ kind: 'md'; text: string } | { kind: 'pick'; pick: 'mine' | 'theirs' | 'both' }) & { stamp: string }
 
 /** 旧白板转成「## 列名」写法（main/board.ts）：转好的字、转之前的字（撤回用）、那次提交、几列几张卡 */
 export interface BoardConverted {
@@ -442,6 +484,10 @@ export interface CnApi {
   /** 提交所有改动；没有改动时返回 null */
   commit(): Promise<CommitInfo | null>
   sync(): Promise<SyncOutcome>
+  /** 解决页要的两版（task-urq7b） */
+  conflictDetail(id: string): Promise<ConflictDetail>
+  /** 完成合并：写回、副本进废纸篓、提交、马上同步一次；返回提交号。打开解决页之后两版又改过：什么都不写，返回 changed（界面重读） */
+  resolveConflict(id: string, how: ConflictResolve): Promise<{ hash: string | null } | { changed: true }>
   /** hideInternal：跳过只动了软件自己设置的提交、不列设置文件（CN-116） */
   history(limit: number, opts?: { hideInternal?: boolean }): Promise<CommitInfo[]>
   /** 一次提交的说明、时间、改了哪几篇（AI 回答里的 canvas-notes://commit/<号> 预览卡）；库里没有这次提交是 null */
@@ -511,6 +557,8 @@ export interface CnApi {
   onOpenNoteAt(cb: (a: { file: string; line?: number; folder?: boolean }) => void): () => void
   /** 文件增删 */
   onFilesChanged(cb: () => void): () => void
+  /** 同步开始、走到下一步、推送传了一截、结束（GitState.syncing 变了） */
+  onSyncState(cb: () => void): () => void
   updateStatus(): Promise<UpdateState>
   /** 现在查一次；出错时 ok 为 false，error 是看得懂的话 */
   checkUpdate(): Promise<{ ok: boolean; error?: string; state: UpdateState }>
@@ -720,7 +768,7 @@ export interface DreamItem {
   state: 'pending' | 'taken' | 'dropped'
   /** 收下后在当前分支上的提交号 */
   taken?: string
-  /** 上次收下时合不上、留着没收：为什么（「你后来删了这篇」）；列表上标出来，收下了就清掉 */
+  /** 上次收下时合不上、留着没收：为什么（「此笔记已删除」）；列表上标出来，收下了就清掉 */
   conflict?: string
   /** 归类和改名：从哪挪到哪（按用户说的重做过的是重做后的） */
   move?: { from: string; to: string }

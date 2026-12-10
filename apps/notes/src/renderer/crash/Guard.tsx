@@ -51,7 +51,7 @@ function Detail({ text }: { text: string }) {
     <div className="crash-detail">
       <div className="crash-detail-row">
         <button className="crash-tg" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-          {open ? '收起原话' : '看原话'}
+          {open ? '收起原话' : '查看原始输出'}
           <Codicon name={open ? 'chevron-down' : 'chevron-right'} size={12} />
         </button>
         {open && (

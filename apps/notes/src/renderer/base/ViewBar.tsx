@@ -127,7 +127,7 @@ export function useViewBar(o: {
   const filter = effectiveFilter(doc, vi)
   const fN = filterCount(filter)
   const typeOf = (c: string) => (o.ctx ? colTypeOf(o.ctx, c) : 'text')
-  const inView = (s: string) => t('{what}，存进了「{name}」', { what: s, name: view.name })
+  const inView = (s: string) => t('{what}，已保存到「{name}」', { what: s, name: view.name })
 
   const pick = (i: number) => setViewName(folder, doc.views[i]!.name)
   /** 改过名的输入框：回车改完、框收起时还会再来一次失焦，同一个框只改一次 */
@@ -139,9 +139,9 @@ export function useViewBar(o: {
     const name = el.value.trim()
     const v = doc.views[i]
     if (!v || !name || name === v.name) return
-    if (doc.views.some((x, k) => k !== i && x.name === name)) return app().notice(t('已经有一个视图叫「{name}」了', { name }))
+    if (doc.views.some((x, k) => k !== i && x.name === name)) return app().notice(t('已存在名为「{name}」的视图', { name }))
     if (i === vi) setViewName(folder, name)
-    save((s) => renameView(s, i, name), t('视图改名成了「{name}」', { name }))
+    save((s) => renameView(s, i, name), t('已将视图重命名为「{name}」', { name }))
   }
   const add = (type: ViewType) => {
     setPop(null)
@@ -158,7 +158,7 @@ export function useViewBar(o: {
           groupBy: type === 'kanban' && ctx ? defaultGroupProp(ctx) : undefined,
           date: type === 'calendar' && ctx ? defaultDateProp(ctx) : undefined,
         }),
-      t('加了视图「{name}」', { name }),
+      t('已添加视图「{name}」', { name }),
     )
   }
   const duplicate = (i: number) => {
@@ -167,7 +167,7 @@ export function useViewBar(o: {
     const name = uniqueViewName(doc, v.name + ' 2')
     setViewName(folder, name)
     setRenaming(i + 1)
-    save((s) => duplicateView(s, i, name), t('复制了「{name}」', { name: v.name }))
+    save((s) => duplicateView(s, i, name), t('已复制「{name}」', { name: v.name }))
   }
   const remove = (i: number) => {
     setPop(null)
@@ -175,7 +175,7 @@ export function useViewBar(o: {
     const v = doc.views[i]!
     // 删的是正在看的：看它左边那个（删的是第一个就看下一个）
     if (i === vi) setViewName(folder, doc.views[i > 0 ? i - 1 : 1]!.name)
-    save((s) => removeView(s, i), t('删掉了视图「{name}」', { name: v.name }), t('数据没动，只拿掉 base 块里这个视图'))
+    save((s) => removeView(s, i), t('已删除视图「{name}」', { name: v.name }), t('数据未改动，仅移除 base 块中的此视图'))
   }
   const retype = (i: number, type: ViewType) => {
     setPop(null)
@@ -188,10 +188,10 @@ export function useViewBar(o: {
           groupBy: ctx ? (defaultGroupProp(ctx) ?? undefined) : undefined,
           date: ctx ? (defaultDateProp(ctx) ?? undefined) : undefined,
         }),
-      t('「{name}」换成了{type}', { name: v.name, type: fmt(viewLabel(type)) }),
+      t('已将「{name}」切换为 {type}', { name: v.name, type: fmt(viewLabel(type)) }),
     )
   }
-  const setFilter = (f: BaseFilter | null) => save((s) => setViewFilter(s, vi, f), inView(f ? t('改了筛选') : t('去掉了筛选')))
+  const setFilter = (f: BaseFilter | null) => save((s) => setViewFilter(s, vi, f), inView(f ? t('已修改筛选') : t('已移除筛选')))
 
   /** 标签：点切换 / 出菜单，双击改名，按住拖换顺序 */
   const startDrag = (e: React.MouseEvent, i: number) => {
@@ -214,7 +214,7 @@ export function useViewBar(o: {
       suppress.current = true
       setTimeout(() => (suppress.current = false), 0)
       const dest = to > i ? to - 1 : to
-      if (dest !== i) save((s) => moveView(s, i, dest), t('挪了视图「{name}」的位置', { name: doc.views[i]!.name }))
+      if (dest !== i) save((s) => moveView(s, i, dest), t('已移动视图「{name}」', { name: doc.views[i]!.name }))
     }
     // 松手没送到页面：当没拖过，视图的先后不变（trackDrag，task-0nz63）
     trackDrag(e, { move, end: (how) => (how === 'up' ? up() : setDrag(null)) })
@@ -254,7 +254,7 @@ export function useViewBar(o: {
           (drag && drag.to === i && drag.from !== i ? ' drop-before' : '') +
           (drag && drag.to === doc.views.length && i === doc.views.length - 1 ? ' drop-after' : '')
         }
-        data-tip={on ? t('再点一下：重命名、复制、换看法') : undefined}
+        data-tip={on ? t('再次点击：重命名、复制、更改视图类型') : undefined}
         aria-haspopup={on ? 'menu' : undefined}
         aria-expanded={on ? pop?.kind === 'vmenu' : undefined}
         onMouseDown={(e) => startDrag(e, i)}
@@ -277,7 +277,7 @@ export function useViewBar(o: {
     if (view.kind === 'kanban') return g ? t('按「{col}」分列', { col: colText(g) }) : t('分列')
     if (view.kind === 'calendar') {
       const d = o.res?.dateProp ?? view.date
-      return d ? t('按「{col}」排', { col: colText(d) }) : t('按哪一列排')
+      return d ? t('按「{col}」排', { col: colText(d) }) : t('排序依据')
     }
     if (view.groupBy?.by) return view.groupBy.by === 'month' ? t('按月分组') : t('按周分组')
     return view.groupBy ? t('按「{col}」分组', { col: colText(view.groupBy.prop) }) : t('分组')
@@ -320,8 +320,8 @@ export function useViewBar(o: {
           <button
             type="button"
             className="base-vadd"
-            aria-label={t('加一个视图')}
-            data-tip={t('加一个视图')}
+            aria-label={t('添加视图')}
+            data-tip={t('添加视图')}
             aria-expanded={pop?.kind === 'vadd'}
             onClick={(e) => setPop(pop?.kind === 'vadd' ? null : { kind: 'vadd', at: anchorOf(e.currentTarget) })}
           >
@@ -392,7 +392,7 @@ export function useViewBar(o: {
                       vi,
                       view.sort.filter((_, j) => j !== k),
                     ),
-                  inView(view.sort.length > 1 ? t('去掉了一个排序') : t('不排序了')),
+                  inView(view.sort.length > 1 ? t('已移除一个排序') : t('已取消排序')),
                 )
               )}
             >
@@ -435,7 +435,7 @@ export function useViewBar(o: {
     const v = doc.views[i]!
     return (
       <>
-        {item('edit', t('重命名'), () => (setPop(null), setRenaming(i)), { hint: t('双击标签') })}
+        {item('edit', t('重命名'), () => (setPop(null), setRenaming(i)), { hint: t('双击标签页') })}
         {item('copy', t('复制这个视图'), () => duplicate(i))}
         <div className="msep" />
         <div className="mlab">{t('看法')}</div>
@@ -445,7 +445,7 @@ export function useViewBar(o: {
             <div className="msep" />
             <div className="mlab">{t('卡片上方')}</div>
             {item('file-media', t('正文第一张图（没图露前几行）'), () => (setPop(null), save((s) => setViewImage(s, i, null), t('画廊封面用正文第一张图'))), { checked: v.image !== 'none' })}
-            {item('close', t('不要封面'), () => (setPop(null), save((s) => setViewImage(s, i, 'none'), t('画廊不要封面了'))), { checked: v.image === 'none' })}
+            {item('close', t('不要封面'), () => (setPop(null), save((s) => setViewImage(s, i, 'none'), t('已隐藏画廊封面'))), { checked: v.image === 'none' })}
           </>
         )}
         <div className="msep" />
@@ -467,8 +467,8 @@ export function useViewBar(o: {
     }
     if (pop.kind === 'vadd')
       return (
-        <FloatPop at={pop.at} className="base-pop base-vmenu" role="menu" aria-label={t('加一个视图')} style={{ width: 240 }}>
-          <div className="mlab">{t('加一个视图')}</div>
+        <FloatPop at={pop.at} className="base-pop base-vmenu" role="menu" aria-label={t('添加视图')} style={{ width: 240 }}>
+          <div className="mlab">{t('添加视图')}</div>
           {VIEW_TYPES.map((x) => item(ICON[x.type], fmt(x.label), () => add(x.type)))}
           <AiAddItem onPick={() => (setPop(null), openAiCol({ table: o.table, col: null }))} />
         </FloatPop>
@@ -488,7 +488,7 @@ export function useViewBar(o: {
           <div className="mlab">{t('「{name}」', { name: view.name })}</div>
           {viewItems(vi)}
           <div className="msep" />
-          {item('add', t('加一个视图'), () => setPop({ kind: 'vadd', at: pop.at }))}
+          {item('add', t('添加视图'), () => setPop({ kind: 'vadd', at: pop.at }))}
         </FloatPop>
       )
     if (pop.kind === 'group') {
@@ -499,10 +499,10 @@ export function useViewBar(o: {
         const dates = all.filter((k) => typeOf(k) === 'date')
         const cur = o.res?.dateProp ?? view.date
         return (
-          <FloatPop at={pop.at} className="base-pop base-vmenu" role="menu" aria-label={t('日历按哪一列排')} style={{ width: 240 }}>
-            <div className="mlab">{t('日历按哪一列排')}</div>
+          <FloatPop at={pop.at} className="base-pop base-vmenu" role="menu" aria-label={t('日历日期列')} style={{ width: 240 }}>
+            <div className="mlab">{t('日历日期列')}</div>
             {dates.map((c) => item('calendar', colText(c), () => (setPop(null), save((s) => setViewDate(s, vi, c), inView(t('按「{col}」排', { col: colText(c) })))), { checked: cur === c }))}
-            {!dates.length && <div className="mnone">{t('还没有日期列')}</div>}
+            {!dates.length && <div className="mnone">{t('尚无日期列')}</div>}
           </FloatPop>
         )
       }
@@ -511,8 +511,8 @@ export function useViewBar(o: {
       const kanban = view.kind === 'kanban'
       return (
         <FloatPop at={pop.at} className="base-pop base-vmenu" role="menu" aria-label={t('分组')} style={{ width: 240 }}>
-          <div className="mlab">{kanban ? t('看板按哪一列分列') : t('按哪一列分组')}</div>
-          {!kanban && item('close', t('不分组'), () => (setPop(null), view.groupBy && save((s) => setViewGroup(s, vi, null), inView(t('不分组了')))), { checked: !view.groupBy })}
+          <div className="mlab">{kanban ? t('看板分列依据') : t('分组依据')}</div>
+          {!kanban && item('close', t('不分组'), () => (setPop(null), view.groupBy && save((s) => setViewGroup(s, vi, null), inView(t('已取消分组')))), { checked: !view.groupBy })}
           {choices.map((c) =>
             item(
               typeOf(c) === 'status' ? 'issues' : 'group-by-ref-type',

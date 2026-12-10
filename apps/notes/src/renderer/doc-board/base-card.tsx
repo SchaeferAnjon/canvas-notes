@@ -76,7 +76,7 @@ export function BaseCard(props: { src: string; full: boolean; onExpand(): void; 
         <BaseName name={name} folder={spec.folder} onRename={props.onRename} />
         {/* 前面那个空格：textContent 读着还是「住宿 · 表格」，画出来行首空格不占地方（隔开靠 gap） */}
         <span className="db-base-view">{` · ${spec.view || t('表格')}`}</span>
-        <span className="r num">{data ? t('{n}条', { n: data.total }) : ''}</span>
+        <span className="r num">{data ? t('{n} 条', { n: data.total }) : ''}</span>
       </div>
       <table className="mt db-mini">
         <colgroup>
@@ -95,7 +95,7 @@ export function BaseCard(props: { src: string; full: boolean; onExpand(): void; 
         </tbody>
       </table>
       <div className="dbfoot">
-        <span>{more > 0 ? t('还有{n}条', { n: more }) : spec.folder ? `${spec.folder}/` : t('还没写数据源')}</span>
+        <span>{more > 0 ? t('还有 {n} 条', { n: more }) : spec.folder ? `${spec.folder}/` : t('未设置数据源')}</span>
         {!props.full && (
           <button type="button" className="db-expand" data-testid="db-expand" onMouseDown={(e) => e.stopPropagation()} onClick={props.onExpand}>
             <Codicon name="screen-full" size={13} />
@@ -217,18 +217,18 @@ export function BaseMenu(props: { at: { x: number; y: number }; onPick(b: BoardB
   return (
     <div className="db-menu" ref={ref} role="menu" aria-label={t('放一张数据库卡')} style={{ left: props.at.x, top: props.at.y }}>
       <div className="mh">{t('放一张数据库卡')}</div>
-      {list === null && <div className="mi dim">{t('正在找库里的数据库…')}</div>}
+      {list === null && <div className="mi dim">{t('正在搜索库中的数据库…')}</div>}
       {list?.map((b) => (
         <button key={b.folder} type="button" role="menuitem" className="mi" onClick={() => props.onPick(b)}>
           <Codicon name="database" size={14} />
           <span className="truncate">{b.name}</span>
-          <span className="r">{t('{folder} · {n}条', { folder: b.folder, n: b.count })}</span>
+          <span className="r">{t('{folder} · {n} 条', { folder: b.folder, n: b.count })}</span>
         </button>
       ))}
       {list !== null && list.length > 0 && <hr />}
       <button type="button" role="menuitem" className="mi" onClick={() => props.onPick('new')}>
         <Codicon name="add" size={14} />
-        <span>{t('新建一个空的数据库')}</span>
+        <span>{t('新建空数据库')}</span>
       </button>
     </div>
   )

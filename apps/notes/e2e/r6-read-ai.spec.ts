@@ -62,7 +62,7 @@ const screen = (run: Running) => run.app.evaluate(() => (globalThis as unknown a
 // ---------------------------------------------------------------- 写不进去另存：只有一个落盘目标
 
 for (const then of ['退出', '先提交再退出'] as const)
-  test(`写不进去另存后：标签跟到另存那篇、标明「原文件写不进去，字在这里」；在那篇接着写、${then}，字都在另存那篇，原文件一字不动`, async () => {
+  test(`写不进去另存后：标签跟到另存那篇、标明「无法写入原文件，内容保存在此」；在那篇接着写、${then}，字都在另存那篇，原文件一字不动`, async () => {
     const run = await launch({ '随手记.md': '# 随手记\n\n正文。\n' }, { CN_AI_FAKE: '1' })
     const { page, vault } = run
     const file = join(vault, '随手记.md')
@@ -75,20 +75,20 @@ for (const then of ['退出', '先提交再退出'] as const)
       chmodSync(file, 0o444)
       await typeAtEnd(page, '锁上以后打的。')
       const toast = page.getByTestId('toast')
-      await expect(toast).toContainText('「随手记」写不进去', { timeout: 10_000 })
+      await expect(toast).toContainText('「随手记」无法写入', { timeout: 10_000 })
       // 标签跟到另存那篇，标明原文件写不进去
       await expect(tabOn(page)).toHaveText(/^随手记（没存上的字 \d\d-\d\d）$/)
-      await expect(acts(page).getByTestId('page-note')).toHaveText('原文件写不进去，字在这里')
+      await expect(acts(page).getByTestId('page-note')).toHaveText('无法写入原文件，内容保存在此')
       // 原来那篇的标签换成了另存那篇，没多出一个标签
       await expect(page.locator('.tab')).toHaveCount(tabs)
       const copy = allFiles(vault).find((f) => f.includes('没存上的字'))!
       expect(copy).toMatch(/^随手记（没存上的字 \d\d-\d\d）\.md$/)
       // 字已经在另存那篇里了：底栏不说「没存上」，那篇是新文件、没提交
       await expect(saveState(page)).toHaveAttribute('data-state', 'saved', { timeout: 10_000 })
-      await expect(page.getByTestId('git-changed')).toContainText('没提交')
+      await expect(page.getByTestId('git-changed')).toContainText('未提交')
       await shotWindow(run, 'r6-rescued-tab')
       // 照提示点「打开另存的」：还是这一个标签
-      await toast.getByRole('button', { name: '打开另存的' }).click()
+      await toast.getByRole('button', { name: '打开另存文件' }).click()
       await expect(page.locator('.tab')).toHaveCount(tabs)
       await expect(tabOn(page)).toHaveText(/^随手记（没存上的字 \d\d-\d\d）$/)
       await typeAtEnd(page, '在另存的那篇里接着写的一大段。')
@@ -96,7 +96,7 @@ for (const then of ['退出', '先提交再退出'] as const)
       expect(readFileSync(join(vault, copy), 'utf8')).toBe('# 随手记\n\n正文。\n\n锁上以后打的。\n\n在另存的那篇里接着写的一大段。\n')
       if (then === '先提交再退出') {
         await gitAct(page, '提交')
-        await expect(page.getByTestId('git-changed')).toHaveText('都提交了', { timeout: 10_000 })
+        await expect(page.getByTestId('git-changed')).toHaveText('已全部提交', { timeout: 10_000 })
         expect(git(vault, 'show', `HEAD:${copy}`)).toContain('在另存的那篇里接着写的一大段。')
       }
       expect((await toasts()).filter((t) => /外面|冲突/.test(t))).toEqual([])
@@ -105,15 +105,15 @@ for (const then of ['退出', '先提交再退出'] as const)
       expect(readFileSync(file, 'utf8')).toBe('# 随手记\n\n正文。\n')
       expect(withText(vault, '在另存的那篇里接着写')).toEqual([copy])
       expect(git(vault, 'status', '--porcelain')).toBe('')
-      // 字都在另存那篇里，退出时如实记存完，记下另存到了哪
-      expect(quitLog(run)).toMatch(/存完（原文件写不进去，字在另存的那篇：随手记\.md → 随手记（没存上的字 \d\d-\d\d）\.md）/)
+      // 字都在另存那篇里，退出时如实记已保存，记下另存到了哪
+      expect(quitLog(run)).toMatch(/已保存（原文件写不进去，字在另存的那篇：随手记\.md → 随手记（没存上的字 \d\d-\d\d）\.md）/)
     } finally {
       chmodSync(file, 0o644)
       await run.close().catch(() => undefined)
     }
   })
 
-test('另存以后另存那篇也写不进去了（盘满了）：不再另存第三篇，标签和底栏写「写不进去，字只在内存里」、字备份进设置目录；腾出空间后接着打，字存回另存那篇', async () => {
+test('另存以后另存那篇也写不进去了（盘满了）：不再另存第三篇，标签和底栏写「无法写入，内容仅在内存中」、字备份进设置目录；腾出空间后接着打，字存回另存那篇', async () => {
   const run = await launch({ '随手记.md': '# 随手记\n\n正文。\n' }, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   const file = join(vault, '随手记.md')
@@ -122,7 +122,7 @@ test('另存以后另存那篇也写不进去了（盘满了）：不再另存�
     await openNote(page, '随手记')
     chmodSync(file, 0o444)
     await typeAtEnd(page, '锁上以后打的。')
-    await expect(acts(page).getByTestId('page-note')).toHaveText('原文件写不进去，字在这里', { timeout: 10_000 })
+    await expect(acts(page).getByTestId('page-note')).toHaveText('无法写入原文件，内容保存在此', { timeout: 10_000 })
     await expect(saveState(page)).toHaveAttribute('data-state', 'saved', { timeout: 10_000 })
     const copy = allFiles(vault).find((f) => f.includes('没存上的字'))!
     // 盘满了：另存那篇、库最外层都写不进去
@@ -132,7 +132,7 @@ test('另存以后另存那篇也写不进去了（盘满了）：不再另存�
     }
     await typeAtEnd(page, '盘满以后打的。')
     await expect(saveState(page)).toHaveAttribute('data-state', 'failed', { timeout: 4000 })
-    await expect(page.getByTestId('git-changed')).toHaveText('1篇写不进去，字只在内存里')
+    await expect(page.getByTestId('git-changed')).toHaveText('1 篇无法写入，内容仅在内存中')
     expect(allFiles(vault).filter((f) => f.includes('没存上的字'))).toEqual([copy])
     const stashDir = join(run.userData, '没存上的字')
     await expect.poll(() => (existsSync(stashDir) ? readdirSync(stashDir).map((f) => readFileSync(join(stashDir, f), 'utf8')) : [])).toEqual(['# 随手记\n\n正文。\n\n锁上以后打的。\n\n盘满以后打的。\n'])
@@ -140,7 +140,7 @@ test('另存以后另存那篇也写不进去了（盘满了）：不再另存�
     for (const p of locked) chmodSync(p, p.endsWith('.md') ? 0o644 : 0o755)
     await typeAtEnd(page, '腾出空间以后打的。')
     await expect(saveState(page)).toHaveAttribute('data-state', 'saved', { timeout: 10_000 })
-    await expect(page.getByTestId('git-changed')).not.toContainText('写不进去')
+    await expect(page.getByTestId('git-changed')).not.toContainText('无法写入')
     expect(readFileSync(join(vault, copy), 'utf8')).toBe('# 随手记\n\n正文。\n\n锁上以后打的。\n\n盘满以后打的。\n\n腾出空间以后打的。\n')
     expect(readFileSync(file, 'utf8')).toBe('# 随手记\n\n正文。\n')
   } finally {
@@ -150,7 +150,7 @@ test('另存以后另存那篇也写不进去了（盘满了）：不再另存�
   }
 })
 
-test('原文件和旁边、库最外层都写不进去（像盘满了）：标签和底栏马上写「写不进去，字只在内存里」，字备份进设置目录；⌘Q 先要确认，「先不退出」不退，「仍然退出」才退', async () => {
+test('原文件和旁边、库最外层都写不进去（像盘满了）：标签和底栏马上写「无法写入，内容仅在内存中」，字备份进设置目录；⌘Q 先要确认，「先不退出」不退，「仍然退出」才退', async () => {
   const run = await launch({ '随手记.md': '# 随手记\n\n正文。\n', '甲/乙/深处.md': '# 深处\n\n第一行。\n' }, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   const file = join(vault, '甲/乙/深处.md')
@@ -163,9 +163,9 @@ test('原文件和旁边、库最外层都写不进去（像盘满了）：标�
     chmodSync(vault, 0o555)
     await typeAtEnd(page, '锁上以后打的。')
     await expect(saveState(page)).toHaveAttribute('data-state', 'failed', { timeout: 4000 })
-    await expect(saveState(page)).toHaveText('写不进去，字只在内存里')
-    await expect(page.getByTestId('git-changed')).toHaveText('1篇写不进去，字只在内存里')
-    await expect(page.getByTestId('toast')).toContainText('字只在内存里')
+    await expect(saveState(page)).toHaveText('无法写入，内容仅在内存中')
+    await expect(page.getByTestId('git-changed')).toHaveText('1 篇无法写入，内容仅在内存中')
+    await expect(page.getByTestId('toast')).toContainText('内容仅在内存中')
     // 标签还是原来那篇（没另存成）
     await expect(tabOn(page)).toHaveText('深处')
     // 字备份进软件自己的设置目录
@@ -176,8 +176,8 @@ test('原文件和旁边、库最外层都写不进去（像盘满了）：标�
     await shotWindow(run, 'r6-stranded')
     // 底栏弹层说清楚，点那一篇在访达里显示备份
     await page.getByTestId('git-changed').click()
-    const pop = page.getByRole('dialog', { name: '没提交的改动' })
-    await expect(pop).toContainText('写不进去 · 字只在内存里')
+    const pop = page.getByRole('dialog', { name: '未提交的改动' })
+    await expect(pop).toContainText('无法写入 · 内容仅在内存中')
     await pop.getByRole('menuitem', { name: /甲\/乙\/深处\.md/ }).click()
     await expect.poll(() => screen(run)).toContain(`在访达中显示 ${stash}`)
     // 再打几个字：备份跟着更新，还是同一个文件
@@ -186,10 +186,10 @@ test('原文件和旁边、库最外层都写不进去（像盘满了）：标�
     expect(readdirSync(stashDir)).toHaveLength(1)
     // ⌘Q：先弹确认（测试模式下回「先不退出」），不退
     await run.app.evaluate(({ app }) => app.quit())
-    await expect.poll(() => screen(run)).toContain('提示框：有 1 篇写不进去，字只在内存里')
+    await expect.poll(() => screen(run)).toContain('提示框：有 1 篇无法写入，内容仅在内存中')
     await page.waitForTimeout(1500)
     expect(run.app.process().exitCode).toBeNull()
-    await expect(saveState(page)).toHaveText('写不进去，字只在内存里')
+    await expect(saveState(page)).toHaveText('无法写入，内容仅在内存中')
     expect(await editorText(page)).toContain('锁上以后打的。\n\n又打的。')
     expect(quitLog(run)).toMatch(/没退出/)
     // 用户点「仍然退出」
@@ -197,8 +197,8 @@ test('原文件和旁边、库最外层都写不进去（像盘满了）：标�
       dialog.showMessageBox = (async () => ({ response: 1, checkboxChecked: false })) as typeof dialog.showMessageBox
     })
     await quit(run)
-    expect(quitLog(run)).toMatch(/没存好：甲\/乙\/深处\.md 写不进去，字只在内存里/)
-    expect(quitLog(run)).not.toMatch(/存完/)
+    expect(quitLog(run)).toMatch(/未保存：甲\/乙\/深处\.md 无法写入，内容仅在内存中/)
+    expect(quitLog(run)).not.toMatch(/已保存/)
     expect(readFileSync(stash, 'utf8')).toContain('锁上以后打的。\n\n又打的。')
   } finally {
     for (const p of locked) chmodSync(p, p.endsWith('.md') ? 0o644 : 0o755)
@@ -224,7 +224,7 @@ for (const skin of ['sky', 'petrol'] as const)
       chmodSync(locked[0]!, 0o444)
       await typeAtEnd(page, '锁上以后打的。')
       const note = acts(page).getByTestId('page-note')
-      await expect(note).toHaveText('原文件写不进去，字在这里', { timeout: 10_000 })
+      await expect(note).toHaveText('无法写入原文件，内容保存在此', { timeout: 10_000 })
       const colors = await note.evaluate((el) => {
         const probe = document.createElement('span')
         probe.style.color = 'var(--t2)'
@@ -239,13 +239,13 @@ for (const skin of ['sky', 'petrol'] as const)
       await openNote(page, '深处')
       await typeAtEnd(page, '盘满以后打的。')
       const st = saveState(page)
-      await expect(st).toHaveText('写不进去，字只在内存里', { timeout: 4000 })
+      await expect(st).toHaveText('无法写入，内容仅在内存中', { timeout: 4000 })
       expect(await page.locator('.center').evaluate((el) => el.getBoundingClientRect().width)).toBeLessThan(900)
       const cut = await st.evaluate((el) => ({ full: el.scrollWidth, shown: el.clientWidth }))
       expect(cut.shown).toBeGreaterThanOrEqual(cut.full)
       // 底栏：红底白字，没有红点
       const bar = page.getByTestId('git-changed')
-      await expect(bar).toHaveText('1篇写不进去，字只在内存里')
+      await expect(bar).toHaveText('1 篇无法写入，内容仅在内存中')
       const m = await bar.evaluate((el) => {
         const lum = (c: string) => {
           const [r, g, b] = c.match(/\d+(\.\d+)?/g)!.slice(0, 3).map(Number).map((v) => {
@@ -299,7 +299,7 @@ for (const how of ['全部收下', '单条收下双链'] as const)
       if (how === '全部收下') await dreamPanel(page).getByRole('button', { name: '全部收下' }).click()
       else await dreamPanel(page).getByTestId('dream-detail').getByRole('button', { name: '收下', exact: true }).click()
       expect(Date.now() - t).toBeLessThan(200)
-      if (how === '全部收下') await expect(page.getByTestId('toast')).toContainText('剩下的都收下了', { timeout: 20_000 })
+      if (how === '全部收下') await expect(page.getByTestId('toast')).toContainText('已收下其余各条', { timeout: 20_000 })
       else await expect(link.locator('.st')).toHaveText('已收下', { timeout: 20_000 })
       const at = how === '全部收下' ? '剪藏/旅行/极光.md' : '收件箱/极光.md'
       await expect.poll(() => (existsSync(join(vault, at)) ? readFileSync(join(vault, at), 'utf8') : '')).toMatch(/维克的黑沙滩也能看。[\s\S]*相关：\[\[极光预报\]\]/)
@@ -307,7 +307,7 @@ for (const how of ['全部收下', '单条收下双链'] as const)
       await expect.poll(() => editorText(page)).toMatch(/维克的黑沙滩也能看。[\s\S]*相关：\[\[极光预报\]\]/)
       await page.waitForTimeout(1500)
       expect(conflictCopies(vault)).toEqual([])
-      expect((await toasts()).filter((x) => /外面|冲突|不在了/.test(x))).toEqual([])
+      expect((await toasts()).filter((x) => /外部|冲突|不存在/.test(x))).toEqual([])
       await shotWindow(run, `r6-dream-type-then-${how === '全部收下' ? 'takeall' : 'take'}`)
       await quit(run)
       expect(readFileSync(join(vault, at), 'utf8')).toMatch(/维克的黑沙滩也能看。[\s\S]*相关：\[\[极光预报\]\]/)
@@ -328,8 +328,8 @@ test('梦游：在《极光》末尾添了一句、等自动保存后点「全�
     await expect(saveState(page)).toHaveAttribute('data-state', 'saved', { timeout: 10_000 })
     await page.waitForTimeout(2000)
     await dreamPanel(page).getByRole('button', { name: '全部收下' }).click()
-    await expect(page.getByTestId('toast')).toContainText('剩下的都收下了', { timeout: 20_000 })
-    await expect(dreamPanel(page).getByTestId('dream-left')).toContainText('都看完了')
+    await expect(page.getByTestId('toast')).toContainText('已收下其余各条', { timeout: 20_000 })
+    await expect(dreamPanel(page).getByTestId('dream-left')).toContainText('已全部处理')
     expect(readFileSync(join(vault, '剪藏/旅行/极光.md'), 'utf8')).toMatch(/维克的黑沙滩也能看。[\s\S]*相关：\[\[极光预报\]\]/)
     expect(conflictCopies(vault)).toEqual([])
   } finally {
@@ -347,17 +347,17 @@ test('梦游：《极光》在外面删了再点「全部收下」：能收的�
     await page.waitForTimeout(1000)
     await dreamPanel(page).getByRole('button', { name: '全部收下' }).click()
     const toast = page.getByTestId('toast')
-    await expect(toast).toContainText('收下了', { timeout: 20_000 })
+    await expect(toast).toContainText('已收下', { timeout: 20_000 })
     await expect(toast).toContainText('「极光」')
-    await expect(toast).toContainText('删了')
+    await expect(toast).toContainText('此笔记已删除')
     // 能收的都收了：冰洞、巴黎挪走，周记写了
     expect(existsSync(join(vault, '剪藏/旅行/冰洞.md'))).toBe(true)
     expect(existsSync(join(vault, '剪藏/旅行/巴黎自由行全景指南.md'))).toBe(true)
     expect(allFiles(vault).some((f) => f.startsWith('周记/'))).toBe(true)
     // 极光那两条留着待看，列表上标出为什么
-    await expect(dreamPanel(page).getByTestId('dream-left')).toContainText('还剩2条')
+    await expect(dreamPanel(page).getByTestId('dream-left')).toContainText('还剩 2 条')
     await expect(dreamPanel(page).getByTestId('dream-conflict')).toHaveCount(2)
-    await expect(dreamPanel(page).getByTestId('dream-conflict').first()).toContainText('删了')
+    await expect(dreamPanel(page).getByTestId('dream-conflict').first()).toContainText('此笔记已删除')
     await shotWindow(run, 'r6-dream-takeall-partial')
     expect(git(vault, 'status', '--porcelain')).toBe('')
     expect(existsSync(join(vault, '.git/CHERRY_PICK_HEAD'))).toBe(false)
@@ -366,7 +366,7 @@ test('梦游：《极光》在外面删了再点「全部收下」：能收的�
   }
 })
 
-test('收下《冰洞》后在外面改名成「冰岛冰洞」、同时把「提前两周订」改成「提前三周订」，再点「撤回」：说「改名成了「冰岛冰洞」」，不说「被删了」', async () => {
+test('收下《冰洞》后在外面改名成「冰岛冰洞」、同时把「提前两周订」改成「提前三周订」，再点「撤销」：说「改名成了「冰岛冰洞」」，不说「被删了」', async () => {
   const run = await launch({ ...DREAM_VAULT }, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   try {
@@ -375,15 +375,15 @@ test('收下《冰洞》后在外面改名成「冰岛冰洞」、同时把「�
     await dreamPanel(page).getByTestId('dream-detail').getByRole('button', { name: '收下', exact: true }).click()
     // 收下的提示在底栏，带「在历史里看」「撤回」（task-m552v：不再有中间上浮的预览提示条）
     const pv = page.getByTestId('toast')
-    await expect(pv).toContainText('收下了「冰洞」')
+    await expect(pv).toContainText('已收下「冰洞」')
     const taken = join(vault, '剪藏/旅行/冰洞.md')
     await expect.poll(() => existsSync(taken)).toBe(true)
     const renamed = join(vault, '剪藏/旅行/冰岛冰洞.md')
     writeFileSync(renamed, readFileSync(taken, 'utf8').replace('提前两周订', '提前三周订'))
     rmSync(taken)
     await page.waitForTimeout(2500)
-    await pv.getByRole('button', { name: /撤回/ }).click()
-    await expect(page.getByTestId('toast')).toContainText('撤回不了：「冰洞」收下以后改名成了「冰岛冰洞」，什么都没动')
+    await pv.getByRole('button', { name: /撤销/ }).click()
+    await expect(page.getByTestId('toast')).toContainText('无法撤销：「冰洞」收下后已重命名为「冰岛冰洞」，未做任何更改')
     expect(existsSync(renamed)).toBe(true)
   } finally {
     await run.close()

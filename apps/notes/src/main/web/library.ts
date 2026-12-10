@@ -33,7 +33,7 @@ function readJson<T extends unknown[]>(file: string, fallback: T): T {
   }
   if (Array.isArray(v)) return v as T
   renameSync(file, file + '.broken')
-  logDropped('web', `${basename(file)} ${v instanceof Error ? `读不出来：${v.message}` : '不是列表'}，原文件改名成 ${basename(file)}.broken`)
+  logDropped('web', `${basename(file)} ${v instanceof Error ? `读不出来：${v.message}` : '不是列表'}，原文件已重命名为 ${basename(file)}.broken`)
   return fallback
 }
 
@@ -78,7 +78,7 @@ export class Bookmarks {
   }
 
   add(b: BookmarkInput, now = Date.now()): Bookmark[] {
-    if (!isWebUrl(b.url)) throw new Error('只能收藏 http(s) 网页')
+    if (!isWebUrl(b.url)) throw new Error('只能将 http(s) 网页添加为书签')
     if (this.list.some((x) => x.url === b.url)) return this.list
     const folder = (b.folder ?? BAR).trim() || BAR
     this.list = [...this.list, { id: b.id ?? randomUUID(), title: String(b.title || b.url).slice(0, 300), url: b.url, folder, addedMs: now, ...extras(b) }]
@@ -91,7 +91,7 @@ export class Bookmarks {
     const i = this.list.findIndex((b) => b.id === id)
     if (i === -1) throw new Error('这个书签已经不在了')
     const cur = this.list[i]!
-    if (patch.url !== undefined && !isWebUrl(patch.url)) throw new Error('只能收藏 http(s) 网页')
+    if (patch.url !== undefined && !isWebUrl(patch.url)) throw new Error('只能将 http(s) 网页添加为书签')
     if (patch.url !== undefined && patch.url !== cur.url && this.list.some((x) => x.url === patch.url)) throw new Error('这个网址已经有书签了')
     const { tags: _t, note: _n, ...base } = cur
     const next: Bookmark = {
@@ -149,6 +149,8 @@ export class Bookmarks {
 export class History {
   private list: HistoryEntry[]
   private timer: NodeJS.Timeout | null = null
+  /** 记了一次访问就叫（Chrome 插件的 history.onVisited） */
+  private visited: ((h: HistoryEntry) => void)[] = []
 
   /** max：最多记几条（左栏「最近」用的那一份少记）；changed：记了、改了、去掉了一条（告诉界面） */
   constructor(
@@ -165,9 +167,29 @@ export class History {
     const i = this.list.findIndex((h) => h.url === url)
     const prev = i === -1 ? null : this.list[i]!
     if (i !== -1) this.list.splice(i, 1)
-    this.list.unshift({ url, title: title || prev?.title || '', visits: (prev?.visits ?? 0) + 1, lastVisit: now })
+    const e = { url, title: title || prev?.title || '', visits: (prev?.visits ?? 0) + 1, lastVisit: now }
+    this.list.unshift(e)
     if (this.list.length > this.max) this.list.length = this.max
     this.later()
+    for (const f of this.visited) f(e)
+  }
+
+  onVisit(fn: (h: HistoryEntry) => void) {
+    this.visited.push(fn)
+  }
+
+  /** 全部，最近的在前 */
+  all(): readonly HistoryEntry[] {
+    return this.list
+  }
+
+  /** 去掉符合的那些（Chrome 插件的 history.deleteUrl / deleteRange / deleteAll）；返回去掉的网址 */
+  removeWhere(pred: (h: HistoryEntry) => boolean): string[] {
+    const gone = this.list.filter(pred).map((h) => h.url)
+    if (!gone.length) return gone
+    this.list = this.list.filter((h) => !pred(h))
+    this.flush()
+    return gone
   }
 
   /** 去掉一条（「最近」里右键「从最近里去掉」） */

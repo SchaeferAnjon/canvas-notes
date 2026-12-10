@@ -100,8 +100,8 @@ function SideRow(o: SideAnswerRow) {
       keepLabels
       host={{ place: (o.place ?? 'chat') as ReplyPlace, busy: o.busy, send: o.send, vars: () => ({ question: o.question }) }}
       menu={[
-        { id: 'put', icon: 'reply', label: t('插进主对话'), tip: t('这条回答作为一块引用放进主对话的输入框，不发'), onClick: o.onPut },
-        ...(o.onNote ? [{ id: 'note', icon: 'note' as const, label: t('在笔记里看'), onClick: o.onNote }] : []),
+        { id: 'put', icon: 'reply', label: t('插进主对话'), tip: t('将此回答作为引用添加到主对话输入框，不发送'), onClick: o.onPut },
+        ...(o.onNote ? [{ id: 'note', icon: 'note' as const, label: t('在笔记中查看'), onClick: o.onNote }] : []),
       ]}
       testId="side-ans-acts"
     />
@@ -118,7 +118,7 @@ async function blobToPng(blob: Blob, svg: boolean): Promise<Uint8Array> {
     const img = new Image()
     img.src = url
     await img.decode().catch(() => {
-      throw new Error(svg ? tNow('这张 SVG 图画不出来') : tNow('这张图读不出来'))
+      throw new Error(svg ? tNow('这张 SVG 图画不出来') : tNow('无法读取此图片'))
     })
     let w = img.naturalWidth || 800
     let h = img.naturalHeight || Math.round(w * 0.6)

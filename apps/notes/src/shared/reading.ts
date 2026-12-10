@@ -408,7 +408,7 @@ export interface BilingualSaveRequest {
 /** 回答上面那一行：读了哪页；回答里提到的别的页正好是笔记里弄懂过的，就说用到了 */
 export function readLine(page: number, answer: string, sections: AskSection[]): string {
   const used = [...new Set([...answer.matchAll(/\]\(#page=(\d+)\)/g)].map((m) => Number(m[1])))].filter((n) => n !== page && sections.some((s) => s.page === n))
-  return `读了第${page}页${used.length ? ` · 用到第${used.join('、')}页你弄懂的那条` : ''}`
+  return `读了第 ${page} 页${used.length ? ` · 用到第 ${used.join('、')} 页弄懂的那条` : ''}`
 }
 
 /** AI 回答最后这一行：这一处适合做个可视化（界面上不显示这行，换成「做个可视化」按钮） */
@@ -421,6 +421,7 @@ export const PRE_MARK = '〔前置知识〕'
  * 发给 AI 的公式写法（读 PDF、AI 对话、/ 命令都带）：回答里的公式用 KaTeX 排，行内 $…$ 的 $ 内侧有空格就不认、原样露着
  * （真 AI 写过 `$dV/dt = $ 输入`）。渲染那边不放宽（「$5 和 $6」这种钱数会被当成公式），在提示词里说清楚
  */
+// ui-text-keep：写给 AI 的提示词，不在界面上
 export const MATH_RULE = '公式用 LaTeX：行内写 $…$，$ 里面紧贴公式、开头结尾都不留空格（写 $dV/dt$，不写 $ dV/dt $ 或 $dV/dt = $），一整条公式放在同一对 $ 里；单独一行的写 $$…$$。'
 
 /** 回答里去掉可视化标记（边生成边显示时半截的也去掉） */

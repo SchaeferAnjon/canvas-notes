@@ -23,7 +23,7 @@ describe('拖到边上分出一格', () => {
   it('只有一个标签：分不出来', () => {
     expect(splitOut(['a'], 'a', 'a', 'right')).toBeNull()
   })
-  it('快捷键：复制一份到右边，焦点到复制的那格', () => {
+  it('快捷键：复制到右边，焦点到复制的那格', () => {
     expect(splitCopy('a', 'a2', 'row')).toEqual({ split: { dir: 'row', ratio: 0.5, second: ['a2'], other: 'a' }, active: 'a2' })
   })
 })

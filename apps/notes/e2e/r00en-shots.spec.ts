@@ -37,7 +37,7 @@ async function size(run: Running) {
   await expect.poll(() => run.page.evaluate(() => innerHeight)).toBe(887)
 }
 
-test('对照图 1、2：斜杠菜单不打字；AI 回答下面那排的 ⋯', async () => {
+test('对照图 1、2：斜杠菜单不打字；AI 回答工具栏的 ⋯', async () => {
   const run = await launch({ '贴士.md': '# 贴士\n\n开头。\n' }, { CN_AI_FAKE: '1' }, look)
   const { page } = run
   try {

@@ -65,15 +65,15 @@ test(`对照图（${TONE}）：原型方向 B 和软件同一遍`, async () => {
 
     // 加一列菜单
     await proto.click('[data-act="addcol"]')
-    await clickSteady(page, db.getByRole('button', { name: '加一列' }))
-    await expect(page.getByRole('dialog', { name: '加一列' })).toBeVisible()
+    await clickSteady(page, db.getByRole('button', { name: '添加列' }))
+    await expect(page.getByRole('dialog', { name: '添加列' })).toBeVisible()
     await both('a1-加一列')
 
     // 右栏说要什么
     await proto.click('[data-act="aicol"]')
     await proto.click('#promptBox')
     await proto.keyboard.type('每一讲的练习题')
-    await page.getByRole('dialog', { name: '加一列' }).getByRole('menuitem', { name: /AI 生成一列/ }).click()
+    await page.getByRole('dialog', { name: '添加列' }).getByRole('menuitem', { name: /AI 生成一列/ }).click()
     await page.getByTestId('dview-aicol').getByRole('textbox', { name: '这一列放什么' }).pressSequentially('每一讲的练习题')
     // 右栏拉到和原型差不多宽（原型 528）
     await widenRight(page, 150)
@@ -81,21 +81,21 @@ test(`对照图（${TONE}）：原型方向 B 和软件同一遍`, async () => {
 
     // 样例在写
     await proto.click('[data-act="sample"]')
-    await page.getByTestId('dview-aicol').getByRole('button', { name: '先跑前 3 条' }).click()
+    await page.getByTestId('dview-aicol').getByRole('button', { name: '先运行前 3 条' }).click()
     await expect(db.locator('td.aic [data-state="running"]').first()).toBeVisible()
     await proto.waitForTimeout(600)
     await scrollRight()
     await both('b3-样例在写')
 
     // 三条样例
-    await expect(page.getByTestId('dview-aicol').locator('.pfoot')).toContainText('全跑剩下', { timeout: 30_000 })
+    await expect(page.getByTestId('dview-aicol').locator('.pfoot')).toContainText('运行剩下的', { timeout: 30_000 })
     await proto.waitForSelector('[data-act="runrest"]', { timeout: 15_000 })
     await scrollRight()
     await both('b4-样例')
 
     // 全跑中
     // 软件先点、写好一格以后原型再点（原型一格 1.5 到 2.8 秒，软件 3.5 秒），两边都停在「写好几格、几格在写、几格排队」
-    await page.getByTestId('dview-aicol').getByRole('button', { name: /全跑剩下/ }).click()
+    await page.getByTestId('dview-aicol').getByRole('button', { name: /运行剩下的/ }).click()
     await expect(db.locator('td.aic [data-state="running"]').first()).toBeVisible()
     await page.waitForTimeout(3800)
     await proto.click('[data-act="runrest"]')
@@ -111,9 +111,9 @@ test(`对照图（${TONE}）：原型方向 B 和软件同一遍`, async () => {
 
     // 全跑完
     await proto.click('[data-act="runrest"]')
-    await page.getByTestId('dview-aicol').getByRole('button', { name: /接着跑/ }).click()
+    await page.getByTestId('dview-aicol').getByRole('button', { name: /继续运行剩下的/ }).click()
     await proto.waitForSelector('[data-act="rerunall"]', { timeout: 30_000 })
-    await expect(page.getByTestId('dview-aicol').locator('.pfoot')).toContainText('都填好了', { timeout: 60_000 })
+    await expect(page.getByTestId('dview-aicol').locator('.pfoot')).toContainText('已填写全部', { timeout: 60_000 })
     await page.waitForTimeout(9500)
     await proto.waitForTimeout(9500)
     await scrollRight()

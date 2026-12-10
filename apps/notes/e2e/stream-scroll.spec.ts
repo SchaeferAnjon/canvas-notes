@@ -12,7 +12,7 @@ const ENV = { CN_AI_FAKE: '1', CN_FAKE_SAY_MS: '80' }
 
 const chat = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
 const reading = (page: Page) => page.getByRole('complementary', { name: '边读边问 AI' })
-const stop = (col: Locator) => col.getByRole('button', { name: '停下' })
+const stop = (col: Locator) => col.getByRole('button', { name: '停止' })
 const pos = (list: Locator) => list.evaluate((el) => ({ top: el.scrollTop, gap: el.scrollHeight - el.scrollTop - el.clientHeight, h: el.scrollHeight }))
 
 async function send(col: Locator, text: string) {

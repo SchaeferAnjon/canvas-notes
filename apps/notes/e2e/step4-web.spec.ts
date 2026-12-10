@@ -47,7 +47,7 @@ async function guestRect(page: Page, code: string) {
 
 const HOST = `document.getElementById('cn-clip-host')`
 /**
- * 用鼠标三击选中一段，再点小条上的「剪藏」。task-6cxtc 起四处小条一个样：讲解一下 ↵ · 翻译 + 讲一讲 · 引用 ⌘↵ ｜ 剪藏 ⌘S · ⋯；
+ * 用鼠标三击选中一段，再点小条上的「剪藏」。task-6cxtc 起四处小条一个样：讲解一下 ↵ · 翻译 · 引用 ⌘↵ ｜ 剪藏 ⌘S · ⋯；
  * 剪到哪不再写在按钮上，指着「剪藏」0.3 秒出两行提示（tip：两行用 | 连起来）
  */
 async function selectAndClip(page: Page, id: string, tip: string) {
@@ -60,7 +60,7 @@ async function selectAndClip(page: Page, id: string, tip: string) {
   // task-26nz7 选中小条能自定义：⋯ 后面多一颗 ×（右键：这个网站不弹），没有字，所以最后两格都是空的
   await expect
     .poll(() => guest(page, `(() => { const h = ${HOST}; return h ? [...h.shadowRoot.querySelectorAll('.bar > button')].map((b) => b.textContent.replace(/\\s+/g, ' ').trim()).join('|') + '|' + h.style.display : '' })()`))
-    .toBe('讲解一下↵|翻译 + 讲一讲|引用⌘↵|剪藏⌘S|||block')
+    .toBe('讲解↵|翻译|引用⌘↵|剪藏⌘S|||block')
   const b = await guestRect(page, `${HOST}.shadowRoot.querySelector('button.clip')`)
   await page.mouse.move(b.x, b.y)
   await expect.poll(() => guest(page, `${HOST}.shadowRoot.querySelector('.tip')?.innerText.replace(/\\n+/g, '|')`)).toBe(tip)
@@ -69,7 +69,7 @@ async function selectAndClip(page: Page, id: string, tip: string) {
 
 // 剪藏去处重新设计（2026-11-27）：这个网站还没配对、中间开着文档时第一次剪先问（小条下面的小菜单），回车「放进当前笔记」
 // 配成一对（属性 read-along）；来源一行是「小标题 · 书名」+ 回到这一段的链接；底栏「剪进《X》光标处 · 已配对」
-test('文档里剪藏：第一次问一次、放进当前笔记《所思所想》并配对，引文插到光标所在段后面，带回到这一段的来源；再剪不问；收件箱不变', async () => {
+test('文档里剪藏：第一次问一次、保存到当前笔记《所思所想》并配对，引文插到光标所在段后面，带回到这一段的来源；再剪不问；收件箱不变', async () => {
   const run = await launch({ '所思所想.md': '# 所思所想\n\n财富是靠专长、杠杆。\n\n最后一段。\n' })
   const { page, vault } = run
   try {
@@ -82,8 +82,8 @@ test('文档里剪藏：第一次问一次、放进当前笔记《所思所想�
     await selectAndClip(page, 'p1', '剪藏到…')
     await expect(page.getByTestId('clip-ask')).toBeVisible()
     await page.keyboard.press('Enter')
-    await expect(page.locator('.toast-cn')).toContainText('剪进《所思所想》光标处 · 已配对')
-    await expect(page.getByTestId('toast').getByRole('button', { name: '撤回' })).toBeVisible()
+    await expect(page.locator('.toast-cn')).toContainText('剪藏到《所思所想》光标处 · 已配对')
+    await expect(page.getByTestId('toast').getByRole('button', { name: '撤销' })).toBeVisible()
     await expect(pane(page).locator('.cm-flashbar:not([hidden])')).toHaveCount(1)
     await waitSaved(page)
     // 引文后面补了一个空段落放光标（CN-17）
@@ -95,7 +95,7 @@ test('文档里剪藏：第一次问一次、放进当前笔记《所思所想�
     expect(await editorText(page)).toBe(want)
     expect(readdirSync(vault)).not.toContain('收件箱')
     // 配好对了：再指着「剪藏」，说剪进这篇、能换一篇
-    await selectAndClip(page, 'p2', '剪进《所思所想》光标处')
+    await selectAndClip(page, 'p2', '剪藏到《所思所想》光标处')
     await expect(page.getByTestId('clip-ask')).toHaveCount(0)
     await expect.poll(() => readFileSync(join(vault, '所思所想.md'), 'utf8')).toContain('> Wealth is having assets that earn while you sleep.')
   } finally {
@@ -147,7 +147,7 @@ test('一键导入 Chrome 登录：选 Chrome 用户，cookie 进内置浏览器
     await openNote(page, 'a')
     await openWeb(page, `${base}/whoami`)
     await expect.poll(() => guest(page, `document.getElementById('who').textContent`)).toBe('cookie=')
-    await webMore(page, '导入Chrome登录')
+    await webMore(page, '导入 Chrome 登录')
     const menu = page.getByRole('menu', { name: '选 Chrome 用户' })
     await expect(menu).toContainText('工作')
     await expect(menu).toContainText('me@example.com')

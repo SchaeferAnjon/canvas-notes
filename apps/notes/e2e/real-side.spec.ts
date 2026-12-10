@@ -15,7 +15,7 @@ test.setTimeout(15 * 60_000)
 const DIR = process.env.CN_SHOTS ?? ''
 const reading = (page: Page) => page.getByRole('complementary', { name: '边读边问 AI' })
 const chat = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
-const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中的这句' })
+const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中内容' })
 const look = (vault: string) => {
   const ud = join(dirname(vault), 'user-data')
   mkdirSync(ud, { recursive: true })
@@ -34,7 +34,7 @@ async function shot(run: Running, name: string) {
 /** 输入框底行把 effort 选成 Low（这个对话用；旁支跟主对话） */
 async function lowEffort(page: Page, panel: Locator) {
   await panel.getByTestId('ai-effort').first().click()
-  await page.getByRole('menu', { name: '想多久（effort）' }).getByRole('menuitemradio', { name: /^Low/ }).click()
+  await page.getByRole('menu', { name: '推理强度' }).getByRole('menuitemradio', { name: /^Low/ }).click()
   await expect(panel.getByTestId('ai-effort').first()).toHaveText('Low')
 }
 
@@ -105,7 +105,7 @@ test('真 Claude Code：读 PDF 的回答里选一句开旁支，真问一句（
     console.log('主对话回答：', (await msg.locator('.txt').textContent())?.replace(/\n+/g, ' ⏎ '))
     const quote = await selectFirstSentence(page, msg.locator('.txt'))
     console.log('选中的那句：', quote)
-    await askbox(page).getByRole('button', { name: '问这句' }).click()
+    await askbox(page).getByRole('button', { name: '询问 AI' }).click()
     // 「问这句」直接开旁支，光标在旁支的输入框里，问题在那里打（r129 小条上不再常驻问题那一格）
     await page.keyboard.insertText('这句里最关键的是哪个词？一两句话就好。')
     await page.keyboard.press('Enter')
@@ -124,7 +124,7 @@ test('真 Claude Code：读 PDF 的回答里选一句开旁支，真问一句（
 })
 
 test('真 Claude Code：AI 对话的回答里选一句开旁支，真问一句（从这个地方的会话分叉）', async () => {
-  const run = await launch({ '周记/2026-W47.md': '# 2026-W47\n\n周一：第5讲的作业开了个头，注意力那节看懂了公式，但不知道为什么要缩放。\n\n周三：原来是怕点积太大，softmax 变得太尖。早上开始跑步，5 公里。\n\n周五：跑步第三天。约导师下周见面，要先把论文计划第一节写完。\n' }, { CN_AI_MODEL: 'sonnet' }, look)
+  const run = await launch({ '周记/2026-W47.md': '# 2026-W47\n\n周一：第5讲的作业开了个头，注意力那节看懂了公式，但未知原因要缩放。\n\n周三：原来是怕点积太大，softmax 变得太尖。早上开始跑步，5 公里。\n\n周五：跑步第三天。约导师下周见面，要先把论文计划第一节写完。\n' }, { CN_AI_MODEL: 'sonnet' }, look)
   const { page } = run
   try {
     await openNote(page, '2026-W47')
@@ -135,13 +135,13 @@ test('真 Claude Code：AI 对话的回答里选一句开旁支，真问一句�
     const box = ai.getByRole('textbox', { name: '问 AI' })
     await box.fill('把这篇周记总结成三句话，不要动手改文件。')
     await box.press('Enter')
-    await expect(ai.getByRole('button', { name: '停下' })).toBeVisible()
+    await expect(ai.getByRole('button', { name: '停止' })).toBeVisible()
     await expect(ai.getByRole('button', { name: '发送' })).toBeVisible({ timeout: 5 * 60_000 })
     const msg = ai.getByTestId('ai-msg').last()
     console.log('主对话回答：', (await msg.locator('.txt').textContent())?.replace(/\n+/g, ' ⏎ '))
     const quote = await selectFirstSentence(page, msg.locator('.txt'))
     console.log('选中的那句：', quote)
-    await askbox(page).getByRole('button', { name: '问这句' }).click()
+    await askbox(page).getByRole('button', { name: '询问 AI' }).click()
     // 「问这句」直接开旁支，光标在旁支的输入框里，问题在那里打（r129 小条上不再常驻问题那一格）
     await page.keyboard.insertText('这句是从周记哪一天看出来的？一两句话就好。')
     await page.keyboard.press('Enter')

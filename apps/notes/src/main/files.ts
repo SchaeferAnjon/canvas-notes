@@ -222,7 +222,7 @@ export function registerFiles(vault: () => Vault | null) {
   // 整库走一遍：同时只算一份（shared-run.ts）
   const all = sharedRun(async () => {
     const v = vault()
-    if (!v) throw new Error('还没有打开库')
+    if (!v) throw new Error('未打开库')
     // 数据库的记录文件夹记上几条、用它的那篇（目录树挂到那篇下面，「移到」不列它；task-5yp97）
     const [files, texts] = await Promise.all([listEntries(v.root), v.texts()])
     return markBases(files, texts, baseFoldersIn)
@@ -230,7 +230,7 @@ export function registerFiles(vault: () => Vault | null) {
   ipcMain.handle('files:all', () => all())
   ipcMain.handle('files:attachments', async () => {
     const v = vault()
-    if (!v) throw new Error('还没有打开库')
+    if (!v) throw new Error('未打开库')
     return attachIndex(v.root, await listEntries(v.root))
   })
 }

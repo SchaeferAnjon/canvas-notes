@@ -67,7 +67,7 @@ test('右栏笔记：三问默认都展开（原话、我框的截图、回答�
     const rounds = n.getByTestId('note-round')
     await expect(rounds).toHaveCount(3)
     // 三问都展开：标题、问的原话、我框的截图（真画出来了）、回答
-    await expect(rounds.locator('.rh h3')).toHaveText(['第1页 · 第 1 问的标题', '第2页 · 第 2 问的标题', '第3页 · 第 3 问的标题'])
+    await expect(rounds.locator('.rh h3')).toHaveText(['第 1 页 · 第 1 问的标题', '第 2 页 · 第 2 问的标题', '第 3 页 · 第 3 问的标题'])
     await expect(rounds.locator('.fh')).toHaveCount(0)
     await expect(rounds.locator('.qs')).toHaveText(ASKS)
     await expect(rounds.locator('.crop img')).toHaveCount(3)

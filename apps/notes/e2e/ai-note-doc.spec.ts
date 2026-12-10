@@ -91,7 +91,7 @@ async function reopen(run: Running): Promise<{ page: Page; close(): Promise<void
   }
 }
 
-test('看文档：默认不记；拨开后答一条记一条写进这篇本身，补进去、撤回、⋯ 记进 / 拿掉、关掉留着、旁支也记，重开软件还记得', async () => {
+test('看文档：默认不记；拨开后答一条记一条写进这篇本身，补进去、撤销、⋯ 记进 / 拿掉、关掉留着、包括旁支，重开软件还记得', async () => {
   test.setTimeout(240_000)
   const run = await launch(files, { CN_AI_FAKE: '1' })
   let page = run.page
@@ -117,11 +117,11 @@ test('看文档：默认不记；拨开后答一条记一条写进这篇本身�
     // 拨开：前面那一问没记，问补不补；「只记以后的」
     await main.click()
     const tip = chat(page).getByTestId('ai-note-tip')
-    await expect(tip).toContainText('前面 1 问没记')
-    await tip.getByRole('button', { name: '只记以后的' }).click()
+    await expect(tip).toContainText('前 1 问未记录')
+    await tip.getByRole('button', { name: '仅记录新回答' }).click()
     await expect(tip).toHaveCount(0)
     await expect(main).toHaveAttribute('aria-checked', 'true')
-    await expect(chat(page).getByTestId('ai-note-rec')).toContainText('正在记进《第6章读书笔记》 · 旁支不记')
+    await expect(chat(page).getByTestId('ai-note-rec')).toHaveAttribute('data-tip', '记入 第6章读书笔记 · 不含旁支')
     await expect.poll(() => JSON.parse(read(run, '.canvas-notes/ai-note.json') ?? '{}').doc).toEqual({ main: true, side: false })
 
     // 再问一句：写进这篇本身（光标在自己那句后面，插在它后面）
@@ -146,7 +146,7 @@ test('看文档：默认不记；拨开后答一条记一条写进这篇本身�
 
     // 中途关：之后的不记了，已记的留着（4 秒收）
     await main.click()
-    await expect(tip).toContainText('之后的不记了；已记的 1 问留在《第6章读书笔记》里')
+    await expect(tip).toContainText('之后不再记录；已记录的 1 问保留在《第6章读书笔记》')
     await expect(tip).toHaveCount(0, { timeout: 6000 })
     expect(read(run, DOC)).toContain('### 第二问')
     await ask(page, '第三问：关着问的')
@@ -155,9 +155,9 @@ test('看文档：默认不记；拨开后答一条记一条写进这篇本身�
 
     // 再开：前面 2 问没记（第一问、第三问），补进去
     await main.click()
-    await expect(tip).toContainText('前面 2 问没记')
-    await tip.getByRole('button', { name: '补进去' }).click()
-    await expect(tip).toContainText('补进去了，按问的先后排好')
+    await expect(tip).toContainText('前 2 问未记录')
+    await tip.getByRole('button', { name: '补录' }).click()
+    await expect(tip).toContainText('已补录，按提问顺序排列')
     await expect(a1.getByTestId('ai-noted')).toHaveAttribute('data-state', 'done', { timeout: 15_000 })
     const n2 = read(run, DOC)!
     expect(n2.indexOf('### 第二问')).toBeLessThan(n2.indexOf('### 第一问'))
@@ -171,33 +171,34 @@ test('看文档：默认不记；拨开后答一条记一条写进这篇本身�
     await expect.poll(() => lastCommit(run)).toBe('笔记：从第6章读书笔记拿掉 · 第一问：汇聚层是什么？')
 
     // ⋯ 记进：只记这一条；再 ⋯ 拿掉
-    await more(page, a1, /^记进《第6章读书笔记》$/)
+    await more(page, a1, /^记录到《第6章读书笔记》$/)
     await expect(a1.getByTestId('ai-noted')).toHaveAttribute('data-state', 'done', { timeout: 15_000 })
     expect(read(run, DOC)).toContain('### 第一问')
-    await more(page, a1, /^从《第6章读书笔记》拿掉$/)
+    await more(page, a1, /^从《第6章读书笔记》移除$/)
     await expect(a1.getByTestId('ai-noted')).toHaveCount(0)
     expect(read(run, DOC)).not.toContain('第一问')
 
     // 旁支开着：在回答里选一句问，旁支答完记进去，挂在被问那一问后面
     await chat(page).getByTestId('ai-note-side').click()
     await expect(chat(page).getByTestId('ai-note-side')).toHaveAttribute('aria-checked', 'true')
-    await expect(chat(page).getByTestId('ai-note-rec')).toHaveText('正在记进《第6章读书笔记》')
+    await expect(chat(page).getByTestId('ai-note-rec')).toHaveAttribute('data-tip', '记入 第6章读书笔记')
     await selectText(page, a2.locator('.txt'), '测试', '回答')
-    const box = page.getByRole('toolbar', { name: '选中的这句' })
-    await box.getByRole('button', { name: '问这句' }).click()
+    const box = page.getByRole('toolbar', { name: '选中内容' })
+    await box.getByRole('button', { name: '询问 AI' }).click()
     // 「问这句」直接开旁支，光标在旁支的输入框里，问题在那里打（r129 小条上不再常驻问题那一格）
     await page.keyboard.insertText('为什么叫测试？')
     await page.keyboard.press('Enter')
     const side = chat(page).getByRole('region', { name: '旁支' })
-    await expect(side.getByTestId('side-msg').last()).not.toContainText('在答…', { timeout: 15_000 })
-    await expect.poll(() => read(run, DOC), { timeout: 15_000 }).toContain('#### 旁支：为什么叫测试？')
+    await expect(side.getByTestId('side-msg').last()).not.toContainText('回答中…', { timeout: 15_000 })
+    // 挂在第二问那块 AI 回答下面（task-63npl：`> [!side]`，笔记里就地展开），回答末尾一行链回对话里旁支那条回答
+    await expect.poll(() => read(run, DOC), { timeout: 15_000 }).toContain('> [!side] 为什么叫测试？')
     const n3 = read(run, DOC)!
-    expect(n3).toContain('> 测试回答')
-    expect(n3).toContain('—— 在「第二问：最大汇聚怎么算？」的回答里')
-    expect(n3).toMatch(/> \[!ai\] 旁支回答/)
+    expect(n3).toContain('> [!side] 为什么叫测试？\n> > 测试回答\n>\n> #### 旁支的回答')
+    expect(n3).toMatch(/> 第二段：说完了。\n>\n> —— \[回到 AI 对话\]\(canvas-notes:\/\/chat\?key=file%3A[^)]+&msg=\d+\)\n/)
+    expect(n3).not.toContain('#### 旁支：')
     // 旁支插在第二问后面、第三问前面
-    expect(n3.indexOf('#### 旁支')).toBeGreaterThan(n3.indexOf('### 第二问'))
-    expect(n3.indexOf('#### 旁支')).toBeLessThan(n3.indexOf('### 第三问'))
+    expect(n3.indexOf('> [!side]')).toBeGreaterThan(n3.indexOf('### 第二问'))
+    expect(n3.indexOf('> [!side]')).toBeLessThan(n3.indexOf('### 第三问'))
     await page.keyboard.press('Escape')
     await expect(side).toHaveCount(0)
 
@@ -222,7 +223,7 @@ test('看文档：默认不记；拨开后答一条记一条写进这篇本身�
   }
 })
 
-test('没开东西（首页）：拨开先问记进哪篇，收件箱新建「和 AI 聊：…」；新对话清掉选的那篇，「找一篇…」记进库里一篇', async () => {
+test('没开东西（首页）：拨开先问记录到笔记，收件箱新建「和 AI 聊：…」；新对话清掉选的那篇，「找一篇…」记进库里一篇', async () => {
   test.setTimeout(180_000)
   const run = await launch(files, { CN_AI_FAKE: '1' })
   const { page } = run
@@ -233,22 +234,22 @@ test('没开东西（首页）：拨开先问记进哪篇，收件箱新建「�
     await expect(chat(page).getByTestId('ai-sees')).toContainText('首页')
     const main = chat(page).getByTestId('ai-note-main')
     await expect(main).toHaveAttribute('aria-checked', 'false')
-    await expect(chat(page).getByTestId('ai-note-target')).toHaveText('选一篇')
+    await expect(chat(page).getByTestId('ai-note-target')).toHaveText('选择笔记')
 
     const a1 = await ask(page, '帮我想想下周组会讲什么')
     // 拨开：先问记进哪篇
     await main.click()
     const menu = page.getByTestId('ai-note-menu')
     await expect(menu).toBeVisible()
-    await expect(menu).toContainText('以后在首页聊：每段对话打开「记笔记」时都先问这一句。')
+    await expect(menu).toContainText('以后在首页对话时，每次打开「记笔记」都先询问。')
     await expect(menu.getByTestId('ai-note-to-inbox')).toContainText('和 AI 聊：帮我想想下周组会讲什么')
     await menu.getByTestId('ai-note-to-inbox').click()
     await expect(menu).toHaveCount(0)
     await expect(main).toHaveAttribute('aria-checked', 'true')
     await expect(chat(page).getByTestId('ai-note-target')).toHaveText('《和 AI 聊：帮我想想下周组…》')
     const tip = chat(page).getByTestId('ai-note-tip')
-    await expect(tip).toContainText('前面 1 问没记')
-    await tip.getByRole('button', { name: '补进去' }).click()
+    await expect(tip).toContainText('前 1 问未记录')
+    await tip.getByRole('button', { name: '补录' }).click()
     await expect(a1.getByTestId('ai-noted')).toHaveAttribute('data-state', 'done', { timeout: 15_000 })
     const INBOX_NOTE = '收件箱/和 AI 聊：帮我想想下周组会讲什么.md'
     const n1 = read(run, INBOX_NOTE)!
@@ -257,7 +258,7 @@ test('没开东西（首页）：拨开先问记进哪篇，收件箱新建「�
     expect(n1).toContain('### 帮我想想下周组会讲什么')
     expect(n1).toContain('canvas-notes://chat?key=home')
     expect(lastCommit(run)).toBe('笔记：和 AI 聊：帮我想想下周组会讲什么 · 帮我想想下周组会讲什么')
-    await expect(chat(page).getByTestId('ai-note-rec')).toContainText('正在记进《和 AI 聊：帮我想想下周组会讲什么》')
+    await expect(chat(page).getByTestId('ai-note-rec')).toHaveAttribute('data-tip', /^记入 和 AI 聊：帮我想想下周组会讲什么/)
 
     // 开着接着问：记进去
     const a2 = await ask(page, '第二页怎么画？')
@@ -269,10 +270,10 @@ test('没开东西（首页）：拨开先问记进哪篇，收件箱新建「�
     await chat(page).getByRole('button', { name: '新对话' }).click()
     await expect(answers(page)).toHaveCount(0)
     await expect(main).toHaveAttribute('aria-checked', 'false')
-    await expect(chat(page).getByTestId('ai-note-target')).toHaveText('选一篇')
+    await expect(chat(page).getByTestId('ai-note-target')).toHaveText('选择笔记')
     await chat(page).getByTestId('ai-note-target').click()
     await menu.getByTestId('ai-note-to-find').click()
-    await menu.getByRole('textbox', { name: '找一篇' }).fill('周记')
+    await menu.getByRole('textbox', { name: '搜索笔记' }).fill('周记')
     await menu.getByRole('listbox', { name: '找到的' }).getByRole('option', { name: /周记/ }).click()
     await expect(menu).toHaveCount(0)
     // 开关本来就开着（没开东西这一种记住的是开）：选好就开始记

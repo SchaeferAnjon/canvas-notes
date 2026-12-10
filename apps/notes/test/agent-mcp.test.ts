@@ -196,22 +196,22 @@ describe('库里的笔记工具（全能模式关着也有）', () => {
 
 describe('全能模式下命令行自己的工具：步骤行的人话', () => {
   const root = '/Users/me/笔记库'
-  it('跑命令、读写改文件（库里的写《标题》，别的路径和命令放进等宽那一段、家目录写 ~）、搜、上网、子 Agent；不手打中西文空格', () => {
-    expect(stepLabel('Bash', { command: 'ls -1 /Users/me' }, root)).toEqual({ label: '跑命令', code: 'ls -1 /Users/me' })
-    expect(stepLabel('Bash', { command: 'ls -1 ~', description: '列出主目录' }, root)).toEqual({ label: '跑命令：列出主目录' })
-    expect(stepLabel('Bash', { command: 'x'.repeat(80) }, root)).toEqual({ label: '跑命令', code: 'x'.repeat(40) + '…' })
-    expect(stepLabel('Read', { file_path: '/Users/me/笔记库/课程/周报.md' }, root)).toEqual({ label: '读《周报》' })
-    expect(stepLabel('Write', { file_path: `${homedir()}/Desktop/a.txt` }, root)).toEqual({ label: '写', code: '~/Desktop/a.txt' })
-    expect(stepLabel('Edit', { file_path: '/Users/me/笔记库/附件/x.png' }, root)).toEqual({ label: '改', code: '附件/x.png' })
-    expect(stepLabel('Write', { file_path: '/private/tmp/cn/a.txt' }, root)).toEqual({ label: '写', code: '/private/tmp/cn/a.txt' })
-    expect(stepLabel('Glob', { pattern: '**/*.md' }, root)).toEqual({ label: '找文件', code: '**/*.md' })
-    expect(stepLabel('Grep', { pattern: '矩阵' }, root)).toEqual({ label: '搜「矩阵」' })
-    expect(stepLabel('WebSearch', { query: '冰岛 极光 预报' }, root)).toEqual({ label: '上网搜「冰岛 极光 预报」' })
-    expect(stepLabel('WebFetch', { url: 'https://www.vedur.is/x' }, root)).toEqual({ label: '读网页vedur.is' })
-    expect(stepLabel('Task', { description: '查资料' }, root)).toEqual({ label: '开子Agent：查资料' })
-    expect(stepLabel('TodoWrite', {}, root)).toEqual({ label: '列要做的几步' })
-    expect(stepLabel('Mcp', { server: 'x', tool: 'y' }, root)).toEqual({ label: '用x的y' })
-    expect(stepLabel('Whatever', {}, root)).toEqual({ label: '用Whatever' })
+  it('运行命令、读写改文件（库里的写《标题》，别的路径和命令放进等宽那一段、家目录写 ~）、搜、上网、子 Agent；中西文之间手打空格', () => {
+    expect(stepLabel('Bash', { command: 'ls -1 /Users/me' }, root)).toEqual({ label: '运行命令', code: 'ls -1 /Users/me' })
+    expect(stepLabel('Bash', { command: 'ls -1 ~', description: '列出主目录' }, root)).toEqual({ label: '运行命令：列出主目录' })
+    expect(stepLabel('Bash', { command: 'x'.repeat(80) }, root)).toEqual({ label: '运行命令', code: 'x'.repeat(40) + '…' })
+    expect(stepLabel('Read', { file_path: '/Users/me/笔记库/课程/周报.md' }, root)).toEqual({ label: '读取《周报》' })
+    expect(stepLabel('Write', { file_path: `${homedir()}/Desktop/a.txt` }, root)).toEqual({ label: '写入', code: '~/Desktop/a.txt' })
+    expect(stepLabel('Edit', { file_path: '/Users/me/笔记库/附件/x.png' }, root)).toEqual({ label: '修改', code: '附件/x.png' })
+    expect(stepLabel('Write', { file_path: '/private/tmp/cn/a.txt' }, root)).toEqual({ label: '写入', code: '/private/tmp/cn/a.txt' })
+    expect(stepLabel('Glob', { pattern: '**/*.md' }, root)).toEqual({ label: '搜索文件', code: '**/*.md' })
+    expect(stepLabel('Grep', { pattern: '矩阵' }, root)).toEqual({ label: '搜索「矩阵」' })
+    expect(stepLabel('WebSearch', { query: '冰岛 极光 预报' }, root)).toEqual({ label: '联网搜索「冰岛 极光 预报」' })
+    expect(stepLabel('WebFetch', { url: 'https://www.vedur.is/x' }, root)).toEqual({ label: '读取网页 vedur.is' })
+    expect(stepLabel('Task', { description: '查资料' }, root)).toEqual({ label: '启动子 Agent：查资料' })
+    expect(stepLabel('TodoWrite', {}, root)).toEqual({ label: '列出步骤' })
+    expect(stepLabel('Mcp', { server: 'x', tool: 'y' }, root)).toEqual({ label: '使用 x 的 y' })
+    expect(stepLabel('Whatever', {}, root)).toEqual({ label: '使用 Whatever' })
   })
 })
 

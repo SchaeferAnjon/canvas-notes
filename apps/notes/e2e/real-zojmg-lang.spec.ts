@@ -76,7 +76,7 @@ async function lowEffort(page: Page) {
     return
   }
   await chat(page).getByTestId('ai-effort').click()
-  await page.getByRole('menu', { name: /^(想多久（effort）|Thinking effort)$/ }).getByRole('menuitemradio', { name: /^Low/ }).click()
+  await page.getByRole('menu', { name: /^(推理强度|Thinking effort)$/ }).getByRole('menuitemradio', { name: /^Low/ }).click()
 }
 
 test('英文界面：默认用英文答；用中文问就用中文答', async () => {

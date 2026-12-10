@@ -49,7 +49,7 @@ export function CmdForm(props: { edit: OwnCommand | null; group: string; alias: 
   const set = (p: Partial<FormValue>) => (setV((x) => ({ ...x, ...p })), setErr(''))
   function done() {
     const target = v.target.trim()
-    if (!target) return setErr(v.kind === 'open' ? t('先填打开哪里') : t('先填网址'))
+    if (!target) return setErr(v.kind === 'open' ? t('请先填写打开位置') : t('先填网址'))
     if (v.kind === 'open') {
       const path = target.replace(/^\/+|\/+$/g, '')
       if (!files.some((f) => f.path === path && f.kind !== 'img' && f.kind !== 'att')) return setErr(t('库里没有「{path}」', { path }))
@@ -63,7 +63,7 @@ export function CmdForm(props: { edit: OwnCommand | null; group: string; alias: 
       ref={box}
       className="pal-form"
       role="form"
-      aria-label={e ? t('改这条命令') : t('加一条自己的命令')}
+      aria-label={e ? t('改这条命令') : t('新建命令')}
       onKeyDown={(ev) => {
         if (ev.nativeEvent.isComposing) return
         if (ev.key === 'Escape') (ev.preventDefault(), ev.stopPropagation(), props.onBack())
@@ -74,7 +74,7 @@ export function CmdForm(props: { edit: OwnCommand | null; group: string; alias: 
         <button className="b" aria-label={t('回到列表')} title={t('回到列表')} onClick={props.onBack}>
           <Codicon name="arrow-left" size={16} />
         </button>
-        {e ? t('改这条命令') : t('加一条自己的命令')}
+        {e ? t('改这条命令') : t('新建命令')}
       </div>
       <div className="f-row">
         <label>{t('做什么')}</label>
@@ -85,7 +85,7 @@ export function CmdForm(props: { edit: OwnCommand | null; group: string; alias: 
                 <Codicon name={k.icon} size={14} />
                 {k.id === 'open' ? t('打开一处') : t('打开网址')}
               </b>
-              <span>{k.id === 'open' ? t('文件夹、笔记、PDF') : t('在右栏网页里开')}</span>
+              <span>{k.id === 'open' ? t('文件夹、笔记、PDF') : t('在右栏网页中打开')}</span>
             </button>
           ))}
           {/* 新加时才有：AI 图标是跑它的那一家的标志（偏好「AI 图标用引擎标志」） */}
@@ -93,7 +93,7 @@ export function CmdForm(props: { edit: OwnCommand | null; group: string; alias: 
             <button role="radio" aria-checked={false} className="kind" onClick={props.onAi}>
               <b>
                 <AiIcon job="chat" size={14} />
-                {t('让AI做一件事')}
+                {t('让 AI 做一件事')}
               </b>
               <span>{t('写几条规矩，AI 照着做')}</span>
             </button>
@@ -101,7 +101,7 @@ export function CmdForm(props: { edit: OwnCommand | null; group: string; alias: 
         </div>
       </div>
       <div className="f-row">
-        <label htmlFor="pal-f-target">{v.kind === 'open' ? t('打开哪里') : t('网址')}</label>
+        <label htmlFor="pal-f-target">{v.kind === 'open' ? t('打开位置') : t('网址')}</label>
         <div>
           {/* 不翻：收件箱是磁盘上的文件夹名 */}
           <input id="pal-f-target" name="target" placeholder={v.kind === 'open' ? sugg[0] ?? catName('收件箱') : 'https://'} value={v.target} onChange={(x) => set({ target: x.target.value })} />
@@ -129,7 +129,7 @@ export function CmdForm(props: { edit: OwnCommand | null; group: string; alias: 
         </div>
       </div>
       <div className="f-row">
-        <label htmlFor="pal-f-group">{t('放进哪组')}</label>
+        <label htmlFor="pal-f-group">{t('分组')}</label>
         <select id="pal-f-group" value={v.group} onChange={(x) => set({ group: x.target.value })}>
           {props.groups.map((g) => (
             <option key={g.id} value={g.id}>
@@ -143,12 +143,12 @@ export function CmdForm(props: { edit: OwnCommand | null; group: string; alias: 
         <input id="pal-f-alias" placeholder={t('可以不填；打全它这一条排第一')} value={v.alias} onChange={(x) => set({ alias: x.target.value })} />
       </div>
       <div className="foot">
-        <span className="note">{t('存在库里，换台Mac也在')}</span>
+        <span className="note">{t('存在库里，换台 Mac 也在')}</span>
         <button className="btn btn-sm btn-ghost" onClick={props.onBack}>
           {t('取消')}
         </button>
         <button className="btn btn-sm btn-primary" onClick={done}>
-          {e ? t('存好') : t('加上')}
+          {e ? t('保存') : t('添加')}
         </button>
       </div>
     </div>

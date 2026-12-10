@@ -65,7 +65,7 @@ async function dragGrip(page: Page, g: Locator, to: 'left' | 'right') {
   await page.mouse.move(from.x - 8, from.y + 3, { steps: 2 })
   await page.mouse.move(x, c.y + 300, { steps: 12 })
   await expect(page.getByTestId('drop-bar')).toBeVisible()
-  await expect(page.getByTestId('drag-ghost')).toHaveText('挪这一栏')
+  await expect(page.getByTestId('drag-ghost')).toHaveText('移动此栏')
   await page.mouse.up()
   await expect.poll(() => side(page)).toBe(to)
 }
@@ -182,12 +182,12 @@ test('交付截图：天青、深湖，栏在右、在左（CN_SHOT_DIR 给了�
         if (!(await page.getByTestId(`dtab-${v}`).count())) await rail(page).getByRole('button', { name, exact: true }).click()
       }
       const hint = page.getByTestId('dock-hint')
-      if (await hint.count()) await hint.getByRole('button', { name: '关掉' }).click()
+      if (await hint.count()) await hint.getByRole('button', { name: '关闭' }).click()
       await page.getByTestId('dtab-ai').click()
       for (const where of ['right', 'left'] as const) {
         if ((await side(page)) !== where) {
           await more(aiGroup(page)).click()
-          await page.getByRole('dialog', { name: '这一栏的布局' }).getByRole('menuitem', { name: where === 'left' ? '这一栏往左挪' : '这一栏往右挪' }).click()
+          await page.getByRole('dialog', { name: '这一栏的布局' }).getByRole('menuitem', { name: where === 'left' ? '此栏向左移' : '此栏向右移' }).click()
           await expect.poll(() => side(page)).toBe(where)
         }
         // 指着把手（提示出来），拍整个窗口和这一栏的头
@@ -237,7 +237,7 @@ test('交付截图：天青、深湖，栏在右、在左（CN_SHOT_DIR 给了�
     await expect(page.locator('.win')).toHaveClass(/frame-a/)
     if ((await side(page)) !== 'right') {
       await more(aiGroup(page)).click()
-      await page.getByRole('dialog', { name: '这一栏的布局' }).getByRole('menuitem', { name: '这一栏往右挪' }).click()
+      await page.getByRole('dialog', { name: '这一栏的布局' }).getByRole('menuitem', { name: '此栏向右移' }).click()
       await expect.poll(() => side(page)).toBe('right')
     }
     const ga = await box(aiGroup(page))

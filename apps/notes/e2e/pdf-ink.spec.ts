@@ -101,7 +101,7 @@ test('读 PDF：iPad 写的笔迹画在原页原处（放大也对得上）；�
     await page.mouse.click(top.x, top.y)
     const bar = page.getByTestId('pdf-ink-selbar')
     await expect(bar).toBeVisible()
-    await expect(bar).toContainText('已选2笔')
+    await expect(bar).toContainText('已选 2 笔')
     // 操作条出来有 0.12 秒的淡入：等它站稳再截
     await page.waitForTimeout(300)
     await shot('pdfink-sel')

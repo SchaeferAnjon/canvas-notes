@@ -24,7 +24,7 @@ const isWeb = (url: string) => /^https?:/i.test(url)
 /** 去掉链接：只留字（一次改动，⌘Z 撤回） */
 export function unlink(view: EditorView, l: MdLink) {
   view.dispatch({ changes: { from: l.from, to: l.to, insert: l.text }, userEvent: 'input.unlink' })
-  app().notice(tNow('「{text}」不再是链接 · {key} 撤回', { text: l.text, key: keyFor('undo') }))
+  app().notice(tNow('「{text}」不再是链接 · {key} 撤销', { text: l.text, key: keyFor('undo') }))
 }
 
 /** 改链接：只换网址那几个字 */
@@ -32,7 +32,7 @@ function relink(view: EditorView, l: MdLink, url: string) {
   const u = url.trim()
   if (!u || u === l.url) return
   view.dispatch({ changes: { from: l.urlFrom, to: l.urlTo, insert: u.replace(/[()\s]/g, encodeURIComponent) }, userEvent: 'input.relink' })
-  app().notice(tNow('链接改好了'))
+  app().notice(tNow('已更新链接'))
 }
 
 let pop: Popover | null = null

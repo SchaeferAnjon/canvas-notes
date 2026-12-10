@@ -58,8 +58,8 @@ test('库里文件夹套 5 层、一层 120 个：文档、白板、PDF 顶栏�
 
     // PDF
     await page.keyboard.press('Meta+o')
-    const quick = page.getByRole('dialog', { name: '按名字跳到' })
-    await quick.getByRole('textbox', { name: '按名字跳到文件' }).fill('Lecture05.pdf')
+    const quick = page.getByRole('dialog', { name: '快速打开' })
+    await quick.getByRole('textbox', { name: '快速打开文件' }).fill('Lecture05.pdf')
     await quick.getByRole('option').filter({ hasText: 'Lecture05' }).first().click()
     await expect(tabOn(page)).toContainText('Lecture05')
     await expect(pane(page).locator('canvas, .pdf-page').first()).toBeVisible({ timeout: 30_000 })

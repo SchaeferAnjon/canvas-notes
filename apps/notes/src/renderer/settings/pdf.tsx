@@ -35,9 +35,9 @@ function AnkiState(p: { st: AnkiStatus | null; onOpen(): void; onHow(): void }) 
   return (
     <span className="sa-anki" data-testid="anki-state">
       <i className={'dot' + (st.connected ? ' g' : ' y')} />
-      {st.connected ? (st.app?.version ? t('连上了 · Anki {v} · AnkiConnect', { v: st.app.version }) : t('连上了 · AnkiConnect')) : st.app ? t('没开着') : t('没装')}
+      {st.connected ? (st.app?.version ? t('已连接 · Anki {v} · AnkiConnect', { v: st.app.version }) : t('已连接 · AnkiConnect')) : st.app ? t('未运行') : t('未安装')}
       {!st.connected && ' · '}
-      {!st.connected && (st.app ? <Lnk onClick={p.onOpen}>{t('打开Anki')}</Lnk> : <Lnk onClick={p.onHow}>{t('怎么装')}</Lnk>)}
+      {!st.connected && (st.app ? <Lnk onClick={p.onOpen}>{t('打开 Anki')}</Lnk> : <Lnk onClick={p.onHow}>{t('安装方法')}</Lnk>)}
     </span>
   )
 }
@@ -69,10 +69,10 @@ export function PdfPage(props: SettingsProps) {
     <>
       <Group title={t('打开时')}>
         <Row id="pdfZoom">
-          <Sel label={t('新打开的PDF缩放')} value={p.zoom} options={pdfZooms()} onChange={(v) => set('zoom', v, t('下次新打开的PDF用「{name}」；看过的照旧', { name: t(pdfZoomName(v)) }))} />
+          <Sel label={t('新打开的 PDF 缩放')} value={p.zoom} options={pdfZooms()} onChange={(v) => set('zoom', v, t('下次新打开的 PDF 用「{name}」；看过的照旧', { name: t(pdfZoomName(v)) }))} />
         </Row>
         <Row id="pdfAi">
-          <Toggle on={p.openAi} label={t('打开PDF时开着AI')} onChange={(v) => set('openAi', v, v ? t('以后打开PDF时右栏的AI一起打开') : t('打开PDF时不开AI；框一块、点「问AI」才开'))} />
+          <Toggle on={p.openAi} label={t('打开 PDF 时显示 AI')} onChange={(v) => set('openAi', v, v ? t('以后打开 PDF 时右栏的 AI 一起打开') : t('打开 PDF 时不开 AI；框一块、点「问 AI」才开'))} />
         </Row>
       </Group>
       <Group title={t('划线颜色')}>
@@ -80,7 +80,7 @@ export function PdfPage(props: SettingsProps) {
           <HlKinds onNotice={props.onNotice} />
         </Row>
       </Group>
-      <Group title={t('送进Anki')}>
+      <Group title={t('发送到 Anki')}>
         <Row id="anki">
           <AnkiState st={st} onOpen={openAnki} onHow={() => setHow(true)} />
         </Row>
@@ -88,7 +88,7 @@ export function PdfPage(props: SettingsProps) {
           id="ankiDeck"
           desc={
             <>
-              {t('按文件夹分牌组；直接放在课里的用PDF的名字，库最外层的进「知识」')}
+              {t('按文件夹分牌组；直接放在课里的用 PDF 的名字，库根目录的进「知识」')}
               <br />
               {t('例：')}
               {/* 不翻：例子是库里的文件夹名和 Anki 牌组名，照这个库磁盘上的（「补充材料」是例子里的一个子文件夹） */}
@@ -96,20 +96,20 @@ export function PdfPage(props: SettingsProps) {
             </>
           }
         >
-          <span className="sa-val">{t('跟着文件夹')}</span>
+          <span className="sa-val">{t('按文件夹')}</span>
         </Row>
         <Row id="ankiSides">
-          <Toggle on={p.ankiSides} label={t('旁支里问的也送')} onChange={(v) => set('ankiSides', v, v ? t('旁支里问的也出卡；卡背面「原文」是被问的那一句') : t('出卡不算旁支里问的'))} />
+          <Toggle on={p.ankiSides} label={t('包括旁支提问')} onChange={(v) => set('ankiSides', v, v ? t('旁支里问的也出卡；卡背面「原文」是被问的那一句') : t('出卡不算旁支里问的'))} />
         </Row>
         <Row id="ankiEngine">
           <AiFeaturePick feature="cards" name={t('改写成卡')} onNotice={props.onNotice} />
         </Row>
         <Row id="ankiOff" more={how && st ? <HowTo st={st} onOpen={openAnki} /> : undefined}>
           <button className="btn btn-sm" onClick={() => setHow((h) => !h)}>
-            {t('怎么装')}
+            {t('安装方法')}
           </button>
         </Row>
-        <Row id="ankiAll" desc={all ? t('{n}问 · {sent}问已在Anki', { n: all.items.length, sent: all.items.filter((x) => x.sent).length }) : ' '}>
+        <Row id="ankiAll" desc={all ? t('{n} 问 · {sent} 问已在 Anki', { n: all.items.length, sent: all.items.filter((x) => x.sent).length }) : ' '}>
           <button
             className="btn btn-sm"
             disabled={!unsent}
@@ -119,7 +119,7 @@ export function PdfPage(props: SettingsProps) {
             }}
           >
             <AiIcon job="cards" size={14} />
-            {t('出卡 · {n}问', { n: unsent })}
+            {t('出卡 · {n} 问', { n: unsent })}
           </button>
         </Row>
       </Group>

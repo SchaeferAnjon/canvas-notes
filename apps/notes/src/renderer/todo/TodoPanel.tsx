@@ -54,7 +54,7 @@ function openGroup(g: FolderGroup) {
 
 export function TodoPanel() {
   const t = useT()
-  const segName: Record<Seg, string> = { today: t('今天'), week: t('七天'), all: t('全部'), folder: t('按文件夹'), inbox: t('收件箱'), done: t('已完成') }
+  const segName: Record<Seg, string> = { today: t('今天'), week: t('未来 7 天'), all: t('全部'), folder: t('按文件夹'), inbox: t('收件箱'), done: t('已完成') }
   const { items } = useTodos()
   const today = useToday()
   const owner = useOwner()
@@ -83,10 +83,10 @@ export function TodoPanel() {
   }, [items, seg, today])
   return (
     <aside className="side td-side" aria-label={t('待办')}>
-      <ViewHead title={t('待办')} sub={<span className="num">{t('今天{n}', { n: todayCount(items, today) })}</span>}>
+      <ViewHead title={t('待办')} sub={<span className="num">{t('今天 {n}', { n: todayCount(items, today) })}</span>}>
         {/* 头上「画布今日」那一颗（v2 原型 25b，task-kzr3n）：装了打开画布今日；没装是「了解画布今日」，开官网上下载它的那一节 */}
         {installed ? (
-          <button className="td-today" aria-label={t('在画布今日里打开')} data-tip={t('在画布今日里打开')} data-side="below" onClick={openTodayApp}>
+          <button className="td-today" aria-label={t('在画布今日中打开')} data-tip={t('在画布今日中打开')} data-side="below" onClick={openTodayApp}>
             <img src={todayIcon} width={14} height={14} alt="" />
             {t('画布今日')}
           </button>
@@ -104,7 +104,7 @@ export function TodoPanel() {
             </button>
           ))}
         </div>
-        <QuickAdd where={{ inbox: true }} label={t('加一条')} placeholder={t('加一条，「明天下午三点交论文」')} hintWhere={catName('收件箱')} />
+        <QuickAdd where={{ inbox: true }} label={t('新建')} placeholder={t('新建待办，例如「明天下午三点交论文」')} hintWhere={catName('收件箱')} />
         <div className="td-list" role="list" aria-label={t('待办')}>
           {seg === 'folder' || seg === 'all' ? (
             groups.map((g) => {
@@ -169,15 +169,15 @@ export function TodoPanel() {
               })()}
               {doneTotal > doneShown && (
                 <button className="td-more td-btn" onClick={() => setDoneShown((n) => n + DONE_PAGE)}>
-                  {t('再列{n}条 ›', { n: Math.min(DONE_PAGE, doneTotal - doneShown) })}
+                  {t('再列 {n} 条 ›', { n: Math.min(DONE_PAGE, doneTotal - doneShown) })}
                 </button>
               )}
-              {!doneTotal && <p className="td-none">{t('还没有勾掉的待办。勾掉一条，它就到这里来。')}</p>}
+              {!doneTotal && <p className="td-none">{t('无已完成的待办。勾选的待办会显示在这里。')}</p>}
             </>
           ) : (
             <TodoGroups list={list} owner={owner} dropEmpty={seg !== 'today'} />
           )}
-          {(seg === 'folder' || seg === 'all') && !groups.length && <p className="td-none">{t('没有没做的待办。上面加一条，或者在哪篇笔记里写一行「- [ ] 」。')}</p>}
+          {(seg === 'folder' || seg === 'all') && !groups.length && <p className="td-none">{t('无未完成的待办。在上方添加，或在任意笔记中写一行「- [ ] 」。')}</p>}
         </div>
       </div>
       <TodoPop owner={owner} />

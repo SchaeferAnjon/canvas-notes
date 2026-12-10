@@ -62,7 +62,7 @@ const LEFT_DRAG = 'application/x-cn-left'
  * 一条图标栏：只放图标，悬停才出名字；亮着的那个再点一下 = 收起那一侧。
  * 窗口矮、一列放不下时，能收的格子（fold）从最后往前收进一格「⋯」，点开是这几格的菜单（方案 v2 分类与入口 A2 第 3 条）；
  * 「待办」「书桌」不收（2026-11-22 用户看图定「用旧做法」）。收几格每次尺寸变了都直接算（bar-fold.ts，task-2okp6）。
- * 拖着排、从树里拖文件夹上来时（task-wniqx，原型 proto-pin-folder.html）：落点一道强调色线；从树里拖文件夹上来时栏右边再一句「松手：放到左边」
+ * 拖着排、从树里拖文件夹上来时（task-wniqx，原型 proto-pin-folder.html）：落点一道强调色线；只画落点那道线，不写字（2026-11-27 用户定拿掉「松手：…」这类旁白）
  * （拖着排时那句「松手：挪到这里」2026-11-27 用户定拿掉，只留线）
  */
 export function ActivityBar(props: {
@@ -118,9 +118,9 @@ export function ActivityBar(props: {
     <button
       key="ab-more"
       className={'ab' + (moreOn ? ' on' : '')}
-      aria-label={t('还有{n}个', { n: folded })}
+      aria-label={t('还有 {n} 个', { n: folded })}
       aria-pressed={moreOn}
-      data-tip={t('还有{n}个：{names}', { n: folded, names: list(hidden.map((it) => it.label + (it.badge ? ` ${it.badge}` : ''))) })}
+      data-tip={t('还有 {n} 个：{names}', { n: folded, names: list(hidden.map((it) => it.label + (it.badge ? ` ${it.badge}` : ''))) })}
       data-side={tipSide}
       data-testid="ab-more"
       onClick={(e) => void menuAt(e, hidden.map((it) => ({ label: it.label, checked: it.on, run: () => it.onClick(e) })))}
@@ -134,7 +134,7 @@ export function ActivityBar(props: {
   /** 正在拖着排的那一格（dragover 时读不到 dataTransfer 里的值，自己记着） */
   const dragKey = useRef<string | null>(null)
   /** 拖着经过时的落点：线画在 y，松手放到 before 前面 */
-  const [slot, setSlot] = useState<{ y: number; before: string | null; text: string } | null>(null)
+  const [slot, setSlot] = useState<{ y: number; before: string | null } | null>(null)
   useEffect(() => {
     if (!slot) return
     // 拖到别处松手、按 esc 取消：落点收起（冒泡到 window 才收：松在图标栏上时 nav 的 onDrop 先用到 dragKey）
@@ -144,30 +144,27 @@ export function ActivityBar(props: {
     return () => (window.removeEventListener('dragend', end), window.removeEventListener('drop', end))
   }, [!!slot])
   /** 这一拖落在哪：同一段（拖着排）或 accept.cells（从树里拖来）里，指针在哪一格的上半就放它前面，过了最后一格的一半放最后；before 是 drag.key（拖着排）或格子的 id（从树里拖来） */
-  const slotAt = (e: React.DragEvent): { y: number; before: string | null; text: string } | null => {
+  const slotAt = (e: React.DragEvent): { y: number; before: string | null } | null => {
     const types = [...e.dataTransfer.types]
     /** [格子的 id, 松手时给 onDrop 的名字] */
     let keys: (readonly [string, string])[]
     let after: string | null = null
-    let text: string
     if (types.includes(LEFT_DRAG) && dragKey.current) {
       const g = props.groups.find((x) => x.some((it) => it.drag?.key === dragKey.current))
       if (!g) return null
       keys = g.filter((it) => it.drag && !hide.has(it.id)).map((it) => [it.id, it.drag!.key] as const)
-      text = ''
     } else if (props.accept && types.includes(props.accept.type) && props.accept.ok()) {
       keys = props.accept.cells.filter((id) => !hide.has(id)).map((id) => [id, id] as const)
       after = props.accept.after
-      text = t('松手：放到左边')
     } else return null
     const el = (id: string) => nav.current?.querySelector<HTMLElement>(`[data-bar-id="${CSS.escape(id)}"]`) ?? null
     const rects = keys.map(([id, key]) => [key, el(id)?.getBoundingClientRect()] as const).filter((x): x is readonly [string, DOMRect] => !!x[1])
     if (!rects.length) {
       const a = after ? el(after)?.getBoundingClientRect() : null
-      return a ? { y: a.bottom + 6, before: null, text } : null
+      return a ? { y: a.bottom + 6, before: null } : null
     }
-    for (const [id, r] of rects) if (e.clientY < r.top + r.height / 2) return { y: r.top, before: id, text }
-    return { y: rects[rects.length - 1]![1].bottom, before: null, text }
+    for (const [id, r] of rects) if (e.clientY < r.top + r.height / 2) return { y: r.top, before: id }
+    return { y: rects[rects.length - 1]![1].bottom, before: null }
   }
   const navRect = nav.current?.getBoundingClientRect()
   return (
@@ -192,7 +189,7 @@ export function ActivityBar(props: {
         if (!at) return slot && setSlot(null)
         e.preventDefault()
         e.dataTransfer.dropEffect = 'move'
-        if (at.y !== slot?.y || at.before !== slot?.before || at.text !== slot?.text) setSlot(at)
+        if (at.y !== slot?.y || at.before !== slot?.before) setSlot(at)
       }}
       onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setSlot(null)}
       onDrop={(e) => {
@@ -212,12 +209,6 @@ export function ActivityBar(props: {
         createPortal(
           <>
             <i className="ab-drop-line" data-testid="bar-drop-line" style={{ left: navRect.left + 8, width: navRect.width - 16, top: slot.y - 1 }} />
-            {/* 说的那句在栏朝里的一侧：左栏在右边，右侧图标栏在左边 */}
-            {slot.text && (
-              <div className="ab-drop-say" data-testid="bar-drop-say" style={props.side === 'left' ? { left: navRect.right + 8, top: slot.y - 10 } : { right: window.innerWidth - navRect.left + 8, top: slot.y - 10 }}>
-                {slot.text}
-              </div>
-            )}
           </>,
           document.body,
         )}
@@ -300,7 +291,7 @@ export function TitleBar(props: {
   return (
     <header className="titlebar">
       <div className="tb-left">
-        <button className="tb-btn" aria-label={props.leftOpen ? t('收起左栏') : t('展开左栏')} aria-pressed={props.leftOpen} data-tip={props.leftOpen ? t('收起左栏') : t('展开左栏')} data-key={K('toggle-left') ?? undefined} data-side="below" onClick={props.onToggleLeft}>
+        <button className="tb-btn" aria-label={props.leftOpen ? t('隐藏左栏') : t('显示左栏')} aria-pressed={props.leftOpen} data-tip={props.leftOpen ? t('隐藏左栏') : t('显示左栏')} data-key={K('toggle-left') ?? undefined} data-side="below" onClick={props.onToggleLeft}>
           <Codicon name={props.leftOpen ? 'layout-sidebar-left' : 'layout-sidebar-left-off'} />
         </button>
         <button className="tb-btn" aria-label={t('后退')} data-tip={t('后退')} data-key={K('back') ?? undefined} data-side="below" disabled={!props.canBack} onClick={props.onBack}>
@@ -324,7 +315,7 @@ export function TitleBar(props: {
         {K('search') && <kbd>{K('search')}</kbd>}
       </button>
       <div className="tb-right">
-        <button className="tb-btn" aria-label={props.rightOpen ? t('收起右栏') : t('展开右栏')} aria-pressed={props.rightOpen} data-tip={props.rightOpen ? t('收起右栏') : t('展开右栏')} data-key={K('toggle-right') ?? undefined} data-side="below-left" onClick={props.onToggleRight}>
+        <button className="tb-btn" aria-label={props.rightOpen ? t('隐藏右栏') : t('显示右栏')} aria-pressed={props.rightOpen} data-tip={props.rightOpen ? t('隐藏右栏') : t('显示右栏')} data-key={K('toggle-right') ?? undefined} data-side="below-left" onClick={props.onToggleRight}>
           <Codicon name={props.rightOpen ? 'layout-sidebar-right' : 'layout-sidebar-right-off'} />
         </button>
       </div>

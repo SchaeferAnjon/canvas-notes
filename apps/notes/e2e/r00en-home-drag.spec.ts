@@ -76,7 +76,7 @@ async function dwell(page: Page, at: ReturnType<Page['locator']>, ms: number) {
   }
 }
 
-test('课件封面真拖到左栏「ml」：经过亮、停 0.6 秒展开；松手 PDF、笔记、可视化一起过去，链接改好，一次提交；「撤回」原样挪回', async () => {
+test('课件封面真拖到左栏「ml」：经过亮、停 0.6 秒展开；松手 PDF、笔记、可视化一起过去，链接改好，一次提交；「撤销」原样挪回', async () => {
   const run = await launch(VAULT)
   const { page, vault } = run
   try {
@@ -105,7 +105,7 @@ test('课件封面真拖到左栏「ml」：经过亮、停 0.6 秒展开；松�
     await dwell(page, ml, 120)
     await page.mouse.up()
 
-    await expect(toast(page)).toContainText('「Lecture03.pdf」和它的笔记、1个可视化挪到了「课程/ml」')
+    await expect(toast(page)).toContainText('已将「Lecture03.pdf」及其笔记、1 个可视化移到「课程/ml」')
     await expect.poll(() => existsSync(join(vault, '课程/ml/Lecture03.pdf'))).toBe(true)
     for (const p of ['课程/ml/Lecture03 笔记.md', '课程/ml/能耗.html']) expect(existsSync(join(vault, p)), p).toBe(true)
     for (const p of ['课程/ecp/Lecture03.pdf', '课程/ecp/Lecture03 笔记.md', '课程/ecp/能耗.html']) expect(existsSync(join(vault, p)), p).toBe(false)
@@ -122,7 +122,7 @@ test('课件封面真拖到左栏「ml」：经过亮、停 0.6 秒展开；松�
     await expect(row(page, '课程/ml/Lecture03.pdf')).toBeVisible()
 
     // 撤回：原样挪回 ecp
-    await toast(page).getByRole('button', { name: '撤回' }).click()
+    await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => existsSync(join(vault, '课程/ecp/Lecture03.pdf'))).toBe(true)
     expect(existsSync(join(vault, '课程/ecp/Lecture03 笔记.md'))).toBe(true)
     expect(existsSync(join(vault, '课程/ml/能耗.html'))).toBe(false)
@@ -173,7 +173,7 @@ test('「笔记和导图」里的一篇拖到标签条上「ml」首页的标签
     await expect(mlTab).not.toHaveClass(/\bdrop\b/)
     await expect.poll(() => existsSync(join(vault, '课程/ml/讲义.md'))).toBe(true)
     expect(existsSync(join(vault, '课程/ecp/讲义.md'))).toBe(false)
-    await expect(toast(page)).toContainText('「讲义」挪到了「课程/ml」')
+    await expect(toast(page)).toContainText('已将「讲义」移到「课程/ml」')
     await expect.poll(() => read(vault, '复习.md')).toContain('[[课程/ml/讲义]]')
     await expect.poll(() => gitStatus(vault)).toBe('')
   } finally {
@@ -201,7 +201,7 @@ test('缩略图右键有「移到…」：打字找文件夹的小弹层，ecp �
     expect(mb.y).toBeGreaterThanOrEqual(0)
     expect(mb.y + mb.height).toBeLessThanOrEqual(vh)
     await page.screenshot({ path: 'test-results/r00en-move-picker.png' })
-    await mover.getByRole('searchbox', { name: '挪到哪个文件夹' }).fill('作业')
+    await mover.getByRole('searchbox', { name: '移到文件夹' }).fill('作业')
     await page.keyboard.press('Enter')
     await expect(mover).toHaveCount(0)
     await expect.poll(() => existsSync(join(vault, '课程/ml/作业/Lecture03.pdf'))).toBe(true)

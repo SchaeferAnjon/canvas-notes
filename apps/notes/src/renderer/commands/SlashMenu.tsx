@@ -101,20 +101,20 @@ export function useSlash(o: SlashOpts): { open: boolean; items: SlashItem[]; onK
     const ids = g?.items.map((x) => x.id) ?? []
     const i = ids.indexOf(item.id)
     const name = nameOf(t, item)
-    const move = (dir: -1 | 1) => act(dir < 0 ? t('「{name}」往上挪了一格', { name }) : t('「{name}」往下挪了一格', { name }), updateSlash((s) => ({ ...s, order: moveInGroup(s.order, ids, item.id, dir) })))
+    const move = (dir: -1 | 1) => act(dir < 0 ? t('已将「{name}」上移一格', { name }) : t('已将「{name}」下移一格', { name }), updateSlash((s) => ({ ...s, order: moveInGroup(s.order, ids, item.id, dir) })))
     return [
       ...(item.mine
         ? [{ label: t('改这条命令…'), icon: 'edit' as const, run: () => o.onEdit(item.mine!) }]
         : item.builtin
-          ? [{ label: t('复制一份再改…'), icon: 'copy' as const, run: () => o.onCopy(item.builtin!) }]
+          ? [{ label: t('复制后编辑…'), icon: 'copy' as const, run: () => o.onCopy(item.builtin!) }]
           : []),
       ...(item.mine
-        ? [{ label: t('放到选中小条'), icon: 'list-selection' as const, run: () => act(t('「{name}」放到了选中小条', { name }), putOnBar(item.mine!, 'on').then((r) => r.undo)) }]
+        ? [{ label: t('添加到选中工具栏'), icon: 'list-selection' as const, run: () => act(t('已将「{name}」添加到选中工具栏', { name }), putOnBar(item.mine!, 'on').then((r) => r.undo)) }]
         : []),
-      { label: t('往上挪'), icon: 'arrow-up', disabled: i <= 0, run: () => move(-1) },
-      { label: t('往下挪'), icon: 'arrow-down', disabled: i < 0 || i >= ids.length - 1, run: () => move(1) },
-      { label: t('藏起'), icon: 'eye-closed', sep: true, run: () => act(t('藏起了「{name}」，在最下面「藏着的」里放回', { name }), updateSlash((s) => hideSlash(s, item.id))) },
-      ...(item.mine ? [{ label: t('删掉这条'), icon: 'trash' as const, red: true, run: () => act(t('删掉了「{name}」', { name }), deleteAiCmd(item.mine!)) }] : []),
+      { label: t('上移'), icon: 'arrow-up', disabled: i <= 0, run: () => move(-1) },
+      { label: t('下移'), icon: 'arrow-down', disabled: i < 0 || i >= ids.length - 1, run: () => move(1) },
+      { label: t('藏起'), icon: 'eye-closed', sep: true, run: () => act(t('已隐藏「{name}」，可在底部「藏着的」中恢复', { name }), updateSlash((s) => hideSlash(s, item.id))) },
+      ...(item.mine ? [{ label: t('删除此条'), icon: 'trash' as const, red: true, run: () => act(t('已删除「{name}」', { name }), deleteAiCmd(item.mine!)) }] : []),
     ]
   }
 
@@ -242,7 +242,7 @@ export function useSlash(o: SlashOpts): { open: boolean; items: SlashItem[]; onK
             </Fragment>
           ))
         ) : (
-          <div className="ph none">{t('没有这条命令，回车直接交给AI去做')}</div>
+          <div className="ph none">{t('没有这条命令，回车直接交给 AI 去做')}</div>
         )}
         {hidden.length > 0 && (
           <>
@@ -263,8 +263,8 @@ export function useSlash(o: SlashOpts): { open: boolean; items: SlashItem[]; onK
                     </div>
                     <div className="d">{descOf(t, it)}</div>
                   </div>
-                  <button className="put-back" onClick={() => act(t('放回了「{name}」', { name: nameOf(t, it) }), updateSlash((s) => unhideSlash(s, it.id)))}>
-                    {t('放回')}
+                  <button className="put-back" onClick={() => act(t('已恢复「{name}」', { name: nameOf(t, it) }), updateSlash((s) => unhideSlash(s, it.id)))}>
+                    {t('恢复')}
                   </button>
                 </div>
               ))}
@@ -282,14 +282,14 @@ export function useSlash(o: SlashOpts): { open: boolean; items: SlashItem[]; onK
                   setToast(null)
                 }}
               >
-                {t('撤回')}
+                {t('撤销')}
               </button>
             )}
           </span>
         ) : (
           <>
             <span>{t('↑↓ 选择 · ↵ 执行 · esc 关闭')}</span>
-            <span className="r" data-testid="slash-count">{q ? t('筛出 {n} 条', { n: items.length }) : t('这里能用 {n} 条', { n: items.length })}</span>
+            <span className="r" data-testid="slash-count">{q ? t('筛出 {n} 条', { n: items.length }) : t('此处可用 {n} 条', { n: items.length })}</span>
           </>
         )}
       </div>

@@ -1,26 +1,26 @@
 import { Codicon } from '@cn/design'
 import { useEffect, useState } from 'react'
-import { permissionLabel } from '../../shared/extension-apis'
+import { verdictOfRow } from '../../shared/extension-apis'
 import type { ExtensionInfo } from '../../shared/web-api'
 import { BuiltinPlugins } from '../plugins'
 import { Toggle } from '../Settings'
 import { errText } from '../WebPanel'
-import { ActionIcon, activateAction, MAX_PINNED, togglePin, useActions, usePinned } from './ActionButtons'
+import { ActionIcon, activateAction, togglePin, useActions, useUnpinned } from './ActionButtons'
 import { ProfileMenu } from './ProfileMenu'
 
-const VERDICT: Record<ExtensionInfo['verdict'], string> = {
-  ok: '应该能用',
-  partial: '部分功能可能用不了',
-  unlikely: '多半用不了',
-}
-
 /** 插件管理：上面是软件内置的（开关、去设置），下面是 Chrome 插件（从 Chrome 导入、开关、移除、哪些可能用不了；有按钮的点一下开弹窗） */
-export function ExtensionsPanel(props: { tabId: number; onNotice(t: string): void; onClose(): void; onReload(): void; onPluginSettings(): void }) {
+export function ExtensionsPanel(props: { tabId: number; pageUrl: string | null; pageTitle: string; onNotice(t: string): void; onClose(): void; onReload(): void; onPluginSettings(): void }) {
   const [list, setList] = useState<ExtensionInfo[] | null>(null)
   const [picking, setPicking] = useState(false)
   const [busy, setBusy] = useState(false)
+  /** 当前网页是 Chrome 应用商店里某个插件的详情页：它的 id */
+  const [storeId, setStoreId] = useState<string | null>(null)
+  const [installing, setInstalling] = useState(false)
+  useEffect(() => {
+    if (props.pageUrl) void window.cnWeb.storeItem(props.pageUrl).then(setStoreId)
+  }, [props.pageUrl])
   const actions = useActions()
-  const pins = usePinned()
+  const off = useUnpinned()
 
   useEffect(() => {
     void window.cnWeb.extensions().then(setList)
@@ -40,11 +40,11 @@ export function ExtensionsPanel(props: { tabId: number; onNotice(t: string): voi
     try {
       const r = await window.cnWeb.importExtensions(id)
       setList(await window.cnWeb.extensions())
-      const bad = r.imported.filter((x) => x.verdict === 'unlikely').length
+      const bad = r.imported.filter((x) => verdictOfRow(x).tone === 'unlikely').length
       props.onNotice(
         r.imported.length
-          ? `从Chrome「${name}」导入了${r.imported.length}个插件${bad ? `，其中${bad}个多半用不了（看插件面板里的说明）` : ''}${r.skipped.length ? `；${r.skipped.length}个没导成` : ''}。网页重新载入后插件才进得去。`
-          : `Chrome「${name}」没有装插件`,
+          ? `从 Chrome「${name}」导入了 ${r.imported.length} 个扩展程序${bad ? `，其中 ${bad} 个无法使用（详见扩展程序面板中的说明）` : ''}${r.skipped.length ? `；${r.skipped.length} 个未能导入` : ''}。网页重新载入后扩展程序才会生效。`
+          : `Chrome「${name}」未安装扩展程序`,
       )
       props.onReload()
     } catch (e) {
@@ -54,25 +54,53 @@ export function ExtensionsPanel(props: { tabId: number; onNotice(t: string): voi
     }
   }
 
+  async function install(id: string) {
+    setInstalling(true)
+    try {
+      const x = await window.cnWeb.installFromStore(id)
+      setList(await window.cnWeb.extensions())
+      const v = verdictOfRow(x)
+      props.onNotice(`已安装「${x.name}」${v.tone === 'ok' ? '' : `：${v.text}`}`)
+    } catch (e) {
+      props.onNotice(errText(e))
+    } finally {
+      setInstalling(false)
+    }
+  }
+
+  const storeHas = storeId ? list?.find((x) => x.id === storeId) : undefined
   return (
     <div className="wpop wext" role="dialog" aria-label="插件">
       <div className="wlib-head">
         <b>插件</b>
       </div>
+      {storeId && (
+        <div className="wrow wstore" role="group" aria-label="Chrome 应用商店">
+          <Codicon name="extensions" size={15} />
+          <div className="wmain">
+            <b className="truncate">{props.pageTitle.replace(/\s+-\s+Chrome\s*(应用商店|Web Store).*$/i, '') || storeId}</b>
+            <span className="truncate">{storeHas ? `Chrome 应用商店 · 已安装 ${storeHas.version}` : 'Chrome 应用商店'}</span>
+          </div>
+          <button className="btn btn-sm" disabled={installing} onClick={() => void install(storeId)}>
+            <Codicon name={installing ? 'loading' : 'cloud-download'} size={12} className={installing ? 'spin' : ''} />
+            {installing ? (storeHas ? '正在更新' : '正在安装') : storeHas ? '更新' : '安装'}
+          </button>
+        </div>
+      )}
       <div className="wgroup">内置</div>
       <BuiltinPlugins onNotice={props.onNotice} onSettings={props.onPluginSettings} />
       <div className="wgroup">
-        Chrome插件
+        Chrome 扩展程序
         <span className="sp" />
         <div className="imp">
           <button className="btn btn-sm" disabled={busy} onClick={() => setPicking((v) => !v)}>
             <Codicon name="desktop-download" size={12} className={busy ? 'spin' : ''} />
-            {busy ? '正在导入' : '从Chrome导入'}
+            {busy ? '正在导入' : '从 Chrome 导入'}
           </button>
-          {picking && <ProfileMenu label="选 Chrome 用户" title="导入哪个 Chrome 用户装的插件？" onPick={(id, name) => void importFrom(id, name)} onNotice={props.onNotice} onClose={() => setPicking(false)} />}
+          {picking && <ProfileMenu label="选 Chrome 用户" title="导入哪个 Chrome 用户安装的扩展程序？" onPick={(id, name) => void importFrom(id, name)} onNotice={props.onNotice} onClose={() => setPicking(false)} />}
         </div>
       </div>
-      <p className="hint">从Chrome拷一份过来用，Chrome那边不动。内置浏览器只有一部分Chrome插件接口，有的插件功能不全。</p>
+      <p className="hint">从 Chrome 拷贝一份使用，Chrome 中的不受影响。内置浏览器仅支持部分 Chrome 扩展程序接口，部分扩展程序功能不完整。</p>
       <div className="wlist" role="list" aria-label="插件列表">
         {list?.length === 0 && <p className="hint">还没有插件。</p>}
         {list?.map((x) => {
@@ -90,20 +118,63 @@ export function ExtensionsPanel(props: { tabId: number; onNotice(t: string): voi
                 <b className="truncate" title={`${x.name} ${x.version}`}>
                   {x.name}
                 </b>
-                <span className={'verdict ' + x.verdict} data-testid="verdict">
-                  {x.error ? `加载失败：${x.error}` : VERDICT[x.verdict]}
-                  {!x.error && x.missing.length > 0 && `：缺${[...new Set(x.missing.map(permissionLabel))].join('、')}`}
+                <span className={'verdict ' + (x.error ? 'unlikely' : verdictOfRow(x).tone)} data-testid="verdict">
+                  {x.error ? `加载失败：${x.error}` : verdictOfRow(x).text}
                 </span>
+                {x.fileAccess !== undefined && (
+                  <span className="wext-nt">
+                    允许访问文件网址
+                    <Toggle on={x.fileAccess} label={`${x.name} 允许访问文件网址`} onChange={(v) => void run(() => window.cnWeb.setExtensionFileAccess(x.id, v))} />
+                  </span>
+                )}
+                {x.keys && x.enabled && (
+                  <span className="wext-keys" role="group" aria-label={`${x.name} 的快捷键`}>
+                    {x.keys.map((k) => (
+                      <kbd key={k.name} className={k.takenBy ? 'off' : undefined} data-tip={k.description || k.name} data-side="below">
+                        {k.key}
+                      </kbd>
+                    ))}
+                  </span>
+                )}
+                {x.enabled &&
+                  x.keys
+                    ?.filter((k) => k.takenBy)
+                    .map((k) => (
+                      <span key={k.name} className="wext-taken">{`${k.key} 和「${k.takenBy}」撞了`}</span>
+                    ))}
+                {x.optional && x.enabled && (
+                  <span className="wext-perms" role="group" aria-label={`${x.name} 的可选权限`}>
+                    {x.optional.map((o) => (
+                      <span key={o.item} className="wext-perm">
+                        <span className={'st' + (o.granted ? ' on' : '')}>{o.granted ? '已允许' : '已拒绝'}</span>
+                        <span className="tx">{o.text}</span>
+                        <button
+                          className="btn btn-ghost btn-sm"
+                          aria-label={`${o.granted ? '移除' : '撤销'} ${o.text}`}
+                          onClick={() => void run(() => window.cnWeb.revokeExtensionPermission(x.id, o.item))}
+                        >
+                          {o.granted ? '移除' : '撤销'}
+                        </button>
+                      </span>
+                    ))}
+                  </span>
+                )}
+                {x.newtab !== undefined && x.runtimeId && x.enabled && (
+                  <span className="wext-nt">
+                    用它当新标签页
+                    <Toggle on={x.newtab} label={`用 ${x.name} 当新标签页`} onChange={(v) => void run(async () => (await window.cnWeb.setExtensionNewtab(x.runtimeId!, v), window.cnWeb.extensions()))} />
+                  </span>
+                )}
               </div>
               {a && x.enabled && (
                 <button
-                  className={'iconbtn wpin' + (pins.includes(a.id) ? ' on' : '')}
-                  aria-label={pins.includes(a.id) ? `取消固定 ${x.name}` : `固定到地址栏 ${x.name}`}
-                  aria-pressed={pins.includes(a.id)}
-                  title={pins.includes(a.id) ? '取消固定（按钮从地址栏右边拿掉）' : `固定到地址栏右边（最多 ${MAX_PINNED} 个，多了换掉最早的）`}
+                  className={'iconbtn wpin' + (off.includes(a.id) ? '' : ' on')}
+                  aria-label={off.includes(a.id) ? `固定 ${x.name}` : `取消固定 ${x.name}`}
+                  aria-pressed={!off.includes(a.id)}
+                  data-tip={off.includes(a.id) ? '固定' : '取消固定'}
                   onClick={() => togglePin(a.id)}
                 >
-                  <Codicon name="pin" size={13} />
+                  <Codicon name={off.includes(a.id) ? 'pin' : 'pinned'} size={13} />
                 </button>
               )}
               <Toggle on={x.enabled} label={`启用 ${x.name}`} onChange={(v) => void run(() => window.cnWeb.setExtensionEnabled(x.id, v))} />

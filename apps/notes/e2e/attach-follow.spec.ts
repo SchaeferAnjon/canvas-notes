@@ -24,7 +24,7 @@ const tree = (page: Page) => page.getByRole('tree', { name: '全部文件' })
 const row = (page: Page, name: string) => tree(page).getByRole('treeitem').filter({ has: page.locator('.truncate', { hasText: new RegExp(`^${name}$`) }) })
 const toast = (page: Page) => page.getByTestId('toast')
 const panel = (page: Page) => page.getByTestId('trash-panel')
-const rows = (page: Page) => panel(page).getByRole('list', { name: '最近删掉的' }).getByRole('listitem')
+const rows = (page: Page) => panel(page).getByRole('list', { name: '最近删除' }).getByRole('listitem')
 const trashCell = (page: Page) => page.getByRole('navigation', { name: '左栏' }).getByTestId('ab-trash')
 const head = (vault: string) => git(vault, ['log', '-1', '--format=%s'])
 const headFiles = (vault: string) => git(vault, ['show', '--no-renames', '--name-only', '--format=', 'HEAD']).split('\n').filter(Boolean).sort()
@@ -47,7 +47,7 @@ async function reveal(page: Page, ...folders: string[]) {
 }
 const size = (run: Running) => run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1440, 900))
 
-test('删一篇带图的笔记：图和笔记同一次提交进废纸篓，别的笔记也在用的留下；底栏撤回都回来；「最近删掉的」放回，图回原处', async () => {
+test('删一篇带图的笔记：图和笔记同一次提交进废纸篓，别的笔记也在用的留下；底栏撤销都回来；「最近删除」放回，图回原处', async () => {
   test.setTimeout(150_000)
   const run = await launch({
     '写作/极光.md': '# 极光\n\n![](../附件/写作/极光/绿光.png)\n\n![](../附件/写作/极光/共用.png)\n\n![](../附件/导入/老图.png)\n',
@@ -64,12 +64,12 @@ test('删一篇带图的笔记：图和笔记同一次提交进废纸篓，别�
     await reveal(page, '写作')
     await row(page, '极光').click({ button: 'right' })
     await pickMenu(run, '移到废纸篓')
-    const dlg = page.getByRole('dialog', { name: '把《极光》移到废纸篓？' })
-    await expect(dlg.getByTestId('trash-note')).toHaveText('别的笔记也在用的1张不会一起删。勾不勾下次照这次。')
-    await expect(dlg.locator('.t1')).toHaveText('连同3张图一起移到废纸篓')
+    const dlg = page.getByRole('dialog', { name: '将《极光》移到废纸篓？' })
+    await expect(dlg.getByTestId('trash-note')).toHaveText('其他笔记引用的 1 张图片不会删除。下次默认使用本次的选择。')
+    await expect(dlg.locator('.t1')).toHaveText('连同 3 张图一起移到废纸篓')
     await shot(run, '1a-删一篇-确认')
     await dlg.getByRole('button', { name: '移到废纸篓' }).click()
-    await expect(toast(page)).toContainText('已删除《极光》和3张图')
+    await expect(toast(page)).toContainText('已删除《极光》和 3 张图')
     // 同一次提交：笔记和 3 张图（自己文件夹里的 2 张、附件/导入/ 里文中用到的 1 张），共用的留着
     await expect.poll(() => head(vault)).toBe('移到废纸篓：写作/极光.md（连同 3 张图）')
     expect(headFiles(vault)).toEqual(['写作/极光.md', '附件/写作/极光/没链着.png', '附件/写作/极光/绿光.png', '附件/导入/老图.png'].sort())
@@ -78,9 +78,9 @@ test('删一篇带图的笔记：图和笔记同一次提交进废纸篓，别�
     expect(git(vault, ['status', '--porcelain'])).toBe('')
     await shot(run, '1b-删一篇-删完')
     // 底栏撤回：笔记和图回原处，再一次提交
-    await toast(page).getByRole('button', { name: '撤回' }).click()
+    await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect(tabOn(page)).toHaveText('极光')
-    await expect.poll(() => head(vault)).toBe('撤回删除：写作/极光.md（连同 3 张图）')
+    await expect.poll(() => head(vault)).toBe('撤销删除：写作/极光.md（连同 3 张图）')
     expect(readdirSync(join(vault, '附件/写作/极光')).sort()).toEqual(['共用.png', '没链着.png', '绿光.png'])
     expect(existsSync(join(vault, '附件/导入/老图.png'))).toBe(true)
     expect(git(vault, ['status', '--porcelain'])).toBe('')
@@ -92,23 +92,23 @@ test('删一篇带图的笔记：图和笔记同一次提交进废纸篓，别�
     await expect.poll(() => existsSync(join(vault, '附件/写作/极光/绿光.png'))).toBe(false)
     await trashCell(page).click()
     await expect(rows(page).locator('.nm')).toHaveText(['极光'])
-    await expect(rows(page).locator('.imgs')).toHaveText('和3张图')
+    await expect(rows(page).locator('.imgs')).toHaveText('和 3 张图')
     await expect(rows(page).locator('.when')).toHaveText('刚才')
     await rows(page).first().hover()
-    await shot(run, '1c-最近删掉的-放回前')
-    await rows(page).first().getByRole('button', { name: '放回' }).click()
-    await expect(toast(page)).toContainText('「极光」放回了「写作」，连同3张图')
+    await shot(run, '1c-最近删除-放回前')
+    await rows(page).first().getByRole('button', { name: '恢复' }).click()
+    await expect(toast(page)).toContainText('「极光」及 3 张图片已恢复到「写作」')
     await expect.poll(() => existsSync(join(vault, '写作/极光.md'))).toBe(true)
     expect(readdirSync(join(vault, '附件/写作/极光')).sort()).toEqual(['共用.png', '没链着.png', '绿光.png'])
     expect(existsSync(join(vault, '附件/导入/老图.png'))).toBe(true)
-    expect(head(vault)).toMatch(/^放回：/)
+    expect(head(vault)).toMatch(/^恢复：/)
     expect(headFiles(vault)).toEqual(['写作/极光.md', '附件/写作/极光/没链着.png', '附件/写作/极光/绿光.png', '附件/导入/老图.png'].sort())
   } finally {
     await run.close()
   }
 })
 
-test('删文件夹（用户删剪藏的那条路）：里面笔记的附件一起进废纸篓、同一次提交，外面也在用的留下；「最近删掉的」放回一篇，它的图回原处', async () => {
+test('删文件夹（用户删剪藏的那条路）：里面笔记的附件一起进废纸篓、同一次提交，外面也在用的留下；「最近删除」放回一篇，它的图回原处', async () => {
   test.setTimeout(150_000)
   const run = await launch({
     '剪藏/冰岛旅行/ttravel.md': '# ttravel\n\n![](../../附件/剪藏/冰岛旅行/ttravel/1.png)\n\n![](../../附件/剪藏/冰岛旅行/ttravel/2.png)\n\n视频里这一刻：![](../../附件/视频/yt-1/01-02.jpg)\n',
@@ -129,8 +129,8 @@ test('删文件夹（用户删剪藏的那条路）：里面笔记的附件一�
     // 系统确认框（测试模式记下问的什么、当成点了「移到废纸篓」）
     const screen = () => run.app.evaluate(() => (globalThis as unknown as { cnScreen: string[] }).cnScreen.slice())
     await expect.poll(screen).toContain('提示框：把「冰岛旅行」和里面 2 个文件移到废纸篓？')
-    expect(await screen()).toContain('提示框说明：里面笔记的 3 个附件（图）一起移走，别的笔记也在用的留下。会提交一次，在历史里能撤回；也能在访达的废纸篓里找回。')
-    await expect(toast(page)).toContainText('「冰岛旅行」和里面2个文件、3个附件移到了废纸篓，历史里能撤回')
+    expect(await screen()).toContain('提示框说明：里面笔记的 3 个附件（图）一起移走，别的笔记也在用的留下。记为一次提交，可在历史中撤销，也可在访达的废纸篓中放回原处。')
+    await expect(toast(page)).toContainText('「冰岛旅行」及其中 2 个文件、3 个附件已移到废纸篓，可在历史中撤销')
     await expect.poll(() => head(vault)).toBe('移到废纸篓：剪藏/冰岛旅行（2 个文件，连同 3 个附件）')
     expect(headFiles(vault)).toEqual(['剪藏/冰岛旅行/ttravel.md', '剪藏/冰岛旅行/第三方.md', '附件/剪藏/冰岛旅行/ttravel/1.png', '附件/剪藏/冰岛旅行/ttravel/2.png', '附件/视频/yt-1/01-02.jpg'].sort())
     expect(existsSync(join(vault, '附件/剪藏/冰岛旅行/ttravel'))).toBe(false)
@@ -142,15 +142,15 @@ test('删文件夹（用户删剪藏的那条路）：里面笔记的附件一�
     // 「最近删掉的」：ttravel 带着 3 张图；放回它，图回原处
     await trashCell(page).click()
     await expect(rows(page).locator('.nm')).toHaveText(['ttravel', '第三方'])
-    await expect(rows(page).first().locator('.imgs')).toHaveText('和3张图')
-    await shot(run, '2b-删文件夹-最近删掉的')
+    await expect(rows(page).first().locator('.imgs')).toHaveText('和 3 张图')
+    await shot(run, '2b-删文件夹-最近删除')
     await rows(page).first().hover()
-    await rows(page).first().getByRole('button', { name: '放回' }).click()
-    await expect(toast(page)).toContainText('「ttravel」放回了「剪藏/冰岛旅行」，连同3张图')
+    await rows(page).first().getByRole('button', { name: '恢复' }).click()
+    await expect(toast(page)).toContainText('「ttravel」及 3 张图片已恢复到「剪藏/冰岛旅行」')
     await expect.poll(() => existsSync(join(vault, '剪藏/冰岛旅行/ttravel.md'))).toBe(true)
     expect(readdirSync(join(vault, '附件/剪藏/冰岛旅行/ttravel')).sort()).toEqual(['1.png', '2.png'])
     expect(existsSync(join(vault, '附件/视频/yt-1/01-02.jpg'))).toBe(true)
-    expect(head(vault)).toMatch(/^放回：/)
+    expect(head(vault)).toMatch(/^恢复：/)
   } finally {
     await run.close()
   }
@@ -240,7 +240,7 @@ function leftovers(vault: string) {
   put(vault, '写作/随笔.md', '# 随笔\n')
 }
 
-test('以前留下的没人用的附件：「最近删掉的」上面一行，中间按原来属于哪篇分组带缩略图；点一下一起进废纸篓、一次提交、底栏撤回；一组一组也能移', async () => {
+test('以前留下的没人用的附件：「最近删除」上面一行，中间按原来属于哪篇分组带缩略图；点一下一起进废纸篓、一次提交、底栏撤销；一组一组也能移', async () => {
   test.setTimeout(150_000)
   const run = await launch({ '写作/日记.md': '# 日记\n' }, {}, leftovers)
   const { page, vault } = run
@@ -249,13 +249,13 @@ test('以前留下的没人用的附件：「最近删掉的」上面一行，�
     await trashCell(page).click()
     const orow = panel(page).getByTestId('orphan-row')
     await expect(orow.locator('.nm')).toHaveText('没人用的附件')
-    await expect(orow.locator('.imgs')).toHaveText('7个')
+    await expect(orow.locator('.imgs')).toHaveText('7 个')
     await orow.click()
-    await expect(tabOn(page)).toHaveText('最近删掉的')
+    await expect(tabOn(page)).toHaveText('最近删除')
     const view = page.getByTestId('orphans')
-    await expect(view.locator('.tr-bar .t')).toContainText('没人用的附件7个')
+    await expect(view.locator('.tr-bar .t')).toContainText('没人用的附件 7 个')
     await expect(view.locator('.or-name')).toHaveText(['冰岛', '讲座'])
-    await expect(view.locator('.or-meta').first()).toHaveText('那篇已经删了 · 原来在「剪藏 / 第三方」 · 5个')
+    await expect(view.locator('.or-meta').first()).toHaveText('所属笔记已删除 · 原位于「剪藏 / 第三方」 · 5 个')
     await expect(view.locator('.or-grp').first().locator('img')).toHaveCount(5)
     // 缩略图真画出来了
     await expect.poll(() => view.locator('.or-grp img').first().evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth)).toBeGreaterThan(100)
@@ -265,30 +265,30 @@ test('以前留下的没人用的附件：「最近删掉的」上面一行，�
     // 只移「讲座」那一组
     const before = Number(git(vault, ['rev-list', '--count', 'HEAD']))
     await view.locator('.or-grp').nth(1).getByRole('button', { name: '移到废纸篓' }).click()
-    await expect(toast(page)).toContainText('2个没人用的附件移到了废纸篓，在「最近删掉的」里能放回')
+    await expect(toast(page)).toContainText('2 个未使用的附件已移到废纸篓，可在「最近删除」中恢复')
     await expect.poll(() => head(vault)).toBe('移到废纸篓：没人用的附件 2 个')
     expect(Number(git(vault, ['rev-list', '--count', 'HEAD']))).toBe(before + 1)
     expect(existsSync(join(vault, '附件/视频'))).toBe(false)
     await expect(view.locator('.or-name')).toHaveText(['冰岛'])
-    await expect(orow.locator('.imgs')).toHaveText('5个')
+    await expect(orow.locator('.imgs')).toHaveText('5 个')
     // 「最近删掉的」里是一行「「讲座」的附件」
     await expect(rows(page).locator('.nm')).toContainText(['「讲座」的附件'])
 
     // 「全部移到废纸篓」
     await view.getByRole('button', { name: '全部移到废纸篓' }).click()
-    await expect(toast(page)).toContainText('5个没人用的附件移到了废纸篓')
+    await expect(toast(page)).toContainText('5 个未使用的附件已移到废纸篓')
     await expect.poll(() => head(vault)).toBe('移到废纸篓：没人用的附件 5 个')
     expect(existsSync(join(vault, '附件/剪藏'))).toBe(false)
     // 不该列的都还在
     for (const p of ['附件/写作/测试/在用.png', '附件/手写/测试/手写-1.png', '附件/封面/首页.jpg']) expect(existsSync(join(vault, p))).toBe(true)
     await expect(panel(page).getByTestId('orphan-row')).toHaveCount(0)
-    await expect(page.getByTestId('trash-page')).toContainText('在左栏「最近删掉的」里点一条，看它删掉前的样子')
+    await expect(page.getByTestId('trash-page')).toContainText('在左栏「最近删除」中点击一条，查看删除前的内容')
     await expect(rows(page).locator('.nm')).toContainText(['「冰岛」的附件'])
     await shot(run, '4b-没人用的附件-移完')
     // 底栏撤回：反向提交，5 张回原处，这一行回来
-    await toast(page).getByRole('button', { name: '撤回' }).click()
+    await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => (existsSync(join(vault, '附件/剪藏/第三方/冰岛')) ? readdirSync(join(vault, '附件/剪藏/第三方/冰岛')).length : 0)).toBe(5)
-    await expect(panel(page).getByTestId('orphan-row').locator('.imgs')).toHaveText('5个')
+    await expect(panel(page).getByTestId('orphan-row').locator('.imgs')).toHaveText('5 个')
     expect(git(vault, ['status', '--porcelain'])).toBe('')
   } finally {
     await run.close()

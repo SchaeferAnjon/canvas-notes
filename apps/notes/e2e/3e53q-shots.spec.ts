@@ -88,9 +88,9 @@ test('交付图', async () => {
     await acts(page).getByRole('button', { name: /问这一页/ }).click()
     const msg = ai.getByTestId('reading-msg').last()
     await expect(msg.locator('.txt')).toContainText('列就是基向量去哪', { timeout: 20_000 })
-    await selectText(page, msg.locator('.txt'), '列就是', '去哪')
-    const ab = page.getByRole('toolbar', { name: '选中的这句' })
-    await ab.getByRole('button', { name: '问这句' }).click()
+    await selectText(page, msg.locator('.txt'), '列就是', '转到')
+    const ab = page.getByRole('toolbar', { name: '选中内容' })
+    await ab.getByRole('button', { name: '询问 AI' }).click()
     // 「问这句」直接开旁支，光标在旁支的输入框里，问题在那里打（r129 小条上不再常驻问题那一格）
     await page.keyboard.insertText('这里引的是库里哪几处？列出引用')
     await page.keyboard.press('Enter')

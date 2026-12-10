@@ -12,7 +12,7 @@ import { titleOf } from '../shared/layout'
  * 软件自己汇总出来的那几篇（我的疑惑、视频里的疑惑）：front matter 写着「生成: 软件」。
  * 它们本来就是从别的笔记里摘出来的，和来源笔记像是应该的，不参加找重复（CN-56）
  */
-export const isAutoSummary = (text: string) => prop(text, '生成') === '软件'
+export const isAutoSummary = (text: string) => prop(text, '生成') === '软件' // ui-text-keep：写进笔记属性的值，旧笔记按它认 // ui-text-keep：写进笔记属性的值，旧笔记按它认
 
 /** a 明确链着 b：[[b 的名字]]、指到 b 的相对链接，或者指到 b 这篇读 PDF 笔记的那份 PDF（我的疑惑里每条都链着 PDF 那一页） */
 export function linksTo(a: { id: string; text: string }, b: { id: string }): boolean {
@@ -48,8 +48,8 @@ export function dupEnds(docs: { id: string; text: string }[]) {
           score: p.score,
           why:
             p.score >= 0.4
-              ? `两篇约${Math.round(p.score * 100)}%的字句相同${p.passage ? `，都有「${p.passage}」` : ''}`
-              : `短的那篇有${Math.round(p.containment * 100)}%在另一篇里${p.passage ? `，比如「${p.passage}」` : ''}`,
+              ? `两篇约 ${Math.round(p.score * 100)}% 的字句相同${p.passage ? `，都有「${p.passage}」` : ''}`
+              : `短的那篇有 ${Math.round(p.containment * 100)}% 在另一篇里${p.passage ? `，比如「${p.passage}」` : ''}`,
         }
   return { own, toPair }
 }

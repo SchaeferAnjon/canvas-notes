@@ -78,7 +78,7 @@ export function askWithImage(r: VisionRun): Promise<string> {
       if (m.event?.type === 'content_block_delta' && d?.type === 'text_delta' && d.text) r.onText?.(d.text)
       if (m.type !== 'result') return
       if (m.subtype === 'success' && !m.is_error) result = m.result ?? ''
-      else error = (m.subtype === 'success' ? m.result : m.subtype) || '不知道为什么'
+      else error = (m.subtype === 'success' ? m.result : m.subtype) || '未知原因'
     }
     child.stdout!.setEncoding('utf8')
     child.stdout!.on('data', (d: string) => {
@@ -96,10 +96,10 @@ export function askWithImage(r: VisionRun): Promise<string> {
       finish(() => {
         onLine(buf)
         if (r.signal.aborted) return reject(aborted())
-        if (timedOut) return reject(new Error('AI 认了三分钟还没认完，停下了。照片太大或网络慢，再试一次'))
+        if (timedOut) return reject(new Error('AI 识别超过三分钟，已停止。照片太大或网络慢，请再试一次'))
         const why = stderr.trim().split('\n').slice(-3).join(' ')
         if (error) return reject(new Error(`Claude Code 没认完：${error}${why ? `（${why}）` : ''}`))
-        if (result === null) return reject(new Error(code ? `Claude Code 退出了（${code}）${why ? `：${why}` : ''}` : 'Claude Code 没有回答。确认这台 Mac 上的 Claude Code 已经登录（终端里运行 claude）。'))
+        if (result === null) return reject(new Error(code ? `Claude Code 退出了（${code}）${why ? `：${why}` : ''}` : 'Claude Code 没有返回回答。请确认本机 Claude Code 已登录（在终端运行 claude）。'))
         resolve(result)
       }),
     )

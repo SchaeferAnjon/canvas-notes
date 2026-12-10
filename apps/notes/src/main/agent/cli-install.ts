@@ -87,7 +87,7 @@ export function installPlan(id: CliId, found?: string | null): InstallPlan {
   }
   const brew = tool('brew')
   if (brew) return { cmd: brew, args: ['install', 'gemini-cli'], text: 'brew install gemini-cli' }
-  return { none: t('Gemini CLI要先有Node.js：到 nodejs.org 装好Node.js，再点「安装」') }
+  return { none: t('Gemini CLI 需要 Node.js：在 nodejs.org 安装后点「安装」') }
 }
 
 /** 装没装上：一句人话（给界面）+ 输出的最后几十行（「看详情」） */
@@ -103,10 +103,10 @@ export class InstallFailed extends Error {
 /** 输出认成一句人话 */
 function humanWhy(lines: string[], code: number | null, text: string): string {
   const all = lines.join('\n')
-  if (/Could not resolve host|curl: \((6|7|28|35|56)\)|ENOTFOUND|ECONNREFUSED|ETIMEDOUT|network|getaddrinfo/i.test(all)) return t('连不上下载的地方，看看网络再试一次')
-  if (/EACCES|Permission denied|Operation not permitted/i.test(all)) return t('没有权限写进安装的文件夹')
-  if (/No space left/i.test(all)) return t('磁盘满了，装不下')
-  return t('{cmd} 没跑成（退出码 {code}）', { cmd: text, code: code ?? '—' })
+  if (/Could not resolve host|curl: \((6|7|28|35|56)\)|ENOTFOUND|ECONNREFUSED|ETIMEDOUT|network|getaddrinfo/i.test(all)) return t('无法连接下载服务器，检查网络后重试')
+  if (/EACCES|Permission denied|Operation not permitted/i.test(all)) return t('没有写入安装文件夹的权限')
+  if (/No space left/i.test(all)) return t('磁盘已满')
+  return t('{cmd} 运行失败（退出码 {code}）', { cmd: text, code: code ?? '—' })
 }
 
 /** 测试实例没给记录器时 Claude Code 演几行（上手卡的老测试用，CN_CC_FAKE=fail 演装不上） */
@@ -117,7 +117,7 @@ async function fakeClaude(onLine: (line: string) => void): Promise<void> {
     onLine(l)
     await sleep(120)
   }
-  if (fail) throw new InstallFailed(t('没装上：{line}', { line: 'curl: (6) Could not resolve host: claude.ai' }), lines)
+  if (fail) throw new InstallFailed(t('安装失败：{line}', { line: 'curl: (6) Could not resolve host: claude.ai' }), lines)
 }
 
 /** 同一家同一时间只装一个 */
@@ -140,7 +140,7 @@ async function run(id: CliId, mode: InstallMode, onLine: (line: string) => void)
     const rec = process.env.CN_CLI_INSTALL_RECORDER
     if (rec) use = { cmd: rec, args: [id, mode, plan.text], text: plan.text }
     else if (id === 'claude') return fakeClaude(onLine)
-    else throw new InstallFailed(t('测试里不装'), [])
+    else throw new InstallFailed(t('测试模式下不安装'), [])
   }
   onLine(`$ ${plan.text}`)
   await new Promise<void>((resolve, reject) => {
@@ -167,7 +167,7 @@ async function run(id: CliId, mode: InstallMode, onLine: (line: string) => void)
     child.on('error', (e) => {
       clearTimeout(timer)
       log.push(e.message)
-      reject(new InstallFailed(t('{cmd} 跑不起来：{error}', { cmd: plan.text, error: e.message }), log))
+      reject(new InstallFailed(t('无法运行 {cmd}：{error}', { cmd: plan.text, error: e.message }), log))
     })
     child.on('close', (code) => {
       clearTimeout(timer)

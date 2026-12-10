@@ -76,8 +76,8 @@ describe('AI 看得到公式（2026-11-24）', () => {
 describe('回答上面那一行', () => {
   it('提到的别的页笔记里弄懂过，就说用到了；没弄懂过的、这一页自己不算', () => {
     const sec = (page: number) => ({ id: String(page), file: 'a.pdf', page, title: '', good: '', figures: [], doubts: [], points: [], failed: [], rounds: 1, links: [] })
-    expect(readLine(5, '用你在 [第 4 页](#page=4) 弄懂的，再看 [第 7 页](#page=7) 和 [第 5 页](#page=5)', [sec(4), sec(5)])).toBe('读了第5页 · 用到第4页你弄懂的那条')
-    expect(readLine(5, '没提别的页', [sec(4)])).toBe('读了第5页')
+    expect(readLine(5, '用你在 [第 4 页](#page=4) 弄懂的，再看 [第 7 页](#page=7) 和 [第 5 页](#page=5)', [sec(4), sec(5)])).toBe('读了第 5 页 · 用到第 4 页弄懂的那条')
+    expect(readLine(5, '没提别的页', [sec(4)])).toBe('读了第 5 页')
   })
 })
 

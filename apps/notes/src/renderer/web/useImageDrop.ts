@@ -35,7 +35,7 @@ export function useBoardImageDrop(opts: {
     if (md.length) o.current.addCards(md, at ?? o.current.freeSpot())
     const web = cands.find((c) => c.web)?.web
     if (md.length && web && /^https?:/i.test(web.url)) webImgClipped(o.current.notePath, md.join('\n\n'), web.url)
-    if (errors.length) o.current.onNotice(`有${errors.length}张图没存成：${errors[0]}`)
+    if (errors.length) o.current.onNotice(`有 ${errors.length} 张图片未保存：${errors[0]}`)
   }
 
   return {

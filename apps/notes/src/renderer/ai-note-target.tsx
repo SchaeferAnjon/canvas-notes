@@ -66,7 +66,7 @@ export function TargetMenu(p: TargetMenuProps) {
   )
   return (
     // 和输入框一样宽、左右边对齐（设计复审，照 p-none），弹在输入框上面；找不到输入框照点的那颗按钮放
-    <FloatPop at={box ?? p.at} gap={6} className="ntm-pop" role="menu" aria-label={t('记进哪篇')} data-testid="ai-note-menu" {...(box ? { style: { width: box.right - box.left } } : {})}>
+    <FloatPop at={box ?? p.at} gap={6} className="ntm-pop" role="menu" aria-label={t('记录到笔记')} data-testid="ai-note-menu" {...(box ? { style: { width: box.right - box.left } } : {})}>
       <div
         className="ntm"
         ref={ref}
@@ -81,7 +81,7 @@ export function TargetMenu(p: TargetMenuProps) {
           }
         }}
       >
-        <div className="mh">{t('记进哪篇')}</div>
+        <div className="mh">{t('记录到笔记')}</div>
         {p.doc ? (
           <>
             {row({ id: 'self', check: cur === p.doc, name: titleOf(p.doc), sub: t('这篇本身'), onClick: () => p.onPick({ path: p.doc!, inline: true }) })}
@@ -92,12 +92,12 @@ export function TargetMenu(p: TargetMenuProps) {
           <>
             {p.current && row({ id: 'cur', check: true, name: titleOf(p.current.path), sub: t('选着的'), onClick: () => p.onPick(p.current!) })}
             {p.inbox && row({ id: 'inbox', icon: 'inbox', name: t('收件箱新建一篇'), sub: titleOf(p.inbox.path), onClick: () => p.onPick(p.inbox!) })}
-            {row({ id: 'find', icon: 'file', name: t('找一篇…'), onClick: openFind })}
+            {row({ id: 'find', icon: 'file', name: t('搜索笔记…'), onClick: openFind })}
           </>
         )}
         {find && (
           <div className="find">
-            <input ref={findRef} aria-label={t('找一篇')} placeholder={t('打名字找一篇')} value={q} onChange={(e) => (setQ(e.target.value), setHi(0))} />
+            <input ref={findRef} aria-label={t('搜索笔记')} placeholder={t('输入名称搜索笔记')} value={q} onChange={(e) => (setQ(e.target.value), setHi(0))} />
             <div className="fl" role="listbox" aria-label={t('找到的')}>
               {list.map((n, i) => (
                 <button key={n} role="option" aria-selected={i === hi} className={i === hi ? 'on' : ''} onMouseEnter={() => setHi(i)} onClick={() => p.onPick({ path: n })}>
@@ -105,7 +105,7 @@ export function TargetMenu(p: TargetMenuProps) {
                   <span className="r">{n.includes('/') ? n.slice(0, n.lastIndexOf('/')) : ''}</span>
                 </button>
               ))}
-              {!list.length && <div className="none">{q.trim() ? t('没有名字里带「{q}」的笔记', { q: q.trim() }) : t('库里还没有笔记')}</div>}
+              {!list.length && <div className="none">{q.trim() ? t('没有名字里带「{q}」的笔记', { q: q.trim() }) : t('库中尚无笔记')}</div>}
             </div>
           </div>
         )}

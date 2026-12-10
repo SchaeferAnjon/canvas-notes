@@ -22,9 +22,11 @@ export function repeatFromObsidian(raw: string): string | null {
   }
   let m: RegExpExecArray | null
   if (s === 'every day') return '每天' + tail
+  // ui-text-keep：写进任务行的重复 / 提醒写法（iPad 版 Mirror 同一份）
   if ((m = /^every (\d+) days?$/.exec(s))) return (m[1] === '1' ? '每天' : `每${Number(m[1])}天`) + tail
   if (s === 'every weekday') return '工作日' + tail
   if (s === 'every week') return '每周' + tail
+  // ui-text-keep：写进任务行的重复 / 提醒写法（iPad 版 Mirror 同一份）
   if ((m = /^every (\d+) weeks?$/.exec(s))) return (m[1] === '1' ? '每周' : `每${Number(m[1])}周`) + tail
   if ((m = /^every week on ([a-z, ]+)$/.exec(s))) {
     const names = m[1]!.split(/,\s*|\s+and\s+|\s+/).filter(Boolean)
@@ -33,6 +35,7 @@ export function repeatFromObsidian(raw: string): string | null {
     return '每周' + days.map((d) => WD[d]).join('、') + tail
   }
   if (s === 'every month') return '每月' + tail
+  // ui-text-keep：写进任务行的重复 / 提醒写法（iPad 版 Mirror 同一份）
   if ((m = /^every (\d+) months?$/.exec(s))) return (m[1] === '1' ? '每月' : `每${Number(m[1])}个月`) + tail
   if ((m = /^every month on the (\d{1,2})(?:st|nd|rd|th)$/.exec(s))) return `每月${Number(m[1])}日` + tail
   if (s === 'every year') return '每年' + tail

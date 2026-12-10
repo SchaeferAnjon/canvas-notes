@@ -35,8 +35,8 @@ export function onMessageMenu(e: React.MouseEvent<HTMLElement>, md: string, at: 
       picked ? { edit: 'copy' } : { label: t('拷贝'), run: () => copy(el.innerText.trim()) },
       { label: t('拷贝为 Markdown'), run: () => copy(md) },
       '-',
-      { label: t('存进收件箱'), run: () => saveToInbox(md) },
-      { label: t('存成快捷回复…'), run: () => askSaveReply({ text: md.trim(), place: at.user, x, y }) },
+      { label: t('保存到收件箱'), run: () => saveToInbox(md) },
+      { label: t('存储为快捷回复…'), run: () => askSaveReply({ text: md.trim(), place: at.user, x, y }) },
     ])
     return
   }
@@ -45,6 +45,6 @@ export function onMessageMenu(e: React.MouseEvent<HTMLElement>, md: string, at: 
     { label: t('拷贝为 Markdown'), run: () => copy(md) },
     '-',
     { label: t('插进文档'), enabled: !!doc, run: () => void insertAnswer({ md, ...at }) },
-    { label: t('存进收件箱'), run: () => saveToInbox(md) },
+    { label: t('保存到收件箱'), run: () => saveToInbox(md) },
   ])
 }

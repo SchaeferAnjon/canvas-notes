@@ -76,7 +76,7 @@ export interface AskIO {
   device: Device
   mode: 'full' | 'read'
   step(s: StepOut): void
-  changed(c: { commit: string | null; files: { path: string; kind: string }[]; failed?: string }): void
+  changed(c: { commit: string | null; files: { path: string; kind: string }[]; pushed?: boolean; failed?: string }): void
   /**
    * 等手机点头：先送一帧 status ask 的 step（yes 是「可以，删除」那颗的字），等手机 POST /v1/confirm；
    * 两分钟没回（CONFIRM_MS）、这一问停下了都当「不要」，返回 false。还在等的那几步 Mac 右栏也显示（deps.waiting）
@@ -199,7 +199,7 @@ export function startMobileServer(deps: ServerDeps, port = 0): Promise<MobileSer
 
   async function pair(req: IncomingMessage, res: ServerResponse) {
     const c = deps.code()
-    if (!c || c.expires < now()) throw new HttpError(403, 'Mac 上没在配对：在 Mac 的设置 › AI 里打开「让iPhone / iPad用这台Mac的AI」，再扫一次')
+    if (!c || c.expires < now()) throw new HttpError(403, 'Mac 上没在配对：在 Mac 的设置 › AI 里打开「允许 iPhone / iPad 使用本机的 AI」，再扫一次')
     const raw = await readBody(req)
     let o: { v?: unknown; device?: unknown; name?: unknown; kind?: unknown; pub?: unknown; proof?: unknown }
     try {
@@ -330,7 +330,7 @@ export function startMobileServer(deps: ServerDeps, port = 0): Promise<MobileSer
     const id = body.id
     if (typeof ask !== 'string' || typeof id !== 'string' || typeof body.ok !== 'boolean' || ask.length > 64 || id.length > 200) throw new HttpError(400, '请求不对')
     const p = pending.get(`${dev.id}|${ask}|${id}`)
-    if (!p) throw new HttpError(409, '这一步已经不等了（两分钟没回当作不要，或者这一问停下了）')
+    if (!p) throw new HttpError(409, '这一步已失效（两分钟未回复视为不要，或这一问已停止）')
     log(`${dev.kind}「${dev.name}」${body.ok ? '点了头' : '说了不要'}：${p.label}`)
     p.resolve(body.ok)
     reply(res, dev, nonce, { t: 'ok' })
@@ -346,7 +346,7 @@ export function startMobileServer(deps: ServerDeps, port = 0): Promise<MobileSer
     } catch (e) {
       throw new HttpError(409, String((e as Error).message ?? e))
     }
-    log(`${dev.kind}「${dev.name}」撤回了 ${body.commit.slice(0, 7)}`)
+    log(`${dev.kind}「${dev.name}」已撤销 ${body.commit.slice(0, 7)}`)
     reply(res, dev, nonce, { t: 'ok', commit: head })
   }
 
@@ -355,7 +355,7 @@ export function startMobileServer(deps: ServerDeps, port = 0): Promise<MobileSer
     if (body.why !== 'device' && body.why !== 'engine') throw new HttpError(400, '请求不对')
     if (!deps.wantFull) throw new HttpError(404, '没有这个')
     const r = deps.wantFull(dev, body.why)
-    log(`${dev.kind}「${dev.name}」请 Mac 打开全能模式（${body.why}）：${r === 'already' ? '本来就能用' : '在 Mac 上问了'}`)
+    log(`${dev.kind}「${dev.name}」请 Mac 打开全能模式（${body.why}）：${r === 'already' ? '本来就能用' : '已在 Mac 上询问'}`)
     reply(res, dev, nonce, { t: 'ok', ...(r === 'already' ? { already: true } : {}) })
   }
 

@@ -5,7 +5,7 @@
  */
 import { safeStorage } from 'electron'
 import { join } from 'node:path'
-import { isEngineId, isTargetLang, normalizeTranslate, TRANSLATE, type TranslateSettings, type TrEngineId } from '../../../shared/plugins/translate'
+import { errorTitle, isEngineId, isTargetLang, normalizeTranslate, TRANSLATE, type TranslateSettings, type TrEngineId } from '../../../shared/plugins/translate'
 import { E2E } from '../../test-mode'
 import type { MainPlugin } from '../host'
 import { askApi, isApi, PROVIDERS } from './api'
@@ -48,7 +48,7 @@ export const translatePlugin: MainPlugin<TranslateSettings> = {
       ? new KeyStore(null, null)
       : new KeyStore(join(host.dir, 'keys.json'), {
           encrypt: (s) => {
-            if (!safeStorage.isEncryptionAvailable()) throw new Error('这台 Mac 的钥匙串现在用不了，Key 没存')
+            if (!safeStorage.isEncryptionAvailable()) throw new Error('本机钥匙串暂时不可用，Key 未保存')
             return safeStorage.encryptString(s)
           },
           decrypt: (b) => safeStorage.decryptString(b),
@@ -104,7 +104,7 @@ export const translatePlugin: MainPlugin<TranslateSettings> = {
       { page: true },
     )
 
-    // 选中一段翻：整段一次给回去
+    // 选中一段翻（译文小卡，task-7g4l8：界面里和网页里同一个）：整段一次给回去；没翻成说一句人话（同网页翻译、右键翻译）
     host.handle(
       'selection',
       async (_ctx, arg) => {
@@ -113,7 +113,7 @@ export const translatePlugin: MainPlugin<TranslateSettings> = {
         const to = checkTarget(target)
         let out: string | null = null
         let err = '没翻成'
-        await tr.translate([{ id: 1, text: text.trim().slice(0, MAX_TEXT) }], to, (_id, t, e) => ((out = t), e && (err = e.raw)), new AbortController().signal)
+        await tr.translate([{ id: 1, text: text.trim().slice(0, MAX_TEXT) }], to, (_id, t, e) => ((out = t), e && (err = errorTitle(e))), new AbortController().signal)
         if (out === null) throw new Error(err)
         return out
       },

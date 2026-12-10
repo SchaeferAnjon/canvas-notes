@@ -41,6 +41,7 @@ export const LINK_PASS_HAIKU = 0.85
 /** Codex（OpenAI 的模型）把握给得更满：线提到 0.95，过不了的进「拿不准，你来定」 */
 export const LINK_PASS_CODEX = 0.95
 
+// ui-text-keep：写给 AI 的提示词，不在界面上
 export const JUDGE_SYSTEM = '你替一个人整理笔记库，判断两篇笔记之间值不值得加一条双链。只根据给你的原文判断，不编造。只输出 JSON。'
 
 export interface JudgeNote {

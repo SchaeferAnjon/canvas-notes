@@ -19,7 +19,7 @@ const NOTE = '---\ntags: [机器学习]\n---\n# 第2讲 预备知识\n\n## 张�
 const OWN = {
   version: 1,
   own: [
-    { id: 'own-tidy', name: '整理成通顺笔记', kind: 'ai', target: '1. 同一个出处只写一次', rules: [{ t: '同一个出处只写一次' }], where: ['doc'], write: 'inplace', desc: '照「学习笔记」3 轮前后的对比提炼，每次先给你看' },
+    { id: 'own-tidy', name: '整理成通顺笔记', kind: 'ai', target: '1. 同一个出处只写一次', rules: [{ t: '同一个出处只写一次' }], where: ['doc'], write: 'inplace', desc: '按「学习笔记」3 轮前后的对比提炼，每次先预览' },
     { id: 'own-short', name: '整理成要点', kind: 'ai', target: '1. 把正文整理成要点\n2. （测试：漏掉后面几节）', rules: [{ t: '把正文整理成要点' }, { t: '（测试：漏掉后面几节）' }], where: ['doc'], write: 'inplace', desc: '整理成要点' },
   ],
 }
@@ -75,7 +75,7 @@ async function mark(page: Page, boxes: { sel: string; n: number }[]) {
   }, boxes)
 }
 
-test('「在哪」图：先给你看少了整节时的三处（文件条、底条、AI 回答）', async () => {
+test('「在哪」图：先预览少了整节时的三处（文件条、底条、AI 回答）', async () => {
   const run = await launch({ '课程/第2讲 预备知识.md': NOTE, '.canvas-notes/命令.json': JSON.stringify(OWN) }, { CN_AI_FAKE: '1' }, skinned('sky'))
   const { page, app } = run
   try {
@@ -99,7 +99,7 @@ for (const dark of [false, true]) {
   const skin = dark ? 'petrol' : 'sky'
   const tag = dark ? 'dark' : 'light'
 
-  test(`先给你看：平常那一条 vs 少了整节标红（${tag}）`, async () => {
+  test(`先预览：平常那一条 vs 少了整节标红（${tag}）`, async () => {
     const run = await launch({ '课程/第2讲 预备知识.md': NOTE, '.canvas-notes/命令.json': JSON.stringify(OWN) }, { CN_AI_FAKE: '1' }, skinned(skin))
     const { page, app } = run
     try {
@@ -110,11 +110,11 @@ for (const dark of [false, true]) {
       const bar = page.getByTestId('proposal-bar')
       await expect(bar).toBeVisible({ timeout: 15_000 })
       const calm = await winShot(run)
-      await bar.getByRole('button', { name: '不要' }).click()
+      await bar.getByRole('button', { name: '丢掉' }).click()
       await slash(page, '整理成要', '整理成要点')
       await expect(bar).toHaveClass(/warn/, { timeout: 15_000 })
       const warn = await winShot(run)
-      await pair(`proposal-warn-${tag}`, ['邻页：先给你看平常那一条（整篇都在）', calm], ['这次：AI 漏了后面三节，标红、只给「照样收下」', warn])
+      await pair(`proposal-warn-${tag}`, ['邻页：先预览平常那一条（整篇都在）', calm], ['这次：AI 漏了后面三节，标红、只给「仍然收下」', warn])
     } finally {
       await run.close()
     }

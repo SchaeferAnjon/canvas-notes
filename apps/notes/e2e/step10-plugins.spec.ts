@@ -170,16 +170,17 @@ test('双语翻译：按钮开、段落下出现译文（跳过代码、导航�
     await expect.poll(() => guest(page, `!!document.getElementById('cn-clip-host').shadowRoot.querySelector('.menu [data-k="only"]')`)).toBe(true)
     const tb = await guestRect(page, `document.getElementById('cn-clip-host').shadowRoot.querySelector('.menu [data-k="only"]')`)
     await page.mouse.click(tb.x, tb.y)
+    // 译文小卡（task-7g4l8，和小条上的「翻译」同一张）：头一行「译文」，下面译文
     await expect
-      .poll(() => guest(page, `document.getElementById('cn-tr-card')?.shadowRoot?.querySelector('.body')?.textContent ?? ''`))
+      .poll(() => guest(page, `document.getElementById('cn-tr-card')?.shadowRoot?.querySelector('[data-tr]')?.textContent ?? ''`))
       .toBe(fake('The Ring Road circles the whole island and takes about a week to drive.'))
-    expect(await guest(page, `document.getElementById('cn-tr-card').shadowRoot.querySelector('.head span').textContent`)).toBe('译文 · 简体中文')
+    expect(await guest(page, `document.getElementById('cn-tr-card').shadowRoot.querySelector('.trc-lb').textContent`)).toBe('译文')
     // 卡片在选区下面
     const card = JSON.parse(String(await guest(page, `JSON.stringify(document.getElementById('cn-tr-card').getBoundingClientRect())`))) as { top: number }
     const sel = JSON.parse(String(await guest(page, `JSON.stringify(document.getElementById('second').getBoundingClientRect())`))) as { bottom: number }
     expect(card.top).toBeGreaterThanOrEqual(sel.bottom)
     await pressInPage(run, 'Escape')
-    await expect.poll(() => guest(page, `document.getElementById('cn-tr-card').style.display`)).toBe('none')
+    await expect.poll(() => guest(page, `!!document.getElementById('cn-tr-card')`)).toBe(false)
 
     // 插件面板里关掉双语翻译：按钮没了，选区工具条上也没有「翻译」
     await webMore(page, '插件')
@@ -224,7 +225,7 @@ test('书签管家：地址栏的星星收藏当前页并开小卡（改标题�
     await item.click()
     const dlg = page.getByRole('dialog', { name: '书签管家' })
     await expect(dlg).toHaveCount(1)
-    await expect(dlg).toContainText('已收藏')
+    await expect(dlg).toContainText('已添加书签')
     await expect(dlg.getByRole('textbox', { name: '书签标题' })).toHaveValue('Second page')
     await dlg.getByRole('textbox', { name: '书签标题' }).fill('雷克雅未克第二页')
     await dlg.getByRole('combobox', { name: '书签标签' }).fill('冰岛')
@@ -251,10 +252,10 @@ test('书签管家：地址栏的星星收藏当前页并开小卡（改标题�
     await go(page, `${base}/article`)
     await btn.click()
     // 收藏好、小卡开着时点「⋯」是收起小卡
-    await expect(dlg).toContainText('已收藏')
+    await expect(dlg).toContainText('已添加书签')
     await web(page).getByRole('button', { name: '更多', exact: true }).click()
     await expect(dlg).toHaveCount(0)
-    await expect(web(page).getByRole('menu', { name: '更多', exact: true }).getByRole('menuitemcheckbox').filter({ hasText: /书签|收藏/ }).filter({ hasNotText: '显示书签栏' })).toHaveAttribute('aria-checked', 'true')
+    await expect(web(page).getByRole('menu', { name: '更多', exact: true }).getByRole('menuitemcheckbox').filter({ hasText: /书签/ }).filter({ hasNotText: '显示书签栏' })).toHaveAttribute('aria-checked', 'true')
     await web(page).getByRole('button', { name: '更多', exact: true }).click()
     // 小卡底下「整理全部书签」：整个书签管家
     await btn.click()
@@ -298,7 +299,7 @@ test('书签管家：地址栏的星星收藏当前页并开小卡（改标题�
     await edit.getByRole('button', { name: '保存' }).click()
     await expect(list.getByRole('listitem', { name: '极光指南' })).toContainText('十月到三月')
     // 删
-    await list.getByRole('button', { name: '删掉书签 Iceland travel notes' }).click()
+    await list.getByRole('button', { name: '删除书签 Iceland travel notes' }).click()
     await expect(list.getByRole('listitem')).toHaveCount(2)
     await expect(web(page).getByRole('toolbar', { name: '书签栏' })).not.toContainText('Iceland travel notes')
 
@@ -313,15 +314,15 @@ test('书签管家：地址栏的星星收藏当前页并开小卡（改标题�
     // 存进库：选两个，一次提交，收件箱里两篇，frontmatter 带 source 和 tags
     await list.getByRole('checkbox', { name: '选中 雷克雅未克第二页' }).check()
     await list.getByRole('checkbox', { name: '选中 极光指南' }).check()
-    await dlg.getByRole('button', { name: '存进库' }).click()
-    await expect(page.locator('.toast-cn')).toContainText('存进收件箱2篇，一次提交')
+    await dlg.getByRole('button', { name: '保存到库' }).click()
+    await expect(page.locator('.toast-cn')).toContainText('已保存到收件箱 2 篇，一次提交')
     const files = readdirSync(join(vault, '收件箱')).sort()
     expect(files).toEqual(['极光指南.md', '雷克雅未克第二页.md'])
     const md = readFileSync(join(vault, '收件箱', '雷克雅未克第二页.md'), 'utf8')
     expect(md).toMatch(new RegExp(`^---\\ncreated: \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d\\nsource: ${base.replace(/\./g, '\\.')}/b\\ntags: \\["冰岛", "城市"\\]\\n---\\n# 雷克雅未克第二页\\n\\n—— \\[雷克雅未克第二页\\]\\(${base.replace(/\./g, '\\.')}/b\\)\\n\\n首都的一页，回头细看\\n$`))
     expect(gitStatus(vault)).toBe('')
     const log = execFileSync('git', ['-C', vault, 'log', '-1', '--name-only', '--format=%s'], { encoding: 'utf8' })
-    expect(log).toContain('书签存进库：2 个')
+    expect(log).toContain('书签保存到库：2 个')
     expect(log).toContain('收件箱/雷克雅未克第二页.md')
     expect(log).toContain('收件箱/极光指南.md')
     // 左栏收件箱页里看得到这两篇，图标栏上的数字是 2
@@ -339,7 +340,7 @@ test('书签管家：地址栏的星星收藏当前页并开小卡（改标题�
     await page.keyboard.press('Enter')
     await expect(dlg).toBeVisible()
     await list.getByRole('listitem', { name: '极光指南' }).click({ button: 'right' })
-    await page.getByRole('menu', { name: '书签菜单' }).getByRole('menuitem', { name: '删掉' }).click()
+    await page.getByRole('menu', { name: '书签菜单' }).getByRole('menuitem', { name: '删除' }).click()
     await expect(list.getByRole('listitem')).toHaveText([/雷克雅未克第二页/])
   } finally {
     await run.close()

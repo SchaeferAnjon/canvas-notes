@@ -121,7 +121,7 @@ test('A3 文末打「#」还是字，加空格才变一级标题；##、### 一�
   }
 })
 
-test('A3 中文输入法：「#」从输入法上屏还是字，空格以后拼音上屏的字是标题；撤回一步步回去不剩标题样子', async () => {
+test('A3 中文输入法：「#」从输入法上屏还是字，空格以后拼音上屏的字是标题；撤销一步步回去不剩标题样子', async () => {
   const run = await launch({ [NOTE]: TEXT })
   const { page, vault } = run
   try {
@@ -161,11 +161,11 @@ test('A3 中文输入法：「#」从输入法上屏还是字，空格以后拼�
       )
       // 文里的两个标题之外，只要还有「# 」开头的一行，就该画成标题；只剩「#」的不画
       const shouldBe = t.split('\n').filter((l) => /^#{1,6}[ \t]/.test(l)).length
-      expect(lines.length, `撤回第 ${i + 1} 下：${JSON.stringify(t)}`).toBe(shouldBe)
-      expect(await overlaps(page), `撤回第 ${i + 1} 下`).toEqual([])
+      expect(lines.length, `撤销第 ${i + 1} 下：${JSON.stringify(t)}`).toBe(shouldBe)
+      expect(await overlaps(page), `撤销第 ${i + 1} 下`).toEqual([])
       if (t === TEXT) break
     }
-    expect(await editorText(page), `撤回走过：${JSON.stringify(seen)}`).toBe(TEXT)
+    expect(await editorText(page), `撤销走过：${JSON.stringify(seen)}`).toBe(TEXT)
     await waitSaved(page)
     expect(readFileSync(join(vault, NOTE), 'utf8')).toBe(TEXT)
   } finally {

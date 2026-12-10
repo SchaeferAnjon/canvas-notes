@@ -105,7 +105,8 @@ test('拖面板透明度：窗口跟着变、存下、重开记得', async () =>
     await expect(o.row.locator('.gl-val')).toHaveText(`${GLASS_MIN}%`)
   } finally {
     if (again) await again.close()
-    rmSync(join(run.userData, '..'), { recursive: true, force: true })
+    // 关掉后 Chromium 的子进程偶尔还在往设置目录里写最后几个文件（机器忙时）：删的时候撞上 ENOTEMPTY 就隔一下再删
+    rmSync(join(run.userData, '..'), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
   }
 })
 
@@ -119,14 +120,14 @@ test('A 照 VS Code、不用图：面板是实的，滑杆灰着', async () => {
     const { set, slider, row } = await openLook(page)
     await expect(slider).toBeDisabled()
     await expect(row).toHaveClass(/off/)
-    await expect(set.locator('.gl-note')).toHaveText('B浮岛书桌配了窗口背景时面板才透，现在是实的')
+    await expect(set.locator('.gl-note')).toHaveText('B 浮岛书桌设置窗口背景后面板才透明，当前为不透明')
     // 换上极光：马上能拉、面板透（还是存着的那一档）
     await set.getByRole('radio', { name: '极光照片' }).click()
     await expect(slider).toBeEnabled()
     await expect(page.locator('html')).toHaveAttribute('data-glass', '')
     expect(await alphas(page)).toEqual({ side: 72, center: 72 })
     // 换成 A：窗口上没有半透明；A 里设置开成中间的一个标签，再打开外观页，滑杆又灰了
-    await set.getByRole('radio', { name: /照VS Code/ }).click()
+    await set.getByRole('radio', { name: /VS Code 风格/ }).click()
     await expect(page.locator('html')).not.toHaveAttribute('data-glass')
     if (!(await page.getByRole('slider', { name: '面板透明度' }).count())) {
       await page.keyboard.press('Escape')

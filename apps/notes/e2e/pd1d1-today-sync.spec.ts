@@ -70,7 +70,7 @@ test('画布今日也开着同一个库：那边勾掉，这边三处几秒内�
     console.log(`画布笔记勾掉到画布今日跟着变：${Date.now() - t0}ms`)
 
     // 画布笔记左边加一条今天的：画布今日的「今天」里几秒内出现
-    await cell(page).getByRole('textbox', { name: '加一条' }).click()
+    await cell(page).getByRole('textbox', { name: '新建' }).click()
     await page.keyboard.type('今天下午五点交实验报告')
     await page.keyboard.press('Enter')
     await expect(ctRow(cp, '交实验报告')).toBeVisible({ timeout: 4000 })

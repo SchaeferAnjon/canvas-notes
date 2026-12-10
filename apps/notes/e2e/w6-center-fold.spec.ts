@@ -54,7 +54,7 @@ async function clipFromPage(page: Page, text: string) {
   await page.mouse.click(wv.x + at.x, wv.y + at.y)
 }
 
-test('网页占满：网页上剪一段照样记进中间那篇，底栏说记进哪篇；展开后编辑器里看得到；重开软件还收着；左栏点那篇、快捷键也能展开', async () => {
+test('网页占满：网页上剪一段照样记进中间那篇，底栏说记录到笔记；展开后编辑器里看得到；重开软件还收着；左栏点那篇、快捷键也能展开', async () => {
   test.setTimeout(150_000)
   const TEXT = `---\nread-along: ${book.base}/\n---\n${BODY}`
   let run: Running = await launch({ [NOTE]: TEXT })
@@ -81,9 +81,9 @@ test('网页占满：网页上剪一段照样记进中间那篇，底栏说记�
 
     // 网页上选一段剪下来：剪进配好对的《杀死一只知更鸟》（中间看不见也照写，接在末尾、不问），底栏说一句，带「查看」（还原、那段亮一下）
     await clipFromPage(page, '这本书想让深度学习平易近人')
-    await expect(toast(page)).toContainText('剪进《杀死一只知更鸟》末尾')
+    await expect(toast(page)).toContainText('剪藏到《杀死一只知更鸟》末尾')
     await expect(toast(page).getByRole('button', { name: '查看' })).toBeVisible()
-    await expect(toast(page).getByRole('button', { name: '撤回' })).toBeVisible()
+    await expect(toast(page).getByRole('button', { name: '撤销' })).toBeVisible()
     await expect(page.getByTestId('clip-ask')).toHaveCount(0)
     await expect(page.getByTestId('clip-pick')).toHaveCount(0)
     await expect.poll(() => readFileSync(join(vault, NOTE), 'utf8'), { timeout: 10_000 }).toContain('这本书想让深度学习平易近人')

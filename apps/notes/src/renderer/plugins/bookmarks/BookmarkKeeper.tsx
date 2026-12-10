@@ -97,7 +97,7 @@ function Fields(props: { d: Draft; onChange(d: Draft): void; folders: string[]; 
       </label>
       <label>
         <span>备注</span>
-        <input aria-label="书签备注" placeholder="一句话：为什么存它" value={d.note} onChange={(e) => props.onChange({ ...d, note: e.target.value })} onKeyDown={enter} />
+        <input aria-label="书签备注" placeholder="一句话：为什么保存" value={d.note} onChange={(e) => props.onChange({ ...d, note: e.target.value })} onKeyDown={enter} />
       </label>
       <label>
         <span>文件夹</span>
@@ -177,7 +177,7 @@ export function BookmarkKeeper(props: { page: WebPage | null; mode?: 'this-page'
     page &&
     run(async () => {
       await save({ ...(mine ? { id: mine.id } : {}), url: page.url, ...draft, title: draft.title.trim() || page.title || page.url })
-      if (mine) notice('书签改好了')
+      if (mine) notice('已修改书签')
     })
 
   const open = (b: BookmarkRow, newTab: boolean) => {
@@ -189,7 +189,7 @@ export function BookmarkKeeper(props: { page: WebPage | null; mode?: 'this-page'
     await run(async () => {
       const r = await window.cnPlugins.call<{ paths: string[]; commit: string | null }>(ID, 'toVault', ids)
       setPicked(new Set())
-      notice(`存进收件箱${r.paths.length}篇${r.commit ? `，一次提交${r.commit.slice(0, 7)}` : ''}`)
+      notice(`已保存到收件箱 ${r.paths.length} 篇${r.commit ? `，一次提交${r.commit.slice(0, 7)}` : ''}`)
     })
   }
 
@@ -208,7 +208,7 @@ export function BookmarkKeeper(props: { page: WebPage | null; mode?: 'this-page'
           <div className="bk-this-h">
             <Codicon name="bookmark" size={13} className={mine ? 'bk-filled' : ''} />
             <span className="truncate" title={decodeUrl(page.url)}>
-              {mine ? `已收藏 · ${ago(mine.addedMs)}` : '收藏这一页'} · {hostOf(page.url)}
+              {mine ? `已添加书签 · ${ago(mine.addedMs)}` : '将此页添加为书签'} · {hostOf(page.url)}
             </span>
           </div>
           <Fields d={draft} onChange={setDraft} folders={folders} tags={tags} autoFocus onEnter={() => void saveThis()?.then(props.onClose)} />
@@ -217,7 +217,7 @@ export function BookmarkKeeper(props: { page: WebPage | null; mode?: 'this-page'
               <>
                 <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => void run(() => remove(mine.id)).then(props.onClose)}>
                   <Codicon name="trash" size={12} />
-                  删掉书签
+                  删除书签
                 </button>
                 <span className="sp" />
                 <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => void (dirty ? saveThis() : Promise.resolve())?.then(props.onClose)}>
@@ -230,7 +230,7 @@ export function BookmarkKeeper(props: { page: WebPage | null; mode?: 'this-page'
                 <span className="sp" />
                 <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => void saveThis()}>
                   <Codicon name="bookmark" size={12} />
-                  收藏这页
+                  添加书签
                 </button>
               </>
             )}
@@ -246,9 +246,9 @@ export function BookmarkKeeper(props: { page: WebPage | null; mode?: 'this-page'
     <div ref={root} className="wpop bk" role="dialog" aria-label="书签管家">
       <div className="wlib-head">
         <b>书签管家</b>
-        <span className="bk-count num">{`${rows.length}个`}</span>
+        <span className="bk-count num">{`${rows.length} 个`}</span>
         <span className="sp" />
-        <button className="iconbtn" aria-label="关上书签管家" onClick={props.onClose}>
+        <button className="iconbtn" aria-label="关闭书签管家" onClick={props.onClose}>
           <Codicon name="close" size={13} />
         </button>
       </div>
@@ -258,7 +258,7 @@ export function BookmarkKeeper(props: { page: WebPage | null; mode?: 'this-page'
           <div className="bk-this-h">
             <Codicon name="bookmark" size={13} className={mine ? 'bk-filled' : ''} />
             <span className="truncate" title={decodeUrl(page.url)}>
-              {mine ? `已收藏 · ${ago(mine.addedMs)}` : '收藏这一页'} · {hostOf(page.url)}
+              {mine ? `已添加书签 · ${ago(mine.addedMs)}` : '将此页添加为书签'} · {hostOf(page.url)}
             </span>
           </div>
           <Fields d={draft} onChange={setDraft} folders={folders} tags={tags} onEnter={() => void saveThis()} />
@@ -267,7 +267,7 @@ export function BookmarkKeeper(props: { page: WebPage | null; mode?: 'this-page'
               <>
                 <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => void run(() => remove(mine.id))}>
                   <Codicon name="trash" size={12} />
-                  删掉书签
+                  删除书签
                 </button>
                 <span className="sp" />
                 <button className="btn btn-sm btn-primary" disabled={busy || !dirty} onClick={() => void saveThis()}>
@@ -280,14 +280,14 @@ export function BookmarkKeeper(props: { page: WebPage | null; mode?: 'this-page'
                 <span className="sp" />
                 <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => void saveThis()}>
                   <Codicon name="bookmark" size={12} />
-                  收藏这页
+                  添加书签
                 </button>
               </>
             )}
           </div>
         </section>
       ) : (
-        <p className="hint">右栏开着网页时，这里能一键收藏它。</p>
+        <p className="hint">右栏打开网页时，可在此一键添加书签。</p>
       )}
 
       <div className="bk-find">
@@ -362,7 +362,7 @@ export function BookmarkKeeper(props: { page: WebPage | null; mode?: 'this-page'
               <button className="iconbtn" aria-label={`改书签 ${b.title}`} title="改" onClick={() => setEditing({ id: b.id, d: draftOf(b) })}>
                 <Codicon name="edit" size={13} />
               </button>
-              <button className="iconbtn" aria-label={`删掉书签 ${b.title}`} title="删掉" onClick={() => void run(() => remove(b.id))}>
+              <button className="iconbtn" aria-label={`删除书签 ${b.title}`} title="删除" onClick={() => void run(() => remove(b.id))}>
                 <Codicon name="trash" size={13} />
               </button>
             </div>
@@ -372,14 +372,14 @@ export function BookmarkKeeper(props: { page: WebPage | null; mode?: 'this-page'
 
       {picked.size > 0 && (
         <div className="bk-foot">
-          <span>{`选了${picked.size}个`}</span>
+          <span>{`已选 ${picked.size} 个`}</span>
           <button className="btn btn-sm btn-ghost" onClick={() => setPicked(new Set())}>
-            不选了
+            取消选择
           </button>
           <span className="sp" />
           <button className="btn btn-sm" disabled={busy} onClick={() => void toVault([...picked])}>
             <Codicon name="inbox" size={12} />
-            存进库
+            保存到库
           </button>
         </div>
       )}
@@ -397,10 +397,10 @@ export function BookmarkKeeper(props: { page: WebPage | null; mode?: 'this-page'
           return (
             <div ref={menuEl} className="menu bk-menu" role="menu" aria-label="书签菜单" style={{ left: menu.x, top: menu.y }}>
               {item('打开', 'link-external', () => open(b, false))}
-              {item('在新标签打开', 'link-external', () => open(b, true))}
+              {item('在新标签页中打开', 'link-external', () => open(b, true))}
               {item('改', 'edit', () => setEditing({ id: b.id, d: draftOf(b) }))}
-              {item('存进库', 'inbox', () => void toVault([b.id]))}
-              {item('删掉', 'trash', () => void run(() => remove(b.id)))}
+              {item('保存到库', 'inbox', () => void toVault([b.id]))}
+              {item('删除', 'trash', () => void run(() => remove(b.id)))}
             </div>
           )
         })()}

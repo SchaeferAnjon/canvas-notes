@@ -108,7 +108,7 @@ test('真开 zh.d2l.ai：前言配成一对，2.1 读到「索引和切片」，
         return !!t && t.top > 0 && t.bottom < t.vh && t.flash
       }, { timeout: 30_000 })
       .toBe(true)
-    await expect(toast(page)).toContainText('网页跟着开了：回到上次读到的「2.1.4. 索引和切片」那段')
+    await expect(toast(page)).toContainText('已开启网页跟着：回到上次读到的「2.1.4. 索引和切片」那段')
     await shot(run, 'd2l-3-back')
   } finally {
     await run.close({ keep: true })

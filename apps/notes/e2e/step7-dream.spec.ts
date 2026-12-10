@@ -17,14 +17,14 @@ test('找重复：window.cn.findDuplicates 给出讲同一件事的一对和相�
     expect(pairs).toHaveLength(1)
     expect(pairs[0]).toMatchObject({ a: '剪藏/巴黎/巴黎深度漫游指南.md', b: '收件箱/巴黎自由行全景指南.md' })
     expect(pairs[0]!.score).toBeGreaterThan(0.4)
-    expect(pairs[0]!.why).toMatch(/^两篇约\d+%的字句相同，都有「.+」$/)
+    expect(pairs[0]!.why).toMatch(/^两篇约 \d+% 的字句相同，都有「.+」$/)
     expect(gitStatus(vault)).toBe('')
   } finally {
     await run.close()
   }
 })
 
-test('梦游一整次：现在梦游 → 报告分组 → 收下一条（main 上文件变了、一次提交）→ 丢掉一条 → 全部收下；作品一个字节不变', async () => {
+test('梦游一整次：立即梦游 → 报告分组 → 收下一条（main 上文件变了、一次提交）→ 丢掉一条 → 全部收下；作品一个字节不变', async () => {
   const run = await launch(DREAM_VAULT, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   const now = new Date()
@@ -32,10 +32,10 @@ test('梦游一整次：现在梦游 → 报告分组 → 收下一条（main �
   try {
     const works = worksHash(vault)
     const card = page.getByTestId('dream-card')
-    await expect(card).toContainText('第一晚还没到')
-    await card.getByRole('button', { name: '现在梦游' }).click()
-    await expect(card.locator('h3')).toHaveText('整理了6处，等你过目', { timeout: 30_000 })
-    await expect(card.locator('.l')).toHaveText(['3处归类和改名', '1处补了双链', '1对可能重复', '1篇本周小结'])
+    await expect(card).toContainText('首晚尚未开始')
+    await card.getByRole('button', { name: '立即梦游' }).click()
+    await expect(card.locator('h3')).toHaveText('已整理 6 处，待查看', { timeout: 30_000 })
+    await expect(card.locator('.l')).toHaveText(['3 处归类和重命名', '1 处补全双链', '1 对可能重复', '1 篇本周小结'])
     await expect(card.locator('.dk')).toContainText('梦游 · ')
     await expect(page.getByTestId('dream-dot')).toBeVisible()
     // 梦游只在分支上改：main 的工作目录没变，多了分支
@@ -44,13 +44,13 @@ test('梦游一整次：现在梦游 → 报告分组 → 收下一条（main �
     expect(existsSync(join(vault, '周记'))).toBe(false)
     await page.screenshot({ path: test.info().outputPath('home-dream-card.png') })
 
-    await card.getByRole('button', { name: '看报告' }).click()
+    await card.getByRole('button', { name: '查看报告' }).click()
     const panel = page.getByRole('complementary', { name: '梦游报告' })
-    await expect(panel.getByTestId('dream-summary')).toContainText(`在${branch}分支上整理了6处，收下才合进main。动了正文的只有：补了1处双链（原句里的字变成链接，没有合适的字才在末尾加一行）。`)
+    await expect(panel.getByTestId('dream-summary')).toContainText(`在${branch}分支上整理了 6 处，收下才合进main。动了正文的只有：补了1处双链（原句里的字变成链接，没有合适的字才在末尾加一行）。`)
     // 不再一律说「你写的正文一个字没动」（补双链在正文末尾加了一行）
     await expect(panel.getByTestId('dream-summary')).not.toContainText('一个字没动')
-    await expect(panel.locator('.dg')).toHaveText(['归类和改名3条在树里看', '补上的双链1条Sonnet · Medium判的', '可能重复1条本地比对，没用AI', '本周小结1条'])
-    await expect(panel.getByTestId('dream-left')).toHaveText(`还剩6条 · 改动在${branch}分支`)
+    await expect(panel.locator('.dg')).toHaveText(['归类和重命名3 条在树里看', '补上的双链1 条Sonnet · Medium判的', '可能重复1 条本地比对，没用 AI', '本周小结1 条'])
+    await expect(panel.getByTestId('dream-left')).toHaveText(`还剩 6 条 · 改动在 ${branch} 分支`)
     await page.screenshot({ path: test.info().outputPath('dream-panel.png') })
 
     // 1. 收下「补上的双链」：看为什么、改了什么，收下后 main 上多一次提交，文件末尾多一行
@@ -75,25 +75,25 @@ test('梦游一整次：现在梦游 → 报告分组 → 收下一条（main �
     const ice = panel.getByTestId('dream-item').filter({ hasText: '原名「冰洞」' })
     await ice.click()
     await expect(dt.getByTestId('dream-move')).toContainText('收件箱/冰洞→剪藏/旅行/冰洞')
-    await detail.getByRole('button', { name: '不要', exact: true }).click()
+    await detail.getByRole('button', { name: '丢掉', exact: true }).click()
     await expect(ice).toContainText('已丢掉')
     expect(commits(vault)).toBe(before + 1)
     expect(existsSync(join(vault, '收件箱/冰洞.md'))).toBe(true)
-    await expect(panel.getByTestId('dream-left')).toHaveText(`还剩4条 · 改动在${branch}分支`)
+    await expect(panel.getByTestId('dream-left')).toHaveText(`还剩 4 条 · 改动在 ${branch} 分支`)
 
     // 可能重复：只提醒，能打开两篇
     await panel.getByTestId('dream-item').filter({ hasText: '相似度' }).click()
-    await expect(dt.getByTestId('dream-why')).toContainText('不删也不改任何一篇')
-    await expect(detail.getByRole('button', { name: '不要', exact: true })).toHaveCount(0)
+    await expect(dt.getByTestId('dream-why')).toContainText('不删除也不修改任何一篇')
+    await expect(detail.getByRole('button', { name: '丢掉', exact: true })).toHaveCount(0)
     await dt.getByRole('button', { name: '打开「巴黎深度漫游指南」' }).click()
     await expect(tabOn(page)).toHaveText('巴黎深度漫游指南')
 
     // 3. 全部收下：剩下的挪动、小结合成一次提交；删掉分支和临时检出
     await panel.getByRole('button', { name: '全部收下' }).click()
-    await expect(page.locator('.toast-cn')).toContainText(`剩下的都收下了，${branch}已合进main`)
-    await expect(panel.getByTestId('dream-left')).toHaveText('都看完了，收下的已合进main')
+    await expect(page.locator('.toast-cn')).toContainText(`已收下其余各条，${branch} 已合并到 main`)
+    await expect(panel.getByTestId('dream-left')).toHaveText('已全部处理，收下的已合并到 main')
     await expect(panel.getByTestId('dream-item').filter({ hasText: '已收下' })).toHaveCount(4)
-    await expect(panel.getByTestId('dream-item').filter({ hasText: '相似度' })).toContainText('看过了')
+    await expect(panel.getByTestId('dream-item').filter({ hasText: '相似度' })).toContainText('已查看')
     expect(commits(vault)).toBe(before + 2)
     expect(lastSubject(vault)).toBe('收下梦游的整理：3 处')
     expect(readFileSync(join(vault, '剪藏/旅行/极光.md'), 'utf8')).toContain('相关：[[极光预报]]')

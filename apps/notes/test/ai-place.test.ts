@@ -33,17 +33,18 @@ describe('每一页是哪个地方', () => {
   })
 })
 
-describe('看得到、能动手', () => {
-  it('文件夹页写「文件夹：周记 · 1篇」，首页写「首页」，文档、白板、收件箱各写各的；没有一页写「没打开笔记」', () => {
-    expect(seenOf({ id: 'a', type: 'folder', folder: '周记' }, opts)).toEqual({ see: '文件夹：周记 · 1篇', hands: '整理、归类、写小结' })
-    expect(seenOf({ id: 'a', type: 'home' }, opts)).toEqual({ see: '首页', hands: '整理收件箱、开白板' })
-    expect(seenOf({ id: 'a', type: 'inbox' }, opts)).toEqual({ see: '收件箱3条', hands: '整理收件箱、开白板' })
-    expect(seenOf({ id: 'a', type: 'note', path: '随手记.md' }, opts)).toEqual({ see: '文档：随手记', hands: '改写、插入、挪块' })
-    expect(seenOf({ id: 'a', type: 'note', path: '冰岛自驾.md' }, { ...opts, board: true })).toEqual({ see: '白板：冰岛自驾', hands: '挪卡片、排成列、合并' })
-    expect(seenOf({ id: 'a', type: 'recent' }, opts)).toEqual({ see: '最近', hands: null })
-    expect(seenOf(null, opts).see).toBe('空白页')
+describe('上下文、能动手', () => {
+  it('「看得到」最左那一句：类型图标 + 名字（+ 不截的尾巴），全称写「文件夹 · 周记 · 1 篇」「首页」；没有一页写「没打开笔记」（看得到区方案 2）', () => {
+    expect(seenOf({ id: 'a', type: 'folder', folder: '周记' }, opts)).toEqual({ main: { icon: 'folder', label: '周记', tail: ' · 1 篇', full: '文件夹 · 周记 · 1 篇' }, hands: '整理、归类、写小结' })
+    expect(seenOf({ id: 'a', type: 'home' }, opts)).toEqual({ main: { icon: 'home', label: '首页', full: '首页' }, hands: '整理收件箱、开白板' })
+    expect(seenOf({ id: 'a', type: 'inbox' }, opts)).toEqual({ main: { icon: 'inbox', label: '收件箱', tail: ' · 3', full: '收件箱 · 3' }, hands: '整理收件箱、开白板' })
+    expect(seenOf({ id: 'a', type: 'note', path: '随手记.md' }, opts)).toEqual({ main: { icon: 'file-text', label: '随手记', full: '文档 · 随手记' }, hands: '改写、插入、移动块' })
+    // 白板用它自己的颜色方块
+    expect(seenOf({ id: 'a', type: 'note', path: '冰岛自驾.md' }, { ...opts, board: true, boardColor: '#4A7FA7' })).toEqual({ main: { icon: 'layout', swatch: '#4A7FA7', label: '冰岛自驾', full: '白板 · 冰岛自驾' }, hands: '移动卡片、排列成列、合并' })
+    expect(seenOf({ id: 'a', type: 'recent' }, opts)).toEqual({ main: { icon: 'clockface', label: '最近', full: '最近' }, hands: null })
+    expect(seenOf(null, opts).main.full).toBe('空白页')
     const tabs = [{ id: 'a', type: 'archive' }, { id: 'c', type: 'oldimages', item: 'x' }] as const
-    for (const t of tabs) expect(seenOf(t, opts).see).not.toContain('没打开笔记')
+    for (const t of tabs) expect(seenOf(t, opts).main.full).not.toContain('没打开笔记')
   })
 
   it('文件夹里几篇和文件夹首页头上同一个数：md、PDF、HTML 都算，子文件夹里的也算，文件夹本身不算', () => {
@@ -75,11 +76,11 @@ describe('书摘（D 组小样「书摘：趣说明朝276年」）', () => {
     // 整个名字就是括号：不去成空的
     expect(bookName('（无题）')).toBe('（无题）')
   })
-  it('开着的是书摘：「看得到」写「书摘：书名」，对话胶囊也是短书名；能动手同文档', () => {
-    expect(seenOf(tab, { ...opts, digest: true })).toEqual({ see: '书摘：趣说明朝276年', hands: '改写、插入、挪块' })
+  it('开着的是书摘：「上下文」写「书摘：书名」，对话胶囊也是短书名；能动手同文档', () => {
+    expect(seenOf(tab, { ...opts, digest: true })).toEqual({ main: { icon: 'quote', label: '趣说明朝276年', full: '书摘 · 趣说明朝276年' }, hands: '改写、插入、移动块' })
     expect(placeOf(tab, true)).toEqual({ key: 'file:阅读/趣说明朝276年（微信读书出品）.md', label: '趣说明朝276年' })
     // 不是书摘的文档照旧写全名
-    expect(seenOf(tab, opts).see).toBe('文档：趣说明朝276年（微信读书出品）')
+    expect(seenOf(tab, opts).main.full).toBe('文档 · 趣说明朝276年（微信读书出品）')
     expect(placeOf(tab).label).toBe('趣说明朝276年（微信读书出品）')
   })
 })

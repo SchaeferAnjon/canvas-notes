@@ -21,7 +21,7 @@ export const WIDGETS: { id: WidgetId; name: string; size: WidgetSize; fixed?: bo
   { id: 'dream', name: '梦游报告', size: 2 },
   { id: 'wall', name: '积累墙', size: 4, fixed: true },
   { id: 'recent', name: '最近写的', size: 2 },
-  { id: 'flip', name: '随手翻一张', size: 2 },
+  { id: 'flip', name: '随机回顾', size: 2 },
 ]
 const IDS = WIDGETS.map((w) => w.id)
 const isWidget = (v: unknown): v is WidgetId => IDS.includes(v as WidgetId)

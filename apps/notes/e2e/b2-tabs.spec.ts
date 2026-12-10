@@ -53,7 +53,7 @@ test('标签多了：照原来的宽排、名字是全的，放不下才滚，�
   try {
     // 只有首页一个标签：「1 个标签 ⌄」也在（2026-11-27「标签开多了」方案一：一直在）
     await expect(tabOn(page)).toBeVisible()
-    await expect(page.getByTestId('tab-more')).toHaveText('1 个标签')
+    await expect(page.getByTestId('tab-more')).toHaveText('1 个标签页')
     for (const n of NAMES) await open(page, n)
     // 首页 + 13 篇 = 14 个：谁都不缩，名字都是全的（「趣说明朝276年（微信读书出品）」也整个露着），没有缩过的标记
     await expect.poll(async () => (await strip(page)).tabs.length).toBe(14)
@@ -97,9 +97,9 @@ test('标签多了：照原来的宽排、名字是全的，放不下才滚，�
 
     // 右端「14 个标签 ⌄」：列出全部，正在看的那个选中；点一个就换过去，它整个露出来
     const more = page.getByTestId('tab-more')
-    await expect(more).toHaveText('14 个标签')
+    await expect(more).toHaveText('14 个标签页')
     await more.click()
-    const pop = page.getByRole('dialog', { name: '打开的标签' })
+    const pop = page.getByRole('dialog', { name: '打开的标签页' })
     const rows = pop.getByRole('option')
     await expect(rows).toHaveCount(14)
     await expect(rows.filter({ hasText: '周记' })).toHaveAttribute('aria-selected', 'true')
@@ -115,7 +115,7 @@ test('标签多了：照原来的宽排、名字是全的，放不下才滚，�
     await rows.filter({ hasText: '冰岛行程' }).hover()
     await pop.getByRole('button', { name: '关闭「冰岛行程」' }).click()
     await expect(rows).toHaveCount(13)
-    await expect(more).toHaveText('13 个标签')
+    await expect(more).toHaveText('13 个标签页')
     await expect(list(page).locator('.tab', { hasText: '冰岛行程' })).toHaveCount(0)
     await page.keyboard.press('Escape')
     await expect(pop).toHaveCount(0)
@@ -136,11 +136,11 @@ test('标签多了：照原来的宽排、名字是全的，放不下才滚，�
     expect(long.right).toBeGreaterThanOrEqual(0)
     expect(await list(page).locator('.tab.on .truncate').evaluate((e) => getComputedStyle(e).textOverflow)).toBe('ellipsis')
     // 关到剩 4 个：放得下，不渐隐、没有箭头；「4 个标签」照样在
-    for (const n of [...NAMES.slice(2, 12), LONG]) if (n !== '冰岛行程') await list(page).locator('.tab', { hasText: n }).getByRole('button', { name: '关闭标签' }).click()
+    for (const n of [...NAMES.slice(2, 12), LONG]) if (n !== '冰岛行程') await list(page).locator('.tab', { hasText: n }).getByRole('button', { name: '关闭标签页' }).click()
     await expect.poll(async () => (await strip(page)).tabs.length).toBe(4)
     await expect(list(page)).not.toHaveClass(/\bmore-l\b|\bmore-r\b/)
     await expect(page.getByTestId('tab-edge-left')).toHaveCount(0)
-    await expect(more).toHaveText('4 个标签')
+    await expect(more).toHaveText('4 个标签页')
   } finally {
     await run.close()
   }

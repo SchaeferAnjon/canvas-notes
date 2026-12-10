@@ -98,7 +98,7 @@ function pastText(t: Pick<TodoItem, 'date' | 'time'>, today: string): string | n
 }
 
 /** 一条在哪（待办首页，18-待办首页原型 row() 的 src）：「待办」那篇写文件夹，别的写笔记名 */
-const placeOf = (t: TodoItem) => (isTodoNote(t.path) ? (t.path.includes('/') ? t.path.slice(0, t.path.lastIndexOf('/')).split('/').join(' › ') : tNow('最外层')) : noteName(t.path))
+const placeOf = (t: TodoItem) => (isTodoNote(t.path) ? (t.path.includes('/') ? t.path.slice(0, t.path.lastIndexOf('/')).split('/').join(' › ') : tNow('根目录')) : noteName(t.path))
 
 /**
  * 一行（原型 row()）：src 时标题后面多一个灰色出处「· 小论文计划」。
@@ -125,7 +125,7 @@ export function Row({ t, today, owner, src, place, onlyTime, sel, flash }: { t: 
               undoJust(t.key)
             }}
           >
-            {tNow('撤回')}
+            {tNow('撤销')}
           </button>
         </span>
       </div>
@@ -139,9 +139,9 @@ export function Row({ t, today, owner, src, place, onlyTime, sel, flash }: { t: 
       </span>
       {place && t.dups.length > 0 && (
         // 抄了好几遍的同一条（滴答同步进日记的）：全库只显示一份，待办首页写着一共几处（左边窄栏放不下，不写）
-        <span className="td-place td-dup" title={tNow('这一条抄在{n}处（比如滴答同步进每天的日记），这里只显示一份；勾掉、改日子会把{n}处一起改', { n: t.dups.length + 1 })}>
+        <span className="td-place td-dup" title={tNow('这一条在 {n} 处出现（比如滴答同步进每天的日记），这里只显示一份；勾选完成、修改日期会同步修改这 {n} 处', { n: t.dups.length + 1 })}>
           <Codicon name="layers" size={11} />
-          {tNow('{n}处', { ctx: '抄件', n: t.dups.length + 1 })}
+          {tNow('{n} 处', { ctx: '抄件', n: t.dups.length + 1 })}
         </span>
       )}
       {place && <span className="td-place">{placeOf(t)}</span>}
@@ -190,13 +190,13 @@ export function TodoGroups(props: { list: readonly TodoItem[]; owner: string; sr
       {blocks}
       {hidden > 0 && (
         <button className="td-more td-btn" onClick={() => setAll(true)}>
-          {tNow('还有{n}条 ›', { n: hidden })}
+          {tNow('还有 {n} 条 ›', { n: hidden })}
         </button>
       )}
       {props.showDone && done.length > 0 && (
         <>
           <button className="td-more td-btn td-donefold" aria-expanded={doneOpen} onClick={() => setDoneOpen((x) => !x)}>
-            {tNow('已完成{n}条 {arrow}', { n: done.length, arrow: doneOpen ? '⌄' : '›' })}
+            {tNow('已完成 · {n} {arrow}', { n: done.length, arrow: doneOpen ? '⌄' : '›' })}
           </button>
           {doneOpen && done.map(row)}
         </>
@@ -291,7 +291,7 @@ export function TodoPop({ owner }: { owner: string }) {
 
 const TIMES = ['', '09:00', '10:30', '11:00', '15:00', '18:00', '20:00', '23:59']
 // 不翻：选项的值写进那一行（画布今日的写法），界面上的字在 Pop 里翻
-const REMINDS = ['', '准时', '提前10分钟', '提前1小时']
+const REMINDS = ['', '准时', '提前10分钟', '提前1小时'] // ui-text-keep：写进待办行的提醒写法（🔔 提前1小时），改了旧笔记认不出
 // 不翻：同上
 const REPEATS = ['', '每天', '每周日', '工作日']
 
@@ -301,8 +301,8 @@ function Pop({ t, owner }: { t: TodoItem; owner: string }) {
   /** 提醒、重复几个选项给人看的字（值照旧写进文件） */
   const optName: Record<string, string> = {
     准时: tNow('准时'),
-    提前10分钟: tNow('提前10分钟'),
-    提前1小时: tNow('提前1小时'),
+    提前10分钟: tNow('提前 10 分钟'),
+    提前1小时: tNow('提前 1 小时'),
     每天: tNow('每天'),
     每周日: tNow('每周日'),
     工作日: tNow('工作日'),
@@ -368,7 +368,7 @@ function Pop({ t, owner }: { t: TodoItem; owner: string }) {
       <div className="td-pt">
         <Check t={t} />
         <span className="td-pt-t">{t.title}</span>
-        <button className="td-x" aria-label={tNow('关上')} onClick={() => setPop(null)}>
+        <button className="td-x" aria-label={tNow('关闭')} onClick={() => setPop(null)}>
           <Codicon name="close" size={12} />
         </button>
       </div>
@@ -385,7 +385,7 @@ function Pop({ t, owner }: { t: TodoItem; owner: string }) {
         {(() => {
           const other = !!t.date && !picks.some(([d]) => d === t.date)
           return (
-            <button ref={more} className={cls('td-pick', other && 'on')} aria-label={tNow('定日子和时间…')} title={tNow('定日子和时间…')} onClick={(e) => pickWhenFor(t, e.currentTarget)}>
+            <button ref={more} className={cls('td-pick', other && 'on')} aria-label={tNow('设置日期和时间…')} title={tNow('设置日期和时间…')} onClick={(e) => pickWhenFor(t, e.currentTarget)}>
               {other ? dateText(msOf(t.date!)) : tNow('其他…')}
             </button>
           )
@@ -393,13 +393,13 @@ function Pop({ t, owner }: { t: TodoItem; owner: string }) {
       </div>
       <div className="td-pl wrap">
         <Codicon name="watch" size={12} />
-        {sel('time', tNow('钟点'), TIMES, t.time, tNow('不定时间'))}
+        {sel('time', tNow('时间'), TIMES, t.time, tNow('不定时间'))}
         <Codicon name="bell" size={12} />
         {sel('remind', tNow('提醒'), REMINDS, t.remind, tNow('不提醒'))}
         <Codicon name="sync" size={12} />
         {sel('repeat', tNow('重复'), REPEATS, t.repeat, tNow('不重复'))}
       </div>
-      <div className="td-where" data-testid="td-where">{tNow('{path} · 第{n}行', { path: t.path, n: t.line + 1 })}</div>
+      <div className="td-where" data-testid="td-where">{tNow('{path} · 第 {n} 行', { path: t.path, n: t.line + 1 })}</div>
       <div className="td-mono td-rawl" data-testid="td-raw">
         {t.raw}
       </div>
@@ -417,7 +417,7 @@ function Pop({ t, owner }: { t: TodoItem; owner: string }) {
         </button>
         {installed && (
           <button className="td-pbtn" onClick={() => (setPop(null), void openInToday(t))}>
-            {tNow('在画布今日里打开')}
+            {tNow('在画布今日中打开')}
           </button>
         )}
       </div>

@@ -9,7 +9,7 @@ import { launch } from './app'
 test.skip(!process.env.CN_REAL_CLI, '真跑才跑：CN_REAL_CLI=1')
 
 const dialog = (page: Page) => page.getByRole('dialog', { name: '设置' })
-const cli = (page: Page, id: string) => dialog(page).getByRole('group', { name: '各家命令行' }).locator(`[data-row="cli${id.charAt(0).toUpperCase()}${id.slice(1)}"]`)
+const cli = (page: Page, id: string) => dialog(page).getByRole('group', { name: '命令行工具' }).locator(`[data-row="cli${id.charAt(0).toUpperCase()}${id.slice(1)}"]`)
 
 /** 官方安装脚本：地址、脚本里该有的那一家自己的下载地址 */
 const SCRIPTS: Record<string, { url: string; has: RegExp }> = {
@@ -41,7 +41,7 @@ test('装着的「检查更新」真去读新版本；没装的只核官方安�
         // 读新版本那一步没出错（latestNote 是「没查成：…」那一句）
         expect(info.latestNote ?? '').not.toMatch(/没查|连不上|没连上|不连网/)
       } else {
-        console.log(`[${e.id}] 没装或运行不了：${e.broken ?? '没找到'} · 按钮 ${await row.getByRole('button').first().innerText()}`)
+        console.log(`[${e.id}] 没装或不可用：${e.broken ?? '没找到'} · 按钮 ${await row.getByRole('button').first().innerText()}`)
       }
       const s = SCRIPTS[e.id]
       if (s) {

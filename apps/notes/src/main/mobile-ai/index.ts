@@ -24,6 +24,7 @@ import { chatLabel, chatPick, chatRun, engine, omniOn, runPhoneTurn } from '../a
 import { AgentStore } from '../agent/store'
 import { E2E } from '../test-mode'
 import type { Vault } from '../vault'
+import { recheckCommit } from '../git-retry'
 import { type Advert, advertise } from './advertise'
 import { askMode, fullNo, YES } from './danger'
 import { buildPrompt, formulasLine, foundLine, historyText, imagesLine, mentionsLine, where } from './prompt'
@@ -38,6 +39,11 @@ import { vaultTools } from './vault-tools'
 export interface MobileAiDeps {
   win(): BrowserWindow | null
   vault(): Vault | null
+  /**
+   * 马上同步一次（推上去），推上去了给 true：iPad 让 Mac 的 AI 改了笔记，这一轮提交完马上推，iPad 收到「改了」就拉
+   * （task-urq7b 规则文件第七节：不等定时同步，免得 iPad 上开着的那篇各存各的）。没远程、没网、推失败给 false
+   */
+  pushNow(): Promise<boolean>
 }
 
 /** 记进 main.log（每次来问按哪种答、为什么只读），也打到控制台 */
@@ -74,7 +80,7 @@ export function registerMobileAi(deps: MobileAiDeps) {
       ? null
       : {
           encrypt: (s) => {
-            if (!safeStorage.isEncryptionAvailable()) throw new Error('这台 Mac 的钥匙串现在用不了，配对的钥匙没存')
+            if (!safeStorage.isEncryptionAvailable()) throw new Error('本机钥匙串暂时不可用，配对密钥未保存')
             return safeStorage.encryptString(s)
           },
           decrypt: (b) => safeStorage.decryptString(b),
@@ -165,8 +171,8 @@ export function registerMobileAi(deps: MobileAiDeps) {
             const who = dev.name === dev.kind ? dev.kind : `${dev.kind}「${dev.name}」`
             // 窗口不在前面时系统通知也说一声（点了把窗口叫到前面，底下那一句里点「允许」）；测试实例只记下来，不弹
             const win = deps.win()
-            const title = t('{device}想打开全能模式', { device: who })
-            const body = why === 'device' ? t('在画布笔记里点「允许」才开') : t('AI 对话现在用的是 {engine}，全能模式要这台 Mac 上的命令行', { engine: LABELS[p.engine] })
+            const title = t('{device} 请求开启全能模式', { device: who })
+            const body = why === 'device' ? t('在画布笔记中点「允许」后开启') : t('AI 对话当前使用 {engine}，全能模式需要本机命令行工具', { engine: LABELS[p.engine] })
             if (E2E) (globalThis as unknown as { cnScreen?: string[] }).cnScreen?.push(`系统通知：${title}：${body}`)
             else if (!win?.isFocused() && Notification.isSupported()) {
               const n = new Notification({ title, body })
@@ -191,8 +197,9 @@ export function registerMobileAi(deps: MobileAiDeps) {
             const v = deps.vault()
             if (!v) throw new Error('Mac 上没开库')
             const mine = phoneCommits.get(dev.id)
-            if (!mine?.has(commit)) throw new Error('这一次不是这台设备在这次开着的画布笔记里改的：到 Mac 上撤回')
+            if (!mine?.has(commit)) throw new Error('此次修改不是由本设备在当前打开的画布笔记中完成的：请在 Mac 上撤销')
             const head = await git.revert(v.root, commit)
+            await recheckCommit(v, head)
             mine.delete(commit)
             deps.win()?.webContents.send('files:changed')
             return head
@@ -228,7 +235,9 @@ export function registerMobileAi(deps: MobileAiDeps) {
                 set.add(r.commit.hash)
                 phoneCommits.set(io.device.id, set)
               }
-              if (files.length) io.changed({ commit: r.commit?.hash ?? null, files, ...(r.failed ? { failed: r.failed.failed } : {}) })
+              // 提交成了先推上去再回话：iPad 收到 pushed: true 马上拉
+              const pushed = r.commit ? await deps.pushNow() : false
+              if (files.length) io.changed({ commit: r.commit?.hash ?? null, files, pushed, ...(r.failed ? { failed: r.failed.failed } : {}) })
               if (r.error && !signal.aborted) throw new Error(r.error)
               return
             }
@@ -304,7 +313,7 @@ export function registerMobileAi(deps: MobileAiDeps) {
     const w = wants.find((x) => x.id === id)
     dropWant(id)
     if (ok && w?.why === 'device') store.setFull(id, true)
-    log(`${w ? (w.device === w.kind ? w.kind : `${w.kind}「${w.device}」`) : id}想打开全能模式：Mac 上点了${ok ? '允许' : '不要'}`)
+    log(`${w ? (w.device === w.kind ? w.kind : `${w.kind}「${w.device}」`) : id}想打开全能模式：Mac 上点了${ok ? '允许' : '拒绝'}`) // ui-text-keep：只写进日志
     push()
     return view()
   })

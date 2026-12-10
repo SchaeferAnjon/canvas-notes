@@ -90,7 +90,7 @@ async function pasteImage(page: Page, textarea: Locator) {
 const caret = (ta: Locator) => ta.evaluate((t: HTMLTextAreaElement) => [t.selectionStart, t.selectionEnd])
 const labels = (l: Locator) => l.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))
 
-test('CN-91 方向 C：谁来答、模型、effort 三颗在输入框底行（头上没有引擎胶囊）；菜单照小样、点外面 / esc / 再点按钮都收；模型和 effort 只管这个对话，回答头上写全；Gemini 没有 effort；没找到的灰掉，「装在别处？指定位置…」走指定位置；读 PDF 同一套', async () => {
+test('CN-91 方向 C：谁来答、模型、effort 三颗在输入框底行（头上没有引擎胶囊）；菜单照小样、点外面 / esc / 再点按钮都收；模型和 effort 只管这个对话，回答头上写全；Gemini 没有 effort；没找到的灰掉，「指定安装位置…」走指定位置；读 PDF 同一套', async () => {
   const run = await launch(files, { CN_AI_FAKE: '1', CN_AI_FAKE_CLI: 'codex=missing' })
   const { page, vault } = run
   const root = dirname(vault)
@@ -102,7 +102,7 @@ test('CN-91 方向 C：谁来答、模型、effort 三颗在输入框底行（�
     // 头上没有引擎胶囊，底行：加图 · 谁来答 · 模型 · effort ……发送
     await expect(ai.locator('.aih [data-testid="ai-engine"]')).toHaveCount(0)
     const ft = ai.locator('.aiin .ft')
-    expect(await labels(ft.locator('button'))).toEqual(['加图', '选 AI 引擎', '选模型', '选想多久（effort）', '发送'])
+    expect(await labels(ft.locator('button'))).toEqual(['添加图片', '选 AI 引擎', '选模型', '选择推理强度', '发送'])
     const eng = ai.getByTestId('ai-engine')
     const model = ai.getByTestId('ai-model')
     const effort = ai.getByTestId('ai-effort')
@@ -132,13 +132,13 @@ test('CN-91 方向 C：谁来答、模型、effort 三颗在输入框底行（�
     expect(mb.width).toBe(320)
     expect(mb.y + mb.height).toBeLessThanOrEqual((await box(eng)).y - 4)
     // 按三条路分组，组名写谁付钱（task-587os）
-    await expect(engMenu.locator('.mh')).toHaveText(['本机命令行 · 订阅', 'API Key · 按用量', '本机模型 · 不花钱'])
+    await expect(engMenu.locator('.mh')).toHaveText(['本机命令行 · 订阅', 'API Key · 按用量', '本机模型 · 免费'])
     const rows = engMenu.getByRole('menuitemradio')
-    await expect(rows).toHaveText(['Claude Code~/.local/bin', 'Codex没找到', 'Gemini/opt/homebrew/bin', 'OpenCode~/.opencode/bin', 'Claude API没填Key', 'OpenAI API没填Key', 'DeepSeek API没填Key', 'OpenRouter API没填Key', 'Ollama没找到', 'LM Studio没找到'])
+    await expect(rows).toHaveText(['Claude Code~/.local/bin', 'Codex未找到', 'Gemini/opt/homebrew/bin', 'OpenCode~/.opencode/bin', 'Claude API未设置 Key', 'OpenAI API未设置 Key', 'DeepSeek API未设置 Key', 'OpenRouter API未设置 Key', 'Ollama未找到', 'LM Studio未找到'])
     expect((await box(rows.first())).height).toBe(30)
     await expect(rows.nth(0)).toHaveAttribute('aria-checked', 'true')
     await expect(rows.nth(1)).toBeDisabled()
-    await expect(engMenu.getByRole('menuitem', { name: '装在别处？指定位置…' })).toBeVisible()
+    await expect(engMenu.getByRole('menuitem', { name: '指定安装位置…' })).toBeVisible()
     // 点外面（回答区）收起
     await ai.locator('.msgs').click({ position: { x: 40, y: 40 } })
     await expect(engMenu).toHaveCount(0)
@@ -167,11 +167,11 @@ test('CN-91 方向 C：谁来答、模型、effort 三颗在输入框底行（�
     await expect(model).toHaveText('Sonnet')
     // effort：头「想多久（effort）」，每行右边旁注，最下面一行说只管这个对话
     await effort.click()
-    const effMenu = page.getByRole('menu', { name: '想多久（effort）' })
+    const effMenu = page.getByRole('menu', { name: '推理强度' })
     expect((await box(effMenu)).width).toBe(280)
-    await expect(effMenu.locator('.mh')).toHaveText('想多久（effort）')
+    await expect(effMenu.locator('.mh')).toHaveText('推理强度')
     await expect(effMenu.getByRole('menuitemradio')).toHaveText(['Low最快，小追问够用', 'Medium', 'High讲解默认', 'Extra high想得更久', 'Max最慢、最贵'])
-    await expect(effMenu.locator('.sub')).toHaveText('只管这个对话；默认在设置 › AI「AI对话」那一行。')
+    await expect(effMenu.locator('.sub')).toHaveText('仅当前对话；默认值在设置 › AI › AI 对话')
     await effMenu.getByRole('menuitemradio', { name: /^Low/ }).click()
     await expect(effort).toHaveText('Low')
 
@@ -219,7 +219,7 @@ test('CN-91 方向 C：谁来答、模型、effort 三颗在输入框底行（�
       dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [p] })) as typeof dialog.showOpenDialog
     }, fake)
     await eng.click()
-    await engMenu.getByRole('menuitem', { name: '装在别处？指定位置…' }).click()
+    await engMenu.getByRole('menuitem', { name: '指定安装位置…' }).click()
     await expect(engMenu).toHaveCount(0)
     await expect(eng).toHaveText('Codex')
     await eng.click()
@@ -254,7 +254,7 @@ test('CN-91 方向 C：谁来答、模型、effort 三颗在输入框底行（�
     await expect(r.getByTestId('ai-engine')).toHaveText('Claude Code')
     await expect(r.getByTestId('ai-model')).toHaveText('Opus 5.5')
     await r.getByTestId('ai-effort').click()
-    await page.getByRole('menu', { name: '想多久（effort）' }).getByRole('menuitemradio', { name: /^Max/ }).click()
+    await page.getByRole('menu', { name: '推理强度' }).getByRole('menuitemradio', { name: /^Max/ }).click()
     await expect(r.getByTestId('ai-effort')).toHaveText('Max')
     const rta = r.getByRole('textbox', { name: '问 AI' })
     await rta.fill('这一页你用的什么模型')
@@ -308,9 +308,9 @@ test('多段引用方向 B：回答里选一段点小框的「引用」、⇧⌘
 
     // 回答里选一段：选区下方的小框（读 PDF 的旁支，上面一格打问题，下面「引用 ⌘↵」「问这句 ↵」，task-bppvn 起和别处小条一个叫法），点「引用」
     await selectText(page, answer, '列就是', '去哪')
-    const qbox = page.getByRole('toolbar', { name: '选中的这句' })
+    const qbox = page.getByRole('toolbar', { name: '选中内容' })
     await expect(qbox).toBeVisible()
-    await expect(qbox.getByRole('button')).toHaveText(['问这句↵', '引用⌘↵'])
+    await expect(qbox.getByRole('button')).toHaveText(['询问 AI↵', '引用⌘↵'])
     await qbox.getByRole('button', { name: /^引用/ }).click()
     await expect(qbox).toHaveCount(0)
     await expect(ta).toHaveValue('①')
@@ -337,11 +337,11 @@ test('多段引用方向 B：回答里选一段点小框的「引用」、⇧⌘
     const chips = r.getByTestId('ai-mat')
     await expect(chips).toHaveCount(4)
     await expect(chips.locator('.nb')).toHaveText(['1', '2', '3', '4'])
-    await expect(chips.nth(0).locator('.cs')).toHaveText('AI的回答 · 第1页')
+    await expect(chips.nth(0).locator('.cs')).toHaveText('AI 的回答 · 第 1 页')
     await expect(chips.nth(0).locator('.ct')).toHaveText('列就是基向量去哪')
     await expect(chips.nth(1).locator('.ct')).toHaveText('这是讲解')
     await expect(chips.nth(2)).toHaveAttribute('data-src', '粘贴的图')
-    await expect(chips.nth(3)).toHaveAttribute('data-src', '第2页 · 我框的')
+    await expect(chips.nth(3)).toHaveAttribute('data-src', '第 2 页 · 框选截图')
     // 卡 44 高、最宽 220（task-6cxtc 复审：132 只露四五个字）；编号圆 16；一排在输入框顶上，输入框只多这一排（约 57）
     for (let i = 0; i < 4; i++) {
       const b = await box(chips.nth(i))
@@ -354,7 +354,7 @@ test('多段引用方向 B：回答里选一段点小框的「引用」、⇧⌘
     const h1 = (await box(inp)).height
     expect(h1 - h0).toBeGreaterThanOrEqual(55)
     expect(h1 - h0).toBeLessThanOrEqual(58)
-    await expect(r.getByTestId('ai-hint')).toHaveText('2段引用、2张图 · 字里的 ①② 是它们的位置')
+    await expect(r.getByTestId('ai-hint')).toHaveText('2 段引用、2 张图')
 
     // 拖第 3 张（贴的图）到第 1 张前面：卡和字里的编号跟着换
     const c3 = await box(chips.nth(2))
@@ -367,17 +367,17 @@ test('多段引用方向 B：回答里选一段点小框的「引用」、⇧⌘
     await expect(chips.locator('.nb')).toHaveText(['1', '2', '3', '4'])
     await expect(ta).toHaveValue('②这句和③有关？①这图④')
     // 删第 2 张（列就是…）：它的编号去掉，后面的往前补
-    await chips.nth(1).getByRole('button', { name: '删掉这块' }).click()
+    await chips.nth(1).getByRole('button', { name: '移除' }).click()
     await expect(chips).toHaveCount(3)
     await expect(ta).toHaveValue('这句和②有关？①这图③')
-    await expect(r.getByTestId('ai-hint')).toHaveText('1段引用、2张图 · 字里的 ①② 是它们的位置')
+    await expect(r.getByTestId('ai-hint')).toHaveText('1 段引用、2 张图')
 
     // 点一张卡：上面弹 360 宽的小卡看全文，点外面收起
     await chips.nth(1).click()
     const peek = page.getByTestId('ai-peek')
     await expect(peek).toBeVisible()
     await expect(peek).toContainText('这是讲解')
-    await expect(peek).toContainText('AI的回答 · 第1页')
+    await expect(peek).toContainText('AI 的回答 · 第 1 页')
     expect((await box(peek)).width).toBe(360)
     expect((await box(peek)).y + (await box(peek)).height).toBeLessThanOrEqual((await box(chips.nth(1))).y)
     await r.locator('.msgs').click({ position: { x: 30, y: 30 } })
@@ -396,8 +396,8 @@ test('多段引用方向 B：回答里选一段点小框的「引用」、⇧⌘
     await expect(items).toHaveCount(3)
     await expect(items.nth(0)).toContainText('粘贴的图')
     expect((await box(items.nth(0).locator('img'))).height).toBe(36)
-    await expect(items.nth(1)).toHaveText('2这是讲解· AI的回答 · 第1页')
-    await expect(items.nth(2)).toContainText('第2页 · 我框的')
+    await expect(items.nth(1)).toHaveText('2这是讲解· AI 的回答 · 第 1 页')
+    await expect(items.nth(2)).toContainText('第 2 页 · 框选截图')
     expect(await css(um.locator('.fnl'), ['border-top-width', 'padding-top', 'font-size'])).toEqual({ 'border-top-width': '1px', 'padding-top': '6px', 'font-size': '12px' })
     await expect(r.getByTestId('reading-msg').last().locator('.txt')).toContainText('图 2 张', { timeout: 15_000 })
     await expect(r.getByTestId('reading-msg').last().locator('.txt')).toContainText('材料 3 块')
@@ -426,7 +426,7 @@ test('CN-92 方向 A + CN-97：框一块，图在输入框那一排第一张（�
     await drawBox(page, 2, [0.1, 0.2], [0.6, 0.45])
     const cap = capBar(page)
     await expect(cap).toBeVisible()
-    await expect(cap.getByRole('button')).toHaveText(['讲解一下↵', '翻译 + 讲一讲', '引用⌘↵', '', ''])
+    await expect(cap.getByRole('button')).toHaveText(['讲解↵', '翻译', '引用⌘↵', '', ''])
     await expect(cap.getByRole('button').nth(3)).toHaveAttribute('aria-label', '更多')
     await expect(cap.getByRole('button', { name: '取消' })).toBeVisible()
     // 工具条照小样：34 高、圆角 9、13px；引用后面一个 ⌘↵ 键帽，样子同讲解一下的 ↵
@@ -435,7 +435,7 @@ test('CN-92 方向 A + CN-97：框一块，图在输入框那一排第一张（�
     expect(await css(cap.locator('kbd').nth(1), ['font-size', 'border-radius'])).toEqual(await css(cap.locator('kbd').nth(0), ['font-size', 'border-radius']))
     await expect(lead).toBeVisible()
     await expect(lead.locator('.nb')).toHaveCount(0)
-    await expect(lead.locator('.pg')).toHaveText('第2页')
+    await expect(lead.locator('.pg')).toHaveText('第 2 页')
     await expect(lead.locator('img')).toBeVisible()
     await expect(ta).toHaveValue('给我讲解一下')
     await expect(ta).toBeFocused()
@@ -449,13 +449,13 @@ test('CN-92 方向 A + CN-97：框一块，图在输入框那一排第一张（�
     await expect(ta).toHaveValue('①')
     await expect(ta).toBeFocused()
     await expect(chips).toHaveCount(1)
-    await expect(chips.first()).toHaveAttribute('data-src', '第2页 · 我框的')
+    await expect(chips.first()).toHaveAttribute('data-src', '第 2 页 · 框选截图')
     await expect(chips.first().locator('.nb')).toHaveText('1')
     await expect(lead).toHaveCount(0)
     await expect(cap).toHaveCount(0)
     await expect(frame).toHaveCount(0)
     // 不要这块了：点卡上的 ×，字里的编号跟着去掉，提示回到平时
-    await chips.first().getByRole('button', { name: '删掉这块' }).click()
+    await chips.first().getByRole('button', { name: '移除' }).click()
     await expect(chips).toHaveCount(0)
     await expect(ta).toHaveValue('')
     await expect(hint).toHaveText('↵ 发送 · ⌘↵ 问这一页')
@@ -478,7 +478,7 @@ test('CN-92 方向 A + CN-97：框一块，图在输入框那一排第一张（�
     const um = r.locator('.um.mq').last()
     await expect(um.locator('.mt')).toHaveText('1这三行什么关系')
     await expect(um.locator('.fnl .fni')).toHaveCount(1)
-    await expect(um.locator('.fnl .fni').first()).toContainText('第2页 · 我框的')
+    await expect(um.locator('.fnl .fni').first()).toContainText('第 2 页 · 框选截图')
     await expect(um.locator('.fnl .fni img')).toBeVisible()
     await expect(chips).toHaveCount(0)
     await expect(r.getByRole('button', { name: '发送' })).toBeVisible({ timeout: 15_000 })
@@ -543,7 +543,7 @@ test('CN-92 方向 A + CN-97：框一块，图在输入框那一排第一张（�
 
     // 点「讲解一下」：发出去，浮条马上收
     await drawBox(page, 2, [0.1, 0.2], [0.6, 0.45])
-    await cap.getByRole('button', { name: /讲解一下/ }).click()
+    await cap.getByRole('button', { name: /^讲解/ }).click()
     await expect(cap).toHaveCount(0)
     await expect(r.locator('.um-wrap').last().locator('.um')).toHaveText('给我讲解一下')
     await expect(lead).toHaveCount(0)
@@ -597,7 +597,7 @@ test('文档里选字 ⌘J、右键「问 AI」成为第一块引用（来源「
     await run.app.evaluate(({ dialog }, p) => {
       dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [p] })) as typeof dialog.showOpenDialog
     }, png)
-    await ai.getByRole('button', { name: '加图' }).click()
+    await ai.getByRole('button', { name: '添加图片' }).click()
     await expect(chips).toHaveCount(2)
     await expect(chips.nth(1)).toHaveAttribute('data-src', '草图.png')
     await expect(ta).toHaveValue('帮我改得口语一点①②')
@@ -671,12 +671,12 @@ for (const frame of ['b', 'a'] as const) {
     })
     const { page, app } = run
     try {
-      // 同截图：1440 宽、右栏拉宽 270，中间栏约 444
+      // 同截图：1440 宽、右栏拉宽，中间栏约 414（「翻译 + 讲一讲」改叫「翻译」以后整条短了，task-7g4l8：444 宽刚好放得下，再窄 30 才伸出这一栏）
       await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 887))
       await openPdf(page)
       await page.keyboard.press('Meta+j')
       await expect(reading(page)).toBeVisible()
-      await widenRight(page, 270)
+      await widenRight(page, 300)
       const span = pdfPage(page, 2).locator('.textLayer span', { hasText: 'for every scalar c' }).first()
       await span.evaluate((e) => e.scrollIntoView({ block: 'center' }))
       await page.waitForTimeout(200)
@@ -704,8 +704,15 @@ for (const frame of ['b', 'a'] as const) {
       }
       expect(c.x).toBeGreaterThanOrEqual(8 - 1) // 小数宽度取整差零点几：差不到 1 都算留 8
       expect(c.x + c.width).toBeLessThanOrEqual(win - 8 + 1)
-      expect(c.x + c.width).toBeGreaterThan(v.right - 8)
-      expect(Math.abs(c.x - (v.left + 8))).toBeLessThanOrEqual(1)
+      // 「讲解」「翻译」改短以后（界面文字 12-09、划词翻译 task-7g4l8）九颗藏了名字在这一栏里放得下：整条在栏里、左右各留 8；
+      // 放不下（以后条上多几颗）时才伸出这一栏：左边对齐这一栏留 8，往右伸（同下面框一块那条的写法）
+      if (c.width <= v.right - v.left - 16 + 1) {
+        expect(c.x).toBeGreaterThanOrEqual(v.left + 8 - 1)
+        expect(c.x + c.width).toBeLessThanOrEqual(v.right - 8 + 1)
+      } else {
+        expect(c.x + c.width).toBeGreaterThan(v.right - 8)
+        expect(Math.abs(c.x - (v.left + 8))).toBeLessThanOrEqual(1)
+      }
       expect(v.sw).toBeLessThanOrEqual(v.cw)
       expect(Math.abs(sb.y - (c.y + c.height) - 6)).toBeLessThanOrEqual(2)
       // 伸出这一栏的那段浮在右边那栏上面（点得到，不被盖住）
@@ -737,7 +744,7 @@ for (const frame of ['b', 'a'] as const) {
       await drawBox(page, 2, [0.55, 0.4], [0.95, 0.5])
       await expect(cap).toBeVisible()
       const fb = await box(page.getByTestId('pdf-box'))
-      // 框一块没有划线那几颗：同样 444 宽，键帽整个露着、11 号字
+      // 框一块没有划线那几颗：同样 414 宽，键帽整个露着、11 号字
       for (const k of await cap.locator('kbd').all()) await expect(k).toBeVisible()
       expect(await css(cap.locator('kbd').first(), ['font-size'])).toEqual({ 'font-size': '11px' })
       ;({ cap: c, v } = await capAndView(page))
@@ -746,14 +753,16 @@ for (const frame of ['b', 'a'] as const) {
       expect(c.x).toBeGreaterThanOrEqual(v.left + 8 - 1)
       expect(v.sw).toBeLessThanOrEqual(v.cw)
 
-      // 栏再窄（右栏再拉宽 120）：整条放不下才藏键帽，五颗照样整个露着、在栏里
+      // 栏再窄（右栏再拉宽 120）：中间栏到了最窄（409）。「翻译 + 讲一讲」改叫「翻译」以后（task-7g4l8）框一块那五颗连键帽一共 361 宽，
+      // 最窄的中间栏也放得下，键帽留着（默认几颗时碰不到「放不下才藏键帽」那一步；条上多加几颗自己的命令才会碰到）
       await page.keyboard.press('Escape')
       await widenRight(page, 120)
       await drawBox(page, 2, [0.1, 0.4], [0.5, 0.5])
       await expect(cap).toBeVisible()
       ;({ cap: c, v } = await capAndView(page))
       expect(v.right - v.left).toBeLessThan(420)
-      await expect(cap.locator('kbd').first()).toBeHidden()
+      if (c.width <= v.right - v.left - 16) await expect(cap.locator('kbd').first()).toBeVisible()
+      else await expect(cap.locator('kbd').first()).toBeHidden()
       await page.screenshot({ path: `test-results/r7-pdf-cap-narrow-${frame}.png` })
       expect(c.x).toBeGreaterThanOrEqual(v.left + 8 - 1)
       expect(c.x + c.width).toBeLessThanOrEqual(v.right - 8 + 1)

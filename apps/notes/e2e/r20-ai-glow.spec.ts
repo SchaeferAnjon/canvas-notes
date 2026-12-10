@@ -68,7 +68,7 @@ async function openBoard(page: Page, vault: string) {
   await page.keyboard.press('Meta+j')
 }
 
-test('整块白板：一道光沿四边在走、改到的卡边上跑一圈；做完「整理好了 · 挪了N张卡 · 撤回」约 1.8 秒后收起', async () => {
+test('整块白板：一道光沿四边在走、改到的卡边上跑一圈；做完「已整理 · 挪了N张卡 · 撤销」约 1.8 秒后收起', async () => {
   const run = await launch({ '冰岛准备.md': SCATTER }, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   try {
@@ -96,7 +96,7 @@ test('整块白板：一道光沿四边在走、改到的卡边上跑一圈；�
     await bar.evaluate((el) => {
       const w = window as unknown as { cnFin?: number; cnHide?: number }
       const mo = new MutationObserver(() => {
-        if (!w.cnFin && el.textContent?.includes('整理好了')) w.cnFin = performance.now()
+        if (!w.cnFin && el.textContent?.includes('已整理')) w.cnFin = performance.now()
         if (w.cnFin && el.classList.contains('hide')) {
           w.cnHide = performance.now()
           mo.disconnect()
@@ -104,7 +104,7 @@ test('整块白板：一道光沿四边在走、改到的卡边上跑一圈；�
       })
       mo.observe(el, { attributes: true, attributeFilter: ['class'], childList: true, subtree: true, characterData: true })
     })
-    await expect(bar.getByRole('button', { name: /停下/ })).toContainText('esc')
+    await expect(bar.getByRole('button', { name: /停止/ })).toContainText('esc')
     await expect(bar.getByTestId('ai-bar-glow')).toHaveAttribute('data-mode', 'loop')
     // 3. 改到哪张卡：那张边上跑一圈光，和卡一样大
     const grab = board.getByTestId('ai-grab-ring').first()
@@ -117,8 +117,8 @@ test('整块白板：一道光沿四边在走、改到的卡边上跑一圈；�
     expect(at).toBe(true)
     await page.screenshot({ path: 'test-results/glow-board-run.png' })
     // 4. 做完：「整理好了 · 挪了6张卡 · 撤回」，约 1.8 秒后收起，整层没了
-    await expect(bar).toContainText(/整理好了 · 挪了\d张卡/, { timeout: 30_000 })
-    await expect(bar.getByRole('button', { name: '撤回' })).toBeVisible()
+    await expect(bar).toContainText(/已整理 · 已移动 \d 张卡片/, { timeout: 30_000 })
+    await expect(bar.getByRole('button', { name: '撤销' })).toBeVisible()
     await expect(edge).toHaveAttribute('data-phase', 'gone')
     await page.screenshot({ path: 'test-results/glow-board-done.png' })
     const hidAfter = await page.evaluate(
@@ -139,7 +139,7 @@ test('整块白板：一道光沿四边在走、改到的卡边上跑一圈；�
   }
 })
 
-test('点提示条上的「停下」：光停在原地变灰，「停下了：这一步做完就停」→「停下了 · 做完的N步留着」，再收掉', async () => {
+test('点提示条上的「停下」：光停在原地变灰，「将在当前步骤完成后停止」→「停下了 · 做完的N步留着」，再收掉', async () => {
   const run = await launch({ '冰岛准备.md': SCATTER }, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   try {
@@ -149,10 +149,10 @@ test('点提示条上的「停下」：光停在原地变灰，「停下了：�
     await expect(board.getByTestId('ai-grab-ring').first()).toBeVisible()
     const edge = board.getByTestId('ai-acting')
     const bar = board.getByTestId('ai-actbar')
-    await bar.getByRole('button', { name: /停下/ }).click()
+    await bar.getByRole('button', { name: /停止/ }).click()
     // 光停住（动画暂停、位置不变）、变灰；按钮收起
     await expect(edge).toHaveClass(/\bhalt\b/)
-    await expect(bar).toContainText('停下了：这一步做完就停')
+    await expect(bar).toContainText('将在当前步骤完成后停止')
     const a = await beams(board)
     await page.waitForTimeout(300)
     const b = await beams(board)
@@ -160,9 +160,9 @@ test('点提示条上的「停下」：光停在原地变灰，「停下了：�
       expect(b.t).toBe(a.t)
       expect(b.running).toBe(0)
     }
-    await expect(bar.getByRole('button', { name: /停下/ })).toHaveCount(0)
+    await expect(bar.getByRole('button', { name: /停止/ })).toHaveCount(0)
     await page.screenshot({ path: 'test-results/glow-board-stop.png' })
-    await expect(bar).toContainText(/停下了 · 做完的\d步留着/, { timeout: 20_000 })
+    await expect(bar).toContainText(/已停止 · 保留已完成的 \d 步/, { timeout: 20_000 })
     await expect(board.getByTestId('ai-act')).toHaveCount(0, { timeout: 4000 })
   } finally {
     await run.close()
@@ -203,14 +203,14 @@ test('只加一张卡：整块不亮，只那张卡边上一圈光，卡下面�
   }
 })
 
-test('文档里写一段、整篇改写：整篇四边亮、顶上「AI 正在改这篇」，改到的段落竖线亮；做完「改好了 · +N −M」是这次提交的行数', async () => {
+test('文档里写一段、整篇改写：整篇四边亮、顶上「AI 正在编辑此笔记」，改到的段落竖线亮；做完「改好了 · +N −M」是这次提交的行数', async () => {
   const note = '# 学习笔记\n\n第一段：这周的目标是读懂论文。\n\n第二段：残差网络的核心是捷径。\n\n第三段：下周再看注意力。\n'
   const run = await launch({ '学习笔记.md': note }, { CN_AI_FAKE: '1', CN_FAKE_SAY_MS: '250' })
   const { page, vault } = run
   /** 最新一次提交里这篇加减了几行（改动卡上的数） */
   const numstat = () => {
     const [a, r] = gitOut(vault, 'show', '--numstat', '--format=', 'HEAD', '--', '学习笔记.md').split(/\s+/)
-    return `改好了 · +${a} −${r}`
+    return `已修改 · +${a} −${r}`
   }
   /** 顶上那条出现过的每一句（插一段这一轮很快：收尾那句 1.8 秒就收起，等量完竖线可能已经没了） */
   const said = () => page.evaluate(() => (window as unknown as { barSaid: string[] }).barSaid)
@@ -230,8 +230,8 @@ test('文档里写一段、整篇改写：整篇四边亮、顶上「AI 正在�
     await send(page, '插入「为什么先读 SAGE：它和 C72 用的是同一批数据。」')
     // 整篇四边亮、顶上「AI 正在改这篇 · 停下 esc」；写的这一段左边竖线里光往下走，下面不再挂一颗「停下」
     await expect(doc.getByTestId('ai-acting')).toBeVisible()
-    await expect(doc.getByTestId('ai-actbar')).toContainText('AI 正在改这篇')
-    await expect(doc.getByTestId('ai-actbar').getByRole('button', { name: /停下/ })).toBeVisible()
+    await expect(doc.getByTestId('ai-actbar')).toContainText('AI 正在编辑此笔记')
+    await expect(doc.getByTestId('ai-actbar').getByRole('button', { name: /停止/ })).toBeVisible()
     const line = doc.getByTestId('ai-spot-line')
     await expect(line).toBeVisible()
     await expect(doc.getByTestId('ai-spot-bar')).toHaveCount(0)
@@ -247,7 +247,7 @@ test('文档里写一段、整篇改写：整篇四边亮、顶上「AI 正在�
     expect(pos.left).toBeGreaterThan(0)
     await page.screenshot({ path: 'test-results/glow-para.png' })
     // 做完：顶上「改好了 · +N −M」（和这次提交一样），竖线变实线再淡掉
-    await expect.poll(async () => (await said()).some((x) => /改好了 · \+\d+ −\d+/.test(x)), { timeout: 20_000 }).toBe(true)
+    await expect.poll(async () => (await said()).some((x) => /已修改 · \+\d+ −\d+/.test(x)), { timeout: 20_000 }).toBe(true)
     expect((await said()).some((x) => x.includes(numstat()))).toBe(true)
     await expect(doc.getByTestId('ai-act')).toHaveCount(0, { timeout: 4000 })
     await expect(doc.getByTestId('ai-spot-line')).toHaveCount(0, { timeout: 4000 })
@@ -260,10 +260,10 @@ test('文档里写一段、整篇改写：整篇四边亮、顶上「AI 正在�
     writeFileSync(join(dir, 'new.md'), next)
     await send(page, `整篇改写「学习笔记.md」照「${join(dir, 'new.md')}」`)
     await expect(doc.getByTestId('ai-acting')).toBeVisible()
-    await expect(doc.getByTestId('ai-actbar')).toContainText('AI 正在改这篇')
+    await expect(doc.getByTestId('ai-actbar')).toContainText('AI 正在编辑此笔记')
     await expect(doc.getByTestId('ai-spot-line').first()).toBeVisible()
     await page.screenshot({ path: 'test-results/glow-doc.png' })
-    await expect(doc.getByTestId('ai-actbar')).toContainText('改好了 · +2 −2', { timeout: 20_000 })
+    await expect(doc.getByTestId('ai-actbar')).toContainText('已修改 · +2 −2', { timeout: 20_000 })
     await expect(doc.getByTestId('ai-act')).toHaveCount(0, { timeout: 4000 })
   } finally {
     await run.close()
@@ -314,10 +314,10 @@ test('减少动态：光不走、不绕，只有不动的一圈；提示条照�
     await page.screenshot({ path: 'test-results/glow-still.png' })
     // 做完点提示条上的「撤回」：文件回到整理之前，AI 消息里那一轮跟着「已撤回」（撤的是同一次，不会撤两次）
     const bar = board.getByTestId('ai-actbar')
-    await expect(bar).toContainText(/整理好了 · 挪了\d张卡/, { timeout: 30_000 })
-    await bar.getByRole('button', { name: '撤回' }).click()
-    await expect(bar).toContainText('撤回了')
-    await expect(ai(page).getByTestId('ai-msg').last().getByTestId('ai-change')).toContainText('已撤回')
+    await expect(bar).toContainText(/已整理 · 已移动 \d 张卡片/, { timeout: 30_000 })
+    await bar.getByRole('button', { name: '撤销' }).click()
+    await expect(bar).toContainText('已撤销')
+    await expect(ai(page).getByTestId('ai-msg').last().getByTestId('ai-change')).toContainText('已撤销')
     await expect.poll(() => readFileSync(join(vault, '冰岛准备.md'), 'utf8')).toBe(before)
     await expect(board.getByTestId('ai-act')).toHaveCount(0, { timeout: 4000 })
   } finally {

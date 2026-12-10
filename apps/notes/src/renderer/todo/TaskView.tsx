@@ -38,8 +38,8 @@ export function TaskView(props: { path: string; onOpenLine: (line: number) => vo
     <div className="td-wrap" data-testid="task-view">
       <div className="td-view big">
         <h1>{noteName(path)}</h1>
-        <div className="td-meta" data-testid="td-meta">{t('{path} · {n}条没做 · 任务界面（文件还是那几行）', { path, n: open })}</div>
-        <QuickAdd where={{ note: path }} label={t('任务界面加一条')} placeholder={t('加一条，回车写进这一篇')} className="big" />
+        <div className="td-meta" data-testid="td-meta">{t('{path} · {n} 条没做 · 任务界面（文件还是那几行）', { path, n: open })}</div>
+        <QuickAdd where={{ note: path }} label={t('在任务界面新建待办')} placeholder={t('新建待办，回车写入此笔记')} className="big" />
         <div role="list" aria-label={t('待办')}>
           <TodoGroups list={list} owner={owner} dropEmpty showDone />
         </div>

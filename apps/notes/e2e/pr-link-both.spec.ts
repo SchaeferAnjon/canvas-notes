@@ -190,7 +190,7 @@ test('两个软件来回切两次：ParaRead 划的、问的画布笔记看得�
     await keyEl.scrollIntoViewIfNeeded()
     const kb = (await keyEl.boundingBox())!
     await page.mouse.click(kb.x + kb.width / 2, kb.y + kb.height / 2, { button: 'right' })
-    await pickMenu(run, '删掉这条划线')
+    await pickMenu(run, '删除划线')
     await expect.poll(note).not.toContain('k=key -->')
     await shot(page, 'both-4-canvas-notes')
 

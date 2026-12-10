@@ -62,7 +62,7 @@ test('斜杠菜单：不打字 5 种提示块都列；打 tishi、tip、callout�
 
 const chat = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
 
-test('AI 回答下面那排：最后一颗 ⋯，点开「存进收件箱」，回答原样进收件箱一篇、底栏说存进了；菜单开着时这排不藏；Esc 关', async () => {
+test('AI 回答工具栏：最后一颗 ⋯，点开「保存到收件箱」，回答原样进收件箱一篇、底栏说存进了；菜单开着时这排不藏；Esc 关', async () => {
   const run = await launch({ '学习笔记.md': '# 学习笔记\n\n第一段。\n' }, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   const inbox = () => (existsSync(join(vault, '收件箱')) ? readdirSync(join(vault, '收件箱')).filter((f) => f.endsWith('.md')) : [])
@@ -97,7 +97,7 @@ test('AI 回答下面那排：最后一颗 ⋯，点开「存进收件箱」，�
     await orow.getByRole('button', { name: '这条回答还能做什么' }).click()
     const menu = page.getByRole('menu', { name: '这条回答还能做什么' })
     await expect(menu).toBeVisible()
-    await expect(menu.getByRole('menuitem')).toHaveText(['记进《学习笔记》', '拷贝为 Markdown', '调整这一排…', '存进收件箱'])
+    await expect(menu.getByRole('menuitem')).toHaveText(['记录到《学习笔记》', '拷贝为 Markdown', '调整这一排…', '保存到收件箱'])
     await menu.getByRole('menuitem').first().hover()
     await expect(orow).toHaveCSS('opacity', '1')
     await expect(orow.getByRole('button', { name: '这条回答还能做什么' })).toHaveAttribute('aria-expanded', 'true')
@@ -117,9 +117,9 @@ test('AI 回答下面那排：最后一颗 ⋯，点开「存进收件箱」，�
     const side = (await chat(page).boundingBox())!
     expect(pb.x).toBeGreaterThanOrEqual(side.x)
     await page.screenshot({ path: 'test-results/r00en-ans-more.png' })
-    await menu.getByRole('menuitem', { name: '存进收件箱' }).click()
+    await menu.getByRole('menuitem', { name: '保存到收件箱' }).click()
     await expect(menu).toHaveCount(0)
-    await expect(page.getByTestId('toast')).toContainText('存进了收件箱')
+    await expect(page.getByTestId('toast')).toContainText('已保存到收件箱')
     await expect.poll(inbox).toHaveLength(1)
     const saved = readFileSync(join(vault, '收件箱', inbox()[0]!), 'utf8')
     expect(saved).toContain('这周主要在赶第5讲的作业')

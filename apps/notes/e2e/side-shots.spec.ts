@@ -19,7 +19,7 @@ const look = (vault: string) => {
 }
 const reading = (page: Page) => page.getByRole('complementary', { name: '边读边问 AI' })
 const chat = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
-const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中的这句' })
+const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中内容' })
 
 async function shot(run: Running, name: string) {
   await run.page.mouse.move(5, 300)
@@ -109,9 +109,9 @@ test('读 PDF：340 开着、一句三条、收起只剩小标；480 开着', as
     const msg = ai.getByTestId('reading-msg').last()
     await expect(msg.getByTestId('ai-noted')).toHaveAttribute('data-state', 'done', { timeout: 20_000 })
     const txt = msg.locator('.txt')
-    await selectText(page, txt, '列就是', '去哪')
+    await selectText(page, txt, '列就是', '转到')
     await askbox(page).getByRole('textbox').fill('为什么是基向量？')
-    await askbox(page).getByRole('button', { name: '问这句' }).click()
+    await askbox(page).getByRole('button', { name: '询问 AI' }).click()
     const s = ai.getByRole('region', { name: '旁支' })
     await expect(s.locator('.acts')).toBeVisible({ timeout: 15_000 })
     await ask(page, s, '那行呢？')
@@ -136,9 +136,9 @@ test('读 PDF：340 开着、一句三条、收起只剩小标；480 开着', as
       writeFileSync(join(DIR!, 'where.boxes.json'), JSON.stringify({ image: 'app-pdf-340-open-light.png', items }, null, 1))
     }
     // 一句三条：头上「+」再开两条，小签切换
-    await s.getByRole('button', { name: '这句再开一条旁支' }).click()
+    await s.getByRole('button', { name: '新建旁支' }).click()
     await ask(page, s, '')
-    await s.getByRole('button', { name: '这句再开一条旁支' }).click()
+    await s.getByRole('button', { name: '新建旁支' }).click()
     await ask(page, s, '那 ASIC 呢？')
     await shot(run, 'pdf-340-multi')
     await s.getByRole('button', { name: '收起旁支' }).last().click()
@@ -157,7 +157,7 @@ test('读 PDF：340 开着、一句三条、收起只剩小标；480 开着', as
 test('AI 对话：480、340 开着', async () => {
   mkdirSync(DIR!, { recursive: true })
   const run = await launch(
-    { '周记/2026-W47.md': '# 2026-W47\n\n周一：第5讲的作业开了个头，注意力那节公式看懂了，但不知道为什么要缩放。\n\n周三：原来是怕点积太大，softmax 变得太尖。早上开始跑步，5 公里。\n\n周五：跑步第三天。约导师下周见面，要先把第一节写完。\n' },
+    { '周记/2026-W47.md': '# 2026-W47\n\n周一：第5讲的作业开了个头，注意力那节公式看懂了，但未知原因要缩放。\n\n周三：原来是怕点积太大，softmax 变得太尖。早上开始跑步，5 公里。\n\n周五：跑步第三天。约导师下周见面，要先把第一节写完。\n' },
     { CN_AI_FAKE: '1', CN_FAKE_SAY_MS: '1' },
     look,
   )
@@ -176,7 +176,7 @@ test('AI 对话：480、340 开着', async () => {
     await expect(txt).toContainText('下周要把论文计划', { timeout: 15_000 })
     await selectText(page, txt, '周三开始', '下来了。')
     await askbox(page).getByRole('textbox').fill('三次都是几点跑的？')
-    await askbox(page).getByRole('button', { name: '问这句' }).click()
+    await askbox(page).getByRole('button', { name: '询问 AI' }).click()
     const s = ai.getByRole('region', { name: '旁支' })
     await expect(s.locator('.acts')).toBeVisible({ timeout: 15_000 })
     await ask(page, s, '下周还能坚持吗？')
@@ -218,7 +218,7 @@ test('文档里的 AI 讲解：340 开着', async () => {
     const content = pane(page).locator('.cm-content')
     await selectText(page, content, '最后用这些', '的输出。')
     await askbox(page).getByRole('textbox').fill('V 在这里是什么？')
-    await askbox(page).getByRole('button', { name: '问这句' }).click()
+    await askbox(page).getByRole('button', { name: '询问 AI' }).click()
     const s = pane(page).getByRole('region', { name: '旁支' })
     await expect(s.locator('.acts')).toBeVisible({ timeout: 15_000 })
     await ask(page, s, '为什么偏偏除以根号 d？')

@@ -34,7 +34,7 @@ export const nextDay = (day: string, v: Verdict, o: { passes?: number; peeks?: n
 /** 「明天」「三天后」「两周后」 */
 export function inDays(n: number): string {
   const named: Record<number, string> = { 1: '明天', 2: '后天', 3: '三天后', 7: '一周后', 14: '两周后', 21: '三周后', 42: '六周后' }
-  return named[n] ?? `${n}天后`
+  return named[n] ?? `${n}天后` // ui-text-keep：写进判定块
 }
 
 /** 正确说法截到 40 字以内（AI 偶尔写长） */
@@ -105,6 +105,7 @@ export function verdictLine(meta: Pick<FeynmanMeta, 'points' | 'states' | 'verdi
   const miss = cores.filter((p) => st(p.id)?.state === 'missing' && !skipped.has(p.id)).length
   const again = (meta.gaps ?? []).some((g) => g.via === 'again')
   let out = verdictLine3(meta, { hints: hint.length, skipped })
+  // ui-text-keep：写进费曼判定块的句子（笔记正文），「讲清了」在句中是叙述，不是标签
   if (meta.redone && again) out = out.replace('缺的几处当场讲清了', '说穿过的几处后来换个情形讲清了')
   const sooner = meta.verdict === 'pass' && !meta.redone
   const extra = [miss ? `收尾时还有${miss}条没聊到。` : '', hint.length ? `${hint.map((p) => `「${p.text}」`).join('、')}是提示后答上的，出一张卡${sooner ? '，下次再讲提前到一周' : ''}。` : ''].join('')
@@ -118,16 +119,17 @@ function verdictLine3(meta: Pick<FeynmanMeta, 'points' | 'states' | 'verdict' | 
   const st = (id: string): CoreState => meta.states?.find((s) => s.id === id)?.state ?? 'missing'
   const name = (p: Point) => `「${p.text}」`
   const days = inDays(gapDays(v, { passes: meta.passes ?? 1, peeks: meta.peeks + (o.hints ?? 0), redone: !!meta.redone }))
-  const peek = meta.peeks ? `讲的时候看过材料${meta.peeks}次：判定照常，下次再讲的日子提前。` : ''
+  const peek = meta.peeks ? `讲的时候看过材料 ${meta.peeks} 次：判定照常，下次再讲的日子提前。` : '' // ui-text-keep：写进判定块
   if (meta.redone) return `过 · 当场补讲：缺的几处当场讲清了。下一步：${days}再讲一次。`
   if (v === 'pass') {
     const fixed = cores.filter((p) => st(p.id) === 'fixed')
     const tail = fixed.length ? `${fixed.map(name).join('、')}是说错后自己改对的，出一张卡。` : ''
-    return `过：核心${cores.length}条都讲清了。${tail}下一步：${days}再讲。${peek}`
+    // ui-text-keep：写进费曼判定块的句子（笔记正文），「讲清了」在句中是叙述，不是标签
+    return `过：核心 ${cores.length} 条都讲清了。${tail}下一步：${days}再讲。${peek}`
   }
   const short = cores.filter((p) => !isGood(st(p.id)))
-  const why = short.map((p) => `${name(p)}${st(p.id) === 'wrong' ? '说穿了才知道' : st(p.id) === 'vague' ? '还含糊' : o.skipped?.has(p.id) ? '跳过了两次，记没讲到' : '没讲到'}`).join('，')
-  if (v === 'almost') return `差一点：核心${cores.length}条讲清${cores.length - short.length}条，${why}。下一步：再讲这1处，或出卡；${days}再讲。${peek}`
+  const why = short.map((p) => `${name(p)}${st(p.id) === 'wrong' ? '说穿后才知道' : st(p.id) === 'vague' ? '还含糊' : o.skipped?.has(p.id) ? '跳过了两次，记没讲到' : '没讲到'}`).join('，')
+  if (v === 'almost') return `差一点：核心 ${cores.length} 条讲清 ${cores.length - short.length} 条，${why}。下一步：再讲这 1 处，或出卡；${days}再讲。${peek}`
   const src = short.map((p) => p.basis).find((b) => b && b !== 'AI 判断')
   return `没过：${why}。下一步：${src ? `看一眼${src}` : '看一遍材料'}，${days}再讲；先把缺口出卡。${peek}`
 }
@@ -146,13 +148,13 @@ export function verdictBody(meta: FeynmanMeta): string {
 
 /** 缺口块的正文：一条一行，不用 `- [ ]` */
 export function gapsBody(meta: FeynmanMeta): string {
-  const kindName = (g: Gap) => (g.kind === 'extra' ? '了解即可' : g.kind === 'recap' ? '讲清了' : STATE_LABEL[g.kind] + (g.via === 'hint' ? '（提示后）' : ''))
+  const kindName = (g: Gap) => (g.kind === 'extra' ? '了解即可' : g.kind === 'recap' ? '讲清' : STATE_LABEL[g.kind] + (g.via === 'hint' ? '（提示后）' : ''))
   return (meta.gaps ?? [])
     .map((g) => {
       const p = meta.points.find((x) => x.id === g.point)
       const head = g.kind === 'recap' ? `用两三句讲清${meta.topic}` : (p?.text ?? '')
       const said = g.quote ? `你说「${g.quote}」 → ` : ''
-      const mark = [g.redone ? (g.via === 'again' ? '✓ 说穿后补讲清' : '✓ 当场补讲清了') : '', g.sent ? '✓ 已送进Anki' : ''].filter(Boolean).join(' · ')
+      const mark = [g.redone ? (g.via === 'again' ? '✓ 说穿后补讲清' : '✓ 当场补讲清') : '', g.sent ? '✓ 已送进 Anki' : ''].filter(Boolean).join(' · ')
       const where = refName(g.ref)
       const src = [where, g.src].filter(Boolean).join(' · ')
       return `- ${kindName(g)} · ${head}：${said}${g.right}${src ? `（${src}）` : ''}${mark ? ` ${mark}` : ''}`

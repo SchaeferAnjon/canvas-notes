@@ -192,8 +192,8 @@ export function CalendarPage(props: { active: boolean }) {
   const step = (n: number) => set({ anchor: c.mode === 'week' ? addDays(c.anchor, 7 * n) : shiftMonth(c.anchor, n) })
   const sub =
     c.mode === 'week'
-      ? `${mdOf(lang, days[0]!)} – ${mdOf(lang, days[6]!)} · ${on ? t('系统日历的日程只读，待办能拖') : c.link?.available ? t('还没连接系统日历') : t('拖一条改日子和钟点')}`
-      : `${CAL_TEXT[lang].monthTitle(Number(c.anchor.slice(0, 4)), Number(c.anchor.slice(5, 7)))} · ${on ? t('系统日历的日程只读，待办能拖着改日子') : c.link?.available ? t('还没连接系统日历') : t('拖一条改日子')}`
+      ? `${mdOf(lang, days[0]!)} – ${mdOf(lang, days[6]!)} · ${on ? t('系统日历的日程只读，待办能拖') : c.link?.available ? t('未连接系统日历') : t('拖动待办可修改日期和时间')}`
+      : `${CAL_TEXT[lang].monthTitle(Number(c.anchor.slice(0, 4)), Number(c.anchor.slice(5, 7)))} · ${on ? t('系统日历的日程只读，待办可拖动修改日期') : c.link?.available ? t('未连接系统日历') : t('拖动待办可修改日期')}`
   return (
     <section className="pane calp" data-testid="calendar-page">
       <div className="calp-head">
@@ -222,19 +222,19 @@ export function CalendarPage(props: { active: boolean }) {
           {sched.phase === 'done' && sched.r.slots.length > 0 && (
             <>
               <span>
-                <b>{t('想把{n}条排进空着的时间', { n: sched.r.slots.length })}</b> {on ? t('· 避开了系统日历里的日程，虚线框是排好的样子') : t('· 避开了有钟点的待办，虚线框是排好的样子')}
+                <b>{t('想把 {n} 条排进空着的时间', { n: sched.r.slots.length })}</b> {on ? t('· 已避开系统日历中的日程，虚线框为排程结果') : t('· 已避开有具体时间的待办，虚线框为排程结果')}
               </span>
               <span className="sp" />
               {/* 收不收那一套（task-eavzx）：不要（无边框）· 收下（实心），和别处同一个组件 */}
-              <ChangeBar className="calp-cb" testId="cal-change-bar" reject={{ label: t('不要'), onClick: closeSched }} accept={{ label: t('收下'), onClick: () => void accept() }} solid />
+              <ChangeBar className="calp-cb" testId="cal-change-bar" reject={{ label: t('丢掉'), onClick: closeSched }} accept={{ label: t('收下'), onClick: () => void accept() }} solid />
             </>
           )}
           {sched.phase === 'done' && !sched.r.slots.length && (
             <>
-              <span>{sched.r.candidates ? t('今天和明天空着的时间排不下了') : t('今天和明天没有还没定钟点的待办')}</span>
+              <span>{sched.r.candidates ? t('今天和明天的空闲时间不足') : t('今天和明天无未定时间的待办')}</span>
               <span className="sp" />
               <button className="calp-btn ghost" onClick={closeSched}>
-                {t('关上')}
+                {t('关闭')}
               </button>
             </>
           )}
@@ -246,7 +246,7 @@ export function CalendarPage(props: { active: boolean }) {
                 {t('再试一次')}
               </button>
               <button className="calp-btn ghost" onClick={closeSched}>
-                {t('不要')}
+                {t('丢掉')}
               </button>
             </>
           )}
@@ -267,7 +267,7 @@ async function hideCal(id: string, hide: boolean) {
 /** 左栏一个系统日历的右键：不在这里显示 / 在这里显示；有藏起的时再给「全部显示」 */
 function calMenu(x: CalLinkState['calendars'][number], link: CalLinkState) {
   return showMenu([
-    x.hidden ? { label: tNow('在这里显示'), run: () => hideCal(x.id, false) } : { label: tNow('不在这里显示'), run: () => hideCal(x.id, true) },
+    x.hidden ? { label: tNow('在此显示'), run: () => hideCal(x.id, false) } : { label: tNow('不在此显示'), run: () => hideCal(x.id, true) },
     link.calendars.some((c) => c.hidden) && '-',
     link.calendars.some((c) => c.hidden) && { label: tNow('全部显示'), run: async () => set({ link: await window.cnCal.showAll(), rev: st.rev + 1 }) },
   ])
@@ -294,7 +294,7 @@ export function CalendarSide() {
     <aside className="side calside" aria-label={t('日历')}>
       <ViewHead title={t('日历')}>
         {installed ? (
-          <button className="td-today" aria-label={t('在画布今日里打开')} data-tip={t('在画布今日里打开')} data-side="below" onClick={openTodayApp}>
+          <button className="td-today" aria-label={t('在画布今日中打开')} data-tip={t('在画布今日中打开')} data-side="below" onClick={openTodayApp}>
             <img src={todayIcon} width={14} height={14} alt="" />
             {t('画布今日')}
           </button>
@@ -322,7 +322,7 @@ export function CalendarSide() {
                 <li>{t('系统问能不能访问日历：点「允许完全访问」')}</li>
               </ol>
             )}
-            <button className="calp-btn pri" disabled={link.asking} onClick={() => void window.cnCal.connect().then((l) => (set({ link: l, rev: st.rev + 1 }), l.active ? app().notice(t('连上了系统日历 · {n}个日历的日程只读显示在日历里', { n: l.calendars.length })) : app().notice(t('没连上：没给访问日历的权限 · 在「系统设置 › 隐私与安全性 › 日历」里能打开'))))}>
+            <button className="calp-btn pri" disabled={link.asking} onClick={() => void window.cnCal.connect().then((l) => (set({ link: l, rev: st.rev + 1 }), l.active ? app().notice(t('已连接系统日历 · {n} 个日历的日程以只读方式显示在日历中', { n: l.calendars.length })) : app().notice(t('未连接：无日历访问权限 · 可在「系统设置 › 隐私与安全性 › 日历」中开启'))))}>
               {link.asking ? t('系统在问能不能访问日历…') : t('连接系统日历')}
             </button>
           </div>
@@ -335,7 +335,7 @@ export function CalendarSide() {
               {new Set(link.calendars.map((x) => x.source)).size === 1 && <span className="src">{link.calendars[0]!.source}</span>}
             </div>
             {link.calendars.map((x) => {
-              const tip = x.hidden ? t('在这里显示「{name}」', { name: x.title }) : t('不在这里显示「{name}」，画布今日里也跟着 · 右键也行', { name: x.title })
+              const tip = x.hidden ? t('在此显示「{name}」', { name: x.title }) : t('不在此显示「{name}」，画布今日同步隐藏 · 也可右键操作', { name: x.title })
               return (
                 <div className={`calside-row${x.hidden ? ' off' : ''}`} key={x.id} data-cal={x.id} style={{ '--c': x.color } as React.CSSProperties} onContextMenu={(e) => (e.preventDefault(), void calMenu(x, link))}>
                   <button className="calsw" aria-pressed={!x.hidden} aria-label={tip} data-tip={tip} onClick={() => void hideCal(x.id, !x.hidden)} />

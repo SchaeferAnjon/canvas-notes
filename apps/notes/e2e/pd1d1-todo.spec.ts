@@ -90,9 +90,9 @@ test('左边待办格：图标栏「文件」下面一格，数字是今天没�
     await leftView(page, '待办')
     await expect(cell(page).locator('.vh h2')).toHaveText(/^待办\s*今天\s*5$/)
     await expect(cell(page).getByRole('tab', { name: '按文件夹' })).toHaveAttribute('aria-selected', 'true')
-    await expect(cell(page).getByRole('textbox', { name: '加一条' })).toHaveAttribute('placeholder', '加一条，「明天下午三点交论文」')
+    await expect(cell(page).getByRole('textbox', { name: '新建' })).toHaveAttribute('placeholder', '新建待办，例如「明天下午三点交论文」')
     expect(await cell(page).locator('.td-fg').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['收件箱', '写作', '课程 › ecp'])
-    await expect.poll(() => subs(folderGroup(page, '收件箱'))).toEqual(['过期 1', '今天 2', '明天 1', '没定日子 1'])
+    await expect.poll(() => subs(folderGroup(page, '收件箱'))).toEqual(['过期 1', '今天 2', '明天 1', '无日期 1'])
     await expect.poll(() => subs(folderGroup(page, '写作'))).toEqual(['今天 1', '明天 1', '以后 2'])
     // 行尾日子小块：今天只写钟点，昨天、明天带钟点，过期的红；重要的勾选框是黄边
     await expect(row(folderGroup(page, '收件箱'), '交 ecp 作业 2').locator('.td-chip')).toHaveText('昨天 23:59')
@@ -113,10 +113,10 @@ test('左边待办格：图标栏「文件」下面一格，数字是今天没�
     // 换成「今天」「七天」「收件箱」
     await cell(page).getByRole('tab', { name: '今天' }).click()
     await expect.poll(() => subs(cell(page))).toEqual(['过期 1', '今天 4'])
-    await cell(page).getByRole('tab', { name: '七天' }).click()
+    await cell(page).getByRole('tab', { name: '未来 7 天' }).click()
     await expect.poll(() => subs(cell(page))).toEqual(['过期 1', '今天 4', '明天 2', '以后 2'])
     await cell(page).getByRole('tab', { name: '收件箱' }).click()
-    await expect.poll(() => subs(cell(page))).toEqual(['过期 1', '今天 2', '明天 1', '以后', '没定日子 1'])
+    await expect.poll(() => subs(cell(page))).toEqual(['过期 1', '今天 2', '明天 1', '以后', '无日期 1'])
     await expect(cell(page).locator('.td-more', { hasText: '空着，拖一条到「以后」上就改到这天' })).toBeVisible()
     await cell(page).getByRole('tab', { name: '按文件夹' }).click()
   } finally {
@@ -124,7 +124,7 @@ test('左边待办格：图标栏「文件」下面一格，数字是今天没�
   }
 })
 
-test('三处同一份：左边待办格、写作首页的待办卡、写作/待办 的任务界面；在哪勾掉另两处跟着勾（原处 2 秒「已完成 · 撤回」再进已完成），文件里只改那一行；撤回回到原样', async () => {
+test('三处同一份：左边待办格、写作首页的待办卡、写作/待办 的任务界面；在哪勾掉另两处跟着勾（原处 2 秒「已完成 · 撤销」再进已完成），文件里只改那一行；撤销回到原样', async () => {
   const run = await launch(VAULT)
   const { page } = run
   try {
@@ -133,17 +133,17 @@ test('三处同一份：左边待办格、写作首页的待办卡、写作/待�
     await expect.poll(() => subs(card(page))).toEqual(['今天 1', '明天 1', '以后 2'])
     await expect(row(card(page), '读完三篇相关论文').locator('.td-src')).toHaveText('· 小论文计划')
     await expect(row(card(page), '改第二章的开头').locator('.td-src')).toHaveText('· 待办')
-    await expect(card(page).getByRole('button', { name: '已完成1条 ›' })).toBeVisible()
-    await expect(card(page).getByRole('textbox', { name: '首页加一条' })).toHaveAttribute('placeholder', '加一条，写进 写作/待办.md')
+    await expect(card(page).getByRole('button', { name: '已完成 · 1 ›' })).toBeVisible()
+    await expect(card(page).getByRole('textbox', { name: '在首页新建待办' })).toHaveAttribute('placeholder', '新建待办 · 写作/待办.md')
 
     // ① 左边勾掉：左边、首页原处都是一行「已完成 · 撤回」；文件里只改那一行；数字少一
     await tick(folderGroup(page, '写作'), '读完三篇相关论文')
     const done = PLAN.replace(`- [ ] 读完三篇相关论文 📅 ${T0}`, `- [x] 读完三篇相关论文 📅 ${T0} ✅ ${T0}`)
     await expect.poll(() => read(run, '写作/小论文计划.md')).toBe(done)
     await expect(page.getByTestId('todo-count')).toHaveText('4')
-    await expect(toast(page).locator('span').first()).toHaveText('勾掉了「读完三篇相关论文」')
+    await expect(toast(page).locator('span').first()).toHaveText('已完成「读完三篇相关论文」')
     // 撤回：文件一个字节回到原样，两处都回来了
-    await toast(page).getByRole('button', { name: '撤回' }).click()
+    await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => read(run, '写作/小论文计划.md')).toBe(PLAN)
     await expect(row(card(page), '读完三篇相关论文')).not.toHaveClass(/done/)
     await expect(row(folderGroup(page, '写作'), '读完三篇相关论文')).not.toHaveClass(/done/)
@@ -153,7 +153,7 @@ test('三处同一份：左边待办格、写作首页的待办卡、写作/待�
     await tick(card(page), '给编辑发邮件')
     await expect.poll(() => read(run, '写作/待办.md')).toBe(WTODO.replace(`- [ ] 给编辑发邮件 📅 ${T3} 10:00`, `- [x] 给编辑发邮件 📅 ${T3} 10:00 ✅ ${T0}`))
     await expect(row(folderGroup(page, '写作'), '给编辑发邮件')).toHaveCount(0)
-    await expect(folderGroup(page, '写作').getByRole('button', { name: '已完成2条 ›' })).toBeVisible()
+    await expect(folderGroup(page, '写作').getByRole('button', { name: '已完成 · 2 ›' })).toBeVisible()
     await expect(row(card(page), '给编辑发邮件')).toHaveCount(0)
 
     // ③ 「打开 写作/待办 ›」：任务界面（标签条右边「任务」亮着）；在这里勾掉，左边和首页跟着
@@ -161,8 +161,8 @@ test('三处同一份：左边待办格、写作首页的待办卡、写作/待�
     await expect(tabOn(page)).toHaveText('写作/待办')
     await expect(acts(page).getByRole('tab', { name: '任务' })).toHaveAttribute('aria-selected', 'true')
     await expect(view(page).locator('h1')).toHaveText('待办')
-    await expect(view(page).getByTestId('td-meta')).toHaveText('写作/待办.md · 1条没做 · 任务界面（文件还是那几行）')
-    await expect(view(page).getByRole('button', { name: '已完成2条 ›' })).toBeVisible()
+    await expect(view(page).getByTestId('td-meta')).toHaveText('写作/待办.md · 1 条没做 · 任务界面（文件还是那几行）')
+    await expect(view(page).getByRole('button', { name: '已完成 · 2 ›' })).toBeVisible()
     await tick(view(page), '改第二章的开头')
     await expect.poll(() => read(run, '写作/待办.md')).toContain(`- [x] 改第二章的开头 📅 ${T2} ✅ ${T0}\n`)
     await expect(row(folderGroup(page, '写作'), '改第二章的开头')).toHaveCount(0)
@@ -171,7 +171,7 @@ test('三处同一份：左边待办格、写作首页的待办卡、写作/待�
     await page.waitForTimeout(400)
     expect(read(run, '写作/待办.md')).not.toContain('abc')
     // 在「已完成」里再点一次取消勾选：回到「以后」那组
-    await view(page).getByRole('button', { name: '已完成3条 ›' }).click()
+    await view(page).getByRole('button', { name: '已完成 · 3 ›' }).click()
     await tick(view(page), '改第二章的开头')
     await expect.poll(() => read(run, '写作/待办.md')).toContain(`- [ ] 改第二章的开头 📅 ${T2}\n`)
     await expect(row(folderGroup(page, '写作'), '改第二章的开头')).not.toHaveClass(/done/)
@@ -192,10 +192,10 @@ test('点一条弹详情小卡：日期、钟点、提醒、重复、在哪篇�
     await expect(row(folderGroup(page, '写作'), '交论文初稿')).toHaveClass(/sel/)
     await expect(pop.locator('.td-pt')).toHaveText('交论文初稿')
     await expect(pop.getByRole('button', { name: '明天' })).toHaveClass(/on/)
-    await expect(pop.getByRole('combobox', { name: '钟点' })).toHaveValue('15:00')
+    await expect(pop.getByRole('combobox', { name: '时间' })).toHaveValue('15:00')
     await expect(pop.getByRole('combobox', { name: '提醒' })).toHaveValue('提前1小时')
     await expect(pop.getByRole('combobox', { name: '重复' })).toHaveValue('')
-    await expect(pop.getByTestId('td-where')).toHaveText('写作/小论文计划.md · 第5行')
+    await expect(pop.getByTestId('td-where')).toHaveText('写作/小论文计划.md · 第 5 行')
     await expect(pop.getByTestId('td-raw')).toHaveText(`- [ ] 交论文初稿 📅 ${T1} 15:00 🔔 提前1小时 ⏫`)
     // 弹在那一行右边，不盖住它
     const r = (await row(folderGroup(page, '写作'), '交论文初稿').boundingBox())!
@@ -209,7 +209,7 @@ test('点一条弹详情小卡：日期、钟点、提醒、重复、在哪篇�
     await expect.poll(() => subs(card(page))).toEqual(['今天 2', '以后 2'])
     await expect(toast(page).locator('span').first()).toHaveText('「交论文初稿」改到今天 15:00')
     // 钟点、提醒、重复
-    await pop.getByRole('combobox', { name: '钟点' }).selectOption('20:00')
+    await pop.getByRole('combobox', { name: '时间' }).selectOption('20:00')
     await expect.poll(() => read(run, '写作/小论文计划.md')).toContain(`- [ ] 交论文初稿 📅 ${T0} 20:00 🔔 提前1小时 ⏫\n`)
     await pop.getByRole('combobox', { name: '重复' }).selectOption('每天')
     await expect.poll(() => read(run, '写作/小论文计划.md')).toContain(`- [ ] 交论文初稿 📅 ${T0} 20:00 🔔 提前1小时 🔁 每天 ⏫\n`)
@@ -240,7 +240,7 @@ test('点一条弹详情小卡：日期、钟点、提醒、重复、在哪篇�
     await expect.poll(() => read(run, '收件箱/待办.md')).toBe(INBOX.replace('- [ ] 买打印纸\n', `- [ ] 买打印纸 📅 ${T1}\n`))
     await expect.poll(() => subs(folderGroup(page, '收件箱'))).toEqual(['过期 1', '今天 2', '明天 2'])
     await expect(toast(page).locator('span').first()).toHaveText('「买打印纸」改到明天')
-    await toast(page).getByRole('button', { name: '撤回' }).click()
+    await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => read(run, '收件箱/待办.md')).toBe(INBOX)
   } finally {
     await run.close()
@@ -252,24 +252,25 @@ test('加一条：左边写进 收件箱/待办.md（认「明天下午三点」
   const { page } = run
   try {
     await writingHomeAndCell(page)
-    const qa = cell(page).getByRole('textbox', { name: '加一条' })
+    const qa = cell(page).getByRole('textbox', { name: '新建' })
     await qa.click()
     await page.keyboard.type('明天下午三点交论文')
-    await expect(cell(page).getByTestId('td-hint')).toHaveText('认出来：明天 15:00 · 「交论文」 · 回车加进收件箱')
+    await expect(cell(page).getByTestId('td-hint')).toHaveText('认出来：明天 15:00 · 「交论文」 · 回车添加到收件箱')
     // 正在打字时外面改了一篇（画布今日、Git）：字不丢、焦点还在
     writeFileSync(join(run.vault, '课程/ecp/Lecture05 笔记.md'), ECP + `- [ ] 外面加的一条 📅 ${T0} 09:00\n`)
-    await expect(row(folderGroup(page, '课程 › ecp'), '外面加的一条')).toBeVisible({ timeout: 3000 })
+    // 外面那一改靠文件监听送到：macOS 机器忙时晚到几秒（r5-writing 白板那条实测 0.3 到 8 秒），等它真出现
+    await expect(row(folderGroup(page, '课程 › ecp'), '外面加的一条')).toBeVisible({ timeout: 30_000 })
     await expect(qa).toHaveValue('明天下午三点交论文')
     await expect(qa).toBeFocused()
     await page.keyboard.press('Enter')
     await expect.poll(() => read(run, '收件箱/待办.md')).toBe(INBOX.replace('- [ ] 买打印纸\n', `- [ ] 买打印纸\n- [ ] 交论文 📅 ${T1} 15:00\n`))
     await expect(qa).toHaveValue('')
     await expect(row(folderGroup(page, '收件箱'), '交论文')).toBeVisible()
-    await expect.poll(() => subs(folderGroup(page, '收件箱'))).toEqual(['过期 1', '今天 2', '明天 2', '没定日子 1'])
-    await expect(toast(page).locator('span').first()).toHaveText('加上了「交论文」 · 明天 15:00')
+    await expect.poll(() => subs(folderGroup(page, '收件箱'))).toEqual(['过期 1', '今天 2', '明天 2', '无日期 1'])
+    await expect(toast(page).locator('span').first()).toHaveText('已添加「交论文」 · 明天 15:00')
 
     // 首页卡：写进 写作/待办.md
-    await card(page).getByRole('textbox', { name: '首页加一条' }).click()
+    await card(page).getByRole('textbox', { name: '在首页新建待办' }).click()
     // 「周末」现在认成日子（task-pd289）：这里只看写进哪一篇，用不带时间词的一句
     await page.keyboard.type('整理参考文献')
     await page.keyboard.press('Enter')
@@ -279,7 +280,7 @@ test('加一条：左边写进 收件箱/待办.md（认「明天下午三点」
 
     // 任务界面：写进这一篇
     await folderGroup(page, '写作').getByRole('button', { name: '打开 写作/待办 ›' }).click()
-    await view(page).getByRole('textbox', { name: '任务界面加一条' }).click()
+    await view(page).getByRole('textbox', { name: '在任务界面新建待办' }).click()
     await page.keyboard.type('后天上午十点交稿')
     await page.keyboard.press('Enter')
     await expect.poll(() => read(run, '写作/待办.md')).toContain(`- [ ] 整理参考文献\n- [ ] 交稿 📅 ${T2} 10:00\n`)
@@ -288,7 +289,7 @@ test('加一条：左边写进 收件箱/待办.md（认「明天下午三点」
     // 写作首页没有「待办」那篇的别的文件夹：首页卡加一条时建 <文件夹>/待办.md
     await page.getByRole('navigation', { name: '左栏' }).getByRole('button', { name: '生活', exact: true }).click()
     await expect(tabOn(page)).toHaveText('生活')
-    await card(page).getByRole('textbox', { name: '首页加一条' }).click()
+    await card(page).getByRole('textbox', { name: '在首页新建待办' }).click()
     await page.keyboard.type('交房租')
     await page.keyboard.press('Enter')
     await expect.poll(() => existsSync(join(run.vault, '生活/待办.md')) && read(run, '生活/待办.md')).toBe('# 待办\n\n- [ ] 交房租\n')
@@ -317,8 +318,8 @@ test('名字叫「待办」的笔记默认用任务界面打开，点「文档�
     // 空着的今天、明天当落点
     await expect.poll(() => subs(view(page))).toEqual(['今天', '明天', '以后 2'])
     await expect(view(page).locator('.td-more', { hasText: '空着，拖一条到「明天」上就改到这天' })).toBeVisible()
-    await expect(view(page).getByRole('button', { name: '已完成1条 ›' })).toBeVisible()
-    await view(page).getByRole('button', { name: '已完成1条 ›' }).click()
+    await expect(view(page).getByRole('button', { name: '已完成 · 1 ›' })).toBeVisible()
+    await view(page).getByRole('button', { name: '已完成 · 1 ›' }).click()
     await expect(row(view(page), '交读书报告')).toHaveClass(/done/)
     // 想看原文：点「文档」
     await acts(page).getByRole('tab', { name: '文档' }).click()
@@ -373,7 +374,7 @@ test('文件树、文件夹首页的文件列表、「最近」里不显示名�
     // 首页文件列表
     await page.getByRole('navigation', { name: '左栏' }).getByRole('button', { name: '写作', exact: true }).click()
     const content = pane(page).getByTestId('folder-content')
-    await expect(content.locator('.fc-n')).toHaveText('1篇')
+    await expect(content.locator('.fc-n')).toHaveText('1 篇')
     await expect(content).not.toContainText('待办')
     // 「最近」
     await leftView(page, '最近')
@@ -386,13 +387,13 @@ test('文件树、文件夹首页的文件列表、「最近」里不显示名�
     await dlg.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '文件和附件', exact: true }).click()
     const sw = dlg.locator('[data-row="showTodo"]').getByRole('switch')
     await expect(sw).toHaveAttribute('aria-checked', 'false')
-    await expect(dlg.locator('[data-row="showTodo"]')).toContainText('名字叫「待办」的笔记也列在文件树、首页文件列表和「最近」里')
+    await expect(dlg.locator('[data-row="showTodo"]')).toContainText('在文件树、文件列表和「最近」中显示「待办」笔记')
     await sw.click()
     await expect(sw).toHaveAttribute('aria-checked', 'true')
     await expect.poll(() => settingsJson(run).files?.showTodo).toBe(true)
     await page.keyboard.press('Escape')
     await expect(page.locator('aside.side .nav .si .truncate', { hasText: /^待办$/ }).first()).toBeVisible()
-    await expect(content.locator('.fc-n')).toHaveText('2篇')
+    await expect(content.locator('.fc-n')).toHaveText('2 篇')
     await leftView(page, '文件')
     await expect.poll(() => treeRows(page)).toContain('待办')
     // 关回去：又不显示
@@ -405,7 +406,7 @@ test('文件树、文件夹首页的文件列表、「最近」里不显示名�
   }
 })
 
-test('文件夹首页卡里存在 .首页.json 的旧待办：打开首页时一次搬进 <文件夹>/待办.md（一次提交，能撤回）', async () => {
+test('文件夹首页卡里存在 .首页.json 的旧待办：打开首页时一次搬进 <文件夹>/待办.md（一次提交，可撤销）', async () => {
   const home = { style: 'a', order: ['recent', 'todo'], hidden: [], widgets: { recent: { type: 'recent' }, todo: { type: 'todo', todos: ['交房租', '[x] 买菜'] } }, sizes: { todo: 2 } }
   const run = await launch({ ...VAULT, '生活/.首页.json': JSON.stringify(home, null, 2) + '\n', '生活/购物.md': '# 购物\n' })
   const { page } = run
@@ -414,32 +415,32 @@ test('文件夹首页卡里存在 .首页.json 的旧待办：打开首页时一
     await expect(tabOn(page)).toHaveText('生活')
     await expect.poll(() => existsSync(join(run.vault, '生活/待办.md')) && read(run, '生活/待办.md')).toBe('# 待办\n\n- [ ] 交房租\n- [x] 买菜\n')
     await expect(row(card(page), '交房租')).toBeVisible()
-    await expect(card(page).getByRole('button', { name: '已完成1条 ›' })).toBeVisible()
+    await expect(card(page).getByRole('button', { name: '已完成 · 1 ›' })).toBeVisible()
     expect(JSON.parse(read(run, '生活/.首页.json')).widgets.todo.todos).toBeUndefined()
-    await expect(toast(page).locator('span').first()).toHaveText('首页待办卡里的2条搬进了「生活/待办.md」')
-    expect(execFileSync('git', ['-C', run.vault, 'log', '-1', '--format=%s'], { encoding: 'utf8' }).trim()).toBe('首页待办卡里的2条搬进了「生活/待办.md」')
+    await expect(toast(page).locator('span').first()).toHaveText('已将首页待办卡中的 2 条移到「生活/待办.md」')
+    expect(execFileSync('git', ['-C', run.vault, 'log', '-1', '--format=%s'], { encoding: 'utf8' }).trim()).toBe('已将首页待办卡中的 2 条移到「生活/待办.md」')
     expect(execFileSync('git', ['-C', run.vault, 'status', '--porcelain'], { encoding: 'utf8' }).trim()).toBe('')
     // 撤回：两个文件回到搬之前；卡里说一句还有几条旧的没搬，点了再搬
-    await toast(page).getByRole('button', { name: '撤回' }).click()
+    await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => existsSync(join(run.vault, '生活/待办.md'))).toBe(false)
     // 撤回先退回待办.md、再写 .首页.json（两次写）：等后一个写完再读，不然读到的是搬过以后的（时过时不过）
     await expect.poll(() => JSON.parse(read(run, '生活/.首页.json')).widgets.todo.todos).toEqual(['交房租', '[x] 买菜'])
-    await expect(card(page).getByRole('button', { name: '首页卡里还有2条旧待办 · 搬进「生活/待办.md」' })).toBeVisible()
-    await card(page).getByRole('button', { name: '首页卡里还有2条旧待办 · 搬进「生活/待办.md」' }).click()
+    await expect(card(page).getByRole('button', { name: '首页卡里还有 2 条旧待办 · 搬进「生活/待办.md」' })).toBeVisible()
+    await card(page).getByRole('button', { name: '首页卡里还有 2 条旧待办 · 搬进「生活/待办.md」' }).click()
     await expect.poll(() => existsSync(join(run.vault, '生活/待办.md')) && read(run, '生活/待办.md')).toBe('# 待办\n\n- [ ] 交房租\n- [x] 买菜\n')
   } finally {
     await run.close()
   }
 })
 
-test('装了画布今日时详情里多一个「在画布今日里打开」：没有 🆔 的先给这一行加一个（只加那几个字），再打开 canvas-today://task/<🆔>', async () => {
+test('装了画布今日时详情里多一个「在画布今日中打开」：没有 🆔 的先给这一行加一个（只加那几个字），再打开 canvas-today://task/<🆔>', async () => {
   const run = await launch(VAULT, { CN_TODAY_INSTALLED: '1' })
   const { page } = run
   const opened = () => run.app.evaluate(() => (globalThis as unknown as { cnScreen: string[] }).cnScreen.filter((x) => x.includes('canvas-today://')))
   try {
     await leftView(page, '待办')
     await row(folderGroup(page, '收件箱'), '回导师邮件').locator('.td-t').click()
-    await page.getByRole('dialog', { name: '详情' }).getByRole('button', { name: '在画布今日里打开' }).click()
+    await page.getByRole('dialog', { name: '详情' }).getByRole('button', { name: '在画布今日中打开' }).click()
     await expect.poll(() => read(run, '收件箱/待办.md')).toMatch(new RegExp(`- \\[ \\] 回导师邮件 📅 ${T0} 10:30 🆔 [a-z0-9]{6}\\n`))
     const id = /回导师邮件 📅 \S+ \S+ 🆔 ([a-z0-9]{6})/.exec(read(run, '收件箱/待办.md'))![1]!
     // 别的字节一个没动
@@ -447,7 +448,7 @@ test('装了画布今日时详情里多一个「在画布今日里打开」：�
     await expect.poll(opened).toEqual([`用浏览器打开 canvas-today://task/${id}`])
     // 已经有 🆔 的：不再改文件，照样打开
     await row(folderGroup(page, '收件箱'), '回导师邮件').locator('.td-t').click()
-    await page.getByRole('dialog', { name: '详情' }).getByRole('button', { name: '在画布今日里打开' }).click()
+    await page.getByRole('dialog', { name: '详情' }).getByRole('button', { name: '在画布今日中打开' }).click()
     await expect.poll(async () => (await opened()).length).toBe(2)
     expect((read(run, '收件箱/待办.md').match(/🆔/g) ?? []).length).toBe(1)
   } finally {

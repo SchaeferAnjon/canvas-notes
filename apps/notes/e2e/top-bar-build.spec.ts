@@ -19,7 +19,7 @@ const files: Record<string, string> = {
 }
 const chev = (page: Page) => page.locator('.titlebar').getByRole('button', { name: '新建白板、数据库、文件夹' })
 const menu = (page: Page) => page.getByRole('dialog', { name: '新建', exact: true })
-const tabsPop = (page: Page) => page.getByRole('dialog', { name: '打开的标签' })
+const tabsPop = (page: Page) => page.getByRole('dialog', { name: '打开的标签页' })
 const rows = (page: Page) => tabsPop(page).getByRole('option')
 const settingsOf = (run: { userData: string }) => JSON.parse(readFileSync(join(run.userData, 'settings.json'), 'utf8')) as { appearance: { rightBar?: { order: string[]; hidden: string[] } } }
 
@@ -71,18 +71,18 @@ test('① 「+ 新建」带字、和小箭头分开；菜单里「新建文件�
   }
 })
 
-test('② 「N 个标签」一直在；放不下时动作只留图标；列表能搜、↑↓↵、× 关一个、按最近看；「关闭其他」能撤回；⇧⌘A 也开', async () => {
+test('② 「N 个标签」一直在；放不下时动作只留图标；列表能搜、↑↓↵、× 关一个、按最近看；「关闭其他」可撤销；⇧⌘A 也开', async () => {
   const run = await launch(files)
   const { page } = run
   try {
     const more = page.getByTestId('tab-more')
-    await expect(more).toHaveText('1 个标签')
+    await expect(more).toHaveText('1 个标签页')
     // 动作带字（放得下）
     await openNote(page, '冰岛')
     const lb = page.locator('.tabs[data-strip="0"] .acts .lb').first()
     await expect(lb).toBeVisible()
     for (const n of ['第1讲 向量空间', '第2讲 线性无关', '第3讲 线性映射', '梯度下降', '巴菲特传', '小论文计划']) await openNote(page, n)
-    await expect(more).toHaveText('8 个标签')
+    await expect(more).toHaveText('8 个标签页')
     // 开很多、窗口窄：标签放不下，动作只留图标
     await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1100, 800))
     await expect(page.locator('main.center')).toHaveClass(/\btight\b/)
@@ -91,7 +91,7 @@ test('② 「N 个标签」一直在；放不下时动作只留图标；列表�
     // 点开：搜索框拿到焦点，打「线性」：名字里有的两篇、文件夹名里有的「第1讲」，命中数「3 / 8」，按文件夹分组
     await more.click()
     await expect(tabsPop(page)).toBeVisible()
-    await expect(tabsPop(page).getByRole('textbox', { name: '搜索标签' })).toBeFocused()
+    await expect(tabsPop(page).getByRole('textbox', { name: '搜索标签页' })).toBeFocused()
     await page.keyboard.type('线性')
     await expect(rows(page)).toHaveText(['第1讲 向量空间', '第2讲 线性无关', '第3讲 线性映射'])
     await expect(tabsPop(page).locator('.tl-find .n')).toHaveText('3 / 8')
@@ -109,11 +109,11 @@ test('② 「N 个标签」一直在；放不下时动作只留图标；列表�
     await expect(tabsPop(page)).toBeVisible()
     await expect(rows(page)).toHaveCount(8)
     await expect(rows(page).filter({ hasText: '第3讲 线性映射' })).toHaveAttribute('aria-selected', 'true')
-    await expect(rows(page).filter({ hasText: '第3讲 线性映射' })).toContainText('正在看')
+    await expect(rows(page).filter({ hasText: '第3讲 线性映射' })).toContainText('当前查看')
     await rows(page).filter({ hasText: '冰岛' }).hover()
     await tabsPop(page).getByRole('button', { name: '关闭「冰岛」' }).click()
     await expect(rows(page)).toHaveCount(7)
-    await expect(more).toHaveText('7 个标签')
+    await expect(more).toHaveText('7 个标签页')
     // 按最近看：正在看的第一个，上一个在前面的「小论文计划」第二（↓ 走过的不算看）
     await tabsPop(page).getByRole('radio', { name: '按最近查看' }).click()
     await expect(rows(page).first()).toContainText('第3讲 线性映射')
@@ -121,10 +121,10 @@ test('② 「N 个标签」一直在；放不下时动作只留图标；列表�
     // 关闭其他：只剩正在看的；底栏撤回放回原来的位置
     await tabsPop(page).getByRole('button', { name: '关闭其他' }).click()
     await expect(tabsPop(page)).toHaveCount(0)
-    await expect(more).toHaveText('1 个标签')
-    await expect(page.getByTestId('toast')).toContainText('已关闭 6 个标签')
-    await page.getByTestId('toast').getByRole('button', { name: '撤回' }).click()
-    await expect(more).toHaveText('7 个标签')
+    await expect(more).toHaveText('1 个标签页')
+    await expect(page.getByTestId('toast')).toContainText('已关闭 6 个标签页')
+    await page.getByTestId('toast').getByRole('button', { name: '撤销' }).click()
+    await expect(more).toHaveText('7 个标签页')
     await expect(page.locator('.tabs[data-strip="0"] .tlist .tab .truncate')).toHaveText(['首页', '第1讲 向量空间', '第2讲 线性无关', '第3讲 线性映射', '梯度下降', '巴菲特传', '小论文计划'])
     await expect(tabOn(page)).toHaveText('第3讲 线性映射')
   } finally {
@@ -153,7 +153,7 @@ test('② 「关闭 3 天没看的」：只关 3 天以上没在前面的，正�
     await tabsPop(page).getByRole('radio', { name: '按最近查看' }).click()
     await old.click()
     await expect(page.locator('.tabs[data-strip="0"] .tlist .tab .truncate')).toHaveText(['首页', '第1讲 向量空间', '巴菲特传'])
-    await expect(page.getByTestId('toast')).toContainText('已关闭 2 个标签')
+    await expect(page.getByTestId('toast')).toContainText('已关闭 2 个标签页')
     // 再开：记着「按最近看」，没有 3 天没看的了，那颗灰着
     await page.getByTestId('tab-more').click()
     await expect(tabsPop(page).getByRole('radio', { name: '按最近查看' })).toHaveAttribute('aria-checked', 'true')

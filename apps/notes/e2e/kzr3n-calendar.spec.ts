@@ -69,10 +69,10 @@ test('「日历」格：左栏小月历、连接系统日历（系统问一次�
     // 还没连：连接卡
     const card = side(page).locator('[data-part="连接系统日历"]')
     await expect(card.locator('b')).toHaveText('连接系统日历')
-    await expect(calp(page).getByTestId('cal-sub')).toContainText('还没连接系统日历')
+    await expect(calp(page).getByTestId('cal-sub')).toContainText('未连接系统日历')
     await expect(calp(page).locator('.cal-blk.ev')).toHaveCount(0)
     await card.getByRole('button', { name: '连接系统日历' }).click()
-    await expect(toast(page)).toContainText('连上了系统日历')
+    await expect(toast(page)).toContainText('已连接系统日历')
     const calls = (JSON.parse(readFileSync(run.memFile, 'utf8')) as { calls: string[] }).calls
     expect(calls.filter((c) => c === 'calRequest')).toHaveLength(1)
     // 左栏：系统日历带锁、提醒事项「画布今日」两边同步
@@ -121,7 +121,7 @@ test('「日历」格：左栏小月历、连接系统日历（系统问一次�
   }
 })
 
-test('帮我排进空着的时间（假 AI）：虚线框是排好的样子，收下只往那几行的 📅 后面写钟点，能撤回', async () => {
+test('帮我排进空着的时间（假 AI）：虚线框是排好的样子，收下只往那几行的 📅 后面写钟点，可撤销', async () => {
   const run = await start({ ...SEED, calAuth: 'full' })
   const { page } = run
   try {
@@ -130,15 +130,15 @@ test('帮我排进空着的时间（假 AI）：虚线框是排好的样子，�
     await calp(page).getByRole('button', { name: '帮我排进空着的时间' }).click()
     const ai = calp(page).locator('[data-part="AI 帮忙"]')
     await expect(ai).toContainText('在看这两天的空档')
-    await expect(ai).toContainText(/想把\d条排进空着的时间/)
-    await expect(ai).toContainText('避开了系统日历里的日程')
+    await expect(ai).toContainText(/想把 \d+ 条排进空着的时间/)
+    await expect(ai).toContainText('已避开系统日历中的日程')
     await expect(calp(page).locator('.cal-blk.ghost').first()).toBeVisible()
     await ai.getByRole('button', { name: '收下' }).click()
     await expect(ai).toHaveCount(0)
     // 补实验图（明天、没钟点）写上了钟点，别的字不动；取快递（今天、没钟点）晚上九点以后排不进今天
     await expect.poll(() => read(run, '写作/小论文计划.md')).toMatch(new RegExp(`^# 小论文计划\\n\\n- \\[ \\] 交论文初稿 📅 ${T1} 15:00 🔔 提前1小时\\n- \\[ \\] 补实验图 📅 ${T1} \\d{2}:\\d{2}\\n$`))
-    await expect(toast(page)).toContainText(/排好了\d条/)
-    await toast(page).getByRole('button', { name: '撤回' }).click()
+    await expect(toast(page)).toContainText(/已排定 \d+ 条/)
+    await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => read(run, '写作/小论文计划.md')).toBe(PLAN)
     await expect.poll(() => read(run, '收件箱/待办.md')).toBe(INBOX)
   } finally {
@@ -161,7 +161,7 @@ test('真的 Claude Code：帮我排进空着的时间，收下写进笔记', as
     const t0 = Date.now()
     await calp(page).getByRole('button', { name: '帮我排进空着的时间' }).click()
     const ai = calp(page).locator('[data-part="AI 帮忙"]')
-    await expect(ai).toContainText(/想把\d条排进空着的时间|排不下|没有还没定钟点/, { timeout: 240_000 })
+    await expect(ai).toContainText(/想把 \d+ 条排进空着的时间|空闲时间不足|无未定时间的待办/, { timeout: 240_000 })
     console.log(`[真 AI] ${((Date.now() - t0) / 1000).toFixed(1)} 秒：${await ai.textContent()}`)
     if (await ai.getByRole('button', { name: '收下' }).count()) {
       await ai.getByRole('button', { name: '收下' }).click()

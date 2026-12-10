@@ -21,7 +21,7 @@ const files = {
   '随手记.md': '# 随手记\n\n一段字。\n',
 }
 
-test('AI 一轮里删文件、答的途中自动提交来了：不报「提交没成功」，这一轮一次提交带上全部改动，撤回一下全回来', async () => {
+test('AI 一轮里删文件、答的途中自动提交来了：不报「提交没成功」，这一轮一次提交带上全部改动，撤销一下全回来', async () => {
   test.setTimeout(120_000)
   const script = join(mkdtempSync(join(tmpdir(), 'cn-race-')), 'script.json')
   writeFileSync(
@@ -73,9 +73,9 @@ test('AI 一轮里删文件、答的途中自动提交来了：不报「提交�
     expect(readFileSync(join(vault, '收件箱/读书清单.md'), 'utf8')).toContain('《穷查理宝典》')
 
     // 撤回这一轮：两条剪藏回来、读书清单回到原样
-    await msg.getByTestId('ai-change').getByRole('button', { name: '撤回' }).click()
-    await expect(msg.getByTestId('ai-change')).toContainText('已撤回', { timeout: 15_000 })
-    if (SHOTS) await page.screenshot({ path: join(SHOTS, 'race-2-撤回了.png') })
+    await msg.getByTestId('ai-change').getByRole('button', { name: '撤销' }).click()
+    await expect(msg.getByTestId('ai-change')).toContainText('已撤销', { timeout: 15_000 })
+    if (SHOTS) await page.screenshot({ path: join(SHOTS, 'race-2-撤销了.png') })
     expect(existsSync(join(vault, '收件箱/Spaced repetition is an.md'))).toBe(true)
     expect(existsSync(join(vault, '收件箱/测试剪藏 2.md'))).toBe(true)
     expect(readFileSync(join(vault, '收件箱/读书清单.md'), 'utf8')).toBe(files['收件箱/读书清单.md'])

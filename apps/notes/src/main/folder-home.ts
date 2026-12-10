@@ -304,7 +304,7 @@ export function registerFolderHome(getVault: () => Vault, getWin: () => BrowserW
     const ask = {
       type: 'warning' as const,
       message: `把「${folder.split('/').pop()}」${n ? `和里面 ${n} 个文件` : ''}移到废纸篓？`,
-      detail: `${att ? `里面笔记的 ${att} 个附件（图）一起移走，别的笔记也在用的留下。` : ''}会提交一次，在历史里能撤回；也能在访达的废纸篓里找回。`,
+      detail: `${att ? `里面笔记的 ${att} 个附件（图）一起移走，别的笔记也在用的留下。` : ''}记为一次提交，可在历史中撤销，也可在访达的废纸篓中放回原处。`,
       buttons: ['移到废纸篓', '取消'],
       defaultId: 0,
       cancelId: 1,

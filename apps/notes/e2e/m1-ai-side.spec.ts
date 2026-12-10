@@ -10,7 +10,7 @@ import { LECTURE } from './fixtures/pdf'
 const PDF = '课程/线代/第3讲.pdf'
 const ai = (page: Page) => page.getByRole('complementary', { name: '边读边问 AI' })
 
-test('旁支：reading:ask 带 side 时第一问从主对话分叉（会话号另起），同一条旁支接着问接着它自己的；两条旁支各是各的；主对话的会话不动', async () => {
+test('旁支：reading:ask 带 side 时第一问从主对话分叉（会话号另起），同一条旁支接着问接着单独设置；两条旁支各是各的；主对话的会话不动', async () => {
   const run = await launch({ [PDF]: LECTURE }, { CN_AI_FAKE: '1' })
   const { page } = run
   const sessions = () => {

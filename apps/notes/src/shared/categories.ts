@@ -10,8 +10,8 @@ import type { FolderColor } from './left'
 export const CATEGORY_FILE = '.canvas-notes/分类.json'
 
 /** 分组：收件箱不在哪一组（在最前），其余两组之间活动栏和树里各一条线 */
-export type CategoryGroup = '' | '读进来的' | '自己写的'
-export const CATEGORY_GROUPS: CategoryGroup[] = ['', '读进来的', '自己写的']
+export type CategoryGroup = '' | '收集' | '创作'
+export const CATEGORY_GROUPS: CategoryGroup[] = ['', '收集', '创作']
 
 /** 默认封面：自带的照片，或这一类自己的颜色铺的渐变 */
 export type CategoryCover = { kind: 'builtin'; id: 'aurora' | 'myvatn' | 'icebergs' | 'vik' | 'black-beach' | 'gullfoss' } | { kind: 'color'; color: FolderColor }
@@ -29,14 +29,14 @@ export interface Category {
 }
 
 export const CATEGORIES: readonly Category[] = [
-  { name: '收件箱', icon: 'inbox', color: 'slate', group: '', desc: '还没想好放哪的先进这里，梦游每周帮你分一分', cover: { kind: 'color', color: 'slate' } },
-  { name: '课程', icon: 'folder-library', color: 'sky', group: '读进来的', desc: '在上的课：课件、笔记、疑惑，一门课一个文件夹', cover: { kind: 'builtin', id: 'aurora' } },
-  { name: '阅读', icon: 'book', color: 'green', group: '读进来的', desc: '读的书和划线；微信读书同步进来的也放这里', cover: { kind: 'builtin', id: 'myvatn' } },
-  { name: '剪藏', icon: 'bookmark', color: 'purple', group: '读进来的', desc: '从网页、视频、PDF剪下来的原文，原样留着不改', cover: { kind: 'builtin', id: 'icebergs' } },
-  { name: '周记', icon: 'calendar', color: 'olive', group: '自己写的', desc: '每周一篇：这周做了什么、下周想做什么', cover: { kind: 'builtin', id: 'vik' } },
-  { name: '写作', icon: 'edit', color: 'red', group: '自己写的', desc: '写给别人看的：游记、书评、专栏', cover: { kind: 'builtin', id: 'black-beach' } },
-  { name: '项目', icon: 'project', color: 'orange', group: '自己写的', desc: '有终点、做完就结束的事：一次旅行、一次搬家、一份申请', cover: { kind: 'color', color: 'orange' } },
-  { name: '生活', icon: 'heart', color: 'pink', group: '自己写的', desc: '一直要照看、没有终点的事：身体、钱、家、人', cover: { kind: 'builtin', id: 'gullfoss' } },
+  { name: '收件箱', icon: 'inbox', color: 'slate', group: '', desc: '待归类的笔记，梦游每周归类', cover: { kind: 'color', color: 'slate' } },
+  { name: '课程', icon: 'folder-library', color: 'sky', group: '收集', desc: '在修课程：课件、笔记、疑问，每门课一个文件夹', cover: { kind: 'builtin', id: 'aurora' } },
+  { name: '阅读', icon: 'book', color: 'green', group: '收集', desc: '书籍和划线，含微信读书同步', cover: { kind: 'builtin', id: 'myvatn' } },
+  { name: '剪藏', icon: 'bookmark', color: 'purple', group: '收集', desc: '网页、视频、PDF 的剪藏原文', cover: { kind: 'builtin', id: 'icebergs' } },
+  { name: '周记', icon: 'calendar', color: 'olive', group: '创作', desc: '每周一篇：本周回顾、下周计划', cover: { kind: 'builtin', id: 'vik' } },
+  { name: '写作', icon: 'edit', color: 'red', group: '创作', desc: '发表的文章：游记、书评、专栏', cover: { kind: 'builtin', id: 'black-beach' } },
+  { name: '项目', icon: 'project', color: 'orange', group: '创作', desc: '有截止的事：旅行、搬家、申请', cover: { kind: 'color', color: 'orange' } },
+  { name: '生活', icon: 'heart', color: 'pink', group: '创作', desc: '长期照看的事：健康、财务、家庭、人际', cover: { kind: 'builtin', id: 'gullfoss' } },
 ]
 
 export const CATEGORY_NAMES: readonly string[] = CATEGORIES.map((c) => c.name)

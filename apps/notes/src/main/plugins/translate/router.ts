@@ -184,7 +184,7 @@ export class EngineRouter {
       const pick = s.engineMode === 'pick' && s.pick === id && (s.pickModel || s.pickEffort) ? { ...(s.pickModel ? { model: s.pickModel } : {}), ...(s.pickEffort ? { effort: s.pickEffort } : {}) } : undefined
       return await this.d.cli.ask(id, system, prompt, ac.signal, (d) => (poke(), onText(d)), pick)
     } catch (e) {
-      if (timedOut && !signal.aborted) throw new TranslateError({ code: 'timeout', engine: id, raw: `${engineMeta(id).name} 等了 ${Math.round(idleMs / 1000)} 秒没回应` })
+      if (timedOut && !signal.aborted) throw new TranslateError({ code: 'timeout', engine: id, raw: `${engineMeta(id).name} ${Math.round(idleMs / 1000)} 秒无响应` })
       throw e
     } finally {
       clearTimeout(idle)
@@ -212,11 +212,13 @@ export function noneReason(list: Pick<EngineStatus, 'id' | 'name' | 'kind' | 'st
   const api = list.filter((e) => e.kind === 'api')
   for (const [st, names] of by) {
     if (st === 'nokey' && api.length && names.length === api.length) {
-      parts.push('API都没填Key')
+      parts.push('API 均未填写 Key')
       continue
     }
-    const word = st === 'missing' ? '没装' : st === 'login' ? '没登录' : st === 'nokey' ? '没填Key' : st === 'badkey' ? 'Key不对' : st === 'nobalance' ? '余额不够' : '模型不对'
-    parts.push(`${names.join('、')}${/^[A-Za-z]/.test(word) ? ' ' : ''}${word}`)
+    const word = st === 'missing' ? '未安装' : st === 'login' ? '未登录' : st === 'nokey' ? '未设置 Key' : st === 'badkey' ? 'Key 无效' : st === 'nobalance' ? '余额不够' : '模型不对'
+    const who = names.join('、')
+    // 中文和西文之间空一格（「OpenCode 未安装」「Claude API 未设置 Key」）
+    parts.push(`${who}${/[A-Za-z0-9]$/.test(who) || /^[A-Za-z]/.test(word) ? ' ' : ''}${word}`)
   }
   return parts.join('，') || '没有能用的翻译引擎'
 }

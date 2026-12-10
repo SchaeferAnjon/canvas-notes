@@ -64,24 +64,24 @@ export interface WCtx {
 
 // 不翻：键，画的地方翻
 const EMPTY: Record<string, string> = {
-  courses: '还没有课。左栏「课程」头上新建一门。', // 不翻
-  slides: '把PDF拖到这张卡上，就收进这门课；问到第几页也会记在这里。', // 不翻
-  review: '这门课还没有卡送进Anki。在下面「读PDF时问过的」点「出卡」，AI改好你一张张过。', // 不翻
-  reviews: '这几门课还没有卡送进Anki。在每门课首页「读PDF时问过的」点「出卡」。', // 不翻
-  exams: '还没有哪门课填了考试日期。在那门课的首页点「考试倒计时」填。', // 不翻
-  exam: '还没填考试日期。点一下填。', // 不翻
-  notes: '还没有笔记和导图。读课件时问AI，笔记会自己写好放进来。', // 不翻
-  doubts: '还没问过。读课件时框一块问AI，问过的都在这里，能一键出卡。', // 不翻
-  feynman: '还没讲过。在白板上选导图的一支或几张卡，点工具板「费曼学习」讲给AI学生听。', // 不翻
-  viz: '还没有可视化。问AI时点「做个可视化」，做好的放这里。', // 不翻
+  courses: '暂无课程。在左栏「课程」标题处新建。', // 不翻
+  slides: '把 PDF 拖到这张卡上，就收进这门课；问到第几页也会记在这里。', // 不翻
+  review: '此课程尚无卡片送入 Anki。在下方「读 PDF 时问过的」中点击「出卡」，AI 修改后逐张审阅。', // 不翻
+  reviews: '尚无 Anki 卡片', // 不翻
+  exams: '未设置考试日期', // 不翻
+  exam: '未填写考试日期。点击填写。', // 不翻
+  notes: '暂无笔记和导图。阅读课件时提问 AI，笔记会自动生成并添加到此处。', // 不翻
+  doubts: '暂无提问。阅读课件时框选区域提问 AI，提问记录显示在此处，可一键出卡。', // 不翻
+  feynman: '暂无讲解记录。在白板上选择导图的一个分支或几张卡片，点击工具板「费曼学习」讲给 AI 学生听。', // 不翻
+  viz: '暂无可视化。提问 AI 时点击「做个可视化」，生成的结果显示在此处。', // 不翻
   todo: '没有待办。', // 不翻
-  links: '还没有链接。', // 不翻
-  board: '还没选白板。', // 不翻
+  links: '暂无链接。', // 不翻
+  board: '未选择白板。', // 不翻
   text: '写点这门课的信息：老师、教室、考试范围。', // 不翻
-  recent: '这里还没动过东西。', // 不翻
-  progress: '还没定阶段。', // 不翻
+  recent: '暂无改动。', // 不翻
+  progress: '未设置阶段。', // 不翻
   drafts: '没有草稿。', // 不翻
-  clips: '还没有剪藏。', // 不翻
+  clips: '暂无剪藏。', // 不翻
   list: '没有符合条件的文件。改一改条件，或者等这个文件夹里多一些东西。', // 不翻
 }
 
@@ -139,7 +139,7 @@ function Rows(props: { c: WCtx; list: PropFile[]; limit: number; right?(f: PropF
           <span className="r num">{props.right?.(f) ?? ''}</span>
         </button>
       ))}
-      <More n={props.list.length} shown={props.limit} text={t('全部{n}篇 · 打开列表看', { n: props.list.length })} onAll={c.onAll} />
+      <More n={props.list.length} shown={props.limit} text={t('全部 {n} 篇 · 打开列表看', { n: props.list.length })} onAll={c.onAll} />
     </>
   )
 }
@@ -156,7 +156,7 @@ export function CondBody(props: { c: WCtx; cond: Cond }) {
   const t = useT()
   const list = condResult(c, cond)
   if (!list.length) return <p className="fw-empty">{t(EMPTY[c.home.widgets[c.id]!.type] ?? EMPTY.list!)}</p>
-  const right = (f: PropFile) => (f.props['第几讲'] ? t('第{n}讲', { n: f.props['第几讲'] }) : '') // 不翻：属性键、属性值照文件里的写
+  const right = (f: PropFile) => (f.props['第几讲'] ? t('第 {n} 讲', { n: f.props['第几讲'] }) : '') // 不翻：属性键、属性值照文件里的写
   if (cond.view === 'cards')
     return (
       <div className="fw-cards">
@@ -268,7 +268,7 @@ export function WidgetBody(props: { c: WCtx; w: WidgetData }) {
         <button className="fw-board" onClick={() => c.onOpen(b.path)} {...item(c, b.path)}>
           <span className="fw-th" style={{ background: b.board!.color }} />
           <b>{titleOf(b.path)}</b>
-          <span>{t('白板 · {n}张卡片', { n: b.board!.cards })}</span>
+          <span>{t('白板 · {n} 张卡片', { n: b.board!.cards })}</span>
         </button>
       ) : (
         <p className="fw-empty">{t(EMPTY.board!)}</p>
@@ -310,10 +310,10 @@ export function WidgetBody(props: { c: WCtx; w: WidgetData }) {
               <Codicon name="folder" size={14} />
               {/* 不翻：比的是 kindOf 给的「未分主题」，显示时翻 */}
               <span className="truncate">{topic === '未分主题' ? t('未分主题') : topic}</span>
-              <span className="r num">{t('{n}篇', { n })}</span>
+              <span className="r num">{t('{n} 篇', { n })}</span>
             </button>
           ))}
-          <More n={list.length} shown={5} text={t('全部{n}个主题 · 打开列表看', { n: list.length })} onAll={c.onAll} />
+          <More n={list.length} shown={5} text={t('全部 {n} 个主题 · 打开列表看', { n: list.length })} onAll={c.onAll} />
         </>
       ) : (
         <p className="fw-empty">{t(EMPTY.clips!)}</p>
@@ -379,13 +379,13 @@ function Slides(props: { c: WCtx; list: PropFile[] }) {
         ))}
         {/* 格子里只放加号和一行「拖 PDF」，整句放悬停提示（CN-113：中间栏窄时两行字折成三四行） */}
         {!c.editing && (
-          <div className="fw-dropcell" data-testid="slides-dropcell" data-tip={t('把PDF拖到这张卡上，就收进{name}', { name: course })} data-side="below">
+          <div className="fw-dropcell" data-testid="slides-dropcell" data-tip={t('把 PDF 拖到这张卡上，就收进{name}', { name: course })} data-side="below">
             <Codicon name="add" size={14} />
-            <span>{t('拖PDF')}</span>
+            <span>{t('拖 PDF')}</span>
           </div>
         )}
       </div>
-      <More n={props.list.length} shown={shown.length} text={t('全部{n}份 · 打开列表看', { n: props.list.length })} onAll={c.onAll} />
+      <More n={props.list.length} shown={shown.length} text={t('全部 {n} 份 · 打开列表看', { n: props.list.length })} onAll={c.onAll} />
     </>
   )
 }
@@ -414,9 +414,9 @@ function SlideCover({ c, f }: { c: WCtx; f: PropFile }) {
               {t('读完')}
             </>
           ) : at ? (
-            t('问到{at} / {pages}页', { at, pages: pages || '?' })
+            t('问到{at} / {pages} 页', { at, pages: pages || '?' })
           ) : (
-            t('没开始')
+            t('未开始')
           )}
         </span>
       </span>
@@ -459,12 +459,12 @@ function Courses(props: { c: WCtx }) {
               <i className="fw-bar" aria-hidden>
                 <i style={{ width: `${(x.done / x.total) * 100}%` }} />
               </i>
-              <span className="r num">{t('{done}/{total}讲', { done: x.done, total: x.total })}</span>
+              <span className="r num">{t('{done}/{total} 讲', { done: x.done, total: x.total })}</span>
             </>
           )}
         </button>
       ))}
-      <More n={list.length} shown={6} text={t('全部{n}门 · 打开列表看', { n: list.length })} onAll={props.c.onAll} />
+      <More n={list.length} shown={6} text={t('全部 {n} 门 · 打开列表看', { n: list.length })} onAll={props.c.onAll} />
     </>
   )
 }
@@ -499,11 +499,11 @@ function NextExam(props: { c: WCtx }) {
   if (!next) return <p className="fw-empty">{t(EMPTY.exams!)}</p>
   return (
     <div className="fw-exam">
-      <button className="fw-exam-n" onClick={() => openFolderHome(next.folder)} title={t('点一下开那门课')}>
+      <button className="fw-exam-n" onClick={() => openFolderHome(next.folder)} title={t('点击打开该课程')}>
         <span className="big num">{next.days}</span>
         {/* n 只给英文分单复数；course 是那门课的文件夹名（课程/ 下面那一层） */}
         <small>{t('天 · {course}{label}', { n: next.days, course: next.folder.split('/')[1], label: next.label })}</small>
-        <span className="sub">{t('{date} · 星期{w}', { date: dateText(next.date.getTime()), w: t(WEEK[next.date.getDay()]!, { ctx: '星期' }) })}</span>
+        <span className="sub">{t('{date} · 星期 {w}', { date: dateText(next.date.getTime()), w: t(WEEK[next.date.getDay()]!, { ctx: '星期' }) })}</span>
       </button>
     </div>
   )
@@ -519,7 +519,7 @@ export function SlidesResume(props: { c: WCtx }) {
   if (!resume) return null
   return (
     <button className="fw-resume" onClick={() => c.onOpenAt(resume.path, slideAt(resume))} onContextMenu={(e) => onFileMenu(e, resume.path)}>
-      {t('接着读{name} · 第{page}页', { name: slideStem(resume.path), page: slideAt(resume) })}
+      {t('接着读{name} · 第 {page} 页', { name: slideStem(resume.path), page: slideAt(resume) })}
       <Codicon name="chevron-right" size={12} />
     </button>
   )
@@ -548,9 +548,9 @@ function Exam(props: { w: WidgetData; set(p: Partial<WidgetData>): void }) {
       >
         <input name="date" type="date" aria-label={t('考试日期')} defaultValue={w.date ?? ''} autoFocus />
         <input name="label" aria-label={t('叫什么')} placeholder={t('期中考试')} defaultValue={w.label ?? ''} />
-        <input name="next" aria-label={t('下次上课')} placeholder={t('下次上课 周二 10:15 · 数学楼HS 2')} defaultValue={w.next ?? ''} />
+        <input name="next" aria-label={t('下次上课')} placeholder={t('下次上课 周二 10:15 · 数学楼 HS 2')} defaultValue={w.next ?? ''} />
         <button className="btn btn-xs" type="submit">
-          {t('好了')}
+          {t('完成')}
         </button>
       </form>
     )
@@ -561,12 +561,12 @@ function Exam(props: { w: WidgetData; set(p: Partial<WidgetData>): void }) {
           {t(EMPTY.exam!)}
         </button>
       ) : (
-        <button className="fw-exam-n" onClick={() => setEdit(true)} title={t('点一下改日期')}>
+        <button className="fw-exam-n" onClick={() => setEdit(true)} title={t('点击修改日期')}>
           <span className="big num">{Math.max(0, days)}</span>
           {/* n 只给英文分单复数 */}
           <small>{days < 0 ? t('天前{label}', { n: Math.max(0, days), label: w.label || t('考试') }) : t('天后{label}', { n: Math.max(0, days), label: w.label || t('考试') })}</small>
           <span className="sub">
-            {t('{date} · 星期{w}', { date: dateText(d!.getTime()), w: t(WEEK[d!.getDay()]!, { ctx: '星期' }) })}
+            {t('{date} · 星期 {w}', { date: dateText(d!.getTime()), w: t(WEEK[d!.getDay()]!, { ctx: '星期' }) })}
           </span>
         </button>
       )}
@@ -592,14 +592,14 @@ function Asked(props: { c: WCtx; list: CardItem[] }) {
   const un = unsentOf({ label: '', by: '', items: props.list }, sides).length
   return (
     <>
-      {last > 0 && <div className="fw-sub">{t('最近问的 · 第{n}讲', { n: last })}</div>}
+      {last > 0 && <div className="fw-sub">{t('最近问的 · 第 {n} 讲', { n: last })}</div>}
       {recent.slice(0, 3).map((d) => (
         <button key={d.id} className="fw-row" onClick={() => c.onOpenAt(d.pdf, d.page)}>
           <Codicon name={d.quote !== undefined ? 'comment-discussion' : 'comment'} size={14} />
           <span className="truncate">{d.question}</span>
           <span className="r num">
             {d.sent && <Codicon name="check" size={12} className="ok" />}
-            {t('第{n}页', { n: d.page })}
+            {t('第 {n} 页', { n: d.page })}
           </span>
         </button>
       ))}
@@ -607,17 +607,17 @@ function Asked(props: { c: WCtx; list: CardItem[] }) {
         <div className="fw-chips">
           {[...byLec].sort((a, b) => b[0] - a[0]).map(([l, x]) => (
             <button key={l} className="chip num" onClick={() => c.onAsked(x.pdf)}>
-              {t('第{l}讲 {n}问', { l, n: x.n })}
+              {t('第 {l} 讲 {n} 问', { l, n: x.n })}
             </button>
           ))}
         </div>
       )}
       <div className="fw-foot">
-        <span className="num">{sent ? t('{n}问 · {sent}问已在Anki', { n: props.list.length, sent }) : t('{n}问 · 都还没出卡', { n: props.list.length })}</span>
+        <span className="num">{sent ? t('{n} 问 · {sent} 问已在 Anki', { n: props.list.length, sent }) : t('{n} 问 · 均未出卡', { n: props.list.length })}</span>
         <span className="sp" />
         <button className="btn btn-xs btn-primary" disabled={!un} onClick={c.onCards}>
           <AiIcon job="cards" size={14} />
-          {un ? t('出卡 · 没送的{n}问', { n: un }) : t('都出过卡了')}
+          {un ? t('出卡 · 没送的 {n} 问', { n: un }) : t('已全部出卡')}
         </button>
       </div>
     </>
@@ -652,10 +652,10 @@ function Feynman({ c }: { c: WCtx }) {
   if (!s) return null
   if (!s.total) return <p className="fw-empty">{t(EMPTY.feynman!)}</p>
   const why: Record<NonNullable<CourseSummary['next']>['why'], string> = {
-    fail: t('上次没过，隔了一天'),
-    almost: t('上次差一点，隔了三天'),
-    new: t('学过了，还没讲过'),
-    due: t('过了一阵，到期再讲一次'),
+    fail: t('上次未通过，间隔一天'),
+    almost: t('上次差一点，间隔三天'),
+    new: t('已学习，尚未讲解'),
+    due: t('已到期，需再讲一次'),
     exam: t('考前两周，按章串讲一遍'),
   }
   const start = (o: { path: string; topic: string; id?: string; scope?: 'point' | 'section' | 'chapter'; lecture?: number }) => {
@@ -667,13 +667,13 @@ function Feynman({ c }: { c: WCtx }) {
   return (
     <div>
       <div className="fw-fey num" data-testid="fw-feynman-count">
-        {t('核心知识点{n}个', { n: s.total })}
+        {t('核心知识点 {n} 个', { n: s.total })}
         {(
           [
-            ['pass', t('过{n}', { n: s.pass }), s.pass],
-            ['almost', t('差一点{n}', { n: s.almost }), s.almost],
-            ['fail', t('没过{n}', { n: s.fail }), s.fail],
-            ['none', t('没讲过{n}', { n: s.never }), s.never],
+            ['pass', t('过 {n}', { n: s.pass }), s.pass],
+            ['almost', t('差一点 {n}', { n: s.almost }), s.almost],
+            ['fail', t('没过 {n}', { n: s.fail }), s.fail],
+            ['none', t('没讲过 {n}', { n: s.never }), s.never],
           ] as const
         ).map(([k, label, n]) => (
           <span key={k}>
@@ -696,16 +696,16 @@ function Feynman({ c }: { c: WCtx }) {
             .filter((l) => l.lecture !== null)
             .map((l) => (
               <span key={l.lecture} className="chip num">
-                {t('第{l}讲 {pass}/{total}', { l: l.lecture!, pass: l.pass, total: l.total })}
+                {t('第 {l} 讲 {pass}/{total}', { l: l.lecture!, pass: l.pass, total: l.total })}
               </span>
             ))}
         </div>
       )}
       {s.chain !== null && chainAt && (
         <div className="fw-foot">
-          <span>{t('第{l}讲的点都讲过了，串讲一次：每个点一句话，再讲点和点的关系', { l: s.chain })}</span>
+          <span>{t('第 {l} 讲的点均已讲过，请串讲一次：每个点一句话，再讲点与点的关系', { l: s.chain })}</span>
           <span className="sp" />
-          <button className="btn btn-xs" data-testid="fw-feynman-chain" onClick={() => start({ path: chainAt.path, topic: t('第{l}讲', { l: s.chain! }), scope: 'section', lecture: s.chain! })}>
+          <button className="btn btn-xs" data-testid="fw-feynman-chain" onClick={() => start({ path: chainAt.path, topic: t('第 {l} 讲', { l: s.chain! }), scope: 'section', lecture: s.chain! })}>
             {t('串讲这一讲')}
           </button>
         </div>
@@ -731,12 +731,12 @@ function Review({ c }: { c: WCtx }) {
           <span>{t('今天到期')}</span>
         </div>
       </div>
-      <p className="fw-empty">{r.connected ? t('牌组「{deck}」里的卡。数从Anki读，复习在Anki里做。', { deck: r.deck }) : t('{n}张在牌组「{deck}」里。Anki没开着，开了这里写今天到期几张。', { n: r.sent, deck: r.deck })}</p>
+      <p className="fw-empty">{r.connected ? t('牌组「{deck}」里的卡。数从 Anki 读，复习在 Anki 里做。', { deck: r.deck }) : t('牌组「{deck}」中有 {n} 张。Anki 未运行，打开后此处显示今日到期张数。', { n: r.sent, deck: r.deck })}</p>
       <div className="fw-foot">
         <span className="sp" />
         <button className="btn btn-xs" onClick={c.onOpenAnki}>
           <Codicon name="link-external" size={14} />
-          {t('打开Anki')}
+          {t('打开 Anki')}
         </button>
       </div>
     </>
@@ -758,12 +758,12 @@ function Viz(props: { c: WCtx; list: PropFile[] }) {
             <span className="tn">
               <span className="truncate">{titleOf(f.path).replace(/\.html?$/i, '')}</span>
               {/* 不翻：属性键、属性值照文件里的写 */}
-              {f.props['第几讲'] && <small>{t('第{n}讲', { n: f.props['第几讲'] })}</small>}
+              {f.props['第几讲'] && <small>{t('第 {n} 讲', { n: f.props['第几讲'] })}</small>}
             </span>
           </button>
         ))}
       </div>
-      <More n={props.list.length} shown={4} text={t('全部{n}个 · 打开列表看', { n: props.list.length })} onAll={c.onAll} />
+      <More n={props.list.length} shown={4} text={t('全部 {n} 个 · 打开列表看', { n: props.list.length })} onAll={c.onAll} />
     </>
   )
 }
@@ -808,13 +808,13 @@ function Links(props: { w: WidgetData; set(p: Partial<WidgetData>): void }) {
           <input aria-label={t('链接名字')} placeholder={t('名字')} value={n} onChange={(e) => setN(e.target.value)} autoFocus />
           <input aria-label={t('网址')} placeholder={t('网址')} value={u} onChange={(e) => setU(e.target.value)} />
           <button className="btn btn-xs" type="submit">
-            {t('加上')}
+            {t('添加')}
           </button>
         </form>
       ) : (
         <button className="fw-more" onClick={() => setAdding(true)}>
           <Codicon name="add" size={12} />
-          {t('加一个链接')}
+          {t('添加链接')}
         </button>
       )}
     </div>
@@ -869,8 +869,8 @@ export function ago(ms: number, now = Date.now()): string {
   const d = Math.floor((new Date(now).setHours(24, 0, 0, 0) - ms) / 86400_000)
   if (d <= 0) return tNow('今天')
   if (d === 1) return tNow('昨天')
-  if (d < 7) return tNow('{n}天前', { n: d })
+  if (d < 7) return tNow('{n} 天前', { n: d })
   if (d < 14) return tNow('上周')
-  if (d < 60) return tNow('{n}周前', { n: Math.floor(d / 7) })
-  return tNow('{n}个月前', { n: Math.floor(d / 30) })
+  if (d < 60) return tNow('{n} 周前', { n: Math.floor(d / 7) })
+  return tNow('{n} 个月前', { n: Math.floor(d / 30) })
 }

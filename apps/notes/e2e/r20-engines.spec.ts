@@ -13,7 +13,7 @@ import { launch, openAi, openNote } from './app'
 const files = { '随手记.md': '# 随手记\n\n一段字。\n' }
 const dialog = (page: Page) => page.getByRole('dialog', { name: '设置' })
 /** 设置 › AI「各家命令行」那一组的一行（设置方向 A：data-row 是 cliClaude、cliCodex…） */
-const cli = (page: Page, id: string) => dialog(page).getByRole('group', { name: '各家命令行' }).locator(`[data-row="cli${id.charAt(0).toUpperCase()}${id.slice(1)}"]`)
+const cli = (page: Page, id: string) => dialog(page).getByRole('group', { name: '命令行工具' }).locator(`[data-row="cli${id.charAt(0).toUpperCase()}${id.slice(1)}"]`)
 const menu = (page: Page, name: string) => page.getByRole('menu', { name, exact: true })
 /** 菜单里名字正好是 name 的那一项（右边的小字不算） */
 const item = (page: Page, menuName: string, name: string | RegExp) => menu(page, menuName).getByRole('menuitemradio').filter({ has: page.locator('.nm', { hasText: typeof name === 'string' ? new RegExp(`^${name}$`) : name }) })
@@ -36,7 +36,7 @@ async function choose(page: Page, testid: string, menuName: string, family: stri
   }
   if (effort) {
     await dialog(page).getByTestId(`${testid}-effort`).click()
-    await item(page, '想多久（effort）', effort).click()
+    await item(page, '推理强度', effort).click()
   }
 }
 
@@ -55,41 +55,41 @@ test('设置 › AI：默认和五个功能都是先选家、再选模型、再�
     // 默认那一行：家这一列四家各一行，Claude Code 不再按模型列三遍
     await dialog(page).getByTestId('ai-default-pick').click()
     // 命令行四家，后面是 API Key、本机模型那六家（task-587os，按三条路分组）
-    await expect(menu(page, '默认用哪一家').getByRole('menuitemradio').locator('.nm')).toHaveText(['Claude Code', 'Codex', 'Gemini', 'OpenCode', 'Claude API', 'OpenAI API', 'DeepSeek API', 'OpenRouter API', 'Ollama', 'LM Studio'])
+    await expect(menu(page, '默认引擎').getByRole('menuitemradio').locator('.nm')).toHaveText(['Claude Code', 'Codex', 'Gemini', 'OpenCode', 'Claude API', 'OpenAI API', 'DeepSeek API', 'OpenRouter API', 'Ollama', 'LM Studio'])
     // 设置的内容区滚一下：菜单跟着按钮走，不收（以前一滚就收，接着按 esc 关掉了整个设置）
     await page.locator('.set-body').evaluate((el) => (el.scrollTop += 30))
-    await expect(menu(page, '默认用哪一家')).toBeVisible()
+    await expect(menu(page, '默认引擎')).toBeVisible()
     await page.keyboard.press('Escape')
-    await expect(menu(page, '默认用哪一家')).toHaveCount(0)
+    await expect(menu(page, '默认引擎')).toHaveCount(0)
     await expect(dialog(page)).toBeVisible()
     // 默认那一行的另两段：模型、想多久
     await expect(dialog(page).getByTestId('ai-default-pick-model')).toHaveText('Opus 5.5')
     // 默认没选过档：写「默认档」（AI 对话里是 High，梦游这些用命令行自己的）
-    await expect(dialog(page).getByTestId('ai-default-pick-effort')).toHaveText('默认档')
+    await expect(dialog(page).getByTestId('ai-default-pick-effort')).toHaveText('默认')
 
     // AI 对话：第一项还是「跟默认」，选 Claude Code → Sonnet → Low
     await dialog(page).getByTestId('ai-pick-chat').click()
-    await expect(menu(page, 'AI对话用哪一家').getByRole('menuitemradio').first()).toContainText('跟默认')
-    await expect(menu(page, 'AI对话用哪一家').getByRole('menuitemradio').filter({ hasText: 'Claude Code' })).toHaveCount(2) // 跟默认（Claude Code · Opus 5.5）和 Claude Code 本身
+    await expect(menu(page, 'AI 对话使用的引擎').getByRole('menuitemradio').first()).toContainText('默认')
+    await expect(menu(page, 'AI 对话使用的引擎').getByRole('menuitemradio').filter({ hasText: 'Claude Code' })).toHaveCount(2) // 跟默认（Claude Code · Opus 5.5）和 Claude Code 本身
     await page.keyboard.press('Escape')
-    await choose(page, 'ai-pick-chat', 'AI对话用哪一家', 'Claude Code', 'Sonnet', 'Low')
+    await choose(page, 'ai-pick-chat', 'AI 对话使用的引擎', 'Claude Code', 'Sonnet', 'Low')
     await expect(dialog(page).getByTestId('ai-pick-chat')).toHaveText('Claude Code')
     await expect(dialog(page).getByTestId('ai-pick-chat-model')).toHaveText('Sonnet')
     await expect(dialog(page).getByTestId('ai-pick-chat-effort')).toHaveText('Low')
 
     // 别的几行同样：梦游 Codex · GPT-6-Luna · Medium；小活 Claude Code · Haiku · Low
-    await choose(page, 'ai-pick-dream', '梦游用哪一家', 'Codex', 'GPT-6-Luna', 'Medium')
+    await choose(page, 'ai-pick-dream', '梦游使用的引擎', 'Codex', 'GPT-6-Luna', 'Medium')
     await expect(dialog(page).getByTestId('ai-pick-dream-model')).toHaveText('GPT-6-Luna')
-    await choose(page, 'ai-pick-quick', '小活用哪一家', 'Claude Code', 'Haiku', 'Low')
+    await choose(page, 'ai-pick-quick', '轻量任务使用的引擎', 'Claude Code', 'Haiku', 'Low')
     // 看图问：能看图的几家（Claude Code、Claude API、OpenAI API，task-587os）和跟默认
     await dialog(page).getByTestId('ai-pick-vision').click()
-    await expect(menu(page, '看图问用哪一家').getByRole('menuitemradio').locator('.nm')).toHaveText(['跟默认', 'Claude Code', 'Claude API', 'OpenAI API'])
+    await expect(menu(page, '识图使用的引擎').getByRole('menuitemradio').locator('.nm')).toHaveText(['默认', 'Claude Code', 'Claude API', 'OpenAI API'])
     await page.keyboard.press('Escape')
     // 翻译：第一项「自动换家」（以前叫按顺序，r172 改成人话：先用哪家，用不了换下一家），再是只用某一家；只用 Codex 时能选 Codex 的模型
     await dialog(page).getByTestId('ai-pick-translate').click()
-    await expect(menu(page, '翻译用哪一家').getByRole('menuitemradio').first()).toContainText('自动换家')
-    await expect(menu(page, '翻译用哪一家').getByRole('menuitemradio').first()).toContainText('Claude Code用不了换下一家')
-    await item(page, '翻译用哪一家', '只用Codex').click()
+    await expect(menu(page, '翻译使用的引擎').getByRole('menuitemradio').first()).toContainText('自动切换')
+    await expect(menu(page, '翻译使用的引擎').getByRole('menuitemradio').first()).toContainText('Claude Code不可用时切换到下一个引擎')
+    await item(page, '翻译使用的引擎', '只用 Codex').click()
     await dialog(page).getByTestId('ai-pick-translate-model').click()
     await item(page, '模型', 'GPT-6.1 Terra').click()
     await expect(dialog(page).getByTestId('ai-pick-translate-model')).toHaveText('GPT-6.1 Terra')
@@ -112,11 +112,11 @@ test('设置 › AI：默认和五个功能都是先选家、再选模型、再�
 
     // 默认换成 Codex · GPT-6.1 Terra：跟默认的那几行（看图问除外）当场写着
     await openAiSettings(page)
-    await choose(page, 'ai-default-pick', '默认用哪一家', 'Codex', 'GPT-6.1 Terra')
+    await choose(page, 'ai-default-pick', '默认引擎', 'Codex', 'GPT-6.1 Terra')
     await expect(dialog(page).getByTestId('ai-default')).toContainText('Codex')
     await expect(dialog(page).getByTestId('ai-default-pick-model')).toHaveText('GPT-6.1 Terra')
-    await choose(page, 'ai-pick-chat', 'AI对话用哪一家', '跟默认')
-    await expect(dialog(page).getByTestId('ai-pick-chat')).toContainText('跟默认Codex · GPT-6.1 Terra')
+    await choose(page, 'ai-pick-chat', 'AI 对话使用的引擎', '默认')
+    await expect(dialog(page).getByTestId('ai-pick-chat')).toContainText('默认Codex · GPT-6.1 Terra')
     await expect(dialog(page).getByTestId('ai-pick-chat-model')).toHaveCount(0)
   } finally {
     await run.close()
@@ -172,11 +172,11 @@ test('模型列表从命令行自动拉：假 Claude Code 报的模型名进菜�
     // 选着的（设置里存的 claude-opus-5-5）不在这次拉到的里：放在第一行打勾，写「这次没拉到」
     await expect(menu(page, '模型').locator('.nm')).toHaveText(['Opus 5.5', 'Opus 9', 'Sonnet 9', 'Haiku 9'])
     await expect(menu(page, '模型').getByRole('menuitemradio').first()).toHaveAttribute('aria-checked', 'true')
-    await expect(menu(page, '模型').getByRole('menuitemradio').first()).toContainText('这次没拉到')
-    await expect(menu(page, '模型')).toContainText('刚拉的')
+    await expect(menu(page, '模型').getByRole('menuitemradio').first()).toContainText('获取失败')
+    await expect(menu(page, '模型')).toContainText('刚刚获取')
     await item(page, '模型', 'Sonnet 9').click()
     await chat(page).getByTestId('ai-effort').click()
-    await item(page, '想多久（effort）', 'Low').click()
+    await item(page, '推理强度', 'Low').click()
     const msg = await ask(page, '你用的什么模型')
     await expect(msg.locator('.txt')).toHaveText('模型：sonnet，effort：low（Claude Code）', { timeout: 15_000 })
     // 回答头上用拉到的模型名
@@ -193,7 +193,7 @@ test('模型列表从命令行自动拉：假 Claude Code 报的模型名进菜�
     fake.set('codex', { models: [codexModel('gpt-7-nova', 'GPT-7 Nova', true), codexModel('gpt-7.1-comet', 'GPT-7.1 Comet')] })
     await openAiSettings(page)
     const codexRow = cli(page, 'codex')
-    await expect(codexRow).toContainText('0.163.0 · 能用')
+    await expect(codexRow).toContainText('0.163.0 · 可用')
     // 量 DOM：五个选择器的框和默认那一个一样宽（300）、右边齐；「各家命令行」的按钮一样宽、右边也在这条线上（偏好「设置里下拉要对齐」）
     const rect = (sel: string) => dialog(page).locator(sel).evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ l: Math.round(r.left), r: Math.round(r.right), w: Math.round(r.width) })))
     const boxes = await rect('.aipk')
@@ -204,7 +204,7 @@ test('模型列表从命令行自动拉：假 Claude Code 报的模型名进菜�
     expect(btns.length).toBe(7)
     for (const b of btns) expect({ w: b.w, r: b.r }, JSON.stringify(btns)).toEqual({ w: btns[0]!.w, r: boxes[0]!.r })
     await codexRow.getByRole('button', { name: '检查更新' }).click()
-    await expect(codexRow).toContainText('2个模型', { timeout: 15_000 })
+    await expect(codexRow).toContainText('2 个模型', { timeout: 15_000 })
     await page.keyboard.press('Escape')
     await chat(page).getByTestId('ai-model').click()
     await expect(menu(page, '模型').locator('.nm')).toHaveText(['Codex 默认模型', 'GPT-7 Nova', 'GPT-7.1 Comet'])
@@ -231,7 +231,7 @@ async function registry(latest: Record<string, string>): Promise<{ url: string; 
   return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, server }
 }
 
-test('假 Claude Code 更新到 9.9.0 后不认 --mcp-config：设置里那一行出警告，AI 对话发一问说清楚、给「换一家」，换成 Codex 照样答；「检查更新」→「更新到 9.9.1」跑它自己的更新，跑完自查变「能用」；更新失败照实说', async () => {
+test('假 Claude Code 更新到 9.9.0 后不认 --mcp-config：设置里那一行出警告，AI 对话发一问说清楚、给「换一家」，换成 Codex 照样答；「检查更新」→「更新到 9.9.1」跑单独设置更新，跑完自查变「能用」；更新失败照实说', async () => {
   const fake = fakeHome({
     claude: { version: '9.9.0', unknown: ['--mcp-config'], update: { to: '9.9.1', then: { unknown: [] } } },
     codex: { models: [codexModel('gpt-7-nova', 'GPT-7 Nova', true)], update: { fail: 'npm ERR! code EACCES：没有权限写 /usr/local/lib/node_modules' } },
@@ -240,24 +240,25 @@ test('假 Claude Code 更新到 9.9.0 后不认 --mcp-config：设置里那一�
   const latest = { claude: '9.9.0', codex: '0.170.0' }
   const reg = await registry(latest)
   // 不用假 AI：AI 对话真的起假的 claude、codex（和用户机器上一样的接法）
-  const run = await launch(files, { ...fake.env, CN_NPM_REGISTRY: reg.url })
+  // 走假 claude 命令行：整套用 CN_AI_FAKE=1 跑时也关掉软件里的假回答（不然直接答，不报「不认 --mcp-config」）
+  const run = await launch(files, { ...fake.env, CN_NPM_REGISTRY: reg.url, CN_AI_FAKE: '' })
   const { page } = run
   try {
     await openAiSettings(page)
     const claude = cli(page, 'claude')
     // 版本变了：后台自查一次，--mcp-config 不认了
-    await expect(claude.locator('.sa-ds')).toHaveText('9.9.0 · 有一个参数不认了：--mcp-config，AI 对话可能出错', { timeout: 20_000 })
-    await expect(cli(page, 'gemini').locator('.sa-ds')).toHaveText('没找到')
+    await expect(claude.locator('.sa-ds')).toHaveText('9.9.0 · 有 1 个参数无法识别：--mcp-config，AI 对话可能出错', { timeout: 20_000 })
+    await expect(cli(page, 'gemini').locator('.sa-ds')).toHaveText('未找到')
     await page.keyboard.press('Escape')
 
     // AI 对话：输入框底下谁来答那一颗带着提醒；发一问，说清楚是命令行不兼容，给「换一家」
     await openNote(page, '随手记')
     await openAi(page)
-    await expect(chat(page).getByTestId('ai-engine')).toHaveAttribute('data-warn', /有一个参数不认了/)
+    await expect(chat(page).getByTestId('ai-engine')).toHaveAttribute('data-warn', /有 1 个参数无法识别/)
     const msg = await ask(page, '你好')
     const err = msg.getByTestId('ai-error')
     await expect(err).toHaveAttribute('data-code', 'incompatible', { timeout: 20_000 })
-    await expect(err).toContainText('Claude Code 9.9.0 有一个参数不认了：--mcp-config，这一问没答上')
+    await expect(err).toContainText('Claude Code 9.9.0 有 1 个参数无法识别：--mcp-config，这一问没答上')
     await err.getByRole('button', { name: '换一家' }).click()
     await expect(menu(page, 'AI 引擎')).toBeVisible()
     await item(page, 'AI 引擎', 'Codex').click()
@@ -275,7 +276,7 @@ test('假 Claude Code 更新到 9.9.0 后不认 --mcp-config：设置里那一�
     // 不兼容、又有新版：这一家的按钮是实心的「更新到 9.9.1」
     await expect(claude.getByRole('button', { name: '更新到 9.9.1' })).toHaveClass(/primary/)
     await claude.getByRole('button', { name: '更新到 9.9.1' }).click()
-    await expect(claude.locator('.sa-ds')).toHaveText(/^9\.9\.1 · 能用/, { timeout: 30_000 })
+    await expect(claude.locator('.sa-ds')).toHaveText(/^9\.9\.1 · 可用/, { timeout: 30_000 })
     await expect(claude.locator('.sa-ds')).toContainText('刚从 9.9.0 更新到 9.9.1')
     expect(fake.log('claude').some((a) => a[0] === 'update')).toBe(true)
     // 9.9.1 不是核过的版本：自查时真问了一个字（假的，不花钱）
@@ -284,7 +285,7 @@ test('假 Claude Code 更新到 9.9.0 后不认 --mcp-config：设置里那一�
     // 输入框底下换回 Claude Code：不再标红，问一句答得上
     await chat(page).getByTestId('ai-engine').click()
     await expect(item(page, 'AI 引擎', 'Claude Code')).toContainText('9.9.1')
-    await expect(item(page, 'AI 引擎', 'Claude Code')).not.toContainText('不认')
+    await expect(item(page, 'AI 引擎', 'Claude Code')).not.toContainText('无法识别')
     await item(page, 'AI 引擎', 'Claude Code').click()
     await expect(chat(page).getByTestId('ai-engine')).not.toHaveAttribute('data-warn', /./)
     const ok = await ask(page, '你好')

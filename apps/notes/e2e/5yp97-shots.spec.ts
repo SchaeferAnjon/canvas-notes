@@ -22,7 +22,7 @@ const look = (vault: string) => {
   mkdirSync(ud, { recursive: true })
   writeFileSync(join(ud, 'settings.json'), JSON.stringify({ appearance: { followSystem: false, skin: DARK ? 'petrol' : 'sky', frame: 'b', winBg: 'aurora' } }))
 }
-const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中的这句' })
+const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中内容' })
 const sideIn = (scope: Locator) => scope.getByRole('region', { name: '旁支' })
 
 /** 「在哪」标注图要的框：几个要看的东西在窗口里的位置（CSS 像素），和整窗图放在一起 */
@@ -127,7 +127,7 @@ test('1 选句小框离高亮 8：读 PDF、AI 对话、文档、白板', async 
     await reading.getByRole('textbox', { name: '问 AI' }).press('Enter')
     const rmsg = reading.getByTestId('reading-msg').last()
     await expect(rmsg.getByTestId('ai-noted')).toHaveAttribute('data-state', 'done', { timeout: 20_000 })
-    await selectText(page, rmsg.locator('.txt'), '列就是', '去哪')
+    await selectText(page, rmsg.locator('.txt'), '列就是', '转到')
     await expect(askbox(page)).toBeVisible()
     await full(run, 'askbox-pdf', true)
     await cropAskbox(run, 'askbox-pdf')
@@ -207,7 +207,7 @@ test('2 问框里旁支输入框钉在问框底部', async () => {
     const ans = ask.getByTestId('ak-answer').first()
     await expect(ask.getByRole('button', { name: /已记进/ })).toBeVisible({ timeout: 15_000 })
     await selectText(page, ans, '任何向量', '的组合，')
-    await askbox(page).getByRole('button', { name: '问这句' }).click()
+    await askbox(page).getByRole('button', { name: '询问 AI' }).click()
     // 「问这句」直接开旁支，光标在旁支的输入框里，问题在那里打（r129 小条上不再常驻问题那一格）
     await page.keyboard.insertText('为什么是组合？')
     await page.keyboard.press('Enter')
@@ -238,7 +238,7 @@ test('3 「AI 总结的」卡写成 AI 总结块：白板上开旁支、切到�
     if ((await acts(page).getByRole('tab', { name: '白板' }).getAttribute('aria-selected')) !== 'true') await acts(page).getByRole('tab', { name: '白板' }).click()
     const card = board(page).locator('.db-card[aria-label="AI 总结"]')
     await selectText(page, card.locator('.side-text'), '分数除以', '变成权重，')
-    await askbox(page).getByRole('button', { name: '问这句' }).click()
+    await askbox(page).getByRole('button', { name: '询问 AI' }).click()
     // 「问这句」直接开旁支，光标在旁支的输入框里，问题在那里打（r129 小条上不再常驻问题那一格）
     await page.keyboard.insertText('为什么要除以 √d？')
     await page.keyboard.press('Enter')
@@ -298,7 +298,7 @@ function trashHistory(vault: string) {
   }
 }
 
-test('4 最近删掉的：图标栏底部一格（task-iq2ow 从树最底下挪上来）、左栏列表、指着一行、点一条看删掉前的样子', async () => {
+test('4 最近删除：图标栏底部一格（task-iq2ow 从树最底下挪上来）、左栏列表、指着一行、点一条看删除前的内容', async () => {
   test.setTimeout(150_000)
   const run = await launch(
     {
@@ -323,13 +323,13 @@ test('4 最近删掉的：图标栏底部一格（task-iq2ow 从树最底下挪�
     const row = page.getByRole('navigation', { name: '左栏' }).getByTestId('ab-trash')
     await expect(row.getByTestId('trash-count')).toHaveText('6')
     await row.click()
-    const list = page.getByTestId('trash-panel').getByRole('list', { name: '最近删掉的' }).getByRole('listitem')
+    const list = page.getByTestId('trash-panel').getByRole('list', { name: '最近删除' }).getByRole('listitem')
     await expect(list).toHaveCount(6)
     await list.nth(2).click()
-    await expect(page.getByTestId('trash-page').getByRole('region', { name: '删掉前的样子' })).toContainText('巴菲特传')
+    await expect(page.getByTestId('trash-page').getByRole('region', { name: '删除前的内容' })).toContainText('巴菲特传')
     await list.nth(0).hover()
     await full(run, 'trash', true)
-    await marks('trash', { '图标栏底部': row, '列表': page.getByTestId('trash-panel'), '删掉前的样子': page.getByTestId('trash-page').locator('.tr-prev') })
+    await marks('trash', { '图标栏底部': row, '列表': page.getByTestId('trash-panel'), '删除前的内容': page.getByTestId('trash-page').locator('.tr-prev') })
   } finally {
     await run.close()
   }

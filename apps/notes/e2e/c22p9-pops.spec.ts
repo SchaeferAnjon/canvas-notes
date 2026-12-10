@@ -95,7 +95,7 @@ async function narrowCenter(page: Page) {
   await expect.poll(async () => Math.round((await page.locator('.win > .center').boundingBox())!.width)).toBe(420)
 }
 
-const TYPES = ['文字', '数字', '选项', '多选', '状态', '日期', '勾选', '链接']
+const TYPES = ['文字', '数字', '选项', '多选', '状态', '日期', '复选框', '链接']
 /** 加一列的菜单（第三批 task-i921u）：基本八种，连起来（关联、汇总），算出来（公式） */
 // 最下面一组「AI 生成一列」（数据库 AI 列，task-i921u）
 // 「动手」一组：按钮列（自动化那一套动作）、AI 生成一列（task-i921u）
@@ -116,8 +116,8 @@ test('中栏 420：数据库表头最右「+」的加列菜单整个看得见、
     await shot(page, 'doc-420-block')
 
     // 表头最右「+」：先把表格横着滚到它（跟人一样；Playwright 自己滚的话，滚动事件晚到一帧会把刚开的菜单收起）
-    await clickSteady(page, db.getByRole('button', { name: '加一列' }))
-    const add = page.getByRole('dialog', { name: '加一列' })
+    await clickSteady(page, db.getByRole('button', { name: '添加列' }))
+    const add = page.getByRole('dialog', { name: '添加列' })
     await expect(add).toBeVisible()
     await shot(page, 'doc-420-addcol')
     // 名字框拿到焦点也不把它自己收起（以前框在表格的横滚区里，聚焦一滚就收）
@@ -128,12 +128,12 @@ test('中栏 420：数据库表头最右「+」的加列菜单整个看得见、
     await expect(add.getByRole('menuitem')).toHaveText(ADD_TYPES)
     await allHittable(add.getByRole('menuitem'))
     // 菜单贴着「+」：右边放不下就往左翻，右边和「+」对齐
-    const plus = (await db.getByRole('button', { name: '加一列' }).boundingBox())!
+    const plus = (await db.getByRole('button', { name: '添加列' }).boundingBox())!
     const box = (await add.boundingBox())!
     expect(Math.round(box.x + box.width)).toBe(Math.round(plus.x + plus.width))
     expect(Math.abs(box.y - (plus.y + plus.height + 4))).toBeLessThan(1)
     await add.getByRole('textbox', { name: '新的一列叫什么' }).fill('读完了')
-    await add.getByRole('menuitem', { name: '勾选' }).click()
+    await add.getByRole('menuitem', { name: '复选框' }).click()
     await expect.poll(file).toContain('      - 读完了\n')
     expect(file()).toContain('  读完了:\n    type: check')
     await expect(add).toHaveCount(0)
@@ -164,7 +164,7 @@ test('中栏 420：数据库表头最右「+」的加列菜单整个看得见、
     await expect.poll(() => readFileSync(join(vault, '阅读/未命名数据库/第一条.md'), 'utf8')).toContain('状态: 在读')
 
     // 第一行放不下的在「⋯」里（420 宽，块 286：条上留名字、「N 条」、⋯、新一条；自动化、整页打开、改写法收进来）
-    const more = db.getByRole('button', { name: '工具条上放不下的' })
+    const more = db.getByRole('button', { name: '工具栏上放不下的' })
     await expect(more).toBeVisible()
     await more.click()
     expect(menuLabels(await openedMenu(run))).toEqual(['自动化', '整页打开', '改写法'])
@@ -177,7 +177,7 @@ test('中栏 420：数据库表头最右「+」的加列菜单整个看得见、
     await db.locator('.base-tools').getByRole('button', { name: '排序', exact: true }).click()
     const sort = page.getByRole('dialog', { name: '排序' })
     await wholeVisible(sort)
-    await sort.getByRole('button', { name: '加一个排序' }).click()
+    await sort.getByRole('button', { name: '添加排序' }).click()
     await sort.getByRole('combobox', { name: '排序的列' }).selectOption('日期')
     await expect.poll(file).toContain('    sort:\n      - property: 日期\n        direction: ASC')
     // 加过列（有 properties）再排序也写进视图里，表真按日期排了（以前落进 properties，排不上）
@@ -204,7 +204,7 @@ test('中栏 420：数据库块工具条不挤，标题一行、放不下省略�
     // 宽的时候：工具条全在、没有「⋯」（筛选、排序、分组在第二行，task-i921u）
     await expect(db.locator('.base-tools').getByRole('button', { name: '筛选', exact: true })).toBeVisible()
     await expect(top.getByRole('button', { name: '改写法' })).toBeVisible()
-    await expect(db.getByRole('button', { name: '工具条上放不下的' })).toHaveCount(0)
+    await expect(db.getByRole('button', { name: '工具栏上放不下的' })).toHaveCount(0)
 
     await narrowCenter(page)
     await shot(page, 'doc-420-toolbar')
@@ -244,13 +244,13 @@ test('中栏 420：数据库块工具条不挤，标题一行、放不下省略�
     // 名字省略了也至少露出几个字（头上图标是 svg，以前量漏了它，名字被挤到 0）
     expect(m.titleW).toBeGreaterThanOrEqual(39)
     // 悬停看全名，后面接「双击改名」（2026-11-24 文档里的数据库块也能双击标题改名）
-    expect(m.tip).toBe(`${long} · 双击改名`)
+    expect(m.tip).toBe(`${long} · 双击重命名`)
     expect(m.cut, '被切或者折行的').toEqual([])
     expect(m.thTop).toBeGreaterThanOrEqual(m.topBottom - 0.5)
     expect(m.blkRight).toBeLessThanOrEqual(m.contentRight + 0.5)
     expect(m.scrollable).toBe(true)
     await expect(top.getByRole('button', { name: '新一条' })).toBeVisible()
-    await expect(db.getByRole('button', { name: '工具条上放不下的' })).toBeVisible()
+    await expect(db.getByRole('button', { name: '工具栏上放不下的' })).toBeVisible()
     // 横着滚：真在表格上滚轮
     const scroll = db.locator('.base-scroll')
     const sb = (await scroll.boundingBox())!
@@ -317,10 +317,10 @@ test('白板上展开的数据库表：缩放 50%、69%、144% 各点一次表�
       // 块头收哪几样不跟缩放变：660 宽的表三个比例都放得下，筛选、排序、整页打开、收起都在；「⋯」里只收着「自动化」（白板卡上一直收着，task-i921u）
       for (const name of ['筛选', '排序', '整页打开', '收起']) await expect(big.locator('.base-top, .base-tools').getByRole('button', { name, exact: true })).toBeVisible()
       await expect(big.locator('.base-more')).toHaveCount(1)
-      const plusBtn = big.getByRole('button', { name: '加一列' })
+      const plusBtn = big.getByRole('button', { name: '添加列' })
       await plusBtn.scrollIntoViewIfNeeded()
       await plusBtn.click()
-      const add = page.getByRole('dialog', { name: '加一列' })
+      const add = page.getByRole('dialog', { name: '添加列' })
       await expect(add).toBeVisible()
       await shot(page, `board-${Math.round(z * 100)}-addcol`)
       await page.waitForTimeout(300)
@@ -501,7 +501,7 @@ test('AI 栏 350、300 宽：输入框底下「谁来答 · 模型 · effort」�
       expect(r.cut, `${want} 宽时被省略的`).toEqual([])
       expect(r.outside).toEqual([])
       expect(r.engName).toBe(false)
-      expect(r.engTip).toMatch(/^谁来答：/)
+      expect(r.engTip).toMatch(/^AI 引擎：/)
     }
     // 300 宽时三个菜单各开一次：都在 AI 这一栏里（栏比菜单窄时菜单收到栏宽减 16）
     const col = (await page.locator('[data-testid="ai-input"]').evaluate((e) => {
@@ -520,7 +520,7 @@ test('AI 栏 350、300 宽：输入框底下「谁来答 · 模型 · effort」�
     }
     // 悬停谁来答（只留标志时）：提示「谁来答：…」
     await page.getByTestId('ai-engine').hover()
-    await expect(page.locator('.shell-tip, [role="tooltip"]').filter({ hasText: /^谁来答：/ }).first()).toBeVisible()
+    await expect(page.locator('.shell-tip, [role="tooltip"]').filter({ hasText: /^AI 引擎：/ }).first()).toBeVisible()
     await shot(page, 'ai-300-engine-tip')
     // 拉宽回来：谁来答的名字又写全
     await widenRight(page, 460 - (await row()).col)

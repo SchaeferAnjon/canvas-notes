@@ -298,6 +298,24 @@ export function fakeEngine(id: EngineId): Engine {
         return { text, session: r.session ?? `fake-${id}` }
       }
 
+      // 回答里的网址、笔记链接（task-xickf）：读过《周会纪要》（光写名字认成链接），没写成链接的网址（在行尾、紧跟中文逗号、紧跟句号、带成对圆括号的维基网址），一个带别名的双链。
+      // CN_FAKE_WEB：网址换成测试自己起的本机小网页（点开不连外网）
+      if (/直接给我链接/.test(said)) {
+        if (r.mcp) await call('note_read', { path: '周会纪要.md' })
+        const w = process.env.CN_FAKE_WEB
+        await say(
+          [
+            '都写在周会纪要里，下一步按这个顺序补：',
+            '',
+            `1. 交叉验证（视频，6 分钟）：${w ? `${w}/video` : 'https://www.youtube.com/watch?v=cvDemo01'}`,
+            `2. 分组划分：看文档里「按组划分」这一节 ${w ? `${w}/grouped#group-k-fold` : 'https://scikit-learn.org/stable/modules/cross_validation.html#group-k-fold'}，看完翻到[[综述#第 7 页|综述第 7 页]]。`,
+            `3. 数据泄漏：${w ? `${w}/pitfalls.html` : 'https://scikit-learn.org/stable/common_pitfalls.html'}。`,
+            `4. 偏概念的：${w ? `${w}/wiki/Cross-validation_(statistics)` : 'https://en.wikipedia.org/wiki/Cross-validation_(statistics)'} 英文维基的词条。`,
+          ].join('\n'),
+        )
+        return { text, session: r.session ?? `fake-${id}` }
+      }
+
       // 七种引用（task-3e53q 第 ① 条线）：笔记几行、PDF 某页某块、网页某一段、白板卡、数据库一行、待办一条、历史里一次提交。
       // 提交号跟在「列出七种引用」后面（测试先造好那次提交）
       const seven = /列出七种引用\s*([0-9a-f]{7,40})?/.exec(r.prompt)
@@ -464,7 +482,8 @@ export function fakeEngine(id: EngineId): Engine {
         while (said.includes('慢慢做') && !r.signal.aborted) await sleep(50)
         throw Object.assign(r.signal.aborted ? Object.assign(new Error('停下了'), { name: 'AbortError' }) : new Error('Claude Code 退出了（143）'), { session })
       }
-      if (/^接着做/.test(said)) {
+      // 「继续」是 AI 中断后那颗按钮发的；测试写好的多轮对话（CN_FAKE_ROUNDS）里用户自己说的「继续」照稿子演
+      if (/^(接着做|继续)/.test(said) && !fakeRounds().some((x) => said.includes(x.say))) {
         await say(r.session ? `接着会话 ${r.session} 做完了。` : '这是新会话，不记得刚才做到哪。')
         return { text, session: r.session ?? `fake-${id}` }
       }
@@ -541,14 +560,14 @@ export function fakeEngine(id: EngineId): Engine {
       }
       // 网页工具一个个照写好的调（测试用）：「网页工具：[["web_select", {"label": "城市", "option": "上海"}], …]」。
       // 每个的结果原样说出来；回了「先问用户」就照它问一句、停下（同真 AI）；出错说一句、停下
-      if (waiting && /^(可以|Yes)/.test(said)) {
+      if (waiting && /^(可以|允许|Yes|Allow)/.test(said)) {
         const [name, args] = waiting
         waiting = null
         const out = await call(name, { ...args, confirmed: true }).catch((e: Error) => `出错：${e.message}`)
         await say(`【${name}】${out}\n`)
         return { text, session: `fake-${id}` }
       }
-      if (waiting && /^(不要|No)$/.test(said)) {
+      if (waiting && /^(不要|拒绝|No|Deny)$/.test(said)) {
         waiting = null
         await say('好，不做了。')
         return { text, session: `fake-${id}` }

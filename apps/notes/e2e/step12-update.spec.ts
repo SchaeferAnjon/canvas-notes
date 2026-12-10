@@ -11,10 +11,10 @@ test('设置 › 一般 › 更新：开发版不查更新；应用菜单有检�
     // 设置方向 A：「更新」页并进了「一般」的「更新」一组
     await page.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '一般', exact: true }).click()
     const card = page.locator('[data-row="checkNow"]')
-    await expect(card).toContainText('现在是')
-    await expect(page.getByTestId('update-line')).toHaveText('开发版，不自动更新')
-    await expect(card.getByRole('button', { name: '现在检查' })).toBeDisabled()
-    await expect(page.getByText('开发版和自己打的包不查更新')).toBeVisible()
+    await expect(card).toContainText('当前版本')
+    await expect(page.getByTestId('update-line')).toHaveText('开发版')
+    await expect(card.getByRole('button', { name: '立即检查' })).toBeDisabled()
+    await expect(page.getByText('开发版和自行构建的版本不检查更新')).toBeVisible()
     await expect(page.getByTestId('update-bar')).toHaveCount(0)
     await page.keyboard.press('Escape')
 
@@ -32,7 +32,7 @@ test('设置 › 一般 › 更新：开发版不查更新；应用菜单有检�
     expect(menu.map((m) => m.role)).toContain('windowmenu')
     // 「编辑」从 role: 'editMenu' 改成自己列的一份（task-wuv05 多一项「在这一页里找」）：系统那几项还在
     const edit = await app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.items.find((m) => m.label === '编辑')?.submenu?.items.map((i) => i.role ?? i.label) ?? [])
-    expect(edit).toEqual(expect.arrayContaining(['undo', 'redo', 'cut', 'copy', 'paste', 'selectall', '在这一页里找']))
+    expect(edit).toEqual(expect.arrayContaining(['undo', 'redo', 'cut', 'copy', 'paste', 'selectall', '查找']))
   } finally {
     await run.close()
   }

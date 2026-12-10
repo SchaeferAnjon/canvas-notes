@@ -127,7 +127,7 @@ export function setupReading(deps: ReadingDeps) {
   const dir = join(app.getPath('userData'), 'reading')
   const needVault = () => {
     const v = deps.vault()
-    if (!v) throw new Error(t('还没有打开库'))
+    if (!v) throw new Error(t('未打开库'))
     return v
   }
   const send = (ch: string, ...args: unknown[]) => deps.win()?.webContents.send(ch, ...args)
@@ -189,7 +189,7 @@ export function setupReading(deps: ReadingDeps) {
   ipcMain.handle('reading:pdf', async (_e, path: unknown) => {
     const abs = needVault().abs(needPdf(path))
     const st = await stat(abs)
-    if (st.size > MAX_PDF) throw new Error(t('这份 PDF 有 {mb} MB，太大了打不开', { mb: Math.round(st.size / 1024 / 1024) }))
+    if (st.size > MAX_PDF) throw new Error(t('PDF 文件过大（{mb} MB），无法打开', { mb: Math.round(st.size / 1024 / 1024) }))
     const data = await readFile(abs)
     return { data: new Uint8Array(data), hash: pdfHash(data) }
   })
@@ -382,7 +382,7 @@ export function setupReading(deps: ReadingDeps) {
     }
     if (!files.length) return 0
     const w = await v.write(note, next, base)
-    if (!w.ok) throw new Error(t('笔记刚被改过，截图没补进去，下次打开再补'))
+    if (!w.ok) throw new Error(t('笔记刚被修改，截图未插入，下次打开时补上'))
     send('note:changed', note, next)
     // 不翻：提交说明
     await git.commitPaths(v.root, [note, ...files], `笔记：${stemOf(p)} 补上 ${files.length} 张截图`)
@@ -526,7 +526,7 @@ export function setupReading(deps: ReadingDeps) {
       })
       const done = { ...(turn.commit ? { commit: turn.commit, kinds: turn.kinds } : {}), ...(turn.failed ? { failed: turn.failed, kinds: turn.kinds } : {}), ...(turn.moved ? { moved: turn.moved } : {}) }
       const r = turn.outcome
-      if (!r) return { text, error: turn.error ?? t('没有回答'), ...done }
+      if (!r) return { text, error: turn.error ?? t('无回答'), ...done }
       const next = readSessions(pdf)
       if (r.session && side) next.sides = { ...next.sides, [side.id]: { ...next.sides?.[side.id], [req.engine]: r.session } }
       else if (r.session) {
@@ -538,7 +538,7 @@ export function setupReading(deps: ReadingDeps) {
       writeJson(sessionsPath(pdf), next)
       return { text: (r.text || text).replace(/\n{3,}/g, '\n\n'), ...(turn.error ? { error: turn.error } : {}), ...done }
     } catch (e) {
-      return { text, error: (e as Error).name === 'AbortError' || ac.signal.aborted ? t('停下了') : String((e as Error).message ?? e) }
+      return { text, error: (e as Error).name === 'AbortError' || ac.signal.aborted ? t('已停止') : String((e as Error).message ?? e) }
     } finally {
       asking.delete(req.id)
     }
@@ -639,7 +639,7 @@ export function setupReading(deps: ReadingDeps) {
       onText: () => undefined,
     })
     const raw = extractHtml(r.text)
-    if (!raw) throw new Error(t('AI 没做出能打开的网页，再点一次试试'))
+    if (!raw) throw new Error(t('AI 未生成可打开的网页，请重试'))
     const title = vizTitle(raw, `第 ${req.thread.page} 页的可视化`) // 不翻：写进文件的标题
     const folder = dirOf(pdf)
     const course = courseName(folder)

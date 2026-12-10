@@ -12,7 +12,7 @@ import { fakeNotesFolder, type FakeNote } from './fixtures/apple-notes'
 const SHOTS = process.env.CN_SHOTS_DIR
 const shot = async (page: Page, name: string) => SHOTS && (await page.screenshot({ path: join(SHOTS, `${name}.png`) }))
 const git = (vault: string, ...args: string[]) => execFileSync('git', ['-C', vault, '-c', 'core.quotepath=false', ...args], { encoding: 'utf8' })
-const sheet = (page: Page) => page.getByRole('dialog', { name: '导入旧笔记' })
+const sheet = (page: Page) => page.getByRole('dialog', { name: '导入笔记' })
 const panel = (page: Page) => page.getByRole('complementary', { name: '梦游报告' })
 const side = (page: Page) => page.locator('aside.side')
 const bar = (page: Page) => page.getByTestId('preview-bar')
@@ -62,15 +62,15 @@ test('500 条：导入、梦游分批归类、预览不卡、收下全部', asyn
     }
 
     await page.keyboard.press('Meta+k')
-    await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('导入旧笔记')
-    await page.getByRole('option', { name: /导入旧笔记…/ }).click()
+    await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('导入笔记')
+    await page.getByRole('option', { name: /导入笔记…/ }).click()
     let t = Date.now()
     await sheet(page).getByRole('button', { name: /^备忘录/ }).click()
-    await expect(sheet(page).getByTestId('import-summary')).toHaveText('选了5个文件夹 · 500条')
+    await expect(sheet(page).getByTestId('import-summary')).toHaveText('已选 5 个文件夹 · 500 条')
     m.scanMs = Date.now() - t
     t = Date.now()
-    await sheet(page).getByRole('button', { name: '导入500条' }).click()
-    await expect(sheet(page).getByTestId('import-result')).toContainText('从备忘录导入了500条', { timeout: 120_000 })
+    await sheet(page).getByRole('button', { name: '导入 500 条' }).click()
+    await expect(sheet(page).getByTestId('import-result')).toContainText('已从备忘录导入 500 条', { timeout: 120_000 })
     m.importMs = Date.now() - t
     const li = await longs()
     m.importLongTasks = li.n
@@ -82,9 +82,9 @@ test('500 条：导入、梦游分批归类、预览不卡、收下全部', asyn
     await sheet(page).getByRole('button', { name: '现在就让梦游整理' }).click()
     await expect(panel(page).getByTestId('dream-summary')).toContainText('收下才合进main', { timeout: 10 * 60_000 })
     m.dreamMs = Date.now() - t
-    const file = panel(page).getByRole('region', { name: '归类和改名' })
+    const file = panel(page).getByRole('region', { name: '归类和重命名' })
     // 大批量：只列按去处分的组，默认收起，一条都不铺开
-    await expect(file.locator('.dg')).toHaveText('归类和改名460条 · 4组在树里看')
+    await expect(file.locator('.dg')).toHaveText('归类和重命名460 条 · 4 组在树里看')
     await expect(file.getByTestId('dream-item')).toHaveCount(0)
     await expect(file.locator('.dstay')).toContainText('40条留着不动')
     await shot(page, 'import-500-report-light')
@@ -93,7 +93,7 @@ test('500 条：导入、梦游分批归类、预览不卡、收下全部', asyn
     // 预览：多久出来、出来时有没有长任务；左栏点一下、滚一下有没有卡
     t = Date.now()
     await file.getByRole('button', { name: '在树里看' }).click()
-    await expect(bar(page)).toContainText('460条，分到4个文件夹')
+    await expect(bar(page)).toContainText('460 条，分到 4 个文件夹')
     await expect(side(page)).toHaveClass(/previewing/)
     m.previewMs = Date.now() - t
     await leftView(page, '最近')
@@ -102,9 +102,9 @@ test('500 条：导入、梦游分批归类、预览不卡、收下全部', asyn
     m.previewLongTasks = lp.n
     m.previewLongestMs = lp.max
     // 左栏：挪走的只露 5 条加「还有 N 条」，不铺开 460 行
-    const ghosts = side(page).getByRole('group', { name: '收件箱 · 挪走的' })
+    const ghosts = side(page).getByRole('group', { name: '收件箱 · 已移走' })
     await expect(ghosts.locator('.pv-ghost')).toHaveCount(5)
-    await expect(ghosts.locator('.s-none')).toHaveText('还有455条挪走的')
+    await expect(ghosts.locator('.s-none')).toHaveText('还有 455 条已移走')
     m.sideRows = await side(page).locator('.si, .pv-ghost').count()
     t = Date.now()
     await openInboxTab(page)
@@ -128,7 +128,7 @@ test('500 条：导入、梦游分批归类、预览不卡、收下全部', asyn
     const before = Number(git(vault, 'rev-list', '--count', 'HEAD').trim())
     t = Date.now()
     await bar(page).getByRole('button', { name: '收下全部' }).click()
-    await expect(page.getByTestId('preview-toast')).toContainText('收下了460处，已提交到main', { timeout: 120_000 })
+    await expect(page.getByTestId('preview-toast')).toContainText('已收下 460 处，已提交到 main', { timeout: 120_000 })
     await expect(bar(page)).toHaveCount(0)
     m.takeAllMs = Date.now() - t
     expect(Number(git(vault, 'rev-list', '--count', 'HEAD').trim())).toBe(before + 1)
@@ -137,7 +137,7 @@ test('500 条：导入、梦游分批归类、预览不卡、收下全部', asyn
     expect(gitStatus(vault)).toBe('')
     // 挪动不算改过：收下的 460 篇修改时间还是 2021、2022 年的，直接进归档，不占「今天」「这周」
     await leftView(page, '最近')
-    await expect(page.locator('.sall .si', { hasText: '归档' })).toContainText('460篇')
+    await expect(page.locator('.sall .si', { hasText: '归档' })).toContainText('460 篇')
     await expect(side(page).getByRole('group', { name: '今天' }).locator('.si .truncate')).toHaveText(['第1讲'])
     console.log('500 条量到的', JSON.stringify(m))
     if (SHOTS) writeFileSync(join(SHOTS, 'import-500.json'), JSON.stringify(m, null, 1))

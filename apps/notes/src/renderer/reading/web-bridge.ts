@@ -9,19 +9,60 @@ import type { WebviewEl } from '../web/WebView'
 let seq = 0
 const waiting = new Map<number, { resolve(p: ReaderPage): void; reject(e: Error): void }>()
 
-export type BoxAction = 'stage' | 'explain' | 'translate' | 'quote' | 'copy' | 'settings' | 'cancel'
+/**
+ * 网页发来的：stage 框好了（截图放进输入框）、explain / quote 按了键、cancel 取消、gone 网页滚了框没了（截图留着）；
+ * 工具条（界面这边画，web/WebBoxBar.tsx，task-4y6p0）点了的：explain、translate、quote、copy、cmd（自己加的那颗）、settings（翻译设置）、cancel；
+ * translate 不往下交（task-7g4l8）：叫网页在框下面弹译文小卡（preload/tr-card.ts），工具栏收起；卡上点了「问 AI」网页才发 tr-ask（带译文 tr）
+ */
+export type BoxAction = 'stage' | 'explain' | 'translate' | 'tr-ask' | 'quote' | 'copy' | 'settings' | 'cancel' | 'cmd' | 'gone'
 export interface WebBoxEvent {
   action: BoxAction
   box?: WebBox
   wcId: number
   /** 发来的那个网页（问完记到哪篇以后收起它的框：clearWebBox） */
   view: WebviewEl
+  /** cmd：自己加的那颗命令的 id */
+  cmd?: string
 }
 const subs = new Set<(e: WebBoxEvent) => void>()
 
 export function onWebBox(cb: (e: WebBoxEvent) => void): () => void {
   subs.add(cb)
   return () => subs.delete(cb)
+}
+
+/** 现在框着的那一块（工具条画在它旁边）；没框着是 null */
+export type ShownBox = { box: WebBox; wcId: number; view: WebviewEl }
+let shown: ShownBox | null = null
+const shownSubs = new Set<() => void>()
+const setShown = (v: ShownBox | null) => {
+  if (v === shown) return
+  shown = v
+  for (const f of shownSubs) f()
+}
+export const shownWebBox = () => shown
+export function onShownWebBox(f: () => void): () => void {
+  shownSubs.add(f)
+  return () => shownSubs.delete(f)
+}
+
+function emit(e: WebBoxEvent) {
+  if (e.action === 'stage' && e.box) setShown({ box: e.box, wcId: e.wcId, view: e.view })
+  else if ((e.action === 'cancel' || e.action === 'gone') && shown?.view === e.view) setShown(null)
+  for (const s of subs) s(e)
+}
+
+/** 工具条上点了一颗：和网页里按了键走同一条路（App 的 onWebBox）；bar 是工具条在网页里的位置（问「记到哪篇」的弹层贴它） */
+export function webBoxAct(action: BoxAction, opts: { cmd?: string; bar?: WebBox['bar'] } = {}) {
+  const s = shown
+  if (!s) return
+  if (action === 'translate') {
+    // 翻译：网页在框下面弹译文小卡、跟着网页滚，不进右栏 AI 对话；框留着，工具栏收起（卡关了网页报 cancel，问了 AI 报 tr-ask）
+    s.view.send('cn:tr-box')
+    return setShown(null)
+  }
+  if (action === 'cancel') clearWebBox(s.view)
+  emit({ action, wcId: s.wcId, view: s.view, box: { ...s.box, ...(opts.bar ? { bar: opts.bar } : {}) }, ...(opts.cmd ? { cmd: opts.cmd } : {}) })
 }
 
 export function webReadIpc(el: WebviewEl, channel: string, args: unknown[]) {
@@ -45,7 +86,10 @@ export function webReadIpc(el: WebviewEl, channel: string, args: unknown[]) {
     // 工具条在哪：四个数都对才用
     const bar = b.bar
     if (bar && ![bar.x, bar.y, bar.w, bar.h].every((n) => typeof n === 'number' && Number.isFinite(n))) delete b.bar
-    for (const s of subs) s({ action: b.action, wcId, view: el, ...(ok ? { box: b as WebBox } : {}) })
+    // 译文小卡上点了「问 AI」带来的译文（task-7g4l8）
+    if (b.tr !== undefined && (typeof b.tr !== 'string' || !b.tr.trim())) delete b.tr
+    else if (b.tr) b.tr = b.tr.slice(0, 20_000)
+    emit({ action: b.action, wcId, view: el, ...(ok ? { box: b as WebBox } : {}) })
   }
 }
 
@@ -68,6 +112,7 @@ export function readerOf(el: WebviewEl): Promise<ReaderPage> {
 /** 网页那边的框和工具条收起来（发出去了、取消了） */
 export function clearWebBox(el: WebviewEl | null) {
   el?.send('cn:read:clear')
+  if (el && shown?.view === el) setShown(null)
 }
 
 // ---------------------------------------------------------------- 阅读视图开在中间栏

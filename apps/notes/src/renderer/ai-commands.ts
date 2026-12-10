@@ -25,20 +25,20 @@ export function dreamSummary(report: DreamReport, labels: Record<string, string>
   for (const it of report.items) counts.set(it.group, (counts.get(it.group) ?? 0) + 1)
   const parts = [...counts].map(([g, n]) => t('{group}{n}', { group: labels[g] ?? g, n }))
   const head = report.items.length
-    ? t('梦游跑完了：整理了{n}条，分{k}组（{parts}）。改动在{branch}分支上，收下才算数。', { n: report.items.length, k: counts.size, parts: parts.join(' · '), branch: report.branch })
-    : t('梦游跑完了，没什么要整理的。')
+    ? t('梦游已完成：已整理 {n} 条，分为 {k} 组（{parts}）。改动位于 {branch} 分支，收下后生效。', { n: report.items.length, k: counts.size, parts: parts.join(' · '), branch: report.branch })
+    : t('梦游已完成，无需整理。')
   const notes = report.notes.length ? `\n${report.notes.join('\n')}` : ''
   return { text: head + notes, items: report.items.length, groups: counts.size }
 }
 
 /** /整理当前白板 交给引擎时说的话（引擎用 board_* 工具动手） */
-// 不翻：给 AI 的提示词
+// 不翻：给 AI 的提示词 ui-text-keep
 export const TIDY_BOARD = `整理当前白板：先用 board_list 看这块白板上所有卡片和列；按内容分成几组（3 到 6 组），每组用 board_add_column 建一列（已有合适的列就用它），列名写这组讲什么；用 board_put_in_column 把卡片放进去；最后 board_arrange 按列排整齐。不删卡片，不改卡片内容。做完用一两句话说分了哪几组。
 
 ${DOC_BOARD_RULES}`
 
 /** 回答的语言跟界面语言（task-zojmg），所以每次现取；提到库里的东西写成链接（task-3e53q） */
-// 不翻：给 AI 的提示词
+// 不翻：给 AI 的提示词 ui-text-keep
 export const system = () => `你是 ${BRAND.name} 笔记软件里的助手，帮一个人整理和写作自己的笔记。
 ${answerRule()}；平实、直接，不客套，不重复问题。笔记内容在用户消息里，只根据这些内容回答，不编造没有的事。
 ${MATH_RULE}
@@ -205,7 +205,7 @@ export function parseTidy(answer: string, n: number): TidyPlan | null {
 export function tidyBoardText(text: string, keys: readonly string[], plan: TidyPlan, by?: string): string {
   const byKey = new Map([...unitKeys(splitDoc(text))].map(([u, k]) => [k, u]))
   const units = keys.map((k) => byKey.get(k))
-  if (units.some((u) => !u)) throw new Error(t('选中的卡在文件里找不到了'))
+  if (units.some((u) => !u)) throw new Error(t('在文件中未找到选中的卡'))
   const body = (i: number) => text.slice(units[i - 1]!.from, units[i - 1]!.to).trim()
   let out = removeUnits(text, units as NonNullable<(typeof units)[number]>[])
   const level = splitDoc(text).level
@@ -241,7 +241,7 @@ export function tidyBoardText(text: string, keys: readonly string[], plan: TidyP
 export function tidyDocText(text: string, ranges: readonly { from: number; to: number }[], plan: TidyPlan): string {
   const blocks = findBlocks(text)
   const idx = ranges.map((r) => blocks.findIndex((b) => b.from === r.from && b.to === r.to))
-  if (idx.some((i) => i < 0)) throw new Error(t('选中的几块在文件里找不到了'))
+  if (idx.some((i) => i < 0)) throw new Error(t('在文件中未找到选中的块'))
   const first = Math.min(...idx)
   const above = blocks.slice(0, first).filter((b) => b.kind === 'heading').at(-1)
   const lv = Math.min(6, Math.max(2, (above?.level ?? (above ? /^#+/.exec(text.slice(above.from, above.to))?.[0].length : undefined) ?? 1) + 1))

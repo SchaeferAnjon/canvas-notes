@@ -15,7 +15,7 @@ test.skip(!process.env.CN_REAL_AI, '真 AI 才跑：CN_REAL_AI=1')
 test.setTimeout(10 * 60_000)
 
 const DIR = process.env.CN_SHOTS ?? ''
-const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中的这句' })
+const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中内容' })
 const sideIn = (scope: Locator) => scope.getByRole('region', { name: '旁支' })
 
 async function shot(run: Running, name: string) {
@@ -106,10 +106,10 @@ async function selectFirstSentence(page: Page, txt: Locator): Promise<string> {
 /** input：旁支的输入框在哪（问框里钉在问框底部，task-5yp97；别处在那一块里） */
 async function askLow(page: Page, s: Locator, q: string, input: Locator = s) {
   await expect(askbox(page)).toBeVisible()
-  await askbox(page).getByRole('button', { name: '问这句' }).click()
+  await askbox(page).getByRole('button', { name: '询问 AI' }).click()
   await expect(s).toBeVisible()
   await input.getByTestId('ai-effort').click()
-  await page.getByRole('menu', { name: '想多久（effort）' }).getByRole('menuitemradio', { name: /^Low/ }).click()
+  await page.getByRole('menu', { name: '推理强度' }).getByRole('menuitemradio', { name: /^Low/ }).click()
   await expect(input.getByTestId('ai-effort')).toHaveText('Low')
   const t0 = Date.now()
   await input.getByRole('textbox').fill(q)
@@ -182,7 +182,7 @@ test('真 Claude Code：本机假视频页上框一块问（真看图答），�
     await page.mouse.up()
     const ask = web(page).getByRole('dialog', { name: '问 AI' })
     await ask.getByTestId('ai-effort').click()
-    await page.getByRole('menu', { name: '想多久（effort）' }).getByRole('menuitemradio', { name: /Low/ }).click()
+    await page.getByRole('menu', { name: '推理强度' }).getByRole('menuitemradio', { name: /Low/ }).click()
     await ask.getByRole('textbox', { name: '想问什么' }).fill('框住的这一块是什么颜色？一两句话。')
     await ask.getByRole('textbox', { name: '想问什么' }).press('Enter')
     await expect(ask.getByRole('button', { name: /已记进/ })).toBeVisible({ timeout: 240_000 })

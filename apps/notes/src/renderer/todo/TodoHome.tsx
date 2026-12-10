@@ -189,7 +189,7 @@ export function TodoHome(props: { active: boolean }) {
   const row = (x: TodoItem, o: { place?: boolean; onlyTime?: boolean } = {}) => (
     <Row key={x.key} t={x} today={today} owner={owner} place={o.place} onlyTime={o.onlyTime} sel={sel === x.key} flash={flash === x.key || focus === x.key} />
   )
-  const count = (k: number) => t('{n}条', { n: k })
+  const count = (k: number) => t('{n} 条', { n: k })
 
   let body: React.ReactNode
   if (picked) {
@@ -203,12 +203,12 @@ export function TodoHome(props: { active: boolean }) {
           {/* 只看这一天（原来周条右边那一块挪到这里，周条七格不让位置；18-待办首页设计复审） */}
           <span className="cal-fchip" data-part="日期筛选">
             {t('只看这天')}
-            <button aria-label={t('看全部')} title={t('看全部')} onClick={() => setCal({ picked: null })}>
+            <button aria-label={t('查看全部')} title={t('查看全部')} onClick={() => setCal({ picked: null })}>
               <Codicon name="close" size={12} />
             </button>
           </span>
         </div>
-        {list.length ? list.map((x) => row(x, { place: true, onlyTime: true })) : <div className="tdh-none">{t('这天没有待办。上面加一条就加到这天；或者把别的拖到日历上这一格。')}</div>}
+        {list.length ? list.map((x) => row(x, { place: true, onlyTime: true })) : <div className="tdh-none">{t('这天没有待办。在上方新建的待办会添加到这天；也可将其他待办拖到日历上的这一格。')}</div>}
       </section>
     )
   } else {
@@ -250,11 +250,11 @@ export function TodoHome(props: { active: boolean }) {
               {td.map((x) => row(x, { place: true, onlyTime: true }))}
             </>
           )}
-          {!todayList.length && <div className="tdh-none">{t('今天没有要做的。拖一条到「今天」上就改到今天。')}</div>}
+          {!todayList.length && <div className="tdh-none">{t('今天无待办')}</div>}
         </section>
         <section className="tdh-sec" data-part="七天组">
           <div className="tdh-sech">
-            {t('接下来七天')}
+            {t('未来 7 天')}
             <span className="n num">{count(week.reduce((a, [, g]) => a + g.filter((x) => !x.done).length, 0))}</span>
           </div>
           {week.map(([d, g]) =>
@@ -273,7 +273,7 @@ export function TodoHome(props: { active: boolean }) {
         {folders.length > 0 && (
           <section className="tdh-sec" data-part="按文件夹组">
             <div className="tdh-sech">
-              {t('更晚和没定日子的')}
+              {t('以后和无日期')}
               <span className="k">{t('按文件夹')}</span>
               <span className="n num">{count(folders.reduce((a, g) => a + g.items.filter((x) => !x.done).length, 0))}</span>
             </div>
@@ -300,7 +300,7 @@ export function TodoHome(props: { active: boolean }) {
               <Codicon name={doneOpen ? 'chevron-down' : 'chevron-right'} size={12} />
               {t('已完成')}
               <span className="num">{done.length}</span>
-              <span className="note">{t('· 勾掉的留在原来那行，写上哪天做完；最近勾的在上')}</span>
+              <span className="note">{t('· 按完成时间排序')}</span>
             </button>
             {doneOpen && done.map((x) => row(x, { place: true }))}
           </>
@@ -314,14 +314,14 @@ export function TodoHome(props: { active: boolean }) {
       {/* 标签条右端（原型 acts）：装了画布今日时「在画布今日里打开」，A 只有图标、B 图标加字 */}
       {installed && (
         <TabActs active={props.active}>
-          <ActBtn icon="open-in-product" label={t('在画布今日里打开')} text onClick={openTodayApp} />
+          <ActBtn icon="open-in-product" label={t('在画布今日中打开')} text onClick={openTodayApp} />
         </TabActs>
       )}
     <div className="tdh-scroll" data-testid="todo-home" ref={scroller}>
       <div className="tdh big">
         <h1>{t('待办')}</h1>
         <div className="tdh-meta" data-testid="tdh-meta">
-          {over ? t('今天{n}条（含过期{over}条） · 接下来七天{w}条 · 库里每篇笔记的「- [ ]」都在这里', { n, over, w: wkN }) : t('今天{n}条 · 接下来七天{w}条 · 库里每篇笔记的「- [ ]」都在这里', { n, w: wkN })}
+          {over ? t('今天 {n} 条（含过期 {over} 条） · 接下来七天 {w} 条 · 库里每篇笔记的「- [ ]」都在这里', { n, over, w: wkN }) : t('今天 {n} · 未来 7 天 {w}', { n, w: wkN })}
         </div>
         <div className="tdh-cal" ref={calBar}>
           <WeekBar items={calItems} picked={picked} today={today} />
@@ -362,8 +362,8 @@ function HomeAdd({ picked }: { picked: string | null }) {
         <Codicon name="add" size={14} />
         <input
           ref={input}
-          aria-label={t('待办首页加一条')}
-          placeholder={picked ? t('加一条到 {day}，回车', { day: pickedName }) : t('加一条，「明天下午三点交论文」')}
+          aria-label={t('在待办首页新建待办')}
+          placeholder={picked ? t('新建 {day} 的待办，回车', { day: pickedName }) : t('新建待办，例如「明天下午三点交论文」')}
           value={v}
           spellCheck={false}
           autoComplete="off"
@@ -383,15 +383,15 @@ function HomeAdd({ picked }: { picked: string | null }) {
       <div className="td-hint tdh-hint" data-testid="td-hint">
         {!q ? (
           picked ? (
-            t('没写哪天就加到 {day}；进 {path}', { day: mdOf(lang, picked), path: INBOX_TODO })
+            t('未写日期时添加到 {day}；写入 {path}', { day: mdOf(lang, picked), path: INBOX_TODO })
           ) : (
-            t('回车加进 {path}；能写「明天下午三点」「周五」「12月2日」', { path: INBOX_TODO })
+            t('↵ 添加到 {path} · 支持「明天下午三点」「周五」', { path: INBOX_TODO })
           )
         ) : (
           <>
             {when.ai && <EngineLogo id={whenEngine() as LogoEngine} size={12} className="td-ailogo" />}
             {when.ai ? t('AI 认出来：') : t('认出来：')}
-            {date ? <span className="k num">{dayName(date, today) + (q.time ? ' ' + q.time : '')}</span> : <span>{t('没定日子')}</span>}
+            {date ? <span className="k num">{dayName(date, today) + (q.time ? ' ' + q.time : '')}</span> : <span>{t('无日期')}</span>}
             {q.repeat && <span>{` · ${q.repeat}`}</span>}
             {q.remind && <span>{` · ${t('提醒：{v}', { v: q.remind })}`}</span>}
             <span>
@@ -400,7 +400,7 @@ function HomeAdd({ picked }: { picked: string | null }) {
             </span>
             <span>
               {' · '}
-              {q.list ? t('回车加进「#{list}」那篇', { list: q.list }) : t('回车加进{where}', { where: '收件箱' /* 不翻：磁盘上的文件夹名 */ })}
+              {q.list ? t('回车添加到「#{list}」', { list: q.list }) : t('回车添加到{where}', { where: '收件箱' /* 不翻：磁盘上的文件夹名 */ })}
             </span>
           </>
         )}

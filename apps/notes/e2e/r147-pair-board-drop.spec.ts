@@ -127,7 +127,8 @@ test('右栏 AI 挪卡（假 claude 走我们的 MCP）：空白处那张挪好�
   script(join(home, '.local/bin/claude'), `exec "${process.execPath}" "${join(__dirname, '../test/fixtures/fake-claude.mjs')}" "$@"`)
   for (const c of ['codex', 'gemini', 'opencode']) script(join(home, '.local/bin', c), 'exit 1')
   script(join(home, 'shell'), 'PATH="$HOME/.local/bin:/usr/bin:/bin"; export PATH\nexec /bin/sh -c "$2"')
-  const run = await launch(FILES, { HOME: home, ZDOTDIR: home, SHELL: join(home, 'shell'), PATH: '/usr/bin:/bin' })
+  // 走假 claude 命令行：整套用 CN_AI_FAKE=1 跑时也关掉软件里的假回答（不然直接答「这是测试回答」，假 claude 根本没被叫到）
+  const run = await launch(FILES, { HOME: home, ZDOTDIR: home, SHELL: join(home, 'shell'), PATH: '/usr/bin:/bin', CN_AI_FAKE: '' })
   const { page } = run
   try {
     await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1440, 900))
@@ -140,7 +141,7 @@ test('右栏 AI 挪卡（假 claude 走我们的 MCP）：空白处那张挪好�
     const msg = float.getByTestId('ai-msg').last().locator('.txt')
     await expect(msg).toContainText('挪问答列里的卡', { timeout: 30_000 })
     await expect(msg).toContainText('挪空白处的卡 d1 好了')
-    await expect(msg).toContainText('出错：「问过 AI」那一列里的卡跟着它那一问')
+    await expect(msg).toContainText('出错：「问过 AI」列中的卡片跟随所属的提问')
     await expect.poll(() => read(run), { timeout: 10_000 }).toBe(MD.replace(LINE, '<!-- card id=d1 x=900 y=80 -->'))
     await expect(board(page).locator('.db-card.placed[data-id="d1"]')).toBeVisible()
     await expect(board(page)).not.toContainText('<!--')

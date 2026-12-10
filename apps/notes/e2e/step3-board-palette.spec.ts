@@ -148,7 +148,7 @@ test('卡片和待办拖进已有的列：列高亮，松手放进那一列、�
     await page.mouse.up()
     await expect(col).not.toHaveClass(/drop/)
     await expect(col.locator('.bcard')).toHaveCount(3)
-    await expect(col.locator('h3 .meta')).toHaveText('3张卡片')
+    await expect(col.locator('h3 .meta')).toHaveText('3 张卡片')
     await waitSaved(page)
     let md = read(vault)
     expect(md).toMatch(/<!-- card id=k5 in=c1 -->\n机票\n\n<!-- card id=\w+ in=c1 -->\n\*\*待办\*\*\n- \[ \] \n\n<!-- card id=k6 in=c1 -->\n车\n/)
@@ -164,7 +164,7 @@ test('卡片和待办拖进已有的列：列高亮，松手放进那一列、�
     md = read(vault)
     expect(md).toContain('<!-- column id=c1 x=700 y=80 w=300 title=要订的 -->\n<!-- card id=')
     expect(md).toMatch(/title=要订的 -->\n<!-- card id=\w+ in=c1 -->\n护照\n\n<!-- card id=k5 in=c1 -->/)
-    await expect(col.locator('h3 .meta')).toHaveText('4张卡片')
+    await expect(col.locator('h3 .meta')).toHaveText('4 张卡片')
   } finally {
     await run.close()
   }

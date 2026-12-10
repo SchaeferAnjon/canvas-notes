@@ -143,7 +143,7 @@ class MomentWidget extends WidgetType {
       main.appendChild(none)
     }
     if (m.lines.length > 1) {
-      const more = el('button', 'more', `› 前后${m.lines.length - 1}行`)
+      const more = el('button', 'more', `› 前后 ${m.lines.length - 1} 行`)
       more.type = 'button'
       more.tabIndex = -1
       const lines = el('div', 'lines')
@@ -156,7 +156,7 @@ class MomentWidget extends WidgetType {
         e.preventDefault()
         e.stopPropagation()
         lines.hidden = !lines.hidden
-        more.textContent = `${lines.hidden ? '›' : '⌄'}前后${m.lines.length - 1}行`
+        more.textContent = `${lines.hidden ? '›' : '⌄'} 前后 ${m.lines.length - 1} 行`
       })
       main.appendChild(more)
       main.appendChild(lines)
@@ -190,7 +190,7 @@ class CardWidget extends WidgetType {
     box.appendChild(cover)
     const tx = el('div', 'tx')
     tx.appendChild(el('b', '', c.title))
-    tx.appendChild(el('span', '', [siteName(c.ref.site), c.meta, this.count ? `这篇记了${this.count}处` : ''].filter(Boolean).join(' · ')))
+    tx.appendChild(el('span', '', [siteName(c.ref.site), c.meta, this.count ? `已记录 ${this.count} 处` : ''].filter(Boolean).join(' · ')))
     box.appendChild(tx)
     const go = el('button', 'go', '▶ 接着看')
     go.type = 'button'

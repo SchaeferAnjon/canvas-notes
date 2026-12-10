@@ -204,7 +204,7 @@ function sidesOf(spot: Spot, b: DocAiBlock | null): MemSide[] {
 /** 问：交给 ai:side，答好了写进那块讲解下面（新开的写在最后，接着问的写在那条最后一块后面） */
 async function send(spot: Spot, open: Open, text: string, mats: Material[], how: { engine: AiPick['engine']; req: { model?: string; effort?: string } }) {
   const b = spot.path ? spot.find(spot.text) : null
-  if (spot.path && !b) return app().notice(tNow('那段讲解不在了'))
+  if (spot.path && !b) return app().notice(tNow('原讲解已不存在'))
   const side = open.first !== null ? sidesOf(spot, b).find((s) => foldQuote(s.quote) === foldQuote(open.quote) && s.turns[0]?.q === open.first) : undefined
   const done = side?.turns ?? []
   const mine = (p: Pend) => p.host === open.host && (open.first !== null ? p.first === open.first && foldQuote(p.quote) === foldQuote(open.quote) : p.first === null && p.fresh === open.fresh)
@@ -239,7 +239,7 @@ async function send(spot: Spot, open: Open, text: string, mats: Material[], how:
   const now = st.pend.find((p) => p.id === id)
   const answer = (res.text || now?.a || '').trim()
   const fail = (error: string) => set({ pend: st.pend.map((p) => (p.id === id ? { ...p, running: false, error } : p)) })
-  if (res.error || !answer) return fail(res.error ?? tNow('没有回答'))
+  if (res.error || !answer) return fail(res.error ?? tNow('无回答'))
   const target = open.first !== null ? { quote: open.quote, first: open.first } : null
   // 新开的一条答好了：它的第一问就是这一问（开着的那条、在答的接着问跟着认它）
   const named = (o: Open | null) => (o && o.first === null && o.fresh === open.fresh && o.host === open.host ? { ...o, first: q } : o)
@@ -257,7 +257,7 @@ async function send(spot: Spot, open: Open, text: string, mats: Material[], how:
     const ins = sideInsert(t, blk, sideIndex(blk, target), { q, a: answer }, open.quote)
     return { from: ins.at, to: ins.at, insert: ins.insert }
   })
-  if (!ok) return fail(tNow('那段讲解不在了，这条回答没写进去'))
+  if (!ok) return fail(tNow('原讲解已不存在，此回答未写入'))
   set({ pend: st.pend.map((p) => (p.id === id ? { ...p, running: false, written: true, first: p.first ?? q } : p.first === null && p.fresh === open.fresh && p.host === open.host ? { ...p, first: q } : p)), open: named(st.open) })
 }
 
@@ -537,15 +537,15 @@ function OpenSide(p: { spot: Spot; sides: MemSide[]; groups: { key: string; quot
       }}
       onPut={(text) => {
         app().askAi(text, t('旁支 · {name}', { name: nameOfWho(me, open.quote) }))
-        app().notice(t('插进了主对话的输入框，没发'))
+        app().notice(t('已插入主对话输入框，未发送'))
       }}
       menu={{
         // 不翻：noun 是讲解块的种类（「讲解」「总结」两个字），比的是身份
         title: spot.path ? (spot.noun === '总结' ? t('这段总结的旁支') : t('这段讲解的旁支')) : t('这个问框的旁支'),
         all: all.some((x) => x.id === id) ? all : [...all, { id, name: nameOfWho(me, open.quote), right: t('{n} 问', { n: 0 }) }],
         onRename: (name) => {
-          if (!open.first) return app().notice(t('先问一句，再给这条旁支改名'))
-          if (!spot.path) return app().notice(t('只问不记的旁支不能改名'))
+          if (!open.first) return app().notice(t('提问后才能重命名此旁支'))
+          if (!spot.path) return app().notice(t('只问不记的旁支无法重命名'))
           setName(path, open.quote, open.first, name)
           set({ named: st.named + 1 })
         },

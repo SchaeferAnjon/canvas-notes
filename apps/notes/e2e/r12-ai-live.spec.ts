@@ -85,7 +85,17 @@ test('AI 用 note_write 整篇改写开着的这篇：编辑器当场换成新�
     await send(page, `整篇改写「${NOTE}」照「${src}」`)
     await answered(page)
     await expect.poll(() => editorText(page)).toBe(next)
-    await expect(pane(page).locator('.cm-content')).toContainText('图 3 写成了文字')
+    // 屏幕上也是新的：标题行换了。第 3 节那一行在长文的第三屏，CodeMirror 只画看得见的一段加上下各一截，
+    // 它画没画看图片加载完没有（一张图 220 高）；机器忙时常常刚好画到它前一行（3 次挂 1 次的原因），像用户一样往下滚到它再看
+    await expect(pane(page).locator('.cm-line').first()).toContainText('学习笔记：动手学深度学习')
+    const fig3 = pane(page).locator('.cm-line', { hasText: '图 3 写成了文字' })
+    await pane(page).locator('.cm-content').hover()
+    await expect(async () => {
+      // 还没画出来就往下滚一截；画出来了滚到它
+      if (await fig3.count()) await fig3.scrollIntoViewIfNeeded()
+      else await page.mouse.wheel(0, 400)
+      await expect(fig3).toBeInViewport({ timeout: 500 })
+    }).toPass({ timeout: 10_000 })
     await waitSaved(page)
     expect(git(vault, 'show', `HEAD:${NOTE}`)).toBe(next.trimEnd())
   } finally {
@@ -157,7 +167,7 @@ test('AI 这一轮没跑命令，答的时候库外面删了一张图：不算�
     await openDoc(page, '学习笔记')
     await openAi(page)
     await send(page, '自己写文件「AI写的.md」「# AI写的」')
-    await expect(chat(page).getByTestId('ai-msg').last().getByTestId('ai-step')).toHaveText(['写《AI写的》'])
+    await expect(chat(page).getByTestId('ai-msg').last().getByTestId('ai-step')).toHaveText(['写入《AI写的》'])
     unlinkSync(join(vault, '附件/冰岛国旗.png'))
     await answered(page)
     expect(filesOf(vault, 'HEAD')).toEqual(['A\tAI写的.md'])
@@ -174,7 +184,7 @@ test('AI 这一轮跑了命令，答的时候用户在软件里删了一篇（�
     await openDoc(page, '学习笔记')
     await openAi(page)
     await send(page, '跑命令写文件「AI写的.md」「# AI写的」')
-    await expect(chat(page).getByTestId('ai-msg').last().getByTestId('ai-step')).toHaveText(['跑命令python3 /tmp/fix.py'])
+    await expect(chat(page).getByTestId('ai-msg').last().getByTestId('ai-step')).toHaveText(['运行命令python3 /tmp/fix.py'])
     await page.evaluate(() => window.cnAttach.trashNote('别的.md', true))
     await answered(page)
     expect(filesOf(vault, 'HEAD')).toEqual(['A\tAI写的.md'])
@@ -194,18 +204,18 @@ test('一轮做到一半断了：回答下面写清没做完、做到哪，带�
     await openAi(page)
     await send(page, '整理当前页面，做到一半就断')
     const msg = await answered(page)
-    await expect(msg.getByTestId('ai-step')).toHaveText(['读附件/截图 9.png'])
+    await expect(msg.getByTestId('ai-step')).toHaveText(['读取附件/截图 9.png'])
     await expect(msg.locator('.txt')).toHaveText('正在把这篇按章节重排')
     const cut = msg.getByTestId('ai-error')
-    await expect(cut).toContainText('没做完')
-    await expect(cut).toContainText('做到：读附件/截图 9.png')
-    await expect(cut.getByRole('button', { name: '再问一次' })).toHaveCount(0)
-    await cut.getByRole('button', { name: '接着做' }).click()
+    await expect(cut).toContainText('未完成')
+    await expect(cut).toContainText('中断于：读取附件/截图 9.png')
+    await expect(cut.getByRole('button', { name: '重试' })).toHaveCount(0)
+    await cut.getByRole('button', { name: '继续' }).click()
     const next = await answered(page)
-    await expect(chat(page).locator('.um').last()).toHaveText('接着做')
+    await expect(chat(page).locator('.um').last()).toHaveText('继续')
     await expect(next.locator('.txt')).toHaveText('接着会话 fake-cut-claude 做完了。')
     // 接着做完了：上面那条的「接着做」收起来（不是最后一条了）
-    await expect(cut.getByRole('button', { name: '接着做' })).toHaveCount(0)
+    await expect(cut.getByRole('button', { name: '继续' })).toHaveCount(0)
   } finally {
     await run.close()
   }
@@ -220,12 +230,12 @@ test('按了停下：回答下面写清停在哪、带「接着做」；自己�
     await send(page, '慢慢做')
     const msg = chat(page).getByTestId('ai-msg').last()
     await expect(msg.locator('.txt')).toHaveText('正在把这篇按章节重排')
-    await chat(page).getByRole('button', { name: '停下' }).click()
+    await chat(page).getByRole('button', { name: '停止' }).click()
     await answered(page)
     const cut = msg.getByTestId('ai-error')
-    await expect(cut).toContainText('没做完：停下了')
+    await expect(cut).toContainText('未完成：已停止')
     // 做到的是做完的最后一步；停下时掐断的那一步在步骤行里写没做完
-    await expect(cut.locator('.at')).toHaveText('做到：读附件/截图 9.png')
+    await expect(cut.locator('.at')).toHaveText('中断于：读取附件/截图 9.png')
     // 停下时还在跑的那一步不再转圈，写没做完
     await expect(msg.getByTestId('ai-step').last()).toHaveClass(/\berr\b/)
     await expect(msg.getByTestId('ai-step').last()).toHaveAttribute('title', '没做完')

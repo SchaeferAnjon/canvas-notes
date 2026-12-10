@@ -125,30 +125,30 @@ export function TrashPanel(props: {
   const sets = items?.filter((i) => i.attachOf).length ?? 0
   const orphanN = groups?.reduce((k, g) => k + g.items.length, 0) ?? 0
   return (
-    <aside className="side trash-side" aria-label={t('最近删掉的')} data-testid="trash-panel">
-      <ViewHead title={t('最近删掉的')} />
+    <aside className="side trash-side" aria-label={t('最近删除')} data-testid="trash-panel">
+      <ViewHead title={t('最近删除')} />
       <div className="del-body">
         <p className="del-sub">
           {items && !n && !sets
-            ? t('30天里没有删掉的。更早删掉的去「历史」里找。')
+            ? t('30 天内没有删除的项目')
             : items && sets
-              ? t('30天里删掉的{n}篇、{m}组附件。放回去还在原来的文件夹；更早删掉的去「历史」里找。', { n, m: sets })
+              ? t('30 天内删除的 {n} 篇笔记、{m} 组附件。恢复后位于原文件夹；更早删除的可在「历史」中查找。', { n, m: sets })
               : items
-                ? t('30天里删掉的{n}篇。放回去还在原来的文件夹；更早删掉的去「历史」里找。', { n })
+                ? t('30 天内删除的 {n} 篇笔记。恢复后位于原文件夹；更早删除的可在「历史」中查找。', { n })
                 : ''}
         </p>
         {orphanN > 0 && (
-          <div className={'del-row del-orph' + (cur === 'orphans' ? ' on' : '')} role="button" tabIndex={0} data-testid="orphan-row" aria-label={t('没人用的附件{n}个', { n: orphanN })} onClick={() => props.onPick('orphans')} onKeyDown={(e) => e.key === 'Enter' && props.onPick('orphans')}>
+          <div className={'del-row del-orph' + (cur === 'orphans' ? ' on' : '')} role="button" tabIndex={0} data-testid="orphan-row" aria-label={t('没人用的附件 {n} 个', { n: orphanN })} onClick={() => props.onPick('orphans')} onKeyDown={(e) => e.key === 'Enter' && props.onPick('orphans')}>
             <span className="ic">
               <Codicon name="file-media" size={16} />
             </span>
             <span className="tx">
               <span className="l1">
                 <span className="nm">{t('没人用的附件')}</span>
-                <span className="imgs num">{t('{n}个', { n: orphanN, ctx: '附件' })}</span>
+                <span className="imgs num">{t('{n} 个', { n: orphanN, ctx: '附件' })}</span>
               </span>
               <span className="l2">
-                <span className="where">{t('删笔记时留下的，没有哪篇在用')}</span>
+                <span className="where">{t('删除笔记时遗留，未被任何笔记使用')}</span>
               </span>
             </span>
             <span className="acts">
@@ -168,14 +168,14 @@ export function TrashPanel(props: {
             </span>
           </div>
         )}
-        <div className="del-rows" role="list" aria-label={t('最近删掉的')}>
+        <div className="del-rows" role="list" aria-label={t('最近删除')}>
           {items?.map((it) => (
             <div key={`${it.commit ?? 'now'}:${it.path}`} role="listitem" className={'del-row' + (same(cur, it) ? ' on' : '')} title={it.path} onClick={() => props.onPick(it)}>
               <span className="ic">{it.board ? <i className="sw" style={{ background: it.board }} /> : <Codicon name={fileIcon(it.path, false)} size={16} />}</span>
               <span className="tx">
                 <span className="l1">
                   <span className="nm">{rowName(it)}</span>
-                  {!!it.with?.length && <span className="imgs num">{it.attachOf ? t('{n}个', { n: it.with.length + 1, ctx: '附件' }) : t('和{n}张图', { n: it.with.length })}</span>}
+                  {!!it.with?.length && <span className="imgs num">{it.attachOf ? t('{n} 个', { n: it.with.length + 1, ctx: '附件' }) : t('和 {n} 张图', { n: it.with.length })}</span>}
                 </span>
                 <span className="l2">
                   <span className="where">{rich(t('原来在「{where}」'), { where: <WhereName path={it.attachOf ?? it.path} /> })}</span>
@@ -186,8 +186,8 @@ export function TrashPanel(props: {
                 <button
                   type="button"
                   className="del-btn"
-                  aria-label={t('看一看')}
-                  data-tip={t('看一看')}
+                  aria-label={t('查看')}
+                  data-tip={t('查看')}
                   data-side="below"
                   onClick={(e) => {
                     e.stopPropagation()
@@ -199,8 +199,8 @@ export function TrashPanel(props: {
                 <button
                   type="button"
                   className="del-btn"
-                  aria-label={t('放回')}
-                  data-tip={t('放回')}
+                  aria-label={t('恢复')}
+                  data-tip={t('恢复')}
                   data-side="below"
                   onClick={(e) => {
                     e.stopPropagation()
@@ -213,7 +213,7 @@ export function TrashPanel(props: {
             </div>
           ))}
         </div>
-        {!!n && <p className="del-foot">{t('到了30天自己从这里拿掉，文件还在Git历史里。')}</p>}
+        {!!n && <p className="del-foot">{t('30 天后自动从此处移除，文件仍保留在 Git 历史中。')}</p>}
       </div>
     </aside>
   )
@@ -233,7 +233,7 @@ export function TrashPage(props: {
     <section className="pane trashp" data-testid="trash-page">
       <div className="body tr-body">
         <div className="tr-prev">
-          {cur === 'orphans' ? <Orphans onTrash={props.onTrashOrphans} /> : cur ? <Preview key={`${cur.commit ?? 'now'}:${cur.path}`} it={cur} now={now} onRestore={() => void restoreOne(cur, props.onRestore)} /> : <p className="tr-none">{t('在左栏「最近删掉的」里点一条，看它删掉前的样子')}</p>}
+          {cur === 'orphans' ? <Orphans onTrash={props.onTrashOrphans} /> : cur ? <Preview key={`${cur.commit ?? 'now'}:${cur.path}`} it={cur} now={now} onRestore={() => void restoreOne(cur, props.onRestore)} /> : <p className="tr-none">{t('在左栏「最近删除」中点击一条，查看删除前的内容')}</p>}
         </div>
       </div>
     </section>
@@ -258,23 +258,23 @@ function Orphans(p: { onTrash(paths: string[]): Promise<boolean> }) {
   }
   if (!groups) return null
   const n = groups.reduce((k, g) => k + g.items.length, 0)
-  if (!n) return <p className="tr-none">{t('在左栏「最近删掉的」里点一条，看它删掉前的样子')}</p>
+  if (!n) return <p className="tr-none">{t('在左栏「最近删除」中点击一条，查看删除前的内容')}</p>
   const bytes = groups.reduce((k, g) => k + g.items.reduce((b, i) => b + i.bytes, 0), 0)
   return (
     <div className="tr-pv" role="region" aria-label={t('没人用的附件')} data-testid="orphans">
       <div className="tr-bar">
         <Codicon name="file-media" size={14} />
         <span className="t">
-          {t('没人用的附件{n}个', { n })}
+          {t('没人用的附件 {n} 个', { n })}
           <span className="nw">{` · ${sizeText(bytes)}`}</span>
-          <span className="nw">{' · '}{t('删笔记时没跟着走的，库里没有哪篇在用')}</span>
+          <span className="nw">{' · '}{t('删除笔记时未一并删除，库中无笔记使用')}</span>
         </span>
         <button type="button" className="tr-btn solid" disabled={busy} onClick={() => void go(orphanPaths(groups))}>
           <Codicon name="trash" size={14} />
           {t('全部移到废纸篓')}
         </button>
       </div>
-      <p className="or-sub">{t('移到废纸篓是一次提交，底栏能撤回，这里也能放回。不点不会删。')}</p>
+      <p className="or-sub">{t('移到废纸篓记为一次提交，可在底栏撤销，也可在此处恢复。')}</p>
       {groups.map((g) => {
         const name = g.note ? titleOf(g.note) : g.dir.split('/').pop()!
         return (
@@ -283,9 +283,9 @@ function Orphans(p: { onTrash(paths: string[]): Promise<boolean> }) {
               <span className="or-tx">
                 <span className="or-name">{name}</span>
                 <span className="or-meta">
-                  {g.note ? rich(t('那篇已经删了 · 原来在「{where}」'), { where: whereOf(g.note) }) : rich(t('认不出原来属于哪篇 · 在「{where}」'), { where: g.dir.split('/').join(' / ') })}
+                  {g.note ? rich(t('所属笔记已删除 · 原位于「{where}」'), { where: whereOf(g.note) }) : rich(t('无法识别所属笔记 · 位于「{where}」'), { where: g.dir.split('/').join(' / ') })}
                   <span className="nw">{' · '}</span>
-                  <span className="nw num">{t('{n}个', { n: g.items.length, ctx: '附件' })}</span>
+                  <span className="nw num">{t('{n} 个', { n: g.items.length, ctx: '附件' })}</span>
                 </span>
               </span>
               <button type="button" className="tr-btn" disabled={busy} onClick={() => void go(g.items.map((i) => i.path))}>
@@ -328,25 +328,25 @@ function Preview(p: { it: TrashItem; now: number; onRestore(): void }) {
     }
   }, [p.it.path, p.it.commit])
   const name = rowName(p.it)
-  const at = justNow(p.it, p.now) ? t('刚才删的') : t('{when}删的', { when: when(p.it.at, { now: p.now, time: true }) })
+  const at = justNow(p.it, p.now) ? t('刚刚删除') : t('{when}删除', { when: when(p.it.at, { now: p.now, time: true }) })
   const md = pv && 'text' in pv && pv.text !== undefined ? pv.text.replace(/^---\n[\s\S]*?\n---\n?/, '') : null
   const where = useMemo(() => folderLabel(folderOfPath(p.it.path)).split('/').pop(), [p.it.path])
   return (
-    <div className="tr-pv" role="region" aria-label={t('删掉前的样子')}>
+    <div className="tr-pv" role="region" aria-label={t('删除前的内容')}>
       <div className="tr-bar">
         <Codicon name="history" size={14} />
         <span className="t">
-          {t('「{name}」删掉前的样子', { name })}
+          {t('「{name}」删除前的内容', { name })}
           <span className="nw">{` · ${at}`}</span>
           <span className="nw">{' · '}{t('只能看，不能改')}</span>
         </span>
         {md !== null && (
           <button type="button" className="tr-btn" onClick={() => void copy(md)}>
-            {t('复制全文')}
+            {t('拷贝全文')}
           </button>
         )}
         <button type="button" className="tr-btn solid" onClick={p.onRestore}>
-          {t('放回「{where}」', { where })}
+          {t('恢复到「{where}」', { where })}
         </button>
       </div>
       {!pv ? null : 'error' in pv ? (
@@ -361,7 +361,7 @@ function Preview(p: { it: TrashItem; now: number; onRestore(): void }) {
       ) : pv.image ? (
         <img className="tr-img" src={pv.image} alt={name} />
       ) : (
-        <p className="tr-none">{t('{kind} · {size}，放回以后能打开看', { kind: /\.pdf$/i.test(p.it.path) ? 'PDF' : /\.html?$/i.test(p.it.path) ? 'HTML' : t('文件', { ctx: '最近删掉的' }), size: sizeText(pv.bytes) })}</p>
+        <p className="tr-none">{t('{kind} · {size}，恢复后可打开', { kind: /\.pdf$/i.test(p.it.path) ? 'PDF' : /\.html?$/i.test(p.it.path) ? 'HTML' : t('文件', { ctx: '最近删除' }), size: sizeText(pv.bytes) })}</p>
       )}
     </div>
   )

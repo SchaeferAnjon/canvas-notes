@@ -29,7 +29,7 @@ const MINE = [
 ]
 
 describe('命令.json 的 bar', () => {
-  it('没写是默认的：条上讲解一下、翻译 + 讲一讲、引用、剪藏，⋯ 里只看译文、拷贝；默认的不写进文件', () => {
+  it('没写是默认的：条上讲解、翻译、引用、剪藏，⋯ 里只看译文、拷贝；默认的不写进文件', () => {
     const c = normalizeBar(undefined)
     expect(c).toEqual(defaultBar())
     expect(isDefaultBar(c)).toBe(true)
@@ -73,7 +73,7 @@ describe('命令.json 的 bar', () => {
 })
 
 describe('三段挪动、上限', () => {
-  it('挪到条上第几颗、收进 ⋯、不出现（放最前）', () => {
+  it('移到条上第几颗、收进 ⋯、不出现（放最前）', () => {
     let c = defaultBar()
     c = moveTo(c, 'copy', 'on', 1)!
     expect(c.on).toEqual(['explain', 'copy', 'translate', 'quote', 'clip'])
@@ -92,7 +92,7 @@ describe('三段挪动、上限', () => {
     expect(c.on[0]).toBe('copy')
   })
 
-  it('放进一颗自己的：想放条上、满了收进 ⋯；删掉这条命令时从表里拿掉', () => {
+  it('放进一颗自己的：想放条上、满了收进 ⋯；删除此命令时从表里拿掉', () => {
     let r = placeOwn(defaultBar(), 'own-hs', 'on')
     expect(r.zone).toBe('on')
     r = placeOwn(r.config, 'own-et', 'on')
@@ -150,7 +150,7 @@ describe('提示词和键', () => {
     expect(barKeyOk('G')).toBe(false)
     expect(barKeyOk('⌥↵')).toBe(false)
     const items = [
-      { id: 'explain', name: '讲解一下', key: '↵' },
+      { id: 'explain', name: '讲解', key: '↵' },
       { id: 'quote', name: '引用', key: '⌘↵' },
       { id: 'own-hs', name: '用高中生能懂的话讲', key: '⌥G' },
     ]

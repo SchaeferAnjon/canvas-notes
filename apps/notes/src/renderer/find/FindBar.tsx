@@ -64,7 +64,7 @@ export function FindBar(p: FindBarProps) {
     return () => window.removeEventListener('keydown', h)
   }, [])
   const none = !!p.query.trim() && p.count !== null && p.count.total === 0
-  const note = p.note !== undefined ? p.note : none ? t('没找到 · 到全库找 {key}', { key: K('search') ?? '' }) : null
+  const note = p.note !== undefined ? p.note : none ? t('未找到 · 在全库中查找 {key}', { key: K('search') ?? '' }) : null
   const keys = (e: React.KeyboardEvent) => {
     if (e.nativeEvent.isComposing || e.key !== 'Enter') return
     e.preventDefault()
@@ -105,7 +105,7 @@ export function FindBar(p: FindBarProps) {
             <Codicon name={g.icon} size={14} />
           </button>
         ))}
-        <button type="button" aria-label={t('关掉')} data-tip={t('关掉')} data-key={K('escape') ?? undefined} data-side="below" onClick={p.onClose}>
+        <button type="button" aria-label={t('关闭')} data-tip={t('关闭')} data-key={K('escape') ?? undefined} data-side="below" onClick={p.onClose}>
           <Codicon name="close" size={14} />
         </button>
       </div>

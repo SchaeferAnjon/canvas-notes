@@ -13,7 +13,7 @@ import type { Vault } from '../vault'
 export function setupBilingual(deps: { vault(): Vault | null; send(ch: string, ...a: unknown[]): void }) {
   ipcMain.handle('reading:bilingual:save', async (_e, req: BilingualSaveRequest) => {
     const v = deps.vault()
-    if (!v) throw new Error('还没有打开库')
+    if (!v) throw new Error('未打开库')
     if (!req || !Array.isArray(req.pages) || req.pages.length > 5000) throw new Error('双语笔记的参数不对')
     if (!req.web || typeof req.web.url !== 'string' || !/^https?:\/\//i.test(req.web.url) || typeof req.web.title !== 'string') throw new Error('双语笔记的来源不对')
     const note = webBiNotePath(req.web.title)

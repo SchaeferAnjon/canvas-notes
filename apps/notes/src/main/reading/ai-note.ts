@@ -7,7 +7,7 @@
  * 写笔记照外部改动交给开着的编辑器合并（note:changed），和读 PDF 记一段那条路一样；同一篇排队写（queued）。
  */
 import * as git from '@cn/git'
-import { appendAsk, type AskMat, askUnits, attachDirFor, decodeNote, insertSide, newReadingNote, parseReadingNote, removeAsk, renderAsk, setProp } from '@cn/format'
+import { appendAsk, type AskMat, askUnits, attachDirFor, decodeNote, insertSide, newReadingNote, parseReadingNote, removeAsk, renderAsk, setProp, sideRefs, sideUnderAsk } from '@cn/format'
 import { existsSync } from 'node:fs'
 import { atomicCopy, atomicWrite } from '@cn/atomic'
 import { PASTED_NAME } from '../../shared/materials'
@@ -79,7 +79,7 @@ export function setupAiNote(d: AiNoteDeps) {
         d.send('note:changed', note, next)
         return { text: next, changed: true }
       }
-      if (tries >= 2) throw new Error(t('笔记刚被改过，写不进去，等一下再试'))
+      if (tries >= 2) throw new Error(t('笔记刚被修改，无法写入，请稍后重试'))
     }
   }
 
@@ -114,6 +114,17 @@ export function setupAiNote(d: AiNoteDeps) {
         files.push(rel)
       }
       a.mats = mats
+    }
+    // 右栏的旁支挂在被问那一问的 AI 回答块下面（笔记里就地展开，task-63npl）：找得到那一问就直接写，同外部改动交给开着的编辑器合并
+    if (req.under && a.side) {
+      const cur = await peek(note)
+      if (cur !== null && sideUnderAsk(cur, note, a) !== null) {
+        await commitUserPending([note])
+        const w = await rewrite(note, (c) => (c === null ? null : sideUnderAsk(c, note, a)))
+        if (!w.changed) return { note, had: true, commit: null }
+        // 不翻：提交说明（写进 Git）
+        return { note, had: false, commit: await commit([note, ...files], `笔记：${stem(note)} · ${short(req.subject ?? a.q)}`) }
+      }
     }
     // 写进那篇本身的（网页、视频、文档）：只拼好那几行交回，界面插在光标处或接在末尾再提交
     // 旁支接在它那一问后面（找得到那一问时这里直接写，同外部改动交给开着的编辑器合并）
@@ -165,7 +176,8 @@ export function setupAiNote(d: AiNoteDeps) {
     const n = needMd(note)
     if (typeof key !== 'string') return []
     const text = await peek(n)
-    return text ? askUnits(text, n).flatMap((u) => (u.ask.key === key ? [u.ask.msg] : [])) : []
+    // 主对话、「#### 旁支」那几问，和挂在 AI 回答块下面的旁支那几轮（链回对话那一行）
+    return text ? [...askUnits(text, n).flatMap((u) => (u.ask.key === key ? [u.ask.msg] : [])), ...sideRefs(text).flatMap((r) => (r.key === key ? [r.msg] : []))] : []
   })
 
   // ---------- 开关 ----------

@@ -97,7 +97,7 @@ test('选中一段按 ⌘S：这个网站记进《布什》，文档光标处多
     await shot(run, 'clip-key-bar')
     await pressInPage(run, 'S', ['meta'])
     await expect(page.getByTestId('clip-ask')).toHaveCount(0)
-    await expect(page.locator('.toast-cn')).toContainText('剪进《布什》光标处')
+    await expect(page.locator('.toast-cn')).toContainText('剪藏到《布什》光标处')
     await waitSaved(page)
     // 引文后面补一个空段落放光标（编辑器组 CN-17：插入后光标落到下面新空段）；来源一行是回到这一段的链接
     const quote = '乔治·赫伯特·沃克·布什，美国政治人物，第41任美国总统。'

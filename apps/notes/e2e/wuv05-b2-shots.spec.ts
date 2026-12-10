@@ -49,7 +49,7 @@ const SCREENS = ['b2-note', 'b2-find', 'b2-link', 'b2-export', 'b2-multi', 'b2-f
 type Screen = (typeof SCREENS)[number]
 const TITLE: Record<Screen, string> = {
   'b2-note': '① 备注',
-  'b2-find': '② 在导图里找（⇧⌘F）',
+  'b2-find': '② 在导图中查找（⇧⌘F）',
   'b2-link': '③ 链接和链接卡',
   'b2-export': '④ 导出',
   'b2-multi': '⑤ 多选和操作条',
@@ -90,7 +90,7 @@ for (const [tone, skin, theme] of [
   ['天青', 'sky', 'light'],
   ['深湖', 'petrol', 'dark'],
 ] as const) {
-  test(`对照图（${tone}）：原型和软件同一个状态并排；在这一页里找在各页面的样子`, async () => {
+  test(`对照图（${tone}）：原型和软件同一个状态并排；在此页中查找在各页面的样子`, async () => {
     test.setTimeout(420_000)
     mkdirSync(DIR!, { recursive: true })
     const look = (vault: string) => {
@@ -149,7 +149,7 @@ for (const [tone, skin, theme] of [
       await shotApp(run, app('b2-find'))
       // 「在哪」的框
       const where: [string, { x: number; y: number; width: number; height: number }][] = [
-        ['找的条（⇧⌘F，全软件同一个）：右上角，「2/4」、上一个下一个、也找备注、关掉；下面一行说这一处在哪', (await board(page).getByTestId('find-bar').boundingBox())!],
+        ['找的条（⇧⌘F，全软件同一个）：右上角，「2/4」、上一个下一个、也搜索备注、关掉；下面一行说这一处在哪', (await board(page).getByTestId('find-bar').boundingBox())!],
         ['当前那一处：外圈强调色、选中；找到的字铺淡底；这一处在备注里，备注小图标亮着', (await node(page, '列 = 基向量的像').boundingBox())!],
         ['收着的「矩阵表示」：里面有找到的，临时展开（圆点变虚线），关掉找就收回，不写文件', (await node(page, '矩阵表示').locator('.fold').boundingBox())!],
         ['链接：只露名字，强调色下划线；指着停一下出链接卡', (await node(page, '详见 第3讲 矩阵乘法').boundingBox())!],
@@ -173,7 +173,7 @@ for (const [tone, skin, theme] of [
       await page.getByRole('dialog', { name: '搜索和命令' }).getByRole('option', { name: /导出导图…/ }).click()
       await expect(page.getByTestId('map-export')).toBeVisible()
       await page.getByTestId('map-export-fmt').getByRole('radio', { name: 'PNG 图片' }).click()
-      await page.getByTestId('map-export-scale').getByRole('radio', { name: '2倍' }).click()
+      await page.getByTestId('map-export-scale').getByRole('radio', { name: '2 倍' }).click()
       await expect(page.getByTestId('map-export-preview').locator('img')).toBeVisible()
       await page.waitForTimeout(500)
       await shotApp(run, app('b2-export'))

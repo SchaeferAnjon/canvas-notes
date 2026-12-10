@@ -21,7 +21,7 @@ function LaterItem(props: { page: WebPage | null; onDone(): void; onNotice(t: st
     if (!page) return
     props.onDone()
     void window.cnPlugins.call<boolean>(ID, 'laterToggle', { url: page.url, title: page.title }).then(
-      (added) => props.onNotice(added ? '存到稍后再看了：新网页标签的「稍后再看」里看得到' : '移出稍后再看了'),
+      (added) => props.onNotice(added ? '已保存到稍后再看：可在新网页标签页的「稍后再看」中查看' : '移出稍后再看了'),
       (e) => props.onNotice(errText(e)),
     )
   }
@@ -44,7 +44,7 @@ export const bookmarks: RendererPlugin = {
       id: 'bookmarks',
       home: 'web',
       name: '书签管家',
-      hint: '整理全部书签：搜、改、删、存进库',
+      hint: '整理全部书签：搜索、编辑、删除、保存到库',
       icon: 'bookmark',
       run: () => {
         const h = webHost()

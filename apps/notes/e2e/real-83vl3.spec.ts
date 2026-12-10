@@ -50,8 +50,8 @@ test('真 AI：长行内代码、宽表、长代码块的回答不整条横滑�
     await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 5 * 60_000 })
     const msg = chat(page).getByTestId('ai-msg').last()
     console.log('回答：', await msg.innerText())
-    if (await msg.getByText('看原话').count()) {
-      await msg.getByText('看原话').click()
+    if (await msg.getByText('查看原始输出').count()) {
+      await msg.getByText('查看原始输出').click()
       console.log('原话：', await msg.innerText())
     }
     await page.screenshot({ path: test.info().outputPath('real-answer.png') })

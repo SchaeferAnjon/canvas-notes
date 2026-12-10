@@ -45,9 +45,9 @@ export function UpdateBarItem(props: { st: UpdateState | null; onInstall(): Prom
     return (
       <>
         <i className="vsep" />
-        <button className="bi upd" data-testid="update-bar" onClick={props.onOpenSettings} title={t('新版本没装上，点开看原因')}>
+        <button className="bi upd" data-testid="update-bar" onClick={props.onOpenSettings} title={t('新版本安装失败，点击查看原因')}>
           <i className="udot err" />
-          {t('更新没装上')}
+          {t('更新安装失败')}
         </button>
       </>
     )
@@ -59,7 +59,7 @@ export function UpdateBarItem(props: { st: UpdateState | null; onInstall(): Prom
         className="bi upd"
         data-testid="update-bar"
         disabled={busy}
-        title={t('新版本 {v} 已下好。点一下重启装上，打开的标签都会回来；不点也行，下次退出时自动装上。', { v })}
+        title={t('新版本 {v} 已下载。点击重启以安装，打开的标签页会恢复；也可在下次退出时自动安装。', { v })}
         onClick={() => {
           setBusy(true)
           void props.onInstall().finally(() => setBusy(false))
@@ -71,7 +71,7 @@ export function UpdateBarItem(props: { st: UpdateState | null; onInstall(): Prom
         ) : (
           <span className="upd-t">
             {t('重启更新')}
-            <span className="upd-v">{t('到{v}', { v })}</span>
+            <span className="upd-v">{t('到 {v}', { v })}</span>
           </span>
         )}
       </button>
@@ -89,7 +89,7 @@ export function UpdatePage(props: { autoUpdate: boolean; onAutoUpdate(v: boolean
   const off = st.phase === 'off'
   const err = st.phase === 'error' ? updateError(st.error, st.version) : null
   const busy = checking || st.phase === 'checking' || st.phase === 'downloading'
-  const line = moveErr ? t('没挪成：{err}', { err: moveErr }) : updateLine(st, props.autoUpdate)
+  const line = moveErr ? t('移动失败：{err}', { err: moveErr }) : updateLine(st, props.autoUpdate)
 
   async function check() {
     setChecking(true)
@@ -112,7 +112,7 @@ export function UpdatePage(props: { autoUpdate: boolean; onAutoUpdate(v: boolean
     <>
       <h4>
         {t('版本')}
-        <span>{t('{app}从GitHub上的正式版更新', { app: BRAND.name })}</span>
+        <span>{t('{app}从 GitHub 上的正式版更新', { app: BRAND.name })}</span>
       </h4>
       <div className="card-row upd-card" data-testid="update-card">
         <img className="upd-icon" src={appIcon} alt="" draggable={false} />
@@ -127,7 +127,7 @@ export function UpdatePage(props: { autoUpdate: boolean; onAutoUpdate(v: boolean
               <>
                 {' · '}
                 <button className="upd-link" onClick={() => void window.cn.releaseUrl().then(props.onOpenUrl)}>
-                  {t('看看改了什么')}
+                  {t('查看更新内容')}
                 </button>
               </>
             )}
@@ -142,7 +142,7 @@ export function UpdatePage(props: { autoUpdate: boolean; onAutoUpdate(v: boolean
           {err?.action === 'site' && (
             <button className="btn btn-sm" onClick={() => props.onOpenUrl(BRAND.site)}>
               <Codicon name="globe" size={14} />
-              {t('去官网下载')}
+              {t('从官网下载')}
             </button>
           )}
           {st.phase === 'ready' ? (
@@ -162,14 +162,14 @@ export function UpdatePage(props: { autoUpdate: boolean; onAutoUpdate(v: boolean
           <Codicon name="warning" size={16} className="warn" />
           <div className="tx">
             <b>{t('{app}不在「应用程序」文件夹里', { app: BRAND.name })}</b>
-            <span>{t('从「下载」或安装盘里直接打开时，新版本可能装不上')}</span>
+            <span>{t('从「下载」或安装盘里直接打开时，新版本可能无法安装')}</span>
             <div className="upd-acts left">
               <button className="btn btn-sm" onClick={() => void move()}>
-                {t('挪到「应用程序」并重开')}
+                {t('移到「应用程序」并重新打开')}
               </button>
               <button className="btn btn-sm btn-ghost" onClick={() => void window.cn.revealApp()}>
                 <Codicon name="search" size={14} />
-                {t('在Finder中显示')}
+                {t('在 Finder 中显示')}
               </button>
             </div>
           </div>
@@ -177,7 +177,7 @@ export function UpdatePage(props: { autoUpdate: boolean; onAutoUpdate(v: boolean
       )}
       <h4>
         {t('自动更新')}
-        <span>{t('有新版本在后台下载，下好后提示你重启')}</span>
+        <span>{t('正在后台下载新版本，完成后提示重启')}</span>
       </h4>
       <div className={'pair' + (off ? ' dim' : '')}>
         <Toggle on={props.autoUpdate && !off} label={t('自动检查并下载新版本')} onChange={(v) => !off && props.onAutoUpdate(v)} />
@@ -185,8 +185,8 @@ export function UpdatePage(props: { autoUpdate: boolean; onAutoUpdate(v: boolean
       </div>
       <p className="note">
         {off
-          ? t('开发版和自己打的包不查更新；正式版从官网或GitHub Release下载。')
-          : t('启动30秒后查一次，之后每6小时查一次，只连GitHub。下好后底栏右边出现「重启更新」；不点也行，下次退出时自动装上。')}
+          ? t('开发版和自行构建的版本不检查更新。')
+          : t('启动 30 秒后检查一次，之后每 6 小时检查一次，仅连接 GitHub。下载完成后底栏右侧显示「重启更新」；也可在下次退出时自动安装。')}
       </p>
     </>
   )

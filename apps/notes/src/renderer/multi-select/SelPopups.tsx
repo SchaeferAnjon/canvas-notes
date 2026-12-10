@@ -24,7 +24,7 @@ export function InfoCard(props: { at: PopAnchor; title: string; children: ReactN
       <p>{props.children}</p>
       <div className="row">
         <button type="button" className="btn btn-sm" autoFocus onClick={props.onClose}>
-          {t('知道了')}
+          {t('好')}
         </button>
       </div>
     </FloatPop>
@@ -52,7 +52,7 @@ export function NotePick(props: { at: PopAnchor; notes: readonly { path: string;
   return (
     <FloatPop at={props.at} gap={6} className="sel-menu" role="dialog" aria-label={t('移到别的笔记')} data-testid="sel-notepick">
       <div ref={ref} className="sel-menu-in">
-        <div className="sm-head">{t('移到哪篇（拖到标签上也行）')}</div>
+        <div className="sm-head">{t('移到笔记（也可拖到标签页上）')}</div>
         <div className="sm-find">
           <Codicon name="search" size={14} />
           <input

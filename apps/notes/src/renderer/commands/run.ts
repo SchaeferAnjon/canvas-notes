@@ -55,7 +55,7 @@ async function needNote(env: RunEnv, what = '一篇笔记'): Promise<{ path: str
 /** 改这一篇：核过只改了该改的，一次提交；没核过的不写 */
 async function writeBack(env: RunEnv, name: string, n: { path: string; title: string; text: string }, next: string, ok: boolean, done: string, read: string) {
   if (!ok) return env.patch({ pending: false, read, error: `AI 这次改得超出了「/${name}」说的范围，没写进去。再试一次。` })
-  if (next === n.text) return env.patch({ pending: false, read, text: '看过了，没有要改的地方，文件没动。' })
+  if (next === n.text) return env.patch({ pending: false, read, text: '已查看，没有要修改的地方，文件未改动。' })
   const commit = await env.change({ message: `/${name} · ${n.title}`, writes: [{ path: n.path, text: next }] }, { [n.path]: '改' })
   env.patch({ pending: false, read, text: done, ...(commit ? { change: { commit, kinds: { [n.path]: '改' } } } : {}) })
 }
@@ -88,9 +88,9 @@ export async function runOcr(env: RunEnv) {
   const done = R.ocrDone(n.text, all, new Set(await window.cn.aiCmdOcrLines(n.path)))
   const todo = all.filter((_im, i) => !done[i])
   const skipped = all.length - todo.length
-  if (!todo.length) return env.patch({ pending: false, text: `这篇的${all.length}张图下面都已经写过字了（上次「/截图转成文字」加的），没再问AI。` })
+  if (!todo.length) return env.patch({ pending: false, text: `这篇的 ${all.length} 张图下面都已经写过字了（上次「/截图转成文字」加的），未再询问 AI。` })
   const now = todo.slice(0, R.OCR_MAX)
-  const read = `看了《${n.title}》里的${now.length}张图`
+  const read = `看了《${n.title}》里的 ${now.length} 张图`
   env.patch({ read })
   const got: { im: R.DocImage; text: string }[] = []
   /** 问过 AI 的几张、后面一批出错时的原因 */
@@ -98,7 +98,7 @@ export async function runOcr(env: RunEnv) {
   let cut = ''
   for (let i = 0; i < now.length; i += R.OCR_BATCH) {
     const part = now.slice(i, i + R.OCR_BATCH)
-    if (now.length > R.OCR_BATCH) env.patch({ read: `${read}（第${i + 1}–${i + part.length}张）` })
+    if (now.length > R.OCR_BATCH) env.patch({ read: `${read}（第 ${i + 1}–${i + part.length} 张）` })
     let answer: string
     try {
       answer = await env.ask(R.ocrPrompt({ path: n.path, title: n.title, doc: n.text, images: part }), { images: part.map((x) => x.path) })
@@ -130,14 +130,14 @@ export async function runOcr(env: RunEnv) {
   }
   const blank = asked - got.length
   const more = [
-    skipped ? `另外${skipped}张上次转过，跳过了。` : '',
-    dup ? `${dup}张图下面本来就有这些字，没再加。` : '',
-    blank > 0 ? `${blank}张图上没认出要写的字。` : '',
-    rest > 0 ? (cut ? `还有${rest}张这次没认成（${cut}）：再打一次「/截图转成文字」接着做。` : `还剩${rest}张没做：再打一次「/截图转成文字」接着做后面的。`) : '',
+    skipped ? `另外 ${skipped} 张上次已转过，已跳过。` : '',
+    dup ? `${dup} 张图下面本来就有这些字，未再添加。` : '',
+    blank > 0 ? `${blank} 张图上没认出要写的字。` : '',
+    rest > 0 ? (cut ? `还有 ${rest} 张这次没认成（${cut}）：再打一次「/截图转成文字」接着做。` : `还剩 ${rest} 张没做：再打一次「/截图转成文字」接着做后面的。`) : '',
   ].join('')
   if (!items.length) return env.patch({ pending: false, read, text: `没有要加的字，文件没动。${more}` })
   const next = R.applyOcr(cur, targets, items)
-  await writeBack(env, '截图转成文字', { ...n, text: cur }, next, R.onlyAdded(cur, next), `把${items.length}张图里的字写在了图下面，原图留着。${more}`, read)
+  await writeBack(env, '截图转成文字', { ...n, text: cur }, next, R.onlyAdded(cur, next), `已把 ${items.length} 张图里的字写在图下面，原图保留。${more}`, read)
 }
 
 export async function runLinks(env: RunEnv) {
@@ -145,13 +145,13 @@ export async function runLinks(env: RunEnv) {
   if (!n) return
   const titles = [...new Set(env.notes.filter((x) => /\.md$/i.test(x.path) && x.path !== n.path).map((x) => titleOf(x.path)))].slice(0, 400)
   if (!titles.length) return env.patch({ pending: false, text: '库里还没有别的笔记可以链。' })
-  const read = `读了《${n.title}》和库里${titles.length}篇笔记的名字`
+  const read = `读了《${n.title}》和库里 ${titles.length} 篇笔记的名字`
   env.patch({ read })
   const links = R.parseLinks(await env.ask(R.linksPrompt({ path: n.path, title: n.title, doc: n.text, titles })))
   const cur = await env.noteText(n.path)
   const r = R.applyLinks(cur, links, new Set(titles), n.title)
   if (!r.added.length) return env.patch({ pending: false, read, text: '没找到这篇提到、库里已有的笔记，文件没动。' })
-  await writeBack(env, '补双链', { ...n, text: cur }, r.text, R.onlyLinksAdded(cur, r.text), `加了${r.added.length}个双链：${r.added.map((t) => `[[${t}]]`).join('、')}。别的字没动。`, read)
+  await writeBack(env, '补双链', { ...n, text: cur }, r.text, R.onlyLinksAdded(cur, r.text), `已添加 ${r.added.length} 个双链：${r.added.map((t) => `[[${t}]]`).join('、')}。其他文字未改动。`, read)
 }
 
 /** 出题至少要这么多字的正文（空笔记、只有标题的不问 AI，task-ev29m） */
@@ -183,10 +183,10 @@ export async function runQuiz(env: RunEnv) {
   env.patch({ read })
   const answer = await env.ask(R.quizPrompt({ path: n.path, title: n.title, text: n.text, asked: R.existingQuiz(n.text) }))
   const qs = R.parseQuiz(answer)
-  if (!qs.length) return env.patch({ pending: false, read, ...failed('AI这次没出成题，文件没动。', answer) })
+  if (!qs.length) return env.patch({ pending: false, read, ...failed('AI 本次未能出题，文件未更改。', answer) })
   const cur = await env.noteText(n.path)
   const r = R.addQuiz(cur, qs)
-  const done = r.from > 1 ? `「自测题」一节里接着加了${qs.length}道（第${r.from}–${r.from + qs.length - 1}题），和原来的不重复；答案先折着。` : `在末尾加了「自测题」一节，${qs.length}道题，答案先折着。`
+  const done = r.from > 1 ? `已在「自测题」一节追加 ${qs.length} 道（第 ${r.from}–${r.from + qs.length - 1} 题），与原有题目不重复；答案默认折叠。` : `已在末尾添加「自测题」一节，${qs.length} 道题，答案默认折叠。`
   await writeBack(env, '出几道自测题', { ...n, text: cur }, r.text, R.onlyAdded(cur, r.text), done, read)
 }
 
@@ -204,7 +204,7 @@ export async function runSplit(env: RunEnv) {
   }
   const dir = dirOf(n.path)
   const path = `${dir ? dir + '/' : ''}${n.title}：白板.md`
-  await create(env, '拆成白板卡片', n.title, path, R.splitBoard({ title: n.title, doc: n.text, ...(columns ? { columns } : {}) }), read, (p) => `新建了白板「${titleOf(p)}」，放在这篇旁边；原文不动。`)
+  await create(env, '拆成白板卡片', n.title, path, R.splitBoard({ title: n.title, doc: n.text, ...(columns ? { columns } : {}) }), read, (p) => `已新建白板「${titleOf(p)}」，放在这篇旁边；原文不动。`)
 }
 
 export async function runPlan(env: RunEnv) {
@@ -212,7 +212,7 @@ export async function runPlan(env: RunEnv) {
   if (!n) return
   const cards = R.boardCards(n.text)
   if (!cards.length) return env.patch({ pending: false, text: '这块白板上还没有卡。' })
-  const read = `读了白板《${n.title}》上的${cards.length}张卡`
+  const read = `读了白板《${n.title}》上的 ${cards.length} 张卡`
   env.patch({ read })
   const plan = R.parsePlan(await env.ask(R.planPrompt({ path: n.path, title: n.title, cards, today: env.today })), cards.length)
   if (!plan.size) return env.patch({ pending: false, read, error: 'AI 这次没排出来，白板没动。再试一次。' })
@@ -220,7 +220,7 @@ export async function runPlan(env: RunEnv) {
   const next = R.applyPlan(cur, plan)
   const by = (c: string) => [...plan.values()].filter((p) => p.col === c).length
   const todo = [...plan.values()].filter((p) => p.todo).length
-  await writeBack(env, '白板排成计划', { ...n, text: cur }, next, R.sameCards(cur, next), `排好了：这周${by('这周')}张、下周${by('下周')}张、以后${by('以后')}张${todo ? `，${todo}张变成了待办` : ''}。一张卡没删。`, read)
+  await writeBack(env, '白板排成计划', { ...n, text: cur }, next, R.sameCards(cur, next), `已排好：这周 ${by('这周')} 张、下周 ${by('下周')} 张、以后 ${by('以后')} 张${todo ? `，${todo} 张已转为待办` : ''}。未删除任何卡片。`, read)
 }
 
 export async function runTodo(env: RunEnv) {
@@ -235,7 +235,7 @@ export async function runTodo(env: RunEnv) {
   if (!todos.length) return env.patch({ pending: false, read, error: 'AI 这次没拆出来，白板没动。再试一次。' })
   const cur = await env.noteText(n.path)
   const next = R.applyTodos(cur, key, todos)
-  await writeBack(env, '计划拆成待办', { ...n, text: cur }, next, R.onlyAdded(cur, next), `拆成了${todos.length}条小待办，放在它后面一张卡里；原来那张没动。`, read)
+  await writeBack(env, '计划拆成待办', { ...n, text: cur }, next, R.onlyAdded(cur, next), `已拆成 ${todos.length} 条小待办，放在它后面一张卡里；原来那张未改动。`, read)
 }
 
 export async function runBookThemes(env: RunEnv) {
@@ -243,7 +243,7 @@ export async function runBookThemes(env: RunEnv) {
   if (!n) return
   const d = R.digestOf(n.text)
   if (!d || d.groups.length < 2) return env.patch({ pending: false, text: '这篇书摘里的划线不到两条，不用分节。' })
-  const read = `读了《${n.title}》的${d.groups.length}条划线`
+  const read = `读了《${n.title}》的 ${d.groups.length} 条划线`
   env.patch({ read })
   const themes = R.parseThemes(await env.ask(R.bthemePrompt({ title: n.title, groups: d.groups })), d.groups.length)
   if (!themes.length) return env.patch({ pending: false, read, error: 'AI 这次没分出主题，书摘没动。再试一次。' })
@@ -252,19 +252,19 @@ export async function runBookThemes(env: RunEnv) {
   if (!cd) return env.patch({ pending: false, read, error: '书摘刚被改过，再试一次。' })
   const next = R.applyThemes(cd, themes)
   // 软件自己拼的（AI 只给分组），核不过是软件的错，不怪 AI、不叫再试（再试也一样，task-ftdc9）
-  if (!R.sameGroups(cur, next)) return env.patch({ pending: false, read, error: '分好的节没核对上（划线、想法和你的评价要一字不差），书摘没动。这是软件的问题，不用再试。' })
-  await writeBack(env, '书摘按主题分节', { ...n, text: cur }, next, true, `按主题分成了${themes.length}节；划线、想法和你的评价一字没改。`, read)
+  if (!R.sameGroups(cur, next)) return env.patch({ pending: false, read, error: '分好的节没核对上（划线、想法和你的评价要一字不差），书摘没动。这是应用的问题，无需重试。' })
+  await writeBack(env, '书摘按主题分节', { ...n, text: cur }, next, true, `已按主题分成 ${themes.length} 节；划线、想法和评价一字未改。`, read)
 }
 
 /** 右栏正在看的视频（还没字幕的说清楚） */
 async function needVideo(env: RunEnv) {
   const v = await window.cn.aiCmdVideo()
   if (!v) {
-    env.patch({ pending: false, error: '右栏没开着视频：先在右栏网页里打开一个YouTube或B站视频' })
+    env.patch({ pending: false, error: '右栏没开着视频：请先在右栏网页中打开 YouTube 或 B站视频' })
     return null
   }
   if (!v.cues.length) {
-    env.patch({ pending: false, error: '这个视频还没拿到字幕：等视频条上的字幕出来再试，或者先在视频条上生成字幕' })
+    env.patch({ pending: false, error: '此视频尚未获取字幕：等视频条上的字幕出来再试，或者先在视频条上生成字幕' })
     return null
   }
   return v
@@ -273,24 +273,24 @@ async function needVideo(env: RunEnv) {
 export async function runVideoKeys(env: RunEnv) {
   const v = await needVideo(env)
   if (!v) return
-  const read = `读了《${v.title}》的${v.cues.length}条字幕`
+  const read = `读了《${v.title}》的 ${v.cues.length} 条字幕`
   env.patch({ read })
   const items = R.placeOnCues(R.parseVkey(await env.ask(R.vkeyPrompt({ title: v.title, cues: v.cues })), v.duration), v.cues)
   if (!items.length) return env.patch({ pending: false, read, error: 'AI 这次没写出要点，什么都没建。再试一次。' })
   const text = R.vkeyNote({ title: v.title, url: v.url, items, at: (t) => timeUrl(v, t) })
-  await create(env, '视频要点带时间', v.title, `${INBOX}/${safeTitle(v.title)} 要点.md`, text, read, (p) => `写了${items.length}个要点，每条能点回那一秒，放进了「${dirOf(p)}」。`)
+  await create(env, '视频要点带时间', v.title, `${INBOX}/${safeTitle(v.title)} 要点.md`, text, read, (p) => `已写 ${items.length} 个要点，每条可点击跳回对应时间，已添加到「${dirOf(p)}」。`)
 }
 
 export async function runVideoText(env: RunEnv) {
   const v = await needVideo(env)
   if (!v) return
   const tr = v.cues.some((c) => c[3])
-  const read = `读了《${v.title}》的${v.cues.length}条字幕${tr ? '和译文' : ''}`
+  const read = `读了《${v.title}》的 ${v.cues.length} 条字幕${tr ? '和译文' : ''}`
   env.patch({ read })
   const paras = R.placeOnCues(R.parseVtext(await env.ask(R.vtextPrompt({ title: v.title, cues: v.cues, tr }))), v.cues)
   if (!paras.length) return env.patch({ pending: false, read, error: 'AI 这次没整理出来，什么都没建。再试一次。' })
   const text = R.vtextNote({ title: v.title, url: v.url, paras, at: (t) => timeUrl(v, t) })
-  await create(env, '字幕整理成一篇', v.title, `${INBOX}/${safeTitle(v.title)} 字幕整理.md`, text, read, (p) => `整理成了${paras.length}段${tr ? '，原文和译文对照' : ''}，放进了「${dirOf(p)}」。`)
+  await create(env, '字幕整理成一篇', v.title, `${INBOX}/${safeTitle(v.title)} 字幕整理.md`, text, read, (p) => `已整理成 ${paras.length} 段${tr ? '，原文和译文对照' : ''}，已添加到「${dirOf(p)}」。`)
 }
 
 /**
@@ -301,7 +301,7 @@ export async function runWeek(env: RunEnv) {
   const w = await window.cn.aiCmdWeek()
   const books = w.books.filter((b) => b.kind === 'book').length
   const pdfs = w.books.length - books
-  const read = `读了这周改过的${w.notes.length}篇笔记${books ? `、${books}本书的新划线` : ''}${pdfs ? `、${pdfs}份PDF里问过的` : ''}${w.had !== null ? '和这周已经写的周记' : ''}`
+  const read = `读了这周改过的 ${w.notes.length} 篇笔记${books ? `、${books} 本书的新划线` : ''}${pdfs ? `、${pdfs} 份 PDF 中提问过的` : ''}${w.had !== null ? '和这周已经写的周记' : ''}`
   env.patch({ read })
   const body = await env.ask(R.weekPrompt(w, w.had))
   if (!body.trim()) return env.patch({ pending: false, read, error: 'AI 这次没写出来。再试一次。' })
@@ -313,7 +313,7 @@ export async function runWeek(env: RunEnv) {
     return env.patch({ read })
   }
   const after = R.mergeWeek(w.had, body)
-  if (after === w.had) return env.patch({ pending: false, read, text: `这周的「${title}」里都写到了，没有要加的。` })
+  if (after === w.had) return env.patch({ pending: false, read, text: `这周的「${title}」里已全部写到，没有要添加的。` })
   env.propose({ ...base, files: [{ path, before: w.had, after, note: '并进这周那一篇' }], kinds: { [path]: '改' }, lead: `这周已经有「${title}」：新的事并进那一篇，原来写的一个字不动。` })
   env.patch({ read })
 }
@@ -347,18 +347,19 @@ export async function runOwn(env: RunEnv, c: AiCmd, o: { web: boolean }) {
   } else if (env.folder !== null && c.where.includes('folder')) {
     source = 'folder'
     const list = env.notes.filter((x) => x.path.startsWith(env.folder + '/') && /\.md$/i.test(x.path)).sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, 8)
-    if (!list.length) return env.patch({ pending: false, text: '这个文件夹里还没有笔记。' })
+    if (!list.length) return env.patch({ pending: false, text: '这个文件夹里暂无笔记。' })
     title = env.folder.split('/').pop() || env.folder
     path = env.folder
     text = (await Promise.all(list.map(async (x) => `## ${titleOf(x.path)}\n\n${await env.noteText(x.path)}`))).join('\n\n')
-  } else return env.patch({ pending: false, error: `在这里用不了「/${c.name}」` })
-  const read = source === 'web' ? `读了网页《${title}》` : source === 'folder' ? `读了「${title}」里最近几篇` : `读了《${title}》${images.length ? `和${images.length}张图` : ''}`
+  } else return env.patch({ pending: false, error: `此处无法使用「/${c.name}」` })
+  // ui-text-keep：AI 回答头上「读了 …」是全软件 AI 回答同一种写法，不是做完一件事的提示
+  const read = source === 'web' ? `读了网页《${title}》` : source === 'folder' ? `读了「${title}」里最近几篇` : `读了《${title}》${images.length ? `和 ${images.length} 张图` : ''}`
   env.patch({ read })
   const answer = await env.ask(R.ownPrompt({ name: c.name, instruction, title, path, text, write: c.write, images: images.length, source }), images.length ? { images } : {})
   if (c.write === 'answer') return env.patch({ pending: false, read, text: answer.trim() })
   const doc = R.docOut(answer)
   // 开了代码块没收尾：没写完就停了，照实说（不拿半篇去改）
-  if (!doc) return env.patch({ pending: false, read, error: R.docCut(answer) ? 'AI这次给的整篇没写完（代码块没收尾），文件没动。再试一次。' : 'AI这次没给出改好的整篇，文件没动。再试一次。' })
+  if (!doc) return env.patch({ pending: false, read, error: R.docCut(answer) ? 'AI 本次返回的全文不完整（代码块未结束），文件未更改。请重试。' : 'AI 本次未返回修改后的全文，文件未更改。请重试。' })
   // 写到哪：改这一篇（网页、文件夹首页上没有这一篇可改：网页进收件箱，文件夹放进这个文件夹）、新建放旁边、新建进收件箱
   const inplace = c.write === 'inplace' && source === 'doc'
   const dir = source === 'doc' ? dirOf(path) : source === 'folder' ? path : INBOX

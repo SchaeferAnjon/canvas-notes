@@ -49,9 +49,9 @@ test('打开 PDF：有框的位置的 12 节各补一张图（在第一问上面
     expect(Math.abs(png.readUInt32BE(16) - w * 2)).toBeLessThanOrEqual(2)
 
     // 右栏笔记：顶上说一句，展开第一节有图
-    await expect(page.getByTestId('toast')).toContainText('补上了 12 张截图；1 条当时没记下框的位置，补不了')
+    await expect(page.getByTestId('toast')).toContainText('已补充 12 张截图；1 条未记录框选位置，无法补充')
     if (!(await notes(page).isVisible())) await rail(page).getByRole('button', { name: '笔记', exact: true }).click()
-    await expect(notes(page).getByTestId('crop-filled')).toHaveText('补上了 12 张截图；1 条当时没记下框的位置，补不了')
+    await expect(notes(page).getByTestId('crop-filled')).toHaveText('已补充 12 张截图；1 条未记录框选位置，无法补充')
     await expect(notes(page).locator('.crop img').first()).toBeVisible()
 
     // 打开配对笔记：不再补、不再提交；打开再保存一字不变
@@ -84,7 +84,7 @@ test('打开 PDF：有框的位置的 12 节各补一张图（在第一问上面
 
 test('打开配对笔记也补：笔记里没写框的、以前的完整对话文件里记着的也认；补完再开不再补', async () => {
   const note = PAIRED_MD.split('\n## ').slice(0, 3).join('\n## ') + '\n'
-  const convo = '# 第3讲 · 第 2 页 · 完整对话\n\n[回到第 2 页](../../课程/线代/第3讲.pdf#page=2&rect=0.1,0.08,0.5,0.1)\n\n他问：给我讲解一下\n'
+  const convo = '# 第3讲 · 第 2 页 · 完整对话\n\n[回到第 2 页](../../课程/线代/第3讲.pdf#page=2&rect=0.1,0.08,0.5,0.1)\n\n他问：给我讲解\n'
   const run = await launch({ [PAIRED_PDF]: LECTURE, [PAIRED_NOTE]: note, '.canvas-notes/对话/第3讲-p2-1.md': convo })
   const { page, vault } = run
   try {
@@ -92,7 +92,7 @@ test('打开配对笔记也补：笔记里没写框的、以前的完整对话�
     await expect.poll(() => read(vault).split('![我框的|').length - 1, { timeout: 20_000 }).toBe(2)
     expect(withoutCrops(read(vault))).toBe(note)
     expect(read(vault)).toMatch(/<!-- cn:thread=第3讲-p2-1 -->\n\n!\[我框的\|306\]\(\.\.\/\.\.\/附件\/第3讲\/p2-1\.png\)\n/)
-    await expect(page.getByTestId('toast')).toContainText('补上了 2 张截图')
+    await expect(page.getByTestId('toast')).toContainText('已补充 2 张截图')
     await expect(pane(page).locator('.cm-image img.jump').first()).toBeVisible()
     expect(git(vault, 'log', '-1', '--format=%s')).toBe('笔记：第3讲 补上 2 张截图')
     // 再打开 PDF：这次打开软件已经补过，不再补

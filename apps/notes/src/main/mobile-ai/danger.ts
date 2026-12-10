@@ -38,10 +38,10 @@ export function fullNo(o: { addr: string | undefined; noFull?: boolean; vault: b
 
 /** 挡住时回答上面那一句（旧的手机只认这句话，新的手机照 no 自己写） */
 export function noWhy(no: FullNo, deviceKind: string, engineLabel: string): string {
-  if (no === 'lan') return '全能模式只在同一个 Wi‑Fi 或这台 Mac 上用，这次只读'
-  if (no === 'device') return `这台${deviceKind}在 Mac 的设置 › AI 里关了全能模式，这次只读`
+  if (no === 'lan') return '全能模式仅在同一 Wi‑Fi 或本机上可用，本次只读'
+  if (no === 'device') return `这台 ${deviceKind} 在 Mac 的设置 › AI 中关闭了全能模式，本次只读`
   if (no === 'vault') return 'Mac 上没开库，这次只读'
-  return `全能模式要用这台 Mac 上的命令行（Claude Code、Codex、Gemini、OpenCode；Mac 的 AI 对话选的是 ${engineLabel}），这次只读`
+  return `全能模式需要使用本机的命令行（Claude Code、Codex、Gemini、OpenCode；Mac 的 AI 对话选择的是 ${engineLabel}），本次只读`
 }
 
 export type DangerKind = 'delete' | 'push' | 'send' | 'submit' | 'login' | 'pay' | 'upload' | 'outside'
@@ -51,10 +51,10 @@ export const YES: Record<DangerKind, string> = {
   delete: '可以，删除',
   push: '可以，推送',
   send: '可以，发送',
-  submit: '可以，提交',
-  login: '可以，登录',
-  pay: '可以，付款',
-  upload: '可以，上传',
+  submit: '允许提交',
+  login: '允许登录',
+  pay: '允许付款',
+  upload: '允许上传',
   outside: '可以，运行',
 }
 
@@ -266,6 +266,7 @@ export function stepDanger(tool: string, input: Record<string, unknown>, root: s
     const cmd = s('command')
     const kind = commandDanger(cmd, root)
     if (!kind) return null
+    // ui-text-keep：认用户命令里的动词，不显示
     const verb = { delete: '删', push: '推送', send: '发', upload: '上传', outside: '跑' }[kind as 'delete' | 'push' | 'send' | 'upload' | 'outside']
     return { kind, label: `${verb}：${cut(cmd)}` }
   }

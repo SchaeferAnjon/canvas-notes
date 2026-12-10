@@ -147,10 +147,10 @@ for (const [skin, frame] of LOOKS) {
       await page.waitForTimeout(2200)
       const line = ed.locator('.cm-line', { hasText: '改摘要' })
       await line.hover()
-      await expect(line.getByRole('button', { name: '定日子' })).toBeVisible()
+      await expect(line.getByRole('button', { name: '设置日期' })).toBeVisible()
       await shot(run, `7-doc-hover-${tag}`)
-      await line.getByRole('button', { name: '定日子' }).click()
-      await expect(page.getByRole('menu', { name: '定日子和时间' })).toBeVisible()
+      await line.getByRole('button', { name: '设置日期' }).click()
+      await expect(page.getByRole('menu', { name: '设置日期和时间' })).toBeVisible()
       await line.hover()
       await shot(run, `8-doc-datepop-${tag}`)
     } finally {

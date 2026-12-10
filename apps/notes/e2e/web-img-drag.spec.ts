@@ -112,7 +112,7 @@ const imgMarks = (page: Page) => guest(page, `(() => { const h = document.getEle
 const pasted = (run: Running) => (existsSync(join(run.userData, 'pasted')) ? readdirSync(join(run.userData, 'pasted')) : [])
 const isPng = (b: Buffer) => b[0] === 0x89 && b.subarray(1, 4).toString() === 'PNG'
 
-test('网页图拖进 AI 输入框：拖着输入框亮「松手附上这张图」，松手附上缩略图带来源「图 6.2.1 · 网站」，SVG 画成 PNG；发出去假 AI 收到两张图', async () => {
+test('网页图拖进 AI 输入框：拖着输入框亮「松开以附加图片」，松手附上缩略图带来源「图 6.2.1 · 网站」，SVG 画成 PNG；发出去假 AI 收到两张图', async () => {
   const run = await launch({ '学习笔记.md': '# 学习笔记\n\n第一段。\n\n第二段。\n' }, { CN_AI_FAKE: '1' })
   const { page } = run
   try {
@@ -128,7 +128,7 @@ test('网页图拖进 AI 输入框：拖着输入框亮「松手附上这张图�
     const into = { x: b.x + b.width / 2, y: b.y + b.height / 2 }
 
     await dragTo(page, 'png', into.x, into.y)
-    await expect(ai.getByTestId('ai-drop-say')).toHaveText('松手附上这张图')
+    await expect(ai.getByTestId('ai-drop-say')).toHaveText('松开以附加图片')
     await expect(box).toHaveClass(/\bhot\b/)
     await shotWindow(run, '1-拖着输入框亮')
     await shotPart(box, '1b-拖着输入框亮-近看')
@@ -210,7 +210,7 @@ test('网页图拖进左边文档：出插入线，松手存进这篇的附件�
   }
 })
 
-test('网页图右键：「问 AI 这张图」附进右栏开着的 AI 输入框，「剪进文档」插在文档光标处、网页上那张图标「剪过」', async () => {
+test('网页图右键：「问 AI 这张图」附进右栏开着的 AI 输入框，「剪藏到文档」插在文档光标处、网页上那张图标「剪过」', async () => {
   const run = await launch({ '学习笔记.md': '# 学习笔记\n\n第一段。\n' }, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   try {
@@ -228,14 +228,14 @@ test('网页图右键：「问 AI 这张图」附进右栏开着的 AI 输入框
     await rightClick(page, 'svg')
     const m = await openedMenu(run)
     // 剪藏去处重新设计第 8 节第 4 行：「剪成卡片」改成「剪藏到…」（这个网站没配对，没有「剪藏到《那篇》」）
-    expect(menuLabels(m).slice(0, 7)).toEqual(['拷贝图片', '拷贝图片地址', '存进附件', '剪藏到…', '剪进文档', '问 AI 这张图', '后退'])
+    expect(menuLabels(m).slice(0, 7)).toEqual(['拷贝图片', '拷贝图片地址', '保存到附件', '剪藏到…', '剪藏到文档', '问 AI 这张图', '后退'])
     await pickMenu(run, '问 AI 这张图')
     await expect(chips).toHaveCount(1)
     await expect(chips.first()).toHaveAttribute('data-src', '图 6.2.2 · 127.0.0.1')
     await expect.poll(() => chips.first().locator('img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(120)
 
     await rightClick(page, 'svg')
-    await pickMenu(run, '剪进文档')
+    await pickMenu(run, '剪藏到文档')
     await waitSaved(page)
     await expect
       .poll(() => readFileSync(join(vault, '学习笔记.md'), 'utf8'))

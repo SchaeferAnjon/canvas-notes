@@ -48,6 +48,7 @@ import { pickTrash, TrashPage, TrashPanel } from './TrashPage'
 import { t } from '../shared/i18n'
 import { loadTrashImages, type TrashAsk, TrashDialog } from './TrashDialog'
 import { type CleanAsk, CleanDialog } from './CleanDialog'
+import { ExtPermissionDialog } from './web/ExtPermissionDialog'
 import { NoteTab, primeNote } from './NoteTab'
 import { holdTyping } from './new-note-hold'
 import { COURSES, INBOX_DIR, Sidebar, type SideView, viewName } from './Sidebar'
@@ -103,6 +104,7 @@ import { loadTabs, newId, retargetTabs, saveTabs, type Tab, tabsOutside } from '
 import { CLIP_PAGE_EVENT, hostOf, WebPanel, type WebDeskApi } from './WebPanel'
 import { WebNotes } from './web-notes/WebNotes'
 import { ClipAskHost } from './web-notes/ClipAsk'
+import { trAskText } from '../shared/tr-card'
 import { anchorOf, boxIntoConvo, clipIntoOpen, clipPicked, clipSel, ensureAsk, type NoticeAct, setWebNotesHost } from './web-notes/flow'
 import { readSrc } from '../shared/ai-chats'
 import { convoFor } from './ai-web-stay'
@@ -112,6 +114,7 @@ import { CARD, refreshWebNotes, setBridgeCenter, setBridgeOpen, setMarkHandler }
 import { pairedOf, useTargets } from './web-notes/target'
 import { parseFragment } from '../shared/web-link'
 import { openTranslateSettings } from './plugins/translate/shared'
+import { cmdById, cmdOut, cmdText } from './sel-bar/run'
 import type { PagePos } from '../shared/read-along'
 import { type BookRequest, followNote, setReadAlongHost, unpairNote } from './read-along/pairing'
 import { ReadAlongLayer, openPairPop, unpairLabel } from './read-along/ReadAlongLayer'
@@ -144,6 +147,9 @@ import { VideoToast } from './video/VideoToast'
 import { VIDEO_FOLDER, videoAt } from '../shared/video'
 import { list, t as tNow, tv } from '../shared/i18n'
 import { useT } from './i18n'
+import { ConflictFileDialog } from './conflict/ConflictDialog'
+import { noteOfInk } from '@cn/format'
+import { askResolve, setConflicts } from './conflict/store'
 // 四条栏的骨架最后加载，盖过各组件自己的旧摆法
 import './shell/shell.css'
 import '@cn/design/wall.css'
@@ -478,7 +484,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     // 和点那一格一样：左栏是它那一枝，中间开它的首页（原型、图 3-放上去以后）
     openLeft(`dir:${folder}`)
     openFolder(folder)
-    noticeWithUndo(tNow('「{name}」放到左边了：图标栏多了一格', { name: folder.split('/').pop() }), () => void updateLeft(() => was))
+    noticeWithUndo(tNow('已将「{name}」添加到图标栏', { name: folder.split('/').pop() }), () => void updateLeft(() => was))
   }
   /** 图标栏上点亮着的那个 = 收起左栏 */
   const toggleLeft = (v: SideView) => (!sidebarHidden && shownView === v ? setSidebarHidden(true) : (openLeft(v), setPane('left')))
@@ -499,7 +505,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   /** 打开库时整理了一次「一个 PDF 一篇笔记」：底栏左边一句，带「撤回」，关掉之前一直在 */
   const [tidy, setTidy] = useState(vault.tidied ?? null)
   useEffect(() => {
-    if (vault.tidyError) setNotice(tNow('整理「我的疑惑」和笔记没成功：{err}', { err: vault.tidyError }))
+    if (vault.tidyError) setNotice(tNow('整理「我的疑惑」和笔记失败：{err}', { err: vault.tidyError }))
   }, [])
   /** 提示后面带的「撤回」：只跟着那一句（别处换了提示就不显示） */
   /** noKey：⌘Z 不当成点「撤回」（关标签、收起一格的撤回：⌘Z 留给文档里撤字） */
@@ -522,7 +528,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   const takeOffLeft = (f: string) => {
     const before = leftCfg
     void updateLeft((c) => takeLeft(c, f))
-    noticeWithUndo(tNow('「{name}」从左边拿下了；文件夹没动，右键文件夹「放到左边」能放回', { name: f.split('/').pop() }), () => void updateLeft(() => before))
+    noticeWithUndo(tNow('已将「{name}」从图标栏移除；文件夹未改动，右键文件夹「添加到图标栏」可恢复', { name: f.split('/').pop() }), () => void updateLeft(() => before))
   }
   /** 关标签、收起一格（CN-98）：提示条带「撤回」，⌘Z 不当成点它（留给文档里撤字） */
   const noticeClosed = (text: string, run: () => void) => {
@@ -547,7 +553,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     const text = errText(e)
     setNotice(text)
     setNoticeUndo(null)
-    setNoticeAct({ text, label: tNow('在历史里看'), icon: 'history', run: () => openView('history') })
+    setNoticeAct({ text, label: tNow('在历史中查看'), icon: 'history', run: () => openView('history') })
   }
   /** ⌘J、右键「问 AI」带进 AI 输入框的那一段（成为第一块引用，src 是来源「《文档标题》」） */
   const [aiDraft, setAiDraft] = useState<{ text: string; src: string; seq: number } | null>(null)
@@ -637,10 +643,10 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     setDock((d) => Dk.addBehind(d, 'web', 'ai'))
     if (had) return
     // 网页开在 AI 后面：底栏说一句，带「看网页」（同「记进笔记」那句的「在笔记里看」）
-    const text = tNow('AI在「网页」标签里打开了{host}', { host: new URL(url).host })
+    const text = tNow('AI 已在「网页」标签页中打开 {host}', { host: new URL(url).host })
     setNotice(text)
     setNoticeUndo(null)
-    setNoticeAct({ text, label: tNow('看网页'), icon: 'globe', run: () => openView('web') })
+    setNoticeAct({ text, label: tNow('查看网页'), icon: 'globe', run: () => openView('web') })
   }
   /**
    * 右栏现在显示的 http(s) 网页（AI 圆钮问的视频、AI 看得到的网页、网页占满时的「记进」小牌都看它）。
@@ -676,14 +682,14 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     try {
       const last = localStorage.getItem('cn.lastVersion')
       localStorage.setItem('cn.lastVersion', update.current)
-      if (last && last !== update.current) setNotice(tNow('已更新到{v}', { v: update.current }))
+      if (last && last !== update.current) setNotice(tNow('已更新到 {v}', { v: update.current }))
     } catch {
       // 记不住就不说
     }
   }, [update?.current, update?.phase === 'off'])
   async function installUpdate() {
     await NoteDoc.saveAll()
-    if (!(await window.cn.installUpdate())) setNotice(tNow('新版本还没下载好'))
+    if (!(await window.cn.installUpdate())) setNotice(tNow('新版本尚未下载完成'))
   }
 
   /** 让 AI 一打开就跑的命令（首页「让 AI 分一分」、⌘K 里的 AI 命令） */
@@ -704,7 +710,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   const activeDoc = useRef<NoteDoc | null>(null)
 
   const refreshGit = useCallback(() => {
-    void window.cn.gitState().then(setGit)
+    void window.cn.gitState().then((g) => (setGit(g), setConflicts(g.conflicts)))
     setGitVersion((v) => v + 1)
   }, [])
   const refreshNotes = useCallback(() => {
@@ -733,6 +739,10 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       window.removeEventListener(Reading.AI_CHANGED, again)
     }
   }, [refreshNotes, refreshGit])
+  // 同步开始、推送传了一截、结束（自动同步也算）：只重读底栏的 Git 状态
+  useEffect(() => {
+    return ipcOn(window.cn.onSyncState, 'cn.onSyncState')(() => void window.cn.gitState().then(setGit))
+  }, [])
   /** 哪都写不进去、字只在内存里的那几篇（底栏「N篇写不进去，字只在内存里」；stash：设置目录里的备份） */
   const [unsaved, setUnsaved] = useState<StrandedNote[]>([])
   useEffect(() => NoteDoc.onFailing(() => setUnsaved([...NoteDoc.failing].map((d) => ({ path: d.path, stash: d.stash })))), [])
@@ -744,10 +754,10 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
         const to = d.path
         setTabState((s) => ({ ...s, tabs: s.tabs.map((t) => (t.type === 'note' && t.path === from ? { ...t, path: to } : t)) }))
         refreshNotes()
-        const text = tNow('「{name}」写不进去：{why}。字另存成了「{to}」，以后都存在那篇', { name: titleOf(from), why, to: titleOf(to) })
+        const text = tNow('「{name}」无法写入：{why}。已另存为「{to}」，之后保存到该文件', { name: titleOf(from), why, to: titleOf(to) })
         setNotice(text)
         setNoticeUndo(null)
-        setNoticeAct({ text, label: tNow('打开另存的'), icon: 'go-to-file', run: () => openNote(to) })
+        setNoticeAct({ text, label: tNow('打开另存文件'), icon: 'go-to-file', run: () => openNote(to) })
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
@@ -758,8 +768,8 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       NoteDoc.onStranded((d, why) => {
         const stash = d.stash
         const text = stash
-          ? tNow('「{name}」写不进去，字只在内存里：{why}。备了一份在软件设置目录，先别退出', { name: titleOf(d.path), why })
-          : tNow('「{name}」写不进去，字只在内存里：{why}。备份也没写进去，先别退出', { name: titleOf(d.path), why })
+          ? tNow('「{name}」无法写入，内容仅在内存中：{why}。已备份到应用设置目录，请勿退出', { name: titleOf(d.path), why })
+          : tNow('「{name}」无法写入，内容仅在内存中：{why}。备份也失败，请勿退出', { name: titleOf(d.path), why })
         setNotice(text)
         setNoticeUndo(null)
         setNoticeAct(stash ? { text, label: tNow('在访达中显示'), icon: 'folder-opened', run: () => void window.cn.revealStash(stash) } : null)
@@ -778,7 +788,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
         refreshNotes()
         if (NoteDoc.takeOwnMove(from, to) || own) return
         const dir = to.includes('/') ? to.slice(0, to.lastIndexOf('/')) : vault.name
-        setNotice(titleOf(from) === titleOf(to) ? tNow('「{name}」在外面挪到了{dir}，标签跟过去了', { name: titleOf(to), dir }) : tNow('「{name}」在外面改名成了「{to}」，标签跟过去了', { name: titleOf(from), to: titleOf(to) }))
+        setNotice(titleOf(from) === titleOf(to) ? tNow('「{name}」已在外部移动到 {dir}，标签页已更新', { name: titleOf(to), dir }) : tNow('「{name}」已在外部重命名为「{to}」，标签页已更新', { name: titleOf(from), to: titleOf(to) }))
       }),
     [],
   )
@@ -804,8 +814,8 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   useEffect(
     () =>
       ipcOn(window.cn.onDownloaded, 'cn.onDownloaded')((d) => {
-        if (!d.path) return setNotice(d.state === 'cancelled' ? tNow('「{name}」没下载成：取消了', { name: d.name }) : tNow('「{name}」没下载成：网络断了或网站拒绝了', { name: d.name }))
-        const text = tNow('下载好了：{name}', { name: d.name })
+        if (!d.path) return setNotice(d.state === 'cancelled' ? tNow('「{name}」下载已取消', { name: d.name }) : tNow('「{name}」下载失败：网络中断或网站拒绝', { name: d.name }))
+        const text = tNow('已下载：{name}', { name: d.name })
         setNotice(text)
         setNoticeAct({ text, label: tNow('在访达中显示'), icon: 'search', run: () => void window.cn.revealDownload(d.path!) })
       }),
@@ -833,7 +843,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     setNotice(want.text)
     setNoticeUndo(null)
     setNoticeIcon({ text: want.text, icon: 'device-mobile' })
-    setNoticeAct({ text: want.text, label: tNow('不要', { ctx: '手机要全能' }), icon: 'close', run: want.no, cls: 'toast-plain' })
+    setNoticeAct({ text: want.text, label: tNow('拒绝', { ctx: '手机要全能' }), icon: 'close', run: want.no, cls: 'toast-plain' })
     setNoticeMore({ text: want.text, label: want.yes.label, icon: 'check', run: want.yes.run, cls: 'btn-primary toast-solid', ...(want.yes.tip ? { tip: want.yes.tip } : {}) })
   }, [want, notice])
   useEffect(() => {
@@ -960,7 +970,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       // 收下的：提示条上带「撤回」（一次反向提交，回到收下前的样子）
       const taken = undo ? r.items.find((i) => i.id === undo.id)?.taken : undefined
       // 收下的：提示条还带「在历史里看」（task-m552v，demo 的收下提示）
-      if (taken) setNoticeAct({ text: done, label: '在历史里看', icon: 'history', run: () => openView('history') })
+      if (taken) setNoticeAct({ text: done, label: '在历史中查看', icon: 'history', run: () => openView('history') })
       noticeWithUndo(
         done,
         taken
@@ -993,11 +1003,11 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     const touched = dreamPaths([it])
     const open = [...NoteDoc.open].some((d) => touched.includes(d.path))
     expectDreamChange([it])
-    const text = it.oldImages ? (open ? '梦游挪了图，链接已更新' : `老图挪好了，一次提交进了${base}`) : it.commit ? `收下了「${it.title.length > 14 ? it.title.slice(0, 14) + '…' : it.title}」，一次提交进了${base}` : '看过了，没改任何文件'
+    const text = it.oldImages ? (open ? '梦游已移动图片，链接已更新' : `旧图片已移动，已提交到 ${base}`) : it.commit ? `已收下「${it.title.length > 14 ? it.title.slice(0, 14) + '…' : it.title}」，已提交到 ${base}` : '已查看，未修改任何文件'
     // 编辑器里刚打、还没自动保存的字先存盘，和梦游的改动一起合（不然收下后那次保存把梦游改的当成「外面改了」，另出冲突副本）
-    return dreamAct(async () => (await NoteDoc.saveAll(), window.cn.dreamTake(it.id)), text, { id: it.id, done: it.oldImages ? '撤回了，老图回到了原处' : '撤回了，又回到待看', touched })
+    return dreamAct(async () => (await NoteDoc.saveAll(), window.cn.dreamTake(it.id)), text, { id: it.id, done: it.oldImages ? '已撤销，旧图片已恢复到原处' : '已撤销，已恢复为待处理', touched })
   }
-  const dreamDrop = (it: DreamItem) => dreamAct(() => window.cn.dreamDrop(it.id), it.oldImages ? '这一条丢掉了，老图都留在原处' : `丢掉了「${it.title.length > 14 ? it.title.slice(0, 14) + '…' : it.title}」，这条不会进${dream.report?.base ?? 'main'}`)
+  const dreamDrop = (it: DreamItem) => dreamAct(() => window.cn.dreamDrop(it.id), it.oldImages ? '已丢掉这一条，旧图片留在原处' : `已丢掉「${it.title.length > 14 ? it.title.slice(0, 14) + '…' : it.title}」，不会合并到 ${dream.report?.base ?? 'main'}`)
   /** 对比标签（CN-48）：已经开着同一个就切过去；不然换掉还没固定的那个预览标签（斜体），都没有就新开一个 */
   const openDiff = useCallback((src: DiffSource, title: string) => {
     const same = (t: Tab) => t.type === 'diff' && JSON.stringify({ ...t.src, focus: undefined }) === JSON.stringify({ ...src, focus: undefined })
@@ -1052,11 +1062,11 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   /** ⌘K、「课程」右键的「新建一门课」：建 课程/新的课程，开它的首页进编辑，标题能改 */
   async function newCourse() {
     try {
-      const f = await window.cnFolder.create(`${catName('课程')}/${tv('新的课程')}`)
+      const f = await window.cnFolder.create(`${catName('课程')}/${tv('新课程')}`)
       refreshNotes()
       openFolder(f, true)
       const r = await window.cnFolder.get(f)
-      setNotice(tNow('建了{path} · 首页用的是「{name}」', { path: f, name: r.template ? tNow('课程模板') : tNow('默认课程首页') }))
+      setNotice(tNow('已新建 {path} · 首页模板「{name}」', { path: f, name: r.template ? tNow('课程模板') : tNow('默认课程首页') }))
     } catch (e) {
       setNotice(errText(e))
     }
@@ -1097,20 +1107,20 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       { label: tNow('关闭其他'), enabled: mine.length > 1, run: () => drop(mine.filter((x) => x.id !== t.id), t.id) },
       { label: tNow('关闭右侧'), enabled: i < mine.length - 1, run: () => drop(mine.slice(i + 1), t.id) },
       split
-        ? { label: tNow('关闭这一格'), run: () => drop(mine, split.other) }
+        ? { label: tNow('关闭此组'), run: () => drop(mine, split.other) }
         : { label: tNow('关闭全部'), run: () => (leaveTabs(tabs), setTabState({ tabs: [], active: null })) },
       '-',
-      !split && { label: tNow('向右分屏'), accel: accelFor('split-center'), run: () => splitCopyOf(t, 'row') },
-      !split && { label: tNow('向下分屏'), run: () => splitCopyOf(t, 'col') },
-      split && { label: split.dir === 'row' ? (p === 0 ? tNow('挪到右边那一格') : tNow('挪到左边那一格')) : p === 0 ? tNow('挪到下面那一格') : tNow('挪到上面那一格'), run: () => moveTabTo(t.id, p === 0 ? 1 : 0, null) },
-      split && { label: tNow('合成一格'), accel: accelFor('split-center'), run: () => setSplit(null) },
+      !split && { label: tNow('向右拆分'), accel: accelFor('split-center'), run: () => splitCopyOf(t, 'row') },
+      !split && { label: tNow('向下拆分'), run: () => splitCopyOf(t, 'col') },
+      split && { label: split.dir === 'row' ? (p === 0 ? tNow('移到右侧组') : tNow('移到左侧组')) : p === 0 ? tNow('移到下方组') : tNow('移到上方组'), run: () => moveTabTo(t.id, p === 0 ? 1 : 0, null) },
+      split && { label: tNow('合并组'), accel: accelFor('split-center'), run: () => setSplit(null) },
       // 占满（每一栏都能占满）：中间窄到标签条右端那颗收起时也找得到
-      { label: maxNow ? tNow('还原') : split ? tNow('占满这一格') : tNow('占满这一栏'), accel: accelFor('fold-center'), run: () => toggleMax({ kind: 'center', pane: p }) },
+      { label: maxNow ? tNow('还原') : split ? tNow('最大化') : tNow('最大化此栏'), accel: accelFor('fold-center'), run: () => toggleMax({ kind: 'center', pane: p }) },
       '-',
       canRenameTab(t) && { label: tNow('重命名'), accel: accelFor('rename'), run: () => setRenaming(t.id) },
       path && { label: tNow('在访达中显示'), run: () => window.cnMenu.reveal(path) },
       path && { label: tNow('拷贝路径'), run: () => copy(vault.path + '/' + path) },
-      t.type === 'web' && { label: tNow('放回右栏'), run: () => putWebBack(t) },
+      t.type === 'web' && { label: tNow('移回右栏'), run: () => putWebBack(t) },
     ]
   }
 
@@ -1229,7 +1239,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       return { tabs: rest, active: Sp.afterClose(s.tabs.map((x) => x.id), splitNow.current, s.active, id) }
     })
     if (blank) return
-    noticeClosed(tNow('关掉了「{name}」', { name: tabName(t) }), () =>
+    noticeClosed(tNow('已关闭「{name}」', { name: tabName(t) }), () =>
       void (left.get(t.id) ?? Promise.resolve(null)).then((now) => {
         const back: Tab = t.type === 'note' && now ? { ...t, path: now, fresh: false } : t
         setTabState((s) => {
@@ -1251,7 +1261,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     const left = leaveTabs(gone)
     const ids = new Set(gone.map((x) => x.id))
     setTabState((s) => ({ tabs: s.tabs.filter((x) => !ids.has(x.id)), active: ids.has(s.active ?? '') ? keep : s.active }))
-    noticeClosed(gone.length === 1 ? tNow('关掉了「{name}」', { name: tabName(gone[0]!) }) : tNow('已关闭 {n} 个标签', { n: gone.length }), () =>
+    noticeClosed(gone.length === 1 ? tNow('已关闭「{name}」', { name: tabName(gone[0]!) }) : tNow('已关闭 {n} 个标签页', { n: gone.length }), () =>
       void Promise.all(gone.map((t) => (left.get(t.id) ?? Promise.resolve(null)).then((now): Tab => (t.type === 'note' && now ? { ...t, path: now, fresh: false } : t)))).then((back) =>
         setTabState((s) => {
           const put = new Map<string, Tab>([...back.map((t) => [t.id, t] as const), ...s.tabs.map((t) => [t.id, t] as const)])
@@ -1282,6 +1292,28 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   const activeNow = useRef(active)
   activeNow.current = active
   const holdNow = useRef<{ hold: ReturnType<typeof holdTyping>; from: string | null } | null>(null)
+  /**
+   * 建的时候按了 ⌘O / ⌘K（打开框开着）：新笔记建好了也不抢光标，在后台开标签（同换了标签那条路），打的字和回车都归打开框。
+   * 打开框里选了一篇：切到那篇，新笔记留在后台；esc（或点框外、再按一次 ⌘O / ⌘K）不选：回到新笔记、光标进它的编辑器（照 VS Code）
+   */
+  const boxOpenNow = useRef(false)
+  boxOpenNow.current = quickOpen || paletteOpen
+  const boxPicked = useRef(false)
+  const newBehindBox = useRef<string | null>(null)
+  useEffect(() => {
+    if (quickOpen || paletteOpen) return void (boxPicked.current = false)
+    const id = newBehindBox.current
+    newBehindBox.current = null
+    if (!id || boxPicked.current) return
+    setTabState((s) => (s.tabs.some((t) => t.id === id) ? { ...s, active: id } : s))
+    showCenter()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quickOpen, paletteOpen])
+  /** 打开框关上：cancel 是 esc、点框外（没选东西） */
+  const closeBox = (set: (v: boolean) => void) => (cancel?: boolean) => {
+    if (!cancel) boxPicked.current = true
+    set(false)
+  }
   useEffect(() => {
     const h = holdNow.current
     if (h && active !== h.from) h.hold.release()
@@ -1314,9 +1346,12 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       primeNote(await window.cn.readNote(path))
       hold.handTo(path)
       refreshNotes()
-      // 建的时候用户换到了别的标签：新笔记在后台开一个标签，不切过去、不抢焦点（第 6 轮）
-      if (activeNow.current !== from) setTabs((ts) => [...ts, { id: newId(), type: 'note', path, fresh: true }])
-      else openNote(path, true)
+      // 建的时候用户换到了别的标签、或者打开框（⌘O / ⌘K）开着：新笔记在后台开一个标签，不切过去、不抢焦点（第 6 轮）
+      if (activeNow.current !== from || boxOpenNow.current) {
+        const id = newId()
+        setTabs((ts) => [...ts, { id, type: 'note', path, fresh: true }])
+        if (activeNow.current === from) newBehindBox.current = id
+      } else openNote(path, true)
     } catch (e) {
       hold.drop()
       setNotice(errText(e))
@@ -1387,7 +1422,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       const pdf = pdfs.find((p) => p.path.toLowerCase() === name || p.path.split('/').pop()!.toLowerCase() === name)
       if (hit) openNote(hit.path)
       else if (pdf) openPdf(pdf.path)
-      else setNotice(tNow('库里没有叫「{name}」的笔记', { name: target }))
+      else setNotice(tNow('库中没有名为「{name}」的笔记', { name: target }))
     },
     [notes, pdfs, openNote, openPdf],
   )
@@ -1759,7 +1794,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     if (vis('note') && readingPdf === d.pdf) return setNoticeAct(null)
     setNoticeAct({
       text: d.text,
-      label: tNow('在笔记里看'),
+      label: tNow('在笔记中查看'),
       icon: 'note',
       run: () => {
         if (readingPdf !== d.pdf) openFile(d.pdf)
@@ -1797,7 +1832,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   function clipThisPage() {
     openView('web')
     requestAnimationFrame(() => {
-      if (window.dispatchEvent(new Event(CLIP_PAGE_EVENT, { cancelable: true }))) setNotice(tNow('右栏没有开着的网页'))
+      if (window.dispatchEvent(new Event(CLIP_PAGE_EVENT, { cancelable: true }))) setNotice(tNow('右栏没有打开的网页'))
     })
   }
 
@@ -1892,34 +1927,34 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
         showTrashUndo(
           n > 1
             ? images
-              ? tNow('已删除《{title}》和{images}张图（连着删了{n}篇，撤回从这篇起依次恢复）', { title, images, n })
-              : tNow('已删除《{title}》（连着删了{n}篇，撤回从这篇起依次恢复）', { title, n })
+              ? tNow('已删除《{title}》和 {images} 张图片（连续删除 {n} 篇，撤销将依次恢复）', { title, images, n })
+              : tNow('已删除《{title}》（连续删除 {n} 篇，撤销将依次恢复）', { title, n })
             : images
-              ? tNow('已删除《{title}》和{images}张图', { title, images })
+              ? tNow('已删除《{title}》和 {images} 张图', { title, images })
               : tNow('已删除《{title}》', { title }),
         )
-      } else if (top.length === 1 && others.length === 1) setNotice(tNow('「{name}」移到了废纸篓，在访达的废纸篓里能找回', { name: titleOf(others[0]!) }))
+      } else if (top.length === 1 && others.length === 1) setNotice(tNow('「{name}」已移到废纸篓，可在访达的废纸篓中放回原处', { name: titleOf(others[0]!) }))
       else if (top.length === 1 && folderList.length === 1) {
         const name = folderList[0]!.split('/').pop()
         setNotice(
           images
-            ? tNow('「{name}」和里面{n}个文件、{images}个附件移到了废纸篓，历史里能撤回', { name, n: inFolders, images })
+            ? tNow('「{name}」及其中 {n} 个文件、{images} 个附件已移到废纸篓，可在历史中撤销', { name, n: inFolders, images })
             : inFolders
-              ? tNow('「{name}」和里面{n}个文件移到了废纸篓，历史里能撤回', { name, n: inFolders })
-              : tNow('「{name}」移到了废纸篓，历史里能撤回', { name }),
+              ? tNow('「{name}」及其中 {n} 个文件已移到废纸篓，可在历史中撤销', { name, n: inFolders })
+              : tNow('「{name}」已移到废纸篓，可在历史中撤销', { name }),
         )
       } else if (notesMd.length) {
         const n = top.length
         showTrashUndo(
           folderList.length
             ? images
-              ? tNow('已删除{n}个和{images}张图，文件夹在历史里能撤回', { n, images })
-              : tNow('已删除{n}个，文件夹在历史里能撤回', { n })
+              ? tNow('已删除 {n} 项和 {images} 张图片，文件夹可在历史中撤销', { n, images })
+              : tNow('已删除 {n} 项，文件夹可在历史中撤销', { n })
             : images
-              ? tNow('已删除{n}个和{images}张图', { n, images })
-              : tNow('已删除{n}个', { n }),
+              ? tNow('已删除 {n} 个和 {images} 张图', { n, images })
+              : tNow('已删除 {n} 个', { n }),
         )
-      } else setNotice(folderList.length ? tNow('{n}个移到了废纸篓，文件夹在历史里能撤回', { n: top.length }) : tNow('{n}个移到了废纸篓', { n: top.length }))
+      } else setNotice(folderList.length ? tNow('{n} 项已移到废纸篓，文件夹可在历史中撤销', { n: top.length }) : tNow('{n} 项已移到废纸篓', { n: top.length }))
       refreshNotes()
       refreshGit()
     } catch (e) {
@@ -1933,7 +1968,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       await NoteDoc.saveAll()
       const r = await window.cnMenu.moveMany(paths, folder)
       setTabState((s) => ({ ...s, tabs: r.moves.reduce((tabs, m) => retargetTabs(tabs, m.from, m.to), s.tabs) }))
-      const where = folder ? tNow('「{name}」', { name: folder }) : tNow('「{name}」最外层', { name: vault.name })
+      const where = folder ? tNow('「{name}」', { name: folder }) : tNow('「{name}」根目录', { name: vault.name })
       const own = r.moves.filter((m) => !m.with)
       const dbs = r.moves.filter((m) => m.with)
       const n = own.length
@@ -1941,14 +1976,14 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       const names = list(dbs.map((d) => tNow('「{title}」的数据库「{name}」', { title: titleOf(d.with!), name: fileName(d.to) })))
       setNotice(
         !n
-          ? tNow('都已经在{where}里了', { where })
+          ? tNow('已全部在 {where} 中', { where })
           : dbs.length
             ? skipped
-              ? tNow('{n}个挪进了{where}，{names}跟着挪了，库里指向它们的链接一起改好了；{m}个PDF、HTML没挪', { n, where, names, m: skipped })
-              : tNow('{n}个挪进了{where}，{names}跟着挪了，库里指向它们的链接一起改好了', { n, where, names })
+              ? tNow('已将 {n} 项移到 {where}，{names} 一并移动，库中指向它们的链接已更新；{m} 个 PDF、HTML 未移动', { n, where, names, m: skipped })
+              : tNow('已将 {n} 项移到 {where}，{names} 一并移动，库中指向它们的链接已更新', { n, where, names })
             : skipped
-              ? tNow('{n}个挪进了{where}，库里指向它们的链接一起改好了；{m}个PDF、HTML没挪', { n, where, m: skipped })
-              : tNow('{n}个挪进了{where}，库里指向它们的链接一起改好了', { n, where }),
+              ? tNow('已将 {n} 项移到 {where}，库中指向它们的链接已更新；{m} 个 PDF、HTML 未移动', { n, where, m: skipped })
+              : tNow('已将 {n} 项移到 {where}，库中指向它们的链接已更新', { n, where }),
       )
       refreshNotes()
       refreshGit()
@@ -1966,7 +2001,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       await NoteDoc.saveAll()
       const from = folderOfPath(path)
       const r = await window.cnFolder.moveItem(path, folder)
-      if (!r.moves.length) return setNotice(t('已经在「{folder}」里了', { folder: folder || vault.name }))
+      if (!r.moves.length) return setNotice(t('已在「{folder}」中', { folder: folder || vault.name }))
       setTabState((s) => ({ ...s, tabs: r.moves.reduce((tabs, m) => retargetTabs(tabs, m.from, m.to), s.tabs) }))
       const main = r.moves[0]!
       const name = fileName(main.to).replace(/\.md$/i, '')
@@ -1975,10 +2010,10 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       const note = r.moves.some((m, i) => i > 0 && /\.md$/i.test(m.to))
       const viz = r.moves.filter((m, i) => i > 0 && !/\.md$/i.test(m.to)).length
       const text = viz
-        ? t('「{name}」和它的笔记、{n}个可视化挪到了「{folder}」', { name, n: viz, folder: where })
+        ? t('已将「{name}」及其笔记、{n} 个可视化移到「{folder}」', { name, n: viz, folder: where })
         : note
-          ? t('「{name}」和它的笔记挪到了「{folder}」', { name, folder: where })
-          : t('「{name}」挪到了「{folder}」', { name, folder: where })
+          ? t('已将「{name}」及其笔记移到「{folder}」', { name, folder: where })
+          : t('已将「{name}」移到「{folder}」', { name, folder: where })
       noticeWithUndo(text, () => void moveItem(main.to, from))
       refreshNotes()
       refreshGit()
@@ -2027,7 +2062,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
           refreshGit()
           openNote(last.path)
           const next = chain[chain.length - 1]
-          showTrashUndo(next ? tNow('恢复了《{title}》，再撤回恢复《{next}》', { title: titleOf(last.path), next: titleOf(next.path) }) : tNow('恢复了《{title}》', { title: titleOf(last.path) }))
+          showTrashUndo(next ? tNow('已恢复《{title}》，再次撤销恢复《{next}》', { title: titleOf(last.path), next: titleOf(next.path) }) : tNow('已恢复《{title}》', { title: titleOf(last.path) }))
         },
         (e) => setNotice(errText(e)),
       )
@@ -2042,7 +2077,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       await NoteDoc.saveAll()
       const to = await window.cnFolder.rename(folder, name)
       setTabState((s) => ({ ...s, tabs: retargetTabs(s.tabs, folder, to) }))
-      setNotice(tNow('「{name}」改名为「{to}」，库里指向它的链接一起改好了', { name: old, to: to.split('/').pop() }))
+      setNotice(tNow('已将「{name}」重命名为「{to}」，库中指向它的链接已更新', { name: old, to: to.split('/').pop() }))
       refreshNotes()
       refreshGit()
       return to
@@ -2072,15 +2107,15 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
           ? say
           : many
             ? renamed.length === 1
-              ? tNow('放回了「{folder}」里的{n}个文件，原处已经有同名的，放成了「{to}」', { folder: r.folder || tNow('库的最外层'), n: r.files.length, to: shown(renamed[0]!.to) })
+              ? tNow('已将 {n} 个文件恢复到「{folder}」，原位置有同名文件，已存储为「{to}」', { folder: r.folder || tNow('库的根目录'), n: r.files.length, to: shown(renamed[0]!.to) })
               : renamed.length
-                ? tNow('放回了「{folder}」里的{n}个文件，{m}个原处已经有同名的，名字后面加了数字', { folder: r.folder || tNow('库的最外层'), n: r.files.length, m: renamed.length })
-                : tNow('放回了「{folder}」里的{n}个文件', { folder: r.folder || tNow('库的最外层'), n: r.files.length })
+                ? tNow('已将 {n} 个文件恢复到「{folder}」，其中 {m} 个与原位置同名，已在名称后加数字', { folder: r.folder || tNow('库的根目录'), n: r.files.length, m: renamed.length })
+                : tNow('已将 {n} 个文件恢复到「{folder}」', { folder: r.folder || tNow('库的根目录'), n: r.files.length })
             : renamed.length === 1
-              ? tNow('放回了「{name}」，原处已经有同名的，放成了「{to}」', { name: shown(first), to: shown(renamed[0]!.to) })
+              ? tNow('已恢复「{name}」，原位置有同名文件，已存储为「{to}」', { name: shown(first), to: shown(renamed[0]!.to) })
               : renamed.length
-                ? tNow('放回了「{name}」，{m}个原处已经有同名的，名字后面加了数字', { name: shown(first), m: renamed.length })
-                : tNow('放回了「{name}」', { name: shown(first) })
+                ? tNow('已恢复「{name}」，其中 {m} 个与原位置同名，已在名称后加数字', { name: shown(first), m: renamed.length })
+                : tNow('已恢复「{name}」', { name: shown(first) })
       setNotice(text)
       setNoticeIcon({ text, icon: 'check', ok: true })
       markRestored(r.files.map((f) => f.to))
@@ -2088,7 +2123,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
         text,
         run: () =>
           void window.cn.undoRestore(r.commit).then(
-            () => (markRestored(r.files.map((f) => f.to), false), refreshNotes(), refreshGit(), setNotice(tNow('撤回了，又回到删掉的样子'))),
+            () => (markRestored(r.files.map((f) => f.to), false), refreshNotes(), refreshGit(), setNotice(tNow('已撤销，恢复为删除后的状态'))),
             (e) => setNotice(errText(e)),
           ),
       })
@@ -2114,10 +2149,10 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       const name = /\.md$/i.test(it.path) ? titleOf(it.path) : it.path.split('/').pop()!
       const into = folderLabel(folderOfPath(it.path))
       const say = it.attachOf
-        ? tNow('「{name}」的{n}个附件放回了原处', { name: titleOf(it.attachOf), n: paths.length })
+        ? tNow('「{name}」的 {n} 个附件已放回原处', { name: titleOf(it.attachOf), n: paths.length })
         : it.with?.length
-          ? tNow('「{name}」放回了「{folder}」，连同{n}张图', { name, folder: into, n: it.with.length })
-          : tNow('「{name}」放回了「{folder}」', { name, folder: into })
+          ? tNow('「{name}」及 {n} 张图片已恢复到「{folder}」', { name, folder: into, n: it.with.length })
+          : tNow('「{name}」已恢复到「{folder}」', { name, folder: into })
       return !!(await restoreFromHistory(hash, paths, say))
     } catch (e) {
       setNotice(errText(e))
@@ -2132,14 +2167,14 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       refreshNotes()
       refreshGit()
       if (!r.n || !r.commit) {
-        setNotice(tNow('这些附件又有笔记在用了，没有动'))
+        setNotice(tNow('这些附件已重新被笔记引用，未改动'))
         return false
       }
       const commit = r.commit
-      const text = tNow('{n}个没人用的附件移到了废纸篓，在「最近删掉的」里能放回', { n: r.n })
+      const text = tNow('{n} 个未使用的附件已移到废纸篓，可在「最近删除」中恢复', { n: r.n })
       noticeWithUndo(text, () =>
         void window.cn.undoRestore(commit).then(
-          () => (refreshNotes(), refreshGit(), setNotice(tNow('撤回了，{n}个附件放回了原处', { n: r.n }))),
+          () => (refreshNotes(), refreshGit(), setNotice(tNow('已撤销，{n} 个附件已放回原处', { n: r.n }))),
           (e) => setNotice(errText(e)),
         ),
       )
@@ -2163,7 +2198,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       const items = inside.flatMap(([path, u]) => (u.state === 'unused' ? [{ path, bytes: u.bytes }] : []))
       const unsure = inside.flatMap(([path, u]) => (u.state === 'unsure' ? [{ path, bytes: u.bytes, why: u.why }] : []))
       if (!items.length) {
-        setNotice(unsure.length ? tNow('没有能清理的附件：{n}个拿不准，不清', { n: unsure.length }) : tNow('没有能清理的附件'))
+        setNotice(unsure.length ? tNow('没有可清理的附件：{n} 个无法确定，未清理', { n: unsure.length }) : tNow('没有可清理的附件'))
         return
       }
       const paths = await new Promise<string[] | null>((done) => setCleanAsk({ dir, items, unsure, done }))
@@ -2173,14 +2208,14 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       refreshNotes()
       refreshGit()
       if (!r.n || !r.commit) {
-        setNotice(tNow('这些附件又有笔记在用了，没有动'))
+        setNotice(tNow('这些附件已重新被笔记引用，未改动'))
         return
       }
       const commit = r.commit
-      const text = r.kept ? tNow('清理了{n}个附件，{kept}个又有笔记在用、没动', { n: r.n, kept: r.kept }) : tNow('清理了{n}个附件', { n: r.n })
+      const text = r.kept ? tNow('已清理 {n} 个附件，{kept} 个仍被笔记引用，未改动', { n: r.n, kept: r.kept }) : tNow('已清理 {n} 个附件', { n: r.n })
       noticeWithUndo(text, () =>
         void window.cn.undoRestore(commit).then(
-          () => (refreshNotes(), refreshGit(), setNotice(tNow('撤回了，{n}个附件放回了原处', { n: r.n }))),
+          () => (refreshNotes(), refreshGit(), setNotice(tNow('已撤销，{n} 个附件已放回原处', { n: r.n }))),
           (e) => setNotice(errText(e)),
         ),
       )
@@ -2204,10 +2239,10 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       const name = folder.split('/').pop()
       setNotice(
         r.attachments
-          ? tNow('「{name}」和里面{n}个文件、{images}个附件移到了废纸篓，历史里能撤回', { name, n: r.files, images: r.attachments })
+          ? tNow('「{name}」及其中 {n} 个文件、{images} 个附件已移到废纸篓，可在历史中撤销', { name, n: r.files, images: r.attachments })
           : r.files
-            ? tNow('「{name}」和里面{n}个文件移到了废纸篓，历史里能撤回', { name, n: r.files })
-            : tNow('「{name}」移到了废纸篓，历史里能撤回', { name }),
+            ? tNow('「{name}」及其中 {n} 个文件已移到废纸篓，可在历史中撤销', { name, n: r.files })
+            : tNow('「{name}」已移到废纸篓，可在历史中撤销', { name }),
       )
       refreshNotes()
       refreshGit()
@@ -2284,7 +2319,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     C('find-file', 'search', () => findInTree()),
     C('find-in-page', 'search', () => void runFindInPage()),
     C('fold-center', maxNow ? 'screen-normal' : 'screen-full', () => toggleMax()),
-    C('split-center', split ? 'close' : 'split-horizontal', () => toggleSplit(), split ? { name: '合成一格' } : { name: '向右分屏' }), // 不翻：键，⌘K 画的时候翻
+    C('split-center', split ? 'close' : 'split-horizontal', () => toggleSplit(), split ? { name: '合并组' } : { name: '向右拆分' }), // 不翻：键，⌘K 画的时候翻
     C('save-desk', 'layout', () => openDeskDialog()),
     // 书桌一张一条（⌘K 里「书桌」一组，打字搜名字也行）
     ...deskList.map((e) => ({ id: `desk:${e.file}`, desk: true, name: tNow('书桌：{name}', { name: e.desk.name }), hint: tNow('{n} 篇笔记 · {m} 个网页', { n: e.desk.notes.length, m: e.desk.web.length }), icon: 'layout' as const, run: () => openDesk(e.file) })),
@@ -2316,7 +2351,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     // 网页栏顶上收起 / 展开、书签栏开关（task-sta8n）：右栏网页开着时
     ...(Dk.isOpen(dock, 'web') ? [C('web-top-fold', 'chevron-up', () => void runLocal('web-top-fold')), C('web-bookmarks-bar', 'bookmark', () => void runLocal('web-bookmarks-bar'))] : []),
     ...(update && update.phase !== 'off' ? [{ id: 'update', home: 'app', name: '检查更新', icon: 'arrow-circle-up' as const, run: () => (openSettingsAt('checkNow'), void window.cn.checkUpdate()) }] : []), // 不翻：键，⌘K 画的时候翻（Palette 的 t(c.name)）
-    ...(update?.phase === 'ready' ? [{ id: 'restart-update', home: 'app', name: '重启更新', hint: tNow('新版本{v}已下好', { v: update.version }), icon: 'arrow-circle-up' as const, run: () => void installUpdate() }] : []), // 不翻：键，⌘K 画的时候翻（Palette 的 t(c.name)）
+    ...(update?.phase === 'ready' ? [{ id: 'restart-update', home: 'app', name: '重启更新', hint: tNow('新版本 {v} 已下载', { v: update.version }), icon: 'arrow-circle-up' as const, run: () => void installUpdate() }] : []), // 不翻：键，⌘K 画的时候翻（Palette 的 t(c.name)）
     ...pluginCommands,
     // 自己加的（.canvas-notes/命令.json）
     ...cmdCfg.own.map(ownCommand),
@@ -2435,7 +2470,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
         // 快捷回复在 AI 对话那边认出来，发它那句（空照这段对话最新那条回答填好，AiPanel 的 run）
         if (o.kind === 'ai') return runAi('/' + o.name)
         const f = vaultFiles().find((x) => x.path === o.target)
-        if (!f) return setNotice(withKeys(tNow('库里没有「{target}」了：在 {k:search} 里右键「{name}」改一下', { target: o.target, name: o.name })))
+        if (!f) return setNotice(withKeys(tNow('库中没有「{target}」：在 {k:search} 中右键「{name}」修改', { target: o.target, name: o.name })))
         if (f.kind === 'dir') openFolder(o.target)
         else openFile(o.target)
       },
@@ -2445,7 +2480,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   async function commit() {
     try {
       const c = await window.cn.commit()
-      setNotice(c ? tNow('提交好了：{subject}', { subject: c.subject }) : tNow('没有要提交的改动'))
+      setNotice(c ? tNow('已提交：{subject}', { subject: c.subject }) : tNow('没有需要提交的改动'))
     } catch (e) {
       setNotice(errText(e))
     }
@@ -2455,26 +2490,26 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   async function sync() {
     try {
       const r = await window.cn.sync()
-      if (r.kind === 'no-remote') setNotice(tNow('这个库还没有远程仓库，同步不了。先用git remote add加一个。'))
-      else if (r.kind === 'conflict') setNotice(tNow('远程和本机改了同一处，已经退回同步前，本机的字都在。需要手动合并一次。'))
+      if (r.kind === 'no-remote') setNotice(tNow('此库没有远程仓库，无法同步。先用 git remote add 添加。'))
+      else if (r.conflicts.length) setNotice(tNow('已同步 · 冲突 · {n}', { n: new Set(r.conflicts.map((c) => (c.kind === 'ink' ? (noteOfInk(c.path) ?? c.path) : c.path))).size }))
       else {
         const n = r.pulled
         setNotice(
           r.committed && n && r.pushed
-            ? tNow('先提交了本机的改动，拉下{n}次提交，推上去了', { n })
+            ? tNow('已提交本机改动，拉取 {n} 个提交，已推送', { n })
             : r.committed && n
-              ? tNow('先提交了本机的改动，拉下{n}次提交', { n })
+              ? tNow('已提交本机改动，拉取 {n} 个提交', { n })
               : r.committed && r.pushed
-                ? tNow('先提交了本机的改动，推上去了')
+                ? tNow('已提交本机改动，已推送')
                 : n && r.pushed
-                  ? tNow('拉下{n}次提交，推上去了', { n })
+                  ? tNow('已拉取 {n} 个提交，已推送', { n })
                   : r.committed
-                    ? tNow('先提交了本机的改动')
+                    ? tNow('已提交本机改动')
                     : n
-                      ? tNow('拉下{n}次提交', { n })
+                      ? tNow('已拉取 {n} 个提交', { n })
                       : r.pushed
-                        ? tNow('推上去了')
-                        : tNow('已经是最新的'),
+                        ? tNow('已推送')
+                        : tNow('已是最新'),
         )
       }
     } catch (e) {
@@ -2493,7 +2528,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     // 网页那一格画出来再开它的菜单；没有开着的视频时说一句
     setTimeout(() => {
       if (window.dispatchEvent(new CustomEvent(place === 'web-extensions' ? WEB_EXTENSIONS_EVENT : VIDEO_SUBS_EVENT, { cancelable: true })))
-        setNotice(place === 'web-extensions' ? tNow('右栏没有开着的网页') : tNow('右栏没有开着的视频：开着YouTube、B站的视频时，视频条上「字幕」那个菜单里改'))
+        setNotice(place === 'web-extensions' ? tNow('右栏没有打开的网页') : tNow('右栏没有打开的视频：在 YouTube、B站视频条的「字幕」菜单中更改'))
     }, 120)
   }
 
@@ -2524,23 +2559,29 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
           return
         }
         if (e.action === 'settings') return openTranslateSettings()
+        // 网页滚了、框没了：截图照旧留在输入框里，工具栏收起（web-bridge 管）
+        if (e.action === 'gone') return
         if (!e.box) return
+        // 工具栏上自己加的那颗（task-4y6p0，同 PDF、HTML 框一块的 capCmd）：拿这块图和框里的字照它的提示词问
+        const own = e.action === 'cmd' && e.cmd ? cmdById(e.cmd) : undefined
+        if (e.action === 'cmd' && !own) return
         const src = doc ?? `web:${e.box.url}`
         // 进哪段对话同引用（ai-web-stay.ts 的 convoFor）：进别的一段时框好先不放进网页自己那段（不把右栏拽回来），点了引用、讲解再截图交过去
-        const to = doc ? null : convoFor(e.box.url)
+        // 自己加的那颗照网页自己那段问（记进剪藏那篇，同选字小条上的那颗）
+        const to = doc || own ? null : convoFor(e.box.url)
         try {
           if (to && e.action === 'stage') return
-          if (to && (e.action === 'explain' || e.action === 'translate' || e.action === 'quote')) {
+          if (to && (e.action === 'explain' || e.action === 'tr-ask' || e.action === 'quote')) {
             // 进普通对话的问答也照网页的「记笔记」写进剪藏那篇（AiPanel 认带着网页图的一问）：没定记到哪篇先问一句
             const r = e.box.rect
             if (!readSrc(to.key) && !(await ensureAsk(e.box.url, anchorOf(e.box.bar ?? { x: r.x, y: r.y + r.h + 8, w: r.w, h: 32 }, e.view.getBoundingClientRect())))) return
             const png = await window.cnReading.capture(e.wcId, e.box.rect)
             clearWebBox(e.view)
-            return await boxIntoConvo(to, { url: e.box.url, title: e.box.title, text: e.box.text, ...(e.box.head ? { head: e.box.head } : {}) }, png, e.action)
+            return await boxIntoConvo(to, { url: e.box.url, title: e.box.title, text: e.box.text, ...(e.box.head ? { head: e.box.head } : {}), ...(e.box.tr ? { tr: e.box.tr } : {}) }, png, e.action === 'tr-ask' ? 'translate' : e.action)
           }
-          // 讲解、翻译、引用：网页上框着问（中间没开 PDF、HTML）还没定记到哪篇先问一句，框和工具条留着、弹层贴在工具条下面
+          // 讲解、译文小卡上的问 AI、引用：网页上框着问（中间没开 PDF、HTML）还没定记到哪篇先问一句，框和工具条留着、弹层贴在工具条下面
           // （同选字的小条，task-6cxtc）；取消了框照旧留着，可以换一颗点；定了（或不用问）收起框和工具条
-          if (e.action === 'explain' || e.action === 'translate' || e.action === 'quote') {
+          if (e.action === 'explain' || e.action === 'tr-ask' || e.action === 'quote' || own) {
             const r = e.box.rect
             if (!doc && !(await ensureAsk(e.box.url, anchorOf(e.box.bar ?? { x: r.x, y: r.y + r.h + 8, w: r.w, h: 32 }, e.view.getBoundingClientRect())))) return
             clearWebBox(e.view)
@@ -2549,7 +2590,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
             const png = to ? await window.cnReading.capture(e.wcId, e.box.rect) : Reading.get(src).pending?.png
             if (!png) return setNotice('这块还没截好，再框一次')
             await window.cnMenu.copyImage(png)
-            return setNotice('这块图拷贝好了')
+            return setNotice('已拷贝这块图')
           }
           // 先截图再开 AI：右栏下格一开，网页就变矮了
           const shot = e.action === 'stage' || !Reading.get(src).pending?.web ? await window.cnReading.capture(e.wcId, e.box.rect) : null
@@ -2560,10 +2601,16 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
             const png = shot
             const url = URL.createObjectURL(new Blob([new Uint8Array(png)], { type: 'image/png' }))
             const page = doc && /\.pdf$/i.test(doc) ? Reading.get(doc).state.page : 0
-            Reading.stage(src, { page, url, png, web: { url: e.box.url, title: e.box.title || e.box.url, text: e.box.text, ...(e.box.head ? { head: e.box.head } : {}) }, ...(e.action === 'explain' || e.action === 'translate' ? { direct: true } : {}) })
+            Reading.stage(src, { page, url, png, web: { url: e.box.url, title: e.box.title || e.box.url, text: e.box.text, ...(e.box.head ? { head: e.box.head } : {}) }, ...(e.action === 'explain' || e.action === 'tr-ask' || own ? { direct: true } : {}) })
+          }
+          if (own) {
+            const p = Reading.get(src).pending
+            if (p) Reading.stage(src, { ...p, cmd: own.name, ...(cmdOut(own) === 'answer' ? { noNote: true as const } : {}) })
+            return await Reading.send(src, cmdText(own, { text: e.box.text || tNow('框下来的那张图'), title: e.box.title, url: e.box.url, ...(e.box.head ? { head: e.box.head } : {}) }))
           }
           if (e.action === 'explain') await Reading.send(src, '给我讲解一下')
-          else if (e.action === 'translate') await Reading.send(src, '先把这块翻译成中文，再讲一讲')
+          // 框下面的译文小卡上点了「问 AI」（tr-ask，task-7g4l8；工具栏上的「翻译」只在网页里弹小卡，不交过来）：这块带着译文问一轮
+          else if (e.action === 'tr-ask') await Reading.send(src, trAskText(e.box.tr ?? null))
           else if (e.action === 'quote') await Reading.quotePending(src)
         } catch (err) {
           setNotice(errText(err))
@@ -2919,9 +2966,9 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       const path = await window.cn.clipToInbox(c)
       refreshNotes()
       refreshGit()
-      webSay(tNow('已剪进收件箱'), {
+      webSay(tNow('已剪藏到收件箱'), {
         act: { label: tNow('查看'), icon: 'eye', run: () => openNote(path, false, true) },
-        undo: () => void trashClip(path).then(() => setNotice(tNow('已撤回')), (e: unknown) => setNotice(errText(e))),
+        undo: () => void trashClip(path).then(() => setNotice(tNow('已撤销')), (e: unknown) => setNotice(errText(e))),
       })
     },
     openWebAt,
@@ -2974,7 +3021,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
         await NoteDoc.saveAll()
         const to = await window.cnFolder.move(folder, parent)
         setTabState((s) => ({ ...s, tabs: retargetTabs(s.tabs, folder, to) }))
-        setNotice(tNow('「{name}」挪到了{where}，库里指向它的链接一起改好了', { name: folder.split('/').pop(), where: parent || vault.name }))
+        setNotice(tNow('已将「{name}」移到 {where}，库中指向它的链接已更新', { name: folder.split('/').pop(), where: parent || vault.name }))
         refreshNotes()
         refreshGit()
       } catch (e) {
@@ -2989,11 +3036,11 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       if (dbs.length) setTabState((s) => ({ ...s, tabs: dbs.reduce((tabs, m) => retargetTabs(tabs, m.from, m.to), s.tabs) }))
       const where = folder || vault.name
       // 那里已经有同名的：存成了「X 2」，说出新名字（不悄悄改名）
-      const said = titleOf(to) === titleOf(path) ? tNow('「{name}」', { name: titleOf(path) }) : tNow('「{name}」（{where}里已经有一篇叫「{name}」，这篇存成「{to}」）', { name: titleOf(path), where, to: titleOf(to) })
+      const said = titleOf(to) === titleOf(path) ? tNow('「{name}」', { name: titleOf(path) }) : tNow('「{name}」（{where} 中已有名为「{name}」的笔记，存为「{to}」）', { name: titleOf(path), where, to: titleOf(to) })
       if (dbs.length) {
-        const names = dbs.map((m) => (fileName(m.to) === fileName(m.from) ? tNow('「{name}」', { name: fileName(m.to) }) : tNow('「{name}」（那里已经有一个，存成「{to}」）', { name: fileName(m.from), to: fileName(m.to) })))
-        setNotice(tNow('{said}和它的数据库{names}挪到了{where}，库里指向它们的链接一起改好了', { said, names: list(names), where }))
-      } else setNotice(titleOf(to) === titleOf(path) ? tNow('「{name}」挪到了{where}', { name: titleOf(path), where }) : tNow('{where}里已经有一篇叫「{name}」，这篇挪过去存成「{to}」', { where, name: titleOf(path), to: titleOf(to) }))
+        const names = dbs.map((m) => (fileName(m.to) === fileName(m.from) ? tNow('「{name}」', { name: fileName(m.to) }) : tNow('「{name}」（已有同名，存为「{to}」）', { name: fileName(m.from), to: fileName(m.to) })))
+        setNotice(tNow('已将 {said} 及其数据库 {names} 移到 {where}，库中指向它们的链接已更新', { said, names: list(names), where }))
+      } else setNotice(titleOf(to) === titleOf(path) ? tNow('已将「{name}」移到 {where}', { name: titleOf(path), where }) : tNow('{where} 中已有名为「{name}」的笔记，移入后存为「{to}」', { where, name: titleOf(path), to: titleOf(to) }))
       refreshNotes()
       refreshGit()
     },
@@ -3060,10 +3107,10 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     },
     layoutText: () =>
       list([
-        !cols ? tNow('右栏收着') : cols === 1 ? tNow('右栏一栏') : cols === 2 ? tNow('右栏两栏') : cols === 3 ? tNow('右栏三栏') : cols === 4 ? tNow('右栏四栏') : tNow('右栏{n}栏', { n: cols }),
-        vis('web') ? tNow('网页在前') : Dk.isOpen(dock, 'web') ? tNow('网页在后面') : tNow('网页没开'),
-        sidebarHidden ? tNow('左栏收着') : tNow('左栏开着'),
-        ...(folded ? [tNow('中间栏收着')] : []),
+        !cols ? tNow('右栏已收起') : cols === 1 ? tNow('右栏 · 1 栏') : cols === 2 ? tNow('右栏 · 2 栏') : cols === 3 ? tNow('右栏 · 3 栏') : cols === 4 ? tNow('右栏 · 4 栏') : tNow('右栏 · {n} 栏', { n: cols }),
+        vis('web') ? tNow('网页在前') : Dk.isOpen(dock, 'web') ? tNow('网页在后台') : tNow('网页未打开'),
+        sidebarHidden ? tNow('左栏已收起') : tNow('左栏已展开'),
+        ...(folded ? [tNow('中间栏已收起')] : []),
       ]),
     showDesks: () => openLeft('desks'),
     navAt: () => nav.current.i + 1,
@@ -3107,11 +3154,11 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       if (v === 'web') return webClose.current?.()
       const before = dockNow.current
       closeView(v)
-      return noticeClosed(tNow('收起了「{name}」', { name: tNow(Dk.VIEW_NAME[v]) }), () => (setDock(before), setPane(g.group.id)))
+      return noticeClosed(tNow('已收起「{name}」', { name: tNow(Dk.VIEW_NAME[v]) }), () => (setDock(before), setPane(g.group.id)))
     }
     if (settingsTab && settingsFront) {
       setSettingsPage(null)
-      return setNotice(tNow('关掉了「设置」'))
+      return setNotice(tNow('已关闭「设置」'))
     }
     if (active) closeByUser(active)
   }
@@ -3162,13 +3209,13 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     const next = Dk.resetDock(dockNow.current)
     setDock(next)
     const names = Dk.openViews(next).map((v) => tNow(Dk.VIEW_NAME[v]))
-    setNotice(names.length > 1 ? tNow('回到默认：右栏一栏，{names}是{n}个标签', { names: list(names), n: '零一两三四五'[names.length] ?? names.length }) : tNow('回到默认：右栏一栏')) // 不翻：中文的几个（英文那句不用 {n}）
+    setNotice(names.length > 1 ? tNow('已恢复默认：右栏 1 栏，{names} {n} 个标签页', { names: list(names), n: names.length }) : tNow('已恢复默认：右栏 1 栏')) // 不翻：中文的几个（英文那句不用 {n}）
   }
   const onDock = (next: Dk.Dock, op: 'layout' | 'view') => {
     setDock(next)
     if (op !== 'layout' || dockSaid.current) return
     dockSaid.current = true
-    const text = tNow('布局记住了：下次打开还是这样')
+    const text = tNow('布局已保存，下次打开保持不变')
     setNotice(text)
     setNoticeUndo(null)
     setNoticeAct({ text, label: tNow('恢复默认'), icon: 'discard', run: resetDock })
@@ -3205,7 +3252,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     barItem('calendar', t('日历'), 'calendar', { fold: true, onClick: () => (!sidebarHidden && shownView === 'calendar' ? setSidebarHidden(true) : (openLeft('calendar'), openCalendar())) }),
     barItem('recent', t('最近'), 'clockface', { key: keyFor('left-recent') ?? undefined }),
     // 书桌（task-kbnc0 方向 B）：存好的一整套
-    barItem('desks', t('书桌'), 'layout', { tip: t('书桌：存好的一整套（笔记、网页、读到哪）'), key: keyFor('left-desks') ?? undefined }),
+    barItem('desks', t('书桌'), 'layout', { tip: t('书桌：保存的整套笔记、网页和阅读位置'), key: keyFor('left-desks') ?? undefined }),
   ]
   const presets = presetsOn(leftCfg)
   const trashOn = !sidebarHidden && shownView === 'trash'
@@ -3219,14 +3266,14 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
         const el = e.currentTarget
         // 「换图标和颜色…」排最前（task-wniqx：放上去的几格默认都是文件夹图标，先换图标才分得清）；分类那几格最后一项去设置里关掉预设
         void menuAt(e, [
-          { label: tNow('换图标和颜色…'), run: () => setBarLook({ folder: f, el }) },
-          { label: tNow('从左边拿下'), run: () => takeOffLeft(f) },
-          { label: tNow('在「文件」里看位置'), run: () => showInFiles(f) },
+          { label: tNow('更改图标和颜色…'), run: () => setBarLook({ folder: f, el }) },
+          { label: tNow('从图标栏移除'), run: () => takeOffLeft(f) },
+          { label: tNow('在「文件」中显示'), run: () => showInFiles(f) },
           '-',
           // 只在这一段里挪（moveLeft）：段里第一个没有上移、最后一个没有下移
           { label: tNow('上移'), enabled: moveLeft(leftCfg, f, -1) !== leftCfg, run: () => updateLeft((c) => moveLeft(c, f, -1)) },
           { label: tNow('下移'), enabled: moveLeft(leftCfg, f, 1) !== leftCfg, run: () => updateLeft((c) => moveLeft(c, f, 1)) },
-          ...(presets && CATEGORY_NAMES.includes(f) ? (['-', { label: tNow('不想要预设分类？去设置里关掉…'), run: () => openSettingsAt('leftPresets') }] as const) : []),
+          ...(presets && CATEGORY_NAMES.includes(f) ? (['-', { label: tNow('关闭预设分类…'), run: () => openSettingsAt('leftPresets') }] as const) : []),
         ])
       },
       drag: {
@@ -3236,7 +3283,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
           if (next === leftCfg || next.left.join('\n') === leftCfg.left.join('\n')) return
           void updateLeft((c) => dropLeft(c, from, before))
           const seg = groupLeft(next.left, presets).find((g) => g.includes(from))!
-          setNotice(tNow('「{name}」挪到了第{n}格', { name: from.split('/').pop(), n: seg.indexOf(from) + 1 }))
+          setNotice(tNow('「{name}」已移到第 {n} 格', { name: from.split('/').pop(), n: seg.indexOf(from) + 1 }))
           setNoticeUndo(null)
         },
       },
@@ -3267,36 +3314,40 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   const readingItems: BarItem[] = [
     {
       id: 'notes',
-      label: notesOk ? '笔记' : '笔记（打开 PDF、或右栏开着配好对的网站时才有笔记）',
+      // 读屏名字只写「笔记」；灰着的原因放悬停提示（名字里带「网页」会和右栏「网页」那颗撞名）
+      label: '笔记',
+      tip: notesOk ? undefined : '笔记 · 打开 PDF 或配对网页时可用',
       icon: 'note' as const,
       dim: !notesOk,
-      why: '打开 PDF、或右栏开着配好对的网站时才有笔记',
+      why: '打开 PDF 或配对网页时可用',
       on: notesOn,
       dot: notesOk && !!reading?.fresh && !notesOn,
       onClick: () => toggleView('note'),
     },
   ]
   const rightItems: BarItem[] = [
-    { id: 'outline', label: noOutline ? t('大纲（这一页没有标题，没有大纲）') : t('大纲'), icon: 'list-tree' as const, dim: noOutline, why: t('这一页没有标题，没有大纲'), on: vis('outline'), onClick: () => toggleView('outline'), key: keyFor('outline') ?? undefined },
+    { id: 'outline', label: t('大纲'), tip: noOutline ? t('大纲 · 无标题') : undefined, icon: 'list-tree' as const, dim: noOutline, why: t('此页没有标题'), on: vis('outline'), onClick: () => toggleView('outline'), key: keyFor('outline') ?? undefined },
     // 「相关」在大纲下面一格（task-h7oy8，设计页 44 定 2）：默认不开；梦游给这篇连了新的、还没在相关栏里看过时右上一个小点
-    { id: 'related', label: noRelated ? t('相关（这一页不是笔记）') : t('相关'), icon: 'references' as const, dim: noRelated, why: t('这一页不是笔记'), on: vis('related'), dot: relatedDot && !vis('related'), onClick: () => toggleView('related'), key: keyFor('related') ?? undefined },
+    { id: 'related', label: t('相关'), tip: noRelated ? t('相关 · 仅限笔记') : undefined, icon: 'references' as const, dim: noRelated, why: t('此页不是笔记'), on: vis('related'), dot: relatedDot && !vis('related'), onClick: () => toggleView('related'), key: keyFor('related') ?? undefined },
     { id: 'web', label: t('网页'), icon: 'globe' as const, on: vis('web') && !pluginEntries.some((e) => e.on), onClick: () => toggleView('web'), key: keyFor('open-web') ?? undefined },
     ...pluginEntries,
     {
       id: 'record',
-      label: record ? t('记录：{name}', { name: titleOf(record.path) }) : t('记录（在数据库里点一条，在这里打开）'),
+      label: record ? t('记录：{name}', { name: titleOf(record.path) }) : t('记录'),
+      tip: record ? undefined : t('记录 · 在数据库中选择一条'),
       icon: 'database' as const,
       dim: !record,
-      why: t('在数据库里点一条，在这里打开'),
+      why: t('在数据库中点击一条，在此打开'),
       on: vis('record'),
       onClick: () => toggleView('record'),
     },
     {
       id: 'auto',
-      label: autoTitle ? t('自动化') : t('自动化（在数据库块头点「自动化」，在这里打开）'),
+      label: t('自动化'),
+      tip: autoTitle ? undefined : t('自动化 · 在数据库块头打开'),
       icon: 'symbol-event' as const,
       dim: !autoTitle,
-      why: t('在数据库块头点「自动化」，在这里打开'),
+      why: t('在数据库块头点击「自动化」，在此打开'),
       on: vis('auto'),
       onClick: () => toggleView('auto'),
     },
@@ -3402,7 +3453,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       <TodoPop owner={DOC_OWNER} />
       <CardsHost onToast={cardsToast} onNotice={setNotice} onOpenPdfAt={(pdf, page) => openPdfAt(pdf, page)} />
       <MergeHost />
-      {quickOpen && <QuickOpen onOpen={openFile} onOpenFolder={openFolderHome} onClose={() => setQuickOpen(false)} />}
+      {quickOpen && <QuickOpen onOpen={openFile} onOpenFolder={openFolderHome} onClose={closeBox(setQuickOpen)} />}
       {paletteOpen && (
         <Palette
           notes={notes}
@@ -3411,7 +3462,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
           onOpen={openFile}
           onOpenPdfAt={openPdfAt}
           onUrl={openInWeb}
-          onClose={() => setPaletteOpen(false)}
+          onClose={closeBox(setPaletteOpen)}
         />
       )}
       {/* 和网页配成一对、对着看的菜单、存成书桌（task-kbnc0） */}
@@ -3431,23 +3482,23 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
             {/* 「最近删掉的」（task-iq2ow，用户看图说「放到左栏的左下方」）：库、设置上面一格，算底部固定的，窗口矮时不收进「⋯」 */}
             <button
               className={'ab' + (trashOn ? ' on' : '')}
-              aria-label={t('最近删掉的')}
+              aria-label={t('最近删除')}
               aria-pressed={trashOn}
-              data-tip={t('最近删掉的')}
+              data-tip={t('最近删除')}
               data-key={keyFor('left-trash') ?? undefined}
               data-side="right"
               data-testid="ab-trash"
               onClick={() => toggleLeft('trash')}
             >
               <Codicon name="trash" size={0} />
-              <span className="sr">{t('最近删掉的')}</span>
+              <span className="sr">{t('最近删除')}</span>
               {!!trashCount && (
                 <span className="badge num" data-testid="trash-count">
                   {trashCount}
                 </span>
               )}
             </button>
-            <button className="ab" aria-label={t('库')} data-tip={t('库：{name}', { name: vault.name })} data-key={t('换库、在访达里显示')} data-side="right" onClick={(e) => setMenu({ kind: 'vault', el: e.currentTarget })}>
+            <button className="ab" aria-label={t('库')} data-tip={t('库：{name}', { name: vault.name })} data-key={t('切换库、在访达中显示')} data-side="right" onClick={(e) => setMenu({ kind: 'vault', el: e.currentTarget })}>
               <Codicon name="library" size={0} />
             </button>
             <button className="ab" aria-label={t('设置和外观')} data-tip={t('设置和外观')} data-key={keyFor('settings') ?? undefined} data-side="right" onClick={(e) => setMenu({ kind: 'gear', el: e.currentTarget })}>
@@ -3462,7 +3513,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
           <MenuItem icon="check" label={vault.name} right={vault.path.replace(/^\/Users\/[^/]+/, '~')} onClick={() => (setMenu(null), openSettings('vault'))} />
           <div className="ms" />
           <MenuItem icon="folder-opened" label={t('换一个库…')} onClick={() => (setMenu(null), void switchVault())} />
-          <MenuItem icon="cloud-download" label={t('导入旧笔记…')} onClick={() => (setMenu(null), openImport())} />
+          <MenuItem icon="cloud-download" label={t('导入笔记…')} onClick={() => (setMenu(null), openImport())} />
         </Popover>
       )}
       {menu?.kind === 'gear' && (
@@ -3477,6 +3528,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       )}
       {trashAsk && <TrashDialog ask={trashAsk} />}
       {cleanAsk && <CleanDialog ask={cleanAsk} />}
+      <ExtPermissionDialog />
       {barLook && <LookPicker folder={barLook.folder} anchor={barLook.el} onClose={() => setBarLook(null)} />}
       {/* 每一块各自兜底（task-pyb39）：一块渲染出错只那一块换成出错卡，别的照常 */}
       <PanelGuard area="left" label="左栏" shape="side" hidden={sidebarHidden}>
@@ -3577,14 +3629,14 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
                       />
                     </span>
                   ) : (
-                    <button className="tl" onClick={() => (setTabs((x) => x, t.id), setSettingsFront(false))} data-tip={canRenameTab(t) ? tNow('双击改名') : t.type === 'diff' && !t.pinned ? tNow('预览：再开一个对比就换掉它，双击固定') : undefined} data-side="below">
+                    <button className="tl" onClick={() => (setTabs((x) => x, t.id), setSettingsFront(false))} data-tip={canRenameTab(t) ? tNow('双击重命名') : t.type === 'diff' && !t.pinned ? tNow('预览：打开另一个对比时替换此标签页，双击固定') : undefined} data-side="below">
                       {tabIcon(t)}
                       <span className="truncate">{name}</span>
                     </button>
                   )}
                   {/* 只剩一个首页时不能关（标签关完就是首页）：不画 × */}
                   {!(tabs.length === 1 && t.type === 'home') && (
-                    <button className="x" aria-label={tNow('关闭标签')} onClick={() => closeByUser(t.id)}>
+                    <button className="x" aria-label={tNow('关闭标签页')} onClick={() => closeByUser(t.id)}>
                       <Codicon name="close" size={14} />
                     </button>
                   )}
@@ -3597,7 +3649,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
                   <Codicon name="settings-gear" size={15} />
                   <span className="truncate">{t('设置')}</span>
                 </button>
-                <button className="x" aria-label={t('关闭标签')} onClick={() => setSettingsPage(null)}>
+                <button className="x" aria-label={t('关闭标签页')} onClick={() => setSettingsPage(null)}>
                   <Codicon name="close" size={14} />
                 </button>
               </div>
@@ -3605,12 +3657,12 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
           </div>
           {/* 两端还藏着标签：淡出加一个小箭头，点一下挪一整个标签（标签多了方向 A） */}
           {p === 0 && tabFade.left && (
-            <button className="tedge l" aria-label={t('往左看标签')} data-testid="tab-edge-left" onClick={() => snapTabs(-1)}>
+            <button className="tedge l" aria-label={t('向左滚动标签页')} data-testid="tab-edge-left" onClick={() => snapTabs(-1)}>
               <Codicon name="chevron-left" size={13} />
             </button>
           )}
           {p === 0 && tabFade.right && (
-            <button className="tedge r" aria-label={t('往右看标签')} data-testid="tab-edge-right" onClick={() => snapTabs(1)}>
+            <button className="tedge r" aria-label={t('向右滚动标签页')} data-testid="tab-edge-right" onClick={() => snapTabs(1)}>
               <Codicon name="chevron-right" size={13} />
             </button>
           )}
@@ -3620,9 +3672,9 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
           {/* 「N 个标签 ⌄」一直在（2026-11-27 用户选「标签开多了」方案一）：点开能搜的列表（shell/TabsList.tsx），⇧⌘A 也开；
               中间挤到最窄（.tiny，窄于 440）时只写个数，让当前标签和那段空处都放得下 */}
           {p === 0 && (
-            <button ref={tabMoreRef} className={'tmore' + (tabsMenu ? ' open' : '')} aria-label={t('打开的标签')} aria-expanded={!!tabsMenu} data-tip={t('打开的标签')} data-key={keyFor('tab-list') ?? undefined} data-side="below" data-testid="tab-more" onClick={(e) => setTabsMenu(tabsMenu ? null : e.currentTarget)}>
+            <button ref={tabMoreRef} className={'tmore' + (tabsMenu ? ' open' : '')} aria-label={t('打开的标签页')} aria-expanded={!!tabsMenu} data-tip={t('打开的标签页')} data-key={keyFor('tab-list') ?? undefined} data-side="below" data-testid="tab-more" onClick={(e) => setTabsMenu(tabsMenu ? null : e.currentTarget)}>
               <Codicon name="list-flat" size={13} />
-              <span>{centerTiny ? tabs.length + (settingsTab ? 1 : 0) : t('{n} 个标签', { n: tabs.length + (settingsTab ? 1 : 0) })}</span>
+              <span>{centerTiny ? tabs.length + (settingsTab ? 1 : 0) : t('{n} 个标签页', { n: tabs.length + (settingsTab ? 1 : 0) })}</span>
               <Codicon name="chevron-down" size={11} />
             </button>
           )}
@@ -3760,7 +3812,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
                 />
               ) : (
                 <section key={t.id} className="pane" hidden={!seen(t.id)}>
-                  <p className="dv-empty">{tNow('这份梦游报告已经没有这一条了')}</p>
+                  <p className="dv-empty">{tNow('这份梦游报告中已无此条')}</p>
                 </section>
               )
             })()
@@ -4107,7 +4159,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
           onWebChange={() => deskChanged(pairsNow.values())}
           onClosedTab={(c) => {
             const before = c.last ? webShut.current : null
-            noticeClosed(c.last ? tNow('关掉了网页「{title}」，网页标签收起了', { title: c.title }) : tNow('关掉了网页「{title}」', { title: c.title }), () => {
+            noticeClosed(c.last ? tNow('已关闭网页「{title}」，已收起网页标签页', { title: c.title }) : tNow('已关闭网页「{title}」', { title: c.title }), () => {
               c.undo()
               if (before) setDock(before)
               else openView('web')
@@ -4146,6 +4198,10 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       )}
 
 
+      <ConflictFileDialog
+        onDone={(name) => (setNotice(tNow('已合并：{name}', { name })), refreshGit())}
+        onError={(text) => setNotice(text)}
+      />
       <StatusBar
         frame={frame}
         vaultName={vault.name}
@@ -4158,6 +4214,11 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
         onOpen={(p) => openNote(p)}
         unsaved={unsaved}
         onRevealStash={(f) => void window.cn.revealStash(f)}
+        onResolveConflict={(c) => {
+          // 笔记、笔迹：打开那一篇，它的标签认领了换成解决页；别的文件（图片、PDF）：解决页放在一个窗里
+          askResolve(c)
+          if (c.note) openNote(c.note)
+        }}
         vaultPath={vault.path}
         update={<UpdateBarItem st={update} onInstall={installUpdate} onOpenSettings={() => openSettingsAt('checkNow')} />}
         ai={frame === 'a' ? aiCorner : undefined}
@@ -4230,9 +4291,9 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
               </button>
             )}
             {undoable && (
-              <button className="btn btn-ghost btn-sm" data-tip={t('撤回')} data-key={noticeUndo!.noKey ? undefined : (keyFor('undo') ?? undefined)} onClick={runNoticeUndo}>
+              <button className="btn btn-ghost btn-sm" data-tip={t('撤销')} data-key={noticeUndo!.noKey ? undefined : (keyFor('undo') ?? undefined)} onClick={runNoticeUndo}>
                 <Codicon name="discard" size={14} />
-                {t('撤回')}
+                {t('撤销')}
               </button>
             )}
           </div>
@@ -4313,9 +4374,9 @@ function tabName(t: Tab): string {
     case 'diff':
       return t.title
     case 'oldimages':
-      return tNow('梦游预览 · 挪老图')
+      return tNow('梦游预览 · 移动旧图')
     case 'trash':
-      return tNow('最近删掉的')
+      return tNow('最近删除')
     case 'todo':
       return '待办'
     case 'calendar':
@@ -4382,9 +4443,9 @@ function locationOf(t: Tab): string[] {
       if (t.src.kind === 'proposal') return [...(getProposal(t.src.id)?.files[0]?.path.split('/').slice(0, -1) ?? []), t.title]
       return [t.src.kind === 'dream' ? tNow('梦游报告') : t.src.kind === 'pair' ? tNow('可能重复') : tNow('历史'), t.title]
     case 'oldimages':
-      return [tNow('梦游预览'), tNow('挪老图')]
+      return [tNow('梦游预览'), tNow('移动旧图')]
     case 'trash':
-      return [tNow('最近删掉的')]
+      return [tNow('最近删除')]
     case 'todo':
       return ['待办']
     case 'calendar':
@@ -4428,7 +4489,7 @@ function Crumbs(props: { className?: string; parts: string[]; parentAt?: number;
           ) : i < props.parts.length - 1 ? (
             <button onClick={() => props.onFolder(props.parts.slice(0, i + 1).join('/'))}>{p}</button>
           ) : props.onRename ? (
-            <button className="last" data-tip={t('点一下改名')} data-key={keyFor('rename') ?? undefined} data-side="below" onClick={props.onRename}>
+            <button className="last" data-tip={t('点击重命名')} data-key={keyFor('rename') ?? undefined} data-side="below" onClick={props.onRename}>
               {p}
             </button>
           ) : (
@@ -4446,8 +4507,8 @@ function Welcome({ onOpen }: { onOpen: () => void }) {
   const t = useT()
   return (
     <div className="welcome">
-      <h1>{t('打开一个文件夹当库')}</h1>
-      <p>{t('笔记就是这个文件夹里的md文件；没有Git的话会帮你建一个。')}</p>
+      <h1>{t('打开文件夹作为库')}</h1>
+      <p>{t('笔记即此文件夹中的 md 文件；若无 Git 仓库将自动创建。')}</p>
       <button className="btn btn-primary" onClick={onOpen}>
         <Codicon name="folder-opened" size={14} />
         {t('打开文件夹')}

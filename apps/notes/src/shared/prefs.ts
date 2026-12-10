@@ -228,7 +228,7 @@ export const DOC_FONTS: { id: DocFont; name: string; css: string; probe?: string
 ]
 export const LINE_HEIGHTS: Record<LineHeight, { name: string; value: number }> = { tight: { name: '紧', value: 1.55 }, normal: { name: '标准', value: 1.75 }, loose: { name: '松', value: 2 } }
 /** 版心（正文那一栏）最宽多少：窄 680（15px 一行约 45 字）、中 800、宽 1100（同「⋯ › 宽版」） */
-export const DOC_WIDTHS: Record<DocWidth, { name: string; px: number }> = { narrow: { name: '窄（一行约45字）', px: 680 }, mid: { name: '中（约55字）', px: 800 }, wide: { name: '宽（跟着中间栏）', px: 1100 } }
+export const DOC_WIDTHS: Record<DocWidth, { name: string; px: number }> = { narrow: { name: '窄（一行约 45 字）', px: 680 }, mid: { name: '中（约 55 字）', px: 800 }, wide: { name: '宽（跟着中间栏）', px: 1100 } }
 
 export const SEARCH_ENGINES: Record<SearchEngine, { name: string; url: string }> = {
   google: { name: 'Google', url: 'https://www.google.com/search?q=' },
@@ -241,6 +241,6 @@ export function autoSyncLabel(min: number): string {
   if (min === 0) return t('只在我点时')
   if (min === 1440) return t('每天一次')
   if (min === 60) return t('每小时')
-  if (min % 60 === 0) return t('每{n}小时', { n: min / 60 })
-  return t('每{n}分钟', { n: min })
+  if (min % 60 === 0) return t('每 {n} 小时', { n: min / 60 })
+  return t('每 {n} 分钟', { n: min })
 }

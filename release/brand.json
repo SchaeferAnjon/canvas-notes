@@ -18,7 +18,9 @@
     "artifact": "CanvasFeeds",
     "appId": "com.jiazonghan.canvasfeeds",
     "scheme": "canvas-feeds",
-    "userDataDir": "canvas-feeds"
+    "userDataDir": "canvas-feeds",
+    "repo": "SchaeferAnjon/canvas-feeds",
+    "site": "https://canvas-note.us-cloud.uk/#feeds"
   },
   "signing": {
     "identity": "zonghan jia (3H5S5NXPXS)",

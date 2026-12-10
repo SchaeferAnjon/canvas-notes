@@ -44,6 +44,7 @@ const allowedDefault = (p: string) => inDreamFolders(DEFAULT_DREAM, p)
 
 export type Ask = (system: string, prompt: string) => Promise<string>
 
+// ui-text-keep：写给 AI 的提示词，不在界面上
 const SYSTEM = `你是 ${BRAND.name} 笔记软件的「梦游」：夜里替一个人整理笔记。
 用中文，平实、直接。只根据给你的内容回答，不编造。`
 
@@ -240,7 +241,7 @@ export async function runDream(o: DreamOptions): Promise<DreamReport> {
         const it = await oldImagesOnBranch(wt, files, texts, check)
         if (it) add('attach', it)
       } catch (e) {
-        report.notes.push(`老图没挪：${(e as Error).message}`)
+        report.notes.push(`旧图片未移动：${(e as Error).message}`)
       }
     }
     // 补双链补在这几种角色的文件夹里的笔记末尾：角色对应的分类勾着的（默认 收件箱、阅读、剪藏）；周记角色只放小结
@@ -254,7 +255,7 @@ export async function runDream(o: DreamOptions): Promise<DreamReport> {
     // 写在周记角色的文件夹里（10-Journal/02weekly）；画布笔记自己的库没有时建「周记」，别人的库没有就不写（不另起一套文件夹）
     const weekDir = rows.find((r) => r.role === 'weekly')?.folder ?? (nativeVault(rows) ? catName('周记') : null)
     const weekPath = `${weekDir}/${week}.md`
-    if (weekOn(set) && !weekDir) report.notes.push('本周小结没写：这个库没有周记角色的文件夹（设置 › 梦游「这个库怎么分」里把一个文件夹设成周记）')
+    if (weekOn(set) && !weekDir) report.notes.push('本周小结没写：这个库没有周记角色的文件夹（设置 › 梦游「库结构」里把一个文件夹设成周记）')
     if (weekOn(set) && weekDir && !texts.has(weekPath) && !(await exists(join(wt, weekPath)))) {
       try {
         const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7))
@@ -263,7 +264,7 @@ export async function runDream(o: DreamOptions): Promise<DreamReport> {
           const changed = [...new Set(commits.flatMap((c) => c.files.map((f) => f.path)))].filter((p) => p.endsWith('.md') && !isAppFile(p))
           const list = changed
             .slice(0, 30)
-            .map((p) => `路径：${p}\n内容：${texts.has(p) ? previewOf(texts.get(p)!, 200) : '（已删除或挪走）'}`)
+            .map((p) => `路径：${p}\n内容：${texts.has(p) ? previewOf(texts.get(p)!, 200) : '（已删除或移走）'}`)
             .join('\n\n')
           const reply = (
             await ask(
@@ -354,21 +355,22 @@ export async function runDream(o: DreamOptions): Promise<DreamReport> {
     for (const d of dups.slice(0, set.dupMax)) {
       add('dup', {
         title: `${titleOf(d.a)} + ${titleOf(d.b)}`,
-        sub: `相似度${Math.round(d.score * 100)}%`,
-        why: `${d.why}。不删也不改任何一篇，你来决定留哪篇`,
+        sub: `相似度 ${Math.round(d.score * 100)}%`,
+        why: `${d.why}。不删除也不修改任何一篇，由你决定保留哪篇`,
         commit: null,
         files: [d.a, d.b],
       })
     }
     for (const { id: _i, group: _g, state: _s, ...it } of ai.slice(0, Math.max(0, set.dupMax - dups.length))) add('dup', it)
-    if (all > set.dupMax) report.notes.push(`还有 ${all - set.dupMax} 对可能重复的没列出来，${menuKey('search') ?? '搜索框'}「找重复」能看全部`)
+    // ui-text-keep：「找重复」是斜杠命令名
+    if (all > set.dupMax) report.notes.push(`还有 ${all - set.dupMax} 对可能重复的没列出来，${menuKey('search') ?? '搜索框'}「找重复」可查看全部`)
 
     // 5a. 同一个视频记散在两篇以上（CN-80）：提醒合成一篇；只是提醒，不改文件
     for (const g of set.steps.video ? sameVideoNotes(texts) : []) {
       add('dup', {
         title: g.files.map((f) => titleOf(f)).join(' + '),
         sub: `同一个视频《${g.title}》· 可以合成一篇`,
-        why: `这 ${g.files.length} 篇都记着《${g.title}》的时刻或问答。合成一篇，以后看这个视频的笔记只在一处；不删也不改任何一篇，你来合`,
+        why: `这 ${g.files.length} 篇都记着《${g.title}》的时刻或问答。合并成一篇后，这个视频的笔记只在一处；不删除也不修改任何一篇，由你合并`,
         commit: null,
         files: g.files,
       })
@@ -403,10 +405,10 @@ export async function runDream(o: DreamOptions): Promise<DreamReport> {
       const fresh = !allFiles.some((f) => f.startsWith(home + '/'))
       for (const path of entryPages) {
         try {
-          const it = await fileOne(wt, { path, folder: home, name: null, why: `词条页以后都放在「${home}/」，这篇是以前建在收件箱里的；挪过去，提到它的链接跟着改`, fresh }, texts, allowed)
-          add('file', { ...it, sub: `挪进 ${home}/` })
+          const it = await fileOne(wt, { path, folder: home, name: null, why: `词条页以后都放在「${home}/」，这篇之前建在收件箱中；移过去后，提到它的链接随之更新`, fresh }, texts, allowed)
+          add('file', { ...it, sub: `移到 ${home}/` })
         } catch (e) {
-          report.notes.push(`词条页「${titleOf(path)}」没挪：${(e as Error).message}`)
+          report.notes.push(`词条页「${titleOf(path)}」未移动：${(e as Error).message}`)
         }
       }
     }
@@ -509,7 +511,7 @@ async function keepTimes(root: string, moves: { from: string; to: string }[]): P
 /**
  * cherry-pick 一个提交。git 合不上的文件再用 merge3Fine 合一次：同一行两边改的不是同一处、两边都只往末尾加了几行（用户末尾打了一句、
  * 梦游补「相关：[[…]]」）都合得上，合上了照常提交（说明、作者用原来那次的）。这次的改动 main 上已经有了也算收下（不多一次空提交）。
- * 合不上就退回到 pick 之前，返回为什么（「你后来删了这篇」）；title 是这一条的标题，原因里的文件就是它时不重复写名字
+ * 合不上就退回到 pick 之前，返回为什么（「此笔记已删除」）；title 是这一条的标题，原因里的文件就是它时不重复写名字
  */
 async function pickOne(root: string, commit: string, title: string): Promise<string | null> {
   try {
@@ -528,18 +530,18 @@ async function pickOne(root: string, commit: string, title: string): Promise<str
       await git.git(root, ['cherry-pick', '--abort'], { timeoutMs: 0 })
       throw e
     }
-    const name = (f: string) => (titleOf(f) === title ? '这篇' : `「${titleOf(f)}」`)
+    const name = (f: string) => (titleOf(f) === title ? '此笔记' : `「${titleOf(f)}」`)
     const merged: [string, string][] = []
     let why: string | null = null
     for (const f of files) {
       const stage = (n: number) => git.git(root, ['show', `:${n}:${f}`]).catch(() => null)
       const [base, ours, theirs] = await Promise.all([stage(1), stage(2), stage(3)])
-      if (ours === null) why = `你后来删了${name(f)}`
-      else if (base === null) why = `你后来也建了一篇${name(f)}`
-      else if (theirs === null) why = `${name(f)}后来又改过，合不上`
+      if (ours === null) why = `${name(f)}已删除`
+      else if (base === null) why = `已有同名笔记${name(f) === '此笔记' ? '' : name(f)}`
+      else if (theirs === null) why = `${name(f)}之后已修改，无法合并`
       else {
         const m = merge3Fine(base, ours, theirs)
-        if (m.conflict) why = `你后来在${name(f)}里改的和它要改的是同一处`
+        if (m.conflict) why = `${name(f)}中同一处之后已修改`
         else merged.push([f, m.text])
       }
       if (why) break
@@ -588,6 +590,22 @@ export function movesOf(before: Map<string, DreamItem['state']>, items: DreamIte
     else if (was === 'taken' && it.state === 'pending') out.push({ from: it.move.to, to: it.move.from })
   }
   return out
+}
+
+/**
+ * 这一次收下、撤回原地改了字的几篇（补双链、挪老图改链接……，没挪走的）：开着的那篇马上拿新字重载，
+ * 不等文件监听报（机器忙时监听晚到，这期间存一下会把旧链接写回去，梦游改的那行进了冲突副本）。挪了的几篇 movesOf 管
+ */
+export function editsOf(before: Map<string, DreamItem['state']>, items: DreamItem[]): string[] {
+  const moved = new Set(movesOf(before, items).flatMap((m) => [m.from, m.to]))
+  const out = new Set<string>()
+  for (const it of items) {
+    if (!it.commit) continue
+    const was = before.get(it.id)
+    if (!((was === 'pending' && it.state === 'taken') || (was === 'taken' && it.state === 'pending'))) continue
+    for (const p of [...it.files, ...(it.oldImages?.moves.map((m) => m.note) ?? [])]) if (p.toLowerCase().endsWith('.md') && !moved.has(p)) out.add(p)
+  }
+  return [...out]
 }
 
 /**
@@ -658,7 +676,7 @@ export async function takeMany(root: string, r: DreamReport, ids: string[]): Pro
         if ((await head(root)) !== start) {
           if (taken.length > 1 || taken.some((i) => i.redoCommits?.length)) {
             const files = taken.filter((i) => i.group === 'file').length
-            const message = files === taken.length ? `收下梦游的归类和改名：${files} 处` : `收下梦游的整理：${taken.length} 处`
+            const message = files === taken.length ? `收下梦游的归类和重命名：${files} 处` : `收下梦游的整理：${taken.length} 处`
             await git.git(root, ['reset', '-q', '--soft', start])
             // 导入几百条后一次收下几百个提交，机器忙时 30 秒不够
             await git.git(root, ['commit', '-q', '-m', message], { timeoutMs: 5 * 60_000 })
@@ -706,13 +724,13 @@ export async function undo(root: string, r: DreamReport, ids: string[], taken?: 
     const subject = (await git.git(root, ['log', '-1', '--format=%s', taken])).trim()
     hash = await git
       .revert(root, taken, {
-        message: subject.startsWith('梦游：') ? `撤回${subject}` : subject.startsWith('收下梦游的') ? `撤回${subject.slice(2)}` : `撤回梦游：${subject}`,
+        message: subject.startsWith('梦游：') ? `撤销${subject}` : subject.startsWith('收下梦游的') ? `撤销${subject.slice(2)}` : `撤销梦游：${subject}`,
         resolve: (base, ours, theirs) => {
           const m = merge3Fine(base, ours, theirs)
           return m.conflict ? null : m.text
         },
         conflict: (files) =>
-          `撤回不了：${[...new Set(files.map((f) => `「${titleOf(f)}」`))].join('、')}里这次改过的地方后来又改了，和撤回要改的是同一处。什么都没动；要改回去，在右竖条「历史」里点开这次收下，照着对比手动改。`,
+          `无法撤销：${[...new Set(files.map((f) => `「${titleOf(f)}」`))].join('、')}中此次修改过的地方之后又被修改，与撤销要改的是同一处。什么都没动；要改回去，在右竖条「历史」里点开这次收下，照着对比手动改。`,
       })
       .finally(restore)
   } else if (!items.every((i) => i.state === 'dropped')) throw new Error('这几条没丢掉')
@@ -744,10 +762,10 @@ async function goneSince(root: string, taken: string, items: DreamItem[]): Promi
     if (!now) now = await grewInto(root, taken, i.move.to)
     const was = titleOf(i.move.to)
     // 短到底栏一行放得下（960 宽）；怎么办交给提示后面的「在历史里看」
-    if (!now) return `撤回不了：「${was}」收下以后被删了，什么都没动`
+    if (!now) return `无法撤销：「${was}」收下后已被删除，未做任何更改`
     // 最外层写库名（CN-106）
-    const where = titleOf(now) === was ? `挪到了${now.includes('/') ? now.slice(0, now.lastIndexOf('/')) : basename(root)}` : `改名成了「${titleOf(now)}」`
-    return `撤回不了：「${was}」收下以后${where}，什么都没动`
+    const where = titleOf(now) === was ? `已移到${now.includes('/') ? now.slice(0, now.lastIndexOf('/')) : basename(root)}` : `已重命名为「${titleOf(now)}」`
+    return `无法撤销：「${was}」收下后${where}，未做任何更改`
   }
   return null
 }
@@ -835,7 +853,7 @@ export async function redo(root: string, r: DreamReportInternal, ids: string[], 
     if (moved.self || moved.others) it.edits = { self: moved.self, others: moved.others }
     else delete it.edits
     it.files = [it.move.from, moved.to]
-    it.changes = [{ path: moved.to, text: `按你说的挪到 ${dirname(moved.to) === '.' ? basename(root) : dirname(moved.to)}` }]
+    it.changes = [{ path: moved.to, text: `按你的要求移到 ${dirname(moved.to) === '.' ? basename(root) : dirname(moved.to)}` }]
     it.redo = text
     it.why = `你说「${text}」，${plan.why || '按你说的重做了'}`
     if (moved.to === it.move.from) {
@@ -843,7 +861,7 @@ export async function redo(root: string, r: DreamReportInternal, ids: string[], 
       it.sub = '按你说的留在收件箱'
     } else {
       it.title = titleOf(moved.to)
-      it.sub = `从收件箱挪来 · 原名「${titleOf(it.move.from)}」`
+      it.sub = `从收件箱移来 · 原名「${titleOf(it.move.from)}」`
     }
     changed++
   }
@@ -859,8 +877,8 @@ export async function redo(root: string, r: DreamReportInternal, ids: string[], 
  */
 export async function retarget(root: string, r: DreamReportInternal, id: string, want: { folder?: string; name?: string }, scratch: string): Promise<{ to: string; clash: boolean }> {
   const it = find(r, id)
-  if (it.group !== 'file' || !it.move || !it.commit) throw new Error('这一条不是挪动和改名')
-  if (it.state !== 'pending') throw new Error('收下或丢掉的不能改去处；先撤回')
+  if (it.group !== 'file' || !it.move || !it.commit) throw new Error('此条不是移动或重命名')
+  if (it.state !== 'pending') throw new Error('已收下或丢掉的不能更改去处；请先撤销')
   const cur = it.move.to
   const ext = extname(cur)
   const curDir = dirname(cur) === '.' ? '' : dirname(cur)
@@ -868,10 +886,10 @@ export async function retarget(root: string, r: DreamReportInternal, id: string,
   const name = (want.name ?? titleOf(cur)).trim().replace(/\.md$/i, '').trim()
   if (!name) throw new Error('名字不能是空的')
   if (/[/\\:]/.test(name) || name.startsWith('.')) throw new Error('名字里不能有 / \\ : ，也不能用 . 开头')
-  if (folder.split('/').some((p) => p === '..' || p.startsWith('.'))) throw new Error('不能放进这个文件夹')
+  if (folder.split('/').some((p) => p === '..' || p.startsWith('.'))) throw new Error('不能保存到此文件夹')
   const target = (folder ? `${folder}/` : '') + name + ext
   if (target === cur) return { to: cur, clash: false }
-  if (target === it.move.from) throw new Error('这就是它现在在的地方；不想挪就点「不要」')
+  if (target === it.move.from) throw new Error('这就是它当前的位置；不想移动就点「不要」')
   const wt = await ensureOpen(root, r, scratch)
   const moved = await moveOnBranch(wt, cur, target)
   const was = titleOf(it.move.from)
@@ -890,10 +908,10 @@ export async function retarget(root: string, r: DreamReportInternal, id: string,
   if (self || others) it.edits = { self, others }
   it.files = [it.move.from, moved.to]
   const renamed = now !== was
-  it.changes = [{ path: moved.to, text: stays ? `改名「${now}」` : `从 ${fromDir || basename(root)} 挪到 ${where}${renamed ? `，改名「${now}」` : ''}` }]
+  it.changes = [{ path: moved.to, text: stays ? `重命名为「${now}」` : `从 ${fromDir || basename(root)} 移到 ${where}${renamed ? `，重命名为「${now}」` : ''}` }]
   it.title = now
-  it.sub = it.sub.startsWith('挪进 ') ? `挪进 ${where}/` : stays ? `改名 · 原名「${was}」` : `从收件箱挪来 · 原名「${was}」`
-  it.why = `${it.picked.why}${/[。；]$/.test(it.picked.why) ? '' : '。'}你改成${stays ? `叫「${now}」` : `放进「${where}」${renamed ? `、叫「${now}」` : ''}`}，收下按这个挪。`
+  it.sub = it.sub.startsWith('移到 ') ? `移到 ${where}/` : stays ? `重命名 · 原名「${was}」` : `从收件箱移来 · 原名「${was}」`
+  it.why = `${it.picked.why}${/[。；]$/.test(it.picked.why) ? '' : '。'}你改成${stays ? `叫「${now}」` : `移到「${where}」${renamed ? `、叫「${now}」` : ''}`}，收下后按此移动。`
   r.tip = await head(wt)
   return { to: moved.to, clash: moved.to !== target }
 }
@@ -950,18 +968,18 @@ async function fileOne(wt: string, plan: FilePlan, texts: Map<string, string>, a
   const stays = dirname(moved.to) === dirname(plan.path)
   const was = titleOf(plan.path)
   const now = titleOf(moved.to)
-  const c = await commitChecked(wt, stays ? `梦游：「${was}」改名「${now}」` : `梦游：「${was}」挪到 ${plan.folder}${renamed ? `，改名「${now}」` : ''}`, moved.ok, allowed)
+  const c = await commitChecked(wt, stays ? `梦游：「${was}」重命名为「${now}」` : `梦游：「${was}」移到 ${plan.folder}${renamed ? `，重命名为「${now}」` : ''}`, moved.ok, allowed)
   const t = texts.get(plan.path)
   return {
     title: now,
     // 新建的那一层标出来（课程、项目下面新开一门课、一个项目）
-    sub: stays ? `改名 · 原名「${was}」` : `从收件箱挪来 · 原名「${was}」${plan.fresh ? ' · 新建文件夹' : ''}`,
-    why: (plan.why || (stays ? 'AI 读了内容，起了个一看就懂的名字' : t ? `AI 读了内容，放进「${plan.folder}」` : `按文件名放进「${plan.folder}」`)),
+    sub: stays ? `重命名 · 原名「${was}」` : `从收件箱移来 · 原名「${was}」${plan.fresh ? ' · 新建文件夹' : ''}`,
+    why: (plan.why || (stays ? 'AI 读了内容，起了个一看就懂的名字' : t ? `AI 读了内容，移到「${plan.folder}」` : `按文件名移到「${plan.folder}」`)),
     commit: c,
     files: [plan.path, moved.to],
     move: { from: plan.path, to: moved.to },
     ...(moved.self || moved.others ? { edits: { self: moved.self, others: moved.others } } : {}),
-    changes: [{ path: moved.to, text: stays ? `改名「${now}」` : `从 收件箱 挪到 ${plan.folder}${renamed ? `，改名「${now}」` : ''}` }],
+    changes: [{ path: moved.to, text: stays ? `重命名为「${now}」` : `从 收件箱 移到 ${plan.folder}${renamed ? `，重命名为「${now}」` : ''}` }],
   }
 }
 

@@ -140,7 +140,7 @@ async function working(root: string): Promise<DiffResult> {
     const added = [...parseHunks(await diffNoIndex(root, '/dev/null', path)).values()][0] ?? []
     files.push(await entry(root, { status: 'new', path }, null, await readFile(join(root, path)), added))
   }
-  return { note: files.length ? `还没提交的改动 · ${files.length}处` : '都提交了', left: head ? `上次提交 · ${short(head)}` : '上次提交 · 没有', right: '现在 · 还没提交', files }
+  return { note: files.length ? `未提交的改动 · ${files.length} 处` : '已全部提交', left: head ? `上次提交 · ${short(head)}` : '上次提交 · 没有', right: '当前 · 未提交', files }
 }
 
 /** 对比标签要的东西；report 是梦游报告（kind 是 dream 时要） */
@@ -219,5 +219,5 @@ export async function diffOf(root: string, src: DiffSource, report: DreamReport 
     f.now = cur && (await exists(root, cur)) ? cur : null
     if (!f.now && f.status === 'new' && it.state === 'pending') f.branch = true
   }
-  return { note: `梦游 · ${it.state === 'pending' ? '还没收下' : it.state === 'taken' ? '已收下' : '已丢掉'}`, left: `现在的 · ${report.base}`, right: `收下后 · ${report.branch}`, files, rev: tip }
+  return { note: `梦游 · ${it.state === 'pending' ? '未收下' : it.state === 'taken' ? '已收下' : '已丢掉'}`, left: `现在的 · ${report.base}`, right: `收下后 · ${report.branch}`, files, rev: tip }
 }

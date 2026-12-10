@@ -32,6 +32,7 @@ import { titleOf } from '../../shared/layout'
 import { SelBar } from '../multi-select/SelBar'
 import { anchorOf, FloatPop, type PopAnchor } from '../pop-place'
 import { distTo, geomOf, type InkGeom, paintInk, roughBox, shownColor, touchesBox } from './ink-draw'
+import { topRowBoxes } from './top-hint'
 
 type Pt = { x: number; y: number }
 
@@ -428,7 +429,7 @@ export function useInkLayer(p: InkLayerProps): InkLayer {
   const move = (ids: string[], dx: number, dy: number) => {
     const n = ids.length
     // 拖着挪笔迹是小操作：不出提示（2026-11-25 偏好「小操作不弹成功提示」），⌘Z 照样撤回
-    save(moveInk(docRef.current, ids, dx, dy, { now: now() }), '', `笔迹：挪了 ${n} 笔`) // 不翻：提交说明
+    save(moveInk(docRef.current, ids, dx, dy, { now: now() }), '', `笔迹：移动 ${n} 笔`) // 不翻：提交说明
   }
   const recolor = (c: string) => {
     const ids = [...sel].filter((id) => {
@@ -439,13 +440,13 @@ export function useInkLayer(p: InkLayerProps): InkLayer {
     })
     const n = ids.length
     if (!n) return
-    save(recolorInk(docRef.current, ids, c, { now: now() }), tNow('{n}笔改了颜色', { n }), `笔迹：${n} 笔改了颜色`) // 不翻：提交说明
+    save(recolorInk(docRef.current, ids, c, { now: now() }), tNow('已更改 {n} 笔的颜色', { n }), `笔迹：${n} 笔改了颜色`) // 不翻：提交说明
   }
   const remove = (ids: Iterable<string>) => {
     const list = [...ids]
     const n = list.length
     if (!n) return
-    save(deleteInk(docRef.current, list), tNow('删了{n}笔', { n }), `笔迹：删了 ${n} 笔`) // 不翻：提交说明
+    save(deleteInk(docRef.current, list), tNow('已删除 {n} 笔', { n }), `笔迹：删了 ${n} 笔`) // 不翻：提交说明
     setSel(new Set())
   }
 
@@ -566,13 +567,13 @@ export function useInkLayer(p: InkLayerProps): InkLayer {
       <canvas ref={canvas} className="db-ink" aria-hidden data-testid="db-ink" data-strokes={strokes.length} />
       {sel.size > 0 && p.active && (
         <SelBar
-          count={p.cards ? t('已选{n}笔 · {m}张卡', { n: sel.size, m: p.cards }) : t('已选{n}笔', { n: sel.size })}
+          count={p.cards ? t('已选 {n} 笔 · {m} 张卡', { n: sel.size, m: p.cards }) : t('已选 {n} 笔', { n: sel.size })}
           items={
             p.readOnly
               ? []
               : [
                   { k: 'color', label: t('颜色'), ...(same ? { dot: shownColor(same, dark) } : { icon: 'symbol-color' as const }), menu: true, tip: t('改这几笔的颜色') },
-                  { k: 'delete', label: t('删除'), icon: 'trash', red: true, sep: true, tip: p.cards ? t('删掉这几笔和这几张卡') : t('删掉这几笔'), keys: '⌫' },
+                  { k: 'delete', label: t('删除'), icon: 'trash', red: true, sep: true, tip: p.cards ? t('删除所选笔迹和卡片') : t('删除所选笔迹'), keys: '⌫' },
                 ]
           }
           foldOrder={[]}
@@ -585,7 +586,7 @@ export function useInkLayer(p: InkLayerProps): InkLayer {
             const area = p.wrap.current?.parentElement
             if (!area || !p.wrap.current?.checkVisibility()) return null
             const a = area.getBoundingClientRect()
-            return { sel: selBox.current, area: { left: a.left, top: a.top, right: a.right, bottom: a.bottom } }
+            return { sel: selBox.current, area: { left: a.left, top: a.top, right: a.right, bottom: a.bottom }, avoid: topRowBoxes(area) }
           }}
           onAct={(k, el) => {
             if (k === 'delete') {

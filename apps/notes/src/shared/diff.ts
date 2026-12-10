@@ -80,7 +80,7 @@ export function sizeText(bytes: number): string {
 
 export const baseName = (p: string) => p.split('/').pop() ?? p
 /** 文件在哪个文件夹；最外层写库名（CN-106，库名由调的人给，没给时写「最外层」） */
-const dirName = (p: string, vault = '最外层') => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : vault)
+const dirName = (p: string, vault = '根目录') => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : vault)
 const clip = (s: string, n = 24) => {
   const t = s.trim().replace(/\s+/g, ' ')
   return Array.from(t).length > n ? Array.from(t).slice(0, n).join('') + '…' : t
@@ -149,12 +149,12 @@ const LINK = /\[\[([^\]|#\n]+)[^\]]*\]\]|\[([^\]\n]+)\]\([^)\s]+\)/
 /** vault：库名（挪到最外层时写它，CN-106） */
 export function summarize(e: Pick<DiffEntry, 'path' | 'from' | 'status' | 'kind' | 'size'>, hunks: Hunk[], after: string | null, vault?: string): string {
   const name = baseName(e.path)
-  if (e.status === 'new') return e.kind === 'md' ? `新建「${name.replace(/\.md$/i, '')}」` : e.kind === 'image' ? `新图片「${name}」` : `新建「${name}」· ${sizeText(e.size)}`
-  if (e.status === 'deleted') return `删了「${name.replace(/\.md$/i, '')}」`
-  const moved = e.status === 'moved' && e.from ? (dirName(e.from) === dirName(e.path) ? `改名「${baseName(e.from).replace(/\.md$/i, '')}」→「${name.replace(/\.md$/i, '')}」` : `从 ${dirName(e.from, vault)} 挪到 ${dirName(e.path, vault)}`) : ''
-  if (e.kind !== 'md' && e.kind !== 'text') return moved || (e.kind === 'image' ? '换了一张图' : `改了 · ${sizeText(e.size)}`)
+  if (e.status === 'new') return e.kind === 'md' ? `新建「${name.replace(/\.md$/i, '')}」` : e.kind === 'image' ? `新建图片「${name}」` : `新建「${name}」· ${sizeText(e.size)}`
+  if (e.status === 'deleted') return `删除「${name.replace(/\.md$/i, '')}」`
+  const moved = e.status === 'moved' && e.from ? (dirName(e.from) === dirName(e.path) ? `重命名「${baseName(e.from).replace(/\.md$/i, '')}」→「${name.replace(/\.md$/i, '')}」` : `从 ${dirName(e.from, vault)} 移到 ${dirName(e.path, vault)}`) : ''
+  if (e.kind !== 'md' && e.kind !== 'text') return moved || (e.kind === 'image' ? '更换图片' : `修改 · ${sizeText(e.size)}`)
   const change = mdChange(hunks, after ?? '')
-  return [moved, change].filter(Boolean).join('，') || '内容没变'
+  return [moved, change].filter(Boolean).join('，') || '内容未变'
 }
 
 /** AI 块的头一行（`> [!ai] AI 写的 · Claude Code · … · [回到 AI 对话](…)`）是标记不是内容 */
@@ -186,19 +186,19 @@ function mdChange(hunks: Hunk[], after: string): string {
     // 文末那一行（最后的空行不算）
     const lastLine = lines.length - (lines[lines.length - 1] === '' ? 1 : 0)
     const atEnd = last.newStart + last.add.length - 1 >= lastLine
-    const where = atEnd ? '末尾' : one ? `「${clip(one)}」那段` : ''
+    const where = atEnd ? '末尾' : one ? `「${clip(one)}」一节` : ''
     const link = added.map((l) => LINK.exec(l)).find(Boolean)
-    if (link) return `${where}加了链接「${clip(link[1] ?? link[2] ?? '')}」`
-    if (added.length === 1) return `${where}加了一行「${clip(added[0]!)}」`
-    return `${where}加了 ${added.length} 行`
+    if (link) return `${where}添加链接「${clip(link[1] ?? link[2] ?? '')}」`
+    if (added.length === 1) return `${where}添加一行「${clip(added[0]!)}」`
+    return `${where}添加 ${added.length} 行`
   }
   if (delOnly) {
     const head = removed.map((l) => HEADING.exec(l)).find(Boolean)
-    if (head) return `删了「${clip(head[1]!)}」那段`
-    return `${one ? `「${clip(one)}」那段` : ''}删了 ${removed.length} 行`
+    if (head) return `删除「${clip(head[1]!)}」一节`
+    return `${one ? `「${clip(one)}」一节` : ''}删除 ${removed.length} 行`
   }
-  if (one) return `改了「${clip(one)}」那段`
-  return `改了 ${hunks.length} 处`
+  if (one) return `修改「${clip(one)}」一节`
+  return `修改 ${hunks.length} 处`
 }
 
 const titleOfPath = (p: string) => baseName(p).replace(/\.md$/i, '')
@@ -220,9 +220,9 @@ export function moveSay(from: string, to: string, before: string | null, after: 
   const moved = dirName(from, vault) !== dirName(to, vault)
   const renamed = was !== now
   const suffix = renamed && now.startsWith(was) ? now.slice(was.length).trim() : ''
-  const head = moved ? `挪到${dirName(to, vault)}${renamed && !suffix ? '并改名' : ''}` : renamed && !suffix ? `改名「${now}」` : ''
+  const head = moved ? `移到 ${dirName(to, vault)}${renamed && !suffix ? ' 并重命名' : ''}` : renamed && !suffix ? `重命名为「${now}」` : ''
   const parts = [head]
-  if (suffix) parts.push(`标题加「${suffix}」`)
+  if (suffix) parts.push(`标题添加「${suffix}」`)
   if (before !== null && after !== null) {
     const title = !suffix && H1.exec(before)?.[1] !== H1.exec(after)?.[1]
     const imgs = changed(links(before, IMG_LINK), links(after, IMG_LINK))
@@ -230,9 +230,9 @@ export function moveSay(from: string, to: string, before: string | null, after: 
     const what = [title ? '标题' : '', imgs ? `${imgs} 张图的地址` : '', other ? `${other} 处链接` : ''].filter(Boolean)
     // 「标题和 1 处链接」：「和」挨着数字时空一格（中文和数字之间空格）
     const last = what[what.length - 1]!
-    if (what.length) parts.push(`${what.length > 1 ? what.slice(0, -1).join('、') + (/^\d/.test(last) ? '和 ' : '和') + last : what[0]}跟着改`)
+    if (what.length) parts.push(`${what.length > 1 ? what.slice(0, -1).join('、') + (/^\d/.test(last) ? '和 ' : '和') + last : what[0]}已同步更新`)
   }
-  return parts.filter(Boolean).join('，') || '内容没变'
+  return parts.filter(Boolean).join('，') || '内容未变'
 }
 
 /** 改名时别的笔记里换了双链的那一篇：「「记下的时刻」那段的 [[极光]] 换成 [[极光 2]]」（第一处改的那一行往上最近的标题） */
@@ -242,5 +242,5 @@ export function relinkSay(oldName: string, newName: string, before: string, afte
   let n = 0
   while (n < lines.length && lines[n] === a[n]) n++
   const where = n < lines.length ? headingAt(lines, n + 1) : null
-  return `${where ? `「${clip(where)}」那段的 ` : ''}[[${oldName}]] 换成 [[${newName}]]`
+  return `${where ? `「${clip(where)}」一节的 ` : ''}[[${oldName}]] 改为 [[${newName}]]`
 }

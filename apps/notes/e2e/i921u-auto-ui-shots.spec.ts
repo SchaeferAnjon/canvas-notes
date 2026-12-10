@@ -125,9 +125,9 @@ test(`对照图（${TONE}）：原型方向 B 和软件同一遍`, async () => {
     await act('[data-act="yaml"]')
     await side.getByRole('button', { name: '回到规则' }).click()
     await side.locator('[data-part="一条自动化"][data-name="交报销单"] .sum').click()
-    await side.getByRole('button', { name: '试跑' }).click()
+    await side.getByRole('button', { name: '试运行' }).click()
     await expect(side.locator('[data-part="试跑"]')).toBeVisible()
-    await side.getByRole('button', { name: '看写法' }).click()
+    await side.getByRole('button', { name: '查看写法' }).click()
     await both('f7-试跑和写法')
 
     // 4 当什么时候、加一步（新的一条）
@@ -180,7 +180,7 @@ test(`对照图（${TONE}）：原型方向 B 和软件同一遍`, async () => {
     await expect(page.getByTestId('dview-record')).toBeVisible({ timeout: 20_000 })
     // 右栏第一次有两个标签时的「想两样一起看？」提示：关掉（原型没有）
     const hint = page.getByTestId('dock-hint')
-    if (await hint.isVisible()) await hint.getByRole('button', { name: '关掉' }).click()
+    if (await hint.isVisible()) await hint.getByRole('button', { name: '关闭' }).click()
     await both('f15-按钮')
 
     // 8 设置 › 自动化
@@ -188,7 +188,7 @@ test(`对照图（${TONE}）：原型方向 B 和软件同一遍`, async () => {
     await side.isVisible()
     await page.keyboard.press('Meta+,')
     await page.getByRole('dialog', { name: '设置' }).getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '自动化', exact: true }).click()
-    await expect(page.getByRole('dialog', { name: '设置' }).getByRole('group', { name: '软件自带的' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: '设置' }).getByRole('group', { name: '内置' })).toBeVisible()
     await both('w1-设置自动化')
 
     // 9 周记设置

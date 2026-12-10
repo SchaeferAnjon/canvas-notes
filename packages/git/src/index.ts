@@ -5,12 +5,15 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { execFile, execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
-import { copyFile, mkdir, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
-import { dirname, isAbsolute, join, relative } from 'node:path'
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { copyFile, lstat, mkdir, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
+import { basename, dirname, isAbsolute, join, relative } from 'node:path'
 import { atomicWrite, atomicWriteSync, finishTemp, RECYCLE_DIR, TEMP_GLOB, tempPathFor, unlinkTemp } from '@cn/atomic'
-import { conflictCopyName, mergeVaultText } from '@cn/format'
+import { conflictCopyName, conflictInkPath, type ConflictKind, type ConflictRecord, conflictRecordPath, deviceOfAuthor, inkId, isoLocal, isStateFile, mergeForSync, noteOfInk, mergeStateFile, mergeVaultText, printConflict, READ_AT_FILE, syncCopyName } from '@cn/format'
 import { APP_DIRS, APP_FILE_NAMES, isHiddenPath } from '@cn/format/app-files'
+import { descendants, NET_IDLE_MS, type NetCounters, type NetStall, NetWatch, parseNettop, REMOTE_WAIT_MS } from './net-watch'
+
+export { NET_IDLE_MS, NetWatch, REMOTE_WAIT_MS, writtenBytes } from './net-watch'
 
 export class GitError extends Error {
   constructor(
@@ -29,15 +32,22 @@ export interface GitOptions {
    */
   timeoutMs?: number
   /**
-   * 联网那几步（fetch、push，带 --progress）：这么久一点输出都没有才算卡住、杀掉。传着几百 MB 时进度一直在动，总时长不设上限
+   * 联网那几步（fetch、push，带 --progress）：正在传的时候这么久 stderr 没字、网上一个字节都没收发，才算卡住、杀掉（net-watch.ts）。
+   * 传着几百 MB 时字节数一直在涨，总时长不设上限
    */
   idleMs?: number
+  /** 推送的包传完了、等远程收下：这么久一点动静都没有算远程不回（默认 10 分钟，net-watch.ts 的 REMOTE_WAIT_MS） */
+  waitMs?: number
+  /** 推送传了多少（量到字节数、知道包多大时，每量一次说一次） */
+  onProgress?(p: { sent: number; total: number }): void
   /** 再加的环境变量（同步途中 rebase --continue 不开编辑器：GIT_EDITOR=true） */
   env?: Record<string, string>
   /** 停下时杀掉这个 git（导入「停下」时正在记进历史的那一批），拒绝的理由是 signal.reason */
   signal?: AbortSignal
-  /** 喂给 git 的标准输入（update-index --index-info、cat-file --batch-check） */
-  input?: string
+  /** 喂给 git 的标准输入（update-index --index-info、cat-file --batch-check、hash-object --stdin 的字节） */
+  input?: string | Uint8Array
+  /** 这些退出码也算成功、照常给输出（merge-tree 有冲突时退出 1） */
+  exitOk?: number[]
   /** git 进程起来了：它的 pid（同步把正在 rebase 的那个 git 记下来，别的进程、下次打开时认得出它还在不在跑） */
   onSpawn?(pid: number): void
 }
@@ -107,8 +117,10 @@ export function git(cwd: string, args: string[], opts: GitOptions = {}, tries = 
     }
     const ms = opts.timeoutMs ?? 30_000
     const timers: NodeJS.Timeout[] = []
-    const stop = () => timers.forEach((t) => (clearTimeout(t), clearInterval(t)))
-    let stalled = false
+    // git 退出了：计时器都停；还在路上的那次量字节数回来也不再报进度（不然同步做完以后底栏又变回「正在推送」）
+    let finished = false
+    const stop = () => ((finished = true), timers.forEach((t) => (clearTimeout(t), clearInterval(t))))
+    let stalled: NetStall | null = null
     try {
       const child = execFile(
         prog.file,
@@ -117,8 +129,9 @@ export function git(cwd: string, args: string[], opts: GitOptions = {}, tries = 
         (err, stdout, stderr) => {
           stop()
           const said = args.includes('--progress') ? dropProgress(stderr) : stderr
-          if (err && opts.signal?.aborted) reject(opts.signal.reason)
-          else if (err && stalled) reject(new GitError(`git ${args[0]} 没有回音：${Math.round(opts.idleMs! / 1000)} 秒没有进展`, args, said))
+          if (err && typeof err.code === 'number' && opts.exitOk?.includes(err.code) && !opts.signal?.aborted) resolve(stdout)
+          else if (err && opts.signal?.aborted) reject(opts.signal.reason)
+          else if (err && stalled) reject(new GitError(stallText(args[0]!, stalled), args, said))
           else if (err) reject(new GitError(`git ${args[0]} 失败：${said.trim() || err.message}`, args, said))
           else resolve(stdout)
         },
@@ -134,15 +147,41 @@ export function git(cwd: string, args: string[], opts: GitOptions = {}, tries = 
         timers.push(setInterval(() => void psField(pid, 'stat').then((s) => s.startsWith('Z') && timers.push(setTimeout(lost, 5_000))), 30_000))
       }
       if (opts.idleMs) {
-        let idle: NodeJS.Timeout
-        const poke = () => {
-          clearTimeout(idle)
-          idle = setTimeout(() => ((stalled = true), child.kill()), opts.idleMs)
-          timers.push(idle)
+        // 卡没卡住看 stderr 和网上收发的字节数（net-watch.ts）：每隔一会儿看一次，跑了一阵还没完的量一次字节数
+        const watch = new NetWatch(opts.idleMs, opts.waitMs ?? REMOTE_WAIT_MS)
+        child.stdout?.on('data', () => watch.said(''))
+        child.stderr?.on('data', (d) => watch.said(String(d)))
+        const every = Math.min(10_000, Math.max(50, Math.round(opts.idleMs / 6)))
+        const started = Date.now()
+        let measuring = false
+        const measure = () => {
+          measuring = true
+          return netCounters(child.pid!)
+            .then((c) => {
+              if (finished) return
+              watch.sample(c)
+              const p = watch.progress()
+              if (p) opts.onProgress?.(p)
+            })
+            .finally(() => (measuring = false))
         }
-        child.stdout?.on('data', poke)
-        child.stderr?.on('data', poke)
-        poke()
+        timers.push(
+          setInterval(() => {
+            if (stalled || measuring || !child.pid) return
+            if (watch.overdue()) {
+              // 到点了先再量一次（量得慢、合盖睡了一觉回来时别冤枉它），还是没动静才杀：连同它起的子进程
+              // （git-remote-https、ssh 卡在写一个不再收的连接上，不杀它们 stderr 一直开着，这次调用就永远等着）
+              void measure().then(() => {
+                const s = watch.overdue()
+                if (!s || stalled || finished) return
+                stalled = s
+                void killTree(child.pid!)
+              })
+              return
+            }
+            if (Date.now() - started >= every) void measure()
+          }, every),
+        )
       }
     } catch (e) {
       stop()
@@ -152,6 +191,43 @@ export function git(cwd: string, args: string[], opts: GitOptions = {}, tries = 
       else reject(e)
     }
   })
+}
+
+/** 卡住时报的错：正在传时是网络断了或太慢，包传完了是远程不回（同步的报错照这两句认，见 notes 的 shared/git-errors.ts） */
+function stallText(cmd: string, s: NetStall): string {
+  const min = Math.max(1, Math.round(s.ms / 60_000))
+  return s.kind === 'stalled' ? `git ${cmd} 没有进展：${min} 分钟没有传输数据` : `git ${cmd} 没有回音：远程仓库 ${min} 分钟没有回应`
+}
+
+/** nettop 用不了（不在、不是 macOS）：以后不再试，只看 stderr */
+let nettopOff = process.platform !== 'darwin'
+/**
+ * git（pid）和它起的子进程（git-remote-https、ssh）一共在网上收发了多少字节：ps 找子孙，nettop 按进程记的数加起来。
+ * 量不到给 null（这时 NetWatch 退回只看 stderr）
+ */
+function netCounters(pid: number): Promise<NetCounters | null> {
+  if (nettopOff) return Promise.resolve(null)
+  const run = (file: string, args: string[]) =>
+    new Promise<string>((res, rej) => execFile(file, args, { timeout: 5_000, env: { ...process.env, LC_ALL: 'C' } }, (err, out) => (err ? rej(err) : res(out))))
+  return run('ps', ['-ax', '-o', 'pid=,ppid='])
+    .then((ps) => run('/usr/bin/nettop', ['-P', '-L', '1', '-x', '-J', 'bytes_in,bytes_out', ...descendants(pid, ps).flatMap((p) => ['-p', String(p)])]))
+    .then(parseNettop, (e: NodeJS.ErrnoException) => {
+      if (e.code === 'ENOENT') nettopOff = true
+      return null
+    })
+}
+
+/** 杀掉 pid 和它所有的子孙（先杀子孙）；ps 量不到时只杀它自己 */
+async function killTree(pid: number): Promise<void> {
+  const ps = await new Promise<string>((res) => execFile('ps', ['-ax', '-o', 'pid=,ppid='], { timeout: 5_000 }, (err, out) => res(err ? '' : out)))
+  for (const p of descendants(pid, ps).reverse()) {
+    try {
+      process.kill(p, 'SIGTERM')
+    } catch (e) {
+      // 已经退出了的不管
+      if ((e as NodeJS.ErrnoException).code !== 'ESRCH') throw e
+    }
+  }
 }
 
 /** --progress 的进度行（「Writing objects: 45% (40/87)」，一行里用 \r 刷新）不算 git 说的话：报错时只留真正的那几句 */
@@ -278,7 +354,17 @@ interface SyncMark {
   gitSince?: number
   branch: string
   before: string | null
+  /**
+   * 这一版的同步（integrate 一开头就记，别的进程这时不提交）：'' 是还在内存里算、一个文件没写；换工作区那一下（applySync）起是换成哪次提交。
+   * 没有这个键的是以前版本 rebase 时记的
+   */
+  after?: string
   at: number
+  /**
+   * 收拾这个记号失败过（版本 6，复查 C1）：谁试的、什么时候、为什么。进程号还是原来那个已经没了的，别的程序见到它不当成「正在同步」，
+   * 自己再试一次，失败就报真正的原因（锁文件、Git 版本不够……）
+   */
+  failed?: { by: number; at: number; why: string; markedAt: number }
 }
 /** 这个进程起来的时间（毫秒） */
 const procSince = Date.now() - process.uptime() * 1000
@@ -329,16 +415,33 @@ function stateOf(f: GitFiles): RepoState {
 }
 
 /**
- * 退出软件前那次同步的提交、推用（不靠事件循环）：库停在 rebase、merge 上，或者 HEAD 没指着分支时说是哪样，好的时候是 null
+ * 退出软件前那次同步的提交、推用（不靠事件循环）：库停在 rebase、merge 上，HEAD 没指着分支，或者 .git 里有同步的记号
+ * （这个进程或别的进程正在同步、换工作区，或者上次同步被打断还没收拾：这时提交会把换了一半的工作区当成本机改动记下来）时说是哪样，好的时候是 null
  */
-export function busyNowSync(dir: string): GitBusy | 'detached' | null {
+export function busyNowSync(dir: string): GitBusy | 'detached' | 'syncing' | null {
   let f = filesKnown.get(dir)
   if (!f) {
     const g = gitEnv()
     f = toFiles(dir, execFileSync(g.file, ['rev-parse', ...GIT_FILES.flatMap((p) => ['--git-path', p])], { cwd: dir, env: g.env, encoding: 'utf8', timeout: 10_000, stdio: 'pipe' }))
   }
   const s = stateOf(f)
-  return s.busy ?? (s.detached ? 'detached' : null)
+  return s.busy ?? (s.detached ? 'detached' : existsSync(f.mark) ? 'syncing' : null)
+}
+
+/**
+ * 要写暂存区、提交的那一步之前再看一眼（每次撞锁重来前也看）：别的进程正在同步（记号在、不是这个进程自己在同步）就不写，报「正在同步」。
+ * ensureReady 只在一开头看一次；那之后别的进程开始同步、换工作区时，add 会把换了一半的文件收进暂存区，commit 会在分支挪过去以前
+ * 把远程的改动当成本机改动记下来（审查第 5 条）
+ */
+async function guardSync(dir: string): Promise<void> {
+  const f = filesKnown.get(dir)
+  if (!f || syncing.has(dir) || !existsSync(f.mark)) return
+  // 只认这一版、还有人占着的记号（版本 6，复查 C3）：0.5.16 那版 rebase 留下的（没有 after）、记它的进程已经没了的、收拾失败过的
+  // 都不算「正在同步」，交给 ensureReady 收拾、报真正的原因。以前见记号就挡，旧版留下的记号让所有提交永远卡住
+  const raw = await readText(f.mark)
+  if (!raw) return
+  const m = JSON.parse(raw) as SyncMark
+  if (m.after !== undefined && (await markLive(dir, m))) throw busyError('syncing')
 }
 
 /** 库停在 rebase、merge 上，或者 HEAD 没指着分支：提交、同步都先不做，message 是给人看的那句 */
@@ -354,9 +457,9 @@ const busyError = (why: GitBusyError['why']) =>
   new GitBusyError(
     {
       syncing: '正在同步：同步完成后再提交',
-      rebase: '库正在变基（rebase，不是画布笔记开始的）：在终端里做完或放弃（git rebase --continue 或 --abort）再提交',
-      merge: '库正在合并（merge）：在终端里做完或放弃（git merge --continue 或 --abort）再提交',
-      detached: 'HEAD 没指向分支（检出了旧提交）：在终端里切回分支（git switch main）再提交',
+      rebase: '库正在变基（rebase，非画布笔记发起）：请在终端完成或放弃（git rebase --continue 或 --abort）后再提交',
+      merge: '库正在合并（merge）：请在终端完成或放弃（git merge --continue 或 --abort）后再提交',
+      detached: 'HEAD 未指向分支（已检出旧提交）：请在终端切回分支（git switch main）后再提交',
     }[why],
     why,
   )
@@ -413,6 +516,7 @@ async function rebaseKind(dir: string, f: GitFiles, rebaseDir: string): Promise<
 export async function ensureReady(dir: string): Promise<void> {
   const f = await gitFiles(dir)
   const s = stateOf(f)
+  if (!s.busy && existsSync(f.mark)) await settleApply(dir, f)
   if (!s.busy && !s.detached) return
   if (s.busy === 'rebase') {
     const kind = await rebaseKind(dir, f, s.rebaseDir!)
@@ -444,6 +548,8 @@ export function recover(dir: string): Promise<Recovered | { kind: 'busy'; messag
   return withCommitLock(dir, async () => {
     const f = await gitFiles(dir)
     const s = stateOf(f)
+    if (!s.busy && !s.detached) await clearRebaseLeftovers(dir, f)
+    if (!s.busy && existsSync(f.mark)) await settleApply(dir, f)
     if (s.busy !== 'rebase') return null
     const kind = await rebaseKind(dir, f, s.rebaseDir!)
     if (kind === 'stuck') return recoverNow(dir, f, s.rebaseDir!)
@@ -518,7 +624,8 @@ const NO_OBJECT = /^0+$/
  * 修回同步前：库停在被打断的 rebase 上（HEAD 分离、文件写了一半、后面的没写出来，上面可能又被自动提交了几次）。
  *
  * 1. 先把现在的样子都记下来，什么都不丢：卡住时的工作区（含没提交的）拍成一次提交，连同卡住时的 HEAD、同步前（orig-head）、
- *    远程那头（onto）记进 refs/canvas-notes/stuck-<时间>/ 下面，用 git log 这几个名字随时找得回来。
+ *    远程那头（onto）记进 refs/canvas-notes/recover-<时间>/ 下面，用 git log 这几个名字随时找得回来（同步成功后只留最近 3 次，pruneBackups；
+ *    0.5.16 及以前记的叫 stuck-<时间>，不自动清）。
  * 2. 以同步前（orig-head）为底，看卡住期间（rebase 最后做成的那一步 → 现在的工作区）每个变了的文件：
  *    - 不见了（删了、没写出来）、内容是历史里某一版或某一版的开头（rebase 写出来的、写了一半的）、还在冲突里的：用同步前那份；
  *    - 真改了的：同步前那份和卡住时看到的一样就用改了的，不一样就三方合（底是卡住时看到的那份），合不上的同步前那份留在原处、
@@ -531,7 +638,7 @@ async function recoverNow(dir: string, f: GitFiles, rebaseDir: string): Promise<
   const orig = await readText(join(rebaseDir, 'orig-head'))
   const onto = await readText(join(rebaseDir, 'onto'))
   const headName = await readText(join(rebaseDir, 'head-name'))
-  if (!orig || !headName.startsWith('refs/heads/')) throw new GitError('库正在变基，认不出同步前的分支：没有改动这个库，在终端里 git rebase --abort 后再试', [], '')
+  if (!orig || !headName.startsWith('refs/heads/')) throw new GitError('库正在变基，无法识别同步前的分支：此库未改动，请在终端运行 git rebase --abort 后重试', [], '')
   const branch = headName.slice('refs/heads/'.length)
   const stuckHead = await revParse(dir, 'HEAD')
   const markText = await readText(f.mark)
@@ -548,7 +655,7 @@ async function recoverNow(dir: string, f: GitFiles, rebaseDir: string): Promise<
     const wCommit = (await git(dir, ['commit-tree', wTree, ...(stuckHead ? ['-p', stuckHead] : []), '-m', '同步中断时的工作区（恢复到同步前之前记下的）'])).trim()
     const d = new Date()
     const p2 = (n: number) => String(n).padStart(2, '0')
-    const backup = `refs/canvas-notes/stuck-${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`
+    const backup = `refs/canvas-notes/recover-${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`
     const keep = [`update ${backup}/orig ${orig}`, `update ${backup}/worktree ${wCommit}`, ...(stuckHead ? [`update ${backup}/head ${stuckHead}`] : []), ...(onto ? [`update ${backup}/onto ${onto}`] : [])]
     await git(dir, ['update-ref', '--stdin'], { input: keep.join('\n') + '\n' })
 
@@ -657,12 +764,35 @@ async function recoverNow(dir: string, f: GitFiles, rebaseDir: string): Promise<
     await git(dir, ['update-ref', '-m', '修回同步前', `refs/heads/${branch}`, head])
     await git(dir, ['rebase', '--quit'])
     await git(dir, ['symbolic-ref', '-m', '修回同步前', 'HEAD', `refs/heads/${branch}`])
+    await clearRebaseLeftovers(dir, f)
     await rm(f.mark, { force: true })
     return { kind: 'recovered', backup, restored, kept: work.kept.filter((k) => !work.copies.includes(k.path)).map((k) => k.path), copies: work.copies, head }
   } finally {
     await rm(snap, { force: true })
     await rm(build, { force: true })
   }
+}
+
+/**
+ * rebase --quit 只收掉 rebase-merge/，停在冲突上时 git 写的 REBASE_HEAD（停在哪次提交）、AUTO_MERGE（冲突那一步合出来的树）、
+ * MERGE_MSG（那次提交的说明加「# Conflicts:」）都还在 .git 里（git 2.56 实测）。同步冲突、修回同步前之后库已经好好地在分支上，
+ * 这几个留着看上去像「还停在 rebase 中途」（2026-12-09 用户的库就是这样：REBASE_HEAD、AUTO_MERGE 在，其实没在 rebase），
+ * 在终端里 git commit 不带 -m 时还会把那句旧说明填进去。没有正在做的 rebase、merge、cherry-pick、revert 时收掉（和 rebase --abort 收的一样）
+ */
+async function clearRebaseLeftovers(dir: string, f: GitFiles): Promise<void> {
+  const gitDir = dirname(f.head)
+  if (!existsSync(join(gitDir, 'REBASE_HEAD'))) return
+  if (stateOf(f).busy || ['CHERRY_PICK_HEAD', 'REVERT_HEAD', 'MERGE_HEAD'].some((n) => existsSync(join(gitDir, n)))) return
+  // 被杀掉的 git 留下的 AUTO_MERGE.lock 这类锁还在（不是这次同步留下的，moveStaleLocks 不动）：收不掉就留着，
+  // 它们只是看着像，不挡提交、同步；不能因为这一步让修回同步前整个失败
+  try {
+    await git(dir, ['update-ref', '-d', 'REBASE_HEAD'])
+    if (existsSync(join(gitDir, 'AUTO_MERGE'))) await git(dir, ['update-ref', '-d', 'AUTO_MERGE'])
+  } catch (e) {
+    if (isLocked(e)) return
+    throw e
+  }
+  await rm(join(gitDir, 'MERGE_MSG'), { force: true })
 }
 
 /**
@@ -689,10 +819,24 @@ async function mergeStuck(dir: string, path: string, base: string, ours: string,
  * 这些一直在，之后谁都写不了暂存区、改不了分支，下一次 rebase 也做不下去。
  * 记号上的进程和那个 git 都已经没了（rebaseKind 认过）、锁是这次同步开始以后才有的，就是它留下的：挪进 .git/cn-stale-locks/<时间>/
  * （不删；也不能留在 refs/ 里改个名，git 会把它当成一个分支来读）。
- * 没有记号（旧版本留下的）不动：照常报「库里留着一个Git锁文件」，交给人
+ * 没有记号（0.5.15 以前的同步、终端里被打断的 rebase）时只挪 rebase 自己的锁（REBASE_LOCKS）：别的锁（index.lock、HEAD.lock、
+ * 分支的锁）可能是用户自己正在跑的 git，照常报「库里留着一个Git锁文件」，交给人
  */
 async function moveStaleLocks(f: GitFiles, mark: SyncMark | null): Promise<void> {
-  if (!mark) return
+  const gitDir = dirname(f.head)
+  const to = join(gitDir, 'cn-stale-locks', String(Date.now()))
+  const move = async (lock: string) => {
+    const dest = join(to, relative(dirname(gitDir), lock).replace(/[/\\]/g, '__'))
+    await mkdir(to, { recursive: true })
+    await rename(lock, dest)
+  }
+  if (!mark) {
+    for (const name of REBASE_LOCKS) {
+      const lock = join(gitDir, name)
+      if (existsSync(lock)) await move(lock)
+    }
+    return
+  }
   const locks = async (d: string, deep: boolean): Promise<string[]> => {
     const items = await readdir(d, { withFileTypes: true }).catch((e: NodeJS.ErrnoException) => (e.code === 'ENOENT' ? [] : Promise.reject(e)))
     const out: string[] = []
@@ -702,16 +846,20 @@ async function moveStaleLocks(f: GitFiles, mark: SyncMark | null): Promise<void>
     }
     return out
   }
-  const gitDir = dirname(f.head)
-  const to = join(gitDir, 'cn-stale-locks', String(Date.now()))
   for (const lock of [...(await locks(gitDir, false)), ...(await locks(f.refs, true))]) {
     const st = await stat(lock).catch((e: NodeJS.ErrnoException) => (e.code === 'ENOENT' ? null : Promise.reject(e)))
     if (!st || st.mtimeMs < mark.at - 2_000) continue
-    const dest = join(to, relative(dirname(gitDir), lock).replace(/[/\\]/g, '__'))
-    await mkdir(to, { recursive: true })
-    await rename(lock, dest)
+    await move(lock)
   }
 }
+
+/**
+ * 只有 rebase、merge、cherry-pick 停下或每一步做完时 git 自己写的那两个引用的锁。修回同步前时这次 rebase 的进程已经没了
+ * （rebaseKind 认过、又在提交队里），这两把锁不会是别人正在用的。git rebase 被 SIGTERM 杀在写 AUTO_MERGE 的那一下时会留下
+ * AUTO_MERGE.lock（stuck.test「现场」那条约六次一次）：以前没记号时不挪，修回同步前以后下一次同步的 rebase 第一步就写不了 AUTO_MERGE，
+ * 同步又失败、退回
+ */
+const REBASE_LOCKS = ['AUTO_MERGE.lock', 'REBASE_HEAD.lock']
 
 /** 拍快照用的暂存区换成库的暂存区：占着 index.lock 换（别的 git 正占着就报错，下次再修） */
 async function takeIndex(from: string, index: string): Promise<void> {
@@ -719,7 +867,7 @@ async function takeIndex(from: string, index: string): Promise<void> {
   try {
     await (await open(lock, 'wx')).close()
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'EEXIST') throw new GitError(`git 正占着 ${lock}：等它做完再修`, [], `Unable to create '${lock}': File exists.`)
+    if ((e as NodeJS.ErrnoException).code === 'EEXIST') throw new GitError(`git 正在使用 ${lock}：完成后再修复`, [], `Unable to create '${lock}': File exists.`)
     throw e
   }
   try {
@@ -780,6 +928,7 @@ const WRITE_MS = 20 * 60_000
 
 async function gitLocking(dir: string, args: string[]): Promise<string> {
   for (let i = 0; ; i++) {
+    await guardSync(dir)
     try {
       return await git(dir, args, { timeoutMs: WRITE_MS })
     } catch (e) {
@@ -998,31 +1147,35 @@ export async function ensureIdentity(dir: string, fallback: { name: string; emai
   return set
 }
 
-/** 只动了软件自己的文件时，这一处的人话（「改了左栏设置」「改了「ecp」的首页」「新建文件夹：课程/ecpc」） */
+/**
+ * 只动了软件自己的文件时，这一处的人话（「修改左栏设置」「修改「ecp」的首页」「新建文件夹：课程/ecpc」）。
+ * 2026-12-10 照家族词表改过（以前写「改了左栏设置」「记了提醒」「同步了订阅和已读」）：旧提交照旧显示；
+ * 认提交是不是只动了软件自己的文件看的是改了哪些文件（isInternalPath），不认这几句话，新旧两种都一样认
+ */
 function internalSay(f: FileStatus): string {
   const p = f.path
   const dir = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : ''
   const last = dir.slice(dir.lastIndexOf('/') + 1)
   const base = p.slice(p.lastIndexOf('/') + 1)
-  if (base === '.gitkeep') return f.code.includes('D') ? `删了文件夹：${dir}` : `新建文件夹：${dir}`
-  if (base === '.首页.json') return `改了「${last}」的首页`
-  if (base === '.首页模板.json') return `改了「${last}」的首页模板`
-  if (p === '.canvas-notes/左栏.json') return '改了左栏设置'
-  if (p === '.canvas-notes/置顶.json') return '改了置顶'
-  if (p === '.canvas-notes/首页.json') return '改了首页'
-  if (p === '.canvas-notes/anki.json') return '记了送进Anki的疑惑'
-  if (p.startsWith('.canvas-notes/对话/')) return '存了AI对话'
-  if (p.startsWith('.canvas-notes/字幕/')) return '存了字幕'
-  if (p.startsWith('.canvas-tasks/提醒/')) return '记了提醒'
-  if (p.startsWith('.canvas-feeds/')) return '同步了订阅和已读'
-  return '改了软件设置'
+  if (base === '.gitkeep') return f.code.includes('D') ? `删除文件夹：${dir}` : `新建文件夹：${dir}`
+  if (base === '.首页.json') return `修改「${last}」的首页`
+  if (base === '.首页模板.json') return `修改「${last}」的首页模板`
+  if (p === '.canvas-notes/左栏.json') return '修改左栏设置'
+  if (p === '.canvas-notes/置顶.json') return '修改置顶'
+  if (p === '.canvas-notes/首页.json') return '修改首页'
+  if (p === '.canvas-notes/anki.json') return '记录送进 Anki 的疑惑'
+  if (p.startsWith('.canvas-notes/对话/')) return '保存 AI 对话'
+  if (p.startsWith('.canvas-notes/字幕/')) return '保存字幕'
+  if (p.startsWith('.canvas-tasks/提醒/')) return '记录提醒'
+  if (p.startsWith('.canvas-feeds/')) return '同步订阅和已读'
+  return '修改应用设置'
 }
 
 /**
  * 提交说明：「更新 3 个文件：所思所想、旅行、收件箱/2026-11-15 1403」；新加的写「新增」，删掉的写「删除」，
- * 挪走的（这边删了、别处新加了同名的）写「挪了 1 个：删测/丁 → 写作/丁」；几样都有时按 更新、新增、挪了、删除 分开写，
+ * 挪走的（这边删了、别处新加了同名的）写「移动 1 个：删测/丁 → 写作/丁」；几样都有时按 更新、新增、移动、删除 分开写，
  * 第一样写「个文件」（「更新 2 个文件：甲、乙；删除 1 个：丙」）。
- * 软件自己的文件（isInternalPath）不写进说明、不算个数；只动了它们时写人话「改了左栏设置」（CN-116）
+ * 软件自己的文件（isInternalPath）不写进说明、不算个数；只动了它们时写人话「修改左栏设置」（CN-116）
  */
 export function describeChanges(all: FileStatus[]): string {
   const files = all.filter((f) => !isInternalPath(f.path))
@@ -1045,7 +1198,7 @@ export function describeChanges(all: FileStatus[]): string {
   const groups: [string, string[]][] = [
     ['更新', files.filter((f) => !f.code.includes('D') && !isNew(f) && f.code[0] !== 'R').map((f) => name(f.path))],
     ['新增', added.filter((f) => !paired.has(f)).map((f) => name(f.path))],
-    ['挪了', moves],
+    ['移动', moves],
     ['删除', gone.filter((f) => !paired.has(f)).map((f) => name(f.path))],
   ]
   return groups
@@ -1064,52 +1217,787 @@ export async function countCommitsSince(dir: string, since: Date): Promise<numbe
   }
 }
 
-export type SyncResult =
-  | { kind: 'no-remote' }
-  /** 远程和本地改了同一处，已经退回同步前的样子 */
-  | { kind: 'conflict'; message: string }
-  | { kind: 'ok'; committed: string | null; pulled: number; pushed: boolean }
+// ---------- 同步（task-urq7b）：在内存里把本机的提交接到远程后面，最后只动变了的文件 ----------
+//
+// 规则全文 ~/.dispatch/run/cn-dispatcher/queue/urq7b-sync-spec.md（电脑和 iPad 共用）。以前用 git rebase：它先把工作区整个换成远程那一版，
+// 一个个重放，合不上（md 只要 Git 按行合不上就算，哪怕两边改的是挨着的两行）再整个换回同步前，两边不一样的文件全被写了两遍，
+// 修改时间都变了：文件监听以为全变了，搜索按「修改时间 + 大小」认文件，全部重算（用户看到「一同步失败就建一遍索引」）；
+// 一处合不上整库退回，用户的库 13 天没同步上；每次退回还在 refs/canvas-notes/ 下记 4 个备份。
+// 现在：git merge-tree 在内存里一个个接，合不上的文件按 @cn/format 的 mergeForSync 合（md 按段按句、ink 按笔画编号），
+// 真冲突留副本和记录（.canvas-notes/冲突/），别的照常同步；全算完才动工作区，只写两版之间真变了的文件；失败一个文件都不写。
 
-export type PullResult = { kind: 'no-remote' } | { kind: 'conflict'; message: string } | { kind: 'ok'; committed: string | null; pulled: number }
+/** 同步出的一个真冲突：原处、副本、记录在库里的路径 */
+export interface SyncConflict {
+  kind: ConflictKind
+  path: string
+  copy: string
+  record: string
+}
+
+export type SyncResult = { kind: 'no-remote' } | { kind: 'ok'; committed: string | null; pulled: number; pushed: boolean; conflicts: SyncConflict[] }
+
+export type PullResult = { kind: 'no-remote' } | { kind: 'ok'; committed: string | null; pulled: number; conflicts: SyncConflict[] }
 
 export interface PullOptions extends GitOptions {
-  /**
-   * rebase 停在冲突上时，按行合不了的文件再试一次（白板笔迹 .ink 按编号合，@cn/format 的 mergeVaultText）：
-   * base 是共同的祖先，remote 是远程那边（rebase 里的 ours），local 是本机正在重放的那次提交（theirs）；返回合好的字，合不了给 null
-   */
-  resolve?(path: string, base: string, remote: string, local: string): string | null
+  /** 这台设备叫什么（副本名、冲突记录里写）：Mac 上一律 Mac */
+  device?: string
+  /** 这台设备的编号（冲突记录 copyFrom.deviceId）：两台都叫 Mac 时认哪边是这台（审查第 8 条） */
+  deviceId?: string
+  /** 同步走到哪一步了（界面底栏写「正在同步」「正在推送 · 45%」）：开始推时说一次 push，推的途中量到字节数时带上传了多少 */
+  onStep?(s: { step: 'push'; sent?: number; total?: number }): void
 }
 
-/** rebase 停在冲突上：每个冲突的文件交给 resolve，全合好了就接着 rebase；有一个合不了返回 false（调用的修回同步前） */
-async function resolveRebase(dir: string, resolve: NonNullable<PullOptions['resolve']>, signal?: AbortSignal): Promise<boolean> {
-  // 一次 rebase 重放好几次提交，每一次都可能停一下；有限次数，不会一直转
-  for (let round = 0; round < 200; round++) {
-    const files = (await git(dir, ['diff', '--name-only', '--diff-filter=U', '-z'])).split('\0').filter(Boolean)
-    if (!files.length) return false
-    const merged: [string, string][] = []
-    for (const f of files) {
-      const stage = (n: number) => git(dir, ['show', `:${n}:${f}`]).catch((e) => (e instanceof GitError ? null : Promise.reject(e)))
-      const [base, remote, local] = await Promise.all([stage(1), stage(2), stage(3)])
-      const text = remote !== null && local !== null ? resolve(f, base ?? '', remote, local) : null
-      if (text === null) return false
-      merged.push([f, text])
-    }
-    for (const [f, text] of merged) await atomicWrite(join(dir, f), text)
-    await git(dir, ['add', '--', ...files])
+/** 读 git 输出的原始字节（笔记可能不是 UTF-8，图片、PDF 更不是） */
+function gitBytes(cwd: string, args: string[]): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const g = gitEnv()
+    execFile(g.file, ['-c', 'core.quotepath=false', ...args], { cwd, env: g.env, encoding: 'buffer', maxBuffer: 1024 * 1024 * 1024, timeout: WRITE_MS }, (err, stdout, stderr) => {
+      if (err) reject(new GitError(`git ${args[0]} 失败：${stderr.toString().trim() || err.message}`, args, stderr.toString()))
+      else resolve(stdout)
+    })
+  })
+}
+
+const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
+const ZERO = '0'.repeat(40)
+
+interface Entry {
+  mode: string
+  sha: string
+}
+
+/** 某次提交里某个路径的文件（模式、对象号）；没有是 null */
+async function entryAt(dir: string, rev: string, path: string): Promise<Entry | null> {
+  const out = await git(dir, ['ls-tree', '-z', '--full-tree', rev, '--', path])
+  for (const e of out.split('\0')) {
+    const tab = e.indexOf('\t')
+    if (tab < 0 || e.slice(tab + 1) !== path) continue
+    const [mode, type, sha] = e.slice(0, tab).split(' ')
+    if (type === 'blob') return { mode: mode!, sha: sha! }
+  }
+  return null
+}
+
+const readBlob = (dir: string, sha: string) => gitBytes(dir, ['cat-file', 'blob', sha])
+const writeBlob = (dir: string, data: Uint8Array | string) => git(dir, ['hash-object', '-w', '--stdin'], { input: data }).then((s) => s.trim())
+
+/** 合一个两边都改了的文件的结果：sha null 是删掉；real 是真冲突（keep 放原处，copy 是本机那一版） */
+interface Decided {
+  sha: string | null
+  mode: string
+  real: { type: ConflictKind; copy: string } | null
+}
+
+/**
+ * 两边都改了的一个文件（base 分叉点、local 本机、remote 远程，都是对象）：照规则文件第二节合。
+ * md、ink 交给 @cn/format 的 mergeForSync；别的文字文件 git merge-file 按行合；合不上、二进制：原处远程的，副本本机的
+ */
+async function decide(dir: string, path: string, base: Entry | null, local: Entry | null, remote: Entry | null): Promise<Decided> {
+  const mode = (remote ?? local ?? base)!.mode
+  if (local?.sha === remote?.sha) return { sha: local?.sha ?? null, mode, real: null }
+  // 一边删了、一边改了：留改过的
+  if (!local) return { sha: remote!.sha, mode, real: null }
+  if (!remote) return { sha: local.sha, mode, real: null }
+  // 应用的状态文件（读到哪、书桌、左栏……）：按条合，从不算冲突、不出副本（@cn/format state-merge.ts）
+  if (isStateFile(path)) {
+    const [b, l, r] = await Promise.all([base ? readBlob(dir, base.sha) : null, readBlob(dir, local.sha), readBlob(dir, remote.sha)])
+    const m = mergeStateFile(path, b, l, r)
+    return { sha: m ? await writeBlob(dir, m) : null, mode, real: null }
+  }
+  if (/\.(md|ink)$/i.test(path)) {
+    const [b, l, r] = await Promise.all([base ? readBlob(dir, base.sha) : null, readBlob(dir, local.sha), readBlob(dir, remote.sha)])
+    const m = mergeForSync(path, b, l, r)
+    if (m?.kind === 'take') return { sha: m.data ? await writeBlob(dir, m.data) : null, mode, real: null }
+    if (m?.kind === 'conflict') return { sha: await writeBlob(dir, m.keep), mode, real: { type: m.type, copy: await writeBlob(dir, m.copy) } }
+  }
+  if (base) {
+    const merged = await git(dir, ['merge-file', '--object-id', remote.sha, base.sha, local.sha]).then(
+      (s) => s.trim(),
+      (e) => (e instanceof GitError ? null : Promise.reject(e)),
+    )
+    if (merged) return { sha: merged, mode, real: null }
+  }
+  return { sha: remote.sha, mode, real: { type: 'file', copy: local.sha } }
+}
+
+/**
+ * 读到哪.json 要跟着同步（规则第十一节，iPad / iPhone 也读，网页「对着看」读到哪也在里面）：2026-11-23 ParaRead 联动时把它写进了
+ * .git/info/exclude（那时只有 PDF 读到哪，换电脑靠笔记属性），和后来定的规则对不上，从没提交过它的库里它根本不同步。
+ * 画布笔记、ParaRead 写它时顺手把那一行去掉（复查第 7 条）。.git 是文件（工作副本）时不管
+ */
+export function unexcludeReadAt(root: string): void {
+  const gitDir = join(root, '.git')
+  if (!existsSync(gitDir) || !statSync(gitDir).isDirectory()) return
+  const ex = join(gitDir, 'info', 'exclude')
+  if (!existsSync(ex)) return
+  const cur = readFileSync(ex, 'utf8')
+  const lines = cur.split('\n')
+  const line = `/${READ_AT_FILE}`
+  if (!lines.includes(line)) return
+  atomicWriteSync(ex, lines.filter((l) => l !== line).join('\n'))
+}
+
+/** 文字里有 git 的冲突标记（<<<<<<< / ======= / >>>>>>> 三样都在，行首；改名时 git 会用更长的 8 个） */
+export function hasConflictMarkers(text: string): boolean {
+  return /^<{7,}(?: |$)/m.test(text) && /^={7,}\r?$/m.test(text) && /^>{7,}(?: |$)/m.test(text)
+}
+
+/** 一棵树改几个路径（sha null 是删掉），返回新树 */
+async function patchTree(dir: string, f: GitFiles, tree: string, put: { path: string; mode: string; sha: string | null }[]): Promise<string> {
+  if (!put.length) return tree
+  const index = `${f.index}.cn-sync-${process.pid}`
+  const env = { env: { GIT_INDEX_FILE: index } }
+  try {
+    await git(dir, ['read-tree', tree], env)
+    const info = put.map((p) => (p.sha ? `${p.mode} ${p.sha}\t${p.path}` : `0 ${ZERO}\t${p.path}`))
+    await git(dir, ['update-index', '-z', '--index-info'], { ...env, input: info.join('\0') + '\0' })
+    return (await git(dir, ['write-tree'], env)).trim()
+  } finally {
+    await rm(index, { force: true })
+  }
+}
+
+interface CommitMeta {
+  hash: string
+  parent: string | null
+  name: string
+  email: string
+  date: string
+  message: string
+}
+
+/** 这几次提交的作者、时间、说明、第一个父提交（一次 git log 读完） */
+async function commitMetas(dir: string, hashes: string[]): Promise<CommitMeta[]> {
+  if (!hashes.length) return []
+  const out = await git(dir, ['log', '--no-walk=unsorted', '--stdin', '--format=%H%x00%P%x00%an%x00%ae%x00%ad%x00%B%x01', '--date=raw'], { input: hashes.join('\n') + '\n', timeoutMs: WRITE_MS })
+  return out
+    .split('\x01')
+    .map((s) => s.replace(/^\n/, ''))
+    .filter(Boolean)
+    .map((s) => {
+      const [hash, parents, name, email, date, ...rest] = s.split('\0')
+      return { hash: hash!, parent: parents!.split(' ')[0] || null, name: name!, email: email!, date: date!, message: rest.join('\0').replace(/\n+$/, '') }
+    })
+}
+
+/** 两次提交之间：b 是不是 a 的祖先（或就是 a） */
+async function contains(dir: string, a: string, b: string): Promise<boolean> {
+  return Number((await git(dir, ['rev-list', '--count', `${a}..${b}`])).trim()) === 0
+}
+
+/** 工作区在写的时候本机又改了要换的文件（编辑器刚存）：这一次不换，重新提交、重新算 */
+class WorktreeMoved extends GitError {}
+
+/**
+ * 同步开始算（integrate 一开头）就在 .git 里记一笔（谁在同步、同步前在哪，after 先空着）：画布今日、ParaRead、画布订阅这些别的进程、
+ * 退出前那次提交这时都不提交（GitBusyError syncing、busyNowSync），不然它们在「暂存区、工作区已经换成同步后，分支还在同步前」时提交，
+ * 会把远程的改动当成本机改动记下来（审查第 5 条）。返回收尾用的（删记号）
+ */
+async function markSync(dir: string, f: GitFiles, branch: string, before: string | null): Promise<SyncMark> {
+  const mark: SyncMark = { pid: process.pid, since: procSince, branch, before, after: '', at: Date.now() }
+  await atomicWrite(f.mark, JSON.stringify(mark))
+  syncing.add(dir)
+  return mark
+}
+async function unmarkSync(dir: string, f: GitFiles): Promise<void> {
+  syncing.delete(dir)
+  await rm(f.mark, { force: true })
+}
+
+/**
+ * 工作区、暂存区从 from 换成 to，分支挪过去。只写两版之间不一样的文件（read-tree -m -u 两棵树：没变的文件一个字节不碰、修改时间不变）；
+ * 本机没提交的改动在不相干的文件上照留着，在要换的文件上就不换、报 WorktreeMoved。
+ * 换之前记号补上 after（换成哪次），正在写的那个 git 的进程号也记上：被杀在换工作区途中（断电、强制退出），下次谁先 ensureReady
+ * 谁照这一笔把换了一半的工作区补完、把分支挪过去（finishApply）。换之前分支要还在 from：算的这一会儿别的进程提交了（不该有，
+ * 记号挡着；终端里的 git 挡不住），这次不换，重新提交、重新算（WorktreeMoved）
+ */
+/** 正在换工作区的库（applySync 从查分支到挪完分支）：whileApplying 等它 */
+const applyingNow = new Map<string, Promise<void>>()
+
+/**
+ * 编辑器存盘前等这一下（审查第 7 条）：同步正在换工作区时，git 先查过文件没动、稍后才删掉旧的写新的，存盘落在这两步之间时
+ * 刚存的字会被远程那一版盖掉，编辑器还以为存上了。等换完再存：盘上已经是远程那一版，存盘的「先比后写」对不上，
+ * 照外部改动交给编辑器合（Vault.write），不丢字
+ */
+export function whileApplying(dir: string): Promise<void> {
+  return applyingNow.get(dir) ?? Promise.resolve()
+}
+
+async function applySync(dir: string, f: GitFiles, mark: SyncMark, to: string): Promise<void> {
+  let done!: () => void
+  applyingNow.set(dir, new Promise<void>((r) => (done = r)))
+  try {
+    await applySyncNow(dir, f, mark, to)
+  } finally {
+    applyingNow.delete(dir)
+    done()
+  }
+}
+async function applySyncNow(dir: string, f: GitFiles, mark: SyncMark, to: string): Promise<void> {
+  const { branch, before: from } = mark
+  if ((await revParse(dir, `refs/heads/${branch}`)) !== from) throw new WorktreeMoved('同步计算合并时分支被其他程序移动', [], '')
+  mark.after = to
+  await atomicWrite(f.mark, JSON.stringify(mark))
+  // 写工作区的那个 git 的进程号记进记号：软件被杀了它可能还在写，别的进程、下次打开时看它还在不在跑。
+  // 等这一笔写完再往下走（不然 read-tree 很快时，它会在收尾删掉记号之后才落盘，留下一个永远「有人在同步」的记号）
+  let noted: Promise<void> = Promise.resolve()
+  try {
+    await git(dir, ['read-tree', '-m', '-u', from ?? EMPTY_TREE, to], {
+      timeoutMs: 0,
+      onSpawn: (pid) => void (noted = atomicWrite(f.mark, JSON.stringify({ ...mark, git: pid, gitSince: Date.now() }))),
+    })
+  } catch (e) {
+    await noted
+    if (e instanceof GitError && /not uptodate|would be overwritten|Entry .* not uptodate/i.test(e.stderr)) throw new WorktreeMoved('同步时本机正好改了要换的文件', e.args, e.stderr)
+    throw e
+  }
+  await noted
+  await git(dir, ['update-ref', '-m', '同步', `refs/heads/${branch}`, to, from ?? ZERO])
+  if (!(await git(dir, ['symbolic-ref', '-q', 'HEAD']).catch(() => '')).trim()) await git(dir, ['symbolic-ref', 'HEAD', `refs/heads/${branch}`])
+}
+
+/** 记号上的同步还有人在做：这个进程自己正在同步，或者记它的进程、它起的写工作区的 git 还在跑 */
+async function markLive(dir: string, m: SyncMark): Promise<boolean> {
+  if (m.pid === process.pid && Math.abs(m.since - procSince) < 3_000) return syncing.has(dir)
+  if (m.git && (await running(m.git, m.gitSince ?? 0))) return true
+  return running(m.pid, m.since)
+}
+
+/**
+ * 记它的进程已经没了：谁来收拾。两个进程（画布笔记刚重开、画布今日正好来提交）同时看到时只能一个做：
+ * 占着 .git/canvas-notes-sync.claim（open wx，里面写占着它的进程号和起来的时间）重读一遍记号、确认还是没人做，
+ * 把记号上的进程换成自己再放开。返回换好的记号和原来的记号（收拾失败时还原用）；别人刚收拾完（记号没了）是 null；别人正在收拾报 syncing。
+ * 占位文件留下了（占着它的进程被杀在这几行里）：按里面的进程号认，进程没了才算没人占（以前按 60 秒算，两个进程同时认定超时、
+ * 都去删，会两个一起收拾：复查第 8 条）。认定没人占的那个先把它换名挪开，挪开的要还是刚才读到的那份才接着占；
+ * 两边挪的不是同一份（别人抢先占了新的）就还回去、报 syncing
+ */
+async function claimMark(dir: string, f: GitFiles): Promise<{ mine: SyncMark; orig: SyncMark } | null> {
+  const claim = `${f.mark.replace(/\.json$/, '')}.claim`
+  let fh
+  for (let i = 0; ; i++) {
     try {
-      await git(dir, ['rebase', '--continue'], { timeoutMs: 0, env: { GIT_EDITOR: 'true' }, ...(signal ? { signal } : {}) })
-      return true
+      fh = await open(claim, 'wx')
+      await fh.writeFile(JSON.stringify({ pid: process.pid, since: procSince }))
+      break
     } catch (e) {
-      if (!(e instanceof GitError)) throw e
-      // 下一次提交又停在冲突上：接着合
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST' || i > 0) throw (e as NodeJS.ErrnoException).code === 'EEXIST' ? busyError('syncing') : e
+      const seen = await readText(claim)
+      const who = (() => {
+        try {
+          return JSON.parse(seen) as { pid: number; since: number }
+        } catch {
+          return null
+        }
+      })()
+      // 刚 open 还没写进程号的那一下读到空的：当有人占着
+      if (!who || (await running(who.pid, who.since))) throw busyError('syncing')
+      const away = `${claim}.dead-${process.pid}-${Date.now()}`
+      try {
+        await rename(claim, away)
+      } catch (e2) {
+        if ((e2 as NodeJS.ErrnoException).code === 'ENOENT') continue
+        throw e2
+      }
+      if ((await readText(away)) !== seen) {
+        await rename(away, claim).catch(() => undefined)
+        throw busyError('syncing')
+      }
+      await rm(away, { force: true })
     }
   }
-  return false
+  try {
+    const raw = await readText(f.mark)
+    if (!raw) return null
+    const m = JSON.parse(raw) as SyncMark
+    if (await markLive(dir, m)) throw busyError('syncing')
+    const mine: SyncMark = { pid: process.pid, since: procSince, branch: m.branch, before: m.before, ...(m.after !== undefined ? { after: m.after } : {}), at: m.at }
+    await atomicWrite(f.mark, JSON.stringify(mine))
+    return { mine, orig: m }
+  } finally {
+    await fh.close()
+    await rm(claim, { force: true })
+  }
 }
 
-/** 联网那几步（fetch、push）多久一点进度都没有算卡住：传几百 MB 时进度一直在动，不设总时长 */
-export const NET_IDLE_MS = 3 * 60_000
-const net = (o: PullOptions): GitOptions => ({ timeoutMs: o.timeoutMs ?? 0, idleMs: o.idleMs ?? NET_IDLE_MS, ...(o.signal ? { signal: o.signal } : {}) })
+/** 工作区里一个文件现在是什么：没有（null）、是文件夹、或者它的对象号（同 git hash-object）和大小 */
+async function worktreeBlob(abs: string): Promise<null | 'dir' | 'link' | { sha: string; size: number; mtime: number }> {
+  const st = await lstat(abs).catch((e: NodeJS.ErrnoException) => (e.code === 'ENOENT' || e.code === 'ENOTDIR' ? null : Promise.reject(e)))
+  if (!st) return null
+  if (st.isDirectory()) return 'dir'
+  if (st.isSymbolicLink()) return 'link'
+  const h = createHash('sha1').update(`blob ${st.size}\0`)
+  const fh = await open(abs, 'r')
+  try {
+    for await (const chunk of fh.createReadStream()) h.update(chunk as Buffer)
+  } finally {
+    await fh.close().catch(() => undefined)
+  }
+  return { sha: h.digest('hex'), size: st.size, mtime: st.mtimeMs }
+}
+/** 内容的 sha1（不带 blob 头），和 blobDigest 比：工作区那份是不是这个对象的开头 */
+async function fileDigest(abs: string): Promise<string> {
+  const h = createHash('sha1')
+  const fh = await open(abs, 'r')
+  try {
+    for await (const chunk of fh.createReadStream()) h.update(chunk as Buffer)
+  } finally {
+    await fh.close().catch(() => undefined)
+  }
+  return h.digest('hex')
+}
+
+/**
+ * 被杀在换工作区途中（read-tree -m -u 写到一半，断电、强制退出）留下的：暂存区还是 before、分支还在 before，
+ * 前面的文件已经是 after 那一版、正在写的那个只写了开头、后面的还是 before 那一版。照两版之间要换的每个文件看硬盘上现在是什么：
+ * - 已经是 after 那一版：不动；
+ * - 不见了、还是 before 那一版、是 after 那一版的开头（写了一半的）：换成 after 那一版；after 里删了的删掉。
+ *   「写了一半」还要看修改时间：不晚于 git 被杀前最后写的那一会儿（已经写好的文件、记号里最晚的修改时间）10 秒。
+ *   被杀以后、下次打开以前用户在别的编辑器里把它删短、正好删成新版的开头（复查 C2）：修改时间晚得多，算用户改的，不换回去；
+ * - 别的（这一会儿编辑器正好存了一次）：和同步后那版三方合（底是同步前那版，同修回同步前的 mergeStuck），合好的写回原处，
+ *   合不上的地方留同步后那版、编辑器存的那份另存冲突副本；after 里删了的留着改过的。下次提交照常提交，一个字不丢，也不把远程的改动改回去。
+ * 暂存区换成 after（两棵树的 read-tree -m -i：没变的文件照用原来的文件信息，不用整个库再读一遍）。返回换了、合了、另存的路径
+ */
+async function repairWorktree(dir: string, before: string | null, after: string, markedAt: number): Promise<{ wrote: string[]; kept: string[]; copies: string[] }> {
+  const from = before ?? EMPTY_TREE
+  const items = parseRaw(await git(dir, ['diff-tree', '-r', '-z', '--raw', '--no-renames', from, after], { timeoutMs: WRITE_MS }))
+  const wrote: string[] = []
+  const dropped: string[] = []
+  const kept: string[] = []
+  const merges: { path: string; merged: string; copy: string | null }[] = []
+  const seen = await Promise.all(items.map(async (e) => (e.srcMode === '160000' || e.dstMode === '160000' ? null : await worktreeBlob(join(dir, e.path)))))
+  // git 被杀前最后写的那一会儿：已经写成 after 那一版的文件、记号里最晚的修改时间
+  let lastWrite = markedAt
+  items.forEach((e, i) => {
+    const w = seen[i]
+    if (w && typeof w === 'object' && w.sha === e.dst) lastWrite = Math.max(lastWrite, w.mtime)
+  })
+  for (const [i, e] of items.entries()) {
+    if (e.srcMode === '160000' || e.dstMode === '160000') continue
+    const src = NO_OBJECT.test(e.src) ? null : e.src
+    const dst = NO_OBJECT.test(e.dst) ? null : e.dst
+    const abs = join(dir, e.path)
+    const w = seen[i]!
+    if (w === null) {
+      if (dst) wrote.push(e.path)
+      continue
+    }
+    if (w === 'dir' || w === 'link') {
+      if (dst) kept.push(e.path)
+      continue
+    }
+    if (w.sha === dst) continue
+    if (w.sha === src) {
+      if (dst) wrote.push(e.path)
+      else dropped.push(e.path)
+      continue
+    }
+    // 写了一半的：after 那一版的开头（git 先删掉旧文件、再从头往后写新的）
+    if (dst && w.mtime <= lastWrite + 10_000 && (await blobDigest(dir, dst, w.size)) === (await fileDigest(abs))) {
+      const full = Number((await git(dir, ['cat-file', '-s', dst])).trim())
+      if (w.size < full) {
+        wrote.push(e.path)
+        continue
+      }
+    }
+    kept.push(e.path)
+    if (dst) {
+      const theirs = (await git(dir, ['hash-object', '-w', '--', e.path])).trim()
+      const m = src ? await mergeStuck(dir, e.path, src, dst, theirs) : { merged: null, copy: theirs }
+      merges.push({ path: e.path, merged: m.merged ?? dst, copy: m.copy })
+    }
+  }
+  // 暂存区换成 after：-i 不看工作区（写了一半的文件这时还对不上，不加 -i 会报 not uptodate）。暂存区不是 before（很少见）就整个读 after
+  try {
+    await git(dir, ['read-tree', '-m', '-i', from, after], { timeoutMs: WRITE_MS })
+  } catch (e) {
+    if (!(e instanceof GitError)) throw e
+    await git(dir, ['read-tree', after], { timeoutMs: WRITE_MS })
+  }
+  if (wrote.length) await git(dir, ['checkout-index', '-f', '-q', '-z', '--stdin'], { input: wrote.join('\0') + '\0', timeoutMs: 0 })
+  for (const p of dropped) await rm(join(dir, p), { force: true })
+  const copies: string[] = []
+  const now = new Date()
+  // 先写冲突副本、再写合好的（复查第 8 条）：收拾到一半又被杀，原处还是编辑器存的那份，下次照样再合一次（最多多一份一样的副本），
+  // 不会出现「合好的写下了、副本还没写」那一下编辑器存的字只剩在没人引用的对象里
+  for (const m of merges) {
+    if (m.copy) {
+      const slash = m.path.lastIndexOf('/')
+      let copy = ''
+      for (let n = 1; !copy || existsSync(join(dir, copy)); n++) copy = m.path.slice(0, slash + 1) + conflictCopyName(m.path.slice(slash + 1), now, n)
+      await atomicWrite(join(dir, copy), await readBlob(dir, m.copy))
+      copies.push(copy)
+    }
+    await atomicWrite(join(dir, m.path), await readBlob(dir, m.merged))
+  }
+  await git(dir, ['update-index', '-q', '--refresh'], { exitOk: [1], timeoutMs: WRITE_MS })
+  return { wrote, kept, copies }
+}
+
+/**
+ * 记号上的同步，记它的进程已经没了（claimMark 换成了这个进程）：
+ * - after 是空的（被杀在内存里算的时候）：一个文件都没写，删掉记号就好；
+ * - 分支还在 before：被杀在换工作区途中或刚换完。被杀的 git 留下的锁（index.lock 这些，记号以后才有的）挪进 .git/cn-stale-locks/，
+ *   换了一半的工作区补完（repairWorktree），分支挪到 after。不补的话下次提交会把写了一半的文件、把远程的改动当成本机改动提交（审查第 3 条）；
+ * - 分支已经在 after：只差删记号。
+ * 分支既不在 before 也不在 after（有人在终端里动过）：不动工作区，删掉记号
+ */
+async function finishApply(dir: string, f: GitFiles, m: SyncMark, markedAt: number): Promise<void> {
+  await moveStaleLocks(f, m)
+  if (m.after && m.branch) {
+    const ref = `refs/heads/${m.branch}`
+    const head = await revParse(dir, ref)
+    if (head === m.before) {
+      await repairWorktree(dir, m.before, m.after, markedAt)
+      await git(dir, ['update-ref', '-m', '同步（接着做完上次被打断的）', ref, m.after, m.before ?? ZERO])
+    }
+    if ((head === m.before || head === m.after) && !(await git(dir, ['symbolic-ref', '-q', 'HEAD']).catch(() => '')).trim()) await git(dir, ['symbolic-ref', 'HEAD', ref])
+  }
+  // 算合并时用的临时暂存区（patchTree）
+  const gitDir = dirname(f.index)
+  for (const n of await readdir(gitDir)) if (n.startsWith(`${basename(f.index)}.cn-sync-`) && n !== `${basename(f.index)}.cn-sync-${process.pid}`) await rm(join(gitDir, n), { force: true })
+  await rm(f.mark, { force: true })
+}
+
+/**
+ * .git 里有这一版同步的记号（带 after 键）：有人正在同步（这个进程或别的进程）就报 syncing、等一会儿；
+ * 记它的进程已经没了就占下来照记号收拾完（finishApply）。以前版本 rebase 时记的（没有 after）不在这里管，rebaseKind 看
+ */
+async function settleApply(dir: string, f: GitFiles): Promise<void> {
+  const raw = await readText(f.mark)
+  if (!raw) return
+  const m = JSON.parse(raw) as SyncMark
+  if (m.after === undefined) {
+    // 0.5.16 以前 rebase 那版的记号（版本 6，复查 C3）。库还停在 rebase 上：交给 rebaseKind / recoverNow（修回同步前）；
+    // 不在 rebase 上：rebase 已经做完、旧版死在删记号以前。记它的进程还在跑（旧版正在同步）就等它，没了就把它留下的锁挪走、删掉记号
+    if (stateOf(f).busy) return
+    if (await markLive(dir, m)) throw busyError('syncing')
+    await moveStaleLocks(f, m)
+    await rm(f.mark, { force: true })
+    return
+  }
+  if (await markLive(dir, m)) throw busyError('syncing')
+  // 收拾要用 read-tree -m -i、merge-file --object-id：画布今日、ParaRead、画布订阅用的系统 git 不够新就不抢，留给画布笔记（自带 2.56）
+  try {
+    await needGitVersion(dir)
+  } catch (e) {
+    throw new GitError(`上次同步被打断，库要先收拾一下才能提交；${(e as Error).message.replace(/：没有同步、没有改动库。.*$/, '')}，收拾不了。打开画布笔记会自动收拾`, [], '')
+  }
+  // 记号最后一次写下的时间（换工作区那一下、记写工作区的 git 那一下）：认「写了一半」时用。占下记号会改写它，先记下
+  const markedAt = m.failed?.markedAt ?? (await stat(f.mark).catch(() => null))?.mtimeMs ?? m.at
+  const c = await claimMark(dir, f)
+  if (!c) return
+  syncing.add(dir)
+  try {
+    await finishApply(dir, f, c.mine, markedAt)
+  } catch (e) {
+    // 收拾失败（复查 C1）：记号还给原来那个已经没了的进程，记下为什么失败；别的程序见到它不报「正在同步」，自己再试、报真正的原因
+    await atomicWrite(f.mark, JSON.stringify({ ...c.orig, failed: { by: process.pid, at: Date.now(), why: String((e as Error).message).slice(0, 300), markedAt } }))
+    throw e
+  } finally {
+    syncing.delete(dir)
+  }
+}
+
+/** a → b 之间改了名的文件（git 认改名，同 merge-tree 的默认）：旧路径 → 新路径 */
+async function renamesBetween(dir: string, a: string, b: string): Promise<Map<string, string>> {
+  const parts = (await git(dir, ['diff-tree', '-r', '-z', '-M', '--name-status', '--diff-filter=R', a, b], { timeoutMs: WRITE_MS })).split('\0')
+  const out = new Map<string, string>()
+  for (let i = 0; i + 2 < parts.length; i += 3) if (parts[i]!.startsWith('R')) out.set(parts[i + 1]!, parts[i + 2]!)
+  return out
+}
+
+/**
+ * from → to 一路上的改名，一次提交一次提交地接（只看第一个父提交那条线）：分叉点时叫什么 → 现在叫什么（final），
+ * 路上用过的每个名字 → 分叉点时叫什么（origin）。只比两头会漏：改了一句又改了名，两头比相似度不到一半，git 认不出是改名（审查第 1 条 B2）。
+ * 两头比认出来、一路上没认出来的（改名在合并提交里）也补上
+ */
+async function renameChain(dir: string, from: string, to: string): Promise<{ final: Map<string, string>; origin: Map<string, string> }> {
+  const final = new Map<string, string>()
+  const origin = new Map<string, string>()
+  const parts = (await git(dir, ['log', '--reverse', '--first-parent', '-M', '--diff-filter=R', '--name-status', '-z', '--format=%x01', `${from}..${to}`], { timeoutMs: WRITE_MS })).split('\0')
+  for (let i = 0; i < parts.length; i++) {
+    if (!/^R\d*$/.test(parts[i]!.replace(/^\n+/, ''))) continue
+    const [o, n] = [parts[i + 1]!, parts[i + 2]!]
+    i += 2
+    const root = origin.get(o) ?? o
+    origin.set(n, root)
+    final.set(root, n)
+  }
+  for (const [o, n] of await renamesBetween(dir, from, to)) {
+    if (final.has(o) || origin.has(n)) continue
+    final.set(o, n)
+    origin.set(n, o)
+  }
+  return { final, origin }
+}
+
+/**
+ * 把本机的提交在内存里接到远程那头（upstream）后面，再换工作区（applySync）。在提交队里调。返回拉下了几次、真冲突。
+ * 一开头就在 .git 里记一笔（markSync），算完、换完（或失败）删掉
+ */
+async function integrate(dir: string, f: GitFiles, branch: string, upstream: string, opts: PullOptions): Promise<{ pulled: number; conflicts: SyncConflict[] }> {
+  const local = await revParse(dir, 'HEAD')
+  if (local && (await contains(dir, local, upstream))) return { pulled: 0, conflicts: [] }
+  const mark = await markSync(dir, f, branch, local)
+  try {
+    return await integrateMarked(dir, f, mark, local, upstream, opts)
+  } finally {
+    await unmarkSync(dir, f)
+  }
+}
+
+async function integrateMarked(dir: string, f: GitFiles, mark: SyncMark, local: string | null, upstream: string, opts: PullOptions): Promise<{ pulled: number; conflicts: SyncConflict[] }> {
+  const pulled = Number((await git(dir, ['rev-list', '--count', local ? `${local}..${upstream}` : upstream])).trim())
+  // 只落后：快进
+  if (!local || (await contains(dir, upstream, local))) {
+    opts.signal?.throwIfAborted()
+    await applySync(dir, f, mark, upstream)
+    return { pulled, conflicts: [] }
+  }
+
+  // 两边都有新提交：本机的一个个接到远程后面（和 git rebase 一样跳过合并提交、接完变空的不要）
+  const fork = (await git(dir, ['merge-base', local, upstream])).trim()
+  const mine = (await git(dir, ['rev-list', '--reverse', '--no-merges', '--topo-order', `${upstream}..${local}`], { timeoutMs: WRITE_MS })).trim().split('\n').filter(Boolean)
+  let cur = upstream
+  let curTree = (await git(dir, ['rev-parse', `${upstream}^{tree}`])).trim()
+  /**
+   * 接的过程中合出过真冲突的文件：最后按两头再合一次，出副本和记录。按分叉点那时的路径记（fork），两边谁改了名最后都跟着找得到
+   * （审查第 1 条：以前按这一步的路径记，最后三版都按同一个路径找，本机改了名、远程改了名时本机那句找不到、静默丢掉）；
+   * 分叉点没有这个文件的（两边各自新加的同名文件）fork 是 null，按它自己的路径
+   */
+  const touched = new Map<string, { fork: string | null; path: string; apart?: true }>()
+  for (const c of await commitMetas(dir, mine)) {
+    opts.signal?.throwIfAborted()
+    const out = await git(dir, ['merge-tree', '--write-tree', '-z', '--no-messages', `--merge-base=${c.parent ?? EMPTY_TREE}`, cur, c.hash], { exitOk: [1], timeoutMs: WRITE_MS })
+    const parts = out.split('\0')
+    let tree = parts[0]!.trim()
+    const stages = new Map<string, Record<number, Entry>>()
+    for (let i = 1; i < parts.length && parts[i] !== ''; i++) {
+      const m = /^(\d+) ([0-9a-f]+) (\d)\t([\s\S]*)$/.exec(parts[i]!)
+      if (!m) continue
+      const st = stages.get(m[4]!) ?? stages.set(m[4]!, {}).get(m[4]!)!
+      st[Number(m[3])] = { mode: m[1]!, sha: m[2]! }
+    }
+    // 应用的状态文件（.json 这些）Git 按行合好了也不信：两边都改了的按条再合一次（按行合出的 JSON 可能同一条出两回、少个逗号）
+    const stateBoth: string[] = []
+    if (c.parent) {
+      for (const path of (await git(dir, ['diff-tree', '-r', '--no-commit-id', '--name-only', '-z', c.parent, c.hash])).split('\0')) {
+        if (!path || stages.has(path) || !isStateFile(path) || !/\.(json|jsonl|csv)$/i.test(path)) continue
+        const [b, r] = await Promise.all([entryAt(dir, c.parent, path), entryAt(dir, cur, path)])
+        if ((b?.sha ?? null) !== (r?.sha ?? null)) stateBoth.push(path)
+      }
+    }
+    for (const path of stateBoth) {
+      const [b, l, r] = await Promise.all([entryAt(dir, c.parent!, path), entryAt(dir, c.hash, path), entryAt(dir, cur, path)])
+      const st: Record<number, Entry> = {}
+      if (b) st[1] = b
+      if (r) st[2] = r
+      if (l) st[3] = l
+      stages.set(path, st)
+    }
+    if (stages.size) {
+      const put: { path: string; mode: string; sha: string | null }[] = []
+      // 两边把同一篇改成了不同的名字（rename/rename）：merge-tree 把带冲突标记的合并结果同时记在两个新名字上（各只有一个 stage，
+      // 对象号一样）。以前当成「一边删一边改」照收，两份都写进了 <<<<<<<（复查 R4）。现在两个名字各放自己那边原来的那一版，
+      // 记成真冲突（最后按两头再定），绝不把带标记的写进工作区
+      const only = (st: Record<number, Entry>, k: number) => (Object.keys(st).length === 1 && st[k] ? st[k] : null)
+      for (const [q2, st2] of [...stages]) {
+        const e2 = only(st2, 2)
+        if (!e2) continue
+        const hit = [...stages].find(([q3, st3]) => q3 !== q2 && only(st3, 3)?.sha === e2.sha)
+        if (!hit) continue
+        const q3 = hit[0]
+        const [r, l, byMine, byTheirs] = await Promise.all([entryAt(dir, cur, q2), entryAt(dir, c.hash, q3), renameChain(dir, fork, c.hash), renameChain(dir, fork, upstream)])
+        stages.delete(q2)
+        stages.delete(q3)
+        put.push({ path: q2, mode: r?.mode ?? e2.mode, sha: r?.sha ?? null }, { path: q3, mode: l?.mode ?? e2.mode, sha: l?.sha ?? null })
+        const was = byMine.origin.get(q3) ?? byTheirs.origin.get(q2) ?? null
+        touched.set(was ?? `\0${q2}`, { fork: was, path: q2, apart: true })
+      }
+      for (const [path, st] of stages) {
+        // merge-tree 里 2 是已经接好的远程那边，3 是正在接的本机这次提交（改了名的，三版都记在合出来的新路径上）
+        const d = await decide(dir, path, st[1] ?? null, st[3] ?? null, st[2] ?? null)
+        if (d.real) {
+          // 这个路径在分叉点叫什么：本机这次提交改的名、远程（和前面接好的）改的名都倒着找
+          const [byMine, byTheirs] = await Promise.all([renameChain(dir, fork, c.hash), renameChain(dir, fork, upstream)])
+          const was = byMine.origin.get(path) ?? byTheirs.origin.get(path) ?? ((await entryAt(dir, fork, path)) ? path : null)
+          if (!touched.get(was ?? `\0${path}`)?.apart) touched.set(was ?? `\0${path}`, { fork: was, path })
+        }
+        put.push({ path, mode: d.mode, sha: d.sha })
+      }
+      tree = await patchTree(dir, f, tree, put)
+    }
+    // 接完和远程那边一样（冲突那步先用了远程的）：这次提交不要；本机那一版最后按两头再合时另存副本，不丢（审查第 1 条 B4）
+    if (tree === curTree) continue
+    cur = (
+      await git(dir, ['commit-tree', tree, '-p', cur, '-F', '-'], {
+        input: c.message + '\n',
+        env: { GIT_AUTHOR_NAME: c.name, GIT_AUTHOR_EMAIL: c.email, GIT_AUTHOR_DATE: c.date },
+      })
+    ).trim()
+    curTree = tree
+  }
+
+  // 真冲突：按两头（分叉点、本机同步前、远程）再合一次，原处放合好的，副本、记录另放
+  const conflicts: SyncConflict[] = []
+  const device = opts.device ?? 'Mac'
+  const now = new Date()
+  const put: { path: string; mode: string; sha: string | null }[] = []
+  const taken = new Set<string>()
+  const said: string[] = []
+  /**
+   * 记一处真冲突：path 原处（放 keep），本机那一版另存。copyAt 给了就存在那个路径（两边改成不同名字时是本机起的名字），
+   * 没给照规则起副本名（笔迹存在记录旁边）
+   */
+  const addConflict = async (type: ConflictKind, path: string, mode: string, copySha: string, mineAt: string, theirAt: string, copyAt?: string) => {
+    const id = inkId()
+    const [mineLog, theirLog] = await Promise.all([
+      git(dir, ['log', '-1', '--format=%at%x00%s', local, '--', mineAt]),
+      git(dir, ['log', '-1', '--format=%an%x00%ae%x00%at%x00%s', upstream, '--', theirAt]),
+    ])
+    const [mAt, mSubject] = mineLog.trim().split('\0')
+    const [tName, tEmail, tAt, tSubject] = theirLog.trim().split('\0')
+    const mineWhen = mAt ? new Date(Number(mAt) * 1000) : now
+    let copy = copyAt ?? ''
+    if (!copyAt && type === 'ink') copy = conflictInkPath(id)
+    else if (!copyAt) {
+      const slash = path.lastIndexOf('/')
+      const folder = path.slice(0, slash + 1)
+      for (let n = 1; !copy || taken.has(copy) || (await entryAt(dir, cur, copy)); n++) copy = folder + syncCopyName(path.slice(slash + 1), device, mineWhen, n)
+    }
+    taken.add(copy)
+    put.push({ path: copy, mode: type === 'ink' && !copyAt ? '100644' : mode, sha: copySha })
+    const record: ConflictRecord = {
+      v: 1,
+      kind: type,
+      path,
+      copy,
+      copyFrom: { device, at: isoLocal(mineWhen), ...(mSubject ? { subject: mSubject } : {}), ...(opts.deviceId ? { deviceId: opts.deviceId } : {}) },
+      keptFrom: { device: deviceOfAuthor(tName ?? '', tEmail ?? ''), at: isoLocal(tAt ? new Date(Number(tAt) * 1000) : now), ...(tSubject ? { subject: tSubject } : {}) },
+      base: fork,
+      remote: upstream,
+      found: isoLocal(now),
+    }
+    put.push({ path: conflictRecordPath(id), mode: '100644', sha: await writeBlob(dir, printConflict(record)) })
+    conflicts.push({ kind: type, path, copy, record: conflictRecordPath(id) })
+    const note = type === 'ink' && !copyAt ? noteOfInk(path) : null
+    const name = (note ?? path).slice((note ?? path).lastIndexOf('/') + 1).replace(/\.md$/i, '')
+    const copyName = copy.slice(copy.lastIndexOf('/') + 1)
+    said.push(copyAt ? `${name}，两台改成了不同的名字，这台的是「${copyName}」` : type === 'ink' ? `${name}的笔迹，这台的另存了一份` : `${name}，这台的另存成「${copyName}」`)
+  }
+  const kindOf = (p: string): ConflictKind => (/\.md$/i.test(p) ? 'md' : 'file')
+
+  if (touched.size) {
+    const [toMine, toTheirs] = await Promise.all([renameChain(dir, fork, local), renameChain(dir, fork, upstream)])
+    const where = await Promise.all(
+      [...touched.values()].map(async (t) => {
+        if (!t.fork) return { mineAt: t.path, theirAt: t.path, at: t.path, fork: null, apart: false, moved: [] as string[] }
+        const mineAt = toMine.final.get(t.fork) ?? t.fork
+        const theirAt = toTheirs.final.get(t.fork) ?? t.fork
+        // 合好的放哪：接完的那一版里它叫什么（谁改了名跟谁，同 merge-tree）。这个名字在另一边已经是另一篇（本机改名撞上远程新建的
+        // 同名笔记，或者反过来）：不能放在那里，不然那一篇被盖掉、什么记录都没有（复查 R7）。换一个名字放，被占的那一篇照它那边的样子留着
+        const elsewhere = async (p: string) => {
+          const [u, l] = await Promise.all([entryAt(dir, upstream, p), entryAt(dir, local, p)])
+          return (!!u && p !== theirAt) || (!!l && p !== mineAt)
+        }
+        const moved: string[] = []
+        let at: string | null = null
+        for (const p of [mineAt, theirAt, t.fork]) {
+          if (at) break
+          if (await elsewhere(p)) moved.push(p)
+          else if (await entryAt(dir, cur, p)) at = p
+        }
+        if (!at) for (const p of [mineAt, theirAt, t.fork]) if (!at && !moved.includes(p)) at = p
+        return { mineAt, theirAt, at: at ?? mineAt, fork: t.fork, apart: !!t.apart, moved }
+      }),
+    )
+    // 笔记在前、笔迹在后（提交说明、列表的先后）
+    for (const w of where.sort((x, y) => Number(/\.ink$/i.test(x.at)) - Number(/\.ink$/i.test(y.at)) || x.at.localeCompare(y.at))) {
+      const [b, l, r] = await Promise.all([w.fork ? entryAt(dir, fork, w.fork) : null, entryAt(dir, local, w.mineAt), entryAt(dir, upstream, w.theirAt)])
+      if (w.apart && w.mineAt !== w.theirAt) {
+        // 两边改成了不同的名字：各名字放自己那边最后那一版，记一处冲突（原处是远程起的名字，副本是本机起的名字）
+        for (const [p, e] of [[w.theirAt, r], [w.mineAt, l]] as const) if ((await entryAt(dir, cur, p))?.sha !== e?.sha) put.push({ path: p, mode: e?.mode ?? '100644', sha: e?.sha ?? null })
+        if (l && r && l.sha !== r.sha) await addConflict(kindOf(w.theirAt), w.theirAt, l.mode, l.sha, w.mineAt, w.theirAt, w.mineAt)
+        continue
+      }
+      // 被另一篇占着的名字：照占着它的那一边留（远程新建的就是远程那份）
+      for (const p of w.moved) {
+        const [u, lo] = await Promise.all([entryAt(dir, upstream, p), entryAt(dir, local, p)])
+        const keep = u && p !== w.theirAt ? u : lo
+        if (keep && (await entryAt(dir, cur, p))?.sha !== keep.sha) put.push({ path: p, mode: keep.mode, sha: keep.sha })
+      }
+      const path = w.at
+      const at = await entryAt(dir, cur, path)
+      const d = await decide(dir, path, b, l, r)
+      if (d.sha !== (at?.sha ?? null)) put.push({ path, mode: d.mode, sha: d.sha })
+      // 挪了地方放（原来的名字被另一篇占着）：本机那一版和放下的不一样就算冲突，另存一份
+      const real = d.real ?? (w.moved.length && l && l.sha !== d.sha ? { type: kindOf(path), copy: l.sha } : null)
+      if (real) await addConflict(real.type, path, d.mode, real.copy, w.mineAt, w.theirAt)
+    }
+  }
+
+  // 兜底：要写进工作区、要提交的笔记和笔迹里出现 git 的冲突标记（两边原来都没有，是合出来的）：不写，按冲突处理，
+  // 原处放远程那一版、本机那一版另存。两边都没有这个文件（认不出该放哪一版）：这次不同步，库一个字不动
+  let tree = await patchTree(dir, f, curTree, put)
+  const fresh = new Set((await git(dir, ['diff-tree', '-r', '--name-only', '-z', local, tree], { timeoutMs: WRITE_MS })).split('\0').filter(Boolean))
+  const marked: string[] = []
+  for (const p of (await git(dir, ['diff-tree', '-r', '--name-only', '-z', upstream, tree], { timeoutMs: WRITE_MS })).split('\0')) {
+    if (!p || !fresh.has(p) || !/\.(md|ink)$/i.test(p)) continue
+    const e = await entryAt(dir, tree, p)
+    if (e && hasConflictMarkers((await readBlob(dir, e.sha)).toString('utf8'))) marked.push(p)
+  }
+  if (marked.length) {
+    for (const p of marked) {
+      const [l, r] = await Promise.all([entryAt(dir, local, p), entryAt(dir, upstream, p)])
+      const keep = r ?? l
+      if (!keep) throw new GitError(`合并「${p}」时出了 Git 的冲突标记，认不出该留哪一版：这次没同步，库没有改动`, [], '')
+      put.push({ path: p, mode: keep.mode, sha: keep.sha })
+      if (l && r && l.sha !== r.sha) await addConflict(/\.ink$/i.test(p) ? 'ink' : 'md', p, keep.mode, l.sha, p, p)
+    }
+    tree = await patchTree(dir, f, curTree, put)
+  }
+  if (tree !== curTree) {
+    const msg = conflicts.length ? `同步冲突：${said.join('；')}` : '同步：两边都改了的文件按两头合好'
+    cur = (await git(dir, ['commit-tree', tree, '-p', cur, '-m', msg])).trim()
+  }
+  opts.signal?.throwIfAborted()
+  await applySync(dir, f, mark, cur)
+  return { pulled, conflicts }
+}
+
+/**
+ * 同步要的 Git 版本：merge-tree --merge-base 要 2.40，merge-file --object-id 要 2.43。打包的软件用自带的 2.56.1；
+ * 开发时（没设 CN_GIT_DIR）用 PATH 里的系统 git，老的苹果命令行工具（约 2.39）没有这两个：--merge-base 直接报错，
+ * merge-file 的失败会被当成「合不上」吞掉、每个文字冲突都变成副本。所以同步一开头查一次，不够就直接报，不悄悄降级
+ */
+export const MIN_SYNC_GIT: readonly [number, number] = [2, 43]
+const gitVersionOk = new Map<string, Promise<void>>()
+export function parseGitVersion(out: string): [number, number] | null {
+  const m = /git version (\d+)\.(\d+)/.exec(out)
+  return m ? [Number(m[1]), Number(m[2])] : null
+}
+function needGitVersion(dir: string): Promise<void> {
+  const file = gitEnv().file
+  let p = gitVersionOk.get(file)
+  if (!p) {
+    p = git(dir, ['--version']).then((out) => {
+      const v = parseGitVersion(out)
+      if (v && (v[0] > MIN_SYNC_GIT[0] || (v[0] === MIN_SYNC_GIT[0] && v[1] >= MIN_SYNC_GIT[1]))) return
+      throw new GitError(`同步需要 Git ${MIN_SYNC_GIT.join('.')} 以上，当前为 ${v ? v.join('.') : out.trim()}（${file}）：未同步，库未改动。请安装新版 Git，或设置 CN_GIT_DIR 使用应用自带的 Git`, ['--version'], '')
+    })
+    gitVersionOk.set(file, p)
+    p.catch(() => gitVersionOk.delete(file))
+  }
+  return p
+}
+
+/** 联网那几步（fetch、push）：不设总时长，卡没卡住看有没有进展（net-watch.ts：stderr 和网上收发的字节数） */
+const net = (o: PullOptions): GitOptions => ({
+  timeoutMs: o.timeoutMs ?? 0,
+  idleMs: o.idleMs ?? NET_IDLE_MS,
+  ...(o.waitMs ? { waitMs: o.waitMs } : {}),
+  ...(o.signal ? { signal: o.signal } : {}),
+})
 
 /** 同一个库的同步排队（自动同步、点「同步」、打开时先拉撞在一起时）：一个做完再做下一个 */
 const syncQueues = new Map<string, Promise<unknown>>()
@@ -1125,103 +2013,100 @@ function oneSyncAtATime<T>(dir: string, fn: () => Promise<T>): Promise<T> {
 }
 
 /**
- * 把本机的提交 rebase 到远程那头上（拉、同步都走这里）。在提交队里做：这一会儿软件里别的提交都等着，不往分离的 HEAD 上记。
- * 开始前在 .git 里记一笔（谁在同步、同步前在哪、正在跑的那个 git）：画布今日、下次打开时认得出这是正在做的还是被打断留下的。
- * rebase 本机做，不限时（半路杀掉库就停在一半）。停在冲突上先交给 resolve 合；合不了、或者 rebase 出了别的错，修回同步前
- * （recoverNow：同步前的提交、rebase 途中又改了的都留下），修不回来照实报，不吞。
- * 被 signal 停下（退出软件）：不在这里修，留给下次打开时修（记号上的进程那时已经没了）
+ * 拉：取远程，在提交队里先把本地改动提交，再把本机的提交在内存里接到远程后面、换工作区（不推）。打开库时先拉一次（设置 › Git和同步）用它，同步也是先走这一步。
+ * 库停在上次被打断的同步上：先修回同步前（ensureReady）再拉。换工作区时本机正好改了要换的文件：重新提交、重新算，最多 3 次。
+ * opts.timeoutMs 只管联网那几步的总时长（默认不限），卡住看的是 idleMs、waitMs（net-watch.ts：正在传时 3 分钟没有进展、推完等远程 10 分钟没回应）
  */
-async function rebaseOnto(dir: string, upstream: string, branch: string, opts: PullOptions): Promise<{ kind: 'conflict'; message: string } | null> {
-  return withCommitLock(dir, async () => {
-    const f = await gitFiles(dir)
-    const mark: SyncMark = { pid: process.pid, since: procSince, branch, before: await revParse(dir, 'HEAD'), at: Date.now() }
-    await atomicWrite(f.mark, JSON.stringify(mark))
-    syncing.add(dir)
-    try {
-      try {
-        await git(dir, ['rebase', upstream], {
-          timeoutMs: 0,
-          env: { GIT_EDITOR: 'true' },
-          ...(opts.signal ? { signal: opts.signal } : {}),
-          onSpawn: (pid) => atomicWriteSync(f.mark, JSON.stringify({ ...mark, git: pid, gitSince: Date.now() })),
-        })
-      } catch (e) {
-        if (!(e instanceof GitError) || opts.signal?.aborted) throw e
-        const conflict = (await git(dir, ['diff', '--name-only', '--diff-filter=U'])).trim() !== ''
-        if (!(conflict && opts.resolve && (await resolveRebase(dir, opts.resolve, opts.signal)))) {
-          const rebaseDir = stateOf(f).rebaseDir
-          if (rebaseDir) {
-            try {
-              await recoverNow(dir, f, rebaseDir)
-            } catch (er) {
-              throw new GitError(`同步中断，没能恢复到同步前：${String((er as Error).message).replace(/^git \w+ 失败：/, '')}`, ['rebase', upstream], (er as GitError).stderr ?? '')
-            }
-          }
-          if (conflict) return { kind: 'conflict', message: e.message }
-          throw new GitError(`同步中断，已恢复到同步前：${e.message.replace(/^git \w+ 失败：/, '')}`, e.args, e.stderr)
-        }
-      }
-      return null
-    } finally {
-      syncing.delete(dir)
-      // 库不在 rebase 上了（做完了、修回去了、根本没开始）：记号不留，免得以后用户自己在终端里 rebase 时被当成同步留下的
-      if (!stateOf(f).rebaseDir) await rm(f.mark, { force: true })
-    }
+export function pull(dir: string, opts: PullOptions = {}): Promise<PullResult> {
+  return oneSyncAtATime(dir, async () => {
+    const p = await pullNow(dir, opts)
+    return p.kind === 'ok' ? { kind: 'ok', committed: p.committed, pulled: p.pulled, conflicts: p.conflicts } : p
   })
 }
-
-/**
- * 拉：先把本地改动提交，再取远程、rebase 到远程上（不推）。打开库时先拉一次（设置 › Git和同步）用它，同步也是先走这一步。
- * 库停在上次被打断的同步上：先修回同步前（ensureReady）再拉。rebase 冲突时先交给 resolve（给了的话）合；还是合不了就修回拉之前，交给用户处理。
- * opts.timeoutMs 只管联网那几步的总时长（默认不限），卡住看的是 idleMs（默认 3 分钟没有进度）；本机的 rebase 不限时
- */
-export function pull(dir: string, opts: PullOptions = {}): Promise<PullResult & { remote?: string; branch?: string; remoteHead?: string | null; before?: string | null }> {
-  return oneSyncAtATime(dir, () => pullNow(dir, opts))
-}
-async function pullNow(dir: string, opts: PullOptions): Promise<PullResult & { remote?: string; branch?: string; remoteHead?: string | null; before?: string | null }> {
+async function pullNow(dir: string, opts: PullOptions): Promise<PullResult | { kind: 'ok'; committed: string | null; pulled: number; conflicts: SyncConflict[]; remote: string; branch: string; remoteHead: string | null }> {
   // 排在前一次后面、轮到时已经被停下（退出软件）：不开始
   opts.signal?.throwIfAborted()
   if (!(await hasRemote(dir))) return { kind: 'no-remote' }
+  await needGitVersion(dir)
   await withCommitLock(dir, () => ensureReady(dir))
-  const st = await status(dir)
-  const committed = st.length ? await commitAll(dir, describeChanges(st)) : null
   const branch = await currentBranch(dir)
   const remote = (await git(dir, ['remote'])).trim().split('\n')[0]!
-  const before = await revParse(dir, 'HEAD')
-
   await git(dir, ['fetch', '--progress', remote], net(opts))
   const remoteHead = await revParse(dir, `${remote}/${branch}`)
-  let pulled = 0
-  if (remoteHead) {
-    pulled = Number((await git(dir, ['rev-list', '--count', `HEAD..${remote}/${branch}`])).trim())
-    if (pulled > 0) {
-      opts.signal?.throwIfAborted()
-      const r = await rebaseOnto(dir, `${remote}/${branch}`, branch, opts)
-      if (r) return r
+  const f = await gitFiles(dir)
+  let committed: string | null = null
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const r = await withCommitLock(dir, async () => {
+        const st = await status(dir)
+        if (st.length) committed = (await commitAllNow(dir, describeChanges(st))) ?? committed
+        if ((await currentBranch(dir)) !== branch) throw new GitError(`同步过程中分支已切换（原为 ${branch}）：本次未拉取`, [], '')
+        return remoteHead ? integrate(dir, f, branch, remoteHead, opts) : { pulled: 0, conflicts: [] }
+      })
+      return { kind: 'ok', committed, pulled: r.pulled, conflicts: r.conflicts, remote, branch, remoteHead }
+    } catch (e) {
+      if (!(e instanceof WorktreeMoved) || attempt >= 2) throw e
     }
   }
-  return { kind: 'ok', committed, pulled, remote, branch, remoteHead, before }
 }
 
+/** 推被拒（别人刚推了，不是快进） */
+const rejected = (e: unknown) => e instanceof GitError && /\[rejected\]|non-fast-forward|fetch first|\[remote rejected\].*(stale|lock)/i.test(e.stderr)
+
 /**
- * 同步：先把本地改动提交，再 pull --rebase，再 push。
- * rebase 冲突时先交给 resolve 合（pull 那里）；合不了修回同步前，交给用户处理。
- * 推的是分支本身（refs/heads/<分支>），推之前再看一眼库没停在半路上、HEAD 指着这个分支：不往远程推分离的 HEAD
+ * 同步：先提交、拉（pull 那里：在内存里接、真冲突留副本和记录、只动变了的文件），再推。推被拒（别人刚推了）再来一轮，最多 3 次。
+ * 推的是分支本身（refs/heads/<分支>），推之前再看一眼库没停在半路上、HEAD 指着这个分支：不往远程推分离的 HEAD。
+ * 成功以后清掉更早的「修回同步前」备份记录（只留最近 3 次，pruneBackups）
  */
 export function sync(dir: string, opts: PullOptions = {}): Promise<SyncResult> {
   return oneSyncAtATime(dir, async () => {
-    const p = await pullNow(dir, opts)
-    if (p.kind !== 'ok') return p.kind === 'no-remote' ? { kind: 'no-remote' } : { kind: 'conflict', message: p.message }
-    const { remote, branch, remoteHead, before } = p as Required<typeof p>
-    const local = `refs/heads/${branch}`
-    const ahead = remoteHead ? Number((await git(dir, ['rev-list', '--count', `${remote}/${branch}..${local}`])).trim()) : before ? 1 : 0
-    if (ahead > 0) {
-      await withCommitLock(dir, () => ensureReady(dir))
-      if ((await currentBranch(dir)) !== branch) throw new GitError(`同步途中分支换了（原来是 ${branch}）：这次没推`, [], '')
-      await git(dir, ['push', '--progress', '-u', remote, `${local}:${local}`], net(opts))
+    let committed: string | null = null
+    let pulledAll = 0
+    const conflicts: SyncConflict[] = []
+    for (let round = 0; ; round++) {
+      const p = await pullNow(dir, opts)
+      if (p.kind !== 'ok') return { kind: 'no-remote' }
+      const { remote, branch, remoteHead } = p as Extract<typeof p, { remote: string }>
+      committed ??= p.committed
+      pulledAll += p.pulled
+      conflicts.push(...p.conflicts)
+      const local = `refs/heads/${branch}`
+      const ahead = remoteHead ? Number((await git(dir, ['rev-list', '--count', `${remote}/${branch}..${local}`])).trim()) : (await revParse(dir, 'HEAD')) ? 1 : 0
+      if (ahead > 0) {
+        await withCommitLock(dir, () => ensureReady(dir))
+        if ((await currentBranch(dir)) !== branch) throw new GitError(`同步过程中分支已切换（原为 ${branch}）：本次未推送`, [], '')
+        try {
+          opts.onStep?.({ step: 'push' })
+          await git(dir, ['push', '--progress', '-u', remote, `${local}:${local}`], { ...net(opts), onProgress: (p) => opts.onStep?.({ step: 'push', ...p }) })
+        } catch (e) {
+          if (rejected(e) && round < 2) continue
+          throw e
+        }
+      }
+      await pruneBackups(dir)
+      return { kind: 'ok', committed, pulled: pulledAll, pushed: ahead > 0, conflicts }
     }
-    return { kind: 'ok', committed: p.committed, pulled: p.pulled, pushed: ahead > 0 }
   })
+}
+
+/** 「修回同步前」留的备份记录（refs/canvas-notes/recover-<时间>/…）只留最近几次（规则文件第六节） */
+export const KEEP_BACKUPS = 3
+
+/**
+ * 清掉更早的备份记录：只清这一版自己留的 recover-<时间>，按名字里的时间留最近 KEEP_BACKUPS 次。
+ * 以前版本留的 stuck-<时间>（用户库里 384 个）不在这里清，等用户定
+ */
+export async function pruneBackups(dir: string, keep = KEEP_BACKUPS): Promise<number> {
+  const refs = (await git(dir, ['for-each-ref', '--format=%(refname)', 'refs/canvas-notes/'])).trim().split('\n').filter(Boolean)
+  const groups = new Map<string, string[]>()
+  for (const r of refs) {
+    const m = /^refs\/canvas-notes\/(recover-\d{8}-\d{6}(?:-\d+)?)\//.exec(r)
+    if (m) (groups.get(m[1]!) ?? groups.set(m[1]!, []).get(m[1]!)!).push(r)
+  }
+  const old = [...groups.keys()].sort().reverse().slice(keep)
+  if (!old.length) return 0
+  await git(dir, ['update-ref', '--stdin'], { input: old.flatMap((g) => groups.get(g)!.map((r) => `delete ${r}`)).join('\n') + '\n' })
+  return old.length
 }
 
 /**
@@ -1298,12 +2183,12 @@ async function revertNow(dir: string, hash: string, o: RevertOptions): Promise<s
       await git(dir, ['revert', '--abort'], { timeoutMs: 0 })
     } catch (e) {
       if (!(e instanceof GitError)) throw e
-      return new GitError(`撤回不了，退回撤回之前也没成功：${e.message.replace(/^git \w+ 失败：/, '')}`, e.args, e.stderr)
+      return new GitError(`无法撤销，也无法退回撤销前的状态：${e.message.replace(/^git \w+ 失败：/, '')}`, e.args, e.stderr)
     }
-    return new Error(o.conflict?.(files) ?? '撤回不了：那之后这几处又被改过了，需要手动处理。')
+    return new Error(o.conflict?.(files) ?? '无法撤销：之后这几处又被修改过，需要手动处理。')
   }
   // 不给说明：用中文「撤回」接上原来那次的说明（AI、剪藏、导入、视频的撤回都走这里；git 自己的是英文「Revert "…"」）
-  const message = o.message ?? `撤回${(await git(dir, ['log', '-1', '--format=%s', hash])).trim()}`
+  const message = o.message ?? `撤销${(await git(dir, ['log', '-1', '--format=%s', hash])).trim()}`
   try {
     if (!o.resolve) {
       // 不用按字合并的：照旧一步撤回（git 要求暂存区干净，不会把别的东西带进来），再把说明换成中文
@@ -1359,7 +2244,7 @@ async function revertPathsNow(dir: string, hash: string, paths: string[], messag
     await git(dir, ['apply', '-R', file], { timeoutMs: 0 })
   } catch (e) {
     if (!(e instanceof GitError)) throw e
-    throw new Error('撤回不了：那之后这几处又被改过了，需要手动处理。')
+    throw new Error('无法撤销：之后这几处又被修改过，需要手动处理。')
   } finally {
     await rm(file, { force: true })
   }

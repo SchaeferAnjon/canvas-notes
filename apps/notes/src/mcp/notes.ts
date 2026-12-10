@@ -64,6 +64,7 @@ const relOf = (root: string, abs: string) => abs.slice(root.length + 1).split(se
 
 /** 外面给的路径：相对库根、不出库、不进点开头的文件夹；不带 .md 的补上 */
 export function cleanPath(p: unknown): string {
+  // ui-text-keep：给 MCP 调用方的英文错误，路径是例子
   if (typeof p !== 'string' || !p.trim()) throw new UserError('path is required: a note path relative to the vault root, e.g. "课程/ecp/第1讲.md"')
   let s = p.trim().replace(/\\/g, '/').replace(/^\.\/+/, '')
   if (s.startsWith('/')) throw new UserError(`path must be relative to the vault root, not absolute: ${s}`)
@@ -394,8 +395,8 @@ export interface RecentItem {
 
 export function byOf(subject: string): RecentItem['by'] {
   if (/^AI：/.test(subject)) return 'ai-chat'
-  if (/^(梦游：|收下梦游|撤回梦游)/.test(subject)) return 'dream'
-  if (/^(撤回)?自动化「/.test(subject)) return 'automation'
+  if (/^(梦游：|收下梦游|撤回梦游|撤销梦游)/.test(subject)) return 'dream' // 「撤回梦游」是 2026-12-09 以前的写法
+  if (/^(撤回|撤销)?自动化「/.test(subject)) return 'automation'
   return 'you'
 }
 

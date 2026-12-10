@@ -242,7 +242,7 @@ export function AiDock(props: AiDockProps) {
       const id = r.id
       void (src ? R.load(src).then(() => R.switchChat(src, id)) : C.switchOlder(r.key, id)).then(show)
     },
-    ...(canMove ? { bindHere: () => void move({ page: here.key, label: here.label }), unbind: () => void move({ page: NO_PAGE, label: t('没挂页面') }) } : {}),
+    ...(canMove ? { bindHere: () => void move({ page: here.key, label: here.label }), unbind: () => void move({ page: NO_PAGE, label: t('未关联页面') }) } : {}),
     // 自己在菜单里、「回到」点了别的一段：这个网页不再留在原来那段（换页留着的那段点「切到这页的 AI」不算：那是换页，不是不留了）
     pick: (c) => {
       if (web && stayed && !away?.kept && (c?.key ?? here.key) !== stayed.key) clearStay(web)
@@ -257,7 +257,7 @@ export function AiDock(props: AiDockProps) {
   const awaySrc = away ? readSrc(away.key) : null
   /** 这一格显示的读 PDF 对话：看别处的读 PDF 对话时是它，不然是这里的（选中了几篇「问AI」时不显示） */
   const shownReading = pickOverPdf ? null : away ? awaySrc : reading
-  const chatPlace = pickOverPdf ? { key: PICKED_KEY, label: t('选中的{n}个', { n: picked.items.length }) } : away && !awaySrc ? away : herePlace
+  const chatPlace = pickOverPdf ? { key: PICKED_KEY, label: t('已选中 {n} 个', { n: picked.items.length }) } : away && !awaySrc ? away : herePlace
   // 记下这一回看着的是哪段（effect 在上面那个之后跑：中间换了一篇的那一下，上面读到的还是换之前的）
   useEffect(() => {
     shown.current = away ? { key: away.key, label: away.label } : shownReading ? here : chatPlace

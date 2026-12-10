@@ -30,7 +30,7 @@ test('全局速记：快捷键注册上了，菜单栏有入口；回车进收�
   try {
     expect(await app.evaluate(({ globalShortcut }) => globalShortcut.isRegistered('Alt+Command+Shift+F19'))).toBe(true)
     const labels = await app.evaluate(() => (globalThis as unknown as { cnQuick: QuickHook }).cnQuick.menu.items.map((i) => i.label))
-    expect(labels).toEqual(['速记', `打开 ${BRAND.name}`, '现在梦游', '', '退出'])
+    expect(labels).toEqual(['速记', `打开 ${BRAND.name}`, '立即梦游', '', '退出'])
 
     const quick = await openQuick(app)
     await expect.poll(() => quickVisible(app)).toBe(true)
@@ -64,7 +64,7 @@ test('全局速记：快捷键注册上了，菜单栏有入口；回车进收�
 
     // 「不用了」：以后不再提示去开权限（记在设置里）
     await openQuick(app)
-    await quick.getByTestId('quick-hint').getByRole('button', { name: '不用了' }).click()
+    await quick.getByTestId('quick-hint').getByRole('button', { name: '不再提示' }).click()
     await expect(quick.getByTestId('quick-hint')).toHaveCount(0)
     expect(JSON.parse(readFileSync(join(run.userData, 'settings.json'), 'utf8')).quickHint).toBe(false)
     await box.press('Escape')

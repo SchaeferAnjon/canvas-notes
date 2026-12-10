@@ -20,15 +20,15 @@ type Change = NonNullable<StoredMsg['change']>
 /** 存下来的小标是中文身份（新 / 改 / 改名 / 移动 / 删），画的时候翻 */
 function kindLabel(k: string): string {
   // 不翻：存下来的身份，和它比
-  if (k === '新') return t('新', { ctx: '改动卡' })
+  if (k === '新') return t('新建', { ctx: '改动卡' })
   // 不翻：存下来的身份，和它比
-  if (k === '改') return t('改', { ctx: '改动卡' })
+  if (k === '改') return t('修改', { ctx: '改动卡' })
   // 不翻：存下来的身份，和它比
-  if (k === '改名') return t('改名', { ctx: '改动卡' })
+  if (k === '重命名') return t('重命名', { ctx: '改动卡' })
   // 不翻：存下来的身份，和它比
   if (k === '移动') return t('移动', { ctx: '改动卡' })
   // 不翻：存下来的身份，和它比
-  if (k === '删') return t('删', { ctx: '改动卡' })
+  if (k === '删') return t('删除', { ctx: '改动卡' })
   return k
 }
 
@@ -78,7 +78,7 @@ export function ChangeBlock({ change, onRevert, onHistory, onOpen }: { change: C
       const [to, was] = renames[0]!
       if (e.before?.includes(`[[${titleOf(was)}`) && e.after?.includes(`[[${titleOf(to)}`)) return relinkSay(titleOf(was), titleOf(to), e.before, e.after)
     }
-    return e.before !== null && e.before === e.after ? t('内容没变') : e.summary
+    return e.before !== null && e.before === e.after ? t('内容未变') : e.summary
   }
   const toggle = (p: string) =>
     setOpen((s) => {
@@ -92,7 +92,7 @@ export function ChangeBlock({ change, onRevert, onHistory, onOpen }: { change: C
     <div ref={box} className={'aichg' + (change.reverted ? ' reverted' : '')} data-testid="ai-change">
       <div className="hd">
         <Codicon name="git-commit" size={14} />
-        {change.reverted ? t('已撤回') : t('改了{n}个文件', { n: files.length })}
+        {change.reverted ? t('已撤销') : t('已修改 {n} 个文件', { n: files.length })}
         {!change.reverted && (added > 0 || removed > 0) && (
           <span className="tot">
             {added > 0 && <span className="add">+{added}</span>}
@@ -102,7 +102,7 @@ export function ChangeBlock({ change, onRevert, onHistory, onOpen }: { change: C
         <code>{(change.reverted ?? c).hash.slice(0, 7)}</code>
         <span className="sp" />
         {/* 撤回：各处同一颗（无边框、discard 图标，task-eavzx） */}
-        {!change.reverted && <UndoButton label={t('撤回')} onClick={onRevert} />}
+        {!change.reverted && <UndoButton label={t('撤销')} onClick={onRevert} />}
       </div>
       {files.map((f) => {
         const from = moved[f.path]
@@ -145,10 +145,10 @@ export function ChangeBlock({ change, onRevert, onHistory, onOpen }: { change: C
         )
       })}
       <div className="ft">
-        {change.reverted ? t('又做了一次反向提交，文件回到了AI改之前') : change.only ? t('自动提交收进去的') : t('已提交到main')}
+        {change.reverted ? t('已进行反向提交，文件已恢复到 AI 修改前') : change.only ? t('自动提交收进去的') : t('已提交到 main')}
         {onHistory && (
           <button className="lnk" onClick={onHistory}>
-            {t('在历史里看')}
+            {t('在历史中查看')}
           </button>
         )}
       </div>
@@ -168,7 +168,7 @@ function FileActs({ f, onOpen }: { f: DiffEntry; onOpen?(path: string): void }) 
   return (
     <span className="acts">
       {onOpen && (
-        <button className="ib" aria-label={t('打开这篇')} data-tip={f.exists ? t('打开这篇') : t('这篇现在已经不在原处了（挪走或删了）')} disabled={!f.exists} onClick={() => onOpen(f.path)}>
+        <button className="ib" aria-label={t('打开这篇')} data-tip={f.exists ? t('打开这篇') : t('此笔记已不在原处（已移动或删除）')} disabled={!f.exists} onClick={() => onOpen(f.path)}>
           <Codicon name="go-to-file" size={14} />
         </button>
       )}
@@ -193,7 +193,7 @@ function FileDiff({ res, entry, say, onOpen }: { res: DiffResult | { error: stri
     return entry
   }, [entry])
   if (!res) return <div className="fx-msg">{t('读取中…')}</div>
-  if ('error' in res) return <div className="fx-msg">{t('读不出这次改动：{err}', { err: res.error })}</div>
+  if ('error' in res) return <div className="fx-msg">{t('无法读取此次改动：{err}', { err: res.error })}</div>
   if (!f) return <div className="fx-msg">{t('这次提交里读不到这个文件的改动')}</div>
   const same = f.before !== null && f.before === f.after
   return (
@@ -205,7 +205,7 @@ function FileDiff({ res, entry, say, onOpen }: { res: DiffResult | { error: stri
         <FileActs f={entry!} onOpen={onOpen} />
       </div>
       {f.kind === 'binary' ? (
-        <div className="fx-msg">{t('这种文件在这里看不了，打开看')}</div>
+        <div className="fx-msg">{t('此类文件无法在此预览，打开查看')}</div>
       ) : same ? null : (
         <div className="fx-scroll">{f.kind === 'image' ? <Images f={f} res={res} /> : <TextDiff f={f} res={res} look="source" layout="unified" />}</div>
       )}

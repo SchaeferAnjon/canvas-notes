@@ -12,7 +12,7 @@ const apply = (doc: string, pos: number, text: string) => {
   return { out, r, at: out.slice(r.cursor) }
 }
 
-describe('插进文档（剪进文档、AI 回答、记下这一刻）：插在光标所在段后面，光标落在下面新的空段落', () => {
+describe('插进文档（剪藏到文档、AI 回答、记下这一刻）：插在光标所在段后面，光标落在下面新的空段落', () => {
   it('段落中间：引文和上下两段各隔一个空行，中间多一个空段落放光标', () => {
     const doc = '# 标题\n\n财富是靠专长。\n\n最后一段。\n'
     const { out, r } = apply(doc, doc.indexOf('专长'), '> 引文\n—— [来源](https://a.cn)')

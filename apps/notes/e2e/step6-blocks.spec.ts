@@ -68,7 +68,7 @@ async function dragBlock(page: Page, text: string, target: string, where: 'befor
 
 const read = (vault: string, name: string) => readFileSync(join(vault, name), 'utf8')
 
-test('拖把手挪块：整块挪过去，块之间一个空行；紧凑列表里挪列表项不加空行；⌘Z 撤回', async () => {
+test('拖把手挪块：整块挪过去，块之间一个空行；紧凑列表里挪列表项不加空行；⌘Z 撤销', async () => {
   const md = '# 清单\n\n第一段\n\n第二段\n\n要买：\n- 苹果\n- 香蕉\n- 梨\n\n第三段\n'
   const run = await launch({ '清单.md': md })
   const { page, vault } = run
@@ -168,7 +168,7 @@ test('/ 菜单：插入标题、待办、表格、链接到笔记、日期；打
     // DESIGN.v3 6.3 的四组 15 项 + 提示块 5 种、折叠块、日期、数据库、拍导图（提示块 5 种不打字就全列，task-r00en；拍导图 task-wuv05 加在「图片和表格」最后）
     await expect(slash(page).getByRole('option')).toHaveCount(24)
     await expect(slash(page).getByRole('option', { name: /拍导图/ })).toHaveCount(1)
-    await expect(slash(page).locator('.slash-g')).toHaveText(['基本', '图片和表格', '链接', 'AI'])
+    await expect(slash(page).locator('.slash-g')).toHaveText(['基础', '图片和表格', '链接', 'AI'])
     await page.keyboard.press('Escape')
     await expect(slash(page)).toBeHidden()
     await page.keyboard.press('Backspace')

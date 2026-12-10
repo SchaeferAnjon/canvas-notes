@@ -42,7 +42,7 @@ const roleDoes = (t: T, r: Role): string =>
       ? t('不碰')
       : r === 'unsure'
         ? t('不往里放')
-        : t('能放进去')
+        : t('可放入')
 
 export function useRoles() {
   const [view, setView] = useState<RolesView | null>(null)
@@ -70,7 +70,7 @@ export function RolesSection(props: { view: RolesView | null; onView(v: RolesVie
     try {
       const v = await window.cn.dreamRoles(true)
       setDraft(v.rows)
-      props.onNotice(t('照现在的文件夹重新认了一遍，点「确认」才存'))
+      props.onNotice(t('已按当前文件夹重新识别，点击「确认」后保存'))
     } catch (e) {
       props.onNotice((e as Error).message)
     } finally {
@@ -83,24 +83,24 @@ export function RolesSection(props: { view: RolesView | null; onView(v: RolesVie
       const v = await window.cn.dreamRolesSave(rows.map(({ folder, role, why }) => ({ folder, role, why, sure: 'high' })))
       setDraft(null)
       props.onView(v)
-      props.onNotice(t('已存 · 梦游以后照这张表整理'))
+      props.onNotice(t('已保存 · 梦游以后照这张表整理'))
     } catch (e) {
       props.onNotice((e as Error).message)
     } finally {
       setBusy(null)
     }
   }
-  const pick = (folder: string, role: Role) => setDraft(rows.map((r) => (r.folder === folder ? { ...r, role, why: r.role === role ? r.why : t('你改的') } : r)))
+  const pick = (folder: string, role: Role) => setDraft(rows.map((r) => (r.folder === folder ? { ...r, role, why: r.role === role ? r.why : t('手动修改') } : r)))
 
   const status = !view
     ? t('正在看这个库……')
     : dirty
-      ? t('改了还没存，点「确认」写进库里')
+      ? t('有未保存的更改，点击「确认」写入库中')
       : view.confirmed
         ? t('确认过：{date} · 存在库里的 {file}', { date: dateText(new Date(`${view.confirmed}T12:00:00`).getTime()), file: ROLES_FILE })
         : view.guessed.length
-          ? t('还没确认：{n}个文件夹是梦游猜的，梦游先照猜的整理', { n: view.guessed.length })
-          : t('都是画布笔记自带的分类，不用确认')
+          ? t('尚未确认：{n} 个文件夹由梦游推测，梦游暂按推测结果整理', { n: view.guessed.length })
+          : t('均为预设分类，无需确认')
 
   return (
     <>
@@ -112,7 +112,7 @@ export function RolesSection(props: { view: RolesView | null; onView(v: RolesVie
         </span>
         <button className="btn btn-sm btn-ghost" disabled={!!busy || !view} onClick={() => void again()}>
           {busy === 'infer' ? <Codicon name="loading" size={14} className="spin" /> : <Codicon name="refresh" size={14} />}
-          {t('重新认一遍')}
+          {t('重新识别')}
         </button>
         {/* 确认过又没改：只留「重新认一遍」（主按钮存前是确认，存后不占位置） */}
         {(dirty || !view?.confirmed) && (
@@ -122,8 +122,8 @@ export function RolesSection(props: { view: RolesView | null; onView(v: RolesVie
           </button>
         )}
       </div>
-      <div className="dset-roles" role="list" aria-label={t('这个库怎么分')} data-row="dRoles">
-        {!rows.length && view && <div className="empty">{t('库里还没有文件夹')}</div>}
+      <div className="dset-roles" role="list" aria-label={t('库结构')} data-row="dRoles">
+        {!rows.length && view && <div className="empty">{t('库中暂无文件夹')}</div>}
         {rows.map((r) => {
           const sub = r.folder.includes('/')
           const unsure = !dirty && !view?.confirmed && view?.guessed.includes(r.folder) && r.sure === 'low'

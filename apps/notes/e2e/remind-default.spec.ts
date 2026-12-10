@@ -14,7 +14,7 @@ async function ask(page: Page, text: string) {
   const box = chat(page).getByRole('textbox', { name: '问 AI' })
   await box.fill(text)
   await box.press('Enter')
-  await expect(chat(page).getByRole('button', { name: '停下' })).toBeHidden({ timeout: 20_000 })
+  await expect(chat(page).getByRole('button', { name: '停止' })).toBeHidden({ timeout: 20_000 })
   await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 20_000 })
 }
 

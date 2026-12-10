@@ -110,7 +110,7 @@ export async function askApi(
       })
     } catch (e) {
       if (signal.aborted) throw e
-      if (timedOut) throw fail(`${p.name} 等了 ${Math.round(idleMs / 1000)} 秒没回应`)
+      if (timedOut) throw fail(`${p.name} ${Math.round(idleMs / 1000)} 秒无响应`)
       const err = e as Error & { cause?: { code?: string; message?: string } }
       throw fail(`${err.message}${err.cause?.code ? `（${err.cause.code}）` : err.cause?.message ? `（${err.cause.message}）` : ''}`)
     }
@@ -152,10 +152,10 @@ export async function askApi(
       }
     } catch (e) {
       if (e instanceof TranslateError || signal.aborted) throw e
-      if (timedOut) throw fail(`${p.name} 等了 ${Math.round(idleMs / 1000)} 秒没回应`)
+      if (timedOut) throw fail(`${p.name} ${Math.round(idleMs / 1000)} 秒无响应`)
       throw fail(`${p.name} 中途断了：${(e as Error).message}`)
     }
-    if (timedOut) throw fail(`${p.name} 等了 ${Math.round(idleMs / 1000)} 秒没回应`)
+    if (timedOut) throw fail(`${p.name} ${Math.round(idleMs / 1000)} 秒无响应`)
     return text
   } finally {
     clearTimeout(idle)

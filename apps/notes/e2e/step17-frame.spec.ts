@@ -57,7 +57,7 @@ test('A 照 VS Code：面包屑以库名打头，点最后一节改名；F2 改�
     await expect(page.locator('.tab', { hasText: '设置' })).toBeVisible()
     await page.locator('.tab', { hasText: '设置' }).locator('.tl').click()
     await expect(set).toBeVisible()
-    await page.locator('.tab', { hasText: '设置' }).getByRole('button', { name: '关闭标签' }).click()
+    await page.locator('.tab', { hasText: '设置' }).getByRole('button', { name: '关闭标签页' }).click()
     await expect(page.locator('.tab', { hasText: '设置' })).toHaveCount(0)
 
     // 底栏最右的 AI 写着引擎名，点了开浮窗
@@ -71,15 +71,15 @@ test('A 照 VS Code：面包屑以库名打头，点最后一节改名；F2 改�
   }
 })
 
-test('提示出在底栏正中，不压中间的内容；带「撤回」的也一样', async () => {
+test('提示出在底栏正中，不压中间的内容；带「撤销」的也一样', async () => {
   const run = await launch({ 'a.md': '# a\n' })
   const { page } = run
   try {
     await page.keyboard.press('Meta+k')
-    await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('现在提交')
+    await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('立即提交')
     await page.keyboard.press('Enter')
     const toast = page.getByTestId('toast')
-    await expect(toast).toHaveText('没有要提交的改动')
+    await expect(toast).toHaveText('没有需要提交的改动')
     await expect(status(page).getByTestId('toast')).toBeVisible()
     const t = (await toast.boundingBox())!
     const c = (await page.locator('main.center').boundingBox())!

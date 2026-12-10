@@ -88,7 +88,7 @@ for (const [skin, tone] of [
       // 装了
       writeFileSync(installed, JSON.stringify({ pararead: '0.2.0' }))
       await w.getByTestId('pararead-download').click()
-      await w.getByRole('button', { name: '装好了，再看一下' }).click()
+      await w.getByRole('button', { name: '已安装，重新检测' }).click()
       await w.getByTestId('pararead-continue').waitFor()
       await page.mouse.move(0, 0)
       await page.waitForTimeout(400)
@@ -134,7 +134,7 @@ for (const [skin, tone] of [
       // 设置 › 读PDF › 划线颜色
       await page.keyboard.press('Meta+Comma')
       const set = page.getByRole('dialog', { name: '设置' })
-      await set.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '读PDF', exact: true }).click()
+      await set.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '读 PDF', exact: true }).click()
       await set.getByTestId('hl-kinds').scrollIntoViewIfNeeded()
       await page.mouse.move(5, 5)
       await page.waitForTimeout(400)

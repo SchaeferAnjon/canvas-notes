@@ -62,10 +62,10 @@ export const BUILTINS: readonly Builtin[] = [
   {
     id: 'link',
     name: '补双链', // 不翻
-    desc: '找出这篇提到、库里已有的笔记，加上双链', // 不翻
+    desc: '查找此笔记提到的、库中已有的笔记，添加双链', // 不翻
     tags: [['改这一篇', 'w'], ['只加链接']], // 不翻
     ctx: ['doc', 'book', 'board'],
-    rules: ['找出这篇里提到的、库里已经有的笔记', '在第一次提到的地方加上 [[双链]]', '只加链接，别的字不动'], // 不翻
+    rules: ['查找此笔记提到的、库中已有的笔记', '在第一次提到的地方加上 [[双链]]', '只加链接，别的字不动'], // 不翻
     copy: { where: ['doc', 'board'], write: 'inplace' },
   },
   {
@@ -98,19 +98,19 @@ export const BUILTINS: readonly Builtin[] = [
   {
     id: 'tidyb',
     name: '整理当前白板', // 不翻
-    desc: '按内容把卡片分成几列、排整齐，不删不改卡片', // 不翻
-    tags: [['改这块白板', 'w'], ['能撤回']], // 不翻
+    desc: '按内容将卡片分列排齐，不删除、不修改卡片', // 不翻
+    tags: [['改这块白板', 'w'], ['可撤销']], // 不翻
     ctx: ['board'],
-    rules: ['按内容把卡片分成三到六列，列名写这一组讲什么', '排整齐', '不删卡片，不改卡片内容'], // 不翻
+    rules: ['按内容把卡片分成三到六列，列名写这一组讲什么', '排整齐', '不删除卡片，不修改卡片内容'], // 不翻
     copy: { where: ['board'], write: 'inplace' },
   },
   {
     id: 'plan',
     name: '白板排成计划', // 不翻
     desc: '把卡片按这周、下周、以后分成三列，要做的事变成待办', // 不翻
-    tags: [['改这块白板', 'w'], ['只挪卡']], // 不翻
+    tags: [['改这块白板', 'w'], ['仅移动卡片']], // 不翻
     ctx: ['board'],
-    rules: ['把卡片按这周、下周、以后分成三列', '要做的事变成待办', '只挪卡、加列，不删卡，不改卡上的字'], // 不翻
+    rules: ['把卡片按这周、下周、以后分成三列', '要做的事变成待办', '仅移动卡片、添加列，不删除卡片，不修改卡片内容'], // 不翻
     copy: { where: ['board'], write: 'inplace' },
   },
   {
@@ -143,7 +143,7 @@ export const BUILTINS: readonly Builtin[] = [
   {
     id: 'review',
     name: '我问过的收成复习提纲', // 不翻
-    desc: '把这份 PDF 里你问过的问题和回答收成一页提纲', // 不翻
+    desc: '把这份 PDF 中的提问和回答整理成一页提纲', // 不翻
     tags: [['改它的笔记', 'w'], ['加在顶上']], // 不翻
     ctx: ['pdf'],
     rules: ['把这份 PDF 里问过的问题和回答收成一页复习提纲', '按页排，每条一句', '加在笔记最上面，问答原文不动'], // 不翻
@@ -170,10 +170,10 @@ export const BUILTINS: readonly Builtin[] = [
   {
     id: 'btheme',
     name: '书摘按主题分节', // 不翻
-    desc: '把这本书的划线按主题分成几节，划线和你的评价一字不改', // 不翻
-    tags: [['改这一篇', 'w'], ['只挪顺序']], // 不翻
+    desc: '把这本书的划线按主题分节，划线和评价保持原文', // 不翻
+    tags: [['改这一篇', 'w'], ['仅调整顺序']], // 不翻
     ctx: ['book'],
-    rules: ['把这本书的划线按主题分成几节，每节一个小标题', '只挪顺序、加小标题', '划线、想法和你的评价一字不改'], // 不翻
+    rules: ['把这本书的划线按主题分成几节，每节一个小标题', '仅调整顺序、添加小标题', '划线、想法和你的评价一字不改'], // 不翻
     copy: { where: ['doc'], write: 'inplace' },
   },
   {
@@ -189,7 +189,7 @@ export const BUILTINS: readonly Builtin[] = [
     id: 'week',
     name: '写这周的周记', // 不翻
     desc: '照这周改过的笔记、读过的书写一篇周记草稿', // 不翻
-    tags: [['新建：周记', 'nw'], ['先给你看']], // 不翻
+    tags: [['新建：周记', 'nw'], ['先预览']], // 不翻
     ctx: ALL,
     lib: true,
     rules: ['照这周改过的笔记、读过的书写一篇周记草稿', '按做了什么、读了什么、下周想做什么分几节', '只写笔记里有的事'], // 不翻
@@ -198,33 +198,33 @@ export const BUILTINS: readonly Builtin[] = [
   {
     id: 'inbox',
     name: '整理收件箱', // 不翻
-    desc: '分进课程、周记、剪藏这些，你点同意才挪', // 不翻
-    tags: [['挪到八个分类', 'w'], ['你点同意']], // 不翻
+    desc: '分到课程、周记、剪藏等分类，确认后移动', // 不翻
+    tags: [['移到八个分类', 'w'], ['需确认']], // 不翻
     ctx: ALL,
     lib: true,
-    rules: ['给收件箱里的每一条找它该去的分类', '拿不准的留在收件箱', '只挪不改名'], // 不翻
+    rules: ['为收件箱中的每一条查找合适的分类', '拿不准的留在收件箱', '仅移动，不重命名'], // 不翻
     copy: { where: ['folder'], write: 'answer' },
   },
   {
     id: 'clip',
     name: '剪藏这一页', // 不翻
-    desc: '把右栏开着的整个网页剪进收件箱', // 不翻
+    desc: '把右栏开着的整个网页剪藏到收件箱', // 不翻
     tags: [['新建：收件箱', 'nw']], // 不翻
     ctx: ALL,
     lib: true,
     icon: 'quote',
-    rules: ['把右栏开着的整个网页剪进收件箱'], // 不翻
+    rules: ['把右栏开着的整个网页剪藏到收件箱'], // 不翻
     copy: { where: ['web'], write: 'inbox' },
   },
   {
     id: 'dup',
     name: '找重复', // 不翻
-    desc: '找出库里内容差不多的笔记和剪藏', // 不翻
+    desc: '查找库中内容相似的笔记和剪藏', // 不翻
     tags: [['只列出来']], // 不翻
     ctx: ALL,
     lib: true,
     icon: 'files',
-    rules: ['找出库里内容差不多的笔记和剪藏'], // 不翻
+    rules: ['查找库中内容相似的笔记和剪藏'], // 不翻
     copy: { where: ['folder'], write: 'answer' },
   },
   {
@@ -321,7 +321,7 @@ export const WRITES: readonly (readonly [Write, string])[] = [
 // 不翻：键，画的地方翻
 export const STORES: readonly (readonly ['vault' | 'local', string])[] = [
   ['vault', '存在库里'], // 不翻
-  ['local', '只在这台 Mac'], // 不翻
+  ['local', '仅限本机'], // 不翻
 ]
 
 // 不翻：小标签是键，画的地方翻
@@ -329,7 +329,7 @@ const WRITE_TAG: Record<Write, Tag> = { inplace: ['改这一篇', 'w'], beside: 
 
 /** 自己的命令名字后面的小标签：写到哪（改是黄底、新建是绿底，和影响卡的文件树同一种颜色），会改文件的还有「先给你看」「能撤回」 */
 // 不翻：小标签是键，画的地方翻
-export const tagsOf = (c: Pick<AiCmd, 'write'>): Tag[] => [WRITE_TAG[c.write], ...(c.write !== 'answer' ? ([['先给你看'], ['能撤回']] as Tag[]) : [])]
+export const tagsOf = (c: Pick<AiCmd, 'write'>): Tag[] => [WRITE_TAG[c.write], ...(c.write !== 'answer' ? ([['先预览'], ['可撤销']] as Tag[]) : [])]
 
 /** 快捷回复（task-eavzx）在哪几处的 / 菜单里：AI 对话那一栏（看着文档、白板、文件夹、什么都没开）、读 PDF（HTML 也算）、网页、视频 */
 export function replyCtx(where: readonly ReplyPlace[]): Ctx[] {
@@ -463,12 +463,12 @@ export function descOf(rules: readonly AiRule[], from?: Pick<AiFrom, 'title' | '
   const answer = write === 'answer'
   if (from) {
     const p = { title: from.title, n: from.rounds }
-    return answer ? tv('照「{title}」{n} 轮前后的对比提炼', p) : tv('照「{title}」{n} 轮前后的对比提炼，每次先给你看', p)
+    return answer ? tv('照「{title}」{n} 轮前后的对比提炼', p) : tv('按「{title}」{n} 轮前后的对比提炼，每次先预览', p)
   }
   const rule = rules.find((r) => !r.off)?.t ?? ''
   const more = rules.filter((r) => !r.off).length > 1
   if (answer) return more ? tv('{rule} 等', { rule }) : rule
-  return more ? tv('{rule} 等，每次先给你看', { rule }) : tv('{rule}，每次先给你看', { rule })
+  return more ? tv('{rule} 等，每次先预览', { rule }) : tv('{rule}，每次先预览', { rule })
 }
 
 // ---------------------------------------------------------------- / 菜单
@@ -542,9 +542,9 @@ export function slashGroups(o: { here: Ctx; also?: readonly Ctx[]; q: string; mi
   let ph: string | undefined
   if (!q && !mine.length) {
     const shown = o.mine.filter((c) => !hidden.has(c.id))
-    if (!o.mine.length) ph = t('调出满意的样子后点「存成命令」，就会在这里')
-    else if (shown.length === 1 && !usable.length) ph = t('「{name}」在这里用不了：它只选了{where}', { name: shown[0]!.name, where: whereText(shown[0]!.where) || t('别处') })
-    else if (shown.length > 1 && !usable.length) ph = t('你的{n}条命令在这里都用不了：它们只选了{where}', { n: shown.length, where: whereText([...new Set(shown.flatMap((c) => c.where))]) })
+    if (!o.mine.length) ph = t('尚无命令：在 AI 对话中点「存储为命令」后显示在此处')
+    else if (shown.length === 1 && !usable.length) ph = t('「{name}」在此处不可用：仅适用于{where}', { name: shown[0]!.name, where: whereText(shown[0]!.where) || t('别处') })
+    else if (shown.length > 1 && !usable.length) ph = t('{n} 条命令在此处均不可用：仅适用于{where}', { n: shown.length, where: whereText([...new Set(shown.flatMap((c) => c.where))]) })
   }
   const title = ctxTitle(o.here)
   const here = title ? ordered(BUILTINS.filter((b) => !b.lib && b.ctx.includes(o.here) && !hidden.has(b.id) && hit(b.name)).map(itemOfBuiltin), o.slash.order) : []
@@ -633,10 +633,10 @@ export function impactOf(m: ImpactInput): Impact {
   if (m.where.includes('web')) places.push(t('网页上右键「问 AI」'))
   let note: string | null = null
   if (m.where.includes('web') && w === 'inplace') note = t('在网页上用时没有「这一篇」可改：那时新建一篇进收件箱')
-  else if (m.where.includes('folder') && w === 'inplace') note = t('在文件夹首页用时没有「这一篇」可改：那时新建一篇放进这个文件夹')
+  else if (m.where.includes('folder') && w === 'inplace') note = t('在文件夹首页使用时没有「这一篇」可改：将新建一篇保存到此文件夹')
   else if (m.where.includes('board') && w !== 'answer') note = t('白板就是这篇文档的另一种看法：在白板上用，改的是同一个文件')
   const before: TreeRow[] = [
-    { kind: 'dir', name: m.folder || t('库的最外层', { ctx: '文件树' }) },
+    { kind: 'dir', name: m.folder || t('库的根目录', { ctx: '文件树' }) },
     { kind: 'file', name: `${m.example}.md` },
   ]
   let after: TreeRow[] | null
@@ -660,21 +660,21 @@ export function impactOf(m: ImpactInput): Impact {
     cap,
     note,
     // {k:search}：界面上换成搜索现在的键（renderer/keys.ts 的 withKeys）
-    appear: places.length ? t('{places}，{k:search}「让AI做」', { places: list(places) }) : null,
-    touch: w === 'inplace' ? t('只有这一个文件；跑的时候全能模式不开') : w === 'answer' ? t('什么都不写，只读这一篇和它的图') : t('只新建这一个文件，原文只读；全能模式不开'),
-    preview: w === 'answer' ? t('不用：只在对话里回答') : t('每次都先给你看：改后的样子摆在中间，收下才写进去'),
+    appear: places.length ? t('{places}，{k:search}「让 AI 做」', { places: list(places) }) : null,
+    touch: w === 'inplace' ? t('只有这一个文件；运行时不开启全能模式') : w === 'answer' ? t('什么都不写，只读这一篇和它的图') : t('只新建这一个文件，原文只读；全能模式不开'),
+    preview: w === 'answer' ? t('不用：只在对话里回答') : t('每次先预览：修改结果显示在中栏，收下后写入'),
     locked: w !== 'answer',
-    commit: w === 'answer' ? t('没有提交') : t('1 次「AI：/{name} · {example}」，回答下面能撤回', { name, example: m.example }),
+    commit: w === 'answer' ? t('没有提交') : t('1 次「AI：/{name} · {example}」，可在回答下方撤销', { name, example: m.example }),
     who: t('{who}，跟 AI 对话那家；一两分钟', { who: m.who }),
-    store: m.store === 'vault' ? t('库里的 .canvas-notes/命令.json，跟 Git 走，换台 Mac 也在') : t('只在这台 Mac 上，不进库、不进历史'),
+    store: m.store === 'vault' ? t('库里的 .canvas-notes/命令.json，跟 Git 走，换台 Mac 也在') : t('仅保存在本机，不保存到库和历史'),
   }
 }
 
 /** 存好点不了的原因（底栏左边那句黄字）；没有是 null */
 export function saveProblem(m: { rules: readonly AiRule[]; name: string; where: readonly Where[] }): string | null {
-  if (!m.rules.some((r) => !r.off && r.t.trim())) return t('一条规矩都没勾：没有说明可存')
+  if (!m.rules.some((r) => !r.off && r.t.trim())) return t('未勾选任何规矩：没有可保存的说明')
   if (!m.name.trim()) return t('名字空着')
-  if (!m.where.length) return t('「在哪能用」一处都没选')
+  if (!m.where.length) return t('「适用位置」未选择任何位置')
   return null
 }
 

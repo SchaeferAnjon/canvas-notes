@@ -35,12 +35,12 @@ const CATALOG = [
   { id: 'getnote', name: 'Get笔记', desc: '链接、图片、录音的 AI 笔记 · 填 API Key 和 Client ID', ready: true, lang: 'zh' as const, idProp: 'getnote_id' },
   { id: 'readwise', name: 'Readwise', desc: '书和文章里的划线', ready: false, lang: 'en' as const, idProp: 'readwise_id' },
   { id: 'flomo', name: 'flomo 浮墨', desc: '每一条 memo', ready: false, lang: 'zh' as const, idProp: 'flomo_id' },
-  { id: 'raindrop', name: 'Raindrop.io', desc: '收藏的网址和划线', ready: false, lang: 'en' as const, idProp: 'raindrop_id' },
+  { id: 'raindrop', name: 'Raindrop.io', desc: '书签和划线', ready: false, lang: 'en' as const, idProp: 'raindrop_id' },
   { id: 'zotero', name: 'Zotero', desc: '文献和 PDF 标注', ready: false, lang: 'en' as const, idProp: 'zotero_key' },
 ]
 
 /** 什么时候拉（不翻：自动化页「软件自带的」那一行的说明由主进程写，和梦游那一行一样） */
-const EVERY_LABEL: Record<SyncEvery, string> = { 'open+1h': '开软件时和每小时', 'open+2h': '开软件时和每2小时', 'open+22': '开软件时和每天22:00', open: '只在开软件时', manual: '只手动' }
+const EVERY_LABEL: Record<SyncEvery, string> = { 'open+1h': '打开应用时和每小时', 'open+2h': '打开应用时和每 2 小时', 'open+22': '打开应用时和每天 22:00', open: '仅在打开应用时', manual: '只手动' }
 
 const stampOf = (d: Date) => {
   const p = (x: number) => String(x).padStart(2, '0')
@@ -57,7 +57,7 @@ export function setupSources(d: SourcesDeps) {
     ? new KeyStore(null, null)
     : new KeyStore(join(d.userData, 'sources', 'keys.json'), {
         encrypt: (s) => {
-          if (!safeStorage.isEncryptionAvailable()) throw new Error('这台 Mac 的钥匙串现在用不了，Key 没存')
+          if (!safeStorage.isEncryptionAvailable()) throw new Error('本机钥匙串暂时不可用，Key 未保存')
           return safeStorage.encryptString(s)
         },
         decrypt: (b) => safeStorage.decryptString(b),
@@ -116,7 +116,7 @@ export function setupSources(d: SourcesDeps) {
     const ctl = new AbortController()
     const done = (async (): Promise<SourcePullResult> => {
       const v = d.vault()
-      if (!v) return { ok: false, kind: 'other', error: '还没有打开库' }
+      if (!v) return { ok: false, kind: 'other', error: '未打开库' }
       send('sources:changed')
       let res: PullResult
       try {
@@ -129,7 +129,7 @@ export function setupSources(d: SourcesDeps) {
       const changed = res.files.some((f) => f !== syncStatePath(id))
       // 不翻：写进库里的自动化记录和提交说明
       const by = why === 'run' || why === 'first' ? 'run' : 'auto'
-      const whyText = why === 'open' ? '打开软件时' : why === 'auto' ? EVERY_LABEL[(await r.readState())?.settings.every ?? 'open+2h'].replace('开软件时和', '') : why === 'first' ? '第一次连上' : '点了「现在拉一次」'
+      const whyText = why === 'open' ? '打开应用时' : why === 'auto' ? EVERY_LABEL[(await r.readState())?.settings.every ?? 'open+2h'].replace('打开应用时和', '') : why === 'first' ? '第一次连上' : '点了「立即拉取」'
       let log: string | null = null
       if (changed || fail) {
         const entry = await d.engine.record({ rule: sourceRuleName(name), where: 'lib', by, why: whyText, did: res.did, files: changed ? res.files : [], ok: !fail, ...(fail ? { error: fail.error } : {}) }, `同步来源 ${name}：${res.did.join('；') || fail?.error}`)
@@ -202,7 +202,7 @@ export function setupSources(d: SourcesDeps) {
   async function saveSettings(id: string, patch: Partial<SourceSettings>): Promise<SourceSettings> {
     const r = need(id)
     const v = d.vault()
-    if (!v) throw new Error('还没有打开库')
+    if (!v) throw new Error('未打开库')
     const st = (await r.readState()) ?? (await freshState(r))
     const s = st.settings
     if (typeof patch.on === 'boolean') s.on = patch.on
@@ -246,7 +246,7 @@ export function setupSources(d: SourcesDeps) {
       const s = await info(id)
       if (!shown(s)) continue
       const rule = sourceRuleName(s.name)
-      out.push({ id: `source:${id}`, name: rule, on: s.settings.on && s.hasKey, desc: `${EVERY_LABEL[s.settings.every]} · ${s.settings.folder}${s.hasKey ? '' : ' · 这台Mac还没填Key'}`, rule, ...ruleStats(log, 'lib', rule) })
+      out.push({ id: `source:${id}`, name: rule, on: s.settings.on && s.hasKey, desc: `${EVERY_LABEL[s.settings.every]} · ${s.settings.folder}${s.hasKey ? '' : ' · 本机尚未填写 Key'}`, rule, ...ruleStats(log, 'lib', rule) })
     }
     return out
   }

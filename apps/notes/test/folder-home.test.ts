@@ -160,22 +160,22 @@ describe('按条件列出', () => {
     expect(runCond(files, week, now).map((x) => x.path)).toEqual(['课程/线性代数/草稿.md', '课程/线性代数/第3讲 导图.md'])
     expect(runCond(files, { ...week, rules: [] }, now)).toHaveLength(5)
   })
-  it('名字下面那一行（每个文件夹一个样子）：分类「分类 · 2门课 · 5篇 · 改于…」，每门课「课程 / 线性代数 · 4讲 · 5篇 · 改于…」，别的「路径 · N篇 · 改于…」', () => {
+  it('名字下面那一行（每个文件夹一个样子）：分类「分类 · 2 门课 · 5 篇 · 修改于…」，每门课「课程 / 线性代数 · 4 讲 · 5 篇 · 修改于…」，别的「路径 · N 篇 · 修改于…」', () => {
     const t = now.getTime()
-    expect(folderLead('课程/线性代数', files, { now: t })).toBe('课程 / 线性代数 · 4讲 · 5篇 · 改于今天 12:00')
+    expect(folderLead('课程/线性代数', files, { now: t })).toBe('课程 / 线性代数 · 4 讲 · 5 篇 · 修改于今天 12:00')
     // 名字认不出第几讲的课件 PDF 也算一讲（左栏按 PDF 数「0/5 讲」，两处对得上）
-    expect(folderLead('课程/线性代数', [...files, f('课程/线性代数/坏的.pdf', { 类型: '课件' })], { now: t })).toBe('课程 / 线性代数 · 5讲 · 6篇 · 改于今天 12:00')
-    expect(folderLead('课程', files, { courses: 2, now: t })).toBe('分类 · 2门课 · 5篇 · 改于今天 12:00')
-    expect(folderLead('写作', files.slice(0, 2), { now: t })).toBe('分类 · 2篇 · 改于今天 12:00')
-    expect(folderLead('项目/冰岛旅行', files.slice(0, 1), { now: t })).toBe('项目 / 冰岛旅行 · 1篇 · 改于今天 12:00')
-    expect(folderLead('项目/冰岛旅行', [], { now: t })).toBe('项目 / 冰岛旅行 · 还没有文件')
+    expect(folderLead('课程/线性代数', [...files, f('课程/线性代数/坏的.pdf', { 类型: '课件' })], { now: t })).toBe('课程 / 线性代数 · 5 讲 · 6 篇 · 修改于今天 12:00')
+    expect(folderLead('课程', files, { courses: 2, now: t })).toBe('分类 · 2 门课 · 5 篇 · 修改于今天 12:00')
+    expect(folderLead('写作', files.slice(0, 2), { now: t })).toBe('分类 · 2 篇 · 修改于今天 12:00')
+    expect(folderLead('项目/冰岛旅行', files.slice(0, 1), { now: t })).toBe('项目 / 冰岛旅行 · 1 篇 · 修改于今天 12:00')
+    expect(folderLead('项目/冰岛旅行', [], { now: t })).toBe('项目 / 冰岛旅行 · 无文件')
   })
   it('PDF 和它旁边那篇笔记算一篇（一个 PDF 一篇笔记，和左栏那一行、「里面有什么」数得一样）', () => {
     const t = now.getTime()
     const pdf = [f('剪藏/冰岛/指南.pdf', {}), f('剪藏/冰岛/指南 笔记.md', {}), f('剪藏/冰岛/路况.md', {}, 0)]
-    expect(folderLead('剪藏/冰岛', pdf, { now: t })).toBe('剪藏 / 冰岛 · 2篇 · 改于今天 12:00')
+    expect(folderLead('剪藏/冰岛', pdf, { now: t })).toBe('剪藏 / 冰岛 · 2 篇 · 修改于今天 12:00')
     // 笔记的 PDF 不在：笔记自己算一篇
-    expect(folderLead('剪藏/冰岛', pdf.slice(1), { now: t })).toBe('剪藏 / 冰岛 · 2篇 · 改于今天 12:00')
+    expect(folderLead('剪藏/冰岛', pdf.slice(1), { now: t })).toBe('剪藏 / 冰岛 · 2 篇 · 修改于今天 12:00')
   })
   it('以前微信读书同步的书摘（type: weread、没写「类型」）算书摘，不算笔记（CN-131）', () => {
     const book = f('素材/微信读书/思考，快与慢.md', { type: 'weread', bookId: '900001' }, 1)

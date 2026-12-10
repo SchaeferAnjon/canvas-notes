@@ -86,7 +86,7 @@ test('真 Claude Code：AI 对话里「再续写一点评价」写进书摘，�
     await openNote(page, '书摘')
     await page.keyboard.press('Meta+j')
     await chat(page).getByTestId('ai-effort').click()
-    await page.getByRole('menu', { name: '想多久（effort）' }).getByRole('menuitemradio', { name: /^Low/ }).click()
+    await page.getByRole('menu', { name: '推理强度' }).getByRole('menuitemradio', { name: /^Low/ }).click()
     await expect(chat(page).getByTestId('ai-effort')).toHaveText('Low')
     const before = await editorText(page)
     const box = chat(page).getByRole('textbox', { name: '问 AI' })

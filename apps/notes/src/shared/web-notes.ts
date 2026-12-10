@@ -61,8 +61,8 @@ export function webAskBlock(a: WebAsk): string {
 /** 回答头一个词：讲解一下、翻译 + 讲一讲；自己问的是「你问：原话」 */
 export function askLabel(question: string): string {
   const q = oneLine(question)
-  if (q === '给我讲解一下') return '讲解一下'
-  if (q === '先把这块翻译成中文，再讲一讲') return '翻译 + 讲一讲'
+  if (q === '给我讲解一下') return '讲解一下' // ui-text-keep：写进笔记的块头（「讲解一下 · Claude Code」），旧笔记照这个认
+  if (q === '先把这块翻译成中文，再讲一讲') return '翻译 + 讲一讲' // ui-text-keep
   return `${ASKED}：${q}`
 }
 

@@ -104,7 +104,7 @@ describe('恢复上次开着的标签', () => {
     const r = parseTabs(raw, onDrop)
     expect(r.tabs).toEqual([{ id: 'd', type: 'home' }])
     expect(drops).toHaveLength(1)
-    expect(drops[0]).toMatch(/^丢掉 7 个标签/)
+    expect(drops[0]).toMatch(/^已丢弃 7 个标签页/)
   })
 
   it('整份坏了：不是 JSON、没有列表', () => {

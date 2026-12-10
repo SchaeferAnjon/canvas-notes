@@ -53,11 +53,11 @@ export async function press(o: { table: string; col: string; path: string; at: P
     if (!(await o.ask(r.ask, o.at))) return
     r = await pressButton({ where, col: o.col, path: o.path, confirmed: true })
   }
-  if ('error' in r) return app().notice(t('按钮「{col}」没跑成：{why}', { col: o.col, why: r.error }))
+  if ('error' in r) return app().notice(t('按钮「{col}」运行失败：{why}', { col: o.col, why: r.error }))
   if (!('run' in r)) return
   const d = await doneOf(r.run)
   const e = d.entry
-  if (!e.ok) return app().notice(t('按钮「{col}」停下了：{why}', { col: o.col, why: e.error ?? '' }))
+  if (!e.ok) return app().notice(t('按钮「{col}」已停止：{why}', { col: o.col, why: e.error ?? '' }))
   app().toast({ text: t('按钮「{col}」：{did}', { col: o.col, did: e.did.join('，') }), icon: 'play', undo: e.undoable ? () => void undoRun(e.id) : undefined })
   if (d.open) openRecord({ path: d.open, src: tb.src, view: tb.view, from: o.table })
 }
@@ -135,9 +135,9 @@ export function ButtonColMenu(props: { ctx: BaseCtx; col: string; table: string;
     <div className="aic-menu" role="group" aria-label={t('按钮列')}>
       <div className="aic-mhead">
         <Codicon name="play-circle" size={12} />
-        <span>{t('按钮 · 点一下做 {n} 步', { n: steps.length })}</span>
+        <span>{t('按钮 · 点击执行 {n} 步', { n: steps.length })}</span>
       </div>
-      <div className="aic-mprompt">{steps.map((s) => stepLabel(s)).join(t('，再') + ' ') || t('还没写做什么')}</div>
+      <div className="aic-mprompt">{steps.map((s) => stepLabel(s)).join(t('，再') + ' ') || t('未设置操作')}</div>
       <button type="button" role="menuitem" onClick={() => (props.onClose(), editButton(props.table, props.col))}>
         <Codicon name="edit" size={14} />
         <span>{t('改它做什么…')}</span>
@@ -168,7 +168,7 @@ export function ButtonAddItem(props: { onPick(): void }) {
       <button type="button" role="menuitem" className="au-addbtn" onClick={props.onPick}>
         <Codicon name="play-circle" size={14} />
         <span>{t('按钮', { ctx: '数据库' })}</span>
-        <small>{t('点一下跑一串动作')}</small>
+        <small>{t('点击运行一组操作')}</small>
       </button>
     </>
   )

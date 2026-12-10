@@ -44,7 +44,7 @@ export function ImportHost(props: { onOpenInbox(): void; onShowFiles(): void; on
       const hash = await window.cnImport.undo(r.commit!)
       setProgress(null)
       setDoneToast(null)
-      props.onNotice(`撤回了这次导入 · 新提交${hash.slice(0, 7)} · ${r.notes} ${r.source === '备忘录' ? '条' : '篇'}都拿走了`)
+      props.onNotice(`已撤销此次导入 · 新提交 ${hash.slice(0, 7)} · 已移除 ${r.notes} ${r.source === '备忘录' ? '条' : '篇'}`)
     } catch (e) {
       props.onNotice(errText(e))
     }
@@ -91,12 +91,12 @@ export function ImportHost(props: { onOpenInbox(): void; onShowFiles(): void; on
         <div className="toast-cn with-act imp-done-toast" role="status" data-testid="import-toast">
           <Codicon name="check" size={14} className="ok" />
           <span>
-            {`导入了${doneToast.notes}${doneToast.source === '备忘录' ? '条' : '篇'}，${doneToast.dir ? `在${doneToast.dir}` : '原样放在库的最外层'}`}
+            {`已导入 ${doneToast.notes} ${doneToast.source === '备忘录' ? '条' : '篇'}，${doneToast.dir ? `在 ${doneToast.dir}` : '原样放在库的根目录'}`}
           </span>
           {doneToast.commit && (
             <button className="btn btn-ghost btn-sm" onClick={() => void undo(doneToast)}>
               <Codicon name="discard" size={14} />
-              撤回
+              撤销
             </button>
           )}
           <button className="btn btn-ghost btn-sm" onClick={() => (setDoneToast(null), openImport())}>
@@ -160,10 +160,10 @@ function ImportSheet(props: {
     }
   }
 
-  const title = step === 1 ? '导入旧笔记' : step === 2 ? `从${scan!.kind === 'notes' ? '备忘录' : `「${scan!.source}」`}导入` : p?.phase === 'done' ? '导好了' : p?.phase === 'stopped' ? '停下了' : '导入旧笔记'
+  const title = step === 1 ? '导入笔记' : step === 2 ? `从${scan!.kind === 'notes' ? '备忘录' : `「${scan!.source}」`}导入` : p?.phase === 'done' ? '已导入' : p?.phase === 'stopped' ? '已停止' : '导入笔记'
   return (
     <div className="mm-scrim" onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}>
-      <div className="mm-sheet imp-sheet" role="dialog" aria-label="导入旧笔记">
+      <div className="mm-sheet imp-sheet" role="dialog" aria-label="导入笔记">
         <div className="mm-hd">
           <h3>{title}</h3>
           <Steps at={step} done={p?.phase === 'done'} />
@@ -201,7 +201,7 @@ function Sources(props: { busy: boolean; error: string | null; onPick(k: ImportK
   return (
     <>
       <div className="imp-body">
-        <p className="imp-lead">整个Obsidian库导进来时，原来的文件夹原样放在最外层。别的旧笔记先进收件箱，原来的文件夹记在「原文件夹」里；今晚梦游时AI分进课程、项目、生活、写作，起好名字，你点「预览」看过再收下。</p>
+        <p className="imp-lead">导入整个 Obsidian 库时，原来的文件夹原样放在根目录。别的旧笔记先进收件箱，原来的文件夹记在「原文件夹」里；今晚梦游时 AI 分进课程、项目、生活、写作，起好名字，你点「预览」看过再收下。</p>
         <button className="imp-src" disabled={props.busy} onClick={() => props.onPick('notes')}>
           <span className="vi">
             <Codicon name="note" size={18} />
@@ -217,8 +217,8 @@ function Sources(props: { busy: boolean; error: string | null; onPick(k: ImportK
             <Codicon name="folder-opened" size={18} />
           </span>
           <span className="tx">
-            <b>Markdown文件夹</b>
-            <span>旧的Obsidian库或别的放md的文件夹：图片附件一起拷，[[链接]] 照样能点</span>
+            <b>Markdown 文件夹</b>
+            <span>旧的 Obsidian 库或其他存放 md 的文件夹：图片附件一并拷贝，[[链接]] 照常可点</span>
           </span>
           <Codicon name="chevron-right" size={16} className="chev" />
         </button>
@@ -230,7 +230,7 @@ function Sources(props: { busy: boolean; error: string | null; onPick(k: ImportK
         )}
       </div>
       <div className="mm-ft">
-        <span className="help">整个库原样放在最外层，别的进 收件箱/导入/&lt;来源&gt;/ · 一次提交，能撤回</span>
+        <span className="help">整个库原样放在根目录，别的进 收件箱/导入/&lt;来源&gt;/ · 一次提交，可撤销</span>
       </div>
     </>
   )
@@ -286,13 +286,13 @@ function Folders(props: { scan: ImportScan; picked: Set<string>; onPicked(s: Set
               <input type="checkbox" checked={picked.has(f.id)} onChange={() => toggle(f)} aria-label={f.path || f.name} />
               <Codicon name="folder" size={14} className="fi" />
               <span className="nm">{f.name}</span>
-              {f.locked > 0 && <span className="tag">{`${f.locked}${unit}上锁`}</span>}
-              {f.already > 0 && <span className="tag">{`${f.already}${unit}导过`}</span>}
+              {f.locked > 0 && <span className="tag">{`${f.locked} ${unit}上锁`}</span>}
+              {f.already > 0 && <span className="tag">{`${f.already} ${unit}已导入`}</span>}
               {/* 只装子文件夹的那层不写「0 条」 */}
               <span className="ct num">
-                {f.notes > 0 && `${f.notes}${unit}`}
+                {f.notes > 0 && `${f.notes} ${unit}`}
                 {f.notes > 0 && f.attachments > 0 && ' · '}
-                {f.attachments > 0 && <em>{`${f.attachments}个附件`}</em>}
+                {f.attachments > 0 && <em>{`${f.attachments} 个附件`}</em>}
               </span>
             </label>
           ))}
@@ -302,18 +302,18 @@ function Folders(props: { scan: ImportScan; picked: Set<string>; onPicked(s: Set
           <p
             className="imp-note imp-where imp-tag"
             data-testid="import-where"
-            data-tip={whole ? '原来的文件夹原样放在库的最外层，和分类同级；和分类同名的文件夹合在一起，同名的笔记加「 2」' : `只选了几个文件夹：先放进收件箱/导入/${scan.source}/，梦游再分到各处`}
+            data-tip={whole ? '原来的文件夹原样放在库的根目录，和分类同级；和分类同名的文件夹合在一起，同名的笔记加「 2」' : `只选了几个文件夹：先保存到收件箱/导入/${scan.source}/，梦游再分到各处`}
             data-side="above"
           >
             <Codicon name={whole ? 'root-folder' : 'inbox'} size={14} />
-            {whole ? '放在库最外层 · 同名文件夹合并 · 同名笔记加「 2」' : `放进收件箱/导入/${scan.source}/`}
+            {whole ? '放在库根目录 · 同名文件夹合并 · 同名笔记加「 2」' : `保存到收件箱/导入/${scan.source}/`}
           </p>
         )}
         {scan.cloud && (
           // 2026-11-26 用户：「这种旁白要少，要言简意赅，要符合软件用语」：一行名词，细的放进悬停提示（DESIGN.md「界面文字」）
           <p className="imp-note imp-now imp-tag" data-testid="import-cloud" data-tip="还在 iCloud 里的文件导入时先下载；下载不了的不导入，导完列出文件名" data-side="above">
             <Codicon name="cloud-download" size={14} />
-            {`${scan.cloud.files}个文件未下载 · ${mb(scan.cloud.bytes)} · 导入时下载`}
+            {`${scan.cloud.files} 个文件未下载 · ${mb(scan.cloud.bytes)} · 导入时下载`}
           </p>
         )}
         {scan.skipped && scan.skipped.length > 0 && (
@@ -324,8 +324,8 @@ function Folders(props: { scan: ImportScan; picked: Set<string>; onPicked(s: Set
         )}
         {(t.locked > 0 || t.already > 0) && (
           <p className="imp-note">
-            {t.locked > 0 && `上了锁的${t.locked}${unit}读不了，会跳过（在备忘录里去掉锁再导一次就行）。`}
-            {t.already > 0 && `以前导过的${t.already}${unit}这次跳过，不会多出一份。`}
+            {t.locked > 0 && `上了锁的 ${t.locked} ${unit}无法读取，会跳过（在备忘录里去掉锁再导一次就行）。`}
+            {t.already > 0 && `以前导入过的 ${t.already} ${unit}这次跳过，不会多出一份。`}
           </p>
         )}
         {props.error && (
@@ -336,15 +336,15 @@ function Folders(props: { scan: ImportScan; picked: Set<string>; onPicked(s: Set
       </div>
       <div className="mm-ft">
         <span className="help" data-testid="import-summary">
-          {`选了${t.folders}个文件夹 ·`} <b className="num">{t.notes}</b>{unit}
-          {t.attachments > 0 && ` · ${t.attachments}个图片和附件`}
+          {`已选 ${t.folders} 个文件夹 ·`} <b className="num">{t.notes}</b> {unit}
+          {t.attachments > 0 && ` · ${t.attachments} 个图片和附件`}
         </span>
         <button className="btn" onClick={props.onClose}>
           取消
         </button>
         <button className="btn btn-primary" disabled={!t.notes} onClick={props.onStart}>
           <Codicon name={whole ? 'library' : 'inbox'} size={14} />
-          {`导入${t.notes}${unit}`}
+          {`导入 ${t.notes} ${unit}`}
         </button>
       </div>
     </>
@@ -365,17 +365,17 @@ function Running(props: { p: ImportProgress; kind: ImportKind; onClose(): void; 
             </span>
             <div>
               <b>
-                {`从${fromOf(r, props.kind)}导入了${r.notes}${unit}`}
+                {`已从${fromOf(r, props.kind)}导入 ${r.notes} ${unit}`}
               </b>
               <span>
                 {r.dir ? (
                   <>
-                    进了<span className="mono">{r.dir}/</span>
+                    位于 <span className="mono">{r.dir}/</span>
                   </>
                 ) : (
-                  '原样放在库的最外层，和分类同级'
+                  '原样放在库的根目录，和分类同级'
                 )}
-                {r.attachments > 0 && ` · ${r.attachments}个图片和附件（${mb(r.bytes)}）`}
+                {r.attachments > 0 && ` · ${r.attachments} 个图片和附件（${mb(r.bytes)}）`}
                 {r.commit && (
                   <>
                     {' '}
@@ -387,7 +387,7 @@ function Running(props: { p: ImportProgress; kind: ImportKind; onClose(): void; 
           </div>
           {(r.lost.length > 0 || r.skipped.already > 0) && (
             <ul className="imp-lost" aria-label="没导全的">
-              {r.skipped.already > 0 && <li>{`以前导过的${r.skipped.already}${unit}跳过了`}</li>}
+              {r.skipped.already > 0 && <li>{`已跳过以前导入过的 ${r.skipped.already} ${unit}`}</li>}
               {r.lost.map((l) => (
                 <li key={l}>{l}</li>
               ))}
@@ -396,12 +396,12 @@ function Running(props: { p: ImportProgress; kind: ImportKind; onClose(): void; 
           {r.dir ? (
             <div className="imp-next">
               <Codicon name="wand" size={14} />
-              <p>接下来：梦游会把它们分进课程、项目、生活、写作，起好名字，拿不准的留在收件箱。改好的在梦游报告里点「预览」看，不对就跟AI说哪里不对，满意了再收下。</p>
+              <p>接下来：梦游会把它们分进课程、项目、生活、写作，起好名字，拿不准的留在收件箱。改好的在梦游报告里点「预览」看，不对就告诉 AI 哪里不对，满意了再收下。</p>
             </div>
           ) : (
             <div className="imp-next">
               <Codicon name="files" size={14} />
-              <p>原来的文件夹在左栏「文件」里，和分类同一层；想让它们在图标栏占一格，把文件夹拖到图标栏上，或右键「放到左边」。不想要预设的分类，去设置 › 文件和附件里关掉。</p>
+              <p>原来的文件夹在左栏「文件」里，和分类同一层；想让它们在图标栏占一格，把文件夹拖到图标栏上，或右键「添加到图标栏」。不需要预设的分类，可在设置 › 文件和附件中关闭。</p>
             </div>
           )}
         </div>
@@ -409,7 +409,7 @@ function Running(props: { p: ImportProgress; kind: ImportKind; onClose(): void; 
           {r.commit && (
             <button className="btn btn-ghost imp-undo" onClick={() => props.onUndo(r)}>
               <Codicon name="discard" size={14} />
-              撤回这次导入
+              撤销此次导入
             </button>
           )}
           <span className="help" />
@@ -459,7 +459,7 @@ function Running(props: { p: ImportProgress; kind: ImportKind; onClose(): void; 
     )
   }
   const pct = p.total ? (p.done / p.total) * 100 : 3
-  const label = p.step ?? (p.phase === 'downloading' ? '在从iCloud下载' : p.phase === 'reading' ? '在读' : p.phase === 'writing' ? '在写进库里' : '在提交')
+  const label = p.step ?? (p.phase === 'downloading' ? '正在从 iCloud 下载' : p.phase === 'reading' ? '在读' : p.phase === 'writing' ? '在写进库里' : '在提交')
   const shown = p.unit ?? unit
   /** 最后一下提交（文件都压好了、一次写进历史，几秒）：不写「6000 / 6000」配满格的条，看着像卡住；写在做什么，条停在九成五 */
   const last = p.phase === 'committing' && p.total > 0 && p.done >= p.total
@@ -473,8 +473,7 @@ function Running(props: { p: ImportProgress; kind: ImportKind; onClose(): void; 
                 '在提交 · 一次写进历史'
               ) : (
                 <>
-                  {label} · <span className="num">{p.done}</span>/<span className="num">{p.total || '…'}</span>
-                  {shown}
+                  {label} · <span className="num">{p.done}</span>/<span className="num">{p.total || '…'}</span> {shown}
                 </>
               )}
             </b>
@@ -484,12 +483,12 @@ function Running(props: { p: ImportProgress; kind: ImportKind; onClose(): void; 
             <i style={{ width: `${last ? 95 : pct}%` }} />
           </span>
         </div>
-        <p className="imp-note">可以关掉这个窗口接着干别的，导完底下会提示。导完之前停下，库里什么都不会多。</p>
+        <p className="imp-note">可以关闭此窗口继续其他操作，导入完成后底部会提示。导入完成前停止，库中不会新增任何内容。</p>
       </div>
       <div className="mm-ft">
         <span className="help" />
         <button className="btn btn-ghost" onClick={() => void window.cnImport.stop()}>
-          停下
+          停止
         </button>
         <button className="btn" onClick={props.onClose}>
           在后台导

@@ -1,7 +1,7 @@
 /**
  * 左栏重组（2026-11-17）的测试库：写作（游记、书评、专栏、一块白板）、课程/ecp（两份课件）、
  * 素材/冰岛旅行（三个子文件夹、两块白板、两份 PDF、七篇摘录）、极光摄影、书摘、项目、生活、收件箱、最外层一块白板。
- * withTimes 把修改时间摊开：今天、这周、十月、九月，左栏「最近」的几组都有东西。
+ * withTimes 把修改时间摊开：今天、这周、40 天前那个月、再往前一个月，左栏「最近」的几组都有东西。
  */
 import { utimesSync } from 'node:fs'
 import { join } from 'node:path'
@@ -68,13 +68,24 @@ const AGE: Record<string, number> = {
   [`${ICE}/冰岛十天环岛.md`]: 4,
   '写作/游记/去冰岛之前要知道的十件事.md': 1,
   '写作/写作计划.md': 5,
-  '生活/日记.md': 60,
-  '项目/canvas/计划.md': 70,
+}
+/**
+ * 这两篇放在「40 天前」那个月的上一个月 15 号前后：「最近」按月分组一直是两组，不随今天是几号变
+ * （以前写死 60、70 天前，12 月上旬跑时和 40 天前的那些同在十月，只剩一组）；最多 87 天前，在 90 天归档线以内
+ */
+const PREV_MONTH = ['生活/日记.md', '项目/canvas/计划.md']
+
+/** 默认那些（40 天前）所在的月、再往前一个月（PREV_MONTH 那两篇）各是几月几年：测试拿来算组名 */
+export function timeMonths(now = Date.now()): [Date, Date] {
+  const base = new Date(now - 40 * DAY)
+  return [base, new Date(base.getFullYear(), base.getMonth() - 1, 15)]
 }
 
 export function withTimes(vault: string, now = Date.now()) {
+  const prev = timeMonths(now)[1].getTime()
   for (const p of Object.keys(LEFT_VAULT)) {
-    const t = (now - (AGE[p] ?? 40) * DAY) / 1000
+    const i = PREV_MONTH.indexOf(p)
+    const t = (i >= 0 ? prev - i * DAY : now - (AGE[p] ?? 40) * DAY) / 1000
     utimesSync(join(vault, p), t, t)
   }
 }

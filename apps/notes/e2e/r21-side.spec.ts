@@ -12,7 +12,7 @@ const BEFORE = '# 学习笔记\n\n张量就是多维数组。\n\n广播：形状
 const AFTER = '# 学习笔记\n\n## 2.1 数据操作\n\n张量就是多维数组。\n\n## 2.2 广播\n\n广播：形状不同时自动扩展。\n'
 
 const chat = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
-const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中的这句' })
+const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中内容' })
 const side = (page: Page) => chat(page).getByRole('region', { name: '旁支' })
 const slashMenu = (page: Page) => page.getByTestId('slash-menu')
 
@@ -44,7 +44,7 @@ async function selectText(page: Page, scope: Locator, from: string, to: string) 
   await page.mouse.up()
 }
 
-test('旁支开着：主输入框缩成一行不出 / 菜单，旁支的输入框里 / 就是字；「存成命令」照旧能点、esc 只收那张表；点那一行回到主对话，/ 菜单照常', async () => {
+test('旁支开着：主输入框缩成一行不出 / 菜单，旁支的输入框里 / 就是字；「存储为命令」照旧能点、esc 只收那张表；点那一行回到主对话，/ 菜单照常', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'cn-side-cmd-'))
   writeFileSync(join(dir, 'after.md'), AFTER)
   writeFileSync(join(dir, 'rounds.json'), JSON.stringify([{ say: '按小节整理一下', path: DOC, file: join(dir, 'after.md'), reply: '按书的小节加了两个小标题，正文没动。' }]))
@@ -63,7 +63,7 @@ test('旁支开着：主输入框缩成一行不出 / 菜单，旁支的输入�
     // 回答里选一句开旁支：主输入框缩成一行
     await selectText(page, msg.locator('.txt'), '按书的', '正文没动。')
     await expect(askbox(page)).toBeVisible()
-    await askbox(page).getByRole('button', { name: '问这句' }).click()
+    await askbox(page).getByRole('button', { name: '询问 AI' }).click()
     // 「问这句」直接开旁支，光标在旁支的输入框里，问题在那里打（r129 小条上不再常驻问题那一格）
     await page.keyboard.insertText('为什么这样分？')
     await page.keyboard.press('Enter')
@@ -80,8 +80,8 @@ test('旁支开着：主输入框缩成一行不出 / 菜单，旁支的输入�
     await sideBox.fill('')
 
     // 「存成命令」那一行照旧在对话最后：开那张表，esc 只收那张表，旁支还开着
-    await chat(page).getByTestId('cmd-saverow').getByRole('button', { name: '存成命令' }).click()
-    const dlg = page.getByRole('dialog', { name: '存成命令' })
+    await chat(page).getByTestId('cmd-saverow').getByRole('button', { name: '存储为命令' }).click()
+    const dlg = page.getByRole('dialog', { name: '存储为命令' })
     await expect(dlg).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(dlg).toHaveCount(0)

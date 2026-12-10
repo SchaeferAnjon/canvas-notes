@@ -26,7 +26,7 @@ test('⌘Q 时刚打的字还没自动保存：先存进文件、提交进 Git�
     expect(readFileSync(join(vault, '日记.md'), 'utf8')).toBe('# 日记\n\n今天去了海边。退出前最后一句\n')
     expect(gitStatus(vault)).toBe('')
     expect(lastSubject(vault)).not.toBe('样本')
-    expect(readFileSync(join(run.userData, 'quit.log'), 'utf8')).toMatch(/before-quit[\s\S]*存完[\s\S]*提交完[\s\S]*quit/)
+    expect(readFileSync(join(run.userData, 'quit.log'), 'utf8')).toMatch(/before-quit[\s\S]*已保存[\s\S]*提交完[\s\S]*quit/)
   } finally {
     rmSync(dirname(vault), { recursive: true, force: true, maxRetries: 5 })
   }
@@ -166,7 +166,7 @@ test('标签条「更多」的系统菜单开着时退出：菜单收起，5 秒
     await acts(page).getByRole('button', { name: '更多' }).click()
     await expect.poll(() => app.evaluate(() => (globalThis as unknown as { cnMenus: string[] }).cnMenus)).toEqual(['弹出'])
     expect(await timedQuit(run)).toBeLessThan(5_000)
-    expect(readFileSync(join(run.userData, 'quit.log'), 'utf8')).toMatch(/before-quit[\s\S]*收起菜单[\s\S]*存完[\s\S]*提交完[\s\S]*quit/)
+    expect(readFileSync(join(run.userData, 'quit.log'), 'utf8')).toMatch(/before-quit[\s\S]*收起菜单[\s\S]*已保存[\s\S]*提交完[\s\S]*quit/)
     expect(readFileSync(join(vault, '日记.md'), 'utf8')).toBe('# 日记\n\n今天去了海边。菜单开着时打的字\n')
     expect(gitStatus(vault)).toBe('')
   } finally {
@@ -198,7 +198,7 @@ test('「更多」连点几次、好几个系统菜单套着开着时退出：�
     // 美学截图脚本每轮都点一次「更多」，一趟下来好几个菜单套在一起；只收最里面那个时退出卡死
     await expect.poll(() => app.evaluate(() => (globalThis as unknown as { cnOpenMenus: number }).cnOpenMenus)).toBeGreaterThanOrEqual(2)
     expect(await timedQuit(run)).toBeLessThan(5_000)
-    expect(readFileSync(join(run.userData, 'quit.log'), 'utf8')).toMatch(/before-quit[\s\S]*收起菜单 [2-9] 个[\s\S]*存完[\s\S]*提交完[\s\S]*quit/)
+    expect(readFileSync(join(run.userData, 'quit.log'), 'utf8')).toMatch(/before-quit[\s\S]*收起菜单 [2-9] 个[\s\S]*已保存[\s\S]*提交完[\s\S]*quit/)
     expect(gitStatus(vault)).toBe('')
   } finally {
     rmSync(dirname(vault), { recursive: true, force: true, maxRetries: 5 })
@@ -231,7 +231,7 @@ test('右键菜单开着时退出（文档里、输入框里各右键一次）�
     await page.evaluate(() => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="问 AI"]')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })))
     await page.waitForTimeout(300)
     expect(await timedQuit(run)).toBeLessThan(5_000)
-    expect(readFileSync(join(run.userData, 'quit.log'), 'utf8')).toMatch(/before-quit[\s\S]*收起菜单 [1-9] 个[\s\S]*存完[\s\S]*提交完[\s\S]*quit/)
+    expect(readFileSync(join(run.userData, 'quit.log'), 'utf8')).toMatch(/before-quit[\s\S]*收起菜单 [1-9] 个[\s\S]*已保存[\s\S]*提交完[\s\S]*quit/)
     expect(readFileSync(join(vault, '日记.md'), 'utf8')).toBe('# 日记\n\n今天去了海边。右键菜单开着时打的字\n')
     expect(gitStatus(vault)).toBe('')
   } finally {
@@ -267,7 +267,7 @@ test('7000 篇的大库后台梦游正在子进程里算 Wiki 化、补双链或
     expect(ms).toBeLessThan(5_000)
     expect(readFileSync(join(vault, '日记.md'), 'utf8')).toBe('# 日记\n\n今天去了海边。大库退出前的一句\n')
     expect(gitStatus(vault)).toBe('')
-    expect(readFileSync(join(run.userData, 'quit.log'), 'utf8')).toMatch(/before-quit[\s\S]*停下找像的笔记 1 个[\s\S]*存完[\s\S]*提交完[\s\S]*quit/)
+    expect(readFileSync(join(run.userData, 'quit.log'), 'utf8')).toMatch(/before-quit[\s\S]*停止查找相似笔记 1 个[\s\S]*已保存[\s\S]*提交完[\s\S]*quit/)
   } finally {
     rmSync(dirname(vault), { recursive: true, force: true, maxRetries: 5 })
   }

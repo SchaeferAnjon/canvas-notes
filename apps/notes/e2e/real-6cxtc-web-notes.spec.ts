@@ -86,7 +86,7 @@ function forgetCodex(run: Running, since: number) {
   console.log(`删掉了这次的 Codex 会话记录：${gone.join('、') || '（没有）'}`)
 }
 
-test('真 Claude Code：网页上选一句讲解一下，小菜单问一次、放进当前笔记，回答一块 [!ai] 写进那篇；点「↩」网页回到那几句', async () => {
+test('真 Claude Code：网页上选一句讲解，小菜单问一次、保存到当前笔记，回答一块 [!ai] 写进那篇；点「↩」网页回到那几句', async () => {
   const since = Date.now()
   const run = await launch({ [NOTE]: BODY }, { CN_AI_MODEL: 'sonnet' }, look)
   const { page, vault } = run
@@ -145,7 +145,7 @@ test('真 Claude Code：网页上选一句讲解一下，小菜单问一次、�
     // 2026-11-24 起的新写法（@cn/format renderAsk）：问的那句做小标题，引的那句带回到那一段的来源，下面一块 AI 回答
     const block = md.slice(md.lastIndexOf('\n### ', md.indexOf(link)) + 1)
     console.log('写进那篇的一块：\n' + block)
-    expect(block).toMatch(/^### 给我讲解一下/)
+    expect(block).toMatch(/^### 给我讲解/)
     expect(block).toContain(`> ${P1_LAST}`)
     expect(block).toMatch(/AI 回答 · (Claude Code|Codex)/)
     expect(block.length).toBeGreaterThan(120)

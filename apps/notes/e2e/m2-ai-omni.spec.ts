@@ -61,7 +61,7 @@ test('全能模式开关：默认开着，悬停说清两种模式；点一下�
     await openAi(page)
     const sw = chat(page).getByRole('switch', { name: '全能模式' })
     await expect(sw).toHaveAttribute('aria-checked', 'true')
-    await expect(chat(page).getByTestId('ai-omni')).toContainText('全能模式能读写这台Mac上的文件、跑命令、上网')
+    await expect(chat(page).getByTestId('ai-omni')).toContainText('全能模式可读写本机文件、运行命令、联网')
     // 开关在输入框下面，左边和输入框里的「+」对齐（照 Dispatch 输入框下面的权限那一行）
     // （2026-11-24 起中间夹着「记笔记 ·《…》｜ 旁支」那一排：它紧贴输入框，全能模式紧贴它）
     const input = (await chat(page).getByTestId('ai-input').boundingBox())!
@@ -75,9 +75,9 @@ test('全能模式开关：默认开着，悬停说清两种模式；点一下�
     await sw.hover()
     const tip = page.getByTestId('tooltip')
     await expect(tip.locator('.para')).toHaveText([
-      '开着：和在终端里用Claude Code一样，AI能读写这台Mac上的文件、跑命令、上网搜、开子Agent，不停下来问你。',
-      '关着：AI只在库里动手（新建、改写、改名、挪动、删笔记，建文件夹），不碰库外的文件、不跑命令、不上网搜。',
-      '两种都是一轮改动提交一次，能撤回；AI对话和读PDF共用这一个开关。',
+      '开启：与在终端中使用 Claude Code 相同，AI 可读写本机文件、运行命令、联网搜索、启动子 Agent，无需确认。',
+      '关闭：AI 仅在库内操作（新建、编辑、重命名、移动、删除笔记，新建文件夹），不访问库外文件、不运行命令、不联网搜索。',
+      '两种模式下每轮改动提交一次，可撤销；AI 对话与读 PDF 共用此开关。',
     ])
     const tb = (await tip.boundingBox())!
     const cell = (await chat(page).boundingBox())!
@@ -87,7 +87,7 @@ test('全能模式开关：默认开着，悬停说清两种模式；点一下�
     await expect((await answered(page)).locator('.txt')).toHaveText('引擎拿到的：全能模式开着；话里写的：全能模式开着。')
     await sw.click()
     await expect(sw).toHaveAttribute('aria-checked', 'false')
-    await expect(chat(page).getByTestId('ai-omni')).toContainText('关着：只在库里新建、改名、挪动、删笔记')
+    await expect(chat(page).getByTestId('ai-omni')).toContainText('关闭时：仅在库内新建、重命名、移动、删除笔记')
     await send(page, '现在是什么模式')
     await expect((await answered(page)).locator('.txt')).toHaveText('引擎拿到的：全能模式关着；话里写的：全能模式关着。')
     expect(JSON.parse(readFileSync(join(run.userData, 'ai/settings.json'), 'utf8')).omni).toBe(false)
@@ -124,7 +124,7 @@ test('全能模式开关：默认开着，悬停说清两种模式；点一下�
   }
 })
 
-test('全能模式关着：AI 用库里的笔记工具新建、改名（[[双链]]跟着改）、挪进别的文件夹、删到废纸篓；步骤行写人话，一轮一次提交，撤回回到原样；重名说清楚；要自己写文件就请用户打开全能模式', async () => {
+test('全能模式关着：AI 用库里的笔记工具新建、改名（[[双链]]跟着改）、挪进别的文件夹、删到废纸篓；步骤行写人话，一轮一次提交，撤销回到原样；重名说清楚；要自己写文件就请用户打开全能模式', async () => {
   const run = await launch(files, { CN_AI_FAKE: '1' })
   const { page, vault, trash } = run
   try {
@@ -140,8 +140,8 @@ test('全能模式关着：AI 用库里的笔记工具新建、改名（[[双链
     await expect(msg.locator('.txt')).toHaveText('建好了：课程/线代/第3讲要点.md。')
     expect(readFileSync(join(vault, '课程/线代/第3讲要点.md'), 'utf8')).toBe('# 第3讲要点\n\n列就是基向量去哪。\n')
     expect(lastSubject(vault)).toBe('AI：新建一篇「第3讲要点」放到「课程/线代」写上「列就是基向量去哪。」')
-    await expect(msg.getByTestId('ai-change')).toContainText('改了1个文件')
-    await expect(msg.getByTestId('ai-change').locator('.fr .k')).toHaveText(['新'])
+    await expect(msg.getByTestId('ai-change')).toContainText('已修改 1 个文件')
+    await expect(msg.getByTestId('ai-change').locator('.fr .k')).toHaveText(['新建'])
 
     // 同名再建一次：步骤红叉，后面跟原因
     await send(page, '新建一篇「第3讲要点」放到「课程/线代」')
@@ -160,11 +160,11 @@ test('全能模式关着：AI 用库里的笔记工具新建、改名（[[双链
     // 改动预览：它自己（旧名、新名）写「改名」，链接跟着改的那篇写「改」
     const chg = msg.getByTestId('ai-change')
     // 改名的一篇只占一行「冰岛.md → 冰岛自驾.md」，标题数的是两个文件
-    await expect(chg.locator('.hd')).toContainText('改了2个文件')
+    await expect(chg.locator('.hd')).toContainText('已修改 2 个文件')
     await expect(chg.locator('.fr.renamed')).toHaveCount(1)
     await expect(chg.locator('.fr.renamed .truncate')).toHaveText('冰岛.md冰岛自驾.md')
-    await expect(chg.locator('.fr.renamed .k')).toHaveText('改名')
-    await expect(chg.locator('.fr', { hasText: '旅行.md' }).locator('.k')).toHaveText('改')
+    await expect(chg.locator('.fr.renamed .k')).toHaveText('重命名')
+    await expect(chg.locator('.fr', { hasText: '旅行.md' }).locator('.k')).toHaveText('修改')
 
     // 挪进课程/线代：别处指向它的相对链接跟着改
     await send(page, '把「冰岛自驾.md」挪到「课程/线代」')
@@ -181,10 +181,10 @@ test('全能模式关着：AI 用库里的笔记工具新建、改名（[[双链
     expect(existsSync(join(vault, '课程/线代/冰岛自驾.md'))).toBe(false)
     expect(readdirSync(trash).some((n) => n.endsWith('冰岛自驾.md'))).toBe(true)
     expect(lastFiles(vault)).toEqual(['D\t课程/线代/冰岛自驾.md'])
-    await msg.getByTestId('ai-change').getByRole('button', { name: '撤回' }).click()
-    await expect(msg.getByTestId('ai-change')).toContainText('已撤回')
+    await msg.getByTestId('ai-change').getByRole('button', { name: '撤销' }).click()
+    await expect(msg.getByTestId('ai-change')).toContainText('已撤销')
     expect(readFileSync(join(vault, '课程/线代/冰岛自驾.md'), 'utf8')).toBe('# 冰岛自驾\n\n极光。\n')
-    expect(lastSubject(vault)).toBe('撤回AI：删掉「课程/线代/冰岛自驾.md」')
+    expect(lastSubject(vault)).toBe('撤销AI：删掉「课程/线代/冰岛自驾.md」')
 
     // 关着时要它自己写文件：说做不了、请用户打开全能模式，什么都不写
     await send(page, '自己写文件「外面.md」「x」')
@@ -196,7 +196,7 @@ test('全能模式关着：AI 用库里的笔记工具新建、改名（[[双链
   }
 })
 
-test('全能模式开着：AI 自己写的文件这一轮结束提交成「AI：…」，步骤行写「写《…》」；用户没提交的字先单独提交，答的时候编辑器里打的字不算进 AI 那次', async () => {
+test('全能模式开着：AI 创作文件这一轮结束提交成「AI：…」，步骤行写「写《…》」；用户没提交的字先单独提交，答的时候编辑器里打的字不算进 AI 那次', async () => {
   const run = await launch(files, { CN_AI_FAKE: '1', CN_FAKE_OWN_MS: '2500' })
   const { page, vault } = run
   try {
@@ -209,7 +209,7 @@ test('全能模式开着：AI 自己写的文件这一轮结束提交成「AI：
     await expect(chat(page).getByRole('switch', { name: '全能模式' })).toHaveAttribute('aria-checked', 'true')
     await send(page, '自己写文件「AI写的.md」「# AI写的\n\n内容」')
     const msg = chat(page).getByTestId('ai-msg').last()
-    await expect(msg.getByTestId('ai-step')).toHaveText(['写《AI写的》'])
+    await expect(msg.getByTestId('ai-step')).toHaveText(['写入《AI写的》'])
     // AI 还在答（写完等着）：用户接着在编辑器里打字
     await pane(page).locator('.cm-content').click()
     await page.keyboard.press('Meta+ArrowDown')
@@ -217,7 +217,7 @@ test('全能模式开着：AI 自己写的文件这一轮结束提交成「AI：
     await waitSaved(page)
     await answered(page)
     await expect(msg.getByTestId('ai-step')).toHaveClass(/\bok\b/)
-    await expect(msg.getByTestId('ai-change')).toContainText('改了1个文件')
+    await expect(msg.getByTestId('ai-change')).toContainText('已修改 1 个文件')
     expect(lastSubject(vault)).toBe('AI：自己写文件「AI写的.md」「# AI写的 内容」')
     expect(lastFiles(vault)).toEqual(['A\tAI写的.md'])
     // 用户开始问之前打的字：单独一次提交，在 AI 那次前面
@@ -239,7 +239,7 @@ test('全能模式开着：AI 自己改了正开着的这一篇（在外面改�
     await openAi(page)
     await send(page, '过一会儿在「随手记.md」末尾加「AI加的一行」')
     const msg = chat(page).getByTestId('ai-msg').last()
-    await expect(msg.getByTestId('ai-step')).toHaveText(['改《随手记》'])
+    await expect(msg.getByTestId('ai-step')).toHaveText(['修改《随手记》'])
     await expect(msg.getByTestId('ai-step')).toHaveClass(/\brun\b/)
     // AI 还没改（等着）：用户在编辑器里接着打字
     await pane(page).locator('.cm-content').click()
@@ -261,7 +261,7 @@ test('全能模式开着：AI 自己改了正开着的这一篇（在外面改�
   }
 })
 
-test('读 PDF 的 AI 也能动手：新建一篇放进课程文件夹，回答下面有步骤行和改动块，撤回回到原样', async () => {
+test('读 PDF 的 AI 也能动手：新建笔记保存到课程文件夹，回答下面有步骤行和改动块，撤销回到原样', async () => {
   const run = await launch(files, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   try {
@@ -273,14 +273,14 @@ test('读 PDF 的 AI 也能动手：新建一篇放进课程文件夹，回答�
     const msg = reading(page).getByTestId('reading-msg').last()
     await expect(msg.getByTestId('ai-step')).toHaveText(['新建《第3讲摘要》，放进「课程/线代」'], { timeout: 20_000 })
     await expect(msg.locator('.txt')).toContainText('建好了：课程/线代/第3讲摘要.md。')
-    await expect(msg.getByTestId('ai-change')).toContainText('改了1个文件')
+    await expect(msg.getByTestId('ai-change')).toContainText('已修改 1 个文件')
     expect(readFileSync(join(vault, '课程/线代/第3讲摘要.md'), 'utf8')).toContain('旋转矩阵的列是基向量转过去的位置。')
     expect(git(vault, 'log', '--format=%s')).toContain('AI：读第3讲时：新建一篇「第3讲摘要」')
     // 等后台记笔记那一下（「记进《第3讲 笔记》」那行插在改动块上面，又多一次提交）落定再点撤回：两个测试同时跑时它常在点的那一刻进来，那一下撤回不生效（mini 上 4 次挂 4 次）
     await expect(page.locator('[data-testid=toast], .toast-cn').first()).toContainText('记进《第3讲 笔记》', { timeout: 20_000 })
     await expect.poll(() => git(vault, 'log', '-1', '--format=%s')).toMatch(/^笔记：第3讲 笔记/)
-    await msg.getByTestId('ai-change').getByRole('button', { name: '撤回' }).click()
-    await expect(msg.getByTestId('ai-change')).toContainText('已撤回')
+    await msg.getByTestId('ai-change').getByRole('button', { name: '撤销' }).click()
+    await expect(msg.getByTestId('ai-change')).toContainText('已撤销')
     expect(existsSync(join(vault, '课程/线代/第3讲摘要.md'))).toBe(false)
   } finally {
     await run.close()

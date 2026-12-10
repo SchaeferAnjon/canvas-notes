@@ -5,7 +5,7 @@ import { type CalEvent, type CalItem, columns, daysFrom, eventsOn, hasEvents, it
 
 const ev = (o: Partial<CalEvent> & Pick<CalEvent, 'id' | 'start' | 'end'>): CalEvent => ({ title: o.id, calendar: '工作', color: '#4F7CAC', allDay: false, ...o })
 
-describe('日子', () => {
+describe('日期', () => {
   it('连着七天、加月份', () => {
     expect(daysFrom('2026-11-29')).toEqual(['2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05'])
     expect(shiftMonth('2026-11-22', 1)).toBe('2026-12-01')

@@ -55,9 +55,9 @@ test('置顶：右键「置顶」进左栏最上面一组，存在库里 .canvas
     await expect(group(page, '今天').locator('.si', { hasText: '这周写的' })).toHaveCount(0)
     expect(JSON.parse(readFileSync(pinsFile(vault), 'utf8'))).toEqual(['这周写的.md'])
     expect(readFileSync(pinsFile(vault), 'utf8')).toBe('[\n  "这周写的.md"\n]\n')
-    // 进 Git：底栏看得到一个没提交的文件
+    // 进 Git（跟着同步走），但它是应用的状态文件：底栏不算没提交的改动，跟着下一次提交、同步、退出时带上（task-urq7b，偏好「状态文件不算没提交的改动」）
     expect(gitStatus(vault)).toBe('?? .canvas-notes/置顶.json\n')
-    await expect(page.locator('.gitbar').getByTestId('git-changed')).toContainText('1处没提交')
+    await expect(page.locator('.gitbar').getByTestId('git-changed')).toHaveText('已全部提交')
 
     // 改名：置顶跟着换路径
     await pickFromNoteMenu(run, '重命名')
@@ -69,14 +69,14 @@ test('置顶：右键「置顶」进左栏最上面一组，存在库里 .canvas
     await expect.poll(() => JSON.parse(readFileSync(pinsFile(vault), 'utf8'))).toEqual(['置顶的那篇.md'])
 
     // 归档里的「很久以前」：在归档列表里右键置顶，回到左栏置顶组，归档少一篇
-    await expect(page.getByTestId('archive-count')).toHaveText('2篇')
+    await expect(page.getByTestId('archive-count')).toHaveText('2 篇')
     await side(page).getByRole('button', { name: /^归档/ }).click()
     const list = pane(page).getByRole('list', { name: '归档的笔记' })
     await expect(list.getByRole('listitem')).toHaveCount(2)
     await pickFromNoteMenu(run, '置顶')
     await list.getByRole('listitem').filter({ hasText: '很久以前' }).getByRole('button').click({ button: 'right' })
     await expect(names(page, '置顶')).toHaveText(['置顶的那篇', '很久以前'])
-    await expect(page.getByTestId('archive-count')).toHaveText('1篇')
+    await expect(page.getByTestId('archive-count')).toHaveText('1 篇')
     await expect(list.getByRole('listitem')).toHaveCount(1)
     // 中间的「最近」整页：归档了的也列（找东西用），按月收起在「更早」的月份里
     await side(page).getByRole('button', { name: '在中间打开' }).click()
@@ -94,7 +94,7 @@ test('置顶：右键「置顶」进左栏最上面一组，存在库里 .canvas
     await sideRow(page, '很久以前').click({ button: 'right' })
     await expect(group(page, '置顶')).toHaveCount(0)
     await expect(sideRow(page, '很久以前')).toHaveCount(0)
-    await expect(page.getByTestId('archive-count')).toHaveText('2篇')
+    await expect(page.getByTestId('archive-count')).toHaveText('2 篇')
     expect(readFileSync(pinsFile(vault), 'utf8')).toBe('[]\n')
   } finally {
     await run.close()
@@ -111,8 +111,8 @@ test('自动归档：90 天没改的不在左栏，「归档」里筛得到、�
     await expect(sideRow(page, '很久以前')).toHaveCount(0)
     await expect(sideRow(page, '旧白板')).toHaveCount(0)
     await expect(page.getByTestId('inbox-count')).toHaveText('1')
-    await expect(page.getByTestId('recent-count')).toHaveText('5篇')
-    await expect(page.getByTestId('archive-count')).toHaveText('2篇')
+    await expect(page.getByTestId('recent-count')).toHaveText('5 篇')
+    await expect(page.getByTestId('archive-count')).toHaveText('2 篇')
     // 上个月那篇在十月，收件箱那条（不归档）在一月
     await expect(side(page).locator('.s-fold')).toHaveCount(2)
 
@@ -145,39 +145,39 @@ test('自动归档：90 天没改的不在左栏，「归档」里筛得到、�
     await page.keyboard.type('今天又补了一句。')
     await waitSaved(page)
     await expect(group(page, '今天').locator('.si', { hasText: '很久以前' })).toHaveCount(1)
-    await expect(page.getByTestId('archive-count')).toHaveText('1篇')
+    await expect(page.getByTestId('archive-count')).toHaveText('1 篇')
     expect(readFileSync(join(vault, '很久以前.md'), 'utf8')).toBe('# 很久以前\n\n两百天前改的。今天又补了一句。\n')
   } finally {
     await run.close()
   }
 })
 
-test('归档天数在设置 › 库 里改：30 天、不自动归档、180 天都马上生效，存在软件设置目录，不进库', async () => {
+test('归档天数在设置 › 库 里改：30 天、不自动归档、180 天都马上生效，存在应用设置目录，不进库', async () => {
   const run = await launch(SMALL, {}, agedSmall)
   const { page, vault, userData } = run
   try {
-    await expect(page.getByTestId('archive-count')).toHaveText('2篇')
+    await expect(page.getByTestId('archive-count')).toHaveText('2 篇')
     await openVaultSettings(page)
-    const sel = settingsDialog(page).getByRole('combobox', { name: '多久没改算归档' })
+    const sel = settingsDialog(page).getByRole('combobox', { name: '自动归档时间' })
     await expect(sel).toHaveValue('90')
-    await expect(sel.locator('option')).toHaveText(['不自动归档', '30天', '60天', '90天', '180天'])
+    await expect(sel.locator('option')).toHaveText(['不自动归档', '30 天', '60 天', '90 天', '180 天'])
     await sel.selectOption('30')
     // 上个月（45 天）也归档了
-    await expect(page.getByTestId('archive-count')).toHaveText('3篇')
+    await expect(page.getByTestId('archive-count')).toHaveText('3 篇')
     expect(settingsOf(userData).archiveDays).toBe(30)
     await sel.selectOption('180')
-    await expect(page.getByTestId('archive-count')).toHaveText('2篇')
+    await expect(page.getByTestId('archive-count')).toHaveText('2 篇')
     await sel.selectOption('0')
-    await expect(page.getByTestId('archive-count')).toHaveText('0篇')
+    await expect(page.getByTestId('archive-count')).toHaveText('0 篇')
     expect(settingsOf(userData).archiveDays).toBe(0)
     await page.keyboard.press('Escape')
     await side(page).getByRole('button', { name: /^归档/ }).click()
-    await expect(pane(page).locator('.ix-empty')).toContainText('没开自动归档')
+    await expect(pane(page).locator('.ix-empty')).toContainText('未开启自动归档')
     // 「在设置里打开」直接到库那一页
-    await pane(page).getByRole('button', { name: '在设置里打开' }).click()
-    await expect(settingsDialog(page).getByRole('combobox', { name: '多久没改算归档' })).toHaveValue('0')
-    await settingsDialog(page).getByRole('combobox', { name: '多久没改算归档' }).selectOption('90')
-    await expect(page.getByTestId('archive-count')).toHaveText('2篇')
+    await pane(page).getByRole('button', { name: '在设置中打开' }).click()
+    await expect(settingsDialog(page).getByRole('combobox', { name: '自动归档时间' })).toHaveValue('0')
+    await settingsDialog(page).getByRole('combobox', { name: '自动归档时间' }).selectOption('90')
+    await expect(page.getByTestId('archive-count')).toHaveText('2 篇')
     expect(gitStatus(vault)).toBe('')
   } finally {
     await run.close()
@@ -202,21 +202,21 @@ test('收件箱超过 20 条：活动栏计数和首页收件箱组件变提醒�
     await pane(page).getByRole('textbox', { name: '速记' }).press('Enter')
     await expect(page.getByTestId('inbox-count')).toHaveText('21')
     await expect(page.getByTestId('inbox-count')).toHaveClass(/warn/)
-    const tidy = side(page).getByRole('button', { name: '收件箱堆了21条，让AI分进课程、周记、剪藏这些' })
+    const tidy = side(page).getByRole('button', { name: '收件箱积压 21 条，可让 AI 分类到课程、周记、剪藏等' })
     await expect(tidy).toHaveClass(/s-tidy/)
-    await expect(tidy).toContainText('让AI分一分')
+    await expect(tidy).toContainText('AI 分类')
     await page.getByRole('banner').getByRole('button', { name: '首页' }).click()
     const w = page.getByTestId('widget-inbox')
     await expect(w).toHaveClass(/warn/)
-    await expect(w.locator('.big')).toHaveText('21条没整理 · 堆多了')
-    await expect(w.getByRole('button', { name: '让AI分一分' })).toHaveClass(/btn-primary/)
+    await expect(w.locator('.big')).toHaveText('21条未整理 · 积压过多')
+    await expect(w.getByRole('button', { name: 'AI 归类' })).toHaveClass(/btn-primary/)
     await page.screenshot({ path: shot('inbox-warn-home.png') })
 
     // 左栏收件箱底下那一行「让 AI 分一分」：打开 AI，跑 /整理收件箱
     await tidy.click()
     const ai = page.getByRole('complementary', { name: 'AI 对话' })
     await expect(ai).toBeVisible()
-    await expect(ai.getByTestId('ai-msg').last()).toContainText('读了收件箱21条', { timeout: 20_000 })
+    await expect(ai.getByTestId('ai-msg').last()).toContainText('读了收件箱 21 条', { timeout: 20_000 })
     // 只给建议，点同意之前一条都不挪
     expect(existsSync(join(vault, '收件箱', '第 1 条.md'))).toBe(true)
   } finally {
@@ -233,11 +233,11 @@ test('7000 篇的库：启动、左栏（最近、文件树）、文件夹首页
   const nums: Record<string, number> = {}
   try {
     // 启动：从开软件到左栏「最近」数出 7000 篇
-    await expect(page.getByTestId('recent-count')).toHaveText(`${s.total}篇`, { timeout: 60_000 })
+    await expect(page.getByTestId('recent-count')).toHaveText(`${s.total} 篇`, { timeout: 60_000 })
     nums['启动到左栏出来（ms）'] = Date.now() - run.launchedAt
     await expect(page.getByTestId('widget-inbox')).toBeVisible()
     nums['启动到首页组件出来（ms）'] = Date.now() - run.launchedAt
-    await expect(page.getByTestId('archive-count')).toHaveText(`${s.olderThan90}篇`)
+    await expect(page.getByTestId('archive-count')).toHaveText(`${s.olderThan90} 篇`)
     // 「最近」：今天、这周之外按月收起，每组最多先列 100 篇
     const rows = await side(page).locator('.si:visible').count()
     nums['左栏「最近」行数'] = rows
@@ -246,7 +246,7 @@ test('7000 篇的库：启动、左栏（最近、文件树）、文件夹首页
 
     // 收件箱那一枝底下：堆多了的「让 AI 分一分」
     await leftView(page, '收件箱')
-    await expect(side(page).getByRole('button', { name: /让AI分进课程、周记、剪藏这些/ })).toBeVisible()
+    await expect(side(page).getByRole('button', { name: /可让 AI 分类到课程、周记、剪藏等/ })).toBeVisible()
 
     // 文件树：只画展开了的，一个文件夹先列 100 个
     let t = Date.now()
@@ -296,7 +296,7 @@ test('7000 篇的库：启动、左栏（最近、文件树）、文件夹首页
     await page.keyboard.press('Meta+f')
     const pal = page.getByRole('dialog', { name: '搜索和命令' })
     await pal.getByRole('textbox').fill('极光 预报')
-    await expect(pal.locator('.pal-g', { hasText: /^(最合适|笔记|笔记和PDF里的字)$/ }).first()).toBeVisible()
+    await expect(pal.locator('.pal-g', { hasText: /^(最合适|笔记|笔记和 PDF 里的字)$/ }).first()).toBeVisible()
     nums['⌘F 打字到出结果（ms，含 80ms 防抖）'] = Date.now() - t0
     nums['搜索一次（ms）'] = await page.evaluate(async () => {
       const t = performance.now()
@@ -353,7 +353,7 @@ test('截图：十套主题下的左栏（有置顶、收件箱提醒）和归�
     await expect(names(page, '置顶')).toHaveText(['读书笔记', '很久以前'])
     await page.keyboard.press('Meta+,')
     await settingsDialog(page).getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '外观', exact: true }).click()
-    await settingsDialog(page).getByRole('switch', { name: '跟着系统换浅深' }).click()
+    await settingsDialog(page).getByRole('switch', { name: '跟随系统外观' }).click()
     await page.keyboard.press('Escape')
     for (const skin of ['mint', 'sky', 'sakura', 'lilac', 'stone', 'pine', 'petrol', 'cocoa', 'ink', 'graphite']) {
       await page.keyboard.press('Meta+,')
@@ -370,7 +370,7 @@ test('截图：十套主题下的左栏（有置顶、收件箱提醒）和归�
     await page.keyboard.press('Meta+,')
     await settingsDialog(page).locator('[data-skin-card="mint"]').click()
     await settingsDialog(page).getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '文件和附件', exact: true }).click()
-    await expect(settingsDialog(page).getByRole('combobox', { name: '多久没改算归档' })).toBeVisible()
+    await expect(settingsDialog(page).getByRole('combobox', { name: '自动归档时间' })).toBeVisible()
     await page.screenshot({ path: shot('settings-vault.png') })
     await page.keyboard.press('Escape')
     await leftView(page, '最近')

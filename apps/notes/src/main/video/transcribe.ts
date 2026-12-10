@@ -214,7 +214,7 @@ export async function sonioxTranscribe(file: string, o: SonioxOptions): Promise<
       const st = await api<{ status: string; error_message?: string }>(o, 'GET', `/v1/transcriptions/${tid}`)
       if (st.status === 'completed') break
       if (st.status === 'error') throw new Error(`Soniox 没听写成：${st.error_message ?? '没说原因'}`)
-      if (Date.now() > deadline) throw new Error('Soniox 半小时还没听写完，停下了')
+      if (Date.now() > deadline) throw new Error('Soniox 听写超过半小时，已停止')
       await new Promise<void>((r, j) => {
         const t = setTimeout(r, o.pollMs ?? 1500)
         o.signal.addEventListener('abort', () => (clearTimeout(t), j(Object.assign(new Error('停下了'), { name: 'AbortError' }))), { once: true })

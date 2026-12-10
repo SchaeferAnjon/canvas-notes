@@ -73,7 +73,7 @@ const SAMPLE = {
   '写作/无关.md': '# 无关\n\n[网页](https://example.com/课程/ecp)\n',
 }
 
-describe('文件夹改名', () => {
+describe('文件夹重命名', () => {
   it('有文件的课程改名：库里所有链接还点得开，置顶跟着换，一次提交，git 干净', async () => {
     const { root, v } = vaultWith(SAMPLE)
     expect(brokenLinks(root)).toEqual([])
@@ -93,7 +93,7 @@ describe('文件夹改名', () => {
     expect(r.relinked.sort()).toEqual(['.canvas-notes/对话/Lecture05-p5-1.md', '写作/读后感.md', '复习.md'])
     expect(moved).toContain('课程/ecp/Lecture05.pdf → 课程/ECP 经济学/Lecture05.pdf')
     expect(commits(root)).toBe(n0 + 1)
-    expect(lastMsg(root)).toBe('文件夹改名：课程/ecp → 课程/ECP 经济学')
+    expect(lastMsg(root)).toBe('文件夹重命名：课程/ecp → 课程/ECP 经济学')
     expect(status(root)).toBe('')
     // 撤回这一次提交，回到原样
     g(root, 'revert', '--no-edit', 'HEAD')
@@ -141,7 +141,7 @@ describe('文件夹改名', () => {
     expect(status(root)).toBe('')
   })
 
-  it('数据库的数据源文件夹改名、挪走：```base 里的 file.inFolder 跟着换，和链接同一次提交', async () => {
+  it('数据库的数据源文件夹重命名、挪走：```base 里的 file.inFolder 跟着换，和链接同一次提交', async () => {
     const base = (f: string) => '```base\nfilters:\n  and:\n    - file.inFolder("' + f + '")\nviews:\n  - type: table\n    name: 表格\n```'
     const { root, v } = vaultWith({ '项目/表.md': `# 表\n\n${base('项目/库')}\n`, '项目/库/一号.md': '---\n状态: 进行中\n---\n', '写作/a.md': '# a\n' })
     const n0 = commits(root)
@@ -223,10 +223,10 @@ describe('文件树里删 PDF、HTML、图片（不是笔记）：当场单独�
 
   it('笔记（md）、文件夹、库外的不走这里', async () => {
     const { trash, v } = vaultWith({ ...SAMPLE, '附件/a.png': 'a' })
-    await expect(trashFiles(v, ['复习.md'], testTrash(trash))).rejects.toThrow('要删的不对')
+    await expect(trashFiles(v, ['复习.md'], testTrash(trash))).rejects.toThrow('要删除的项无效')
     await expect(trashFiles(v, ['课程/ecp'], testTrash(trash))).rejects.toThrow('不是文件')
     await expect(trashFiles(v, ['../外面.png'], testTrash(trash))).rejects.toThrow('库外')
-    await expect(trashFiles(v, [], testTrash(trash))).rejects.toThrow('要删的不对')
+    await expect(trashFiles(v, [], testTrash(trash))).rejects.toThrow('要删除的项无效')
   })
 
   it('界面上那一行是旧的、文件已经没了（导入停下删掉了、在访达里删了）：不报 ENOENT，还在的照删，都没了什么都不做（2026-11-26 导入卡死日志里的 files:trash ENOENT）', async () => {
@@ -260,7 +260,7 @@ describe('挪一篇笔记：挂在它下面的数据库记录文件夹跟着一�
       { from: '项目/库', to: '写作/库', with: '写作/表.md' },
     ])
     expect(commits(root)).toBe(n0 + 1)
-    expect(lastMsg(root)).toBe('移动 1 个：表 → 写作（它的数据库跟着挪：库）')
+    expect(lastMsg(root)).toBe('移动 1 个：表 → 写作（它的数据库随之移动：库）')
     expect(status(root)).toBe('')
     expect(read(root, '写作/表.md')).toBe(`# 表\n\n${B('写作/库')}\n`)
     expect(read(root, '写作/库/一号.md')).toBe('# 一号\n\n[回到表](../表.md)\n')
@@ -357,7 +357,7 @@ describe('挪一篇笔记：挂在它下面的数据库记录文件夹跟着一�
     const paths: string[] = []
     for (const m of moves) paths.push(m.from, await v.move(m.from, m.toFolder))
     paths.push(...(await carry.run()))
-    await git.commitPaths(root, paths, 'AI：/整理收件箱 · 2条')
+    await git.commitPaths(root, paths, 'AI：/整理收件箱 · 2 条')
     expect(status(root)).toBe('')
     expect(read(root, '项目/甲.md')).toBe(`# 甲\n\n${B('项目/库')}\n`)
     expect(read(root, '项目/乙.md')).toBe(`# 乙\n\n${B('项目/库 2')}\n`)
@@ -392,7 +392,7 @@ describe('挪一篇笔记：挂在它下面的数据库记录文件夹跟着一�
     const paths: string[] = []
     for (const m of moves) paths.push(m.from, await v.move(m.from, m.toFolder))
     paths.push(...(await carry.run()))
-    await git.commitPaths(root, paths, 'AI：/整理收件箱 · 2条')
+    await git.commitPaths(root, paths, 'AI：/整理收件箱 · 2 条')
     expect(status(root)).toBe('')
     expect(existsSync(join(root, '生活/一号.md'))).toBe(true)
     expect(existsSync(join(root, '项目/库/二号.md'))).toBe(true)

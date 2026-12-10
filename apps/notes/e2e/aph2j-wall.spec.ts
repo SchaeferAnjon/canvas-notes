@@ -48,7 +48,7 @@ test('设置真点：窗口背景五格；主题渐变出慢慢动和浓淡两�
     await openLook(page)
     const s = dlg(page)
     const bgs = s.getByRole('radiogroup', { name: '窗口背景' })
-    await expect(bgs.getByRole('radio')).toHaveText(['主题渐变', '纯色', '极光照片', '冰洞照片', '从电脑选'])
+    await expect(bgs.getByRole('radio')).toHaveText(['主题渐变', '纯色', '极光照片', '冰洞照片', '选取图片…'])
     await expect(html(page)).toHaveAttribute('data-winbg', 'photo')
     // 不是主题渐变时没有那两行
     await expect(s.locator('[data-row="wallMove"]')).toHaveCount(0)
@@ -112,7 +112,7 @@ test('设置真点：窗口背景五格；主题渐变出慢慢动和浓淡两�
 
     // 风格 A：背景还是主题渐变、还在动（两个选项不互相锁）；标题栏、图标栏透明，中间实底
     const frames = s.getByRole('radiogroup', { name: '界面风格' })
-    await frames.getByRole('radio', { name: /照VS Code/ }).click()
+    await frames.getByRole('radio', { name: /VS Code 风格/ }).click()
     await expect(html(page)).toHaveAttribute('data-frame', 'a')
     await expect(html(page)).toHaveAttribute('data-winbg', 'wall')
     // A 里设置是中间的一个标签：点回它接着改
@@ -210,7 +210,7 @@ test('窗口到后台、看不见时停住，回来接着动；系统「减少�
     await expect.poll(() => glow(page)).toBeNull()
     expect(await transformOf(page)).toBe('none')
     await openLook(page)
-    await expect(dlg(page).locator('[data-row="wallMove"]')).toContainText('系统开了「减少动态效果」，现在不动')
+    await expect(dlg(page).locator('[data-row="wallMove"]')).toContainText('系统已开启「减少动态效果」，动画已停用')
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await expect.poll(async () => (await glow(page))?.state).toBe('running')
     await expect(dlg(page).locator('[data-row="wallMove"]')).not.toContainText('减少动态效果')

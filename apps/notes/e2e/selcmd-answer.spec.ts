@@ -35,9 +35,9 @@ const CMDS_TEXT =
   ) + '\n'
 
 const chat = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
-const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中的这句' })
+const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中内容' })
 const mine = (page: Page) => askbox(page).getByRole('group', { name: '我的命令' })
-const moreMenu = (page: Page) => askbox(page).getByRole('menu', { name: '这句还能做什么' })
+const moreMenu = (page: Page) => askbox(page).getByRole('menu', { name: '更多操作' })
 
 /** 自己的命令按顺序：条上露着的接 ⋯ 里收着的（条上放得下几条看右栏多宽）；看完 ⋯ 收起 */
 async function ownCmds(page: Page): Promise<string[]> {
@@ -113,7 +113,7 @@ test('AI 对话：回答里选一句，横向小条「问这句」后面排着�
     // 选一句：引用、问这句在最前，后面是自己的命令（去掉勾的那条不在），露着的 4 条先、更多里的 2 条后；⋯ 里最后是「调整…」
     await selectText(page, txt, '周三开始', '下来了。')
     await expect(askbox(page)).toBeVisible()
-    await expect(askbox(page).locator(':scope > button').nth(0)).toHaveText('问这句↵')
+    await expect(askbox(page).locator(':scope > button').nth(0)).toHaveText('询问 AI↵')
     await expect(askbox(page).locator(':scope > button').nth(1)).toHaveText('引用⌘↵')
     expect(await ownCmds(page)).toEqual(['大白话', '考考我', '举个例子', '为什么', '翻成英文', '再深一层'])
     await askbox(page).getByRole('button', { name: '更多' }).click()
@@ -199,7 +199,7 @@ test('一条自己的命令都没有：小条只有「引用」「问这句」�
     // 等答完（发送那颗回来）再选：不然那句还没流完
     await expect(panel.getByRole('button', { name: '发送' })).toBeVisible()
     await selectText(page, txt, '周三开始', '下来了。')
-    await expect(askbox(page).locator(':scope > button')).toHaveText(['问这句↵', '引用⌘↵'])
+    await expect(askbox(page).locator(':scope > button')).toHaveText(['询问 AI↵', '引用⌘↵'])
     await expect(askbox(page).locator('.sepv')).toHaveCount(0)
   } finally {
     await run.close()

@@ -12,6 +12,7 @@
  * 网页自己（webContents）在开始去登录页时换成这个 UA，网页里读到的 navigator.userAgent 和请求头一致；离开登录页换回来。
  */
 import type { Session, WebContents } from 'electron'
+import { webRequestChain } from './web-request-chain'
 
 /** 登录页上如实报身份的网站 */
 const SIGNIN_HOSTS = new Set(['accounts.google.com'])
@@ -93,12 +94,12 @@ const uaFor = (id: Identity, url: string) => (isSigninUrl(url) ? id.signin : id.
 /**
  * 内置浏览器的分区上：一般 UA；每个安全网址的请求补 Sec-CH-UA；整页导航的请求按要去的网址定 UA
  * （网页在开始导航时才换 UA，见 followIdentity，那时这一次请求的 UA 已经定了，这里跟着改；网页里的子请求跟着网页走，不改）。
- * onBeforeSendHeaders 一个分区只能挂一个，内置浏览器分区上就是这一个（拦广告用的是 onBeforeRequest、onHeadersReceived）
+ * 挂在内置浏览器分区的请求处理链上（web/web-request-chain.ts，一个分区每种事件只能挂一个处理）
  */
 export function applyWebIdentity(ses: Session, id: Identity) {
   current = id
   ses.setUserAgent(id.site)
-  ses.webRequest.onBeforeSendHeaders((d, cb) => {
+  webRequestChain(ses).onBeforeSendHeaders((d, cb) => {
     const has = (k: string) => Object.keys(d.requestHeaders).some((x) => x.toLowerCase() === k)
     // 头的先后照 Chromium：Sec-CH-UA 三个在最前面；UA 原地换值，不挪位置（网站会看头的顺序）
     const hints = secure(d.url) ? Object.entries(id.hints).filter(([k]) => !has(k)) : []

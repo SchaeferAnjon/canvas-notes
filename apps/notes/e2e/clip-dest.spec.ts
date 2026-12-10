@@ -89,7 +89,7 @@ test('选择框挑一个深一层的文件夹新建一篇：剪两次都进这�
     await expect(pick(page).locator('.where')).toHaveText('剪藏 / 视频')
     await expect(pick(page).getByRole('listbox', { name: '笔记' }).getByRole('option')).toHaveText([/新建笔记/, /字幕/])
     // 新建那一行名字先填网页标题（去掉「 · 小书」）
-    await expect(pick(page).getByRole('textbox', { name: '新笔记的名字' })).toHaveValue('1.1 数据预处理')
+    await expect(pick(page).getByRole('textbox', { name: '新笔记名称' })).toHaveValue('1.1 数据预处理')
     await go(page).click()
     const made = '剪藏/视频/1.1 数据预处理.md'
     await expect(toast(page)).toContainText('已新建《1.1 数据预处理》 · 剪藏 / 视频')
@@ -129,9 +129,9 @@ test('地址栏小牌一直挂着：没配对灰色、「选择笔记…」「�
     await expect(pick(page)).toBeVisible()
     await folder(page, '课程').click()
     await pick(page).getByRole('listbox', { name: '笔记' }).getByRole('option', { name: /^读书笔记/ }).click()
-    await expect(go(page)).toContainText('放进《读书笔记》')
+    await expect(go(page)).toContainText('保存到《读书笔记》')
     await go(page).click()
-    await expect(toast(page)).toContainText('已换到《读书笔记》')
+    await expect(toast(page)).toContainText('已切换到《读书笔记》')
     await expect(chip(page)).toHaveClass(/\bon\b/)
     await expect(chip(page)).toHaveAttribute('aria-label', '剪藏到《读书笔记》')
     await expect.poll(() => read(vault, NOTE)).toMatch(/^---\nread-along: http:\/\/127\.0\.0\.1:\d+\/\n---\n# 读书笔记/)
@@ -145,17 +145,17 @@ test('地址栏小牌一直挂着：没配对灰色、「选择笔记…」「�
     await openNote(page, 'a')
     await clipPara(run, 'p3')
     await expect(ask(page)).toHaveCount(0)
-    await expect(toast(page)).toContainText('剪进《读书笔记》末尾')
+    await expect(toast(page)).toContainText('剪藏到《读书笔记》末尾')
     await expect.poll(() => read(vault, NOTE)).toContain(`> ${P[2]}`)
 
     // 新建笔记…：选择框亮着新建那一行、光标在名字里；建在「课程/线代」，小牌换成它
     await chip(page).click()
     await chipMenu(page).getByRole('menuitem', { name: '新建笔记…' }).click()
     await expect(pick(page)).toBeVisible()
-    await expect(pick(page).getByRole('textbox', { name: '新笔记的名字' })).toBeFocused()
+    await expect(pick(page).getByRole('textbox', { name: '新笔记名称' })).toBeFocused()
     await folder(page, '线代').click()
-    await pick(page).getByRole('textbox', { name: '新笔记的名字' }).fill('线代摘抄')
-    await pick(page).getByRole('textbox', { name: '新笔记的名字' }).press('Enter')
+    await pick(page).getByRole('textbox', { name: '新笔记名称' }).fill('线代摘抄')
+    await pick(page).getByRole('textbox', { name: '新笔记名称' }).press('Enter')
     await expect(toast(page)).toContainText('已新建《线代摘抄》 · 课程 / 线代')
     await expect.poll(() => existsSync(join(vault, '课程/线代/线代摘抄.md'))).toBe(true)
     await expect(chip(page)).toHaveAttribute('aria-label', '剪藏到《线代摘抄》')
@@ -166,7 +166,7 @@ test('地址栏小牌一直挂着：没配对灰色、「选择笔记…」「�
   }
 })
 
-test('右键「剪进文档」和 ⌘S 一样：公式写成 $…$、来源带回到那段的链接、小标题', async () => {
+test('右键「剪藏到文档」和 ⌘S 一样：公式写成 $…$、来源带回到那段的链接、小标题', async () => {
   const run = await launch({ [NOTE]: '# 读书笔记\n\n第一段。\n' })
   const { page, vault } = run
   try {
@@ -179,12 +179,12 @@ test('右键「剪进文档」和 ⌘S 一样：公式写成 $…$、来源带�
     const w = (await web(page).locator('webview.on').boundingBox())!
     const r = await guest<{ x: number; y: number }>(page, `(() => { const t = document.getElementById('p2').firstChild; const g = document.createRange(); g.setStart(t, 0); g.setEnd(t, 1); const b = g.getBoundingClientRect(); return { x: b.right + 2, y: b.top + b.height / 2 } })()`)
     await page.mouse.click(w.x + r.x, w.y + r.y, { button: 'right' })
-    expect(menuLabels(await openedMenu(run))).toContain('剪进文档')
-    await pickMenu(run, '剪进文档')
+    expect(menuLabels(await openedMenu(run))).toContain('剪藏到文档')
+    await pickMenu(run, '剪藏到文档')
     // 用户点明了「剪进文档」：进中间开着的这篇光标处，不问、不配对
     await expect(ask(page)).toHaveCount(0)
     await expect(pick(page)).toHaveCount(0)
-    await expect(toast(page)).toContainText('剪进《读书笔记》')
+    await expect(toast(page)).toContainText('剪藏到《读书笔记》')
     await expect.poll(() => read(vault, NOTE)).toContain(`$${XIJ}$`)
     const md = read(vault, NOTE)
     expect(md).toMatch(/\n—— \[[^\]]+ · [^\]]+\]\(http:\/\/[^)]+#:~:text=[^)]+\)/)
@@ -218,7 +218,7 @@ test('以前剪成的卡片不动（升级以后）：收件箱里那张来自�
   }
 })
 
-test('AI 剪整页（web_clip whole=true）：抽正文成一篇，图存进附件，不再整页 innerText 当一段引文', async () => {
+test('AI 剪整页（web_clip whole=true）：抽正文成一篇，图保存到附件，不再整页 innerText 当一段引文', async () => {
   const run = await launch({ 'a.md': '# a\n' }, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   try {
@@ -226,7 +226,7 @@ test('AI 剪整页（web_clip whole=true）：抽正文成一篇，图存进附�
     await page.keyboard.press('Meta+j')
     const ai = page.getByRole('complementary', { name: 'AI 对话' })
     const box = ai.getByRole('textbox', { name: '问 AI' })
-    await box.fill('把这个网页整页剪进收件箱')
+    await box.fill('把这个网页整页剪藏到收件箱')
     await box.press('Enter')
     // 剪藏去处重新设计（已定第 7 件）：这个网站没配对，AI 剪之前先弹选择框问；从没剪过停在收件箱，回车新建整页那篇
     await expect(page.getByTestId('clip-pick')).toBeVisible({ timeout: 60_000 })

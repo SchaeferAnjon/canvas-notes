@@ -77,7 +77,7 @@ describe('库停在半路上：不提交、不推', () => {
   it('HEAD 分离（检出了旧提交）：不提交，同步不推', async () => {
     sh(r.a, 'checkout', '-q', 'HEAD~2')
     put(r.a, '笔记/新的.md', '新的\n')
-    await expect(commitAll(r.a, 'x')).rejects.toThrow(/HEAD 没指向分支/)
+    await expect(commitAll(r.a, 'x')).rejects.toThrow(/HEAD 未指向分支/)
     await expect(sync(r.a)).rejects.toThrow(GitBusyError)
     expect(sh(r.bare, 'log', '--format=%s', 'main').trim().split('\n')[0]).toBe('b 新写一篇')
   })
@@ -153,64 +153,55 @@ describe('同步被打断留下的：修回同步前', { timeout: 120_000 }, () 
     expect(await sync(r.a)).toMatchObject({ kind: 'ok', pushed: true })
   })
 
-  it('同步被停下（退出软件）：rebase 立刻停、不在这一次修，库留着记号；之后的提交认出是被打断的，修回同步前', async () => {
-    slowRebase(0.2)
-    const stop = new AbortController()
-    const run = sync(r.a, { signal: stop.signal })
-    expect(await waitStep(r.a, 2)).toBe(true)
-    stop.abort(new Error('退出软件'))
-    await expect(run).rejects.toThrow('退出软件')
-    expect((await headState(r.a)).busy).toBe('rebase')
-    expect(JSON.parse(readFileSync(join(r.a, '.git', 'canvas-notes-sync.json'), 'utf8'))).toMatchObject({ pid: process.pid, branch: 'main' })
-    // 自动提交：这个进程里已经没在同步，认出是被打断的，先修回同步前再提交
-    put(r.a, '笔记/之后写的.md', '之后写的\n')
-    expect(await commitAll(r.a, '自动提交')).toMatch(/^[0-9a-f]{40}$/)
-    expect(diffSums(r.before, sums(r.a))).toEqual({ missing: [], truncated: [], different: [] })
-    expect(await headState(r.a)).toEqual({ branch: 'main', busy: null })
-    expect(existsSync(join(r.a, '.git', 'canvas-notes-sync.json'))).toBe(false)
+  it('没有记号、被 SIGTERM 杀在写 AUTO_MERGE 那一下（留下 AUTO_MERGE.lock，「现场」那条约六次一次）：打开时修好并把这把锁挪走（不删），再同步照常推上去', async () => {
+    await stuckAt(2)
+    writeFileSync(join(r.a, '.git', 'AUTO_MERGE.lock'), '')
+    aged(r.a)
+    expect(await recover(r.a)).toMatchObject({ kind: 'recovered' })
+    // 被杀的时机不同，REBASE_HEAD.lock 有时也留着：两把都只能挪进 cn-stale-locks，原处都不在了；别的锁不挪
+    for (const n of ['AUTO_MERGE.lock', 'REBASE_HEAD.lock']) expect(existsSync(join(r.a, '.git', n))).toBe(false)
+    const stale = join(r.a, '.git', 'cn-stale-locks')
+    const moved = readdirSync(join(stale, readdirSync(stale)[0]!))
+    expect(moved).toContain('.git__AUTO_MERGE.lock')
+    expect(moved.filter((x) => !['.git__AUTO_MERGE.lock', '.git__REBASE_HEAD.lock'].includes(x))).toEqual([])
     expect(await sync(r.a)).toMatchObject({ kind: 'ok', pushed: true })
-    expect(diffSums(wantAfterSync(r, { '笔记/之后写的.md': '之后写的\n' }), sums(r.a))).toEqual({ missing: [], truncated: [], different: [] })
   })
 
-  it('同 e2e「点现在同步、第 2 步时退出软件」：同步途中写了一篇、退出时停下同步；再打开 recover、再同步：每个文件都是该有的样子，另一台拉下来一样', async () => {
-    slowRebase(0.2)
-    const stop = new AbortController()
-    const run = sync(r.a, { signal: stop.signal })
-    expect(await waitStep(r.a, 2)).toBe(true)
-    // 用户这时写了一篇（还没提交），然后退出软件
-    put(r.a, '笔记/同步时写的.md', '同步的时候写的\n')
-    stop.abort(new Error('退出软件'))
-    await expect(run).rejects.toThrow('退出软件')
-    // 退出前的提交：库停在半路上，不提交
-    expect((await headState(r.a)).busy).toBe('rebase')
-    // 再打开：rebase-merge 刚动过，可记号上的进程（这个测试进程）已经不在同步了，认作被打断的
-    const fixed = await recover(r.a)
-    expect(fixed).toMatchObject({ kind: 'recovered', kept: ['笔记/同步时写的.md'], copies: [] })
-    // 修回同步前：旅行.md 还是同步前那版，同步时写的那篇留着、没提交
-    expect(diffSums(r.before, sums(r.a))).toEqual({ missing: [], truncated: [], different: [] })
-    expect(await status(r.a)).toEqual([{ path: '笔记/同步时写的.md', code: '??' }])
-    expect(await sync(r.a)).toMatchObject({ kind: 'ok', pushed: true })
-    // 同步做完：旅行.md 换成另一台改的那一版（本机没改过它），另一台新写的那篇进来，别的都是同步前的，同步时写的那篇也在
+  // task-urq7b 起同步不再走 git rebase（在内存里接、最后一次换工作区），「同步被停下」时库要么是同步前、要么是同步后，不会停在半路
+  it('同步被停下（退出软件）：停在哪一下都行，库要么原样（同步前）要么已经换好，不留记号、不在 rebase 上；同步时写的那篇留着；再同步一次两边一样', async () => {
+    for (const ms of [0, 40, 120, 400]) {
+      const before = sh(r.a, 'rev-parse', 'HEAD').trim()
+      const stop = new AbortController()
+      const run = sync(r.a, { signal: stop.signal })
+      await new Promise((ok) => setTimeout(ok, ms))
+      // 用户这时写了一篇（还没提交），然后退出软件
+      put(r.a, `笔记/同步时写的 ${ms}.md`, '同步的时候写的\n')
+      stop.abort(new Error('退出软件'))
+      const got = await run.then(
+        () => 'done',
+        (e: Error) => e.message,
+      )
+      expect(['done', '退出软件']).toContain(got)
+      expect(await headState(r.a)).toEqual({ branch: 'main', busy: null })
+      expect(existsSync(join(r.a, '.git', 'canvas-notes-sync.json'))).toBe(false)
+      const head = sh(r.a, 'rev-parse', 'HEAD').trim()
+      if (head === before) expect(diffSums(r.before, sums(r.a))).toMatchObject({ missing: [], truncated: [] })
+      expect(readFileSync(join(r.a, `笔记/同步时写的 ${ms}.md`), 'utf8')).toBe('同步的时候写的\n')
+    }
+    expect(await recover(r.a)).toBe(null)
+    expect(await sync(r.a)).toMatchObject({ kind: 'ok' })
+    const extra = Object.fromEntries([0, 40, 120, 400].map((ms) => [`笔记/同步时写的 ${ms}.md`, '同步的时候写的\n']))
     expect(readFileSync(join(r.a, '笔记/旅行.md'), 'utf8')).toBe('# 旅行\n\n第一段（另一台改的）\n')
-    expect(diffSums(wantAfterSync(r, { '笔记/同步时写的.md': '同步的时候写的\n' }), sums(r.a))).toEqual({ missing: [], truncated: [], different: [] })
+    expect(diffSums(wantAfterSync(r, extra), sums(r.a))).toEqual({ missing: [], truncated: [], different: [] })
     sh(r.b, 'pull', '-q')
     expect(diffSums(sums(r.a), sums(r.b))).toEqual({ missing: [], truncated: [], different: [] })
   })
 
-  it('rebase 不限时：联网那几步给 3 秒上限、rebase 本身要好几秒（每步提交后等 0.4 秒），照样做完、推上去', async () => {
-    slowRebase(0.4)
-    const t = Date.now()
-    expect(await sync(r.a, { timeoutMs: 3_000 })).toMatchObject({ kind: 'ok', pushed: true })
-    expect(Date.now() - t).toBeGreaterThan(3_000)
+  // 以前这条给 3 秒、量的是 git rebase 不受联网上限管。现在本机这一半在内存里接、不带 timeoutMs；3 秒只剩推那一下在用，
+  // 这台 Mac 负载 44 时推这 8 个 1 MB 的新文件实测 2.6 秒，3 秒卡得太紧（12-09 连挂两次都是推被杀），给 15 秒
+  it('联网那几步给上限：本机在内存里接提交不受这个上限管，照样做完、推上去', async () => {
+    expect(await sync(r.a, { timeoutMs: 15_000 })).toMatchObject({ kind: 'ok', pushed: true })
     expect(diffSums(r.before, sums(r.a)).missing).toEqual([])
     expect(sh(r.bare, 'log', '-1', '--format=%s', 'main').trim()).toBe('本机新写一篇')
   })
 })
-
-/** 每一步提交后等 s 秒（像装了 Git LFS 钩子、盘慢的 Mac） */
-function slowRebase(s: number) {
-  const hooks = join(root, 'hooks')
-  put(hooks, 'post-commit', `#!/bin/sh\nsleep ${s}\n`)
-  chmodSync(join(hooks, 'post-commit'), 0o755)
-  sh(r.a, 'config', 'core.hooksPath', hooks)
-}

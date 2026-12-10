@@ -30,7 +30,7 @@ const NOTE = '课程/线代/第3讲 笔记.md'
 
 const ai = (page: Page) => page.getByRole('complementary', { name: '边读边问 AI' })
 const side = (page: Page) => ai(page).getByRole('region', { name: '旁支' })
-const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中的这句' })
+const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中内容' })
 const pdfPane = (page: Page) => page.locator('.pdfpane:not([hidden])')
 const pdfPage = (page: Page, n: number) => pdfPane(page).locator(`.pdfpage[data-page="${n}"]`)
 const msgs = (page: Page) => ai(page).getByTestId('reading-msg')
@@ -100,26 +100,26 @@ async function answered(page: Page, n: number) {
   await expect(msgs(page).nth(n - 1).getByTestId('reading-ans-acts')).toBeVisible({ timeout: 20_000 })
 }
 
-test('读 PDF：问一句记进配对笔记（新写法）；关「记笔记」不记；⋯ 单记、撤回、拿掉；中途打开补进去；旁支开关和框头标签；重开软件照笔记认', async () => {
+test('读 PDF：问一句记进配对笔记（新写法）；关「记笔记」不记；⋯ 单记、撤销、拿掉；中途打开补进去；旁支开关和框头标签；重开软件照笔记认', async () => {
   const run = await launch({ [PDF]: LECTURE }, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   try {
     await openPdf(page)
     await page.keyboard.press('Meta+j')
-    await expect(ai(page).getByTestId('reading-sees')).toContainText('读过全文5页')
+    await expect(ai(page).getByTestId('reading-sees')).toContainText('全文 · 5 页')
     // 输入框下面那一排：记笔记 ·《第3讲 笔记》▾ ｜ 旁支，读 PDF 默认都开
     const sw = ai(page).getByTestId('ai-note-sw')
     await expect(sw.getByTestId('ai-note-main')).toHaveAttribute('aria-checked', 'true')
     await expect(sw.getByTestId('ai-note-side')).toHaveAttribute('aria-checked', 'true')
     await expect(sw.getByTestId('ai-note-target')).toContainText('《第3讲 笔记》')
-    await expect(ai(page).getByTestId('ai-note-rec')).toContainText('正在记进《第3讲 笔记》')
+    await expect(ai(page).getByTestId('ai-note-rec')).toHaveAttribute('data-tip', /^记入 第3讲 笔记/)
     // 「记进哪篇 ▾」：PDF 只列配对那篇和一句默认说明
     await sw.getByTestId('ai-note-target').click()
     const menu = page.getByTestId('ai-note-menu')
     await expect(menu.getByRole('menuitemradio')).toHaveCount(1)
     await expect(menu.getByRole('menuitemradio')).toContainText('第3讲 笔记')
     await expect(menu.getByRole('menuitemradio')).toContainText('配对的那篇')
-    await expect(menu).toContainText('读 PDF 时默认：记笔记开、旁支开')
+    await expect(menu).toContainText('阅读 PDF 时默认开启记笔记和旁支')
     await page.keyboard.press('Escape')
     await expect(menu).toHaveCount(0)
 
@@ -136,12 +136,13 @@ test('读 PDF：问一句记进配对笔记（新写法）；关「记笔记」�
     // 不再是旧写法：没有身份注释、问题条、小结，也不让快模型起标题
     expect(md).not.toMatch(/cn:thread=|\[!question\]|\[!recap\]|测试小标题|测试小结/)
     await expect.poll(() => gitOut(vault, 'log', '-1', '--format=%s')).toBe('笔记：第3讲 笔记 · 给我讲解一下')
-    await expect.poll(() => gitOut(vault, 'status', '--porcelain', '--untracked-files=all')).toBe('')
+    // 读到哪.json 2026-12-10 起跟着同步、不单独提交（跟着下一次提交带上，同步重写 task-urq7b），不算没提交的
+    await expect.poll(() => gitOut(vault, 'status', '--porcelain', '--untracked-files=all').split('\n').filter((l) => l && !l.includes('读到哪.json')).join('\n')).toBe('')
 
     // 关「记笔记」：提示一句（已记的留着），再问不写
     await sw.getByTestId('ai-note-main').click()
     await expect(sw.getByTestId('ai-note-main')).toHaveAttribute('aria-checked', 'false')
-    await expect(ai(page).getByTestId('ai-note-tip')).toContainText('之后的不记了；已记的 1 问留在《第3讲 笔记》里')
+    await expect(ai(page).getByTestId('ai-note-tip')).toContainText('之后不再记录；已记录的 1 问保留在《第3讲 笔记》')
     await expect(ai(page).getByTestId('ai-note-rec')).toHaveCount(0)
     await expect.poll(() => JSON.parse(read(vault, '.canvas-notes/ai-note.json') || '{}').pdf).toEqual({ main: false, side: true })
     await first.getByRole('button', { name: '还是不懂' }).click()
@@ -154,7 +155,7 @@ test('读 PDF：问一句记进配对笔记（新写法）；关「记笔记」�
     await expect(ai(page).getByTestId('ai-note-tip')).toHaveCount(0, { timeout: 6000 })
 
     // ⋯ 最前面「记进《第3讲 笔记》」：开关关着也能单记这一条
-    await more(page, second, /记进《第3讲 笔记》/)
+    await more(page, second, /记录到《第3讲 笔记》/)
     await expect(noted(second)).toHaveAttribute('data-state', 'done', { timeout: 15_000 })
     md = read(vault, NOTE)
     expect(md).toContain('\n### 还是不懂\n\n> [!ai] AI 回答 · ')
@@ -167,17 +168,17 @@ test('读 PDF：问一句记进配对笔记（新写法）；关「记笔记」�
     expect(read(vault, NOTE)).toContain('### 给我讲解一下')
     await expect.poll(() => gitOut(vault, 'log', '-1', '--format=%s')).toBe('笔记：从第3讲 笔记拿掉 · 还是不懂')
     // ⋯「从《第3讲 笔记》拿掉」：第一问也拿掉（这一节空了，## 那一行一起拿掉）
-    await more(page, first, /从《第3讲 笔记》拿掉/)
+    await more(page, first, /从《第3讲 笔记》移除/)
     await expect(noted(first)).toHaveCount(0, { timeout: 15_000 })
     expect(read(vault, NOTE)).not.toMatch(/## 第 2 页|### 给我讲解一下|!\[我框的/)
 
     // 中途打开：前面 2 问没记 · 补进去 → 按先后补记
     await sw.getByTestId('ai-note-main').click()
-    await expect(ai(page).getByTestId('ai-note-tip')).toContainText('前面 2 问没记')
-    await ai(page).getByTestId('ai-note-tip').getByRole('button', { name: '补进去' }).click()
+    await expect(ai(page).getByTestId('ai-note-tip')).toContainText('前 2 问未记录')
+    await ai(page).getByTestId('ai-note-tip').getByRole('button', { name: '补录' }).click()
     await expect(noted(first)).toHaveAttribute('data-state', 'done', { timeout: 15_000 })
     await expect(noted(second)).toHaveAttribute('data-state', 'done', { timeout: 15_000 })
-    await expect(ai(page).getByTestId('ai-note-tip')).toContainText('补进去了')
+    await expect(ai(page).getByTestId('ai-note-tip')).toContainText('已补录')
     md = read(vault, NOTE)
     expect(md.indexOf('### 给我讲解一下')).toBeGreaterThan(0)
     expect(md.indexOf('### 还是不懂')).toBeGreaterThan(md.indexOf('### 给我讲解一下'))
@@ -186,7 +187,7 @@ test('读 PDF：问一句记进配对笔记（新写法）；关「记笔记」�
 
     // 旁支：选第一个回答里的一句问，「旁支」开着 → 记在它那一问后面
     await selectText(page, first.locator('.txt'), '列就是', '去哪')
-    await askbox(page).getByRole('button', { name: '问这句' }).click()
+    await askbox(page).getByRole('button', { name: '询问 AI' }).click()
     // 「问这句」直接开旁支，光标在旁支的输入框里，问题在那里打（r129 小条上不再常驻问题那一格）
     await page.keyboard.insertText('为什么是列？')
     await page.keyboard.press('Enter')
@@ -212,9 +213,9 @@ test('读 PDF：问一句记进配对笔记（新写法）；关「记笔记」�
     // 「旁支」总开关关了：新开的旁支不记
     await sw.getByTestId('ai-note-side').click()
     await expect(sw.getByTestId('ai-note-side')).toHaveAttribute('aria-checked', 'false')
-    await expect(ai(page).getByTestId('ai-note-rec')).toContainText('旁支不记')
+    await expect(ai(page).getByTestId('ai-note-rec')).toHaveAttribute('data-tip', / · 不含旁支$/)
     await selectText(page, second.locator('.txt'), '先别看', '公式')
-    await askbox(page).getByRole('button', { name: '问这句' }).click()
+    await askbox(page).getByRole('button', { name: '询问 AI' }).click()
     // 「问这句」直接开旁支，光标在旁支的输入框里，问题在那里打（r129 小条上不再常驻问题那一格）
     await page.keyboard.insertText('看哪张图？')
     await page.keyboard.press('Enter')
@@ -223,7 +224,8 @@ test('读 PDF：问一句记进配对笔记（新写法）；关「记笔记」�
     await page.waitForTimeout(800)
     expect(read(vault, NOTE)).not.toContain('看哪张图')
     await side(page).getByRole('button', { name: '收起旁支' }).first().click()
-    await expect.poll(() => gitOut(vault, 'status', '--porcelain', '--untracked-files=all')).toBe('')
+    // 读到哪.json 2026-12-10 起跟着同步、不单独提交（跟着下一次提交带上，同步重写 task-urq7b），不算没提交的
+    await expect.poll(() => gitOut(vault, 'status', '--porcelain', '--untracked-files=all').split('\n').filter((l) => l && !l.includes('读到哪.json')).join('\n')).toBe('')
     md = read(vault, NOTE)
 
     // 重开软件：「已记进」照笔记里认，不靠内存
@@ -264,7 +266,8 @@ test('旧配对笔记（ParaRead 写的看不懂那段）接着问：新写法�
     await openPdf(page, '2026_C72_BST-GATNet')
     // 打开时先给以前没图的那段补一张「我框的」（task-yp8l7，和这次无关）：补好、提交了再拿问之前的样子
     await expect.poll(() => read(vault, PR_NOTE), { timeout: 15_000 }).toContain('![我框的')
-    await expect.poll(() => gitOut(vault, 'status', '--porcelain', '--untracked-files=all')).toBe('')
+    // 读到哪.json 2026-12-10 起跟着同步、不单独提交（跟着下一次提交带上，同步重写 task-urq7b），不算没提交的
+    await expect.poll(() => gitOut(vault, 'status', '--porcelain', '--untracked-files=all').split('\n').filter((l) => l && !l.includes('读到哪.json')).join('\n')).toBe('')
     const before = readFileSync(join(vault, PR_NOTE))
     expect(before.toString('utf8')).toContain(Buffer.from(old).toString('utf8').split('\n> [!question]')[1]!)
     if (!(await notes.isVisible())) await rail(page).getByRole('button', { name: '笔记' }).first().click()
@@ -305,7 +308,7 @@ function guest<T = unknown>(page: Page, code: string): Promise<T> {
   return page.evaluate((c) => (document.querySelector('.right.web webview.on') as unknown as { executeJavaScript(c: string): Promise<unknown> }).executeJavaScript(c), code) as Promise<T>
 }
 async function openWeb(page: Page, u: string) {
-  if (!(await webPane(page).isVisible())) await rail(page).getByRole('button', { name: '网页' }).click()
+  if (!(await webPane(page).isVisible())) await rail(page).getByRole('button', { name: '网页', exact: true }).click()
   const addr = webPane(page).getByRole('textbox', { name: '网址' })
   await addr.click()
   await addr.fill(u)
@@ -353,11 +356,11 @@ test('网页：问一句写进剪藏那篇本身（插在光标处，和剪藏�
     await page.keyboard.press('End')
     await openWeb(page, site.pandas)
     await selectIn(page, 'p1', '下面我们将', '写入CSV文件中。')
-    await clickBar(page, '讲解一下')
+    await clickBar(page, '讲解')
     await answered(page, 1)
     await expect(noted(msgs(page).first())).toHaveAttribute('data-state', 'done', { timeout: 20_000 })
     await expect(noted(msgs(page).first())).toContainText(`已记进《${WEB_TITLE}》`)
-    await expect(ai(page).getByTestId('ai-note-rec')).toContainText(`正在记进《${WEB_TITLE}》`)
+    await expect(ai(page).getByTestId('ai-note-rec')).toHaveAttribute('data-tip', new RegExp(`^记入 ${WEB_TITLE}`))
     await waitSaved(page)
     const md = read(vault, WEB_NOTE)
     // 自己那句后面接着：问的那句、引的那段带回到网页这段的来源、AI 回答框
@@ -385,7 +388,7 @@ test('网页：问一句写进剪藏那篇本身（插在光标处，和剪藏�
   }
 })
 
-test('网页还没配对：第一次讲解一下先问一次（小条下面的小菜单），Esc 取消就不问；「放进当前笔记」配成一对、回答写进那篇本身', async () => {
+test('网页还没配对：第一次讲解先问一次（小条下面的小菜单），Esc 取消就不问；「保存到当前笔记」配成一对、回答写进那篇本身', async () => {
   const run = await launch({ [WEB_NOTE]: `# ${WEB_TITLE}\n\n先把数据读进来。\n` }, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   try {
@@ -393,18 +396,18 @@ test('网页还没配对：第一次讲解一下先问一次（小条下面的�
     await openWeb(page, site.pandas)
     await widenRight(page, 200)
     await selectIn(page, 'p1', '下面我们将', '写入CSV文件中。')
-    await clickBar(page, '讲解一下')
+    await clickBar(page, '讲解')
     // 剪藏去处重新设计第 9 节：问 AI 记的和剪藏同一篇，没配对时第一次问用同一个小菜单
     const menu = page.getByTestId('clip-ask')
     await expect(menu).toBeVisible()
-    await expect(menu.getByRole('menuitem')).toHaveText([new RegExp(`放进当前笔记\\s*${WEB_TITLE}`), '换一篇…', '新建笔记…', '放进收件箱'])
+    await expect(menu.getByRole('menuitem')).toHaveText([new RegExp(`保存到当前笔记\\s*${WEB_TITLE}`), '换一篇…', '新建笔记…', '保存到收件箱'])
     await page.keyboard.press('Escape')
     await expect(menu).toHaveCount(0)
     await page.waitForTimeout(800)
     expect(read(vault, WEB_NOTE)).toBe(`# ${WEB_TITLE}\n\n先把数据读进来。\n`)
     // 小条还在：再点一次，选「放进当前笔记」
-    await clickBar(page, '讲解一下')
-    await menu.getByRole('menuitem', { name: /放进当前笔记/ }).click()
+    await clickBar(page, '讲解')
+    await menu.getByRole('menuitem', { name: /保存到当前笔记/ }).click()
     await answered(page, 1)
     await expect(noted(msgs(page).first())).toHaveAttribute('data-state', 'done', { timeout: 15_000 })
     await expect.poll(() => read(vault, WEB_NOTE)).toContain(`> ${P1_LAST}\n> —— [2.2.1 读取数据集`)
@@ -432,15 +435,11 @@ async function boxPara(page: Page, id: string) {
   await page.mouse.move(w.x + r.x + r.width + 4, w.y + r.y + r.height + 4, { steps: 5 })
   await page.mouse.up()
   await page.keyboard.up('Meta')
-  await expect.poll(() => guest(page, `document.getElementById('cn-box-host')?.shadowRoot?.querySelector('.cap')?.style.display`)).toBe('flex')
+  // 工具栏在界面这边画（web/WebBoxBar.tsx，task-4y6p0）
+  await expect(page.getByTestId('web-box-bar')).toBeVisible()
 }
 async function clickBox(page: Page, label: string) {
-  const w = (await webPane(page).locator('webview.on').boundingBox())!
-  const r = await guest<{ x: number; y: number; width: number; height: number }>(
-    page,
-    `(() => { const b = [...document.getElementById('cn-box-host').shadowRoot.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') || b.textContent).trim().startsWith(${JSON.stringify(label)})); const r = b.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height } })()`,
-  )
-  await page.mouse.click(w.x + r.x + r.width / 2, w.y + r.y + r.height / 2)
+  await page.getByTestId('web-box-bar').getByRole('button', { name: new RegExp(`^${label}`) }).click()
 }
 
 // 2026-11-24 用户在 d2l 6.2：「刚才不知道为什么它就默认不放进去」——前面几问没写进剪藏那篇、后来那问写进去了。
@@ -502,7 +501,7 @@ test('网页引用、框的一块进了这篇笔记自己那段对话：问的�
 const VIDEO_NOTE = '看视频的笔记.md'
 const askCard = (page: Page) => webPane(page).getByRole('dialog', { name: '问 AI' })
 
-test('视频问框：没配对时第一问先问一次，「放进当前笔记」配成一对、问一句写进那篇本身（插在光标处：框住那块的小图、回到那一秒、AI 回答框）；接着问的接在后面', async () => {
+test('视频问框：没配对时第一问先问一次，「保存到当前笔记」配成一对、问一句写进那篇本身（插在光标处：框住那块的小图、回到那一秒、AI 回答框）；接着问的接在后面', async () => {
   test.setTimeout(120_000)
   const run = await launch({ [VIDEO_NOTE]: '# 看视频的笔记\n\n我先写的一句。\n' }, { CN_AI_FAKE: '1', CN_AI_FAKE_DELAY_MS: '150', CN_AI_FAKE_ASK_MS: '600', CN_VIDEO_TEST_ORIGIN: video.base })
   const { page, vault } = run
@@ -530,7 +529,7 @@ test('视频问框：没配对时第一问先问一次，「放进当前笔记�
     await expect(ask.getByRole('button', { name: '剪藏到…' })).toBeVisible()
     await ask.getByRole('button', { name: '讲解这一块', exact: true }).click()
     await expect(page.getByTestId('clip-ask')).toBeVisible()
-    await page.getByTestId('clip-ask').getByRole('menuitem', { name: /放进当前笔记/ }).click()
+    await page.getByTestId('clip-ask').getByRole('menuitem', { name: /保存到当前笔记/ }).click()
     await expect(ask.getByTestId('ak-answer').first()).toContainText('框里是 i 帽', { timeout: 15_000 })
     await expect(ask.getByRole('button', { name: /已记进《看视频的笔记》/ })).toBeVisible({ timeout: 15_000 })
     await waitSaved(page)

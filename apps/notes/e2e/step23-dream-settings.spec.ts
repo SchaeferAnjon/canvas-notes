@@ -60,36 +60,36 @@ async function openDreamSettings(page: Page) {
 
 const sw = (page: Page, name: string) => dialog(page).getByRole('switch', { name, exact: true })
 
-test('设置 › 梦游：关掉补双链和做可视化，点「现在梦游」，报告和分支上都没有这两组、别的照做；重开软件还是关着', async () => {
+test('设置 › 梦游：关掉补双链和做可视化，点「立即梦游」，报告和分支上都没有这两组、别的照做；重开软件还是关着', async () => {
   const run = await launch(files, { CN_AI_FAKE: '1' }, withReading)
   const { page, vault, userData } = run
   let again: Awaited<ReturnType<typeof launch>> | null = null
   try {
     await openDreamSettings(page)
     const dlg = dialog(page)
-    await expect(dlg.getByTestId('dream-set-now')).toContainText('还没梦游过')
+    await expect(dlg.getByTestId('dream-set-now')).toContainText('尚未梦游')
     // 默认：每样都开着，文件夹勾着 收件箱、阅读、剪藏、周记，改完先预览
-    const steps = dlg.getByRole('list', { name: '梦游能做哪些事' }).getByRole('listitem')
+    const steps = dlg.getByRole('list', { name: '梦游任务' }).getByRole('listitem')
     await expect(steps).toHaveCount(9)
-    await expect(steps.locator('.hd b')).toHaveText(['归类挪动收件箱里的笔记', '改名', '补双链', '写本周小结', '做HTML可视化', '老图挪进各篇的附件文件夹', '提醒可能重复', '提醒同一个视频记散在多篇', '找失效链接'])
+    await expect(steps.locator('.hd b')).toHaveText(['归类收件箱笔记', '重命名', '补双链', '写本周小结', '生成 HTML 可视化', '将旧图片移到各笔记的附件文件夹', '提示疑似重复', '提醒同一个视频记散在多篇', '查找失效链接'])
     // 不说「你写的正文一个字不动」：只有标了「改正文」的几样动正文，下面一段写清各动哪一处
     await expect(dlg).not.toContainText('正文一个字不动')
-    await expect(dlg.locator('h4').first()).toHaveText('什么时候梦游改动先放在单独的分支上，看过再收')
+    await expect(dlg.locator('h4').first()).toHaveText('梦游时间改动保存到独立分支，审阅后合并')
     await expect(dlg.getByTestId('dream-set-edits')).toHaveText(
-      '会动正文的只有标了「改正文」的几样，各动一处：归类挪动改挪走那篇里图片、附件的相对链接；改名换开头的标题和别的笔记里指向它的 [[旧名]]；补双链把原句里提到那篇的几个字变成链接（链到一段时那段行尾加一个看不见的块编号），没有合适的字才在末尾加一行「相关：[[…]]」；做可视化在读PDF笔记那一段的脚上加一行链接；挪老图改引用它那几篇里的图片链接。别处的字一个不动。',
+      '只有标为「改正文」的几项会修改正文，且各只改一处：归类移动时更新所移笔记中图片和附件的相对链接；重命名时更新开头的标题和其他笔记中指向它的 [[旧名]]；补双链将原句中提到该笔记的文字转为链接（链接到段落时在该段行尾添加一个隐藏的块编号），没有合适的文字时才在末尾添加一行「相关：[[…]]」；做可视化时在 PDF 阅读笔记对应段落末尾添加一行链接；移动旧图片时更新引用它的笔记中的图片链接。其他文字均不更改。',
     )
-    await expect(dlg.locator('[data-step="file"] .eff')).toHaveText(['挪动', '改正文'])
+    await expect(dlg.locator('[data-step="file"] .eff')).toHaveText(['移动', '改正文'])
     await expect(dlg.locator('[data-step="link"] .eff')).toHaveText(['改正文'])
     await expect(dlg.locator('[data-step="viz"] .eff')).toHaveText(['新建文件', '改正文'])
-    await expect(dlg.locator('[data-step="dup"] .eff')).toHaveText(['只提醒'])
-    for (const name of ['自己梦游', '等上一份报告看完', '归类挪动收件箱里的笔记', '改名', '补双链', '写本周小结', '做HTML可视化', '老图挪进各篇的附件文件夹', '提醒可能重复', '提醒同一个视频记散在多篇', '找失效链接'])
+    await expect(dlg.locator('[data-step="dup"] .eff')).toHaveText(['仅提示'])
+    for (const name of ['自动梦游', '等待上一份报告处理完', '归类收件箱笔记', '重命名', '补双链', '写本周小结', '生成 HTML 可视化', '将旧图片移到各笔记的附件文件夹', '提示疑似重复', '提醒同一个视频记散在多篇', '查找失效链接'])
       await expect(sw(page, name)).toHaveAttribute('aria-checked', 'true')
-    await expect(dlg.getByLabel('没人动多久算闲')).toHaveValue('15')
-    await expect(dlg.getByLabel('两次之间至少隔')).toHaveValue('20')
+    await expect(dlg.getByLabel('空闲时间')).toHaveValue('15')
+    await expect(dlg.getByLabel('最短间隔')).toHaveValue('20')
     await expect(dlg.getByLabel('一晚最多补几处双链')).toHaveValue('30')
     await expect(dlg.getByLabel('一晚最多做几个可视化')).toHaveValue('3')
     await expect(dlg.getByLabel('一晚最多列几对可能重复')).toHaveValue('20')
-    const folders = dlg.getByRole('group', { name: '梦游能动哪些文件夹' })
+    const folders = dlg.getByRole('group', { name: '梦游可修改的文件夹' })
     for (const [name, on] of [['收件箱', true], ['课程', false], ['阅读', true], ['剪藏', true], ['周记', true], ['写作', false], ['项目', false], ['生活', false]] as const)
       await expect(folders.getByRole('checkbox', { name, exact: true })).toBeChecked({ checked: on })
     await expect(dlg.getByRole('radio', { name: /先预览，收下才进库/ })).toHaveAttribute('aria-checked', 'true')
@@ -100,23 +100,23 @@ test('设置 › 梦游：关掉补双链和做可视化，点「现在梦游」
 
     // 关掉补双链、做可视化
     await sw(page, '补双链').click()
-    await sw(page, '做HTML可视化').click()
+    await sw(page, '生成 HTML 可视化').click()
     await expect(sw(page, '补双链')).toHaveAttribute('aria-checked', 'false')
-    await expect(sw(page, '做HTML可视化')).toHaveAttribute('aria-checked', 'false')
+    await expect(sw(page, '生成 HTML 可视化')).toHaveAttribute('aria-checked', 'false')
     await expect(dlg.getByLabel('一晚最多补几处双链')).toBeDisabled()
     await page.screenshot({ path: test.info().outputPath('dream-settings.png') })
 
     // 现在梦游（这一页上的按钮）
-    await dlg.getByTestId('dream-set-now').getByRole('button', { name: '现在梦游' }).click()
+    await dlg.getByTestId('dream-set-now').getByRole('button', { name: '立即梦游' }).click()
     await expect(dlg.getByTestId('dream-set-now')).toContainText('上次梦游', { timeout: 30_000 })
-    await expect(dlg.getByTestId('dream-set-now')).toContainText('整理了5处')
-    await dlg.getByTestId('dream-set-now').getByRole('button', { name: '看报告' }).click()
+    await expect(dlg.getByTestId('dream-set-now')).toContainText('已整理 5 处')
+    await dlg.getByTestId('dream-set-now').getByRole('button', { name: '查看报告' }).click()
     await expect(dialog(page)).toHaveCount(0)
     const panel = page.getByRole('complementary', { name: '梦游报告' })
-    await expect(panel.locator('.dg')).toHaveText(['归类和改名3条在树里看', '可能重复1条本地比对，没用AI', '本周小结1条'])
+    await expect(panel.locator('.dg')).toHaveText(['归类和重命名3 条在树里看', '可能重复1 条本地比对，没用 AI', '本周小结1 条'])
     // 摘要按真改动说动了哪些正文：关掉的补双链、可视化不提，也不一律说「一个字没动」
     await expect(panel.getByTestId('dream-summary')).toContainText('收下才合进main。')
-    await expect(panel.getByTestId('dream-summary')).not.toContainText('一个字没动')
+    await expect(panel.getByTestId('dream-summary')).not.toContainText('正文未更改')
     await expect(panel.getByTestId('dream-summary')).not.toContainText('双链')
     await expect(panel.getByTestId('dream-summary')).not.toContainText('可视化')
     await page.screenshot({ path: test.info().outputPath('dream-report.png') })
@@ -132,7 +132,7 @@ test('设置 › 梦游：关掉补双链和做可视化，点「现在梦游」
     again = await launch({ '随手记.md': '# 随手记\n' }, { CN_USER_DATA: userData })
     await openDreamSettings(again.page)
     await expect(sw(again.page, '补双链')).toHaveAttribute('aria-checked', 'false')
-    await expect(sw(again.page, '做HTML可视化')).toHaveAttribute('aria-checked', 'false')
+    await expect(sw(again.page, '生成 HTML 可视化')).toHaveAttribute('aria-checked', 'false')
     await expect(sw(again.page, '写本周小结')).toHaveAttribute('aria-checked', 'true')
   } finally {
     if (again) await again.close()
@@ -141,7 +141,7 @@ test('设置 › 梦游：关掉补双链和做可视化，点「现在梦游」
   }
 })
 
-test('自己梦游关了到点也不梦游；打开后到点就梦游', async () => {
+test('自动梦游关了到点也不梦游；打开后到点就梦游', async () => {
   // 设置文件里本来就关着（老用户关过的样子）；到点的条件都缩成 0
   const ud = mkdtempSync(join(tmpdir(), 'cn-e2e-ud-'))
   writeFileSync(join(ud, 'settings.json'), JSON.stringify({ dream: { auto: false } }))
@@ -149,13 +149,13 @@ test('自己梦游关了到点也不梦游；打开后到点就梦游', async ()
   const { page } = run
   try {
     await openDreamSettings(page)
-    await expect(sw(page, '自己梦游')).toHaveAttribute('aria-checked', 'false')
-    await expect(dialog(page).getByLabel('没人动多久算闲')).toBeDisabled()
-    await expect(dialog(page).getByTestId('dream-set-now')).toContainText('自己梦游关着，点「现在梦游」才梦游')
+    await expect(sw(page, '自动梦游')).toHaveAttribute('aria-checked', 'false')
+    await expect(dialog(page).getByLabel('空闲时间')).toBeDisabled()
+    await expect(dialog(page).getByTestId('dream-set-now')).toContainText('自己梦游关着，点「立即梦游」才梦游')
     // 十几轮检查过去了，一次都没梦游
     await page.waitForTimeout(4000)
     expect(await page.evaluate(() => window.cn.dreamReport())).toBeNull()
-    await sw(page, '自己梦游').click()
+    await sw(page, '自动梦游').click()
     await expect(dialog(page).getByTestId('dream-set-now')).toContainText('上次梦游', { timeout: 30_000 })
     expect((await page.evaluate(() => window.cn.dreamReport()))?.trigger).toBe('idle')
   } finally {
@@ -164,7 +164,7 @@ test('自己梦游关了到点也不梦游；打开后到点就梦游', async ()
   }
 })
 
-test('改完直接收下：梦游完一次提交进 main，报告顶上写着、能一键撤回；「用哪家 AI」那一行跳到 AI 页的「梦游」那一行', async () => {
+test('改完直接收下：梦游完一次提交进 main，报告顶上写着、能一键撤销；「用哪家 AI」那一行跳到 AI 页的「梦游」那一行', async () => {
   const run = await launch(DREAM_VAULT, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   try {
@@ -173,7 +173,7 @@ test('改完直接收下：梦游完一次提交进 main，报告顶上写着、
     await dlg.getByRole('radio', { name: /改完直接收下/ }).click()
     await expect(dlg.getByRole('radio', { name: /改完直接收下/ })).toHaveAttribute('aria-checked', 'true')
     const head = git(vault, 'rev-parse', 'HEAD').trim()
-    await dlg.getByTestId('dream-set-now').getByRole('button', { name: '现在梦游' }).click()
+    await dlg.getByTestId('dream-set-now').getByRole('button', { name: '立即梦游' }).click()
     await expect(dlg.getByTestId('dream-set-now')).toContainText('已直接收下', { timeout: 30_000 })
     // main 上多一次提交：归类、双链、小结都进来了；可能重复只是提醒
     expect(git(vault, 'rev-list', '--count', `${head}..HEAD`).trim()).toBe('1')
@@ -187,9 +187,9 @@ test('改完直接收下：梦游完一次提交进 main，报告顶上写着、
     await page.keyboard.press('Escape')
     await page.getByRole('navigation', { name: '左栏' }).getByRole('button', { name: '梦游报告', exact: true }).click()
     const panel = page.getByRole('complementary', { name: '梦游报告' })
-    await expect(panel.getByTestId('dream-auto')).toContainText('设置里选了改完直接收下：5处已合进main')
+    await expect(panel.getByTestId('dream-auto')).toContainText('已按设置直接收下 5 处，已合并到 main')
     await page.screenshot({ path: test.info().outputPath('dream-auto.png') })
-    await panel.getByTestId('dream-auto').getByRole('button', { name: '撤回这次收下' }).click()
+    await panel.getByTestId('dream-auto').getByRole('button', { name: '撤销此次收下' }).click()
     await expect(panel.getByTestId('dream-auto')).toHaveCount(0)
     await expect.poll(() => git(vault, 'diff', '--name-only', head, 'HEAD').trim()).toBe('')
   } finally {

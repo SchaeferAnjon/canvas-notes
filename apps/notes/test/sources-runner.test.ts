@@ -175,7 +175,7 @@ describe('Key 错了、要会员、次数用完：说人话', () => {
   it.each([
     ['auth', 'ok', { key: 'gk_live_wrong000', client: GN_CLIENT }, /不认这个 Key/],
     ['member', 'member', { key: GN_KEY, client: GN_CLIENT }, /要会员/],
-    ['quota', 'quota', { key: GN_KEY, client: GN_CLIENT }, /今天的读取次数用完了/],
+    ['quota', 'quota', { key: GN_KEY, client: GN_CLIENT }, /今天的读取次数已用完/],
   ] as const)('%s', async (kind, mode, key, said) => {
     fake.mode = mode
     const { r } = world(makeVault(), key)

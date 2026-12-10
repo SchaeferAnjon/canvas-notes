@@ -26,7 +26,7 @@ export interface TreeMenu {
   moveTo(): void
 }
 const pinItem = (pinned: boolean, key: string, tree?: TreeMenu): MenuEntry => ({
-  label: pinned ? (tree ? t('取消钉住') : t('取消置顶')) : tree ? t('钉到最上面') : t('置顶', { ctx: '右键菜单' }),
+  label: pinned ? (tree ? t('取消置顶') : t('取消置顶')) : tree ? t('置顶') : t('置顶', { ctx: '右键菜单' }),
   run: () => app().togglePin(key, !pinned),
 })
 
@@ -45,7 +45,7 @@ export function fileMenu(path: string, on: { rename?(): void; note?: string; tre
   const page = rightPage()
   return [
     { label: t('打开'), run: () => a.openHere(path) },
-    { label: t('在新标签打开'), run: () => a.openFile(path) },
+    { label: t('在新标签页中打开'), run: () => a.openFile(path) },
     on.note && { label: t('单独打开笔记'), run: () => a.openFile(on.note!) },
     paired && { label: t('只打开笔记，网页不跟着开'), run: () => a.openNoteOnly(path) },
     '-',
@@ -85,15 +85,15 @@ export function folderMenu(folder: string, on: { rename?(): void; newFolder?(): 
     { label: t('新建笔记'), accel: accelFor('new-note'), run: () => a.newNote(folder) },
     { label: t('新建白板'), run: () => a.newBoard(folder) },
     // 「课程」上多一项（task-xy89o）：以前只有 ⌘K 里有
-    folder === catName('课程') && { label: t('新建一门课'), run: () => a.newCourse() },
+    folder === catName('课程') && { label: t('新建课程'), run: () => a.newCourse() },
     on.newFolder && { label: t('新建文件夹'), run: () => on.newFolder!() },
     '-',
     { label: t('打开首页'), run: () => a.openFolderHere(folder) },
-    { label: t('在新标签打开首页'), run: () => a.openFolderHome(folder) },
+    { label: t('在新标签页中打开首页'), run: () => a.openFolderHome(folder) },
     '-',
     pinItem(pinned, folderPinKey(folder), on.tree),
-    onLeft ? { label: t('从左边拿下'), run: () => a.takeOffLeft(folder) } : { label: t('放到左边'), run: () => a.putOnLeft(folder) },
-    on.look && { label: t('换图标和颜色…'), run: () => on.look!() },
+    onLeft ? { label: t('从图标栏移除'), run: () => a.takeOffLeft(folder) } : { label: t('添加到图标栏'), run: () => a.putOnLeft(folder) },
+    on.look && { label: t('更改图标和颜色…'), run: () => on.look!() },
     '-',
     !fixed && on.rename && { label: t('重命名…'), accel: accelFor('rename'), run: () => on.rename!() },
     !fixed && targets.length > 0 && (on.tree ? { label: t('移到…'), run: () => on.tree!.moveTo() } : { label: t('移到'), submenu: targets }),

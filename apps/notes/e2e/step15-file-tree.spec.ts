@@ -38,7 +38,7 @@ test('全部文件：整个库的树，PDF 和课程旁边是进度；点文件�
     await expect(page.locator('aside.side').getByRole('group', { name: '最近的白板' })).toBeHidden()
     await expect(page.locator('aside.side .sall')).toBeHidden()
     // 线性代数：3 份课件问完 1 份
-    await expect(item(page, '线性代数').locator('.ft-meta')).toHaveText('1/3讲')
+    await expect(item(page, '线性代数').locator('.ft-meta')).toHaveText('1/3 讲')
 
     // 点箭头只展开（不开首页）：PDF 下面挂它的笔记写「笔记」（PDF › 笔记 › 可视化，task-m552v；以前是一行），第 10 讲排在第 3 讲后面；「我的疑惑」不再放最上；名字不带扩展名
     await item(page, '线性代数').getByRole('button', { name: '展开 线性代数' }).click()
@@ -78,7 +78,7 @@ test('全部文件：整个库的树，PDF 和课程旁边是进度；点文件�
     await sideTab(page, '全部文件').click()
     expect(await page.locator('aside.side .vh').getByRole('button').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['新建笔记', '新建文件夹', '新建白板', '定位当前文件', '排序', '全部收起'])
     await page.keyboard.press('Meta+o')
-    await expect(page.getByRole('dialog', { name: '按名字跳到' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: '快速打开' })).toBeVisible()
   } finally {
     await run.close()
   }
@@ -100,7 +100,7 @@ test('梦游预览时目录树画成改好以后的样子：挪来的标「新�
     const panel = page.getByRole('complementary', { name: '梦游报告' })
     await panel.getByRole('button', { name: '现在梦游' }).click()
     await expect(panel.getByTestId('dream-summary')).toContainText('收下才合进main', { timeout: 30_000 })
-    await panel.getByRole('region', { name: '归类和改名' }).getByRole('button', { name: '在树里看' }).click()
+    await panel.getByRole('region', { name: '归类和重命名' }).getByRole('button', { name: '在树里看' }).click()
     await expect(page.getByTestId('preview-bar')).toBeVisible()
 
     // 树里：生活/周末去花市买 是挪来的（标「新」），收件箱里原来那篇留划掉的影子；预览时只画有东西的分类。
@@ -110,7 +110,7 @@ test('梦游预览时目录树画成改好以后的样子：挪来的标「新�
     await expect(item(page, '收件箱')).toHaveAttribute('aria-expanded', 'true')
     const moved = item(page, '周末去花市买')
     await expect(moved.locator('.tag-new')).toHaveText('新')
-    await expect(tree(page).locator('.pv-ghost')).toHaveText('一条速记挪到生活')
+    await expect(tree(page).locator('.pv-ghost')).toHaveText('一条速记移到生活')
     await expect(item(page, '说不好的')).toBeVisible()
     // 点挪来的那篇：开的是它现在（还在收件箱里）的那篇
     await moved.click()

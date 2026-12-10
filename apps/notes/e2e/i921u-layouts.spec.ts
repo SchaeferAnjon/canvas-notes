@@ -45,7 +45,7 @@ async function drag(page: Page, from: Locator, to: Locator) {
   await page.mouse.up()
 }
 
-test('看板：按状态三列，卡片上日期、进度、做完几题；拖卡换组只改「状态:」一行、能撤回；同一列里拖不写；列底「+ 新建」带上这一列的状态', async () => {
+test('看板：按状态三列，卡片上日期、进度、做完几题；拖卡换组只改「状态:」一行、可撤销；同一列里拖不写；列底「+ 新建」带上这一列的状态', async () => {
   const run = await launch(FILES)
   const { page, vault } = run
   const lec5 = '课程/ecp/课程计划/第5讲 博弈初步.md'
@@ -76,9 +76,9 @@ test('看板：按状态三列，卡片上日期、进度、做完几题；拖�
     await expect(col('在学').locator('.bl-kcard .n')).toContainText(['第5讲 博弈初步'])
     await expect(cols.locator('.bl-khead')).toHaveText(['未开始3', '在学3', '学完2'])
     const toast = page.getByTestId('toast')
-    await expect(toast).toContainText('「第5讲 博弈初步」的状态改成了「在学」 · 写进 课程/ecp/课程计划/第5讲 博弈初步.md')
+    await expect(toast).toContainText('已将「第5讲 博弈初步」的 状态 改为「在学」 · 写进 课程/ecp/课程计划/第5讲 博弈初步.md')
     // 撤回：回到原样
-    await toast.getByRole('button', { name: '撤回' }).click()
+    await toast.getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => read(vault, lec5)).toBe(LECTURES[lec5])
     await expect(cols.locator('.bl-khead')).toHaveText(['未开始4', '在学2', '学完2'])
     othersSame(vault)
@@ -112,7 +112,7 @@ test('看板：按状态三列，卡片上日期、进度、做完几题；拖�
   }
 })
 
-test('日历：周一开头的月历、没排日子的那一条；拖到另一天只改「日期:」一行、能撤回；从虚线框拖进格子定日子、拖回去拿掉这一行；翻月不写', async () => {
+test('日历：周一开头的月历、没排日子的那一条；拖到另一天只改「日期:」一行、可撤销；从虚线框拖进格子定日子、拖回去拿掉这一行；翻月不写', async () => {
   const run = await launch(FILES)
   const { page, vault } = run
   const lec4 = '课程/ecp/课程计划/第4讲 市场结构.md'
@@ -125,7 +125,7 @@ test('日历：周一开头的月历、没排日子的那一条；拖到另一�
     const now = new Date()
     await expect(cal.locator('.bl-calh b')).toHaveText(`${now.getFullYear()}年${now.getMonth() + 1}月`)
     const tray = cal.locator('[data-part="没排日子的"]')
-    await expect(tray).toContainText('没排日子的1条')
+    await expect(tray).toContainText('未安排日期的 1 条')
     await expect(tray.locator('.cal-chip')).toHaveText(['第7讲 外部性'])
     await expect(cal.locator('.bl-calh .hint')).toHaveText('按「日期」排 · 拖到哪天就改成哪天')
     // 翻到 2026 年 11 月（真点 ‹ ›），翻月不写文件
@@ -155,8 +155,8 @@ test('日历：周一开头的月历、没排日子的那一条；拖到另一�
     othersSame(vault, [lec4])
     await expect(day('2026-11-25').locator('.cal-chip')).toHaveText(['第4讲 市场结构'])
     const toast = page.getByTestId('toast')
-    await expect(toast).toContainText('「第4讲 市场结构」的日期改成了「11月25日」')
-    await toast.getByRole('button', { name: '撤回' }).click()
+    await expect(toast).toContainText('已将「第4讲 市场结构」的 日期 改为「11月25日」')
+    await toast.getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => read(vault, lec4)).toBe(LECTURES[lec4])
     await expect(day('2026-11-24').locator('.cal-chip')).toHaveText(['第4讲 市场结构'])
 
@@ -166,12 +166,12 @@ test('日历：周一开头的月历、没排日子的那一条；拖到另一�
     await expect.poll(() => read(vault, lec7)).toBe(in27[0]!.after)
     expect(read(vault, lec7)).toContain('日期: 2026-11-27\n')
     othersSame(vault, [lec7])
-    await expect(tray).toContainText('没排日子的0条')
+    await expect(tray).toContainText('未安排日期的 0 条')
     await expect(day('2026-11-27').locator('.cal-chip')).toHaveText(['第7讲 外部性'])
     // 拖回虚线框：拿掉这一行，回到原样
     await drag(page, day('2026-11-27').locator('.cal-chip'), tray)
     await expect.poll(() => read(vault, lec7)).toBe(LECTURES[lec7])
-    await expect(page.getByTestId('toast')).toContainText('「第7讲 外部性」的日期清掉了')
+    await expect(page.getByTestId('toast')).toContainText('已清除「第7讲 外部性」的 日期')
     othersSame(vault)
 
     // 点一条（没挪）：在右栏「记录」标签打开那一条

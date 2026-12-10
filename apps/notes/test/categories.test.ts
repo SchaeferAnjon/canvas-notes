@@ -10,16 +10,16 @@ import { moveMany } from '../src/main/folder-ops'
 import { Vault } from '../src/main/vault'
 
 describe('分类表', () => {
-  it('八个分类按「收件箱 | 读进来的 课程 阅读 剪藏 | 自己写的 周记 写作 项目 生活」排；每类有图标、颜色、一句「放什么」', () => {
+  it('八个分类按「收件箱 | 收集 课程 阅读 剪藏 | 创作 周记 写作 项目 生活」排；每类有图标、颜色、一句「放什么」', () => {
     expect(CATEGORIES.map((c) => [c.name, c.group, c.icon])).toEqual([
       ['收件箱', '', 'inbox'],
-      ['课程', '读进来的', 'folder-library'],
-      ['阅读', '读进来的', 'book'],
-      ['剪藏', '读进来的', 'bookmark'],
-      ['周记', '自己写的', 'calendar'],
-      ['写作', '自己写的', 'edit'],
-      ['项目', '自己写的', 'project'],
-      ['生活', '自己写的', 'heart'],
+      ['课程', '收集', 'folder-library'],
+      ['阅读', '收集', 'book'],
+      ['剪藏', '收集', 'bookmark'],
+      ['周记', '创作', 'calendar'],
+      ['写作', '创作', 'edit'],
+      ['项目', '创作', 'project'],
+      ['生活', '创作', 'heart'],
     ])
     expect(isCategory('阅读')).toBe(true)
     expect(isCategory('素材')).toBe(false)
@@ -35,7 +35,7 @@ describe('分类表', () => {
     const d = normalizeDescs({ 放什么: { 生活: ' 身体和钱 ', 课程: CATEGORIES[1]!.desc, 素材: 'x', 阅读: '' } })
     expect(d).toEqual({ 生活: '身体和钱' })
     expect(descOf(d, '生活')).toBe('身体和钱')
-    expect(descOf(d, '阅读')).toBe('读的书和划线；微信读书同步进来的也放这里')
+    expect(descOf(d, '阅读')).toBe('书籍和划线，含微信读书同步')
     expect(descsJson({ 生活: '身体和钱', 收件箱: '先放这里' })).toBe('{\n  "放什么": {\n    "收件箱": "先放这里",\n    "生活": "身体和钱"\n  }\n}\n')
     expect(normalizeDescs('{坏')).toEqual({})
   })

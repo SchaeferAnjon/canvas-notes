@@ -128,7 +128,7 @@ export function ExportDialog(props: {
         : o.fmt === 'pdf'
           ? t('一页放下整张导图；字能选、能搜。')
           : pv
-            ? t('{w} 像素宽 · 贴进微信、Keynote 都清楚。', { w: Math.round(pv.w * o.scale) })
+            ? t('{w} 像素宽 · 粘贴到微信、Keynote 中依然清晰。', { w: Math.round(pv.w * o.scale) })
             : ''
   return createPortal(
     <div className="mm-dlg-back" onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}>
@@ -146,7 +146,7 @@ export function ExportDialog(props: {
         <div className="dh">
           <Codicon name="export" size={16} />
           {t('导出导图')}
-          <button type="button" className="x" aria-label={t('关掉')} onClick={props.onClose}>
+          <button type="button" className="x" aria-label={t('关闭')} onClick={props.onClose}>
             <Codicon name="close" size={14} />
           </button>
         </div>
@@ -183,9 +183,9 @@ export function ExportDialog(props: {
                     t('清晰度'),
                     o.scale,
                     [
-                      [1, t('1倍')],
-                      [2, t('2倍')],
-                      [3, t('3倍')],
+                      [1, t('1 倍')],
+                      [2, t('2 倍')],
+                      [3, t('3 倍')],
                     ],
                     (scale) => set({ scale }),
                     'map-export-scale',

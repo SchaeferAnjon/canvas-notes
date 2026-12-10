@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import type { StoredMsg } from '../../shared/agent'
 
 /** 认不出是哪一处的进这一处 */
-export const RECOVERED = { key: 'recovered', label: '找回的对话' } as const // 不翻：存进对话文件的名字，界面上照 key 翻
+export const RECOVERED = { key: 'recovered', label: '找回的对话' } as const // 不翻：存进对话文件的名字，界面上照 key 翻 ui-text-keep ui-text-keep
 
 export interface Found {
   /** 那一处（对话的 key 和名字） */

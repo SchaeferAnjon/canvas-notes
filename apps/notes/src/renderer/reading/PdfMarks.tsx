@@ -161,7 +161,7 @@ export function PdfMarks(p: {
         ))}
         {open && (
           <div className="mkcard" role="menu" aria-label={tNow('第 {n} 页问过 {k} 处', { n: p.page, k: rows.length })} style={{ top: cardTop }}>
-            <div className="h">{tNow('第{n}页问过{k}处', { n: p.page, k: rows.length })}</div>
+            <div className="h">{tNow('第 {n} 页问过 {k} 处', { n: p.page, k: rows.length })}</div>
             <div className="rows">
               {rows.map((k) => (
                 <button

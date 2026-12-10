@@ -118,9 +118,9 @@ async function dreamed(): Promise<{ run: Running; page: Page; panel: Locator; dt
   const run = await launch(VAULT, { CN_AI_FAKE: '1' }, prepareDream2)
   const { page } = run
   const card = page.getByTestId('dream-card')
-  await card.getByRole('button', { name: '现在梦游' }).click()
+  await card.getByRole('button', { name: '立即梦游' }).click()
   await expect(card.locator('h3')).toContainText('等你过目', { timeout: 60_000 })
-  await card.getByRole('button', { name: '看报告' }).click()
+  await card.getByRole('button', { name: '查看报告' }).click()
   const panel = page.getByRole('complementary', { name: '梦游报告' })
   const dtab = page.locator('[data-testid="dream-tab"]:not([hidden])')
   return { run, page, panel, dtab }
@@ -207,7 +207,7 @@ test('GIF：失效链接那一组', async () => {
     await f.add(page, 2400)
     await page.keyboard.press('Escape')
     // 知道了
-    const ok = dtab.getByTestId('dream-head').getByRole('button', { name: '知道了' })
+    const ok = dtab.getByTestId('dream-head').getByRole('button', { name: '好' })
     const o = (await ok.boundingBox())!
     await page.mouse.move(o.x + o.width / 2, o.y + o.height / 2, { steps: 4 })
     await f.add(page, 400)

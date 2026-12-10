@@ -20,7 +20,7 @@ const SCENE: Record<string, string> = {
   'mm-fold-all': '开着导图白板时（NoteTab 的 useMapCommands 登记）',
   'mm-unfold-all': '开着导图白板时（NoteTab 的 useMapCommands 登记）',
   'mm-export': '开着导图白板时（NoteTab 的 useMapCommands 登记）',
-  notes: '读 PDF 时（右栏「读PDF时的笔记」那一格有东西）',
+  notes: '读 PDF 时（右栏「读 PDF 时的笔记」那一格有东西）',
   rename: '当前标签能改名（笔记、白板、PDF）',
   'toggle-view': '中间开着笔记',
   'pair-web': '中间开着笔记、右栏开着网页',
@@ -39,12 +39,12 @@ const SCENE: Record<string, string> = {
  */
 /** ⌘K 里的名字跟着状态换、不是命令表里那个名字的：画的是这几个之一 */
 const NAMED: Record<string, string[]> = {
-  'split-center': ['向右分屏', '合成一格'], // 命令表里叫「分屏 / 合成一格」（中间栏分屏）
+  'split-center': ['向右拆分', '合并组'], // 命令表里叫「分屏 / 合成一格」（中间栏分屏）
 }
 
 const KEY_AREAS = new Set(['editor', 'palette', 'page', 'tree', 'video', 'dream', 'mindmap', 'fixed'])
 const KEY_ONLY: Record<string, string> = {
-  'todo-when': '文档、白板卡里光标在一行待办上、待办详情小卡开着时按，弹那一行的定日子和时间选择器（pd289-when 真按）',
+  'todo-when': '文档、白板卡里光标在一行待办上、待办详情小卡开着时按，弹那一行的设置日期和时间选择器（pd289-when 真按）',
   'quick-note': '全局键，软件没在前面时也能按',
   search: '就是 ⌘K 自己',
   'zoom-in': '白板、PDF 上按；别处是系统的放大整个窗口',
@@ -52,11 +52,11 @@ const KEY_ONLY: Record<string, string> = {
   'zoom-reset': '同上',
   'zoom-fit': '白板、PDF 上按',
   'board-inbox': '白板上按（标签条「收件箱」那个弹窗有按钮）',
-  quote: 'AI 回答里选了字、PDF 上框着一块时按（那里有「引用」按钮）',
+  quote: '在 AI 回答中选中文字或在 PDF 上框选时按（那里有「引用」按钮）',
   'ask-page': 'PDF、HTML 上按（那里有「问这一页」按钮）',
   translate: '双语翻译插件自己给 ⌘K 一条（插件开着才有，在「网页」）',
   'pane-1': '中间分成两格时按，跳到左边（上面）那一格（点那一格也是）；没分时没有这一格（中间栏分屏）',
-  'pane-2': '中间分成两格时按，跳到右边（下面）那一格；没分时就是向右分屏，⌘K 里有「向右分屏」（中间栏分屏）',
+  'pane-2': '中间分成两格时按，跳到右边（下面）那一格；没分时就是向右拆分，⌘K 里有「向右拆分」（中间栏分屏）',
   'ai-follow': '从 AI 回答里 ⌘点开一篇以后右栏还在原来那段对话时按（右栏头上那颗「切到《X》的 AI」按钮是同一件事，3e53q-kinds 真按）',
 }
 
@@ -71,37 +71,37 @@ async function openPal(page: Page) {
   await expect(input(page)).toHaveValue('')
 }
 
-test('⌘K 不打字：「书桌」一组没有书桌时也有「存成书桌…」，往下翻点它真能存；存了以后书桌在前、它在最后', async () => {
+test('⌘K 不打字：「书桌」一组没有书桌时也有「存储为书桌…」，往下翻点它真能存；存了以后书桌在前、它在最后', async () => {
   const run = await launch(FILES)
   const { page, vault } = run
   try {
     await openNote(page, '读书计划')
     await openPal(page)
     // 组的先后：钉住的、书桌、最近打开……最后是收成一行的「更多命令」
-    await expect(pal(page).locator('.pal-sec > .pal-g')).toHaveText(['钉住的', '书桌', '最近打开', '去哪', '新建和导入', '让AI做', '网页', '库和同步', '设置和外观'])
-    expect(await rowNames(page, 'desks')).toEqual(['存成书桌…'])
+    await expect(pal(page).locator('.pal-sec > .pal-g')).toHaveText(['已固定', '书桌', '最近打开', '转到', '新建和导入', '让 AI 做', '网页', '库和同步', '设置和外观'])
+    expect(await rowNames(page, 'desks')).toEqual(['存储为书桌…'])
     // 新建和导入里不再有它（只在书桌一组）
-    expect(await rowNames(page, 'new')).not.toContain('存成书桌…')
+    expect(await rowNames(page, 'new')).not.toContain('存储为书桌…')
     // 往下翻：用 ↓ 一行行走到它（用户的走法）
     const all = await pal(page).locator('.pal-row').allTextContents()
-    const at = all.findIndex((x) => x.startsWith('存成书桌…'))
+    const at = all.findIndex((x) => x.startsWith('存储为书桌…'))
     for (let i = 0; i < at; i++) await page.keyboard.press('ArrowDown')
-    await expect(pal(page).locator('.pal-row.on .nm')).toHaveText('存成书桌…')
-    await expect(pal(page).locator('.pal-row.on .lc')).toHaveText('记下现在这一整套')
+    await expect(pal(page).locator('.pal-row.on .nm')).toHaveText('存储为书桌…')
+    await expect(pal(page).locator('.pal-row.on .lc')).toHaveText('保存当前标签页、网页和阅读位置')
     await page.keyboard.press('Enter')
-    const dlg = page.getByRole('dialog', { name: '存成书桌' })
+    const dlg = page.getByRole('dialog', { name: '存储为书桌' })
     await expect(dlg).toBeVisible()
     await dlg.getByRole('textbox', { name: '书桌的名字' }).fill('写作')
-    await dlg.getByRole('button', { name: '存成书桌', exact: true }).click()
+    await dlg.getByRole('button', { name: '存储为书桌', exact: true }).click()
     await expect(dlg).toHaveCount(0)
     const file = join(vault, '.canvas-notes/书桌/写作.json')
     await expect.poll(() => existsSync(file)).toBe(true)
     expect((JSON.parse(readFileSync(file, 'utf8')) as { notes: string[] }).notes).toEqual(['写作/读书计划.md'])
 
     await openPal(page)
-    expect(await rowNames(page, 'desks')).toEqual(['书桌：写作', '存成书桌…'])
+    expect(await rowNames(page, 'desks')).toEqual(['书桌：写作', '存储为书桌…'])
     // 鼠标点「存成书桌…」也开那张表
-    await sec(page, 'desks').locator('.pal-row', { hasText: '存成书桌…' }).click()
+    await sec(page, 'desks').locator('.pal-row', { hasText: '存储为书桌…' }).click()
     await expect(dlg).toBeVisible()
     await page.keyboard.press('Escape')
   } finally {
@@ -157,9 +157,9 @@ test('遍历命令表：进 ⌘K 的每一条不打字时找得到（某一组�
     for (const id of ['toggle-view', 'rename', 'web-address', 'web-reload', 'web-top-fold', 'web-bookmarks-bar']) expect(everywhere, id).toContain(KEYMAP.find((d) => d.id === id)!.name)
     // 补进组里的几条在它该在的那组
     expect(await rowNames(page, 'new')).toContain('新建文件夹')
-    expect(await rowNames(page, 'web')).toContain('新网页标签')
-    expect(await rowNames(page, 'app')).toEqual(expect.arrayContaining(['快捷键设置', '界面语言', '设置 › 读PDF › 出卡']))
-    expect(inMore).toEqual(expect.arrayContaining(['后退', '前进', '收起 / 展开左栏', '左栏：书桌', '找文件', '大纲', '关掉', '新对话', '白板 / 文档切换', '地址栏']))
+    expect(await rowNames(page, 'web')).toContain('新网页标签页')
+    expect(await rowNames(page, 'app')).toEqual(expect.arrayContaining(['快捷键设置', '界面语言', '设置 › 读 PDF › 出卡']))
+    expect(inMore).toEqual(expect.arrayContaining(['后退', '前进', '显示/隐藏左栏', '左栏：书桌', '搜索文件', '大纲', '关闭', '新对话', '切换白板 / 文档', '地址栏']))
 
     // 点「更多命令」里的一条真跑：左栏换到书桌
     await sec(page, 'more').locator('.pal-row', { has: page.locator('.nm', { hasText: /^左栏：书桌$/ }) }).click()
@@ -172,7 +172,7 @@ test('遍历命令表：进 ⌘K 的每一条不打字时找得到（某一组�
     const back = sec(page, 'more').locator('.pal-row', { has: page.locator('.nm', { hasText: /^后退$/ }) })
     await back.hover()
     await back.locator('.pal-more').click()
-    await page.getByRole('menuitem', { name: /钉住/ }).click()
+    await page.getByRole('menuitem', { name: /^固定/ }).click()
     expect(await rowNames(page, 'pin')).toContain('后退')
     await expect(sec(page, 'more').locator('.pal-row.allcmds .lc')).toHaveText(`${n - 1} 条`)
   } finally {

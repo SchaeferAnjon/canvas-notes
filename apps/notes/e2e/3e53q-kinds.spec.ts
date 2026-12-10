@@ -90,15 +90,15 @@ test('笔记几行、PDF 某页某块、网页某一段：卡上写是哪种；�
     // 笔记：右上角「笔记」，那两行
     const note = msg.locator('a.cite', { hasText: '小论文计划里排' })
     const c1 = await cardOf(page, note, '笔记')
-    await expect(c1.locator('.pk-sub')).toHaveText('课程 · 第42–43行')
+    await expect(c1.locator('.pk-sub')).toHaveText('课程 · 第 42–43 行')
     await expect(c1.locator('.cm-line.pk-hit')).toHaveText(['SAGE 排第 2 篇，编号 J52。', '作者和 C72 重叠（Chenpei Xie）。'])
-    await behind(page, note, /《小论文计划》开在后面的标签里了/)
+    await behind(page, note, /已在后台标签页中打开《小论文计划》/)
 
     // PDF 页码小牌：先出卡，不翻
     const pg = msg.locator('a.pg.cite', { hasText: '第 4 页' })
     const c2 = await cardOf(page, pg, 'PDF')
     await expect(c2.locator('.pk-t')).toHaveText('第3讲.pdf')
-    await expect(c2.locator('.pk-sub')).toHaveText('课程/线代 · 第4页')
+    await expect(c2.locator('.pk-sub')).toHaveText('课程/线代 · 第 4 页')
     // 那一页画出来了，框在那一页里面
     const img = c2.getByTestId('peek-pdf').locator('img')
     await expect(img).toBeVisible({ timeout: 15_000 })
@@ -145,10 +145,10 @@ test('白板卡、数据库一行、待办一条：浮窗画那块白板 / 那�
     await expect(c1.getByTestId('peek-board').locator('.pk-card.hit')).toContainText('随机划分 91.8%，留一被试 80.6%：差 11 个点。')
     await expect(c1.locator('.pk-head button')).toHaveText(['打开白板 ⌘点'])
     // ⇧⌘点：开在后面；切过去时是白板看法、那张卡外圈亮一下
-    await behind(page, bl, /《读论文白板》开在后面的标签里了/)
+    await behind(page, bl, /已在后台标签页中打开《读论文白板》/)
     await tabs(page).filter({ hasText: '读论文白板' }).click()
     // 切过去了，「开在后面」那句就收掉
-    await expect(toast(page).filter({ hasText: '开在后面' })).toHaveCount(0)
+    await expect(toast(page).filter({ hasText: '已在后台标签页中打开' })).toHaveCount(0)
     const c7 = pane(page).getByTestId('doc-board').locator('.db-card[data-id="c7"]')
     await expect(c7).toBeVisible()
     await expect(c7).toHaveClass(/flown/)
@@ -173,7 +173,7 @@ test('白板卡、数据库一行、待办一条：浮窗画那块白板 / 那�
     // 整篇照文档画（以前卡上列的表头前四列不再单列）
     await expect(c2.getByTestId('peek-doc')).toContainText('图神经网络，和 C72 同一组作者。')
     await expect(c2.locator('.pk-head button')).toHaveText(['打开 ⌘点'])
-    await behind(page, rl, /《SAGE》开在后面的标签里了/)
+    await behind(page, rl, /已在后台标签页中打开《SAGE》/)
     // ⌘点：和数据库里点一行一样，右栏「记录」开这一行
     await rl.click({ modifiers: ['Meta'] })
     await expect(page.locator('.rpeek')).toBeVisible()
@@ -184,12 +184,12 @@ test('白板卡、数据库一行、待办一条：浮窗画那块白板 / 那�
     // ---- 待办一条：整篇待办，那一条亮着（以前卡上能直接勾，2026-11-26 起和 ⌘ 悬停同一个浮窗，只读）
     const tl = msg.locator('a.cite', { hasText: '周五前读完 SAGE' })
     const c3 = await cardOf(page, tl, '待办')
-    await expect(c3.locator('.pk-sub')).toHaveText('库根目录 · 第3行')
+    await expect(c3.locator('.pk-sub')).toHaveText('库根目录 · 第 3 行')
     await expect(c3.locator('.cm-line.pk-hit')).toContainText('周五前读完 SAGE')
     await page.keyboard.press('Escape')
     expect(read(TODO)).toBe(TODO_MD)
     // ⇧⌘点开在后面；⌘点开待办，那一行闪
-    await behind(page, tl, /《待办》开在后面的标签里了/)
+    await behind(page, tl, /已在后台标签页中打开《待办》/)
     await tl.click({ modifiers: ['Meta'] })
     await expect(tabOn(page)).toHaveText('待办')
     await expect(pane(page).locator('.td-r.flash')).toContainText('周五前读完 SAGE')
@@ -211,8 +211,8 @@ test('历史里一次提交：浮窗写提交号、改了哪几篇和加减行�
     await expect(files).toHaveCount(2)
     await expect(files.filter({ hasText: '小论文计划' })).toContainText('+1')
     await expect(files.filter({ hasText: '读论文白板' })).toContainText('+2')
-    await expect(c.locator('.pk-head button')).toHaveText(['看这次改动 ⌘点'])
-    await behind(page, cl, /这次改动开在后面的标签里了/)
+    await expect(c.locator('.pk-head button')).toHaveText(['查看此次改动 ⌘点'])
+    await behind(page, cl, /已在后台标签页中打开此次改动/)
     await expect(tabs(page).filter({ hasText: h.slice(0, 7) })).toHaveCount(1)
     await cl.click({ modifiers: ['Meta'] })
     await expect(tabOn(page)).toContainText(h.slice(0, 7))
@@ -224,7 +224,7 @@ test('历史里一次提交：浮窗写提交号、改了哪几篇和加减行�
 
 const reader = (page: Page) => page.getByRole('complementary', { name: '边读边问 AI' })
 const side = (page: Page) => reader(page).getByRole('region', { name: '旁支' })
-const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中的这句' })
+const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中内容' })
 
 async function selectText(page: Page, scope: Locator, from: string, to: string) {
   const pts = await scope.evaluate(
@@ -273,7 +273,7 @@ test('读 PDF 的旁支里 ⌘点一篇笔记：右栏还是读 PDF 的 AI、旁
     const p2 = msg.locator('a.pg', { hasText: '第 2 页' })
     await p2.click()
     await expect(card(page).locator('.pk-in')).toHaveClass(/\bk-pdf\b/)
-    await expect(card(page).locator('.pk-sub')).toHaveText('课程/线代 · 第2页')
+    await expect(card(page).locator('.pk-sub')).toHaveText('课程/线代 · 第 2 页')
     await expect(card(page).getByTestId('peek-pdf').locator('img')).toBeVisible({ timeout: 15_000 })
     await expect(acts(page).getByTestId('pdf-pager')).toHaveText('1 / 5')
     await page.keyboard.press('Escape')
@@ -282,7 +282,7 @@ test('读 PDF 的旁支里 ⌘点一篇笔记：右栏还是读 PDF 的 AI、旁
 
     // 开旁支，问出引用
     await selectText(page, msg.locator('.txt'), '列就是', '去哪')
-    await askbox(page).getByRole('button', { name: '问这句' }).click()
+    await askbox(page).getByRole('button', { name: '询问 AI' }).click()
     // 「问这句」直接开旁支，光标在旁支的输入框里，问题在那里打（r129 小条上不再常驻问题那一格）
     await page.keyboard.insertText('列出引用')
     await page.keyboard.press('Enter')
@@ -297,7 +297,7 @@ test('读 PDF 的旁支里 ⌘点一篇笔记：右栏还是读 PDF 的 AI、旁
     await expect(chat(page)).toBeHidden()
     const away = reader(page).getByTestId('ai-away')
     await expect(away).toContainText('这是在《第3讲.pdf》问的')
-    await expect(away.getByTestId('ai-follow')).toHaveText('切到《小论文计划》的 AI⌥⌘J')
+    await expect(away.getByTestId('ai-follow')).toHaveText('切换到《小论文计划》的 AI⌥⌘J')
     // 按 ⌥⌘J：右栏换成《小论文计划》的 AI 对话
     await page.keyboard.press('Alt+Meta+KeyJ')
     await expect(chat(page)).toBeVisible()
@@ -320,7 +320,7 @@ test('右栏 AI 对话里 ⌘点一篇：右栏留在「随手」那段，点头
   try {
     const msg = await ask(run)
     // ⇧⌘点：开在后面，中间和右栏都不动
-    await behind(page, msg.locator('a.cite', { hasText: 'SAGE 那一行' }), /《SAGE》开在后面的标签里了/)
+    await behind(page, msg.locator('a.cite', { hasText: 'SAGE 那一行' }), /已在后台标签页中打开《SAGE》/)
     await expect(chat(page).getByTestId('ai-conv')).toContainText('随手')
     await expect(chat(page).getByTestId('ai-away')).toHaveCount(0)
     await msg.locator('a.cite', { hasText: '小论文计划里排' }).click({ modifiers: ['Meta'] })

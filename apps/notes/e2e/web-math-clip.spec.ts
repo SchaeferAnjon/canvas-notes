@@ -169,7 +169,7 @@ test('选中公式 6.1.1：点一下整块选中、小条出来，「引用」�
     await page.mouse.click(eq2.x, eq2.y)
     await expect.poll(() => barShown(page)).toBe('block')
     await clickBar(page, '剪藏')
-    await expect(toast(page)).toContainText(`剪进《${TITLE}》`)
+    await expect(toast(page)).toContainText(`剪藏到《${TITLE}》`)
     await waitSaved(page)
     const md = file(run)
     expect(md).toMatch(/> \$\$\n> \\begin\{split\}\\begin\{aligned\} \\left\[\\mathbf\{H\}\\right\]_\{i, j\}[^\n]*\n> \\sum_a[^\n]*\\end\{split\} \\tag\{6\.1\.1\}\n> \$\$\n—— \[6\.1\.2 多层感知机的限制 · 动手学深度学习\]/)
@@ -246,7 +246,7 @@ test('剪带行内公式的段落：文件里是 $…$，网页上点线盖满�
     // 图 3 那段：整段剪
     await selectPara(page, 'p1')
     await clickBar(page, '剪藏')
-    await expect(toast(page)).toContainText(`剪进《${TITLE}》`)
+    await expect(toast(page)).toContainText(`剪藏到《${TITLE}》`)
     await waitSaved(page)
     const P1 = String.raw`> 首先，多层感知机的输入是二维图像$\mathbf{X}$，其隐藏表示$\mathbf{H}$在数学上是一个矩阵，在代码中表示为二维张量。 其中$\mathbf{X}$和$\mathbf{H}$具有相同的形状。 为了方便理解，我们可以认为，无论是输入还是隐藏表示都拥有空间结构。`
     expect(file(run)).toContain(P1)
@@ -257,7 +257,7 @@ test('剪带行内公式的段落：文件里是 $…$，网页上点线盖满�
     // 图 2 那段：好几个行内公式
     await selectPara(page, 'p2')
     await clickBar(page, '剪藏')
-    await expect(toast(page)).toContainText(`剪进《${TITLE}》`)
+    await expect(toast(page)).toContainText(`剪藏到《${TITLE}》`)
     await waitSaved(page)
     expect(file(run)).toContain(`> 使用$${XIJ}$和$${HIJ}$分别表示输入图像和隐藏表示中位置（$i$,$j$）处的像素。 为了使每个隐藏神经元`)
     await coversWhole(page, 'p2')
@@ -273,7 +273,7 @@ test('剪带行内公式的段落：文件里是 $…$，网页上点线盖满�
     // 同一段再剪：不写第二份，底栏「《X》里已有这段」带「查看」「再剪一份」
     await selectPara(page, 'p1')
     await clickBar(page, '剪藏')
-    await expect(toast(page)).toContainText('里已有这段')
+    await expect(toast(page)).toContainText('中已有此段落')
     await expect(toast(page).getByRole('button')).toHaveText(['查看', '再剪一份'])
     await page.waitForTimeout(400)
     expect(count(file(run), P1)).toBe(1)
@@ -295,7 +295,7 @@ test('剪带行内公式的段落：文件里是 $…$，网页上点线盖满�
     // 再剪一份：点了才写，计数 2
     await selectPara(page, 'p1')
     await clickBar(page, '剪藏')
-    await expect(toast(page)).toContainText('里已有这段')
+    await expect(toast(page)).toContainText('中已有此段落')
     await toast(page).getByRole('button', { name: '再剪一份' }).click()
     await expect.poll(() => count(file(run), P1)).toBe(2)
     await guest(page, 'window.scrollTo(0, 0)')

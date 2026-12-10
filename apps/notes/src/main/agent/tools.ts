@@ -741,38 +741,38 @@ export function stepLabel(tool: string, input: Record<string, unknown>, root: st
   }
   switch (tool) {
     case 'Bash':
-      return /[\u4e00-\u9fff]/.test(s('description')) ? { label: `跑命令：${cut(s('description'), 30)}` } : { label: '跑命令', code: cut(s('command')) }
+      return /[\u4e00-\u9fff]/.test(s('description')) ? { label: `运行命令：${cut(s('description'), 30)}` } : { label: '运行命令', code: cut(s('command')) }
     case 'Read':
-      return file('读', s('file_path'))
+      return file('读取', s('file_path'))
     case 'Write':
-      return file('写', s('file_path'))
+      return file('写入', s('file_path'))
     case 'Edit':
     case 'MultiEdit':
-      return file('改', s('file_path'))
+      return file('修改', s('file_path'))
     case 'NotebookEdit':
-      return file('改', s('notebook_path'))
+      return file('修改', s('notebook_path'))
     case 'Delete':
-      return file('删', s('file_path'))
+      return file('删除', s('file_path'))
     case 'Move':
-      return file('挪', s('file_path'))
+      return file('移动', s('file_path'))
     case 'Glob':
-      return { label: '找文件', code: cut(s('pattern')) }
+      return { label: '搜索文件', code: cut(s('pattern')) }
     case 'Grep':
-      return { label: `搜「${cut(s('pattern'), 24)}」` }
+      return { label: `搜索「${cut(s('pattern'), 24)}」` }
     case 'WebSearch':
-      return { label: `上网搜「${cut(s('query'), 24)}」` }
+      return { label: `联网搜索「${cut(s('query'), 24)}」` }
     case 'WebFetch':
-      return { label: `读网页${host_(s('url'))}` }
+      return { label: `读取网页 ${host_(s('url'))}`.trimEnd() }
     case 'Task':
     case 'Agent':
-      return { label: `开子Agent：${cut(s('description') || s('prompt'), 24)}` }
+      return { label: `启动子 Agent：${cut(s('description') || s('prompt'), 24)}` }
     case 'TodoWrite':
-      return { label: '列要做的几步' }
+      return { label: '列出步骤' }
     case 'Skill':
-      return { label: `用技能「${s('skill') || s('command')}」` }
+      return { label: `使用技能「${s('skill') || s('command')}」` }
     case 'Mcp':
-      return { label: `用${s('server')}的${s('tool')}` }
+      return { label: `使用 ${s('server')} 的 ${s('tool')}` }
     default:
-      return { label: `用${tool}` }
+      return { label: `使用 ${tool}` }
   }
 }

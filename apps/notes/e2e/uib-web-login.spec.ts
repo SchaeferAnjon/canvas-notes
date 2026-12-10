@@ -4,7 +4,7 @@
  * - 正常退出重开：两个都在（以前会话 cookie 一退出就没了：Electron 不把会话 cookie 写盘）；
  * - 登录后 1.5 秒强杀（SIGKILL，像崩溃、强制退出）重开：两个都在（以前 Chromium 攒 30 秒才写一次盘，强杀丢掉刚登录的）；
  * - 从 Chrome 导入（持久的和会话的各一个）后强杀重开：都在。
- * 全在测试模式里真开网页、真点「⋯ › 导入Chrome登录」，同一个设置目录重开软件，网站自己看 Cookie 头。
+ * 全在测试模式里真开网页、真点「⋯ › 导入 Chrome 登录」，同一个设置目录重开软件，网站自己看 Cookie 头。
  */
 import { expect, type Page, test } from '@playwright/test'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -107,7 +107,7 @@ test('A11 从 Chrome 导入的登录（持久的、会话的各一个）：导�
   try {
     let run = await launch({ 'a.md': 'a\n' }, env)
     expect(await who(run.page)).toBe('没登录')
-    await webMore(run.page, '导入Chrome登录')
+    await webMore(run.page, '导入 Chrome 登录')
     await run.page.getByRole('menu', { name: '选 Chrome 用户' }).getByRole('menuitem', { name: /工作/ }).click()
     await expect(run.page.locator('.toast-cn')).toContainText('导入了2个登录信息')
     expect(await who(run.page)).toBe('csid=chrome-keep ctab=chrome-tab')

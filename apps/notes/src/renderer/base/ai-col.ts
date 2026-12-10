@@ -113,7 +113,7 @@ async function afterLoad(tb: AiTable) {
     const ready = ctx.recs.filter((r) => r.text.replace(/^---\n[\s\S]*?\n---\n?/, '').trim()).map((r) => r.path)
     const fresh = await window.cn.aiColFresh(tb.folder, col, ready)
     const todo = aiQueue(ctx, col, 'empty', fresh)
-    if (todo.length) void runColumn(tb.id, col, 'empty', { paths: todo, label: tv('数据库 AI 列「{col}」：新加的 {n} 条自动填', { col, n: todo.length }) })
+    if (todo.length) void runColumn(tb.id, col, 'empty', { paths: todo, label: tv('数据库 AI 列「{col}」：自动填写新增的 {n} 条', { col, n: todo.length }) })
   }
 }
 
@@ -184,19 +184,19 @@ export async function runColumn(tableId: string, col: string, mode: AiRunMode | 
   const order = tb.order.length ? tb.order : tb.ctx.recs.map((r) => r.path)
   const paths = opts.paths ?? (mode === 'one' ? [] : aiQueue(tb.ctx, col, mode, order))
   if (!paths.length) {
-    app().notice(mode === 'all' ? t('这一列的格子都是你改过的，整列重跑不动它们') : t('没有空着的'))
+    app().notice(mode === 'all' ? t('此列的格均已手动修改，整列重新运行时不覆盖') : t('没有空着的'))
     return false
   }
   const src = opts.src ?? tb.src
   const label =
     opts.label ??
     (mode === 'sample'
-      ? tv('数据库 AI 列「{col}」：先跑前 {n} 条', { col, n: paths.length })
+      ? tv('数据库 AI 列「{col}」：先运行前 {n} 条', { col, n: paths.length })
       : mode === 'one'
-        ? tv('数据库 AI 列「{col}」：重跑「{name}」这一格', { col, name: titleOf(paths[0]!) })
+        ? tv('数据库 AI 列「{col}」：重新运行「{name}」这一格', { col, name: titleOf(paths[0]!) })
         : mode === 'all'
-          ? tv('数据库 AI 列「{col}」：整列重跑', { col })
-          : tv('数据库 AI 列「{col}」：跑空着的 {n} 条', { col, n: paths.length }))
+          ? tv('数据库 AI 列「{col}」：整列重新运行', { col })
+          : tv('数据库 AI 列「{col}」：运行空白的 {n} 条', { col, n: paths.length }))
   const run: ColRun = { job: null, mode, cells: Object.fromEntries(paths.map((p) => [p, { state: 'queued' as const }])), stopped: false, sampled: mode === 'sample' }
   // 重跑一格时别的格子的样子留着（上一批停下的还是「停下了」）
   const prev = runs.get(key)
@@ -299,8 +299,8 @@ async function done(d: AiColDone) {
   emit()
   if (d.commitError) return app().notice(d.commitError)
   if (!d.writes.length) {
-    if (d.failed) app().notice(t('{n} 格没写出来：指着格子看原因，点重跑再试', { n: d.failed }))
-    else if (d.stopped) app().notice(t('停下了：这一批还没写好一格，什么都没改'))
+    if (d.failed) app().notice(t('{n} 格未生成：悬停在格子上查看原因，点击重新运行', { n: d.failed }))
+    else if (d.stopped) app().notice(t('已停止：本批尚未写入任何格，未做更改'))
     return
   }
   const ctx = tables.get(j.table)?.ctx
@@ -308,21 +308,21 @@ async function done(d: AiColDone) {
   const notes = d.created ? t('新建 {n} 篇笔记，', { n: d.created }) : ''
   const said =
     run?.mode === 'one'
-      ? t('重跑了「{name}」这一格 · {what}', { name: titleOf(Object.keys(run.cells).find((p) => run.cells[p]!.state === 'done') ?? ''), what: isNote ? t('只换了那篇里 AI 那一块') : t('算一次提交') })
+      ? t('已重新运行「{name}」这一格 · {what}', { name: titleOf(Object.keys(run.cells).find((p) => run.cells[p]!.state === 'done') ?? ''), what: isNote ? t('仅替换该笔记中的 AI 块') : t('算一次提交') })
       : d.stopped
-        ? t('停在 {n}/{all}，写好的都存了 · {notes}算一次提交', { n: d.done, all: j.total, notes })
+        ? t('已停止于 {n}/{all}，已写入的内容已保存 · {notes} 记为一次提交', { n: d.done, all: j.total, notes })
         : run?.mode === 'sample'
-          ? t('前 {n} 条写好了 · {notes}算一次提交', { n: d.done, notes })
-          : t('「{col}」{n} 格写好了 · {notes}算一次提交', { col: j.col, n: d.done, notes })
+          ? t('已写入前 {n} 条 · {notes} 记为一次提交', { n: d.done, notes })
+          : t('已写入「{col}」的 {n} 格 · {notes} 记为一次提交', { col: j.col, n: d.done, notes })
   app().noticeUndo(d.failed ? t('{said} · {n} 格没写出来', { said, n: d.failed }) : said, () => void undo(d.writes, j.label, folder))
 }
 
 /** 撤回一批：每个文件换回这一批之前（AI 新建的那几篇删掉），一次提交 */
 async function undo(writes: AiColDone['writes'], label: string, folder: string) {
-  const r = await window.cn.aiColUndo(undoWrites(writes), tv('撤回：{what}', { what: label }))
+  const r = await window.cn.aiColUndo(undoWrites(writes), tv('撤销：{what}', { what: label }))
   window.dispatchEvent(new CustomEvent('cn-base-wrote', { detail: folder }))
-  if (!r.ok) return app().notice(t('《{name}》刚被别处改过，没撤回', { name: titleOf(r.path) }))
+  if (!r.ok) return app().notice(t('《{name}》刚在别处被修改，未撤销', { name: titleOf(r.path) }))
   for (const run of runs.values()) if (!run.job) run.cells = {}
   emit()
-  app().notice(t('撤回了：文件回到这次之前的样子'))
+  app().notice(t('已撤销：文件已恢复到此次之前的状态'))
 }

@@ -119,7 +119,7 @@ test('PDF 在中间时在右栏开视频，回到文档点 AI 圆钮：到的是
     await page.getByRole('button', { name: '打开 AI', exact: true }).first().click()
     await expect(rchat(page)).toBeVisible()
     // 看得到写这个视频叫什么（task-6cxtc：写页面的名字，不写整串网址；也不是网址最后一截「watch」）
-    await expect(rchat(page).getByTestId('reading-sees')).toHaveText(/网页 · Linear transformations and matrices/)
+    await expect(rchat(page).getByTestId('reading-sees')).toContainText('视频 · Linear transformations and matrices')
     await rbox(page).click()
     await page.keyboard.type('/')
     await expect(menu(page)).toBeVisible()
@@ -130,7 +130,7 @@ test('PDF 在中间时在右栏开视频，回到文档点 AI 圆钮：到的是
   }
 })
 
-test('右栏已经不是视频时在视频那段对话里跑视频命令：照实写原因，不说成没答出来、不给「再问一次」（task-s2mhv）', async () => {
+test('右栏已经不是视频时在视频那段对话里跑视频命令：照实写原因，不说成没答出来、不给「重试」（task-s2mhv）', async () => {
   test.setTimeout(120_000)
   const run = await launch({ 'a.md': '# a\n' }, { CN_AI_FAKE: '1', CN_VIDEO_TEST_ORIGIN: base })
   const { page } = run
@@ -148,17 +148,17 @@ test('右栏已经不是视频时在视频那段对话里跑视频命令：照�
     await expect(rchat(page)).toBeVisible()
     await runCmd(page, '视频要点带时间')
     const msg = rlast(page)
-    await expect(msg).toContainText('右栏没开着视频：先在右栏网页里打开一个YouTube或B站视频', { timeout: 15_000 })
+    await expect(msg).toContainText('右栏没开着视频：请先在右栏网页中打开 YouTube 或 B站视频', { timeout: 15_000 })
     await expect(msg).not.toContainText('没答出来')
-    await expect(msg.getByRole('button', { name: '再问一次' })).toHaveCount(0)
-    await expect(msg.getByRole('button', { name: '看原话' })).toHaveCount(0)
+    await expect(msg.getByRole('button', { name: '重试' })).toHaveCount(0)
+    await expect(msg.getByRole('button', { name: '查看原始输出' })).toHaveCount(0)
     await expect(msg.getByRole('button', { name: '还是不懂' })).toHaveCount(0)
   } finally {
     await run.close()
   }
 })
 
-test('AI 那边真没答出来（这里演 Claude Code 中途退出）：还是认原因、给「再问一次」，点了是再跑一次这条命令（task-s2mhv）', async () => {
+test('AI 那边真没答出来（这里演 Claude Code 中途退出）：还是认原因、给「重试」，点了是再跑一次这条命令（task-s2mhv）', async () => {
   test.setTimeout(120_000)
   const run = await launch({ 'a.md': '# a\n' }, { CN_AI_FAKE: '1', CN_VIDEO_TEST_ORIGIN: base, CN_AI_FAKE_FAIL: '视频要点带时间:1' })
   const { page, vault } = run
@@ -168,7 +168,7 @@ test('AI 那边真没答出来（这里演 Claude Code 中途退出）：还是�
     await runCmd(page, '视频要点带时间')
     const err = rlast(page).getByTestId('ai-error')
     await expect(err).toHaveAttribute('data-code', 'exited', { timeout: 15_000 })
-    await err.getByRole('button', { name: '再问一次' }).click()
+    await err.getByRole('button', { name: '重试' }).click()
     // 再跑的是命令：新的一轮写出要点、建了文件，不是把「/视频要点带时间」当一句话问
     await expect(rlast(page).getByTestId('ai-change')).toBeVisible({ timeout: 30_000 })
     expect(filesOf(vault, 'AI：/视频要点带时间')[0]).toMatch(/ 要点\.md$/)
@@ -177,7 +177,7 @@ test('AI 那边真没答出来（这里演 Claude Code 中途退出）：还是�
   }
 })
 
-test('读 PDF、看视频那一格里命令结果下面：没有「还是不懂」「换个方式讲」，写进去的那一篇给「打开」，再下面能撤回（task-69r0v）', async () => {
+test('读 PDF、看视频那一格里命令结果下面：没有「还是不懂」「换个方式讲」，写进去的那一篇给「打开」，再下面可撤销（task-69r0v）', async () => {
   test.setTimeout(150_000)
   const run = await launch({ 'a.md': '# a\n', [PDF]: LECTURE }, { CN_AI_FAKE: '1', CN_VIDEO_TEST_ORIGIN: base })
   const { page, vault } = run
@@ -185,13 +185,13 @@ test('读 PDF、看视频那一格里命令结果下面：没有「还是不懂�
     // PDF：这份课件每页讲什么 → 写进笔记末尾
     await openPdf(page)
     await openAi(page)
-    await expect(rchat(page).getByTestId('reading-sees')).toContainText('读过全文5页', { timeout: 15_000 })
+    await expect(rchat(page).getByTestId('reading-sees')).toContainText('全文 · 5 页', { timeout: 15_000 })
     await runCmd(page, '这份课件每页讲什么')
     let msg = rlast(page)
     await expect(msg.getByTestId('ai-change')).toBeVisible({ timeout: 30_000 })
     await expect(msg.getByRole('button', { name: '还是不懂' })).toHaveCount(0)
     await expect(msg.getByRole('button', { name: '换个方式讲' })).toHaveCount(0)
-    await expect(msg.getByRole('button', { name: '撤回' })).toBeVisible()
+    await expect(msg.getByRole('button', { name: '撤销' })).toBeVisible()
     // 「打开」：这份 PDF 的笔记开到中间，命令加的那一节在里面
     await msg.getByRole('button', { name: '打开', exact: true }).click()
     await expect(tabOn(page)).toHaveText('第3讲 线性映射 笔记')
@@ -201,18 +201,18 @@ test('读 PDF、看视频那一格里命令结果下面：没有「还是不懂�
     await openAi(page)
     await runCmd(page, '翻译')
     msg = rlast(page)
-    await expect(msg).toContainText('读了全文5页', { timeout: 15_000 })
+    await expect(msg).toContainText('已读取全文 5 页', { timeout: 15_000 })
     await expect(msg.locator('.txt')).not.toBeEmpty()
     await expect(msg.getByRole('button', { name: '还是不懂' })).toHaveCount(0)
 
     // 视频：要点带时间 → 新建进收件箱，「打开」开到中间（先关掉 PDF：PDF 在中间时 AI 问的是 PDF）
-    await page.getByTestId('tab-list').locator('.tab', { hasText: '第3讲 线性映射.pdf' }).getByRole('button', { name: '关闭标签' }).click()
+    await page.getByTestId('tab-list').locator('.tab', { hasText: '第3讲 线性映射.pdf' }).getByRole('button', { name: '关闭标签页' }).click()
     await openVideo(page)
     await openAi(page)
     // 刚才在 PDF 上问过：换页留着那段（AI 对话绑页面），点头上那颗切到这个视频的 AI
     await rchat(page).getByTestId('ai-follow').click()
     // 看得到写这个视频叫什么（task-6cxtc：写页面的名字，不写整串网址；也不是网址最后一截「watch」）
-    await expect(rchat(page).getByTestId('reading-sees')).toHaveText(/网页 · Linear transformations and matrices/)
+    await expect(rchat(page).getByTestId('reading-sees')).toContainText('视频 · Linear transformations and matrices')
     await runCmd(page, '视频要点带时间')
     msg = rlast(page)
     await expect(msg.getByTestId('ai-change')).toBeVisible({ timeout: 30_000 })
@@ -226,7 +226,7 @@ test('读 PDF、看视频那一格里命令结果下面：没有「还是不懂�
   }
 })
 
-test('看视频那一格里跑自己的命令（先给你看）：回答下面是「收下」「不要」「看改动」，收下以后是「打开」和撤回（task-69r0v）', async () => {
+test('看视频那一格里跑自己的命令（先预览）：回答下面是「收下」「不要」「看改动」，收下以后是「打开」和撤销（task-69r0v）', async () => {
   test.setTimeout(120_000)
   const mine = { version: 1, own: [{ id: 'own-web', name: '网页整理成笔记', kind: 'ai', target: '1. 去掉出处行', rules: [{ t: '去掉出处行', e: '' }], where: ['web'], write: 'inbox', desc: '测试' }] }
   const run = await launch({ 'a.md': '# a\n', '.canvas-notes/命令.json': JSON.stringify(mine) }, { CN_AI_FAKE: '1', CN_VIDEO_TEST_ORIGIN: base })
@@ -236,12 +236,12 @@ test('看视频那一格里跑自己的命令（先给你看）：回答下面�
     await openAi(page)
     await runCmd(page, '网页整理成笔记')
     let msg = rlast(page)
-    await expect(msg).toContainText('摆在中间先给你看', { timeout: 15_000 })
+    await expect(msg).toContainText('显示在中间栏供预览：收下后写入', { timeout: 15_000 })
     await expect(msg.getByRole('button', { name: '还是不懂' })).toHaveCount(0)
     // 中间开着对比标签；先切走再点「看改动」切回来
     await expect(tabOn(page)).toContainText('/网页整理成笔记 改的')
     await page.getByTestId('tab-list').locator('.tab', { hasText: '首页' }).click()
-    await msg.getByRole('button', { name: '看改动' }).click()
+    await msg.getByRole('button', { name: '查看改动' }).click()
     await expect(tabOn(page)).toContainText('/网页整理成笔记 改的')
     await msg.getByRole('button', { name: '收下' }).click()
     msg = rlast(page)
@@ -249,12 +249,12 @@ test('看视频那一格里跑自己的命令（先给你看）：回答下面�
     await expect(msg.getByRole('button', { name: '收下' })).toHaveCount(0)
     const [made] = filesOf(vault, 'AI：/网页整理成笔记')
     expect(made).toMatch(/^收件箱\//)
-    await expect(msg).toContainText(`收下了，写进了「${made}」`)
+    await expect(msg).toContainText(`已收下，已写入「${made}」`)
     await msg.getByRole('button', { name: '打开', exact: true }).click()
     await expect(tabOn(page)).toHaveText(made!.split('/').pop()!.replace(/\.md$/, ''))
     // 撤回以后「打开」收起来（那一篇没了）
-    await msg.getByTestId('ai-change').getByRole('button', { name: '撤回' }).click()
-    await expect(msg.getByTestId('ai-change')).toContainText('已撤回')
+    await msg.getByTestId('ai-change').getByRole('button', { name: '撤销' }).click()
+    await expect(msg.getByTestId('ai-change')).toContainText('已撤销')
     await expect(msg.getByRole('button', { name: '打开', exact: true })).toHaveCount(0)
   } finally {
     await run.close()

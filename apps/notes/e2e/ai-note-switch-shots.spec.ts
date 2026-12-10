@@ -65,7 +65,7 @@ test('改前改后：读 PDF 问两句、笔记文档 / 白板 / 右栏、文档
     await expect(tabOn(page)).toHaveText('第3讲 线性映射.pdf')
     await expect(pdfPage(page, 1).locator('canvas[data-ready="1"]')).toBeAttached({ timeout: 20_000 })
     await openAi(page)
-    await expect(ai(page).getByTestId('reading-sees')).toContainText('读过全文', { timeout: 20_000 })
+    await expect(ai(page).getByTestId('reading-sees')).toContainText('全文 · ', { timeout: 20_000 })
     // 框第 1 页上半块，问一句
     const r = (await pdfPage(page, 1).boundingBox())!
     await page.mouse.move(r.x + r.width * 0.08, r.y + r.height * 0.1)

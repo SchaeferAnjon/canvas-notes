@@ -97,7 +97,7 @@ export function FolderListPage(props: {
       <section className="pane recentp" data-testid="folder-list">
         <div className="body">
           <div className="rp-in">
-            <p className="rp-none">{t('首页上已经没有这个组件了。')}</p>
+            <p className="rp-none">{t('首页上已无此组件。')}</p>
           </div>
         </div>
       </section>
@@ -162,7 +162,7 @@ export function FolderListPage(props: {
     return shell(
       <>
         {head(
-          t('{n}份 PDF', { n: total }),
+          t('{n} 份 PDF', { n: total }),
           chips(
             [
               ['read', t('最近读')],
@@ -192,14 +192,14 @@ export function FolderListPage(props: {
                   <button className="rp-note" onClick={(e) => (e.stopPropagation(), read(x))}>
                     {t('读', { ctx: 'ParaRead组件' })}
                   </button>
-                  <button className="rp-note" disabled={!x.note} title={x.note ? undefined : t('还没有笔记')} onClick={(e) => (e.stopPropagation(), props.onOpen(notePathFor(x.pdf)))}>
+                  <button className="rp-note" disabled={!x.note} title={x.note ? undefined : t('尚无笔记')} onClick={(e) => (e.stopPropagation(), props.onOpen(notePathFor(x.pdf)))}>
                     {t('笔记', { ctx: 'ParaRead组件' })}
                   </button>
                 </span>
               </div>
             </div>
           ))}
-          {!items.length && <p className="rp-none">{words.length ? t('没有对得上的') : t('这个文件夹里还没有PDF。')}</p>}
+          {!items.length && <p className="rp-none">{words.length ? t('没有对得上的') : t('此文件夹中暂无 PDF。')}</p>}
         </div>
       </>,
     )
@@ -209,12 +209,12 @@ export function FolderListPage(props: {
   if (w.type === 'clips' || w.type === 'courses') {
     const rows =
       w.type === 'clips'
-        ? clipTopics(props.notes).map(([topic, n]) => ({ folder: topic === '未分主题' ? CLIPS : `${CLIPS}/${topic}`, name: topic === '未分主题' ? t('未分主题') : topic, right: t('{n}篇', { n }) })) // 不翻：比的是 kindOf 给的「未分主题」
-        : courseList(vault).map((x) => ({ folder: x.folder, name: x.folder.split('/')[1]!, right: x.total ? t('{done}/{total}讲', { done: x.done, total: x.total }) : '' }))
+        ? clipTopics(props.notes).map(([topic, n]) => ({ folder: topic === '未分主题' ? CLIPS : `${CLIPS}/${topic}`, name: topic === '未分主题' ? t('未分主题') : topic, right: t('{n} 篇', { n }) })) // 不翻：比的是 kindOf 给的「未分主题」
+        : courseList(vault).map((x) => ({ folder: x.folder, name: x.folder.split('/')[1]!, right: x.total ? t('{done}/{total} 讲', { done: x.done, total: x.total }) : '' }))
     const shown = rows.filter((r) => hit(r.name))
     return shell(
       <>
-        {head(w.type === 'clips' ? t('{n}个主题', { n: rows.length }) : t('{n}门课', { n: rows.length }), null)}
+        {head(w.type === 'clips' ? t('{n} 个主题', { n: rows.length }) : t('{n} 门课', { n: rows.length }), null)}
         <div role="list" aria-label={t(name)}>
           {shown.map((r) => (
             <div key={r.folder} role="listitem">
@@ -247,7 +247,7 @@ export function FolderListPage(props: {
   return shell(
     <>
       {head(
-        t('{n}篇', { n: list.length }),
+        t('{n} 篇', { n: list.length }),
         chips(
           [
             ...(own === 'lecture' ? [['lecture', t('第几讲')] as [Sort, string]] : []),
@@ -268,10 +268,10 @@ export function FolderListPage(props: {
                 <span className="rt">
                   {sub(f.path) && `${sub(f.path)} · `}
                   {/* 不翻：属性键、属性值照文件里的写 */}
-                  {f.props['第几讲'] && `${t('第{n}讲', { n: f.props['第几讲'] })} · `}
+                  {f.props['第几讲'] && `${t('第 {n} 讲', { n: f.props['第几讲'] })} · `}
                   <span className="num">{when(f.mtimeMs, { now })}</span>
                 </span>
-                <span className="pv">{n?.board ? t('{n}张卡片', { n: n.board.cards }) : n?.excerpt || ''}</span>
+                <span className="pv">{n?.board ? t('{n} 张卡片', { n: n.board.cards }) : n?.excerpt || ''}</span>
               </button>
             </div>
           )

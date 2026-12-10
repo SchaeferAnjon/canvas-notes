@@ -28,9 +28,9 @@ test('真 Claude Code（Sonnet · Low）出 Lecture05 的 6 张卡，张张守 C
     await expect(tabOn(page)).toHaveText('Lecture05.pdf')
     await rail(page).getByRole('button', { name: '笔记', exact: true }).click()
     const t0 = Date.now()
-    await page.getByRole('complementary', { name: '笔记', exact: true }).getByRole('button', { name: '出卡 · 6问' }).click()
+    await page.getByRole('complementary', { name: '笔记', exact: true }).getByRole('button', { name: '出卡 · 6 问' }).click()
     const dlg = page.getByRole('dialog', { name: '出卡' })
-    await expect(dlg.locator('.dh .sub')).toHaveText(/^改好了6张 · Claude Code/, { timeout: 240_000 })
+    await expect(dlg.locator('.dh .sub')).toHaveText(/^已修改 6 张 · Claude Code/, { timeout: 240_000 })
     console.log(`改好 6 张用了 ${((Date.now() - t0) / 1000).toFixed(1)} 秒；${await dlg.locator('.dh .sub').textContent()}`)
     // 改好的卡在本机草稿里（四样字都有）
     const drafts = JSON.parse(readFileSync(join(run.userData, 'anki', 'drafts.json'), 'utf8')) as { vaults: Record<string, Record<string, { card: CardText }>> }
@@ -47,7 +47,7 @@ test('真 Claude Code（Sonnet · Low）出 Lecture05 的 6 张卡，张张守 C
     }
     expect(bad).toEqual([])
     await dlg.getByRole('button', { name: '送进Anki · 6张' }).click()
-    await expect(page.getByTestId('toast')).toContainText('已送进Anki · 6张（牌组「课程::ecp」）')
+    await expect(page.getByTestId('toast')).toContainText('已送进 Anki · 6 张（牌组「课程::ecp」）')
     expect(anki.notes).toHaveLength(6)
   } finally {
     await run.close()

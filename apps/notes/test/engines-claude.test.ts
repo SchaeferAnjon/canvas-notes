@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { CLAUDE_MODEL, claudeArgs, claudeEngine, claudeImageMessage, type EngineImage, type EngineStep } from '@cn/ai-engines'
 import { type McpServer, startMcpServer } from '../src/main/agent/mcp-server'
+import { aiErrorCode } from '../src/shared/ai-errors'
 
 const cwd = mkdtempSync(join(tmpdir(), 'cn-engine-'))
 afterAll(() => rmSync(cwd, { recursive: true, force: true }))
@@ -198,7 +199,10 @@ describe('Claude Code 引擎（claude -p 命令行）', () => {
   })
 
   it('没登录：把 claude 说的原因带出来', async () => {
-    await expect(claude({ FAKE_CLAUDE_NOT_LOGGED_IN: '1' }).run()).rejects.toThrow('Claude Code 没答完：Not logged in · Please run /login')
+    const e = await claude({ FAKE_CLAUDE_NOT_LOGGED_IN: '1' }).run().then(() => null, (x: Error) => x)
+    expect(e?.message).toContain('Claude Code 未完成回答：Not logged in · Please run /login')
+    // 出错卡照这句认出「没登录」
+    expect(aiErrorCode(e!.message)).toBe('not-logged-in')
   })
 
   it('停下：claude 进程被关掉，这一轮算停下了', async () => {
@@ -285,6 +289,9 @@ describe('Claude Code 引擎（claude -p 命令行）', () => {
 
   it('claude 起不来：报出是哪个命令', async () => {
     const e = claudeEngine('/nonexistent/claude')
-    await expect(e.run({ prompt: 'x', system: 's', cwd, signal: new AbortController().signal, onText: () => undefined })).rejects.toThrow('/nonexistent/claude 启动不了')
+    const err = await e.run({ prompt: 'x', system: 's', cwd, signal: new AbortController().signal, onText: () => undefined }).then(() => null, (x: Error) => x)
+    expect(err?.message).toContain('无法启动 /nonexistent/claude')
+    // 出错卡照这句认出「没装」
+    expect(aiErrorCode(err!.message)).toBe('not-installed')
   })
 })

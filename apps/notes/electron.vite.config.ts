@@ -20,7 +20,7 @@ export default defineConfig({
     resolve: { alias: [{ find: /^turndown$/, replacement: 'turndown/lib/turndown.browser.es.js' }] },
     build: {
       externalizeDeps: false,
-      rollupOptions: { input: { index: 'src/preload/index.ts', webview: 'src/preload/webview.ts', quick: 'src/preload/quick.ts' } },
+      rollupOptions: { input: { index: 'src/preload/index.ts', webview: 'src/preload/webview.ts', quick: 'src/preload/quick.ts', 'ext-api': 'src/preload/ext-api.ts' } },
     },
   },
   renderer: {

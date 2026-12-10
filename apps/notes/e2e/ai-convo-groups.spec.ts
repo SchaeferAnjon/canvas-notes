@@ -48,7 +48,7 @@ function seed(vault: string, skin?: string) {
   mkdirSync(reading, { recursive: true })
   const pdf = (src: string, cur: ReturnType<typeof msgs>, older: ReturnType<typeof msgs>[] = []) =>
     writeFileSync(join(reading, `${sha(vault + '\0' + src, 16)}.json`), JSON.stringify({ pdf: src, page: 1, msgs: cur, threads: [], older: older.map((m, i) => ({ id: 2000 + i, msgs: m })) }))
-  pdf('课程/ecp/Lecture05.pdf', msgs('给我讲解一下', 20), [msgs('what is the logic', 30)])
+  pdf('课程/ecp/Lecture05.pdf', msgs('给我讲解', 20), [msgs('what is the logic', 30)])
   pdf('课程/test/alr170025.pdf', msgs('这篇的方法是什么', 50))
   if (skin) writeFileSync(join(ud, 'settings.json'), JSON.stringify({ appearance: { followSystem: false, skin, frame: 'b' } }))
 }
@@ -65,7 +65,7 @@ async function openAll(page: Page) {
   await expect(menu(page).getByTestId('ai-all-group').first()).toBeVisible()
 }
 
-test('全部对话：组头和段样子分开（字号、颜色、图标、段数靠右）；画布今日、没挂页面各一组不重复；当前这段打勾、时间在右；点一段切过去', async () => {
+test('全部对话：组头和段样子分开（字号、颜色、图标、段数靠右）；画布今日、未关联页面各一组不重复；当前这段打勾、时间在右；点一段切过去', async () => {
   test.setTimeout(120_000)
   const run = await launch(files, { CN_AI_FAKE: '1' }, (v) => seed(v))
   const { page } = run
@@ -73,7 +73,7 @@ test('全部对话：组头和段样子分开（字号、颜色、图标、段�
     await openAll(page)
     const m = menu(page)
     const heads = m.locator('.gh')
-    await expect(heads).toHaveText(['这一页 · 收件箱2 段', '画布今日2 段', '没挂页面1 段', '课程 › ecp1 段', '首页1 段', '课程 › ecp › Lecture05.pdf2 段', '课程 › test › alr170025.pdf1 段'])
+    await expect(heads).toHaveText(['这一页 · 收件箱2 段', '画布今日2 段', '未关联页面1 段', '课程 › ecp1 段', '首页1 段', '课程 › ecp › Lecture05.pdf2 段', '课程 › test › alr170025.pdf1 段'])
     // 每组头前面一个图标：收件箱、画布今日、没挂页面、文件夹、首页、PDF、PDF
     await expect(heads.locator('.gi svg')).toHaveCount(7)
     // 画布今日的两段在一组里，组名不再是第一问；没有哪一行的字和组头一样
@@ -156,7 +156,7 @@ test('全部对话：组头和段样子分开（字号、颜色、图标、段�
     // 「最近在别处问的」也是一组一行：画布今日一行写 2 段
     await page.keyboard.press('Escape')
     await chat(page).getByTestId('ai-conv').click()
-    await expect(m.getByTestId('ai-page').locator('.lb')).toHaveText(['画布今日', '没挂页面', 'ecp', '首页', 'Lecture05.pdf'])
+    await expect(m.getByTestId('ai-page').locator('.lb')).toHaveText(['画布今日', '未关联页面', 'ecp', '首页', 'Lecture05.pdf'])
     await expect(m.getByTestId('ai-page').first().locator('.r')).toContainText('2 段')
     // 展开画布今日：两段各一行 30 高，时间在右边同一行（以前这几行套上了笔记页头的 .aih .sub，16 高、时间折到下面看不见）
     await m.getByRole('button', { name: '展开《画布今日》的几段' }).click()

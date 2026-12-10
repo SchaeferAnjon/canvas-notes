@@ -36,7 +36,7 @@ it('没装：Claude Code、Codex、OpenCode 跑各自官方的安装脚本（202
 })
 
 it('Gemini CLI：有 npm 装到 ~/.local；没 npm 有 brew 用 brew；都没有说先装 Node.js', () => {
-  expect(installPlan('gemini')).toEqual({ none: 'Gemini CLI要先有Node.js：到 nodejs.org 装好Node.js，再点「安装」' })
+  expect(installPlan('gemini')).toEqual({ none: 'Gemini CLI 需要 Node.js：在 nodejs.org 安装后点「安装」' })
   exe(join(home, '.local/bin/brew'))
   expect(installPlan('gemini')).toEqual({ cmd: join(home, '.local/bin/brew'), args: ['install', 'gemini-cli'], text: 'brew install gemini-cli' })
   exe(join(home, '.local/bin/npm'))
@@ -65,14 +65,14 @@ it('修复照它现在的装法：Homebrew 装的 brew reinstall（formula、cas
 })
 
 it('主进程看过命令行以后的记号：「【运行不了】」认成装了运行不了（去设置点修复，原话留着），「【没登录】」认成没登录', () => {
-  const broken = `${BROKEN}Claude Code运行不了：dyld[1]: Library not loaded\nClaude Code 退出了（134）`
+  const broken = `${BROKEN}无法运行 Claude Code：dyld[1]: Library not loaded\nClaude Code 已退出（134）`
   expect(aiErrorCode(broken)).toBe('broken')
   const v = aiErrorView(broken, { id: 'claude', label: 'Claude Code' })
-  expect(v).toMatchObject({ code: 'broken', title: 'Claude Code装了但运行不了：去 设置 › AI点「修复」重新装一遍', acts: ['settings', 'switch'] })
-  expect(v.raw).toBe('Claude Code运行不了：dyld[1]: Library not loaded\nClaude Code 退出了（134）')
-  const out = `${NOT_LOGGED_IN}Claude Code 没有回答。确认这台 Mac 上的 Claude Code 已经登录（终端里运行 claude）。`
+  expect(v).toMatchObject({ code: 'broken', title: 'Claude Code已安装但无法运行：打开 设置 › AI 点击「修复」重新安装', acts: ['settings', 'switch'] })
+  expect(v.raw).toBe('无法运行 Claude Code：dyld[1]: Library not loaded\nClaude Code 已退出（134）')
+  const out = `${NOT_LOGGED_IN}Claude Code 没有返回回答。请确认本机 Claude Code 已登录（在终端运行 claude）。`
   expect(aiErrorCode(out)).toBe('not-logged-in')
   expect(aiErrorView(out, { id: 'claude', label: 'Claude Code' }).raw).not.toContain(NOT_LOGGED_IN)
-  // 没记号的「没有回答」照旧是中途退出
-  expect(aiErrorCode('Claude Code 没有回答。确认这台 Mac 上的 Claude Code 已经登录（终端里运行 claude）。')).toBe('exited')
+  // 没记号的「没有返回回答」照旧是中途退出
+  expect(aiErrorCode('Claude Code 没有返回回答。请确认本机 Claude Code 已登录（在终端运行 claude）。')).toBe('exited')
 })

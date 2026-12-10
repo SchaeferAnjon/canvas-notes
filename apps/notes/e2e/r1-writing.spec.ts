@@ -2,7 +2,7 @@
  * 发版前第 1 轮（实用 · 写作区）找出来的问题：每条一个测试，真点、真按、真拖。
  */
 import { expect, test, type Page } from '@playwright/test'
-import { existsSync, readdirSync, readFileSync, renameSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import { acts, editorText, launch, leftView, openNote, pane, rail, waitSaved, widenRight } from './app'
@@ -108,7 +108,7 @@ async function docBoard(files: Record<string, string> = { '冰岛十天环岛.md
   return { ...run, file: () => readFileSync(join(run.vault, '冰岛十天环岛.md'), 'utf8') }
 }
 
-test('文档白板：双击文字卡就地改，按 Esc 存下（⌘Z 撤回），没改直接收起', async () => {
+test('文档白板：双击文字卡就地改，按 Esc 存下（⌘Z 撤销），没改直接收起', async () => {
   const run = await docBoard()
   const { page, file } = run
   try {
@@ -356,7 +356,7 @@ test('数据库开着筛选点「新一条」：新的那条先留在表底，�
     await expect(added).toContainText('新 · 不在当前筛选里')
     await expect(db.locator('tbody tr').last()).toContainText('未命名')
     // 底下的条数和表里对得上
-    await expect(db.locator('.base-foot')).toHaveText('另有1条刚建的不在筛选里 · 每条是「书单」里的一篇笔记')
+    await expect(db.locator('.base-foot')).toHaveText('另有 1 条刚建的不在筛选里 · 每条是「书单」里的一篇笔记')
     // 筛选面板底下不写开发者的词
     await db.getByRole('button', { name: '筛选', exact: true }).click()
     await expect(page.getByRole('dialog', { name: '筛选' })).not.toContainText('filters')
@@ -365,7 +365,7 @@ test('数据库开着筛选点「新一条」：新的那条先留在表底，�
     // 改成在读：满足筛选，标签去掉
     // 「状态」是选项列：点格子弹选项小框，挑「在读」
     await added.locator('td').nth(1).dblclick()
-    const cell = page.getByRole('dialog', { name: '未命名 · 状态' }).getByRole('textbox', { name: '找一个，或者打一个新的' })
+    const cell = page.getByRole('dialog', { name: '未命名 · 状态' }).getByRole('textbox', { name: '搜索或输入新的' })
     await cell.fill('在读')
     await cell.press('Enter')
     await expect(db.locator('tbody tr', { hasText: '未命名' })).not.toContainText('不在当前筛选里')
@@ -445,7 +445,7 @@ test('「移到」能选子文件夹（右键、标题下所在文件夹 ▾）�
     await pane(page).getByRole('button', { name: /所在文件夹：写作\/游记/ }).click()
     const chip = await openedMenu(run)
     expect(chip.map((i) => i.label)).toEqual(['测试库', '收件箱', '课程', '阅读', '剪藏', '周记', '写作', '项目', '生活'])
-    expect(chip.find((i) => i.label === '写作')!.submenu!.map((i) => i.label)).toEqual(['放进「写作」', '—', '书评', '游记'])
+    expect(chip.find((i) => i.label === '写作')!.submenu!.map((i) => i.label)).toEqual(['移到「写作」', '—', '书评', '游记'])
     expect(chip.find((i) => i.label === '写作')!.submenu!.find((i) => i.label === '游记')!.enabled).toBe(false)
     await pickMenu(run, '写作 › 书评')
     await expect.poll(() => existsSync(join(vault, '写作/书评/冰岛稿.md'))).toBe(true)
@@ -474,9 +474,15 @@ test('开着的笔记在访达里改名：认出是改名，标签和编辑器�
     await page.keyboard.press('End')
     await page.keyboard.type('先写一句。')
     await waitSaved(page)
+    // 等文件监听真在听：开库后头一两秒（机器忙时更久）macOS 还不送通知，这时改的名补对账只认得出旧的没了、认不出改名（d5lwr-watch-start）。
+    // 外面放一篇，左栏列出来了才算在听，再去访达里改名
+    writeFileSync(join(vault, '外面放的.md'), '# 外面放的\n')
+    await expect(page.locator('aside.side .nav .si .truncate', { hasText: /^外面放的$/ })).toBeVisible({ timeout: 15_000 })
     renameSync(join(vault, '写作/冰岛稿.md'), join(vault, '写作/冰岛稿改名.md'))
+    // macOS 的文件通知机器忙时晚到 6 到 12 秒（vault.ts recheck 那段实测）：等左栏列出新名字（监听报上来了）再看标签
+    await expect(page.locator('aside.side .nav .si .truncate', { hasText: /^冰岛稿改名$/ })).toBeVisible({ timeout: 15_000 })
     await expect(page.getByTestId('tab-on')).toHaveText('冰岛稿改名')
-    await expect(page.locator('.toast-cn')).toContainText('在外面改名成了「冰岛稿改名」')
+    await expect(page.locator('.toast-cn')).toContainText('「冰岛稿」已在外部重命名为「冰岛稿改名」')
     await page.keyboard.type('再写一句。')
     await waitSaved(page)
     await page.waitForTimeout(1500)
@@ -552,7 +558,7 @@ test('提示块：斜杠菜单能插（选类型），标题回车写正文，�
   }
 })
 
-test('删笔记：刚打的字删之前先提交进 Git；「撤回」停 10 秒以上、悬停不走，⌘Z 也能撤回', async () => {
+test('删笔记：刚打的字删之前先提交进 Git；「撤销」停 10 秒以上、悬停不走，⌘Z 也可撤销', async () => {
   const run = await launch({ '写作/冰岛旅游 3.md': '# 冰岛旅游 3\n\n![](../附件/写作/冰岛旅游%203/截图%201.png)\n', '附件/写作/冰岛旅游 3/截图 1.png': solidPng(80, 60, [200, 120, 60]), '别的.md': '# 别的\n' })
   const { page, vault } = run
   const gitOut = (...a: string[]) => execFileSync('git', ['-C', vault, ...a], { encoding: 'utf8' })
@@ -569,7 +575,7 @@ test('删笔记：刚打的字删之前先提交进 Git；「撤回」停 10 秒
     if ((await tree.getByRole('treeitem', { name: /冰岛旅游 3/ }).count()) === 0) await tree.getByRole('treeitem', { name: /写作/ }).first().click()
     await tree.getByRole('treeitem', { name: /冰岛旅游 3/ }).click({ button: 'right' })
     await pickMenu(run, '移到废纸篓')
-    const dlg = page.getByRole('dialog', { name: '把《冰岛旅游 3》移到废纸篓？' })
+    const dlg = page.getByRole('dialog', { name: '将《冰岛旅游 3》移到废纸篓？' })
     await dlg.getByRole('button', { name: '移到废纸篓' }).click()
     const toast = page.getByTestId('toast')
     await expect(toast).toContainText('已删除《冰岛旅游 3》')
@@ -681,14 +687,14 @@ test('「剪藏」组件里每个主题的篇数和那个主题文件夹首页�
     await page.getByTestId('tab-acts').getByRole('button', { name: '编辑首页' }).click()
     await page.getByTestId('folder-home').getByRole('button', { name: '加组件' }).click()
     const lib = page.getByRole('dialog', { name: '加组件' })
-    await lib.getByRole('button', { name: '加上 剪藏' }).click()
+    await lib.getByRole('button', { name: '添加 剪藏' }).click()
     await lib.getByRole('button', { name: '完成' }).click()
     await page.getByTestId('tab-acts').getByRole('button', { name: '完成' }).click()
     const row = page.getByTestId('folder-home').locator('.fw-row', { hasText: '冰岛旅行' })
-    await expect(row).toContainText('3篇')
+    await expect(row).toContainText('3 篇')
     await tree.getByRole('treeitem', { name: /剪藏/ }).first().locator('.ft-tw').click()
     await tree.getByRole('treeitem', { name: /冰岛旅行/ }).first().click()
-    await expect(page.getByTestId('folder-home').locator('.fh-tx p')).toHaveText(/^剪藏 \/ 冰岛旅行 · 3篇/)
+    await expect(page.getByTestId('folder-home').locator('.fh-tx p')).toHaveText(/^剪藏 \/ 冰岛旅行 · 3 篇/)
   } finally {
     await run.close()
   }

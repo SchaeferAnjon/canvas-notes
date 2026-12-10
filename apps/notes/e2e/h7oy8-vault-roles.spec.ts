@@ -29,7 +29,7 @@ const VAULT: Record<string, string> = {
 const SETTINGS = { dream: { auto: false, steps: { file: true, rename: true, link: false, week: false, viz: false, attach: false, dup: false, video: false } } }
 
 const dialog = (page: Page) => page.getByRole('dialog', { name: '设置' })
-const roleRow = (page: Page, folder: string) => dialog(page).getByRole('list', { name: '这个库怎么分' }).locator(`[data-folder="${folder}"]`)
+const roleRow = (page: Page, folder: string) => dialog(page).getByRole('list', { name: '库结构' }).locator(`[data-folder="${folder}"]`)
 const shots = process.env.CN_SHOTS
 const shot = async (page: Page, name: string) => {
   await page.screenshot({ path: test.info().outputPath(name) })
@@ -49,8 +49,8 @@ test('别人的分类法：没确认时照猜的整理、报告提示；改角�
     await page.keyboard.press('Meta+,')
     await page.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '梦游', exact: true }).click()
     const dlg = dialog(page)
-    await expect(dlg.getByTestId('dream-roles-status')).toContainText('还没确认：5个文件夹是梦游猜的')
-    const rows = dlg.getByRole('list', { name: '这个库怎么分' }).getByRole('listitem')
+    await expect(dlg.getByTestId('dream-roles-status')).toContainText('尚未确认：5 个文件夹由梦游推测')
+    const rows = dlg.getByRole('list', { name: '库结构' }).getByRole('listitem')
     await expect(rows).toHaveCount(5)
     await expect(rows.locator('.nm b')).toHaveText(['00-Inbox', '10-Journal', '30-Courses', '40-Clippings', '90-杂物'])
     await expect(roleRow(page, '00-Inbox').getByRole('combobox')).toHaveValue('inbox')
@@ -65,20 +65,20 @@ test('别人的分类法：没确认时照猜的整理、报告提示；改角�
     await roleRow(page, '00-Inbox').scrollIntoViewIfNeeded()
     await shot(page, 'roles-guess.png')
     // 「能动哪些文件夹」里写出这个库对应的文件夹
-    await expect(dlg.getByRole('group', { name: '梦游能动哪些文件夹' })).toContainText('00-Inbox · 归类、改名、补双链')
+    await expect(dlg.getByRole('group', { name: '梦游可修改的文件夹' })).toContainText('00-Inbox · 归类、重命名、补双链')
     await expect(dlg).not.toContainText('库里别的文件夹')
     // 别人的库：只列这个库里有对应文件夹的分类（没有「阅读」「周记」文件夹就不出），说一句别的角色梦游只往里放
-    await expect(dlg.getByRole('group', { name: '梦游能动哪些文件夹' }).locator('label b')).toHaveText(['收件箱', '课程', '剪藏'])
+    await expect(dlg.getByRole('group', { name: '梦游可修改的文件夹' }).locator('label b')).toHaveText(['收件箱', '课程', '剪藏'])
     await expect(dlg.getByTestId('dream-folders-foreign')).toBeVisible()
 
     // 2. 没确认就梦游：照猜的整理
-    await dlg.getByTestId('dream-set-now').getByRole('button', { name: '现在梦游' }).click()
+    await dlg.getByTestId('dream-set-now').getByRole('button', { name: '立即梦游' }).click()
     await expect(dlg.getByTestId('dream-set-now')).toContainText('上次梦游', { timeout: 60_000 })
-    await dlg.getByTestId('dream-set-now').getByRole('button', { name: '看报告' }).click()
+    await dlg.getByTestId('dream-set-now').getByRole('button', { name: '查看报告' }).click()
     await expect(dialog(page)).toHaveCount(0)
     const panel = page.getByRole('complementary', { name: '梦游报告' })
     const hint = panel.getByTestId('dream-roles-hint')
-    await expect(hint).toContainText('这次照猜的分法整理：5个文件夹的角色还没确认。')
+    await expect(hint).toContainText('这次照猜的分法整理：5 个文件夹的角色尚未确认。')
     const report = (await page.evaluate(() => window.cn.dreamReport()))!
     const moves = report.items.filter((i) => i.group === 'file').map((i) => i.move)
     // 线代作业进已有的那门课；极光是剪来的，进剪藏下面新开的一层（标出来）；README 不挪；想法拿不准留着、写了为什么
@@ -91,11 +91,11 @@ test('别人的分类法：没确认时照猜的整理、报告提示；改角�
     await shot(page, 'report-hint.png')
 
     // 3. 点提示里的按钮：翻到设置 › 梦游「这个库怎么分」；把 90-杂物 改成归档、确认
-    await hint.getByRole('button', { name: '确认这个库怎么分' }).click()
+    await hint.getByRole('button', { name: '确认库结构' }).click()
     await expect(roleRow(page, '90-杂物')).toBeVisible()
     await roleRow(page, '90-杂物').getByRole('combobox').selectOption('archive')
-    await expect(dlg.getByTestId('dream-roles-status')).toContainText('改了还没存')
-    await expect(roleRow(page, '90-杂物')).toContainText('你改的')
+    await expect(dlg.getByTestId('dream-roles-status')).toContainText('有未保存的更改')
+    await expect(roleRow(page, '90-杂物')).toContainText('手动修改')
     await shot(page, 'roles-edit.png')
     await dlg.getByRole('button', { name: '确认', exact: true }).click()
     await expect(dlg.getByTestId('dream-roles-status')).toContainText(/确认过：\d+月\d+日 · 存在库里的 \.canvas-notes\/梦游\.md/)
@@ -105,14 +105,14 @@ test('别人的分类法：没确认时照猜的整理、报告提示；改角�
     expect(file).toMatch(/^# 梦游怎么认这个库\n/)
     expect(file).toMatch(/\n确认过：\d{4}-\d{2}-\d{2}\n/)
     expect(file).toContain('- 00-Inbox：收件箱（名字是「Inbox」；说明里写着「新笔记先丢这里」）\n')
-    expect(file).toContain('- 90-杂物：归档（你改的）\n')
-    expect(git(vault, 'log', '-1', '--format=%s', '--name-only').trim().split('\n')).toEqual(['梦游：确认这个库怎么分（5 个文件夹）', '', '.canvas-notes/梦游.md'])
+    expect(file).toContain('- 90-杂物：归档（手动修改）\n')
+    expect(git(vault, 'log', '-1', '--format=%s', '--name-only').trim().split('\n')).toEqual(['梦游：确认库结构（5 个文件夹）', '', '.canvas-notes/梦游.md'])
     await shot(page, 'roles-confirmed.png')
 
     // 4. 「重新认一遍」：照现在的文件夹再猜，没存（90-杂物 回到不确定、确认按钮又能点）
-    await dlg.getByRole('button', { name: '重新认一遍' }).click()
+    await dlg.getByRole('button', { name: '重新识别' }).click()
     await expect(roleRow(page, '90-杂物').getByRole('combobox')).toHaveValue('unsure')
-    await expect(dlg.getByTestId('dream-roles-status')).toContainText('改了还没存')
+    await expect(dlg.getByTestId('dream-roles-status')).toContainText('有未保存的更改')
     expect(readFileSync(join(vault, '.canvas-notes/梦游.md'), 'utf8')).toBe(file)
     await page.keyboard.press('Escape')
     await expect(dialog(page)).toHaveCount(0)

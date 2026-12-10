@@ -9,7 +9,7 @@ import type { PluginManifest } from '../plugins'
 export const ADBLOCK: PluginManifest = {
   id: 'adblock',
   name: '拦广告',
-  description: '内置浏览器里拦广告和跟踪（EasyList、EasyPrivacy的规则，开软件时取一次、每周更新）：网络请求和页面上的广告位都拦。某个网站被拦坏了，在「⋯」里点「在这个网站不拦广告」。',
+  description: '在内置浏览器中拦截广告和跟踪（EasyList、EasyPrivacy 的规则，打开应用时获取一次、每周更新）：拦截网络请求和页面上的广告位。如某个网站因拦截显示异常，在「⋯」中点击「在这个网站不拦广告」。',
   permissions: ['page', 'net'],
 }
 

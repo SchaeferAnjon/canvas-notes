@@ -9,6 +9,15 @@ import { join } from 'node:path'
 import { acts, launch, pane } from './app'
 import { lecturePdf } from './fixtures/pdf'
 
+/**
+ * 没提交的改动（问答、截图都该已经提交）。读到哪.json 2026-12-10 起跟着同步、不再写进 .git/info/exclude（同步那条线 5415598e3），
+ * 翻页就写、等自动提交才进 Git，不算在这一问里
+ */
+const dirty = (vault: string) =>
+  execFileSync('git', ['-C', vault, '-c', 'core.quotepath=false', 'status', '--porcelain', '-uall'], { encoding: 'utf8' })
+    .split('\n')
+    .filter((l) => l.trim() && !l.endsWith('.canvas-notes/读到哪.json'))
+
 const PDF = '论文/BST-GATNet.pdf'
 const NOTE = '论文/BST-GATNet 笔记.md'
 const SHOTS = '/private/tmp/canvas-notes-visual/100-贴图问定位'
@@ -116,7 +125,7 @@ test('贴截图问：按截图里的字定到那一页那一段记进配对笔�
     await page.locator('.pal-row', { hasText: 'BST-GATNet.pdf' }).first().click()
     await expect(pdfPage(page, 1).locator('canvas[data-ready="1"]')).toBeAttached({ timeout: 15_000 })
     await page.keyboard.press('Meta+j')
-    await expect(ai(page).getByTestId('reading-sees')).toContainText('读过全文5页', { timeout: 20_000 })
+    await expect(ai(page).getByTestId('reading-sees')).toContainText('全文 · 5 页', { timeout: 20_000 })
 
     // 先在第 1 页问一句（上一处在第 1 页：以前贴图问就接在这一处后面、记到第 1 页）
     await ai(page).getByRole('textbox', { name: '问 AI' }).fill('这篇讲什么')
@@ -129,21 +138,21 @@ test('贴截图问：按截图里的字定到那一页那一段记进配对笔�
     await paste(page, { from: { page: 3, top: 0.15, bottom: 0.5 } })
     await ask(page, '这两个公式 你用大白话给我讲一下', 2)
     const second = msgs(page).nth(1)
-    await expect(second.locator('.read')).toContainText('看的是第3页（按截图认出）')
+    await expect(second.locator('.read')).toContainText('看的是第 3 页（按截图认出）')
     let md = read(vault)
     expect(heads(md)).toEqual(['## 第 1 页 · BST-GATNet: Driver Stress', '### 这篇讲什么', '## 第 3 页 · II. Method', '### ①这两个公式 你用大白话给我讲一下'])
     const p3 = md.slice(md.indexOf('## 第 3 页'))
     expect(p3).toMatch(/!\[[^\]]*\]\(\.\.\/附件\/BST-GATNet\/p3-1-[0-9a-f]{8}\.png\)/)
     expect(p3).toMatch(/—— \[第 3 页\]\(BST-GATNet\.pdf#page=3&rect=[\d.,]+\)/)
-    expect(execFileSync('git', ['-C', vault, 'status', '--porcelain'], { encoding: 'utf8' }).trim()).toBe('')
+    expect(dirty(vault)).toEqual([])
     await page.screenshot({ path: join(SHOTS, '1-第3页截图问.png') })
 
     // ② 中间停在第 3 页，贴第 5 页的截图 → 落到第 5 页
     await paste(page, { from: { page: 5, top: 0.08, bottom: 0.3 } })
     await ask(page, '这个结果怎么算的', 3)
-    await expect(msgs(page).nth(2).locator('.read')).toContainText('看的是第5页（按截图认出）')
+    await expect(msgs(page).nth(2).locator('.read')).toContainText('看的是第 5 页（按截图认出）')
     // 「看得到」跟着写认出的第 5 页（中间还停在第 3 页）
-    await expect(ai(page).getByTestId('reading-sees')).toContainText('BST-GATNet.pdf · 第5页')
+    await expect(ai(page).getByTestId('reading-sees')).toContainText(/BST-GATNet\.pdf · 第 5( \/ \d+)? 页/)
     md = read(vault)
     expect(heads(md).slice(-2)).toEqual(['## 第 5 页 · IV. Results', '### ①这个结果怎么算的'])
     await expect(acts(page).getByTestId('pdf-pager')).toHaveText('3 / 5')
@@ -152,14 +161,14 @@ test('贴截图问：按截图里的字定到那一页那一段记进配对笔�
     await goPage(page, 4)
     await paste(page, {})
     await ask(page, '这张图是什么', 4)
-    await expect(msgs(page).nth(3).locator('.read')).toContainText('看的是第4页（你正看着的）')
+    await expect(msgs(page).nth(3).locator('.read')).toContainText('看的是第 4 页（正在看的这页）')
     md = read(vault)
     expect(heads(md)).toContain('## 第 4 页 · III. Experiments')
 
     // ③ 别处的截图（认出的字这份 PDF 里没有）→「没定位的问答」，回答下面「放到第 N 页」
     await goPage(page, 2)
     // 照正看着的那页定的、又翻到别的页：最后一条回答下面给「放到第 2 页」
-    await expect(msgs(page).nth(3).getByTestId('reading-move')).toContainText('照正看着的第 4 页记的·放到第 2 页')
+    await expect(msgs(page).nth(3).getByTestId('reading-move')).toContainText('照正看着的第 4 页记的·移到第 2 页')
     await paste(page, { text: ['今天天气很好，我们去公园散步', '顺便买一杯咖啡，再回家做饭'] })
     await ask(page, '这是什么意思', 5)
     const fifth = msgs(page).nth(4)
@@ -170,11 +179,11 @@ test('贴截图问：按截图里的字定到那一页那一段记进配对笔�
     md = read(vault)
     expect(heads(md).slice(-2)).toEqual(['## 没定位的问答', '### ①这是什么意思'])
     const move = fifth.getByTestId('reading-move')
-    await expect(move).toContainText('记在「没定位的问答」里·放到第 2 页')
-    await expect(move.getByRole('button')).toHaveText('放到第 2 页')
+    await expect(move).toContainText('记在「没定位的问答」里·移到第 2 页')
+    await expect(move.getByRole('button')).toHaveText('移到第 2 页')
     await fifth.scrollIntoViewIfNeeded()
     await page.screenshot({ path: join(SHOTS, '2-没定位-放到第2页.png') })
-    await move.getByRole('button', { name: '放到第 2 页' }).click()
+    await move.getByRole('button', { name: '移到第 2 页' }).click()
     await expect.poll(() => heads(read(vault))).toEqual([
       '## 第 1 页 · BST-GATNet: Driver Stress',
       '### 这篇讲什么',
@@ -192,7 +201,7 @@ test('贴截图问：按截图里的字定到那一页那一段记进配对笔�
     md = read(vault)
     expect(md).not.toContain('没定位的问答')
     expect(md.slice(md.indexOf('## 第 2 页'), md.indexOf('## 第 3 页'))).not.toContain('—— [第 2 页]')
-    await expect.poll(() => execFileSync('git', ['-C', vault, 'status', '--porcelain'], { encoding: 'utf8' }).trim()).toBe('')
+    await expect.poll(() => dirty(vault)).toEqual([])
 
     // 配对笔记打开看一眼（截图）。「最近」里配对笔记并进 PDF 那一条，点它右边的「笔记」小字开
     await page.locator('aside.side .nav .si').filter({ has: page.locator('.s-note') }).first().locator('.s-note').click()
@@ -215,19 +224,19 @@ test('截图认页：停在第 1 页贴第 3 页的截图问，右栏「看得�
     await expect(pdfPage(page, 1).locator('canvas[data-ready="1"]')).toBeAttached({ timeout: 15_000 })
     await page.keyboard.press('Meta+j')
     const sees = ai(page).getByTestId('reading-sees')
-    await expect(sees).toContainText('读过全文5页', { timeout: 20_000 })
-    await expect(sees).toContainText('BST-GATNet.pdf · 第1页')
+    await expect(sees).toContainText('全文 · 5 页', { timeout: 20_000 })
+    await expect(sees).toContainText(/BST-GATNet\.pdf · 第 1( \/ \d+)? 页/)
     // 截第 3 页公式那块（paste 翻过去截好再翻回第 1 页）
     await paste(page, { from: { page: 3, top: 0.15, bottom: 0.5 } })
     await expect(acts(page).getByTestId('pdf-pager')).toHaveText('1 / 5')
     await ask(page, '这两个公式 你用大白话给我讲一下', 1)
-    await expect(msgs(page).first().locator('.read')).toContainText('看的是第3页（按截图认出）')
-    await expect(sees).toContainText('BST-GATNet.pdf · 第3页')
+    await expect(msgs(page).first().locator('.read')).toContainText('看的是第 3 页（按截图认出）')
+    await expect(sees).toContainText(/BST-GATNet\.pdf · 第 3( \/ \d+)? 页/)
     await expect(acts(page).getByTestId('pdf-pager')).toHaveText('1 / 5')
     if (process.env.CN_SHOTS) await page.screenshot({ path: join(process.env.CN_SHOTS, 'see-page-3.png') })
     // 翻到第 2 页：回到写正看着的那页
     await goPage(page, 2)
-    await expect(sees).toContainText('BST-GATNet.pdf · 第2页')
+    await expect(sees).toContainText(/BST-GATNet\.pdf · 第 2( \/ \d+)? 页/)
   } finally {
     await run.close()
   }

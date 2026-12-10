@@ -131,7 +131,7 @@ test('三千多行、改了 36 处的对照「并排」：折着、全展开、�
   })
   const { page } = run
   try {
-    await page.getByTestId('dream-card').getByRole('button', { name: '看报告' }).click()
+    await page.getByTestId('dream-card').getByRole('button', { name: '查看报告' }).click()
     const panel = page.getByRole('complementary', { name: '梦游报告' })
     await panel.getByTestId('dream-item').filter({ hasText: '学习笔记：动手学深度学习' }).click()
     const t = page.locator('[data-testid="dream-tab"]:not([hidden])')
@@ -140,7 +140,7 @@ test('三千多行、改了 36 处的对照「并排」：折着、全展开、�
     await expect(acts(page).getByRole('tab', { name: '并排' })).toHaveAttribute('aria-selected', 'true')
     await expect(t.locator('.dv-diff.doc-look')).toBeVisible()
     await expect(t.locator('.cm-merge-b .cm-changedLine').first()).toBeVisible()
-    await expect(t.getByTestId('dream-fbar')).toContainText(new RegExp(`改了\\s*${LONG_CHANGES}\\s*处`))
+    await expect(t.getByTestId('dream-fbar')).toContainText(new RegExp(`修改\\s*${LONG_CHANGES}\\s*处`))
     const folds = t.locator('.cm-collapsedLines')
     await expect(folds.first()).toBeVisible()
     // 下一处：一处一处往下跳（36 处，折着的也跳得到）

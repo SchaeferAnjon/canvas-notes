@@ -20,6 +20,18 @@ const lastSeg = (p: string) => p.split('/').pop() || p
 /** 书摘的书名：去掉「（微信读书出品）」这类尾巴（D 组小样「书摘：趣说明朝276年」）；整个名字就是括号的照旧 */
 export const bookName = (title: string) => title.replace(/\s*[（(][^（）()]*[）)]$/, '') || title
 
+/**
+ * 记进笔记的 AI 回答链回的那段对话（「回到 AI 对话」链接里的 key）是哪个地方、叫什么（笔记里展开旁支时读那段对话，task-63npl）。
+ * 只认 AI 对话按地方存的那几种（文档、文件夹、首页、收件箱）；读 PDF、网页、视频的对话存在别处，是 null
+ */
+export function placeOfKey(key: string): Place | null {
+  if (key.startsWith('file:')) return { key, label: titleOf(key.slice(5)) }
+  if (key.startsWith('folder:')) return { key, label: lastSeg(key.slice(7)) }
+  if (key === 'home') return { key, label: t('首页') }
+  if (key === 'inbox') return { key, label: INBOX }
+  return null
+}
+
 /** 当前标签是哪个地方；digest：开着的这篇是书摘（头上胶囊写短书名） */
 export function placeOf(tab: Tab | null, digest = false): Place {
   if (!tab) return { key: 'none', label: t('空白页') }
@@ -55,7 +67,7 @@ export function placeOf(tab: Tab | null, digest = false): Place {
     case 'oldimages':
       return { key: 'dream', label: t('梦游预览') }
     case 'trash':
-      return { key: 'trash', label: t('最近删掉的') }
+      return { key: 'trash', label: t('最近删除') }
     case 'todo':
       return { key: 'todo', label: t('待办') }
     case 'calendar':
@@ -68,9 +80,12 @@ export function placeOf(tab: Tab | null, digest = false): Place {
   }
 }
 
-/** 「看得到」第一颗（这一页）和「能动手」那颗（D 组 CN-132：文件夹页认得出、首页写「首页」，不再写「没打开笔记」） */
+/**
+ * 「看得到」那一行最左那一句（这一页）和「操作」那颗（2026-11-27 看得到区方案 2，@cn/ai-chat 的 SeenStrip）：
+ * 类型图标 + 名字（+ 不截的尾巴「 · 12 篇」），全称写「文档 · 随手记」「文件夹 · 周记 · 12 篇」；文件夹页认得出、首页写「首页」，不写「没打开笔记」
+ */
 export interface Seen {
-  see: string
+  main: { icon: string; swatch?: string; label: string; tail?: string; full: string }
   /** 它在这一页能替你做的；null：这一页没有能动手的 */
   hands: string | null
 }
@@ -78,8 +93,8 @@ export interface Seen {
 // 不翻：键，画的地方翻（AiPanel 里「能动手」那颗 t(hands)）
 export const HANDS = {
   web: '点、填表、剪藏网页', // 不翻
-  board: '挪卡片、排成列、合并', // 不翻
-  doc: '改写、插入、挪块', // 不翻
+  board: '移动卡片、排列成列、合并', // 不翻
+  doc: '改写、插入、移动块', // 不翻
   folder: '整理、归类、写小结', // 不翻
   desk: '整理收件箱、开白板', // 不翻
 } as const
@@ -89,46 +104,54 @@ export function folderCount(folder: string, files: readonly FileEntry[]): number
   return subtree(buildTree([...files]), folder).reduce((s, x) => s + x.count, 0)
 }
 
-/** 这一页在「看得到」里怎么写、能动手做什么；board：这篇是白板（或正在白板看法），digest：这篇是书摘，inbox：收件箱几条，count：文件夹里几篇 */
-export function seenOf(tab: Tab | null, o: { board: boolean; digest?: boolean; inbox: number; count(folder: string): number }): Seen {
-  if (!tab) return { see: t('空白页'), hands: null }
+/** 这一页在「看得到」里怎么写、能动手做什么；board：这篇是白板（或正在白板看法，boardColor 是它的颜色），digest：这篇是书摘，inbox：收件箱几条，count：文件夹里几篇 */
+export function seenOf(tab: Tab | null, o: { board: boolean; boardColor?: string; digest?: boolean; inbox: number; count(folder: string): number }): Seen {
+  const one = (icon: string, label: string, full = label) => ({ icon, label, full })
+  const folder = (icon: string, name: string, n: number) => ({ icon, label: name, tail: ` · ${t('{n} 篇', { n })}`, full: t('文件夹 · {name} · {n} 篇', { name, n }) })
+  if (!tab) return { main: one('file', t('空白页')), hands: null }
   switch (tab.type) {
-    case 'note':
-      if (o.board) return { see: t('白板：{name}', { name: titleOf(tab.path) }), hands: HANDS.board }
-      return { see: o.digest ? t('书摘：{name}', { name: bookName(titleOf(tab.path)) }) : t('文档：{name}', { name: titleOf(tab.path) }), hands: HANDS.doc }
+    case 'note': {
+      const name = titleOf(tab.path)
+      if (o.board) return { main: { icon: 'layout', ...(o.boardColor ? { swatch: o.boardColor } : {}), label: name, full: t('白板 · {name}', { name }) }, hands: HANDS.board }
+      if (o.digest) return { main: one('quote', bookName(name), t('书摘 · {name}', { name: bookName(name) })), hands: HANDS.doc }
+      return { main: one('file-text', name, t('文档 · {name}', { name })), hands: HANDS.doc }
+    }
     case 'folder':
-      return { see: t('文件夹：{name} · {n}篇', { name: lastSeg(tab.folder), n: o.count(tab.folder) }), hands: HANDS.folder }
+      return { main: folder('folder', lastSeg(tab.folder), o.count(tab.folder)), hands: HANDS.folder }
     case 'flist':
-      return { see: t('文件夹：{name} · {n}篇', { name: lastSeg(tab.folder), n: o.count(tab.folder) }), hands: null }
+      return { main: folder('list-unordered', lastSeg(tab.folder), o.count(tab.folder)), hands: null }
     case 'topic':
-      return { see: t('文件夹：{name} · {n}篇', { name: tab.topic, n: o.count(`${CLIPS}/${tab.topic}`) }), hands: HANDS.folder }
+      return { main: folder('folder', tab.topic, o.count(`${CLIPS}/${tab.topic}`)), hands: HANDS.folder }
     case 'home':
-      return { see: t('首页'), hands: HANDS.desk }
+      return { main: one('home', t('首页')), hands: HANDS.desk }
     case 'inbox':
-      return { see: t('收件箱{n}条', { n: o.inbox }), hands: HANDS.desk }
+      return { main: { icon: 'inbox', label: t('收件箱'), tail: ` · ${o.inbox}`, full: t('收件箱 · {n}', { n: o.inbox }) }, hands: HANDS.desk }
     case 'recent':
-      return { see: t('最近'), hands: null }
+      return { main: one('clockface', t('最近')), hands: null }
     case 'archive':
-      return { see: t('归档'), hands: null }
+      return { main: one('archive', t('归档')), hands: null }
     case 'web':
-      return { see: t('网页：{host}', { host: hostOf(tab.url) }), hands: null }
-    case 'webread':
-      return { see: t('阅读视图：{name}', { name: tab.title || hostOf(tab.url) }), hands: null }
+      return { main: one('globe', hostOf(tab.url), t('网页 · {host}', { host: hostOf(tab.url) })), hands: null }
+    case 'webread': {
+      const name = tab.title || hostOf(tab.url)
+      return { main: one('globe', name, t('阅读视图 · {name}', { name })), hands: null }
+    }
     case 'diff':
-      return { see: t('对比：{name}', { name: tab.title }), hands: null }
+      return { main: one('git-compare', tab.title, t('对比 · {name}', { name: tab.title })), hands: null }
     case 'oldimages':
-      return { see: t('梦游预览'), hands: null }
+      return { main: one('history', t('梦游预览')), hands: null }
     case 'trash':
-      return { see: t('最近删掉的'), hands: null }
+      return { main: one('trash', t('最近删除')), hands: null }
     case 'todo':
-      return { see: t('待办首页'), hands: null }
+      return { main: one('checklist', t('待办首页')), hands: null }
     case 'calendar':
-      return { see: t('日历'), hands: null }
+      return { main: one('calendar', t('日历')), hands: null }
     case 'growth':
-      return { see: t('生长图'), hands: null }
+      return { main: one('graph', t('生长图')), hands: null }
     case 'pdf':
+      return { main: one('file-pdf', lastSeg(tab.path)), hands: null }
     case 'html':
-      return { see: lastSeg(tab.path), hands: null }
+      return { main: one('file-code', lastSeg(tab.path)), hands: null }
   }
 }
 

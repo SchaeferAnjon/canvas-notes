@@ -68,7 +68,7 @@ export interface CardsDeps {
 export function setupCards(deps: CardsDeps) {
   const needVault = () => {
     const v = deps.vault()
-    if (!v) throw new Error(t('还没有打开库'))
+    if (!v) throw new Error(t('未打开库'))
     return v
   }
   const send = (ch: string, ...args: unknown[]) => deps.win()?.webContents.send(ch, ...args)
@@ -259,7 +259,7 @@ export function setupCards(deps: CardsDeps) {
       jobs.delete(job)
     }
     const missing = items.filter((it) => !got.has(it.id)).length
-    emit({ job, done: true, ...(failed ? { error: failed } : missing && !ctl.signal.aborted ? { error: t('AI 没改出{n}问，先照你问的原话，按 E 能自己改', { n: missing }) } : {}) })
+    emit({ job, done: true, ...(failed ? { error: failed } : missing && !ctl.signal.aborted ? { error: t('AI 未能改写 {n} 个问题，已使用原问题，按 E 编辑', { n: missing }) } : {}) })
   })
 
   ipcMain.handle('reading:cards:keep', async (_e, id: unknown, patch: unknown) => {
@@ -338,14 +338,14 @@ export function setupCards(deps: CardsDeps) {
 
   ipcMain.handle('reading:cards:undo', async (_e, scope: unknown, ids: unknown): Promise<{ commit: CommitInfo | null; error?: string }> => {
     const sc = needScope(scope)
-    if (!Array.isArray(ids) || !ids.every((x) => typeof x === 'string')) throw new Error(t('要撤回的卡不对'))
+    if (!Array.isArray(ids) || !ids.every((x) => typeof x === 'string')) throw new Error(t('要撤销的卡片无效'))
     const v = needVault()
     const st = await readAnkiState(v)
     const notes = (ids as string[]).flatMap((id) => (st.cards?.[id]?.note ? [st.cards[id]!.note!] : []))
     try {
       await deleteNotes(notes)
     } catch (e) {
-      if (e instanceof AnkiConnectError) return { commit: null, error: e.kind === 'off' ? t('Anki 没开着，撤回不了：打开 Anki 再点一次撤回') : e.message }
+      if (e instanceof AnkiConnectError) return { commit: null, error: e.kind === 'off' ? t('Anki 未打开，无法撤销：打开 Anki 后重试') : e.message }
       throw e
     }
     for (const id of ids as string[]) {
@@ -353,7 +353,7 @@ export function setupCards(deps: CardsDeps) {
       delete st.cards?.[id]
     }
     await writeAnkiState(v, st)
-    const hash = await git.commitPaths(v.root, [ANKI_STATE], `撤回送进 Anki：${commitLabel(sc)} ${notes.length} 张`) // 不翻：提交说明（写进 Git）
+    const hash = await git.commitPaths(v.root, [ANKI_STATE], `撤销送进 Anki：${commitLabel(sc)} ${notes.length} 张`) // 不翻：提交说明（写进 Git）
     send('files:changed')
     return { commit: await commitInfo(v, hash) }
   })
@@ -368,7 +368,7 @@ export function setupCards(deps: CardsDeps) {
     // 开着就在卡片浏览器里只看这几张；没开先把 Anki 打开（开了再点「打开Anki」就能看）
     if (Array.isArray(ids) && ids.length && ids.every((x) => typeof x === 'string') && (await connected())) await browse(ids as string[]).catch((e) => console.error('在 Anki 里看没成功', e))
     const err = await shell.openPath(a.path)
-    if (err) throw new Error(t('打不开 Anki：{error}', { error: err }))
+    if (err) throw new Error(t('无法打开 Anki：{error}', { error: err }))
     return true
   })
 

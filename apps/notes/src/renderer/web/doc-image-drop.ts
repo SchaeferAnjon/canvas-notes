@@ -58,7 +58,7 @@ class Placeholder extends WidgetType {
     if (this.error) {
       const e = document.createElement('div')
       e.className = 'cm-image broken'
-      e.textContent = `图没存成：${this.error}`
+      e.textContent = `图片保存失败：${this.error}`
       wrap.appendChild(e)
       return wrap
     }
@@ -74,7 +74,7 @@ class Placeholder extends WidgetType {
       } else fig.classList.add('blank')
       const spin = document.createElement('span')
       spin.className = 'cm-image-spin'
-      spin.setAttribute('aria-label', '正在存')
+      spin.setAttribute('aria-label', '正在保存')
       fig.appendChild(spin)
       wrap.appendChild(fig)
     }
@@ -163,9 +163,9 @@ export function docImageDrop(notePath: () => string, onNotice: (t: string) => vo
             const room = roomBelow(view.state.doc.toString(), end)
             view.dispatch({ changes: room.insert ? { from: room.at, insert: room.insert } : undefined, selection: { anchor: room.cursor }, userEvent: 'input.drop', annotations: hiddenOk.of(true), scrollIntoView: true })
           }
-        } else view.dispatch({ effects: updatePending.of({ id, error: errors[0] ?? '不知道为什么' }) })
+        } else view.dispatch({ effects: updatePending.of({ id, error: errors[0] ?? '未知原因' }) })
         if (errors.length) {
-          onNotice(`有${errors.length}张图没存成：${errors[0]}`)
+          onNotice(`有 ${errors.length} 张图片未保存：${errors[0]}`)
           if (!md.length) setTimeout(() => view.dispatch({ effects: updatePending.of({ id, done: true }) }), 5000)
         }
       })

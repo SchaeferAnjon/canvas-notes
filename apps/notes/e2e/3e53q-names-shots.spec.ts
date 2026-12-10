@@ -50,7 +50,7 @@ test('交付图：按名字认的链接、预览卡、不是这篇、设置', as
     await ta.press('Enter')
     const msg = chat(page).getByTestId('ai-msg').last()
     await expect(msg).toContainText('别的几篇先放着', { timeout: 15_000 })
-    await expect(chat(page).getByRole('button', { name: '停下' })).toHaveCount(0, { timeout: 15_000 })
+    await expect(chat(page).getByRole('button', { name: '停止' })).toHaveCount(0, { timeout: 15_000 })
     const named = msg.locator('a.cite[data-auto]', { hasText: /^小论文计划$/ })
     await named.click()
     await expect(card(page).getByTestId('cite-auto')).toBeVisible()

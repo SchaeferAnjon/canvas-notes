@@ -57,7 +57,7 @@ async function openPdf(page: Page) {
   await page.locator('.pal-row', { hasText: '第3讲 线性映射' }).first().click()
   await expect(tabOn(page)).toHaveText('第3讲 线性映射.pdf')
   await openAi(page)
-  await expect(reading(page).getByTestId('reading-sees')).toContainText('读过全文5页', { timeout: 15_000 })
+  await expect(reading(page).getByTestId('reading-sees')).toContainText('全文 · 5 页', { timeout: 15_000 })
 }
 
 async function askPdf(page: Page, text: string) {
@@ -125,7 +125,7 @@ for (const skin of SKINS) {
     try {
       await sized(run)
       await openPdf(page)
-      await askPdf(page, '给我讲解一下这一页')
+      await askPdf(page, '给我讲解这一页')
       const ai = reading(page)
       await page.mouse.move(5, 5)
       await shot(page, `sites-pdf-${skin}`, ai)
@@ -138,9 +138,9 @@ for (const skin of SKINS) {
       const txt = ai.getByTestId('reading-msg').last().locator('.txt')
       const first = (await txt.innerText()).replace(/\s+/g, '').slice(0, 4)
       await selectText(page, txt, first.slice(0, 2), first.slice(2, 4))
-      const askbox = page.getByRole('toolbar', { name: '选中的这句' })
+      const askbox = page.getByRole('toolbar', { name: '选中内容' })
       await expect(askbox).toBeVisible()
-      await askbox.getByRole('button', { name: '问这句' }).click()
+      await askbox.getByRole('button', { name: '询问 AI' }).click()
       // 「问这句」直接开旁支，光标在旁支的输入框里，问题在那里打（r129 小条上不再常驻问题那一格）
       await page.keyboard.insertText('为什么是这样？')
       await page.keyboard.press('Enter')
@@ -256,7 +256,7 @@ for (const skin of SKINS) {
       await page.mouse.move(a.x - 28, a.y + 40, { steps: 4 })
       await page.mouse.move(a.x - 26, z.y + 10, { steps: 10 })
       await page.mouse.up()
-      await page.getByTestId('doc-selbar').getByRole('button', { name: 'AI整理' }).click()
+      await page.getByTestId('doc-selbar').getByRole('button', { name: 'AI 整理' }).click()
       await expect(chat(page).getByTestId('ai-change-bar')).toBeVisible({ timeout: 20_000 })
       await page.mouse.move(5, 5)
       await shot(page, `sites-tidy-${skin}`)
@@ -275,9 +275,9 @@ for (const skin of SKINS) {
     try {
       await sized(run)
       const card = page.getByTestId('dream-card')
-      await card.getByRole('button', { name: '现在梦游' }).click()
+      await card.getByRole('button', { name: '立即梦游' }).click()
       await expect(card.locator('h3')).toContainText('等你过目', { timeout: 60_000 })
-      await card.getByRole('button', { name: '看报告' }).click()
+      await card.getByRole('button', { name: '查看报告' }).click()
       const panel = page.getByRole('complementary', { name: '梦游报告' })
       await panel.getByTestId('dream-item').filter({ hasText: '原名「冰洞」' }).click()
       await expect(panel.getByTestId('dream-panel-bar')).toBeVisible()

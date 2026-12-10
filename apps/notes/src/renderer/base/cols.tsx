@@ -204,7 +204,7 @@ export async function writeBase(ws: FileWrite[], said: string, message: string, 
   const r = await window.cn.baseWrite(ws, message)
   const reload = () => folders.forEach((f) => window.dispatchEvent(new CustomEvent('cn-base-wrote', { detail: f })))
   if (!r.ok) {
-    app().notice(t('《{name}》刚被别处改过，没改成，再试一次', { name: titleOf(r.path) }))
+    app().notice(t('《{name}》刚在别处被修改，修改失败，请重试', { name: titleOf(r.path) }))
     reload()
     return false
   }
@@ -213,9 +213,9 @@ export async function writeBase(ws: FileWrite[], said: string, message: string, 
   else
     app().noticeUndo(said, () => {
       void (async () => {
-        const back = await window.cn.baseWrite(undoWrites(ws), tv('撤回：{what}', { what: message }))
+        const back = await window.cn.baseWrite(undoWrites(ws), tv('撤销：{what}', { what: message }))
         reload()
-        app().notice(back.ok ? t('撤回了，{n} 篇回到改之前', { n: ws.length }) : t('《{name}》刚被别处改过，没撤回', { name: titleOf(back.path) }))
+        app().notice(back.ok ? t('已撤销，{n} 篇已恢复到修改前', { n: ws.length }) : t('《{name}》刚在别处被修改，未撤销', { name: titleOf(back.path) }))
       })()
     })
   return true
@@ -246,7 +246,7 @@ export function RelationPick(props: { at: PopAnchor; ctx: BaseCtx; path: string;
     if (!ws.length) return
     setBusy(ctx)
     const both = ws.length > 1
-    const said = was ? t('「{a}」和「{b}」不连了', { a: rec.name, b: target.name }) : t('「{a}」连上了「{b}」', { a: rec.name, b: target.name })
+    const said = was ? t('已取消「{a}」和「{b}」的关联', { a: rec.name, b: target.name }) : t('已关联「{a}」和「{b}」', { a: rec.name, b: target.name })
     const ok = await writeBase(
       ws,
       both ? t('{what} · 写进 {n} 篇', { what: said, n: ws.length }) : said,
@@ -260,8 +260,8 @@ export function RelationPick(props: { at: PopAnchor; ctx: BaseCtx; path: string;
       <input
         className="base-field"
         autoFocus
-        placeholder={t('找一条')}
-        aria-label={t('找一条')}
+        placeholder={t('搜索')}
+        aria-label={t('搜索')}
         value={q}
         onChange={(e) => setQ(e.currentTarget.value)}
         onKeyDown={(e) => {
@@ -285,9 +285,9 @@ export function RelationPick(props: { at: PopAnchor; ctx: BaseCtx; path: string;
             </button>
           )
         })}
-        {!list.length && <div className="base-empty">{all.length ? t('没有找到') : t('「{db}」里还没有一条', { db })}</div>}
+        {!list.length && <div className="base-empty">{all.length ? t('没有找到') : t('「{db}」中尚无条目', { db })}</div>}
       </div>
-      <div className="base-note">{def.twoWay ? t('勾一下改两篇：这一条的「{a}」和那一篇的「{b}」', { a: col, b: def.twoWay }) : t('勾一下改这一条的「{a}」', { a: col })}</div>
+      <div className="base-note">{def.twoWay ? t('勾选将修改两篇：此条的「{a}」和对方的「{b}」', { a: col, b: def.twoWay }) : t('勾选将修改此条的「{a}」', { a: col })}</div>
     </FloatPop>
   )
 }
@@ -376,16 +376,16 @@ export function AddCol(props: { at: PopAnchor; ctx: BaseCtx | null; folder: stri
   if (rel)
     return (
       <FloatPop at={props.at} className="base-pop base-colmenu base-addcol" role="dialog" aria-label={t('新的关联列')}>
-        <div className="hd">{t('关联到哪个数据库')}</div>
+        <div className="hd">{t('关联数据库')}</div>
         {bases === null && <div className="base-empty">{t('正在读…')}</div>}
         {bases?.map((b) => (
           <button key={b.folder} type="button" role="menuitem" onClick={() => props.onAdd({ kind: 'relation', name: name.trim(), to: b.folder, twoWay })}>
             <Codicon name="database" size={14} />
             <span>{b.name}</span>
-            <span className="k">{t('{folder} · {n}条', { folder: b.folder, n: b.count })}</span>
+            <span className="k">{t('{folder} · {n} 条', { folder: b.folder, n: b.count })}</span>
           </button>
         ))}
-        {bases?.length === 0 && <div className="base-empty">{t('库里还没有数据库')}</div>}
+        {bases?.length === 0 && <div className="base-empty">{t('库中尚无数据库')}</div>}
         <div className="sep" />
         <label className="base-swrow">
           <span>{t('两边都写')}</span>
@@ -395,7 +395,7 @@ export function AddCol(props: { at: PopAnchor; ctx: BaseCtx | null; folder: stri
       </FloatPop>
     )
   return (
-    <FloatPop at={props.at} className="base-pop base-colmenu base-addcol" role="dialog" aria-label={t('加一列')}>
+    <FloatPop at={props.at} className="base-pop base-colmenu base-addcol" role="dialog" aria-label={t('添加列')}>
       <input
         ref={ref}
         className="base-field"
@@ -475,7 +475,7 @@ export function ColExtra(props: { ctx: BaseCtx; col: string; onDef(def: PropDef)
         <div className="base-info">
           <Codicon name="database" size={14} />
           <span>{t('连到「{db}」', { db: dbNameOf(def.to) })}</span>
-          <span className="k">{t('{folder} · {n}条', { folder: def.to, n })}</span>
+          <span className="k">{t('{folder} · {n} 条', { folder: def.to, n })}</span>
         </div>
         <label className="base-swrow">
           <span>{t('两边都写')}</span>
@@ -505,7 +505,7 @@ export function ColExtra(props: { ctx: BaseCtx; col: string; onDef(def: PropDef)
         <div className="hd">{t('汇总：顺着关联去数')}</div>
         <div className="base-frow">
           <span>{t('顺着')}</span>
-          <select aria-label={t('顺着哪一列关联')} value={def.via} onChange={(e) => props.onDef({ ...def, via: e.currentTarget.value })}>
+          <select aria-label={t('关联列')} value={def.via} onChange={(e) => props.onDef({ ...def, via: e.currentTarget.value })}>
             {!rels.some(([k]) => k === def.via) && <option value={def.via}>{def.via}</option>}
             {rels.map(([k]) => (
               <option key={k} value={k}>
@@ -516,7 +516,7 @@ export function ColExtra(props: { ctx: BaseCtx; col: string; onDef(def: PropDef)
         </div>
         <div className="base-frow">
           <span>{t('那边的')}</span>
-          <select aria-label={t('那边的哪一列')} value={def.prop} onChange={(e) => props.onDef({ ...def, prop: e.currentTarget.value })}>
+          <select aria-label={t('目标列')} value={def.prop} onChange={(e) => props.onDef({ ...def, prop: e.currentTarget.value })}>
             {others.map((o) => (
               <option key={o.id} value={o.id}>
                 {o.label}
@@ -534,7 +534,7 @@ export function ColExtra(props: { ctx: BaseCtx; col: string; onDef(def: PropDef)
             ))}
           </select>
         </div>
-        <div className="base-note">{t('算出来的不写进笔记，只在 base 块里记怎么算。')}</div>
+        <div className="base-note">{t('计算结果不写入笔记，仅在 base 块中记录计算方式。')}</div>
         <div className="sep" />
       </div>
     )
@@ -705,7 +705,7 @@ export function FormulaBox(props: { at: PopAnchor; ctx: BaseCtx; name: string; s
               </button>
             </>
           ) : taken ? (
-            <span>{t('已经有一个公式叫「{name}」了', { name: n })}</span>
+            <span>{t('已存在名为「{name}」的公式', { name: n })}</span>
           ) : null}
         </div>
       </div>
@@ -739,7 +739,7 @@ export function RelationIssues(props: { ctx: BaseCtx }) {
     setBusy(ctx)
     const def = ctx.doc.props[i.prop]
     const to = def?.type === 'relation' ? def.to : ''
-    const ok = await writeBase(ws, t('补上了：{what}', { what: i.message }), tv('数据库：补上关联（{what}）', { what: i.message }), [...new Set([ctx.doc.folder ?? '', to].filter(Boolean))])
+    const ok = await writeBase(ws, t('已补全：{what}', { what: i.message }), tv('数据库：补上关联（{what}）', { what: i.message }), [...new Set([ctx.doc.folder ?? '', to].filter(Boolean))])
     if (!ok) setBusy(null)
   }
   const shown = issues.slice(0, 3)
@@ -750,7 +750,7 @@ export function RelationIssues(props: { ctx: BaseCtx }) {
           <Codicon name="warning" size={13} />
           <span>{i.message}</span>
           <button type="button" className="base-fix" disabled={!!busy} onClick={() => void fix(i)}>
-            {i.kind === 'dangling' ? t('拿掉') : t('补上')}
+            {i.kind === 'dangling' ? t('移除') : t('补上')}
           </button>
         </div>
       ))}

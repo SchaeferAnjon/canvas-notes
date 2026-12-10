@@ -13,7 +13,7 @@ const chat = (page: Page) => page.getByRole('complementary', { name: 'AI 对话'
 const reading = (page: Page) => page.getByRole('complementary', { name: '边读边问 AI' })
 const bar = (col: Locator) => col.locator('[data-part="对话目录条"]')
 const pop = (col: Locator) => col.locator('[data-part="对话目录浮层"]')
-const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中的这句' })
+const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中内容' })
 /** 条上第几条亮着 */
 const onAt = (col: Locator) => bar(col).evaluate((b) => [...b.children].findIndex((i) => i.classList.contains('on')))
 
@@ -137,7 +137,7 @@ test('AI 对话目录：问一问就出细条，贴着右边不挡字；指着�
     const a2 = col.getByTestId('ai-msg').nth(1)
     await selectText(page, a2.locator('.txt'), '三：先把', '30 秒一窗')
     await expect(askbox(page)).toBeVisible()
-    await askbox(page).getByRole('button', { name: '问这句' }).click()
+    await askbox(page).getByRole('button', { name: '询问 AI' }).click()
     // 「问这句」直接开旁支，光标在旁支的输入框里，问题在那里打（r129 小条上不再常驻问题那一格）
     await page.keyboard.insertText('这一段里说的随机划分和留一被试到底差在哪里')
     await page.keyboard.press('Enter')
@@ -151,8 +151,8 @@ test('AI 对话目录：问一问就出细条，贴着右边不挡字；指着�
     await expect(tag).toHaveText('全能')
     expect(await tag.evaluate((e) => e.tagName)).toBe('SPAN')
     await tag.hover()
-    await expect(page.getByTestId('tooltip')).toContainText('全能：能读写这台 Mac 上的文件、跑命令、上网。')
-    await expect(page.getByTestId('tooltip')).toContainText('和主对话同一个开关；收起旁支后，在输入框下面那行改。')
+    await expect(page.getByTestId('tooltip')).toContainText('全能：可读写本机文件、运行命令、联网。')
+    await expect(page.getByTestId('tooltip')).toContainText('和主对话同一个开关；收起旁支后在输入框下方更改。')
     await tag.click()
     await expect(tag).toHaveText('全能')
 
@@ -184,7 +184,7 @@ test('AI 对话目录：问一问就出细条，贴着右边不挡字；指着�
     await expect(side).toBeVisible()
     await expect(side.getByTestId('side-mode')).toHaveText('只在库里')
     await side.getByTestId('side-mode').hover()
-    await expect(page.getByTestId('tooltip')).toContainText('只在库里：能读库里的笔记')
+    await expect(page.getByTestId('tooltip')).toContainText('仅限库内：可读取库中笔记')
     await expect.poll(() => fromTop(side, list)).toBeLessThan(400)
     await expect.poll(() => fromTop(side, list)).toBeGreaterThan(-40)
     // 开着旁支目录照样在
@@ -231,7 +231,7 @@ test('读 PDF 的 AI 也有对话目录：问一问就出，点小标题滚过�
     const a1 = col.getByTestId('reading-msg').first()
     await selectText(page, a1.locator('.txt'), '一：先把', '30 秒一窗')
     await expect(askbox(page)).toBeVisible()
-    await askbox(page).getByRole('button', { name: '问这句' }).click()
+    await askbox(page).getByRole('button', { name: '询问 AI' }).click()
     // 「问这句」直接开旁支，光标在旁支的输入框里，问题在那里打（r129 小条上不再常驻问题那一格）
     await page.keyboard.insertText('窗口怎么切')
     await page.keyboard.press('Enter')

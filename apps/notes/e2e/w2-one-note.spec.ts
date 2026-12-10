@@ -72,17 +72,17 @@ async function expand(page: Page, ...names: string[]) {
   }
 }
 
-test('老库打开整理一次：生成版「我的疑惑」删掉、改过的改名留下、两篇笔记并成一篇，一次提交，底栏一句带撤回；左栏 PDF 和笔记一行，点开 PDF 笔记跟着开，右键「单独打开笔记」；撤回全回来，再开不再整理', async () => {
+test('老库打开整理一次：生成版「我的疑惑」删掉、改过的改名留下、两篇笔记并成一篇，一次提交，底栏一句带撤销；左栏 PDF 和笔记一行，点开 PDF 笔记跟着开，右键「单独打开笔记」；撤销全回来，再开不再整理', async () => {
   const run = await launch(files, { CN_AI_FAKE: '1' }, prepare)
   const { page, vault } = run
   const root = dirname(vault)
   try {
     // 底栏左边一句，关掉之前一直在
     const msg = page.getByTestId('tidy-msg')
-    await expect(msg).toContainText('整理好了：「我的疑惑」改在课程首页看，改过的「我的疑惑」改名留着，两篇《第4讲 卷积网络 笔记》并成一篇')
-    await expect(msg.getByRole('button', { name: '撤回' })).toBeVisible()
+    await expect(msg).toContainText('已整理：「我的疑惑」改在课程首页看，改过的「我的疑惑」重命名已保留，两篇《第4讲 卷积网络 笔记》并成一篇')
+    await expect(msg.getByRole('button', { name: '撤销' })).toBeVisible()
     // 一次提交
-    expect(gitOut(vault, 'log', '-1', '--format=%s')).toBe('整理：「我的疑惑」改在课程首页看，改过的「我的疑惑」改名留着，两篇《第4讲 卷积网络 笔记》并成一篇')
+    expect(gitOut(vault, 'log', '-1', '--format=%s')).toBe('整理：「我的疑惑」改在课程首页看，改过的「我的疑惑」重命名已保留，两篇《第4讲 卷积网络 笔记》并成一篇')
     expect(gitOut(vault, 'status', '--porcelain')).toBe('')
     expect(existsSync(join(vault, DIR, '我的疑惑.md'))).toBe(false)
     expect(existsSync(join(vault, NOTE4B))).toBe(false)
@@ -108,7 +108,7 @@ test('老库打开整理一次：生成版「我的疑惑」删掉、改过的�
     await expect(tabOn(page)).toHaveText('第4讲 卷积网络.pdf')
     const notes = page.getByRole('complementary', { name: '笔记', exact: true })
     await expect(notes).toBeVisible()
-    await expect(notes.getByTestId('cards-open')).toHaveText('出卡 · 2问')
+    await expect(notes.getByTestId('cards-open')).toHaveText('出卡 · 2 问')
     // 「只看我问的」：这份 PDF 问过的原话
     await notes.getByRole('tablist', { name: '笔记筛选' }).getByRole('tab', { name: '只看我问的' }).click()
     await expect(notes.getByTestId('note-q').locator('.q')).toHaveText(['问三', '还是不懂', '问七'])
@@ -120,16 +120,16 @@ test('老库打开整理一次：生成版「我的疑惑」删掉、改过的�
     await expect(tabOn(page)).toHaveText('第4讲 卷积网络 笔记')
 
     // 撤回：五篇回来，底栏那一句收起，说一句
-    await msg.getByRole('button', { name: '撤回' }).click()
+    await msg.getByRole('button', { name: '撤销' }).click()
     await expect(msg).toHaveCount(0)
-    await expect(page.getByTestId('toast')).toContainText('撤回了这次整理：「我的疑惑.md」和《第4讲 卷积网络 笔记 2》回来了')
+    await expect(page.getByTestId('toast')).toContainText('已撤销此次整理：「我的疑惑.md」和《第4讲 卷积网络 笔记 2》已恢复')
     await expect.poll(() => existsSync(join(vault, DIR, '我的疑惑.md'))).toBe(true)
     expect(read(vault, DIR + '/我的疑惑.md')).toBe(DOUBTS)
     expect(read(vault, NOTE4B)).toBe(files[NOTE4B])
     expect(read(vault, NOTE4)).toBe(files[NOTE4])
     expect(read(vault, '课程/线代/我的疑惑.md')).toBe(files['课程/线代/我的疑惑.md'])
     expect(existsSync(join(vault, '课程/线代/我的疑惑（我改过的）.md'))).toBe(false)
-    expect(gitOut(vault, 'log', '-1', '--format=%s')).toMatch(/^撤回整理：/)
+    expect(gitOut(vault, 'log', '-1', '--format=%s')).toMatch(/^撤销整理：/)
     await page.waitForTimeout(400)
 
     // 重开软件：整理过了（库里记着），不再整理，底栏没有那一句
@@ -145,7 +145,7 @@ test('老库打开整理一次：生成版「我的疑惑」删掉、改过的�
       await p2.waitForTimeout(800)
       await expect(p2.getByTestId('tidy-msg')).toHaveCount(0)
       expect(existsSync(join(vault, DIR, '我的疑惑.md'))).toBe(true)
-      expect(gitOut(vault, 'log', '-1', '--format=%s')).toMatch(/^撤回整理：/)
+      expect(gitOut(vault, 'log', '-1', '--format=%s')).toMatch(/^撤销整理：/)
     } finally {
       await app2.close()
     }
@@ -178,7 +178,7 @@ test('读 PDF 问完记笔记不再写「我的疑惑.md」：那次提交里只
   }
 })
 
-test('问完底栏说记进了哪篇第几页，笔记在后面时带「在笔记里看」、点了换到笔记；旁支答完说挂在哪一问下面；笔记看得见时只说一句（原型 proto-a 的两句）', async () => {
+test('问完底栏说记进了哪篇第几页，笔记在后面时带「在笔记中查看」、点了换到笔记；旁支答完说挂在哪一问下面；笔记看得见时只说一句（原型 proto-a 的两句）', async () => {
   const run = await launch({ [PDF5]: LECTURE }, { CN_AI_FAKE: '1' })
   const { page } = run
   try {
@@ -193,8 +193,8 @@ test('问完底栏说记进了哪篇第几页，笔记在后面时带「在笔�
     await expect(page.getByTestId('dtab-note')).toHaveAttribute('aria-selected', 'false')
     await acts(page).getByRole('button', { name: /问这一页/ }).click()
     const toast = page.getByTestId('toast')
-    await expect(toast).toContainText('记进《第5讲 注意力机制 笔记》第1页', { timeout: 20_000 })
-    await toast.getByRole('button', { name: '在笔记里看' }).click()
+    await expect(toast).toContainText('记进《第5讲 注意力机制 笔记》第 1 页', { timeout: 20_000 })
+    await toast.getByRole('button', { name: '在笔记中查看' }).click()
     await expect(page.getByTestId('dtab-note')).toHaveAttribute('aria-selected', 'true')
     await expect(page.locator('.dview[data-view="note"] .rnd')).toHaveCount(1)
     // 旁支：回到 AI，在回答里拖选一句，问
@@ -205,13 +205,13 @@ test('问完底栏说记进了哪篇第几页，笔记在后面时带「在笔�
     await page.mouse.down()
     await page.mouse.move(t.x + Math.min(160, t.width - 10), t.y + 10, { steps: 6 })
     await page.mouse.up()
-    const askbox = page.getByRole('toolbar', { name: '选中的这句' })
-    await askbox.getByRole('button', { name: '问这句' }).click()
+    const askbox = page.getByRole('toolbar', { name: '选中内容' })
+    await askbox.getByRole('button', { name: '询问 AI' }).click()
     // 「问这句」直接开旁支，光标在旁支的输入框里，问题在那里打（r129 小条上不再常驻问题那一格）
     await page.keyboard.insertText('为什么？')
     await page.keyboard.press('Enter')
-    await expect(toast).toContainText(/^旁支也记进了笔记，挂在第1页「.{1,10}」下面/, { timeout: 20_000 })
-    await expect(toast.getByRole('button', { name: '在笔记里看' })).toBeVisible()
+    await expect(toast).toContainText(/^旁支也记进了笔记，挂在第 1 页「.{1,10}」下面/, { timeout: 20_000 })
+    await expect(toast.getByRole('button', { name: '在笔记中查看' })).toBeVisible()
     // 笔记拖到中间左边，看得见了：再问一句，底栏只说一句，不带「在笔记里看」。
     // 旁支就地开着时主对话的输入框缩成一行（task-4edsc 方向 A）：点它收起旁支、回到主对话再打字
     await noteBeside(page)
@@ -219,7 +219,7 @@ test('问完底栏说记进了哪篇第几页，笔记在后面时带「在笔�
     await expect(ai.getByRole('region', { name: '旁支' })).toHaveCount(0)
     await ai.getByRole('textbox', { name: '问 AI' }).fill('还是不懂')
     await ai.getByRole('textbox', { name: '问 AI' }).press('Enter')
-    await expect(toast).toHaveText('记进《第5讲 注意力机制 笔记》第1页', { timeout: 20_000 })
+    await expect(toast).toHaveText('记进《第5讲 注意力机制 笔记》第 1 页', { timeout: 20_000 })
     await expect(toast.getByRole('button')).toHaveCount(0)
   } finally {
     await run.close()

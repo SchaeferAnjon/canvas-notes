@@ -59,10 +59,10 @@ test('一行的空处按下拖出框选中 3 张；⇧点连选、⌘点加减�
     expect(await screen(run)).not.toMatch(/在访达中显示|打开 /)
     // ⇧点 c：a b c 三张
     await att(page, 'c.png').click({ modifiers: ['Shift'] })
-    await expect(selbar(page).locator('b')).toHaveText('已选3个')
+    await expect(selbar(page).locator('b')).toHaveText('已选 3 个')
     // ⌘点 b：去掉
     await att(page, 'b.png').click({ modifiers: ['Meta'] })
-    await expect(selbar(page).locator('b')).toHaveText('已选2个')
+    await expect(selbar(page).locator('b')).toHaveText('已选 2 个')
     await expect(att(page, 'b.png')).toHaveAttribute('aria-selected', 'false')
     // 在空白处点一下清掉，再从 a.png 那一行的缩进处（行里的空处，以前按下去是拖那一行、出不了框）按下拖到 c.png
     await page.keyboard.press('Escape')
@@ -76,12 +76,12 @@ test('一行的空处按下拖出框选中 3 张；⇧点连选、⌘点加减�
     await shot(run, '1-框选')
     await page.mouse.up()
     await expect(tree(page).locator('.ft-lasso')).toHaveCount(0)
-    await expect(selbar(page).locator('b')).toHaveText('已选3个')
+    await expect(selbar(page).locator('b')).toHaveText('已选 3 个')
     for (const n of ['a.png', 'b.png', 'c.png']) await expect(att(page, n)).toHaveAttribute('aria-selected', 'true')
     await expect(att(page, 'd.zip')).toHaveAttribute('aria-selected', 'false')
     // 松手那一下不算点了 c.png（还是 3 个，没开标签）
     await page.waitForTimeout(300)
-    await expect(selbar(page).locator('b')).toHaveText('已选3个')
+    await expect(selbar(page).locator('b')).toHaveText('已选 3 个')
     // 名字后面那段空处按下拖也一样（从 d.zip 往上拖到 c.png）
     const d = (await att(page, 'd.zip').boundingBox())!
     const fl = (await att(page, 'd.zip').locator('.ft-fl').boundingBox())!
@@ -89,16 +89,16 @@ test('一行的空处按下拖出框选中 3 张；⇧点连选、⌘点加减�
     await page.mouse.down()
     await page.mouse.move(fl.x + fl.width / 2, c.y + 4, { steps: 6 })
     await page.mouse.up()
-    await expect(selbar(page).locator('b')).toHaveText('已选2个')
+    await expect(selbar(page).locator('b')).toHaveText('已选 2 个')
     await expect(att(page, 'd.zip')).toHaveAttribute('aria-selected', 'true')
     await expect(att(page, 'c.png')).toHaveAttribute('aria-selected', 'true')
 
     // 双击图：软件里看大图，不进访达
     await att(page, 'b.png').dblclick()
-    const big = page.getByRole('dialog', { name: '看大图' })
+    const big = page.getByRole('dialog', { name: '查看大图' })
     await expect(big.locator('img')).toBeVisible()
     await expect(big.locator('p')).toContainText('b.png')
-    await expect(big.locator('p')).toContainText('被1篇用')
+    await expect(big.locator('p')).toContainText('被 1 篇用')
     await shot(run, '2-双击看大图')
     await page.keyboard.press('Escape')
     await expect(big).toHaveCount(0)
@@ -109,7 +109,7 @@ test('一行的空处按下拖出框选中 3 张；⇧点连选、⌘点加减�
     // 右键：在访达中显示
     await att(page, 'c.png').click({ button: 'right' })
     const m = await openedMenu(run)
-    expect(menuLabels(m)).toEqual(['看大图', '在访达中显示', '拷贝路径', '在哪用到：没有笔记用它', '移到废纸篓'])
+    expect(menuLabels(m)).toEqual(['查看大图', '在访达中显示', '拷贝路径', '在哪用到：没有笔记用它', '移到废纸篓'])
     await pickMenu(run, '在访达中显示')
     await expect.poll(() => screen(run)).toMatch(/在访达中显示 .*\/附件\/剪藏\/冰岛\/c\.png/)
   } finally {
@@ -121,8 +121,8 @@ test('「被 N 篇用」「没用到」，筛「只看没用到的」后框选�
   const run = await start()
   const { page, vault } = run
   try {
-    await expect(att(page, 'a.png').locator('.ft-use')).toHaveText('被2篇用')
-    await expect(att(page, 'b.png').locator('.ft-use')).toHaveText('被1篇用')
+    await expect(att(page, 'a.png').locator('.ft-use')).toHaveText('被 2 篇用')
+    await expect(att(page, 'b.png').locator('.ft-use')).toHaveText('被 1 篇用')
     await expect(att(page, 'c.png').locator('.ft-use')).toHaveText('没用到')
     await expect(att(page, 'c.png')).toHaveClass(/unused/)
     await expect(att(page, 'a.png')).not.toHaveClass(/unused/)
@@ -141,12 +141,12 @@ test('「被 N 篇用」「没用到」，筛「只看没用到的」后框选�
     await page.mouse.move(5, 5)
     await expect(page.locator('.pk')).toHaveCount(0, { timeout: 5000 })
 
-    // 右键 a.png「在哪用到（2篇）」：两篇；点「行程」开它，滚到地图那张、外圈亮
+    // 右键 a.png「在哪用到（2 篇）」：两篇；点「行程」开它，滚到地图那张、外圈亮
     await att(page, 'a.png').click({ button: 'right' })
     const m = await openedMenu(run)
-    const where = m.find((i) => i.label === '在哪用到（2篇）')!
+    const where = m.find((i) => i.label === '在哪用到（2 篇）')!
     expect(where.submenu!.map((i) => i.label).sort()).toEqual(['冰岛', '行程'])
-    await pickMenu(run, '在哪用到（2篇） › 行程')
+    await pickMenu(run, '在哪用到（2 篇） › 行程')
     await expect(tabOn(page)).toHaveText('行程')
     const flown = pane(page).locator('.cm-image img.flown')
     await expect(flown).toHaveCount(1, { timeout: 8000 })
@@ -170,9 +170,9 @@ test('「被 N 篇用」「没用到」，筛「只看没用到的」后框选�
     await page.mouse.down()
     await page.mouse.move(c.x + 30, d.y + d.height / 2, { steps: 6 })
     await page.mouse.up()
-    await expect(selbar(page).locator('b')).toHaveText('已选2个')
+    await expect(selbar(page).locator('b')).toHaveText('已选 2 个')
     await selbar(page).getByRole('button', { name: '删除' }).click()
-    await page.getByRole('dialog', { name: '把选中的2个移到废纸篓？' }).getByRole('button', { name: '移到废纸篓' }).click()
+    await page.getByRole('dialog', { name: '将选中的 2 项移到废纸篓？' }).getByRole('button', { name: '移到废纸篓' }).click()
     await expect.poll(() => existsSync(join(vault, D, 'c.png'))).toBe(false)
     expect(existsSync(join(vault, D, 'd.zip'))).toBe(false)
     expect(existsSync(join(vault, D, 'a.png'))).toBe(true)

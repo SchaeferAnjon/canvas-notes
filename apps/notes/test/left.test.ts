@@ -29,7 +29,7 @@ describe('左栏：摘到活动栏的文件夹和文件夹的图标颜色（.can
     expect(c.looks).toEqual({ 写作: { icon: 'edit', color: 'orange' }, 书摘: { color: 'purple' } })
   })
 
-  it('放到左边、拿下来、上移下移、拖着排（自己摘的文件夹在同一段）', () => {
+  it('添加到图标栏、拿下来、上移下移、拖着排（自己摘的文件夹在同一段）', () => {
     let c = putLeft({ left: ['写作/游记', '剪藏/冰岛旅行'], looks: {} }, '项目/搬家')
     expect(c.left).toEqual(['写作/游记', '剪藏/冰岛旅行', '项目/搬家'])
     expect(putLeft(c, '项目/搬家')).toBe(c)

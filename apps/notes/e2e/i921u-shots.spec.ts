@@ -38,8 +38,8 @@ test('原型方向 A 的七个状态', async () => {
     await db(page).evaluate((el) => el.scrollIntoView({ block: 'center' }))
     await shot(page, '1-全部')
 
-    await db(page).getByRole('button', { name: '加一个视图' }).click()
-    await shot(page, '7-加一个视图')
+    await db(page).getByRole('button', { name: '添加视图' }).click()
+    await shot(page, '7-添加视图')
     await page.keyboard.press('Escape')
 
     await tool(page, '排序').click()
@@ -59,10 +59,10 @@ test('原型方向 A 的七个状态', async () => {
     await db(page).getByRole('tab', { name: '全部' }).click()
     await tool(page, '筛选').click()
     const panel = page.getByRole('dialog', { name: '筛选' })
-    await panel.getByRole('button', { name: '加一条' }).click()
+    await panel.getByRole('button', { name: '新建' }).click()
     await panel.getByRole('combobox', { name: '值' }).selectOption('在学')
     await page.keyboard.press('Escape')
-    await expect(page.getByTestId('toast')).toContainText('改了筛选')
+    await expect(page.getByTestId('toast')).toContainText('已修改筛选')
     await shot(page, '5-改了就存提示')
     await db(page).getByRole('button', { name: '去掉筛选' }).click()
 

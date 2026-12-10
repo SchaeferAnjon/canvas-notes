@@ -21,7 +21,7 @@ async function selectSpan(page: Page) {
   return sb
 }
 
-test('PDF：选了字右键「拷贝」「讲解一下」；问过的页右键「跳到笔记」', async () => {
+test('PDF：选了字右键「拷贝」「讲解」；问过的页右键「跳到笔记」', async () => {
   const run = await launch({ [PDF]: LECTURE }, { CN_AI_FAKE: '1' })
   const { page } = run
   try {
@@ -32,7 +32,7 @@ test('PDF：选了字右键「拷贝」「讲解一下」；问过的页右键�
     await expect(tabOn(page)).toHaveText('第3讲 线性映射.pdf')
     await expect(pdfPage(page, 1).locator('canvas[data-ready="1"]')).toBeAttached({ timeout: 15_000 })
     await openAi(page)
-    await expect(ai(page).getByTestId('reading-sees')).toContainText('读过全文5页')
+    await expect(ai(page).getByTestId('reading-sees')).toContainText('全文 · 5 页')
     // 打开 PDF 时 AI 不再自己打开（AI 只住右栏），这里点开 AI 中间栏变窄、页面按新宽度重画：等第 2 页画好、宽度不再变再去选字
     await expect.poll(async () => {
       const w1 = await pdfPage(page, 2).evaluate((e) => e.getBoundingClientRect().width)
@@ -44,7 +44,7 @@ test('PDF：选了字右键「拷贝」「讲解一下」；问过的页右键�
     let sb = await selectSpan(page)
     await page.mouse.click(sb.x + sb.width / 2, sb.y + sb.height / 2, { button: 'right' })
     const m = await openedMenu(run)
-    expect(menuLabels(m)).toEqual(['拷贝', '问 AI', '讲解一下', '翻译 + 讲一讲', '问这一页（第 2 页）', '在访达中显示'])
+    expect(menuLabels(m)).toEqual(['拷贝', '问 AI', '讲解', '翻译', '问这一页（第 2 页）', '在访达中显示'])
     await pickMenu(run, '拷贝')
     await expect.poll(() => clipboardText(run)).toContain('for every scalar c')
 
@@ -52,7 +52,7 @@ test('PDF：选了字右键「拷贝」「讲解一下」；问过的页右键�
     await pdfPage(page, 2).click({ position: { x: 8, y: 8 } })
     sb = await selectSpan(page)
     await page.mouse.click(sb.x + sb.width / 2, sb.y + sb.height / 2, { button: 'right' })
-    await pickMenu(run, '讲解一下')
+    await pickMenu(run, '讲解')
     await expect(ai(page).locator('.uq').last()).toContainText('scalar')
     await expect(ai(page).getByTestId('reading-msg').last().getByTestId('ai-noted')).toHaveAttribute('data-state', 'done', { timeout: 15_000 })
 

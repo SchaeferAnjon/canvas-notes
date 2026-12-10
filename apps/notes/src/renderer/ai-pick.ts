@@ -64,5 +64,5 @@ export function pickedFiles(items: readonly PickItem[], files: readonly FileEntr
 
 /** 「看得到」那颗的悬停提示：一个一行，文件夹写里面几篇 */
 export function pickTip(items: readonly PickItem[], files: readonly FileEntry[]): string {
-  return items.map((it) => (it.dir ? t('{name}（{n}篇）', { name: it.path.split('/').pop()!, n: pickedFiles([it], files).length }) : titleOf(it.path))).join('\n')
+  return items.map((it) => (it.dir ? t('{name}（{n} 篇）', { name: it.path.split('/').pop()!, n: pickedFiles([it], files).length }) : titleOf(it.path))).join('\n')
 }

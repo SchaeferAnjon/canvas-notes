@@ -127,7 +127,7 @@ test('网页上框着问：写进配好对的那篇本身、插在光标处（�
     expect(existsSync(join(vault, '.canvas-notes/对话'))).toBe(false)
 
     // 关掉文档：再框一块，不再问记到哪篇，接在那篇末尾（提示「记进《…》末尾」）
-    await page.locator('main.center .tab', { hasText: '线性代数 草稿' }).getByRole('button', { name: '关闭标签' }).click()
+    await page.locator('main.center .tab', { hasText: '线性代数 草稿' }).getByRole('button', { name: '关闭标签页' }).click()
     await boxP1(page)
     await expect(ai(page).getByRole('textbox')).toHaveValue('给我讲解一下')
     await ai(page).getByRole('textbox').press('Enter')
@@ -147,7 +147,7 @@ test('网页上框着问：写进配好对的那篇本身、插在光标处（�
 // 还没配对时网页上框着问（剪藏去处重新设计第 9 节：问 AI 记的和剪藏同一篇）：第一次问先问一次（小菜单，亮着「放进当前笔记」），
 // 回车配成一对、回答写进那篇；另一个没配对的网站取消：这一问不发，库里什么都不写。
 // 框着的工具条点「讲解一下」先问（App.tsx onWebBox → web-notes/flow.ts 的 ensureAsk）；框好以后在输入框里回车的，答好了贴着输入框问（writeAsk）。
-test('网页上框着问（还没配对）：先问一次（小菜单），「放进当前笔记」配成一对、回答写进那篇本身；另一个网站取消了这一问不发，什么都不写', async () => {
+test('网页上框着问（还没配对）：先问一次（小菜单），「保存到当前笔记」配成一对、回答写进那篇本身；另一个网站取消了这一问不发，什么都不写', async () => {
   const START = '# 线性代数 草稿\n\n我的草稿。\n'
   const run = await launch({ '线性代数 草稿.md': START }, { CN_AI_FAKE: '1', CN_FAKE_NOTE_MS: '50' })
   const { page, vault } = run
@@ -165,7 +165,7 @@ test('网页上框着问（还没配对）：先问一次（小菜单），「�
     await expect(rail(page).getByRole('button', { name: /^笔记/ })).toHaveClass(/\bdim\b/)
     await ai(page).getByRole('textbox').press('Enter')
     await expect(dlg).toBeVisible()
-    await expect(dlg.locator('.pi.hi')).toContainText(/放进当前笔记\s*线性代数 草稿/)
+    await expect(dlg.locator('.pi.hi')).toContainText(/保存到当前笔记\s*线性代数 草稿/)
     // 焦点进了小菜单再按键（机器忙时晚一两帧）
     await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[data-testid="clip-ask"]'))).toBe(true)
     await page.keyboard.press('Enter')
@@ -205,10 +205,10 @@ test('中间开着 PDF 时在网页上框着问：进这份 PDF 的 AI，「看�
     await expect(page.locator('.pdfpane:not([hidden]) .pdfpage[data-page="1"] canvas[data-ready="1"]')).toBeAttached({ timeout: 15_000 })
     await openWeb(page, `${base}/wiki/Rotation_matrix`)
     await boxP1(page)
-    await expect(ai(page).getByTestId('reading-sees')).toContainText('第3讲 线性映射.pdf · 第1页')
+    await expect(ai(page).getByTestId('reading-sees')).toContainText('第3讲 线性映射.pdf · 第 1 / 5 页')
     await expect(ai(page).getByTestId('reading-sees')).toContainText('网页 · Rotation matrix')
     await ai(page).getByRole('textbox').press('Enter')
-    await expect(ai(page).getByText('读了网页这一段 · 对上第1页')).toBeVisible()
+    await expect(ai(page).getByText('读了网页这一段 · 对上第 1 页')).toBeVisible()
     await expect(ai(page).getByTestId('reading-msg').last().getByTestId('ai-noted')).toContainText('已记进《第3讲 线性映射 笔记》', { timeout: 15_000 })
     const md = readFileSync(join(vault, '课程/线性代数/第3讲 线性映射 笔记.md'), 'utf8')
     expect(md).toMatch(/\n## 第 1 页[^\n]*\n\n### 给我讲解一下\n\n!\[我框的[^\n]*\n\n—— \[Rotation matrix ↩\]\(http:\/\/127\.0\.0\.1:\d+\/wiki\/Rotation_matrix#:~:text=[^)]+\)\n/)

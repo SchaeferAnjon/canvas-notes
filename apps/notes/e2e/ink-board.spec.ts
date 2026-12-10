@@ -73,7 +73,7 @@ function diff(a: string, b: string) {
   return { removed: x.filter((l) => !y.includes(l)), added: y.filter((l) => !x.includes(l)) }
 }
 
-test('白板笔迹：打开画出来、挂卡的跟着卡走（上面插一段、拖到空白处）；点选、拖、改色、删、撤回只动那几行，空白处拖是框选不写笔', async () => {
+test('白板笔迹：打开画出来、挂卡的跟着卡走（上面插一段、拖到空白处）；点选、拖、改色、删、撤销只动那几行，空白处拖是框选不写笔', async () => {
   test.setTimeout(240_000)
   const run = await launch({ [BOARD_PATH]: BOARD, [INK_PATH]: INK }, {}, mint)
   const { page } = run
@@ -145,7 +145,7 @@ test('白板笔迹：打开画出来、挂卡的跟着卡走（上面插一段�
     await page.mouse.click(f1.px, f1.py)
     const bar = page.getByTestId('ink-selbar')
     await expect(bar).toBeVisible()
-    await expect(bar.locator('.cnt')).toHaveText('已选2笔')
+    await expect(bar.locator('.cnt')).toHaveText('已选 2 笔')
     await page.screenshot({ path: test.info().outputPath('选中.png') })
 
     // ---- 拖着挪 60、40（屏幕上的点）：只改组那一行 ----
@@ -165,7 +165,7 @@ test('白板笔迹：打开画出来、挂卡的跟着卡走（上面插一段�
     expect(Math.abs(g.y - (300 + 40 / z))).toBeLessThan(1)
     expect(g.t).toBeGreaterThan(0)
     await expect.poll(commits).toBe(n0 + 1)
-    expect(lastMsg()).toBe('笔迹：挪了 2 笔 · 组会白板')
+    expect(lastMsg()).toBe('笔迹：移动 2 笔 · 组会白板')
     // 画出来的也挪过去了（先 Esc 取消选中：选中时外面那圈虚线框也画在笔迹画布上）
     await page.keyboard.press('Escape')
     await expect(bar).toHaveCount(0)
@@ -173,7 +173,7 @@ test('白板笔迹：打开画出来、挂卡的跟着卡走（上面插一段�
     expect(Math.abs(f2.cx - f1.cx + 60)).toBeLessThan(2)
     expect(Math.abs(f2.cy - f1.cy - 40)).toBeLessThan(2)
     await page.mouse.click(f2.px, f2.py)
-    await expect(bar.locator('.cnt')).toHaveText('已选2笔')
+    await expect(bar.locator('.cnt')).toHaveText('已选 2 笔')
 
     // ---- 改颜色：操作条「颜色」→ 红：只改这两笔的行 ----
     await bar.getByRole('button', { name: '颜色' }).click()
@@ -208,7 +208,7 @@ test('白板笔迹：打开画出来、挂卡的跟着卡走（上面插一段�
     // ---- 点荧光笔那一笔、⌫ 删：那一行和它那一组的组行没了 ----
     const m1 = await inkIn(page, markBox)
     await page.mouse.click(m1.px, m1.py)
-    await expect(bar.locator('.cnt')).toHaveText('已选1笔')
+    await expect(bar.locator('.cnt')).toHaveText('已选 1 笔')
     await page.keyboard.press('Backspace')
     await expect.poll(inkFile).not.toBe(colored)
     const deleted = inkFile()
@@ -235,7 +235,7 @@ test('白板笔迹：打开画出来、挂卡的跟着卡走（上面插一段�
     for (let i = 1; i <= 10; i++) await page.mouse.move(fb.left + ((fb.right - fb.left) * i) / 10, fb.top + ((fb.bottom - fb.top) * i) / 10)
     await expect(board.getByTestId('db-marquee')).toBeVisible()
     await page.mouse.up()
-    await expect(bar.locator('.cnt')).toHaveText('已选2笔')
+    await expect(bar.locator('.cnt')).toHaveText('已选 2 笔')
     await page.waitForTimeout(400)
     expect(inkFile()).toBe(colored)
     expect(commits()).toBe(n0 + 4)
@@ -249,7 +249,7 @@ test('白板笔迹：打开画出来、挂卡的跟着卡走（上面插一段�
     await page.mouse.down()
     for (let i = 1; i <= 10; i++) await page.mouse.move(s0.x + ((s1.x - s0.x) * i) / 10, s0.y + ((s1.y - s0.y) * i) / 10)
     await page.mouse.up()
-    await expect(bar.locator('.cnt')).toHaveText('已选2笔 · 1张卡')
+    await expect(bar.locator('.cnt')).toHaveText('已选 2 笔 · 1 张卡')
     await expect(page.getByTestId('db-selbar')).toHaveCount(0)
     expect(inkFile()).toBe(colored)
 

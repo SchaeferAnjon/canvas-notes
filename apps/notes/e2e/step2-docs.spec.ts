@@ -27,7 +27,7 @@ test('新建笔记：点加号、在第一行写标题、回车接着打字，�
     // 新建的笔记进收件箱（CN-11）：在左栏收件箱那一枝里（这一格同时在中间开收件箱的首页）
     await leftView(page, '收件箱')
     await expect(page.locator('.nav .si', { hasText: '冰岛自驾' })).toBeVisible()
-    await expect(bar(page).getByTestId('git-changed')).toContainText('1处没提交')
+    await expect(bar(page).getByTestId('git-changed')).toContainText('未提交 · 1')
 
     // 回到那篇，再双击标签改一次名
     await page.locator('.tab', { hasText: '冰岛自驾' }).locator('.tl').click()
@@ -132,22 +132,22 @@ test('Git 底栏：看改了哪些文件、提交、本周加一、历史里看�
   const run = await launch({ '甲.md': '甲\n' })
   const { page, vault } = run
   try {
-    await expect(bar(page).getByTestId('week-commits')).toHaveText('本周1次提交')
-    await expect(bar(page).getByTestId('git-changed')).toHaveText('都提交了')
+    await expect(bar(page).getByTestId('week-commits')).toHaveText('本周 1 次提交')
+    await expect(bar(page).getByTestId('git-changed')).toHaveText('已全部提交')
     await openNote(page, '甲')
     await page.keyboard.press('Meta+End')
     await page.keyboard.type('加一行')
     await waitSaved(page)
-    await expect(bar(page).getByTestId('git-changed')).toHaveText('1处没提交')
+    await expect(bar(page).getByTestId('git-changed')).toHaveText('未提交 · 1')
     await bar(page).getByTestId('git-changed').click()
-    await expect(page.getByRole('dialog', { name: '没提交的改动' })).toContainText('甲.md')
+    await expect(page.getByRole('dialog', { name: '未提交的改动' })).toContainText('甲.md')
     await page.keyboard.press('Escape')
     await tabOn(page).click()
 
     await gitAct(page, '提交')
-    await expect(toast(page)).toContainText('提交好了：更新 1 个文件：甲')
-    await expect(bar(page).getByTestId('git-changed')).toHaveText('都提交了')
-    await expect(bar(page).getByTestId('week-commits')).toHaveText('本周2次提交')
+    await expect(toast(page)).toContainText('已提交：更新 1 个文件：甲')
+    await expect(bar(page).getByTestId('git-changed')).toHaveText('已全部提交')
+    await expect(bar(page).getByTestId('week-commits')).toHaveText('本周 2 次提交')
     expect(gitStatus(vault)).toBe('')
     expect(execFileSync('git', ['-C', vault, 'log', '-1', '--format=%s'], { encoding: 'utf8' }).trim()).toBe('更新 1 个文件：甲')
 
@@ -162,7 +162,7 @@ test('Git 底栏：看改了哪些文件、提交、本周加一、历史里看�
     // 右栏开着时中间栏还在，宽度够写字
     const box = await page.locator('.center').boundingBox()
     expect(box!.width).toBeGreaterThan(600)
-    await hist.getByRole('button', { name: '关上历史' }).click()
+    await hist.getByRole('button', { name: '关闭历史' }).click()
     await expect(hist).toHaveCount(0)
   } finally {
     await run.close()
@@ -175,7 +175,7 @@ test('同步：没有远程时说清楚；有远程时拉下另一台电脑的�
   const { page, vault } = run
   try {
     await gitAct(page, '同步')
-    await expect(toast(page)).toContainText('还没有远程仓库')
+    await expect(toast(page)).toContainText('此库没有远程仓库')
 
     // 建一个远程，另一台电脑（other）克隆后改了第二段推上去
     const bare = join(vault, '..', 'remote.git')
@@ -194,8 +194,8 @@ test('同步：没有远程时说清楚；有远程时拉下另一台电脑的�
     await page.keyboard.type('本机正在写')
     await waitSaved(page)
     await gitAct(page, '同步')
-    await expect(toast(page)).toContainText('拉下1次提交')
-    await expect(toast(page)).toContainText('推上去了')
+    await expect(toast(page)).toContainText('拉取 1 个提交')
+    await expect(toast(page)).toContainText('已推送')
     await expect.poll(() => editorText(page)).toContain('第二段，另一台电脑写的。')
     expect(await editorText(page)).toContain('第一段。本机正在写')
     expect(readFileSync(join(vault, '旅行.md'), 'utf8')).toBe('# 旅行\n\n第一段。本机正在写\n\n第二段，另一台电脑写的。\n')

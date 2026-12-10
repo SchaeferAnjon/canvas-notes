@@ -15,7 +15,7 @@ import { BOARD, INK_PATH } from './decor-samples'
 
 const undo = (page: import('@playwright/test').Page) => page.keyboard.press('Meta+z')
 
-test('卡片样式按卡：样式 ▾ 换五种、换颜色，每下只改那一行注释，⌘Z 撤回到原样；选两张一起换', async () => {
+test('卡片样式按卡：样式 ▾ 换五种、换颜色，每下只改那一行注释，⌘Z 撤销到原样；选两张一起换', async () => {
   test.setTimeout(240_000)
   const { run, page, board } = await openDecorBoard()
   const f = files(run)
@@ -24,7 +24,7 @@ test('卡片样式按卡：样式 ▾ 换五种、换颜色，每下只改那一
     await card.click({ position: { x: 30, y: 12 } })
     const bar = page.getByTestId('decor-cardbar')
     await expect(bar).toBeVisible()
-    await expect(bar.locator('.cnt')).toHaveText('已选1张')
+    await expect(bar.locator('.cnt')).toHaveText('已选 1 张')
     // ---- 换成彩头：md 只多了这张卡前面一行注释 ----
     await bar.getByRole('button', { name: '样式' }).click()
     const pop = page.getByTestId('decor-style-pop')
@@ -39,7 +39,7 @@ test('卡片样式按卡：样式 ▾ 换五种、换颜色，每下只改那一
     await expect(card).toHaveAttribute('data-cs', 'header')
     expect(f.ink()).toBe('')
     // ---- 换颜色（第 3 色）：同一行多了 color=2 ----
-    await pop.getByRole('radio', { name: '第3色' }).click()
+    await pop.getByRole('radio', { name: '第 3 色' }).click()
     await expect.poll(f.md).toContain('<!-- card id=k2 style=header color=2 -->')
     d = diff(BOARD, f.md())
     expect(d.added).toEqual(['<!-- card id=k2 style=header color=2 -->'])
@@ -61,7 +61,7 @@ test('卡片样式按卡：样式 ▾ 换五种、换颜色，每下只改那一
     // ---- 换回纸面、颜色点回去（跟主题）：注释里只剩编号 ----
     await pop.getByRole('radio', { name: '纸面' }).click()
     await expect.poll(f.md).toContain('<!-- card id=k2 color=2 -->')
-    await pop.getByRole('radio', { name: '第3色' }).click()
+    await pop.getByRole('radio', { name: '第 3 色' }).click()
     await expect.poll(f.md).toContain('<!-- card id=k2 -->')
     await expect(card).not.toHaveAttribute('data-cs', /.*/)
     // ---- ⌘Z 一步步撤回：最后回到一个字节不差的原样 ----
@@ -91,7 +91,7 @@ test('卡片样式按卡：样式 ▾ 换五种、换颜色，每下只改那一
   }
 })
 
-test('卡片样式按列：列头右键「样式…」，记在列名下面一行，全去掉整行删，⌘Z 撤回', async () => {
+test('卡片样式按列：列头右键「样式…」，记在列名下面一行，全去掉整行删，⌘Z 撤销', async () => {
   test.setTimeout(180_000)
   const { run, page, board } = await openDecorBoard()
   const f = files(run)
@@ -110,11 +110,11 @@ test('卡片样式按列：列头右键「样式…」，记在列名下面一�
     await expect(col).toHaveAttribute('data-cs', 'header')
     const band = await col.locator('h3').evaluate((el) => getComputedStyle(el).boxShadow)
     expect(band).toContain('inset')
-    await pop.getByRole('radio', { name: '第2色' }).click()
+    await pop.getByRole('radio', { name: '第 2 色' }).click()
     await expect.poll(f.md).toContain('<!-- column style=header color=1 -->')
     // 换回纸面、颜色点回去：那一行整个删掉，回到原样
     await pop.getByRole('radio', { name: '纸面' }).click()
-    await pop.getByRole('radio', { name: '第2色' }).click()
+    await pop.getByRole('radio', { name: '第 2 色' }).click()
     await expect.poll(f.md).toBe(BOARD)
     await expect(col).not.toHaveAttribute('data-cs', /.*/)
     // ⌘Z：回到「彩头 · 第 2 色」，再一下「彩头」

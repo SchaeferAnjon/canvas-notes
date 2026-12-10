@@ -52,7 +52,7 @@ async function shot(run: Running, name: string, mouse = true) {
 const bar = (page: Page) => page.getByRole('navigation', { name: '左栏' })
 const cell = (page: Page, name: string) => bar(page).getByRole('button', { name, exact: true })
 
-test('导入后左栏：放到左边、拖到图标栏、换顺序、换图标、拿下来、设置开关、关掉以后', async () => {
+test('导入后左栏：添加到图标栏、拖到图标栏、换顺序、换图标、拿下来、设置开关、关掉以后', async () => {
   test.setTimeout(120_000)
   mkdirSync(DIR!, { recursive: true })
   const run = await launch(FILES, {}, look)
@@ -76,7 +76,7 @@ test('导入后左栏：放到左边、拖到图标栏、换顺序、换图标�
 
     // 右键「读书笔记」放到左边（原型同一步）
     await item('读书笔记').click({ button: 'right' })
-    await pickMenu(run, '放到左边')
+    await pickMenu(run, '添加到图标栏')
     await expect(cell(page, '读书笔记')).toHaveCount(1)
     await shot(run, '1-pinned')
 
@@ -85,7 +85,7 @@ test('导入后左栏：放到左边、拖到图标栏、换顺序、换图标�
     const r = (await item('工作').boundingBox())!
     const d = (await cell(page, '读书笔记').boundingBox())!
     await hold({ x: r.x + 40, y: r.y + r.height / 2 }, { x: d.x + d.width / 2, y: d.y + d.height + 4 })
-    await expect(page.getByTestId('bar-drop-say')).toHaveText('松手：放到左边')
+    await expect(page.getByTestId('bar-drop-say')).toHaveCount(0)
     await shot(run, '2-drag', false)
     await page.mouse.up()
     await expect(cell(page, '工作')).toHaveCount(1)
@@ -101,17 +101,17 @@ test('导入后左栏：放到左边、拖到图标栏、换顺序、换图标�
 
     // 右键那一格「换图标和颜色…」：弹层
     await cell(page, '读书笔记').click({ button: 'right' })
-    await pickMenu(run, '换图标和颜色…')
+    await pickMenu(run, '更改图标和颜色…')
     await expect(page.getByRole('dialog', { name: '换图标和颜色' })).toBeVisible()
     await shot(run, '5-look', false)
     await page.keyboard.press('Escape')
 
     // 从左边拿下：底部一句带撤回
     await cell(page, '工作').click({ button: 'right' })
-    await pickMenu(run, '从左边拿下')
-    await expect(page.getByTestId('toast')).toContainText('从左边拿下了')
+    await pickMenu(run, '从图标栏移除')
+    await expect(page.getByTestId('toast')).toContainText('从图标栏移除了')
     await shot(run, '6-takeoff')
-    await page.getByTestId('toast').getByRole('button', { name: '撤回' }).click()
+    await page.getByTestId('toast').getByRole('button', { name: '撤销' }).click()
 
     // 设置 › 文件和附件：左栏一组
     await page.keyboard.press('Meta+,')
@@ -119,7 +119,7 @@ test('导入后左栏：放到左边、拖到图标栏、换顺序、换图标�
     await set.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '文件和附件', exact: true }).click()
     await expect(set.locator('[data-row="leftPresets"]')).toBeVisible()
     await shot(run, '7-settings')
-    await set.getByRole('switch', { name: '用预设的分类' }).click()
+    await set.getByRole('switch', { name: '使用预设分类' }).click()
     await shot(run, '8-settings-off')
     await page.keyboard.press('Escape')
 

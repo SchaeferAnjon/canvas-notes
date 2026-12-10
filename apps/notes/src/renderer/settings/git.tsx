@@ -18,7 +18,7 @@ import { Group, Lnk, Row, Sel, useSaid } from './ui'
 /** 下次同步的时间：只写钟点（15:50） */
 export const hhmm = (ms: number) => new Date(ms).toTimeString().slice(0, 5)
 
-const commitLabel = (m: number) => (m === 0 ? tNow('关') : m < 60 ? tNow('每{n}分钟', { n: m }) : tNow('每小时'))
+const commitLabel = (m: number) => (m === 0 ? tNow('关') : m < 60 ? tNow('每 {n} 分钟', { n: m }) : tNow('每小时'))
 
 export function GitPage(props: SettingsProps) {
   const t = useT()
@@ -55,10 +55,10 @@ export function GitPage(props: SettingsProps) {
         <Row id="hideInternal">
           <Toggle
             on={hide}
-            label={t('历史里藏起软件自己的设置文件')}
+            label={t('在历史中隐藏应用设置文件')}
             onChange={(v) => {
               setHideInternal(v)
-              said.saved(v ? t('历史里不列左栏、首页、置顶这些设置的改动；历史头上「⋯」是同一个开关') : t('历史里也列出软件自己的设置文件'), () => setHideInternal(!v))
+              said.saved(v ? t('历史里不列左栏、首页、置顶这些设置的改动；历史头上「⋯」是同一个开关') : t('历史里也列出应用自己的设置文件'), () => setHideInternal(!v))
             }}
           />
         </Row>
@@ -79,34 +79,34 @@ export function GitPage(props: SettingsProps) {
             options={AUTO_SYNC_CHOICES.map((m) => [m, autoSyncLabel(m)] as const)}
             onChange={(v) =>
               // 不翻：「每」换「每隔」只改中文的说法，英文里没有「每」
-              setSync('autoMinutes', v, v === 0 ? t('只在你点「同步」时联网') : t('{every}同步一次 · 底栏「同步」旁会写下次的时间', { every: autoSyncLabel(v).replace('每', '每隔') }))
+              setSync('autoMinutes', v, v === 0 ? t('仅在点击「同步」时联网') : t('{every}同步一次 · 底栏「同步」旁会写下次的时间', { every: autoSyncLabel(v).replace('每', '每隔') }))
             }
           />
         </Row>
         <Row id="pullOpen">
-          <Toggle on={sync.pullOnOpen} label={t('打开库时先拉一次')} onChange={(v) => setSync('pullOnOpen', v, v ? t('下次打开这个库时先拉一次') : t('打开库时不再先拉'))} />
+          <Toggle on={sync.pullOnOpen} label={t('打开库时拉取')} onChange={(v) => setSync('pullOnOpen', v, v ? t('下次打开这个库时先拉一次') : t('打开库时不再先拉'))} />
         </Row>
         <Row id="pushQuit">
-          <Toggle on={sync.pushOnQuit} label={t('退出前推一次')} onChange={(v) => setSync('pushOnQuit', v, v ? t('退出前推一次，没网时照常退出') : t('退出时不再推'))} />
+          <Toggle on={sync.pushOnQuit} label={t('退出前推送')} onChange={(v) => setSync('pushOnQuit', v, v ? t('退出前推送，没网时照常退出') : t('退出时不再推'))} />
         </Row>
         <Row id="conflict" info />
       </Group>
-      <Group title={t('不进Git的')}>
+      <Group title={t('Git 忽略')}>
         <IgnoreRow />
       </Group>
       <Group title={t('备份')}>
         <BackupRow {...props} />
       </Group>
-      <p className="sa-note">{t('同步 = 先提交，再拉，再推。没设远程时，Git历史只在这台Mac上。')}</p>
+      <p className="sa-note">{t('同步 = 提交、拉取、推送。未设置远程时，Git 历史仅保存在本机。')}</p>
     </>
   )
 }
 
 /** 自动同步那一行的说明：多久一次，下次几点，还没填远程地址时说一声（几种情况各一句，不拼） */
 function syncLine(t: (k: string, p?: Record<string, string>) => string, every: string, next: string | null, noRemote: boolean): string {
-  if (next && noRemote) return t('同步 = 先提交，再拉，再推；{every}一次，下次 {time}（还没填远程地址，填好才同步）', { every, time: next })
+  if (next && noRemote) return t('同步 = 提交、拉取、推送；{every}一次，下次 {time}（未填写远程地址，填写后才同步）', { every, time: next })
   if (next) return t('同步 = 先提交，再拉，再推；{every}一次，下次 {time}', { every, time: next })
-  if (noRemote) return t('同步 = 先提交，再拉，再推；{every}一次（还没填远程地址，填好才同步）', { every })
+  if (noRemote) return t('同步 = 提交、拉取、推送；{every}一次（未填写远程地址，填写后才同步）', { every })
   return t('同步 = 先提交，再拉，再推；{every}一次', { every })
 }
 
@@ -128,13 +128,13 @@ function IdentityRow() {
       setId(await window.cn.setGitIdentity(draft.name, draft.email))
       setDraft(null)
       setBad('')
-      said.say(t('提交署名改好了，以后的提交用它'))
+      said.say(t('已更新提交署名，用于之后的提交'))
     } catch (err) {
       setBad(errText(err))
     }
   }
   const cancel = () => (setDraft(null), setBad(''))
-  const where = id === undefined ? '' : id?.local ? t('写在这个库里，只用在这个库') : id ? t('用的是这台Mac上Git的全局设置；改了只改这个库') : t('填上后写在这个库里，只用在这个库')
+  const where = id === undefined ? '' : id?.local ? t('仅用于此库') : id ? t('使用本机 Git 的全局设置；修改仅作用于此库') : t('填上后仅用于此库')
   if (draft)
     return (
       <Row id="gitId" full desc={where} more={bad ? <div className="sa-kwarn" role="alert">{bad}</div> : undefined}>
@@ -179,7 +179,7 @@ function IdentityRow() {
           ) : (
             <>
               <i className="dot warn" />
-              {t('还没有，提交会失败 · {where}', { where })}
+              {t('未设置，提交将失败 · {where}', { where })}
             </>
           )}
         </span>
@@ -202,10 +202,12 @@ function RemoteRow(props: SettingsProps & { onSynced(): void }) {
   const [syncing, setSyncing] = useState(false)
   const [lastSync, setLastSync] = useState<number | null>(null)
   const [syncError, setSyncError] = useState<{ at: number; text: string } | null>(null)
+  const [nextSync, setNextSync] = useState<number | null>(null)
   const readState = () =>
     window.cn.gitState().then((g) => {
       setLastSync(g.lastSync)
       setSyncError(g.syncError)
+      setNextSync(g.nextSync)
     })
   useEffect(() => {
     void window.cn.gitRemote().then((r) => {
@@ -215,12 +217,14 @@ function RemoteRow(props: SettingsProps & { onSynced(): void }) {
     })
     void readState()
   }, [])
+  // 自动同步做完、失败（设置开着时）：这一行跟着换
+  useEffect(() => window.cn.onSyncState(() => void readState()), [])
   const dirty = !!remote.trim() && remote.trim() !== saved
   async function save() {
     try {
       const r = await window.cn.setGitRemote(remote)
       setSaved(r?.url ?? null)
-      said.say(t('远程地址存好了'))
+      said.say(t('已保存远程地址'))
       props.onGitChanged()
     } catch (err) {
       said.say(errText(err))
@@ -234,7 +238,7 @@ function RemoteRow(props: SettingsProps & { onSynced(): void }) {
       const { remote: url, dirty: unsaved } = latest.current
       if (!unsaved) return
       void window.cn.setGitRemote(url).then(
-        () => (props.onNotice(tNow('远程地址存好了')), props.onGitChanged()),
+        () => (props.onNotice(tNow('已保存远程地址')), props.onGitChanged()),
         (err: unknown) => props.onNotice(errText(err)),
       )
     },
@@ -244,20 +248,22 @@ function RemoteRow(props: SettingsProps & { onSynced(): void }) {
   const state = dirty ? (
     <>
       <i className="dot warn" />
-      {t('地址还没保存：按')} <kbd>↵</kbd> {t('或点「保存」 · 离开这一页时也会自动存')}
+      {t('地址未保存：按')} <kbd>↵</kbd> {t('或点「保存」 · 离开此页时自动保存')}
     </>
   ) : saved && syncError ? (
     <>
       <i className="dot warn" />
-      {t('上次同步没成功（{when}）：{text}', { when: when(syncError.at, { time: true }), text: syncError.text })}
+      {/* 推送、拉取卡住的原因自己就以「推送失败：」开头，不再套一层「上次同步失败」 */}
+      {/^(推送|拉取)失败/.test(syncError.text) ? `${syncError.text} · ${when(syncError.at, { time: true })}` : t('上次同步失败（{when}）：{text}', { when: when(syncError.at, { time: true }), text: syncError.text })}
+      {nextSync ? ` · ${t('下次 {time}', { time: hhmm(nextSync) })}` : ''}
     </>
   ) : saved ? (
     <>
       <i className="dot ok" />
-      {t('地址存好了')} · {lastSync ? t('上次同步{when}', { when: when(lastSync, { time: true }) }) : t('还没同步过：点「现在同步」推上去')}
+      {t('已保存地址')} · {lastSync ? t('上次同步{when}', { when: when(lastSync, { time: true }) }) : t('尚未同步：点击「立即同步」推送')}
     </>
   ) : (
-    t('还没有远程仓库：先填地址，再同步')
+    t('未设置远程仓库')
   )
   return (
     <Row id="remote" full desc={<span data-testid="git-remote-state">{state}</span>}>
@@ -268,7 +274,7 @@ function RemoteRow(props: SettingsProps & { onSynced(): void }) {
           if (dirty) void save()
         }}
       >
-        <input className="sa-fld mono" aria-label={t('远程地址')} placeholder={t('比如git@github.com:你/笔记.git')} value={remote} onChange={(e) => ((typed.current = true), setRemote(e.target.value))} />
+        <input className="sa-fld mono" aria-label={t('远程地址')} placeholder={t('例如 git@github.com:user/notes.git')} value={remote} onChange={(e) => ((typed.current = true), setRemote(e.target.value))} />
         {saved && !dirty ? (
           <button
             type="button"
@@ -286,7 +292,7 @@ function RemoteRow(props: SettingsProps & { onSynced(): void }) {
             }}
           >
             <Codicon name="sync" size={14} className={syncing ? 'spin' : undefined} />
-            {syncing ? t('正在同步') : t('现在同步')}
+            {syncing ? t('正在同步') : t('立即同步')}
           </button>
         ) : (
           <button type="submit" className="sa-btn primary" disabled={!dirty}>
@@ -315,13 +321,13 @@ function IgnoreRow() {
     text === null
       ? t('正在读…')
       : rules.length > 3
-        ? t('{rules} 等{n}条 · 写在库里的 .gitignore；已经进了Git的照旧', { rules: shown, n: rules.length })
+        ? t('{rules} 等 {n} 条 · 写入库中的 .gitignore；已纳入 Git 的文件不受影响', { rules: shown, n: rules.length })
         : rules.length
-          ? t('{rules} · 写在库里的 .gitignore；已经进了Git的照旧', { rules: shown })
-          : t('还没有：库里的文件都进Git；写在库里的 .gitignore')
+          ? t('{rules} · 写入库中的 .gitignore；已纳入 Git 的文件不受影响', { rules: shown })
+          : t('未设置：库中文件全部纳入 Git；写入库中的 .gitignore')
   if (draft !== null)
     return (
-      <Row id="ignore" full desc={t('一行一条，比如 *.mp4、大文件夹/；已经进了Git的照旧留着')}>
+      <Row id="ignore" full desc={t('每行一条，例如 *.mp4、大文件夹/；已纳入 Git 的文件保留不变')}>
         <form
           className="sa-inline"
           onSubmit={(e) => {
@@ -330,13 +336,13 @@ function IgnoreRow() {
               () => {
                 setText(draft)
                 setDraft(null)
-                said.say(t('已存 · 不进Git的文件：.gitignore 改好了，提交了一次'))
+                said.say(t('已保存 · 忽略的文件：已更新 .gitignore 并提交'))
               },
               (err: unknown) => said.say(errText(err)),
             )
           }}
         >
-          <textarea className="sa-fld mono" aria-label={t('不进Git的文件')} value={draft} onChange={(e) => setDraft(e.target.value)} autoFocus />
+          <textarea className="sa-fld mono" aria-label={t('忽略的文件')} value={draft} onChange={(e) => setDraft(e.target.value)} autoFocus />
           <button type="submit" className="sa-btn">
             {t('保存')}
           </button>
@@ -372,7 +378,7 @@ function BackupRow(props: SettingsProps) {
     }
   }
   const value = s.backup
-  const label = (v: SyncPrefs['backup']) => (v === 'off' ? t('不备份') : v === 'icloud' ? t('iCloud云盘') : s.backupDir ? t('{name}（选的文件夹）', { name: s.backupDir.split('/').pop() }) : t('选文件夹…'))
+  const label = (v: SyncPrefs['backup']) => (v === 'off' ? t('不备份') : v === 'icloud' ? t('iCloud 云盘') : s.backupDir ? t('{name}（选的文件夹）', { name: s.backupDir.split('/').pop() }) : t('选文件夹…'))
   // 「现在备一份」放在说明后面（不放在下拉旁边，右边那一列只有下拉）
   const desc =
     value === 'off' ? undefined : (
@@ -387,19 +393,19 @@ function BackupRow(props: SettingsProps) {
         ) : st?.at ? (
           t('上次备份 · {when} · {file}', { when: when(st.at, { time: true }), file: st.file?.replace(/^\/Users\/[^/]+/, '~') ?? '' })
         ) : (
-          t('还没备过')
+          t('尚未备份')
         )}
-        {!busy && <Lnk onClick={() => void now()}>{t('现在备一份')}</Lnk>}
+        {!busy && <Lnk onClick={() => void now()}>{t('立即备份')}</Lnk>}
       </span>
     )
   return (
     <Row id="backup" desc={desc}>
       <Sel
-        label={t('每天备份一份到')}
+        label={t('每日备份到')}
         value={value === 'folder' ? 'folder' : value}
         options={[
           ['off', t('不备份')],
-          ['icloud', t('iCloud云盘')],
+          ['icloud', t('iCloud 云盘')],
           ['folder', label('folder')],
         ]}
         onChange={async (v) => {
@@ -411,7 +417,7 @@ function BackupRow(props: SettingsProps) {
             await props.onChange({ sync: { backup: 'folder', backupDir: dir } })
           } else await props.onChange({ sync: { backup: v } })
           if (v !== 'off') void now()
-          said.saved(v === 'off' ? t('不再另存备份') : t('每天备份一份到「{place}」；现在先备一份', { place: v === 'folder' ? t('选的文件夹') : t('iCloud云盘') }), () => void props.onChange({ sync: old }))
+          said.saved(v === 'off' ? t('不再另存备份') : t('每日备份到「{place}」；现在先备一份', { place: v === 'folder' ? t('选的文件夹') : t('iCloud 云盘') }), () => void props.onChange({ sync: old }))
         }}
       />
     </Row>

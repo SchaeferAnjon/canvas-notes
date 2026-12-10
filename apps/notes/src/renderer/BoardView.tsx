@@ -672,7 +672,7 @@ export function BoardView(props: BoardViewProps) {
     const now = latest.current
     commit({ ...now, blocks: now.blocks.map((b) => (attr(b, 'id') === id ? withContent(b, `[[${titleOf(path)}]]`) : b)) })
     app().refresh()
-    props.onNotice(t('转成了文档「{name}」，卡片指向它', { name: titleOf(path) }))
+    props.onNotice(t('已转为文档「{name}」，卡片指向该文档', { name: titleOf(path) }))
   }
 
   function cardMenu(id: string): MenuEntry[] {
@@ -686,7 +686,7 @@ export function BoardView(props: BoardViewProps) {
       target
         ? { label: t('打开'), run: () => props.onOpen(target) }
         : !videoUrlOfCard(body) && { label: t('编辑'), run: () => ((editRow.current = null), setEditing(id)) },
-      { label: t('复制一份'), run: () => {
+      { label: t('复制'), run: () => {
           const r = duplicateCard(doc, id)
           commit(r.doc)
           setFlash(r.id)
@@ -708,7 +708,7 @@ export function BoardView(props: BoardViewProps) {
       { label: t('顶对齐'), run: () => commit(align(doc, ids, 'top')) },
       { label: t('排整齐'), run: () => commit(tidyGrid(doc, ids, rects)) },
       '-',
-      { label: t('放进新列'), run: () => commit(intoNewColumn(doc, ids, rects)) },
+      { label: t('添加到新列'), run: () => commit(intoNewColumn(doc, ids, rects)) },
       '-',
       { label: t('删除 {n} 张', { n: ids.size }), accel: accelFor('delete'), run: () => (removeBlocks(ids), setSelected(new Set())) },
     ]
@@ -770,7 +770,7 @@ export function BoardView(props: BoardViewProps) {
       const id = colEl.dataset.id
       setSelected(new Set([id]))
       items = [
-        { label: tNow('改名'), run: () => setRenameCol((r) => ({ id, seq: (r?.seq ?? 0) + 1 })) },
+        { label: tNow('重命名'), run: () => setRenameCol((r) => ({ id, seq: (r?.seq ?? 0) + 1 })) },
         '-',
         { label: tNow('删除列（卡片留下）'), run: () => (removeBlocks(new Set([id])), setSelected(new Set())) },
       ]
@@ -924,7 +924,7 @@ export function BoardView(props: BoardViewProps) {
             }}
           />
         )}
-        {attr(b, 'ai') && editing !== id && <div className="aifoot">{t('AI总结的 · {engine}', { engine: attr(b, 'ai') })}</div>}
+        {attr(b, 'ai') && editing !== id && <div className="aifoot">{t('AI 总结的 · {engine}', { engine: attr(b, 'ai') })}</div>}
         {!props.readOnly && editing !== id && (
           <span
             className="handle"
@@ -1088,7 +1088,7 @@ export function BoardView(props: BoardViewProps) {
                     })
                   }
                 >
-                  {open ? t('收起，只摆最近3个') : t('还有{n}个，按时间排', { n: members.length - 3 })}
+                  {open ? t('收起，只摆最近 3 个') : t('还有 {n} 个，按时间排', { n: members.length - 3 })}
                 </button>
               )}
               {members.length === 0 && <div className="col-empty">{t('把卡片拖进来')}</div>}
@@ -1120,7 +1120,7 @@ export function BoardView(props: BoardViewProps) {
           {PAL.map((it) => (
             <button
               key={it.kind}
-              data-tip={t('{name}：点一下，或按住拖到白板上', { name: t(it.title, { ctx: '工具板提示' }) })}
+              data-tip={t('{name}：点击，或按住拖到白板上', { name: t(it.title, { ctx: '工具板提示' }) })}
               data-side="right"
               onPointerDown={(e) => startPal(e, it.kind)}
               onClick={() => {
@@ -1134,7 +1134,7 @@ export function BoardView(props: BoardViewProps) {
           ))}
           <hr />
           <button
-            data-tip={t('拍一张导图：点一下，或按住拖到白板上（做好后是这块白板的子白板）')}
+            data-tip={t('新建导图：点击，或按住拖到白板上（创建后为此白板的子白板）')}
             data-key={keyFor('capture') ?? undefined}
             data-side="right"
             onPointerDown={(e) => startPal(e, 'board', true)}
@@ -1217,7 +1217,7 @@ function PalGhost(props: { kind: PalKind; client: Pt; over: boolean; scale: numb
       <div className={cls + ' bcol'} style={style} data-testid="pal-ghost" data-kind={kind}>
         <h3>
           {t('新的列')}
-          <span className="meta num">{t('{n}张卡片', { n: 0 })}</span>
+          <span className="meta num">{t('{n} 张卡片', { n: 0 })}</span>
         </h3>
         <div className="col-empty">{t('把卡片拖进来')}</div>
       </div>
@@ -1235,7 +1235,7 @@ function PalGhost(props: { kind: PalKind; client: Pt; over: boolean; scale: numb
           <span className="sq" />
           <span>
             <b>{t('子白板')}</b>
-            <span className="meta num">{t('{n}张卡片', { n: 0 })}</span>
+            <span className="meta num">{t('{n} 张卡片', { n: 0 })}</span>
           </span>
         </div>
       )}
@@ -1279,7 +1279,7 @@ function ColumnTitle(props: { title: string; count: number; sub?: string; /** �
       {props.title}
       {props.sub && <span className="col-sub">{props.sub}</span>}
       {/* 数和单位写成一个文本节点（DESIGN.md 字体那条，统一写法） */}
-      <span className="meta num">{props.moments ? t('{n}个', { ctx: '视频时刻', n: props.count }) : t('{n}张卡片', { n: props.count })}</span>
+      <span className="meta num">{props.moments ? t('{n} 个', { ctx: '视频时刻', n: props.count }) : t('{n} 张卡片', { n: props.count })}</span>
     </h3>
   )
 }
@@ -1365,7 +1365,7 @@ function TodoEditor(props: { initial: string; focusLine: number | null; onDraft:
       />
       {rows.map((r, i) => (
         <div key={r.key} className={'td' + (r.done ? ' done' : '')}>
-          <input type="checkbox" aria-label={t('做完了')} checked={r.done} onChange={() => update(i, { done: !r.done })} />
+          <input type="checkbox" aria-label={t('已完成')} checked={r.done} onChange={() => update(i, { done: !r.done })} />
           <input
             type="text"
             aria-label={t('待办事项')}
@@ -1388,7 +1388,7 @@ function TodoEditor(props: { initial: string; focusLine: number | null; onDraft:
           />
         </div>
       ))}
-      <div className="todo-hint">{t('回车加一条 · 空着按退格删掉 · {key} 或点别处存', { key: String(keyFor('submit')) })}</div>
+      <div className="todo-hint">{t('回车添加一条 · 空行按退格删除 · {key} 或点击别处保存', { key: String(keyFor('submit')) })}</div>
     </div>
   )
 }

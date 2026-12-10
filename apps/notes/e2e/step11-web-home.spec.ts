@@ -138,7 +138,7 @@ function otherMac(container: string) {
 /** 快捷书签那一排的名字（分组是它的名字） */
 const quickTitles = (page: Page) => guest<string[]>(page, `[...document.querySelectorAll('#bkQuick .bk-tile .bk-t-title')].map((e) => e.textContent)`)
 
-test('新网页标签就是 BookmarkKeeper 的新标签页：别的 Mac 的快捷书签合并读进来；搜的是快捷书签；打开的标签里加快捷书签写进我们自己的 JSON；点快捷书签在当前标签打开；稍后再看进它的列表', async () => {
+test('新网页标签页就是 BookmarkKeeper 的新标签页：别的 Mac 的快捷书签合并读进来；搜的是快捷书签；打开的标签页里加快捷书签写进我们自己的 JSON；点快捷书签在当前标签打开；稍后再看进它的列表', async () => {
   const root = mkdtempSync(join(tmpdir(), 'cn-bk-'))
   const userData = join(root, 'user-data')
   const container = join(root, 'iCloud~io~github~schaeferanjon~BookmarkKeeper')
@@ -219,7 +219,7 @@ test('新网页标签就是 BookmarkKeeper 的新标签页：别的 Mac 的快�
     // 「⋯ › 稍后再看」：进 BookmarkKeeper 自己的「Saved for later」，新标签页里看得到
     await web(page).getByRole('button', { name: '更多', exact: true }).click()
     await web(page).getByRole('menu', { name: '更多' }).getByRole('menuitem', { name: '稍后再看' }).click()
-    await expect(page.getByText('存到稍后再看了')).toBeVisible()
+    await expect(page.getByText('已保存到稍后再看')).toBeVisible()
     await web(page).getByRole('button', { name: '新网页', exact: true }).click()
     await until(page, `document.querySelector('#deferredList')?.textContent.includes('黑沙滩')`)
 

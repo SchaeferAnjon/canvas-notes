@@ -64,7 +64,7 @@ export function useDreamPreview(
     }
   }
 
-  const n = (ids: string[]) => `${ids.length}处`
+  const n = (ids: string[]) => `${ids.length} 处`
   /** 这几条要挪、要改的文件：这几秒里是软件自己改的 */
   const own = (ids: string[]) => expectDreamChange((dream.report?.items ?? []).filter((i) => ids.includes(i.id)))
   const self = {
@@ -91,16 +91,16 @@ export function useDreamPreview(
       const stuck = takenSay(ids, r.report)
       if (!took.length) {
         setToast(null)
-        onNotice(stuck ?? '一处都没收下')
+        onNotice(stuck ?? '未收下任何一处')
         return
       }
-      setToast({ text: stuck ?? `收下了${n(took)}，已提交到${r.report.base}`, short: '已收下 ·', commit: r.commit, ...(r.commit ? { undo: { ids: took, taken: r.commit } } : {}) })
+      setToast({ text: stuck ?? `已收下 ${n(took)}，已提交到 ${r.report.base}`, short: '已收下 ·', commit: r.commit, ...(r.commit ? { undo: { ids: took, taken: r.commit } } : {}) })
     },
     async drop(ids: string[]) {
       const r = await run(() => window.cn.dreamDropMany(ids))
       if (!r) return
       dream.setReport(r)
-      setToast({ text: `丢掉了${n(ids)} · 收件箱保持原样`, undo: { ids } })
+      setToast({ text: `已丢掉 ${n(ids)} · 收件箱保持原样`, undo: { ids } })
     },
     async undo(u: { ids: string[]; taken?: string }) {
       own(u.ids)
@@ -117,15 +117,15 @@ export function useDreamPreview(
         setBusy(false)
       }
       dream.setReport(r.report)
-      setToast(u.taken ? { text: '已撤回 · 文件回到收件箱，原来的名字 · 新提交', commit: r.commit } : { text: '撤回了 · 又回到待看' })
+      setToast(u.taken ? { text: '已撤销 · 文件已移回收件箱，恢复原名 · 新提交', commit: r.commit } : { text: '已撤销 · 已恢复为待处理' })
     },
     /** 跟 AI 说哪里不对：label 是弹层标题里的「这 3 处」「「第3讲…」」 */
     ask(ids: string[], label: string) {
       const titles = (dream.report?.items ?? []).filter((i) => ids.includes(i.id)).map((i) => i.move?.to ?? '')
       const chips = [
         titles.some((t) => t.startsWith('生活/')) ? '速记放 写作 下面' : null,
-        titles.some((t) => titleOf(t).length > 10) ? '名字太长了' : null,
-        titles.some((t) => t.startsWith('课程/')) ? '课程里的别改名' : null,
+        titles.some((t) => titleOf(t).length > 10) ? '名称过长' : null,
+        titles.some((t) => t.startsWith('课程/')) ? '课程中的不要重命名' : null,
         '先留在收件箱',
       ].filter((c): c is string => !!c)
       setFeedback({ ids, label, chips })
@@ -138,7 +138,7 @@ export function useDreamPreview(
       try {
         const r = await window.cn.dreamRedo(ids, text)
         dream.setReport(r.report)
-        setToast({ text: r.changed ? `重做好了 · ${r.changed}处变了，标着「按你说的改了」，再看看` : 'AI看了一遍，没有要改的；换个说法再试试' })
+        setToast({ text: r.changed ? `已重做 · ${r.changed} 处有变化，标为「已按要求修改」` : 'AI 检查了一遍，没有要修改的；换个说法再试试' })
       } catch (e) {
         const msg = errText(e)
         if (!/停下了/.test(msg)) onNotice(msg)
@@ -176,10 +176,10 @@ export function PreviewOverlay(props: { pv: DreamPreview }) {
           {pv.redoing ? (
             <>
               <span>
-                AI按你说的重做中 ·「{pv.redoing.text}」
+                AI 正在按你的要求重做 ·「{pv.redoing.text}」
               </span>
               <button className="btn btn-ghost btn-xs" onClick={pv.stopRedo}>
-                停下<span className="kbd-in">esc</span>
+                停止<span className="kbd-in">esc</span>
               </button>
             </>
           ) : (
@@ -187,18 +187,18 @@ export function PreviewOverlay(props: { pv: DreamPreview }) {
               {/* 窗口窄时说明缩短、「跟 AI 说」只留图标，最要紧的那句不被省略号截掉 */}
               <span className="pv-long">正在预览梦游的整理 · {pv.line}</span>
               <span className="pv-short">
-                预览梦游 · <span className="num">{pv.moves.length}</span>处
+                预览梦游 · <span className="num">{pv.moves.length}</span> 处
               </span>
-              <button className="btn btn-ghost btn-xs pv-ask" disabled={!ids.length} onClick={() => pv.ask(ids, `这 ${ids.length} 处`)} aria-label="跟 AI 说哪里不对" data-tip="跟AI说哪里不对" data-side="above">
+              <button className="btn btn-ghost btn-xs pv-ask" disabled={!ids.length} onClick={() => pv.ask(ids, `这 ${ids.length} 处`)} aria-label="告诉 AI 哪里不对" data-tip="告诉 AI 哪里不对" data-side="above">
                 <AiIcon job="dream" size={14} />
-                <span className="pv-lb">跟AI说哪里不对</span>
+                <span className="pv-lb">告诉 AI 哪里不对</span>
               </button>
               {/* 顺序照设计稿（主界面 design/frame）：跟 AI 说哪里不对 ｜ 不要 ｜ 收下这 N 处 ｜ 退出预览 esc（task-eavzx：丢掉改叫不要） */}
               <button className="btn btn-xs" disabled={pv.busy || !ids.length} onClick={() => void pv.drop(ids)}>
-                不要
+                丢掉
               </button>
               <button className="btn btn-primary btn-xs" disabled={pv.busy || !ids.length} onClick={() => void pv.take(ids)}>
-                {pv.moves.length > 12 ? '收下全部' : `收下这${ids.length}处`}
+                {pv.moves.length > 12 ? '收下全部' : `收下这 ${ids.length} 处`}
               </button>
               <button className="btn btn-ghost btn-xs" onClick={() => pv.setOn(false)}>
                 退出预览<span className="kbd-in">esc</span>
@@ -224,10 +224,10 @@ export function PreviewOverlay(props: { pv: DreamPreview }) {
           {pv.toast.undo && (
             <button className="btn btn-ghost btn-xs" disabled={pv.busy} onClick={() => void pv.undo(pv.toast!.undo!).then(() => undefined)}>
               <Codicon name="discard" size={12} />
-              撤回
+              撤销
             </button>
           )}
-          <button className="iconbtn sm" aria-label="关掉提示" onClick={pv.closeToast}>
+          <button className="iconbtn sm" aria-label="关闭提示" onClick={pv.closeToast}>
             <Codicon name="close" size={12} />
           </button>
         </div>
@@ -249,7 +249,7 @@ function FeedbackPop(props: { pv: DreamPreview }) {
   useDismiss(true, [box], () => pv.closeFeedback())
   return (
     <div ref={box} className="pv-pop" role="dialog" aria-label={`跟 AI 说${f.label}哪里不对`}>
-      <h4>{`跟AI说${f.label}哪里不对`}</h4>
+      <h4>{`告诉 AI ${f.label}哪里不对`}</h4>
       <textarea
         ref={area}
         rows={3}
@@ -270,7 +270,7 @@ function FeedbackPop(props: { pv: DreamPreview }) {
           </button>
         ))}
       </div>
-      <p className="help">AI在同一个梦游分支上按你说的重做，做好了再给你预览；你没提到的不动。</p>
+      <p className="help">AI 在同一个梦游分支上按你的要求重做，完成后再给你预览；你未提到的不会更改。</p>
       <div className="act">
         <button className="btn btn-ghost btn-sm" onClick={pv.closeFeedback}>
           取消
@@ -290,19 +290,19 @@ export function GhostRows(props: { pv: DreamPreview }) {
   if (!ghosts.length) return null
   const SHOW = 5
   return (
-    <div className="s-group pv-ghosts" role="group" aria-label="收件箱 · 挪走的">
+    <div className="s-group pv-ghosts" role="group" aria-label="收件箱 · 已移走">
       <div className="sh">
         收件箱
-        <span className="sub">挪走的</span>
+        <span className="sub">已移走</span>
       </div>
       {ghosts.slice(0, SHOW).map((g) => (
-        <div key={g.id} className="si pv-ghost" title={`挪到 ${g.to}`}>
+        <div key={g.id} className="si pv-ghost" title={`移到 ${g.to}`}>
           <Codicon name="inbox" />
           <s className="truncate">{titleOf(g.from)}</s>
-          <span className="to truncate">{`挪到${g.to.split('/').slice(-2, -1)[0] ?? ''}`}</span>
+          <span className="to truncate">{`移到${g.to.split('/').slice(-2, -1)[0] ?? ''}`}</span>
         </div>
       ))}
-      {ghosts.length > SHOW && <p className="s-none">{`还有${ghosts.length - SHOW}条挪走的`}</p>}
+      {ghosts.length > SHOW && <p className="s-none">{`还有 ${ghosts.length - SHOW} 条已移走`}</p>}
     </div>
   )
 }
@@ -312,7 +312,7 @@ export function MovedMark(props: { m: Moved; pv: DreamPreview }) {
   const { m, pv } = props
   return (
     <span className="pv-mark">
-      <span className="tag-new" title={`原名 ${titleOf(m.from)}${m.redo ? ` · 按你说的改了` : ''}`}>
+      <span className="tag-new" title={`原名 ${titleOf(m.from)}${m.redo ? ' · 已按要求修改' : ''}`}>
         新
       </span>
       <span className="pv-hover" onClick={(e) => e.stopPropagation()}>

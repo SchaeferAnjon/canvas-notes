@@ -53,7 +53,7 @@ test('CN-70：视频播着点「记下这一刻」，焦点回到视频（按钮
     await openVideo(page)
     await seek(page, 4, true)
     await strip(page).getByRole('button', { name: '记下这一刻' }).click()
-    await expect(page.locator('.vtoast')).toContainText('记进了《看视频的笔记》')
+    await expect(page.locator('.vtoast')).toContainText('已记录到《看视频的笔记》')
     await expect.poll(moments).toBe(1)
     // 焦点在右栏的视频网页上，不在按钮上
     expect(await page.evaluate(() => document.activeElement?.tagName.toLowerCase())).toBe('webview')
@@ -90,7 +90,7 @@ test('CN-84：问答块上「接着问」：引文标「00:06 · 视频名」不
     const q = reading.getByTestId('reading-att')
     await expect(q.locator('.cs')).toHaveText('00:06 · Linear transformations and matrices')
     await expect(q).not.toContainText('第 0 页')
-    await expect(reading.getByTestId('reading-sees')).toContainText('网页 · Linear transformations and matrices')
+    await expect(reading.getByTestId('reading-sees')).toContainText('视频 · Linear transformations and matrices')
     await expect(reading.getByTestId('reading-sees')).not.toContainText('127.0.0.1')
     const box = reading.getByRole('textbox', { name: '问 AI' })
     await expect(box).toBeFocused()

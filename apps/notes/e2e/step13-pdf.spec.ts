@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { dirname, join } from 'node:path'
 import electronPath from 'electron'
-import { launch, openAi, rail, acts, tabOn, railItems, rmRoot } from './app'
+import { launch, openAi, rail, acts, tabOn, railItems, seenTips, rmRoot } from './app'
 import { LECTURE } from './fixtures/pdf'
 
 const PDF = '课程/线性代数/第3讲 线性映射.pdf'
@@ -55,14 +55,14 @@ test('PDF 框一块问：右栏 AI 带图回答，后台记笔记（我框的图
     await expect(rail(page).locator('.ai-fab')).toHaveClass(/\bon\b/)
     await expect(acts(page).getByTestId('pdf-pager')).toHaveText('1 / 5')
     // AI 先把整份读一遍
-    await expect(ai(page).getByTestId('reading-sees')).toContainText('读过全文5页')
+    await expect(ai(page).getByTestId('reading-sees')).toContainText('全文 · 5 页')
 
     // 在第 3 页上框一块：工具条出来，输入框里有截图，预填「给我讲解一下」并全选
     await drawBox(page, 3, [0.08, 0.25], [0.6, 0.42])
     await expect(pdfPane(page).getByTestId('pdf-box')).toBeVisible()
     await expect(pdfPane(page).getByRole('toolbar', { name: '框好的这块' })).toBeVisible()
     await expect(ai(page).getByTestId('reading-att').locator('img')).toBeVisible()
-    await expect(ai(page).getByTestId('reading-att')).toContainText('第3页')
+    await expect(ai(page).getByTestId('reading-att')).toContainText('第 3 页')
     const box = ai(page).getByRole('textbox', { name: '问 AI' })
     await expect(box).toHaveValue('给我讲解一下')
     await expect(box).toBeFocused()
@@ -76,7 +76,7 @@ test('PDF 框一块问：右栏 AI 带图回答，后台记笔记（我框的图
     await expect(um.locator('.um')).toHaveText('给我讲解一下')
     const msg = ai(page).getByTestId('reading-msg').last()
     await expect(msg.locator('.txt')).toContainText('这是讲解（第 3 页，图 1 张，读过全文，新会话）')
-    await expect(msg.locator('.read')).toHaveText('读了第3页 · Claude Code · Opus 5.5 · High')
+    await expect(msg.locator('.read')).toHaveText('读了第 3 页 · Claude Code · Opus 5.5 · High')
     // 不让人等：先「正在记进笔记…」，写好「已记进笔记 · 第 3 页」，竖条「笔记」上一个小点
     await expect(msg.getByTestId('ai-noted')).toHaveAttribute('data-state', 'done', { timeout: 15_000 })
     await expect(rail(page).getByTestId('notes-dot')).toBeVisible()
@@ -110,7 +110,7 @@ test('PDF 框一块问：右栏 AI 带图回答，后台记笔记（我框的图
     // AI 回答里的「第 2 页」：和别的引用一样点一下先出预览卡（task-3e53q 已定 1），⌘点 PDF 翻过去
     const p2 = ai(page).getByTestId('reading-msg').first().locator('a.pg', { hasText: '第 2 页' })
     await p2.click()
-    await expect(page.locator('.pk').last().locator('.pk-sub')).toContainText('第2页')
+    await expect(page.locator('.pk').last().locator('.pk-sub')).toContainText('第 2 页')
     await page.keyboard.press('Escape')
     await p2.click({ modifiers: ['Meta'] })
     await expect(acts(page).getByTestId('pdf-pager')).toHaveText('2 / 5')
@@ -122,13 +122,13 @@ test('PDF 框一块问：右栏 AI 带图回答，后台记笔记（我框的图
     await expect(rail(page).getByTestId('notes-dot')).toHaveCount(0)
     const sec = notes(page).getByTestId('note-round')
     // 新写法不再让快模型起标题、写小结：这一处的标题是第一问的原话（右栏笔记照文档看法改是施工线另一块）
-    await expect(sec.locator('.rh h3')).toHaveText('第3页 · 给我讲解一下')
+    await expect(sec.locator('.rh h3')).toHaveText('第 3 页 · 给我讲解一下')
     await expect(sec.locator('.qs')).toHaveText(['给我讲解一下', '还是不懂'])
     await expect(sec.locator('.am').first()).toContainText('这是讲解（第 3 页，图 1 张，读过全文，新会话）')
     await expect(sec.locator('.crop img')).toHaveCount(1)
 
     // 笔记 → PDF：点「第 3 页 ›」，翻到第 3 页，框过的那块闪一下
-    await sec.getByRole('button', { name: '第3页 ›' }).click()
+    await sec.getByRole('button', { name: '第 3 页 ›' }).click()
     await expect(pdfPane(page).getByTestId('pdf-flash')).toBeVisible()
     await expect(acts(page).getByTestId('pdf-pager')).toHaveText('3 / 5')
     await expect(pdfPane(page).getByTestId('pdf-flash')).toHaveCount(0, { timeout: 4000 })
@@ -146,7 +146,7 @@ test('PDF 框一块问：右栏 AI 带图回答，后台记笔记（我框的图
 
     // 标签上的 × 收起 AI：右栏没有别的了，整栏收起
     await page.getByTestId('dtab-ai').hover()
-    await page.getByTestId('dtab-ai').getByRole('button', { name: '收起AI' }).click()
+    await page.getByTestId('dtab-ai').getByRole('button', { name: '收起 AI' }).click()
     await expect(ai(page)).toHaveCount(0)
     await expect(page.locator('.win')).not.toHaveClass(/with-right/)
 
@@ -195,7 +195,7 @@ test('⌘↵ 问整页；选中一段字问；esc 取消框；重开软件回到
   try {
     await openPdf(page)
     await openAi(page)
-    await expect(ai(page).getByTestId('reading-sees')).toContainText('读过全文5页')
+    await expect(ai(page).getByTestId('reading-sees')).toContainText('全文 · 5 页')
     // 翻到第 4 页，⌘↵ 整页问
     await acts(page).getByTestId('pdf-pager').getByRole('button').click()
     await page.getByRole('textbox', { name: '跳到第几页' }).fill('4')
@@ -227,7 +227,7 @@ test('⌘↵ 问整页；选中一段字问；esc 取消框；重开软件回到
     await page.mouse.up()
     const bar = pdfPane(page).getByRole('toolbar', { name: '框好的这块' })
     await expect(bar).toBeVisible()
-    await bar.getByRole('button', { name: /讲解一下/ }).click()
+    await bar.getByRole('button', { name: /^讲解/ }).click()
     await expect(ai(page).locator('.uq').last()).toContainText('scalar')
     await expect(ai(page).getByTestId('reading-msg').last().getByTestId('ai-noted')).toHaveAttribute('data-state', 'done', { timeout: 15_000 })
     const md = readFileSync(join(vault, NOTE), 'utf8')
@@ -250,7 +250,7 @@ test('⌘↵ 问整页；选中一段字问；esc 取消框；重开软件回到
       await expect(ai(p2).locator('.um')).toHaveCount(2)
       await expect(pdfPane(p2).getByRole('button', { name: '第 4 页这里问过 1 轮' })).toBeAttached()
       // 第二次打开：全文已经缓存，问的时候接着同一个会话
-      await expect(ai(p2).getByTestId('reading-sees')).toContainText('读过全文5页')
+      await expect(ai(p2).getByTestId('reading-sees')).toContainText('全文 · 5 页')
     } finally {
       await app.close()
     }
@@ -283,9 +283,9 @@ test('第 2 段：做个可视化（后台做好挂进笔记、中间栏沙箱�
   try {
     await openPdf(page)
     await openAi(page)
-    await expect(ai(page).getByTestId('reading-sees')).toContainText('读过全文5页')
+    await expect(ai(page).getByTestId('reading-sees')).toContainText('全文 · 5 页')
     // 「看得到」照 A 组读 PDF 小样：这份 PDF · 第几页 | 读过全文几页 | 笔记几轮；问到哪不写在这里（笔记的属性行有「问到 3/5 页」），标签条右端只有页码
-    await expect(ai(page).getByTestId('reading-sees').locator('.chip')).toHaveText(['第3讲 线性映射.pdf · 第1页', '读过全文5页'])
+    await expect.poll(() => seenTips(ai(page).getByTestId('reading-sees'))).toEqual(['第3讲 线性映射.pdf · 第 1 / 5 页', '全文 · 5 页', '记入 第3讲 线性映射 笔记'])
     await expect(acts(page).getByTestId('pdf-progress')).toHaveCount(0)
     await drawBox(page, 3, [0.08, 0.25], [0.6, 0.42])
     await expect(ai(page).getByRole('textbox', { name: '问 AI' })).toHaveValue('给我讲解一下')
@@ -295,8 +295,8 @@ test('第 2 段：做个可视化（后台做好挂进笔记、中间栏沙箱�
     // 回答最后那行标记不显示，换成「做个可视化」
     await expect(msg.locator('.txt')).not.toContainText('〔')
     // 记笔记开着、头上有「正在记进《…》」小牌时，「看得到」里不再单列「笔记N轮」（设计复审）：记进哪篇看小牌
-    await expect(ai(page).getByTestId('ai-note-rec')).toHaveText(/^正在记进《[^》]*笔记》$/)
-    await expect(ai(page).getByTestId('reading-sees').locator('.chip')).toHaveText(['第3讲 线性映射.pdf · 第3页', '读过全文5页'])
+    await expect(ai(page).getByTestId('ai-note-rec')).toHaveAttribute('data-tip', /^记入 .*笔记$/)
+    await expect.poll(() => seenTips(ai(page).getByTestId('reading-sees'))).toEqual(['第3讲 线性映射.pdf · 第 3 / 5 页', '全文 · 5 页', '记入 第3讲 线性映射 笔记'])
     await expect(ai(page).getByTestId('pdf-progress')).toHaveCount(0)
     await expect(acts(page).getByTestId('pdf-pager')).toContainText(' / 5')
     await expect(acts(page).getByTestId('pdf-progress')).toHaveCount(0)
@@ -310,21 +310,22 @@ test('第 2 段：做个可视化（后台做好挂进笔记、中间栏沙箱�
       await page.getByRole('menuitem', { name: '做个可视化' }).click()
     }
     await expect(msg.locator('.vizpill')).toContainText('后台在做可视化 · 好了会挂进笔记，可以接着问')
-    await expect(msg.locator('.vizpill.done')).toContainText('可视化做好了：旋转矩阵.html', { timeout: 15_000 })
+    await expect(msg.locator('.vizpill.done')).toContainText('已生成可视化：旋转矩阵.html', { timeout: 15_000 })
     const html = readFileSync(join(vault, '课程/线性代数/旋转矩阵.html'), 'utf8')
     expect(html).toContain('<meta name="类型" content="可视化">')
     expect(html).toContain('<meta name="第几讲" content="3">')
     expect(readFileSync(join(vault, NOTE), 'utf8')).toContain('[可视化 · 旋转矩阵 · 拖动角度看基向量](旋转矩阵.html)')
     expect(readFileSync(join(vault, NOTE), 'utf8')).toContain('进度: 3/5')
     expect(gitOut(vault, 'log', '-1', '--format=%s')).toBe('可视化：旋转矩阵 · 拖动角度看基向量（第3讲 线性映射 第 3 页）')
-    expect(gitOut(vault, 'status', '--porcelain', '--untracked-files=all')).toBe('')
+    // 读到哪.json 2026-12-10 起跟着同步、不单独提交（跟着自动提交走，同步重写 task-urq7b），不算可视化这次没提交的
+    expect(gitOut(vault, 'status', '--porcelain', '--untracked-files=all').split('\n').filter((l) => l && !l.includes('读到哪.json')).join('\n')).toBe('')
 
     // 打开：中间栏新标签，沙箱里能拖
     await msg.locator('.vizpill.done').getByRole('button', { name: '打开' }).click()
     const pane = page.locator('.htmlpane:not([hidden])')
     await expect(tabOn(page)).toHaveText('旋转矩阵')
     // 写着是哪家哪个模型做的（CN-54）
-    await expect(acts(page).getByTestId('page-note')).toHaveText('可视化 · 第3讲 · Claude Code · Opus 5.5')
+    await expect(acts(page).getByTestId('page-note')).toHaveText('可视化 · 第 3 讲 · Claude Code · Opus 5.5')
     await acts(page).getByRole('button', { name: '更多' }).click()
     await expect(acts(page).getByRole('menu', { name: '更多' })).toContainText('在隔离环境里运行 · 不联网')
     await acts(page).getByRole('button', { name: '更多' }).click()
@@ -339,29 +340,29 @@ test('第 2 段：做个可视化（后台做好挂进笔记、中间栏沙箱�
     // 「我的疑惑」那一页 2026-11-22 拿掉了（task-tz7y3）：⌘K 打它说问过的在哪；不再是文件
     await page.keyboard.press('Meta+k')
     await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('我的疑惑')
-    await expect(page.locator('.pal-row').first()).toContainText('这一页拿掉了：问过的在每份PDF的笔记「只看我问的」里')
+    await expect(page.locator('.pal-row').first()).toContainText('已移除此页：提问记录位于每份 PDF 笔记的「只看我问的」中')
     await page.keyboard.press('Escape')
     expect(existsSync(join(vault, '课程/线性代数/我的疑惑.md'))).toBe(false)
 
     // 出卡：AI 改成卡（假 AI），一张张过，送进 Anki；送过的标「已送」，一次提交（右图标栏点「笔记」打开右栏笔记）
     await rail(page).getByRole('button', { name: '笔记', exact: true }).click()
     await notes(page).getByRole('tab', { name: '只看我问的' }).click()
-    await notes(page).getByRole('button', { name: '出卡 · 1问' }).click()
+    await notes(page).getByRole('button', { name: '出卡 · 1 问' }).click()
     const dlg = page.getByRole('dialog', { name: '出卡' })
-    await expect(dlg.locator('.dh .sub')).toHaveText(/^改好了1张/, { timeout: 15_000 })
-    await expect(dlg.locator('.orig')).toHaveText('你当时问的：「给我讲解一下」')
+    await expect(dlg.locator('.dh .sub')).toHaveText(/^已修改 1 张/, { timeout: 15_000 })
+    await expect(dlg.locator('.orig')).toHaveText('原问题：「给我讲解一下」')
     await expect(dlg.locator('.paper .foot')).toContainText('第3讲 线性映射 · 第 3 页')
-    await dlg.getByRole('button', { name: '送进Anki · 1张' }).click()
-    await expect(page.locator('.toast-cn')).toContainText('已送进Anki · 1张（牌组「课程::线性代数::第3讲 线性映射」）')
+    await dlg.getByRole('button', { name: '送进 Anki · 1 张' }).click()
+    await expect(page.locator('.toast-cn')).toContainText('已送进 Anki · 1 张（牌组「课程::线性代数::第3讲 线性映射」）')
     await expect(notes(page).locator('.qonly .st')).toHaveText(['已送'])
-    await expect(notes(page).getByRole('button', { name: '出卡 · 0问' })).toBeVisible()
+    await expect(notes(page).getByRole('button', { name: '出卡 · 0 问' })).toBeVisible()
     // 假 AI 出卡照「「这一处的标题」里：原话」拼问题；新写法不再起标题，这一处的标题就是第一问的原话
     expect(added.map((n) => [n.deckName, n.fields.Question])).toEqual([['课程::线性代数::第3讲 线性映射', '「给我讲解一下」里：给我讲解一下']])
     // 背面：AI 改写的答案；原文摘句是回答里原样的一句
     expect(added[0]!.fields.Answer).toContain('这是讲解')
     expect(added[0]!.fields.Image).toMatch(/^<img class="lead" src="canvasnotes-\w+\.png"( width="\d+")?>$/)
     expect(gitOut(vault, 'log', '-1', '--format=%s')).toBe('送进 Anki：第3讲 线性映射 1 张')
-    expect(gitOut(vault, 'status', '--porcelain', '--untracked-files=all')).toBe('')
+    expect(gitOut(vault, 'status', '--porcelain', '--untracked-files=all').split('\n').filter((l) => l && !l.includes('读到哪.json')).join('\n')).toBe('')
 
     // 点「只看我问的」里那一条：回到那一轮
     await notes(page).locator('.qonly').first().click()

@@ -428,8 +428,8 @@ export function GrowthTab(props: { tabId: string; active: boolean; onOpen(path: 
     if (f === 'git') return t('Git 记的')
     if (f === 'prop') return t('估的：取自属性里的日期')
     if (f === 'name') return t('估的：取自文件名里的日期')
-    if (f === 'mtime') return t('估的：没写创建日期，取了文件修改时间')
-    return t('还没提交，取了文件建的时间')
+    if (f === 'mtime') return t('估算：未填写创建日期，使用文件修改时间')
+    return t('尚未提交，使用文件创建时间')
   }
   const legend = d ? d.areas.filter((a) => a.color >= 0) : []
   const hasOther = !!d?.areas.some((a) => a.color < 0 && a.count > 0)
@@ -463,7 +463,7 @@ export function GrowthTab(props: { tabId: string; active: boolean; onOpen(path: 
           at={menu}
           label={t('只看一个文件夹')}
           testid="growth-folders"
-          rows={[{ v: '', label: t('全库 · {n}篇', { n: d!.notes.length.toLocaleString() }), icon: 'graph-scatter' }, 'sep', ...m.folders.map((f) => ({ v: f.dir, label: `${'　'.repeat(f.dir.split('/').length - 1)}${f.dir.split('/').pop()} · ${f.count}` }))]}
+          rows={[{ v: '', label: t('全库 · {n} 篇', { n: d!.notes.length.toLocaleString() }), icon: 'graph-scatter' }, 'sep', ...m.folders.map((f) => ({ v: f.dir, label: `${'　'.repeat(f.dir.split('/').length - 1)}${f.dir.split('/').pop()} · ${f.count}` }))]}
           onPick={(v) => {
             setMenu(null)
             setGrowth({ folder: v, local: false })
@@ -480,7 +480,7 @@ export function GrowthTab(props: { tabId: string; active: boolean; onOpen(path: 
           className="gr-cv"
           data-testid="growth-canvas"
           role="img"
-          aria-label={sc && m ? t('{day}：{notes}篇笔记、{links}条链接', { day: dayText(t0, m.end, true), notes: sc.notes, links: sc.links }) : t('生长图')}
+          aria-label={sc && m ? t('{day}：{notes} 篇笔记、{links} 条链接', { day: dayText(t0, m.end, true), notes: sc.notes, links: sc.links }) : t('生长图')}
           data-day={m ? t0 : ''}
           data-notes={sc?.notes ?? 0}
           data-links={sc?.links ?? 0}
@@ -494,7 +494,7 @@ export function GrowthTab(props: { tabId: string; active: boolean; onOpen(path: 
           <div className="gr-tip" style={{ left: Math.min(hover.x + 14, size.current.w - 300), top: hover.y + 14 }} data-testid="growth-tip">
             <b>{nameOf(d.notes[hover.i]!.path)}</b>
             <span>
-              {[shortDir(dirOf(d.notes[hover.i]!.path)) || t('库的最外层'), dayText(d.notes[hover.i]!.born, d.today) + (d.notes[hover.i]!.est ? t('（估）') : ''), t('{n}条链接', { n: sc.deg[hover.i]! })].join(' · ')}
+              {[shortDir(dirOf(d.notes[hover.i]!.path)) || t('库的根目录'), dayText(d.notes[hover.i]!.born, d.today) + (d.notes[hover.i]!.est ? t('（估）') : ''), t('{n} 条链接', { n: sc.deg[hover.i]! })].join(' · ')}
             </span>
             <em>{t('⌘ 停住看内容 · 双击打开')}</em>
           </div>
@@ -516,12 +516,12 @@ export function GrowthTab(props: { tabId: string; active: boolean; onOpen(path: 
               <span>
                 <b>{sc.links.toLocaleString()}</b>
                 {t('条链接')}
-                {sc.dreamLinks ? t('，{n}条是梦游连的', { n: sc.dreamLinks.toLocaleString() }) : ''}
+                {sc.dreamLinks ? t('，{n} 条是梦游连的', { n: sc.dreamLinks.toLocaleString() }) : ''}
               </span>
             </div>
             {night && night.touched.length > 0 && (
               <button className="gr-these" data-testid="growth-these" onClick={() => fitTo(night.touched)}>
-                {t('这晚动了{n}篇 · 看这几篇', { n: night.touched.length })}
+                {t('当晚改动 {n} 篇 · 查看', { n: night.touched.length })}
               </button>
             )}
           </div>
@@ -561,15 +561,15 @@ export function GrowthTab(props: { tabId: string; active: boolean; onOpen(path: 
           <div className="gr-card" data-testid="growth-card" onPointerDown={(e) => e.stopPropagation()}>
             <h3>{nameOf(sel.path)}</h3>
             <p className="where" data-tip={dirOf(sel.path) || undefined}>
-              {shortDir(dirOf(sel.path)) || t('库的最外层')}
+              {shortDir(dirOf(sel.path)) || t('库的根目录')}
             </p>
             <p>
-              {t('{day}加进来', { day: dayText(sel.born, d.today) })}
+              {t('{day}添加', { day: dayText(sel.born, d.today) })}
               <span className="why">{`（${bornWhy(selIdx)}）`}</span>
             </p>
             <p>
-              {t('连着{n}篇', { n: nbrs.length })}
-              {nbrs.some((x) => x.l.dream) ? t('，其中{n}条是梦游连的', { n: nbrs.filter((x) => x.l.dream).length }) : ''}
+              {t('连着 {n} 篇', { n: nbrs.length })}
+              {nbrs.some((x) => x.l.dream) ? t('，其中 {n} 条是梦游连的', { n: nbrs.filter((x) => x.l.dream).length }) : ''}
             </p>
             {nbrs.length > 0 && (
               <ul>
@@ -586,7 +586,7 @@ export function GrowthTab(props: { tabId: string; active: boolean; onOpen(path: 
                     </button>
                   </li>
                 ))}
-                {nbrs.length > 8 && <li className="more">{t('还有{n}篇', { n: nbrs.length - 8 })}</li>}
+                {nbrs.length > 8 && <li className="more">{t('还有 {n} 篇', { n: nbrs.length - 8 })}</li>}
               </ul>
             )}
             <div className="btns">
@@ -612,7 +612,7 @@ export function GrowthTab(props: { tabId: string; active: boolean; onOpen(path: 
           <button className="iconbtn" aria-label={t('缩小')} data-tip={t('缩小')} onClick={() => graph.current?.zoomBy(1 / 1.5)}>
             <Codicon name="remove" size={14} />
           </button>
-          <button className="iconbtn gr-all" aria-label={t('看全部')} data-tip={t('看全部')} data-key={keyFor('zoom-fit') ?? undefined} onClick={fit}>
+          <button className="iconbtn gr-all" aria-label={t('查看全部')} data-tip={t('查看全部')} data-key={keyFor('zoom-fit') ?? undefined} onClick={fit}>
             {t('全', { ctx: '生长图看全部' })}
           </button>
         </div>
@@ -621,8 +621,8 @@ export function GrowthTab(props: { tabId: string; active: boolean; onOpen(path: 
             {g.state.error ? t('生长图没算出来：{e}', { e: g.state.error }) : t('正在读库的历史、摆位置…几千篇的库要几秒')}
           </div>
         )}
-        {m && m.d.notes.length === 0 && <div className="gr-empty">{t('库里还没有笔记。写几篇、或者导入已有的笔记，这里就会长出来')}</div>}
-        {m && g.state.building && <div className="gr-busy">{t('库变了，正在重算…')}</div>}
+        {m && m.d.notes.length === 0 && <div className="gr-empty">{t('库中暂无笔记。新建或导入笔记后，此处会显示生长图')}</div>}
+        {m && g.state.building && <div className="gr-busy">{t('库已更改，正在重新计算…')}</div>}
       </div>
       <div className="gr-foot">
         <button className="gr-play" aria-label={g.playing ? t('暂停') : t('播放')} data-testid="growth-play" onClick={() => setGrowth({ playing: !g.playing })} disabled={!m}>
@@ -646,7 +646,7 @@ export function GrowthTab(props: { tabId: string; active: boolean; onOpen(path: 
           {night?.report && (
             <button className="gr-report" onClick={props.onOpenReport}>
               <Codicon name="wand" size={12} />
-              {t('看这晚的报告')}
+              {t('查看当晚报告')}
             </button>
           )}
         </div>

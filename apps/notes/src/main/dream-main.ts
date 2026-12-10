@@ -20,7 +20,7 @@ import { setDreamHtml } from './attachments'
 import { diffOf } from './diff'
 import type { DiffSource } from '../shared/diff'
 import { similarOffThread } from './similar'
-import { type DreamReportInternal, autoTake, clearStrayDreams, closeIfDone, DreamInterrupted, dropItem, dropMany, movesOf, redo, retarget, runDream, takeAll, takeItem, takeMany, undo } from './dream'
+import { type DreamReportInternal, autoTake, clearStrayDreams, closeIfDone, DreamInterrupted, dropItem, dropMany, editsOf, movesOf, redo, retarget, runDream, takeAll, takeItem, takeMany, undo } from './dream'
 import { type JudgeAsk, rememberChoice } from './dream-links'
 import { judgeRunner } from './dream-judge-run'
 import { checkRows, rolesOfVault, saveRoles } from './dream-roles'
@@ -93,8 +93,8 @@ export function setupDream(o: {
   send(channel: string, ...args: unknown[]): void
   /** 收下、撤回在这里面做：和写笔记排同一个队（没给就直接做） */
   exclusive?<T>(f: () => Promise<T>): Promise<T>
-  /** 软件自己挪了这几篇：开着的编辑器跟到新路径、重载内容 */
-  followMoves?(moves: { from: string; to: string }[]): Promise<void>
+  /** 软件自己挪了这几篇、原地改了那几篇：开着的编辑器跟到新路径、拿新内容重载 */
+  followMoves?(moves: { from: string; to: string }[], edits: string[]): Promise<void>
   /** 设置 › 梦游（每次梦游、每次看闲不闲时现读，改了马上算数） */
   settings(): DreamSettings
   /** 补双链找候选的向量那一路（搜索索引里的段向量）；没给只用关键词和标题 */
@@ -126,7 +126,7 @@ export function setupDream(o: {
   }
   const needRoot = () => {
     const r = o.root()
-    if (!r) throw new Error('还没有打开库')
+    if (!r) throw new Error('未打开库')
     return r
   }
 
@@ -192,7 +192,7 @@ export function setupDream(o: {
           try {
             await autoTake(root, r)
           } finally {
-            await o.followMoves?.(movesOf(before, r.items))
+            await o.followMoves?.(movesOf(before, r.items), editsOf(before, r.items))
           }
         }
         try {
@@ -224,7 +224,7 @@ export function setupDream(o: {
           await f(root, r)
         } finally {
           // 失败了也看一眼：做了一半（先收下了几条再出错）挪了的照样跟过去
-          if (moves) await o.followMoves?.(movesOf(before, r.items))
+          if (moves) await o.followMoves?.(movesOf(before, r.items), editsOf(before, r.items))
         }
       }
       try {

@@ -39,8 +39,8 @@ const ok = (n: number) => (n > 0 && n <= MAX ? n : null)
 export function minutesText(n: number): string {
   const h = Math.floor(n / 60)
   const m = n % 60
-  if (!h) return `${m}分钟`
-  return m ? `${h}小时${m}分钟` : `${h}小时`
+  if (!h) return `${m}分钟` // ui-text-keep：写进待办行的估时写法（[估时:: 30分钟]），改了旧笔记、画布今日、iPad 认不出
+  return m ? `${h}小时${m}分钟` : `${h}小时` // ui-text-keep
 }
 
 /** 原来是英文写法（30m、1h）的照英文写回去：别人手写的样子不换掉 */

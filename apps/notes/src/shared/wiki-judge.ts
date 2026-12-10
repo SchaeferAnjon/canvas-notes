@@ -53,10 +53,12 @@ export function wikiPrompt(a: { title: string; clauses: WikiClauseInfo[]; notes:
       (c, i) =>
         `C${i + 1}：${c.text}${c.section ? `（A 里所在的节：${c.section}）` : ''}\n` +
         c.cands
+          // ui-text-keep：写给 AI 的提示词，不在界面上
           .map((p, j) => `  P${j + 1}（N${p.note + 1}${p.heading ? ` › ${p.heading}` : ''}；软件猜：${LEVEL_WORD[p.guess]}）${p.text.length > CLIP_P ? p.text.slice(0, CLIP_P) + '…' : p.text}`)
           .join('\n'),
     )
     .join('\n\n')
+  // ui-text-keep：写给 AI 的提示词，不在界面上
   return `下面是笔记 A《${a.title}》里的 ${a.clauses.length} 句话，每句带几段从库里别的笔记找到的原文（候选 P）。像维基百科那样：A 里提到一个具体的东西（一个动作、一本书或一章、一个地方、一个人、一个概念、一个工具），库里正好有讲它的地方，就把 A 里那几个字变成链接，链过去。
 
 每句判断：

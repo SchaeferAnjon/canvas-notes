@@ -14,7 +14,7 @@ import { B2_VAULT, withTimes } from './fixtures/b2-vault'
 import { armMenus, menuLabels, openedMenu, pickMenu } from './menu'
 
 const CATS = ['收件箱', '课程', '阅读', '剪藏', '周记', '写作', '项目', '生活']
-const ALL = ['文件', '待办', '日历', '最近', '书桌', ...CATS, '梦游报告', '最近删掉的', '库', '设置和外观']
+const ALL = ['文件', '待办', '日历', '最近', '书桌', ...CATS, '梦游报告', '最近删除', '库', '设置和外观']
 const pad = (n: number) => String(n).padStart(2, '0')
 const d = new Date()
 const TODAY = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
@@ -82,7 +82,7 @@ async function zoomToAllFolded(run: Running) {
   for (let z = 1; z < 2; z += 0.02) {
     await run.app.evaluate(({ BrowserWindow }, z) => BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(z), z)
     await run.page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))))
-    if ((await more(run.page).getAttribute('aria-label').catch(() => null)) === '还有8个') return
+    if ((await more(run.page).getAttribute('aria-label').catch(() => null)) === '还有 8 个') return
   }
   throw new Error('放大到 2 倍也没把八格都收进去')
 }
@@ -98,11 +98,11 @@ async function check(page: Page, frame: 'a' | 'b', h: number): Promise<number> {
   }
   expect(m.fits, `${at}：栏里放不下`).toBe(true)
   const names = m.cells.map((c) => c.name)
-  const f = m.tip ? Number(m.tip.match(/^还有(\d+)个/)![1]) : 0
+  const f = m.tip ? Number(m.tip.match(/^还有 (\d+) 个/)![1]) : 0
   const hidden = f ? CATS.slice(-f) : []
   // 收的是末尾 f 个分类，菜单提示按栏里的先后写；其余格子照旧在、顺序不变；「⋯」紧跟在最先收的那一格那一段后面
-  if (f) expect(m.tip!.replace(/ \d+/g, ''), at).toBe(`还有${f}个：${hidden.join('、')}`)
-  expect(names.filter((n) => !/^还有\d+个$/.test(n)), at).toEqual(ALL.filter((n) => !hidden.includes(n)))
+  if (f) expect(m.tip!.replace(/ \d+(?=、|$)/g, ''), at).toBe(`还有 ${f} 个：${hidden.join('、')}`)
+  expect(names.filter((n) => !/^还有 \d+ 个$/.test(n)), at).toEqual(ALL.filter((n) => !hidden.includes(n)))
   expect(f, `${at}：「⋯」自己占一格，只收一格腾不出地方`).not.toBe(1)
   // 收得最少：剩的空不够再放回一格（加一道分隔线）
   if (f) expect(m.slack, `${at}：收多了`).toBeLessThan(m.cellOuter + m.sepOuter)
@@ -178,7 +178,7 @@ for (const frame of ['b', 'a'] as const) {
       // 放大（⌘+ 那样整页放大）到连收件箱都收进去：「⋯」上是收件箱的数字，同格子上数字的样子
       // 正好收完八格又放得下的放大倍数（底部多了「最近删掉的」一格以后变了，task-iq2ow）：从 1 起每次大 0.02，收满八格就停
       await zoomToAllFolded(run)
-      await expect(more(page)).toHaveAttribute('aria-label', '还有8个')
+      await expect(more(page)).toHaveAttribute('aria-label', '还有 8 个')
       await expect(bar(page).getByTestId('inbox-count')).toHaveCount(0)
       const badge = more(page).getByTestId('more-count')
       await expect(badge).toHaveText(inbox!)

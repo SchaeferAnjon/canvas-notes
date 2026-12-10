@@ -195,7 +195,7 @@ test('属性弹层按类型列项、名字是中文：视频（时长 28:39、�
     // 照小样 2a：没有附件时 320 宽，名字一列 64、行 30 高
     expect(Math.round(await width(pop))).toBe(320)
     expect(await pop.locator('.pr').first().evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBe(30)
-    await expect(pop.locator('.foot')).toHaveText('AI 认出来当场填好，你改了以你为准。存在文件开头；改属性不挪文件、不改名。')
+    await expect(pop.locator('.foot')).toHaveText('由 AI 识别后自动填写，手动修改优先。存储在文件开头；更改属性不会移动或重命名文件。')
     // 底下那句在「为准。」后面换行：两行，各一句（designer 复审）
     expect(await pop.locator('.foot span').evaluateAll((ss) => ss.map((s) => Math.round(s.getBoundingClientRect().height)))).toEqual([18, 18])
     // 值的框左右一样离弹层边 16（名字左边 16，框右边 16）

@@ -34,7 +34,7 @@ async function slash(page: Page, typed: string, name: string) {
 
 async function lowEffort(page: Page) {
   await chat(page).getByTestId('ai-effort').click()
-  await page.getByRole('menu', { name: '想多久（effort）' }).getByRole('menuitemradio', { name: /^Low/ }).click()
+  await page.getByRole('menu', { name: '推理强度' }).getByRole('menuitemradio', { name: /^Low/ }).click()
   await expect(chat(page).getByTestId('ai-effort')).toHaveText('Low')
 }
 
@@ -90,13 +90,13 @@ test('真 Claude Code：/写成文章 的草稿落在白板所在的文件夹，
     await openByName(page, '冰岛自驾')
     t = Date.now()
     await slash(page, '整理当前', '整理当前白板')
-    await expect(chat(page).getByRole('button', { name: '停下' })).toBeVisible()
+    await expect(chat(page).getByRole('button', { name: '停止' })).toBeVisible()
     await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 5 * 60_000 })
     const m3 = chat(page).getByTestId('ai-msg').last()
     const steps = await m3.getByTestId('ai-step').allInnerTexts()
     console.log(`\n【/整理当前白板 · ${((Date.now() - t) / 1000).toFixed(0)} 秒】步骤：${steps.join(' / ')}\n  回答：${((await m3.locator('.txt').textContent()) ?? '').replace(/\n+/g, ' ⏎ ')}`)
     console.log(`  提交说明：${git(vault, 'log', '-1', '--format=%s')}；改的文件：${git(vault, 'log', '-1', '--format=', '--name-only')}`)
-    await expect(m3.getByTestId('ai-change').locator('.hd')).toContainText('改了1个文件')
+    await expect(m3.getByTestId('ai-change').locator('.hd')).toContainText('已修改 1 个文件')
     expect(git(vault, 'log', '-1', '--format=%s')).toBe('AI：/整理当前白板 · 冰岛自驾')
     await page.screenshot({ path: process.env.CN_SHOT_DIR ? join(process.env.CN_SHOT_DIR, 'real-整理当前白板.png') : test.info().outputPath('real-整理当前白板.png') })
     console.log(`\n历史（新的在前）：\n${git(vault, 'log', '--format=%h %s')}`)
@@ -106,7 +106,7 @@ test('真 Claude Code：/写成文章 的草稿落在白板所在的文件夹，
   }
 })
 
-test('真 Claude Code：/整理收件箱 和梦游同一套归法，剪藏、周记草稿、课程笔记各去各的地方，点同意一次挪好，撤回回来', async () => {
+test('真 Claude Code：/整理收件箱 和梦游同一套归法，剪藏、周记草稿、课程笔记各去各的地方，点同意一次挪好，撤销回来', async () => {
   const run = await launch(TIDY_VAULT, { CN_AI_MODEL: 'sonnet' })
   const { page, vault } = run
   try {
@@ -123,13 +123,13 @@ test('真 Claude Code：/整理收件箱 和梦游同一套归法，剪藏、周
     await page.screenshot({ path: process.env.CN_SHOT_DIR ? join(process.env.CN_SHOT_DIR, 'real-整理收件箱.png') : test.info().outputPath('real-整理收件箱.png') })
     const got = Object.fromEntries(rows)
     for (const [name, re] of Object.entries(TIDY_EXPECT)) expect(got[name], name).toMatch(re)
-    await msg.getByRole('button', { name: '同意，挪过去' }).click()
+    await msg.getByRole('button', { name: '同意，移过去' }).click()
     await expect(msg).toContainText(`挪好了${rows.length}条`)
     console.log(`  提交说明：${git(vault, 'log', '-1', '--format=%s')}\n  改的文件：${git(vault, '-c', 'core.quotepath=false', 'show', '--name-status', '-M', '--format=', 'HEAD').replace(/\n/g, ' | ')}`)
     expect(git(vault, 'log', '-1', '--format=%s')).toBe(`AI：/整理收件箱 · ${rows.length}条`)
     for (const [name, to] of rows) expect(existsSync(join(vault, to, `${name}.md`))).toBe(true)
-    await msg.getByTestId('ai-change').getByRole('button', { name: '撤回' }).click()
-    await expect(msg.getByTestId('ai-change')).toContainText('已撤回')
+    await msg.getByTestId('ai-change').getByRole('button', { name: '撤销' }).click()
+    await expect(msg.getByTestId('ai-change')).toContainText('已撤销')
     for (const name of Object.keys(TIDY_EXPECT)) expect(existsSync(join(vault, '收件箱', `${name}.md`))).toBe(true)
   } finally {
     await run.close()

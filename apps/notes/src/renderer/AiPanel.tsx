@@ -21,7 +21,8 @@ import { aiErrorCode } from '../shared/ai-errors'
 import { openAiSettings, pastedUrl } from './ai-chat-host'
 import { AiIntro, LoginCard, SetupCard } from './ai-setup'
 import { ByLogo } from './engine-logo'
-import { AiHead, AwayBar, Chip, type DockNav, type OlderChat, Sees } from './ai-head'
+import { AiHead, AwayBar, type DockNav, type OlderChat } from './ai-head'
+import { type SeenItem, SeenStrip } from '@cn/ai-chat/seen'
 import { askLine, MULTI, pickAsk, quickCmds } from './ai-greet'
 import { dropPicked, pickedFiles, pickTip, usePicked } from './ai-pick'
 import { dropCards, pickText, useCardPick } from './ai-cards'
@@ -37,7 +38,8 @@ import type { AiPick, EngineInfo } from '@cn/ai-engines/shared'
 import { createPortal } from 'react-dom'
 import { AskBox } from '@cn/ai-chat/side/AskBox'
 import { showSide as revealSide, useSideHost } from '@cn/ai-chat/side/host'
-import { ASK_THIS, sideName } from './side/name'
+import { sideName } from './side/name'
+import { askChatSide } from './side/chat-side'
 import { SideInline } from '@cn/ai-chat/side/SideInline'
 import { ChatToc, type TocSide } from '@cn/ai-chat/chat-toc'
 import { NewBelow, useFollow } from '@cn/ai-chat/follow'
@@ -93,7 +95,7 @@ import type { Tab } from './tabs'
 import { type NoteKind, type NoteTarget } from '../shared/ai-note'
 import { safeName } from '../shared/file-name'
 import { setNoteSwitch, useNoteSwitch } from './ai-note-switch'
-import { NotedLine, RecChip } from './ai-note-ui'
+import { NotedLine, recItem } from './ai-note-ui'
 import { askable, forgetNoted, mainAsk, notable, noteOne, refreshNoted, unnote, useNoted } from './ai-note-chat'
 import { pageClipped, pageDestAsk, showAskIn, webNoteTo } from './web-notes/flow'
 import { rightPage } from './read-along/store'
@@ -362,25 +364,25 @@ export function AiPanel(props: AiPanelProps) {
   /** 前面答完了、能记、还没记的几问（主对话的回答编号，按先后） */
   const unnotedMain = () => msgs.flatMap((m, i) => (notable(m) && askable(msgs[i - 1]) && !noted.has(m.id) ? [m.id] : []))
   const unnotedSide = () => sides.flatMap((s) => s.msgs.flatMap((m, i) => (notable(m) && s.msgs[i - 1]?.role === 'user' && !noted.has(m.id) ? [m.id] : [])))
-  const switchFail = (e: unknown) => tip(t('开关没存上：{why}', { why: errText(e) }), { ms: 4000 })
+  const switchFail = (e: unknown) => tip(t('无法保存开关：{why}', { why: errText(e) }), { ms: 4000 })
   /** 按先后补记进 to（补进去） */
   async function backfill(to: NoteTarget, ids: number[]) {
     setNoteTip(null)
     for (const id of ids) await noteOne(place.key, id, to, place.label)
-    tip(t('补进去了，按问的先后排好'), { ok: true, ms: 3000 })
+    tip(t('已补录，按提问顺序排列'), { ok: true, ms: 3000 })
   }
   /** 开了（拨开、没开东西时选好了那篇）：前面有没记的问一句补不补 */
   function turnedOn(to: NoteTarget) {
     if (!sw.main) setNoteSwitch(noteKind, { ...sw, main: true }).catch(switchFail)
     const miss = unnotedMain()
     if (miss.length)
-      tip(t('前面 {n} 问没记', { n: miss.length }), {
+      tip(t('前 {n} 问未记录', { n: miss.length }), {
         acts: [
-          { label: t('补进去'), primary: true, onClick: () => void backfill(to, miss) },
-          { label: t('只记以后的'), onClick: () => setNoteTip(null) },
+          { label: t('补录'), primary: true, onClick: () => void backfill(to, miss) },
+          { label: t('仅记录新回答'), onClick: () => setNoteTip(null) },
         ],
       })
-    else tip(t('之后答一条记一条，记进《{name}》', { name: noteName(titleOf(to.path), 18) }), { ok: true, ms: 3500 })
+    else tip(t('之后的回答将记录到《{name}》', { name: noteName(titleOf(to.path), 18) }), { ok: true, ms: 3500 })
   }
   /** 弹「记进哪篇」：贴着输入框下面那一排的「《…》▾」（⋯ 里点的也弹在这里） */
   function openNoteMenu(el: HTMLElement | null, then?: 'on' | { one: number }) {
@@ -395,13 +397,13 @@ export function AiPanel(props: AiPanelProps) {
     C.setNoteTo(place.key, noteDefault && to.path === noteDefault.path ? null : to)
     if (then === 'on') turnedOn(to)
     else if (then) void noteOne(place.key, then.one, to, place.label)
-    else if (sw.main) tip(t('之后答一条记一条，记进《{name}》', { name: noteName(titleOf(to.path), 18) }), { ok: true, ms: 3500 })
+    else if (sw.main) tip(t('之后的回答将记录到《{name}》', { name: noteName(titleOf(to.path), 18) }), { ok: true, ms: 3500 })
   }
   function toggleNoteMain() {
     if (noteOn) {
       setNoteSwitch(noteKind, { ...sw, main: false }).catch(switchFail)
       const done = msgs.filter((m) => noted.get(m.id)?.state === 'done').length
-      tip(done ? t('之后的不记了；已记的 {n} 问留在《{name}》里', { n: done, name: noteName(titleOf(target!.path), 18) }) : t('之后的不记了'), { ms: 4000 })
+      tip(done ? t('之后不再记录；已记录的 {n} 问保留在《{name}》', { n: done, name: noteName(titleOf(target!.path), 18) }) : t('之后不再记录'), { ms: 4000 })
       return
     }
     if (!target) return openNoteMenu(null, 'on')
@@ -412,22 +414,22 @@ export function AiPanel(props: AiPanelProps) {
     setNoteSwitch(noteKind, { ...sw, side: next }).catch(switchFail)
     const miss = next && target ? unnotedSide() : []
     if (miss.length)
-      tip(t('前面 {n} 条旁支没记', { n: miss.length }), {
+      tip(t('前 {n} 条旁支未记录', { n: miss.length }), {
         acts: [
-          { label: t('补进去'), primary: true, onClick: () => void backfill(target!, miss) },
-          { label: t('只记以后的'), onClick: () => setNoteTip(null) },
+          { label: t('补录'), primary: true, onClick: () => void backfill(target!, miss) },
+          { label: t('仅记录新回答'), onClick: () => setNoteTip(null) },
         ],
       })
-    else tip(next ? t('之后开的旁支也记，挂在被问那条下面') : t('之后的旁支不记'), { ms: 3000 })
+    else tip(next ? t('之后的旁支也记录，挂在对应问题下') : t('之后的旁支不记录'), { ms: 3000 })
   }
   /** 回答下面 ⋯ 最前面那一项：记了的「从《…》拿掉」，没记的「记进《…》」（开关关着也能单记这一条，没目标先问记进哪篇） */
   function noteItemFor(msg: number): AbMenuItem | null {
     const v = noted.get(msg)
     if (v?.state === 'done')
-      return { id: 'note-out', icon: 'note', label: t('从《{name}》拿掉', { name: noteName(v.to, 12) }), tip: t('只拿掉这一问写进去的那几行'), onClick: () => void unnote(place.key, msg) }
+      return { id: 'note-out', icon: 'note', label: t('从《{name}》移除', { name: noteName(v.to, 12) }), tip: t('仅移除这一问写入的内容'), onClick: () => void unnote(place.key, msg) }
     if (v?.state === 'writing' || !mainAsk(place.key, msg)) return null
-    if (!target) return { id: 'note-in', icon: 'note', label: t('记进笔记…'), tip: t('先选记进哪篇，再记这一条'), onClick: () => openNoteMenu(null, { one: msg }) }
-    return { id: 'note-in', icon: 'note', label: t('记进《{name}》', { name: noteName(titleOf(target.path), 12) }), tip: t('只记这一条，开关关着也能记'), onClick: () => void noteOne(place.key, msg, target, place.label) }
+    if (!target) return { id: 'note-in', icon: 'note', label: t('记录到笔记…'), tip: t('选择要记录到的笔记'), onClick: () => openNoteMenu(null, { one: msg }) }
+    return { id: 'note-in', icon: 'note', label: t('记录到《{name}》', { name: noteName(titleOf(target.path), 12) }), tip: t('仅记录这一条（开关关闭时也可用）'), onClick: () => void noteOne(place.key, msg, target, place.label) }
   }
 
   useEffect(() => {
@@ -472,7 +474,7 @@ export function AiPanel(props: AiPanelProps) {
     feedDone(feed.seq)
     if (feed.ask && !c.text.trim() && !c.mats.length && !C.busyAt(place.key) && !cp.none) return void run(feed.ask, [feed.mat])
     c.add(feed.mat)
-    if (feed.ask) showNote(t('这段放进输入框了，回车问'))
+    if (feed.ask) showNote(t('已放入输入框，按 ↵ 提问'))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [feed?.seq, place.key, loaded, props.hidden])
   const ranSeq = useRef(0)
@@ -519,7 +521,7 @@ export function AiPanel(props: AiPanelProps) {
     const lq = q.toLowerCase()
     const md: AtItem[] = props.notes
       .filter((n) => n.kind !== 'inbox')
-      .map((n) => ({ path: n.path, title: titleOf(n.path), ...(n.board ? { kind: 'board' as const, sub: t('白板 · {n}张卡片', { n: n.board.cards }) } : n.kind === 'clip' ? { kind: 'web' as const, sub: t('剪藏的网页') } : { kind: 'doc' as const, sub: t('文档') }) }))
+      .map((n) => ({ path: n.path, title: titleOf(n.path), ...(n.board ? { kind: 'board' as const, sub: t('白板 · {n} 张卡片', { n: n.board.cards }) } : n.kind === 'clip' ? { kind: 'web' as const, sub: t('剪藏的网页') } : { kind: 'doc' as const, sub: t('文档') }) }))
     const other: AtItem[] = files.flatMap((f): AtItem[] => {
       const name = f.path.split('/').pop()!
       return f.kind === 'pdf' ? [{ path: f.path, title: name.replace(/\.pdf$/i, ''), kind: 'pdf', sub: 'PDF' }] : f.kind === 'html' ? [{ path: f.path, title: name.replace(/\.html?$/i, ''), kind: 'html', sub: 'HTML' }] : []
@@ -537,7 +539,7 @@ export function AiPanel(props: AiPanelProps) {
     if (picked) return MULTI.map((m) => ({ text: m.text, icon: m.icon, tip: m.ask, go: () => void run(m.ask) }))
     // 白板、文档里选中的几样（task-5ryf9，原型右栏那一排）
     if (cardsHere) {
-      const qs = cardsHere.where === 'board' ? [t('总结这几张'), t('出几道题'), t('画成导图'), t('它们有什么联系')] : [t('讲一讲这几块'), t('出几道题'), t('改写得更清楚'), t('画成导图')]
+      const qs = cardsHere.where === 'board' ? [t('总结'), t('生成测验题'), t('生成导图'), t('查找关联')] : [t('解释'), t('生成测验题'), t('改写得更清晰'), t('生成导图')]
       return qs.map((q) => ({ text: q, icon: 'comment-discussion' as const, tip: q, go: () => void run(q) }))
     }
     const web = !!(props.webOpen && props.webUrl)
@@ -548,7 +550,7 @@ export function AiPanel(props: AiPanelProps) {
       go: () => void run('/' + name),
     })
     // 自己存的命令接在一道竖线后面（task-9womr；放不下的收进「⋯」，在那里也在一道横线后面）
-    const own = mineHere.map((m): Quick => ({ text: m.name, icon: 'bookmark', own: true, tip: `自己存的命令：/${m.name} · ${m.desc}`, go: () => void runOwnCmd(m) }))
+    const own = mineHere.map((m): Quick => ({ text: m.name, icon: 'bookmark', own: true, tip: `自定义命令：/${m.name} · ${m.desc}`, go: () => void runOwnCmd(m) }))
     if (folder === null) return [...quickCmds(props.tab, { web, board: isBoard, inbox: inbox.length }).map(cmd), ...own]
     return [...(web ? [cmd('剪藏这一页')] : []), ...folderSugs(folder, props.notes, today()).map((s) => ({ text: s.text, icon: s.icon, go: () => void runFolder(folder, s) })), ...own]
   }
@@ -585,7 +587,7 @@ export function AiPanel(props: AiPanelProps) {
     if (d) await d.save()
     const r = await window.cn.aiChange(change)
     props.onChanged()
-    // 改动写进文件了、只是没提交上：交给调用的照实说（「卡存好了，提交没成功：…」），不当成 AI 没答出来
+    // 改动写进文件了、只是没提交上：交给调用的照实说（「卡片已保存，提交失败：…」），不当成 AI 没答出来
     if (r && 'failed' in r) throw new CommitFailed(r.failed, { paths: r.paths, message: r.message, kinds })
     const commit = r
     if (commit) patch(id, { change: { commit, kinds } })
@@ -603,14 +605,15 @@ export function AiPanel(props: AiPanelProps) {
     const tries = (m.tries ?? 1) + 1
     try {
       const c = m.retry ? await window.cn.aiCommit(m.retry.paths, m.retry.message) : await window.cn.commit()
-      const did = lead.replace(/，提交没成功$/, '')
+      // 提醒那句 2026-12 起写「…，提交失败」（以前「…，提交没成功」）：两种都去掉，不然提交上了还说「卡片已保存，提交失败，已提交」
+      const did = lead.replace(/，提交(?:失败|没成功)$/, '')
       // 自动提交抢先把 AI 改的收进去了：照实说，下面照样给「撤回」，只撤回那次里 AI 改的几个文件（第 6 轮）
       const taken = c && 'taken' in c ? c.taken : null
       patch(m.id, {
         warn: undefined,
         retry: undefined,
         tries: undefined,
-        done: taken ? `${did}，已经由自动提交收进去了` : c ? `${did}，提交好了` : '没有要提交的改动了',
+        done: taken ? `${did}，已由自动提交收录` : c ? `${did}，已提交` : '没有需要提交的改动',
         ...(taken && m.retry
           ? { change: { commit: taken, kinds: m.retry.kinds, only: { paths: m.retry.paths, message: m.retry.message } } }
           : c && !('taken' in c) && m.retry
@@ -639,7 +642,7 @@ export function AiPanel(props: AiPanelProps) {
     if (!jump || jump.key !== place.key || !loaded || props.hidden) return
     const el = list.current?.querySelector<HTMLElement>(`[data-msg="${jump.msg}"]`)
     jumpDone(jump.seq)
-    if (!el) return app().notice('这段对话里找不到那条回答了（点过「新对话」）')
+    if (!el) return app().notice('此对话中找不到那条回答（已点过「新对话」）')
     pinned.current = false
     el.scrollIntoView({ block: 'center' })
     el.classList.remove('jumped')
@@ -680,7 +683,7 @@ export function AiPanel(props: AiPanelProps) {
         const pid = `p${id}`
         const take = async () => {
           // AI 读完以后这一篇又改过：不拿旧的盖掉新打的字
-          for (const f of p.files) if (f.before !== null && (await noteText(f.path)) !== f.before) return patch(id, { actions: [], warn: `「${titleOf(f.path)}」在 AI 改的时候又改过了，这次没写进去：再跑一次 /${p.name}` })
+          for (const f of p.files) if (f.before !== null && (await noteText(f.path)) !== f.before) return patch(id, { actions: [], warn: `「${titleOf(f.path)}」在 AI 改的时候又被修改，本次未写入：请重新运行 /${p.name}` })
           removeProposal(pid)
           props.onCloseDiff(pid)
           let commit: CommitInfo | null
@@ -688,13 +691,13 @@ export function AiPanel(props: AiPanelProps) {
             commit = await applyChange(id, { message: p.message, writes: p.files.map((f) => ({ path: f.path, text: f.after, ...(f.before === null ? { create: true } : {}) })) }, p.kinds)
           } catch (e) {
             if (!(e instanceof CommitFailed)) throw e
-            return patch(id, { actions: [], warn: `改好了，提交没成功：${e.message}`, retry: e.retry })
+            return patch(id, { actions: [], warn: `已修改，提交失败：${e.message}`, retry: e.retry })
           }
           // 新建的那篇重名时主进程另存成「… 2」：回答、「打开」、改动块都照真写进去的那个（task-f4kf7：以前写的、打开的都是旧的那篇）
           const first = p.files[0]!
           const real = first.before === null ? (commit?.files.find((f) => f.path.endsWith('.md'))?.path ?? first.path) : first.path
           if (commit && real !== first.path) patch(id, { change: { commit, kinds: { ...p.kinds, [real]: p.kinds[first.path] ?? '新' } } })
-          patch(id, { actions: real !== notePath ? [{ label: '打开', primary: true, run: () => props.onOpen(real) }] : [], done: `收下了，写进了「${titleOf(real)}」` })
+          patch(id, { actions: real !== notePath ? [{ label: '打开', primary: true, run: () => props.onOpen(real) }] : [], done: `已收下，已写入「${titleOf(real)}」` })
         }
         const drop = () => {
           removeProposal(pid)
@@ -707,13 +710,13 @@ export function AiPanel(props: AiPanelProps) {
         patch(id, {
           pending: false,
           // 少了整节、命令没说要删（task-1l29q）：回答上面一行红色 warning 说少了哪几节（人刚发完命令，眼睛在这边），按钮叫「照样收下」
-          ...(p.warn ? { alert: `比原文少了${p.warn.lost.length}节（${sectionNames(p.warn.lost)}），命令里没说要删` } : {}),
-          text: p.warn ? '改好了，先在中间看清：真要这样就点「照样收下」。' : `${p.lead ?? '改好了，'}摆在中间先给你看：收下才写进去。`,
+          ...(p.warn ? { alert: `比原文少 ${p.warn.lost.length} 节（${sectionNames(p.warn.lost)}），命令中未要求删除` } : {}),
+          text: p.warn ? '已修改，请先在中间栏确认：如确需如此，点击「仍然收下」。' : `${p.lead ?? '已修改，'}已显示在中间栏供预览：收下后写入。`,
           // 收不收那一套（task-eavzx）：看改动 ……… 不要 · 收下；实心的「收下」只在中间标签底下那一条（一屏一颗实心按钮），这颗描边
           actions: [
-            { label: t('看改动'), kind: 'view', run: show },
-            { label: t('不要'), kind: 'reject', run: drop },
-            { label: p.warn ? t('照样收下') : t('收下'), kind: 'accept', run: take },
+            { label: t('查看改动'), kind: 'view', run: show },
+            { label: t('丢掉'), kind: 'reject', run: drop },
+            { label: p.warn ? t('仍然收下') : t('收下'), kind: 'accept', run: take },
           ],
         })
       },
@@ -741,7 +744,7 @@ export function AiPanel(props: AiPanelProps) {
     try {
       await runOwn(runEnv(id), cmd, { web: !!(props.webOpen && props.webUrl) })
     } catch (e) {
-      if (e instanceof CommitFailed) patch(id, { pending: false, warn: `改好了，提交没成功：${e.message}`, retry: e.retry })
+      if (e instanceof CommitFailed) patch(id, { pending: false, warn: `已修改，提交失败：${e.message}`, retry: e.retry })
       else patch(id, { pending: false, error: errText(e) })
     } finally {
       C.end(place.key)
@@ -766,7 +769,7 @@ export function AiPanel(props: AiPanelProps) {
    */
   async function waitTurn(id: number): Promise<boolean> {
     if (await C.begin({ id, key: place.key, label: place.label, engine })) return true
-    patch(id, { pending: false, error: t('没开始答：排队时停下了') })
+    patch(id, { pending: false, error: t('未开始回答：排队时已停止') })
     return false
   }
 
@@ -828,7 +831,7 @@ export function AiPanel(props: AiPanelProps) {
           const next = resetLayout(body)
           const b = splitDoc(next)
           if (d && d.path === notePath && next !== body) d.setText(next)
-          return patch(id, { pending: false, text: `照文档的节摆好了：${b.columns.length}列、${b.total}张卡${next !== body ? '，单独摆出来的卡都放回了它那一节' : ''}。` })
+          return patch(id, { pending: false, text: `已按文档各节排列：${b.columns.length} 列、${b.total} 张卡${next !== body ? '，单独摆放的卡已移回所属的节' : ''}。` })
         }
         // 提交说明写命令名和白板名，不写交给 AI 的那一长串（task-9womr）
         return await agentTurn(id, TIDY_BOARD, [], `/整理当前白板 · ${titleOf(notePath)}`)
@@ -846,7 +849,7 @@ export function AiPanel(props: AiPanelProps) {
         const what = cmd === '写成文章' ? '写不成文章' : '没什么可总结的'
         if (isBoardDoc && !cards && !bodyChars(body)) return patch(id, { pending: false, text: `这块白板上还没有卡，${what}。` })
         if (!isBoardDoc && !bodyChars(body)) return patch(id, { pending: false, text: `这篇还没有正文，${what}。` })
-        const read = `读了 ${notePath}${cards ? ` · ${cards}张卡片` : ''}`
+        const read = `读了 ${notePath}${cards ? ` · ${cards} 张卡片` : ''}`
         patch(id, { read })
         if (cmd === '总结这块白板') {
           // 总结卡的头一行写是哪家、哪个模型（task-5yp97「AI 总结 · Claude Code · Opus 5.5」），照问的这一下选的记
@@ -855,7 +858,7 @@ export function AiPanel(props: AiPanelProps) {
           const actions: Action[] = []
           if (fmValue(body, 'type') === 'board' || cards > 0) {
             actions.push({
-              label: '存成卡片',
+              label: '保存为卡片',
               primary: true,
               run: async () => {
                 const cur = (await window.cn.readNote(notePath)).text
@@ -865,9 +868,9 @@ export function AiPanel(props: AiPanelProps) {
                   await applyChange(id, { message: `/总结这块白板 · ${titleOf(notePath)}`, writes: [{ path: notePath, text: next }] }, { [notePath]: '改' })
                 } catch (e) {
                   if (!(e instanceof CommitFailed)) throw e
-                  return patch(id, { actions: [], warn: `卡存好了，提交没成功：${e.message}`, retry: e.retry })
+                  return patch(id, { actions: [], warn: `卡片已保存，提交失败：${e.message}`, retry: e.retry })
                 }
-                patch(id, { actions: [], done: /<!--\s*card\s[^>]*\b(in|w)=/.test(cur) ? '存到了白板左下角' : '存到了白板最左一组的最上面' })
+                patch(id, { actions: [], done: /<!--\s*card\s[^>]*\b(in|w)=/.test(cur) ? '已保存到白板左下角' : '已保存到白板最左一组的最上面' })
               },
             })
           }
@@ -875,7 +878,7 @@ export function AiPanel(props: AiPanelProps) {
         } else {
           const article = await askAi(id, articlePrompt(notePath, body), true)
           // AI 回的不是一篇文章（没有一个标题，多半是说写不成的话）：照实说它的话，不建文件（task-nphy3）
-          if (!/^#{1,6}\s+\S/m.test(article)) return patch(id, { pending: false, text: undefined, ...failed('AI这次没写成文章，什么都没建。', article) })
+          if (!/^#{1,6}\s+\S/m.test(article)) return patch(id, { pending: false, text: undefined, ...failed('AI 本次未写成文章，未新建任何文件。', article) })
           // 草稿写在白板旁边（白板在库最外层时进收件箱）；卡片和改动块写的是带文件夹的整条路径
           const want = draftPath(notePath)
           const draft = draftText(notePath, article)
@@ -899,7 +902,7 @@ export function AiPanel(props: AiPanelProps) {
         const src = sel.trim() || (notePath ? translateText(await noteText(notePath)) : '')
         if (!notePath && !sel.trim()) return patch(id, { pending: false, error: '先在文档里选中一段，或者打开一篇笔记' })
         if (!src.trim()) return patch(id, { pending: false, text: '这篇还没有正文，没什么可翻的。' })
-        patch(id, { read: sel.trim() ? `读了选中的${sel.length}个字` : `读了 ${notePath}` })
+        patch(id, { read: sel.trim() ? `读了选中的 ${sel.length} 个字` : `读了 ${notePath}` })
         const reply = await askAi(id, translatePrompt(src), true)
         patch(id, { pending: false, text: reply })
         return
@@ -908,7 +911,7 @@ export function AiPanel(props: AiPanelProps) {
       // 答完、没出错（noteOne 里再看一遍：出错、只有步骤没有字的不记）
       if (noteAt) void noteOne(place.key, id, noteAt, place.label)
     } catch (e) {
-      if (e instanceof CommitFailed) patch(id, { pending: false, warn: `改好了，提交没成功：${e.message}`, retry: e.retry })
+      if (e instanceof CommitFailed) patch(id, { pending: false, warn: `已修改，提交失败：${e.message}`, retry: e.retry })
       else patch(id, { pending: false, error: errText(e) })
     } finally {
       C.end(place.key)
@@ -927,7 +930,7 @@ export function AiPanel(props: AiPanelProps) {
       else if (s.kind === 'file') await fileIn(id, folder)
       else await newInFolder(id, folder)
     } catch (e) {
-      if (e instanceof CommitFailed) patch(id, { pending: false, warn: `改好了，提交没成功：${e.message}`, retry: e.retry })
+      if (e instanceof CommitFailed) patch(id, { pending: false, warn: `已修改，提交失败：${e.message}`, retry: e.retry })
       else patch(id, { pending: false, error: errText(e) })
     } finally {
       C.end(place.key)
@@ -939,7 +942,8 @@ export function AiPanel(props: AiPanelProps) {
     const list = sumTargets(folder, props.notes)
     if (!list.length) return patch(id, { pending: false, text: '这个文件夹里还没有文档。' })
     const items = await Promise.all(list.map(async (n) => ({ path: n.path, text: await noteText(n.path) })))
-    patch(id, { read: list.length === 1 ? `读了「${titleOf(list[0]!.path)}」` : `读了文件夹「${lastSeg(folder)}」${list.length}篇` })
+    // ui-text-keep：AI 回答头上「读了 …」是全软件 AI 回答同一种写法（读了第 4 页、读了《第3讲》），不是做完一件事的提示
+    patch(id, { read: list.length === 1 ? `读了「${titleOf(list[0]!.path)}」` : `读了文件夹「${lastSeg(folder)}」${list.length} 篇` })
     const reply = await askAi(id, folderSumPrompt(folder, items), true)
     patch(id, { pending: false, text: reply })
   }
@@ -947,26 +951,26 @@ export function AiPanel(props: AiPanelProps) {
   /** 收件箱里和这个文件夹有关的挪进来：AI 挑，列出来，你点同意才挪，一次提交可撤回 */
   async function fileIn(id: number, folder: string) {
     const name = lastSeg(folder)
-    if (!inbox.length) return patch(id, { pending: false, text: '收件箱是空的，没有要挪的。' })
+    if (!inbox.length) return patch(id, { pending: false, text: '收件箱为空，没有要移动的内容。' })
     const items = await Promise.all(inbox.map(async (n) => ({ path: n.path, text: (await window.cn.readNote(n.path)).text })))
     const have = props.notes.filter((n) => n.path.startsWith(folder + '/')).map((n) => titleOf(n.path)).slice(0, 50)
-    const read = `读了收件箱${inbox.length}条`
+    const read = `读了收件箱 ${inbox.length} 条`
     patch(id, { read })
     const paths = parseFileIn(await askAi(id, fileInPrompt(folder, items, have), false), inbox)
     if (!paths.length) return patch(id, { pending: false, text: `收件箱里没找到和${name}有关的，先都留着。` })
     patch(id, {
       pending: false,
-      text: `和${name}有关的${paths.length}条，挪进「${folder}」：`,
+      text: `和${name}有关的 ${paths.length} 条，移到「${folder}」：`,
       moves: paths.map((p) => ({ path: p, to: folder })),
       actions: [
         {
-          label: '同意，挪过去',
+          label: '同意，移过去',
           primary: true,
           run: async () => {
             const kinds: Record<string, string> = {}
             for (const p of paths) kinds[`${folder}/${p.split('/').pop()}`] = '移动'
-            await applyChange(id, { message: `把收件箱里${paths.length}条挪进「${folder}」`, moves: paths.map((p) => ({ from: p, toFolder: folder })) }, kinds)
-            patch(id, { actions: [], done: `挪好了${paths.length}条` })
+            await applyChange(id, { message: `把收件箱里 ${paths.length} 条移到「${folder}」`, moves: paths.map((p) => ({ from: p, toFolder: folder })) }, kinds)
+            patch(id, { actions: [], done: `已移动 ${paths.length} 条` })
           },
         },
       ],
@@ -983,7 +987,7 @@ export function AiPanel(props: AiPanelProps) {
     const commit = await applyChange(id, { message: `照「${from}」开一篇「${t.name}」`, noAi: true, writes: [{ path: t.path, text, create: true }] }, {})
     const path = commit?.files.find((f) => f.path.endsWith('.md'))?.path ?? t.path
     if (commit) patch(id, { change: { commit, kinds: { [path]: '新' } } })
-    patch(id, { pending: false, read: `照「${from}」的属性和小节`, text: `开好了「${titleOf(path)}」，内容空着等你写。` })
+    patch(id, { pending: false, read: `照「${from}」的属性和小节`, text: `已新建「${titleOf(path)}」，正文为空。` })
     props.onOpen(path)
   }
 
@@ -1019,9 +1023,9 @@ export function AiPanel(props: AiPanelProps) {
         ...(r.error ? { error: r.error, ...(m.steps?.some((x) => x.status === 'run') ? { steps: m.steps.map((x) => (x.status === 'run' ? { ...x, status: 'err' as const, detail: '没做完' } : x)) } : {}) } : {}),
         ...(r.commit ? { change: { commit: r.commit, kinds: r.kinds, ...(r.only ? { only: r.only } : {}), ...(r.moved ? { moved: r.moved } : {}) } } : {}),
         // 这一轮的改动已经被别的提交带走了：照实说已经记进历史，下面照样能撤回（只撤这一轮的文件）
-        ...(r.only ? { done: '改好了，已经记进历史了（和别的改动在同一次提交里）' } : {}),
+        ...(r.only ? { done: '已修改，已记入历史（和别的改动在同一次提交里）' } : {}),
         // 改好了、提交没成功（没署名、锁一直不放）：照实说，「再提交一次」只提交这一轮改的那几个文件
-        ...(r.failed ? { warn: `改好了，提交没成功：${r.failed.failed}`, retry: { paths: r.failed.paths, message: r.failed.message, kinds: r.kinds } } : {}),
+        ...(r.failed ? { warn: `已修改，提交失败：${r.failed.failed}`, retry: { paths: r.failed.paths, message: r.failed.message, kinds: r.kinds } } : {}),
       }))
       if (r.commit || r.failed) props.onChanged()
     } finally {
@@ -1038,7 +1042,7 @@ export function AiPanel(props: AiPanelProps) {
    * 「停下」直接结束算的进程，已经找到的留着。
    */
   async function findDuplicates(id: number) {
-    if (dupping.current !== null) return patch(id, { pending: false, text: '上一次找重复还在算，等它算完或者先停下。' })
+    if (dupping.current !== null) return patch(id, { pending: false, text: '上一次查找重复仍在进行，请等待完成或先停止。' })
     dupping.current = id
     let found: DuplicatePair[] = []
     let prog = { done: 0, total: 0 }
@@ -1051,14 +1055,14 @@ export function AiPanel(props: AiPanelProps) {
     try {
       const pairs = await window.cn.findDuplicates({ webUrl: props.webUrl })
       if (!pairs.length) return patch(id, { pending: false, dupProgress: undefined, dups: undefined, text: '没找到重复的。' })
-      patch(id, { pending: false, dupProgress: undefined, text: `找到${pairs.length}对可能重复的，像的在前：`, dups: pairs })
+      patch(id, { pending: false, dupProgress: undefined, text: `找到 ${pairs.length} 对可能重复的内容，相似度高的在前：`, dups: pairs })
     } catch (e) {
       if (errText(e) !== '停下了') return patch(id, { pending: false, dupProgress: undefined, error: errText(e) })
-      const where = prog.total ? `比了${prog.done}/${prog.total}篇` : '还没开始比'
+      const where = prog.total ? `已比较 ${prog.done}/${prog.total} 篇` : '还没开始比'
       patch(id, {
         pending: false,
         dupProgress: undefined,
-        text: found.length ? `停下了（${where}），先找到的${found.length}对，像的在前：` : `停下了（${where}），还没找到重复的。`,
+        text: found.length ? `已停止（${where}），已找到 ${found.length} 对，相似度高的在前：` : `已停止（${where}），尚未找到重复的。`,
         dups: found.length ? found : undefined,
       })
     } finally {
@@ -1083,7 +1087,7 @@ export function AiPanel(props: AiPanelProps) {
    */
   async function clipPage(id: number) {
     const url = props.webUrl && /^https?:/i.test(props.webUrl) ? props.webUrl : null
-    if (!url) throw new Error(t('右栏没有开着的网页'))
+    if (!url) throw new Error(t('右栏没有打开的网页'))
     const dest = await pageDestAsk(url, rightPage()?.url === url ? rightPage()!.title : '', null)
     if (!dest) return patch(id, { pending: false, text: t('已取消') })
     const { path, commit } = await window.cn.clipCurrentPage(url, dest)
@@ -1106,7 +1110,7 @@ export function AiPanel(props: AiPanelProps) {
   async function tidyInbox(id: number) {
     if (!inbox.length) return patch(id, { pending: false, text: '收件箱是空的，没有要整理的。' })
     const entries = await Promise.all(inbox.map(async (n) => inboxEntry(n.path, (await window.cn.readNote(n.path)).text)))
-    const read = `读了收件箱${inbox.length}条`
+    const read = `读了收件箱 ${inbox.length} 条`
     patch(id, { read })
     const notes: string[] = []
     let failed: unknown = null
@@ -1130,18 +1134,18 @@ export function AiPanel(props: AiPanelProps) {
     patch(id, {
       pending: false,
       read,
-      text: `挪${plans.length}条到下面这些地方${stay ? `，${stay}条拿不准留在收件箱` : ''}：${notes.length ? `\n\n${notes.join('\n')}` : ''}`,
+      text: `将 ${plans.length} 条移到以下位置${stay ? `，${stay} 条拿不准留在收件箱` : ''}：${notes.length ? `\n\n${notes.join('\n')}` : ''}`,
       moves,
       actions: [
         {
-          label: '同意，挪过去',
+          label: '同意，移过去',
           primary: true,
           run: async () => {
             const kinds: Record<string, string> = {}
             for (const m of moves) kinds[`${m.to}/${m.path.split('/').pop()}`] = '移动'
             // 提交说明和别的 / 命令一样「AI：/命令 · 对象」（task-gj0l0）
-            await applyChange(id, { message: `/整理收件箱 · ${moves.length}条`, moves: moves.map((m) => ({ from: m.path, toFolder: m.to })) }, kinds)
-            patch(id, { actions: [], done: `挪好了${moves.length}条` })
+            await applyChange(id, { message: `/整理收件箱 · ${moves.length} 条`, moves: moves.map((m) => ({ from: m.path, toFolder: m.to })) }, kinds)
+            patch(id, { actions: [], done: `已移动 ${moves.length} 条` })
           },
         },
       ],
@@ -1156,12 +1160,12 @@ export function AiPanel(props: AiPanelProps) {
   function cutOf(m: Msg, last: boolean): { cut?: { at: { label: string; code?: string } | null; onContinue?(): void } } {
     if (!m.engine || (!m.steps?.length && !m.text?.trim())) return {}
     const s = m.steps?.filter((x) => x.status === 'ok').pop()
-    return { cut: { at: s ? { label: s.label, ...(s.code ? { code: s.code } : {}) } : null, ...(last && !C.busyAt(place.key) ? { onContinue: () => void run('接着做') } : {}) } }
+    return { cut: { at: s ? { label: s.label, ...(s.code ? { code: s.code } : {}) } : null, ...(last && !C.busyAt(place.key) ? { onContinue: () => void run('继续') } : {}) } }
   }
 
   /** 回答下面一颗按钮点了：提交没成功、出错写在这条回答上 */
   function runAction(id: number, a: Action) {
-    void Promise.resolve(a.run()).catch((e) => patch(id, e instanceof CommitFailed ? { actions: [], warn: `改好了，提交没成功：${e.message}`, retry: e.retry } : { error: errText(e) }))
+    void Promise.resolve(a.run()).catch((e) => patch(id, e instanceof CommitFailed ? { actions: [], warn: `已修改，提交失败：${e.message}`, retry: e.retry } : { error: errText(e) }))
   }
 
   /** 收不收那一套（命令结果、AI整理，task-eavzx）：看改动 ……… 不要 · 收下；中间对比标签底下已有实心的，这颗描边 */
@@ -1189,8 +1193,8 @@ export function AiPanel(props: AiPanelProps) {
     if (i !== msgs.length - 1 || m.pending || m.live || running !== null) return null
     const risk = m.steps?.findLast((s) => s.status === 'ask')?.risk
     if (!risk) return null
-    const yes = { submit: t('可以，提交'), login: t('可以，登录'), pay: t('可以，付款'), upload: t('可以，上传') }[risk]
-    const no = t('不要', { ctx: '等点头' })
+    const yes = { submit: t('允许提交'), login: t('允许登录'), pay: t('允许付款'), upload: t('允许上传') }[risk]
+    const no = t('拒绝', { ctx: '等点头' })
     return <ChangeBar testId="ai-ask-bar" solid reject={{ label: no, onClick: () => void run(no) }} accept={{ label: yes, onClick: () => void run(yes) }} />
   }
 
@@ -1240,48 +1244,11 @@ export function AiPanel(props: AiPanelProps) {
 
   /**
    * 旁支里问一句（空着是「讲讲这句」）：第一问从这个地方主对话的会话分叉，之后接着旁支自己的会话；旁支的问答和主对话分开存，
-   * 不往主对话里加东西。输入框下面「旁支」开着（发问那一刻）就记进这段对话记进的那篇，挂在被问那一问后面
+   * 不往主对话里加东西。输入框下面「旁支」开着（发问那一刻）就记进这段对话记进的那篇，挂在被问那条回答的 AI 块下面（task-63npl）
    */
   async function sendSide(id: string, text: string, mats: Material[]) {
-    const side = C.chatOf(place.key).sides.find((s) => s.id === id)
-    if (!side || C.sideRunning(id) !== undefined) return
-    const q = text.trim() || (side.msgs.some((m) => m.role === 'user') ? '' : ASK_THIS)
-    if (!q) return
-    const uid = ++seq
-    const aid = ++seq
-    const now = Date.now()
-    const noteAt = sideNoteOn ? target : null
-    C.updateSides(place.key, (all) => all.map((s) => (s.id === id ? { ...s, msgs: [...s.msgs, { id: uid, role: 'user', text: q, time: now, ...(mats.length ? { mats } : {}), ...(noteAt ? { noteAt } : {}) }, { id: aid, role: 'ai', text: '', time: now, pending: true, live: true, engine, by: cp.label }] } : s)))
-    C.setSideRunning(id, aid)
-    // 被问的那一轮：那条回答和它前面那一问（分叉不了时放在第一问前面）
-    const all = C.chatOf(place.key).msgs
-    const i = all.findIndex((m) => m.id === side.msg)
-    const answer = all[i]?.text ?? ''
-    const ask = all
-      .slice(0, Math.max(0, i))
-      .reverse()
-      .find((m) => m.role === 'user')?.text
-    const pasted = imageNames(mats)
-    try {
-      const r = await window.cn.aiSide({
-        id: aid,
-        engine,
-        place: { key: place.key, label: place.label },
-        text: q,
-        side: { id, quote: side.quote, ...(ask ? { ask } : {}), history: `【那一轮】\n${ask ? `他问：${ask}\n` : ''}你答：${answer.slice(0, 3000)}` },
-        context: props.context(namedRef.current),
-        ...cp.req,
-        ...(pasted.length ? { pasted } : {}),
-        ...(mats.length ? { mats } : {}),
-      })
-      C.patch(aid, (m) => ({ ...m, pending: false, live: false, text: r.text || m.text || '', ...(r.error ? { error: r.error } : {}), ...(r.commit ? { change: { commit: r.commit, kinds: r.kinds, ...(r.only ? { only: r.only } : {}), ...(r.moved ? { moved: r.moved } : {}) } } : {}), ...(r.only ? { done: '改好了，已经记进历史了（和别的改动在同一次提交里）' } : {}) }))
-      if (r.commit || r.failed) props.onChanged()
-      if (noteAt && !r.error) void noteOne(place.key, aid, noteAt, place.label)
-    } catch (e) {
-      C.patch(aid, { pending: false, live: false, error: errText(e) })
-    } finally {
-      C.setSideRunning(id, null)
-    }
+    // 和笔记里展开的同一条旁支共用一套（side/chat-side.ts）：问答进同一条，两边一起变
+    await askChatSide({ place: { key: place.key, label: place.label }, id, text, mats, engine, by: cp.label, req: cp.req, context: props.context(namedRef.current), noteAt: sideNoteOn ? target : null, newId: () => ++seq, onChanged: props.onChanged })
   }
 
   function stop() {
@@ -1354,15 +1321,16 @@ export function AiPanel(props: AiPanelProps) {
     }
   }
 
-  // 看得到（D 组 CN-132）：这一页（文件夹页「文件夹：周记 · 1篇」、首页「首页」……不再写「没打开笔记」），右栏开着网页再多一颗网页，@ 点名的笔记
+  // 看得到（2026-11-27 方案 2，@cn/ai-chat SeenStrip）：最左一句是这一页（文件夹页「周记 · 12 篇」、首页「首页」……不写「没打开笔记」），
+  // 右边小图标：选中的几个 / 几块、记入、右栏开着的网页、@ 点名的笔记、操作
   const files = useKnownFiles()
   const count = useMemo(() => (folder === null ? 0 : folderCount(folder, files)), [folder, files])
-  const seen = seenOf(props.tab, { board: isBoard, digest: props.digest, inbox: inbox.length, count: () => count })
+  const seen = seenOf(props.tab, { board: isBoard, ...(noteFile?.board ? { boardColor: noteFile.board.color } : {}), digest: props.digest, inbox: inbox.length, count: () => count })
   // 网页（右栏、中间分屏的另一格）各一颗，写清在哪；中间开着的网页是「这一页」那颗。默认操纵的那个写在「能动手」里
   const webTab = props.tab?.type === 'web' ? props.tab.id : null
-  const webSees = props.webPages
+  const webSees: SeenItem[] = props.webPages
     .filter((p) => p.url && p.key !== webTab)
-    .map((p) => ({ label: t('{where}网页：{host}', { where: t(WEB_PAGE_SAID[p.page]), host: hostOf(p.url) }), title: [t(WEB_PAGE_SAID[p.page]), p.title, p.url].filter(Boolean).join(' · ') }))
+    .map((p) => ({ key: `web:${p.key}`, icon: 'globe', full: t('{where}网页 · {host}', { where: t(WEB_PAGE_SAID[p.page]), host: hostOf(p.url) }), ...(p.title ? { sub: p.title } : {}) }))
   const webHand = props.webPages.find((p) => p.default)
   // 问候放不下时一级级收：先藏标志和那一行问候，再不行整个不画（按这一格实际放不放得下量：那一句有一行有两行）；
   // 底下那排快捷命令不在消息区里，一直在
@@ -1387,10 +1355,22 @@ export function AiPanel(props: AiPanelProps) {
     ro.observe(box)
     return () => ro.disconnect()
   })
-  const sees: { label: string; on?: boolean; title?: string }[] = [{ label: seen.see, on: !picked && !cardsHere }, ...webSees, ...[...mentions, ...c.mentions.map((m) => m.path).filter((p) => !mentions.includes(p))].map((m) => ({ label: `@${titleOf(m)}` }))]
   // 它在这一页能替你做的动作（右栏网页开着时是网页的，最可能是要它动网页）
   // 默认操纵的是这一页（中间开着的网页）时不写在哪，同别的「能动手」；是别的网页时写和那一颗一样的叫法
-  const hands = !webHand ? seen.hands : webHand.key === webTab ? t(HANDS.web) : t('在{where}网页点、填表、剪藏', { where: t(WEB_PAGE_SAID[webHand.page]) })
+  const hands = !webHand ? (seen.hands ? t(seen.hands) : null) : webHand.key === webTab ? t(HANDS.web) : t('在{where}网页中点击、填写表单、剪藏', { where: t(WEB_PAGE_SAID[webHand.page]) })
+  const ats = [...mentions, ...c.mentions.map((m) => m.path).filter((p) => !mentions.includes(p))]
+  const seeItems: SeenItem[] = [
+    ...(picked ? [{ key: 'picked', icon: 'list-selection', tone: 'acc' as const, label: String(picked.items.length), full: t('选中 · {n}', { n: picked.items.length }), sub: pickTip(picked.items, knownFiles).split('\n').join('、'), testid: 'ai-picked' }] : []),
+    ...(cardsHere && !picked
+      ? [{ key: 'cards', icon: 'list-selection', tone: 'acc' as const, label: String(cardsHere.items.length), full: cardsHere.where === 'board' ? t('白板选中 · {n} 张', { n: cardsHere.items.length }) : t('这篇选中 · {n} 块', { n: cardsHere.items.length }), sub: cardsHere.items.map((x) => x.text.trim().split('\n')[0]!.slice(0, 40)).join('、'), testid: 'ai-cards' }]
+      : []),
+    // 顺序照设计稿（design/seen-strip 方案 2）：网页、@、记入、操作
+    ...webSees,
+    ...(ats.length ? [{ key: 'at', icon: 'mention', ...(ats.length > 1 ? { label: String(ats.length) } : {}), full: ats.map((m) => `@${titleOf(m)}`).join('、') }] : []),
+    // 记笔记开着：「记入」那颗，点了打开那篇（还没记过一问、那篇还没建时点了只展开）
+    ...(noteOn ? [recItem(t, { target: titleOf(target!.path), side: sideNoteOn, ...(props.notes.some((n) => n.path === target!.path) ? { onOpen: () => props.onOpen(target!.path) } : {}) })] : []),
+    ...(hands ? [{ key: 'hands', icon: 'cursor', full: t('操作 · {what}', { what: hands }) }] : []),
+  ]
   /** 对话菜单「之前的对话」：点「+」收起来的那几段，新的在上；名字是那段第一问的原话（同读 PDF） */
   const olderItems: OlderChat[] = (older ?? []).map((c) => ({ id: c.id, label: c.label || place.label, at: c.at, asks: c.asks, pick: () => void C.switchOlder(place.key, c.id), disabled: running !== null }))
   // 实心主按钮一屏最多一个（DESIGN.md 组件）：只有最新那条带按钮的回答用实心，之前的「打开」「存成卡片」退成次按钮
@@ -1404,30 +1384,7 @@ export function AiPanel(props: AiPanelProps) {
       {props.nav.away && !props.nav.onPage ? (
         <AwayBar nav={props.nav} />
       ) : (
-      <Sees testid="ai-sees">
-        {picked && (
-          <Chip on testid="ai-picked" title={pickTip(picked.items, knownFiles)}>
-            {`选中的${picked.items.length}个`}
-          </Chip>
-        )}
-        {cardsHere && !picked && (
-          <Chip on testid="ai-cards" title={cardsHere.items.map((x) => x.text.trim().split('\n')[0]!.slice(0, 40)).join('\n')}>
-            {cardsHere.where === 'board' ? t('白板上选中的{n}张', { n: cardsHere.items.length }) : t('这篇里选中的{n}块', { n: cardsHere.items.length })}
-          </Chip>
-        )}
-        {sees.map((s) => (
-          <Chip key={s.label} on={s.on} {...(s.title ? { title: s.title } : {})}>
-            {s.label}
-          </Chip>
-        ))}
-        {hands && (
-          <Chip hands {...(webHand ? { title: t('AI 不说是哪个网页时动这一个；你点进别的网页就换成那个') } : {})}>
-            {`能动手：${hands}`}
-          </Chip>
-        )}
-        {/* 记笔记开着：「● 正在记进《…》」，点了打开那篇（还没记过一问、那篇还没建时点不了） */}
-        {noteOn && <RecChip target={titleOf(target!.path)} side={sideNoteOn} {...(props.notes.some((n) => n.path === target!.path) ? { onOpen: () => props.onOpen(target!.path) } : {})} />}
-      </Sees>
+      <SeenStrip testid="ai-sees" main={{ key: 'page', ...seen.main }} items={seeItems} />
       )}
       {/* 费曼学习讲着：顶上一句，照常能问、不记（已定 3） */}
       <AiNote />
@@ -1436,7 +1393,7 @@ export function AiPanel(props: AiPanelProps) {
       {/* 对话目录（task-3e53q「三、b」）：问过一问就在右边贴边出一列短横线；包一层好让它贴着这一格的右边 */}
       <div ref={msgsBox} className={'msgs-box' + (asked ? ' toc' : '')}>
       {/* 在这段对话里找（⇧⌘F）：问过的、答过的每一条，跳到那一处的字 */}
-      <BoardFind root={() => cell.current} host={() => msgsBox.current} cards=".um-wrap, .am" on={!props.hidden && !empty} owner="ai" placeholder={t('在这段对话里找')} toText />
+      <BoardFind root={() => cell.current} host={() => msgsBox.current} cards=".um-wrap, .am" on={!props.hidden && !empty} owner="ai" placeholder={t('在对话中查找')} toText />
       <div
         className={'msgs' + (empty ? ' greeting' : '') + (setup ? ' setup' : '')}
         ref={list}
@@ -1478,7 +1435,7 @@ export function AiPanel(props: AiPanelProps) {
               <UserMsgActs text={m.text ?? ''} place="chat" />
             </div>
           ) : (
-            <div key={m.id} className="am" data-testid="ai-msg" data-msg={m.id} data-engine={m.engine} data-src="AI的回答" aria-busy={m.pending || undefined} onContextMenu={(e) => !m.pending && onMessageMenu(e, m.text ?? '', { ...(m.by ? { by: m.by } : {}), key: place.key, msg: m.id })}>
+            <div key={m.id} className="am" data-testid="ai-msg" data-msg={m.id} data-engine={m.engine} data-src="AI 的回答" aria-busy={m.pending || undefined} onContextMenu={(e) => !m.pending && onMessageMenu(e, m.text ?? '', { ...(m.by ? { by: m.by } : {}), key: place.key, msg: m.id })}>
               {(m.read || m.by) && (
                 <div className="read">
                   {m.read && <Codicon name="check" size={12} />}
@@ -1496,7 +1453,7 @@ export function AiPanel(props: AiPanelProps) {
                 <StepRow key={s.id} s={s} />
               ))}
               {m.pending && !m.text && !m.steps?.length && !m.dupProgress && (
-                <div className="thinking">{queued?.id === m.id ? t('排在第 {n} 个，前面答完自动开始…', { n: queued.n }) : m.engine ? `${engines.find((e) => e.id === m.engine)?.label ?? ''}正在想…` : '正在想…'}</div>
+                <div className="thinking">{queued?.id === m.id ? t('排队第 {n} 个，前面的回答完成后自动开始…', { n: queued.n }) : m.engine ? `${engines.find((e) => e.id === m.engine)?.label ?? ''}正在想…` : '正在想…'}</div>
               )}
               {m.error && !cutOf(m, false).cut && errorOf(m, i)}
               {m.alert && (
@@ -1564,7 +1521,7 @@ export function AiPanel(props: AiPanelProps) {
                   ))}
                   {m.dups.length > (dupShown[m.id] ?? DUP_PAGE) && (
                     <button className="lnk dupmore" onClick={() => setDupShown((x) => ({ ...x, [m.id]: (x[m.id] ?? DUP_PAGE) + DUP_PAGE }))}>
-                      {`再显示${Math.min(DUP_PAGE, m.dups.length - (dupShown[m.id] ?? DUP_PAGE))}对（还有${m.dups.length - (dupShown[m.id] ?? DUP_PAGE)}对）`}
+                      {`再显示 ${Math.min(DUP_PAGE, m.dups.length - (dupShown[m.id] ?? DUP_PAGE))} 对（还有 ${m.dups.length - (dupShown[m.id] ?? DUP_PAGE)} 对）`}
                     </button>
                   )}
                 </div>
@@ -1576,10 +1533,10 @@ export function AiPanel(props: AiPanelProps) {
                   <span className="rd">
                     {m.dupProgress.total ? (
                       <>
-                        正在找重复：已比<span className="num">{m.dupProgress.done}/{m.dupProgress.total}</span>篇
+                        正在查找重复：已比较 <span className="num">{m.dupProgress.done}/{m.dupProgress.total}</span> 篇
                         {m.dups?.length ? (
                           <>
-                            ，找到<span className="num">{m.dups.length}</span>对
+                            ，找到 <span className="num">{m.dups.length}</span> 对
                           </>
                         ) : null}
                       </>
@@ -1589,7 +1546,7 @@ export function AiPanel(props: AiPanelProps) {
                   </span>
                   <button className="btn btn-sm" onClick={() => void window.cn.stopDuplicates()}>
                     <Codicon name="debug-stop" size={12} />
-                    停下
+                    停止
                   </button>
                 </div>
               )}
@@ -1603,7 +1560,7 @@ export function AiPanel(props: AiPanelProps) {
                     <FilePath path={m.draft.path} code />
                     <span className="rest">
                       {'· '}
-                      <span className="num">{m.draft.words}</span>字 · AI写的草稿
+                      <span className="num">{m.draft.words}</span> 字 · AI 写的草稿
                     </span>
                   </div>
                   <p>{m.draft.head}</p>
@@ -1646,9 +1603,9 @@ export function AiPanel(props: AiPanelProps) {
               <div className="savedcard" data-testid="cmd-saved">
                 <div className="t">
                   <Codicon name="pass" size={16} />
-                  {`存成了 /${savedCmd.name}`}
+                  {`已保存为 /${savedCmd.name}`}
                 </div>
-                <div className="s">{withKeys(`${tagsOf(savedCmd).map((t) => t[0]).join(' · ')}。在 / 菜单和 {k:search} 的「让AI做」里，打 / 试试。`)}</div>
+                <div className="s">{withKeys(`${tagsOf(savedCmd).map((t) => t[0]).join(' · ')}。在 / 菜单和 {k:search} 的「让 AI 做」中，输入 / 试试。`)}</div>
               </div>
               <div className="saverow">
                 <Codicon name="symbol-event" size={14} />
@@ -1665,7 +1622,7 @@ export function AiPanel(props: AiPanelProps) {
               调出满意的样子了？
               <button className="btn btn-sm" onClick={() => openSave()}>
                 <Codicon name="save" size={14} />
-                存成命令
+                存储为命令
               </button>
             </div>
           ))}
@@ -1704,7 +1661,7 @@ export function AiPanel(props: AiPanelProps) {
             side={{ id: openSide.id, quote: openSide.quote, name: sideName(openSide), msgs: openSide.msgs.map((m) => ({ id: m.id, role: m.role, text: m.text ?? '', ...(m.error ? { error: m.error } : {}), ...(m.mats ? { mats: m.mats } : {}), ...(m.engine ? { engine: m.engine } : {}), ...(m.steps ? { steps: m.steps } : {}) })) }}
             group={openGroup.sides.map((s) => ({ id: s.id, name: sideName(s) }))}
             running={C.sideRunning(openSide.id) !== undefined}
-            record={sideNoteOn ? { icon: 'note', text: t('答完记进《{name}》', { name: noteName(titleOf(target!.path), 18) }) } : { icon: 'comment-discussion', text: '跟着这段对话存，不写进笔记' }}
+            record={sideNoteOn ? { icon: 'note', text: t('回答后记录到《{name}》', { name: noteName(titleOf(target!.path), 18) }) } : { icon: 'comment-discussion', text: '随此对话保存，不写入笔记' }}
             conv={place.key}
             picks={cp.picks}
             link={{ key: place.key, msg: openSide.msg }}
@@ -1718,7 +1675,7 @@ export function AiPanel(props: AiPanelProps) {
             onSwitch={(id) => C.showSide(place.key, id)}
             onPut={(text) => {
               c.add({ kind: 'quote', text, src: `旁支 · ${sideName(openSide)}` })
-              app().notice(t('插进了主对话的输入框，没发'))
+              app().notice(t('已插入主对话输入框，未发送'))
             }}
             menu={{
               title: '这段对话的旁支',
@@ -1729,7 +1686,7 @@ export function AiPanel(props: AiPanelProps) {
             onNotice={showNote}
             takeFocus={C.takeSideFocus}
             onGrow={() => revealSide(list.current, host, openGroup.key)}
-            omniWhere={t('收起旁支后，在输入框下面那行改')}
+            omniWhere={t('收起旁支后在输入框下方更改')}
           />,
           host,
         )}
@@ -1747,7 +1704,7 @@ export function AiPanel(props: AiPanelProps) {
       {noteTip && !pasteNote && <NoteTip text={noteTip.text} {...(noteTip.ok ? { ok: true } : {})} {...(noteTip.acts ? { acts: noteTip.acts } : {})} />}
       <AiInput
         c={c}
-        placeholder={cp.none ? t('跟AI说，/ 选命令，@ 引用笔记') : t('跟{name}说，/ 选命令，@ 引用笔记', { name: engines.find((e) => e.id === engine)?.label ?? 'Claude Code' })}
+        placeholder={cp.none ? t('输入消息，/ 命令，@ 引用笔记') : t('向 {name} 提问，/ 命令，@ 引用笔记', { name: engines.find((e) => e.id === engine)?.label ?? 'Claude Code' })}
         hint="↵ 发送"
         picks={cp.picks}
         // 开着旁支时缩成一行灰字（方向 A：不和旁支的输入框摞着），点它收起旁支、回到这里；全能模式那行一起藏起来
@@ -1762,14 +1719,14 @@ export function AiPanel(props: AiPanelProps) {
             <div className="aiin-wait" data-testid="ai-wait">
               <span>
                 {C.fullAt() !== null
-                  ? t('同时在答 {m} 段，排在第 {n} 个', { m: C.fullAt()!, n: queued.n })
-                  : t('{name}一次答一段，排在第 {n} 个', { name: engines.find((e) => e.id === engine)?.label ?? engine, n: queued.n })}
+                  ? t('{m} 个对话回答中，排队第 {n} 个', { m: C.fullAt()!, n: queued.n })
+                  : t('{name} 一次回答一个，排队第 {n} 个', { name: engines.find((e) => e.id === engine)?.label ?? engine, n: queued.n })}
               </span>
               {ahead && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <button data-testid="ai-wait-go" title={t('「{name}」那边还在答', { name: ahead.label })} onClick={() => jumpToChat(ahead.key, ahead.id)}>
-                    {t('去看看')}
+                  <button data-testid="ai-wait-go" title={t('「{name}」回答中', { name: ahead.label })} onClick={() => jumpToChat(ahead.key, ahead.id)}>
+                    {t('查看')}
                   </button>
                 </>
               )}
@@ -1793,7 +1750,7 @@ export function AiPanel(props: AiPanelProps) {
           doc={noteDoc}
           current={noteDoc ? target : (noteTo ?? null)}
           inbox={noteDoc ? null : inboxTarget()}
-          hint={noteDoc ? t('看文档时默认：记笔记关、旁支关。改了这两颗，下次看文档照改后的来。') : t('以后在{place}聊：每段对话打开「记笔记」时都先问这一句。', { place: place.label })}
+          hint={noteDoc ? t('阅读文档时的默认：记录关、旁支关。更改后下次照此设置。') : t('以后在{place}对话时，每次打开「记笔记」都先询问。', { place: place.label })}
           notes={props.notes.map((n) => n.path).filter((p) => /\.md$/i.test(p))}
           onPick={pickNoteTarget}
           onClose={() => setNoteMenu(null)}

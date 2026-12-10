@@ -79,7 +79,7 @@ test('⌘K 各种打法没选网页时 0 个对外请求：10ms 内回车、40ms
     await palBox(page).fill('readme.md')
     await expect(pal(page).locator('.pal-row.on')).toContainText('readme')
     await expect(pal(page).locator('.pal-row').first()).not.toContainText('在右栏网页里')
-    await expect(pal(page).locator('.pal-row', { hasText: '在右栏网页里打开' })).toHaveAttribute('aria-selected', 'false')
+    await expect(pal(page).locator('.pal-row', { hasText: '在右栏网页中打开' })).toHaveAttribute('aria-selected', 'false')
     await shotWindow(run, 'r3-palette-urlname')
     await page.keyboard.press('Escape')
 
@@ -90,7 +90,7 @@ test('⌘K 各种打法没选网页时 0 个对外请求：10ms 内回车、40ms
     await page.keyboard.press('Meta+k')
     await palBox(page).fill('特斯拉股价')
     await page.waitForTimeout(1000)
-    await expect(pal(page).locator('.pal-none')).toHaveText('笔记和PDF里都没有「特斯拉股价」这几个字')
+    await expect(pal(page).locator('.pal-none')).toHaveText('笔记和 PDF 里都没有「特斯拉股价」这几个字')
     await expect(pal(page).locator('.pal-none-why')).toHaveText('回车没有可打开的，⌘↵ 去网页搜')
     // 不沾边的不列在「意思相近」下面（task-j0249：宁可少出也不出不沾边的）
     await expect(pal(page).locator('.pal-g', { hasText: '意思相近' })).toHaveCount(0)
@@ -109,7 +109,7 @@ test('⌘K 各种打法没选网页时 0 个对外请求：10ms 内回车、40ms
       await page.keyboard.press('Meta+k')
       await palBox(page).fill(url)
       await page.waitForTimeout(400)
-      await expect(pal(page).locator('.pal-row.on')).toContainText('在右栏网页里打开')
+      await expect(pal(page).locator('.pal-row.on')).toContainText('在右栏网页中打开')
       mark = await netMark(run)
       await page.keyboard.press('Enter')
       await expect(pal(page)).toHaveCount(0)
@@ -131,7 +131,7 @@ const askBox = (page: Page) => ai(page).getByRole('textbox', { name: '问 AI' })
 const userMsgs = (page: Page) => ai(page).locator('.um-wrap .um')
 const aiTexts = (page: Page) => ai(page).getByTestId('reading-msg').locator('.txt')
 const queued = (page: Page) => ai(page).getByTestId('reading-queued')
-const stopBtn = (page: Page) => ai(page).getByRole('button', { name: '停下' })
+const stopBtn = (page: Page) => ai(page).getByRole('button', { name: '停止' })
 const sendBtn = (page: Page) => ai(page).getByRole('button', { name: '发送' })
 
 async function openPdf(page: Page) {
@@ -141,7 +141,7 @@ async function openPdf(page: Page) {
   await expect(tabOn(page)).toHaveText('第3讲 线性映射.pdf')
   await expect(pdfPage(page, 1).locator('canvas[data-ready="1"]')).toBeAttached({ timeout: 15_000 })
   await openAi(page)
-  await expect(ai(page).getByTestId('reading-sees')).toContainText('读过全文5页')
+  await expect(ai(page).getByTestId('reading-sees')).toContainText('全文 · 5 页')
 }
 async function drawBox(page: Page, n: number, a: [number, number], b: [number, number]) {
   const el = pdfPage(page, n)
@@ -262,7 +262,7 @@ test('AI 在答时打字按 ⌘↵：排上队写着「带第几页」，发出�
     await askPageRunning(page)
     await askBox(page).fill('问题乙：像是什么')
     await askBox(page).press('Meta+Enter')
-    await expect(queued(page)).toContainText('答完上一问自动发出（带第1页）：问题乙：像是什么')
+    await expect(queued(page)).toContainText('答完上一问自动发出（带第 1 页）：问题乙：像是什么')
     await expect(userMsgs(page)).toHaveCount(3, { timeout: 20_000 })
     await expect(userMsgs(page).last()).toHaveText('问题乙：像是什么')
     await expect(sendBtn(page)).toBeVisible({ timeout: 15_000 })
@@ -300,7 +300,7 @@ async function dreamNow(page: Page) {
   await expect(dreamPanel(page).getByTestId('dream-summary')).toContainText('整理了', { timeout: 60_000 })
 }
 
-test('梦游报告里收下归类那条、那篇正开着：标签跟过去，不说「在外面改名」；撤回的提交说明是中文「撤回梦游：…」', async () => {
+test('梦游报告里收下归类那条、那篇正开着：标签跟过去，不说「在外面改名」；撤销的提交说明是中文「撤销梦游：…」', async () => {
   const run = await launch({ ...DREAM_VAULT }, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   try {
@@ -312,32 +312,32 @@ test('梦游报告里收下归类那条、那篇正开着：标签跟过去，�
     await dreamPanel(page).getByTestId('dream-detail').getByRole('button', { name: '收下', exact: true }).click()
     // 收下的提示在底栏，带撤回（task-m552v：点一条是中间开它，不再开「在树里看」的预览条）
     const pv = toast(page)
-    await expect(pv).toContainText('收下了「极光」，一次提交进了main')
+    await expect(pv).toContainText('已收下「极光」，已提交到 main')
     await expect.poll(() => existsSync(join(vault, '收件箱/极光.md'))).toBe(false)
     // 标签跟到新地方（编辑器的「所在文件夹」不再是收件箱），几秒里没有「在外面」那句
     await expect.poll(async () => (await page.evaluate(() => [...document.querySelectorAll('.cm-editor')].length)) > 0).toBe(true)
     await page.waitForTimeout(2500)
-    expect((await toasts()).filter((t) => /在外面/.test(t))).toEqual([])
+    expect((await toasts()).filter((t) => /在外面|在外部/.test(t))).toEqual([])
     await shotWindow(run, 'r3-dream-take-open')
     // 撤回：文件回收件箱，提交说明中文
-    await pv.getByRole('button', { name: /撤回/ }).click()
+    await pv.getByRole('button', { name: /撤销/ }).click()
     await expect.poll(() => existsSync(join(vault, '收件箱/极光.md'))).toBe(true)
-    await expect.poll(() => lastSubject(vault)).toMatch(/^撤回梦游/)
+    await expect.poll(() => lastSubject(vault)).toMatch(/^撤销梦游/)
     expect(lastSubject(vault)).not.toMatch(/Revert/)
     await page.waitForTimeout(2000)
-    expect((await toasts()).filter((t) => /在外面/.test(t))).toEqual([])
+    expect((await toasts()).filter((t) => /在外面|在外部/.test(t))).toEqual([])
     // 真在外面（访达）只挪了文件夹：说挪到了哪，不说「改名成了」同一个名字（中间开着梦游那条：先回到那篇的标签）
     await page.locator('[role="tab"][data-path="收件箱/极光.md"]').click()
     await expect(tabOn(page)).toHaveText('极光')
     mkdirSync(join(vault, '素材/旅行'), { recursive: true })
     renameSync(join(vault, '收件箱/极光.md'), join(vault, '素材/旅行/极光.md'))
-    await expect(toast(page)).toContainText('「极光」在外面挪到了素材/旅行，标签跟过去了')
+    await expect(toast(page)).toContainText('「极光」已在外部移动到 素材/旅行，标签页已更新')
   } finally {
     await run.close()
   }
 })
 
-test('收下挪老图后在图那一行改了字（给图写说明），点「撤回」照样撤得回：图回原处、链接改回、写的说明留着', async () => {
+test('收下挪老图后在图那一行改了字（给图写说明），点「撤销」照样撤得回：图回原处、链接改回、写的说明留着', async () => {
   const L5 = '# Lecture05 笔记\n\n这一讲讲比较静态。\n\n![](../../附件/image-1.png)\n\n最后一段。\n'
   const run = await launch({ '课程/ecp/Lecture05 笔记.md': L5, '附件/image-1.png': solidPng(64, 40, [80, 140, 120]) }, { CN_AI_FAKE: '1' })
   const { page, vault } = run
@@ -345,9 +345,9 @@ test('收下挪老图后在图那一行改了字（给图写说明），点「�
   try {
     await openNote(page, 'Lecture05 笔记')
     await dreamNow(page)
-    await dreamPanel(page).getByTestId('dream-item').filter({ hasText: /老图/ }).click()
+    await dreamPanel(page).getByTestId('dream-item').filter({ hasText: /旧图片/ }).click()
     await dreamPanel(page).getByTestId('dream-detail').getByRole('button', { name: '收下', exact: true }).click()
-    await expect(toast(page)).toContainText('梦游挪了图，链接已更新')
+    await expect(toast(page)).toContainText('梦游已移动图片，链接已更新')
     await expect.poll(() => readFileSync(note, 'utf8')).toContain('../../附件/课程/ecp/Lecture05%20笔记/image-1.png')
     // 点那一条中间开了它的预览（task-m552v）：回到那篇的标签
     await page.locator('[role="tab"][data-path="课程/ecp/Lecture05 笔记.md"]').click()
@@ -360,20 +360,20 @@ test('收下挪老图后在图那一行改了字（给图写说明），点「�
     await page.keyboard.press('Enter')
     await waitSaved(page)
     await expect.poll(() => readFileSync(note, 'utf8')).toContain('![这是比较静态的示意](../../附件/课程/ecp/Lecture05%20笔记/image-1.png)')
-    await toast(page).getByRole('button', { name: '撤回' }).click()
-    await expect(toast(page)).toContainText('撤回了，老图回到了原处')
+    await toast(page).getByRole('button', { name: '撤销' }).click()
+    await expect(toast(page)).toContainText('已撤销，旧图片已恢复到原处')
     await expect.poll(() => existsSync(join(vault, '附件/image-1.png'))).toBe(true)
     await page.waitForTimeout(1500)
     await waitSaved(page)
     expect(readFileSync(note, 'utf8')).toBe(L5.replace('![](../../附件/image-1.png)', '![这是比较静态的示意](../../附件/image-1.png)'))
-    expect(lastSubject(vault)).toMatch(/^撤回梦游：把 1 张老图/)
+    expect(lastSubject(vault)).toMatch(/^撤销梦游：把 1 张旧图片/)
     expect(gitStatus(vault)).toBe('')
   } finally {
     await run.close()
   }
 })
 
-test('历史「还没提交的改动」对比标签开着时点「现在提交」：标签马上刷新成「都提交了」；再打字又列出来', async () => {
+test('历史「未提交的改动」对比标签开着时点「立即提交」：标签马上刷新成「已全部提交」；再打字又列出来', async () => {
   const run = await launch({ '长文.md': '# 长文\n\n第一段。\n', 'b.md': '# b\n\n乙。\n' })
   const { page } = run
   try {
@@ -383,19 +383,19 @@ test('历史「还没提交的改动」对比标签开着时点「现在提交�
     await page.keyboard.press('End')
     await page.keyboard.type('我加的一句')
     await waitSaved(page)
-    await expect(page.getByTestId('git-changed')).toContainText('1处没提交', { timeout: 10_000 })
+    await expect(page.getByTestId('git-changed')).toContainText('未提交 · 1', { timeout: 10_000 })
     await rail(page).getByRole('button', { name: '历史' }).click()
     const hist = page.getByRole('complementary', { name: '历史' })
-    await hist.getByTestId('history-pending').getByRole('button', { name: /还没提交的改动/ }).click()
+    await hist.getByTestId('history-pending').getByRole('button', { name: /未提交的改动/ }).click()
     const dv = page.getByTestId('diff-tab')
     await expect(dv.locator('[data-file="长文.md"]')).toBeVisible()
-    await expect(acts(page).getByTestId('page-note')).toHaveText('还没提交的改动 · 1处')
-    await hist.getByTestId('history-pending').getByRole('button', { name: /现在提交/ }).click()
+    await expect(acts(page).getByTestId('page-note')).toHaveText('未提交的改动 · 1 处')
+    await hist.getByTestId('history-pending').getByRole('button', { name: /立即提交/ }).click()
     await expect(hist.getByTestId('history-pending')).toHaveCount(0)
     // 不切标签：对比标签自己刷新
-    await expect(acts(page).getByTestId('page-note')).toHaveText('都提交了')
+    await expect(acts(page).getByTestId('page-note')).toHaveText('已全部提交')
     await expect(dv.locator('[data-file="长文.md"]')).toHaveCount(0)
-    await expect(dv).toContainText('都提交了，没有还没提交的改动')
+    await expect(dv).toContainText('已全部提交')
     await expect(acts(page).getByRole('button', { name: '上一处' })).toBeDisabled()
     await expect(acts(page).getByRole('button', { name: '下一处' })).toBeDisabled()
     await shotWindow(run, 'r3-history-working-committed')
@@ -405,7 +405,7 @@ test('历史「还没提交的改动」对比标签开着时点「现在提交�
     await page.keyboard.press('End')
     await page.keyboard.type('第二回')
     await waitSaved(page)
-    await page.getByRole('tab', { name: /还没提交的改动/ }).click()
+    await page.getByRole('tab', { name: /未提交的改动/ }).click()
     await expect(dv.locator('[data-file="长文.md"]')).toBeVisible()
     await expect(dv).toContainText('第二回')
   } finally {

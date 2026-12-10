@@ -43,10 +43,10 @@ test('文档里点第 2 张图：软件里看大图「第2张，共4张」，→
     await shot(run, '1-文档里三张图')
 
     await imgs.nth(1).click()
-    const big = page.getByRole('dialog', { name: '看大图' })
+    const big = page.getByRole('dialog', { name: '查看大图' })
     await expect(big.locator('img')).toBeVisible()
     await expect(big.locator('img')).toHaveAttribute('src', /b\.png$/)
-    await expect(big.locator('p')).toHaveText('b.png · 第2张，共4张')
+    await expect(big.locator('p')).toHaveText('b.png · 第 2 张，共 4 张')
     // 图按长宽比撑到窗口里放得下的最大（1600×600 的宽图：宽是窗口的 92%）
     const w = await big.locator('img').evaluate((e) => e.getBoundingClientRect().width / window.innerWidth)
     expect(w).toBeGreaterThan(0.9)
@@ -54,31 +54,31 @@ test('文档里点第 2 张图：软件里看大图「第2张，共4张」，→
 
     await page.keyboard.press('ArrowRight')
     await expect(big.locator('img')).toHaveAttribute('src', /c\.png$/)
-    await expect(big.locator('p')).toHaveText('c.png · 第3张，共4张')
+    await expect(big.locator('p')).toHaveText('c.png · 第 3 张，共 4 张')
     await shot(run, '3-右键头到第3张')
     // 第 4 张是动图：放的是原文件（不是缩略图），原图大小读得出来
     await page.keyboard.press('ArrowRight')
-    await expect(big.locator('p')).toHaveText('d.gif · 第4张，共4张')
+    await expect(big.locator('p')).toHaveText('d.gif · 第 4 张，共 4 张')
     await expect(big.locator('img')).toHaveAttribute('src', /d\.gif$/)
     expect(await big.locator('img').evaluate((e: HTMLImageElement) => [e.complete, e.naturalWidth])).toEqual([true, 1])
     // 到最后一张再 → 回到第一张，← 回最后一张
     await page.keyboard.press('ArrowRight')
-    await expect(big.locator('p')).toHaveText('a.png · 第1张，共4张')
+    await expect(big.locator('p')).toHaveText('a.png · 第 1 张，共 4 张')
     await page.keyboard.press('ArrowLeft')
-    await expect(big.locator('p')).toHaveText('d.gif · 第4张，共4张')
+    await expect(big.locator('p')).toHaveText('d.gif · 第 4 张，共 4 张')
 
     await page.keyboard.press('Escape')
     await expect(big).toHaveCount(0)
 
     // 文档里直接点那张动图：也进看大图
     await imgs.nth(3).click()
-    await expect(big.locator('p')).toHaveText('d.gif · 第4张，共4张')
+    await expect(big.locator('p')).toHaveText('d.gif · 第 4 张，共 4 张')
     await page.keyboard.press('Escape')
     await expect(big).toHaveCount(0)
 
     // 点图外的空处也关
     await imgs.nth(0).click()
-    await expect(big.locator('p')).toHaveText('a.png · 第1张，共4张')
+    await expect(big.locator('p')).toHaveText('a.png · 第 1 张，共 4 张')
     await big.click({ position: { x: 10, y: 10 } })
     await expect(big).toHaveCount(0)
 
@@ -109,7 +109,7 @@ test('点字、点图旁边、点说明、方向键走过图那一行：都不�
     const imgs = pane(page).locator('.cm-content .cm-image img')
     await expect(imgs).toHaveCount(2)
     for (let i = 0; i < 2; i++) await expect.poll(() => imgs.nth(i).evaluate((e: HTMLImageElement) => e.complete && e.naturalWidth)).toBeGreaterThan(100)
-    const big = page.getByRole('dialog', { name: '看大图' })
+    const big = page.getByRole('dialog', { name: '查看大图' })
     const none = async () => {
       await page.waitForTimeout(150)
       await expect(big).toHaveCount(0)
@@ -139,7 +139,7 @@ test('点字、点图旁边、点说明、方向键走过图那一行：都不�
 
     // 点图才弹，Esc 关
     await imgs.nth(1).click()
-    await expect(big.locator('p')).toHaveText('宽.png · 第2张，共2张')
+    await expect(big.locator('p')).toHaveText('宽.png · 第 2 张，共 2 张')
     await page.keyboard.press('Escape')
     await expect(big).toHaveCount(0)
     await page.waitForTimeout(1200)

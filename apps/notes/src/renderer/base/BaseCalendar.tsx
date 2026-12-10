@@ -79,14 +79,14 @@ export function BaseCalendar(props: LayoutPart & { dot(rec: BaseRec): string }) 
       </div>
       <div className="bl-tray" data-drop={`${props.id}none:`} data-part={PART.tray}>
         <Codicon name="calendar" size={14} />
-        <span>{t('没排日子的{n}条', { n: undated.length })}</span>
+        <span>{t('未安排日期的 {n} 条', { n: undated.length })}</span>
         {undated.map((r) => (
           <div key={r.path} className="cal-chip mad" data-drag={props.keyOf(r.path)} title={r.name}>
             <i className="cal-dot" style={{ background: props.dot(r) }} />
             <span className="nm">{r.name}</span>
           </div>
         ))}
-        <span className="bl-tray-tip">{t('拖进格子定日子，拖回这里清掉日期')}</span>
+        <span className="bl-tray-tip">{t('拖进格子设置日期，拖回此处清除日期')}</span>
       </div>
       <MonthGrid lang={lang} month={month} today={ctx.today} items={items} weekStart={1} />
     </div>

@@ -50,7 +50,7 @@ test('⌘K 意思相近：不沾边的一条不出，沾边的出最该出的那
     const type = async (word: string) => {
       await page.keyboard.press('Meta+k')
       await palBox(page).fill(word)
-      await expect(pal(page).locator('.pal-g', { hasText: '网页和AI' })).toBeVisible()
+      await expect(pal(page).locator('.pal-g', { hasText: '网页和 AI' })).toBeVisible()
       await page.waitForTimeout(1200)
       return groups(page)
     }

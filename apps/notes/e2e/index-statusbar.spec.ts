@@ -10,16 +10,16 @@ import { dirname, join } from 'node:path'
 import { launch } from './app'
 import { makeObsidianBig } from './fixtures/obsidian-big'
 
-const JOB = /^建索引(\d+)\/(\d+)$/
-const PAUSED = /^建索引(\d+)\/(\d+) · 已暂停$/
+const JOB = /^建索引 (\d+)\/(\d+)$/
+const PAUSED = /^建索引 (\d+)\/(\d+) · 已暂停$/
 
 async function importBig(page: Page) {
   await page.keyboard.press('Meta+k')
-  await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('导入旧笔记')
-  await page.getByRole('option', { name: /导入旧笔记…/ }).click()
-  const sheet = page.getByRole('dialog', { name: '导入旧笔记' })
-  await sheet.getByRole('button', { name: /^Markdown文件夹/ }).click()
-  await sheet.getByRole('button', { name: /^导入\d+篇$/ }).click()
+  await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('导入笔记')
+  await page.getByRole('option', { name: /导入笔记…/ }).click()
+  const sheet = page.getByRole('dialog', { name: '导入笔记' })
+  await sheet.getByRole('button', { name: /^Markdown 文件夹/ }).click()
+  await sheet.getByRole('button', { name: /^导入 \d+ 篇$/ }).click()
   await expect(sheet.getByTestId('import-result')).toBeVisible({ timeout: 10 * 60_000 })
   await page.keyboard.press('Escape')
   await expect(sheet).toHaveCount(0)
@@ -80,7 +80,7 @@ test('导入样本库以后：底栏「建索引 N/M」带细进度，数往上�
     await expect(detail.locator('dt').nth(1)).toHaveText('进度')
     await expect(detail.locator('dt').nth(2)).toHaveText('已用')
     await expect(detail.locator('dd').first()).toHaveText(/^(全文 · PDF|向量|向量 · 换模型重建)$/)
-    await expect(detail.locator('dd').nth(1)).toHaveText(/^\d+\/\d+(段|个PDF)$/)
+    await expect(detail.locator('dd').nth(1)).toHaveText(/^\d+\/\d+ (段|个PDF)$/)
     await expect(detail.locator('.mtx')).toHaveCount(0)
     await expect(detail.getByRole('button', { name: /暂停/ })).toHaveCount(0)
     const used = async () => (await detail.locator('dt:has-text("已用") + dd').innerText()).trim()
@@ -88,7 +88,7 @@ test('导入样本库以后：底栏「建索引 N/M」带细进度，数往上�
     // 「已用」自己在走（详情开着时每秒走一下）
     await expect.poll(used, { timeout: 5000 }).not.toBe(u0)
     // 约剩：这一阶段量够 15 秒才写，按最近半分钟的快慢估（2026-11-27 用户定），开头不写
-    await expect(detail.locator('dt:has-text("约剩") + dd')).toHaveText(/^(\d+(\.\d)?(分钟|小时)|不到1分钟)$/, { timeout: 60_000 })
+    await expect(detail.locator('dt:has-text("约剩") + dd')).toHaveText(/^(\d+(\.\d)? (分钟|小时)|不到 1 分钟)$/, { timeout: 60_000 })
     // 暂停（2026-11-27 用户要能暂停）：底栏写「· 已暂停」、不转圈、数不动，详情里写「已暂停」、约剩不写、按钮换成「继续」，弹层还开着
     await detail.getByRole('menuitem', { name: '暂停' }).click()
     await expect(job).toHaveText(PAUSED)
@@ -139,7 +139,7 @@ test('B 浮岛书桌：建索引那一项也单独写在底栏（不收进「后
     const job = page.getByTestId('job-index')
     await expect(job).toHaveText(JOB, { timeout: 60_000 })
     await expect(job.getByRole('progressbar')).toBeVisible()
-    await expect(page.locator('footer.status')).not.toContainText(/后台\d+件/)
+    await expect(page.locator('footer.status')).not.toContainText(/后台任务 · \d+/)
     await job.click()
     await expect(page.getByTestId('index-detail').getByRole('menuitem', { name: '暂停' })).toBeVisible()
     await page.keyboard.press('Escape')

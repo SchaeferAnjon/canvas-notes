@@ -57,7 +57,7 @@ test('CN-46/47/48 历史：点文件中间开对比标签（并排、两列行�
   try {
     await shotTone(page)
     // 左栏收起，中间栏够宽（≥ 900）才并排
-    await page.getByRole('button', { name: '收起左栏' }).click()
+    await page.getByRole('button', { name: '隐藏左栏' }).click()
     await gitAct(page, '历史')
     const rows = await commitFiles(page, '可视化：高维准正交')
     await expect(rows).toHaveText([/课程\/ecp\/Lecture05 笔记\.md\+1$/, /课程\/ecp\/高维准正交\.html\+451$/, /附件\/image-3\.png$/])
@@ -73,7 +73,7 @@ test('CN-46/47/48 历史：点文件中间开对比标签（并排、两列行�
     const dv = diffTab(page)
     const md = dv.locator(`[data-file="${NOTE_PATH}"]`)
     await expect(md.locator('.dv-fh')).toContainText('+1 −0')
-    await expect(md.locator('.dv-sum')).toHaveText('「第 10 页 · 小标题 10」那段加了链接「可视化 · 高维准正交」')
+    await expect(md.locator('.dv-sum')).toHaveText('「第 10 页 · 小标题 10」一节添加链接「可视化 · 高维准正交」')
     // 源码看法、并排：两列各有行号，抬头写清楚哪一版
     await page.getByTestId('tab-acts').getByRole('tab', { name: '源码' }).click()
     await expect(page.getByTestId('tab-acts').getByRole('tab', { name: '并排' })).toHaveAttribute('aria-selected', 'true')
@@ -90,7 +90,7 @@ test('CN-46/47/48 历史：点文件中间开对比标签（并排、两列行�
     // 没改的折起来：上面、下面各一条；一直点开，最后整篇都在（两边行数 = 文件行数）
     const folds = md.locator('.cm-merge-b .cm-collapsedLines')
     await expect(folds).toHaveCount(2)
-    await expect(folds.first()).toHaveText(/^展开没改的 \d+ 行$/)
+    await expect(folds.first()).toHaveText(/^展开 \d+ 行未修改内容$/)
     await shotWindow(run, 'cn48-history-split')
     while ((await folds.count()) > 0) await folds.first().click()
     const total = NOTE.split('\n').length + 1
@@ -100,7 +100,7 @@ test('CN-46/47/48 历史：点文件中间开对比标签（并排、两列行�
 
     // 新建的 HTML：一行「新文件 · 18 KB · 451 行」，预览、看源码；源码默认收起
     const html = dv.locator('[data-file="课程/ecp/高维准正交.html"]')
-    await expect(html.locator('.dv-one .meta')).toHaveText(/^新文件 · \d+ KB · 452行$/)
+    await expect(html.locator('.dv-one .meta')).toHaveText(/^新文件 · \d+ KB · 452 行$/)
     await expect(html.locator('.cm-editor')).toHaveCount(0)
     await html.getByRole('button', { name: '看源码' }).click()
     await expect(html.locator('.cm-editor')).toHaveCount(1)
@@ -141,7 +141,7 @@ test('CN-46/47/48 历史：点文件中间开对比标签（并排、两列行�
     await shotWindow(run, 'cn47-moved-file')
 
     // 中间栏窄于 900：自动合一（左栏开回来）
-    await page.getByRole('button', { name: '展开左栏' }).click()
+    await page.getByRole('button', { name: '显示左栏' }).click()
     await (await commitFiles(page, '可视化：高维准正交')).filter({ hasText: 'Lecture05 笔记.md' }).click()
     await expect(page.getByTestId('tab-acts').getByRole('tab', { name: '合一' })).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByTestId('tab-acts').getByRole('tab', { name: '并排' })).toBeDisabled()
@@ -152,7 +152,7 @@ test('CN-46/47/48 历史：点文件中间开对比标签（并排、两列行�
   }
 })
 
-test('CN-46 历史文件行：双击打开这篇；右键「打开 · 在新标签打开 · 看这一版 · 在访达中显示 · 拷贝路径」，挪走的只有「看这一版」「拷贝路径」能点', async () => {
+test('CN-46 历史文件行：双击打开这篇；右键「打开 · 在新标签页中打开 · 查看此版本 · 在访达中显示 · 拷贝路径」，挪走的只有「查看此版本」「拷贝路径」能点', async () => {
   const run = await launch({ 'a.md': '# a\n' }, {}, prepare)
   const { page } = run
   try {
@@ -165,8 +165,8 @@ test('CN-46 历史文件行：双击打开这篇；右键「打开 · 在新标�
     // 图片：右键「看这一版」能看到那一版的图
     await rows.filter({ hasText: 'image-3.png' }).click({ button: 'right' })
     const m = await openedMenu(run)
-    expect(menuLabels(m)).toEqual(['打开', '在新标签打开', '看这一版', '在访达中显示', '拷贝路径'])
-    await pickMenu(run, '看这一版')
+    expect(menuLabels(m)).toEqual(['打开', '在新标签页中打开', '查看此版本', '在访达中显示', '拷贝路径'])
+    await pickMenu(run, '查看此版本')
     await expect(tabOn(page)).toHaveText(/^image-3\.png · [0-9a-f]{7}那一版$/)
     await expect(diffTab(page).locator('.dv-imgs img')).toHaveCount(1)
 
@@ -174,9 +174,9 @@ test('CN-46 历史文件行：双击打开这篇；右键「打开 · 在新标�
     const old = await commitFiles(page, '剪藏整页：雷克雅未克')
     await old.filter({ hasText: '雷克雅未克' }).click({ button: 'right' })
     const m2 = await openedMenu(run)
-    for (const l of ['打开', '在新标签打开', '在访达中显示']) expect(enabledOf(m2, l)).toBe(false)
-    expect(enabledOf(m2, '看这一版')).toBe(true)
-    await pickMenu(run, '看这一版')
+    for (const l of ['打开', '在新标签页中打开', '在访达中显示']) expect(enabledOf(m2, l)).toBe(false)
+    expect(enabledOf(m2, '查看此版本')).toBe(true)
+    await pickMenu(run, '查看此版本')
     await expect(diffTab(page).locator('.cm-content')).toContainText('雷克雅未克是冰岛的首都。')
   } finally {
     await run.close()
@@ -249,7 +249,7 @@ test('对比标签照 DESIGN.v3 2.7：图、表格整块碰到改动也整块红
   })
   const { page, vault } = run
   try {
-    await page.getByRole('button', { name: '收起左栏' }).click()
+    await page.getByRole('button', { name: '隐藏左栏' }).click()
     await gitAct(page, '历史')
     await (await commitFiles(page, '读书笔记改了表和图')).filter({ hasText: '读书笔记.md' }).click()
     const hash = git(vault, 'log', '-1', '--grep=读书笔记改了表和图', '--format=%h').trim()
@@ -287,7 +287,7 @@ test('对比标签照 DESIGN.v3 2.7：图、表格整块碰到改动也整块红
     }
     await expect(sec.locator('.cm-merge-a .cm-h1 del.cm-deletedLine')).toHaveCount(1)
     // 合一（左栏开回来，中间窄于 900）：加上的整块淡绿
-    await page.getByRole('button', { name: '展开左栏' }).click()
+    await page.getByRole('button', { name: '显示左栏' }).click()
     await (await commitFiles(page, '读书笔记改了表和图')).filter({ hasText: '读书笔记.md' }).click()
     await expect(diffTab(page).locator(`[data-file="${BOOK}"] .dv-unified .cm-table.dv-blk-add`)).toHaveCount(1)
   } finally {

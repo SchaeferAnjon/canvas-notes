@@ -34,11 +34,11 @@ const TEXT = `# 摘录
 `
 
 const chat = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
-const dlg = (page: Page) => page.getByRole('dialog', { name: '存成命令' })
+const dlg = (page: Page) => page.getByRole('dialog', { name: '存储为命令' })
 
 async function lowEffort(page: Page) {
   await chat(page).getByTestId('ai-effort').click()
-  await page.getByRole('menu', { name: '想多久（effort）' }).getByRole('menuitemradio', { name: /^Low/ }).click()
+  await page.getByRole('menu', { name: '推理强度' }).getByRole('menuitemradio', { name: /^Low/ }).click()
   await expect(chat(page).getByTestId('ai-effort')).toHaveText('Low')
 }
 
@@ -65,7 +65,7 @@ function forgetSessions(run: Running) {
   console.log(`删掉了这次的会话记录：${mine.join('、') || '（没有）'}（会话 ${ids.join('、') || '无'}）`)
 }
 
-test('真 Claude Code：改两轮以后存成命令，弹窗真比对出规矩，指一条亮出依据，存好进命令.json', async () => {
+test('真 Claude Code：改两轮以后存储为命令，弹窗真比对出规矩，指一条亮出依据，存好进命令.json', async () => {
   const run = await launch({ [NOTE]: TEXT, '课程/读书/另一篇.md': '# 另一篇\n\n还没整理。\n' }, { CN_AI_MODEL: 'sonnet' })
   const { page, app, vault } = run
   try {
@@ -80,14 +80,14 @@ test('真 Claude Code：改两轮以后存成命令，弹窗真比对出规矩�
     await lowEffort(page)
     await send(page, '把这篇里重复的「—— 出处」行合并：每一节只在开头写一次「出处：书名 · 节名」，引文一字不改。直接改这篇。')
     await send(page, '再按出处分节，每节前面加一个「## 节名」小标题。直接改这篇。')
-    await chat(page).getByTestId('cmd-saverow').getByRole('button', { name: '存成命令' }).click()
+    await chat(page).getByTestId('cmd-saverow').getByRole('button', { name: '存储为命令' }).click()
     const d = dlg(page)
     await expect(d).toBeVisible()
     await expect(d.locator('.sc-wait')).toContainText('正在比对')
     // 真比对：等规矩出来（最多 5 分钟）
     await expect(d.locator('.sc-rule').first()).toBeVisible({ timeout: 5 * 60_000 })
     const rules = await d.locator('.sc-rule .rt').allTextContents()
-    console.log('看出的规矩：', rules)
+    console.log('推断的规则：', rules)
     expect(rules.length).toBeGreaterThanOrEqual(2)
     const name = await d.getByRole('textbox', { name: '名字' }).inputValue()
     console.log('名字：', name)

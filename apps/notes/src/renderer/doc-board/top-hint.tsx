@@ -10,6 +10,7 @@
 import { Codicon } from '@cn/design'
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { rich, useT } from '../i18n'
+import type { Rect } from '../multi-select/SelBar'
 
 const SEEN = 'cn.boardHint.seen:'
 /** 「空白处按住拖是框选 · 按住空格拖是平移」整个软件只说一次（task-5ryf9） */
@@ -49,6 +50,17 @@ function saveHidden(path: string, ids: Set<string>) {
   } catch {
     // 同上
   }
+}
+
+/**
+ * 顶上那一行里看得见的几样（这条提示、消失笔、缩放 · 收件箱），窗口坐标。浮在白板上的操作条（选中卡、选中笔迹、选中装饰）让开它们：
+ * 以前操作条照「选区上方 10」放，选的卡在第一行时正好落在这条提示上，「摆回原样」和 × 点不到（task-d5lwr）
+ */
+export function topRowBoxes(area: Element | null | undefined): Rect[] {
+  return [...(area?.querySelectorAll<HTMLElement>(':scope > .db-top > *') ?? [])]
+    .map((el) => el.getBoundingClientRect())
+    .filter((r) => r.width > 0 && r.height > 0)
+    .map((r) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom }))
 }
 
 /** 这一刻条子上写的东西（收起淡出时照旧显示它） */
@@ -208,19 +220,19 @@ export function TopHint(props: {
       <Codicon name="info" size={14} />
       {s.kind === 'moved' ? (
         <span className="tx">
-          {rich(s.moved && !s.placedCols ? t('{what}离开了自己那一节 · 文件里多了{n}行位置', { n }) : t('{what}不在原来的地方 · 文件里多了{n}行位置', { n }), {
-            what: <b>{s.moved && s.placedCols ? t('{n}张卡、{cols}列', { n: s.moved, cols: s.placedCols }) : s.moved ? t('{n}张卡', { n: s.moved }) : t('{n}列', { n: s.placedCols })}</b>,
+          {rich(s.moved && !s.placedCols ? t('{what}已离开所属节 · 文件中新增 {n} 行位置', { n }) : t('{what}不在原位置 · 文件中新增 {n} 行位置', { n }), {
+            what: <b>{s.moved && s.placedCols ? t('{n} 张卡、{cols} 列', { n: s.moved, cols: s.placedCols }) : s.moved ? t('{n} 张卡', { n: s.moved }) : t('{n} 列', { n: s.placedCols })}</b>,
           })}
         </span>
       ) : s.kind === 'select' ? (
         <span className="tx">{rich(t('空白处按住拖是{a} · 按住空格拖是{b}'), { a: <b>{t('框选')}</b>, b: <b>{t('平移')}</b> })}</span>
       ) : s.total > 200 && s.openCols > 0 ? (
         <span className="tx">
-          {rich(t('这篇有{total}段 · {rule}', { total: s.total }), { rule: <b>{t('每节先摆{per}张，第{k}节起只留列头', { per: s.per, k: s.openCols + 1 })}</b> })}
+          {rich(t('这篇有 {total} 段 · {rule}', { total: s.total }), { rule: <b>{t('每节先摆 {per} 张，第 {k} 节起只留列头', { per: s.per, k: s.openCols + 1 })}</b> })}
         </span>
       ) : (
         <span className="tx">
-          {rich(t('按「##」摆成列 · {rule}'), { rule: <b>{t('挪动了才写进文件')}</b> })}
+          {rich(t('按「##」摆成列 · {rule}'), { rule: <b>{t('移动后才写入文件')}</b> })}
         </span>
       )}
       {s.kind === 'moved' && !props.readOnly && (
@@ -235,7 +247,7 @@ export function TopHint(props: {
         onPointerEnter={() => setOnX(true)}
         onPointerLeave={() => setOnX(false)}
         aria-label={s.kind === 'moved' ? t('先藏起这条') : t('收起这条说明')}
-        data-tip={s.kind === 'moved' ? t('先藏起，再有卡或列挪离自己那一节时出来') : t('收起，这块白板以后不再出这条说明')}
+        data-tip={s.kind === 'moved' ? t('隐藏，有卡片或列移离所属节时再显示') : t('收起，这块白板以后不再出这条说明')}
         onClick={() => {
           if (s.kind === 'select') return markSelect()
           if (s.kind === 'intro') return markSeen()

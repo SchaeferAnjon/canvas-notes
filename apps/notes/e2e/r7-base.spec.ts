@@ -35,11 +35,11 @@ test('数据库照 Notion：表头「+」加列选类型、列头菜单改名 / 
     expect(gitStatus(vault)).toBe('')
 
     // 表头最右「+」：起名「标签」，选「多选」
-    await db.getByRole('button', { name: '加一列' }).click()
-    const addCol = page.getByRole('dialog', { name: '加一列' })
+    await db.getByRole('button', { name: '添加列' }).click()
+    const addCol = page.getByRole('dialog', { name: '添加列' })
     await addCol.getByRole('textbox', { name: '新的一列叫什么' }).fill('标签')
     // 第三批（task-i921u）：加一列的菜单分三组，点类型就加上（照原型，不再另点「加」）
-    await expect(addCol.getByRole('menuitem')).toHaveText(['文字', '数字', '选项', '多选', '状态', '日期', '勾选', '链接', '关联', '汇总', '公式', /^按钮点一下跑一串动作/, /^AI 生成一列说要什么/])
+    await expect(addCol.getByRole('menuitem')).toHaveText(['文字', '数字', '选项', '多选', '状态', '日期', '复选框', '链接', '关联', '汇总', '公式', /^按钮点击运行一组操作/, /^AI 生成一列说要什么/])
     await addCol.getByRole('menuitem', { name: '多选' }).click()
     await expect.poll(file).toContain('      - 评分\n      - 标签\n')
     expect(file()).toContain('properties:\n  标签:\n    type: multi\n```')
@@ -48,7 +48,7 @@ test('数据库照 Notion：表头「+」加列选类型、列头菜单改名 / 
     // 多选格子：建两个值，写回 frontmatter 一行 [a, b]
     await db.locator('tbody tr', { hasText: '霍芬' }).locator('td').nth(3).dblclick()
     const opts = page.getByRole('dialog', { name: '霍芬 · 港口客栈 · 标签' })
-    const q = opts.getByRole('textbox', { name: '找一个，或者打一个新的' })
+    const q = opts.getByRole('textbox', { name: '搜索或输入新的' })
     await q.fill('海边')
     await q.press('Enter')
     await q.fill('温泉')
@@ -60,8 +60,8 @@ test('数据库照 Notion：表头「+」加列选类型、列头菜单改名 / 
     // 列头菜单：改名「价格」→「一晚多少钱」，每一条的属性跟着改
     await db.getByRole('button', { name: '价格', exact: true }).click()
     const menu = page.getByRole('menu', { name: '价格 这一列' })
-    await expect(menu.getByRole('menuitem')).toHaveText(['按这一列筛选…', '计算…', '左边插入一列', '右边插入一列', '隐藏这一列', '删除这一列'])
-    await expect(menu.getByRole('menuitemradio')).toHaveText(['文字', '数字', '选项', '多选', '状态', '日期', '勾选', '链接'])
+    await expect(menu.getByRole('menuitem')).toHaveText(['按这一列筛选…', '计算…', '在左侧插入列', '在右侧插入列', '隐藏列', '删除列'])
+    await expect(menu.getByRole('menuitemradio')).toHaveText(['文字', '数字', '选项', '多选', '状态', '日期', '复选框', '链接'])
     const nameBox = menu.getByRole('textbox', { name: '列名' })
     await nameBox.fill('一晚多少钱')
     await nameBox.press('Enter')
@@ -76,8 +76,8 @@ test('数据库照 Notion：表头「+」加列选类型、列头菜单改名 / 
 
     // 右边插入一列（日期），格子里填日期
     await db.getByRole('button', { name: '评分', exact: true }).click()
-    await page.getByRole('menu', { name: '评分 这一列' }).getByRole('menuitem', { name: '右边插入一列' }).click()
-    const ins = page.getByRole('dialog', { name: '加一列' })
+    await page.getByRole('menu', { name: '评分 这一列' }).getByRole('menuitem', { name: '在右侧插入列' }).click()
+    const ins = page.getByRole('dialog', { name: '添加列' })
     await ins.getByRole('textbox', { name: '新的一列叫什么' }).fill('入住')
     await ins.getByRole('menuitem', { name: '日期' }).click()
     await expect(db.locator('thead th.col')).toHaveText(['名字', '一晚多少钱', '评分', '入住', '标签'])
@@ -117,8 +117,8 @@ test('数据库照 Notion：表头「+」加列选类型、列头菜单改名 / 
 
     // 删除一列：确认后每一条里的这一项一起删
     await db.getByRole('button', { name: '入住', exact: true }).click()
-    await page.getByRole('menu', { name: '入住 这一列' }).getByRole('menuitem', { name: '删除这一列' }).click()
-    await page.getByRole('dialog', { name: '删掉这一列' }).getByRole('button', { name: '删除' }).click()
+    await page.getByRole('menu', { name: '入住 这一列' }).getByRole('menuitem', { name: '删除列' }).click()
+    await page.getByRole('dialog', { name: '删除列' }).getByRole('button', { name: '删除' }).click()
     await expect.poll(() => room('维克 · 黑沙滩旅馆')).toBe('---\n一晚多少钱: 980\n评分: 8.6\n---\n')
     await expect.poll(file).not.toContain('入住')
     await expect(db.locator('thead th.col')).toHaveText(['名字', '一晚多少钱', '评分', '标签'])
@@ -176,7 +176,7 @@ test('数据库块头「排序」「筛选」是纯字按钮（不带条数）�
     // 排序：按价格降序
     await db.getByRole('button', { name: '排序', exact: true }).click()
     const panel = page.getByRole('dialog', { name: '排序' })
-    await panel.getByRole('button', { name: '加一个排序' }).click()
+    await panel.getByRole('button', { name: '添加排序' }).click()
     await panel.getByRole('combobox', { name: '排序的列' }).selectOption('价格')
     await expect.poll(file).toContain('    sort:\n      - property: 价格\n        direction: ASC')
     await panel.getByRole('combobox', { name: '升序还是降序' }).selectOption('desc')
@@ -231,7 +231,7 @@ test('数据库多选格子连着加两个值：第一次写回慢也不丢第�
     await app.evaluate(() => void ((globalThis as unknown as { slow: number }).slow = 1))
     await db.locator('tbody tr', { hasText: '霍芬' }).locator('td').nth(3).dblclick()
     const opts = page.getByRole('dialog', { name: '霍芬 · 港口客栈 · 标签' })
-    const q = opts.getByRole('textbox', { name: '找一个，或者打一个新的' })
+    const q = opts.getByRole('textbox', { name: '搜索或输入新的' })
     await q.fill('海边')
     await q.press('Enter')
     await q.fill('温泉')
@@ -248,7 +248,7 @@ test('数据库多选格子连着加两个值：第一次写回慢也不丢第�
       g.hold = new Promise((r) => (g.release = r))
     })
     await db.locator('tbody tr', { hasText: '维克' }).locator('td').nth(3).dblclick()
-    const q2 = page.getByRole('dialog', { name: '维克 · 黑沙滩旅馆 · 标签' }).getByRole('textbox', { name: '找一个，或者打一个新的' })
+    const q2 = page.getByRole('dialog', { name: '维克 · 黑沙滩旅馆 · 标签' }).getByRole('textbox', { name: '搜索或输入新的' })
     await q2.fill('黑沙滩')
     await q2.press('Enter')
     const outside = '---\n价格: 990\n评分: 8.6\n---\n'
@@ -258,7 +258,7 @@ test('数据库多选格子连着加两个值：第一次写回慢也不丢第�
       g.hold = null
       g.release()
     })
-    await expect(page.getByText('《维克 · 黑沙滩旅馆》刚被别处改过，没改成，再试一次')).toBeVisible()
+    await expect(page.getByText('《维克 · 黑沙滩旅馆》刚在别处被修改，修改失败，请重试')).toBeVisible()
     await page.waitForTimeout(500)
     expect(room('维克 · 黑沙滩旅馆')).toBe(outside)
   } finally {

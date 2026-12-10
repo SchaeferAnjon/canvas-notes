@@ -46,7 +46,7 @@ export interface DeskHost {
 let host: DeskHost | null = null
 export const setDeskHost = (h: DeskHost) => void (host = h)
 const H = () => {
-  if (!host) throw new Error('软件还没准备好')
+  if (!host) throw new Error('应用尚未就绪')
   return host
 }
 /** 存成书桌对话框要的本事（App 每次画完交进来的那一份） */
@@ -98,10 +98,10 @@ export async function saveNewDesk(d: Desk): Promise<void> {
   await loadDesks()
   const name = desksNow().find((x) => x.file === file)?.desk.name ?? d.name
   if (d.auto) turnOn(file)
-  h.notice(`存好了书桌「${name}」：${d.notes.length} 篇笔记、${d.web.length} 个网页`, {
+  h.notice(`已保存书桌「${name}」：${d.notes.length} 篇笔记、${d.web.length} 个网页`, {
     undo: () =>
       void window.cnRead.removeDesk(file).then(
-        () => (setDeskOn(deskOnNow() === file ? null : deskOnNow()), void loadDesks(), h.notice('撤回了')),
+        () => (setDeskOn(deskOnNow() === file ? null : deskOnNow()), void loadDesks(), h.notice('已撤销')),
         (e) => h.notice(errText(e)),
       ),
   })
@@ -202,7 +202,7 @@ export async function updateDesk(file: string, books: Iterable<string>) {
   }
   await loadDesks()
   h.notice(`书桌「${e.desk.name}」更新成现在的样子了`, {
-    undo: () => void window.cnRead.restoreDesk(file, before).then(() => (void loadDesks(), h.notice('撤回了'))),
+    undo: () => void window.cnRead.restoreDesk(file, before).then(() => (void loadDesks(), h.notice('已撤销'))),
   })
 }
 
@@ -232,7 +232,7 @@ export async function removeDesk(file: string) {
   if (deskOnNow() === file) setDeskOn(null)
   await loadDesks()
   const name = e?.desk.name ?? ''
-  h.notice(`删掉了书桌「${name}」：笔记和网页都没动`, {
+  h.notice(`已删除书桌「${name}」：笔记和网页未更改`, {
     undo: () =>
       void window.cnRead.restoreDesk(file, text).then(
         () => (void loadDesks(), h.notice('书桌回来了')),

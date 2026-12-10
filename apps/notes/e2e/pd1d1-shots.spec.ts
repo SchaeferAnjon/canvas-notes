@@ -84,11 +84,11 @@ for (const [skin, frame] of LOOKS) {
       await page.keyboard.press('Escape')
       await page.mouse.up()
       // ④ 加一条：打了字，下面一行「认出来：…」
-      await cell(page).getByRole('textbox', { name: '加一条' }).click()
+      await cell(page).getByRole('textbox', { name: '新建' }).click()
       await page.keyboard.type('明天下午三点交论文')
       await shot(run, `4-qa-${tag}`)
       await page.keyboard.press('Escape')
-      await cell(page).getByRole('textbox', { name: '加一条' }).fill('')
+      await cell(page).getByRole('textbox', { name: '新建' }).fill('')
       // ⑤ 写作/待办 的任务界面
       await cell(page).locator('.td-fg[aria-label="写作"]').getByRole('button', { name: '打开 写作/待办 ›' }).click()
       await expect(pane(page).locator('.td-view')).toBeVisible()

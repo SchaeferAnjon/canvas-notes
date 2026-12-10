@@ -166,14 +166,14 @@
   pointer-events: auto;
 }
 
-/* 当前那个标签 = 地址块：最窄 190（网页栏窄于 470 时 88），比别的标签先占地方 */
+/* 当前那个标签 = 地址块：最窄 190（网页栏窄于 470 时 60：照 Chrome 先缩地址栏，右栏默认 380 宽时插件那排还放得下固定的前 2 颗，task-d0gek），比别的标签先占地方 */
 .right.web .wtabs .tab.wcur {
   flex: 1 0 auto;
   min-width: 190px;
   max-width: none;
 }
 .right.web.w-narrow .wtabs .tab.wcur {
-  min-width: 88px;
+  min-width: 60px;
 }
 .right.web .wrow1 .addr {
   position: relative;
@@ -382,3 +382,94 @@
   flex: none;
   color: var(--t2);
 }
+
+/* 地址栏的插件关键词（chrome.omnibox）：地址块下面一张弹层，第一行加粗的插件名 + 打的字，下面是插件给的建议 */
+.omni {
+  position: fixed;
+  z-index: 150;
+  min-width: 280px;
+  max-width: 420px;
+  padding: 4px;
+  border-radius: 6px;
+  background: var(--pop);
+  box-shadow: var(--shadow-up);
+  font: 13px var(--sans);
+  color: var(--t1);
+}
+.omni .omni-row {
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border-radius: 4px;
+  min-width: 0;
+}
+.omni .omni-row.on {
+  background: var(--fill2);
+}
+.omni .omni-ext {
+  flex: none;
+  font-weight: 600;
+}
+
+/* 网页栏窄、地址块缩到最短（60）时：输入框右边让出 × 的位置，× 不再盖住输入框，点地址块不会点成关掉标签（task-d0gek） */
+.right.web.w-narrow .wtabs .tab.wcur .addr input {
+  margin-right: 20px;
+}
+
+/*
+ * Chrome 插件建的标签分组（chrome.tabGroups，task-d0gek）：照 Chrome，组的第一个标签前面一个组名块（组的颜色当底，没起名时是一个色点），
+ * 组里的标签底下一道同色的线；点组名块收起 / 展开（收起时只剩一圈色框）。颜色是插件给的九种，浅色、深色主题各一套，照 Chrome 的分组色
+ */
+.right.web .wtabs .wtg {
+  flex: none;
+  align-self: center;
+  height: 20px;
+  min-width: 12px;
+  max-width: 96px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  margin: 0 2px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--tg);
+  color: var(--tg-on);
+  font-size: 12px;
+  font-weight: 600;
+}
+.right.web .wtabs .wtg:empty {
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border-radius: 50%;
+}
+.right.web .wtabs .wtg.collapsed {
+  box-shadow: inset 0 0 0 1.5px var(--tg);
+  background: transparent;
+  color: var(--tg);
+}
+.right.web .wtabs .tab.tg-in {
+  box-shadow: inset 0 -2px 0 var(--tg);
+}
+.tg-grey { --tg: #5f6368; }
+.tg-blue { --tg: #1a73e8; }
+.tg-red { --tg: #d93025; }
+.tg-yellow { --tg: #e37400; }
+.tg-green { --tg: #188038; }
+.tg-pink { --tg: #d01884; }
+.tg-purple { --tg: #9334e6; }
+.tg-cyan { --tg: #007b83; }
+.tg-orange { --tg: #fa7b17; }
+.right.web .wtabs .wtg { --tg-on: #fff; }
+[data-tone='dark'] .tg-grey { --tg: #dadce0; }
+[data-tone='dark'] .tg-blue { --tg: #8ab4f8; }
+[data-tone='dark'] .tg-red { --tg: #f28b82; }
+[data-tone='dark'] .tg-yellow { --tg: #fdd663; }
+[data-tone='dark'] .tg-green { --tg: #81c995; }
+[data-tone='dark'] .tg-pink { --tg: #ff8bcb; }
+[data-tone='dark'] .tg-purple { --tg: #c58af9; }
+[data-tone='dark'] .tg-cyan { --tg: #78d9ec; }
+[data-tone='dark'] .tg-orange { --tg: #fcad70; }
+[data-tone='dark'] .right.web .wtabs .wtg { --tg-on: #202124; }

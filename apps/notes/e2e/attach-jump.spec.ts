@@ -111,7 +111,7 @@ test('附件弹层里单击一张图：跳到文中第一处、再点跳第二�
     await expect(cells.locator('.n')).toHaveText(['p28-1.png', 'p30-1-fig.png', '没用到 · 没用到 1.png', '没用到 · 没用到 2.png', '没用到 · 没用到 3.png', '没用到 · 没用到 4.png'])
     await expect(grid.locator('.pa-foot')).toHaveText('单击跳到文中那一处 · 双击放大 · 右键更多')
     // 用了两处的角上写「2 处」
-    await expect(cells.nth(0).locator('.uses')).toHaveText('2处')
+    await expect(cells.nth(0).locator('.uses')).toHaveText('2 处')
     await expect(cells.nth(1).locator('.uses')).toHaveCount(0)
 
     const crop = pane(page).locator('.cm-content .cm-image img[src$="p28-1.png"]')
@@ -151,7 +151,7 @@ test('附件弹层里单击一张图：跳到文中第一处、再点跳第二�
     // 双击：第一下照单击先跳（往下走一处），第二下放大看图（用户「单击跳到位置 双击放大打开」）
     await cells.nth(0).dblclick()
     await expect(cells.nth(0).locator('.uses')).toHaveText('2/2')
-    const big = page.getByRole('dialog', { name: '看大图' })
+    const big = page.getByRole('dialog', { name: '查看大图' })
     await expect(big).toBeVisible()
     await expect(big.locator('img')).toHaveAttribute('src', /p28-1\.png$/)
     await expect(big).toContainText('p28-1.png')

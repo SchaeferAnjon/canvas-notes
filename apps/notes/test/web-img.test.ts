@@ -33,7 +33,7 @@ describe('网页图的名字', () => {
   })
 })
 
-describe('剪进文档', () => {
+describe('剪藏到文档', () => {
   it('说明是图注（120 字以内），来源「图 6.2.1 · 动手学深度学习」，链接回到图注开头', () => {
     const c = imgClip(D2L)
     expect(c.alt).toBe(CAP)

@@ -49,7 +49,7 @@ export interface Engines {
 }
 
 /** 找到了但运行不了时说一句怎么办 */
-export const brokenHint = (id: CliId): string => `找到了 ${COMMAND[id]}，但运行不了。在终端里运行一次 ${COMMAND[id]} --version 看看哪里不对，或者重新装一遍。`
+export const brokenHint = (id: CliId): string => `找到了 ${COMMAND[id]}，但无法运行。在终端中运行一次 ${COMMAND[id]} --version 查看问题，或重新安装。`
 
 export function createEngines(deps: EnginesDeps): Engines {
   let made: Partial<Record<EngineId, Engine>> = {}
@@ -90,11 +90,11 @@ export function createEngines(deps: EnginesDeps): Engines {
 
   function found(id: EngineId): CliFound {
     // API Key、本机模型：没有命令行，能用时给一个记号（界面照旧按 path 认能不能用）
-    if (!isCli(id)) return deps.sourceReady(id) ? { path: `${routeOf(id)}:${id}`, where: '' } : { path: null, where: isApi(id) ? '没填Key' : '没找到' }
+    if (!isCli(id)) return deps.sourceReady(id) ? { path: `${routeOf(id)}:${id}`, where: '' } : { path: null, where: isApi(id) ? '未设置 Key' : '未找到' }
     const fake = deps.fakeCli?.(id)
     if (fake) return fake
     const hit = locateCli(id)
-    if (!hit) return { path: null, where: '没找到', hint: INSTALL_HINT[id] }
+    if (!hit) return { path: null, where: '未找到', hint: INSTALL_HINT[id] }
     const mine = hit.custom ? { custom: true } : {}
     const c = checkedCli(hit.path)
     // 还没跑过 --version（或者文件换过了）：先当它能用，后台跑完运行不了再改口

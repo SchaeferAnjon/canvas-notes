@@ -49,11 +49,11 @@ for (const skin of ['sky', 'petrol'] as const) {
       await um.locator('.um').hover()
       await shot(run, `save-hover-${skin}`)
       // 填好的小卡
-      await um.getByRole('button', { name: '存成快捷回复' }).click()
-      const card = page.getByRole('dialog', { name: '存成快捷回复' })
+      await um.getByRole('button', { name: '存储为快捷回复' }).click()
+      const card = page.getByRole('dialog', { name: '存储为快捷回复' })
       await card.getByRole('textbox', { name: '名字（排上就写这几个字）' }).fill('举个例子')
       await shot(run, `save-${skin}`)
-      await card.getByRole('button', { name: /^存好/ }).click()
+      await card.getByRole('button', { name: /^保存/ }).click()
       await expect(card).toBeHidden()
       await page.mouse.move(700, 400)
       await page.waitForTimeout(800)
@@ -74,11 +74,11 @@ for (const skin of ['sky', 'petrol'] as const) {
       await dlg(page).getByRole('group', { name: '快捷回复', exact: true }).getByRole('listitem', { name: '举个例子' }).getByRole('button', { name: '这一颗还能…' }).click()
       await shot(run, `settings-row-menu-${skin}`)
       await page.keyboard.press('Escape')
-      await dlg(page).getByRole('button', { name: '从我的命令里挑…' }).click()
+      await dlg(page).getByRole('button', { name: '从命令添加…' }).click()
       await shot(run, `settings-pick-${skin}`)
       await page.keyboard.press('Escape')
       // 加一颗：点例子「考考我」
-      await dlg(page).getByRole('button', { name: '加一颗' }).click()
+      await dlg(page).getByRole('button', { name: '添加按钮' }).click()
       await dlg(page).getByRole('button', { name: '考考我' }).click()
       // 新建一颗时光标在名字里（点了例子以后放回去，和刚打开时一样）
       await dlg(page).getByRole('textbox', { name: '名字' }).focus()

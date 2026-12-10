@@ -69,7 +69,7 @@ test('有句子没翻成：进度不停在 88%，视频条写「字幕 · 1句�
     // 字幕菜单里写原因
     await subBtn(page).click()
     const menu = web(page).getByRole('dialog', { name: '字幕' })
-    await expect(menu.getByTestId('tr-error')).toHaveText('有1句没翻成：AI回的格式不对再试一次看原话')
+    await expect(menu.getByTestId('tr-error')).toHaveText('有1句没翻成：AI 返回的格式不对再试一次查看原始输出')
     await shot(run, '翻译-字幕菜单')
     // 字幕全文里另外 7 句的译文已经存进去了
     await expect.poll(() => read(vault)).toContain('A matrix moves every vector.\n译文：A matrix moves every vector.')
@@ -85,7 +85,7 @@ test('有句子没翻成：进度不停在 88%，视频条写「字幕 · 1句�
   }
 })
 
-test('翻译引擎一直不回话也不报错：等不到新译文就收尾，写「有8句没翻成：3秒没有新译文，停下了」；摘要不被它挡着', async () => {
+test('翻译引擎一直不回话也不报错：等不到新译文就收尾，写「有8句没翻成：3 秒没有新译文，停下了」；摘要不被它挡着', async () => {
   const run = await launch({ 'a.md': '# a\n' }, env({ CN_TR_FAKE_HANG: 'Welcome to linear', CN_VIDEO_TR_STALL_MS: '3000' }))
   const { page, vault } = run
   try {
@@ -94,7 +94,7 @@ test('翻译引擎一直不回话也不报错：等不到新译文就收尾，�
     await expect.poll(() => summaryOf(vault), { timeout: 15_000 }).toMatch(/^- \[00:00\]/)
     await expect(subBtn(page)).toHaveText('字幕 · 8句没翻成', { timeout: 15_000 })
     await subBtn(page).click()
-    await expect(web(page).getByRole('dialog', { name: '字幕' }).getByTestId('tr-error')).toContainText('有8句没翻成：3秒没有新译文，停下了')
+    await expect(web(page).getByRole('dialog', { name: '字幕' }).getByTestId('tr-error')).toContainText('有8句没翻成：3 秒没有新译文，已停止')
     await expect(web(page).getByRole('dialog', { name: '字幕' }).getByTestId('tr-error').getByRole('button', { name: '再试一次' })).toBeVisible()
   } finally {
     await run.close()
@@ -127,14 +127,14 @@ test('摘要出错：字幕全文里写「AI 摘要没写成：原因」，那�
   try {
     await skin(page)
     await openVideo(page)
-    await expect.poll(() => summaryOf(vault), { timeout: 15_000 }).toBe('AI 摘要没写成：Claude Code中途退出了')
+    await expect.poll(() => summaryOf(vault), { timeout: 15_000 }).toBe('AI 摘要没写成：Claude Code 中途退出')
     // 从左栏打开那一篇
     await page.locator('.nav .si').filter({ hasText: 'Linear transformations and matrices' }).first().click()
     await expect(pane(page).locator('.cm-content')).toContainText('AI 摘要没写成')
     await shot(run, '摘要-没写成')
     const retry = pane(page).locator('.cm-vretry')
     await expect(retry).toHaveText('再试一次')
-    await expect(retry.locator('xpath=..')).toContainText('AI 摘要没写成：Claude Code中途退出了')
+    await expect(retry.locator('xpath=..')).toContainText('AI 摘要没写成：Claude Code 中途退出')
     await retry.click()
     await expect.poll(() => summaryOf(vault), { timeout: 15_000 }).toMatch(/^- \[00:00\]/)
     await expect(pane(page).locator('.cm-content')).toContainText('开场：这一集讲线性变换')

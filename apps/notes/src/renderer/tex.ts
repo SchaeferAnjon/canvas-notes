@@ -15,13 +15,13 @@ const OPTIONS = { throwOnError: true, trust: false, strict: 'ignore', output: 'h
 /** KaTeX 的英文错误换成一句中文；不认得的照原话 */
 export function texError(raw: string, position: number | undefined): string {
   const rules: [RegExp, (...m: string[]) => string][] = [
-    [/^Undefined control sequence: (.+)$/, (c) => t('不认识的命令 {c}', { c })],
-    [/^Expected '(.+)', got 'EOF'/, (c) => t('少了一个 {c}', { c })],
+    [/^Undefined control sequence: (.+)$/, (c) => t('未知命令 {c}', { c })],
+    [/^Expected '(.+)', got 'EOF'/, (c) => t('缺少 {c}', { c })],
     [/^Expected '(.+)', got '(.+)'/, (c, g) => t('这里该是 {c}，写的是 {g}', { c, g })],
-    [/^Expected group (?:as argument to|after) '(.+)'/, (c) => t('{c} 后面少了 {…}', { c })],
-    [/^Extra (.+)$/, (c) => t('多了一个 {c}', { c })],
-    [/^Unexpected end of input in a macro argument/, () => t('少了一个 }')],
-    [/^Can't use function '(.+)' in (math|text) mode/, (c, m) => (m === 'math' ? t('{c} 不能用在公式里', { c }) : t('{c} 不能用在文字里', { c }))],
+    [/^Expected group (?:as argument to|after) '(.+)'/, (c) => t('{c} 后缺少 {…}', { c })],
+    [/^Extra (.+)$/, (c) => t('多余的 {c}', { c })],
+    [/^Unexpected end of input in a macro argument/, () => t('缺少 }')],
+    [/^Can't use function '(.+)' in (math|text) mode/, (c, m) => (m === 'math' ? t('{c} 不可用于公式中', { c }) : t('{c} 不可用于文本中', { c }))],
     [/^Missing \\right/, () => t('少了配对的 \\right')],
     [/^Double (superscript|subscript)/, (k) => (k === 'superscript' ? t('连着两个上标 ^，要加 {} 分开') : t('连着两个下标 _，要加 {} 分开'))],
   ]
@@ -33,7 +33,7 @@ export function texError(raw: string, position: number | undefined): string {
       break
     }
   }
-  return position !== undefined ? t('公式写错了：{say}（第 {n} 个字）', { say, n: position + 1 }) : t('公式写错了：{say}', { say })
+  return position !== undefined ? t('公式错误：{say}（第 {n} 个字符）', { say, n: position + 1 }) : t('公式错误：{say}', { say })
 }
 
 const cache = new Map<string, Tex>()

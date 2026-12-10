@@ -35,7 +35,7 @@ const STATE_COLOR: Record<EngineStatus['state'], string> = {
 
 type TestResult = { run: true } | { ok: true; ms: number; text: string; who?: string } | { ok: false; ms: number; error: TrError }
 
-const secs = (ms: number) => `${(ms / 1000).toFixed(1)}秒`
+const secs = (ms: number) => `${(ms / 1000).toFixed(1)} 秒`
 
 export function TranslateSettingsPane({ info, onChange, onNotice }: { info: PluginInfo; onChange(patch: Record<string, unknown>): void; onNotice(t: string): void }) {
   const s = normalizeTranslate(info.settings)
@@ -64,7 +64,7 @@ export function TranslateSettingsPane({ info, onChange, onNotice }: { info: Plug
   return (
     <>
       <h4 className="trs-h">
-        翻译用什么<span>一批段落问一次；翻过的段记在本机，同一段不再问</span>
+        翻译引擎<span>按批翻译；已翻译的段落缓存在本机</span>
       </h4>
       {none && (
         <div className="trs-none">
@@ -75,8 +75,8 @@ export function TranslateSettingsPane({ info, onChange, onNotice }: { info: Plug
         <div className="seg" role="radiogroup" aria-label="怎么选翻译引擎">
           {(
             [
-              ['auto', '自动换家'],
-              ['pick', '指定一个'],
+              ['auto', '自动切换'],
+              ['pick', '指定引擎'],
             ] as const
           ).map(([id, name]) => (
             <button key={id} type="button" role="radio" aria-checked={s.engineMode === id} className={s.engineMode === id ? 'on' : ''} onClick={() => onChange({ engineMode: id })}>
@@ -84,9 +84,9 @@ export function TranslateSettingsPane({ info, onChange, onNotice }: { info: Plug
             </button>
           ))}
         </div>
-        <span className="note">{s.engineMode === 'auto' ? '先用最上面那家，用不了换下一家。拖动换顺序。' : '只用选中的这个；它出错时不换别的，直接告诉你。'}</span>
+        <span className="note">{s.engineMode === 'auto' ? '按顺序使用，不可用时切换到下一个；拖动排序。' : '仅使用所选引擎，出错时提示'}</span>
       </div>
-      <div className="trs-list" role={s.engineMode === 'pick' ? 'radiogroup' : 'list'} aria-label="翻译用什么">
+      <div className="trs-list" role={s.engineMode === 'pick' ? 'radiogroup' : 'list'} aria-label="翻译引擎">
         {list.map((e, i) => (
           <EngineRow
             key={e.id}
@@ -124,18 +124,18 @@ export function TranslateSettingsPane({ info, onChange, onNotice }: { info: Plug
           }}
         >
           <Codicon name="refresh" size={12} />
-          试一句
+          测试
         </button>
-        <span className="note">用现在的设置翻「eigenvalue」，看谁答、多快</span>
+        <span className="note">用当前设置翻译「eigenvalue」，显示引擎和用时</span>
       </div>
       {tryRes && <ResultLine r={tryRes} what={(t) => `${t.who}答的 · ${secs(t.ms)} · eigenvalue → ${t.text}`} />}
 
       <h4 className="trs-h">
-        默认怎么翻<span>网页里随手改的也记在这里</span>
+        默认翻译设置<span>网页中的更改同步到此处</span>
       </h4>
       <div className="pair">
-        <span>翻成</span>
-        <select aria-label="翻成" value={s.target} onChange={(e) => onChange({ target: e.target.value })}>
+        <span>目标语言</span>
+        <select aria-label="目标语言" value={s.target} onChange={(e) => onChange({ target: e.target.value })}>
           {LANGS.map((l) => (
             <option key={l.code} value={l.code}>
               {l.name}
@@ -169,14 +169,14 @@ export function TranslateSettingsPane({ info, onChange, onNotice }: { info: Plug
         </select>
       </div>
       <div className="pair">
-        <span className="wide">整页剪藏带上译文</span>
+        <span className="wide">整页剪藏包含译文</span>
         <span className="sp" />
-        <Toggle on={s.clipWithTranslation} label="整页剪藏带上译文" onChange={(v) => onChange({ clipWithTranslation: v })} />
+        <Toggle on={s.clipWithTranslation} label="整页剪藏包含译文" onChange={(v) => onChange({ clipWithTranslation: v })} />
       </div>
-      <p className="note trs-note">关着：只存原文。开着：每段原文下面跟一段译文（md里是「&gt; 」引用），只看译文时也照样存原文。</p>
+      <p className="note trs-note">关闭：仅保存原文。开启：每段原文下方附一段译文（md 中为「&gt; 」引用），只看译文时也保存原文。</p>
 
       <p className="note trs-note">
-        {`翻过的段记在本机${cached !== null ? `（已记${cached}段）` : ''}`}
+        {`翻译缓存${cached !== null ? `（${cached} 段）` : ''}`}
         {!!cached && (
           <button
             type="button"
@@ -209,13 +209,13 @@ function NoneBox({ reason, onKey, onHow }: { reason: string; onKey(): void; onHo
       </span>
       <div className="tr-callout-body">
         <b>现在没有能翻的</b>
-        <p>{`${reason.replace(/。?$/, '。')}最快：填一个DeepSeek Key，1分钟。`}</p>
+        <p>{`${reason.replace(/。?$/, '。')}最快：填写 DeepSeek Key，约 1 分钟。`}</p>
         <div className="acts">
           <button type="button" className="btn btn-sm btn-primary" onClick={onKey}>
-            填DeepSeek Key
+            填写 DeepSeek Key
           </button>
           <button type="button" className="btn btn-sm" onClick={onHow}>
-            怎么装Claude Code
+            如何安装 Claude Code
           </button>
         </div>
       </div>
@@ -259,7 +259,7 @@ function EngineRow(props: {
   const { e, mode } = props
   const api = e.kind === 'api'
   const cli = e.kind === 'cli' ? (e.id as keyof typeof HOW_LOGIN) : null
-  const link = cli && e.state === 'login' ? '怎么登录' : cli && e.state === 'missing' ? '怎么装' : api ? (e.keyTail ? '换Key' : '填Key') : null
+  const link = cli && e.state === 'login' ? '怎么登录' : cli && e.state === 'missing' ? '安装方法' : api ? (e.keyTail ? '更换 Key' : '填写 Key') : null
   const dis = mode === 'pick' && e.state !== 'ok'
   return (
     <>
@@ -301,7 +301,7 @@ function EngineRow(props: {
           {e.sub && <span className="sub">{e.sub}</span>}
         </span>
         <span className="sp" />
-        {props.current && <span className="trs-tag">正在用</span>}
+        {props.current && <span className="trs-tag">使用中</span>}
         <span className="stt">
           <i style={{ background: STATE_COLOR[e.state] }} />
           {STATE_TEXT[e.state]}
@@ -332,7 +332,7 @@ function HowBox({ cli, install, onNotice }: { cli: keyof typeof HOW_LOGIN; insta
       <p className="note">{h.text}</p>
       <div className="trs-kin">
         <code className="inp">{h.cmd}</code>
-        <button type="button" className="btn btn-sm" onClick={() => void navigator.clipboard.writeText(h.cmd).then(() => onNotice('命令复制好了'))}>
+        <button type="button" className="btn btn-sm" onClick={() => void navigator.clipboard.writeText(h.cmd).then(() => onNotice('已拷贝命令'))}>
           <Codicon name="copy" size={12} />
           复制
         </button>
@@ -380,11 +380,11 @@ function KeyBox({ e, onStatuses, reload, onNotice }: { e: EngineStatus; onStatus
 
   const failText = (err: TrError) =>
     err.code === 'bad-key'
-      ? `Key不对（${/\b(401|403)\b/.exec(err.raw)?.[1] ?? 401}），去${e.name}看看是不是复制少了`
+      ? `Key 无效（${/\b(401|403)\b/.exec(err.raw)?.[1] ?? 401}），请到 ${e.name} 检查是否拷贝完整`
       : err.code === 'no-balance'
         ? `余额不够（${/\b402\b/.test(err.raw) ? 402 : /1113/.test(err.raw) ? 1113 : 402}）`
         : err.code === 'timeout'
-          ? '连不上，10秒没回应'
+          ? '连不上，10 秒没回应'
           : err.code === 'network'
             ? `连不上：${err.raw}`
             : errorTitle(err)
@@ -394,7 +394,7 @@ function KeyBox({ e, onStatuses, reload, onNotice }: { e: EngineStatus; onStatus
       <div className="trs-kin">
         {has ? (
           <>
-            <span className="inp ro" aria-label="已存的 Key">
+            <span className="inp ro" aria-label="已保存的 Key">
               ••••••••••••{e.keyTail}
             </span>
             <button
@@ -410,7 +410,7 @@ function KeyBox({ e, onStatuses, reload, onNotice }: { e: EngineStatus; onStatus
                 }
               }}
             >
-              删掉
+              删除
             </button>
           </>
         ) : (
@@ -419,7 +419,7 @@ function KeyBox({ e, onStatuses, reload, onNotice }: { e: EngineStatus; onStatus
               ref={input}
               className="inp"
               aria-label={`${e.name} 的 API Key`}
-              placeholder={`粘贴${e.name}的API Key`}
+              placeholder={`粘贴 ${e.name} 的 API Key`}
               value={draft}
               autoComplete="off"
               spellCheck={false}
@@ -427,7 +427,7 @@ function KeyBox({ e, onStatuses, reload, onNotice }: { e: EngineStatus; onStatus
               onKeyDown={(ev) => !composing(ev) && ev.key === 'Enter' && draft.trim() && void save()}
             />
             <button type="button" className="btn btn-sm btn-primary" disabled={!draft.trim()} onClick={() => void save()}>
-              存好
+              保存
             </button>
           </>
         )}
@@ -436,9 +436,9 @@ function KeyBox({ e, onStatuses, reload, onNotice }: { e: EngineStatus; onStatus
         </button>
       </div>
       <p className="note">
-        存在这台Mac的钥匙串里，不进库、不进Git；这里只露最后4位。
+        存储在本机钥匙串中，不保存到库和 Git；此处只显示最后 4 位。
         <button type="button" className="tr-lnk" onClick={() => webHost()?.open(API_PAGES[id].key, true)}>
-          {`去${e.name}拿Key`}
+          {`前往 ${e.name} 获取 Key`}
           <Codicon name="link-external" size={11} />
         </button>
       </p>

@@ -27,7 +27,7 @@ const AURORA = '---\nsource: https://www.youtube.com/watch?v=a\n---\n# 极光\n\
 const FILES: Record<string, string> = {
   '极光预报.md': '# 极光预报\n\n每天下午看冰岛气象局的云量图，云量低于三成、KP 指数到 3 以上就开车去黑沙滩等。\n',
   '收件箱/极光.md': AURORA,
-  // 剪藏/旅行/ 里已经有一篇同名的：挪过去叫「极光 2」，标题跟着改；别的笔记里的 [[极光]] 换成 [[极光 2]]
+  // 剪藏/旅行/ 里已经有一篇同名的：挪过去叫「极光 2」，标题已同步更新；别的笔记里的 [[极光]] 改为 [[极光 2]]
   '剪藏/旅行/极光.md': '# 极光\n\n去年剪的。\n',
   '剪藏/旅行/冰岛行程.md': '# 冰岛行程\n\n## 记下的时刻\n\n- 01:06 · [[极光]]\n',
   '收件箱/冰洞.md': '冰洞只在冬天开放，必须跟导游进去。\n',
@@ -54,14 +54,14 @@ afterEach(() => rmSync(base, { recursive: true, force: true }))
 const dream = () => runDream({ root, scratch: join(base, 'scratch'), ask, trigger: 'manual', now: new Date(2026, 10, 15, 3, 0) })
 
 describe('梦游对照（task-m552v）', { timeout: 30_000 }, () => {
-  it('归类改名那条：挪的那篇在前（人话写挪到哪、标题加了什么、几张图的地址跟着改），别的笔记里换了双链的那篇也列出来', async () => {
+  it('归类改名那条：挪的那篇在前（人话写移到 哪、标题加了什么、几张图的地址已同步更新），别的笔记里换了双链的那篇也列出来', async () => {
     const r = await dream()
     const it = r.items.find((i) => i.group === 'file' && i.move?.from === '收件箱/极光.md')!
     expect(it.move!.to).toBe('剪藏/旅行/极光 2.md')
     const d = await diffOf(root, { kind: 'dream', id: it.id }, r)
     expect(d.files.map((f) => f.path)).toEqual(['剪藏/旅行/极光 2.md', '剪藏/旅行/冰岛行程.md'])
-    expect(d.files[0]!.summary).toBe('挪到剪藏/旅行，标题加「2」，2 张图的地址跟着改')
-    expect(d.files[1]!.summary).toBe('「记下的时刻」那段的 [[极光]] 换成 [[极光 2]]')
+    expect(d.files[0]!.summary).toBe('移到 剪藏/旅行，标题添加「2」，2 张图的地址已同步更新')
+    expect(d.files[1]!.summary).toBe('「记下的时刻」一节的 [[极光]] 改为 [[极光 2]]')
     expect(d.right).toBe(`收下后 · ${r.branch}`)
     expect(d.rev).toBe(it.commit)
     // 还没收下：挪的那篇现在还在收件箱，打开的是那一份；换了双链的那篇就在原处
@@ -81,21 +81,21 @@ describe('梦游对照（task-m552v）', { timeout: 30_000 }, () => {
     expect(d.files[0]!.branch).toBeUndefined()
   })
 
-  it('只挪不改名：一句「挪到剪藏/旅行」，内容没变', async () => {
+  it('仅移动，不重命名：一句「移到 剪藏/旅行」，内容未变', async () => {
     const r = await dream()
     const it = r.items.find((i) => i.move?.from === '收件箱/冰洞.md')!
     const d = await diffOf(root, { kind: 'dream', id: it.id }, r)
-    expect(d.files.map((f) => [f.path, f.from, f.summary])).toEqual([['剪藏/旅行/冰洞.md', '收件箱/冰洞.md', '挪到剪藏/旅行']])
+    expect(d.files.map((f) => [f.path, f.from, f.summary])).toEqual([['剪藏/旅行/冰洞.md', '收件箱/冰洞.md', '移到 剪藏/旅行']])
     expect(d.files[0]!.before).toBe(d.files[0]!.after)
   })
 })
 
 describe('挪动、换双链的人话', () => {
-  it('挪到哪、改名、正文跟着改了什么', () => {
-    expect(moveSay('收件箱/a.md', '剪藏/旅行/a.md', 'x', 'x', '库')).toBe('挪到剪藏/旅行')
-    expect(moveSay('收件箱/a.md', '收件箱/b.md', '# a\n', '# b\n', '库')).toBe('改名「b」，标题跟着改')
-    expect(moveSay('收件箱/a.md', '写作/b.md', '# a\n[x](../x.md)\n', '# b\n[x](../../x.md)\n', '库')).toBe('挪到写作并改名，标题和 1 处链接跟着改')
-    expect(moveSay('收件箱/a.md', 'a.md', 'x', 'x', '测试库')).toBe('挪到测试库')
-    expect(relinkSay('旧', '新', '# 甲\n\n[[旧]]\n', '# 甲\n\n[[新]]\n')).toBe('「甲」那段的 [[旧]] 换成 [[新]]')
+  it('移到 哪、改名、正文已同步更新了什么', () => {
+    expect(moveSay('收件箱/a.md', '剪藏/旅行/a.md', 'x', 'x', '库')).toBe('移到 剪藏/旅行')
+    expect(moveSay('收件箱/a.md', '收件箱/b.md', '# a\n', '# b\n', '库')).toBe('重命名为「b」，标题已同步更新')
+    expect(moveSay('收件箱/a.md', '写作/b.md', '# a\n[x](../x.md)\n', '# b\n[x](../../x.md)\n', '库')).toBe('移到 写作 并重命名，标题和 1 处链接已同步更新')
+    expect(moveSay('收件箱/a.md', 'a.md', 'x', 'x', '测试库')).toBe('移到 测试库')
+    expect(relinkSay('旧', '新', '# 甲\n\n[[旧]]\n', '# 甲\n\n[[新]]\n')).toBe('「甲」一节的 [[旧]] 改为 [[新]]')
   })
 })

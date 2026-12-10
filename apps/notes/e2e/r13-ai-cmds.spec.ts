@@ -17,8 +17,8 @@ import { TIDY_VAULT } from './fixtures/inbox'
 
 /** /整理收件箱 在 / 菜单、⌘K 里的那句说明 */
 /** 和 / 菜单小样同一句（「能撤回」改成小标签「你点同意」写在名字后面，task-9womr） */
-const TIDY_DESC = '分进课程、周记、剪藏这些，你点同意才挪'
-const TIDY_HINT = '分进课程、周记、剪藏，点同意才挪'
+const TIDY_DESC = '分到课程、周记、剪藏等分类，确认后移动'
+const TIDY_HINT = '分到课程、周记、剪藏，确认后移动'
 
 const chat = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
 const web = (page: Page) => page.getByRole('complementary', { name: '网页' })
@@ -123,7 +123,7 @@ test('/写成文章：草稿写在白板所在的文件夹，回答卡片和改�
   }
 })
 
-test('AI 里 /剪藏这一页：没配对先弹「剪藏到」（停在收件箱、名字是网页标题），新建以后回答下面有「查看」和「改了1个文件 · 撤回」，查看就是剪下的那篇，撤回把剪藏翻回去', async () => {
+test('AI 里 /剪藏这一页：没配对先弹「剪藏到」（停在收件箱、名字是网页标题），新建以后回答下面有「查看」和「改了1个文件 · 撤销」，查看就是剪下的那篇，撤销把剪藏翻回去', async () => {
   const server = createServer((_q, r) =>
     r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end('<title>张量</title><article><h1>张量</h1><p>张量是多维数组，是后面所有计算的基本数据结构。</p><p>第二段也是正文。</p></article>'),
   )
@@ -147,12 +147,12 @@ test('AI 里 /剪藏这一页：没配对先弹「剪藏到」（停在收件箱
     // 这个网站没配对：先弹「剪藏到」（剪藏去处重新设计，和网页面板的引号按钮同一个框），停在收件箱、新笔记名字是网页标题
     const pick = page.getByTestId('clip-pick')
     await expect(pick.locator('.where')).toHaveText('收件箱')
-    await expect(pick.getByRole('textbox', { name: '新笔记的名字' })).toHaveValue('张量')
+    await expect(pick.getByRole('textbox', { name: '新笔记名称' })).toHaveValue('张量')
     await page.getByTestId('clip-pick-go').click()
     await expect(pick).toHaveCount(0)
     const msg = chat(page).getByTestId('ai-msg').last()
     const chg = msg.getByTestId('ai-change')
-    await expect(chg.locator('.hd')).toContainText('改了1个文件')
+    await expect(chg.locator('.hd')).toContainText('已修改 1 个文件')
     await expect(chg.locator('.fr')).toHaveText([/^收件箱\/张量\.md新/])
     await expect(msg.locator('.txt')).toHaveText('已新建《张量》 · 收件箱')
     expect(existsSync(join(vault, '收件箱/张量.md'))).toBe(true)
@@ -167,10 +167,10 @@ test('AI 里 /剪藏这一页：没配对先弹「剪藏到」（停在收件箱
     await page.getByRole('menu', { name: '对话' }).getByRole('menuitemradio').filter({ hasText: where }).click()
     const back = chat(page).getByTestId('ai-msg').last().getByTestId('ai-change')
     await expect(back.locator('.fr')).toHaveText([/^收件箱\/张量\.md新/])
-    await back.getByRole('button', { name: '撤回' }).click()
-    await expect(back.locator('.hd')).toContainText('已撤回')
+    await back.getByRole('button', { name: '撤销' }).click()
+    await expect(back.locator('.hd')).toContainText('已撤销')
     await expect.poll(() => existsSync(join(vault, '收件箱/张量.md'))).toBe(false)
-    expect(subjects(vault, 2)).toEqual(['撤回剪藏整页：张量', '剪藏整页：张量'])
+    expect(subjects(vault, 2)).toEqual(['撤销剪藏整页：张量', '剪藏整页：张量'])
   } finally {
     await run.close()
     server.close()
@@ -197,20 +197,20 @@ test('/整理当前白板：提交说明是「AI：/整理当前白板 · 白板
     await slash(page, '整理当前', '整理当前白板')
     const msg = chat(page).getByTestId('ai-msg').last()
     await expect(msg).toContainText('按列排整齐了')
-    await expect(msg.getByTestId('ai-change').locator('.hd')).toContainText('改了1个文件')
+    await expect(msg.getByTestId('ai-change').locator('.hd')).toContainText('已修改 1 个文件')
     expect(subjects(vault, 1)).toEqual(['AI：/整理当前白板 · 冰岛计划'])
     // 对话里自己那句还是「/整理当前白板」
     await expect(chat(page).locator('.um').last()).toHaveText('/整理当前白板')
     // 撤回的说明跟着是短的
-    await msg.getByTestId('ai-change').getByRole('button', { name: '撤回' }).click()
-    await expect(msg.getByTestId('ai-change').locator('.hd')).toContainText('已撤回')
-    expect(subjects(vault, 1)).toEqual(['撤回AI：/整理当前白板 · 冰岛计划'])
+    await msg.getByTestId('ai-change').getByRole('button', { name: '撤销' }).click()
+    await expect(msg.getByTestId('ai-change').locator('.hd')).toContainText('已撤销')
+    expect(subjects(vault, 1)).toEqual(['撤销AI：/整理当前白板 · 冰岛计划'])
   } finally {
     await run.close()
   }
 })
 
-test('文件夹页「照上周的样子开一篇」：不经 AI，提交说明照实写「照「2026-W47」开一篇「2026-W48」」，不带「AI：」；撤回能把那篇拿掉', async () => {
+test('文件夹页「照上周的样子开一篇」：不经 AI，提交说明照实写「照「2026-W47」开一篇「2026-W48」」，不带「AI：」；撤销能把那篇拿掉', async () => {
   const w47 = '---\ncreated: 2026-11-12\n---\n# 2026-W47\n\n这周读了 ECP。\n\n## 读了\n\n- 课：ECP 第 5 讲\n\n## 下周\n\n订住宿。\n'
   const run = await launch({ '周记/2026-W47.md': w47 }, { CN_AI_FAKE: '1' })
   const { page, vault } = run
@@ -230,16 +230,16 @@ test('文件夹页「照上周的样子开一篇」：不经 AI，提交说明�
     await page.locator('aside.side').getByRole('tree').getByRole('treeitem').filter({ has: page.locator('.truncate', { hasText: /^周记$/ }) }).first().click()
     const chg = chat(page).getByTestId('ai-msg').last().getByTestId('ai-change')
     await expect(chg.locator('.fr')).toHaveText([/^周记\/2026-W48\.md新/])
-    await chg.getByRole('button', { name: '撤回' }).click()
-    await expect(chg.locator('.hd')).toContainText('已撤回')
+    await chg.getByRole('button', { name: '撤销' }).click()
+    await expect(chg.locator('.hd')).toContainText('已撤销')
     await expect.poll(() => existsSync(join(vault, '周记/2026-W48.md'))).toBe(false)
-    expect(subjects(vault, 1)).toEqual(['撤回照「2026-W47」开一篇「2026-W48」'])
+    expect(subjects(vault, 1)).toEqual(['撤销照「2026-W47」开一篇「2026-W48」'])
   } finally {
     await run.close()
   }
 })
 
-test('/整理收件箱：和梦游同一套归法，剪来的进剪藏/<主题>、自己写的周记草稿进周记、课程笔记进课程/机器学习，拿不准的留着；点同意一次挪好、一个提交，撤回都回到收件箱', async () => {
+test('/整理收件箱：和梦游同一套归法，剪来的进剪藏/<主题>、创作周记草稿进周记、课程笔记进课程/机器学习，拿不准的留着；点同意一次挪好、一个提交，撤销都回到收件箱', async () => {
   const run = await launch({ ...TIDY_VAULT, '收件箱/说不好的.md': '一句说不好放哪的话。\n' }, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   const count = () => Number(execFileSync('git', ['-C', vault, 'rev-list', '--count', 'HEAD'], { encoding: 'utf8' }))
@@ -281,27 +281,27 @@ test('/整理收件箱：和梦游同一套归法，剪来的进剪藏/<主题>�
     await expect(to('冰洞')).toHaveText('→ 剪藏/旅行')
     await expect(to('周记里要写的')).toHaveText('→ 周记')
     await expect(to('梯度下降')).toHaveText('→ 课程/机器学习')
-    await expect(msg.locator('.txt')).toHaveText('挪3条到下面这些地方，1条拿不准留在收件箱：')
+    await expect(msg.locator('.txt')).toHaveText('将 3 条移到以下位置，1 条拿不准留在收件箱：')
     if (process.env.CN_SHOT_DIR) await chat(page).screenshot({ path: shot('整理收件箱-建议') })
     // 点同意之前一条都不挪
     expect(inboxNow()).toEqual(all)
     const before = count()
 
-    await msg.getByRole('button', { name: '同意，挪过去' }).click()
-    await expect(msg).toContainText('挪好了3条')
+    await msg.getByRole('button', { name: '同意，移过去' }).click()
+    await expect(msg).toContainText('已移动 3 条')
     for (const p of moved) expect(existsSync(join(vault, p))).toBe(true)
     expect(inboxNow()).toEqual(['说不好的.md'])
     // 一次提交：三处挪动都在这一个提交里
     expect(count()).toBe(before + 1)
-    expect(subjects(vault, 1)).toEqual(['AI：/整理收件箱 · 3条'])
+    expect(subjects(vault, 1)).toEqual(['AI：/整理收件箱 · 3 条'])
     const changed = execFileSync('git', ['-C', vault, '-c', 'core.quotepath=false', 'show', '--name-status', '--format=', '-M', 'HEAD'], { encoding: 'utf8' })
       .trim()
       .split('\n')
       .map((l) => l.split('\t').slice(1).join(' → '))
     expect(changed.sort()).toEqual(['收件箱/冰洞.md → 剪藏/旅行/冰洞.md', '收件箱/周记里要写的.md → 周记/周记里要写的.md', '收件箱/梯度下降.md → 课程/机器学习/梯度下降.md'].sort())
 
-    await msg.getByTestId('ai-change').getByRole('button', { name: '撤回' }).click()
-    await expect(msg.getByTestId('ai-change')).toContainText('已撤回')
+    await msg.getByTestId('ai-change').getByRole('button', { name: '撤销' }).click()
+    await expect(msg.getByTestId('ai-change')).toContainText('已撤销')
     expect(inboxNow()).toEqual(all)
     for (const p of moved) expect(existsSync(join(vault, p))).toBe(false)
     expect(existsSync(join(vault, '课程/机器学习/第1讲 线性回归.md'))).toBe(true)

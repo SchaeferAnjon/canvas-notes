@@ -16,7 +16,7 @@ import { acts, gitStatus, launch, openNote, pane, tabOn, waitSaved } from './app
 
 const PHOTO = join(__dirname, 'fixtures/handwritten-map.jpg')
 const SHOTS = process.env.CN_SHOTS_DIR
-const sheet = (page: Page) => page.getByRole('dialog', { name: /拍一张导图|核对认出来的/ })
+const sheet = (page: Page) => page.getByRole('dialog', { name: /拍照导图|核对认出来的/ })
 const toast = (page: Page) => page.getByTestId('toast')
 const git = (vault: string, ...args: string[]) => execFileSync('git', ['-C', vault, ...args], { encoding: 'utf8' }).trim()
 const env = () => ({ CN_AI_FAKE: '1', CN_AI_FAKE_DELAY_MS: '300', CN_AIRDROP_DIR: mkdtempSync(join(tmpdir(), 'cn-airdrop-')) })
@@ -31,7 +31,7 @@ const settings = (appearance: Record<string, unknown>) => (vault: string) => {
 
 /** 拍照窗口里放下手写导图的照片、用这张、等认完、做成白板导图 */
 async function shootAndPlace(page: Page) {
-  await expect(sheet(page)).toHaveAccessibleName('拍一张导图')
+  await expect(sheet(page)).toHaveAccessibleName('拍照导图')
   const b64 = readFileSync(PHOTO).toString('base64')
   await sheet(page).evaluate((el, b64) => {
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
@@ -48,7 +48,7 @@ async function shootAndPlace(page: Page) {
 const BOARD = '---\ntype: board\n---\n# 复习\n\n## 第三讲\n\n线性映射的定义。\n\n## 第四讲\n\n特征值。\n'
 
 for (const tone of ['sky', 'petrol'] as const) {
-  test(`白板工具板点一下「拍导图」：做成这块白板的子白板，同一个文件夹，正中那一列一张导图卡；双击进去、面包屑回来；撤回一次全回去（${tone}）`, async () => {
+  test(`白板工具板点一下「拍导图」：做成这块白板的子白板，同一个文件夹，正中那一列一张导图卡；双击进去、面包屑回来；撤销一次全回去（${tone}）`, async () => {
     const run = await launch({ '课程/线性代数/复习.md': BOARD }, env(), settings({ frame: 'a', skin: tone }))
     const { page, vault } = run
     const boardFile = () => readFileSync(join(vault, '课程/线性代数/复习.md'), 'utf8')
@@ -76,7 +76,7 @@ for (const tone of ['sky', 'petrol'] as const) {
       // 正中那一列（第三讲）多一张导图卡：缩略 + 名字 +「导图 · 15个主题」，不写「0张卡片」
       const card = db.locator('.db-card', { has: page.locator('.mm-card') })
       await expect(card).toHaveCount(1)
-      await expect(card.locator('.mm-card-row')).toHaveText(`${title}导图 · 15个主题`)
+      await expect(card.locator('.mm-card-row')).toHaveText(`${title}导图 · 15 个主题`)
       await expect(card.locator('.mm-thumb rect')).not.toHaveCount(0)
       await expect(card).not.toContainText('张卡片')
       // 点一下放进屏幕正中那一列的最后（同工具板别的几样）：哪一列离正中近就是哪一列
@@ -84,7 +84,7 @@ for (const tone of ['sky', 'petrol'] as const) {
       expect(['第三讲', '第四讲']).toContain(col)
       await expect.poll(boardFile).toBe(col === '第三讲' ? BOARD.replace('线性映射的定义。\n', `线性映射的定义。\n\n[[${title}]]\n`) : `${BOARD}\n[[${title}]]\n`)
       // 三样一次提交，没有没提交的
-      await expect.poll(() => git(vault, 'log', '-1', '--format=%s')).toMatch(/^拍导图：导图 \d\d-\d\d \d\d:\d\d 放进《复习》/)
+      await expect.poll(() => git(vault, 'log', '-1', '--format=%s')).toMatch(/^拍导图：导图 \d\d-\d\d \d\d:\d\d 添加到《复习》/)
       const changed = git(vault, '-c', 'core.quotepath=false', 'show', '--name-only', '--format=', 'HEAD').split('\n')
       expect(changed).toHaveLength(3)
       expect(changed).toEqual(expect.arrayContaining([mapPath, '课程/线性代数/复习.md', expect.stringMatching(/^附件\/导图\/\d{4}-\d\d-\d\d-\d{4}\.jpg$/)]))
@@ -116,9 +116,9 @@ for (const tone of ['sky', 'petrol'] as const) {
       const was = boardFile()
       await db.locator('.bpal').getByRole('button', { name: '拍导图' }).click()
       await shootAndPlace(page)
-      await expect(toast(page)).toContainText('是这块白板的子白板')
+      await expect(toast(page)).toContainText('为此白板的子白板')
       await expect.poll(() => git(vault, 'rev-list', '--count', `${before}..HEAD`)).toBe('1')
-      await toast(page).getByRole('button', { name: '撤回' }).click()
+      await toast(page).getByRole('button', { name: '撤销' }).click()
       await expect.poll(() => git(vault, 'diff', '--name-only', before, 'HEAD')).toBe('')
       await expect.poll(boardFile).toBe(was)
       await expect(card).toHaveCount(1)
@@ -157,12 +157,12 @@ for (const tone of ['sky', 'petrol'] as const) {
       expect(mapText).toMatch(/\]\(\.\.\/附件\/导图\//)
       await waitSaved(page)
       expect(noteFile()).toBe(`# 读书笔记\n\n第一段。\n\n![[${title}]]\n\n第二段。\n`)
-      await expect.poll(() => git(vault, 'log', '-1', '--format=%s')).toMatch(/放进《读书笔记》/)
+      await expect.poll(() => git(vault, 'log', '-1', '--format=%s')).toMatch(/添加到《读书笔记》/)
       expect(gitStatus(vault)).toBe('')
       // 缩略图块：头上「名字 · 15个主题」「打开 ›」，下面缩略；不露列表原文和 box 注释
       const block = pane(page).locator('[data-part="笔记里的导图块"]')
       await expect(block).toBeVisible()
-      await expect(block.locator('.emh')).toContainText(`${title} · 15个主题`)
+      await expect(block.locator('.emh')).toContainText(`${title} · 15 个主题`)
       await expect(block.locator('.mm-thumb rect')).not.toHaveCount(0)
       await expect(pane(page).locator('.cm-content')).not.toContainText('box=')
       await expect(pane(page).locator('.cm-content')).not.toContainText('线性映射')
@@ -188,12 +188,12 @@ for (const tone of ['sky', 'petrol'] as const) {
       await page.getByRole('navigation', { name: '位置' }).getByRole('button', { name: '读书笔记' }).click()
       await expect(tabOn(page)).toHaveText('读书笔记')
 
-      // ⌘K「拍一张导图」在文档里：也插在光标处（文末「第二段。」后面）
+      // ⌘K「拍照导图」在文档里：也插在光标处（文末「第二段。」后面）
       await pane(page).locator('.cm-line', { hasText: '第二段。' }).click()
       await page.keyboard.press('End')
       await page.keyboard.press('Meta+k')
-      await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('拍一张导图')
-      await expect(page.getByRole('dialog', { name: '搜索和命令' }).locator('.pal-row.on .nm')).toHaveText('拍一张导图')
+      await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('拍照导图')
+      await expect(page.getByRole('dialog', { name: '搜索和命令' }).locator('.pal-row.on .nm')).toHaveText('拍照导图')
       await page.getByRole('dialog', { name: '搜索和命令' }).locator('.pal-row.on').click()
       await shootAndPlace(page)
       await expect.poll(() => mapsIn(vault, '写作')).toHaveLength(2)
@@ -212,8 +212,8 @@ test('首页 ⌘K 拍：照旧进收件箱，打开它', async () => {
   const { page, vault } = run
   try {
     await page.keyboard.press('Meta+k')
-    await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('拍一张导图')
-    await expect(page.getByRole('dialog', { name: '搜索和命令' }).locator('.pal-row.on .nm')).toHaveText('拍一张导图')
+    await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('拍照导图')
+    await expect(page.getByRole('dialog', { name: '搜索和命令' }).locator('.pal-row.on .nm')).toHaveText('拍照导图')
     await page.getByRole('dialog', { name: '搜索和命令' }).locator('.pal-row.on').click()
     await shootAndPlace(page)
     await expect(tabOn(page)).toHaveText(/^导图 /)

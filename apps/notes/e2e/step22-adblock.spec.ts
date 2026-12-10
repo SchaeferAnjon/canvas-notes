@@ -83,8 +83,8 @@ test('开着时广告脚本和广告位都不出现；「在 127.0.0.1 不拦广
     await page.keyboard.press('Meta+,')
     await page.getByRole('button', { name: '插件' }).click()
     const sec = page.getByRole('region', { name: '拦广告' })
-    await expect(sec.getByLabel('规则')).toContainText(/EasyList \+ EasyPrivacy · 2条规则 · .*更新 · 这次打开拦了[1-9]\d*个/)
-    await expect(sec.getByRole('list', { name: '不拦的网站' }).getByRole('listitem')).toHaveText(['127.0.0.1'])
+    await expect(sec.getByLabel('规则')).toContainText(/EasyList \+ EasyPrivacy · 2 条规则 · .*更新 · 这次打开已拦截 [1-9]\d* 个/)
+    await expect(sec.getByRole('list', { name: '例外网站' }).getByRole('listitem')).toHaveText(['127.0.0.1'])
     await sec.scrollIntoViewIfNeeded()
     await shot(run, 'adblock-settings')
     // 关掉插件：localhost 重新载入后广告也出来

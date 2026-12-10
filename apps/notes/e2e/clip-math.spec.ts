@@ -78,7 +78,7 @@ test('剪一段：MathJax 3、KaTeX 的公式写成 $…$，块级公式 $$…$$
     // 小条 1px 浅色内描边
     expect(await guest<string>(page, `getComputedStyle(document.getElementById('cn-clip-host').shadowRoot.querySelector('.bar')).boxShadow`)).toContain('rgba(255, 255, 255, 0.14) 0px 0px 0px 1px inset')
     await clickBar(page, 'button.clip')
-    await expect(page.locator('.toast-cn')).toContainText(`剪进《${TITLE}》`)
+    await expect(page.locator('.toast-cn')).toContainText(`剪藏到《${TITLE}》`)
     await expect.poll(() => guest<number>(page, `document.querySelectorAll('.cn-selblock').length`)).toBe(0)
     await waitSaved(page)
     const md = file(run)
@@ -126,7 +126,7 @@ test('MathJax 2：剪一段写成 $x_i$ 和块级 $$；「引用」进 AI 输入
     await openWeb(page)
     await dragSelect(page, 't1', 't2')
     await clickBar(page, 'button.clip')
-    await expect(page.locator('.toast-cn')).toContainText(`剪进《${TITLE}》`)
+    await expect(page.locator('.toast-cn')).toContainText(`剪藏到《${TITLE}》`)
     await waitSaved(page)
     expect(file(run)).toContain('> 向量$x_i$的长度称为维数，求和写成\n> $$\n> \\sum_{i=1}^n x_i\n> $$\n> 这就是向量的和。')
     // 引用：材料里的原文带 $…$
@@ -194,7 +194,7 @@ test('单独一个公式：点一下块级公式整块选中、小条出来，�
     }
     await expect.poll(() => guest(page, `document.getElementById('cn-clip-host')?.style.display`)).toBe('block')
     await clickBar(page, 'button.clip')
-    await expect(page.locator('.toast-cn')).toContainText(`剪进《${TITLE}》`)
+    await expect(page.locator('.toast-cn')).toContainText(`剪藏到《${TITLE}》`)
     await waitSaved(page)
     const md = file(run)
     expect(md).toContain(`> $$\n> ${TAGGED}\n> $$`)
@@ -233,7 +233,7 @@ test('剪整节：选着标题时 ⋯ 里「剪整节」，这个标题到下一
     const sec = await guest<{ x: number; y: number } | null>(page, `(() => { const b = document.getElementById('cn-clip-host').shadowRoot.querySelector('[data-k="section"]'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`)
     expect(sec).not.toBeNull()
     await page.mouse.click(w.x + sec!.x, w.y + sec!.y)
-    await expect(page.locator('.toast-cn')).toContainText(`剪进《${TITLE}》`)
+    await expect(page.locator('.toast-cn')).toContainText(`剪藏到《${TITLE}》`)
     await waitSaved(page)
     const md = file(run)
     expect(md).toContain('> 2.3.4. 张量')

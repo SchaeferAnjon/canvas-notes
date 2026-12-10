@@ -143,9 +143,9 @@ export function RelatedView(props: {
     return (
       <aside className="right related" aria-label={t('相关')}>
         <ViewHead title={t('相关')}>
-          <HeadBtn icon="close" label={t('收起右栏')} onClick={props.onClose} />
+          <HeadBtn icon="close" label={t('隐藏右栏')} onClick={props.onClose} />
         </ViewHead>
-        <p className="none">{t('这一页不是笔记。打开一篇笔记，这里列出和它相关的。')}</p>
+        <p className="none">{t('此页不是笔记。打开笔记后显示相关笔记。')}</p>
       </aside>
     )
   }
@@ -213,11 +213,11 @@ export function RelatedView(props: {
 
   function whyOf(it: RelatedItem): string {
     if (it.why) return it.why
-    if (it.kind === 'like' && it.unjudged) return t('本机向量找的：内容像，梦游还没判过')
+    if (it.kind === 'like' && it.unjudged) return t('本机向量匹配：内容相似，梦游尚未判断')
     if (it.kind === 'dream') return it.relLine === 'out' ? t('写在这篇末尾「相关：」那一行') : t('写在那篇末尾「相关：」那一行')
     const bits: string[] = []
-    if (it.embed) bits.push(it.embed === 'note' ? t('嵌了这一篇') : it.embed === 'heading' ? t('嵌了这一节') : t('嵌了这一段'))
-    if (it.places) bits.push(t('提到{n}处', { n: it.places }))
+    if (it.embed) bits.push(it.embed === 'note' ? t('嵌入此笔记') : it.embed === 'heading' ? t('已嵌入此节') : t('已嵌入此段'))
+    if (it.places) bits.push(t('提到 {n} 处', { n: it.places }))
     return bits.join(t('，'))
   }
 
@@ -226,7 +226,7 @@ export function RelatedView(props: {
       const [, m, d] = it.night.split('-').map(Number)
       return t('{m}月{d}日梦游连的', { m: m!, d: d! })
     }
-    if (it.kind === 'like' && it.unjudged) return t('还没判')
+    if (it.kind === 'like' && it.unjudged) return t('未判断')
     return null
   }
 
@@ -262,7 +262,7 @@ export function RelatedView(props: {
         <Codicon name="file-text" size={14} />
         <div className="l1">
           <span className="tt">{titleOf(it.path)}</span>
-          {it.alsoDream && <span className="also">{t('梦游也连了')}</span>}
+          {it.alsoDream && <span className="also">{t('梦游已链接')}</span>}
           {it.where && <span className="mt">{it.where}</span>}
         </div>
         {(why || tag) && (
@@ -323,7 +323,7 @@ export function RelatedView(props: {
         {all.length > shown.length && (
           <button type="button" className="rl-mini click" onClick={() => setMore((m) => new Set(m).add(key))}>
             <Codicon name="chevron-right" size={12} />
-            {t('再显示{n}条', { n: all.length - shown.length })}
+            {t('再显示 {n} 条', { n: all.length - shown.length })}
           </button>
         )}
       </>
@@ -435,7 +435,7 @@ export function RelatedView(props: {
       <div className="rl-term-after">
         {linked.length > 0 && (
           <div className="rl-term-list" data-testid="related-entry-linked">
-            <div className="h">{t('{n}篇里提到它的字链过来了', { n: new Set(linked.map((l) => l.path)).size })}</div>
+            <div className="h">{t('已将 {n} 篇中提及它的文字设为链接', { n: new Set(linked.map((l) => l.path)).size })}</div>
             {linked.map((l, k) => (
               <div key={k} className="it">
                 <a data-peek-wiki={l.path} onClick={(e) => openNote(l.path, e)}>
@@ -448,7 +448,7 @@ export function RelatedView(props: {
         )}
         {unsure.length > 0 && (
           <div className="rl-term-list" data-testid="related-entry-unsure">
-            <div className="h">{t('拿不准，你来定：{n}处', { n: unsure.length })}</div>
+            <div className="h">{t('待确认：{n} 处', { n: unsure.length })}</div>
             {unsure.map((u, k) => (
               <div key={k} className="it">
                 <a data-peek-wiki={u.path} onClick={(e) => openNote(u.path, e)}>
@@ -503,11 +503,11 @@ export function RelatedView(props: {
                 ? null
                 : page
                   ? t('词条页')
-                  : t('库里{n}篇提到它，还没有词条页', { n: e.count })}
+                  : t('库中 {n} 篇提及它，尚无词条页', { n: e.count })}
           </div>
           {made && (
             <div className="s">
-              {t('建好了《{name}》', { name: e.name })}
+              {t('已创建《{name}》', { name: e.name })}
               <button
                 type="button"
                 className="undo"
@@ -551,14 +551,14 @@ export function RelatedView(props: {
           <div className="big">
             <Codicon name="references" size={20} />
           </div>
-          <h4>{t('还没有相关的笔记')}</h4>
+          <h4>{t('无相关笔记')}</h4>
           <p>{t('这里会列出和这篇有关的笔记，每条写一句为什么、带那一句原文：')}</p>
           <ul>
-            <li>{t('提到这篇的：别的笔记里写了 [[{name}]]', { name: titleOf(path) })}</li>
+            <li>{t('反向链接：其他笔记中包含 [[{name}]]', { name: titleOf(path) })}</li>
             <li>{t('梦游连上的：夜里梦游读过全库后补的链接')}</li>
-            <li>{t('像但还没连的：内容讲同一件事，你点「连上」才写进去')}</li>
+            <li>{t('相似未链接：内容相关，点击「连上」后写入')}</li>
           </ul>
-          <p>{t('库里现在只有{n}篇。多写几篇，或者导进来已有的笔记，梦游跑过一晚就会有。', { n: data.notes })}</p>
+          <p>{t('库中目前只有 {n} 篇。多写几篇或导入已有笔记，梦游运行一晚后就会有。', { n: data.notes })}</p>
           <button type="button" className="btn" onClick={props.onImport}>
             {t('导入已有的笔记…')}
           </button>
@@ -575,7 +575,7 @@ export function RelatedView(props: {
             t('提到这篇的'),
             mention.length + data.seq.length + data.listed.length,
             <>
-              {!data.mention.length && !data.seq.length && !data.listed.length && note('info', t('还没有别的笔记提到这篇。'), 'related-no-mention')}
+              {!data.mention.length && !data.seq.length && !data.listed.length && note('info', t('尚无其他笔记提及此篇。'), 'related-no-mention')}
               {rows('mention', mention)}
               {data.seq.length > 0 && (
                 <div className="rl-mini">
@@ -608,7 +608,7 @@ export function RelatedView(props: {
                 ) : (
                   <button type="button" className="rl-mini click" data-testid="related-listed" onClick={() => setShowListed(true)}>
                     <Codicon name="list-tree" size={12} />
-                    {t('还有{n}篇只列着它的名字（目录页、相关列表）', { n: data.listed.length })}
+                    {t('还有 {n} 篇只列着它的名字（目录页、相关列表）', { n: data.listed.length })}
                   </button>
                 ))}
             </>,
@@ -622,7 +622,7 @@ export function RelatedView(props: {
                 note(
                   'info',
                   <>
-                    {t('梦游还没跑过。今晚闲下来时第一次整理，明早在这里和「梦游报告」里看它连了什么。')}
+                    {t('梦游尚未运行。今晚空闲时将首次整理，明早可在此处和「梦游报告」中查看链接结果。')}
                     <a className="go" onClick={props.onDreamSettings}>
                       {t('设置 › 梦游')}
                     </a>
@@ -639,14 +639,14 @@ export function RelatedView(props: {
                     </a>
                   </>,
                 )}
-              {data.dreamState === 'ok' && !listOf('dream', dream).length && note('info', t('梦游还没给这篇连过东西。'))}
+              {data.dreamState === 'ok' && !listOf('dream', dream).length && note('info', t('梦游尚未为此篇添加链接。'))}
               {rows('dream', dream)}
             </>,
             listOf('dream', dream).length ? t('链接写在原句里') : undefined,
           )}
           {group(
             'like',
-            t('像但还没连的'),
+            t('相似未链接'),
             data.likeState === 'ok' || listOf('like', like).length ? listOf('like', like).length : null,
             <>
               {data.likeState === 'indexing' &&
@@ -656,11 +656,11 @@ export function RelatedView(props: {
                     <div className="l1">
                       {data.indexing?.total
                         ? data.indexing.unit === 'chunk'
-                          ? t('正在读全库找像的：{done} / {total}段', { done: data.indexing.done.toLocaleString(), total: data.indexing.total.toLocaleString() })
-                          : t('正在读全库找像的：{done} / {total}篇', { done: data.indexing.done.toLocaleString(), total: data.indexing.total.toLocaleString() })
-                        : t('正在读全库找像的…')}
+                          ? t('正在全库查找相似内容：{done} / {total} 段', { done: data.indexing.done.toLocaleString(), total: data.indexing.total.toLocaleString() })
+                          : t('正在全库查找相似内容：{done} / {total} 篇', { done: data.indexing.done.toLocaleString(), total: data.indexing.total.toLocaleString() })
+                        : t('正在全库查找相似内容…')}
                     </div>
-                    <div>{t('在这台 Mac 上算，不上传，不花 AI 额度。')}</div>
+                    <div>{t('在本机计算，不上传，不消耗 AI 额度。')}</div>
                     {!!data.indexing?.total && (
                       <div className="prog">
                         <i style={{ width: `${Math.round((100 * data.indexing.done) / data.indexing.total)}%` }} />
@@ -669,18 +669,18 @@ export function RelatedView(props: {
                   </>,
                   'related-indexing',
                 )}
-              {data.likeState === 'small' && note('info', t('库里不到{n}篇，先不猜像的。', { n: 20 }))}
+              {data.likeState === 'small' && note('info', t('库里不到 {n} 篇，先不猜像的。', { n: 20 }))}
               {data.likeState === 'off' &&
                 note(
                   'info',
                   <>
-                    {t('「按意思找」关着，只列梦游判过的。')}
+                    {t('「语义搜索」关着，只列梦游判过的。')}
                     <a className="go" onClick={props.onSearchSettings}>
-                      {t('去打开')}
+                      {t('打开')}
                     </a>
                   </>,
                 )}
-              {data.likeState === 'ok' && !listOf('like', like).length && note('info', t('没有像但还没连的。'))}
+              {data.likeState === 'ok' && !listOf('like', like).length && note('info', t('无相似未链接的笔记。'))}
               {rows('like', like)}
             </>,
             listOf('like', like).length ? t('点「连上」才写进文件') : undefined,
@@ -693,7 +693,7 @@ export function RelatedView(props: {
   return (
     <aside className="right related" aria-label={t('相关')} data-cite-base={path} data-peek-side="left">
       <ViewHead title={t('相关')} sub={titleOf(path)}>
-        <HeadBtn icon="close" label={t('收起右栏')} onClick={props.onClose} />
+        <HeadBtn icon="close" label={t('隐藏右栏')} onClick={props.onClose} />
       </ViewHead>
       {data && !(!count && data.likeState === 'small') && (
         <div className="rl-tools">
@@ -705,7 +705,7 @@ export function RelatedView(props: {
               {t('光标这一段')}
             </button>
           </div>
-          <span className="cnt">{t('{n}篇', { n: count })}</span>
+          <span className="cnt">{t('{n} 篇', { n: count })}</span>
         </div>
       )}
       {sec && (
@@ -715,7 +715,7 @@ export function RelatedView(props: {
         </div>
       )}
       {error && <p className="none err">{error}</p>}
-      {!data && !error && <p className="none">{t('在找…')}</p>}
+      {!data && !error && <p className="none">{t('正在搜索…')}</p>}
       {body}
       {data && !(!count && data.likeState === 'small') && (
         <div className="rl-foot">
@@ -726,7 +726,7 @@ export function RelatedView(props: {
           <span>{t('点一条打开')}</span>
           <span>·</span>
           <span>
-            <kbd>⇧⌘</kbd> {t('点开在新标签')}
+            <kbd>⇧⌘</kbd> {t('点开在新标签页')}
           </span>
         </div>
       )}

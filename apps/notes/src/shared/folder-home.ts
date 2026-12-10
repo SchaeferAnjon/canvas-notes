@@ -75,7 +75,7 @@ export function checkFolderName(name: string): string | null {
   const n = name.trim()
   if (!n) return t('名字不能是空的')
   if (/[/\\:]/.test(n) || n.startsWith('.')) return t('名字里不能有 / \\ :，也不能用点开头')
-  if (n.length > 60) return t('名字太长了')
+  if (n.length > 60) return t('名称过长')
   return null
 }
 
@@ -115,30 +115,30 @@ export type FSize = 1 | 2 | 4
  * 草稿的说明和 DONE_CHARS 一致（CN-114）
  */
 export const FWIDGETS: { type: FWidget; name: string; desc: string; size: FSize; cat: 'courses' | 'course' | 'common' | 'cond' }[] = [
-  { type: 'courses', name: '在上的课', desc: '每门课问完了几讲', size: 4, cat: 'courses' },
-  { type: 'slides', name: '课件进度', desc: '每份PDF问到第几页', size: 4, cat: 'course' },
-  { type: 'review', name: '今天要复习', desc: 'Anki里今天到期几张', size: 1, cat: 'course' },
+  { type: 'courses', name: '在修', desc: '各课程已完成的讲数', size: 4, cat: 'courses' },
+  { type: 'slides', name: '课件进度', desc: '每份 PDF 问到第几页', size: 4, cat: 'course' },
+  { type: 'review', name: '今日复习', desc: 'Anki 里今天到期几张', size: 1, cat: 'course' },
   { type: 'exam', name: '考试倒计时', desc: '填个日期，还有几天', size: 1, cat: 'course' },
   { type: 'notes', name: '笔记和导图', desc: '按第几讲排', size: 2, cat: 'course' },
-  { type: 'doubts', name: '读PDF时问过的', desc: '读课件时问过的，没送的一键出卡送进Anki', size: 2, cat: 'course' },
-  { type: 'feynman', name: '费曼', desc: '讲过几个知识点、过没过，下次先讲哪个', size: 2, cat: 'course' },
+  { type: 'doubts', name: '读 PDF 时问过的', desc: '读课件时问过的，没送的一键出卡送进 Anki', size: 2, cat: 'course' },
+  { type: 'feynman', name: '费曼', desc: '已讲知识点数、是否通过、下次优先讲解的知识点', size: 2, cat: 'course' },
   { type: 'viz', name: '可视化', desc: '做好的可视化，缩略图墙', size: 2, cat: 'course' },
-  { type: 'cal', name: '学习日历', desc: '这学期每天问了多少', size: 4, cat: 'course' },
+  { type: 'cal', name: '学习日历', desc: '本学期每日提问数', size: 4, cat: 'course' },
   { type: 'todo', name: '待办', desc: '作业、要交的', size: 1, cat: 'common' },
   { type: 'links', name: '快捷链接', desc: '课程网站、老师邮箱', size: 1, cat: 'common' },
   { type: 'board', name: '嵌一块白板', desc: '这个文件夹的总导图', size: 2, cat: 'common' },
   { type: 'text', name: '自由文本', desc: '老师、教室、考试范围', size: 2, cat: 'common' },
-  { type: 'recent', name: '最近改的', desc: '最近动过的4个', size: 2, cat: 'common' },
+  { type: 'recent', name: '最近修改', desc: '最近动过的 4 个', size: 2, cat: 'common' },
   { type: 'progress', name: '进度', desc: '阶段和百分比', size: 2, cat: 'common' },
-  { type: 'calendar', name: '日历', desc: '有事的日子标一个点', size: 2, cat: 'common' },
+  { type: 'calendar', name: '日历', desc: '有日程的日期标一个点', size: 2, cat: 'common' },
   { type: 'clips', name: '剪藏', desc: '只列主题和篇数', size: 2, cat: 'common' },
   // ParaRead 联动（2026-11-23 用户定另放一张，只在加了它的首页出现）
-  { type: 'pararead', name: 'ParaRead', desc: '对照读这个文件夹的PDF：读到哪、还有几处看不懂', size: 2, cat: 'common' },
+  { type: 'pararead', name: 'ParaRead', desc: '对照读这个文件夹的 PDF：读到哪、还有几处看不懂', size: 2, cat: 'common' },
   // MeetCaption 联动（已定第 11、12 件：课程、项目首页的主入口，连库时自动放）
   { type: 'meetcaption', name: 'MeetCaption', desc: '一键开始上课、开会；下一节和最近几节', size: 2, cat: 'common' },
   // 画布订阅联动（2026-11-25 画布订阅第二批，设计页 135）：绑一组订阅，列它的新文章
-  { type: 'feeds', name: '画布订阅', desc: '绑一组订阅，列它的新文章，点了在画布订阅里读', size: 2, cat: 'common' },
-  { type: 'drafts', name: '草稿', desc: '正文不到100字的笔记', size: 2, cat: 'cond' },
+  { type: 'feeds', name: '画布订阅', desc: '绑定一组订阅，列出新文章，点击在画布订阅中阅读', size: 2, cat: 'common' },
+  { type: 'drafts', name: '草稿', desc: '正文不到 100 字的笔记', size: 2, cat: 'cond' },
   { type: 'list', name: '按条件列出', desc: '自己定条件：类型、第几讲…', size: 2, cat: 'cond' },
 ]
 export const wInfo = (t: FWidget) => FWIDGETS.find((w) => w.type === t)!
@@ -292,15 +292,15 @@ function isDraft(f: PropFile): boolean {
 export function folderLead(folder: string, files: PropFile[], opts: { courses?: number; now?: number; presets?: boolean } = {}): string {
   const kind = homeKindOf(folder)
   // 关掉预设的分类时（task-wniqx）分类写「文件夹」（图 2-关掉以后：「文件夹 · 2门课 · 2篇」）
-  const head = isCategory(folder) ? [opts.presets === false ? t('文件夹', { ctx: '首页那一行' }) : t('分类', { ctx: '首页那一行' }), ...(opts.courses ? [t('{n}门课', { n: opts.courses })] : [])] : [folder.split('/').join(' / ')]
-  if (!files.length) return [...head, t('还没有文件')].join(' · ')
+  const head = isCategory(folder) ? [opts.presets === false ? t('文件夹', { ctx: '首页那一行' }) : t('分类', { ctx: '首页那一行' }), ...(opts.courses ? [t('{n} 门课', { n: opts.courses })] : [])] : [folder.split('/').join(' / ')]
+  if (!files.length) return [...head, t('无文件')].join(' · ')
   // 几讲：认得出第几讲的按讲数；认不出的课件 PDF（名字里没有「第 N 讲」「Lecture N」）每份也算一讲，和左栏「0/5 讲」数得一样
   const lectures = kind === 'course' ? new Set(files.map((f) => Number(f.props['第几讲'])).filter((x) => x > 0)).size + files.filter((f) => f.props['类型'] === '课件' && !(Number(f.props['第几讲']) > 0)).length : 0
   const last = files.reduce((m, f) => Math.max(m, f.mtimeMs), 0)
   // 一个 PDF 一篇笔记（2026-11-20）：PDF（HTML）和它旁边那篇笔记算一篇，和左栏那一行、「里面有什么」数得一样
   const merged = new Set(files.flatMap((f) => (/\.(pdf|html?)$/i.test(f.path) ? [notePathFor(f.path)] : [])))
   const n = files.filter((f) => !merged.has(f.path)).length
-  return [...head, ...(lectures ? [t('{n}讲', { n: lectures })] : []), t('{n}篇', { n }), t('改于{when}', { when: when(last, { time: true, now: opts.now }) })].join(' · ')
+  return [...head, ...(lectures ? [t('{n} 讲', { n: lectures })] : []), t('{n} 篇', { n }), t('修改于{when}', { when: when(last, { time: true, now: opts.now }) })].join(' · ')
 }
 
 export const NOTES_COND: Cond = {

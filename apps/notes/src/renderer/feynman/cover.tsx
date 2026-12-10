@@ -15,11 +15,11 @@ function Cover({ id, testid }: { id: string; testid: string }) {
     <div className="fy-webcover" data-testid={testid}>
       <div className="in">
         <b>{t('讲完再看')}</b>
-        {t('现在看会变成照着念。讲完、问完，这一页自己露出来，和你讲的对一对。')}
+        {t('现在查看会变成照着念。讲解和提问结束后，此页自动显示，可与讲解内容对照。')}
         <div>
           <HoldPeek id={id} />
         </div>
-        <div className="s2">{t('松手又盖上；看一次记一次')}</div>
+        <div className="s2">{t('松开后重新遮盖；每次查看均会记录')}</div>
       </div>
     </div>
   )

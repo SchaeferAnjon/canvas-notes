@@ -219,7 +219,7 @@ export function FilterPanel(props: { at: PopAnchor; ctx: BaseCtx; view: BaseView
                 <span className="conj" />
                 <button type="button" className="gbtn" onClick={() => edit((f) => void (at(f, q) as BaseFilter).items.push(freshCond(ctx, firstCol)))}>
                   <Codicon name="add" size={12} />
-                  {t('在这组加一条')}
+                  {t('在此组中新建')}
                 </button>
               </div>
             </div>
@@ -229,7 +229,7 @@ export function FilterPanel(props: { at: PopAnchor; ctx: BaseCtx; view: BaseView
         return (
           <div className="frow" key={q.join('.')}>
             {conjOf(g, p, i, !p.length)}
-            <code className="raw" data-tip={t('面板上改不了这一句：点「改写法」直接改')}>
+            <code className="raw" data-tip={t('无法在面板上编辑此条件：点击「改写法」直接编辑')}>
               {x.raw}
             </code>
             <button type="button" className="ib" aria-label={t('去掉这一条')} onClick={() => drop(q)}>
@@ -280,16 +280,16 @@ export function FilterPanel(props: { at: PopAnchor; ctx: BaseCtx; view: BaseView
     <FloatPop at={props.at} align="end" className="base-pop base-fpanel" role="dialog" aria-label={t('筛选')}>
       <div className="fhd">
         <b>{t('筛选「{name}」', { name: props.view.name })}</b>
-        <span className="sub">{t('改了就存进这个视图')}</span>
+        <span className="sub">{t('更改将保存到此视图')}</span>
         <span className="left">{t('留下 {n} 条', { n: props.left })}</span>
       </div>
       {editable ? (
         <>
-          <div className="fbody">{draft.items.length ? rows(draft, []) : <div className="none">{t('还没有条件')}</div>}</div>
+          <div className="fbody">{draft.items.length ? rows(draft, []) : <div className="none">{t('尚无条件')}</div>}</div>
           <div className="ffoot">
             <button type="button" className="gbtn" onClick={() => edit((f) => void f.items.push(freshCond(ctx, firstCol)))}>
               <Codicon name="add" size={12} />
-              {t('加一条')}
+              {t('新建')}
             </button>
             <button
               type="button"
@@ -316,7 +316,7 @@ export function FilterPanel(props: { at: PopAnchor; ctx: BaseCtx; view: BaseView
         </>
       ) : (
         <div className="fbody">
-          <div className="none">{t('这个视图的筛选套了两层以上：点「改写法」直接改')}</div>
+          <div className="none">{t('此视图的筛选嵌套超过两层：点击「改写法」直接编辑')}</div>
           <div className="ffoot">
             <button type="button" className="gbtn end" onClick={() => change({ conj: 'and', items: [] })}>
               {t('全部去掉')}
@@ -388,7 +388,7 @@ export function SortPanel(props: { at: PopAnchor; ctx: BaseCtx; view: BaseView; 
               onClick={() =>
                 set(
                   view.sort.filter((_, k) => k !== i),
-                  view.sort.length > 1 ? t('去掉了一个排序') : t('不排序了'),
+                  view.sort.length > 1 ? t('已移除一个排序') : t('已取消排序'),
                 )
               }
             >
@@ -411,7 +411,7 @@ export function SortPanel(props: { at: PopAnchor; ctx: BaseCtx; view: BaseView; 
           }}
         >
           <Codicon name="add" size={12} />
-          {t('加一个排序')}
+          {t('添加排序')}
         </button>
       </div>
     </FloatPop>

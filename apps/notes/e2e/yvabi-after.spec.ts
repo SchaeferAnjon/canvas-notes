@@ -49,8 +49,8 @@ test('导图上：第一层的进度小点、「费曼 讲过 n/m」；讲错标
     await expect(dots).toHaveCount(3)
     await expect(dots.nth(0)).toHaveAttribute('data-state', 'none')
     await expect(dots.nth(2)).toHaveAttribute('data-state', 'fail')
-    await expect(dots.nth(2)).toHaveAttribute('data-tip', /^没过 · .+讲的 · 讲过1次$/)
-    await expect(map(page).getByTestId('map-feynman-progress')).toHaveText('费曼 讲过1/3')
+    await expect(dots.nth(2)).toHaveAttribute('data-tip', /^没过 · .+讲的 · 讲过 1 次$/)
+    await expect(map(page).getByTestId('map-feynman-progress')).toHaveText('费曼 讲过 1/3')
     // 讲错的节点字是红的，下面挂着带框的正确说法；含糊的后面一个虚线空框
     const wrong = map(page).locator('.mm-node.wrong')
     await expect(wrong).toHaveText('f(αx) = |α| f(x)')
@@ -77,7 +77,7 @@ test('导图上：第一层的进度小点、「费曼 讲过 n/m」；讲错标
     // 「标量和向量」那一支又讲完一轮（过了）：小点变绿，讲过 2/3
     writeFileSync(join(vault, MAP_PATH), passRound(read(vault, MAP_PATH)))
     await expect(dots.nth(0)).toHaveAttribute('data-state', 'pass', { timeout: 10_000 })
-    await expect(map(page).getByTestId('map-feynman-progress')).toHaveText('费曼 讲过2/3')
+    await expect(map(page).getByTestId('map-feynman-progress')).toHaveText('费曼 讲过 2/3')
     await dots.nth(0).hover()
     await page.waitForTimeout(700)
     await shot(page, 'map-dots', [
@@ -100,9 +100,9 @@ test('课程首页「费曼」：一行数、每讲一颗、下次先讲（没�
     const w = page.locator('[data-widget="feynman"]')
     await expect(w).toBeVisible()
     // 两轮都是「范数」（导图那一轮、卡片那一轮）：同一个点算一个，看最近一次；单子上还有两个没讲过
-    await expect(w.getByTestId('fw-feynman-count')).toHaveText(/^核心知识点3个\s*过0\s*差一点\d\s*没过\d\s*没讲过2$/)
+    await expect(w.getByTestId('fw-feynman-count')).toHaveText(/^核心知识点 3 个\s*过 0\s*差一点 \d\s*没过 \d\s*没讲过 2$/)
     await expect(w.getByTestId('fw-feynman-next')).toContainText('下次先讲：')
-    await expect(w.locator('.chip')).toHaveText(['第2讲 0/3'])
+    await expect(w.locator('.chip')).toHaveText(['第 2 讲 0/3'])
     await shot(page, 'course-before', [
       ['一行数：核心知识点 · 过 · 差一点 · 没过 · 没讲过', w.getByTestId('fw-feynman-count')],
       ['下次先讲一个，右边写为什么挑它', w.getByTestId('fw-feynman-next')],
@@ -111,11 +111,11 @@ test('课程首页「费曼」：一行数、每讲一颗、下次先讲（没�
 
     // 「标量和向量」讲完一轮，过了
     writeFileSync(join(vault, MAP_PATH), passRound(read(vault, MAP_PATH)))
-    await expect(w.getByTestId('fw-feynman-count')).toHaveText(/^核心知识点3个\s*过1\s*差一点\d\s*没过\d\s*没讲过1$/, { timeout: 10_000 })
-    await expect(w.locator('.chip')).toHaveText(['第2讲 1/3'])
+    await expect(w.getByTestId('fw-feynman-count')).toHaveText(/^核心知识点 3 个\s*过 1\s*差一点 \d\s*没过 \d\s*没讲过 1$/, { timeout: 10_000 })
+    await expect(w.locator('.chip')).toHaveText(['第 2 讲 1/3'])
     await shot(page, 'course-after', [
       ['又讲完一轮（过）：过 +1、没讲过 −1', w.getByTestId('fw-feynman-count')],
-      ['第2讲 1/3', w.locator('.chip')],
+      ['第 2 讲 1/3', w.locator('.chip')],
     ])
 
     // 点「下次先讲」：打开那块白板
@@ -173,7 +173,7 @@ test('卡片那一轮：拍成导图（走拍导图的核对、放上白板，�
     expect(read(vault, CARDS_PATH)).toMatch(/范数必须非负：f\(x\) ≥ 0\n\n\[\[范数 导图\]\]\n/)
     await shot(page, 'snap-placed', [
       ['子白板卡放进材料卡那一列的末尾，点开是那张导图', subCard],
-      ['底栏一句带撤回', page.getByRole('button', { name: '撤回' })],
+      ['底栏一句带撤销', page.getByRole('button', { name: '撤销' })],
     ])
 
     // 出卡：现有的出卡弹窗，来源「费曼缺口」，一张张过，送进 Anki
@@ -186,7 +186,7 @@ test('卡片那一轮：拍成导图（走拍导图的核对、放上白板，�
       ['纸底出处：费曼 · 范数 · 公式；「打开原文」回到这块白板', cardsDlg(page).locator('.paper .foot')],
       ['下面写这条是哪种、你当时说的', cardsDlg(page).locator('.orig')],
     ])
-    await cardsDlg(page).getByRole('button', { name: /^送进Anki/ }).click()
+    await cardsDlg(page).getByRole('button', { name: /^送进 Anki/ }).click()
     await expect(cardsDlg(page)).toHaveCount(0)
     await expect.poll(() => anki.notes.length).toBeGreaterThan(0)
     expect(anki.notes.every((n) => n.deckName.startsWith('课程::线性代数'))).toBe(true)
@@ -202,8 +202,8 @@ test('卡片那一轮：拍成导图（走拍导图的核对、放上白板，�
     expect(after.slice(after.indexOf('## 费曼缺口'))).not.toMatch(/- \[ \]/)
     await shot(page, 'to-note', [
       ['材料那篇（这块白板）末尾一块「费曼缺口 · 范数」：判定一行和缺口，AI 块', pane(page).getByText('费曼缺口 · 范数').first()],
-      ['送过的缺口写「✓ 已送进Anki」', col(page).getByText('✓ 已送进Anki').first()],
-      ['底部一句带撤回', page.getByRole('button', { name: '撤回' }).last()],
+      ['送过的缺口写「✓ 已送进Anki」', col(page).getByText('✓ 已送进 Anki').first()],
+      ['底部一句带撤销', page.getByRole('button', { name: '撤销' }).last()],
     ])
   } finally {
     await run.close()
@@ -211,7 +211,7 @@ test('卡片那一轮：拍成导图（走拍导图的核对、放上白板，�
   }
 })
 
-test('导图那一轮：补进导图先列出要改的几处；算了不动文件；放进去改对那一支、一个个长出来；撤回回到原样', async () => {
+test('导图那一轮：补进导图先列出要改的几处；算了不动文件；放进去改对那一支、一个个长出来；撤销回到原样', async () => {
   const run = await launch(feynmanVault(), { CN_AI_FAKE: '1' })
   const { page, vault } = run
   try {
@@ -224,9 +224,9 @@ test('导图那一轮：补进导图先列出要改的几处；算了不动文�
     // 算了：什么都不动
     await btn.click()
     await expect(merge.locator('.fa-lines li')).toHaveText([
-      '加一个节点，用你的原话：「范数就是向量的长度」',
+      '添加节点（原话）：「范数就是向量的长度」',
       '「f(αx) = |α| f(x)」标红，下面挂一句正确说法：「是 |α| 倍」',
-      '「非负 f(x) ≥ 0」后面留一个虚线空框，你自己补一句',
+      '在「非负 f(x) ≥ 0」后留一个待补充的虚线空框',
       '讲清的节点不动',
     ])
     await shot(page, 'merge-check', [
@@ -234,7 +234,7 @@ test('导图那一轮：补进导图先列出要改的几处；算了不动文�
       ['算了 / 放进去', merge.locator('.fa-ft')],
       ['导图那一支这时还没改', map(page).locator('.mm-node', { hasText: 'f(αx) = |α| f(x)' })],
     ])
-    await merge.getByRole('button', { name: '算了' }).click()
+    await merge.getByRole('button', { name: '取消' }).click()
     await expect(merge).toHaveCount(0)
     await page.waitForTimeout(800)
     expect(read(vault, MAP_PATH)).toBe(MAP_TEXT)
@@ -256,11 +256,11 @@ test('导图那一轮：补进导图先列出要改的几处；算了不动文�
       ['你讲了、导图上没有的：用你的原话加一个节点', map(page).locator('.mm-node', { hasText: '范数就是向量的长度' })],
       ['讲错的标红，挂一句正确说法', map(page).locator('.mm-node.fixn')],
       ['含糊的留虚线空框', map(page).getByTestId('map-blank')],
-      ['底部一句带撤回', page.getByRole('button', { name: '撤回' }).last()],
+      ['底部一句带撤销', page.getByRole('button', { name: '撤销' }).last()],
     ])
 
     // 底部「撤回」：回到原样
-    await page.getByRole('button', { name: '撤回' }).last().click()
+    await page.getByRole('button', { name: '撤销' }).last().click()
     await expect.poll(() => read(vault, MAP_PATH), { timeout: 10_000 }).toBe(MAP_TEXT)
     await expect(map(page).locator('.mm-node.wrong')).toHaveCount(0)
   } finally {

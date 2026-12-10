@@ -91,7 +91,7 @@ export function AiCell(props: { ctx: BaseCtx; rec: BaseRec; col: string; folder:
     )
   if (editing) return <AiHandEdit {...props} def={def} onDone={() => setEditing(false)} />
   if (v.state === 'empty') {
-    const why = st?.state === 'stopped' ? t('停下了，没写') : st?.state === 'error' ? t('没写出来') : run?.sampled && (!run.job || run.mode === 'sample') ? t('等全跑') : ''
+    const why = st?.state === 'stopped' ? t('已停止，未写入') : st?.state === 'error' ? t('没写出来') : run?.sampled && (!run.job || run.mode === 'sample') ? t('等待全部运行') : ''
     return (
       <span className="aiv" data-state={st?.state ?? 'empty'} title={st?.error}>
         <span className="wait">{why}</span>
@@ -102,15 +102,15 @@ export function AiCell(props: { ctx: BaseCtx; rec: BaseRec; col: string; folder:
   const changed = v.state === 'ai' && sourceChanged(props.folder, col, rec.path, rec.text)
   return (
     <>
-      <span className="aiv" data-state={v.state} title={v.state === 'mine' ? t('你改过的；整列重跑不动它') : t('AI 写的：{by}', { by: eng.label })}>
-        {v.state === 'mine' ? <span className="mine-dot" aria-label={t('你改过')} /> : <EngineLogo id={eng.id} size={12} />}
+      <span className="aiv" data-state={v.state} title={v.state === 'mine' ? t('已手动修改；整列重新运行时不覆盖') : t('AI 写的：{by}', { by: eng.label })}>
+        {v.state === 'mine' ? <span className="mine-dot" aria-label={t('已手动修改')} /> : <EngineLogo id={eng.id} size={12} />}
         {/* 原文改过的小点紧跟着标志（放在值后面会被长的值挤到右边、让指着出来的两颗按钮盖住） */}
         {changed && (
           <button
             type="button"
             className="aic-changed"
-            aria-label={t('原文改过，点一下重跑')}
-            data-tip={t('原文改过，点一下重跑')}
+            aria-label={t('原文已修改，点击重新运行')}
+            data-tip={t('原文已修改，点击重新运行')}
             onClick={(e) => {
               e.stopPropagation()
               void runColumn(props.table, col, 'one', { paths: [rec.path] })
@@ -156,8 +156,8 @@ function RerunButton(props: { rec: BaseRec; col: string; table: string }) {
   return (
     <button
       type="button"
-      aria-label={t('重跑这一格')}
-      data-tip={t('重跑这一格')}
+      aria-label={t('重新运行这一格')}
+      data-tip={t('重新运行这一格')}
       onClick={(e) => {
         e.stopPropagation()
         void runColumn(props.table, props.col, 'one', { paths: [props.rec.path] })
@@ -187,7 +187,7 @@ function AiHandEdit(props: { ctx: BaseCtx; rec: BaseRec; col: string; folder: st
     const value = def.output === 'multi' ? listOf(raw) : def.output === 'number' ? num : raw.trim()
     if ((Array.isArray(value) ? value.join(', ') : value) === v.text) return
     const ws = aiHandEdit(ctx, rec.path, col, value)
-    void writeBase(ws, t('改了「{name}」的{col} · 这一格算你写的，AI 的标志去掉了；整列重跑不动它', { name: rec.name, col }), tv('数据库：手改「{name}」的{col}', { name: rec.name, col }), [props.folder ?? ''])
+    void writeBase(ws, t('已修改「{name}」的 {col} · 此格视为手动填写，已移除 AI 标志；整列重新运行时不覆盖', { name: rec.name, col }), tv('数据库：手改「{name}」的{col}', { name: rec.name, col }), [props.folder ?? ''])
   }
   return (
     <>
@@ -266,23 +266,23 @@ export function AiColMenu(props: { ctx: BaseCtx; col: string; table: string; fol
       </button>
       <button type="button" role="menuitem" disabled={!empty} onClick={() => go('empty')}>
         <Codicon name="play" size={14} />
-        <span>{t('只跑空着和没跑完的')}</span>
+        <span>{t('仅运行空白和未完成的格')}</span>
         <span className="k">{empty ? t('{n} 格', { n: empty }) : t('没有空着的')}</span>
       </button>
       <button type="button" role="menuitem" onClick={() => go('all')}>
         <Codicon name="refresh" size={14} />
-        <span>{t('整列重跑')}</span>
-        {mine > 0 && <span className="k">{t('你改过的 {n} 格不动', { n: mine })}</span>}
+        <span>{t('整列重新运行')}</span>
+        {mine > 0 && <span className="k">{t('不覆盖手动修改的 {n} 格', { n: mine })}</span>}
       </button>
       <label className="base-swrow aic-auto">
         <Codicon name="sync" size={14} />
-        <span>{t('新加的一讲自动填')}</span>
+        <span>{t('自动填写新增的讲次')}</span>
         <button
           type="button"
           className={'sw-toggle' + (def.newRows === 'auto' ? ' on' : '')}
           role="switch"
           aria-checked={def.newRows === 'auto'}
-          aria-label={t('新加的一讲自动填')}
+          aria-label={t('自动填写新增的讲次')}
           onClick={() => props.onSrc((src) => setPropDef(src, col, { ...def, newRows: def.newRows === 'auto' ? 'manual' : 'auto' }))}
         />
       </label>
@@ -305,29 +305,29 @@ export async function dropAiColumn(tableId: string, col: string): Promise<boolea
   const before = tb.src
   const after = dropBaseColumn(before, col)
   if (writes.length) {
-    const r = await window.cn.baseWrite(writes, tv('数据库：删掉 AI 列「{col}」', { col }))
+    const r = await window.cn.baseWrite(writes, tv('数据库：删除 AI 列「{col}」', { col }))
     window.dispatchEvent(new CustomEvent('cn-base-wrote', { detail: tb.folder }))
     if (!r.ok) {
-      app().notice(t('《{name}》刚被别处改过，没改成，再试一次', { name: titleOf(r.path) }))
+      app().notice(t('《{name}》刚在别处被修改，修改失败，请重试', { name: titleOf(r.path) }))
       return false
     }
   }
   tb.edit(() => after)
   if (aiOpenNow()?.col === col && aiOpenNow()?.table === tableId) closeAiCol()
   const n = Object.keys(notes).length
-  app().noticeUndo(n ? t('删掉了「{col}」这一列和 AI 建的 {n} 篇笔记', { col, n }) : t('删掉了「{col}」这一列', { col }), () => void undoDrop(tableId, writes, before, after, col))
+  app().noticeUndo(n ? t('已删除「{col}」列及 AI 创建的 {n} 篇笔记', { col, n }) : t('已删除「{col}」列', { col }), () => void undoDrop(tableId, writes, before, after, col))
   return true
 }
 
 async function undoDrop(tableId: string, writes: FileWrite[], before: string, after: string, col: string) {
   const tb = aiTableOf(tableId)
   if (writes.length) {
-    const r = await window.cn.baseWrite(undoWrites(writes), tv('撤回：数据库：删掉 AI 列「{col}」', { col }))
+    const r = await window.cn.baseWrite(undoWrites(writes), tv('撤销：数据库：删除 AI 列「{col}」', { col }))
     if (tb) window.dispatchEvent(new CustomEvent('cn-base-wrote', { detail: tb.folder }))
-    if (!r.ok) return app().notice(t('《{name}》刚被别处改过，没撤回', { name: titleOf(r.path) }))
+    if (!r.ok) return app().notice(t('《{name}》刚在别处被修改，未撤销', { name: titleOf(r.path) }))
   }
   tb?.edit((cur) => (cur === after ? before : cur))
-  app().notice(t('撤回了：文件回到这次之前的样子'))
+  app().notice(t('已撤销：文件已恢复到此次之前的状态'))
 }
 
 /** 列菜单「删除这一列」：AI 列先问一句（连 AI 建的几篇；那几篇里写过答案的单独列出来） */
@@ -346,12 +346,12 @@ export function AiDrop(props: { at: PopAnchor; ctx: BaseCtx; col: string; table:
     return () => void (live = false)
   }, [props.col])
   return (
-    <FloatPop at={props.at} className="base-pop base-confirm" role="dialog" aria-label={t('删掉这一列')}>
-      <b>{t('删掉「{col}」这一列？', { col: props.col })}</b>
-      <p>{count ? t('每一条里的「{col}」和 AI 建的 {n} 篇笔记都会删掉，底部能撤回。', { col: props.col, n: count }) : t('每一条里的「{col}」都会删掉，底部能撤回。', { col: props.col })}</p>
+    <FloatPop at={props.at} className="base-pop base-confirm" role="dialog" aria-label={t('删除列')}>
+      <b>{t('删除「{col}」列？', { col: props.col })}</b>
+      <p>{count ? t('将删除每一条中的「{col}」及 AI 创建的 {n} 篇笔记，可在底部撤销。', { col: props.col, n: count }) : t('将删除每一条中的「{col}」，可在底部撤销。', { col: props.col })}</p>
       {!!written?.length && (
         <p className="aic-written">
-          {t('这几篇里你写过字：{names}', { names: written.map((p) => `《${titleOf(p)}》`).join('、') })}
+          {t('以下笔记包含手动输入的内容：{names}', { names: written.map((p) => `《${titleOf(p)}》`).join('、') })}
         </p>
       )}
       <div className="row">

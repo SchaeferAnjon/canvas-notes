@@ -1,7 +1,7 @@
 /**
  * AI 标签里共用的几样（D 组「只有一个 AI」：读 PDF 和别处同一行对话、同一行「看得到」、同一个输入框位置）：
  * - AiHead：40 高的一行，「地方名 ⌄」对话菜单胶囊，右边「+」新对话（2026-11-20 工作区方向 A：「AI」两个字在标签上，收起是标签上的 ×、⌘J、⌘W）；
- * - Sees / Chip：头下面一行「看得到」，第一颗是这一页（带圆点），最后一颗「能动手：…」；
+ * - 头下面「看得到」那一行是 @cn/ai-chat 的 SeenStrip（AiPanel、ReadingAi 各自交内容）；
  * 谁来答、模型、effort 三颗在输入框底行（composer.tsx，CN-91 方向 C），头上没有引擎胶囊。
  */
 import { Codicon, type CodiconName } from '@cn/design'
@@ -84,7 +84,7 @@ export function AiHead(props: {
         <button key={props.nav.joined ?? 0} className={'conv' + (open ? ' open' : '') + (props.nav.joined ? ' joined' : '')} data-testid="ai-conv" aria-label={t('对话：{name}', { name: props.label })} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
           <Codicon name="comment-discussion" size={13} className="ic" />
           <span className="t">{props.label}</span>
-          {C.unseenElsewhere(props.nav.away?.key ?? props.nav.here.key) && <span className="rm dot" data-testid="ai-conv-dot" title={t('别的对话答完了，还没看')} />}
+          {C.unseenElsewhere(props.nav.away?.key ?? props.nav.here.key) && <span className="rm dot" data-testid="ai-conv-dot" title={t('其他对话已回答，未读')} />}
           <Codicon name="chevron-down" size={12} className="cv" />
         </button>
         {open && <ConvMenu nav={props.nav} older={props.older ?? []} close={() => setOpen(false)} />}
@@ -117,7 +117,7 @@ function RunMark(props: { k: string }) {
         {t('排第 {n}', { n: q.n })}
       </span>
     )
-  if (C.unseenAt(props.k)) return <span className="rm dot" data-testid="ai-run-dot" title={t('答完了，还没看')} />
+  if (C.unseenAt(props.k)) return <span className="rm dot" data-testid="ai-run-dot" title={t('已回答，未读')} />
   return null
 }
 
@@ -177,9 +177,9 @@ function groupOf(r: ConvoRow, pages: ConvPages, t: ReturnType<typeof useT>): Omi
     case 'today':
       return { key: g.key, name: t('画布今日'), path: '', icon: 'checklist', folder: null }
     case 'nopage':
-      return { key: g.key, name: t('没挂页面'), path: '', icon: 'comment-discussion', folder: null }
+      return { key: g.key, name: t('未关联页面'), path: '', icon: 'comment-discussion', folder: null }
     case 'recovered':
-      return { key: g.key, name: t('找回的对话'), path: '', icon: 'history', folder: null }
+      return { key: g.key, name: t('恢复的对话'), path: '', icon: 'history', folder: null }
     case 'site':
       return { key: g.key, name: g.host, path: '', icon: 'globe', folder: null }
     case 'page':
@@ -258,13 +258,13 @@ function ConvMenu(props: { nav: DockNav; older: OlderChat[]; close(): void }) {
         aria-checked={on}
         data-testid={r.id !== undefined ? 'ai-older' : 'ai-convo'}
         disabled={busy(r)}
-        title={busy(r) ? t('答完再切') : `${r.first || r.label} · ${t('{n}问', { n: r.asks })}`}
+        title={busy(r) ? t('答完再切') : `${r.first || r.label} · ${t('{n} 问', { n: r.asks })}`}
         onClick={() => go(r)}
       >
         <span className="ck">{on && <Codicon name="check" size={12} />}</span>
         <span className="lb">{r.first || r.label}</span>
         {r.id === undefined && <RunMark k={r.key} />}
-        <span className="r">{sub ? timeOf(r.at) : [timeOf(r.at), t('{n}问', { n: r.asks })].filter(Boolean).join(' · ')}</span>
+        <span className="r">{sub ? timeOf(r.at) : [timeOf(r.at), t('{n} 问', { n: r.asks })].filter(Boolean).join(' · ')}</span>
       </button>
     )
   }
@@ -280,7 +280,7 @@ function ConvMenu(props: { nav: DockNav; older: OlderChat[]; close(): void }) {
           <span className="ck">{!away && <Codicon name="check" size={12} />}</span>
           <span className="lb">{here.label}</span>
           <RunMark k={here.key} />
-          <span className="r">{hereAsks ? t('{n}问', { n: hereAsks }) : mine.length ? t('新对话') : t('还没问过')}</span>
+          <span className="r">{hereAsks ? t('{n} 问', { n: hereAsks }) : mine.length ? t('新对话') : t('尚未提问')}</span>
         </button>
       )}
       {hereRows.map((r) => convRow(r))}
@@ -398,7 +398,7 @@ function AllConvos(props: { rows: ConvoRow[]; groups: PageGroup[]; shown: { key:
             })}
           </div>
         ))}
-        {!shownGroups.length && <div className="none">{q ? t('没搜到') : t('还没问过')}</div>}
+        {!shownGroups.length && <div className="none">{q ? t('没搜到') : t('尚未提问')}</div>}
       </div>
     </div>
   )
@@ -414,7 +414,7 @@ export function AwayBar(props: { nav: DockNav }) {
   const { here, away } = props.nav
   if (!away || (props.nav.stayed && !away.kept)) return null
   const n = props.nav.hereCount ?? 0
-  const follow = n ? t('这页有 {n} 段对话 · 打开', { n }) : t('切到《{name}》的 AI', { name: here.label })
+  const follow = n ? t('这页有 {n} 段对话 · 打开', { n }) : t('切换到《{name}》的 AI', { name: here.label })
   // 右栏窄时按钮换成短句（ai.css 用 data-short 画，不截动作的字），整句和快捷键悬停看
   const short = n ? t('这页 {n} 段', { n }) : t('切到这页')
   return (
@@ -468,25 +468,3 @@ function StayText({ name }: { name: string }) {
  * 收起只有这一颗（和 AI 那一页的「收起 ⌘J」同一个位置、同一个样子），不另外放 ×。
  * 左边和笔记正文、上格历史的头对齐（16、图标 16、间距 10）；后半句放不下时整句不露（不截半句），悬停看全
  */
-/** 「看得到」那一行 */
-export function Sees(props: { testid: string; children: React.ReactNode }) {
-  const t = useT()
-  return (
-    <div className="sees" data-testid={props.testid}>
-      <span className="k">{t('看得到')}</span>
-      {props.children}
-    </div>
-  )
-}
-
-/** 「看得到」里的一颗：on 是这一页（前面一个强调色圆点）；hands 是「能动手：…」（cursor 图标，透明底、1px 描边） */
-export function Chip(props: { on?: boolean; hands?: boolean; title?: string; testid?: string; children: React.ReactNode }) {
-  return (
-    <span className={'chip' + (props.hands ? ' hands' : '')} title={props.title} data-testid={props.testid}>
-      {props.on && <i className="dot" />}
-      {props.hands && <Codicon name="cursor" size={12} />}
-      {/* 名字太长（长标题的文档）时省略号，不撑出这一格 */}
-      {typeof props.children === 'string' ? <span className="tx">{props.children}</span> : props.children}
-    </span>
-  )
-}

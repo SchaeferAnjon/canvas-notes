@@ -22,8 +22,8 @@ import type { BuiltinGroup } from './commands'
 export type KeyArea = 'system' | 'app' | 'editor' | 'palette' | 'page' | 'tree' | 'video' | 'dream' | 'mindmap' | 'fixed'
 
 export const AREA_NAME: Record<KeyArea, string> = {
-  system: '在任何软件里',
-  app: '软件里',
+  system: '全局',
+  app: '应用内',
   editor: '文档里打字时',
   palette: '⌘K 里',
   page: '右栏网页里',
@@ -38,8 +38,8 @@ export const AREA_NAME: Record<KeyArea, string> = {
 export type KeySection = 'global' | 'go' | 'new' | 'view' | 'ai' | 'web' | 'lib' | 'editor' | 'reading' | 'palette' | 'tree' | 'dream' | 'mindmap' | 'video' | 'fixed'
 
 export const SECTION_NAME: Record<KeySection, string> = {
-  global: '在任何软件里',
-  go: '去哪、开关栏目',
+  global: '全局',
+  go: '导航与栏目开关',
   new: '新建和导入',
   view: '看法和缩放',
   ai: 'AI',
@@ -51,7 +51,7 @@ export const SECTION_NAME: Record<KeySection, string> = {
   tree: '目录树里',
   dream: '梦游报告里',
   mindmap: '导图里',
-  video: '看视频',
+  video: '视频',
   fixed: '固定的键',
 }
 
@@ -89,94 +89,94 @@ export const KEYMAP: readonly KeyDef[] = [
   T('quick-note', '速记', 'system', 'global', { keys: ['⌥⌘N'], store: 'quick', hint: '弹出小输入框，回车进收件箱' }),
 
   // ---- 去哪、开关栏目
-  T('search', '搜索', 'app', 'go', { keys: ['⌘K', '⌘F'], hint: '搜笔记、输网址、找命令' }),
-  T('goto', '按名字跳到…', 'app', 'go', { keys: ['⌘O'], home: 'go', hint: '库里的笔记、PDF、HTML' }),
-  T('home', '回到首页', 'app', 'go', { keys: ['⇧⌘H'], home: 'go' }),
-  T('back', '后退', 'app', 'go', { keys: ['⌘['], home: 'more', hint: '回到上一个看过的标签' }),
+  T('search', '搜索', 'app', 'go', { keys: ['⌘K', '⌘F'], hint: '搜索笔记、网址和命令' }),
+  T('goto', '快速打开…', 'app', 'go', { keys: ['⌘O'], home: 'go', hint: '库里的笔记、PDF、HTML' }),
+  T('home', '打开首页', 'app', 'go', { keys: ['⇧⌘H'], home: 'go' }),
+  T('back', '后退', 'app', 'go', { keys: ['⌘['], home: 'more', hint: '返回上一个标签页' }),
   T('forward', '前进', 'app', 'go', { keys: ['⌘]'], home: 'more' }),
-  T('toggle-left', '收起 / 展开左栏', 'app', 'go', { keys: ['⌘\\'], home: 'more' }),
-  T('toggle-right', '收起 / 展开右栏', 'app', 'go', { keys: ['⌥⌘\\'], home: 'more' }),
+  T('toggle-left', '显示/隐藏左栏', 'app', 'go', { keys: ['⌘\\'], home: 'more' }),
+  T('toggle-right', '显示/隐藏右栏', 'app', 'go', { keys: ['⌥⌘\\'], home: 'more' }),
   T('left-files', '左栏：文件', 'app', 'go', { keys: ['⇧⌘E'], home: 'more', hint: '按位置看，目录树' }),
   T('left-recent', '左栏：最近', 'app', 'go', { keys: ['⇧⌘R'], home: 'more', hint: '按时间看' }),
-  T('left-desks', '左栏：书桌', 'app', 'go', { home: 'more', hint: '存好的一整套：笔记、网页、读到哪' }),
-  T('left-trash', '左栏：最近删掉的', 'app', 'go', { home: 'more', hint: '30天里删掉的，能放回原来的文件夹' }),
-  T('find-file', '找文件', 'app', 'go', { keys: ['⌥⌘F'], home: 'more', hint: '左栏目录树上面的框，打字筛' }),
+  T('left-desks', '左栏：书桌', 'app', 'go', { home: 'more', hint: '保存的整套布局：笔记、网页、阅读位置' }),
+  T('left-trash', '左栏：最近删除', 'app', 'go', { home: 'more', hint: '30 天内删除的项目，可恢复到原文件夹' }),
+  T('find-file', '搜索文件', 'app', 'go', { keys: ['⌥⌘F'], home: 'more', hint: '筛选文件树' }),
   // 「N 个标签」列表（2026-11-27「标签开多了」方案一）：⇧⌘A 同 Chrome 的「搜索标签页」
-  T('tab-list', '打开的标签', 'app', 'go', { keys: ['⇧⌘A'], home: 'more', hint: '标签条右端「N 个标签」：搜索、按文件夹或最近查看排、关闭' }),
-  T('fold-center', '当前这栏占满 / 还原', 'app', 'go', { keys: ['⌃⌘\\'], home: 'more', hint: '焦点在哪栏就占满哪栏，别的栏让开；再按或 Esc 回原样' }),
+  T('tab-list', '打开的标签页', 'app', 'go', { keys: ['⇧⌘A'], home: 'more', hint: '标签页栏右端「N 个标签页」：搜索、按文件夹或最近查看排序、关闭' }),
+  T('fold-center', '最大化当前栏 / 还原', 'app', 'go', { keys: ['⌃⌘\\'], home: 'more', hint: '最大化当前栏，再按或 Esc 还原' }),
   T('dream-report', '打开梦游报告', 'app', 'go', { keys: ['⇧⌘D'], home: 'go', hint: '左栏' }),
   T('inbox', '打开收件箱', 'app', 'go', { home: 'go' }),
-  T('recent', '最近', 'app', 'go', { home: 'go', hint: '按时间看全部笔记' }),
-  T('archive', '归档', 'app', 'go', { home: 'go', hint: '很久没改过的' }),
+  T('recent', '最近', 'app', 'go', { home: 'go', hint: '按时间查看全部笔记' }),
+  T('archive', '归档', 'app', 'go', { home: 'go', hint: '长期未修改' }),
   T('open-web', '打开网页', 'app', 'go', { keys: ['⌥⌘W'], home: 'go', hint: '右栏' }),
   T('outline', '大纲', 'app', 'go', { keys: ['⌥⌘O'], home: 'more', hint: '右栏' }),
-  T('related', '相关', 'app', 'go', { keys: ['⌥⌘R'], home: 'more', hint: '右栏：提到这篇的、梦游连上的、像但还没连的' }),
-  T('notes', '读PDF时的笔记', 'app', 'go', { home: 'more', hint: '右栏' }),
-  T('close', '关掉', 'app', 'go', { keys: ['⌘W'], home: 'more', hint: '关当前标签，右栏里是收起那一格' }),
-  T('rename', '改名', 'app', 'go', { keys: ['F2'], home: 'more', hint: '当前这篇；目录树里是选着的那一行' }),
+  T('related', '相关', 'app', 'go', { keys: ['⌥⌘R'], home: 'more', hint: '右栏：反向链接、梦游链接、相似笔记' }),
+  T('notes', '读 PDF 时的笔记', 'app', 'go', { home: 'more', hint: '右栏' }),
+  T('close', '关闭', 'app', 'go', { keys: ['⌘W'], home: 'more', hint: '关闭当前标签页，在右栏中则收起该格' }),
+  T('rename', '重命名', 'app', 'go', { keys: ['F2'], home: 'more', hint: '当前这篇；目录树里是选着的那一行' }),
 
   // ---- 新建和导入
   T('new-note', '新建笔记', 'app', 'new', { keys: ['⌘N'], home: 'new' }),
   T('new-board', '新建白板', 'app', 'new', { keys: ['⇧⌘N'], home: 'new' }),
   T('new-folder', '新建文件夹', 'app', 'new', { home: 'new', hint: '左栏目录树里' }),
-  T('capture', '拍一张导图', 'app', 'new', { keys: ['⇧⌘C'], home: 'new', hint: '拍手写的导图，认成白板' }),
-  T('new-course', '新建一门课', 'app', 'new', { home: 'new', hint: '课程/新的课程，首页用课程模板' }),
-  T('import', '导入旧笔记…', 'app', 'new', { home: 'new', hint: '备忘录或Markdown文件夹' }),
-  T('save-desk', '存成书桌…', 'app', 'new', { home: 'desks', hint: '记下现在这一整套' }),
+  T('capture', '拍照导图', 'app', 'new', { keys: ['⇧⌘C'], home: 'new', hint: '拍手写的导图，认成白板' }),
+  T('new-course', '新建课程', 'app', 'new', { home: 'new', hint: '课程/新的课程，首页用课程模板' }),
+  T('import', '导入笔记…', 'app', 'new', { home: 'new', hint: '备忘录或 Markdown 文件夹' }),
+  T('save-desk', '存储为书桌…', 'app', 'new', { home: 'desks', hint: '保存当前标签页、网页和阅读位置' }),
 
   // ---- 看法和缩放
-  T('toggle-view', '白板 / 文档切换', 'app', 'view', { keys: ['⌘E'], home: 'more', hint: '同一篇的两种看法' }),
+  T('toggle-view', '切换白板 / 文档', 'app', 'view', { keys: ['⌘E'], home: 'more', hint: '同一篇的两种看法' }),
   // 中间栏分屏：⌘\ 一族四个都有主了（左栏、右栏、网页占满、网页栏顶上），用 ⌃\；⌘1 / ⌘2 照 VS Code 换格
-  T('split-center', '分屏 / 合成一格', 'app', 'view', { keys: ['⌃\\'], home: 'more', hint: '中间的当前标签复制一份放到右边；分着时合回一格' }),
+  T('split-center', '拆分 / 合并', 'app', 'view', { keys: ['⌃\\'], home: 'more', hint: '将中间的当前标签页复制到右侧；已拆分时合并为一格' }),
   T('pane-1', '到左边（上面）那一格', 'app', 'view', { keys: ['⌘1'], hint: '中间分成两格时' }),
   T('pane-2', '到右边（下面）那一格', 'app', 'view', { keys: ['⌘2'], hint: '中间分成两格时；没分时向右分屏' }),
   T('zoom-in', '放大', 'app', 'view', { keys: ['⌘=', '⇧⌘='], noForward: true, hint: '白板、PDF；别处放大整个窗口' }),
   T('zoom-out', '缩小', 'app', 'view', { keys: ['⌘-'], noForward: true, hint: '白板、PDF；别处缩小整个窗口' }),
-  T('zoom-reset', '原大', 'app', 'view', { keys: ['⌘0'], noForward: true, hint: '白板 100%，PDF 适合宽度' }),
-  T('zoom-fit', '适合窗口', 'app', 'view', { keys: ['⇧⌘1'], noForward: true, hint: '白板整块放进窗口，PDF 适合整页' }),
+  T('zoom-reset', '实际大小', 'app', 'view', { keys: ['⌘0'], noForward: true, hint: '白板 100%，PDF 适合宽度' }),
+  T('zoom-fit', '适合窗口', 'app', 'view', { keys: ['⇧⌘1'], noForward: true, hint: '白板整体适合窗口，PDF 适合整页' }),
   T('board-inbox', '打开 / 收起收件箱', 'app', 'view', { keys: ['⇧⌘I'], hint: '白板上：右上角「收件箱」那个弹窗' }),
   // 在这一页里找（2026-11-22 用户定：⇧⌘F 在当前这一页里找，⌘F 照旧是全库搜索）：焦点在哪一栏就找哪一栏（renderer/find/find-hub.ts）
-  T('find-in-page', '在这一页里找', 'app', 'view', { keys: ['⇧⌘F'], home: 'go', hint: '文档、网页、PDF、白板、导图、AI 对话里找字；全库搜是 ⌘K / ⌘F' }),
+  T('find-in-page', '在此页中查找', 'app', 'view', { keys: ['⇧⌘F'], home: 'go', hint: '在文档、网页、PDF、白板、导图、AI 对话中查找；全库搜索 ⌘K / ⌘F' }),
   T('settings', '设置', 'app', 'view', { keys: ['⌘,'], home: 'app' }),
   T('keys-settings', '快捷键设置', 'app', 'view', { home: 'app', hint: '设置 › 快捷键' }),
   T('theme', '换主题…', 'app', 'view', { home: 'app', hint: '设置 · 外观' }),
   T('edit-home', '编辑首页', 'app', 'view', { home: 'app' }),
 
   // ---- AI
-  T('ask-ai', '问AI', 'app', 'ai', { keys: ['⌘J'], home: 'ai', hint: '文档里选了字就带着这段问' }),
+  T('ask-ai', '问 AI', 'app', 'ai', { keys: ['⌘J'], home: 'ai', hint: '带上选中的文字提问' }),
   T('ai-new-chat', '新对话', 'app', 'ai', { home: 'more', hint: 'AI 那一格换一段新的对话' }),
-  T('quote', '引用进输入框', 'app', 'ai', { keys: ['⇧⌘L'], hint: 'AI 回答里选了字、PDF 上框着一块时' }),
+  T('quote', '引用进输入框', 'app', 'ai', { keys: ['⇧⌘L'], hint: '在 AI 回答中选中文字或在 PDF 上框选时' }),
   // 换了页面右栏留在原来那段对话（AI 对话绑页面方向 A，2026-11-24）：按它右栏换成中间那一页的 AI。
   // ⌘J 是开关 AI，⌥⌘J 没人用（系统、显示菜单里的「开发者工具」是 ⌥⌘I）
-  T('ai-follow', '右栏切到这篇的 AI', 'app', 'ai', { keys: ['⌥⌘J'], hint: '换了页面，右栏还在原来那段对话时' }),
-  T('tidy-inbox', '整理收件箱', 'app', 'ai', { home: 'ai', hint: '分进课程、周记、剪藏，点同意才挪' }),
+  T('ai-follow', '右栏切到这篇的 AI', 'app', 'ai', { keys: ['⌥⌘J'], hint: '切换页面后右栏仍为原对话时' }),
+  T('tidy-inbox', '整理收件箱', 'app', 'ai', { home: 'ai', hint: '分到课程、周记、剪藏，确认后移动' }),
   T('sum-board', '总结这块白板', 'app', 'ai', { home: 'ai', hint: '写成几句话' }),
   T('article', '写成文章', 'app', 'ai', { home: 'ai', hint: '按白板写一篇草稿' }),
-  T('dream-now', '现在梦游', 'app', 'ai', { home: 'ai', hint: '不等夜里，现在整理一遍' }),
+  T('dream-now', '立即梦游', 'app', 'ai', { home: 'ai', hint: '不等夜里，现在整理一遍' }),
 
   // ---- 读 PDF、HTML
   T('ask-page', '问这一页', 'app', 'reading', { keys: ['⌘↵'], hint: 'PDF 问这一页、HTML 问这一屏；框着一块、选着一段时是引用' }),
   // 出卡（task-tz7y3）：读 PDF 问过的 AI 改成卡、一张张过、送进 Anki；名字里带这份 PDF、这门课（card-commands.ts）
-  T('cards-pdf', '出卡：这份PDF没送的', 'app', 'reading', { home: 'ai', hint: '读 PDF 问过的，AI 改成卡、你一张张过，再送进 Anki' }),
+  T('cards-pdf', '出卡：这份 PDF 没送的', 'app', 'reading', { home: 'ai', hint: '将阅读 PDF 时的提问由 AI 生成卡片，逐张审阅后发送到 Anki' }),
   T('cards-course', '出卡：这门课没送的', 'app', 'reading', { home: 'ai', hint: '这门课各份 PDF 问过的' }),
-  T('cards-settings', '设置 › 读PDF › 出卡', 'app', 'reading', { home: 'app', hint: '送进 Anki 的那一组设置' }),
+  T('cards-settings', '设置 › 读 PDF › 出卡', 'app', 'reading', { home: 'app', hint: '送进 Anki 的那一组设置' }),
 
   // ---- 网页
-  T('clip-page', '剪藏这一页', 'app', 'web', { keys: ['⇧⌘S'], home: 'web', hint: '右栏的网页整页另建一篇，配对的那篇末尾加一行链接' }),
+  T('clip-page', '剪藏这一页', 'app', 'web', { keys: ['⇧⌘S'], home: 'web', hint: '将右栏网页整页另存为笔记，并在配对笔记末尾添加链接' }),
   T('pair-web', '和右栏这个网页配成一对…', 'app', 'web', { home: 'web', hint: '点开这篇，网页跟着开到读到的那段' }),
-  T('web-new-tab', '新网页标签', 'app', 'web', { keys: ['⌘T'], home: 'web', hint: '右栏网页' }),
+  T('web-new-tab', '新网页标签页', 'app', 'web', { keys: ['⌘T'], home: 'web', hint: '右栏网页' }),
   T('web-address', '地址栏', 'app', 'web', { keys: ['⌘L'], home: 'more', hint: '右栏网页开着时' }),
   T('web-reload', '重新载入网页', 'app', 'web', { keys: ['⌘R'], home: 'more', hint: '右栏网页、中间的 HTML' }),
-  T('web-top-fold', '收起 / 展开网页栏顶上', 'app', 'web', { keys: ['⇧⌘\\'], home: 'more', hint: '右栏网页：标签地址和视频那一行收成一行，再按展开' }),
+  T('web-top-fold', '收起 / 展开网页栏顶上', 'app', 'web', { keys: ['⇧⌘\\'], home: 'more', hint: '右栏网页：标签页、地址和视频合成一行，再按展开' }),
   T('web-bookmarks-bar', '显示 / 收起书签栏', 'app', 'web', { keys: ['⇧⌘B'], home: 'more', hint: '右栏网页顶上那一行书签' }),
   T('translate', '双语翻译', 'app', 'web', { keys: ['⌥A'], alt: true, hint: '右栏网页，再按一次恢复原文；视频页上开关字幕' }),
   // 网页里选了字（task-6cxtc 小条统一）：引用 ⌘↵ 和读 PDF 框着时一个键；剪藏 ⌘S 和「剪藏这一页 ⇧⌘S」成一对（⌘S 在文档里是马上存盘，网页里按不到存盘）
-  T('quote-selection', '引用选中的一段', 'page', 'web', { keys: ['⌘↵'], shadows: ['ask-page'], hint: '网页里选了字：放进 AI 输入框当材料，光标进去' }),
-  T('clip-selection', '剪藏选中的一段', 'page', 'web', { keys: ['⌘S'], hint: '网页里选了字：剪进配对的那篇，没配对先选一篇' }),
+  T('quote-selection', '引用选中的一段', 'page', 'web', { keys: ['⌘↵'], shadows: ['ask-page'], hint: '在网页中选中文字：作为材料插入 AI 输入框并聚焦' }),
+  T('clip-selection', '剪藏选中的一段', 'page', 'web', { keys: ['⌘S'], hint: '在网页中选中文字：剪藏到配对笔记，未配对时先选择笔记' }),
 
   // ---- 库和同步
-  T('history', '看历史', 'app', 'lib', { keys: ['⌘Y'], home: 'lib', hint: '每次提交改了哪些文件' }),
-  T('commit', '现在提交', 'app', 'lib', { home: 'lib' }),
+  T('history', '查看历史', 'app', 'lib', { keys: ['⌘Y'], home: 'lib', hint: '每次提交修改的文件' }),
+  T('commit', '立即提交', 'app', 'lib', { home: 'lib' }),
   T('sync', '同步', 'app', 'lib', { home: 'lib', hint: '推到远程仓库' }),
   T('dup', '找重复', 'app', 'lib', { home: 'lib', hint: '库里内容差不多的' }),
 
@@ -184,24 +184,24 @@ export const KEYMAP: readonly KeyDef[] = [
   T('bold', '加粗', 'editor', 'editor', { keys: ['⌘B'] }),
   T('italic', '斜体', 'editor', 'editor', { keys: ['⌘I'] }),
   T('highlight', '高亮', 'editor', 'editor', { keys: ['⇧⌘M'], hint: '选中的字；在高亮里是取消' }),
-  T('add-link', '加链接', 'editor', 'editor', { keys: ['⌘K'], shadows: ['search'], hint: '选了字时；没选字 ⌘K 照旧是搜索' }),
+  T('add-link', '加链接', 'editor', 'editor', { keys: ['⌘K'], shadows: ['search'], hint: '选中文字时；未选中时 ⌘K 仍为搜索' }),
   T('dup-block', '复制这一块', 'editor', 'editor', { keys: ['⌘D'] }),
   // 待办写时间（task-pd289）：文档、白板卡里光标在一行待办上，待办首页、左栏「待办」里选着一条时，弹定日子和时间的选择器。
   // ⌘D 是「复制这一块」、⇧⌘D 是梦游报告、⌥⌘D 是系统的「隐藏程序坞」、⌃⌘D 是系统的查词典：用 ⌥⌘T（T 是 time）
-  T('todo-when', '定日子和时间…', 'app', 'editor', { keys: ['⌥⌘T'], hint: '待办这一行：小月历、钟点、提醒、重复；文档里打 @ 也行' }),
+  T('todo-when', '设置日期和时间…', 'app', 'editor', { keys: ['⌥⌘T'], hint: '待办这一行：小月历、时间、提醒、重复；在文档中输入 @ 也可以' }),
   T('block-up', '这一块上移', 'editor', 'editor', { keys: ['⌥⇧↑'] }),
   T('block-down', '这一块下移', 'editor', 'editor', { keys: ['⌥⇧↓'] }),
-  T('save-now', '马上存盘', 'editor', 'editor', { keys: ['⌘S'], hint: '平时自动存' }),
+  T('save-now', '立即保存', 'editor', 'editor', { keys: ['⌘S'], hint: '自动保存' }),
   // Tab / ⇧Tab（task-busas）：列表进一级、退一级；剪进来的一段后面按 Tab 写「我的评价」，空着的评价里按 ⇧Tab 撤掉；代码块里插、删缩进
-  T('indent', '缩进 / 写评价', 'editor', 'editor', { keys: ['⇥'], hint: '列表进一级；刚剪进来的一段后面按是写「我的评价」' }),
+  T('indent', '缩进 / 写评价', 'editor', 'editor', { keys: ['⇥'], hint: '列表缩进一级；刚剪藏的一段后按此键写「我的评价」' }),
   T('outdent', '退一级缩进', 'editor', 'editor', { keys: ['⇧⇥'], hint: '列表退一级；空着的「我的评价」里按是撤掉' }),
 
   // ---- ⌘K 里
-  T('pal-pin', '钉住 / 取消钉住', 'palette', 'palette', { keys: ['⌘P'] }),
+  T('pal-pin', '置顶 / 取消置顶', 'palette', 'palette', { keys: ['⌘P'] }),
   T('pal-hide', '藏起', 'palette', 'palette', { keys: ['⌘⌫'] }),
   T('pal-menu', '这一条能做什么', 'palette', 'palette', { keys: ['⌘.'] }),
   T('pal-web', '在右栏网页里搜', 'palette', 'palette', { keys: ['⌘↵'], shadows: ['ask-page'] }),
-  T('pal-claude', '让Claude找', 'palette', 'palette', { keys: ['⌥↵'], alt: true }),
+  T('pal-claude', '询问 Claude', 'palette', 'palette', { keys: ['⌥↵'], alt: true }),
 
   // ---- 目录树里
   T('tree-trash', '移到废纸篓', 'tree', 'tree', { keys: ['⌘⌫'], hint: '选着的几个' }),
@@ -209,7 +209,7 @@ export const KEYMAP: readonly KeyDef[] = [
   // ---- 梦游报告里（task-m552v）：焦点在左栏梦游报告或中间的梦游对照里时才算
   T('dream-next', '梦游：下一条', 'dream', 'dream', { keys: ['J'] }),
   T('dream-prev', '梦游：上一条', 'dream', 'dream', { keys: ['K'] }),
-  T('dream-take', '梦游：收下这条', 'dream', 'dream', { keys: ['⌘↵'], shadows: ['ask-page'], hint: '一次提交进 main，能撤回' }),
+  T('dream-take', '梦游：收下这条', 'dream', 'dream', { keys: ['⌘↵'], shadows: ['ask-page'], hint: '一次提交进 main，可撤销' }),
   T('dream-drop', '梦游：丢掉这条', 'dream', 'dream', { keys: ['⌘⌫'], hint: '这条不进 main' }),
 
   // ---- 导图里（task-wuv05 第一批，键照 XMind）：焦点在导图白板上、没在改主题的字时才算；右键菜单、加号上写的键也从这里取
@@ -217,15 +217,15 @@ export const KEYMAP: readonly KeyDef[] = [
   T('mm-after', '导图：在后面加同级', 'mindmap', 'mindmap', { keys: ['↵'], hint: '中心上是加子主题' }),
   T('mm-before', '导图：在前面加同级', 'mindmap', 'mindmap', { keys: ['⇧↵'] }),
   T('mm-parent', '导图：加父主题', 'mindmap', 'mindmap', { keys: ['⌘↵'], shadows: ['ask-page'], hint: '把这一个套进新主题里' }),
-  T('mm-up', '导图：往上挪', 'mindmap', 'mindmap', { keys: ['⌥↑'], hint: '在同一层里' }),
-  T('mm-down', '导图：往下挪', 'mindmap', 'mindmap', { keys: ['⌥↓'], hint: '在同一层里' }),
-  T('mm-fold', '导图：收起 / 展开这一枝', 'mindmap', 'mindmap', { keys: ['Space'], hint: '关了再开还收着' }),
+  T('mm-up', '导图：上移', 'mindmap', 'mindmap', { keys: ['⌥↑'], hint: '在同一层里' }),
+  T('mm-down', '导图：下移', 'mindmap', 'mindmap', { keys: ['⌥↓'], hint: '在同一层里' }),
+  T('mm-fold', '导图：收起 / 展开这一枝', 'mindmap', 'mindmap', { keys: ['Space'], hint: '重新打开后保持收起' }),
   T('mm-fold-all', '导图：收起到第一层', 'mindmap', 'mindmap', { keys: ['⇧⌘/'], home: 'app', hint: '都收着时再按是全部展开' }),
   T('mm-unfold-all', '导图：全部展开', 'mindmap', 'mindmap', { home: 'app' }),
   T('mm-focus', '导图：只看这一枝', 'mindmap', 'mindmap', { keys: ['⌥↵'], hint: 'esc 回到整张，不写进文件' }),
   T('mm-edit', '导图：改字', 'mindmap', 'mindmap', { keys: ['F2'], shadows: ['rename'], hint: '双击也行' }),
-  T('mm-del', '导图：删掉这一枝', 'mindmap', 'mindmap', { keys: ['⌫', '⌦'] }),
-  T('mm-del-one', '导图：只删这一个', 'mindmap', 'mindmap', { keys: ['⌘⌫'], hint: '下面的往上提' }),
+  T('mm-del', '导图：删除此分支', 'mindmap', 'mindmap', { keys: ['⌫', '⌦'] }),
+  T('mm-del-one', '导图：仅删除此项', 'mindmap', 'mindmap', { keys: ['⌘⌫'], hint: '下面的往上提' }),
   // 第二批（键照 XMind）：焦点在导图上时让给导图，别处照旧是新建白板、书签栏、左栏最近
   T('mm-note', '导图：加备注 / 改备注', 'mindmap', 'mindmap', { keys: ['⇧⌘N'], shadows: ['new-board'], hint: '写在主题下面，缩进的一段' }),
   T('mm-frame', '导图：加外框', 'mindmap', 'mindmap', { keys: ['⇧⌘B'], shadows: ['web-bookmarks-bar'], hint: '框住选中的几个' }),
@@ -236,8 +236,8 @@ export const KEYMAP: readonly KeyDef[] = [
   T('video-moment', '记下这一刻', 'video', 'video', { keys: ['⌥S'], store: 'video', alt: true }),
   T('video-ask', '框一块问', 'video', 'video', { keys: ['⌥D'], store: 'video', alt: true }),
   T('video-toggle', '播放 / 暂停', 'video', 'video', { keys: ['⌥K'], fixed: true }),
-  T('video-back', '退5秒', 'video', 'video', { keys: ['⌥J'], fixed: true }),
-  T('video-fwd', '进5秒', 'video', 'video', { keys: ['⌥L'], fixed: true }),
+  T('video-back', '退 5 秒', 'video', 'video', { keys: ['⌥J'], fixed: true }),
+  T('video-fwd', '进 5 秒', 'video', 'video', { keys: ['⌥L'], fixed: true }),
 
   // ---- 固定的：系统和编辑的键（界面上写到它们时从这里取）
   T('undo', '撤销', 'fixed', 'fixed', { keys: ['⌘Z'], fixed: true }),
@@ -251,9 +251,9 @@ export const KEYMAP: readonly KeyDef[] = [
   T('submit', '多行框里提交', 'fixed', 'fixed', { keys: ['⌘↵'], fixed: true }),
   T('escape', '取消、收起', 'fixed', 'fixed', { keys: ['esc'], fixed: true }),
   T('up-down', '上下选', 'fixed', 'fixed', { keys: ['↑↓'], fixed: true }),
-  T('delete', '删掉选中的', 'fixed', 'fixed', { keys: ['⌫'], fixed: true }),
+  T('delete', '删除所选项', 'fixed', 'fixed', { keys: ['⌫'], fixed: true }),
   T('cmd-click', '⌘ 点', 'fixed', 'fixed', { keys: ['⌘点'], fixed: true, hint: '链接在右栏打开' }),
-  T('cmd-shift-click', '⇧⌘ 点', 'fixed', 'fixed', { keys: ['⇧⌘点'], fixed: true, hint: '链接开在后面的新标签' }),
+  T('cmd-shift-click', '⇧⌘ 点', 'fixed', 'fixed', { keys: ['⇧⌘点'], fixed: true, hint: '链接开在后面的新标签页' }),
   T('cmd-alt-click', '⌥⌘ 点', 'fixed', 'fixed', { keys: ['⌥⌘点'], fixed: true, hint: '链接在中间栏打开' }),
   T('cmd-drag', '按住 ⌘ 拖', 'fixed', 'fixed', { keys: ['按住 ⌘ 拖'], fixed: true, hint: '框一块' }),
 ]
@@ -319,7 +319,7 @@ const BARE: ReadonlySet<KeyArea> = new Set(['dream', 'mindmap'])
 export function keyProblemFor(id: string, combo: string): string | null {
   const d = keyDef(id)
   if (d?.store === 'video') {
-    if (!/^⌥[A-Z0-9]$/.test(combo)) return t('视频的键只能用 ⌥ 加一个字母或数字：网站自己的键都不带 ⌥，不会打架')
+    if (!/^⌥[A-Z0-9]$/.test(combo)) return t('视频快捷键只能使用 ⌥ + 字母或数字：网站自身的快捷键不含 ⌥，不会冲突')
     const fixed = KEYMAP.find((x) => x.area === 'video' && x.fixed && x.keys?.includes(combo))
     if (fixed) return t('{key} 是「{name}」，换一个', { key: combo, name: t(fixed.name) })
     return null

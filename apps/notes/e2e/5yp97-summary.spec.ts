@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { acts, gitStatus, launch, openAi, openNote, pane, waitSaved } from './app'
 import { board, col } from './fixtures/board-doc'
 
-const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中的这句' })
+const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中内容' })
 const sideIn = (scope: Locator) => scope.getByRole('region', { name: '旁支' })
 const toast = (page: Page) => page.locator('footer, .status')
 
@@ -82,7 +82,7 @@ test('以前存的「AI 总结的」卡：第一次打开一次改成 AI 总结�
     await expect.poll(() => git(vault, ['log', '-1', '--format=%s'])).toBe('AI 总结卡改成提示块写法：注意力白板')
     expect(Number(git(vault, ['rev-list', '--count', 'HEAD']))).toBe(before + 1)
     expect(gitStatus(vault)).toBe('')
-    await expect(toast(page).getByText('《注意力白板》里的「AI 总结的」卡改了写法：能选一句开旁支了')).toBeVisible()
+    await expect(toast(page).getByText('已转换《注意力白板》中「AI 总结的」卡的写法：可选中一句开旁支')).toBeVisible()
 
     // 白板上：一张「AI 总结」卡，头上「AI 总结」，卡底照旧「AI 总结的 · 日期」
     const card = board(page).locator('.db-card[aria-label="AI 总结"]')
@@ -97,7 +97,7 @@ test('以前存的「AI 总结的」卡：第一次打开一次改成 AI 总结�
     // 卡里拖选一句 → 同一个小框 → 问这句：旁支就地长在卡里
     await selectText(page, body, '分数除以', '变成权重，')
     await expect(askbox(page)).toBeVisible()
-    await askbox(page).getByRole('button', { name: '问这句' }).click()
+    await askbox(page).getByRole('button', { name: '询问 AI' }).click()
     // 「问这句」直接开旁支，光标在旁支的输入框里，问题在那里打（r129 小条上不再常驻问题那一格）
     await page.keyboard.insertText('为什么要除以 √d？')
     await page.keyboard.press('Enter')
@@ -153,7 +153,7 @@ test('以前存的「AI 总结的」卡：第一次打开一次改成 AI 总结�
   }
 })
 
-test('改写法能撤回：底栏「撤回」文件回到改之前一个字节不差、记进名单，再打开不再自动改', async () => {
+test('改写法可撤销：底栏「撤销」文件回到改之前一个字节不差、记进名单，再打开不再自动改', async () => {
   const run = await launch({ [DOC]: OLD }, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   const file = () => readFileSync(join(vault, DOC), 'utf8')
@@ -161,12 +161,12 @@ test('改写法能撤回：底栏「撤回」文件回到改之前一个字节�
     await openNote(page, '注意力白板')
     if ((await acts(page).getByRole('tab', { name: '白板' }).getAttribute('aria-selected')) !== 'true') await acts(page).getByRole('tab', { name: '白板' }).click()
     await expect.poll(file).toBe(NEW_TEXT)
-    await toast(page).getByRole('button', { name: '撤回' }).click()
+    await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect.poll(file).toBe(OLD)
-    await expect.poll(() => git(vault, ['log', '-1', '--format=%s'])).toBe('撤回：AI 总结卡改成提示块写法：注意力白板')
+    await expect.poll(() => git(vault, ['log', '-1', '--format=%s'])).toBe('撤销：AI 总结卡改成提示块写法：注意力白板')
     expect(JSON.parse(readFileSync(join(vault, '.canvas-notes/总结卡旧写法.json'), 'utf8')).文件).toEqual([DOC])
     await expect.poll(() => gitStatus(vault)).toBe('')
-    await expect(toast(page).getByText('撤回了：《注意力白板》里的总结卡回到以前的写法，以后打开不再自动改')).toBeVisible()
+    await expect(toast(page).getByText('已撤销：《注意力白板》中的总结卡已恢复原写法，之后打开不再自动转换')).toBeVisible()
     // 白板上照旧是那张普通的「AI 总结的」卡
     await expect(board(page).locator('.db-card', { hasText: '这块白板讲了注意力的三步' }).locator('.aifoot')).toHaveText('AI 总结的 · 2026-11-21')
     // 关掉再开：不再改
@@ -199,8 +199,8 @@ test('新存的总结直接是 AI 总结块（头一行写哪家、哪个模型�
     await box.press('Enter')
     const msg = ai.getByTestId('ai-msg').last()
     await expect(msg).toContainText('这块白板讲了三件事', { timeout: 15_000 })
-    await msg.getByRole('button', { name: '存成卡片' }).click()
-    await expect(msg).toContainText('存到了白板最左一组的最上面')
+    await msg.getByRole('button', { name: '保存为卡片' }).click()
+    await expect(msg).toContainText('已保存到白板最左一组的最上面')
     const md = readFileSync(join(vault, name), 'utf8')
     expect(md).toMatch(/<!-- card id=s1 ai=\d{4}-\d{2}-\d{2} -->\n> \[!ai\] AI 总结 · Claude Code · [^\n]+\n> 这块白板讲了三件事/)
     expect(existsSync(join(vault, '.canvas-notes/总结卡旧写法.json'))).toBe(false)
@@ -211,7 +211,7 @@ test('新存的总结直接是 AI 总结块（头一行写哪家、哪个模型�
     await expect(card.locator('.ct > :first-child')).not.toHaveClass(/\bnm\b/)
     await selectText(page, card.locator('.side-text'), '这块白板', '三件事')
     await expect(askbox(page)).toBeVisible()
-    await askbox(page).getByRole('button', { name: '问这句' }).click()
+    await askbox(page).getByRole('button', { name: '询问 AI' }).click()
     await expect(sideIn(card)).toBeVisible()
     await expect(sideIn(card).locator('.rec')).toHaveText('写在这篇文档里，挂在这段总结下面')
     // 打开再保存：新存的不会被当成以前的写法再改一次

@@ -46,6 +46,7 @@ const cut = (s: string) => (s.length > DISTILL_MAX ? s.slice(0, DISTILL_MAX) + '
 
 export function distillPrompt(x: DistillInput): string {
   const asks = x.asks.map((a, i) => `${i + 1}. ${a.replace(/\s+/g, ' ').trim()}`).join('\n')
+  // ui-text-keep：写给 AI 的提示词，不在界面上
   return `命令：提炼规矩
 文件：${x.path}
 
@@ -135,6 +136,7 @@ export function scopeRule(x: Pick<DistillInput, 'path' | 'commits'>): DistilledR
   if (!x.commits.every((c) => c.files.length > 0 && c.files.every((f) => f.path === x.path))) return null
   const n = x.commits.length
   const name = x.path.split('/').pop() ?? x.path
+  // ui-text-keep：写给 AI 的提示词，不在界面上
   return { t: '只改这一篇：不新建、不挪、不删别的文件', e: `${n} 轮的 ${n} 次提交都只改了「${name}」`, before: [], after: [], scope: true }
 }
 

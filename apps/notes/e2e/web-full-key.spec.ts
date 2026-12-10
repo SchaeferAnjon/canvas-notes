@@ -90,7 +90,7 @@ const clickMenuItem = (run: Running, byKey = true) =>
   run.app.evaluate(({ Menu }, byKey) => {
     const find = (m: Electron.Menu): Electron.MenuItem | null => {
       for (const i of m.items) {
-        if (i.label === '当前这栏占满 / 还原') return i
+        if (i.label === '最大化当前栏 / 还原') return i
         const s = i.submenu && find(i.submenu)
         if (s) return s
       }
@@ -111,7 +111,7 @@ test('⌃⌘\\ 在网页、文档、白板、AI 输入框里都能进网页占�
     await expect(tbWeb(page)).toHaveAttribute('data-key', KEY)
     const accel = await run.app.evaluate(({ Menu }) => {
       const show = Menu.getApplicationMenu()!.items.find((i) => i.label === '显示')!.submenu!
-      return show.items.find((i) => i.label === '当前这栏占满 / 还原')?.accelerator
+      return show.items.find((i) => i.label === '最大化当前栏 / 还原')?.accelerator
     })
     expect(accel).toBe('Control+Command+\\')
 

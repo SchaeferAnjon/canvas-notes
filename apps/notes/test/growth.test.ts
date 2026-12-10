@@ -14,7 +14,7 @@ import { buildGrowth, classify, dayOf, estimateBorn, folderLabel, linksOf, makeR
 const D = (s: string) => parseDay(s)!
 const ms = (s: string) => new Date(s).getTime()
 
-describe('日子', () => {
+describe('日期', () => {
   it('认几种写法，不像日期的是 null', () => {
     expect(ymd(D('2024-03-05'))).toBe('2024-03-05')
     expect(ymd(D('2024/3/5'))).toBe('2024-03-05')

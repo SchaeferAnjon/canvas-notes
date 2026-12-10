@@ -36,8 +36,8 @@ function mac(o: { selection: string; copyMs?: number; keysUpMs?: number; restore
   return { deps, s }
 }
 
-describe('grabSelection：速记拿前台软件选中的字', () => {
-  it('前台软件拷得慢（700 毫秒才进剪贴板）：照样拿到，剪贴板还原成原来的', async () => {
+describe('grabSelection：速记拿前台应用选中的字', () => {
+  it('前台应用拷得慢（700 毫秒才进剪贴板）：照样拿到，剪贴板还原成原来的', async () => {
     const m = mac({ selection: '很长的一大段', copyMs: 700 })
     expect(await grabSelection(m.deps)).toBe('很长的一大段')
     await sleep(50)

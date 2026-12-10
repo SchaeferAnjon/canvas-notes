@@ -121,6 +121,6 @@ export function setAppActions(a: AppActions) {
 }
 
 export function app(): AppActions {
-  if (!current) throw new Error('软件还没准备好')
+  if (!current) throw new Error('应用尚未就绪')
   return current
 }

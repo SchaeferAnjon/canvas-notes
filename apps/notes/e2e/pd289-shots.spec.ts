@@ -41,7 +41,7 @@ async function start(skin: string, env: Record<string, string> = {}): Promise<Ru
 
 const ed = (page: Page) => pane(page).locator('.cm-content')
 const line = (page: Page, t: string) => ed(page).locator('.cm-line', { hasText: t })
-const picker = (page: Page) => page.getByRole('dialog', { name: '定日子和时间' })
+const picker = (page: Page) => page.getByRole('dialog', { name: '设置日期和时间' })
 
 /** 交回页开头那张「在哪」：文档里一行出了灰字、一行有日子小块、悬停「定日子」，框出来编号（PD289_WHERE=<目录>） */
 test('在哪（天青）', async () => {
@@ -57,7 +57,7 @@ test('在哪（天青）', async () => {
     await page.keyboard.type('明天下午三点交论文')
     await expect(page.getByTestId('when-ghost')).toBeVisible({ timeout: 3000 })
     await line(page, '补实验图').hover()
-    await expect(line(page, '补实验图').getByRole('button', { name: '定日子' })).toBeVisible()
+    await expect(line(page, '补实验图').getByRole('button', { name: '设置日期' })).toBeVisible()
     const box = async (sel: import('@playwright/test').Locator) => {
       const b = (await sel.boundingBox())!
       return [Math.round(b.x * 2) - 8, Math.round(b.y * 2) - 8, Math.round(b.width * 2) + 16, Math.round(b.height * 2) + 16]
@@ -69,8 +69,8 @@ test('在哪（天青）', async () => {
         const b = await box(ed(page).locator('.cm-when-cut').last())
         return [a[0]!, a[1]!, b[0]! + b[2]! - a[0]!, a[3]!]
       })(), what: '要拿掉的时间词', where: '这一行的标题里', how: '划掉变淡；收下以后标题只剩「交论文」' },
-      { n: 3, box: await box(line(page, '交论文初稿').locator('.cm-tdchip')), what: '日子小块', where: '待办行尾', how: '点了弹定日子和时间的选择器（今天 / 明天 / 下周一、小月历、钟点、提醒、重复、清掉）' },
-      { n: 4, box: await box(line(page, '补实验图').getByRole('button', { name: '定日子' })), what: '「定日子」', where: '悬停没日子的一行，右边', how: '点了弹同一个选择器；光标在待办行上按 ⌥⌘T、在标题后面打 @ 也弹' },
+      { n: 3, box: await box(line(page, '交论文初稿').locator('.cm-tdchip')), what: '日子小块', where: '待办行尾', how: '点了弹设置日期和时间的选择器（今天 / 明天 / 下周一、小月历、钟点、提醒、重复、清掉）' },
+      { n: 4, box: await box(line(page, '补实验图').getByRole('button', { name: '设置日期' })), what: '「定日子」', where: '悬停没日子的一行，右边', how: '点了弹同一个选择器；光标在待办行上按 ⌥⌘T、在标题后面打 @ 也弹' },
       { n: 5, box: await box(page.getByRole('navigation', { name: '左栏' }).getByRole('button', { name: '待办', exact: true })), what: '待办首页、左栏「待办」格', where: '左图标栏', how: '加一条的框里打 @ 弹选择器；本地认不出的下面写「AI 认出来」' },
     ]
     await page.mouse.move(5, 300)
@@ -144,7 +144,7 @@ for (const skin of ['sky', 'petrol']) {
     try {
       await page.getByRole('navigation', { name: '左栏' }).getByRole('button', { name: '待办', exact: true }).click()
       const home = pane(page).getByTestId('todo-home')
-      const input = home.getByRole('textbox', { name: '待办首页加一条' })
+      const input = home.getByRole('textbox', { name: '在待办首页新建待办' })
       await input.click()
       await page.keyboard.type('交论文 @')
       await expect(picker(page)).toBeVisible()
@@ -161,7 +161,7 @@ for (const skin of ['sky', 'petrol']) {
       const pop = page.getByRole('dialog', { name: '详情' })
       await expect(pop).toBeVisible()
       await shot(run, `7-home-pop-${skin}`)
-      await pop.getByRole('button', { name: '定日子和时间…' }).click()
+      await pop.getByRole('button', { name: '设置日期和时间…' }).click()
       await expect(picker(page)).toBeVisible()
       await shot(run, `7-home-pop-picker-${skin}`)
     } finally {

@@ -45,7 +45,7 @@ test('「⋯ › 剪藏到…」换到收件箱里新建的一篇：接着 ⌘S 
     await pressInPage(run, 'S', ['meta'])
     await expect(ask(page)).toBeVisible()
     await page.keyboard.press('Enter')
-    await expect(toast(page)).toContainText('剪进《读书笔记》光标处 · 已配对')
+    await expect(toast(page)).toContainText('剪藏到《读书笔记》光标处 · 已配对')
     await expect.poll(() => read(vault, NOTE)).toContain(P1.slice(0, 12))
     await expect.poll(() => read(vault, NOTE)).toContain('read-along:')
     expect(inboxFiles(vault)).toEqual([])
@@ -56,7 +56,7 @@ test('「⋯ › 剪藏到…」换到收件箱里新建的一篇：接着 ⌘S 
     await expect(pick(page)).toBeVisible()
     await expect(pick(page).getByRole('option', { name: /^读书笔记/ }).locator('.ck')).toBeVisible()
     await folder(page, '收件箱').click()
-    await pick(page).getByRole('textbox', { name: '新笔记的名字' }).fill('pandas 摘录')
+    await pick(page).getByRole('textbox', { name: '新笔记名称' }).fill('pandas 摘录')
     await go(page).click()
     await expect(pick(page)).toHaveCount(0)
     await expect(toast(page)).toContainText('已新建《pandas 摘录》 · 收件箱')
@@ -67,10 +67,10 @@ test('「⋯ › 剪藏到…」换到收件箱里新建的一篇：接着 ⌘S 
 
     // 接着 ⌘S（中间还开着《读书笔记》）：进新的那篇，那篇不动
     await selectPara(page, 'p2')
-    expect(await clipTip(page)).toContain('剪进《pandas 摘录》末尾')
+    expect(await clipTip(page)).toContain('剪藏到《pandas 摘录》末尾')
     await pressInPage(run, 'S', ['meta'])
     await expect(ask(page)).toHaveCount(0)
-    await expect(toast(page)).toContainText('剪进《pandas 摘录》末尾')
+    await expect(toast(page)).toContainText('剪藏到《pandas 摘录》末尾')
     await expect.poll(() => read(vault, '收件箱/pandas 摘录.md')).toContain(`> ${P2}`)
     expect(read(vault, '收件箱/pandas 摘录.md')).toContain('#:~:text=')
     await page.waitForTimeout(800)
@@ -83,11 +83,11 @@ test('「⋯ › 剪藏到…」换到收件箱里新建的一篇：接着 ⌘S 
     await folder(page, '课程').click()
     await pick(page).getByRole('option', { name: /^读书笔记/ }).click()
     await go(page).click()
-    await expect(toast(page)).toContainText('已换到《读书笔记》')
+    await expect(toast(page)).toContainText('已切换到《读书笔记》')
     await selectPara(page, 'p1')
     await pressInPage(run, 'S', ['meta'])
     // p1 剪过了：底栏说剪过了（进的是《读书笔记》，不是收件箱那篇）
-    await expect(toast(page)).toContainText('里已有这段')
+    await expect(toast(page)).toContainText('中已有此段落')
     expect(inboxFiles(vault)).toEqual(['pandas 摘录.md'])
   } finally {
     await run.close()
@@ -121,7 +121,7 @@ test('右键选字「剪藏到…」和 ⌘S 写出同一段（公式是 $…$�
     // 同一段 ⌘S：配好对了，不问；这段剪过了，「再剪一份」照写
     await selectPara(page, 'p2')
     await pressInPage(run, 'S', ['meta'])
-    await expect(toast(page)).toContainText('里已有这段')
+    await expect(toast(page)).toContainText('中已有此段落')
     await toast(page).getByRole('button', { name: '再剪一份' }).click()
     await expect.poll(() => read(vault, path).split(`$${XIJ}$`).length - 1).toBe(2)
     const md = read(vault, path)

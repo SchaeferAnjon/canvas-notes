@@ -210,12 +210,12 @@ test('改一格只动那一格那一行（手排过空格的表不重排）；�
   }
 })
 
-test('行把手：上面 / 下面加一行、删掉这一行，拖着挪行；每一步只动那几行，⌘Z 撤回', async () => {
+test('行把手：上面 / 在下方插入行、删除行，拖着挪行；每一步只动那几行，⌘Z 撤销', async () => {
   const run = await open()
   const { page } = run
   try {
     await (await grip(page, 'row', 0, 1)).click()
-    await page.getByRole('menuitem', { name: '下面加一行' }).click()
+    await page.getByRole('menuitem', { name: '在下方插入行' }).click()
     await expect(table(page).locator('tbody tr')).toHaveCount(5)
     // 新的一行：光标在它第一格，直接打字
     expect(await focus(page)).toEqual([1, 0, 'edit'])
@@ -233,13 +233,13 @@ test('行把手：上面 / 下面加一行、删掉这一行，拖着挪行；�
     expect(file(run)).toBe(NOTE)
 
     await (await grip(page, 'row', 1, 0)).click()
-    await page.getByRole('menuitem', { name: '上面加一行' }).click()
+    await page.getByRole('menuitem', { name: '在上方插入行' }).click()
     await expect(table(page).locator('tbody tr')).toHaveCount(5)
     await page.keyboard.press('Escape')
     await waitSaved(page)
     expect(file(run).split('\n')[7]).toBe('|  |  |  |  |  |')
     await (await grip(page, 'row', 1, 0)).click()
-    await page.getByRole('menuitem', { name: '删掉这一行' }).click()
+    await page.getByRole('menuitem', { name: '删除行' }).click()
     await waitSaved(page)
     expect(file(run)).toBe(NOTE)
 
@@ -279,12 +279,12 @@ test('行把手：上面 / 下面加一行、删掉这一行，拖着挪行；�
   }
 })
 
-test('列把手：左边 / 右边加一列、居中、删掉这一列，拖着挪列；⌘Z 撤回', async () => {
+test('列把手：左边 / 在右侧插入列、居中、删除列，拖着挪列；⌘Z 撤销', async () => {
   const run = await open()
   const { page } = run
   try {
     await (await grip(page, 'col', 0, 1)).click()
-    await page.getByRole('menuitem', { name: '右边加一列' }).click()
+    await page.getByRole('menuitem', { name: '在右侧插入列' }).click()
     await expect(table(page).locator('thead th')).toHaveCount(6)
     expect(await focus(page)).toEqual([-1, 2, 'edit'])
     await page.keyboard.type('住哪')
@@ -316,7 +316,7 @@ test('列把手：左边 / 右边加一列、居中、删掉这一列，拖着�
 
     // 删掉一列
     await (await grip(page, 'col', 0, 3)).click()
-    await page.getByRole('menuitem', { name: '删掉这一列' }).click()
+    await page.getByRole('menuitem', { name: '删除列' }).click()
     await expect(table(page).locator('thead th')).toHaveCount(4)
     await waitSaved(page)
     expect(file(run).split('\n')[4]).toBe('| 日期 | 路线 | 距离 | 冬季估算 |')

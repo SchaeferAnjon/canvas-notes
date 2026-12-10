@@ -95,7 +95,7 @@ it('只提交 AI 改的那几个文件；撤回是一次反向提交', async () 
   expect(existsSync(join(dir, 'new.md'))).toBe(false)
   expect(readFileSync(join(dir, 'b.md'), 'utf8')).toBe('b 用户正在改\n')
   // 撤回的说明是中文「撤回」+ 原来那次的说明（以前是 git 自己的英文「Revert "…"」）
-  expect((await log(dir, 1))[0]!.subject).toBe('撤回AI：加一行')
+  expect((await log(dir, 1))[0]!.subject).toBe('撤销AI：加一行')
 })
 
 it('提交完到取提交号之间别处又提交了一次（视频条存字幕全文）：返回的还是自己那次，不是最新那次', async () => {
@@ -127,13 +127,13 @@ it('自动提交把 AI 改的和别处的字一起收进去了：找得到是哪
   expect((await log(dir, 1, auto!))[0]!.subject).toBe('更新 3 个文件')
   // 之后日记又写了一句（没提交）
   writeFileSync(join(dir, '日记.md'), '今天\n下午\n晚上\n')
-  const r = await revertPaths(dir, auto!, ['白板.md', 'AI新的.md'], '撤回AI：存成卡片')
+  const r = await revertPaths(dir, auto!, ['白板.md', 'AI新的.md'], '撤销AI：存成卡片')
   expect(readFileSync(join(dir, '白板.md'), 'utf8')).toBe('卡一\n')
   expect(existsSync(join(dir, 'AI新的.md'))).toBe(false)
   expect(readFileSync(join(dir, '日记.md'), 'utf8')).toBe('今天\n下午\n晚上\n')
   const [c] = await log(dir, 1)
   expect(c!.hash).toBe(r)
-  expect(c!.subject).toBe('撤回AI：存成卡片')
+  expect(c!.subject).toBe('撤销AI：存成卡片')
   expect(c!.files.map((f) => f.path).sort()).toEqual(['AI新的.md', '白板.md'])
   expect(await status(dir)).toEqual([{ code: ' M', path: '日记.md' }])
   // 白板之后又被改过同一处：打不回去，什么都不动
@@ -141,7 +141,7 @@ it('自动提交把 AI 改的和别处的字一起收进去了：找得到是哪
   const again = await commitAll(dir, '又加回来')
   writeFileSync(join(dir, '白板.md'), '卡一改了\nAI 的卡改了\n')
   await commitAll(dir, '又改')
-  await expect(revertPaths(dir, again!, ['白板.md'], '撤回')).rejects.toThrow('撤回不了')
+  await expect(revertPaths(dir, again!, ['白板.md'], '撤回')).rejects.toThrow('无法撤销：之后这几处又被修改过，需要手动处理。')
   expect(readFileSync(join(dir, '白板.md'), 'utf8')).toBe('卡一改了\nAI 的卡改了\n')
 })
 
@@ -197,7 +197,7 @@ it('撤回可以给自己的提交说明；同一行两边改的不是同一处�
   writeFileSync(join(dir, 'a.md'), '一行：新链接 后来打的字\n')
   await commitAll(dir, '更新 1 个文件：a')
   // 不给 resolve：按行合不了，照旧报错、什么都不动
-  await expect(revert(dir, h)).rejects.toThrow('撤回不了')
+  await expect(revert(dir, h)).rejects.toThrow('无法撤销：之后这几处又被修改过，需要手动处理。')
   expect(readFileSync(join(dir, 'a.md'), 'utf8')).toBe('一行：新链接 后来打的字\n')
   // 给 resolve（按字合并）：撤得回，说明是给的那句
   const fine = (base: string, ours: string, theirs: string) => (base === '一行：新链接\n' && ours === '一行：新链接 后来打的字\n' && theirs === '一行：旧链接\n' ? '一行：旧链接 后来打的字\n' : null)

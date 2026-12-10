@@ -108,7 +108,7 @@ describe('真的找源（本机服务器）', () => {
   it('订过的标出来；打不开、不像网址的说原因', async () => {
     const f = await core.subscribe({ url: srv.url('/direct.xml') })
     expect((await core.discover(srv.url('/direct.xml'))).candidates[0]!.subscribedAs).toBe(f.id)
-    expect((await core.discover(srv.url('/nothing-here'))).error).toBe('这个网址打不开')
+    expect((await core.discover(srv.url('/nothing-here'))).error).toBe('无法打开此网址')
     expect((await core.discover('不是网址')).error).toBe('这不像一个网址')
   })
   it('B 站空间：给 RSSHub 路由，没填地址时标 needsRsshub，不联网', async () => {

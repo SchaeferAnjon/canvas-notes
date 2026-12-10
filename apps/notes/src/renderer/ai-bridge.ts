@@ -66,9 +66,9 @@ export function contextOf(s: BridgeState, mentions: string[] = []): AgentContext
                     : t.type === 'diff'
                       ? { type: 'none', title: `对比：${t.title}` } // 不翻
                       : t.type === 'oldimages'
-                        ? { type: 'none', title: '梦游预览 · 挪老图' } // 不翻
+                        ? { type: 'none', title: '梦游预览 · 移动旧图' } // 不翻
                       : t.type === 'trash'
-                        ? { type: 'none', title: '最近删掉的' } // 不翻
+                        ? { type: 'none', title: '最近删除' } // 不翻
                       : t.type === 'todo'
                         ? { type: 'none', title: '待办首页' } // 不翻
                       : t.type === 'calendar'

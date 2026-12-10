@@ -97,7 +97,7 @@ export function StylePop(props: { at: PopAnchor; up?: boolean; title: string; st
               type="button"
               role="radio"
               aria-checked={props.color === c}
-              aria-label={t('第{n}色', { n: c + 1 })}
+              aria-label={t('第 {n} 色', { n: c + 1 })}
               className={props.color === c ? 'on' : ''}
               data-c={c}
               style={{ background: `var(--mm-b${c})` }}

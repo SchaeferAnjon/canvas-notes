@@ -117,7 +117,7 @@ for (const W of [0, 420]) {
       if (!W) expect(Math.abs(p.x + p.width - (b.x + b.width))).toBeLessThan(1)
       expect(Math.abs((await box(wrap)).width - w0)).toBeLessThan(1)
       // 头上「⇧⌘I」，底下「共 2 条 · 打开收件箱文件夹」
-      await expect(pop(page).locator('.dbr-head')).toContainText('2条')
+      await expect(pop(page).locator('.dbr-head')).toContainText('2 条')
       await expect(pop(page).locator('.dbr-head kbd')).toHaveText('⇧⌘I')
       await expect(pop(page).locator('.dbr-foot')).toContainText('共 2 条')
       await expect(pop(page).locator('.dbr-foot').getByRole('button', { name: '打开收件箱文件夹' })).toBeVisible()
@@ -170,7 +170,7 @@ for (const W of [0, 420]) {
       await expect(pop(page).locator('.dbr-head kbd')).toHaveText('⌃⌘I')
       // 开着弹窗，只用键盘（⌘O 回车）切到另一块白板：那块白板和弹窗一起挂上，弹窗照样摆好、看得见
       await page.keyboard.press('Meta+o')
-      await page.getByRole('dialog', { name: '按名字跳到' }).getByRole('textbox', { name: '按名字跳到文件' }).fill('冰岛照片墙')
+      await page.getByRole('dialog', { name: '快速打开' }).getByRole('textbox', { name: '快速打开文件' }).fill('冰岛照片墙')
       await page.waitForTimeout(200)
       await page.keyboard.press('Enter')
       await expect(tabOn(page)).toHaveText('冰岛照片墙')
@@ -190,8 +190,8 @@ for (const W of [0, 420]) {
       await page.keyboard.press('Shift+Meta+KeyI')
       const P = pop(page)
       await settled(page)
-      await expect(P.locator('.dbr-head')).toContainText('45条')
-      await expect(P.getByRole('textbox', { name: '在收件箱里找' })).toBeVisible()
+      await expect(P.locator('.dbr-head')).toContainText('45 条')
+      await expect(P.getByRole('textbox', { name: '在收件箱中查找' })).toBeVisible()
       await expect(P.locator('.dbr-foot')).toContainText('共 45 条')
       const list = P.getByRole('list', { name: '收件箱里的' })
       const host = await box(board(page))

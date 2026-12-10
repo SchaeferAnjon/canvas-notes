@@ -21,7 +21,7 @@ import { t as tNow } from '../shared/i18n'
 
 // 不翻：两句灰字是键，画的地方（TailWidget）翻
 export const TAIL_TEXT = '输入 / 插入块，或者直接写'
-export const NEW_NOTE_TEXT = '回车开始写正文；标题改了，文件名和标签跟着改' // 不翻：键，画的地方翻
+export const NEW_NOTE_TEXT = '按回车开始编辑正文；修改标题时文件名和标签页同步更新' // 不翻：键，画的地方翻
 
 /** 只是为文末那一行暂时加的字（还没打正文）：NoteDoc 不为它存盘 */
 export const provisional = Annotation.define<boolean>()

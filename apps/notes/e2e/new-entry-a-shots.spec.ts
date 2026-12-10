@@ -64,7 +64,7 @@ for (const frame of ['b', 'a'] as const)
         await page.keyboard.press('Escape')
         await page.keyboard.press('Escape')
 
-        await page.locator('.titlebar').getByRole('button', { name: '收起左栏' }).click()
+        await page.locator('.titlebar').getByRole('button', { name: '隐藏左栏' }).click()
         await expect(page.locator('aside.side')).toBeHidden()
         await chev.click()
         await expect(page.getByRole('dialog', { name: '新建', exact: true })).toBeVisible()

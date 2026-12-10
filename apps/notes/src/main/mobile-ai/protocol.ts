@@ -193,8 +193,11 @@ export type Frame =
    * 同一个 id 的后一帧换掉前一帧
    */
   | { t: 'step'; i: number; id: string; label: string; code?: string; status: 'run' | 'ok' | 'err' | 'ask'; detail?: string; yes?: string }
-  /** 这一轮改了的库里文件、提交成的那一次（撤回就是撤这一次）；提交没成时 failed 是原因 */
-  | { t: 'changed'; i: number; commit: string | null; files: { path: string; kind: string }[]; failed?: string }
+  /**
+   * 这一轮改了的库里文件、提交成的那一次（撤回就是撤这一次）；提交没成时 failed 是原因。
+   * pushed：Mac 已经把这一次推上远程了（iPad 收到马上拉一次）；false 是没推成（没远程、没网），照旧等下一次同步（task-urq7b）
+   */
+  | { t: 'changed'; i: number; commit: string | null; files: { path: string; kind: string }[]; pushed?: boolean; failed?: string }
   | { t: 'done'; i: number }
   | { t: 'error'; i: number; message: string }
   /**

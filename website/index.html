@@ -46,7 +46,7 @@ img { display: block; max-width: 100%; }
 .nav { position: sticky; top: 0; z-index: 50; background: color-mix(in srgb, var(--paper) 86%, transparent); backdrop-filter: saturate(1.4) blur(16px); -webkit-backdrop-filter: saturate(1.4) blur(16px); border-bottom: 1px solid transparent; transition: border-color .2s; }
 .nav.sc { border-bottom-color: var(--line); }
 .nav .in { height: 64px; display: flex; align-items: center; gap: 30px; }
-.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; white-space: nowrap; }
+.brand { display: flex; flex: none; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; white-space: nowrap; }
 .brand img { width: 32px; height: 32px; }
 .links { display: flex; gap: 26px; font-size: 14.5px; color: var(--lead); }
 .links a { white-space: nowrap; }
@@ -157,6 +157,10 @@ img { display: block; max-width: 100%; }
 :root { --sky: light-dark(#2878a6, #6cb8e0); }
 .kicker.sky i { background: var(--sky); }
 .today li .ico { color: var(--sky); }
+/* 画布订阅：本机抓取的 RSS 阅读器。颜色是叶绿（图标），也只给小标记；版式和画布今日那一节一样（.today） */
+:root { --leaf: light-dark(#12805a, #4fc79a); }
+.kicker.leaf i { background: var(--leaf); }
+.today.feeds li .ico { color: var(--leaf); }
 code { font: .9em var(--mono); padding: 1px 5px; border-radius: 5px; background: var(--mist); border: 1px solid var(--line); white-space: nowrap; }
 .tapp { display: flex; align-items: center; gap: 12px; }
 .tapp img { width: 52px; height: 52px; }
@@ -194,12 +198,19 @@ code { font: .9em var(--mono); padding: 1px 5px; border-radius: 5px; background:
   /* 导航多了「画布今日」：窄一点的窗口里先收 GitHub 两个字、缩间距，760 以下整行链接收起 */
   .nav .in, .links { gap: 20px; }
   .nav .gh span { display: none; }
+  /* 导航多了「画布订阅」以后 800 宽放不下：这两项在页尾和正文里都有，窄时先收 */
+  .links a[href="#open"], .links a[href="#faq"] { display: none; }
   .feat { grid-template-columns: 1fr; gap: 26px; padding: 44px 0; }
   .feat.flip .txt { order: 0; }
   .facts { grid-template-columns: 1fr 1fr; }
   .fact:nth-child(3) { border-left: 0; }
   .fact:nth-child(n + 3) { border-top: 1px solid var(--line); }
 }
+/* 英文导航更长：1200 以下就收那两项，880 以下整排收起（4 项英文至少要 861 宽） */
+@media (max-width: 1199px) { html:lang(en) .links a[href="#open"], html:lang(en) .links a[href="#faq"] { display: none; } }
+@media (max-width: 880px) { html:lang(en) .nav .links { display: none; } }
+/* 390 宽时英文「Download」比「下载」宽，顶栏右边挤出屏幕：GitHub 图标先收（首屏按钮里还有「View source」） */
+@media (max-width: 400px) { html:lang(en) .nav .gh { display: none; } }
 @media (max-width: 760px) {
   .wrap { width: calc(100% - 32px); }
   .nav .links, .nav .gh span { display: none; }
@@ -248,7 +259,7 @@ code { font: .9em var(--mono); padding: 1px 5px; border-radius: 5px; background:
 
 <header class="nav" id="nav"><div class="wrap in">
   <a class="brand" href="#top"><img src="icon.png" alt="">Canvas Notes</a>
-  <nav class="links"><a href="#features" data-i="nav.f">功能</a><a href="#today" data-i="nav.t">画布今日</a><a href="#open" data-i="nav.o">开源与隐私</a><a href="#download" data-i="nav.d">下载</a><a href="#faq" data-i="nav.q">常见问题</a></nav>
+  <nav class="links"><a href="#features" data-i="nav.f">功能</a><a href="#today" data-i="nav.t">画布今日</a><a href="#feeds" data-i="nav.fe">画布订阅</a><a href="#open" data-i="nav.o">开源与隐私</a><a href="#download" data-i="nav.d">下载</a><a href="#faq" data-i="nav.q">常见问题</a></nav>
   <div class="nr">
     <div class="seg" role="group" aria-label="语言 / Language"><button data-lang="zh">简</button><button data-lang="en">EN</button></div>
     <a class="gh" href="https://github.com/SchaeferAnjon/canvas-notes" target="_blank" rel="noopener"><svg class="ico"><use href="#i-github"/></svg><span>GitHub</span></a>
@@ -461,6 +472,32 @@ code { font: .9em var(--mono); padding: 1px 5px; border-radius: 5px; background:
     </article>
   </section>
 
+  <section class="sec wrap" id="feeds">
+    <div class="center"><span class="kicker leaf"><i></i><span data-i="fe.k">读订阅，存进同一个库</span></span><h2 class="h2" data-i="fe.h">画布订阅：<span class="nw">值得留的一键存进笔记</span></h2><p class="lede" data-i="fe.p">Canvas Feeds 是 RSS 阅读器，源在你的 Mac 上自己抓，不经过别人的服务器。读到值得留的，按 <span class="kbd">⌘</span> <span class="kbd">S</span> 存进画布笔记的库：写法和画布笔记剪藏网页一样，AI 摘要和划线跟着进那一篇，一次提交，能撤回。不装画布笔记也能单独读。</p></div>
+    <article class="feat today feeds">
+      <div class="txt">
+        <div class="tapp"><img src="family/canvasfeeds.png" width="52" height="52" alt=""><div><b>Canvas Feeds</b><span data-i="fe.sub">画布订阅 · 开源免费 · Mac</span></div></div>
+        <ul>
+          <li><svg class="ico"><use href="#i-check"/></svg><span data-i="fe.l1">三栏阅读：左边按文件夹排的源，中间列表，右边正文；<span class="kbd">J</span> <span class="kbd">K</span> 上下篇，看不全时抓全文</span></li>
+          <li><svg class="ico"><use href="#i-check"/></svg><span data-i="fe.l2">AI 摘要、问这篇、对照翻译，用你电脑上已有的命令行；回答里的「第 N 段」点了跳过去</span></li>
+          <li><svg class="ico"><use href="#i-check"/></svg><span data-i="fe.l3">今日一版：AI 从新进来的标题里编一版头条和版面；分拣台一轮十张，几个键分完</span></li>
+          <li><svg class="ico"><use href="#i-check"/></svg><span data-i="fe.l4">划线和想法存进笔记；稍后读进画布今日的收件箱，那边勾掉这边也拿掉</span></li>
+          <li><svg class="ico"><use href="#i-check"/></svg><span data-i="fe.l5">已读、星标、划线跟着库的 Git 在几台 Mac 间同步；OPML 导入导出、中英文界面，从 GitHub 自动更新</span></li>
+        </ul>
+        <div class="cta">
+          <a class="btn ink" data-fdl="arm64" href="https://github.com/SchaeferAnjon/canvas-feeds/releases/latest/download/CanvasFeeds-mac-arm64.dmg"><svg class="ico"><use href="#i-download"/></svg><span data-i="fe.dl">下载画布订阅 · Apple 芯片</span></a>
+          <a class="btn" href="https://github.com/SchaeferAnjon/canvas-feeds" target="_blank" rel="noopener"><svg class="ico"><use href="#i-github"/></svg><span data-i="hero.src">看源码</span></a>
+        </div>
+        <div class="meta"><span class="fver"></span><span data-i="hero.meta">macOS 12 及以上</span> · <a data-fdl="x64" href="https://github.com/SchaeferAnjon/canvas-feeds/releases/latest/download/CanvasFeeds-mac-x64.dmg" data-i="hero.intel">Intel 芯片的 Mac 点这里</a></div>
+        <p class="gk" data-i="fe.gk">第一次打开的放行办法和画布笔记一样，见下面<a href="#download">「下载」</a>。</p>
+      </div>
+      <div class="pair">
+        <div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="shots/feeds-read-dark.jpg"><img src="shots/feeds-read-light.jpg" width="2160" height="1215" loading="lazy" alt="画布订阅的三栏：左边按文件夹排的源，中间文章列表，右边一篇文章和它的 AI 摘要，划了一句" data-i-alt="alt.fread"></picture></div>
+        <div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="shots/feeds-today-dark.jpg"><img src="shots/feeds-today-light.jpg" width="2160" height="1215" loading="lazy" alt="画布订阅的今日一版：头条一篇，下面两个版面" data-i-alt="alt.ftoday"></picture></div>
+      </div>
+    </article>
+  </section>
+
   <section class="night" id="open">
     <div class="wrap">
       <div class="center"><span class="kicker"><i></i><span data-i="o.k">开源与隐私</span></span><h2 class="h2" data-i="o.h">你的笔记，留在你的硬盘上</h2><p class="lede" data-i="o.p">没有账号，没有服务器，没有使用统计。软件只是打开你选的那个文件夹。</p></div>
@@ -544,13 +581,14 @@ code { font: .9em var(--mono); padding: 1px 5px; border-radius: 5px; background:
 <footer class="foot"><div class="wrap">
   <div class="g">
     <div><a class="brand" href="#top"><img src="icon.png" alt="">Canvas Notes</a><p style="color:var(--lead);font-size:14px;margin:12px 0 0;max-width:24em" data-i="ft.p">画布笔记 · 本地 Markdown 加 Git 的白板笔记，开源免费。</p></div>
-    <div><h4 data-i="ft.prod">产品</h4><ul><li><a href="#features" data-i="nav.f">功能</a></li><li><a href="#today" data-i="nav.t">画布今日</a></li><li><a href="#download" data-i="nav.d">下载</a></li><li><a href="https://github.com/SchaeferAnjon/canvas-notes/releases" target="_blank" rel="noopener" data-i="ft.rel">更新记录</a></li></ul></div>
+    <div><h4 data-i="ft.prod">产品</h4><ul><li><a href="#features" data-i="nav.f">功能</a></li><li><a href="#today" data-i="nav.t">画布今日</a></li><li><a href="#feeds" data-i="nav.fe">画布订阅</a></li><li><a href="#download" data-i="nav.d">下载</a></li><li><a href="https://github.com/SchaeferAnjon/canvas-notes/releases" target="_blank" rel="noopener" data-i="ft.rel">更新记录</a></li></ul></div>
     <div><h4 data-i="ft.open">开源</h4><ul><li><a href="https://github.com/SchaeferAnjon/canvas-notes" target="_blank" rel="noopener" data-i="ft.src">GitHub 源码</a></li><li><a href="https://github.com/SchaeferAnjon/canvas-notes/issues" target="_blank" rel="noopener" data-i="ft.iss">提问题</a></li><li><a href="https://github.com/SchaeferAnjon/canvas-notes/blob/main/LICENSE" target="_blank" rel="noopener">GPL-3.0-or-later</a></li></ul></div>
     <div><h4 data-i="ft.help">帮助</h4><ul><li><a href="#faq" data-i="nav.q">常见问题</a></li><li><a href="#open" data-i="ft.priv">隐私</a></li></ul></div>
   </div>
   <div class="xstrip"><a class="by" href="https://apps.us-cloud.uk"><span data-i="ft.by">SchaeferAnjon 出品</span> <span class="sep">·</span> <u data-i="ft.all">全部软件</u></a><span class="icons">
     <a class="cur" href="#top" aria-label="Canvas Notes"><img src="icon.png" alt=""><span class="tip">Canvas Notes · <span data-i="ft.here">你在这里</span></span></a>
     <a href="#today" aria-label="Canvas Today"><img src="family/canvastoday.png" alt=""><span class="tip">Canvas Today</span></a>
+    <a href="#feeds" aria-label="Canvas Feeds"><img src="family/canvasfeeds.png" alt=""><span class="tip">Canvas Feeds</span></a>
     <a href="https://meetcaption.us-cloud.uk" aria-label="MeetCaption"><img src="family/meetcaption.png" alt=""><span class="tip">MeetCaption</span></a>
     <a href="https://typeright.us-cloud.uk" aria-label="TypeRight"><img src="family/typeright.png" alt=""><span class="tip">TypeRight</span></a>
     <a href="https://getnewword.us-cloud.uk" aria-label="GetNewWord"><img src="family/getnewword.png" alt=""><span class="tip">GetNewWord</span></a>
@@ -630,6 +668,19 @@ const EN = {
   'td.gk': 'Opening it the first time works the same way as for Canvas Notes; see <a href="#download">Download</a>.',
   'alt.today': 'Canvas Today: one overdue, six for today and three for tomorrow, with the details of a task and the line of the note it lives on',
   'alt.tcal': 'Canvas Today’s week calendar with an all-day row, tasks placed by time and classes from the system calendar',
+  'nav.fe': 'Canvas Feeds',
+  'fe.k': 'Read your feeds, keep them in the same vault', 'fe.h': 'Canvas Feeds: save what matters into your notes',
+  'fe.p': 'Canvas Feeds is an RSS reader that fetches on your own Mac, with no one else’s server in between. When something is worth keeping, press <span class="kbd">⌘</span> <span class="kbd">S</span> to save it into your Canvas Notes vault, written the way Canvas Notes clips a web page, with its AI summary and your highlights, in one commit you can undo. It also works on its own, without Canvas Notes.',
+  'fe.sub': 'Open source · Free · Mac',
+  'fe.l1': 'Three columns: feeds by folder, the list, the article; <span class="kbd">J</span> <span class="kbd">K</span> for next and previous, the full text fetched when a feed only has a teaser',
+  'fe.l2': 'AI summary, Ask this article and side-by-side translation with the command-line tool already on your computer; “paragraph N” in an answer jumps there',
+  'fe.l3': 'Today’s edition: AI lays out a front page from the new headlines; the sorting desk deals ten cards a round, sorted with a few keys',
+  'fe.l4': 'Highlights and thoughts go into the note; Read later goes into the Canvas Today inbox, and ticking it there takes it off here',
+  'fe.l5': 'Read, starred and highlights sync across your Macs with the vault’s Git; OPML import and export, Chinese and English, and updates from GitHub',
+  'fe.dl': 'Download · Apple silicon',
+  'fe.gk': 'Opening it the first time works the same way as for Canvas Notes; see <a href="#download">Download</a>.',
+  'alt.fread': 'Canvas Feeds in three columns: feeds by folder, the article list, and an article with its AI summary and one highlighted sentence',
+  'alt.ftoday': 'Canvas Feeds’ Today’s edition: a lead story and two sections below it',
   'o.k': 'Open source & privacy', 'o.h': 'Your notes stay on your disk', 'o.p': 'No account, no server, no usage statistics. The app just opens the folder you pick.',
   'o.in': 'Stays on your computer', 'o.i1': 'Notes: plain .md files and images in a folder; each vault is a Git repository', 'o.i2': 'Settings, AI chat history, browser tabs, bookmarks and history: the app’s own settings folder', 'o.i3': 'Imported Chrome sign-ins: used only by the built-in browser, never leave this computer', 'o.i4': 'No sign-up, no analytics; the app itself sends nothing to any server',
   'o.out': 'Leaves only when you ask', 'o.o1': 'AI: the notes for this turn go to the command-line tool you picked, which sends them to its own service (Anthropic, OpenAI, Google…), just as when you use it in a terminal', 'o.o2': 'Sync: pushes to a Git remote you set up yourself; without one, everything stays local', 'o.o3': 'Web: the sites you open in the built-in browser, as in Chrome',
@@ -677,6 +728,7 @@ function render() {
   document.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', b.dataset.lang === LANG))
   showRelease()
   showToday()
+  showFeeds()
 }
 document.querySelector('.seg').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-lang]')
@@ -717,6 +769,29 @@ fetch(`https://api.github.com/repos/${TODAY}/releases/latest`, { headers: { acce
       if (f) document.querySelectorAll(`[data-tdl="${arch}"]`).forEach((a) => { a.href = f.browser_download_url })
     }
     showToday()
+  })
+  .catch(() => {})
+/* 画布订阅的下载按钮：同样去问它自己仓库的最新 Release */
+const FEEDS = 'SchaeferAnjon/canvas-feeds'
+let FREL = null
+function showFeeds() {
+  const t = FREL ? (LANG === 'en' ? `Latest: ${FREL.tag}, ${FREL.date.toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' })} · ` : `最新 ${FREL.tag}，${FREL.date.getFullYear()} 年 ${FREL.date.getMonth() + 1} 月 ${FREL.date.getDate()} 日 · `) : ''
+  document.querySelectorAll('.fver').forEach((el) => { el.textContent = t })
+}
+fetch(`https://api.github.com/repos/${FEEDS}/releases/latest`, { headers: { accept: 'application/vnd.github+json' } })
+  .then((r) => (r.ok ? r.json() : r.status === 404 ? false : null))
+  .then((j) => {
+    if (j === null) return
+    if (j === false) {
+      document.querySelectorAll('[data-fdl]').forEach((a) => { a.href = `https://github.com/${FEEDS}/releases`; a.target = '_blank'; a.rel = 'noopener' })
+      return
+    }
+    FREL = { tag: j.tag_name, date: new Date(j.published_at) }
+    for (const arch of ['arm64', 'x64']) {
+      const f = (j.assets || []).find((a) => new RegExp(`-mac-${arch}\\.dmg$`).test(a.name) && /\d/.test(a.name))
+      if (f) document.querySelectorAll(`[data-fdl="${arch}"]`).forEach((a) => { a.href = f.browser_download_url })
+    }
+    showFeeds()
   })
   .catch(() => {})
 fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { accept: 'application/vnd.github+json' } })

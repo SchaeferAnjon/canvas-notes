@@ -139,7 +139,7 @@ test('读 PDF：回答下面 拷贝 · 插进文档 · ⋯ ｜ 还是不懂 · �
     await expect(page.locator('.pdfpane:not([hidden]) .pdfpage[data-page="1"] canvas[data-ready="1"]')).toBeAttached({ timeout: 15_000 })
     await openAi(page)
     const ai = reading(page)
-    await expect(ai.getByTestId('reading-sees')).toContainText('读过全文5页')
+    await expect(ai.getByTestId('reading-sees')).toContainText('全文 · 5 页')
     const box = ai.getByRole('textbox', { name: '问 AI' })
     await box.fill('给我讲解一下这一页')
     await box.press('Enter')
@@ -191,7 +191,7 @@ test.describe('视频', () => {
       await ask.getByRole('textbox', { name: '想问什么' }).press('Enter')
       // 剪藏去处重新设计（task-4ijnk）：这个视频还没配对，第一问发之前问一次剪进哪篇（小菜单挂在问框底行），放进中间开着的这篇
       await expect(page.getByTestId('clip-ask')).toBeVisible()
-      await page.getByTestId('clip-ask').getByRole('menuitem', { name: /放进当前笔记/ }).click()
+      await page.getByTestId('clip-ask').getByRole('menuitem', { name: /保存到当前笔记/ }).click()
       await expect(ask.getByTestId('ak-answer').first()).not.toBeEmpty({ timeout: 15_000 })
       const row = ask.getByTestId('ak-ans-acts')
       await leftIsSame(row)

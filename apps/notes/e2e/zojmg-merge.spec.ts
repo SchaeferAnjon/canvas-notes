@@ -75,13 +75,13 @@ async function walk(lang: Lang) {
     const notePath = join(vault, course, '线性代数', '笔记.md')
 
     // 图标栏左下「最近删掉的」
-    await expect(page.getByTestId('ab-trash')).toHaveAccessibleName(L(lang, '最近删掉的', 'Recently deleted'))
+    await expect(page.getByTestId('ab-trash')).toHaveAccessibleName(L(lang, '最近删除', 'Recently deleted'))
 
     // 文档里嵌的导图：头一行「导图 · 3个主题」「打开 ›」
     await open(page, lang, '笔记')
     const emb = pane(page).locator('[data-part="笔记里的导图块"]')
     await expect(emb).toHaveAttribute('aria-label', L(lang, '导图「导图」', 'Mind map “导图”'))
-    await expect(emb).toContainText(L(lang, '导图 · 3个主题', '导图 · 3 topics'))
+    await expect(emb).toContainText(L(lang, '导图 · 3 个主题', '导图 · 3 topics'))
     await expect(emb).toContainText(L(lang, '打开 ›', 'Open ›'))
 
     // 块菜单：上移 / 下移、标成 AI 写的；点「上移」真把第二段挪到第一段前面
@@ -122,7 +122,7 @@ async function walk(lang: Lang) {
     await leftView(page, L(lang, '文件', 'Files'))
     await page.locator(`[role=treeitem][data-path="${course}"]`).first().click({ button: 'right' })
     const fm = (await openedMenu(run)).map((m) => m.label)
-    expect(fm.slice(0, 4)).toEqual([L(lang, '新建笔记', 'New note'), L(lang, '新建白板', 'New board'), L(lang, '新建一门课', 'New course'), L(lang, '新建文件夹', 'New folder')])
+    expect(fm.slice(0, 4)).toEqual([L(lang, '新建笔记', 'New note'), L(lang, '新建白板', 'New board'), L(lang, '新建课程', 'New course'), L(lang, '新建文件夹', 'New folder')])
     await dismissMenu(run)
 
     // 网页那一组组头的「占满 ↔ 还原」（每一栏都能占满起，标题栏那颗拿掉了）
@@ -146,7 +146,7 @@ async function walk(lang: Lang) {
   }
 }
 
-test('英文界面：合进 dev 后新加的字都是英文（导图块、块菜单、/ 拍导图、白板缩放、新建一门课、网页占满、最近删掉的）', async () => {
+test('英文界面：合进 dev 后新加的字都是英文（导图块、块菜单、/ 拍导图、白板缩放、新建课程、网页占满、最近删除）', async () => {
   await walk('en')
 })
 

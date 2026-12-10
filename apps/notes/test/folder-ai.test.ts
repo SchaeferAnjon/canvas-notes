@@ -40,16 +40,16 @@ describe('文件夹页的建议', () => {
   it('周记：照小样三颗，文字一字不差', () => {
     expect(folderSugs('周记', week, '2026-11-19')).toEqual([
       { kind: 'sum', icon: 'notebook', text: '把这周的周记总结成三句话' },
-      { kind: 'file', icon: 'inbox', text: '收件箱里和周记有关的挪进来' },
+      { kind: 'file', icon: 'inbox', text: '将收件箱中与周记相关的笔记移入' },
       { kind: 'new', icon: 'new-file', text: '照上周的样子开一篇 2026-W48' },
     ])
   })
-  it('收件箱是空的不放「挪进来」；下一篇已经有了、或者认不出下一篇叫什么，不放「开一篇」；空文件夹不放「总结」', () => {
+  it('收件箱是空的不放「移入」；下一篇已经有了、或者认不出下一篇叫什么，不放「开一篇」；空文件夹不放「总结」', () => {
     expect(folderSugs('周记', [...week.slice(0, 2), n('周记/2026-W48.md', 0)], '2026-11-19').map((s) => s.text)).toEqual(['把这周的周记总结成三句话', '照上周的样子开一篇 2026-W49'])
     // 最近改的是第3讲，第4讲已经有了：不开
     expect(folderSugs('课', [n('课/第3讲.md', 5), n('课/第4讲.md', 1)], '2026-11-19').map((s) => s.text)).toEqual(['把「课」总结成三句话'])
     expect(folderSugs('写作', [n('写作/冰岛.md', 1)], '2026-11-19').map((s) => s.text)).toEqual(['把「写作」总结成三句话'])
-    expect(folderSugs('空的', [n('收件箱/票.md', 3, 'inbox')], '2026-11-19').map((s) => s.text)).toEqual(['收件箱里和空的有关的挪进来'])
+    expect(folderSugs('空的', [n('收件箱/票.md', 3, 'inbox')], '2026-11-19').map((s) => s.text)).toEqual(['将收件箱中与空的相关的笔记移入'])
   })
   it('不是周记的文件夹：开一篇写照哪一篇、新的叫什么', () => {
     expect(folderSugs('课程/ecpc', [n('课程/ecpc/第3讲.md', 1)], '2026-11-19').map((s) => s.text)).toEqual(['把「ecpc」总结成三句话', '照「第3讲」的样子开一篇「第4讲」'])
@@ -83,6 +83,6 @@ describe('收件箱里和这个文件夹有关的', () => {
     expect(p).toContain('路径：收件箱/票.md')
     expect(parseFileIn('```json\n["收件箱/票.md", "收件箱/没有的.md", 3]\n```', inbox)).toEqual(['收件箱/票.md'])
     expect(parseFileIn('```json\n[]\n```', inbox)).toEqual([])
-    expect(() => parseFileIn('不知道', inbox)).toThrow('AI没给出能用的方案')
+    expect(() => parseFileIn('不知道', inbox)).toThrow('AI 未给出可用方案')
   })
 })

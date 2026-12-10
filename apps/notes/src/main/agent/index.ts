@@ -55,7 +55,7 @@ import { AI_BLOCK_RULE, aiBlockLine, langTail, modeLine, MODES_RULE, NO_REMIND_R
 import * as web from './web'
 import { fragmentUrl } from '../../shared/web-link'
 import { clipMarkdown } from '../../shared/layout'
-import { atomicWrite } from '@cn/atomic'
+import { atomicWrite, ChangedOutsideError, type FileStamp, readStamped } from '@cn/atomic'
 import { remindNewTimed } from '@cn/tasks'
 import { type StepConfirm, stepGate } from './step-gate'
 import { aiTurnBegin } from '../bulk'
@@ -66,6 +66,7 @@ export { langTail, modeLine, MODES_RULE } from './modes'
 const FAKE = () => process.env.CN_AI_FAKE === '1'
 const IDS: EngineId[] = ALL_IDS
 
+// ui-text-keep：写给 AI 的提示词，不在界面上
 export const AGENT_SYSTEM = `你是 ${BRAND.name} 笔记软件里的助手，帮一个人整理和写作自己的笔记。库目录就是你的工作目录，里面是普通 md 文件（白板也是 md：卡片写在 <!-- card --> 注释后面）。
 
 你能直接操作这个软件（canvas 这组工具）：
@@ -250,7 +251,7 @@ async function accent(): Promise<web.AccentColors> {
 
 function needVault(): Vault {
   const v = deps.vault()
-  if (!v) throw new Error('还没有打开库')
+  if (!v) throw new Error('未打开库')
   return v
 }
 
@@ -262,12 +263,12 @@ const calls = new Map<number, { resolve(v: unknown): void; reject(e: Error): voi
 /** ms：等界面多久（AI 剪之前弹选择框问用户：等他选，十分钟） */
 export function bridge<T>(op: BridgeOp, arg?: unknown, ms = 30_000): Promise<T> {
   const win = deps.win()
-  if (!win) return Promise.reject(new Error('窗口关了'))
+  if (!win) return Promise.reject(new Error('窗口已关闭'))
   const id = ++callSeq
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => {
       calls.delete(id)
-      reject(new Error('软件界面没有回应'))
+      reject(new Error('应用界面没有响应'))
     }, ms)
     calls.set(id, { resolve: resolve as (v: unknown) => void, reject, timer })
     win.webContents.send('ai:call', id, op, arg)
@@ -278,7 +279,7 @@ export function bridge<T>(op: BridgeOp, arg?: unknown, ms = 30_000): Promise<T> 
 async function appendClip(v: Vault, path: string, md: string): Promise<string> {
   const cur = await v.read(path)
   const r = await v.write(path, cur.text.replace(/\n*$/, '\n\n') + md + '\n', cur.text)
-  if (!r.ok) throw new Error(`《${path.split('/').pop()!.replace(/\.md$/i, '')}》刚被改了，再剪一次`)
+  if (!r.ok) throw new Error(`《${path.split('/').pop()!.replace(/\.md$/i, '')}》已在外部修改，请重新剪藏`)
   return path
 }
 
@@ -504,7 +505,7 @@ function hostFor(t: Turn): ToolHost {
         const v = needVault()
         await saveAll()
         const r = await vops.renamePath(v, opsDeps(v), path, name)
-        touch(t, r.touched, movedKind(r, r.folder ? '移动' : '改名'))
+        touch(t, r.touched, movedKind(r, r.folder ? '移动' : '重命名'))
         noteMoves(t, r)
         await bridge('moved', { from: r.from, to: r.to }).catch(() => undefined)
         send('files:changed')
@@ -530,6 +531,7 @@ function hostFor(t: Turn): ToolHost {
         // 没存的字先存掉；查过了要删的那一样开着的标签先收起来（不然编辑器接着存字会把删掉的那篇建回来），再先提交、再删
         await saveAll()
         const r = await vops.trashPath(v, { ...opsDeps(v), beforeTrash: (rel) => bridge('closeTabs', rel).then(() => bridge('saveAll')).then(() => undefined, () => undefined) }, path)
+        // ui-text-keep：改动种类的键（新 / 改 / 删），界面上照 ai-change.tsx 显示
         touch(t, r.touched, () => '删')
         send('files:changed')
         return r
@@ -624,7 +626,7 @@ function hostFor(t: Turn): ToolHost {
           const c = await web.pageForClip(wc, whole)
           // 去处照剪藏去处（2026-11-27 重新设计）：配对的那篇；没配对界面那边先弹选择框问用户（已定第 7 件选项 1），用户没选就不剪
           const dest = await bridge<{ folder: string; name?: string; link?: string; pair?: string } | { into: string } | null>('clipDest', { url: c.url, title: c.title, whole: c.whole }, 600_000)
-          if (!dest) throw new Error('用户没选剪进哪篇，这次没剪')
+          if (!dest) throw new Error('用户未选择剪藏到哪篇，本次未剪藏')
           // 剪整页（whole，或网页上没选中字）：和地址栏引号、⌘K「剪藏这一页」同一条路，另建一篇、图存进附件、配对那篇末尾加一行链接，一次提交；
           // 一段：写进配对的那篇末尾，来源带回到这一段的链接（同 ⌘S）
           // （main/web 拉着插件、窗口那一串 electron 模块：用到时才载，不让只读提示词的测试跟着载）
@@ -996,8 +998,12 @@ async function commitTurnNow(v: Vault, t: Turn, message: string): Promise<TurnCo
   const kinds: Record<string, string> = Object.fromEntries(t.touched)
   /** 库里多出来的、不是这一轮 AI 改的：开始前就有、没提交上的；AI 没跑过命令时它没点名的（访达里删的、别的程序写的） */
   const others: git.FileStatus[] = []
+  const changed = t.omni ? await git.status(v.root) : []
+  // AI 自己写的文件（全能模式下用命令、Edit 写的）不等文件监听：监听晚到时认不出是这一轮写的，开着的那篇不亮、字不长（Vault.recheck）。
+  // 这一轮这时在 closing 里，agentExternal 照样算在它头上
+  await v.recheck(changed.map((s) => s.path))
   if (t.omni)
-    for (const s of await git.status(v.root)) {
+    for (const s of changed) {
       if (git.isInternalPath(s.path) || kinds[s.path]) continue
       // 同时在答的另一段对话写的：归它那一轮提交（不当成这一轮的，也不当成用户的）
       if (othersFile(t, s.path)) continue
@@ -1007,6 +1013,7 @@ async function commitTurnNow(v: Vault, t: Turn, message: string): Promise<TurnCo
         others.push(s)
         continue
       }
+      // ui-text-keep：改动种类的键（新 / 改 / 删），界面上照 ai-change.tsx 显示
       kinds[s.path] = s.code.includes('D') ? '删' : s.code === '??' || s.code[0] === 'A' ? '新' : '改'
     }
   // AI 新建的带钟点的待办忘了写 🔔 的补「🔔 准时」（用户这一问说了不要提醒的不补），和 AI 的改动在同一次提交里
@@ -1057,10 +1064,7 @@ async function wrapTurn(v: Vault, t: Turn, kinds: Record<string, string>) {
     if (kind !== '改' || !/\.md$/i.test(path) || git.isInternalPath(path)) continue
     const before = await headText(v.root, path)
     // 直接读磁盘，不经 Vault（Vault.read 会把这一版记成「软件读到过的」，监听就不再报 AI 刚写的那一下，编辑器收不到）
-    const disk = await readFile(v.abs(path)).then(decodeNote, (e: NodeJS.ErrnoException) => {
-      if (e.code === 'ENOENT') return null
-      throw e
-    })
+    const disk = await readForTurn(v.abs(path))
     if (!disk) continue
     let prev = blockKeys(before)
     const mine = new Set<string>()
@@ -1072,14 +1076,34 @@ async function wrapTurn(v: Vault, t: Turn, kinds: Record<string, string>) {
     }
     const r = wrapNewBlocks(before, disk.text, t.aiWrote!, (k) => mine.has(k), await cardPerPara(disk.text, path, () => bridge<AgentContext>('context')))
     if (!r.wrapped) continue
-    // 正好这一下编辑器又存了字（磁盘和刚读的不一样）：这次不包，AI 的改动照样提交
-    if (decodeNote(await readFile(v.abs(path))).text !== disk.text) continue
     // 像外面改的一样写（不记进 Vault）：监听读到磁盘上最新的那一版交给编辑器，编辑器照「外部改动不丢正在打的字」三方合并。
     // 以前用 Vault.write + 直接发 note:changed：编辑器刚存过字时，这份旧的字排在后面合进去，把用户刚打的字当成被删掉了
     // 监听报过 AI 写的那一下（编辑器已经拿到 AI 的字、正在长）：这一回只当外部改动合并，不当 AI 又写了一回；
     // 还没报过（AI 写完这一轮马上就答完，两下会并成一下报）：这一回就是编辑器头一次见到 AI 的字，照旧当 AI 写的、一点点长出来
-    wrapWrites.set(path, { at: Date.now(), grow: await v.changedOutside(path) })
-    await atomicWrite(v.abs(path), encodeNote(r.text, disk.meta))
+    await writeForTurn(v, path, r.text, disk)
+  }
+}
+
+/** 这一轮结束补写（补包 AI 块、补提醒）前读的那一版：字、换行和 BOM、读到时文件的样子（写的时候比，中间有人写过就不写） */
+async function readForTurn(abs: string): Promise<(ReturnType<typeof decodeNote> & { stamp: FileStamp }) | null> {
+  const cur = await readStamped(abs)
+  return cur ? { ...decodeNote(cur.bytes), stamp: cur.stamp } : null
+}
+
+/**
+ * 补写这一篇，只在它还是读到的那一版时写（@cn/atomic 的 expect：换上去前最后一刻比修改时间、大小、inode）。
+ * 以前先读一遍比字、再整篇写：比完到写下去之间编辑器正好存了用户刚打的字，就被这份没有那几个字的盖掉，
+ * 编辑器再照外部改动合进来，打的字当成被删了（xickf-ai-after-sync 偶发少了「我正在打的字」）。中间有人写过：这次不补，AI 的改动照样提交
+ */
+async function writeForTurn(v: Vault, path: string, text: string, disk: NonNullable<Awaited<ReturnType<typeof readForTurn>>>) {
+  wrapWrites.set(path, { at: Date.now(), grow: await v.changedOutside(path) })
+  try {
+    await atomicWrite(v.abs(path), encodeNote(text, disk.meta), { expect: disk.stamp })
+    // 也不等文件监听：开着的编辑器马上照外部改动合进来（同 commitTurnNow 开头的 recheck）
+    await v.recheck([path])
+  } catch (e) {
+    wrapWrites.delete(path)
+    if (!(e instanceof ChangedOutsideError)) throw e
   }
 }
 
@@ -1090,16 +1114,11 @@ async function wrapTurn(v: Vault, t: Turn, kinds: Record<string, string>) {
 async function remindTurn(v: Vault, kinds: Record<string, string>) {
   for (const [path, kind] of Object.entries(kinds)) {
     if ((kind !== '改' && kind !== '新') || !/\.md$/i.test(path) || git.isInternalPath(path)) continue
-    const disk = await readFile(v.abs(path)).then(decodeNote, (e: NodeJS.ErrnoException) => {
-      if (e.code === 'ENOENT') return null
-      throw e
-    })
+    const disk = await readForTurn(v.abs(path))
     if (!disk) continue
     const r = remindNewTimed(await headText(v.root, path), disk.text)
     if (!r.n) continue
-    if (decodeNote(await readFile(v.abs(path))).text !== disk.text) continue
-    wrapWrites.set(path, { at: Date.now(), grow: await v.changedOutside(path) })
-    await atomicWrite(v.abs(path), encodeNote(r.text, disk.meta))
+    await writeForTurn(v, path, r.text, disk)
   }
 }
 
@@ -1234,7 +1253,9 @@ const aiWriting = new Set<string>()
  * 是笔记就告诉界面这是最新那一轮 AI 写的（紧接着的 note:changed 合进编辑器时新的字一点点长出来，task-6kun1）
  */
 export function agentExternal(path: string, text?: string) {
-  for (const t of liveTurns) {
+  // 答完、正在提交的那一轮（closing）也算：提交前 Vault.recheck 替晚到的监听对账，报的就是这一轮 AI 写的，要记进它的 external、trail，
+  // 不然「编辑器也存过这篇」时会被当成软件自己写的、不进这一轮的提交
+  for (const t of [...liveTurns, ...closing]) {
     if (t.omni) t.external.add(path)
     if (t.aiWrote && text !== undefined && /\.md$/i.test(path)) t.trail.push({ path, own: false, text })
   }
@@ -1358,6 +1379,7 @@ async function runTurn(req: TurnRequest): Promise<TurnResult> {
 const busyPlaces = new Set<string>()
 
 /** 手机全能模式附在系统提示后面的（不翻：给 AI 的提示词） */
+// ui-text-keep：写给 AI 的提示词，不在界面上
 export const PHONE_RULE = `这一问从他的 iPhone 或 iPad 来，经这台 Mac 转过来（手机全能模式）：
 - 他不在 Mac 前面，看不到 Mac 的屏幕和右栏；回答显示在手机上，段落短一点。
 - 删文件、推送或同步到远端、发消息或邮件、提交表单、上传、付款、登录、跑会改库外东西的命令：软件先在他手机上问一句，他点了「可以」才做得成；他没同意时工具会告诉你，照实说没做，别换个办法再做同一件事。
@@ -1409,6 +1431,7 @@ export async function runPhoneTurn(o: {
       confirm: o.confirm,
       run: {
         ...chatRun(engineId, {}),
+        // ui-text-keep：写给 AI 的提示词，不在界面上
         prompt: `${modeLine(true, engineId, v.root, o.text)}\n${aiBlockLine(aiWroteHead(wrote))}\n【在哪】他在${o.device}上问你（经这台 Mac 转过来）。${o.where ? `\n${o.where}` : ''}\n${await vaultNotes(v.root, null, o.text)}\n\n用户说：\n${o.text}${langTail(o.text)}`,
         system: `${AGENT_SYSTEM}\n\n${PHONE_RULE}`,
         ...(o.history ? { history: o.history } : {}),
@@ -1605,7 +1628,7 @@ export async function ask(system: string, prompt: string, signal: AbortSignal, o
   const v = deps.vault()
   const p = pickFor(feature)
   // 梦游不用本机模型（2026-11-23 用户定：真库上判双链准确率五六成）
-  if (feature === 'dream' && isLocal(p.engine)) throw new Error(t('梦游不用本机模型：接一把API Key或装Claude Code才能梦游'))
+  if (feature === 'dream' && isLocal(p.engine)) throw new Error(t('梦游不支持本机模型：添加 API Key 或安装 Claude Code 后可用'))
   const r = await engine(p.engine)
     .run({ prompt, system, cwd: v?.root ?? app.getPath('home'), signal, onText, ...modelOpt(feature, p.engine) })
     .catch(async (e: Error) => {
@@ -1667,7 +1690,7 @@ async function diagnose(id: EngineId, raw: string): Promise<string> {
   if (!isCli(id) || !REAL_FIND() || raw.startsWith(INCOMPATIBLE) || !['exited', 'other'].includes(aiErrorCode(raw))) return raw
   const exe = locateCli(id)?.path
   if (!exe) return raw
-  const broken = (r: { error?: string; code: number | null; stderr: string; stdout: string }) => `${BROKEN}${t('{name}运行不了：{why}', { name: LABELS[id], why: r.error ?? (lastLine(r.stderr) || lastLine(r.stdout) || `exit ${r.code}`) })}\n${raw}`
+  const broken = (r: { error?: string; code: number | null; stderr: string; stdout: string }) => `${BROKEN}${t('无法运行 {name}：{why}', { name: LABELS[id], why: r.error ?? (lastLine(r.stderr) || lastLine(r.stdout) || `exit ${r.code}`) })}\n${raw}`
   const v = await runProc(exe, ['--version'], { timeoutMs: 15_000 })
   if (v.error || v.code !== 0) return broken(v)
   if (id !== 'claude') return raw
@@ -1704,7 +1727,7 @@ function fakeFound(id: CliId): CliFound {
   const mine = store.cliPaths()[id]
   if (mine) return { path: mine, where: whereOf(mine, app.getPath('home')), custom: true }
   const state = new Map((process.env.CN_AI_FAKE_CLI ?? '').split(',').map((kv) => kv.split('=') as [string, string])).get(id)
-  if (state === 'missing') return { path: null, where: '没找到', hint: INSTALL_HINT[id] }
+  if (state === 'missing') return { path: null, where: '未找到', hint: INSTALL_HINT[id] }
   if (state === 'broken') return { path: null, where: FAKE_WHERE[id], broken: `运行 ${COMMAND[id]} --version 出错（退出码 1）：测试用的坏命令行`, hint: brokenHint(id) }
   return { path: `/fake/${id}`, where: FAKE_WHERE[id] }
 }
@@ -1717,8 +1740,8 @@ export const engineReady = (id: EngineId) => installed(id)
 /** 用不了时说一句怎么办 */
 export function notReadyHint(id: EngineId): string {
   if (isCli(id)) return INSTALL_HINT[id]
-  if (isApi(id)) return t('还没填{name}的Key：在AI栏或 设置 › AI填一把', { name: LABELS[id] })
-  return t('{name}没开或里面没有模型：打开它，再在 设置 › AI点「再找一遍」', { name: LABELS[id] })
+  if (isApi(id)) return t('未设置 {name} 的 Key：在 AI 栏或设置 › AI 中添加', { name: LABELS[id] })
+  return t('{name} 未打开或没有模型：打开后在设置 › AI 点「重新查找」', { name: LABELS[id] })
 }
 
 /**
@@ -2001,7 +2024,7 @@ export function registerAgent(d: AgentDeps) {
     send('ai:prefs:changed')
     const info = engineInfo().find((e) => e.id === id)!
     // 装完还是找不到、运行不了：照实说（比如装到了这台 Mac 上不在 PATH 里的地方）
-    if (!info.path) return { ok: false as const, error: info.broken ? t('装好了，但还是运行不了：{why}', { why: info.broken }) : t('装完还是没找到{cmd}', { cmd: COMMAND[id] }), log: [] }
+    if (!info.path) return { ok: false as const, error: info.broken ? t('已安装，但仍无法运行：{why}', { why: info.broken }) : t('安装后仍未找到 {cmd}', { cmd: COMMAND[id] }), log: [] }
     return { ok: true as const, info }
   })
   // 输入框底行换了模型、effort（CN-91）：记成「AI 对话」那一行（下次打开还是它），不动默认、梦游、小活

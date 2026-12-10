@@ -100,12 +100,12 @@ test(`真 ${ENGINE}：问题里不提链接，回答里提到库里的笔记、P
     const ta = chat(page).getByRole('textbox', { name: '问 AI' })
     await ta.fill(QUESTION)
     await ta.press('Enter')
-    await expect(chat(page).getByRole('button', { name: '停下' })).toBeVisible({ timeout: 60_000 })
-    await expect(chat(page).getByRole('button', { name: '停下' })).toHaveCount(0, { timeout: 12 * 60_000 })
+    await expect(chat(page).getByRole('button', { name: '停止' })).toBeVisible({ timeout: 60_000 })
+    await expect(chat(page).getByRole('button', { name: '停止' })).toHaveCount(0, { timeout: 12 * 60_000 })
     const msg = chat(page).getByTestId('ai-msg').last()
     console.log('界面上的回答：', (await msg.textContent())?.replace(/\s+/g, ' ').slice(0, 600))
-    if (await msg.getByText('看原话').count()) {
-      await msg.getByText('看原话').click()
+    if (await msg.getByText('查看原始输出').count()) {
+      await msg.getByText('查看原始输出').click()
       console.log('原话：', (await chat(page).textContent())?.slice(-2000))
     }
     // CN_SHOTS（目录）+ CN_LINKS_TAG（改前 / 改后）：截一张回答，交付页用

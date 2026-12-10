@@ -15,6 +15,7 @@ import type { BoardBase, BoardConverted, SummaryConverted } from '../shared/api'
 import { commitErrorText } from '../shared/git-errors'
 import { titleOf } from '../shared/layout'
 import type { Vault } from './vault'
+import { recheckCommit } from './git-retry'
 import { writeQueued } from '@cn/atomic'
 
 export const KEEP_OLD_FILE = '.canvas-notes/白板旧写法.json'
@@ -83,9 +84,9 @@ export async function convertOnOpen(v: Vault, rel: string, force = false): Promi
  */
 export async function keepOld(v: Vault, rel: string, old: string, converted: string): Promise<string | null> {
   const w = await v.write(rel, old, converted)
-  if (!w.ok) throw new Error(`《${titleOf(rel)}》转完以后又改过，撤不回了；要旧的那份在历史里找「白板改成按「##」分列」那一次`)
+  if (!w.ok) throw new Error(`《${titleOf(rel)}》转换后又被修改，无法撤销；旧版本可在历史中搜索「白板改成按「##」分列」那一次`)
   await writeKeep(v, [...(await readKeep(v)), rel])
-  return commit(v, [rel, KEEP_OLD_FILE], `撤回：白板改成按「##」分列：${titleOf(rel)}`)
+  return commit(v, [rel, KEEP_OLD_FILE], `撤销：白板改成按「##」分列：${titleOf(rel)}`)
 }
 
 /**
@@ -115,9 +116,9 @@ export async function convertSummaryOnOpen(v: Vault, rel: string): Promise<Summa
 /** 撤回总结卡改写法：文件回到改之前（一个字节不差），记进名单以后不再自动改，一次提交；改完以后又改过就不撤，说清楚 */
 export async function keepOldSummary(v: Vault, rel: string, old: string, converted: string): Promise<string | null> {
   const w = await v.write(rel, old, converted)
-  if (!w.ok) throw new Error(`《${titleOf(rel)}》改完以后又改过，撤不回了；要以前的那份在历史里找「AI 总结卡改成提示块写法」那一次`)
+  if (!w.ok) throw new Error(`《${titleOf(rel)}》修改后又被修改，无法撤销；以前的版本可在历史中搜索「AI 总结卡改成提示块写法」那一次`)
   await writeKeep(v, [...(await readKeep(v, KEEP_SUMMARY_FILE, '文件')), rel], KEEP_SUMMARY_FILE, '文件')
-  return commit(v, [rel, KEEP_SUMMARY_FILE], `撤回：AI 总结卡改成提示块写法：${titleOf(rel)}`)
+  return commit(v, [rel, KEEP_SUMMARY_FILE], `撤销：AI 总结卡改成提示块写法：${titleOf(rel)}`)
 }
 
 /** 库里的数据库：数据源文件夹、名字、几条、第一个写着它的 ```base 块（放到白板上照它的列） */
@@ -146,7 +147,7 @@ export function registerBoard(vault: () => Vault, changed: () => void) {
     return r
   })
   ipcMain.handle('board:keepOld', async (_e, path: unknown, old: unknown, converted: unknown) => {
-    if (typeof path !== 'string' || typeof old !== 'string' || typeof converted !== 'string') throw new Error('撤回参数不对')
+    if (typeof path !== 'string' || typeof old !== 'string' || typeof converted !== 'string') throw new Error('撤销参数不对')
     const h = await keepOld(vault(), path, old, converted)
     changed()
     return h
@@ -158,7 +159,7 @@ export function registerBoard(vault: () => Vault, changed: () => void) {
     return r
   })
   ipcMain.handle('board:summaryKeepOld', async (_e, path: unknown, old: unknown, converted: unknown) => {
-    if (typeof path !== 'string' || typeof old !== 'string' || typeof converted !== 'string') throw new Error('撤回参数不对')
+    if (typeof path !== 'string' || typeof old !== 'string' || typeof converted !== 'string') throw new Error('撤销参数不对')
     const h = await keepOldSummary(vault(), path, old, converted)
     changed()
     return h
@@ -174,6 +175,7 @@ export function registerBoard(vault: () => Vault, changed: () => void) {
   ipcMain.handle('board:revert', async (_e, hash: unknown) => {
     if (typeof hash !== 'string') throw new Error('提交号不对')
     const h = await git.revert(vault().root, hash)
+    await recheckCommit(vault(), h)
     changed()
     return h
   })

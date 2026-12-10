@@ -454,7 +454,7 @@ export async function finish(path: string, id: string) {
     return n
   })
   const still = only && !res.meta.redone
-  patch(id, { thinking: null, input: null, redo: null, hl: null, peeking: false, note: still ? tNow('这几处还没讲清，缺口照旧；可以出卡，明天再讲。') : undefined })
+  patch(id, { thinking: null, input: null, redo: null, hl: null, peeking: false, note: still ? tNow('这几处尚未讲清，缺口保留；可出卡，明天再讲。') : undefined })
 }
 
 // ---------- 缺口：出卡勾选、当场再讲 ----------
@@ -495,7 +495,7 @@ export function esc(path: string, id: string): 'dict' | 'stopped' | 'paused' | n
   const l = lives.get(id)
   if (l?.thinking) {
     void window.cnFeynman.stop(l.thinking.req)
-    patch(id, { thinking: null, stream: '', input: l.thinking.judging ? (l.redo ? 'redo' : 'end') : l.redo ? 'redo' : 'reply', note: tNow('停下了：再按一次 esc 暂停') })
+    patch(id, { thinking: null, stream: '', input: l.thinking.judging ? (l.redo ? 'redo' : 'end') : l.redo ? 'redo' : 'reply', note: tNow('已停止：再按一次 esc 暂停') })
     return 'stopped'
   }
   const r = roundOf(path, id)

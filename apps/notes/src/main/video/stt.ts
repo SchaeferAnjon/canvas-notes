@@ -45,7 +45,7 @@ export function setupStt(h: SttHost) {
     ? new KeyStore(null, null)
     : new KeyStore(join(h.userData, 'stt', 'keys.json'), {
         encrypt: (s) => {
-          if (!safeStorage.isEncryptionAvailable()) throw new Error('这台 Mac 的钥匙串现在用不了，密钥没存')
+          if (!safeStorage.isEncryptionAvailable()) throw new Error('本机钥匙串暂时不可用，密钥未保存')
           return safeStorage.encryptString(s)
         },
         decrypt: (b) => safeStorage.decryptString(b),
@@ -85,7 +85,7 @@ export async function savedSttTrack(ref: VideoRef): Promise<Track | null> {
 
 export async function readSttCues(ref: VideoRef): Promise<Cue[]> {
   const v = host.vault()
-  if (!v) throw new Error('还没有打开库')
+  if (!v) throw new Error('未打开库')
   return parseVtt(await readFile(v.abs(sttPath(ref)), 'utf8')).cues
 }
 
@@ -120,7 +120,7 @@ export async function startStt(ref: VideoRef, title: string, bundledYtDlp: strin
   const k = sonioxKey()
   if (!k) throw new Error('先在设置 › AI 里填 Soniox 密钥')
   const bin = findYtDlp(bundledYtDlp)
-  if (!bin) throw new Error('找不到下载音频的 yt-dlp：重新装一次软件')
+  if (!bin) throw new Error('找不到下载音频的 yt-dlp：请重新安装应用')
   const job = { state: { stage: 'download' } as SttState, ac: new AbortController() }
   jobs.set(ref.key, job)
   const step = (stage: SttState['stage']) => {
@@ -143,15 +143,17 @@ export async function startStt(ref: VideoRef, title: string, bundledYtDlp: strin
     if (!cues.length) throw new Error('Soniox 没听出话来：这个视频可能没有人声')
     const lang = mainLanguage(tokens) ?? 'und'
     const v = host.vault()
-    if (!v) throw new Error('还没有打开库')
+    if (!v) throw new Error('未打开库')
     // 库的读写接口只管 md；字幕文件是软件自己的，直接写（.canvas-notes/ 里，跟着 Git 走）
     const path = sttPath(ref)
     await mkdir(dirname(v.abs(path)), { recursive: true })
     await atomicWrite(v.abs(path), cuesToVtt(cues, { lang, source: `soniox ${SONIOX_MODEL}` }))
     await host.serial(() => commitPaths(v.root, [path], `视频：生成字幕《${title.slice(0, 40)}》（Soniox 听写）`))
     step('translate')
+    // ui-text-keep：调试日志
     dbg('stt 字幕存进库', path)
     const done = await host.ready(ref.key, sttTrack(lang))
+    // ui-text-keep：调试日志
     dbg('stt 加进轨道', done ? `翻好 ${done.filter((c) => c.tr).length}/${done.length} 句` : '视频已经不在右栏开着')
     if (done) await fillAll(ref, title, done)
     jobs.delete(ref.key)
@@ -184,6 +186,6 @@ async function fillAll(ref: VideoRef, title: string, cues: Cue[]) {
     }
   }
   if (!changed.length) return
-  await host.serial(() => commitPaths(v.root, changed, `视频：字幕生成好了，补上 ${n} 处时刻的原文和译文《${title.slice(0, 40)}》`))
-  host.notice(`字幕生成好了，补上了${n}处时刻的原文和译文`)
+  await host.serial(() => commitPaths(v.root, changed, `视频：已生成字幕，补上 ${n} 处时刻的原文和译文《${title.slice(0, 40)}》`))
+  host.notice(`已生成字幕，补上 ${n} 处时刻的原文和译文`)
 }

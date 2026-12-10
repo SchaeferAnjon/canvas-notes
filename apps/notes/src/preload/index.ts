@@ -146,6 +146,8 @@ const api: CnApi = {
   gitState: () => ipcRenderer.invoke('git:state'),
   commit: () => ipcRenderer.invoke('git:commit'),
   sync: () => ipcRenderer.invoke('git:sync'),
+  conflictDetail: (id) => ipcRenderer.invoke('sync:conflict-detail', id),
+  resolveConflict: (id, how) => ipcRenderer.invoke('sync:conflict-resolve', id, how),
   history: (limit, opts) => ipcRenderer.invoke('git:history', limit, opts),
   commitInfo: (hash) => ipcRenderer.invoke('git:commit-info', hash),
   lineTimes: (path) => ipcRenderer.invoke('git:line-times', path),
@@ -227,6 +229,11 @@ const api: CnApi = {
     const h = () => cb()
     ipcRenderer.on('files:changed', h)
     return () => ipcRenderer.removeListener('files:changed', h)
+  },
+  onSyncState(cb) {
+    const h = () => cb()
+    ipcRenderer.on('git:sync-state', h)
+    return () => ipcRenderer.removeListener('git:sync-state', h)
   },
   aiEngines: (again) => ipcRenderer.invoke('ai:engines', again === true),
   aiKeySet: (id, key) => ipcRenderer.invoke('ai:key:set', id, key),

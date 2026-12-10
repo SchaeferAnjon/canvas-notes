@@ -204,7 +204,7 @@ test('存到一半软件被 kill -9（和断电一样）：原文件是完整的
   }
 })
 
-test('写的时候外面刚好改了同一篇（读完、换上去之前）：不盖掉，外面的改动合并进来，正在打的字也在', async () => {
+test('编辑外面刚好改了同一篇（读完、换上去之前）：不盖掉，外面的改动合并进来，正在打的字也在', async () => {
   const base = '# 旅行\n\n第一段。\n\n第二段。\n'
   const run = await launch({ '旅行.md': base })
   const { app, page, vault } = run

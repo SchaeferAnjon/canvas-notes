@@ -297,7 +297,7 @@ export async function gather(refs: readonly MaterialRef[], deps: GatherDeps, o: 
 
   const fixed: MaterialRef[] = []
   const cards = refs.filter((r) => r.kind === 'card')
-  if (cards.length > CARDS_MAX) throw new Error(`一次最多讲 ${CARDS_MAX} 张卡，这次选了 ${cards.length} 张`)
+  if (cards.length > CARDS_MAX) throw new Error(`一次最多讲 ${CARDS_MAX} 张卡，已选 ${cards.length} 张`)
   /** 选中的卡几张（别的是整块白板、写的词在白板上找到的） */
   let pickedN = 0
   /** 每块白板上读进材料的卡：编号 → 第几张（连线用） */

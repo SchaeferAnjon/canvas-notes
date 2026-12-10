@@ -5,7 +5,7 @@ import type { Bookmark } from '../web-api'
 export const BOOKMARKS: PluginManifest = {
   id: 'bookmarks',
   name: '书签管家',
-  description: '新开的网页标签是BookmarkKeeper的新标签页（快捷书签经iCloud和Chrome、Safari、别的Mac同步，搜全部书签，打开的标签按网站整理）；地址栏的星星收藏当前网页、加标签和备注，搜、排、改、删；选中的书签能存进库。',
+  description: '新开的网页标签页是 BookmarkKeeper 的新标签页（快捷书签经 iCloud 与 Chrome、Safari、其他 Mac 同步，可搜索全部书签，打开的标签页按网站整理）；地址栏的星标将当前网页添加为书签，可添加标签和备注、搜索、排序、编辑、删除；选中的书签可保存到库。',
   permissions: ['notes:write'],
 }
 
@@ -84,7 +84,7 @@ export function ago(ms: number, now = Date.now()): string {
   const d = Math.floor((now - ms) / 86400_000)
   if (d <= 0) return '今天'
   if (d === 1) return '昨天'
-  if (d < 30) return `${d}天前`
+  if (d < 30) return `${d} 天前`
   const t = new Date(ms)
   return `${t.getFullYear()}-${t.getMonth() + 1}-${t.getDate()}`
 }

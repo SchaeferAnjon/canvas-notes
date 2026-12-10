@@ -24,7 +24,7 @@ const row = (page: Page, name: string) => tree(page).getByRole('treeitem').filte
 const bar = (page: Page) => side(page).getByRole('toolbar', { name: '选中的' })
 const chat = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
 
-test('多选 3 篇，底部那一条点「问AI」：AI 打开、看得到「选中的3个」、输入框拿到焦点；问候和快捷命令是好几篇的；「总结这几篇」交给 AI 的是这 3 篇，「合成一篇」真建一篇、一次提交、能撤回；换了标签就拿掉', async () => {
+test('多选 3 篇，底部那一条点「问AI」：AI 打开、看得到「选中 · 3」、输入框拿到焦点；问候和快捷命令是好几篇的；「总结这几篇」交给 AI 的是这 3 篇，「合成一篇」真建一篇、一次提交、可撤销；换了标签就拿掉', async () => {
   const run = await launch(files, { CN_AI_FAKE: '1' })
   const { page, app, vault } = run
   try {
@@ -34,10 +34,10 @@ test('多选 3 篇，底部那一条点「问AI」：AI 打开、看得到「选
     // 单击冰岛是打开它；⌘ 点从空开始（正在看的不算进选中，task-cqia6），三篇都 ⌘ 点
     await row(page, '冰岛').click()
     for (const n of ['冰岛', '菜谱', '随手记']) await row(page, n).click({ modifiers: ['Meta'] })
-    await expect(bar(page).locator('b')).toHaveText('已选3个')
+    await expect(bar(page).locator('b')).toHaveText('已选 3 个')
     // 「问AI」在「移到…」左边，前面是 AI 对话那一家的标志
-    await expect(bar(page).getByRole('button')).toHaveText(['问AI', '移到…', '删除'])
-    const ask = bar(page).getByRole('button', { name: '问AI' })
+    await expect(bar(page).getByRole('button')).toHaveText(['问 AI', '移到…', '删除'])
+    const ask = bar(page).getByRole('button', { name: '问 AI' })
     await expect(ask.locator('.eng-logo')).toHaveAttribute('data-engine', 'claude')
     // 三颗按钮都在这一条里，不挤出去
     const b = (await bar(page).boundingBox())!
@@ -48,23 +48,23 @@ test('多选 3 篇，底部那一条点「问AI」：AI 打开、看得到「选
     const ai = chat(page)
     await expect(ai).toBeVisible()
     const picked = ai.getByTestId('ai-picked')
-    await expect(picked).toHaveText('选中的3个')
-    await expect(picked).toHaveAttribute('title', '冰岛\n菜谱\n随手记')
-    // 「选中的3个」排第一、带圆点；这一页那颗还在，不带点
-    await expect(ai.getByTestId('ai-sees').locator('.chip').first()).toHaveText('选中的3个')
+    // 「选中 · 3」是右边第一颗小图标（数字 3），全称和是哪几篇在悬停提示、展开单子里；最左那一句照旧是这一页
+    await expect(picked).toHaveAttribute('data-tip', '选中 · 3')
+    await expect(picked).toHaveText('3')
+    await expect(ai.getByTestId('ai-sees-list').locator('[data-line="picked"]')).toContainText('冰岛、菜谱、随手记')
+    await expect(ai.getByTestId('ai-sees').locator('.seen-row [data-seen]').nth(1)).toHaveAttribute('data-seen', 'picked')
     // 点第一篇时它开在了中间（照访达，单击就是打开），这一页是冰岛
-    await expect(ai.getByTestId('ai-sees').locator('.chip').nth(1)).toHaveText('文档：冰岛')
-    await expect(ai.getByTestId('ai-sees').locator('.chip').nth(1).locator('.dot')).toHaveCount(0)
+    await expect(ai.getByTestId('ai-sees').locator('[data-seen="page"]')).toHaveAttribute('data-tip', '文档 · 冰岛')
     await expect(ai.getByRole('textbox', { name: '问 AI' })).toBeFocused()
-    await expect(ai.getByTestId('ai-greet').locator('p')).toHaveText('要对选中的3个做点什么？')
-    expect(await quickTexts(ai)).toEqual(['总结这几篇', '合成一篇', '找出重复的', '归到该去的分类', '列成表'])
+    await expect(ai.getByTestId('ai-greet').locator('p')).toHaveText('要对选中的 3 个做点什么？')
+    expect(await quickTexts(ai)).toEqual(['总结这几篇', '合成一篇', '查找重复', '归到该去的分类', '列成表'])
 
     // 「总结这几篇」：发的是「总结选中的这几篇」，交给 AI 的正是这 3 篇
     await pickQuick(ai, '总结这几篇')
     await expect(ai.locator('.um').last()).toHaveText('总结选中的这几篇')
     await expect(ai.getByTestId('ai-msg').last().locator('.txt')).toHaveText('这是测试回答（选中的3篇：冰岛.md、菜谱.md、随手记.md）。')
-    // 问了以后「选中的3个」还在（接着问还是这几篇）
-    await expect(picked).toHaveText('选中的3个')
+    // 问了以后「选中 · 3」还在（接着问还是这几篇）
+    await expect(picked).toHaveAttribute('data-tip', '选中 · 3')
 
     // 「合成一篇」（这一排放不下，在「⋯」里）：真建一篇，一次提交，下面能撤回
     await ai.getByRole('button', { name: '新对话' }).click()
@@ -72,11 +72,11 @@ test('多选 3 篇，底部那一条点「问AI」：AI 打开、看得到「选
     await expect(ai.locator('.um').last()).toHaveText('把选中的这几篇合成一篇新笔记')
     const a = ai.getByTestId('ai-msg').last()
     await expect(a.locator('.txt')).toHaveText('合成好了：《合成的笔记》，来自3篇。')
-    await expect(a.getByTestId('ai-change').locator('.hd')).toContainText('改了1个文件')
+    await expect(a.getByTestId('ai-change').locator('.hd')).toContainText('已修改 1 个文件')
     const made = execFileSync('git', ['-C', vault, 'show', '--name-only', '--format=', 'HEAD'], { encoding: 'utf8' }).trim()
     expect(made).toMatch(/合成的笔记\.md$/)
     expect(existsSync(join(vault, made))).toBe(true)
-    await a.getByTestId('ai-change').getByRole('button', { name: '撤回' }).click()
+    await a.getByTestId('ai-change').getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => existsSync(join(vault, made))).toBe(false)
 
     // 换了标签：「选中的3个」拿掉，问候回到这一篇的
@@ -90,7 +90,7 @@ test('多选 3 篇，底部那一条点「问AI」：AI 打开、看得到「选
   }
 })
 
-test('选了两篇和一个文件夹，右键「问 AI」：看得到「选中的3个」，指着看得到「周记（2篇）」；交给 AI 的是 4 篇（文件夹算里面的笔记）', async () => {
+test('选了两篇和一个文件夹，右键「问 AI」：看得到「选中 · 3」，指着看得到「周记（2 篇）」；交给 AI 的是 4 篇（文件夹算里面的笔记）', async () => {
   const run = await launch(files, { CN_AI_FAKE: '1' })
   const { page, app } = run
   try {
@@ -102,7 +102,7 @@ test('选了两篇和一个文件夹，右键「问 AI」：看得到「选中�
     await row(page, '冰岛').click({ modifiers: ['Meta'] })
     await row(page, '周记').click({ modifiers: ['Meta'] })
     await row(page, '菜谱').click({ modifiers: ['Meta'] })
-    await expect(bar(page).locator('b')).toHaveText('已选3个')
+    await expect(bar(page).locator('b')).toHaveText('已选 3 个')
     await row(page, '菜谱').click({ button: 'right' })
     const m = await openedMenu(run)
     const item = m.find((i) => i.label === '问 AI')
@@ -111,9 +111,10 @@ test('选了两篇和一个文件夹，右键「问 AI」：看得到「选中�
     expect(m.map((i) => i.label).slice(0, 3)).toEqual(['打开', '问 AI', '—'])
     await pickMenu(run, '问 AI')
     const ai = chat(page)
-    await expect(ai.getByTestId('ai-picked')).toHaveText('选中的3个')
-    const tip = await ai.getByTestId('ai-picked').getAttribute('title')
-    expect(tip!.split('\n').sort()).toEqual(['冰岛', '周记（2篇）', '菜谱'].sort())
+    await expect(ai.getByTestId('ai-picked')).toHaveAttribute('data-tip', '选中 · 3')
+    // 是哪几个写在展开单子那一行后面（「选中 · 3 · 冰岛、周记（2 篇）、菜谱」）
+    const line = (await ai.getByTestId('ai-sees-list').locator('[data-line="picked"] i').textContent())!
+    expect(line.replace(/^ · /, '').split('、').sort()).toEqual(['冰岛', '周记（2 篇）', '菜谱'].sort())
     await pickQuick(ai, '总结这几篇')
     await expect(ai.getByTestId('ai-msg').last().locator('.txt')).toHaveText(/^这是测试回答（选中的4篇：.*）。$/)
     const said = (await ai.getByTestId('ai-msg').last().locator('.txt').textContent())!
@@ -123,7 +124,7 @@ test('选了两篇和一个文件夹，右键「问 AI」：看得到「选中�
   }
 })
 
-test('中间开着 PDF 时多选 3 篇「问AI」：切到普通的 AI 对话（不是读 PDF 那一格），看得到「选中的3个」；PDF 的对话不受影响，换走再回来、或者对话菜单点回 PDF，还是原样', async () => {
+test('中间开着 PDF 时多选 3 篇「问AI」：切到普通的 AI 对话（不是读 PDF 那一格），看得到「选中 · 3」；PDF 的对话不受影响，换走再回来、或者对话菜单点回 PDF，还是原样', async () => {
   const run = await launch({ ...files, '课程/线代/第3讲.pdf': LECTURE }, { CN_AI_FAKE: '1' })
   const { page, app } = run
   const reading = page.getByRole('complementary', { name: '边读边问 AI' })
@@ -144,19 +145,19 @@ test('中间开着 PDF 时多选 3 篇「问AI」：切到普通的 AI 对话（
     await leftView(page, '文件')
     for (const n of ['冰岛', '菜谱', '随手记']) await row(page, n).click({ modifiers: ['Meta'] })
     // 照 Obsidian：开着的那份 PDF 只是「正在看」（竖线），不算进选中，⌘ 点三篇就是 3 个；⌘ 点它一下才加进来，再点去掉（task-cqia6）
-    await expect(bar(page).locator('b')).toHaveText('已选3个')
+    await expect(bar(page).locator('b')).toHaveText('已选 3 个')
     await tree(page).locator('[data-path="课程/线代/第3讲.pdf"]').click({ modifiers: ['Meta'] })
-    await expect(bar(page).locator('b')).toHaveText('已选4个')
+    await expect(bar(page).locator('b')).toHaveText('已选 4 个')
     await tree(page).locator('[data-path="课程/线代/第3讲.pdf"]').click({ modifiers: ['Meta'] })
-    await expect(bar(page).locator('b')).toHaveText('已选3个')
+    await expect(bar(page).locator('b')).toHaveText('已选 3 个')
     await expect(tabOn(page)).toHaveText('第3讲.pdf')
-    await bar(page).getByRole('button', { name: '问AI' }).click()
-    // 普通的 AI 对话：看得到「选中的3个」，问候和快捷命令是好几篇的；读 PDF 那一格藏起来
+    await bar(page).getByRole('button', { name: '问 AI' }).click()
+    // 普通的 AI 对话：看得到「选中 · 3」，问候和快捷命令是好几篇的；读 PDF 那一格藏起来
     const ai = chat(page)
     await expect(ai).toBeVisible()
     await expect(reading).toBeHidden()
-    await expect(ai.getByTestId('ai-picked')).toHaveText('选中的3个')
-    await expect(ai.getByTestId('ai-greet').locator('p')).toHaveText('要对选中的3个做点什么？')
+    await expect(ai.getByTestId('ai-picked')).toHaveAttribute('data-tip', '选中 · 3')
+    await expect(ai.getByTestId('ai-greet').locator('p')).toHaveText('要对选中的 3 个做点什么？')
     await expect(ai.getByRole('textbox', { name: '问 AI' })).toBeFocused()
     await pickQuick(ai, '总结这几篇')
     await expect(ai.getByTestId('ai-msg').last().locator('.txt')).toHaveText('这是测试回答（选中的3篇：冰岛.md、菜谱.md、随手记.md）。')
@@ -167,8 +168,8 @@ test('中间开着 PDF 时多选 3 篇「问AI」：切到普通的 AI 对话（
     await expect(reading.locator('.um').first()).toHaveText('给我讲讲这一页')
     await expect(ai).toBeHidden()
     // 再选一次「问AI」，换到别的标签再回 PDF：还是读 PDF 的对话，原样
-    await bar(page).getByRole('button', { name: '问AI' }).click()
-    await expect(chat(page).getByTestId('ai-picked')).toHaveText('选中的3个')
+    await bar(page).getByRole('button', { name: '问 AI' }).click()
+    await expect(chat(page).getByTestId('ai-picked')).toHaveAttribute('data-tip', '选中 · 3')
     // 重新选了一次：从打招呼开始，上一回那一问不留在这里
     await expect(chat(page).getByTestId('ai-greet')).toBeVisible()
     await expect(chat(page).getByTestId('ai-msg')).toHaveCount(0)

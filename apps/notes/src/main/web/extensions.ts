@@ -2,14 +2,16 @@
  * Chrome 插件：从 Chrome 导入已装的插件（拷一份到 <userData>/web/extensions/<id>/），加载进内置浏览器的登录分区。
  * chrome.action 弹窗、tabs、windows、contextMenus 这些 Electron 没有的接口用 electron-chrome-extensions（MIT）补上。
  */
-import { BrowserWindow, session as electronSession, type Session, type WebContents } from 'electron'
+import { BrowserWindow, session as electronSession, ipcMain, type Session, type WebContents } from 'electron'
 import { ElectronChromeExtensions } from 'electron-chrome-extensions'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ExtensionInfo, ImportExtensionsResult } from '../../shared/web-api'
-import { copyExtension, listChromeExtensions, localizedName, readManifest } from './chrome-data'
-import { hasAction, missingApis, verdictOf } from './compat'
+import { copyExtension, listChromeExtensions, localizedName, type Manifest, readManifest } from './chrome-data'
+import { hasAction, limitedApis, missingApis, verdictOf } from './compat'
+import { type ExtApiHooks, ExtApis } from './ext-api'
+import { downloadCrx, unpackCrx } from './chrome-store'
 import { atomicWriteSync } from '@cn/atomic'
 
 interface Record_ {
@@ -18,6 +20,8 @@ interface Record_ {
   version: string
   enabled: boolean
   from?: string
+  /** 插件设置里「允许访问文件网址」（Chrome 默认关） */
+  fileAccess?: boolean
 }
 
 export interface TabHooks {
@@ -35,11 +39,17 @@ export class Extensions {
   /** 我们的 id → Electron 加载后给的 id（manifest 里有 key 时两者一样） */
   private loadedIds = new Map<string, string>()
   readonly crx: ElectronChromeExtensions
+  /** 我们自己补的接口（userScripts、tabCapture、sidePanel、declarativeNetRequest、downloads、alarms……），见 ext-api/ */
+  readonly apis: ExtApis
+  /** 问着用户的可选权限请求：reqId → 答了以后叫它 */
+  private asking = new Map<number, (allow: boolean) => void>()
+  private askSeq = 0
 
   constructor(
     private root: string,
     private ses: Session,
     hooks: TabHooks,
+    apiHooks: ExtApiHooks,
   ) {
     mkdirSync(root, { recursive: true })
     try {
@@ -66,6 +76,31 @@ export class Extensions {
         return win
       },
     } as ConstructorParameters<typeof ElectronChromeExtensions>[0])
+    // 要在 electron-chrome-extensions 之后：它的预加载先跑完，我们的再换掉冻住的 chrome
+    this.apis = new ExtApis(ses, this.crx, { dir: join(root, '..', 'ext-api'), rulesDir: join(root, '..', 'extension-rules') }, apiHooks, {
+      nameOf: (id) => this.records.find((r) => (this.loadedIds.get(r.id) ?? r.id) === id)?.name ?? '',
+      newtabChanged: () => hooks.window()?.webContents.send('web:ext-newtab-changed'),
+      tabGroupsChanged: (groups) => hooks.window()?.webContents.send('web:tab-groups', groups),
+      windowId: () => hooks.window()?.id ?? -1,
+      openTab: hooks.openTab,
+      fileAccess: (runtimeId) => !!this.records.find((r) => (this.loadedIds.get(r.id) ?? r.id) === runtimeId)?.fileAccess,
+      // 插件运行中要可选权限：主窗口弹框问（renderer/web/ExtPermissionDialog.tsx），没有窗口就当拒绝
+      askPermissions: (runtimeId, lines) => {
+        const win = hooks.window()
+        if (!win || win.isDestroyed()) return Promise.resolve(false)
+        const reqId = ++this.askSeq
+        const name = this.records.find((r) => (this.loadedIds.get(r.id) ?? r.id) === runtimeId)?.name ?? runtimeId
+        return new Promise<boolean>((done) => {
+          this.asking.set(reqId, done)
+          win.webContents.send('web:ext-permission-ask', { reqId, name, lines })
+        })
+      },
+    })
+    ipcMain.on('web:ext-permission-answer', (_e, reqId: unknown, allow: unknown) => {
+      if (typeof reqId !== 'number' || typeof allow !== 'boolean') return
+      this.asking.get(reqId)?.(allow)
+      this.asking.delete(reqId)
+    })
     // 工具栏上插件图标走 crx:// 协议，在界面所在的默认分区里处理
     ElectronChromeExtensions.handleCRXProtocol(electronSession.defaultSession)
     this.crx.on('browser-action-popup-created', (popup: PopupView) => void fitPopup(popup))
@@ -92,15 +127,26 @@ export class Extensions {
   private async load(id: string) {
     this.errors.delete(id)
     try {
-      const ext = await this.ses.extensions.loadExtension(this.dirOf(id), { allowFileAccess: false })
+      const ext = await this.ses.extensions.loadExtension(this.dirOf(id), { allowFileAccess: this.records.find((r) => r.id === id)?.fileAccess === true })
       this.loadedIds.set(id, ext.id)
     } catch (e) {
       this.errors.set(id, String((e as Error).message ?? e))
     }
   }
 
+  /** 加载着的插件里有带开发者工具页（devtools_page）的：网页右键才有「检查」 */
+  hasDevtoolsPage(): boolean {
+    return this.ses.extensions.getAllExtensions().some((e) => typeof (e.manifest as { devtools_page?: unknown }).devtools_page === 'string')
+  }
+
+  /** 这个插件（Electron 加载后的 id）现在加载着 */
+  isLoaded(runtimeId: string): boolean {
+    return !!this.ses.extensions.getExtension(runtimeId)
+  }
+
   private unload(id: string) {
     const loaded = this.loadedIds.get(id)
+    if (loaded) this.apis.disabled(loaded)
     if (loaded && this.ses.extensions.getExtension(loaded)) this.ses.extensions.removeExtension(loaded)
     this.loadedIds.delete(id)
   }
@@ -109,11 +155,17 @@ export class Extensions {
     const out: ExtensionInfo[] = []
     for (const r of this.records) {
       let missing: string[] = []
+      let limited: string[] = []
       let action = false
+      let options: string | undefined
+      let wantsFiles = false
       try {
         const m = await readManifest(this.dirOf(r.id))
         missing = missingApis(m)
+        limited = limitedApis(m)
         action = hasAction(m)
+        options = optionsPage(m)
+        wantsFiles = wantsFileUrls(m)
       } catch {
         this.errors.set(r.id, '插件文件夹不见了，移除后重新导入')
       }
@@ -126,8 +178,14 @@ export class Extensions {
         version: r.version,
         enabled: r.enabled,
         missing,
-        verdict: error ? 'unlikely' : verdictOf(missing),
+        ...(limited.length ? { limited } : {}),
+        verdict: error ? 'unlikely' : verdictOf(missing, limited),
         hasAction: action,
+        ...(options ? { options } : {}),
+        ...(wantsFiles ? { fileAccess: r.fileAccess === true } : {}),
+        ...(runtimeId && this.apis.newtab.pageOf(runtimeId) ? { newtab: this.apis.newtab.isOn(runtimeId) } : {}),
+        ...(runtimeId && r.enabled ? keysOf(this.apis.commands.list(runtimeId)) : {}),
+        ...(runtimeId && this.apis.permissions.answers(runtimeId).length ? { optional: this.apis.permissions.answers(runtimeId) } : {}),
         ...(error ? { error } : {}),
         ...(r.from ? { from: r.from } : {}),
       })
@@ -160,6 +218,21 @@ export class Extensions {
     return result
   }
 
+  /** 从 Chrome 应用商店装（chrome-store.ts）：和从 Chrome 导入的走同一条加载路，已经装过的换成新版本 */
+  async installFromStore(id: string): Promise<ExtensionInfo> {
+    const buf = await downloadCrx(this.ses, id)
+    this.unload(id)
+    const manifest = unpackCrx(buf, id, this.dirOf(id))
+    const name = (await localizedName(this.dirOf(id), manifest as Manifest)) || id
+    const rec: Record_ = { id, name, version: String(manifest.version ?? ''), enabled: true, from: 'Chrome 应用商店' }
+    const i = this.records.findIndex((r) => r.id === id)
+    if (i === -1) this.records.push(rec)
+    else this.records[i] = { ...rec, enabled: this.records[i]!.enabled }
+    this.save()
+    if (this.records.find((r) => r.id === id)!.enabled) await this.load(id)
+    return (await this.list()).find((x) => x.id === id)!
+  }
+
   async setEnabled(id: string, enabled: boolean): Promise<ExtensionInfo[]> {
     const r = this.records.find((x) => x.id === id)
     if (!r) throw new Error('没有这个插件')
@@ -173,8 +246,30 @@ export class Extensions {
     return this.list()
   }
 
+  /** 插件面板里收回一项可选权限（permissions.ts 的 revoke） */
+  async revokePermission(id: string, item: string): Promise<ExtensionInfo[]> {
+    const runtimeId = this.loadedIds.get(id)
+    if (!runtimeId) throw new Error('插件没加载')
+    this.apis.permissions.revoke(runtimeId, item)
+    return this.list()
+  }
+
+  /** 插件设置里「允许访问文件网址」：记下，插件开着就重新加载（Electron 只在加载时认这一项） */
+  async setFileAccess(id: string, on: boolean): Promise<ExtensionInfo[]> {
+    const r = this.records.find((x) => x.id === id)
+    if (!r) throw new Error('没有这个插件')
+    r.fileAccess = on
+    this.save()
+    if (r.enabled) {
+      this.unload(id)
+      await this.load(id)
+    }
+    return this.list()
+  }
+
   async remove(id: string): Promise<ExtensionInfo[]> {
     const dir = this.dirOf(id)
+    this.apis.forget(this.loadedIds.get(id) ?? id)
     this.unload(id)
     this.records = this.records.filter((x) => x.id !== id)
     this.errors.delete(id)
@@ -193,6 +288,19 @@ export class Extensions {
   }
 }
 
+/** 插件的设置页（manifest 的 options_ui.page 或 options_page），相对插件文件夹 */
+function optionsPage(m: Manifest): string | undefined {
+  const ui = m.options_ui as { page?: unknown } | undefined
+  const p = typeof ui?.page === 'string' ? ui.page : typeof m.options_page === 'string' ? m.options_page : undefined
+  return p?.replace(/^\//, '')
+}
+
+/** 插件快捷键里有建议键的那几条（插件面板列出来，没生效的写撞了谁） */
+function keysOf(list: { name: string; description: string; key: string; takenBy?: string }[]) {
+  const keys = list.filter((c) => c.key)
+  return keys.length ? { keys } : {}
+}
+
 /** electron-chrome-extensions 的弹窗（只用到这几样） */
 interface PopupView {
   browserWindow?: BrowserWindow
@@ -204,16 +312,36 @@ interface PopupView {
 
 /**
  * 弹窗载入后按内容定大小。库在 Electron 45 上先把弹窗缩到 25×25 再等「内容尺寸变了」的通知，
- * 内容没变就等不到，弹窗一直是个小方块；这里载完量一次内容，再贴着按钮摆好。
+ * 内容没变就等不到，弹窗一直是个小方块；这里载完量内容，再贴着按钮摆好。
+ * 很多插件的弹窗是载完以后脚本才画出来的（React 这类，Global Speed 就是）：前 2 秒每 100 毫秒量一次，变了就跟着改。
  */
 async function fitPopup(popup: PopupView) {
   await popup.whenReady()
   const wc = popup.browserWindow?.webContents
-  if (!wc || wc.isDestroyed() || popup.isDestroyed()) return
-  const size = (await wc
-    .executeJavaScript('({ width: Math.ceil(document.documentElement.scrollWidth), height: Math.ceil(document.documentElement.scrollHeight) })')
-    .catch(() => null)) as { width: number; height: number } | null
-  if (!size || popup.isDestroyed()) return
-  popup.setSize(size)
-  popup.updatePosition()
+  let last = ''
+  for (let i = 0; i < 20; i++) {
+    if (!wc || wc.isDestroyed() || popup.isDestroyed()) return
+    const size = (await wc
+      .executeJavaScript('({ width: Math.ceil(document.documentElement.scrollWidth), height: Math.ceil(document.documentElement.scrollHeight) })')
+      .catch(() => null)) as { width: number; height: number } | null
+    if (!size || popup.isDestroyed()) return
+    const key = `${size.width}x${size.height}`
+    if (key !== last && size.width > 0 && size.height > 0) {
+      last = key
+      popup.setSize(size)
+      popup.updatePosition()
+    }
+    await new Promise((r) => setTimeout(r, 100))
+  }
+}
+
+/** 插件要不要碰 file:// 网页（权限、内容脚本里有 file:// 或 <all_urls>）：要的才在插件面板里给「允许访问文件网址」开关 */
+export function wantsFileUrls(m: Manifest): boolean {
+  const pats = [
+    ...((m.permissions as unknown[]) ?? []),
+    ...((m.host_permissions as unknown[]) ?? []),
+    ...((m.optional_host_permissions as unknown[]) ?? []),
+    ...(((m.content_scripts as { matches?: unknown[] }[]) ?? []).flatMap((c) => c.matches ?? [])),
+  ]
+  return pats.some((p) => typeof p === 'string' && (p === '<all_urls>' || p.startsWith('file:')))
 }

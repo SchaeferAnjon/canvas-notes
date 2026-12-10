@@ -99,7 +99,7 @@ export const RESERVED: Record<string, string> = {
   '⌥⇧⌘V': tIn('zh', '粘贴并匹配样式'),
   '⌘A': tIn('zh', '全选'),
   '⌘/': tIn('zh', '编辑器的键'),
-  '⇧⌘K': tIn('zh', '编辑器里删一行'),
+  '⇧⌘K': tIn('zh', '编辑器中删除一行'),
   '⌘`': tIn('zh', '换窗口'),
   '⌥⌘I': tIn('zh', '开发者工具'),
   '⌃⌘F': tIn('zh', '全屏'),

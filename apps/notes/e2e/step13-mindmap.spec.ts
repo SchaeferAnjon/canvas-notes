@@ -16,7 +16,7 @@ async function shot(page: Page, name: string) {
   if (SHOTS) await page.screenshot({ path: join(SHOTS, `${name}.png`) })
 }
 
-const sheet = (page: Page) => page.getByRole('dialog', { name: /拍一张导图|核对认出来的/ })
+const sheet = (page: Page) => page.getByRole('dialog', { name: /拍照导图|核对认出来的/ })
 const board = (page: Page) => pane(page).getByTestId('board')
 const node = (page: Page, text: string) => board(page).locator('.mm-node', { has: page.locator('.t', { hasText: new RegExp(`^${text.replace(/[()+=]/g, '\\$&')}$`) }) })
 
@@ -24,11 +24,11 @@ function files(vault: string, dir: string): string[] {
   return existsSync(join(vault, dir)) ? readdirSync(join(vault, dir)) : []
 }
 
-/** 菜单「文件 › 拍一张导图」：真的点菜单项（Playwright 的按键到不了系统菜单） */
+/** 菜单「文件 › 拍照导图」：真的点菜单项（Playwright 的按键到不了系统菜单） */
 async function menuOpen(run: Running) {
   await run.app.evaluate(({ Menu }) => {
     const file = Menu.getApplicationMenu()!.items.find((i) => i.label === '文件')!
-    file.submenu!.items.find((i) => i.label === '拍一张导图')!.click()
+    file.submenu!.items.find((i) => i.label === '拍照导图')!.click()
   })
 }
 
@@ -61,21 +61,21 @@ for (const tone of ['light', 'dark'] as const) {
     const run = await launch(COURSES, env(airdrop), tone === 'dark' ? darkSettings : undefined)
     const { page, vault } = run
     try {
-      // ⌘K 里「拍一张导图」
+      // ⌘K 里「拍照导图」
       await page.keyboard.press('Meta+k')
-      await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('拍一张导图')
+      await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('拍照导图')
       await page.keyboard.press('Enter')
-      await expect(sheet(page)).toHaveAccessibleName('拍一张导图')
+      await expect(sheet(page)).toHaveAccessibleName('拍照导图')
       await expect(sheet(page).locator('.mm-steps [aria-current="step"]')).toHaveText('1拍')
 
       // 第一次默认 iPhone：测试机上没有，说清楚、「拍」是灰的
       const vf = sheet(page).getByTestId('viewfinder')
-      await expect(vf).toContainText('iPhone没连上')
+      await expect(vf).toContainText('iPhone 未连接')
       await expect(sheet(page).getByRole('button', { name: /^拍/ })).toBeDisabled()
       // 桌上视角：列不出来，窗口里照实说
       await sheet(page).getByRole('tab', { name: '桌上视角' }).click()
-      await expect(sheet(page).getByTestId('desk-unsupported')).toContainText('这台Mac用不了桌上视角')
-      await expect(sheet(page).getByTestId('desk-unsupported')).toContainText('这个软件读不到那一路画面')
+      await expect(sheet(page).getByTestId('desk-unsupported')).toContainText('本机不支持桌上视角')
+      await expect(sheet(page).getByTestId('desk-unsupported')).toContainText('此应用无法读取该路画面')
       await shot(page, `cam-desk-${tone}`)
 
       // Mac 摄像头（假摄像头）：有实时画面
@@ -86,7 +86,7 @@ for (const tone of ['light', 'dark'] as const) {
       await shot(page, `cam-live-${tone}`)
       // 空格拍：画面定住
       await page.keyboard.press(' ')
-      await expect(vf.locator('.live')).toHaveText('拍好了')
+      await expect(vf.locator('.live')).toHaveText('已拍摄')
       await expect(vf.locator('img')).toBeVisible()
       await expect(sheet(page).locator('.mm-hint')).toHaveText('字看得清就用这张；糊了、反光就重拍。')
       // 重拍回到实时画面；换成拖进来的照片（假摄像头拍出来的不像导图，后面用手写导图的照片）
@@ -100,13 +100,13 @@ for (const tone of ['light', 'dark'] as const) {
       // ② 核对：先认（扫描线），认完出大纲
       await sheet(page).getByRole('button', { name: '用这张' }).click()
       await expect(sheet(page)).toHaveAccessibleName('核对认出来的')
-      await expect(sheet(page).locator('.mm-reading')).toContainText('正在认这张导图')
+      await expect(sheet(page).locator('.mm-reading')).toContainText('正在识别这张导图')
       await expect(sheet(page).locator('.mm-photo .scan')).toBeVisible()
       await shot(page, `check-reading-${tone}`)
       const rows = sheet(page).locator('.mm-rows .or')
       await expect(rows).toHaveCount(15)
       await expect(sheet(page).locator('.mm-photo .bx')).toHaveCount(15)
-      await expect(sheet(page).locator('.mm-ft .help')).toHaveText('认出15个节点，1个拿不准 · 放上白板后也能改')
+      await expect(sheet(page).locator('.mm-ft .help')).toHaveText('认出 15 个节点，1 个拿不准 · 放上白板后也能改')
       const unsure = rows.filter({ has: page.locator('.tag-yel') })
       await expect(unsure).toHaveCount(1)
       await expect(unsure.locator('input')).toHaveValue('秩-零化渡定理')
@@ -121,7 +121,7 @@ for (const tone of ['light', 'dark'] as const) {
       // 改拿不准的字：黄色去掉
       await unsure.locator('input').fill('秩-零化度定理')
       await expect(sheet(page).locator('.tag-yel')).toHaveCount(0)
-      await expect(sheet(page).locator('.mm-ft .help')).toHaveText('认出15个节点，都核对过了 · 放上白板后也能改')
+      await expect(sheet(page).locator('.mm-ft .help')).toHaveText('认出 15 个节点，已全部核对 · 放上白板后也能改')
       // 回车加一行同级，Tab 缩到上一行下面
       const last = rows.filter({ has: page.locator('input[value="求导 d/dx"]') }).locator('input')
       await last.click()
@@ -142,7 +142,7 @@ for (const tone of ['light', 'dark'] as const) {
       await shot(page, `map-growing-${tone}`)
       const later = await board(page).locator('.mm-node:not(.hid)').count()
       expect(later).toBeGreaterThan(shownNow)
-      await expect(board(page).getByTestId('map-pill')).toHaveText('做好了，放在收件箱 · 今晚梦游时归类、起名', { timeout: 10_000 })
+      await expect(board(page).getByTestId('map-pill')).toHaveText('已完成，已放在收件箱 · 今晚梦游时归类、起名', { timeout: 10_000 })
       await expect(board(page).locator('.mm-node:not(.hid)')).toHaveCount(16)
       await expect(board(page).getByTestId('map-photo')).toContainText('原照片 · ')
       await expect(acts(page).getByTestId('page-note')).toHaveText('收件箱 · 今晚梦游时归类、起名')
@@ -176,7 +176,7 @@ test('照片从菜单打开的窗口里拖进来、粘贴、隔空投送（含 H
   const { page } = run
   try {
     await menuOpen(run)
-    await expect(sheet(page)).toHaveAccessibleName('拍一张导图')
+    await expect(sheet(page)).toHaveAccessibleName('拍照导图')
     const vf = sheet(page).getByTestId('viewfinder')
 
     // ⌘V 粘贴
@@ -193,8 +193,9 @@ test('照片从菜单打开的窗口里拖进来、粘贴、隔空投送（含 H
     // 隔空投送：下载文件夹里来了一张 iPhone 的 HEIC
     const heic = join(airdrop, 'IMG_2041.HEIC')
     execFileSync('/usr/bin/sips', ['-s', 'format', 'heic', PHOTO, '--out', heic + '.tmp'])
-    copyFileSync(heic + '.tmp', heic)
-    await expect(vf.locator('.live')).toHaveText('隔空投送来的', { timeout: 15_000 })
+    // 窗口打开时才开始看这个文件夹，监听开好要一会儿（macOS 的文件事件，机器忙时一两秒，同 app.ts 的 writeUntilSeen）：
+    // 没开好时来的那一下收不到，再拷一遍同一张，直到问框认出是隔空投送来的
+    await expect.poll(async () => (copyFileSync(heic + '.tmp', heic), vf.locator('.live').textContent()), { timeout: 15_000, intervals: [1500] }).toBe('隔空投送来的')
     await expect(sheet(page).locator('.mm-hint')).toHaveText('收到隔空投送的照片「IMG_2041.HEIC」')
     // HEIC 转成了 JPEG，界面看得到
     await expect.poll(() => vf.locator('img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(1000)
@@ -207,14 +208,14 @@ test('照片从菜单打开的窗口里拖进来、粘贴、隔空投送（含 H
     await expect(sheet(page).locator('.mm-fail')).toContainText('这张看着不像导图。', { timeout: 10_000 })
     await expect(sheet(page).getByRole('button', { name: '做成白板导图' })).toBeDisabled()
     await sheet(page).locator('.mm-fail').getByRole('button', { name: '重拍' }).click()
-    await expect(sheet(page)).toHaveAccessibleName('拍一张导图')
+    await expect(sheet(page)).toHaveAccessibleName('拍照导图')
 
     // 认的时候按 esc 停下
     await dropFile(page, PHOTO, '导图.jpg')
     await sheet(page).getByRole('button', { name: '用这张' }).click()
     await expect(sheet(page).locator('.mm-reading')).toBeVisible()
     await page.keyboard.press('Escape')
-    await expect(sheet(page).locator('.mm-fail')).toContainText('停下了')
+    await expect(sheet(page).locator('.mm-fail')).toContainText('已停止')
     // 再按 esc 关窗口；什么都没进库
     await page.keyboard.press('Escape')
     await expect(sheet(page)).toHaveCount(0)
@@ -241,7 +242,7 @@ test('白板工具板「拍导图」拖到白板上：做好后是这块白板�
     await page.mouse.move(wrap.x + 400, wrap.y + 300, { steps: 6 })
     await page.mouse.move(wrap.x + 500, wrap.y + 320, { steps: 6 })
     await page.mouse.up()
-    await expect(sheet(page)).toHaveAccessibleName('拍一张导图')
+    await expect(sheet(page)).toHaveAccessibleName('拍照导图')
     await dropFile(page, PHOTO, '导图.jpg')
     await sheet(page).getByRole('button', { name: '用这张' }).click()
     await expect(sheet(page).locator('.mm-rows .or')).toHaveCount(15)
@@ -321,13 +322,13 @@ test('白板上改导图：对照照片改拿不准的、Tab 加子节点、删�
     // 拿不准的：点「?」，照片框出来，挑 AI 猜的写法
     await node(page, '秩-零化渡定理').getByRole('button', { name: '对照照片改' }).click()
     const fix = page.getByRole('dialog', { name: '照片上这块写的是？' })
-    await expect(fix).toContainText('AI读成了「秩-零化渡定理」')
+    await expect(fix).toContainText('AI 识别为「秩-零化渡定理」')
     await page.waitForTimeout(400)
     await shot(page, 'map-fix-light')
     // 收不收那一套的叫法（task-eavzx）：不要（以前叫取消）· 改好了
-    await expect(fix.locator('.act button')).toHaveText(['不要', /改好了/])
+    await expect(fix.locator('.act button')).toHaveText(['取消', /完成/])
     await fix.getByRole('button', { name: '秩-零化度定理' }).click()
-    await fix.getByRole('button', { name: /改好了/ }).click()
+    await fix.getByRole('button', { name: /完成/ }).click()
     await expect(fix).toHaveCount(0)
     await expect(node(page, '秩-零化度定理')).toHaveClass(/flash/)
     await expect(node(page, '秩-零化度定理').getByRole('button')).toHaveCount(0)
@@ -389,7 +390,7 @@ test('白板上改导图：对照照片改拿不准的、Tab 加子节点、删�
   }
 })
 
-test('属性：工具栏「属性」里改课程（不再算 AI 填的）、加一个属性', async () => {
+test('属性：工具栏「属性」里改课程（不再算 AI 填的）、添加属性', async () => {
   const path = '收件箱/导图 11-15 21∶40.md'
   const run = await launch({ ...COURSES, [path]: MAP, '附件/导图/2026-11-15-2140.jpg': readFileSync(PHOTO) }, env(mkdtempSync(join(tmpdir(), 'cn-airdrop-'))))
   const { page, vault } = run
@@ -408,7 +409,7 @@ test('属性：工具栏「属性」里改课程（不再算 AI 填的）、加�
     await expect.poll(read).toContain('课程: 概率论\n')
     expect(read()).toContain('AI填的: 第几讲\n')
     await expect(pop.locator('.pr', { hasText: '课程' }).locator('.ai')).toHaveCount(0)
-    await pop.getByRole('button', { name: '加一个属性' }).click()
+    await pop.getByRole('button', { name: '添加属性' }).click()
     await pop.getByRole('textbox', { name: '属性名' }).fill('老师')
     await pop.getByRole('textbox', { name: '属性值' }).fill('王老师')
     await page.keyboard.press('Enter')

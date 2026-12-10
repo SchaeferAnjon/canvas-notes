@@ -36,7 +36,7 @@ async function clickSteady(page: Page, el: Locator) {
   await el.click()
 }
 
-test('关联、汇总、公式：格子怎么画、关联两边写一次提交一次撤回、对不上能补、汇总三个下拉、公式框插列名 / 出错指位置 / 当场算', async () => {
+test('关联、汇总、公式：格子怎么画、关联两边写一次提交一次撤销、对不上能补、汇总三个下拉、公式框插列名 / 出错指位置 / 当场算', async () => {
   test.setTimeout(240_000)
   const run = await launch(FILES)
   const { page, vault, app } = run
@@ -77,7 +77,7 @@ test('关联、汇总、公式：格子怎么画、关联两边写一次提交�
     await expect(pick.getByRole('menuitemcheckbox', { name: /练习 3\.1/ })).toHaveAttribute('aria-checked', 'true')
     await expect(pick.getByRole('menuitemcheckbox', { name: /练习 1\.1/ })).toContainText('也在第1讲')
     await expect(pick).toContainText('连到「练习」里的哪几条 · 两边都写')
-    const q = pick.getByRole('textbox', { name: '找一条' })
+    const q = pick.getByRole('textbox', { name: '搜索' })
     await q.fill('4.1')
     await expect(pick.getByRole('menuitemcheckbox')).toHaveCount(1)
     const before = ctxOf(vault)
@@ -91,13 +91,13 @@ test('关联、汇总、公式：格子怎么画、关联两边写一次提交�
     expect(gitStatus(vault)).toBe('')
     await expect(pick.getByRole('menuitemcheckbox', { name: /练习 4\.1/ })).toHaveAttribute('aria-checked', 'true')
     await expect(pick.getByRole('menuitemcheckbox', { name: /练习 4\.1/ })).toContainText('也在第4讲')
-    await expect(page.getByTestId('toast')).toContainText('「第3讲 生产」连上了「练习 4.1」 · 写进 2 篇')
+    await expect(page.getByTestId('toast')).toContainText('已关联「第3讲 生产」和「练习 4.1」 · 写进 2 篇')
     await page.keyboard.press('Escape')
     await expect(pick).toHaveCount(0)
     await expect(cell(page, '第3讲', '练习').locator('.base-rel')).toHaveText(['3.1', '3.2', '4.1'])
 
     // 撤回：两篇回到原样，一次提交
-    await page.getByTestId('toast').getByRole('button', { name: '撤回' }).click()
+    await page.getByTestId('toast').getByRole('button', { name: '撤销' }).click()
     for (const w of want) await expect.poll(() => read(vault, w.path)).toBe(w.before)
     await expect.poll(() => Number(git(vault, 'rev-list', '--count', 'HEAD'))).toBe(commits0 + 2)
     expect(git(vault, 'show', '--name-only', '--format=', 'HEAD').trim().split('\n').sort()).toEqual(['课程/ecp/练习/练习 4.1.md', '课程/ecp/课程计划/第3讲 生产.md'])
@@ -111,7 +111,7 @@ test('关联、汇总、公式：格子怎么画、关联两边写一次提交�
     for (const w of off) await expect.poll(() => read(vault, w.path)).toBe(w.after)
     expect(read(vault, '课程/ecp/练习/练习 3.2.md')).toBe('---\n做完: false\n---\n\n## 题目\n\n照课本这一节的例子再算一遍。\n')
     await page.keyboard.press('Escape')
-    await page.getByTestId('toast').getByRole('button', { name: '撤回' }).click()
+    await page.getByTestId('toast').getByRole('button', { name: '撤销' }).click()
     for (const w of off) await expect.poll(() => read(vault, w.path)).toBe(w.before)
 
     // 点关联小块：在右栏「记录」标签开那一篇（照第 4 块），中间还是这篇文档
@@ -131,11 +131,11 @@ test('关联、汇总、公式：格子怎么画、关联两边写一次提交�
     // ---------- 汇总：列菜单里三个下拉，算的七种都能选；改了只换 base 块 calc 那一行
     await clickSteady(page, db(page).getByRole('button', { name: '做完几题', exact: true }))
     const rm = page.getByRole('menu', { name: '做完几题 这一列' })
-    await expect(rm.getByRole('combobox', { name: '顺着哪一列关联' })).toHaveValue('练习')
-    await expect(rm.getByRole('combobox', { name: '那边的哪一列' })).toHaveValue('做完')
+    await expect(rm.getByRole('combobox', { name: '关联列' })).toHaveValue('练习')
+    await expect(rm.getByRole('combobox', { name: '目标列' })).toHaveValue('做完')
     const calc = rm.getByRole('combobox', { name: '算什么' })
     await expect(calc).toHaveValue('checked/all')
-    await expect(calc.locator('option')).toHaveText(['几个', '勾了几个', '勾了几个 / 共几个', '求和', '平均', '最早', '最晚'])
+    await expect(calc.locator('option')).toHaveText(['计数', '已勾选数', '已勾选 / 总数', '求和', '平均', '最早日期', '最晚日期'])
     await expect(rm.getByRole('menuitemradio')).toHaveCount(0)
     const doc0 = read(vault, DOC)
     await calc.selectOption('count')
@@ -144,11 +144,11 @@ test('关联、汇总、公式：格子怎么画、关联两边写一次提交�
     await page.keyboard.press('Escape')
 
     // ---------- 加一列：三组；「汇总」按第一个关联列建好、马上开它的菜单
-    const addBtn = db(page).getByRole('button', { name: '加一列' })
+    const addBtn = db(page).getByRole('button', { name: '添加列' })
     await clickSteady(page, addBtn)
-    let add = page.getByRole('dialog', { name: '加一列' })
-    await expect(add.getByRole('group')).toHaveText([/^基本/, /^连起来/, /^算出来/])
-    await expect(add.getByRole('group', { name: '连起来' }).getByRole('menuitem')).toHaveText(['关联', '汇总'])
+    let add = page.getByRole('dialog', { name: '添加列' })
+    await expect(add.getByRole('group')).toHaveText([/^基础/, /^关系/, /^计算/])
+    await expect(add.getByRole('group', { name: '关系' }).getByRole('menuitem')).toHaveText(['关联', '汇总'])
     const doc1 = read(vault, DOC)
     await add.getByRole('menuitem', { name: '汇总' }).click()
     const roll = { type: 'rollup' as const, via: '练习', prop: '做完', calc: 'checked/all' as const }
@@ -160,7 +160,7 @@ test('关联、汇总、公式：格子怎么画、关联两边写一次提交�
 
     // ---------- 加一列「公式」：写错指到哪个字、完成灰着；点列名、函数插进去；前 4 条当场算；完成写进 formulas 和这个视图
     await clickSteady(page, addBtn)
-    add = page.getByRole('dialog', { name: '加一列' })
+    add = page.getByRole('dialog', { name: '添加列' })
     await add.getByRole('textbox', { name: '新的一列叫什么' }).fill('还差几节')
     await add.getByRole('menuitem', { name: '公式' }).click()
     const fx = page.getByRole('dialog', { name: '写公式' })
@@ -206,12 +206,12 @@ test('关联、汇总、公式：格子怎么画、关联两边写一次提交�
 
     // ---------- 加一列「关联」：选连到哪个数据库，两边都写默认开；列菜单里关掉，twoWay 那一行拿掉
     await clickSteady(page, addBtn)
-    add = page.getByRole('dialog', { name: '加一列' })
+    add = page.getByRole('dialog', { name: '添加列' })
     await add.getByRole('textbox', { name: '新的一列叫什么' }).fill('参考')
     await add.getByRole('menuitem', { name: '关联' }).click()
     const rel = page.getByRole('dialog', { name: '新的关联列' })
     await expect(rel.getByRole('switch', { name: '两边都写' })).toHaveAttribute('aria-checked', 'true')
-    await expect(rel.getByRole('menuitem', { name: /^练习/ })).toContainText('课程/ecp/练习 · 7条')
+    await expect(rel.getByRole('menuitem', { name: /^练习/ })).toContainText('课程/ecp/练习 · 7 条')
     await rel.getByRole('menuitem', { name: /^练习/ }).click()
     await expect.poll(() => read(vault, DOC)).toContain('  参考:\n    type: relation\n    to: 课程/ecp/练习\n    twoWay: 课程计划\n')
     await clickSteady(page, db(page).getByRole('button', { name: '参考', exact: true }))

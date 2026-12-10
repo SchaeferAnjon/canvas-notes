@@ -95,7 +95,7 @@ for (const f of ['a', 'b'] as const) {
       await expect(page.getByTestId('tab-list')).toHaveClass(/\bmore-l\b.*\bmore-r\b|\bmore-r\b.*\bmore-l\b/)
 
       // 关到只剩三个（首页、第一篇、导图）：放得下就不渐隐
-      for (const n of NAMES.slice(1)) await page.locator('.tab', { hasText: n }).getByRole('button', { name: '关闭标签' }).click()
+      for (const n of NAMES.slice(1)) await page.locator('.tab', { hasText: n }).getByRole('button', { name: '关闭标签页' }).click()
       await expect(page.locator('.tabs .tab')).toHaveCount(3)
       // 放得下就不渐隐、放不下才渐隐（中间栏分屏给笔记、导图加了「对照看」一颗以后，1100 宽开着导图三个标签差 20 来像素放不下）
       const tl = page.getByTestId('tab-list')
@@ -116,7 +116,7 @@ for (const f of ['a', 'b'] as const) {
   })
 }
 
-test('右栏 340 宽：读 PDF 和别处的 AI 是同一行对话（同一个位置、一样高），「名字 ⌄ · +」整个露着（「AI」在标签上）；没有引擎胶囊、「改动可撤回」', async () => {
+test('右栏 340 宽：读 PDF 和别处的 AI 是同一行对话（同一个位置、一样高），「名字 ⌄ · +」整个露着（「AI」在标签上）；没有引擎胶囊、「改动可撤销」', async () => {
   const run = await launch(VAULT, { CN_AI_FAKE: '1' })
   const { page, app } = run
   /** 头里每一样都整个在头里面，头不横着溢出 */

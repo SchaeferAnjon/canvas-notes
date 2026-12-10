@@ -26,6 +26,7 @@ import { blankLine, blankRun, emptiesIn, emptyBlock, gapLine, headingLine, onGap
 import { closeTail, moreTail, openTail, tailLineHere, tailPending } from './tail-line'
 import { enterAfterTitle, headingOf } from './title-follow'
 import { blockMarkEnd } from './wysiwyg'
+import { enterTableBeside } from './table-edit'
 
 type Node = ReturnType<ReturnType<typeof syntaxTree>['resolveInner']>
 
@@ -337,8 +338,11 @@ class MarginClicks {
     const pos = clickPos(view, x, first ? view.documentTop + first.top + first.height / 2 : e.clientY)
     const card = cardAt(view.state, view.state.doc.lineAt(pos).number)
     e.preventDefault()
+    // 点表格旁边：进这一行离得近的那一格（以前整张表选中、还滚到表格中间，task-xickf）
+    if (card && !above && enterTableBeside(view, e.clientX, e.clientY)) return
     view.focus()
-    view.dispatch({ selection: card ? EditorSelection.single(card.from, card.to) : EditorSelection.cursor(pos), userEvent: 'select.pointer', scrollIntoView: true })
+    // 点的地方本来就看得见：选中卡片不滚（一张比窗口还高的卡，滚过去会跳到卡的另一头）
+    view.dispatch({ selection: card ? EditorSelection.single(card.from, card.to) : EditorSelection.cursor(pos), userEvent: 'select.pointer', scrollIntoView: !card })
   }
   destroy() {
     this.host.removeEventListener('mousedown', this.onDown)

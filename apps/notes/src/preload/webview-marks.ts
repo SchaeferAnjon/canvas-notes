@@ -276,8 +276,8 @@ function paint() {
     b.className = 'mk'
     b.type = 'button'
     b.dataset.ids = f.ids.join('\n')
-    b.setAttribute('aria-label', `这一段问过、剪过 ${f.ids.length} 条，点了在笔记里看`)
-    b.title = '这一段问过、剪过，点了在笔记里看'
+    b.setAttribute('aria-label', `这一段问过、剪过 ${f.ids.length} 条，点了在笔记中查看`)
+    b.title = '这一段问过、剪过，点了在笔记中查看'
     b.innerHTML = `${COMMENT}<span>${f.ids.length}</span>`
     badges.push([b, f, first])
     out.push(b)
@@ -294,8 +294,8 @@ function paint() {
     b.type = 'button'
     b.dataset.ids = g.ids.join('\n')
     b.dataset.img = ''
-    b.setAttribute('aria-label', `这张图剪过 ${g.ids.length} 次，点了在笔记里看`)
-    b.title = '这张图剪过，点了在笔记里看'
+    b.setAttribute('aria-label', `这张图剪过 ${g.ids.length} 次，点了在笔记中查看`)
+    b.title = '这张图剪过，点了在笔记中查看'
     b.innerHTML = `${COMMENT}<span>${g.ids.length}</span>`
     out.push(o, b)
     pinned.push([b, r])

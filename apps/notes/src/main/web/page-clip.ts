@@ -36,7 +36,7 @@ export function extractPage(wc: WebContents): Promise<ExtractedPage> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       waiting.delete(id)
-      reject(new Error('网页太久没回应，没剪成'))
+      reject(new Error('网页响应超时，未剪藏'))
     }, 20_000)
     waiting.set(id, { wc, resolve, reject, timer })
     wc.send('cn:extract', id)

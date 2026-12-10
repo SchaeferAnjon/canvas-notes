@@ -164,7 +164,7 @@ export async function readMdFolder(
     }
   }
   await Promise.all(Array.from({ length: Math.min(16, todo.length) }, lane))
-  if (unread.length) lost[`读不出来、没导的笔记：${unread.slice(0, 20).join('、')}${unread.length > 20 ? `等${unread.length}篇` : ''}`] = 0
+  if (unread.length) lost[`读不出来、没导的笔记：${unread.slice(0, 20).join('、')}${unread.length > 20 ? `等 ${unread.length} 篇` : ''}`] = 0
   for (const n of todo) {
     const folder = dirOf(n.rel)
     const raw = raws.get(n)

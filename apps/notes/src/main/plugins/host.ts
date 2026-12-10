@@ -124,7 +124,7 @@ export class PluginRegistry {
       vault() {
         if (!has('notes:read') && !has('notes:write')) throw new Error(`插件「${plugin.manifest.name}」没有声明读写笔记的权限`)
         const v = deps.vault()
-        if (!v) throw new Error('还没有打开库')
+        if (!v) throw new Error('未打开库')
         return v
       },
       ai(system, prompt, signal, onText = () => {}) {

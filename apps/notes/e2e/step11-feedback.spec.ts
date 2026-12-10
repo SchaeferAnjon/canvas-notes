@@ -3,7 +3,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { inboxPop, launch, pane, waitSaved, gitAct } from './app'
+import { inboxPop, launch, pane, waitSaved, gitAct, writeUntilSeen } from './app'
 
 // 白板看法：2026-11-21 起 type: board 也是 doc-board；记在旧写法名单里的还是以前的自由白板（board）
 const board = (page: Page) => pane(page).locator('[data-testid="board"], [data-testid="doc-board"]').first()
@@ -53,7 +53,7 @@ test('以前写法的白板（旧写法名单里的）待办：双击是一条�
     await page.keyboard.press('Backspace') // 空着的第三条删掉，光标回到第二条
     await expect(items).toHaveCount(2)
     await expect(items.nth(1)).toBeFocused()
-    await todo.getByRole('checkbox', { name: '做完了' }).first().check()
+    await todo.getByRole('checkbox', { name: '已完成' }).first().check()
     // 点白板空白处：存
     const bb = (await board(page).boundingBox())!
     await page.mouse.click(bb.x + bb.width - 60, bb.y + bb.height - 60)
@@ -86,11 +86,12 @@ test('整页剪藏从收件箱一格拖上白板：是一张标题加摘要的�
   const run = await launch({ '冰岛.md': '---\ntype: board\n---\n' })
   const { page, vault } = run
   mkdirSync(join(vault, '收件箱'))
-  writeFileSync(join(vault, '收件箱', '雷克雅未克.md'), `---\ncreated: 2026-11-15 17:04\nsource: https://zh.wikipedia.org/wiki/R\n---\n# 雷克雅未克\n\n—— [雷克雅未克](https://zh.wikipedia.org/wiki/R)\n\n冰岛首都和最大城市。\n\n![港口](../附件/收件箱/雷克雅未克/港口.png)\n\n${long}\n`)
   // 剪藏时存下的图（第 8 轮起整页剪藏把图存进这篇的附件文件夹）
   mkdirSync(join(vault, '附件/收件箱/雷克雅未克'), { recursive: true })
   writeFileSync(join(vault, '附件/收件箱/雷克雅未克/港口.png'), 'png')
   try {
+    // 刚开库就在外面写进收件箱：写到收件箱计数认出这一篇为止（监听开好要一会儿，见 writeUntilSeen）
+    await writeUntilSeen(join(vault, '收件箱', '雷克雅未克.md'), `---\ncreated: 2026-11-15 17:04\nsource: https://zh.wikipedia.org/wiki/R\n---\n# 雷克雅未克\n\n—— [雷克雅未克](https://zh.wikipedia.org/wiki/R)\n\n冰岛首都和最大城市。\n\n![港口](../附件/收件箱/雷克雅未克/港口.png)\n\n${long}\n`, async () => (await page.getByTestId('inbox-count').textContent()) === '1')
     await openBoard(page, '冰岛')
     const mini = (await inboxPop(page)).getByRole('listitem').filter({ hasText: '雷克雅未克' })
     const m = (await mini.boundingBox())!
@@ -116,18 +117,19 @@ test('整页剪藏从收件箱一格拖上白板：是一张标题加摘要的�
   }
 })
 
-test('历史：点文件中间开对比标签看这次改了什么，双击打开这篇', async () => {
+test('历史：点文件中间开对比标签查看此次改动，双击打开这篇', async () => {
   const run = await launch({ '甲.md': '# 甲\n\n第一行\n' })
   const { page, vault } = run
   try {
-    writeFileSync(join(vault, '甲.md'), '# 甲\n\n第一行\n\n新加的一行\n')
+    // 刚开库就在外面改：写到底栏认出没提交的改动为止（监听开好要一会儿，见 writeUntilSeen）
+    await writeUntilSeen(join(vault, '甲.md'), '# 甲\n\n第一行\n\n新加的一行\n', async () => ((await page.getByTestId('git-changed').textContent()) ?? '').includes('未提交'))
     await gitAct(page, '提交')
-    await expect(page.getByTestId('git-changed')).toHaveText('都提交了')
+    await expect(page.getByTestId('git-changed')).toHaveText('已全部提交')
     await gitAct(page, '历史')
     const hist = page.getByRole('complementary', { name: '历史' })
     await hist.locator('.commit.open .fr', { hasText: '甲.md' }).click()
     const diff = page.locator('[data-testid="diff-tab"]:not([hidden])')
-    await expect(diff.locator('[data-file="甲.md"] .dv-sum')).toHaveText('末尾加了一行「新加的一行」')
+    await expect(diff.locator('[data-file="甲.md"] .dv-sum')).toHaveText('末尾添加一行「新加的一行」')
     await expect(diff.locator('.cm-changedLine', { hasText: '新加的一行' }).first()).toBeVisible()
     await hist.locator('.commit.open .fr', { hasText: '甲.md' }).dblclick()
     await expect(page.locator('.tabs .tab', { hasText: /^甲$/ })).toHaveAttribute('aria-selected', 'true')
@@ -136,7 +138,7 @@ test('历史：点文件中间开对比标签看这次改了什么，双击打�
   }
 })
 
-test('⌘K 输入条在列表很长时也不被压扁；红绿灯旁的按钮收起、展开左栏，⌘\\ 也行', async () => {
+test('⌘K 输入条在列表很长时也不被压扁；红绿灯旁的按钮收起、显示左栏，⌘\\ 也行', async () => {
   const files: Record<string, string> = {}
   for (let i = 0; i < 30; i++) files[`笔记 ${i}.md`] = `# 笔记 ${i}\n`
   const run = await launch(files)
@@ -149,12 +151,12 @@ test('⌘K 输入条在列表很长时也不被压扁；红绿灯旁的按钮收
     await page.keyboard.press('Escape')
 
     await expect(page.locator('.side')).toBeVisible()
-    await page.getByRole('button', { name: '收起左栏' }).click()
+    await page.getByRole('button', { name: '隐藏左栏' }).click()
     await expect(page.locator('.side')).toBeHidden()
     // 中间的岛左边离左图标栏 6（B 浮岛：岛和图标栏之间也留缝，同小样 .isl.mid left:50px；书摘区设计复审 2026-11-18）
     const bar = (await page.getByRole('navigation', { name: '左栏' }).boundingBox())!
     expect(Math.abs((await page.locator('main.center').boundingBox())!.x - (bar.x + bar.width) - 6)).toBeLessThan(1)
-    await page.getByRole('button', { name: '展开左栏' }).click()
+    await page.getByRole('button', { name: '显示左栏' }).click()
     await expect(page.locator('.side')).toBeVisible()
     await page.keyboard.press('Meta+\\')
     await expect(page.locator('.side')).toBeHidden()
@@ -176,11 +178,11 @@ test('/整理当前白板 是一条命令，交给 AI 动手；不认识的 / �
     await box.fill('/整理当前白板')
     await box.press('Enter')
     await expect(ai).toContainText('按列排整齐了')
-    await expect(ai).toContainText('改了1个文件') // 这一轮跑完才能发下一句
+    await expect(ai).toContainText('已修改 1 个文件') // 这一轮跑完才能发下一句
     await expect(ai).not.toContainText('没有叫')
 
     await box.fill('/随便说点什么')
-    await expect(ai).toContainText('回车直接交给AI去做')
+    await expect(ai).toContainText('回车直接交给 AI 去做')
     await box.press('Enter')
     await expect(ai).toContainText('这是测试回答')
     await expect(ai).not.toContainText('没有叫「随便说点什么」的命令')

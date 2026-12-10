@@ -128,11 +128,11 @@ export function DreamPanel(props: {
         <b>梦游报告</b>
         {report && <span className="meta num">{dreamWhen(report)}</span>}
         <span className="sp" />
-        <button className="iconbtn" aria-label="关上梦游报告" onClick={props.onClose}>
+        <button className="iconbtn" aria-label="关闭梦游报告" onClick={props.onClose}>
           <Codicon name="close" size={14} />
         </button>
       </div>
-      <div className="dseg" role="tablist" aria-label={t('梦游报告看哪一样')}>
+      <div className="dseg" role="tablist" aria-label={t('梦游报告视图')}>
         <button role="tab" aria-selected={side === 'report'} className={side === 'report' ? 'on' : ''} data-testid="dream-seg-report" onClick={() => setGrowth({ side: 'report' })}>
           {t('报告')}
         </button>
@@ -159,7 +159,7 @@ export function DreamPanel(props: {
         {!running && report && items.length > 0 && (
           <div className="dprog" data-testid="dream-progress">
             <div className="row num">
-              <b>{`${prog.total}条`}</b>
+              <b>{`${prog.total} 条`}</b>
               {` · 看过${prog.seen} · 收下${prog.taken} · 丢掉${prog.dropped}`}
             </div>
             <div className="bar">
@@ -167,8 +167,8 @@ export function DreamPanel(props: {
                 <button
                   key={i.id}
                   className={(i.state === 'taken' ? 'taken' : i.state === 'dropped' ? 'dropped' : nav.seen.has(i.id) ? 'seen' : '') + (i.id === cur ? ' cur' : '')}
-                  aria-label={`第${k + 1}条 · ${i.title}`}
-                  data-tip={`第${k + 1}条 · ${i.title.length > 16 ? i.title.slice(0, 16) + '…' : i.title}`}
+                  aria-label={`第 ${k + 1} 条 · ${i.title}`}
+                  data-tip={`第 ${k + 1} 条 · ${i.title.length > 16 ? i.title.slice(0, 16) + '…' : i.title}`}
                   data-side="below"
                   onClick={() => open(i)}
                 />
@@ -176,11 +176,11 @@ export function DreamPanel(props: {
             </div>
           </div>
         )}
-        {running && <div className="dsum">{`正在梦游${does ? `：${does}` : ''}。改动放在单独的分支上，跑完这里出新报告。`}</div>}
+        {running && <div className="dsum">{`正在梦游${does ? `：${does}` : ''}。改动放在单独的分支上，运行完成后在此显示新报告。`}</div>}
         {!running && !report && (
           <div className="dsum dempty">
-            <p>{props.settings.auto ? `还没梦游过。Mac闲着超过${props.settings.idleMinutes}分钟时会自己整理一遍${does ? `：${does}` : ''}。` : '还没梦游过。自己梦游关着（设置 › 梦游），点「现在梦游」才整理。'}</p>
-            <p>改动都放在单独的分支上，你点「收下」才进main，你写的正文一个字不动。</p>
+            <p>{props.settings.auto ? `尚未梦游。Mac 闲置超过 ${props.settings.idleMinutes} 分钟时会自动整理一遍${does ? `：${does}` : ''}。` : '尚未梦游。自己梦游关着（设置 › 梦游），点「立即梦游」才整理。'}</p>
+            <p>改动都放在单独的分支上，点「收下」后才进入 main，你写的正文不会被修改。</p>
             <button className="btn" disabled={busy} onClick={() => void dreamNow()}>
               <AiIcon job="dream" size={14} />
               现在梦游
@@ -193,8 +193,8 @@ export function DreamPanel(props: {
               <>
                 {`${dreamWhen(report)}在`}
                 <b>{report.branch}</b>
-                {'分支上整理了'}
-                <b>{`${items.length}处`}</b>
+                {'分支上整理了 '}
+                <b>{`${items.length} 处`}</b>
                 {`，收下才合进${report.base}。`}
                 {edits ? (
                   <span data-testid="dream-edits">
@@ -207,19 +207,19 @@ export function DreamPanel(props: {
             )}
             {auto.length > 0 && (
               <span className="dauto" data-testid="dream-auto">
-                {`设置里选了改完直接收下：${auto.length}处已合进${report.base}`}
+                {`已按设置直接收下 ${auto.length} 处，已合并到 ${report.base}`}
                 <button className="btn btn-sm" disabled={busy || pv.busy} onClick={() => void pv.undo({ ids: auto.map((i) => i.id), taken: report.autoTaken! })}>
                   <Codicon name="discard" size={14} />
-                  撤回这次收下
+                  撤销此次收下
                 </button>
               </span>
             )}
             {report.roles?.guess && (
               <span className="droles" data-testid="dream-roles-hint">
-                {`这次照猜的分法整理：${report.roles.guessed.length}个文件夹的角色还没确认。`}
+                {`这次照猜的分法整理：${report.roles.guessed.length} 个文件夹的角色尚未确认。`}
                 <button className="btn btn-sm" onClick={props.onOpenRoles}>
                   <Codicon name="settings" size={14} />
-                  确认这个库怎么分
+                  确认库结构
                 </button>
               </span>
             )}
@@ -246,7 +246,7 @@ export function DreamPanel(props: {
               it.group !== group ? (
                 <div className="dg">
                   {GROUPS[it.group]}
-                  <span>{`${items.filter((x) => x.group === it.group).length}条`}</span>
+                  <span>{`${items.filter((x) => x.group === it.group).length} 条`}</span>
                   {groupBy(items.filter((x) => x.group === it.group)) && (
                     <em className="dg-by" data-testid="dream-group-by" title={items.find((x) => x.group === it.group && x.by)?.by}>
                       {groupBy(items.filter((x) => x.group === it.group))}
@@ -267,7 +267,7 @@ export function DreamPanel(props: {
                     {it.broken ? <BrokenSub item={it} /> : <span>{it.sub}</span>}
                     <Stuck item={it} />
                   </span>
-                  <span className="st">{it.state === 'taken' ? (it.commit ? '已收下' : '看过了') : it.state === 'dropped' ? '已丢掉' : ''}</span>
+                  <span className="st">{it.state === 'taken' ? (it.commit ? '已收下' : '已查看') : it.state === 'dropped' ? '已丢掉' : ''}</span>
                 </button>
                 {it.id === cur && detail(it)}
               </Fragment>
@@ -277,7 +277,7 @@ export function DreamPanel(props: {
       {report && items.length > 0 && !running && (
         <div className="dfoot">
           <span className="s" data-testid="dream-left">
-            {left ? `还剩${left}条 · ${report.closed ? '只是提醒，不改文件' : `改动在${report.branch}分支`}` : `都看完了，收下的已合进${report.base}`}
+            {left ? `还剩 ${left} 条 · ${report.closed ? '只是提醒，不改文件' : `改动在 ${report.branch} 分支`}` : `已全部处理，收下的已合并到 ${report.base}`}
           </span>
           <button
             className="btn"
@@ -287,7 +287,7 @@ export function DreamPanel(props: {
               void act(
                 // 编辑器里刚打、还没自动保存的字先存盘，和梦游的改动一起合（不然收下后那次保存把梦游改的当成「外面改了」）
                 async () => (expectDreamChange(items.filter((i) => i.state === 'pending')), await NoteDoc.saveAll(), window.cn.dreamTakeAll()),
-                (r) => props.onNotice(takenSay(ids, r) ?? `剩下的都收下了，${r.branch}已合进${r.base}`),
+                (r) => props.onNotice(takenSay(ids, r) ?? `已收下其余各条，${r.branch} 已合并到 ${r.base}`),
               )
             }}
           >
@@ -302,7 +302,7 @@ export function DreamPanel(props: {
   )
 }
 
-/** 上次收下时合不上、留着没收的那条：红点 + 为什么（「没收下：你后来删了这篇」） */
+/** 上次收下时合不上、留着没收的那条：红点 + 为什么（「没收下：此笔记已删除」） */
 function Stuck(props: { item: DreamItem }) {
   const { item } = props
   if (item.state !== 'pending' || !item.conflict) return null
@@ -374,7 +374,7 @@ function Detail(props: { item: DreamItem; index: number; total: number; base: st
     <div className="dd" data-testid="dream-detail" ref={box}>
       {/* 一段一段不折开，放不下只在「 · 」处换行（梦游对照复审：「改了1」和「个文件」被折开） */}
       <div className="pv-k">
-        {[GROUPS[item.group], `第${props.index + 1}条，共${props.total}条`, ...(item.broken ? [] : [dup ? '只是提醒' : `改了${n}个文件`])].map((x, i) => (
+        {[GROUPS[item.group], `第 ${props.index + 1} 条，共 ${props.total} 条`, ...(item.broken ? [] : [dup ? '只是提醒' : `已修改 ${n} 个文件`])].map((x, i) => (
           <Fragment key={i}>
             {i ? ' · ' : ''}
             <span>{x}</span>
@@ -411,7 +411,7 @@ function Detail(props: { item: DreamItem; index: number; total: number; base: st
           <ChangeBar
             className="pv-cb"
             testId="dream-panel-bar"
-            lead={props.onAsk ? [{ label: t('跟 AI 说'), tip: t('跟 AI 说哪里不对，它照你说的重做这一条'), icon: <AiIcon job="dream" size={14} />, disabled: props.busy, onClick: props.onAsk }] : []}
+            lead={props.onAsk ? [{ label: t('跟 AI 说'), tip: t('说明问题所在，AI 按说明重做此项'), icon: <AiIcon job="dream" size={14} />, disabled: props.busy, onClick: props.onAsk }] : []}
             reject={{ label: actNames(item).drop, disabled: props.busy, onClick: () => void actOn('drop', item) }}
             accept={{ label: actNames(item).take, disabled: props.busy, onClick: () => void actOn('take', item) }}
           />
@@ -419,7 +419,7 @@ function Detail(props: { item: DreamItem; index: number; total: number; base: st
           <div className="pv-acts">
             <button className="btn btn-sm" disabled={props.busy} onClick={() => void actOn('take', item)}>
               <Codicon name="check" size={14} />
-              知道了
+              好
             </button>
           </div>
         )
@@ -435,13 +435,13 @@ function Detail(props: { item: DreamItem; index: number; total: number; base: st
             ) : item.commit ? (
               '已收下'
             ) : (
-              '看过了，没改任何文件'
+              '已查看，未修改任何文件'
             )
           ) : (
             <span className="truncate">{`已丢掉，这条不会进${props.base}`}</span>
           )}
           {(item.state === 'dropped' || !!item.taken) && (
-            <UndoButton className="pv-undo" label={t('撤回')} disabled={props.busy} onClick={() => void undoItem(item)} />
+            <UndoButton className="pv-undo" label={t('撤销')} disabled={props.busy} onClick={() => void undoItem(item)} />
           )}
         </div>
       )}
@@ -471,10 +471,10 @@ function BrokenRows({ item }: { item: DreamItem }) {
           <span className="lk" title={b.text}>
             {b.text}
           </span>
-          <span className="ln">{t('第{line}行', { line: b.line })}</span>
+          <span className="ln">{t('第 {line} 行', { line: b.line })}</span>
         </div>
       ))}
-      {links.length > 6 && <span className="dmore">{t('还有{n}处', { n: links.length - 6 })}</span>}
+      {links.length > 6 && <span className="dmore">{t('还有 {n} 处', { n: links.length - 6 })}</span>}
     </div>
   )
 }
@@ -488,7 +488,7 @@ function EntryWhere(props: { item: DreamItem; file: string | null }) {
   const right = props.file && props.file !== files[0] && files.includes(props.file) ? props.file : files[1]
   return (
     <div className="dentry" data-testid="dream-entry-notes">
-      <span className="k">{t('提到它的{n}篇', { n: entry.count })}</span>
+      <span className="k">{t('提到它的 {n} 篇', { n: entry.count })}</span>
       {files.slice(0, 5).map((p, i) => (
         <button key={p} className={'dchg' + (i === 0 || p === right ? ' on' : '')} data-testid="dream-mention" onClick={() => openDream(props.item.id, i === 0 ? (right ?? undefined) : p)}>
           <Codicon name="file-text" size={14} />
@@ -498,7 +498,7 @@ function EntryWhere(props: { item: DreamItem; file: string | null }) {
           </span>
         </button>
       ))}
-      {entry.count > 5 && <span className="more">{t('等{n}篇', { n: entry.count })}</span>}
+      {entry.count > 5 && <span className="more">{t('等 {n} 篇', { n: entry.count })}</span>}
     </div>
   )
 }
@@ -527,7 +527,7 @@ function FileSection(props: { items: DreamItem[]; stay: number; stayWhy: { path:
     ) : it.state === 'dropped' ? (
       <span className="st">{it.move && it.move.to === it.move.from ? '留在收件箱' : '已丢掉'}</span>
     ) : it.redo ? (
-      <span className="tag-acc">按你说的改了</span>
+      <span className="tag-acc">已按要求修改</span>
     ) : null
   const row = (it: DreamItem) => (
     <Fragment key={it.id}>
@@ -547,14 +547,14 @@ function FileSection(props: { items: DreamItem[]; stay: number; stayWhy: { path:
   )
   const pending = items.filter((i) => i.state === 'pending')
   return (
-    <section className="dfile-sec" aria-label="归类和改名">
+    <section className="dfile-sec" aria-label="归类和重命名">
       <div className="dg">
-        归类和改名
+        归类和重命名
         <span className="num">
-          {`${items.length}条${bulk ? ` · ${groups.length}组` : ''}`}
+          {`${items.length} 条${bulk ? ` · ${groups.length} 组` : ''}`}
         </span>
         {/* 以前叫「预览」（录屏第 1、7 条：以为是看收下后的样子）：左栏换成挪完以后的目录树，顶上一条「正在看梦游挪完的样子 · 回到报告」 */}
-        <button className="btn btn-ghost btn-xs dg-pv" disabled={!pending.length && !pv.on} data-tip="左栏换成文件树，看挪完的样子" data-side="below" onClick={() => pv.setOn(!pv.on)}>
+        <button className="btn btn-ghost btn-xs dg-pv" disabled={!pending.length && !pv.on} data-tip="左栏切换为文件树，预览移动后的样子" data-side="below" onClick={() => pv.setOn(!pv.on)}>
           <Codicon name="list-tree" size={12} />
           在树里看
         </button>
@@ -569,7 +569,7 @@ function FileSection(props: { items: DreamItem[]; stay: number; stayWhy: { path:
               <span className="tx">
                 <b>{g.folder}</b>
                 <span className="num">
-                  {`${g.items.length}条挪进来 · 改了${g.renamed}个名字${g.pending.length < g.items.length ? ` · 还剩${g.pending.length}条` : ''}`}
+                  {`${g.items.length} 条移入 · 重命名 ${g.renamed} 个${g.pending.length < g.items.length ? ` · 还剩 ${g.pending.length} 条` : ''}`}
                 </span>
               </span>
               {g.pending.length > 0 && (
@@ -583,9 +583,9 @@ function FileSection(props: { items: DreamItem[]; stay: number; stayWhy: { path:
               <div className="dbulk-b">
                 <label className="dsearch">
                   <Codicon name="search" size={12} />
-                  <input aria-label="在这组里找" placeholder={`在这${g.items.length}条里找名字或原名`} value={q} onChange={(e) => setQ(e.target.value)} />
+                  <input aria-label="在此组中搜索" placeholder={`在这 ${g.items.length} 条中搜索名称或原名`} value={q} onChange={(e) => setQ(e.target.value)} />
                 </label>
-                {!q && <div className="dbulk-k">{`先看其中${Math.min(GROUP_SHOW, g.items.length)}条`}</div>}
+                {!q && <div className="dbulk-k">{`先看其中 ${Math.min(GROUP_SHOW, g.items.length)} 条`}</div>}
                 {(q ? searchGroup(g.items, q).slice(0, 20) : g.items.slice(0, GROUP_SHOW)).map((it) => (
                   <div key={it.id} className={'dbulk-r' + (it.state !== 'pending' ? ' done' : '')}>
                     <Codicon name="file-text" size={14} />
@@ -595,13 +595,13 @@ function FileSection(props: { items: DreamItem[]; stay: number; stayWhy: { path:
                 ))}
                 {!q && g.items.length > GROUP_SHOW && (
                   <p className="dbulk-more">
-                    {`还有${g.items.length - GROUP_SHOW}条 · 用上面的搜索找，或预览时在左栏里看`}
+                    {`还有 ${g.items.length - GROUP_SHOW} 条 · 用上方搜索查找，或预览时在左栏查看`}
                   </p>
                 )}
                 <div className="dbulk-act">
                   <button className="btn btn-ghost btn-xs" disabled={!g.pending.length} onClick={() => pv.ask(g.pending.map((i) => i.id), `这组（${g.folder}）`)}>
                     <AiIcon job="dream" size={12} />
-                    跟AI说这组哪里不对
+                    告诉 AI 此组哪里不对
                   </button>
                   <button className="btn btn-ghost btn-xs" disabled={!g.pending.length || pv.busy} onClick={() => void pv.drop(g.pending.map((i) => i.id))}>
                     <Codicon name="close" size={12} />
@@ -616,7 +616,7 @@ function FileSection(props: { items: DreamItem[]; stay: number; stayWhy: { path:
             <div className="dsub">
               <Codicon name={g.folder === '收件箱' ? 'inbox' : 'folder'} size={12} />
               <span className="truncate">{g.folder}</span>
-              <span className="num">{`${g.items.length}条`}</span>
+              <span className="num">{`${g.items.length} 条`}</span>
               {g.pending.length > 1 && (
                 <button className="btn btn-ghost btn-xs" disabled={pv.busy} onClick={() => void pv.take(g.pending.map((i) => i.id))}>
                   收下这组
@@ -646,7 +646,7 @@ function FileSection(props: { items: DreamItem[]; stay: number; stayWhy: { path:
               <span>{s.why || 'AI 拿不准放哪'}</span>
             </li>
           ))}
-          {props.stayWhy.length > 20 && <li className="more">{`还有${props.stayWhy.length - 20}条留在收件箱`}</li>}
+          {props.stayWhy.length > 20 && <li className="more">{`还有 ${props.stayWhy.length - 20} 条留在收件箱`}</li>}
         </ul>
       )}
     </section>
@@ -659,7 +659,7 @@ function OldImagesSummary({ info }: { info: NonNullable<DreamItem['oldImages']> 
   const shared = info.kept.filter((k) => k.why === 'shared').length
   const unused = info.kept.filter((k) => k.why === 'unused').length
   const other = info.kept.length - shared - unused
-  const why = [shared && `${shared}张几篇都在用`, unused && `${unused}张没有哪篇在用`, other && `${other}张这次先不挪（预览里写了原因）`].filter(Boolean).join('，')
+  const why = [shared && `${shared} 张几篇都在用`, unused && `${unused} 张没有哪篇在用`, other && `${other} 张本次暂不移动（原因见预览）`].filter(Boolean).join('，')
   return (
     <>
       <div className="dimg" data-testid="old-images-summary">
@@ -670,12 +670,12 @@ function OldImagesSummary({ info }: { info: NonNullable<DreamItem['oldImages']> 
           </Fragment>
         ))}
         <span className="more">
-          {`${info.moves.length > 2 ? `还有${info.moves.length - 2}张 · ` : ''}共改${info.examples.length}篇${links}处链接`}
+          {`${info.moves.length > 2 ? `还有 ${info.moves.length - 2} 张 · ` : ''}共修改 ${info.examples.length} 篇 ${links} 处链接`}
         </span>
       </div>
       {info.kept.length > 0 && (
         <p className="dkeep">
-          {`${info.kept.length}张不挪：${why}。`}
+          {`${info.kept.length} 张不移动：${why}。`}
         </p>
       )}
     </>

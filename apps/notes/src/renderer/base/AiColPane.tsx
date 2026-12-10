@@ -101,7 +101,7 @@ function AiForm(props: { tb: AiTable; col: string | null; def: AiColDef | null; 
     select: t('AI 从选项里挑一个；它觉得都不合适时可以新起一个。'),
     multi: t('AI 挑 1 到 3 个，写成一行 [a, b]；用过的选项优先。'),
     number: t('AI 只写一个数；写不出数的那一格空着，说明为什么。'),
-    note: t('每一讲新建一篇《{example}》，放进 {folder}/，正文是带 AI 标志的 AI 块；这一格连过去，那篇开头写「{back}」。', { example: `${exampleName} ${fresh}`, folder, back: def?.twoWay ?? aiTwoWayName(tb.folder) }),
+    note: t('每一讲新建一篇《{example}》，保存到 {folder}/，正文为带 AI 标志的 AI 块；此格链接到该笔记，笔记开头写入「{back}」。', { example: `${exampleName} ${fresh}`, folder, back: def?.twoWay ?? aiTwoWayName(tb.folder) }),
   }
   const newDef = (): AiColDef => ({
     type: 'ai',
@@ -137,7 +137,7 @@ function AiForm(props: { tb: AiTable; col: string | null; def: AiColDef | null; 
     tb.edit(next)
     setAiOpen({ editing: false })
     if (rerun) void runColumn(tb.id, props.col, 'all', { src })
-    else app().notice(t('存了「{col}」的新要求：旧的格子先留着，点「整列重跑」才换', { col: props.col }))
+    else app().notice(t('已保存「{col}」的新要求：保留旧格内容，点击「整列重新运行」后更新', { col: props.col }))
   }
   const done = ctx.recs.filter((r) => props.col && aiCellOf(ctx, r, props.col).state !== 'empty').length
 
@@ -182,7 +182,7 @@ function AiForm(props: { tb: AiTable; col: string | null; def: AiColDef | null; 
         <div>
           <div className="l">
             {t('放成')}
-            {out === null && prompt.trim() && <span className="t3 guess">{t('照你写的猜的，能改')}</span>}
+            {out === null && prompt.trim() && <span className="t3 guess">{t('根据描述推测，可修改')}</span>}
           </div>
           <div className="outs" role="radiogroup" aria-label={t('放成')} /* 不翻：data-part 给 e2e 和样式认 */ data-part="放成什么">
             {AI_OUTPUTS.map((x) => (
@@ -207,18 +207,18 @@ function AiForm(props: { tb: AiTable; col: string | null; def: AiColDef | null; 
           </select>
         </div>
         <div className="frow2">
-          <span className="k">{t('用哪家')}</span>
+          <span className="k">{t('AI 引擎')}</span>
           {eng && (
             <AiPicker
               look="box"
               ids={{ family: 'aic-pick', model: 'aic-pick-model', effort: 'aic-pick-effort' }}
-              familyMenu={t('这一列用哪一家')}
-              familyHead={t('这一列用哪一家')}
-              label={t('用哪家')}
+              familyMenu={t('此列的 AI 引擎')}
+              familyHead={t('此列的 AI 引擎')}
+              label={t('AI 引擎')}
               families={eng.engines.map(engineFamily)}
               lead={{ label: t('跟 AI 对话'), sub: eng.label, logo: eng.chat.engine }}
               value={valueOf(pick as AiPick | null)}
-              unsetEffort={{ label: t('默认档'), note: t('不指定，用它自己的') }}
+              unsetEffort={{ label: t('默认'), note: t('不指定，用它自己的') }}
               onFamily={(id) => setPick(id === null ? null : nextPick(pick as AiPick | null, eng.engines, { family: id }))}
               onModel={(m) => setPick(nextPick(pick as AiPick | null, eng.engines, { model: m }))}
               onEffort={(e) => setPick(nextPick(pick as AiPick | null, eng.engines, { effort: e }))}
@@ -227,26 +227,26 @@ function AiForm(props: { tb: AiTable; col: string | null; def: AiColDef | null; 
         </div>
         {props.col ? (
           <div className="ffoot">
-            <span className="t3">{t('改了要求，旧的 {n} 格先留着', { n: done })}</span>
+            <span className="t3">{t('要求已修改，保留旧的 {n} 格', { n: done })}</span>
             <span className="sp" />
             <button type="button" className="btn ghost" onClick={() => setAiOpen({ editing: false })}>
               {t('取消')}
             </button>
             <button type="button" className="btn" disabled={!prompt.trim()} onClick={() => save(false)}>
-              {t('只存要求')}
+              {t('仅保存要求')}
             </button>
             <button type="button" className="btn solid" disabled={!prompt.trim()} onClick={() => save(true)}>
               <Codicon name="refresh" size={14} />
-              {t('照新要求重跑')}
+              {t('按新要求重新运行')}
             </button>
           </div>
         ) : (
           <div className="ffoot">
-            <span className="t3">{N > AI_SAMPLE ? t('先跑 {k} 条给你看，满意了再跑剩下 {n} 条', { k: AI_SAMPLE, n: N - AI_SAMPLE }) : t('先跑 {k} 条给你看', { k: Math.min(N, AI_SAMPLE) })}</span>
+            <span className="t3">{N > AI_SAMPLE ? t('先运行 {k} 条预览，确认后再运行其余 {n} 条', { k: AI_SAMPLE, n: N - AI_SAMPLE }) : t('先运行 {k} 条预览', { k: Math.min(N, AI_SAMPLE) })}</span>
             <span className="sp" />
             <button type="button" className="btn solid" disabled={!prompt.trim() || !N} onClick={sample}>
               <Codicon name="play" size={14} />
-              {t('先跑前 {k} 条', { k: AI_SAMPLE })}
+              {t('先运行前 {k} 条', { k: AI_SAMPLE })}
             </button>
           </div>
         )}
@@ -310,7 +310,7 @@ function AiColPage(props: { tb: AiTable; col: string; def: AiColDef }) {
             <AiValue ctx={ctx} rec={r} col={col} />
           </div>
         )
-    } else inner = <div className="one wait">{st === 'stopped' ? t('停下了，没写') : st === 'error' ? t('没写出来：{why}', { why: run?.cells[r.path]?.error ?? '' }) : t('还没跑')}</div>
+    } else inner = <div className="one wait">{st === 'stopped' ? t('已停止，未写入') : st === 'error' ? t('没写出来：{why}', { why: run?.cells[r.path]?.error ?? '' }) : t('未运行')}</div>
     return (
       <div key={r.path} className={'scard' + (st === 'running' ? ' run' : '')} /* 不翻：data-part 给 e2e 和样式认 */ data-part="样例" data-path={r.path}>
         <div className="h">
@@ -319,7 +319,7 @@ function AiColPage(props: { tb: AiTable; col: string; def: AiColDef }) {
           <span className="nm">{r.name}</span>
           {v.state !== 'empty' && !run?.job && (
             <>
-              <button type="button" className="ib" aria-label={t('重跑「{name}」这一格', { name: r.name })} data-tip={t('重跑这一格')} onClick={() => void runColumn(tb.id, col, 'one', { paths: [r.path] })}>
+              <button type="button" className="ib" aria-label={t('重新运行「{name}」这一格', { name: r.name })} data-tip={t('重新运行这一格')} onClick={() => void runColumn(tb.id, col, 'one', { paths: [r.path] })}>
                 <Codicon name="refresh" size={14} />
               </button>
               {v.note?.path && (
@@ -343,7 +343,7 @@ function AiColPage(props: { tb: AiTable; col: string; def: AiColDef }) {
   const stop = (
     <button type="button" className="btn" onClick={() => stopColumn(tb.folder, col)}>
       <Codicon name="debug-stop" size={14} />
-      {t('停下')}
+      {t('停止')}
       <span className="k">esc</span>
     </button>
   )
@@ -352,7 +352,7 @@ function AiColPage(props: { tb: AiTable; col: string; def: AiColDef }) {
     foot = (
       <>
         <EngineLogo id={eng.id} size={14} className="aic-pulse" />
-        <span className="msg">{t('先跑前 {k} 条 · {n}/{k}', { k: Object.keys(run!.cells).length, n: Object.values(run!.cells).filter((c) => c.state === 'done').length })}</span>
+        <span className="msg">{t('先运行前 {k} 条 · {n}/{k}', { k: Object.keys(run!.cells).length, n: Object.values(run!.cells).filter((c) => c.state === 'done').length })}</span>
         <span className="sp" />
         {stop}
         {bar}
@@ -377,29 +377,29 @@ function AiColPage(props: { tb: AiTable; col: string; def: AiColDef }) {
         <span className="sp" />
         <button type="button" className="btn solid" onClick={() => void runColumn(tb.id, col, 'rest')}>
           <Codicon name="play" size={14} />
-          {t('全跑剩下 {n} 条', { n: empty })}
+          {t('运行剩下的 {n} 条', { n: empty })}
         </button>
       </>
     )
   else if (phase === 'stopped' || phase === 'partial')
     foot = (
       <>
-        <span className="msg">{phase === 'stopped' ? t('停在 {n}/{all}，写好的都存了', { n: filled, all: N }) : t('{n}/{all} 格填好了', { n: filled, all: N })}</span>
+        <span className="msg">{phase === 'stopped' ? t('已停止于 {n}/{all}，已写入的内容已保存', { n: filled, all: N }) : t('已填写 {n}/{all} 格', { n: filled, all: N })}</span>
         <span className="sp" />
         <button type="button" className="btn solid" onClick={() => void runColumn(tb.id, col, 'rest')}>
           <Codicon name="play" size={14} />
-          {t('接着跑剩下 {n} 条', { n: empty })}
+          {t('继续运行剩下的 {n} 条', { n: empty })}
         </button>
       </>
     )
   else
     foot = (
       <>
-        <span className="msg">{def.newRows === 'auto' ? t('{n} 格都填好了 · 新加的一讲会自动填', { n: N }) : t('{n} 格都填好了 · 新加的一讲要点重跑才填', { n: N })}</span>
+        <span className="msg">{def.newRows === 'auto' ? t('已填写全部 {n} 格 · 新增的讲次将自动填写', { n: N }) : t('已填写全部 {n} 格 · 新增的讲次需重新运行后填写', { n: N })}</span>
         <span className="sp" />
         <button type="button" className="btn" onClick={() => void runColumn(tb.id, col, 'all')}>
           <Codicon name="refresh" size={14} />
-          {t('整列重跑')}
+          {t('整列重新运行')}
         </button>
       </>
     )
@@ -418,7 +418,7 @@ function AiColPage(props: { tb: AiTable; col: string; def: AiColDef }) {
           </span>
           <span>{t('读什么')}</span>
           <span className="v">{def.reads === 'note' ? t('那一讲的笔记全文') : t('笔记加它配着的 PDF、网页')}</span>
-          <span>{t('用哪家')}</span>
+          <span>{t('AI 引擎')}</span>
           <span className="v">
             <EngineLogo id={eng.id} size={12} /> {eng.label}
           </span>
@@ -432,7 +432,7 @@ function AiColPage(props: { tb: AiTable; col: string; def: AiColDef }) {
         <div className="sect">
           {t('样例 · 前 {k} 条', { k: Math.min(AI_SAMPLE, N) })}
           <span className="sp" />
-          {phase === 'sampled' && t('看着行就全跑')}
+          {phase === 'sampled' && t('结果满意后再全部运行')}
         </div>
         {recs.slice(0, AI_SAMPLE).map(card)}
         {showRows && (
@@ -464,12 +464,12 @@ function AiColPage(props: { tb: AiTable; col: string; def: AiColDef }) {
                         </>
                       ) : (
                         <span className="wait" title={run?.cells[r.path]?.error}>
-                          {st === 'stopped' ? t('停下了，没写') : st === 'error' ? t('没写出来') : t('还没跑')}
+                          {st === 'stopped' ? t('已停止，未写入') : st === 'error' ? t('没写出来') : t('未运行')}
                         </span>
                       )}
                     </span>
                     {(v.state !== 'empty' || st === 'error') && !run?.job && (
-                      <button type="button" className="ib" aria-label={t('重跑「{name}」这一格', { name: r.name })} data-tip={t('重跑这一格')} onClick={() => void runColumn(tb.id, col, 'one', { paths: [r.path] })}>
+                      <button type="button" className="ib" aria-label={t('重新运行「{name}」这一格', { name: r.name })} data-tip={t('重新运行这一格')} onClick={() => void runColumn(tb.id, col, 'one', { paths: [r.path] })}>
                         <Codicon name="refresh" size={14} />
                       </button>
                     )}

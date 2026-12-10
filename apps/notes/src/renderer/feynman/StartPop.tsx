@@ -33,15 +33,15 @@ export function StartPop(props: { at: { x: number; y: number }; items: PickItem[
   const left = Math.min(props.at.x, window.innerWidth - 320)
   const top = Math.max(8, Math.min(props.at.y, window.innerHeight - 380))
   return createPortal(
-    <div className="fy-pop" ref={box} role="dialog" aria-label={t('费曼学习 · 讲哪个点')} data-testid="fy-start" style={{ left, top }} onMouseDown={(e) => e.stopPropagation()}>
+    <div className="fy-pop" ref={box} role="dialog" aria-label={t('费曼学习 · 选择讲解点')} data-testid="fy-start" style={{ left, top }} onMouseDown={(e) => e.stopPropagation()}>
       <div className="t">
         <Codicon name="mortar-board" size={14} />
-        {t('费曼学习 · 讲哪个点')}
+        {t('费曼学习 · 选择讲解点')}
       </div>
       <div className="grs">
         <div className="gr one">
           <span className="gx">
-            <b>{t('一个知识点 · 3到5分钟')}</b>
+            <b>{t('一个知识点 · 3 到 5 分钟')}</b>
             <span>{t('先点导图的一支或框选几张卡，再点这里；也能直接写：')}</span>
             <input
               value={v}

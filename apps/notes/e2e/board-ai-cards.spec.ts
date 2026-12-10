@@ -54,7 +54,7 @@ for (const skin of [null, 'petrol'] as const) {
       await expect(cards).toHaveCount(2)
       await expect(cards.nth(0)).toContainText('残差连接为什么能训得深')
       await expect(cards.nth(1)).toContainText('层数翻倍以后准确率还在涨')
-      await expect(col.locator('.db-meta, .meta').first()).toContainText('2张')
+      await expect(col.locator('.db-meta, .meta').first()).toContainText('2 张')
 
       // 卡头两行：块名一行不省略，下一行「Claude Code · Opus 5.5 · 回到 AI 对话」也不省略
       for (const k of [0, 1]) {

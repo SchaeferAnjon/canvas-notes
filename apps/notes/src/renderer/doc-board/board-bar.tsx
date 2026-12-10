@@ -17,6 +17,7 @@ import { type BarItem, SelBar } from '../multi-select/SelBar'
 import { type MenuRow, SelMenu } from '../multi-select/SelMenu'
 import { InfoCard, NotePick } from '../multi-select/SelPopups'
 import { type AlignKind, alignPlaced } from './board-select'
+import { topRowBoxes } from './top-hint'
 
 type Rect = { x: number; y: number; w: number; h: number }
 
@@ -74,10 +75,10 @@ export function useBoardBar(c: BoardBarCtx): { node: ReactNode; act(k: string, e
   }
 
   const items: BarItem[] = [
-    { k: 'align', label: t('对齐'), icon: 'list-flat', menu: true, tip: t('对齐和等距：只挪空白处的卡，列里的卡照文档顺序') },
-    { k: 'col', label: t('放进列'), icon: 'split-horizontal', menu: true, tip: t('放进一列、或者挪进一块新白板') },
-    { k: 'ai', label: t('问AI'), ai: true, keep: true, tip: t('把这几张一起交给 AI：总结、出题、画导图'), keys: keyFor('ask-ai') },
-    { k: 'tidy', label: t('AI整理'), ai: true, tip: t('AI 把这几张重新归类、排好、起标题：先给你看改前改后，收下才写') },
+    { k: 'align', label: t('对齐'), icon: 'list-flat', menu: true, tip: t('对齐和等距：仅移动空白处的卡片，列中的卡片按文档顺序排列') },
+    { k: 'col', label: t('添加到列'), icon: 'split-horizontal', menu: true, tip: t('添加到列或移到新白板') },
+    { k: 'ai', label: t('问 AI'), ai: true, keep: true, tip: t('把这几张一起交给 AI：总结、出题、画导图'), keys: keyFor('ask-ai') },
+    { k: 'tidy', label: t('AI 整理'), ai: true, tip: t('AI 重新归类、排列并命名这些卡片：先显示改前改后对比，收下后写入') },
     { k: 'anki', label: t('出卡'), icon: 'symbol-event', tip: t('出卡：AI 先把这几张改成问答卡，一张张过，再送进 Anki') },
     { k: 'feynman', label: t('费曼讲这几张'), icon: 'mortar-board', tip: t('费曼学习：讲给 AI 学生听，讲的时候这几张先盖住') },
     ...(c.style ? [{ k: 'style', label: t('样式'), icon: 'paintcan' as const, menu: true as const, tip: t('卡片样式：纸面、磨砂玻璃、描边、彩头、横线纸，颜色跟主题的六色') }] : []),
@@ -99,18 +100,18 @@ export function useBoardBar(c: BoardBarCtx): { node: ReactNode; act(k: string, e
       return p.x === x.x && p.y === x.y ? [] : [{ unit: x.unit, x: p.x, y: p.y }]
     })
     const did: Record<AlignKind, string> = {
-      left: t('左对齐了'),
-      hc: t('水平居中了'),
-      right: t('右对齐了'),
-      top: t('顶对齐了'),
-      vc: t('垂直居中了'),
-      bottom: t('底对齐了'),
-      dh: t('横着等距了'),
-      dv: t('竖着等距了'),
-      tidy: t('排整齐了'),
+      left: t('已左对齐'),
+      hc: t('已水平居中'),
+      right: t('已右对齐'),
+      top: t('已顶对齐'),
+      vc: t('已垂直居中'),
+      bottom: t('已底对齐'),
+      dh: t('已水平等距分布'),
+      dv: t('已垂直等距分布'),
+      tidy: t('已整齐排列'),
     }
-    if (!moves.length) return c.toast(t('已经是这样摆的了，文件没动'))
-    c.write(placeUnits(c.cur.current, moves), t('{did}：只改了这{n}张的位置行，正文一个字没动', { did: did[kind], n: cards.length }))
+    if (!moves.length) return c.toast(t('已是当前排列，文件未更改'))
+    c.write(placeUnits(c.cur.current, moves), t('{did}：仅更改了这 {n} 张的位置行，正文未更改', { did: did[kind], n: cards.length }))
   }
   const intoNewColumn = () => {
     // 不翻：写进文件的列名（和工具板「列」一样）
@@ -118,13 +119,13 @@ export function useBoardBar(c: BoardBarCtx): { node: ReactNode; act(k: string, e
     const t1 = addSection(c.cur.current, name, null, c.board.level)
     const col = splitDoc(t1).columns.at(-1)!
     c.pendingRename.current = { name, filled: true }
-    c.write(moveUnits(t1, fresh(c.cur.current), col, null), t('放进了新的一列：文档末尾新起一节「## 新的列」，这{n}段挪了进去', { n }))
+    c.write(moveUnits(t1, fresh(c.cur.current), col, null), t('已添加到新列：文档末尾新建一节「## 新的列」，{n} 段已移入', { n }))
     c.setSelected(new Set())
   }
   const intoColumn = (ci: number) => {
     const col = splitDoc(c.cur.current).columns[ci]
     if (!col) return
-    c.write(moveUnits(c.cur.current, fresh(c.cur.current), col, null), t('放进了「{name}」：这{n}段挪到那一节末尾，位置行去掉了', { name: col.title ?? t('开头'), n }))
+    c.write(moveUnits(c.cur.current, fresh(c.cur.current), col, null), t('已添加到「{name}」：{n} 段已移到该节末尾，位置行已移除', { name: col.title ?? t('开头'), n }))
     c.setSelected(new Set())
   }
   /** 两篇一次提交（挪进新白板、移到别的笔记）：底部提示的「撤回」两篇一起回去 */
@@ -147,7 +148,7 @@ export function useBoardBar(c: BoardBarCtx): { node: ReactNode; act(k: string, e
     c.apply(replaceUnits(c.cur.current, list, `[[${name}]]`))
     c.setSelected(new Set())
     try {
-      await commitTwo(path, t('挪进了新白板《{name}》：新建了一篇放这{n}段，这里留一张子白板卡；两篇一次提交', { name, n: list.length }), t('撤回了：那几段回到了白板上，新白板也没了'))
+      await commitTwo(path, t('已移到新白板《{name}》：新建一篇存放这 {n} 段，此处保留一张子白板卡片；两篇合并为一次提交', { name, n: list.length }), t('已撤销：这几段已回到白板，新白板已删除'))
     } catch (e) {
       c.toast(String((e as Error).message ?? e))
     }
@@ -165,11 +166,11 @@ export function useBoardBar(c: BoardBarCtx): { node: ReactNode; act(k: string, e
       } else {
         const now = (await window.cn.readNote(target)).text
         const r = await window.cn.writeNote(target, now.replace(/\n+$/, '') + (now.trim() ? '\n\n' : '') + body + '\n', now)
-        if (!r.ok) throw new Error(t('《{name}》刚被别处改过，这次没挪', { name: titleOf(target) }))
+        if (!r.ok) throw new Error(t('《{name}》刚在别处被修改，本次未移动', { name: titleOf(target) }))
       }
       c.apply(removeUnits(c.cur.current, list))
       c.setSelected(new Set())
-      await commitTwo(target, t('挪了{n}张到《{name}》：两篇一次提交，撤回两篇一起回去', { n: list.length, name: titleOf(target) }), t('撤回了：那几段回到了白板上'))
+      await commitTwo(target, t('已将 {n} 张移到《{name}》：两篇合并为一次提交，撤销时两篇一并还原', { n: list.length, name: titleOf(target) }), t('已撤销：这几段已回到白板'))
     } catch (e) {
       c.toast(String((e as Error).message ?? e))
     }
@@ -184,12 +185,12 @@ export function useBoardBar(c: BoardBarCtx): { node: ReactNode; act(k: string, e
       ids.push(freshId(text))
       text = appendPlaced(text, c.cur.current.slice(u.from, u.to), x, y)
     }
-    if (c.write(text, t('复制了一份：文档末尾多了这{n}段，各带一行位置', { n }))) c.setSelected(new Set(ids))
+    if (c.write(text, t('已创建副本：文档末尾新增 {n} 段，各带一行位置', { n }))) c.setSelected(new Set(ids))
   }
   const merge = () => {
     try {
       const r = mergeUnits(c.cur.current, fresh(c.cur.current))
-      if (c.write(r.text, t('合成了一张：这{n}段挪到一起、字不改，前面一行记着「这{n}段是一张」', { n }))) c.setSelected(new Set([r.id]))
+      if (c.write(r.text, t('已合并为一张：{n} 段已移到一起，文字未更改，前面一行注明「这 {n} 段是一张」', { n }))) c.setSelected(new Set([r.id]))
     } catch (e) {
       c.toast(String((e as Error).message ?? e))
     }
@@ -197,7 +198,7 @@ export function useBoardBar(c: BoardBarCtx): { node: ReactNode; act(k: string, e
   const copy = () => {
     const text = md()
     void navigator.clipboard.writeText(text).then(
-      () => c.toast(t('拷贝了{n}张：贴进文档是这{n}段原文，贴进白板是{n}张卡', { n })),
+      () => c.toast(t('已拷贝 {n} 张：粘贴到文档为 {n} 段原文，粘贴到白板为 {n} 张卡片', { n })),
       (e) => c.toast(String((e as Error).message ?? e)),
     )
   }
@@ -259,8 +260,8 @@ export function useBoardBar(c: BoardBarCtx): { node: ReactNode; act(k: string, e
       const inCol = n - frees
       const off = frees < 2
       return [
-        { head: t('只挪空白处的{n}张', { n: frees }) },
-        ...(off ? [{ note: t('选中的都在列里：列里的卡照文档顺序一张接一张，不用对齐。') }] : inCol ? [{ note: t('列里的{n}张照文档顺序，不跟着挪。', { n: inCol }) }] : []),
+        { head: t('仅移动空白处的 {n} 张', { n: frees }) },
+        ...(off ? [{ note: t('选中的都在列里：列里的卡照文档顺序一张接一张，不用对齐。') }] : inCol ? [{ note: t('列中的 {n} 张按文档顺序排列，不移动。', { n: inCol }) }] : []),
         { v: 'left', label: t('左对齐'), glyph: 'left', off },
         { v: 'hc', label: t('水平居中'), glyph: 'hc', off },
         { v: 'right', label: t('右对齐'), glyph: 'right', off },
@@ -277,12 +278,12 @@ export function useBoardBar(c: BoardBarCtx): { node: ReactNode; act(k: string, e
     if (k === 'col') {
       const cols = c.board.columns.map((col, ci) => ({ col, ci })).filter((x) => x.col.head && !x.col.ask && x.col.title)
       return [
-        { v: 'new', label: t('放进新的一列'), icon: 'split-horizontal' },
+        { v: 'new', label: t('添加到新列'), icon: 'split-horizontal' },
         'sep',
-        { head: t('放进已有的列') },
-        ...cols.map((x) => ({ v: 'col:' + x.ci, label: t('放进「{name}」', { name: x.col.title! }), icon: 'arrow-right' as const })),
+        { head: t('添加到已有列') },
+        ...cols.map((x) => ({ v: 'col:' + x.ci, label: t('移到「{name}」', { name: x.col.title! }), icon: 'arrow-right' as const })),
         'sep',
-        { v: 'board', label: t('挪进一块新白板'), icon: 'layout' },
+        { v: 'board', label: t('移到新白板'), icon: 'layout' },
       ]
     }
     const lead: MenuRow[] = folded.flatMap((f) => {
@@ -293,7 +294,7 @@ export function useBoardBar(c: BoardBarCtx): { node: ReactNode; act(k: string, e
       ...lead,
       ...(lead.length ? ['sep' as const] : []),
       { v: 'merge', label: t('合成一张'), icon: 'combine' },
-      { v: 'dup', label: t('复制一份'), icon: 'copy', keys: keyFor('dup-block') },
+      { v: 'dup', label: t('复制'), icon: 'copy', keys: keyFor('dup-block') },
       { v: 'moveto', label: t('移到别的笔记…'), icon: 'go-to-file' },
       'sep',
       { v: 'all', label: t('全选'), icon: 'check', keys: keyFor('select-all') },
@@ -320,7 +321,7 @@ export function useBoardBar(c: BoardBarCtx): { node: ReactNode; act(k: string, e
   const node = show ? (
     <>
       <SelBar
-        count={t('已选{n}张', { n })}
+        count={t('已选 {n} 张', { n })}
         items={c.readOnly ? items.filter((it) => ['ai', 'copy', 'more'].includes(it.k)) : items}
         foldOrder={FOLD}
         label={t('选中的几张')}
@@ -337,14 +338,14 @@ export function useBoardBar(c: BoardBarCtx): { node: ReactNode; act(k: string, e
           })
           const a = area.getBoundingClientRect()
           const sel = rs.length ? { left: Math.min(...rs.map((r) => r.left)), top: Math.min(...rs.map((r) => r.top)), right: Math.max(...rs.map((r) => r.right)), bottom: Math.max(...rs.map((r) => r.bottom)) } : null
-          return { sel, area: { left: a.left, top: a.top, right: a.right, bottom: a.bottom } }
+          return { sel, area: { left: a.left, top: a.top, right: a.right, bottom: a.bottom }, avoid: topRowBoxes(area) }
         }}
         onAct={(k, el, folded) => act(k, el, folded)}
       />
       {menu && menu.k !== 'moveto' && (
         <SelMenu
           at={menu.at}
-          label={menu.k === 'align' ? t('对齐') : menu.k === 'col' ? t('放进列') : t('更多')}
+          label={menu.k === 'align' ? t('对齐') : menu.k === 'col' ? t('添加到列') : t('更多')}
           testid={'db-menu-' + menu.k}
           rows={rowsOf(menu.k, menu.folded)}
           onPick={pickMenu}
@@ -353,8 +354,8 @@ export function useBoardBar(c: BoardBarCtx): { node: ReactNode; act(k: string, e
       )}
       {menu?.k === 'moveto' && <NotePick at={menu.at} notes={c.notes} self={c.notePath} openPaths={new Set([...NoteDoc.open].map((d) => d.path))} onPick={(p) => (setMenu(null), c.focus(), void moveToNote(p))} onClose={() => (setMenu(null), c.focus())} />}
       {info && (
-        <InfoCard at={info.at} title={t('出卡 · 这{n}张', { n })} onClose={() => (setInfo(null), c.focus())}>
-          {t('开读 PDF 出卡用的同一个弹窗：AI 先把这{n}张改成问答卡（学习卡 · 问答），一张张过，再送进 Anki；牌组照这篇所在的文件夹。白板上的字不改。', { n })}
+        <InfoCard at={info.at} title={t('出卡 · 这 {n} 张', { n })} onClose={() => (setInfo(null), c.focus())}>
+          {t('开读 PDF 出卡用的同一个弹窗：AI 先把这 {n} 张改成问答卡（学习卡 · 问答），一张张过，再送进 Anki；牌组照这篇所在的文件夹。白板上的字不改。', { n })}
         </InfoCard>
       )}
     </>

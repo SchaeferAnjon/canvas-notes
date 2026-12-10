@@ -52,7 +52,7 @@ describe('一次提交的两版', () => {
     const h = commit('可视化：高维准正交')
     const r = await diffOf(root, { kind: 'commit', hash: h }, null)
     const md = r.files.find((f) => f.kind === 'md')!
-    expect(md).toMatchObject({ status: 'changed', before: NOTE, after: big, added: 1, removed: 0, summary: '「第 10 页」那段加了链接「可视化 · 高维准正交」' })
+    expect(md).toMatchObject({ status: 'changed', before: NOTE, after: big, added: 1, removed: 0, summary: '「第 10 页」一节添加链接「可视化 · 高维准正交」' })
     const html = r.files.find((f) => f.kind === 'html')!
     expect(html.status).toBe('new')
     expect(html.summary).toMatch(/^新建「高维准正交.html」· \d+ KB$/)
@@ -81,7 +81,7 @@ describe('一次提交的两版', () => {
     renameSync(join(root, '收件箱/冰洞.md'), join(root, '剪藏/旅行/冰洞.md'))
     const h = commit('挪')
     const r = await diffOf(root, { kind: 'commit', hash: h }, null)
-    expect(r.files).toEqual([expect.objectContaining({ path: '剪藏/旅行/冰洞.md', from: '收件箱/冰洞.md', status: 'moved', summary: '从 收件箱 挪到 剪藏/旅行', exists: true })])
+    expect(r.files).toEqual([expect.objectContaining({ path: '剪藏/旅行/冰洞.md', from: '收件箱/冰洞.md', status: 'moved', summary: '从 收件箱 移到 剪藏/旅行', exists: true })])
   })
 
   it('两篇并排（可能重复）：左右是两个文件', async () => {
@@ -99,14 +99,14 @@ describe('一次提交的两版', () => {
     put('a.md', '# a\n\n一句。\n刚打的字。\n')
     put('新的.md', '# 新的\n')
     const r = await diffOf(root, { kind: 'working' }, null)
-    expect(r).toMatchObject({ note: '还没提交的改动 · 2处', left: `上次提交 · ${h.slice(0, 7)}`, right: '现在 · 还没提交' })
+    expect(r).toMatchObject({ note: '未提交的改动 · 2 处', left: `上次提交 · ${h.slice(0, 7)}`, right: '当前 · 未提交' })
     expect(r.files).toEqual([
       expect.objectContaining({ path: 'a.md', status: 'changed', before: '# a\n\n一句。\n', after: '# a\n\n一句。\n刚打的字。\n', added: 1, removed: 0 }),
       expect.objectContaining({ path: '新的.md', status: 'new', before: null, after: '# 新的\n', added: 1 }),
     ])
     // 都提交了：标签头上写「都提交了」，不再写「0处」
     commit('都提交')
-    expect(await diffOf(root, { kind: 'working' }, null)).toMatchObject({ note: '都提交了', files: [] })
+    expect(await diffOf(root, { kind: 'working' }, null)).toMatchObject({ note: '已全部提交', files: [] })
   })
 })
 
@@ -127,28 +127,28 @@ describe('改了什么的一句人话', () => {
   }
   it('新建、删、HTML 带大小', () => {
     expect(summarize(e('new'), [], 'x')).toBe('新建「笔记」')
-    expect(summarize(e('deleted'), [], null)).toBe('删了「笔记」')
+    expect(summarize(e('deleted'), [], null)).toBe('删除「笔记」')
     expect(summarize(e('new', '课程/加速器.html'), [], null)).toBe('新建「加速器.html」· 18 KB')
   })
   it('末尾加一行；某段加一行；加链接；加几行；改某段；删某段', () => {
     const base = '# 标题\n\n## 第 5 页\n\n一句。\n\n## 第 6 页\n\n两句。\n'
-    expect(summarize(e('changed'), run(base, base + '\n相关：[[极光预报]]\n'), base + '\n相关：[[极光预报]]\n')).toBe('末尾加了链接「极光预报」')
+    expect(summarize(e('changed'), run(base, base + '\n相关：[[极光预报]]\n'), base + '\n相关：[[极光预报]]\n')).toBe('末尾添加链接「极光预报」')
     const mid = base.replace('一句。', '一句。\n再一句。')
-    expect(summarize(e('changed'), run(base, mid), mid)).toBe('「第 5 页」那段加了一行「再一句。」')
-    expect(summarize(e('changed'), run(base, base + '\n最后一句。\n'), base + '\n最后一句。\n')).toBe('末尾加了一行「最后一句。」')
+    expect(summarize(e('changed'), run(base, mid), mid)).toBe('「第 5 页」一节添加一行「再一句。」')
+    expect(summarize(e('changed'), run(base, base + '\n最后一句。\n'), base + '\n最后一句。\n')).toBe('末尾添加一行「最后一句。」')
     const links = base.replace('一句。', '一句。\n看 [[高维准正交]]\n和这个。')
-    expect(summarize(e('changed'), run(base, links), links)).toBe('「第 5 页」那段加了链接「高维准正交」')
+    expect(summarize(e('changed'), run(base, links), links)).toBe('「第 5 页」一节添加链接「高维准正交」')
     const many = base.replace('一句。', '一句。\n二。\n三。')
-    expect(summarize(e('changed'), run(base, many), many)).toBe('「第 5 页」那段加了 2 行')
+    expect(summarize(e('changed'), run(base, many), many)).toBe('「第 5 页」一节添加 2 行')
     const edit = base.replace('两句。', '改过的两句。')
-    expect(summarize(e('changed'), run(base, edit), edit)).toBe('改了「第 6 页」那段')
+    expect(summarize(e('changed'), run(base, edit), edit)).toBe('修改「第 6 页」一节')
     // AI 新写的包在 [!ai] 块里：头一行和它的「回到 AI 对话」链接不算，说块里的字
     const ai = base + '\n> [!ai] AI 写的 · Claude Code · Opus 5.5 · [回到 AI 对话](canvas-notes://chat?key=a&msg=1)\n> 转换插头。\n'
-    expect(summarize(e('changed'), run(base, ai), ai)).toBe('末尾加了一行「转换插头。」')
+    expect(summarize(e('changed'), run(base, ai), ai)).toBe('末尾添加一行「转换插头。」')
     const ai2 = base + '\n> [!ai] AI 写的 · Claude Code · [回到 AI 对话](canvas-notes://chat?key=a&msg=1)\n> 一。\n>\n> 看 [[极光]]\n'
-    expect(summarize(e('changed'), run(base, ai2), ai2)).toBe('末尾加了链接「极光」')
+    expect(summarize(e('changed'), run(base, ai2), ai2)).toBe('末尾添加链接「极光」')
     const del = base.replace('## 第 6 页\n\n两句。\n', '')
-    expect(summarize(e('changed'), run(base, del), del)).toBe('删了「第 6 页」那段')
+    expect(summarize(e('changed'), run(base, del), del)).toBe('删除「第 6 页」一节')
   })
   it('git diff --name-status -z：新建、改、删、挪', () => {
     expect(parseNameStatus('A\0a.md\0M\0b.md\0D\0c.md\0R100\0收件箱/x.md\0剪藏/x.md\0')).toEqual([

@@ -161,7 +161,7 @@ describe('附件用没用（attachUsage）', () => {
     let use = await attachUsage(root)
     expect(use['附件/k/刚写回来.png']).toMatchObject({ state: 'unsure', why: { k: 'recent' } })
     git(root, ['add', '-A'])
-    git(root, ['commit', '-q', '-m', '放回'])
+    git(root, ['commit', '-q', '-m', '恢复'])
     use = await attachUsage(root)
     expect(use['附件/k/刚写回来.png']?.state).toBe('unused')
   })

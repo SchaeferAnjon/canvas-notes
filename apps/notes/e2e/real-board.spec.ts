@@ -24,7 +24,7 @@ async function ask(page: Page, text: string) {
   await box.fill(text)
   await box.press('Enter')
   const t = Date.now()
-  await expect(chat(page).getByRole('button', { name: '停下' })).toBeVisible()
+  await expect(chat(page).getByRole('button', { name: '停止' })).toBeVisible()
   await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 8 * 60_000 })
   const msg = chat(page).getByTestId('ai-msg').last()
   const steps = await msg.getByTestId('ai-step').allTextContents()
@@ -48,7 +48,7 @@ function forgetSessions(run: Running) {
   console.log(`删掉了这次的会话记录：${mine.join('、') || '（没有）'}`)
 }
 
-test('真 Claude Code：/整理当前白板 把卡分成几列（文档里多几节，字一个不少）；/总结这块白板 存成卡片在最左一组最上面', async () => {
+test('真 Claude Code：/整理当前白板 把卡分成几列（文档里多几节，字一个不少）；/总结这块白板 保存为卡片在最左一组最上面', async () => {
   const run = await launch({ '项目/冰岛准备.md': BOARD }, { CN_AI_MODEL: 'sonnet' })
   const { page, vault } = run
   const file = () => readFileSync(join(vault, '项目/冰岛准备.md'), 'utf8')
@@ -58,7 +58,7 @@ test('真 Claude Code：/整理当前白板 把卡分成几列（文档里多几
     await expect(board(page)).toBeVisible()
     await openAi(page)
     await chat(page).getByTestId('ai-effort').click()
-    await page.getByRole('menu', { name: '想多久（effort）' }).getByRole('menuitemradio', { name: /^Low/ }).click()
+    await page.getByRole('menu', { name: '推理强度' }).getByRole('menuitemradio', { name: /^Low/ }).click()
 
     const r1 = await ask(page, '/整理当前白板')
     expect(r1.steps.join(' ')).toMatch(/看白板上有什么/)
@@ -76,8 +76,8 @@ test('真 Claude Code：/整理当前白板 把卡分成几列（文档里多几
 
     const r2 = await ask(page, '/总结这块白板')
     expect(r2.said.length).toBeGreaterThan(10)
-    await r2.msg.getByRole('button', { name: '存成卡片' }).click()
-    await expect(r2.msg).toContainText('存到了白板最左一组的最上面')
+    await r2.msg.getByRole('button', { name: '保存为卡片' }).click()
+    await expect(r2.msg).toContainText('已保存到白板最左一组的最上面')
     await expect(board(page).locator('.db-card .aifoot')).toHaveText(/^AI 总结的 · \d{4}-\d{2}-\d{2}$/)
     expect(file()).toMatch(/<!-- card id=s1 ai=\d{4}-\d{2}-\d{2} -->\n/)
     await page.screenshot({ path: 'test-results/real-board-summary.png' })

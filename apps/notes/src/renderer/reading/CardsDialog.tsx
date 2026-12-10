@@ -34,7 +34,7 @@ const dayOf = (iso: string) => {
   return dateText(ms, ms)
 }
 /** 费曼缺口那一条是哪种：讲错、含糊、没讲到、说错后改对、追问后补上、了解即可、讲清了 */
-const gapKind = (k: string) => (k === 'extra' ? tNow('了解即可') : k === 'recap' ? tNow('讲清了') : tNow(STATE_LABEL[k as CoreState] ?? k))
+const gapKind = (k: string) => (k === 'extra' ? tNow('了解即可') : k === 'recap' ? tNow('讲清') : tNow(STATE_LABEL[k as CoreState] ?? k))
 
 /** AI 没改出来的、以前送的没记字的：照原话和回答开头一段 */
 const plainCard = (it: CardItem): CardText => ({ q: it.question, a: it.lead.replace(/\s+/g, ' ').slice(0, 120), more: '', quote: it.quote ?? '' })
@@ -77,7 +77,7 @@ function Paper(p: { it: CardItem; card: CardText; editing: boolean; small?: bool
         )}
         {it.crop && (
           <div className="shot">
-            <img src={vaultImg(it.crop)} alt={t('我框的')} style={it.cropW ? { width: it.cropW } : undefined} />
+            <img src={vaultImg(it.crop)} alt={t('框选截图')} style={it.cropW ? { width: it.cropW } : undefined} />
           </div>
         )}
       </div>
@@ -117,47 +117,47 @@ export function HowTo(p: { st: AnkiStatus; onOpen(): void }) {
   const { st } = p
   const [copied, setCopied] = useState<'id' | 'cmd' | null>(null)
   return (
-    <div className="howto" role="region" aria-label={t('连上Anki')}>
+    <div className="howto" role="region" aria-label={t('连上 Anki')}>
       <div className="hrow">
         <i className={'dot' + (st.app ? ' g' : '')} />
-        <b>{t('Anki桌面版')}</b>
-        <span className={st.app ? 'ok' : ''}>{st.app ? (st.app.version ? t('装好了 · {v}', { v: st.app.version }) : t('装好了')) : t('没装')}</span>
+        <b>{t('Anki 桌面版')}</b>
+        <span className={st.app ? 'ok' : ''}>{st.app ? (st.app.version ? t('已安装 · {v}', { v: st.app.version }) : t('已安装')) : t('未安装')}</span>
         {!st.app && (
           <button className="btn btn-xs" onClick={() => void window.cnReading.ankiDownload()}>
             <Codicon name="cloud-download" size={14} />
-            {t('下载Anki')}
+            {t('下载 Anki')}
           </button>
         )}
       </div>
       <div className="hrow">
         <i className={'dot' + (st.addon ? ' g' : '')} />
-        <b>{t('AnkiConnect插件')}</b>
-        <span className={st.addon ? 'ok' : ''}>{st.addon ? t('装好了 · 编号2055492159') : t('Anki里「工具 › 附加组件 › 获取附加组件」，粘贴编号2055492159，重启Anki')}</span>
+        <b>{t('AnkiConnect 插件')}</b>
+        <span className={st.addon ? 'ok' : ''}>{st.addon ? t('已安装 · 编号 2055492159') : t('Anki 里「工具 › 附加组件 › 获取附加组件」，粘贴编号2055492159，重启 Anki')}</span>
         {!st.addon && (
           <button className="btn btn-xs" onClick={() => void navigator.clipboard.writeText('2055492159').then(() => setCopied('id'))}>
             <Codicon name="copy" size={14} />
-            {copied === 'id' ? t('拷好了') : t('复制编号')}
+            {copied === 'id' ? t('已拷贝') : t('拷贝编号')}
           </button>
         )}
       </div>
       <div className="hrow">
         <i className={'dot' + (st.connected ? ' g' : '')} />
-        <b>{t('Anki开着')}</b>
-        <span className={st.connected ? 'ok' : ''}>{st.connected ? t('开着') : t('没开着')}</span>
+        <b>{t('Anki 开着')}</b>
+        <span className={st.connected ? 'ok' : ''}>{st.connected ? t('开着') : t('未运行')}</span>
         {!st.connected && st.app && (
           <button className="btn btn-xs" onClick={p.onOpen}>
-            {t('打开Anki')}
+            {t('打开 Anki')}
           </button>
         )}
       </div>
       {/* 8765 被别的程序占着时 AnkiConnect 起不来（2026-11-22 用户截图：python3 -m http.server 8765 占着）：查是谁、关掉、重启 Anki */}
       <div className="hrow" data-testid="howto-port">
         <i className="dot none" />
-        <b>{t('8765端口被占时')}</b>
-        <span>{t('复制命令贴进终端，看是哪个程序占着；关掉它，再重启Anki')}</span>
+        <b>{t('8765 端口被占时')}</b>
+        <span>{t('拷贝命令并粘贴到终端，查看是哪个程序在占用；关闭该程序后重启 Anki')}</span>
         <button className="btn btn-xs" onClick={() => void navigator.clipboard.writeText('lsof -nP -iTCP:8765 -sTCP:LISTEN').then(() => setCopied('cmd'))}>
           <Codicon name="copy" size={14} />
-          {copied === 'cmd' ? t('拷好了') : t('复制命令')}
+          {copied === 'cmd' ? t('已拷贝') : t('拷贝命令')}
         </button>
       </div>
     </div>
@@ -166,9 +166,9 @@ export function HowTo(p: { st: AnkiStatus; onOpen(): void }) {
 
 /** Anki 没开、没装、连不上插件：一行说清楚，选的都留着 */
 function offText(st: AnkiStatus): string {
-  if (!st.app) return tNow('没找到Anki。装好Anki和AnkiConnect插件再送，选的都留着。')
-  if (!st.addon) return tNow('Anki里没装AnkiConnect插件。装好插件、重启Anki再送，选的都留着。')
-  return tNow('Anki没开着。选的都留着，开了接着送。')
+  if (!st.app) return tNow('未找到 Anki。安装 Anki 和 AnkiConnect 插件后再发送，已选内容会保留。')
+  if (!st.addon) return tNow('Anki 中未安装 AnkiConnect 插件。安装插件并重启 Anki 后再发送，已选内容会保留。')
+  return tNow('Anki 未运行。已选内容会保留，打开后继续发送。')
 }
 
 export interface CardsHostProps {
@@ -204,18 +204,18 @@ function sentText(r: { added: string[]; duplicates: string[]; failed: Record<str
     decks.length < 2
       ? tNow('牌组「{deck}」', { deck: decks[0] ?? '知识' }) // 不翻：没课程时 Anki 里的牌组名
       : !top
-        ? tNow('{n}个牌组', { n: decks.length })
+        ? tNow('{n} 个牌组', { n: decks.length })
         : !decks.includes(top)
-          ? tNow('牌组「{deck}」下的{n}个牌组', { deck: top, n: decks.length })
+          ? tNow('牌组「{deck}」下的 {n} 个牌组', { deck: top, n: decks.length })
           : subs.length === 1
             ? tNow('牌组「{deck}」和下面的「{sub}」', { deck: top, sub: subs[0]! })
-            : tNow('牌组「{deck}」和下面{n}个牌组', { deck: top, n: subs.length })
+            : tNow('牌组「{deck}」和下面 {n} 个牌组', { deck: top, n: subs.length })
   const failed = Object.keys(r.failed).length
   const p = { n: r.added.length, where, dups: r.duplicates.length, failed, error: Object.values(r.failed)[0] ?? '' }
-  if (p.dups && failed) return tNow('已送进Anki · {n}张（{where}），{dups}张Anki里已经有了，跳过，{failed}张没送进去：{error}', p)
-  if (p.dups) return tNow('已送进Anki · {n}张（{where}），{dups}张Anki里已经有了，跳过', p)
-  if (failed) return tNow('已送进Anki · {n}张（{where}），{failed}张没送进去：{error}', p)
-  return tNow('已送进Anki · {n}张（{where}）', p)
+  if (p.dups && failed) return tNow('已送入 Anki · {n} 张（{where}），{dups} 张在 Anki 中已存在，已跳过，{failed} 张发送失败：{error}', p)
+  if (p.dups) return tNow('已送入 Anki · {n} 张（{where}），{dups} 张在 Anki 中已存在，已跳过', p)
+  if (failed) return tNow('已送进 Anki · {n} 张（{where}），{failed} 张没送进去：{error}', p)
+  return tNow('已送进 Anki · {n} 张（{where}）', p)
 }
 
 /** 送：送好了提示条带「打开Anki」「撤回」；Anki 没开返回它的样子 */
@@ -232,13 +232,13 @@ async function sendNow(scope: CardScope, cards: { id: string; card: CardText }[]
   if (fey) await markGapsSent(fey.note, fey.round, ids, true)
   p.onToast({
     text: sentText(r),
-    act: { label: tNow('打开Anki'), run: () => void window.cnReading.openAnki(r.added).catch((e) => p.onNotice(errText(e))) },
+    act: { label: tNow('打开 Anki'), run: () => void window.cnReading.openAnki(r.added).catch((e) => p.onNotice(errText(e))) },
     undo: () =>
       void window.cnReading.undoCards(scope, ids).then(
         (u) =>
           u.error
             ? p.onNotice(u.error)
-            : (cardsChanged(), fey && void markGapsSent(fey.note, fey.round, ids, false), p.onNotice(tNow('撤回了：Anki 里删掉了这{n}张，笔记里不再标已送', { n: r.added.length }))),
+            : (cardsChanged(), fey && void markGapsSent(fey.note, fey.round, ids, false), p.onNotice(tNow('已撤销：已从 Anki 中删除这 {n} 张，笔记中已取消「已送」标记', { n: r.added.length }))),
         (e) => p.onNotice(errText(e)),
       ),
   })
@@ -340,8 +340,8 @@ function CardsDialog(p: CardsHostProps & { scope: CardScope }) {
     : drafting
       ? t('AI 在改写 {done}/{total}…', { done, total: fresh.length })
       : sentN
-        ? t('改好了{n}张 · {sent}张送过了，不再改写 · {by}', { n: fresh.length, sent: sentN, by: view.by })
-        : t('改好了{n}张 · {by}', { n: fresh.length, by: view.by })
+        ? t('已修改 {n} 张 · {sent} 张已发送，不再改写 · {by}', { n: fresh.length, sent: sentN, by: view.by })
+        : t('已修改 {n} 张 · {by}', { n: fresh.length, by: view.by })
 
   const step = (d: number) => {
     setEditing(false)
@@ -460,7 +460,7 @@ function CardsDialog(p: CardsHostProps & { scope: CardScope }) {
   if (it && !cards[it.id]) body = (
     <div className="drafting">
       <AiIcon job="cards" size={14} />
-      <span className="shimmer">{t('AI 在把第{n}问改成卡…', { n: i + 1 })}</span>
+      <span className="shimmer">{t('AI 在把第 {n} 问改成卡…', { n: i + 1 })}</span>
     </div>
   )
   else if (it && it.sent && !force.has(it.id))
@@ -471,7 +471,7 @@ function CardsDialog(p: CardsHostProps & { scope: CardScope }) {
         </div>
         <div className="orig done">
           <Codicon name="check" size={14} className="ok" />
-          {t('这一问送过了（{day}），这次不送。', { day: dayOf(it.sent.at) })}
+          {t('此问已发送（{day}），本次不发送。', { day: dayOf(it.sent.at) })}
           <button
             className="btn btn-xs"
             onClick={() => {
@@ -495,22 +495,22 @@ function CardsDialog(p: CardsHostProps & { scope: CardScope }) {
           <Codicon name={it.feynman ? 'mortar-board' : it.term ? 'bookmark' : it.quote !== undefined ? 'comment-discussion' : 'comment'} size={14} />
           <span>
             {it.term
-              ? t('你划成「{name}」的：「{text}」', { name: it.term.name || t('定义'), text: it.term.text })
+              ? t('划线为「{name}」：「{text}」', { name: it.term.name || t('定义'), text: it.term.text })
               : it.feynman
               ? it.feynman.said
-                ? t('{kind} · 你当时说：「{said}」', { kind: gapKind(it.feynman.kind), said: it.feynman.said })
+                ? t('{kind} · 原话：「{said}」', { kind: gapKind(it.feynman.kind), said: it.feynman.said })
                 : t('{kind} · 讲的时候没提到这一条', { kind: gapKind(it.feynman.kind) })
               : it.quote !== undefined
-                ? t('你当时问的：「{q}」 · 旁支，问的是「{quote}…」', { q: it.question, quote: it.quote.slice(0, 14) })
-                : t('你当时问的：「{q}」', { q: it.question })}
+                ? t('原问题：「{q}」 · 旁支，针对「{quote}…」', { q: it.question, quote: it.quote.slice(0, 14) })
+                : t('原问题：「{q}」', { q: it.question })}
           </span>
           {edited.has(it.id) && <span className="chip">{t('改过')}</span>}
         </div>
         <div className="keys">
           {editing ? (
-            <button className="btn btn-xs btn-primary" aria-label={t('改好了', { ctx: '按钮' })} onClick={saveEdit}>
+            <button className="btn btn-xs btn-primary" aria-label={t('保存', { ctx: '按钮' })} onClick={saveEdit}>
               <Codicon name="check" size={14} />
-              {t('改好了', { ctx: '按钮' })}
+              {t('保存', { ctx: '按钮' })}
               <kbd>↵</kbd>
             </button>
           ) : (
@@ -556,7 +556,7 @@ function CardsDialog(p: CardsHostProps & { scope: CardScope }) {
               <button
                 key={x.id}
                 className={[keep[x.id] ? '' : 'skip', k === i ? 'cur' : '', cards[x.id] ? '' : 'wait'].filter(Boolean).join(' ')}
-                aria-label={t('第{n}张', { n: k + 1 })}
+                aria-label={t('第 {n} 张', { n: k + 1 })}
                 onClick={() => (setEditing(false), setI(k))}
               >
                 {k + 1}
@@ -575,27 +575,27 @@ function CardsDialog(p: CardsHostProps & { scope: CardScope }) {
             </span>
             <span>
               <span className="dot" />
-              {t('已在Anki')}
+              {t('已在 Anki')}
             </span>
           </span>
         </div>
         <div className="rvbody">
-          {!view ? null : items.length ? body : <div className="drafting">{t('这里还没问过。读 PDF 时框一块问 AI，问过的都能出卡。')}</div>}
+          {!view ? null : items.length ? body : <div className="drafting">{t('暂无提问。阅读 PDF 时框选区域提问 AI，提问记录均可出卡。')}</div>}
           {failed && !drafting && <div className="orig warn">{failed}</div>}
         </div>
         {off && (
           <>
             <div className="warnrow" data-testid="anki-off">
               {waiting ? <Codicon name="loading" size={14} className="spin" /> : <Codicon name="warning" size={14} className="wr" />}
-              <span>{waiting ? t('在等Anki打开…打开了接着送') : offText(off)}</span>
+              <span>{waiting ? t('正在等待 Anki 打开…打开后继续发送') : offText(off)}</span>
               <span className="sp" />
               <button className="btn btn-xs" onClick={() => setHow((h) => !h)}>
                 <Codicon name="question" size={14} />
-                {t('怎么装')}
+                {t('安装方法')}
               </button>
               {off.app && !waiting && (
                 <button className="btn btn-xs" onClick={() => void openAnki()}>
-                  {t('打开Anki')}
+                  {t('打开 Anki')}
                 </button>
               )}
             </div>
@@ -609,7 +609,7 @@ function CardsDialog(p: CardsHostProps & { scope: CardScope }) {
           </div>
         )}
         <div className="df">
-          <span className="cnt num">{skipN ? t('要送{n}张 · 不送{skip}张', { n: keepN, skip: skipN }) : t('要送{n}张', { n: keepN })}</span>
+          <span className="cnt num">{skipN ? t('要送 {n} 张 · 不送 {skip} 张', { n: keepN, skip: skipN }) : t('要送 {n} 张', { n: keepN })}</span>
           <span className="sp" />
           <button className="btn btn-sm" onClick={() => closeCards()}>
             {t('取消')}
@@ -623,7 +623,7 @@ function CardsDialog(p: CardsHostProps & { scope: CardScope }) {
             ) : (
               <>
                 <Codicon name="send" size={14} />
-                {t('送进Anki · {n}张', { n: keepN })}
+                {t('送进 Anki · {n} 张', { n: keepN })}
               </>
             )}
           </button>
@@ -696,7 +696,7 @@ function SpotCard(p: CardsHostProps & { spot: NonNullable<ReturnType<typeof useS
     setBusy(true)
     try {
       const r = await sendNow(scope, [{ id: it.id, card }], p)
-      if (r?.off) p.onNotice(t('Anki 没开着：这张改好的留着，开了在笔记栏「出卡」里接着送'))
+      if (r?.off) p.onNotice(t('Anki 未运行：修改后的卡片已保留，打开后在笔记栏「出卡」中继续发送'))
       if (r?.error) p.onNotice(r.error)
       closeSpot()
     } catch (e) {
@@ -723,7 +723,7 @@ function SpotCard(p: CardsHostProps & { spot: NonNullable<ReturnType<typeof useS
             {editing ? (
               <button className="btn btn-xs btn-primary" onClick={save}>
                 <Codicon name="check" size={14} />
-                {t('改好了', { ctx: '按钮' })}
+                {t('保存', { ctx: '按钮' })}
               </button>
             ) : (
               <button className="btn btn-xs" onClick={() => setEditing(true)}>
@@ -733,11 +733,11 @@ function SpotCard(p: CardsHostProps & { spot: NonNullable<ReturnType<typeof useS
             )}
             <span className="sp" />
             <button className="btn btn-xs btn-ghost" onClick={() => closeSpot()}>
-              {t('算了')}
+              {t('取消')}
             </button>
             <button className="btn btn-xs btn-primary" disabled={busy || editing} onClick={() => void send()}>
               <Codicon name="send" size={14} />
-              {t('送进Anki')}
+              {t('发送到 Anki')}
             </button>
           </div>
         </>

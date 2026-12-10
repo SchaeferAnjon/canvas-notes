@@ -91,13 +91,13 @@ test('真 AI 梦游一次：失效链接报出来；报告里的链接悬停、�
   try {
     await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 887))
     const card = page.getByTestId('dream-card')
-    await card.getByRole('button', { name: '现在梦游' }).click()
+    await card.getByRole('button', { name: '立即梦游' }).click()
     await expect(card.locator('h3')).toContainText('等你过目', { timeout: 15 * 60_000 })
     const report = (await page.evaluate(() => window.cn.dreamReport()))!
     console.log('梦游出来的：\n' + report.items.map((i) => `${i.group}|${i.title}|${i.sub}|${i.by ?? ''}`).join('\n'))
     console.log('说明：' + report.notes.join('；'))
     expect(report.notes.filter((n) => /没答完|没登录|出错/.test(n)), 'AI 没答完').toEqual([])
-    await card.getByRole('button', { name: '看报告' }).click()
+    await card.getByRole('button', { name: '查看报告' }).click()
     const panel = page.getByRole('complementary', { name: '梦游报告' })
     const dt = page.locator('[data-testid="dream-tab"]:not([hidden])')
 
@@ -114,7 +114,7 @@ test('真 AI 梦游一次：失效链接报出来；报告里的链接悬停、�
     await hoverAndClick(run, dt.getByTestId('dream-broken').locator('.cm-wikilink', { hasText: '数据形状' }), 'real-2-失效链接那篇里')
     // 库里没有的那个：左键点，浮窗照实说
     await dt.getByTestId('dream-broken').locator('.cm-wikilink[data-target="没写的那篇"]').click()
-    await expect(layer(page, 0)).toContainText('库里没找到这一篇')
+    await expect(layer(page, 0)).toContainText('库中未找到此笔记')
     await page.keyboard.press('Escape')
 
     // 真 AI 这次报告里露出「相关：…数据形状」那一行的条目（复查旧「相关：」、归类挪动「极光」……），在对照里悬停、左键点

@@ -120,7 +120,7 @@ describe('费曼一轮的存法', () => {
     // 缺口送进 Anki 以后只换缺口那一块
     const sent = { ...m, gaps: m.gaps!.map((g, i) => (i === 0 ? { ...g, sent: true } : g)) }
     const after = putBlock(setMeta(text, sent), m.id, 'gaps', gapsBody(sent))
-    expect(after).toContain('✓ 已送进Anki')
+    expect(after).toContain('✓ 已送进 Anki')
     expect(after.slice(0, after.indexOf('> [!ai] 缺口'))).toBe(setMeta(text, sent).slice(0, setMeta(text, sent).indexOf('> [!ai] 缺口')))
     // 待办、画布今日都认不出任务
     expect(after.split('\n').filter((l) => parseTaskLine(l))).toEqual([])

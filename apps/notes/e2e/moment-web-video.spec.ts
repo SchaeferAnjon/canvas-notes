@@ -50,9 +50,9 @@ test('一般网站的视频上记下这一刻（还没配对，选择框里新�
     await strip(page).getByRole('button', { name: '记下这一刻' }).click()
     // 剪藏去处（task-4ijnk）：这个网站还没配对，记的时候先问剪进哪篇；中间没开文档时是选择框，新建那一行是网页标题，回车新建
     await expect(page.getByTestId('clip-pick')).toBeVisible()
-    await expect(page.getByTestId('clip-pick').getByRole('textbox', { name: '新笔记的名字' })).toHaveValue('Lecture 3')
+    await expect(page.getByTestId('clip-pick').getByRole('textbox', { name: '新笔记名称' })).toHaveValue('Lecture 3')
     await page.keyboard.press('Enter')
-    await expect(page.locator('.vtoast')).toContainText('新建了《Lecture 3》', { timeout: 20_000 })
+    await expect(page.locator('.vtoast')).toContainText('已新建《Lecture 3》', { timeout: 20_000 })
     const md = readFileSync(join(vault, '收件箱', 'Lecture 3.md'), 'utf8')
     const key = webVideoRef(`${base}/lecture`).key
     expect(md).toContain(`<!-- video video=${key} -->`)
@@ -65,7 +65,7 @@ test('一般网站的视频上记下这一刻（还没配对，选择框里新�
     const card = pane(page).locator('.cm-vcard[data-part="视频卡"]')
     await expect(card).toBeVisible()
     await expect(card.locator('.tx b')).toHaveText('Lecture 3')
-    await expect(card.locator('.tx span')).toContainText('这篇记了1处')
+    await expect(card.locator('.tx span')).toContainText('已记录 1 处')
     expect(await shownText(page)).not.toContain('<!--')
 
     // 点时刻块上的时间：右栏那个网页跳回 00:07
@@ -160,7 +160,7 @@ test('一般网站的视频上框一块问：第一问先问剪进哪篇，放�
     await askCard(page).getByRole('textbox', { name: '想问什么' }).press('Enter')
     // 这个网站还没配对：第一问发之前问一次剪进哪篇（同 YouTube、B 站），放进中间开着的这篇
     await expect(page.getByTestId('clip-ask')).toBeVisible()
-    await page.getByTestId('clip-ask').getByRole('menuitem', { name: /放进当前笔记/ }).click()
+    await page.getByTestId('clip-ask').getByRole('menuitem', { name: /保存到当前笔记/ }).click()
     await expect(askCard(page).getByRole('button', { name: /已记进/ })).toBeVisible({ timeout: 15_000 })
     await expect.poll(() => readFileSync(join(vault, '一节课.md'), 'utf8')).toContain('这一块在讲什么？')
     await shotWindow(run, 'web-video-ask-saved')

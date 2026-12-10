@@ -57,7 +57,7 @@ export function registerFamily(o: FamilyHost) {
   ipcMain.handle('family:setLink', (_e, id: unknown, on: unknown) => {
     if (typeof id !== 'string' || !/^[\w-]+$/.test(id) || typeof on !== 'boolean') throw new Error('联动开关的参数不对')
     const v = o.vault()
-    if (!v) throw new Error('还没有打开库')
+    if (!v) throw new Error('未打开库')
     const links = writeLink(v.root, id, on)
     // 联动.json 不是 md，库的监视不报它；底栏的「未提交」要知道它变了
     o.send('files:changed')
@@ -74,7 +74,7 @@ export function registerFamily(o: FamilyHost) {
   })
   ipcMain.handle('family:download', async (_e, id: unknown) => {
     const a = loadList(cacheFile).list.apps.find((x) => x.id === id)
-    if (!a) throw new Error('名单里没有这个软件')
+    if (!a) throw new Error('名单中没有此应用')
     await shell.openExternal(a.download)
   })
   ipcMain.handle('family:hub', () => shell.openExternal(HUB_URL))
@@ -88,7 +88,7 @@ export function registerFamily(o: FamilyHost) {
     const p = (opt && typeof opt === 'object' ? opt : {}) as { page?: unknown; back?: unknown; view?: unknown }
     const url = parareadOpenUrl({ file: v.abs(rel), ...(typeof p.page === 'number' ? { page: p.page } : {}), vault: v.root, ...(typeof p.back === 'string' ? { back: p.back } : {}), ...(p.view === 'bilingual' || p.view === 'original' ? { view: p.view } : {}) })
     const pr = (await known()).pararead
-    if (!pr) throw new Error('这台Mac上没装ParaRead')
+    if (!pr) throw new Error('本机未安装 ParaRead')
     if (o.test) return record(`用 ParaRead 打开 ${url}`)
     await new Promise<void>((resolve, reject) => execFile('/usr/bin/open', ['-a', pr.path, url], { timeout: 10_000 }, (err) => (err ? reject(new Error(`ParaRead 没打开：${err.message}`)) : resolve())))
   })

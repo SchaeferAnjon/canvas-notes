@@ -98,7 +98,7 @@ test('CN-78：视频那一行的「剪藏到」菜单和地址栏小牌同一个
   }
 })
 
-test('CN-85：记下这一刻的底部提示在中间栏 420、600、900 宽时「记进了」「00:01」「撤回」都看得全', async () => {
+test('CN-85：记下这一刻的底部提示在中间栏 420、600、900 宽时「记进了」「00:01」「撤销」都看得全', async () => {
   const run = await launch({ '看视频的笔记.md': '# 看视频的笔记\n\n' }, env())
   const { page, app } = run
   try {
@@ -108,7 +108,7 @@ test('CN-85：记下这一刻的底部提示在中间栏 420、600、900 宽时�
     await seek(page, 1)
     await strip(page).getByRole('button', { name: '记下这一刻' }).click()
     const toast = page.locator('.vtoast')
-    await expect(toast).toContainText('记进了《看视频的笔记》 · 00:01', { timeout: 30_000 })
+    await expect(toast).toContainText('已记录到《看视频的笔记》 · 00:01', { timeout: 30_000 })
     const center = page.locator('main.center')
     for (const target of [900, 600, 420]) {
       // 调窗口宽，让中间栏到目标宽
@@ -131,9 +131,9 @@ test('CN-85：记下这一刻的底部提示在中间栏 420、600、900 宽时�
         // 没被截：自己的内容宽 = 看得到的宽
         expect(await el.evaluate((e) => e.scrollWidth <= e.clientWidth + 1 && e.getBoundingClientRect().width > 0)).toBe(true)
       }
-      await expect(toast.locator('.vt-verb')).toHaveText('记进了')
+      await expect(toast.locator('.vt-verb')).toHaveText('已记录到')
       await expect(toast.locator('.vt-time')).toHaveText(' · 00:01')
-      const undo = toast.getByRole('button', { name: '撤回' })
+      const undo = toast.getByRole('button', { name: '撤销' })
       await expect(undo).toBeVisible()
       const ub = (await undo.boundingBox())!
       expect(ub.x + ub.width).toBeLessThanOrEqual(box.x + box.width)
@@ -205,7 +205,7 @@ test('CN-84 B：框一块问不弹浮窗，答好写进那篇本身、老问答�
     await page.keyboard.press('Escape')
     await boxAsk(page)
     await page.keyboard.press('Escape')
-    await expect(page.getByText('停下了，这一问没记')).toBeVisible()
+    await expect(page.getByText('已停止，这一问未记录')).toBeVisible()
     await page.waitForTimeout(1800)
     expect(doc().match(/^### 讲解这一块$/gm)).toHaveLength(1)
 
@@ -219,7 +219,7 @@ test('CN-84 B：框一块问不弹浮窗，答好写进那篇本身、老问答�
     await shot(run, 'CN-84-followup')
     // 标签上的 × 收起；右栏开着视频时 ⌘J 开 AI 标签，不是中间栏的浮窗
     await page.getByTestId('dtab-ai').hover()
-    await page.getByTestId('dtab-ai').getByRole('button', { name: '收起AI' }).click()
+    await page.getByTestId('dtab-ai').getByRole('button', { name: '收起 AI' }).click()
     await expect(reading).toHaveCount(0)
     await pane(page).getByText('我先写的一句。').click()
     await page.keyboard.press('Meta+j')

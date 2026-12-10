@@ -78,7 +78,7 @@ export function RecentPage(props: {
     <section className="pane recentp" data-testid="recent-page">
       <TabActs active>
         <PageNote>
-          <span className="num">{t('{n}篇 · 按修改时间', { n: m.total })}</span>
+          <span className="num">{t('{n} 篇 · 按修改时间', { n: m.total })}</span>
         </PageNote>
       </TabActs>
       <div className="body">
@@ -91,7 +91,7 @@ export function RecentPage(props: {
             }}
           >
             <Codicon name="new-file" size={16} />
-            <input aria-label={t('新建一篇的标题')} placeholder={t('写个标题，回车新建一篇 · 放进「{folder}」', { folder: INBOX })} value={title} onChange={(e) => setTitle(e.target.value)} />
+            <input aria-label={t('新建一篇的标题')} placeholder={t('输入标题，回车新建笔记 · 保存到「{folder}」', { folder: INBOX })} value={title} onChange={(e) => setTitle(e.target.value)} />
             <button className="go" type="submit" aria-label={t('新建')} disabled={!title.trim()}>
               <Codicon name="arrow-right" size={14} />
             </button>
@@ -114,7 +114,7 @@ export function RecentPage(props: {
                     <button className="rp-fold" aria-expanded={isOpen} onClick={() => setOpen((s) => (s.has(g.key) ? new Set([...s].filter((x) => x !== g.key)) : new Set([...s, g.key])))}>
                       <Codicon name={isOpen ? 'chevron-down' : 'chevron-right'} size={12} />
                       {recentLabel(g)}
-                      <span className="c num">{t('{n}篇', { n: g.items.length })}</span>
+                      <span className="c num">{t('{n} 篇', { n: g.items.length })}</span>
                     </button>
                   ) : (
                     <div className="rp-g">{recentLabel(g)}</div>
@@ -131,7 +131,7 @@ export function RecentPage(props: {
                           <span className="rt">
                             {folderLabel(folderOfPath(n.path))} · <span className="num">{when(n.mtimeMs, { now })}</span>
                           </span>
-                          <span className="pv">{n.board ? t('{n}张卡片', { n: n.board.cards }) : n.excerpt || t('空的')}</span>
+                          <span className="pv">{n.board ? t('{n} 张卡片', { n: n.board.cards }) : n.excerpt || t('空的')}</span>
                         </button>
                         </div>
                       ),
@@ -139,14 +139,14 @@ export function RecentPage(props: {
                   {isOpen && g.items.length > limit && (
                     <button className="rp-fold rp-more" onClick={() => setShown((s) => ({ ...s, [g.key]: limit + RECENT_PAGE }))}>
                       <Codicon name="chevron-down" size={12} />
-                      <span className="num">{t('再显示{n}篇', { n: Math.min(RECENT_PAGE, g.items.length - limit) })}</span>
-                      <span className="c num">{t('还有{n}篇', { n: g.items.length - limit })}</span>
+                      <span className="num">{t('再显示 {n} 篇', { n: Math.min(RECENT_PAGE, g.items.length - limit) })}</span>
+                      <span className="c num">{t('还有 {n} 篇', { n: g.items.length - limit })}</span>
                     </button>
                   )}
                 </div>
               )
             })}
-            {!m.groups.length && <p className="rp-none">{words.length || type !== 'all' ? t('没有对得上的笔记') : t('还没有笔记。上面写个标题，回车就有第一篇')}</p>}
+            {!m.groups.length && <p className="rp-none">{words.length || type !== 'all' ? t('没有对得上的笔记') : t('尚无笔记。在上方输入标题，回车新建')}</p>}
           </div>
         </div>
       </div>

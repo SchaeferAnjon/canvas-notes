@@ -72,7 +72,7 @@ const OLD_HTML = '<!doctype html><html><head><meta charset="utf-8"><title>五个
 
 const item = (panel: ReturnType<Page['getByRole']>, t: string | RegExp) => panel.getByTestId('dream-item').filter({ hasText: t })
 
-test(`真 AI（${ENGINE === 'codex' ? 'Codex' : 'Claude Code'}）梦游一次，从头走一遍报告：点条目、对照、展开、打开、收下、丢掉、撤回、嵌着的可视化能拖`, async () => {
+test(`真 AI（${ENGINE === 'codex' ? 'Codex' : 'Claude Code'}）梦游一次，从头走一遍报告：点条目、对照、展开、打开、收下、丢掉、撤销、嵌着的可视化能拖`, async () => {
   const since = Date.now()
   const run = await launch(DREAM2_VAULT, { CN_AI_MODEL: 'sonnet' }, (vault) => {
     prepareDream2(vault)
@@ -91,7 +91,7 @@ test(`真 AI（${ENGINE === 'codex' ? 'Codex' : 'Claude Code'}）梦游一次，
     await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 887))
     const works = readFileSync(join(vault, '所思所想.md'), 'utf8')
     const card = page.getByTestId('dream-card')
-    await card.getByRole('button', { name: '现在梦游' }).click()
+    await card.getByRole('button', { name: '立即梦游' }).click()
     await expect(card.locator('h3')).toContainText('等你过目', { timeout: 15 * 60_000 })
     const report = (await page.evaluate(() => window.cn.dreamReport()))!
     console.log('梦游出来的：' + report.items.map((i) => `${i.group}|${i.title}|${i.sub}`).join('\n'))
@@ -100,11 +100,11 @@ test(`真 AI（${ENGINE === 'codex' ? 'Codex' : 'Claude Code'}）梦游一次，
     expect(report.notes.filter((n) => /没答完|没登录|出错/.test(n)), 'AI 没答完').toEqual([])
     expect(report.items.some((i) => i.group === 'viz'), '没做出可视化').toBe(true)
     expect(report.items.some((i) => i.group === 'file'), '收件箱没归类').toBe(true)
-    await card.getByRole('button', { name: '看报告' }).click()
+    await card.getByRole('button', { name: '查看报告' }).click()
     const panel = page.getByRole('complementary', { name: '梦游报告' })
     const dt = page.locator('[data-testid="dream-tab"]:not([hidden])')
     // 看报告：中间开第一条没处理的；顶上进度一条一格
-    await expect(dt.getByTestId('dream-k')).toHaveText(new RegExp(`第1条，共${report.items.length}条$`))
+    await expect(dt.getByTestId('dream-k')).toHaveText(new RegExp(`第 1 条，共 ${report.items.length} 条$`))
     await expect(panel.getByTestId('dream-progress').locator('button')).toHaveCount(report.items.length)
     await shot(run, 'real-01-report')
 
@@ -164,10 +164,10 @@ test(`真 AI（${ENGINE === 'codex' ? 'Codex' : 'Claude Code'}）梦游一次，
       await item(panel, file.title).first().click()
       await expect(dt.getByTestId('dream-move')).toBeVisible()
       await shot(run, 'real-08-file')
-      await dt.getByRole('button', { name: '不要', exact: true }).click()
+      await dt.getByRole('button', { name: '丢掉', exact: true }).click()
       await expect(item(panel, file.title).first()).toContainText(/已丢掉|留在收件箱/)
       await item(panel, file.title).first().click()
-      await dt.getByRole('button', { name: '撤回' }).click()
+      await dt.getByRole('button', { name: '撤销' }).click()
       await expect(dt.getByRole('button', { name: '收下', exact: true })).toBeVisible()
       await dt.getByRole('button', { name: '收下', exact: true }).click()
       await expect(item(panel, file.title).first()).toContainText('已收下', { timeout: 60_000 })

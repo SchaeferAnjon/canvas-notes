@@ -131,7 +131,8 @@ export function sideAsk(key: string, msg: number): NoteAsk | null {
     q: q.text ?? '',
     a: answerOf(a),
     ...(a.by ? { by: withoutEffort(a.by) } : {}),
-    side: { quote: side.quote, ...(parent ? { parent } : {}), of: side.msg },
+    // 前几轮回答的编号、第一问：记进笔记时认出文件里是哪一条旁支（挂在 AI 回答块下面那种，task-63npl）
+    side: { quote: side.quote, ...(parent ? { parent } : {}), of: side.msg, prev: side.msgs.slice(0, i).flatMap((m) => (m.role === 'ai' ? [m.id] : [])), first: side.msgs.find((m) => m.role === 'user')?.text ?? q.text ?? '' },
     ...(mats.length ? { mats } : {}),
     ...preOf(a),
   }
@@ -147,7 +148,7 @@ export function noteOne(key: string, msg: number, to: NoteTarget, heading: strin
     // 写进那篇本身的（光标处或末尾）照旧在那里，只带标签
     const loose = ask.pre && !ask.side && !to.inline && !ask.mats?.length
     try {
-      const r = await window.cnReading.noteAppend({ note: to.path, ask, place: { heading: loose ? PREREQ : heading }, ...(to.create ? { create: to.create } : {}), ...(to.inline ? { inline: true } : {}) })
+      const r = await window.cnReading.noteAppend({ note: to.path, ask, place: { heading: loose ? PREREQ : heading }, ...(to.create ? { create: to.create } : {}), ...(to.inline ? { inline: true } : {}), ...(ask.side ? { under: true } : {}) })
       // 写进那篇本身的（看着的文档、网页上引了一段问的记进剪藏那篇）：插在光标处或接在末尾、提交
       if (r.md !== undefined) await writeAskInto(r.note, r.md, { files: r.files ?? [], subject: ask.q })
       put(key, msg, { state: 'done', to: titleOf(r.note), note: r.note })

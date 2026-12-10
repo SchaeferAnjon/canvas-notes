@@ -30,6 +30,8 @@ export interface WebBox {
   head?: string
   /** 点工具条上那一颗时工具条在哪（问「记到哪篇」的弹层贴在它下面） */
   bar?: PageRect
+  /** 译文小卡上点了「问 AI」（action 是 translate）：这块的译文（没翻成是没有），task-7g4l8 */
+  tr?: string
 }
 
 /** 网页里一块地方（网页视口里的 CSS 像素） */
@@ -41,17 +43,17 @@ export interface PageRect {
 }
 
 /**
- * 网页选字小条上点了什么（task-6cxtc 四处统一）：讲解一下、翻译 + 讲一讲、引用、剪藏；「⋯」里的翻译设置、剪到哪篇、拷贝。
- * 只看译文在网页里自己弹，不交过来
+ * 网页选字小条上点了什么（task-6cxtc 四处统一）：讲解一下、引用、剪藏；「⋯」里的翻译设置、剪到哪篇、拷贝。
+ * 翻译、只看译文在网页里自己弹译文小卡，不交过来（task-7g4l8）；卡上点了「问 AI」才交过来：tr-ask，WebSel.tr 是译文
  */
-export type SelAction = 'explain' | 'translate' | 'quote' | 'clip' | 'settings' | 'target' | 'copy' | SelBarAction
+export type SelAction = 'explain' | 'tr-ask' | 'quote' | 'clip' | 'settings' | 'target' | 'copy' | SelBarAction
 
 /**
  * 选中小条能自定义以后多的（task-26nz7）：cmd 自己加的那颗（WebSel.cmd 是哪条命令）；add「⋯ › 加一颗…」拿这段举例；barset「小条设置…」；
  * mute-site、mute-all：× 的小菜单「这个网站不弹」「哪里都不弹」
  */
 export type SelBarAction = 'cmd' | 'add' | 'barset' | 'mute-site' | 'mute-all'
-export const SEL_ACTIONS: readonly SelAction[] = ['explain', 'translate', 'quote', 'clip', 'settings', 'target', 'copy', 'cmd', 'add', 'barset', 'mute-site', 'mute-all']
+export const SEL_ACTIONS: readonly SelAction[] = ['explain', 'tr-ask', 'quote', 'clip', 'settings', 'target', 'copy', 'cmd', 'add', 'barset', 'mute-site', 'mute-all']
 
 /** 网页小条上的一颗（软件发给网页的，名字、右边那句已经照界面语言翻好） */
 export interface WebBarBtn {
@@ -88,6 +90,8 @@ export interface WebSel {
   title: string
   head?: string
   bar: PageRect
+  /** tr-ask：译文小卡上的译文（没翻成是没有） */
+  tr?: string
 }
 
 /** 网址的域名（去掉 www.）；不是网址就原样 */

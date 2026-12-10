@@ -57,7 +57,7 @@ test('换页后顶上「这是在《study project 2》问的」名字露全；�
     // 1. 换到名字长的那篇（右栏默认宽）：右栏留着刚才那段，顶上一行写的是那段的地方名，露全
     await openNote(page, '情绪识别论文清单')
     await expect(chat(page).getByTestId('ai-conv')).toHaveText('study project 2')
-    await expect(away(page).getByTestId('ai-follow')).toContainText('切到《情绪识别论文清单》的 AI')
+    await expect(away(page).getByTestId('ai-follow')).toContainText('切换到《情绪识别论文清单》的 AI')
     console.log('右栏宽', await chat(page).evaluate((el) => el.clientWidth))
     await away(page).screenshot({ path: `${SHOTS}/10-row.png` })
     const a = await nameBox(page)
@@ -69,7 +69,7 @@ test('换页后顶上「这是在《study project 2》问的」名字露全；�
     // 按钮是整句（名字截短）+ 快捷键，「切到《」露着；悬停看整句和快捷键
     const b1 = await btnBox(page)
     console.log('按钮', b1)
-    expect(b1).toMatchObject({ short: 'none', key: true, title: '切到《情绪识别论文清单》的 AI ⌥⌘J' })
+    expect(b1).toMatchObject({ short: 'none', key: true, title: '切换到《情绪识别论文清单》的 AI ⌥⌘J' })
     expect(b1.lb).toBeGreaterThanOrEqual(3 * 12)
 
     // 2. 右栏拉到最窄（300，用户截图里那么宽；修前名字只给 7 像素，露一个「s」）：名字露全，按钮换成短句「切到这页」、藏起快捷键，不截
@@ -78,7 +78,7 @@ test('换页后顶上「这是在《study project 2》问的」名字露全；�
     const narrow = await nameBox(page)
     console.log('最窄', await chat(page).evaluate((el) => el.clientWidth), narrow)
     expect(narrow.need - narrow.shown).toBeLessThanOrEqual(1)
-    expect(await btnBox(page)).toMatchObject({ short: '"切到这页"', lb: 0, key: false, cut: false, title: '切到《情绪识别论文清单》的 AI ⌥⌘J' })
+    expect(await btnBox(page)).toMatchObject({ short: '"切到这页"', lb: 0, key: false, cut: false, title: '切换到《情绪识别论文清单》的 AI ⌥⌘J' })
     await away(page).screenshot({ path: `${SHOTS}/10-row-narrow.png` })
 
     // 3. 地方名特别长、这页有一段对话（还是最窄）：名字截短带省略号、至少露 5 个字，「这是在」「问的」照旧在；按钮短句「这页 1 段」

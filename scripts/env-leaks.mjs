@@ -1,4 +1,4 @@
-// 公开导出的最后一道检查：dispatch env 里存着的值有没有出现在导出的文件里。画布笔记、画布今日、ParaRead、MeetCaption（以后画布订阅）的
+// 公开导出的最后一道检查：dispatch env 里存着的值有没有出现在导出的文件里。画布笔记、画布今日、ParaRead、MeetCaption、画布订阅的
 // public-export.mjs 都用这一份，导出和 --check 都跑。只比对，值留在这个进程的内存里：不打印、不写文件、不当命令行参数传给别的程序（ps 看得见）；
 // 命中只报 env 的名字和文件路径。
 //

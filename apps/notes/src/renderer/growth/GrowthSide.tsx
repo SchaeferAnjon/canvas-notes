@@ -20,7 +20,7 @@ export function nightSummary(m: Model, n: GrowthNight): string {
   for (const it of n.items) c.set(it.group, (c.get(it.group) ?? 0) + 1)
   const parts = [...c].map(([g, k]) => `${shortName(g)}${k}`)
   const lines = m.d.links.filter((l) => l.dream && l.day === n.day).length
-  if (lines) parts.push(t('连了{n}条线', { n: lines }))
+  if (lines) parts.push(t('已连接 {n} 条线', { n: lines }))
   return parts.join(' · ')
 }
 
@@ -53,18 +53,18 @@ export function GrowthSide(props: { onOpenGrowth(): void; onOpenNote(path: strin
         {t('篇笔记、')}
         <b className="num">{d.links.length.toLocaleString()}</b>
         {t('条链接')}
-        {dreamLines ? t('，{n}条是梦游和整理连的', { n: dreamLines.toLocaleString() }) : ''}
+        {dreamLines ? t('，{n} 条是梦游和整理连的', { n: dreamLines.toLocaleString() }) : ''}
         {t('。点一晚，中间的图停到那天，那晚连的线加粗。')}
         <button className="btn btn-sm" onClick={props.onOpenGrowth}>
           <Codicon name="graph-scatter" size={14} />
-          {t('看整张生长图')}
+          {t('查看完整生长图')}
         </button>
       </div>
       <div className="dg">
         {t('每一晚')}
-        <span>{t('{n}晚', { n: nights.length })}</span>
+        <span>{t('{n} 晚', { n: nights.length })}</span>
       </div>
-      {!nights.length && <p className="gr-none">{t('还没有梦游过。梦游每晚连的线会用强调色画在图上，这里一晚一行。')}</p>}
+      {!nights.length && <p className="gr-none">{t('尚无梦游记录。梦游每晚连接的线会以强调色显示在图上，此处每晚一行。')}</p>}
       {nights.map((n) => {
         const active = cur === n.day
         return (
@@ -88,7 +88,7 @@ export function GrowthSide(props: { onOpenGrowth(): void; onOpenNote(path: strin
             </button>
             {active && (
               <div className="gr-did" data-testid="growth-night-detail">
-                <div className="k">{n.src === 'dream' ? t('这晚梦游做了什么') : t('这晚整理了{n}篇', { n: n.touched.length })}</div>
+                <div className="k">{n.src === 'dream' ? t('当晚梦游记录') : t('当晚整理 {n} 篇', { n: n.touched.length })}</div>
                 {n.items.slice(0, 30).map((it, k) => (
                   <button
                     key={k}
@@ -101,14 +101,14 @@ export function GrowthSide(props: { onOpenGrowth(): void; onOpenNote(path: strin
                     }}
                   >
                     <span className="nm">{it.title}</span>
-                    {(it.sub || it.state !== 'taken') && <span className="sb">{[it.sub, it.state === 'pending' ? t('还没收下') : it.state === 'dropped' ? t('丢掉了') : ''].filter(Boolean).join(' · ')}</span>}
+                    {(it.sub || it.state !== 'taken') && <span className="sb">{[it.sub, it.state === 'pending' ? t('未收下') : it.state === 'dropped' ? t('已丢掉') : ''].filter(Boolean).join(' · ')}</span>}
                   </button>
                 ))}
-                {n.items.length > 30 && <p className="more">{t('还有{n}条', { n: n.items.length - 30 })}</p>}
+                {n.items.length > 30 && <p className="more">{t('还有 {n} 条', { n: n.items.length - 30 })}</p>}
                 {n.report && (
                   <button className="btn btn-sm" onClick={props.onShowReport}>
                     <Codicon name="wand" size={14} />
-                    {t('看这晚的报告')}
+                    {t('查看当晚报告')}
                   </button>
                 )}
               </div>

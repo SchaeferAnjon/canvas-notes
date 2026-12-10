@@ -103,7 +103,7 @@ test('视频页：地址栏下面出视频条和刻度；字幕从播放器自�
   }
 })
 
-test('⌥S 记下这一刻：文档光标处多一块时刻（截图 + 时间 + 前后双语字幕），第一次先插视频卡；一次提交，能撤回', async () => {
+test('⌥S 记下这一刻：文档光标处多一块时刻（截图 + 时间 + 前后双语字幕），第一次先插视频卡；一次提交，可撤销', async () => {
   const run = await launch({ '第3讲 笔记.md': '# 第3讲 笔记\n\n线性 = 直线变完还是直线。\n' }, env())
   const { page, vault } = run
   try {
@@ -117,7 +117,7 @@ test('⌥S 记下这一刻：文档光标处多一块时刻（截图 + 时间 + 
     // 焦点在文档里按 ⌥S
     await pane(page).locator('.cm-content').click()
     await page.keyboard.press('Alt+KeyS')
-    await expect(page.locator('.vtoast')).toContainText('记进了《第3讲 笔记》 · 00:07')
+    await expect(page.locator('.vtoast')).toContainText('已记录到《第3讲 笔记》 · 00:07')
     await waitSaved(page)
     const md = await editorText(page)
     expect(md).toContain(`<!-- video video=youtube:${FAKE_VIDEO_ID} -->`)
@@ -133,8 +133,8 @@ test('⌥S 记下这一刻：文档光标处多一块时刻（截图 + 时间 + 
     await expect(strip(page).getByText('1个时刻')).toBeVisible()
     await shot(run, 'video-moment')
     // 撤回
-    await page.locator('.vtoast').getByRole('button', { name: '撤回' }).click()
-    await expect(page.locator('.vtoast')).toContainText('撤回了')
+    await page.locator('.vtoast').getByRole('button', { name: '撤销' }).click()
+    await expect(page.locator('.vtoast')).toContainText('已撤销')
     await expect.poll(async () => (await editorText(page)).includes('<!-- moment')).toBe(false)
     expect(existsSync(join(vault, `附件/视频/youtube-${FAKE_VIDEO_ID}/00-07.jpg`))).toBe(false)
     await expect(strip(page).getByText('0个时刻')).toBeVisible()
@@ -172,14 +172,14 @@ test('以前写法的白板（旧写法名单里的）开着时 ⌥S：时刻进
     await expect(board.locator('.bcard.k-video')).toContainText('4个时刻')
     const col = board.locator('.bcol')
     await expect(col.locator('h3')).toContainText('时刻')
-    await expect(col.locator('h3')).toContainText('4个')
+    await expect(col.locator('h3')).toContainText('4 个')
     // 最多摆 3 张，最新的（00:13）在最上面放大
     await expect(col.locator('.bcard.k-moment')).toHaveCount(3)
     await expect(col.locator('.bcard.k-moment').first()).not.toHaveClass(/small/)
     await expect(col.locator('.bcard.k-moment').first()).toContainText('00:13')
-    await expect(col.getByRole('button', { name: '还有1个，按时间排' })).toBeVisible()
+    await expect(col.getByRole('button', { name: '还有 1 个，按时间排' })).toBeVisible()
     await shot(run, 'video-board')
-    await col.getByRole('button', { name: '还有1个，按时间排' }).click()
+    await col.getByRole('button', { name: '还有 1 个，按时间排' }).click()
     await expect(col.locator('.bcard.k-moment')).toHaveCount(4)
     await waitSaved(page)
     const md = read(vault, '线性代数 白板.md')
@@ -252,7 +252,7 @@ test('什么都没开（首页）：选择框新建「收件箱/<视频标题>.m
     await seek(page, 10)
     await strip(page).getByRole('button', { name: '记下这一刻' }).click()
     await newVideoNote(page)
-    await expect(page.locator('.vtoast')).toContainText('新建了《Linear transformations and matrices》，记了00:10')
+    await expect(page.locator('.vtoast')).toContainText('已新建《Linear transformations and matrices》 · 00:10')
     await seek(page, 16)
     await strip(page).getByRole('button', { name: '记下这一刻' }).click()
     await expect(page.locator('.vtoast')).toContainText('· 00:16')
@@ -267,7 +267,7 @@ test('什么都没开（首页）：选择框新建「收件箱/<视频标题>.m
     await expect.poll(() => gitStatus(vault)).toBe('')
     expect(commits(vault)).toContain('视频：记下 00:16《Linear transformations and matrices》→ Linear transformations and matrices')
     // 「N 个时刻」弹层：按章节分组，点一个跳回去
-    await strip(page).getByRole('button', { name: /2个时刻/ }).click()
+    await strip(page).getByRole('button', { name: /2 个时刻/ }).click()
     const pop = web(page).getByRole('dialog', { name: '时刻' })
     await expect(pop.locator('.trm-lab', { hasText: 'Matrices' })).toBeVisible()
     await expect(pop.locator('.trm-lab', { hasText: 'Intro' })).toBeVisible()
@@ -305,7 +305,7 @@ test('⌥D 框一块问：视频暂停、拖一个框、问话框里回车；不
     await expect(ask.getByRole('textbox', { name: '想问什么' })).toBeFocused()
     // 问框（task-sta8n）：底下「记进《…》▾」能换、右边「esc 关掉」
     await expect(ask.getByRole('button', { name: /^剪藏到/ })).toContainText('剪藏到《第3讲 笔记》')
-    await expect(ask).toContainText('esc 关掉')
+    await expect(ask).toContainText('esc 关闭')
     await shot(run, 'video-ask')
     const at = Math.floor(await videoTime(page))
     const tt = `00:${String(at).padStart(2, '0')}`
@@ -363,11 +363,11 @@ test('文档里：时刻块画成卡片（截图、时间、这一秒的双语�
     await page.keyboard.type('接着写')
     await expect.poll(() => pane(page).locator('.cm-line', { hasText: '接着写' }).count()).toBe(1)
     expect(await pane(page).locator('.cm-content').evaluate((el) => (el.textContent ?? '').includes('<!-- moment'))).toBe(false)
-    await m.getByRole('button', { name: /前后4行/ }).click()
+    await m.getByRole('button', { name: /前后 4 行/ }).click()
     await expect(m.locator('.lines')).toBeVisible()
     const card = pane(page).locator('[data-part="视频卡"]')
     await expect(card).toContainText('Linear transformations and matrices')
-    await expect(card).toContainText('YouTube · 3Blue1Brown · 00:24 · 这篇记了1处')
+    await expect(card).toContainText('YouTube · 3Blue1Brown · 00:24 · 已记录 1 处')
     await shot(run, 'video-doc-blocks')
     // 视频播到别处，点时间胶囊回到第 12 秒
     await seek(page, 3)
@@ -493,11 +493,11 @@ test('字幕全文那一篇：章节默认收起（「▸ 展开 · N 行」）�
     for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 1500)
     await expect(folds).toHaveCount(2)
     await expect(folds.nth(0)).toHaveText('▴ 收起这一章')
-    await expect(folds.nth(1)).toHaveText('▸ 展开 · 40行')
+    await expect(folds.nth(1)).toHaveText('▸ 展开 · 40 行')
     await expect(pane(page).getByText('Line 300.')).toHaveCount(0)
     // 收起第一章、展开第二章
     await folds.nth(0).click()
-    await expect(folds.nth(0)).toHaveText('▸ 展开 · 30行')
+    await expect(folds.nth(0)).toHaveText('▸ 展开 · 30 行')
     await expect(pane(page).getByText('Line 25.')).toHaveCount(0)
     await folds.nth(1).click()
     // 展开以后视口停在按钮那儿（这一章的末尾，task-axoxy 起文末多画一个空块），露出来的是这一章后半；编辑器只画看得见的，开头那几行不在 DOM 里
@@ -560,7 +560,7 @@ for (const tone of ['light', 'dark'] as const) {
       await page.keyboard.press('Enter')
       await expect(web(page).getByRole('dialog', { name: '问 AI' }).getByRole('button', { name: /已记进《第3讲 线性映射 笔记》/ })).toBeVisible({ timeout: 15_000 })
       await shot(run, `deliver-${tone}-asked`)
-      await strip(page).getByRole('button', { name: /3个时刻/ }).click()
+      await strip(page).getByRole('button', { name: /3 个时刻/ }).click()
       await shot(run, `deliver-${tone}-moments`)
     } finally {
       await run.close()

@@ -132,12 +132,12 @@ export function wireAuto() {
   onDone((d) => {
     const e = d.entry
     if (e.by === 'button' || e.skipped) return
-    if (!e.ok) return app().notice(t('自动化「{name}」停下了：{why}', { name: e.rule, why: e.error ?? '' }))
+    if (!e.ok) return app().notice(t('自动化「{name}」已停止：{why}', { name: e.rule, why: e.error ?? '' }))
     const look = () => (e.where === 'lib' ? openAuto({ table: null, folder: '', lib: true, pane: 'log' }) : openAuto({ table: null, folder: '', at: e.where, pane: 'log' }))
     app().toast({
-      text: t('{why} · 自动化「{name}」跑了：{did}', { why: e.why, name: e.rule, did: e.did.join('，') }),
+      text: t('{why} · 自动化「{name}」已运行：{did}', { why: e.why, name: e.rule, did: e.did.join('，') }),
       icon: 'symbol-event',
-      act: { label: t('看记录'), icon: 'history', run: look },
+      act: { label: t('查看记录'), icon: 'history', run: look },
       undo: e.undoable ? () => void undoRun(e.id) : undefined,
     })
   })
@@ -146,14 +146,14 @@ export function wireAuto() {
     app().toast({
       text: t('{name}：{did}', { name: s.name, did: s.did }),
       icon: 'cloud-download',
-      act: s.first ? { label: t('看一眼'), icon: 'go-to-file', run: () => app().openFile(s.first!) } : undefined,
+      act: s.first ? { label: t('查看'), icon: 'go-to-file', run: () => app().openFile(s.first!) } : undefined,
       undo: s.log ? () => void undoRun(s.log!) : undefined,
     }),
   )
   onCommand((c) => {
     const name = c.command.replace(/^\//, '')
     runIn(libPlace(name).key, c.command)
-    app().notice(t('自动化交给 AI 对话跑「{cmd}」', { cmd: c.command }), 'symbol-event')
+    app().notice(t('自动化交给 AI 对话运行「{cmd}」', { cmd: c.command }), 'symbol-event')
   })
 }
 

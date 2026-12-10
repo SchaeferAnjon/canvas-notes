@@ -21,12 +21,12 @@ export interface WantNotice {
 export function wantNotice(w: MobileAiWant): WantNotice {
   const who = w.device === w.kind ? w.kind : `${w.kind}「${w.device}」`
   const no = () => void window.cnMobileAi.grant(w.id, false)
-  if (w.why === 'device') return { text: t('{device}想打开全能模式', { device: who }), no, yes: { label: t('允许'), tip: t('允许以后那台设备上的 AI 能读写这台 Mac 上的文件、跑命令、上网'), run: () => void window.cnMobileAi.grant(w.id, true) } }
+  if (w.why === 'device') return { text: t('{device} 请求开启全能模式', { device: who }), no, yes: { label: t('允许'), tip: t('允许该设备上的 AI 读写本机文件、运行命令和联网'), run: () => void window.cnMobileAi.grant(w.id, true) } }
   return {
-    text: t('{device}想用全能模式：AI 对话现在用的是 {engine}，要换成这台 Mac 上的命令行', { device: who, engine: w.engine }),
+    text: t('{device}请求使用全能模式：AI 对话当前使用 {engine}，需切换为本机的命令行', { device: who, engine: w.engine }),
     no,
     yes: {
-      label: t('去换'),
+      label: t('切换'),
       run: () => {
         void window.cnMobileAi.grant(w.id, true)
         openSettingsAt('fChat')

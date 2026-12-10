@@ -1,7 +1,7 @@
 /**
  * 历史（0.4.2 施工，M1 录屏）：
  * - CN-116 方向 A「藏起来」：只动了软件自己设置的提交不出现，混着的只列自己的文件；⋯ 里关掉开关全部回来（设置提交灰一点、设置文件带齿轮）；
- *   直接修：自动提交的说明不写内部文件（只改了左栏写「改了左栏设置」）。
+ *   直接修：自动提交的说明不写内部文件（只改了左栏写「修改左栏设置」）。
  * - CN-108 方向 A「放回文件」：右键删掉文件夹那次「把删掉的 N 个文件放回来」、右键被删的一篇「放回这一篇」；之后又改过左栏照样放得回；
  *   提示条「打开文件夹 / 打开」「撤回」；双击被删的一篇说右键能放回。
  * 真点、真右键（系统菜单换成记下来再点，e2e/menu.ts），窗口不上屏。
@@ -41,7 +41,7 @@ const files = {
   '.canvas-notes/左栏.json': LEFT,
 }
 
-test('CN-116 + CN-108：删了课程文件夹、又改了左栏；历史只列自己的文件，⋯ 里能看设置；放回一篇再撤回，整个放回、打开文件夹', async () => {
+test('CN-116 + CN-108：删了课程文件夹、又改了左栏；历史只列自己的文件，⋯ 里能看设置；放回一篇再撤销，整个放回、打开文件夹', async () => {
   const run = await launch(files)
   const { page, vault } = run
   const has = (p: string) => existsSync(join(vault, p))
@@ -56,30 +56,30 @@ test('CN-116 + CN-108：删了课程文件夹、又改了左栏；历史只列�
     // 等这一下提交完再改左栏：文件先挪、提交在后，慢的机器上提交没完就改左栏，左栏那一改会被一起提交进去，底栏就没有要提交的了
     await expect.poll(() => execFileSync('git', ['-C', vault, 'log', '-1', '--format=%s'], { encoding: 'utf8' }).trim()).toBe('移到废纸篓：课程/ecp（3 个文件）')
     await expect.poll(() => gitStatus(vault)).toBe('')
-    // 之后又改了左栏（拿下「课程」）：底栏现在提交，说明写人话、不写 .canvas-notes
+    // 之后又改了左栏（拿下「课程」）：左栏.json 是应用的状态文件（task-urq7b，偏好「状态文件不算没提交的改动」），底栏照旧「已全部提交」，
+    // 跟着下一次提交、同步、退出时带上；这里替那一次提交（说明照 describeChanges 写人话「修改左栏设置」），好看历史怎么列它
     await page.getByRole('navigation', { name: '左栏' }).getByRole('button', { name: '课程', exact: true }).click({ button: 'right' })
-    await pickMenu(run, '从左边拿下')
+    await pickMenu(run, '从图标栏移除')
     await expect.poll(() => readFileSync(join(vault, '.canvas-notes/左栏.json'), 'utf8')).not.toContain('"课程",')
-    await page.getByTestId('git-changed').click()
-    await page.getByRole('dialog', { name: '没提交的改动' }).getByRole('button', { name: '提交' }).click()
-    await expect(toast(page)).toHaveText('提交好了：改了左栏设置')
+    await expect.poll(() => gitStatus(vault)).toContain('左栏.json')
+    await expect(page.getByTestId('git-changed')).toHaveText('已全部提交')
+    execFileSync('git', ['-C', vault, '-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-qam', '修改左栏设置'])
 
     // ---- CN-116：历史默认不列设置 ----
     await rail(page).getByRole('button', { name: '历史' }).click()
     await expect(commits(page).first()).toBeVisible()
     expect(await subjects(page)).toEqual(['移到废纸篓：课程/ecp（3 个文件）', '样本'])
-    await expect(commit(page, '移到废纸篓：课程/ecp（3 个文件）').locator('.when')).toContainText('· 3个文件')
+    await expect(commit(page, '移到废纸篓：课程/ecp（3 个文件）').locator('.when')).toContainText('· 3 个文件')
     await openCommit(page, '移到废纸篓：课程/ecp（3 个文件）')
     await expect(rows(page, '移到废纸篓：课程/ecp（3 个文件）')).toHaveText([/课程\/ecp\/Lecture05 笔记\.md/, /课程\/ecp\/加速器为何又快又省\.md/, /课程\/ecp\/我的疑惑\.md/])
     // ⋯ 里关掉开关：设置提交回来（灰、虚线点），设置文件带齿轮
     await hist(page).getByRole('button', { name: '更多' }).click()
-    const sw = page.getByRole('dialog', { name: '历史的设置' }).getByRole('menuitemcheckbox', { name: '藏起软件自己的设置文件' })
+    const sw = page.getByRole('dialog', { name: '历史的设置' }).getByRole('menuitemcheckbox', { name: '在历史中隐藏应用设置文件' })
     await expect(sw).toHaveAttribute('aria-checked', 'true')
-    await expect(page.getByRole('dialog', { name: '历史的设置' })).toContainText('左栏、首页、置顶这些设置的改动不列出来')
     await sw.click()
-    await expect(toast(page)).toHaveText('设置文件也列出来了：多了1次提交')
-    await expect.poll(() => subjects(page)).toEqual(['改了左栏设置', '移到废纸篓：课程/ecp（3 个文件）', '样本'])
-    await expect(commit(page, '改了左栏设置')).toHaveClass(/\bgear\b/)
+    await expect(toast(page)).toHaveText('已列出设置文件：增加 1 次提交')
+    await expect.poll(() => subjects(page)).toEqual(['修改左栏设置', '移到废纸篓：课程/ecp（3 个文件）', '样本'])
+    await expect(commit(page, '修改左栏设置')).toHaveClass(/\bgear\b/)
     await openCommit(page, '移到废纸篓：课程/ecp（3 个文件）')
     await expect(rows(page, '移到废纸篓：课程/ecp（3 个文件）')).toHaveCount(5)
     // 自己的文件在前，设置文件排在后面
@@ -88,8 +88,8 @@ test('CN-116 + CN-108：删了课程文件夹、又改了左栏；历史只列�
     await expect(rows(page, '移到废纸篓：课程/ecp（3 个文件）').filter({ hasText: '课程/ecp/.首页.json' })).toHaveClass(/\bgear\b/)
     // 再打开：记住了
     await hist(page).getByRole('button', { name: '更多' }).click()
-    await page.getByRole('dialog', { name: '历史的设置' }).getByRole('menuitemcheckbox', { name: '藏起软件自己的设置文件' }).click()
-    await expect(toast(page)).toHaveText('藏起了软件自己的设置文件')
+    await page.getByRole('dialog', { name: '历史的设置' }).getByRole('menuitemcheckbox', { name: '在历史中隐藏应用设置文件' }).click()
+    await expect(toast(page)).toHaveText('已隐藏应用设置文件')
     await expect.poll(() => subjects(page)).toEqual(['移到废纸篓：课程/ecp（3 个文件）', '样本'])
     expect(await page.evaluate(() => localStorage.getItem('cn.historyHideInternal'))).toBe('1')
 
@@ -99,34 +99,34 @@ test('CN-116 + CN-108：删了课程文件夹、又改了左栏；历史只列�
     const doubt = rows(page, '移到废纸篓：课程/ecp（3 个文件）').filter({ hasText: '我的疑惑' })
     await expect(doubt).toHaveClass(/\bgone\b/)
     await doubt.dblclick()
-    await expect(toast(page)).toHaveText('这篇已经删了：右键「放回这一篇」')
+    await expect(toast(page)).toHaveText('此笔记已删除：右键「恢复笔记」')
     // 提示前面一个 info（CN-108 小样）
     await expect(toast(page).locator('.tl-ic')).toHaveCount(1)
     await doubt.click({ button: 'right' })
     const fm = await openedMenu(run)
-    expect(menuLabels(fm)).toEqual(['打开', '在新标签打开', '看这一版', '放回这一篇', '在访达中显示', '拷贝路径'])
+    expect(menuLabels(fm)).toEqual(['打开', '在新标签页中打开', '查看此版本', '恢复笔记', '在访达中显示', '拷贝路径'])
     expect(enabledOf(fm, '打开')).toBe(false)
-    await pickMenu(run, '放回这一篇')
+    await pickMenu(run, '恢复笔记')
     await expect.poll(() => has('课程/ecp/我的疑惑.md')).toBe(true)
-    await expect(toast(page)).toContainText('放回了「我的疑惑」')
-    await expect(toast(page).getByRole('button')).toHaveText(['打开', '撤回'])
+    await expect(toast(page)).toContainText('已恢复「我的疑惑」')
+    await expect(toast(page).getByRole('button')).toHaveText(['打开', '撤销'])
     // 前面一个绿色对勾（CN-108 小样）
     await expect(toast(page).locator('.tl-ic.ok')).toHaveCount(1)
     await expect(commits(page).first()).toHaveClass(/\bnew\b/)
-    await expect(commits(page).first().locator('.subj')).toHaveText('放回：课程/ecp/我的疑惑.md')
-    await toast(page).getByRole('button', { name: '撤回' }).click()
+    await expect(commits(page).first().locator('.subj')).toHaveText('恢复：课程/ecp/我的疑惑.md')
+    await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => has('课程/ecp/我的疑惑.md')).toBe(false)
-    await expect(toast(page)).toHaveText('撤回了，又回到删掉的样子')
+    await expect(toast(page)).toHaveText('已撤销，恢复为删除后的状态')
 
     // ---- 整次放回：之后改过左栏也照样放得回；左栏那一项加回来 ----
     await del.locator('.ch').click({ button: 'right' })
     const cm = await openedMenu(run)
-    expect(menuLabels(cm)).toEqual(['看这次改了什么', '把删掉的 3 个文件放回来', '拷贝提交号', '拷贝说明'])
-    await pickMenu(run, '把删掉的 3 个文件放回来')
+    expect(menuLabels(cm)).toEqual(['查看此次改动', '恢复已删除的 3 个文件', '拷贝提交号', '拷贝说明'])
+    await pickMenu(run, '恢复已删除的 3 个文件')
     await expect.poll(() => ['课程/ecp/Lecture05 笔记.md', '课程/ecp/我的疑惑.md', '课程/ecp/加速器为何又快又省.md', '课程/ecp/.首页.json'].every(has)).toBe(true)
-    await expect(toast(page)).toContainText('放回了「课程/ecp」里的3个文件')
-    await expect(toast(page).getByRole('button')).toHaveText(['打开文件夹', '撤回'])
-    await expect(commits(page).first().locator('.subj')).toHaveText('放回：课程/ecp（3 个文件）')
+    await expect(toast(page)).toContainText('已将 3 个文件恢复到「课程/ecp」')
+    await expect(toast(page).getByRole('button')).toHaveText(['打开文件夹', '撤销'])
+    await expect(commits(page).first().locator('.subj')).toHaveText('恢复：课程/ecp（3 个文件）')
     await expect(commits(page).first()).toHaveClass(/\bnew\b/)
     // 删掉的那次还展开着，里面的文件不再是「不在了」
     await expect(rows(page, '移到废纸篓：课程/ecp（3 个文件）').filter({ hasText: '我的疑惑' })).not.toHaveClass(/\bgone\b/)
@@ -139,12 +139,12 @@ test('CN-116 + CN-108：删了课程文件夹、又改了左栏；历史只列�
     // 上一层「课程」的首页：ecp 那张卡写「刚放回」（CN-108 小样）
     await treeRow(page, '课程').click()
     await expect(tabOn(page)).toHaveText('课程')
-    await expect(page.getByTestId('folder-content').locator('.fc-fcard', { hasText: 'ecp' }).locator('.fm')).toHaveText('3篇 · 刚放回')
+    await expect(page.getByTestId('folder-content').locator('.fc-fcard', { hasText: 'ecp' }).locator('.fm')).toHaveText('3 篇 · 刚恢复')
     // 都放回来了：这一项灰掉
     await del.locator('.ch').click({ button: 'right' })
     const again = await openedMenu(run)
-    expect(menuLabels(again)).toEqual(['看这次改了什么', '删掉的都已经放回来了', '拷贝提交号', '拷贝说明'])
-    expect(enabledOf(again, '删掉的都已经放回来了')).toBe(false)
+    expect(menuLabels(again)).toEqual(['查看此次改动', '已恢复全部删除的文件', '拷贝提交号', '拷贝说明'])
+    expect(enabledOf(again, '已恢复全部删除的文件')).toBe(false)
   } finally {
     await run.close()
   }
@@ -176,7 +176,7 @@ test('CN-116：只建了空文件夹那次（只有 .gitkeep）列成一行「�
   }
 })
 
-test('画布订阅的记录文件（.canvas-feeds/）也算软件自己的：混着的提交里带齿轮排在后面，只记了订阅的提交灰着；没提交的只有它时写「软件自己的设置」', async () => {
+test('画布订阅的记录文件（.canvas-feeds/）也算软件自己的：混着的提交里带齿轮排在后面，只记了订阅的提交灰着；没提交的只有它时写「应用自己的设置」', async () => {
   const run = await launch({ '收件箱/冰岛行程.md': '# 冰岛行程\n' })
   const { page, vault } = run
   const commitAll = (msg: string) => {
@@ -200,11 +200,11 @@ test('画布订阅的记录文件（.canvas-feeds/）也算软件自己的：混
     await expect.poll(() => subjects(page)).toEqual(['改了冰岛行程', '样本'])
     await openCommit(page, '改了冰岛行程')
     await expect(rows(page, '改了冰岛行程')).toHaveText([/收件箱\/冰岛行程\.md/])
-    await expect(hist(page).getByTestId('history-pending')).toContainText('软件自己的设置')
+    await expect(hist(page).getByTestId('history-pending')).toContainText('应用自己的设置')
     // 设置文件也列出来：订阅记录带齿轮、排在自己的文件后面；只记了订阅的那次灰着
     await hist(page).getByRole('button', { name: '更多' }).click()
-    await page.getByRole('dialog', { name: '历史的设置' }).getByRole('menuitemcheckbox', { name: '藏起软件自己的设置文件' }).click()
-    await expect(toast(page)).toHaveText('设置文件也列出来了：多了1次提交')
+    await page.getByRole('dialog', { name: '历史的设置' }).getByRole('menuitemcheckbox', { name: '在历史中隐藏应用设置文件' }).click()
+    await expect(toast(page)).toHaveText('已列出设置文件：增加 1 次提交')
     await expect.poll(() => subjects(page)).toEqual(['同步了订阅和已读', '改了冰岛行程', '样本'])
     await expect(commit(page, '同步了订阅和已读')).toHaveClass(/\bgear\b/)
     await openCommit(page, '改了冰岛行程')

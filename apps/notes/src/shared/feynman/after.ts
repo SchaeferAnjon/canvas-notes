@@ -183,6 +183,7 @@ export function mapPlanAsk(roots: MapNode[], branch: string, round: RoundSection
     .map((c) => `- ${c.text}：${STATE_LABEL[c.state]}${c.quote ? `；他的原话「${c.quote}」` : ''}${c.state === 'wrong' || c.state === 'vague' || c.state === 'missing' ? `；正确说法「${c.right}」` : ''}`)
     .join('\n')
   const said = round.entries.filter((e) => e.kind === 'me').map((e) => `> ${e.text.replace(/\n+/g, ' ')}`)
+  // ui-text-keep：写给 AI 的提示词，不在界面上
   return `知识点「${round.meta.topic}」。这是他导图上的这一支，方括号里是每个节点的编号：
 
 ${outlineOf(roots, branch)}

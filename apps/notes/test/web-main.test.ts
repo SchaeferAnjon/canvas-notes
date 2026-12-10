@@ -8,7 +8,7 @@ vi.mock('electron', () => ({ net: {}, protocol: {}, dialog: {}, ipcMain: { on: (
 
 const { baseNameFor, saveImage, sniffImage } = await import('../src/main/web/save-image')
 const { compareVersions, flattenBookmarks, historyRowsToEntries, listChromeExtensions, localizedName } = await import('../src/main/web/chrome-data')
-const { hasAction, missingApis, verdictOf } = await import('../src/main/web/compat')
+const { hasAction, limitedApis, missingApis, verdictOf } = await import('../src/main/web/compat')
 const { Bookmarks, History } = await import('../src/main/web/library')
 const { clipFileName, localizeImages, pageClipText } = await import('../src/main/web/page-clip')
 
@@ -85,6 +85,8 @@ it('插件：版本号按数字比，名字到 _locales 里查（先中文），
   writeFileSync(join(prof, 'Preferences'), JSON.stringify({ extensions: { settings: { ['c'.repeat(32)]: { state: 0 } } } }))
   process.env.CN_CHROME_ROOT = root
   expect(await localizedName(d, { name: '__MSG_appName__', default_locale: 'en' })).toBe('阅读器')
+  // 照 Chrome 先界面语言：英文界面取 en 的
+  expect(await localizedName(d, { name: '__MSG_appName__', default_locale: 'en' }, 'en')).toBe('Reader')
   const list = await listChromeExtensions('Default')
   expect(list.map((x) => [x.id[0], x.version, x.name, x.disabledInChrome])).toEqual([
     ['a', '1.10', '阅读器', false],
@@ -94,14 +96,17 @@ it('插件：版本号按数字比，名字到 _locales 里查（先中文），
   expect(await listChromeExtensions('Nobody')).toEqual([])
 })
 
-it('插件能不能用：内置浏览器没有的接口记下来；要和电脑上的程序通信、按规则拦请求的多半用不了', () => {
+it('插件能不能用：内置浏览器没有的接口记下来；补上的（侧边栏、按规则拦请求、后台隐藏页面、定时器、和电脑上的程序通话、Google 登录……）不算缺；Chrome 只给老式应用的不算；补了但不全的另记', () => {
   expect(missingApis({ permissions: ['storage', 'tabs', 'contextMenus', 'activeTab', '<all_urls>', 'https://*/*'] })).toEqual([])
   expect(verdictOf([])).toBe('ok')
-  const m = missingApis({ permissions: ['storage', 'alarms', 'nativeMessaging'], side_panel: { default_path: 'p.html' } })
-  expect(m).toEqual(['alarms', 'nativeMessaging', 'sidePanel'])
-  expect(verdictOf(m)).toBe('unlikely')
-  expect(verdictOf(['alarms', 'idle'])).toBe('partial')
-  expect(verdictOf(['declarativeNetRequest'])).toBe('unlikely')
+  const m = missingApis({ permissions: ['storage', 'alarms', 'nativeMessaging', 'identity', 'sidePanel', 'offscreen', 'fileSystem', 'proxy'], side_panel: { default_path: 'p.html' } })
+  // alarms、sidePanel、offscreen、nativeMessaging、identity 这些补上了（main/web/ext-api/），fileSystem 只给 Chrome 老式应用，都不算缺
+  expect(m).toEqual(['proxy'])
+  expect(missingApis({ permissions: ['alarms', 'idle', 'privacy', 'declarativeContent', 'downloads', 'history', 'bookmarks', 'favicon', 'sessions', 'topSites'] })).toEqual([])
+  expect(limitedApis({ permissions: ['alarms', 'downloads', 'privacy', 'tabCapture', 'identity'] })).toEqual(['identity'])
+  expect(verdictOf(m)).toBe('partial')
+  expect(verdictOf(['proxy', 'tts'])).toBe('partial')
+  expect(missingApis({ permissions: ['declarativeNetRequest', 'declarativeNetRequestWithHostAccess', 'declarativeNetRequestFeedback'] })).toEqual([])
   expect(hasAction({ action: {} })).toBe(true)
   expect(hasAction({ browser_action: {} })).toBe(true)
   expect(hasAction({})).toBe(false)

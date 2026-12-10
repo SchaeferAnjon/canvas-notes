@@ -269,8 +269,8 @@ async function portBusy(): Promise<AnkiConnectError> {
   const who = await whoListens(port)
   return new AnkiConnectError(
     who
-      ? t('{port}端口被别的程序占着（{name}，进程号{pid}），不是AnkiConnect。关掉它，重启Anki再送。', { port, name: who.name, pid: who.pid })
-      : t('{port}端口被别的程序占着，不是AnkiConnect。关掉它，重启Anki再送。', { port }),
+      ? t('端口 {port} 被其他程序占用（{name}，进程号 {pid}），不是 AnkiConnect。关闭该程序，重启 Anki 后再发送。', { port, name: who.name, pid: who.pid })
+      : t('端口 {port} 被其他程序占用，不是 AnkiConnect。关闭该程序，重启 Anki 后再发送。', { port }),
     'port',
   )
 }
@@ -289,12 +289,12 @@ export async function call(action: string, params?: Record<string, unknown>, tim
       signal: AbortSignal.timeout(timeoutMs),
     })
   } catch {
-    throw new AnkiConnectError(t('Anki 没开着，或者没装 AnkiConnect 插件（编号 2055492159）。打开 Anki 再送一次'), 'off')
+    throw new AnkiConnectError(t('Anki 未打开，或未安装 AnkiConnect 插件（编号 2055492159）。打开 Anki 后重新发送'), 'off')
   }
   if (!res.ok) throw await portBusy()
   const j: unknown = await res.json().catch(() => undefined)
   if (!isAnkiReply(j)) throw await portBusy()
-  if (j.error) throw new AnkiConnectError(t('Anki 回了一个错误：{error}', { error: j.error.includes('Close the affected editor') ? t('Anki 里开着卡片浏览器或「添加」窗口，关掉它再送') : j.error }))
+  if (j.error) throw new AnkiConnectError(t('Anki 返回错误：{error}', { error: j.error.includes('Close the affected editor') ? t('Anki 中打开了卡片浏览器或「添加」窗口，关闭后再发送') : j.error }))
   if (action === 'version' && typeof j.result !== 'number') throw await portBusy()
   return j.result
 }
@@ -374,18 +374,18 @@ export async function sendCards(cards: (CardInput & { png?: Buffer })[]): Promis
   const notes = go.map((c) => ({ deckName: deckFor(c.pdf), modelName: model, fields: fieldsFor(c), tags: tagsFor(c), options: { allowDuplicate: false, duplicateScope: 'deck' } }))
   if (!notes.length) return r
   const checks = (await call('canAddNotesWithErrorDetail', { notes })) as { canAdd: boolean; error?: string }[]
-  if (!Array.isArray(checks) || checks.length !== go.length) throw new AnkiConnectError(t('Anki 的回答读不懂'))
+  if (!Array.isArray(checks) || checks.length !== go.length) throw new AnkiConnectError(t('无法读取 Anki 的回答'))
   const fresh: number[] = []
   checks.forEach((ch, i) => {
     if (ch.canAdd) fresh.push(i)
     else if (/duplicate/i.test(ch.error ?? '')) r.duplicates.push(go[i]!.id)
-    else r.failed[go[i]!.id] = ch.error ?? t('加不进去')
+    else r.failed[go[i]!.id] = ch.error ?? t('无法添加')
   })
   if (fresh.length) {
     const ids = (await call('addNotes', { notes: fresh.map((i) => notes[i]) })) as (number | null)[]
     fresh.forEach((i, k) => {
       const id = ids?.[k]
-      if (id == null) r.failed[go[i]!.id] = t('加不进去')
+      if (id == null) r.failed[go[i]!.id] = t('无法添加')
       else {
         r.added.push(go[i]!.id)
         r.notes[go[i]!.id] = id

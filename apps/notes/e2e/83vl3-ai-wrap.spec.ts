@@ -196,7 +196,7 @@ test('白板卡里的宽表格：在卡里横着滚，卡和白板不动；右�
     await expect(board(page)).toBeVisible()
     const card = col(page, 'NumPy 和框架').locator('.db-card[data-kind="table"]')
     // 表格格子放不下会折行（每格至少 4em，mt wrap），五列在卡里放得下了；九列才比卡宽
-    await expect(card.locator('.kh')).toHaveText('表格4行 × 9列')
+    await expect(card.locator('.kh')).toHaveText('表格4 行 × 9 列')
     const box = card.locator('.mt-box')
     const wrap = board(page).locator('.board-wrap').first()
     const state = async () => ({

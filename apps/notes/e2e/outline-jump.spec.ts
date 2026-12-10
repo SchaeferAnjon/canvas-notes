@@ -159,7 +159,7 @@ test('大纲跳转同一套：文档里 ⌘点 [[笔记#标题]]、嵌进来的�
     // 嵌进来的一节，头上「去原文 ›」：以前只打开那一篇（停在上次看的地方），现在也跳到这一节
     await page.getByTestId('tab-list').locator(':scope > .tab').filter({ hasText: '周会记录' }).click()
     await expect(tabOn(page)).toHaveText('周会记录')
-    await pane(page).locator('[data-part="嵌进来的一节"]').getByRole('button', { name: '去原文 ›' }).click()
+    await pane(page).locator('[data-part="嵌进来的一节"]').getByRole('button', { name: '转到原文 ›' }).click()
     await expect(tabOn(page)).toHaveText(TITLE)
     await sameAsToc(page, SEVENTH, '嵌进来的一节「去原文」')
   } finally {
@@ -199,9 +199,9 @@ test('大纲跳转同一套：梦游对照里 ⌘点 [[笔记#标题]]，标题�
   try {
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1440, 900))
     const card = page.getByTestId('dream-card')
-    await card.getByRole('button', { name: '现在梦游' }).click()
-    await expect(card.locator('h3')).toContainText('等你过目', { timeout: 60_000 })
-    await card.getByRole('button', { name: '看报告' }).click()
+    await card.getByRole('button', { name: '立即梦游' }).click()
+    await expect(card.locator('h3')).toContainText('待查看', { timeout: 60_000 })
+    await card.getByRole('button', { name: '查看报告' }).click()
     const panel = page.getByRole('complementary', { name: '梦游报告' })
     await panel.getByTestId('dream-item').filter({ hasText: '↔ [[极光预报]]' }).click()
     const dtab = page.locator('[data-testid="dream-tab"]:not([hidden])')

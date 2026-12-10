@@ -6,6 +6,7 @@
 import { relative, sep } from 'node:path'
 import type { ClaudeFound } from '../../shared/search'
 
+// ui-text-keep：写给 AI 的提示词，不在界面上
 export const FIND_SYSTEM = `你在帮一个人在他自己的笔记库里找东西。库就是当前工作目录，里面是 md 笔记、PDF 课件和 HTML 可视化。
 - 只用 Glob、Grep、Read 看文件，什么都不改。PDF 可以直接 Read（给 pages 读几页）。
 - 「<课件名> 笔记.md」是他读那份 PDF 时问过的问题原话和 AI 的回答（一份 PDF 一篇，按页一段）；看视频时问的在文档里「我的疑惑」开头的问答块。
@@ -13,6 +14,7 @@ export const FIND_SYSTEM = `你在帮一个人在他自己的笔记库里找东�
 - 最后单独一行输出 JSON，别的什么都不要：{"found":[{"path":"库里的相对路径","page":页码（PDF 才有，没有就不写）,"why":"一句话为什么是它，尽量引原文"}]}
 - 最多 5 条，最像的在前；实在没有就输出 {"found":[]}。`
 
+// ui-text-keep：写给 AI 的提示词，不在界面上
 export const findPrompt = (q: string) => `帮他在库里找：${q}`
 
 /** 回答里最后那个带 found 的 JSON；路径一律变成库内相对路径，库外的、空的丢掉 */

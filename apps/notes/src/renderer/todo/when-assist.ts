@@ -142,7 +142,7 @@ class Ghost extends WidgetType {
     el.dataset.testid = 'when-ghost'
     el.setAttribute('role', 'button')
     el.setAttribute('aria-label', tNow('收下：{tail}', { tail: this.tail }))
-    el.title = tNow('点一下或按 Tab 收下，回车收下并换行，esc 不要')
+    el.title = tNow('点击或按 Tab 收下，回车收下并换行，esc 丢掉')
     const txt = document.createElement('span')
     txt.className = 'cm-when-tail'
     // 📅 🔔 🔁 是彩色的字：灰掉，和灰字一个样
@@ -448,11 +448,11 @@ export function openWhenFor(view: EditorView, lineFrom: number, how: PickHow, el
       const t = parseTaskLine(last)
       const w = whenOf(last)
       const title = t?.title ?? ''
-      const said = w.date ? tNow('「{title}」改到{when}', { title, when: whenText(w.date, w.time, isoToday()) + (w.remind ? ' · 🔔 ' + w.remind : '') + (w.repeat ? ' · 🔁 ' + w.repeat : '') }) : tNow('「{title}」拿掉了日子', { title })
+      const said = w.date ? tNow('「{title}」改到{when}', { title, when: whenText(w.date, w.time, isoToday()) + (w.remind ? ' · 🔔 ' + w.remind : '') + (w.repeat ? ' · 🔁 ' + w.repeat : '') }) : tNow('已移除「{title}」的日期', { title })
       const undoAt = at
       app().noticeUndo(said, () => {
         const l = view.state.doc.lineAt(Math.min(undoAt, view.state.doc.length))
-        if (l.text !== last) return app().notice(tNow('那一行后来又改过，撤不回了'))
+        if (l.text !== last) return app().notice(tNow('该行已被修改，无法撤销'))
         writeLine(view, l.from, before)
       })
     },
@@ -471,7 +471,7 @@ const tracking = EditorView.updateListener.of((u) => {
 function openAtCursor(view: EditorView, how: PickHow): boolean {
   const head = view.state.selection.main.head
   if (!taskAt(view.state, head)) {
-    if (how === 'key' && view.hasFocus) app().notice(tNow('光标放在一行待办上再按 {key}，就能定日子和时间', { key: keyFor('todo-when') ?? '' }))
+    if (how === 'key' && view.hasFocus) app().notice(tNow('光标放在一行待办上再按 {key}，即可设置日期和时间', { key: keyFor('todo-when') ?? '' }))
     return how === 'key' && view.hasFocus
   }
   return openWhenFor(view, view.state.doc.lineAt(head).from, how)

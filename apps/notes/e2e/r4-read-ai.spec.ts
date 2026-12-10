@@ -77,7 +77,7 @@ test('⌘K：早按 ↓ 和晚按 ↓ 落在同一行；不沾边的意思相近
     // 3. 不沾边的词「意思相近」一条不出（task-j0249 收紧门槛；以前列出来但只能鼠标点），鼠标悬停也没有能选中的本地结果
     await page.keyboard.press('Meta+k')
     await palBox(page).fill('特斯拉股价')
-    await expect(pal(page).locator('.pal-g', { hasText: '网页和AI' })).toBeVisible({ timeout: 5000 })
+    await expect(pal(page).locator('.pal-g', { hasText: '网页和 AI' })).toBeVisible({ timeout: 5000 })
     await page.waitForTimeout(1200)
     await expect(pal(page).locator('.pal-g', { hasText: '意思相近' })).toHaveCount(0)
     await expect(pal(page).locator('.pal-row.on')).toHaveCount(0)
@@ -165,7 +165,7 @@ test('用户没去任何网站时 0 个对外请求：开软件、开右栏网�
     await page.keyboard.press('Meta+,')
     const nav = page.getByRole('navigation', { name: '设置分页' })
     await expect(nav).toBeVisible()
-    for (const name of ['一般', '外观', '首页', '文档和白板', '文件和附件', '读PDF', '网页和视频', 'AI', '梦游', '库', 'Git和同步', '隐私和联网', '插件', '快捷键', '高级']) {
+    for (const name of ['一般', '外观', '首页', '文档和白板', '文件和附件', '读 PDF', '网页和视频', 'AI', '梦游', '库', 'Git 和同步', '隐私和联网', '插件', '快捷键', '高级']) {
       await nav.getByRole('button', { name, exact: true }).click()
       await page.waitForTimeout(1000)
       await seen(`设置 · ${name}`)
@@ -237,10 +237,10 @@ test('梦游「全部收下」时那篇正开着、还在打字：标签跟过�
     await page.waitForTimeout(1200)
     await dreamPanel(page).getByRole('button', { name: '全部收下' }).click()
     await typeAtEnd(page, '收下时打的。')
-    await expect(toast(page)).toContainText('剩下的都收下了')
+    await expect(toast(page)).toContainText('已收下其余各条')
     await expect.poll(() => existsSync(join(vault, '收件箱/冰洞.md'))).toBe(false)
     await page.waitForTimeout(3000)
-    expect((await toasts()).filter((t) => /在外面/.test(t))).toEqual([])
+    expect((await toasts()).filter((t) => /在外面|在外部/.test(t))).toEqual([])
     await expect(tabOn(page)).toHaveText('冰洞')
     const moved = findFile(vault, '冰洞.md')!
     // ⌘End 落在文末那一行，每次打的字各新起一段（task-ys1rr 文档块照 Notion）
@@ -252,7 +252,7 @@ test('梦游「全部收下」时那篇正开着、还在打字：标签跟过�
 })
 
 for (const frame of ['b', 'a'] as const)
-test(`收下归类后在外面把那篇改了名再点「撤回」：说清是后来改了名、名字不重复；「撤回」换成「在历史里看」，库干净；窗口 960 宽时提示条还是一行（风格 ${frame.toUpperCase()}）`, async () => {
+test(`收下归类后在外面把那篇改了名再点「撤销」：说清是后来改了名、名字不重复；「撤销」换成「在历史中查看」，库干净；窗口 960 宽时提示条还是一行（风格 ${frame.toUpperCase()}）`, async () => {
   const run = await launch({ ...DREAM_VAULT }, { CN_AI_FAKE: '1' }, (vault) => {
     const ud = join(dirname(vault), 'user-data')
     mkdirSync(ud, { recursive: true })
@@ -266,38 +266,38 @@ test(`收下归类后在外面把那篇改了名再点「撤回」：说清是�
     await dreamPanel(page).getByTestId('dream-detail').getByRole('button', { name: '收下', exact: true }).click()
     // 收下的提示在底栏，带「在历史里看」「撤回」（task-m552v：点一条是中间开它，不再有中间上浮的预览提示条）
     const pv = toast(page)
-    await expect(pv).toContainText('收下了「冰洞」')
+    await expect(pv).toContainText('已收下「冰洞」')
     await expect.poll(() => existsSync(join(vault, '收件箱/冰洞.md'))).toBe(false)
     const taken = findFile(vault, '冰洞.md')!
     const renamed = taken.replace(/冰洞\.md$/, '冰洞攻略.md')
     // 像在访达里改名
     renameSync(taken, renamed)
     await page.waitForTimeout(2500)
-    await pv.getByRole('button', { name: /撤回/ }).click()
-    await expect(toast(page)).toContainText('撤回不了：「冰洞」收下以后改名成了「冰洞攻略」')
+    await pv.getByRole('button', { name: /撤销/ }).click()
+    await expect(toast(page)).toContainText('无法撤销：「冰洞」收下后已重命名为「冰洞攻略」')
     const said = await toast(page).innerText()
     expect(said.match(/「冰洞」/g)?.length, said).toBe(1)
     expect(said).not.toMatch(/同一处/)
     // 撤不回：哪儿都没有「撤回」了，换成「在历史里看」
-    await expect(page.getByRole('button', { name: /^撤回$/ })).toHaveCount(0)
-    await expect(toast(page).getByRole('button', { name: '在历史里看' })).toHaveCount(1)
+    await expect(page.getByRole('button', { name: /^撤销$/ })).toHaveCount(0)
+    await expect(toast(page).getByRole('button', { name: '在历史中查看' })).toHaveCount(1)
     await shotWindow(run, `r4-dream-undo-renamed-${frame}`)
     // 窄窗口：提示条还在底栏里、一行（放不下省略号），按钮不被挤掉
     await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(960, 800))
     await page.waitForTimeout(400)
     const h = (await toast(page).boundingBox())!.height
     expect(h).toBeLessThanOrEqual(24)
-    await expect(toast(page).getByRole('button', { name: '在历史里看' })).toBeInViewport({ ratio: 1 })
+    await expect(toast(page).getByRole('button', { name: '在历史中查看' })).toBeInViewport({ ratio: 1 })
     await shotWindow(run, `r4-dream-undo-renamed-${frame}-960`)
     await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1440, 900))
-    await toast(page).getByRole('button', { name: '在历史里看' }).click()
+    await toast(page).getByRole('button', { name: '在历史中查看' }).click()
     await expect(page.getByRole('complementary', { name: '历史' })).toBeVisible()
     // 什么都没动：改了名的那篇还在，库干净，没卡在撤回中间；撤回前先提交的那次说的是「挪了」
     expect(existsSync(renamed)).toBe(true)
     expect(existsSync(join(vault, '收件箱/冰洞.md'))).toBe(false)
     expect(git(vault, 'status', '--porcelain')).toBe('')
     expect(existsSync(join(vault, '.git/REVERT_HEAD'))).toBe(false)
-    expect(git(vault, 'log', '-1', '--format=%s').trim()).toMatch(/^挪了 1 个(文件)?：.*冰洞 → .*冰洞攻略$/)
+    expect(git(vault, 'log', '-1', '--format=%s').trim()).toMatch(/^移动 1 个文件：.*冰洞 → .*冰洞攻略$/)
   } finally {
     await run.close()
   }

@@ -21,10 +21,10 @@ export function dayWords(v: string): string {
   if (!m[1]) return t('今天')
   const n = m[2]!
   const after = m[1] === '+'
-  if (m[3] === 'w') return after ? t('{n}周后', { n }) : t('{n}周前', { n })
-  if (m[3] === 'M') return after ? t('{n}个月后', { n }) : t('{n}个月前', { n })
+  if (m[3] === 'w') return after ? t('{n} 周后', { n }) : t('{n} 周前', { n })
+  if (m[3] === 'M') return after ? t('{n} 个月后', { n }) : t('{n} 个月前', { n })
   if (m[3] === 'y') return after ? t('{n}年后', { n }) : t('{n}年前', { n })
-  return after ? t('{n}天后', { n }) : t('{n}天前', { n })
+  return after ? t('{n} 天后', { n }) : t('{n} 天前', { n })
 }
 
 /** 一条筛选的小标签（同 format 的 condText）：「状态 不是 学完」「日期 早于 7天后」「在读 否」 */
@@ -49,11 +49,11 @@ export function filterWords(f: BaseFilter, typeOf: (col: string) => FieldType): 
 
 /** 组名给人看：没填的那一组、勾选列的「是 / 否」照界面语言，别的是笔记里写的值 */
 export function groupWords(g: RowGroup, type: FieldType): string {
-  if (g.key === '') return t('没填')
+  if (g.key === '') return t('未填写')
   if (g.period) {
     const { by, year: y, num } = g.period
     if (by === 'month') return g.period.thisYear ? t('{m}月', { m: num }) : t('{y}年{m}月', { y, m: num })
-    return g.period.thisYear ? t('第{w}周', { w: num }) : t('{y}年第{w}周', { y, w: num })
+    return g.period.thisYear ? t('第 {w} 周', { w: num }) : t('{y}年第 {w} 周', { y, w: num })
   }
   if (type === 'check') return g.key === 'true' ? t('是', { ctx: '勾选' }) : t('否', { ctx: '勾选' })
   return g.label

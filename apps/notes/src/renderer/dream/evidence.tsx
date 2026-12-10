@@ -12,7 +12,7 @@ const LEVEL = () => ({ 'same-content': t('同一内容'), 'same-topic': t('同�
 /** 收下 / 不要在这一组叫什么：复查是「去掉这行 / 留着」，别的都是「收下 / 不要」（task-eavzx：以前叫丢掉、收下这条） */
 export function actNames(item: DreamItem): { take: string; drop: string } {
   if (item.group === 'recheck') return { take: t('去掉这行'), drop: t('留着') }
-  return { take: t('收下'), drop: t('不要') }
+  return { take: t('收下'), drop: t('丢掉') }
 }
 
 /** 一组的标题旁写谁判的：AI 判的写模型，本机比的写「本地比对，没用AI」 */
@@ -21,7 +21,7 @@ export function groupBy(items: DreamItem[]): string | null {
   // 组标题右边位置窄：只写模型和档（「Haiku · High」），哪一家写在摘要那段里
   const by = full && full.includes(' · ') ? full.split(' · ').slice(1).join(' · ') : full
   if (items.every((i) => i.group === 'link' || i.group === 'unsure' || i.group === 'recheck')) return by ? t('{by}判的', { by }) : null
-  if (items.every((i) => i.group === 'dup')) return by ? t('本地比对 + {by}', { by }) : t('本地比对，没用AI')
+  if (items.every((i) => i.group === 'dup')) return by ? t('本地比对 + {by}', { by }) : t('本地比对，没用 AI')
   return null
 }
 
@@ -50,7 +50,7 @@ export function Evidence(props: { item: DreamItem }) {
         {props.item.group === 'recheck'
           ? t('判成{level} · 把握 {c}', { level: LEVEL()[j.level], c: j.confidence.toFixed(2) })
           : quote('a') || quote('b')
-            ? t('判成{level} · 把握 {c} · 原话软件逐字核对过', { level: LEVEL()[j.level], c: j.confidence.toFixed(2) })
+            ? t('判成{level} · 把握 {c} · 原话已由应用逐字核对', { level: LEVEL()[j.level], c: j.confidence.toFixed(2) })
             : t('判成{level} · 把握 {c}', { level: LEVEL()[j.level], c: j.confidence.toFixed(2) })}
       </div>
     </div>
@@ -106,7 +106,7 @@ function WikiEvidence(props: { item: DreamItem }) {
       ))}
       <div className="lv num" title={t('把握 {c}', { c: Math.min(...w.links.map((l) => l.confidence)).toFixed(2) })}>
         <Codicon name="pass" size={12} />
-        {t('AI 判的，每处的字和原话软件逐字核对过')}
+        {t('AI 判定，每处文字与原话已由应用逐字核对')}
       </div>
     </div>
   )
@@ -118,12 +118,12 @@ export function WikiLine(props: { s: NonNullable<DreamReport['wiki']> }) {
   // 问了 AI 却什么都没连出来时不占一行（判了几篇在补双链那一行里已经说了）
   if (!s.link && !s.unsure && !s.entries && !s.aliases && !s.voided) return null
   const parts = [
-    t('Wiki 链接：问了{n}次AI，链上{link}处', { n: s.asked, link: s.link }),
-    s.unsure ? t('拿不准{n}处', { n: s.unsure }) : '',
-    s.voided ? t('{n}处对不上原文作废', { n: s.voided }) : '',
-    s.entries ? t('建议{n}个词条页', { n: s.entries }) : '',
-    s.aliases ? t('建议加{n}个别名', { n: s.aliases }) : '',
-    s.left ? t('还剩{n}篇下次接着', { n: s.left }) : '',
+    t('Wiki 链接：询问 AI {n} 次，链接 {link} 处', { n: s.asked, link: s.link }),
+    s.unsure ? t('拿不准 {n} 处', { n: s.unsure }) : '',
+    s.voided ? t('{n} 处对不上原文作废', { n: s.voided }) : '',
+    s.entries ? t('建议 {n} 个词条页', { n: s.entries }) : '',
+    s.aliases ? t('建议加 {n} 个别名', { n: s.aliases }) : '',
+    s.left ? t('还剩 {n} 篇下次接着', { n: s.left }) : '',
   ].filter(Boolean)
   return (
     <span className="dnote djudge" data-testid="dream-wiki">
@@ -135,20 +135,20 @@ export function WikiLine(props: { s: NonNullable<DreamReport['wiki']> }) {
 /** 摘要里这晚判断的账：「Claude Code · Haiku 判了 20 篇、问了 20 次 AI；到了每晚 20 篇的上限，还剩 6 篇明晚接着」，没提的举一个例子 */
 export function JudgeLine(props: { s: DreamJudgeStats }) {
   const { s } = props
-  const head = t('补双链：{by}判了{n}篇、问了{asked}次AI', { by: s.by, n: s.notes, asked: s.asked })
-  const cached = s.cached ? t('，{n}篇用的是以前判过的结果', { n: s.cached }) : ''
-  const tail = s.left ? (s.capped ? t('；到了每晚{cap}篇的上限，还剩{left}篇明晚接着', { cap: s.cap, left: s.left }) : t('；还剩{left}篇下次接着', { left: s.left })) : ''
+  const head = t('补双链：{by}判断 {n} 篇，询问 AI {asked} 次', { by: s.by, n: s.notes, asked: s.asked })
+  const cached = s.cached ? t('，{n} 篇用的是以前判过的结果', { n: s.cached }) : ''
+  const tail = s.left ? (s.capped ? t('；已达每晚 {cap} 篇上限，剩余 {left} 篇明晚继续', { cap: s.cap, left: s.left }) : t('；还剩 {left} 篇下次接着', { left: s.left })) : ''
   return (
     <span className="dnote djudge" data-testid="dream-judge">
       {head + cached + tail + t('。')}
       {s.skipped > 0 && (
         <span className="sk">
           {s.skipExample
-            ? t('判过没提的{n}对，比如「{a}」和「{b}」：{why}', { n: s.skipped, a: s.skipExample.a, b: s.skipExample.b, why: s.skipExample.why })
-            : t('判过没提的{n}对', { n: s.skipped })}
+            ? t('判过没提的 {n} 对，比如「{a}」和「{b}」：{why}', { n: s.skipped, a: s.skipExample.a, b: s.skipExample.b, why: s.skipExample.why })
+            : t('判过没提的 {n} 对', { n: s.skipped })}
         </span>
       )}
-      {s.voided > 0 && <span className="sk">{t('{n}对AI抄的原话在原文里找不到，作废了', { n: s.voided })}</span>}
+      {s.voided > 0 && <span className="sk">{t('{n} 对 AI 引用的原话在原文中未找到，已作废', { n: s.voided })}</span>}
     </span>
   )
 }

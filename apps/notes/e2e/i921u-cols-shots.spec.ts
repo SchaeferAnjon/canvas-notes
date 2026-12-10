@@ -73,8 +73,8 @@ test('对照图：表格、关联的选择、汇总列菜单、公式框、加�
     await shot(page, 'formula')
     await page.keyboard.press('Escape')
 
-    await clickSteady(page, db.getByRole('button', { name: '加一列' }))
-    await expect(page.getByRole('dialog', { name: '加一列' })).toBeVisible()
+    await clickSteady(page, db.getByRole('button', { name: '添加列' }))
+    await expect(page.getByRole('dialog', { name: '添加列' })).toBeVisible()
     await shot(page, 'addcol')
     await page.keyboard.press('Escape')
   } finally {

@@ -36,7 +36,7 @@ test('点「+」新建文档：中间开、光标在标题、照规矩进收件�
   const { page, vault } = run
   try {
     await plus(page).hover()
-    await expect(page.getByTestId('tooltip')).toHaveText(/新建文档 · 放进「收件箱」\s*⌘N/)
+    await expect(page.getByTestId('tooltip')).toHaveText(/新建文档 · 位于「收件箱」\s*⌘N/)
     await plus(page).click()
     await expect(tabOn(page)).toHaveText('未命名')
     await expect(pane(page).locator('.cm-content')).toBeFocused()
@@ -52,7 +52,7 @@ test('点「+」新建文档：中间开、光标在标题、照规矩进收件�
     await treeItem(page, 'ecp').click()
     await expect(tabOn(page)).toHaveText('ecp')
     await plus(page).hover()
-    await expect(page.getByTestId('tooltip')).toHaveText(/放进「ecp」/)
+    await expect(page.getByTestId('tooltip')).toHaveText(/位于「ecp」/)
     await plus(page).click()
     await expect(tabOn(page)).toHaveText('未命名')
     await expect.poll(() => mds(vault, '课程/ecp')).toEqual(['a.md', '未命名.md'])
@@ -214,7 +214,7 @@ test('⌘N、⇧⌘N 照旧；左栏收起时「+」还在、能用', async () =
     await expect(tabOn(page)).toHaveAttribute('data-path', /未命名白板\.md$/)
     await expect.poll(() => existsSync(join(vault, '收件箱/未命名白板.md'))).toBe(true)
 
-    await page.locator('.titlebar').getByRole('button', { name: '收起左栏' }).click()
+    await page.locator('.titlebar').getByRole('button', { name: '隐藏左栏' }).click()
     await expect(side(page)).toBeHidden()
     await expect(plus(page)).toBeVisible()
     await expect(chev(page)).toBeVisible()

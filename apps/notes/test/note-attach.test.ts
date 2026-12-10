@@ -74,7 +74,7 @@ describe('一篇笔记的附件', () => {
     expect(existsSync(join(root, '附件/旧图.png'))).toBe(true)
     expect(readdirSync(join(root, DIR)).sort()).toEqual(['别人也用.png', '截图 1.png', '截图 2.png', '没用到.png'])
     expect(JSON.parse(readFileSync(join(root, '.canvas-notes/置顶.json'), 'utf8'))).toEqual([NOTE])
-    await expect(undoTrash(v, r.id, stage)).rejects.toThrow('撤回不了了')
+    await expect(undoTrash(v, r.id, stage)).rejects.toThrow('无法撤销：保留的副本已清除（应用重新打开过）。请在访达的废纸篓中查找')
   })
 
   it('不勾「连同图」只删笔记；图都删光了，空的附件文件夹也收掉', async () => {
@@ -115,6 +115,6 @@ describe('一篇笔记的附件', () => {
     const v = new Vault(root)
     await expect(noteAttachments(v, '../外面.md', false)).rejects.toThrow('笔记不对')
     await expect(trashNoteWith(v, 'a.pdf', true, stage, toTrash)).rejects.toThrow('笔记不对')
-    await expect(undoTrash(v, '../x', stage)).rejects.toThrow('撤回的号不对')
+    await expect(undoTrash(v, '../x', stage)).rejects.toThrow('撤销的编号无效')
   })
 })

@@ -157,7 +157,7 @@ test('快捷命令跟着在看的东西换：白板四条、窄了收进「⋯�
     await addr.press('Enter')
     await page.getByTestId('dtab-ai').click()
     await expect(chips(page)).toHaveText(['剪藏这一页', '翻译', '整理收件箱'])
-    await expect(chips(page).first()).toHaveAttribute('title', '/剪藏这一页 · 把右栏开着的整个网页剪进收件箱')
+    await expect(chips(page).first()).toHaveAttribute('title', '/剪藏这一页 · 把右栏开着的整个网页剪藏到收件箱')
   } finally {
     await run.close()
     server.close()

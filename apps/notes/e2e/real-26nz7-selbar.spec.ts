@@ -89,7 +89,7 @@ test('真 Claude Code：网页上点自己加的那颗，真回答写进那篇�
     const b = await guest<{ x: number; y: number }>(page, `(() => { const b = [...document.getElementById('cn-clip-host').shadowRoot.querySelectorAll('.bar button')].find((x) => x.textContent.includes('高中生')).getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 } })()`)
     await page.mouse.click(w.x + b.x, w.y + b.y)
     const dlg = page.getByTestId('clip-ask')
-    if (await dlg.isVisible({ timeout: 3000 }).catch(() => false)) await dlg.getByRole('menuitem', { name: /放进当前笔记/ }).click()
+    if (await dlg.isVisible({ timeout: 3000 }).catch(() => false)) await dlg.getByRole('menuitem', { name: /保存到当前笔记/ }).click()
     const file = () => readFileSync(join(vault, NOTE), 'utf8')
     const ok = await expect
       .poll(file, { timeout: 4 * 60_000, intervals: [2000] })

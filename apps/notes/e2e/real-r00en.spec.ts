@@ -35,7 +35,7 @@ function forgetSessions(run: Running) {
   console.log(`删掉了这次的会话记录：${mine.join('、') || '（没有）'}（会话 ${ids.join('、') || '无'}）`)
 }
 
-test('真 AI：回答下面那排 ⋯ →「存进收件箱」，收件箱一篇就是这条回答', async () => {
+test('真 AI：回答工具栏 ⋯ →「保存到收件箱」，收件箱一篇就是这条回答', async () => {
   const run = await launch({ '学习笔记.md': '# 学习笔记\n\n第一段。\n' }, { CN_AI_MODEL: 'sonnet' }, lowDefault)
   const { page, vault } = run
   try {
@@ -55,8 +55,8 @@ test('真 AI：回答下面那排 ⋯ →「存进收件箱」，收件箱一篇
     const row = msg.getByTestId('ai-ans-acts')
     await row.getByRole('button', { name: '这条回答还能做什么' }).click()
     const menu = page.getByRole('menu', { name: '这条回答还能做什么' })
-    await menu.getByRole('menuitem', { name: '存进收件箱' }).click()
-    await expect(page.getByTestId('toast')).toContainText('存进了收件箱')
+    await menu.getByRole('menuitem', { name: '保存到收件箱' }).click()
+    await expect(page.getByTestId('toast')).toContainText('已保存到收件箱')
     const inbox = () => (existsSync(join(vault, '收件箱')) ? readdirSync(join(vault, '收件箱')).filter((f) => f.endsWith('.md')) : [])
     await expect.poll(inbox).toHaveLength(1)
     const saved = readFileSync(join(vault, '收件箱', inbox()[0]!), 'utf8')

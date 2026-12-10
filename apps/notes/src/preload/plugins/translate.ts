@@ -5,7 +5,7 @@
  *   每段下面插一个 <cn-tr data-s="样式">（或者「只看译文」把原文藏起来），没回来之前是「翻译中…」，没翻成是一行固定 12px 的「没翻成 · 重试」。
  * - 七种样式写在一张 <style id="cn-tr-style"> 里，颜色跟着网页自己的底色（深浅两组），不跟软件主题。
  * - 再按一次：译文全拿掉，原文原样放回。
- * - 选中一段点「翻译」：选区下面弹一张小卡片显示译文（不抢焦点）。
+ * - 选中一段点「翻译」：选区下面弹译文小卡（preload/tr-card.ts，task-7g4l8 和界面里那张同一套）。
  * - 整页剪藏、选区剪藏：按「整页剪藏带上译文」开关跳过或带上译文（webview-page.ts、webview.ts 调这里的两个函数）。
  * 段落一批批交给主进程（main/plugins/translate），翻好一段回来一段；出错时带原因（哪种、哪个引擎、原话），存在这一页，报给界面。
  */
@@ -14,7 +14,6 @@ import {
   detectLang,
   effectiveTarget,
   errorTitle,
-  langName,
   normalizeTranslate,
   sameLang,
   type TrError,
@@ -754,85 +753,3 @@ export function prepareClip(doc: Document) {
 
 /** 剪的时候带不带夹着的译文（「整页剪藏带上译文」）：关着时选区里的译文去掉，只留原文（webview-md 的 rangeToMd 跳过 cn-tr） */
 export const clipKeepsTranslation = () => pluginEnabled(ID) && settings().clipWithTranslation
-
-// ---------------------------------------------------------------- 选中一段翻译
-
-let card: { host: HTMLDivElement; body: HTMLDivElement; head: HTMLSpanElement; copy: HTMLButtonElement } | null = null
-let cardSeq = 0
-
-function ensureCard() {
-  if (card) return card
-  const host = document.createElement('div')
-  host.id = 'cn-tr-card'
-  host.style.cssText = 'position:absolute;z-index:2147483647;left:0;top:0;display:none'
-  const root = host.attachShadow({ mode: 'open' })
-  root.innerHTML = `<style>
-    .card{box-sizing:border-box;width:min(360px,calc(100vw - 16px));padding:12px 14px 10px;border-radius:12px;background:#fff;color:#111113;
-      font:400 14px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;text-align:left;
-      box-shadow:0 0 0 1px rgba(17,17,19,.08),0 2px 6px rgba(17,17,19,.06),0 24px 56px -12px rgba(17,17,19,.22)}
-    .head{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:12px;line-height:1.5;color:#a1a1a6}
-    .head span{flex:1}
-    button{border:0;background:none;color:#6e6e73;font:500 12px/1 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;cursor:pointer;border-radius:999px;height:24px;padding:0 9px}
-    button:hover{background:rgba(17,17,19,.06);color:#111113}
-    .x{width:24px;padding:0;font-size:15px;font-weight:400}
-    .body{white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto}
-    .body.wait{color:#a1a1a6}
-    .foot{display:flex;justify-content:flex-end;margin-top:6px}
-  </style><div class="card" role="dialog" aria-label="译文"><div class="head"><span></span><button class="x" aria-label="关上">×</button></div><div class="body"></div><div class="foot"><button class="copy">拷贝译文</button></div></div>`
-  const head = root.querySelector('.head span') as HTMLSpanElement
-  const body = root.querySelector('.body') as HTMLDivElement
-  const copy = root.querySelector('.copy') as HTMLButtonElement
-  for (const b of Array.from(root.querySelectorAll('button'))) b.addEventListener('mousedown', (e) => e.preventDefault())
-  root.querySelector('.x')!.addEventListener('click', hideCard)
-  copy.addEventListener('click', () => {
-    void navigator.clipboard.writeText(body.textContent ?? '').then(() => (copy.textContent = '已拷贝'))
-  })
-  document.documentElement.appendChild(host)
-  card = { host, body, head, copy }
-  return card
-}
-
-function hideCard() {
-  cardSeq++
-  if (card) card.host.style.display = 'none'
-}
-
-document.addEventListener(
-  'mousedown',
-  (e) => {
-    if (card && card.host.style.display !== 'none' && !e.composedPath().includes(card.host)) hideCard()
-  },
-  true,
-)
-window.addEventListener('keydown', (e) => e.key === 'Escape' && hideCard(), true)
-
-/** 选区小条「⋯ › 只看译文」：选区下面弹译文小卡片（放不下就放上面），不问 AI 讲 */
-export function translateSelection(text: string, rect: DOMRect) {
-  const c = ensureCard()
-  const to = effectiveTarget(settings().target, detectLang(text, htmlLang()))
-  const my = ++cardSeq
-  c.head.textContent = `译文 · ${langName(to)}`
-  c.body.textContent = '翻译中…'
-  c.body.className = 'body wait'
-  c.copy.textContent = '拷贝译文'
-  c.copy.style.display = 'none'
-  c.host.style.display = 'block'
-  const w = Math.min(360, innerWidth - 16)
-  const left = Math.max(8, Math.min(rect.left, innerWidth - w - 8)) + scrollX
-  const below = rect.bottom + 8
-  const top = (below + 140 > innerHeight && rect.top > 160 ? rect.top - 8 - c.host.getBoundingClientRect().height : below) + scrollY
-  c.host.style.transform = `translate(${left}px, ${Math.max(scrollY + 4, top)}px)`
-  callPlugin<string>(ID, 'selection', { text, target: to }).then(
-    (out) => {
-      if (my !== cardSeq) return
-      c.body.textContent = out
-      c.body.className = 'body'
-      c.copy.style.display = ''
-    },
-    (e: Error) => {
-      if (my !== cardSeq) return
-      c.body.textContent = `没翻成：${String(e.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}`
-      c.body.className = 'body wait'
-    },
-  )
-}

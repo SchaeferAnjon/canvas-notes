@@ -89,12 +89,12 @@ for (const L of LOOKS) {
       // 下面「没提交的改动」也有两行（量它们照旧）：外面新建的两篇
       writeFileSync(join(vault, '外面新建的一篇.md'), '# 外面新建的一篇\n')
       writeFileSync(join(vault, '外面新建的另一篇.md'), '# 外面新建的另一篇\n')
-      await expect(page.getByTestId('git-changed')).toContainText('2处没提交', { timeout: 10_000 })
+      await expect(page.getByTestId('git-changed')).toContainText('未提交 · 2', { timeout: 10_000 })
       await failSave(page, vault, SHORT, '短名字没存上的字。')
       await failSave(page, vault, LONG, '长名字没存上的字。')
-      await expect(page.getByTestId('git-changed')).toContainText('2篇写不进去，字只在内存里')
+      await expect(page.getByTestId('git-changed')).toContainText('2 篇无法写入，内容仅在内存中')
       await page.getByTestId('git-changed').click()
-      const pop = page.getByRole('dialog', { name: '没提交的改动' })
+      const pop = page.getByRole('dialog', { name: '未提交的改动' })
       await expect(pop).toBeVisible()
       for (const [name, short] of [[SHORT, true], [LONG, false]] as const) {
         const row = pop.getByRole('menuitem', { name: new RegExp(`^${name}\\.md`) })
@@ -129,7 +129,7 @@ for (const L of LOOKS) {
         expect(m.r.shown).toBeGreaterThanOrEqual(m.r.full)
         // 悬停给全：哪篇、备份在哪
         expect(m.title).toContain(name)
-        expect(m.title).toMatch(/字备份在 .*没存上的字\/.*\.md，点了在访达里显示/)
+        expect(m.title).toMatch(/内容已备份到 .*没存上的字\/.*\.md，点击在访达中显示/)
         if (short) {
           // 短名字整个写得下（连零点几像素的省略都没有）
           expect(m.name.w).toBeGreaterThanOrEqual(m.name.natural - 0.01)

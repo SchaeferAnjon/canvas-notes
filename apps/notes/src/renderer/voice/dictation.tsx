@@ -435,7 +435,7 @@ export function DictationMic({ d, className, keepOn }: { d: Dictation; className
       className={`dict-mic${d.on ? ' on' : ''}${className ? ' ' + className : ''}`}
       aria-label={d.on ? t('停下听写') : t('语音输入')}
       aria-pressed={d.on}
-      title={keepOn ? (send ? t('连着说：点一下一直听，{key} 发一轮、接着听，再点一下停；也能按住说、松手停（Soniox 听写）', { key: send }) : t('连着说：点一下一直听，点「回」发一轮、接着听，再点一下停；也能按住说、松手停（Soniox 听写）')) : t('说：点一下开始、再点一下停；也能按住说、松手停（Soniox 听写）')}
+      title={keepOn ? (send ? t('连续听写：点击开始持续收听，{key} 发送本轮并继续收听，再次点击停止；也可按住说话、松开停止（Soniox 听写）', { key: send }) : t('连续听写：点击开始持续收听，点击「回」发送本轮并继续收听，再次点击停止；也可按住说话、松开停止（Soniox 听写）')) : t('听写：点击开始，再次点击停止；也可按住说话、松开停止（Soniox 听写）')}
       // 不抢输入框的焦点：开始时要读光标在哪
       onMouseDown={(e) => e.preventDefault()}
       onPointerDown={(e) => {
@@ -474,7 +474,7 @@ export function DictationBar({ d }: { d: Dictation }) {
     return (
       <div className="dict-bar held" role="status" data-testid="dict-bar" data-held="">
         <i className="dict-dot" />
-        <span>{t('听写停一下 · 等它问完')}</span>
+        <span>{t('听写已暂停 · 等待提问结束')}</span>
         <span className="dict-sp" />
         <span className="dict-hint">{t('esc 停听写')}</span>
       </div>
@@ -491,7 +491,7 @@ export function DictationBar({ d }: { d: Dictation }) {
       </span>
       <span className="dict-tm">{`${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`}</span>
       <span className="dict-sp" />
-      <span className="dict-hint">{d.phase === 'stopping' ? t('收尾中…') : d.holding ? t('松手停') : d.cont ? (send ? t('{key} 发这一轮 · esc 停', { key: send }) : t('esc 停')) : t('再点一下停')}</span>
+      <span className="dict-hint">{d.phase === 'stopping' ? t('收尾中…') : d.holding ? t('松手停') : d.cont ? (send ? t('{key} 发这一轮 · esc 停', { key: send }) : t('esc 停')) : t('再次点击停止')}</span>
     </div>
   )
 }
@@ -515,8 +515,8 @@ export function DictationNote({ d }: { d: Dictation }) {
   const t = useT()
   const n = d.note
   if (!n || d.active) return null
-  if (n.kind === 'done') return <div className="dict-note" data-testid="dict-note">{t('听写好了：能直接改，改好了再发')}</div>
-  if (n.kind === 'idle') return <div className="dict-note" data-testid="dict-note">{t('两分钟没声音，听写停了')}</div>
+  if (n.kind === 'done') return <div className="dict-note" data-testid="dict-note">{t('听写完成：可直接编辑后发送')}</div>
+  if (n.kind === 'idle') return <div className="dict-note" data-testid="dict-note">{t('2 分钟无声音，听写已停止')}</div>
   if (n.code === 'no-key')
     return (
       <div className="dict-note" data-testid="dict-note">
@@ -526,14 +526,14 @@ export function DictationNote({ d }: { d: Dictation }) {
       </div>
     )
   const say: Record<Exclude<DictErrorCode, 'no-key'>, string> = {
-    'mic-denied': t('没有麦克风权限，听不到你说话'),
-    'no-mic': t('没找到麦克风：接上麦克风或耳机再点一次'),
-    net: t('网络断了，听写停了；说过的字都在框里'),
-    auth: t('Soniox 密钥不对或过期了，听写停了'),
-    quota: t('Soniox 账户余额用完了：到 soniox.com 充值后再说'),
-    timeout: t('Soniox 太久没回话，听写停了；说过的字都在框里'),
+    'mic-denied': t('无麦克风权限，无法听写'),
+    'no-mic': t('未找到麦克风：连接麦克风或耳机后重试'),
+    net: t('网络已断开，听写已停止；已听写的文字保留在输入框中'),
+    auth: t('Soniox 密钥无效或已过期，听写已停止'),
+    quota: t('Soniox 账户余额已用完：在 soniox.com 充值后重试'),
+    timeout: t('Soniox 长时间无响应，听写已停止；已听写的文字保留在输入框中'),
     busy: t('Soniox 那边同时连的太多，过一会儿再试'),
-    server: t('Soniox 那边出错了，过一会儿再试'),
+    server: t('Soniox 出错，请稍后重试'),
   }
   return (
     <div className="dict-note err" role="alert" data-testid="dict-note">

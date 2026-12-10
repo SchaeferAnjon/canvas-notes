@@ -43,7 +43,7 @@ export function setupMindmap(d: { vault(): Vault | null; win(): BrowserWindow | 
   const running = new Map<number, AbortController>()
   const needVault = () => {
     const v = d.vault()
-    if (!v) throw new Error('还没有打开库')
+    if (!v) throw new Error('未打开库')
     return v
   }
 
@@ -81,7 +81,7 @@ export function setupMindmap(d: { vault(): Vault | null; win(): BrowserWindow | 
   ipcMain.handle('map:recognize', async (_e, reqId: unknown, photoId: unknown, course: unknown): Promise<Recognition> => {
     if (typeof reqId !== 'number' || typeof photoId !== 'string') throw new Error('参数不对')
     const s = staged.get(photoId)
-    if (!s) throw new Error('照片找不到了，重拍一张')
+    if (!s) throw new Error('找不到照片，请重拍一张')
     const ac = new AbortController()
     running.set(reqId, ac)
     try {
@@ -117,10 +117,10 @@ export function setupMindmap(d: { vault(): Vault | null; win(): BrowserWindow | 
     if (!req || (!bare && typeof req.photo !== 'string') || !Array.isArray(req.roots) || !req.roots.length) throw new Error('参数不对')
     if (req.into !== undefined && (typeof req.into?.path !== 'string' || !/\.md$/i.test(req.into.path) || req.into.path.split('/').includes('..') || (req.into.as !== 'board' && req.into.as !== 'note'))) throw new Error('参数不对')
     const s = bare ? null : staged.get(req.photo!)
-    if (!bare && !s) throw new Error('照片找不到了，重拍一张')
+    if (!bare && !s) throw new Error('找不到照片，请重拍一张')
     const v = needVault()
     // 挂到哪一篇：那一篇得还在（拍的时候被删、被挪走了就说清楚，不悄悄进收件箱）
-    if (req.into) await stat(v.abs(req.into.path)).catch(() => Promise.reject(new Error(`《${basename(req.into!.path, '.md')}》不在了，导图没放进去`)))
+    if (req.into) await stat(v.abs(req.into.path)).catch(() => Promise.reject(new Error(`《${basename(req.into!.path, '.md')}》已不存在，导图未添加`)))
     const at = new Date(Number.isFinite(req.at) ? req.at : Date.now())
     // 照片进 附件/导图/，名字重了加 -2
     const folder = `${ATTACHMENTS}/导图`

@@ -46,7 +46,7 @@ export function useMcJumps(o: { openNote(path: string): void; openFolder(folder:
       if (j.other) return o.notice(t('这一场记在另一个库里（{vault}），先换到那个库再点一次', { vault: j.vault?.split('/').pop() ?? '' }))
       let file = j.file
       if (!file && j.session) file = (await window.cnMc.find(j.session, j.t))?.file
-      if (!file) return o.notice(t('库里没找到这一场的上课记录'))
+      if (!file) return o.notice(t('库中未找到此次上课记录'))
       if (j.back) o.openFolder(j.back)
       o.openNote(file)
       seekRecord(file, { ...(j.session ? { session: j.session } : {}), t: j.t ?? 0, scroll: true })

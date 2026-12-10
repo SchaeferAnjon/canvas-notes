@@ -47,7 +47,7 @@ export function initSources(aiDir: string) {
     ? new KeyStore(null, null)
     : new KeyStore(join(aiDir, 'keys.json'), {
         encrypt: (s) => {
-          if (!safeStorage.isEncryptionAvailable()) throw new Error(t('这台Mac的钥匙串现在用不了，Key没存'))
+          if (!safeStorage.isEncryptionAvailable()) throw new Error(t('本机钥匙串不可用，Key 未保存'))
           return safeStorage.encryptString(s)
         },
         decrypt: (b) => safeStorage.decryptString(b),
@@ -64,7 +64,7 @@ export const apiKeyTail = (id: ApiId): string | undefined => keys.tail(id)
 export async function setKey(id: ApiId, raw: unknown): Promise<ModelOption[]> {
   if (!isApi(id)) throw new Error('没有这一家')
   const key = typeof raw === 'string' ? raw.trim().replace(/^["'`]|["'`]$/g, '').replace(/^Bearer\s+/i, '') : ''
-  if (key.length < 8 || key.length > 400 || /\s/.test(key)) throw new Error(t('这不像一把API Key：粘贴完整的一串，不带空格'))
+  if (key.length < 8 || key.length > 400 || /\s/.test(key)) throw new Error(t('不是有效的 API Key：粘贴完整内容，不含空格'))
   const models = await verifyKey(id, key)
   keys.set(id, key)
   saved.api[id] = { models, at: Date.now() }

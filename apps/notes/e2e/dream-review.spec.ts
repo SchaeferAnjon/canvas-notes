@@ -84,7 +84,7 @@ for (const skin of SKINS) {
     const { page } = run
     try {
       await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1600, 900))
-      await page.getByTestId('dream-card').getByRole('button', { name: '看报告' }).click()
+      await page.getByTestId('dream-card').getByRole('button', { name: '查看报告' }).click()
       const panel = page.getByRole('complementary', { name: '梦游报告' })
       const item = (s: string) => panel.getByTestId('dream-item').filter({ hasText: s })
       const t = page.locator('[data-testid="dream-tab"]:not([hidden])')
@@ -123,13 +123,13 @@ for (const skin of SKINS) {
       // ⑤ 中间和小卡都是「建词条页 · 不要」，中间没有「知道了」；小卡里没有「为什么」那段
       const head = t.getByTestId('dream-head')
       // 和别的条目同一套收不收：不要（无边框）在左、建词条页在右，中间实心、小卡描边
-      await expect(head.getByTestId('dream-head-entry').getByRole('button')).toHaveText(['不要', '建词条页'])
+      await expect(head.getByTestId('dream-head-entry').getByRole('button')).toHaveText(['丢掉', '建词条页'])
       await expect(head.getByTestId('dream-head-entry').locator('[data-act="accept"]')).toHaveClass(/solid/)
       await expect(panel.getByTestId('dream-panel-entry').locator('[data-act="accept"]')).toHaveClass(/out/)
-      await expect(head.getByRole('button', { name: '知道了' })).toHaveCount(0)
+      await expect(head.getByRole('button', { name: '好' })).toHaveCount(0)
       const card = panel.getByTestId('dream-detail')
       await expect(card.getByRole('button', { name: '建词条页' })).toBeVisible()
-      await expect(card.getByRole('button', { name: '不要' })).toBeVisible()
+      await expect(card.getByRole('button', { name: '丢掉' })).toBeVisible()
       await expect(head.getByTestId('dream-why')).toContainText('点「建词条页」才建')
       await expect(card).not.toContainText('点「建词条页」才建')
       // ④ 小卡里长文件名折行，左栏没有横向滚动条
@@ -197,10 +197,10 @@ for (const skin of SKINS) {
 
       // ⑤ 回到词条页那条，中间点「不要」：两边一起变成已丢掉；撤回回来（放最后：底栏的提示不进上面的图）
       await item('《动手学深度学习》').click()
-      await head.getByRole('button', { name: '不要' }).click()
+      await head.getByRole('button', { name: '丢掉' }).click()
       await expect(card.getByTestId('dream-state')).toContainText('已丢掉')
       await expect(head.locator('.chip-drop')).toHaveText('已丢掉')
-      await card.getByRole('button', { name: '撤回' }).click()
+      await card.getByRole('button', { name: '撤销' }).click()
       await expect(head.getByTestId('dream-head-entry')).toBeVisible()
     } finally {
       await run.close()

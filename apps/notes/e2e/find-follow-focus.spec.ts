@@ -147,7 +147,7 @@ test('焦点在哪栏 ⇧⌘F 就在哪栏找：网页（1/3、↵ ⇧↵、区�
       await expect(docBar(page)).toHaveCount(0)
     })
 
-    await test.step('AI 对话里有字时，焦点在 AI 输入框按 ⇧⌘F：在这段对话里找', async () => {
+    await test.step('AI 对话里有字时，焦点在 AI 输入框按 ⇧⌘F：在对话中查找', async () => {
       await ask(page).fill('列出引用')
       await ask(page).press('Enter')
       await expect(ai(page).getByTestId('ai-msg').last()).not.toHaveAttribute('aria-busy', 'true', { timeout: 15_000 })
@@ -156,7 +156,7 @@ test('焦点在哪栏 ⇧⌘F 就在哪栏找：网页（1/3、↵ ⇧↵、区�
       const aiBar = ai(page).getByTestId('find-bar')
       await expect(aiBar).toBeVisible()
       await expect(allBars(page)).toHaveCount(1)
-      await expect(aiBar.getByRole('textbox')).toHaveAttribute('placeholder', '在这段对话里找')
+      await expect(aiBar.getByRole('textbox')).toHaveAttribute('placeholder', '在对话中查找')
       await page.keyboard.type('列出引用')
       await expect(count(aiBar)).toHaveText(/^1\/\d+$/)
       // 找到的那一处铺上淡底（CSS 高亮），在条下面看得见（第一条消息在最顶上，对话顶上让出了条的高度）；对话目录也挪到条下面

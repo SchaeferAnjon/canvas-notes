@@ -32,7 +32,7 @@ test('打开生长看法：全库、群名、图例；跳到第一个月；播�
     await openGrowth(page)
     // 现在：全库、两条梦游连的线，群名写在图上（HPDC 那一团 21 篇）
     await expect(page.getByTestId('growth-info')).toContainText(`${TOTAL}篇笔记`)
-    await expect(page.getByTestId('growth-info')).toContainText('2条是梦游连的')
+    await expect(page.getByTestId('growth-info')).toContainText('2 条是梦游连的')
     await expect.poll(async () => (await canvas(page).getAttribute('data-labels')) ?? '').toContain('HPDC')
     await expect(page.getByTestId('growth-legend')).toContainText('导入')
     await expect(page.getByTestId('growth-legend')).toContainText('梦游连的')
@@ -75,14 +75,14 @@ test('打开生长看法：全库、群名、图例；跳到第一个月；播�
 
     // 左栏「每一晚」：10 月 2 日那晚（梦游的提交），点了图停到那天、那晚两条线加粗，下面列出那晚做了什么
     const night = page.getByTestId('growth-night').filter({ hasText: '2025年10月2日' })
-    await expect(night).toContainText('连了2条线')
+    await expect(night).toContainText('已连接 2 条线')
     await night.click()
     await expect(canvas(page)).toHaveAttribute('data-night', String(dayNo('2025-10-02')))
     await expect(canvas(page)).toHaveAttribute('data-day', String(dayNo('2025-10-02')))
     await expect(page.getByTestId('growth-info')).toContainText('梦游的一晚')
     // 左上「这晚动了 2 篇 · 看这几篇」：点了视角移过去，那两篇在画布里
     await page.getByTestId('growth-these').click()
-    await expect(page.getByTestId('growth-these')).toContainText('这晚动了2篇')
+    await expect(page.getByTestId('growth-these')).toContainText('当晚改动 2 篇')
     const stage = (await page.locator('.gr-stage').boundingBox())!
     for (const q of ['剪藏/并行/剪藏1.md', '剪藏/并行/剪藏2.md']) {
       const pt = (await at(page, q))!
@@ -120,9 +120,9 @@ test('点一篇出卡片、打开笔记、双击打开、⌘ 停住弹出那篇�
     const card = page.getByTestId('growth-card')
     await expect(card.locator('h3')).toHaveText('Amdahl定律')
     await expect(card).toContainText('课程 / HPDC')
-    await expect(card).toContainText('2025年3月8日加进来')
+    await expect(card).toContainText('2025年3月8日添加')
     await expect(card).toContainText('Git 记的')
-    await expect(card).toContainText('连着5篇，其中1条是梦游连的')
+    await expect(card).toContainText('连着 5 篇，其中 1 条是梦游连的')
 
     // 只看它周围：两步以内（一步：第5、10、15、20讲、剪藏1；两步：第4、6、9、11、14、16、19讲和梦游连着第5讲的剪藏2）
     const all = await num(page, 'data-shown')
@@ -189,15 +189,15 @@ test('梦游一晚收下以后：报告顶上放那晚的前后对比小图，�
   const { page } = run
   try {
     const card = page.getByTestId('dream-card')
-    await card.getByRole('button', { name: '现在梦游' }).click()
-    await expect(card.locator('h3')).toContainText('等你过目', { timeout: 60_000 })
-    await card.getByRole('button', { name: '看报告' }).click()
+    await card.getByRole('button', { name: '立即梦游' }).click()
+    await expect(card.locator('h3')).toContainText('待查看', { timeout: 60_000 })
+    await card.getByRole('button', { name: '查看报告' }).click()
     const panel = page.getByRole('complementary', { name: '梦游报告' })
     await panel.getByRole('button', { name: '全部收下' }).click()
-    await expect(panel.getByTestId('dream-left')).toContainText('都看完了', { timeout: 30_000 })
+    await expect(panel.getByTestId('dream-left')).toContainText('已全部处理', { timeout: 30_000 })
     // 小图播完停在梦游后：说明里写这晚连了几条线（收下了，画实线，不再说「虚线是还没收下的」）
     const cap = panel.getByTestId('dream-replay-cap')
-    await expect(cap).toContainText('连了1条线', { timeout: 30_000 })
+    await expect(cap).toContainText('已连接 1 条线', { timeout: 30_000 })
     await expect(panel.getByTestId('dream-replay-key')).toHaveCount(0)
     await page.screenshot({ path: test.info().outputPath('thumb.png') })
     await panel.getByTestId('growth-thumb').click()
@@ -209,7 +209,7 @@ test('梦游一晚收下以后：报告顶上放那晚的前后对比小图，�
     const nightRow = panel.getByTestId('growth-night').first()
     await expect(nightRow).toContainText('这份报告')
     await expect(panel.getByTestId('growth-night-detail')).toContainText('极光')
-    await panel.getByTestId('growth-night-detail').getByRole('button', { name: '看这晚的报告' }).click()
+    await panel.getByTestId('growth-night-detail').getByRole('button', { name: '查看当晚报告' }).click()
     await expect(panel.getByTestId('dream-summary')).toBeVisible()
   } finally {
     await run.close()

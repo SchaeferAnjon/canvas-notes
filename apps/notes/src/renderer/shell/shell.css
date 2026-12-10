@@ -248,7 +248,7 @@
 }
 /*
  * 拖着排、从树里拖文件夹上来（task-wniqx，原型 proto-pin-folder.html）：栏底稍微染一点强调色，落点一道 2px 强调色线，
- * 栏右边一句「松手：放到左边」/「松手：挪到这里」（深底白字小条）；拖着的那一格变淡
+ * 不写字（2026-11-27 用户定拿掉「松手：…」这类旁白）；拖着的那一格变淡
  */
 .frame-a .abar.left.accept {
   background: color-mix(in srgb, var(--acc) 8%, var(--bar));
@@ -271,18 +271,6 @@
 [data-frame='b'] .ab-drop-line {
   background: #fff;
   box-shadow: 0 0 0 1px var(--acc);
-}
-.ab-drop-say {
-  position: fixed;
-  z-index: 211;
-  padding: 1px 8px;
-  border-radius: 6px;
-  background: var(--solid);
-  color: var(--solid-t);
-  font-size: 12px;
-  line-height: 18px;
-  white-space: nowrap;
-  pointer-events: none;
 }
 
 /* ---------- 左右栏的头 ---------- */
@@ -703,6 +691,9 @@
   line-height: 1.5;
   color: var(--t2);
   text-spacing-trim: trim-start;
+}
+.shell-menu .mwarn .nowrap {
+  white-space: nowrap;
 }
 .shell-menu .mwarn .ic {
   flex: none;

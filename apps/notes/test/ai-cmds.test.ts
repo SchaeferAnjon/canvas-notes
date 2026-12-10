@@ -27,7 +27,7 @@ const mine: AiCmd = {
   where: ['doc'],
   write: 'inplace',
   store: 'vault',
-  desc: '照「学习笔记」4 轮前后的对比提炼，每次先给你看',
+  desc: '按「学习笔记」4 轮前后的对比提炼，每次先预览',
   from: { path: '课程/study project/学习笔记.md', title: '学习笔记', rounds: 4, place: 'file:课程/study project/学习笔记.md' },
 }
 
@@ -55,11 +55,11 @@ describe('/ 菜单分组（照小样的点击记录）', () => {
     expect(g[1]!.items.map((x) => x.name)).toEqual(['截图转成文字', '补双链', '出几道自测题', '拆成白板卡片', '总结这块白板', '翻译'])
     expect(g[2]!.items.map((x) => x.name)).toEqual(['写这周的周记', '整理收件箱', '剪藏这一页', '找重复', '现在梦游'])
   })
-  it('白板 12 条，我的命令在这里用不了时写一行为什么', () => {
+  it('白板 12 条，我的命令在此处不可用时写一行原因', () => {
     const g = slashGroups({ here: 'board', q: '', mine: [mine], slash: emptySlash() })
     expect(names(g)).toBe('我的命令｜这块白板｜整个库')
     expect(count(g)).toBe(12)
-    expect(g[0]!.ph).toBe('「整理成通顺笔记」在这里用不了：它只选了文档')
+    expect(g[0]!.ph).toBe('「整理成通顺笔记」在此处不可用：仅适用于文档')
   })
   it('PDF 9 条、视频 8 条、书摘 11 条', () => {
     const pdf = slashGroups({ here: 'pdf', q: '', mine: [mine], slash: emptySlash() })
@@ -73,9 +73,9 @@ describe('/ 菜单分组（照小样的点击记录）', () => {
     expect(count(book)).toBe(11)
     expect(book[0]!.items[0]!.name).toBe('整理成通顺笔记')
   })
-  it('还没存过：我的命令写「调出满意的样子后点…」', () => {
+  it('尚无命令：我的命令写「在 AI 对话中点「存储为命令」…」', () => {
     const g = slashGroups({ here: 'doc', q: '', mine: [], slash: emptySlash() })
-    expect(g[0]!.ph).toBe('调出满意的样子后点「存成命令」，就会在这里')
+    expect(g[0]!.ph).toBe('尚无命令：在 AI 对话中点「存储为命令」后显示在此处')
     expect(count(g)).toBe(11)
   })
   it('打「周」只剩整个库那一条，不写灰字', () => {
@@ -103,8 +103,8 @@ describe('/ 菜单分组（照小样的点击记录）', () => {
 })
 
 describe('自己存的 AI 命令', () => {
-  it('标签：改这一篇（黄）· 先给你看 · 能撤回；只回答没有后两颗', () => {
-    expect(tagsOf(mine)).toEqual([['改这一篇', 'w'], ['先给你看'], ['能撤回']])
+  it('标签：改这一篇（黄）· 先预览 · 能撤回；只回答没有后两颗', () => {
+    expect(tagsOf(mine)).toEqual([['改这一篇', 'w'], ['先预览'], ['可撤销']])
     expect(tagsOf({ write: 'beside' })[0]).toEqual(['新建：放在旁边', 'nw'])
     expect(tagsOf({ write: 'answer' })).toEqual([['只回答']])
   })
@@ -131,16 +131,16 @@ describe('自己存的 AI 命令', () => {
     expect(aiCmdOf({ id: 'own-a', name: 'x', kind: 'open', target: 'x' }, 'vault')).toBeNull()
   })
   it('第二行说明：照哪篇几轮提炼，或者头一条规矩', () => {
-    expect(descOf(mine.rules, mine.from)).toBe('照「学习笔记」4 轮前后的对比提炼，每次先给你看')
+    expect(descOf(mine.rules, mine.from)).toBe('按「学习笔记」4 轮前后的对比提炼，每次先预览')
     expect(descOf([{ t: '去掉口头禅' }], undefined, 'answer')).toBe('去掉口头禅')
   })
   it('在哪能用：文档也算书摘，网页也算视频', () => {
     expect(whereCtx(['doc', 'web'])).toEqual(['doc', 'book', 'web', 'video'])
   })
   it('存不了的原因、重名、名字不带空白', () => {
-    expect(saveProblem({ rules: [{ t: 'a', off: true }], name: 'x', where: ['doc'] })).toBe('一条规矩都没勾：没有说明可存')
+    expect(saveProblem({ rules: [{ t: 'a', off: true }], name: 'x', where: ['doc'] })).toBe('未勾选任何规矩：没有可保存的说明')
     expect(saveProblem({ rules: [{ t: 'a' }], name: ' ', where: ['doc'] })).toBe('名字空着')
-    expect(saveProblem({ rules: [{ t: 'a' }], name: 'x', where: [] })).toBe('「在哪能用」一处都没选')
+    expect(saveProblem({ rules: [{ t: 'a' }], name: 'x', where: [] })).toBe('「适用位置」未选择任何位置')
     expect(saveProblem({ rules: [{ t: 'a' }], name: 'x', where: ['doc'] })).toBeNull()
     expect(sameAsBuiltin('翻译')).toBe(true)
     expect(cleanName('通顺 笔记\n')).toBe('通顺笔记')
@@ -156,10 +156,10 @@ describe('影响卡（照小样第 11–16 步）', () => {
       ['第2讲 预备知识.md', 'mod'],
     ])
     expect(m.cap).toBe('就在原文上改，不新建文件')
-    expect(m.touch).toBe('只有这一个文件；跑的时候全能模式不开')
-    expect(m.commit).toBe('1 次「AI：/通顺笔记 · 第2讲 预备知识」，回答下面能撤回')
+    expect(m.touch).toBe('只有这一个文件；运行时不开启全能模式')
+    expect(m.commit).toBe('1 次「AI：/通顺笔记 · 第2讲 预备知识」，可在回答下方撤销')
     expect(m.store).toBe('库里的 .canvas-notes/命令.json，跟 Git 走，换台 Mac 也在')
-    expect(m.appear).toBe('文档里打 /，{k:search}「让AI做」')
+    expect(m.appear).toBe('文档里打 /，{k:search}「让 AI 做」')
     expect(m.locked).toBe(true)
   })
   it('新建放旁边、进收件箱、只回答', () => {
@@ -173,9 +173,9 @@ describe('影响卡（照小样第 11–16 步）', () => {
   })
   it('勾了网页又选改这一篇：提醒那时新建进收件箱；一处都没选那一格是空的', () => {
     const m = impactOf({ ...base, where: ['doc', 'web'] })
-    expect(m.appear).toBe('文档里打 /、网页上右键「问 AI」，{k:search}「让AI做」')
+    expect(m.appear).toBe('文档里打 /、网页上右键「问 AI」，{k:search}「让 AI 做」')
     expect(m.note).toBe('在网页上用时没有「这一篇」可改：那时新建一篇进收件箱')
     expect(impactOf({ ...base, where: [] }).appear).toBeNull()
-    expect(impactOf({ ...base, store: 'local' }).store).toBe('只在这台 Mac 上，不进库、不进历史')
+    expect(impactOf({ ...base, store: 'local' }).store).toBe('仅保存在本机，不保存到库和历史')
   })
 })

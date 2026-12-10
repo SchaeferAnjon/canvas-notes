@@ -76,7 +76,7 @@ describe('推断：名字、内容、首页', () => {
     })
     const misc = rows.find((r) => r.folder === '70-Misc')!
     expect(misc.why).toContain('说明里写着「别人写的文章')
-    expect(misc.why).toContain('2篇里2篇带来源网址')
+    expect(misc.why).toContain('2 篇里 2 篇带来源网址')
     // 只靠内容的：把握中等
     expect(rows.find((r) => r.folder === 'Notes')!.sure).toBe('mid')
   })
@@ -245,7 +245,7 @@ describe('主进程：读库、确认写文件并提交', () => {
     const { commit } = await saveRoles(dir, [v.rows[0]!, { ...v.rows[1]!, role: 'archive', why: '你改的' }], new Date(2026, 10, 23))
     expect(commit).toMatch(/^[0-9a-f]{40}$/)
     expect(readFileSync(join(dir, ROLES_FILE), 'utf8')).toContain('确认过：2026-11-23\n\n- 00-Inbox：收件箱')
-    expect(execFileSync('git', ['-C', dir, 'show', '--name-only', '--format=%s', 'HEAD'], { encoding: 'utf8' }).trim().split('\n')).toEqual(['梦游：确认这个库怎么分（2 个文件夹）', '', ROLES_FILE])
+    expect(execFileSync('git', ['-C', dir, 'show', '--name-only', '--format=%s', 'HEAD'], { encoding: 'utf8' }).trim().split('\n')).toEqual(['梦游：确认库结构（2 个文件夹）', '', ROLES_FILE])
     const again = await rolesOfVault(dir)
     expect(again.confirmed).toBe('2026-11-23')
     expect(again.rows.find((r) => r.folder === '30-Courses')!.role).toBe('archive')

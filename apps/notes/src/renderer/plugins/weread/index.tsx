@@ -111,7 +111,7 @@ async function onHighlight(p: { book: BookInfo; url: string; marks: Mark[]; inse
     await doc.save()
     void window.cn.logActivity('clip', doc.path)
     const title = path.split('/').pop()!.replace(/\.md$/, '')
-    toast(p.marks.length === 1 ? `已加到《${title}》` : `已加到《${title}》· ${p.marks.length}段`)
+    toast(p.marks.length === 1 ? `已添加到《${title}》` : `已添加到《${title}》· ${p.marks.length} 段`)
     return
   }
   if (p.sync === false) toast(`没插进文档，「划线和想法同步进${WEREAD_FOLDER}」也关着：这一段只在微信读书里`, { icon: 'info' })
@@ -156,7 +156,7 @@ function onSynced(p: { path: string; title: string; added: { text: string; chapt
   if (p.why === 'open' || p.why === 'sync') return
   const rest = p.added.filter((m) => !insertedHere.delete(m.text))
   if (!rest.length) return
-  toast(syncedText(p.title, rest), { action: { label: '看一眼', run: () => peek(p.path, rest[0]!.text) } })
+  toast(syncedText(p.title, rest), { action: { label: '查看', run: () => peek(p.path, rest[0]!.text) } })
 }
 
 /**
@@ -202,7 +202,7 @@ const time = (ms: number) => (ms ? when(ms, { time: true }) : '')
 /** 已登录时第二行：同步到哪了 */
 function syncText(s: WereadStatus): string {
   if (s.syncing) return '正在同步…'
-  if (s.state === 'never' && !s.lastSync) return '还没同步过：在右栏打开一本书就会同步那一本，或者点「现在同步」'
+  if (s.state === 'never' && !s.lastSync) return '尚未同步：在右栏打开一本书即可同步该书，或点「立即同步」'
   return `已同步${s.books ? `${s.books}本书、${s.marks}条划线` : ''} · 上次 ${time(s.lastSync)}`
 }
 
@@ -252,15 +252,15 @@ function Account({ st, canSync, onSync }: { st: WereadStatus; canSync: boolean; 
           </>
         ) : (
           <>
-            <b>{st.login.state === 'expired' ? '微信读书的登录过期了' : '还没登录微信读书'}</b>
-            <span>插件用右栏网页里的登录；扫一次码就记住</span>
+            <b>{st.login.state === 'expired' ? '微信读书登录已过期' : '未登录微信读书'}</b>
+            <span>使用右栏网页的登录状态</span>
           </>
         )}
       </div>
       {inn ? (
         <button type="button" className="btn btn-sm" disabled={!canSync || st.syncing} onClick={onSync}>
           <Codicon name="refresh" size={13} className={st.syncing ? 'spin' : ''} />
-          现在同步
+          立即同步
         </button>
       ) : (
         <button
@@ -272,7 +272,7 @@ function Account({ st, canSync, onSync }: { st: WereadStatus; canSync: boolean; 
           }}
         >
           <Codicon name="book" size={13} />
-          在右栏打开登录
+          在右栏登录
         </button>
       )}
     </div>

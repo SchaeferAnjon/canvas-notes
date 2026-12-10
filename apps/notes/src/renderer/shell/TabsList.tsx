@@ -96,7 +96,7 @@ export function TabsList(props: {
     >
       {r.icon}
       <span className="truncate">{mark(r.name)}</span>
-      {r.id === props.current && <span className="r">{t('正在看')}</span>}
+      {r.id === props.current && <span className="r">{t('当前查看')}</span>}
       {r.closable && (
         <button className="x" aria-label={t('关闭「{name}」', { name: r.name })} onClick={(e) => (e.stopPropagation(), props.onCloseOne(r.id))}>
           <Codicon name="close" size={11} />
@@ -107,14 +107,14 @@ export function TabsList(props: {
   const others = props.rows.filter((r) => r.id !== props.current && r.closable).map((r) => r.id)
   const key = K('tab-list')
   return (
-    <Popover anchor={props.anchor} label={t('打开的标签')} className="pop12 tabs-pop" align="end" gap={6} onClose={props.onClose}>
+    <Popover anchor={props.anchor} label={t('打开的标签页')} className="pop12 tabs-pop" align="end" gap={6} onClose={props.onClose}>
       <label className="tl-find">
         <Codicon name="search" size={14} />
         <input
           ref={input}
           value={q}
-          placeholder={t('搜索标签')}
-          aria-label={t('搜索标签')}
+          placeholder={t('搜索标签页')}
+          aria-label={t('搜索标签页')}
           spellCheck={false}
           onChange={(e) => (setQ(e.target.value), setHl(null))}
           onKeyDown={(e) => {
@@ -132,7 +132,7 @@ export function TabsList(props: {
         />
         <span className="n num">{q.trim() ? `${g.hits} / ${props.rows.length}` : (key ?? props.rows.length)}</span>
       </label>
-      <div className="tl-seg" role="radiogroup" aria-label={t('排法')}>
+      <div className="tl-seg" role="radiogroup" aria-label={t('排序')}>
         <button role="radio" aria-checked={by === 'folder'} className={by === 'folder' ? 'on' : ''} onClick={() => pickBy('folder')}>
           {t('按文件夹')}
         </button>
@@ -140,7 +140,7 @@ export function TabsList(props: {
           {t('按最近查看')}
         </button>
       </div>
-      <div className="tl-rows" role="listbox" aria-label={t('打开的标签')} ref={list}>
+      <div className="tl-rows" role="listbox" aria-label={t('打开的标签页')} ref={list}>
         {g.loose.map(row)}
         {g.groups.map((x) => (
           <div key={x.folder} role="group" aria-label={x.name}>

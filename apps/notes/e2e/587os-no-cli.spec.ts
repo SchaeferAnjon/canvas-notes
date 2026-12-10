@@ -57,16 +57,16 @@ test('一个命令行都没有：三选一卡、本机模型没找到、填错 K
     const ai = page.getByRole('complementary', { name: 'AI 对话' })
     const card = ai.getByTestId('ai-setup')
     await expect(card).toBeVisible()
-    await expect(card.getByRole('heading', { name: '先接上一个AI' })).toBeVisible()
+    await expect(card.getByRole('heading', { name: '先接上一个 AI' })).toBeVisible()
     // 三条路：填 Key 第一个、标推荐，本机模型第二，装 Claude Code 第三
     const opts = card.locator('.aiset-opt')
     await expect(opts).toHaveCount(3)
-    await expect(opts.nth(0)).toContainText('填一个API Key推荐')
-    await expect(opts.nth(1)).toContainText('用这台Mac上的模型')
-    await expect(opts.nth(2)).toContainText('装Claude Code')
+    await expect(opts.nth(0)).toContainText('填一个 API Key推荐')
+    await expect(opts.nth(1)).toContainText('使用本机模型')
+    await expect(opts.nth(2)).toContainText('安装 Claude Code')
     // 问候前面不画任何一家的标志；输入框底行写「还没接 AI」；全能开关灰着
     await expect(ai.getByTestId('ai-greet').locator('.eng-logo')).toHaveCount(0)
-    await expect(ai.getByTestId('ai-noai')).toHaveText('还没接AI')
+    await expect(ai.getByTestId('ai-noai')).toHaveText('未连接 AI')
     await expect(ai.getByRole('switch', { name: '全能模式' })).toBeDisabled()
     await shot(page, '01-pick', ai)
 
@@ -79,8 +79,8 @@ test('一个命令行都没有：三选一卡、本机模型没找到、填错 K
 
     // 本机模型：Ollama、LM Studio 都没开 → 说清要做什么，两个官网链接（测试模式记下「用浏览器打开」），再找一遍
     await card.getByTestId('setup-local').click()
-    await expect(card.getByTestId('setup-local-none')).toContainText('装一个，开着它，再点「再找一遍」')
-    await card.getByRole('button', { name: '装Ollama' }).click()
+    await expect(card.getByTestId('setup-local-none')).toContainText('安装其中一个并保持运行，再点「重新检测」')
+    await card.getByRole('button', { name: '安装 Ollama' }).click()
     await expect.poll(() => run.app.evaluate(() => (globalThis as unknown as { cnScreen: string[] }).cnScreen.join('\n'))).toContain('用浏览器打开 https://ollama.com/download')
     await card.getByTestId('setup-local-again').click()
     await expect(card.getByTestId('setup-local-none')).toBeVisible()
@@ -96,7 +96,7 @@ test('一个命令行都没有：三选一卡、本机模型没找到、填错 K
     await expect(card.getByTestId('setup-key-input')).toHaveAttribute('placeholder', 'sk-ant-…')
     await card.getByTestId('setup-key-input').fill(FAKE('wrong-key-0000'))
     await card.getByTestId('setup-verify').click()
-    await expect(card.getByTestId('setup-key-error')).toHaveText('这把Key Anthropic不认（401）：再拷一遍，注意前后的空格。')
+    await expect(card.getByTestId('setup-key-error')).toHaveText('Anthropic 不接受这个 Key（401）：请重新拷贝，注意前后空格。')
     await expect(card.getByTestId('setup-key-error').locator('.bic')).toBeVisible()
     expect(await page.evaluate(async () => (await window.cn.aiEngines()).none)).toBe(true)
     await shot(page, '04-key-bad', ai)
@@ -104,9 +104,9 @@ test('一个命令行都没有：三选一卡、本机模型没找到、填错 K
     // 粘对的：接上了 · Claude API · Sonnet 5.5；全能模式一句、梦游一句（钱数按这个库的篇数现算），不要求点同意
     await card.getByTestId('setup-key-input').fill(`  ${GOOD} `)
     await card.getByTestId('setup-verify').click()
-    await expect(card.getByTestId('setup-done')).toContainText('接上了：Claude API · Sonnet 5.5')
-    await expect(card.getByTestId('setup-omni')).toContainText('全能模式开着：AI能读写这台Mac上的文件、跑命令、上网')
-    await expect(card.getByTestId('setup-dream')).toContainText('用Haiku 5.5，按用量算在你的Key上：一晚50篇约$0.1，第一次补全库约$0.01')
+    await expect(card.getByTestId('setup-done')).toContainText('已连接：Claude API · Sonnet 5.5')
+    await expect(card.getByTestId('setup-omni')).toContainText('全能模式已开启：AI 可读写本机文件、运行命令、联网')
+    await expect(card.getByTestId('setup-dream')).toContainText('使用 Haiku 5.5，按用量计入当前 Key：每晚 50 篇约 $0.1，第一次补全库约$0.01')
     // 接上以后：输入框底行三颗（Claude API · Sonnet 5.5 · Medium），全能开关能点、开着
     await expect(ai.getByTestId('ai-engine')).toHaveText('Claude API')
     await expect(ai.getByTestId('ai-model')).toHaveText('Sonnet 5.5')
@@ -131,10 +131,10 @@ test('一个命令行都没有：三选一卡、本机模型没找到、填错 K
     // 选 AI 的菜单按三条路分组，组名写谁付钱；没装、没填 Key 的灰着
     await ai.getByTestId('ai-engine').click()
     const menu = page.getByRole('menu', { name: 'AI 引擎' })
-    await expect(menu.locator('.mh.grp')).toHaveText(['本机命令行 · 订阅', 'API Key · 按用量', '本机模型 · 不花钱'])
+    await expect(menu.locator('.mh.grp')).toHaveText(['本机命令行 · 订阅', 'API Key · 按用量', '本机模型 · 免费'])
     await expect(menu.getByRole('menuitemradio').filter({ hasText: 'Claude API' })).toHaveAttribute('aria-checked', 'true')
     await expect(menu.getByRole('menuitemradio').filter({ hasText: 'Claude Code' })).toBeDisabled()
-    await expect(menu.getByRole('menuitemradio').filter({ hasText: 'DeepSeek API' })).toContainText('没填Key')
+    await expect(menu.getByRole('menuitemradio').filter({ hasText: 'DeepSeek API' })).toContainText('未设置 Key')
     await shot(page, '06-menu', menu)
     await page.keyboard.press('Escape')
 
@@ -142,19 +142,19 @@ test('一个命令行都没有：三选一卡、本机模型没找到、填错 K
     await page.keyboard.press('Meta+,')
     await page.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: 'AI', exact: true }).click()
     const set = page.getByRole('dialog', { name: '设置' })
-    await expect(set.getByText('能用 · ••••1234 · 存在钥匙串')).toBeVisible()
-    await expect(set.locator('[data-row="cliClaude"]')).toContainText('没找到')
+    await expect(set.getByText('可用 · ••••1234 · 已存储在钥匙串')).toBeVisible()
+    await expect(set.locator('[data-row="cliClaude"]')).toContainText('未找到')
     // 没找到的那一家是「安装」（r172 A6，以前「怎么装」弹一句叫人去终端）
     await expect(set.getByTestId('cli-install-claude')).toHaveText('安装')
-    await expect(set.locator('[data-row="localOllama"]')).toContainText('没找到')
-    await expect(set.locator('[data-row="fDream"]')).toContainText('门槛0.85')
-    await expect(set.getByText('不用工具的活直接问接口；动手（改笔记、全能模式）由软件自带的OpenCode 1.19（MIT）执行。')).toBeVisible()
+    await expect(set.locator('[data-row="localOllama"]')).toContainText('未找到')
+    await expect(set.locator('[data-row="fDream"]')).toContainText('门槛 0.85')
+    await expect(set.getByText('对话直接调用接口；编辑笔记和全能模式由内置 OpenCode 1.19（MIT）执行，已安装的命令行优先。')).toBeVisible()
     await shot(page, '07-settings', set)
     // 换 Key：填错的说一句，不换
     await set.getByTestId('key-change-anthropic').click()
     await set.getByTestId('key-input-anthropic').fill(FAKE('wrong-again'))
     await set.getByRole('button', { name: '验证并用它' }).click()
-    await expect(set.locator('.aisrc-err')).toContainText('不认（401）')
+    await expect(set.locator('.aisrc-err')).toContainText('不接受这个 Key（401）')
     await shot(page, '08-settings-key', set)
   } finally {
     await run.close()
@@ -210,15 +210,15 @@ test('本机模型找到了：列模型和大小，用这个模型 → 三句实
     const ai = page.getByRole('complementary', { name: 'AI 对话' })
     const card = ai.getByTestId('ai-setup')
     await card.getByTestId('setup-local').click()
-    await expect(card).toContainText('Ollama开着，有2个模型')
-    await expect(card).toContainText('LM Studio没开')
+    await expect(card).toContainText('Ollama开着，有 2 个模型')
+    await expect(card).toContainText('LM Studio 未打开')
     await expect(card.getByRole('radio', { name: /qwen3.5:9b/ })).toHaveAttribute('aria-checked', 'true')
     await expect(card.getByRole('radio', { name: /qwen3.5:9b/ })).toContainText('6.6 GB')
     await shot(page, '14-local-found', ai)
     await card.getByTestId('setup-local-use').click()
-    await expect(card.getByTestId('setup-done')).toContainText('接上了：Ollama · qwen3.5:9b')
+    await expect(card.getByTestId('setup-done')).toContainText('已连接：Ollama · qwen3.5:9b')
     await expect(card).toContainText('本机模型只聊天、做小活，不动手改笔记')
-    await expect(card).toContainText('梦游不用本机模型')
+    await expect(card).toContainText('梦游不支持本机模型')
     await expect(ai.getByRole('switch', { name: '全能模式' })).toBeDisabled()
     await shot(page, '15-local-done', ai)
     await card.getByTestId('setup-start').click()
@@ -227,7 +227,7 @@ test('本机模型找到了：列模型和大小，用这个模型 → 三句实
     await box.fill('你好')
     await box.press('Enter')
     await expect(ai.getByTestId('ai-msg').last().locator('.txt')).toHaveText('本机模型的回答', { timeout: 15_000 })
-    // 梦游不用本机模型：设置 › AI 梦游那一行的菜单里没有 Ollama
+    // 梦游不支持本机模型：设置 › AI 梦游那一行的菜单里没有 Ollama
     expect((await page.evaluate(() => window.cn.aiPrefs())).prefs.features.dream).toBeUndefined()
   } finally {
     await run.close()
@@ -252,8 +252,8 @@ test('本机模型找到了：列模型和大小，用这个模型 → 三句实
     await expect(card.getByTestId('setup-cc-login')).toBeEnabled()
     await shot(page2, '17-cc-installed-dark', ai)
     await card.getByTestId('setup-cc-login').click()
-    await expect(card.getByTestId('setup-done')).toContainText('接上了：Claude Code · Opus 5.5')
-    await expect(card.getByTestId('setup-dream')).toContainText('用Sonnet 5.5，占你的订阅额度')
+    await expect(card.getByTestId('setup-done')).toContainText('已连接：Claude Code · Opus 5.5')
+    await expect(card.getByTestId('setup-dream')).toContainText('使用 Sonnet 5.5，占用订阅额度')
     await shot(page2, '18-cc-done-dark', ai)
     expect(await page2.evaluate(async () => (await window.cn.aiEngines()).none)).toBe(false)
   } finally {
@@ -283,11 +283,11 @@ test('真 Key：卡上接上 Claude API，先问的那句接着发，自带 Open
     await expect(card.getByTestId('setup-done')).toContainText('Claude API · Sonnet 5.5', { timeout: 30_000 })
     await card.getByTestId('setup-start').click()
     // 接着发：用户那句出现，AI 动手改了甲.md，提交成一次「AI：…」
-    await expect(ai.getByTestId('ai-msg').last().locator('.txt')).toContainText('好了', { timeout: 200_000 })
+    await expect(ai.getByTestId('ai-msg').last().locator('.txt')).toContainText('完成', { timeout: 200_000 })
     await expect.poll(() => readFileSync(join(run.vault, '甲.md'), 'utf8'), { timeout: 20_000 }).toContain('来自 Claude API 的一行')
     // 这一轮答完再提交（字先流出来，提交在后）
     await expect.poll(() => execFileSync('git', ['-C', run.vault, 'log', '--format=%s', '-3'], { encoding: 'utf8' }), { timeout: 30_000 }).toMatch(/^AI：/m)
-    await expect(ai.getByTestId('ai-msg').last()).toContainText('改了1个文件')
+    await expect(ai.getByTestId('ai-msg').last()).toContainText('已修改 1 个文件')
     await shot(page, '11-real-opencode', ai)
     // 用的是软件自己那一份 OpenCode 设置目录，不碰用户自己装的 OpenCode
     expect(existsSync(join(run.userData, 'ai/opencode/data'))).toBe(true)

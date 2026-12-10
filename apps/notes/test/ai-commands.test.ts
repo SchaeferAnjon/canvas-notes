@@ -19,11 +19,11 @@ const report = (items: DreamItem[], notes: string[] = []): DreamReport => ({
 describe('/现在梦游 跑完的一句话', () => {
   it('整理了几条、分几组、每组几条，按报告里的顺序', () => {
     const s = dreamSummary(report([item('file', 1), item('file', 2), item('link', 1), item('week', 1)]), LABELS)
-    expect(s).toEqual({ text: '梦游跑完了：整理了4条，分3组（归类和改名2 · 补上的双链1 · 本周小结1）。改动在dream/11-15分支上，收下才算数。', items: 4, groups: 3 })
+    expect(s).toEqual({ text: '梦游已完成：已整理 4 条，分为 3 组（归类和改名2 · 补上的双链1 · 本周小结1）。改动位于 dream/11-15 分支，收下后生效。', items: 4, groups: 3 })
   })
 
-  it('没什么要整理的；有一组没做成时把说明带上', () => {
-    expect(dreamSummary(report([], ['AI 不可用，收件箱没分类']), LABELS).text).toBe('梦游跑完了，没什么要整理的。\nAI 不可用，收件箱没分类')
+  it('无需整理；有一组没做成时把说明带上', () => {
+    expect(dreamSummary(report([], ['AI 不可用，收件箱没分类']), LABELS).text).toBe('梦游已完成，无需整理。\nAI 不可用，收件箱没分类')
   })
 })
 

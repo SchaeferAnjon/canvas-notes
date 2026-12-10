@@ -164,7 +164,7 @@ export function DocFind(props: { view: () => EditorView | null; host: () => HTML
       onNext={() => step(1)}
       onPrev={() => step(-1)}
       onClose={close}
-      placeholder={t('在这一篇里找')}
+      placeholder={t('在此笔记中查找')}
       toggles={[{ key: 'case', icon: 'case-sensitive', label: t('区分大小写'), on: caseSens, onToggle: () => (setCaseSens((v) => !v), setCur(1)) }]}
       replace={props.readOnly ? undefined : { value: rep, onValue: setRep, onOne: replaceOne, onAll: replaceAll }}
       focusSeq={seq}

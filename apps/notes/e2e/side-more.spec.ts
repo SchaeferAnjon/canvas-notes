@@ -14,7 +14,7 @@ import { board, col } from './fixtures/board-doc'
 import { FAKE_VIDEO_ID, startFakeVideoSite } from './fixtures/fake-video'
 import { FIXTURES } from '../../../packages/format/test/fixtures'
 
-const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中的这句' })
+const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中内容' })
 const sideIn = (scope: Locator) => scope.getByRole('region', { name: '旁支' })
 const box = async (l: Locator) => (await l.boundingBox())!
 
@@ -52,10 +52,10 @@ async function selectText(page: Page, scope: Locator, from: string, to: string) 
 async function askInBox(page: Page, q: string) {
   await expect(askbox(page)).toBeVisible()
   // 「问这句」直接开旁支，光标在旁支的输入框里，问题在那里打（r129 小条上不再常驻问题那一格）
-  await askbox(page).getByRole('button', { name: '问这句' }).click()
+  await askbox(page).getByRole('button', { name: '询问 AI' }).click()
   // 旁支的输入框开出来以后下一帧才拿到光标（SideInline 的 requestAnimationFrame）：本机点完 6 到 9 毫秒，比 insertText 早 3 毫秒上下；
   // 机器忙时晚到打字之后，字打到别处丢了，回车时输入框空着，发出去的是「讲讲这句」。等光标进了旁支的输入框再打，同人看到光标再打字
-  await expect(page.getByPlaceholder(/^问这句…/)).toBeFocused()
+  await expect(page.getByPlaceholder(/^提问…/)).toBeFocused()
   if (q) {
     await page.keyboard.insertText(q)
     await page.keyboard.press('Enter')
@@ -74,7 +74,7 @@ const rightUnderSentence = (s: Locator) =>
 async function walk(page: Page, o: { scope: Locator; txt: Locator; q1: string; q2: string; input?: Locator }) {
   const s = sideIn(o.scope)
   const sin = o.input ?? s.getByRole('textbox')
-  await expect(sin).toHaveAttribute('placeholder', '接着问这条旁支…')
+  await expect(sin).toHaveAttribute('placeholder', '继续提问…')
   await sin.fill(o.q2)
   await sin.press('Enter')
   await expect(s.locator('.sq')).toHaveText([o.q1, o.q2])
@@ -265,7 +265,7 @@ test('问框里的回答选一句也能开旁支：就地长在问框里那一�
     await ask.getByRole('textbox', { name: '想问什么' }).press('Enter')
     // 剪藏去处重新设计（task-4ijnk）：这个视频还没配对，第一问发之前问一次剪进哪篇（小菜单挂在问框底行），放进中间开着的这篇
     await expect(page.getByTestId('clip-ask')).toBeVisible()
-    await page.getByTestId('clip-ask').getByRole('menuitem', { name: /放进当前笔记/ }).click()
+    await page.getByTestId('clip-ask').getByRole('menuitem', { name: /保存到当前笔记/ }).click()
     const ans = ask.getByTestId('ak-answer').first()
     await expect(ans).toContainText('任何向量都是它俩的组合', { timeout: 15_000 })
     await expect(ask.getByRole('button', { name: /已记进《看视频的笔记》/ })).toBeVisible()

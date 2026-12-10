@@ -114,14 +114,14 @@ export function MovePicker(props: { paths: string[]; what?: string; head?: strin
   let lastG = ''
   return (
     <Popover anchor={props.anchor} label={t('移到')} side={props.side} onClose={props.onClose} className="movepick">
-      <div className="mv-hd truncate">{props.head ?? (props.what ? t('把「{name}」移到…', { name: props.what }) : t('把选中的{n}个移到…', { n: props.paths.length }))}</div>
+      <div className="mv-hd truncate">{props.head ?? (props.what ? t('把「{name}」移到…', { name: props.what }) : t('把选中的 {n} 个移到…', { n: props.paths.length }))}</div>
       <label className="mv-find">
         <Codicon name="search" size={14} />
         <input
           ref={input}
           type="search"
-          aria-label={t('挪到哪个文件夹')}
-          placeholder={t('挪到哪个文件夹（打字找）')}
+          aria-label={t('移到文件夹')}
+          placeholder={t('移到文件夹（输入以搜索）')}
           value={q}
           onChange={(e) => (setQ(e.target.value), setKb(0), setChose(!!e.target.value.trim()))}
           onKeyDown={(e) => {
@@ -134,7 +134,7 @@ export function MovePicker(props: { paths: string[]; what?: string; head?: strin
       </label>
       <div className="mv-list" role="menu" aria-label={t('文件夹')} ref={listRef}>
         {list.map(({ f, g }) => {
-          const head = g !== lastG ? <div className="mh">{g === 'r' ? t('刚挪去过') : w ? t('找到的') : t('全部文件夹')}</div> : null
+          const head = g !== lastG ? <div className="mh">{g === 'r' ? t('最近使用') : w ? t('找到的') : t('全部文件夹')}</div> : null
           lastG = g
           const where = f ? parentOf(f) : null
           return (
@@ -175,7 +175,7 @@ export function MovePicker(props: { paths: string[]; what?: string; head?: strin
                   if (e.key === 'Escape') (e.preventDefault(), setMaking(false), input.current?.focus())
                 }}
               />
-              <span className="r">{parent ? t('建在「{name}」里', { name: nameOf(parent) }) : t('建在最外层')}</span>
+              <span className="r">{parent ? t('建在「{name}」里', { name: nameOf(parent) }) : t('建在根目录')}</span>
             </label>
           ) : (
             <button className="mi" role="menuitem" onClick={() => setMaking(true)}>

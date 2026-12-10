@@ -75,7 +75,7 @@ async function openCal(page: Page) {
   await expect(row(page, '提醒事项')).toBeVisible()
 }
 
-test('右键「不在这里显示」：周、全天、月、小月历里那个日历都没了；点色块切换；右键「在这里显示」「全部显示」；重开还记得；画布今日那边改了跟上', async () => {
+test('右键「不在此显示」：周、全天、月、小月历里那个日历都没了；点色块切换；右键「在此显示」「全部显示」；重开还记得；画布今日那边改了跟上', async () => {
   const run = await start()
   const shared = join(run.userData, 'calendars.json')
   let again: Running | null = null
@@ -91,8 +91,8 @@ test('右键「不在这里显示」：周、全天、月、小月历里那个�
 
     await armMenus(run)
     await row(page, '提醒事项').click({ button: 'right' })
-    expect((await openedMenu(run)).map((i) => i.label)).toEqual(['不在这里显示'])
-    await pickMenu(run, '不在这里显示')
+    expect((await openedMenu(run)).map((i) => i.label)).toEqual(['不在此显示'])
+    await pickMenu(run, '不在此显示')
     await expect(row(page, '提醒事项')).toHaveClass(/off/)
     await expect(row(page, '提醒事项').locator('.calsw')).toHaveAttribute('aria-pressed', 'false')
     // 周：提醒没了，待办自己的块、别的日历还在
@@ -114,8 +114,8 @@ test('右键「不在这里显示」：周、全天、月、小月历里那个�
     await expect(row(page, '家里')).toHaveClass(/off/)
     await expect(ev(page, '和爸妈视频')).toHaveCount(0)
     await row(page, '家里').click({ button: 'right' })
-    expect((await openedMenu(run)).map((i) => i.label)).toEqual(['在这里显示', '—', '全部显示'])
-    await pickMenu(run, '在这里显示')
+    expect((await openedMenu(run)).map((i) => i.label)).toEqual(['在此显示', '—', '全部显示'])
+    await pickMenu(run, '在此显示')
     await expect(ev(page, '和爸妈视频')).toBeVisible()
     // 点「提醒事项」的色块：回来了
     await row(page, '提醒事项').locator('.calsw').click()
@@ -210,7 +210,7 @@ test('两个软件一起开：画布笔记里藏起「提醒事项」，画布�
     await openCal(page)
     await armMenus(run)
     await row(page, '提醒事项').click({ button: 'right' })
-    await pickMenu(run, '不在这里显示')
+    await pickMenu(run, '不在此显示')
     await expect(ev(page, '回导师邮件')).toHaveCount(0)
     // 画布今日跟着（不用重启）
     await expect(ctRow('提醒事项')).toHaveClass(/off/, { timeout: 5000 })

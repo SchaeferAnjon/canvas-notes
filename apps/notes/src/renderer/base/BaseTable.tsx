@@ -349,7 +349,7 @@ export function BaseTable(props: {
     app().noticeUndo(`${msg} · ${where}`, () => {
       let undone = false
       editRef.current.src((cur) => (cur === after ? ((undone = true), before) : cur))
-      if (!undone) app().notice(tNow('这一块后来又改过，撤不回了'))
+      if (!undone) app().notice(tNow('此块之后已被修改，无法撤销'))
     })
   }
   useEffect(() => {
@@ -434,7 +434,7 @@ export function BaseTable(props: {
       const next = setProp(old, col, value === '' ? undefined : value, { raw: types[col] === 'multi' })
       if (next === old) return
       const w = await window.cn.writeNote(r.path, next, old)
-      if (!w.ok) app().notice(tNow('《{name}》刚被别处改过，没改成，再试一次', { name: r.name }))
+      if (!w.ok) app().notice(tNow('《{name}》刚在别处被修改，修改失败，请重试', { name: r.name }))
       else {
         const p = { ...(mine?.props ?? r.props), [col]: value }
         if (value === '') delete p[col]
@@ -458,7 +458,7 @@ export function BaseTable(props: {
       const w = await window.cn.writeNote(r.path, next, old)
       if (!w.ok) missed++
     }
-    if (missed) app().notice(tNow('有 {n} 条刚被别处改过，没改成，再试一次', { n: missed }))
+    if (missed) app().notice(tNow('{n} 条刚在别处被修改，修改失败，请重试', { n: missed }))
     baseWrote(spec.folder)
     reload()
   }
@@ -648,7 +648,7 @@ export function BaseTable(props: {
     if (grid.length === 1 && grid[0]!.length === 1) {
       const r = rows[idx]!
       const v = pasteValue(col, grid[0]![0]!)
-      if (v === null) return app().notice(tNow('「{col}」这一列收不了「{text}」', { col: colName(col), text: grid[0]![0]!.trim().slice(0, 40) }))
+      if (v === null) return app().notice(tNow('「{col}」列无法接受「{text}」', { col: colName(col), text: grid[0]![0]!.trim().slice(0, 40) }))
       if (col === 'file.name') return void renameTo(r, v)
       return void save(r, col, v)
     }
@@ -673,10 +673,10 @@ export function BaseTable(props: {
       }
       if (next === old) continue
       const w = await window.cn.writeNote(r.path, next, old)
-      if (!w.ok) app().notice(tNow('《{name}》刚被别处改过，没改成，再试一次', { name: r.name }))
+      if (!w.ok) app().notice(tNow('《{name}》刚在别处被修改，修改失败，请重试', { name: r.name }))
       else wrote = true
     }
-    if (skipped) app().notice(tNow('有 {n} 格没贴上（超出表格、名字列或这一列收不了）', { n: skipped }))
+    if (skipped) app().notice(tNow('{n} 格粘贴失败（超出表格、为名称列或该列无法接受）', { n: skipped }))
     if (wrote) baseWrote(spec.folder)
     reload()
   }
@@ -914,7 +914,7 @@ export function BaseTable(props: {
     setPop({ kind: 'vfilter', at: btn ? atOf(btn) : NOWHERE, add: col })
   }
   const sortBy = (prop: string, desc: boolean) =>
-    saveSrc((src) => setViewSort(src, vi, [{ prop, desc }]), tNow('{what}，存进了「{name}」', { what: tNow('按「{col}」{dir}', { col: colName(prop), dir: desc ? tNow('降序') : tNow('升序') }), name: view.name }))
+    saveSrc((src) => setViewSort(src, vi, [{ prop, desc }]), tNow('{what}，已保存到「{name}」', { what: tNow('按「{col}」{dir}', { col: colName(prop), dir: desc ? tNow('降序') : tNow('升序') }), name: view.name }))
   /** 显示哪几列、什么顺序：只改当前视图的 order */
   const order = (cols: string[]) => edit.src((src) => setBaseOrder(src, cols, vi))
 
@@ -936,7 +936,7 @@ export function BaseTable(props: {
     return cols
   }
   // 不翻：新加的一列没起名时用类型名当列名（写进文件）
-  const LABEL: Record<string, string> = { text: '文字', number: '数字', select: '选项', multi: '多选', status: '状态', date: '日期', check: '勾选', url: '链接', rollup: '汇总', formula: '公式' }
+  const LABEL: Record<string, string> = { text: '文字', number: '数字', select: '选项', multi: '多选', status: '状态', date: '日期', check: '复选框', url: '链接', rollup: '汇总', formula: '公式' }
   /** 加一列的菜单选好了（第三批：状态、关联、汇总、公式也在这里） */
   const addChoice = (c: AddChoice, index: number, at: At) => {
     const taken = (n: string) => spec.columns.includes(n) || allProps.includes(n) || !!ctx?.doc.props[n]
@@ -955,7 +955,7 @@ export function BaseTable(props: {
       setPop(null)
       const back = c.twoWay ? dbNameOf(spec.folder ?? '') || n : null
       edit.src((src) => setPropDef(setBaseOrder(src, orderWith(n, index), vi), n, { type: 'relation', to: c.to, twoWay: back }))
-      app().notice(c.twoWay ? tNow('加了关联列「{name}」：那边每一篇多一列「{back}」，连上时才写', { name: n, back: back ?? '' }) : tNow('加了关联列「{name}」', { name: n }))
+      app().notice(c.twoWay ? tNow('已添加关联列「{name}」：对方每篇新增一列「{back}」，关联时写入', { name: n, back: back ?? '' }) : tNow('已添加关联列「{name}」', { name: n }))
       return
     }
     if (c.kind === 'rollup') {
@@ -1002,10 +1002,10 @@ export function BaseTable(props: {
     if (!to || to === colName(from) || from === 'file.name') return
     // 公式列：只改 base 块里的名字（formulas 的键、视图里的 formula.名字、别的公式里用到的）
     if (from.startsWith('formula.')) {
-      if (Object.hasOwn(ctx?.doc.formulas ?? {}, to)) return app().notice(tNow('已经有一个公式叫「{name}」了', { name: to }))
+      if (Object.hasOwn(ctx?.doc.formulas ?? {}, to)) return app().notice(tNow('已存在名为「{name}」的公式', { name: to }))
       return edit.src((src) => renameBaseProp(src, from, to))
     }
-    if (spec.columns.includes(to) || allProps.includes(to) || ctx?.doc.props[to]) return app().notice(tNow('已经有一列叫「{name}」了', { name: to }))
+    if (spec.columns.includes(to) || allProps.includes(to) || ctx?.doc.props[to]) return app().notice(tNow('已存在名为「{name}」的列', { name: to }))
     // 汇总列的值不在笔记里：只改 base 块
     // AI 列：「AI填的」里记着的列名一起换（不然改了名就都算你写的了）
     if (aiOf(from)) await eachRow((t) => aiRenameFilled(renameProp(t, from, to), from, to))
@@ -1148,21 +1148,21 @@ export function BaseTable(props: {
         <div className="sep" />
         <button type="button" role="menuitem" onClick={(e) => setPop({ kind: 'add', at: atOf(e.currentTarget), index: Math.max(1, spec.columns.indexOf(c)) })}>
           <Codicon name="arrow-left" size={14} />
-          <span>{tNow('左边插入一列')}</span>
+          <span>{tNow('在左侧插入列')}</span>
         </button>
         <button type="button" role="menuitem" onClick={(e) => setPop({ kind: 'add', at: atOf(e.currentTarget), index: spec.columns.indexOf(c) + 1 })}>
           <Codicon name="arrow-right" size={14} />
-          <span>{tNow('右边插入一列')}</span>
+          <span>{tNow('在右侧插入列')}</span>
         </button>
         {c !== 'file.name' && (
           <>
             <button type="button" role="menuitem" onClick={() => (setPop(null), hideCol(c))}>
               <Codicon name="eye-closed" size={14} />
-              <span>{tNow('隐藏这一列')}</span>
+              <span>{tNow('隐藏列')}</span>
             </button>
             <button type="button" role="menuitem" className="danger" onClick={(e) => setPop({ kind: 'drop', col: c, at: atOf(e.currentTarget) })}>
               <Codicon name="trash" size={14} />
-              <span>{tNow('删除这一列')}</span>
+              <span>{tNow('删除列')}</span>
             </button>
           </>
         )}
@@ -1212,9 +1212,9 @@ export function BaseTable(props: {
     if (pop.kind === 'drop' && ctx && aiOf(pop.col)) return <AiDrop at={pop.at} ctx={ctx} col={pop.col} table={me} onClose={() => setPop(null)} />
     if (pop.kind === 'drop')
       return (
-        <FloatPop at={pop.at} className="base-pop base-confirm" role="dialog" aria-label={tNow('删掉这一列')}>
-          <b>{tNow('删掉「{name}」这一列？', { name: colName(pop.col) })}</b>
-          <p>{tNow('每一条里的「{name}」都会删掉，Git 里能找回。', { name: colName(pop.col) })}</p>
+        <FloatPop at={pop.at} className="base-pop base-confirm" role="dialog" aria-label={tNow('删除列')}>
+          <b>{tNow('删除「{name}」列？', { name: colName(pop.col) })}</b>
+          <p>{tNow('将删除每一条中的「{name}」，可在 Git 中恢复。', { name: colName(pop.col) })}</p>
           <div className="row">
             <button type="button" className="btn btn-sm" onClick={() => setPop(null)}>
               {tNow('取消')}
@@ -1440,8 +1440,8 @@ export function BaseTable(props: {
                   <button
                     type="button"
                     className="base-th base-add-col"
-                    aria-label={tNow('加一列')}
-                    data-tip={tNow('加一列')}
+                    aria-label={tNow('添加列')}
+                    data-tip={tNow('添加列')}
                     aria-expanded={pop?.kind === 'add'}
                     onClick={(e) => setPop(pop?.kind === 'add' ? null : { kind: 'add', at: atOf(e.currentTarget), index: spec.columns.length })}
                   >
@@ -1620,7 +1620,7 @@ export function BaseTable(props: {
         <div className="base-foot">
           {data === null
             ? tNow('正在读…')
-            : [outs ? tNow('另有{n}条刚建的不在筛选里', { n: outs }) : '', rows.length > limit ? tNow('这里只列前{n}条，整页打开看全部', { n: limit }) : '', props.foot ?? tNow('每条是「{folder}」里的一篇笔记', { folder: spec.folder })].filter(Boolean).join(' · ')}
+            : [outs ? tNow('另有 {n} 条刚建的不在筛选里', { n: outs }) : '', rows.length > limit ? tNow('这里只列前 {n} 条，整页打开看全部', { n: limit }) : '', props.foot ?? tNow('每条是「{folder}」里的一篇笔记', { folder: spec.folder })].filter(Boolean).join(' · ')}
         </div>
       </>
     )
@@ -1645,7 +1645,7 @@ export function BaseTable(props: {
         <button
           type="button"
           className="base-tb"
-          aria-label={tNow('隐藏了 {n} 列', { n: hiddenCols.length })}
+          aria-label={tNow('已隐藏 {n} 列', { n: hiddenCols.length })}
           data-tip={tNow('隐藏的列')}
           aria-expanded={pop?.kind === 'hidden'}
           onClick={(e) => setPop(pop?.kind === 'hidden' ? null : { kind: 'hidden', at: atOf(e.currentTarget) })}
@@ -1721,7 +1721,7 @@ export function BaseTable(props: {
           </button>
         )}
         {(fold.folded.length > 0 || (onBoard && !inFull)) && (
-          <button type="button" className="base-btn base-more" data-more="" aria-label={tNow('工具条上放不下的')} data-tip={tNow('更多')} onClick={() => moreMenu(inFull, fold.folded)}>
+          <button type="button" className="base-btn base-more" data-more="" aria-label={tNow('工具栏上放不下的')} data-tip={tNow('更多')} onClick={() => moreMenu(inFull, fold.folded)}>
             <Codicon name="ellipsis" size={14} />
           </button>
         )}
@@ -1896,8 +1896,8 @@ function Options(props: { at: At; multi: boolean; label: string; values: string[
         ))}
         <input
           autoFocus
-          aria-label={tNow('找一个，或者打一个新的')}
-          placeholder={picked.length ? '' : tNow('找一个，或者打一个新的')}
+          aria-label={tNow('搜索或输入新的')}
+          placeholder={picked.length ? '' : tNow('搜索或输入新的')}
           value={q}
           onChange={(e) => (setQ(e.currentTarget.value), setHi(-1))}
           onKeyDown={(e) => {
@@ -1914,7 +1914,7 @@ function Options(props: { at: At; multi: boolean; label: string; values: string[
           }}
         />
       </div>
-      <div className="hd">{props.multi ? tNow('选几个，或者建一个') : tNow('选一个，或者建一个')}</div>
+      <div className="hd">{props.multi ? tNow('选择或新建') : tNow('选择或新建')}</div>
       {list.map((v, i) => (
         <button key={v} type="button" role={props.multi ? 'menuitemcheckbox' : 'menuitemradio'} aria-checked={picked.includes(v)} className={i === on ? 'kb' : undefined} onMouseEnter={() => setHi(i)} onClick={() => pick(v)}>
           <span className={'base-sel ' + toneOf(v)}>{v}</span>
@@ -1923,7 +1923,7 @@ function Options(props: { at: At; multi: boolean; label: string; values: string[
       ))}
       {fresh && (
         <button type="button" role="menuitem" className={on === items.length - 1 ? 'kb' : undefined} onMouseEnter={() => setHi(items.length - 1)} onClick={() => (pick(fresh), setQ(''))}>
-          <span className="new">{tNow('建一个')}</span>
+          <span className="new">{tNow('新建')}</span>
           <span className={'base-sel ' + toneOf(fresh)}>{fresh}</span>
         </button>
       )}

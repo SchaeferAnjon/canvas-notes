@@ -478,28 +478,7 @@
   font-size: 12px;
   color: var(--t2);
 }
-.reading-notes .qmats .fni {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-.reading-notes .qmats .fq {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.reading-notes .qmats .fs {
-  flex: none;
-  color: var(--t3);
-}
-.reading-notes .qmats img {
-  height: 36px;
-  border-radius: 3px;
-  background: #fff;
-  box-shadow: 0 0 0 1px var(--line);
-}
+/* 一行的排法（编号、原文 · 来源省略号、小图）是 MatRows 那一套，在 @cn/ai-chat 的 composer.css（.mat-rows） */
 .reading-notes .am {
   font-size: 13px;
   line-height: 1.7;

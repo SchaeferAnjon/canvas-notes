@@ -54,7 +54,7 @@ export function FilesPage(props: SettingsProps) {
     <>
       <Group title={t('新建')}>
         <Row id="newWhere">
-          <Sel label={t('新笔记放哪')} value={f.newWhere} options={WHERE.map(([w, n]) => [w, t(n)] as const)} onChange={(v) => setF('newWhere', v, withKeys(t('{k:new-note} 以后放进「{name}」', { name: t(WHERE.find((w) => w[0] === v)![1]) })))} />
+          <Sel label={t('新笔记位置')} value={f.newWhere} options={WHERE.map(([w, n]) => [w, t(n)] as const)} onChange={(v) => setF('newWhere', v, withKeys(t('{k:new-note} 新建到「{name}」', { name: t(WHERE.find((w) => w[0] === v)![1]) })))} />
         </Row>
       </Group>
       <Group title={t('左栏')}>
@@ -63,24 +63,24 @@ export function FilesPage(props: SettingsProps) {
           desc={
             <>
               <span className="sa-blk">{t('课程、阅读、剪藏、周记、写作、项目、生活：图标栏一格一个，树里分两组。')}</span>
-              <span className="sa-blk">{t('关掉以后这些文件夹和里面的笔记都不动，只是当普通文件夹显示')}</span>
+              <span className="sa-blk">{t('关闭后按普通文件夹显示，内容不变')}</span>
             </>
           }
         >
           <Toggle
             on={presets}
-            label={t('用预设的分类')}
+            label={t('使用预设分类')}
             onChange={(v) => {
               void updateLeft((c) => setPresets(c, v))
-              said.saved(v ? t('预设分类打开了：图标栏和树里又按分类摆') : t('预设分类关掉了：文件夹和笔记都没动，只是当普通文件夹显示'), () => void updateLeft((c) => setPresets(c, !v)))
+              said.saved(v ? t('已开启预设分类：图标栏和文件树按分类排列') : t('已关闭预设分类：文件夹和笔记未改动，仅按普通文件夹显示'), () => void updateLeft((c) => setPresets(c, !v)))
             }}
           />
         </Row>
         <Row id="leftInbox">
-          <span className="sa-val">{t('一直在')}</span>
+          <span className="sa-val">{t('始终保留')}</span>
         </Row>
         <Row id="leftOwn">
-          <span className="sa-val num">{t('{n}个', { n: ownLeft(left).length })}</span>
+          <span className="sa-val num">{t('{n} 个', { n: ownLeft(left).length })}</span>
         </Row>
       </Group>
       <Group title={t('附件')}>
@@ -93,30 +93,30 @@ export function FilesPage(props: SettingsProps) {
               const all = await window.cnFiles.all()
               const has = all.some((x) => x.path === '附件') // 不翻：磁盘上的附件文件夹名
               await window.cnMenu.reveal(has ? '附件' : '') // 不翻：磁盘上的附件文件夹名
-              said.say(has ? t('在访达里显示了「附件」文件夹') : t('库里还没有「附件」文件夹（还没贴过图）：在访达里显示了库'))
+              said.say(has ? t('已在访达中显示「附件」文件夹') : t('库中尚无「附件」文件夹（尚未粘贴过图片）：已在访达中显示库'))
             }}
           >
-            {t('在访达里看')}
+            {t('在访达中显示')}
           </button>
         </Row>
       </Group>
       <Group title={t('待办')}>
         <Row id="showTodo">
-          <Toggle on={f.showTodo} label={t('文件树里显示待办')} onChange={(v) => setF('showTodo', v, v ? t('文件树里显示待办了：收件箱、写作这些文件夹下面多一篇「待办」') : t('文件树里不再显示待办：在左边「待办」格里'))} />
+          <Toggle on={f.showTodo} label={t('文件树里显示待办')} onChange={(v) => setF('showTodo', v, v ? t('已在文件树中显示待办：收件箱、写作等文件夹下增加一篇「待办」') : t('文件树里不再显示待办：在左边「待办」格里'))} />
         </Row>
       </Group>
       <Group title={t('删除')}>
         <Row id="delAsk">
-          <Sel label={t('删笔记前问一声')} value={f.delAsk} options={ASK.map(([a, n]) => [a, t(n)] as const)} onChange={(v) => setF('delAsk', v, t('删笔记前：{name}', { name: t(ASK.find((a) => a[0] === v)![1]) }))} />
+          <Sel label={t('删除笔记前确认')} value={f.delAsk} options={ASK.map(([a, n]) => [a, t(n)] as const)} onChange={(v) => setF('delAsk', v, t('删除笔记前：{name}', { name: t(ASK.find((a) => a[0] === v)![1]) }))} />
         </Row>
         <Row id="delImgs">
           <Toggle
             on={imgs}
-            label={t('连同它的图一起删')}
+            label={t('同时删除笔记中的图片')}
             onChange={(v) => {
               setTrashImages(v)
               setImgs(v)
-              said.saved(v ? t('删笔记时它自己的图默认一起移到废纸篓') : t('删笔记时图默认留着'), () => (setTrashImages(!v), setImgs(!v)))
+              said.saved(v ? t('删除笔记时默认将其图片一并移到废纸篓') : t('删除笔记时默认保留图片'), () => (setTrashImages(!v), setImgs(!v)))
             }}
           />
         </Row>
@@ -124,13 +124,13 @@ export function FilesPage(props: SettingsProps) {
       <Group title={t('归档')}>
         <Row id="archive">
           <Sel
-            label={t('多久没改算归档')}
+            label={t('自动归档时间')}
             value={props.settings.archiveDays}
-            options={[0, ...ARCHIVE_CHOICES.filter((d) => d !== 0)].map((d) => [d as ArchiveDays, d === 0 ? t('不自动归档') : t('{n}天', { n: d })] as const)}
+            options={[0, ...ARCHIVE_CHOICES.filter((d) => d !== 0)].map((d) => [d as ArchiveDays, d === 0 ? t('不自动归档') : t('{n} 天', { n: d })] as const)}
             onChange={(v) => {
               const old = props.settings.archiveDays
               void props.onChange({ archiveDays: v })
-              said.saved(v === 0 ? t('不再自动归档；归档里的回到左栏') : t('{n}天没改过的从左栏收进「归档」', { n: v }), () => void props.onChange({ archiveDays: old }))
+              said.saved(v === 0 ? t('不再自动归档；归档里的回到左栏') : t('{n} 天没改过的从左栏收进「归档」', { n: v }), () => void props.onChange({ archiveDays: old }))
             }}
           />
         </Row>

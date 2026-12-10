@@ -133,7 +133,7 @@ export async function orphanGroups(v: Vault): Promise<OrphanGroup[]> {
  * 移之前再查一遍：这会儿又有人在用的（刚写了链接）不动。返回那次提交、移了几个
  */
 export async function trashOrphans(v: Vault, pathsArg: unknown, put: (abs: string) => Promise<void>): Promise<{ commit: string | null; n: number }> {
-  if (!Array.isArray(pathsArg) || pathsArg.some((p) => typeof p !== 'string')) throw new Error('要删的不对')
+  if (!Array.isArray(pathsArg) || pathsArg.some((p) => typeof p !== 'string')) throw new Error('要删除的项无效')
   const want = new Set(pathsArg as string[])
   const now = new Set((await orphanFiles(v.root)).map((f) => f.path))
   const go = [...want].filter((p) => now.has(p))

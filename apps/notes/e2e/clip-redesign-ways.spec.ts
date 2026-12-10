@@ -52,7 +52,7 @@ test('整页剪藏（没配对、什么都没开）：弹选择框，新建那�
     await openWeb(page, `${base}/book`)
     await clipWholePage(page)
     await expect(picker(page)).toBeVisible()
-    await expect(picker(page).getByRole('textbox', { name: '新笔记的名字' })).toHaveValue(PAGE_NOTE)
+    await expect(picker(page).getByRole('textbox', { name: '新笔记名称' })).toHaveValue(PAGE_NOTE)
     await page.keyboard.press('Enter')
     const made = `收件箱/${PAGE_NOTE}.md`
     await expect.poll(() => (existsSync(join(vault, made)) ? read(vault, made) : ''), { timeout: 30_000 }).toContain(P[3])
@@ -127,7 +127,7 @@ test('网页图右键：没配对只有「剪藏到…」（选择框，选了�
     expect(read(vault, NOTE)).toContain('—— [')
     expect(pairedTo(vault, NOTE, base)).toBe(true)
     expect(readdirSync(join(vault, '附件/课程/读书笔记')).length).toBe(1)
-    await expect(page.getByTestId('toast')).toContainText('剪进《读书笔记》末尾 · 已配对')
+    await expect(page.getByTestId('toast')).toContainText('剪藏到《读书笔记》末尾 · 已配对')
 
     await rightClickImg(page)
     labels = menuLabels(await openedMenu(run))
@@ -155,7 +155,7 @@ test('AI 剪（没配对）：剪之前先弹选择框问；选了一篇就剪�
     // Esc 关这一问（同「取消」），不停下整轮：AI 那边收到用户没选
     await page.keyboard.press('Escape')
     await expect(picker(page)).toHaveCount(0)
-    await expect(ai.getByTestId('ai-msg').last()).toContainText('没选', { timeout: 60_000 })
+    await expect(ai.getByTestId('ai-msg').last()).toContainText('用户未选择剪藏到哪篇', { timeout: 60_000 })
     expect(read(vault, NOTE)).not.toContain(P[2])
     await expect(ai.getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
     await box.fill(`把网页里「${P[2]!.slice(0, 12)}」剪下来`)
@@ -221,9 +221,9 @@ test('视频记下这一刻（没配对、什么都没开）：弹选择框，�
     await guest(page, `(() => { const v = document.querySelector('video'); v.currentTime = 4; v.pause(); return true })()`)
     await strip(page).getByRole('button', { name: '记下这一刻' }).click()
     await expect(picker(page)).toBeVisible()
-    await expect(picker(page).getByRole('textbox', { name: '新笔记的名字' })).toHaveValue(VTITLE)
+    await expect(picker(page).getByRole('textbox', { name: '新笔记名称' })).toHaveValue(VTITLE)
     await page.keyboard.press('Enter')
-    await expect(page.locator('.vtoast')).toContainText(`新建了《${VTITLE}》`, { timeout: 30_000 })
+    await expect(page.locator('.vtoast')).toContainText(`已新建《${VTITLE}》`, { timeout: 30_000 })
     const made = `收件箱/${VTITLE}.md`
     await expect.poll(() => (existsSync(join(vault, made)) ? read(vault, made) : ''), { timeout: 30_000 }).toContain(`<!-- moment video=youtube:${FAKE_VIDEO_ID} t=4`)
     const text = read(vault, made)

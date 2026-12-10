@@ -29,7 +29,7 @@ function expected(path: string, col: string, value: string | null): string {
   return w[0]!.after
 }
 
-test('数据库点一行在右栏打开：属性逐个能改（只换那一行、能撤回）、正文能写、↑ ↓ 换一条、关联点进那一题、改名、整页打开、拖标签', async () => {
+test('数据库点一行在右栏打开：属性逐个能改（只换那一行、可撤销）、正文能写、↑ ↓ 换一条、关联点进那一题、改名、整页打开、拖标签', async () => {
   const run = await launch(FILES)
   const { page, vault, app } = run
   const read = (p: string) => readFileSync(join(vault, p), 'utf8')
@@ -75,8 +75,8 @@ test('数据库点一行在右栏打开：属性逐个能改（只换那一行�
     expect(gitStatus(vault).trim().split('\n')).toHaveLength(1)
     await expect(field(page, '状态')).toHaveText('学完')
     await expect(db.locator('tbody tr', { hasText: '第3讲 生产' }).locator('td').nth(1)).toHaveText('学完')
-    await expect(toast(page)).toContainText(`改了「状态」，写进 ${L3}`)
-    await toast(page).getByRole('button', { name: '撤回' }).click()
+    await expect(toast(page)).toContainText(`已修改「状态」，写进 ${L3}`)
+    await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => read(L3)).toBe(LECTURES[L3])
     await expect(field(page, '状态')).toHaveText('在学')
 
@@ -88,10 +88,10 @@ test('数据库点一行在右栏打开：属性逐个能改（只换那一行�
     await expect.poll(() => read(L3)).toBe(expected(L3, '已看', '3'))
     await expect(field(page, 'formula.进度')).toHaveText('75%算出来的')
     // </> 看这篇 md：刚改过的那一行上底色
-    await page.getByRole('button', { name: '看这篇的写法' }).click()
+    await page.getByRole('button', { name: '查看此笔记的写法' }).click()
     await expect(page.getByTestId('record-md').locator('.hl')).toHaveText(['已看: 3'])
-    await page.getByRole('button', { name: '看这篇的写法' }).click()
-    await toast(page).getByRole('button', { name: '撤回' }).click()
+    await page.getByRole('button', { name: '查看此笔记的写法' }).click()
+    await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => read(L3)).toBe(LECTURES[L3])
 
     // 改日期：只换日子
@@ -101,7 +101,7 @@ test('数据库点一行在右栏打开：属性逐个能改（只换那一行�
     await day.press('Enter')
     await expect.poll(() => read(L3)).toBe(expected(L3, '日期', '2026-11-18'))
     await expect(field(page, '日期')).toHaveText('11月18日')
-    await toast(page).getByRole('button', { name: '撤回' }).click()
+    await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => read(L3)).toBe(LECTURES[L3])
 
     // 正文能写：在「要点」那一段末尾打字，存进这一篇，开头的属性不动

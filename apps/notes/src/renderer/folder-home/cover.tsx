@@ -38,9 +38,9 @@ export function FolderCoverGallery(props: { cover: FolderCover; onPick(c: Folder
   useDismiss(true, [box], () => props.onClose(), { keep: '[data-cover-pick]', blur: false, esc: 'late' })
   const c = props.cover
   return (
-    <div className="gal fgal" ref={box} role="dialog" aria-label={t('换封面')}>
+    <div className="gal fgal" ref={box} role="dialog" aria-label={t('更换封面')}>
       <div className="ft-hd">
-        <b>{t('换封面')}</b>
+        <b>{t('更换封面')}</b>
         <span className="r">{t('只改这个文件夹')}</span>
       </div>
       <div className="gh2">{t('图片', { ctx: '换封面' })}</div>

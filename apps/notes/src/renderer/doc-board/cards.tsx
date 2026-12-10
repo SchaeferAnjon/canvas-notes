@@ -305,7 +305,7 @@ export function faceOf(u: DocUnit, ctx: Pick<CardCtx, 'notePath' | 'notes' | 'fi
         const page = Number(/page=(\d+)/.exec(anchor)?.[1] ?? 1)
         const file = nearest(fileHits.filter((f) => f.kind === 'pdf'), ctx.notePath)
         if (u.kind === 'embed') return { k: 'pdf', name: target.replace(/\.pdf$/i, ''), page, file }
-        return { k: 'link', title: alias || target, sub: anchor ? tNow('PDF · 第{page}页', { page }) : 'PDF', icon: 'file-pdf', open: file ? { kind: 'file', path: file.path, page } : null }
+        return { k: 'link', title: alias || target, sub: anchor ? tNow('PDF · 第 {page} 页', { page }) : 'PDF', icon: 'file-pdf', open: file ? { kind: 'file', path: file.path, page } : null }
       }
       if (ext && /^(png|jpe?g|gif|webp|svg|avif)$/.test(ext)) return { k: 'embedimg', src: embedImageSrc(ctx.notePath, target), alt: alias && !/^\d{1,5}(x\d{1,5})?$/.test(alias) ? alias : '' }
       const notes = ctx.notes.filter((n) => titleOf(n.path).toLowerCase() === low || n.path.toLowerCase() === low + '.md')
@@ -319,7 +319,7 @@ export function faceOf(u: DocUnit, ctx: Pick<CardCtx, 'notePath' | 'notes' | 'fi
         const kind = other.kind === 'html' ? 'HTML' : other.kind === 'pdf' ? 'PDF' : (/\.([^.]+)$/.exec(other.path)?.[1] ?? '').toUpperCase()
         return { k: 'link', title: alias || titleOf(other.path).replace(/\.[^.]+$/, ''), sub: `${fileName(other.path).replace(/\.[^.]+$/, '')} · ${kind}`, icon: other.kind === 'html' ? 'file-code' : other.kind === 'pdf' ? 'file-pdf' : 'file', open: { kind: 'file', path: other.path } }
       }
-      return { k: 'link', title: alias || target, sub: tNow('库里还没有这一篇'), icon: 'file', open: null }
+      return { k: 'link', title: alias || target, sub: tNow('库中尚无此笔记'), icon: 'file', open: null }
     }
     case 'image': {
       const m = /!\[([^\]]*)\]\(([^)\s]+)/.exec(text)
@@ -488,7 +488,7 @@ function Main({ u, f, ctx, acts, name }: { u: DocUnit; f: Face; ctx: CardCtx; ac
               </label>
             ))}
           </div>
-          {f.rows.length > shown.length && <div className="from">{t('还有{n}条', { n: f.rows.length - shown.length })}</div>}
+          {f.rows.length > shown.length && <div className="from">{t('还有 {n} 条', { n: f.rows.length - shown.length })}</div>}
         </>
       )
     }
@@ -530,13 +530,13 @@ function Main({ u, f, ctx, acts, name }: { u: DocUnit; f: Face; ctx: CardCtx; ac
         <>
           <Kh
             icon="code"
-            right={t('{n}行', { n: f.lines.length })}
+            right={t('{n} 行', { n: f.lines.length })}
             extra={
               <button
                 type="button"
                 className="cp"
-                aria-label={t('复制代码')}
-                data-tip={t('复制代码')}
+                aria-label={t('拷贝代码')}
+                data-tip={t('拷贝代码')}
                 onMouseDown={(e) => e.stopPropagation()}
                 onClick={() => void navigator.clipboard.writeText(f.lines.join('\n'))}
               >
@@ -566,16 +566,16 @@ function Main({ u, f, ctx, acts, name }: { u: DocUnit; f: Face; ctx: CardCtx; ac
       const rows = full ? f.rows : f.rows.slice(0, TABLE_ROWS)
       return (
         <>
-          <Kh icon="table" right={t('{rows}行 × {cols}列', { rows: f.rows.length, cols: f.head.length })}>
+          <Kh icon="table" right={t('{rows} 行 × {cols} 列', { rows: f.rows.length, cols: f.head.length })}>
             {t('表格', { ctx: '卡片种类' })}
           </Kh>
           <MiniTable head={f.head} rows={rows} right={f.right} wrap />
           {f.rows.length > rows.length && (
             <div className="from">
-              {t('还有{n}行', { n: f.rows.length - rows.length, ctx: '表格' })}
+              {t('还有 {n} 行', { n: f.rows.length - rows.length, ctx: '表格' })}
               {' · '}
               <button type="button" className="db-all" onClick={(e) => (e.stopPropagation(), acts.onFull())}>
-                {t('看全部')}
+                {t('查看全部')}
               </button>
             </div>
           )}
@@ -589,7 +589,7 @@ function Main({ u, f, ctx, acts, name }: { u: DocUnit; f: Face; ctx: CardCtx; ac
         <>
           <Kh icon="file-pdf">
             <b>{f.name}</b>
-            <span className="pg">{` · ${t('第{page}页', { page: f.page })}`}</span>
+            <span className="pg">{` · ${t('第 {page} 页', { page: f.page })}`}</span>
           </Kh>
           <PdfPage file={f.file} page={f.page} />
         </>
@@ -612,7 +612,7 @@ function Main({ u, f, ctx, acts, name }: { u: DocUnit; f: Face; ctx: CardCtx; ac
           <span className="sq" style={{ background: f.note.board!.color }} />
           <span>
             <b>{titleOf(f.note.path)}</b>
-            <span>{t('白板 · {n}张卡片 · 双击打开', { n: f.note.board!.cards })}</span>
+            <span>{t('白板 · {n} 张卡片 · 双击打开', { n: f.note.board!.cards })}</span>
           </span>
         </div>
       )
@@ -657,7 +657,7 @@ function Main({ u, f, ctx, acts, name }: { u: DocUnit; f: Face; ctx: CardCtx; ac
           </div>
           <div className="cap">
             <Codicon name="file-media" size={13} />
-            {` ${names.length ? t('{n}张图 · {names}', { n: f.imgs.length, names: names.slice(0, 3).join(uiLang() === 'en' ? ', ' : '、') + (names.length > 3 ? '…' : '') }) : t('{n}张图', { n: f.imgs.length })}`}
+            {` ${names.length ? t('{n} 张图 · {names}', { n: f.imgs.length, names: names.slice(0, 3).join(uiLang() === 'en' ? ', ' : '、') + (names.length > 3 ? '…' : '') }) : t('{n} 张图', { n: f.imgs.length })}`}
           </div>
         </>
       )
@@ -788,9 +788,9 @@ function PdfPage({ file, page }: { file: FileEntry | null; page: number }) {
   const t = useT()
   // 一页画一份：100% 以内 560 宽（卡上 2 倍屏够清楚），放大了换 1120 / 1680 宽的那份（放大到 300% 字也不糊），卡上和全文共用
   const url = usePdfPage(file?.path ?? null, file?.mtimeMs ?? 0, page, pdfThumbWidth(useContext(BoardScale)))
-  if (!file) return <div className="db-slide none">{t('库里没找到这份 PDF')}</div>
+  if (!file) return <div className="db-slide none">{t('库中未找到此 PDF')}</div>
   if (url === 'failed') return <div className="db-slide none">{t('这一页画不出来')}</div>
-  return <div className={'db-slide' + (url ? '' : ' wait')}>{url && <img src={url} alt={t('第{page}页', { page })} draggable={false} />}</div>
+  return <div className={'db-slide' + (url ? '' : ' wait')}>{url && <img src={url} alt={t('第 {page} 页', { page })} draggable={false} />}</div>
 }
 
 /**
@@ -800,7 +800,7 @@ function PdfPage({ file, page }: { file: FileEntry | null; page: number }) {
  */
 function AskDoc({ s, pdf, back }: { s: AskSection; pdf: FileEntry | null; back?: string }) {
   const t = useT()
-  const label = s.page > 0 ? t('第{page}页', { page: s.page }) : s.web?.label || t('问过')
+  const label = s.page > 0 ? t('第 {page} 页', { page: s.page }) : s.web?.label || t('问过')
   return (
     <>
       <Kh icon="comment-discussion" right={s.time}>
@@ -810,12 +810,12 @@ function AskDoc({ s, pdf, back }: { s: AskSection; pdf: FileEntry | null; back?:
         <>
           <div className="db-ask-tt">{s.title}</div>
           {back ? (
-            <a className="db-ask-crop" data-href={back} data-label={label} title={t('点一下回到 PDF {label}', { label })}>
-              <img src={vaultSrc(s.crop)} alt={t('我框的')} draggable={false} style={s.cropW ? { width: s.cropW } : undefined} />
+            <a className="db-ask-crop" data-href={back} data-label={label} title={t('点击返回 PDF {label}', { label })}>
+              <img src={vaultSrc(s.crop)} alt={t('框选截图')} draggable={false} style={s.cropW ? { width: s.cropW } : undefined} />
             </a>
           ) : (
             <span className="db-ask-crop">
-              <img src={vaultSrc(s.crop)} alt={t('我框的')} draggable={false} style={s.cropW ? { width: s.cropW } : undefined} />
+              <img src={vaultSrc(s.crop)} alt={t('框选截图')} draggable={false} style={s.cropW ? { width: s.cropW } : undefined} />
             </span>
           )}
         </>
@@ -868,9 +868,9 @@ function AskDoc({ s, pdf, back }: { s: AskSection; pdf: FileEntry | null; back?:
 /** 我框的图（点了回 PDF 那一块），没有链接时只画图 */
 function Crop({ s, back, label }: { s: AskSection; back?: string; label: string }) {
   const t = useT()
-  const img = <img src={vaultSrc(s.crop!)} alt={t('我框的')} draggable={false} style={s.cropW ? { width: s.cropW } : undefined} />
+  const img = <img src={vaultSrc(s.crop!)} alt={t('框选截图')} draggable={false} style={s.cropW ? { width: s.cropW } : undefined} />
   return back ? (
-    <a className="db-ask-crop" data-href={back} data-label={label} title={t('点一下回到 PDF {label}', { label })}>
+    <a className="db-ask-crop" data-href={back} data-label={label} title={t('点击返回 PDF {label}', { label })}>
       {img}
     </a>
   ) : (
@@ -889,12 +889,12 @@ function AskPartBody({ f, full }: { f: Extract<Face, { k: 'askpart' }>; full: bo
   switch (f.part) {
     case 'top': {
       if (!s) return null
-      const label = s.page > 0 ? t('第{page}页', { page: s.page }) : s.web?.label || t('问过')
+      const label = s.page > 0 ? t('第 {page} 页', { page: s.page }) : s.web?.label || t('问过')
       // 列头已经有图标和「第N页 · 标题」：卡头只说下面是什么，右边时间
       return (
         <>
           <div className="kh">
-            <span>{s.crop ? (s.doc ? t('我框的') : t('框的图')) : s.quote ? t('选的字') : t('这一页')}</span>
+            <span>{s.crop ? (s.doc ? t('框选截图') : t('框的图')) : s.quote ? t('选的字') : t('这一页')}</span>
             {s.time && <span className="r num">{s.time}</span>}
           </div>
           {s.crop ? (
@@ -903,7 +903,7 @@ function AskPartBody({ f, full }: { f: Extract<Face, { k: 'askpart' }>; full: bo
             s.page > 0 &&
             // 没框（问整页、选字问）：那一页的上半截，点了回 PDF 那一页
             (f.back ? (
-              <a className="db-ask-page" data-href={f.back} data-label={label} title={t('点一下回到 PDF {label}', { label })}>
+              <a className="db-ask-page" data-href={f.back} data-label={label} title={t('点击返回 PDF {label}', { label })}>
                 <PdfPage file={f.pdf} page={s.page} />
               </a>
             ) : (
@@ -949,7 +949,7 @@ function AskPartBody({ f, full }: { f: Extract<Face, { k: 'askpart' }>; full: bo
       if (!s || !qa) return <Markdown text={f.md} />
       const src = (label: string, href: string | undefined) =>
         href ? (
-          <a className="db-ask-src" data-href={href} title={t('点一下回到网页那一段')}>
+          <a className="db-ask-src" data-href={href} title={t('点击返回网页对应段落')}>
             {'—— ' + (label || '↩') + ' ↩'}
           </a>
         ) : label ? (
@@ -957,7 +957,7 @@ function AskPartBody({ f, full }: { f: Extract<Face, { k: 'askpart' }>; full: bo
         ) : null
       const img = (p: string) => (
         <span key={p} className="db-ask-crop">
-          <img src={vaultSrc(p)} alt={t('我框的')} draggable={false} />
+          <img src={vaultSrc(p)} alt={t('框选截图')} draggable={false} />
         </span>
       )
       return (
@@ -1078,10 +1078,10 @@ function AskCard({ s, pdf, full }: { s: AskSection; pdf: FileEntry | null; full:
   return (
     <>
       <Kh icon="comment-discussion" right={s.time}>
-        {s.page > 0 ? t('第{page}页', { page: s.page }) : s.web?.label || t('问过')}
+        {s.page > 0 ? t('第 {page} 页', { page: s.page }) : s.web?.label || t('问过')}
       </Kh>
       <div className="db-ask-top">
-        <div className={'thumb' + (full ? ' big' : '')}>{s.crop ? <img src={vaultSrc(s.crop)} alt={t('我框的')} draggable={false} /> : s.page > 0 ? <PdfPage file={pdf} page={s.page} /> : null}</div>
+        <div className={'thumb' + (full ? ' big' : '')}>{s.crop ? <img src={vaultSrc(s.crop)} alt={t('框选截图')} draggable={false} /> : s.page > 0 ? <PdfPage file={pdf} page={s.page} /> : null}</div>
         <div className="tt">{s.title}</div>
       </div>
       {s.doubts.length > 0 && (
@@ -1109,14 +1109,14 @@ function AskCard({ s, pdf, full }: { s: AskSection; pdf: FileEntry | null; full:
           <details key={x.version} className="md-fold">
             <summary>
               <Codicon name="chevron-right" size={14} />
-              <span>{t('没讲通 · 第{v}版：{line}', { v: x.version, line: x.line })}</span>
+              <span>{t('没讲通 · 第 {v} 版：{line}', { v: x.version, line: x.line })}</span>
             </summary>
             <Markdown text={x.text} />
           </details>
         ))}
       <div className="foot">
         <Codicon name="comment-discussion" size={13} />
-        {failed ? t('完整对话 · {rounds}轮 · 没讲通{failed}版', { rounds: s.rounds, failed }) : t('完整对话 · {rounds}轮', { rounds: s.rounds })}
+        {failed ? t('完整对话 · {rounds} 轮 · 没讲通 {failed} 版', { rounds: s.rounds, failed }) : t('完整对话 · {rounds} 轮', { rounds: s.rounds })}
       </div>
     </>
   )

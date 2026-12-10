@@ -127,9 +127,9 @@ test('交付图：梦游对照', async () => {
   try {
     await size(run)
     const dcard = page.getByTestId('dream-card')
-    await dcard.getByRole('button', { name: '现在梦游' }).click()
+    await dcard.getByRole('button', { name: '立即梦游' }).click()
     await expect(dcard.locator('h3')).toContainText('等你过目', { timeout: 60_000 })
-    await dcard.getByRole('button', { name: '看报告' }).click()
+    await dcard.getByRole('button', { name: '查看报告' }).click()
     const panel = page.getByRole('complementary', { name: '梦游报告' })
     await panel.getByTestId('dream-item').filter({ hasText: '↔ [[极光预报]]' }).click()
     const dtab = page.locator('[data-testid="dream-tab"]:not([hidden])')

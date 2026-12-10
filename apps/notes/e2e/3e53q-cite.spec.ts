@@ -52,7 +52,7 @@ test('AI 对话：引用画成能点的链接；点一下出预览卡（标题 +
     await link.click()
     await expect(card(page)).toBeVisible()
     await expect(card(page).locator('.pk-t')).toHaveText('小论文计划')
-    await expect(card(page).locator('.pk-sub')).toHaveText('课程 · 第42–43行')
+    await expect(card(page).locator('.pk-sub')).toHaveText('课程 · 第 42–43 行')
     await expect(hits(page)).toHaveText(['SAGE 排第 2 篇，编号 J52。', '作者和 C72 重叠（Chenpei Xie）。'])
     // 按钮只留「打开」（以前还有「新标签打开」「拷贝」）
     await expect(card(page).locator('.pk-head button')).toHaveText(['打开 ⌘点'])
@@ -84,11 +84,11 @@ test('AI 对话：引用画成能点的链接；点一下出预览卡（标题 +
     // 库里没有的：卡上照实说，⌘点底栏说一句，不开空白标签
     const n = await tabs(page).count()
     await msg.locator('a.cite', { hasText: '没有这篇' }).click()
-    await expect(card(page)).toContainText('库里没找到这一篇')
+    await expect(card(page)).toContainText('库中未找到此笔记')
     await expect(card(page).getByRole('button', { name: /^打开/ })).toHaveCount(0)
     await page.keyboard.press('Escape')
     await msg.locator('a.cite', { hasText: '没有这篇' }).click({ modifiers: ['Meta'] })
-    await expect(page.getByTestId('toast')).toContainText('库里没找到')
+    await expect(page.getByTestId('toast')).toContainText('库中未找到')
     expect(await tabs(page).count()).toBe(n)
   } finally {
     await run.close()
@@ -151,7 +151,7 @@ test('AI 对话：⇧⌘点 [[笔记#标题]] 开在后面的新标签、不切�
 
 const ai = (page: Page) => page.getByRole('complementary', { name: '边读边问 AI' })
 const side = (page: Page) => ai(page).getByRole('region', { name: '旁支' })
-const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中的这句' })
+const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中内容' })
 
 async function selectText(page: Page, scope: Locator, from: string, to: string) {
   const pts = await scope.evaluate(
@@ -197,7 +197,7 @@ test('用户截图那一处：读 PDF 时 AI 回答里开旁支，旁支回答�
     await expect(msg.locator('.txt')).toContainText('列就是基向量去哪', { timeout: 20_000 })
     await selectText(page, msg.locator('.txt'), '列就是', '去哪')
     await expect(askbox(page)).toBeVisible()
-    await askbox(page).getByRole('button', { name: '问这句' }).click()
+    await askbox(page).getByRole('button', { name: '询问 AI' }).click()
     // 「问这句」直接开旁支，光标在旁支的输入框里，问题在那里打（r129 小条上不再常驻问题那一格）
     await page.keyboard.insertText('列出引用')
     await page.keyboard.press('Enter')

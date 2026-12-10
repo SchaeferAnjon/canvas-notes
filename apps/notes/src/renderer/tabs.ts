@@ -113,7 +113,7 @@ export function parseTabs(raw: string | null, onDrop: (why: string) => void = ()
     seen.add(u.id)
     tabs.push(u.type === 'note' || u.type === 'folder' ? { ...u, fresh: false } : u)
   }
-  if (bad.length) onDrop(`丢掉 ${bad.length} 个标签：${bad.join('、')}`)
+  if (bad.length) onDrop(`已丢弃 ${bad.length} 个标签页：${bad.join('、')}`)
   const active = (v as { active?: unknown }).active
   return { tabs, active: str(active) ? active : null }
 }

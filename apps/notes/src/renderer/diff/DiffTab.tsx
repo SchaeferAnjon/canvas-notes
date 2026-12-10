@@ -51,7 +51,7 @@ function remember(key: string, v: string) {
 export const NARROW = 900
 /** 没改的超过 6 行才折，挨着改动的两头各留 3 行（「存成命令」的对照照这个算折起的里面有几处依据） */
 export const COLLAPSE = { margin: 3, minSize: 6 }
-const phrases = EditorState.phrases.of({ '$ unchanged lines': '展开没改的 $ 行' })
+const phrases = EditorState.phrases.of({ '$ unchanged lines': '展开 $ 行未修改内容' })
 
 export function baseExt(path: string, look: Look, md: boolean): Extension[] {
   return [
@@ -107,7 +107,7 @@ export function ViewSegs(props: { look: Look; layout: Layout; narrow: boolean; o
           ))}
         </div>
       )}
-      <div className="seg" role="tablist" aria-label="排法">
+      <div className="seg" role="tablist" aria-label="排序">
         {(
           [
             ['split', 'split-horizontal', '并排'],
@@ -233,7 +233,7 @@ export function DiffTab(props: {
       <div className="dv-body" ref={box}>
         {!res && <p className="dv-empty">读取中…</p>}
         {res && 'error' in res && <p className="dv-empty">读不出这次改动：{res.error}</p>}
-        {res && !('error' in res) && res.files.length === 0 && <p className="dv-empty">{src.kind === 'working' ? '都提交了，没有还没提交的改动' : '这次没有改动'}</p>}
+        {res && !('error' in res) && res.files.length === 0 && <p className="dv-empty">{src.kind === 'working' ? '已全部提交' : '这次没有改动'}</p>}
         {res &&
           !('error' in res) &&
           res.files.map((f) => (
@@ -249,13 +249,13 @@ export function DiffTab(props: {
           {/* 节名放最后：窄了先截掉的是名字（文件条、回答里都有），「少了几节、命令没说要删」那半句总在 */}
           <span className="lt" {...(prop.warn ? { 'data-tip': warnLine(prop.warn.lost) } : {})}>
             <Codicon name={prop.warn ? 'warning' : 'eye'} size={14} />
-            <span className="truncate">{prop.warn ? warnLine(prop.warn.lost) : `/${prop.name} 改好了，还没写进去`}</span>
+            <span className="truncate">{prop.warn ? warnLine(prop.warn.lost) : `/${prop.name} 已修改，尚未写入`}</span>
           </span>
           {/* 收不收那一套（task-eavzx，和右栏回答下面同一个组件）：不要（无边框）· 收下（实心；少了整节时描边的「照样收下」） */}
           <ChangeBar
             className="dv-cb"
-            reject={{ label: t('不要'), onClick: () => prop.drop() }}
-            accept={{ label: prop.warn ? t('照样收下') : t('收下'), onClick: () => void prop.take() }}
+            reject={{ label: t('丢掉'), onClick: () => prop.drop() }}
+            accept={{ label: prop.warn ? t('仍然收下') : t('收下'), onClick: () => void prop.take() }}
             solid={!prop.warn}
           />
         </div>
@@ -264,8 +264,8 @@ export function DiffTab(props: {
   )
 }
 
-/** 先给你看里少了整节那一条：「比原文少了3节，命令里没说要删，先看清再决定：广播、自动微分、线性回归回顾」 */
-const warnLine = (lost: readonly string[]) => `比原文少了${lost.length}节，命令里没说要删，先看清再决定：${sectionNames(lost)}`
+/** 先给你看里少了整节那一条：「比原文少了3节，命令中未要求删除，请先确认再决定：广播、自动微分、线性回归回顾」 */
+const warnLine = (lost: readonly string[]) => `比原文少 ${lost.length} 节，命令中未要求删除，请先确认再决定：${sectionNames(lost)}`
 
 function FileSection(props: { f: DiffEntry; res: DiffResult; look: Look; layout: Layout; dream: boolean; onOpen(path: string): void; onPreviewHtml(path: string, dream: boolean): void }) {
   const { f } = props
@@ -284,7 +284,7 @@ function FileSection(props: { f: DiffEntry; res: DiffResult; look: Look; layout:
         <Codicon name={fileIcon(f.path)} size={16} />
         <span className="dv-path truncate">{f.from && f.from !== f.path ? `${f.from} → ${f.path}` : f.path}</span>
         {f.status === 'new' && <span className="dv-tag">新文件</span>}
-        {f.status === 'deleted' && <span className="dv-tag del">删了</span>}
+        {f.status === 'deleted' && <span className="dv-tag del">删除</span>}
         {text && (f.added > 0 || f.removed > 0) && (
           <span className="dv-num num">
             <span className="add">+{f.added}</span> <span className="del">−{f.removed}</span>
@@ -292,7 +292,7 @@ function FileSection(props: { f: DiffEntry; res: DiffResult; look: Look; layout:
         )}
         <span className={'dv-sum truncate' + (f.warn ? ' warn' : '')}>{f.summary}</span>
         <span className="sp" />
-        <button className="btn btn-ghost btn-sm" disabled={!f.exists} data-tip={f.exists ? undefined : '这篇现在已经不在原处了（挪走或删了）'} onClick={() => props.onOpen(f.path)}>
+        <button className="btn btn-ghost btn-sm" disabled={!f.exists} data-tip={f.exists ? undefined : '此笔记已不在原处（已移动或删除）'} onClick={() => props.onOpen(f.path)}>
           <Codicon name="go-to-file" size={14} />
           打开这篇
         </button>
@@ -300,8 +300,8 @@ function FileSection(props: { f: DiffEntry; res: DiffResult; look: Look; layout:
       {open && oneLine && (
         <div className="dv-one">
           <span className="meta">
-            {f.status === 'new' ? '新文件' : f.status === 'deleted' ? '删掉的文件' : '改了'} · {sizeText(f.size)}
-            {text || f.kind === 'html' ? ` · ${lines}行` : ''}
+            {f.status === 'new' ? '新文件' : f.status === 'deleted' ? '已删除的文件' : '修改'} · {sizeText(f.size)}
+            {text || f.kind === 'html' ? ` · ${lines} 行` : ''}
           </span>
           <span className="sp" />
           {f.kind === 'html' && f.status !== 'deleted' && (f.exists || props.dream) && (
@@ -313,7 +313,7 @@ function FileSection(props: { f: DiffEntry; res: DiffResult; look: Look; layout:
           {f.kind !== 'binary' && (
             <button className="btn btn-ghost btn-sm" aria-expanded={src} onClick={() => setSrc(!src)}>
               <Codicon name="code" size={14} />
-              {src ? '收起源码' : f.kind === 'html' ? '看源码' : '看全文'}
+              {src ? '收起源码' : f.kind === 'html' ? '看源码' : '查看全文'}
             </button>
           )}
         </div>
@@ -326,7 +326,7 @@ function FileSection(props: { f: DiffEntry; res: DiffResult; look: Look; layout:
 
 export function Images(props: { f: DiffEntry; res: DiffResult }) {
   const { f } = props
-  if (!f.before && !f.after) return <div className="dv-one meta">图片太大，没放进对比 · {sizeText(f.size)}</div>
+  if (!f.before && !f.after) return <div className="dv-one meta">图片过大，未加入对比 · {sizeText(f.size)}</div>
   return (
     <div className="dv-imgs">
       {f.before && (
@@ -464,7 +464,7 @@ export function TextDiff(props: {
     })
     return done({ one: v }, () => v.destroy())
   }, [f, look, layout, md, both, same, more, sides])
-  const label = !both ? (f.after !== null ? '这一版全文' : '删掉前的最后一版') : same ? '内容没变' : null
+  const label = !both ? (f.after !== null ? '这一版全文' : '删除前的最后一版') : same ? '内容未变' : null
   return (
     <div className={'dv-diff ' + (md && look === 'doc' ? 'doc-look' : 'src-look') + (layout === 'unified' || !both || same ? ' dv-unified' : ' dv-split')}>
       {label ? (

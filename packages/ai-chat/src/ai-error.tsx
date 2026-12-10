@@ -44,11 +44,11 @@ export function AiError(props: {
     <div className="aierr" data-testid="ai-error" data-code={v.code}>
       <div className="t">
         <Icon name="error" size={12} className="ic" />
-        <span>{cut ? t('没做完：{title}', { title: v.title }) : v.title}</span>
+        <span>{cut ? t('未完成：{title}', { title: v.title }) : v.title}</span>
       </div>
       {cut?.at && (
         <div className="at">
-          {t('做到：{step}', { step: cut.at.label })}
+          {t('中断于：{step}', { step: cut.at.label })}
           {cut.at.code && <code className="sc">{cut.at.code}</code>}
         </div>
       )}
@@ -57,19 +57,19 @@ export function AiError(props: {
           {cut?.onContinue && (
             <button className="btn btn-xs" onClick={cut.onContinue}>
               <Icon name="play" size={12} />
-              {t('接着做')}
+              {t('继续')}
             </button>
           )}
           {acts.includes('retry') && (
             <button className="btn btn-xs" data-act="retry" onClick={props.onRetry}>
               {logo}
-              {t('再问一次')}
+              {t('重试')}
             </button>
           )}
           {acts.includes('rephrase') && (
             <button className="btn btn-xs" data-act="rephrase" onClick={props.onRephrase}>
               <Icon name="edit" size={12} />
-              {t('换个问法')}
+              {t('编辑问题')}
             </button>
           )}
           {acts.includes('switch') && (
@@ -81,7 +81,7 @@ export function AiError(props: {
           {acts.includes('settings') && (
             <button className="btn btn-xs" onClick={chat.openAiSettings}>
               <Icon name="settings-gear" size={12} />
-              {t('去设置 › AI')}
+              {t('打开设置 › AI')}
             </button>
           )}
         </div>
@@ -89,7 +89,7 @@ export function AiError(props: {
       {v.raw && (
         <>
           <button className="raw-tg" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-            {open ? t('收起原话') : t('看原话')}
+            {open ? t('收起原话') : t('查看原始输出')}
             <Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} />
           </button>
           {open && <pre className="raw">{v.raw}</pre>}

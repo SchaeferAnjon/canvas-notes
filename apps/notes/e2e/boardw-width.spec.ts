@@ -221,7 +221,7 @@ test('列 400、表格卡整张画出来换行不截、浮层按表宽和铺满�
 
     // 分屏「对照看」+ 放大到 125%（用户截图那种）：第一列在工具板右边，列名不在「125%」底下
     await acts(page).getByRole('tab', { name: '文档' }).click()
-    await acts(page).getByRole('button', { name: /对照看/ }).first().click()
+    await acts(page).getByRole('button', { name: /并排查看/ }).first().click()
     const b2 = page.getByTestId('doc-board').last()
     await expect(b2).toBeVisible()
     await page.waitForTimeout(600)

@@ -72,7 +72,7 @@ export function catBlobs(root: string, shas: string[]): Promise<Map<string, Buff
     const g = git.gitEnv()
     const p = spawn(g.file, ['cat-file', '--batch'], { cwd: root, env: g.env })
     const chunks: Buffer[] = []
-    const timer = setTimeout(() => (p.kill(), reject(new Error('读删掉的文件太久没回音'))), 30_000)
+    const timer = setTimeout(() => (p.kill(), reject(new Error('读取已删除的文件超时'))), 30_000)
     p.stdout.on('data', (d: Buffer) => chunks.push(d))
     p.on('error', (e) => (clearTimeout(timer), reject(e)))
     p.on('close', () => {

@@ -65,7 +65,7 @@ test('CN-98：点了历史的空白处（中间标记变灰、历史标题下一
     await expect(page.locator('.win')).toHaveAttribute('data-pane', 'rt')
     await shot(run, 'cn98-history')
     await page.keyboard.press('Meta+w')
-    await expect(page.getByTestId('toast')).toContainText('收起了「历史」')
+    await expect(page.getByTestId('toast')).toContainText('已收起「历史」')
     await shot(run, 'cn98-after')
   } finally {
     await run.close()
@@ -79,7 +79,7 @@ test('标签多了：16 个标签（首页、最近和 14 篇），左栏收起�
   try {
     await page.keyboard.press('Meta+k')
     await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('最近')
-    await page.locator('.pal-row', { hasText: '按时间看全部笔记' }).first().click()
+    await page.locator('.pal-row', { hasText: '按时间查看全部笔记' }).first().click()
     await expect(tabOn(page)).toHaveText('最近')
     for (const n of TAB_NAMES) await open(page, n)
     await page.keyboard.press('Meta+Backslash')
@@ -172,8 +172,8 @@ test('CN-108：删了课程/ecp 又放回来（历史最上面「放回」、目
     const del = page.getByRole('complementary', { name: '历史' }).getByTestId('history-commit').filter({ hasText: '移到废纸篓：课程/ecp' })
     await del.locator('.ch').click({ button: 'right' })
     await page.mouse.move(700, 600)
-    await pickMenu(run, '把删掉的 4 个文件放回来')
-    await expect(page.getByTestId('toast')).toContainText('放回了「课程/ecp」里的4个文件')
+    await pickMenu(run, '恢复已删除的 4 个文件')
+    await expect(page.getByTestId('toast')).toContainText('已将 4 个文件恢复到「课程/ecp」')
     await expect(page.locator('.ftree .ft-row.ring').first()).toBeVisible()
     await shot(run, 'cn108-restored')
   } finally {
@@ -181,7 +181,7 @@ test('CN-108：删了课程/ecp 又放回来（历史最上面「放回」、目
   }
 })
 
-test('CN-108：放回单篇（删掉的那次里右键「我的疑惑」→ 放回这一篇），提示条前面一个绿色对勾', async () => {
+test('CN-108：放回单篇（删掉的那次里右键「我的疑惑」→ 恢复笔记），提示条前面一个绿色对勾', async () => {
   const run = await launch(
     {
       '课程/ecp/Lecture05 笔记.md': '# Lecture05 笔记\n\n第 27 页。\n',
@@ -214,8 +214,8 @@ test('CN-108：放回单篇（删掉的那次里右键「我的疑惑」→ 放�
     await expect(del).toHaveClass(/\bopen\b/)
     await del.getByRole('listitem').filter({ hasText: '我的疑惑' }).click({ button: 'right' })
     await page.mouse.move(700, 600)
-    await pickMenu(run, '放回这一篇')
-    await expect(page.getByTestId('toast')).toContainText('放回了「我的疑惑」')
+    await pickMenu(run, '恢复笔记')
+    await expect(page.getByTestId('toast')).toContainText('已恢复「我的疑惑」')
     await shot(run, 'cn108-one')
   } finally {
     await run.close()
@@ -289,13 +289,13 @@ test('A 底栏右端在彩色底栏上（天青 / 深湖）；「译」的菜单
     await expect(page.getByTestId('translate-engine')).toHaveText(/^译 · /)
     await shot(run, 'status-a-color')
     await page.getByTestId('translate-engine').click()
-    await expect(page.getByRole('dialog', { name: '翻译用哪个AI' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: '翻译 AI 引擎' })).toBeVisible()
     await shot(run, 'status-a-tr')
     await page.keyboard.press('Escape')
     // 底栏说一句（关一个标签），铃上出小点；点开列出来
     await open(page, '冰岛自驾')
     await page.keyboard.press('Meta+w')
-    await expect(page.getByTestId('toast')).toContainText('关掉了「冰岛自驾」')
+    await expect(page.getByTestId('toast')).toContainText('已关闭「冰岛自驾」')
     await expect(page.getByTestId('bell-dot')).toBeVisible()
     await shot(run, 'status-a-dot')
     await page.getByTestId('bell').click()
@@ -326,9 +326,9 @@ test('梦游预览 A 风格：整条底栏变成预览条，左栏换到文件�
   try {
     await leftView(page, '梦游报告')
     const panel = page.getByRole('complementary', { name: '梦游报告' })
-    await panel.getByRole('button', { name: '现在梦游' }).click()
+    await panel.getByRole('button', { name: '立即梦游' }).click()
     await expect(panel.getByTestId('dream-summary')).toContainText('收下才合进main', { timeout: 30_000 })
-    await panel.getByRole('region', { name: '归类和改名' }).getByRole('button', { name: '在树里看' }).click()
+    await panel.getByRole('region', { name: '归类和重命名' }).getByRole('button', { name: '在树里看' }).click()
     await expect(page.getByTestId('preview-bar')).toBeVisible()
     await expect(page.getByRole('complementary', { name: '文件' }).locator('.pv-ghost').first()).toBeVisible()
     await page.mouse.move(700, 500)

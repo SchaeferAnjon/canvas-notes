@@ -25,7 +25,7 @@ type T = ReturnType<typeof useT>
 export function readRight(t: T, installed: boolean, x: Item): string {
   if (!installed) return x.asked ? t('问到 {at} 页', { at: x.asked.replace('/', ' / ') }) : t('没问过')
   const pct = x.read ? readPct(x.read) : undefined
-  const parts = [x.read ? (pct !== undefined ? `${pct}%` : t('第{page}页', { page: x.read.page })) : x.readLabel ? x.readLabel.split(' · ')[0]! : t('没读过')]
+  const parts = [x.read ? (pct !== undefined ? `${pct}%` : t('第 {page} 页', { page: x.read.page })) : x.readLabel ? x.readLabel.split(' · ')[0]! : t('未读')]
   if (x.confused) parts.push(t('看不懂 {n}', { n: x.confused }))
   return parts.join(' · ')
 }
@@ -94,7 +94,7 @@ export function ParaReadBody(props: { c: WCtx; view: PrView }) {
             <div className="prw-sub">
               {now.read!.section && <span>{now.read!.section}</span>}
               {!now.read!.section && readPct(now.read!) === undefined && <span>{readAtLabel(now.read!)}</span>}
-              {readMinutes(now.read!) > 0 && <span>{t('读了 {n} 分钟', { n: readMinutes(now.read!) })}</span>}
+              {readMinutes(now.read!) > 0 && <span>{t('已读 {n} 分钟', { n: readMinutes(now.read!) })}</span>}
               {now.confused > 0 && (
                 <span className="cf">
                   <i />
@@ -104,14 +104,14 @@ export function ParaReadBody(props: { c: WCtx; view: PrView }) {
             </div>
           </>
         ) : (
-          <div className="prw-now">{t('这个文件夹里的PDF还没在ParaRead里读过')}</div>
+          <div className="prw-now">{t('此文件夹中的 PDF 尚未在 ParaRead 中阅读')}</div>
         )
       ) : (
         <>
           <div className="prw-now">
-            <b>{t('这台 Mac 上没装 ParaRead')}</b>
+            <b>{t('本机未安装 ParaRead')}</b>
           </div>
-          <p className="prw-say">{`${one}${t('装了以后在这里一键对照读这几份，接着上次读到的地方。')}`}</p>
+          <p className="prw-say">{`${one}${t('安装后可在此一键对照阅读这些文件，从上次阅读位置继续。')}`}</p>
         </>
       )}
       <div className="prw-acts">
@@ -119,20 +119,20 @@ export function ParaReadBody(props: { c: WCtx; view: PrView }) {
           items.length > 0 && (
             <>
               <button className="prw-go" data-testid="pararead-continue" onClick={() => read(now ?? items[0]!)}>
-                {now ? t('继续读') : t('在ParaRead里读')}
+                {now ? t('继续阅读') : t('在 ParaRead 中阅读')}
               </button>
               {/* 只换这一次；这个文件夹默认用哪种在头上小标签里改 */}
               <button className="prw-alt" data-testid="pararead-alt" onClick={() => read(now ?? items[0]!, other(props.view))}>
-                {props.view === 'bilingual' ? t('换成原文看') : t('换成对照看')}
+                {props.view === 'bilingual' ? t('换成原文看') : t('换成并排查看')}
                 <Codicon name="chevron-down" size={12} />
               </button>
             </>
           )
         ) : waiting ? (
           <span className="prw-wait">
-            {t('等你装好')} ·{' '}
+            {t('等待安装')} ·{' '}
             <button className="lnk" onClick={() => void recheckFamily()}>
-              {t('装好了，再看一下')}
+              {t('已安装，重新检测')}
             </button>
           </span>
         ) : (
@@ -142,7 +142,7 @@ export function ParaReadBody(props: { c: WCtx; view: PrView }) {
         )}
       </div>
       <div className="prw-hd">{installed ? t('这个文件夹里的 PDF · {n} 份', { n: items.length }) : t('这个文件夹里的 PDF（在画布笔记里照样能读）')}</div>
-      {items.length === 0 && <p className="fw-empty">{t('这个文件夹里还没有PDF。')}</p>}
+      {items.length === 0 && <p className="fw-empty">{t('此文件夹中暂无 PDF。')}</p>}
       {items.slice(0, 6).map((x) => (
         <div key={x.pdf} className="fw-row prw-row" data-testid="pararead-row">
           <Codicon name="file-pdf" size={14} />
@@ -153,14 +153,14 @@ export function ParaReadBody(props: { c: WCtx; view: PrView }) {
           <button className="lnk" onClick={() => read(x)}>
             {t('读', { ctx: 'ParaRead组件' })}
           </button>
-          <button className="lnk" disabled={!x.note} title={x.note ? undefined : t('还没有笔记')} onClick={() => c.onOpen(notePathFor(x.pdf))}>
+          <button className="lnk" disabled={!x.note} title={x.note ? undefined : t('尚无笔记')} onClick={() => c.onOpen(notePathFor(x.pdf))}>
             {t('笔记', { ctx: 'ParaRead组件' })}
           </button>
         </div>
       ))}
       {items.length > 6 && (
         <button className="fw-more" onClick={c.onAll}>
-          {t('全部{n}份 · 打开列表看', { n: items.length })}
+          {t('全部 {n} 份 · 打开列表看', { n: items.length })}
         </button>
       )}
     </div>
@@ -174,7 +174,7 @@ export function ParaReadTag(p: { folder: string; view: PrView; onView(v: PrView)
   // 没装：看法没得选，只写文件夹（照定稿）
   if (!fam?.installed.pararead) return <span className="prw-tag truncate">{p.folder.split('/').pop()}</span>
   return (
-    <button className="prw-tag truncate" data-testid="pararead-view" data-tip={t('点一下改这个文件夹在ParaRead里默认用哪种看法')} onClick={() => p.onView(other(p.view))}>
+    <button className="prw-tag truncate" data-testid="pararead-view" data-tip={t('点击更改此文件夹在 ParaRead 中的默认视图')} onClick={() => p.onView(other(p.view))}>
       {`${p.folder.split('/').pop()} · ${p.view === 'bilingual' ? t('对照', { ctx: 'ParaRead看法' }) : t('原文', { ctx: 'ParaRead看法' })}`}
     </button>
   )

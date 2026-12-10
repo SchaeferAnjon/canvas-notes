@@ -35,11 +35,11 @@ test('设置 › AI：翻译那一行和它的菜单', async () => {
     await expect(dialog.getByTestId('ai-pick-translate-model')).toHaveText('Opus 5.5')
     await shot(run, 'after-settings-translate')
     await dialog.getByTestId('ai-pick-translate').click()
-    await expect(page.getByRole('menu', { name: '翻译用哪一家' })).toBeVisible()
+    await expect(page.getByRole('menu', { name: '翻译使用的引擎' })).toBeVisible()
     await shot(run, 'after-settings-translate-menu')
     // 选了「自动换家」：选择器只剩一段（和「跟默认」那几行同一个样子）
-    await page.getByRole('menu', { name: '翻译用哪一家' }).getByRole('menuitemradio').first().click()
-    await expect(dialog.getByTestId('ai-pick-translate')).toContainText('自动换家')
+    await page.getByRole('menu', { name: '翻译使用的引擎' }).getByRole('menuitemradio').first().click()
+    await expect(dialog.getByTestId('ai-pick-translate')).toContainText('自动切换')
     await page.waitForTimeout(600)
     await shot(run, 'after-settings-translate-auto')
   } finally {

@@ -45,7 +45,7 @@ test('换页不换走正聊的那段，头上「这是在《甲篇》问的」�
     await openDoc(page, '乙篇')
     await expect(chat(page).getByTestId('ai-conv')).toHaveText('甲篇')
     await expect(chat(page).locator('.um')).toHaveText(['甲篇讲了什么'])
-    await expect(away(page)).toHaveText('这是在《甲篇》问的切到《乙篇》的 AI⌥⌘J')
+    await expect(away(page)).toHaveText('这是在《甲篇》问的切换到《乙篇》的 AI⌥⌘J')
     await expect(chat(page).getByTestId('ai-sees')).toHaveCount(0)
     // 接着问还是甲篇那段
     await ask(page, '再说一点')
@@ -73,7 +73,7 @@ test('换页不换走正聊的那段，头上「这是在《甲篇》问的」�
 
     // 4. 到丙篇（甲篇那段留着）→ ⌥⌘J 换成丙篇的空对话；这时右栏算空着，换到乙篇就接上乙篇那段，胶囊闪一下
     await openDoc(page, '丙篇')
-    await expect(away(page)).toHaveText('这是在《甲篇》问的切到《丙篇》的 AI⌥⌘J')
+    await expect(away(page)).toHaveText('这是在《甲篇》问的切换到《丙篇》的 AI⌥⌘J')
     await page.keyboard.press('Alt+Meta+j')
     await expect(chat(page).getByTestId('ai-conv')).toHaveText('丙篇')
     await openDoc(page, '乙篇')
@@ -81,7 +81,7 @@ test('换页不换走正聊的那段，头上「这是在《甲篇》问的」�
     await expect(chat(page).locator('.um')).toHaveText(['乙篇讲了什么'])
     await expect(away(page)).toHaveCount(0)
     await expect(chat(page).getByTestId('ai-conv')).toHaveClass(/joined/)
-    await expect(chat(page).getByTestId('ai-sees').locator('.chip').first()).toHaveText('文档：乙篇')
+    await expect(chat(page).getByTestId('ai-sees').locator('[data-seen="page"]')).toHaveAttribute('data-tip', '文档 · 乙篇')
 
     // 5. 空对话但输入框里有字：不算空着，换页留着丙篇那段，打的字还在
     await openDoc(page, '丙篇')
@@ -259,7 +259,7 @@ test('对话菜单按页归组：「这里」是这页的几段，「最近在�
     await chat(page).getByTestId('ai-conv').click()
     await menu.getByRole('menuitem', { name: '挂到这一页《丙篇》' }).click()
     await expect(away(page)).toHaveCount(0)
-    await expect(chat(page).getByTestId('ai-sees').locator('.chip').first()).toHaveText('文档：丙篇')
+    await expect(chat(page).getByTestId('ai-sees').locator('[data-seen="page"]')).toHaveAttribute('data-tip', '文档 · 丙篇')
     await expect(chat(page).locator('.um')).toHaveText(['丁一 光合作用', '接着丁一'])
     await chat(page).getByTestId('ai-conv').click()
     await expect(menu.getByTestId('ai-convo').filter({ hasText: '丁一 光合作用' })).toHaveAttribute('aria-checked', 'true')

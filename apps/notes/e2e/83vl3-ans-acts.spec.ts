@@ -68,7 +68,7 @@ test('拷贝、插进文档（光标处）：剪贴板、输入框、文件里�
     await row1.getByRole('button', { name: '插进文档' }).hover()
     await expect(page.getByTestId('tooltip')).toContainText('插到《学习笔记》光标处写成 AI 块，块头链回这段对话')
     await row1.getByRole('button', { name: '插进文档' }).click()
-    await expect(page.getByText('插进了《学习笔记》')).toBeVisible()
+    await expect(page.getByText('已插入《学习笔记》')).toBeVisible()
     const id = await first.getAttribute('data-msg')
     const link = `[回到 AI 对话](canvas-notes://chat?key=${encodeURIComponent('file:学习笔记.md')}&msg=${id})`
     // 文件里是一个 [!ai] 提示块：块头谁答的 + 链回对话，块里每行「> 」是回答原文（空行写「>」）

@@ -21,7 +21,7 @@ async function tapeTab(page: Page) {
   await page.getByTestId('decor-drawer').getByRole('tab', { name: '胶带' }).click()
 }
 
-test('胶带：吸到卡角（虚线框、顶上那句），md 不动；挪卡跟着走、⌘Z；换花样；钉在白板上；删卡不画、撤回回来；挂没编号的卡', async () => {
+test('胶带：吸到卡角（虚线框、顶上那句），md 不动；挪卡跟着走、⌘Z；换花样；钉在白板上；删卡不画、撤销回来；挂没编号的卡', async () => {
   test.setTimeout(300_000)
   const { run, page, board } = await openDecorBoard()
   const f = files(run)
@@ -29,7 +29,7 @@ test('胶带：吸到卡角（虚线框、顶上那句），md 不动；挪卡�
     await board.getByTestId('pal-decor').click()
     await tapeTab(page)
     await expect(page.getByTestId('decor-drawer').locator('.dw-item[data-kind="tape"]')).toHaveCount(8)
-    await expect(page.getByTestId('decor-drawer')).toContainText('拖到卡片的角或边上会吸住；放在空白处就钉在白板上')
+    await expect(page.getByTestId('decor-drawer')).toContainText('拖到卡片的角或边上会吸附；放在空白处则固定在白板上')
 
     // ---- 拖到 k1 左上角附近：虚线框、顶上那句；松手吸住 ----
     const card = board.locator('.db-card[data-id="k1"]')
@@ -37,7 +37,7 @@ test('胶带：吸到卡角（虚线框、顶上那句），md 不动；挪卡�
     const mint = await center(page, '[data-testid="decor-drawer"] .dw-item[data-v="mint"]')
     await drag(page, mint, { x: k.x + 14, y: k.y + 10 }, 14, async () => {
       await expect(board.getByTestId('decor-snap')).toBeVisible()
-      await expect(page.getByTestId('decor-say')).toHaveText('贴在「C72 BST-GATNet…」左上角，跟着这张卡走')
+      await expect(page.getByTestId('decor-say')).toHaveText('固定在「C72 BST-GATNet…」左上角，随卡片移动')
     })
     await expect(board.getByTestId('decor-snap')).toHaveCount(0)
     await expect.poll(() => tapeLines(f.ink()).length).toBe(1)
@@ -133,7 +133,7 @@ test('胶带：吸到卡角（虚线框、顶上那句），md 不动；挪卡�
     await tapeTab(page)
     const kraft = await center(page, '[data-testid="decor-drawer"] .dw-item[data-v="kraft"]')
     await drag(page, kraft, { x: pb.x + pb.width - 8, y: pb.y + pb.height - 6 }, 14, async () => {
-      await expect(page.getByTestId('decor-say')).toContainText('右下角，跟着这张卡走')
+      await expect(page.getByTestId('decor-say')).toContainText('右下角，随卡片移动')
     })
     await expect.poll(() => tapeLines(f.ink()).length).toBe(3)
     expect(parse(tapeLines(f.ink())[2]!)).toMatchObject({ on: 'k2', at: 'br', pat: 'kraft' })

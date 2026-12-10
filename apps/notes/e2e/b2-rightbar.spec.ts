@@ -50,10 +50,10 @@ test('右图标栏：笔记一直在原位，用不上时变淡、悬停和点�
     await expect(page.getByRole('complementary', { name: '笔记', exact: true })).toHaveCount(0)
     // 悬停变淡的笔记：名字后面说为什么
     await notes(page).hover()
-    await expect(page.getByTestId('tooltip')).toHaveText('笔记（打开 PDF、或右栏开着配好对的网站时才有笔记）')
+    await expect(page.getByTestId('tooltip')).toHaveText('笔记 · 打开 PDF 或配对网页时可用')
     // 点它：不开右栏，旁边说一句
     await notes(page).click()
-    await expect(page.getByTestId('bar-say')).toHaveText('打开 PDF、或右栏开着配好对的网站时才有笔记')
+    await expect(page.getByTestId('bar-say')).toHaveText('打开 PDF 或配对网页时可用')
     await expect(page.getByTestId('tooltip')).toHaveCount(0)
     await expect(page.getByRole('complementary', { name: '笔记', exact: true })).toHaveCount(0)
     expect(await page.locator('.win').evaluate((w) => w.classList.contains('with-right'))).toBe(false)
@@ -66,7 +66,7 @@ test('右图标栏：笔记一直在原位，用不上时变淡、悬停和点�
     await page.mouse.click(700, 500)
     await expect(page.getByTestId('bar-say')).toHaveCount(0)
     await outline(page).click()
-    await expect(page.getByTestId('bar-say')).toHaveText('这一页没有标题，没有大纲')
+    await expect(page.getByTestId('bar-say')).toHaveText('此页没有标题')
     await page.keyboard.press('Escape')
     await expect(page.getByTestId('bar-say')).toHaveCount(0)
     expect(await page.locator('.win').evaluate((w) => w.classList.contains('with-right'))).toBe(false)

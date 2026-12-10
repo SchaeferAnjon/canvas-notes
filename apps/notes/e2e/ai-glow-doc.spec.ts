@@ -37,7 +37,7 @@ async function send(page: Page, text: string) {
   await box.press('Enter')
 }
 
-test('全能模式跑命令写进开着的那篇：那一格四边亮、顶上「AI 正在改这篇 · 停下 esc」，另一格不亮（用户在那里打字也不亮）；做完「改好了 · +N −0 · 撤回」再收掉；改没开着的那篇哪儿都不亮', async () => {
+test('全能模式跑命令写进开着的那篇：那一格四边亮、顶上「AI 正在编辑此笔记 · 停下 esc」，另一格不亮（用户在那里打字也不亮）；做完「改好了 · +N −0 · 撤销」再收掉；改没开着的那篇哪儿都不亮', async () => {
   const gate = join(mkdtempSync(join(tmpdir(), 'cn-hold-')), '放行')
   const run = await launch(files, { CN_AI_FAKE: '1', CN_FAKE_HOLD: gate })
   const { page, vault } = run
@@ -58,8 +58,8 @@ test('全能模式跑命令写进开着的那篇：那一格四边亮、顶上�
     const week = slot(page, 0)
     await expect(meet.getByTestId('ai-acting')).toBeVisible({ timeout: 15_000 })
     const bar = meet.getByTestId('ai-actbar')
-    await expect(bar).toContainText('AI 正在改这篇')
-    await expect(bar.getByRole('button', { name: /停下/ })).toBeVisible()
+    await expect(bar).toContainText('AI 正在编辑此笔记')
+    await expect(bar.getByRole('button', { name: /停止/ })).toBeVisible()
     await expect(meet.getByTestId('ai-acting')).toHaveAttribute('data-phase', 'run')
     // 光真的在走：四条边里光的位置隔一会儿不一样
     const beamAt = () => meet.getByTestId('ai-acting').evaluate((el) => [...el.querySelectorAll('.beam')].map((b) => getComputedStyle(b).transform).join('|'))
@@ -92,8 +92,8 @@ test('全能模式跑命令写进开着的那篇：那一格四边亮、顶上�
 
     // 放行：这一轮答完、提交；顶上收成「✓ 改好了 · +N −0 · 撤回」，N 和这次提交一样
     writeFileSync(gate, '')
-    await expect(bar).toContainText(/改好了 · \+\d+ −0/, { timeout: 20_000 })
-    await expect(bar.getByRole('button', { name: '撤回' })).toBeVisible()
+    await expect(bar).toContainText(/已修改 · \+\d+ −0/, { timeout: 20_000 })
+    await expect(bar.getByRole('button', { name: '撤销' })).toBeVisible()
     // 结束补包成 AI 块那一下不当 AI 又写了一回：已经显出来的字不再藏起来重长，「改好了」时字都在
     await expect(meet.locator('.cm-content')).toContainText('层数翻倍以后准确率还在涨', { timeout: 500 })
     await expect(meet.locator('.cm-callout-ai')).not.toHaveCount(0)
@@ -103,7 +103,7 @@ test('全能模式跑命令写进开着的那篇：那一格四边亮、顶上�
     await page.screenshot({ path: join(SHOTS, '2-改好了.png') })
     const [added, removed] = gitOut(vault, 'show', '--numstat', '--format=', 'HEAD', '--', '11.24 组会准备.md').split(/\s+/)
     expect(gitOut(vault, 'log', '-1', '--format=%s')).toMatch(/^AI：/)
-    await expect(bar).toContainText(`改好了 · +${added} −${removed}`)
+    await expect(bar).toContainText(`已修改 · +${added} −${removed}`)
     expect(Number(added)).toBeGreaterThanOrEqual(5)
     // 用户在《周报》打的字不进 AI 的提交
     expect(gitOut(vault, 'show', '--name-only', '--format=', 'HEAD')).not.toContain('周报.md')
@@ -130,7 +130,7 @@ test('全能模式跑命令写进开着的那篇：那一格四边亮、顶上�
     await expect(ai(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 15_000 })
     // 没被停下：照样答完（「写好了」），不是「停下了」
     await expect(ai(page).getByTestId('ai-msg').last()).toContainText('写好了 另一篇.md')
-    await expect(ai(page).getByTestId('ai-msg').last()).not.toContainText('停下了')
+    await expect(ai(page).getByTestId('ai-msg').last()).not.toContainText('已停止')
     await expect(page.getByTestId('ai-act')).toHaveCount(0)
   } finally {
     await run.close()

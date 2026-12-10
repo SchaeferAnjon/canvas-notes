@@ -15,6 +15,7 @@ import { normalizePins, pinsJson, PINS_FILE } from '../shared/sidebar'
 import type { RestoreResult } from '../shared/api'
 import { blob } from './diff'
 import type { Vault } from './vault'
+import { recheckCommit } from './git-retry'
 import { atomicWrite } from '@cn/atomic'
 
 const HASH = /^[0-9a-f]{7,40}$/
@@ -149,10 +150,10 @@ function commonDir(paths: string[]): string {
 
 /** 放回：only 不给 = 那次删掉、还能放回的全部；给了 = 只放这几篇（「放回这一篇」） */
 export async function restoreDeleted(v: Vault, hash: string, only?: string[]): Promise<RestoreResult> {
-  if (only !== undefined && (!Array.isArray(only) || only.some((p) => typeof p !== 'string'))) throw new Error('要放回的文件不对')
+  if (only !== undefined && (!Array.isArray(only) || only.some((p) => typeof p !== 'string'))) throw new Error('要恢复的文件无效')
   const pl = await plan(v, hash)
   const pick = only ? pl.available.filter((p) => only.includes(p)) : pl.available
-  if (!pick.length) throw new Error(pl.deleted.length ? '删掉的都已经放回来了' : '这次提交没有删掉文件')
+  if (!pick.length) throw new Error(pl.deleted.length ? '已恢复全部删除的文件' : '此次提交没有删除文件')
   // 左栏、置顶里用户还没提交的改动先单独提交：「放回」那次只有放回这一步，撤回不带走别的
   const pending = (await git.status(v.root)).filter((s) => s.path === LEFT_FILE || s.path === PINS_FILE)
   if (pending.length) await git.commitPaths(v.root, pending.map((s) => s.path), git.describeChanges(pending))
@@ -188,16 +189,16 @@ export async function restoreDeleted(v: Vault, hash: string, only?: string[]): P
 
   const targets = files.map((f) => f.to)
   const folder = targets.length > 1 ? commonDir(targets) : null
-  const message = targets.length === 1 ? `放回：${targets[0]}` : `放回：${folder || '库的最外层'}（${targets.length} 个文件）`
+  const message = targets.length === 1 ? `恢复：${targets[0]}` : `恢复：${folder || '库的根目录'}（${targets.length} 个文件）`
   const commit = await git.commitPaths(v.root, [...targets, ...extra, ...touched], message)
-  if (!commit) throw new Error('放回的文件没提交上')
+  if (!commit) throw new Error('恢复的文件未能提交')
   return { commit, files, folder }
 }
 
 /** 撤回「放回」：反向提交一次，文件又回到删掉的样子 */
 export async function undoRestore(v: Vault, commit: string): Promise<void> {
   if (typeof commit !== 'string' || !HASH.test(commit)) throw new Error('提交号不对')
-  await git.revert(v.root, commit)
+  await recheckCommit(v, await git.revert(v.root, commit))
 }
 
 export function registerRestore(getVault: () => Vault, changed: () => void) {

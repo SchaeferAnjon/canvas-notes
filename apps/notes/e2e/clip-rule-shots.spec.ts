@@ -50,9 +50,9 @@ for (const [skin, tag] of [['mint', '薄荷'], ['petrol', '深湖']] as const) {
       await shot(run, `R1-配对了写那篇-${skin}`)
       // 选过文件夹：放进一个文件夹… › 网页摘录
       await chip(page).click()
-      await menu(page).getByRole('menuitem', { name: '放进一个文件夹…' }).click()
+      await menu(page).getByRole('menuitem', { name: '存入文件夹…' }).click()
       const picker = page.getByRole('dialog', { name: '移到' })
-      await picker.getByRole('searchbox', { name: '挪到哪个文件夹' }).fill('网页摘录')
+      await picker.getByRole('searchbox', { name: '移到文件夹' }).fill('网页摘录')
       await picker.getByRole('menuitem', { name: /网页摘录/ }).click()
       await expect(chip(page)).toHaveText(/^剪进 网页摘录$/)
       await page.mouse.move(10, 400)

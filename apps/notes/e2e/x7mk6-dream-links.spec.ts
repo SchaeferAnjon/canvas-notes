@@ -19,9 +19,9 @@ async function dreamed(): Promise<{ run: Running; page: Page; panel: Locator }> 
   const run = await launch(VAULT, { CN_AI_FAKE: '1' }, prepareDream2)
   const { page } = run
   const card = page.getByTestId('dream-card')
-  await card.getByRole('button', { name: '现在梦游' }).click()
-  await expect(card.locator('h3')).toContainText('等你过目', { timeout: 60_000 })
-  await card.getByRole('button', { name: '看报告' }).click()
+  await card.getByRole('button', { name: '立即梦游' }).click()
+  await expect(card.locator('h3')).toContainText('待查看', { timeout: 60_000 })
+  await card.getByRole('button', { name: '查看报告' }).click()
   const panel = page.getByRole('complementary', { name: '梦游报告' })
   await expect(panel.getByTestId('dream-item')).toHaveCount(7)
   return { run, page, panel }
@@ -149,7 +149,7 @@ test('读 PDF 的笔记里「第 N 页」：点一下出预览卡（那页缩略
     const n = await tabs(page).count()
     await pg.click()
     await expect(card(page).locator('.pk-in')).toHaveClass(/\bk-pdf\b/)
-    await expect(card(page).locator('.pk-sub')).toContainText('第3页')
+    await expect(card(page).locator('.pk-sub')).toContainText('第 3 页')
     expect(await tabs(page).count()).toBe(n)
     await page.keyboard.press('Escape')
     await pg.click({ modifiers: ['Meta'] })
@@ -160,7 +160,7 @@ test('读 PDF 的笔记里「第 N 页」：点一下出预览卡（那页缩略
   }
 })
 
-test('改名还没收下：「冰岛行程」里换成的 [[极光 2]] 库里还没有，卡上说在梦游分支上，⌘点开梦游分支上那一份', async () => {
+test('改名未收下：「冰岛行程」里换成的 [[极光 2]] 库里还没有，卡上说在梦游分支上，⌘点开梦游分支上那一份', async () => {
   const { run, page, panel } = await dreamed()
   try {
     await openItem(page, panel, '原名「极光」', '冰岛行程')

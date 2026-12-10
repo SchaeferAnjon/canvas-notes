@@ -52,7 +52,7 @@ describe('月看法', () => {
     expect(cell).toContain('交房租')
     expect(cell).toContain('组会')
     expect(cell.match(/class="cal-chip mad/g)).toHaveLength(3)
-    expect(cell).toContain('<button class="cal-more" aria-expanded="false">还有3条</button>')
+    expect(cell).toContain('<button class="cal-more" aria-expanded="false">还有 3 条</button>')
     expect(html).toContain('<span class="tm late">23:59</span>')
   })
   it('一条带 dot（画布笔记数据库的日历：状态在哪一组的颜色）：名字前一个小圆点；不带的照旧没有', () => {
@@ -93,7 +93,7 @@ describe('待办首页的日历（CalStrip）', () => {
   it('只看一天：右上「只看 11月25日 周三」带 ×，那一格选中', () => {
     const html = renderToStaticMarkup(<CalStrip lang="zh" mode="week" anchor={today} today={today} items={items} picked="2026-11-25" onMode={noop} onAnchor={noop} onPick={noop} />)
     expect(html).toContain('只看 11月25日 周三')
-    expect(html).toContain('aria-label="看全部"')
+    expect(html).toContain('aria-label="查看全部"')
     expect(html).toContain('class="cal-scell sel" data-day="2026-11-25"')
   })
   it('月：42 格、周一开头；有待办的日子一到三个点，过期的红点，有日程加一个空心圈', () => {
@@ -104,7 +104,7 @@ describe('待办首页的日历（CalStrip）', () => {
     expect(d21).toContain('<i class="late"></i>')
     const d23 = html.slice(html.indexOf('data-day="2026-11-23"'), html.indexOf('data-day="2026-11-24"'))
     expect(d23).toMatch(/<i class=""><\/i><i class="ev" style="--ec:#B0805A"><\/i>/)
-    expect(d23).toContain('11月23日 · 1条没做 · 日程2个')
+    expect(d23).toContain('11月23日 · 1 条没做 · 日程 2 个')
   })
 })
 
@@ -112,7 +112,7 @@ describe('定日子和时间的选择器（WhenPicker，task-pd289）', () => {
   const v = { date: '2026-11-27', time: '15:00', remind: '提前1小时', repeat: null }
   it('顶上今天 / 明天 / 后天（明天是周一）带哪天；选着的那天实心、今天强调色字、键盘那一格同选着的', () => {
     const html = renderToStaticMarkup(<WhenPicker lang="zh" today={today} value={v} weekStart={1} onChange={noop} onClose={noop} />)
-    expect(html).toContain('aria-label="定日子和时间"')
+    expect(html).toContain('aria-label="设置日期和时间"')
     expect(html).toMatch(/role="menuitem" class="cal-when-qi">今天<span class="k">11月22日<\/span>/)
     expect(html).toMatch(/>明天<span class="k">11月23日<\/span>/)
     expect(html).toMatch(/>周二<span class="k">11月24日<\/span>/)
@@ -123,7 +123,7 @@ describe('定日子和时间的选择器（WhenPicker，task-pd289）', () => {
   })
   it('钟点、提醒、重复三个下拉：照 @cn/tasks 的选项，选着的是那一行写着的；没写的是「不定时间」那几项', () => {
     const html = renderToStaticMarkup(<WhenPicker lang="zh" today={today} value={v} onChange={noop} onClose={noop} />)
-    expect(html).toMatch(/<select aria-label="钟点"><option value="">不定时间<\/option><option value="07:00">07:00<\/option>/)
+    expect(html).toMatch(/<select aria-label="时间"><option value="">不定时间<\/option><option value="07:00">07:00<\/option>/)
     expect(html).toContain('<option value="15:00" selected="">15:00</option>')
     expect(html).toContain('<option value="提前1小时" selected="">提前1小时</option>')
     expect(html).toContain('<option value="每周五">每周五</option>')
@@ -131,9 +131,9 @@ describe('定日子和时间的选择器（WhenPicker，task-pd289）', () => {
   })
   it('没日子：提醒那一行灰着、说先定日子；「清掉」灰着', () => {
     const html = renderToStaticMarkup(<WhenPicker lang="zh" today={today} value={{ date: null, time: null, remind: null, repeat: null }} onChange={noop} onClose={noop} keyboard />)
-    expect(html).toContain('class="cal-when-row off" title="先定日子才能提醒"')
-    expect(html).toMatch(/class="cal-when-qi cal-when-clear" title="拿掉日子、钟点、提醒和重复" disabled=""/)
-    expect(html).toContain('方向键挑一天 · ↵ 选定 · esc 关上')
+    expect(html).toContain('class="cal-when-row off" title="先设置日期才能提醒"')
+    expect(html).toMatch(/class="cal-when-qi cal-when-clear" title="移除日期、时间、提醒和重复" disabled=""/)
+    expect(html).toContain('方向键选择日期 · ↵ 确定 · esc 关闭')
   })
   it('手写的提醒、重复不在常用几项里：加在最后；英文界面写英文', () => {
     const html = renderToStaticMarkup(<WhenPicker lang="en" today={today} value={{ date: '2026-11-25', time: '15:45', remind: '提前3天', repeat: '每周一、三' }} onChange={noop} onClose={noop} />)

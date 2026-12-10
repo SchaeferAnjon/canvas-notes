@@ -119,7 +119,7 @@ test('CN-130 书摘末尾写字存好，再划一段：写的字还在、新划�
     await highlight(page, 'p1', 20)
     const quote = PARAS[1]!.slice(0, 20)
     await expect(toast(page).locator('.t')).toHaveText(`已同步到《${BOOK.title}》· 第1章 两个系统`)
-    await expect(toast(page).getByRole('button', { name: '看一眼' })).toBeVisible()
+    await expect(toast(page).getByRole('button', { name: '查看' })).toBeVisible()
     await expect(toast(page)).toHaveClass(/\bon\b/)
     // 提示条在中间岛底部、整句不截
     await page.waitForTimeout(250)
@@ -293,7 +293,7 @@ test('CN-118 中间开的不是文档：不插，提示「已同步到《书名�
     await expect.poll(() => existsSync(join(vault, bookPath)), { timeout: 10_000 }).toBe(true)
     await highlight(page, 'q1', 9)
     await expect(toast(page).locator('.t')).toHaveText(`已同步到《${BOOK.title}》· 第2章 注意力`)
-    await toast(page).getByRole('button', { name: '看一眼' }).click()
+    await toast(page).getByRole('button', { name: '查看' }).click()
     await expect(page.getByTestId('tab-on')).toHaveText(BOOK.title)
     const q = pane(page).locator('.cm-line', { hasText: PARAS2[1]!.slice(0, 9) })
     await expect(q).toBeInViewport()

@@ -272,7 +272,7 @@ describe('一整轮（假 AI）：teaching.md 第 6 节四段口语稿', () => {
     expect(r.meta.verdict).toBe('pass')
     expect(r.meta.states!.map((s) => s.state)).toEqual(['clear', 'clear', 'clear', 'clear'])
     expect(r.meta.next).toBe('2026-12-07')
-    expect(r.text).toContain('> [!ai] 判定 · Claude Code · Opus 5.5\n> 过：核心4条都讲清了。')
+    expect(r.text).toContain('> [!ai] 判定 · Claude Code · Opus 5.5\n> 过：核心 4 条都讲清了。')
     expect(r.meta.gaps!.filter((g) => g.card).map((g) => g.kind)).toEqual(['recap'])
   })
 
@@ -376,7 +376,7 @@ describe('学生的规矩由软件守', () => {
     const again = await judge({ reqId: 3, meta: first.meta, entries: [{ kind: 'student', text: t.say }, { kind: 'me', text: '好几个参数要同时更新 先都用旧的算完再一起改' }], today: '2026-11-23', prevPasses: 0, only: short }, deps())
     expect(again.meta).toMatchObject({ verdict: 'pass', redone: true, next: '2026-11-26' })
     expect(again.blocks.verdict).toContain('过 · 当场补讲')
-    expect(again.blocks.gaps).toContain('✓ 当场补讲清了')
+    expect(again.blocks.gaps).toContain('✓ 当场补讲清')
     expect(again.blocks.wording).toBeUndefined()
     expect(again.blocks.full).toBeUndefined()
   })

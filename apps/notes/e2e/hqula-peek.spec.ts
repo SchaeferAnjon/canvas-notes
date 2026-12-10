@@ -250,14 +250,14 @@ test('文档里：双链弹整篇（先停再按 ⌘、先按 ⌘ 再移过去�
     await hitShown(page, 0, ['块那一段在这里。'])
     // 还按着 ⌘ 停到另一个链接（上面的行号链接，浮窗在下面盖不着它）：换成第 30–31 行，还是一层
     await doc.locator('.cm-link', { hasText: '两行' }).hover()
-    await expect(layer(page, 0).locator('.pk-sub')).toHaveText('课程 · 第30–31行')
+    await expect(layer(page, 0).locator('.pk-sub')).toHaveText('课程 · 第 30–31 行')
     await expect(peeks(page)).toHaveCount(1)
     await hitShown(page, 0, ['第三十行：要引的第一句。', '第三十一行：要引的第二句。'])
     // 松开 ⌘ 再停到别的链接上：不换（没按 ⌘）
     await page.keyboard.up('Meta')
     await wiki.hover()
     await page.waitForTimeout(500)
-    await expect(layer(page, 0).locator('.pk-sub')).toHaveText('课程 · 第30–31行')
+    await expect(layer(page, 0).locator('.pk-sub')).toHaveText('课程 · 第 30–31 行')
 
     // 移进浮窗：能滚
     const body = layer(page, 0).locator('.pk-body')
@@ -316,7 +316,7 @@ test('文档里：双链弹整篇（先停再按 ⌘、先按 ⌘ 再移过去�
 
     // 库里没有的：写「库里没找到这一篇」
     await hoverThenMeta(page, doc.locator('.cm-wikilink', { hasText: '库里没有这篇' }))
-    await expect(layer(page, 0).locator('.pk-msg')).toHaveText('库里没找到这一篇')
+    await expect(layer(page, 0).locator('.pk-msg')).toHaveText('库中未找到此笔记')
     await expect(layer(page, 0).locator('.pk-open')).toHaveCount(0)
     await releaseThenBlank(page)
 
@@ -453,7 +453,7 @@ test('AI 回答里：笔记几行弹整篇滚到那两行、PDF 页码弹那一�
     await hoverThenMeta(page, msg.locator('a.pg.cite', { hasText: '第 4 页' }))
     const pdf = layer(page, 0)
     await expect(pdf.locator('.pk-t')).toHaveText('第3讲.pdf')
-    await expect(pdf.locator('.pk-sub')).toHaveText('课程/线代 · 第4页')
+    await expect(pdf.locator('.pk-sub')).toHaveText('课程/线代 · 第 4 页')
     await expect(pdf.locator('.pk-open')).toHaveText('翻到这页 ⌘点')
     const img = pdf.getByTestId('peek-pdf').locator('img')
     await expect(img).toBeVisible({ timeout: 15_000 })
@@ -551,7 +551,7 @@ test('白板卡里的链接：文档切成的白板、老白板都能 ⌘ 悬停
     await expect(old).toBeVisible()
     await hoverThenMeta(page, old.locator('a.cite', { hasText: '计划' }))
     await expect(layer(page, 0).locator('.pk-t')).toHaveText('小论文计划')
-    await expect(layer(page, 0).locator('.pk-sub')).toHaveText('课程 · 第42行')
+    await expect(layer(page, 0).locator('.pk-sub')).toHaveText('课程 · 第 42 行')
     await hitShown(page, 0, ['SAGE 排第 2 篇'])
     await releaseThenBlank(page)
     expect(clean(vault)).toBe('')
@@ -591,9 +591,9 @@ test('梦游对照里的链接：一样 ⌘ 悬停弹出', async () => {
   try {
     // 梦游对照：收下后那一栏补上的 [[极光预报]]
     const dcard = page.getByTestId('dream-card')
-    await dcard.getByRole('button', { name: '现在梦游' }).click()
-    await expect(dcard.locator('h3')).toContainText('等你过目', { timeout: 60_000 })
-    await dcard.getByRole('button', { name: '看报告' }).click()
+    await dcard.getByRole('button', { name: '立即梦游' }).click()
+    await expect(dcard.locator('h3')).toContainText('待查看', { timeout: 60_000 })
+    await dcard.getByRole('button', { name: '查看报告' }).click()
     const panel = page.getByRole('complementary', { name: '梦游报告' })
     await panel.getByTestId('dream-item').filter({ hasText: '↔ [[极光预报]]' }).click()
     const dtab = page.locator('[data-testid="dream-tab"]:not([hidden])')

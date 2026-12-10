@@ -34,7 +34,7 @@ export function EditorPage(props: SettingsProps) {
             value={e.font}
             options={DOC_FONTS.map((f) => {
               const ok = fontInstalled(f.id)
-              return [f.id, ok ? t(f.name) : t('{name}（没装）', { name: t(f.name) }), !ok] as const
+              return [f.id, ok ? t(f.name) : t('{name}（未安装）', { name: t(f.name) }), !ok] as const
             })}
             onChange={(v) => set('font', v, t('正文换成{name}', { name: t(fontName(v)) }))}
           />
@@ -55,14 +55,14 @@ export function EditorPage(props: SettingsProps) {
             label={t('版心宽')}
             value={e.width}
             options={(Object.keys(DOC_WIDTHS) as DocWidth[]).map((k) => [k, t(DOC_WIDTHS[k].name)] as const)}
-            onChange={(v) => set('width', v, t('版心换成「{name}」；单独开了宽版的照旧', { name: t(DOC_WIDTHS[v].name) }))}
+            onChange={(v) => set('width', v, t('版心已改为「{name}」；单独设为宽版的不变', { name: t(DOC_WIDTHS[v].name) }))}
           />
         </Row>
       </Group>
-      <Group title={t('写的时候')}>
+      <Group title={t('编辑')}>
         <Row id="newView">
           <Seg
-            label={t('新建笔记先用')}
+            label={t('新笔记默认视图')}
             value={e.newView}
             options={[
               ['doc', t('文档')],
@@ -74,12 +74,12 @@ export function EditorPage(props: SettingsProps) {
         <Row id="spell">{tog('spell', t('拼写检查'), (v) => (v ? t('文档里英文拼错的词下面画红线') : t('文档里不再查拼写')))}</Row>
       </Group>
       <Group title={t('白板')}>
-        <Row id="boardShrink">{tog('boardShrink', t('右栏开着时白板缩小'), (v) => (v ? t('右栏开着时白板缩到0.8') : t('右栏开着时白板照原样大')))}</Row>
+        <Row id="boardShrink">{tog('boardShrink', t('右栏打开时缩小白板'), (v) => (v ? t('右栏开着时白板缩到 0.8') : t('右栏开着时白板照原样大')))}</Row>
         <Row id="boardDots">{tog('boardDots', t('点阵背景'))}</Row>
         {/* 消失笔停多久（白板上那支笔的浮层改的也是它，设计页 145） */}
         <Row id="fadeSecs">
           <Seg
-            label={t('消失笔停多久')}
+            label={t('消失笔停留时间')}
             value={String(e.fadeSecs) as `${FadeSecs}`}
             options={FADE_SECS.map((s) => [String(s) as `${FadeSecs}`, t('{n} 秒', { n: s })] as const)}
             onChange={(v) => set('fadeSecs', Number(v) as FadeSecs, t('消失笔写完停 {n} 秒再淡掉', { n: v }))}
@@ -87,7 +87,7 @@ export function EditorPage(props: SettingsProps) {
         </Row>
       </Group>
       <Group title={t('搜索')}>
-        <Row id="semantic">{tog('semantic', t('按意思找'), (v) => withKeys(v ? t('本机小模型在后台建索引，{k:search} 里多一组「意思相近」') : t('{k:search} 里不再按意思找，本机小模型不在后台建索引')))}</Row>
+        <Row id="semantic">{tog('semantic', t('语义搜索'), (v) => withKeys(v ? t('本机小模型在后台建索引，{k:search} 里多一组「意思相近」') : t('{k:search} 里不再语义搜索，本机小模型不在后台建索引')))}</Row>
       </Group>
     </>
   )

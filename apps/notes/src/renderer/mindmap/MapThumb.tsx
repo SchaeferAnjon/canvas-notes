@@ -87,7 +87,7 @@ export function MapThumb(props: { path: string }) {
 }
 
 /** 「导图 · 16个主题」 */
-export const mapCount = (note: NoteFile) => t('导图 · {n}个主题', { n: note.board?.nodes ?? 0 })
+export const mapCount = (note: NoteFile) => t('导图 · {n} 个主题', { n: note.board?.nodes ?? 0 })
 
 /** 白板里的导图卡（子白板卡的导图版）：上面一块缩略，下面图标 + 名字 + 「导图 · N个主题」；双击打开（打开交给白板） */
 export function MapCard(props: { note: NoteFile }) {

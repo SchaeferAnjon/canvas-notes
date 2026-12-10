@@ -30,13 +30,13 @@ const pos = (d: ReturnType<typeof parseBoard>, id: string) => {
 const rects = { a: { x: 100, y: 50, w: 280, h: 80 }, b: { x: 400, y: 20, w: 280, h: 120 }, d: { x: 810, y: 40, w: 280, h: 60 } }
 
 describe('白板右键的整理', () => {
-  it('复制一份：画布上的往右下错开，内容一样', () => {
+  it('复制：画布上的往右下错开，内容一样', () => {
     const r = duplicateCard(doc(), 'a')
     expect(pos(r.doc, r.id)).toEqual({ x: '124', y: '74', in: undefined })
     expect(content(r.doc.blocks.find((b) => attr(b, 'id') === r.id)!)).toBe('甲')
     expect(parseBoard(serializeBoard(r.doc)).blocks).toHaveLength(6)
   })
-  it('复制一份：列里的放在它下面一格', () => {
+  it('复制：列里的放在它下面一格', () => {
     const r = duplicateCard(doc(), 'd')
     const ids = r.doc.blocks.filter((b) => attr(b, 'in') === 'c').map((b) => attr(b, 'id'))
     expect(ids).toEqual(['d', r.id, 'e'])

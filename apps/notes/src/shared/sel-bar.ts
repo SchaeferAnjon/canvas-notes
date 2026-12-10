@@ -1,7 +1,7 @@
 /**
  * 选中小条能自定义（task-26nz7，方案在设计稿 canvas-notes-visual 的「21-选中小条自定义」，偏好「选中小条能自定义」「选中小条默认都弹」）：
  * 网页、PDF、HTML 里选了字弹出的那一条，和文档里选了字的右键菜单最上面那一组，共用一份表：
- * - 一颗就是一条命令：自带的六颗（讲解一下、翻译 + 讲一讲、引用、剪藏、只看译文、拷贝）和自己的 AI 命令（命令.json 里 kind: ai 的那条，
+ * - 一颗就是一条命令：自带的六颗（讲解一下、翻译、引用、剪藏、只看译文、拷贝）和自己的 AI 命令（命令.json 里 kind: ai 的那条，
  *   「存成命令」、⌘K、/ 菜单里是同一条）；
  * - 三段：条上（最多 5 颗，自带的也算）/ 收进 ⋯ / 不出现；每颗在网页、PDF、HTML、文档哪里出现照它自己的「在哪能用」；
  * - 总开关「选好字就弹小条」，不弹的网站名单（默认空，哪里都弹）；不弹时键照样能按。
@@ -60,8 +60,9 @@ const W3: readonly BarPlace[] = ['web', 'pdf', 'html']
 
 // 不翻：名字是键，画的地方 t()
 export const BAR_BUILTINS: readonly BarBuiltin[] = [
-  { id: 'explain', name: '讲解一下', icon: 'ai', where: W3 }, // 不翻
-  { id: 'translate', name: '翻译 + 讲一讲', icon: 'whole-word', where: W3 }, // 不翻
+  { id: 'explain', name: '讲解', icon: 'ai', where: W3 }, // 不翻
+  // 翻译（task-7g4l8）：选区下面弹译文小卡、用翻译那一家（图标画它的标志），不进右栏 AI 对话；以前是「翻译 + 讲一讲」发进对话
+  { id: 'translate', name: '翻译', icon: 'tr', where: W3 }, // 不翻
   { id: 'quote', name: '引用', icon: 'comment', where: W3 }, // 不翻
   { id: 'clip', name: '剪藏', icon: 'quote', where: ['web'], only: true, note: '只在网页 · 排在竖线后面' }, // 不翻
   { id: 'only', name: '只看译文', icon: 'tr', where: ['web'], note: '网页 · 双语翻译开着时', r: '不进对话' }, // 不翻

@@ -50,6 +50,7 @@ import { AI_SOURCES } from './en/ai-sources'
 import { REPLIES } from './en/replies'
 import { ANSWER_SITES } from './en/answer-sites'
 import { AI_NOTE_CHAT } from './en/ai-note-chat'
+import { CONFLICT } from './en/conflict'
 
 /** 每张分表（测试按文件查重、查占位） */
 export const EN_PARTS: Readonly<Record<string, Table>> = {
@@ -57,6 +58,8 @@ export const EN_PARTS: Readonly<Record<string, Table>> = {
   settings: SETTINGS,
   palette: PALETTE,
   shell: SHELL,
+  // 同步冲突（task-urq7b）
+  conflict: CONFLICT,
   'file-text': FILE_TEXT,
   // 第二批：外壳和目录树、白板、文档和数据库、编辑器零碎、文件夹首页、右键菜单
   app: APP,

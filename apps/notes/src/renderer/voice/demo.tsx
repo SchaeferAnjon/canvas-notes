@@ -51,7 +51,7 @@ function Demo() {
           </button>
           <span className="dict-demo-sp" />
           <button type="button" className="dict-demo-send" disabled={!value.trim()} onClick={() => void send()}>
-            讲完了
+            完成讲解
           </button>
         </div>
       </div>

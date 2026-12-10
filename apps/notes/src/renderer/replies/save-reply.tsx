@@ -35,14 +35,14 @@ export function UserMsgActs({ text, place }: { text: string; place: ReplyPlace }
       <button
         type="button"
         className="ua-btn"
-        data-tip={t('存成回答下面那排的一颗：点一下就替你发这一句')}
+        data-tip={t('存储为回答工具栏按钮：点击即发送此句')}
         onClick={(e) => {
           const r = e.currentTarget.getBoundingClientRect()
           askSaveReply({ text: text.trim(), place, x: r.right, y: r.bottom })
         }}
       >
         <Codicon name="bookmark" size={14} />
-        {t('存成快捷回复')}
+        {t('存储为快捷回复')}
       </button>
     </div>
   )
@@ -91,7 +91,7 @@ function SaveReplyCard({ ask, onClose }: { ask: SaveReplyAsk; onClose(): void })
     const c = newReplyCmd({ name: name.trim().slice(0, replyNameMax()), say: say.trim(), where })
     onClose()
     const undo = await saveReply(c, 'on')
-    app().toast({ text: t('「{name}」排在了这一排最后', { name: c.name }), icon: 'bookmark', undo: () => void undo() })
+    app().toast({ text: t('已将「{name}」添加到回答工具栏末尾', { name: c.name }), icon: 'bookmark', undo: () => void undo() })
   }
 
   return (
@@ -100,7 +100,7 @@ function SaveReplyCard({ ask, onClose }: { ask: SaveReplyAsk; onClose(): void })
       className="sr-card"
       style={style}
       role="dialog"
-      aria-label={t('存成快捷回复')}
+      aria-label={t('存储为快捷回复')}
       onKeyDown={(e) => {
         if (e.key === 'Enter' && e.metaKey) {
           e.preventDefault()
@@ -108,13 +108,13 @@ function SaveReplyCard({ ask, onClose }: { ask: SaveReplyAsk; onClose(): void })
         }
       }}
     >
-      <b className="sr-h">{t('存成快捷回复')}</b>
+      <b className="sr-h">{t('存储为快捷回复')}</b>
       <label className="sr-l">
         {t('名字（排上就写这几个字）')}
         <input ref={nameIn} className="sr-in" value={name} maxLength={replyNameMax()} onChange={(e) => setName(e.currentTarget.value)} />
       </label>
       <label className="sr-l">
-        {t('点了替你发的那句')}
+        {t('点击时发送的内容')}
         <textarea className="sr-in" value={say} rows={2} onChange={(e) => setSay(e.currentTarget.value.slice(0, SAY_MAX))} />
       </label>
       <div className="sr-l">
@@ -143,10 +143,10 @@ function SaveReplyCard({ ask, onClose }: { ask: SaveReplyAsk; onClose(): void })
         </button>
         <button type="button" className="sr-btn solid" disabled={!ok} onClick={() => void save()}>
           <Codicon name="check" size={14} />
-          {withKeys(t('存好 {k:submit}'))}
+          {withKeys(t('保存 {k:submit}'))}
         </button>
       </div>
-      <div className="sr-foot">{t('存好就排在这一排最后；它也是一条命令，在 设置 › 回答下面那排 里改名、改词、排顺序、删')}</div>
+      <div className="sr-foot">{t('存储后添加到回答工具栏末尾；它也是一条命令，可在 设置 › 回答工具栏 中重命名、编辑内容、调整顺序和删除')}</div>
     </div>
   )
 }

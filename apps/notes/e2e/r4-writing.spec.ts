@@ -52,15 +52,15 @@ test('这台 Mac 上 git 没有署名：打开库时软件给库设一个（系�
     await pane(page).locator('.cm-content').press('End')
     await page.keyboard.type('下雪')
     await waitSaved(page)
-    await palette(page, '现在提交')
-    await expect(toast(page)).toContainText('提交好了：更新 1 个文件：日记')
+    await palette(page, '立即提交')
+    await expect(toast(page)).toContainText('已提交：更新 1 个文件：日记')
     expect(vaultGit(vault, ['status', '--porcelain'])).toBe('')
     expect(vaultGit(vault, ['log', '-1', '--format=%an <%ae>'])).toBe(`${full} <${email}>`)
 
     // 设置 › Git和同步：写着提交署名，改成别的，下一次提交用新的
     await page.keyboard.press('Meta+,')
     const dlg = page.getByRole('dialog', { name: '设置' })
-    await dlg.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: 'Git和同步', exact: true }).click()
+    await dlg.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: 'Git 和同步', exact: true }).click()
     // 设置方向 A：署名是「提交」一组里的一行，名字 · 邮箱写在说明里，右边「改」
     const row = dlg.locator('[data-row="gitId"]')
     await expect(row.getByTestId('git-identity')).toContainText(`${full} · ${email}`)
@@ -70,7 +70,7 @@ test('这台 Mac 上 git 没有署名：打开库时软件给库设一个（系�
     await form.getByRole('textbox', { name: '署名的邮箱' }).fill('me@writing.local')
     await form.getByRole('button', { name: '保存' }).click()
     await expect(dlg.getByTestId('git-identity')).toContainText('写作的我 · me@writing.local')
-    await expect(dlg.getByTestId('settings-toast')).toContainText('提交署名改好了')
+    await expect(dlg.getByTestId('settings-toast')).toContainText('已更新提交署名')
     expect(vaultGit(vault, ['config', '--local', 'user.name'])).toBe('写作的我')
     await page.keyboard.press('Escape')
     await expect(dlg).toHaveCount(0)
@@ -84,19 +84,19 @@ test('这台 Mac 上 git 没有署名：打开库时软件给库设一个（系�
     await box.press('Enter')
     const msg = ai(page).getByTestId('ai-msg').last()
     await expect(msg).toContainText('这块白板讲了三件事')
-    await msg.getByRole('button', { name: '存成卡片' }).click()
+    await msg.getByRole('button', { name: '保存为卡片' }).click()
     const warn = msg.getByTestId('ai-warn')
-    await expect(warn.locator('.t')).toHaveText('卡存好了，提交没成功', { timeout: 15_000 })
-    await expect(warn.locator('.why')).toHaveText('库里留着一个Git锁文件（.git/index.lock，多半是上次Git没退干净）：确认没有别的Git程序在用这个库，删掉它再提交')
+    await expect(warn.locator('.t')).toHaveText('卡片已保存，提交失败', { timeout: 15_000 })
+    await expect(warn.locator('.why')).toHaveText('库中留有 Git 锁文件（.git/index.lock，多半是上次 Git 未正常退出）：确认没有其他 Git 程序在使用此库，删除该文件后再提交')
     await expect(msg).not.toContainText('没答出来')
     await expect(msg.getByTestId('ai-error')).toHaveCount(0)
-    await expect(msg.getByRole('button', { name: '存成卡片' })).toHaveCount(0)
+    await expect(msg.getByRole('button', { name: '保存为卡片' })).toHaveCount(0)
     expect(readFileSync(join(vault, '冰岛自驾.md'), 'utf8')).toContain('这块白板讲了三件事')
     await expect(pane(page).locator('.db-card', { hasText: '这块白板讲了三件事' })).toBeVisible()
 
     // 「现在提交」也撞上这把锁：一句中文原因，不露 git 原话、不带完整路径
-    await palette(page, '现在提交')
-    await expect(toast(page)).toContainText('库里留着一个Git锁文件', { timeout: 15_000 })
+    await palette(page, '立即提交')
+    await expect(toast(page)).toContainText('库中留有 Git 锁文件', { timeout: 15_000 })
     await expect(toast(page)).not.toContainText(vault)
     await expect(toast(page)).not.toContainText('fatal')
 
@@ -104,7 +104,7 @@ test('这台 Mac 上 git 没有署名：打开库时软件给库设一个（系�
     rmSync(join(vault, '.git/index.lock'))
     await warn.getByRole('button', { name: '再提交一次' }).click()
     // 打开时转好的写法也还没提交：锁一放开，自动提交可能先把这篇收进去了，两种说法都对
-    await expect(msg.locator('.done')).toHaveText(/^卡存好了，(提交好了|已经由自动提交收进去了)$/)
+    await expect(msg.locator('.done')).toHaveText(/^卡片已保存，(已提交|已由自动提交收录)$/)
     await expect(warn).toHaveCount(0)
     expect(vaultGit(vault, ['log', '-1', '--format=%an <%ae>'])).toBe('写作的我 <me@writing.local>')
     expect(vaultGit(vault, ['status', '--porcelain'])).toBe('')
@@ -302,13 +302,13 @@ test('写作首页：数据库主笔记在别的文件夹（生活）时，写�
     await tree.getByRole('treeitem').filter({ has: page.locator('.truncate', { hasText: /^写作$/ }) }).click()
     const home = page.getByTestId('folder-home')
     // 头一行：「分类 · 篇数 · 改于」（写作里一共 7 篇，含清单库的三条）
-    await expect(home.locator('.fh-title p')).toHaveText(/^分类 · 7篇 · 改于/)
+    await expect(home.locator('.fh-title p')).toHaveText(/^分类 · 7 篇 · 修改于/)
     // 写作首页默认只有「最近改的」「待办」（2026-11-18 方案 v2 / 写作首页走样修）：草稿、「这个月写完的」从组件库加上再看
     await acts(page).getByRole('button', { name: '编辑首页' }).click()
     await home.getByRole('button', { name: '加组件' }).click()
     const lib = page.getByRole('dialog', { name: '加组件' })
-    await lib.getByRole('button', { name: '加上 草稿' }).click()
-    await lib.getByRole('button', { name: '加上 这个月写完的' }).click()
+    await lib.getByRole('button', { name: '添加 草稿' }).click()
+    await lib.getByRole('button', { name: '添加 这个月写完的' }).click()
     await lib.getByRole('button', { name: '完成' }).click()
     await acts(page).getByRole('button', { name: '完成' }).click()
     // 草稿：正文草稿、双链多、代码块；写完的：长文。三个条目两边都不算
@@ -384,7 +384,7 @@ test('梦游跑到一半 ⌘Q：留下的半截 dream/ 分支和临时检出，�
   const branches = () => vaultGit(vault, ['branch', '--list', '--format=%(refname:short)', 'dream/*']).split('\n').filter(Boolean)
   const worktrees = () => vaultGit(vault, ['worktree', 'list', '--porcelain']).split('\n').filter((l) => l.startsWith('worktree ')).length
   try {
-    await page.getByTestId('dream-card').getByRole('button', { name: '现在梦游' }).click()
+    await page.getByTestId('dream-card').getByRole('button', { name: '立即梦游' }).click()
     // 分支和临时检出建好了、AI 还在想：这时退出
     await expect.poll(branches, { timeout: 15_000 }).toEqual([branch])
     expect(worktrees()).toBe(2)
@@ -400,8 +400,8 @@ test('梦游跑到一半 ⌘Q：留下的半截 dream/ 分支和临时检出，�
     try {
       const p2 = await app.firstWindow()
       const card = p2.getByTestId('dream-card')
-      await card.getByRole('button', { name: '现在梦游' }).click()
-      await expect(card.locator('h3')).toHaveText(/^整理了\d+处，等你过目$/, { timeout: 30_000 })
+      await card.getByRole('button', { name: '立即梦游' }).click()
+      await expect(card.locator('h3')).toHaveText(/^已整理 \d+ 处，待查看$/, { timeout: 30_000 })
       // 只剩这一次的分支，名字没加 -2；上次的临时检出清掉了
       expect(branches()).toEqual([branch])
       expect(worktrees()).toBeLessThanOrEqual(2)
@@ -426,7 +426,7 @@ test('上次 git 崩了留下的锁一直不放时退出：打的字在文件里
     await run.close({ keep: true })
     expect(readFileSync(join(vault, '日记.md'), 'utf8')).toBe('# 日记\n\n今天。下雪\n')
     const log = readFileSync(join(userData, 'quit.log'), 'utf8')
-    expect(log).toContain('没提交上：库里留着一个Git锁文件')
+    expect(log).toContain('没提交上：库中留有 Git 锁文件')
     expect(log).not.toContain('提交完')
   } finally {
     rmSync(dirname(vault), { recursive: true, force: true })

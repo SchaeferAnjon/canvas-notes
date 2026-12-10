@@ -45,9 +45,9 @@ async function dreamed(skin: 'mint' | 'petrol'): Promise<{ run: Running; page: P
   const { page } = run
   await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1600, 900))
   const card = page.getByTestId('dream-card')
-  await card.getByRole('button', { name: '现在梦游' }).click()
-  await expect(card.locator('h3')).toContainText('等你过目', { timeout: 90_000 })
-  await card.getByRole('button', { name: '看报告' }).click()
+  await card.getByRole('button', { name: '立即梦游' }).click()
+  await expect(card.locator('h3')).toContainText('待查看', { timeout: 90_000 })
+  await card.getByRole('button', { name: '查看报告' }).click()
   const panel = page.getByRole('complementary', { name: '梦游报告' })
   await expect(panel.getByTestId('dream-item').first()).toBeVisible()
   return { run, page, panel }
@@ -67,7 +67,7 @@ function reportItem(run: Running, title: RegExp) {
 }
 
 for (const skin of ['mint', 'petrol'] as const) {
-  test(`梦游挪去处：改文件夹、新建文件夹、改名、左栏同步、重开还在、收下真挪、撤回回原样（${skin === 'mint' ? '薄荷' : '深湖'}）`, async () => {
+  test(`梦游挪去处：改文件夹、新建文件夹、改名、左栏同步、重开还在、收下真挪、撤销回原样（${skin === 'mint' ? '薄荷' : '深湖'}）`, async () => {
     test.skip(!DIR && skin !== 'mint', '不截图时只跑一套')
     test.setTimeout(300_000)
     if (DIR) mkdirSync(DIR, { recursive: true })
@@ -96,7 +96,7 @@ for (const skin of ['mint', 'petrol'] as const) {
       expect(look.tag).toBe('BUTTON')
       expect(look.color).toBe(look.acc)
       expect(look.bg).not.toBe('rgba(0, 0, 0, 0)')
-      await expect(item(panel, '《动手学深度学习》')).toContainText('挪进 词条/')
+      await expect(item(panel, '《动手学深度学习》')).toContainText('移到 词条/')
       await shot(run, `01-去处高亮-${skin}`)
       // 悬停：边换成实色强调色，出「换个文件夹」一个提示
       await dest.hover()
@@ -133,7 +133,7 @@ for (const skin of ['mint', 'petrol'] as const) {
       await picker.getByRole('searchbox').press('Enter')
       await expect(picker).toHaveCount(0)
       await expect(dest).toHaveText('剪藏/旅行/')
-      await expect(page.getByTestId('toast')).toContainText('去处改成「剪藏/旅行/」')
+      await expect(page.getByTestId('toast')).toContainText('目标位置已改为「剪藏/旅行/」')
       // 左栏同一条挪到「剪藏/旅行」那一组
       await expect(group(panel, '剪藏/旅行')).toBeVisible()
       await expect(item(panel, '《动手学深度学习》')).toBeVisible()
@@ -174,9 +174,9 @@ for (const skin of ['mint', 'petrol'] as const) {
       expect(existsSync(join(run.vault, '课程/深度学习'))).toBe(true)
       // 刚挪去过：下次打开排在最前
       await dest.click()
-      await expect(picker.locator('.mh').first()).toHaveText('刚挪去过')
+      await expect(picker.locator('.mh').first()).toHaveText('最近使用')
       await expect(picker.getByRole('menuitem').first()).toContainText('深度学习')
-      await shot(run, `06-刚挪去过-${skin}`)
+      await shot(run, `06-最近使用-${skin}`)
       await page.keyboard.press('Escape')
       await expect(picker).toHaveCount(0)
       // 改回一个好名字
@@ -191,10 +191,10 @@ for (const skin of ['mint', 'petrol'] as const) {
       const row = item(panel, '动手学深度学习（第二版）')
       await expect(row).toBeVisible()
       await expect(group(panel, '课程/深度学习')).toBeVisible()
-      await expect(t.getByTestId('dream-why')).toContainText('你改成放进「课程/深度学习」、叫「动手学深度学习（第二版）」')
+      await expect(t.getByTestId('dream-why')).toContainText('你改成移到「课程/深度学习」、叫「动手学深度学习（第二版）」')
       await shot(run, `04-左栏同步-${skin}`)
       // 关掉报告、再开：还是改后的；报告文件里记着梦游原来的建议
-      await panel.getByRole('button', { name: '关上梦游报告' }).click()
+      await panel.getByRole('button', { name: '关闭梦游报告' }).click()
       await expect(panel).toHaveCount(0)
       await page.getByRole('navigation', { name: '左栏' }).getByRole('button', { name: '梦游报告' }).click()
       await expect(panel).toBeVisible()
@@ -232,7 +232,7 @@ for (const skin of ['mint', 'petrol'] as const) {
 
       // ⑤ 撤回：回收件箱、双链回原样，这一条回到待看，去处还是改后的（收下后 0.7 秒中间会往下走到下一条，先点回这一条）
       await item(page.getByRole('complementary', { name: '梦游报告' }), '动手学深度学习（第二版）').click()
-      await t.getByTestId('dream-head').getByRole('button', { name: '撤回' }).click()
+      await t.getByTestId('dream-head').getByRole('button', { name: '撤销' }).click()
       await expect(t.getByTestId('dream-change-bar')).toBeVisible()
       expect(existsSync(join(run.vault, ENTRY))).toBe(true)
       expect(existsSync(moved)).toBe(false)

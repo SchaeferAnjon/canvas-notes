@@ -201,7 +201,7 @@ class ReviewPlaceholder extends WidgetType {
   toDOM() {
     const s = document.createElement('span')
     s.className = 'cm-review-ph'
-    s.textContent = tNow('写下你对这一段的看法…')
+    s.textContent = tNow('写下对此段的看法…')
     s.setAttribute('aria-hidden', 'true')
     return s
   }

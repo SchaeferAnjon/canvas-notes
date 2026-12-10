@@ -44,14 +44,14 @@ async function openBoard(run: Running) {
   await foldInbox(run.page)
 }
 
-test('白板卡片：右键「复制一份」「转成文档」「删除」', async () => {
+test('白板卡片：右键「复制」「转成文档」「删除」', async () => {
   const run = await launch({ '板.md': BOARD, ...keepOld('板.md') })
   const { page, vault } = run
   try {
     await openBoard(run)
     await card(page, 'a').click({ button: 'right' })
-    expect(menuLabels(await openedMenu(run))).toEqual(['编辑', '复制一份', '问 AI 这张', '转成文档', '删除'])
-    await pickMenu(run, '复制一份')
+    expect(menuLabels(await openedMenu(run))).toEqual(['编辑', '复制', '问 AI 这张', '转成文档', '删除'])
+    await pickMenu(run, '复制')
     await expect.poll(() => blocks(run).filter((b) => b.kind === 'card').length).toBe(4)
     await expect(board(page).locator('.bcard', { hasText: '甲卡片的内容' })).toHaveCount(2)
 
@@ -70,7 +70,7 @@ test('白板卡片：右键「复制一份」「转成文档」「删除」', as
   }
 })
 
-test('白板：选了两张右键「放进新列」；列右键「删除列（卡片留下）」；连线右键「删除连线」', async () => {
+test('白板：选了两张右键「添加到新列」；列右键「删除列（卡片留下）」；连线右键「删除连线」', async () => {
   const run = await launch({ '板.md': BOARD, ...keepOld('板.md') })
   const { page } = run
   try {
@@ -78,14 +78,14 @@ test('白板：选了两张右键「放进新列」；列右键「删除列（�
     await card(page, 'a').click()
     await card(page, 'b').click({ modifiers: ['Shift'] })
     await card(page, 'a').click({ button: 'right' })
-    expect(menuLabels(await openedMenu(run))).toEqual(['左对齐', '顶对齐', '排整齐', '放进新列', '删除 2 张'])
-    await pickMenu(run, '放进新列')
+    expect(menuLabels(await openedMenu(run))).toEqual(['左对齐', '顶对齐', '排整齐', '添加到新列', '删除 2 张'])
+    await pickMenu(run, '添加到新列')
     await expect.poll(() => blocks(run).filter((b) => b.kind === 'column').length).toBe(2)
     const col = blocks(run).find((b) => b.kind === 'column' && attr(b, 'id') !== 'c')!
     expect(blocks(run).filter((b) => attr(b, 'in') === attr(col, 'id')).map((b) => attr(b, 'id'))).toEqual(['a', 'b'])
 
     await board(page).locator('.bcol[data-id="c"] h3').click({ button: 'right' })
-    expect(menuLabels(await openedMenu(run))).toEqual(['改名', '删除列（卡片留下）'])
+    expect(menuLabels(await openedMenu(run))).toEqual(['重命名', '删除列（卡片留下）'])
     await pickMenu(run, '删除列（卡片留下）')
     await expect.poll(() => blocks(run).some((b) => attr(b, 'id') === 'c')).toBe(false)
     expect(attr(blocks(run).find((b) => attr(b, 'id') === 'd')!, 'in')).toBeUndefined()
@@ -119,7 +119,7 @@ test('白板：连线右键「删除连线」；空白处右键「新列」「�
     await expect(board(page).locator('.bcard', { hasText: '剪贴板里的一句话' })).toBeVisible()
 
     await board(page).locator('.bcol[data-id="c"] h3').click({ button: 'right' })
-    await pickMenu(run, '改名')
+    await pickMenu(run, '重命名')
     const input = board(page).getByRole('textbox', { name: '列名' })
     await expect(input).toBeFocused()
     await input.fill('改过的列')

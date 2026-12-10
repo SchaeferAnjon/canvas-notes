@@ -58,8 +58,8 @@ const courseNames = (page: Page) => page.locator('aside.side').getByRole('treeit
 async function newCourse(page: Page) {
   await page.keyboard.press('Meta+k')
   const pal = page.getByRole('dialog', { name: '搜索和命令' })
-  await pal.getByRole('textbox').fill('新建一门课')
-  await pal.getByRole('option').filter({ hasText: /^新建一门课/ }).first().click()
+  await pal.getByRole('textbox').fill('新建课程')
+  await pal.getByRole('option').filter({ hasText: /^新建课程/ }).first().click()
 }
 /** 项目、生活、写作这些从「文件」树里点开（每个文件夹点名字都开首页） */
 async function openInTree(page: Page, path: string) {
@@ -88,7 +88,7 @@ async function dragWidget(page: Page, from: Locator, to: Locator) {
 }
 
 for (const tone of ['light', 'dark'] as const) {
-  test(`文件夹首页：开课程首页、编辑、组件库、按条件列出、设为模板、新建一门课、恢复默认（${tone === 'light' ? '浅色' : '深色'}）`, async () => {
+  test(`文件夹首页：开课程首页、编辑、组件库、按条件列出、设为模板、新建课程、恢复默认（${tone === 'light' ? '浅色' : '深色'}）`, async () => {
     const run = await launch(VAULT, {}, tone === 'dark' ? darkSettings : undefined)
     const { page, vault } = run
     try {
@@ -100,27 +100,27 @@ for (const tone of ['light', 'dark'] as const) {
       await expect(courseRow(page, '线性代数')).toHaveAttribute('aria-current', 'page')
       await expect(home(page).locator('.fh-title h2')).toHaveText('线性代数')
       // 三份 PDF 和它们旁边的笔记各算一篇（一个 PDF 一篇笔记，和左栏那一行数得一样，task-9okg5）
-      await expect(home(page).locator('.fh-title p')).toHaveText(/^课程 \/ 线性代数 · 4讲 · 7篇 · 改于/)
+      await expect(home(page).locator('.fh-title p')).toHaveText(/^课程 \/ 线性代数 · 4 讲 · 7 篇 · 修改于/)
       // 默认的课程首页
       await expect.poll(() => order(page)).toEqual(['slides', 'review', 'exam', 'notes', 'doubts', 'feynman', 'viz', 'todo', 'links', 'cal'])
       // 课件进度：每份 PDF 一张封面，按第几讲；问到第几页读笔记的「进度」，还没问过的写「没开始」；头上「接着读」问到一半的那份
       await expect(w(page, 'slides').locator('.fw-cover .nm .truncate')).toHaveText(['第1讲 向量', '第2讲 向量空间', '第3讲 线性映射'])
-      await expect(w(page, 'slides').locator('.fw-cover .nm .r')).toHaveText(['读完', '没开始', '问到7 / 10页'])
+      await expect(w(page, 'slides').locator('.fw-cover .nm .r')).toHaveText(['读完', '未开始', '问到7 / 10 页'])
       await expect(w(page, 'slides').locator('.fw-cover .pg > i').last()).toHaveAttribute('style', 'width: 70%;')
-      await expect(w(page, 'slides').locator('.fw-resume')).toHaveText('接着读第3讲 线性映射 · 第7页')
+      await expect(w(page, 'slides').locator('.fw-resume')).toHaveText('接着读第3讲 线性映射 · 第 7 页')
       // 笔记和导图：类型是笔记或导图，按第几讲从大到小，只露 4 条加「全部 6 份」
       await expect(w(page, 'notes').locator('.wk .n')).toHaveText('6')
       await expect(w(page, 'notes').locator('.fw-row .truncate')).toHaveText(['第4讲 特征值 笔记', '第3讲 补充 笔记', '第3讲 线性映射 笔记', '第2讲 导图'])
-      await expect(w(page, 'notes').locator('.fw-more')).toHaveText('全部6篇 · 打开列表看')
+      await expect(w(page, 'notes').locator('.fw-more')).toHaveText('全部 6 篇 · 打开列表看')
       // 读PDF时问过的（2026-11-22 从「我的疑惑」改名，task-tz7y3）：最近一讲的几问加每讲几问、底下出卡；可视化读 HTML 里的 meta；今天要复习还没送过卡，说在哪出卡
-      await expect(w(page, 'doubts').locator('.wk .truncate')).toHaveText('读PDF时问过的')
-      await expect(w(page, 'doubts').locator('.fw-sub')).toHaveText('最近问的 · 第3讲')
+      await expect(w(page, 'doubts').locator('.wk .truncate')).toHaveText('读 PDF 时问过的')
+      await expect(w(page, 'doubts').locator('.fw-sub')).toHaveText('最近问的 · 第 3 讲')
       await expect(w(page, 'doubts').locator('.fw-row .truncate')).toHaveText(['核为什么一定是子空间？', '为什么线性映射一定把 0 映到 0？'])
-      await expect(w(page, 'doubts').locator('.fw-row .r')).toHaveText(['第7页', '第2页'])
-      await expect(w(page, 'doubts').locator('.chip')).toHaveText(['第3讲 2问', '第1讲 1问'])
-      await expect(w(page, 'doubts').locator('.fw-foot')).toContainText('3问 · 都还没出卡')
-      await expect(w(page, 'viz').locator('.fw-thumb .tn')).toHaveText(['旋转矩阵第3讲'])
-      await expect(w(page, 'review').locator('.fw-empty')).toContainText('这门课还没有卡送进Anki')
+      await expect(w(page, 'doubts').locator('.fw-row .r')).toHaveText(['第 7 页', '第 2 页'])
+      await expect(w(page, 'doubts').locator('.chip')).toHaveText(['第 3 讲 2 问', '第 1 讲 1 问'])
+      await expect(w(page, 'doubts').locator('.fw-foot')).toContainText('3 问 · 均未出卡')
+      await expect(w(page, 'viz').locator('.fw-thumb .tn')).toHaveText(['旋转矩阵第 3 讲'])
+      await expect(w(page, 'review').locator('.fw-empty')).toContainText('此课程尚无卡片送入 Anki')
       await shot(page, `fh-course-${tone}`)
 
       // 点一份笔记：开那篇
@@ -141,7 +141,7 @@ for (const tone of ['light', 'dark'] as const) {
 
       // 「拍一张」：开拍照窗口，课程填好
       await w(page, 'notes').getByRole('button', { name: '拍一张' }).click()
-      const cam = page.getByRole('dialog', { name: '拍一张导图' })
+      const cam = page.getByRole('dialog', { name: '拍照导图' })
       await expect(cam).toBeVisible()
       await cam.getByRole('button', { name: '关闭' }).click()
       await expect(cam).toHaveCount(0)
@@ -168,14 +168,14 @@ for (const tone of ['light', 'dark'] as const) {
       await tray.locator('.ti', { hasText: '快捷链接' }).click()
       await expect(w(page, 'links')).toBeVisible()
       // 删除：只从这页拿掉，文件一个不动
-      await w(page, 'todo').getByRole('button', { name: '删掉待办' }).click()
+      await w(page, 'todo').getByRole('button', { name: '删除待办' }).click()
       await expect(w(page, 'todo')).toHaveCount(0)
-      await expect(fToast(page).locator('span')).toHaveText('删了「待办」组件 · 文件一个没动')
+      await expect(fToast(page).locator('span')).toHaveText('已删除「待办」组件 · 文件未更改')
       // 撤回：回到原来的位置；再删一次
-      await fToast(page).getByRole('button', { name: '撤回' }).click()
+      await fToast(page).getByRole('button', { name: '撤销' }).click()
       await expect(fToast(page)).toHaveCount(0)
       await expect.poll(() => order(page)).toEqual(['exam', 'slides', 'review', 'notes', 'doubts', 'feynman', 'viz', 'todo', 'cal', 'links'])
-      await w(page, 'todo').getByRole('button', { name: '删掉待办' }).click()
+      await w(page, 'todo').getByRole('button', { name: '删除待办' }).click()
       await expect(w(page, 'todo')).toHaveCount(0)
       await expect.poll(() => gitStatus(vault)).toBe('?? 课程/线性代数/.首页.json\n')
 
@@ -186,11 +186,11 @@ for (const tone of ['light', 'dark'] as const) {
       expect(await lib.getByRole('group').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['这门课的', '通用', '按条件列出'])
       await expect(lib.getByTestId('lib-slides')).toContainText('已在页面上')
       await shot(page, `fh-lib-${tone}`)
-      await lib.getByTestId('lib-todo').getByRole('button', { name: '加上' }).click()
+      await lib.getByTestId('lib-todo').getByRole('button', { name: '添加' }).click()
       await expect(lib.getByTestId('lib-todo')).toContainText('已在页面上')
-      await lib.getByRole('textbox', { name: '找组件' }).fill('文本')
+      await lib.getByRole('textbox', { name: '搜索组件' }).fill('文本')
       await expect(lib.locator('.lw')).toHaveCount(1)
-      await lib.getByTestId('lib-text').getByRole('button', { name: '加上' }).click()
+      await lib.getByTestId('lib-text').getByRole('button', { name: '添加' }).click()
       await lib.getByRole('button', { name: '完成' }).click()
       await expect(lib).toHaveCount(0)
       await expect(w(page, 'text')).toHaveClass(/flash/)
@@ -204,18 +204,18 @@ for (const tone of ['light', 'dark'] as const) {
       // ---------- 按条件列出：笔记和导图只要导图、表格 ----------
       await w(page, 'notes').getByRole('button', { name: '条件' }).click()
       const cond = page.getByRole('dialog', { name: '按条件列出' })
-      await expect(cond.getByTestId('cond-found')).toHaveText('预览 · 找到6个')
+      await expect(cond.getByTestId('cond-found')).toHaveText('预览 · 找到 6 个')
       await cond.getByRole('textbox', { name: '值' }).fill('导图')
-      await expect(cond.getByTestId('cond-found')).toHaveText('预览 · 找到1个')
+      await expect(cond.getByTestId('cond-found')).toHaveText('预览 · 找到 1 个')
       await cond.getByRole('button', { name: '加条件' }).click()
       await cond.getByRole('combobox', { name: '属性' }).nth(1).selectOption('第几讲')
       await cond.getByRole('combobox', { name: '比较' }).nth(1).selectOption('≥')
       await cond.getByRole('textbox', { name: '值' }).nth(1).fill('3')
-      await expect(cond.getByTestId('cond-found')).toHaveText('预览 · 找到0个')
-      await cond.getByRole('button', { name: '删掉这条' }).nth(1).click()
+      await expect(cond.getByTestId('cond-found')).toHaveText('预览 · 找到 0 个')
+      await cond.getByRole('button', { name: '删除此条' }).nth(1).click()
       await cond.getByRole('radio', { name: '表格' }).click()
       await shot(page, `fh-cond-${tone}`)
-      await cond.getByRole('button', { name: '放到首页' }).click()
+      await cond.getByRole('button', { name: '添加到首页' }).click()
       await expect(cond).toHaveCount(0)
       await expect(w(page, 'notes').locator('.fw-table tbody tr')).toHaveCount(1)
       await expect(w(page, 'notes').locator('.fw-table tbody tr td').first()).toHaveText('第2讲 导图')
@@ -257,20 +257,20 @@ for (const tone of ['light', 'dark'] as const) {
       await expect(tpl).toContainText('存在课程/.首页模板.json')
       await shot(page, `fh-tpl-${tone}`)
       await tpl.getByRole('button', { name: '设为模板' }).click()
-      await expect(toast(page)).toHaveText('设为课程模板了 · 以后新建的课程用这个样子')
+      await expect(toast(page)).toHaveText('已设为课程模板 · 之后新建的课程将使用此样式')
       await expect.poll(() => existsSync(join(vault, '课程/.首页模板.json'))).toBe(true)
       // 模板管组件、排法和外观；图标和颜色是每个文件夹自己的（在 .canvas-notes/左栏.json）
       expect(JSON.parse(readFileSync(join(vault, '课程/.首页模板.json'), 'utf8')).order[0]).toBe('exam')
 
       // ---------- ⌘K 新建一门课：用模板，进编辑，标题能改 ----------
       await newCourse(page)
-      await expect(page.locator('.tab.on')).toHaveText('新的课程')
-      await expect(toast(page)).toHaveText('建了课程/新的课程 · 首页用的是「课程模板」')
+      await expect(page.locator('.tab.on')).toHaveText('新课程')
+      await expect(toast(page)).toHaveText('已新建 课程/新课程 · 首页模板「课程模板」')
       await expect(home(page).getByRole('toolbar', { name: '编辑首页' })).toBeVisible()
       const name = home(page).getByRole('textbox', { name: '文件夹名字' })
       await expect(name).toBeFocused()
       // 组件都是空的样子
-      await expect(w(page, 'slides').locator('.fw-empty')).toHaveText('把PDF拖到这张卡上，就收进这门课；问到第几页也会记在这里。')
+      await expect(w(page, 'slides').locator('.fw-empty')).toHaveText('把 PDF 拖到这张卡上，就收进这门课；问到第几页也会记在这里。')
       await shot(page, `fh-new-${tone}`)
       await name.fill('数值分析')
       await name.press('Enter')
@@ -278,26 +278,26 @@ for (const tone of ['light', 'dark'] as const) {
       await expect(home(page)).toHaveAttribute('data-folder', '课程/数值分析')
       await expect(courseRow(page, '数值分析')).toBeVisible()
       expect(existsSync(join(vault, '课程/数值分析'))).toBe(true)
-      expect(existsSync(join(vault, '课程/新的课程'))).toBe(false)
+      expect(existsSync(join(vault, '课程/新课程'))).toBe(false)
       await expect.poll(() => order(page)).toEqual(['exam', 'slides', 'review', 'notes', 'doubts', 'feynman', 'viz', 'cal', 'links', 'todo', 'text'])
       await expect(home(page).locator('.fh-ico')).toHaveAttribute('data-icon', 'folder-library')
 
       // ---------- 恢复默认（有模板用模板）：先在线性代数删一个，恢复后回来 ----------
       await courseRow(page, '线性代数').click()
       await acts(page).getByRole('button', { name: '编辑首页' }).click()
-      await w(page, 'doubts').getByRole('button', { name: '删掉读PDF时问过的' }).click()
+      await w(page, 'doubts').getByRole('button', { name: '删除读 PDF 时问过的' }).click()
       await expect(w(page, 'doubts')).toHaveCount(0)
       await acts(page).getByRole('button', { name: '更多' }).click()
       await page.getByRole('menu', { name: '首页的更多' }).getByRole('menuitem', { name: '恢复默认' }).click()
-      const reset = page.getByRole('dialog', { name: '恢复成默认的课程首页？' })
+      const reset = page.getByRole('dialog', { name: '恢复为默认课程首页？' })
       await expect(reset).toContainText('文件一个不动')
       await reset.getByRole('button', { name: '恢复默认' }).click()
-      await expect(fToast(page).locator('span')).toHaveText('恢复成默认的样子了 · 文件一个没动')
+      await expect(fToast(page).locator('span')).toHaveText('已恢复默认样式 · 文件未更改')
       await expect(w(page, 'doubts')).toBeVisible()
       await expect.poll(() => order(page)).toEqual(['exam', 'slides', 'review', 'notes', 'doubts', 'feynman', 'viz', 'cal', 'links', 'todo', 'text'])
       await shot(page, `fh-reset-${tone}`)
       // 恢复默认也能撤回
-      await fToast(page).getByRole('button', { name: '撤回' }).click()
+      await fToast(page).getByRole('button', { name: '撤销' }).click()
       await expect(w(page, 'doubts')).toHaveCount(0)
       await expect.poll(() => homeJson(vault, '课程/线性代数').order).toEqual(['exam', 'slides', 'review', 'notes', 'feynman', 'viz', 'cal', 'links', 'todo', 'text'])
       // 页面只是看法：怎么改都没动课程里的文件
@@ -308,7 +308,7 @@ for (const tone of ['light', 'dark'] as const) {
   })
 }
 
-test('文件夹首页：项目、生活、写作默认「最近改的」「待办」；东西多了只露几条', async () => {
+test('文件夹首页：项目、生活、写作默认「最近修改」「待办」；东西多了只露几条', async () => {
   const many: Record<string, string> = {}
   for (let i = 1; i <= 400; i++) many[`课程/线性代数/第${(i % 12) + 1}讲 笔记 ${i}.md`] = note('笔记', (i % 12) + 1, `第${(i % 12) + 1}讲 笔记 ${i}`)
   const run = await launch({ ...VAULT, ...many })
@@ -316,7 +316,7 @@ test('文件夹首页：项目、生活、写作默认「最近改的」「待�
   try {
     await openInTree(page, '项目/毕业论文')
     await expect.poll(() => order(page)).toEqual(['recent', 'todo'])
-    await expect(home(page).locator('.fh-title p')).toHaveText(/^项目 \/ 毕业论文 · 1篇 · 改于/)
+    await expect(home(page).locator('.fh-title p')).toHaveText(/^项目 \/ 毕业论文 · 1 篇 · 修改于/)
     await expect(w(page, 'recent').locator('.fw-row .truncate')).toHaveText(['大纲'])
     await shot(page, 'fh-project-light')
     await openInTree(page, '写作')
@@ -326,8 +326,8 @@ test('文件夹首页：项目、生活、写作默认「最近改的」「待�
     await openInTree(page, '生活')
     await expect.poll(() => order(page)).toEqual(['recent', 'todo'])
     // 待办能直接加（写进 生活/待办.md）、勾掉（task-pd1d1：和左边「待办」格同一份、同一套样子）
-    await w(page, 'todo').getByRole('textbox', { name: '首页加一条' }).fill('交房租')
-    await w(page, 'todo').getByRole('textbox', { name: '首页加一条' }).press('Enter')
+    await w(page, 'todo').getByRole('textbox', { name: '在首页新建待办' }).fill('交房租')
+    await w(page, 'todo').getByRole('textbox', { name: '在首页新建待办' }).press('Enter')
     await w(page, 'todo').getByRole('checkbox', { name: '勾掉「交房租」' }).click()
     await expect(w(page, 'todo').locator('.td-r.done .td-t')).toHaveText('交房租')
     await shot(page, 'fh-life-light')
@@ -337,7 +337,7 @@ test('文件夹首页：项目、生活、写作默认「最近改的」「待�
     await courseRow(page, '线性代数').click()
     await expect(w(page, 'notes').locator('.wk .n')).toHaveText('406')
     await expect(w(page, 'notes').locator('.fw-row')).toHaveCount(4)
-    await expect(w(page, 'notes').locator('.fw-more')).toHaveText('全部406篇 · 打开列表看')
+    await expect(w(page, 'notes').locator('.fw-more')).toHaveText('全部 406 篇 · 打开列表看')
     await expect(home(page).locator('.fw-row')).toHaveCount(4 + 2)
     await expect(w(page, 'slides').locator('.fw-cover')).toHaveCount(3)
     await shot(page, 'fh-many-light')
@@ -363,7 +363,7 @@ test('文件夹首页：梦游预览时，挪进这门课的导图在首页标�
     await panel.getByRole('button', { name: '现在梦游' }).click()
     await expect(panel.getByTestId('dream-summary')).toContainText('收下才合进main', { timeout: 30_000 })
     // 「预览」改名「在树里看」（task-m552v）
-    await panel.getByRole('region', { name: '归类和改名' }).getByRole('button', { name: '在树里看' }).click()
+    await panel.getByRole('region', { name: '归类和重命名' }).getByRole('button', { name: '在树里看' }).click()
     await expect(page.getByTestId('preview-bar')).toBeVisible()
     // 左栏：只在预览里才有的「微积分」标「新」（预览时左栏先换到「文件」页，再切过来）
     await leftView(page, '课程')

@@ -137,8 +137,8 @@ test('存一张书桌 → 换一台 Mac 什么都没开 → 从左栏「书桌�
     await expect.poll(() => guest(page, 'location.href')).toBe(`${book.base}/chapter_preliminaries/ndarray.html`)
 
     // ⌘K「存成书桌…」：列出会记下什么，别的网页默认不勾
-    await palette(page, '存成书桌', '存成书桌…')
-    const dlg = page.getByRole('dialog', { name: '存成书桌' })
+    await palette(page, '存储为书桌', '存储为书桌…')
+    const dlg = page.getByRole('dialog', { name: '存储为书桌' })
     await expect(dlg.getByRole('textbox', { name: '书桌的名字' })).toHaveValue(BOOK)
     await expect(dlg.getByRole('checkbox', { name: /学习笔记：动手学深度学习/ })).toBeChecked()
     await expect(dlg.getByRole('checkbox', { name: /小论文计划/ })).toBeChecked()
@@ -153,9 +153,9 @@ test('存一张书桌 → 换一台 Mac 什么都没开 → 从左栏「书桌�
     await webChecks.nth(1).click()
     await expect(dlg.getByRole('switch', { name: /开着时自动记下改动/ })).toBeChecked()
     await expect(dlg).toContainText(`存在 .canvas-notes/书桌/${BOOK}.json，跟着 Git 走`)
-    await dlg.getByRole('button', { name: '存成书桌', exact: true }).click()
+    await dlg.getByRole('button', { name: '存储为书桌', exact: true }).click()
     await expect(dlg).toHaveCount(0)
-    await expect(toast(page)).toContainText(`存好了书桌「${BOOK}」：2 篇笔记、2 个网页`)
+    await expect(toast(page)).toContainText(`已保存书桌「${BOOK}」：2 篇笔记、2 个网页`)
 
     // 文件：两篇、两个网页；书那个标签记的是「这本书」（读到哪用 读到哪.json 那一份），另一个网站的记自己读到哪
     const d = readDesk(vault, BOOK)
@@ -215,7 +215,7 @@ test('存一张书桌 → 换一台 Mac 什么都没开 → 从左栏「书桌�
   }
 })
 
-test('开着时自动记下多开的标签；「⋯」里改名、用现在的样子更新、删掉（笔记和网页都不动，底栏能撤回）', async () => {
+test('开着时自动记下多开的标签；「⋯」里改名、用现在的样子更新、删掉（笔记和网页都不动，底栏可撤销）', async () => {
   test.setTimeout(180_000)
   const run = await launch({ [A]: A_TEXT, [B]: B_TEXT })
   const { page, vault } = run
@@ -225,11 +225,11 @@ test('开着时自动记下多开的标签；「⋯」里改名、用现在的�
     await go(page, `${book.base}/chapter_preface/index.html`)
     // 左栏「书桌」的 +：存成书桌
     await leftView(page, '书桌')
-    await expect(desks(page)).toContainText('书桌记下中间开着哪几篇、右栏哪几个网页、各自读到哪一段。点一张就换成那一套，按后退回到换之前。')
-    await desks(page).getByRole('button', { name: '把现在的样子存成书桌' }).click()
-    const dlg = page.getByRole('dialog', { name: '存成书桌' })
+    await expect(desks(page)).toContainText('书桌保存中间打开的笔记、右栏的网页和各自的阅读位置。点击即切换到该书桌，按后退返回切换前。')
+    await desks(page).getByRole('button', { name: '将当前布局存储为书桌' }).click()
+    const dlg = page.getByRole('dialog', { name: '存储为书桌' })
     await dlg.getByRole('textbox', { name: '书桌的名字' }).fill('读书')
-    await dlg.getByRole('button', { name: '存成书桌', exact: true }).click()
+    await dlg.getByRole('button', { name: '存储为书桌', exact: true }).click()
     await expect.poll(() => existsSync(deskPath(vault, '读书'))).toBe(true)
     expect(readDesk(vault, '读书').web).toHaveLength(1)
 
@@ -245,8 +245,8 @@ test('开着时自动记下多开的标签；「⋯」里改名、用现在的�
     await card(page, '读书').hover()
     await card(page, '读书').getByRole('button', { name: '这张书桌的菜单' }).click()
     const menu = page.getByRole('dialog', { name: '书桌「读书」' })
-    await expect(menu.getByRole('menuitem')).toHaveText([/^打开/, /^用现在的样子更新/, /^改名…/, /^删掉这张书桌/])
-    await menu.getByRole('menuitem', { name: /^改名…/ }).click()
+    await expect(menu.getByRole('menuitem')).toHaveText([/^打开/, /^用现在的样子更新/, /^重命名…/, /^删除此书桌/])
+    await menu.getByRole('menuitem', { name: /^重命名…/ }).click()
     const input = desks(page).getByRole('textbox', { name: '书桌的名字' })
     await input.fill('动手学深度学习')
     await input.press('Enter')
@@ -265,12 +265,12 @@ test('开着时自动记下多开的标签；「⋯」里改名、用现在的�
     // 删掉：只删这张卡，笔记和网页都不动；撤回放回原样
     await card(page, '动手学深度学习').hover()
     await card(page, '动手学深度学习').getByRole('button', { name: '这张书桌的菜单' }).click()
-    await page.getByRole('dialog', { name: '书桌「动手学深度学习」' }).getByRole('menuitem', { name: /^删掉这张书桌/ }).click()
+    await page.getByRole('dialog', { name: '书桌「动手学深度学习」' }).getByRole('menuitem', { name: /^删除此书桌/ }).click()
     await expect.poll(() => existsSync(deskPath(vault, '动手学深度学习'))).toBe(false)
-    await expect(toast(page)).toContainText('删掉了书桌「动手学深度学习」：笔记和网页都没动')
+    await expect(toast(page)).toContainText('已删除书桌「动手学深度学习」：笔记和网页未更改')
     await expect(webTabs(page)).toHaveCount(2)
     await expect(centerTabs(page)).toHaveText(['首页', '学习笔记：动手学深度学习', '小论文计划'])
-    await toast(page).getByRole('button', { name: '撤回' }).click()
+    await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => (existsSync(deskPath(vault, '动手学深度学习')) ? readFileSync(deskPath(vault, '动手学深度学习'), 'utf8') : '')).toBe(before)
     await expect(toast(page)).toContainText('书桌回来了')
     await expect(card(page, '动手学深度学习')).toBeVisible()
@@ -290,11 +290,11 @@ async function deskOnPreface(run: Running, auto: boolean) {
   await rail(page).getByRole('button', { name: '网页', exact: true }).click()
   await go(page, `${other.base}/chapter_preface/index.html`)
   await leftView(page, '书桌')
-  await desks(page).getByRole('button', { name: '把现在的样子存成书桌' }).click()
-  const dlg = page.getByRole('dialog', { name: '存成书桌' })
+  await desks(page).getByRole('button', { name: '将当前布局存储为书桌' }).click()
+  const dlg = page.getByRole('dialog', { name: '存储为书桌' })
   await dlg.getByRole('textbox', { name: '书桌的名字' }).fill('慢')
   if (!auto) await dlg.getByRole('switch', { name: /开着时自动记下改动/ }).click()
-  await dlg.getByRole('button', { name: '存成书桌', exact: true }).click()
+  await dlg.getByRole('button', { name: '存储为书桌', exact: true }).click()
   await expect.poll(() => existsSync(deskPath(vault, '慢'))).toBe(true)
   expect(readDesk(vault, '慢').web[0].pos?.url).toBe(`${other.base}/chapter_preface/index.html`)
 }
@@ -344,7 +344,7 @@ test('开着自动记下、网页刚翻到一页图还没下完：自动记下�
   }
 })
 
-test('第一次怎么建：这篇配好了一本书、又常和别的网站一起开，标题下出一句「存成一张书桌？」，× 掉不再提', async () => {
+test('第一次怎么建：这篇配好了一本书、又常和别的网站一起开，标题下出一句「存储为书桌？」，× 掉不再提', async () => {
   test.setTimeout(120_000)
   const run = await launch({ [A]: `---\nread-along: ${book.base}/\n---\n${A_TEXT}` })
   const { page } = run
@@ -359,14 +359,14 @@ test('第一次怎么建：这篇配好了一本书、又常和别的网站一�
     // 别的网站（端口不同就是别的网站）
     await web(page).locator('button.wnew').click()
     await go(page, `${other.base}/chapter_preface/index.html`)
-    const hint = pane(page).getByRole('note', { name: '存成一张书桌？' })
-    await expect(hint).toContainText(`这篇和网页「${BOOK}」这周一起开了 4 次。存成一张书桌？以后一下回到这一整套。`)
-    await hint.getByRole('button', { name: '存成书桌…' }).click()
-    await expect(page.getByRole('dialog', { name: '存成书桌' })).toBeVisible()
-    await page.getByRole('dialog', { name: '存成书桌' }).getByRole('button', { name: '取消' }).click()
+    const hint = pane(page).getByRole('note', { name: '存储为书桌？' })
+    await expect(hint).toContainText(`此笔记与网页「${BOOK}」本周同时打开了 4 次。存储为书桌？之后可一键恢复这一整套。`)
+    await hint.getByRole('button', { name: '存储为书桌…' }).click()
+    await expect(page.getByRole('dialog', { name: '存储为书桌' })).toBeVisible()
+    await page.getByRole('dialog', { name: '存储为书桌' }).getByRole('button', { name: '取消' }).click()
     await hint.getByRole('button', { name: '不用，不再提' }).click()
     await expect(hint).toHaveCount(0)
-    await expect(toast(page)).toContainText(/^不再提。想存时：.+「存成书桌…」或左栏「书桌」的 \+/)
+    await expect(toast(page)).toContainText(/^不再提示。需要保存时：.+「存储为书桌…」或左栏「书桌」的 \+/)
   } finally {
     await run.close()
   }
@@ -384,11 +384,11 @@ test('从一篇笔记点书桌卡跳过去：底栏「回到刚才」、⌘Z、�
     await rail(page).getByRole('button', { name: '网页', exact: true }).click()
     await go(page, `${other.base}/`)
     await leftView(page, '书桌')
-    await desks(page).getByRole('button', { name: '把现在的样子存成书桌' }).click()
-    const dlg = page.getByRole('dialog', { name: '存成书桌' })
+    await desks(page).getByRole('button', { name: '将当前布局存储为书桌' }).click()
+    const dlg = page.getByRole('dialog', { name: '存储为书桌' })
     await dlg.getByRole('textbox', { name: '书桌的名字' }).fill('读书')
     await dlg.getByRole('switch', { name: /开着时自动记下改动/ }).click()
-    await dlg.getByRole('button', { name: '存成书桌', exact: true }).click()
+    await dlg.getByRole('button', { name: '存储为书桌', exact: true }).click()
     await expect(card(page, '读书')).toBeVisible()
 
     // 用户的样子：在 A 篇里读，右栏是那本书
@@ -438,7 +438,7 @@ test('从一篇笔记点书桌卡跳过去：底栏「回到刚才」、⌘Z、�
 
     // 4. × 掉底栏那句：「刚才」卡还在，点它回来；隔了十几秒（底栏提示早没了）也一样
     await jump()
-    await away(page).getByRole('button', { name: '关掉这一句' }).click()
+    await away(page).getByRole('button', { name: '关闭此提示' }).click()
     await expect(away(page)).toHaveCount(0)
     await page.waitForTimeout(11_000)
     await desks(page).getByRole('button', { name: /^刚才：切到书桌「读书」之前的样子/ }).click()
@@ -470,7 +470,7 @@ test('从一篇笔记点书桌卡跳过去：底栏「回到刚才」、⌘Z、�
   }
 })
 
-test('存盘慢时点了「存成书桌」紧接着点左栏「文件」：存好以后不再被拉回「书桌」（左栏在点下去那一下就换到书桌）', async () => {
+test('存盘慢时点了「存储为书桌」紧接着点左栏「文件」：存好以后不再被拉回「书桌」（左栏在点下去那一下就换到书桌）', async () => {
   const run = await launch({ [A]: A_TEXT, [B]: B_TEXT })
   const { page, app } = run
   try {
@@ -481,14 +481,14 @@ test('存盘慢时点了「存成书桌」紧接着点左栏「文件」：存�
       const orig = m.get('desk:save')!
       m.set('desk:save', async (...a: unknown[]) => (await new Promise((r) => setTimeout(r, 1500)), orig(...a)))
     })
-    await palette(page, '存成书桌', '存成书桌…')
-    const dlg = page.getByRole('dialog', { name: '存成书桌' })
+    await palette(page, '存储为书桌', '存储为书桌…')
+    const dlg = page.getByRole('dialog', { name: '存储为书桌' })
     await dlg.getByRole('textbox', { name: '书桌的名字' }).fill('读书')
-    await dlg.getByRole('button', { name: '存成书桌', exact: true }).click()
+    await dlg.getByRole('button', { name: '存储为书桌', exact: true }).click()
     // 点下去马上回左栏「文件」（存好还要 1.5 秒）
     const bar = page.getByRole('navigation', { name: '左栏' })
     await leftView(page, '文件')
-    await expect(toast(page)).toContainText('存好了书桌「读书」')
+    await expect(toast(page)).toContainText('已保存书桌「读书」')
     await expect(bar.getByRole('button', { name: '文件', exact: true })).toHaveAttribute('aria-pressed', 'true')
     await expect(tree(page)).toBeVisible()
   } finally {

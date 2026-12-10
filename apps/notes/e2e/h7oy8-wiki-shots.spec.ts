@@ -110,8 +110,8 @@ test('真库副本：日记里链到解剖课那一节、⌘点到第九节，�
   const { page } = run
   const jump = async (name: string) => {
     await page.keyboard.press('Meta+o')
-    await page.getByRole('textbox', { name: '按名字跳到文件' }).fill(name)
-    await page.getByRole('dialog', { name: '按名字跳到' }).getByRole('option').filter({ hasText: name }).first().click({ timeout: 60_000 })
+    await page.getByRole('textbox', { name: '快速打开文件' }).fill(name)
+    await page.getByRole('dialog', { name: '快速打开' }).getByRole('option').filter({ hasText: name }).first().click({ timeout: 60_000 })
     await expect(tabOn(page)).toHaveText(name)
   }
   try {

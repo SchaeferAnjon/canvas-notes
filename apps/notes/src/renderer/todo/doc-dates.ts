@@ -111,7 +111,7 @@ class Chip extends WidgetType {
     el.className = 'cm-tdchip' + (this.red ? ' red' : '')
     el.title = this.raw.trim()
     el.setAttribute('role', 'button')
-    el.setAttribute('aria-label', tNow('定日子：{when}', { when: this.text }))
+    el.setAttribute('aria-label', tNow('设置日期：{when}', { when: this.text }))
     // v2 原型 .dchip：日历图标 + 「明天 15:00」，有重复、提醒再跟 · 🔁 · 🔔
     el.innerHTML = codiconSvg('calendar', { size: 12 })
     el.append(this.text)
@@ -172,11 +172,11 @@ class Tools extends WidgetType {
     }
     const path = () => view.state.facet(editorHost).path()
     // 小菜单贴着这一排几颗的右边（原型 .pop right:0），开着时这一排留着（原型 .ln.keep）
-    if (!this.dated) btn(tNow('定日子'), 'calendar', (b) => !view.state.readOnly && openWhenFor(view, view.state.doc.line(lineOfDom(view, el)).from, 'chip', b))
-    btn(tNow('看详情'), 'checklist', () => {
+    if (!this.dated) btn(tNow('设置日期'), 'calendar', (b) => !view.state.readOnly && openWhenFor(view, view.state.doc.line(lineOfDom(view, el)).from, 'chip', b))
+    btn(tNow('查看详情'), 'checklist', () => {
       const n = lineOfDom(view, el)
       void findTodoAt(path(), n - 1, view.state.doc.line(n).text).then((it) => {
-        if (!it) return app().notice(tNow('这一行刚被别处改了'))
+        if (!it) return app().notice(tNow('此行刚被其他位置修改'))
         openPopAt(it.key, () => lineRect(view, lineOfDom(view, el)))
       })
     })

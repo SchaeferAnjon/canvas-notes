@@ -44,9 +44,9 @@ test('从左边空白往下拖选上六块，浮出文档那一条（照原型�
   try {
     await frameSix(page)
     await expect(bar(page)).toBeVisible()
-    await expect(bar(page).locator('.cnt')).toHaveText('已选6块')
+    await expect(bar(page).locator('.cnt')).toHaveText('已选 6 块')
     const names = await bar(page).locator('button.sb').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))
-    expect(names).toEqual(['转成', '移到', '问AI', 'AI整理', '出卡', '拷贝', '删除', '更多'])
+    expect(names).toEqual(['转成', '移到', '问 AI', 'AI 整理', '出卡', '拷贝', '删除', '更多'])
     // 浮在第一块上方 10
     const bb = (await bar(page).boundingBox())!
     const first = (await sel(page).first().boundingBox())!
@@ -77,7 +77,7 @@ test('从左边空白往下拖选上六块，浮出文档那一条（照原型�
   }
 })
 
-test('转成小标题（每块开头加「### 」、字不变）、⌘Z 撤回；⇧ 点把手连选五块、⌫ 删掉、⌘Z 回来；选着几块按住把手一起拖到标题前面', async () => {
+test('转成小标题（每块开头加「### 」、字不变）、⌘Z 撤销；⇧ 点把手连选五块、⌫ 删掉、⌘Z 回来；选着几块按住把手一起拖到标题前面', async () => {
   const run = await start()
   const { page } = run
   try {
@@ -112,7 +112,7 @@ test('转成小标题（每块开头加「### 」、字不变）、⌘Z 撤回�
     await page.mouse.click(g2.x + 8, g2.y + 8)
     await page.keyboard.up('Shift')
     await expect(sel(page)).toHaveCount(5)
-    await expect(bar(page).locator('.cnt')).toHaveText('已选5块')
+    await expect(bar(page).locator('.cnt')).toHaveText('已选 5 块')
     await page.keyboard.press('Backspace')
     await waitSaved(page)
     expect(file(run)).not.toContain('范数：向量有多大')
@@ -136,7 +136,7 @@ test('转成小标题（每块开头加「### 」、字不变）、⌘Z 撤回�
     await page.mouse.down()
     await page.mouse.move(g5.x + 20, g5.y - 20, { steps: 4 })
     await page.mouse.move(to.x + 40, to.y + 2, { steps: 14 })
-    await expect(page.getByTestId('blk-ghost')).toHaveText('3块')
+    await expect(page.getByTestId('blk-ghost')).toHaveText('3 块')
     await page.mouse.up()
     await waitSaved(page)
     expect(file(run).startsWith('# 2.3 线性代数\n\n- 范数非负\n- 三角不等式\n- 按常数缩放\n\n教材：')).toBe(true)
@@ -145,20 +145,20 @@ test('转成小标题（每块开头加「### 」、字不变）、⌘Z 撤回�
   }
 })
 
-test('AI整理这几段（假 AI）：先在中间给你看改前改后，收下才写（一次提交，小标题比上面的标题低一级），撤回回到原样', async () => {
+test('AI整理这几段（假 AI）：先在中间给你看改前改后，收下才写（一次提交，小标题比上面的标题低一级），撤销回到原样', async () => {
   const run = await start({ CN_AI_FAKE: '1' })
   const { page, vault } = run
   try {
     await frameSix(page)
     const n0 = Number(execFileSync('git', ['-C', vault, 'rev-list', '--count', 'HEAD'], { encoding: 'utf8' }).trim())
     // 问AI：右栏打开，「看得到」写「这篇里选中的6块」
-    await bar(page).getByRole('button', { name: '问AI' }).click()
+    await bar(page).getByRole('button', { name: '问 AI' }).click()
     const ai = page.getByRole('complementary', { name: 'AI 对话' })
-    await expect(ai.getByTestId('ai-cards')).toHaveText('这篇里选中的6块')
-    await expect(ai.getByRole('button', { name: '讲一讲这几块' })).toBeVisible()
-    await bar(page).getByRole('button', { name: 'AI整理' }).click()
+    await expect(ai.getByTestId('ai-cards')).toHaveAttribute('data-tip', '这篇选中 · 6 块')
+    await expect(ai.getByRole('button', { name: '解释' })).toBeVisible()
+    await bar(page).getByRole('button', { name: 'AI 整理' }).click()
     const msg = ai.getByTestId('ai-msg').last()
-    await expect(msg).toContainText('理成了2节（矩阵乘法、其他）。', { timeout: 20_000 })
+    await expect(msg).toContainText('已整理为 2 节（矩阵乘法、其他）。', { timeout: 20_000 })
     expect(file(run)).toBe(DOC)
     await msg.getByRole('button', { name: '收下', exact: true }).click()
     await expect.poll(() => file(run)).toContain('### 矩阵乘法')
@@ -166,7 +166,7 @@ test('AI整理这几段（假 AI）：先在中间给你看改前改后，收下
     expect(after).toContain('## 2.3 线性代数\n\n### 矩阵乘法\n\n矩阵-矩阵乘法 AB 可以看作 m 次矩阵-向量积，再把结果拼在一起。\n\n> 矩阵-矩阵乘法可以简单地称为矩阵乘法，不应与“Hadamard积”混淆。\n\n### 其他\n\n范数：向量有多大。')
     // 文件先写好、提交跟着来：等提交
     await expect.poll(() => Number(execFileSync('git', ['-C', vault, 'rev-list', '--count', 'HEAD'], { encoding: 'utf8' }).trim())).toBe(n0 + 1)
-    await ai.getByTestId('ai-msg').last().getByRole('button', { name: '撤回' }).click()
+    await ai.getByTestId('ai-msg').last().getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => file(run)).toBe(DOC)
   } finally {
     await run.close()
@@ -194,7 +194,7 @@ test('移到别的笔记：选六块点「移到」，挑「第 3 章」回车�
     await expect.poll(() => file(run)).not.toContain('按常数缩放')
     expect(file(run)).not.toContain('矩阵-矩阵乘法 AB')
     await expect.poll(commits).toBe(before + 1)
-    await expect(page.getByTestId('toast')).toContainText('挪了6块到《第 3 章 线性神经网络》末尾')
+    await expect(page.getByTestId('toast')).toContainText('已将 6 块移到《第 3 章 线性神经网络》末尾')
   } finally {
     await run.close()
   }

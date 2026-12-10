@@ -36,7 +36,7 @@ describe('convoGroup', () => {
     expect(convoGroup('page:https://zh.d2l.ai/b.html', {}).key).toBe('site:zh.d2l.ai')
   })
 
-  it('找回的对话一组', () => {
+  it('恢复的对话一组', () => {
     expect(convoGroup('x', { x: { page: 'recovered', label: '', at: 1 } })).toEqual({ kind: 'recovered', key: 'recovered' })
   })
 })

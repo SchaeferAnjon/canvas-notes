@@ -187,7 +187,7 @@ export class NoteStore {
       if (uti === 'public.url') return { md: `[${String(a.ZTITLE ?? a.ZURLSTRING ?? '链接').replace(/[[\]]/g, '')}](${String(a.ZURLSTRING ?? '').replace(/[()\s]/g, encodeURIComponent)})`, block: true }
       if (uti === 'com.apple.notes.table') {
         const md = a.ZMERGEABLEDATA1 instanceof Uint8Array ? tableMarkdown(a.ZMERGEABLEDATA1, embed) : ''
-        if (!md) miss('表格没读出来')
+        if (!md) miss('无法读取表格')
         return { md, block: true }
       }
       if (uti === 'com.apple.notes.gallery') {
@@ -200,13 +200,13 @@ export class NoteStore {
           const media = p && this.mediaFile(p.ZMEDIA)
           if (preview) out.push(add(preview, '扫描.jpeg'))
           else if (media) out.push(add(media.path, media.name))
-          else miss('扫描页不在这台 Mac 上')
+          else miss('扫描页不在本机上')
         }
         return { md: out.join('\n'), block: true }
       }
       if (uti === 'com.apple.paper.doc.scan') {
         const p = this.file(join('FallbackPDFs', String(a.ZIDENTIFIER), String(a.ZFALLBACKPDFGENERATION ?? ''), 'FallbackPDF.pdf'))
-        if (!p) return (miss('扫描页不在这台 Mac 上'), { md: '', block: false })
+        if (!p) return (miss('扫描页不在本机上'), { md: '', block: false })
         return { md: add(p, '扫描.pdf'), block: true }
       }
       if (uti === 'com.apple.paper' || uti === 'com.apple.drawing' || uti === 'com.apple.drawing.2') {
@@ -215,12 +215,12 @@ export class NoteStore {
           this.file(join('FallbackImages', String(a.ZIDENTIFIER), String(a.ZFALLBACKIMAGEGENERATION ?? ''), 'FallbackImage.png')) ??
           this.file(join('FallbackImages', `${a.ZIDENTIFIER}.jpg`)) ??
           this.file(join('FallbackImages', `${a.ZIDENTIFIER}.png`))
-        if (!p) return (miss('手写不在这台 Mac 上'), { md: '', block: false })
+        if (!p) return (miss('手写不在本机上'), { md: '', block: false })
         miss('手写只导了图')
         return { md: add(p, p.endsWith('.jpg') ? '手写.jpg' : '手写.png'), block: true }
       }
       const f = this.mediaFile(a.ZMEDIA)
-      if (!f) return (miss('附件不在这台 Mac 上（还在 iCloud 里）'), { md: '', block: false })
+      if (!f) return (miss('附件不在本机上（仍在 iCloud 中）'), { md: '', block: false })
       return { md: add(f.path, f.name), block: true }
     }
 

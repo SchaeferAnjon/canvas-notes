@@ -67,7 +67,7 @@ test('⌘K 打笔记名马上回车（10ms 内）：打开的是笔记，绝不�
     await page.keyboard.press('Meta+k')
     await page.keyboard.insertText('老布什')
     await page.keyboard.press('Enter')
-    await expect(pal(page).locator('.pal-none')).toHaveText('笔记和PDF里都没有「老布什」这几个字')
+    await expect(pal(page).locator('.pal-none')).toHaveText('笔记和 PDF 里都没有「老布什」这几个字')
     await expect(pal(page).locator('.pal-none-why')).toHaveText('回车没有可打开的，⌘↵ 去网页搜')
     await page.keyboard.press('Enter')
     await page.waitForTimeout(400)
@@ -93,7 +93,7 @@ test('⌘K 打笔记名马上回车（10ms 内）：打开的是笔记，绝不�
     const before = await google()
     await page.keyboard.press('Meta+k')
     await page.keyboard.insertText('小布什')
-    await expect(pal(page).locator('.pal-none')).toHaveText('笔记和PDF里都没有「小布什」这几个字')
+    await expect(pal(page).locator('.pal-none')).toHaveText('笔记和 PDF 里都没有「小布什」这几个字')
     await pal(page).getByRole('option').filter({ hasText: '在右栏网页里搜' }).click()
     await expect(pal(page)).toHaveCount(0)
     await expect.poll(google).toBeGreaterThan(before)
@@ -114,7 +114,7 @@ const askBox = (page: Page) => ai(page).getByRole('textbox', { name: '问 AI' })
 const cap = (page: Page) => pdfPane(page).getByRole('toolbar', { name: '框好的这块' })
 const userMsgs = (page: Page) => ai(page).locator('.um-wrap .um')
 const queued = (page: Page) => ai(page).getByTestId('reading-queued')
-const stopBtn = (page: Page) => ai(page).getByRole('button', { name: '停下' })
+const stopBtn = (page: Page) => ai(page).getByRole('button', { name: '停止' })
 
 async function openPdf(page: Page) {
   await page.keyboard.press('Meta+k')
@@ -123,7 +123,7 @@ async function openPdf(page: Page) {
   await expect(tabOn(page)).toHaveText('第3讲 线性映射.pdf')
   await expect(pdfPage(page, 1).locator('canvas[data-ready="1"]')).toBeAttached({ timeout: 15_000 })
   await openAi(page)
-  await expect(ai(page).getByTestId('reading-sees')).toContainText('读过全文5页')
+  await expect(ai(page).getByTestId('reading-sees')).toContainText('全文 · 5 页')
 }
 
 async function drawBox(page: Page, n: number, a: [number, number], b: [number, number]) {
@@ -149,7 +149,7 @@ async function askPageRunning(page: Page) {
   await expect(stopBtn(page)).toBeVisible()
 }
 
-test('AI 在答时：框一块直接按回车、打自己的问题回车，都和点浮条「讲解一下」一样排在后面，答完自动发', async () => {
+test('AI 在答时：框一块直接按回车、打自己的问题回车，都和点浮条「讲解」一样排在后面，答完自动发', async () => {
   const run = await launch(pdfFiles, { CN_AI_FAKE: '1', CN_FAKE_SAY_MS: '120' })
   const { page } = run
   try {
@@ -166,7 +166,7 @@ test('AI 在答时：框一块直接按回车、打自己的问题回车，都�
     await expect(userMsgs(page)).toHaveCount(2, { timeout: 15_000 })
     await expect(userMsgs(page).nth(1)).toHaveText('给我讲解一下')
     await answered(page, 2)
-    await expect(ai(page).locator('.daysep').last()).toContainText('第4页')
+    await expect(ai(page).locator('.daysep').last()).toContainText('第 4 页')
     await expect(queued(page)).toHaveCount(0)
 
     // 2. 没框东西，打自己的问题回车
@@ -207,12 +207,12 @@ test('排着队时点「停下」：连排着的一起停，不再发；框的�
     await askPageRunning(page)
     await drawBox(page, 4, [0.1, 0.15], [0.6, 0.3])
     await expect(ai(page).getByTestId('reading-att').locator('img')).toBeVisible()
-    await cap(page).getByRole('button', { name: /讲解一下/ }).click()
+    await cap(page).getByRole('button', { name: /^讲解/ }).click()
     await expect(queued(page)).toBeVisible()
     await stopBtn(page).click()
     await expect(ai(page).getByRole('button', { name: '发送' })).toBeVisible()
     await expect(queued(page)).toHaveCount(0)
-    await expect(ai(page).getByTestId('reading-att')).toContainText('第4页')
+    await expect(ai(page).getByTestId('reading-att')).toContainText('第 4 页')
     await expect(askBox(page)).toHaveValue('给我讲解一下')
     await shotWindow(run, 'r2-stop-restored')
     await page.waitForTimeout(1500)
@@ -222,7 +222,7 @@ test('排着队时点「停下」：连排着的一起停，不再发；框的�
     await askBox(page).press('Enter')
     await expect(userMsgs(page)).toHaveCount(2)
     await answered(page, 2)
-    await expect(ai(page).locator('.daysep').last()).toContainText('第4页')
+    await expect(ai(page).locator('.daysep').last()).toContainText('第 4 页')
 
     // 打了自己的问题回车排上，再停下：那句回到输入框
     await askPageRunning(page)
@@ -249,7 +249,7 @@ test('排着队时关掉 PDF：排着的那块不发、不记笔记；正在答�
     await askPageRunning(page)
     await drawBox(page, 4, [0.1, 0.15], [0.6, 0.3])
     await expect(ai(page).getByTestId('reading-att').locator('img')).toBeVisible()
-    await cap(page).getByRole('button', { name: /讲解一下/ }).click()
+    await cap(page).getByRole('button', { name: /^讲解/ }).click()
     await expect(queued(page)).toBeVisible()
     await page.keyboard.press('Meta+w')
     await expect(tabOn(page)).not.toHaveText('第3讲 线性映射.pdf')
@@ -286,7 +286,7 @@ async function recordToasts(page: Page) {
   return () => page.evaluate(() => (window as unknown as { toasts: string[] }).toasts)
 }
 
-test('梦游报告里直接点「收下」：和预览标签一样有提示条和撤回；那篇正开着在打字时写「梦游挪了图，链接已更新」，不说外部改动，打的字都在', async () => {
+test('梦游报告里直接点「收下」：和预览标签一样有提示条和撤销；那篇正开着在打字时写「梦游挪了图，链接已更新」，不说外部改动，打的字都在', async () => {
   const run = await launch(dreamFiles, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   const note = join(vault, '课程/ecp/Lecture05 笔记.md')
@@ -297,17 +297,17 @@ test('梦游报告里直接点「收下」：和预览标签一样有提示条�
     await leftView(page, '梦游报告')
     await dreamPanel(page).getByRole('button', { name: '现在梦游' }).click()
     await expect(dreamPanel(page).getByTestId('dream-summary')).toContainText('整理了', { timeout: 30_000 })
-    const item = dreamPanel(page).getByTestId('dream-item').filter({ hasText: /老图/ })
+    const item = dreamPanel(page).getByTestId('dream-item').filter({ hasText: /旧图片/ })
     const detail = dreamPanel(page).getByTestId('dream-detail')
 
     // 1. 那篇没开：收下 → 「老图挪好了，一次提交进了main · 撤回」，撤回回到原样
     await item.click()
     await detail.getByRole('button', { name: '收下', exact: true }).click()
-    await expect(toast(page)).toContainText('老图挪好了，一次提交进了main')
+    await expect(toast(page)).toContainText('旧图片已移动，已提交到 main')
     await shotWindow(run, 'r2-dream-take')
     await expect.poll(() => existsSync(moved)).toBe(true)
-    await toast(page).getByRole('button', { name: '撤回' }).click()
-    await expect(toast(page)).toContainText('撤回了，老图回到了原处')
+    await toast(page).getByRole('button', { name: '撤销' }).click()
+    await expect(toast(page)).toContainText('已撤销，旧图片已恢复到原处')
     await expect.poll(() => existsSync(join(vault, '附件/image-1.png'))).toBe(true)
     expect(readFileSync(note, 'utf8')).toBe(L5)
 
@@ -320,12 +320,12 @@ test('梦游报告里直接点「收下」：和预览标签一样有提示条�
     await leftView(page, '梦游报告')
     await item.click()
     await detail.getByRole('button', { name: '收下', exact: true }).click()
-    await expect(toast(page)).toContainText('梦游挪了图，链接已更新')
-    await expect(toast(page).getByRole('button', { name: '撤回' })).toBeVisible()
+    await expect(toast(page)).toContainText('梦游已移动图片，链接已更新')
+    await expect(toast(page).getByRole('button', { name: '撤销' })).toBeVisible()
     await shotWindow(run, 'r2-dream-take-open')
     await expect.poll(() => existsSync(moved)).toBe(true)
     await page.waitForTimeout(1500)
-    await expect(toast(page)).toContainText('梦游挪了图，链接已更新')
+    await expect(toast(page)).toContainText('梦游已移动图片，链接已更新')
     // 点那一条中间开了它的预览（task-m552v）：回到那篇的标签接着看
     await page.getByTestId('tab-list').locator('.tab', { hasText: 'Lecture05 笔记' }).first().click()
     await expect(tabOn(page)).toContainText('Lecture05 笔记')
@@ -333,15 +333,15 @@ test('梦游报告里直接点「收下」：和预览标签一样有提示条�
     const md = readFileSync(note, 'utf8')
     expect(md).toContain('最后一段。我正在打的字')
     expect(md).toContain('../../附件/课程/ecp/Lecture05%20笔记/image-1.png')
-    expect((await toasts()).some((t) => t.includes('外部改动') || t.includes('外面也改过'))).toBe(false)
+    expect((await toasts()).some((t) => t.includes('外部改动') || t.includes('在外部被修改'))).toBe(false)
     // 撤回：图回原处、链接改回，打的字还在
-    await toast(page).getByRole('button', { name: '撤回' }).click()
-    await expect(toast(page)).toContainText('撤回了，老图回到了原处')
+    await toast(page).getByRole('button', { name: '撤销' }).click()
+    await expect(toast(page)).toContainText('已撤销，旧图片已恢复到原处')
     await expect.poll(() => existsSync(join(vault, '附件/image-1.png'))).toBe(true)
     await page.waitForTimeout(1500)
     await waitSaved(page)
     expect(readFileSync(note, 'utf8')).toBe(L5.replace('最后一段。', '最后一段。我正在打的字'))
-    expect((await toasts()).some((t) => t.includes('外部改动') || t.includes('外面也改过'))).toBe(false)
+    expect((await toasts()).some((t) => t.includes('外部改动') || t.includes('在外部被修改'))).toBe(false)
   } finally {
     await run.close()
   }
@@ -359,7 +359,7 @@ test('「问这一页」的整页图：右栏笔记里那一轮第二行写「·
     await expect(msg.getByTestId('ai-noted')).toHaveAttribute('data-state', 'done', { timeout: 15_000 })
     await msg.getByTestId('ai-noted').locator('.lnk').first().click()
     const notes = page.getByRole('complementary', { name: '笔记', exact: true })
-    await expect(notes.locator('.rnd .loc').first()).toHaveText('第1页 ›· 整页')
+    await expect(notes.locator('.rnd .loc').first()).toHaveText('第 1 页 ›· 整页')
     await expect(notes.locator('.rnd .crop img').first()).toHaveAttribute('alt', '整页')
     await shotWindow(run, 'r2-whole-page')
   } finally {
@@ -402,13 +402,13 @@ test('窗口拉到最窄（960）读 PDF：收起 AI 的 × 不被裁、组头�
       expect(m.center).toBeGreaterThanOrEqual(420)
       await shotWindow(run, `r2-narrow-${m.win}`)
     }
-    await expect(page.getByTestId('dtab-ai').getByRole('button', { name: '收起AI' })).toBeVisible()
+    await expect(page.getByTestId('dtab-ai').getByRole('button', { name: '收起 AI' })).toBeVisible()
   } finally {
     await run.close()
   }
 })
 
-test('历史「还没提交的改动」那一行：点了中间开对比标签看改了什么；量词和底栏一样是「处」', async () => {
+test('历史「未提交的改动」那一行：点了中间开对比标签看改了什么；量词和底栏一样是「处」', async () => {
   const run = await launch({ '随手记.md': '# 随手记\n\n一段字。\n', '长文.md': '# 长文\n\n第一段。\n' })
   const { page, vault } = run
   try {
@@ -419,19 +419,19 @@ test('历史「还没提交的改动」那一行：点了中间开对比标签�
     await page.keyboard.type('刚打的字')
     await waitSaved(page)
     writeFileSync(join(vault, '长文.md'), '# 长文\n\n第一段。\n\n外面加的一段。\n')
-    await expect(page.getByTestId('git-changed')).toContainText('2处没提交', { timeout: 10_000 })
+    await expect(page.getByTestId('git-changed')).toContainText('未提交 · 2', { timeout: 10_000 })
     await rail(page).getByRole('button', { name: '历史' }).click()
     const hist = page.getByRole('complementary', { name: '历史' })
     const row = hist.getByTestId('history-pending')
-    await expect(row).toContainText(/^还没提交的改动2处 · /)
-    await row.getByRole('button', { name: /还没提交的改动/ }).click()
-    await expect(tabOn(page)).toHaveText('还没提交的改动')
+    await expect(row).toContainText(/^未提交的改动2 处 · /)
+    await row.getByRole('button', { name: /未提交的改动/ }).click()
+    await expect(tabOn(page)).toHaveText('未提交的改动')
     const dv = page.getByTestId('diff-tab')
     await expect(dv.locator('[data-file="随手记.md"]')).toBeVisible()
     await expect(dv.locator('[data-file="长文.md"]')).toBeVisible()
     await expect(dv).toContainText('刚打的字')
     await expect(dv).toContainText('外面加的一段。')
-    await expect(acts(page).getByTestId('page-note')).toHaveText('还没提交的改动 · 2处')
+    await expect(acts(page).getByTestId('page-note')).toHaveText('未提交的改动 · 2 处')
     await shotWindow(run, 'r2-history-working')
   } finally {
     await run.close()

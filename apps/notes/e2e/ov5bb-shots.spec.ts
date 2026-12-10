@@ -148,7 +148,7 @@ for (const [tag, skin, frame] of LOOKS) {
       await drawMenu(page, b.x + 72, b.y + b.height / 2 + 2, items)
       await shot(run, `cn-${tag}-2-menu`)
       await page.evaluate(() => document.getElementById('shot-menu')?.remove())
-      await pickMenu(run, '不在这里显示')
+      await pickMenu(run, '不在此显示')
       await expect(calp(page).locator('.cal-blk.ev', { hasText: '交实验报告' })).toHaveCount(0)
       await page.mouse.move(700, 600)
       await shot(run, `cn-${tag}-3-after`)

@@ -37,7 +37,7 @@ async function send(page: Page, text: string) {
   await box.press('Enter')
 }
 
-test('文档以白板看法开着、AI 跑命令改了它：白板四边亮、顶上「AI 正在改这块白板 · 停下 esc」，新的一列长出来；做完「改好了 · +N −0 · 撤回」再收掉；esc 停下；白板文件一样亮', async () => {
+test('文档以白板看法开着、AI 跑命令改了它：白板四边亮、顶上「AI 正在改这块白板 · 停下 esc」，新的一列长出来；做完「改好了 · +N −0 · 撤销」再收掉；esc 停下；白板文件一样亮', async () => {
   const gate = join(mkdtempSync(join(tmpdir(), 'cn-hold-')), '放行')
   const run = await launch(files, { CN_AI_FAKE: '1', CN_FAKE_HOLD: gate })
   const { page, vault } = run
@@ -58,7 +58,7 @@ test('文档以白板看法开着、AI 跑命令改了它：白板四边亮、�
     await expect(glow).toHaveAttribute('data-phase', 'run')
     const bar = board(page).getByTestId('ai-actbar')
     await expect(bar).toContainText('AI 正在改这块白板')
-    await expect(bar.getByRole('button', { name: /停下/ })).toBeVisible()
+    await expect(bar.getByRole('button', { name: /停止/ })).toBeVisible()
     // 胶囊离白板顶 16，和右上角「80% · 收件箱」那组同一行
     // （进场动画从上面滑下来，等它停了再量）
     await expect.poll(() => bar.evaluate((el) => Math.round(el.getBoundingClientRect().top - el.closest('[data-testid="ai-act"]')!.getBoundingClientRect().top))).toBe(16)
@@ -76,14 +76,14 @@ test('文档以白板看法开着、AI 跑命令改了它：白板四边亮、�
 
     // 放行：这一轮答完、提交；顶上收成「✓ 改好了 · +N −0 · 撤回」，N 和这次提交一样
     writeFileSync(gate, '')
-    await expect(bar).toContainText(/改好了 · \+\d+ −0/, { timeout: 20_000 })
-    await expect(bar.getByRole('button', { name: '撤回' })).toBeVisible()
+    await expect(bar).toContainText(/已修改 · \+\d+ −0/, { timeout: 20_000 })
+    await expect(bar.getByRole('button', { name: '撤销' })).toBeVisible()
     await expect(bar.locator('.n.add')).not.toHaveClass(/zero/)
     await expect(bar.locator('.n.del')).toHaveClass(/zero/)
     await page.screenshot({ path: join(SHOTS, '2-白板看法改好了.png') })
     const [added, removed] = gitOut(vault, 'show', '--numstat', '--format=', 'HEAD', '--', '11.24 组会准备.md').split(/\s+/)
     expect(gitOut(vault, 'log', '-1', '--format=%s')).toMatch(/^AI：/)
-    await expect(bar).toContainText(`改好了 · +${added} −${removed}`)
+    await expect(bar).toContainText(`已修改 · +${added} −${removed}`)
     expect(Number(added)).toBeGreaterThanOrEqual(5)
     await expect(board(page).getByTestId('ai-act')).toHaveCount(0, { timeout: 5000 })
     await expect(board(page)).toContainText('层数翻倍以后准确率还在涨')
@@ -97,7 +97,7 @@ test('文档以白板看法开着、AI 跑命令改了它：白板四边亮、�
     const r = (await board(page).boundingBox())!
     await page.mouse.click(r.x + r.width - 40, r.y + r.height - 40)
     await page.keyboard.press('Escape')
-    await expect(bar).toContainText(/停下了/, { timeout: 15_000 })
+    await expect(bar).toContainText(/已停止/, { timeout: 15_000 })
     await expect(ai(page).getByTestId('ai-msg').last()).not.toContainText('写好了', { timeout: 3000 })
     writeFileSync(gate, '')
     await expect(board(page).getByTestId('ai-act')).toHaveCount(0, { timeout: 8000 })
@@ -113,7 +113,7 @@ test('文档以白板看法开着、AI 跑命令改了它：白板四边亮、�
     await expect(bar).toContainText('AI 正在改这块白板')
     await expect(board(page)).toContainText('画好了第三张图', { timeout: 10_000 })
     writeFileSync(gate, '')
-    await expect(bar).toContainText(/改好了 · \+\d+ −0/, { timeout: 20_000 })
+    await expect(bar).toContainText(/已修改 · \+\d+ −0/, { timeout: 20_000 })
     await expect(board(page).getByTestId('ai-act')).toHaveCount(0, { timeout: 5000 })
   } finally {
     await run.close()

@@ -107,7 +107,7 @@ for (const [tone, skin, theme] of [
       await page.mouse.move(k2.x + 10, k2.y + k2.height / 2)
       await page.mouse.down()
       await page.mouse.move(def.x + def.width / 2, def.y + def.height / 2, { steps: 8 })
-      await expect(page.getByTestId('map-drag-hint')).toHaveText('放进「定义」，排在最后')
+      await expect(page.getByTestId('map-drag-hint')).toHaveText('添加到「定义」末尾')
       await shotApp(run, join(DIR!, `补-放进去-${tone}.png`))
       await page.keyboard.press('Escape')
       await page.mouse.up()

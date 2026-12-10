@@ -34,7 +34,7 @@ describe('微信读书', () => {
     ])
     expect(newMarks(marks, new Set(['900001_5_10-30'])).map((m) => m.id)).toEqual(['900001_3_200-260'])
   })
-  it('插进文档的引文：和剪进文档同一个写法，多行每行一个 >，来源是书名和章节，链接回微信读书', () => {
+  it('插进文档的引文：和剪藏到文档同一个写法，多行每行一个 >，来源是书名和章节，链接回微信读书', () => {
     const { marks } = parseBookmarks(LIST, '900001')
     expect(quoteMd(marks[1]!, { title: '思考，快与慢' }, 'https://weread.qq.com/web/reader/abc (1)')).toBe(
       '> 系统 1 的运行是无意识且快速的，\n> 不怎么费脑力。\n—— [《思考，快与慢》 · 第1章 两个系统](https://weread.qq.com/web/reader/abc%20%281%29)',

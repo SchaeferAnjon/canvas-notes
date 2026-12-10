@@ -114,7 +114,7 @@ function MapEmbed(props: { note: NoteFile }) {
   return (
     // 不翻：data-part 给 e2e 和样式认
     <div className="emb" data-part="笔记里的导图块" aria-label={t('导图「{name}」', { name })}>
-      <Head icon="type-hierarchy-sub" go={t('打开 ›')} onGo={open}>{t('{name} · {n}个主题', { name, n: props.note.board?.nodes ?? 0 })}</Head>
+      <Head icon="type-hierarchy-sub" go={t('打开 ›')} onGo={open}>{t('{name} · {n} 个主题', { name, n: props.note.board?.nodes ?? 0 })}</Head>
       <div className="emb-map" onMouseDown={(e) => (e.preventDefault(), open())}>
         <MapThumb path={props.note.path} />
       </div>
@@ -140,7 +140,7 @@ function ColumnsEmbed(props: { note: NoteFile; notes: NoteFile[] }) {
   return (
     // 不翻：data-part 给 e2e 和样式认
     <div className="emb" data-part="文档里嵌白板" aria-label={t('白板「{name}」', { name })}>
-      <Head icon="layout" go={t('打开白板 ›')} onGo={open}>{t('白板「{name}」 · {cols}列 {n}张卡', { name, cols: cols.filter((c) => c.head).length, n: total })}</Head>
+      <Head icon="layout" go={t('打开白板 ›')} onGo={open}>{t('白板「{name}」 · {cols} 列 {n} 张卡', { name, cols: cols.filter((c) => c.head).length, n: total })}</Head>
       <div className="emb-board" onMouseDown={(e) => (e.preventDefault(), open())}>
         <div className="emb-plane">
           <div className="emb-row">
@@ -152,7 +152,7 @@ function ColumnsEmbed(props: { note: NoteFile; notes: NoteFile[] }) {
                   {c.head && (
                     <h3>
                       <span className="truncate">{c.title}</span>
-                      <span className="meta num">{t('{n}张', { n: c.cards.filter((u) => u.kind !== 'gap').length })}</span>
+                      <span className="meta num">{t('{n} 张', { n: c.cards.filter((u) => u.kind !== 'gap').length })}</span>
                     </h3>
                   )}
                   {c.cards
@@ -213,7 +213,7 @@ function SectionEmbed(props: { note: NoteFile; section: string }) {
     setText(next)
     // 那一篇开在别的标签里：编辑器跟着变（自己写的不会再来「外面改了」的通知）
     for (const d of NoteDoc.open) if (d.path === props.note.path) void d.applyRemote(next)
-    app().notice(/\[[xX]\]/.test(ls[line]!) ? t('勾上了：《{name}》里只改了这一行的一个字', { name }) : t('取消勾选：《{name}》里只改了这一行的一个字', { name }))
+    app().notice(/\[[xX]\]/.test(ls[line]!) ? t('已勾选：《{name}》中仅更改了这一行的一个字符', { name }) : t('已取消勾选：《{name}》中仅更改了这一行的一个字符', { name }))
   }
   // 连着的待办画成能勾的一组，别的照文档的样子画
   const parts: ({ todo: { line: number; done: boolean; text: string }[] } | { md: string })[] = []
@@ -230,7 +230,7 @@ function SectionEmbed(props: { note: NoteFile; section: string }) {
   return (
     // 不翻：data-part 给 e2e 和样式认
     <div className="emb" data-part="嵌进来的一节" aria-label={t('引用自《{name}》 {section}', { name, section: props.section })}>
-      <Head icon="references" go={t('去原文 ›')} onGo={() => openCite({ kind: 'note', path: props.note.path, anchor: { heading: props.section } }, 'open', name)}>{t('引用自《{name}》› {section}', { name, section: props.section })}</Head>
+      <Head icon="references" go={t('转到原文 ›')} onGo={() => openCite({ kind: 'note', path: props.note.path, anchor: { heading: props.section } }, 'open', name)}>{t('引用自《{name}》› {section}', { name, section: props.section })}</Head>
       <div className="emb-sec">
         {text !== null && !sec && <p className="none">{t('《{name}》里没有「{section}」这一节', { name, section: props.section })}</p>}
         {parts.map((p, i) =>
@@ -268,11 +268,11 @@ function BlockEmbed(props: { note: NoteFile; id: string }) {
   return (
     // 不翻：data-part 给 e2e 和样式认
     <div className="emb" data-part="嵌进来的一段" aria-label={t('引用自《{name}》里的一段', { name })}>
-      <Head icon="references" go={t('去原文 ›')} onGo={() => openCite({ kind: 'note', path: props.note.path, anchor: { block: props.id } }, 'open', name)}>
+      <Head icon="references" go={t('转到原文 ›')} onGo={() => openCite({ kind: 'note', path: props.note.path, anchor: { block: props.id } }, 'open', name)}>
         {section ? t('引用自《{name}》›「{section}」里的一段', { name, section }) : t('引用自《{name}》里的一段', { name })}
       </Head>
       <div className="emb-sec">
-        {text !== null && !b && <p className="none">{t('《{name}》里没有这一段了（块编号 ^{id} 找不到）', { name, id: props.id })}</p>}
+        {text !== null && !b && <p className="none">{t('《{name}》中已无此段（未找到块编号 ^{id}）', { name, id: props.id })}</p>}
         {b && <Markdown text={b.text} />}
       </div>
     </div>
@@ -396,7 +396,7 @@ export function Backlinks(props: { path: string; version: number; board: boolean
         // 说法同右栏「相关」：嵌了的写嵌了，链到一节、一段的写「指着「…」」，普通链接不挂标签
         const how = list(
           [
-            r.embed ? (props.board ? t('嵌了这块白板') : t('嵌了这一篇')) : '',
+            r.embed ? (props.board ? t('嵌入此白板') : t('嵌入此笔记')) : '',
             ...r.sections.map((s) => t('指着「{name}」', { name: s })),
             ...r.blocks.map((s) => t('指着「{name}」那一段', { name: s })),
           ].filter(Boolean),
@@ -428,7 +428,7 @@ export function Backlinks(props: { path: string; version: number; board: boolean
       })}
       {!open && bare.length > 0 && (
         <button type="button" className="bl-more" onClick={() => setOpen(true)}>
-          {t('还有{n}篇只列着它的名字（目录页、相关列表）', { n: bare.length })}
+          {t('还有 {n} 篇只列着它的名字（目录页、相关列表）', { n: bare.length })}
         </button>
       )}
     </div>

@@ -69,7 +69,7 @@ export function NotePop(props: { overlay: HTMLElement; anchor: HTMLElement | nul
         value={v}
         readOnly={props.readOnly}
         aria-label={t('备注')}
-        placeholder={t('写在这里：公式、为什么、老师怎么说……')}
+        placeholder={t('备注：公式、原理、老师的讲解……')}
         onChange={(e) => setV(e.target.value)}
         onBlur={() => save(v)}
         onKeyDown={(e) => {

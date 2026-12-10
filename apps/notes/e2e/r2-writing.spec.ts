@@ -150,7 +150,7 @@ test('白板上就地改着一张卡时外面改了同一段：框和打的字�
     const bb = (await board(page).locator('.board-wrap').boundingBox())!
     await page.mouse.click(bb.x + bb.width - 60, bb.y + bb.height - 120)
     await expect(box).toHaveCount(0)
-    await expect(page.locator('.db-toast')).toContainText('外面改了《外改》的同一段：留了你的版本，外面别处改的也合进来了')
+    await expect(page.locator('.db-toast')).toContainText('《外改》的同一段在外部被修改：已保留本地版本，并合并外部其他改动')
     await waitSaved(page)
     expect(file()).toBe(NOTE.replace('外面加的一段。', '外面加的一段。ABCD').replace('第二段卡片。', '第二段卡片（手机）。'))
     const copies = readdirSync(vault).filter((f) => f.startsWith('外改（冲突 '))
@@ -159,7 +159,7 @@ test('白板上就地改着一张卡时外面改了同一段：框和打的字�
     expect(copies[0]).toMatch(/^外改（冲突 \d{4}-\d\d-\d\d \d\d-\d\d）\.md$/)
     expect(readFileSync(join(vault, copies[0]!), 'utf8')).toBe(theirs)
     // 提示里的副本名和左栏、最近里一样不带 .md（第 3 轮美学）
-    await expect(page.locator('.db-toast')).toContainText(`外面那版存成《${copies[0]!.replace(/\.md$/, '')}》`)
+    await expect(page.locator('.db-toast')).toContainText(`外部版本已存为《${copies[0]!.replace(/\.md$/, '')}》`)
 
     // Esc 收起也一样：外面改的是第二节那段（不是一处），两边都在
     const box2 = await editCard(page, '第一节', '开头一段', '我加的')
@@ -168,7 +168,7 @@ test('白板上就地改着一张卡时外面改了同一段：框和打的字�
     await expect(box2).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(box2).toHaveCount(0)
-    await expect(page.locator('.db-toast')).toContainText('合并进来')
+    await expect(page.locator('.db-toast')).toContainText('已合并')
     await waitSaved(page)
     expect(file()).toBe(NOTE.replace('外面加的一段。', '外面加的一段。ABCD').replace('开头一段。', '开头一段。我加的').replace('第二段卡片。', '第二段卡片（同步盘那边改的）。'))
 
@@ -181,7 +181,7 @@ test('白板上就地改着一张卡时外面改了同一段：框和打的字�
     await expect(box3).toHaveText('第二段卡片（同步盘那边改的）。，我也补一句')
     await page.keyboard.press('Escape')
     await expect(box3).toHaveCount(0)
-    await expect(page.locator('.db-toast')).toContainText('外面删了你正在改的卡：已放回，外面那版存成《外改（冲突 ')
+    await expect(page.locator('.db-toast')).toContainText('正在编辑的卡在外部被删除：已恢复，外部版本已存为《外改（冲突 ')
     await expect(cardIn(page, '第二节', '我也补一句')).toBeVisible()
     await waitSaved(page)
     expect(file()).toContain('开头一段。我加的（外面）')
@@ -191,7 +191,7 @@ test('白板上就地改着一张卡时外面改了同一段：框和打的字�
   }
 })
 
-test('白板拖卡后文件在外面改过：「撤回」照样撤（外面加的那段留着）；撤的那几行外面也改过就明说撤不回；⌘Z 后提示不再挂「撤回」', async () => {
+test('白板拖卡后文件在外面改过：「撤销」照样撤（外面加的那段留着）；撤的那几行外面也改过就明说撤不回；⌘Z 后提示不再挂「撤销」', async () => {
   const run = await docBoard()
   const { page, path, file } = run
   const toast = page.locator('.db-toast')
@@ -214,7 +214,7 @@ test('白板拖卡后文件在外面改过：「撤回」照样撤（外面加�
     await page.keyboard.press('Meta+z')
     await expect(board(page).locator('.db-card.placed')).toHaveCount(0)
     await expect(cardIn(page, '第一节', '开头一段')).toBeVisible()
-    await expect(toast).toHaveText('撤回了这一步')
+    await expect(toast).toHaveText('已撤销此步')
     await waitSaved(page)
     expect(file()).toBe(NOTE + '\n外面后来加的。\n')
 
@@ -224,8 +224,8 @@ test('白板拖卡后文件在外面改过：「撤回」照样撤（外面加�
     await page.mouse.click(bb.x + bb.width - 60, bb.y + bb.height - 120)
     await page.keyboard.press('Meta+z')
     await expect(board(page).locator('.db-card.placed')).toHaveCount(0)
-    await expect(toast).toHaveText('撤回了这一步')
-    await expect(toast.getByRole('button', { name: '撤回' })).toHaveCount(0)
+    await expect(toast).toHaveText('已撤销此步')
+    await expect(toast.getByRole('button', { name: '撤销' })).toHaveCount(0)
     await waitSaved(page)
     expect(file()).toBe(NOTE + '\n外面后来加的。\n')
 
@@ -236,7 +236,7 @@ test('白板拖卡后文件在外面改过：「撤回」照样撤（外面加�
     await expect(board(page).getByText('开头一段，手机上改的。')).toBeVisible()
     await page.mouse.click(bb.x + bb.width - 60, bb.y + bb.height - 120)
     await page.keyboard.press('Meta+z')
-    await expect(toast).toHaveText('文件在外面改过，这一步撤不回了')
+    await expect(toast).toHaveText('文件已在外部被修改，无法撤销此步')
     await page.waitForTimeout(1200)
     expect(file()).toContain('开头一段，手机上改的。')
     expect(file()).toContain('x=5 y=5')
@@ -317,11 +317,11 @@ test('挪进文件夹撞名：存成「X 2」并在提示里说出新名字（�
     await page.getByRole('dialog', { name: '移到' }).getByRole('searchbox').fill('游记')
     await page.getByRole('dialog', { name: '移到' }).getByRole('searchbox').press('Enter')
     await expect.poll(() => existsSync(join(vault, '写作/游记/冰岛第二稿 2.md'))).toBe(true)
-    await expect(toast).toContainText('写作/游记里已经有一篇叫「冰岛第二稿」，这篇挪过去存成「冰岛第二稿 2」')
+    await expect(toast).toContainText('写作/游记 中已有名为「冰岛第二稿」的笔记，移入后存为「冰岛第二稿 2」')
     // 按住名字拖：一行里名字以外的空处按下是框选（2026-11-24 文件树附件）
     await treeRow(page, '对比').first().locator('.truncate').dragTo(treeRow(page, '游记'))
     await expect.poll(() => existsSync(join(vault, '写作/游记/对比 2.md'))).toBe(true)
-    await expect(toast).toContainText('这篇挪过去存成「对比 2」')
+    await expect(toast).toContainText('移入后存为「对比 2」')
   } finally {
     await run.close()
   }
@@ -339,14 +339,14 @@ test('连着删两篇：⌘Z 两次依次恢复（后删的先回来），提示
       await pickMenu(run, '移到废纸篓')
       await expect.poll(() => existsSync(join(vault, `写作/${n}.md`))).toBe(false)
     }
-    await expect(toast).toContainText('已删除《乙》（连着删了2篇，撤回从这篇起依次恢复）')
+    await expect(toast).toContainText('已删除《乙》（连续删除 2 篇，撤销将依次恢复）')
     await page.keyboard.press('Meta+z')
     await expect.poll(() => existsSync(join(vault, '写作/乙.md'))).toBe(true)
-    await expect(toast).toContainText('恢复了《乙》，再撤回恢复《甲》')
+    await expect(toast).toContainText('已恢复《乙》，再次撤销恢复《甲》')
     // 恢复的那篇打开了、光标在正文里：⌘Z 还是先归撤回删除
     await page.keyboard.press('Meta+z')
     await expect.poll(() => existsSync(join(vault, '写作/甲.md'))).toBe(true)
-    await expect(toast).toContainText('恢复了《甲》')
+    await expect(toast).toContainText('已恢复《甲》')
     expect(readFileSync(join(vault, '写作/甲.md'), 'utf8')).toBe('# 甲\n\n甲的正文。\n')
     expect(readFileSync(join(vault, '写作/乙.md'), 'utf8')).toBe('# 乙\n\n乙的正文。\n')
   } finally {
@@ -364,7 +364,7 @@ test('文件树里文件夹也能拖进别的文件夹（和访达一样）；�
     await treeRow(page, '旧稿').locator('.truncate').dragTo(treeRow(page, '写作'))
     await expect.poll(() => existsSync(join(vault, '写作/旧稿/习惯.md'))).toBe(true)
     expect(existsSync(join(vault, '生活/旧稿'))).toBe(false)
-    await expect(page.getByTestId('toast')).toContainText('「旧稿」挪到了写作')
+    await expect(page.getByTestId('toast')).toContainText('已将「旧稿」移到 写作')
   } finally {
     await run.close()
   }
@@ -403,13 +403,13 @@ test('数据库「新一条」名字格直接能起名；条目在左栏「最�
     await treeRow(page, '写作').click()
     const home = page.getByTestId('folder-home')
     // 头一行：每个文件夹一个样子「种类 · 篇数 · 改于」，分类写「分类」（写作里一共 7 篇，含数据库的两条）
-    await expect(home.locator('.fh-title p')).toHaveText(/^分类 · 7篇 · 改于/)
+    await expect(home.locator('.fh-title p')).toHaveText(/^分类 · 7 篇 · 修改于/)
     // 写作首页默认只有「最近改的」「待办」（2026-11-18 方案 v2 / 写作首页走样修）：草稿、「这个月写完的」从组件库加上再看
     await acts(page).getByRole('button', { name: '编辑首页' }).click()
     await home.getByRole('button', { name: '加组件' }).click()
     const lib = page.getByRole('dialog', { name: '加组件' })
-    await lib.getByRole('button', { name: '加上 草稿' }).click()
-    await lib.getByRole('button', { name: '加上 这个月写完的' }).click()
+    await lib.getByRole('button', { name: '添加 草稿' }).click()
+    await lib.getByRole('button', { name: '添加 这个月写完的' }).click()
     await lib.getByRole('button', { name: '完成' }).click()
     await acts(page).getByRole('button', { name: '完成' }).click()
     const drafts = page.getByTestId('fw-drafts')

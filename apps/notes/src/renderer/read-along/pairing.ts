@@ -42,7 +42,7 @@ export interface ReadAlongHost {
 let host: ReadAlongHost | null = null
 export const setReadAlongHost = (h: ReadAlongHost) => void (host = h)
 const H = () => {
-  if (!host) throw new Error('软件还没准备好')
+  if (!host) throw new Error('应用尚未就绪')
   return host
 }
 
@@ -114,7 +114,7 @@ export async function unpairNote(note: string): Promise<void> {
   }
   setPairNow(note, null)
   h.refresh()
-  h.notice('不再一起开了：属性「对着看」删掉了', {
+  h.notice('不再一起打开：已删除属性「对着看」', {
     undo: () =>
       void (async () => {
         if (!was) return
@@ -148,7 +148,7 @@ export async function rescopeNote(note: string, whole: boolean): Promise<void> {
  * 点开配好对的笔记：网页跟着在右栏开到上次读到的那段、亮一下，底栏说一句回到了哪；还没读过开在书的开头。
  * 返回这篇有没有配对
  */
-export function followNote(note: string, who = '网页跟着开了'): boolean {
+export function followNote(note: string, who = '已打开配对的网页'): boolean {
   const book = pairOf(note)
   if (!book || !host) return false
   const pos = positionOf(book)

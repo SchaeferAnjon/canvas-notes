@@ -56,7 +56,7 @@ export function OldImagesTab(props: { item: DreamItem; active: boolean; busy: bo
           <>
             <button className="btn btn-sm btn-ghost" disabled={props.busy} onClick={props.onDrop}>
               <Codicon name="close" size={14} />
-              不要
+              丢掉
             </button>
             <button className="btn btn-sm btn-primary" disabled={props.busy} onClick={props.onTake}>
               <Codicon name="check" size={14} />
@@ -67,38 +67,38 @@ export function OldImagesTab(props: { item: DreamItem; active: boolean; busy: bo
       </TabActs>
       <div className="oi-body">
         <h1>
-          <Codicon name="wand" size={20} />{`挪${info.moves.length}张老图`}
+          <Codicon name="wand" size={20} />{`移动 ${info.moves.length} 张旧图片`}
         </h1>
         <p className="oi-sub">
-          {`从「附件/」根目录挪进各篇自己的附件文件夹。图不改名、内容不变；${info.examples.length}篇笔记里${links}处链接跟着改，别的字不动。${taken ? '已经收下，在历史里能撤回。' : '收下 = 一次提交进main，可撤回。'}`}
+          {`从「附件/」根目录移到各篇自己的附件文件夹。图片不重命名、内容不变；${info.examples.length} 篇笔记中的 ${links} 处链接随之更新，其他文字不变。${taken ? '已收下，可在历史中撤销。' : '收下记为一次提交进 main，可撤销。'}`}
         </p>
         <div className="oi-bar">
           <span className="oi-chip">
             <i className="ok" />
-            <b className="num">{`${info.moves.length}张`}</b>挪走
+            <b className="num">{`${info.moves.length} 张`}</b>移走
           </span>
           {shared > 0 && (
             <span className="oi-chip">
               <i className="warn" />
-              <b className="num">{`${shared}张`}</b>几篇都在用，留在原处
+              <b className="num">{`${shared} 张`}</b>几篇都在用，留在原处
             </span>
           )}
           {unused > 0 && (
             <span className="oi-chip">
               <i />
-              <b className="num">{`${unused}张`}</b>没有哪篇在用，不动
+              <b className="num">{`${unused} 张`}</b>没有哪篇在用，不动
             </span>
           )}
           {held > 0 && (
             <span className="oi-chip">
               <i />
-              <b className="num">{`${held}张`}</b>这次先不挪
+              <b className="num">{`${held} 张`}</b>本次暂不移动
             </span>
           )}
           <span className="sp" />
           <label className="oi-search">
             <Codicon name="search" size={14} />
-            <input aria-label="找一张图或一篇笔记" placeholder="找一张图或一篇笔记" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input aria-label="搜索图片或笔记" placeholder="搜索图片或笔记" value={q} onChange={(e) => setQ(e.target.value)} />
           </label>
         </div>
         {groups.slice(0, shown).map((g, i) => (
@@ -108,7 +108,7 @@ export function OldImagesTab(props: { item: DreamItem; active: boolean; busy: bo
               <Codicon name="file-text" size={16} />
               <b>{noMd(g.note)}</b>
               <span className="meta">
-                {`${g.moves.length}张 · 改${g.ex?.count ?? 0}处链接`}
+                {`${g.moves.length} 张 · 修改 ${g.ex?.count ?? 0} 处链接`}
               </span>
             </button>
             {isOpen(g.note, i) && (
@@ -142,14 +142,14 @@ export function OldImagesTab(props: { item: DreamItem; active: boolean; busy: bo
         {rest.length > 0 && (
           <button className="oi-gh oi-more" onClick={() => setShown(shown + PAGE)}>
             <Codicon name="chevron-right" size={14} />
-            {`还有${rest.length}篇 · ${rest.reduce((n, g) => n + g.moves.length, 0)}张`}
+            {`还有 ${rest.length} 篇 · ${rest.reduce((n, g) => n + g.moves.length, 0)} 张`}
           </button>
         )}
         {info.kept.length > 0 && (
           <div className="oi-group oi-kept">
             <div className="oi-gh">
               <Codicon name="circle-slash" size={16} />
-              <b>{`不挪的${info.kept.length}张`}</b>
+              <b>{`不移动的 ${info.kept.length} 张`}</b>
             </div>
             {info.kept.map((k) => (
               <div
@@ -176,9 +176,9 @@ export function OldImagesTab(props: { item: DreamItem; active: boolean; busy: bo
                       都在用，留在原处
                     </>
                   ) : k.why === 'unused' ? (
-                    '没有哪篇在用：不动，要删在这里右键'
+                    '没有笔记引用：不移动，如需删除请在此右键'
                   ) : k.why === 'inbox' ? (
-                    `《${titleOf(k.notes[0]!)}》还在收件箱：等梦游归类以后再挪`
+                    `《${titleOf(k.notes[0]!)}》仍在收件箱：梦游归类后再移动`
                   ) : (
                     `《${titleOf(k.notes[0]!)}》的附件文件夹里已有同名的图，留在原处`
                   )}

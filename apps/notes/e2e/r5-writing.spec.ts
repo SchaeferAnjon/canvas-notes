@@ -20,6 +20,12 @@ async function clickLineStart(page: Page, text: string) {
   await page.mouse.click(b.x + 2, b.y + b.height / 2)
 }
 
+/** 这篇在编辑器里的全文（白板看法下编辑器藏着；卡上的改字框也是一个 .cm-editor，只认挂着 cnText 的那个） */
+const docText = (page: Page) =>
+  pane(page)
+    .locator('.cm-editor')
+    .evaluateAll((es) => es.map((e) => (e as HTMLElement & { cnText?: string }).cnText).find((t) => t !== undefined) ?? '')
+
 /** 白板（新写法）：空白处三张卡，前面各一行位置 */
 const BOARD = (c1: string) => `---\ntype: board\n---\n<!-- card id=c0 x=0 y=80 -->\n十一月\n\n<!-- card id=c1 x=300 y=80 -->\n${c1}\n\n<!-- card id=c2 x=600 y=80 -->\n想写的\n`
 
@@ -35,7 +41,8 @@ test('白板上改卡时外面改了同一张卡：存下时留我的版本，�
       await openNote(page, '写作计划').catch(() => {})
       await acts(page).getByRole('tab', { name: '白板' }).click()
       const board = pane(page).getByTestId('doc-board')
-      await expect(board.locator('.db-card[data-id="c1"]')).toContainText('十二月')
+      // 等白板读到磁盘上这一版（第二轮时卡上还是上一轮留下的「十二月我Esc」，只等「含十二月」会在换过来之前就点进去改；监听机器忙时晚到几秒）
+      await expect(board.locator('.db-card[data-id="c1"]')).toHaveText('十二月', { timeout: 30_000 })
       await board.locator('.db-card[data-id="c1"]').dblclick()
       const box = pane(page).getByRole('textbox', { name: '卡片内容' })
       await expect(box).toBeFocused()
@@ -43,7 +50,9 @@ test('白板上改卡时外面改了同一张卡：存下时留我的版本，�
       await page.keyboard.type('我' + how)
       // 外面（同步盘、另一台机器）改了同一张卡
       writeFileSync(join(vault, '写作/写作计划.md'), BOARD('十二月外面' + how))
-      await page.waitForTimeout(2000)
+      // 等软件真收到这次外部改动再存卡（以前固定等 2 秒）：macOS 机器忙时文件监听晚到，实测 0.3 到 8 秒、偶尔十几秒，
+      // 没收到就存的话白板不知道外面改过，走的是存盘时先比后写那条路（冲突副本照样有，但白板上那句是「已修改」）
+      await expect.poll(() => docText(page), { timeout: 30_000 }).toContain(`\n十二月外面${how}\n`)
       if (how === 'Esc') await page.keyboard.press('Escape')
       else {
         const b = (await board.locator('.board-wrap').boundingBox())!
@@ -54,7 +63,7 @@ test('白板上改卡时外面改了同一张卡：存下时留我的版本，�
       await expect.poll(copies).toHaveLength(1)
       expect(read(run, `写作/${copies()[0]}`)).toContain(`\n十二月外面${how}\n`)
       // 白板自己底部那条提示（标签还开着；关标签、退出时存回去的才说在软件底栏）
-      await expect(board.locator('.db-toast')).toContainText(`外面改了《写作计划》的同一段：留了你的版本，外面那版存成《${copies()[0]!.replace(/\.md$/, '')}》`)
+      await expect(board.locator('.db-toast')).toContainText(`《写作计划》的同一段在外部被修改：已保留本地版本，外部版本已存为《${copies()[0]!.replace(/\.md$/, '')}》`)
     }
 
     // 外面改的是别的卡：两边都留住，说一句合在一起了
@@ -65,10 +74,11 @@ test('白板上改卡时外面改了同一张卡：存下时留我的版本，�
     await page.keyboard.press('End')
     await page.keyboard.type('我的')
     writeFileSync(join(vault, '写作/另一块.md'), BOARD('十二月').replace('\n想写的\n', '\n想写的外面\n'))
-    await expect(board.locator('.db-card[data-id="c2"]')).toContainText('想写的外面')
+    // 同上：等监听把外部改动送到（机器忙时晚到几秒）
+    await expect(board.locator('.db-card[data-id="c2"]')).toContainText('想写的外面', { timeout: 30_000 })
     await page.keyboard.press('Escape')
     await expect.poll(() => read(run, '写作/另一块.md')).toBe(BOARD('十二月我的').replace('\n想写的\n', '\n想写的外面\n'))
-    await expect(board.locator('.db-toast')).toContainText('外面也改过《另一块》，已经合并进来')
+    await expect(board.locator('.db-toast')).toContainText('《另一块》在外部被修改，已合并')
     expect(copies()).toHaveLength(1)
   } finally {
     await run.close()
@@ -259,7 +269,7 @@ test('盘慢时点「新建笔记」马上打字：字进新笔记的标题，�
   }
 })
 
-test('AI 存卡提交没成功，别处又打了字：「再提交一次」只提交 AI 改的那篇、用「AI：」说明，成功后照样能撤回；又没成写「第2次也没提交上」', async () => {
+test('AI 存卡提交没成功，别处又打了字：「再提交一次」只提交 AI 改的那篇、用「AI：」说明，成功后照样可撤销；又没成写「第2次也没提交上」', async () => {
   const run = await launch({ '冰岛自驾.md': ICELAND, '日记.md': '# 日记\n\n今天。\n' }, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   const ai = page.getByRole('complementary', { name: 'AI 对话' })
@@ -272,9 +282,9 @@ test('AI 存卡提交没成功，别处又打了字：「再提交一次」只�
     await box.press('Enter')
     const msg = ai.getByTestId('ai-msg').last()
     await expect(msg).toContainText('这块白板讲了三件事')
-    await msg.getByRole('button', { name: '存成卡片' }).click()
+    await msg.getByRole('button', { name: '保存为卡片' }).click()
     const warn = msg.getByTestId('ai-warn')
-    await expect(warn.locator('.t')).toHaveText('卡存好了，提交没成功', { timeout: 15_000 })
+    await expect(warn.locator('.t')).toHaveText('卡片已保存，提交失败', { timeout: 15_000 })
 
     // 锁还在，点一下：又没成，看得出点过
     await warn.getByRole('button', { name: '再提交一次' }).click()
@@ -291,17 +301,17 @@ test('AI 存卡提交没成功，别处又打了字：「再提交一次」只�
     // AI 对话跟着地方走（D 组 CN-132）：回到白板那段对话里点「再提交一次」
     await page.locator('.tab', { hasText: '冰岛自驾' }).locator('.tl').click()
     await warn.getByRole('button', { name: '再提交一次' }).click()
-    await expect(msg.locator('.done')).toHaveText('卡存好了，提交好了', { timeout: 15_000 })
+    await expect(msg.locator('.done')).toHaveText('卡片已保存，已提交', { timeout: 15_000 })
     const change = msg.getByTestId('ai-change')
-    await expect(change).toContainText('改了1个文件')
+    await expect(change).toContainText('已修改 1 个文件')
     expect(vaultGit(vault, ['log', '-1', '--format=%s'])).toBe('AI：/总结这块白板 · 冰岛自驾')
     expect(vaultGit(vault, ['show', '--name-only', '--format=', 'HEAD'])).toBe('冰岛自驾.md')
     // 日记的字还没提交，不在 AI 那次里
     expect(vaultGit(vault, ['status', '--porcelain'])).toContain('日记.md')
 
     // 撤回：卡从白板上拿掉
-    await change.getByRole('button', { name: '撤回' }).click()
-    await expect(change).toContainText('已撤回')
+    await change.getByRole('button', { name: '撤销' }).click()
+    await expect(change).toContainText('已撤销')
     expect(read(run, '冰岛自驾.md')).not.toContain('这块白板讲了三件事')
   } finally {
     await run.close()
@@ -319,10 +329,10 @@ test('设置 › Git和同步：库里、全局都没有署名时不提全局设
     execFileSync('git', ['-C', vault, 'config', '--unset', 'user.email'])
     await page.keyboard.press('Meta+,')
     const dlg = page.getByRole('dialog', { name: '设置' })
-    await dlg.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: 'Git和同步', exact: true }).click()
+    await dlg.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: 'Git 和同步', exact: true }).click()
     const row = dlg.locator('[data-row="gitId"]')
-    await expect(row).toContainText('还没有，提交会失败')
-    await expect(row).toContainText('填上后写在这个库里')
+    await expect(row).toContainText('未设置，提交将失败')
+    await expect(row).toContainText('填上后仅用于此库')
     await expect(dlg).not.toContainText('全局设置')
     await row.getByRole('button', { name: '改' }).click()
     const form = dlg.getByRole('form', { name: '改提交署名' })
@@ -353,9 +363,9 @@ test('自动提交一直没成功（库里留着锁）：底栏「没提交」�
     // 自动提交每 10「分钟」= 3 秒一次：等它撞上锁
     await page.waitForTimeout(4500)
     await page.getByTestId('git-changed').click()
-    const pop = page.getByRole('dialog', { name: '没提交的改动' })
-    await expect(pop.getByTestId('autocommit-error')).toContainText('自动提交没成功', { timeout: 10_000 })
-    await expect(pop.getByTestId('autocommit-error')).toContainText('Git锁文件')
+    const pop = page.getByRole('dialog', { name: '未提交的改动' })
+    await expect(pop.getByTestId('autocommit-error')).toContainText('自动提交失败', { timeout: 10_000 })
+    await expect(pop.getByTestId('autocommit-error')).toContainText('Git 锁文件')
     rmSync(join(vault, '.git/index.lock'))
     await expect.poll(() => vaultGit(vault, ['status', '--porcelain']), { timeout: 15_000 }).toBe('')
   } finally {

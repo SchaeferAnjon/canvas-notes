@@ -99,7 +99,7 @@ test('左边开着文档：微信读书里划一段，自动插到文档光标�
     // 用微信读书自带的划线划一段
     await highlight(page, 1, 20)
     const quote = PARAS[1]!.slice(0, 20)
-    await expect(page.locator('#wr-toast')).toHaveText('已加到《思考快与慢 读书笔记》')
+    await expect(page.locator('#wr-toast')).toHaveText('已添加到《思考快与慢 读书笔记》')
     await expect(page.locator('#wr-toast')).toHaveClass(/\bon\b/)
     await waitSaved(page)
     const md = await editorText(page)
@@ -129,7 +129,7 @@ test('左边没开文档：不插，同步进书摘那一章，底部说「已�
     await expect.poll(() => existsSync(join(vault, bookPath)), { timeout: 10_000 }).toBe(true)
     await highlight(page, 1, 10)
     await expect(page.locator('#wr-toast .t')).toHaveText(`已同步到《${BOOK.title}》· 第1章 两个系统`)
-    await expect(page.locator('#wr-toast').getByRole('button', { name: '看一眼' })).toBeVisible()
+    await expect(page.locator('#wr-toast').getByRole('button', { name: '查看' })).toBeVisible()
     await expect.poll(() => read(vault, bookPath)).toContain(`> ${PARAS[1]!.slice(0, 10)}`)
     // 设置 › 插件：关掉插入
     await page.keyboard.press('Meta+,')
@@ -164,7 +164,7 @@ test('深色：划一段插进文档，底部提示', async () => {
     await openReader(page)
     await expect.poll(() => existsSync(join(vault, bookPath)), { timeout: 10_000 }).toBe(true)
     await highlight(page, 0, 18)
-    await expect(page.locator('#wr-toast')).toHaveText('已加到《读书笔记》')
+    await expect(page.locator('#wr-toast')).toHaveText('已添加到《读书笔记》')
     await pane(page).locator('.cm-content').press('Meta+Home')
     await shot(run, 'weread-doc-dark')
   } finally {
@@ -172,7 +172,7 @@ test('深色：划一段插进文档，底部提示', async () => {
   }
 })
 
-test('设置 › 插件 › 微信读书：同步状态、上次同步时间；「现在同步」把有笔记的书都同步进阅读；没登录时说怎么办', async () => {
+test('设置 › 插件 › 微信读书：同步状态、上次同步时间；「立即同步」把有笔记的书都同步进阅读；没登录时说怎么办', async () => {
   const run = await launch({ 'a.md': '# a\n' }, env())
   const { page, vault } = run
   try {
@@ -180,18 +180,18 @@ test('设置 › 插件 › 微信读书：同步状态、上次同步时间；�
     await page.keyboard.press('Meta+,')
     await page.getByRole('button', { name: '插件' }).click()
     const sec = page.getByRole('region', { name: '微信读书' })
-    await expect(sec).toContainText('还没同步过')
+    await expect(sec).toContainText('尚未同步')
     await expect(sec.getByLabel('同步状态')).toContainText('已登录')
-    await sec.getByRole('button', { name: '现在同步' }).click()
+    await sec.getByRole('button', { name: '立即同步' }).click()
     await expect(sec.getByLabel('同步状态')).toContainText('已登录（读书的人）：用的是右栏网页里登录的微信读书')
     await expect(sec.getByLabel('同步状态')).toContainText('已同步2本书、2条划线 · 上次 今天')
     expect(read(vault, `阅读/${OTHER.title}.md`)).toContain('> 杰出不是天生的。')
     expect(read(vault, bookPath)).toContain(`> ${PARAS[0]}`)
     await shot(run, 'weread-settings')
     fake.loggedOut = true
-    await sec.getByRole('button', { name: '现在同步' }).click()
-    await expect(sec.getByLabel('同步状态')).toContainText('微信读书的登录过期了')
-    await expect(sec.getByRole('button', { name: '在右栏打开登录' })).toBeVisible()
+    await sec.getByRole('button', { name: '立即同步' }).click()
+    await expect(sec.getByLabel('同步状态')).toContainText('微信读书登录已过期')
+    await expect(sec.getByRole('button', { name: '在右栏登录' })).toBeVisible()
     // 只问网页版的接口，手机 App 那套（i.weread.qq.com）一次也没问
     expect(fake.requests.filter((r) => /^\/(book|review|user)\//.test(r))).toEqual([])
   } finally {

@@ -1,6 +1,6 @@
-import { existsSync, watch, type FSWatcher, type Stats } from 'node:fs'
+import { existsSync, rmSync, statSync, watch, type FSWatcher, type Stats } from 'node:fs'
 import { safeName } from '../shared/file-name'
-import { mkdir, readdir, readFile, rename, stat } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, stat, unlink } from 'node:fs/promises'
 import { atomicWrite, ChangedOutsideError, isTempPath, readStamped } from '@cn/atomic'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { headingKey, headingRenames, isAppFile, relinkHeading } from '@cn/format'
@@ -14,6 +14,22 @@ import { PARENT_KEY, parentName } from '../shared/mindmap'
 import { isBookDigest } from '../shared/plugins/weread'
 import { isPairUrl, READ_ALONG_KEY, stripHash } from '../shared/read-along'
 import { samePage } from '../shared/web-link'
+import { E2E } from './test-mode'
+
+/**
+ * 测试模式里让文件监听晚到这么多毫秒（CN_WATCH_LATE_MS）：照 macOS 机器忙时文件通知晚到 6 到 12 秒的样子，
+ * 端到端测试稳定地测出「只靠监听才知道磁盘变了」的地方（撤销后紧接着跑命令，task-x532g）
+ */
+const WATCH_LATE_MS = E2E ? Number(process.env.CN_WATCH_LATE_MS) || 0 : 0
+/**
+ * 测试模式里让文件监听晚这么多毫秒才真开始听（CN_WATCH_START_MS）：照 macOS 开库后 0.4 到 2 秒文件通知才真送到的样子（FSEvents 起流要时间），
+ * 测开库后马上在外面改的文件照样认得出（监听开好以后补对一次账）
+ */
+const WATCH_START_MS = E2E ? Number(process.env.CN_WATCH_START_MS) || 0 : 0
+/** 探针：监听开了以后隔这么久写一次，监听报回来就算真在听了 */
+const PROBE_EVERY_MS = 150
+/** 写探针这么久还没报回来（平时 0.3 到 1.6 秒就报回来，实测）：这个监听多半聋了（同一进程里刚关了别的监听、起流撞在一起时偶尔一直收不到），关掉重开 */
+const PROBE_GIVE_UP_MS = 5000
 
 const SKIP_DIRS = new Set(['.git', 'node_modules', '.trash', '.obsidian'])
 
@@ -106,6 +122,25 @@ export class Vault {
     const { text } = decodeNote(bytes)
     this.known.set(to, text)
     this.index.set(to, text)
+    return text
+  }
+
+  /**
+   * 软件自己原地改了这篇（梦游收下、撤回时 git 合进来的字）：记下新字、换掉搜索缓存，返回新字给开着的编辑器重载；
+   * 没变或不在了是 null。记下以后文件监听晚到也认得是同样的字，不再报一遍
+   */
+  async followOwnEdit(rel: string): Promise<string | null> {
+    let bytes: Buffer
+    try {
+      bytes = await readFile(this.abs(rel))
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
+      return null
+    }
+    const { text } = decodeNote(bytes)
+    if (this.known.get(rel) === text) return null
+    this.known.set(rel, text)
+    this.index.set(rel, text)
     return text
   }
 
@@ -340,7 +375,7 @@ export class Vault {
 
   /**
    * 改名后把所有 [[旧名]]、[[旧名|…]]、[[旧名#…]] 换成新名，写着旧路径的相对链接、带路径的双链换成新路径（2026-11-19：以前只换双链，
-   * [字](旧名.md) 这样的链接改名后就断了）。打开着的笔记会通过监听收到改动并合并
+   * [字](旧名.md) 这样的链接改名后就断了）。改完马上对账（recheck），开着的那几篇当场合进来，不等文件监听（机器忙时晚到几秒）
    */
   private async relink(oldRel: string, newRel: string) {
     const oldName = basename(oldRel, '.md')
@@ -352,6 +387,7 @@ export class Vault {
     const newAtt = attachmentDir(newRel)
     const map = (p: string) => (p === oldRel ? newRel : p === oldAtt || p.startsWith(oldAtt + '/') ? newAtt + p.slice(oldAtt.length) : null)
     const mentions = (t: string) => t.includes(oldName) || t.includes(encodeURI(oldName)) || t.includes(oldName.replace(/ /g, '%20'))
+    const changed: string[] = []
     for (const f of await this.list()) {
       const p = this.abs(f.path)
       const bytes = await readFile(p)
@@ -361,7 +397,9 @@ export class Vault {
       if (next === text) continue
       await atomicWrite(p, encodeNote(next, meta))
       this.onOwnWrite?.(f.path)
+      changed.push(f.path)
     }
+    await this.recheck(changed)
   }
 
   async createBoard(folder: string, name: string, parent?: string): Promise<string> {
@@ -412,7 +450,7 @@ export class Vault {
   /** 速记：一句话进收件箱，文件名用开头几个字，创建时间（和来源网址）写进 frontmatter */
   async capture(text: string, now = new Date(), source?: string): Promise<string> {
     const body = text.trim()
-    if (!body) throw new Error('速记是空的')
+    if (!body) throw new Error('速记为空')
     const first = body.split('\n')[0]!.replace(/^>\s*/, '').slice(0, 24)
     const src = source && /^https?:\/\/\S+$/.test(source) ? `source: ${source}\n` : ''
     return this.create(INBOX, first, `---\ncreated: ${localStamp(now)}\n${src}---\n${body}\n`)
@@ -583,10 +621,11 @@ export class Vault {
     }
   }
 
-  /** 别的篇里指着 rel 某个旧标题的链接换成新标题；打开着的那几篇通过监听收到改动并合并（同改名时的 relink） */
+  /** 别的篇里指着 rel 某个旧标题的链接换成新标题；改完马上对账，开着的那几篇当场合进来，不等文件监听（同改名时的 relink） */
   private async relinkHeadings(rel: string, text: string, renames: [string, string][]) {
     const names = new Set(keysOf(rel, aliasesOf(text)))
     const olds = renames.map(([o]) => headingKey(o))
+    const changed: string[] = []
     for (const f of await this.list()) {
       if (f.path === rel || !f.path.toLowerCase().endsWith('.md')) continue
       const cached = this.index.get(f.path)
@@ -600,7 +639,9 @@ export class Vault {
       if (next === t) continue
       await atomicWrite(p, encodeNote(next, meta))
       this.onOwnWrite?.(f.path)
+      changed.push(f.path)
     }
+    await this.recheck(changed)
   }
 
   /**
@@ -614,6 +655,7 @@ export class Vault {
     let lastError: unknown
     for (const dir of [dirname(this.abs(rel)), this.root]) {
       for (let n = 1; n < 50; n++) {
+        // ui-text-keep：文件名，旧库里已有这个名字的文件
         const target = join(dir, `${name}（没存上的字 ${stamp}${n > 1 ? ` ${n}` : ''}）.md`)
         try {
           await mkdir(dir, { recursive: true })
@@ -673,37 +715,119 @@ export class Vault {
     }
   }
 
+  /** watch 给的三个回调：recheck 不等监听、马上对账时也用它们 */
+  private watched: { changed: (rel: string, text: string) => void; files: () => void; renamed: (from: string, to: string) => void } | null = null
+
+  /**
+   * 不等文件监听，马上对一下这几篇（AI 这一轮做完、提交之前）。macOS 的文件通知有时晚到好几秒（机器忙时实测 6 到 12 秒），
+   * 晚过「这一轮做完再等 3 秒」，监听报上来时已经认不出是 AI 写的：开着的那篇不亮、新写的字不一个一个长出来，
+   * 编辑器也要等那么久才看到 AI 改的字。这里照监听同一套对账（check），报过的这一下监听晚到时再对就是一样的、不再报
+   */
+  async recheck(rels: readonly string[]): Promise<void> {
+    const w = this.watched
+    if (!w) return
+    for (const rel of rels) {
+      if (!rel.toLowerCase().endsWith('.md') || this.quiet.has(rel) || rel.split('/').some((part) => SKIP_DIRS.has(part)) || isTempPath(rel)) continue
+      await this.check(rel, w.changed, w.files, w.renamed)
+    }
+  }
+
+  /**
+   * 监听真在听了（探针报回来、补对完账）时 resolve。macOS 的文件监听（FSEvents）开了以后要 0.4 到 2 秒才真送通知，
+   * 这段时间外面改的文件不会再报；所以真在听以后补对一次账（recheck 开着的几篇、报一次「文件变了」让左栏和底栏重算）
+   */
+  ready: Promise<void> = Promise.resolve()
+  /** 监听的代数：重开一次加一，旧监听晚到的探针不算 */
+  private gen = 0
+  private probeTimer: ReturnType<typeof setTimeout> | null = null
+
   watch(onNoteChanged: (rel: string, text: string) => void, onFilesChanged: () => void, onRenamed: (from: string, to: string) => void = () => {}): void {
+    this.watched = { changed: onNoteChanged, files: onFilesChanged, renamed: onRenamed }
+    this.ready = new Promise<void>((live) => {
+      const start = () => this.listen(live)
+      if (WATCH_START_MS) setTimeout(start, WATCH_START_MS)
+      else start()
+    })
+  }
+
+  /** 探针放在 .git 里（不是笔记、不进 git 状态）；不是 git 库时放在库根上一个点开头的文件（左栏、搜索都不收） */
+  private probePath(): string {
+    let git = false
+    try {
+      git = statSync(join(this.root, '.git')).isDirectory()
+    } catch {
+      // 不是 git 库：放在根上
+    }
+    return git ? '.git/cn-watch-probe' : '.cn-watch-probe'
+  }
+
+  /** 开一个监听，写探针等它报回来；报回来了补对一次账再 resolve，一直报不回来就关掉重开 */
+  private listen(live: () => void): void {
+    const w = this.watched
+    if (!w) return
+    const gen = ++this.gen
+    const probe = this.probePath()
+    let seen = false
+    /** 还在写的那一下探针：删探针前等它写完，不然它晚一步又把探针放回去 */
+    let writing: Promise<unknown> = Promise.resolve()
+    const confirmed = () => {
+      if (seen || gen !== this.gen) return
+      seen = true
+      if (this.probeTimer) clearTimeout(this.probeTimer)
+      this.probeTimer = null
+      // 补对账：开着的几篇（known）照监听同一套对；左栏、底栏、目录树重算一次（新建、删了的、PDF 这类非笔记的都在里面）
+      void writing
+        .then(() => unlink(this.abs(probe)))
+        .catch(() => undefined)
+        .then(() => this.recheck([...this.known.keys()]))
+        .then(() => w.files())
+        .catch((e: unknown) => console.error('开库后补对账没成', e))
+        .finally(live)
+    }
+    this.watcher?.close()
     this.watcher = watch(this.root, { recursive: true }, (_event, filename) => {
       if (!filename) return
       const rel = filename.split(sep).join('/')
-      if (this.quiet.has(rel)) return
-      if (rel.split('/').some((part) => SKIP_DIRS.has(part))) return
-      // 原子写的临时文件（自己的、画布今日的）：保存那一下才有，不是笔记，不报
-      if (isTempPath(rel)) return
-      // PDF、HTML、白板笔迹（.ink）加了、删了、改了：只报「文件变了」（目录树、⌘O、PDF 列表跟着刷新，开着的白板重读笔迹），不当笔记读
-      if (/\.(pdf|html?|ink)$/i.test(rel) && !rel.split('/').some((part) => part.startsWith('.'))) {
-        clearTimeout(this.timers.get(rel))
-        this.timers.set(
-          rel,
-          setTimeout(() => {
-            this.timers.delete(rel)
-            onFilesChanged()
-          }, 300),
-        )
-        return
-      }
-      if (!rel.toLowerCase().endsWith('.md')) return
-      // 同一个文件一次保存常常连着来好几个事件，等它停 50ms 再读
+      if (rel === probe) return confirmed()
+      this.onEvent(rel, w.changed, w.files, w.renamed)
+    })
+    const begun = Date.now()
+    const poke = () => {
+      if (seen || gen !== this.gen || !this.watcher) return
+      if (Date.now() - begun > PROBE_GIVE_UP_MS) return this.listen(live)
+      writing = atomicWrite(this.abs(probe), String(Date.now())).catch(() => undefined)
+      this.probeTimer = setTimeout(poke, PROBE_EVERY_MS)
+    }
+    poke()
+  }
+
+  private onEvent(rel: string, onNoteChanged: (rel: string, text: string) => void, onFilesChanged: () => void, onRenamed: (from: string, to: string) => void): void {
+    if (this.quiet.has(rel)) return
+    if (rel.split('/').some((part) => SKIP_DIRS.has(part))) return
+    // 原子写的临时文件（自己的、画布今日的）：保存那一下才有，不是笔记，不报
+    if (isTempPath(rel)) return
+    // PDF、HTML、白板笔迹（.ink）加了、删了、改了：只报「文件变了」（目录树、⌘O、PDF 列表跟着刷新，开着的白板重读笔迹），不当笔记读
+    if (/\.(pdf|html?|ink)$/i.test(rel) && !rel.split('/').some((part) => part.startsWith('.'))) {
       clearTimeout(this.timers.get(rel))
       this.timers.set(
         rel,
         setTimeout(() => {
           this.timers.delete(rel)
-          void this.check(rel, onNoteChanged, onFilesChanged, onRenamed)
-        }, 50),
+          onFilesChanged()
+        }, 300),
       )
-    })
+      return
+    }
+    if (!rel.toLowerCase().endsWith('.md')) return
+    // 同一个文件一次保存常常连着来好几个事件，等它停 50ms 再读
+    clearTimeout(this.timers.get(rel))
+    this.timers.set(
+      rel,
+      setTimeout(() => {
+        this.timers.delete(rel)
+        void this.check(rel, onNoteChanged, onFilesChanged, onRenamed)
+      }, 50 + WATCH_LATE_MS),
+    )
   }
 
   /** 正在写的这几篇（writeNow 记下 known 到换上去之间），和每篇写过几轮：对账时据此认出「读的时候自己正在写」 */
@@ -749,7 +873,19 @@ export class Vault {
     // 软件自己的 md（.canvas-notes/对话/ 里的完整对话）开着也照样对账，但不进搜索缓存：不是笔记
     if (!isAppFile(rel)) this.index.set(rel, text)
     if (prev === undefined) {
-      const from = this.renamedFrom(rel, text)
+      // 同一个路径没了一会儿又回来了（同步的 rebase 先换成远程那头、冲突了再修回同步前；git checkout、stash 这类先删再写）：
+      // 是同一篇，接着记它的字，和没之前不一样就照外部改动报。以前当成新出现的一篇、不再记它的字，
+      // 之后这篇在外面怎么改（AI 自己写的、跑命令改的）监听都认不出、一次都不报，开着的编辑器一直是旧字、AI 写字的动画也不出，关掉重开（重读）才看到
+      // 内容变了、又正好和刚没的另一篇一样：还是当那一篇改了名
+      const back = this.gone.get(rel)
+      const from = back?.text === text ? null : this.renamedFrom(rel, text)
+      if (back && !from) {
+        this.gone.delete(rel)
+        this.known.set(rel, text)
+        if (back.text !== text) onNoteChanged(rel, text)
+        onFilesChanged()
+        return
+      }
       if (from) {
         this.known.delete(from)
         this.gone.delete(from)
@@ -772,15 +908,21 @@ export class Vault {
   private renamedFrom(rel: string, text: string): string | null {
     const now = Date.now()
     for (const [p, g] of this.gone) {
-      if (now - g.t > 5000) this.gone.delete(p)
-      else if (g.text === text && p !== rel) return p
+      // 5 秒以前没的不算改名（还留着：同一个路径过一会儿回来时认得出，见 check）；10 分钟以前的不再留
+      if (now - g.t > 10 * 60_000) this.gone.delete(p)
+      else if (now - g.t <= 5000 && g.text === text && p !== rel) return p
     }
     for (const [p, known] of this.known) if (p !== rel && known === text && /\.md$/i.test(p) && !existsSync(this.abs(p))) return p
     return null
   }
 
   close(): void {
+    this.gen++
     this.watcher?.close()
+    this.watcher = null
+    if (this.probeTimer) clearTimeout(this.probeTimer)
+    // 还没等到探针报回来就关了：探针不留在库里
+    if (this.watched) rmSync(this.abs(this.probePath()), { force: true })
     for (const t of this.timers.values()) clearTimeout(t)
   }
 }

@@ -51,7 +51,7 @@ describe('base:write（关联两边写）', () => {
     expect(g(root, 'show', '--name-only', '--format=', 'HEAD').trim().split('\n').sort()).toEqual([EX41, LEC3])
     expect(g(root, 'status', '--porcelain')).toBe('')
 
-    const back = await applyBaseWrites(v, undoWrites(ws), '撤回：数据库：「第3讲 生产」连上「练习 4.1」', () => undefined)
+    const back = await applyBaseWrites(v, undoWrites(ws), '撤销：数据库：「第3讲 生产」连上「练习 4.1」', () => undefined)
     expect(back).toMatchObject({ ok: true })
     expect(read(root, LEC3)).toBe(LECTURES[LEC3])
     expect(read(root, EX41)).toBe(EXERCISES[EX41])

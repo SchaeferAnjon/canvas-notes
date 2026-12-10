@@ -52,8 +52,8 @@ async function askOnce(page: Page) {
   await askCard(page).getByRole('textbox', { name: '想问什么' }).press('Enter')
   // 剪藏去处重新设计（task-4ijnk）：这个视频还没配对，第一问发之前问一次剪进哪篇（小菜单挂在问框底行），放进中间开着的这篇
   await expect(page.getByTestId('clip-ask')).toBeVisible()
-  await page.getByTestId('clip-ask').getByRole('menuitem', { name: /放进当前笔记/ }).click()
-  await expect(askCard(page).locator('.ak-t')).toHaveText('你问：这一块在讲什么？', { timeout: 15_000 })
+  await page.getByTestId('clip-ask').getByRole('menuitem', { name: /保存到当前笔记/ }).click()
+  await expect(askCard(page).locator('.ak-t')).toHaveText('这一块在讲什么？', { timeout: 15_000 })
   await expect(askCard(page).getByRole('button', { name: /已记进/ })).toBeVisible({ timeout: 15_000 })
 }
 
@@ -66,7 +66,7 @@ test('问框头上只有「×」：像放大的那颗「重框」拿掉了；要
     await askOnce(page)
     const head = askCard(page).locator('.ak-x button')
     await expect(head).toHaveCount(1)
-    await expect(head).toHaveAccessibleName('关掉')
+    await expect(head).toHaveAccessibleName('关闭')
     await expect(askCard(page).getByRole('button', { name: '重框' })).toHaveCount(0)
     // 问框开着时点「框一块问」：拖一块新的，换成新框的问框
     await strip(page).getByRole('button', { name: '框一块问' }).click()
@@ -109,7 +109,7 @@ test('网页全屏、网页这一组占满：放大时问框跟着视频，退�
     await guest(page, `document.exitFullscreen().then(() => true)`, true)
     await expect.poll(() => page.evaluate(() => document.fullscreenElement?.tagName ?? '')).toBe('')
     await expect(askCard(page)).toBeVisible()
-    await expect(askCard(page).locator('.ak-t')).toHaveText('你问：这一块在讲什么？')
+    await expect(askCard(page).locator('.ak-t')).toHaveText('这一块在讲什么？')
     await expect.poll(offset).toBe(before)
     await expect(ai).toBeVisible()
 

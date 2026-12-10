@@ -124,7 +124,7 @@ async function asked(c: Locator) {
 /** 最后一块学生的话 */
 const lastStudent = (c: Locator) => c.locator('[data-testid="fy-student"], [data-testid="fy-offer"]').last()
 
-test('聊到底一整场：换角度 → 提示 → 说穿；说穿吧、先跳过；聊到哪了；问收尾（暂停接着讲回到那块）→ 往深里聊 → 列头收尾 → 判定卡长谈记录', async () => {
+test('聊到底一整场：换角度 → 提示 → 说穿；说穿吧、先跳过；对话进度；问收尾（暂停接着讲回到那块）→ 往深里聊 → 列头收尾 → 判定卡长谈记录', async () => {
   test.setTimeout(240_000)
   const run = await start()
   const { page } = run
@@ -136,7 +136,7 @@ test('聊到底一整场：换角度 → 提示 → 说穿；说穿吧、先跳�
     await expect(c.getByTestId('fy-mode-hint')).toHaveCount(0)
     await c.getByTestId('fy-mode-long').click()
     await expect(c.getByTestId('fy-mode-long')).toHaveAttribute('aria-pressed', 'true')
-    await expect(c.getByTestId('fy-mode-hint')).toHaveText('不限轮：没讲清的一条条问，你随时点「收尾」；它想问的都问完了，会问你要不要收尾。')
+    await expect(c.getByTestId('fy-mode-hint')).toHaveText('不限轮数：逐条追问未讲清的内容，可随时点击「收尾」；问题问完后会询问是否收尾。')
     await expect(mode).toBeVisible()
     await shot(run, '01-开关')
     // 开始讲：注释写 mode long；设置里记住、灰字以后不出
@@ -159,7 +159,7 @@ test('聊到底一整场：换角度 → 提示 → 说穿；说穿吧、先跳�
     await expect(c.getByTestId('fy-wrap')).toBeEnabled()
     await expect(c.getByTestId('fy-tell')).toBeVisible()
     await expect(c.getByTestId('fy-skip')).toBeVisible()
-    await expect(c.getByTestId('fy-long-meta')).toHaveText(/ · 聊到底 · 问了1次( · 不到1分钟)?$/)
+    await expect(c.getByTestId('fy-long-meta')).toHaveText(/ · 聊到底 · 已问 1 次( · 不到 1 分钟)?$/)
     // 列头第二行：每一段一行写完（不掉一个字到下一行），只在「 · 」处换行
     const meta = await c.locator('.fy-m').evaluate((m) => ({
       h: (m as HTMLElement).offsetHeight,
@@ -181,7 +181,7 @@ test('聊到底一整场：换角度 → 提示 → 说穿；说穿吧、先跳�
     await expect(list.locator('[data-k="c3"]')).toHaveAttribute('data-state', 'now')
     await expect(list.locator('[data-k="c3"]')).toContainText('正在聊')
     await expect(list.locator('[data-k="c4"]')).toHaveAttribute('data-state', 'todo')
-    await expect(list.locator('[data-k="c4"]')).toContainText('还没聊')
+    await expect(list.locator('[data-k="c4"]')).toContainText('未开始')
     await expect(list.locator('[data-k="c1"]')).toContainText('聊过')
     await page.keyboard.press('Escape')
     await expect(list).toHaveCount(0)
@@ -287,7 +287,7 @@ test('聊到底一整场：换角度 → 提示 → 说穿；说穿吧、先跳�
     // 暂停（列头「⋯」第一项）、接着讲：回到问收尾那块
     await pauseLong(run, c)
     await expect(c).toHaveAttribute('data-status', 'paused')
-    await expect(c.getByTestId('fy-paused')).toContainText('暂停在第8问')
+    await expect(c.getByTestId('fy-paused')).toContainText('暂停在第 8 问')
     await metaOf(run, (x) => x.status === 'paused')
     await c.getByTestId('fy-resume').click()
     await expect(offer.getByTestId('fy-offer-deep')).toBeVisible()
@@ -321,9 +321,9 @@ test('聊到底一整场：换角度 → 提示 → 说穿；说穿吧、先跳�
     await expect(v.locator('.rt b')).toHaveText('过')
     await expect(v).toContainText('当场补讲')
     await expect(v).toContainText('说穿过的几处后来换个情形讲清了')
-    await expect(v.getByTestId('fy-long-line')).toHaveText(/^(聊了不到1分钟 · )?问了10次 · 提示1次$/)
+    await expect(v.getByTestId('fy-long-line')).toHaveText(/^(对话不到 1 分钟 · )?已问 10 次 · 提示 1 次$/)
     // 右上只写第几次（列头已写聊到底）；右边状态只写「含糊」，怎么补上的跟在引文后面
-    await expect(v.locator('.rt .m')).toHaveText('第1次')
+    await expect(v.locator('.rt .m')).toHaveText('第 1 次')
     await expect(v.locator('[data-k="c3"] .st')).toHaveText('含糊')
     await expect(v.locator('[data-k="c3"] .qt .how')).toHaveText(/^( · )?说穿后补讲清$/)
     // 说穿后补讲清是黄点，和「含糊」同一个黄（不是绿点）
@@ -331,7 +331,7 @@ test('聊到底一整场：换角度 → 提示 → 说穿；说穿吧、先跳�
     const dot = await v.locator('[data-k="c3"] .l1 i').evaluate((el) => getComputedStyle(el).backgroundColor)
     expect(dot).toBe(await v.locator('[data-k="c3"] .l1 .st').evaluate((el) => getComputedStyle(el).color))
     await expect(c.getByTestId('fy-gaps')).toContainText('✓ 说穿后补讲清')
-    await expect(c.getByTestId('fy-long-meta')).toHaveText(' · 聊到底 · 判过了')
+    await expect(c.getByTestId('fy-long-meta')).toHaveText(' · 聊到底 · 已判定')
     await expect(c.getByTestId('fy-wrap')).toHaveCount(0)
     await shot(run, '06-判定')
     // 文件：判定块里的长谈记录、缺口、注释
@@ -458,7 +458,7 @@ test('说反了躲不掉：讲成「加上」，学生拿误解问，点先跳�
     // 聊到哪了：跳过的那条写「跳过了」
     await c.getByTestId('fy-dots').click()
     await expect(c.getByTestId('fy-talk-list').locator('[data-k="c2"]')).toHaveAttribute('data-state', 'skipped')
-    await expect(c.getByTestId('fy-talk-list').locator('[data-k="c2"]')).toContainText('跳过了')
+    await expect(c.getByTestId('fy-talk-list').locator('[data-k="c2"]')).toContainText('已跳过')
     await page.keyboard.press('Escape')
     // 提前收尾：说反的那条软件先说穿（收尾前说穿），记讲错；没聊到的两条记没讲到
     await c.getByTestId('fy-wrap').click()
@@ -470,7 +470,7 @@ test('说反了躲不掉：讲成「加上」，学生拿误解问，点先跳�
     await expect(v).toHaveAttribute('data-verdict', 'fail', { timeout: 15_000 })
     await expect(v.locator('[data-k="c2"]')).toHaveAttribute('data-state', 'wrong')
     await expect(v).toContainText('收尾时还有2条没聊到')
-    await expect(v.getByTestId('fy-long-line')).toContainText('问了2次')
+    await expect(v.getByTestId('fy-long-line')).toContainText('已问 2 次')
     m = await metaOf(run, (x) => x.status === 'judged')
     expect(m.asked.find((a) => a.act === 'reveal')).toEqual({ act: 'reveal', point: 'c2', flip: 1, end: 1 })
     expect(m.states?.find((s) => s.id === 'c2')?.state).toBe('wrong')
@@ -503,7 +503,7 @@ test('三轮用完点「接着聊下去」：这一轮转成聊到底，前面�
     await asked(c)
     await say(c, '两个参数一起改。')
     await expect(c.getByTestId('fy-finish')).toBeVisible({ timeout: 15_000 })
-    await expect(c.locator('.fy-done')).toContainText('问了3轮。了解即可的不追问。')
+    await expect(c.locator('.fy-done')).toContainText('已问 3 轮。「了解即可」的内容不追问。')
     await expect(c.getByTestId('fy-go-long')).toHaveText('接着聊下去')
     // 两行：上行那句一行写完，下行两颗靠右（间距 6），黑的只有「讲完了，看判定」
     const end = await c.locator('.fy-done.end').evaluate((el) => {
@@ -527,7 +527,7 @@ test('三轮用完点「接着聊下去」：这一轮转成聊到底，前面�
     await expect(c.getByTestId('fy-finish')).toHaveCount(0)
     await expect(c.getByTestId('fy-go-long')).toHaveCount(0)
     await expect(c.getByTestId('fy-wrap')).toBeVisible()
-    await expect(c.getByTestId('fy-long-meta')).toContainText('聊到底 · 问了4次')
+    await expect(c.getByTestId('fy-long-meta')).toContainText('聊到底 · 已问 4 次')
     await expect(lastStudent(c)).toContainText('带数的例子')
     m = await metaOf(run, (x) => x.mode === 'long')
     // 前面三问照算（答上了），接着问的是第 4 问
@@ -586,20 +586,20 @@ test('聊了多久（单次最多 10 分钟、暂停不算）、聊过 20 分钟
     await say(c, '先随便猜一个初始值，然后一步步往下走。每一步把 θ 减去学习率乘坡度，沿负梯度走。')
     await asked(c)
     // 第一问：没过时间
-    await expect(c.getByTestId('fy-long-meta')).toHaveText(' · 聊到底 · 问了1次')
+    await expect(c.getByTestId('fy-long-meta')).toHaveText(' · 聊到底 · 已问 1 次')
     // 过了 25 分钟才答：只算 10 分钟
     await page.clock.setFixedTime(t0 + 25 * 60_000)
     await say(c, '学习率就是一个数吧。')
     await asked(c)
-    await expect(c.getByTestId('fy-long-meta')).toHaveText(' · 聊到底 · 问了2次 · 10分钟')
+    await expect(c.getByTestId('fy-long-meta')).toHaveText(' · 聊到底 · 已问 2 次 · 10 分钟')
     let m = await metaOf(run, (x) => x.secs === 600)
     await page.clock.setFixedTime(t0 + 36 * 60_000)
     await say(c, '它影响速度吧。')
     await asked(c)
-    await expect(c.getByTestId('fy-long-meta')).toHaveText(' · 聊到底 · 问了3次 · 20分钟')
+    await expect(c.getByTestId('fy-long-meta')).toHaveText(' · 聊到底 · 已问 3 次 · 20 分钟')
     // 聊过 20 分钟：列头多一行灰字，能点掉
     const tired = c.getByTestId('fy-long-tired')
-    await expect(tired).toHaveText('聊了挺久了，累了可以先暂停，下次从这里接着问')
+    await expect(tired).toHaveText('本次对话时间较长，可暂停，下次从此处继续')
     // 列头多了一行：回答框还贴着底，没被列底裁掉
     await expect.poll(() => answerGap(c)).toBe(12)
     await shot(run, '08-聊了挺久')
@@ -624,7 +624,7 @@ test('聊了多久（单次最多 10 分钟、暂停不算）、聊过 20 分钟
     await expect(c.getByTestId('fy-reveal')).toHaveCount(1)
     m = await metaOf(run, (x) => x.asked.some((a) => a.act === 'reveal'))
     expect(m.secs).toBe(1380)
-    await expect(c.getByTestId('fy-long-meta')).toHaveText(' · 聊到底 · 问了4次 · 23分钟')
+    await expect(c.getByTestId('fy-long-meta')).toHaveText(' · 聊到底 · 已问 4 次 · 23 分钟')
   } finally {
     await run.close()
   }

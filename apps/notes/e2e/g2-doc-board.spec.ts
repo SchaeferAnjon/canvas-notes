@@ -68,7 +68,7 @@ test('文档切到白板：按节摆成列、只看不写；拖进别的列文�
     await expect(board(page).locator('.db-col h3 .truncate')).toHaveText(['出发前', '住哪', '路线', '第3页 · 冰川为什么是蓝的'])
     await expect(col(page, '出发前').locator('.db-card')).toHaveCount(2)
     await expect(col(page, '路线').locator('.db-gap')).toHaveCount(1)
-    await expect(col(page, '路线').locator('.db-card[data-kind="table"] .kh')).toHaveText('表格2行 × 2列')
+    await expect(col(page, '路线').locator('.db-card[data-kind="table"] .kh')).toHaveText('表格2 行 × 2 列')
     await expect(col(page, '第 3 页 · 冰川为什么是蓝的').locator('.db-card[data-kind="ask"]')).toHaveCount(1)
     await page.screenshot({ path: 'test-results/g2-docboard.png' })
     // 只看：文件一个字都不变
@@ -118,7 +118,7 @@ test('文档切到白板：按节摆成列、只看不写；拖进别的列文�
     const dlg = page.getByRole('dialog', { name: '全文' })
     await expect(dlg).toContainText('黑沙滩')
     await page.screenshot({ path: 'test-results/g2-docboard-full.png' })
-    await dlg.getByRole('button', { name: '在文档里看' }).click()
+    await dlg.getByRole('button', { name: '在文档中查看' }).click()
     await expect(acts(page).getByRole('tab', { name: '文档' })).toHaveAttribute('aria-selected', 'true')
     await acts(page).getByRole('tab', { name: '白板' }).click()
 
@@ -143,7 +143,7 @@ test('/整理当前白板：普通文档照同一套规则摆（按节、去掉�
     const box = page.getByRole('textbox', { name: '问 AI' })
     await box.fill('/整理当前白板')
     await box.press('Enter')
-    await expect(page.getByTestId('ai-msg').last()).toContainText('照文档的节摆好了：4列')
+    await expect(page.getByTestId('ai-msg').last()).toContainText('已按文档各节排列：4 列')
     await expect(board(page).locator('.db-card.placed')).toHaveCount(0)
     await waitSaved(page)
     expect(readFileSync(join(vault, '冰岛十天环岛.md'), 'utf8')).toBe(TRAVEL)

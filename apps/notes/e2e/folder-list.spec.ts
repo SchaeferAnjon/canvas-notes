@@ -75,7 +75,7 @@ test('文件夹首页「全部 N 份 · 打开列表看」开这个文件夹里�
     await run.app.evaluate(({ app }, u) => app.emit('open-url', { preventDefault: () => undefined }, u), 'canvas-notes://open?file=' + encodeURIComponent(DIR))
     await expect(home(page)).toHaveAttribute('data-folder', DIR)
     await expect(widget(page).getByTestId('pararead-row')).toHaveCount(6)
-    await expect(widget(page).locator('.fw-more')).toHaveText('全部8份 · 打开列表看')
+    await expect(widget(page).locator('.fw-more')).toHaveText('全部 8 份 · 打开列表看')
     await widget(page).locator('.fw-more').click()
 
     // 中间开「研究 · PDF」：正好这 8 份，别处的 3 份不在；默认和组件一样最近读的在前
@@ -84,11 +84,11 @@ test('文件夹首页「全部 N 份 · 打开列表看」开这个文件夹里�
     await expect(list(page).getByTestId('flist-pdf')).toHaveCount(8)
     await expect(list(page)).not.toContainText('外面')
     await expect(list(page).locator('.fl-hd')).toHaveText(/研究.*PDF/)
-    await expect(page.getByTestId('tab-acts')).toContainText('8份 PDF')
+    await expect(page.getByTestId('tab-acts')).toContainText('8 份 PDF')
     await expect(pdfNames(page)).toHaveText(['论文 3', '论文 5', '论文 2', '论文 1', '论文 4', '论文 6', '论文 7', '论文 8'])
     // 每份带读到多少，没读过的写「没读过」
     await expect(list(page).getByTestId('flist-pdf').first().getByTestId('flist-read')).toHaveText('80%')
-    await expect(list(page).getByTestId('flist-pdf').filter({ hasText: '论文 7' }).getByTestId('flist-read')).toHaveText('没读过')
+    await expect(list(page).getByTestId('flist-pdf').filter({ hasText: '论文 7' }).getByTestId('flist-read')).toHaveText('未读')
     await expect(list(page).getByTestId('flist-pdf').first().getByRole('button', { name: '读' })).toBeVisible()
     await expect(list(page).getByTestId('flist-pdf').first().getByRole('button', { name: '笔记' })).toBeDisabled()
 
@@ -118,8 +118,8 @@ test('文件夹首页「全部 N 份 · 打开列表看」开这个文件夹里�
     // 回首页：「笔记和导图 · 全部 5 篇」只列这个文件夹的 5 篇
     await list(page).locator('.fl-hd .lnk').click()
     await expect(home(page)).toHaveAttribute('data-folder', DIR)
-    await expect(home(page).locator('.fw-more', { hasText: '全部5篇 · 打开列表看' })).toBeVisible()
-    await home(page).locator('.fw-more', { hasText: '全部5篇 · 打开列表看' }).click()
+    await expect(home(page).locator('.fw-more', { hasText: '全部 5 篇 · 打开列表看' })).toBeVisible()
+    await home(page).locator('.fw-more', { hasText: '全部 5 篇 · 打开列表看' }).click()
     await expect(tabOn(page)).toHaveText('研究 · 笔记和导图')
     await expect(list(page).getByTestId('flist-file')).toHaveCount(5)
     // 默认照组件的排法（改过，新的在前）

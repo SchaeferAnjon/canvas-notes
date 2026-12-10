@@ -19,7 +19,7 @@ const CHROMIUM = { ...(process.env.CN_CHROMIUM ? { executablePath: process.env.C
 const W = 1440
 const H = 887
 const LECTURE = '# 第2讲 预备知识\n\n## 张量\n\n张量就是多维数组，矩阵是两个轴的张量。\n\n## 广播\n\n形状不同时自动扩展。\n'
-const MINE = { version: 1, own: [{ id: 'own-tidy', name: '整理成通顺笔记', kind: 'ai', target: '1. 分节', rules: [{ t: '按书的章节分节，每节一个「##」小标题' }], where: ['doc'], write: 'inplace', desc: '照「学习笔记」4 轮前后的对比提炼，每次先给你看' }] }
+const MINE = { version: 1, own: [{ id: 'own-tidy', name: '整理成通顺笔记', kind: 'ai', target: '1. 分节', rules: [{ t: '按书的章节分节，每节一个「##」小标题' }], where: ['doc'], write: 'inplace', desc: '按「学习笔记」4 轮前后的对比提炼，每次先预览' }] }
 
 /** 整个窗口截下来（右栏网页也在里面） */
 async function winShot(run: Running): Promise<Buffer> {
@@ -80,10 +80,10 @@ for (const dark of [false, true]) {
       // 小样没画的三处只截软件：右键往下挪以后底栏那一句、打一个字筛、先给你看
       const sm = page.getByTestId('slash-menu')
       await sm.locator('.it:has(.n:text-is("截图转成文字"))').click({ button: 'right' })
-      await page.getByRole('menu', { name: '截图转成文字' }).getByRole('menuitem', { name: '往下挪' }).click()
-      await expect(sm.locator('.ft .sl-toast')).toContainText('往下挪了一格')
+      await page.getByRole('menu', { name: '截图转成文字' }).getByRole('menuitem', { name: '下移' }).click()
+      await expect(sm.locator('.ft .sl-toast')).toContainText('下移一格')
       writeFileSync(join(SHOTS!, `app-slash-toast-${tone}.png`), await winShot(run))
-      await sm.locator('.ft .sl-toast').getByRole('button', { name: '撤回' }).click()
+      await sm.locator('.ft .sl-toast').getByRole('button', { name: '撤销' }).click()
       await expect(sm.locator('.it:not(.put) .n').nth(1)).toHaveText('截图转成文字')
       await box(page).click()
       await page.keyboard.press('End')
@@ -95,10 +95,10 @@ for (const dark of [false, true]) {
       await page.keyboard.press('Enter')
       await expect(page.getByTestId('proposal-bar')).toBeVisible({ timeout: 15_000 })
       writeFileSync(join(SHOTS!, `app-proposal-${tone}.png`), await winShot(run))
-      await page.getByTestId('proposal-bar').getByRole('button', { name: '不要' }).click()
+      await page.getByTestId('proposal-bar').getByRole('button', { name: '丢掉' }).click()
       await expect(page.getByTestId('proposal-bar')).toHaveCount(0)
       // 视频：右栏网页开着视频时 AI 是边读边问那一格
-      await rail(page).getByRole('button', { name: '网页' }).click()
+      await rail(page).getByRole('button', { name: '网页', exact: true }).click()
       const web = page.getByRole('complementary', { name: '网页' })
       await web.getByRole('textbox', { name: '网址' }).fill(`${base}/watch?v=${FAKE_VIDEO_ID}`)
       await web.getByRole('textbox', { name: '网址' }).press('Enter')

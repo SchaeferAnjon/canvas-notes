@@ -128,7 +128,7 @@ export function CardBody(props: {
         <span className="sq" style={{ background: n.board!.color }} />
         <span>
           <b>{titleOf(n.path)}</b>
-          <span className="meta num">{t('{n}张卡片', { n: n.board!.cards })}</span>
+          <span className="meta num">{t('{n} 张卡片', { n: n.board!.cards })}</span>
         </span>
       </div>
     )

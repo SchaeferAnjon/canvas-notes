@@ -93,7 +93,7 @@ export function WebReadTab(props: { url: string; title: string; active: boolean;
         ],
       })
       setSaved(res.path)
-      props.onNotice(`已存成${res.path} · 带原网址`)
+      props.onNotice(`已保存为 ${res.path} · 带原网址`)
     } catch (e) {
       props.onNotice(errText(e))
     } finally {
@@ -124,7 +124,7 @@ export function WebReadTab(props: { url: string; title: string; active: boolean;
         <>
           <BiBar
             langs={`${langsLine(want.slice(0, 40).map((b) => b.text).join(' '))} · ${page.site}`}
-            status={`${busy ? '正在翻 · ' : ''}译文${done}/${want.length}段`}
+            status={`${busy ? '正在翻 · ' : ''}译文 ${done}/${want.length} 段`}
             busy={busy}
             saved={saved}
             saving={saving}
@@ -137,7 +137,7 @@ export function WebReadTab(props: { url: string; title: string; active: boolean;
         </>
       ) : (
         <div className="pdferr">
-          这一页的正文没记下来（软件重开过）。
+          此页正文未保存（应用重新打开过）。
           <button type="button" className="btn btn-sm" onClick={() => props.onBackToWeb(props.url)}>
             <Codicon name="globe" size={14} />
             回到网页

@@ -110,15 +110,15 @@ export function OutlineView(props: { tab: Tab | null; doc(): NoteDoc | null; onC
     setCur(i)
   }
 
-  const sub = kind === 'pdf' ? t('PDF自带的目录') : items && path ? path.split('/').pop()!.replace(/\.md$/i, '') : undefined
+  const sub = kind === 'pdf' ? t('PDF 自带的目录') : items && path ? path.split('/').pop()!.replace(/\.md$/i, '') : undefined
   return (
     <aside className="right outline" aria-label={t('大纲')}>
       <ViewHead title={t('大纲')} sub={sub}>
-        <HeadBtn icon="close" label={t('收起右栏')} onClick={props.onClose} />
+        <HeadBtn icon="close" label={t('隐藏右栏')} onClick={props.onClose} />
       </ViewHead>
       <div className="vbody" role="list" aria-label={t('大纲条目')}>
-        {!kind && <p className="none">{t('这一页没有大纲。文档、PDF、白板才有。')}</p>}
-        {kind && items?.length === 0 && <p className="none">{kind === 'pdf' ? t('这份PDF没有自带目录。') : t('还没有标题。用 # 写标题，这里就会列出来。')}</p>}
+        {!kind && <p className="none">{t('此页没有大纲（仅文档、PDF、白板有大纲）')}</p>}
+        {kind && items?.length === 0 && <p className="none">{kind === 'pdf' ? t('这份 PDF 没有自带目录。') : t('无标题。使用 # 添加标题后将在此列出。')}</p>}
         {items?.map((o, i) => (
           <button key={i} role="listitem" className={'ol' + (i === cur ? ' on' : '')} style={{ '--d': o.depth } as React.CSSProperties} onClick={() => go(o, i)}>
             <span className="truncate">{o.text}</span>

@@ -1,6 +1,6 @@
 // 送 Anki 时 8765 被别的程序占着（task-tz7y3，用户截图「Anki 的回答读不懂」：`python3 -m http.server 8765` 对 POST 回 501 的 HTML）：
-// 本机假服务（端口让系统挑，不碰真的 8765）回各种不是 AnkiConnect 的东西，都说「端口被别的程序占着」并写出占着它的程序和进程号；
-// 连不上照旧是「Anki 没开」；真 AnkiConnect 形状的假服务照旧能送
+// 本机假服务（端口让系统挑，不碰真的 8765）回各种不是 AnkiConnect 的东西，都说「端口被其他程序占用」并写出占着它的程序和进程号；
+// 连不上照旧是「Anki 未打开」；真 AnkiConnect 形状的假服务照旧能送
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
@@ -71,9 +71,9 @@ async function caught(p: Promise<unknown>): Promise<AnkiConnectError> {
 function expectBusy(e: AnkiConnectError) {
   expect(e.kind).toBe('port')
   expect(e.message).not.toContain('读不懂')
-  expect(e.message).toContain(`${port}端口被别的程序占着`)
-  expect(e.message).toContain('不是AnkiConnect。关掉它，重启Anki再送。')
-  if (process.platform === 'darwin') expect(e.message).toContain(`进程号${process.pid}`)
+  expect(e.message).toContain(`端口 ${port} 被其他程序占用`)
+  expect(e.message).toContain('不是 AnkiConnect。关闭该程序，重启 Anki 后再发送。')
+  if (process.platform === 'darwin') expect(e.message).toContain(`进程号 ${process.pid}`)
 }
 
 describe('8765 上回的不是 AnkiConnect', () => {
@@ -110,7 +110,7 @@ describe('8765 上回的不是 AnkiConnect', () => {
 })
 
 describe('照旧', () => {
-  it('连不上：说 Anki 没开 / 没装 AnkiConnect（kind off）', async () => {
+  it('连不上：说 Anki 未打开 / 未安装 AnkiConnect（kind off）', async () => {
     const s = createServer()
     await new Promise<void>((r) => s.listen(0, '127.0.0.1', r))
     const free = (s.address() as AddressInfo).port
@@ -118,14 +118,14 @@ describe('照旧', () => {
     process.env.CN_ANKI_URL = `http://127.0.0.1:${free}`
     const e = await caught(sendCards([card]))
     expect(e.kind).toBe('off')
-    expect(e.message).toContain('Anki 没开着，或者没装 AnkiConnect 插件')
+    expect(e.message).toContain('Anki 未打开，或未安装 AnkiConnect 插件')
   })
 
   it('AnkiConnect 自己回的错误照旧原样说（不当成端口被占）', async () => {
     handler = (_b, res) => json(res, { result: null, error: 'valid api key must be provided' })
     const e = await caught(call('version'))
     expect(e.kind).toBe('api')
-    expect(e.message).toBe('Anki 回了一个错误：valid api key must be provided')
+    expect(e.message).toBe('Anki 返回错误：valid api key must be provided')
   })
 
   it('真 AnkiConnect 形状的假服务：照旧送进去', async () => {

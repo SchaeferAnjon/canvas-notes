@@ -116,8 +116,11 @@ export function WebView(props: {
     const onIpc = (e: Event) => {
       const { channel, args } = e as Event & { channel: string; args: unknown[] }
       if (channel === 'cn:sel') {
-        // 选中一段的小条上点了什么（讲解一下、翻译 + 讲一讲、引用、剪藏、⋯ 里的几样）
+        // 选中一段的小条上点了什么（讲解一下、引用、剪藏、⋯ 里的几样，译文小卡上的「问 AI」）
         webSelIpc(w, args[0])
+      } else if (channel === 'cn:tr-copy') {
+        // 网页里译文小卡上的「拷贝」（task-7g4l8）：写进剪贴板（同界面里那张卡）
+        if (typeof args[0] === 'string') void window.cnMenu.copyText(args[0].slice(0, 100_000))
       } else if (channel === 'cn:bar-seen') {
         // 刚存好的那颗在小条上描过一圈了（task-26nz7）
         webBarSeen()

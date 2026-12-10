@@ -136,7 +136,7 @@ export function TypeChips(props: { value: TypeFilter; onChange(t: TypeFilter): v
       {hidden.length > 0 && (
         <button
           className="chip more"
-          aria-label={t('还有{n}样', { n: hidden.length })}
+          aria-label={t('还有 {n} 样', { n: hidden.length })}
           data-tip={list(hidden.map((k) => label[k]))}
           onClick={(e) => void menuAt(e, hidden.map((k) => ({ label: label[k], checked: value === k, run: () => props.onChange(k) })))}
         >

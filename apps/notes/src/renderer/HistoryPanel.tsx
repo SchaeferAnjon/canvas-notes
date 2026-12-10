@@ -95,10 +95,10 @@ export function HistoryPanel(props: {
     const next = !hide
     setHideInternal(next)
     setMore(null)
-    if (next) return props.onNotice(t('藏起了软件自己的设置文件'))
+    if (next) return props.onNotice(t('已隐藏应用设置文件'))
     void window.cn.history(100).then((all) => {
       const n = all.filter((c) => c.files.length > 0 && c.files.every((f) => internal(f) && !isKeep(f.path))).length
-      props.onNotice(n ? t('设置文件也列出来了：多了{n}次提交', { n }) : t('设置文件也列出来了'))
+      props.onNotice(n ? t('已列出设置文件：增加 {n} 次提交', { n }) : t('已列出设置文件'))
     })
   }
   // 还没提交的改动：藏着设置文件时也不数它们
@@ -110,12 +110,12 @@ export function HistoryPanel(props: {
       <div className="rhead">
         <Codicon name="history" size={16} className="ci" />
         <b>{t('历史')}</b>
-        <span className="meta">{t('最近100次')}</span>
+        <span className="meta">{t('最近 100 次')}</span>
         <span className="sp" />
         <button className={'iconbtn' + (more ? ' on' : '')} aria-label={t('更多')} aria-expanded={!!more} data-tip={t('更多')} data-side="below" onClick={(e) => setMore(more ? null : e.currentTarget)}>
           <Codicon name="ellipsis" size={14} />
         </button>
-        <button className="iconbtn" aria-label={t('关上历史')} onClick={props.onClose}>
+        <button className="iconbtn" aria-label={t('关闭历史')} onClick={props.onClose}>
           <Codicon name="close" size={14} />
         </button>
       </div>
@@ -123,10 +123,9 @@ export function HistoryPanel(props: {
         <Popover anchor={more.closest<HTMLElement>('.rhead') ?? more} gap={6} label={t('历史的设置')} className="pop12 hist-more" align="end" onClose={() => setMore(null)}>
           <button className="pi" role="menuitemcheckbox" aria-checked={hide} onClick={toggleHide}>
             <Codicon name={hide ? 'eye-closed' : 'eye'} size={14} />
-            <span>{t('藏起软件自己的设置文件')}</span>
+            <span>{t('在历史中隐藏应用设置文件')}</span>
             {hide && <Codicon name="check" size={14} className="ck" />}
           </button>
-          <p className="pnote">{t('左栏、首页、置顶这些设置的改动不列出来')}</p>
         </Popover>
       )}
       <div className="rbody">
@@ -134,18 +133,18 @@ export function HistoryPanel(props: {
         {props.changes.length > 0 && (
           <div className="hist-pending" data-testid="history-pending">
             {/* 点这一行：中间栏开对比标签，看上次提交以后改了什么（和点一次提交一样）；量词和底栏「N处没提交」一样用「处」 */}
-            <button className="hp" onClick={() => props.onOpenDiff({ kind: 'working' }, t('还没提交的改动'))}>
+            <button className="hp" onClick={() => props.onOpenDiff({ kind: 'working' }, t('未提交的改动'))}>
               <i className="cdot" />
-              <span className="subj">{t('还没提交的改动')}</span>
+              <span className="subj">{t('未提交的改动')}</span>
               {/* 一行放不下时省略号，悬停看全（英文的「Auto-commits every 10 minutes」长） */}
               <span
                 className="when"
                 title={[
-                  pendingSettings ? t('软件自己的设置') : pending.length === 1 ? name(pending[0]!.path) : t('{n}处', { ctx: '没提交', n: pending.length }),
+                  pendingSettings ? t('应用自己的设置') : pending.length === 1 ? name(pending[0]!.path) : t('{n} 处', { ctx: '没提交', n: pending.length }),
                   props.autoMinutes ? t('{every}自动提交', { every: autoCommitLabel(props.autoMinutes) }) : t('不自动提交'),
                 ].join(' · ')}
               >
-                {pendingSettings ? t('软件自己的设置') : pending.length === 1 ? name(pending[0]!.path) : t('{n}处', { ctx: '没提交', n: pending.length })} · {props.autoMinutes ? t('{every}自动提交', { every: autoCommitLabel(props.autoMinutes) }) : t('不自动提交')}
+                {pendingSettings ? t('应用自己的设置') : pending.length === 1 ? name(pending[0]!.path) : t('{n} 处', { ctx: '没提交', n: pending.length })} · {props.autoMinutes ? t('{every}自动提交', { every: autoCommitLabel(props.autoMinutes) }) : t('不自动提交')}
               </span>
             </button>
             <button
@@ -161,11 +160,11 @@ export function HistoryPanel(props: {
               }}
             >
               <Codicon name="git-commit" size={12} />
-              {committing ? t('正在提交') : t('现在提交')}
+              {committing ? t('正在提交') : t('立即提交')}
             </button>
           </div>
         )}
-        {commits?.length === 0 && !props.changes.length && <p className="list-empty">{t('还没有提交。')}</p>}
+        {commits?.length === 0 && !props.changes.length && <p className="list-empty">{t('尚无提交。')}</p>}
         {commits?.map((c, i) => {
           const rows = rowsOf(c, hide)
           const gear = !hide && c.files.length > 0 && c.files.every((f) => internal(f) && !isKeep(f.path))
@@ -178,14 +177,14 @@ export function HistoryPanel(props: {
                 // 先拦住系统默认的菜单（再问主进程要不要「放回」，问完才弹）
                 e.preventDefault()
                 e.stopPropagation()
-                const base: MenuEntry[] = [{ label: t('看这次改了什么'), run: () => props.onOpenDiff({ kind: 'commit', hash: c.hash, ...(hide ? { hide: true } : {}) }, `${c.subject.slice(0, 24)} · ${short(c.hash)}`) }]
+                const base: MenuEntry[] = [{ label: t('查看此次改动'), run: () => props.onOpenDiff({ kind: 'commit', hash: c.hash, ...(hide ? { hide: true } : {}) }, `${c.subject.slice(0, 24)} · ${short(c.hash)}`) }]
                 const tail: MenuEntry[] = ['-', { label: t('拷贝提交号'), run: () => copy(c.hash) }, { label: t('拷贝说明'), run: () => copy(c.subject) }]
                 // 这次删过文件：问一下现在还能放回几个（同一个文件夹里有一样内容的就算放回过了）
                 void window.cn.restorable(c.hash).then(
                   (r) => {
                     const back: MenuEntry[] = !r.deleted.length
                       ? []
-                      : ['-', r.available.length ? { label: t('把删掉的 {n} 个文件放回来', { n: r.available.length }), run: () => void restore(c) } : { label: t('删掉的都已经放回来了'), enabled: false, run: () => undefined }]
+                      : ['-', r.available.length ? { label: t('恢复已删除的 {n} 个文件', { n: r.available.length }), run: () => void restore(c) } : { label: t('已恢复全部删除的文件'), enabled: false, run: () => undefined }]
                     void showMenu([...base, ...back, ...tail])
                   },
                   () => void showMenu([...base, ...tail]),
@@ -197,7 +196,7 @@ export function HistoryPanel(props: {
                 <span className="subj">{c.subject}</span>
                 <span className="when">
                   {when(Date.parse(c.date), { time: true })} · <code>{short(c.hash)}</code>
-                  {rows.length ? ' · ' + t('{n}个文件', { n: rows.length }) : ''}
+                  {rows.length ? ' · ' + t('{n} 个文件', { n: rows.length }) : ''}
                 </span>
               </button>
               {openHash === c.hash && rows.length > 0 && (
@@ -211,28 +210,28 @@ export function HistoryPanel(props: {
                         role="listitem"
                         className={'fr' + (cur === c.hash + ':' + f.path ? ' on' : '') + (gone ? ' gone' : '') + (f.kind === 'gear' ? ' gear' : '')}
                         data-kind={f.kind}
-                        title={gone ? t('{path}（现在已经不在原处了）', { path: label }) : label}
+                        title={gone ? t('{path}（已不在原处）', { path: label }) : label}
                         onClick={() => diff(c, f.path)}
                         onDoubleClick={() => {
                           if (!gone) return app().openHere(f.path)
                           // 这次删掉的：说一句右键能放回；别的（挪走了、后来删的）照旧说「看这一版」
                           void window.cn.restorable(c.hash).then(
-                            (r) => app().notice(r.available.includes(f.path) ? t('这篇已经删了：右键「放回这一篇」') : t('「{name}」现在已经不在原处了（挪走或删了），右键「看这一版」', { name: name(f.path) }), 'info'),
-                            () => app().notice(t('「{name}」现在已经不在原处了（挪走或删了），右键「看这一版」', { name: name(f.path) })),
+                            (r) => app().notice(r.available.includes(f.path) ? t('此笔记已删除：右键「恢复笔记」') : t('「{name}」已不在原处（已移动或删除），右键「查看此版本」', { name: name(f.path) }), 'info'),
+                            () => app().notice(t('「{name}」已不在原处（已移动或删除），右键「查看此版本」', { name: name(f.path) })),
                           )
                         }}
                         onContextMenu={(e) => {
                           const open: MenuEntry[] = [
                             { label: t('打开'), enabled: !gone, run: () => app().openHere(f.path) },
-                            { label: t('在新标签打开'), enabled: !gone, run: () => app().openFile(f.path) },
-                            { label: t('看这一版'), run: () => version(c, f.path) },
+                            { label: t('在新标签页中打开'), enabled: !gone, run: () => app().openFile(f.path) },
+                            { label: t('查看此版本'), run: () => version(c, f.path) },
                           ]
                           const tail: MenuEntry[] = ['-', { label: t('在访达中显示'), enabled: !gone, run: () => window.cnMenu.reveal(f.path) }, { label: t('拷贝路径'), run: () => copy(app().absPath(f.path)) }]
                           if (!gone || f.kind !== 'mine') return void menuAt(e, [...open, ...tail])
                           e.preventDefault()
                           e.stopPropagation()
                           void window.cn.restorable(c.hash).then(
-                            (r) => void showMenu([...open, ...(r.available.includes(f.path) ? [{ label: t('放回这一篇'), run: () => void restore(c, [f.path]) }] : []), ...tail]),
+                            (r) => void showMenu([...open, ...(r.available.includes(f.path) ? [{ label: t('恢复笔记'), run: () => void restore(c, [f.path]) }] : []), ...tail]),
                             () => void showMenu([...open, ...tail]),
                           )
                         }}

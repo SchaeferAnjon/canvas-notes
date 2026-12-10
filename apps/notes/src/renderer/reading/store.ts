@@ -320,9 +320,9 @@ let listening = false
 /** 上次关软件时没答完的那条记成停下了；正在记笔记、做可视化的记成没做完 */
 const settled = (m: ReadingMsg): ReadingMsg =>
   m.role === 'ai' && !m.text && !m.error
-    ? { ...m, error: '没答完（软件关了）' }
+    ? { ...m, error: '未答完（应用已退出）' }
     : m.note === 'writing' || m.viz?.state === 'making'
-      ? { ...m, ...(m.note === 'writing' ? { note: undefined } : {}), ...(m.viz?.state === 'making' ? { viz: { state: 'error' as const, error: '软件关了，没做完' } } : {}) }
+      ? { ...m, ...(m.note === 'writing' ? { note: undefined } : {}), ...(m.viz?.state === 'making' ? { viz: { state: 'error' as const, error: '应用已退出，未完成' } } : {}) }
       : m
 
 export async function load(pdf: string) {
@@ -579,9 +579,9 @@ export function unstage(pdf: string, keepText = false) {
 
 /** 一块材料从哪来（输入框顶上那一排小卡上写的）：PDF「第28页」「第28页 · 我框的」，网页「2.2.1 读取数据集 · 我框的」，HTML「旋转矩阵 · 我框的」 */
 function matSrc(pdf: string, p: Pending): string {
-  if (p.web && /^https?:/i.test(p.web.url)) return `${backLabel({ ...(p.web.head ? { head: p.web.head } : {}), title: p.web.title, url: p.web.url })}${p.quote ? '' : ' · 我框的'}`
-  if (p.web) return `${(pdf.split('/').pop() ?? pdf).replace(/\.[^.]+$/, '')} · 我框的`
-  return p.quote ? `第${p.page}页` : `第${p.page}页 · 我框的`
+  if (p.web && /^https?:/i.test(p.web.url)) return `${backLabel({ ...(p.web.head ? { head: p.web.head } : {}), title: p.web.title, url: p.web.url })}${p.quote ? '' : ' · 框选截图'}`
+  if (p.web) return `${(pdf.split('/').pop() ?? pdf).replace(/\.[^.]+$/, '')} · 框选截图`
+  return p.quote ? `第 ${p.page} 页` : `第 ${p.page} 页 · 框选截图`
 }
 
 /**
@@ -622,7 +622,7 @@ export function closed(pdf: string) {
 /** 截一块：按 PDF 本身重新画，不受屏幕上的缩放影响；按 PDF 100% 的 2 倍画（笔记里按 100% 的宽显示，CN-111） */
 export async function cropOf(pdf: string, page: number, rect?: Rect) {
   const doc = pdfDoc(pdf)
-  if (!doc) throw new Error('PDF还没打开')
+  if (!doc) throw new Error('PDF 尚未打开')
   return renderCrop(doc, page, rect, undefined, 2)
 }
 
@@ -816,7 +816,7 @@ export interface Noted {
   quote?: string
 }
 function told(pdf: string, th: ReadingThread, side?: { quote: string; ask?: string }) {
-  const at = th.page > 0 ? `第${th.page}页` : th.found === 'none' ? `「${UNPLACED}」` : ''
+  const at = th.page > 0 ? `第 ${th.page} 页` : th.found === 'none' ? `「${UNPLACED}」` : ''
   const under = at + (side?.ask ? `「${side.ask.replace(/\s+/g, ' ').trim().slice(0, 10)}」` : '')
   const text = side ? (under ? `旁支也记进了笔记，挂在${under}下面` : '旁支也记进了笔记') : `记进《${titleOf(get(pdf).note.path)}》${at}`
   window.dispatchEvent(new CustomEvent<Noted>(NOTED, { detail: { pdf, thread: th.id, text, ...(side ? { quote: side.quote } : {}) } }))
@@ -825,7 +825,7 @@ function told(pdf: string, th: ReadingThread, side?: { quote: string; ask?: stri
 /** 这一问的提交（「改了 N 个文件 · 撤回」）或没提交上的那句 */
 function changeOf(res: AskResult): Partial<ReadingMsg> {
   if (res.commit) return { change: { commit: res.commit, kinds: res.kinds ?? {}, ...(res.moved ? { moved: res.moved } : {}) } }
-  if (res.failed) return { warn: `改好了，提交没成功：${res.failed.failed}` }
+  if (res.failed) return { warn: `已修改，提交失败：${res.failed.failed}` }
   return {}
 }
 
@@ -1122,12 +1122,12 @@ export function stop(pdf: string) {
  */
 function readOf(th: ReadingThread, answer: string, sections: AskSection[] = [], how?: ReadingThread['found']): string {
   if (th.web?.t !== undefined) return `接着${fmtTime(th.web.t)}那一问`
-  if (th.web && /^https?:/i.test(th.web.url)) return `读了网页这一段${th.page > 0 ? ` · 对上第${th.page}页` : ''}`
+  if (th.web && /^https?:/i.test(th.web.url)) return `读了网页这一段${th.page > 0 ? ` · 对上第 ${th.page} 页` : ''}`
   if (th.web) return `看了框的这一块`
   if (how === 'none') return '没认出截图是哪一页'
-  const line = answer ? readLine(th.page, answer, sections) : `读了第${th.page}页`
-  if (how === 'ocr') return line.replace(/^读了第\d+页/, `看的是第${th.page}页（按截图认出）`)
-  if (how === 'view') return line.replace(/^读了第\d+页/, `看的是第${th.page}页（你正看着的）`)
+  const line = answer ? readLine(th.page, answer, sections) : `已读取第 ${th.page} 页`
+  if (how === 'ocr') return line.replace(/^读了第 ?\d+ ?页/, `看的是第 ${th.page} 页（按截图认出）`)
+  if (how === 'view') return line.replace(/^读了第 ?\d+ ?页/, `看的是第 ${th.page} 页（正在看的这页）`)
   return line
 }
 
@@ -1345,7 +1345,7 @@ function noteErr(e: unknown): string {
   const raw = String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
   if (/[\u4e00-\u9fff]/.test(raw)) return raw
   console.error('记笔记出错', e)
-  return '软件出了错，这段没记进去'
+  return '应用出错，此段未记入'
 }
 
 // ---------- 做个可视化（后台做，做好挂进笔记） ----------

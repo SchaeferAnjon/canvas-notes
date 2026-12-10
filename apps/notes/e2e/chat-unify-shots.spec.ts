@@ -76,7 +76,7 @@ test('对照图：读 PDF 的 AI 一栏', async () => {
 
     // 选一句直接「讲解一下」：发出去那条上面是引用的那一句（「…」），答完回答下面那排
     await pick()
-    await cap.getByRole('button', { name: /讲解一下/ }).click()
+    await cap.getByRole('button', { name: /讲解/ }).click()
     await expect(col.getByTestId('reading-msg').last()).toContainText('列就是基向量去哪', { timeout: 30_000 })
     await expect(col.getByTestId('reading-ans-acts').last()).toBeVisible({ timeout: 20_000 })
     await shot(col, '3-answer')

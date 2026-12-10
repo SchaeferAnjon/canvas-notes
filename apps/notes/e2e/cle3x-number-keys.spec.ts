@@ -234,7 +234,7 @@ test('筛选面板里数字的值：↑ ↓、滚轮不改值、不写文件；�
     const db = pane(page).locator('[data-part="数据库块"]')
     await db.locator('.base-tools').getByRole('button', { name: '筛选', exact: true }).click()
     const panel = page.getByRole('dialog', { name: '筛选' })
-    await panel.getByRole('button', { name: '加一条' }).click()
+    await panel.getByRole('button', { name: '新建' }).click()
     const r = panel.locator('.fbody > .frow').first()
     await r.getByRole('combobox', { name: '列' }).selectOption('年份')
     const val = r.locator('input[aria-label="值"]')

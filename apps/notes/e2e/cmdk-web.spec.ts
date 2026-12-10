@@ -61,7 +61,7 @@ test('网页「⋯」四组；调整这个菜单：点眼睛藏起「稍后再�
     await expect(more(page).getByRole('menuitemcheckbox', { name: '在127.0.0.1不拦广告' }).locator('.h')).toHaveText('127.0.0.1')
     // task-sta8n：书签栏默认不摆，「显示书签栏 ⇧⌘B」在书签一组；浏览器一组多了收起顶上。task-05p2w：「网页拉到最宽」并成「网页占满」（和右上角那颗同一个开关），「网页移到中间」改名「在中间开成一页」
     expect(await groupItems(page, '书签')).toEqual(['加书签', '书签首页', '书签和历史…', '显示书签栏'])
-    expect(await groupItems(page, '浏览器')).toEqual(['插件…', '导入Chrome登录…', '网页占满', '在中间开成一页', '收起顶上'])
+    expect(await groupItems(page, '浏览器')).toEqual(['插件…', '导入 Chrome 登录…', '网页占满', '在中间开成一页', '收起顶上'])
     // 量排版宽度（菜单弹出时有一点缩放动画，boundingBox 会小一点）
     expect(await more(page).evaluate((e) => (e as HTMLElement).offsetWidth)).toBe(280)
     await page.screenshot({ path: 'test-results/cmdk-web-menu.png' })
@@ -72,7 +72,7 @@ test('网页「⋯」四组；调整这个菜单：点眼睛藏起「稍后再�
     await more(page).getByRole('button', { name: '藏起「稍后再看」' }).click()
     await expect(more(page).locator('.wm-row.dim .mlabel')).toHaveText(['稍后再看'])
     // 插件… 是一把锁，点不动
-    await more(page).getByRole('button', { name: '一直在' }).click()
+    await more(page).getByRole('button', { name: '始终保留' }).click()
     await expect(more(page).locator('.wm-row.dim')).toHaveCount(1)
     // 「双语翻译」拖到「剪藏这一页」上面
     const tr = more(page).locator('.wm-row[data-wi="translate"] .grip')
@@ -120,7 +120,7 @@ test('自己设的快捷键在哪都能按：网页有焦点时按 ⌥⌘S 也�
       wc.sendInputEvent({ type: 'keyDown', keyCode: 'S', modifiers: ['alt', 'meta'] })
       wc.sendInputEvent({ type: 'keyUp', keyCode: 'S', modifiers: ['alt', 'meta'] })
     }, id)
-    await expect(page.locator('.toast-cn')).toContainText('这个库还没有远程仓库')
+    await expect(page.locator('.toast-cn')).toContainText('此库没有远程仓库')
   } finally {
     await run.close()
   }
@@ -180,7 +180,7 @@ test('剪藏来的维基：链接后面的域名小块 0 个，标题下写一�
     await expect(box).toBeFocused()
     await box.fill('https://example.com/冰川')
     await box.press('Enter')
-    await expect(page.locator('.toast-cn')).toContainText('链接改好了')
+    await expect(page.locator('.toast-cn')).toContainText('已更新链接')
     await waitSaved(page)
     expect(readFileSync(file, 'utf8')).toContain('[glaciers](https://example.com/冰川)')
 
@@ -189,7 +189,7 @@ test('剪藏来的维基：链接后面的域名小块 0 个，标题下写一�
     const items = menuLabels(await openedMenu(run))
     expect(items.slice(0, 6)).toEqual(['打开链接', '在中间栏打开', '用默认浏览器打开', '拷贝链接', '改链接…', '去掉链接'])
     await pickMenu(run, '去掉链接')
-    await expect(page.locator('.toast-cn')).toContainText('「Greenland」不再是链接 · ⌘Z 撤回')
+    await expect(page.locator('.toast-cn')).toContainText('「Greenland」不再是链接 · ⌘Z 撤销')
     expect(await editorText(page)).toContain('east of Greenland and')
     await page.keyboard.press('Meta+z')
     await expect.poll(() => editorText(page)).toContain(`[Greenland](${base}${W('Greenland')})`)

@@ -77,7 +77,7 @@ export function AiFeaturePick(props: { feature: AiFeature; name: string; onNotic
     if (p) features[props.feature] = p
     else delete features[props.feature]
     void window.cn.aiSetPrefs({ ...prefs, features }).then(
-      (nv) => (setV(nv), said.saved(hintFor(props.name, p ? labelOf(p) : t('跟默认')), () => void window.cn.aiSetPrefs(before).then(setV))),
+      (nv) => (setV(nv), said.saved(hintFor(props.name, p ? labelOf(p) : t('默认')), () => void window.cn.aiSetPrefs(before).then(setV))),
       (e) => props.onNotice(errText(e)),
     )
   }
@@ -85,13 +85,13 @@ export function AiFeaturePick(props: { feature: AiFeature; name: string; onNotic
     <AiPicker
       look="box"
       ids={{ family: `ai-pick-${props.feature}`, model: `ai-pick-${props.feature}-model`, effort: `ai-pick-${props.feature}-effort` }}
-      familyMenu={t('{name}用哪一家', { name: props.name })}
-      familyHead={t('{name}用哪一家', { name: props.name })}
+      familyMenu={t('{name}使用的引擎', { name: props.name })}
+      familyHead={t('{name}使用的引擎', { name: props.name })}
       label={props.name}
       families={engines.map(engineFamily)}
-      lead={{ label: t('跟默认'), sub: labelOf(prefs.default), logo: prefs.default.engine }}
+      lead={{ label: t('默认'), sub: labelOf(prefs.default), logo: prefs.default.engine }}
       value={valueOf(own)}
-      unsetEffort={{ label: t('默认档'), note: t('不指定，用它自己的') }}
+      unsetEffort={{ label: t('默认'), note: t('不指定，用它自己的') }}
       onFamily={(id) => set(id === null ? null : nextPick(own, engines, { family: id }))}
       onModel={(m) => set(nextPick(own, engines, { model: m }))}
       onEffort={(e) => set(nextPick(own, engines, { effort: e }))}
@@ -134,12 +134,12 @@ export function AiSettingsPage(props: SettingsProps) {
     const features = { ...prefs.features }
     if (p) features[f] = p
     else delete features[f]
-    commit({ ...prefs, features }, name, p ? labelOf(p) : t('跟默认'))
+    commit({ ...prefs, features }, name, p ? labelOf(p) : t('默认'))
   }
   const def = prefs.default
   const defInfo = engines.find((e) => e.id === def.engine)
   const families = engines.map(engineFamily)
-  const unset = { label: t('默认档'), note: t('不指定，用它自己的') }
+  const unset = { label: t('默认'), note: t('不指定，用它自己的') }
 
   /** 一行的选择器：AI 对话、梦游、看图问、小活（看图问只有 Claude Code） */
   const featurePicker = (f: AiFeature, name: string) => {
@@ -156,11 +156,11 @@ export function AiSettingsPage(props: SettingsProps) {
       <AiPicker
         look="box"
         ids={{ family: `ai-pick-${f}`, model: `ai-pick-${f}-model`, effort: `ai-pick-${f}-effort` }}
-        familyMenu={t('{name}用哪一家', { name })}
-        familyHead={t('{name}用哪一家', { name })}
+        familyMenu={t('{name}使用的引擎', { name })}
+        familyHead={t('{name}使用的引擎', { name })}
         label={name}
         families={onlyClaude ? families.filter((x) => canSeeImages(x.id as EngineId)) : f === 'dream' ? families.filter((x) => !isLocal(x.id)) : families}
-        lead={canFollow ? { label: t('跟默认'), sub: labelOf(def), logo: def.engine } : null}
+        lead={canFollow ? { label: t('默认'), sub: labelOf(def), logo: def.engine } : null}
         value={value}
         unsetEffort={f === 'chat' ? null : unset}
         onFamily={(id) => setFeature(f, name, id === null ? null : nextPick(shown, engines, { family: id }))}
@@ -174,7 +174,7 @@ export function AiSettingsPage(props: SettingsProps) {
   /** 「自动换家」那一项底下的人话：先用哪家，用不了换下一家（r172：「按顺序 Claude Code Haiku → Codex → …」用户没看懂） */
   const trLine = (s: TranslateSettings) => {
     const first = s.engineOrder[0] ?? 'claude'
-    return t('{name}用不了换下一家', { name: t(trName(first)) })
+    return t('{name}不可用时切换到下一个引擎', { name: t(trName(first)) })
   }
   const setTrans = (patch: Partial<TranslateSettings>, shown: string) => {
     const before = tr
@@ -194,8 +194,8 @@ export function AiSettingsPage(props: SettingsProps) {
     const fams: Family[] = TR_ENGINES.map((e) => {
       const info = engines.find((x) => x.id === e.id)
       const name = t(e.name)
-      if (!info) return { id: e.id, label: t('只用{name}', { name }), name, logo: e.id, note: e.sub && t(e.sub), models: [] }
-      return { ...engineFamily(info), id: e.id, label: t('只用{name}', { name }), name }
+      if (!info) return { id: e.id, label: t('只用 {name}', { name }), name, logo: e.id, note: e.sub && t(e.sub), models: [] }
+      return { ...engineFamily(info), id: e.id, label: t('只用 {name}', { name }), name }
     })
     const picked = s.engineMode === 'pick' ? s.pick : null
     const value: PickerValue = picked ? { family: picked, model: s.pickModel ?? (picked === 'claude' ? 'haiku' : ''), ...(s.pickEffort ? { effort: s.pickEffort } : {}) } : { family: null }
@@ -204,14 +204,14 @@ export function AiSettingsPage(props: SettingsProps) {
       <AiPicker
         look="box"
         ids={{ family: 'ai-pick-translate', model: 'ai-pick-translate-model', effort: 'ai-pick-translate-effort' }}
-        familyMenu={t('{name}用哪一家', { name: t('翻译') })}
-        familyHead={t('{name}用哪一家', { name: t('翻译') })}
+        familyMenu={t('{name}使用的引擎', { name: t('翻译') })}
+        familyHead={t('{name}使用的引擎', { name: t('翻译') })}
         label={t('翻译')}
         families={fams}
-        lead={{ label: t('自动换家'), sub: trLine(s), logo: s.engineOrder[0] ?? 'claude' }}
+        lead={{ label: t('自动切换'), sub: trLine(s), logo: s.engineOrder[0] ?? 'claude' }}
         value={value}
         unsetEffort={unset}
-        onFamily={(id) => (id === null ? void setTrans({ engineMode: 'auto' }, t('自动换家')) : void setTrans({ engineMode: 'pick', pick: id as TrEngineId, pickModel: '', pickEffort: '' }, t('只用{name}', { name: t(trName(id as TrEngineId)) })))}
+        onFamily={(id) => (id === null ? void setTrans({ engineMode: 'auto' }, t('自动切换')) : void setTrans({ engineMode: 'pick', pick: id as TrEngineId, pickModel: '', pickEffort: '' }, t('只用 {name}', { name: t(trName(id as TrEngineId)) })))}
         onModel={(m) => {
           const p = nextPick(cur(), engines, { model: m })
           void setTrans({ pickModel: m, pickEffort: p.effort ?? '' }, labelOf(p))
@@ -226,7 +226,7 @@ export function AiSettingsPage(props: SettingsProps) {
 
   // 梦游那一行：Claude API 的 Haiku 判双链门槛 0.85（设计页第 5 节，写在说明里）
   const dreamPick = prefs.features.dream ?? def
-  const dreamDesc = dreamPick.engine === 'anthropic' && /haiku/.test(dreamPick.model ?? '') ? t('整理收件箱、补双链、写周记；门槛0.85') : undefined
+  const dreamDesc = dreamPick.engine === 'anthropic' && /haiku/.test(dreamPick.model ?? '') ? t('整理收件箱、补双链、写周记；门槛 0.85') : undefined
   return (
     <>
       {/* AI 从哪来（task-587os）：先是三组「各家命令行」「API Key」「本机模型」，再默认、各功能、能动手到哪 */}
@@ -234,21 +234,21 @@ export function AiSettingsPage(props: SettingsProps) {
       <SourceRows engines={engines} onNotice={props.onNotice} />
       <div className="sa-grph">{t('默认')}</div>
       {/* 左边只说这一行管什么（家和模型就在右边的选择器里，装没装、能不能用在下面「各家命令行」：design 复审，自查不过时不再写「已装好」） */}
-      <div className="sa-engrow aipk-defrow" data-row="aiDefault" data-testid="ai-default" title={defInfo?.path ? labelOf(def) : t('{label}（这台Mac上没找到）', { label: labelOf(def) })}>
+      <div className="sa-engrow aipk-defrow" data-row="aiDefault" data-testid="ai-default" title={defInfo?.path ? labelOf(def) : t('{label}（本机未找到）', { label: labelOf(def) })}>
         <span className="aipk-def">
-          <b>{t('默认用哪家AI')}</b>
-          <small>{t('没单独选的功能都用它')}</small>
+          <b>{t('默认 AI 引擎')}</b>
+          <small>{t('未单独设置的功能使用此引擎')}</small>
         </span>
         <span className="sp" />
         <AiPicker
           look="box"
           ids={{ family: 'ai-default-pick', model: 'ai-default-pick-model', effort: 'ai-default-pick-effort' }}
-          familyMenu={t('默认用哪一家')}
-          familyHead={t('默认用哪一家')}
+          familyMenu={t('默认引擎')}
+          familyHead={t('默认引擎')}
           label={t('默认')}
           families={families}
           value={valueOf(def)}
-          unsetEffort={{ label: t('默认档'), note: t('AI对话里是High') }}
+          unsetEffort={{ label: t('默认'), note: t('AI 对话里是 High') }}
           onFamily={(id) => id && commit({ ...prefs, default: nextPick(def, engines, { family: id }) }, t('默认'), labelOf(nextPick(def, engines, { family: id })))}
           onModel={(m) => commit({ ...prefs, default: nextPick(def, engines, { model: m }) }, t('默认'), labelOf(nextPick(def, engines, { model: m })))}
           onEffort={(e) => commit({ ...prefs, default: nextPick(def, engines, { effort: e }) }, t('默认'), labelOf(nextPick(def, engines, { effort: e })))}
@@ -256,7 +256,7 @@ export function AiSettingsPage(props: SettingsProps) {
       </div>
 
       <div className="aipk-wide">
-        <Group title={t('各功能用哪个')}>
+        <Group title={t('按功能设置')}>
           {ROWS.map((r) => {
             if (r.f === 'translate') {
               if (!tr) return null
@@ -284,7 +284,7 @@ export function AiSettingsPage(props: SettingsProps) {
         </Group>
       </div>
 
-      <Group title={t('能动手到哪')}>
+      <Group title={t('权限')}>
         <Row id="omni">
           <Toggle
             on={omni ?? true}
@@ -292,7 +292,7 @@ export function AiSettingsPage(props: SettingsProps) {
             onChange={(on) => {
               setOmni(on)
               void window.cn.aiSetOmni(on).catch((e: unknown) => props.onNotice(errText(e)))
-              said.saved(on ? t('AI输入框下面那颗开关也开了') : t('AI输入框下面那颗开关也关了：AI只在库里动手'), () => {
+              said.saved(on ? t('已同时开启 AI 输入框下方的开关') : t('已同时关闭 AI 输入框下方的开关：AI 仅在库内操作'), () => {
                 setOmni(!on)
                 void window.cn.aiSetOmni(!on)
               })
@@ -301,14 +301,14 @@ export function AiSettingsPage(props: SettingsProps) {
         </Row>
         <Row id="parallel">
           <select
-            aria-label={t('同时答几段对话')}
+            aria-label={t('并发对话数')}
             value={par ?? PARALLEL_DEFAULT}
             onChange={(e) => {
               const n = Number(e.currentTarget.value)
               const was = par ?? PARALLEL_DEFAULT
               setPar(n)
               void window.cn.aiSetParallel(n).catch((err: unknown) => props.onNotice(errText(err)))
-              said.saved(t('最多同时答{n}段对话，多的排队', { n }), () => {
+              said.saved(t('最多同时答 {n} 段对话，多的排队', { n }), () => {
                 setPar(was)
                 void window.cn.aiSetParallel(was)
               })
@@ -316,7 +316,7 @@ export function AiSettingsPage(props: SettingsProps) {
           >
             {Array.from({ length: PARALLEL_MAX }, (_, i) => i + 1).map((n) => (
               <option key={n} value={n}>
-                {t('{n}段', { n })}
+                {t('{n} 段', { n })}
               </option>
             ))}
           </select>
@@ -348,7 +348,7 @@ function CiteGroup(props: SettingsProps) {
     saved.current = now
     const list = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean)
     void props.onChange({ cite: { skip: list(now) } })
-    said.saved(t('已存 · 这些名字不再认成链接'), () => {
+    said.saved(t('已保存 · 这些名字不再认成链接'), () => {
       saved.current = old
       setSkip(old)
       void props.onChange({ cite: { skip: list(old) } })
@@ -359,15 +359,15 @@ function CiteGroup(props: SettingsProps) {
       <Row id="citeNames">
         <Toggle
           on={c.names}
-          label={t('回答里提到的笔记名自动认成链接')}
+          label={t('将回答中的笔记名转为链接')}
           onChange={(on) => {
             void props.onChange({ cite: { names: on } })
-            said.saved(on ? t('回答里光写了笔记名的，软件也认成链接') : t('只认AI写成链接的和写了路径的'), () => void props.onChange({ cite: { names: !on } }))
+            said.saved(on ? t('回答中仅写了笔记名的，也转为链接') : t('仅识别 AI 写成链接或写了路径的'), () => void props.onChange({ cite: { names: !on } }))
           }}
         />
       </Row>
       <Row id="citeSkip" full dim={!c.names}>
-        <textarea className="sa-fld" aria-label={t('这些名字不认')} placeholder={t('比如：周报')} value={skip} rows={3} onChange={(e) => setSkip(e.currentTarget.value)} onBlur={save} />
+        <textarea className="sa-fld" aria-label={t('不识别的名称')} placeholder={t('比如：周报')} value={skip} rows={3} onChange={(e) => setSkip(e.currentTarget.value)} onBlur={save} />
       </Row>
     </Group>
   )
@@ -394,14 +394,14 @@ function PromptRow() {
   const save = () => {
     if (now.current === saved.current) return
     saved.current = now.current
-    void window.cn.aiSetPrompt(now.current).then(() => said.say(now.current.trim() ? t('已存 · 给AI的长期说明：下一问起都带上') : t('已存 · 给AI的长期说明空了，不再带')))
+    void window.cn.aiSetPrompt(now.current).then(() => said.say(now.current.trim() ? t('已保存 · 给 AI 的长期说明：下一问起都带上') : t('已保存 · 给 AI 的长期说明为空，不再附带')))
   }
   return (
     <Row id="prompt" full>
       <textarea
         className="sa-fld"
-        aria-label={t('给AI的长期说明')}
-        placeholder={t('比如：回答用中文，先说结论；讲课程内容时中英对照')}
+        aria-label={t('自定义指令')}
+        placeholder={t('例如：用中文回答，先说结论')}
         value={text ?? ''}
         disabled={text === null}
         onChange={(e) => {

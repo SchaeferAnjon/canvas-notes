@@ -12,9 +12,8 @@ describe('找重复', () => {
       { id: '收件箱/加速器.md', text: `# 加速器\n\n${PARA}\n` },
     ])
     expect(pairs).toHaveLength(1)
-    // 理由里百分数和中文之间不手打空格，间距交给 autospace（第 4 轮美学）
-    expect(pairs[0]!.why).toMatch(/^(两篇约\d+%的字句相同|短的那篇有\d+%在另一篇里)，/)
-    expect(pairs[0]!.why).not.toMatch(/ \d+%|% /)
+    // 理由里中文和百分数之间手打一个空格（DESIGN.md「字体」11-27 起：中文和数字之间手打空格，以前「交给 autospace」那条作废；12-10 守门扫到）
+    expect(pairs[0]!.why).toMatch(/^(两篇约 \d+% 的字句相同|短的那篇有 \d+% 在另一篇里)，/)
   })
 
   it('我的疑惑（生成: 软件）和它的来源笔记：不配对', () => {

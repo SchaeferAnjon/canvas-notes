@@ -71,8 +71,8 @@ test('task-o48fa 文档里的公式：照截图那篇排好，光标走进去露
     // 写错的：原文照写，红色波浪，悬停说哪里错
     const err = ed(page).locator('.cm-math-err')
     await expect(err.first()).toHaveText('$\\frac{1}{$')
-    await expect(err.first()).toHaveAttribute('title', /^公式写错了：/)
-    await expect(err.nth(1)).toHaveAttribute('title', '公式写错了：不认识的命令 \\foo（第 1 个字）')
+    await expect(err.first()).toHaveAttribute('title', /^公式错误：/)
+    await expect(err.nth(1)).toHaveAttribute('title', '公式错误：未知命令 \\foo（第 1 个字符）')
     expect(await err.first().evaluate((e) => getComputedStyle(e).textDecorationStyle)).toBe('wavy')
 
     // 量：行内的比正文大一点（1.05 倍），单独成行的居中、比正文大；很宽的那条自己横着滚，版心不变宽
@@ -291,7 +291,7 @@ test('task-o48fa 同一篇切到白板：卡片里的公式同一个认法排好
     expect(cols).not.toMatch(/\\math|\\frac\{1\}\{n\}/)
     await expect(board).toContainText('一杯 $5，两杯 $10，美元写 $7。代码 echo $HOME 照旧。')
     await expect(board.locator('.math-err')).toHaveCount(ERRORS)
-    await expect(board.locator('.math-err').nth(1)).toHaveAttribute('title', '公式写错了：不认识的命令 \\foo（第 1 个字）')
+    await expect(board.locator('.math-err').nth(1)).toHaveAttribute('title', '公式错误：未知命令 \\foo（第 1 个字符）')
     if (process.env.CN_SHOTS) await pane(page).screenshot({ path: join(process.env.CN_SHOTS, 'after-board.png') })
   } finally {
     await run.close()

@@ -224,7 +224,7 @@ describe('送进 Anki（AnkiConnect）', () => {
     const saved = process.env.CN_ANKI_URL
     // 模块里已经读过网址，这里直接关掉服务器试
     await new Promise<void>((r) => server.close(() => r()))
-    await expect(call('version')).rejects.toThrow('Anki 没开着，或者没装 AnkiConnect 插件')
+    await expect(call('version')).rejects.toThrow('Anki 未打开，或未安装 AnkiConnect 插件')
     process.env.CN_ANKI_URL = saved
   })
 })

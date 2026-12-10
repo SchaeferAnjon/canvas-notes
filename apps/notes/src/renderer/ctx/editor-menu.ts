@@ -15,37 +15,17 @@ import { docBtns, mineNow } from '../sel-bar/store'
 import { cmdConfig } from '../search/cmd-store'
 import { toggleFormat } from '../wysiwyg'
 import { parseFragment } from '../../shared/web-link'
+import { trAskText } from '../../shared/tr-card'
 import { app } from './actions'
 import { copy, type MenuEntry, menuAt } from './menu'
-import { translateAt } from './translate'
 import { mdLinkAt } from '../md-link'
 import { openPageLink } from '../page-link'
 import { runDocCmd } from '../sel-bar/doc'
+import { linkAt, type LinkHit } from '../link-at'
+import { tableCtxAt } from '../table-ctx'
 
-export type LinkHit =
-  | { kind: 'wiki'; target: string }
-  | { kind: 'url'; url: string; text: string }
-  | { kind: 'image'; url: string }
-
-const WIKI = /\[\[([^\]|#^\n]+)(?:[#^][^\]|\n]*)?(?:\|[^\]\n]*)?\]\]/g
-const MD_LINK = /(!?)\[([^\]\n]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"\n]*")?\s*\)/g
-const AUTOLINK = /<(https?:\/\/[^>\s]+)>/g
-const BARE = /https?:\/\/[^\s<>()[\]"']+[^\s<>()[\]"'.,;:!?。，；：！？]/g
-
-/** 一行字里第 at 个字符上是哪个链接（双链、[文字](网址)、![图](地址)、<网址>、光秃秃的网址） */
-export function linkAt(line: string, at: number): LinkHit | null {
-  const inside = (re: RegExp, f: (m: RegExpExecArray) => LinkHit | null): LinkHit | null => {
-    re.lastIndex = 0
-    for (let m = re.exec(line); m; m = re.exec(line)) if (at >= m.index && at <= m.index + m[0].length) return f(m)
-    return null
-  }
-  return (
-    inside(WIKI, (m) => ({ kind: 'wiki', target: m[1]!.trim() })) ??
-    inside(MD_LINK, (m) => (m[1] ? { kind: 'image', url: m[3]! } : { kind: 'url', url: m[3]!, text: m[2]! })) ??
-    inside(AUTOLINK, (m) => ({ kind: 'url', url: m[1]!, text: m[1]! })) ??
-    inside(BARE, (m) => ({ kind: 'url', url: m[0], text: m[0] }))
-  )
-}
+// 点着的是哪个链接（认法单放在 link-at.ts，表格格子里 ⌘点也用它）
+export { linkAt, type LinkHit }
 
 /**
  * 打开文档里的一个链接：网址在右栏网页开（同一个网址已经开着就切过去），wide 时在中间栏开；
@@ -98,15 +78,47 @@ const docBarEntries = () => docBtns(cmdConfig().bar, mineNow())
 /** 菜单栏写法；认不出的键（按住 ⌘ 拖这种）不写 */
 const accelOfKey = (k: string) => (/^[⌃⌥⇧⌘]*([A-Z0-9]|F\d+|[,./;'[\]\\\-=`↵⌫⌦⇥↑↓←→]|Space)$/.test(k) ? accelOf(k) : undefined)
 
+/**
+ * 右键「翻译这段 / 翻译这一块」（task-7g4l8）：译文小卡出在这段正下方（下面放不下放上面），跟着编辑器滚动；
+ * 不进右栏 AI 对话。卡上「问 AI」：这段引着、带上译文，在右栏 AI 对话里问一轮。
+ * 卡那一块碰 DOM，点了才载（右键菜单的单元测试在 Node 里载这个文件）
+ */
+function translateInDoc(view: EditorView, text: string, from: number, to: number) {
+  const end = Math.max(from, to - (view.state.sliceDoc(to - 1, to) === '\n' ? 1 : 0))
+  const anchor = () => {
+    const a = view.coordsAtPos(from)
+    const b = view.coordsAtPos(end, -1)
+    if (!a || !b) return null
+    const lineStart = view.coordsAtPos(view.state.doc.lineAt(end).from)
+    return { left: Math.min(a.left, lineStart?.left ?? a.left), top: a.top, right: Math.max(a.right, b.right), bottom: b.bottom }
+  }
+  // 收在这篇看得见的那块里：编辑器常是整篇撑开、外面那层在滚，取一路往上会裁掉内容的那几层和窗口的交集
+  const bounds = () => {
+    const b = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight }
+    for (let el: HTMLElement | null = view.scrollDOM; el && el !== document.body; el = el.parentElement) {
+      if (getComputedStyle(el).overflowY === 'visible') continue
+      const r = el.getBoundingClientRect()
+      b.left = Math.max(b.left, r.left)
+      b.top = Math.max(b.top, r.top)
+      b.right = Math.min(b.right, r.right)
+      b.bottom = Math.min(b.bottom, r.bottom)
+    }
+    return b
+  }
+  void import('../tr-card').then(({ openTrCard, quoteFirst }) => openTrCard({ text, anchor, bounds, ask: (tr) => app().sendAi(quoteFirst(text, trAskText(tr))) }))
+}
+
 export function editorMenu(view: EditorView, e: MouseEvent, notePath: string) {
   const state = view.state
   const pos = view.posAtCoords({ x: e.clientX, y: e.clientY }) ?? state.selection.main.head
   const line = state.doc.lineAt(pos)
-  const hit = linkAt(line.text, pos - line.from)
+  const editable = !state.readOnly
+  // 右键表格的一格（task-84e7a）：表格那几项（和把手菜单同一份），链接按这一格的字认（格子是部件，按位置认到的是表格第一行）
+  const tbl = editable ? tableCtxAt(e) : null
+  const hit = tbl ? tbl.hit : linkAt(line.text, pos - line.from)
   const img = (e.target as HTMLElement).closest?.('.cm-image')?.querySelector('img') ?? null
   const sel = state.selection.main
   const selText = state.sliceDoc(sel.from, sel.to)
-  const editable = !state.readOnly
   const text = state.doc.toString()
   const blocks = findBlocks(text)
   const bi = blockIndexAt(blocks, sel.empty ? pos : sel.from)
@@ -120,7 +132,7 @@ export function editorMenu(view: EditorView, e: MouseEvent, notePath: string) {
   if (hit?.kind === 'wiki') {
     linkItems.push(
       { label: '打开', run: () => a.openWikilink(hit.target, true) },
-      { label: '在新标签打开', run: () => a.openWikilink(hit.target) },
+      { label: '在新标签页中打开', run: () => a.openWikilink(hit.target) },
       { label: '拷贝双链', run: () => copy(`[[${hit.target}]]`) },
     )
   } else if (hit?.kind === 'url') {
@@ -164,11 +176,14 @@ export function editorMenu(view: EditorView, e: MouseEvent, notePath: string) {
     '-',
     ...linkItems,
     '-',
+    ...(tbl ? tbl.items.flatMap((it): MenuEntry[] => [it.sep ? '-' : null, { label: it.label, enabled: !it.off, ...(it.on !== undefined ? { checked: it.on } : {}), run: () => tbl.pick(it.id) }]) : []),
+    '-',
     { label: '撤销', accel: accelFor('undo'), enabled: editable && undoDepth(state) > 0, run: () => (undo(view), view.focus()) },
     { label: '重做', accel: accelFor('redo'), enabled: editable && redoDepth(state) > 0, run: () => (redo(view), view.focus()) },
     '-',
-    { edit: 'cut', enabled: editable && !sel.empty },
-    { edit: 'copy', enabled: !sel.empty },
+    // 表格里：剪切、复制对着选中的格子、正在改的那一格（文档的选区是空的）
+    { edit: 'cut', enabled: editable && (!sel.empty || !!tbl) },
+    { edit: 'copy', enabled: !sel.empty || !!tbl },
     { edit: 'paste', enabled: editable },
     { label: '全选', accel: accelFor('select-all'), run: () => (selectAll(view), view.focus()) },
     '-',
@@ -183,7 +198,7 @@ export function editorMenu(view: EditorView, e: MouseEvent, notePath: string) {
     canMark ? { label: t('标成 AI 写的'), run: () => markAi(view, markFrom, markTo) } : null,
     '-',
     plain.trim() ? { label: selText.trim() ? '问 AI 这段' : '问 AI 这一块', accel: selText.trim() ? accelFor('ask-ai') : undefined, ai: 'chat', run: () => a.askAi(plain) } : null,
-    plain.trim() ? { label: selText.trim() ? '翻译这段' : '翻译这一块', ai: 'translate', run: () => translateAt(plain, { x: e.clientX, y: e.clientY }) } : null,
+    plain.trim() ? { label: selText.trim() ? '翻译这段' : '翻译这一块', ai: 'translate', run: () => translateInDoc(view, plain, selText.trim() ? sel.from : block!.from, selText.trim() ? sel.to : block!.to) } : null,
     // AI 那两项（带引擎标志）自成一组：macOS 不给没图的项留位置，混在一组里字对不齐
     '-',
     piece.trim() ? { label: '复制为 Markdown', run: () => copy(piece) } : null,

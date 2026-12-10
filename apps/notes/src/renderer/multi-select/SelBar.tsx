@@ -3,6 +3,7 @@
  * 和选中一段字时出的「选中小条」（renderer/sel-bar/，task-26nz7）不是一个东西。
  * - 「已选N张 / 已选N块」开头，后面几颗按钮；选了两样起才出（一样时照旧：白板右键菜单、文档点把手出块菜单）；
  * - 浮在选中的那几样上方 10，跟着选区走；上面放不下翻到下面，选区比这一格还高就贴在顶上 8；左右夹在这一格里，四边留 8；
+ *   这一格里浮着的别的东西（白板顶上那一行：提示条、消失笔、缩放 · 收件箱）算「放不下」，离它们也留 8，贴顶时贴在它们下面（task-d5lwr）；
  *   拖的时候先藏起来，松手再出来；
  * - 这一格窄了：先只留图标（「问AI」留字），再按 foldOrder 一颗颗收进「⋯」，不挤字、不换行（偏好「窄的时候不许挤成一字一行」）；
  * - 悬停提示走全软件那一个（data-tip，0.4 秒，一次只出一条）。
@@ -49,20 +50,27 @@ export interface Rect {
 const EDGE = 8
 const GAP = 10
 
-/** 浮在选区上方 10；上面放不下翻到下面；都放不下贴在顶上；左右、上下都夹在 area 里（四边留 8）。纯函数，量好了算 */
-export function barSpot(sel: Rect, area: Rect, bw: number, bh: number): { left: number; top: number; below: boolean } {
+/**
+ * 浮在选区上方 10；上面放不下翻到下面；都放不下贴在顶上；左右、上下都夹在 area 里（四边留 8）。纯函数，量好了算。
+ * avoid：这一格里浮着、不许盖住的几样（白板顶上那一行的提示条、消失笔、缩放 · 收件箱，task-d5lwr）：压到它们（含四周 8）也算放不下，
+ * 贴顶时贴在它们下面 8
+ */
+export function barSpot(sel: Rect, area: Rect, bw: number, bh: number, avoid: Rect[] = []): { left: number; top: number; below: boolean } {
+  const mid = (sel.left + sel.right) / 2
+  const left = Math.max(area.left + EDGE, Math.min(mid - bw / 2, area.right - EDGE - bw))
+  const hit = (top: number) => avoid.filter((r) => left < r.right + EDGE && left + bw > r.left - EDGE && top < r.bottom + EDGE && top + bh > r.top - EDGE)
   let top = sel.top - GAP - bh
   let below = false
-  if (top < area.top + EDGE) {
-    if (sel.bottom + GAP + bh < area.bottom - EDGE) {
+  if (top < area.top + EDGE || hit(top).length) {
+    if (sel.bottom + GAP + bh < area.bottom - EDGE && !hit(sel.bottom + GAP).length) {
       top = sel.bottom + GAP
       below = true
     } else top = area.top + EDGE
   }
   // 选区滚出了这一格：贴着那一边（还看得到、按得到）
   top = Math.max(area.top + EDGE, Math.min(top, area.bottom - EDGE - bh))
-  const mid = (sel.left + sel.right) / 2
-  const left = Math.max(area.left + EDGE, Math.min(mid - bw / 2, area.right - EDGE - bw))
+  // 贴顶、贴边时还压着顶上那几样：挪到它们下面
+  for (let on = hit(top); on.length; on = hit(top)) top = Math.max(...on.map((r) => r.bottom + EDGE))
   return { left: Math.round(left), top: Math.round(top), below }
 }
 
@@ -83,8 +91,8 @@ export function SelBar(props: {
   items: BarItem[]
   /** 窄了按这个先后收进「⋯」 */
   foldOrder: string[]
-  /** 量选区和这一格（窗口坐标）；选区量不到（全藏在收起的列里）给 sel: null */
-  measure(): { sel: Rect | null; area: Rect } | null
+  /** 量选区和这一格（窗口坐标）；选区量不到（全藏在收起的列里）给 sel: null；avoid：这一格里不许盖住的几样（见 barSpot） */
+  measure(): { sel: Rect | null; area: Rect; avoid?: Rect[] } | null
   /** 滚动时跟着走、这一格变宽变窄时重排 */
   scrollers: (HTMLElement | null | undefined)[]
   /** 拖着的时候藏起来 */
@@ -112,7 +120,7 @@ export function SelBar(props: {
     if (!el || !m || !m.sel) return setSpot(null)
     // 这一格宽窄变了：重排一遍（下一次画的时候）
     if (Math.floor(m.area.right - m.area.left - 16) !== fitRef.current.avail) return bump((x) => x + 1)
-    const s = barSpot(m.sel, m.area, el.offsetWidth, el.offsetHeight)
+    const s = barSpot(m.sel, m.area, el.offsetWidth, el.offsetHeight, m.avoid)
     setSpot((p) => (p && p.left === s.left && p.top === s.top && p.below === s.below ? p : s))
   }
   const placeRef = useRef(place)

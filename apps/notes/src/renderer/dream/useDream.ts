@@ -25,10 +25,10 @@ export const dreamPaths = (items: DreamItem[]) => items.flatMap((i) => [...i.fil
 
 export const GROUPS: Record<DreamGroup, string> = {
   attach: '附件',
-  file: '归类和改名',
+  file: '归类和重命名',
   viz: '可视化',
   link: '补上的双链',
-  unsure: t('拿不准，你来定'),
+  unsure: t('待确认'),
   recheck: t('旧「相关：」复查'),
   dup: '可能重复',
   broken: t('失效链接'),
@@ -63,14 +63,14 @@ export function bodyEdits(items: DreamItem[]): string | null {
   const n = (g: DreamGroup) => real.filter((i) => i.group === g).length
   const parts: string[] = []
   if (n('link')) parts.push(`补了${n('link')}处双链（原句里的字变成链接，没有合适的字才在末尾加一行）`)
-  if (n('viz')) parts.push(`做了${n('viz')}个可视化（嵌在读PDF笔记那一段的末尾）`)
+  if (n('viz')) parts.push(`做了${n('viz')}个可视化（嵌在 PDF 阅读笔记对应段落末尾）`)
   const pics = real.filter((i) => i.group === 'attach').reduce((k, i) => k + (i.changes?.length ?? 0), 0)
-  if (pics) parts.push(`挪老图改了${pics}篇里的图片链接`)
+  if (pics) parts.push(`移动旧图片，更新了 ${pics} 篇中的图片链接`)
   const files = real.filter((i) => i.group === 'file' && i.edits)
   const self = files.filter((i) => i.edits!.self).length
   const others = files.reduce((k, i) => k + i.edits!.others, 0)
   const fp = [self ? `${self}篇里的标题或相对链接跟着改` : '', others ? `${others}篇别的笔记里的[[旧名]]跟着换` : ''].filter(Boolean)
-  if (fp.length) parts.push(`归类和改名时${fp.join('、')}`)
+  if (fp.length) parts.push(`归类和重命名时${fp.join('、')}`)
   return parts.length ? parts.join('；') : null
 }
 
@@ -86,5 +86,5 @@ export function takenSay(ids: string[], r: DreamReport): string | null {
   if (!stuck.length) return null
   const taken = asked.filter((i) => i.state === 'taken').length
   const why = [...new Set(stuck.map((i) => `「${i.title}」${i.conflict}`))].join('；')
-  return `${taken ? `收下了${taken}处；` : '一处都没收下；'}${stuck.length}处没收下：${why}`
+  return `${taken ? `已收下 ${taken} 处；` : '未收下任何一处；'}${stuck.length} 处未收下：${why}`
 }

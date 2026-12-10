@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { acts, launch, leftView, openNote, pane, slowDisk, tabOn, waitSaved, type Running } from './app'
+import { acts, launch, leftView, openNote, pane, slowDisk, tabOn, waitSaved, writeUntilSeen, type Running } from './app'
 import { ICELAND } from './fixtures/board'
 import { solidPng } from './fixtures/png'
 import { shotTone, shotWindow } from './shots'
@@ -46,8 +46,8 @@ test('白板上正改着一张卡，外面把这张卡删了：框不消失，�
     await page.keyboard.press('End')
     await page.keyboard.type('正在写的一大段字')
     // 外面（同步盘、另一台机器）把这张卡删了
-    writeFileSync(join(vault, '写作/写作计划.md'), BOARD('十二月').replace('<!-- card id=c1 x=300 y=80 -->\n十二月\n\n', ''))
-    await expect(board.locator('.db-card[data-id="c1"]')).toHaveCount(0)
+    // 外面改了以后监听报回来要一会儿（开库不久还没在听，机器忙时报得晚，见 writeUntilSeen）：下面几处外部改动都写到白板认出来为止
+    await writeUntilSeen(join(vault, '写作/写作计划.md'), BOARD('十二月').replace('<!-- card id=c1 x=300 y=80 -->\n十二月\n\n', ''), async () => (await board.locator('.db-card[data-id="c1"]').count()) === 0)
     await expect(board.locator('.db-card[data-id="c2"]')).toBeVisible()
     await page.waitForTimeout(2000)
     // 框还在、焦点还在，接着打的字也进框里
@@ -61,7 +61,7 @@ test('白板上正改着一张卡，外面把这张卡删了：框不消失，�
     await expect.poll(copies).toHaveLength(1)
     expect(read(run, `写作/${copies()[0]}`)).not.toContain('card id=c1')
     // 白板自己底部那条提示（标签还开着）
-    await expect(board.locator('.db-toast')).toContainText(`外面删了你正在改的卡：已放回，外面那版存成《${copies()[0]!.replace(/\.md$/, '')}》`)
+    await expect(board.locator('.db-toast')).toContainText(`正在编辑的卡在外部被删除：已恢复，外部版本已存为《${copies()[0]!.replace(/\.md$/, '')}》`)
     await expect(board.locator('.db-card[data-id="c1"]')).toContainText('十二月正在写的一大段字还在')
     // 白板视野没跳走：三张卡都在屏上
     for (const id of ['c0', 'c1', 'c2']) await expect(board.locator(`.db-card[data-id="${id}"]`)).toBeInViewport()
@@ -69,14 +69,12 @@ test('白板上正改着一张卡，外面把这张卡删了：框不消失，�
 
     // 外面只挪了这张卡（另一台机器上拖了一下）：字是我的、位置是外面的，不出副本，存下后卡不跳回
     for (const f of copies()) rmSync(join(vault, '写作', f))
-    writeFileSync(join(vault, '写作/写作计划.md'), BOARD('十二月'))
-    await expect(board.locator('.db-card[data-id="c1"]')).toHaveText('十二月')
+    await writeUntilSeen(join(vault, '写作/写作计划.md'), BOARD('十二月'), async () => (await board.locator('.db-card[data-id="c1"]').textContent()) === '十二月')
     await board.locator('.db-card[data-id="c1"]').dblclick()
     await expect(box).toBeFocused()
     await page.keyboard.press('End')
     await page.keyboard.type('我写')
-    writeFileSync(join(vault, '写作/写作计划.md'), BOARD('十二月', 'x=600 y=400'))
-    await expect.poll(() => board.locator('.db-card[data-id="c1"]').evaluate((e) => (e as HTMLElement).style.left)).toBe('600px')
+    await writeUntilSeen(join(vault, '写作/写作计划.md'), BOARD('十二月', 'x=600 y=400'), async () => (await board.locator('.db-card[data-id="c1"]').evaluate((e) => (e as HTMLElement).style.left)) === '600px')
     await expect(box).toBeFocused()
     await page.keyboard.press('Escape')
     await expect.poll(() => read(run, '写作/写作计划.md')).toBe(BOARD('十二月我写', 'x=600 y=400'))
@@ -179,7 +177,7 @@ test('点一下图片出看大图，开着时打字不进文档；Esc 关掉后�
     await expect(img).toBeVisible()
     await img.click()
     // 点图出看大图（2026-11-27 用户定：开着时键盘只认 ← → 和 Esc，别的键都不进文档）
-    const big = page.getByRole('dialog', { name: '看大图' })
+    const big = page.getByRole('dialog', { name: '查看大图' })
     await expect(big).toBeVisible()
     await page.keyboard.type('xyz')
     await page.waitForTimeout(400)
@@ -318,7 +316,7 @@ test('文件夹首页「笔记」一栏：只有数据库表的笔记写「数�
   }
 })
 
-test('AI 存卡提交没成功，之后自动提交先把卡收进去了：「再提交一次」说「已经由自动提交收进去了」，给撤回，撤回只撤 AI 改的那篇', async () => {
+test('AI 存卡提交没成功，之后自动提交先把卡收进去了：「再提交一次」说「已经由自动提交收进去了」，给撤销，撤销只撤 AI 改的那篇', async () => {
   const run = await launch({ '冰岛自驾.md': ICELAND, '日记.md': '# 日记\n\n今天。\n' }, { CN_AI_FAKE: '1', CN_MINUTE_MS: '300' })
   const { page, vault } = run
   const ai = page.getByRole('complementary', { name: 'AI 对话' })
@@ -332,9 +330,9 @@ test('AI 存卡提交没成功，之后自动提交先把卡收进去了：「�
     await box.press('Enter')
     const msg = ai.getByTestId('ai-msg').last()
     await expect(msg).toContainText('这块白板讲了三件事')
-    await msg.getByRole('button', { name: '存成卡片' }).click()
+    await msg.getByRole('button', { name: '保存为卡片' }).click()
     const warn = msg.getByTestId('ai-warn')
-    await expect(warn.locator('.t')).toHaveText('卡存好了，提交没成功', { timeout: 15_000 })
+    await expect(warn.locator('.t')).toHaveText('卡片已保存，提交失败', { timeout: 15_000 })
     // 日记里也打几个字：自动提交一起收走
     await openNote(page, '日记')
     await clickLineEnd(page, '今天')
@@ -348,19 +346,19 @@ test('AI 存卡提交没成功，之后自动提交先把卡收进去了：「�
     // AI 对话跟着地方走（D 组 CN-132）：回到白板那段对话里点「再提交一次」
     await page.locator('.tab', { hasText: '冰岛自驾' }).locator('.tl').click()
     await warn.getByRole('button', { name: '再提交一次' }).click()
-    await expect(msg.locator('.done')).toHaveText('卡存好了，已经由自动提交收进去了', { timeout: 15_000 })
+    await expect(msg.locator('.done')).toHaveText('卡片已保存，已由自动提交收录', { timeout: 15_000 })
     const change = msg.getByTestId('ai-change')
-    await expect(change).toContainText('改了1个文件')
+    await expect(change).toContainText('已修改 1 个文件')
     await expect(change).toContainText('冰岛自驾.md')
     await expect(change).toContainText('自动提交收进去的')
     await shotWindow(run, 'r6-ai-taken-by-autocommit')
-    await change.getByRole('button', { name: '撤回' }).click()
-    await expect(change).toContainText('已撤回')
+    await change.getByRole('button', { name: '撤销' }).click()
+    await expect(change).toContainText('已撤销')
     expect(read(run, '冰岛自驾.md')).not.toContain('这块白板讲了三件事')
     expect(read(run, '冰岛自驾.md')).toBe(ICELAND)
     // 同一次自动提交里的日记不动
     expect(read(run, '日记.md')).toContain('今天。下雪')
-    expect(vaultGit(vault, ['log', '-1', '--format=%s'])).toBe('撤回AI：/总结这块白板 · 冰岛自驾')
+    expect(vaultGit(vault, ['log', '-1', '--format=%s'])).toBe('撤销AI：/总结这块白板 · 冰岛自驾')
     expect(vaultGit(vault, ['show', '--name-only', '--format=', 'HEAD'])).toBe('冰岛自驾.md')
   } finally {
     await run.close()

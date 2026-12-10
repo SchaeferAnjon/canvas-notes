@@ -335,19 +335,19 @@ function guess(f: Folder, texts: ReadonlyMap<string, string>, descs: string[]): 
       const seen = new Set<Role>()
       for (const w of words) for (const [r, re] of TYPE_WORDS) if (re.test(w.replace(/^#/, '')) && !seen.has(r)) (seen.add(r), types.set(r, (types.get(r) ?? 0) + 1))
     }
-    if (dates / n >= 0.6) add('journal', 2, tv('{n}篇里{k}篇是日期名', { n, k: dates }))
-    if (weeks / n >= 0.6) add('weekly', 2, tv('{n}篇里{k}篇按第几周起名', { n, k: weeks }))
-    if (src / n >= 0.5) add('clip', 2, tv('{n}篇里{k}篇带来源网址', { n, k: src }))
-    if (tpl / n >= 0.5) add('meta', 2, tv('{n}篇里{k}篇是模板', { n, k: tpl }))
-    if (lectures / n >= 0.3) add('course', 1, tv('{n}篇里{k}篇像讲义、作业', { n, k: lectures }))
-    if (book / n >= 0.3) add('reading', 1, tv('{n}篇里{k}篇带作者、书名', { n, k: book }))
-    if (proj / n >= 0.3) add('project', 1, tv('{n}篇里{k}篇带状态、截止', { n, k: proj }))
+    if (dates / n >= 0.6) add('journal', 2, tv('{n} 篇里 {k} 篇是日期名', { n, k: dates }))
+    if (weeks / n >= 0.6) add('weekly', 2, tv('{n} 篇里 {k} 篇按第几周起名', { n, k: weeks }))
+    if (src / n >= 0.5) add('clip', 2, tv('{n} 篇里 {k} 篇带来源网址', { n, k: src }))
+    if (tpl / n >= 0.5) add('meta', 2, tv('{n} 篇里 {k} 篇是模板', { n, k: tpl }))
+    if (lectures / n >= 0.3) add('course', 1, tv('{n} 篇里 {k} 篇像讲义、作业', { n, k: lectures }))
+    if (book / n >= 0.3) add('reading', 1, tv('{n} 篇里 {k} 篇带作者、书名', { n, k: book }))
+    if (proj / n >= 0.3) add('project', 1, tv('{n} 篇里 {k} 篇带状态、截止', { n, k: proj }))
     const [topType, cnt] = [...types].sort((a, b) => b[1] - a[1])[0] ?? [null, 0]
-    if (topType && cnt / n >= 0.5) add(topType, 2, tv('{n}篇里{k}篇类型是「{type}」', { type: roleWord(topType), n, k: cnt }))
+    if (topType && cnt / n >= 0.5) add(topType, 2, tv('{n} 篇里 {k} 篇类型是「{type}」', { type: roleWord(topType), n, k: cnt }))
   }
   // 几乎全是图、PDF：附件
   const media = f.files.filter((p) => IMG.test(p)).length
-  if (f.files.length >= 3 && media / f.files.length >= 0.8 && n <= 2) add('attach', 2, tv('{n}个文件里{k}个是图片和附件', { n: f.files.length, k: media }))
+  if (f.files.length >= 3 && media / f.files.length >= 0.8 && n <= 2) add('attach', 2, tv('{n} 个文件里 {k} 个是图片和附件', { n: f.files.length, k: media }))
   // 下面一层是年份、月份：按时间
   if (f.kids.length >= 2 && f.kids.filter((k) => YEAR.test(k) || MONTH.test(k)).length / f.kids.length >= 0.6 && byName !== 'journal') add('chrono', byName === 'chrono' ? 1 : 2, tv('下面按年份、月份分'))
   const ranked = [...score].sort((a, b) => b[1].s - a[1].s)
@@ -452,6 +452,7 @@ export function rolesMd(cfg: RolesConfig): string {
   const words = ROLES.map(roleWord).join(en ? ', ' : '、')
   const head = en
     ? `# How Dream sorts this library\n\nDream files notes from the Inbox folders into the others, adds links in Clippings and Reading folders, and leaves Archive, Templates and Attachments alone.\nChange a role after the colon; roles are: ${words}.\n`
+    // ui-text-keep：写进库里说明文件的正文，改了旧库会多一次改动
     : `# 梦游怎么认这个库\n\n梦游照这张表整理：收件箱角色的文件夹里的笔记挪去别的文件夹，剪藏、阅读角色的文件夹里补双链，归档、模板、附件不碰。\n改冒号后面的角色就行，角色只能是：${words}。\n`
   const when = cfg.confirmed ? `\n${en ? 'Confirmed' : '确认过'}：${cfg.confirmed}\n` : ''
   const lines = sortRows(cfg.rows).map((r) => `- ${r.folder}：${roleWord(r.role)}${r.why ? `（${r.why.replace(/[（）()\n]/g, ' ').trim()}）` : ''}`)

@@ -14,9 +14,11 @@ import { decodeNote, doubtsNote, isAppFile, mergeReadingNotes, notePathFor, pars
 import { commitPendingUnder } from './folder-ops'
 import { collectDoubts, courseName, dirOf, readAnkiState } from './reading/doubts'
 import type { Vault } from './vault'
+import { recheckCommit } from './git-retry'
 import { atomicWrite } from '@cn/atomic'
 
 export const TIDY_FILE = '.canvas-notes/整理.json'
+// ui-text-keep：记在库里的「整理过了」标记的键，旧库按它认
 const KEY = '一个PDF一篇笔记'
 const SUMMARIES = ['我的疑惑.md', '视频里的疑惑.md']
 /** 软件写这两篇时那次提交的说明开头：记笔记、送 Anki、视频框一块问、整理顶级分类时改链接 */
@@ -110,7 +112,7 @@ export async function tidyNotes(v: Vault): Promise<Tidied | null> {
     for (const p of files) {
       if (!SUMMARIES.includes(nameOf(p))) continue
       const t = await text(p)
-      if (prop(t, '生成') !== '软件') continue
+      if (prop(t, '生成') !== '软件') continue // ui-text-keep：写进笔记属性的值，旧笔记按它认 // ui-text-keep：写进笔记属性的值，旧笔记按它认
       if (await untouched(v, p, t)) drop.push(p)
       else keep.push({ from: p, to: '' })
     }
@@ -159,16 +161,16 @@ export async function tidyNotes(v: Vault): Promise<Tidied | null> {
   const names = [...new Set([...drop, ...keep.map((k) => k.from)].map(nameOf))].sort((a, b) => SUMMARIES.indexOf(a) - SUMMARIES.indexOf(b))
   const parts: string[] = []
   if (names.length) parts.push(`${names.map((n) => `「${n.replace(/\.md$/, '')}」`).join('')}改在课程首页看`)
-  if (keep.length) parts.push(`改过的${[...new Set(keep.map((k) => nameOf(k.from)))].map((n) => `「${n.replace(/\.md$/, '')}」`).join('')}改名留着`)
+  if (keep.length) parts.push(`改过的${[...new Set(keep.map((k) => nameOf(k.from)))].map((n) => `「${n.replace(/\.md$/, '')}」`).join('')}重命名已保留`)
   const count = (m: (typeof merges)[number]) => m.from.length + (m.had ? 1 : 0)
   if (merges.length === 1) parts.push(`${CN[count(merges[0]!)] ?? count(merges[0]!)}篇《${stemOf(merges[0]!.into)}》并成一篇`)
-  else if (merges.length > 1) parts.push(`${merges.length}份 PDF 的笔记各并成一篇`)
+  else if (merges.length > 1) parts.push(`${merges.length} 份 PDF 的笔记各并成一篇`)
   const said = parts.join('，')
   const paths = [...drop, ...keep.flatMap((k) => [k.from, k.to]), ...merges.flatMap((m) => [m.into, ...m.from])]
   const commit = await git.commitPaths(v.root, [...paths, TIDY_FILE], `整理：${said}`)
   const gone = merges.flatMap((m) => (m.had ? m.from : m.from.slice(1)).map((f) => `《${stemOf(f)}》`))
   const backNames = names.map((n) => `「${n}」`).join('')
-  const back = `撤回了这次整理：${[backNames, gone.join('')].filter(Boolean).join('和')}回来了`
+  const back = `已撤销此次整理：${[backNames, gone.join('')].filter(Boolean).join('和')}已恢复`
   const moves = [...drop.map((from) => ({ from, to: null })), ...keep.map((k) => ({ from: k.from, to: k.to })), ...merges.flatMap((m) => m.from.map((from) => ({ from, to: m.into })))]
   return { commit, said, paths, back, moves }
 }
@@ -177,6 +179,7 @@ export async function tidyNotes(v: Vault): Promise<Tidied | null> {
 export async function undoTidy(v: Vault, t: Pick<Tidied, 'commit' | 'paths' | 'back'>): Promise<string> {
   if (!t.commit) throw new Error('这次整理没有提交，撤不回')
   for (const p of t.paths) v.abs(p)
-  await git.revertPaths(v.root, t.commit, t.paths, `撤回整理：${t.back.replace(/^撤回了这次整理：/, '')}`)
+  const head = await git.revertPaths(v.root, t.commit, t.paths, `撤销整理：${t.back.replace(/^(?:已撤销此次整理|撤回了这次整理)：/, '')}`)
+  await recheckCommit(v, head)
   return t.back
 }

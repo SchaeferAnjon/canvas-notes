@@ -52,7 +52,7 @@ test('说明只说一次：几秒后自己收起、× 点掉、第一次操作�
   try {
     await openBoard(page, '冰岛十天环岛')
     // 第一次打开：顶上居中那条说明，右边 ×，没有「摆回原样」（没东西可摆）
-    await expect(hint(page)).toHaveText('按「##」摆成列 · 挪动了才写进文件')
+    await expect(hint(page)).toHaveText('按「##」摆成列 · 移动后才写入文件')
     await expect(hint(page).getByRole('button', { name: '摆回原样' })).toHaveCount(0)
     await expect(hint(page).getByRole('button', { name: '收起这条说明' })).toBeVisible()
     // 进场有过渡
@@ -76,7 +76,7 @@ test('说明只说一次：几秒后自己收起、× 点掉、第一次操作�
     // 另一块白板：点 × 收起，收起时先淡出再拿掉
     await openBoard(page, '冰岛照片墙')
     await expect(board(page)).toBeVisible()
-    await expect(hint(page)).toContainText('挪动了才写进文件')
+    await expect(hint(page)).toContainText('移动后才写入文件')
     // 指着 × 时不计时：停 7 秒还在
     await hint(page).getByRole('button', { name: '收起这条说明' }).hover()
     await page.waitForTimeout(7000)
@@ -91,7 +91,7 @@ test('说明只说一次：几秒后自己收起、× 点掉、第一次操作�
     // 普通文档切到白板：第一次操作（点一下画布空白）就收起
     await openBoard(page, '2026-W47')
     await acts(page).getByRole('tab', { name: '白板' }).click()
-    await expect(hint(page)).toContainText('挪动了才写进文件')
+    await expect(hint(page)).toContainText('移动后才写入文件')
     const w = (await board(page).locator('.board-wrap').boundingBox())!
     await page.mouse.click(w.x + w.width - 80, w.y + w.height - 60)
     await expect(hint(page)).toHaveCount(0)
@@ -121,17 +121,17 @@ test('说明只说一次：几秒后自己收起、× 点掉、第一次操作�
   }
 })
 
-test('「1张卡离开了自己那一节」只在真有位置行时出：摆回原样后收起、⌘Z 和撤回都能回来；× 藏起后再挪一张又出来', async () => {
+test('「1张卡离开了自己那一节」只在真有位置行时出：摆回原样后收起、⌘Z 和撤销都能回来；× 藏起后再挪一张又出来', async () => {
   const run = await start()
   const { page, vault } = run
   const file = () => readFileSync(join(vault, TRAVEL), 'utf8')
   try {
     await openBoard(page, '冰岛十天环岛')
-    await expect(hint(page)).toContainText('挪动了才写进文件')
+    await expect(hint(page)).toContainText('移动后才写入文件')
     // 挪一张卡离开它那一节：说明换成真有的事
     await dragOut(page, '出发前', '11 月白天', 420)
     await expect(board(page).locator('.db-card.placed')).toHaveCount(1)
-    await expect(hint(page)).toHaveText('1张卡离开了自己那一节 · 文件里多了1行位置摆回原样')
+    await expect(hint(page)).toHaveText('1 张卡已离开所属节 · 文件中新增 1 行位置摆回原样')
     await expect(hint(page).getByRole('button', { name: '先藏起这条' })).toBeVisible()
     await waitSaved(page)
     expect(file()).toMatch(/<!-- card id=d1 x=\d+ y=\d+ -->\n11 月白天/)
@@ -140,7 +140,7 @@ test('「1张卡离开了自己那一节」只在真有位置行时出：摆回�
     await hint(page).getByRole('button', { name: '摆回原样' }).click()
     await expect(board(page).locator('.db-card.placed')).toHaveCount(0)
     await expect(hint(page)).toHaveCount(0)
-    await expect(board(page).locator('.db-toast')).toContainText('摆回原样')
+    await expect(board(page).locator('.db-toast')).toContainText('已还原布局')
     await waitSaved(page)
     expect(file()).toBe(FILES[TRAVEL])
     // 没东西可摆时不出「摆回原样」
@@ -151,15 +151,15 @@ test('「1张卡离开了自己那一节」只在真有位置行时出：摆回�
     await board(page).locator('.board-wrap').click({ position: { x: 600, y: 720 } })
     await page.keyboard.press('Meta+z')
     await expect(board(page).locator('.db-card.placed')).toHaveCount(1)
-    await expect(hint(page)).toContainText('1张卡离开了自己那一节')
+    await expect(hint(page)).toContainText('1 张卡已离开所属节')
     await waitSaved(page)
     expect(file()).toMatch(/<!-- card id=d1 x=\d+ y=\d+ -->\n11 月白天/)
     // 再摆回去，这次点底部提示的「撤回」
     await hint(page).getByRole('button', { name: '摆回原样' }).click()
     await expect(hint(page)).toHaveCount(0)
-    await board(page).locator('.db-toast').getByRole('button', { name: '撤回' }).click()
+    await board(page).locator('.db-toast').getByRole('button', { name: '撤销' }).click()
     await expect(board(page).locator('.db-card.placed')).toHaveCount(1)
-    await expect(hint(page)).toContainText('1张卡离开了自己那一节')
+    await expect(hint(page)).toContainText('1 张卡已离开所属节')
 
     // × 先藏起：文件不动；关掉重开还藏着
     await waitSaved(page)
@@ -176,7 +176,7 @@ test('「1张卡离开了自己那一节」只在真有位置行时出：摆回�
     // 再挪一张离开它那一节：又出来，说的是现在的数
     await dragOut(page, '住哪', '南岸在维克', 760)
     await expect(board(page).locator('.db-card.placed')).toHaveCount(2)
-    await expect(hint(page)).toContainText('2张卡离开了自己那一节 · 文件里多了2行位置')
+    await expect(hint(page)).toContainText('2 张卡已离开所属节 · 文件中新增 2 行位置')
     await expect(hint(page).getByRole('button', { name: '摆回原样' })).toBeVisible()
   } finally {
     await run.close()

@@ -136,7 +136,7 @@ export function useCamera(active: boolean) {
       c.height = v.videoHeight
       c.getContext('2d')!.drawImage(v, 0, 0)
       const blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', 0.92))
-      if (!blob) throw new Error('这一帧存不下来')
+      if (!blob) throw new Error('无法保存此帧')
       return new Uint8Array(await blob.arrayBuffer())
     },
     stop,

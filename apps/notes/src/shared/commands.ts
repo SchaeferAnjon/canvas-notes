@@ -24,12 +24,12 @@ export type BuiltinGroup = 'pin' | 'desks' | 'recent' | 'go' | 'new' | 'ai' | 'w
  * 画在自己建的组后面
  */
 export const GROUPS: readonly { id: BuiltinGroup; name: string }[] = [
-  { id: 'pin', name: '钉住的' },
+  { id: 'pin', name: '已固定' },
   { id: 'desks', name: '书桌' },
   { id: 'recent', name: '最近打开' },
-  { id: 'go', name: '去哪' },
+  { id: 'go', name: '转到' },
   { id: 'new', name: '新建和导入' },
-  { id: 'ai', name: '让AI做' },
+  { id: 'ai', name: '让 AI 做' },
   { id: 'web', name: '网页' },
   { id: 'lib', name: '库和同步' },
   { id: 'app', name: '设置和外观' },

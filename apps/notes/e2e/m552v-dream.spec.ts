@@ -28,9 +28,9 @@ async function dreamed(): Promise<{ run: Running; page: Page; panel: Locator }> 
   const run = await launch(DREAM2_VAULT, { CN_AI_FAKE: '1' }, prepareDream2)
   const { page } = run
   const card = page.getByTestId('dream-card')
-  await card.getByRole('button', { name: '现在梦游' }).click()
-  await expect(card.locator('h3')).toContainText('等你过目', { timeout: 60_000 })
-  await card.getByRole('button', { name: '看报告' }).click()
+  await card.getByRole('button', { name: '立即梦游' }).click()
+  await expect(card.locator('h3')).toContainText('待查看', { timeout: 60_000 })
+  await card.getByRole('button', { name: '查看报告' }).click()
   const panel = page.getByRole('complementary', { name: '梦游报告' })
   await expect(panel.getByTestId('dream-item')).toHaveCount(7)
   return { run, page, panel }
@@ -54,13 +54,13 @@ async function openItem(page: Page, panel: Locator, text: string | RegExp, file?
 }
 const git = (vault: string, ...args: string[]) => execFileSync('git', ['-C', vault, '-c', 'core.quotepath=false', ...args], { encoding: 'utf8' })
 
-test('5 点「归类和改名」的一条：中间像历史那样开这一条（条目头、这条改的每个文件、挪动那一块、对照）', async () => {
+test('5 点「归类和重命名」的一条：中间像历史那样开这一条（条目头、这条改的每个文件、挪动那一块、对照）', async () => {
   const { run, page, panel } = await dreamed()
   try {
     await item(panel, '原名「极光」').click()
     await expect(tabOn(page)).toContainText('梦游 · 极光 2')
     const t = dtab(page)
-    await expect(t.getByTestId('dream-k')).toHaveText('归类和改名 · 第3条，共7条')
+    await expect(t.getByTestId('dream-k')).toHaveText('归类和重命名 · 第 3 条，共 7 条')
     await expect(t.locator('h2')).toHaveText('极光 2')
     await expect(t.getByTestId('dream-why')).toHaveText('都是旅行的事')
     // 这条改了两个文件：挪的那篇、别的笔记里 [[旧名]] 换新名的那篇
@@ -82,12 +82,12 @@ test('5 点「归类和改名」的一条：中间像历史那样开这一条（
   }
 })
 
-test('6 归类组头「预览」改叫「在树里看」：左栏换成挪完以后的树，顶上一条「正在看梦游挪完的样子 · 回到报告」，点它或 esc 回到报告', async () => {
+test('6 归类组头「预览」改叫「在树里看」：左栏换成挪完以后的树，顶上一条「正在预览梦游移动后的样子 · 回到报告」，点它或 esc 回到报告', async () => {
   const { run, page, panel } = await dreamed()
   try {
     await panel.getByRole('button', { name: '在树里看' }).click()
     const strip = page.getByTestId('dream-tree-strip')
-    await expect(strip).toHaveText(/正在看梦游挪完的样子\s*回到报告/)
+    await expect(strip).toHaveText(/正在预览梦游移动后的样子\s*回到报告/)
     await expect(page.getByRole('complementary', { name: '梦游报告' })).toHaveCount(0)
     await strip.getByRole('button', { name: '回到报告' }).click()
     await expect(page.getByRole('complementary', { name: '梦游报告' })).toBeVisible()
@@ -108,7 +108,7 @@ test('8 对照就是历史那一套：两列行号，没改的折成「展开没
     // 末尾加的那一行（前面四十几行没改的折起来了，不用滚就看得见）
     const added = t.locator('.cm-merge-b .cm-changedLine', { hasText: '相关：' })
     await expect(added).toBeInViewport()
-    await expect(t.locator('.cm-merge-b .cm-collapsedLines').first()).toHaveText(/^展开没改的 \d+ 行$/)
+    await expect(t.locator('.cm-merge-b .cm-collapsedLines').first()).toHaveText(/^展开 \d+ 行未修改内容$/)
     await expect(t.locator('.cm-merge-a .cm-lineNumbers').first()).toBeVisible()
     await expect(t.locator('.cm-merge-b .cm-lineNumbers').first()).toBeVisible()
     for (const name of ['并排', '合一']) await expect(acts(page).getByRole('tab', { name })).toBeVisible()
@@ -122,7 +122,7 @@ test('8 对照就是历史那一套：两列行号，没改的折成「展开没
   }
 })
 
-test('9「展开没改的 N 行」点一下就开（以前要连点三下）', async () => {
+test('9「展开没改的 N 行」点击后开（以前要连点三下）', async () => {
   const { run, page, panel } = await dreamed()
   try {
     await openItem(page, panel, '↔ [[极光预报]]')
@@ -132,7 +132,7 @@ test('9「展开没改的 N 行」点一下就开（以前要连点三下）', a
     await t.getByTestId('dream-scroll').evaluate((el) => (el.scrollTop = 0))
     await expect(folds.first()).toBeVisible()
     const n = await folds.count()
-    await expect(folds.first()).toHaveText(/^展开没改的 \d+ 行$/)
+    await expect(folds.first()).toHaveText(/^展开 \d+ 行未修改内容$/)
     // 真点一下（隔 0.4 秒再看）：那一条就没了，里面的字露出来
     await folds.first().click()
     await page.waitForTimeout(400)
@@ -143,7 +143,7 @@ test('9「展开没改的 N 行」点一下就开（以前要连点三下）', a
   }
 })
 
-test('9b 历史里的对比标签：「展开没改的 N 行」也是点一下就开（同一个原因：文首的属性表盖住了折叠那段的开头）', async () => {
+test('9b 历史里的对比标签：「展开没改的 N 行」也是点击后开（同一个原因：文首的属性表盖住了折叠那段的开头）', async () => {
   const long = '---\nsource: https://example.com/a\n---\n# 长笔记\n\n' + Array.from({ length: 40 }, (_, i) => `第 ${i + 1} 段。`).join('\n\n') + '\n'
   const run = await launch({ '收件箱/长笔记.md': long + '\n末尾加的一句。\n' }, {}, (vault) => {
     writeFileSync(join(vault, '收件箱/长笔记.md'), long)
@@ -200,7 +200,7 @@ test('11 新建的、挪走的「打开」不灰：新建的 HTML 开梦游分�
     await expect(item(panel, '原名「极光」')).toContainText('已收下')
     await item(panel, '↔ [[极光预报]]').click()
     const o2 = dtab(page).getByTestId('dream-open')
-    await expect(o2).toHaveText('打开「极光 2」挪到了旅行')
+    await expect(o2).toHaveText('打开「极光 2」已移到旅行')
     await expect(o2).toBeEnabled()
     await o2.click()
     await expect(tabOn(page)).toContainText('极光 2')
@@ -257,11 +257,11 @@ test('15 收下后往下走一条（0.7 秒），不跳回第一条；顶上进�
     await expect(item(panel, VIZ_TITLE)).toContainText('已收下')
     // 下一条没处理的：补双链（第 5 条），不是第 1 条「冰洞」
     await expect(panel.locator('[data-testid="dream-item"].on')).toContainText('↔ [[极光预报]]', { timeout: 3000 })
-    await expect(dtab(page).getByTestId('dream-k')).toHaveText('补上的双链 · 第5条，共7条')
+    await expect(dtab(page).getByTestId('dream-k')).toHaveText('补上的双链 · 第 5 条，共 7 条')
     const cells = panel.getByTestId('dream-progress').locator('button')
     await expect(cells).toHaveCount(7)
     await expect(cells.nth(3)).toHaveClass(/taken/)
-    await expect(panel.getByTestId('dream-progress')).toContainText('7条 · 看过3 · 收下1 · 丢掉0')
+    await expect(panel.getByTestId('dream-progress')).toContainText('7 条 · 看过3 · 收下1 · 丢掉0')
   } finally {
     await run.close()
   }
@@ -334,7 +334,7 @@ test('19 文件树：PDF › 笔记 › 可视化一层挂一层；没收下的�
     await expect(viz).toContainText('没收下')
     expect(Number(await viz.getAttribute('aria-level'))).toBe(Number(await noteRow.getAttribute('aria-level')) + 1)
     await viz.click()
-    await expect(dtab(page).getByTestId('dream-k')).toHaveText('可视化 · 第4条，共7条')
+    await expect(dtab(page).getByTestId('dream-k')).toHaveText('可视化 · 第 4 条，共 7 条')
     await page.screenshot({ path: test.info().outputPath('19-tree.png') })
   } finally {
     await run.close()
@@ -351,7 +351,7 @@ test('20「剪藏」筛选只列真剪下来的：剪藏/ 里的、收件箱里�
     await expect(tree.locator('[data-path="剪藏/巴黎/巴黎深度漫游指南.md"]')).toBeVisible()
     await expect(tree.locator(`[data-path="${PDF}"]`)).toHaveCount(0)
     await expect(tree.locator('[data-path$=".html"]')).toHaveCount(0)
-    await expect(page.getByTestId('clip-rule')).toHaveText('剪藏只列从网页、视频剪下来的；PDF 和梦游做的可视化跟着自己的笔记走，不在这里。')
+    await expect(page.getByTestId('clip-rule')).toHaveText('剪藏只列出从网页、视频剪藏的内容；PDF 和梦游生成的可视化随各自的笔记存放，不在此处。')
   } finally {
     await run.close()
   }
@@ -371,7 +371,7 @@ test('23 上一处 / 下一处：点到最后一处再点，说「后面没有�
   }
 })
 
-test('24 设计复审改的几处：条目头第一行 26 高；还没收下的挪动文件条写原名和收件箱；窄于 900 按钮挪到为什么下面、自动合一', async () => {
+test('24 设计复审改的几处：条目头第一行 26 高；未收下的挪动文件条写原名和收件箱；窄于 900 按钮挪到为什么下面、自动合一', async () => {
   const { run, page, panel } = await dreamed()
   try {
     await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 887))
@@ -411,9 +411,9 @@ for (const frame of ['b', 'a'] as const)
     try {
       await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1024, 768))
       const card = page.getByTestId('dream-card')
-      await card.getByRole('button', { name: '现在梦游' }).click()
-      await expect(card.locator('h3')).toContainText('等你过目', { timeout: 60_000 })
-      await card.getByRole('button', { name: '看报告' }).click()
+      await card.getByRole('button', { name: '立即梦游' }).click()
+      await expect(card.locator('h3')).toContainText('待查看', { timeout: 60_000 })
+      await card.getByRole('button', { name: '查看报告' }).click()
       const panel = page.getByRole('complementary', { name: '梦游报告' })
       // 最下面那条（本周小结）：小卡在列表最底下
       const last = panel.getByTestId('dream-item').filter({ hasText: '周记' })
@@ -462,14 +462,14 @@ test('快捷键：焦点在梦游报告或对照里时 J / K 换条、⌘↵ 收
   const { run, page, panel } = await dreamed()
   try {
     await item(panel, '原名「冰洞」').click()
-    await expect(dtab(page).getByTestId('dream-k')).toHaveText('归类和改名 · 第1条，共7条')
+    await expect(dtab(page).getByTestId('dream-k')).toHaveText('归类和重命名 · 第 1 条，共 7 条')
     await page.keyboard.press('j')
-    await expect(dtab(page).getByTestId('dream-k')).toHaveText('归类和改名 · 第2条，共7条')
+    await expect(dtab(page).getByTestId('dream-k')).toHaveText('归类和重命名 · 第 2 条，共 7 条')
     await page.keyboard.press('k')
-    await expect(dtab(page).getByTestId('dream-k')).toHaveText('归类和改名 · 第1条，共7条')
+    await expect(dtab(page).getByTestId('dream-k')).toHaveText('归类和重命名 · 第 1 条，共 7 条')
     await page.keyboard.press('Meta+Backspace')
     await expect(item(panel, '原名「冰洞」')).toContainText('已丢掉')
-    await expect(dtab(page).getByTestId('dream-k')).toHaveText('归类和改名 · 第2条，共7条', { timeout: 3000 })
+    await expect(dtab(page).getByTestId('dream-k')).toHaveText('归类和重命名 · 第 2 条，共 7 条', { timeout: 3000 })
     // 焦点在对照里也算
     await dtab(page).getByTestId('dream-scroll').click()
     await page.keyboard.press('Meta+Enter')
@@ -496,11 +496,11 @@ test('快捷键：焦点在梦游报告或对照里时 J / K 换条、⌘↵ 收
     await page.keyboard.press('Escape')
     await expect(dlg).toHaveCount(0)
     await item(panel, '原名「极光」').click()
-    await expect(dtab(page).getByTestId('dream-k')).toHaveText('归类和改名 · 第3条，共7条')
+    await expect(dtab(page).getByTestId('dream-k')).toHaveText('归类和重命名 · 第 3 条，共 7 条')
     await page.keyboard.press('j')
-    await expect(dtab(page).getByTestId('dream-k')).toHaveText('归类和改名 · 第3条，共7条')
+    await expect(dtab(page).getByTestId('dream-k')).toHaveText('归类和重命名 · 第 3 条，共 7 条')
     await page.keyboard.press('Alt+Meta+g')
-    await expect(dtab(page).getByTestId('dream-k')).toHaveText('可视化 · 第4条，共7条')
+    await expect(dtab(page).getByTestId('dream-k')).toHaveText('可视化 · 第 4 条，共 7 条')
   } finally {
     await run.close()
   }

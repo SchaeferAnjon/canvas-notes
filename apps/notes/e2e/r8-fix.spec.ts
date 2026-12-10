@@ -101,7 +101,7 @@ async function openBoard(page: Page, name: string) {
   await expect(board(page)).toBeVisible()
 }
 
-test('以前写法的白板（撤回了转写法，记在旧写法名单里）文档看法：卡片里的相对路径图、收件箱剪藏里套着链接的网络图都画成图；不露 <!-- -->，列名是小节标题；打开再保存文件不变', async () => {
+test('以前写法的白板（撤 返回 转写法，记在旧写法名单里）文档看法：卡片里的相对路径图、收件箱剪藏里套着链接的网络图都画成图；不露 <!-- -->，列名是小节标题；打开再保存文件不变', async () => {
   const run = await launch({ ...files(), '.canvas-notes/白板旧写法.json': JSON.stringify({ 版本: 1, 白板: ['剪藏/冰岛旅行/ttravel.md'] }) }, {})
   const { page, vault } = run
   try {
@@ -334,13 +334,13 @@ test('白板收件箱弹窗里的剪藏：干净的卡（标题、两行摘要�
   }
 })
 
-test('网页「⋯」第一项「剪藏这一页」：没配对先弹选择框，回车在收件箱新建整页那篇，图存进附件、正文写相对路径；底部提示带「查看」，打开后图画得出来', async () => {
+test('网页「⋯」第一项「剪藏这一页」：没配对先弹选择框，回车在收件箱新建整页那篇，图保存到附件、正文写相对路径；底部提示带「查看」，打开后图画得出来', async () => {
   const run = await launch({ 'a.md': '# a\n' })
   const { page, vault } = run
   try {
     await shotTone(page)
     await page.setViewportSize({ width: 1440, height: 900 })
-    await rail(page).getByRole('button', { name: '网页' }).click()
+    await rail(page).getByRole('button', { name: '网页', exact: true }).click()
     const addr = web(page).getByRole('textbox', { name: '网址' })
     await addr.fill(`${base}/wiki/Geography_of_Iceland`)
     await addr.press('Enter')
@@ -412,7 +412,7 @@ for (const look of [
   { tag: 'B-浅', frame: 'b', skin: 'sky' },
   { tag: 'B-深', frame: 'b', skin: 'petrol' },
 ]) {
-  test(`设置 › AI「各功能用哪个」五个下拉一样宽、左右对齐；Git 页标签后面的框起点对齐（${look.tag}）`, async () => {
+  test(`设置 › AI「按功能设置」五个下拉一样宽、左右对齐；Git 页标签后面的框起点对齐（${look.tag}）`, async () => {
     const run = await launch({ 'a.md': '# a\n' }, { CN_AI_FAKE: '1' }, (v) => {
       const ud = join(dirname(v), 'user-data')
       mkdirSync(ud, { recursive: true })
@@ -426,22 +426,22 @@ for (const look of [
       const dlg = page.locator('.set[aria-label="设置"]')
       await page.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: 'AI', exact: true }).click()
       // 设置方向 A：「各功能用哪个」一张细线表五行（data-row fChat…fQuick），右边一列放下拉
-      const featureRows = dlg.locator('[role="group"][aria-label="各功能用哪个"] .sa-row')
+      const featureRows = dlg.locator('[role="group"][aria-label="按功能设置"] .sa-row')
       await expect(featureRows).toHaveCount(5)
       // task-m55m7：右边一列是选择器的框（先选家、再选模型、再选想多久，一个框三段），五个框一样宽、对齐
-      const drops = await rects(page, '[role="group"][aria-label="各功能用哪个"] .sa-row .aipk')
+      const drops = await rects(page, '[role="group"][aria-label="按功能设置"] .sa-row .aipk')
       expect(drops).toHaveLength(5)
       for (const d of drops) expect(d, JSON.stringify(drops)).toEqual(drops[0])
       // 附加的说明（只有它能看图、排顺序）还在，挪到说明那一行，不挤下拉
-      await expect(dlg.locator('[data-row="fVision"]')).toContainText('Claude、GPT能看图')
+      await expect(dlg.locator('[data-row="fVision"]')).toContainText('Claude、GPT 支持图片')
       await expect(dlg.locator('[data-row="fTrans"]').getByRole('button', { name: '排顺序' })).toBeVisible()
-      const rows = await rects(page, '[role="group"][aria-label="各功能用哪个"] .sa-row')
+      const rows = await rects(page, '[role="group"][aria-label="按功能设置"] .sa-row')
       // 下拉靠右，离行的右沿一样远
       expect(new Set(drops.map((d, i) => rows[i]!.r - d.r)).size).toBe(1)
       await shotWindow(run, `r8-6-设置AI-${look.tag}`)
 
       // Git 页（设置方向 A）：每张表右边那一列的下拉一样宽、左右都对齐，开关贴着同一条右边
-      await page.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: 'Git和同步', exact: true }).click()
+      await page.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: 'Git 和同步', exact: true }).click()
       const ctl = await rects(page, '.sa-row .sa-cc > select.sa-sel')
       expect(ctl.length, JSON.stringify(ctl)).toBeGreaterThanOrEqual(3)
       for (const c of ctl) expect({ l: c.l, r: c.r }, JSON.stringify(ctl)).toEqual({ l: ctl[0]!.l, r: ctl[0]!.r })

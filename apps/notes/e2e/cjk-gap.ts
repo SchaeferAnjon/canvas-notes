@@ -1,5 +1,8 @@
 /**
- * 量中文和数字、西文挨着时中间的空隙（DESIGN.md 字体：不手打空格，间距全交给 text-autospace）。
+ * 量中文和数字、西文挨着时中间的空隙（DESIGN.md 字体）。2026-11-27 起中文和数字之间手打一个空格（「第 4 行」「8 个文件」），
+ * 2026-12-09 起中文和西文之间也手打（「送进 Anki」「网页和 AI」，DESIGN.md「界面文字」）。手打的空格不和 autospace 叠加：
+ * 中文和数字、西文中间隔着空白时，只认正好一个空格宽（±0.6px）；没隔空白的（日期「11月6日」、还没改的老字）照旧只认
+ * autospace 的 1–2.5px。下面讲的是没隔空白时怎么量。
  * 照屏幕上真画出来的位置量：后一个字的左边 − 前一个字的左边 − 前一个字本来的宽（同样的字体、关掉 autospace 量出来的）。
  * 两个字不在同一个文本节点里（`{n}篇` 拆开写、`<b>3</b>张`）时，单字 Range 的框靠不住：Chromium 有时把 autospace 加的那一截
  * 算进后一个字的框（框左边往前挪 1.6px），按上面量出 0，可屏幕上字的位置和一个节点时逐像素相同（第 3 轮美学复审实测）。
@@ -18,6 +21,8 @@ export interface Gap {
   gap: number
   /** 在哪个元素里 */
   el: string
+  /** 合不合规矩：隔着空白的中文和数字、西文是一个空格宽，其余是 autospace 的 1–2.5px */
+  ok: boolean
 }
 
 export function measureGaps(scope: string, skip: string, all = false): Gap[] {
@@ -92,9 +97,10 @@ export function measureGaps(scope: string, skip: string, all = false): Gap[] {
           if ((same || digit) && !dateTime && !key && a && b && Math.abs(a.top - b.top) < 4 && b.left > a.left) {
             let gap = b.left - a.left - natural(prev.ch, prev.n.parentElement!)
             if (prev.n !== n && same && gap < 1) gap = pairGap(prev.ch, ch, prev.n.parentElement!)
-            if (gap < 16 && (all || gap < 1 || gap > 2.5)) {
+            const ok = spaced ? Math.abs(gap - natural(' ', el)) <= 0.6 : gap >= 1 && gap <= 2.5
+            if (gap < 16 && (all || !ok)) {
               const both = (prev.n === n ? s.slice(Math.max(0, prev.i - 4), i + 4) : prev.n.data.slice(-4) + '|' + s.slice(0, i + 4)).trim()
-              out.push({ text: both, gap: Math.round(gap * 10) / 10, el: desc(el) })
+              out.push({ text: both, gap: Math.round(gap * 10) / 10, el: desc(el), ok })
             }
           }
         }

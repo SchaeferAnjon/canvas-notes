@@ -29,7 +29,8 @@ test('右图标栏「相关」：大纲下面一格，默认不开；三组内�
   expect(labels[oi + 1]).toMatch(/^相关/)
   await expect(page.getByTestId('dview-related')).toBeHidden()
   // 首页不是笔记：原地变淡
-  await expect(relatedBtn(page)).toHaveAttribute('aria-label', '相关（这一页不是笔记）')
+  await expect(relatedBtn(page)).toHaveAttribute('aria-label', '相关')
+  await expect(relatedBtn(page)).toHaveClass(/\bdim\b/)
 
   await openNote(page, '05-Amdahl定律')
   await expect(relatedBtn(page)).toHaveAttribute('aria-label', '相关')
@@ -44,12 +45,12 @@ test('右图标栏「相关」：大纲下面一格，默认不开；三组内�
   await expect(row(page, '02-Amdahl-Webserver').locator('.to')).toHaveText('指着「2. Amdahl 定律公式」')
   await expect(row(page, '02-Amdahl-Webserver').locator('.q mark')).toHaveText('Amdahl 定律（最对口的原子）')
   await expect(row(page, 'Amdahl-Law').locator('.to')).toHaveText('指着「串行占 1% 时最多快 100 倍。」那一段')
-  await expect(row(page, 'HPC').locator('.why')).toHaveText('嵌了这一篇')
+  await expect(row(page, 'HPC').locator('.why')).toHaveText('嵌入此笔记')
   // 同一篇只出现一次（文件修改时间一样，先后不定：比排好序的）
   await expect.poll(async () => (await grp(page, 'mention').getByTestId('related-row').locator('.tt').allTextContents()).sort()).toEqual(['02-Amdahl-Webserver', '10-Amdahl定律（H&P视角）', 'Amdahl-Law', 'HPC'])
   // 前后篇、目录页收成一行
   await expect(grp(page, 'mention')).toContainText('前后篇：04-Moore定律')
-  await expect(grp(page, 'mention').getByTestId('related-listed')).toHaveText('还有1篇只列着它的名字（目录页、相关列表）')
+  await expect(grp(page, 'mention').getByTestId('related-listed')).toHaveText('还有 1 篇只列着它的名字（目录页、相关列表）')
   await grp(page, 'mention').getByTestId('related-listed').click()
   await expect(grp(page, 'mention').getByTestId('related-listed')).toContainText('00-Hub')
 
@@ -75,8 +76,8 @@ test('右图标栏「相关」：大纲下面一格，默认不开；三组内�
   await expect(end.locator('.bh')).toHaveText('提到这篇的')
   await expect(end.locator('.bl-item', { hasText: '10-Amdahl定律（H&P视角）' }).locator('.bq mark')).toHaveText('05-Amdahl定律')
   await expect(end.locator('.bl-item', { hasText: 'Amdahl-Law' }).locator('.how')).toHaveText('· 指着「串行占 1% 时最多快 100 倍。」那一段')
-  await expect(end.locator('.bl-item').filter({ has: page.getByRole('button', { name: 'HPC', exact: true }) }).locator('.how')).toHaveText('· 嵌了这一篇')
-  await expect(end.locator('.bl-more')).toHaveText('还有4篇只列着它的名字（目录页、相关列表）')
+  await expect(end.locator('.bl-item').filter({ has: page.getByRole('button', { name: 'HPC', exact: true }) }).locator('.how')).toHaveText('· 嵌入此笔记')
+  await expect(end.locator('.bl-more')).toHaveText('还有 4 篇只列着它的名字（目录页、相关列表）')
   await end.locator('.bl-more').click()
   await expect(end.locator('.bl-item', { hasText: '00-Hub' })).toBeVisible()
 
@@ -227,7 +228,7 @@ test('小点：梦游给开着的这篇连了新的才出，在相关栏里看�
   // 没人提到的那篇：「还没有别的笔记提到这篇。」
   await openNote(page, '随手 3')
   await relatedBtn(page).click()
-  await expect(related(page).getByTestId('related-no-mention')).toHaveText('还没有别的笔记提到这篇。')
+  await expect(related(page).getByTestId('related-no-mention')).toHaveText('尚无其他笔记提及此篇。')
 })
 
 test('新库（两三篇）：说这里会列什么、给「导入已有的笔记…」，不放假数据；梦游没跑过时说今晚第一次整理', async () => {
@@ -236,11 +237,11 @@ test('新库（两三篇）：说这里会列什么、给「导入已有的笔�
   await openNote(page, '第二篇')
   await relatedBtn(page).click()
   const empty = related(page).getByTestId('related-empty')
-  await expect(empty).toContainText('还没有相关的笔记')
-  await expect(empty).toContainText('库里现在只有2篇')
+  await expect(empty).toContainText('无相关笔记')
+  await expect(empty).toContainText('目前只有 2 篇')
   await expect(empty.getByRole('button', { name: '导入已有的笔记…' })).toBeVisible()
   // 有人提到的那篇照常列，梦游没跑过
   await openNote(page, '第一篇')
   await expect(row(page, '第二篇')).toBeVisible()
-  await expect(related(page).getByTestId('related-dream-never')).toContainText('梦游还没跑过')
+  await expect(related(page).getByTestId('related-dream-never')).toContainText('梦游尚未运行')
 })

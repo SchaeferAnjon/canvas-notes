@@ -442,7 +442,7 @@ export function DreamReplay(props: { report: DreamReport; onOpen(): void }) {
         <div className="dr-cap" data-testid="dream-replay-cap">
           <span>{t('这晚没有能画在图上的改动')}</span>
           <button className="go" data-testid="growth-thumb" onClick={open}>
-            {t('看整张')}
+            {t('查看全图')}
             <Codicon name="chevron-right" size={12} />
           </button>
         </div>
@@ -454,23 +454,23 @@ export function DreamReplay(props: { report: DreamReport; onOpen(): void }) {
     const s = steps[i]!
     if (s.kind === 'link') return t('补双链：{a} ↔ {b}', { a: titleOf(s.a), b: titleOf(s.b) })
     if (s.kind === 'merge') return t('可能重复：{a} 和 {b}', { a: titleOf(s.node), b: titleOf(s.into) })
-    if (s.kind === 'move') return t('挪到{dir}：{name}', { dir: s.to.split('/').pop() || t('库的最外层'), name: titleOf(s.node) })
-    return t('新词条：「{name}」，连上{n}篇', { name: s.name, n: s.links.length })
+    if (s.kind === 'move') return t('移到{dir}：{name}', { dir: s.to.split('/').pop() || t('库的根目录'), name: titleOf(s.node) })
+    return t('新词条：「{name}」，连上 {n} 篇', { name: s.name, n: s.links.length })
   }
   const links = steps.filter((s) => s.kind === 'link').length + steps.filter((s) => s.kind === 'new').reduce((a, s) => a + (s.kind === 'new' ? s.links.length : 0), 0)
   const summary = [
-    links ? t('连了{n}条线', { n: links }) : '',
-    steps.some((s) => s.kind === 'move') ? t('挪了{n}篇', { n: steps.filter((s) => s.kind === 'move').length }) : '',
-    steps.some((s) => s.kind === 'merge') ? t('{n}对可能重复', { n: steps.filter((s) => s.kind === 'merge').length }) : '',
-    steps.some((s) => s.kind === 'new') ? t('新词条{n}个', { n: steps.filter((s) => s.kind === 'new').length }) : '',
+    links ? t('已连接 {n} 条线', { n: links }) : '',
+    steps.some((s) => s.kind === 'move') ? t('已移动 {n} 篇', { n: steps.filter((s) => s.kind === 'move').length }) : '',
+    steps.some((s) => s.kind === 'merge') ? t('{n} 对可能重复', { n: steps.filter((s) => s.kind === 'merge').length }) : '',
+    steps.some((s) => s.kind === 'new') ? t('新词条 {n} 个', { n: steps.filter((s) => s.kind === 'new').length }) : '',
   ].filter(Boolean)
   const pending = scene?.edges.some((e) => e.kind === 'new' && !e.taken)
   const ph = state.phase
-  const corner = ph === 'before' || ph === '' ? t('梦游前') : ph === 'after' ? t('梦游后') : ph === 'rest' ? t('其余几处') : t('第{i}处，共{n}处', { i: Number(ph.slice(4)) + 1, n: steps.length })
+  const corner = ph === 'before' || ph === '' ? t('梦游前') : ph === 'after' ? t('梦游后') : ph === 'rest' ? t('其余几处') : t('第 {i} 处，共 {n} 处', { i: Number(ph.slice(4)) + 1, n: steps.length })
   const caption = ph.startsWith('step')
     ? say(Number(ph.slice(4)))
     : ph === 'rest'
-      ? t('还有{n}处一起画上', { n: steps.length - 4 })
+      ? t('还有 {n} 处一起画上', { n: steps.length - 4 })
       : ph === 'after'
         ? summary.map((x, i) => (
             <Fragment key={i}>
@@ -490,7 +490,7 @@ export function DreamReplay(props: { report: DreamReport; onOpen(): void }) {
           {ph === 'after' && pending && (
             <span className="dr-key" data-testid="dream-replay-key">
               <i />
-              {t('虚线是还没收下的')}
+              {t('虚线为尚未收下的')}
             </span>
           )}
         </div>
@@ -514,7 +514,7 @@ export function DreamReplay(props: { report: DreamReport; onOpen(): void }) {
       <div className="dr-cap" data-testid="dream-replay-cap">
         <span>{caption}</span>
         <button className="go" data-testid="growth-thumb" onClick={open}>
-          {t('看整张')}
+          {t('查看全图')}
           <Codicon name="chevron-right" size={12} />
         </button>
       </div>

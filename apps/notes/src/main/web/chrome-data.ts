@@ -2,10 +2,12 @@
  * 读 Chrome 用户资料里的书签、历史和已装的插件。只读：数据库和插件都先拷一份出来再读，Chrome 那边一个字节不动。
  * flattenBookmarks、historyRowsToEntries 的写法来自用户自己在 Dispatch IDE 里的实现（patches/browser-import-chrome.patch，MIT）。
  */
+import { readFileSync } from 'node:fs'
 import { copyFile, cp, mkdtemp, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { defaultChromeRoot } from '@cn/web-session'
+import { type Lang, uiLang } from '../../shared/i18n'
 
 /** Chrome 的用户数据目录；测试时用 CN_CHROME_ROOT 指向一个假的 */
 export const chromeRoot = () => process.env.CN_CHROME_ROOT ?? defaultChromeRoot()
@@ -175,17 +177,41 @@ export function compareVersions(a: string, b: string): number {
   return 0
 }
 
-/** 插件名字常是 __MSG_appName__，要到 _locales 里查；先中文，再插件默认语言，再英文 */
-export async function localizedName(dir: string, manifest: Manifest): Promise<string> {
+/**
+ * 插件名字常是 __MSG_appName__，要到 _locales 里查。照 Chrome：先界面语言（软件是中文就 zh_CN、zh，英文就 en_US、en），再插件的 default_locale，再英文。
+ * 插件面板、网页栏那排按钮、拼图、右键菜单都用这一个名字（插件面板的 ExtensionInfo.name）。
+ */
+export async function localizedName(dir: string, manifest: Manifest, lang: Lang = uiLang()): Promise<string> {
   const raw = typeof manifest.name === 'string' ? manifest.name : ''
   const m = /^__MSG_(.+)__$/.exec(raw)
   if (!m) return raw
-  for (const loc of ['zh_CN', manifest.default_locale, 'en', 'en_US']) {
-    if (!loc) continue
+  for (const loc of localeOrder(manifest, lang)) {
     try {
-      const messages = JSON.parse(stripBom(await readFile(join(dir, '_locales', loc, 'messages.json'), 'utf8'))) as Record<string, { message?: string }>
-      const hit = Object.entries(messages).find(([k]) => k.toLowerCase() === m[1]!.toLowerCase())
-      if (hit?.[1].message) return hit[1].message
+      const hit = findMessage(JSON.parse(stripBom(await readFile(join(dir, '_locales', loc, 'messages.json'), 'utf8'))), m[1]!)
+      if (hit) return hit
+    } catch {
+      // 这个语言没有，换下一个
+    }
+  }
+  return raw
+}
+
+/** 先界面语言，再插件的 default_locale，再英文 */
+const localeOrder = (manifest: Manifest, lang: Lang) => [...(lang === 'zh' ? ['zh_CN', 'zh'] : ['en_US', 'en']), manifest.default_locale, 'en', 'en_US'].filter((x): x is string => !!x)
+
+const findMessage = (messages: unknown, key: string): string | null => {
+  const hit = Object.entries((messages ?? {}) as Record<string, { message?: string }>).find(([k]) => k.toLowerCase() === key.toLowerCase())
+  return hit?.[1]?.message ?? null
+}
+
+/** manifest 里别的字（命令的说明这类）是 __MSG_x__ 时：同 localizedName 的找法，同步读（插件加载着时用，文件都在本机） */
+export function localizedMessageSync(dir: string, manifest: Manifest, raw: string, lang: Lang = uiLang()): string {
+  const m = /^__MSG_(.+)__$/.exec(raw)
+  if (!m) return raw
+  for (const loc of localeOrder(manifest, lang)) {
+    try {
+      const hit = findMessage(JSON.parse(stripBom(readFileSync(join(dir, '_locales', loc, 'messages.json'), 'utf8'))), m[1]!)
+      if (hit) return hit
     } catch {
       // 这个语言没有，换下一个
     }

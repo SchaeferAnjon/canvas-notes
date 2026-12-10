@@ -150,7 +150,7 @@ test('纸里右边一列问过的：竖线长短等于框高、挨着错开、�
     expect(mb.x + mb.width).toBeLessThanOrEqual(m0.col.left)
     // 不盖住指着的那一处：列表在它下沿往下 8；头一行中文和数字之间不手打空格
     expect(Math.abs(mb.y - (low.bottom + 8))).toBeLessThanOrEqual(2)
-    await expect(menu.locator('.h')).toHaveText('第1页问过3处')
+    await expect(menu.locator('.h')).toHaveText('第 1 页问过 3 处')
     // 从竖条挪进列表（中间隔着一点纸）：列表不收
     await page.mouse.move(mb.x + mb.width - 20, mb.y + mb.height / 2, { steps: 4 })
     await expect(menu).toBeVisible()
@@ -177,6 +177,9 @@ test('纸里右边一列问过的：竖线长短等于框高、挨着错开、�
     expect(fl.db).toBeLessThanOrEqual(2)
     await expect(col(page).locator(`.tick[data-id="${byTop[1]!.id}"]`)).toHaveClass(/cur/)
     await expect(flash).toHaveCount(0, { timeout: 4000 })
+    // 右栏这一组第一次有了两个标签页（AI、笔记）：「想两样一起看？拖标签」小卡浮在中间靠右、正盖着纸右边那一列，先关掉它（用户也得先关它才点得到竖线）
+    await page.getByTestId('dock-hint').getByRole('button', { name: '关闭' }).click()
+    await expect(page.getByTestId('dock-hint')).toHaveCount(0)
 
     // 点竖条空白处：列表钉住（鼠标移开也不收），esc 收
     await rail(page).getByRole('button', { name: '打开 AI' }).click()

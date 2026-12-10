@@ -9,7 +9,7 @@ import { acts, launch, leftView, openAi, openNote, pane, rail, tabOn, waitSaved 
 import { DREAM_VAULT } from './fixtures/dream'
 import { FAKE_VIDEO_ID, startFakeVideoSite } from './fixtures/fake-video'
 import { OLD_ASK_FRAME, oldAskBlock, oldAskFrame } from './fixtures/old-ask-block'
-import { measureGaps } from './cjk-gap'
+import { measureGaps, type Gap } from './cjk-gap'
 import { LECTURE } from './fixtures/pdf'
 import { shotTone, shotWindow } from './shots'
 
@@ -119,18 +119,18 @@ test('数和单位、中文和西文写在一个文本节点里，autospace 才�
   const gaps = (scope: string) => page.evaluate(([s, k]) => (0, eval)(`(${s})`)(k, '', false), [measureGaps.toString(), scope] as const)
   try {
     await page.locator('.nav .si', { hasText: /^写作计划/ }).first().click()
-    await expect(pane(page).locator('.bcol h3 .meta')).toHaveText('1张卡片')
+    await expect(pane(page).locator('.bcol h3 .meta')).toHaveText('1 张卡片')
     expect(await gaps('.pane:not([hidden]) .bcol h3 .meta')).toEqual([])
     await openNote(page, '计划')
     await acts(page).getByRole('tab', { name: '白板' }).click()
     const db = pane(page).getByTestId('doc-board')
     // 右上原来的「2列 · 3张」换成了小样里的「收件箱 N ⌄」（BUILD2），列头的数还在
-    await expect(db.locator('h3 .meta').first()).toHaveText('2张')
+    await expect(db.locator('h3 .meta').first()).toHaveText('2 张')
     expect(await gaps('.pane:not([hidden]) [data-testid="doc-board"] h3 .meta')).toEqual([])
     await leftView(page, '课程')
     await page.locator('aside.side').getByRole('treeitem').filter({ has: page.locator('.truncate', { hasText: /^ecp$/ }) }).click()
     await expect(tabOn(page)).toHaveText('ecp')
-    await expect(pane(page).locator('.fw-dropcell')).toContainText('拖PDF')
+    await expect(pane(page).locator('.fw-dropcell')).toContainText('拖 PDF')
     expect(await gaps('.pane:not([hidden]) .fw-dropcell')).toEqual([])
   } finally {
     await run.close()
@@ -140,16 +140,16 @@ test('数和单位、中文和西文写在一个文本节点里，autospace 才�
 test('数和单位合成一个文本节点（全软件统一改）：「最近」页头「3篇」、文件夹首页「2篇」、底栏「1处没提交」都量到 1–2.5px', async () => {
   const run = await launch({ '写作/冰岛/行程.md': '# 行程\n\n第一天。\n', '写作/冰岛/预算.md': '# 预算\n\n机票。\n', '随记.md': '# 随记\n\n一句。\n' })
   const { page } = run
-  // 量到的每一处（all）：至少有一处数字挨中文，且都在 1–2.5px
-  const gaps = async (scope: string) => {
-    const all = await page.evaluate(([s, k]) => (0, eval)(`(${s})`)(k, '', true) as { gap: number }[], [measureGaps.toString(), scope] as const)
-    expect(all.length).toBeGreaterThan(0)
-    return all.filter((g) => g.gap < 1 || g.gap > 2.5)
+  // 量到的每一处（all）：至少有一处数字挨中文（need），且都合规矩（隔着空格的是一个空格宽，挨着的 1–2.5px）
+  const gaps = async (scope: string, need = true) => {
+    const all = await page.evaluate(([s, k]) => (0, eval)(`(${s})`)(k, '', true) as Gap[], [measureGaps.toString(), scope] as const)
+    if (need) expect(all.length).toBeGreaterThan(0)
+    return all.filter((g) => !g.ok)
   }
   try {
     await shotTone(page)
     await leftView(page, '最近')
-    await expect(page.getByTestId('recent-count')).toHaveText('3篇')
+    await expect(page.getByTestId('recent-count')).toHaveText('3 篇')
     expect(await gaps('[data-testid="recent-count"]')).toEqual([])
     await leftView(page, '文件')
     const tree = page.getByRole('tree')
@@ -157,7 +157,7 @@ test('数和单位合成一个文本节点（全软件统一改）：「最近�
     await tree.getByRole('treeitem').filter({ has: page.locator('.truncate', { hasText: /^冰岛$/ }) }).click()
     await expect(tabOn(page)).toHaveText('冰岛')
     const fc = pane(page).getByTestId('folder-content')
-    await expect(fc.locator('.fc-n')).toHaveText('2篇')
+    await expect(fc.locator('.fc-n')).toHaveText('2 篇')
     expect(await gaps('.pane:not([hidden]) [data-testid="folder-content"] .fc-n')).toEqual([])
     await openNote(page, '随记')
     await page.locator('.cm-content').click()
@@ -166,8 +166,9 @@ test('数和单位合成一个文本节点（全软件统一改）：「最近�
     await waitSaved(page)
     // 文末那一行是块缝（task-ys1rr，DESIGN.v3 6.4b）：⌘↓ 再打字是新起的一段，不并进「一句。」
     expect(readFileSync(join(run.vault, '随记.md'), 'utf8')).toBe('# 随记\n\n一句。\n\n再一句。\n')
-    await expect(page.getByTestId('git-changed')).toContainText('1处没提交', { timeout: 10_000 })
-    expect(await gaps('[data-testid="git-changed"]')).toEqual([])
+    await expect(page.getByTestId('git-changed')).toContainText('未提交 · 1', { timeout: 10_000 })
+    // 「未提交 · 1」：数字和中文中间是「 · 」，没有挨着的一对，只看有没有不合规矩的
+    expect(await gaps('[data-testid="git-changed"]', false)).toEqual([])
     await shotWindow(run, 'cjk-node-status')
   } finally {
     await run.close()
@@ -237,7 +238,7 @@ test('窗口 700 高、上格开着视频时点「接着问」：下格 AI 的�
   }
 })
 
-test('读 PDF 框了一块再点「讲解一下」排队：排队那一行自己占一整行（在附图下面），句子露得出来', async () => {
+test('读 PDF 框了一块再点「讲解」排队：排队那一行自己占一整行（在附图下面），句子露得出来', async () => {
   const PDF = '课程/线性代数/第3讲 线性映射.pdf'
   const run = await launch({ [PDF]: LECTURE }, { CN_AI_FAKE: '1', CN_FAKE_SAY_MS: '120' })
   const { page } = run
@@ -251,10 +252,10 @@ test('读 PDF 框了一块再点「讲解一下」排队：排队那一行自己
     await expect(tabOn(page)).toHaveText('第3讲 线性映射.pdf')
     await expect(pdfPage(1).locator('canvas[data-ready="1"]')).toBeAttached({ timeout: 15_000 })
     await openAi(page)
-    await expect(reading(page).getByTestId('reading-sees')).toContainText('读过全文5页')
+    await expect(reading(page).getByTestId('reading-sees')).toContainText('全文 · 5 页')
     // AI 在答这一页时，在第 4 页框一块，点浮条「讲解一下」
     await acts(page).getByRole('button', { name: /问这一页/ }).click()
-    await expect(reading(page).getByRole('button', { name: '停下' })).toBeVisible()
+    await expect(reading(page).getByRole('button', { name: '停止' })).toBeVisible()
     const el = pdfPage(4)
     await el.scrollIntoViewIfNeeded()
     const r = (await el.boundingBox())!
@@ -262,7 +263,7 @@ test('读 PDF 框了一块再点「讲解一下」排队：排队那一行自己
     await page.mouse.down()
     await page.mouse.move(r.x + r.width * 0.6, r.y + r.height * 0.3, { steps: 6 })
     await page.mouse.up()
-    await page.locator('.pdfpane:not([hidden])').getByRole('toolbar', { name: '框好的这块' }).getByRole('button', { name: /讲解一下/ }).click()
+    await page.locator('.pdfpane:not([hidden])').getByRole('toolbar', { name: '框好的这块' }).getByRole('button', { name: /^讲解/ }).click()
     const q = reading(page).getByTestId('reading-queued')
     await expect(q).toContainText('答完上一问自动发出：给我讲解一下')
     const att = (await reading(page).getByTestId('reading-att').boundingBox())!
@@ -279,23 +280,23 @@ test('读 PDF 框了一块再点「讲解一下」排队：排队那一行自己
   }
 })
 
-test('中间窄（1100 开着右栏）时开「还没提交的改动」：标签条右端那句说明藏起来，当前标签的名字整个露着；1600 宽时说明照样写', async () => {
+test('中间窄（1100 开着右栏）时开「未提交的改动」：标签条右端那句说明藏起来，当前标签的名字整个露着；1600 宽时说明照样写', async () => {
   const run = await launch({ '随手记.md': '# 随手记\n\n一段字。\n' })
   const { page, vault } = run
   try {
     await shotTone(page)
     await size(run, 1100, 700)
     writeFileSync(join(vault, '随手记.md'), readFileSync(join(vault, '随手记.md'), 'utf8') + '\n外面加的一段。\n')
-    await expect(page.getByTestId('git-changed')).toContainText('1处没提交', { timeout: 10_000 })
+    await expect(page.getByTestId('git-changed')).toContainText('未提交 · 1', { timeout: 10_000 })
     await rail(page).getByRole('button', { name: '历史' }).click()
     const hist = page.getByRole('complementary', { name: '历史' })
-    await hist.getByTestId('history-pending').getByRole('button', { name: /还没提交的改动/ }).click()
-    await expect(tabOn(page)).toHaveText('还没提交的改动')
+    await hist.getByTestId('history-pending').getByRole('button', { name: /未提交的改动/ }).click()
+    await expect(tabOn(page)).toHaveText('未提交的改动')
     expect(await page.locator('main.center').evaluate((e) => e.clientWidth)).toBeLessThan(640)
     const note = acts(page).getByTestId('page-note')
     // 对比读出来了、说明也在（只是藏着）
     await expect(page.getByTestId('diff-tab')).toContainText('外面加的一段。')
-    await expect(note).toHaveText('还没提交的改动 · 1处')
+    await expect(note).toHaveText('未提交的改动 · 1 处')
     await expect(note).toBeHidden()
     const name = tabOn(page).locator('.truncate')
     await expect.poll(() => name.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
@@ -303,7 +304,7 @@ test('中间窄（1100 开着右栏）时开「还没提交的改动」：标签
     // 宽了：说明回来
     await size(run, 1600, 1000)
     await expect(note).toBeVisible()
-    await expect(note).toHaveText('还没提交的改动 · 1处')
+    await expect(note).toHaveText('未提交的改动 · 1 处')
   } finally {
     await run.close()
   }
@@ -324,11 +325,11 @@ test('「剪藏」组件（写作首页上加的）：一行是一个主题文�
     await acts(page).getByRole('button', { name: '编辑首页' }).click()
     await page.getByTestId('folder-home').getByRole('button', { name: '加组件' }).click()
     const lib = page.getByRole('dialog', { name: '加组件' })
-    await lib.getByRole('button', { name: '加上 剪藏' }).click()
+    await lib.getByRole('button', { name: '添加 剪藏' }).click()
     await lib.getByRole('button', { name: '完成' }).click()
     await acts(page).getByRole('button', { name: '完成' }).click()
     const row = page.getByTestId('fw-clips').locator('.fw-row', { hasText: '冰岛旅行' })
-    await expect(row).toContainText('1篇')
+    await expect(row).toContainText('1 篇')
     const icon = await row.locator('svg.ci').evaluate((s) => s.innerHTML)
     await shotWindow(run, 'r3-writing-clips')
     await row.click()
@@ -340,7 +341,7 @@ test('「剪藏」组件（写作首页上加的）：一行是一个主题文�
   }
 })
 
-test('梦游报告里收下一条：状态条「已收下 · 提交号 撤回」一行放下，提交号整个在同一行（task-m552v 照 demo 改了字）', async () => {
+test('梦游报告里收下一条：状态条「已收下 · 提交号 撤销」一行放下，提交号整个在同一行（task-m552v 照 demo 改了字）', async () => {
   const run = await launch({ ...DREAM_VAULT }, { CN_AI_FAKE: '1' })
   const { page } = run
   const panel = page.getByRole('complementary', { name: '梦游报告' })
@@ -354,7 +355,7 @@ test('梦游报告里收下一条：状态条「已收下 · 提交号 撤回」
     await panel.getByTestId('dream-detail').getByRole('button', { name: '收下', exact: true }).click()
     const state = panel.locator('.pv-state')
     await expect(state).toContainText('已收下 ·')
-    await expect(state.getByRole('button', { name: '撤回' })).toBeVisible()
+    await expect(state.getByRole('button', { name: '撤销' })).toBeVisible()
     const hash = state.locator('code')
     await expect(hash).toHaveText(/^[0-9a-f]{7}$/)
     // 左栏默认宽（252）：一行，提交号整个露着、和说明在同一行

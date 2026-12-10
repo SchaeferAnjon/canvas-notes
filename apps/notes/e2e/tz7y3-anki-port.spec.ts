@@ -61,8 +61,8 @@ test('端口被 python3 -m http.server 占着：送的时候说是哪个程序�
     await expect(tabOn(page)).toHaveText('Lecture05.pdf')
     await rail(page).getByRole('button', { name: '笔记', exact: true }).click()
     await notes(page).getByRole('tab', { name: '只看我问的' }).click()
-    await notes(page).getByRole('button', { name: '出卡 · 6问' }).click()
-    await expect(dlg(page).locator('.dh .sub')).toHaveText(/^改好了/, { timeout: 20_000 })
+    await notes(page).getByRole('button', { name: '出卡 · 6 问' }).click()
+    await expect(dlg(page).locator('.dh .sub')).toHaveText(/^已修改/, { timeout: 20_000 })
 
     // 第 1 张不送、第 2 张改问题：送不成以后这些都还在
     await page.keyboard.press(' ')
@@ -70,23 +70,23 @@ test('端口被 python3 -m http.server 占着：送的时候说是哪个程序�
     await page.keyboard.press('Meta+a')
     await page.keyboard.type('LIF 发完 spike 为什么减门槛、不清零？')
     await page.keyboard.press('Enter')
-    await expect(dlg(page).locator('.df .cnt')).toHaveText('要送5张 · 不送1张')
-    const send = dlg(page).getByRole('button', { name: '送进Anki · 5张' })
+    await expect(dlg(page).locator('.df .cnt')).toHaveText('要送 5 张 · 不送 1 张')
+    const send = dlg(page).getByRole('button', { name: '送进 Anki · 5 张' })
     await send.click()
 
     // 底下一行：不说「读不懂」，说端口被谁占着
     const err = dlg(page).locator('.warnrow.err')
     await expect(err).toBeVisible({ timeout: 10_000 })
     const text = (await err.textContent())!
-    expect(text).not.toContain('读不懂')
-    const m = new RegExp(`^${port}端口被别的程序占着（(.+)，进程号(\\d+)），不是AnkiConnect。关掉它，重启Anki再送。$`).exec(text)
+    expect(text).not.toContain('无法读取')
+    const m = new RegExp(`^端口 ${port} 被其他程序占用（(.+)，进程号 (\\d+)），不是 AnkiConnect。关闭该程序，重启 Anki 后再发送。$`).exec(text)
     expect(m, text).not.toBeNull()
     // 写出来的进程号就是那个 python3 -m http.server
     const pid = Number(m![2])
     expect(execFileSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8' })).toContain('http.server')
     expect(m![1]!.toLowerCase()).toContain('python')
     // 选好的卡都还在：第 1 张不送、第 2 张是改过的问题，「送」照样能点；没弹 Anki 没开的那一行
-    await expect(dlg(page).locator('.df .cnt')).toHaveText('要送5张 · 不送1张')
+    await expect(dlg(page).locator('.df .cnt')).toHaveText('要送 5 张 · 不送 1 张')
     await expect(squares(page).first()).toHaveClass(/\bskip\b/)
     await expect(send).toBeEnabled()
     await expect(dlg(page).getByTestId('anki-off')).toHaveCount(0)
@@ -100,7 +100,7 @@ test('端口被 python3 -m http.server 占着：送的时候说是哪个程序�
     await new Promise((r) => proc.once('exit', r))
     anki = await fakeAnki({ port })
     await send.click()
-    await expect(page.getByTestId('toast')).toContainText('已送进Anki · 5张')
+    await expect(page.getByTestId('toast')).toContainText('已送进 Anki · 5 张')
     await expect(dlg(page)).toHaveCount(0)
     expect(anki.notes).toHaveLength(5)
     expect(anki.notes.map((n) => n.fields.Question)).toContain('LIF 发完 spike 为什么减门槛、不清零？')
@@ -112,7 +112,7 @@ test('端口被 python3 -m http.server 占着：送的时候说是哪个程序�
   }
 })
 
-test('「怎么装」多一行：8765端口被占时怎么办，「复制命令」拷的是查端口的那条命令', async () => {
+test('「怎么装」多一行：8765端口被占时怎么办，「拷贝命令」拷的是查端口的那条命令', async () => {
   // Anki 没开（连上就断）：「Anki没开着」那一行点「怎么装」
   const anki = await fakeAnki({ down: true })
   const run = await launch(ankiVault(), { CN_AI_FAKE: '1', CN_ANKI_URL: anki.url, CN_FAKE_CARD_MS: '20' }, DIR ? look : undefined)
@@ -124,13 +124,13 @@ test('「怎么装」多一行：8765端口被占时怎么办，「复制命令�
     await page.locator('.pal-row', { hasText: 'Lecture05.pdf' }).first().click()
     await rail(page).getByRole('button', { name: '笔记', exact: true }).click()
     await notes(page).getByRole('tab', { name: '只看我问的' }).click()
-    await notes(page).getByRole('button', { name: '出卡 · 6问' }).click()
-    await expect(dlg(page).locator('.dh .sub')).toHaveText(/^改好了/, { timeout: 20_000 })
-    await dlg(page).getByRole('button', { name: '送进Anki · 6张' }).click()
-    await dlg(page).getByTestId('anki-off').getByRole('button', { name: '怎么装' }).click()
+    await notes(page).getByRole('button', { name: '出卡 · 6 问' }).click()
+    await expect(dlg(page).locator('.dh .sub')).toHaveText(/^已修改/, { timeout: 20_000 })
+    await dlg(page).getByRole('button', { name: '送进 Anki · 6 张' }).click()
+    await dlg(page).getByTestId('anki-off').getByRole('button', { name: '安装方法' }).click()
     const row = dlg(page).getByTestId('howto-port')
-    await expect(row.locator('b')).toHaveText('8765端口被占时')
-    await expect(row.locator('span')).toHaveText('复制命令贴进终端，看是哪个程序占着；关掉它，再重启Anki')
+    await expect(row.locator('b')).toHaveText('8765 端口被占时')
+    await expect(row.locator('span')).toHaveText('拷贝命令并粘贴到终端，查看是哪个程序在占用；关闭该程序后重启 Anki')
     // 和上面三行的字对齐（左边留着点的位置）
     const lefts = await dlg(page).locator('.howto .hrow b').evaluateAll((bs) => bs.map((b) => Math.round(b.getBoundingClientRect().left)))
     expect(new Set(lefts).size).toBe(1)
@@ -140,8 +140,8 @@ test('「怎么装」多一行：8765端口被占时怎么办，「复制命令�
       w.copied = []
       navigator.clipboard.writeText = async (s: string) => void w.copied.push(s)
     })
-    await row.getByRole('button', { name: '复制命令' }).click()
-    await expect(row.getByRole('button', { name: '拷好了' })).toBeVisible()
+    await row.getByRole('button', { name: '拷贝命令' }).click()
+    await expect(row.getByRole('button', { name: '已拷贝' })).toBeVisible()
     expect(await page.evaluate(() => (window as unknown as { copied: string[] }).copied)).toEqual(['lsof -nP -iTCP:8765 -sTCP:LISTEN'])
     await shot(run, 'howto-port')
   } finally {

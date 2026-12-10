@@ -32,7 +32,7 @@ test('机器忙（几十个进程抢 CPU）时 ⌘Q：刚打的字存好、提�
     expect(proc.exitCode !== null || proc.signalCode !== null).toBe(true)
     const log = readFileSync(join(run.userData, 'quit.log'), 'utf8')
     console.log(`负载下退出用了 ${ms} ms；quit.log：\n${log}`)
-    expect(log).toMatch(/before-quit[\s\S]*存完[\s\S]*提交完[\s\S]*cookie 写完[\s\S]*盯着网络进程 \d+[\s\S]*quit/)
+    expect(log).toMatch(/before-quit[\s\S]*已保存[\s\S]*提交完[\s\S]*cookie 写完[\s\S]*盯着网络进程 \d+[\s\S]*quit/)
     expect(ms).toBeLessThan(3_000)
     expect(readFileSync(join(vault, '日记.md'), 'utf8')).toBe('# 日记\n\n今天去了海边。忙的时候退出\n')
     expect(gitStatus(vault)).toBe('')

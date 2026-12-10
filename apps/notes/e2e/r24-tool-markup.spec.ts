@@ -33,7 +33,7 @@ test('回答里成段的 <invoke> 不显示、答着时也不闪；正常回答�
     await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
     const msg = chat(page).getByTestId('ai-msg').last()
     await expect(msg.getByTestId('ai-step')).toHaveCount(1)
-    await expect(msg.getByTestId('ai-step')).toContainText('跑命令')
+    await expect(msg.getByTestId('ai-step')).toContainText('运行命令')
     const txt = msg.locator('.txt')
     // 正文第一段就是正常的回答
     await expect(txt.locator('p').first()).toHaveText('我在文末加了一节「评价」，共两段。')

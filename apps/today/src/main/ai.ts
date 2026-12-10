@@ -3,7 +3,7 @@
  * 按钮上画那一家的标志」；没装画布笔记、没设过是 Claude Code · Haiku），交给这台 Mac 上那一家的命令行问一次、不给工具
  * （共用包 @cn/ai-engines 的 engines.ts、cli.ts，不另存密钥）。答案先给人看，收下才写进库里（一次改动，能撤销）。
  * CT_AI_FAKE=1（画布笔记的 CN_AI_FAKE=1 也认）：不调模型，照原型给固定的回答（e2e）；CT_AI_FAKE_MS 是假装想多久。
- * CT_AI_MODEL、CT_AI_EFFORT 换模型和想多久（真 AI 测试用便宜的）。
+ * CT_AI_MODEL、CT_AI_EFFORT 换模型和推理强度（真 AI 测试用便宜的）。
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'

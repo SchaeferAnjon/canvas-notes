@@ -73,8 +73,8 @@ async function fill(pdf: string): Promise<string | null> {
   const key = `${note}\0${missing}`
   if (added) {
     if (missing) toldBefore(key)
-    return missing ? tNow('补上了 {n} 张截图；{m} 条当时没记下框的位置，补不了', { n: added, m: missing }) : tNow('补上了 {n} 张截图', { n: added })
+    return missing ? tNow('已补充 {n} 张截图；{m} 条未记录框选位置，无法补充', { n: added, m: missing }) : tNow('已补充 {n} 张截图', { n: added })
   }
-  if (missing && !toldBefore(key)) return tNow('{m} 条当时没记下框的位置，补不了截图', { m: missing })
+  if (missing && !toldBefore(key)) return tNow('{m} 条未记录框选位置，无法补充截图', { m: missing })
   return null
 }

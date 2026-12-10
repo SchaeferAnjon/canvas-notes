@@ -48,6 +48,8 @@ import { useT } from './i18n'
 import { t as tNow } from '../shared/i18n'
 import { onWantView, takeView } from './note-mode'
 import { ipcOn } from './crash/ipc'
+import { ConflictBanner, ConflictView } from './conflict/ConflictView'
+import { clearWant, conflictsOf, useConflicts, useWant } from './conflict/store'
 
 export interface NoteTabProps {
   /** 标签 id：标签上改名时按它找到这一篇的改名 */
@@ -158,6 +160,19 @@ export function NoteTab(props: NoteTabProps) {
   const first = useRef<{ mode: Mode; chosen: boolean } | null>(null)
   first.current ??= props.view ? { mode: props.view, chosen: true } : firstMode(path, props.notes)
   const [mode, setMode] = useState<Mode>(first.current.mode)
+  // 同步冲突（task-urq7b）：挂在这一篇上的（笔记本身、它的笔迹）；点了「解决冲突」中间换成解决页
+  const conflicts = conflictsOf(useConflicts(), path)
+  const [resolving, setResolving] = useState(false)
+  const want = useWant()
+  useEffect(() => {
+    if (!active || !want || !('note' in want) || want.note !== path) return
+    clearWant()
+    if (conflicts.length) setResolving(true)
+  }, [active, want, path, conflicts.length])
+  // 别处（另一台同步过来、副本被删了）解决了：回到原来那一页
+  useEffect(() => {
+    if (resolving && !conflicts.length) setResolving(false)
+  }, [resolving, conflicts.length])
   const modeRef = useRef(mode)
   modeRef.current = mode
   /** 写在提示上的键照命令表（改了跟着变） */
@@ -244,7 +259,7 @@ export function NoteTab(props: NoteTabProps) {
         const from = titleOf(firstPath.current)
         lastTitle.current = ''
         void followTitle().then(() => {
-          if (pathNow.current !== firstPath.current) cb.current.onNotice(tNow('《{from}》按第一行标题改名为《{to}》', { from, to: titleOf(pathNow.current) }))
+          if (pathNow.current !== firstPath.current) cb.current.onNotice(tNow('已按第一行标题将《{from}》重命名为《{to}》', { from, to: titleOf(pathNow.current) }))
         })
       }
       const board = fmValue(note.text, 'type') === 'board'
@@ -293,13 +308,13 @@ export function NoteTab(props: NoteTabProps) {
       })
       if (!r) return note
       const name = titleOf(note.path)
-      const said = tNow('《{name}》改成了按「##」分列的写法：{columns}列、{cards}张卡，位置都留着', { name, columns: r.columns, cards: r.cards })
-      app().noticeUndo(r.commitError ? tNow('{said}；提交没成功：{err}', { said, err: r.commitError }) : said, () => {
+      const said = tNow('已将《{name}》转为按「##」分列的写法：{columns} 列、{cards} 张卡，位置保留', { name, columns: r.columns, cards: r.cards })
+      app().noticeUndo(r.commitError ? tNow('{said}；提交失败：{err}', { said, err: r.commitError }) : said, () => {
         void (async () => {
           await NoteDoc.saveAll()
           await window.cn.boardKeepOld(pathNow.current, r.old, d?.text ?? r.text)
           if (d) await d.applyRemote(r.old)
-          cb.current.onNotice(tNow('撤回了：《{name}》回到以前的写法，以后打开不再自动转；「⋯」里能再转', { name }))
+          cb.current.onNotice(tNow('已撤销：《{name}》已恢复原写法，之后打开不再自动转换；可在「⋯」中再次转换', { name }))
           cb.current.onSaved()
         })().catch((e: Error) => cb.current.onNotice(String(e.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')))
       })
@@ -313,18 +328,18 @@ export function NoteTab(props: NoteTabProps) {
     const convertSummary = async (note: OpenedNote): Promise<OpenedNote> => {
       if (note.readOnly || !needsSummaryConvert(note.text)) return note
       const r = await window.cn.summaryConvert(note.path).catch((e: Error) => {
-        cb.current.onNotice(tNow('《{name}》里的 AI 总结卡没改成新写法：{err}', { name: titleOf(note.path), err: String(e.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '') }))
+        cb.current.onNotice(tNow('《{name}》中的 AI 总结卡转换新写法失败：{err}', { name: titleOf(note.path), err: String(e.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '') }))
         return null
       })
       if (!r) return note
       const name = titleOf(note.path)
-      const said = r.cards > 1 ? tNow('《{name}》里{n}张「AI 总结的」卡改了写法：能选一句开旁支了', { name, n: r.cards }) : tNow('《{name}》里的「AI 总结的」卡改了写法：能选一句开旁支了', { name })
-      app().noticeUndo(r.commitError ? tNow('{said}；提交没成功：{err}', { said, err: r.commitError }) : said, () => {
+      const said = r.cards > 1 ? tNow('已转换《{name}》中 {n} 张「AI 总结的」卡的写法：可选中一句开旁支', { name, n: r.cards }) : tNow('已转换《{name}》中「AI 总结的」卡的写法：可选中一句开旁支', { name })
+      app().noticeUndo(r.commitError ? tNow('{said}；提交失败：{err}', { said, err: r.commitError }) : said, () => {
         void (async () => {
           await NoteDoc.saveAll()
           await window.cn.summaryKeepOld(pathNow.current, r.old, d?.text ?? r.text)
           if (d) await d.applyRemote(r.old)
-          cb.current.onNotice(tNow('撤回了：《{name}》里的总结卡回到以前的写法，以后打开不再自动改', { name }))
+          cb.current.onNotice(tNow('已撤销：《{name}》中的总结卡已恢复原写法，之后打开不再自动转换', { name }))
           cb.current.onSaved()
         })().catch((e: Error) => cb.current.onNotice(String(e.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')))
       })
@@ -532,16 +547,28 @@ export function NoteTab(props: NoteTabProps) {
     ) : null
 
   return (
-    <section className="pane" hidden={!active} data-path={path} ref={paneRef}>
+    <section className={'pane' + (resolving ? ' cf-on' : '')} hidden={!active} data-path={path} ref={paneRef}>
+      {resolving && (
+        <ConflictView
+          items={conflicts}
+          onDone={() => {
+            setResolving(false)
+            cb.current.onNotice(tNow('已合并：《{name}》', { name: titleOf(path) }))
+          }}
+          onCancel={() => setResolving(false)}
+          onError={(text) => cb.current.onNotice(text)}
+        />
+      )}
+      {!resolving && conflicts.length > 0 && <ConflictBanner items={conflicts} onResolve={() => setResolving(true)} />}
       <TabActs active={active}>
         <span className={'txt' + (state === 'failed' ? ' failed' : '')} hidden={state === 'saved'} data-testid="save-state" data-state={state}>
           {state === 'failed' && <i className="gdot err" />}
-          {state === 'saving' ? t('正在保存') : state === 'saved' ? '' : state === 'failed' ? t('写不进去，字只在内存里') : t('未保存')}
+          {state === 'saving' ? t('正在保存') : state === 'saved' ? '' : state === 'failed' ? t('无法写入，内容仅在内存中') : t('未保存')}
         </span>
         {/* 原文件写不进去、字另存到了这一篇（标签跟过来了）：说清楚这篇是什么 */}
-        {doc.current?.rescuedFrom && doc.current.path === path && <PageNote strong tip={t('原文件 {path} 写不进去（锁成了只读或盘满了），打的字都存在这一篇', { path: doc.current.rescuedFrom })}>{t('原文件写不进去，字在这里')}</PageNote>}
+        {doc.current?.rescuedFrom && doc.current.path === path && <PageNote strong tip={t('无法写入原文件 {path}（文件为只读或磁盘已满），输入的内容已保存在此笔记中', { path: doc.current.rescuedFrom })}>{t('无法写入原文件，内容保存在此')}</PageNote>}
         {readOnly && (
-          <span className="txt warn" data-testid="page-note" title={t('文件里有软件读不懂的字节，为了不改坏它，不保存')}>
+          <span className="txt warn" data-testid="page-note" title={t('文件含无法识别的字节，为避免损坏文件，不予保存')}>
             {t('只读')}
           </span>
         )}
@@ -582,8 +609,8 @@ export function NoteTab(props: NoteTabProps) {
           <ActBtn
             icon="split-horizontal"
             text
-            short={props.compare.on ? t('收回对照') : t('对照看')}
-            label={mode === 'task' ? t('任务看法里不能对照看：换到白板或文档') : props.compare.on ? t('收回对照：关掉另一格的白板') : t('对照看：另一格用白板开这一篇')}
+            short={props.compare.on ? t('退出对照') : t('并排查看')}
+            label={mode === 'task' ? t('任务看法里不能并排查看：换到白板或文档') : props.compare.on ? t('退出对照：关闭另一格的白板') : t('并排查看：另一格用白板开这一篇')}
             on={props.compare.on}
             className={'cmp' + (mode === 'task' ? ' dim' : '')}
             onClick={() => mode !== 'task' && props.compare!.toggle()}
@@ -596,7 +623,7 @@ export function NoteTab(props: NoteTabProps) {
             props.onMenu(e, [
               // 窗口窄于 1200：「对照看」收进这里，标签条多放得下标签（⌥ 点「白板」照样能用）
               cmpInMenu && props.compare && {
-                label: t('对照看'),
+                label: t('并排查看'),
                 checked: props.compare.on,
                 enabled: mode !== 'task',
                 run: () => props.compare!.toggle(),
@@ -604,7 +631,7 @@ export function NoteTab(props: NoteTabProps) {
               cmpInMenu && props.compare && '-',
               // 读 PDF 的配对笔记（ParaRead 联动「互跳」）：回 ParaRead 读那份 PDF，翻到两边合一的「读到哪」
               pairedPdf && {
-                label: t('在ParaRead里读（双语）'),
+                label: t('在 ParaRead 中阅读（双语）'),
                 run: async () => {
                   try {
                     const at = await window.cnReading.readAt(pairedPdf)
@@ -629,9 +656,9 @@ export function NoteTab(props: NoteTabProps) {
                 run: async () => {
                   await NoteDoc.saveAll()
                   const r = await window.cn.boardConvert(path, true)
-                  if (!r) return cb.current.onNotice(t('这块白板已经是按「##」分列的写法了'))
+                  if (!r) return cb.current.onNotice(t('此白板已是按「##」分列的写法'))
                   await doc.current?.applyRemote(r.text)
-                  cb.current.onNotice(t('改成了按「##」分列的写法：{columns}列、{cards}张卡，位置都留着', { columns: r.columns, cards: r.cards }))
+                  cb.current.onNotice(t('已转为按「##」分列的写法：{columns} 列、{cards} 张卡，位置保留', { columns: r.columns, cards: r.cards }))
                   cb.current.onSaved()
                 },
               },
@@ -639,7 +666,7 @@ export function NoteTab(props: NoteTabProps) {
               ...(text !== null && isMindmap(text)
                 ? [
                     '-' as const,
-                    { label: tv('在导图里找'), accel: accelFor('find-in-page'), run: () => (modeRef.current !== 'board' && pick('board'), requestFind(path)) },
+                    { label: tv('在导图中查找'), accel: accelFor('find-in-page'), run: () => (modeRef.current !== 'board' && pick('board'), requestFind(path)) },
                     { label: tv('导出图片…'), run: () => (requestExport(path, 'png'), modeRef.current !== 'board' && pick('board')) },
                     { label: tv('导出 PDF…'), run: () => (requestExport(path, 'pdf'), modeRef.current !== 'board' && pick('board')) },
                     { label: tv('导出 OPML 大纲…'), run: () => (requestExport(path, 'opml'), modeRef.current !== 'board' && pick('board')) },
@@ -693,6 +720,7 @@ export function NoteTab(props: NoteTabProps) {
           corner={corner}
           onChange={(t) => doc.current?.setText(t)}
           onDraft={(f) => doc.current && (doc.current.draft = f)}
+          onSameSpot={(f) => doc.current && (doc.current.onSameSpot = f)}
           onNotice={(t) => cb.current.onNotice(t)}
           onCreateSubBoard={async () => {
             const dir = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''

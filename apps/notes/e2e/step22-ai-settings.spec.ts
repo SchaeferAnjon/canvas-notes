@@ -18,7 +18,7 @@ async function openAiSettings(page: Page) {
 /** 一行先选家（「跟默认」也在这一列），要换模型再点模型那一段（task-m55m7：先选家再选模型；菜单挂在 body 上） */
 async function choose(page: Page, f: string, label: string, model?: string) {
   await dialog(page).getByTestId(`ai-pick-${f}`).click()
-  const menu = page.getByRole('menu', { name: /用哪一家$/ })
+  const menu = page.getByRole('menu', { name: /(此列的 AI 引擎|使用的引擎)$/ })
   await menu.getByRole('menuitemradio').filter({ has: page.locator('.nm', { hasText: new RegExp(`^${label}$`) }) }).click()
   await expect(menu).toHaveCount(0)
   if (!model) return
@@ -32,13 +32,13 @@ test('CN-44：设置 › AI 默认一行、五个功能各一个下拉；AI 对�
   try {
     await openAiSettings(page)
     // 默认那一行左边说这一行管什么，家和模型在右边的选择器里（task-m55m7）
-    await expect(dialog(page).getByTestId('ai-default')).toContainText('默认用哪家AI没单独选的功能都用它')
+    await expect(dialog(page).getByTestId('ai-default')).toContainText('默认 AI 引擎未单独设置的功能使用此引擎')
     await expect(dialog(page).getByTestId('ai-default-pick')).toHaveText('Claude Code')
     await expect(dialog(page).getByTestId('ai-default-pick-model')).toHaveText('Opus 5.5')
-    await expect(dialog(page).locator('[role="group"][aria-label="各功能用哪个"] .sa-row')).toHaveCount(5)
-    await expect(row(page, 'chat')).toContainText('跟默认Claude Code · Opus 5.5')
-    await expect(row(page, 'dream')).toContainText('跟默认Claude Code · Opus 5.5')
-    await expect(row(page, 'vision')).toContainText('Claude、GPT能看图')
+    await expect(dialog(page).locator('[role="group"][aria-label="按功能设置"] .sa-row')).toHaveCount(5)
+    await expect(row(page, 'chat')).toContainText('默认Claude Code · Opus 5.5')
+    await expect(row(page, 'dream')).toContainText('默认Claude Code · Opus 5.5')
+    await expect(row(page, 'vision')).toContainText('Claude、GPT 支持图片')
     // r172：翻译默认只用 Claude Code · Opus 5.5 · High（以前是「按顺序」，用户没看懂）
     await expect(row(page, 'translate').getByTestId('ai-pick-translate')).toHaveText('Claude Code')
     await expect(row(page, 'translate').getByTestId('ai-pick-translate-model')).toHaveText('Opus 5.5')
@@ -78,13 +78,13 @@ test('CN-44：设置 › AI 默认一行、五个功能各一个下拉；AI 对�
 
     // AI 对话改回跟默认，默认换成 Codex：浮窗换成 Codex（它自己的默认模型，不传模型）
     await openAiSettings(page)
-    await choose(page, 'chat', '跟默认')
-    await expect(row(page, 'chat')).toContainText('跟默认Claude Code · Opus 5.5')
+    await choose(page, 'chat', '默认')
+    await expect(row(page, 'chat')).toContainText('默认Claude Code · Opus 5.5')
     await dialog(page).getByTestId('ai-default-pick').click()
-    await page.getByRole('menu', { name: '默认用哪一家' }).getByRole('menuitemradio').filter({ hasText: 'Codex' }).click()
+    await page.getByRole('menu', { name: '默认引擎' }).getByRole('menuitemradio').filter({ hasText: 'Codex' }).click()
     await expect(dialog(page).getByTestId('ai-default-pick')).toHaveText('Codex')
     await expect(dialog(page).getByTestId('ai-default-pick-model')).toHaveText('Codex 默认模型')
-    await expect(row(page, 'chat')).toContainText('跟默认Codex')
+    await expect(row(page, 'chat')).toContainText('默认Codex')
     // 看图问只有 Claude Code 能做：默认换成 Codex 时它还是 Claude Code
     await expect(row(page, 'vision').getByTestId('ai-pick-vision')).toContainText('Claude Code')
     await page.keyboard.press('Escape')

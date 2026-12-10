@@ -64,7 +64,7 @@ export async function exportPdf(path: string): Promise<void> {
       host.remove()
     }
   } catch (e) {
-    app().notice(t('导出 PDF 没成功：{why}', { why: errText(e) }))
+    app().notice(t('导出 PDF 失败：{why}', { why: errText(e) }))
   }
 }
 
@@ -73,7 +73,7 @@ export async function exportMd(path: string): Promise<void> {
     const r = await window.cnMenu.exportMd(path, await liveText(path))
     if (r) app().notice(t('已导出为 Markdown：{name}', { name: r.dir.split('/').pop()! }), 'check')
   } catch (e) {
-    app().notice(t('导出 Markdown 没成功：{why}', { why: errText(e) }))
+    app().notice(t('导出 Markdown 失败：{why}', { why: errText(e) }))
   }
 }
 

@@ -63,7 +63,7 @@ test('文档里双击数据库块头的名字改名：Esc 不改；回车改了�
     const box = head.getByRole('textbox', { name: '数据库的新名字' })
     await expect(box).toBeFocused()
     await expect(box).toHaveValue('未命名数据库')
-    await page.keyboard.type('不要')
+    await page.keyboard.type('拒绝')
     await page.keyboard.press('Escape')
     await expect(box).toHaveCount(0)
     await expect(head.locator('.base-name')).toHaveText('未命名数据库')
@@ -72,7 +72,7 @@ test('文档里双击数据库块头的名字改名：Esc 不改；回车改了�
     // 双击、打新名字、回车
     await head.locator('.base-name').dblclick()
     await expect(box).toBeFocused()
-    await shot(page, '1-文档里双击改名.png')
+    await shot(page, '1-文档里双击重命名.png')
     await page.keyboard.press('Meta+a')
     await page.keyboard.type('读书清单')
     await page.keyboard.press('Enter')

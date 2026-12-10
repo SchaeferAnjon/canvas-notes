@@ -1,6 +1,6 @@
 /**
  * 待办三处（左边「待办」格、文件夹首页的待办卡、名字叫「待办」的笔记的任务界面）共用的纯计算（task-pd1d1，原型 05-任务软件/todo-demo.html）：
- * 哪篇算「待办」、按 过期 / 今天 / 明天 / 以后 / 没定日子 分组、行尾日子小块怎么写、按文件夹分组、加一条时下面那行「认出来：…」，
+ * 哪篇算「待办」、按 过期 / 今天 / 明天 / 以后 / 无日期 分组、行尾日子小块怎么写、按文件夹分组、加一条时下面那行「认出来：…」，
  * 以及文件树、首页文件列表、「最近」里不列名字叫「待办」的笔记。
  */
 import { describe, expect, it } from 'vitest'
@@ -33,14 +33,14 @@ describe('哪篇是「待办」', () => {
     expect(kindOf('收件箱/速记 1.md').kind).toBe('inbox')
     expect(kindOf('收件箱/子文件夹/待办.md').kind).toBe('inbox')
   })
-  it('文件夹首页加一条写进 <文件夹>/待办.md；左边格子加的进 收件箱/待办.md', () => {
+  it('文件夹在首页新建待办写进 <文件夹>/待办.md；左边格子加的进 收件箱/待办.md', () => {
     expect(todoNoteOf('写作')).toBe('写作/待办.md')
     expect(todoNoteOf('课程/ecp')).toBe('课程/ecp/待办.md')
     expect(INBOX_TODO).toBe('收件箱/待办.md')
   })
 })
 
-describe('分组：过期 / 今天 / 明天 / 以后 / 没定日子', () => {
+describe('分组：过期 / 今天 / 明天 / 以后 / 无日期', () => {
   it('按日子分到哪一组', () => {
     expect(bucketOf(t('a', { date: '2026-11-21' }), TODAY)).toBe('over')
     expect(bucketOf(t('a', { date: TODAY }), TODAY)).toBe('today')
@@ -63,14 +63,14 @@ describe('分组：过期 / 今天 / 明天 / 以后 / 没定日子', () => {
       ['过期', ['交 ecp 作业 2']],
       ['今天', ['回导师邮件', '取快递']],
       ['明天', ['订冰岛租车']],
-      ['没定日子', ['买打印纸']],
+      ['无日期', ['买打印纸']],
     ])
     expect(g.done.map((x) => x.title)).toEqual(['交读书报告'])
     expect(g.groups[0]!.red).toBe(true)
     // 过期那组不能拖上去（拖上去改成哪天说不清），别的组都能
     expect(g.groups.map((x) => x.drop)).toEqual([null, TODAY, '2026-11-23', ''])
   })
-  it('任务界面：空的今天、明天、以后也出（当落点），空的过期、没定日子不出', () => {
+  it('任务界面：空的今天、明天、以后也出（当落点），空的过期、无日期不出', () => {
     const g = todoGroups([t('改第二章的开头', { date: '2026-11-24' })], TODAY, { dropEmpty: true })
     expect(g.groups.map((x) => [x.name, x.items.length])).toEqual([
       ['今天', 0],
@@ -161,7 +161,7 @@ describe('全部、已完成（左栏两种分法）', () => {
       ['购物', ['交房租', '买打印纸']],
     ])
   })
-  it('已完成：按完成那天一组，倒着排；没写完成日子的一组在最后', () => {
+  it('已完成：按完成那天一组，倒着排；未写完成日期的一组在最后', () => {
     const items = [
       t('a', { done: true, doneDate: '2026-11-20' }),
       t('b', { done: true, doneDate: TODAY }),
@@ -172,16 +172,16 @@ describe('全部、已完成（左栏两种分法）', () => {
     expect(doneGroups(items, TODAY).map((g) => [g.name, g.items.map((x) => x.title)])).toEqual([
       ['今天', ['b', 'd']],
       ['周五', ['a']],
-      ['没写完成日子', ['c']],
+      ['未写完成日期', ['c']],
     ])
   })
 })
 
 describe('加一条时下面那行（原型 hintQa）', () => {
   it('认出日子钟点和标题，写加进哪', () => {
-    expect(quickHint('明天下午三点交论文', TODAY, '收件箱')).toBe('认出来：明天 15:00 · 「交论文」 · 回车加进收件箱')
-    expect(quickHint('买打印纸', TODAY, '收件箱')).toBe('认出来：没定日子 · 「买打印纸」 · 回车加进收件箱')
-    expect(quickHint('每周日 倒垃圾', TODAY, '收件箱')).toBe('认出来：今天 · 每周日 · 「倒垃圾」 · 回车加进收件箱')
+    expect(quickHint('明天下午三点交论文', TODAY, '收件箱')).toBe('认出来：明天 15:00 · 「交论文」 · 回车添加到收件箱')
+    expect(quickHint('买打印纸', TODAY, '收件箱')).toBe('认出来：无日期 · 「买打印纸」 · 回车添加到收件箱')
+    expect(quickHint('每周日 倒垃圾', TODAY, '收件箱')).toBe('认出来：今天 · 每周日 · 「倒垃圾」 · 回车添加到收件箱')
     expect(quickHint('   ', TODAY, '收件箱')).toBe('')
   })
 })

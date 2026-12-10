@@ -217,16 +217,16 @@ test('没翻成：按钮不再亮紫色、不写「双语对照中」，写「�
     expect(await trBtn(page).getAttribute('title')).not.toContain('双语对照中')
     // 标题下面那行也是 12px，不跟 h1 放大；悬停写原因
     expect(await css(page, '#h cn-tr', 'fontSize')).toBe('12px')
-    expect(await guest(page, `document.querySelector('#h cn-tr').title`)).toBe('Claude Code还没登录。点「重试」再翻这一段')
+    expect(await guest(page, `document.querySelector('#h cn-tr').title`)).toBe('Claude Code 尚未登录。点「重试」再翻这一段')
     // 菜单不自己弹出来；点开才看到原因
     await expect(menu(page)).toHaveCount(0)
     await menuBtn(page).click()
     const alert = menu(page).getByRole('alert', { name: '没翻成的原因' })
-    await expect(alert).toContainText('段没翻成：Claude Code还没登录')
-    await expect(alert).toContainText('设置里指定了只用Claude Code。')
+    await expect(alert).toContainText('段没翻成：Claude Code 尚未登录')
+    await expect(alert).toContainText('设置里指定了只用 Claude Code。')
     await expect(menu(page).getByText('指定用Claude Code')).toBeVisible()
     await alert.getByRole('button', { name: '怎么登录' }).click()
-    await expect(alert).toContainText('打开「终端」，输入claude回车')
+    await expect(alert).toContainText('打开「终端」，输入 claude 并回车')
     // 改用 Codex：设置切成指定 Codex，失败的段重翻
     await alert.getByRole('button', { name: '改用Codex' }).click()
     await expect.poll(() => trOf(page, 'p1')).toBe(fake(SRC.p1))
@@ -265,8 +265,8 @@ test('一个能用的都没有：一按就打开菜单说原因，不往段落�
     await expect(menu(page)).toBeVisible()
     const alert = menu(page).getByRole('alert')
     await expect(alert).toContainText('现在没有能翻的')
-    await expect(alert).toContainText('Claude Code、Codex、Gemini、OpenCode没装，API都没填Key')
-    await expect(alert).toContainText('最快：填一个DeepSeek Key')
+    await expect(alert).toContainText('Claude Code、Codex、Gemini、OpenCode 未安装，API 均未填写 Key')
+    await expect(alert).toContainText('最快：填写 DeepSeek Key')
     await expect(bar(page).locator('.trctl')).toHaveClass(/\berr\b/)
     expect(await guest(page, `document.querySelectorAll('cn-tr').length`)).toBe(0)
 
@@ -274,19 +274,19 @@ test('一个能用的都没有：一按就打开菜单说原因，不往段落�
     await alert.getByRole('button', { name: '去设置' }).click()
     const set = page.getByRole('dialog', { name: '设置' })
     await expect(set.getByRole('alert', { name: '现在没有能翻的' })).toBeVisible()
-    await set.getByRole('button', { name: '填DeepSeek Key' }).click()
+    await set.getByRole('button', { name: '填写 DeepSeek Key' }).click()
     const input = set.getByRole('textbox', { name: 'DeepSeek 的 API Key' })
     await expect(input).toBeFocused()
     await expect(set.getByRole('button', { name: '测试连接' })).toBeDisabled()
     const KEY = 'sk-e2e-0123456789abcdefa3f9'
     await input.fill(KEY)
-    await set.getByRole('button', { name: '存好' }).click()
+    await set.getByRole('button', { name: '保存' }).click()
     // 只露最后 4 位：整串 Key 不在界面上
     const row = set.getByRole('listitem', { name: 'DeepSeek' })
-    await expect(row).toContainText('能用 · ••••a3f9')
-    await expect(row).toContainText('正在用')
+    await expect(row).toContainText('可用 · ••••a3f9')
+    await expect(row).toContainText('使用中')
     expect(await page.content()).not.toContain(KEY)
-    await expect(set.getByLabel('已存的 Key')).toHaveText('••••••••••••a3f9')
+    await expect(set.getByLabel('已保存的 Key')).toHaveText('••••••••••••a3f9')
     // 存在测试实例的内存里，不写进软件文件夹（真软件是 safeStorage 加密进钥匙串）
     expect(existsSync(join(run.userData, 'plugins/translate/keys.json'))).toBe(false)
     // 测试连接：走本机假的 DeepSeek（照官方格式）
@@ -294,7 +294,7 @@ test('一个能用的都没有：一按就打开菜单说原因，不往段落�
     await expect(set.getByRole('status').filter({ hasText: '能用' })).toContainText('eigenvalue → 特征值（DeepSeek）')
     expect(apiSeen.at(-1)).toEqual({ auth: `Bearer ${KEY}`, model: 'deepseek-flash' })
     // 试一句：用现在的设置
-    await set.getByRole('button', { name: '试一句' }).click()
+    await set.getByRole('button', { name: '测试', exact: true }).click()
     await expect(set.getByRole('status').filter({ hasText: '答的' })).toContainText('DeepSeek API答的')
     await expect(set.getByRole('alert', { name: '现在没有能翻的' })).toHaveCount(0)
     await page.keyboard.press('Escape')
@@ -309,13 +309,13 @@ test('一个能用的都没有：一按就打开菜单说原因，不往段落�
     await page.keyboard.press('Meta+,')
     const set2 = page.getByRole('dialog', { name: '设置' })
     await set2.getByRole('button', { name: '插件' }).click()
-    await set2.getByRole('listitem', { name: 'DeepSeek' }).getByRole('button', { name: '换Key' }).click()
+    await set2.getByRole('listitem', { name: 'DeepSeek' }).getByRole('button', { name: '换 Key' }).click()
     await set2.getByRole('button', { name: '测试连接' }).click()
-    await expect(set2.getByRole('status').filter({ hasText: 'Key不对' })).toHaveText('Key不对（401），去DeepSeek看看是不是复制少了')
-    await expect(set2.getByRole('listitem', { name: 'DeepSeek' })).toContainText('Key不对')
+    await expect(set2.getByRole('status').filter({ hasText: 'Key 无效' })).toHaveText('Key 无效（401），请到 DeepSeek 检查是否拷贝完整')
+    await expect(set2.getByRole('listitem', { name: 'DeepSeek' })).toContainText('Key 不对')
     // 删掉 Key
-    await set2.getByRole('button', { name: '删掉' }).click()
-    await expect(set2.getByRole('listitem', { name: 'DeepSeek' })).toContainText('没填Key')
+    await set2.getByRole('button', { name: '删除' }).click()
+    await expect(set2.getByRole('listitem', { name: 'DeepSeek' })).toContainText('未设置 Key')
   } finally {
     apiMode = 'ok'
     await run.close()
@@ -331,22 +331,22 @@ test('设置 › 翻译用什么：自动 / 指定一个，拖动换顺序，记
     await page.keyboard.press('Meta+,')
     const set = page.getByRole('dialog', { name: '设置' })
     await set.getByRole('button', { name: '插件' }).click()
-    const list = set.getByRole('list', { name: '翻译用什么' })
-    await expect(list.getByRole('listitem')).toHaveText([/1.*Claude Code.*没登录.*怎么登录/, /2.*Codex.*正在用.*能用/, /3.*Gemini CLI.*没装.*怎么装/, /4.*OpenCode/, /5.*DeepSeek.*没填Key/, /6.*智谱GLM.*没填Key/])
+    const list = set.getByRole('list', { name: '翻译引擎' })
+    await expect(list.getByRole('listitem')).toHaveText([/1.*Claude Code.*未登录.*怎么登录/, /2.*Codex.*使用中.*可用/, /3.*Gemini CLI.*未安装.*安装方法/, /4.*OpenCode/, /5.*DeepSeek.*未设置 Key/, /6.*智谱GLM.*未设置 Key/])
     // 怎么登录：展开命令
     await list.getByRole('listitem', { name: 'Claude Code' }).getByRole('button', { name: '怎么登录' }).click()
-    await expect(set.getByText('打开「终端」，输入claude回车')).toBeVisible()
+    await expect(set.getByText('打开「终端」，输入 claude 并回车')).toBeVisible()
     // 拖 DeepSeek 到最上面
     await list.getByLabel('拖动 DeepSeek 换顺序').dragTo(list.getByRole('listitem', { name: 'Claude Code' }))
     await expect.poll(() => savedSettings(run).engineOrder).toEqual(['deepseek', 'claude', 'codex', 'gemini', 'opencode', 'zhipu'])
     await expect(list.getByRole('listitem').first()).toContainText('DeepSeek')
     // 指定一个：单选
-    await set.getByRole('radiogroup', { name: '怎么选翻译引擎' }).getByRole('radio', { name: '指定一个' }).click()
-    const radios = set.getByRole('radiogroup', { name: '翻译用什么' })
+    await set.getByRole('radiogroup', { name: '怎么选翻译引擎' }).getByRole('radio', { name: '指定引擎' }).click()
+    const radios = set.getByRole('radiogroup', { name: '翻译引擎', exact: true })
     await radios.getByRole('radio', { name: 'OpenCode' }).click()
     await expect(radios.getByRole('radio', { name: 'OpenCode' })).toHaveAttribute('aria-checked', 'true')
     await expect.poll(() => savedSettings(run)).toMatchObject({ engineMode: 'pick', pick: 'opencode' })
-    await expect(set.getByText('只用选中的这个；它出错时不换别的，直接告诉你。')).toBeVisible()
+    await expect(set.getByText('仅使用所选引擎，出错时提示')).toBeVisible()
   } finally {
     await run.close()
   }
@@ -378,13 +378,13 @@ test('整页剪藏带上译文：默认关只存原文；菜单里打开，每�
     expect(off.note).not.toContain('带了译文')
 
     await menuBtn(page).click()
-    await expect(menu(page).getByText('关着只存原文')).toBeVisible()
-    await menu(page).getByRole('switch', { name: '整页剪藏带上译文' }).click()
+    await expect(menu(page).getByText('关闭时仅保存原文')).toBeVisible()
+    await menu(page).getByRole('switch', { name: '整页剪藏包含译文' }).click()
     await expect(menu(page).getByText('原文下面跟译文')).toBeVisible()
     await menu(page).getByRole('radio', { name: '只看译文' }).click()
     await page.keyboard.press('Escape')
-    await page.getByTestId('toast').getByRole('button', { name: '撤回' }).click()
-    await expect(page.getByTestId('toast')).toContainText('已撤回')
+    await page.getByTestId('toast').getByRole('button', { name: '撤销' }).click()
+    await expect(page.getByTestId('toast')).toContainText('已撤销')
     const on = await clip()
     expect(on.md).toContain(`${SRC.p1}\n\n> ${fake(SRC.p1)}`)
     expect(on.md).toContain(`> ${fake(SRC.li)}`)
@@ -396,7 +396,7 @@ test('整页剪藏带上译文：默认关只存原文；菜单里打开，每�
   }
 })
 
-test('PDF：右栏网页打开 PDF 时没有双语翻译这一项（地址栏、⌘K 都没有）；按 ⌥A 只说一句翻不了、去 PDF 阅读器框一块「翻译 + 讲一讲」（PDF 对照读 2026-11-18 删了，不再指过去）', async () => {
+test('PDF：右栏网页打开 PDF 时没有双语翻译这一项（地址栏、⌘K 都没有）；按 ⌥A 只说一句翻不了、去 PDF 阅读器选一段「翻译」（PDF 对照读 2026-11-18 删了，不再指过去）', async () => {
   const run = await launch({ 'a.md': '# a\n' }, { CN_AI_FAKE: '1' })
   const { page } = run
   try {
@@ -418,7 +418,7 @@ test('PDF：右栏网页打开 PDF 时没有双语翻译这一项（地址栏、
     await expect(pal).toBeHidden()
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
     await page.keyboard.press('Alt+KeyA')
-    await expect(page.locator('.toast-cn')).toHaveText(/这是PDF，网页里的双语翻译翻不了它。放进库里用PDF阅读器打开，框一块点「翻译 \+ 讲一讲」/)
+    await expect(page.locator('.toast-cn')).toHaveText(/这是 PDF，网页双语翻译无法翻译。添加到库中用 PDF 阅读器打开，选中一段后点「翻译」/)
     await expect(page.locator('.toast-cn')).not.toContainText('对照读')
     // 回到普通网页：那一对又回来了
     await addr.fill(`${base}/en`)

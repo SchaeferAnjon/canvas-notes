@@ -75,7 +75,7 @@ test('CN-69 没字幕的视频：菜单里点「生成字幕」→ 下载音频�
     await subsBtn(page).click()
     const box = menu(page).getByTestId('stt-box')
     await expect(box).toContainText('这个视频没带字幕')
-    await expect(box).toContainText('下载音频 → Soniox听写成原文 → 用你设的AI翻成简体中文。0分24秒的视频约1分钟，Soniox不到 ¥0.1。')
+    await expect(box).toContainText('下载音频 → Soniox 听写成原文 → 用你设置的 AI 翻译成简体中文。0 分 24 秒的视频约 1 分钟，Soniox 不到 ¥0.1。')
     await expect(menu(page)).not.toContainText('这一版还没做')
     await expect(box.getByRole('switch', { name: '以后没字幕的视频打开就自动生成' })).toHaveAttribute('aria-checked', 'false')
     await shotPart(menu(page), 'cn69-menu')
@@ -83,7 +83,7 @@ test('CN-69 没字幕的视频：菜单里点「生成字幕」→ 下载音频�
     // 生成时：胶囊写到了第几步，菜单里写到了哪一步、能停下
     await expect(subsBtn(page)).toContainText(/生成字幕[123]\/3/)
     await expect(box).toContainText('正在生成')
-    await expect(box.getByRole('button', { name: '停下' })).toBeVisible()
+    await expect(box.getByRole('button', { name: '停止' })).toBeVisible()
     await shotPart(menu(page), 'cn69-running')
 
     // 做完：多一条并选上，开始翻；画面上双语
@@ -99,8 +99,8 @@ test('CN-69 没字幕的视频：菜单里点「生成字幕」→ 下载音频�
     expect(soniox.requests.filter((r) => r.method === 'DELETE').map((r) => r.path)).toEqual(['/v1/transcriptions/tr-1', '/v1/files/file-1'])
     // 之前没字幕时记的那一块：补上原文和译文（一次提交）
     await expect.poll(() => read(vault, '看视频.md'), { timeout: 15_000 }).toContain(`> **00:03 ${STT_LINES_EN[1]} / 译文：${STT_LINES_EN[1]}**`)
-    await expect(page.locator('.toast-cn')).toContainText('补上了1处时刻的原文和译文')
-    await expect.poll(() => log(vault)).toContain('视频：字幕生成好了，补上 1 处时刻的原文和译文《A video without subtitles》')
+    await expect(page.locator('.toast-cn')).toContainText('补上 1 处时刻的原文和译文')
+    await expect.poll(() => log(vault)).toContain('视频：已生成字幕，补上 1 处时刻的原文和译文《A video without subtitles》')
     await pane(page).getByText('先记一句。').click()
     await expect(pane(page).locator('.cm-vmoment[data-part="时刻块"] .o')).toHaveText(STT_LINES_EN[1]!)
     // 生成、补块都提交了，库里没有落下没提交的
@@ -144,13 +144,13 @@ test('CN-69 没填 Soniox 密钥：「生成字幕」灰着，旁边「先在设
     await subsBtn(page).click()
     const box = menu(page).getByTestId('stt-box')
     await expect(box.getByRole('button', { name: '生成字幕' })).toBeDisabled()
-    await box.getByRole('button', { name: '先在设置里填Soniox密钥' }).click()
+    await box.getByRole('button', { name: '先在设置中填写 Soniox 密钥' }).click()
     const dialog = page.getByRole('dialog', { name: '设置' })
     await expect(dialog.getByRole('textbox', { name: 'Soniox 密钥' })).toBeVisible()
-    await expect(dialog.getByTestId('stt-key-state')).toHaveText('还没填：到soniox.com注册后在控制台拿一个API Key')
+    await expect(dialog.getByTestId('stt-key-state')).toHaveText('未设置：在 soniox.com 注册并获取 API Key')
     await dialog.getByRole('textbox', { name: 'Soniox 密钥' }).fill('test-soniox-key')
     await dialog.getByRole('textbox', { name: 'Soniox 密钥' }).press('Enter')
-    await expect(dialog.getByTestId('stt-key-state')).toHaveText('已填 ••••-key，加密存在这台Mac上')
+    await expect(dialog.getByTestId('stt-key-state')).toHaveText('已填写 ••••-key，加密存储在本机')
     await page.keyboard.press('Meta+,')
     if (!(await menu(page).isVisible())) await subsBtn(page).click()
     await expect(menu(page).getByTestId('stt-box').getByRole('button', { name: '生成字幕' })).toBeEnabled()
@@ -162,7 +162,7 @@ test('CN-69 没填 Soniox 密钥：「生成字幕」灰着，旁边「先在设
   }
 })
 
-test('第 5 轮：音频下好了、Soniox 连不上：说「网络不通，没连上Soniox」，不把「字幕没生成成」写两遍；英文原话收在「看原话」里', async () => {
+test('第 5 轮：音频下好了、Soniox 连不上：说「网络不通，未能连接 Soniox」，不把「字幕没生成成」写两遍；英文原话收在「看原话」里', async () => {
   const run = await launch({ '看视频.md': '# 看视频\n' }, env({ CN_SONIOX_BASE: 'http://127.0.0.1:9' }))
   const { page } = run
   try {
@@ -173,11 +173,11 @@ test('第 5 轮：音频下好了、Soniox 连不上：说「网络不通，没�
     const box = menu(page).getByTestId('stt-box')
     await box.getByRole('button', { name: '生成字幕' }).click()
     const err = menu(page).getByTestId('stt-error')
-    await expect(err).toHaveText(/网络不通，没连上Soniox/, { timeout: 20_000 })
-    await expect(err).not.toContainText('网络不通，没连上Soniox，再试一次')
+    await expect(err).toHaveText(/网络不通，未能连接 Soniox/, { timeout: 20_000 })
+    await expect(err).not.toContainText('网络不通，未能连接 Soniox，再试一次')
     expect((await box.innerText()).match(/字幕没生成成/g)?.length).toBe(1)
     await shotPart(menu(page), 'r5-stt-soniox-down')
-    await box.getByRole('button', { name: '看原话' }).click()
+    await box.getByRole('button', { name: '查看原始输出' }).click()
     await expect(box.locator('pre.raw')).toHaveText(/^fetch failed/)
   } finally {
     await run.close()

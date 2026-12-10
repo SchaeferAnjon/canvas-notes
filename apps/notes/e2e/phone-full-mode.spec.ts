@@ -57,14 +57,14 @@ async function askFull(p: Paired, text: string, answer: boolean | null, onAsk?: 
   return { frames, asked: asked as Extract<Frame, { t: 'step' }> | null }
 }
 
-test('手机全能模式：改一篇提交、能撤回；删文件、跑 rm 先在手机上点头（不要不删、可以才删），Mac 右栏显示在等；设置里关掉这台只读；关了窗口照样能改', async () => {
+test('手机全能模式：改一篇提交、可撤销；删文件、跑 rm 先在手机上点头（不要不删、可以才删），Mac 右栏显示在等；设置里关掉这台只读；关了窗口照样能改', async () => {
   const run = await launch(files, { CN_AI_FAKE: '1', CN_MAC_NAME: '测试 Mac' })
   const { page, vault } = run
   try {
     // 设置 › AI：打开「让iPhone / iPad用这台Mac的AI」，扫码配对
     await page.keyboard.press('Meta+,')
     await page.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: 'AI', exact: true }).click()
-    await group(page).getByRole('switch', { name: '让iPhone / iPad用这台Mac的AI' }).click()
+    await group(page).getByRole('switch', { name: '允许 iPhone / iPad 使用本机的 AI' }).click()
     const qr = group(page).getByRole('img', { name: '配对二维码' })
     await expect(qr).toBeVisible()
     const link = parsePairLink((await qr.getAttribute('data-link'))!)
@@ -73,7 +73,7 @@ test('手机全能模式：改一篇提交、能撤回；删文件、跑 rm 先�
     const row = group(page).locator('[data-row^="mobileAiDev-"]')
     const full = row.getByRole('switch', { name: 'iPhone「小手机」能用全能模式' })
     await expect(full).toHaveAttribute('aria-checked', 'true')
-    await expect(group(page).getByTestId('mobile-ai-risk')).toHaveText(/^风险：开着全能模式时，拿着这台配好设备的人能让这台Mac的AI读写文件、跑命令、上网/)
+    await expect(group(page).getByTestId('mobile-ai-risk')).toHaveText(/^风险：全能模式开启时，持有已配对设备的人可以让本机的 AI 读写文件、运行命令、联网/)
     await shot(page, 'settings-devices', group(page))
     await page.keyboard.press('Escape')
 
@@ -95,7 +95,7 @@ test('手机全能模式：改一篇提交、能撤回；删文件、跑 rm 先�
     // 撤回：那一次撤掉，字没了
     expect(await undo(phone, changed.commit!)).toMatchObject({ t: 'ok' })
     expect(readFileSync(join(vault, '随手记.md'), 'utf8')).not.toContain('手机上加的一行')
-    expect(gitLog(vault)[0]).toMatch(/^撤回AI：在「随手记.md」末尾/)
+    expect(gitLog(vault)[0]).toMatch(/^撤销AI：在「随手记.md」末尾/)
 
     // 2. 删一篇：先在手机上等点头；等着的时候 Mac 右栏顶上写着；回「不要」不删
     await openAi(page)
@@ -121,7 +121,7 @@ test('手机全能模式：改一篇提交、能撤回；删文件、跑 rm 先�
     expect(textOf(rm.frames)).toContain('没跑')
     // 在做、等点头、没做成是同一行（同一个编号，手机上那一行换样子，不多出一行）
     expect(new Set(rm.frames.filter((f) => f.t === 'step').map((f) => (f as { id: string }).id)).size).toBe(1)
-    expect(rm.frames.filter((f) => f.t === 'step').at(-1)).toMatchObject({ status: 'err', label: '跑命令', code: 'rm 读书/三体.md', detail: '没点头' })
+    expect(rm.frames.filter((f) => f.t === 'step').at(-1)).toMatchObject({ status: 'err', label: '运行命令', code: 'rm 读书/三体.md', detail: '没点头' })
     const rmYes = await askFull(phone, '跑命令「rm 读书/三体.md」', true)
     expect(rmYes.asked).not.toBeNull()
     expect(existsSync(join(vault, '读书/三体.md'))).toBe(false)
@@ -134,24 +134,24 @@ test('手机全能模式：改一篇提交、能撤回；删文件、跑 rm 先�
     await expect(full).toHaveAttribute('aria-checked', 'false')
     expect(await hello(phone)).toMatchObject({ full: false, no: 'device' })
     const ro = await ask(phone, { kind: 'chat', text: '在「随手记.md」末尾加上「不该加上」', mode: 'full' })
-    expect(ro[0]).toMatchObject({ t: 'meta', mode: 'read', why: '这台iPhone在 Mac 的设置 › AI 里关了全能模式，这次只读', no: 'device' })
+    expect(ro[0]).toMatchObject({ t: 'meta', mode: 'read', why: '这台 iPhone 在 Mac 的设置 › AI 中关闭了全能模式，本次只读', no: 'device' })
     expect(readFileSync(join(vault, '随手记.md'), 'utf8')).not.toContain('不该加上')
     await page.keyboard.press('Escape')
 
     // 4b. 手机上点「请 Mac 打开」：Mac 窗口底下一句「iPhone「小手机」想打开全能模式 · 不要 · 允许」，不自己收；点「允许」打开这台的开关，再问是全能模式
     expect(await wantFull(phone, 'device')).toMatchObject({ t: 'ok' })
     const bar = page.getByTestId('toast')
-    await expect(bar.getByTestId('toast-text')).toHaveText('iPhone「小手机」想打开全能模式')
-    await expect(bar.getByRole('button', { name: '不要' })).toBeVisible()
+    await expect(bar.getByTestId('toast-text')).toHaveText('iPhone「小手机」 请求开启全能模式')
+    await expect(bar.getByRole('button', { name: '拒绝' })).toBeVisible()
     await shot(page, 'want-full', bar)
     // 10 秒以后还在（别的提示 6 秒、带撤回的 10 秒就收）
     await page.waitForTimeout(11_000)
-    await expect(bar.getByTestId('toast-text')).toHaveText('iPhone「小手机」想打开全能模式')
+    await expect(bar.getByTestId('toast-text')).toHaveText('iPhone「小手机」 请求开启全能模式')
     // 中间来了别的提示（关掉一个标签「关掉了「随手记」· 撤回」）：那条收起以后这一句回来，手机那边不会白等
     await openNote(page, '随手记')
     await page.keyboard.press('Meta+w')
-    await expect(bar.getByTestId('toast-text')).toHaveText('关掉了「随手记」')
-    await expect(page.getByTestId('toast').getByTestId('toast-text')).toHaveText('iPhone「小手机」想打开全能模式', { timeout: 20_000 })
+    await expect(bar.getByTestId('toast-text')).toHaveText('已关闭「随手记」')
+    await expect(page.getByTestId('toast').getByTestId('toast-text')).toHaveText('iPhone「小手机」 请求开启全能模式', { timeout: 20_000 })
     await page.getByTestId('toast').getByRole('button', { name: '允许' }).click()
     await expect(page.getByTestId('toast')).toHaveCount(0)
     expect(await hello(phone)).toMatchObject({ full: true })

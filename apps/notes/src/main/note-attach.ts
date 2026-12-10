@@ -166,6 +166,7 @@ export async function trashNoteWith(v: Vault, noteArg: unknown, withImages: unkn
     await atomicCopy(v.abs(f), join(stage, f))
   }
   const pinned = (await readPins(v)).includes(note)
+  // ui-text-keep：文件名，旧库里已有
   await atomicWrite(join(stage, '.删掉的.json'), JSON.stringify({ files, pinned }))
   for (const f of files) await put(v.abs(f))
   // 删空了的附件文件夹一层层收掉（自己的、别处的都一样，到 附件/ 为止）
@@ -176,13 +177,14 @@ export async function trashNoteWith(v: Vault, noteArg: unknown, withImages: unkn
 
 /** 返回放回来的文件（原处已经有同名的、没放的不算） */
 export async function undoTrash(v: Vault, id: unknown, stageRoot: string): Promise<string[]> {
-  if (typeof id !== 'string' || !/^[a-z0-9-]+$/.test(id)) throw new Error('撤回的号不对')
+  if (typeof id !== 'string' || !/^[a-z0-9-]+$/.test(id)) throw new Error('撤销的编号无效')
   const stage = join(stageRoot, id)
   let saved: { files: string[]; pinned: boolean }
   try {
+    // ui-text-keep：文件名，旧库里已有
     saved = JSON.parse(await readFile(join(stage, '.删掉的.json'), 'utf8'))
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') throw new Error('撤回不了了：留的那份已经清掉（软件重开过）。去访达的废纸篓里找')
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') throw new Error('无法撤销：保留的副本已清除（应用重新打开过）。请在访达的废纸篓中查找')
     throw e
   }
   const back: string[] = []
@@ -243,7 +245,7 @@ export function registerNoteAttach(getVault: () => Vault, userData: string, chan
       const back = new Set(await undoTrash(v, id, stageRoot))
       const st = (await git.status(v.root)).filter((s) => back.has(s.path) || s.path === PINS_FILE).map((s) => s.path)
       const note = [...back].find((f) => /\.md$/i.test(f))
-      if (st.length && note) await git.commitPaths(v.root, st, `撤回删除：${note}${back.size > 1 ? `（连同 ${back.size - 1} 张图）` : ''}`)
+      if (st.length && note) await git.commitPaths(v.root, st, `撤销删除：${note}${back.size > 1 ? `（连同 ${back.size - 1} 张图）` : ''}`)
     } finally {
       changed()
     }

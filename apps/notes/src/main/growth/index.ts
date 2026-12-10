@@ -41,7 +41,7 @@ let proc: UtilityProcess | null = null
 let stopped = false
 
 function runWorker(job: GrowthJob): Promise<GrowthData> {
-  if (stopped) return Promise.reject(new Error('软件在退出，没算'))
+  if (stopped) return Promise.reject(new Error('应用正在退出，未计算'))
   return new Promise((resolve, reject) => {
     const p = utilityProcess.fork(join(__dirname, 'growth-worker.js'), [], { serviceName: '生长图', stdio: 'inherit' })
     proc = p
@@ -54,7 +54,7 @@ function runWorker(job: GrowthJob): Promise<GrowthData> {
     })
     p.once('exit', (code) => {
       if (proc === p) proc = null
-      if (!over) reject(new Error(stopped ? '软件在退出，没算完' : `生长图的进程退出了（${code}）`))
+      if (!over) reject(new Error(stopped ? '应用正在退出，未计算完' : `生长图的进程退出了（${code}）`))
     })
     p.postMessage(job)
   })

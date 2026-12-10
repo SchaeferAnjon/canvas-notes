@@ -8,7 +8,7 @@ import type { OpenedNote } from '../shared/api'
 import { titleOf } from '../shared/layout'
 import { sayMerged, saySameSpot } from './conflict-say'
 import { findCite, howOf, openCite } from './cite'
-import { addLink, editorMenu, linkAt, openLinkHit } from './ctx/editor-menu'
+import { addLink, editorMenu, linkAt, type LinkHit, openLinkHit } from './ctx/editor-menu'
 import { app } from './ctx/actions'
 import { parseFragment } from '../shared/web-link'
 import { docEditing } from './doc-editing'
@@ -151,6 +151,11 @@ export class NoteDoc {
 
   /** 白板「改字」弹层开着时登记：把弹层里的字写回这一篇（和 Esc 一样）；关上时登记 null */
   draft: (() => void) | null = null
+  /**
+   * 存盘时先比后写撞上外部改动、出了冲突副本时也告诉这里（底栏照常说）：白板看法开着时白板底部那条换成同一句，
+   * 不再停在「已修改：文档中已同步此段」（白板改卡走的就是这篇的存盘）。白板登记，关了登记 null
+   */
+  onSameSpot: ((said: string, copy: string) => void) | null = null
 
   /** 弹层里没存的字先写进编辑器 */
   flushDraft() {
@@ -228,7 +233,7 @@ export class NoteDoc {
     this.base = note.text
     NoteDoc.open.add(this)
     /** 文档模式：所见即所得 + 块编辑（把手、/ 菜单、待办、表格、图片） */
-    const docMode: Extension = [livePreview, markEditedOnType, layoutLines, propsBlock, folderChip(note.path), videoDocWidgets, askPending, materialFold, summaryRetry(() => this.path, (t) => this.events.onNotice(t)), docSides, docEditing({ path: () => this.path, notice: (t) => this.events.onNotice(t) }), aiSpot(() => this.path)]
+    const docMode: Extension = [livePreview, markEditedOnType, layoutLines, propsBlock, folderChip(note.path), videoDocWidgets, askPending, materialFold, summaryRetry(() => this.path, (t) => this.events.onNotice(t)), docSides, docEditing({ path: () => this.path, notice: (t) => this.events.onNotice(t), openLink: (h, e, pos) => this.openHit(h, e, pos) }), aiSpot(() => this.path)]
     this.view = new EditorView({
       parent,
       state: EditorState.create({
@@ -274,21 +279,16 @@ export class NoteDoc {
               const wiki = (e.target as HTMLElement).closest<HTMLElement>('.cm-wikilink')
               if (wiki) {
                 e.preventDefault()
-                // [[笔记#标题]]、[[笔记#^块]]：开了滚到那一段（task-3e53q，cite.tsx）
-                const inner = wiki.dataset.wiki ?? ''
-                // ⇧⌘点：开在后面的新标签（和 AI 回答里的引用一样）
-                if (/#/.test(inner.split('|')[0]!) || e.shiftKey) void findCite({ wiki: inner }, this.path).then((c) => openCite(c, howOf(e)))
-                else this.events.onOpenLink(wiki.dataset.target ?? wiki.textContent ?? '')
+                this.openHit({ kind: 'wiki', target: wiki.dataset.target ?? wiki.textContent ?? '', inner: wiki.dataset.wiki ?? '' }, e, 0)
                 return true
               }
-              // ⌘ 点链接：右栏网页开（同一个网址开着就切过去）；⌘⌥ 点：中间栏开（同右键「在中间栏打开」）
               const pos = view.posAtCoords({ x: e.clientX, y: e.clientY })
               if (pos === null) return false
               const line = view.state.doc.lineAt(pos)
               const hit = linkAt(line.text, pos - line.from)
               if (hit?.kind !== 'url') return false
               e.preventDefault()
-              openLinkHit(this.path, hit.url, hit.text, e.altKey, view.state.doc.toString(), pos, e.shiftKey)
+              this.openHit(hit, e, pos)
               return true
             },
           }),
@@ -333,6 +333,18 @@ export class NoteDoc {
     window.addEventListener('keydown', this.onMeta)
     window.addEventListener('keyup', this.onMeta)
     window.addEventListener('blur', this.offMeta)
+  }
+
+  /**
+   * ⌘点一个链接（正文里、表格格子里都走这一个）：双链开那一篇，[[笔记#标题]]、[[笔记#^块]] 开了滚到那一段（task-3e53q，cite.tsx），
+   * ⇧⌘点开在后面的新标签（和 AI 回答里的引用一样）；网址在右栏网页开（同一个网址开着就切过去），⌘⌥ 点在中间栏开（同右键「在中间栏打开」）
+   */
+  private openHit = (hit: LinkHit, e: MouseEvent, pos: number) => {
+    if (hit.kind === 'wiki') {
+      const inner = hit.inner ?? hit.target
+      if (/#/.test(inner.split('|')[0]!) || e.shiftKey) void findCite({ wiki: inner }, this.path).then((c) => openCite(c, howOf(e)))
+      else this.events.onOpenLink(hit.target)
+    } else if (hit.kind === 'url') openLinkHit(this.path, hit.url, hit.text, e.altKey, this.view.state.doc.toString(), pos, e.shiftKey)
   }
 
   private onMeta = (e: KeyboardEvent) => this.view.dom.classList.toggle('cn-meta', e.metaKey || e.ctrlKey)
@@ -496,7 +508,7 @@ export class NoteDoc {
         this.events.onSaved()
         // 同一篇开在两个编辑器里（中间一个、右栏数据库点开的一条一个）：自己写的文件不会再来「外面改了」的通知，另一个直接合进来
         for (const d of NoteDoc.open) if (d !== this && d.path === this.path) void d.applyRemote(local)
-        if (r.recreated) this.events.onNotice(`「${titleOf(r.recreated)}」原来的文件不在了，打的字存回了「${r.recreated.replace(/\.md$/i, '')}」`)
+        if (r.recreated) this.events.onNotice(`「${titleOf(r.recreated)}」原文件已不存在，输入的文字已保存到「${r.recreated.replace(/\.md$/i, '')}」`)
       } else {
         await this.reconcile(r.diskText)
       }
@@ -544,7 +556,9 @@ export class NoteDoc {
         annotations: marks,
       })
     const copy = await window.cn.saveConflictCopy(this.path, r.conflictText)
-    this.events.onNotice(saySameSpot(this.path, others, { path: copy }))
+    const said = saySameSpot(this.path, others, { path: copy })
+    this.events.onNotice(said)
+    this.onSameSpot?.(said, copy)
     return true
   }
 

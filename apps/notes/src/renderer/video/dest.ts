@@ -53,7 +53,7 @@ async function keepFocus<T>(f: () => Promise<T>): Promise<T> {
 
 export async function prepareDest(dest: Dest, v: VideoInfo): Promise<Prepared> {
   const c = centerNow()
-  if (!c) throw new Error('软件还没准备好')
+  if (!c) throw new Error('应用尚未就绪')
   const url = watchUrl(v)
   if (dest.kind === 'new') {
     return keepFocus(async () => {

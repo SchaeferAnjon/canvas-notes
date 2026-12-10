@@ -64,9 +64,11 @@ export function repeatFromRule(r: RecurRule): string | null {
   switch (r.freq) {
     case 'daily':
       if (days.length || md.length) return null
+      // ui-text-keep：写进任务行的重复 / 提醒写法（iPad 版 Mirror 同一份）
       return n === 1 ? '每天' : `每${n}天`
     case 'weekly': {
       if (md.length) return null
+      // ui-text-keep：写进任务行的重复 / 提醒写法（iPad 版 Mirror 同一份）
       if (!days.length) return n === 1 ? '每周' : `每${n}周`
       if (n !== 1 || days.some((d) => d.week !== 0 || d.day < 1 || d.day > 7)) return null
       const ds = [...new Set(days.map((d) => d.day - 1))].sort(monFirst)
@@ -75,6 +77,7 @@ export function repeatFromRule(r: RecurRule): string | null {
     }
     case 'monthly':
       if (days.length) return null
+      // ui-text-keep：写进任务行的重复 / 提醒写法（iPad 版 Mirror 同一份）
       if (!md.length) return n === 1 ? '每月' : `每${n}个月`
       if (n !== 1 || md.length !== 1 || md[0]! < 1 || md[0]! > 31) return null
       return `每月${md[0]}日`
@@ -87,10 +90,13 @@ export function repeatFromRule(r: RecurRule): string | null {
 /** 原来的重复用中文说出来（对不上时写进备注） */
 export function describeRule(r: RecurRule): string {
   const n = r.interval > 1 ? r.interval : 1
+  // ui-text-keep：写进任务行的重复 / 提醒写法（iPad 版 Mirror 同一份）
   const head = { daily: n === 1 ? '每天' : `每${n}天`, weekly: n === 1 ? '每周' : `每${n}周`, monthly: n === 1 ? '每月' : `每${n}个月`, yearly: n === 1 ? '每年' : `每${n}年` }[r.freq]
   const parts: string[] = []
   if (r.months?.length) parts.push(r.months.map((m) => `${m}月`).join('、'))
+  // ui-text-keep：写进任务行的重复 / 提醒写法（iPad 版 Mirror 同一份）
   if (r.monthDays?.length) parts.push(r.monthDays.map((d) => (d === -1 ? '最后一天' : d < 0 ? `倒数第${-d}天` : `${d}日`)).join('、'))
+  // ui-text-keep：写进任务行的重复 / 提醒写法（iPad 版 Mirror 同一份）
   if (r.days?.length) parts.push(r.days.map((d) => (d.week === 0 ? '' : d.week === -1 ? '最后一个' : d.week < 0 ? `倒数第${-d.week}个` : `第${d.week}个`) + '周' + (WD[d.day - 1] ?? '?')).join('、'))
   let s = head + (parts.length ? (r.freq === 'weekly' && n > 1 ? '的' : '') + parts.join('') : '')
   if (r.setPositions?.length) s += `（取第${r.setPositions.join('、')}个）`
@@ -114,11 +120,13 @@ export function remindFromAlarms(due: { date: string; time: string | null } | nu
     .map((a) => ('at' in a ? { at: a.at, rel: null as number | null } : dueAt ? { at: addMinutes(dueAt, Math.round(a.offset / 60)), rel: a.offset } : null))
     .filter((a): a is { at: string; rel: number | null } => a !== null)
   if (!timed.length) return { date, time, remind: null, notes }
+  // ui-text-keep：写进任务备注的说明（iPad 版 Mirror 同一份输出）
   if (timed.length > 1) notes.push(`原来有${timed.length}个闹钟，只留了最早的一个`)
   const first = [...timed].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))[0]!
   if (!date) return { date: first.at.slice(0, 10), time: first.at.slice(11, 16), remind: '准时', notes }
   if (first.rel !== null) {
     if (first.rel > 0) {
+      // ui-text-keep：写进任务备注的说明（iPad 版 Mirror 同一份输出）
       notes.push(`原来的闹钟在到期之后${Math.round(first.rel / 60)}分钟`)
       return { date, time, remind: '准时', notes }
     }
@@ -175,7 +183,9 @@ export function importLines(item: ImportItem, newId?: () => string): ImportLines
       recurNote = true
     }
     if (rule.end?.date) extra.push(`原来的重复到 ${rule.end.date} 为止`)
+    // ui-text-keep：写进任务备注的说明（iPad 版 Mirror 同一份输出）
     else if (rule.end?.count) extra.push(`原来的重复只重复${rule.end.count}次`)
+    // ui-text-keep：写进任务备注的说明（iPad 版 Mirror 同一份输出）
     if (item.rules.length > 1) extra.push(`原来有${item.rules.length}条重复规则，只搬了第一条`)
   }
   let title = cleanTitle(item.title) || UNTITLED

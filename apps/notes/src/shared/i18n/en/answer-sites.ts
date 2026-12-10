@@ -2,13 +2,13 @@
 import type { Table } from '../core'
 
 export const ANSWER_SITES: Table = {
-  看改动: 'View changes',
-  照样收下: 'Accept anyway',
+  '查看改动': 'View changes',
+  '仍然收下': 'Accept anyway',
   '跟 AI 说': 'Tell AI',
-  '跟 AI 说哪里不对，它照你说的重做这一条': 'Tell AI what is off; it redoes this item your way',
-  '这段对话里找不到那条回答了（点过「新对话」）': 'That answer is no longer in this chat (a new chat was started)',
-  '这条回答作为一块引用放进主对话的输入框，不发': 'Puts this answer into the main chat input as a quote, without sending',
+  '说明问题所在，AI 按说明重做此项': 'Tell AI what is off; it redoes this item your way',
+  '此对话中未找到该回答（已点击「新对话」）': 'That answer is no longer in this chat (a new chat was started)',
+  '将此回答作为引用添加到主对话输入框，不发送': 'Puts this answer into the main chat input as a quote, without sending',
   '到 AI 对话里接着聊': 'Continue in AI chat',
-  '这几问几答带去右栏 AI 对话，AI 看得到这一帧': 'Takes these questions and answers to the AI chat on the right; AI can see this frame',
+  '将这些问答带到右栏 AI 对话，AI 可读取此帧': 'Takes these questions and answers to the AI chat on the right; AI can see this frame',
   接着问: 'Ask more',
 }

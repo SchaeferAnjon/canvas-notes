@@ -41,7 +41,7 @@ export async function loginClaudeCode(): Promise<boolean> {
   }
   if (login) return login.done
   const exe = findCli('claude')
-  if (!exe) throw new Error(t('还没找到claude：先装好再登录'))
+  if (!exe) throw new Error(t('未找到 claude：请先安装再登录'))
   const dir = mkdtempSync(join(tmpdir(), 'cn-cc-login-'))
   const urlFile = join(dir, 'url')
   const browser = join(dir, 'open-url')
@@ -76,7 +76,7 @@ export async function loginClaudeCode(): Promise<boolean> {
     }
     child.on('error', (e) => {
       end()
-      reject(new Error(t('{name} 启动不了：{error}', { name: exe, error: e.message })))
+      reject(new Error(t('无法启动 {name}：{error}', { name: exe, error: e.message })))
     })
     child.on('close', (code) => {
       end()

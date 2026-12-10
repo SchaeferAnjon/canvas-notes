@@ -246,9 +246,9 @@ test('动图 1 已配对直接进', async () => {
     await rec.caption(2, '选中一段，按 <kbd>⌘S</kbd>')
     await rec.key(['⌘', 'S'], async () => {
       await pressInPage(run, 'S', ['meta'])
-      await expect(toast(page)).toContainText('剪进《间隔效应》末尾')
+      await expect(toast(page)).toContainText('剪藏到《间隔效应》末尾')
     })
-    await rec.caption(3, '不问，直接剪进配好对的那篇；底栏「查看 · 换一篇 · 撤回」')
+    await rec.caption(3, '不问，直接剪进配好对的那篇；底栏「查看 · 换一篇 · 撤销」')
     await rec.hold(2200)
     await rec.click(await rec.at('[data-testid="toast"] button:has-text("查看")'), async () => {
       await toast(page).getByRole('button', { name: '查看' }).click()
@@ -322,7 +322,7 @@ test('动图 3 开着文档第一次问', async () => {
     await rec.move({ x: rec.cur.x + 260, y: rec.cur.y - 60 }, 6)
     await rec.hold(2200)
     await rec.click(await rec.at('[data-testid="clip-ask"] [data-k="center"]'), async () => {
-      await page.getByTestId('clip-ask').getByRole('menuitem', { name: /放进当前笔记/ }).click()
+      await page.getByTestId('clip-ask').getByRole('menuitem', { name: /保存到当前笔记/ }).click()
       await expect(toast(page)).toContainText('已配对')
     })
     await rec.move({ x: 700, y: 640 })
@@ -342,7 +342,7 @@ test('动图 3 开着文档第一次问', async () => {
   }
 })
 
-test('动图 4 选文件夹后新建一篇 + 6 撤回', async () => {
+test('动图 4 选文件夹后新建一篇 + 6 撤销', async () => {
   const run = await start()
   const { page } = run
   try {
@@ -363,7 +363,7 @@ test('动图 4 选文件夹后新建一篇 + 6 撤回', async () => {
     await rec.click(await rec.at('[data-testid="clip-pick"] [role="option"][title="阅读/学习方法"]'), async () => {
       await page.locator('[data-testid="clip-pick"] [role="option"][title="阅读/学习方法"]').last().click()
     })
-    const name = page.getByTestId('clip-pick').getByRole('textbox', { name: '新笔记的名字' })
+    const name = page.getByTestId('clip-pick').getByRole('textbox', { name: '新笔记名称' })
     const nb = (await name.boundingBox())!
     await rec.click({ x: nb.x + nb.width - 20, y: nb.y + nb.height / 2 }, async () => {
       await name.click()
@@ -383,17 +383,17 @@ test('动图 4 选文件夹后新建一篇 + 6 撤回', async () => {
     await rec.hold(3000)
     rec.done()
 
-    const undo = new Rec(run, '6-撤回')
+    const undo = new Rec(run, '6-撤销')
     undo.cur = rec.cur
     await undo.cr('CR.cursor(a.x, a.y)', undo.cur)
-    await undo.caption(1, '剪错地方了？点底栏的「撤回」')
+    await undo.caption(1, '剪错地方了？点底栏的「撤销」')
     await undo.hold(1400)
-    await undo.click(await undo.at('[data-testid="toast"] button:has-text("撤回")'), async () => {
-      await toast(page).getByRole('button', { name: '撤回' }).click()
-      await expect(toast(page)).toContainText('已撤回')
+    await undo.click(await undo.at('[data-testid="toast"] button:has-text("撤销")'), async () => {
+      await toast(page).getByRole('button', { name: '撤销' }).click()
+      await expect(toast(page)).toContainText('已撤销')
     })
     await undo.move({ x: 760, y: 620 })
-    await undo.caption(2, '那篇删掉（「最近删掉的」里还在），配对解开，下次剪再问')
+    await undo.caption(2, '那篇删掉（「最近删除」里还在），配对解开，下次剪再问')
     await undo.hold(3200)
     undo.done()
   } finally {
@@ -429,7 +429,7 @@ test('动图 5 换去处', async () => {
     await rec.hold(700)
     await rec.click(await rec.at('[data-testid="clip-pick-go"]'), async () => {
       await page.getByTestId('clip-pick-go').click()
-      await expect(toast(page)).toContainText('已换到《提取练习》')
+      await expect(toast(page)).toContainText('已切换到《提取练习》')
     })
     await rec.move({ x: 700, y: 640 })
     await rec.caption(4, '以前剪的留在《间隔效应》，以后剪进《提取练习》')

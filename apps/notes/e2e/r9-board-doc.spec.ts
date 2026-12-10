@@ -46,7 +46,7 @@ test('白板上改一张卡，切到文档就是那一段；文档里加一段�
     await page.keyboard.press('Meta+ArrowDown')
     await page.keyboard.type('冬天轮胎要带钉。')
     await board(page).locator('.board-wrap').click({ position: { x: 700, y: 760 } })
-    await expect(board(page).locator('.db-toast')).toContainText('改好了')
+    await expect(board(page).locator('.db-toast')).toContainText('已修改：文档中已同步此段')
     await waitSaved(page)
     expect(file()).toContain('天黑前到住处。冬天轮胎要带钉。\n')
     // 切到文档：就是那一段
@@ -75,21 +75,21 @@ test('白板上改一张卡，切到文档就是那一段；文档里加一段�
     await expect(board(page).locator('.db-card .from')).toHaveCount(0)
     await waitSaved(page)
     expect(file()).toMatch(/<!-- card id=d1 x=\d+ y=\d+ -->\n蓝湖就在去机场的路上/)
-    await expect(board(page).locator('.db-hint')).toContainText('1张卡离开了自己那一节')
+    await expect(board(page).locator('.db-hint')).toContainText('1 张卡已离开所属节')
     await page.screenshot({ path: 'test-results/r9-placed.png' })
   } finally {
     await run.close()
   }
 })
 
-test('收件箱弹窗：速记拖进一列插进那一节（那篇移到废纸篓），拖完弹窗不收；整页剪藏拖到空白处挪进「剪藏/这篇/」放一张剪藏卡；撤回放回收件箱；收起后白板右上角留「收件箱 N」', async () => {
+test('收件箱弹窗：速记拖进一列插进那一节（那篇移到废纸篓），拖完弹窗不收；整页剪藏拖到空白处挪进「剪藏/这篇/」放一张剪藏卡；撤销放回收件箱；收起后白板右上角留「收件箱 N」', async () => {
   const run = await start()
   const { page, vault } = run
   const file = () => readFileSync(join(vault, '项目/冰岛十天环岛.md'), 'utf8')
   try {
     await openBoard(page, '冰岛十天环岛')
     const drawer = await inboxPop(page)
-    await expect(drawer.locator('.dbr-head')).toContainText('2条')
+    await expect(drawer.locator('.dbr-head')).toContainText('2 条')
     const quick = drawer.getByRole('listitem', { name: '蓝湖温泉要提前两周订，周末更紧。' })
     await expect(quick).toContainText('速记')
     // 拖进「住哪」：落点一条横线，松手插进那一节
@@ -101,7 +101,7 @@ test('收件箱弹窗：速记拖进一列插进那一节（那篇移到废纸�
     await expect(col(page, '住哪').locator('.db-drop')).toHaveCount(1)
     await page.mouse.up()
     await expect(col(page, '住哪').locator('.db-card', { hasText: '蓝湖温泉要提前两周订' })).toBeVisible()
-    await expect(board(page).locator('.db-toast')).toContainText('收件箱里那条放进了「住哪」')
+    await expect(board(page).locator('.db-toast')).toContainText('已将收件箱中的条目添加到「住哪」')
     await waitSaved(page)
     expect(file()).toContain('三晚。\n\n蓝湖温泉要提前两周订，周末更紧。\n\n## 路线')
     await expect.poll(() => readdirSafe(join(vault, '收件箱'))).not.toContain('蓝湖温泉要提前两周订.md')
@@ -117,7 +117,7 @@ test('收件箱弹窗：速记拖进一列插进那一节（那篇移到废纸�
     expect(file()).toMatch(/<!-- card id=d1 x=\d+ y=\d+ -->\n!\[\[Geography of Iceland\]\]\n$/)
     await expect.poll(() => readdirSafe(join(vault, '剪藏/冰岛十天环岛'))).toContain('Geography of Iceland.md')
     // 撤回（点在弹窗外面，弹窗收起）：卡没了，那篇回到收件箱
-    await board(page).locator('.db-toast').getByRole('button', { name: '撤回' }).click()
+    await board(page).locator('.db-toast').getByRole('button', { name: '撤销' }).click()
     await expect(drawer).toHaveCount(0)
     await expect(board(page).locator('.db-card.placed[data-face="clipnote"]')).toHaveCount(0)
     await expect.poll(() => readdirSafe(join(vault, '收件箱'))).toContain('Geography of Iceland.md')
@@ -142,16 +142,16 @@ test('工具板「数据库」：挑「住宿」放一张小表卡，「展开�
     await board(page).locator('.bpal button[data-kind="base"]').click()
     const menu = page.getByRole('menu', { name: '放一张数据库卡' })
     await expect(menu).toBeVisible()
-    await expect(menu.getByRole('menuitem').first()).toContainText('项目/住宿 · 5条')
-    await expect(menu.getByRole('menuitem', { name: /新建一个空的数据库/ })).toBeVisible()
+    await expect(menu.getByRole('menuitem').first()).toContainText('项目/住宿 · 5 条')
+    await expect(menu.getByRole('menuitem', { name: /新建空数据库/ })).toBeVisible()
     await page.screenshot({ path: 'test-results/r9-base-menu.png' })
     await menu.getByRole('menuitem').filter({ hasText: '住宿' }).first().click()
     const card = board(page).locator('.db-card[data-kind="base"]')
     await expect(card).toBeVisible()
     await expect(card.locator('.kh')).toContainText('住宿 · 表格')
-    await expect(card.locator('.kh .r')).toHaveText('5条')
+    await expect(card.locator('.kh .r')).toHaveText('5 条')
     await expect(card.locator('tbody tr')).toHaveCount(4)
-    await expect(card.locator('.dbfoot')).toContainText('还有1条')
+    await expect(card.locator('.dbfoot')).toContainText('还有 1 条')
     await waitSaved(page)
     expect(file()).toContain('```base\nfilters:\n  and:\n    - file.inFolder("项目/住宿")')
     // 展开：原地长成整张表；顶上那条胶囊让开
@@ -171,7 +171,7 @@ test('工具板「数据库」：挑「住宿」放一张小表卡，「展开�
     await page.keyboard.press('Meta+a')
     await page.keyboard.type('3')
     await page.keyboard.press('Enter')
-    await expect(board(page).locator('.db-toast')).toContainText('「Mývatn 小屋」的晚数改成了「3」')
+    await expect(board(page).locator('.db-toast')).toContainText('已将「Mývatn 小屋」的 晚数 改为「3」')
     await expect(board(page).locator('.db-toast .path')).toHaveText('写进 项目/住宿/Mývatn 小屋.md')
     await expect.poll(() => readFileSync(join(vault, '项目/住宿/Mývatn 小屋.md'), 'utf8')).toContain('晚数: 3')
     // 收起；文档里同一张表（同一个数据库块）
@@ -228,7 +228,7 @@ test('空白卡片打 / 出和文档同一个插入菜单：插一个待办，�
   }
 })
 
-test('旧白板（注释存列）第一次打开一次转成「## 列名」写法：字不丢、卡还在原处、一次提交；底栏撤回字节一样，以后不再自动转，「⋯」里能再转', async () => {
+test('旧白板（注释存列）第一次打开一次转成「## 列名」写法：字不丢、卡还在原处、一次提交；底栏撤销字节一样，以后不再自动转，「⋯」里能再转', async () => {
   const old = OLD_BOARDS['冰岛自驾.md']!
   const run = await start({ '项目/冰岛自驾.md': old, '收件箱/一句.md': '一句速记\n' })
   const { page, vault } = run
@@ -244,7 +244,7 @@ test('旧白板（注释存列）第一次打开一次转成「## 列名」写�
     expect(await k1.evaluate((el) => [parseFloat((el as HTMLElement).style.left), parseFloat((el as HTMLElement).style.top)])).toEqual([44, 84])
     await expect(k1.locator('.kh')).toContainText('待办')
     await expect(board(page).locator('.db-card[data-id="k5"] .aifoot')).toHaveText('AI 总结的 · 2026-11-19')
-    await expect(page.locator('.status, footer').getByText('改成了按「##」分列的写法')).toBeVisible()
+    await expect(page.locator('.status, footer').getByText('转为按「##」分列的写法')).toBeVisible()
     const converted = readFileSync(path, 'utf8')
     expect(converted).toContain('<!-- column id=c1 x=1044 y=84 -->\n## 住哪')
     expect(converted).not.toContain('in=c1')
@@ -252,10 +252,10 @@ test('旧白板（注释存列）第一次打开一次转成「## 列名」写�
     expect(gitStatus(vault)).toBe('')
     await page.screenshot({ path: 'test-results/r9-converted.png' })
     // 撤回：文件回到转之前一个字节不差，照旧用以前的自由白板看
-    await page.locator('footer, .status').getByRole('button', { name: '撤回' }).click()
+    await page.locator('footer, .status').getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => readFileSync(path, 'utf8')).toBe(old)
     await expect(pane(page).getByTestId('board')).toBeVisible()
-    await expect.poll(() => log()).toMatch(/^撤回：白板改成按「##」分列：冰岛自驾\n/)
+    await expect.poll(() => log()).toMatch(/^撤销：白板改成按「##」分列：冰岛自驾\n/)
     expect(JSON.parse(readFileSync(join(vault, '.canvas-notes/白板旧写法.json'), 'utf8')).白板).toEqual(['项目/冰岛自驾.md'])
     await expect.poll(() => gitStatus(vault)).toBe('')
     // 「⋯」里再转
@@ -275,14 +275,14 @@ test('旧白板（注释存列）第一次打开一次转成「## 列名」写�
   }
 })
 
-test('文档里嵌白板、嵌一节（待办能勾，勾的是原文那一行）；被嵌的那篇文末「提到这篇的」；白板列名下「2026-W47 引用了这一节」', async () => {
+test('文档里嵌白板、嵌一节（待办能勾，勾的是原文那一行）；被嵌的那篇文末「提到这篇的」；白板列名下「2026-W47 已引用此节」', async () => {
   const run = await start()
   const { page, vault } = run
   try {
     await openBoard(page, '2026-W47')
     const emb = pane(page).locator('.cm-embed [data-part="文档里嵌白板"]')
     await expect(emb).toBeVisible()
-    await expect(emb.locator('.emh')).toContainText('白板「冰岛十天环岛」 · 3列')
+    await expect(emb.locator('.emh')).toContainText('白板「冰岛十天环岛」 · 3 列')
     await expect(emb.locator('.emb-col h3 .truncate')).toHaveText(['出发前', '住哪', '路线'])
     const sec = pane(page).locator('.cm-embed [data-part="嵌进来的一节"]')
     await expect(sec.locator('.emh')).toContainText('引用自《冰岛十天环岛》› 出发前')
@@ -293,12 +293,12 @@ test('文档里嵌白板、嵌一节（待办能勾，勾的是原文那一行�
     await expect(sec.locator('.td', { hasText: '租四驱车' })).toHaveClass(/done/)
     // 被嵌的那篇：白板上列名下面一行，文档文末「提到这篇的」
     await openBoard(page, '冰岛十天环岛')
-    await expect(col(page, '出发前').locator('.backref')).toContainText('2026-W47引用了这一节')
+    await expect(col(page, '出发前').locator('.backref')).toContainText('2026-W47已引用此节')
     await expect(col(page, '出发前').locator('.db-card', { hasText: '租四驱车' }).getByRole('checkbox').nth(1)).toBeChecked()
     await acts(page).getByRole('tab', { name: '文档' }).click()
     const bl = pane(page).getByLabel('提到这篇的')
     await expect(bl).toContainText('2026-W47')
-    await expect(bl).toContainText('嵌了这块白板、指着「出发前」')
+    await expect(bl).toContainText('嵌入此白板、指着「出发前」')
     await bl.getByRole('button', { name: '2026-W47' }).click()
     await expect(tabOn(page)).toHaveText('2026-W47')
   } finally {
@@ -348,7 +348,7 @@ test('连线：卡右边的小圆点拖到另一张卡上连一条线（列里�
   }
 })
 
-test('卡拖进另一个标签里的文档：停在标签上半秒切过去，松手插进那两段之间；两篇一次提交，底栏撤回两篇一起回去', async () => {
+test('卡拖进另一个标签里的文档：停在标签上半秒切过去，松手插进那两段之间；两篇一次提交，底栏撤销两篇一起回去', async () => {
   const run = await start()
   const { page, vault } = run
   const boardFile = () => readFileSync(join(vault, '项目/冰岛十天环岛.md'), 'utf8')
@@ -377,7 +377,7 @@ test('卡拖进另一个标签里的文档：停在标签上半秒切过去，�
     await expect.poll(() => log()).toMatch(/^挪了一段：《冰岛十天环岛》→《2026-W47》\n/)
     await expect.poll(() => gitStatus(vault)).toBe('')
     // 底栏撤回：两篇一起回去
-    await page.locator('footer, .status').getByRole('button', { name: '撤回' }).click()
+    await page.locator('footer, .status').getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => boardFile()).toBe(FILES['项目/冰岛十天环岛.md'])
     await expect.poll(() => weekFile()).toBe(FILES['周记/2026-W47.md'])
   } finally {
@@ -385,7 +385,7 @@ test('卡拖进另一个标签里的文档：停在标签上半秒切过去，�
   }
 })
 
-test('收件箱超过 20 条顶上多一个搜索框（别把上万条全铺开）；空了是「收件箱是空的」；数据库菜单里「新建一个空的数据库」在这篇旁边建好再放卡', async () => {
+test('收件箱超过 20 条顶上多一个搜索框（别把上万条全铺开）；空了是「收件箱是空的」；数据库菜单里「新建空数据库」在这篇旁边建好再放卡', async () => {
   const many: Record<string, string> = { ...FILES }
   for (let i = 1; i <= 21; i++) many[`收件箱/速记 ${i}.md`] = `第 ${i} 条速记：${i % 2 ? '冰岛' : '挪威'}\n`
   const run = await start(many)
@@ -393,8 +393,8 @@ test('收件箱超过 20 条顶上多一个搜索框（别把上万条全铺开�
   try {
     await openBoard(page, '冰岛十天环岛')
     const drawer = await inboxPop(page)
-    await expect(drawer.locator('.dbr-head')).toContainText('23条')
-    const search = drawer.getByRole('textbox', { name: '在收件箱里找' })
+    await expect(drawer.locator('.dbr-head')).toContainText('23 条')
+    const search = drawer.getByRole('textbox', { name: '在收件箱中查找' })
     await expect(search).toBeVisible()
     await search.fill('挪威')
     await expect(drawer.getByRole('listitem')).toHaveCount(10)
@@ -403,7 +403,7 @@ test('收件箱超过 20 条顶上多一个搜索框（别把上万条全铺开�
     // 新建一个空的数据库：在这篇旁边建「未命名数据库」，放一张数据库卡
     await page.keyboard.press('Escape')
     await board(page).locator('.bpal button[data-kind="base"]').click()
-    await page.getByRole('menu', { name: '放一张数据库卡' }).getByRole('menuitem', { name: /新建一个空的数据库/ }).click()
+    await page.getByRole('menu', { name: '放一张数据库卡' }).getByRole('menuitem', { name: /新建空数据库/ }).click()
     await expect(board(page).locator('.db-card[data-kind="base"] .kh')).toContainText('未命名数据库 · 表格')
     await expect.poll(() => readdirSafe(join(vault, '项目/未命名数据库'))).toContain('第一条.md')
   } finally {
@@ -422,7 +422,7 @@ test('收件箱超过 20 条顶上多一个搜索框（别把上万条全铺开�
   }
 })
 
-test('右键：卡片「复制一份」「从列里拿出来」「删除」、选两张「放进新列」、列「删除列（卡片留下）」、空白处「粘贴」放在点的地方', async () => {
+test('右键：卡片「复制」「从列里拿出来」「删除」、选两张「添加到新列」、列「删除列（卡片留下）」、空白处「粘贴」放在点的地方', async () => {
   const run = await start()
   const { page, vault } = run
   const file = () => readFileSync(join(vault, '项目/冰岛十天环岛.md'), 'utf8')
@@ -431,8 +431,8 @@ test('右键：卡片「复制一份」「从列里拿出来」「删除」、�
     await openBoard(page, '冰岛十天环岛')
     const stay = col(page, '住哪').locator('.db-card').first()
     await stay.click({ button: 'right' })
-    expect(menuLabels(await openedMenu(run))).toEqual(['编辑', '复制一份', '从列里拿出来', '问 AI 这张', '转成文档', '删除'])
-    await pickMenu(run, '复制一份')
+    expect(menuLabels(await openedMenu(run))).toEqual(['编辑', '复制', '从列里拿出来', '问 AI 这张', '转成文档', '删除'])
+    await pickMenu(run, '复制')
     await expect(col(page, '住哪').locator('.db-card')).toHaveCount(2)
     await expect.poll(() => file().split('南岸在维克住两晚').length - 1).toBe(2)
     await col(page, '住哪').locator('.db-card').nth(1).click({ button: 'right' })
@@ -446,8 +446,8 @@ test('右键：卡片「复制一份」「从列里拿出来」「删除」、�
     await expect.poll(() => file()).toMatch(/<!-- card id=d1 x=\d+ y=\d+ -->\n11 月白天/)
     // 放回那一节
     await board(page).locator('.db-card.placed', { hasText: '11 月白天' }).click({ button: 'right' })
-    expect(menuLabels(await openedMenu(run))).toContain('放回那一节')
-    await pickMenu(run, '放回那一节')
+    expect(menuLabels(await openedMenu(run))).toContain('移回原节')
+    await pickMenu(run, '移回原节')
     await expect(col(page, '出发前').locator('.db-card', { hasText: '11 月白天' })).toBeVisible()
     await expect.poll(() => file()).not.toContain('<!-- card')
     // 选两张（⇧ 点）右键「放进新列」：文档末尾新起一节，两段挪进去，马上改名
@@ -455,8 +455,8 @@ test('右键：卡片「复制一份」「从列里拿出来」「删除」、�
     await col(page, '住哪').locator('.db-card').first().click({ modifiers: ['Shift'] })
     await expect(board(page).locator('.db-card.sel')).toHaveCount(2)
     await col(page, '住哪').locator('.db-card').first().click({ button: 'right' })
-    expect(menuLabels(await openedMenu(run))).toEqual(['左对齐', '顶对齐', '排整齐', '放进新列', '删除 2 张'])
-    await pickMenu(run, '放进新列')
+    expect(menuLabels(await openedMenu(run))).toEqual(['左对齐', '顶对齐', '排整齐', '添加到新列', '删除 2 张'])
+    await pickMenu(run, '添加到新列')
     const name = board(page).getByRole('textbox', { name: '列名' })
     await expect(name).toBeFocused()
     await page.keyboard.type('先看')
@@ -465,7 +465,7 @@ test('右键：卡片「复制一份」「从列里拿出来」「删除」、�
     await expect.poll(() => file()).toMatch(/## 先看\n\n11 月白天[^\n]*\n\n南岸在维克/)
     // 列右键「删除列（卡片留下）」：只删标题那一行，卡并进上一节
     await col(page, '先看').locator('h3').click({ button: 'right' })
-    expect(menuLabels(await openedMenu(run))).toEqual(['改名', '样式…', '删除列（卡片留下）'])
+    expect(menuLabels(await openedMenu(run))).toEqual(['重命名', '样式…', '删除列（卡片留下）'])
     await pickMenu(run, '删除列（卡片留下）')
     await expect(col(page, '先看')).toHaveCount(0)
     await expect.poll(() => file()).not.toContain('## 先看')

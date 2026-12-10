@@ -66,7 +66,7 @@ test('zh.d2l.ai 2.3：剪两段、引用一段、2.3.9 连着 (2.3.7) 两个矩�
     await dragText(page, '行索引', '行索引')
     await shot(run, '选中带公式的一段')
     await clickBar(page, 'button.clip')
-    await expect(page.locator('.toast-cn')).toContainText(`剪进《${TITLE}》`)
+    await expect(page.locator('.toast-cn')).toContainText(`剪藏到《${TITLE}》`)
     await expect.poll(() => file()).toMatch(/\$i\$/)
     expect(file()).toMatch(/\$j\$/)
     await dragText(page, '形状为', '形状为')

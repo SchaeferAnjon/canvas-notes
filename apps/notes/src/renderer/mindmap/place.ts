@@ -17,13 +17,13 @@ const errText = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Err
 /** 父白板 / 笔记里的链接插好以后：存好、三样一次提交，底栏一句带「撤回」 */
 export async function settlePlaced(into: string, r: Placed, said: string): Promise<void> {
   await NoteDoc.saveAll()
-  const hash = await window.cn.boardCommit([into, r.path, r.photo].filter(Boolean), `拍导图：${titleOf(r.path).replace('∶', ':')} 放进《${titleOf(into)}》`)
+  const hash = await window.cn.boardCommit([into, r.path, r.photo].filter(Boolean), `拍导图：${titleOf(r.path).replace('∶', ':')} 添加到《${titleOf(into)}》`)
   app().noticeUndo(said, () => {
     if (!hash) return
     void NoteDoc.saveAll()
       .then(() => window.cn.boardRevert(hash))
       .then(
-        () => app().notice(`撤回了：导图和照片拿掉了，《${titleOf(into)}》回到拍之前`),
+        () => app().notice(`已撤销：已移除导图和照片，《${titleOf(into)}》已恢复到拍摄前`),
         (e) => app().notice(errText(e)),
       )
   })
@@ -51,7 +51,7 @@ export function captureIntoView(view: NoteDoc['view']): boolean {
 }
 placeRef.captureIntoView = captureIntoView
 
-/** ⌘K、⇧⌘C、菜单「拍一张导图」：前面是白板就挂在白板上，是文档就插在光标处，别的进收件箱 */
+/** ⌘K、⇧⌘C、菜单「拍照导图」：前面是白板就挂在白板上，是文档就插在光标处，别的进收件箱 */
 export function captureHere(o: { path: string | null; mode: 'doc' | 'board'; doc: NoteDoc | null }) {
   const b = o.path && o.mode === 'board' ? boardCapture(o.path) : null
   if (b) return b.capture()

@@ -115,8 +115,8 @@ test('交付图', async () => {
     await expect(sw).toHaveAttribute('aria-checked', 'false')
     const a2 = col.getByTestId('reading-msg').nth(1)
     await selectText(page, a2.locator('.txt'), '三：先把', '30 秒一窗')
-    const ab = page.getByRole('toolbar', { name: '选中的这句' })
-    await ab.getByRole('button', { name: '问这句' }).click()
+    const ab = page.getByRole('toolbar', { name: '选中内容' })
+    await ab.getByRole('button', { name: '询问 AI' }).click()
     // 「问这句」直接开旁支，光标在旁支的输入框里，问题在那里打（r129 小条上不再常驻问题那一格）
     await page.keyboard.insertText('窗口为什么切成 30 秒？')
     await page.keyboard.press('Enter')
@@ -145,7 +145,7 @@ test('交付图', async () => {
     await ask(chat, 'ai-msg', '这篇随手记要怎么整理？')
     const m1 = chat.getByTestId('ai-msg').first()
     await selectText(page, m1.locator('.txt'), '一：先把', '30 秒一窗')
-    await ab.getByRole('button', { name: '问这句' }).click()
+    await ab.getByRole('button', { name: '询问 AI' }).click()
     // 「问这句」直接开旁支，光标在旁支的输入框里，问题在那里打（r129 小条上不再常驻问题那一格）
     await page.keyboard.insertText('这里说的随机划分和留一被试到底差在哪里')
     await page.keyboard.press('Enter')

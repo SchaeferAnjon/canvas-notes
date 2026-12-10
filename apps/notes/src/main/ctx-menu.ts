@@ -6,7 +6,7 @@
  * - 界面没接管的右键（输入框、选了字）这里兜底给标准编辑菜单；右栏网页里的右键转给界面，由界面拼菜单。
  */
 import { moveMany } from './folder-ops'
-import { BrowserWindow, clipboard, ClipboardItem, ipcMain, Menu, type MenuItemConstructorOptions, nativeImage, shell, webContents as allWebContents, type WebContents } from 'electron'
+import { BrowserWindow, clipboard, ClipboardItem, ipcMain, Menu, type MenuItem, type MenuItemConstructorOptions, nativeImage, shell, webContents as allWebContents, type WebContents } from 'electron'
 import { EDIT_ACCEL, EDIT_LABEL, type CtxIcon, type CtxItem, type CtxParams, fallbackItems, tidy, validItems } from '../shared/ctx-menu'
 import { pinNote } from './pins'
 import type { Vault } from './vault'
@@ -14,7 +14,7 @@ import type { Vault } from './vault'
 const openMenus = new Set<{ menu: Menu; win: BrowserWindow }>()
 
 /** 弹一个系统菜单，收起时 resolve。所有右键菜单、「更多」菜单都走这里 */
-export function popup(win: BrowserWindow, template: MenuItemConstructorOptions[]): Promise<void> {
+export function popup(win: BrowserWindow, template: (MenuItemConstructorOptions | MenuItem)[]): Promise<void> {
   const menu = Menu.buildFromTemplate(template)
   const open = { menu, win }
   openMenus.add(open)
@@ -104,8 +104,18 @@ export function attachEditMenu(wc: WebContents) {
 /** 右栏网页（webview）里的右键：转给界面，界面按点着的东西拼菜单（链接、图、选的字、输入框） */
 export function forwardWebContext(guest: WebContents, host: WebContents) {
   guest.on('context-menu', (_e, p) => {
+    lastWebParams.set(guest, p)
     if (!host.isDestroyed()) host.send('ctx:web', guest.id, ctxParams(p))
   })
+}
+
+/** 右栏网页最近一次右键的参数（拼 Chrome 插件的菜单项用） */
+const lastWebParams = new WeakMap<WebContents, Electron.ContextMenuParams>()
+let webMenuExtras: ((guest: WebContents, p: Electron.ContextMenuParams) => MenuItem[]) | null = null
+
+/** 右栏网页的右键菜单末尾再加的项：Chrome 插件用 chrome.contextMenus 加的（web/extensions.ts 登记） */
+export function setWebMenuExtras(fn: (guest: WebContents, p: Electron.ContextMenuParams) => MenuItem[]) {
+  webMenuExtras = fn
 }
 
 /** 编辑项要对哪个网页做：给了 id 必须是这个界面里的 webview，不然就是界面自己 */
@@ -130,7 +140,13 @@ export function setupCtxMenu(needVault: () => Vault, onMoved: () => void) {
     const win = BrowserWindow.fromWebContents(e.sender)
     if (!win) return null
     let picked: string | null = null
-    return popup(win, toTemplate(items, targetOf(e.sender, target), (id) => (picked = id))).then(() => picked)
+    const t = targetOf(e.sender, target)
+    const template: (MenuItemConstructorOptions | MenuItem)[] = toTemplate(items, t, (id) => (picked = id))
+    // 右栏网页里的右键：末尾接上 Chrome 插件的菜单项（点了由插件自己处理，不回给界面）
+    const p = t !== e.sender ? lastWebParams.get(t) : undefined
+    const extra = p && webMenuExtras ? webMenuExtras(t, p) : []
+    if (extra.length) template.push({ type: 'separator' }, ...extra)
+    return popup(win, template).then(() => picked)
   })
   ipcMain.handle('ctx:copy', (_e, text: unknown) => {
     if (typeof text !== 'string') throw new Error('参数不对')

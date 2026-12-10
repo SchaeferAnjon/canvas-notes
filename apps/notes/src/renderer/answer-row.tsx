@@ -32,7 +32,7 @@ export function insertAnswer(p: { md: string; by?: string; key?: string; msg?: n
   const d = app().doc()
   if (!d) return false
   d.insertAtCursor(answerBlock(p), { end: !d.cursorPlaced })
-  app().notice(t('插进了《{name}》', { name: titleOf(d.path) }))
+  app().notice(t('已插入《{name}》', { name: titleOf(d.path) }))
   return true
 }
 
@@ -40,7 +40,7 @@ export function insertAnswer(p: { md: string; by?: string; key?: string; msg?: n
 export async function saveToInbox(md: string) {
   await window.cn.capture(md.trim())
   app().refresh()
-  app().notice(t('存进了收件箱'), 'inbox')
+  app().notice(t('已保存到收件箱'), 'inbox')
 }
 
 /**
@@ -121,7 +121,7 @@ export function AnswerRow(p: {
   // （用户 r100「这放到收件箱 我感觉没什么用」：挪到最后一组）
   const head: AbMenuItem[] = p.noteItem ? [p.noteItem] : []
   const menu: AbMenuItem[] = [...(p.menu ?? []), { id: 'copy-md', icon: 'markdown', label: t('拷贝为 Markdown'), onClick: () => void copy(p.md.trim()) }]
-  const tail: AbMenuItem[] = [{ id: 'inbox', icon: 'inbox', label: t('存进收件箱'), tip: t('这条回答原样存成收件箱里的一篇，之后再分'), onClick: () => void saveToInbox(p.md) }]
+  const tail: AbMenuItem[] = [{ id: 'inbox', icon: 'inbox', label: t('保存到收件箱'), tip: t('将这条回答原样保存为收件箱中的一篇笔记'), onClick: () => void saveToInbox(p.md) }]
 
   const h = p.host
   const reply = (it: (typeof view.on)[number]): AbReply[] => {

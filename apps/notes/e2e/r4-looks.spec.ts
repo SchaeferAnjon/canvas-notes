@@ -259,7 +259,7 @@ for (const L of [LOOKS[0], LOOKS[2]]) {
       expect(a.hover.ratio).toBeGreaterThanOrEqual(4.5)
       await shotWindow(run, `r4-stt-failed-hover-${L.tag}`)
       // 看原话：点开才露英文，等宽
-      await box.getByRole('button', { name: '看原话' }).click()
+      await box.getByRole('button', { name: '查看原始输出' }).click()
       const raw = box.locator('pre.raw')
       await expect(raw).toHaveText('[download] Got error: HTTP Error 567: Unknown Status. Giving up after 10 retries')
       expect(await raw.evaluate((e) => getComputedStyle(e).fontFamily)).toMatch(/mono|Menlo|SF Mono/i)
@@ -273,7 +273,7 @@ for (const L of [LOOKS[0], LOOKS[2]]) {
 
 // ---------------------------------------------------------------- 全软件的实心 / 自己定了底色的按钮
 
-test('全软件自己定了底色的按钮（黑色实心、梦游预览条、底部提示里的「撤回」、设置里的「保存」）：悬停时字和底的对比度都不低于 4.5', async () => {
+test('全软件自己定了底色的按钮（黑色实心、梦游预览条、底部提示里的「撤销」、设置里的「保存」）：悬停时字和底的对比度都不低于 4.5', async () => {
   for (const L of [LOOKS[0], LOOKS[1], LOOKS[2]]) {
     const run = await launch({ ...DREAM_VAULT }, { CN_AI_FAKE: '1' }, look(L))
     const { page } = run
@@ -289,14 +289,14 @@ test('全软件自己定了底色的按钮（黑色实心、梦游预览条、�
       await panel.getByTestId('dream-detail').getByRole('button', { name: '收下', exact: true }).click()
       // 归类这条收下的提示也在底栏（task-m552v：不再有中间上浮的预览提示条），带「在历史里看」「撤回」
       const pvToast = page.getByTestId('toast')
-      await expect(pvToast.getByRole('button', { name: '撤回' })).toBeVisible()
-      await expect(pvToast.getByRole('button', { name: '在历史里看' })).toBeVisible()
+      await expect(pvToast.getByRole('button', { name: '撤销' })).toBeVisible()
+      await expect(pvToast.getByRole('button', { name: '在历史中查看' })).toBeVisible()
       rows.push(...(await allButtonsReadableOnHover(page, pvToast, `${L.tag} 梦游提示`)))
       // 补双链那条走底栏里的提示（黑底，按钮自己是半透明灰底）
       await panel.getByTestId('dream-item').filter({ hasText: /↔/ }).first().click()
       await panel.getByTestId('dream-detail').getByRole('button', { name: '收下', exact: true }).click()
       const toast = page.getByTestId('toast')
-      await expect(toast.getByRole('button', { name: '撤回' })).toBeVisible()
+      await expect(toast.getByRole('button', { name: '撤销' })).toBeVisible()
       rows.push(...(await allButtonsReadableOnHover(page, toast, `${L.tag} 底栏提示`)))
       // 预览条：跟 AI 说、丢掉、收下这 N 处、退出预览（「预览」改叫「在树里看」）
       await panel.getByRole('button', { name: '在树里看' }).click()
@@ -309,7 +309,7 @@ test('全软件自己定了底色的按钮（黑色实心、梦游预览条、�
       await page.keyboard.press('Meta+,')
       // B 是弹窗，A 是中间一个标签
       const dlg = L.frame === 'b' ? page.getByRole('dialog', { name: '设置' }) : page.locator('.setpane')
-      await dlg.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: 'Git和同步', exact: true }).click()
+      await dlg.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: 'Git 和同步', exact: true }).click()
       await dlg.getByRole('textbox', { name: '远程地址' }).fill('https://example.com/a.git')
       const save = dlg.getByRole('button', { name: '保存', exact: true })
       await expect(save).toHaveClass(/\bsa-btn\b.*\bprimary\b/)
@@ -327,7 +327,7 @@ test('全软件自己定了底色的按钮（黑色实心、梦游预览条、�
 
 // ---------------------------------------------------------------- 梦游收下：窄时短写
 
-test('梦游收下：状态条照 demo 一种写法「已收下 · 提交号 撤回」，左栏默认宽一行放下、提交号整个露着；底部提示条开着历史（中间窄）时也是一行、按钮不被挤掉（task-m552v）', async () => {
+test('梦游收下：状态条照 demo 一种写法「已收下 · 提交号 撤销」，左栏默认宽一行放下、提交号整个露着；底部提示条开着历史（中间窄）时也是一行、按钮不被挤掉（task-m552v）', async () => {
   const run = await launch({ ...DREAM_VAULT }, { CN_AI_FAKE: '1' })
   const { page } = run
   const panel = page.getByRole('complementary', { name: '梦游报告' })
@@ -361,12 +361,12 @@ test('梦游收下：状态条照 demo 一种写法「已收下 · 提交号 撤
     const toast = page.getByTestId('toast')
     await panel.getByTestId('dream-item').filter({ hasText: /^冰洞\s*从/ }).click()
     await panel.getByTestId('dream-detail').getByRole('button', { name: '收下', exact: true }).click()
-    await expect(toast).toContainText('收下了「冰洞」')
+    await expect(toast).toContainText('已收下「冰洞」')
     await rail(page).getByRole('button', { name: '历史', exact: true }).click()
     await page.waitForTimeout(400)
     expect((await toast.boundingBox())!.height).toBeLessThanOrEqual(24)
-    await expect(toast.getByRole('button', { name: '在历史里看' })).toBeInViewport({ ratio: 1 })
-    await expect(toast.getByRole('button', { name: '撤回' })).toBeInViewport({ ratio: 1 })
+    await expect(toast.getByRole('button', { name: '在历史中查看' })).toBeInViewport({ ratio: 1 })
+    await expect(toast.getByRole('button', { name: '撤销' })).toBeInViewport({ ratio: 1 })
     await shotWindow(run, 'r4-dream-toast-narrow')
   } finally {
     await run.close()

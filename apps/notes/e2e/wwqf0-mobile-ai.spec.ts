@@ -25,7 +25,7 @@ const ages = (vault: string) => {
 }
 const dialog = (page: Page) => page.getByRole('dialog', { name: '设置' })
 const group = (page: Page) => dialog(page).getByRole('group', { name: 'iPhone 和 iPad' })
-const toggle = (page: Page) => group(page).getByRole('switch', { name: '让iPhone / iPad用这台Mac的AI' })
+const toggle = (page: Page) => group(page).getByRole('switch', { name: '允许 iPhone / iPad 使用本机的 AI' })
 const qr = (page: Page) => group(page).getByRole('img', { name: '配对二维码' })
 
 async function openAiSettings(page: Page) {
@@ -51,8 +51,8 @@ test('设置 › AI：开关默认关；打开出二维码，扫码配对以后�
     await toggle(page).click()
     await expect(toggle(page)).toHaveAttribute('aria-checked', 'true')
     await expect(qr(page)).toBeVisible()
-    await expect(group(page).getByTestId('mobile-ai-expiry')).toHaveText('这个码10分钟内有效，用一次就作废')
-    await expect(group(page)).toContainText('用iPhone或iPad扫一下')
+    await expect(group(page).getByTestId('mobile-ai-expiry')).toHaveText('这个码 10 分钟内有效，用一次就作废')
+    await expect(group(page)).toContainText('用 iPhone 或 iPad 扫码')
     // 二维码真画出来了（一百多个黑格）
     expect(await qr(page).locator('path').getAttribute('d')).toMatch(/^(M\d+ \d+h1v1h-1z){100,}$/)
     const link = parsePairLink((await qr(page).getAttribute('data-link'))!)

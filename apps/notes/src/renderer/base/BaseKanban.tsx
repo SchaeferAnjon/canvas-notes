@@ -108,7 +108,7 @@ export function BaseKanban(props: LayoutPart) {
             )}
             {g.rows.length > rows.length && (
               <div className="bl-more">
-                {t('还有{n}张，整页打开看全部', {
+                {t('还有 {n} 张，整页打开看全部', {
                   n: g.rows.length - rows.length,
                 })}
               </div>

@@ -6,14 +6,16 @@ import { trackDrag } from '@cn/design/drag-end'
 import { keyFor, useKeyHandler, useKeys } from './keys'
 import { useKeepPopsInside } from './shell/keep-inside'
 import { revealLeft } from './shell/tab-scroll'
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { isExtUrl, type NewTabInfo } from '../shared/bookmarkkeeper'
-import type { Bookmark } from '../shared/web-api'
+import type { Bookmark, TabGroupView } from '../shared/web-api'
 import { decodeUrl, toUrl } from './url'
 import { Favicon } from './web/favicons'
 import { ActionButtons } from './web/ActionButtons'
+import { useOmnibox } from './web/Omnibox'
 import { BAR, BookmarksBar } from './web/BookmarksBar'
 import { ExtensionsPanel } from './web/ExtensionsPanel'
+import { ExtSidePanel } from './web/ExtSidePanel'
 import { setCurrentPage } from './web/image-drop'
 import { LibraryPanel } from './web/LibraryPanel'
 import { PluginButtons, PluginPopup, usePageMenus, usePluginMenu, usePluginOn } from './plugins'
@@ -42,6 +44,7 @@ import { useVideoKeys } from './video/keys'
 import { clearBox, seekWhenReady, setVideoHost, useBoxEvent, videoOfPage } from './video/store'
 import { VideoFoldTools, VideoHair, VideoRow, type WebWidth } from './video/VideoStrip'
 import { AskCard } from './video/AskCard'
+import { WebBoxBar } from './web/WebBoxBar'
 import { askCardNow, boxCanceled, cancelBoxing, closeAskCard, openAskCard } from './video/ask-card'
 import { setTopFold, toggleBookmarksBar, toggleTopFold, useWebTop, webTopNow } from './web/top-fold'
 import { AiActLayer } from './ai-act'
@@ -200,7 +203,17 @@ export function WebPanel(props: {
   /** 新网页标签载入的页面：书签管家关着、没找到插件时没有（显示一句说明） */
   // 设置 › 网页和视频「新网页标签打开」选了空白页：书签管家开着也不用它
   const blankTab = usePrefs((x) => x.web.newTab === 'blank')
-  const newtabUrl = keeperOn && !blankTab ? (newtab?.url ?? null) : null
+  // 插件面板里给某个插件开了「用它当新标签页」：新网页标签开它的那一页（task-d0gek，默认关）
+  const [extNewtab, setExtNewtab] = useState<string | null>(null)
+  useEffect(() => {
+    const load = () => void window.cnWeb.extNewtab().then(setExtNewtab)
+    load()
+    return ipcOn(window.cnWeb.onExtNewtabChanged, 'cnWeb.onExtNewtabChanged')(load)
+  }, [])
+  const newtabUrl = extNewtab ?? (keeperOn && !blankTab ? (newtab?.url ?? null) : null)
+  // Chrome 插件建的标签分组（chrome.tabGroups）：照 Chrome 画在网页标签那一段（组名块 + 组里标签底下一道同色的线），点组名块收起 / 展开
+  const [tabGroups, setTabGroups] = useState<TabGroupView[]>([])
+  useEffect(() => ipcOn(window.cnWeb.onTabGroups, 'cnWeb.onTabGroups')(setTabGroups), [])
   /** 网页标签实际要载入的地址 */
   const srcOf = (t: { url: string }) => t.url || newtabUrl
   // 右栏开着却一个网页标签也没有（第一次打开、关掉了最后一个）：开一个新标签页，和以前直接显示书签首页一样
@@ -254,7 +267,8 @@ export function WebPanel(props: {
     // 打过字（或还没有标签时就在打）才不冲掉；点进去还没打字时照常跟上网页，换完重新全选，接着打的字替换它
     const typing = sameTab && focused && (addrEdited.current || (!webUrl && !!addr.current?.value))
     if (!typing) {
-      const next = webUrl ? decodeUrl(webUrl) : activeGoing ? decodeUrl(activeGoing.url) : ''
+      // Chrome 插件自己的页面（设置页）：地址栏写它的网址
+      const next = webUrl ? decodeUrl(webUrl) : activeGoing ? decodeUrl(activeGoing.url) : active?.url.startsWith('chrome-extension://') ? active.url : ''
       setAddress(next)
       if (focused && addr.current) {
         addr.current.value = next
@@ -836,10 +850,20 @@ export function WebPanel(props: {
   const tabIcon = (t: { url: string }, size = 14) => (/^https?:/.test(t.url) ? <Favicon url={t.url} size={size} /> : <Codicon name="globe" size={size - 1} />)
   /** 地址块不在打字时盖一层：域名（灰）+ 标题，和 Safari 的紧凑标签一样；去网址的路上、新标签页时就是输入框本身 */
   const disp = !addrFocus && !!webUrl && !activeGoing && !!active
+  // 地址栏里「插件关键词 + 空格」：交给那个插件（chrome.omnibox）
+  const omni = useOmnibox(address, addrFocus)
   const others = st.tabs.length - (active ? 1 : 0)
 
   return (
-    <aside className={`right web w-${width}` + (tiny ? ' w-tiny' : '') + (top.fold ? ' folded' : '')} aria-label="网页" hidden={props.hidden} ref={root}>
+    <aside
+      className={`right web w-${width}` + (tiny ? ' w-tiny' : '') + (top.fold ? ' folded' : '')}
+      aria-label="网页"
+      hidden={props.hidden}
+      ref={root}
+      // 中间也开着网页（插件设置页这类）时，点回右栏、在右栏打字：右栏这一页又是插件眼里的当前标签（tabs.query、tabCapture 认它）
+      onPointerDownCapture={() => activeWc !== undefined && void window.cnWeb.setActiveTab(activeWc)}
+      onFocusCapture={() => activeWc !== undefined && void window.cnWeb.setActiveTab(activeWc)}
+    >
       {top.fold ? (
         /* 收起（原型 A2，32 高）：‹、当前网页的标题（点它展开）和「+N 个标签」、视频页的两颗图标和时刻数；时间轴是这一行底边一根线 */
         <div className="wrow wfolded" data-testid="web-top-folded" role="toolbar" aria-label="网页（收起）">
@@ -849,7 +873,7 @@ export function WebPanel(props: {
           <button className="wfold-ti" data-testid="web-fold-title" data-tip="点开：地址、标签、视频工具都出来" data-side="below" onClick={() => setTopFold(false)}>
             {active ? tabIcon(active, 12) : <Codicon name="globe" size={12} />}
             <span className="ti truncate">{active ? tabName(active) : '新网页'}</span>
-            {others > 0 && <span className="more">{`+${others} 个标签`}</span>}
+            {others > 0 && <span className="more">{`+${others} 个标签页`}</span>}
           </button>
           {props.chip}
           {page && <VideoFoldTools wcId={page.wcId} />}
@@ -867,16 +891,38 @@ export function WebPanel(props: {
           <button className="wib" aria-label="重新载入" data-tip="重新载入" data-side="below" disabled={!active || !srcOf(active)} onClick={() => active && views.current.get(active.id)?.reload()}>
             <Codicon name="refresh" size={15} className={activeNav?.loading || activeGoing ? 'spin' : ''} />
           </button>
-          <div className="wtabs" role="tablist" aria-label="网页标签">
+          <div className="wtabs" role="tablist" aria-label="网页标签页">
             <div className="wtlist" ref={tabList}>
-              {st.tabs.map((t) =>
-                t.id === st.active ? (
-                  <div key={t.id} className="tab on wcur" role="tab" aria-selected data-tip={t.url ? decodeUrl(t.url) : '新网页'} data-side="below">
+              {st.tabs.map((t, i) => {
+                const g = wcIds[t.id] === undefined ? undefined : tabGroups.find((x) => x.tabs.includes(wcIds[t.id]!))
+                const prevWc = i > 0 ? wcIds[st.tabs[i - 1]!.id] : undefined
+                const first = !!g && (prevWc === undefined || !g.tabs.includes(prevWc))
+                const chip = g && first && (
+                  <button
+                    className={'wtg tg-' + g.color + (g.collapsed ? ' collapsed' : '')}
+                    aria-label={`标签分组${g.title ? ` ${g.title}` : ''}`}
+                    aria-expanded={!g.collapsed}
+                    data-tip={g.collapsed ? '展开分组' : '收起分组'}
+                    data-side="below"
+                    onClick={() => window.cnWeb.setTabGroupCollapsed(g.id, !g.collapsed)}
+                  >
+                    {g.title && <span className="truncate">{g.title}</span>}
+                  </button>
+                )
+                // 收起的组：组里的标签不显示（当前这一个照样露着，免得地址块没了）
+                if (g?.collapsed && t.id !== st.active) return <Fragment key={t.id}>{chip}</Fragment>
+                const inGroup = g ? ' tg-in tg-' + g.color : ''
+                return (
+                <Fragment key={t.id}>
+                {chip}
+                {t.id === st.active ? (
+                  <div className={'tab on wcur' + inGroup} role="tab" aria-selected data-tip={t.url ? decodeUrl(t.url) : '新网页'} data-side="below">
                     <form
                       className={'addr' + (addrFocus ? ' edit' : '') + (disp ? ' disp' : '')}
                       onSubmit={(e) => {
                         e.preventDefault()
                         if (!address.trim()) return
+                        if (omni.enter()) return void addr.current?.blur()
                         go(address)
                         addr.current?.blur()
                       }}
@@ -890,6 +936,7 @@ export function WebPanel(props: {
                         value={addrFocus ? address : address.replace(/^https?:\/\//, '')}
                         onChange={(e) => ((addrEdited.current = true), setAddress(e.target.value))}
                         onKeyDown={(e) => {
+                          if (omni.key(e)) return
                           // esc：打的字不要了，还原成正在看的网址并全选（和浏览器一样）；没打字时再按 esc 离开地址栏
                           if (e.key !== 'Escape' || e.nativeEvent.isComposing) return
                           e.preventDefault()
@@ -924,6 +971,7 @@ export function WebPanel(props: {
                           else delete el.dataset.key
                         }}
                       />
+                      <omni.Dropdown anchor={addr.current?.closest<HTMLElement>('.addr')} />
                       {/* 改地址时藏起来（.addr:not(.disp)），这个标签照样叫这一页的名字 */}
                       {webUrl && (
                         <span className="adisp" aria-hidden="true">
@@ -934,23 +982,25 @@ export function WebPanel(props: {
                       )}
                     </form>
                     {pairMark(t)}
-                    <button className="x" aria-label="关闭网页标签" data-tip="关闭网页标签" data-key={K('close') ?? undefined} data-side="below" onClick={() => closeByUser(t.id)}>
+                    <button className="x" aria-label="关闭网页标签页" data-tip="关闭网页标签页" data-key={K('close') ?? undefined} data-side="below" onClick={() => closeByUser(t.id)}>
                       <Codicon name="close" size={12} />
                     </button>
                   </div>
                 ) : (
-                  <div key={t.id} className="tab" role="tab" aria-selected={false} data-tip={t.url ? `${tabName(t)}\n${decodeUrl(t.url)}` : '新网页'} data-side="below">
+                  <div className={'tab' + inGroup} role="tab" aria-selected={false} data-tip={t.url ? `${tabName(t)}\n${decodeUrl(t.url)}` : '新网页'} data-side="below">
                     <button className="tl" onClick={() => setSt((s) => activate(s, t.id, cb.current.owner))}>
                       {tabIcon(t)}
                       <span className="truncate">{tabName(t)}</span>
                     </button>
                     {pairMark(t)}
-                    <button className="x" aria-label="关闭网页标签" data-tip="关闭网页标签" data-key={K('close') ?? undefined} data-side="below" onClick={() => closeByUser(t.id)}>
+                    <button className="x" aria-label="关闭网页标签页" data-tip="关闭网页标签页" data-key={K('close') ?? undefined} data-side="below" onClick={() => closeByUser(t.id)}>
                       <Codicon name="close" size={12} />
                     </button>
                   </div>
-                ),
-              )}
+                )}
+                </Fragment>
+                )
+              })}
             </div>
             <button className="wib wnew" aria-label="新网页" data-tip="新网页（书签管家的新标签页）" data-key={K('web-new-tab') ?? undefined} data-side="below" onClick={() => newTab()}>
               <Codicon name="add" size={15} />
@@ -966,7 +1016,7 @@ export function WebPanel(props: {
           <button className="wib wclip" aria-label="剪藏这一页" data-tip={tNow('剪藏这一页')} data-side="below" disabled={!webUrl || clipping} onClick={(e) => void clipPage(e.currentTarget)}>
             <Codicon name="quote" size={14} className={clipping ? 'spin' : ''} />
           </button>
-          <ActionButtons tabId={activeWc ?? -1}>
+          <ActionButtons tabId={activeWc ?? -1} onManage={() => setMenu('extensions')} onOpen={(u, title) => cb.current.onOpenWide(u, title)}>
             <PluginButtons slot="toolbar" page={page} popup={pluginPopup} onPopup={(id) => setMenu(id ? `plugin:${id}` : null)} />
           </ActionButtons>
           <div className="imp">
@@ -1008,13 +1058,15 @@ export function WebPanel(props: {
             {menu === 'extensions' && (
               <ExtensionsPanel
                 tabId={activeWc ?? -1}
+                pageUrl={webUrl ?? null}
+                pageTitle={active?.title ?? ''}
                 onNotice={props.onNotice}
                 onClose={() => setMenu(null)}
                 onReload={() => active && views.current.get(active.id)?.reload()}
                 onPluginSettings={() => (setMenu(null), props.onPluginSettings())}
               />
             )}
-            {menu === 'login' && <ProfileMenu label="选 Chrome 用户" title="导入哪个 Chrome 用户的登录？" onPick={(id) => void doImport(id)} onNotice={props.onNotice} onClose={() => setMenu(null)} />}
+            {menu === 'login' && <ProfileMenu label="选 Chrome 用户" title="选择要导入登录信息的 Chrome 用户" onPick={(id) => void doImport(id)} onNotice={props.onNotice} onClose={() => setMenu(null)} />}
           </div>
         </div>
       )}
@@ -1058,7 +1110,8 @@ export function WebPanel(props: {
                     return rest
                   })
                   // 从新标签页（插件页面）跳到网页：标题先清掉，免得载不出来时还挂着「新标签页 · 书签管家」
-                  if (/^https?:/.test(n.url) || isExtUrl(n.url))
+                  // Chrome 插件自己的页面（设置页）也记网址，标签上有名字、地址栏有地址
+                  if (/^(https?|chrome-extension):/.test(n.url) || isExtUrl(n.url))
                     setSt((s) => {
                       const was = s.tabs.find((x) => x.id === t.id)?.url ?? ''
                       return updateTab(s, t.id, { url: n.url, ...(n.url !== was && (!was || isExtUrl(was)) ? { title: '' } : {}) })
@@ -1082,7 +1135,7 @@ export function WebPanel(props: {
             <div className="wlost" role="alert" data-part="网页改版了的提示">
               <Codicon name="warning" size={14} />
               <div className="t">
-                上次那段找不到了：网页改过版。
+                找不到上次那段：网页已改版。
                 <br />
                 <span>{`按上次的位置停在了差不多的地方。上次那段是「${lost.text.length > 22 ? lost.text.slice(0, 22) + '…' : lost.text}」`}</span>
                 <div className="acts">
@@ -1091,25 +1144,29 @@ export function WebPanel(props: {
                   </button>
                 </div>
               </div>
-              <button type="button" className="cm-ra-x" aria-label="关掉这一句" data-tip="关掉" onClick={() => setLost(null)}>
+              <button type="button" className="cm-ra-x" aria-label="关闭这一句" data-tip="关闭" onClick={() => setLost(null)}>
                 <Codicon name="close" size={15} />
               </button>
             </div>
           )}
           {(!active || !srcOf(active)) && (
             <div className="webstart">
-              <p>输入网址打开一个网页。选中一段文字，就能剪进笔记；网页里的图片能直接拖到白板上。</p>
+              <p>输入网址打开网页。选中一段文字即可剪藏到笔记；网页中的图片可直接拖到白板上。</p>
               <p className="sub">
                 {keeperOn && newtab && !newtab.url
-                  ? '新网页标签本来显示书签管家（BookmarkKeeper）的新标签页，但软件自带的那份文件不在（安装包不完整，重装一次软件）。'
-                  : '网站要登录的话，先点右上角「⋯」里的「导入Chrome登录」，把Chrome的登录状态导进来。'}
+                  ? '新网页标签页默认显示书签管家（BookmarkKeeper）的新标签页，但内置文件缺失（安装包不完整，请重新安装应用）。'
+                  : '网站需要登录时，先点右上角「⋯」中的「导入 Chrome 登录」，导入 Chrome 的登录状态。'}
               </p>
             </div>
           )}
         </div>
+        {/* 插件的侧边栏（chrome.sidePanel）：网页右边一栏 */}
+        <ExtSidePanel />
       </div>
-      {/* 框一块问的问框：视频下沿下面，不挡视频 */}
+      {/* 框一块问的问框：开在网页栏靠中间栏那一边，不挡视频（task-h89x0） */}
       {page && <AskCard wcId={page.wcId} pageUrl={page.url} />}
+      {/* 网页上按住 ⌘ 框好一块的工具栏：照设置 › 选中小条的表画（task-4y6p0） */}
+      <WebBoxBar />
     </aside>
   )
 }
@@ -1202,7 +1259,7 @@ function MoreMenu(props: {
             node: (
               <button key="star" role="menuitemcheckbox" aria-checked={props.star.on} onClick={props.onStar}>
                 <Codicon name={props.star.on ? 'star-full' : 'star-empty'} size={14} />
-                <span className="mlabel">{props.star.on ? (props.star.keeper ? '已收藏 · 改标签和备注' : '取消书签') : '加书签'}</span>
+                <span className="mlabel">{props.star.on ? (props.star.keeper ? '已添加书签 · 编辑标签和备注' : '取消书签') : '加书签'}</span>
               </button>
             ),
           },
@@ -1224,7 +1281,7 @@ function MoreMenu(props: {
       ),
     },
     { id: WEB_LOCKED, group: 'browser', label: '插件…', icon: 'extensions', node: item('插件…', 'extensions', () => props.onPick('extensions')) },
-    { id: 'login', group: 'browser', label: '导入Chrome登录…', icon: 'sign-in', node: item('导入Chrome登录…', 'sign-in', () => props.onPick('login'), undefined, props.importing) },
+    { id: 'login', group: 'browser', label: '导入 Chrome 登录…', icon: 'sign-in', node: item('导入 Chrome 登录…', 'sign-in', () => props.onPick('login'), undefined, props.importing) },
     // 网页占满 / 还原（task-05p2w 方向 A）：以前的「网页拉到最宽」并进来，同一件事只留一个说法
     ...(props.full !== null ? [{ id: 'full', group: 'browser' as const, label: '网页占满', icon: 'screen-full' as const, node: item(props.full ? '还原' : '网页占满', props.full ? 'screen-normal' : 'screen-full', props.onFull, keyFor('fold-center') ?? undefined) }] : []),
     // 以前的「网页移到中间」：开成中间的一页，和别的标签排在一起（剪的照剪藏去处，和右栏一样，2026-11-25 起不再写「剪的进收件箱」）
@@ -1327,8 +1384,8 @@ function MoreMenu(props: {
                   <span className="mlabel">{x.label}</span>
                   <button
                     className="eye"
-                    aria-label={x.id === WEB_LOCKED ? '一直在' : hidden.has(x.id) ? `放回「${x.label}」` : `藏起「${x.label}」`}
-                    title={x.id === WEB_LOCKED ? '一直在：从这里回到调整' : hidden.has(x.id) ? '放回' : '藏起'}
+                    aria-label={x.id === WEB_LOCKED ? '始终保留' : hidden.has(x.id) ? `恢复「${x.label}」` : `藏起「${x.label}」`}
+                    title={x.id === WEB_LOCKED ? '一直在：从这里回到调整' : hidden.has(x.id) ? '恢复' : '藏起'}
                     onClick={() => x.id !== WEB_LOCKED && void updateCmds((c) => toggleWebHidden(c, x.id))}
                   >
                     <Codicon name={x.id === WEB_LOCKED ? 'lock' : hidden.has(x.id) ? 'eye-closed' : 'eye'} size={14} />

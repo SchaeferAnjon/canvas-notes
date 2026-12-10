@@ -8,7 +8,7 @@ import { createServer } from 'node:http'
 import { dirname, join } from 'node:path'
 import electronPath from 'electron'
 import { execFileSync } from 'node:child_process'
-import { launch, leftView, openNote, pane, rail, tabOn, webAboveAi, rmRoot } from './app'
+import { launch, leftView, openNote, pane, rail, tabOn, webAboveAi, seenTips, rmRoot } from './app'
 import { pickQuick, quickTexts } from './ai-quick'
 import { BOOK, DOC as BOOK_DOC, PATH as BOOK_PATH } from './fixtures/book-digest'
 import { LECTURE } from './fixtures/pdf'
@@ -98,15 +98,16 @@ test('文件夹页按 ⌘J：AI 在右栏一格，看得到「文件夹：周记
     await expect(head.getByTestId('ai-engine')).toHaveCount(0)
     await expect(head.getByTestId('ai-undo-hint')).toHaveCount(0)
 
-    // 看得到：文件夹（带圆点）+ 能动手（cursor 图标，透明底、1px 描边）；不再写「没打开笔记」
+    // 看得到（看得到区方案 2）：一行，最左眼睛、这一页是文件夹图标（强调色）+「周记 · 1 篇」、右边操作（指针图标）；不再写「没打开笔记」
     const sees = ai.getByTestId('ai-sees')
-    await expect(sees.locator('.chip').first()).toHaveText('文件夹：周记 · 1篇')
-    await expect(sees.locator('.chip').first().locator('.dot')).toBeVisible()
-    await expect(sees.locator('.chip.hands')).toHaveText('能动手：整理、归类、写小结')
+    await expect(sees.locator('[data-seen="page"]')).toHaveAttribute('data-tip', '文件夹 · 周记 · 1 篇')
+    await expect(sees.locator('[data-seen="page"]')).toHaveText('周记 · 1 篇')
+    await expect(sees.locator('.seen-row [data-seen="hands"]')).toHaveAttribute('data-tip', '操作 · 整理、归类、写小结')
     await expect(sees).not.toContainText('没打开笔记')
-    const chip = sees.locator('.chip').first()
+    const chip = sees.locator('[data-seen="page"]')
     expect(Math.round((await box(chip)).height)).toBe(22)
     expect(await chip.evaluate((e) => getComputedStyle(e).borderRadius)).toBe('6px')
+    expect(Math.round((await box(sees.locator('.seen-row'))).height)).toBe(22)
 
     // 空对话打招呼（task-0tgz2）：引擎标志 + 宋体 600 22 的钟点问候、下面一句「要对「周记」做点什么？」；
     // 输入框上面一排快捷命令是这个文件夹自己的（收件箱空着：没有「挪进来」）
@@ -123,7 +124,7 @@ test('文件夹页按 ⌘J：AI 在右栏一格，看得到「文件夹：周记
 
     // 标签上的 × 收起，圆钮的外圈没了
     await page.getByTestId('dtab-ai').hover()
-    await page.getByTestId('dtab-ai').getByRole('button', { name: '收起AI' }).click()
+    await page.getByTestId('dtab-ai').getByRole('button', { name: '收起 AI' }).click()
     await expect(ai).toBeHidden()
     await expect(fab(page)).not.toHaveClass(/\bon\b/)
     // 圆钮再开
@@ -178,6 +179,8 @@ test('右栏开着网页时网页和 AI 是同一组两个标签（不硬切两�
     await addr.press('Enter')
     await expect(web.getByRole('tablist', { name: '网页标签' }).getByRole('tab').first()).toContainText('读书页')
     await expect(chat(page)).toBeHidden()
+    // 第一次两个标签：标签条下面一条「拖动标签页」说明，排在组里把内容往下推（发版前收尾第 7 件）；关掉再量
+    await page.getByTestId('dock-hint').getByRole('button', { name: '关闭' }).click()
     const w0 = await box(web)
     expect(Math.abs(w0.y - b1.y - (b1.height - w0.height))).toBeLessThanOrEqual(1)
     expect(Math.abs(w0.x - b1.x) + Math.abs(w0.width - b1.width)).toBeLessThanOrEqual(2)
@@ -197,11 +200,11 @@ test('右栏开着网页时网页和 AI 是同一组两个标签（不硬切两�
     expect(Math.abs(w.height - a.height)).toBeLessThanOrEqual(2)
     expect(Math.abs(a.y + a.height - (b1.y + b1.height))).toBeLessThanOrEqual(1)
     // 右栏开着网页时「看得到」多一颗网页（写清是右栏的），能动手换成网页的（AI网页工具）
-    await expect(chat(page).getByTestId('ai-sees').locator('.chip').nth(1)).toHaveText('右栏网页：127.0.0.1')
+    await expect(chat(page).getByTestId('ai-sees').locator('.seen-row [data-seen^="web:"]').first()).toHaveAttribute('data-tip', '右栏网页 · 127.0.0.1')
     // 下半格矮：快捷命令那一排还在，「剪藏这一页」排第一，文档不出「总结这块白板」；收件箱空着不放整理收件箱（task-0tgz2）
     expect(await quickTexts(chat(page))).toEqual(['剪藏这一页', '翻译'])
     await expect(chat(page).getByTestId('ai-quick').locator('.qc').first()).toBeVisible()
-    await expect(chat(page).getByTestId('ai-sees').locator('.chip.hands')).toHaveText('能动手：在右栏网页点、填表、剪藏')
+    await expect(chat(page).getByTestId('ai-sees').locator('.seen-row [data-seen="hands"]')).toHaveAttribute('data-tip', '操作 · 在右栏网页中点击、填写表单、剪藏')
     // 只开网页（AI 收起）：圆钮还在原处；再开 AI 回到它原来那一组（中间右边第一栏的第一组：网页那一组，叠成标签）
     await page.keyboard.press('Meta+j')
     await expect(chat(page)).toBeHidden()
@@ -224,7 +227,7 @@ test('右栏开着网页时网页和 AI 是同一组两个标签（不硬切两�
     expect(Math.abs(a2.width - (b1.width + 120))).toBeLessThanOrEqual(2)
     expect(Math.abs(a2.height - b1.height)).toBeLessThanOrEqual(1)
     expect(await fabAt()).toEqual(f0)
-    await expect(chat(page).getByTestId('ai-sees')).not.toContainText('网页：')
+    await expect(chat(page).getByTestId('ai-sees').locator('.seen-row [data-seen^="web:"]')).toHaveCount(0)
   } finally {
     await run.close()
     server.close()
@@ -247,7 +250,7 @@ test('按地方存对话：PDF 上问过一句，文件夹页是空的「周记�
 
     // 换到文件夹页：右栏留着 PDF 那段（AI 对话绑页面，换页不换走），头上「切到《周记》的 AI ⌥⌘J」，点了才换
     await openFolder(page, '周记')
-    await expect(reading(page).getByTestId('ai-away')).toHaveText('这是在《第3讲.pdf》问的切到《周记》的 AI⌥⌘J')
+    await expect(reading(page).getByTestId('ai-away')).toHaveText('这是在《第3讲.pdf》问的切换到《周记》的 AI⌥⌘J')
     await reading(page).getByTestId('ai-follow').click()
     const ai = chat(page)
     await expect(ai).toBeVisible()
@@ -263,7 +266,7 @@ test('按地方存对话：PDF 上问过一句，文件夹页是空的「周记�
     const here = menu.getByRole('menuitemradio').first()
     await expect(here).toHaveAttribute('aria-checked', 'true')
     await expect(here.locator('.lb')).toHaveText('周记')
-    await expect(here.locator('.r')).toHaveText('还没问过')
+    await expect(here.locator('.r')).toHaveText('尚未提问')
     const pdfRow = menu.getByRole('menuitemradio').filter({ hasText: '第3讲.pdf' })
     // 一行一页（对话菜单按页归组）：页名 + 灰色路径「课程 › 线代」+「1 段 · 今天 几点」
     await expect(pdfRow.locator('.path')).toHaveText('课程 › 线代')
@@ -295,7 +298,7 @@ test('按地方存对话：PDF 上问过一句，文件夹页是空的「周记�
     await away.getByTestId('ai-away').getByRole('button', { name: '回到《周记》' }).click()
     await expect(chat(page)).toBeVisible()
     await expect(chat(page).getByTestId('ai-conv')).toHaveText('周记')
-    await expect(chat(page).getByTestId('ai-sees')).toContainText('文件夹：周记 · 1篇')
+    await expect(chat(page).getByTestId('ai-sees')).toContainText('文件夹 · 周记 · 1 篇')
 
     // 在周记问一句；换到随手记是它自己的空对话；回来还在
     const box1 = chat(page).getByRole('textbox', { name: '问 AI' })
@@ -304,9 +307,9 @@ test('按地方存对话：PDF 上问过一句，文件夹页是空的「周记�
     await expect(chat(page).getByTestId('ai-msg').last().locator('.txt')).toHaveText('这是测试回答（Claude Code）。', { timeout: 15_000 })
     await openDoc(page, '随手记')
     // 周记那段问过：留着，头上点「切到《随手记》的 AI」才换
-    await expect(chat(page).getByTestId('ai-away')).toHaveText('这是在《周记》问的切到《随手记》的 AI⌥⌘J')
+    await expect(chat(page).getByTestId('ai-away')).toHaveText('这是在《周记》问的切换到《随手记》的 AI⌥⌘J')
     await chat(page).getByTestId('ai-follow').click()
-    await expect(chat(page).getByTestId('ai-sees').locator('.chip').first()).toHaveText('文档：随手记')
+    await expect(chat(page).getByTestId('ai-sees').locator('[data-seen="page"]').first()).toHaveAttribute('data-tip', '文档 · 随手记')
     await expect(chat(page).getByTestId('ai-msg')).toHaveCount(0)
     await expect(chat(page).getByTestId('ai-greet').locator('p')).toHaveText('要对《随手记》做点什么？')
     expect(await quickTexts(chat(page))).toEqual(['翻译'])
@@ -326,7 +329,7 @@ test('按地方存对话：PDF 上问过一句，文件夹页是空的「周记�
     await expect(chat(page).locator('.um')).toHaveText(['周记里写了什么'])
     // 这里那一行写「1问」
     await chat(page).getByTestId('ai-conv').click()
-    await expect(menu.getByRole('menuitemradio').first().locator('.r')).toHaveText(/1问$/)
+    await expect(menu.getByRole('menuitemradio').first().locator('.r')).toHaveText(/1 问$/)
     await page.keyboard.press('Escape')
     await page.waitForTimeout(600)
 
@@ -411,11 +414,11 @@ test('打开 PDF 不再强制打开 AI，框一块照旧打开；读 PDF 时竖�
     await page.mouse.move(b.x + b.width * 0.6, b.y + b.height * 0.4, { steps: 4 })
     await page.mouse.up()
     await expect(reading(page)).toBeVisible()
-    await expect(reading(page).getByTestId('reading-att')).toContainText('第1页')
+    await expect(reading(page).getByTestId('reading-att')).toContainText('第 1 页')
     const sees = reading(page).getByTestId('reading-sees')
-    await expect(sees.locator('.chip').first()).toHaveText('第3讲.pdf · 第1页')
-    await expect(sees).toContainText('读过全文5页', { timeout: 20_000 })
-    await expect(sees.locator('.chip')).toHaveText(['第3讲.pdf · 第1页', '读过全文5页'])
+    await expect(sees.locator('[data-seen="page"]')).toHaveAttribute('data-tip', /^第3讲\.pdf · 第 1( \/ 5)? 页$/)
+    await expect(sees).toContainText('全文 · 5 页', { timeout: 20_000 })
+    await expect.poll(() => seenTips(sees)).toEqual(['第3讲.pdf · 第 1 / 5 页', '全文 · 5 页', '记入 第3讲 笔记'])
     await expect(reading(page).getByTestId('pdf-progress')).toHaveCount(0)
     const ra = await box(reading(page))
 
@@ -425,6 +428,8 @@ test('打开 PDF 不再强制打开 AI，框一块照旧打开；读 PDF 时竖�
     await expect(reading(page)).toBeHidden()
     await expect(page.getByTestId('dtab-note')).toHaveText('笔记')
     await expect(page.locator('.dgrp .dtab')).toHaveText(['AI', '笔记'])
+    // 第一次两个标签的说明排在组里、把内容往下推：关掉再量
+    await page.getByTestId('dock-hint').getByRole('button', { name: '关闭' }).click()
     const nb = await box(notesCell(page))
     expect(Math.abs(nb.x - ra.x) + Math.abs(nb.width - ra.width) + Math.abs(nb.height - ra.height)).toBeLessThanOrEqual(2)
     await expect(rail(page).getByRole('button', { name: '笔记', exact: true })).toHaveAttribute('aria-pressed', 'true')
@@ -496,14 +501,14 @@ test('圆钮和左栏「问AI」画的是正在用的那家的标志：设置 �
   try {
     await expect(fab(page).locator('.eng-logo')).toHaveAttribute('data-engine', 'claude')
     // 左栏「最近」头上的「问AI」也是这一家的标志（15）
-    const ask = page.locator('aside.side').getByRole('button', { name: '问AI' })
+    const ask = page.locator('aside.side').getByRole('button', { name: '问 AI' })
     await expect(ask.locator('.eng-logo')).toHaveAttribute('data-engine', 'claude')
     expect(Math.round((await box(ask.locator('.eng-logo'))).width)).toBe(15)
     await page.keyboard.press('Meta+,')
     await page.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: 'AI', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: '设置' })
     await dialog.getByTestId('ai-default-pick').click()
-    await page.getByRole('menu', { name: '默认用哪一家' }).getByRole('menuitemradio').filter({ hasText: 'Codex' }).click()
+    await page.getByRole('menu', { name: '默认引擎' }).getByRole('menuitemradio').filter({ hasText: 'Codex' }).click()
     await expect(dialog.getByTestId('ai-default')).toContainText('Codex')
     // 设置还开着，圆钮、左栏「问AI」已经换成 Codex 的标志
     await expect(fab(page).locator('.eng-logo')).toHaveAttribute('data-engine', 'codex')
@@ -539,7 +544,7 @@ test('文件夹页的建议照小样三颗，每颗都真跑通：总结这周�
     await page.keyboard.press('Meta+j')
     const ai = chat(page)
     // 输入框上面那排快捷命令（task-0tgz2）：放不下的收在「⋯」里，pickQuick 跟人一样先点「⋯」
-    expect(await quickTexts(ai)).toEqual(['把这周的周记总结成三句话', '收件箱里和周记有关的挪进来', '照上周的样子开一篇 2026-W48'])
+    expect(await quickTexts(ai)).toEqual(['把这周的周记总结成三句话', '将收件箱中与周记相关的笔记移入', '照上周的样子开一篇 2026-W48'])
     // 1. 总结：问的那句照原话进对话，回答是 AI 的三句话，上面一行读了哪篇
     await pickQuick(ai, '把这周的周记总结成三句话')
     await expect(ai.locator('.um').last()).toHaveText('把这周的周记总结成三句话')
@@ -548,20 +553,20 @@ test('文件夹页的建议照小样三颗，每颗都真跑通：总结这周�
     await expect(a1.locator('.read .rd')).toHaveText('读了「2026-W47」')
     // 2. 挪进来：新对话里点；列出和周记有关的那条（菜谱不列），点同意才挪
     await ai.getByRole('button', { name: '新对话' }).click()
-    await pickQuick(ai, '收件箱里和周记有关的挪进来')
+    await pickQuick(ai, '将收件箱中与周记相关的笔记移入')
     const a2 = ai.getByTestId('ai-msg').last()
-    await expect(a2.locator('.txt')).toHaveText('和周记有关的1条，挪进「周记」：')
+    await expect(a2.locator('.txt')).toHaveText('和周记有关的 1 条，移到「周记」：')
     await expect(a2.locator('.mv')).toHaveText(['周记里要写的→ 周记'])
     expect(existsSync(join(vault, '周记/周记里要写的.md'))).toBe(false)
-    await a2.getByRole('button', { name: '同意，挪过去' }).click()
-    await expect(a2).toContainText('挪好了1条')
+    await a2.getByRole('button', { name: '同意，移过去' }).click()
+    await expect(a2).toContainText('已移动 1 条')
     // 下面的改动块写挪到哪、能撤回（以前挪文件的提交在历史里一个文件都不列，写「改了0个文件」）
-    await expect(a2.getByTestId('ai-change').locator('.hd')).toContainText('改了1个文件')
+    await expect(a2.getByTestId('ai-change').locator('.hd')).toContainText('已修改 1 个文件')
     await expect(a2.getByTestId('ai-change').locator('.fr')).toHaveText([/^周记\/周记里要写的\.md移动\+0−0$/])
     await expect.poll(() => existsSync(join(vault, '周记/周记里要写的.md'))).toBe(true)
     expect(existsSync(join(vault, '收件箱/周记里要写的.md'))).toBe(false)
     expect(existsSync(join(vault, '收件箱/菜谱.md'))).toBe(true)
-    expect(execFileSync('git', ['-C', vault, 'log', '-1', '--format=%s'], { encoding: 'utf8' }).trim()).toBe('AI：把收件箱里1条挪进「周记」')
+    expect(execFileSync('git', ['-C', vault, 'log', '-1', '--format=%s'], { encoding: 'utf8' }).trim()).toBe('AI：把收件箱里 1 条移到「周记」')
     // 3. 开一篇：照上周的属性和小节，内容空着；开好就打开
     await openFolder(page, '周记')
     await ai.getByRole('button', { name: '新对话' }).click()
@@ -572,7 +577,7 @@ test('文件夹页的建议照小样三颗，每颗都真跑通：总结这周�
     expect(execFileSync('git', ['-C', vault, 'log', '-1', '--format=%s'], { encoding: 'utf8' }).trim()).toBe('照「2026-W47」开一篇「2026-W48」')
     // 回到周记：那条回答在，下一篇已经有了，建议换成 2026-W49
     await openFolder(page, '周记')
-    await expect(ai.getByTestId('ai-msg').last().locator('.txt')).toHaveText('开好了「2026-W48」，内容空着等你写。')
+    await expect(ai.getByTestId('ai-msg').last().locator('.txt')).toHaveText('已新建「2026-W48」，正文为空。')
   } finally {
     await run.close()
   }
@@ -592,8 +597,8 @@ test('书摘开着时「看得到」写「书摘：趣说明朝276年」，对�
     await page.keyboard.press('Meta+j')
     const ai = chat(page)
     const sees = ai.getByTestId('ai-sees')
-    await expect(sees.locator('.chip').first()).toHaveText('书摘：趣说明朝276年')
-    await expect(sees.locator('.chip.hands')).toHaveText('能动手：改写、插入、挪块')
+    await expect(sees.locator('[data-seen="page"]')).toHaveAttribute('data-tip', '书摘 · 趣说明朝276年')
+    await expect(sees.locator('.seen-row [data-seen="hands"]')).toHaveAttribute('data-tip', '操作 · 改写、插入、移动块')
     await expect(ai.getByTestId('ai-conv')).toHaveText('趣说明朝276年')
     await expect(ai.getByTestId('ai-greet').locator('p')).toHaveText('要对《趣说明朝276年》做点什么？')
     // 右栏开着网页（拖到上半，AI 在下半）：「书摘：…」和「网页：…」在同一行
@@ -602,8 +607,8 @@ test('书摘开着时「看得到」写「书摘：趣说明朝276年」，对�
     await addr.fill(url)
     await addr.press('Enter')
     await webAboveAi(page)
-    await expect(sees.locator('.chip').nth(1)).toHaveText('右栏网页：127.0.0.1')
-    expect(Math.abs((await box(sees.locator('.chip').nth(0))).y - (await box(sees.locator('.chip').nth(1))).y)).toBeLessThanOrEqual(1)
+    await expect(sees.locator('.seen-row [data-seen^="web:"]').first()).toHaveAttribute('data-tip', '右栏网页 · 127.0.0.1')
+    expect(Math.abs((await box(sees.locator('[data-seen="page"]'))).y - (await box(sees.locator('.seen-row [data-seen^="web:"]').first())).y)).toBeLessThanOrEqual(1)
     // 下半格：问候按放不放得下一级级收（先藏标志和那一行问候，再整个不画，task-0tgz2），哪一块都不被拦腰切；
     // 快捷命令在消息区外面，一直在；收起网页回到整栏高，问候整个回来
     const cut = () =>
@@ -623,7 +628,7 @@ test('书摘开着时「看得到」写「书摘：趣说明朝276年」，对�
     await rail(page).getByRole('button', { name: '网页' }).click()
     // 普通文档照旧写「文档：」
     await openDoc(page, '随手记')
-    await expect(sees.locator('.chip').first()).toHaveText('文档：随手记')
+    await expect(sees.locator('[data-seen="page"]')).toHaveAttribute('data-tip', '文档 · 随手记')
   } finally {
     await run.close()
     server.close()

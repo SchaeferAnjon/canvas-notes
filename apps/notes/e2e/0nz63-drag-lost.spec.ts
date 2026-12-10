@@ -191,7 +191,7 @@ test('左栏文件树：空白处往上框选，松手丢在窗口外——框�
     const lasso = tree.locator('.ft-lasso')
     await expect(lasso).toBeVisible()
     const bar = side.getByRole('toolbar', { name: '选中的' })
-    await expect(bar.locator('b')).toHaveText(/^已选\d+个$/)
+    await expect(bar.locator('b')).toHaveText(/^已选 \d+ 个$/)
     const picked = await bar.locator('b').textContent()
     await m.lost(t.x + 500, last.y + 200)
     await expect(lasso).toHaveCount(0)

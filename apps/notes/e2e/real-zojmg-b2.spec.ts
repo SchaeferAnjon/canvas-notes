@@ -38,7 +38,7 @@ async function lowEffort(page: Page) {
   await openAi(page)
   const chat = page.getByRole('complementary', { name: /^(AI 对话|AI chat)$/ })
   await chat.getByTestId('ai-effort').click()
-  await page.getByRole('menu', { name: /^(想多久（effort）|.*effort.*)$/ }).getByRole('menuitemradio', { name: /^Low/ }).click()
+  await page.getByRole('menu', { name: /^(推理强度|.*effort.*)$/ }).getByRole('menuitemradio', { name: /^Low/ }).click()
 }
 
 /** 等文件满足 ok、而且连着两次读（隔 1.5 秒）一样：AI 写完、存完；等不到时把文件现在的样子打出来 */

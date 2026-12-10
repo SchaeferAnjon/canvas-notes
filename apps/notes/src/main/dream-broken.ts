@@ -93,7 +93,7 @@ export function brokenItem(path: string, links: BrokenLink[]) {
   return {
     title: titleOf(path),
     sub: links.length > 1 ? `${head} · ${links.length}` : head,
-    why: `${links.length}处链接找不到对应的笔记或附件`,
+    why: `${links.length} 处链接找不到对应的笔记或附件`,
     commit: null,
     files: [path],
     broken: links,

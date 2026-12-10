@@ -1,0 +1,63 @@
+/**
+ * runtime.onInstalled / onStartup：Electron 加载插件时两个都不发（插件常在 onInstalled 里写默认设置，不发就一直是空的）。
+ * 插件后台每次起来问一次（preload/ext-api.ts），这里照 Chrome 的规矩答：
+ * - 这个版本还没发过：onInstalled（第一次是 install，换了版本是 update，带上旧版本）；
+ * - 发过了、这次开软件还没起过：onStartup；
+ * - 这次开软件已经起过（后台闲久了被停掉又起来）：什么都不发，Chrome 也不发。
+ * 发过 onInstalled 的版本记在 lifecycle.json。
+ */
+import { mkdirSync, readFileSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { atomicWriteSync } from '@cn/atomic'
+import type { Register } from './index'
+
+export type LifecycleEvent = { event: 'onInstalled'; details: { reason: 'install' | 'update'; previousVersion?: string } } | { event: 'onStartup' }
+
+export class Lifecycle {
+  private seen: Record<string, string>
+  private started = new Set<string>()
+
+  constructor(
+    private file: string,
+    private versionOf: (id: string) => string | null,
+  ) {
+    try {
+      const raw = JSON.parse(readFileSync(file, 'utf8')) as unknown
+      this.seen = raw && typeof raw === 'object' ? Object.fromEntries(Object.entries(raw).filter(([, v]) => typeof v === 'string')) : {}
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') console.warn('[ext-api] lifecycle.json 读不懂，当作都没装过', (e as Error).message)
+      this.seen = {}
+    }
+  }
+
+  register(handle: Register) {
+    handle('lifecycle', ({ extId }) => this.next(extId))
+  }
+
+  /** 插件后台这次起来该收哪个事件 */
+  next(id: string): LifecycleEvent | null {
+    const version = this.versionOf(id)
+    if (!version) return null
+    const prev = this.seen[id]
+    if (prev !== version) {
+      this.seen[id] = version
+      this.started.add(id)
+      this.save()
+      return { event: 'onInstalled', details: prev ? { reason: 'update', previousVersion: prev } : { reason: 'install' } }
+    }
+    if (this.started.has(id)) return null
+    this.started.add(id)
+    return { event: 'onStartup' }
+  }
+
+  forget(id: string) {
+    delete this.seen[id]
+    this.started.delete(id)
+    this.save()
+  }
+
+  private save() {
+    mkdirSync(dirname(this.file), { recursive: true })
+    atomicWriteSync(this.file, JSON.stringify(this.seen, null, 2))
+  }
+}

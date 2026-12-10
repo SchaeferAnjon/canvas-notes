@@ -645,6 +645,54 @@
 .tbl-menu {
   width: 184px;
 }
+/* 点把手选中的整行、整列（task-84e7a，照 Obsidian）：每一格铺选中格的淡底，外面一圈 2px 强调色框（只画一个框，格子之间的线不把框截断） */
+.doc .cm-table .tbl-sel {
+  outline: none;
+  background: var(--cell-sel-bg, var(--acc-soft));
+}
+.doc .cm-table th.tbl-sel {
+  background: var(--cell-sel-bg, color-mix(in srgb, var(--acc) 8%, var(--fill)));
+}
+.doc .cm-table .tbl-selbox {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  border: 2px solid var(--cell-sel-ring, var(--acc));
+  pointer-events: none;
+}
+/* 表格右边、下边的细条「+」（照 Obsidian）：鼠标挨着边框才露；右边 12 宽、贴着边框外 3，下边 10 高、贴着边框外 2（表格和下一段之间只有十几像素，
+   再高就压到下一段的字），--fill2 底 --t2 加号；指着换成强调色 */
+.doc .tbl-add {
+  position: absolute;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: var(--fill2);
+  color: var(--t2);
+  cursor: pointer;
+  animation: blk-in 0.12s ease;
+}
+.doc .tbl-add[hidden] {
+  display: none;
+}
+.doc .tbl-add-col {
+  width: 12px;
+}
+.doc .tbl-add-row {
+  height: 10px;
+}
+.doc .tbl-add svg {
+  width: 12px;
+  height: 12px;
+}
+.doc .tbl-add:hover {
+  background: var(--acc-soft);
+  color: var(--acc-t);
+}
 .doc .cm-image {
   position: relative;
   padding: 0;
@@ -668,8 +716,9 @@
     box-shadow: 0 0 0 2px var(--acc), 0 0 0 6px var(--acc-soft);
   }
 }
-/* 配对笔记里「我框的」图（task-yp8l7）：照框在 PDF 上 100% 的宽、整块不裁（白底、1px 线，和右栏笔记一样），点了回 PDF */
-.doc .cm-image img.jump {
+/* 「我框的」图（配对笔记 task-yp8l7；网页、视频上框一块问记进来的 task-xickf）：照原图比例整块不裁（白底、1px 线，和右栏笔记一样）；
+   PDF 那张照框在 PDF 上 100% 的宽（写在「我框的|268」里），点了回 PDF（.jump） */
+.doc .cm-image img.framed {
   width: auto;
   max-width: 100%;
   max-height: none;
@@ -677,16 +726,27 @@
   border-radius: 6px;
   background: #fff;
   box-shadow: 0 0 0 1px var(--line2);
+}
+.doc .cm-image img.jump {
   cursor: pointer;
 }
 .doc .cm-image img.jump:hover {
   box-shadow: 0 0 0 1.5px var(--acc-ring);
 }
-[data-tone='dark'] .doc .cm-image img.jump {
+[data-tone='dark'] .doc .cm-image img.framed {
   filter: brightness(0.92);
 }
-.doc .cm-image-cap {
+/* 图下面一行：左边说明，右边悬停时的「存在哪 · 在访达中显示」（以前那条浮在图的右上角，压住图上的字，task-xickf） */
+.doc .cm-image-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   margin-top: 6px;
+  min-height: 18px;
+}
+.doc .cm-image-cap {
+  flex: 1;
+  min-width: 0;
   font-size: 12px;
   line-height: 1.5;
   color: var(--t3);
@@ -782,22 +842,24 @@
 }
 /* 悬停时右上角：这张图存在哪 + 在访达中显示 */
 .doc .cm-image-tag {
-  position: absolute;
-  top: 14px;
-  right: 8px;
-  display: none;
+  display: flex;
+  visibility: hidden;
+  /* 窄的时候先缩路径（省略号），不把这一行、编辑器撑宽 */
+  flex: 0 1 auto;
+  min-width: 0;
   align-items: center;
   gap: 8px;
-  max-width: calc(100% - 16px);
-  padding: 3px 4px 3px 8px;
-  border-radius: 6px;
-  background: var(--pop);
-  box-shadow: var(--shadow-up);
-  font: 11px/1.4 var(--mono);
-  color: var(--t2);
+  max-width: 70%;
+  font: 11px/18px var(--mono);
+  color: var(--t3);
 }
 .doc .cm-image:hover .cm-image-tag {
-  display: flex;
+  visibility: visible;
+}
+/* 段落里的图（下面紧跟一行字）没写说明时不留这一行（下面那行字就是它的说明）：「存在哪」不出，右键菜单里照样有「在访达中显示」
+   （浮在下一行字上会挡住点那一行，也不能压回图上） */
+.doc .cm-image.in-para .cm-image-foot:has(> .cm-image-cap.add) {
+  display: none;
 }
 .doc .cm-image-tag span {
   min-width: 0;
@@ -807,7 +869,7 @@
 }
 .doc .cm-image-tag button {
   flex: none;
-  height: 20px;
+  height: 18px;
   padding: 0 6px;
   border: 0;
   border-radius: 4px;

@@ -82,14 +82,14 @@ describe('判定一行和判完的注释', () => {
   it('没过：差在哪、下一步看哪里、明天再讲', () => {
     const m = judgedMeta(base(), { states: st('clear', 'wrong', 'vague', 'clear'), rights: [], full: '', today: '2026-11-23', prevPasses: 0 })
     expect(m).toMatchObject({ status: 'judged', verdict: 'fail', next: '2026-11-24', passes: 0 })
-    expect(verdictLine(m)).toBe('没过：「核心2」说穿了才知道，「核心3」还含糊。下一步：看一眼p21，明天再讲；先把缺口出卡。')
+    expect(verdictLine(m)).toBe('没过：「核心2」说穿后才知道，「核心3」还含糊。下一步：看一眼p21，明天再讲；先把缺口出卡。')
   })
   it('差一点、过；看过材料多一句；第二次过六周', () => {
     const a = judgedMeta(base(), { states: st('clear', 'clear', 'vague', 'clear'), rights: [], full: '', today: '2026-11-23', prevPasses: 0 })
-    expect(verdictLine(a)).toBe('差一点：核心4条讲清3条，「核心3」还含糊。下一步：再讲这1处，或出卡；三天后再讲。')
+    expect(verdictLine(a)).toBe('差一点：核心 4 条讲清 3 条，「核心3」还含糊。下一步：再讲这 1 处，或出卡；三天后再讲。')
     const p = judgedMeta(withPeek(base()), { states: st('clear', 'fixed', 'clear', 'asked'), rights: [], full: '', today: '2026-11-23', prevPasses: 1 })
     expect(p).toMatchObject({ verdict: 'pass', passes: 2, next: '2026-12-14' })
-    expect(verdictLine(p)).toBe('过：核心4条都讲清了。「核心2」是说错后自己改对的，出一张卡。下一步：三周后再讲。讲的时候看过材料1次：判定照常，下次再讲的日子提前。')
+    expect(verdictLine(p)).toBe('过：核心 4 条都讲清了。「核心2」是说错后自己改对的，出一张卡。下一步：三周后再讲。讲的时候看过材料 1 次：判定照常，下次再讲的日子提前。')
   })
   it('当场补讲：缺的全补上了改成「过 · 当场补讲」三天后；只补上一部分不改判定', () => {
     const m = judgedMeta(base(), { states: st('clear', 'vague', 'missing', 'clear'), rights: [], full: '', today: '2026-11-23', prevPasses: 0 })
@@ -139,7 +139,7 @@ describe('写进文档的几块（设计复审改的）', () => {
     const src = { kind: 'pdf' as const, path: '课程/线代/第3讲 线性映射.pdf', page: 2 }
     const m0 = { ...base(), points: base().points.map((p) => ({ ...p, src })), siblings: ['向量', '梯度下降', '矩阵'], asked: [{ act: 'ask' as const, point: 'c1' }, { act: 'ask' as const, point: 'c2' }] }
     const m = judgedMeta(m0, { states: st('clear', 'wrong', 'clear', 'clear'), rights: [{ id: 'c2', right: '减', src: '公式 (2.3.10)' }], full: '', today: '2026-11-23', prevPasses: 0 })
-    expect(verdictBody(m).split('\n').slice(0, 2)).toEqual(['没过：「核心2」说穿了才知道。', '下一步：看一眼p21，明天再讲；先把缺口出卡。'])
+    expect(verdictBody(m).split('\n').slice(0, 2)).toEqual(['没过：「核心2」说穿后才知道。', '下一步：看一眼p21，明天再讲；先把缺口出卡。'])
     expect(gapsBody(m).split('\n')[0]).toBe('- 讲错 · 核心2：你说「原话2」 → 减（《第3讲 线性映射》第 2 页 · 公式 (2.3.10)）')
     expect(m.gaps![0]!.ref).toEqual(src)
     expect(headerInfo(m)).toEqual({ nth: 1, rounds: 2, index: 2, total: 3 })

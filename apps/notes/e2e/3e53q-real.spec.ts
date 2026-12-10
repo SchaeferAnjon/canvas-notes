@@ -36,17 +36,17 @@ test('真 Claude Code：回答里写的库里笔记链接是 a.cite，点一下�
     await openNote(page, '随手')
     await openAi(page)
     await chat(page).getByTestId('ai-effort').first().click()
-    await page.getByRole('menu', { name: '想多久（effort）' }).getByRole('menuitemradio', { name: /^Low/ }).click()
+    await page.getByRole('menu', { name: '推理强度' }).getByRole('menuitemradio', { name: /^Low/ }).click()
     const ta = chat(page).getByRole('textbox', { name: '问 AI' })
     await ta.fill('SAGE 在库里哪篇笔记的哪几行提到了？只回答一句话，把那篇笔记写成 Markdown 链接。')
     await ta.press('Enter')
     const msg = chat(page).getByTestId('ai-msg').last()
     // 答完：停下键没了、发送键回来
-    await expect(chat(page).getByRole('button', { name: '停下' })).toBeVisible({ timeout: 60_000 })
-    await expect(chat(page).getByRole('button', { name: '停下' })).toHaveCount(0, { timeout: 5 * 60_000 })
+    await expect(chat(page).getByRole('button', { name: '停止' })).toBeVisible({ timeout: 60_000 })
+    await expect(chat(page).getByRole('button', { name: '停止' })).toHaveCount(0, { timeout: 5 * 60_000 })
     console.log('回答：', (await msg.textContent())?.replace(/\n+/g, ' ⏎ '))
-    if (await msg.getByText('看原话').count()) {
-      await msg.getByText('看原话').click()
+    if (await msg.getByText('查看原始输出').count()) {
+      await msg.getByText('查看原始输出').click()
       console.log('原话：', (await chat(page).textContent())?.slice(-1500))
     }
     const links = msg.locator('a.cite')

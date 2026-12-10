@@ -110,7 +110,7 @@ export function VideoRow({ wcId, width }: { wcId: number; width: WebWidth }) {
         <kbd>{K('video-ask')}</kbd>
       </button>
       <Track st={st} wcId={wcId} />
-      <button type="button" className="vchip vcount" aria-label={`${st.moments.length}个时刻`} aria-haspopup="dialog" aria-expanded={pop === 'moments'} onClick={() => setPop(pop === 'moments' ? null : 'moments')}>
+      <button type="button" className="vchip vcount" aria-label={`${st.moments.length} 个时刻`} aria-haspopup="dialog" aria-expanded={pop === 'moments'} onClick={() => setPop(pop === 'moments' ? null : 'moments')}>
         <span>{st.moments.length}</span>
         <span className="lbl">个时刻</span>
         <Codicon name="chevron-down" size={10} />
@@ -153,7 +153,7 @@ export function VideoFoldTools({ wcId }: { wcId: number }) {
       <button type="button" className="wib" aria-label="框一块问" data-tip={`框一块问 ${K('video-ask')}`} data-side="below" onMouseDown={(e) => e.preventDefault()} onClick={() => startAsk(wcId)}>
         <Codicon name="screen-full" size={14} />
       </button>
-      <button type="button" className="vchip vcount" aria-label={`${st.moments.length}个时刻`} data-tip="记下的时刻" data-side="below" aria-haspopup="dialog" aria-expanded={pop === 'moments'} onClick={() => setPop(pop === 'moments' ? null : 'moments')}>
+      <button type="button" className="vchip vcount" aria-label={`${st.moments.length} 个时刻`} data-tip="记下的时刻" data-side="below" aria-haspopup="dialog" aria-expanded={pop === 'moments'} onClick={() => setPop(pop === 'moments' ? null : 'moments')}>
         <span>{st.moments.length}</span>
         <Codicon name="chevron-down" size={10} />
       </button>
@@ -172,7 +172,7 @@ function subLabel(st: VideoState, mode: SubMode): { lead: string; rest: string }
   if (st.stt && !st.stt.error) return { lead: '', rest: `生成字幕${STAGES.indexOf(st.stt.stage) + 1}/3` }
   if (st.subs === 'loading') return { lead: '字幕 ', rest: '读取中' }
   if (st.subs === 'none') return { lead: '', rest: '没有字幕' }
-  if (st.subs === 'login') return { lead: '', rest: '字幕要登录B站' }
+  if (st.subs === 'login') return { lead: '', rest: '字幕需要登录 B站' }
   if (st.subs === 'error') return { lead: '', rest: '字幕没拿到' }
   if (mode === 'off' || st.off) return { lead: '', rest: '字幕关' }
   const src = short(st.track)
@@ -271,7 +271,7 @@ function SubMenu({ st, onClose }: { st: VideoState; onClose(): void }) {
     try {
       await setPluginSettings('translate', { target: code })
       await window.cnVideo.setTarget(code)
-      notice(`字幕改翻成${langName(code)}：先翻正在播的前后2分钟，再往后补`)
+      notice(`字幕改翻成${langName(code)}：先翻正在播的前后 2 分钟，再往后补`)
     } catch (e) {
       notice(errText(e))
     }
@@ -304,13 +304,13 @@ function SubMenu({ st, onClose }: { st: VideoState; onClose(): void }) {
               <button key={trackId(t)} type="button" role="radio" aria-checked={st.track === trackId(t)} onClick={() => void window.cnVideo.useTrack(st.wcId, trackId(t)).catch((e) => notice(errText(e)))}>
                 <span className="ck">{st.track === trackId(t) && <Codicon name="check" size={12} />}</span>
                 {t.name}
-                {t.auto && <span className="t3"> · {st.site === 'bilibili' ? 'AI字幕' : '自动生成'}</span>}
+                {t.auto && <span className="t3"> · {st.site === 'bilibili' ? 'AI 字幕' : '自动生成'}</span>}
               </button>
             ))}
-            {st.tracks.length > 8 && <span className="vmore">{`还有${st.tracks.length - 8}条`}</span>}
+            {st.tracks.length > 8 && <span className="vmore">{`还有 ${st.tracks.length - 8} 条`}</span>}
           </div>
         ) : st.subs === 'login' || st.subs === 'loading' ? (
-          <p className="vnote">{st.subs === 'login' ? 'B站要登录后才给字幕：点右上角「⋯」里的「导入Chrome登录」。' : '在读这个视频的字幕…'}</p>
+          <p className="vnote">{st.subs === 'login' ? 'B站需要登录后才提供字幕：点右上角「⋯」中的「导入 Chrome 登录」。' : '在读这个视频的字幕…'}</p>
         ) : null}
         {/* B 站没登录时看不到它的字幕：照样能自己生成（下载公开的音频听写） */}
         {(st.stt || (!st.tracks.length && (st.subs === 'none' || st.subs === 'error' || st.subs === 'login'))) && <SttBox st={st} target={cur} />}
@@ -320,7 +320,7 @@ function SubMenu({ st, onClose }: { st: VideoState; onClose(): void }) {
           翻成<span className="sp" />
           {st.target && st.translated < st.total && !trFailed(st) && (
             <span>
-              {`翻了${st.translated}/${st.total}句`}
+              {`已翻译 ${st.translated}/${st.total} 句`}
             </span>
           )}
         </div>
@@ -393,9 +393,9 @@ function SubMenu({ st, onClose }: { st: VideoState; onClose(): void }) {
         <Toggle on={set.autoSubs} label="打开视频就开字幕" onChange={(v) => void setVideoSettings({ autoSubs: v })} />
       </div>
       <div className="trm-row">
-        <span>存字幕全文时带译文</span>
+        <span>保存字幕全文时附带译文</span>
         <span className="sp" />
-        <Toggle on={set.withTranslation} label="存字幕全文时带译文" onChange={(v) => void setVideoSettings({ withTranslation: v })} />
+        <Toggle on={set.withTranslation} label="保存字幕全文时附带译文" onChange={(v) => void setVideoSettings({ withTranslation: v })} />
       </div>
       <p className="vfoot">{`和网页翻译同一个引擎、同一份缓存；地址栏的翻译图标${keyFor('translate') ? `和 ${keyFor('translate')} ` : ''}在视频页上翻网页（标题、简介、评论）并打开双语字幕。`}</p>
     </div>
@@ -436,15 +436,15 @@ function SttBox({ st, target }: { st: VideoState; target: string | null }) {
         </div>
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => void window.cnVideo.stopTranscribe(st.wcId)}>
           <Codicon name="debug-stop" size={13} />
-          停下
+          停止
         </button>
-        <p className="vstt-foot">生成好后上面多一条「听出的语言（听写 · Soniox）」，自动选上；存进库里，换台Mac不用再听写</p>
+        <p className="vstt-foot">生成后上方新增一条「听出的语言（听写 · Soniox）」，自动选中；保存在库中，换一台 Mac 无需再听写</p>
       </div>
     )
   }
   const min = Math.max(1, Math.round((st.duration || 0) / 540))
   const yuan = ((st.duration || 0) / 3600) * 0.1 * 7.2
-  const dur = st.duration ? `${Math.floor(st.duration / 60)}分${Math.round(st.duration % 60)}秒的视频约${min}分钟，Soniox${yuan < 0.1 ? '不到 ¥0.1' : `约 ¥${yuan.toFixed(1)}`}。` : ''
+  const dur = st.duration ? `${Math.floor(st.duration / 60)} 分 ${Math.round(st.duration % 60)} 秒的视频约 ${min} 分钟，Soniox ${yuan < 0.1 ? '不到 ¥0.1' : `约 ¥${yuan.toFixed(1)}`}。` : ''
   const err = st.stt?.error ? sttErrorView(st.stt.error, st.site) : null
   return (
     <div className="vstt" data-testid="stt-box">
@@ -457,7 +457,7 @@ function SttBox({ st, target }: { st: VideoState; target: string | null }) {
           </div>
         </div>
       ) : (
-        <p>{`下载音频 → Soniox听写成原文 → 用你设的AI翻成${langName(target ?? 'zh-CN')}。${dur}`}</p>
+        <p>{`下载音频 → Soniox 听写成原文 → 用你设置的 AI 翻译成${langName(target ?? 'zh-CN')}。${dur}`}</p>
       )}
       <div className="vstt-go">
         <button type="button" className="btn btn-sm btn-primary vstt-btn" disabled={!st.sttKey} onClick={go}>
@@ -466,7 +466,7 @@ function SttBox({ st, target }: { st: VideoState; target: string | null }) {
         </button>
         {!st.sttKey && (
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => center?.openAiSettings()}>
-            先在设置里填Soniox密钥
+            先在设置中填写 Soniox 密钥
             <Codicon name="arrow-right" size={12} />
           </button>
         )}
@@ -486,7 +486,7 @@ function RawWords({ raw }: { raw: string }) {
   return (
     <div className="aierr">
       <button type="button" className="raw-tg" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        {open ? '收起原话' : '看原话'}
+        {open ? '收起原话' : '查看原始输出'}
         <Codicon name={open ? 'chevron-down' : 'chevron-right'} size={12} />
       </button>
       {open && <pre className="raw">{raw}</pre>}
@@ -511,7 +511,7 @@ function MomentsMenu({ st, wcId, onClose }: { st: VideoState; wcId: number; onCl
     <div className="trm vmenu vmoments" role="dialog" aria-label="时刻">
       <label className="vsearch">
         <Codicon name="search" size={13} />
-        <input aria-label="在时刻里找" placeholder={`在这个视频的${st.moments.length}个时刻里找`} value={q} onChange={(e) => setQ(e.target.value)} />
+        <input aria-label="在时刻中搜索" placeholder={`在此视频的 ${st.moments.length} 个时刻中搜索`} value={q} onChange={(e) => setQ(e.target.value)} />
       </label>
       {!st.moments.length && <p className="vnote">{`还没有。按 ${keyFor('video-moment')} 记下这一刻，按 ${keyFor('video-ask')} 框一块问。`}</p>}
       {groups.map(({ c, items }) => (
@@ -533,14 +533,14 @@ function MomentsMenu({ st, wcId, onClose }: { st: VideoState; wcId: number; onCl
             >
               {m.image ? <img src={`cn-file://vault/${m.image.split('/').map(encodeURIComponent).join('/')}`} alt="" /> : <span className="vth" />}
               <span className="vmt">
-                <span className="truncate">{m.text || (m.asked ? '问过AI' : '记下的时刻')}</span>
+                <span className="truncate">{m.text || (m.asked ? '问过 AI' : '记下的时刻')}</span>
                 <span className="t3">
                   <span className="mono">{fmtTime(m.t)}</span> · 在《{m.note}》
                 </span>
               </span>
             </button>
           ))}
-          {items.length > 3 && <span className="vmore">{`还有${items.length - 3}个`}</span>}
+          {items.length > 3 && <span className="vmore">{`还有 ${items.length - 3} 个`}</span>}
         </div>
       ))}
       {st.material && <p className="vfoot">全部的在素材那篇「记下的时刻」里。</p>}

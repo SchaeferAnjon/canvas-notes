@@ -13,7 +13,7 @@ export function AdvancedPage(_props: SettingsProps) {
   const [dir, setDir] = useState('')
   useEffect(() => void window.cn.dataDir().then(setDir), [])
   return (
-    <Group title={t('这台Mac上的东西')}>
+    <Group title={t('本机数据')}>
       <Row
         id="cfgDir"
         desc={
@@ -21,7 +21,7 @@ export function AdvancedPage(_props: SettingsProps) {
             <span className="sa-path" title={dir}>
               {dir.replace(/^\/Users\/[^/]+/, '~')}
             </span>
-            <span className="sa-line">{t('设置、对话截图、意思索引')}</span>
+            <span className="sa-line">{t('设置、对话截图、语义索引')}</span>
           </>
         }
       >
@@ -30,10 +30,10 @@ export function AdvancedPage(_props: SettingsProps) {
           className="sa-btn"
           onClick={() => {
             void window.cn.revealDataDir()
-            said.say(t('在访达里打开了软件设置目录'))
+            said.say(t('已在访达中打开应用设置目录'))
           }}
         >
-          {t('在访达里看')}
+          {t('在访达中显示')}
         </button>
       </Row>
     </Group>

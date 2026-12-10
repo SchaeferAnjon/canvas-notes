@@ -37,7 +37,7 @@ function column(b: DocBoard, id: string): DocColumn {
   // 不翻：回给 AI 的工具结果（新的列是写进文件的列名）
   if (!c) throw new Error(`白板上没有叫「${id}」的列（列的 id 就是列名）`)
   // 不翻：回给 AI 的工具结果（新的列是写进文件的列名）
-  if (c.ask) throw new Error('「问过 AI」这一列是软件记的，不能往里放')
+  if (c.ask) throw new Error('「问过 AI」这一列由应用记录，不能放入卡片')
   return c
 }
 

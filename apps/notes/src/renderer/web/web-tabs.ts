@@ -34,14 +34,14 @@ export function loadWebTabs(onDrop: (why: string) => void = () => {}): WebTabs {
     const tabs = all.filter((t): t is WebTab => !!t && typeof (t as WebTab).id === 'string' && typeof (t as WebTab).url === 'string' && /^https?:/.test((t as WebTab).url))
     // 不是 http(s) 的（file:、about:）原来就不恢复，不算坏数据
     const bad = all.filter((t) => !t || typeof (t as WebTab).id !== 'string' || typeof (t as WebTab).url !== 'string').length
-    if (v.tabs !== undefined && !Array.isArray(v.tabs)) onDrop('网页标签记录里的列表不是数组')
-    else if (bad) onDrop(`丢掉 ${bad} 个网页标签`)
+    if (v.tabs !== undefined && !Array.isArray(v.tabs)) onDrop('网页标签页记录中的列表不是数组')
+    else if (bad) onDrop(`已丢弃 ${bad} 个网页标签页`)
     const active = tabs.some((t) => t.id === v.active) ? v.active! : (tabs[0]?.id ?? null)
     const owners = Object.fromEntries(Object.entries(v.owners && typeof v.owners === 'object' ? v.owners : {}).filter(([, id]) => tabs.some((t) => t.id === id)))
     return { tabs: tabs.map((t) => ({ id: t.id, url: t.url, title: String(t.title ?? '') })), active, owners }
   } catch (e) {
     // 记不住上次开的网页不影响使用
-    onDrop(`网页标签记录读不出来：${(e as Error).message}`)
+    onDrop(`无法读取网页标签页记录：${(e as Error).message}`)
     return EMPTY
   }
 }

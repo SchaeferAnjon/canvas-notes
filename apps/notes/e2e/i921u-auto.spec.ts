@@ -62,7 +62,7 @@ const logOf = (vault: string) => {
 }
 const screen = (run: { app: import('@playwright/test').ElectronApplication }) => run.app.evaluate(() => (globalThis as unknown as { cnScreen: string[] }).cnScreen.join('|'))
 
-test('改格子触发规则：发通知、改分类、一次提交、记一行；自动化改的分类不再触发「交报销单」；契约：列出、开关、一句话填规则、撤回', async () => {
+test('改格子触发规则：发通知、改分类、一次提交、记一行；自动化改的分类不再触发「交报销单」；契约：列出、开关、一句话填规则、撤销', async () => {
   const run = await launch(FILES, { CN_AI_FAKE: '1', CN_AUTO_SETTLE_MS: '400' })
   const { page, vault } = run
   try {
@@ -92,14 +92,14 @@ test('改格子触发规则：发通知、改分类、一次提交、记一行�
     const where = `${DOC}#0`
     const listing = await page.evaluate((w) => window.cn.auto.list(w), where)
     expect(listing.rules.map((r) => [r.rule.name, r.runs, r.sentence])).toEqual([
-      ['大额支出提醒', 1, '当 新加一条，或 「金额」改了 · 如果 收支 是 支出 且 金额 > 500 · 就 发通知「这笔有点大：名字 金额」，再 把「分类」改成「报销」'],
-      ['交报销单', 0, '当 「分类」改成「报销」 · 就 加一条待办「交报销单：名字 金额」'],
+      ['大额支出提醒', 1, '当 新建，或 「金额」被修改 · 如果 收支 是 支出 且 金额 > 500 · 就 发通知「这笔有点大：名字 金额」，再 把「分类」改成「报销」'],
+      ['交报销单', 0, '当 「分类」改成「报销」 · 就 新建待办「交报销单：名字 金额」'],
     ])
     // 开关：只换那一条的 on: false 一行，一次提交
     const before = read(vault, DOC)
     expect(await page.evaluate((w) => window.cn.auto.toggle({ where: w, index: 0 }, false), where)).toMatchObject({ ok: true })
     expect(read(vault, DOC)).toBe(before.replace('  - name: 大额支出提醒\n', '  - name: 大额支出提醒\n    on: false\n'))
-    expect(git(vault, 'log', '-1', '--format=%s')).toBe('自动化：改了「大额支出提醒」\n')
+    expect(git(vault, 'log', '-1', '--format=%s')).toBe('自动化：已修改「大额支出提醒」\n')
     // 一句话填规则（假 AI 认「报销」），存进去接在最后
     const said = await page.evaluate((w) => window.cn.auto.fromSentence({ sentence: '分类改成报销，就提醒我下周一交报销单', where: w }), where)
     expect(said).toMatchObject({ ok: true, rule: { name: '交报销单 2', when: [{ on: 'changed', prop: '分类', to: '报销' }] }, problems: [] })
@@ -115,7 +115,7 @@ test('改格子触发规则：发通知、改分类、一次提交、记一行�
     const id = logOf(vault).find((x) => x.rule === '交报销单')!.id
     expect(await page.evaluate((i) => window.cn.auto.undo(i), id)).toEqual({ ok: true, hash: expect.any(String) })
     expect(existsSync(join(vault, '生活/待办.md'))).toBe(false)
-    expect(git(vault, 'log', '-1', '--format=%s')).toBe('撤回自动化「交报销单」\n')
+    expect(git(vault, 'log', '-1', '--format=%s')).toBe('撤销自动化「交报销单」\n')
     const rows = await page.evaluate(() => window.cn.auto.log({}))
     expect(rows.find((r) => r.id === id)!.undone).toBe(true)
   } finally {
@@ -137,7 +137,7 @@ test('深链跑周记：新建本周那篇（模板、AI 本周摘要块）、�
     expect(text).toMatch(new RegExp(`^---\\n这一周: \\d+月\\d+日—\\d+月\\d+日\\n来自: 自动化「周记」\\n---\\n# ${title}\\n\\n> \\[!ai\\] AI 本周摘要 · `))
     expect(text).toContain('## 这周最想记住的')
     expect(read(vault, '周记/待办.md')).toContain(`- [ ] 写周记 [[${title}]] 📅`)
-    expect(await screen(run)).toContain('系统通知：周记：这周的周记建好了')
+    expect(await screen(run)).toContain('系统通知：周记：已新建这周的周记')
     expect(logOf(vault)[0]).toMatchObject({ rule: '周记', where: 'lib', by: 'link', ok: true })
     // 记录那一行先写好、提交随后：等提交到
     await expect.poll(() => git(vault, 'log', '-1', '--format=%s')).toMatch(/^自动化「周记」：新建了《/)
@@ -161,7 +161,7 @@ test('Mac 关着错过的：打开时补跑一次（错过三次也只补一次�
   try {
     await expect.poll(() => logOf(vault).length, { timeout: 40_000 }).toBe(1)
     const [e] = logOf(vault)
-    expect(e).toMatchObject({ rule: '每天提醒记账', by: 'missed', why: '每天 21:00那次 Mac 关着，打开后补跑', ok: true })
+    expect(e).toMatchObject({ rule: '每天提醒记账', by: 'missed', why: '每天 21:00那次 Mac 关机，打开后补运行', ok: true })
     expect(read(vault, '生活/待办.md').match(/记今天的账/g)).toHaveLength(1)
   } finally {
     await run.close()
@@ -180,7 +180,7 @@ test('还没有规则的数据库块：一句话填规则、试跑照这一块�
     const t = await page.evaluate(({ w, r }) => window.cn.auto.trial({ where: w, rule: r as never }), { w: where, r: JSON.parse(JSON.stringify(said.rule)) as unknown })
     expect(t.problems).toEqual([])
     expect(t.path).toBe('生活/账目/外卖.md')
-    expect(t.steps[0]).toMatch(/^在「生活\/待办」加一条「交报销单：外卖 41」（[^ ）]+ 09:00 提醒）$/)
+    expect(t.steps[0]).toMatch(/^在「生活\/待办」新建一条「交报销单：外卖 41」（[^ ）]+ 09:00 提醒）$/)
     expect(await page.evaluate(({ w, r }) => window.cn.auto.save({ where: w, index: null, rule: r as never }), { w: where, r: JSON.parse(JSON.stringify(said.rule)) as unknown })).toMatchObject({ ok: true, ref: { where, index: 0 }, problems: [] })
     expect(read(vault, DOC)).toContain('automations:\n  - name: 交报销单\n    when: {changed: 分类, to: 报销}\n')
     expect(git(vault, 'status', '--porcelain')).toBe('')

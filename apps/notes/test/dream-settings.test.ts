@@ -96,7 +96,7 @@ describe('梦游的设置', () => {
   it('正在梦游那句只说开着的；全开时和以前一字不差', () => {
     expect(dreamDoes(DEFAULT_DREAM)).toBe('整理收件箱、补双链、找重复、写本周小结')
     expect(dreamDoes(patchDream(DEFAULT_DREAM, { steps: { link: false, week: false } }))).toBe('整理收件箱、找重复')
-    expect(dreamDoes(patchDream(DEFAULT_DREAM, { steps: { file: false } }))).toBe('给收件箱的笔记改名、补双链、找重复、写本周小结')
+    expect(dreamDoes(patchDream(DEFAULT_DREAM, { steps: { file: false } }))).toBe('重命名收件箱笔记、补双链、找重复、写本周小结')
     expect(dreamDoes(patchDream(DEFAULT_DREAM, { folders: ['剪藏'] }))).toBe('补双链、找重复')
   })
 })
@@ -229,7 +229,7 @@ describe('runDream 照设置做', { timeout: 60_000 }, () => {
     const r = await dream({ steps: { file: false } })
     const files = r.items.filter((i) => i.group === 'file')
     expect(files.map((i) => i.move)).toEqual([{ from: '收件箱/冰洞.md', to: '收件箱/冰洞攻略.md' }])
-    expect(files[0]!.sub).toBe('改名 · 原名「冰洞」')
+    expect(files[0]!.sub).toBe('重命名 · 原名「冰洞」')
     expect(touched(r).filter((p) => p.startsWith('剪藏/旅行/') && p !== '剪藏/旅行/黑沙滩.md')).toEqual([])
     expect(prompts.some((p) => p.startsWith('命令：归类和改名'))).toBe(false)
   })
@@ -323,7 +323,7 @@ describe('梦游报告摘要：按真改动说动了哪些正文', { timeout: 60
         item('file', { edits: { self: true, others: 1 } }),
         item('file', { edits: { self: false, others: 2 } }),
       ]),
-    ).toBe('做了1个可视化（嵌在读PDF笔记那一段的末尾）；挪老图改了2篇里的图片链接；归类和改名时1篇里的标题或相对链接跟着改、3篇别的笔记里的[[旧名]]跟着换')
+    ).toBe('做了1个可视化（嵌在 PDF 阅读笔记对应段落末尾）；移动旧图片，更新了 2 篇中的图片链接；归类和重命名时1篇里的标题或相对链接跟着改、3篇别的笔记里的[[旧名]]跟着换')
   })
 
   it('归类改名时记下正文真改了的：这篇的标题、别的笔记里的 [[旧名]]；只挪不改字的不记', async () => {
@@ -337,6 +337,6 @@ describe('梦游报告摘要：按真改动说动了哪些正文', { timeout: 60
     expect(ice.edits).toEqual({ self: true, others: 1 })
     const ji = r.items.find((i) => i.move?.from === '收件箱/极光.md')!
     expect(ji.edits).toBeUndefined()
-    expect(bodyEdits(r.items)).toBe('归类和改名时1篇里的标题或相对链接跟着改、1篇别的笔记里的[[旧名]]跟着换')
+    expect(bodyEdits(r.items)).toBe('归类和重命名时1篇里的标题或相对链接跟着改、1篇别的笔记里的[[旧名]]跟着换')
   })
 })

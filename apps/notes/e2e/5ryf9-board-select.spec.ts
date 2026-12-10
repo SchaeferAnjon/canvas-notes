@@ -81,10 +81,10 @@ test('空白处拖出框：碰到的都选上，浮出操作条（照原型的�
     // 松手：操作条浮在三张上方 10，水平居中在选区上；字和先后照原型（加「AI整理」、不放「费曼」）
     await expect(bar(page)).toBeVisible()
     await expect(bar(page)).not.toHaveClass(/\bhide\b/)
-    await expect(bar(page).locator('.cnt')).toHaveText('已选3张')
+    await expect(bar(page).locator('.cnt')).toHaveText('已选 3 张')
     const names = await bar(page).locator('button.sb').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))
-    expect(names).toEqual(['对齐', '放进列', '问AI', 'AI整理', '出卡', '费曼讲这几张', '样式', '拷贝', '删除', '更多'])
-    await expect(bar(page).locator('button.sb .lb')).toHaveText(['对齐', '放进列', '问AI', 'AI整理', '出卡', '费曼讲这几张', '样式'])
+    expect(names).toEqual(['对齐', '添加到列', '问 AI', 'AI 整理', '出卡', '费曼讲这几张', '样式', '拷贝', '删除', '更多'])
+    await expect(bar(page).locator('button.sb .lb')).toHaveText(['对齐', '添加到列', '问 AI', 'AI 整理', '出卡', '费曼讲这几张', '样式'])
     const bb = (await bar(page).boundingBox())!
     const top = Math.min(...(await Promise.all(['f1', 'f2', 'f3'].map((id) => box(page, id)))).map((r) => r.y))
     expect(Math.abs(bb.y + bb.height + 10 - top)).toBeLessThan(1.5)
@@ -107,7 +107,7 @@ test('空白处拖出框：碰到的都选上，浮出操作条（照原型的�
     await page.mouse.click(d.x + 40, d.y + 20)
     await page.keyboard.up('Shift')
     await expect.poll(() => selIds(page)).toEqual(['f1', 'f2', 'f3', 'f4'])
-    await expect(bar(page).locator('.cnt')).toHaveText('已选4张')
+    await expect(bar(page).locator('.cnt')).toHaveText('已选 4 张')
     await page.keyboard.down('Shift')
     await page.mouse.click(d.x + 40, d.y + 20)
     await page.keyboard.up('Shift')
@@ -134,14 +134,14 @@ test('空白处拖出框：碰到的都选上，浮出操作条（照原型的�
     // ⌘A 全选：白板上的每一张（最左一组、列里、空白处）
     await page.keyboard.press('Meta+a')
     await expect.poll(async () => (await selIds(page)).length).toBe(10)
-    await expect(bar(page).locator('.cnt')).toHaveText('已选10张')
+    await expect(bar(page).locator('.cnt')).toHaveText('已选 10 张')
     // 换到另一个标签：白板那一条不留在窗口上（以前挂在 body 上、量不到位置时漂到左上角）
     await openNote(page, '2.3 线性代数')
     await expect(bar(page)).toHaveCount(0)
     await page.locator('.tab', { hasText: '学习笔记：动手学深度学习' }).first().click()
     await expect(board(page)).toBeVisible()
     await expect(bar(page)).toBeVisible()
-    await expect(bar(page).locator('.cnt')).toHaveText('已选10张')
+    await expect(bar(page).locator('.cnt')).toHaveText('已选 10 张')
     // 点空白处取消
     const w = (await board(page).locator('.board-wrap').boundingBox())!
     await page.mouse.click(w.x + w.width - 60, w.y + w.height - 40)
@@ -202,7 +202,7 @@ test('按住空格拖、中键拖是平移：白板跟着手走，卡不动、�
   }
 })
 
-test('对齐 › 左对齐：只改这三张的位置行，撤回回去；排整齐、横着等距；列里的不跟着挪（菜单头上写只挪空白处的N张）', async () => {
+test('对齐 › 左对齐：只改这三张的位置行，撤销回去；排整齐、横着等距；列里的不跟着挪（菜单头上写只挪空白处的N张）', async () => {
   const run = await start()
   const { page } = run
   try {
@@ -210,10 +210,10 @@ test('对齐 › 左对齐：只改这三张的位置行，撤回回去；排整
     await bar(page).getByRole('button', { name: '对齐' }).click()
     const menu = page.getByRole('menu', { name: '对齐' })
     await expect(menu).toBeVisible()
-    await expect(menu.locator('.sm-head')).toHaveText('只挪空白处的3张')
+    await expect(menu.locator('.sm-head')).toHaveText('仅移动空白处的 3 张')
     await expect(menu.getByRole('menuitem')).toHaveText(['左对齐', '水平居中', '右对齐', '顶对齐', '垂直居中', '底对齐', '横着等距', '竖着等距', '排整齐'])
     await menu.getByRole('menuitem', { name: '左对齐' }).click()
-    await expect(board(page).locator('.db-toast')).toContainText('左对齐了：只改了这3张的位置行，正文一个字没动')
+    await expect(board(page).locator('.db-toast')).toContainText('已左对齐：仅更改了这 3 张的位置行，正文未更改')
     await waitSaved(page)
     const after = file(run)
     expect(after).toContain('<!-- card id=f1 x=40 y=420 -->')
@@ -224,15 +224,15 @@ test('对齐 › 左对齐：只改这三张的位置行，撤回回去；排整
     const xs = await Promise.all(['f1', 'f2', 'f3'].map(async (id) => Math.round((await box(page, id)).x)))
     expect(new Set(xs).size).toBe(1)
     // 底部提示的「撤回」：文件回到原样
-    await board(page).locator('.db-toast').getByRole('button', { name: '撤回' }).click()
+    await board(page).locator('.db-toast').getByRole('button', { name: '撤销' }).click()
     await waitSaved(page)
     expect(file(run)).toBe(BOARD)
 
     // 选着的里面有列里的卡：菜单写「列里的N张照文档顺序，不跟着挪」
     await page.keyboard.press('Meta+a')
     await bar(page).getByRole('button', { name: '对齐' }).click()
-    await expect(menu.locator('.sm-head')).toHaveText('只挪空白处的5张')
-    await expect(menu.locator('.sm-note')).toHaveText('列里的5张照文档顺序，不跟着挪。')
+    await expect(menu.locator('.sm-head')).toHaveText('仅移动空白处的 5 张')
+    await expect(menu.locator('.sm-note')).toHaveText('列中的 5 张按文档顺序排列，不移动。')
     await menu.getByRole('menuitem', { name: '横着等距' }).click()
     await waitSaved(page)
     const spread = file(run)
@@ -247,15 +247,15 @@ test('对齐 › 左对齐：只改这三张的位置行，撤回回去；排整
   }
 })
 
-test('放进列：放进新的一列（文末新起一节、马上改名）、放进「全书结构」；⌘Z 撤回；挪进一块新白板（两篇一次提交，撤回两篇一起回去）', async () => {
+test('放进列：添加到新列（文末新起一节、马上改名）、放进「全书结构」；⌘Z 撤销；移到新白板（两篇一次提交，撤销两篇一起回去）', async () => {
   const run = await start()
   const { page, vault } = run
   try {
     await pickThree(page)
-    await bar(page).getByRole('button', { name: '放进列' }).click()
-    const menu = page.getByRole('menu', { name: '放进列' })
-    await expect(menu.getByRole('menuitem')).toHaveText(['放进新的一列', '放进「前言」', '放进「全书结构」', '放进「章节阅读顺序」', '挪进一块新白板'])
-    await menu.getByRole('menuitem', { name: '放进新的一列' }).click()
+    await bar(page).getByRole('button', { name: '添加到列' }).click()
+    const menu = page.getByRole('menu', { name: '添加到列' })
+    await expect(menu.getByRole('menuitem')).toHaveText(['添加到新列', '移到「前言」', '移到「全书结构」', '移到「章节阅读顺序」', '移到新白板'])
+    await menu.getByRole('menuitem', { name: '添加到新列' }).click()
     const name = board(page).getByRole('textbox', { name: '列名' })
     await expect(name).toHaveValue('新的列')
     await name.press('Enter')
@@ -269,20 +269,20 @@ test('放进列：放进新的一列（文末新起一节、马上改名）、�
     expect(file(run)).toBe(BOARD)
 
     await pickThree(page)
-    await bar(page).getByRole('button', { name: '放进列' }).click()
-    await menu.getByRole('menuitem', { name: '放进「全书结构」' }).click()
+    await bar(page).getByRole('button', { name: '添加到列' }).click()
+    await menu.getByRole('menuitem', { name: '移到「全书结构」' }).click()
     await expect(col(page, '全书结构').locator('.db-card')).toHaveCount(4)
-    await expect(board(page).locator('.db-toast')).toContainText('放进了「全书结构」：这3段挪到那一节末尾，位置行去掉了')
-    await board(page).locator('.db-toast').getByRole('button', { name: '撤回' }).click()
+    await expect(board(page).locator('.db-toast')).toContainText('已添加到「全书结构」：3 段已移到该节末尾，位置行已移除')
+    await board(page).locator('.db-toast').getByRole('button', { name: '撤销' }).click()
     await waitSaved(page)
     expect(file(run)).toBe(BOARD)
 
     // 挪进一块新白板：新建一篇放这三段，原处换成一行 [[新的白板]]（带第一张的位置行）；两篇一次提交
     const before = commits(vault)
     await pickThree(page)
-    await bar(page).getByRole('button', { name: '放进列' }).click()
-    await menu.getByRole('menuitem', { name: '挪进一块新白板' }).click()
-    await expect(board(page).locator('.db-toast')).toContainText('挪进了新白板《新的白板》')
+    await bar(page).getByRole('button', { name: '添加到列' }).click()
+    await menu.getByRole('menuitem', { name: '移到新白板' }).click()
+    await expect(board(page).locator('.db-toast')).toContainText('已移到新白板《新的白板》')
     await expect.poll(() => commits(vault)).toBe(before + 1)
     const nb = join(vault, '课程/新的白板.md')
     expect(existsSync(nb)).toBe(true)
@@ -290,7 +290,7 @@ test('放进列：放进新的一列（文末新起一节、马上改名）、�
     expect(file(run)).toContain('<!-- card id=f1 x=40 y=420 -->\n[[新的白板]]\n')
     const changed = execFileSync('git', ['-C', vault, 'show', '--name-only', '--format=', 'HEAD'], { encoding: 'utf8' }).trim().split('\n').sort()
     expect(changed).toEqual([BOARD_PATH, '课程/新的白板.md'].sort())
-    await board(page).locator('.db-toast').getByRole('button', { name: '撤回' }).click()
+    await board(page).locator('.db-toast').getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => existsSync(nb)).toBe(false)
     await expect.poll(() => file(run)).toBe(BOARD)
   } finally {
@@ -309,7 +309,7 @@ test('按住选中的一张拖：几张一起走——拖到空白处只改位�
     await page.mouse.down()
     await page.mouse.move(f3.x + 80, f3.y + 40, { steps: 4 })
     await page.mouse.move(f3.x + 160, f3.y + 120, { steps: 10 })
-    await expect(page.getByTestId('db-drag-count')).toHaveText('3张')
+    await expect(page.getByTestId('db-drag-count')).toHaveText('3 张')
     await expect(bar(page)).toHaveClass(/\bhide\b/)
     await page.mouse.up()
     // 拖着挪是小操作：不出提示（2026-11-25 偏好「小操作不弹成功提示」），⌘Z 撤回
@@ -343,7 +343,7 @@ test('按住选中的一张拖：几张一起走——拖到空白处只改位�
   }
 })
 
-test('复制、删除、⋯：复制是这三段 md 原文；删除能撤回；合成一张（字不改、前面一行注释），再打开、切到文档再切回来文件一个字节不变；复制一份；移到别的笔记（两篇一次提交）', async () => {
+test('复制、删除、⋯：复制是这三段 md 原文；删除可撤销；合成一张（字不改、前面一行注释），再打开、切到文档再切回来文件一个字节不变；复制；移到别的笔记（两篇一次提交）', async () => {
   const run = await start()
   const { page, vault } = run
   // 剪贴板是这台 Mac 真的：测之前存下，测完放回
@@ -351,18 +351,18 @@ test('复制、删除、⋯：复制是这三段 md 原文；删除能撤回；�
   try {
     await pickThree(page)
     await bar(page).getByRole('button', { name: '拷贝' }).click()
-    await expect(board(page).locator('.db-toast')).toContainText('拷贝了3张：贴进文档是这3段原文，贴进白板是3张卡')
+    await expect(board(page).locator('.db-toast')).toContainText('已拷贝 3 张：粘贴到文档为 3 段原文，粘贴到白板为 3 张卡片')
     const copied = await run.app.evaluate(({ clipboard }) => clipboard.readText())
     expect(copied).toBe('[[导图 11-22 17:51]]\n\n> 从翻译应用到自动驾驶汽车，机器学习是我们使用的一些最重要的技术。\n—— [developers.google.com](https://developers.google.com/machine-learning)\n\n范数：向量有多大。L2 是各元素平方和再开方，L1 是各元素绝对值之和。')
     expect(file(run)).toBe(BOARD)
 
     // 删除：这三段一起删；撤回回来
     await bar(page).getByRole('button', { name: '删除' }).click()
-    await expect(board(page).locator('.db-toast')).toContainText('删了3张卡：文档里这3段一起删了')
+    await expect(board(page).locator('.db-toast')).toContainText('已删除 3 张卡片：文档中对应的 3 段一并删除')
     await waitSaved(page)
     expect(file(run)).not.toContain('范数：向量有多大')
     expect(file(run)).not.toContain('id=f2')
-    await board(page).locator('.db-toast').getByRole('button', { name: '撤回' }).click()
+    await board(page).locator('.db-toast').getByRole('button', { name: '撤销' }).click()
     await waitSaved(page)
     expect(file(run)).toBe(BOARD)
 
@@ -370,9 +370,9 @@ test('复制、删除、⋯：复制是这三段 md 原文；删除能撤回；�
     await pickThree(page)
     await bar(page).getByRole('button', { name: '更多' }).click()
     const more = page.getByRole('menu', { name: '更多' })
-    await expect(more.getByRole('menuitem')).toHaveText(['合成一张', '复制一份⌘D', '移到别的笔记…', '全选⌘A', '取消选择esc'])
+    await expect(more.getByRole('menuitem')).toHaveText(['合成一张', '复制⌘D', '移到别的笔记…', '全选⌘A', '取消选择esc'])
     await more.getByRole('menuitem', { name: '合成一张' }).click()
-    await expect(board(page).locator('.db-toast')).toContainText('合成了一张：这3段挪到一起、字不改，前面一行记着「这3段是一张」')
+    await expect(board(page).locator('.db-toast')).toContainText('已合并为一张：3 段已移到一起，文字未更改，前面一行注明「这 3 段是一张」')
     await waitSaved(page)
     const merged = file(run)
     expect(merged).toContain('<!-- card id=f1 x=40 y=420 merge=3 -->\n[[导图 11-22 17:51]]\n\n> 从翻译应用到自动驾驶汽车')
@@ -399,7 +399,7 @@ test('复制、删除、⋯：复制是这三段 md 原文；删除能撤回；�
     await card(page, 'f1').click({ button: 'right' })
     expect(menuLabels(await openedMenu(run))).toContain('拆开')
     await pickMenu(run, '拆开')
-    await expect(board(page).locator('.db-toast')).toContainText('拆开了：去掉了前面那一行注释，3段各是各的卡')
+    await expect(board(page).locator('.db-toast')).toContainText('已拆分：已移除前面的注释行，3 段各为一张卡片')
     await waitSaved(page)
     const split = file(run)
     expect(split).toContain('<!-- card id=f1 x=40 y=420 -->\n[[导图 11-22 17:51]]\n\n<!-- card id=d1 x=64 y=444 -->\n> 从翻译应用')
@@ -418,7 +418,7 @@ test('复制、删除、⋯：复制是这三段 md 原文；删除能撤回；�
     // 复制一份：文末多这三段，各带一行位置（右下错开 24），选中的换成新的三张
     await pickThree(page)
     await bar(page).getByRole('button', { name: '更多' }).click()
-    await more.getByRole('menuitem', { name: '复制一份' }).click()
+    await more.getByRole('menuitem', { name: '复制' }).click()
     await waitSaved(page)
     expect(file(run).startsWith(BOARD)).toBe(true)
     expect(file(run).slice(BOARD.length)).toBe('\n<!-- card id=d1 x=64 y=444 -->\n[[导图 11-22 17:51]]\n\n<!-- card id=d2 x=374 y=494 -->\n> 从翻译应用到自动驾驶汽车，机器学习是我们使用的一些最重要的技术。\n—— [developers.google.com](https://developers.google.com/machine-learning)\n\n<!-- card id=d3 x=704 y=544 -->\n范数：向量有多大。L2 是各元素平方和再开方，L1 是各元素绝对值之和。\n')
@@ -435,12 +435,12 @@ test('复制、删除、⋯：复制是这三段 md 原文；删除能撤回；�
     const pick = page.getByRole('dialog', { name: '移到别的笔记' })
     await pick.getByRole('textbox', { name: '筛选笔记' }).fill('第 3 章')
     await pick.getByRole('option', { name: /第 3 章 线性神经网络/ }).click()
-    await expect(board(page).locator('.db-toast')).toContainText('挪了3张到《第 3 章 线性神经网络》：两篇一次提交，撤回两篇一起回去')
+    await expect(board(page).locator('.db-toast')).toContainText('已将 3 张移到《第 3 章 线性神经网络》：两篇合并为一次提交，撤销时两篇一并还原')
     await expect.poll(() => commits(vault)).toBe(before + 1)
     const ch3 = readFileSync(join(vault, '课程/第 3 章 线性神经网络.md'), 'utf8')
     expect(ch3).toBe('# 第 3 章 线性神经网络\n\n线性回归是最简单的神经网络。\n\n[[导图 11-22 17:51]]\n\n> 从翻译应用到自动驾驶汽车，机器学习是我们使用的一些最重要的技术。\n—— [developers.google.com](https://developers.google.com/machine-learning)\n\n范数：向量有多大。L2 是各元素平方和再开方，L1 是各元素绝对值之和。\n')
     expect(file(run)).not.toContain('范数：向量有多大')
-    await board(page).locator('.db-toast').getByRole('button', { name: '撤回' }).click()
+    await board(page).locator('.db-toast').getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => file(run)).toBe(BOARD)
     await expect.poll(() => readFileSync(join(vault, '课程/第 3 章 线性神经网络.md'), 'utf8')).toBe(FILES['课程/第 3 章 线性神经网络.md'])
   } finally {
@@ -457,8 +457,8 @@ test('出卡：点开一张说明小卡（写清楚做好以后点它会怎样�
     await bar(page).getByRole('button', { name: '出卡' }).click()
     const info = page.getByTestId('sel-info')
     await expect(info).toBeVisible()
-    await expect(info.locator('h4')).toHaveText('出卡 · 这3张')
-    await info.getByRole('button', { name: '知道了' }).click()
+    await expect(info.locator('h4')).toHaveText('出卡 · 这 3 张')
+    await info.getByRole('button', { name: '好' }).click()
     await expect(info).toHaveCount(0)
     // 窄：右栏开着 AI、中间栏只剩四百来宽时，操作条先只留图标（问AI 留字），再把放不下的收进「⋯」
     await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1000, 900))
@@ -470,14 +470,14 @@ test('出卡：点开一张说明小卡（写清楚做好以后点它会怎样�
     const area = (await board(page).locator('.db-area').boundingBox())!
     expect(bb.width).toBeLessThanOrEqual(area.width - 16 + 0.5)
     expect(bb.height).toBe(40)
-    await expect(bar(page).getByRole('button', { name: '问AI' }).locator('.lb')).toBeVisible()
+    await expect(bar(page).getByRole('button', { name: '问 AI' }).locator('.lb')).toBeVisible()
     await expect(bar(page).getByRole('button', { name: '对齐' }).locator('.lb')).toBeHidden()
   } finally {
     await run.close()
   }
 })
 
-test('问AI：右栏 AI 打开，「看得到」写「白板上选中的3张」；AI整理：先在中间给你看改前改后，收下才写（一次提交、带 AI 标志的小结），撤回回到原样', async () => {
+test('问AI：右栏 AI 打开，「看得到」写「白板上选中的3张」；AI整理：先在中间给你看改前改后，收下才写（一次提交、带 AI 标志的小结），撤销回到原样', async () => {
   const run = await launch(FILES, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   try {
@@ -494,18 +494,18 @@ test('问AI：右栏 AI 打开，「看得到」写「白板上选中的3张」�
     }
     await expect.poll(() => selIds(page)).toEqual(['f3', 'f4', 'f5'])
     const ai = page.getByRole('complementary', { name: 'AI 对话' })
-    await bar(page).getByRole('button', { name: '问AI' }).click()
+    await bar(page).getByRole('button', { name: '问 AI' }).click()
     await expect(ai).toBeVisible()
-    await expect(ai.getByTestId('ai-cards')).toHaveText('白板上选中的3张')
-    await expect(ai.getByRole('button', { name: '总结这几张' })).toBeVisible()
+    await expect(ai.getByTestId('ai-cards')).toHaveAttribute('data-tip', '白板选中 · 3 张')
+    await expect(ai.getByRole('button', { name: '总结' })).toBeVisible()
     expect(file(run)).toBe(BOARD)
 
     // AI整理：对话里出「/整理这几张」，回答说分成了几组；中间开对比标签，文件还没动
     const before = commits(vault)
-    await bar(page).getByRole('button', { name: 'AI整理' }).click()
+    await bar(page).getByRole('button', { name: 'AI 整理' }).click()
     const msg = ai.getByTestId('ai-msg').last()
-    await expect(msg).toContainText('分成了2组（矩阵乘法、其他），去掉重复的0张、合成了1处。', { timeout: 20_000 })
-    await expect(msg).toContainText('摆在中间先给你看')
+    await expect(msg).toContainText('已分为 2 组（矩阵乘法、其他），删除重复的 0 张、合并 1 处。', { timeout: 20_000 })
+    await expect(msg).toContainText('已显示在中间栏供预览：收下后写入。')
     expect(file(run)).toBe(BOARD)
     expect(commits(vault)).toBe(before)
     await msg.getByRole('button', { name: '收下', exact: true }).click()
@@ -523,7 +523,7 @@ test('问AI：右栏 AI 打开，「看得到」写「白板上选中的3张」�
     await expect(col(page, '矩阵乘法')).toBeVisible()
     await expect(col(page, '其他').locator('.db-card')).toHaveCount(1)
     // 撤回：文件回到原样
-    await ai.getByTestId('ai-msg').last().getByRole('button', { name: '撤回' }).click()
+    await ai.getByTestId('ai-msg').last().getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => file(run)).toBe(BOARD)
   } finally {
     await run.close()

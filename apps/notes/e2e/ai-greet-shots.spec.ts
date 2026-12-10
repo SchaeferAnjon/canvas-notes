@@ -90,7 +90,7 @@ test('AI 空对话：书摘开着 + 右栏网页标签，窄 340 / 宽 600，栏
     await page.keyboard.press('Meta+j')
     await expect(chat(page)).toBeVisible()
     // 第一次两个标签时的「拖标签」提示：关掉（小样里没有它）
-    await page.getByTestId('dock-hint').getByRole('button', { name: '关掉' }).click()
+    await page.getByTestId('dock-hint').getByRole('button', { name: '关闭' }).click()
     await page.mouse.move(700, 450)
     await rightWidth(page, 340)
     await shot(run, 'web-340-right')
@@ -98,7 +98,7 @@ test('AI 空对话：书摘开着 + 右栏网页标签，窄 340 / 宽 600，栏
     await shot(run, 'web-600-right')
     // 栏挪到左边（⋯「这一栏往左挪」）
     await page.getByRole('button', { name: '这一栏的布局' }).first().click()
-    await page.getByRole('menuitem', { name: '这一栏往左挪' }).click()
+    await page.getByRole('menuitem', { name: '此栏向左移' }).click()
     await page.waitForTimeout(300)
     await page.mouse.move(700, 450)
     await shot(run, 'web-600-left')
@@ -152,7 +152,7 @@ test('左栏多选 4 个（两篇、一个文件夹、一块白板）：底部�
     await row('机票').click({ modifiers: ['Meta'] })
     await page.mouse.move(700, 450)
     await shot(run, 'pick-bar')
-    await page.locator('aside.side').getByRole('toolbar', { name: '选中的' }).getByRole('button', { name: '问AI' }).click()
+    await page.locator('aside.side').getByRole('toolbar', { name: '选中的' }).getByRole('button', { name: '问 AI' }).click()
     await expect(chat(page).getByTestId('ai-picked')).toBeVisible()
     await page.mouse.move(700, 450)
     await shot(run, 'pick-ai')

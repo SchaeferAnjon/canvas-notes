@@ -58,8 +58,9 @@ test('拖标签到右边缘：出落点、松手两格；拖分隔条宽度变�
   const { page } = run
   try {
     // 标签条右端「N 个标签」一直在（2026-11-27 标签开多了方案一），1440 宽分两格后左边那格放不下三个标签、要横着滚；
-    // 这条测的是拖着换顺序、拖到另一格，拉到 1680 宽让左边那格的标签都露着，好直接拖到「首页」上
-    await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1680, 887))
+    // 这条测的是拖着换顺序、拖到另一格，拉到 1760 宽让左边那格的标签都露着，好直接拖到「首页」上
+    // （以前 1680 宽三个标签正好放下、一点余量都没有；「N 个标签」照家族词表改成「N 个标签页」宽了 12px 就得横着滚）
+    await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1760, 887))
     await open(page, '甲')
     await open(page, '乙')
     await open(page, '丙')
@@ -122,7 +123,7 @@ test('拖标签到右边缘：出落点、松手两格；拖分隔条宽度变�
     // 拖「首页」到右边那格的内容上：「放进这一格」
     const r = await box(slot(page, 1))
     await drag(page, mid(await box(tabIn(list1(page), '首页'))), mid(r), async () => {
-      await expect(page.getByTestId('split-mark')).toHaveText('放进这一格')
+      await expect(page.getByTestId('split-mark')).toHaveText('移到此格')
     })
     expect(await names(list1(page))).toEqual(['丙'])
     expect(await names(list2(page))).toEqual(['乙', '甲', '首页'])
@@ -272,7 +273,7 @@ test('对照看：一下分出右边那格用白板开同一篇；左边文档�
     await open(page, '冰岛')
     await expect(cm(page, 0)).toBeVisible()
     // 笔记标签条上「对照看」：分出右边那格，用白板开同一篇；焦点还在左边的文档
-    await acts1.getByRole('button', { name: '对照看：另一格用白板开这一篇' }).click()
+    await acts1.getByRole('button', { name: '并排查看：另一格用白板开这一篇' }).click()
     await expect(center(page)).toHaveClass(/\bsplit row\b/)
     await expect(tabOn(page)).toHaveText('冰岛')
     await expect(page.getByTestId('tab-on-other')).toHaveText('冰岛')
@@ -281,7 +282,7 @@ test('对照看：一下分出右边那格用白板开同一篇；左边文档�
     await expect(cm(page, 0)).toBeVisible()
     await expect(acts1.getByRole('tab', { name: '文档' })).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByTestId('tab-acts-2').getByRole('tab', { name: '白板' })).toHaveAttribute('aria-selected', 'true')
-    await expect(acts1.getByRole('button', { name: '收回对照' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(acts1.getByRole('button', { name: '退出对照' })).toHaveAttribute('aria-pressed', 'true')
     // 只是看：文件一个字都不变
     await page.waitForTimeout(1000)
     expect(file()).toBe(TRIP)
@@ -319,8 +320,8 @@ test('对照看：一下分出右边那格用白板开同一篇；左边文档�
     await expect.poll(file, { timeout: 10_000 }).toBe(more)
     expect(gitStatus(vault).trim()).toBe('M 收件箱/冰岛.md')
 
-    // 再点「收回对照」：白板那一份关掉，合回一格
-    await acts1.getByRole('button', { name: '收回对照' }).click()
+    // 再点「退出对照」：白板那一份关掉，合回一格
+    await acts1.getByRole('button', { name: '退出对照' }).click()
     await expect(center(page)).not.toHaveClass(/\bsplit\b/)
     expect(await names(list1(page))).toEqual(['首页', '冰岛'])
     // ⌥ 点「白板」也是对照看
@@ -341,11 +342,11 @@ test('对照看收回时新建、还空着的笔记不扔（另一格还开着�
   try {
     await newBtn.click()
     await expect(tabOn(page)).toHaveText('未命名')
-    await acts1.getByRole('button', { name: '对照看：另一格用白板开这一篇' }).click()
+    await acts1.getByRole('button', { name: '并排查看：另一格用白板开这一篇' }).click()
     await expect(center(page)).toHaveClass(/\bsplit row\b/)
     await expect(slot(page, 1).getByTestId('doc-board')).toBeVisible()
     // 收回：白板那一份关掉，左边文档那一份还开着这一篇
-    await acts1.getByRole('button', { name: '收回对照' }).click()
+    await acts1.getByRole('button', { name: '退出对照' }).click()
     await expect(center(page)).not.toHaveClass(/\bsplit\b/)
     expect(await names(list1(page))).toEqual(['首页', '未命名'])
     // 接着在留下的那份里写正文：写到盘上时废纸篓里什么都没有（以前收回那一下就把它扔了）
@@ -357,9 +358,9 @@ test('对照看收回时新建、还空着的笔记不扔（另一格还开着�
     // 再新建一篇：对照看、收回以后它还算新建的，最后一份 ⌘W 关掉时空着就进废纸篓
     await newBtn.click()
     await expect(tabOn(page)).toHaveText('未命名 2')
-    await acts1.getByRole('button', { name: '对照看：另一格用白板开这一篇' }).click()
+    await acts1.getByRole('button', { name: '并排查看：另一格用白板开这一篇' }).click()
     await expect(center(page)).toHaveClass(/\bsplit row\b/)
-    await acts1.getByRole('button', { name: '收回对照' }).click()
+    await acts1.getByRole('button', { name: '退出对照' }).click()
     await expect(center(page)).not.toHaveClass(/\bsplit\b/)
     await expect(tabOn(page)).toHaveText('未命名 2')
     expect(existsSync(file('未命名 2'))).toBe(true)
@@ -375,7 +376,7 @@ test('窗口窄于 1200：「对照看」收进「⋯」，标签条给标签让
   const run = await launch({ ...files, [MAP_PATH]: MAP })
   const { page } = run
   const acts = page.getByTestId('tab-acts')
-  const cmpBtn = acts.getByRole('button', { name: /^(对照看|收回对照)/ })
+  const cmpBtn = acts.getByRole('button', { name: /^(并排查看|退出对照)/ })
   const size = (w: number) => run.app.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0]!.setContentSize(w, 887), w)
   const map = '导图 11-22 17∶51'
   try {
@@ -394,15 +395,15 @@ test('窗口窄于 1200：「对照看」收进「⋯」，标签条给标签让
     // ⋯ 里有「对照看」，点了照样对照
     await acts.getByRole('button', { name: '更多' }).click()
     const m = await openedMenu(run)
-    expect(m.find((i) => i.label === '对照看')).toMatchObject({ enabled: true, checked: false })
-    await pickMenu(run, '对照看')
+    expect(m.find((i) => i.label === '并排查看')).toMatchObject({ enabled: true, checked: false })
+    await pickMenu(run, '并排查看')
     await expect(center(page)).toHaveClass(/\bsplit row\b/)
     await expect(page.getByTestId('tab-on-other')).toHaveText(map)
     await expect(cmpBtn).toHaveCount(0)
     // 再从 ⋯ 点一次（打着勾）：收回一格
     await acts.getByRole('button', { name: '更多' }).click()
-    expect((await openedMenu(run)).find((i) => i.label === '对照看')?.checked).toBe(true)
-    await pickMenu(run, '对照看')
+    expect((await openedMenu(run)).find((i) => i.label === '并排查看')?.checked).toBe(true)
+    await pickMenu(run, '并排查看')
     await expect(center(page)).not.toHaveClass(/\bsplit\b/)
 
     // ⌥ 点「白板」照样能用
@@ -411,12 +412,12 @@ test('窗口窄于 1200：「对照看」收进「⋯」，标签条给标签让
     await expect(center(page)).toHaveClass(/\bsplit row\b/)
     await expect(acts.getByRole('tab', { name: '文档' })).toHaveAttribute('aria-selected', 'true')
 
-    // 拉回 1400 宽：按钮回到标签条（正对照着：「收回对照」）
+    // 拉回 1400 宽：按钮回到标签条（正对照着：「退出对照」）
     await size(1400)
-    await expect(acts.getByRole('button', { name: '收回对照' })).toBeVisible()
-    await acts.getByRole('button', { name: '收回对照' }).click()
+    await expect(acts.getByRole('button', { name: '退出对照' })).toBeVisible()
+    await acts.getByRole('button', { name: '退出对照' }).click()
     await expect(center(page)).not.toHaveClass(/\bsplit\b/)
-    await expect(acts.getByRole('button', { name: '对照看：另一格用白板开这一篇' })).toBeVisible()
+    await expect(acts.getByRole('button', { name: '并排查看：另一格用白板开这一篇' })).toBeVisible()
   } finally {
     await run.close()
   }

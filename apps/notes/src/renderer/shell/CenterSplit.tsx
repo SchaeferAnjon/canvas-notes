@@ -52,7 +52,7 @@ function hit(center: HTMLElement, id: string, from: PaneNo, split: boolean, canS
     const pane = Number(slot.dataset.pane) as PaneNo
     if (split) {
       if (pane === from) return null
-      return { drop: { kind: 'pane', pane }, mark: { left: r.left, top: r.top, width: r.width, height: r.height, label: t('放进这一格'), icon: 'layers' } }
+      return { drop: { kind: 'pane', pane }, mark: { left: r.left, top: r.top, width: r.width, height: r.height, label: t('移到此格'), icon: 'layers' } }
     }
     if (!canSplit) return null
     const fx = (x - r.left) / r.width

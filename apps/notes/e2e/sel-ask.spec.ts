@@ -39,7 +39,7 @@ async function lassoLast(page: Page, n: number): Promise<string[]> {
   await page.mouse.move(t.x + 130, top.y + top.height / 2, { steps: 8 })
   await expect(tree(page).locator('.ft-lasso')).toBeVisible()
   await page.mouse.up()
-  await expect(bar(page).locator('b')).toHaveText(`已选${n}个`)
+  await expect(bar(page).locator('b')).toHaveText(`已选 ${n} 个`)
   const paths: string[] = []
   for (let i = count - n; i < count; i++) paths.push((await all.nth(i).getAttribute('data-path'))!)
   return paths
@@ -56,8 +56,8 @@ async function seesPicked(page: Page, picked: string[]) {
   const ai = chat(page)
   await expect(ai).toBeVisible()
   await expect(ai.getByTestId('ai-away')).toHaveCount(0)
-  await expect(ai.getByTestId('ai-sees').locator('.chip').first()).toHaveText(`选中的${picked.length}个`)
-  await expect(ai.getByTestId('ai-picked')).toHaveAttribute('title', picked.map(title).join('\n'))
+  await expect(ai.getByTestId('ai-picked')).toHaveAttribute('data-tip', `选中 · ${picked.length}`)
+  await expect(ai.getByTestId('ai-sees-list').locator('[data-line="picked"]')).toContainText(picked.map(title).join('、'))
   await expect(box(page)).toBeFocused()
 }
 
@@ -72,9 +72,9 @@ test('收件箱里框选 3 篇，底部「问AI」：右栏 AI 打开，看得�
     await leftView(page, '收件箱')
     await expect(rows(page)).toHaveCount(5)
     const picked = await lassoLast(page, 3)
-    await bar(page).getByRole('button', { name: '问AI' }).click()
+    await bar(page).getByRole('button', { name: '问 AI' }).click()
     await seesPicked(page, picked)
-    await expect(chat(page).getByTestId('ai-greet').locator('p')).toHaveText('要对选中的3个做点什么？')
+    await expect(chat(page).getByTestId('ai-greet').locator('p')).toHaveText('要对选中的 3 个做点什么？')
     await ask(page, '选中的这几篇各讲什么', echoed(picked))
   } finally {
     await run.close()
@@ -102,13 +102,13 @@ test('右栏开着一段别处问的对话（「这是在《收件箱》问的 �
     expect(picked).not.toContain(`收件箱/${LONG}.md`)
     mkdirSync(SHOTS, { recursive: true })
     await page.screenshot({ path: `${SHOTS}/1-before-click.png` })
-    await bar(page).getByRole('button', { name: '问AI' }).click()
+    await bar(page).getByRole('button', { name: '问 AI' }).click()
     await page.waitForTimeout(400)
     await page.screenshot({ path: `${SHOTS}/2-after-click.png` })
     await seesPicked(page, picked)
     // 这一页（刚开的这篇）的对话还空着：问候是好几篇的
     await expect(chat(page).getByTestId('ai-conv')).toHaveText(LONG)
-    await expect(chat(page).getByTestId('ai-greet').locator('p')).toHaveText('要对选中的3个做点什么？')
+    await expect(chat(page).getByTestId('ai-greet').locator('p')).toHaveText('要对选中的 3 个做点什么？')
     await ask(page, '选中的这几篇各讲什么', echoed(picked))
     // 刚才收件箱那段没动，还在对话菜单里；点它是去看别处的对话：「选中的3个」拿掉（那边画不出来，不悄悄交给那段）
     await chat(page).getByTestId('ai-conv').click()
@@ -147,7 +147,7 @@ test('同一张截图顶上「这是在《ゆ》问的」：收件箱首页问�
     await ask(page, '收件箱里有几篇', '这是测试回答（Claude Code）。')
     await tree(page).locator(`[data-path="收件箱/${LONG}.md"]`).click()
     const away = chat(page).getByTestId('ai-away')
-    await expect(away.getByTestId('ai-follow')).toHaveAttribute('title', `切到《${LONG}》的 AI ⌥⌘J`)
+    await expect(away.getByTestId('ai-follow')).toHaveAttribute('title', `切换到《${LONG}》的 AI ⌥⌘J`)
     for (const w of [400, 300]) {
       const now = await chat(page).evaluate((el) => el.clientWidth)
       await widenRight(page, w - now)
@@ -183,7 +183,7 @@ test('真 Claude Code：右栏开着别处的对话时框选 3 篇「问AI」，
     await tree(page).locator(`[data-path="收件箱/${LONG}.md"]`).click()
     await expect(chat(page).getByTestId('ai-away')).toContainText('这是在《收件箱》问的')
     const picked = await lassoLast(page, 3)
-    await bar(page).getByRole('button', { name: '问AI' }).click()
+    await bar(page).getByRole('button', { name: '问 AI' }).click()
     await seesPicked(page, picked)
     await box(page).fill('这几篇各讲什么')
     await box(page).press('Enter')

@@ -63,4 +63,21 @@ describe('操作条放在哪（barSpot）', () => {
     expect(barSpot({ left: 400, top: 90, right: 800, bottom: 880 }, area, 584, 40)).toMatchObject({ top: 88, below: false })
     expect(barSpot({ left: 400, top: 1400, right: 800, bottom: 1500 }, area, 584, 40).top).toBe(900 - 8 - 40)
   })
+  it('让开顶上那一行（提示条、缩放 · 收件箱，task-d5lwr）：压到它们（含四周 8）算上面放不下，翻到下面；贴顶时贴在它们下面 8；不挨着照旧在上方', () => {
+    // 顶上那一行：居中一条提示 96–128，右上角缩放 · 收件箱
+    const hint = { left: 560, top: 96, right: 950, bottom: 128 }
+    const corner = { left: 1100, top: 96, right: 1284, bottom: 128 }
+    const avoid = [hint, corner]
+    // 卡在提示条右半正下方 24：照旧的放法（上方 10）落在提示条上，现在翻到卡下面
+    expect(barSpot({ left: 700, top: 152, right: 1000, bottom: 230 }, area, 222, 40)).toMatchObject({ top: 102, below: false })
+    expect(barSpot({ left: 700, top: 152, right: 1000, bottom: 230 }, area, 222, 40, avoid)).toEqual({ left: 739, top: 240, below: true })
+    // 下面也放不下（卡比这一格还高）：贴在顶上那一行下面 8，不贴在白板顶上 8
+    expect(barSpot({ left: 700, top: 152, right: 1000, bottom: 880 }, area, 222, 40, avoid).top).toBe(128 + 8)
+    // 选区滚出了上沿：照旧贴着上沿，但在顶上那一行下面
+    expect(barSpot({ left: 700, top: -400, right: 1000, bottom: -200 }, area, 222, 40, avoid).top).toBe(128 + 8)
+    // 横着不挨着顶上那几样（左边空着）：照旧浮在卡上方 10
+    expect(barSpot({ left: 150, top: 152, right: 450, bottom: 230 }, area, 222, 40, avoid)).toEqual({ left: 189, top: 102, below: false })
+    // 卡往下离得够远：上方 10 碰不到提示条，照旧在上方
+    expect(barSpot({ left: 700, top: 400, right: 1000, bottom: 480 }, area, 222, 40, avoid)).toMatchObject({ top: 350, below: false })
+  })
 })

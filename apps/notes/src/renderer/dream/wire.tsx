@@ -56,7 +56,7 @@ export function useDreamWiring(o: {
           await NoteDoc.saveAll()
           const u = await window.cn.dreamUndo({ ids: [it.id], ...(it.state === 'taken' && it.taken ? { taken: it.taken } : {}) })
           ref.current.setReport(u.report)
-          ref.current.notice('撤回了，这条又等你过目')
+          ref.current.notice('已撤销，此条已恢复为待处理')
           ref.current.refresh()
           openDream(it.id)
           return u.report

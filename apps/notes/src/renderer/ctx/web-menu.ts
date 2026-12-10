@@ -11,7 +11,7 @@ import { shownComposer } from '@cn/ai-chat/composer'
 import type { WebImgInfo } from '../../shared/web-img'
 import { app } from './actions'
 import { copy, fromShared, type MenuEntry, showMenu } from './menu'
-import { translateAt } from './translate'
+import { translateInPage } from '../web-notes/bridge'
 import { t } from '../../shared/i18n'
 import { ipcOn } from '../crash/ipc'
 import { clipImg, targetNow } from '../web-notes/flow'
@@ -69,7 +69,7 @@ export async function askAiImage(img: WebImgInfo) {
       c = shownComposer()
     }
   }
-  if (!c) throw new Error(t('右栏 AI 没打开'))
+  if (!c) throw new Error(t('右栏 AI 未打开'))
   await c.addWebImage(img)
 }
 
@@ -80,7 +80,7 @@ async function clipImage(img: WebImgInfo, doc: { path: string; insertAtCursor(md
   const md = r.md.join('\n\n')
   doc.insertAtCursor(md)
   if (/^https?:/i.test(img.url)) webImgClipped(doc.path, md, img.url)
-  app().notice(t('图剪进了文档光标处'))
+  app().notice(t('已将图片剪藏到文档光标处'))
 }
 let listening = false
 
@@ -117,10 +117,10 @@ export function webMenu(wcId: number, p: CtxParams, page: WebMenuPage, host: Web
   if (link) {
     const text = p.linkText.trim()
     out.push(
-      { label: t('在新标签打开'), run: () => host.openTab(link) },
+      { label: t('在新标签页中打开'), run: () => host.openTab(link) },
       host.openWide && { label: t('在中间栏打开'), run: () => host.openWide!(link, text || link) },
       { label: t('拷贝链接'), run: () => copy(link) },
-      { label: t('剪进收件箱'), run: () => a.clip({ text: text ? `[${text}](${link})` : link, url: http ? url : link, title: http ? title : text || link }, 'inbox') },
+      { label: t('剪藏到收件箱'), run: () => a.clip({ text: text ? `[${text}](${link})` : link, url: http ? url : link, title: http ? title : text || link }, 'inbox') },
       '-',
     )
   }
@@ -132,17 +132,17 @@ export function webMenu(wcId: number, p: CtxParams, page: WebMenuPage, host: Web
       { copyImageAt: { x: p.x, y: p.y } },
       { label: t('拷贝图片地址'), run: () => copy(img) },
       {
-        label: t('存进附件'),
+        label: t('保存到附件'),
         run: async () => {
           const saved = await window.cnWeb.saveImage({ kind: 'url', url: img })
           a.refresh()
-          a.notice(t('图存进了{path}', { path: saved.path }))
+          a.notice(t('已将图片保存到 {path}', { path: saved.path }))
         },
       },
       // 剪藏去处重新设计第 8 节第 4 行：「剪藏到《配对那篇》」（配了才有）「剪藏到…」（选择框），同选了字的那两项、同样的先后；图存进那篇的附件
       http && paired && { label: t('剪藏到《{title}》', { title: titleOf(paired) }), run: () => clipImg(info, false) },
       http && { label: t('剪藏到…'), run: () => clipImg(info, true) },
-      doc && { label: t('剪进文档'), run: () => clipImage(info, doc) },
+      doc && { label: t('剪藏到文档'), run: () => clipImage(info, doc) },
       '-',
       { label: t('问 AI 这张图'), ai: 'chat', run: () => askAiImage(info) },
       '-',
@@ -162,10 +162,11 @@ export function webMenu(wcId: number, p: CtxParams, page: WebMenuPage, host: Web
       // 剪藏去处重新设计第 8 节第 4 行：「剪藏到《配对那篇》」（配了才有）「剪藏到…」（选择框），同 ⌘S 那一套
       http && paired && { label: t('剪藏到《{title}》', { title: titleOf(paired) }), run: () => a.clip(card, 'paired') },
       http && { label: t('剪藏到…'), run: () => a.clip(card, 'pick') },
-      http && doc && { label: t('剪进文档'), run: () => a.clip(card, 'doc') },
+      http && doc && { label: t('剪藏到文档'), run: () => a.clip(card, 'doc') },
       // AI 那两项（带引擎标志）自成一组
       '-',
-      { label: t('翻译'), ai: 'translate', run: () => translateAt(sel, { x: page.rect().left + p.x, y: page.rect().top + p.y }) },
+      // 译文小卡出在网页里选区下面（同小条上的「翻译」，task-7g4l8）
+      { label: t('翻译'), ai: 'translate', run: () => translateInPage(wcId) },
       { label: t('问 AI'), ai: 'chat', run: () => a.askAi(sel, title ? t('网页《{title}》', { title }) : t('网页')) },
       '-',
     )

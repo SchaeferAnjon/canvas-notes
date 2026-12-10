@@ -32,7 +32,7 @@ test('真 Soniox：边说边出字，灰字变黑，停了字留在框里', asyn
     console.log('[真 Soniox] 下面一行：' + note)
     expect(seen.some((s) => s.int.length > 0)).toBe(true)
     expect(text).toContain('向量的长度')
-    expect(note).toBe('听写好了：能直接改，改好了再发')
+    expect(note).toBe('听写完成：可直接编辑后发送')
   } finally {
     await run.close()
   }

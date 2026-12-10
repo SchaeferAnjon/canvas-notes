@@ -122,13 +122,13 @@ function told(view: EditorView, text: string, canUndo = true) {
 
 export function removeSel(view: EditorView, idx: number[]) {
   const n = idx.length
-  if (applyBlockEdit(view, removeMdBlocks(view.state.doc.toString(), idx, drawnBlocks(view)), 0, 'delete.block')) told(view, t('删了{n}块：md 里这{n}段删了', { n }))
+  if (applyBlockEdit(view, removeMdBlocks(view.state.doc.toString(), idx, drawnBlocks(view)), 0, 'delete.block')) told(view, t('已删除 {n} 块：已删除 md 中的这 {n} 段', { n }))
 }
 function copySel(view: EditorView, idx: number[], cut = false) {
   const md = selectedMarkdown(view.state.doc.toString(), idx, drawnBlocks(view))
   void navigator.clipboard.writeText(md).then(() => {
-    if (!cut) return told(view, t('拷贝了{n}块：贴进文档是这{n}段原文，贴进白板是{n}张卡', { n: idx.length }), false)
-    if (applyBlockEdit(view, removeMdBlocks(view.state.doc.toString(), idx, drawnBlocks(view)), 0, 'delete.cut')) told(view, t('剪了{n}块：在别处 {k} 贴回来', { n: idx.length, k: keyFor('paste') ?? '' }))
+    if (!cut) return told(view, t('已拷贝 {n} 块：粘贴到文档为这 {n} 段原文，粘贴到白板为 {n} 张卡', { n: idx.length }), false)
+    if (applyBlockEdit(view, removeMdBlocks(view.state.doc.toString(), idx, drawnBlocks(view)), 0, 'delete.cut')) told(view, t('已剪切 {n} 块：在别处按 {k} 粘贴', { n: idx.length, k: keyFor('paste') ?? '' }))
   })
 }
 function dupSel(view: EditorView, idx: number[]) {
@@ -139,7 +139,7 @@ function dupSel(view: EditorView, idx: number[]) {
   const bs = drawnBlocks(view)
   const start = bs.findIndex((b) => b.from === e.at)
   if (start >= 0) selectBlocks(view, bs.slice(start, start + n))
-  told(view, t('复制了一份：这{n}段下面多了一样的{n}段', { n }))
+  told(view, t('已复制：这 {n} 段下方新增相同的 {n} 段', { n }))
 }
 function indentSel(view: EditorView, idx: number[], dir: 1 | -1) {
   const r = indentMdBlocks(view.state.doc.toString(), idx, dir, drawnBlocks(view))
@@ -147,8 +147,8 @@ function indentSel(view: EditorView, idx: number[], dir: 1 | -1) {
   const keep = view.state.field(blockSel)
   applyBlockEdit(view, r.edit, 0, 'input.indent')
   view.dispatch({ effects: setBlockSel.of(keep) })
-  const what = dir > 0 ? t('缩进了{n}条：每条开头多两个空格', { n: r.changed }) : t('减少缩进了{n}条：每条开头少两个空格', { n: r.changed })
-  told(view, r.skipped ? t('{what}；另外{m}块不是列表，没动', { what, m: r.skipped }) : what)
+  const what = dir > 0 ? t('已缩进 {n} 条：每条开头增加两个空格', { n: r.changed }) : t('已减少 {n} 条的缩进：每条开头减少两个空格', { n: r.changed })
+  told(view, r.skipped ? t('{what}；另外 {m} 块不是列表，没动', { what, m: r.skipped }) : what)
 }
 /** ⇧↑↓：从起点那块往上往下扩 */
 function extend(view: EditorView, dir: -1 | 1): boolean {
@@ -357,21 +357,21 @@ function turnName(v: string): string {
 function howOf(v: string): string {
   switch (v) {
     case 'paragraph':
-      return t('去掉了开头的记号')
+      return t('已移除开头的标记')
     case 'h2':
-      return t('每段开头加了「## 」')
+      return t('已在每段开头添加「## 」')
     case 'h3':
-      return t('每段开头加了「### 」')
+      return t('已在每段开头添加「### 」')
     case 'bullet':
-      return t('每段开头加了「- 」')
+      return t('已在每段开头添加「- 」')
     case 'ordered':
-      return t('每段开头加了「1. 」')
+      return t('已在每段开头添加「1. 」')
     case 'todo':
-      return t('每段开头加了「- [ ] 」')
+      return t('已在每段开头添加「- [ ] 」')
     case 'quote':
-      return t('每段开头加了「> 」')
+      return t('已在每段开头添加「> 」')
     default:
-      return t('包成了一个「> [!note]」提示块')
+      return t('已包装为「> [!note]」提示块')
   }
 }
 
@@ -388,8 +388,8 @@ function DocBar(props: { view: EditorView; hidden: boolean; n: number }) {
   const items: BarItem[] = [
     { k: 'turn', label: t('转成'), icon: 'arrow-swap', menu: true, tip: t('转成标题、列表、待办、引用…') },
     { k: 'move', label: t('移到'), icon: 'go-to-file', menu: true, tip: t('移到别的笔记') },
-    { k: 'ai', label: t('问AI'), ai: true, keep: true, tip: t('把这几块一起交给 AI'), keys: keyFor('ask-ai') },
-    { k: 'tidy', label: t('AI整理'), ai: true, tip: t('AI 把这几段理顺顺序、加小标题、去掉重复的：先给你看改前改后，收下才写') },
+    { k: 'ai', label: t('问 AI'), ai: true, keep: true, tip: t('把这几块一起交给 AI'), keys: keyFor('ask-ai') },
+    { k: 'tidy', label: t('AI 整理'), ai: true, tip: t('AI 调整这几段的顺序、添加小标题、删除重复内容：先显示改前改后，收下后写入') },
     { k: 'anki', label: t('出卡'), icon: 'symbol-event', tip: t('出卡：AI 先把这几块改成问答卡，一张张过，再送进 Anki') },
     { k: 'copy', icon: 'copy', tip: t('拷贝'), keys: keyFor('copy'), sep: true },
     { k: 'delete', icon: 'trash', tip: t('删除'), keys: keyFor('delete'), red: true },
@@ -410,9 +410,9 @@ function DocBar(props: { view: EditorView; hidden: boolean; n: number }) {
     withIdx((idx) => {
       const keep = view.state.field(blockSel)
       const e = convertMdBlocks(view.state.doc.toString(), idx, target as Parameters<typeof convertMdBlocks>[2], drawnBlocks(view))
-      if (!applyBlockEdit(view, e, 0, 'input.convert')) return told(view, t('这几块转不了：表格、分隔线、卡片这些没有能换的记号'), false)
+      if (!applyBlockEdit(view, e, 0, 'input.convert')) return told(view, t('这几块无法转换：表格、分隔线、卡片等无可替换的标记'), false)
       if (target !== 'callout') view.dispatch({ effects: setBlockSel.of(keep) })
-      told(view, t('{what}转成了{name}：{how}，字不变', { what: idx.length > 1 ? t('这{n}块', { n: idx.length }) : t('这一块'), name: turnName(target), how: howOf(target) }))
+      told(view, t('已将 {what} 转为 {name}：{how}，内容不变', { what: idx.length > 1 ? t('这 {n} 块', { n: idx.length }) : t('这一块'), name: turnName(target), how: howOf(target) }))
     })
   const moveTo = async (target: string) => {
     const idx = selIndices(view)
@@ -423,7 +423,7 @@ function DocBar(props: { view: EditorView; hidden: boolean; n: number }) {
     // 编辑器那一层（note-doc）从 noteDocRef 拿，不 import：见 note-doc-ref.ts
     const NoteDoc = noteDocRef.cls
     try {
-      if (!NoteDoc) throw new Error(t('编辑器还没载入'))
+      if (!NoteDoc) throw new Error(t('编辑器尚未载入'))
       const other = [...NoteDoc.open].find((d) => d.path === target && !d.readOnly)
       if (other) {
         const v = other.view
@@ -433,16 +433,16 @@ function DocBar(props: { view: EditorView; hidden: boolean; n: number }) {
       } else {
         const now = (await window.cn.readNote(target)).text
         const r = await window.cn.writeNote(target, now.replace(/\n+$/, '') + (now.trim() ? '\n\n' : '') + md + '\n', now)
-        if (!r.ok) throw new Error(t('《{name}》刚被别处改过，这次没挪', { name: titleOf(target) }))
+        if (!r.ok) throw new Error(t('《{name}》刚在别处被修改，本次未移动', { name: titleOf(target) }))
       }
       applyBlockEdit(view, removeMdBlocks(text, idx, bs), 0, 'delete.move')
       await NoteDoc.saveAll()
-      const msg = t('挪了{n}块到《{name}》末尾：两篇一次提交，撤回两篇一起回去', { n: idx.length, name: titleOf(target) })
+      const msg = t('已将 {n} 块移到《{name}》末尾：两篇记为一次提交，撤销时两篇一同恢复', { n: idx.length, name: titleOf(target) })
       const hash = await window.cn.boardCommit([path, target], msg)
       app().refresh()
       app().noticeUndo(msg, () => {
         if (!hash) return
-        void NoteDoc.saveAll().then(() => window.cn.boardRevert(hash).then(() => (app().refresh(), app().notice(t('撤回了：那几块回到了这篇')))))
+        void NoteDoc.saveAll().then(() => window.cn.boardRevert(hash).then(() => (app().refresh(), app().notice(t('已撤销：这几块已移回此笔记')))))
       })
     } catch (e) {
       app().notice(String((e as Error).message ?? e))
@@ -497,7 +497,7 @@ function DocBar(props: { view: EditorView; hidden: boolean; n: number }) {
       ...lead,
       ...(lead.length ? ['sep' as const] : []),
       { v: 'cut', label: t('剪切'), icon: 'screen-cut', keys: keyFor('cut') },
-      { v: 'dup', label: t('复制一份'), icon: 'copy', keys: keyFor('dup-block') },
+      { v: 'dup', label: t('复制'), icon: 'copy', keys: keyFor('dup-block') },
       'sep',
       { v: 'indent', label: t('缩进'), icon: 'indent', keys: 'tab' },
       { v: 'outdent', label: t('减少缩进'), icon: 'indent', keys: '⇧tab' },
@@ -523,7 +523,7 @@ function DocBar(props: { view: EditorView; hidden: boolean; n: number }) {
   return (
     <>
       <SelBar
-        count={t('已选{n}块', { n })}
+        count={t('已选 {n} 块', { n })}
         items={view.state.readOnly ? items.filter((it) => ['ai', 'copy'].includes(it.k)) : items}
         foldOrder={FOLD}
         label={t('选中的几块')}
@@ -547,8 +547,8 @@ function DocBar(props: { view: EditorView; hidden: boolean; n: number }) {
       {menu && menu.k !== 'move' && <SelMenu at={menu.at} label={menu.k === 'turn' ? t('转成') : t('更多')} testid={'doc-menu-' + menu.k} rows={rowsOf(menu.k, menu.folded)} onPick={onPick} onClose={done} />}
       {menu?.k === 'move' && <NotePick at={menu.at} notes={vaultFiles().filter((f) => f.kind === 'md').map((f) => ({ path: f.path, mtimeMs: f.mtimeMs }))} self={path} onPick={(p) => (done(), void moveTo(p))} onClose={done} />}
       {info && (
-        <InfoCard at={info} title={t('出卡 · 这{n}块', { n })} onClose={done}>
-          {t('和白板上那颗一样：AI 先把这{n}块改成问答卡，一张张过，再送进 Anki。文档里的字不改。', { n })}
+        <InfoCard at={info} title={t('出卡 · 这 {n} 块', { n })} onClose={done}>
+          {t('和白板上那颗一样：AI 先把这 {n} 块改成问答卡，一张张过，再送进 Anki。文档里的字不改。', { n })}
         </InfoCard>
       )}
     </>

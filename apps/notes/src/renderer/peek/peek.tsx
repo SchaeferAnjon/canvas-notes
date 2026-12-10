@@ -450,7 +450,7 @@ type PdfFound = Extract<Found, { kind: 'pdf' }>
 const folderOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '')
 const baseName = (p: string) => p.slice(p.lastIndexOf('/') + 1)
 const folderName = (p: string) => folderOf(p) || t('库根目录')
-const lineText = (from: number, to: number) => (to > from ? t('第{from}–{to}行', { from, to }) : t('第{line}行', { line: from }))
+const lineText = (from: number, to: number) => (to > from ? t('第 {from}–{to} 行', { from, to }) : t('第 {line} 行', { line: from }))
 const anchorText = (a: CiteAnchor) => ('line' in a ? lineText(a.line, a.end) : 'block' in a ? t('^{block} 那一段', { block: a.block }) : t('「{heading}」那一段', { heading: a.heading }))
 const vaultSrc = (p: string) => 'cn-file://vault/' + p.split('/').map(encodeURIComponent).join('/')
 const IMAGE = /\.(png|jpe?g|gif|webp|svg|avif|bmp)$/i
@@ -576,7 +576,7 @@ function DocView(props: { path: string; text: string; anchor?: CiteAnchor; range
   }, [path, text, range])
   return (
     <>
-      {anchor && !range && <p className="pk-msg">{t('没找到{where}，打开后在上次看到的地方', { where: anchorText(anchor) })}</p>}
+      {anchor && !range && <p className="pk-msg">{t('未找到{where}，打开后定位到上次查看的位置', { where: anchorText(anchor) })}</p>}
       <div className="doc pk-doc" ref={host} data-testid="peek-doc" />
     </>
   )
@@ -742,7 +742,7 @@ function Peek({ c, text, label, auto }: { c: Found; text: string | null; label: 
       icon = 'file-pdf'
       title = baseName(c.path)
       sub = folderName(c.path)
-      at = c.page ? t('第{page}页', { page: c.page }) : null
+      at = c.page ? t('第 {page} 页', { page: c.page }) : null
       if (c.page) open = c.text ? t('翻到这段') : t('翻到这页')
       body = <PageBody c={c} />
       break
@@ -754,7 +754,7 @@ function Peek({ c, text, label, auto }: { c: Found; text: string | null; label: 
           <img src={vaultSrc(c.path)} alt="" />
         </div>
       ) : (
-        <p className="pk-msg">{t('这种文件在浮窗里看不了，打开再看')}</p>
+        <p className="pk-msg">{t('此类文件无法在浮窗中预览，请打开后查看')}</p>
       )
       break
     case 'web': {
@@ -772,7 +772,7 @@ function Peek({ c, text, label, auto }: { c: Found; text: string | null; label: 
     case 'commit':
       icon = 'git-commit'
       sub = c.hash.slice(0, 7)
-      open = t('看这次改动')
+      open = t('查看此次改动')
       body = <CommitBody hash={c.hash} />
       break
     case 'chat':
@@ -786,7 +786,7 @@ function Peek({ c, text, label, auto }: { c: Found; text: string | null; label: 
       break
     default:
       icon = 'warning'
-      body = <p className="pk-msg">{t('库里没找到这一篇')}</p>
+      body = <p className="pk-msg">{t('库中未找到此笔记')}</p>
   }
   const canOpen = c.kind !== 'missing' && c.kind !== 'outside'
   return (

@@ -101,7 +101,7 @@ for (const [skin, tone] of [
       await page.mouse.down()
       await page.mouse.move(b.x + 10, b.y + 4, { steps: 3 })
       await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2, { steps: 14 })
-      await expect(page.getByTestId('split-mark')).toHaveText('放进这一格')
+      await expect(page.getByTestId('split-mark')).toHaveText('移到此格')
       await shot(run, `4-放进另一格-${tone}`)
       // 松手前按住拖回原处，不放进去
       await page.mouse.move(b.x, b.y, { steps: 8 })
@@ -126,7 +126,7 @@ for (const [skin, tone] of [
       await expect(page.locator('main.center')).not.toHaveClass(/\bsplit\b/)
       await open(page, '线性映射 白板')
       await page.getByTestId('tab-acts').getByRole('tab', { name: '文档' }).click()
-      await page.getByTestId('tab-acts').getByRole('button', { name: '对照看：另一格用白板开这一篇' }).click()
+      await page.getByTestId('tab-acts').getByRole('button', { name: '并排查看：另一格用白板开这一篇' }).click()
       await expect(page.locator('main.center > .cslot[data-pane="1"]:not([hidden])').getByTestId('doc-board')).toBeVisible()
       await page.locator('main.center > .cslot[data-pane="0"]:not([hidden]) .cm-line', { hasText: '保持加法和数乘的映射。' }).click()
       await page.keyboard.press('End')

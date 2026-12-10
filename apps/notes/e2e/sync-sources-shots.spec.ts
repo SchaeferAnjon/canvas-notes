@@ -38,7 +38,7 @@ for (const [skin, tone] of [
       await page.keyboard.press('Meta+Comma')
       await dlg(page).getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '库', exact: true }).click()
       await shot('1-库页没接')
-      await dlg(page).getByRole('button', { name: '接一个…' }).click()
+      await dlg(page).getByRole('button', { name: '添加来源…' }).click()
       await shot('2-接一个')
       await dlg(page).getByRole('menuitem', { name: /Get笔记/ }).click()
       await shot('3-填Key')

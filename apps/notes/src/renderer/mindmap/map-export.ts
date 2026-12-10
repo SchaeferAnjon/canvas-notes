@@ -259,7 +259,7 @@ export async function svgToPng(svg: string, w: number, h: number, scale: number)
   g.scale(scale, scale)
   g.drawImage(img, 0, 0, w, h)
   const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/png'))
-  if (!blob) throw new Error('存不成 PNG')
+  if (!blob) throw new Error('无法保存为 PNG')
   return new Uint8Array(await blob.arrayBuffer())
 }
 

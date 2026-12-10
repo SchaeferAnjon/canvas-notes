@@ -30,7 +30,7 @@ const CMDS_TEXT =
   ) + '\n'
 
 const chat = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
-const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中的这句' })
+const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中内容' })
 const sideIn = (scope: Locator) => scope.getByRole('region', { name: '旁支' })
 
 /** 在 scope 里用鼠标从 from 拖到 to（真拖，选区是浏览器自己算的；同 side-inline.spec） */
@@ -99,9 +99,9 @@ test('截图：薄荷，小菜单（收着、更多展开）、设置那一节',
     await page.waitForTimeout(1800)
     await page.screenshot({ path: join(DIR, '3-设置-回答里选中一句.png') })
     await sec.getByRole('checkbox', { name: '大白话' }).click()
-    await page.getByRole('dialog', { name: '设置' }).getByRole('button', { name: '加一颗' }).click()
+    await page.getByRole('dialog', { name: '设置' }).getByRole('button', { name: '添加按钮' }).click()
     await page.waitForTimeout(400)
-    await page.screenshot({ path: join(DIR, '4-加一颗-在哪能用.png') })
+    await page.screenshot({ path: join(DIR, '4-加一颗-适用位置.png') })
   } finally {
     await run.close()
   }

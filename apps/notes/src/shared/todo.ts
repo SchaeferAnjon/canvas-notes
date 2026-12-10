@@ -129,7 +129,7 @@ export const BUCKETS: readonly Bucket[] = ['over', 'today', 'tom', 'later', 'non
 
 /** 分组的名字（跟界面语言） */
 export const bucketName = (b: Bucket): string =>
-  b === 'over' ? tNow('过期') : b === 'today' ? tNow('今天') : b === 'tom' ? tNow('明天') : b === 'later' ? tNow('以后') : tNow('没定日子')
+  b === 'over' ? tNow('过期') : b === 'today' ? tNow('今天') : b === 'tom' ? tNow('明天') : b === 'later' ? tNow('以后') : tNow('无日期')
 
 export const isOpen = (t: Pick<TodoItem, 'done' | 'cancelled'>) => !t.done && !t.cancelled
 /** 列出来的：最上层的，加上自己写了日子的子任务；抄了好几遍的同一条只列显示的那一份（和画布今日一样） */
@@ -184,7 +184,7 @@ export const byDone: (a: TodoItem, b: TodoItem) => number = byDoneDate
 
 /** 「已完成」看法：按完成那天一组（今天、昨天、11月20日…，倒着），没写完成日子的一组在最后 */
 export function doneGroups(list: readonly TodoItem[], today: string): { day: string | null; name: string; items: TodoItem[] }[] {
-  return doneDays(list.filter((x) => x.done && listed(x))).map((g) => ({ ...g, name: g.day ? dayName(g.day, today) : tNow('没写完成日子') }))
+  return doneDays(list.filter((x) => x.done && listed(x))).map((g) => ({ ...g, name: g.day ? dayName(g.day, today) : tNow('未写完成日期') }))
 }
 
 const WK = '日一二三四五六' // 不翻：中文的星期写法
@@ -236,7 +236,7 @@ export function byFolder(items: readonly TodoItem[], notes: ReadonlySet<string>,
   return foldersInOrder(items, { inbox: catName('收件箱'), todoNotes: notes, rank: top })
     .map(({ folder, todo, items: list }) => ({
       folder,
-      name: folder ? folder.split('/').join(' › ') : tNow('最外层'),
+      name: folder ? folder.split('/').join(' › ') : tNow('根目录'),
       todo,
       items: list,
       open: list.filter((t) => isOpen(t) && listed(t)).length,
@@ -264,12 +264,12 @@ export function quickHint(text: string, now: string, where: string, ai?: When | 
   const today = now.slice(0, 10)
   const q = parseQuick(v, now)
   if (ai) Object.assign(q, { title: ai.title, date: ai.date, time: ai.time, repeat: ai.repeat, remind: ai.date ? ai.remind : null })
-  const when = q.date ? dayName(q.date, today) + (q.time ? ' ' + q.time : '') : tNow('没定日子')
+  const when = q.date ? dayName(q.date, today) + (q.time ? ' ' + q.time : '') : tNow('无日期')
   const parts = [ai ? tNow('AI 认出来：{when}', { when }) : tNow('认出来：{when}', { when })]
   if (q.repeat) parts.push(q.repeat)
   if (q.remind) parts.push(tNow('提醒：{v}', { v: q.remind }))
   if (q.prio) parts.push(prioName(q.prio))
   parts.push(tNow('「{title}」', { title: q.title }))
-  parts.push(q.list ? tNow('回车加进「#{list}」那篇', { list: q.list }) : tNow('回车加进{where}', { where }))
+  parts.push(q.list ? tNow('回车添加到「#{list}」', { list: q.list }) : tNow('回车添加到{where}', { where }))
   return parts.join(' · ')
 }

@@ -45,7 +45,7 @@ export function indexJobText(s: SearchStatus | null, e: EmbedModelStatus | null,
   const paused = !!s?.paused
   const job = (layer: IndexLayer, done: number, total: number): IndexJobNow => {
     const n = { done: Math.min(done, total), total }
-    return { icon: 'search', layer, progress: { done, total }, text: paused ? t('建索引{done}/{total} · 已暂停', n) : t('建索引{done}/{total}', n), ...(paused ? { paused } : {}) }
+    return { icon: 'search', layer, progress: { done, total }, text: paused ? t('建索引 {done}/{total} · 已暂停', n) : t('建索引 {done}/{total}', n), ...(paused ? { paused } : {}) }
   }
   // 大模型那份在读 PDF 的字、还没切出段数时 total 是 0：照样算在建，不写数（设计复审：一直 0% 看着像卡住），不然底栏这一件一会儿没一会儿有
   if (e?.phase === 'indexing') return e.total > 0 ? job('big', e.done, e.total) : { icon: 'search', layer: 'big', text: paused ? t('建索引 · 已暂停') : t('建索引…'), ...(paused ? { paused } : {}) }
@@ -57,10 +57,10 @@ export function indexJobText(s: SearchStatus | null, e: EmbedModelStatus | null,
 /** 几秒说成「42秒」「3分20秒」「1小时5分」 */
 export function spent(ms: number, t: T): string {
   const s = Math.max(0, Math.round(ms / 1000))
-  if (s < 60) return t('{n}秒', { n: s })
+  if (s < 60) return t('{n} 秒', { n: s })
   const m = Math.floor(s / 60)
-  if (m < 60) return t('{m}分{s}秒', { m, s: s % 60 })
-  return t('{h}小时{m}分', { h: Math.floor(m / 60), m: m % 60 })
+  if (m < 60) return t('{m} 分 {s} 秒', { m, s: s % 60 })
+  return t('{h} 小时 {m} 分', { h: Math.floor(m / 60), m: m % 60 })
 }
 
 /** 这一阶段量到的进度：[时刻, 做到第几个]，从开始（或「继续」）起，老于半分钟的只留最近的一个当起点 */
@@ -81,10 +81,10 @@ export function eta(m: { first: number; samples: Samples }, total: number, t: T)
   const dt = last[0] - from[0]
   if (got <= 0 || dt <= 0) return null
   const left = ((total - last[1]) / got) * dt
-  if (left < 60_000) return t('不到1分钟')
+  if (left < 60_000) return t('不到 1 分钟')
   const min = Math.ceil(left / 60_000)
-  if (min < 90) return t('{n}分钟', { n: min })
-  return t('{n}小时', { n: Math.round(min / 6) / 10 })
+  if (min < 90) return t('{n} 分钟', { n: min })
+  return t('{n} 小时', { n: Math.round(min / 6) / 10 })
 }
 
 interface Meter {
@@ -116,7 +116,7 @@ function IndexDetail(props: { now: IndexJobNow; clock: React.RefObject<Clock | n
   const c = props.clock.current
   const p = now.progress
   const layer = now.layer === 'text' ? t('全文 · PDF') : now.layer === 'embed' ? t('向量') : t('向量 · 换模型重建')
-  const count = !p ? t('切段中') : now.layer === 'text' ? t('{done}/{total}个PDF', { done: Math.min(p.done, p.total), total: p.total }) : t('{done}/{total}段', { done: Math.min(p.done, p.total), total: p.total })
+  const count = !p ? t('切段中') : now.layer === 'text' ? t('{done}/{total} 个 PDF', { done: Math.min(p.done, p.total), total: p.total }) : t('{done}/{total} 段', { done: Math.min(p.done, p.total), total: p.total })
   const left = !now.paused && m && p ? eta(m, p.total, t) : null
   const [busy, setBusy] = useState(false)
   const toggle = () => {

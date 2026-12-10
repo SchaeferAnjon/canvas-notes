@@ -120,7 +120,7 @@ export function Settings(
       <input
         ref={input}
         value={q}
-        placeholder={t('搜设置：字号、同步…')}
+        placeholder={t('搜索设置')}
         aria-label={t('搜设置')}
         onChange={(e) => setQ(e.currentTarget.value)}
         onKeyDown={(e) => {
@@ -161,7 +161,7 @@ export function Settings(
         </>
       ) : (
         <div className="sa-rempty">
-          {t('没找到「{q}」。', { q: q.trim() })}
+          {t('未找到「{q}」。', { q: q.trim() })}
           <br />
           {t('试试')}{' '}
           {[t('字号'), t('同步'), t('下载')].map((w, i) => (
@@ -176,7 +176,7 @@ export function Settings(
       )}
     </div>
   ) : undefined
-  const text = useMemo(() => ({ title: t('设置'), nav: t('设置分页'), close: t('关上设置'), closeTip: t('关上 esc'), saved: (hint: string) => tNow('已存 · {hint}', { hint }), undo: t('撤回') }), [t])
+  const text = useMemo(() => ({ title: t('设置'), nav: t('设置分页'), close: t('关闭'), closeTip: t('关闭 esc'), saved: (hint: string) => tNow('已保存 · {hint}', { hint }), undo: t('撤销') }), [t])
 
   return (
     <SettingsShell
@@ -280,7 +280,7 @@ function LookPage(props: { settings: AppSettings; systemDark: boolean; onChange(
       if (!r) return
       await reloadUserThemes()
       await props.onChange({ appearance: r.settings.appearance })
-      props.onNotice(r.added.length > 1 ? tNow('导入了{n}套：{names}', { n: r.added.length, names: list(r.added.map((x) => x.name)) }) : tNow('导入了「{name}」，已经用上', { name: r.added[0]!.name }))
+      props.onNotice(r.added.length > 1 ? tNow('已导入 {n} 套：{names}', { n: r.added.length, names: list(r.added.map((x) => x.name)) }) : tNow('已导入并应用「{name}」', { name: r.added[0]!.name }))
     } catch (e) {
       props.onNotice(tNow('导入失败：{err}', { err: String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '') }))
     }
@@ -289,22 +289,20 @@ function LookPage(props: { settings: AppSettings; systemDark: boolean; onChange(
     <AppearancePage
       text={{
         theme: t('主题'),
-        themeHint: t('点一张就换'),
         themeHintSys: t('跟着系统：点浅色换白天那套，点深色换夜里那套'),
         light: t('浅色'),
         dark: t('深色'),
-        imported: t('导入的VS Code主题'),
+        imported: t('导入的 VS Code 主题'),
         day: t('白天'),
         night: t('夜里'),
-        follow: t('跟着系统换浅深'),
+        follow: t('跟随系统外观'),
         dayUse: t('白天用'),
         nightUse: t('夜里用'),
         frame: t('界面风格'),
-        frameHint: t('结构一样，只换样子和几处位置'),
         winBg: t('窗口背景'),
         // 两种风格同一句（设计复审：B 时也说清 A 怎么用）
-        winBgHintA: t('浮岛书桌铺满整个窗口；照VS Code只在标题栏和图标栏露出来；照片会压暗一点'),
-        winBgHintB: t('浮岛书桌铺满整个窗口；照VS Code只在标题栏和图标栏露出来；照片会压暗一点'),
+        winBgHintA: t('浮岛书桌铺满整个窗口；照 VS Code 只在标题栏和图标栏露出来；照片会压暗一点'),
+        winBgHintB: t('浮岛书桌铺满整个窗口；照 VS Code 只在标题栏和图标栏露出来；照片会压暗一点'),
       }}
       skins={skins}
       current={activeSkin(a, props.systemDark)}
@@ -318,8 +316,8 @@ function LookPage(props: { settings: AppSettings; systemDark: boolean; onChange(
       frame={{
         value: a.frame,
         pv: coverImage({ kind: 'builtin', id: 'aurora' }, true),
-        a: { name: t('照VS Code'), note: t('平的、细线分区；标签下有位置；底栏写满，AI在底栏最右') },
-        b: { name: t('浮岛书桌'), note: t('背景图铺满窗口，三块圆角磨砂面板；AI是右下角圆按钮') },
+        a: { name: t('VS Code 风格'), note: t('扁平、细线分区、完整底栏') },
+        b: { name: t('浮岛书桌'), note: t('背景铺满窗口，圆角磨砂面板') },
         onChange: (frame) => set({ frame }),
       }}
       winBg={{
@@ -341,7 +339,7 @@ function LookPage(props: { settings: AppSettings; systemDark: boolean; onChange(
             <i className="up" style={a.winBgFile ? { background: `url("cn-file://app/backgrounds/${encodeURIComponent(a.winBgFile)}") center/cover` } : undefined}>
               {!a.winBgFile && <Codicon name="add" size={16} />}
             </i>
-            {t('从电脑选')}
+            {t('选取图片…')}
           </button>
         ),
       }}
@@ -364,7 +362,7 @@ function LookPage(props: { settings: AppSettings; systemDark: boolean; onChange(
                 soft: t('淡'),
                 normal: t('标准'),
                 rich: t('浓'),
-                reduced: t('系统开了「减少动态效果」，现在不动'),
+                reduced: t('系统已开启「减少动态效果」，动画已停用'),
                 still: t('不动；窗口在后台时本来也停'),
               },
             }
@@ -378,29 +376,28 @@ function LookPage(props: { settings: AppSettings; systemDark: boolean; onChange(
           value: (n) => t('透 {n}%', { n }),
           def: t('默认'),
           reset: t('恢复默认'),
-          on: t('左栏、中间、右栏几块面板透出窗口背景多少'),
-          off: t('B浮岛书桌配了窗口背景时面板才透，现在是实的'),
+          on: t('面板透明程度'),
+          off: t('B 浮岛书桌设置窗口背景后面板才透明，当前为不透明'),
         },
         value: a.glassLevel,
         enabled: panelsGlass(a),
         onChange: (glassLevel) => set({ glassLevel }),
       }}
       importTheme={{
-        label: t('导入VS Code主题…'),
-        note: t('选 .json或 .vsix；对不上的颜色按底色和字色算'),
+        label: t('导入 VS Code 主题…'),
+        note: t('支持 .json、.vsix'),
         run: importTheme,
-        removeLabel: (name) => t('删掉 {name}', { name }),
-        removeTip: t('删掉这套导入的主题'),
+        removeLabel: (name) => t('删除 {name}', { name }),
+        removeTip: t('删除此导入主题'),
         remove: async (s) => {
           const next = await window.cn.removeTheme(s.id)
           await reloadUserThemes()
           await props.onChange({ appearance: next.appearance })
-          props.onNotice(tNow('删掉了「{name}」', { name: s.name }))
+          props.onNotice(tNow('已删除「{name}」', { name: s.name }))
         },
       }}
       home={{
         title: t('首页样式'),
-        hint: t('两种都能自己摆组件、换封面'),
         body: (
           <>
             <HomeStylePicker value={a.homeStyle} onChange={(homeStyle) => set({ homeStyle })} />
@@ -420,7 +417,7 @@ function RightBarSection(props: { cells: RightCell[]; settings: AppSettings; onC
     <>
       <h4>
         {t('右侧图标栏')}
-        <span>{t('隐藏的格子仍能从命令面板和快捷键打开')}</span>
+        <span>{t('隐藏的格子仍可通过命令面板和快捷键打开')}</span>
       </h4>
       <RightBarTable cells={props.cells} cfg={cfg} onChange={(rightBar) => void props.onChange({ appearance: { rightBar } })} />
     </>
@@ -476,13 +473,13 @@ function HomePage(props: { settings: AppSettings; onChange(p: Patch): Promise<Ap
     <>
       <h4>
         {t('首页样式')}
-        <span>{t('首页上的「编辑首页」改的也是这里')}</span>
+        <span>{t('与首页「编辑首页」相同')}</span>
       </h4>
       <HomeStylePicker value={props.settings.appearance.homeStyle} onChange={(homeStyle) => void props.onChange({ appearance: { homeStyle } })} />
       <HomeWinBgRow settings={props.settings} onChange={(homeWinBg) => void props.onChange({ appearance: { homeWinBg } })} />
       <h4>
         {t('封面')}
-        <span>{homeWinBg(props.settings) ? t('现在首页用的是窗口背景那张图（上面的勾），这里换了也不显示') : t('存在库里，跟着Git走')}</span>
+        <span>{homeWinBg(props.settings) ? t('首页当前使用窗口背景图片（见上方勾选项），此处更改不会显示') : t('存储在库中，纳入 Git')}</span>
       </h4>
       <div className={'covers' + (homeWinBg(props.settings) ? ' off' : '')} data-row="cover">
         {[...COVER_PHOTOS, ...COVER_GRADIENTS].map((id) => {
@@ -508,12 +505,12 @@ function HomePage(props: { settings: AppSettings; onChange(p: Patch): Promise<Ap
           <i className="up" style={cfg.cover.kind === 'file' ? { backgroundImage: coverImage(cfg.cover) } : undefined}>
             {cfg.cover.kind !== 'file' && <Codicon name="file-media" size={16} />}
           </i>
-          {t('从电脑选')}
+          {t('选取图片…')}
         </button>
       </div>
       <h4>
         {t('组件')}
-        <span>{t('关掉的收进首页下面的抽屉，随时放回来')}</span>
+        <span>{t('隐藏的组件在首页底部抽屉中')}</span>
       </h4>
       <div className="wlist-set" data-row="widgets">
         {WIDGETS.map((w) => {

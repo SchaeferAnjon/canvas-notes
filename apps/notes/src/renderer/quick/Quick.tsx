@@ -100,7 +100,7 @@ export function Quick() {
           <div className="q">{ctx.selection}</div>
           <div className="src">
             <Codicon name="globe" size={12} />
-            <span className="truncate">{ctx.url ? `${ctx.title || host(ctx.url)} · ${host(ctx.url)}` : t('来自{app}', { app: ctx.app ?? t('前台软件') })}</span>
+            <span className="truncate">{ctx.url ? `${ctx.title || host(ctx.url)} · ${host(ctx.url)}` : t('来自{app}', { app: ctx.app ?? t('前台应用') })}</span>
           </div>
         </div>
       )}
@@ -109,10 +109,10 @@ export function Quick() {
           <Codicon name="workspace-trusted" size={14} />
           <span>{t('允许「辅助功能」后，按 {key} 时选中的字和来源会一起带上来', { key: ctx.key ?? defaultKeysOf('quick-note')[0] })}</span>
           <button className="btn btn-sm" onClick={() => void window.quick.allow()}>
-            {t('去允许')}
+            {t('允许')}
           </button>
           <button className="btn btn-sm btn-ghost" onClick={() => void window.quick.noHint()}>
-            {t('不用了')}
+            {t('不再提示')}
           </button>
         </div>
       )}
@@ -123,7 +123,7 @@ export function Quick() {
       )}
       <div className="qk-foot">
         <span>
-          <kbd>↵</kbd> {t('存进收件箱')}
+          <kbd>↵</kbd> {t('保存到收件箱')}
         </span>
         <span>
           <kbd>{defaultKeysOf('newline')[0]}</kbd> {t('换行')}

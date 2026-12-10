@@ -88,16 +88,16 @@ export function RowMenu(props: {
     <div ref={ref} className="pal-menu" role="menu" aria-label={t('「{name}」能做什么', { name: c.name })} style={{ left: pos.left, top: pos.top, width: W }} onKeyDown={onKey} onMouseDown={(e) => e.stopPropagation()}>
       <div className="pal-mhead">{c.name}</div>
       <div role="group">
-        {item(c.pinned ? 'pinned' : 'pin', c.pinned ? t('取消钉住') : t('钉住'), { kind: 'pin' }, keyFor('pal-pin') ? <kbd>{keyFor('pal-pin')}</kbd> : undefined)}
+        {item(c.pinned ? 'pinned' : 'pin', c.pinned ? t('取消固定') : t('固定'), { kind: 'pin' }, keyFor('pal-pin') ? <kbd>{keyFor('pal-pin')}</kbd> : undefined)}
         <button ref={moveBtn} role="menuitem" className={'pal-mi' + (sub ? ' kb' : '')} data-sub="1" aria-haspopup="menu" aria-expanded={sub} onMouseEnter={() => setSub(true)} onClick={() => setSub(true)}>
           <Codicon name="arrow-right" size={14} />
-          <span className="nm">{t('挪到')}</span>
+          <span className="nm">{t('移到')}</span>
           <span className="sub">
             <Codicon name="chevron-right" size={12} />
           </span>
         </button>
         {sub && (
-          <div className="pal-menu pal-sub" role="menu" aria-label={t('挪到')} style={{ left: subLeft, top: (moveBtn.current?.offsetTop ?? 64) - 6, width: SUB_W }}>
+          <div className="pal-menu pal-sub" role="menu" aria-label={t('移到')} style={{ left: subLeft, top: (moveBtn.current?.offsetTop ?? 64) - 6, width: SUB_W }}>
             <div role="group">
               {props.groups.map((g) => (
                 <button key={g.id} role="menuitem" className="pal-mi" onClick={() => act({ kind: 'move', to: g.id })}>
@@ -121,8 +121,8 @@ export function RowMenu(props: {
       {c.own && (
         <div role="group">
           {c.ownEditable && item('edit', t('改这条命令…'), { kind: 'edit' })}
-          {c.ownAi && item('list-selection', t('放到选中小条'), { kind: 'bar' }, c.onBar ? <span className="h">{t('已在小条上')}</span> : undefined, '', !!c.onBar)}
-          {item('trash', t('删掉这条'), { kind: 'delete' }, undefined, ' danger')}
+          {c.ownAi && item('list-selection', t('添加到选中工具栏'), { kind: 'bar' }, c.onBar ? <span className="h">{t('已在工具栏上')}</span> : undefined, '', !!c.onBar)}
+          {item('trash', t('删除此条'), { kind: 'delete' }, undefined, ' danger')}
         </div>
       )}
       <div role="group">{item('eye-closed', t('藏起'), { kind: 'hide' }, keyFor('pal-hide') ? <kbd>{keyFor('pal-hide')}</kbd> : undefined)}</div>
@@ -156,9 +156,9 @@ export function KeysMini(props: {
   useEffect(() => ref.current?.focus(), [])
   const { problem, clash } = got ? checkKey(props.id, got) : { problem: null, clash: null }
   const swap = !!clash && !!props.cur && props.cur !== got
-  const why = problem ?? (clash ? t('已经给了「{name}」，按「好」就换给这一条', { name: clash.name }) : null)
+  const why = problem ?? (clash ? t('已分配给「{name}」，按「好」改为分配给此项', { name: clash.name }) : null)
   const area = keyDef(props.id)?.area ?? 'app'
-  const where = area === 'app' ? t('软件开着时在哪都能按') : t('{where}能按', { where: t(AREA_NAME[area]) })
+  const where = area === 'app' ? t('应用运行时在任何地方都可使用') : t('{where}能按', { where: t(AREA_NAME[area]) })
   return (
     <div
       ref={ref}

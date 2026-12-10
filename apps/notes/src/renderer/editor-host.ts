@@ -6,12 +6,18 @@ import { flushSync } from 'react-dom'
 import type { Root } from 'react-dom/client'
 import { guardedRoot } from './crash/root'
 import { placePop } from './pop-place'
+import type { LinkHit } from './link-at'
 
 /** 文档模式的块编辑要从外面拿的东西（NoteDoc 给） */
 export interface EditorHost {
   /** 这篇笔记的路径（相对库根目录；改名后会变） */
   path(): string
   notice(text: string): void
+  /**
+   * ⌘点一个链接（双链、网址）：和正文里 ⌘点同一个开法（note-doc.ts openHit）。表格格子是部件，编辑器自己的点击不收，格子里的 ⌘点走这里；
+   * pos：链接在文档里大概的位置（「第 N 页」这种按它前后找是哪份 PDF）
+   */
+  openLink?(hit: LinkHit, e: MouseEvent, pos: number): void
 }
 
 export const editorHost = Facet.define<EditorHost, EditorHost>({
