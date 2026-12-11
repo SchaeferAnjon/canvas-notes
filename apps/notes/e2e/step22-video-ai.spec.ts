@@ -98,7 +98,7 @@ test('CN-78：视频那一行的「剪藏到」菜单和地址栏小牌同一个
   }
 })
 
-test('CN-85：记下这一刻的底部提示在中间栏 420、600、900 宽时「记进了」「00:01」「撤销」都看得全', async () => {
+test('CN-85：记下这一刻的提示在左栏最下面（task-ga8e5）：窗口宽窄不同（中间栏 420、600、900）时整句和「撤销」都在左栏里看得全（放不下折行，不截）', async () => {
   const run = await launch({ '看视频的笔记.md': '# 看视频的笔记\n\n' }, env())
   const { page, app } = run
   try {
@@ -110,7 +110,9 @@ test('CN-85：记下这一刻的底部提示在中间栏 420、600、900 宽时�
     const toast = page.locator('.vtoast')
     await expect(toast).toContainText('已记录到《看视频的笔记》 · 00:01', { timeout: 30_000 })
     const center = page.locator('main.center')
-    for (const target of [900, 600, 420]) {
+    // 每个宽度记的是不同的一秒（同一秒再记一次换掉原来那条，什么都没变时没有提交、没有「撤销」，task-b9xuk）
+    const sec = { 900: 1, 600: 2, 420: 3 } as const
+    for (const target of [900, 600, 420] as const) {
       // 调窗口宽，让中间栏到目标宽
       for (let i = 0; i < 4; i++) {
         const cw = (await center.boundingBox())!.width
@@ -121,30 +123,30 @@ test('CN-85：记下这一刻的底部提示在中间栏 420、600、900 宽时�
       }
       const cw = (await center.boundingBox())!.width
       expect(Math.abs(cw - target)).toBeLessThan(10)
+      await page.waitForTimeout(300)
       const box = (await toast.boundingBox())!
+      const side = (await page.locator('aside.side').boundingBox())!
       const cb = (await center.boundingBox())!
-      expect(box.x).toBeGreaterThanOrEqual(cb.x)
-      expect(box.x + box.width).toBeLessThanOrEqual(cb.x + cb.width)
-      for (const sel of ['.vt-verb', '.vt-time']) {
-        const el = toast.locator(sel)
-        await expect(el).toBeVisible()
-        // 没被截：自己的内容宽 = 看得到的宽
-        expect(await el.evaluate((e) => e.scrollWidth <= e.clientWidth + 1 && e.getBoundingClientRect().width > 0)).toBe(true)
-      }
-      await expect(toast.locator('.vt-verb')).toHaveText('已记录到')
-      await expect(toast.locator('.vt-time')).toHaveText(' · 00:01')
+      // 在左栏里，不压中间
+      expect(box.x).toBeGreaterThanOrEqual(side.x)
+      expect(box.x + box.width).toBeLessThanOrEqual(side.x + side.width)
+      expect(box.x + box.width).toBeLessThanOrEqual(cb.x)
+      // 整句都在（折行，没被截）
+      const text = toast.getByTestId('video-toast-text')
+      // 分隔号前后各一个空格（以前拆成几段摆，第二个「·」前面的空格被吃掉成了「00:01· 含此帧」）
+      await expect(text).toHaveText(`已记录到《看视频的笔记》 · 00:0${sec[target]} · 含此帧和前后 4 行`)
+      expect(await text.evaluate((e) => e.scrollHeight <= e.clientHeight + 1)).toBe(true)
       const undo = toast.getByRole('button', { name: '撤销' })
       await expect(undo).toBeVisible()
       const ub = (await undo.boundingBox())!
       expect(ub.x + ub.width).toBeLessThanOrEqual(box.x + box.width)
-      // 窄于 520 时附带说明不显示
-      if (target < 520) await expect(toast.locator('.vt-extra')).toBeHidden()
-      else await expect(toast.locator('.vt-extra')).toBeVisible()
       await shot(run, `CN-85-toast-${target}`)
       // 提示 6 秒后收起：再记一次让它一直在
       if (target !== 420) {
-        await seek(page, 1)
+        const next = sec[target === 900 ? 600 : 420]
+        await seek(page, next)
         await strip(page).getByRole('button', { name: '记下这一刻' }).click()
+        await expect(toast).toContainText(`· 00:0${next}`)
       }
     }
     void pane

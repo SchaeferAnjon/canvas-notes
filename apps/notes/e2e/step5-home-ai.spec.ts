@@ -2,18 +2,13 @@ import { expect, test, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { launch, pane, rail, waitSaved, tabOn, railItems, openInboxTab, leftView, webAboveAi, writeUntilSeen } from './app'
+import { launch, openAi, pane, rail, waitSaved, tabOn, railItems, openInboxTab, leftView, webAboveAi, writeUntilSeen } from './app'
 import { pickQuick } from './ai-quick'
 import { ICELAND, LODGING } from './fixtures/board'
 
 const ai = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
 const lastSubject = (vault: string) => execFileSync('git', ['-C', vault, 'log', '-1', '--format=%s'], { encoding: 'utf8' }).trim()
 const files = { '冰岛自驾.md': ICELAND, '住宿.md': LODGING, '所思所想.md': '# 所思所想\n\nSeek wealth, not money or status.\n\n第二段。\n', '极光预报.md': '极光\n' }
-
-async function openAi(page: Page) {
-  await page.getByRole('button', { name: '打开 AI' }).click()
-  await expect(ai(page)).toBeVisible()
-}
 
 async function send(page: Page, text: string) {
   const box = ai(page).getByRole('textbox', { name: '问 AI' })

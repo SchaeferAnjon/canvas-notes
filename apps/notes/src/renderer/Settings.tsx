@@ -78,8 +78,6 @@ export function Settings(
     asTab?: boolean
     /** 要翻到、闪一下的那一行（搜索回车、从用的地方跳过来）；seq 变了就再闪一次 */
     focus?: { row: string; seq: number } | null
-    /** App 底栏这会儿说的话：设置开着时（B 的弹窗盖住了底栏）在设置底下的提示条里说 */
-    appNotice?: string | null
   },
 ) {
   const t = useT()
@@ -189,7 +187,6 @@ export function Settings(
       navTop={search}
       navBody={results}
       focus={props.focus}
-      appNotice={props.appNotice}
     >
       {/* 选中小条、回答下面那排两页自己画页头（编辑一颗时换成那一颗的）；自动化点了「周记」换成周记的页头；对外接口点了「看记录」换成记录的页头；库里点了同步来源的一家换成那一家的页头 */}
       {props.page !== 'selbar' && props.page !== 'replies' && props.page !== 'mcp' && !(props.page === 'auto' && autoSub) && !(props.page === 'vault' && vaultSub) && <PageHead page={page} />}

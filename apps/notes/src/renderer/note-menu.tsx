@@ -2,6 +2,7 @@ import { composing } from './ime'
 import { titleOf } from '../shared/layout'
 import { app } from './ctx/actions'
 import { useT } from './i18n'
+import { takeFocus } from './focus-hold'
 
 /** 右键「重命名」后原地改名的输入框：回车或点别处改，esc 不改 */
 export function RenameInput(props: { path: string; onDone(): void; onRename(path: string, name: string): void }) {
@@ -11,7 +12,7 @@ export function RenameInput(props: { path: string; onDone(): void; onRename(path
     <input
       className="si-rename"
       aria-label={t('新名字')}
-      autoFocus
+      ref={takeFocus}
       defaultValue={titleOf(path)}
       onFocus={(e) => e.currentTarget.select()}
       onClick={(e) => e.stopPropagation()}

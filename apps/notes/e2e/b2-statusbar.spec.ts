@@ -7,6 +7,7 @@ import { expect, test } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { launch, tabOn } from './app'
+import { CLOCK } from './clock'
 
 const frameA = (vault: string) => {
   const ud = join(dirname(vault), 'user-data')
@@ -15,7 +16,7 @@ const frameA = (vault: string) => {
 }
 
 test('A 底栏右端：「译 · Claude Code」、本周提交、通知铃、AI；译点开能换引擎；铃列出说过的话', async () => {
-  const run = await launch({ '甲.md': '# 甲\n\n正文。\n', '乙.md': '# 乙\n\n正文。\n' }, { CN_AI_FAKE: '1', CN_TR_FAKE_CLI: 'codex=login' }, frameA)
+  const run = await launch({ '甲.md': '# 甲\n\n正文。\n', '乙.md': '# 乙\n\n正文。\n' }, { ...CLOCK, CN_AI_FAKE: '1', CN_TR_FAKE_CLI: 'codex=login' }, frameA)
   const { page } = run
   try {
     const bar = page.locator('footer.status')

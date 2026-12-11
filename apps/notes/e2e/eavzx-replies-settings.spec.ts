@@ -19,7 +19,7 @@ const PDF = '课程/线代/第3讲.pdf'
 const chat = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
 const reading = (page: Page) => page.getByRole('complementary', { name: '边读边问 AI' })
 const dlg = (page: Page) => page.getByRole('dialog', { name: '设置' })
-const toast = (page: Page) => dlg(page).getByTestId('settings-toast')
+const toast = (page: Page) => page.getByTestId('settings-toast')
 const list = (page: Page) => dlg(page).getByRole('group', { name: '快捷回复', exact: true })
 type Zone = '已启用' | '收进 ⋯' | '隐藏'
 const zone = (page: Page, name: Zone) => list(page).getByRole('list', { name, exact: true })

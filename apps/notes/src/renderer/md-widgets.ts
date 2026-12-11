@@ -1,4 +1,5 @@
-import { contentBlocks, imageEmbed, resolveLink, splitImageAlt, toggleTask, type MdBlock } from '@cn/format'
+import { contentBlocks, imageEmbed, isVideoPath, resolveLink, splitImageAlt, toggleTask, type MdBlock } from '@cn/format'
+import { wireVideo } from './media/video-player'
 import { parseTaskLine } from '@cn/tasks'
 import { syntaxTree } from '@codemirror/language'
 import { type EditorState, type Range, StateField, type Text } from '@codemirror/state'
@@ -171,13 +172,13 @@ const vaultPathOfSrc = (src: string) => (src.startsWith('cn-file://vault/') ? sr
 
 /** 看大图（PropsAttach.tsx 的 DocBigView 接 cn:big-view）：这一篇里画出来的全部图按先后排，从点的那一个看起 */
 function openBigView(view: EditorView, from: number) {
-  const items: { path: string; src: string }[] = []
+  const items: { path: string; src: string; video?: boolean }[] = []
   let at = 0
   view.state.field(widgets).between(0, view.state.doc.length, (_f, _t, d) => {
     const w = d.spec.widget
     if (!(w instanceof ImageWidget)) return
     if (w.from === from) at = items.length
-    items.push({ path: vaultPathOfSrc(w.src) ?? nameOfSrc(w.src), src: w.src })
+    items.push({ path: vaultPathOfSrc(w.src) ?? nameOfSrc(w.src), src: w.src, ...(isVideoPath(w.src) ? { video: true } : {}) })
   })
   if (!items.length) return
   // 关掉时光标放回点开时的那处（选中的那张图）：焦点还回来时页面上的选区落在图后面一行，编辑器读回来会差几个字
@@ -207,12 +208,29 @@ class ImageWidget extends WidgetType {
     const fig = document.createElement('div')
     // 段落里的一行图（白板卡片里图下面紧跟「—— 出处」）：下面那行字就是它的说明，不再留「加说明…」那一行的高（设计复审：出处离自己的图 33、离下一张 16，像下一张的图注）
     fig.className = 'cm-image' + (this.inPara ? ' in-para' : '')
-    const img = document.createElement('img')
     // 「我框的|268」：说明只露前半，图照写着的宽显示（读 PDF 的笔记写的是框在 PDF 上 100% 时的宽，Obsidian 的写法）
     const { caption, width } = splitImageAlt(this.embed && /^\d/.test(this.alt) ? '|' + this.alt : this.alt)
+    const video = isVideoPath(this.src)
+    // 本地视频（![](x.mp4)、![[x.mp4]]，task-va5o6）：画成播放器，播放规则见 media/video-player.ts；宽、说明、存在哪、点了看大图都同图
+    if (video) {
+      const v = document.createElement('video')
+      v.src = this.src
+      if (width) {
+        v.style.width = `${width}px`
+        v.style.maxWidth = '100%'
+      }
+      v.addEventListener('error', () => {
+        fig.classList.add('broken')
+        fig.textContent = tNow('视频打不开：{name}', { name: caption || nameOfSrc(this.src) })
+      })
+      wireVideo(v, { onOpen: () => openBigView(view, this.from) })
+      fig.appendChild(v)
+    }
+    const img = document.createElement('img')
     img.alt = caption
     img.draggable = false
-    img.src = this.src
+    // 视频不读成图（读了会报「图片打不开」把播放器换掉）
+    if (!video) img.src = this.src
     if (width) {
       img.style.width = `${width}px`
       img.style.maxWidth = '100%'
@@ -221,7 +239,7 @@ class ImageWidget extends WidgetType {
       fig.classList.add('broken')
       fig.textContent = `图片打不开：${caption || (this.embed ? decodeURIComponent(new URL(this.src).pathname.slice(1)) : this.src)}`
     })
-    fig.appendChild(img)
+    if (!video) fig.appendChild(img)
     // 「我框的」图（PDF、网页、视频上框一块问记进来的）：照原图比例整张显示，不按普通图的 220 高裁（task-xickf：视频框的那张下面一截被裁掉）
     const framed = !this.embed && /^((?:框选截图|我框的)(?: · 译文)?|整页)$/.test(caption.trim())
     if (framed) img.classList.add('framed')
@@ -278,6 +296,8 @@ class ImageWidget extends WidgetType {
     fig.appendChild(foot)
     fig.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return
+      // 当视频放的：点画面、控制条都交给播放器（点了才放）；要选中这一块点下面那行或左边的把手
+      if (e.target instanceof HTMLVideoElement && e.target.dataset.mode !== 'loop') return
       e.preventDefault()
       // 点图选中这一块（再按退格删掉）；光标不进原文
       const end = view.state.doc.lineAt(this.from).to

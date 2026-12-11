@@ -32,6 +32,7 @@ import './file-tree.css'
 import { bookName, usePairs } from '../read-along/store'
 import { openDream } from '../dream/nav'
 import { ClipRule, TreeStrip, useDreamTree } from '../dream/tree'
+import { holdKeys, takeFocus } from '../focus-hold'
 
 const OPEN_KEY = 'cn.treeOpen'
 /** 筛了类型时符合的不超过这么多篇，装着它们的文件夹自己展开 */
@@ -181,6 +182,8 @@ export function FileTree(props: {
   const [pages, setPages] = useState<Record<string, number>>({})
   /** 右键「重命名」：原地改名的那一篇或那个文件夹 */
   const [renaming, setRenaming] = useState<string | null>(null)
+  /** 开始改名：改名框挂上才拿焦点（右键菜单晚几毫秒才到），这中间打的字先接着、补进改名框（focus-hold.ts） */
+  const startRename = (path: string) => (holdKeys(), setRenaming(path))
   /** 点过的文件夹（新建笔记、文件夹放进它里面）；点文件后换成没有 */
   const [picked, setPicked] = useState<string | null>(null)
   /** 正在新建文件夹：在哪个文件夹里（'' 是最外层） */
@@ -717,7 +720,7 @@ export function FileTree(props: {
       <input
         className="si-rename"
         aria-label={t('新文件夹的名字')}
-        autoFocus
+        ref={takeFocus}
         placeholder={t('新文件夹')}
         onBlur={(e) => void makeFolder(parent, e.currentTarget.value)}
         onKeyDown={(e) => {
@@ -876,13 +879,13 @@ export function FileTree(props: {
         onClick={(e) => pick(e, d.path) || openFolder(d.path)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') openFolder(d.path)
-          if (isKey(e, 'rename')) setRenaming(d.path)
+          if (isKey(e, 'rename')) startRename(d.path)
         }}
         onContextMenu={(e) => {
           if (many && sel.has(d.path)) return groupMenu(e)
           setPicked(d.path)
           const el = e.currentTarget
-          void menuAt(e, folderMenu(d.path, { rename: () => setRenaming(d.path), newFolder: () => startFolder(d.path), look: () => setLook({ folder: d.path, el }), tree: treeMenu(d.path, el) }))
+          void menuAt(e, folderMenu(d.path, { rename: () => startRename(d.path), newFolder: () => startFolder(d.path), look: () => setLook({ folder: d.path, el }), tree: treeMenu(d.path, el) }))
         }}
       >
         {guides(g, depth, false)}
@@ -941,14 +944,14 @@ export function FileTree(props: {
             onClick={(e) => pick(e, n.path) || openFolder(n.path)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') openFolder(n.path)
-              if (isKey(e, 'rename')) setRenaming(n.path)
+              if (isKey(e, 'rename')) startRename(n.path)
             }}
             onContextMenu={(e) => {
               if (many && sel.has(n.path)) return groupMenu(e)
               setPicked(n.path)
               const el = e.currentTarget
               const clean = inAttDir(n.path) && att ? { n: cleanIn(n.path), run: () => void app().cleanAttachments(n.path) } : undefined
-              void menuAt(e, folderMenu(n.path, { rename: () => setRenaming(n.path), newFolder: () => startFolder(n.path), look: () => setLook({ folder: n.path, el }), tree: treeMenu(n.path, el), clean }))
+              void menuAt(e, folderMenu(n.path, { rename: () => startRename(n.path), newFolder: () => startFolder(n.path), look: () => setLook({ folder: n.path, el }), tree: treeMenu(n.path, el), clean }))
             }}
           >
             <span
@@ -1087,10 +1090,10 @@ export function FileTree(props: {
           onClick={(e) => (ghost ? openDream(ghost) : pick(e, realPath) || (setPicked(null), note && !pv ? app().openWithNote(realPath) : props.onOpen(realPath)))}
           onKeyDown={(e) => {
             if (e.key === 'Enter') (note && !pv ? app().openWithNote(realPath) : props.onOpen(realPath))
-            if (isKey(e, 'rename') && /\.md$/i.test(realPath)) setRenaming(realPath)
+            if (isKey(e, 'rename') && /\.md$/i.test(realPath)) startRename(realPath)
           }}
           onContextMenu={(e) =>
-            ghost ? e.preventDefault() : many && sel.has(realPath) ? groupMenu(e) : onFileMenu(e, realPath, { rename: () => setRenaming(realPath), ...(note ? { note: note.path } : {}), tree: treeMenu(realPath, e.currentTarget) })
+            ghost ? e.preventDefault() : many && sel.has(realPath) ? groupMenu(e) : onFileMenu(e, realPath, { rename: () => startRename(realPath), ...(note ? { note: note.path } : {}), tree: treeMenu(realPath, e.currentTarget) })
           }
         >
           {guides(mine, depth, items ? false : dbs.length > 0 || kids.length > 0)}

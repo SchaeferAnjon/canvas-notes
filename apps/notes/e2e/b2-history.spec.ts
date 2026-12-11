@@ -101,7 +101,7 @@ test('CN-116 + CN-108：删了课程文件夹、又改了左栏；历史只列�
     await doubt.dblclick()
     await expect(toast(page)).toHaveText('此笔记已删除：右键「恢复笔记」')
     // 提示前面一个 info（CN-108 小样）
-    await expect(toast(page).locator('.tl-ic')).toHaveCount(1)
+    await expect(toast(page).locator('.cn-toast-ic')).toHaveCount(1)
     await doubt.click({ button: 'right' })
     const fm = await openedMenu(run)
     expect(menuLabels(fm)).toEqual(['打开', '在新标签页中打开', '查看此版本', '恢复笔记', '在访达中显示', '拷贝路径'])
@@ -111,7 +111,8 @@ test('CN-116 + CN-108：删了课程文件夹、又改了左栏；历史只列�
     await expect(toast(page)).toContainText('已恢复「我的疑惑」')
     await expect(toast(page).getByRole('button')).toHaveText(['打开', '撤销'])
     // 前面一个绿色对勾（CN-108 小样）
-    await expect(toast(page).locator('.tl-ic.ok')).toHaveCount(1)
+    await expect(toast(page).locator('.cn-toast-ic')).toHaveCount(1)
+    await expect(toast(page)).toHaveAttribute('data-tone', 'ok')
     await expect(commits(page).first()).toHaveClass(/\bnew\b/)
     await expect(commits(page).first().locator('.subj')).toHaveText('恢复：课程/ecp/我的疑惑.md')
     await toast(page).getByRole('button', { name: '撤销' }).click()

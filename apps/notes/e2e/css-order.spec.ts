@@ -10,6 +10,7 @@ import { join } from 'node:path'
 
 test('主窗口只挂 skin、index 两份 CSS，先 skin 后 index', () => {
   const html = readFileSync(join(__dirname, '../out/renderer/index.html'), 'utf8')
-  const css = [...html.matchAll(/<link rel="stylesheet"[^>]*href="\.\/assets\/([a-z-]+)-[\w-]+\.css"/g)].map((m) => m[1])
+  // 文件名是「名字-8 位哈希.css」，哈希里也会有「-」（b75844a3c 打出来的是 index--KjVkhDQ.css）：从末尾截掉 8 位哈希，别按第一个「-」分
+  const css = [...html.matchAll(/<link rel="stylesheet"[^>]*href="\.\/assets\/([^"]+)"/g)].map((m) => m[1]!.replace(/-[\w-]{8}\.css$/, ''))
   expect(css).toEqual(['skin', 'index'])
 })

@@ -207,6 +207,7 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
   { id: 'pullOpen', pg: 'git', grp: '同步', label: '打开库时拉取', desc: '获取其他设备的修改', kw: '拉 pull 打开 启动' },
   { id: 'pushQuit', pg: 'git', grp: '同步', label: '退出前推送', desc: '退出时多等几秒', kw: '推 push 退出' },
   { id: 'conflict', pg: 'git', grp: '同步', label: '冲突处理', desc: '不同位置的修改自动合并；同一处修改时，原处保留远程版本，本机版本另存为副本，在「解决冲突」中选择', kw: '冲突 合并 conflict' },
+  { id: 'largeFiles', pg: 'git', grp: '大文件', label: '大于 20 MB 的文件', desc: '同步会变慢；GIF 可以转换为视频', kw: '大文件 GIF 动图 视频 MP4 转换 体积' },
   { id: 'ignore', pg: 'git', grp: 'Git 忽略', label: '忽略的文件', desc: '写在库里的 .gitignore', kw: 'gitignore 忽略 大文件 排除' },
   { id: 'backup', pg: 'git', grp: '备份', label: '每日备份到', desc: '未设置远程时，Git 历史仅保存在本机；另存一份到 iCloud 云盘或外接磁盘', kw: '备份 iCloud 外接盘 安全' },
   // ---------- 隐私和联网 ----------
@@ -240,6 +241,7 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
   { id: 'k-cmd-new-note', pg: 'keys', grp: '命令', label: '新建笔记', desc: '', kw: '快捷键 新建' },
   { id: 'kSnap', pg: 'keys', grp: '播放视频时', label: '记下这一刻', desc: '视频页', kw: '快捷键 视频 截图' },
   { id: 'kBox', pg: 'keys', grp: '播放视频时', label: '框一块问', desc: '视频页', kw: '快捷键 视频 框 问' },
+  { id: 'kVideoOn', pg: 'keys', grp: '播放视频时', label: '视频快捷键生效范围', desc: '仅视频页、所有网页', kw: '快捷键 视频 插件 扩展程序 冲突 沉浸式翻译' },
   // ---------- 对外接口（task-av5t8）：放在软件家族后面，搜「ParaRead」「家族」时家族那页排前面 ----------
   { id: 'mcpOn', pg: 'mcp', grp: '开关', label: '允许其他 AI 连接', desc: '仅限本机程序，不开放网络端口', kw: 'MCP 对外接口 Claude Code Codex 连接 接口 外部 AI' },
   { id: 'mcp-claude-code', pg: 'mcp', grp: 'AI 应用', label: 'Claude Code', kw: 'MCP 装上 claude mcp add 配置' },

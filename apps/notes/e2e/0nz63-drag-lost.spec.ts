@@ -8,6 +8,7 @@ import { expect, type Locator, type Page, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { editorText, launch, openAi, openNote, pane, type Running } from './app'
+import { CLOCK, day } from './clock'
 import { board as docBoard, openBoard } from './fixtures/board-doc'
 import { BOARD, BOARD_PATH, FILES as BOARD_FILES } from './fixtures/board-select'
 import { MAP, MAP_PATH, mapFiles } from './fixtures/mindmap-b1'
@@ -242,14 +243,8 @@ test('分栏拖条：左栏右边的线、中间和右栏之间的线，松手�
 })
 
 test('待办：拖一条到周条上某一天，松手丢在窗口外——小卡、落点亮圈收掉，日子不改，文件不变', async () => {
-  const pad = (n: number) => String(n).padStart(2, '0')
-  const day = (n: number) => {
-    const d = new Date()
-    d.setDate(d.getDate() + n)
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-  }
   const WTODO = `# 待办\n\n- [ ] 改第二章的开头 📅 ${day(2)}\n- [ ] 给编辑发邮件 📅 ${day(3)} 10:00\n`
-  const run = await launch({ '写作/待办.md': WTODO })
+  const run = await launch({ '写作/待办.md': WTODO }, CLOCK)
   const { page } = run
   try {
     await page.getByRole('navigation', { name: '左栏' }).getByRole('button', { name: '待办', exact: true }).click()

@@ -46,7 +46,7 @@ test('白板上改一张卡，切到文档就是那一段；文档里加一段�
     await page.keyboard.press('Meta+ArrowDown')
     await page.keyboard.type('冬天轮胎要带钉。')
     await board(page).locator('.board-wrap').click({ position: { x: 700, y: 760 } })
-    await expect(board(page).locator('.db-toast')).toContainText('已修改：文档中已同步此段')
+    await expect(page.locator('.db-toast')).toContainText('已修改：文档中已同步此段')
     await waitSaved(page)
     expect(file()).toContain('天黑前到住处。冬天轮胎要带钉。\n')
     // 切到文档：就是那一段
@@ -101,7 +101,7 @@ test('收件箱弹窗：速记拖进一列插进那一节（那篇移到废纸�
     await expect(col(page, '住哪').locator('.db-drop')).toHaveCount(1)
     await page.mouse.up()
     await expect(col(page, '住哪').locator('.db-card', { hasText: '蓝湖温泉要提前两周订' })).toBeVisible()
-    await expect(board(page).locator('.db-toast')).toContainText('已将收件箱中的条目添加到「住哪」')
+    await expect(page.locator('.db-toast')).toContainText('已将收件箱中的条目添加到「住哪」')
     await waitSaved(page)
     expect(file()).toContain('三晚。\n\n蓝湖温泉要提前两周订，周末更紧。\n\n## 路线')
     await expect.poll(() => readdirSafe(join(vault, '收件箱'))).not.toContain('蓝湖温泉要提前两周订.md')
@@ -117,7 +117,7 @@ test('收件箱弹窗：速记拖进一列插进那一节（那篇移到废纸�
     expect(file()).toMatch(/<!-- card id=d1 x=\d+ y=\d+ -->\n!\[\[Geography of Iceland\]\]\n$/)
     await expect.poll(() => readdirSafe(join(vault, '剪藏/冰岛十天环岛'))).toContain('Geography of Iceland.md')
     // 撤回（点在弹窗外面，弹窗收起）：卡没了，那篇回到收件箱
-    await board(page).locator('.db-toast').getByRole('button', { name: '撤销' }).click()
+    await page.locator('.db-toast').getByRole('button', { name: '撤销' }).click()
     await expect(drawer).toHaveCount(0)
     await expect(board(page).locator('.db-card.placed[data-face="clipnote"]')).toHaveCount(0)
     await expect.poll(() => readdirSafe(join(vault, '收件箱'))).toContain('Geography of Iceland.md')
@@ -171,8 +171,8 @@ test('工具板「数据库」：挑「住宿」放一张小表卡，「展开�
     await page.keyboard.press('Meta+a')
     await page.keyboard.type('3')
     await page.keyboard.press('Enter')
-    await expect(board(page).locator('.db-toast')).toContainText('已将「Mývatn 小屋」的 晚数 改为「3」')
-    await expect(board(page).locator('.db-toast .path')).toHaveText('写进 项目/住宿/Mývatn 小屋.md')
+    await expect(page.locator('.db-toast')).toContainText('已将「Mývatn 小屋」的 晚数 改为「3」')
+    await expect(page.locator('.db-toast .path')).toHaveText('写进 项目/住宿/Mývatn 小屋.md')
     await expect.poll(() => readFileSync(join(vault, '项目/住宿/Mývatn 小屋.md'), 'utf8')).toContain('晚数: 3')
     // 收起；文档里同一张表（同一个数据库块）
     await big.getByTestId('db-collapse').click()
@@ -244,7 +244,7 @@ test('旧白板（注释存列）第一次打开一次转成「## 列名」写�
     expect(await k1.evaluate((el) => [parseFloat((el as HTMLElement).style.left), parseFloat((el as HTMLElement).style.top)])).toEqual([44, 84])
     await expect(k1.locator('.kh')).toContainText('待办')
     await expect(board(page).locator('.db-card[data-id="k5"] .aifoot')).toHaveText('AI 总结的 · 2026-11-19')
-    await expect(page.locator('.status, footer').getByText('转为按「##」分列的写法')).toBeVisible()
+    await expect(page.getByTestId('toast-stack').getByText('转为按「##」分列的写法')).toBeVisible()
     const converted = readFileSync(path, 'utf8')
     expect(converted).toContain('<!-- column id=c1 x=1044 y=84 -->\n## 住哪')
     expect(converted).not.toContain('in=c1')
@@ -252,7 +252,7 @@ test('旧白板（注释存列）第一次打开一次转成「## 列名」写�
     expect(gitStatus(vault)).toBe('')
     await page.screenshot({ path: 'test-results/r9-converted.png' })
     // 撤回：文件回到转之前一个字节不差，照旧用以前的自由白板看
-    await page.locator('footer, .status').getByRole('button', { name: '撤销' }).click()
+    await page.getByTestId('toast-stack').getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => readFileSync(path, 'utf8')).toBe(old)
     await expect(pane(page).getByTestId('board')).toBeVisible()
     await expect.poll(() => log()).toMatch(/^撤销：白板改成按「##」分列：冰岛自驾\n/)
@@ -377,7 +377,7 @@ test('卡拖进另一个标签里的文档：停在标签上半秒切过去，�
     await expect.poll(() => log()).toMatch(/^挪了一段：《冰岛十天环岛》→《2026-W47》\n/)
     await expect.poll(() => gitStatus(vault)).toBe('')
     // 底栏撤回：两篇一起回去
-    await page.locator('footer, .status').getByRole('button', { name: '撤销' }).click()
+    await page.getByTestId('toast-stack').getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => boardFile()).toBe(FILES['项目/冰岛十天环岛.md'])
     await expect.poll(() => weekFile()).toBe(FILES['周记/2026-W47.md'])
   } finally {

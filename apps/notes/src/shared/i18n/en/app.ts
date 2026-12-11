@@ -300,4 +300,13 @@ export const APP: Table = {
   '隐藏「{name}」': 'Hide “{name}”',
   '显示「{name}」': 'Show “{name}”',
   '新建白板、数据库、文件夹': 'New board, database, folder',
+  // ---------- 大 GIF 转成视频（renderer/media/big-gif.ts、App.tsx，task-va5o6） ----------
+  '大 GIF 转视频::不用': 'Not now',
+  '大 GIF 转视频::转换': 'Convert',
+  '正在转换「{name}」': 'Converting “{name}”',
+  '已转换为视频：{name} · {size}': 'Converted to video: {name} · {size}',
+  '「{name}」转换失败：{err}': 'Couldn’t convert “{name}”: {err}',
+  '{text} · 转成视频约 {est}': '{text} · about {est} as a video',
+  '这张图 {size}，转成视频约 {est}': 'This image is {size}; about {est} as a video',
+  '「{name}」{size}，转成视频约 {est}': '“{name}” is {size}; about {est} as a video',
 }

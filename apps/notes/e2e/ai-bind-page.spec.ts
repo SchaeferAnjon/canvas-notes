@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { launch, leftView, openNote, tabOn } from './app'
+import { CLOCK } from './clock'
 
 const SHOTS = '/private/tmp/canvas-notes-visual/112-AI对话绑页面施工'
 
@@ -198,7 +199,7 @@ test('找回以前点「+」清掉的对话：Claude Code 留着的会话记录�
 })
 
 test('对话菜单按页归组：「这里」是这页的几段，「最近在别处问的」一行一页（路径、几段、展开看那页的几段）；「全部对话」按文件夹归组、能搜、点一段切回接着问；「挂到这一页」把那段搬过来', async () => {
-  const run = await launch(files, { CN_AI_FAKE: '1' })
+  const run = await launch(files, { ...CLOCK, CN_AI_FAKE: '1' })
   const { page } = run
   const menu = page.getByRole('menu', { name: '对话' })
   const follow = () => away(page).getByTestId('ai-follow').click()

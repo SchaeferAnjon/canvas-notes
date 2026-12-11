@@ -282,11 +282,14 @@ test(`收下归类后在外面把那篇改了名再点「撤销」：说清是�
     await expect(page.getByRole('button', { name: /^撤销$/ })).toHaveCount(0)
     await expect(toast(page).getByRole('button', { name: '在历史中查看' })).toHaveCount(1)
     await shotWindow(run, `r4-dream-undo-renamed-${frame}`)
-    // 窄窗口：提示条还在底栏里、一行（放不下省略号），按钮不被挤掉
+    // 窄窗口：提示在左栏最下面（task-ga8e5），按钮不被挤掉
     await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(960, 800))
     await page.waitForTimeout(400)
-    const h = (await toast(page).boundingBox())!.height
-    expect(h).toBeLessThanOrEqual(24)
+    {
+      const t = (await toast(page).boundingBox())!
+      const side = (await page.locator('aside.side').boundingBox())!
+      expect(t.x >= side.x && t.x + t.width <= side.x + side.width && t.y + t.height <= side.y + side.height).toBe(true)
+    }
     await expect(toast(page).getByRole('button', { name: '在历史中查看' })).toBeInViewport({ ratio: 1 })
     await shotWindow(run, `r4-dream-undo-renamed-${frame}-960`)
     await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1440, 900))

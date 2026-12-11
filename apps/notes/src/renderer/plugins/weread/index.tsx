@@ -2,12 +2,13 @@
  * 微信读书界面这半：主进程发来新划的一段，中间开着普通文档就插到光标处（引文 + 书名章节 + 回到微信读书的链接），提示「已加到《…》」；
  * 中间开的是书摘、首页、白板，或者设置里关了插入：不插光标处，等后台同步进书摘那一章后提示「已同步到《书名》· 章节」带「看一眼」（CN-118）。
  * 书摘开着（哪个标签都算）时，主进程把合并交给这里：在编辑器里插进那一章（和剪进文档同一条路），编辑器存盘，正在打的字不丢、不出冲突副本（CN-130）。
- * 提示在中间岛底部居中，整句不截；插不进去时说原因（没登录 · 去登录、没认出这本书）。
+ * 提示在左栏最下面（全软件同一份提示），整句不截；插不进去时说原因（没登录 · 去登录、没认出这本书）。
  * 设置 › 插件 里开关、登录（用的是右栏网页里的登录）、同步状态、上次同步的时间、「现在同步」。
  * 没有书架页、没有写想法的框（偏好「微信读书划线进左边文档」）：读书笔记就写在中间那篇里，书摘里的评价用引文下面的「写评价」。
  */
 import { when } from '../../../shared/when'
-import { Codicon, codiconEl } from '@cn/design'
+import { Codicon } from '@cn/design'
+import { showToast } from '@cn/design/toast'
 import { textChanges } from '@cn/format'
 import { Transaction } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
@@ -32,42 +33,21 @@ function openWeread() {
 
 type ToastIcon = 'check' | 'info' | 'warning'
 /**
- * 中间岛底部居中一条提示（小样 CN-118：深色、对勾、整句不截，窄了折行），几秒后自己收起，不抢焦点；
- * 带一个动作（看一眼、去登录）时能点，点了就收起
+ * 一条提示（小样 CN-118：对勾、整句不截，窄了折行），几秒后自己收起，不抢焦点；带一个动作（看一眼、去登录）时能点，点了就收起。
+ * 2026-12-10 起和全软件的提示同一份，弹在左栏最下面（偏好「提示弹在左栏底部」，task-ga8e5）
  */
 function toast(text: string, opts: { icon?: ToastIcon; action?: { label: string; run(): void }; ms?: number } = {}) {
-  const host = document.querySelector('main.center') ?? document.body
-  let el = document.getElementById('wr-toast')
-  if (!el || el.parentElement !== host) {
-    el?.remove()
-    el = document.createElement('div')
-    el.id = 'wr-toast'
-    el.className = 'wr-toast'
-    el.setAttribute('role', 'status')
-    host.appendChild(el)
-  }
-  el.classList.toggle('loose', host === document.body)
-  el.replaceChildren(codiconEl(opts.icon ?? 'check', 14, 'wr-ic' + (opts.icon === 'warning' ? ' warn' : '')))
-  const t = document.createElement('span')
-  t.className = 't'
-  t.textContent = text
-  el.append(t)
   const a = opts.action
-  if (a) {
-    const b = document.createElement('button')
-    b.type = 'button'
-    b.className = 'a'
-    b.textContent = a.label
-    b.addEventListener('mousedown', (e) => e.preventDefault())
-    b.addEventListener('click', () => {
-      el!.classList.remove('on')
-      a.run()
-    })
-    el.append(b)
-  }
-  el.classList.add('on')
-  clearTimeout((el as HTMLElement & { _t?: number })._t)
-  ;(el as HTMLElement & { _t?: number })._t = window.setTimeout(() => el!.classList.remove('on'), opts.ms ?? (a ? 5000 : 3500))
+  showToast({
+    key: 'weread',
+    testId: 'wr-toast',
+    className: 'wr-toast',
+    tone: opts.icon === 'warning' ? 'warn' : opts.icon === 'info' ? 'info' : 'ok',
+    text,
+    nonce: Date.now(),
+    ms: opts.ms ?? (a ? 5000 : 3500),
+    actions: a ? [{ label: a.label, run: a.run }] : [],
+  })
 }
 
 /** 划了线却取不到：说原因 */
@@ -111,7 +91,7 @@ async function onHighlight(p: { book: BookInfo; url: string; marks: Mark[]; inse
     await doc.save()
     void window.cn.logActivity('clip', doc.path)
     const title = path.split('/').pop()!.replace(/\.md$/, '')
-    toast(p.marks.length === 1 ? `已添加到《${title}》` : `已添加到《${title}》· ${p.marks.length} 段`)
+    toast(p.marks.length === 1 ? `已添加到《${title}》` : `已添加到《${title}》 · ${p.marks.length} 段`)
     return
   }
   if (p.sync === false) toast(`没插进文档，「划线和想法同步进${WEREAD_FOLDER}」也关着：这一段只在微信读书里`, { icon: 'info' })

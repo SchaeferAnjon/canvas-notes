@@ -1,5 +1,5 @@
 import { Codicon } from '@cn/design'
-import { bareUrls, type CiteRun, codeCite, detailsHead, findAutoCites, inlineMath, linkedSeen, mathBlockAt, wikiLabel } from '@cn/format'
+import { bareUrls, type CiteRun, codeCite, detailsHead, findAutoCites, inlineMath, isVideoPath, linkedSeen, mathBlockAt, wikiLabel } from '@cn/format'
 import type { ReactNode } from 'react'
 import { parseCallout } from './callout'
 import { autoLinkProps, type CiteScope, useCiteRun } from './cite-names'
@@ -404,11 +404,13 @@ export function inline(s: string, keyBase: string | number = '', math = true): R
       continue
     }
     // ![[图.png]]、![[图.png|300]]：要画图时（导出 PDF）画成图
-    const embed = imgSrc && s.startsWith('![[', p) ? /^!\[\[([^\]|\n#]+\.(?:png|jpe?g|gif|webp|svg|avif|bmp|heic))(?:\|([^\]\n]*))?\]\]/i.exec(s.slice(p)) : null
+    const embed = imgSrc && s.startsWith('![[', p) ? /^!\[\[([^\]|\n#]+\.(?:png|jpe?g|gif|webp|svg|avif|bmp|heic|mp4|mov|m4v|webm))(?:\|([^\]\n]*))?\]\]/i.exec(s.slice(p)) : null
     if (embed) {
       flush()
       const w = /^\d+$/.test(embed[2] ?? '') ? Number(embed[2]) : undefined
-      out.push(<img key={key} className="md-img" src={imgSrc!(embed[1]!.trim(), true)} alt={w ? '' : (embed[2] ?? '')} {...(w ? { width: w } : {})} />)
+      const src = imgSrc!(embed[1]!.trim(), true)
+      // ![[片段.mp4]]：导出 PDF 时印第一帧（task-va5o6）
+      out.push(isVideoPath(src) ? <video key={key} className="md-img" src={src} preload="auto" muted playsInline {...(w ? { width: w } : {})} /> : <img key={key} className="md-img" src={src} alt={w ? '' : (embed[2] ?? '')} {...(w ? { width: w } : {})} />)
       p += embed[0].length
       continue
     }
@@ -423,7 +425,10 @@ export function inline(s: string, keyBase: string | number = '', math = true): R
     }
     flush()
     // 正文中间的图片只留说明文字：卡片里放大图会把卡片撑得很长
-    if (t.startsWith('![') && imgSrc) out.push(<img key={key} className="md-img" src={imgSrc(linkHref(t), false)} alt={t.slice(2, t.indexOf(']'))} />)
+    if (t.startsWith('![') && imgSrc) {
+      const src = imgSrc(linkHref(t), false)
+      out.push(isVideoPath(src) ? <video key={key} className="md-img" src={src} preload="auto" muted playsInline /> : <img key={key} className="md-img" src={src} alt={t.slice(2, t.indexOf(']'))} />)
+    }
     else if (t.startsWith('![')) out.push(<span key={key} className="img-alt">{t.slice(2, t.indexOf(']')) || tNow('图片')}</span>)
     // 加粗里面的公式、代码照常排
     else if (t.startsWith('**')) out.push(<b key={key}>{inline(t.slice(2, -2), key, math)}</b>)

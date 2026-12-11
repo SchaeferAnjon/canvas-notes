@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { isoWeek } from '../src/shared/cmd-run'
 import { launch, openAi, tabOn } from './app'
+import { CLOCK, NOW } from './clock'
 import { LECTURE as PDF_BYTES } from './fixtures/pdf'
 import { solidPng } from './fixtures/png'
 
@@ -475,15 +476,16 @@ const THIS_WEEK_BOOK = '---\n类型: 书摘\nbookId: 9900001\n---\n# 人类简�
 
 test('写这周的周记：读了什么照这周新划的线、问过的问题写；同一周再写一次并进那一篇，回答和「打开」指真写进去的那篇（task-iztii、task-f4kf7）', async () => {
   test.setTimeout(150_000)
-  const week = isoWeek(new Date())
+  // 「这周」是软件的这周：钟定在今天中午（e2e/clock.ts），周日半夜跑也是同一周
+  const week = isoWeek(new Date(NOW))
   const weekPath = `周记/${week} 周记.md`
   const run = await launch(
     { '课程/梯度下降.md': '# 梯度下降\n\n学习率太大会震荡。\n', [BOOK_PATH]: NEW_BOOK, [NEW_BOOK_PATH]: THIS_WEEK_BOOK, '课程/机器学习/Lecture05.pdf': PDF_BYTES, '课程/机器学习/Lecture05 笔记.md': L5_NOTE([OLD_Q, NEW_Q]) },
     // 中文系统（审核里真跑时 LANG=zh_CN.UTF-8）：git 的报错是中文的，软件不能靠认英文报错判断「那时还没有这一篇」
-    { CN_AI_FAKE: '1', LANG: 'zh_CN.UTF-8', LC_ALL: 'zh_CN.UTF-8' },
+    { ...CLOCK, CN_AI_FAKE: '1', LANG: 'zh_CN.UTF-8', LC_ALL: 'zh_CN.UTF-8' },
     (vault) => {
       // 三周前就有的：书摘里第一条划线、笔记里第一问（这周以前的不该写进这周的周记）；《人类简史》这周才有
-      const was = new Date(Date.now() - 21 * 86_400_000).toISOString()
+      const was = new Date(NOW - 21 * 86_400_000).toISOString()
       writeFileSync(join(vault, BOOK_PATH), OLD_BOOK)
       writeFileSync(join(vault, '课程/机器学习/Lecture05 笔记.md'), L5_NOTE([OLD_Q]))
       rmSync(join(vault, NEW_BOOK_PATH))

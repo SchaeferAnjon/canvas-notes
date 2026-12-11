@@ -3,6 +3,7 @@
  * 导入在主进程后台跑：窗口关了也接着导，中间栏底下一条小进度；导完提示带「撤回」。
  * 导进来的先进收件箱，归类改名留给梦游（预览后再收下）；整个 Obsidian 库导进来时原来的文件夹原样放在库的最外层（task-wniqx）。
  */
+import { Toast } from '@cn/design/toast'
 import { Codicon } from '@cn/design'
 import { AiIcon } from '../engine-logo'
 import { useEffect, useMemo, useState } from 'react'
@@ -73,36 +74,43 @@ export function ImportHost(props: { onOpenInbox(): void; onShowFiles(): void; on
           onReset={() => setProgress(null)}
         />
       )}
+      {/* 窗口关着时的进度和导完那一句：和全软件的提示同一份，弹在左栏最下面（偏好「提示弹在左栏底部」，task-ga8e5） */}
       {!open && running && (
-        <div className="imp-pill" role="status" data-testid="import-pill">
-          <span className="pd" />
-          <span>
-            {`正在导入${kind === 'notes' ? '备忘录' : '旧笔记'} ·`} <span className="num">{progress.done}</span> / <span className="num">{progress.total || '…'}</span>
-          </span>
-          <span className="bar" aria-hidden>
-            <i style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 4}%` }} />
-          </span>
-          <button className="btn btn-ghost btn-sm" onClick={() => openImport()}>
-            看看
-          </button>
-        </div>
+        <Toast
+          slot="import"
+          testId="import-pill"
+          className="imp-pill"
+          tone="none"
+          text={
+            <>
+              <span>
+                {`正在导入${kind === 'notes' ? '备忘录' : '旧笔记'} ·`} <span className="num">{progress.done}</span> / <span className="num">{progress.total || '…'}</span>
+              </span>
+              <span className="bar" aria-hidden>
+                <i style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 4}%` }} />
+              </span>
+            </>
+          }
+          full={`正在导入${kind === 'notes' ? '备忘录' : '旧笔记'}`}
+          ms={0}
+          actions={[{ label: '看看', stay: true, run: () => openImport() }]}
+        />
       )}
-      {!open && doneToast && (
-        <div className="toast-cn with-act imp-done-toast" role="status" data-testid="import-toast">
-          <Codicon name="check" size={14} className="ok" />
-          <span>
-            {`已导入 ${doneToast.notes} ${doneToast.source === '备忘录' ? '条' : '篇'}，${doneToast.dir ? `在 ${doneToast.dir}` : '原样放在库的根目录'}`}
-          </span>
-          {doneToast.commit && (
-            <button className="btn btn-ghost btn-sm" onClick={() => void undo(doneToast)}>
-              <Codicon name="discard" size={14} />
-              撤销
-            </button>
-          )}
-          <button className="btn btn-ghost btn-sm" onClick={() => (setDoneToast(null), openImport())}>
-            看看
-          </button>
-        </div>
+      {!open && !running && doneToast && (
+        <Toast
+          slot="import"
+          testId="import-toast"
+          className="toast-cn with-act imp-done-toast"
+          tone="ok"
+          text={`已导入 ${doneToast.notes} ${doneToast.source === '备忘录' ? '条' : '篇'}，${doneToast.dir ? `在 ${doneToast.dir}` : '原样放在库的根目录'}`}
+          ms={0}
+          actions={
+            [
+              ...(doneToast.commit ? [{ label: '撤销', icon: 'discard' as const, stay: true, run: () => void undo(doneToast) }] : []),
+              { label: '看看', run: () => (setDoneToast(null), openImport()) },
+            ]
+          }
+        />
       )}
     </>
   )

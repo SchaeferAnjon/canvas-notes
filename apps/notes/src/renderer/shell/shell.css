@@ -527,7 +527,7 @@
   align-items: center;
   min-width: 0;
 }
-.status.previewing > :not(.pv-slot):not(.ai-corner):not(.st-toast) {
+.status.previewing > :not(.pv-slot):not(.ai-corner) {
   display: none;
 }
 .status .pv-bar {
@@ -1999,41 +1999,12 @@
   color: var(--t1);
 }
 
-/* 底栏正中的提示：不压内容（用户 2026-11-16：toast 压住了卡片） */
-.status .st-toast {
+/* 底栏中间空出来，后面几项靠右 */
+.status .st-sp {
   flex: 1;
   min-width: 0;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  height: 100%;
 }
-.status .st-toast .toast-cn {
-  position: static;
-  transform: none;
-  max-width: 100%;
-  height: 20px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 4px 0 10px;
-  border-radius: 5px;
-  background: var(--solid);
-  color: var(--solid-t);
-  box-shadow: none;
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-  animation: st-in 0.18s ease-out;
-}
-.status .st-toast .toast-cn > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* 截短了：能点开看全文（NoticeFull） */
-.status .st-toast .toast-cn > span.cut {
-  cursor: pointer;
-}
+/* 提示截短时点开看全文（NoticeFull）：提示本身 2026-12-10 起在左栏最下面（@cn/design/toast，task-ga8e5） */
 .toast-full {
   position: fixed;
   z-index: 60;
@@ -2080,52 +2051,11 @@
 .toast-full .btn:hover {
   background: rgba(127, 127, 127, 0.45);
 }
-/* 提示前面的小图标：放回了是绿色对勾（往提示条的字色混一半，深浅底上都看得清），说明是 info */
-.status .st-toast .toast-cn .tl-ic {
-  flex: none;
-  margin-right: -2px;
-}
-.status .st-toast .toast-cn .tl-ic.ok {
-  color: color-mix(in srgb, var(--green) 55%, var(--solid-t));
-}
-.status .st-toast .toast-cn:not(.with-act) {
-  padding-right: 10px;
-}
-.status .st-toast .toast-cn .btn {
-  height: 16px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: 3px;
-  background: rgba(127, 127, 127, 0.3);
-  color: inherit;
-  font-size: 12px;
-}
-.status .st-toast .toast-cn .btn:hover {
-  background: rgba(127, 127, 127, 0.45);
-}
-/* 手机请打开全能模式那一句：「不要」不铺底，「允许」是这条里唯一的主按钮（提示条本身是 --solid 底，按钮反过来） */
-.status .st-toast .toast-cn .btn.toast-plain {
-  background: transparent;
-}
-.status .st-toast .toast-cn .btn.toast-plain:hover {
-  background: rgba(127, 127, 127, 0.3);
-}
-.status .st-toast .toast-cn .btn.toast-solid {
-  background: var(--solid-t);
-  color: var(--solid);
-}
-.status .st-toast .toast-cn .btn.toast-solid:hover {
-  background: var(--solid-t);
-  opacity: 0.88;
-}
 @keyframes st-in {
   from {
     opacity: 0;
     transform: translateY(6px);
   }
-}
-.status.previewing > .st-toast {
-  display: flex;
 }
 
 /* A：设置是中间一个标签 */

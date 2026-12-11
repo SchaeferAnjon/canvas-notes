@@ -105,7 +105,7 @@ for (const skin of ['sky', 'petrol'] as const) {
       await keyBtn.click()
       await page.keyboard.press('Alt+g')
       await dlg(page).getByRole('button', { name: /^保存/ }).click()
-      await expect(dlg(page).getByTestId('settings-toast')).toContainText('已添加到工具栏')
+      await expect(page.getByTestId('settings-toast')).toContainText('已添加到工具栏')
       await shot(run, `3-settings-list-${skin}`)
       await dlg(page).getByTestId('selbar-preview').getByRole('radio', { name: 'PDF' }).click()
       await shot(run, `3b-preview-pdf-${skin}`)

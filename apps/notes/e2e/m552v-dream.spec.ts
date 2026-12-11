@@ -189,7 +189,7 @@ test('11 新建的、挪走的「打开」不灰：新建的 HTML 开梦游分�
     // 旧的：HTML 那段文件条上的「打开这篇」灰着
     const open = center(page).locator(`[data-testid="dream-open"], [data-file="${VIZ}"] .dv-fh button:has-text("打开")`).first()
     await expect(open).toBeEnabled()
-    await expect(open).toHaveText('打开「旋转矩阵.html」· 梦游分支上的')
+    await expect(open).toHaveText('打开「旋转矩阵.html」 · 梦游分支上的')
     await open.click()
     await expect(acts(page).getByTestId('page-note')).toContainText('梦游做的可视化')
     await expect(page.frameLocator('.htmlpane:not([hidden]) [data-testid="html-frame"]').locator('h1')).toHaveText('第 2 页 · 拖动角度')

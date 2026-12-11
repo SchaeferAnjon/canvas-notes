@@ -75,6 +75,9 @@ const KINDS: [kind: string, att: string, file: string, text: string][] = [
   ['链着它所在的文件夹', '附件/k/整组/g1.png', '写作/整组.md', '# 整组\n\n[这组图](../附件/k/整组/)\n'],
   ['附件里的 svg 引用别的图', '附件/k/svg-inner.png', '附件/k/外框.svg', '<svg xmlns="http://www.w3.org/2000/svg"><image href="svg-inner.png"/></svg>'],
   ['文档用的 svg 本身', '附件/k/外框.svg', '写作/svg.md', '# svg\n\n![](../附件/k/外框.svg)\n'],
+  // 本地视频（task-va5o6）：和图一样的写法，一样算用着
+  ['文档：本地视频 ![](x.mp4)', '附件/k/片段.mp4', '写作/视频.md', '# 视频\n\n![片段](../附件/k/片段.mp4)\n'],
+  ['文档：本地视频 ![[x.mov|300]]', '附件/k/演示.mov', '写作/视频2.md', '# 视频2\n\n![[演示.mov|300]]\n'],
 ]
 
 /** 拿不准的：附件 → 为什么 */

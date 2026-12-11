@@ -4,6 +4,7 @@ import { type FileEntry, fileName, folderOfPath, matchFiles, progressDone } from
 import { fileIcon } from '../Palette'
 import { recentFiles, useVaultFiles } from '../files/store'
 import { useT } from '../i18n'
+import { takeFocus } from '../focus-hold'
 
 /** PDF 问到哪：问完一个勾，问了一些「5/10」，没开始什么都不写 */
 export function Progress(props: { p: FileEntry['progress'] }) {
@@ -64,7 +65,7 @@ export function QuickOpen(props: { onOpen(path: string): void; onOpenFolder?(pat
         <div className="pal-in">
           <Codicon name="go-to-file" size={18} />
           <input
-            autoFocus
+            ref={takeFocus}
             aria-label={t('快速打开文件')}
             placeholder={t('快速打开…')}
             value={q}

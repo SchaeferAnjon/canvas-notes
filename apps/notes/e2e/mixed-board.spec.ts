@@ -153,7 +153,7 @@ test('样本：按「##」分列、按来源分小列、问答成组旁支在下
     await page.keyboard.press('Meta+ArrowDown')
     await page.keyboard.type('（我补）')
     await board(page).locator('.board-wrap').click({ position: { x: 20, y: 600 } })
-    await expect(board(page).locator('.db-toast')).toContainText('已修改')
+    await expect(page.locator('.db-toast')).toContainText('已修改')
     await waitSaved(page)
     const edited = read(run, MX_NOTE)
     // 改的那一行变了；AI 块头上照 ai-block.ts 的规矩多一个「改过」（文档里改 AI 回答也一样），别的一个字不动
@@ -171,7 +171,7 @@ test('样本：按「##」分列、按来源分小列、问答成组旁支在下
     await page.keyboard.press('Meta+ArrowDown')
     await page.keyboard.type('（对）')
     await board(page).locator('.board-wrap').click({ position: { x: 20, y: 600 } })
-    await expect(board(page).locator('.db-toast')).toContainText('已修改')
+    await expect(page.locator('.db-toast')).toContainText('已修改')
     await waitSaved(page)
     expect(read(run, MX_NOTE)).toBe(edited.replace('谁挨着谁就丢了。\n', '谁挨着谁就丢了。（对）\n'))
   } finally {

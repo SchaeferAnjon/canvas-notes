@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import electronPath from 'electron'
 import { openNote, pane, rmRoot } from './app'
+import { CLOCK } from './clock'
 
 const SHOTS = process.env.SHOT_DIR
 const NOTE = '项目/学习计划/调研/情绪识别调研.md'
@@ -113,7 +114,7 @@ async function open(w: World, skin: 'mint' | 'petrol') {
   const app = await electron.launch({
     executablePath: electronPath as unknown as string,
     args: [join(__dirname, '../out/main/index.js')],
-    env: { ...process.env, CN_VAULT: w.mac, CN_USER_DATA: userData, CN_E2E: '1', CN_NO_AX: '1', CN_QUICK_KEY: 'Alt+Command+Shift+F19', CN_TRASH_DIR: join(w.root, 'trash'), CN_ICLOUD_CONTAINER: join(w.root, 'icloud'), CN_SYNC_SOON_MS: '300', CN_EMBED_DELAY_MS: '600000' },
+    env: { ...process.env, ...CLOCK, CN_VAULT: w.mac, CN_USER_DATA: userData, CN_E2E: '1', CN_NO_AX: '1', CN_QUICK_KEY: 'Alt+Command+Shift+F19', CN_TRASH_DIR: join(w.root, 'trash'), CN_ICLOUD_CONTAINER: join(w.root, 'icloud'), CN_SYNC_SOON_MS: '300', CN_EMBED_DELAY_MS: '600000' },
   })
   const page = await app.firstWindow()
   await expect(page.locator('.vault b')).toHaveText('测试库')

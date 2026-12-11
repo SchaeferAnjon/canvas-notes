@@ -30,11 +30,11 @@ test('外部改动还没送到就存卡、撞上同一段：白板底部说出�
     await expect.poll(copies).toHaveLength(1)
     const copy = copies()[0]!.replace(/\.md$/, '')
     const said = `《写作计划》的同一段在外部被修改：已保留本地版本，外部版本已存为《${copy}》`
-    const toast = board.getByTestId('board-toast')
+    const toast = page.getByTestId('board-toast')
     await expect(toast).toContainText(said)
     await expect(toast).not.toContainText('已修改：文档中已同步此段')
-    // 底栏也是这一句
-    await expect(page.locator('.toast-cn')).toContainText(said)
+    // 软件的提示也说了这一句：和白板这条是同一句，左栏底部只出一条（带「打开」的这条，task-ga8e5）
+    await expect(page.getByTestId('toast-stack').locator('.cn-toast', { hasText: said })).toHaveCount(1)
     await toast.getByRole('button', { name: '打开' }).click()
     await expect(tabOn(page)).toHaveText(copy)
   } finally {

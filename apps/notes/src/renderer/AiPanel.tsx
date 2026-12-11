@@ -103,6 +103,7 @@ import { folderLabel as dirLabel } from './vault-name'
 import { NoteTip, TargetMenu } from './ai-note-target'
 import { anchorOf, type PopAnchor } from './pop-place'
 import { ipcOn } from './crash/ipc'
+import { focusSoon } from './focus-hold'
 
 type Msg = C.Msg
 type Action = NonNullable<Msg['actions']>[number]
@@ -1234,7 +1235,7 @@ export function AiPanel(props: AiPanelProps) {
               onRetry: () => void run(q),
               onRephrase: () => {
                 setInput(q)
-                requestAnimationFrame(() => box.current?.focus())
+                focusSoon(() => box.current)
               },
             }
           : {})}

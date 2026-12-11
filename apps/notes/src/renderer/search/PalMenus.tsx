@@ -9,6 +9,7 @@ import { comboOf } from '../../shared/cmd-keys'
 import { AREA_NAME, keyDef } from '../../shared/cmd-table'
 import { useT } from '../i18n'
 import { checkKey, keyFor } from '../keys'
+import { focusSoon } from '../focus-hold'
 
 const W = 230
 const SUB_W = 170
@@ -72,7 +73,7 @@ export function RowMenu(props: {
     } else if (e.key === 'ArrowRight' && (document.activeElement as HTMLElement | null)?.dataset.sub) {
       e.preventDefault()
       setSub(true)
-      requestAnimationFrame(() => ref.current?.querySelector<HTMLButtonElement>('.pal-sub [role=menuitem]')?.focus())
+      focusSoon(() => ref.current?.querySelector<HTMLButtonElement>('.pal-sub [role=menuitem]'))
     } else if (e.key === 'ArrowLeft' && sub) {
       e.preventDefault()
       setSub(false)

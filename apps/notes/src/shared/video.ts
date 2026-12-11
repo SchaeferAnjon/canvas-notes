@@ -474,6 +474,83 @@ export function parseMoment(text: string): MomentInfo | null {
   return info
 }
 
+/** 文档里视频那几块的块头：视频卡、时刻、问答（同 renderer/video/block-head.ts 的 HEAD，多认出秒数） */
+const BLOCK_HEAD = /^<!--\s*(video|moment|moment-ask)\s+video=(\S+)(?:\s+t=([\d.]+))?\s*-->\s*$/
+
+/** 同一秒（列表、文件名、块里都按 mm:ss 显示）：重记的算同一刻 */
+export const sameSecond = (a: number, b: number) => Math.floor(a) === Math.floor(b)
+
+/** mm:ss、h:mm:ss → 秒 */
+const secOf = (s: string) => s.split(':').reduce((n, x) => n * 60 + Number(x), 0)
+
+/**
+ * 第 i 行块头那一块显示的是哪一秒：块里「▶ 01:46 ·」那一行（截图 ![01:46]），没有就按块头的秒数。
+ * 块头的秒数四舍五入到 0.1（106.96 写成 107），显示和截图名按整秒往下取（01:46），过了整秒那一下两边差一秒，所以先认显示的
+ */
+function shownSecond(lines: string[], i: number, t: number): number {
+  for (let k = i + 1; k < lines.length && lines[k]!.trim() !== ''; k++) {
+    const m = /^\[▶ ([\d:]+) · /.exec(lines[k]!.trim()) ?? /^!\[([\d:]+)\]\(/.exec(lines[k]!.trim())
+    if (m) return secOf(m[1]!)
+  }
+  return Math.floor(t)
+}
+
+/**
+ * 记下这一刻放进一篇文档的哪里（task-b9xuk，给用户的规则写在 DESIGN.v3.md 视频那一节）：
+ * 同一个视频的时刻按时间先后排在视频卡下面。新的一刻放在比它早的那条（连同那条后面自己写的字）之后、比它晚的那条之前；
+ * 它比这篇里这个视频的都晚：放在最后一条后面自己写的字之后（到另一个视频的块为止，没有就到文末）。
+ * 问答块（moment-ask）也按它的秒数排，视频卡算最早的。
+ * - same：这一秒已经记过一条（重记）：换掉那一块（块头到它下面第一个空行），后面自己写的字不动；
+ * - at：插在这个位置（insertBlockAt 的位置：它上面那个空行、或那一段最后一行行尾）；
+ * - null：这篇里还没有这个视频的任何一块（视频卡、时刻、问答都没有）：视频卡和这一刻一起插在光标处（不拆开光标所在那一块）。
+ * 编辑器里（renderer/video/actions.ts 的 place）和主进程写没开着的那篇（main/video appendInbox）都用它。
+ */
+export function momentSlot(text: string, key: string, t: number): { same: { from: number; to: number } } | { at: number } | null {
+  const lines = text.split('\n')
+  const starts: number[] = []
+  let off = 0
+  for (const l of lines) {
+    starts.push(off)
+    off += l.length + 1
+  }
+  const lineEnd = (i: number) => starts[i]! + lines[i]!.length
+  const anchors: { i: number; t: number; kind: string }[] = []
+  /** 最后一个锚点后面，第一块别的视频的（它前面就是这个视频这一段的末尾） */
+  let other = -1
+  lines.forEach((l, i) => {
+    const m = BLOCK_HEAD.exec(l.trim())
+    if (!m) return
+    if (m[2] === key) {
+      anchors.push({ i, t: m[1] === 'video' ? -1 : Number(m[3] ?? 0), kind: m[1]! })
+      other = -1
+    } else if (anchors.length && other < 0) other = i
+  })
+  if (!anchors.length) return null
+  const same = anchors.find((a) => a.kind === 'moment' && shownSecond(lines, a.i, a.t) === Math.floor(t))
+  if (same) {
+    let e = same.i
+    while (e + 1 < lines.length && lines[e + 1]!.trim() !== '') e++
+    return { same: { from: starts[same.i]!, to: lineEnd(e) } }
+  }
+  const later = anchors.find((a) => a.kind !== 'video' && a.t > t)
+  // 插在比它晚的那条上面（它上面那一行：通常是隔开的空行）
+  if (later && later.i > 0) return { at: lineEnd(later.i - 1) }
+  if (other >= 0) return { at: lineEnd(other - 1) }
+  return { at: text.length }
+}
+
+/** 这篇里有没有这个视频 t 那一秒的时刻或问答（「记下的时刻」列表和笔记对账用） */
+export function hasMomentAt(text: string, key: string, t: number): boolean {
+  const lines = text.split('\n')
+  return lines.some((l, i) => {
+    const m = BLOCK_HEAD.exec(l.trim())
+    if (!m || m[1] === 'video' || m[2] !== key) return false
+    const at = Number(m[3] ?? -1)
+    return Math.abs(at - t) < 0.06 || shownSecond(lines, i, at) === Math.floor(t)
+  })
+}
+
+
 /** 认视频卡（白板卡片正文：封面 + 标题链接 + 频道行；文档里前面多一行注释） */
 export function parseVideoCard(text: string): { ref: VideoRef; url: string; title: string; cover: string | null; meta: string } | null {
   const all = text.split('\n').map((l) => l.trim())

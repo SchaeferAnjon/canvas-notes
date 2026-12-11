@@ -11,7 +11,7 @@ import { createServer, type Server } from 'node:http'
 import { dirname, join } from 'node:path'
 import { accelOf } from '../src/shared/cmd-keys'
 import { KEYMAP } from '../src/shared/cmd-table'
-import { acts, editorText, launch, openAi, openNote, pane, type Running, tabOn, waitSaved } from './app'
+import { acts, aiEntry, editorText, launch, openAi, openNote, pane, type Running, tabOn, waitSaved } from './app'
 import { LECTURE } from './fixtures/pdf'
 import { CHECKS, CTXS, focusCtx, inWeb, KEY_FILES, type KeyRun, keysNow, openWeb, palette, press, pressInWeb, web } from './keys-checks'
 
@@ -438,6 +438,31 @@ test('AI 输入框里打着字按全局键：照样跑，输入框里的字不�
     await expect(ask).toHaveValue('写到一半')
     await page.keyboard.press('Meta+Backslash')
     await expect(page.locator('.win')).not.toHaveClass(/side-hidden/)
+  } finally {
+    await run.close()
+  }
+})
+
+test('网页有焦点、AI 开在网页后面（右栏标签还在、没露出来）：按 ⌘J 把 AI 换到前面，再按收起，网页回到前面', async () => {
+  const run = await launch(KEY_FILES)
+  const { page } = run
+  const ai = page.getByRole('tab', { name: /^AI/ })
+  try {
+    await openNote(page, '第一条')
+    await openAi(page)
+    await openWeb(page, `${base}/`)
+    // 网页开在 AI 那一组、换到前面：AI 标签还在（× 也叫「收起 AI」），入口是「打开 AI」
+    await expect(ai).toHaveAttribute('aria-selected', 'false')
+    await expect(ai.getByRole('button', { name: '收起 AI', exact: true })).toHaveCount(1)
+    await expect(aiEntry(page)).toHaveAttribute('aria-pressed', 'false')
+    await pressInWeb(run, '⌘J')
+    await expect(ai).toHaveAttribute('aria-selected', 'true')
+    await expect(aiEntry(page)).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('textbox', { name: '问 AI' })).toBeVisible()
+    await pressInWeb(run, '⌘J')
+    await expect(ai).toHaveCount(0)
+    await expect(aiEntry(page)).toHaveAttribute('aria-pressed', 'false')
+    await expect(web(page).locator('webview.on')).toBeVisible()
   } finally {
     await run.close()
   }

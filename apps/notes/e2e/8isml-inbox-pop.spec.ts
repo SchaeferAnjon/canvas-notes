@@ -11,6 +11,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { acts, launch, pane, type Running, tabOn, waitSaved, widenRight } from './app'
+import { CLOCK, day } from './clock'
 import { board, col, FILES, openBoard } from './fixtures/board-doc'
 
 const pop = (page: Page) => board(page).getByRole('dialog', { name: '收件箱' })
@@ -21,22 +22,20 @@ const settled = async (page: Page) => {
 }
 const btn = (page: Page) => pane(page).getByTestId('db-inbox')
 const box = async (l: ReturnType<Page['locator']>) => (await l.boundingBox())!
-const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
 /** 收件箱 45 条：今天 6 条、更早 39 条（created 写在开头，按它分组） */
 function many(): Record<string, string> {
   const files: Record<string, string> = Object.fromEntries(Object.entries(FILES).filter(([k]) => !k.startsWith('收件箱/')))
-  const today = ymd(new Date())
+  const today = day(0)
   for (let i = 1; i <= 6; i++) files[`收件箱/今天 ${i}.md`] = `---\ncreated: ${today} 00:0${i}\n---\n今天第 ${i} 条速记。\n`
   for (let i = 1; i <= 39; i++) {
-    const d = new Date(Date.now() - (2 + Math.floor(i / 4)) * 86400_000)
-    files[`收件箱/更早 ${i}.md`] = `---\ncreated: ${ymd(d)} 09:${String(i).padStart(2, '0')}\n---\n更早第 ${i} 条速记。\n`
+    files[`收件箱/更早 ${i}.md`] = `---\ncreated: ${day(-(2 + Math.floor(i / 4)))} 09:${String(i).padStart(2, '0')}\n---\n更早第 ${i} 条速记。\n`
   }
   return files
 }
 
 async function start(files: Record<string, string>, w: number) {
-  const run = await launch(files)
+  const run = await launch(files, CLOCK)
   await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 900))
   await openBoard(run.page, '冰岛十天环岛')
   if (w) await centerTo(run.page, w)

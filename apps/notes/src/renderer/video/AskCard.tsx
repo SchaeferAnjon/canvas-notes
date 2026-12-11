@@ -36,6 +36,7 @@ import { useNoteSwitch } from '../ai-note-switch'
 import { hideToolMarkup } from '../../shared/tool-markup'
 import './ask-card.css'
 import { ipcOn } from '../crash/ipc'
+import { focusSoon, handKeys } from '../focus-hold'
 
 /** 最近一次进出全屏的时间（网页全屏是宿主的 <webview> 全屏，宿主也收得到 fullscreenchange） */
 let lastFullscreenChange = -Infinity
@@ -120,7 +121,7 @@ function Card({ c, pageUrl }: { c: AskCardState; pageUrl: string }) {
   useLayoutEffect(() => {
     if (!pos || focused.current) return
     focused.current = true
-    input.current?.focus({ preventScroll: true })
+    handKeys(input.current)
   }, [pos])
   // 回答长出来时跟着往下走，这一问（问的那句）顶到上沿就停住：长回答从头读得到；答的时候自己滚过就不再跟，下一问再跟
   const follow = useRef({ n: -1, off: false, set: 0 })
@@ -217,7 +218,7 @@ function Card({ c, pageUrl }: { c: AskCardState; pageUrl: string }) {
   const quoteIn = (quote: string) => {
     setQ((x) => `「${quote}」${x}`)
     if (sideOpen) wake()
-    else requestAnimationFrame(() => input.current?.focus())
+    else focusSoon(() => input.current)
   }
 
   return (
@@ -311,7 +312,7 @@ function Card({ c, pageUrl }: { c: AskCardState; pageUrl: string }) {
                             onRephrase: () => {
                               setQ(t.q)
                               if (sideOpen) wake()
-                              else requestAnimationFrame(() => input.current?.focus())
+                              else focusSoon(() => input.current)
                             },
                           }
                         : {})}

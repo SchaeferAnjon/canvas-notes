@@ -127,7 +127,7 @@ test('顶上提示条和选中操作条同时在：两者不相交，「摆回�
     await clickCenter(page, reset)
     await expect(board(page).locator('.db-card.placed')).toHaveCount(0)
     await expect(hint(page)).toHaveCount(0)
-    await expect(board(page).locator('.db-toast')).toContainText('已还原布局')
+    await expect(page.locator('.db-toast')).toContainText('已还原布局')
     await waitSaved(page)
     expect(file()).toBe(FILES[TRAVEL])
 

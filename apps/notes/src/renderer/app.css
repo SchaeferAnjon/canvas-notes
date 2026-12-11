@@ -379,33 +379,6 @@ button.bi[data-testid='git-changed']:disabled {
   background: var(--red);
 }
 
-/* ---------- 提示 ---------- */
-.toast-cn {
-  position: absolute;
-  left: 50%;
-  bottom: 24px;
-  transform: translateX(-50%);
-  max-width: min(640px, calc(100% - 48px));
-  background: var(--pop);
-  -webkit-backdrop-filter: var(--blur);
-  backdrop-filter: var(--blur);
-  color: var(--t1);
-  box-shadow: var(--shadow-up);
-  border-radius: 12px;
-  padding: 10px 14px;
-  font-weight: 500;
-  font-size: 13px;
-  z-index: 20;
-}
-/* 带「撤回」的提示 */
-.toast-cn.with-act {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 8px 6px 14px;
-  white-space: nowrap;
-}
-
 /* ---------- 还没打开库 ---------- */
 .welcome {
   position: fixed;

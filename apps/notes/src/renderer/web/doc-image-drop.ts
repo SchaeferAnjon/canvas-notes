@@ -7,6 +7,9 @@ import { type EditorState, type Range, StateEffect, StateField, type Text } from
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, WidgetType } from '@codemirror/view'
 import { asClip, imagesFrom, looksLikeImage, saveImages, takeWebText, WEB_DRAG_TYPE, webAnyLive, webImgClipped, webTextLive, webTextMd } from './image-drop'
 import { hiddenOk } from '../hidden-syntax'
+import { blockInsertPos } from '../insert-point'
+import { nextIsCard } from '../../shared/insert-block'
+import { cellImageInto } from '../table-edit'
 import { clipText } from '@cn/ai-chat/paste'
 
 /** 落在哪一行就插在那一段后面（落在空行上就插在空行处），前后各空一行；插在最后时以换行结尾 */
@@ -103,12 +106,12 @@ let seq = 0
 
 /**
  * 拖着图经过文档：图会插在哪一段后面，那里画一道插入线（和挪块的落点线同一个样子 .blk-drop）。
- * 落在空行上插在空行处（线画在那一行中间），不然画在这一段和下一段的缝里
+ * 落在空行上插在空行处（线画在那一行中间），不然画在这一段和下一段的缝里；落点在一块里时整块后面（anchorOf）
  */
 function dropLine(view: EditorView, x: number, y: number) {
   const pos = view.posAtCoords({ x, y }) ?? view.state.selection.main.head
   const doc = view.state.doc
-  const line = doc.lineAt(Math.min(pos, doc.length))
+  const line = doc.lineAt(anchorOf(view.state, pos, 'drop'))
   const lb = view.lineBlockAt(line.from)
   let at: number
   if (line.text.trim() === '') at = (lb.top + lb.bottom) / 2
@@ -129,8 +132,12 @@ const hideDropLine = (view: EditorView) => {
   if (el) el.hidden = true
 }
 
-/** 落点那一段的行尾：占位画在它下面，存好的图也插在这一段后面 */
-const anchorOf = (state: EditorState, pos: number) => state.doc.lineAt(Math.min(pos, state.doc.length)).to
+/**
+ * 落点那一块的行尾：占位画在它下面，存好的图也插在这一块后面。落在哪和往光标处插一块同一条（insert-point.ts 的 blockInsertPos）：
+ * 在块和块之间的空行上就在那里，在块里插在整块后面；以前插在落点那一「行」后面，落在 AI 回答、引用、列表里时把那块劈成两半（task-b9xuk 插入矩阵）。
+ * 贴图（from 'caret'，pos 是光标）光标在一块开头时插在它前面；拖进来（'drop'，pos 是松手处）一律落在松手那一块后面，不看光标
+ */
+const anchorOf = (state: EditorState, pos: number, from: 'caret' | 'drop') => state.doc.lineAt(blockInsertPos(state, Math.min(pos, state.doc.length), from)).to
 
 export function docImageDrop(notePath: () => string, onNotice: (t: string) => void) {
   const handle = (view: EditorView, dt: DataTransfer, pos: number, paste: boolean) => {
@@ -138,7 +145,7 @@ export function docImageDrop(notePath: () => string, onNotice: (t: string) => vo
     const files = Array.from(dt.files ?? []).filter((f) => f.type.startsWith('image/'))
     const urls = files.length ? files.map((f) => URL.createObjectURL(f)) : ['']
     const id = ++seq
-    view.dispatch({ effects: addPending.of({ id, at: anchorOf(view.state, pos), urls }) })
+    view.dispatch({ effects: addPending.of({ id, at: anchorOf(view.state, pos, paste ? 'caret' : 'drop'), urls }) })
     void imagesFrom(dt)
       .then(async (found) => {
         // 剪贴板里的截图都叫 image.png：说明留空，文件起名「截图 N」（CN-40）
@@ -150,9 +157,9 @@ export function docImageDrop(notePath: () => string, onNotice: (t: string) => vo
         const { md, errors } = await saveImages(notePath(), cands, '\n\n')
         const now = view.state.field(pendingField).find((x) => x.id === id)?.at ?? at
         if (md.length) {
-          // 粘贴时光标还在贴的那一行（存图这一会儿没挪开）：贴完光标落到图下面空一行的新段，接着打的字在图下面
+          // 粘贴时光标还在贴的那一块（存图这一会儿没挪开）：贴完光标落到图下面空一行的新段，接着打的字在图下面
           const sel = view.state.selection.main
-          const follow = paste && sel.empty && view.state.doc.lineAt(sel.head).to === now
+          const follow = paste && sel.empty && anchorOf(view.state, sel.head, 'caret') === now
           const ins = blockInsert(view.state.doc, now, md.join('\n\n'))
           // 软件算好的插法（图前后各空一行）：hidden-syntax 不拦（和拖进来的字不是一回事）
           view.dispatch({ changes: ins, effects: updatePending.of({ id, done: true }), userEvent: 'input.drop', annotations: hiddenOk.of(true), scrollIntoView: true })
@@ -160,8 +167,15 @@ export function docImageDrop(notePath: () => string, onNotice: (t: string) => vo
           if (web && /^https?:/i.test(web.url)) webImgClipped(notePath(), md.join('\n\n'), web.url)
           if (follow) {
             const end = ins.from + ins.insert.trimEnd().length
-            const room = roomBelow(view.state.doc.toString(), end)
-            view.dispatch({ changes: room.insert ? { from: room.at, insert: room.insert } : undefined, selection: { anchor: room.cursor }, userEvent: 'input.drop', annotations: hiddenOk.of(true), scrollIntoView: true })
+            const text = view.state.doc.toString()
+            // 下面紧挨着卡片（两张卡中间）：不补空段落，选中刚贴的这张图（同 insertBlockAt 的规则）；不然图下面留一段给光标
+            if (nextIsCard(text, end)) {
+              const last = md[md.length - 1]!
+              view.dispatch({ selection: { anchor: end - last.length, head: end }, userEvent: 'input.drop', annotations: hiddenOk.of(true), scrollIntoView: true })
+            } else {
+              const room = roomBelow(text, end)
+              view.dispatch({ changes: room.insert ? { from: room.at, insert: room.insert } : undefined, selection: { anchor: room.cursor }, userEvent: 'input.drop', annotations: hiddenOk.of(true), scrollIntoView: true })
+            }
           }
         } else view.dispatch({ effects: updatePending.of({ id, error: errors[0] ?? '未知原因' }) })
         if (errors.length) {
@@ -177,7 +191,7 @@ export function docImageDrop(notePath: () => string, onNotice: (t: string) => vo
     const c = takeWebText()
     if (!c) return false
     const md = webTextMd(c)
-    view.dispatch({ changes: blockInsert(view.state.doc, anchorOf(view.state, pos), md), userEvent: 'input.drop', annotations: hiddenOk.of(true), scrollIntoView: true })
+    view.dispatch({ changes: blockInsert(view.state.doc, anchorOf(view.state, pos, 'drop'), md), userEvent: 'input.drop', annotations: hiddenOk.of(true), scrollIntoView: true })
     if (/^https?:/i.test(c.url)) webImgClipped(notePath(), md, c.url)
     return true
   }
@@ -251,9 +265,15 @@ export function docImageDrop(notePath: () => string, onNotice: (t: string) => vo
       },
     }
   })
+  // 表格格子上贴图、拖图（格子是部件，下面这几个事件收不到）：表格交过来，插在这张表后面
+  const cells = ViewPlugin.define((view) => {
+    cellImageInto.set(view, (dt, pos, paste) => handle(view, dt, pos, paste))
+    return { destroy: () => cellImageInto.delete(view) }
+  })
   return [
     pendingField,
     outside,
+    cells,
     EditorView.domEventHandlers({
       dragover(e, view) {
         over(view, e, e.clientX, e.clientY)

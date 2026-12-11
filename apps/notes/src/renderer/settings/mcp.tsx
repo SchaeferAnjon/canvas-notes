@@ -299,7 +299,7 @@ function callText(c: McpCall): string {
   const title = c.title ?? String(a.path ?? '')
   switch (c.tool) {
     case 'search_notes':
-      return tNow('搜索「{q}」· 返回 {n} 篇', { q: String(a.query ?? ''), n: c.n ?? 0 })
+      return tNow('搜索「{q}」 · 返回 {n} 篇', { q: String(a.query ?? ''), n: c.n ?? 0 })
     case 'read_note':
       if (a.outline_only) return tNow('读《{title}》的目录', { title })
       if (a.section) return tNow('读《{title}》「{section}」一节', { title, section: String(a.section) })

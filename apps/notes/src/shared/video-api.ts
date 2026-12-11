@@ -21,13 +21,20 @@ export interface VideoSettings {
   /** 存字幕全文时带译文 */
   withTranslation: boolean
   keys: VideoKeys
+  /**
+   * 视频的快捷键（⌥S 记下这一刻这些）在哪儿归画布笔记：video 只在视频页上，别的网页上同一个键归 Chrome 插件（默认）；
+   * all 所有网页上都归画布笔记，插件的这条不生效（2026-12-10 用户定两种都能选，设置 › 快捷键 › 视频）
+   */
+  keysOn: VideoKeysOn
   /** 以后没字幕的视频打开就自动生成字幕（下载音频、Soniox 听写，要花钱），默认关 */
   autoStt: boolean
 }
 
+export type VideoKeysOn = 'video' | 'all'
+
 export const DEFAULT_VIDEO_KEYS: VideoKeys = { moment: 'Alt+KeyS', ask: 'Alt+KeyD' }
 
-export const DEFAULT_VIDEO_SETTINGS: VideoSettings = { mode: 'bi', place: 'over', autoSubs: true, withTranslation: true, keys: DEFAULT_VIDEO_KEYS, autoStt: false }
+export const DEFAULT_VIDEO_SETTINGS: VideoSettings = { mode: 'bi', place: 'over', autoSubs: true, withTranslation: true, keys: DEFAULT_VIDEO_KEYS, keysOn: 'video', autoStt: false }
 
 /** 快捷键只认「⌥ 加一个字母或数字」（不占网站自己的不带修饰键的键，见 spec 7.5） */
 export const isVideoKey = (k: unknown): k is string => typeof k === 'string' && /^Alt\+(Key[A-Z]|Digit[0-9])$/.test(k)
@@ -49,6 +56,7 @@ export function normalizeVideoSettings(raw: unknown): VideoSettings {
     autoSubs: typeof r.autoSubs === 'boolean' ? r.autoSubs : true,
     withTranslation: typeof r.withTranslation === 'boolean' ? r.withTranslation : true,
     keys: { moment, ask },
+    keysOn: r.keysOn === 'all' ? 'all' : 'video',
     autoStt: r.autoStt === true,
   }
 }
@@ -66,6 +74,8 @@ export type SubStatus = 'loading' | 'ready' | 'none' | 'login' | 'error'
 export interface MomentMark {
   t: number
   note: string
+  /** 记进的那篇（库里的路径）：「记下的时刻」和笔记对账（那篇里没了这一刻就从列表拿掉）；旧版记的没有 */
+  path?: string
   asked?: boolean
   /** 那一秒的那句译文（没有就原文），「N 个时刻」弹层里显示 */
   text?: string
@@ -231,7 +241,7 @@ export interface CnVideoApi {
   /** 停下这个视频正在问的那一问 */
   askStop(wcId: number): Promise<void>
   /** 文档、白板里插好、存好以后：一次提交（附件图 + 文档改动） */
-  commit(paths: string[], message: string, mark: { wcId: number; t: number; note: string; asked?: boolean; text?: string; image?: string }): Promise<string | null>
+  commit(paths: string[], message: string, mark: { wcId: number; t: number; note: string; path?: string; asked?: boolean; text?: string; image?: string }): Promise<string | null>
   /** 撤回 = 反向提交 */
   undo(hash: string, mark: { wcId: number; t: number }): Promise<void>
   /** 网页里按了视频的快捷键（焦点在网页时主进程转过来） */

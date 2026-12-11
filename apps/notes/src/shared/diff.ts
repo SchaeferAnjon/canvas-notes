@@ -149,7 +149,7 @@ const LINK = /\[\[([^\]|#\n]+)[^\]]*\]\]|\[([^\]\n]+)\]\([^)\s]+\)/
 /** vault：库名（挪到最外层时写它，CN-106） */
 export function summarize(e: Pick<DiffEntry, 'path' | 'from' | 'status' | 'kind' | 'size'>, hunks: Hunk[], after: string | null, vault?: string): string {
   const name = baseName(e.path)
-  if (e.status === 'new') return e.kind === 'md' ? `新建「${name.replace(/\.md$/i, '')}」` : e.kind === 'image' ? `新建图片「${name}」` : `新建「${name}」· ${sizeText(e.size)}`
+  if (e.status === 'new') return e.kind === 'md' ? `新建「${name.replace(/\.md$/i, '')}」` : e.kind === 'image' ? `新建图片「${name}」` : `新建「${name}」 · ${sizeText(e.size)}`
   if (e.status === 'deleted') return `删除「${name.replace(/\.md$/i, '')}」`
   const moved = e.status === 'moved' && e.from ? (dirName(e.from) === dirName(e.path) ? `重命名「${baseName(e.from).replace(/\.md$/i, '')}」→「${name.replace(/\.md$/i, '')}」` : `从 ${dirName(e.from, vault)} 移到 ${dirName(e.path, vault)}`) : ''
   if (e.kind !== 'md' && e.kind !== 'text') return moved || (e.kind === 'image' ? '更换图片' : `修改 · ${sizeText(e.size)}`)

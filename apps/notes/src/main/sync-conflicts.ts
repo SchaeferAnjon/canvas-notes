@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { mkdir, rename, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { atomicAppend, atomicWrite, RECYCLE_DIR } from '@cn/atomic'
+import { atomicAppend, atomicWrite, dayOf, RECYCLE_DIR, timeOf } from '@cn/atomic'
 import { CONFLICT_DIR, type ConflictRecord, conflictRecordPath, decodeNote, encodeNote, mergeInk, mergeStateCopy, noteOfInk, parseConflict, stateCopyMain } from '@cn/format'
 import { APP_DIRS } from '@cn/format/app-files'
 import * as git from '@cn/git'
@@ -204,9 +204,8 @@ export async function mergeOldStateCopies(root: string, now = new Date()): Promi
   }
   for (const d of APP_DIRS) walk(d)
   if (!found.length) return []
-  const pad = (n: number) => String(n).padStart(2, '0')
-  const day = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
-  const clock = `${day} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
+  const day = dayOf(now)
+  const clock = timeOf(now)
   for (const { copy, main } of found) {
     const merged = mergeStateCopy(main, readFileSync(join(root, main), 'utf8'), readFileSync(join(root, copy), 'utf8'))
     await atomicWrite(join(root, main), merged)

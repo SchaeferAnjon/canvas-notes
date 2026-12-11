@@ -248,6 +248,11 @@ export const SETTINGS: Table = {
   '搜索命令或按键': 'Search commands or keys',
   '搜快捷键': 'Search shortcuts',
   '仅显示已设置': 'Only with shortcuts',
+  '视频快捷键生效范围': 'Video shortcuts apply on',
+  '仅视频页': 'Video pages',
+  '所有网页': 'All web pages',
+  '所有网页上，相同的扩展程序快捷键不生效': 'Extension shortcuts with the same keys are off on all web pages',
+  '其他网页上，相同的扩展程序快捷键生效': 'Extension shortcuts with the same keys work on other web pages',
   '没有「{q}」': 'Nothing for “{q}”',
   '点击键位后按下新组合，esc 取消；与其他命令冲突时可转给此命令或互换。命令列表和 {k:search} 共用此设置。':
     'Click a key, then press the new combination; esc cancels. If it’s taken, move it here or swap the two. Same shortcuts as in Commands and {k:search}.',
@@ -629,6 +634,7 @@ export const SETTINGS: Table = {
   '在网页里也能按': 'Works in web pages too',
   '播放视频时': 'While watching video',
   '视频页': 'Video page',
+  '仅视频页、所有网页': 'Video pages only, all web pages',
   '应用设置目录': 'App settings folder',
 
   // ---------- 十套主题（shared/appearance.ts；名字照画布今日） ----------
@@ -929,4 +935,11 @@ export const SETTINGS: Table = {
   '库中笔记未经手动或梦游修改时替换为新版；已修改时仅标注「{name}里有新版」': 'Replaced if neither you nor Dream touched it; otherwise only marked “newer in {name}”',
   '主题、界面风格、窗口背景、首页样式、右侧图标栏': 'Theme, layout style, window background, home style, right icon bar',
   '显示、隐藏和排序；也可右键图标栏修改': 'Show, hide and order; also from right-clicking the icon bar',
+  // ---------- Git 和同步 › 大文件（settings/git.tsx，task-va5o6） ----------
+  大文件: 'Large files',
+  '{n} 个 · 同步会变慢；GIF 可以转换为视频': (p) => `${count(Number(p.n), 'file', 'files')} · sync gets slower; GIFs can be converted to video`,
+  '没有大于 20 MB 的文件': 'No files over 20 MB',
+  '正在转换…': 'Converting…',
+  '大于 20 MB 的文件': 'Files over 20 MB',
+  '同步会变慢；GIF 可以转换为视频': 'Sync gets slower; GIFs can be converted to video',
 }

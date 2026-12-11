@@ -264,7 +264,7 @@ export interface BookMerge {
   text: string
   /** 写过的编号（以前的加上这次写的、认出来的）：下次同步时传回 written */
   written: string[]
-  /** 这次新插进书摘的划线（按书里的先后）：提示「已同步到《书名》· 章节」、「看一眼」用 */
+  /** 这次新插进书摘的划线（按书里的先后）：提示「已同步到《书名》 · 章节」、「看一眼」用 */
   added: Mark[]
 }
 
@@ -570,11 +570,11 @@ export function bookMeta(text: string, now = Date.now()): string | null {
   return [type, author, n ? `微信读书 ${n} 条划线` : '微信读书', Number.isNaN(at) ? '' : `同步于${when(at, { now, time: true })}`].filter(Boolean).join(' · ')
 }
 
-/** 同步进书摘以后的提示（CN-118）：「已同步到《书名》· 章节」；几段同一章加段数，跨章只写段数 */
+/** 同步进书摘以后的提示（CN-118）：「已同步到《书名》 · 章节」；几段同一章加段数，跨章只写段数 */
 export function syncedText(title: string, added: Pick<Mark, 'chapter'>[]): string {
   const chapters = [...new Set(added.map(chapterOf))]
   const n = added.length
-  return chapters.length === 1 ? `已同步到《${title}》· ${chapters[0]}${n > 1 ? ` · ${n} 段` : ''}` : `已同步到《${title}》· ${n} 段`
+  return chapters.length === 1 ? `已同步到《${title}》 · ${chapters[0]}${n > 1 ? ` · ${n} 段` : ''}` : `已同步到《${title}》 · ${n} 段`
 }
 
 /** 右栏网页里微信读书登录了没有：in 有登录（右栏 persist:web 里有 wr_vid、wr_skey）；expired 有但微信读书说过期了；out 没有 */

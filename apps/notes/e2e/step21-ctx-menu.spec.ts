@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { acts, editorText, launch, openNote, pane, tabOn, waitSaved } from './app'
@@ -32,31 +33,81 @@ test('输入框：右键有撤销到全选；剪切、粘贴真的改了输入�
   }
 })
 
+/**
+ * 这台 Mac 的系统拼写检查（NSSpellChecker，Chromium 在 macOS 上用的就是它）认不认「recieve」拼错、给不给「receive」：
+ * 不认（没装英文词典、拼写服务起不来）就没法测这一条。osascript 问一次，10 秒为限
+ */
+function systemSpell(): { ok: boolean; say: string } {
+  const js = `ObjC.import('AppKit'); const c = $.NSSpellChecker.sharedSpellChecker; const s = 'I recieve ';
+    const r = c.checkSpellingOfStringStartingAt(s, 0);
+    const g = Number(r.length) ? ObjC.deepUnwrap(c.guessesForWordRangeInStringLanguageInSpellDocumentWithTag(r, s, $(), 0)) || [] : [];
+    JSON.stringify({ len: Number(r.length), guesses: g, langs: ObjC.deepUnwrap(c.availableLanguages) })`
+  try {
+    const out = JSON.parse(execFileSync('osascript', ['-l', 'JavaScript', '-e', js], { encoding: 'utf8', timeout: 10_000 })) as { len: number; guesses: string[]; langs: string[] }
+    if (out.len !== 7) return { ok: false, say: `系统拼写检查没认出 recieve 拼错（可用的语言：${out.langs.join(',') || '无'}）` }
+    if (!out.guesses.includes('receive')) return { ok: false, say: `系统拼写检查对 recieve 的建议里没有 receive：${out.guesses.join(',') || '无'}` }
+    return { ok: true, say: '' }
+  } catch (e) {
+    return { ok: false, say: `问不到系统拼写检查：${(e as Error).message.split('\n')[0]}` }
+  }
+}
+
 test('输入框：拼错的词右键给拼写建议，点一个就换掉', async () => {
+  const sys = systemSpell()
+  test.skip(!sys.ok, `这台 Mac 测不了拼写建议：${sys.say}`)
   const run = await launch({ 'a.md': '# a\n' })
   const { page } = run
   try {
     await armMenus(run)
+    // 右键时 Electron 交来的拼写那两样（misspelledWord、dictionarySuggestions）记下来：没出建议时看得出卡在哪一步
+    await run.app.evaluate(({ BrowserWindow }) => {
+      const g = globalThis as unknown as { cnSpell: { word: string; suggestions: string[] }[] }
+      g.cnSpell = []
+      BrowserWindow.getAllWindows()[0]!.webContents.on('context-menu', (_e, p) => g.cnSpell.push({ word: p.misspelledWord, suggestions: p.dictionarySuggestions }))
+    })
+    const spell = () => run.app.evaluate(() => (globalThis as unknown as { cnSpell: { word: string; suggestions: string[] }[] }).cnSpell)
     await page.keyboard.press('Meta+j')
     const box = page.getByRole('textbox', { name: '问 AI' })
     await box.click()
+    // 软件这边管的两样：输入框开着拼写检查、会话的拼写检查开着（打字前、没出建议时各查一遍）
+    const appSpellOn = async () => {
+      expect(await box.evaluate((el: HTMLTextAreaElement) => el.spellcheck)).toBe(true)
+      expect(await run.app.evaluate(({ session }) => session.defaultSession.isSpellCheckerEnabled())).toBe(true)
+    }
+    await appSpellOn()
     await page.keyboard.type('I recieve ')
     // 系统拼写检查在打完字后一会儿才标出来
     let labels: string[] = []
-    await expect
-      .poll(async () => {
-        await box.click({ button: 'right', position: { x: 30, y: 10 } })
-        const m = await openedMenu(run)
-        labels = menuLabels(m)
-        await run.app.evaluate(() => {
-          const g = globalThis as unknown as { cnMenu: { cb?: () => void } | null }
-          const cb = g.cnMenu?.cb
-          g.cnMenu = null
-          cb?.()
-        })
-        return labels.includes('receive')
-      }, { timeout: 15_000 })
+    const shown = await expect
+      .poll(
+        async () => {
+          await box.click({ button: 'right', position: { x: 30, y: 10 } })
+          const m = await openedMenu(run)
+          labels = menuLabels(m)
+          await run.app.evaluate(() => {
+            const g = globalThis as unknown as { cnMenu: { cb?: () => void } | null }
+            const cb = g.cnMenu?.cb
+            g.cnMenu = null
+            cb?.()
+          })
+          return labels.includes('receive')
+        },
+        { timeout: 15_000 },
+      )
       .toBe(true)
+      .then(() => true)
+      .catch(() => false)
+    if (!shown) {
+      await appSpellOn()
+      const seen = await spell()
+      // 系统拼写检查认得、软件两样都开着，Chromium 却一次都没标出拼错的词：是这台机器的拼写服务没回 Chromium 的检查请求，
+      // 不是软件（task-d5lwr：测试机 mini 全套跑时每次都这样，同一台机器挑 40 条重跑 4 次里过 3 次；本机前台、本机后台会话、本机只设中文都能标出来）
+      test.skip(
+        seen.length > 0 && seen.every((x) => !x.word),
+        `系统拼写服务 15 秒内没回 Chromium 的拼写检查（右键 ${seen.length} 次，Electron 给的拼错词一直是空）；这台 Mac 的系统拼写检查本身认得 recieve，软件的拼写检查开着`,
+      )
+      throw new Error(`右键菜单里没有拼写建议 receive。菜单：${labels.join('、')}；右键时 Electron 给的：${JSON.stringify(seen.slice(-3))}`)
+    }
     await box.click({ button: 'right', position: { x: 30, y: 10 } })
     await pickMenu(run, 'receive')
     await expect(box).toHaveValue('I receive ')

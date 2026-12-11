@@ -10,13 +10,8 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { launch, leftView, pane, type Running } from './app'
+import { CLOCK, day } from './clock'
 
-const pad = (n: number) => String(n).padStart(2, '0')
-const day = (n: number) => {
-  const d = new Date()
-  d.setDate(d.getDate() + n)
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-}
 const T0 = day(0)
 
 const CAL = `# 日历\n\n- [ ] 练车 📅 ${day(-15)} 14:30 🔔 准时\n- [ ] Generative Neural Networks（讲课） 📅 ${day(-8)} 14:00 🔔 准时\n- [x] 组会 yiting 📅 ${day(-14)} 13:30 ✅ ${day(-3)}\n`
@@ -46,7 +41,7 @@ async function shot(run: Running, name: string) {
 }
 
 async function open() {
-  const run = await launch(VAULT, {}, (vault) => {
+  const run = await launch(VAULT, CLOCK, (vault) => {
     const ud = join(dirname(vault), 'user-data')
     mkdirSync(ud, { recursive: true })
     writeFileSync(join(ud, 'settings.json'), JSON.stringify({ appearance: { followSystem: false, skin: 'mint', frame: 'b' } }))
@@ -89,7 +84,7 @@ test('过期里勾一条：原处「已完成 · 撤销」，点撤销回来；�
     await expect.poll(() => read(run, '生活/日历.md')).toContain(`- [x] 练车 📅 ${day(-15)} 14:30 🔔 准时 ✅ ${T0}`)
     await expect(row(side(page), '练车')).toHaveCount(0, { timeout: 4000 })
     await expect(titles(side(page))).resolves.toEqual(['Generative Neural Networks（讲课）', '交房租'])
-    await expect(toast(page).locator('span').first()).toHaveText('已完成「练车」')
+    await expect(toast(page).getByTestId('toast-text')).toHaveText('已完成「练车」')
     await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => read(run, '生活/日历.md')).toBe(CAL)
     await expect(row(side(page), '练车')).toBeVisible()

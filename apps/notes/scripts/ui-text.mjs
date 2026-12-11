@@ -173,12 +173,21 @@ export const RETIRED = new Set(JSON.parse(readFileSync(RETIRED_FILE, 'utf8')))
 /** 键去掉「语境::」（语境名不显示；「MeetCaption模式::会议」这种长一点的语境也认） */
 export const bareKey = (k) => { const i = k.indexOf('::'); return i > 0 && i < 16 && !k.slice(0, i).includes('{') ? k.slice(i + 2) : k }
 
+/**
+ * 分隔号「·」前后各一个空格（2026-12-10 调度：「记下这一刻」那句「00:10· 含此帧」少了空格，task-ga8e5）：
+ * 「已记录到《ROC 笔记》· 00:10」→「已记录到《ROC 笔记》 · 00:10」。串开头、末尾的「·」（拼在别的字后面用，前面另有空格）不算
+ */
+export function spaceDot(s) {
+  return s.replace(/(\S)·/gu, '$1 ·').replace(/·(\S)/gu, '· $1')
+}
+
 /** 一句不合这几条规矩的地方；合规返回空数组 */
 export function textProblems(key) {
   const body = bareKey(key)
   const out = []
   if (spaceDigits(body) !== body) out.push('中文和数字之间少空格')
   if (spaceLatin(body) !== body) out.push('中文和西文之间少空格')
+  if (spaceDot(body) !== body) out.push('分隔号「·」前后要各一个空格')
   const said = body.replace(LE_WRITTEN, '')
   if (DONE_LE.test(said)) out.push('「X了」要写成「已 + 动词」')
   if (!FAMILY_KEEP.has(body)) for (const [re, word] of FAMILY) if (re.test(said)) out.push(`家族词表：写「${word}」`)

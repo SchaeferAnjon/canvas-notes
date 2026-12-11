@@ -3,7 +3,26 @@
  * 主窗口根本不显示（show: false，从不调 show），放在屏幕外，程序坞里不出图标，
  * 窗口在后台也照常渲染（截图、动画、定时器都正常）。
  */
+import { skewClock } from '../shared/test-clock'
+
 export const E2E = process.env.CN_E2E === '1' || process.env.E2E === '1'
+
+/**
+ * 测试模式的「现在」（task-d5lwr）：CN_E2E_NOW 给一个时刻（「2026-12-11T12:00」，不带时区按本机时间），软件启动那一刻就是它，之后照常往前走。
+ * 主进程在这里换钟；主窗口带 --cn-now-skew=<差值>（clockArgs），预加载用同一个差值换页面里的钟，两边的「现在」是同一个。
+ * 不是测试模式、没给 CN_E2E_NOW：差值是 0，什么都不换。index.ts 最先载入这个文件，别的模块载入时取的「现在」也已经是换过的
+ */
+const CLOCK_SKEW = E2E && process.env.CN_E2E_NOW ? skewOf(process.env.CN_E2E_NOW) : 0
+if (CLOCK_SKEW) skewClock(CLOCK_SKEW)
+
+function skewOf(at: string): number {
+  const t = Date.parse(at)
+  if (Number.isNaN(t)) throw new Error(`CN_E2E_NOW 不是一个时刻：${at}`)
+  return t - Date.now()
+}
+
+/** 开窗口时交给界面的参数：测试模式的钟比真钟快多少毫秒（没换钟时是空的） */
+export const clockArgs = (): string[] => (CLOCK_SKEW ? [`--cn-now-skew=${CLOCK_SKEW}`] : [])
 
 /** 测试模式：退出的每一步记进设置目录的 quit.log（端到端测试关软件卡住时看卡在哪一步；各个子进程什么时候退的也记） */
 export function quitLog(what: string): void {

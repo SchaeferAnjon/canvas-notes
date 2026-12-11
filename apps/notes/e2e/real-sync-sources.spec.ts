@@ -59,11 +59,11 @@ test('真接一次 Get笔记，拉进用户库的临时副本', async () => {
     const row = dlg(page).locator('[data-row^="sourceRun-"]').first()
     await row.waitFor()
     console.log('[真接] 拉取记录：', (await row.innerText()).replace(/\n+/g, ' | '))
-    console.log('[真接] 提示条：', await dlg(page).getByTestId('settings-toast').innerText().catch(() => ''))
+    console.log('[真接] 提示条：', await page.getByTestId('settings-toast').innerText().catch(() => ''))
     await shot('3-拉完')
     await dlg(page).getByRole('button', { name: '立即拉取' }).last().click()
-    await expect(dlg(page).getByTestId('settings-toast')).toContainText('没有新的', { timeout: 3 * 60_000 })
-    console.log('[真接] 再拉一次：', await dlg(page).getByTestId('settings-toast').innerText())
+    await expect(page.getByTestId('settings-toast')).toContainText('没有新的', { timeout: 3 * 60_000 })
+    console.log('[真接] 再拉一次：', await page.getByTestId('settings-toast').innerText())
   } finally {
     await app.close()
   }

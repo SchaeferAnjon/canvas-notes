@@ -12,6 +12,7 @@ import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { launch, openAi, openNote, pane, rail, type Running, tabOn, widenRight } from './app'
+import { CLOCK, day } from './clock'
 import { DOC_PATH, FILES } from './fixtures/board-select'
 import { DREAM2_VAULT, prepareDream2 } from './fixtures/dream2'
 import { FAKE_VIDEO_ID, startFakeVideoSite } from './fixtures/fake-video'
@@ -416,12 +417,6 @@ test('梦游：中间 不要 · 收下（实心），左边报告 跟 AI 说（�
 })
 
 test('日历帮我排：不要（无边框）· 收下（实心）；真点收下写进那一行', async () => {
-  const pad = (n: number) => String(n).padStart(2, '0')
-  const day = (n: number) => {
-    const d = new Date()
-    d.setDate(d.getDate() + n)
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-  }
   const PLAN = `# 小论文计划\n\n- [ ] 交论文初稿 📅 ${day(1)} 15:00\n- [ ] 补实验图 📅 ${day(1)}\n`
   const dir = mkdtempSync(join(tmpdir(), 'cn-cal-'))
   const memFile = join(dir, 'cal-mem.json')
@@ -429,7 +424,7 @@ test('日历帮我排：不要（无边框）· 收下（实心）；真点收�
   const HELPER = join(__dirname, '../../today/native/reminders/.build/apple/Products/Release/canvas-today-reminders')
   let run: Running | null = null
   try {
-    run = await launch({ '写作/小论文计划.md': PLAN }, { CN_CAL_HELPER: HELPER, CN_CAL_MEMORY: memFile, CN_AI_FAKE: '1', CT_AI_FAKE_MS: '300' })
+    run = await launch({ '写作/小论文计划.md': PLAN }, { ...CLOCK, CN_CAL_HELPER: HELPER, CN_CAL_MEMORY: memFile, CN_AI_FAKE: '1', CT_AI_FAKE_MS: '300' })
     const { page } = run
     await page.getByRole('navigation', { name: '左栏' }).getByRole('button', { name: '日历', exact: true }).click()
     const calp = page.locator('.pane.calp:not([hidden])')

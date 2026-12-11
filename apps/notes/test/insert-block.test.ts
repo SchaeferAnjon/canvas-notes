@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { insertBlockAt } from '../src/renderer/insert-flash'
+import { insertBlockAt } from '../src/shared/insert-block'
 
 const apply2 = (doc: string, pos: number, text: string) => {
   const r = insertBlockAt(doc, pos, text, false)
@@ -55,5 +55,30 @@ describe('插进文档（剪藏到文档、AI 回答、记下这一刻）：插�
 
   it('空文档', () => {
     expect(apply('', 0, 'T').out).toBe('T\n\n')
+  })
+})
+
+describe('两张卡中间插一块（task-b9xuk 调度定）：不补空段落，光标不停在缝里', () => {
+  const doc = '# 笔记\n\n![甲](a.png)\n\n![乙](b.png)\n'
+  const gap = doc.indexOf('\n\n![乙]') + 1
+
+  it('插进来的有字能写（AI 回答、剪藏的一段）：卡和卡之间只隔一个空行，光标停在它末尾', () => {
+    const { out, r } = apply(doc, gap, '> [!ai] AI 回答\n> 两列就是两个落点。')
+    expect(out).toBe('# 笔记\n\n![甲](a.png)\n\n> [!ai] AI 回答\n> 两列就是两个落点。\n\n![乙](b.png)\n')
+    expect(r.select).toBeUndefined()
+    expect(r.cursor).toBe(r.range.to)
+  })
+
+  it('插进来的是卡片（图、数据库、白板卡）：选中这张卡', () => {
+    const { out, r } = apply(doc, gap, '![丙](c.png)')
+    expect(out).toBe('# 笔记\n\n![甲](a.png)\n\n![丙](c.png)\n\n![乙](b.png)\n')
+    expect(r.select).toEqual(r.range)
+    expect(out.slice(r.select!.from, r.select!.to)).toBe('![丙](c.png)')
+  })
+
+  it('下面接着的是正文：照旧补一个空段落放光标', () => {
+    const { out, r } = apply('![甲](a.png)\n\n下一段。\n', 0, '![丙](c.png)')
+    expect(out).toBe('![甲](a.png)\n\n![丙](c.png)\n\n\n下一段。\n')
+    expect(r.select).toBeUndefined()
   })
 })

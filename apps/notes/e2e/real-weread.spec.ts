@@ -86,7 +86,7 @@ test('真的微信读书：导入 Chrome 登录后设置显示已登录；网页
     const mark = await page.evaluate((id) => window.cnPlugins.call<{ text: string } | null>('weread', 'forgetNewest', { bookId: id }), target)
     expect(mark, '这本书的阅读页没被认出来（没记下见过的划线）').toBeTruthy()
     await guest(`document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))`)
-    await expect(page.locator('#wr-toast')).toHaveText('已添加到《读书笔记》', { timeout: 15_000 })
+    await expect(page.locator('[data-testid=wr-toast]')).toHaveText('已添加到《读书笔记》', { timeout: 15_000 })
     await waitSaved(page)
     const md = await editorText(page)
     // 只比对，不把书的内容打进日志

@@ -11,18 +11,13 @@ import { mkdtempSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { acts, launch, openNote, pane, type Running, waitSaved } from './app'
+import { CLOCK, clockAt, day } from './clock'
 
-const pad = (n: number) => String(n).padStart(2, '0')
-const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-const day = (n: number) => {
-  const d = new Date()
-  d.setDate(d.getDate() + n)
-  return iso(d)
-}
 const T0 = day(0)
 const T1 = day(1)
 /** 「圣诞节前」截止那天：今年的圣诞节（过了是明年的） */
-const XMAS = `${new Date().getFullYear()}-12-25` >= T0 ? `${new Date().getFullYear()}-12-25` : `${new Date().getFullYear() + 1}-12-25`
+const YEAR = Number(T0.slice(0, 4))
+const XMAS = `${YEAR}-12-25` >= T0 ? `${YEAR}-12-25` : `${YEAR + 1}-12-25`
 
 const PLAN = '# 计划\n\n- [ ] 写提纲\n\n最后一段。\n'
 const read = (run: Running, p: string) => readFileSync(join(run.vault, p), 'utf8')
@@ -40,7 +35,7 @@ async function newTask(page: Page) {
 }
 
 test('自然语言：打「明天下午三点交论文」停手出灰字（时间词划掉），Tab 收下，读盘是标准写法', async () => {
-  const run = await launch({ '写作/计划.md': PLAN })
+  const run = await launch({ '写作/计划.md': PLAN }, CLOCK)
   const { page } = run
   try {
     await openNote(page, '计划')
@@ -78,7 +73,7 @@ test('自然语言：打「明天下午三点交论文」停手出灰字（时�
 })
 
 test('回车：还没出预览先出预览、不换行；再回车收下并换行。esc 不要：文件不改，这一行之后不再提示', async () => {
-  const run = await launch({ '写作/计划.md': PLAN })
+  const run = await launch({ '写作/计划.md': PLAN }, CLOCK)
   const { page } = run
   try {
     await openNote(page, '计划')
@@ -112,7 +107,7 @@ test('回车：还没出预览先出预览、不换行；再回车收下并换�
 })
 
 test('文档里选着几块时 esc、Tab 归选块（task-5ryf9）：esc 只取消选块、灰字还在；Tab 缩进这一块、不收灰字', async () => {
-  const run = await launch({ '写作/计划.md': PLAN })
+  const run = await launch({ '写作/计划.md': PLAN }, CLOCK)
   const { page } = run
   try {
     await openNote(page, '计划')
@@ -145,7 +140,7 @@ test('文档里选着几块时 esc、Tab 归选块（task-5ryf9）：esc 只取�
 })
 
 test('打 @ 弹选择器：方向键挪到明天、回车选定，@ 拿掉；⌥⌘T 再弹，选钟点、提醒；点日子小块弹，清掉', async () => {
-  const run = await launch({ '写作/计划.md': PLAN })
+  const run = await launch({ '写作/计划.md': PLAN }, CLOCK)
   const { page } = run
   try {
     await openNote(page, '计划')
@@ -202,7 +197,7 @@ test('打 @ 弹选择器：方向键挪到明天、回车选定，@ 拿掉；⌥
 
 test('本地认不出的问 AI（假 AI）：「圣诞节前买礼物」出带标志的灰字，Tab 收下；只送这一行，用的是 Haiku', async () => {
   const log = join(mkdtempSync(join(tmpdir(), 'cn-pd289-')), 'when.log')
-  const run = await launch({ '写作/计划.md': PLAN }, { CN_AI_FAKE: '1', CN_FAKE_WHEN_LOG: log })
+  const run = await launch({ '写作/计划.md': PLAN }, { ...CLOCK, CN_AI_FAKE: '1', CN_FAKE_WHEN_LOG: log })
   const { page } = run
   try {
     await openNote(page, '计划')
@@ -232,7 +227,7 @@ test('本地认不出的问 AI（假 AI）：「圣诞节前买礼物」出带�
 
 test('白板卡里：双击卡改字，打「明天下午三点交论文」出灰字，Tab 收下；打 @ 弹选择器', async () => {
   const doc = '# 小论文\n\n## 这周\n\n- [ ] 写提纲\n'
-  const run = await launch({ '写作/小论文.md': doc })
+  const run = await launch({ '写作/小论文.md': doc }, CLOCK)
   const { page, app } = run
   try {
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1440, 900))
@@ -265,7 +260,7 @@ test('白板卡里：双击卡改字，打「明天下午三点交论文」出�
 })
 
 test('在待办首页新建待办：打 @ 选明天，插进输入框，回车加进收件箱；AI 认出来的写在下面那一行，回车照它加；点日子小块弹选择器改钟点', async () => {
-  const run = await launch({ '写作/计划.md': PLAN }, { CN_AI_FAKE: '1' })
+  const run = await launch({ '写作/计划.md': PLAN }, { ...CLOCK, CN_AI_FAKE: '1' })
   const { page } = run
   try {
     await page.getByRole('navigation', { name: '左栏' }).getByRole('button', { name: '待办', exact: true }).click()
@@ -320,9 +315,44 @@ test('在待办首页新建待办：打 @ 选明天，插进输入框，回车�
   }
 })
 
+/** 只写了钟点（「下午三点」）：今天还没到这个钟点算今天，已经过了算明天。软件的钟定在 09:00 和 16:00 各开一次（e2e/clock.ts 的 clockAt） */
+for (const [at, when, date] of [
+  ['09:00', '今天', T0],
+  ['16:00', '明天', T1],
+] as const) {
+  test(`只写钟点、现在 ${at}：待办首页加一条、文档里的灰字都认成${when} 15:00`, async () => {
+    const run = await launch({ '写作/计划.md': PLAN }, clockAt(at))
+    const { page } = run
+    try {
+      // 文档里打：停手出灰字，Tab 收下
+      await openNote(page, '计划')
+      await newTask(page)
+      await page.keyboard.type('下午三点交周报')
+      await expect(ghost(page)).toBeVisible({ timeout: 3000 })
+      await expect(ghost(page)).toContainText(`📅 ${date} 15:00`)
+      await page.keyboard.press('Tab')
+      await waitSaved(page)
+      await expect.poll(() => read(run, '写作/计划.md')).toBe(`# 计划\n\n- [ ] 写提纲\n- [ ] 交周报 📅 ${date} 15:00\n\n最后一段。\n`)
+
+      // 待办首页加一条：下面那一行写认出来的日子，回车写进收件箱
+      await page.getByRole('navigation', { name: '左栏' }).getByRole('button', { name: '待办', exact: true }).click()
+      const home = pane(page).getByTestId('todo-home')
+      const input = home.getByRole('textbox', { name: '在待办首页新建待办' })
+      await input.click()
+      await page.keyboard.type('下午三点交论文')
+      await expect(home.getByTestId('td-hint')).toContainText(`认出来：${when} 15:00 · 「交论文」`)
+      await page.keyboard.press('Enter')
+      await expect(input).toHaveValue('')
+      await expect.poll(() => read(run, '收件箱/待办.md')).toContain(`- [ ] 交论文 📅 ${date} 15:00\n`)
+    } finally {
+      await run.close()
+    }
+  })
+}
+
 /** 选择器的样子：天青（浅）和深湖（深）各一张，给 designer 复审 */
 test('截图：文档里的灰字、选择器（天青、深湖）', async () => {
-  const run = await launch({ '写作/计划.md': PLAN })
+  const run = await launch({ '写作/计划.md': PLAN }, CLOCK)
   const { page, app } = run
   try {
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1440, 900))

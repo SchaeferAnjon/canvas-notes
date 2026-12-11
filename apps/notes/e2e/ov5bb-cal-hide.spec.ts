@@ -11,18 +11,13 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { launch, type Running } from './app'
+import { CLOCK, day } from './clock'
 import { armMenus, openedMenu, pickMenu } from './menu'
 
 const HELPER = join(__dirname, '../../today/native/reminders/.build/apple/Products/Release/canvas-today-reminders')
 const TODAY_MAIN = join(__dirname, '../../today/out/main/index.js')
 test.skip(!existsSync(HELPER), '先编画布今日的小助手：node apps/today/scripts/build-helper.mjs')
 
-const pad = (n: number) => String(n).padStart(2, '0')
-const day = (n: number) => {
-  const d = new Date()
-  d.setDate(d.getDate() + n)
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-}
 const [T0, T1, T2] = [day(0), day(1), day(2)]
 /** 小月历上只有提醒的那一天（和今天同一个月，没有待办） */
 const ONLY_REM = day(3).slice(0, 7) === T0.slice(0, 7) ? day(3) : day(-3)
@@ -61,7 +56,7 @@ async function start(env: Record<string, string> = {}): Promise<Running & { memF
   const dir = mkdtempSync(join(tmpdir(), 'cn-calhide-'))
   const memFile = join(dir, 'cal-mem.json')
   writeFileSync(memFile, JSON.stringify(SEED))
-  const run = await launch(VAULT, { CN_CAL_HELPER: HELPER, CN_CAL_MEMORY: memFile, ...env })
+  const run = await launch(VAULT, { ...CLOCK, CN_CAL_HELPER: HELPER, CN_CAL_MEMORY: memFile, ...env })
   const close = run.close.bind(run)
   return Object.assign(run, { memFile, dir, close: async (o?: { keep?: boolean }) => (await close(o), rmSync(dir, { recursive: true, force: true })) })
 }
@@ -140,7 +135,7 @@ test('右键「不在此显示」：周、全天、月、小月历里那个日�
     // 假日历的文件跟着第一次的临时目录删了：同样的种子再写一份（日历的 id 一样）
     mkdirSync(run.dir, { recursive: true })
     writeFileSync(run.memFile, JSON.stringify(SEED))
-    again = await launch(VAULT, { CN_CAL_HELPER: HELPER, CN_CAL_MEMORY: run.memFile, CN_USER_DATA: run.userData })
+    again = await launch(VAULT, { ...CLOCK, CN_CAL_HELPER: HELPER, CN_CAL_MEMORY: run.memFile, CN_USER_DATA: run.userData })
     const p2 = again.page
     await openCal(p2)
     await expect(row(p2, '提醒事项')).toHaveClass(/off/)
@@ -196,7 +191,7 @@ test('两个软件一起开：画布笔记里藏起「提醒事项」，画布�
   const ct = await electron.launch({
     executablePath: electronPath as unknown as string,
     args: [TODAY_MAIN],
-    env: { ...process.env, CT_E2E: '1', CT_VAULT: run.vault, CT_USER_DATA: ctData, CT_NOTES_DATA: run.userData, CT_DEVICE: 'mac-test', CT_REMINDERS_HELPER: HELPER, CT_REMINDERS_MEMORY: ctMem },
+    env: { ...process.env, CT_E2E: '1', CT_NOW: `${T0}T12:00:00`, CT_VAULT: run.vault, CT_USER_DATA: ctData, CT_NOTES_DATA: run.userData, CT_DEVICE: 'mac-test', CT_REMINDERS_HELPER: HELPER, CT_REMINDERS_MEMORY: ctMem },
   })
   try {
     const cp = await ct.firstWindow()

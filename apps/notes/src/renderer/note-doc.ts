@@ -14,10 +14,11 @@ import { parseFragment } from '../shared/web-link'
 import { docEditing } from './doc-editing'
 import { noteKeys } from './note-keys'
 import { folderChip, setNotePath } from './folder-chip'
-import { flashRange, insertBlockAt, insertFlash } from './insert-flash'
+import { flashRange, insertFlash } from './insert-flash'
+import { insertBlockAt } from '../shared/insert-block'
 import { aiSpot, aiWroteNote, spotRange } from './ai-spot'
 import { takeWrote } from './ai-act-store'
-import { insertPoint } from './insert-point'
+import { blockInsertPos, insertPoint } from './insert-point'
 import { livePreview } from './live-preview'
 import { markEditedOnType } from './ai-mark'
 import { layoutLines } from './layout-lines'
@@ -383,31 +384,47 @@ export class NoteDoc {
   }
 
   /**
-   * 在光标所在段后面插一块（剪进文档、AI 回答、记下这一刻、微信读书划线、PDF 笔记）；返回插入的范围。
-   * 插完光标落在下面新的一个空段落；focus：把焦点交回文档（用户点了按钮的那几处）。
-   * 后台插入的传 focus: false：不抢焦点，也不补空段落（光标停在插入的末尾，连着插几条时一条接一条）。
+   * 往光标处插一块（剪进文档、AI 回答、记下这一刻、问答块、微信读书划线、网页剪藏、导图）；返回插入的范围。
+   * 落在哪统一由 blockInsertPos 定（insert-point.ts）：光标在块和块之间就在那里，在一块开头插在它前面，在块里别处插在这块后面，
+   * 不拆开引用、提示块、列表、代码块、表格、视频卡（task-b9xuk）。
+   * focus：把焦点交回文档（用户点了按钮的那几处），插完光标落在下面新的一个空段落。
+   * focus: false（后台插的）：不抢焦点、不补空段落，光标停在插入的末尾；末尾是卡片（视频卡、时刻、图片）时挪到它后面第一段开头
+   * （block-flow 的 settleAfterInsert，不停在块缝上）。后台插的是软件写的，不进编辑器的撤销：以前用户在别处打了字按两下 ⌘Z，
+   * 第二下把刚记下的时刻撤掉了（可能根本不在眼前），盘上少了那一段、截图和「记下的时刻」还在；要拿掉走它自己的「撤销」。
+   * ai：AI 这一轮只写这一段（turn）：这一段左边竖线里光往下走、下面「停下」那一颗（ai-spot.ts），不闪「刚插进来」；end：接在文末，不看光标；
+   * at：从光标该插的地方再挪一下（光标处 → 插在哪，比如跳过一问的旁支）；keepCursor：不动光标（记下这一刻按时间排，和光标无关）
    */
-  /** ai：AI 这一轮只写这一段（turn）：这一段左边竖线里光往下走、下面「停下」那一颗（ai-spot.ts），不闪「刚插进来」；end：接在文末，不看光标；at：从光标挪一下再插（光标 → 插在哪） */
-  insertAtCursor(text: string, opts: { focus?: boolean; ai?: number; end?: boolean; at?: (doc: string, head: number) => number } = {}): { from: number; to: number } {
+  insertAtCursor(text: string, opts: { focus?: boolean; ai?: number; end?: boolean; at?: (doc: string, pos: number) => number; keepCursor?: boolean } = {}): { from: number; to: number } {
     const state = this.view.state
     const doc = state.doc.toString()
-    const head = state.selection.main.head
-    const r = insertBlockAt(doc, opts.end ? state.doc.length : opts.at ? opts.at(doc, head) : head, text, opts.focus !== false)
+    const bg = opts.focus === false
+    const spot = blockInsertPos(state, state.selection.main.head)
+    const r = insertBlockAt(doc, opts.end ? state.doc.length : opts.at ? opts.at(doc, spot) : spot, text, !bg)
     this.view.dispatch({
       changes: { from: r.from, to: r.to, insert: r.insert },
-      selection: { anchor: r.cursor },
+      // 插进来的是卡片、下面紧挨着又是卡片：选中这张卡（insertBlockAt 的 select），不然光标放在 r.cursor
+      ...(opts.keepCursor ? {} : { selection: r.select ? { anchor: r.select.from, head: r.select.to } : { anchor: r.cursor } }),
       userEvent: 'input.clip',
       scrollIntoView: true,
+      ...(bg ? { annotations: Transaction.addToHistory.of(false) } : {}),
     })
     if (opts.ai !== undefined) spotRange(this.view, r.range, opts.ai)
     else flashRange(this.view, r.range)
-    if (opts.focus !== false) {
+    if (!bg) {
       // 右栏网页（<webview>）拿着焦点时先让它放手
       const active = document.activeElement as HTMLElement | null
       if (active && active !== this.view.contentDOM && active.tagName === 'WEBVIEW') active.blur()
       this.view.focus()
     }
     return r.range
+  }
+
+  /** 换掉 from–to 那一块（同一刻重记：原来那条时刻换成新的，后面自己写的字不动）；软件写的，不进撤销，光标不动；返回新的范围 */
+  replaceBlock(from: number, to: number, text: string): { from: number; to: number } {
+    this.view.dispatch({ changes: { from, to, insert: text }, userEvent: 'input.clip', scrollIntoView: true, annotations: Transaction.addToHistory.of(false) })
+    const range = { from, to: from + text.length }
+    flashRange(this.view, range)
+    return range
   }
 
   get text(): string {

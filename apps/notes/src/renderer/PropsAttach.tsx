@@ -5,19 +5,26 @@
  * 用了几处一处一处跳，到最后一处再点回第一处；双击放大看图（用户「单击跳到位置 双击放大打开 这才对吧」）；文中没用到的单击也是看大图。
  * 右键在访达中显示、拷贝、删除（别的笔记没在用、文中也没用到的才能删）。
  */
+import { videoMode } from './media/video-player'
 import { Codicon } from '@cn/design'
-import { imageRefs } from '@cn/format'
+import { imageRefs, isVideoPath } from '@cn/format'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { type AttachItem, type NoteAttachments, sizeText } from '../shared/attach'
 import { copy, menuAt } from './ctx/menu'
 import './props-attach.css'
 import { useT } from './i18n'
+import { handKeys, holdKeys, holdingKeys } from './focus-hold'
 import { t as tNow } from '../shared/i18n'
 
 const LIST = 5
 const imgUrl = (p: string) => 'cn-file://vault/' + p.split('/').map(encodeURIComponent).join('/')
 const nameOf = (p: string) => p.split('/').pop()!
+
+/** 附件的缩略图：图就是图；本地视频（task-va5o6）是它的第一帧（不放、不出声） */
+function Thumb(props: { path: string }) {
+  return isVideoPath(props.path) ? <video src={imgUrl(props.path)} preload="metadata" muted playsInline /> : <img src={imgUrl(props.path)} alt="" />
+}
 
 /** 读这篇的附件；文中的图变了（加了、删了一张）再读一次 */
 export function useAttachments(path: string, text: string): [NoteAttachments | null, () => void] {
@@ -96,7 +103,7 @@ export type BigItem = { path: string; bytes?: number; where?: string | null; src
  * 放大看图（双击、文中没用到的单击；文件树里双击一张图；文档里点一张图、一个视频）：盖住窗口，点空白、按 Esc 收起（连点时后几下落在它上面不算）。
  * sub 换掉最后那段「在哪一节」；nav：同一篇里有几张，← → 切换（文档里点图，2026-11-26 用户「不能点击之后放大显示，而是只能在访达中打开」）
  */
-export function BigImage(props: { item: BigItem; sub?: string; nav?: { go(d: -1 | 1): void }; onClose(): void }) {
+export function BigImage(props: { item: BigItem; sub?: string; nav?: { go(d: -1 | 1): void }; onClose(): void; restore?(): void }) {
   const t = useT()
   const src = props.item.src ?? imgUrl(props.item.path)
   const [fit, setFit] = useState<{ src: string; width: number; height: number } | null>(null)
@@ -105,6 +112,9 @@ export function BigImage(props: { item: BigItem; sub?: string; nav?: { go(d: -1 
   // 以前焦点还留在下面的文档里，打字打进文档、选中图按退格把图删掉、⌘V 贴进去。关掉时焦点还给原来那处，光标还在原地
   // 页面上的选区也拿掉：它还在文档里时，输入法打的字、不经按键进来的字照样落进文档（编辑器自己记着光标，焦点还回去时放回原处）；
   // 再挡一道：开着时任何要改可编辑区的输入（打字、退格、撤销、粘贴）都不让进
+  // 关掉时焦点还回去（restore：文档里点开的，光标放回点开时的那处）；Esc、点一下关掉后马上打的字先接着，还回去以后补进去（focus-hold.ts，task-652ph）
+  const restore = useRef(props.restore)
+  restore.current = props.restore
   useEffect(() => {
     const was = document.activeElement instanceof HTMLElement ? document.activeElement : null
     document.getSelection()?.removeAllRanges()
@@ -116,7 +126,9 @@ export function BigImage(props: { item: BigItem; sub?: string; nav?: { go(d: -1 
       window.removeEventListener('beforeinput', block, true)
       window.removeEventListener('paste', block, true)
       const now = document.activeElement
-      if (was?.isConnected && (!now || now === document.body || box.current?.contains(now) || !now.isConnected)) was.focus({ preventScroll: true })
+      const back = restore.current ?? (() => was?.focus({ preventScroll: true }))
+      if (holdingKeys()) handKeys(back)
+      else if (was?.isConnected && (!now || now === document.body || box.current?.contains(now) || !now.isConnected)) back()
     }
   }, [])
   useEffect(() => {
@@ -125,7 +137,7 @@ export function BigImage(props: { item: BigItem; sub?: string; nav?: { go(d: -1 
       if (e.metaKey || e.ctrlKey) return
       e.preventDefault()
       e.stopPropagation()
-      if (e.key === 'Escape') return props.onClose()
+      if (e.key === 'Escape') return (holdKeys(), props.onClose())
       const d = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
       if (d && props.nav) props.nav.go(d)
     }
@@ -140,9 +152,22 @@ export function BigImage(props: { item: BigItem; sub?: string; nav?: { go(d: -1 
   const style = fit?.src === src ? { width: fit.width, height: fit.height } : { visibility: 'hidden' as const }
   const name = nameOf(props.item.path)
   return createPortal(
-    <div ref={box} className="pa-big" role="dialog" aria-modal="true" tabIndex={-1} aria-label={t('查看大图')} onClick={(e) => e.detail < 2 && props.onClose()}>
-      {props.item.video ? (
-        <video key={src} src={src} controls autoPlay style={style} onLoadedMetadata={(e) => place(e.currentTarget.videoWidth, e.currentTarget.videoHeight)} onClick={(e) => e.stopPropagation()} />
+    <div ref={box} className="pa-big" role="dialog" aria-modal="true" tabIndex={-1} aria-label={t('查看大图')} onClick={(e) => e.detail < 2 && (holdKeys(), props.onClose())}>
+      {(props.item.video ?? isVideoPath(props.item.path)) ? (
+        <video
+          key={src}
+          src={src}
+          controls
+          autoPlay
+          style={style}
+          onLoadedMetadata={(e) => {
+            const v = e.currentTarget
+            place(v.videoWidth, v.videoHeight)
+            // 当动图放的（没声音、≤ 60 秒，media/video-player.ts）：静音循环，同文档里
+            if (videoMode(v) === 'loop') (v.muted = true), (v.loop = true)
+          }}
+          onClick={(e) => e.stopPropagation()}
+        />
       ) : (
         <img key={src} src={src} alt={name} style={style} onLoad={(e) => place(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} onClick={(e) => e.stopPropagation()} />
       )}
@@ -183,11 +208,9 @@ export function DocBigView() {
       // 「第2张，共3张」（中文和数字之间不手打空格，同「第{i}处，共{n}处」）；有视频时数「个」
       sub={n < 2 ? '' : v.items.some((i) => i.video) ? t('第 {i} 个，共 {n} 个', { i: v.at + 1, n }) : t('第 {i} 张，共 {n} 张', { i: v.at + 1, n })}
       nav={n > 1 ? { go } : undefined}
-      onClose={() => {
-        setV(null)
-        // 等大图拿掉、焦点还回去以后再放光标
-        if (v.back) requestAnimationFrame(v.back)
-      }}
+      onClose={() => setV(null)}
+      // 光标放回点开时的那处（编辑器自己放焦点，页面上的选区跟着它的光标，不再读回差几个字的那处）
+      restore={v.back}
     />
   )
 }
@@ -212,7 +235,7 @@ export function AttachList(props: { a: NoteAttachments; onAll(): void; onReveal(
       </div>
       {a.items.slice(0, LIST).map((i) => (
         <button key={i.path} className="pa-row" title={i.path} onClick={(e) => props.open.open(e, i)} onContextMenu={(e) => itemMenu(e, i, props.reload)}>
-          <img src={imgUrl(i.path)} alt="" />
+          <Thumb path={i.path} />
           <span className="tx">
             <span className="n truncate">{nameOf(i.path)}</span>
             <span className="w truncate">{i.where ?? t('文中没用到')}</span>
@@ -299,7 +322,7 @@ export function AttachGrid(props: { a: NoteAttachments; onBack(): void; onReveal
             onContextMenu={(e) => itemMenu(e, i, props.reload)}
           >
             <span className="pa-th">
-              <img src={imgUrl(i.path)} alt="" />
+              <Thumb path={i.path} />
               {props.open.count(i) && <span className="uses num">{props.open.count(i)}</span>}
             </span>
             <span className="n truncate">{i.offset === null ? t('没用到 · {name}', { name: nameOf(i.path) }) : nameOf(i.path)}</span>

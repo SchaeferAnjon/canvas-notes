@@ -10,14 +10,13 @@ import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { launch, type Running } from './app'
+import { CLOCK, day } from './clock'
 import { B2_VAULT, withTimes } from './fixtures/b2-vault'
 import { armMenus, menuLabels, openedMenu, pickMenu } from './menu'
 
 const CATS = ['收件箱', '课程', '阅读', '剪藏', '周记', '写作', '项目', '生活']
 const ALL = ['文件', '待办', '日历', '最近', '书桌', ...CATS, '梦游报告', '最近删除', '库', '设置和外观']
-const pad = (n: number) => String(n).padStart(2, '0')
-const d = new Date()
-const TODAY = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+const TODAY = day(0)
 /** 今天要做的三条：「待办」格上的数字是 3 */
 const VAULT = { ...B2_VAULT, '写作/待办.md': `# 待办\n\n- [ ] 改第二章 📅 ${TODAY}\n- [ ] 给编辑发邮件 📅 ${TODAY}\n- [ ] 读完三篇论文 📅 ${TODAY}\n` }
 /** 正常一格的高：A 48，B 34（外边距上下各 2） */
@@ -36,7 +35,7 @@ function look(frame: 'a' | 'b', skin: string) {
 }
 
 async function start(frame: 'a' | 'b', skin = 'sky'): Promise<Running> {
-  const run = await launch(VAULT, {}, look(frame, skin))
+  const run = await launch(VAULT, CLOCK, look(frame, skin))
   await armMenus(run)
   await expect(bar(run.page).getByTestId('todo-count')).toHaveText('3')
   return run

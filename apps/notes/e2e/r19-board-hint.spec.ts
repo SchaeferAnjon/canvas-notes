@@ -140,7 +140,7 @@ test('「1张卡离开了自己那一节」只在真有位置行时出：摆回�
     await hint(page).getByRole('button', { name: '摆回原样' }).click()
     await expect(board(page).locator('.db-card.placed')).toHaveCount(0)
     await expect(hint(page)).toHaveCount(0)
-    await expect(board(page).locator('.db-toast')).toContainText('已还原布局')
+    await expect(page.locator('.db-toast')).toContainText('已还原布局')
     await waitSaved(page)
     expect(file()).toBe(FILES[TRAVEL])
     // 没东西可摆时不出「摆回原样」
@@ -157,7 +157,7 @@ test('「1张卡离开了自己那一节」只在真有位置行时出：摆回�
     // 再摆回去，这次点底部提示的「撤回」
     await hint(page).getByRole('button', { name: '摆回原样' }).click()
     await expect(hint(page)).toHaveCount(0)
-    await board(page).locator('.db-toast').getByRole('button', { name: '撤销' }).click()
+    await page.locator('.db-toast').getByRole('button', { name: '撤销' }).click()
     await expect(board(page).locator('.db-card.placed')).toHaveCount(1)
     await expect(hint(page)).toContainText('1 张卡已离开所属节')
 

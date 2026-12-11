@@ -19,6 +19,7 @@ import { centerNow, clearBox, videoHost, videoStateOf } from './store'
 import { noteSwitchNow } from '../ai-note-switch'
 import * as Reading from '../reading/store'
 import { ipcOn } from '../crash/ipc'
+import { holdKeys } from '../focus-hold'
 
 const errText = (e: unknown) => String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
@@ -164,6 +165,8 @@ export function openAskCard(wcId: number, box: Box, rect: { x: number; y: number
   boxingWc = null
   const st = videoStateOf(wcId)
   if (!st) return
+  // 问框摆好位置才拿焦点（AskCard）：框好以后马上打的字先接着，问框好了补进去（focus-hold.ts）
+  holdKeys()
   const s = ++seq
   set({ seq: s, wcId, key: st.key, url: watchOf(st), title: st.title, box, rect, card: null, t: null, thumb: null, sugg: [], ctx: true, turns: [], saved: null })
   void window.cnVideo

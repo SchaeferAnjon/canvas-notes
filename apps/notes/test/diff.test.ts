@@ -55,7 +55,7 @@ describe('一次提交的两版', () => {
     expect(md).toMatchObject({ status: 'changed', before: NOTE, after: big, added: 1, removed: 0, summary: '「第 10 页」一节添加链接「可视化 · 高维准正交」' })
     const html = r.files.find((f) => f.kind === 'html')!
     expect(html.status).toBe('new')
-    expect(html.summary).toMatch(/^新建「高维准正交.html」· \d+ KB$/)
+    expect(html.summary).toMatch(/^新建「高维准正交.html」 · \d+ KB$/)
     expect(html.after!.split('\n').length).toBeGreaterThan(400)
     expect(r.files.find((f) => f.kind === 'image')!.after).toMatch(/^data:image\/png;base64,/)
   })
@@ -128,7 +128,7 @@ describe('改了什么的一句人话', () => {
   it('新建、删、HTML 带大小', () => {
     expect(summarize(e('new'), [], 'x')).toBe('新建「笔记」')
     expect(summarize(e('deleted'), [], null)).toBe('删除「笔记」')
-    expect(summarize(e('new', '课程/加速器.html'), [], null)).toBe('新建「加速器.html」· 18 KB')
+    expect(summarize(e('new', '课程/加速器.html'), [], null)).toBe('新建「加速器.html」 · 18 KB')
   })
   it('末尾加一行；某段加一行；加链接；加几行；改某段；删某段', () => {
     const base = '# 标题\n\n## 第 5 页\n\n一句。\n\n## 第 6 页\n\n两句。\n'

@@ -10,14 +10,8 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { launch, pane, type Running } from './app'
+import { CLOCK, day } from './clock'
 
-const pad = (n: number) => String(n).padStart(2, '0')
-const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-const day = (n: number) => {
-  const d = new Date()
-  d.setDate(d.getDate() + n)
-  return iso(d)
-}
 const T0 = day(0)
 const Y5 = day(-5)
 
@@ -42,7 +36,7 @@ const row = (scope: Locator, title: string) => scope.locator('.td-r').filter({ h
 const titles = (scope: Locator) => scope.locator('.td-r .td-t').allTextContents()
 
 test('待办首页：提示块里的、行尾带块编号 / 注释的都在，标题干净；三篇日记里的驾照刷题只一行，写着 3 处；进行中半格', async () => {
-  const run = await launch(VAULT)
+  const run = await launch(VAULT, CLOCK)
   const { page } = run
   try {
     await bar(page).getByRole('button', { name: '待办', exact: true }).click()
@@ -62,7 +56,7 @@ test('待办首页：提示块里的、行尾带块编号 / 注释的都在，�
 })
 
 test('勾掉抄了三遍的驾照刷题：三篇各只改那一行（✅ 在 ^块编号前面），撤销三篇回到原来的字节；提示块里的勾掉「> 」留着', async () => {
-  const run = await launch(VAULT)
+  const run = await launch(VAULT, CLOCK)
   const { page } = run
   try {
     await bar(page).getByRole('button', { name: '待办', exact: true }).click()
@@ -70,7 +64,7 @@ test('勾掉抄了三遍的驾照刷题：三篇各只改那一行（✅ 在 ^�
     await row(home(page), '🚗 驾照刷题').getByRole('checkbox').click()
     const done = `- [x] 🚗 驾照刷题 📅 ${Y5} ✅ ${T0} ^dida-6a98574d`
     await expect.poll(() => [D1, D2, D3].map((p) => read(run, p))).toEqual(before.map((b) => b.replace(COPY, done)))
-    await expect(toast(page).locator('span').first()).toHaveText('已完成「🚗 驾照刷题」，3 处同步勾选')
+    await expect(toast(page).getByTestId('toast-text')).toHaveText('已完成「🚗 驾照刷题」，3 处同步勾选')
     await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => [D1, D2, D3].map((p) => read(run, p))).toEqual(before)
 

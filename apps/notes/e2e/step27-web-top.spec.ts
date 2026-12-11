@@ -198,6 +198,9 @@ test('视频那一行：记下这一刻、框一块问照常；点时间轴跳�
     await page.keyboard.press('Escape')
     await expect.poll(() => guest(page, `!!document.getElementById('cn-video-host').shadowRoot.querySelector('.box')`)).toBe(false)
     // ⌥S、⌥D 收起时照样能按
+    // 换一秒再记（同一秒再记一次是换掉原来那条，task-b9xuk）
+    await guest(page, `(() => { const v = document.querySelector('video'); v.currentTime = 12; v.pause(); return true })()`)
+    await expect.poll(() => curTime(page)).toBeLessThan(13)
     await pane(page).getByText('我先写的一句。').click()
     await page.keyboard.press('Alt+KeyS')
     await expect.poll(moments).toBe(3)

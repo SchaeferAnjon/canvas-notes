@@ -77,7 +77,7 @@ test('梦游做可视化：挑今天卡得最久的那处做一个 HTML，报告
     await changes.nth(1).click()
     await expect(dt.getByTestId('dream-void')).toContainText('main 上还没有这个文件')
     await expect(dt.frameLocator('[data-testid="viz-frame"]').locator('h1')).toHaveText('第 5 页 · 拖动角度')
-    // 「打开「旋转矩阵.html」· 梦游分支上的」：中间开梦游分支上那份，在沙箱里跑，不能问
+    // 「打开「旋转矩阵.html」 · 梦游分支上的」：中间开梦游分支上那份，在沙箱里跑，不能问
     await dt.getByTestId('dream-open').click()
     await expect(acts(page).getByTestId('page-note')).toContainText('梦游做的可视化 · Claude Code · Opus 5.5 · 还没收下')
     await expect(acts(page).getByRole('button', { name: '问这一屏' })).toHaveCount(0)

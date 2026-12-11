@@ -61,7 +61,7 @@ export const MCP: Table = {
   '允许外部 AI 运行和添加自动化': 'Let other AI apps run and add automations',
   '运行前确认（即将推出）': 'Next batch: Canvas Notes asks you before each run',
   '没成：{why}': 'Failed: {why}',
-  '搜索「{q}」· 返回 {n} 篇': (p) => `Searched “${p.q}” · ${count(p.n, 'note')}`,
+  '搜索「{q}」 · 返回 {n} 篇': (p) => `Searched “${p.q}” · ${count(p.n, 'note')}`,
   '读《{title}》的目录': 'Read the outline of “{title}”',
   '读《{title}》「{section}」一节': 'Read “{section}” in “{title}”',
   '读《{title}》第 {line} 行起': 'Read “{title}” from line {line}',

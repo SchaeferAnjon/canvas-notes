@@ -32,8 +32,8 @@ export function largeFileNotice(files: { path: string; bytes: number }[], github
 
 const told = new Set<string>()
 
-/** 这一批没提交的文件里大于 20 MB、这次打开软件还没说过的：合成一句交给 notify（进底栏） */
-export async function warnLargeFiles(root: string, changes: FileStatus[], github: boolean, notify: (text: string) => void): Promise<void> {
+/** 这一批没提交的文件里大于 20 MB、这次打开软件还没说过的：合成一句交给 notify（进底栏；里面有大 GIF 时那一句带「转换」「不用」，main/big-gif.ts） */
+export async function warnLargeFiles(root: string, changes: FileStatus[], github: boolean, notify: (text: string, files: { path: string; bytes: number }[]) => void | Promise<void>): Promise<void> {
   const fresh: { path: string; bytes: number }[] = []
   for (const c of changes) {
     if (c.code.includes('D') || told.has(`${root}\0${c.path}`)) continue
@@ -50,5 +50,5 @@ export async function warnLargeFiles(root: string, changes: FileStatus[], github
   const text = largeFileNotice(fresh, github)
   if (!text) return
   for (const f of fresh) told.add(`${root}\0${f.path}`)
-  notify(text)
+  await notify(text, fresh)
 }

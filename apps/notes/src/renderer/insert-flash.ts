@@ -95,23 +95,3 @@ export function flashRange(view: EditorView, range: { from: number; to: number }
   view.dispatch({ effects: flashEffect.of(null) })
   view.dispatch({ effects: flashEffect.of(range) })
 }
-
-/**
- * 在 pos 所在这一段后面插一块 text：前面和上一段隔一个空行，后面补一个空段落放光标，再和下一段隔一个空行。
- * para: false（后台插的：AI 工具、微信读书划线、PDF 笔记）不补空段落，光标停在插入的末尾，文件里不多空行。
- * 返回改动、插入的范围和光标位置（纯函数，单元测试在 test/insert-block.test.ts）。
- */
-export function insertBlockAt(doc: string, pos: number, text: string, para = true): { from: number; to: number; insert: string; range: { from: number; to: number }; cursor: number } {
-  const lineEnd = doc.indexOf('\n', pos)
-  const at = lineEnd === -1 ? doc.length : lineEnd
-  let nl = 0
-  while (nl < 2 && at - nl - 1 >= 0 && doc[at - nl - 1] === '\n') nl++
-  const before = at === 0 ? '' : '\n'.repeat(Math.max(0, 2 - nl))
-  let end = at
-  while (doc[end] === '\n') end++
-  const rest = end < doc.length
-  // 下面的空段落是一个空块（gap-lines.ts 的数法：一串空行第一行是缝、后面每一行一个空块，task-axoxy）
-  const insert = para ? before + text + '\n\n' + (rest ? '\n' : '') : before + text + (rest ? '\n\n' : '\n')
-  const from = at + before.length
-  return { from: at, to: end, insert, range: { from, to: from + text.length }, cursor: from + text.length + (para ? 2 : 0) }
-}

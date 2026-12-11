@@ -9,16 +9,11 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { launch, type Running, tabOn } from './app'
+import { CLOCK, day } from './clock'
 
 const HELPER = join(__dirname, '../../today/native/reminders/.build/apple/Products/Release/canvas-today-reminders')
 test.skip(!existsSync(HELPER), '先编画布今日的小助手：node apps/today/scripts/build-helper.mjs')
 
-const pad = (n: number) => String(n).padStart(2, '0')
-const day = (n: number) => {
-  const d = new Date()
-  d.setDate(d.getDate() + n)
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-}
 const [T0, T1, T2, T3] = [day(0), day(1), day(2), day(3)]
 
 const INBOX = `# 待办\n\n- [ ] 回导师邮件 📅 ${T0} 10:30\n- [ ] 取快递 📅 ${T0}\n- [ ] 买打印纸\n`
@@ -52,7 +47,7 @@ async function start(seed: object = SEED, env: Record<string, string> = {}): Pro
   const dir = mkdtempSync(join(tmpdir(), 'cn-cal-'))
   const memFile = join(dir, 'cal-mem.json')
   writeFileSync(memFile, JSON.stringify(seed))
-  const run = await launch(VAULT, { CN_CAL_HELPER: HELPER, CN_CAL_MEMORY: memFile, CN_AI_FAKE: '1', CT_AI_FAKE_MS: '300', ...env })
+  const run = await launch(VAULT, { ...CLOCK, CN_CAL_HELPER: HELPER, CN_CAL_MEMORY: memFile, CN_AI_FAKE: '1', CT_AI_FAKE_MS: '300', ...env })
   const close = run.close.bind(run)
   return Object.assign(run, { memFile, close: async (o?: { keep?: boolean }) => (await close(o), rmSync(dir, { recursive: true, force: true })) })
 }

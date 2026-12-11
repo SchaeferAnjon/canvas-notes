@@ -1,8 +1,11 @@
-/** 记好以后中间栏底部那条：「已记录到《…》 · 03:42 · 含此帧和前后 4 行 · 撤回」，约 6 秒后收起 */
-import { Codicon } from '@cn/design'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+/**
+ * 记好以后那条：「已记录到《…》 · 03:42 · 含此帧和前后 4 行 · 撤销」，约 6 秒后收起（撤销以后 3 秒）。
+ * 2026-12-10 起和全软件的提示同一份（@cn/design/toast），弹在左栏最下面（偏好「提示弹在左栏底部」，task-ga8e5）；
+ * 左栏宽度放不下一行时折行，不再按中间栏的宽拆成几段缩短
+ */
+import { Toast } from '@cn/design/toast'
+import { useEffect } from 'react'
 import { centerNow, setToast, useSavedToast } from './store'
-import { toastParts } from './toast-parts'
 
 const errText = (e: unknown) => String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
@@ -13,58 +16,36 @@ export function VideoToast() {
     const timer = setTimeout(() => setToast(null), t.undone ? 3000 : 6000)
     return () => clearTimeout(timer)
   }, [t?.seq, t?.undone])
-  // 按中间栏的宽决定：附带说明藏不藏、要不要换两行
-  const el = useRef<HTMLDivElement>(null)
-  const [w, setW] = useState(0)
-  useLayoutEffect(() => {
-    const host = el.current?.parentElement
-    if (!host) return
-    const ro = new ResizeObserver(() => setW(host.clientWidth))
-    ro.observe(host)
-    setW(host.clientWidth)
-    return () => ro.disconnect()
-  }, [!!t])
   if (!t) return null
-  const parts = t.undone ? null : toastParts(t.text)
-  const two = w > 0 && w < 400
   return (
-    <div ref={el} className={'vtoast' + (two ? ' two' : '')} role="status" data-w={w}>
-      <Codicon name="check" size={14} className="ok" />
-      {parts ? (
-        <span className="vt-text">
-          <span className="vt-verb">{parts.verb}</span>
-          <span className="vt-doc" title={parts.doc}>
-            《<span className="vt-head">{parts.doc.slice(0, -2)}</span>
-            {parts.doc.slice(-2)}》
-          </span>
-          {parts.rest.map((x, i) => (
-            <span key={i} className={i === 0 ? 'vt-time' : 'vt-extra'} hidden={i > 0 && w > 0 && w < 520}>
-              {' · '}
-              {x}
-            </span>
-          ))}
-        </span>
-      ) : (
-        <span className="truncate">{t.undone ? '已撤销，已移除此块和截图' : t.text}</span>
-      )}
-      {!t.undone && t.hash && (
-        <button
-          type="button"
-          className="btn btn-sm btn-ghost"
-          onClick={async () => {
-            try {
-              await window.cnVideo.undo(t.hash!, t.mark)
-              setToast({ ...t, undone: true })
-              centerNow()?.refresh()
-            } catch (e) {
-              centerNow()?.notice(errText(e))
-            }
-          }}
-        >
-          <Codicon name="discard" size={13} />
-          撤销
-        </button>
-      )}
-    </div>
+    <Toast
+      slot="video"
+      testId="video-toast"
+      className="vtoast"
+      tone="ok"
+      text={t.undone ? '已撤销，已移除此块和截图' : t.text}
+      nonce={t.seq}
+      ms={0}
+      actions={
+        !t.undone && t.hash
+          ? [
+              {
+                label: '撤销',
+                icon: 'discard',
+                stay: true,
+                run: async () => {
+                  try {
+                    await window.cnVideo.undo(t.hash!, t.mark)
+                    setToast({ ...t, undone: true })
+                    centerNow()?.refresh()
+                  } catch (e) {
+                    centerNow()?.notice(errText(e))
+                  }
+                },
+              },
+            ]
+          : []
+      }
+    />
   )
 }

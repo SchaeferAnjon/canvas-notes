@@ -253,4 +253,6 @@ export const BOARD: Table = {
   // ---------- 回答限高（doc-board/cards.tsx 的 Folded） ----------
   展开全文: 'Show all',
   '回答::收起': 'Show less',
+  // ---------- 本地视频卡（task-va5o6） ----------
+  '视频打不开：{name}': 'Can’t play video: {name}',
 }

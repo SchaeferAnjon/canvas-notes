@@ -65,8 +65,8 @@ export interface ExtensionInfo {
   fileAccess?: boolean
   /** 来自哪个 Chrome 用户 */
   from?: string
-  /** 插件快捷键（manifest 的 commands，有建议键的那几条）：key 是软件快捷键的写法（⌥W）；takenBy 有值是没生效、被谁占着 */
-  keys?: { name: string; description: string; key: string; takenBy?: string }[]
+  /** 插件快捷键（manifest 的 commands，有建议键的那几条）：key 是软件快捷键的写法（⌥W）；takenBy 有值是被谁占着，takenOn 有值是只在这类网页上被占着（别的网页上生效） */
+  keys?: { name: string; description: string; key: string; takenBy?: string; takenOn?: 'video' }[]
   /** 插件运行中要过的可选权限、用户怎么答的（permissions.ts）：item 是权限名或网址，text 是说法，granted false 是拒绝了 */
   optional?: { item: string; text: string; granted: boolean }[]
 }

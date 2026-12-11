@@ -66,6 +66,16 @@ type Cell = Omit<CellAt, 'table'>
 
 export const editCell = StateEffect.define<CellAt | null>()
 
+/** 从 from 起那张表最后一行的行尾：从表头那一行往下，以「|」开头的行都是这张表（不整篇找块：走格时每一下都过这里） */
+function tableEnd(doc: Text, from: number): number {
+  let last = doc.lineAt(from)
+  while (last.number < doc.lines && doc.line(last.number + 1).text.trimStart().startsWith('|')) last = doc.line(last.number + 1)
+  return last.to
+}
+
+/** 正文接图的那一处（doc-image-drop.ts 登记）：格子上贴图、拖图时交给它，pos 是这张表末尾 */
+export const cellImageInto = new WeakMap<EditorView, (dt: DataTransfer, pos: number, paste: boolean) => void>()
+
 export const tableEditField = StateField.define<CellAt | null>({
   create: () => null,
   update(v, tr) {
@@ -84,6 +94,14 @@ export const cellTakesSel = EditorState.transactionFilter.of((tr) => {
     if (!e.is(editCell) || !e.value) continue
     const s = tr.newSelection.main
     if (!s.empty && s.from <= e.value.table && s.to > e.value.table) return [tr, { selection: EditorSelection.cursor(s.to), sequential: true }]
+    // 文档的光标在这张表外面（点格子不经过正文编辑器，它还停在上一次点的地方）：挪到这张表末尾。
+    // 往光标处插东西的入口（记下这一刻、AI 回答、剪藏、粘贴截图……）认文档的光标，光标在格子里时就插在这张表后面，
+    // 以前插到了打开这篇时光标停的那一段后面（task-b9xuk 插入矩阵「表格格子里」那一列）
+    if (s.empty && tr.newSelection.ranges.length === 1) {
+      if (e.value.table > tr.newDoc.length) continue
+      const end = tableEnd(tr.newDoc, e.value.table)
+      if (s.head < e.value.table || s.head > end) return [tr, { selection: EditorSelection.cursor(end), sequential: true }]
+    }
   }
   return tr
 })
@@ -265,8 +283,40 @@ class TableCtl {
     }
     // 整块还是横着滚的那一层（对比标签按它打整块红绿、老的测试按它量横滑）；把手画在编辑器外框上，不被横滑截掉
     this.root = this.wrap
-    if (!view.state.readOnly) this.handles()
+    if (!view.state.readOnly) {
+      this.handles()
+      this.takeImages()
+    }
     this.setCell(w.editing)
+  }
+
+  /**
+   * 格子上贴图、拖图进来：格子是部件，正文编辑器的粘贴、拖放不收这里的，以前什么都没插（task-b9xuk 插入矩阵「表格格子里」）。
+   * 交给正文接图的那一处（doc-image-drop.ts），插在这张表后面，和正文里贴图、拖图同一套；字照旧交给格子自己
+   */
+  private takeImages() {
+    const take = (e: Event, dt: DataTransfer, paste: boolean) => {
+      const put = cellImageInto.get(this.view)
+      if (!put) return
+      e.preventDefault()
+      e.stopPropagation()
+      // 贴完光标跟到图下面那一段：焦点先还给正文（这一格失焦时照常写回）
+      if (paste) this.view.focus()
+      put(dt, tableEnd(this.view.state.doc, this.pos()), paste)
+    }
+    const image = (dt: DataTransfer | null) => !!dt && Array.from(dt.items).some((i) => i.kind === 'file' && i.type.startsWith('image/'))
+    this.root.addEventListener('paste', (e) => {
+      const dt = (e as ClipboardEvent).clipboardData
+      // 字和图都有时贴字（同正文：粘贴优先文字）
+      if (dt && image(dt) && !dt.getData('text/plain')) take(e, dt, true)
+    })
+    this.root.addEventListener('dragover', (e) => {
+      if (Array.from((e as DragEvent).dataTransfer?.types ?? []).includes('Files')) e.preventDefault()
+    })
+    this.root.addEventListener('drop', (e) => {
+      const dt = (e as DragEvent).dataTransfer
+      if (dt && image(dt)) take(e, dt, false)
+    })
   }
 
   get editable() {

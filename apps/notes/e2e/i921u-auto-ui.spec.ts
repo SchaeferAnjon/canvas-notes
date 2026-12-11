@@ -184,7 +184,7 @@ test('自动化：说一句建一条、试跑、存；一格格选建一条；�
     await expect(mine).toContainText('已运行 1 次')
     await mine.getByRole('switch', { name: '交报销单' }).click()
     await expect.poll(() => blockOf(doc())).toBe(before3)
-    await expect(settings(page)).toContainText('已打开「交报销单」，数据库里跟着变')
+    await expect(page.getByTestId('toast-stack')).toContainText('已打开「交报销单」，数据库里跟着变')
 
     // ---------- 周记：周几改成五、关掉「AI 先填」：自动化.md 只换那几行
     await settings(page).locator('[data-part="周记"] .sa-lb').click()
@@ -202,7 +202,7 @@ test('自动化：说一句建一条、试跑、存；一格格选建一条；�
 
     // ---------- 总开关、错过的怎么补：存在设置目录（不进库）
     await settings(page).getByRole('switch', { name: '自动化', exact: true }).click()
-    await expect(settings(page)).toContainText('自动化全部停下，规则都留着')
+    await expect(page.getByTestId('settings-toast')).toContainText('自动化全部停下，规则都留着')
     await settings(page).getByRole('combobox', { name: '错过的定时规则' }).selectOption('skip')
     const prefs = () => (JSON.parse(readFileSync(join(vault, '..', 'user-data', 'automation.json'), 'utf8')) as { prefs: { on: boolean; missed: string } }).prefs
     await expect.poll(() => prefs()).toMatchObject({ on: false, missed: 'skip' })

@@ -4,7 +4,7 @@
  * 还没配对先问一次（web-notes/flow.ts 的 settleNote：中间开着文档时小菜单挂在「记下这一刻」下面，不然选择框），新建那篇名字是视频标题、
  * 属性带「视频: 网址」；插好、存好以后一次提交，底部提示能撤回。框一块问（⌥D）的问框在 ask-card.ts。
  */
-import { type Dest, safeTitle, type Site, siteName, timeParam, videoOfBlock, watchUrl } from '../../shared/video'
+import { type Dest, momentSlot, safeTitle, type Site, timeParam, videoOfBlock, watchUrl } from '../../shared/video'
 import { titleOf } from '../../shared/layout'
 import { centerEmptyNow, settleNote, targetNow } from '../web-notes/flow'
 import { anchorOf, type PopAnchor } from '../pop-place'
@@ -59,8 +59,13 @@ export async function askDest(v: { title: string; site: Site; id: string; p?: nu
 
 let busy = false
 
-/** 插进文档 / 白板：返回改了的那篇 */
-export function place(dest: Dest, key: string, block: string, card: string): string {
+/**
+ * 插进文档 / 白板：返回改了的那篇。
+ * 文档：同一个视频的时刻按时间排在视频卡下面（momentSlot，task-b9xuk），和光标在哪无关；这篇里还没有这个视频时视频卡和这一刻插在光标处
+ * （不拆开光标所在那一块，insertAtCursor）。同一秒重记换掉原来那条（截图同名，主进程覆盖），后面自己写的字不动。
+ * 以前插在光标所在那一行后面：光标在 AI 回答里时把它劈成两半，光标停在卡片之间的块缝上时新的插到旧的前面
+ */
+export function place(dest: Dest, key: string, t: number, block: string, card: string): string {
   const c = centerNow()
   const doc = c?.doc()
   if (!doc || doc.path !== dest.path) throw new Error(`《${dest.title}》没开着，记不进去`)
@@ -69,12 +74,14 @@ export function place(dest: Dest, key: string, block: string, card: string): str
     // 以前写法的白板（导图、撤回了转写法的）进「时刻」列；2026-11-21 起的白板就是这篇文档：时刻紧跟在视频卡后面
     if (isMindmap(doc.text) || hasOldLayout(doc.text)) doc.setText(addMomentToBoard(doc.text, key, block, card).text)
     else doc.setText(addMomentToDocBoard(doc.text, key, block, card))
-  } else {
-    // 这个视频第一次进这篇：先插一行视频卡
-    const first = !doc.text.includes(`video=${key}`)
-    // 焦点留在视频上（空格照样暂停 / 播放，2026-11-17 用户定）：光标照样落到新空段落，只是不把焦点交回文档
-    doc.insertAtCursor(first ? `${card}\n\n${block}` : block, { focus: false })
+    return doc.path
   }
+  const slot = momentSlot(doc.text, key, t)
+  if (slot && 'same' in slot) doc.replaceBlock(slot.same.from, slot.same.to, block)
+  // 焦点留在视频上（空格照样暂停 / 播放，2026-11-17 用户定）：不把焦点交回文档；光标是用户的，不挪
+  else if (slot) doc.insertAtCursor(block, { focus: false, keepCursor: true, at: () => slot.at })
+  // 这个视频第一次进这篇：先插一行视频卡
+  else doc.insertAtCursor(`${card}\n\n${block}`, { focus: false, keepCursor: true })
   return doc.path
 }
 
@@ -96,9 +103,9 @@ export async function saveMoment(wcId: number) {
     const [r, { dest, created, from }] = await Promise.all([window.cnVideo.moment({ wcId, dest: want.kind === 'new' ? { ...want, kind: 'doc' } : want }), prepareDest(want, st)])
     let hash = r.commit ?? null
     if (dest.kind !== 'inbox') {
-      const path = place(dest, r.key, r.moment, r.card)
+      const path = place(dest, r.key, r.t, r.moment, r.card)
       await c.doc()?.save()
-      hash = await window.cnVideo.commit([path, ...(from ? [from] : []), ...r.files], `视频：记下 ${r.time}《${st.title.slice(0, 40)}》→ ${dest.title}`, { wcId, t: r.t, note: dest.title, text: lineText(r.moment), image: r.files[0] })
+      hash = await window.cnVideo.commit([path, ...(from ? [from] : []), ...r.files], `视频：记下 ${r.time}《${st.title.slice(0, 40)}》→ ${dest.title}`, { wcId, t: r.t, note: dest.title, path, text: lineText(r.moment), image: r.files[0] })
     }
     c.refresh()
     showSaved({ text: created || asked?.made ? `已新建《${dest.title}》 · ${r.time}` : `已记录到《${dest.title}》 · ${r.time} · 含此帧和前后 4 行`, hash, mark: { wcId, t: r.t } })
@@ -115,35 +122,6 @@ function lineText(md: string): string {
   if (!m) return ''
   const [o, t] = m[1]!.split(' / ')
   return (t || o || '').slice(0, 120)
-}
-
-/** 问答块插到占位那里（占位不在了就插光标处）：块下面空一段，光标停在空段落里写自己的话（CN-76） */
-export function placeAsk(dest: Dest, key: string, block: string, card: string, at: number | null): string {
-  const doc = centerNow()?.doc()
-  if (!doc || doc.path !== dest.path) throw new Error(`《${dest.title}》没开着，记不进去`)
-  const view = doc.view
-  if (at !== null) view.dispatch({ selection: { anchor: Math.min(at, view.state.doc.length) } })
-  const first = !doc.text.includes(`video=${key}`)
-  // 焦点留在视频上（问出去以后焦点回到视频，空格照样播放暂停）：光标照样停在讲解块下面的空段落，只是不把焦点交回文档
-  const r = doc.insertAtCursor(first ? `${card}\n\n${block}` : block, { focus: false })
-  // 提示块下面：空一行、一个空段落（光标在这里），后面还有字就再空一行，没有就以换行结尾
-  const tail = view.state.doc.sliceString(r.to)
-  const nl = /^\n*/.exec(tail)![0].length
-  const rest = tail.length > nl
-  view.dispatch({ changes: { from: r.to, to: r.to + nl, insert: '\n\n' + (rest ? '\n\n' : '\n') }, selection: { anchor: r.to + 2 }, userEvent: 'input.clip' })
-  return doc.path
-}
-
-const fmt = (t: number) => {
-  const s = Math.floor(t)
-  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
-}
-
-/** 问答块第一次进一篇时前面也放一行视频卡（主进程给的时刻 md 里没有卡，这里用不带封面的卡） */
-export function videoCardFor(st: { key: string; title: string; channel: string; duration: number; site: Site; id: string; p?: number; url?: string }, dest: Dest): string {
-  const url = st.site === 'web' ? watchUrl(st) : st.site === 'youtube' ? `https://www.youtube.com/watch?v=${st.id}` : `https://www.bilibili.com/video/${st.id}${st.p && st.p > 1 ? `?p=${st.p}` : ''}`
-  const meta = [st.channel, st.duration ? fmt(st.duration) : ''].filter(Boolean).join(' · ')
-  return [...(dest.kind === 'board' ? [] : [`<!-- video video=${st.key} -->`]), `[${st.title.replace(/[[\]]/g, ' ')}](${url})`, meta || siteName(st.site)].join('\n')
 }
 
 /**

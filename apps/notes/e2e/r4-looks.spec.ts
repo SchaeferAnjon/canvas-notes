@@ -357,14 +357,18 @@ test('梦游收下：状态条照 demo 一种写法「已收下 · 提交号 撤
     expect(s1).toMatchObject({ oneLine: true, codeIn: true, codeWhole: true, undoIn: true })
     await shotWindow(run, 'r4-dream-state')
 
-    // 底部提示条：开着历史（中间窄）也是一行，「在历史里看」「撤回」都整个看得到
+    // 提示（左栏最下面，task-ga8e5）：开着历史（中间窄）时在左栏里，「在历史中查看」「撤销」都整个看得到
     const toast = page.getByTestId('toast')
     await panel.getByTestId('dream-item').filter({ hasText: /^冰洞\s*从/ }).click()
     await panel.getByTestId('dream-detail').getByRole('button', { name: '收下', exact: true }).click()
     await expect(toast).toContainText('已收下「冰洞」')
     await rail(page).getByRole('button', { name: '历史', exact: true }).click()
     await page.waitForTimeout(400)
-    expect((await toast.boundingBox())!.height).toBeLessThanOrEqual(24)
+    {
+      const t = (await toast.boundingBox())!
+      const side = (await page.locator('aside.side').boundingBox())!
+      expect(t.x >= side.x && t.x + t.width <= side.x + side.width && t.y + t.height <= side.y + side.height).toBe(true)
+    }
     await expect(toast.getByRole('button', { name: '在历史中查看' })).toBeInViewport({ ratio: 1 })
     await expect(toast.getByRole('button', { name: '撤销' })).toBeInViewport({ ratio: 1 })
     await shotWindow(run, 'r4-dream-toast-narrow')

@@ -472,7 +472,7 @@ test('右栏「笔记」：开着配好对的网页时亮，只列那篇里来�
     await expect(n).toBeVisible()
     // 照设计稿摆法 B：笔记标签拖到网页下面（把网页拖到这一组的上半），一边看网页一边留着清单
     await webAboveAi(page)
-    await expect(page.getByTestId('dtab-note').locator('..').locator('.dsub')).toHaveText(`《${TITLE}》· 来自这个网页`)
+    await expect(page.getByTestId('dtab-note').locator('..').locator('.dsub')).toHaveText(`《${TITLE}》 · 来自这个网页`)
     await expect(n.getByRole('tab')).toHaveText(['全部 3', '问的 2', '剪的 1'])
     const rows = n.getByTestId('web-note')
     await expect(rows.locator('.t')).toHaveText(['插值法和删除法各适合什么时候？', `讲解「${P1_LAST}」`, /^「举一个例子，我们首先创建一个人工数据集/])

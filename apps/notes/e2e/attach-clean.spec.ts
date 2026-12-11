@@ -38,7 +38,7 @@ const UNUSED = [`${H}/截图 4.png`, `${S}/草图.png`, '附件/旧/没主的.jp
 const side = (page: Page) => page.locator('aside.side')
 const tree = (page: Page) => side(page).getByRole('tree')
 const row = (page: Page, p: string) => tree(page).locator(`[data-sel="${p}"]`)
-const toast = (page: Page) => page.locator('footer, .status')
+const toast = (page: Page) => page.getByTestId('toast-stack')
 const git = (root: string, args: string[]) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trim()
 const SHOTS = process.env.CN_SHOTS
 async function shot(run: Running, name: string) {

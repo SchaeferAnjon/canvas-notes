@@ -1023,6 +1023,27 @@ a.db-ask-page:hover {
   max-height: 260px;
   margin: 0 auto;
 }
+/* 本地视频卡（task-va5o6，DESIGN.v3 6.5「视频」）：和图卡一样按原比例、最高 260、不裁；当动图放的（没声音、≤ 60 秒）自己循环播，鼠标停在上面才出控制条 */
+.db-img .db-vid {
+  display: block;
+  max-width: 100%;
+  max-height: 260px;
+  margin: 0 auto;
+}
+.db-card.full .db-img .db-vid {
+  max-height: min(70vh, 720px);
+}
+.db-gal .db-vid {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.db-vid-broken {
+  padding: 10px 14px;
+  font-size: 12px;
+  color: var(--t3);
+}
 /* 图卡按图的比例放、最高 260、不裁（128 页：以前一律 150 高、按中间裁，横长的公式图左右被切掉）；竖长的图居中、两边空着 */
 .db-card.full .db-img img {
   max-height: min(70vh, 720px);
@@ -1939,50 +1960,6 @@ a.db-ask-page:hover {
   opacity: 0.45;
 }
 
-/* ---------- 底部提示：写进文件了，带「撤回」 ---------- */
-.db-toast {
-  position: absolute;
-  left: 50%;
-  bottom: 18px;
-  z-index: 40;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  /* 绝对定位缩到内容宽时最多只有白板一半宽：给足宽度，长的一行末尾省略（悬停看全句），「撤回」不被挤成两行 */
-  width: max-content;
-  max-width: min(640px, calc(100% - 48px));
-  padding: 10px 12px 10px 14px;
-  border-radius: 12px;
-  background: var(--pop);
-  box-shadow: var(--shadow-up);
-  font-size: 13px;
-  color: var(--t1);
-}
-.db-toast > .ci {
-  flex: none;
-  color: var(--acc);
-}
-/* 存盘撞上外部改动、出了冲突副本：警告图标（同底栏那句） */
-.db-toast.warn > .ci {
-  color: var(--yellow);
-}
-.db-toast > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.db-toast > .path {
-  flex: none;
-  max-width: 40%;
-  font-size: 12px;
-  color: var(--t3);
-}
-.db-toast .db-pill {
-  margin-left: 6px;
-}
-
 /* ---------- 双击看全文：白板正中偏上，560 宽，头上「种类 · 在文档「这一节」里」「在文档里看」 ---------- */
 .db-full-back {
   position: absolute;
@@ -2150,18 +2127,6 @@ a.db-ask-page:hover {
 .db-hint .db-pill {
   background: var(--fill);
   box-shadow: none;
-}
-.db-toast {
-  box-sizing: border-box;
-  height: 36px;
-  padding: 0 6px 0 12px;
-  border-radius: 10px;
-}
-.db-toast .db-pill {
-  background: none;
-  box-shadow: none;
-  color: var(--acc-t);
-  font-size: 13px;
 }
 
 /* 顶上那条提示能消失（task-wn3x5）：进场从上面落下 6px 淡入，收起反过来；右边 × 是 24 的圆，--t3 字，悬停 --fill。样式别的照旧 */

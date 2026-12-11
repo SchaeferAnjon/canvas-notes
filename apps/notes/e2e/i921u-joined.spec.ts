@@ -10,6 +10,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { ECP_BASE, ECP_DOC, EXERCISES, LECTURES, records } from '../../../packages/format/test/base-samples'
 import { launch, openNote, pane, tabOn } from './app'
+import { CLOCK, NOW } from './clock'
 
 const DOC = '课程/ecp/ecp 课程计划.md'
 const FILES: Record<string, string> = { [DOC]: ECP_DOC, ...LECTURES, ...EXERCISES }
@@ -43,7 +44,8 @@ async function pickView(page: Page, name: string) {
 }
 
 test('四块接上：标签条切到看板 / 日历 / 画廊，点一条在右栏开（↑ ↓ 照这个视图的顺序）；表格关联小块在右栏开；右栏「练习」点开关联选择，勾一下两篇各一行、撤销', async () => {
-  const run = await launch(FILES, {}, skin)
+  // 日历打开在软件的这个月：钟定在今天中午（e2e/clock.ts），下面翻几个月照它算
+  const run = await launch(FILES, CLOCK, skin)
   const { page, vault, app } = run
   const read = (p: string) => readFileSync(join(vault, p), 'utf8')
   try {
@@ -82,7 +84,7 @@ test('四块接上：标签条切到看板 / 日历 / 画廊，点一条在右�
 
     // 日历：点一条在右栏开。日历打开在这个月，样本的日子在 2026 年 11 月：先翻到那个月（不随跑测试的日期变）
     await pickView(page, '日历')
-    const now = new Date()
+    const now = new Date(NOW)
     const back = (now.getFullYear() - 2026) * 12 + now.getMonth() + 1 - 11
     for (let i = 0; i < Math.abs(back); i++) await db(page).getByRole('button', { name: back > 0 ? '上个月' : '下个月' }).click()
     await expect(db(page).getByText('2026年11月', { exact: true })).toBeVisible()

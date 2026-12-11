@@ -19,7 +19,7 @@ const badge = (page: Page) => cell(page).getByTestId('trash-count')
 const panel = (page: Page) => page.getByTestId('trash-panel')
 const rows = (page: Page) => panel(page).getByRole('list', { name: '最近删除' }).getByRole('listitem')
 const tree = (page: Page) => page.getByRole('tree', { name: '全部文件' })
-const toast = (page: Page) => page.locator('footer, .status')
+const toast = (page: Page) => page.getByTestId('toast-stack')
 const git = (vault: string, args: string[]) => execFileSync('git', ['-C', vault, ...args], { encoding: 'utf8' }).trim()
 
 function look(frame: 'a' | 'b', history = true) {

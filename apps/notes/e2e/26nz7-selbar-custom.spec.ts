@@ -31,7 +31,7 @@ const paired = () => `---\nread-along: ${site.base}/\n---\n${BODY}`
 const web = (page: Page) => page.getByRole('complementary', { name: '网页' })
 const reading = (page: Page) => page.getByRole('complementary', { name: '边读边问 AI' })
 const dlg = (page: Page) => page.getByRole('dialog', { name: '设置' })
-const toast = (page: Page) => dlg(page).getByTestId('settings-toast')
+const toast = (page: Page) => page.getByTestId('settings-toast')
 const keyBtn = (page: Page) => dlg(page).getByRole('group', { name: '自定义一颗' }).getByRole('button', { name: '快捷键' })
 const list = (page: Page) => dlg(page).getByRole('group', { name: '按钮' })
 const zone = (page: Page, name: '条上' | '收进 ⋯' | '隐藏') => list(page).getByRole('list', { name, exact: true })

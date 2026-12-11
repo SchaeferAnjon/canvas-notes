@@ -8,6 +8,7 @@ import { Codicon } from '@cn/design'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useT } from '../i18n'
 import { useKeys } from '../keys'
+import { focusSoon } from '../focus-hold'
 import { groupTabs, splitHit, tabOrder, type TabRow, type TabsBy } from '../tab-list'
 import type { Seen } from '../tab-seen'
 import { Popover } from './Shell'
@@ -50,16 +51,8 @@ export function TabsList(props: {
   const at = order.some((r) => r.id === hl) ? hl : order.some((r) => r.id === props.current) ? props.current : (order[0]?.id ?? null)
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
-  // 弹层先藏着量好位置才露出来，藏着时 focus 不上：一帧帧等到 focus 上为止（同新建菜单）
-  useEffect(() => {
-    let raf = 0
-    const tryFocus = (n: number) => {
-      input.current?.focus({ preventScroll: true })
-      if (document.activeElement !== input.current && n > 0) raf = requestAnimationFrame(() => tryFocus(n - 1))
-    }
-    raf = requestAnimationFrame(() => tryFocus(30))
-    return () => cancelAnimationFrame(raf)
-  }, [])
+  // 弹层先藏着量好位置才露出来，藏着时 focus 不上：一帧帧等到 focus 上为止，这中间打的字补进去（focus-hold.ts）
+  useEffect(() => focusSoon(() => input.current), [])
   // 走到的那行滚进来
   useEffect(() => {
     if (at) list.current?.querySelector(`[data-row-id="${CSS.escape(at)}"]`)?.scrollIntoView({ block: 'nearest' })

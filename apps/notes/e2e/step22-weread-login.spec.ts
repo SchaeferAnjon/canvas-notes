@@ -8,6 +8,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { editorText, launch, openNote, pane, rail, type Running, waitSaved } from './app'
+import { CLOCK } from './clock'
 import { BOOK, type FakeWeread, PARAS, READER, startFakeWeread, VID } from './fixtures/fake-weread'
 
 let fake: FakeWeread
@@ -104,7 +105,8 @@ async function highlight(page: Page, i: number, chars: number) {
 }
 
 test('风格 A：设置里「还没登录 · 在右栏打开登录」→ 右栏是微信读书的扫码页 → 扫完码，设置里 3 秒内自己变成「已登录」', async () => {
-  const run = await launch({ 'a.md': '# a\n' }, env(), withFrame('a'))
+  // 「上次 今天」：软件的钟定在今天中午（e2e/clock.ts）
+  const run = await launch({ 'a.md': '# a\n' }, { ...env(), ...CLOCK }, withFrame('a'))
   const { page } = run
   try {
     await page.keyboard.press('Meta+,')
@@ -216,7 +218,7 @@ test('划线：打开书那次没取成，紧接着划的第一条照样插进�
     // 打开书那一次（取划线）回了 500
     await expect.poll(() => fake.failBookmarks).toBe(0)
     await highlight(page, 1, 16)
-    await expect(page.locator('#wr-toast')).toHaveText('已添加到《读书笔记》')
+    await expect(page.locator('[data-testid=wr-toast]')).toHaveText('已添加到《读书笔记》')
     await waitSaved(page)
     expect(await editorText(page)).toContain(`> ${PARAS[1]!.slice(0, 16)}`)
     // 原来那条（早就有的）没被当成新的插进来
@@ -245,7 +247,7 @@ test('阅读页的 __INITIAL_STATE__ 写的是别的书（真网站上这样）�
     await page.keyboard.press('Meta+End')
     await openReader(page)
     await highlight(page, 1, 14)
-    await expect(page.locator('#wr-toast')).toHaveText('已添加到《读书笔记》')
+    await expect(page.locator('[data-testid=wr-toast]')).toHaveText('已添加到《读书笔记》')
     await waitSaved(page)
     const md = await editorText(page)
     expect(md).toContain(`> ${PARAS[1]!.slice(0, 14)}\n—— [《${BOOK.title}》`)
@@ -256,20 +258,20 @@ test('阅读页的 __INITIAL_STATE__ 写的是别的书（真网站上这样）�
   }
 })
 
-test('插不进去时中间岛底部说原因：没登录（带「去登录」）、没认出这本书（网页改版了）', async () => {
+test('插不进去时左栏最下面的提示说原因：没登录（带「去登录」）、没认出这本书（网页改版了）', async () => {
   const run = await launch({ '读书笔记.md': '# 读书笔记\n\n' }, env())
   const { page } = run
   try {
     await openNote(page, '读书笔记')
     await openReader(page)
     await highlight(page, 1, 8)
-    const toast = page.locator('#wr-toast')
-    await expect(toast.locator('.t')).toHaveText('没登录微信读书')
+    const toast = page.locator('[data-testid=wr-toast]')
+    await expect(toast.getByTestId('wr-toast-text')).toHaveText('没登录微信读书')
     await expect(toast.getByRole('button', { name: '去登录' })).toBeVisible()
     await shot(run, 'weread-toast-login')
     // 点「去登录」：右栏切到微信读书（这里已经开着它的阅读页，就是这一页），提示收起
     await toast.getByRole('button', { name: '去登录' }).click()
-    await expect(toast).not.toHaveClass(/\bon\b/)
+    await expect(toast).toHaveCount(0)
     await expect(entry(page)).toHaveAttribute('aria-pressed', 'true')
     await expect(webTabs(page)).toHaveCount(1)
 

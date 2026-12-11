@@ -318,31 +318,13 @@
   margin-left: -8px;
 }
 
-/* 窗口关着时中间栏底下的小进度 */
-.imp-pill {
-  position: absolute;
-  left: 50%;
-  bottom: 24px;
-  transform: translateX(-50%);
-  z-index: 21;
+/* 窗口关着时的小进度：在左栏最下面的提示里（@cn/design/toast），进度条跟在字后面 */
+.imp-pill .cn-toast-text {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 40px;
-  padding: 0 6px 0 14px;
-  background: var(--pop);
-  -webkit-backdrop-filter: var(--blur);
-  backdrop-filter: var(--blur);
-  box-shadow: var(--shadow-up);
-  border-radius: 12px;
-  font-size: 13px;
-  font-weight: 500;
-  white-space: nowrap;
 }
 .imp-pill .bar {
-  width: 96px;
-}
-.imp-done-toast .ok {
-  color: var(--green);
   flex: none;
+  width: 64px;
 }

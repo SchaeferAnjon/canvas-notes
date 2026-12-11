@@ -120,7 +120,7 @@ for (const tone of ['light', 'dark'] as const) {
       await expect(pop.getByRole('textbox', { name: '哪里不对' })).toHaveValue('速记放 写作 下面')
       await shot(page, `dream-feedback-${tone}`)
       await pop.getByRole('button', { name: /重做/ }).click()
-      await expect(bar(page)).toContainText('AI 正在按你的要求重做 ·「速记放 写作 下面」')
+      await expect(bar(page)).toContainText('AI 正在按你的要求重做 · 「速记放 写作 下面」')
       await expect(toast(page)).toContainText('已重做 · 1 处有变化，标为「已按要求修改」', { timeout: 15_000 })
       await leftView(page, '梦游报告')
       await expect(file.locator('.dsub')).toHaveText(['课程/线性代数1 条', '写作1 条'])

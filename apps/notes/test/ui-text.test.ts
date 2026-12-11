@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error 脚本是 .mjs，没有类型
-import { RETIRED, spaceDigits, spaceLatin, textProblems } from '../scripts/ui-text.mjs'
+import { RETIRED, spaceDigits, spaceDot, spaceLatin, textProblems } from '../scripts/ui-text.mjs'
 import { ZH } from '../src/shared/i18n/zh'
 // @ts-expect-error 脚本是 .mjs，没有类型
 import { oldIn, scanFile, scanSource, styleIn } from '../scripts/ui-text-src.mjs'
@@ -61,6 +61,13 @@ describe('界面文字守门', () => {
     expect(spaceLatin('「AI」')).toBe('「AI」')
     expect(spaceLatin('YouTube、B站视频')).toBe('YouTube、B站视频')
     expect(spaceLatin('在 Get笔记 里打开')).toBe('在 Get笔记 里打开')
+  })
+  it('分隔号「·」前后各一个空格（task-ga8e5）：拼出来的「》· 00:10」「00:10· 含」都认得出', () => {
+    expect(spaceDot('已记录到《ROC 笔记》 · 00:10· 含此帧和前后 4 行')).toBe('已记录到《ROC 笔记》 · 00:10 · 含此帧和前后 4 行')
+    expect(spaceDot('已添加到《{x}》· {n} 段')).toBe('已添加到《{x}》 · {n} 段')
+    expect(spaceDot('· 本机小模型在载入')).toBe('· 本机小模型在载入')
+    expect(textProblems('新建「{x}」· {x}')).toContain('分隔号「·」前后要各一个空格')
+    expect(textProblems('新建「{x}」 · {x}')).toEqual([])
     expect(textProblems('询问AI')).toContain('中文和西文之间少空格')
     expect(textProblems('MeetCaption模式::会议')).toEqual([])
   })

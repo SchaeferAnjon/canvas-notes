@@ -296,7 +296,7 @@ function optionsPage(m: Manifest): string | undefined {
 }
 
 /** 插件快捷键里有建议键的那几条（插件面板列出来，没生效的写撞了谁） */
-function keysOf(list: { name: string; description: string; key: string; takenBy?: string }[]) {
+function keysOf(list: { name: string; description: string; key: string; takenBy?: string; takenOn?: 'video' }[]) {
   const keys = list.filter((c) => c.key)
   return keys.length ? { keys } : {}
 }

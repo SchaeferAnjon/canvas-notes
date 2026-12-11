@@ -131,6 +131,37 @@ SOFTWARE.
 
 上面的许可证都和 GPL-3.0 兼容（2026-11-25 按 node_modules 里各包的 package.json 核过）。
 
+## 大 GIF 转成视频：mp4box.js
+
+库里的大 GIF 点「转换」时（`apps/notes/src/renderer/media/mp4-write.ts`），编好的 H.264 用 mp4box.js（GPAC，https://github.com/gpac/mp4box.js ）的盒子写法装成 MP4。构建时打进界面的 JavaScript，版本钉在 2.6.0，按 BSD-3-Clause 授权，和 GPL-3.0 兼容；照它的要求附上全文：
+
+```
+Copyright (c) 2012. Telecom ParisTech/TSI/MM/GPAC Cyril Concolato
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above copyright
+      notice, this list of conditions and the following disclaimer in the
+      documentation and/or other materials provided with the distribution.
+    * Neither the name of the copyright holder nor the
+      names of its contributors may be used to endorse or promote products
+      derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL <COPYRIGHT HOLDER> BE LIABLE FOR ANY
+DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
 ## 首页封面和窗口背景照片
 
 `apps/notes/src/renderer/assets/covers/` 里的 8 张照片来自 Wikimedia Commons，都是 CC0（公有领域），缩到 1800 宽重新压缩过：

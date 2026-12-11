@@ -14,7 +14,7 @@ test('拖着挪卡、挪贴纸、改贴纸大小都不出提示条，⌘Z 照样
   test.setTimeout(240_000)
   const { run, page, board } = await openDecorBoard()
   const f = files(run)
-  const toast = board.locator('.db-toast')
+  const toast = page.locator('.db-toast')
   try {
     // ---- 挪一张卡：从「这周学到的」那一列拖到空白处 ----
     const card = board.locator('.db-card', { hasText: '第一步，一句话说清 C72' }).first()

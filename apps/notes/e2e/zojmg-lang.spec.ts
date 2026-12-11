@@ -21,7 +21,7 @@ const lastSubjects = (vault: string, n = 5) => execFileSync('git', ['-C', vault,
 /** 设置弹窗（中文、英文两种名字都认） */
 const dlg = (page: Page) => page.getByRole('dialog', { name: /^(设置|Settings)$/ })
 const langRow = (page: Page) => dlg(page).locator('[data-row="lang"]')
-const toast = (page: Page) => dlg(page).getByTestId('settings-toast')
+const toast = (page: Page) => page.getByTestId('settings-toast')
 
 /** 用一个已有的文件夹（不是 Git 仓库也行：软件自己 git init，就是「新建的库」）和设置目录启动 */
 async function launchAt(vault: string, userData: string, env: Record<string, string> = {}) {

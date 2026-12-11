@@ -9,11 +9,12 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, st
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { launch, type Running } from './app'
+import { iso } from './clock'
 
 const dlg = (page: Page) => page.getByRole('dialog', { name: '设置' })
 const nav = (page: Page) => dlg(page).getByRole('navigation', { name: '设置分页' })
 const row = (page: Page, id: string) => dlg(page).locator(`[data-row="${id}"]`)
-const toast = (page: Page) => dlg(page).getByTestId('settings-toast')
+const toast = (page: Page) => page.getByTestId('settings-toast')
 const sw = (page: Page) => row(page, 'mcpOn').getByRole('switch', { name: '允许其他 AI 连接' })
 
 const MOC = '---\n类型: MOC\n---\n# 旅行 MOC\n\n## 城市攻略\n\n### 法国\n\n- 巴黎\n\n### 德国\n\n- 柏林\n- 慕尼黑\n\n## 相关 MOC\n\n- [[学习MOC]]\n'
@@ -170,7 +171,7 @@ test('总开关默认关；打开后有 socket；Claude Code、Codex 一键装�
     expect(texts.join('\n')).toContain('没成：这篇里没有「意大利」一节')
     expect(texts.join('\n')).toContain('在画布笔记中打开《36-Travel-MOC》第 12 行')
     expect(texts.join('\n')).toContain('读《36-Travel-MOC》「德国」一节')
-    expect(texts.join('\n')).toContain('搜索「海德堡」· 返回 2 篇')
+    expect(texts.join('\n')).toContain('搜索「海德堡」 · 返回 2 篇')
     // 只看 Claude Code
     await dlg(page).getByRole('combobox', { name: '客户端' }).selectOption('claude-code')
     await expect(list.getByRole('listitem')).toHaveCount(7)
@@ -232,7 +233,8 @@ test('画布笔记没开着：小程序直接读库里的文件、自己记一�
     } finally {
       await c.close()
     }
-    const month = new Date().toISOString().slice(0, 7)
+    // 调用记录是另起的小程序记的（不是软件，钟是真钟），文件名按本机时间的年-月（以前拿 UTC 的月，每月 1 号零点到一点对不上）
+    const month = iso(new Date()).slice(0, 7)
     const lines = readFileSync(join(run.userData, 'mcp-calls', `${month}.jsonl`), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { tool: string; offline?: boolean; client: string })
     expect(lines.slice(-3).map((l) => [l.tool, l.offline, l.client])).toEqual([
       ['search_notes', true, 'claude-code'],

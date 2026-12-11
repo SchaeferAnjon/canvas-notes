@@ -24,7 +24,9 @@ import {
   partialAnswer,
   type Dest,
   fmtTime,
+  hasMomentAt,
   momentMd,
+  momentSlot,
   parseBiliSubtitle,
   parseSummary,
   parseYtCaptions,
@@ -34,6 +36,7 @@ import {
   replaceSummary,
   relLink,
   safeTitle,
+  sameSecond,
   setVideoTestOrigin,
   subtitleDoc,
   SUMMARY_FAILED,
@@ -58,7 +61,7 @@ import { answerLangName, answerRule } from '../../shared/answer-lang'
 import { CITE_RULE } from '../../shared/cite-rule'
 import { askFast } from '../ai'
 import { comboOf } from '../../shared/cmd-keys'
-import { pageKeysNow } from '../commands'
+import { pageKeysNow, setVideoKeys } from '../commands'
 import { findCli, INSTALL_HINT } from '@cn/ai-engines'
 import { FAST_MODEL, fastEngine, modelOpt, visionModel } from '../agent'
 import { classify } from '../plugins/translate/errors'
@@ -78,6 +81,7 @@ import { readSttCues, savedSttTrack, setSttKey, setupStt, startStt, sttKeyStatus
 import { parseVtt } from './transcribe'
 import { atomicWrite } from '@cn/atomic'
 import { INBOX } from '../../shared/layout'
+import { insertBlockAt } from '../../shared/insert-block'
 
 interface Sess {
   wc: WebContents
@@ -763,10 +767,14 @@ async function retrySummary(path: string): Promise<void> {
 
 // ---------------------------------------------------------------- 记下这一刻
 
-async function saveJpeg(v: Vault, rel: string, data: Buffer): Promise<string> {
+/**
+ * 存一帧。same：同名就覆盖（记下这一刻：同一个视频同一秒只有一张 mm-ss.jpg，重记换成新截的，
+ * 以前另存成 01-47-2.jpg，原来那张没人用了还留在附件里，task-b9xuk）；不然另起 -2、-3
+ */
+async function saveJpeg(v: Vault, rel: string, data: Buffer, same = false): Promise<string> {
   await mkdir(v.abs(rel.split('/').slice(0, -1).join('/')), { recursive: true })
   let target = rel
-  for (let n = 2; existsSync(v.abs(target)); n++) target = rel.replace(/\.jpg$/, `-${n}.jpg`)
+  for (let n = 2; !same && existsSync(v.abs(target)); n++) target = rel.replace(/\.jpg$/, `-${n}.jpg`)
   await atomicWrite(v.abs(target), data)
   return target
 }
@@ -824,9 +832,11 @@ function checkDest(d: unknown): Dest {
 
 /**
  * 收件箱/<视频标题>.md：同一个视频的都进同一篇；第一次先放视频卡。剪藏去处规则（2026-11-25）也走这里：
- * 选的文件夹里这个视频那篇、这个网站配对的那篇（接在末尾，这个视频第一次进它也先放视频卡）
+ * 选的文件夹里这个视频那篇、这个网站配对的那篇（没开着，主进程直接改文件）。
+ * 时刻（at 给了秒数）和开着的编辑器一样按时间排在视频卡下面、同一秒重记换掉原来那条（momentSlot，task-b9xuk）；
+ * 问答和这篇里还没有这个视频的，接在末尾（这个视频第一次进它也先放视频卡）
  */
-async function appendInbox(v: Vault, s: Sess, dest: Dest, block: string, coverRel: string | null): Promise<string> {
+async function appendInbox(v: Vault, s: Sess, dest: Dest, block: string, coverRel: string | null, at?: number): Promise<string> {
   const abs = v.abs(dest.path)
   if (!existsSync(abs)) {
     await mkdir(v.abs(dirname(dest.path)), { recursive: true })
@@ -836,8 +846,17 @@ async function appendInbox(v: Vault, s: Sess, dest: Dest, block: string, coverRe
     return dest.path
   }
   const cur = await v.read(dest.path)
-  const card = cur.text.includes(`video=${s.ref.key}`) ? '' : videoCardMd(s.ref, s.meta, coverRel ? relLink(dest.path, coverRel) : null, { comment: true }) + '\n\n'
-  const r = await v.write(dest.path, cur.text.replace(/\n*$/, '\n\n') + card + block + '\n', cur.text)
+  const slot = at === undefined ? null : momentSlot(cur.text, s.ref.key, at)
+  let next: string
+  if (slot && 'same' in slot) next = cur.text.slice(0, slot.same.from) + block + cur.text.slice(slot.same.to)
+  else if (slot) {
+    const r = insertBlockAt(cur.text, slot.at, block, false)
+    next = cur.text.slice(0, r.from) + r.insert + cur.text.slice(r.to)
+  } else {
+    const card = cur.text.includes(`video=${s.ref.key}`) ? '' : videoCardMd(s.ref, s.meta, coverRel ? relLink(dest.path, coverRel) : null, { comment: true }) + '\n\n'
+    next = cur.text.replace(/\n*$/, '\n\n') + card + block + '\n'
+  }
+  const r = await v.write(dest.path, next, cur.text)
   if (!r.ok) throw new Error(`《${dest.title}》已在外部修改，请再按一次`)
   return dest.path
 }
@@ -847,7 +866,7 @@ async function moment(raw: { wcId?: unknown; dest?: unknown }): Promise<MomentRe
   const dest = checkDest(raw?.dest)
   const v = needVault()
   const { jpeg, t } = await frame(s, null)
-  const image = await saveJpeg(v, `${attachDir(s.ref)}/${timeSlug(t)}.jpg`, jpeg)
+  const image = await saveJpeg(v, `${attachDir(s.ref)}/${timeSlug(t)}.jpg`, jpeg, true)
   const coverRel = await cover(s, v)
   const around = cuesAround(s.cues, t, 2, 2)
   const md = momentMd(s.ref, s.meta, t, relLink(dest.path, image), around)
@@ -857,11 +876,29 @@ async function moment(raw: { wcId?: unknown; dest?: unknown }): Promise<MomentRe
   const text = cur ? (cur.tr || cur.text) : ''
   const result: MomentResult = { t, time: fmtTime(t), moment: md, card, files, key: s.ref.key }
   if (dest.kind === 'inbox') {
-    const path = await appendInbox(v, s, dest, md, coverRel)
-    const hash = await commitWith(s, [path, ...files], `视频：记下 ${fmtTime(t)}《${s.meta.title.slice(0, 40)}》→ ${path.startsWith(`${INBOX}/`) ? '收件箱' : dest.title}`, { t, note: dest.title, text, image })
+    const path = await appendInbox(v, s, dest, md, coverRel, t)
+    const hash = await commitWith(s, [path, ...files], `视频：记下 ${fmtTime(t)}《${s.meta.title.slice(0, 40)}》→ ${path.startsWith(`${INBOX}/`) ? '收件箱' : dest.title}`, { t, note: dest.title, path, text, image })
     if (hash) result.commit = hash
   }
   return result
+}
+
+/**
+ * 「记下的时刻」（本机的时刻表，视频条「N 个时刻」、素材那篇「记下的时刻」一节）和笔记对账：记着记进哪篇（path）的，
+ * 那篇还在、里面却没有这一秒的时刻了（自己删了、撤销了）就从表里拿掉。那篇不在了（改了名、挪走了）、旧版没记 path 的照旧留着，
+ * 宁可多留一条也不错删（task-b9xuk：用户笔记里 02:13 没了，列表里还写着）。返回拿掉了几条
+ */
+async function pruneMoments(v: Vault, key: string): Promise<number> {
+  const all = store.get(key)?.moments ?? []
+  const texts = new Map<string, string | null>()
+  const keep = []
+  for (const m of all) {
+    if (m.path && !texts.has(m.path)) texts.set(m.path, await v.peek(m.path))
+    const text = m.path ? texts.get(m.path) : null
+    if (text === null || text === undefined || hasMomentAt(text, key, m.t)) keep.push(m)
+  }
+  if (keep.length !== all.length) store.update(key, { moments: keep })
+  return all.length - keep.length
 }
 
 /** 一次提交（附件图 + 文档改动）；记进本机的时刻表。字幕全文里的「记下的时刻」随后单独一次提交（撤回这一刻时不和它打架） */
@@ -869,6 +906,7 @@ async function commitWith(s: Sess, paths: string[], message: string, mark: Momen
   const v = needVault()
   const hash = await serial(() => commitPaths(v.root, paths, message))
   store.addMoment(s.ref.key, mark)
+  await pruneMoments(v, s.ref.key)
   send('files:changed')
   pushState(s, true)
   if (s.material && s.cues.length) void writeMaterial(s).catch((e) => console.warn('[video] 字幕全文的时刻没更新', (e as Error).message))
@@ -1253,6 +1291,7 @@ function webCues(s: Sess, t: Track): Promise<Cue[]> {
 export function setupVideo(d: Deps) {
   deps = d
   store = new VideoStore(join(d.userData, 'video', 'state.json'))
+  shareVideoKeys()
   testOrigin = process.env.CN_VIDEO_TEST_ORIGIN || null
   onTapped((t) => {
     if (/\/api\/timedtext|\/x\/player\//.test(t.url)) onBody(t.wc, t.url, t.body)
@@ -1291,6 +1330,7 @@ export function setupVideo(d: Deps) {
     appOnly(e)
     if (!patch || typeof patch !== 'object') throw new Error('参数不对')
     const next = store.setSettings(patch as Partial<VideoSettings>)
+    shareVideoKeys()
     send('video:settings', next)
     for (const s of sessions.values()) pushSubs(s)
     return next
@@ -1361,7 +1401,7 @@ export function setupVideo(d: Deps) {
     const m = (mark ?? {}) as MomentMark & { wcId?: unknown }
     const s = sess(m.wcId)
     if (typeof m.t !== 'number' || typeof m.note !== 'string') throw new Error('参数不对')
-    return commitWith(s, paths as string[], message.slice(0, 200), { t: m.t, note: m.note, ...(m.asked ? { asked: true } : {}), ...(typeof m.text === 'string' ? { text: m.text.slice(0, 200) } : {}), ...(typeof m.image === 'string' ? { image: m.image } : {}) })
+    return commitWith(s, paths as string[], message.slice(0, 200), { t: m.t, note: m.note, ...(typeof m.path === 'string' && m.path.endsWith('.md') && !m.path.includes('..') ? { path: m.path } : {}), ...(m.asked ? { asked: true } : {}), ...(typeof m.text === 'string' ? { text: m.text.slice(0, 200) } : {}), ...(typeof m.image === 'string' ? { image: m.image } : {}) })
   })
   ipcMain.handle('video:undo', async (e, hash: unknown, mark: unknown) => {
     appOnly(e)
@@ -1371,7 +1411,10 @@ export function setupVideo(d: Deps) {
     const m = (mark ?? {}) as { wcId?: unknown; t?: unknown }
     const s = typeof m.wcId === 'number' ? sessions.get(m.wcId) : undefined
     if (s && typeof m.t === 'number') {
+      // 撤销的是同一秒重记的那一次：笔记退回原来那条，表里也留着它（记进的那篇里还有这一秒就放回去）
+      const was = (store.get(s.ref.key)?.moments ?? []).filter((x) => sameSecond(x.t, m.t as number))
       store.removeMoment(s.ref.key, m.t)
+      for (const x of was) if (x.path && hasMomentAt((await v.peek(x.path)) ?? '', s.ref.key, x.t)) store.addMoment(s.ref.key, x)
       pushState(s, true)
       if (s.material && s.cues.length) void writeMaterial(s).catch((e) => console.warn('[video] 字幕全文的时刻没更新', (e as Error).message))
     }
@@ -1469,7 +1512,7 @@ export function attachVideo(wc: WebContents) {
   wc.on('did-navigate', (_e, url) => check(url))
   wc.on('did-navigate-in-page', (_e, url, isMain) => isMain && check(url))
   wc.on('before-input-event', (e, input) => {
-    if (input.type !== 'keyDown' || !sessions.has(wc.id)) return
+    if (input.type !== 'keyDown' || !onVideoPage(wc.id)) return
     // 双语翻译的键（默认 ⌥A，设置 › 快捷键能改）在视频页上转给界面：网页和字幕一起翻（renderer/video/keys.ts 的 toggleVideoTranslate）
     const subs = comboOf(input) === pageKeysNow().translate
     if (!subs && (!input.alt || input.meta || input.control || input.shift)) return
@@ -1489,6 +1532,20 @@ export function attachVideo(wc: WebContents) {
   })
   const url = wc.getURL()
   if (url) check(url)
+}
+
+/**
+ * 这个网页是不是视频页：软件接管了视频（认出了视频、挂上了视频条），「记下这一刻」这些键能用。
+ * 视频页上的键（上面 attachVideo）、Chrome 插件撞上视频的键时让不让（web/ext-api/commands.ts）都看它；界面那边是 video/store.ts 的 videoStateOf
+ */
+export function onVideoPage(wcId: number): boolean {
+  return sessions.has(wcId)
+}
+
+/** 告诉快捷键那边视频页上现在是哪几个键、在哪儿归软件（main/commands.ts 的 appKeyOwner） */
+function shareVideoKeys() {
+  const s = store.settings()
+  setVideoKeys({ 'video-moment': keyLabel(s.keys.moment), 'video-ask': keyLabel(s.keys.ask) }, s.keysOn)
 }
 
 /** 我们窗口里的网页（给测试和别处用） */

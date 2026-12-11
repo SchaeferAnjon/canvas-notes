@@ -8,6 +8,7 @@ import { tmpdir, userInfo } from 'node:os'
 import { dirname, join } from 'node:path'
 import electronPath from 'electron'
 import { acts, launch, leftView, openNote, pane, waitSaved, rmRoot } from './app'
+import { CLOCK, day } from './clock'
 import { ICELAND } from './fixtures/board'
 import { DREAM_VAULT } from './fixtures/dream'
 
@@ -70,7 +71,7 @@ test('这台 Mac 上 git 没有署名：打开库时软件给库设一个（系�
     await form.getByRole('textbox', { name: '署名的邮箱' }).fill('me@writing.local')
     await form.getByRole('button', { name: '保存' }).click()
     await expect(dlg.getByTestId('git-identity')).toContainText('写作的我 · me@writing.local')
-    await expect(dlg.getByTestId('settings-toast')).toContainText('已更新提交署名')
+    await expect(dlg.page().getByTestId('settings-toast')).toContainText('已更新提交署名')
     expect(vaultGit(vault, ['config', '--local', 'user.name'])).toBe('写作的我')
     await page.keyboard.press('Escape')
     await expect(dlg).toHaveCount(0)
@@ -376,11 +377,11 @@ test('白板（type: board，以前的写法打开时转好）上改卡按 Esc�
 })
 
 test('梦游跑到一半 ⌘Q：留下的半截 dream/ 分支和临时检出，下次梦游前清掉；新的分支照旧叫 dream/月-日，不改叫 -2', async () => {
-  const run = await launch(DREAM_VAULT, { CN_AI_FAKE: '1', CN_AI_FAKE_DELAY_MS: '4000' })
+  // 分支名「dream/月-日」是软件的今天：两次开软件的钟都定在今天中午（e2e/clock.ts）
+  const run = await launch(DREAM_VAULT, { ...CLOCK, CN_AI_FAKE: '1', CN_AI_FAKE_DELAY_MS: '4000' })
   const { page, vault, userData } = run
   const root = dirname(vault)
-  const now = new Date()
-  const branch = `dream/${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  const branch = `dream/${day(0).slice(5)}`
   const branches = () => vaultGit(vault, ['branch', '--list', '--format=%(refname:short)', 'dream/*']).split('\n').filter(Boolean)
   const worktrees = () => vaultGit(vault, ['worktree', 'list', '--porcelain']).split('\n').filter((l) => l.startsWith('worktree ')).length
   try {
@@ -395,7 +396,7 @@ test('梦游跑到一半 ⌘Q：留下的半截 dream/ 分支和临时检出，�
     const app = await electron.launch({
       executablePath: electronPath as unknown as string,
       args: [join(__dirname, '../out/main/index.js')],
-      env: { ...process.env, CN_VAULT: vault, CN_USER_DATA: userData, CN_AI_FAKE: '1', CN_E2E: '1', CN_NO_AX: '1', CN_QUICK_KEY: 'Alt+Command+Shift+F19', CN_TRASH_DIR: join(root, 'trash') },
+      env: { ...process.env, ...CLOCK, CN_VAULT: vault, CN_USER_DATA: userData, CN_AI_FAKE: '1', CN_E2E: '1', CN_NO_AX: '1', CN_QUICK_KEY: 'Alt+Command+Shift+F19', CN_TRASH_DIR: join(root, 'trash') },
     })
     try {
       const p2 = await app.firstWindow()

@@ -61,6 +61,7 @@ import { setNoteSwitch, useNoteSwitch } from '../ai-note-switch'
 import { type NotedState, NotedLine, NoteTargetMenu, type NoteTargetItem, NoteTip, type NoteTipState, recItem } from '../ai-note-ui'
 import type { AbMenuItem } from '@cn/ai-chat/answer-bar'
 import type { PopAnchor } from '../pop-place'
+import { focusSoon } from '../focus-hold'
 
 /** 待问那块的小标签：PDF「第28页」；网页、HTML；视频「接着问」是「00:06 · 视频名」 */
 function pendingLabel(p: R.Pending): string {
@@ -669,7 +670,7 @@ export function ReadingAi(props: {
               }}
               onRephrase={(t) => {
                 setInput(t)
-                requestAnimationFrame(() => box.current?.focus())
+                focusSoon(() => box.current)
               }}
               onOpen={props.onOpen}
               onOpenDiff={props.onOpenDiff}

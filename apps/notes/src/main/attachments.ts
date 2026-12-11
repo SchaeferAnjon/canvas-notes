@@ -5,17 +5,52 @@
  * cn-file://rev/<提交号>/<库里的路径>.html 是那次提交里的 HTML（梦游对照里还没收下的可视化、历史里那一版，task-m552v），同一个沙箱规矩。
  */
 import { dialog, ipcMain, net, protocol, type BrowserWindow } from 'electron'
+import { createReadStream } from 'node:fs'
 import { mkdir, readdir, readFile, stat } from 'node:fs/promises'
 import { basename, extname, join, relative, sep } from 'node:path'
+import { Readable } from 'node:stream'
 import { pathToFileURL } from 'node:url'
-import { attachmentDir, pickEmbed } from '@cn/format'
+import { attachmentDir, IMAGE_EXTS, isVideoPath, pickEmbed, VIDEO_EXTS } from '@cn/format'
 import { EXT_SCHEME } from '../shared/bookmarkkeeper'
 import { blob } from './diff'
 import type { Vault } from './vault'
 import { atomicCopy } from '@cn/atomic'
 
 export const ATTACHMENTS = '附件'
-export const IMAGE_EXT = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'avif', 'heic', 'bmp']
+export const IMAGE_EXT: string[] = [...IMAGE_EXTS]
+/** 文档、白板里画得出来的：图和视频（task-va5o6） */
+const MEDIA_EXT = new Set<string>([...IMAGE_EXTS, ...VIDEO_EXTS])
+const extOf = (p: string) => extname(p).slice(1).toLowerCase()
+
+const VIDEO_TYPE: Record<string, string> = { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm' }
+
+/**
+ * 库里的视频：照 Range 一段段给（<video> 拖进度条、先读文件尾的 moov 都靠它；整个读进内存的话几百 MB 的视频会卡住）。
+ * 不带 Range 的请求给整个文件
+ */
+export async function videoResponse(abs: string, range: string | null): Promise<Response> {
+  let size: number
+  try {
+    size = (await stat(abs)).size
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return new Response('文件不在了', { status: 404 })
+    throw e
+  }
+  const type = VIDEO_TYPE[extOf(abs)] ?? 'application/octet-stream'
+  const body = (start: number, end: number) => Readable.toWeb(createReadStream(abs, { start, end })) as ReadableStream<Uint8Array>
+  const m = range ? /^bytes=(\d*)-(\d*)$/.exec(range.trim()) : null
+  if (!m || (!m[1] && !m[2])) return new Response(size ? body(0, size - 1) : '', { headers: { 'content-type': type, 'content-length': String(size), 'accept-ranges': 'bytes' } })
+  // bytes=-500：最后 500 个字节
+  let start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]))
+  let end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1
+  if (start >= size || start > end) return new Response('', { status: 416, headers: { 'content-range': `bytes */${size}` } })
+  start = Math.max(0, start)
+  end = Math.max(start, end)
+  return new Response(body(start, end), {
+    status: 206,
+    headers: { 'content-type': type, 'content-length': String(end - start + 1), 'content-range': `bytes ${start}-${end}/${size}`, 'accept-ranges': 'bytes' },
+  })
+}
 
 /**
  * 要在 app ready 之前调，而且整个软件只能调一次，所以书签管家页面的 cn-ext 也在这里登记
@@ -23,7 +58,8 @@ export const IMAGE_EXT = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'avif', 'h
  */
 export function registerFileScheme() {
   protocol.registerSchemesAsPrivileged([
-    { scheme: 'cn-file', privileges: { standard: true, secure: true, supportFetchAPI: true } },
+    // stream：<video> 才能一段段读库里的视频（task-va5o6）
+    { scheme: 'cn-file', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
     { scheme: EXT_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
   ])
 }
@@ -68,7 +104,7 @@ export async function copyIntoVault(vault: Vault, src: string, folder: string = 
   }
 }
 
-/** 库里的图片文件（全库列一遍；一篇里几张 ![[…]] 接连来问，3 秒内用同一份） */
+/** 库里的图片和视频文件（全库列一遍；一篇里几张 ![[…]] 接连来问，3 秒内用同一份） */
 let imagesSeen: { root: string; at: number; paths: Promise<string[]> } | null = null
 async function vaultImages(root: string): Promise<string[]> {
   const out: string[] = []
@@ -76,7 +112,7 @@ async function vaultImages(root: string): Promise<string[]> {
     for (const ent of await readdir(dir, { withFileTypes: true })) {
       if (ent.name.startsWith('.') || ent.name === 'node_modules') continue
       if (ent.isDirectory()) await walk(join(dir, ent.name))
-      else if (ent.isFile() && IMAGE_EXT.includes(extname(ent.name).slice(1).toLowerCase())) out.push(relative(root, join(dir, ent.name)).split(sep).join('/'))
+      else if (ent.isFile() && MEDIA_EXT.has(extOf(ent.name))) out.push(relative(root, join(dir, ent.name)).split(sep).join('/'))
     }
   }
   await walk(root)
@@ -87,8 +123,11 @@ async function embedPath(vault: Vault, from: string, link: string): Promise<stri
   const fresh = () => (imagesSeen = { root: vault.root, at: Date.now(), paths: vaultImages(vault.root) })
   if (!imagesSeen || imagesSeen.root !== vault.root || Date.now() - imagesSeen.at > 3000) fresh()
   const hit = pickEmbed(await imagesSeen!.paths, from, link)
-  // 没找到、那一份又不是刚列的（图可能刚放进库）：重列一次
-  if (hit || Date.now() - imagesSeen!.at < 300) return hit
+  if (hit && (await stat(vault.abs(hit)).catch(() => null))) return hit
+  // 找到的已经不在了（笔记刚重命名、移走，附件文件夹跟着挪了）：那一份列表肯定过时，不管多新都重列。
+  // 只有一个都没找到、那一份又是刚列的，才不重列（一篇里几张找不到的 ![[…]] 接连来问，不每张都走一遍全库）。
+  // 以前「刚列的」也挡住了前一种：打开笔记不到 300 毫秒就改名，新名字那篇的 ![[讲解.mp4]] 拿到旧路径 404，播放器换成「视频打不开」不再回来
+  if (!hit && Date.now() - imagesSeen!.at < 300) return null
   return pickEmbed(await fresh().paths, from, link)
 }
 
@@ -110,11 +149,14 @@ export function registerAttachments(getVault: () => Vault, getWin: () => Browser
     // 梦游分支上的 HTML：同一个沙箱规矩
     if (url.host === 'dream' && /\.html?$/i.test(rel) && dreamHtml)
       return dreamHtml(rel).then((t) => (t === null ? new Response('梦游报告里没有这个文件', { status: 404 }) : htmlRes(Buffer.from(t), fit)))
-    if (!IMAGE_EXT.includes(extname(rel).slice(1).toLowerCase())) return new Response('不认识的文件', { status: 404 })
-    if (url.host === 'vault') return net.fetch(pathToFileURL(getVault().abs(rel)).toString())
-    // Obsidian 写法的图片 ![[图.png]]：照 Obsidian 的找法定到库里哪个文件（from 是写着它的那篇笔记）
+    if (!MEDIA_EXT.has(extOf(rel))) return new Response('不认识的文件', { status: 404 })
+    // 库里的视频（task-va5o6）：照 Range 给
+    const range = req.headers.get('range')
+    const file = (p: string) => (isVideoPath(p) ? videoResponse(getVault().abs(p), range) : net.fetch(pathToFileURL(getVault().abs(p)).toString()))
+    if (url.host === 'vault') return file(rel)
+    // Obsidian 写法的图片 ![[图.png]]、视频 ![[片段.mp4]]：照 Obsidian 的找法定到库里哪个文件（from 是写着它的那篇笔记）
     if (url.host === 'embed')
-      return embedPath(getVault(), url.searchParams.get('from') ?? '', rel).then((p) => (p ? net.fetch(pathToFileURL(getVault().abs(p)).toString()) : new Response('库里没有这张图', { status: 404 })))
+      return embedPath(getVault(), url.searchParams.get('from') ?? '', rel).then((p) => (p ? file(p) : new Response('库里没有这个文件', { status: 404 })))
     // 设置目录里的：自己选的窗口背景、AI 输入框里粘贴的图
     if (url.host === 'app' && parts.length === 2 && (parts[0] === 'backgrounds' || parts[0] === 'pasted' || parts[0] === 'thumbs') && !/[\\/]|^\.\.?$/.test(parts[1]!))
       return net.fetch(pathToFileURL(join(appDir, parts[0], parts[1]!)).toString())

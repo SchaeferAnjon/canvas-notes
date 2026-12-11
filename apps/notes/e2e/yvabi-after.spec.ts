@@ -8,6 +8,7 @@ import { parseMindmap, withMindmap } from '@cn/format'
 import { applyMapMerge, planMapMerge } from '../src/shared/feynman/after'
 import { findRounds } from '../src/shared/feynman/doc'
 import { launch, pane, tabOn } from './app'
+import { CLOCK } from './clock'
 import { fakeAnki } from './fixtures/anki'
 import { CARDS_PATH, COURSE, feynmanVault, MAP_PATH, MAP_TEXT, passRound } from './fixtures/feynman-after'
 
@@ -40,7 +41,7 @@ const mergedText = () => {
 }
 
 test('导图上：第一层的进度小点、「费曼 讲过 n/m」；讲错标红挂正确说法、空框点开自己填；又讲完一轮以后小点和数跟着变', async () => {
-  const run = await launch({ ...feynmanVault(), [MAP_PATH]: mergedText() }, { CN_AI_FAKE: '1' })
+  const run = await launch({ ...feynmanVault(), [MAP_PATH]: mergedText() }, { ...CLOCK, CN_AI_FAKE: '1' })
   const { page, vault } = run
   try {
     await openPath(page, '导图 · 线性代数 2.3')
@@ -91,7 +92,7 @@ test('导图上：第一层的进度小点、「费曼 讲过 n/m」；讲错标
 })
 
 test('课程首页「费曼」：一行数、每讲一颗、下次先讲（没过隔一天的那个）；又讲完一轮数跟着变；点「下次先讲」打开那块白板', async () => {
-  const run = await launch(feynmanVault(), { CN_AI_FAKE: '1' })
+  const run = await launch(feynmanVault(), { ...CLOCK, CN_AI_FAKE: '1' })
   const { page, vault } = run
   try {
     await page.keyboard.press('Meta+k')
@@ -139,7 +140,7 @@ const col = (page: Page) => pane(page).getByTestId('fy-col')
 
 test('卡片那一轮：拍成导图（走拍导图的核对、放上白板，生成在这块白板的子白板里）；出卡（来源费曼缺口，送进假的 AnkiConnect，送过的标已送）；记进笔记（材料那篇末尾一块「费曼缺口 · 范数」）', async () => {
   const anki = await fakeAnki()
-  const run = await launch(feynmanVault(), { CN_AI_FAKE: '1', CN_ANKI_URL: anki.url })
+  const run = await launch(feynmanVault(), { ...CLOCK, CN_AI_FAKE: '1', CN_ANKI_URL: anki.url })
   const { page, vault } = run
   try {
     await openPath(page, '范数 白板')
@@ -212,7 +213,7 @@ test('卡片那一轮：拍成导图（走拍导图的核对、放上白板，�
 })
 
 test('导图那一轮：补进导图先列出要改的几处；算了不动文件；放进去改对那一支、一个个长出来；撤销回到原样', async () => {
-  const run = await launch(feynmanVault(), { CN_AI_FAKE: '1' })
+  const run = await launch(feynmanVault(), { ...CLOCK, CN_AI_FAKE: '1' })
   const { page, vault } = run
   try {
     await openPath(page, '导图 · 线性代数 2.3')

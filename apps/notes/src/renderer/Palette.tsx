@@ -3,6 +3,7 @@ import { trackDrag } from '@cn/design/drag-end'
 import type { Rect } from '@cn/format'
 import { appSettings } from './settings-store'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useTakeFocus } from './focus-hold'
 import type { AiJob } from '../shared/ai-logo'
 import type { NoteFile, SearchHit } from '../shared/api'
 import { type CmdConfig, deleteOwn, GROUPS, hideCmd, materialize, moveCmd, newGroup, type OwnCommand, pinCmd, resetKey, setAlias, setKey, swapKey, unhideCmd, unpinCmd } from '../shared/commands'
@@ -186,6 +187,8 @@ export function Palette(props: {
   const queue = useRef<{ q: string; keys: Key[] }>({ q: '', keys: [] })
   const list = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
+  // 代替 autoFocus：开的那一下接住的字补进来（focus-hold.ts）
+  useTakeFocus(input)
   /** 键盘挪的选中要滚到看得见；鼠标挪的不滚 */
   const scrollSel = useRef(false)
 
@@ -782,7 +785,6 @@ export function Palette(props: {
           <Codicon name="search" size={18} />
           <input
             ref={input}
-            autoFocus
             aria-label={t('搜索笔记、输入网址或命令')}
             placeholder={t('搜索笔记、PDF 和命令')}
             value={q}

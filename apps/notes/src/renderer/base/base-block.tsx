@@ -181,13 +181,3 @@ export async function createBase(notePath: string): Promise<string> {
   return '```base\n' + baseYaml(folder, ['file.name', '状态', '日期']) + '\n```' // 不翻：写进文件的属性键
 }
 
-/** 斜杠菜单「数据库」：在笔记旁边建一个记录文件夹（先放一条），插一个 ```base 块 */
-export async function insertBase(view: EditorView, notePath: string, from: number, to: number) {
-  const md = await createBase(notePath)
-  const line = view.state.doc.lineAt(from)
-  const pre = line.number > 1 && view.state.doc.line(line.number - 1).text.trim() !== '' ? '\n' : ''
-  const rest = view.state.doc.sliceString(to, line.to)
-  const insert = pre + md + '\n\n' + rest
-  view.dispatch({ changes: { from, to: line.to, insert }, selection: { anchor: from + pre.length + md.length + 2 }, userEvent: 'input.slash', scrollIntoView: true })
-  view.focus()
-}

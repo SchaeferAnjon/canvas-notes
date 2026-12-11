@@ -133,10 +133,10 @@ async function up() {
         if (old) return base
         return { ...base, omni, full: !noFull, no: fullNo({ addr: notLan ? '8.8.8.8' : addr, ...(noFull ? { noFull: true } : {}), vault, engine }) }
       },
-      meta: (q, _dev, addr) => {
+      meta: (q, dev, addr) => {
         if (old) return { engine, label: label(), mode: 'read' }
-        // 设备叫「这台设备」：几台模拟器共用一个假 Mac，回答上面那句不按哪台写
-        return { engine, label: label(), ...askMode({ kind: q.kind, ...(q.mode ? { mode: q.mode } : {}), omni, addr: notLan ? '8.8.8.8' : addr, deviceKind: '设备', ...(noFull ? { noFull: true } : {}), vault, engine, engineLabel: LABELS[engine as keyof typeof LABELS] ?? engine }) }
+        // 设备叫配对时报的那种（iPad / iPhone），同真 Mac（index.ts 的 dev.kind）：几台模拟器各自配对，回答上面那句照哪台写
+        return { engine, label: label(), ...askMode({ kind: q.kind, ...(q.mode ? { mode: q.mode } : {}), omni, addr: notLan ? '8.8.8.8' : addr, deviceKind: dev.kind, ...(noFull ? { noFull: true } : {}), vault, engine, engineLabel: LABELS[engine as keyof typeof LABELS] ?? engine }) }
       },
       wantFull: (_dev, why) => {
         if (why === 'device' ? !noFull : engine === 'claude') return 'already'

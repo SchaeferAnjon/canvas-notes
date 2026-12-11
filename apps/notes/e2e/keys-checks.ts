@@ -3,7 +3,7 @@
  * 命令表里每条全局命令按下去该看到什么、看完怎么复原。keys.spec.ts 照命令表一条条用它。
  */
 import { expect, type Page } from '@playwright/test'
-import { acts, leftView, openAi, openNote, pane, rail, type Running, tabOn } from './app'
+import { acts, aiEntry, leftView, openAi, openNote, pane, rail, type Running, tabOn } from './app'
 
 export type Ctx = 'editor' | 'ai' | 'web' | 'board'
 export const CTXS: Ctx[] = ['editor', 'ai', 'web', 'board']
@@ -59,7 +59,11 @@ export async function openWeb(page: Page, url: string) {
 /** 右栏开着的网页里跑一段（读网页里的东西） */
 export const inWeb = <R>(page: Page, js: string) => page.evaluate((js) => (document.querySelector('.right.web webview.on') as unknown as { executeJavaScript(c: string): Promise<R> }).executeJavaScript(js), js)
 
-/** 网页有焦点（主进程让网页拿到焦点），从主进程往网页里送一个真的组合键（Playwright 的键盘到不了 webview 里） */
+/**
+ * 网页有焦点（主进程让网页拿到焦点），从主进程往网页里送一个真的组合键：sendInputEvent 和真键盘走同一条路，先过主进程的 before-input-event。
+ * 别用 Playwright 的 page.keyboard 测「焦点在网页里按键」：它走 DevTools 送键，不过 before-input-event。网页没焦点时它落到软件界面、界面自己接得住；
+ * 网页有了焦点（比如点过视频条上的「记下这一刻」，按完焦点交回视频）它直接进网站，主进程看不见，⌥S 这类键就像「没反应」，真键盘不会这样
+ */
 export async function pressInWeb(run: Running, combo: string) {
   const id = await run.page.evaluate(() => (document.querySelector('.right.web webview.on') as unknown as { getWebContentsId(): number }).getWebContentsId())
   const k = inputKey(combo)
@@ -237,15 +241,18 @@ export const CHECKS: Record<string, Check> = {
   goto: opens((page) => page.getByRole('dialog', { name: '快速打开' })),
   capture: opens((page) => page.getByRole('dialog', { name: '拍照导图' })),
   settings: opens(settingsBox),
+  // ⌘J：AI 露着就收起，没露出来（没开、开在网页后面）就露出来。认 AI 的入口的 aria-pressed，不按名字数「收起 AI」：
+  // 右栏 AI 标签上的 × 也叫这个，AI 开在网页后面时会把「没露出来」当成「开着」，按了 ⌘J 露出来却去等「打开 AI」（网页那一格时好时坏就是它）
   'ask-ai': {
     async check(k, ctx, p) {
       const page = k.run.page
-      const shown = (await page.getByRole('button', { name: '收起 AI', exact: true }).count()) > 0
+      const entry = aiEntry(page)
+      const shown = (await entry.getAttribute('aria-pressed')) === 'true'
       await p()
-      await expect(page.getByRole('button', { name: shown ? '打开 AI' : '收起 AI', exact: true }).first()).toBeVisible(T)
+      await expect(entry).toHaveAttribute('aria-pressed', String(!shown), T)
       if (ctx === 'ai') return void (await openAi(page))
-      await (ctx === 'web' && !shown ? page.getByRole('button', { name: '收起 AI', exact: true }).first().click() : p())
-      await expect(page.getByRole('button', { name: shown ? '收起 AI' : '打开 AI', exact: true }).first()).toBeVisible(T)
+      await (ctx === 'web' && !shown ? entry.click() : p())
+      await expect(entry).toHaveAttribute('aria-pressed', String(shown), T)
     },
   },
   'new-note': {

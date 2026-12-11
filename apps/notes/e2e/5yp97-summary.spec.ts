@@ -13,7 +13,7 @@ import { board, col } from './fixtures/board-doc'
 
 const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中内容' })
 const sideIn = (scope: Locator) => scope.getByRole('region', { name: '旁支' })
-const toast = (page: Page) => page.locator('footer, .status')
+const toast = (page: Page) => page.getByTestId('toast-stack')
 
 async function selectText(page: Page, scope: Locator, from: string, to: string) {
   const pts = await scope.evaluate(

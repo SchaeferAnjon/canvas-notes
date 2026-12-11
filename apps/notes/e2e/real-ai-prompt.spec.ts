@@ -38,7 +38,7 @@ test('真 Claude Code：长期说明里要它每次回答都以「收到长期�
     const box = dlg.getByRole('textbox', { name: '自定义指令' })
     await box.fill('每次回答的第一行都只写「收到长期说明」这六个字，第二行起再正常回答。')
     await dlg.getByTestId('settings-head').click()
-    await expect(dlg.getByTestId('settings-toast')).toContainText('已保存 · 自定义指令')
+    await expect(dlg.page().getByTestId('settings-toast')).toContainText('已保存 · 自定义指令')
     await page.keyboard.press('Escape')
     await openAi(page)
     await chat(page).getByTestId('ai-effort').click()

@@ -142,7 +142,7 @@ async function walk(lang: 'zh' | 'en') {
     // 切语言的提示条：中文那一遍切成 English（提示条是英文），英文那一遍切成简体中文（提示条是中文）；切完拍的是新语言
     await pages.first().click()
     await dlg.locator('[data-row="lang"]').getByRole('combobox').selectOption(lang === 'zh' ? 'en' : 'zh')
-    await expect(dlg.getByTestId('settings-toast')).toBeVisible()
+    await expect(dlg.page().getByTestId('settings-toast')).toBeVisible()
     await shot(page, 'lang-toast', lang === 'zh' ? 'en' : 'zh')
     await dlg.locator('[data-row="lang"]').getByRole('combobox').selectOption(lang)
     await page.keyboard.press('Escape')

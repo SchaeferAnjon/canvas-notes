@@ -1,3 +1,5 @@
+// 测试模式的钟最先换好（CN_E2E_NOW，test-clock.ts）
+import './test-clock'
 import './lang'
 import type { CnFeedsApi } from '../shared/feeds-widget'
 import { contextBridge, ipcRenderer } from 'electron'
@@ -11,6 +13,7 @@ import { readingApi } from './reading'
 import { searchApi } from './search'
 import type { CnFilesApi } from '../shared/files'
 import type { CnAttachApi } from '../shared/attach'
+import type { CnGifApi, GifOffer } from '../shared/big-gif'
 import { videoApi } from './video-api'
 import { webApi } from './web'
 import { menuApi } from './ctx-menu'
@@ -391,3 +394,15 @@ contextBridge.exposeInMainWorld('cnAttach', {
   trashOrphans: (paths) => ipcRenderer.invoke('attach:trash-orphans', paths),
   clean: (paths) => ipcRenderer.invoke('attach:clean', paths),
 } satisfies CnAttachApi)
+contextBridge.exposeInMainWorld('cnGif', {
+  offers: () => ipcRenderer.invoke('gif:offers'),
+  onOffer(cb) {
+    const h = (_e: unknown, o: GifOffer) => cb(o)
+    ipcRenderer.on('gif:offer', h)
+    return () => ipcRenderer.removeListener('gif:offer', h)
+  },
+  large: () => ipcRenderer.invoke('gif:large'),
+  read: (path) => ipcRenderer.invoke('gif:read', path),
+  skip: (path) => ipcRenderer.invoke('gif:skip', path),
+  swap: (path, mp4) => ipcRenderer.invoke('gif:swap', path, mp4),
+} satisfies CnGifApi)

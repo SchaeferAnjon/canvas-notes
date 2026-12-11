@@ -321,7 +321,7 @@ function FileBar(props: { f: DiffEntry; item: DreamItem; hist: boolean; files: D
   const moved = !props.hist && nowPath && nowPath !== f.path && nowPath !== f.from
   const branch = !props.hist && !nowPath && !!f.branch
   const board = isBoard(f.after)
-  const label = `打开「${name}」${board ? ' · 白板' : ''}${branch ? '· 梦游分支上的' : ''}`
+  const label = `打开「${name}」${board ? ' · 白板' : ''}${branch ? ' · 梦游分支上的' : ''}`
   const can = !!nowPath || branch
   const why = can ? undefined : item.state === 'dropped' ? '已丢掉这条，库里没有这个文件' : '此笔记已不在原处（已移动或删除）'
   const at = props.hist ? f.path : (f.now ?? f.path)

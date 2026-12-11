@@ -17,7 +17,7 @@
  */
 import { isolateHistory } from '@codemirror/commands'
 import { syntaxTree } from '@codemirror/language'
-import { EditorSelection, EditorState, Prec, type Range, type SelectionRange, type Transaction, type TransactionSpec } from '@codemirror/state'
+import { EditorSelection, EditorState, Prec, type Range, type SelectionRange, Transaction, type TransactionSpec } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, keymap, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view'
 import { blockEndingAt } from './atomic-blocks'
 import { parseCallout } from './callout'
@@ -176,6 +176,28 @@ const gapFilter = EditorState.transactionFilter.of((tr) => {
 })
 
 /**
+ * 软件写进来的改动（插进一块、拖进来的、粘贴、外面改的合进来、另一个编辑器同步过来的）以后，光标落在块缝上或卡片里：
+ * 挪到后面第一个能停的地方（下一段看得见的开头、空块），后面没有就停在文末（task-b9xuk）。
+ * 以前插进来的末尾是卡片（视频卡、时刻、图片）时，光标被看守（hidden-syntax 的 guardSelection）挪回到块缝上：
+ * 缝被撑高、左边一道插入点，下一次插东西跟着光标插进两张卡片中间，时刻的顺序就反了（用户 1209 晚两张截图）。
+ * 6a6a5541a 只管了打开一篇时光标放哪（open-cursor.ts），插完以后这一处没管；这里是所有写进来的改动共用的一处。
+ * 用户自己打字、回车、退格不走这里（block-flow 的按键自己放光标）。
+ */
+const settleAfterInsert = EditorState.transactionFilter.of((tr) => {
+  if (!tr.docChanged || tr.annotation(hiddenOk)) return tr
+  if (!(tr.isUserEvent('input.clip') || tr.isUserEvent('input.drop') || tr.isUserEvent('input.paste') || tr.annotation(Transaction.remote))) return tr
+  const state = tr.state
+  if (state.selection.ranges.length > 1 || !state.selection.main.empty) return tr
+  const doc = state.doc
+  const n = doc.lineAt(state.selection.main.head).number
+  if (!(n < doc.lines && gapLine(state, n)) && !cardAt(state, n)) return tr
+  const stop = stopFrom(state, n, 1)
+  const to = stop === null ? doc.length : stop === doc.lineAt(stop).from ? visibleStart(state, doc.lineAt(stop).number) : stop
+  if (to === state.selection.main.head) return tr
+  return [tr, { selection: EditorSelection.cursor(to), sequential: true }]
+})
+
+/**
  * ⇧→ ⇧←（⇧⌥→ 这些一样）扩选，选区的头落到块缝上：接着往同一个方向走到下一块开头 / 上一块末尾，一下跨块
  * （task-axoxy 第 17 条：以前第一下选中的是看不见的那个换行，屏上没变化）。⇧↑↓ 在 lineMove 里，拖选不管（松手在哪就选到哪）
  */
@@ -307,6 +329,14 @@ function clickPos(view: EditorView, x: number, y: number): number {
   const downOk = run.next > 0 && line.number === run.last && !wholeHidden(state, run.next)
   if (upOk && (y < mid || !downOk)) return view.posAtCoords({ x, y: view.documentTop + view.lineBlockAt(state.doc.line(run.prev).to).bottom - 3 }, false)
   if (downOk) return view.posAtCoords({ x, y: view.documentTop + view.lineBlockAt(state.doc.line(run.next).from).top + 3 }, false)
+  // 两边都是卡片（两张时刻卡、图和表格之间的缝）：落到离得近的那张卡里，调用的地方选中它（task-b9xuk）。
+  // 以前原样落在缝上，看守把光标挪过下面那张卡，跳到再下面的小标题。
+  // 只有一边是卡片的不算：全篇最后一块是卡片时，它下面那一行是文末那一行，点它照旧在文末新起一段（task-ys1rr），不选中上面的卡
+  if (!(run.prev > 0 && run.next > 0 && wholeHidden(state, run.prev) && wholeHidden(state, run.next))) return pos
+  const upCard = line.number === run.first
+  const downCard = line.number === run.last
+  if (upCard && (y < mid || !downCard)) return state.doc.line(run.prev).to
+  if (downCard) return state.doc.line(run.next).from
   return pos
 }
 
@@ -353,7 +383,13 @@ const clickGap = EditorView.mouseSelectionStyle.of((view, event) => {
   if (event.button !== 0 || event.detail > 1 || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return null
   if (!onGap(view.state, view.posAtCoords({ x: event.clientX, y: event.clientY }, false))) return null
   return {
-    get: (cur) => EditorSelection.single(clickPos(view, event.clientX, event.clientY), clickPos(view, cur.clientX, cur.clientY)),
+    get: (cur) => {
+      const a = clickPos(view, event.clientX, event.clientY)
+      const b = clickPos(view, cur.clientX, cur.clientY)
+      // 点在两张卡片之间：选中离得近的那张（同点在卡片旁边的留白，MarginClicks）
+      const card = a === b ? cardAt(view.state, view.state.doc.lineAt(a).number) : null
+      return card ? EditorSelection.single(card.from, card.to) : EditorSelection.single(a, b)
+    },
     update: () => false,
   }
 })
@@ -703,6 +739,7 @@ const selBreaks = [
 export const blockFlow = [
   selBreaks,
   gapFilter,
+  settleAfterInsert,
   clickGap,
   ViewPlugin.fromClass(MarginClicks),
   Prec.highest(

@@ -1,3 +1,5 @@
+// 测试模式最先载入：CN_E2E_NOW 换的钟要在别的模块取「现在」之前换好（test-mode.ts）
+import { clockArgs, E2E, guardScreen, quitLog } from './test-mode'
 import { app, autoUpdater as nativeUpdater, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeTheme, session, shell, systemPreferences } from 'electron'
 import { registerFeedsWidget } from './feeds-widget'
 import { execFileSync } from 'node:child_process'
@@ -56,9 +58,8 @@ import { registerOrphans } from './orphan-attach'
 import { registerAttachClean } from './attach-usage'
 import { readPins, repin } from './pins'
 import { setupQuick } from './quick'
-import { E2E, guardScreen, quitLog } from './test-mode'
 import { capQuitWait, disableSlowFeatures, skipWindowRestore } from '@cn/quit-fast'
-import { RollingLog, shareLog } from './crash-log'
+import { logLine, RollingLog, shareLog } from './crash-log'
 import { logIpcErrors, revealLogs, setupCrashLog, watchWindow } from './crash-watch'
 import { Updater } from './updater'
 import { menuLabel, releaseUrl, updateError } from '../shared/update'
@@ -87,6 +88,8 @@ import { attachVideo, flushVideo, setupVideo } from './video'
 import { menuIn, settleVaultLang, setupLang, startLang } from './lang'
 import { t } from '../shared/i18n'
 import { warnLargeFiles } from './large-files'
+import { registerBigGifs } from './big-gif'
+import { onImageSaved } from './web/save-image'
 import { RECYCLE_DIR, atomicCopySync, atomicWriteSync, sweepTemps } from '@cn/atomic'
 import { useBundledGit } from './bundled-git'
 
@@ -214,8 +217,13 @@ function syncSoon() {
 /** 要提交的里有大于 20 MB 的文件：底栏说一句（远程是 GitHub 时大于 100 MB 说推送会被拒） */
 async function warnLarge(root: string, st: git.FileStatus[]) {
   const github = /github\.com/i.test((await git.remote(root))?.url ?? '')
-  await warnLargeFiles(root, st, github, notify)
+  // 里面有大 GIF（没点过「不用」）：那一句带「转换」「不用」（main/big-gif.ts），不然照旧进底栏
+  await warnLargeFiles(root, st, github, async (text, files) => {
+    if (!(await bigGifs?.pushWarn(root, files, text))) notify(text)
+  })
 }
+/** 库里的大 GIF 提示转成视频（main/big-gif.ts，task-va5o6） */
+let bigGifs: ReturnType<typeof registerBigGifs> | null = null
 
 /** 主进程要在底栏说的话：界面还没听上时先排着，界面一听上就取走（app:notices） */
 const pendingNotices: string[] = []
@@ -465,9 +473,15 @@ async function openVault(dir: string): Promise<VaultInfo> {
   vault?.close()
   vault = new Vault(root)
   // 上次崩溃、断电留下的临时文件（没换上去的那次保存）挪进 .canvas-notes/回收/、记一行（task-8dula）；不挡着打开
-  void sweepTemps(root).then(
-    (m) => m.length && console.log(`挪走 ${m.length} 个崩溃留下的临时文件，见 ${RECYCLE_DIR}/记录.txt`),
+  const swept = sweepTemps(root).then(
+    (m) => void (m.length && console.log(`挪走 ${m.length} 个崩溃留下的临时文件，见 ${RECYCLE_DIR}/记录.txt`)),
     (e) => console.error('收拾崩溃留下的临时文件没成功', e),
+  )
+  // 0.5.16 及以前留的同步备份记号 refs/canvas-notes/stuck-*：打包进回收处、核对过再清（task-urq7b）。后台做，不挡着打开（等上面挪临时文件的做完，
+  // 两边都往 回收/记录.txt 记）；失败一个不清、软件日志里记一句，下次打开再来
+  void swept.then(() => git.packOldBackups(root)).then(
+    (p) => p && logLine('git', `旧版同步备份记号 ${p.refs} 个打包进 ${[p.bundle, p.list].filter(Boolean).join('、')}，清掉 ${p.deleted} 个${p.kept.length ? `；${p.kept.length} 个被别的进程动过没清：${p.kept.join(' ')}` : ''}`),
+    (e) => logLine('git', `旧版同步备份记号没打包成，一个没清，下次打开再试：${String((e as Error).message ?? e)}`),
   )
   // 库语言：新建的库照现在的界面语言（英文库的分类文件夹用英文名），已有的照库里记的
   await settleVaultLang(root, fresh)
@@ -978,6 +992,8 @@ function registerIpc() {
   registerNoteAttach(needVault, app.getPath('userData'), () => win?.webContents.send('files:changed'), agentOwnWrite)
   registerOrphans(needVault, () => win?.webContents.send('files:changed'), agentOwnWrite)
   registerAttachClean(needVault, () => win?.webContents.send('files:changed'), agentOwnWrite)
+  bigGifs = registerBigGifs({ vault: needVault, win: () => win, changed: () => win?.webContents.send('files:changed'), trashed: agentOwnWrite })
+  onImageSaved((root, rel, bytes) => void bigGifs?.added(root, rel, bytes))
   setupPasted(app.getPath('userData'))
   registerSlides(needVault, app.getPath('userData'), () => win?.webContents.send('files:changed'))
   registerHome(needVault, () => win)
@@ -1043,10 +1059,12 @@ function createWindow() {
       contextIsolation: true,
       sandbox: true,
       webviewTag: true,
+      // 文档、白板里的视频照播放规则放（renderer/media/video-player.ts）：要知道它有没有声音，video.audioTracks 在 Chromium 里要开这一项（task-va5o6）
+      enableBlinkFeatures: 'AudioVideoTracks',
       // 测试时窗口不激活，也要照常渲染；界面靠 --cn-e2e 知道是测试模式（只在这时能注入渲染错误，task-pyb39）
       // 连着说多久没声音自动停（renderer/voice/dictation.tsx），测试里改短：CN_DICT_IDLE_MS
       // 网页里点全屏（YouTube 的全屏键）时窗口不进系统全屏、不开新桌面（测试窗口从不上屏；网页自己的全屏照样有）
-      ...(E2E ? { backgroundThrottling: false, disableHtmlFullscreenWindowResize: true, additionalArguments: ['--cn-e2e', ...(Number(process.env.CN_DICT_IDLE_MS) > 0 ? [`--cn-dict-idle-ms=${Number(process.env.CN_DICT_IDLE_MS)}`] : [])] } : {}),
+      ...(E2E ? { backgroundThrottling: false, disableHtmlFullscreenWindowResize: true, additionalArguments: ['--cn-e2e', ...clockArgs(), ...(Number(process.env.CN_DICT_IDLE_MS) > 0 ? [`--cn-dict-idle-ms=${Number(process.env.CN_DICT_IDLE_MS)}`] : [])] } : {}),
     },
   })
   watchWindow(crashLog, win)

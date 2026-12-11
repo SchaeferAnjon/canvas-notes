@@ -3,17 +3,13 @@
  * - 导图白板「导图 · 线性代数 2.3」：原型那张图，「范数」那一支讲完了一轮（没过：放大 α 倍讲错，能不能是负的含糊），判定、缺口、完整版都在这一节里；
  * - 卡片白板「范数 白板」：四张剪自 d2l 的卡，讲完了一轮（差一点），材料是卡片（「拍成导图」）；
  * - 一份笔记「第2讲 笔记」。
- * 日子按今天算：判过的那一轮是昨天讲的（没过隔一天，今天到期，课程首页「下次先讲」挑它）。
+ * 日子按 e2e/clock.ts 的今天算（launch 带 CLOCK，软件也认这一天）：判过的那一轮是昨天讲的（没过隔一天，今天到期，课程首页「下次先讲」挑它）。
  */
 import { addRound, appendEntry, putBlock, setMeta } from '../../src/shared/feynman/doc'
 import { gapsBody, judgedMeta, verdictBody } from '../../src/shared/feynman/rules'
 import type { CoreJudged, FeynmanMeta } from '../../src/shared/feynman/types'
+import { day } from '../clock'
 
-const day = (offset: number) => {
-  const d = new Date()
-  d.setDate(d.getDate() + offset)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
 export const TODAY = day(0)
 export const YESTERDAY = day(-1)
 

@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { launch, tabOn } from './app'
+import { CLOCK } from './clock'
 import { LECTURE } from './fixtures/pdf'
 import { readingKey } from '../src/main/reading/chats'
 
@@ -47,7 +48,7 @@ function stateOf(userData: string, vault: string) {
 }
 
 test('读 PDF 答完点「+」：一段空的新对话；以前那段在对话菜单「之前的对话」里能切回、接着问；配对笔记不动', async () => {
-  const run = await launch({ [PDF]: LECTURE }, { CN_AI_FAKE: '1' })
+  const run = await launch({ [PDF]: LECTURE }, { ...CLOCK, CN_AI_FAKE: '1' })
   const { page, vault, userData } = run
   try {
     await openPdf(page)

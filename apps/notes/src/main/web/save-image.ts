@@ -11,6 +11,12 @@ import { ATTACHMENTS } from '../attachments'
 import { atomicWrite } from '@cn/atomic'
 
 const MAX_BYTES = 30 * 1024 * 1024
+/** GIF 放宽到 100 MB（GitHub 单个文件的上限）：大 GIF 先放进来，再提示转成视频（task-va5o6，main/big-gif.ts）；别的图照旧 30 MB */
+const GIF_MAX_BYTES = 100 * 1024 * 1024
+
+/** 存好一张图以后（库的路径、库里的相对路径、字节数）：大 GIF 马上提示转成视频（main/big-gif.ts 登记） */
+const savedHooks: ((root: string, rel: string, bytes: number) => void)[] = []
+export const onImageSaved = (f: (root: string, rel: string, bytes: number) => void) => void savedHooks.push(f)
 
 const TYPES: Record<string, string> = {
   'image/png': 'png',
@@ -94,7 +100,7 @@ export async function saveImage(vaultRoot: string, ses: Session, src: ImageSourc
   let type: string
   let hint = nameHint
   if (src.kind === 'url') {
-    ;({ bytes, type } = await download(ses, src.url))
+    ;({ bytes, type } = await download(ses, src.url, GIF_MAX_BYTES))
     hint ??= src.url.startsWith('data:') ? undefined : src.url
   } else {
     if (!(src.bytes instanceof Uint8Array)) throw new Error('图片数据不对')
@@ -103,9 +109,9 @@ export async function saveImage(vaultRoot: string, ses: Session, src: ImageSourc
     hint ??= src.name
   }
   if (bytes.byteLength === 0) throw new Error('图片是空的')
-  if (bytes.byteLength > MAX_BYTES) throw new Error('图片太大（超过 30MB）')
   const ext = sniffImage(bytes) ?? TYPES[type] ?? null
   if (!ext) throw new Error('这不是图片')
+  if (bytes.byteLength > (ext === 'gif' ? GIF_MAX_BYTES : MAX_BYTES)) throw new Error(ext === 'gif' ? '图片太大（超过 100MB）' : '图片太大（超过 30MB）')
   const folder = opts.note ? attachmentDir(opts.note) : ATTACHMENTS
   const dir = join(vaultRoot, folder)
   await mkdir(dir, { recursive: true })
@@ -114,6 +120,7 @@ export async function saveImage(vaultRoot: string, ses: Session, src: ImageSourc
     const name = opts.shot ? `${base} ${n}.${ext}` : `${base}${n > 1 ? `-${n}` : ''}.${ext}`
     try {
       await atomicWrite(join(dir, name), bytes, { exclusive: true })
+      for (const f of savedHooks) f(vaultRoot, `${folder}/${name}`, bytes.byteLength)
       return `${folder}/${name}`
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e

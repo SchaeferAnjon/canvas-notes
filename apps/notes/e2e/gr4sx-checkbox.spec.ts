@@ -11,13 +11,8 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { editorText, launch, leftView, openNote, pane, type Running, shownText, tabOn, waitSaved } from './app'
 import { boxes, look, LOOKS, setLook, SKINS, worst } from './cb-measure'
+import { CLOCK, day as D } from './clock'
 
-const pad = (n: number) => String(n).padStart(2, '0')
-const D = (n: number) => {
-  const d = new Date()
-  d.setDate(d.getDate() + n)
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-}
 
 const PLAN = `# 小论文计划\n\n截稿前把实验和初稿弄完，周五交给导师。\n\n## 这周\n\n- [ ] 读完三篇相关论文 📅 ${D(0)} 🔼\n    - [x] Attention Is All You Need\n    - [ ] BERT\n    - [ ] ViT\n- [ ] 交论文初稿 📅 ${D(1)} 15:00 🔔 提前1小时 ⏫\n- [x] 和导师约时间 ✅ ${D(-1)}\n- [x] 订组会的会议室 📅 ${D(-1)} ✅ ${D(-1)}\n\n## 下周\n\n- [ ] 补实验图 📅 ${D(3)} 🔼\n- [ ] 改摘要\n`
 const FILES: Record<string, string> = {
@@ -26,7 +21,7 @@ const FILES: Record<string, string> = {
 }
 
 async function start(skin = 'sky', frame = 'b', winBg = 'cave'): Promise<Running> {
-  const run = await launch(FILES, { CN_TODAY_INSTALLED: '1' }, (vault) => {
+  const run = await launch(FILES, { ...CLOCK, CN_TODAY_INSTALLED: '1' }, (vault) => {
     const ud = join(dirname(vault), 'user-data')
     mkdirSync(ud, { recursive: true })
     writeFileSync(join(ud, 'settings.json'), JSON.stringify(look(skin, frame, winBg)))

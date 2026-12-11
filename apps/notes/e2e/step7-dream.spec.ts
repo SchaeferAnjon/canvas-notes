@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gitStatus, launch, pane, tabOn } from './app'
+import { CLOCK, day } from './clock'
 import { DREAM_VAULT, worksHash } from './fixtures/dream'
 
 const git = (vault: string, ...args: string[]) => execFileSync('git', ['-C', vault, '-c', 'core.quotepath=false', ...args], { encoding: 'utf8' })
@@ -25,10 +26,10 @@ test('找重复：window.cn.findDuplicates 给出讲同一件事的一对和相�
 })
 
 test('梦游一整次：立即梦游 → 报告分组 → 收下一条（main 上文件变了、一次提交）→ 丢掉一条 → 全部收下；作品一个字节不变', async () => {
-  const run = await launch(DREAM_VAULT, { CN_AI_FAKE: '1' })
+  // 分支名「dream/月-日」是软件的今天：钟定在今天中午（e2e/clock.ts）
+  const run = await launch(DREAM_VAULT, { ...CLOCK, CN_AI_FAKE: '1' })
   const { page, vault } = run
-  const now = new Date()
-  const branch = `dream/${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  const branch = `dream/${day(0).slice(5)}`
   try {
     const works = worksHash(vault)
     const card = page.getByTestId('dream-card')

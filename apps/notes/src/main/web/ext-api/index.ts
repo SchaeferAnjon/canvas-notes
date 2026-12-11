@@ -28,6 +28,7 @@ import { ActionApi } from './action'
 import { AlarmsApi } from './alarms'
 import { CommandsApi } from './commands'
 import { appKeyOwner } from '../../commands'
+import { onVideoPage } from '../../video'
 import { localizedMessageSync, type Manifest } from '../chrome-data'
 import { BookmarksApi } from './bookmarks'
 import { registerContextMenusUpdate } from './context-menus'
@@ -173,6 +174,7 @@ export class ExtApis {
       wake,
       (wc) => tabsGet.callback({}, wc.id),
       hooks.runAction,
+      (page, wc) => page === 'video' && onVideoPage(wc.id),
     )
     this.commands.register(handle)
     // 点插件按钮：插件把按钮关了的不做事；插件说过「点按钮开侧边栏」的开侧边栏，不开弹窗（包一层库里的 browserAction.activate）

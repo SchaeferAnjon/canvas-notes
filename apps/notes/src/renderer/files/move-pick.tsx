@@ -12,6 +12,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { categoryRank } from '../../shared/categories'
 import { app } from '../ctx/actions'
 import { composing } from '../ime'
+import { focusSoon } from '../focus-hold'
 import { Popover } from '../shell/Shell'
 import { folderLabel, vaultName } from '../vault-name'
 import { FolderGlyph } from './look'
@@ -63,11 +64,8 @@ export function MovePicker(props: { paths: string[]; what?: string; head?: strin
   /** 正在输新文件夹的名字 */
   const [making, setMaking] = useState(false)
   const input = useRef<HTMLInputElement>(null)
-  // 弹层先藏着量好位置才露出来（Popover），藏着时 focus 不上：等它摆好再把光标放进框里
-  useEffect(() => {
-    let raf = requestAnimationFrame(() => (raf = requestAnimationFrame(() => input.current?.focus())))
-    return () => cancelAnimationFrame(raf)
-  }, [])
+  // 弹层先藏着量好位置才露出来（Popover），藏着时 focus 不上：等它摆好再把光标放进框里，这中间打的字补进去（focus-hold.ts）
+  useEffect(() => focusSoon(() => input.current), [])
   const parents = new Set(props.paths.map(parentOf))
   /** 都在同一个文件夹里：那一个灰着 */
   const here = parents.size === 1 ? [...parents][0]! : null

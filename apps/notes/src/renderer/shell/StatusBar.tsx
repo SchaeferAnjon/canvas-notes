@@ -69,8 +69,6 @@ export function StatusBar(props: {
   translate?: React.ReactNode
   /** A：右端通知铃（AI 入口左边） */
   bell?: React.ReactNode
-  /** 提示（带撤回）：出在底栏正中，不压内容 */
-  toast?: React.ReactNode
   /** 打开库时整理了一次（「我的疑惑」不再是文件、两篇笔记并成一篇）：左边一句带「撤回」和 ×，关掉之前一直在（原型 design/workspace/proto-a.html 底栏左边那句） */
   tidy?: { said: string; onUndo(): void; onClose(): void } | null
   /** 点了书桌、换了一整套（书桌回到刚才）：左边「已切到书桌「…」· 回到刚才」和 ×，回去、× 掉、再切别的之前一直在 */
@@ -260,7 +258,8 @@ export function StatusBar(props: {
           </button>
         </span>
       )}
-      <div className="st-toast">{props.toast}</div>
+      {/* 中间空出来，后面几项靠右（提示 2026-12-10 起在左栏最下面，task-ga8e5） */}
+      <span className="st-sp" />
       {props.translate}
       {props.update}
       {git && (

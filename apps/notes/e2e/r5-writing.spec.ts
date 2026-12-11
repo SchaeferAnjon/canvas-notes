@@ -62,8 +62,8 @@ test('白板上改卡时外面改了同一张卡：存下时留我的版本，�
       await expect.poll(() => read(run, '写作/写作计划.md')).toContain(`\n十二月我${how}\n`)
       await expect.poll(copies).toHaveLength(1)
       expect(read(run, `写作/${copies()[0]}`)).toContain(`\n十二月外面${how}\n`)
-      // 白板自己底部那条提示（标签还开着；关标签、退出时存回去的才说在软件底栏）
-      await expect(board.locator('.db-toast')).toContainText(`《写作计划》的同一段在外部被修改：已保留本地版本，外部版本已存为《${copies()[0]!.replace(/\.md$/, '')}》`)
+      // 白板自己的提示（左栏最下面；标签还开着；关标签、退出时存回去的才是软件的提示）
+      await expect(page.locator('.db-toast', { hasText: '《写作计划》' })).toContainText(`《写作计划》的同一段在外部被修改：已保留本地版本，外部版本已存为《${copies()[0]!.replace(/\.md$/, '')}》`)
     }
 
     // 外面改的是别的卡：两边都留住，说一句合在一起了
@@ -78,7 +78,7 @@ test('白板上改卡时外面改了同一张卡：存下时留我的版本，�
     await expect(board.locator('.db-card[data-id="c2"]')).toContainText('想写的外面', { timeout: 30_000 })
     await page.keyboard.press('Escape')
     await expect.poll(() => read(run, '写作/另一块.md')).toBe(BOARD('十二月我的').replace('\n想写的\n', '\n想写的外面\n'))
-    await expect(board.locator('.db-toast')).toContainText('《另一块》在外部被修改，已合并')
+    await expect(page.locator('.db-toast', { hasText: '《另一块》' })).toContainText('《另一块》在外部被修改，已合并')
     expect(copies()).toHaveLength(1)
   } finally {
     await run.close()

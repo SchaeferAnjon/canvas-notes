@@ -23,6 +23,7 @@ import { MaxButton, MaxHint } from './shell/MaxButton'
 import * as Dk from '../shared/dock'
 import { StatusBar } from './shell/StatusBar'
 import { NoticeFull } from './shell/NoticeFull'
+import { Toast, ToastHost } from '@cn/design/toast'
 import { BellItem, logNotice, TranslateItem } from './shell/StatusExtras'
 import { OutlineView } from './shell/OutlineView'
 import { RelatedView } from './shell/RelatedView'
@@ -51,6 +52,7 @@ import { type CleanAsk, CleanDialog } from './CleanDialog'
 import { ExtPermissionDialog } from './web/ExtPermissionDialog'
 import { NoteTab, primeNote } from './NoteTab'
 import { holdTyping } from './new-note-hold'
+import { holdKeys, takeFocus } from './focus-hold'
 import { COURSES, INBOX_DIR, Sidebar, type SideView, viewName } from './Sidebar'
 import { INBOX_WARN } from '../shared/sidebar'
 import { NoteDoc } from './note-doc'
@@ -162,6 +164,7 @@ import { closeAuto, onAutoOpen, wireAuto } from './base/auto-state'
 import { closeAiCol, onAiColOpen } from './base/ai-col'
 import { ipcOn } from './crash/ipc'
 import { usePhoneWants, type WantNotice } from './mobile-ai/phone-wants'
+import { useGifOffers } from './media/big-gif'
 import { NewEntry } from './shell/NewEntry'
 import { TabsList, type TabsListRow } from './shell/TabsList'
 import { RightBarMenu, type RightCell } from './shell/RightBar'
@@ -497,6 +500,8 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   const [acts2El, setActs2El] = useState<HTMLDivElement | null>(null)
   /** 正在标签上改名的那个标签（双击标签、F2、面包屑最后一节、「更多 › 改名」） */
   const [renaming, setRenaming] = useState<string | null>(null)
+  /** 标签开始改名：改名框挂上才拿焦点（右键菜单、菜单栏点的晚几毫秒才到），这中间打的字先接着、补进改名框（focus-hold.ts） */
+  const startRename = (id: string) => (holdKeys(), setRenaming(id))
   /** AI 对话用的是哪家：右下角圆钮、A 底栏那一项画它的标志、写它的名字（设置里一换当场跟着换，CN-127） */
   const chatEngine = useChatEngine()
   /** 方向 A：设置开成中间的一个标签，这个标签在前面时为 true */
@@ -846,6 +851,43 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     setNoticeAct({ text: want.text, label: tNow('拒绝', { ctx: '手机要全能' }), icon: 'close', run: want.no, cls: 'toast-plain' })
     setNoticeMore({ text: want.text, label: want.yes.label, icon: 'check', run: want.yes.run, cls: 'btn-primary toast-solid', ...(want.yes.tip ? { tip: want.yes.tip } : {}) })
   }, [want, notice])
+  /**
+   * 大 GIF 提示转成视频（media/big-gif.ts，task-va5o6）：用这同一条提示条，带「不用」「转换」两颗（同上面手机那句的两颗）。
+   * 中间来了别的提示（点「提交」后的「已提交」）：那条收起后这句回来；这句自己到时收起报 null（这次不算问过，下次打开再问）
+   */
+  const gifAsk = useRef<{ text: string; show(): void; done(a: 'yes' | 'no' | null): void; away: boolean } | null>(null)
+  useEffect(() => {
+    const a = gifAsk.current
+    if (!a) return
+    if (notice === a.text) a.away = false
+    else if (notice) a.away = true
+    else if (a.away) (a.away = false), a.show()
+    else (gifAsk.current = null), a.done(null)
+  }, [notice])
+  useGifOffers({
+    ask: (text) =>
+      new Promise((done) => {
+        gifAsk.current?.done(null)
+        const answer = (a: 'yes' | 'no') => () => {
+          if (gifAsk.current?.text === text) gifAsk.current = null
+          done(a)
+        }
+        const show = () => {
+          setNotice(text)
+          setNoticeUndo(null)
+          setNoticeIcon({ text, icon: 'file-media' })
+          setNoticeAct({ text, label: tNow('不用', { ctx: '大 GIF 转视频' }), icon: 'close', run: answer('no'), cls: 'toast-plain' })
+          setNoticeMore({ text, label: tNow('转换', { ctx: '大 GIF 转视频' }), icon: 'check', run: answer('yes'), cls: 'btn-primary toast-solid' })
+        }
+        gifAsk.current = { text, show, done, away: false }
+        show()
+      }),
+    say: (text, act) => {
+      setNotice(text)
+      setNoticeUndo(null)
+      setNoticeAct(act ? { text, label: act.label, icon: act.icon, run: act.run } : null)
+    },
+  })
   useEffect(() => {
     if (!notice || noticeHover || noticeFull || notice === wantText) return
     // 带「撤回」的停 10 秒，别的 6 秒
@@ -1117,7 +1159,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       // 占满（每一栏都能占满）：中间窄到标签条右端那颗收起时也找得到
       { label: maxNow ? tNow('还原') : split ? tNow('最大化') : tNow('最大化此栏'), accel: accelFor('fold-center'), run: () => toggleMax({ kind: 'center', pane: p }) },
       '-',
-      canRenameTab(t) && { label: tNow('重命名'), accel: accelFor('rename'), run: () => setRenaming(t.id) },
+      canRenameTab(t) && { label: tNow('重命名'), accel: accelFor('rename'), run: () => startRename(t.id) },
       path && { label: tNow('在访达中显示'), run: () => window.cnMenu.reveal(path) },
       path && { label: tNow('拷贝路径'), run: () => copy(vault.path + '/' + path) },
       t.type === 'web' && { label: tNow('移回右栏'), run: () => putWebBack(t) },
@@ -1298,6 +1340,11 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
    */
   const boxOpenNow = useRef(false)
   boxOpenNow.current = quickOpen || paletteOpen
+  /** 打开框开着哪一个（按键开、关时看：开的那一下先接住接着打的字，focus-hold.ts） */
+  const quickOpenNow = useRef(quickOpen)
+  quickOpenNow.current = quickOpen
+  const paletteOpenNow = useRef(paletteOpen)
+  paletteOpenNow.current = paletteOpen
   const boxPicked = useRef(false)
   const newBehindBox = useRef<string | null>(null)
   useEffect(() => {
@@ -2276,7 +2323,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   const commands: PaletteCommand[] = [
     C('new-note', 'new-file', () => void newNote()),
     C('new-board', 'layout', () => void newBoard()),
-    C('goto', 'go-to-file', () => setQuickOpen(true)),
+    C('goto', 'go-to-file', () => (quickOpenNow.current || holdKeys(), setQuickOpen(true))),
     // 白板看法里拍：这块白板的子白板；文档看法里拍：光标处插缩略图；别处进收件箱（task-wuv05，mindmap/place.ts）
     C('capture', 'device-camera', () => captureHere({ path: activeTab?.type === 'note' ? activeTab.path : null, mode: activeMode, doc: activeDoc.current })),
     C('inbox', 'inbox', () => openInbox()),
@@ -2338,7 +2385,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     ...(activeTab?.type === 'note' ? [C('related', 'references', () => openView('related'))] : []),
     ...(notesOk ? [C('notes', 'note', () => openView('note'))] : []),
     C('close', 'close', () => closeHereRef.current()),
-    ...(activeTab && canRenameTab(activeTab) ? [C('rename', 'edit', () => setRenaming(activeTab.id))] : []),
+    ...(activeTab && canRenameTab(activeTab) ? [C('rename', 'edit', () => startRename(activeTab.id))] : []),
     C('new-folder', 'new-folder', () => newFolderInTree()),
     C('tab-list', 'list-flat', () => tabMoreRef.current && setTabsMenu(tabMoreRef.current)),
     ...(activeTab?.type === 'note' ? [C('toggle-view', 'layout', () => void runLocal('toggle-view'))] : []),
@@ -2381,10 +2428,11 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   const keyRunRef = useRef<(id: string) => boolean>(() => false)
   keyRunRef.current = (id) => {
     switch (id) {
+      // 开的那一下先接住接着打的字（菜单栏点的、网页里按的由主进程转回来，晚几毫秒才到这里），框拿到焦点后补进去（focus-hold.ts）
       case 'search':
-        return (setQuickOpen(false), setPaletteOpen((v) => !v), true)
+        return (paletteOpenNow.current || holdKeys(), setQuickOpen(false), setPaletteOpen((v) => !v), true)
       case 'goto':
-        return (setPaletteOpen(false), setQuickOpen((v) => !v), true)
+        return (quickOpenNow.current || holdKeys(), setPaletteOpen(false), setQuickOpen((v) => !v), true)
       case 'ask-ai': {
         // 文档里选了字、AI 还没开：带着这段打开，光标在输入框，不自动发（CN-67 A）
         const d = activeDoc.current
@@ -2429,7 +2477,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       case 'rename': {
         // 焦点在输入框里时不抢；在目录树里是改树上选着的那一行（树自己接）
         if (!activeTab || !canRenameTab(activeTab) || (document.activeElement as HTMLElement | null)?.closest?.('input, textarea, [role=tree]')) return false
-        return (setRenaming(activeTab.id), true)
+        return (startRename(activeTab.id), true)
       }
       // 右栏网页开着（在别的标签后面也算）就加一个标签；没开过就打开它，空着的网页那一格自己开一个新标签
       case 'web-new-tab':
@@ -3404,7 +3452,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
         pane={livePane}
         widths={colWidths}
         aiLogo={<EngineLogo id={chatEngine.id} size={15} />}
-        subs={webNotePath ? { note: `《${titleOf(webNotePath)}》· 来自这个网页` } : undefined}
+        subs={webNotePath ? { note: `《${titleOf(webNotePath)}》 · 来自这个网页` } : undefined}
         names={{ ...(record ? { record: titleOf(record.path) } : {}), ...(aiColTitle ? { aicol: aiColTitle } : {}), ...(autoTitle ? { auto: autoTitle } : {}) }}
         tools={{ record: <RecordTools /> }}
         onDock={onDock}
@@ -3436,7 +3484,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
         onBack={() => navTo(-1)}
         onForward={() => navTo(1)}
         onHome={openHome}
-        onSearch={() => (setQuickOpen(false), setPaletteOpen(true))}
+        onSearch={() => (paletteOpenNow.current || holdKeys(), setQuickOpen(false), setPaletteOpen(true))}
         newEntry={
           <NewEntry
             where={() => newNoteWhere.current()}
@@ -3606,7 +3654,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
                   data-path={'path' in t ? t.path : undefined}
                   // 按住标签拖：换顺序、拖到另一格、拖到中间内容的边上分出一格（中间栏分屏）；按在 × 上、改名框里不算
                   onPointerDown={(e) => renaming !== t.id && !(e.target as HTMLElement).closest('.x') && tabDrag.start(e, { id: t.id, icon: tabIcon(t), name })}
-                  onDoubleClick={() => (canRenameTab(t) ? setRenaming(t.id) : t.type === 'diff' && setTabs((x) => x.map((y) => (y.id === t.id ? { ...y, pinned: true } : y))))}
+                  onDoubleClick={() => (canRenameTab(t) ? startRename(t.id) : t.type === 'diff' && setTabs((x) => x.map((y) => (y.id === t.id ? { ...y, pinned: true } : y))))}
                   onContextMenu={(e) => renaming !== t.id && void menuAt(e, tabMenu(t))}
                 >
                   {renaming === t.id ? (
@@ -3616,7 +3664,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
                         className="tab-rename"
                         aria-label={t.type === 'folder' ? tNow('文件夹名字') : tNow('笔记名字')}
                         defaultValue={name}
-                        autoFocus
+                        ref={takeFocus}
                         onFocus={(e) => e.currentTarget.select()}
                         onBlur={(e) => void renameTab(t.id, e.currentTarget.value)}
                         onKeyDown={(e) => {
@@ -3702,7 +3750,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
         {split && <SplitSash dir={split.dir} ratio={split.ratio} center={() => centerRef.current} onRatio={(r) => r !== splitNow.current?.ratio && setSplit({ ...splitNow.current!, ratio: r })} />}
 
         {frame === 'a' && activeTab && !(settingsTab && settingsFront) && (
-          <Crumbs className={split ? `p${focusPane}` : undefined} parts={withParent(locationOf(activeTab), crumbParent)} parentAt={crumbParent ? locationOf(activeTab).length - 1 : undefined} vaultName={vault.name} onFolder={(f) => openFolder(f)} onParent={() => crumbParent && openNote(crumbParent)} onRename={activeTab.type === 'note' ? () => setRenaming(activeTab.id) : undefined} />
+          <Crumbs className={split ? `p${focusPane}` : undefined} parts={withParent(locationOf(activeTab), crumbParent)} parentAt={crumbParent ? locationOf(activeTab).length - 1 : undefined} vaultName={vault.name} onFolder={(f) => openFolder(f)} onParent={() => crumbParent && openNote(crumbParent)} onRename={activeTab.type === 'note' ? () => startRename(activeTab.id) : undefined} />
         )}
         {frame === 'a' && otherTab && <Crumbs className={`p${focusPane === 0 ? 1 : 0}`} parts={locationOf(otherTab)} vaultName={vault.name} onFolder={(f) => openFolder(f)} onParent={() => undefined} />}
 
@@ -3729,7 +3777,6 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
             onOpenUrl={(u) => (setSettingsPage(null), openInWeb(u))}
             onOpenDream={() => (!settingsTab && setSettingsPage(null), openLeft('dream'))}
             focus={settingsFocus}
-            appNotice={undoable || actable ? null : notice}
             onGoRow={openSettingsAt}
             onGoPlace={goPlace}
           />
@@ -3751,9 +3798,9 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
               key={t.id}
               tabId={t.id}
               renaming={renaming === t.id}
-              onMenu={(e, extra, view) => onFileMenu(e, t.path, { rename: () => setRenaming(t.id), ...(view ? { view } : {}) }, extra)}
+              onMenu={(e, extra, view) => onFileMenu(e, t.path, { rename: () => startRename(t.id), ...(view ? { view } : {}) }, extra)}
               onOpenOutline={() => openView('outline')}
-              onWantRename={() => setRenaming(t.id)}
+              onWantRename={() => startRename(t.id)}
               path={t.path}
               active={seen(t.id)}
               fresh={!!t.fresh}
@@ -4191,7 +4238,6 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
           onOpenUrl={(u) => (setSettingsPage(null), openInWeb(u))}
           onOpenDream={() => (!settingsTab && setSettingsPage(null), openLeft('dream'))}
           focus={settingsFocus}
-          appNotice={undoable || actable ? null : notice}
           onGoRow={openSettingsAt}
           onGoPlace={goPlace}
         />
@@ -4242,63 +4288,44 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
         }
         translate={frame === 'a' ? <TranslateItem /> : undefined}
         bell={frame === 'a' ? <BellItem /> : undefined}
-        toast={
-          notice && (
-          <div className={'toast-cn' + (undoable || actable ? ' with-act' : '')} role="status" data-testid="toast" onMouseEnter={() => setNoticeHover(true)} onMouseLeave={() => setNoticeHover(false)}>
-            {noticeIcon?.text === notice && <Codicon name={noticeIcon.icon} size={14} className={'tl-ic' + (noticeIcon.ok ? ' ok' : '')} />}
-            {/* 字被截短时能点开看全文、拷贝（报错里的路径常在后半截） */}
-            <span
-              data-testid="toast-text"
-              data-tip={noticeFull ? undefined : notice}
-              onMouseEnter={(e) => e.currentTarget.classList.toggle('cut', e.currentTarget.scrollWidth > e.currentTarget.clientWidth + 1)}
-              onClick={(e) => {
-                const el = e.currentTarget
-                if (noticeFull) setNoticeFull(null)
-                else if (el.scrollWidth > el.clientWidth + 1) setNoticeFull(el)
-              }}
-            >
-              {notice}
-            </span>
-            {noticeFull && <NoticeFull text={notice} anchor={noticeFull} onClose={closeNoticeFull} />}
-            {actable && (
-              <button
-                className={'btn btn-ghost btn-sm' + (noticeAct!.cls ? ' ' + noticeAct!.cls : '')}
-                data-tip={noticeAct!.tip}
-                onClick={() => {
-                  noticeAct!.run()
-                  setNotice(null)
-                  setNoticeAct(null)
-                  setNoticeHover(false)
-                }}
-              >
-                <Codicon name={noticeAct!.icon} size={14} />
-                {noticeAct!.label}
-              </button>
-            )}
-            {actable && noticeMore?.text === notice && (
-              <button
-                className={noticeMore.cls ? 'btn btn-sm ' + noticeMore.cls : 'btn btn-ghost btn-sm'}
-                data-tip={noticeMore.tip}
-                onClick={() => {
-                  noticeMore.run()
-                  setNotice(null)
-                  setNoticeMore(null)
-                  setNoticeHover(false)
-                }}
-              >
-                <Codicon name={noticeMore.icon} size={14} />
-                {noticeMore.label}
-              </button>
-            )}
-            {undoable && (
-              <button className="btn btn-ghost btn-sm" data-tip={t('撤销')} data-key={noticeUndo!.noKey ? undefined : (keyFor('undo') ?? undefined)} onClick={runNoticeUndo}>
-                <Codicon name="discard" size={14} />
-                {t('撤销')}
-              </button>
-            )}
-          </div>
-        )
-        }
+      />
+      {notice && (
+        // 提示（2026-12-10 偏好「提示弹在左栏底部」，task-ga8e5）：和全软件的提示同一份（@cn/design/toast），弹在左栏最下面；
+        // 这一句的计时还是这里管（停在上面、点开看全文时不走，带按钮的 10 秒、别的 6 秒）
+        <Toast
+          slot="notice"
+          testId="toast"
+          className={'toast-cn' + (undoable || actable ? ' with-act' : '')}
+          tone={noticeIcon?.text === notice ? (noticeIcon.ok ? 'ok' : 'info') : 'none'}
+          icon={noticeIcon?.text === notice ? noticeIcon.icon : null}
+          text={notice}
+          ms={0}
+          onHover={setNoticeHover}
+          onTextClick={(el, cut) => {
+            // 字被截短时能点开看全文、拷贝（报错里的路径常在后半截）
+            if (noticeFull) setNoticeFull(null)
+            else if (cut) setNoticeFull(el)
+          }}
+          actions={
+            [
+              ...(actable ? [{ label: noticeAct!.label, icon: noticeAct!.icon, primary: noticeAct!.cls?.includes('toast-solid'), attrs: { 'data-tip': noticeAct!.tip }, run: () => (noticeAct!.run(), setNotice(null), setNoticeAct(null), setNoticeHover(false)) }] : []),
+              ...(actable && noticeMore?.text === notice
+                ? [{ label: noticeMore.label, icon: noticeMore.icon, primary: !!noticeMore.cls?.includes('toast-solid'), attrs: { 'data-tip': noticeMore.tip }, run: () => (noticeMore.run(), setNotice(null), setNoticeMore(null), setNoticeHover(false)) }]
+                : []),
+              ...(undoable ? [{ label: t('撤销'), icon: 'discard' as const, attrs: { 'data-tip': t('撤销'), 'data-key': noticeUndo!.noKey ? undefined : (keyFor('undo') ?? undefined) }, run: runNoticeUndo }] : []),
+            ]
+          }
+        />
+      )}
+      {noticeFull && notice && <NoticeFull text={notice} anchor={noticeFull} onClose={closeNoticeFull} />}
+      <ToastHost
+        closeLabel={t('关闭此提示')}
+        place={[
+          // 设置开成弹窗时盖住了左栏：弹在设置的左栏最下面
+          { side: '.set-back .set-nav' },
+          // 左栏最下面：让开「在「文件」中显示」那一行、「已选 N 个」那一条；收起时贴左图标栏右边、底栏上面
+          { side: 'aside.side', floor: '.s-loc, .ft-selbar, .s-warn', rail: 'nav.abar.left', bar: 'footer.status', title: 'header.titlebar' },
+        ]}
       />
       <DocBigView />
     </div>

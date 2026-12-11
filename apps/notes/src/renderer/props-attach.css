@@ -62,7 +62,8 @@
 .pa-row:hover {
   background: var(--fill);
 }
-.pa-row img {
+.pa-row img,
+.pa-row video {
   width: 36px;
   height: 32px;
   flex: none;
@@ -201,7 +202,8 @@
   position: relative;
   display: block;
 }
-.pa-cell img {
+.pa-cell img,
+.pa-cell video {
   display: block;
   width: 100%;
   aspect-ratio: 4 / 3;
@@ -210,10 +212,12 @@
   box-shadow: 0 0 0 1px var(--line2);
   background: var(--card);
 }
-.pa-cell:hover img {
+.pa-cell:hover img,
+.pa-cell:hover video {
   box-shadow: 0 0 0 2px var(--acc-ring);
 }
-.pa-cell.unused img {
+.pa-cell.unused img,
+.pa-cell.unused video {
   box-shadow: 0 0 0 2px var(--yellow);
 }
 .pa-cell .n {

@@ -1,7 +1,7 @@
 {
   "name": "@cn/notes",
   "productName": "Canvas Notes",
-  "version": "0.5.17",
+  "version": "0.5.18",
   "private": true,
   "main": "out/main/index.js",
   "scripts": {
@@ -23,8 +23,8 @@
     "@cn/git": "workspace:*",
     "@cn/pdf-view": "workspace:*",
     "@cn/quit-fast": "workspace:*",
-    "@cn/web-session": "workspace:*",
     "@cn/tasks": "workspace:*",
+    "@cn/web-session": "workspace:*",
     "@codemirror/commands": "^6",
     "@codemirror/lang-markdown": "^6.5.2",
     "@codemirror/language": "^6",
@@ -47,6 +47,7 @@
     "force-graph": "1.52.0",
     "katex": "0.19.0",
     "motion": "14.12.0",
+    "mp4box": "2.6.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "turndown": "7.2.5",

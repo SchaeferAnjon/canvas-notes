@@ -2,13 +2,15 @@
  * 点了「新建笔记」到新标签的编辑器出来之间（盘慢时一两秒）：键盘先从原来那篇拿走，这中间打的字记下来交给新笔记
  * （第 5 轮：焦点还在原来那篇，紧接着打的标题进了日记）。按钮在这期间是「正在建」的样子。
  *
- * 用一个看不见的输入框接字：中文输入法的组字、退格、回车都照常进它，新笔记好了把它里面的字放进标题（第一行）和正文。
+ * 用一个看不见的输入框接字（focus-hold.ts 的 catcherBox）：中文输入法的组字、退格、回车都照常进它，新笔记好了把它里面的字放进标题（第一行）和正文。
+ * 这里不走 focus-hold 的 holdKeys / handKeys：字要分给两处（建的时候换了标签，之前的归新笔记、之后的归换到的那篇），回车是标题里换行、不是按键
  *
  * 建的期间用户换到了别的标签（左栏点开另一篇）：release。之前打的字还归新笔记，之后打的归换到的那篇：
  * 那篇的编辑器拿到焦点时来取（takeStray，盘慢时它要读一会儿，这中间打的字先接着）。新笔记在后台开标签、不抢焦点（App.newNote）。
  * 第 6 轮：以前过几秒新标签弹出来抢走焦点，切走后打的字有时进了新笔记、有时哪儿都没有。
  */
 import { useSyncExternalStore } from 'react'
+import { catcherBox } from './focus-hold'
 
 let busy = false
 const subs = new Set<() => void>()
@@ -54,13 +56,9 @@ export interface Hold {
 
 export function holdTyping(): Hold {
   const was = document.activeElement as HTMLElement | null
-  const box = document.createElement('textarea')
-  box.setAttribute('aria-hidden', 'true')
-  box.tabIndex = -1
-  box.className = 'new-note-hold'
-  Object.assign(box.style, { position: 'fixed', left: '-10000px', top: '0', width: '10px', height: '10px', opacity: '0' })
-  document.body.appendChild(box)
-  box.focus()
+  // 接字框和「焦点换地方时接字」（focus-hold.ts）是同一个：看不见、放在光标那儿（输入法的候选框出在光标旁边）
+  const box = catcherBox('new-note-hold')
+  box.focus({ preventScroll: true })
   setBusy(true)
   const h: Holding = { box, cut: null, given: false }
   holding = h

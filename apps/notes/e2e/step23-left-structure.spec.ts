@@ -8,6 +8,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { launch, leftView, pane, rail, tabOn, type Running } from './app'
+import { CLOCK, NOW } from './clock'
 import { LEFT_VAULT, timeMonths, withTimes } from './fixtures/left-vault'
 import { armMenus, menuLabels, openedMenu, pickMenu } from './menu'
 
@@ -25,8 +26,9 @@ const CATS = ['收件箱', '课程', '阅读', '剪藏', '周记', '写作', '�
 const left = (vault: string) => JSON.parse(readFileSync(join(vault, '.canvas-notes/左栏.json'), 'utf8')) as { 左边: string[]; 图标: Record<string, { icon?: string; color?: string }> }
 const lastCommit = (vault: string) => execFileSync('git', ['-C', vault, 'log', '-1', '--format=%s'], { encoding: 'utf8' }).trim()
 
-async function start(): Promise<Running> {
-  const run = await launch(LEFT_VAULT, {}, (v) => withTimes(v))
+/** clock：分「今天 / 这周 / 按月」的那条把软件的钟定在今天中午，修改时间也从中午往前摊（e2e/clock.ts），半夜跑「今天」那组不会少 */
+async function start(clock = false): Promise<Running> {
+  const run = await launch(LEFT_VAULT, clock ? CLOCK : {}, (v) => withTimes(v, clock ? NOW : undefined))
   await armMenus(run)
   await leftView(run.page, '文件')
   return run
@@ -443,15 +445,15 @@ test('树里 PDF 那一行：名字先省略，「PDF」小标和右端的数一
 })
 
 test('最近：左栏 置顶 / 今天 / 这周 / 按月收起；中间整页写标题回车新建进收件箱、筛选标题文件夹正文', async () => {
-  const run = await start()
+  const run = await start(true)
   const { page, vault } = run
   try {
     await leftView(page, '最近')
     const groups = side(page).locator('.s-group')
     // 组名照修改时间算（withTimes：40 天前那个月、再往前一个月），不写死月份：哪天跑都对
     const MONTHS = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月']
-    const label = (d: Date) => (d.getFullYear() === new Date().getFullYear() ? MONTHS[d.getMonth()]! : `${d.getFullYear()}年${MONTHS[d.getMonth()]}`)
-    const [m1, m2] = timeMonths().map(label) as [string, string]
+    const label = (d: Date) => (d.getFullYear() === new Date(NOW).getFullYear() ? MONTHS[d.getMonth()]! : `${d.getFullYear()}年${MONTHS[d.getMonth()]}`)
+    const [m1, m2] = timeMonths(NOW).map(label) as [string, string]
     expect(await groups.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['今天', '这周', m1, m2])
     await expect(side(page).getByRole('group', { name: '今天' }).locator('.si')).toHaveCount(3)
     // 按月收起：点开才列

@@ -13,6 +13,7 @@
  * 每种卡长什么样在 cards.tsx。每个动作改的是编辑器里的文字，底部提示带「撤回」。⌘Z / ⇧⌘Z 只撤、重做这块白板自己做过的动作。
  * AI 在这块白板上动手时外圈、顶上提示条、AI 指针由 AiActLayer 画（卡的 data-id 是 unitKeys 的名字，AI 工具用的同一个）。
  */
+import { Toast } from '@cn/design/toast'
 import { jumpToChat } from '@cn/ai-chat/chat-jump'
 import { Codicon, type CodiconName } from '@cn/design'
 import { trackDrag } from '@cn/design/drag-end'
@@ -2418,23 +2419,22 @@ export function DocBoardView(props: DocBoardViewProps) {
           {props.corner}
         </div>
         {toast && (
-          <div className={'db-toast' + (toast.conflict ? ' warn' : '')} role="status" data-testid="board-toast">
-            <Codicon name={toast.conflict ? 'warning' : 'pass'} size={15} />
-            <span title={toast.text}>{toast.text}</span>
-            {toast.path && <span className="path">{toast.path}</span>}
-            {toast.conflict && (
-              <button type="button" className="db-pill" onClick={() => (setToast(null), app().openFile(toast.conflict!))}>
-                <Codicon name="go-to-file" size={13} />
-                {t('打开')}
-              </button>
-            )}
-            {toast.undo && (
-              <button type="button" className="db-pill" onClick={() => (setToast(null), toast.undo!(), outer.current?.focus({ preventScroll: true }))}>
-                <Codicon name="discard" size={13} />
-                {t('撤销')}
-              </button>
-            )}
-          </div>
+          // 白板的提示：和全软件的提示同一份，弹在左栏最下面（偏好「提示弹在左栏底部」，task-ga8e5）；计时还是这里管
+          <Toast
+            slot={'board:' + props.notePath}
+            testId="board-toast"
+            className={'db-toast' + (toast.conflict ? ' warn' : '')}
+            tone={toast.conflict ? 'warn' : 'ok'}
+            text={toast.text}
+            sub={toast.path && <span className="path">{toast.path}</span>}
+            ms={0}
+            actions={
+              [
+                ...(toast.conflict ? [{ label: t('打开'), icon: 'go-to-file' as const, run: () => (setToast(null), app().openFile(toast.conflict!)) }] : []),
+                ...(toast.undo ? [{ label: t('撤销'), icon: 'discard' as const, run: () => (setToast(null), toast.undo!(), outer.current?.focus({ preventScroll: true })) }] : []),
+              ]
+            }
+          />
         )}
         {/* 白板笔迹：盖在卡上面的一块 canvas、选中笔迹的操作条和颜色浮层（ink-layer.tsx） */}
         {ink.node}

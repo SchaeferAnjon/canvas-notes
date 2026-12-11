@@ -196,14 +196,20 @@ export async function starItem(page: Page) {
 }
 
 /**
- * 打开右栏 AI 那一格（右图标栏最下面的圆钮、A 是底栏最右一项，和点它一样）；已经开着就不点。
+ * AI 的入口（B 是右图标栏最下面的圆钮，A 是底栏最右一项）：aria-pressed 就是 AI 露没露出来。
+ * 别按「收起 AI」这个名字数：右栏 AI 标签上的 × 也叫「收起 AI」，AI 开在网页后面（标签在、没露出来）时它也在
+ */
+export const aiEntry = (page: Page) => page.locator('button.ai-fab, button.ai-corner')
+
+/**
+ * 让右栏 AI 那一格露出来（和点 AI 的入口一样）：已经露着就不点；没开、开在网页后面都点一下，等入口变成按下。
+ * 认入口的 aria-pressed，不按名字找「收起 AI」（task-d5lwr：AI 开在网页后面时标签上的 × 也叫它，会以为已经露出来）。
  * AI 只住右栏以后（第 2a 段）打开 PDF 不再自己把 AI 打开，开关记在本机，重开软件照旧
  */
 export async function openAi(page: Page) {
-  // 英文界面（task-zojmg 第二批起）叫 Show AI chat / Hide AI chat
-  const entry = page.getByRole('button', { name: /^(打开 AI|Show AI chat)$/ })
-  if (await entry.count()) await entry.first().click()
-  await expect(page.getByRole('button', { name: /^(收起 AI|Hide AI chat)$/ }).first()).toBeVisible()
+  const entry = aiEntry(page)
+  if ((await entry.getAttribute('aria-pressed')) !== 'true') await entry.click()
+  await expect(entry).toHaveAttribute('aria-pressed', 'true')
 }
 
 /** 当前标签的内容区 */

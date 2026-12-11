@@ -7,6 +7,7 @@ import { dirname } from 'node:path'
 import { type MomentMark, normalizeVideoSettings, type VideoSettings } from '../../shared/video-api'
 import { logDropped } from '../crash-log'
 import { atomicWriteSync } from '@cn/atomic'
+import { sameSecond } from '../../shared/video'
 
 export interface VideoRecord {
   pos: number
@@ -110,12 +111,13 @@ export class VideoStore {
 
   addMoment(key: string, m: MomentMark) {
     const cur = this.get(key)?.moments ?? []
-    this.update(key, { moments: [...cur.filter((x) => Math.abs(x.t - m.t) > 0.05 || x.note !== m.note), m].sort((a, b) => a.t - b.t) })
+    // 同一篇同一秒重记：换掉原来那条（task-b9xuk，笔记里也是换掉那一块）
+    this.update(key, { moments: [...cur.filter((x) => !sameSecond(x.t, m.t) || x.note !== m.note), m].sort((a, b) => a.t - b.t) })
   }
 
   removeMoment(key: string, t: number) {
     const cur = this.get(key)?.moments ?? []
-    this.update(key, { moments: cur.filter((x) => Math.abs(x.t - t) > 0.05) })
+    this.update(key, { moments: cur.filter((x) => !sameSecond(x.t, t)) })
   }
 
   private save() {

@@ -589,51 +589,6 @@
   justify-content: flex-end;
   gap: 6px;
 }
-.pv-toast-box {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 16px;
-  z-index: 46;
-  display: flex;
-  justify-content: center;
-  pointer-events: none;
-  container: pvtoast / inline-size;
-}
-.pv-toast {
-  pointer-events: auto;
-  height: 40px;
-  padding: 0 6px 0 14px;
-  border-radius: 12px;
-  background: var(--pop);
-  -webkit-backdrop-filter: var(--blur);
-  backdrop-filter: var(--blur);
-  box-shadow: var(--shadow-up);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  white-space: nowrap;
-  color: var(--t1);
-  max-width: calc(100% - 120px);
-}
-.pv-toast > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* 收下的提示：中间放不下「收下了N处，已提交到main 提交号 撤回 ×」时短写成「已收下 · 提交号」，整句在悬停提示里 */
-.pv-toast > .short {
-  display: none;
-  flex: none;
-}
-@container pvtoast (max-width: 520px) {
-  .pv-toast.has-short > .long {
-    display: none;
-  }
-  .pv-toast.has-short > .short {
-    display: inline;
-  }
-}
 .pv-toast code {
   font: 11px var(--mono);
   color: var(--t3);

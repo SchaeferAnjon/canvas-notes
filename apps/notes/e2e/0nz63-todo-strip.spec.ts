@@ -10,13 +10,8 @@ import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { launch, pane, type Running } from './app'
+import { CLOCK, day } from './clock'
 
-const pad = (n: number) => String(n).padStart(2, '0')
-const day = (n: number) => {
-  const d = new Date()
-  d.setDate(d.getDate() + n)
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-}
 // 够长、能滚两屏的待办：过期、今天、接下来七天、没定日子的都有
 const LINES = Array.from({ length: 60 }, (_, i) => `- [ ] 第 ${i + 1} 条：Generative Neural Networks 讲课和练习 📅 ${day((i % 12) - 3)}${i % 3 ? ' 14:00' : ''}`)
 const VAULT = { '收件箱/待办.md': `# 待办\n\n${LINES.join('\n')}\n` }
@@ -61,7 +56,7 @@ const CASES = [
 
 for (const c of CASES)
   test(`${c.name}：待办首页往下滚，周条贴在顶上时的底和中间岛一样（不是一整块白），滚过去的字不从它底下透出来`, async () => {
-    const run = await launch(VAULT, {}, (vault) => {
+    const run = await launch(VAULT, CLOCK, (vault) => {
       const ud = join(dirname(vault), 'user-data')
       mkdirSync(ud, { recursive: true })
       writeFileSync(join(ud, 'settings.json'), JSON.stringify({ appearance: { followSystem: false, skin: c.skin, frame: c.frame, winBg: c.winBg } }))
@@ -131,7 +126,7 @@ const rowAcross = (page: Page, y: number) =>
     }), y)
 
 test('周条贴在顶上时照样能用：压在周条下沿的那一行，上半截点到的是周条；拖一条到周条某天只改那一行；左栏点一条，中间滚到它、不被周条盖住', async () => {
-  const run = await launch(VAULT, {}, (vault) => {
+  const run = await launch(VAULT, CLOCK, (vault) => {
     const ud = join(dirname(vault), 'user-data')
     mkdirSync(ud, { recursive: true })
     writeFileSync(join(ud, 'settings.json'), JSON.stringify({ appearance: { followSystem: false, skin: 'mint', frame: 'b', winBg: 'aurora' } }))

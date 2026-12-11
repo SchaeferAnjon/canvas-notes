@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('electron', () => ({ ipcMain: { handle: () => undefined, on: () => undefined }, webContents: { getAllWebContents: () => [] } }))
 
 const { comboOfSuggested, CommandsApi } = await import('../src/main/web/ext-api/commands')
-const { appKeyOwner } = await import('../src/main/commands')
+const { appKeyOwner, setVideoKeys } = await import('../src/main/commands')
 const { colorOf, rgbaOf } = await import('../src/main/web/ext-api/action')
 
 describe('插件建议的键', () => {
@@ -24,9 +24,20 @@ describe('插件建议的键', () => {
   })
 
   it('软件用着的键归软件：⌥A 是双语翻译，⌘C 是系统的拷贝；没人用的键给 null', () => {
-    expect(appKeyOwner('⌥A')).toBe('双语翻译')
+    expect(appKeyOwner('⌥A')).toEqual({ name: '双语翻译' })
     expect(appKeyOwner('⌘C')).toBeTruthy()
     expect(appKeyOwner('⌥⇧K')).toBeNull()
+  })
+
+  it('视频的键只在视频页上归软件（默认）；选了所有网页就哪儿都归软件；视频设置里改了键跟着换', () => {
+    expect(appKeyOwner('⌥S')).toEqual({ name: '记下这一刻', page: 'video' })
+    expect(appKeyOwner('⌥K')).toEqual({ name: '播放 / 暂停', page: 'video' })
+    setVideoKeys({ 'video-moment': '⌥S', 'video-ask': '⌥D' }, 'all')
+    expect(appKeyOwner('⌥S')).toEqual({ name: '记下这一刻' })
+    setVideoKeys({ 'video-moment': '⌥X', 'video-ask': '⌥D' }, 'video')
+    expect(appKeyOwner('⌥S')).toBeNull()
+    expect(appKeyOwner('⌥X')).toEqual({ name: '记下这一刻', page: 'video' })
+    setVideoKeys({ 'video-moment': '⌥S', 'video-ask': '⌥D' }, 'video')
   })
 
   it('两个插件要同一个键先装的生效，后面的写着撞了谁；软件的键谁也拿不到；getAll 回生效的键', () => {
@@ -37,7 +48,7 @@ describe('插件建议的键', () => {
     const ses = { extensions: { getAllExtensions: () => exts } } as never
     const woke: unknown[] = []
     const ran: string[] = []
-    const api = new CommandsApi(ses, appKeyOwner, (id) => exts.find((x) => x.id === id)!.name, (_id, raw) => raw, (...a) => woke.push(a), () => ({ id: 7 }), (id) => ran.push(id))
+    const api = new CommandsApi(ses, appKeyOwner, (id) => exts.find((x) => x.id === id)!.name, (_id, raw) => raw, (...a) => woke.push(a), () => ({ id: 7 }), (id) => ran.push(id), () => false)
     expect(api.list('a')).toEqual([
       { name: 'one', description: '一', key: '⌥⇧K' },
       { name: 'two', description: '', key: '⌥A', takenBy: '双语翻译' },
@@ -62,5 +73,39 @@ describe('插件按钮的颜色', () => {
     expect(colorOf('#ffff00')).toBe('#ffff00')
     expect(rgbaOf('#ffff00')).toEqual([255, 255, 0, 255])
     expect(rgbaOf('rgba(200, 0, 0, 0.5)')).toEqual([200, 0, 0, 128])
+  })
+})
+
+describe('只在视频页上归软件的键', () => {
+  it('⌥S：普通网页上插件生效、视频页上不算插件的；getAll 照样回键；面板写着在视频页上归谁；选了所有网页就哪儿都不生效', () => {
+    const exts = [
+      { id: 'imm', name: '沉浸式翻译', manifest: { commands: { toggleTranslatePage: { suggested_key: { default: 'Alt+S' }, description: '翻译网页' } } } },
+      { id: 'late', name: '后装的', manifest: { commands: { other: { suggested_key: { default: 'Alt+S' } } } } },
+    ]
+    const ses = { extensions: { getAllExtensions: () => exts } } as never
+    const woke: unknown[] = []
+    const videoWc = { id: 1 } as never
+    const plainWc = { id: 2 } as never
+    const api = new CommandsApi(ses, appKeyOwner, (id) => exts.find((x) => x.id === id)!.name, (_id, raw) => raw, (...a) => woke.push(a), (wc) => wc, () => undefined, (page, wc) => page === 'video' && wc === videoWc)
+    expect(api.list('imm')).toEqual([{ name: 'toggleTranslatePage', description: '翻译网页', key: '⌥S', takenBy: '记下这一刻', takenOn: 'video' }])
+    // 后装的同一个键：先装的占着（别的网页上），这条不生效
+    expect(api.list('late')).toEqual([{ name: 'other', description: '', key: '⌥S', takenBy: '沉浸式翻译' }])
+    let got: unknown
+    api.register(((name: string, fn: (ctx: { extId: string }) => unknown) => name === 'commands.getAll' && (got = fn({ extId: 'imm' }))) as never)
+    expect(got).toEqual([{ name: 'toggleTranslatePage', description: '翻译网页', shortcut: '⌥S' }])
+    expect(api.press('⌥S', videoWc)).toBe(false)
+    expect(woke).toEqual([])
+    expect(api.press('⌥S', plainWc)).toBe(true)
+    expect(woke).toEqual([['imm', 'commands.onCommand', 'toggleTranslatePage', plainWc]])
+
+    setVideoKeys({ 'video-moment': '⌥S', 'video-ask': '⌥D' }, 'all')
+    try {
+      expect(api.list('imm')).toEqual([{ name: 'toggleTranslatePage', description: '翻译网页', key: '⌥S', takenBy: '记下这一刻' }])
+      api.register(((name: string, fn: (ctx: { extId: string }) => unknown) => name === 'commands.getAll' && (got = fn({ extId: 'imm' }))) as never)
+      expect(got).toEqual([{ name: 'toggleTranslatePage', description: '翻译网页', shortcut: '' }])
+      expect(api.press('⌥S', plainWc)).toBe(false)
+    } finally {
+      setVideoKeys({ 'video-moment': '⌥S', 'video-ask': '⌥D' }, 'video')
+    }
   })
 })

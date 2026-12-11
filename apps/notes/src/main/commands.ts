@@ -60,22 +60,46 @@ export function forwardedKey(input: KeyLike & { type?: string }): string | null 
   return c && forward.has(c) ? `combo:${c}` : null
 }
 
+/** 只在某一类网页上用的键归软件的那类网页（视频页：软件接管了视频、「记下这一刻」能用的，main/video 的 onVideoPage） */
+export type KeyPage = 'video'
+
+/** 软件占着一个键：name 是哪一条；page 有值是只在这类网页上占着，别的网页上让给 Chrome 插件 */
+export interface KeyOwner {
+  name: string
+  page?: KeyPage
+}
+
 /**
- * 这个组合键软件自己用着没有：用着就给是哪一条（命令表里的名字，或系统、编辑器的键）。
- * 网页有焦点时会用到的几样：系统和编辑器的键、转给界面的、菜单栏上的、网页里自己的脚本认的（双语翻译这类）、视频页上的。
- * Chrome 插件的快捷键（web/ext-api/commands.ts）撞上这些就不生效，软件的先
+ * 视频页上的键：命令表的 id → 键。记下这一刻、框一块问在视频设置里能改、播放进退是固定的，main/video 一开和改了设置时交过来（setVideoKeys）；
+ * on 是这些键在哪儿归软件（视频设置的 keysOn：只在视频页 / 所有网页）
  */
-export function appKeyOwner(combo: string): string | null {
-  if (RESERVED[combo]) return RESERVED[combo]!
+let videoKeys: { keys: Record<string, string>; on: 'video' | 'all' } = {
+  keys: Object.fromEntries(KEYMAP.filter((d) => d.area === 'video' && d.keys?.length).map((d) => [d.id, d.keys![0]!])),
+  on: 'video',
+}
+export function setVideoKeys(keys: Record<string, string>, on: 'video' | 'all') {
+  videoKeys = { keys: { ...videoKeys.keys, ...keys }, on }
+}
+
+/**
+ * 这个组合键软件自己用着没有：用着就给是哪一条（命令表里的名字，或系统、编辑器的键），只在视频页上用的键带 page。
+ * 网页有焦点时会用到的几样：系统和编辑器的键、转给界面的、菜单栏上的、网页里自己的脚本认的（双语翻译这类）、视频页上的。
+ * Chrome 插件的快捷键（web/ext-api/commands.ts）撞上这些就不生效，软件的先；带 page 的只在那类网页上不生效
+ */
+export function appKeyOwner(combo: string): KeyOwner | null {
+  if (RESERVED[combo]) return { name: RESERVED[combo]! }
   const nameOf = (id: string) => keyDef(id)?.name ?? id
-  for (const [id, k] of Object.entries(pageKeys)) if (k === combo) return nameOf(id)
-  for (const [id, k] of Object.entries(menuKeys)) if (k === combo) return nameOf(id)
+  for (const [id, k] of Object.entries(pageKeys)) if (k === combo) return { name: nameOf(id) }
+  for (const [id, k] of Object.entries(menuKeys)) if (k === combo) return { name: nameOf(id) }
   if (forward.has(combo)) {
     const d = KEYMAP.find((x) => x.keys?.includes(combo))
-    return d ? d.name : combo
+    return { name: d ? d.name : combo }
   }
-  const d = KEYMAP.find((x) => (x.area === 'system' || x.area === 'video') && x.keys?.includes(combo))
-  return d?.name ?? null
+  const sys = KEYMAP.find((x) => x.area === 'system' && x.keys?.includes(combo))
+  if (sys) return { name: sys.name }
+  const video = Object.entries(videoKeys.keys).find(([, k]) => k === combo)
+  if (!video) return null
+  return videoKeys.on === 'all' ? { name: nameOf(video[0]) } : { name: nameOf(video[0]), page: 'video' }
 }
 
 /** 网页里自己的脚本要认的键换了：告诉每个网页 */

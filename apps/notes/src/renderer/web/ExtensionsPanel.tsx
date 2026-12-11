@@ -8,6 +8,9 @@ import { errText } from '../WebPanel'
 import { ActionIcon, activateAction, togglePin, useActions, useUnpinned } from './ActionButtons'
 import { ProfileMenu } from './ProfileMenu'
 
+/** 插件的键只在这类网页上归软件时，那一句里怎么叫这类网页 */
+const PAGE_NAME = { video: '视频页' } as const
+
 /** 插件管理：上面是软件内置的（开关、去设置），下面是 Chrome 插件（从 Chrome 导入、开关、移除、哪些可能用不了；有按钮的点一下开弹窗） */
 export function ExtensionsPanel(props: { tabId: number; pageUrl: string | null; pageTitle: string; onNotice(t: string): void; onClose(): void; onReload(): void; onPluginSettings(): void }) {
   const [list, setList] = useState<ExtensionInfo[] | null>(null)
@@ -130,7 +133,7 @@ export function ExtensionsPanel(props: { tabId: number; pageUrl: string | null; 
                 {x.keys && x.enabled && (
                   <span className="wext-keys" role="group" aria-label={`${x.name} 的快捷键`}>
                     {x.keys.map((k) => (
-                      <kbd key={k.name} className={k.takenBy ? 'off' : undefined} data-tip={k.description || k.name} data-side="below">
+                      <kbd key={k.name} className={k.takenBy && !k.takenOn ? 'off' : undefined} data-tip={k.description || k.name} data-side="below">
                         {k.key}
                       </kbd>
                     ))}
@@ -140,7 +143,12 @@ export function ExtensionsPanel(props: { tabId: number; pageUrl: string | null; 
                   x.keys
                     ?.filter((k) => k.takenBy)
                     .map((k) => (
-                      <span key={k.name} className="wext-taken">{`${k.key} 和「${k.takenBy}」撞了`}</span>
+                      <span key={k.name} className="wext-taken">
+                        {/* 命令名整个放一行，不在「记下这 / 一刻」中间折 */}
+                        {k.takenOn ? `${k.key} 在${PAGE_NAME[k.takenOn]}上用于` : `${k.key} 和`}
+                        <span className="nm">「{k.takenBy}」</span>
+                        {k.takenOn ? '' : '撞了'}
+                      </span>
                     ))}
                 {x.optional && x.enabled && (
                   <span className="wext-perms" role="group" aria-label={`${x.name} 的可选权限`}>

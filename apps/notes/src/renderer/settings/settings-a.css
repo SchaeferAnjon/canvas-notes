@@ -97,3 +97,30 @@
 .hlk-add {
   align-self: flex-start;
 }
+
+/* 设置 › Git 和同步「大文件」（task-va5o6）：一个文件一行，路径 12 --t2、大小 --t3 等宽数字、GIF 右边「转换」；行间一道 --line */
+.sa-big {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.sa-big li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 36px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+.sa-big .p {
+  flex: 1;
+  min-width: 0;
+  color: var(--t2);
+}
+.sa-big .sz {
+  flex: none;
+  color: var(--t3);
+}
+.sa-big .sa-btn {
+  flex: none;
+}

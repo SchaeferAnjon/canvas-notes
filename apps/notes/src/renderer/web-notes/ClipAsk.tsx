@@ -18,6 +18,7 @@ import { FolderGlyph } from '../files/look'
 import { useT } from '../i18n'
 import { composing } from '../ime'
 import { keyFor } from '../keys'
+import { focusSoon } from '../focus-hold'
 import { FloatPop, type PopAnchor } from '../pop-place'
 import './web-notes.css'
 
@@ -89,17 +90,7 @@ export function ClipAskHost() {
   return r.kind === 'menu' ? <AskMenu key={r.seq} r={r} /> : <ClipPicker key={r.seq} r={r} />
 }
 
-/** 焦点放进弹层：弹层刚挂上、网页还拿着焦点时 focus 不一定上得去，一帧帧再放，最多 30 帧（同新建菜单 NewMenu）；返回撤掉的函数 */
-function focusSoon(get: () => HTMLElement | null): () => void {
-  let raf = 0
-  const tryFocus = (n: number) => {
-    const el = get()
-    el?.focus({ preventScroll: true })
-    if (document.activeElement !== el && n > 0) raf = requestAnimationFrame(() => tryFocus(n - 1))
-  }
-  raf = requestAnimationFrame(() => tryFocus(30))
-  return () => cancelAnimationFrame(raf)
-}
+// 焦点放进弹层：弹层刚挂上、网页还拿着焦点时 focus 不一定上得去，一帧帧再放（focus-hold.ts 的 focusSoon，这中间打的字补进去）
 
 // ---------------------------------------------------------------- 小菜单
 

@@ -1,6 +1,6 @@
 // 微信读书同步进书摘（2026-11-18 M1 录屏 CN-118、CN-120、CN-122、CN-123、CN-130、CN-131，方案页 D-读书与AI入口/review「直接修」）：
 // - 同步只往书摘里加：书摘末尾写的字、改过的类型都在；新划线进它那一章；删掉的引文不加回来；不出冲突副本（CN-130）；
-// - 中间开着这本书的书摘时划线：不插光标处，同步进那一章，中间岛底部提示「已同步到《书名》· 章节」带「看一眼」，整句不截，光标不动（CN-118）；
+// - 中间开着这本书的书摘时划线：不插光标处，同步进那一章，左栏最下面提示「已同步到《书名》 · 章节」带「看一眼」，整句不截，光标不动（CN-118）；
 // - 书摘写进「阅读」，以前「素材/微信读书」里的照样认、不另建一份；
 // - 微信读书阅读页里按 Tab，阅读区不横着错开（CN-120）；
 // - 网页栏窄时点「注」，注释气泡整个在网页里，箭头还对着「注」（task-rbtrz，用户：「这里有遮挡」）。
@@ -100,9 +100,9 @@ async function caretToEnd(page: Page) {
   await page.keyboard.press('Meta+End')
 }
 
-const toast = (page: Page) => page.locator('#wr-toast')
+const toast = (page: Page) => page.locator('[data-testid=wr-toast]')
 
-test('CN-130 书摘末尾写字存好，再划一段：写的字还在、新划线进它那一章、没有冲突副本；CN-118 提示「已同步到《书名》· 章节」，光标不动', async () => {
+test('CN-130 书摘末尾写字存好，再划一段：写的字还在、新划线进它那一章、没有冲突副本；CN-118 提示「已同步到《书名》 · 章节」，光标不动', async () => {
   const run = await launch({ 'a.md': '# a\n' }, env())
   const { page, vault } = run
   try {
@@ -118,20 +118,16 @@ test('CN-130 书摘末尾写字存好，再划一段：写的字还在、新划�
     await expect.poll(() => read(vault, bookPath)).toContain('\n\n我自己的想法：要多用系统 2')
     await highlight(page, 'p1', 20)
     const quote = PARAS[1]!.slice(0, 20)
-    await expect(toast(page).locator('.t')).toHaveText(`已同步到《${BOOK.title}》· 第1章 两个系统`)
+    await expect(toast(page).getByTestId('wr-toast-text')).toHaveText(`已同步到《${BOOK.title}》 · 第1章 两个系统`)
     await expect(toast(page).getByRole('button', { name: '查看' })).toBeVisible()
-    await expect(toast(page)).toHaveClass(/\bon\b/)
-    // 提示条在中间岛底部、整句不截
-    await page.waitForTimeout(250)
+    // 提示在左栏最下面（task-ga8e5）、整句不截（放不下折行）
+    await page.waitForTimeout(300)
     const box = await toast(page).evaluate((el) => {
       const r = el.getBoundingClientRect()
-      const c = el.closest('main.center')!.getBoundingClientRect()
-      const t = el.querySelector('.t')!
-      return { inCenter: !!el.closest('main.center'), bottomGap: c.bottom - r.bottom, centerDx: Math.abs(r.left + r.width / 2 - (c.left + c.width / 2)), clipped: t.scrollWidth > t.clientWidth + 1, inside: r.left >= c.left && r.right <= c.right }
+      const s = document.querySelector('aside.side')!.getBoundingClientRect()
+      const t = el.querySelector('.cn-toast-text')!
+      return { clipped: t.scrollHeight > t.clientHeight + 1, inside: r.left >= s.left && r.right <= s.right && r.top >= s.top && r.bottom <= s.bottom }
     })
-    expect(box.inCenter).toBe(true)
-    expect(box.bottomGap).toBeCloseTo(16, 0)
-    expect(box.centerDx).toBeLessThan(1)
     expect(box.clipped).toBe(false)
     expect(box.inside).toBe(true)
     // 文件：写的字还在，新划线在第 1 章（这一章最后一条引文连同想法后面，在用户那一段前面）
@@ -284,7 +280,7 @@ test('CN-130 删掉一条引文、改了类型，再同步：删掉的不加回�
   }
 })
 
-test('CN-118 中间开的不是文档：不插，提示「已同步到《书名》· 章节」，点「看一眼」打开书摘、滚到新的那一段', async () => {
+test('CN-118 中间开的不是文档：不插，提示「已同步到《书名》 · 章节」，点「看一眼」打开书摘、滚到新的那一段', async () => {
   const run = await launch({ 'a.md': '# a\n' }, env())
   const { page, vault } = run
   try {
@@ -292,7 +288,7 @@ test('CN-118 中间开的不是文档：不插，提示「已同步到《书名�
     await openReader(page)
     await expect.poll(() => existsSync(join(vault, bookPath)), { timeout: 10_000 }).toBe(true)
     await highlight(page, 'q1', 9)
-    await expect(toast(page).locator('.t')).toHaveText(`已同步到《${BOOK.title}》· 第2章 注意力`)
+    await expect(toast(page).getByTestId('wr-toast-text')).toHaveText(`已同步到《${BOOK.title}》 · 第2章 注意力`)
     await toast(page).getByRole('button', { name: '查看' }).click()
     await expect(page.getByTestId('tab-on')).toHaveText(BOOK.title)
     const q = pane(page).locator('.cm-line', { hasText: PARAS2[1]!.slice(0, 9) })

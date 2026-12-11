@@ -11,6 +11,7 @@ import { titleOf } from '../shared/layout'
 import { FloatPop, type PopAnchor } from './pop-place'
 import { useDismiss } from '@cn/design/dismiss'
 import { useT } from './i18n'
+import { focusSoon } from './focus-hold'
 
 export interface TargetMenuProps {
   at: PopAnchor
@@ -55,7 +56,8 @@ export function TargetMenu(p: TargetMenuProps) {
   const openFind = () => {
     setFind((v) => !v)
     setHi(0)
-    requestAnimationFrame(() => findRef.current?.focus())
+    // 开的时候：框下一帧才有，这中间打的字补进去（focus-hold.ts）
+    if (!find) focusSoon(() => findRef.current)
   }
   const row = (o: { id: string; check?: boolean | null; icon?: 'inbox' | 'file' | 'search'; name: string; sub?: string; onClick(): void }) => (
     <button key={o.id} className="it" role={o.check === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={o.check ?? undefined} data-testid={`ai-note-to-${o.id}`} onClick={o.onClick}>

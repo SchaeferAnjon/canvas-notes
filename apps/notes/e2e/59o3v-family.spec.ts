@@ -10,12 +10,13 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { BUILTIN } from '@cn/family'
 import { launch, leftView, type Running, tabOn } from './app'
+import { CLOCK } from './clock'
 import { LECTURE } from './fixtures/pdf'
 
 const dlg = (page: Page) => page.getByRole('dialog', { name: '设置' })
 const nav = (page: Page) => dlg(page).getByRole('navigation', { name: '设置分页' })
 const card = (page: Page, name: string) => dlg(page).getByRole('group', { name, exact: true })
-const toast = (page: Page) => dlg(page).getByTestId('settings-toast')
+const toast = (page: Page) => page.getByTestId('settings-toast')
 const screenLog = (run: Running) => run.app.evaluate(() => (globalThis as unknown as { cnScreen: string[] }).cnScreen.slice())
 const linksFile = (run: Running) => join(run.vault, '.canvas-notes/联动.json')
 const links = (run: Running) => (existsSync(linksFile(run)) ? (JSON.parse(readFileSync(linksFile(run), 'utf8')) as Record<string, boolean>) : {})
@@ -276,7 +277,7 @@ test('名单每天从总站看一次：总站加了新软件，不用发版就�
   })
   await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r))
   const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}/family.json`
-  const run = await launch({ '随手记.md': '# 随手记\n' }, { CN_FAMILY_INSTALLED_FILE: installedFile(), CN_FAMILY_URL: url })
+  const run = await launch({ '随手记.md': '# 随手记\n' }, { ...CLOCK, CN_FAMILY_INSTALLED_FILE: installedFile(), CN_FAMILY_URL: url })
   const { page } = run
   try {
     await expect.poll(() => hits).toBe(1)

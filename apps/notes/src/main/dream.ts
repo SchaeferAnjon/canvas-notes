@@ -369,7 +369,7 @@ export async function runDream(o: DreamOptions): Promise<DreamReport> {
     for (const g of set.steps.video ? sameVideoNotes(texts) : []) {
       add('dup', {
         title: g.files.map((f) => titleOf(f)).join(' + '),
-        sub: `同一个视频《${g.title}》· 可以合成一篇`,
+        sub: `同一个视频《${g.title}》 · 可以合成一篇`,
         why: `这 ${g.files.length} 篇都记着《${g.title}》的时刻或问答。合并成一篇后，这个视频的笔记只在一处；不删除也不修改任何一篇，由你合并`,
         commit: null,
         files: g.files,

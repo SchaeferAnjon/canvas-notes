@@ -706,6 +706,29 @@
   /* 点了在软件里看大图（md-widgets.ts openBigView） */
   cursor: zoom-in;
 }
+/*
+ * 本地视频（![](x.mp4)、![[x.mp4]]，task-va5o6，DESIGN.v3 6.5「视频」）：当动图放的（没声音、≤ 60 秒，GIF 转出来的就是）和图一模一样
+ * （满宽、高最多 220 裁切居中、圆角 10、点了看大图）；当视频放的照原比例（宽最多满宽、高最多 400，小的不放大）、圆角 10，露控制条。
+ * 还没读出是哪种时同动图的样子，--fill 底占着位
+ */
+.doc .cm-image video {
+  display: block;
+  width: 100%;
+  max-height: 220px;
+  object-fit: cover;
+  border-radius: 10px;
+  background: var(--fill);
+}
+.doc .cm-image video[data-mode='loop'] {
+  cursor: zoom-in;
+}
+.doc .cm-image video[data-mode='video'] {
+  width: auto;
+  max-width: 100%;
+  max-height: 400px;
+  object-fit: contain;
+  background: none;
+}
 /* 属性 › 附件里点了这张跳过来：外圈亮一下（同白板卡飞过来的那一圈，doc-board.css db-landed） */
 .doc .cm-image img.flown {
   animation: cm-img-landed 2.2s ease-out;

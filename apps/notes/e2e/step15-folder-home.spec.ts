@@ -170,7 +170,7 @@ for (const tone of ['light', 'dark'] as const) {
       // 删除：只从这页拿掉，文件一个不动
       await w(page, 'todo').getByRole('button', { name: '删除待办' }).click()
       await expect(w(page, 'todo')).toHaveCount(0)
-      await expect(fToast(page).locator('span')).toHaveText('已删除「待办」组件 · 文件未更改')
+      await expect(fToast(page).getByTestId('toast-text')).toHaveText('已删除「待办」组件 · 文件未更改')
       // 撤回：回到原来的位置；再删一次
       await fToast(page).getByRole('button', { name: '撤销' }).click()
       await expect(fToast(page)).toHaveCount(0)
@@ -292,7 +292,7 @@ for (const tone of ['light', 'dark'] as const) {
       const reset = page.getByRole('dialog', { name: '恢复为默认课程首页？' })
       await expect(reset).toContainText('文件一个不动')
       await reset.getByRole('button', { name: '恢复默认' }).click()
-      await expect(fToast(page).locator('span')).toHaveText('已恢复默认样式 · 文件未更改')
+      await expect(fToast(page).getByTestId('toast-text')).toHaveText('已恢复默认样式 · 文件未更改')
       await expect(w(page, 'doubts')).toBeVisible()
       await expect.poll(() => order(page)).toEqual(['exam', 'slides', 'review', 'notes', 'doubts', 'feynman', 'viz', 'cal', 'links', 'todo', 'text'])
       await shot(page, `fh-reset-${tone}`)

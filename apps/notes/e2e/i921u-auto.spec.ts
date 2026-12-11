@@ -11,6 +11,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, join } from 'node:path'
 import { isoWeekOf, parseLog, stampText } from '@cn/format'
 import { launch, openNote, pane } from './app'
+import { CLOCK, NOW } from './clock'
 
 const BASE = `filters:
   and:
@@ -124,11 +125,12 @@ test('改格子触发规则：发通知、改分类、一次提交、记一行�
 })
 
 test('深链跑周记：新建本周那篇（模板、AI 本周摘要块）、发通知、加一条「写周记」，一次提交', async () => {
-  const run = await launch({ '课程/第3讲.md': '# 第3讲\n\n边际产量先升后降。\n' }, { CN_AI_FAKE: '1' })
+  // 「本周」是软件的这周：钟定在今天中午（e2e/clock.ts），周日半夜跑也是同一周
+  const run = await launch({ '课程/第3讲.md': '# 第3讲\n\n边际产量先升后降。\n' }, { ...CLOCK, CN_AI_FAKE: '1' })
   const { page, vault, app } = run
   try {
     await app.evaluate(({ app: a }) => a.emit('open-url', { preventDefault() {} }, 'canvas-notes://automation/run?name=%E5%91%A8%E8%AE%B0'))
-    const w = isoWeekOf(new Date())
+    const w = isoWeekOf(new Date(NOW))
     const title = `${w.year}-W${String(w.week).padStart(2, '0')}`
     const note = `周记/${title}.md`
     await expect.poll(() => existsSync(join(vault, note)), { timeout: 40_000 }).toBe(true)
@@ -152,10 +154,11 @@ test('深链跑周记：新建本周那篇（模板、AI 本周摘要块）、�
 
 test('Mac 关着错过的：打开时补跑一次（错过三次也只补一次），记录里写「补跑」', async () => {
   const lib = '# 自动化\n\n```yaml\n- name: 每天提醒记账\n  when: {every: day, at: "21:00"}\n  do:\n    - todo: 记今天的账\n      file: 生活/待办.md\n      date: 今天 21:30\n```\n'
-  const run = await launch({ '.canvas-notes/自动化.md': lib }, { CN_AI_FAKE: '1' }, (vault) => {
+  // 软件的钟定在今天中午（e2e/clock.ts）：三天前到现在错过几次 21:00、今天这次到没到点，不随跑测试的钟点变
+  const run = await launch({ '.canvas-notes/自动化.md': lib }, { ...CLOCK, CN_AI_FAKE: '1' }, (vault) => {
     const ud = join(dirname(vault), 'user-data')
     mkdirSync(ud, { recursive: true })
-    writeFileSync(join(ud, 'automation.json'), JSON.stringify({ prefs: { on: true, missed: 'once', notify: true }, seen: { [vault]: stampText(new Date(Date.now() - 3 * 864e5)) } }))
+    writeFileSync(join(ud, 'automation.json'), JSON.stringify({ prefs: { on: true, missed: 'once', notify: true }, seen: { [vault]: stampText(new Date(NOW - 3 * 864e5)) } }))
   })
   const { vault } = run
   try {

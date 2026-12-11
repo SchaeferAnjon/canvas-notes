@@ -12,15 +12,9 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { acts, launch, openNote, pane, type Running, tabOn, waitSaved } from './app'
+import { CLOCK, day } from './clock'
 import { armMenus, menuLabels, openedMenu, pickMenu } from './menu'
 
-const pad = (n: number) => String(n).padStart(2, '0')
-const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-const day = (n: number) => {
-  const d = new Date()
-  d.setDate(d.getDate() + n)
-  return iso(d)
-}
 const T0 = day(0)
 const T1 = day(1)
 const T2 = day(2)
@@ -63,7 +57,7 @@ async function dragTo(page: Page, from: Locator, to: Locator) {
 }
 
 test('点「待办」格：左栏是待办列表，中间开「待办」标签（顶上一条周条）；再点亮着的格隐藏左栏，标签还在；首页里加一条、勾掉', async () => {
-  const run = await launch(VAULT)
+  const run = await launch(VAULT, CLOCK)
   const { page } = run
   try {
     // 图标栏：文件、待办、日历、最近
@@ -122,7 +116,7 @@ test('点「待办」格：左栏是待办列表，中间开「待办」标签�
 })
 
 test('拖一条到周条上某一天：文件里只改那一行的日子；点一天只看那天（× / Esc / 再点一次回到全部），这时加一条加到那天', async () => {
-  const run = await launch(VAULT)
+  const run = await launch(VAULT, CLOCK)
   const { page } = run
   try {
     await barBtn(page, '待办').click()
@@ -167,7 +161,7 @@ test('拖一条到周条上某一天：文件里只改那一行的日子；点�
 })
 
 test('左栏点一条，弹详情小卡，中间滚到这一条、两边一起亮', async () => {
-  const run = await launch(VAULT)
+  const run = await launch(VAULT, CLOCK)
   const { page } = run
   try {
     await barBtn(page, '待办').click()
@@ -187,7 +181,7 @@ test('左栏点一条，弹详情小卡，中间滚到这一条、两边一起�
 })
 
 test('文档里的待办：日子画成小块；悬停一行出「定日子」，点了选明天，只加 📅 那几个字；点日子小块改到今天，只改日子、钟点留着', async () => {
-  const run = await launch(VAULT)
+  const run = await launch(VAULT, CLOCK)
   const { page } = run
   try {
     await openNote(page, '小论文计划')
@@ -228,7 +222,7 @@ test('文档里的待办：日子画成小块；悬停一行出「定日子」�
 })
 
 test('左栏头上「画布今日」：装了是一颗「画布今日」，点了打开画布今日（测试模式只记下来）；文档里悬停多一颗「画布今日」', async () => {
-  const run = await launch(VAULT, { CN_TODAY_INSTALLED: '1' })
+  const run = await launch(VAULT, { ...CLOCK, CN_TODAY_INSTALLED: '1' })
   const { page } = run
   try {
     await barBtn(page, '待办').click()
@@ -253,7 +247,7 @@ test('左栏头上「画布今日」：装了是一颗「画布今日」，点�
 })
 
 test('左栏头上没装画布今日时是「了解画布今日」：点了开下载页', async () => {
-  const run = await launch(VAULT)
+  const run = await launch(VAULT, CLOCK)
   const { page } = run
   try {
     await barBtn(page, '待办').click()
@@ -267,7 +261,7 @@ test('左栏头上没装画布今日时是「了解画布今日」：点了开�
 })
 
 test('右键一条：今天 / 明天 / 下周一、打开笔记到这一行、删除（系统菜单，删了可撤销）', async () => {
-  const run = await launch(VAULT)
+  const run = await launch(VAULT, CLOCK)
   const { page } = run
   try {
     await armMenus(run)

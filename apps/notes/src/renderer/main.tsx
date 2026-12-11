@@ -4,6 +4,7 @@ import '@cn/design/tokens.css'
 import '@cn/design/themes.css'
 import '@cn/design/ui.css'
 import '@cn/design/notes.css'
+import '@cn/design/toast.css'
 import './app.css'
 // 对话那一格的底子（消息列表、回答正文的 Markdown）：在 @cn/ai-chat，紧跟 app.css（搬之前在 app.css 里）
 import '@cn/ai-chat/chat.css'

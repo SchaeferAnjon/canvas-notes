@@ -3,6 +3,7 @@
  * 点键位再按新的组合就换，撞了别的当场说撞了谁、能「两个对调」，改过的能回到默认、能清掉。
  * 键存在哪：命令的在库里 .canvas-notes/命令.json（cmd-store）；速记是全局键（settings.general.quickKey，主进程重新注册）；
  * 记下这一刻、框一块问是视频的 ⌥ 键（userData/video/state.json）。视频的播放进退是固定的，只列出来。
+ * 视频那一组末尾「视频快捷键生效范围」：仅视频页（别的网页上同一个键归 Chrome 扩展程序）/ 所有网页（也存在视频设置里，keysOn）。
  */
 import { Codicon } from '@cn/design'
 import { useEffect, useRef, useState } from 'react'
@@ -13,7 +14,7 @@ import { availNow, checkKey, keysFor, useKeys, withKeys } from '../keys'
 import { registryNow, updateCmds, useCmds } from '../search/cmd-store'
 import { setVideoSettings, useVideoSettings } from '../video/store'
 import type { SettingsProps } from '../Settings'
-import { Group, Row, useSaid } from './ui'
+import { Group, hintFor, Row, Seg, useSaid } from './ui'
 import { Toggle } from '../Settings'
 import { type Params, t as tNow } from '../../shared/i18n'
 import { useT } from '../i18n'
@@ -234,6 +235,7 @@ export function KeysPage(props: SettingsProps) {
   const said = useSaid()
   const slots = useKeySlots(props.settings.general.quickKey)
   const { button, line } = useKeyRecorder(props, slots)
+  const video = useVideoSettings()
   const [q, setQ] = useState('')
   const [onlySet, setOnlySet] = useState(false)
   const k = q.trim().toLowerCase()
@@ -271,7 +273,26 @@ export function KeysPage(props: SettingsProps) {
       {button(s)}
     </Row>
   )
-  const groups = SECTIONS.map((sec) => ({ sec, rows: slots.filter((s) => s.section === sec && shown(s)) })).filter((g) => g.rows.length)
+  // 视频的键在哪儿归画布笔记（2026-12-10 用户定两种都能选）：只在视频页 / 所有网页；和插件面板里那一句、插件快捷键生不生效跟着走
+  const onLabel = t('视频快捷键生效范围')
+  const onOptions = [
+    ['video', t('仅视频页')],
+    ['all', t('所有网页')],
+  ] as const
+  const onRow = (!k || onLabel.toLowerCase().includes(k)) && (
+    <Row key="kVideoOn" id="kVideoOn" label={onLabel} desc={video.keysOn === 'all' ? t('所有网页上，相同的扩展程序快捷键不生效') : t('其他网页上，相同的扩展程序快捷键生效')}>
+      <Seg
+        label={onLabel}
+        value={video.keysOn}
+        options={onOptions}
+        onChange={(v) => {
+          const old = video.keysOn
+          void setVideoSettings({ keysOn: v }).then(() => said.saved(hintFor(onLabel, onOptions.find(([x]) => x === v)![1]), () => void setVideoSettings({ keysOn: old })))
+        }}
+      />
+    </Row>
+  )
+  const groups = SECTIONS.map((sec) => ({ sec, rows: slots.filter((s) => s.section === sec && shown(s)) })).filter((g) => g.rows.length || (g.sec === 'video' && onRow))
   return (
     <>
       <div className="sa-keytools" ref={bar}>
@@ -287,6 +308,7 @@ export function KeysPage(props: SettingsProps) {
       {groups.map((g) => (
         <Group key={g.sec} title={t(SECTION_NAME[g.sec])}>
           {g.rows.map(row)}
+          {g.sec === 'video' && onRow}
         </Group>
       ))}
       {!groups.length && <p className="sa-note">{t('没有「{q}」', { q: q.trim() })}</p>}

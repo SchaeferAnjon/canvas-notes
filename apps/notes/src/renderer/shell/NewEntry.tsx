@@ -10,6 +10,7 @@
 import { Codicon, type CodiconName } from '@cn/design'
 import { useEffect, useRef, useState } from 'react'
 import { useKeys } from '../keys'
+import { focusSoon } from '../focus-hold'
 import { useT } from '../i18n'
 import { MovePicker } from '../files/move-pick'
 import { useNewNoteBusy } from '../new-note-hold'
@@ -148,16 +149,8 @@ function NewMenu(props: { where: string; folder: string; keys: { note: string | 
   const t = useT()
   const list = useRef<HTMLDivElement>(null)
   // 开着就停在第一项（效果图上「新建文档」是亮的），回车就建。弹层先藏着量好位置才露出来，藏着时 focus 不上：一帧帧等到 focus 上为止（最多 30 帧）
-  useEffect(() => {
-    let raf = 0
-    const tryFocus = (n: number) => {
-      const first = list.current?.querySelector<HTMLButtonElement>('.mi')
-      first?.focus({ preventScroll: true })
-      if (document.activeElement !== first && n > 0) raf = requestAnimationFrame(() => tryFocus(n - 1))
-    }
-    raf = requestAnimationFrame(() => tryFocus(30))
-    return () => cancelAnimationFrame(raf)
-  }, [])
+  // （focus-hold.ts：这中间按的 ↓、回车补给它）
+  useEffect(() => focusSoon(() => list.current?.querySelector<HTMLButtonElement>('.mi')), [])
   /** ↑↓ 在四项之间走（灰着的跳过），回车点 */
   const step = (e: React.KeyboardEvent) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return

@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import { baseContext, moveToDay, parseBaseDoc, writeCell } from '@cn/format'
 import { ECP_BASE, EXERCISES, LECTURES, records } from '../../../packages/format/test/base-samples'
 import { gitStatus, launch, openNote, pane, tabOn } from './app'
+import { CLOCK, NOW } from './clock'
 import { DOCS } from './fixtures/ecp-views'
 
 /** 1×1 的 PNG：画廊封面「正文第一张图」真读得到 */
@@ -113,7 +114,8 @@ test('看板：按状态三列，卡片上日期、进度、做完几题；拖�
 })
 
 test('日历：周一开头的月历、没排日子的那一条；拖到另一天只改「日期:」一行、可撤销；从虚线框拖进格子定日子、拖回去拿掉这一行；翻月不写', async () => {
-  const run = await launch(FILES)
+  // 日历打开在软件的这个月：钟定在今天中午（e2e/clock.ts），下面断言的年月照它算
+  const run = await launch(FILES, CLOCK)
   const { page, vault } = run
   const lec4 = '课程/ecp/课程计划/第4讲 市场结构.md'
   const lec7 = '课程/ecp/课程计划/第7讲 外部性.md'
@@ -122,7 +124,7 @@ test('日历：周一开头的月历、没排日子的那一条；拖到另一�
     await openNote(page, 'ecp 日历')
     const cal = db(page).locator('[data-part="日历"]')
     await expect(cal.locator('.cal-mweek.head > div')).toHaveText(['周一', '周二', '周三', '周四', '周五', '周六', '周日'])
-    const now = new Date()
+    const now = new Date(NOW)
     await expect(cal.locator('.bl-calh b')).toHaveText(`${now.getFullYear()}年${now.getMonth() + 1}月`)
     const tray = cal.locator('[data-part="没排日子的"]')
     await expect(tray).toContainText('未安排日期的 1 条')

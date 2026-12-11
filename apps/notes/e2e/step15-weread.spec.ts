@@ -1,11 +1,12 @@
 // 微信读书（第三个内置插件，2026-11-16）：右栏读微信读书，用它自带的划线；划的那一段自动插进左边开着的文档（引文 + 书名章节 + 回到微信读书的链接），
-// 中间岛底部一行「已加到《…》」；每本书的划线和想法同步进「阅读/<书名>.md」（2026-11-18 起，以前是「素材/微信读书/」）；设置 › 插件 里开关、同步状态、上次同步时间、现在同步。
+// 左栏最下面的提示「已加到《…》」；每本书的划线和想法同步进「阅读/<书名>.md」（2026-11-18 起，以前是「素材/微信读书/」）；设置 › 插件 里开关、同步状态、上次同步时间、现在同步。
 // 微信读书是本机假的（e2e/fixtures/fake-weread.ts：阅读页 + 接口），不碰用户真的账号。
 import { expect, test, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { editorText, launch, openNote, pane, rail, type Running, waitSaved } from './app'
+import { CLOCK } from './clock'
 import { BOOK, type FakeWeread, OTHER, PARAS, READER, startFakeWeread, VID } from './fixtures/fake-weread'
 
 let fake: FakeWeread
@@ -99,8 +100,8 @@ test('左边开着文档：微信读书里划一段，自动插到文档光标�
     // 用微信读书自带的划线划一段
     await highlight(page, 1, 20)
     const quote = PARAS[1]!.slice(0, 20)
-    await expect(page.locator('#wr-toast')).toHaveText('已添加到《思考快与慢 读书笔记》')
-    await expect(page.locator('#wr-toast')).toHaveClass(/\bon\b/)
+    await expect(page.locator('[data-testid=wr-toast]')).toHaveText('已添加到《思考快与慢 读书笔记》')
+    await expect(page.locator('[data-testid=wr-toast]')).toBeVisible()
     await waitSaved(page)
     const md = await editorText(page)
     expect(md).toContain(`> ${quote}\n—— [《${BOOK.title}》 · 第1章 两个系统](${fake.base}${READER})`)
@@ -120,7 +121,7 @@ test('左边开着文档：微信读书里划一段，自动插到文档光标�
   }
 })
 
-test('左边没开文档：不插，同步进书摘那一章，底部说「已同步到《书名》· 章节」；设置里关掉「划线插进左边开着的文档」后也不插', async () => {
+test('左边没开文档：不插，同步进书摘那一章，底部说「已同步到《书名》 · 章节」；设置里关掉「划线插进左边开着的文档」后也不插', async () => {
   const run = await launch({ 'a.md': '# a\n' }, env())
   const { page, vault } = run
   try {
@@ -128,8 +129,8 @@ test('左边没开文档：不插，同步进书摘那一章，底部说「已�
     await openReader(page)
     await expect.poll(() => existsSync(join(vault, bookPath)), { timeout: 10_000 }).toBe(true)
     await highlight(page, 1, 10)
-    await expect(page.locator('#wr-toast .t')).toHaveText(`已同步到《${BOOK.title}》· 第1章 两个系统`)
-    await expect(page.locator('#wr-toast').getByRole('button', { name: '查看' })).toBeVisible()
+    await expect(page.locator('[data-testid=wr-toast-text]')).toHaveText(`已同步到《${BOOK.title}》 · 第1章 两个系统`)
+    await expect(page.locator('[data-testid=wr-toast]').getByRole('button', { name: '查看' })).toBeVisible()
     await expect.poll(() => read(vault, bookPath)).toContain(`> ${PARAS[1]!.slice(0, 10)}`)
     // 设置 › 插件：关掉插入
     await page.keyboard.press('Meta+,')
@@ -164,7 +165,7 @@ test('深色：划一段插进文档，底部提示', async () => {
     await openReader(page)
     await expect.poll(() => existsSync(join(vault, bookPath)), { timeout: 10_000 }).toBe(true)
     await highlight(page, 0, 18)
-    await expect(page.locator('#wr-toast')).toHaveText('已添加到《读书笔记》')
+    await expect(page.locator('[data-testid=wr-toast]')).toHaveText('已添加到《读书笔记》')
     await pane(page).locator('.cm-content').press('Meta+Home')
     await shot(run, 'weread-doc-dark')
   } finally {
@@ -173,7 +174,8 @@ test('深色：划一段插进文档，底部提示', async () => {
 })
 
 test('设置 › 插件 › 微信读书：同步状态、上次同步时间；「立即同步」把有笔记的书都同步进阅读；没登录时说怎么办', async () => {
-  const run = await launch({ 'a.md': '# a\n' }, env())
+  // 「上次 今天」：软件的钟定在今天中午（e2e/clock.ts）。只这一条换：插进文档的那几条要拿假服务器（真钟）记的划线时间和软件的现在比
+  const run = await launch({ 'a.md': '# a\n' }, { ...env(), ...CLOCK })
   const { page, vault } = run
   try {
     await login(run)

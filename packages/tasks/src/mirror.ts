@@ -157,6 +157,7 @@ export interface RemFields {
 export function sourceLine(path: string): string {
   const parts = path.split('/').filter(Boolean)
   const name = (parts.pop() ?? path).replace(/\.md$/i, '')
+  // ui-text-keep：写进提醒事项备注、读回来认这一行的格式（Mac 和 iPhone 一字不差，mirror-cases.json），改了已镜像的每条都要重写
   return parts.length ? `来自《${name}》· ${parts.join(' › ')}` : `来自《${name}》`
 }
 

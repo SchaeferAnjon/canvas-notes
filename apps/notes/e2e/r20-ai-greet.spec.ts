@@ -4,6 +4,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { createServer } from 'node:http'
 import { launch, leftView, openNote, rail, tabOn, webAboveAi, widenRight } from './app'
+import { CLOCK, NOW } from './clock'
 import { LECTURE } from './fixtures/pdf'
 
 const files = {
@@ -22,8 +23,9 @@ const quick = (page: Page) => chat(page).getByTestId('ai-quick')
 const chips = (page: Page) => quick(page).locator('.qc:not(.more):visible')
 const box = async (l: ReturnType<Page['locator']>) => (await l.boundingBox())!
 const HELLO = /^(夜深了|早上好|中午好|下午好|晚上好)$/
+/** 软件的钟定在今天中午（e2e/clock.ts 的 CLOCK）：问候是「中午好」，哪个钟点跑都一样 */
 const helloNow = () => {
-  const h = new Date().getHours()
+  const h = new Date(NOW).getHours()
   return h < 5 ? '夜深了' : h < 11 ? '早上好' : h < 13 ? '中午好' : h < 18 ? '下午好' : '晚上好'
 }
 
@@ -36,7 +38,7 @@ async function open(page: Page, name: string) {
 }
 
 test('文档的空对话：标志 + 钟点问候 +「要对《随手记》做点什么？」，没有大标题、那段说明和大按钮；底部一排「翻译 · 整理收件箱」贴着输入框，真点「翻译」就是 /翻译，发了以后问候和那一排收起', async () => {
-  const run = await launch(files, { CN_AI_FAKE: '1' })
+  const run = await launch(files, { ...CLOCK, CN_AI_FAKE: '1' })
   const { page, app } = run
   try {
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 887))
@@ -104,7 +106,7 @@ test('快捷命令跟着在看的东西换：白板四条、窄了收进「⋯�
   const server = createServer((_q, r) => r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end('<title>读书页</title><p>一段字</p>'))
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
   const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/book`
-  const run = await launch(files, { CN_AI_FAKE: '1' })
+  const run = await launch(files, { ...CLOCK, CN_AI_FAKE: '1' })
   const { page, app } = run
   try {
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 887))
@@ -165,7 +167,7 @@ test('快捷命令跟着在看的东西换：白板四条、窄了收进「⋯�
 })
 
 test('收件箱空着不放整理收件箱；收件箱页说有几条；读 PDF 是「要问《第3讲》哪里？框一块就能问。」+「问这一页」，点了就问这一页', async () => {
-  const run = await launch({ '随手记.md': files['随手记.md'], '收件箱/菜谱.md': files['收件箱/菜谱.md'], '课程/线代/第3讲.pdf': LECTURE }, { CN_AI_FAKE: '1' })
+  const run = await launch({ '随手记.md': files['随手记.md'], '收件箱/菜谱.md': files['收件箱/菜谱.md'], '课程/线代/第3讲.pdf': LECTURE }, { ...CLOCK, CN_AI_FAKE: '1' })
   const { page, app } = run
   try {
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 887))
@@ -199,7 +201,7 @@ test('收件箱空着不放整理收件箱；收件箱页说有几条；读 PDF 
 })
 
 test('右栏上下两格、AI 在矮的下格：问候放不下先收，底部那一排快捷命令一直在', async () => {
-  const run = await launch(files, { CN_AI_FAKE: '1' })
+  const run = await launch(files, { ...CLOCK, CN_AI_FAKE: '1' })
   const { page, app } = run
   try {
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 700))

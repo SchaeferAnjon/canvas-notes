@@ -305,6 +305,9 @@ importers:
       motion:
         specifier: 14.12.0
         version: 14.12.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      mp4box:
+        specifier: 2.6.0
+        version: 2.6.0
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -2664,6 +2667,10 @@ packages:
         optional: true
       remix:
         optional: true
+
+  mp4box@2.6.0:
+    resolution: {integrity: sha512-qsq+0GXcZfbrDpG6CrSsooha4R9+lMBnYGaaIjKgD/7dSddyERe9Q2FaGceXFvGfRLuAJkFrbI6MOZZInAVpGQ==}
+    engines: {node: '>=20.8.1'}
 
   ms@2.1.3:
     resolution: {integrity: sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA==}
@@ -5704,6 +5711,8 @@ snapshots:
     optionalDependencies:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
+
+  mp4box@2.6.0: {}
 
   ms@2.1.3: {}
 

@@ -11,6 +11,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { isoWeekOf, parseLog } from '@cn/format'
 import { launch, openNote, pane, type Running } from './app'
+import { CLOCK, day, NOW } from './clock'
 
 test.skip(!process.env.CN_REAL_AI, '真 AI 才跑：CN_REAL_AI=1')
 test.setTimeout(15 * 60_000)
@@ -23,7 +24,7 @@ const FILES: Record<string, string> = {
   '生活/账目/地铁.md': '---\n金额: 4\n收支: 支出\n分类: 交通\n---\n',
   '生活/账目/工资.md': '---\n金额: 12000\n收支: 收入\n分类: 工资\n---\n',
   '生活/账目/机场打车.md': '---\n金额: 620\n收支: 支出\n---\n打车去机场。\n',
-  '课程/第3讲.md': '# 第3讲\n\n边际产量先升后降。\n\n- [x] 交小论文提纲 ✅ ' + new Date().toISOString().slice(0, 10) + '\n',
+  '课程/第3讲.md': '# 第3讲\n\n边际产量先升后降。\n\n- [x] 交小论文提纲 ✅ ' + day(0) + '\n',
 }
 const read = (vault: string, p: string) => readFileSync(join(vault, p), 'utf8')
 const logOf = (vault: string) => {
@@ -46,7 +47,8 @@ function forgetSessions(run: Running) {
 }
 
 test('真 Claude Code：一句话填规则、存、改格子触发 AI 写一格、深链跑周记', async () => {
-  const run = await launch(FILES, { CN_AI_MODEL: 'sonnet', CN_AUTO_SETTLE_MS: '500' })
+  // 软件的钟定在今天中午（e2e/clock.ts）：✅ 的日子、「本周」都和下面算的同一天、同一周
+  const run = await launch(FILES, { ...CLOCK, CN_AI_MODEL: 'sonnet', CN_AUTO_SETTLE_MS: '500' })
   const { page, vault, app } = run
   try {
     await page.evaluate(() => {
@@ -79,7 +81,7 @@ test('真 Claude Code：一句话填规则、存、改格子触发 AI 写一格�
 
     // 深链跑周记：真 AI 写本周摘要
     await app.evaluate(({ app: a }) => a.emit('open-url', { preventDefault() {} }, 'canvas-notes://automation/run?name=%E5%91%A8%E8%AE%B0'))
-    const w = isoWeekOf(new Date())
+    const w = isoWeekOf(new Date(NOW))
     const note = `周记/${w.year}-W${String(w.week).padStart(2, '0')}.md`
     await expect.poll(() => logOf(vault).length, { timeout: 5 * 60_000 }).toBe(2)
     const week = logOf(vault)[1]!

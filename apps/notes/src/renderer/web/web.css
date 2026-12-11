@@ -787,3 +787,6 @@
   /* 同判定那行：折行时最后一行不剩一个字（「未生\n效」） */
   text-wrap: pretty;
 }
+.wrow .wmain .wext-taken .nm {
+  white-space: nowrap;
+}

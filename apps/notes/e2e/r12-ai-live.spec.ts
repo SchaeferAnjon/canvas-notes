@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import electronPath from 'electron'
-import { editorText, launch, openAi, pane, rail, tabOn, waitSaved, webAboveAi } from './app'
+import { aiEntry, editorText, launch, openAi, pane, rail, tabOn, waitSaved, webAboveAi } from './app'
 import { solidPng } from './fixtures/png'
 
 const NOTE = '课程/study project/学习笔记.md'
@@ -264,7 +264,8 @@ test('对话里每一轮都看得到：问了好几轮以后收起 AI、换标�
     }
     expect(await inView()).toBe(true)
     // 收起 AI，换到别的标签再回来，再打开
-    await page.getByRole('button', { name: '收起 AI', exact: true }).first().click()
+    await aiEntry(page).click()
+    await expect(aiEntry(page)).toHaveAttribute('aria-pressed', 'false')
     await openDoc(page, '别的')
     await openDoc(page, '学习笔记')
     await openAi(page)

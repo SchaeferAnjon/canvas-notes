@@ -61,7 +61,7 @@ test('白板上正改着一张卡，外面把这张卡删了：框不消失，�
     await expect.poll(copies).toHaveLength(1)
     expect(read(run, `写作/${copies()[0]}`)).not.toContain('card id=c1')
     // 白板自己底部那条提示（标签还开着）
-    await expect(board.locator('.db-toast')).toContainText(`正在编辑的卡在外部被删除：已恢复，外部版本已存为《${copies()[0]!.replace(/\.md$/, '')}》`)
+    await expect(page.locator('.db-toast')).toContainText(`正在编辑的卡在外部被删除：已恢复，外部版本已存为《${copies()[0]!.replace(/\.md$/, '')}》`)
     await expect(board.locator('.db-card[data-id="c1"]')).toContainText('十二月正在写的一大段字还在')
     // 白板视野没跳走：三张卡都在屏上
     for (const id of ['c0', 'c1', 'c2']) await expect(board.locator(`.db-card[data-id="${id}"]`)).toBeInViewport()

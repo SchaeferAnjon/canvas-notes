@@ -8,7 +8,9 @@ import { BRAND } from '../shared/brand'
 import { answerLangName } from '../shared/answer-lang'
 import { titleOf } from '../shared/layout'
 import { withoutEffort } from '@cn/ai-engines/shared'
-import { insertBase } from './base/base-block'
+import { createBase } from './base/base-block'
+import { insertBlockAt } from '../shared/insert-block'
+import { editCell } from './table-edit'
 import { drawnBlocks, editorHost, inCard, Popover } from './editor-host'
 import { AiIcon } from './engine-logo'
 import { toggleFold } from './fold-block'
@@ -20,6 +22,7 @@ import { keepTail, openTail } from './tail-line'
 import { useT } from './i18n'
 import { tIn, t as tNow, uiLang } from '../shared/i18n'
 import { ipcOn } from './crash/ipc'
+import { holdKeys, takeFocus } from './focus-hold'
 
 /**
  * 文档里的插入菜单（DESIGN.v3 6.3）：在行首打 /（中文输入法打出的「、」也算），或点块旁的「+」，弹出插入菜单；
@@ -135,27 +138,34 @@ function replace(view: EditorView, from: number, to: number, insert: string, cur
   })
 }
 
-/** 这一行前面要不要先空一行（上一行是正文时，--- 会把它变成标题、表格会粘上去） */
-function blankBefore(state: EditorState, from: number): string {
-  const line = state.doc.lineAt(from)
-  if (line.number === 1) return ''
-  return state.doc.line(line.number - 1).text.trim() === '' ? '' : '\n'
-}
-
 /**
- * 插一块独占几行的东西（分隔线、表格），前后和别的段落隔一个空行；
- * newPara：后面再空出一段给光标（分隔线插完接着写下一段）。
+ * 「/」插一块独占几行的东西（分隔线、折叠块、表格、白板卡、数据库）：打「/」那一行换成这一块，前后和别的块各隔一个空行，
+ * 和往光标处插一块（剪藏、AI 回答、记下这一刻）同一个 insertBlockAt（shared/insert-block.ts）。
+ * at：光标落在这一块里哪（cursor，select 选中几个字：折叠块选中标题）；'cell'：表格进第一格、整格选中，直接打字就换掉；
+ * 'room'：光标放到块下面新起的一段接着写（分隔线、白板卡、数据库）；下面紧挨着卡片时不补那一段，选中刚插的这张卡。
+ * 「/」后面那一行还有字：那些字接在这一块下面另起一段，光标在那段开头。
+ * 以前分隔线、表格一份（insertOwnBlock），数据库另一份（base-block.tsx insertBase），各补各的空行：在两张卡之间插数据库、白板卡，
+ * 下面多出两个空段落；表格把选区放进表格原文里，被「光标不进藏着的写法」挪到表格上面的缝里，缝撑高、打的字落在缝里（task-b9xuk 插入矩阵）
  */
-function insertOwnBlock(view: EditorView, from: number, to: number, md: string, cursor: number, select = 0, newPara = false) {
-  const state = view.state
-  const line = state.doc.lineAt(from)
-  const pre = blankBefore(state, from)
-  const rest = state.doc.sliceString(to, line.to)
-  const nextBlank = line.number === state.doc.lines || state.doc.line(line.number + 1).text.trim() === ''
-  const after = rest || newPara ? '\n\n' + rest : nextBlank ? '' : '\n'
+function insertOwnBlock(view: EditorView, from: number, to: number, md: string, at: { cursor: number; select?: number } | 'room' | 'cell') {
+  const doc = view.state.doc
+  const line = doc.lineAt(from)
+  const rest = doc.sliceString(to, line.to).trim()
+  // 打「/」那一行先当成空行（菜单只在行里「/」前面没字时开），这一块插在它那里
+  const text = doc.sliceString(0, line.from) + doc.sliceString(line.to)
+  const r = insertBlockAt(text, line.from, rest ? md + '\n\n' + rest : md, at === 'room' && !rest)
+  const cut = line.to - line.from
+  // 文末：给光标的那一段后面再带一个换行（光标那一行是个空块，接着打的字、再插的图后面文件照样以换行结尾）
+  const insert = at === 'room' && !rest && r.to === text.length ? r.insert + '\n' : r.insert
+  const block = { from: r.range.from, to: r.range.from + md.length }
+  const anchor = at === 'room' ? (rest ? r.range.to - rest.length : r.cursor) : at === 'cell' ? block.to : block.from + at.cursor
+  // 下面紧挨着卡片（两张卡中间）：不补空段落，选中刚插的这张卡（insertBlockAt 的 select）
+  const sel = r.select ? { anchor: r.select.from, head: r.select.to } : { anchor, head: typeof at === 'object' ? anchor + (at.select ?? 0) : anchor }
   view.dispatch({
-    changes: { from, to: line.to, insert: pre + md + after },
-    selection: { anchor: from + pre.length + cursor, head: from + pre.length + cursor + select },
+    changes: { from: line.from, to: r.to + cut, insert },
+    selection: sel,
+    // 表格：文档的光标停在表格末尾（往光标处插东西插在这张表后面），键盘进第一格
+    ...(at === 'cell' ? { effects: editCell.of({ table: block.from, row: -1, col: 0, all: true }) } : {}),
     userEvent: 'input.slash',
     annotations: hiddenOk.of(true),
     scrollIntoView: true,
@@ -244,7 +254,7 @@ const ITEMS: SlashItem[] = [
     icon: 'dash',
     keys: 'hr divider line fengexian fgx',
     // 项目规矩：分隔不用 ---（正文下面紧跟 --- 会变成标题）
-    run: (view, from, to) => insertOwnBlock(view, from, to, '***', 5, 0, true),
+    run: (view, from, to) => insertOwnBlock(view, from, to, '***', 'room'),
   },
   // 提示块（callout）：先写标题，回车在块里写正文，空行再回车出块（doc-keys.ts）
   ...CALLOUTS.map(
@@ -270,7 +280,7 @@ const ITEMS: SlashItem[] = [
     run(view, from, to) {
       // 和提示块一样：先写标题（「收起的内容」选中，打字就换掉），回车进块里写正文（fold-block.ts 的 enterInFoldTitle）
       // 不翻：写进文件的默认标题
-      insertOwnBlock(view, from, to, '<details><summary>收起的内容</summary>\n\n\n\n</details>', '<details><summary>'.length, '收起的内容'.length)
+      insertOwnBlock(view, from, to, '<details><summary>收起的内容</summary>\n\n\n\n</details>', { cursor: '<details><summary>'.length, select: '收起的内容'.length })
       // 刚插的块先展开
       view.dispatch({ effects: toggleFold.of(view.state.doc.lineAt(view.state.selection.main.head).from) })
     },
@@ -304,8 +314,8 @@ const ITEMS: SlashItem[] = [
     icon: 'table',
     keys: 'table biaoge bg',
     run(view, from, to) {
-      // 选中第一格「列 1」，直接打字就换掉（表格画成能直接改的格子，md-widgets.ts 接着在格子里编辑）
-      insertOwnBlock(view, from, to, tableMarkdown(3, 3), 2, 3)
+      // 进第一格「列 1」、整格选中，直接打字就换掉（格子里怎么改见 table-edit.ts）
+      insertOwnBlock(view, from, to, tableMarkdown(3, 3), 'cell')
     },
   },
   {
@@ -318,7 +328,10 @@ const ITEMS: SlashItem[] = [
     keys: 'database base db shujuku sjk biao',
     run(view, from, to) {
       const host = view.state.facet(editorHost)
-      return insertBase(view, host.path(), from, to).catch((e: unknown) => host.notice(String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')))
+      return createBase(host.path()).then(
+        (md) => (insertOwnBlock(view, from, to, md, 'room'), view.focus()),
+        (e: unknown) => host.notice(String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')),
+      )
     },
   },
   {
@@ -537,7 +550,7 @@ function AiBox(props: { summary: boolean; onSubmit(want: string, id: number): Pr
           <AiIcon job="chat" size={16} />
         </span>
         <input
-          autoFocus
+          ref={takeFocus}
           aria-label={t('让 AI 写什么')}
           placeholder={busy !== null ? (props.summary ? t('AI 正在总结这页…') : t('AI 正在写…')) : t('接着上下文往下写，或者说一句要写什么')}
           value={want}
@@ -595,6 +608,9 @@ class SlashView {
   update(u: ViewUpdate) {
     const was = u.startState.field(slashField)
     const s = u.state.field(slashField)
+    // 换成「AI 写一段」的问框：问框下一帧才画出来、拿到焦点，这一下先接住接着打的字和拼音组字，问框好了补进去（focus-hold.ts，task-652ph）。
+    // 放在这次更新之后：更新途中不挪焦点
+    if (s?.mode === 'ai' && !s.summary && was?.mode !== 'ai') queueMicrotask(holdKeys)
     // 「+」开的插入菜单开着：编辑器里不露输入光标（字不进文档，露着像要打进上一段）
     u.view.dom.classList.toggle('cn-nocaret', !!s?.plus)
     // 打的「/」没选就失焦、光标离开那一行：和点「+」不选一样，什么都不留（CN-107）
@@ -740,7 +756,7 @@ class SlashView {
   private putBoard(at: number, name: string) {
     const md = `[[${name}]]`
     const line = this.view.state.doc.lineAt(at)
-    if (line.text.trim() === '') insertOwnBlock(this.view, line.from, line.to, md, md.length + 2, 0, true)
+    if (line.text.trim() === '') insertOwnBlock(this.view, line.from, line.to, md, 'room')
     else replace(this.view, at, at, md)
   }
 

@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { editorText, gitStatus, launch, openNote, pane, waitSaved } from './app'
+import { CLOCK, day } from './clock'
 
 // 文档模式的块编辑：拖把手挪块、块菜单、⌥⇧↑↓、/ 菜单、[[ 链接、待办勾选、表格。改的都是 md 原文。
 
@@ -153,7 +154,8 @@ test('点把手出块菜单（DESIGN.v3 6.4）：转成标题、待办、引用�
 })
 
 test('/ 菜单：插入标题、待办、表格、链接到笔记、日期；打字筛选，↑↓ 选，回车插入，Esc 关', async () => {
-  const run = await launch({ '写作.md': '# 写作\n\n开头一段\n', '工作流.md': '# 工作流\n', '所思所想.md': '# 所思所想\n' })
+  // 「/日期」插的是软件的今天：钟定在今天中午（e2e/clock.ts），和下面断言的 day(0) 同一天
+  const run = await launch({ '写作.md': '# 写作\n\n开头一段\n', '工作流.md': '# 工作流\n', '所思所想.md': '# 所思所想\n' }, CLOCK)
   const { page, vault } = run
   try {
     await openNote(page, '写作')
@@ -240,8 +242,6 @@ test('/ 菜单：插入标题、待办、表格、链接到笔记、日期；打
     await page.keyboard.press('Meta+s')
     await waitSaved(page)
 
-    const d = new Date()
-    const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
     expect(read(vault, '写作.md')).toBe(
       [
         // 文末那一行里回车两下是两个空块（像 Notion，task-axoxy 第 15 条）：每一块上面留着一个空块
@@ -262,7 +262,7 @@ test('/ 菜单：插入标题、待办、表格、链接到笔记、日期；打
         '[[工作流]] 和日期 a/b',
         '',
         '',
-        day,
+        day(0),
         '',
         '',
         '| 名字 | 列 2 | 列 3 |',

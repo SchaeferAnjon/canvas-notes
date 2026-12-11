@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { launch, restoreClipboard, saveClipboard, tabOn } from './app'
+import { aiEntry, launch, restoreClipboard, saveClipboard, tabOn } from './app'
 import { lecturePdf } from './fixtures/pdf'
 
 test.setTimeout(240_000)
@@ -74,7 +74,7 @@ async function openAndAsk(page: Page, name: string) {
   await expect(ai(page).getByTestId('reading-msg')).toHaveCount(1)
   await expect(ai(page).getByTestId('reading-msg').last().getByTestId('ai-noted')).toHaveAttribute('data-state', 'done', { timeout: 30_000 })
   // 收起 AI、关上这份：下一份问的是它自己的对话（对话绑开始的那一页）
-  await page.getByRole('button', { name: '收起 AI' }).first().click()
+  await aiEntry(page).click()
   await expect(ai(page)).toHaveCount(0)
   await page.keyboard.press('Meta+w')
 }
@@ -145,11 +145,13 @@ test('拖进只读 / 普通 / 带隔离标记的 PDF 都收进课程、能打开
     expect(entry).toContain(fail)
     expect(entry).toContain(`${dir}/.写不进.pdf.cn-`)
     expect(entry).toMatch(/\n\s+at /)
-    // 底栏：字被截短，点开看全文，能拷贝；esc 收起
+    // 提示（左栏最下面）：字被截短，点开看全文，能拷贝；esc 收起
     const msg = page.getByTestId('toast-text')
     const full = (await msg.textContent())!
     expect(full).toContain(`${dir}/.写不进.pdf.cn-`)
-    expect(await msg.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+    // 左栏里折到三行还放不下：截短了（悬停 .cut），点开看全文
+    await msg.hover()
+    await expect(msg).toHaveClass(/\bcut\b/)
     await msg.click()
     await expect(page.getByTestId('toast-full-text')).toHaveText(full)
     await page.getByTestId('toast-copy').click()

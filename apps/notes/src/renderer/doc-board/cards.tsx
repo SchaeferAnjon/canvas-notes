@@ -8,7 +8,7 @@
 import { Codicon, type CodiconName } from '@cn/design'
 import type { EngineId } from '../../shared/agent'
 import { EngineLogo } from '../engine-logo'
-import { type AskPart, type AskSection, askSectionsOf, type DocUnit, findMath, isSummaryHead, parseHlLine, parseSection, parseTable, plainQ, prop } from '@cn/format'
+import { type AskPart, type AskSection, askSectionsOf, type DocUnit, findMath, isSummaryHead, isVideoPath, parseHlLine, parseSection, parseTable, plainQ, prop } from '@cn/format'
 import { type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ScrollX } from '../scroll-x'
 import type { NoteFile } from '../../shared/api'
@@ -20,6 +20,7 @@ import { parseCallout } from '../callout'
 import { CardBody, classify, domainOf, TODO } from '../CardBody'
 import { Attached, inline, Markdown, reviewTag } from '../md-render'
 import { embedImageSrc, imageSrc } from '../md-widgets'
+import { wireVideo } from '../media/video-player'
 import { MathBlock } from '../reading/math'
 import { SideText, type Spot } from '../side/file-side'
 import { videoUrlOfCard } from '../video/BoardCards'
@@ -307,7 +308,8 @@ export function faceOf(u: DocUnit, ctx: Pick<CardCtx, 'notePath' | 'notes' | 'fi
         if (u.kind === 'embed') return { k: 'pdf', name: target.replace(/\.pdf$/i, ''), page, file }
         return { k: 'link', title: alias || target, sub: anchor ? tNow('PDF · 第 {page} 页', { page }) : 'PDF', icon: 'file-pdf', open: file ? { kind: 'file', path: file.path, page } : null }
       }
-      if (ext && /^(png|jpe?g|gif|webp|svg|avif)$/.test(ext)) return { k: 'embedimg', src: embedImageSrc(ctx.notePath, target), alt: alias && !/^\d{1,5}(x\d{1,5})?$/.test(alias) ? alias : '' }
+      // 图和本地视频（![[片段.mp4]]，task-va5o6）：画成图卡 / 播放器卡
+      if (ext && (/^(png|jpe?g|gif|webp|svg|avif)$/.test(ext) || isVideoPath(target))) return { k: 'embedimg', src: embedImageSrc(ctx.notePath, target), alt: alias && !/^\d{1,5}(x\d{1,5})?$/.test(alias) ? alias : '' }
       const notes = ctx.notes.filter((n) => titleOf(n.path).toLowerCase() === low || n.path.toLowerCase() === low + '.md')
       const note = nearest(notes, ctx.notePath)
       if (note?.board) return { k: 'board', note }
@@ -347,6 +349,15 @@ export function faceOf(u: DocUnit, ctx: Pick<CardCtx, 'notePath' | 'notes' | 'fi
 }
 
 // ---------------------------------------------------------------- 画
+
+/** 白板卡上的本地视频（task-va5o6）：播放规则同文档里（media/video-player.ts） */
+function CardVideo(props: { src: string }) {
+  const ref = useRef<HTMLVideoElement>(null)
+  const [broken, setBroken] = useState(false)
+  useEffect(() => wireVideo(ref.current!), [props.src])
+  if (broken) return <div className="db-vid-broken">{tNow('视频打不开：{name}', { name: decodeURIComponent(props.src.replace(/[?#].*$/, '').split('/').pop() ?? '') })}</div>
+  return <video ref={ref} key={props.src} src={props.src} className="db-vid" onError={() => setBroken(true)} />
+}
 
 /** 卡头一行：小图标 + 种类（或名字）+ 右边灰字 */
 function Kh(props: { icon: CodiconName; children: ReactNode; right?: ReactNode; extra?: ReactNode }) {
@@ -631,7 +642,7 @@ function Main({ u, f, ctx, acts, name }: { u: DocUnit; f: Face; ctx: CardCtx; ac
     case 'embedimg':
       return (
         <figure className="db-img">
-          <img src={f.src} alt={f.alt} draggable={false} />
+          {isVideoPath(f.src) ? <CardVideo src={f.src} /> : <img src={f.src} alt={f.alt} draggable={false} />}
           {f.alt && <figcaption>{f.alt}</figcaption>}
           {f.from && (
             <div className="src from-web" title={f.from.url}>
@@ -650,7 +661,7 @@ function Main({ u, f, ctx, acts, name }: { u: DocUnit; f: Face; ctx: CardCtx; ac
           <div className={'db-gal' + (full ? ' full' : '')}>
             {shown.map((m, i) => (
               <div key={i} className="cell">
-                <img src={m.src} alt={m.alt} draggable={false} />
+                {isVideoPath(m.src) ? <CardVideo src={m.src} /> : <img src={m.src} alt={m.alt} draggable={false} />}
                 {!full && i === 3 && f.imgs.length > 4 && <span className="plus">{`+${f.imgs.length - 4}`}</span>}
               </div>
             ))}

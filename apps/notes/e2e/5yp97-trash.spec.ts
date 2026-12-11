@@ -53,7 +53,7 @@ const count$ = (page: Page) => trashRow(page).getByTestId('trash-count')
 const page$ = (page: Page) => page.getByTestId('trash-page')
 const panel = (page: Page) => page.getByTestId('trash-panel')
 const rows = (page: Page) => panel(page).getByRole('list', { name: '最近删除' }).getByRole('listitem')
-const toast = (page: Page) => page.locator('footer, .status')
+const toast = (page: Page) => page.getByTestId('toast-stack')
 
 test('「最近删除」：图标栏底部一格带数；30 天里删的都列（刚删的写「刚才」），31 天前的、挪动改名的不列；看一看是删除前的内容（只能看）；放回回到原来的文件夹、一次提交、底栏撤销', async () => {
   test.setTimeout(150_000)

@@ -42,6 +42,7 @@ const NORM: Known = {
   topic: '范数',
   points: [
     { id: 'c1', kind: 'core', text: '量的是向量有多大', answer: '范数给每个向量一个非负的「大小」', basis: '定义 2.3.1', keys: /大小|多大|长度/ },
+    // ui-text-keep：公式里的乘号「·」，不是分隔号
     { id: 'c2', kind: 'core', text: '放大 α 倍会怎样', answer: '‖αx‖ = |α|·‖x‖，是 |α| 倍', basis: '公式 (2.3.10)', keys: /倍/, wrong: /不变|α 倍不变/ },
     { id: 'c3', kind: 'core', text: '两段路和直走', answer: '‖x+y‖ ≤ ‖x‖+‖y‖，直走不比绕路长', basis: '公式 (2.3.11)', keys: /三角|绕|直走/ },
     { id: 'c4', kind: 'core', text: '能不能是负的', answer: '不能是负的，只有零向量的范数是 0', basis: '定义 2.3.1', keys: /负|非负|零向量/ },

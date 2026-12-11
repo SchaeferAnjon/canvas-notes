@@ -10,7 +10,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
-import { launch, leftView, openInboxTab, pane, rail, tabOn, webAboveAi } from './app'
+import { launch, leftView, openAi, openInboxTab, pane, rail, tabOn, webAboveAi } from './app'
 import { pickQuick, quickTexts } from './ai-quick'
 import { ICELAND } from './fixtures/board'
 import { TIDY_VAULT } from './fixtures/inbox'
@@ -41,12 +41,6 @@ async function slash(page: Page, typed: string, name: string) {
   const menu = chat(page).getByRole('listbox', { name: '命令' })
   await expect(menu).toBeVisible()
   await menu.getByRole('option').filter({ has: page.locator('.n', { hasText: new RegExp(`^${name}$`) }) }).click()
-}
-
-async function openAi(page: Page) {
-  const entry = page.getByRole('button', { name: '打开 AI', exact: true })
-  if (await entry.count()) await entry.first().click()
-  await expect(chat(page)).toBeVisible()
 }
 
 test('/写成文章：草稿写在白板所在的文件夹，回答卡片和改动块写出文件夹；再写一次加「 2」不覆盖；库最外层、收件箱里的白板写进收件箱', async () => {

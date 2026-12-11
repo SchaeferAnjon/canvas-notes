@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFil
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gitAct, pane, tabOn, rmRoot } from './app'
+import { CLOCK } from './clock'
 
 const APP = process.env.CN_APP
 test.skip(!APP, '只在给了 CN_APP=<打好的 .app> 时跑')
@@ -46,6 +47,8 @@ test('打好的 .app 在没装命令行工具的 Mac 上：只用包里的 git�
     CN_VAULT: vault,
     CN_USER_DATA: join(root, 'user-data'),
     CN_E2E: '1',
+    // 「上次同步今天 hh:mm」：软件的钟定在今天中午（e2e/clock.ts）
+    ...CLOCK,
     CN_NO_AX: '1',
     CN_QUICK_KEY: 'Alt+Command+Shift+F19',
     CN_TRASH_DIR: join(root, 'trash'),

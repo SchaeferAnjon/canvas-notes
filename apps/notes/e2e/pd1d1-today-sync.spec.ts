@@ -9,13 +9,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import electronPath from 'electron'
 import { launch, leftView, pane, tabOn } from './app'
+import { CLOCK, day } from './clock'
 
 const CT_MAIN = join(__dirname, '../../today/out/main/index.js')
-const pad = (n: number) => String(n).padStart(2, '0')
-const now = new Date()
-const T0 = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
-/** 画布今日的「现在」跟真的钟走（画布笔记没有拨钟） */
-const CT_NOW = `${T0}T${pad(now.getHours())}:${pad(now.getMinutes())}:00`
+const T0 = day(0)
+/** 画布今日的「现在」和画布笔记同一刻：今天中午（e2e/clock.ts 的 CLOCK），之后照常走 */
+const CT_NOW = `${T0}T12:00:00`
 
 const VAULT: Record<string, string> = {
   '收件箱/待办.md': `# 待办\n\n- [ ] 回导师邮件 📅 ${T0} 10:30\n- [ ] 取快递 📅 ${T0} 18:00 🔔 准时\n- [ ] 买打印纸\n`,
@@ -28,7 +27,7 @@ const ctRow = (cp: Page, title: string) => cp.locator('.center .row', { hasText:
 
 test('画布今日也开着同一个库：那边勾掉，这边三处几秒内跟着变；这边勾掉、加一条，那边几秒内跟着变', async () => {
   test.skip(!existsSync(CT_MAIN), '先在 apps/today 下 electron-vite build')
-  const run = await launch(VAULT)
+  const run = await launch(VAULT, CLOCK)
   const { page } = run
   const root = mkdtempSync(join(tmpdir(), 'ct-sync-'))
   // 画布今日 0.3.3 起打开先进「排一天」（设置能关）：这里关掉，照旧从「今天」那一列开始（同画布今日自己 e2e 的 LOOK）

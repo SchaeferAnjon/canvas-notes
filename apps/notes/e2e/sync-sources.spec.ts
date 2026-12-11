@@ -26,7 +26,7 @@ const env = (extra: Record<string, string> = {}) => ({ CN_GETNOTE_API: fake.base
 const dlg = (page: Page) => page.getByRole('dialog', { name: '设置' })
 const nav = (page: Page) => dlg(page).getByRole('navigation', { name: '设置分页' })
 const group = (page: Page, name: string) => dlg(page).getByRole('group', { name, exact: true })
-const toast = (page: Page) => dlg(page).getByTestId('settings-toast')
+const toast = (page: Page) => page.getByTestId('settings-toast')
 const read = (run: { vault: string }, p: string) => readFileSync(join(run.vault, p), 'utf8')
 const commits = (run: { vault: string }) => execFileSync('git', ['-C', run.vault, 'log', '--format=%s'], { encoding: 'utf8' }).trim().split('\n')
 const status = (run: { vault: string }) => execFileSync('git', ['-C', run.vault, 'status', '--porcelain'], { encoding: 'utf8' }).trim()

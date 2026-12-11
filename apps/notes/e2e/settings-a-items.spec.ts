@@ -9,7 +9,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import electronPath from 'electron'
-import { acts, launch, openAi, pane, rail, rmRoot, type Running, tabOn } from './app'
+import { acts, aiEntry, launch, openAi, pane, rail, rmRoot, type Running, tabOn } from './app'
 import { LECTURE } from './fixtures/pdf'
 import { armMenus, pickMenu } from './menu'
 
@@ -21,7 +21,7 @@ const files = {
 
 const dlg = (page: Page) => page.getByRole('dialog', { name: '设置' })
 const row = (page: Page, id: string) => dlg(page).locator(`[data-row="${id}"]`)
-const toast = (page: Page) => dlg(page).getByTestId('settings-toast')
+const toast = (page: Page) => page.getByTestId('settings-toast')
 const settingsJson = (run: Running) => JSON.parse(readFileSync(join(run.userData, 'settings.json'), 'utf8'))
 const git = (dir: string, ...args: string[]) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' }).trim()
 const screen = (run: Running) => run.app.evaluate(() => (globalThis as unknown as { cnScreen: string[] }).cnScreen.join('|'))
@@ -220,7 +220,7 @@ test('自定义指令：离开框就存，下一问真的带上（假引擎复�
   }
 })
 
-test('快捷键：撞了别的说撞了谁、两个对调；速记的全局键能改（测试实例不真注册，只记下）', async () => {
+test('快捷键：撞了别的说撞了谁、两个对调；速记的全局键能改（测试实例不真注册，只记下）；视频快捷键生效范围', async () => {
   const run = await launch(files)
   const { page, vault } = run
   try {
@@ -267,6 +267,11 @@ test('快捷键：撞了别的说撞了谁、两个对调；速记的全局键�
     await row(page, 'kSnap').getByRole('button', { name: '改 记下这一刻 的快捷键' }).click()
     await page.keyboard.press('Meta+E')
     await expect(row(page, 'kSnap').getByRole('alert')).toContainText('视频快捷键只能使用 ⌥ + 字母或数字')
+    // 视频快捷键生效范围：仅视频页（默认）/ 所有网页，存进视频设置（插件快捷键撞上视频的键时让不让，真按键的在 ext-video-key.spec.ts）
+    await expect(row(page, 'kVideoOn').getByRole('radio', { name: '仅视频页' })).toHaveAttribute('aria-checked', 'true')
+    await row(page, 'kVideoOn').getByRole('radio', { name: '所有网页' }).click()
+    await expect(toast(page)).toContainText('「视频快捷键生效范围」改成「所有网页」')
+    await expect.poll(async () => (await page.evaluate(() => window.cnVideo.settings())).keysOn).toBe('all')
   } finally {
     await run.close()
   }
@@ -334,7 +339,8 @@ test('写死的值放进设置：一般、文档和白板、文件和附件、�
     await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('第3讲')
     await page.locator('.pal-row', { hasText: '第3讲' }).first().click()
     await expect(tabOn(page)).toHaveText('第3讲.pdf')
-    await expect(page.getByRole('button', { name: '收起 AI', exact: true }).first()).toBeVisible()
+    // 打开 PDF 时 AI 露出来：认 AI 入口按下（task-d5lwr：不按名字找「收起 AI」，标签上的 × 也叫它）
+    await expect(aiEntry(page)).toHaveAttribute('aria-pressed', 'true')
     await expect(acts(page).getByTestId('pdf-zoom')).toHaveText('100%')
     await expect.poll(() => page.evaluate(() => localStorage.getItem('cn.pdfScale:课程/线代/第3讲.pdf'))).toBe('1')
     await expect(acts(page).getByRole('button', { name: '更多' })).toBeVisible()

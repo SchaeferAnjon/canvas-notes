@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { launch, leftView, openAi, openInboxTab, type Running } from './app'
+import { CLOCK, NOW } from './clock'
 
 const files = {
   '课程/ecp/第5讲 笔记.md': '# 第5讲 笔记\n\n逻辑电路。\n',
@@ -18,7 +19,8 @@ const files = {
 
 const sha = (s: string, n: number) => createHash('sha1').update(s).digest('hex').slice(0, n)
 const H = 3_600_000
-const now = Date.now()
+/** 软件的现在是今天中午（CLOCK）：几小时以前都还是今天，「今天 HH:MM」哪个钟点跑都对 */
+const now = NOW
 /** 一段：问的那句、几小时以前 */
 const msgs = (text: string, ago: number, id = 1) => [
   { id, role: 'user', text, time: now - ago * H },
@@ -67,7 +69,7 @@ async function openAll(page: Page) {
 
 test('全部对话：组头和段样子分开（字号、颜色、图标、段数靠右）；画布今日、未关联页面各一组不重复；当前这段打勾、时间在右；点一段切过去', async () => {
   test.setTimeout(120_000)
-  const run = await launch(files, { CN_AI_FAKE: '1' }, (v) => seed(v))
+  const run = await launch(files, { ...CLOCK, CN_AI_FAKE: '1' }, (v) => seed(v))
   const { page } = run
   try {
     await openAll(page)
@@ -219,7 +221,7 @@ test('组头图标染文件树里那个文件夹的颜色（深色主题往 --t1
   test.setTimeout(180_000)
   const seen: Record<string, Awaited<ReturnType<typeof inks>> & { tree: string }> = {}
   for (const skin of ['mint', 'petrol', 'pine', 'graphite']) {
-    const run = await launch(files, { CN_AI_FAKE: '1' }, (v) => seed(v, skin))
+    const run = await launch(files, { ...CLOCK, CN_AI_FAKE: '1' }, (v) => seed(v, skin))
     const { page } = run
     try {
       const tree = await treeInk(page)
@@ -248,7 +250,7 @@ test('交付图：和用户截图同一个场景的「全部对话」', async ()
   const skin = process.env.CN_SHOT_SKIN ?? 'mint'
   const tag = process.env.CN_SHOT_TAG ?? '改后'
   mkdirSync(DIR!, { recursive: true })
-  const run: Running = await launch(files, { CN_AI_FAKE: '1' }, (v) => seed(v, skin))
+  const run: Running = await launch(files, { ...CLOCK, CN_AI_FAKE: '1' }, (v) => seed(v, skin))
   const { page, app } = run
   try {
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1280, 820))

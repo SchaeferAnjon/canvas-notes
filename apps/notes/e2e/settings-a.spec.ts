@@ -19,7 +19,7 @@ const dlg = (page: Page) => page.getByRole('dialog', { name: '设置' })
 const nav = (page: Page) => dlg(page).getByRole('navigation', { name: '设置分页' })
 const head = (page: Page) => dlg(page).getByTestId('settings-head')
 const row = (page: Page, id: string) => dlg(page).locator(`[data-row="${id}"]`)
-const toast = (page: Page) => dlg(page).getByTestId('settings-toast')
+const toast = (page: Page) => page.getByTestId('settings-toast')
 const settingsJson = (run: Running) => JSON.parse(readFileSync(join(run.userData, 'settings.json'), 'utf8'))
 
 async function openSettings(page: Page) {

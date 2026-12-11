@@ -499,9 +499,11 @@ test('CN-92 方向 A + CN-97：框一块，图在输入框那一排第一张（�
     await expect(lead).toHaveCount(0)
     await expect(ta).toHaveValue('')
 
-    // 点右栏空白处
+    // 点右栏空白处。先等框下来的图进了输入框顶上那一排再量空白处：那一排一出来输入框长高 57、对话区跟着变矮，
+    // 量早了（机器忙时截图慢）点下去正好落在长高的输入框里，照设计只收浮条、框留着
     await drawBox(page, 2, [0.1, 0.2], [0.6, 0.45])
     await expect(cap).toBeVisible()
+    await expect(lead.locator('img')).toBeVisible()
     const msgs = await box(r.locator('.msgs'))
     await page.mouse.click(msgs.x + msgs.width - 20, msgs.y + msgs.height - 20)
     await expect(cap).toHaveCount(0)

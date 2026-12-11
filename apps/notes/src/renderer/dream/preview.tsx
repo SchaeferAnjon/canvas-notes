@@ -7,6 +7,7 @@ import { keyFor } from '../keys'
  * 收下 / 丢掉 / 撤回 / 重做都走主线（dream-main.ts），这里只管状态和那几样浮在中间栏上的东西。
  */
 import { Codicon } from '@cn/design'
+import { Toast as ToastPop } from '@cn/design/toast'
 import { AiIcon } from '../engine-logo'
 import { createPortal } from 'react-dom'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -19,8 +20,6 @@ import { NoteDoc } from '../note-doc'
 
 interface Toast {
   text: string
-  /** 窄时换成的短写法（提交号照样整个露着），整句放进悬停提示 */
-  short?: string
   commit?: string | null
   undo?: { ids: string[]; taken?: string }
 }
@@ -94,7 +93,7 @@ export function useDreamPreview(
         onNotice(stuck ?? '未收下任何一处')
         return
       }
-      setToast({ text: stuck ?? `已收下 ${n(took)}，已提交到 ${r.report.base}`, short: '已收下 ·', commit: r.commit, ...(r.commit ? { undo: { ids: took, taken: r.commit } } : {}) })
+      setToast({ text: stuck ?? `已收下 ${n(took)}，已提交到 ${r.report.base}`, commit: r.commit, ...(r.commit ? { undo: { ids: took, taken: r.commit } } : {}) })
     },
     async drop(ids: string[]) {
       const r = await run(() => window.cn.dreamDropMany(ids))
@@ -176,7 +175,7 @@ export function PreviewOverlay(props: { pv: DreamPreview }) {
           {pv.redoing ? (
             <>
               <span>
-                AI 正在按你的要求重做 ·「{pv.redoing.text}」
+                AI 正在按你的要求重做 · 「{pv.redoing.text}」
               </span>
               <button className="btn btn-ghost btn-xs" onClick={pv.stopRedo}>
                 停止<span className="kbd-in">esc</span>
@@ -210,28 +209,20 @@ export function PreviewOverlay(props: { pv: DreamPreview }) {
       )}
       {pv.feedback && <FeedbackPop key={pv.feedback.ids.join()} pv={pv} />}
       {pv.toast && (
-        // 外面一层铺满中间栏的宽，按它换短写法（容器查询量不了按内容定宽的提示条自己）
-        <div className="pv-toast-box">
-        <div className={'pv-toast' + (pv.toast.short ? ' has-short' : '')} role="status" data-testid="preview-toast">
-          {pv.toast.commit !== undefined && <Codicon name="git-commit" size={14} />}
-          <span className="long">{pv.toast.text}</span>
-          {pv.toast.short && (
-            <span className="short" data-tip={pv.toast.text} data-side="above">
-              {pv.toast.short}
-            </span>
-          )}
-          {pv.toast.commit && <code className="num">{pv.toast.commit.slice(0, 7)}</code>}
-          {pv.toast.undo && (
-            <button className="btn btn-ghost btn-xs" disabled={pv.busy} onClick={() => void pv.undo(pv.toast!.undo!).then(() => undefined)}>
-              <Codicon name="discard" size={12} />
-              撤销
-            </button>
-          )}
-          <button className="iconbtn sm" aria-label="关闭提示" onClick={pv.closeToast}>
-            <Codicon name="close" size={12} />
-          </button>
-        </div>
-        </div>
+        // 收下、丢掉以后那一句：和全软件的提示同一份，弹在左栏最下面（偏好「提示弹在左栏底部」，task-ga8e5）；左栏放不下一行时折行，提交号放第二行
+        <ToastPop
+          slot="dream-preview"
+          testId="preview-toast"
+          className="pv-toast"
+          tone={pv.toast.commit !== undefined ? 'ok' : 'info'}
+          icon={pv.toast.commit !== undefined ? 'git-commit' : null}
+          text={pv.toast.text}
+          sub={pv.toast.commit ? <code className="num">{pv.toast.commit.slice(0, 7)}</code> : undefined}
+          ms={0}
+          close
+          onClose={(how) => how === 'close' && pv.closeToast()}
+          actions={pv.toast.undo ? [{ label: '撤销', icon: 'discard', disabled: pv.busy, stay: true, run: () => void pv.undo(pv.toast!.undo!) }] : []}
+        />
       )}
     </>
   )

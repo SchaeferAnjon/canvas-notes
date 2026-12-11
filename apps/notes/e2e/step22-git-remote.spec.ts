@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process'
 import { dirname, join } from 'node:path'
 
 import { launch } from './app'
+import { CLOCK } from './clock'
 import { shotPart, shotTone } from './shots'
 
 const dialog = (page: Page) => page.getByRole('dialog', { name: '设置' })
@@ -24,7 +25,7 @@ const remoteOf = (vault: string) => {
 const solids = (page: Page) => dialog(page).locator('.sa-btn.primary').allInnerTexts()
 
 test('CN-45 远程地址：写全「保存」，存前存后各说一句；回车保存、「立即同步」变主按钮推上去；换页自动存', async () => {
-  const run = await launch({ 'a.md': '# a\n' })
+  const run = await launch({ 'a.md': '# a\n' }, CLOCK)
   const { page, vault } = run
   const bare = join(dirname(vault), 'remote.git')
   execFileSync('git', ['init', '-q', '--bare', '-b', 'main', bare])
@@ -48,7 +49,7 @@ test('CN-45 远程地址：写全「保存」，存前存后各说一句；回�
     // 回车保存
     await dialog(page).getByRole('textbox', { name: '远程地址' }).press('Enter')
     // 设置开着时页里的话说在设置底下的提示条里（B 的弹窗盖住了底栏）
-    await expect(dialog(page).getByTestId('settings-toast')).toContainText('已保存远程地址')
+    await expect(page.getByTestId('settings-toast')).toContainText('已保存远程地址')
     await expect.poll(() => remoteOf(vault)).toBe(bare)
     // 设置方向 A：一颗主按钮，存前「保存」、存后换成「现在同步」
     await expect(dialog(page).getByRole('button', { name: '保存', exact: true })).toHaveCount(0)
@@ -85,7 +86,7 @@ test('CN-45 远程地址：写全「保存」，存前存后各说一句；回�
 })
 
 test('CN-45 远程地址填错时「立即同步」：一句中文「这个地址找不到仓库」，状态行写「上次同步没成功」并一直留着；地址改对、同步成功后回到「上次同步 hh:mm」', async () => {
-  const run = await launch({ 'a.md': '# a\n' })
+  const run = await launch({ 'a.md': '# a\n' }, CLOCK)
   const { page, vault } = run
   const bad = join(dirname(vault), 'nope.git')
   try {

@@ -5,6 +5,7 @@ import type { QuickApi, QuickContext } from '../../shared/quick'
 import { applySkin, installThemeCss } from '../skin'
 import { useT } from '../i18n'
 import { setUiLang } from '../../shared/i18n'
+import { focusSoon } from '../focus-hold'
 
 declare global {
   interface Window {
@@ -42,7 +43,7 @@ export function Quick() {
         setText('')
         setError(null)
         setSaving(false)
-        requestAnimationFrame(() => box.current?.focus())
+        focusSoon(() => box.current)
       }),
     [],
   )

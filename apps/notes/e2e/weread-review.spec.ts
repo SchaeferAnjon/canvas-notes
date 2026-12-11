@@ -6,6 +6,7 @@ import { expect, type Locator, type Page, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { acts, launch, openNote, pane, type Running, waitSaved } from './app'
+import { CLOCK } from './clock'
 import { ICELAND, LODGING } from './fixtures/board'
 import { BOOK, DOC, PATH, Q, skinned } from './fixtures/book-digest'
 import { DREAM_VAULT } from './fixtures/dream'
@@ -18,8 +19,9 @@ const btn = (page: Page) => pane(page).locator('.cm-review-btn')
 const file = (run: Running) => readFileSync(join(run.vault, PATH), 'utf8')
 const box = (l: Locator) => l.evaluate((el) => (({ x, y, width, height }) => ({ x, y, w: width, h: height }))(el.getBoundingClientRect()))
 
+/** 软件的钟定在今天中午（e2e/clock.ts）：书摘记的同步时间（今天 21:25）显示成「同步于今天 21:25」，哪个钟点跑都一样 */
 async function open(skin: 'sky' | 'petrol' = 'sky') {
-  const run = await launch({ [PATH]: DOC, 'a.md': '# a\n' }, {}, skinned(skin))
+  const run = await launch({ [PATH]: DOC, 'a.md': '# a\n' }, CLOCK, skinned(skin))
   await openNote(run.page, BOOK)
   return run
 }

@@ -14,6 +14,9 @@ import { errText } from '../settings-ai'
 import { t as tNow } from '../../shared/i18n'
 import { useT } from '../i18n'
 import { Group, Lnk, Row, Sel, useSaid } from './ui'
+import type { BigFile } from '../../shared/big-gif'
+import { convertGifNow, mbText } from '../media/big-gif'
+import { ipcOn } from '../crash/ipc'
 
 /** 下次同步的时间：只写钟点（15:50） */
 export const hhmm = (ms: number) => new Date(ms).toTimeString().slice(0, 5)
@@ -90,6 +93,9 @@ export function GitPage(props: SettingsProps) {
           <Toggle on={sync.pushOnQuit} label={t('退出前推送')} onChange={(v) => setSync('pushOnQuit', v, v ? t('退出前推送，没网时照常退出') : t('退出时不再推'))} />
         </Row>
         <Row id="conflict" info />
+      </Group>
+      <Group title={t('大文件')}>
+        <LargeFilesRow />
       </Group>
       <Group title={t('Git 忽略')}>
         <IgnoreRow />
@@ -302,6 +308,58 @@ function RemoteRow(props: SettingsProps & { onSynced(): void }) {
         )}
       </form>
     </Row>
+  )
+}
+
+/**
+ * 库里大于 20 MB 的文件（推送前「大文件提醒」那道门槛，main/large-files.ts）：一个个列出来，GIF 带「转换」（转成视频，task-va5o6；
+ * 点过「不用」的也能在这里再转，media/big-gif.ts）。文件变了（转好了、删了）跟着重读
+ */
+function LargeFilesRow() {
+  const t = useT()
+  const [files, setFiles] = useState<BigFile[] | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  useEffect(() => {
+    let alive = true
+    const load = () => void window.cnGif.large().then((f) => alive && (setFiles(f), setBusy((b) => (b && f.some((x) => x.path === b) ? b : null))))
+    load()
+    const off = ipcOn(window.cn.onFilesChanged, 'cn.onFilesChanged')(load)
+    return () => ((alive = false), off())
+  }, [])
+  const desc = files === null ? t('正在读…') : files.length ? t('{n} 个 · 同步会变慢；GIF 可以转换为视频', { n: files.length }) : t('没有大于 20 MB 的文件')
+  return (
+    <Row
+      id="largeFiles"
+      full
+      desc={desc}
+      more={
+        files?.length ? (
+          <ul className="sa-big" data-testid="large-files">
+            {files.map((f) => (
+              <li key={f.path}>
+                <span className="p truncate" title={f.path}>
+                  {f.path}
+                </span>
+                <span className="sz num">{mbText(f.bytes)}</span>
+                {f.gif && (
+                  <button
+                    type="button"
+                    className="sa-btn"
+                    disabled={busy !== null}
+                    onClick={() => {
+                      setBusy(f.path)
+                      convertGifNow(f.path)
+                    }}
+                  >
+                    {busy === f.path ? t('正在转换…') : t('转换', { ctx: '大 GIF 转视频' })}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : undefined
+      }
+    />
   )
 }
 

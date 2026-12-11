@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path'
 import electronPath from 'electron'
 import type { ReadingState } from '../src/shared/reading'
 import { launch, leftView, rail, tabOn, rmRoot } from './app'
+import { CLOCK } from './clock'
 import { LECTURE } from './fixtures/pdf'
 
 const PDF = '课程/线代/第3讲.pdf'
@@ -213,7 +214,7 @@ test('笔记逐字核（2026-11-24 新写法）：一问一个小标题是原话
 
 // AI 对话记笔记开关（新写法）起：不再让快模型起段标题、写小结，一轮的标题是问的原话，没有小结那一行；右栏照新写法显示问的原话、回答原文、旁支
 test('笔记标签一篇长文档（工作区方向 A 原型 buildNote）：顶上搜、下面「全部 · 只看我问的 · 旁支」+ N轮 · N问，最近一轮展开、旧的收成一行（第N页 · 问的原话、几问 · 时间），点开展开；问题条、回答原文、旁支的样子，没有 AI 标题和小结；「第N页 ›」点了 PDF 翻过去框闪；搜得到原话、回答、旁支', async () => {
-  const run = await launch({ [PDF]: LECTURE }, { CN_AI_FAKE: '1' })
+  const run = await launch({ [PDF]: LECTURE }, { ...CLOCK, CN_AI_FAKE: '1' })
   const { page } = run
   try {
     await openPdf(page)

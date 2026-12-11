@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path'
 import electronPath from 'electron'
 import { execFileSync } from 'node:child_process'
 import { launch, leftView, openNote, pane, rail, tabOn, webAboveAi, seenTips, rmRoot } from './app'
+import { CLOCK } from './clock'
 import { pickQuick, quickTexts } from './ai-quick'
 import { BOOK, DOC as BOOK_DOC, PATH as BOOK_PATH } from './fixtures/book-digest'
 import { LECTURE } from './fixtures/pdf'
@@ -235,7 +236,7 @@ test('右栏开着网页时网页和 AI 是同一组两个标签（不硬切两�
 })
 
 test('按地方存对话：PDF 上问过一句，文件夹页是空的「周记」，「周记 ⌄」里翻得到 PDF 那条，点开头下写「这是在…问的」、发问接着那里，点「回到」回来；各页各存一份，重开软件还在', async () => {
-  const run = await launch(files, { CN_AI_FAKE: '1' })
+  const run = await launch(files, { ...CLOCK, CN_AI_FAKE: '1' })
   const { page, vault } = run
   const root = dirname(vault)
   try {
