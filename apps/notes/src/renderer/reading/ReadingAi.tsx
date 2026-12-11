@@ -27,6 +27,9 @@ import { AnswerTurn, UserTurn } from '@cn/ai-chat/turns'
 import { AiHead, AwayBar, type DockNav, type OlderChat } from '../ai-head'
 import { type SeenItem, SeenStrip } from '@cn/ai-chat/seen'
 import { AiInput, type Lead, MatMsg, sendText, useComposer, useConvPick } from '@cn/ai-chat/composer'
+import { QueuedAsks } from '@cn/ai-chat/queued'
+import { SubAgentBar } from '@cn/ai-chat/subagents'
+import { useAgents } from '../ai-agents'
 import type { AiPick, EngineInfo } from '@cn/ai-engines/shared'
 import { ChangeBlock } from '../ai-change'
 import { StepRow } from '@cn/ai-chat/steps'
@@ -370,6 +373,7 @@ export function ReadingAi(props: {
   }
 
   const running = r.running !== null
+  const agents = useAgents(R.agentKey(pdf))
   const msgs = r.state.msgs
   /** 对话菜单「之前的对话」：点「+」收起来的那几段，新的在上；名字是那段第一问的原话 */
   const olderItems: OlderChat[] = [...(r.state.older ?? [])].reverse().map((c) => {
@@ -661,7 +665,8 @@ export function ReadingAi(props: {
               last={m === lastAi && !running}
               primary={m === lastOpen}
               running={running && m.id === r.running}
-              quote={startsThread ? r.state.threads.find((t) => t.id === m.thread)?.quote : undefined}
+              // 选中的那段只挂在选它的那一问上（task-wejy8）：同一处隔了 10 分钟再问，头上照旧写时间和页，不再挂那段
+              quote={startsThread && !msgs.slice(0, i).some((x) => x.thread === m.thread && x.role === 'user') ? r.state.threads.find((t) => t.id === m.thread)?.quote : undefined}
               onAgain={(t) => {
                 setInput('')
                 // / 命令那一轮的「再问一次」：再跑一次这条命令，不是把「/命令名」当一句话问 AI
@@ -806,24 +811,26 @@ export function ReadingAi(props: {
           }
         }}
         children={sl.menu}
+        // 输入框正上方：这份对话派出去的子 Agent（task-wejy8）；没有就不出。重新运行：照原来的话再问主 Agent 一次（答着时排队）
+        agents={
+          agents.length > 0 && !open ? (
+            <SubAgentBar
+              agents={agents}
+              onStop={(id) => void window.cn.aiAgentStop(R.agentKey(pdf), id)}
+              onRerun={(id) =>
+                void window.cn.aiAgentRerun(R.agentKey(pdf), id).then((text) => {
+                  if (text) void R.send(pdf, text)
+                })
+              }
+              onOpen={props.onOpen}
+              canOpen={(p) => !p.startsWith('/')}
+              onClear={() => void window.cn.aiAgentsClear(R.agentKey(pdf))}
+            />
+          ) : null
+        }
         above={
-          // 排着的几问自己占一整块（在那一排下面、字上面），附图再多也不挤它（第 3 轮美学）
-          r.queued.length > 0 && (
-            <span className="queue">
-              {r.queued.map((q, i) => (
-                <span key={i} className="queued" role="status" data-testid="reading-queued" title={q.text}>
-                  <Codicon name="history" size={12} />
-                  <span className="truncate">
-                    {i === 0 ? '答完上一问自动发出' : '再接着发'}
-                    {q.page ? `（带第 ${q.page} 页）` : ''}：{q.text}
-                  </span>
-                  <button className="lnk" onClick={() => R.cancelQueued(pdf, i)}>
-                    不发了
-                  </button>
-                </span>
-              ))}
-            </span>
-          )
+          // 排着的几问自己占一整块（在那一排下面、字上面），附图再多也不挤它（第 3 轮美学）；和 AI 对话同一个（@cn/ai-chat queued.tsx）
+          <QueuedAsks items={r.queued} onCancel={(i) => R.cancelQueued(pdf, i)} testid="reading-queued" />
         }
       />
     </aside>

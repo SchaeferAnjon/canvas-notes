@@ -1,0 +1,164 @@
+/*
+ * 「从 Chrome 导入」的清单（ExtImportDialog.tsx）：框、全选那一行、列表、按钮照清理附件的确认框（trash.css 的 .trash-dlg、.clean-*），
+ * 宽 560 放得下名字、能不能用和右边一格资源占用；列表最高 min(440, 窗口高 − 260) 能滚。
+ * 每行：勾 14、图标 24（圆角 4）、名字 13 --t1 一行放不下省略号，后面「已导入」小标；下一行能不能用 12（能用 --green、部分能用 --yellow、不能用 --red）；
+ * 右边一格资源占用：三格小条 + 低 / 中 / 高 12（高 --yellow，中 --t2，低 --t3），悬停看理由。
+ */
+.ext-imp-dlg {
+  width: min(560px, calc(100vw - 32px));
+}
+/* 比悬停提示（.shell-tip，200，同在 .win 那一层）低一档：资源占用那一格悬停看理由时提示在框上面 */
+.trash-scrim.ext-imp-scrim {
+  z-index: 199;
+}
+.ext-imp-dlg .clean-list.ext-imp-list {
+  max-height: min(440px, calc(100vh - 260px));
+  /* 滚动条（ui.css 的 11）一直占着位置：列表滚不滚，右边那一格都在同一处，和上面的「资源占用」对齐 */
+  scrollbar-gutter: stable;
+}
+.ext-imp-col {
+  font-size: 12px;
+  color: var(--t3);
+  /* 和下面每行右边那一格对齐：那一格 52 宽，离列表右边 = 列表内边距 4 + 滚动条 11 + 行内边距 8 = 23；这一行自己右边 12，再让 11 */
+  width: 52px;
+  margin-right: 11px;
+}
+.ext-imp-row {
+  min-height: 46px;
+}
+.ext-imp-icon {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  object-fit: contain;
+}
+.ext-imp-icon.none {
+  display: grid;
+  place-items: center;
+  color: var(--t3);
+}
+.ext-imp-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.ext-imp-name .t1 {
+  min-width: 0;
+  font-size: 13px;
+  color: var(--t1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ext-tag {
+  flex: none;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--fill2);
+  color: var(--t2);
+  font-size: 11px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.ext-imp-verdict {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--t3);
+  /* 「部分能用：缺……」长的折两行，最后一行不剩一个字 */
+  text-wrap: pretty;
+}
+.ext-imp-verdict.ok {
+  color: var(--green);
+}
+.ext-imp-verdict.partial {
+  color: var(--yellow);
+}
+.ext-imp-verdict.unlikely {
+  color: var(--red);
+}
+.ext-imp-wait {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 120px;
+  justify-content: center;
+  font-size: 13px;
+  color: var(--t3);
+}
+
+/* 资源占用：三格小条（3 宽、高 5 / 8 / 11，底对齐，间隔 2）+ 一个字；导入清单和插件面板同一个 */
+.ext-weight {
+  flex: none;
+  display: inline-flex;
+  /* 小条的底和字的基线齐（像信号格挨着字） */
+  align-items: baseline;
+  gap: 6px;
+  width: 52px;
+  font-size: 12px;
+  color: var(--t3);
+  cursor: default;
+}
+.ext-weight .bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 11px;
+}
+.ext-weight .bars i {
+  width: 3px;
+  border-radius: 1px;
+  background: var(--line2);
+}
+.ext-weight .bars i:nth-child(1) {
+  height: 5px;
+}
+.ext-weight .bars i:nth-child(2) {
+  height: 8px;
+}
+.ext-weight .bars i:nth-child(3) {
+  height: 11px;
+}
+.ext-weight .bars i.on {
+  background: currentColor;
+}
+.ext-weight.mid {
+  color: var(--t2);
+}
+.ext-weight.high {
+  color: var(--yellow);
+}
+
+/* 插件面板（ExtensionsPanel）：关着的插件也画自己的图标（灰一点）；第一次打开提示里点「查看」标出来的那几行 */
+.wextrow > .wext-icon {
+  /* 和开着时那颗图标按钮（.wrow > .iconbtn，26 见方）同宽，名字对齐 */
+  flex: none;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+}
+.wextrow > .wext-icon img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+.wextrow.off > .wext-icon img,
+.wextrow.off .wmain b {
+  opacity: 0.55;
+}
+.wextrow.mark,
+.wextrow.mark:hover {
+  background: var(--acc-soft);
+  box-shadow: inset 0 0 0 1px var(--acc);
+}
+/* 标出来那几行多一行理由：「资源占用高：每个网页都注入脚本；…」12 --yellow，能折行 */
+.wextrow .wmain .wext-heavy {
+  display: block;
+  white-space: normal;
+  line-height: 1.45;
+  color: var(--yellow);
+  text-wrap: pretty;
+}

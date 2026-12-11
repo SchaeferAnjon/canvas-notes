@@ -10,7 +10,7 @@ import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { launch, rail, type Running, webMore } from './app'
-import { installExtension } from './fake-chrome-data'
+import { installExtension, pickImport } from './fake-chrome-data'
 import { armMenus, menuLabels, openedMenu, pickMenu } from './menu'
 import { shotPart, shotTone } from './shots'
 
@@ -50,6 +50,7 @@ async function importAll(page: Page) {
   await webMore(page, '插件')
   const panel = page.getByRole('dialog', { name: '插件' })
   await panel.getByRole('button', { name: '从 Chrome 导入' }).click()
+  await pickImport(page)
   await expect(page.locator('.toast-cn')).toContainText('从 Chrome「测试用户」导入了', { timeout: 30_000 })
   await page.keyboard.press('Escape')
 }

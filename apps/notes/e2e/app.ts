@@ -218,6 +218,25 @@ export const pane = (page: Page) => page.locator('.pane:not([hidden])')
 /** 标签条右端：当前这一页的动作（属性、白板 / 文档、页码、问这一页、更多……） */
 export const acts = (page: Page) => page.getByTestId('tab-acts')
 
+/**
+ * AI 去拿的那张卡（白板上 ai-grab-ring）这一刻在不在卡上：外圈和哪一张卡一样位置、一样宽（差 3 以内），「AI」指针在外圈里，外圈带着光。
+ * 外圈、指针、卡片在同一次取值里量：外圈每一帧跟着卡走，卡刚被挪到别处的那一刻外圈还在下一帧才跟上，分两次量会撞上这一帧（fix1211c）。
+ * 没有外圈时是 null
+ */
+export const grabState = (board: Locator) =>
+  board.evaluate((b) => {
+    const ring = b.querySelector('[data-testid="ai-grab-ring"]')
+    if (!ring) return null
+    const g = ring.getBoundingClientRect()
+    const c = b.querySelector('[data-testid="ai-cursor"]')?.getBoundingClientRect()
+    const cards = [...b.querySelectorAll('.db-card')].map((e) => e.getBoundingClientRect())
+    return {
+      onCard: cards.some((k) => Math.abs(k.x - g.x) < 3 && Math.abs(k.width - g.width) < 3),
+      cursorIn: !!c && c.x >= g.x - 1 && c.x <= g.x + g.width,
+      glow: !!ring.querySelector('.ai-glow-ring'),
+    }
+  })
+
 /** 白板的收件箱弹窗收着（2026-11-22 起是弹窗、默认就收着，task-8isml）：开着就点白板右上角「收件箱 N」收起 */
 export async function foldInbox(page: Page) {
   const p = pane(page).locator('.db-inbox-pop')

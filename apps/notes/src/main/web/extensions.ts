@@ -2,20 +2,21 @@
  * Chrome 插件：从 Chrome 导入已装的插件（拷一份到 <userData>/web/extensions/<id>/），加载进内置浏览器的登录分区。
  * chrome.action 弹窗、tabs、windows、contextMenus 这些 Electron 没有的接口用 electron-chrome-extensions（MIT）补上。
  */
-import { BrowserWindow, session as electronSession, ipcMain, type Session, type WebContents } from 'electron'
+import { BrowserWindow, session as electronSession, ipcMain, type Session, shell, type WebContents } from 'electron'
 import { ElectronChromeExtensions } from 'electron-chrome-extensions'
-import { mkdirSync, readFileSync } from 'node:fs'
-import { rm } from 'node:fs/promises'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { rename } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { ExtensionInfo, ImportExtensionsResult } from '../../shared/web-api'
-import { copyExtension, listChromeExtensions, localizedName, type Manifest, readManifest } from './chrome-data'
+import type { ChromeExtensionCandidate, ExtensionInfo, ExtUsage, ImportExtensionsResult } from '../../shared/web-api'
+import { copyExtension, iconDataUrl, listChromeExtensions, localizedName, type Manifest, readManifest } from './chrome-data'
+import { savedRules, weightOfDir } from './ext-weight-files'
 import { hasAction, limitedApis, missingApis, verdictOf } from './compat'
 import { type ExtApiHooks, ExtApis } from './ext-api'
+import { FROM_STORE } from '../../shared/extension-apis'
 import { downloadCrx, unpackCrx } from './chrome-store'
+import { ExtUsageMeter } from './ext-usage'
+import { storeJobs } from './ext-update'
 import { atomicWriteSync } from '@cn/atomic'
-
-/** 从 Chrome 应用商店装的插件记的来处（别的来处是 Chrome 用户名，见 importFrom） */
-const STORE = 'Chrome 应用商店'
 
 interface Record_ {
   id: string
@@ -44,6 +45,8 @@ export class Extensions {
   readonly crx: ElectronChromeExtensions
   /** 我们自己补的接口（userScripts、tabCapture、sidePanel、declarativeNetRequest、downloads、alarms……），见 ext-api/ */
   readonly apis: ExtApis
+  /** 插件面板那一列的 CPU、内存（ext-usage.ts） */
+  private meter: ExtUsageMeter
   /** 问着用户的可选权限请求：reqId → 答了以后叫它 */
   private asking = new Map<number, (allow: boolean) => void>()
   private askSeq = 0
@@ -55,6 +58,7 @@ export class Extensions {
     apiHooks: ExtApiHooks,
   ) {
     mkdirSync(root, { recursive: true })
+    this.meter = new ExtUsageMeter(ses)
     try {
       this.records = JSON.parse(readFileSync(this.listFile, 'utf8')) as Record_[]
     } catch (e) {
@@ -80,7 +84,7 @@ export class Extensions {
       },
     } as ConstructorParameters<typeof ElectronChromeExtensions>[0])
     // 要在 electron-chrome-extensions 之后：它的预加载先跑完，我们的再换掉冻住的 chrome
-    this.apis = new ExtApis(ses, this.crx, { dir: join(root, '..', 'ext-api'), rulesDir: join(root, '..', 'extension-rules') }, apiHooks, {
+    this.apis = new ExtApis(ses, this.crx, { dir: join(root, '..', 'ext-api'), rulesDir: this.rulesDir }, apiHooks, {
       nameOf: (id) => this.records.find((r) => (this.loadedIds.get(r.id) ?? r.id) === id)?.name ?? '',
       newtabChanged: () => hooks.window()?.webContents.send('web:ext-newtab-changed'),
       tabGroupsChanged: (groups) => hooks.window()?.webContents.send('web:tab-groups', groups),
@@ -89,7 +93,7 @@ export class Extensions {
       fileAccess: (runtimeId) => !!this.records.find((r) => (this.loadedIds.get(r.id) ?? r.id) === runtimeId)?.fileAccess,
       fromChrome: (runtimeId) => {
         const from = this.records.find((r) => (this.loadedIds.get(r.id) ?? r.id) === runtimeId)?.from
-        return !!from && from !== STORE
+        return !!from && from !== FROM_STORE
       },
       // 插件运行中要可选权限：主窗口弹框问（renderer/web/ExtPermissionDialog.tsx），没有窗口就当拒绝
       askPermissions: (runtimeId, lines) => {
@@ -113,6 +117,11 @@ export class Extensions {
     this.crx.on('browser-action-popup-created', (popup: PopupView) => void fitPopup(popup))
   }
 
+  /** ext-api/declarative-net-request.ts 存插件自己改的拦截规则的地方（同构造函数里给 ExtApis 的 rulesDir） */
+  private get rulesDir() {
+    return join(this.root, '..', 'extension-rules')
+  }
+
   private get listFile() {
     return join(this.root, '..', 'extensions.json')
   }
@@ -128,7 +137,13 @@ export class Extensions {
 
   /** 启动时把开着的插件都加载一遍（Electron 不记得上次加载过什么） */
   async loadAll(): Promise<void> {
+    // 商店来的插件（ext-update.ts、ext-bundled.ts）：上次下好、没换上的新版先换上；全加载完再开始自动更新、第一次启动自动装
+    const store = await storeJobs(
+      { ses: this.ses, root: this.root, records: () => this.records, save: () => this.save(), unload: (id) => this.unload(id), load: (id) => this.load(id), runtimeId: (id) => this.loadedIds.get(id) },
+      this,
+    )
     for (const r of this.records) if (r.enabled) await this.load(r.id)
+    store.start()
   }
 
   private async load(id: string) {
@@ -166,13 +181,19 @@ export class Extensions {
       let action = false
       let options: string | undefined
       let wantsFiles = false
+      let icon: string | undefined
+      let weight: Pick<ExtensionInfo, 'weight' | 'weightWhy'> = { weight: 'low', weightWhy: [] }
       try {
-        const m = await readManifest(this.dirOf(r.id))
+        const dir = this.dirOf(r.id)
+        const m = await readManifest(dir)
         missing = missingApis(m)
         limited = limitedApis(m)
         action = hasAction(m)
         options = optionsPage(m)
         wantsFiles = wantsFileUrls(m)
+        icon = await iconDataUrl(dir, m)
+        const w = await weightOfDir(dir, m, await savedRules(this.rulesDir, this.loadedIds.get(r.id) ?? r.id))
+        weight = { weight: w.weight, weightWhy: w.why }
       } catch {
         this.errors.set(r.id, '插件文件夹不见了，移除后重新导入')
       }
@@ -195,33 +216,84 @@ export class Extensions {
         ...(runtimeId && this.apis.permissions.answers(runtimeId).length ? { optional: this.apis.permissions.answers(runtimeId) } : {}),
         ...(error ? { error } : {}),
         ...(r.from ? { from: r.from } : {}),
+        ...(icon ? { icon } : {}),
+        ...weight,
       })
     }
     return out
   }
 
-  /** 从 Chrome 某个用户导入：拷过来、记下、在 Chrome 里开着的就加载。已经导过的换成新版本 */
-  async importFrom(profileId: string, profileName: string): Promise<ImportExtensionsResult> {
+  /** 开着的插件现在各占多少 CPU、内存（id 是插件面板里那个 id） */
+  async usage(): Promise<ExtUsage[]> {
+    const on = this.records.filter((r) => r.enabled && this.loadedIds.has(r.id)).map((r) => ({ id: r.id, runtimeId: this.loadedIds.get(r.id)! }))
+    const byRuntime = new Map(on.map((x) => [x.runtimeId, x.id]))
+    const injects = (runtimeId: string) => {
+      const cs = this.ses.extensions.getExtension(runtimeId)?.manifest.content_scripts as { js?: unknown[] }[] | undefined
+      return !!cs?.some((c) => Array.isArray(c.js) && c.js.length > 0)
+    }
+    const list = await this.meter.measure([...byRuntime.keys()], injects)
+    return list.map((u) => ({ ...u, id: byRuntime.get(u.id)! }))
+  }
+
+  /** 「从 Chrome 导入」的清单：Chrome 这个用户装的每个插件能不能用、估的资源占用、导入过没有（导入过的现在开没开） */
+  async candidates(profileId: string): Promise<ChromeExtensionCandidate[]> {
     const found = await listChromeExtensions(profileId)
+    return Promise.all(
+      found.map(async (ext) => {
+        const w = await weightOfDir(ext.dir, ext.manifest)
+        const limited = limitedApis(ext.manifest)
+        const icon = await iconDataUrl(ext.dir, ext.manifest)
+        const had = this.records.find((r) => r.id === ext.id)
+        return {
+          id: ext.id,
+          name: ext.name,
+          version: ext.version,
+          ...(icon ? { icon } : {}),
+          missing: missingApis(ext.manifest),
+          ...(limited.length ? { limited } : {}),
+          weight: w.weight,
+          weightWhy: w.why,
+          disabledInChrome: ext.disabledInChrome,
+          ...(had ? { imported: { enabled: had.enabled } } : {}),
+        }
+      }),
+    )
+  }
+
+  /**
+   * 从 Chrome 某个用户导入勾了的（ids）：拷过来、记下、开着、加载；已经导过的换成新版本（task-hvl0d：用户「一导入之后就变得非常卡」，改成先勾选）。
+   * 已经导过、这次没勾的关掉（不移除，插件面板里还在）；没导过、没勾的不导
+   */
+  async importFrom(profileId: string, profileName: string, ids: string[]): Promise<ImportExtensionsResult> {
+    const found = await listChromeExtensions(profileId)
+    const want = new Set(ids)
     const result: ImportExtensionsResult = { imported: [], skipped: [] }
     for (const ext of found) {
+      const had = this.records.find((r) => r.id === ext.id)
+      if (!want.has(ext.id)) {
+        if (had?.enabled) {
+          had.enabled = false
+          this.unload(ext.id)
+        }
+        continue
+      }
       try {
         this.unload(ext.id)
         await copyExtension(ext.dir, this.dirOf(ext.id))
         // 拷过来的文件夹里没有 Chrome 的签名校验需要的东西也能加载；Chrome 写的 _metadata 留着无妨
         const name = (await localizedName(this.dirOf(ext.id), ext.manifest)) || ext.name
-        const rec: Record_ = { id: ext.id, name, version: ext.version, enabled: !ext.disabledInChrome, from: profileName }
+        const rec: Record_ = { ...had, id: ext.id, name, version: ext.version, enabled: true, from: profileName }
         const i = this.records.findIndex((r) => r.id === ext.id)
         if (i === -1) this.records.push(rec)
-        else this.records[i] = { ...rec, enabled: this.records[i]!.enabled }
-        if (this.records.find((r) => r.id === ext.id)!.enabled) await this.load(ext.id)
+        else this.records[i] = rec
+        await this.load(ext.id)
       } catch (e) {
         result.skipped.push({ id: ext.id, name: ext.name, reason: String((e as Error).message ?? e) })
       }
     }
     this.save()
     const all = await this.list()
-    result.imported = all.filter((x) => found.some((f) => f.id === x.id))
+    result.imported = all.filter((x) => want.has(x.id) && found.some((f) => f.id === x.id) && !result.skipped.some((k) => k.id === x.id))
     return result
   }
 
@@ -231,7 +303,7 @@ export class Extensions {
     this.unload(id)
     const manifest = unpackCrx(buf, id, this.dirOf(id))
     const name = (await localizedName(this.dirOf(id), manifest as Manifest)) || id
-    const rec: Record_ = { id, name, version: String(manifest.version ?? ''), enabled: true, from: STORE }
+    const rec: Record_ = { id, name, version: String(manifest.version ?? ''), enabled: true, from: FROM_STORE }
     const i = this.records.findIndex((r) => r.id === id)
     if (i === -1) this.records.push(rec)
     else this.records[i] = { ...rec, enabled: this.records[i]!.enabled }
@@ -274,6 +346,7 @@ export class Extensions {
     return this.list()
   }
 
+  /** 移除：不再加载、从列表里拿掉，拷过来的那一份插件文件夹移到废纸篓（照软件别处的做法不直接删；测试用 CN_TRASH_DIR 换成临时文件夹） */
   async remove(id: string): Promise<ExtensionInfo[]> {
     const dir = this.dirOf(id)
     this.apis.forget(this.loadedIds.get(id) ?? id)
@@ -281,7 +354,12 @@ export class Extensions {
     this.records = this.records.filter((x) => x.id !== id)
     this.errors.delete(id)
     this.save()
-    await rm(dir, { recursive: true, force: true })
+    // 插件文件夹已经不在了（插件面板里写着「插件文件夹不见了」的那种）：列表里拿掉就够了
+    if (existsSync(dir)) {
+      const testTrash = process.env.CN_TRASH_DIR
+      if (testTrash) await rename(dir, join(testTrash, `${Date.now()}-${id}`))
+      else await shell.trashItem(dir)
+    }
     return this.list()
   }
 

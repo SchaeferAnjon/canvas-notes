@@ -44,6 +44,9 @@ import { SideInline } from '@cn/ai-chat/side/SideInline'
 import { ChatToc, type TocSide } from '@cn/ai-chat/chat-toc'
 import { NewBelow, useFollow } from '@cn/ai-chat/follow'
 import { StepRow } from '@cn/ai-chat/steps'
+import { SubAgentBar } from '@cn/ai-chat/subagents'
+import { QueuedAsks } from '@cn/ai-chat/queued'
+import { useAgents } from './ai-agents'
 import { applyMarks, flashMark, groupMark, type Mark, sideGroups } from '@cn/ai-chat/side/marks'
 import * as C from './ai-chats'
 import { folderCount, HANDS, type Place, seenOf } from './ai-place'
@@ -223,6 +226,17 @@ export function AiPanel(props: AiPanelProps) {
   const queued = C.queuedAt(place.key)
   /** 这段对话正在答（或排着队）的那一问 */
   const running = C.runningAt(place.key)?.id ?? queued?.id ?? null
+  /** 答着的时候又发的几句（排在输入框里） */
+  const asks = C.asksAt(place.key)
+  /** 这段对话派出去的子 Agent（输入框正上方那一条） */
+  const agents = useAgents(place.key)
+  /** 这一问答完了（running 变回 null）：排着的那句接着发 */
+  useEffect(() => {
+    if (running !== null || !asks.length || C.busyAt(place.key)) return
+    const a = C.takeAsk(place.key)
+    if (a) void run(a.text, a.mats)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [running, asks.length, place.key])
   /** 排着队时「去看看」去的那一段：最早开始答的 */
   const ahead = queued ? C.firstRunning() : null
   // 看着这段时它答完不记「没看」的点；看了就去掉
@@ -1258,6 +1272,8 @@ export function AiPanel(props: AiPanelProps) {
     if (C.cancelQueued(place.key)) return
     void window.cn.aiStop(running)
     void window.cn.aiTurnStop(running)
+    // 子 Agent 做完以后主 Agent 自己接着说的那一轮：停的是它（子 Agent 不停）
+    void window.cn.aiLaterStop(place.key)
   }
 
   /** 新对话：这个地方的对话清掉（会话号一起清） */
@@ -1316,10 +1332,34 @@ export function AiPanel(props: AiPanelProps) {
     // @ 候选的 ↑↓、Tab、↵、esc 在输入框里先接了（@cn/ai-chat 的 AiInput at）
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
-      void run(input, c.plain())
+      send()
     } else if (e.key === 'Escape') {
       props.onClose()
     }
+  }
+
+  /**
+   * 发出去（回车、发送键）。这段正在答（或子 Agent 做完以后主 Agent 正在报）：照 Claude Code 先排在输入框里，这一问答完依次发
+   * （task-wejy8；不插进正在答的那一问：插进去的话和正在答的合成一条回答，分不清哪句答哪问）。/ 命令不排，照旧等答完再发
+   */
+  function send() {
+    const text = sendText(input, c.plain())
+    if (C.busyAt(place.key) && (text || c.mats.length) && !/^\//.test(text) && !cp.none) {
+      C.queueAsk(place.key, { text: input, mats: c.plain() })
+      if (c.mats.length) c.clear()
+      else setInput('')
+      return
+    }
+    void run(input, c.plain())
+  }
+
+  /** 撤销排着的一句：字和材料退回输入框（输入框里打着的字接在后面） */
+  function unqueue(i: number) {
+    const a = C.dropAsk(place.key, i)
+    if (!a) return
+    const now = input.trim()
+    // 字和材料一起退回（restore 换掉输入框里的，所以把打着的字、材料接在后面）
+    c.restore(now ? `${a.text}\n\n${input}` : a.text, [...a.mats, ...c.plain()])
   }
 
   // 看得到（2026-11-27 方案 2，@cn/ai-chat SeenStrip）：最左一句是这一页（文件夹页「周记 · 12 篇」、首页「首页」……不写「没打开笔记」），
@@ -1715,6 +1755,8 @@ export function AiPanel(props: AiPanelProps) {
         note={openSide ? null : { main: noteOn, side: sw.side, target: target ? titleOf(target.path) : null, onMain: toggleNoteMain, onSide: toggleNoteSide, onTarget: (el) => openNoteMenu(el) }}
         running={running !== null}
         sendDisabled={!input.trim() && !c.mats.length}
+        // 答着的时候又发的几句：排在输入框里，这一问答完依次发；撤销退回输入框
+        above={<QueuedAsks items={asks} onCancel={(i) => unqueue(i)} testid="ai-queued" />}
         below={
           queued ? (
             <div className="aiin-wait" data-testid="ai-wait">
@@ -1734,8 +1776,27 @@ export function AiPanel(props: AiPanelProps) {
             </div>
           ) : undefined
         }
-        onSend={() => void run(input, c.plain())}
+        onSend={send}
         onStop={stop}
+        // 输入框正上方：这段对话派出去的子 Agent（task-wejy8）；没有就不出。重新运行：照原来的话再问主 Agent 一次（答着时排队）
+        agents={
+          agents.length > 0 && !openSide ? (
+            <SubAgentBar
+              agents={agents}
+              onStop={(id) => void window.cn.aiAgentStop(place.key, id)}
+              onRerun={(id) =>
+                void window.cn.aiAgentRerun(place.key, id).then((text) => {
+                  if (!text) return
+                  if (C.busyAt(place.key)) C.queueAsk(place.key, { text, mats: [] })
+                  else void run(text)
+                })
+              }
+              onOpen={props.onOpen}
+              canOpen={(p) => !p.startsWith('/')}
+              onClear={() => void window.cn.aiAgentsClear(place.key)}
+            />
+          ) : null
+        }
         onKeyDown={onKey}
         at={findAt}
         onNotice={showNote}

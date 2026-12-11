@@ -6,7 +6,8 @@ import { EditorView, keymap } from '@codemirror/view'
 import { reconcile, textChanges } from '@cn/format'
 import type { OpenedNote } from '../shared/api'
 import { titleOf } from '../shared/layout'
-import { sayMerged, saySameSpot } from './conflict-say'
+import { sayMerged, saySameSpot, tellConflict } from './conflict-say'
+import { errText } from './plugins/host'
 import { findCite, howOf, openCite } from './cite'
 import { addLink, editorMenu, linkAt, type LinkHit, openLinkHit } from './ctx/editor-menu'
 import { app } from './ctx/actions'
@@ -153,10 +154,10 @@ export class NoteDoc {
   /** 白板「改字」弹层开着时登记：把弹层里的字写回这一篇（和 Esc 一样）；关上时登记 null */
   draft: (() => void) | null = null
   /**
-   * 存盘时先比后写撞上外部改动、出了冲突副本时也告诉这里（底栏照常说）：白板看法开着时白板底部那条换成同一句，
-   * 不再停在「已修改：文档中已同步此段」（白板改卡走的就是这篇的存盘）。白板登记，关了登记 null
+   * 存盘时先比后写撞上外部改动、出了冲突副本时告诉这里（登记了就由它说，软件底部不另说）：白板看法开着时白板底部那条换成同一句，
+   * 不再停在「已修改：文档中已同步此段」（白板改卡走的就是这篇的存盘）。copy 是副本路径，存副本失败是 null。白板登记，关了登记 null
    */
-  onSameSpot: ((said: string, copy: string) => void) | null = null
+  onSameSpot: ((said: string, copy: string | null) => void) | null = null
 
   /** 弹层里没存的字先写进编辑器 */
   flushDraft() {
@@ -572,10 +573,18 @@ export class NoteDoc {
         changes: textChanges(local, r.text),
         annotations: marks,
       })
-    const copy = await window.cn.saveConflictCopy(this.path, r.conflictText)
-    const said = saySameSpot(this.path, others, { path: copy })
-    this.events.onNotice(said)
-    this.onSameSpot?.(said, copy)
+    // 存副本失败照实说原因（以前异常一路抛上去：存盘时撞上的当成「原文件写不进去」另存一篇，收到外部改动时没人说）
+    let copy: string | null = null
+    let said: string
+    try {
+      copy = await window.cn.saveConflictCopy(this.path, r.conflictText)
+      said = saySameSpot(this.path, others, { path: copy })
+    } catch (e) {
+      said = saySameSpot(this.path, others, { error: errText(e) })
+    }
+    // 白板看法开着：白板底部说这一句（同一句、同一颗「打开」），不再另出一条；不然软件底部说（conflict-say.ts 的 tellConflict）
+    if (this.onSameSpot) this.onSameSpot(said, copy)
+    else tellConflict(said, copy)
     return true
   }
 

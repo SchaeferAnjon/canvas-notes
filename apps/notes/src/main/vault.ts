@@ -21,6 +21,8 @@ import { E2E } from './test-mode'
  * 端到端测试稳定地测出「只靠监听才知道磁盘变了」的地方（撤销后紧接着跑命令，task-x532g）
  */
 const WATCH_LATE_MS = E2E ? Number(process.env.CN_WATCH_LATE_MS) || 0 : 0
+/** 测试模式里存冲突副本一律失败，报这句原因（CN_CONFLICT_COPY_FAIL，像盘满了）：测存副本失败那句不带「打开」（task-rcmuf） */
+const CONFLICT_COPY_FAIL = E2E ? process.env.CN_CONFLICT_COPY_FAIL || '' : ''
 /**
  * 测试模式里让文件监听晚这么多毫秒才真开始听（CN_WATCH_START_MS）：照 macOS 开库后 0.4 到 2 秒文件通知才真送到的样子（FSEvents 起流要时间），
  * 测开库后马上在外面改的文件照样认得出（监听开好以后补对一次账）
@@ -674,6 +676,7 @@ export class Vault {
   }
 
   async saveConflictCopy(rel: string, text: string): Promise<string> {
+    if (CONFLICT_COPY_FAIL) throw new Error(CONFLICT_COPY_FAIL)
     const p = this.abs(rel)
     const now = new Date()
     for (let n = 1; ; n++) {

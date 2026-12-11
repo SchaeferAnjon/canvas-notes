@@ -31,6 +31,7 @@ import { ActsSlot, noteLeavers, noteRenamers } from './shell/TabActs'
 import { revealLeft, snapLeft, tabEdges, tabTail } from './shell/tab-scroll'
 import { onFileMenu } from './ctx/file-menu'
 import { app, setAppActions } from './ctx/actions'
+import { openCopyAct } from './conflict-say'
 import { pickForAi } from './ai-pick'
 import { copy, type MenuEntry, menuAt, setMenuNotice } from './ctx/menu'
 import { reloadHome, resetHome } from './home-store'
@@ -50,6 +51,7 @@ import { t } from '../shared/i18n'
 import { loadTrashImages, type TrashAsk, TrashDialog } from './TrashDialog'
 import { type CleanAsk, CleanDialog } from './CleanDialog'
 import { ExtPermissionDialog } from './web/ExtPermissionDialog'
+import { ExtHeavyHint } from './web/ExtHeavyHint'
 import { NoteTab, primeNote } from './NoteTab'
 import { holdTyping } from './new-note-hold'
 import { holdKeys, takeFocus } from './focus-hold'
@@ -165,6 +167,7 @@ import { closeAiCol, onAiColOpen } from './base/ai-col'
 import { ipcOn } from './crash/ipc'
 import { usePhoneWants, type WantNotice } from './mobile-ai/phone-wants'
 import { useGifOffers } from './media/big-gif'
+import { useExtAutoInstalled } from './web/ext-auto-notice'
 import { NewEntry } from './shell/NewEntry'
 import { TabsList, type TabsListRow } from './shell/TabsList'
 import { RightBarMenu, type RightCell } from './shell/RightBar'
@@ -541,7 +544,8 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     setNoticeUndo({ text, run, noKey: true })
   }
   /** 提示前面的小图标（放回了：绿色对勾；说明：info）：也只跟着那一句（CN-108 小样） */
-  const [noticeIcon, setNoticeIcon] = useState<{ text: string; icon: CodiconName; ok?: boolean } | null>(null)
+  /** tone、ms：冲突那句是警告样子、停 8 秒（conflict-say.ts 的 tellConflict，同白板那条） */
+  const [noticeIcon, setNoticeIcon] = useState<{ text: string; icon: CodiconName; ok?: boolean; tone?: 'warn'; ms?: number } | null>(null)
   /** 提示后面带的别的按钮（撤回失败后的「在历史里看」）：也只跟着那一句 */
   const [noticeAct, setNoticeAct] = useState<{ text: string; label: string; icon: CodiconName; run(): void; cls?: string; tip?: string } | null>(null)
   /** 那句话后面的第二颗按钮（「这段已经剪过了 · 跳到那一处 · 再剪一份」） */
@@ -752,17 +756,17 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   const [unsaved, setUnsaved] = useState<StrandedNote[]>([])
   useEffect(() => NoteDoc.onFailing(() => setUnsaved([...NoteDoc.failing].map((d) => ({ path: d.path, stash: d.stash })))), [])
   // 原文件写不进去、字另存成了一篇：编辑器已经指向那篇，标签跟过去（标签上标明「原文件写不进去，字在这里」）；
-  // 提示条说清楚，带「打开另存的」（标签在后台时切过去）
+  // 提示条说清楚，带「打开」（标签在后台时切过去；和冲突副本那句同一个词、同一个图标）
   useEffect(
     () =>
       NoteDoc.onRescued((d, from, why) => {
         const to = d.path
         setTabState((s) => ({ ...s, tabs: s.tabs.map((t) => (t.type === 'note' && t.path === from ? { ...t, path: to } : t)) }))
         refreshNotes()
-        const text = tNow('「{name}」无法写入：{why}。已另存为「{to}」，之后保存到该文件', { name: titleOf(from), why, to: titleOf(to) })
+        const text = tNow('《{name}》无法写入：{why}。已另存为《{to}》，之后保存到该文件', { name: titleOf(from), why, to: titleOf(to) })
         setNotice(text)
         setNoticeUndo(null)
-        setNoticeAct({ text, label: tNow('打开另存文件'), icon: 'go-to-file', run: () => openNote(to) })
+        setNoticeAct({ text, ...openCopyAct(to) })
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
@@ -888,12 +892,21 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       setNoticeAct(act ? { text, label: act.label, icon: act.icon, run: act.run } : null)
     },
   })
+  // 第一次启动自动装的插件装上了（main/web/ext-bundled.ts）：「已安装「沉浸式翻译」、「Global Speed」」，「管理」开网页「⋯ › 插件」
+  useExtAutoInstalled((names) => {
+    const text = tNow('已安装{names}', { names: list(names.map((name) => tNow('「{name}」', { name }))) })
+    setNotice(text)
+    setNoticeUndo(null)
+    setNoticeIcon({ text, icon: 'extensions' })
+    setNoticeAct({ text, label: tNow('管理', { ctx: '插件' }), icon: 'extensions', run: () => goPlace('web-extensions') })
+  })
   useEffect(() => {
     if (!notice || noticeHover || noticeFull || notice === wantText) return
-    // 带「撤回」的停 10 秒，别的 6 秒
-    const t = setTimeout(() => setNotice(null), undoable || actable ? 10_000 : 6000)
+    // 这一句自己定了停多久的照它；带「撤回」的停 10 秒，别的 6 秒
+    const own = noticeIcon?.text === notice ? noticeIcon.ms : undefined
+    const t = setTimeout(() => setNotice(null), own ?? (undoable || actable ? 10_000 : 6000))
     return () => clearTimeout(t)
-  }, [notice, noticeHover, noticeFull, undoable, actable, wantText])
+  }, [notice, noticeHover, noticeFull, undoable, actable, wantText, noticeIcon])
   const closeNoticeFull = useCallback(() => setNoticeFull(null), [])
   const runNoticeUndo = () => {
     noticeUndo?.run()
@@ -2569,13 +2582,13 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     void reloadHome()
   }
 
-  /** 设置里「去那里」：网页「⋯ › 插件」、视频条的字幕菜单。去不了时说一句为什么 */
-  function goPlace(place: 'web-extensions' | 'video-subs') {
+  /** 设置里「去那里」：网页「⋯ › 插件」、视频条的字幕菜单。去不了时说一句为什么。mark：「⋯ › 插件」里标出来的几个插件 */
+  function goPlace(place: 'web-extensions' | 'video-subs', mark?: string[]) {
     setSettingsPage(null)
     openView('web')
     // 网页那一格画出来再开它的菜单；没有开着的视频时说一句
     setTimeout(() => {
-      if (window.dispatchEvent(new CustomEvent(place === 'web-extensions' ? WEB_EXTENSIONS_EVENT : VIDEO_SUBS_EVENT, { cancelable: true })))
+      if (window.dispatchEvent(new CustomEvent(place === 'web-extensions' ? WEB_EXTENSIONS_EVENT : VIDEO_SUBS_EVENT, { cancelable: true, detail: mark ? { mark } : null })))
         setNotice(place === 'web-extensions' ? tNow('右栏没有打开的网页') : tNow('右栏没有打开的视频：在 YouTube、B站视频条的「字幕」菜单中更改'))
     }, 120)
   }
@@ -2998,7 +3011,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     },
     toast(x) {
       noticeWithUndo(x.text, x.undo)
-      setNoticeIcon(x.icon ? { text: x.text, icon: x.icon } : null)
+      setNoticeIcon(x.icon ? { text: x.text, icon: x.icon, tone: x.tone, ms: x.ms } : null)
       setNoticeAct(x.act ? { text: x.text, ...x.act } : null)
     },
     doc: () => (docMode && activeDoc.current && !activeDoc.current.readOnly ? activeDoc.current : null),
@@ -3577,6 +3590,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       {trashAsk && <TrashDialog ask={trashAsk} />}
       {cleanAsk && <CleanDialog ask={cleanAsk} />}
       <ExtPermissionDialog />
+      <ExtHeavyHint onView={(ids) => goPlace('web-extensions', ids)} onNotice={setNotice} />
       {barLook && <LookPicker folder={barLook.folder} anchor={barLook.el} onClose={() => setBarLook(null)} />}
       {/* 每一块各自兜底（task-pyb39）：一块渲染出错只那一块换成出错卡，别的照常 */}
       <PanelGuard area="left" label="左栏" shape="side" hidden={sidebarHidden}>
@@ -4296,7 +4310,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
           slot="notice"
           testId="toast"
           className={'toast-cn' + (undoable || actable ? ' with-act' : '')}
-          tone={noticeIcon?.text === notice ? (noticeIcon.ok ? 'ok' : 'info') : 'none'}
+          tone={noticeIcon?.text === notice ? (noticeIcon.tone ?? (noticeIcon.ok ? 'ok' : 'info')) : 'none'}
           icon={noticeIcon?.text === notice ? noticeIcon.icon : null}
           text={notice}
           ms={0}

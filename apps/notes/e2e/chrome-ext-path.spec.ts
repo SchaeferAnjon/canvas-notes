@@ -16,6 +16,7 @@ import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { launch, rail, type Running, webMore } from './app'
+import { importDialog, pickImport } from './fake-chrome-data'
 import { shotPart, shotTone, shotWindow } from './shots'
 
 const FIX = process.env.CN_EXT_FIXTURES
@@ -170,8 +171,9 @@ async function walk(real: boolean) {
     const panel = page.getByRole('dialog', { name: '插件' })
     await panel.getByRole('button', { name: '从 Chrome 导入' }).click()
     const pick = page.getByRole('menu', { name: '选 Chrome 用户' }).getByRole('menuitem', { name: /测试用户/ })
-    await expect(pick.or(page.locator('.toast-cn'))).toBeVisible({ timeout: 30_000 })
+    await expect(pick.or(importDialog(page))).toBeVisible({ timeout: 30_000 })
     if (await pick.isVisible()) await pick.click()
+    await pickImport(page)
     await expect(page.locator('.toast-cn')).toContainText('从 Chrome「测试用户」导入了 2 个扩展程序', { timeout: 30_000 })
     const list = panel.getByRole('list', { name: '插件列表' })
     await expect(list.getByRole('listitem', { name: /沉浸式翻译/ }).getByTestId('verdict')).toHaveText('能用')

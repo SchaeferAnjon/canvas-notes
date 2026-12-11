@@ -20,7 +20,7 @@ import type { MobileAiState, MobileAiWant } from '../../shared/mobile-ai'
 import { logLine } from '../crash-log'
 import { t } from '../../shared/i18n'
 import * as git from '@cn/git'
-import { chatLabel, chatPick, chatRun, engine, omniOn, runPhoneTurn } from '../agent'
+import { chatLabel, chatPick, chatRun, engine, omniOn, phoneAgents, runPhoneTurn, watchAgents } from '../agent'
 import { AgentStore } from '../agent/store'
 import { E2E } from '../test-mode'
 import type { Vault } from '../vault'
@@ -216,7 +216,11 @@ export function registerMobileAi(deps: MobileAiDeps) {
               return { mime: 'image/png' as const, data, path }
             })
             if (io.mode === 'full') {
+              // 后台子 Agent（task-wejy8）：记在这台设备上；答着这一问时清单变了发一帧 agents，答完以后手机 POST /v1/agents 来拿
+              const key = `phone:${io.device.id}`
+              const off = watchAgents((k, list) => k === key && io.agents(list))
               const r = await runPhoneTurn({
+                key,
                 text: q.text,
                 history: historyText(q.history),
                 where: [foundLine(q) ?? where(q.source), mentionsLine(q), imagesLine(q), formulasLine(q)].filter(Boolean).join('\n'),
@@ -227,6 +231,7 @@ export function registerMobileAi(deps: MobileAiDeps) {
                 confirm: (st) => io.confirm({ id: st.id, label: st.label, ...(st.code ? { code: st.code } : {}), yes: YES[st.kind] }),
                 ...(images.length ? { images } : {}),
               }).finally(() => {
+                off()
                 for (const i of images) rmSync(i.path, { force: true })
               })
               const files = Object.entries(r.kinds).map(([path, kind]) => ({ path, kind }))
@@ -262,6 +267,7 @@ export function registerMobileAi(deps: MobileAiDeps) {
               for (const i of images) rmSync(i.path, { force: true })
             }
           },
+          agents: (dev, act) => phoneAgents(`phone:${dev.id}`, act),
           log,
         },
         store.lastPort() ?? 0,

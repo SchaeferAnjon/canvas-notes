@@ -50,7 +50,7 @@ import { titleOf } from '../../shared/layout'
 import type { AskEvent, AskRequest, AskResult, PdfFile, ReadingMsg, ReadingSide, ReadingState, ReadingThread, VizRequest, VizResult } from '../../shared/reading'
 import type { NoteAppendResult, NoteAskRequest } from '../../shared/ai-note'
 import { withoutEffort } from '@cn/ai-engines/shared'
-import { chatRun, engine, featureLabel, langTail, modeLine, modelOpt, omniOn, runAgentTurn, vaultNotes } from '../agent'
+import { chatRun, engine, featureLabel, langTail, modeLine, modelOpt, omniOn, readingLater, runAgentTurn, vaultNotes } from '../agent'
 import { E2E } from '../test-mode'
 import { pdfHash, type PdfTextCache, readTextCache, textCachePath } from '../pdf-text-cache'
 import type { EngineImage } from '@cn/ai-engines'
@@ -505,6 +505,8 @@ export function setupReading(deps: ReadingDeps) {
         ac,
         subject: `读${isWeb(pdf) ? (req.thread.web?.title ?? '网页') : stemOf(pdf)}时：${req.text}`, // 不翻：提交说明（写进 Git）
         emit: (e) => send('reading:event', req.id, e satisfies AskEvent),
+        // 后台子 Agent（task-wejy8）：清单记在这份 PDF 的对话上，做完以后主 Agent 自己接着说的那一轮写进这份的对话（旁支不记）
+        ...(side ? {} : { later: readingLater(pdf, send) }),
         run: {
           ...chatRun(req.engine, req),
           // 开头一行是现在开没开全能模式（系统提示在一个会话里定死了，开关随时会换）

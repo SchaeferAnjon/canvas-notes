@@ -170,14 +170,14 @@ test('AI 在答时连排两句：两句都排上、按顺序发，哪句都不�
     await askBox(page).fill('问题丁')
     await askBox(page).press('Enter')
     await expect(queued(page)).toHaveCount(2)
-    await expect(queued(page).nth(0)).toContainText('答完上一问自动发出：问题丙')
-    await expect(queued(page).nth(1)).toContainText('再接着发：问题丁')
+    await expect(queued(page).nth(0)).toContainText('排队中：问题丙')
+    await expect(queued(page).nth(1)).toContainText('排队中：问题丁')
     // 一问一行：第二行在第一行下面，每行的字不被挤成省略号
     const [b0, b1] = [(await queued(page).nth(0).boundingBox())!, (await queued(page).nth(1).boundingBox())!]
     expect(b1.y).toBeGreaterThanOrEqual(b0.y + b0.height - 1)
-    for (const i of [0, 1]) expect(await queued(page).nth(i).locator('.truncate').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    for (const i of [0, 1]) expect(await queued(page).nth(i).locator('.ai-queue-tx').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
     // 两个「不发了」在同一列（推到这一行最右边）
-    const [l0, l1] = [(await queued(page).nth(0).getByRole('button', { name: '不发了' }).boundingBox())!, (await queued(page).nth(1).getByRole('button', { name: '不发了' }).boundingBox())!]
+    const [l0, l1] = [(await queued(page).nth(0).getByRole('button', { name: '撤销' }).boundingBox())!, (await queued(page).nth(1).getByRole('button', { name: '撤销' }).boundingBox())!]
     expect(Math.abs(l0.x + l0.width - (l1.x + l1.width))).toBeLessThan(1)
     await expect(askBox(page)).toHaveValue('')
     await shotPart(ai(page).locator('.reading-in'), 'r3-queued-two')
@@ -223,10 +223,10 @@ test('排着时又打了字：点「停下」「不发了」、换一块，排�
     await askBox(page).fill('问题壬')
     await askBox(page).press('Enter')
     await askBox(page).fill('又打了一句')
-    await queued(page).nth(0).getByRole('button', { name: '不发了' }).click()
+    await queued(page).nth(0).getByRole('button', { name: '撤销' }).click()
     await expect(askBox(page)).toHaveValue('又打了一句\n\n问题辛')
     await expect(queued(page)).toHaveCount(1)
-    await expect(queued(page)).toContainText('答完上一问自动发出：问题壬')
+    await expect(queued(page)).toContainText('排队中：问题壬')
     await expect(userMsgs(page)).toHaveCount(3, { timeout: 20_000 })
     await expect(userMsgs(page).last()).toHaveText('问题壬')
     await expect(sendBtn(page)).toBeVisible({ timeout: 15_000 })
@@ -262,7 +262,7 @@ test('AI 在答时打字按 ⌘↵：排上队写着「带第几页」，发出�
     await askPageRunning(page)
     await askBox(page).fill('问题乙：像是什么')
     await askBox(page).press('Meta+Enter')
-    await expect(queued(page)).toContainText('答完上一问自动发出（带第 1 页）：问题乙：像是什么')
+    await expect(queued(page)).toContainText('排队中 · 第 1 页：问题乙：像是什么')
     await expect(userMsgs(page)).toHaveCount(3, { timeout: 20_000 })
     await expect(userMsgs(page).last()).toHaveText('问题乙：像是什么')
     await expect(sendBtn(page)).toBeVisible({ timeout: 15_000 })

@@ -5,7 +5,7 @@
 import { expect, test } from '@playwright/test'
 import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { acts, gitStatus, launch, openNote, pane, slowDisk, type Running } from './app'
+import { acts, gitStatus, launch, openNote, pane, slowDisk, tabOn, type Running } from './app'
 import { armMenus, pickMenu } from './menu'
 
 const inbox = (run: Running) => readdirSync(join(run.vault, '收件箱')).sort()
@@ -157,6 +157,9 @@ test('文档白板上就地改着一张卡、外面改了同一段时按 ⌘W：
     expect(readFileSync(join(vault, copies()[0]!), 'utf8')).toBe(theirs)
     await expect.poll(() => readFileSync(path, 'utf8')).toBe(NOTE.replace('卡二。', '卡二。我加的').replace('卡一。', '卡一（外面）。'))
     await expect(page.getByTestId('toast')).toContainText(`《冲突弹层》的同一段在外部被修改：已保留本地版本，并合并外部其他改动，外部版本已存为《${copies()[0]!.replace(/\.md$/, '')}》`)
+    // 标签关了也带「打开」（和文档里那句同一颗，task-rcmuf）：点了开冲突副本
+    await page.getByTestId('toast').getByRole('button', { name: '打开', exact: true }).click()
+    await expect(tabOn(page)).toHaveText(copies()[0]!.replace(/\.md$/, ''))
   } finally {
     await run.close()
   }

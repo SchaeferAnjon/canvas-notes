@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { launch, openNote, pane, rail, rmRoot, type Running, webMore } from './app'
 import { pressInWeb } from './keys-checks'
-import { installExtension } from './fake-chrome-data'
+import { installExtension, pickImport } from './fake-chrome-data'
 import { makeFakeChrome } from './fake-chrome'
 import { FAKE_VIDEO_ID, startFakeVideoSite } from './fixtures/fake-video'
 import { pairWith } from './pair-web'
@@ -166,6 +166,7 @@ test('⌥S：仅视频页（默认）普通网页归插件、视频页记下这�
     await webMore(page, '插件')
     await panel(page).getByRole('button', { name: '从 Chrome 导入' }).click()
     await page.getByRole('menu', { name: '选 Chrome 用户' }).getByRole('menuitem', { name: /工作/ }).click()
+    await pickImport(page)
     await expect(panel(page).getByRole('list', { name: '插件列表' }).getByRole('listitem')).toHaveCount(1)
     await page.keyboard.press('Escape')
 

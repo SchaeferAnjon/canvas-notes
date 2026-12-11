@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { launch, rail, webMore } from './app'
+import { pickImport } from './fake-chrome-data'
 
 const FIX = process.env.CN_EXT_FIXTURES?.replace(/^~(?=\/)/, homedir())
 const DIR = process.env.CN_SHOTS_DIR
@@ -42,6 +43,7 @@ for (const tone of ['light', 'dark'] as const) {
       await webMore(page, '插件')
       const panel = page.getByRole('dialog', { name: '插件' })
       await panel.getByRole('button', { name: '从 Chrome 导入' }).click()
+      await pickImport(page)
       await expect(page.locator('.toast-cn')).toContainText('导入了', { timeout: 120_000 })
       const list = panel.getByRole('list', { name: '插件列表' })
       await expect(list.getByRole('listitem')).toHaveCount(PICK.length)

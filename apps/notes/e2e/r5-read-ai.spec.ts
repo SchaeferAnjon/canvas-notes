@@ -116,7 +116,7 @@ test('保存一直没成功（文件写不进去）：字另存成一篇，标�
     chmodSync(file, 0o444)
     await typeAtEnd(page, '写不进去的字。')
     const toast = page.getByTestId('toast')
-    await expect(toast).toContainText('「随手记」无法写入：文件不让写（可能锁成了只读）。已另存为「随手记（没存上的字', { timeout: 10_000 })
+    await expect(toast).toContainText('《随手记》无法写入：文件不让写（可能锁成了只读）。已另存为《随手记（没存上的字', { timeout: 10_000 })
     // 打的字另存成了一篇，库里找得到；原文件一字不动
     await expect.poll(() => withText(vault, '写不进去的字。').length, { timeout: 10_000 }).toBe(1)
     expect(readFileSync(file, 'utf8')).toBe('# 随手记\n\n正文。\n')

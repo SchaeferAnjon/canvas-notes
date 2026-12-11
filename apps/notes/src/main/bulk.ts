@@ -32,3 +32,14 @@ export function aiTurnBegin(): () => void {
   }
 }
 export const aiTurnsBusy = (): boolean => aiTurns > 0
+
+/**
+ * 后台子 Agent 认领了的文件（task-wejy8，agent/index.ts 的 agentHeld）：自动提交只收别的（用户的字照常提交、照常同步），
+ * 这几个等子 Agent 做完由它那一段单独提交。agentsHolding：有子 Agent 在跑（闲时梦游会把没提交的全提交掉，这时不梦游）
+ */
+let held: { path(p: string): boolean; any(): boolean } = { path: () => false, any: () => false }
+export function setAgentHeld(h: typeof held) {
+  held = h
+}
+export const agentHeldPath = (p: string): boolean => held.path(p)
+export const agentsHolding = (): boolean => held.any()

@@ -47,6 +47,14 @@ export type AiEvent =
   | { type: 'text'; delta: string }
   | { type: 'tool'; id: string; label: string; code?: string; status: 'run' | 'ok' | 'err' | 'ask'; risk?: WebRisk; detail?: string; paths?: string[] }
 
+/**
+ * 后台子 Agent 做完以后主 Agent 自己接着说的那一轮（task-wejy8）：start 时在 key 那段对话里加一条新的 AI 消息（编号 id，字和步骤照 ai:event 来），
+ * end 时这条答完（text 是全文）
+ */
+export type AiLater =
+  | { kind: 'start'; key: string; label: string; id: number; engine: EngineId }
+  | { kind: 'end'; key: string; label: string; id: number; text: string; error?: string; commit?: CommitInfo; kinds?: Record<string, string> }
+
 /** 网页上要先问用户的那几下（提交表单、登录、付款、上传文件） */
 export type WebRisk = 'submit' | 'login' | 'pay' | 'upload'
 

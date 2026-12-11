@@ -1,3 +1,4 @@
+import { expect, type Page } from '@playwright/test'
 import { createHash, generateKeyPairSync } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -47,4 +48,30 @@ export function installExtension(profileDir: string, manifest: Record<string, un
     writeFileSync(join(dir, name), content)
   }
   return id
+}
+
+/** 「从 Chrome 导入」点了（选好 Chrome 用户）以后弹的勾选清单 */
+export const importDialog = (page: Page) => page.getByRole('dialog', { name: '从 Chrome 导入扩展程序' })
+
+/**
+ * 在勾选清单里勾上要导入的（不给 names 就全选），点「导入 N 个」（task-hvl0d：导入先勾选）。
+ * 只是为了把插件导进来的测试用它；测勾选清单本身的在 ext-import-pick.spec.ts
+ */
+export async function pickImport(page: Page, names?: (string | RegExp)[]) {
+  const dlg = importDialog(page)
+  const list = dlg.getByRole('list', { name: 'Chrome 扩展程序' })
+  await expect(list).toBeVisible({ timeout: 120_000 })
+  if (!names) {
+    const all = dlg.getByRole('checkbox', { name: '全选' })
+    if (!(await all.isChecked())) await all.click()
+    await expect(all).toBeChecked()
+  } else {
+    for (const box of await list.getByRole('checkbox').all()) {
+      const name = (await box.getAttribute('aria-label')) ?? ''
+      const want = names.some((n) => (typeof n === 'string' ? n === name : n.test(name)))
+      if ((await box.isChecked()) !== want) await box.click()
+    }
+  }
+  await dlg.getByRole('button', { name: /^导入 \d+ 个$/ }).click()
+  await expect(dlg).toBeHidden()
 }

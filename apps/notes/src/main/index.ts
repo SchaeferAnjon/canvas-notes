@@ -96,7 +96,7 @@ import { useBundledGit } from './bundled-git'
 // 打包好的软件只用安装包里的 git（main/bundled-git.ts）；要在任何 git 调用、起子进程之前
 useBundledGit(__dirname)
 import { burst, sharedRun } from './shared-run'
-import { aiTurnsBusy, bulkBusy } from './bulk'
+import { agentHeldPath, aiTurnsBusy, bulkBusy } from './bulk'
 
 /** 内置浏览器的登录分区：和软件自己的界面分开，导入的 Chrome 登录放这里 */
 const WEB_PARTITION = 'persist:web'
@@ -178,12 +178,14 @@ async function commitPending(opts: { all?: boolean } = {}): Promise<string | nul
   if (!vault) return null
   // 正在导入旧笔记：写了一半的别提交走（导入写完自己提交一次），下一轮再看
   if (bulkBusy()) return null
-  const st = await git.status(vault.root)
+  // 后台子 Agent 认领了的（它写的）留给它做完单独提交；用户的字照常提交、照常同步（task-wejy8）
+  const all = await git.status(vault.root)
+  const st = all.filter((c) => !agentHeldPath(c.path))
   if (!st.length) return null
   // 只有应用的状态文件（读到哪、书桌、左栏……）变了：不单为它们提交一次，跟着下一次提交、同步、退出时带上（task-urq7b，偏好「状态文件不算没提交的改动」）
   if (!opts.all && st.every((c) => isStateFile(c.path))) return null
   await warnLarge(vault.root, st)
-  const hash = await git.commitAll(vault.root, git.describeChanges(st))
+  const hash = st.length === all.length ? await git.commitAll(vault.root, git.describeChanges(st)) : await git.commitPaths(vault.root, st.map((c) => c.path), git.describeChanges(st))
   autoCommitError = null
   win?.webContents.send('files:changed')
   syncSoon()
@@ -270,7 +272,7 @@ async function runSync(root: string): Promise<git.SyncResult> {
     await warnLarge(root, await git.status(root))
     // 推送进度只在这一次同步还没结束时记（结束后晚到的不算）
     let running = true
-    const r = await tracked((signal) => git.sync(root, { device: DEVICE, deviceId: thisDeviceId(), signal, ...netLimits, onStep: (s) => running && setSyncing(s) })).finally(() => (running = false))
+    const r = await tracked((signal) => git.sync(root, { device: DEVICE, deviceId: thisDeviceId(), signal, ...netLimits, onStep: (s) => running && setSyncing(s), keep: agentHeldPath })).finally(() => (running = false))
     if (r.kind === 'ok') {
       lastSync = Date.now()
       syncError = null
@@ -327,7 +329,7 @@ async function pullOnOpen(root: string) {
   if (!settings.app().sync.pullOnOpen || !(await git.hasRemote(root))) return
   try {
     setSyncing({ step: 'pull' })
-    const r = await tracked((signal) => git.pull(root, { device: DEVICE, deviceId: thisDeviceId(), signal, ...netLimits })).finally(() => setSyncing(null))
+    const r = await tracked((signal) => git.pull(root, { device: DEVICE, deviceId: thisDeviceId(), signal, ...netLimits, keep: agentHeldPath })).finally(() => setSyncing(null))
     if (vault?.root !== root) return
     if (r.kind === 'ok' && (r.pulled || r.conflicts.length)) rescanSearch()
     if (r.kind === 'ok' && r.conflicts.length) notify(t('已同步 · 冲突 · {n}', { n: conflictUnits(r.conflicts) }))

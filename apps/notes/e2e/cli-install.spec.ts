@@ -141,23 +141,37 @@ test('A7：claude 用着用着坏了：那一问的回答处是「装了但不�
   }
 })
 
-test('A7：claude -p 什么都没吐就退出、auth status 说没登录：认成没登录、出登录卡', async () => {
-  // --version 正常、-p 没输出退出 0、auth status 回没登录的 JSON（老版本没登录时就是这样）
-  const silent = `case "$1" in --version) echo "2.1.330 (Claude Code)";; auth) echo '{"loggedIn": false, "authMethod": "none"}'; exit 1;; *) cat > /dev/null; exit 0;; esac`
-  const f = home({ claude: silent })
-  const run = await launch(files, f.env)
-  const { page } = run
-  try {
-    await ask(page, '你好')
-    const card = chat(page).getByTestId('ai-login')
-    await expect(card).toBeVisible({ timeout: 15_000 })
-    await expect(card).toHaveAttribute('data-mode', 'login')
-    await expect(chat(page)).not.toContainText('中途退出了')
-  } finally {
-    await run.close()
-    f.done()
-  }
-})
+// 全能模式开着（AI 对话默认）是一段对话一个常驻进程、标准输入一直开着（task-wejy8），关着是一问一答、话给完就关标准输入：两条路同一套认法（agent/index.ts 的 diagnose）
+for (const omni of [true, false]) {
+  test(`A7：claude -p 什么都没吐就退出、auth status 说没登录：认成没登录、出登录卡（全能模式${omni ? '开' : '关'}）`, async () => {
+    // --version 正常、-p 读了这一问没输出就退出 0、auth status 回没登录的 JSON（老版本没登录时就是这样）。
+    // 只读第一行就退：常驻进程的标准输入不关，读到底（cat）的假命令行会一直等着（真的命令行不会：2.1.340 读到一条就答，fix1211c 核过）
+    const silent = `case "$1" in --version) echo "2.1.330 (Claude Code)";; auth) echo '{"loggedIn": false, "authMethod": "none"}'; exit 1;; *) read -r _; exit 0;; esac`
+    const f = home({ claude: silent })
+    const run = await launch(files, f.env)
+    const { page } = run
+    try {
+      await openNote(page, '随手记')
+      await page.keyboard.press('Meta+j')
+      const sw = chat(page).getByTestId('ai-omni').getByRole('switch', { name: '全能模式' })
+      await expect(sw).toHaveAttribute('aria-checked', 'true')
+      if (!omni) {
+        await sw.click()
+        await expect(sw).toHaveAttribute('aria-checked', 'false')
+      }
+      const box = chat(page).getByRole('textbox', { name: '问 AI' })
+      await box.fill('你好')
+      await box.press('Enter')
+      const card = chat(page).getByTestId('ai-login')
+      await expect(card).toBeVisible({ timeout: 15_000 })
+      await expect(card).toHaveAttribute('data-mode', 'login')
+      await expect(chat(page)).not.toContainText('中途退出了')
+    } finally {
+      await run.close()
+      f.done()
+    }
+  })
+}
 
 test('A6：设置 › AI 命令行工具：没装的「安装」、不可用的「修复」，照官方命令装在家目录；装的时候写进度；没装上一句人话 +「看原话」', async () => {
   test.setTimeout(150_000)

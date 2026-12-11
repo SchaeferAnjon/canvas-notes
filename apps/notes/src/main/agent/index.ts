@@ -21,7 +21,7 @@ import { type ActTally, actScope, noTally } from '../../shared/ai-act'
 import { type AgentContext, type AiAct, type AiActArea, type AiEvent, type BridgeOp, type ChatSide, type EngineId, type EngineInfo, PARALLEL_MAX, type SideTurnRequest, type StoredMsg, type TurnRequest, type TurnResult } from '../../shared/agent'
 import type { AiCommitFailed, CommitInfo } from '../../shared/api'
 import { commitErrorText } from '../../shared/git-errors'
-import { type AiFeature, type AiPick, type AiPrefs, CLAUDE_DEFAULT, FEATURES, fitPick, MODEL_ID, type ModelOption, pickLabel, resolvePick } from '@cn/ai-engines/shared'
+import { type AiFeature, type AiPick, type AiPrefs, CLAUDE_DEFAULT, FEATURES, fitPick, MODEL_ID, type ModelOption, pickLabel, resolvePick, type SubAgent } from '@cn/ai-engines/shared'
 import { problemText } from '@cn/ai-engines/shared'
 import { usesOf } from '../../shared/ai-logo'
 import { checkMaterials, withMaterials } from '../../shared/materials'
@@ -40,7 +40,7 @@ import { logActivity } from '../activity'
 import type { Vault } from '../vault'
 import type { Size } from './board-ops'
 import { describeContext } from './context'
-import { brokenHint, checkCli, checkNow, type CliFound, COMMAND, createEngines, type Engine, type EngineImage, type EngineOutcome, type EngineRun, engineState, forgetChecks, INSTALL_HINT, LABELS, loadShellPath, locateCli, pickedCli, refreshAll, sessionOf, setCustomCli, sideTurnPrompt, startEngineWatch, updateNow, watching, whereOf } from '@cn/ai-engines'
+import { type AgentBook, agentBook, brokenHint, checkCli, checkNow, type CliFound, COMMAND, createEngines, type Engine, type EngineImage, type EngineLaterReply, type EngineOutcome, type EngineRun, type EngineStep, engineState, forgetChecks, INSTALL_HINT, LABELS, loadShellPath, locateCli, pickedCli, refreshAll, sessionOf, setCustomCli, sideTurnPrompt, startEngineWatch, updateNow, watching, whereOf } from '@cn/ai-engines'
 import { fakeCodexModels, fakeEngine } from './fake-engine'
 import { pastedImages } from '../pasted'
 import { type McpServer, startMcpServer, type ToolSpec } from './mcp-server'
@@ -58,7 +58,7 @@ import { clipMarkdown } from '../../shared/layout'
 import { atomicWrite, ChangedOutsideError, type FileStamp, readStamped } from '@cn/atomic'
 import { remindNewTimed } from '@cn/tasks'
 import { type StepConfirm, stepGate } from './step-gate'
-import { aiTurnBegin } from '../bulk'
+import { aiTurnBegin, setAgentHeld } from '../bulk'
 
 export { attachWeb, markedClips, unmarkClips } from './web'
 export { langTail, modeLine, MODES_RULE } from './modes'
@@ -183,6 +183,8 @@ interface Turn {
    * 先在手机上问、等回话（两分钟没回当「不要」）；Mac 右栏那种「先在对话里问一句、下一轮再做」的问法这一路不用
    */
   confirm?: PhoneConfirm
+  /** 后台子 Agent 那一段（bgTurn）：是哪段对话的 */
+  bg?: string
 }
 
 /** 手机上点头：id 是步骤行的编号（ask 那一帧换掉同一个 id 的那一行），label 是「等你点头：…」 */
@@ -209,7 +211,7 @@ let store: AgentStore
 const liveTurns = new Set<Turn>()
 /** 答完了、正在提交、还没告诉界面做完（end）的那几轮 */
 const closing = new Set<Turn>()
-/** 每一轮自己的令牌 → 那一轮（Claude Code 一轮一个进程，令牌写在那一轮的配置文件里） */
+/** 每一轮自己的令牌 → 那一轮（Claude Code 一轮一个进程，令牌写在那一轮的配置文件里；后台子 Agent 在跑、进程常驻时下一问接着用它那一个） */
 const byToken = new Map<string, Turn>()
 /** Codex、Gemini、OpenCode 的进程一直开着、令牌在起进程时给：一家一个令牌，算在这家正在答的最新那一轮上 */
 const engineTokens = new Map<EngineId, string>()
@@ -362,7 +364,8 @@ function releaseWrites(t: Turn) {
 /** 这个文件是别的一轮（还在答、还在提交）认领了的：它的锁、它点了名写的、它改了的 */
 function othersFile(t: Turn, path: string): boolean {
   if (writerOf(t, path)) return true
-  for (const o of [...liveTurns, ...closing]) if (o !== t && (o.named.has(path) || o.touched.has(path))) return true
+  // 后台子 Agent 那一段还认领它在跑时外面改的（开始前就没提交的不算）
+  for (const o of [...liveTurns, ...closing]) if (o !== t && (o.named.has(path) || o.touched.has(path) || (o.bg && o.external.has(path) && !o.before.has(path)))) return true
   return false
 }
 
@@ -923,6 +926,204 @@ function emit(id: number, e: AiEvent) {
   send('ai:event', id, e)
 }
 
+/** 命令行自己的一步换成步骤行（AI 对话、读 PDF、后台子 Agent 做完以后主 Agent 自己接着说的那一轮同一个说法） */
+function cliStep(id: string, st: EngineStep, root: string): Extract<AiEvent, { type: 'tool' }> {
+  const paths = st.tool === 'Glob' ? [] : stepPaths(st.tool, st.input, root)
+  return { type: 'tool', id, ...(host?.step?.(st.tool, st.input, root) ?? stepLabel(st.tool, st.input, root)), status: st.status, ...(st.detail ? { detail: st.detail } : {}), ...(paths.length ? { paths } : {}) }
+}
+
+// ---------- 后台子 Agent（task-wejy8） ----------
+
+/**
+ * 一段对话的后台子 Agent 往哪报（AI 对话、读 PDF、手机各给各的）：key 是这段对话（清单按它记），
+ * start / event / end 是子 Agent 做完以后主 Agent 自己接着说的那一轮（一条新的 AI 消息，编号 id）
+ */
+export interface LaterHost {
+  key: string
+  label: string
+  start(id: number, engine: EngineId): void
+  event(id: number, e: AiEvent): void
+  end(id: number, r: { text: string; error?: string; commit?: CommitInfo; kinds?: Record<string, string> }): void
+}
+
+/** 每段对话派过的子 Agent（registerAgent / hostAgent 时开） */
+let agents: AgentBook | null = null
+/** 清单变了还要告诉谁（手机那一路） */
+const agentWatchers = new Set<(key: string, list: SubAgent[]) => void>()
+/** 主 Agent 自己接着说的那一轮的消息编号：比界面自己发的（从 Date.now() 往上数）大得多，不撞 */
+let laterSeq = Date.now() * 1000
+
+function openAgents(dir: string) {
+  setAgentHeld({ path: agentHeld, any: () => bgTurns.size > 0 })
+  agents = agentBook({
+    file: join(dir, 'subagents.json'),
+    step: (tool, input, key) => {
+      const root = deps.vault()?.root ?? homedir()
+      // 子 Agent 写哪个库里的文件（Write、Edit 报了路径的）：记在它那一段上（点了名），做完连同它跑命令写的一起提交
+      const t = bgTurns.get(key)
+      if (t) noteStep(t, root, tool, input)
+      const s = host?.step?.(tool, input, root) ?? stepLabel(tool, input, root)
+      return s.code ? `${s.label} ${s.code}` : s.label
+    },
+    path: (abs) => {
+      const root = deps.vault()?.root
+      return (root && vaultRel(root, abs)) || abs
+    },
+    changed: (key, list) => {
+      send('ai:agents', key, list)
+      for (const f of agentWatchers) f(key, list)
+      // 有在跑的：这段对话的后台那一段开始（像一问一样记它改了什么）
+      if (list.some((a) => a.status === 'run')) void bgTurn(key)
+    },
+  })
+}
+
+// ---------- 后台子 Agent 那一段：和一问同一套记法、同一套提交（commitTurn） ----------
+
+/**
+ * 每段对话里子 Agent 在跑的那一段（key →）：一个 bg 的 Turn，在 liveTurns 里，所以
+ * - 编辑器存的字记进 own、外面改的记进 external（agentOwnWrite、agentExternal 照常记），
+ * - 它报了路径的写文件记进 named（noteStep）、跑过命令就 shell，
+ * - 它调我们的工具（两问之间带着常驻进程的令牌来）算在它头上（byToken）；
+ * 做完由 commitTurn 照每一问那套分：软件自己存的不算（除非外面又改了）、开始前就没提交的算用户的、别的一问认领的归那一问，
+ * 剩下的提交成「AI：子 Agent「…」」。它在跑时别的一问、自动提交都不收它认领的文件（othersFile、agentHeld）
+ */
+const bgTurns = new Map<string, Turn>()
+let bgSeq = 0
+/** 后台那一段要的 AbortSignal：不会停（停子 Agent 走引擎的 stop_task） */
+const NEVER = new AbortController().signal
+
+function bgTurn(key: string): Turn | null {
+  const had = bgTurns.get(key)
+  if (had) return had
+  const v = deps.vault()
+  if (!v) return null
+  const t: Turn = { noRemind: false, id: -2_000_000_000 - ++bgSeq, engine: 'claude', touched: new Map(), checked: new Set(), acts: new Set(), whole: new Set(), webLit: new Set(), docs: new Map(), boardTools: 0, tally: noTally(), signal: NEVER, omni: true, own: new Set(), external: new Set(), moved: new Map(), named: new Set(), shell: true, before: new Set(), wrote: false, emit: () => undefined, trail: [], startedAt: Date.now(), bg: key }
+  bgTurns.set(key, t)
+  liveTurns.add(t)
+  // 开始时库里就没提交的：不是它的（用户的字、派它的那一问还没提交的归那一问）
+  void git.status(v.root).then((st) => {
+    for (const x of st) if (!git.isInternalPath(x.path) && !othersFile(t, x.path)) t.before.add(x.path)
+  })
+  return t
+}
+
+/** 后台子 Agent 认领了这个文件（它点了名写的、它调我们工具改的、它在跑时外面改的）：自动提交先不收，等它做完单独提交 */
+export function agentHeld(path: string): boolean {
+  for (const t of bgTurns.values()) if (t.named.has(path) || t.touched.has(path) || (t.external.has(path) && !t.before.has(path))) return true
+  return false
+}
+
+/**
+ * 这段对话的子 Agent 都结束了（主 Agent 也报完了、或进程退了）：这一段收尾，照每一问那套提交一次。返回那次提交（报完的那条消息上画「已修改 · 撤销」）
+ */
+async function endBgTurn(key: string): Promise<TurnCommit | null> {
+  const t = bgTurns.get(key)
+  const v = deps.vault()
+  if (!t || !v || agents?.list(key).some((a) => a.status === 'run')) return null
+  bgTurns.delete(key)
+  liveTurns.delete(t)
+  closing.add(t)
+  for (const [tk, x] of byToken) if (x === t) byToken.delete(tk)
+  const names = agents?.list(key).filter((a) => a.endedAt !== undefined && a.endedAt >= t.startedAt).map((a) => a.name) ?? []
+  try {
+    // 不翻：提交说明（写进 Git，历史里认「AI：」开头）
+    return await commitTurn(v, t, `AI：子 Agent「${subject(names.join('、') || '后台')}」`)
+  } catch (e) {
+    console.error('子 Agent 改的文件没提交上', e)
+    return null
+  } finally {
+    closing.delete(t)
+    releaseWrites(t)
+  }
+}
+
+/** 主 Agent 自己接着说的一轮（子 Agent 做完、停下以后命令行自己起的）：一条新的 AI 消息，字和步骤照这一问的样子写进去；报完收尾那一段、带上提交 */
+function laterReply(h: LaterHost, engineId: EngineId, root: string): EngineLaterReply {
+  const id = ++laterSeq
+  h.start(id, engineId)
+  return {
+    onText: (delta) => h.event(id, { type: 'text', delta }),
+    onStep: (st) => h.event(id, cliStep(`later-${id}-${st.id}`, st, root)),
+    done: (r) => {
+      void endBgTurn(h.key).then((c) =>
+        h.end(id, { text: r.text.replace(/\n{3,}/g, '\n\n'), ...(r.error ? { error: r.error } : {}), ...(c?.commit ? { commit: c.commit, kinds: c.kinds } : {}) }),
+      )
+    },
+  }
+}
+
+/** 常驻进程退出了：它的令牌收回；这段对话没有在跑的子 Agent 了就收尾那一段（主 Agent 没来得及报的，提交照样做） */
+function laterClosed(h: LaterHost, token: string) {
+  for (const [tk] of byToken) if (tk === token) byToken.delete(tk)
+  mcp?.revoke(token)
+  void endBgTurn(h.key)
+}
+
+/** AI 对话那一段的后台事往界面报：主进程不认消息存在哪，交给界面写进 key 那段对话（ai-chats.ts） */
+const chatLater = (place: { key: string; label: string }): LaterHost => ({
+  key: place.key,
+  label: place.label,
+  start: (id, engine) => send('ai:later', { kind: 'start', key: place.key, label: place.label, id, engine }),
+  event: (id, e) => emit(id, e),
+  end: (id, r) => send('ai:later', { kind: 'end', key: place.key, label: place.label, id, ...r }),
+})
+
+/** 读 PDF 那边：key 是这份 PDF（加 reading: 前缀，和 AI 对话的地方分开） */
+export function readingLater(pdf: string, send: (channel: string, ...args: unknown[]) => void): LaterHost {
+  return {
+    key: `reading:${pdf}`,
+    label: pdf,
+    start: (id, engine) => send('reading:later', { kind: 'start', pdf, id, engine }),
+    event: (id, e) => send('reading:event', id, e),
+    end: (id, r) => send('reading:later', { kind: 'end', pdf, id, ...r }),
+  }
+}
+
+/** 手机那一路：清单变了就告诉它（mobile-ai 发给 iPad） */
+export function watchAgents(f: (key: string, list: SubAgent[]) => void): () => void {
+  agentWatchers.add(f)
+  return () => agentWatchers.delete(f)
+}
+
+/** 手机那一路：主 Agent 自己接着说的那几轮攒着，手机来问（POST /v1/agents）时带回去（这台设备的 key →） */
+const phoneReplies = new Map<string, { id: number; text: string; done: boolean; error?: string }[]>()
+
+/** 手机全能模式的一问（runPhoneTurn）：后台子 Agent 记在这台设备上，主 Agent 自己接着说的那一轮攒着等手机来拿 */
+function phoneLater(key: string): LaterHost {
+  const list = () => phoneReplies.get(key) ?? []
+  const put = (id: number, f: (r: { id: number; text: string; done: boolean; error?: string }) => { id: number; text: string; done: boolean; error?: string }) =>
+    phoneReplies.set(key, list().map((r) => (r.id === id ? f(r) : r)))
+  return {
+    key,
+    label: key,
+    start: (id) => phoneReplies.set(key, [...list(), { id, text: '', done: false }].slice(-10)),
+    event: (id, e) => e.type === 'text' && put(id, (r) => ({ ...r, text: r.text + e.delta })),
+    end: (id, r) => put(id, (x) => ({ ...x, text: r.text || x.text, done: true, ...(r.error ? { error: r.error } : {}) })),
+  }
+}
+
+/** 手机来问子 Agent（POST /v1/agents）：先做它要的（停掉、重新运行、收起），回清单和主 Agent 自己接着说的那几轮（答完的回过一次就不再带） */
+export function phoneAgents(key: string, act: { stop?: string; rerun?: string; clear?: boolean }) {
+  if (act.stop) subAgents.stop(key, act.stop)
+  const rerun = act.rerun ? subAgents.rerun(key, act.rerun) : null
+  if (act.clear) subAgents.clear(key)
+  const replies = phoneReplies.get(key) ?? []
+  const left = replies.filter((r) => !r.done)
+  if (left.length) phoneReplies.set(key, left)
+  else phoneReplies.delete(key)
+  return { list: subAgents.list(key), replies, ...(rerun ? { rerun } : {}) }
+}
+
+/** 子 Agent 那几样动作（界面、手机都走这里） */
+export const subAgents = {
+  list: (key: string) => agents?.list(key) ?? [],
+  stop: (key: string, id: string) => agents?.stop(key, id) ?? false,
+  stopReply: (key: string) => agents?.stopReply(key) ?? false,
+  rerun: (key: string, id: string) => agents?.rerun(key, id) ?? null,
+  clear: (key: string) => agents?.clear(key),
+}
+
 /** 这一轮用我们 MCP 的哪个令牌：Claude Code 一轮一个进程、一轮一个令牌；别家的进程一直开着，一家一个 */
 function tokenFor(server: McpServer, id: EngineId): { token: string; own: boolean } {
   if (id === 'claude') return { token: server.issue(), own: true }
@@ -1158,8 +1359,11 @@ export async function runAgentTurn(o: {
   aiWrote?: AiWrote
   /** 手机全能模式：要点头的那几下在手机上问（见 Turn.confirm） */
   confirm?: PhoneConfirm
+  /** 这一问派的后台子 Agent 记在哪段对话、做完以后主 Agent 自己接着说的那一轮往哪写（task-wejy8）；不给就不记 */
+  later?: LaterHost
 }): Promise<AgentTurnResult> {
   const v = needVault()
+  const eng = host?.engine?.(o.engine) ?? engine(o.engine)
   const t: Turn = { noRemind: NO_REMIND_RE.test(o.subject), id: o.id, engine: o.engine, touched: new Map(), checked: new Set(), acts: new Set(), whole: new Set(), webLit: new Set(), docs: new Map(), boardTools: 0, tally: noTally(), signal: o.ac.signal, omni: o.omni, own: new Set(), external: new Set(), moved: new Map(), named: new Set(), shell: false, before: new Set(), wrote: false, emit: o.emit, ...(o.aiWrote ? { aiWrote: o.aiWrote } : {}), ...(o.confirm ? { confirm: o.confirm } : {}), trail: [], startedAt: Date.now() }
   let outcome: EngineOutcome | null = null
   let error: string | undefined
@@ -1176,13 +1380,17 @@ export async function runAgentTurn(o: {
     await saveAll()
     if (o.omni) for (const p of await commitUserPending(v.root, t)) t.before.add(p)
     const server = await ensureMcp()
-    token = tokenFor(server, o.engine)
+    // 这段对话的常驻进程还开着（后台子 Agent 在跑）：这一问写进它，MCP 令牌接着用它起的时候那一个
+    // 只有权限、档没变时这一问才会写进常驻进程（全能模式关了、换了档另起一个，拿新令牌）
+    const liveToken = o.run.session ? eng.live?.(o.run.session, { omni: o.omni, ...(o.run.effort ? { effort: o.run.effort } : {}), ...(o.run.appendSystem ? { appendSystem: true } : {}), mcp: { url: '', token: '', tools: [] } })?.token : undefined
+    token = liveToken ? { token: liveToken, own: true } : tokenFor(server, o.engine)
     if (token.own) byToken.set(token.token, t)
     // 设置 › AI「给AI的长期说明」：放在这一问的最前面（AI 对话、读 PDF 都走这里）
     const note = store.prompt().trim()
     /** 点了「不要」的那几步（步骤行的 id）：它做完报出错时原因写「没点头」 */
     const denied = new Set<string>()
-    outcome = await (host?.engine?.(o.engine) ?? engine(o.engine)).run({
+    const tk = token.token
+    outcome = await eng.run({
       ...o.run,
       ...(note ? { prompt: `${userNoteLine(note)}${o.run.prompt}` } : {}),
       cwd: v.root,
@@ -1198,13 +1406,16 @@ export async function runAgentTurn(o: {
       // 命令行自己的那一步（全能模式下跑命令、写文件、上网搜）：在做转圈、做完绿勾，和我们工具的步骤行一样
       onStep: (st) => {
         if (st.status === 'run') noteStep(t, v.root, st.tool, st.input)
-        const paths = st.tool === 'Glob' ? [] : stepPaths(st.tool, st.input, v.root)
         // 没点头、挡下的那一步：原因写「没点头」（Claude Code 报的是「PreToolUse:Bash hook error: …」，Codex 是 declined，Gemini、OpenCode 是 rejected）
         const detail = st.status === 'err' && (denied.has(`${t.id}-${st.id}`) || st.detail?.includes(noText().slice(0, 12))) ? '没点头' : st.detail
-        o.emit({ type: 'tool', id: `${t.id}-${st.id}`, ...(host?.step?.(st.tool, st.input, v.root) ?? stepLabel(st.tool, st.input, v.root)), status: st.status, ...(detail ? { detail } : {}), ...(paths.length ? { paths } : {}) })
+        o.emit(cliStep(`${t.id}-${st.id}`, { ...st, ...(detail ? { detail } : {}) }, v.root))
       },
+      // 后台子 Agent（Claude Code 全能模式）：清单记在这段对话上，做完以后主 Agent 自己接着说的那一轮写进这段对话；
+      // 常驻进程退了，这一问的 MCP 令牌才收回
+      ...(o.later && agents ? { later: agents.later(o.later.key, eng, () => laterReply(o.later!, o.engine, v.root), () => laterClosed(o.later!, tk)) } : {}),
       signal: o.ac.signal,
     })
+    if (o.later) agents?.bind(o.later.key, outcome.session)
   } catch (e) {
     error = (e as Error).name === 'AbortError' || o.ac.signal.aborted ? '停下了' : await diagnose(o.engine, explain(o.engine, String((e as Error).message ?? e)))
     session = sessionOf(e)
@@ -1214,8 +1425,15 @@ export async function runAgentTurn(o: {
     if (t.omni) omniEndedAt = Date.now()
     turns.delete(o.id)
     if (token?.own) {
-      byToken.delete(token.token)
-      mcp?.revoke(token.token)
+      // 常驻进程还开着（后台子 Agent 在跑）：令牌留给它，两问之间子 Agent 调我们的工具算在它那一段上（bgTurn），
+      // 下一问接着用；进程退出时收回（laterClosed）
+      const sess = outcome?.session ?? session ?? o.run.session
+      const bg = o.later && sess && eng.live?.(sess)?.token === token.token ? bgTurn(o.later.key) : null
+      if (bg) byToken.set(token.token, bg)
+      else {
+        byToken.delete(token.token)
+        mcp?.revoke(token.token)
+      }
     }
     // 网页里的指针收起，剪下的标记留着
     if (t.acts.has('web')) await web.endWebAct()
@@ -1349,6 +1567,7 @@ async function runTurn(req: TurnRequest): Promise<TurnResult> {
       subject: req.subject ?? req.text,
       emit: (e) => emit(req.id, e),
       aiWrote: wrote,
+      ...(place ? { later: chatLater(place) } : {}),
       run: {
         ...picked,
         // 开头一行是现在开没开全能模式（系统提示在一个会话里定死了，开关随时会换）；【AI 块】这一问往笔记里新加的段落包成的头；
@@ -1407,6 +1626,8 @@ export async function runPhoneTurn(o: {
   confirm: PhoneConfirm
   /** 一起给的图（圈的那一块、贴进来的、公式截图；where 里说了第几张是什么） */
   images?: EngineImage[]
+  /** 这台设备（phone:<设备编号>）：后台子 Agent 记在它上面（task-wejy8） */
+  key?: string
 }): Promise<{ commit: CommitInfo | null; kinds: Record<string, string>; failed?: AiCommitFailed; error?: string }> {
   const v = needVault()
   const engineId: EngineId = chatPick().engine
@@ -1429,6 +1650,7 @@ export async function runPhoneTurn(o: {
       },
       aiWrote: wrote,
       confirm: o.confirm,
+      ...(o.key ? { later: phoneLater(o.key) } : {}),
       run: {
         ...chatRun(engineId, {}),
         // ui-text-keep：写给 AI 的提示词，不在界面上
@@ -1898,9 +2120,12 @@ export function hostAgent(h: AgentHost) {
   host = h
   deps = { win: () => null, vault: h.vault }
   store = h.store
+  openAgents(join(app.getPath('userData'), 'ai'))
   setCustomCli(store.cliPaths())
   app.on('will-quit', () => {
     engines.dispose()
+    // 软件退出：还在跑的子 Agent 跟着没了，马上记成中断了（进程报退出可能赶不上软件退出）
+    agents?.flush(true)
     void mcp?.close()
   })
 }
@@ -1909,6 +2134,7 @@ export function registerAgent(d: AgentDeps) {
   deps = d
   store = new AgentStore(join(app.getPath('userData'), 'ai'))
   initSources(join(app.getPath('userData'), 'ai'))
+  openAgents(join(app.getPath('userData'), 'ai'))
   setCustomCli(store.cliPaths())
   // 后台盯着各家命令行（版本、自查、模型、新版本）：测试实例默认不盯，CN_ENGINE_WATCH=1 才盯（e2e 用假命令行）
   startEngineWatch({ dir: join(app.getPath('userData'), 'ai'), changed: () => send('ai:prefs:changed'), enabled: REAL_FIND() && (process.env.CN_E2E !== '1' || process.env.CN_ENGINE_WATCH === '1') })
@@ -2045,6 +2271,20 @@ export function registerAgent(d: AgentDeps) {
   })
   ipcMain.handle('ai:turn', (_e, req: TurnRequest) => runTurn(req))
   ipcMain.handle('ai:turn:stop', (_e, id: number) => turns.get(id)?.abort())
+  // 后台子 Agent（task-wejy8）：key 是对话那一段（AI 对话的地方、读 PDF 的 reading:<路径>）
+  const agentKey = (k: unknown) => {
+    if (typeof k !== 'string' || !k || k.length > 4000) throw new Error('AI 参数不对')
+    return k
+  }
+  const agentId = (x: unknown) => {
+    if (typeof x !== 'string' || !/^[\w-]{1,120}$/.test(x)) throw new Error('AI 参数不对')
+    return x
+  }
+  ipcMain.handle('ai:agents', (_e, key: unknown) => subAgents.list(agentKey(key)))
+  ipcMain.handle('ai:agents:stop', (_e, key: unknown, id: unknown) => subAgents.stop(agentKey(key), agentId(id)))
+  ipcMain.handle('ai:agents:rerun', (_e, key: unknown, id: unknown) => subAgents.rerun(agentKey(key), agentId(id)))
+  ipcMain.handle('ai:agents:clear', (_e, key: unknown) => subAgents.clear(agentKey(key)))
+  ipcMain.handle('ai:later:stop', (_e, key: unknown) => subAgents.stopReply(agentKey(key)))
   // 对话按地方存（D 组 CN-132）：每个文件、文件夹、首页、收件箱各一份
   ipcMain.handle('ai:chat:load', (_e, place: unknown) => {
     const v = deps.vault()
@@ -2155,6 +2395,8 @@ export function registerAgent(d: AgentDeps) {
   })
   app.on('will-quit', () => {
     engines.dispose()
+    // 软件退出：还在跑的子 Agent 跟着没了，马上记成中断了（进程报退出可能赶不上软件退出）
+    agents?.flush(true)
     void mcp?.close()
   })
 }

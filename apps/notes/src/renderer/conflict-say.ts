@@ -4,6 +4,23 @@
  */
 import { titleOf } from '../shared/layout'
 import { t } from '../shared/i18n'
+import { app } from './ctx/actions'
+
+/** 冲突那句停多久：同白板那条、同 @cn/design 提示带按钮的默认（ACTION_MS） */
+export const CONFLICT_MS = 8000
+
+/**
+ * 另存出来的那份后面的「打开」：开那份文件。外部版本存成的冲突副本（文档、白板、自由白板）、原文件写不进去另存的那篇（App）
+ * 都用这一颗（同 iPhone / iPad 的 ToastAct.openCopy：同一个词、go-to-file 图标）
+ */
+export const openCopyAct = (copy: string) => ({ label: t('打开'), icon: 'go-to-file' as const, run: () => app().openFile(copy) })
+
+/**
+ * 软件底部（左栏最下面）说冲突那一句：警告样子，停 CONFLICT_MS；出了副本带「打开」，存副本失败的（copy 为 null）不带，没有副本可开。
+ * 文档里打字撞上（note-doc.ts）、自由白板改卡撞上（BoardView）、文档白板改卡时关了弹层（DocBoardView）都走这里
+ */
+export const tellConflict = (text: string, copy: string | null) =>
+  app().toast({ text, icon: 'warning', tone: 'warn', ms: CONFLICT_MS, ...(copy ? { act: openCopyAct(copy) } : {}) })
 
 /** 改的不是同一处，合在一起了 */
 export const sayMerged = (path: string) => t('《{name}》在外部被修改，已合并，正在输入的内容均已保留', { name: titleOf(path) })

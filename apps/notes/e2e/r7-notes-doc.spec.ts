@@ -405,7 +405,11 @@ test('以前格式的笔记照旧读得回来、照旧显示（我的疑惑、�
     if (!(await tabOn(page).textContent())?.includes('第3讲.pdf')) await openPdf(page)
     if (!(await ai(page).isVisible())) await page.keyboard.press('Meta+j')
     await expect(ai(page).getByTestId('reading-msg')).toHaveCount(1)
-    // 同一处接着问
+    // 同一处接着问：翻到那一处所在的第 2 页再问（task-wejy8 起没选中的问跟着现在看的那一页，在别的页问是新的一处）
+    await page.getByTestId('pdf-pager').getByRole('button').click()
+    await page.getByRole('textbox', { name: '跳到第几页' }).fill('2')
+    await page.getByRole('textbox', { name: '跳到第几页' }).press('Enter')
+    await expect(ai(page).getByTestId('reading-sees')).toContainText('第 2 / 5 页')
     const ta = ai(page).getByRole('textbox', { name: '问 AI' })
     await ta.fill('那第二条呢？')
     await ta.press('Enter')

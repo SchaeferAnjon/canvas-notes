@@ -10,7 +10,7 @@ import type { EngineId, ToolStep } from '../../shared/agent'
 import { type AiPick, canSeeImages, convPick, pickLabel, pickReq } from '@cn/ai-engines/shared'
 import { imageNames, type Material, PASTED_NAME, shiftMarks } from '../../shared/materials'
 import { blocksRect, locateShot } from '../../shared/locate'
-import { type AskResult, type ReadingChat, type ReadingMsg, type ReadingSide, type ReadingState, type ReadingThread, readLine, withoutVizMark } from '../../shared/reading'
+import { type AskResult, type ReadingChat, type ReadingLater, type ReadingMsg, type ReadingSide, type ReadingState, type ReadingThread, readLine, withoutVizMark } from '../../shared/reading'
 import { titleOf } from '../../shared/layout'
 import { fmtTime, timeUrl, videoAt } from '../../shared/video'
 import { videoOfPage } from '../video/store'
@@ -70,6 +70,8 @@ export interface Queued {
   pasted: string[]
   page?: number
   mats?: Material[]
+  /** 点明接着哪一处问（笔记里「看不懂」那一段的「问 AI」）：不管现在看的是哪一页 */
+  thread?: string
 }
 
 export interface Reading {
@@ -328,6 +330,7 @@ const settled = (m: ReadingMsg): ReadingMsg =>
 export async function load(pdf: string) {
   if (!listening) {
     listening = true
+    ipcOn(window.cnReading.onLater, 'cnReading.onLater')(onLater)
     ipcOn(window.cnReading.onAsk, 'cnReading.onAsk')((id, e) => (e.type === 'text' ? onAskText(id, e.delta) : onAskStep(id, { id: e.id, label: e.label, ...(e.code ? { code: e.code } : {}), status: e.status, ...(e.detail ? { detail: e.detail } : {}), ...(e.paths?.length ? { paths: e.paths } : {}) })))
   }
   if (get(pdf).loaded) return
@@ -452,7 +455,7 @@ export async function askConfused(pdf: string, s: AskSection) {
     save(pdf)
   }
   update(pdf, () => ({ activeThread: s.id, pending: null }))
-  await send(pdf, confusedAsk(c.text))
+  await send(pdf, confusedAsk(c.text), [], { thread: s.id })
 }
 
 const patchMsg = (pdf: string, id: number, p: Partial<ReadingMsg>) => {
@@ -627,16 +630,16 @@ export async function cropOf(pdf: string, page: number, rect?: Rect) {
 }
 
 /**
- * 发出去：有框好的那块就新开一处；没有就接着上一处追问（还没问过的话，问的是正在看的这一页）。
+ * 发出去：有框好的那块就新开一处；没有就接着上一处追问（还没问过、上一处在别的页时，问的是正在看的这一页；o.thread 点明接着哪一处）。
  * 回答出来以后在后台记进笔记，不让人等。
  */
-export async function send(pdf: string, text: string, pasted: string[] = [], o: { page?: number; mats?: Material[] } = {}) {
+export async function send(pdf: string, text: string, pasted: string[] = [], o: { page?: number; mats?: Material[]; thread?: string } = {}) {
   const r = get(pdf)
   const mats = o.mats ?? []
   if (!text.trim() && !mats.length) return
   if (r.running !== null) {
     // 还在答上一问：排在队尾，答完依次发（CN-28/30）。点浮条按钮、输入框回车、⌘↵ 都走这里
-    update(pdf, (x) => ({ queued: [...x.queued, { text: text.trim(), pasted, ...(o.page ? { page: o.page } : {}), ...(mats.length ? { mats } : {}) }] }))
+    update(pdf, (x) => ({ queued: [...x.queued, { text: text.trim(), pasted, ...(o.page ? { page: o.page } : {}), ...(mats.length ? { mats } : {}), ...(o.thread ? { thread: o.thread } : {}) }] }))
     return
   }
   // 一开始就记下「在发了」（不等建对话、存截图那几步）：连点两下第二下进不来；
@@ -645,17 +648,48 @@ export async function send(pdf: string, text: string, pasted: string[] = [], o: 
   const p = r.pending
   update(pdf, (x) => ({ running: aiId, sent: x.sent + 1, pending: null }))
   try {
-    await ask(pdf, aiId, p, text, pasted, mats)
+    await ask(pdf, aiId, p, text, pasted, mats, o.thread)
   } finally {
     if (p?.url) URL.revokeObjectURL(p.url)
     update(pdf, () => ({ running: null }))
   }
-  // 答的时候排着的：发排在最前的那一问，后面的接着排（点了停下、标签关了的，queued 已经清掉了）
+  sendQueued(pdf)
+}
+
+/** 答的时候排着的：发排在最前的那一问，后面的接着排（点了停下、标签关了的，queued 已经清掉了） */
+function sendQueued(pdf: string) {
   const [q, ...rest] = get(pdf).queued
   if (!q) return
   update(pdf, () => ({ queued: rest }))
   if (q.page) void sendWithPage(pdf, q)
-  else void send(pdf, q.text, q.pasted, q.mats ? { mats: q.mats } : {})
+  else void send(pdf, q.text, q.pasted, { ...(q.mats ? { mats: q.mats } : {}), ...(q.thread ? { thread: q.thread } : {}) })
+}
+
+/** 这份 PDF 的对话在子 Agent 条里认的 key（主进程 readingLater 同一个写法） */
+export const agentKey = (pdf: string) => `reading:${pdf}`
+
+/**
+ * 后台子 Agent 做完以后主 Agent 自己接着说了一轮（task-wejy8）：这份的对话里接着最后那一处加一条 AI 消息，答着的时候算在答
+ * （再发的排队、停下停的是它），答完照常发排着的。不记进笔记（不是用户问的一问）
+ */
+function onLater(e: ReadingLater) {
+  const r = docs.get(e.pdf)
+  if (!r?.loaded) return
+  if (e.kind === 'start') {
+    const last = r.state.msgs.at(-1)
+    const thread = r.activeThread ?? last?.thread
+    if (!thread) return
+    const page = r.state.threads.find((t) => t.id === thread)?.page ?? last?.page
+    const msg: ReadingMsg = { id: e.id, role: 'ai', thread, text: '', time: Date.now(), ...(page !== undefined ? { page } : {}), engine: e.engine }
+    update(e.pdf, (x) => ({ ...(x.running === null ? { running: e.id } : {}), state: { ...x.state, msgs: [...x.state.msgs, msg] } }))
+    return
+  }
+  patchMsg(e.pdf, e.id, { ...(e.text ? { text: e.text } : {}), ...(e.error && !e.text ? { error: e.error } : {}), ...(e.commit ? { change: { commit: e.commit, kinds: e.kinds ?? {} } } : {}) })
+  if (e.commit) window.dispatchEvent(new CustomEvent(AI_CHANGED))
+  save(e.pdf)
+  if (get(e.pdf).running !== e.id) return
+  update(e.pdf, () => ({ running: null }))
+  sendQueued(e.pdf)
 }
 
 /**
@@ -676,7 +710,8 @@ async function sendWithPage(pdf: string, q: Queued) {
   if (!ask.detail.taken) return send(pdf, q.text, q.pasted, q.mats ? { mats: q.mats } : {})
 }
 
-async function ask(pdf: string, aiId: number, p: Pending | null, text: string, pasted: string[], mats: Material[]) {
+/** at：点明接着哪一处（send 的 o.thread） */
+async function ask(pdf: string, aiId: number, p: Pending | null, text: string, pasted: string[], mats: Material[], at?: string) {
   const r = get(pdf)
   const now = Date.now()
   // 谁来答、模型、effort：这份 PDF 的对话选的（没选过用「AI 对话」那一行），回答头上写全
@@ -713,7 +748,10 @@ async function ask(pdf: string, aiId: number, p: Pending | null, text: string, p
     // 网页那边的框和工具条收起来
     if (p.web && /^https?:/i.test(p.web.url)) clearWebBox(webHost()?.view() ?? null)
   } else {
-    thread = r.state.threads.find((t) => t.id === r.activeThread)
+    thread = r.state.threads.find((t) => t.id === (at ?? r.activeThread))
+    // 没框没选（task-wejy8）：上一处在别的页（翻走了），不接着它问，在正在看的这一页新开一处（点明接着哪一处的照它）。
+    // 以前一直接着上一处：问的页、给 AI 的那页的字、选中的那段都停在上一处（第 23 页问，AI 读的是第 1 页、每次都带着第 1 页选的那段）
+    if (thread && !at && /\.pdf$/i.test(pdf) && !thread.web && thread.page !== r.state.page) thread = undefined
     // 没框没选、贴了截图（粘贴、拖进来的）问（0.5.9）：认截图里的字定是哪一页，和上一处同一页才接着问，不然新开一处
     const shot = /\.pdf$/i.test(pdf) ? shotOf(mats) : undefined
     if (shot) {
@@ -729,6 +767,8 @@ async function ask(pdf: string, aiId: number, p: Pending | null, text: string, p
     }
   }
   const th = thread
+  /** 这一处的头一问（这一问还没加进去） */
+  const first = !r.state.msgs.some((m) => m.thread === th.id && m.role === 'user')
   // 视频问框带过来的那一处（adoptVideoQa）：在这里第一次问 AI 时附上框的那一帧（之后接着这个会话，不再附）
   const carried = !p && th.web?.t !== undefined && th.crop && !r.state.msgs.some((m) => m.thread === th.id && m.role === 'ai' && m.engine) ? th.crop : undefined
   // 记不记按发问那一刻的「记笔记」开关算（关掉后再答完的这一问也不记）
@@ -758,7 +798,6 @@ async function ask(pdf: string, aiId: number, p: Pending | null, text: string, p
   let formulaRead = ''
   if (/\.pdf$/i.test(pdf) && !image && !carried && th.page > 0) {
     try {
-      const first = !r.state.msgs.some((m) => m.thread === th.id && m.role === 'user')
       const picks = await formulaPicks(pdf, th.page, text, first)
       if (picks.length && canSeeImages(engine)) {
         formulas = await formulaCrops(pdf, picks)
@@ -768,12 +807,14 @@ async function ask(pdf: string, aiId: number, p: Pending | null, text: string, p
       console.error('公式那几块没截成', e)
     }
   }
+  // 选中的那段只跟着选它的那一问（task-wejy8）：同一处接着问的不再告诉 AI「他选中了这段字」（视频、网页那一处照旧带着，它们靠那一块接着问）
+  const forAi = !first && th.quote && !th.web ? (({ quote: _, ...rest }) => rest)(th) : th
   const res = await window.cnReading.ask({
     id: aiId,
     pdf,
     hash: get(pdf).hash,
     engine,
-    thread: th,
+    thread: forAi,
     text: text.trim(),
     images: image ? [image] : carried ? [carried] : [],
     ...(images.length ? { pasted: images } : {}),
@@ -1114,6 +1155,8 @@ export function stop(pdf: string) {
   const id = get(pdf).running
   update(pdf, dropQueue)
   if (id !== null) void window.cnReading.stop(id)
+  // 子 Agent 做完以后主 Agent 自己接着说的那一轮：停的是它（子 Agent 不停）
+  if (id !== null) void window.cn.aiLaterStop(agentKey(pdf))
 }
 
 /**

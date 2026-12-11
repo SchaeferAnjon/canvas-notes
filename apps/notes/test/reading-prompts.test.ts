@@ -1,5 +1,6 @@
 import { formulaImagesNote, type PdfBlock } from '@cn/format'
 import { describe, expect, it } from 'vitest'
+import { BG_AGENT_RULE } from '@cn/ai-engines/shared'
 import { askPrompt, fullTextOf, noteDigest, sidePrompt, TUTOR_SYSTEM, TUTOR_VERSION } from '../src/main/reading/prompts'
 import { AGENT_SYSTEM, AGENT_VERSION, langTail, modeLine, MODES_RULE } from '../src/main/agent/index'
 import { system as commandSystem } from '../src/renderer/ai-commands'
@@ -148,7 +149,9 @@ describe('两种模式怎么告诉 AI（2026-11-19，全能模式默认开）', 
 
   it('每条消息开头的【模式】：开着说能做什么、工作目录是库；关着说做不了什么、怎么打开', () => {
     const on = modeLine(true, 'claude', '/库')
-    expect(on.split('\n')[0]).toBe('【模式】全能模式开着：和在终端里用 Claude Code 一样，能读写这台 Mac 上的文件、跑命令、上网、开子 Agent，不用先问；工作目录是库（/库）。')
+    expect(on.split('\n')[0]).toBe('【模式】全能模式开着：和在终端里用 Claude Code 一样，能读写这台 Mac 上的文件、跑命令、上网、开子 Agent，不用先问；工作目录是库（/库）。' + BG_AGENT_RULE)
+    // 派子 Agent 放后台（task-wejy8）只说给 Claude Code
+    expect(modeLine(true, 'codex', '/库')).not.toContain('run_in_background')
     const off = modeLine(false, 'codex', '/库')
     expect(off).toContain('【模式】全能模式关着：只在库里动手')
     expect(off).toContain('在 AI 输入框下面打开「全能模式」')

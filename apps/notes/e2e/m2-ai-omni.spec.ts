@@ -61,16 +61,15 @@ test('全能模式开关：默认开着，悬停说清两种模式；点一下�
     await openAi(page)
     const sw = chat(page).getByRole('switch', { name: '全能模式' })
     await expect(sw).toHaveAttribute('aria-checked', 'true')
-    await expect(chat(page).getByTestId('ai-omni')).toContainText('全能模式可读写本机文件、运行命令、联网')
-    // 开关在输入框下面，左边和输入框里的「+」对齐（照 Dispatch 输入框下面的权限那一行）
-    // （2026-11-24 起中间夹着「记笔记 ·《…》｜ 旁支」那一排：它紧贴输入框，全能模式紧贴它）
+    // 开关在输入框下面那一排（task-wejy8：和「记笔记 ·《…》· 旁支」同一排，在竖线后面），后面不跟一句说明（能做什么在悬停提示里）
+    await expect(chat(page).getByTestId('ai-omni')).toHaveText('全能模式')
     const input = (await chat(page).getByTestId('ai-input').boundingBox())!
     const noteRow = (await chat(page).getByTestId('ai-note-sw').boundingBox())!
     const line = (await chat(page).getByTestId('ai-omni').boundingBox())!
     expect(noteRow.y).toBeGreaterThan(input.y + input.height)
     expect(noteRow.y - (input.y + input.height)).toBeLessThan(8)
-    expect(line.y).toBeGreaterThanOrEqual(noteRow.y + noteRow.height)
-    expect(line.y - (noteRow.y + noteRow.height)).toBeLessThan(8)
+    expect(Math.abs(line.y + line.height / 2 - (noteRow.y + noteRow.height / 2))).toBeLessThan(2)
+    expect(line.x).toBeGreaterThan(noteRow.x + noteRow.width)
     // 悬停：两种模式各能做什么，一种一段；左边和开关对齐、不伸出右栏
     await sw.hover()
     const tip = page.getByTestId('tooltip')
@@ -81,13 +80,16 @@ test('全能模式开关：默认开着，悬停说清两种模式；点一下�
     ])
     const tb = (await tip.boundingBox())!
     const cell = (await chat(page).boundingBox())!
-    expect(Math.abs(tb.x - (await sw.boundingBox())!.x)).toBeLessThan(2)
-    expect(tb.x + tb.width).toBeLessThanOrEqual(cell.x + cell.width + 1)
+    // 全能模式在这一排靠右（task-wejy8；以前开关在最左，左边对齐）：提示从开关右边往左伸、往上弹，收在右栏里离两边 12，不伸进中间栏；盖得住开关的横向位置
+    const sb = (await sw.boundingBox())!
+    expect(tb.y + tb.height).toBeLessThanOrEqual(sb.y)
+    expect(tb.x).toBeGreaterThanOrEqual(cell.x + 11)
+    expect(tb.x + tb.width).toBeLessThanOrEqual(cell.x + cell.width - 11)
+    expect(tb.x).toBeLessThanOrEqual(sb.x)
     await send(page, '现在是什么模式')
     await expect((await answered(page)).locator('.txt')).toHaveText('引擎拿到的：全能模式开着；话里写的：全能模式开着。')
     await sw.click()
     await expect(sw).toHaveAttribute('aria-checked', 'false')
-    await expect(chat(page).getByTestId('ai-omni')).toContainText('关闭时：仅在库内新建、重命名、移动、删除笔记')
     await send(page, '现在是什么模式')
     await expect((await answered(page)).locator('.txt')).toHaveText('引擎拿到的：全能模式关着；话里写的：全能模式关着。')
     expect(JSON.parse(readFileSync(join(run.userData, 'ai/settings.json'), 'utf8')).omni).toBe(false)

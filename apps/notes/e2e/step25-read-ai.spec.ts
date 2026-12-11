@@ -140,7 +140,7 @@ test('AI 还在答时框一块点「讲解」：排在后面（输入框上写�
     await expect(ai(page).getByTestId('reading-att').locator('img')).toBeVisible()
     await cap(page).getByRole('button', { name: /^讲解/ }).click()
     // 排上了：输入框上面一行写着，框的工具条收起，图还挂着
-    await expect(ai(page).getByTestId('reading-queued')).toContainText('答完上一问自动发出：给我讲解一下')
+    await expect(ai(page).getByTestId('reading-queued')).toContainText('排队中：给我讲解一下')
     await shotWindow(run, 'r1-queued')
     await expect(cap(page)).toHaveCount(0)
     await expect(ai(page).getByTestId('reading-att')).toBeVisible()

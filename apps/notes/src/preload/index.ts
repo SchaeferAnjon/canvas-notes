@@ -303,6 +303,21 @@ const api: CnApi = {
     ipcRenderer.on('ai:event', h)
     return () => ipcRenderer.removeListener('ai:event', h)
   },
+  aiAgents: (key) => ipcRenderer.invoke('ai:agents', key),
+  aiAgentStop: (key, id) => ipcRenderer.invoke('ai:agents:stop', key, id),
+  aiAgentRerun: (key, id) => ipcRenderer.invoke('ai:agents:rerun', key, id),
+  aiAgentsClear: (key) => ipcRenderer.invoke('ai:agents:clear', key),
+  aiLaterStop: (key) => ipcRenderer.invoke('ai:later:stop', key),
+  onAiAgents(cb) {
+    const h = (_e: unknown, key: string, list: Parameters<typeof cb>[1]) => cb(key, list)
+    ipcRenderer.on('ai:agents', h)
+    return () => ipcRenderer.removeListener('ai:agents', h)
+  },
+  onAiLater(cb) {
+    const h = (_e: unknown, e: Parameters<typeof cb>[0]) => cb(e)
+    ipcRenderer.on('ai:later', h)
+    return () => ipcRenderer.removeListener('ai:later', h)
+  },
   onAiAct(cb) {
     const h = (_e: unknown, a: Parameters<typeof cb>[0]) => cb(a)
     ipcRenderer.on('ai:act', h)

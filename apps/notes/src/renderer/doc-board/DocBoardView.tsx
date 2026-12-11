@@ -76,7 +76,8 @@ import { app } from '../ctx/actions'
 import { aiBlockSig, findAiBlock } from '../side/side-core'
 import { type Spot } from '../side/file-side'
 import { type MenuEntry, showMenu } from '../ctx/menu'
-import { sayCardBack, sayMerged, saySameSpot } from '../conflict-say'
+import { CONFLICT_MS, openCopyAct, sayCardBack, sayMerged, saySameSpot, tellConflict } from '../conflict-say'
+import { errText } from '../plugins/host'
 import { useVaultFiles } from '../files/store'
 import { composing } from '../ime'
 import { type CaptureRequest, openCapture, setBoardCapture } from '../mindmap/capture-store'
@@ -149,10 +150,8 @@ export interface DocBoardViewProps {
   onOpenDoc(pos: number): void
   /** 改字的框开着时登记一个「把框里的字存回去」（关标签、关窗口、退出时叫）；关了登记 null */
   onDraft?(flush: (() => void) | null): void
-  /** 底栏提示（全软件那条）：关标签、退出时存回去的冲突说在这里 */
-  onNotice(text: string): void
-  /** 这篇存盘撞上外部改动、出了冲突副本时叫（NoteDoc.onSameSpot）：白板底部也说这一句，点「打开」开冲突副本；卸下时登记 null */
-  onSameSpot?(f: ((said: string, copy: string) => void) | null): void
+  /** 这篇存盘撞上外部改动时叫（NoteDoc.onSameSpot）：由白板底部说这一句（软件底部不另说），出了冲突副本（copy）带「打开」；卸下时登记 null */
+  onSameSpot?(f: ((said: string, copy: string | null) => void) | null): void
   /** 子白板：建一块新白板，在新标签打开改名，返回它的名字 */
   onCreateSubBoard?(): Promise<string | null>
 }
@@ -191,8 +190,8 @@ interface Toast {
   text: string
   path?: string
   undo?: () => void
-  /** 出了冲突副本：图标换成警告，带「打开」开那份副本 */
-  conflict?: string
+  /** 冲突那句：图标换成警告；出了冲突副本（副本路径）带「打开」开那份副本，存副本失败（null）不带 */
+  conflict?: string | null
 }
 
 /** 量到的每张卡、每列在白板上的位置（白板坐标） */
@@ -353,6 +352,11 @@ export function DocBoardView(props: DocBoardViewProps) {
     }
   }
   const setToast = (t: Toast | null) => setToastState(t)
+  /** 冲突副本那颗「打开」：和软件底部那颗是同一颗（conflict-say.ts 的 openCopyAct）；白板这条跟着 toast 挂着，点了先收起 */
+  const openCopy = (copy: string) => {
+    const a = openCopyAct(copy)
+    return { ...a, run: () => (setToast(null), a.run()) }
+  }
 
   // ----- 写回：每个动作一步，撤回只撤这块白板自己做过的 -----
   /**
@@ -456,7 +460,7 @@ export function DocBoardView(props: DocBoardViewProps) {
   }, [props.active, props.readOnly])
   useEffect(() => {
     if (!toast) return
-    const t = setTimeout(() => setToast(null), toast.undo || toast.conflict ? 8000 : 5000)
+    const t = setTimeout(() => setToast(null), toast.conflict !== undefined ? CONFLICT_MS : toast.undo ? 8000 : 5000)
     return () => clearTimeout(t)
   }, [toast])
 
@@ -482,10 +486,11 @@ export function DocBoardView(props: DocBoardViewProps) {
     const said = (copy: { path: string } | { error: string } | null) =>
       !gone ? saySameSpot(props.notePath, others, copy) : copy ? sayCardBack(copy) : tNow('正在编辑的卡在外部被删除：已恢复')
     write(r.text, said(null))
-    const tell = (t: string) => (closing ? props.onNotice(t) : setToast({ text: t }))
+    // 弹层关了（点了别处、换了标签）由软件底部说，不然白板底部说；两处同一样子、同一颗「打开」（conflict-say.ts）
+    const tell = (t: string, copy: string | null) => (closing ? tellConflict(t, copy) : setToast({ text: t, conflict: copy }))
     void window.cn.saveConflictCopy(props.notePath, theirs).then(
-      (copy) => tell(said({ path: copy })),
-      (e) => tell(said({ error: String((e as Error).message ?? e) })),
+      (copy) => tell(said({ path: copy }), copy),
+      (e) => tell(said({ error: errText(e) }), null),
     )
   }
   /** 弹层里现在的字（FullCard 打字时更新） */
@@ -2423,14 +2428,14 @@ export function DocBoardView(props: DocBoardViewProps) {
           <Toast
             slot={'board:' + props.notePath}
             testId="board-toast"
-            className={'db-toast' + (toast.conflict ? ' warn' : '')}
-            tone={toast.conflict ? 'warn' : 'ok'}
+            className={'db-toast' + (toast.conflict !== undefined ? ' warn' : '')}
+            tone={toast.conflict !== undefined ? 'warn' : 'ok'}
             text={toast.text}
             sub={toast.path && <span className="path">{toast.path}</span>}
             ms={0}
             actions={
               [
-                ...(toast.conflict ? [{ label: t('打开'), icon: 'go-to-file' as const, run: () => (setToast(null), app().openFile(toast.conflict!)) }] : []),
+                ...(toast.conflict ? [openCopy(toast.conflict)] : []),
                 ...(toast.undo ? [{ label: t('撤销'), icon: 'discard' as const, run: () => (setToast(null), toast.undo!(), outer.current?.focus({ preventScroll: true })) }] : []),
               ]
             }

@@ -53,17 +53,29 @@ export function useNoteSwitch(kind: NoteKind): NoteSwitch {
   )
 }
 
-/** 拨一颗：先改界面，再写进库里（写不成退回去、报错交给调用的） */
+/** 最近拨的那一下是第几下：早拨的那一下写完回来时，后面已经又拨过了，就不拿它回来的盖界面（task-wejy8） */
+let lastSet = 0
+
+/**
+ * 拨一颗：先改界面，再写进库里（写不成退回去、报错交给调用的）。
+ * 库里写一次要提交一次（机器忙时几百毫秒）：接连拨两颗（记笔记、再拨旁支）时，第一下写完回来的是第二下之前的样子，
+ * 以前照它盖界面，第二颗跳回去，要等第二下写完才又对（e2e 三颗连着点时等不到）。只拿最后一下回来的
+ */
 export async function setNoteSwitch(kind: NoteKind, s: NoteSwitch): Promise<void> {
   const was = all
+  const me = ++lastSet
   all = { ...all, [kind]: s }
   tell()
   try {
-    all = await window.cnReading.setNoteSwitch(kind, s)
+    const saved = await window.cnReading.setNoteSwitch(kind, s)
+    if (me !== lastSet) return
+    all = saved
     tell()
   } catch (e) {
-    all = was
-    tell()
+    if (me === lastSet) {
+      all = was
+      tell()
+    }
     throw e
   }
 }

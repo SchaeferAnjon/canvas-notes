@@ -721,7 +721,6 @@ export function NoteTab(props: NoteTabProps) {
           onChange={(t) => doc.current?.setText(t)}
           onDraft={(f) => doc.current && (doc.current.draft = f)}
           onSameSpot={(f) => doc.current && (doc.current.onSameSpot = f)}
-          onNotice={(t) => cb.current.onNotice(t)}
           onCreateSubBoard={async () => {
             const dir = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
             const p = await window.cn.createBoard(dir, '未命名白板', titleOf(path)) // 不翻：新建时的默认名字（文件名）

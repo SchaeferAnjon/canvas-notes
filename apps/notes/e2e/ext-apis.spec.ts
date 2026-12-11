@@ -4,7 +4,7 @@ import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { launch, rail, webMore, rmRoot } from './app'
-import { installExtension } from './fake-chrome-data'
+import { installExtension, pickImport } from './fake-chrome-data'
 import { makeFakeChrome } from './fake-chrome'
 import { solidPng } from './fixtures/png'
 
@@ -142,6 +142,7 @@ test('补的 Chrome 插件接口：offscreen 能和后台通信、declarativeNet
     const panel = page.getByRole('dialog', { name: '插件' })
     await panel.getByRole('button', { name: '从 Chrome 导入' }).click()
     await page.getByRole('menu', { name: '选 Chrome 用户' }).getByRole('menuitem', { name: /工作/ }).click()
+    await pickImport(page)
     // 补上的接口不再算缺的
     await expect(panel.getByRole('list', { name: '插件列表' }).getByRole('listitem', { name: '规则测试插件' }).getByTestId('verdict')).toHaveText('能用')
     await panel.getByRole('list', { name: '插件列表' }).getByRole('listitem', { name: '看请求的插件' }).waitFor()

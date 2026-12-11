@@ -14,6 +14,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net'
 import { checkAsk, type MobileAsk } from './prompt'
 import type { FullNo } from './danger'
+import type { SubAgent } from '@cn/ai-engines/shared'
 import {
   b64u,
   CLOCK_SKEW_MS,
@@ -76,6 +77,8 @@ export interface AskIO {
   device: Device
   mode: 'full' | 'read'
   step(s: StepOut): void
+  /** 这台设备的子 Agent 清单变了（task-wejy8）：答着这一问时发一帧 agents */
+  agents(list: SubAgent[]): void
   changed(c: { commit: string | null; files: { path: string; kind: string }[]; pushed?: boolean; failed?: string }): void
   /**
    * 等手机点头：先送一帧 status ask 的 step（yes 是「可以，删除」那颗的字），等手机 POST /v1/confirm；
@@ -110,6 +113,11 @@ export interface ServerDeps {
    * Mac 上弹一句「iPad「…」想打开全能模式 · 允许」；already：本来就不挡了（手机再问一声「在吗」）
    */
   wantFull?(dev: Device, why: 'device' | 'engine'): 'asked' | 'already'
+  /**
+   * 后台子 Agent（task-wejy8，POST /v1/agents）：停掉一个（stop）、重新运行一个（rerun，回交给主 Agent 的话）、收起做完的（clear），
+   * 回这台设备的清单和主 Agent 自己接着说的那几轮
+   */
+  agents?(dev: Device, act: { stop?: string; rerun?: string; clear?: boolean }): { list: SubAgent[]; replies: { id: number; text: string; done: boolean; error?: string }[]; rerun?: string }
   /** 等手机点头最多等多久（毫秒，默认两分钟；测试用短的） */
   confirmMs?: number
   now?(): number
@@ -272,6 +280,7 @@ export function startMobileServer(deps: ServerDeps, port = 0): Promise<MobileSer
         device: dev,
         mode: m.mode,
         step: (st) => send({ t: 'step', ...st }),
+        agents: (list) => send({ t: 'agents', list }),
         changed: (c) => send({ t: 'changed', ...c }),
         confirm: (st) =>
           new Promise<boolean>((resolve) => {
@@ -359,6 +368,17 @@ export function startMobileServer(deps: ServerDeps, port = 0): Promise<MobileSer
     reply(res, dev, nonce, { t: 'ok', ...(r === 'already' ? { already: true } : {}) })
   }
 
+  async function agentsRoute(req: IncomingMessage, res: ServerResponse) {
+    const { dev, nonce, body } = await small(req, '/v1/agents')
+    const id = (x: unknown) => (x === undefined ? undefined : typeof x === 'string' && /^[\w-]{1,120}$/.test(x) ? x : null)
+    const stop = id(body.stop)
+    const rerun = id(body.rerun)
+    if (stop === null || rerun === null || (body.clear !== undefined && typeof body.clear !== 'boolean')) throw new HttpError(400, '请求不对')
+    if (!deps.agents) throw new HttpError(404, '没有这个')
+    const r = deps.agents(dev, { ...(stop ? { stop } : {}), ...(rerun ? { rerun } : {}), ...(body.clear ? { clear: true } : {}) })
+    reply(res, dev, nonce, { t: 'agents', list: r.list, replies: r.replies, ...(r.rerun ? { rerun: r.rerun } : {}) })
+  }
+
   const server: Server = createServer((req, res) => {
     // 只认这台 Mac 自己、局域网和 Tailscale 的地址
     if (!isLocalAddress(req.socket.remoteAddress)) {
@@ -368,7 +388,7 @@ export function startMobileServer(deps: ServerDeps, port = 0): Promise<MobileSer
       return
     }
     const url = (req.url ?? '').split('?')[0]
-    const routes: Record<string, (req: IncomingMessage, res: ServerResponse) => Promise<void>> = { 'POST /v1/pair': pair, 'GET /v1/hello': hello, 'POST /v1/ask': ask, 'POST /v1/confirm': confirm, 'POST /v1/undo': undo, 'POST /v1/want-full': wantFull }
+    const routes: Record<string, (req: IncomingMessage, res: ServerResponse) => Promise<void>> = { 'POST /v1/pair': pair, 'GET /v1/hello': hello, 'POST /v1/ask': ask, 'POST /v1/confirm': confirm, 'POST /v1/undo': undo, 'POST /v1/want-full': wantFull, 'POST /v1/agents': agentsRoute }
     const route = routes[`${req.method} ${url}`] ?? null
     if (!route) {
       sendJson(res, 404, { error: '没有这个' })

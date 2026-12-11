@@ -48,7 +48,8 @@ import {
   TODO_BODY,
 } from './board-drop'
 import { CardBody, classify, domainOf, TODO } from './CardBody'
-import { sayCardBack, sayMerged, saySameSpot } from './conflict-say'
+import { sayCardBack, sayMerged, saySameSpot, tellConflict } from './conflict-say'
+import { errText } from './plugins/host'
 import { cardSave, keepEditing } from './board-edit'
 import { openVideo } from './video/actions'
 import { boardMomentStats } from './video/board'
@@ -410,9 +411,10 @@ export function BoardView(props: BoardViewProps) {
     }
     props.onChange(r.text)
     const say = (copy: { path: string } | { error: string }) => (r.deleted ? sayCardBack(copy) : saySameSpot(props.notePath, r.others, copy))
+    // 软件底部说，警告样子；出了副本带「打开」（和文档、文档白板同一颗，conflict-say.ts）
     void window.cn.saveConflictCopy(props.notePath, r.theirs).then(
-      (copy) => props.onNotice(say({ path: copy })),
-      (e) => props.onNotice(say({ error: String((e as Error).message ?? e) })),
+      (copy) => tellConflict(say({ path: copy }), copy),
+      (e) => tellConflict(say({ error: errText(e) }), null),
     )
   }
 

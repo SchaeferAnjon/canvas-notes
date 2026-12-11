@@ -90,6 +90,9 @@ async function targets(page: Page, frame: 'a' | 'b'): Promise<Target[]> {
 /** 藏起字和图标截一张，主进程里逐点算每个目标最差的对比度 */
 async function measure(run: Running, list: Target[]) {
   const { page, app } = run
+  // 鼠标先挪到底栏中间的空处（同 jgely-contrast）：开右栏时点的 AI 那颗还在鼠标下，它的悬停提示往左弹，盖在输入框下面那一排最右边的「全能模式」上，
+  // 量到的是提示框的边（松林 4.13、深湖 4.55），不是那个字的底色
+  await page.mouse.move(720, 880)
   await page.evaluate(() => {
     const st = document.createElement('style')
     st.id = 'aph-hide'

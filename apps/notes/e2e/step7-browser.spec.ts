@@ -5,7 +5,7 @@ import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { editorText, gitStatus, launch, openNote, pane, rail, shownText, starItem, waitSaved, webMore } from './app'
-import { folder, installExtension, url, writeBookmarks, writeHistory } from './fake-chrome-data'
+import { folder, installExtension, url, writeBookmarks, writeHistory, pickImport } from './fake-chrome-data'
 import { makeFakeChrome } from './fake-chrome'
 import { solidPng } from './fixtures/png'
 import { shotPart, shotTone } from './shots'
@@ -297,6 +297,7 @@ test('Chrome 插件：一键导入（拷一份，Chrome 那边不动）、内容
     await expect(panel).toContainText('还没有插件')
     await panel.getByRole('button', { name: '从 Chrome 导入' }).click()
     await page.getByRole('menu', { name: '选 Chrome 用户' }).getByRole('menuitem', { name: /工作/ }).click()
+    await pickImport(page)
     await expect(page.locator('.toast-cn')).toContainText('导入了 2 个扩展程序。')
     const list = panel.getByRole('list', { name: '插件列表' })
     await expect(list.getByRole('listitem', { name: '测试高亮' }).getByTestId('verdict')).toHaveText('能用')

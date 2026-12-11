@@ -18,6 +18,7 @@
  *   旧回答挪不到新一问上）。签名钥匙、请求钥匙、回答钥匙都从设备钥匙用 HKDF 分出来。
  *   时间差两分钟以上、nonce 五分钟内用过、签名不对、设备没配对过：一律 401，不说是哪一样不对。
  */
+import type { SubAgent } from '@cn/ai-engines/shared'
 import { createCipheriv, createDecipheriv, createHash, createHmac, createPrivateKey, createPublicKey, diffieHellman, generateKeyPairSync, hkdfSync, type KeyObject, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { FullNo } from './danger'
 
@@ -205,6 +206,13 @@ export type Frame =
    * no：这台设备现在要全能模式会被挡在哪一道（没挡不带；和真问时同一个判断）。旧的 Mac 三样都不带（手机写「Mac 上的画布笔记太旧」）
    */
   | { t: 'hello'; i: number; mac: string; engine: string; label: string; vault: boolean; note: string; omni?: boolean; full?: boolean; no?: FullNo }
+  /**
+   * 后台子 Agent（task-wejy8，字段照共通文件 @cn/ai-engines/shared 的 SubAgent：id、name、startedAt、endedAt?、step?、status run|ok|err|cut、
+   * result?{label,paths?}）。答一问时清单变了就发一帧（这台设备的全部）；POST /v1/agents 的回话也是这一帧，另带：
+   * replies：子 Agent 做完以后主 Agent 自己接着说的那几轮（done 了的回过一次就不再带；没答完的带着到现在的字）；
+   * rerun：点了「重新运行」时交给主 Agent 的那段话（手机照它再问一问）
+   */
+  | { t: 'agents'; i: number; list: SubAgent[]; replies?: { id: number; text: string; done: boolean; error?: string }[]; rerun?: string }
   /** 点头（POST /v1/confirm）、撤回（POST /v1/undo）、请 Mac 打开全能模式（POST /v1/want-full，already：本来就能用）的回话 */
   | { t: 'ok'; i: number; commit?: string | null; already?: boolean }
 

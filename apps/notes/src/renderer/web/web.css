@@ -790,3 +790,31 @@
 .wrow .wmain .wext-taken .nm {
   white-space: nowrap;
 }
+
+/* 插件面板每一行的 CPU、内存（ExtUsage.tsx，像 Chrome 任务管理器那两列）：两行右对齐的等宽数字（12 次要信息 --t3），占得多的那个数 --t1 500、前面 warning 12 --yellow */
+.wext-use {
+  flex: none;
+  min-width: 52px;
+  margin-right: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--t3);
+  font-variant-numeric: tabular-nums;
+}
+.wext-use .nums {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.wext-use .hi {
+  /* 超了的那个数：正文色加粗（--yellow 的字在浅色主题的弹层上只有 4.1，深湖 3.8，不够次要字的 4.5）；黄色只给前面的警告图标 */
+  color: var(--t1);
+  font-weight: 500;
+}
+.wext-use .warn {
+  color: var(--yellow);
+}

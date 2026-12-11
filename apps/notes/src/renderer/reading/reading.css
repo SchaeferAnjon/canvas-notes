@@ -507,44 +507,6 @@
   color: var(--acc-t);
 }
 
-/* 排着的几问：一问一行，叠在附件右边 */
-/* 排着的几问：附图下面、输入框上面自己占一整块（第 3 轮美学：放在附图那一行里只剩 183 宽） */
-.reading-in .queue {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  margin-bottom: 6px;
-}
-.reading-in .queued {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  font-size: 12px;
-  color: var(--t3);
-}
-/* 排着的那一问：「不发了」退回输入框 */
-.reading-in .queued .truncate {
-  flex: 1;
-  min-width: 0;
-}
-.reading-in .queued .lnk {
-  flex: none;
-  border: 0;
-  background: none;
-  text-decoration: none;
-  padding: 0 2px;
-  border-radius: 4px;
-  font: inherit;
-  color: var(--t2);
-  cursor: pointer;
-}
-.reading-in .queued .lnk:hover {
-  color: var(--t1);
-  background: var(--fill);
-}
-
 /* ---------- 笔记 ---------- */
 .reading-notes .notes {
   flex: 1;

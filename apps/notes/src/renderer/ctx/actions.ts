@@ -61,8 +61,11 @@ export interface AppActions {
   noticeBehind(text: string, is: (tab: Tab) => boolean): void
   /** 底栏提示带「撤回」（白板上一次改了两篇：卡拖进另一个标签里的文档） */
   noticeUndo(text: string, run: () => void): void
-  /** 底栏提示：前面一个小图标、后面一颗按钮（「看记录」）和「撤回」（数据库自动化跑了、按钮点了） */
-  toast(t: { text: string; icon?: CodiconName; act?: { label: string; icon: CodiconName; run(): void }; undo?: () => void }): void
+  /**
+   * 底栏提示：前面一个小图标、后面一颗按钮（「看记录」）和「撤回」（数据库自动化跑了、按钮点了）。
+   * tone：给了 warn 是警告样子（冲突那句）；ms：停多久（不给照带按钮 10 秒、别的 6 秒）
+   */
+  toast(t: { text: string; icon?: CodiconName; tone?: 'warn'; ms?: number; act?: { label: string; icon: CodiconName; run(): void }; undo?: () => void }): void
   /** 中间开着的文档（不是白板、不是只读）：剪进文档、插进文档用 */
   doc(): NoteDoc | null
   /**

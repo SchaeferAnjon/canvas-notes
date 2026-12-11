@@ -17,8 +17,10 @@
  *   POST /notlan   来的地址当成不在局域网（演「不在同一个网络」）   POST /lan  照实认
  *   POST /old      演旧的 Mac：「在吗」不带 omni、full、no，真问不带 mode     POST /new  照常
  *   GET  /wants    手机「请 Mac 打开」过几次（[{ why }]）          POST /grant  在 Mac 上点了「允许」（device 那种打开这台的全能模式）
+ *   POST /agent-ms?ms=3000  后台子 Agent 跑多久做完（默认 3000）    POST /agent-cut  在跑的子 Agent 全记成中断了（演 Mac 上的软件退出过）
  * 手机全能模式的假 AI：AI 对话里按全能模式问时，「删掉「甲.md」」先报一步、在手机上等点头（可以：删了、报改了哪些文件；不要：没删），
- * 「在「甲.md」末尾加上「…」」报一步改、改了哪些文件；别的照常答，开头写「（全能模式）」。等点头最多 CN_FAKE_CONFIRM_MS 毫秒（默认两分钟）
+ * 「在「甲.md」末尾加上「…」」报一步改、改了哪些文件；「派子 Agent：名字」派一个后台子 Agent（task-wejy8：答着时发一帧 agents，
+ * 「派出去了」就答完；过 /agent-ms 毫秒做完，主 Agent 自己接着说的那一轮攒着等 POST /v1/agents 来拿）；别的照常答，开头写「（全能模式）」。等点头最多 CN_FAKE_CONFIRM_MS 毫秒（默认两分钟）
  * 环境变量：CN_FAKE_MAC_NAME（Bonjour 和配对里的名字）、CN_FAKE_MAC_PORT、CN_FAKE_MAC_CONTROL（控制端口）；起好后打印一行 READY <端口> <控制端口>
  */
 import { randomBytes } from 'node:crypto'
@@ -26,7 +28,7 @@ import { createServer } from 'node:http'
 import { fakeCmdAnswer } from '../../shared/cmd-run'
 import { advertise, type Advert } from './advertise'
 import { askMode, fullNo } from './danger'
-import { ENGINE_LABEL as LABELS } from '@cn/ai-engines/shared'
+import { cutRunning, ENGINE_LABEL as LABELS, publicAgent, rerunPrompt, type SubAgentRecord } from '@cn/ai-engines/shared'
 import type { MobileAsk } from './prompt'
 import { b64u, newKeyPair, pairLink, PROTO_VERSION } from './protocol'
 import { type AskIO, type Device, type MobileServer, startMobileServer } from './server'
@@ -91,7 +93,54 @@ const sayOut = async (text: string, onText: (d: string) => void, signal: AbortSi
 }
 
 /** 手机全能模式的假 AI（见开头） */
+// ---------- 假的后台子 Agent（task-wejy8，字段照 @cn/ai-engines/shared 的 SubAgent） ----------
+let agentMs = 3000
+let agentSeq = 0
+const fakeAgents = new Map<string, SubAgentRecord[]>()
+const fakeReplies = new Map<string, { id: number; text: string; done: boolean }[]>()
+const putAgent = (dev: string, a: SubAgentRecord) => fakeAgents.set(dev, [...(fakeAgents.get(dev) ?? []).filter((x) => x.id !== a.id), a])
+
+/** 派一个：过 agentMs 做完，攒一条主 Agent 报的话 */
+function spawnAgent(dev: string, name: string, io?: AskIO) {
+  const a: SubAgentRecord = { id: `task-${++agentSeq}`, name, startedAt: Date.now(), step: `运行命令 ls -la`, status: 'run', prompt: `做「${name}」` }
+  putAgent(dev, a)
+  io?.agents(fakeAgents.get(dev)!.map(publicAgent))
+  setTimeout(() => {
+    const cur = fakeAgents.get(dev)?.find((x) => x.id === a.id)
+    if (cur?.status !== 'run') return
+    putAgent(dev, { ...cur, status: 'ok', endedAt: Date.now(), step: undefined, result: { label: `写好了 ${name}.html`, paths: [`子Agent/${name}.html`] } } as SubAgentRecord)
+    fakeReplies.set(dev, [...(fakeReplies.get(dev) ?? []), { id: agentSeq * 1000, text: `「${name}」做好了，在《${name}》。`, done: true }])
+  }, agentMs)
+}
+
+function agentsAct(dev: string, act: { stop?: string; rerun?: string; clear?: boolean }) {
+  const list = fakeAgents.get(dev) ?? []
+  if (act.stop) {
+    const a = list.find((x) => x.id === act.stop && x.status === 'run')
+    if (a) putAgent(dev, { ...a, status: 'cut', endedAt: Date.now() })
+  }
+  let rerun: string | undefined
+  if (act.rerun) {
+    const a = list.find((x) => x.id === act.rerun && x.status !== 'run')
+    if (a) {
+      rerun = rerunPrompt(a)
+      fakeAgents.set(dev, (fakeAgents.get(dev) ?? []).filter((x) => x.id !== a.id))
+    }
+  }
+  if (act.clear) fakeAgents.set(dev, (fakeAgents.get(dev) ?? []).filter((x) => x.status === 'run'))
+  const replies = fakeReplies.get(dev) ?? []
+  fakeReplies.delete(dev)
+  return { list: (fakeAgents.get(dev) ?? []).map(publicAgent), replies, ...(rerun ? { rerun } : {}) }
+}
+
 async function fullAnswer(q: MobileAsk, onText: (d: string) => void, signal: AbortSignal, io: AskIO) {
+  const sub = /派子 Agent[：:]\s*(\S+)/.exec(q.text) ?? (/^上次派的子 Agent「([^」]+)」/.exec(q.text))
+  if (sub) {
+    io.step({ id: 'ag1', label: `启动子 Agent：${sub[1]}`, status: 'run' })
+    spawnAgent(io.device.id, sub[1]!, io)
+    io.step({ id: 'ag1', label: `启动子 Agent：${sub[1]}`, status: 'ok' })
+    return sayOut(`派出去了：「${sub[1]}」，做好告诉你。`, onText, signal)
+  }
   const [a, b] = [...q.text.matchAll(/「([^」]*)」/g)].map((m) => m[1]!)
   const hash = () => `${'abcdef0123'.repeat(4)}`.slice(0, 36) + String(++commits).padStart(4, '0')
   const title = (p: string) => `《${p.replace(/\.md$/, '').split('/').pop()}》`
@@ -147,6 +196,7 @@ async function up() {
         return confirmMs
       },
       beforeMeta: () => new Promise((r) => setTimeout(r, delay)),
+      agents: (dev, act) => agentsAct(dev.id, act),
       async undo(_dev, commit) {
         undone.push(commit)
         return `ffff${String(undone.length).padStart(36, '0')}`
@@ -205,6 +255,11 @@ const control = createServer((req, res) => {
     if (url.pathname === '/new') return ((old = false), ok({ old }))
     if (url.pathname === '/wants') return ok(wanted)
     if (url.pathname === '/grant') return ((noFull = false), ok({ noFull }))
+    if (url.pathname === '/agent-ms') return ((agentMs = Number(url.searchParams.get('ms') ?? 3000)), ok({ agentMs }))
+    if (url.pathname === '/agent-cut') {
+      for (const [dev, list] of fakeAgents) fakeAgents.set(dev, cutRunning(list, Date.now()))
+      return ok({ cut: true })
+    }
     if (url.pathname === '/confirm-ms') return ((confirmMs = Number(url.searchParams.get('ms') ?? 120_000)), ok({ confirmMs }))
     res.writeHead(404)
     res.end()

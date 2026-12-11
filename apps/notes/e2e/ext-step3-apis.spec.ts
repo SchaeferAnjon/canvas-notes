@@ -10,7 +10,7 @@ import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { launch, rail, type Running, webMore, rmRoot } from './app'
-import { installExtension } from './fake-chrome-data'
+import { installExtension, pickImport } from './fake-chrome-data'
 import { makeFakeChrome } from './fake-chrome'
 
 let server: Server
@@ -172,6 +172,7 @@ test('丙线第三步：本机程序通话、登录小窗、文件网址开关�
     const panel = page.getByRole('dialog', { name: '插件' })
     await panel.getByRole('button', { name: '从 Chrome 导入' }).click()
     await page.getByRole('menu', { name: '选 Chrome 用户' }).getByRole('menuitem', { name: /工作/ }).click()
+    await pickImport(page)
     const row = panel.getByRole('list', { name: '插件列表' }).getByRole('listitem', { name: '第三步测试' })
     await expect(row.getByTestId('verdict')).toHaveText('部分能用：用 Chrome 登录的 Google 账户授权用不了')
 

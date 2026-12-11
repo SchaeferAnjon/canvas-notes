@@ -10,7 +10,7 @@ import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { launch, rail, type Running, webMore, rmRoot } from './app'
-import { installExtension } from './fake-chrome-data'
+import { installExtension, pickImport } from './fake-chrome-data'
 import { makeFakeChrome } from './fake-chrome'
 
 let server: Server
@@ -103,6 +103,7 @@ test('Chrome 插件的系统接口：定时器到点、重开软件还在；空�
     const panel = page.getByRole('dialog', { name: '插件' })
     await panel.getByRole('button', { name: '从 Chrome 导入' }).click()
     await page.getByRole('menu', { name: '选 Chrome 用户' }).getByRole('menuitem', { name: /工作/ }).click()
+    await pickImport(page)
     // 补了的不再算缺；和 Chrome 不全一样的照实说
     await expect(panel.getByRole('list', { name: '插件列表' }).getByRole('listitem', { name: '系统接口测试' }).getByTestId('verdict')).toHaveText(
       '能用',

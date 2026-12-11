@@ -13,7 +13,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { acts, gitStatus, inboxPop, launch, openNote, pane, waitSaved, webAboveAi } from './app'
+import { acts, gitStatus, grabState, inboxPop, launch, openNote, pane, waitSaved, webAboveAi } from './app'
 import { BOOK, DOC as DIGEST, PATH as DIGEST_PATH } from './fixtures/book-digest'
 import { docBoardVault, LECTURE_NOTE, TRAVEL_NOTE } from './fixtures/doc-board'
 
@@ -84,27 +84,10 @@ test('AI 在白板上排卡片看得见：外圈、顶上提示条、AI 指针�
     const cursor = board.getByTestId('ai-cursor')
     await expect(cursor).toHaveClass(/\bon\b/)
     await expect(cursor).toContainText('AI')
-    // 4. 正在拿的那张：边上跑一圈光，跟那张卡一样大；指针就在这张卡上（指针去拿下一张的路上，上一张的光还在淡出：等指针到了再看）
+    // 4. 正在拿的那张：边上跑一圈光，跟那张卡一样大；指针就在这张卡上（指针去拿下一张的路上，上一张的光还在淡出：等指针到了再看）。
+    // 外圈、指针、卡片同一刻量（grabState）：以前先等指针进了外圈、再另量一次，两次之间卡被挪走、外圈下一帧才跟上，测试机忙时撞上过（fix1211c）
     await expect(board.getByTestId('ai-grab-ring').first()).toBeVisible()
-    await expect
-      .poll(() =>
-        board.evaluate((b) => {
-          const g = b.querySelector('[data-testid="ai-grab-ring"]')?.getBoundingClientRect()
-          const c = b.querySelector('[data-testid="ai-cursor"]')!.getBoundingClientRect()
-          return !!g && c.x >= g.x - 1 && c.x <= g.x + g.width
-        }),
-      )
-      .toBe(true)
-    const at = await board.evaluate((b) => {
-      const g = b.querySelector('[data-testid="ai-grab-ring"]')?.getBoundingClientRect()
-      const c = b.querySelector('[data-testid="ai-cursor"]')!.getBoundingClientRect()
-      const cards = [...b.querySelectorAll('.db-card')].map((e) => e.getBoundingClientRect())
-      const ring = b.querySelector('[data-testid="ai-grab-ring"]')
-      return g ? { g: g.toJSON() as DOMRect, c: c.toJSON() as DOMRect, cards: cards.map((r) => r.toJSON() as DOMRect), glow: !!ring?.querySelector('.ai-glow-ring') } : null
-    })
-    expect(at).not.toBeNull()
-    expect(at!.cards.some((c) => Math.abs(c.x - at!.g.x) < 3 && Math.abs(c.width - at!.g.width) < 3)).toBe(true)
-    expect(at!.glow).toBe(true)
+    await expect.poll(() => grabState(board)).toEqual({ onCard: true, cursorIn: true, glow: true })
     await page.screenshot({ path: 'test-results/b2-ai-board.png' })
     // 排的时候一张张挪：指针先后去拿好几张不同的卡
     const seen = new Set<string>()

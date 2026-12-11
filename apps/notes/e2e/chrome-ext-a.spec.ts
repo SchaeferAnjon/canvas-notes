@@ -12,8 +12,8 @@ import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { launch, rail, type Running, webMore, rmRoot } from './app'
-import { installExtension } from './fake-chrome-data'
-import { buildCrx } from './fake-crx'
+import { installExtension, importDialog, pickImport } from './fake-chrome-data'
+import { buildCrx, TEST_PUBLISHER_HASH } from './fake-crx'
 import { solidPng } from './fixtures/png'
 import { shotPart } from './shots'
 
@@ -132,8 +132,9 @@ async function importAll(page: Page) {
   await panel.getByRole('button', { name: '从 Chrome 导入' }).click()
   // 只有一个 Chrome 用户时不问，直接导
   const pick = page.getByRole('menu', { name: '选 Chrome 用户' }).getByRole('menuitem', { name: /测试用户/ })
-  await expect(pick.or(page.locator('.toast-cn'))).toBeVisible({ timeout: 30_000 })
+  await expect(pick.or(importDialog(page))).toBeVisible({ timeout: 30_000 })
   if (await pick.isVisible()) await pick.click()
+  await pickImport(page)
   await expect(page.locator('.toast-cn')).toContainText('从 Chrome「测试用户」导入了', { timeout: 30_000 })
   return panel
 }
@@ -297,7 +298,7 @@ test('从 Chrome 应用商店装：商店详情页上「⋯ › 插件」里有�
   const bad = buildCrx({ 'manifest.json': JSON.stringify({ manifest_version: 3, name: '坏包', version: '1.0.0' }) }, { tamper: true })
   crxs.set(good.id, good.crx)
   crxs.set(bad.id, bad.crx)
-  const run = await launch({ 'a.md': '# a\n' }, { CN_STORE_TEST_ORIGIN: base, CN_CRX_URL: `${base}/crx/{id}` })
+  const run = await launch({ 'a.md': '# a\n' }, { CN_STORE_TEST_ORIGIN: base, CN_CRX_URL: `${base}/crx/{id}`, CN_STORE_TEST_PUBLISHER: TEST_PUBLISHER_HASH })
   const { page } = run
   try {
     await widen(run)

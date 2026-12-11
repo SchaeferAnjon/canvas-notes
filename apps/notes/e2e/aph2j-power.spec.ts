@@ -2,7 +2,7 @@
  * 主题渐变动起来多费电（task-aph2j，用来定「慢慢动」默认开不开）。只在 APH_POWER=1 时跑，结果写到 APH_POWER_OUT（JSON）。
  * 同一个窗口（1440×900、B 浮岛书桌、松林、开着一篇文档和右栏 AI）四种背景各量一遍：纯色、渐变不动、渐变慢慢动、渐变快。
  * 每种：
- *  - 闲着 20 秒：软件所有进程（主进程、界面、GPU…）的 CPU 占用，Electron app.getAppMetrics 每 2 秒取一次的平均；
+ *  - 闲着 20 秒：软件所有进程（主进程、界面、GPU…）的 CPU 占用，Electron app.getAppMetrics 每 2 秒取一次的平均，占一个核的百分比（同活动监视器）；
  *    同时 macOS 的 top 量这几个进程的「能耗影响」（POWER 列，活动监视器里那一列）。
  *  - 一秒画几帧（requestAnimationFrame 数）：确认测试窗口真的在一帧帧合成（不然量出来的不算数）。
  *  - 打字和滚动：在文档里打 120 个字（每个 25 毫秒）、在 AI 栏和文档上滚轮滚 20 次，量这段时间里每一帧隔多久（卡一下 = 一帧超过 50 毫秒）、
@@ -11,6 +11,7 @@
 import { expect, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
+import { cpuBetween, cpuStamps } from '../src/main/cpu-usage'
 import { open } from './aph2j-look'
 
 const CASES = [
@@ -49,15 +50,22 @@ test('四种背景闲着、打字、滚动时的占用', async () => {
               requestAnimationFrame(f)
             }),
         )
-        // 闲着 20 秒：getAppMetrics 的 CPU（每次取的是距上次的平均）
-        await app.evaluate(({ app }) => app.getAppMetrics())
+        // 闲着 20 秒：每 2 秒取一次 getAppMetrics，累计 CPU 前后相减，算成占一个核的百分比（main/cpu-usage.ts，和插件面板那一列同一种算法；
+        // 以前用 percentCPUUsage，它是除过核数的，14 核的 Mac 上报的数小了 14 倍）
+        const metrics = () => app.evaluate(({ app }) => app.getAppMetrics().map((m) => ({ pid: m.pid, creationTime: m.creationTime, type: m.type, cpu: { cumulativeCPUUsage: m.cpu.cumulativeCPUUsage, percentCPUUsage: m.cpu.percentCPUUsage } })))
+        let prev = cpuStamps(await metrics())
+        let prevAt = Date.now()
         const cpu: Record<string, number[]> = {}
         for (let i = 0; i < 10; i++) {
           await page.waitForTimeout(2000)
-          const ms: { type: string; cpu: number }[] = await app.evaluate(({ app }) => app.getAppMetrics().map((m) => ({ type: m.type, cpu: m.cpu.percentCPUUsage })))
+          const ms = await metrics()
+          const at = Date.now()
+          const per = cpuBetween(prev, prevAt, ms, at)
+          prev = cpuStamps(ms)
+          prevAt = at
           const sum: Record<string, number> = {}
-          for (const m of ms) sum[m.type] = (sum[m.type] ?? 0) + m.cpu
-          sum['合计'] = ms.reduce((a, m) => a + m.cpu, 0)
+          for (const m of ms) sum[m.type] = (sum[m.type] ?? 0) + (per.get(m.pid) ?? 0)
+          sum['合计'] = ms.reduce((a, m) => a + (per.get(m.pid) ?? 0), 0)
           for (const [k, v] of Object.entries(sum)) (cpu[k] ??= []).push(v)
         }
         const avg = Object.fromEntries(Object.entries(cpu).map(([k, v]) => [k, +(v.reduce((a, b) => a + b, 0) / v.length).toFixed(2)]))

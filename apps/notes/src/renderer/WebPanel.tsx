@@ -231,9 +231,15 @@ export function WebPanel(props: {
   // 网页标签变了：书桌开着时自动记下（task-kbnc0）
   useEffect(() => cb.current.onWebChange(), [st])
   // 设置 › 网页和视频「在网页「⋯ › 插件」里管 ›」：打开插件那一块（接住了就 preventDefault，App 不再说「没有开着的网页」）
+  /** 「⋯ › 插件」里要标出来的几个（新版第一次打开的提示里点「查看」：资源占用高的那几个），面板关了就清掉 */
+  const [extMark, setExtMark] = useState<string[] | undefined>()
+  useEffect(() => {
+    if (menu !== 'extensions') setExtMark(undefined)
+  }, [menu])
   useEffect(() => {
     const on = (e: Event) => {
       e.preventDefault()
+      setExtMark((e as CustomEvent<{ mark?: string[] } | null>).detail?.mark)
       setMenu('extensions')
     }
     window.addEventListener(WEB_EXTENSIONS_EVENT, on)
@@ -1060,6 +1066,7 @@ export function WebPanel(props: {
                 tabId={activeWc ?? -1}
                 pageUrl={webUrl ?? null}
                 pageTitle={active?.title ?? ''}
+                mark={extMark}
                 onNotice={props.onNotice}
                 onClose={() => setMenu(null)}
                 onReload={() => active && views.current.get(active.id)?.reload()}

@@ -11,44 +11,20 @@
 import { expect, type ElectronApplication, type Page, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pickImport } from './fake-chrome-data'
 import { launch, rail, rmRoot, webMore } from './app'
+import { REPLAY, replayPage, replayRequests } from './ext-bench/replay'
 
 const home = (p?: string) => p?.replace(/^~(?=\/)/, homedir())
 const FIX = home(process.env.CN_EXT_FIXTURES)
-const REPLAY = home(process.env.CN_EXT_REPLAY)
 const ADBLOCK = 'gighmmpiobklfepjocnamgkkbiglidom'
 
 test.skip(!FIX || !existsSync(FIX) || !REPLAY || !existsSync(REPLAY), '没有 CN_EXT_FIXTURES 或 CN_EXT_REPLAY：跳过')
 test.setTimeout(15 * 60_000)
-
-interface Recorded {
-  url: string
-  method: string
-  resourceType: string
-}
-
-/** 录下的请求 → 一页照原样发这些请求的网页 */
-function replayPage(reqs: Recorded[]): string {
-  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
-  const parts: string[] = []
-  const fetches: string[] = []
-  const beacons: string[] = []
-  for (const r of reqs) {
-    if (r.resourceType === 'image') parts.push(`<img src="${esc(r.url)}" width="1" height="1">`)
-    else if (r.resourceType === 'script') parts.push(`<script src="${esc(r.url)}"></script>`)
-    else if (r.resourceType === 'stylesheet') parts.push(`<link rel="stylesheet" href="${esc(r.url)}">`)
-    else if (r.resourceType === 'subFrame') parts.push(`<iframe src="${esc(r.url)}" width="10" height="10"></iframe>`)
-    else if (r.resourceType === 'font') parts.push(`<link rel="preload" as="font" crossorigin href="${esc(r.url)}">`)
-    else if (r.resourceType === 'ping') beacons.push(r.url)
-    else fetches.push(r.url)
-  }
-  return `<!doctype html><html><head><meta charset="utf-8"><title>哔哩哔哩 (゜-゜)つロ 干杯~</title></head><body>
-<h1>回放：bilibili 首页的 ${reqs.length} 个请求</h1>${parts.join('\n')}
-<script>for (const u of ${JSON.stringify(fetches)}) fetch(u, { mode: 'no-cors', credentials: 'include' }).catch(() => {});
-for (const u of ${JSON.stringify(beacons)}) navigator.sendBeacon(u, 'x');</script></body></html>`
-}
 
 const web = (page: Page) => page.getByRole('complementary', { name: '网页' })
 const guest = <T>(page: Page, code: string) => page.evaluate((c) => (document.querySelector('.right.web webview.on') as unknown as { executeJavaScript(c: string): Promise<unknown> }).executeJavaScript(c), code) as Promise<T>
@@ -103,8 +79,7 @@ async function load(app: ElectronApplication, page: Page) {
 }
 
 test('AdBlock 的拦截规则：刷 bilibili 首页（回放）时主进程花多少 CPU，关掉 AdBlock 后马上降', async () => {
-  const rec = JSON.parse(readFileSync(REPLAY!, 'utf8')) as { requests: Recorded[] }
-  const reqs = rec.requests.filter((r) => /^https?:/.test(r.url) && r.resourceType !== 'mainFrame')
+  const reqs = replayRequests()!
   const html = replayPage(reqs)
   const dir = readdirSync(FIX!).find((d) => d.startsWith(ADBLOCK + '-'))!
   const chrome = mkdtempSync(join(tmpdir(), 'cn-dnr-chrome-'))
@@ -129,13 +104,14 @@ test('AdBlock 的拦截规则：刷 bilibili 首页（回放）时主进程花�
     await webMore(page, '插件')
     const panel = page.getByRole('dialog', { name: '插件' })
     await panel.getByRole('button', { name: '从 Chrome 导入' }).click()
+    // 照用户的路径：清单里全选再导入（导入先勾选）
+    await pickImport(page)
     await expect(page.locator('.toast-cn')).toContainText('导入了', { timeout: 120_000 })
     await page.keyboard.press('Escape')
     // AdBlock 第一次起来、读规则：等过去
     await page.waitForTimeout(8000)
-    // 插件第一次起来开的欢迎页（导入时不再开，见 lifecycle.ts）：有的话回到第一个标签
-    const tabs = web(page).getByRole('tablist', { name: '网页标签' }).getByRole('tab')
-    if ((await tabs.count()) > 1) await tabs.first().getByRole('button').first().click()
+    // 从 Chrome 导入的不再开欢迎页（lifecycle.ts）：还是一个标签
+    await expect(web(page).getByRole('tablist', { name: '网页标签' }).getByRole('tab')).toHaveCount(1)
     const on = []
     for (let i = 0; i < 3; i++) on.push(await load(app, page))
     out['开着 AdBlock'] = on
@@ -168,4 +144,66 @@ test('AdBlock 的拦截规则：刷 bilibili 首页（回放）时主进程花�
   expect(summary['刷一次主进程CPU毫秒（关掉AdBlock后）']).toBeLessThan(Math.max(2 * summary['刷一次主进程CPU毫秒（没有插件）'], 300))
   // 开着 AdBlock 刷一次主进程多花的不到 1.5 秒（修前是 10.8 秒：每个请求逐条比 6.4 万条规则）
   expect(summary['刷一次主进程CPU毫秒（开着AdBlock）']).toBeLessThan(Math.max(5 * summary['刷一次主进程CPU毫秒（没有插件）'], 1500))
+})
+
+/**
+ * 软件自带的「拦广告」（Ghostery 引擎 + EasyList、EasyPrivacy，默认开着）和 AdBlock 一起开：两套各在主进程里判一遍。
+ * 自带的规则从本机取（AdBlock 包里带的 EasyList、EasyPrivacy 原文，本机小服务器给，CN_ADBLOCK_LISTS），不对外连
+ */
+test('自带的拦广告和 AdBlock 一起开：刷 bilibili 首页（回放）时主进程花多少 CPU', async () => {
+  const reqs = replayRequests()!
+  const html = replayPage(reqs)
+  const dir = readdirSync(FIX!).find((d) => d.startsWith(ADBLOCK + '-'))!
+  const abp = join(FIX!, dir, 'data', 'rules', 'abp')
+  const lists: Record<string, string> = { '/easylist.txt': join(abp, '8C13E995-8F06-4927-BEA7-6C845FB7EEBF'), '/easyprivacy.txt': join(abp, 'D72B6F06-52B2-4FED-96A2-1BF59CDD7AEC') }
+  const server = createServer((req, res) => {
+    const f = lists[req.url ?? '']
+    if (f) return res.writeHead(200, { 'content-type': 'text/plain' }).end(readFileSync(f))
+    res.writeHead(200, { 'content-type': 'application/json' }).end('{"js":[],"resources":[],"redirects":[],"scriptlets":[]}')
+  })
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  const chrome = mkdtempSync(join(tmpdir(), 'cn-dnr-chrome-'))
+  mkdirSync(join(chrome, 'Default', 'Extensions', ADBLOCK), { recursive: true })
+  writeFileSync(join(chrome, 'Local State'), JSON.stringify({ profile: { info_cache: { Default: { name: '工作' } }, profiles_order: ['Default'] } }))
+  writeFileSync(join(chrome, 'Default', 'Preferences'), '{}')
+  execFileSync('cp', ['-cR', join(FIX!, dir), join(chrome, 'Default', 'Extensions', ADBLOCK, `${dir.slice(33)}_0`)])
+
+  const run = await launch({ 'a.md': '# a\n' }, { CN_CHROME_ROOT: chrome, CN_ADBLOCK_LISTS: `${base}/easylist.txt,${base}/easyprivacy.txt`, CN_ADBLOCK_RESOURCES: `${base}/resources.json` })
+  const { app, page } = run
+  const out: Record<string, unknown> = { requests: reqs.length }
+  try {
+    await setupMain(app, html)
+    await rail(page).getByRole('button', { name: '网页', exact: true }).click()
+    await expect(web(page)).toBeVisible()
+    // 第一次去网站时自带的拦广告去取规则、编引擎：先刷一次等它编好
+    await load(app, page)
+    await expect.poll(() => page.evaluate(() => (window as unknown as { cnPlugins?: { call(id: string, m: string): Promise<{ state: string; rules: number }> } }).cnPlugins?.call('adblock', 'status').then((s) => s.state + ' ' + s.rules) ?? 'no-api'), { timeout: 60_000 }).toMatch(/^ok [1-9]/)
+    const builtin = []
+    for (let i = 0; i < 3; i++) builtin.push(await load(app, page))
+    out['只有自带的拦广告'] = builtin
+
+    await webMore(page, '插件')
+    const panel = page.getByRole('dialog', { name: '插件' })
+    await panel.getByRole('button', { name: '从 Chrome 导入' }).click()
+    // 照用户的路径：清单里全选再导入（导入先勾选）
+    await pickImport(page)
+    await expect(page.locator('.toast-cn')).toContainText('导入了', { timeout: 120_000 })
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(8000)
+    // 从 Chrome 导入的不再开欢迎页（lifecycle.ts）：还是一个标签
+    await expect(web(page).getByRole('tablist', { name: '网页标签' }).getByRole('tab')).toHaveCount(1)
+    const both = []
+    for (let i = 0; i < 3; i++) both.push(await load(app, page))
+    out['自带的拦广告 + AdBlock'] = both
+  } finally {
+    await run.close()
+    rmRoot(chrome)
+    server.close()
+  }
+  const avg = (xs: { mainCpuMs: number }[]) => Math.round(xs.reduce((n, x) => n + x.mainCpuMs, 0) / xs.length)
+  const summary = { 请求数: reqs.length, '刷一次主进程CPU毫秒（只有自带的拦广告）': avg(out['只有自带的拦广告'] as never), '刷一次主进程CPU毫秒（自带 + AdBlock）': avg(out['自带的拦广告 + AdBlock'] as never) }
+  console.log('EXT_DNR_PERF_BOTH ' + JSON.stringify({ summary, ...out }))
+  if (process.env.CN_PERF_OUT) writeFileSync(process.env.CN_PERF_OUT.replace(/(\.json)?$/, '-both.json'), JSON.stringify({ summary, ...out }, null, 1))
+  expect(summary['刷一次主进程CPU毫秒（自带 + AdBlock）']).toBeLessThan(Math.max(5 * summary['刷一次主进程CPU毫秒（只有自带的拦广告）'], 1500))
 })

@@ -160,6 +160,9 @@ test('白板上就地改着一张卡时外面改了同一段：框和打的字�
     expect(readFileSync(join(vault, copies[0]!), 'utf8')).toBe(theirs)
     // 提示里的副本名和左栏、最近里一样不带 .md（第 3 轮美学）
     await expect(page.locator('.db-toast')).toContainText(`外部版本已存为《${copies[0]!.replace(/\.md$/, '')}》`)
+    // 出了副本：警告样子、带「打开」（和文档里那句同一颗，task-rcmuf）
+    await expect(page.locator('.db-toast')).toHaveAttribute('data-tone', 'warn')
+    await expect(page.locator('.db-toast').getByRole('button', { name: '打开', exact: true })).toBeVisible()
 
     // Esc 收起也一样：外面改的是第二节那段（不是一处），两边都在
     const box2 = await editCard(page, '第一节', '开头一段', '我加的')

@@ -92,3 +92,6 @@ export const undo = (p: Paired, commit: string) => small(p, '/v1/undo', { commit
 
 /** 手机全能模式只读时「请 Mac 打开」：why 是挡在哪一道（device、engine） */
 export const wantFull = (p: Paired, why: string) => small(p, '/v1/want-full', { why })
+
+/** 后台子 Agent（task-wejy8，POST /v1/agents）：空的是问进度；stop 停掉一个、rerun 重新运行一个、clear 收起做完的 */
+export const agents = (p: Paired, act: { stop?: string; rerun?: string; clear?: boolean } = {}) => small(p, '/v1/agents', act)

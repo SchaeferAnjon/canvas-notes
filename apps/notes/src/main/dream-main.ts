@@ -28,7 +28,7 @@ import { effectiveJudge } from './agent'
 import { E2E } from './test-mode'
 import { type DreamSettings, idleDue } from '../shared/dream-settings'
 import { atomicWrite } from '@cn/atomic'
-import { aiTurnsBusy, bulkBusy } from './bulk'
+import { agentsHolding, aiTurnsBusy, bulkBusy } from './bulk'
 
 /** 测试用：没人动几秒、隔几毫秒算到点（不设就按设置 › 梦游） */
 const envNum = (k: string) => (process.env[k] === undefined ? undefined : Number(process.env[k]))
@@ -332,7 +332,7 @@ export function setupDream(o: {
   const timer = setInterval(() => {
     const root = o.root()
     // 正在导入、AI 正在答还没提交完：梦游会先把没提交的都提交掉，这一回不梦游
-    if (!root || running || bulkBusy() || aiTurnsBusy()) return
+    if (!root || running || bulkBusy() || aiTurnsBusy() || agentsHolding()) return
     const s = o.settings()
     const idleSec = powerMonitor.getSystemIdleTime()
     const opts = { s, idleSec, now: Date.now(), ...(IDLE_SEC !== undefined ? { idleNeed: IDLE_SEC } : {}), ...(GAP_MS !== undefined ? { gapMs: GAP_MS } : {}) }

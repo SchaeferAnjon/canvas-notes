@@ -22,6 +22,7 @@ import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { localizedName, type Manifest, readManifest } from '../src/main/web/chrome-data'
 import { launch, rail, webMore } from './app'
+import { pickImport } from './fake-chrome-data'
 import { type Measured, NEEDS_APP, USER_EXTENSIONS, verdictOf } from './ext-bench/notes'
 
 const FIX = process.env.CN_EXT_FIXTURES?.replace(/^~(?=\/)/, homedir())
@@ -178,7 +179,8 @@ test('Chrome 插件验收台：用户的插件逐个装进来、逐个量', asyn
     await webMore(page, '插件')
     const panel = page.getByRole('dialog', { name: '插件' })
     await panel.getByRole('button', { name: '从 Chrome 导入' }).click()
-    // 假 Chrome 只有一个用户「工作」：软件直接用它，不弹选用户的菜单
+    // 假 Chrome 只有一个用户「工作」：软件直接用它，不弹选用户的菜单；清单里全选
+    await pickImport(page)
     await expect(page.locator('.toast-cn')).toContainText('导入了', { timeout: 180_000 })
     const toast = await page.locator('.toast-cn').innerText()
     const list = panel.getByRole('list', { name: '插件列表' })

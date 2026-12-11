@@ -10,7 +10,7 @@ import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { launch, rail, type Running, webMore } from './app'
-import { installExtension } from './fake-chrome-data'
+import { installExtension, pickImport } from './fake-chrome-data'
 import { makeFakeChrome } from './fake-chrome'
 import { solidPng } from './fixtures/png'
 
@@ -122,6 +122,7 @@ test('Chrome 插件的浏览器数据接口：下载、历史、书签、最近�
     const panel = page.getByRole('dialog', { name: '插件' })
     await panel.getByRole('button', { name: '从 Chrome 导入' }).click()
     await page.getByRole('menu', { name: '选 Chrome 用户' }).getByRole('menuitem', { name: /工作/ }).click()
+    await pickImport(page)
     // 补了的不再算缺；和 Chrome 不全一样的照实说
     const row = panel.getByRole('list', { name: '插件列表' }).getByRole('listitem', { name: '数据接口测试' })
     await expect(row.getByTestId('verdict')).toHaveText('能用')

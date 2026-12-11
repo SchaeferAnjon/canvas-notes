@@ -1,0 +1,16 @@
+/* 插件面板那一行「新版本需要更多权限 · 查看」（web/ExtUpdateAsk.tsx）：排法同可选权限那几行（web.css .wext-perm），
+   字用提醒色 --yellow（同「资源占用高」那一行），「查看」是小号幽灵按钮 */
+.wextrow .wmain .wext-upd {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 4px;
+}
+.wextrow .wmain .wext-upd .tx {
+  color: var(--yellow);
+  line-height: 1.45;
+}
+.wextrow .wmain .wext-upd .btn {
+  flex: none;
+  font-size: 12px;
+}

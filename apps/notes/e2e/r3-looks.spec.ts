@@ -265,7 +265,7 @@ test('读 PDF 框了一块再点「讲解」排队：排队那一行自己占一
     await page.mouse.up()
     await page.locator('.pdfpane:not([hidden])').getByRole('toolbar', { name: '框好的这块' }).getByRole('button', { name: /^讲解/ }).click()
     const q = reading(page).getByTestId('reading-queued')
-    await expect(q).toContainText('答完上一问自动发出：给我讲解一下')
+    await expect(q).toContainText('排队中：给我讲解一下')
     const att = (await reading(page).getByTestId('reading-att').boundingBox())!
     const qb = (await q.boundingBox())!
     const box = (await reading(page).locator('.reading-in').boundingBox())!
@@ -273,7 +273,7 @@ test('读 PDF 框了一块再点「讲解」排队：排队那一行自己占一
     expect(qb.y).toBeGreaterThanOrEqual(att.y + att.height)
     expect(qb.width).toBeGreaterThanOrEqual(box.width - 24)
     // 句子整个露着（没省略）
-    expect(await q.locator('.truncate').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
+    expect(await q.locator('.ai-queue-tx').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
     await shotWindow(run, 'r3-queued-with-att')
   } finally {
     await run.close()

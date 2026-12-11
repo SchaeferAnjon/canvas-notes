@@ -2,9 +2,9 @@
 
 import type { AutoApi } from './automation'
 import type { SourcesApi } from './sources'
-import type { AiAct, AiEvent, BridgeOp, ChatSide, EngineId, EngineInfo, SideTurnRequest, StoredMsg, TurnRequest, TurnResult } from './agent'
+import type { AiAct, AiEvent, AiLater, BridgeOp, ChatSide, EngineId, EngineInfo, SideTurnRequest, StoredMsg, TurnRequest, TurnResult } from './agent'
 import type { ChatSummary, ConvoRow, ConvPages, OlderSummary } from './ai-chats'
-import type { AiFeature, AiPick, AiPrefs, ModelOption } from '@cn/ai-engines/shared'
+import type { AiFeature, AiPick, AiPrefs, ModelOption, SubAgent } from '@cn/ai-engines/shared'
 import type { NoteTarget } from './ai-note'
 import type { ApiId, LocalId } from '@cn/ai-engines/shared'
 import type { AppSettings, SettingsPatch } from './appearance'
@@ -676,6 +676,20 @@ export interface CnApi {
   /** 这段挂到那页；null 是回到挂在自己那一页 */
   aiSetPage(convo: string, to: { page: string; label: string } | null): Promise<void>
   onAiEvent(cb: (id: number, e: AiEvent) => void): () => void
+  /** 这段对话（AI 对话的地方 key、读 PDF 的 reading:<路径>）派过的子 Agent（task-wejy8） */
+  aiAgents(key: string): Promise<SubAgent[]>
+  /** 停掉一个在跑的子 Agent；停不了返回 false */
+  aiAgentStop(key: string, id: string): Promise<boolean>
+  /** 重新运行中断、失败的那一个：交给主 Agent 的那段话（照原来的描述和原话再派一个）；这一行从清单拿掉 */
+  aiAgentRerun(key: string, id: string): Promise<string | null>
+  /** 收起子 Agent 条：做完、中断的拿掉 */
+  aiAgentsClear(key: string): Promise<void>
+  /** 停下子 Agent 做完以后主 Agent 自己接着说的那一轮 */
+  aiLaterStop(key: string): Promise<boolean>
+  /** 子 Agent 清单变了（哪段对话、现在的全部） */
+  onAiAgents(cb: (key: string, list: SubAgent[]) => void): () => void
+  /** 子 Agent 做完以后主 Agent 自己接着说了一轮（AI 对话那边；读 PDF 的走 cnReading.onLater） */
+  onAiLater(cb: (e: AiLater) => void): () => void
   /** AI 动手看得见：开始动哪一块、去拿哪几样、做完（白板、文档、网页上画外圈、提示条、AI 指针） */
   onAiAct(cb: (e: AiAct) => void): () => void
   /** 主进程请界面做事（编辑器、标签、右栏），做完用 aiReply 回 */

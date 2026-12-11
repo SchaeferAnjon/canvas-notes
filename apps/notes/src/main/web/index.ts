@@ -194,9 +194,14 @@ export async function setupWeb(d: Deps): Promise<void> {
   ipcMain.handle('web:chrome-profiles', () => listChromeProfiles(chromeRoot()))
 
   ipcMain.handle('web:extensions', () => extensions!.list())
-  ipcMain.handle('web:extensions-import', async (_e, profileId: unknown) => {
+  ipcMain.handle('ext:usage', () => extensions!.usage())
+  ipcMain.handle('web:chrome-extensions', (_e, profileId: unknown) => {
     if (typeof profileId !== 'string') throw new Error('参数不对')
-    return extensions!.importFrom(profileId, await profileName(profileId))
+    return extensions!.candidates(profileId)
+  })
+  ipcMain.handle('web:extensions-import', async (_e, profileId: unknown, ids: unknown) => {
+    if (typeof profileId !== 'string' || !Array.isArray(ids) || !ids.every((x) => typeof x === 'string')) throw new Error('参数不对')
+    return extensions!.importFrom(profileId, await profileName(profileId), ids as string[])
   })
   ipcMain.handle('web:store-item', (_e, url: unknown) => (typeof url === 'string' ? storeIdOf(url) : null))
   ipcMain.handle('web:extension-install-store', (_e, id: unknown) => {

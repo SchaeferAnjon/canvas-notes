@@ -144,7 +144,9 @@ describe('可选权限问用户时的说法', () => {
     expect(permissionWarning('*://*/*')).toBe('读取和更改你在所有网站上的数据')
     expect(permissionWarning('https://*.example.com/*')).toBe('读取和更改你在 example.com 及其子网域上的数据')
     expect(permissionWarning('webRequest')).toBe('查看网页的网络请求')
-    expect(permissionWarning('proxy')).toBe('使用代理')
+    // 照 Chrome 的权限提示：proxy 能看所有网络请求，说法同所有网站（task-9ht1l 补进说法表）
+    expect(permissionWarning('proxy')).toBe('读取和更改你在所有网站上的数据')
+    expect(permissionWarning('fontSettings')).toBe('使用字体设置')
     expect(permissionWarning('alarms')).toBe('使用 chrome.alarms')
   })
 })

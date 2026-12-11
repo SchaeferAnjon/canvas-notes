@@ -203,6 +203,8 @@ export interface AskResult {
 }
 
 /** 边答边给：字，和动手的每一步（同 AI 对话的 AiEvent） */
+export type ReadingLater = { kind: 'start'; pdf: string; id: number; engine: EngineId } | { kind: 'end'; pdf: string; id: number; text: string; error?: string; commit?: CommitInfo; kinds?: Record<string, string> }
+
 export type AskEvent = { type: 'text'; delta: string } | { type: 'tool'; id: string; label: string; code?: string; status: 'run' | 'ok' | 'err' | 'ask'; detail?: string; paths?: string[] }
 
 // ---------------------------------------------------------------- 出卡送 Anki（task-tz7y3，方向 B「AI 先改成卡，一张张过」）
@@ -358,6 +360,8 @@ export interface CnReadingApi extends CnAiNoteApi {
   ask(req: AskRequest): Promise<AskResult>
   stop(id: number): Promise<void>
   onAsk(cb: (id: number, e: AskEvent) => void): () => void
+  /** 后台子 Agent 做完以后主 Agent 自己接着说了一轮（task-wejy8）：start 时这份的对话里加一条 AI 消息（字和步骤照 onAsk 按 id 来），end 时答完 */
+  onLater(cb: (e: ReadingLater) => void): () => void
   /** 新对话：忘掉这份 PDF 的 AI 会话（下一句重新读全文） */
   forget(pdf: string): Promise<void>
   /** 出卡：这个范围里问过的每一问，带送过没有、上次改好的 */

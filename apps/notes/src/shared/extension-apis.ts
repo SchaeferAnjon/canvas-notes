@@ -1,5 +1,11 @@
 import type { ExtensionInfo } from './web-api'
 
+/** 插件记录的来源（ExtensionInfo.from）：从商店装的（商店页点安装、第一次启动自动安装）写这个，从 Chrome 导入的写那个 Chrome 用户名 */
+export const FROM_STORE = 'Chrome 应用商店'
+
+/** 从用户的 Chrome 导入的（不是从商店装的） */
+export const importedFromChrome = (x: Pick<ExtensionInfo, 'from'>): boolean => !!x.from && x.from !== FROM_STORE
+
 /** 内置浏览器没有、插件却要用的 chrome.* 接口：权限名 → 中文说明（插件面板里显示） */
 export const API_LABELS: Record<string, string> = {
   proxy: '代理',
@@ -43,29 +49,117 @@ export function verdictOfRow(x: Pick<ExtensionInfo, 'missing' | 'limited'>): { t
   return { text: parts.length ? `${head}：${parts.join('；')}` : head, tone }
 }
 
-/** 插件运行中要可选权限（chrome.permissions.request）时，问用户的框和插件面板里一项权限的说法（照 Chrome 的权限提示） */
-const PERMISSION_WARNINGS: Record<string, string> = {
-  bookmarks: '读取和更改你的书签',
-  history: '读取和更改你的浏览记录',
-  tabs: '读取你的浏览记录',
-  webNavigation: '读取你的浏览记录',
-  topSites: '读取你常去的网站',
-  sessions: '读取你最近关闭的标签页',
-  downloads: '管理你的下载内容',
-  clipboardRead: '读取你复制和粘贴的数据',
-  clipboardWrite: '更改你复制和粘贴的数据',
-  notifications: '显示通知',
-  geolocation: '读取你的位置',
-  nativeMessaging: '和电脑上的程序通话',
-  privacy: '更改隐私设置',
-  webRequest: '查看网页的网络请求',
-  debugger: '读取和更改你在所有网站上的数据',
-  management: '管理你的插件',
+/**
+ * 一项权限的说法，照 Chrome 的权限提示（Chromium chrome/app/generated_resources.grd 的 IDS_EXTENSION_PROMPT_WARNING_*，
+ * 中文照 Chrome 简体中文界面，「您」写成「你」同软件别处）。用在：插件运行中要可选权限时问用户的框、插件面板里一项权限、
+ * 自动更新时新版本多要的权限（main/web/ext-update.ts）。表里有的才算「有提示」的权限（permissionIncrease 只数这些）
+ */
+const PERMISSION_WARNINGS: Record<string, { zh: string; en: string }> = {
+  bookmarks: { zh: '读取和更改你的书签', en: 'Read and change your bookmarks' },
+  history: { zh: '读取和更改你的浏览记录', en: 'Read and change your browsing history' },
+  tabs: { zh: '读取你的浏览记录', en: 'Read your browsing history' },
+  webNavigation: { zh: '读取你的浏览记录', en: 'Read your browsing history' },
+  declarativeNetRequestFeedback: { zh: '读取你的浏览记录', en: 'Read your browsing history' },
+  topSites: { zh: '读取你常去的网站', en: 'Read a list of your most frequently visited websites' },
+  sessions: { zh: '读取你最近关闭的标签页', en: 'Read your recently closed tabs' },
+  downloads: { zh: '管理你的下载内容', en: 'Manage your downloads' },
+  clipboardRead: { zh: '读取你复制和粘贴的数据', en: 'Read data you copy and paste' },
+  clipboardWrite: { zh: '更改你复制和粘贴的数据', en: 'Modify data you copy and paste' },
+  notifications: { zh: '显示通知', en: 'Display notifications' },
+  geolocation: { zh: '读取你的位置', en: 'Detect your physical location' },
+  nativeMessaging: { zh: '和电脑上的程序通话', en: 'Communicate with cooperating native applications' },
+  privacy: { zh: '更改隐私设置', en: 'Change your privacy-related settings' },
+  // Chrome 不为 webRequest 单独提示；这里以前就提示，自动更新也照它算（多要了算权限变多，宁可多问一次）
+  webRequest: { zh: '查看网页的网络请求', en: 'Read the network requests of web pages' },
+  debugger: { zh: '读取和更改你在所有网站上的数据', en: 'Read and change all your data on all websites' },
+  proxy: { zh: '读取和更改你在所有网站上的数据', en: 'Read and change all your data on all websites' },
+  management: { zh: '管理你的插件', en: 'Manage your apps, extensions, and themes' },
+  declarativeNetRequest: { zh: '屏蔽任何网页上的内容', en: 'Block content on any page' },
+  desktopCapture: { zh: '捕获屏幕内容', en: 'Capture content of your screen' },
+  favicon: { zh: '读取你访问的网站的图标', en: 'Read the icons of the websites you visit' },
+  tabGroups: { zh: '查看和管理你的标签页分组', en: 'View and manage your tab groups' },
 }
 
-export function permissionWarning(p: string): string {
-  if (p === '<all_urls>' || /^(\*|https?):\/\/\*\/\*$/.test(p)) return '读取和更改你在所有网站上的数据'
+type WarnLang = 'zh' | 'en'
+
+export const permissionWarning = (p: string): string => permissionWarningIn(p, 'zh')
+
+/** 同 permissionWarning，按界面语言 */
+export function permissionWarningIn(p: string, lang: WarnLang): string {
+  if (p === '<all_urls>' || /^(\*|https?):\/\/\*\/\*$/.test(p)) return lang === 'en' ? 'Read and change all your data on all websites' : '读取和更改你在所有网站上的数据'
   const host = /^[^:]+:\/\/([^/]+)\//.exec(p)?.[1]
-  if (host) return host.startsWith('*.') ? `读取和更改你在 ${host.slice(2)} 及其子网域上的数据` : `读取和更改你在 ${host} 上的数据`
-  return PERMISSION_WARNINGS[p] ?? (API_LABELS[p] ? `使用${API_LABELS[p]}` : `使用 chrome.${p}`)
+  if (host) {
+    if (lang === 'en') return host.startsWith('*.') ? `Read and change your data on all ${host.slice(2)} sites` : `Read and change your data on ${host}`
+    return host.startsWith('*.') ? `读取和更改你在 ${host.slice(2)} 及其子网域上的数据` : `读取和更改你在 ${host} 上的数据`
+  }
+  const w = PERMISSION_WARNINGS[p]
+  if (w) return w[lang]
+  if (lang === 'en') return `Use chrome.${p}`
+  return API_LABELS[p] ? `使用${API_LABELS[p]}` : `使用 chrome.${p}`
+}
+
+/** 权限部分用到的 manifest 字段 */
+export interface PermissionManifest {
+  manifest_version?: number
+  permissions?: unknown[]
+  host_permissions?: unknown[]
+  content_scripts?: { matches?: unknown[] }[]
+}
+
+const isPattern = (p: string) => p === '<all_urls>' || /^[a-z*-]+:\/\//i.test(p)
+
+/** 网址规则的主机名（Chromium permission_message_util::GetDistinctHosts：不管协议、端口、路径）；'*' 是所有网站，'' 是没有主机（file://） */
+function hostOf(p: string): string {
+  if (p === '<all_urls>') return '*'
+  const m = /^[^:]+:\/\/([^/]*)/.exec(p)
+  return (m?.[1] ?? '').replace(/:\d+$/, '').toLowerCase()
+}
+
+/** 所有网站：<all_urls>、主机是 *，或 *.com 这种整个顶级域（Chromium PermissionSet::ShouldWarnAllHosts） */
+const allHosts = (h: string) => h === '*' || (h.startsWith('*.') && !h.slice(2).includes('.'))
+
+/** 插件能读改的网站（Chromium PermissionSet::effective_hosts = 明写的主机权限 + 内容脚本注入的网站；可选权限不算） */
+function hostsOf(m: PermissionManifest): string[] {
+  const str = (xs: unknown[] | undefined) => (xs ?? []).filter((x): x is string => typeof x === 'string')
+  const pats = [...str(m.host_permissions), ...str(m.permissions).filter(isPattern), ...(m.content_scripts ?? []).flatMap((c) => str(c.matches))]
+  return [...new Set(pats.map(hostOf).filter(Boolean))]
+}
+
+/** 有提示的接口权限（可选的不算） */
+function apisOf(m: PermissionManifest): string[] {
+  return (m.permissions ?? []).filter((x): x is string => typeof x === 'string' && !isPattern(x) && !!PERMISSION_WARNINGS[x])
+}
+
+/**
+ * 新版本比旧版本多要了哪些权限（自动更新时用：多了就先不换，等用户在插件面板里接受）。照 Chromium
+ * ChromePermissionMessageProvider::IsPrivilegeIncrease（chrome/common/extensions/permissions/chrome_permission_message_provider.cc）：
+ * - 接口权限：新版有、旧版没有，而且会出一句旧版没有的提示（PERMISSION_WARNINGS；没有提示的 storage、alarms 这些不算，
+ *   tabs 换成同一句提示的 webNavigation 也不算）。可选权限（optional_permissions、optional_host_permissions）不算。
+ * - 网站（IsHostPrivilegeIncrease）：旧版已经能读改所有网站，就不算多；新版能读改所有网站、旧版不能，算多；
+ *   否则新版的每个主机都要被旧版的盖住（一样，或旧版有 *.example.com 盖住 example.com、www.example.com、*.www.example.com），
+ *   盖不住的就是多出来的。主机来自 host_permissions、MV2 写在 permissions 里的网址规则、content_scripts 的 matches。
+ * 回多出来的那些（接口权限名、网址规则），没有就是空数组
+ */
+export function permissionIncrease(old: PermissionManifest, next: PermissionManifest): string[] {
+  const out: string[] = []
+  const oldTexts = new Set(apisOf(old).map((p) => PERMISSION_WARNINGS[p]!.zh))
+  for (const p of apisOf(next)) {
+    const t = PERMISSION_WARNINGS[p]!.zh
+    if (!oldTexts.has(t)) out.push(p)
+    oldTexts.add(t)
+  }
+  const oldHosts = hostsOf(old)
+  if (oldHosts.some(allHosts)) return out
+  const newHosts = hostsOf(next)
+  if (newHosts.some(allHosts)) return [...out, '<all_urls>']
+  const covered = (h: string) =>
+    oldHosts.some((o) => {
+      if (o === h) return true
+      if (!o.startsWith('*.')) return false
+      const base = o.slice(2)
+      const bare = h.startsWith('*.') ? h.slice(2) : h
+      return bare === base || bare.endsWith(`.${base}`)
+    })
+  for (const h of newHosts) if (!covered(h)) out.push(`*://${h}/*`)
+  return out
 }

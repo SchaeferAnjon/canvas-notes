@@ -1,6 +1,7 @@
 /** 内置浏览器（多标签、书签、历史、Chrome 插件、图片附件）的接口，preload 按这个暴露成 window.cnWeb */
 import type { NewTabInfo, TabMirror } from './bookmarkkeeper'
 import type { ExtTheme } from './ext-theme'
+import type { ExtWeight } from './ext-weight'
 
 /** 重开软件时恢复的网页标签用的自动播放规矩：用户在网页里动过才许出声播（task-0t4jq，main/web/media-hold.ts） */
 export const HOLD_POLICY = 'document-user-activation-required'
@@ -69,6 +70,29 @@ export interface ExtensionInfo {
   keys?: { name: string; description: string; key: string; takenBy?: string; takenOn?: 'video' }[]
   /** 插件运行中要过的可选权限、用户怎么答的（permissions.ts）：item 是权限名或网址，text 是说法，granted false 是拒绝了 */
   optional?: { item: string; text: string; granted: boolean }[]
+  /** 插件自己的图标（data: 网址，32 左右那一张）；关着的插件没有工具栏按钮，插件面板用它 */
+  icon?: string
+  /** 估的资源占用（shared/ext-weight.ts 的 weightOf）和理由 */
+  weight: ExtWeight
+  weightWhy: string[]
+}
+
+/** 「从 Chrome 导入」清单里的一行：Chrome 某个用户装的一个插件 */
+export interface ChromeExtensionCandidate {
+  id: string
+  name: string
+  version: string
+  /** 插件图标（data: 网址） */
+  icon?: string
+  /** 同插件面板（verdictOfRow 照这两样写「能用 / 部分能用：… / 不能用：…」） */
+  missing: string[]
+  limited?: string[]
+  weight: ExtWeight
+  weightWhy: string[]
+  /** Chrome 里是关着的 */
+  disabledInChrome: boolean
+  /** 已经导入过：现在开没开 */
+  imported?: { enabled: boolean }
 }
 
 /** 插件运行中要可选权限，问用户（照 Chrome 的「请求获得以下权限」框） */
@@ -78,6 +102,27 @@ export interface ExtPermissionAsk {
   name: string
   /** 每一项权限的说法（shared/extension-apis.ts 的 permissionWarning） */
   lines: string[]
+}
+
+/**
+ * 一个 Chrome 插件现在占的 CPU、内存（插件面板那一列，main/web/ext-usage.ts；和乙线约定的 ext:usage 接口，task-hvl0d）。
+ * id 同 ExtensionInfo.id；cpu 是最近 2 秒平均、占一个核的百分比（同 Chrome 任务管理器）；memKB 是它的后台和插件页面所在进程的内存；
+ * heavy：占得多（CPU ≥ 5% 或内存 ≥ 200 MB）。
+ */
+/** 占得多：CPU 一直超过一个核的 5%，或内存超过 200 MB（导入 20 个插件实测：多数后台 80 到 130 MB、闲着 0%；AdBlock 386 MB，Zotero 一直连本机 Zotero 时 7%） */
+export const EXT_HEAVY = { cpu: 5, memKB: 200 * 1024 } as const
+
+export interface ExtUsage {
+  id: string
+  cpu: number
+  memKB: number
+  heavy: boolean
+  /** 后台、插件页面有在运行的（没有的话 cpu、memKB 都是 0：service worker 闲 30 秒就停） */
+  running: boolean
+  /** 有注入网页的内容脚本：那部分跑在网页的进程里，和网页共用，不算在 cpu、memKB 里 */
+  injects: boolean
+  /** 和别的插件共用一个进程（平分算的） */
+  shared?: boolean
 }
 
 /** 工具栏上一个插件按钮现在的样子（electron-chrome-extensions 的 browserAction 状态） */
@@ -143,14 +188,33 @@ export interface CnWebApi {
   chromeProfiles(): Promise<ChromeProfileInfo[]>
   // 插件
   extensions(): Promise<ExtensionInfo[]>
-  /** 从 Chrome 某个用户导入已装的插件（拷一份到软件设置目录再加载） */
-  importExtensions(profileId: string): Promise<ImportExtensionsResult>
+  /** 开着的插件现在各占多少 CPU、内存（插件面板开着时每 2 秒问一次；不问不量） */
+  extUsage(): Promise<ExtUsage[]>
+  /** Chrome 某个用户装的插件（「从 Chrome 导入」的清单） */
+  chromeExtensions(profileId: string): Promise<ChromeExtensionCandidate[]>
+  /**
+   * 从 Chrome 某个用户导入勾了的插件（ids）：拷一份到软件设置目录、开着、加载；已经导入过的换成新版本。
+   * 已经导入过、这次没勾的关掉（不移除）；没导入过、没勾的不动
+   */
+  importExtensions(profileId: string, ids: string[]): Promise<ImportExtensionsResult>
   setExtensionEnabled(id: string, enabled: boolean): Promise<ExtensionInfo[]>
   removeExtension(id: string): Promise<ExtensionInfo[]>
   /** 这个网址是 Chrome 应用商店某个插件的详情页：回插件 id，不是回 null */
   storeItem(url: string): Promise<string | null>
   /** 从 Chrome 应用商店装一个插件（下载 .crx、验签名、解开、加载） */
   installFromStore(id: string): Promise<ExtensionInfo>
+  /** 第一次启动自动装的插件装上了（main/web/ext-bundled.ts）：来了就用 takeExtAutoInstalled 取名字 */
+  onExtAutoInstalled(cb: () => void): () => void
+  /** 取走自动装上、还没提示过的插件名字 */
+  takeExtAutoInstalled(): Promise<string[]>
+  /** 等确认的插件更新：新版本要的权限比现在多（main/web/ext-update.ts），插件面板那一行问用户 */
+  extUpdateApprovals(): Promise<ExtUpdateApproval[]>
+  /** 等确认的更新多了一个（面板开着时跟着变） */
+  onExtUpdateApprovals(cb: () => void): () => void
+  /** 接受：换上新版本（插件正在用时等不用了再换）；回 'done' | 'waiting' */
+  acceptExtUpdate(id: string): Promise<'done' | 'waiting' | 'approval'>
+  /** 取消：留旧版本，这一版不再问 */
+  declineExtUpdate(id: string): Promise<void>
   /** 用这个插件的新标签页（on false：换回书签主页）；回现在新网页标签该开的插件页 */
   setExtensionNewtab(id: string, on: boolean): Promise<string | null>
   /** 插件设置里「允许访问文件网址」 */
@@ -224,4 +288,15 @@ export interface TabGroupView {
   color: string
   collapsed: boolean
   tabs: number[]
+}
+
+/** 一个要更多权限、等用户确认的插件更新 */
+export interface ExtUpdateApproval {
+  id: string
+  name: string
+  /** 现在的版本、新版本 */
+  from: string
+  to: string
+  /** 多要的权限，照 Chrome 的说法（界面语言） */
+  added: string[]
 }

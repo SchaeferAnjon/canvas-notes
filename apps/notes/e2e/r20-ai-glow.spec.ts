@@ -15,7 +15,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { launch, openNote, pane, waitSaved } from './app'
+import { grabState, launch, openNote, pane, waitSaved } from './app'
 
 const ai = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
 const gitOut = (vault: string, ...args: string[]) => execFileSync('git', ['-C', vault, ...args], { encoding: 'utf8' }).trim()
@@ -109,12 +109,8 @@ test('整块白板：一道光沿四边在走、改到的卡边上跑一圈；�
     // 3. 改到哪张卡：那张边上跑一圈光，和卡一样大
     const grab = board.getByTestId('ai-grab-ring').first()
     await expect(grab).toBeVisible()
-    const at = await board.evaluate((b) => {
-      const g = b.querySelector('[data-testid="ai-grab-ring"]')!.getBoundingClientRect()
-      const cards = [...b.querySelectorAll('.db-card')].map((e) => e.getBoundingClientRect())
-      return cards.some((c) => Math.abs(c.x - g.x) < 3 && Math.abs(c.width - g.width) < 3)
-    })
-    expect(at).toBe(true)
+    // 外圈和卡同一刻量（grabState）：卡刚被挪走的那一帧外圈还没跟上，等它跟上（fix1211c）
+    await expect.poll(async () => (await grabState(board))?.onCard).toBe(true)
     await page.screenshot({ path: 'test-results/glow-board-run.png' })
     // 4. 做完：「整理好了 · 挪了6张卡 · 撤回」，约 1.8 秒后收起，整层没了
     await expect(bar).toContainText(/已整理 · 已移动 \d 张卡片/, { timeout: 30_000 })

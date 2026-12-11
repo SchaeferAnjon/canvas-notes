@@ -4,6 +4,7 @@ import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { launch, rail, webMore, rmRoot } from './app'
+import { pickImport } from './fake-chrome-data'
 
 /**
  * 从 Chrome 导入的沉浸式翻译（真包）在右栏网页里真能用：小窗能翻当前网页、第一次点翻译它会先弹自己的新手提示（Chrome 里一样）、
@@ -88,6 +89,7 @@ test('沉浸式翻译：从 Chrome 导入能用；小窗能翻当前网页；改
     await panel.getByRole('button', { name: '从 Chrome 导入' }).click()
     const pick = page.getByRole('menu', { name: '选 Chrome 用户' })
     if (await pick.isVisible().catch(() => false)) await pick.getByRole('menuitem', { name: /工作/ }).click()
+    await pickImport(page)
     const item = panel.getByRole('list', { name: '插件列表' }).getByRole('listitem', { name: /沉浸式翻译/ })
     // 它要的接口都有了（以前标「多半用不了：缺按规则拦网络请求、拦截规则的统计、后台隐藏页面、侧边栏」）
     await expect(item.getByTestId('verdict')).toHaveText('能用')

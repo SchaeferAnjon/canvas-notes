@@ -1,6 +1,7 @@
 // 假的 claude 命令行（claude -p --output-format stream-json）：测引擎接法用，不联网。
 // 话从标准输入读，一行一个 JSON 事件写到标准输出，和真的一样；--mcp-config 给了就真去调一次 MCP 服务的 board_list。
 import { appendFileSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { fakeAgents } from '../../../../packages/ai-engines/test/fixtures/fake-claude-agents.mjs'
 
 const argv = process.argv.slice(2)
 const flag = (name) => {
@@ -10,20 +11,60 @@ const flag = (name) => {
 const has = (name) => argv.includes(name)
 const out = (m) => process.stdout.write(JSON.stringify(m) + '\n')
 
-let prompt = ''
+// e2e 看软件真的给了哪些参数（像 ps 看子进程）：一次一行
+if (process.env.FAKE_CLAUDE_ARGV) appendFileSync(process.env.FAKE_CLAUDE_ARGV, JSON.stringify(argv) + '\n')
 process.stdin.setEncoding('utf8')
-process.stdin.on('data', (d) => (prompt += d))
-process.stdin.on('end', () => void main())
+// 出错的几种（常驻、一问一答同一套认法，fix1211c）：命令行不认我们给的参数（版本太旧、太新）一起来就退；
+// 读到这一问什么都没吐就退 0（老版本没登录时）；读到这一问吐了 init 就带着原因退出（中途退出）
+const reject = process.env.FAKE_CLAUDE_REJECT
+if (reject && has(reject)) {
+  process.stderr.write(`error: unknown option '${reject}'\n`)
+  process.exit(1)
+}
+if (process.env.FAKE_CLAUDE_SILENT || process.env.FAKE_CLAUDE_CRASH) {
+  process.stdin.once('data', () => {
+    if (process.env.FAKE_CLAUDE_SILENT) process.exit(0)
+    out({ type: 'system', subtype: 'init', session_id: 'c-new', tools: [] })
+    process.stderr.write(`${process.env.FAKE_CLAUDE_CRASH}\n`)
+    process.exit(3)
+  })
+} else if (flag('--input-format') === 'stream-json') {
+  // stream-json：一行一条用户消息，来一条答一条（全能模式标准输入一直开着，task-wejy8），标准输入关了就退。
+  // 带图时取出文字，图记个数和类型；result 带上这一问的 uuid（user_message_uuids，和真的一样）
+  let buf = ''
+  let chain = Promise.resolve()
+  // 后台子 Agent（话里有「派子 Agent：…」），control_request（stop_task、interrupt、set_model）
+  const resume = flag('--resume')
+  const agents = fakeAgents(out, () => (resume ? (has('--fork-session') ? `${resume}-fork` : resume) : 'c-new'), flag('--mcp-config'))
+  process.stdin.on('data', (d) => {
+    buf += d
+    let nl
+    while ((nl = buf.indexOf('\n')) !== -1) {
+      const line = buf.slice(0, nl).trim()
+      buf = buf.slice(nl + 1)
+      if (!line) continue
+      const msg = JSON.parse(line)
+      if (msg.type === 'control_request') {
+        agents.control(msg, out)
+        continue
+      }
+      if (msg.type !== 'user') continue
+      const c = msg.message.content
+      const text = typeof c === 'string' ? c : c.filter((b) => b.type === 'text').map((b) => b.text).join('') + `【图 ${c.filter((b) => b.type === 'image').map((b) => `${b.source.media_type}:${b.source.data.length}`).join(',')}】`
+      chain = chain.then(() => {
+        if (!agents.spawn(text, msg.uuid, process.cwd())) return main(text, msg.uuid)
+      })
+    }
+  })
+  process.stdin.on('end', () => void chain.then(() => agents.drain()).then(() => process.exit(0)))
+} else {
+  let prompt = ''
+  process.stdin.on('data', (d) => (prompt += d))
+  process.stdin.on('end', () => void main(prompt))
+}
 
-async function main() {
-  // e2e 看软件真的给了哪些参数（像 ps 看子进程）：一次一行
-  if (process.env.FAKE_CLAUDE_ARGV) appendFileSync(process.env.FAKE_CLAUDE_ARGV, JSON.stringify(argv) + '\n')
-  // 带图时话是 stream-json 的一条用户消息：取出文字，图记个数和类型
-  if (flag('--input-format') === 'stream-json') {
-    const msg = JSON.parse(prompt.trim())
-    const blocks = msg.message.content
-    prompt = blocks.filter((b) => b.type === 'text').map((b) => b.text).join('') + `【图 ${blocks.filter((b) => b.type === 'image').map((b) => `${b.source.media_type}:${b.source.data.length}`).join(',')}】`
-  }
+async function main(prompt, uuid) {
+  const uuids = uuid ? { user_message_uuids: [uuid] } : {}
   const resume = flag('--resume')
   if (resume === 'gone') {
     process.stderr.write(`No conversation found with session ID: ${resume}\n`)
@@ -44,7 +85,7 @@ async function main() {
   }
   if (process.env.FAKE_CLAUDE_NO_PARTIAL) {
     out({ type: 'assistant', session_id: session, message: { content: [{ type: 'text', text: '整段给的回答' }] } })
-    out({ type: 'result', subtype: 'success', is_error: false, result: '整段给的回答', session_id: session })
+    out({ type: 'result', subtype: 'success', is_error: false, result: '整段给的回答', session_id: session, ...uuids })
     return
   }
 
@@ -126,5 +167,5 @@ async function main() {
   // 调完工具另起一个文字块
   block()
   for (const p of parts) delta(p + '；')
-  out({ type: 'result', subtype: 'success', is_error: false, result: '（结果里的全文）', session_id: session })
+  out({ type: 'result', subtype: 'success', is_error: false, result: '（结果里的全文）', session_id: session, ...uuids })
 }

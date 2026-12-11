@@ -141,6 +141,19 @@ function listen() {
   const limitNow = () => void window.cn.aiParallel().then(setLimit)
   limitNow()
   ipcOn(window.cn.onAiPrefsChanged, 'cn.onAiPrefsChanged')(limitNow)
+  // 后台子 Agent 做完以后主 Agent 自己接着说的那一轮（task-wejy8）：那段对话里加一条 AI 消息，答着的时候这段算在答（发的话排队、能停下）
+  ipcOn(window.cn.onAiLater, 'cn.onAiLater')((e) => {
+    if (e.kind === 'start') {
+      void load({ key: e.key, label: e.label })
+      update(e.key, (msgs) => [...msgs, { id: e.id, role: 'ai', engine: e.engine, pending: true, live: true }], e.label)
+      start({ id: e.id, key: e.key, label: e.label, engine: e.engine })
+      emit()
+      return
+    }
+    // 子 Agent 改的文件提交成的那一次：这条下面画「已修改 · 撤销」（和一问答完一样）
+    patch(e.id, (m) => ({ ...m, pending: false, live: false, text: e.text || m.text, ...(e.error && !(e.text || m.text) ? { error: e.error } : {}), ...(e.commit ? { change: { commit: e.commit, kinds: e.kinds ?? {} } } : {}) }))
+    if (runs.get(e.key)?.id === e.id) end(e.key)
+  })
   ipcOn(window.cn.onAiEvent, 'cn.onAiEvent')((id, e) =>
     patch(id, (m) => {
       if (!m.live) return m
@@ -330,6 +343,41 @@ export function end(key: string) {
   if (!runs.delete(key)) return
   if (looking !== key) unseen.add(key)
   pump()
+}
+
+// ---------- 答着的时候又发的（task-wejy8，照 Claude Code：先排在输入框里，这一问答完依次发） ----------
+
+export interface Ask {
+  text: string
+  mats: import('@cn/ai-chat/materials').Material[]
+}
+const asks = new Map<string, Ask[]>()
+const NO_ASKS: Ask[] = []
+/** 这段对话排着的几句（先发的在前） */
+export const asksAt = (key: string): Ask[] => asks.get(key) ?? NO_ASKS
+export function queueAsk(key: string, a: Ask) {
+  asks.set(key, [...asksAt(key), a])
+  emit()
+}
+/** 拿走排在最前的那句（这段答完了，发它） */
+export function takeAsk(key: string): Ask | null {
+  const [a, ...rest] = asksAt(key)
+  if (!a) return null
+  if (rest.length) asks.set(key, rest)
+  else asks.delete(key)
+  emit()
+  return a
+}
+/** 撤销排着的一句：返回它（字退回输入框） */
+export function dropAsk(key: string, i: number): Ask | null {
+  const all = asksAt(key)
+  const a = all[i]
+  if (!a) return null
+  const rest = all.filter((_, j) => j !== i)
+  if (rest.length) asks.set(key, rest)
+  else asks.delete(key)
+  emit()
+  return a
 }
 
 /** 排着队时按了停下：不排了 */

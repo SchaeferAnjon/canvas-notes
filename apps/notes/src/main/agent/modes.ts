@@ -5,6 +5,7 @@
  */
 import type { EngineId } from '../../shared/agent'
 import { LABELS } from '@cn/ai-engines'
+import { BG_AGENT_RULE } from '@cn/ai-engines/shared'
 import { answerLine } from '../../shared/answer-lang'
 
 // ui-text-keep：写给 AI 的提示词，不在界面上
@@ -21,7 +22,7 @@ export const MODES_RULE = `两种模式，用户在 AI 输入框下面一键切�
 export function modeLine(omni: boolean, engine: EngineId, root: string, said?: string): string {
   const mode = omni
     // ui-text-keep：写给 AI 的提示词，不在界面上
-    ? `【模式】全能模式开着：和在终端里用 ${LABELS[engine]} 一样，能读写这台 Mac 上的文件、跑命令、上网、开子 Agent，不用先问；工作目录是库（${root}）。`
+    ? `【模式】全能模式开着：和在终端里用 ${LABELS[engine]} 一样，能读写这台 Mac 上的文件、跑命令、上网、开子 Agent，不用先问；工作目录是库（${root}）。${engine === 'claude' ? BG_AGENT_RULE : ''}`
     // ui-text-keep：写给 AI 的提示词，不在界面上
     : '【模式】全能模式关着：只在库里动手（canvas 这组工具：新建、改写、改名、挪动、删笔记，建文件夹，白板、文档、右栏网页）；看库外的文件、跑命令、上网搜都做不了，用户要这些就请他在 AI 输入框下面打开「全能模式」，不要建议改命令行的权限设置。'
   return `${mode}\n${answerLine(said)}`

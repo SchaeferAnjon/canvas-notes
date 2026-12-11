@@ -285,3 +285,36 @@ export async function copyExtension(src: string, dest: string): Promise<void> {
   await rm(dest, { recursive: true, force: true })
   await rename(tmp, dest)
 }
+
+const icons = new Map<string, Promise<string | undefined>>()
+
+/**
+ * 插件的图标（manifest 的 icons，没有就用按钮的 default_icon），取 32 以上最小的那张，做成 data: 网址：
+ * 还没导入（在 Chrome 的文件夹里）、或关着没加载（crx:// 取不到）的插件，在清单和插件面板里也画得出自己的图标
+ */
+export function iconDataUrl(dir: string, manifest: Manifest): Promise<string | undefined> {
+  const key = `${dir}\u0000${String(manifest.version ?? '')}`
+  let p = icons.get(key)
+  if (!p) {
+    p = (async () => {
+      const act = (manifest.action ?? manifest.browser_action ?? manifest.page_action) as { default_icon?: unknown } | undefined
+      const raw = manifest.icons ?? act?.default_icon
+      const set: [number, string][] =
+        typeof raw === 'string' ? [[16, raw]] : Object.entries((raw ?? {}) as Record<string, unknown>).flatMap(([k, v]) => (typeof v === 'string' && Number(k) > 0 ? [[Number(k), v] as [number, string]] : []))
+      set.sort((a, b) => a[0] - b[0])
+      const pick = set.find(([n]) => n >= 32) ?? set.at(-1)
+      if (!pick) return undefined
+      const rel = pick[1].replace(/^\//, '')
+      const file = join(dir, rel)
+      if (!file.startsWith(join(dir, '/'))) return undefined
+      const type = /\.svg$/i.test(rel) ? 'image/svg+xml' : /\.jpe?g$/i.test(rel) ? 'image/jpeg' : /\.webp$/i.test(rel) ? 'image/webp' : 'image/png'
+      try {
+        return `data:${type};base64,${(await readFile(file)).toString('base64')}`
+      } catch {
+        return undefined
+      }
+    })()
+    icons.set(key, p)
+  }
+  return p
+}

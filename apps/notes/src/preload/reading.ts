@@ -38,6 +38,11 @@ export const readingApi: CnReadingApi = {
     ipcRenderer.on('reading:event', h)
     return () => ipcRenderer.removeListener('reading:event', h)
   },
+  onLater(cb) {
+    const h = (_e: unknown, e: Parameters<typeof cb>[0]) => cb(e)
+    ipcRenderer.on('reading:later', h)
+    return () => ipcRenderer.removeListener('reading:later', h)
+  },
   readNote: (pdf) => ipcRenderer.invoke('reading:note', pdf),
   reveal: (pdf) => ipcRenderer.invoke('reading:reveal', pdf),
   htmlMeta: (path) => ipcRenderer.invoke('reading:htmlMeta', path),
