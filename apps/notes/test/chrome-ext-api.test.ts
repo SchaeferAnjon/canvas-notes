@@ -91,6 +91,17 @@ describe('onInstalled / onStartup', () => {
     expect(new Lifecycle(file, () => version).next('x')).toEqual({ event: 'onInstalled', details: { reason: 'install' } })
     expect(new Lifecycle(file, () => null).next('y')).toBeNull()
   })
+  it('从 Chrome 导入的第一次发 chrome_update，不发 install，不开欢迎页（task-hvl0d）', () => {
+    const file = join(dir, 'lifecycle-import.json')
+    let version = '2.0.0'
+    const a = new Lifecycle(file, () => version, (id) => id === 'imp')
+    expect(a.next('imp')).toEqual({ event: 'onInstalled', details: { reason: 'chrome_update' } })
+    expect(a.next('new')).toEqual({ event: 'onInstalled', details: { reason: 'install' } })
+    // 之后照常：重开 onStartup，换版本 update
+    expect(new Lifecycle(file, () => version, () => true).next('imp')).toEqual({ event: 'onStartup' })
+    version = '2.1.0'
+    expect(new Lifecycle(file, () => version, () => true).next('imp')).toEqual({ event: 'onInstalled', details: { reason: 'update', previousVersion: '2.0.0' } })
+  })
 })
 
 describe('用户脚本的参数', () => {

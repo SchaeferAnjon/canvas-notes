@@ -80,6 +80,8 @@ export interface ExtApiHost {
   windowId(): number
   /** 开一个网页标签（sessions.restore 用） */
   openTab(url: string, background: boolean): Promise<WebContents>
+  /** 插件是从 Chrome 导入的（第一次起来发 onInstalled 的 chrome_update，不发 install，lifecycle.ts） */
+  fromChrome(extId: string): boolean
   /** 插件设置里「允许访问文件网址」开着没有（extension.isAllowedFileSchemeAccess） */
   fileAccess(extId: string): boolean
   /** 插件运行中要可选权限：界面弹框问用户（permissions.ts） */
@@ -138,7 +140,7 @@ export class ExtApis {
     const { dir } = dirs
 
     // 插件后台、自己的页面、标签
-    this.lifecycle = new Lifecycle(join(dir, 'lifecycle.json'), (id) => ses.extensions.getExtension(id)?.version ?? null)
+    this.lifecycle = new Lifecycle(join(dir, 'lifecycle.json'), (id) => ses.extensions.getExtension(id)?.version ?? null, host.fromChrome)
     this.lifecycle.register(handle)
     this.userScripts = new UserScripts(join(dir, 'user-scripts.json'), ses, (id) => ses.extensions.getExtension(id)?.path ?? null)
     this.userScripts.register(handle)

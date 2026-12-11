@@ -181,11 +181,12 @@ async function walk(real: boolean) {
     if (shots) await shotWindow(run, 'path-1-import')
     await page.keyboard.press('Escape')
 
-    at('等新手教程标签')
-    // 第一次装好，沉浸式翻译照 Chrome 的样子开一页新手教程（runtime.onInstalled）：关掉，回到文章
-    const tutorial = web(page).locator('[role=tab][data-tip*="immersivetranslate.com"]')
-    await expect(tutorial).toHaveCount(1, { timeout: 30_000 })
-    await tutorial.getByRole('button', { name: '关闭网页标签' }).click()
+    at('导入后不开新手教程')
+    // 从 Chrome 导入的插件第一次起来收到的是 onInstalled 的 chrome_update，不是 install（task-hvl0d）：不再开新手教程那一页。
+    // 等沉浸式翻译的后台问过一次（lifecycle.json 记下它）再看：没开新标签，还在文章
+    await expect.poll(() => { try { return readFileSync(join(run.userData, 'web', 'ext-api', 'lifecycle.json'), 'utf8') } catch { return '' } }, { timeout: 30_000 }).toContain('bpoadfkcbjbfhfodiogcnhhhpibjhbnh')
+    await page.waitForTimeout(3000)
+    await expect(web(page).locator('[role=tab][data-tip*="immersivetranslate.com"]')).toHaveCount(0)
     await expect.poll(() => guest(page, 'location.pathname')).toBe('/lighthouse')
 
     at('网页栏那排')

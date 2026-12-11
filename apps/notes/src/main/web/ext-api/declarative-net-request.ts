@@ -6,6 +6,8 @@
  * - 动态规则：存在 <userData>/web/extension-rules/<插件 id>.json，重开软件还在；会话规则只在内存里。
  * - getMatchedRules、onRuleMatchedDebug、testMatchOutcome、isRegexSupported 都有；setExtensionActionOptions（按钮上数拦了几个）收下不做。
  * 管得到：网页标签、插件页面和插件后台发的请求（http、https、ws）。规则数上限不查。
+ * 快：每个规则集编好、建好索引（dnr-match.ts 的 indexRules）就留着，规则变了才重建那一份；一个请求不再把几万条规则重新拼一遍、逐条比（task-hvl0d）。
+ * 没有一条改头规则时，发请求头、收响应头那两处直接放行，不再判定。
  */
 import type { Session } from 'electron'
 import { mkdirSync, readFileSync, rmSync } from 'node:fs'
@@ -13,7 +15,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { atomicWriteSync } from '@cn/atomic'
 import { webRequestChain } from '../web-request-chain'
-import { applyHeaderOps, compileRule, decide, type CompiledRule, type ExtRules, hostPermits, type Matched, type Request, type ResourceType, resourceTypeOf, type Rule } from './dnr-match'
+import { applyHeaderOps, compileRule, decide, type CompiledRule, type ExtRules, hostPermits, indexRules, type Matched, ruleOf, type Request, type ResourceType, resourceTypeOf, type Rule } from './dnr-match'
 import type { Register } from './index'
 
 const DYNAMIC = '_dynamic'
@@ -38,6 +40,10 @@ interface ExtState {
   hostPatterns: string[]
   needsHostForAll: boolean
   matched: (Matched & { tabId: number; timeStamp: number })[]
+  /** 编好、建好索引的：每个开着的静态规则集一份（键是规则集 id），动态 + 会话规则一份 */
+  views: Map<string, ExtRules>
+  /** rulesOf 的结果；规则一变就清掉 */
+  cache?: ExtRules[]
 }
 
 
@@ -81,6 +87,7 @@ export function setupDeclarativeNetRequest(ses: Session, dir: string, emit: (ext
       }
     }
     s.staticRules.set(id, out)
+    changed(s, id)
   }
 
   const add = async (ext: Electron.Extension) => {
@@ -112,6 +119,7 @@ export function setupDeclarativeNetRequest(ses: Session, dir: string, emit: (ext
       hostPatterns: [...(m.host_permissions ?? []), ...perms].filter((p): p is string => typeof p === 'string' && (p === '<all_urls>' || p.includes('://'))),
       needsHostForAll: !perms.includes('declarativeNetRequest'),
       matched: [],
+      views: new Map(),
     }
     exts.set(ext.id, s)
     for (const id of enabledRulesetIds(s)) {
@@ -130,7 +138,7 @@ export function setupDeclarativeNetRequest(ses: Session, dir: string, emit: (ext
   const arg = (a: unknown) => (a && typeof a === 'object' ? (a as Record<string, unknown>) : {})
   const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is number => Number.isInteger(x)) : [])
   const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
-  const plain = (rules: CompiledRule[]): Rule[] => rules.map(({ test: _t, ...r }) => r)
+  const plain = (rules: CompiledRule[]): Rule[] => rules.map(ruleOf)
 
   /** 删掉再加：先删 removeRuleIds，加的里面和剩下的重 id 就整次不算（和 Chrome 一样） */
   const update = (list: CompiledRule[], o: unknown, where: string): CompiledRule[] => {
@@ -142,24 +150,44 @@ export function setupDeclarativeNetRequest(ses: Session, dir: string, emit: (ext
     return [...kept, ...added]
   }
 
-  const rulesOf = (s: ExtState): ExtRules | null => {
-    const rules: ExtRules['rules'] = []
+  /** 有改头规则的那几份（没有的话发请求头、收响应头时不用判定） */
+  const modifies = new WeakSet<ExtRules>()
+  const view = (s: ExtState, rules: ExtRules['rules']): ExtRules => {
+    const v: ExtRules = { extensionId: s.extensionId, hostAccess: (u) => hostPermits(s.hostPatterns, u), needsHostForAll: s.needsHostForAll, rules, index: indexRules(rules) }
+    if (rules.some((r) => r.rule.action.type === 'modifyHeaders')) modifies.add(v)
+    return v
+  }
+  /**
+   * 一个插件开着的规则：开着的静态规则集一个个（照 manifest 的先后），再动态、会话规则（和以前拼成一整列的先后一样，所以判定结果不变）。
+   * 编好的留着，规则变了（changed）才重建
+   */
+  const rulesOf = (s: ExtState): ExtRules[] => {
+    if (s.cache) return s.cache
+    const out: ExtRules[] = []
     for (const id of enabledRulesetIds(s)) {
-      const off = new Set(s.saved.disabledStatic?.[id] ?? [])
-      for (const rule of s.staticRules.get(id) ?? []) if (!off.has(rule.id)) rules.push({ rulesetId: id, rule })
+      let v = s.views.get(id)
+      if (!v) {
+        const off = new Set(s.saved.disabledStatic?.[id] ?? [])
+        const rules = (s.staticRules.get(id) ?? []).filter((rule) => !off.has(rule.id)).map((rule) => ({ rulesetId: id, rule }))
+        if (!rules.length) continue
+        v = view(s, rules)
+        s.views.set(id, v)
+      }
+      out.push(v)
     }
-    for (const rule of s.dynamic) rules.push({ rulesetId: DYNAMIC, rule })
-    for (const rule of s.session) rules.push({ rulesetId: SESSION, rule })
-    if (!rules.length) return null
-    return { extensionId: s.extensionId, hostAccess: (u) => hostPermits(s.hostPatterns, u), needsHostForAll: s.needsHostForAll, rules }
+    const own = [...s.dynamic.map((rule) => ({ rulesetId: DYNAMIC, rule })), ...s.session.map((rule) => ({ rulesetId: SESSION, rule }))]
+    if (own.length) out.push(view(s, own))
+    return (s.cache = out)
+  }
+  /** 规则变了：rulesetId 给了就连那个静态规则集编好的一起扔掉 */
+  function changed(s: ExtState, rulesetId?: string) {
+    if (rulesetId) s.views.delete(rulesetId)
+    s.cache = undefined
   }
 
   const all = () => {
     const out: ExtRules[] = []
-    for (const s of exts.values()) {
-      const r = rulesOf(s)
-      if (r) out.push(r)
-    }
+    for (const s of exts.values()) out.push(...rulesOf(s))
     return out
   }
 
@@ -195,7 +223,7 @@ export function setupDeclarativeNetRequest(ses: Session, dir: string, emit: (ext
   })
   chain.onBeforeSendHeaders((d, done) => {
     const rules = handled(d.url) ? all() : []
-    if (!rules.length) return done({})
+    if (!rules.some((r) => modifies.has(r))) return done({})
     const ops = decide(rules, requestOf(d)).requestHeaders.map((x) => x.op)
     if (!ops.length) return done({})
     const names = new Map<string, string>()
@@ -208,7 +236,7 @@ export function setupDeclarativeNetRequest(ses: Session, dir: string, emit: (ext
   })
   chain.onHeadersReceived((d, done) => {
     const rules = handled(d.url) ? all() : []
-    if (!rules.length) return done({})
+    if (!rules.some((r) => modifies.has(r))) return done({})
     const ops = decide(rules, requestOf(d)).responseHeaders.map((x) => x.op)
     if (!ops.length) return done({})
     const names = new Map<string, string>()
@@ -225,6 +253,7 @@ export function setupDeclarativeNetRequest(ses: Session, dir: string, emit: (ext
       const s = stateOf(extId)
       s.dynamic = update(s.dynamic, o, '动态规则')
       s.saved.dynamic = plain(s.dynamic)
+      changed(s)
       persist(s)
     })
     handle('declarativeNetRequest.getDynamicRules', ({ extId }, f) => {
@@ -234,6 +263,7 @@ export function setupDeclarativeNetRequest(ses: Session, dir: string, emit: (ext
     handle('declarativeNetRequest.updateSessionRules', ({ extId }, o) => {
       const s = stateOf(extId)
       s.session = update(s.session, o, '会话规则')
+      changed(s)
     })
     handle('declarativeNetRequest.getSessionRules', ({ extId }, f) => {
       const want = arg(f).ruleIds ? new Set(ids(arg(f).ruleIds)) : null
@@ -249,6 +279,7 @@ export function setupDeclarativeNetRequest(ses: Session, dir: string, emit: (ext
         on.add(id)
       }
       s.saved.enabledRulesets = [...on]
+      changed(s)
       persist(s)
     })
     handle('declarativeNetRequest.getEnabledRulesets', ({ extId }) => enabledRulesetIds(stateOf(extId)))
@@ -261,6 +292,7 @@ export function setupDeclarativeNetRequest(ses: Session, dir: string, emit: (ext
       for (const r of ids(a.disableRuleIds)) off.add(r)
       for (const r of ids(a.enableRuleIds)) off.delete(r)
       s.saved.disabledStatic = { ...s.saved.disabledStatic, [id]: [...off] }
+      changed(s, id)
       persist(s)
     })
     handle('declarativeNetRequest.getDisabledRuleIds', ({ extId }, o) => stateOf(extId).saved.disabledStatic?.[String(arg(o).rulesetId ?? '')] ?? [])
@@ -297,8 +329,7 @@ export function setupDeclarativeNetRequest(ses: Session, dir: string, emit: (ext
         ...(typeof a.initiator === 'string' ? { initiator: a.initiator } : {}),
         tabId: typeof a.tabId === 'number' ? a.tabId : -1,
       }
-      const r = rulesOf(stateOf(extId))
-      return { matchedRules: decide(r ? [r] : [], req).matched.map((m) => ({ ruleId: m.ruleId, rulesetId: m.rulesetId })) }
+      return { matchedRules: decide(rulesOf(stateOf(extId)), req).matched.map((m) => ({ ruleId: m.ruleId, rulesetId: m.rulesetId })) }
     })
     },
     /** 插件被移除：存着的动态规则也删 */

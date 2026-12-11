@@ -5,13 +5,16 @@
  * - 发过了、这次开软件还没起过：onStartup；
  * - 这次开软件已经起过（后台闲久了被停掉又起来）：什么都不发，Chrome 也不发。
  * 发过 onInstalled 的版本记在 lifecycle.json。
+ * 从 Chrome 导入的插件（插件面板「从 Chrome 导入」拷来的，不算从应用商店装的）第一次起来发 chrome_update，不发 install：
+ * 用户在 Chrome 里已经装过、看过欢迎页，install 会让十几个插件各开一个欢迎网页（task-hvl0d，导入 20 个开了 9 个，每个约 200 MB）；
+ * 插件在 onInstalled 里做的初始化（建右键菜单、写默认设置）照样做。chrome_update 是 Chrome 自己升级时发的，意思就是「插件早装好了，浏览器换了」。
  */
 import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { atomicWriteSync } from '@cn/atomic'
 import type { Register } from './index'
 
-export type LifecycleEvent = { event: 'onInstalled'; details: { reason: 'install' | 'update'; previousVersion?: string } } | { event: 'onStartup' }
+export type LifecycleEvent = { event: 'onInstalled'; details: { reason: 'install' | 'update' | 'chrome_update'; previousVersion?: string } } | { event: 'onStartup' }
 
 export class Lifecycle {
   private seen: Record<string, string>
@@ -20,6 +23,8 @@ export class Lifecycle {
   constructor(
     private file: string,
     private versionOf: (id: string) => string | null,
+    /** 这个插件是从 Chrome 导入的 */
+    private fromChrome: (id: string) => boolean = () => false,
   ) {
     try {
       const raw = JSON.parse(readFileSync(file, 'utf8')) as unknown
@@ -43,7 +48,7 @@ export class Lifecycle {
       this.seen[id] = version
       this.started.add(id)
       this.save()
-      return { event: 'onInstalled', details: prev ? { reason: 'update', previousVersion: prev } : { reason: 'install' } }
+      return { event: 'onInstalled', details: prev ? { reason: 'update', previousVersion: prev } : this.fromChrome(id) ? { reason: 'chrome_update' } : { reason: 'install' } }
     }
     if (this.started.has(id)) return null
     this.started.add(id)

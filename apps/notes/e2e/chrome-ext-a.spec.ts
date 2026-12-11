@@ -182,12 +182,12 @@ test('网页栏那排：彩色图标、角标、拼图里固定 / 取消固定�
       await expect.poll(() => b.locator('img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0)
     }
     await expect(bar(page).getByRole('button', { name: '插件', exact: true })).toBeVisible()
-    // onInstalled 发了一次（reason install）：角标「7」、存了 installed
+    // onInstalled 发了一次：角标「7」、存了 installed。从 Chrome 导入的，reason 是 chrome_update，不是 install（task-hvl0d：在 Chrome 里装过了，不再开欢迎页）
     await expect(bar(page).getByRole('button', { name: '单词本' }).locator('.badge')).toHaveText('7', { timeout: 10_000 })
     await shotPart(web(page).locator('.wrow1'), 'chrome-ext-a-row')
     const pop = await openPopup(run, '单词本')
     await expect(pop.locator('#hi')).toHaveText('单词本')
-    expect(await pop.evaluate(() => (globalThis as unknown as { chrome: { storage: { local: { get(k: string): Promise<Record<string, unknown>> } } } }).chrome.storage.local.get('installed'))).toEqual({ installed: 'install' })
+    expect(await pop.evaluate(() => (globalThis as unknown as { chrome: { storage: { local: { get(k: string): Promise<Record<string, unknown>> } } } }).chrome.storage.local.get('installed'))).toEqual({ installed: 'chrome_update' })
     // 小窗按内容定了大小（以前一直是 25×25 的小方块）
     await expect.poll(() => pop.evaluate(() => innerWidth >= 200 && innerHeight >= 60)).toBe(true)
     await pop.close()
@@ -231,7 +231,7 @@ test('网页栏那排：彩色图标、角标、拼图里固定 / 取消固定�
     const pop2 = await openPopup(run, '单词本')
     await expect
       .poll(() => pop2.evaluate(() => (globalThis as unknown as { chrome: { storage: { local: { get(k: string[]): Promise<Record<string, unknown>> } } } }).chrome.storage.local.get(['installed', 'started'])), { timeout: 10_000 })
-      .toMatchObject({ installed: 'install', started: expect.any(Number) })
+      .toMatchObject({ installed: 'chrome_update', started: expect.any(Number) })
     await pop2.close()
     // 注册的用户脚本重开后还在
     await expect.poll(() => guest(page, 'document.documentElement.dataset.us ?? "none"'), { timeout: 10_000 }).toBe('yes')

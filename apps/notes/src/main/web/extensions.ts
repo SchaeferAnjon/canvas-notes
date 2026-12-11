@@ -14,6 +14,9 @@ import { type ExtApiHooks, ExtApis } from './ext-api'
 import { downloadCrx, unpackCrx } from './chrome-store'
 import { atomicWriteSync } from '@cn/atomic'
 
+/** 从 Chrome 应用商店装的插件记的来处（别的来处是 Chrome 用户名，见 importFrom） */
+const STORE = 'Chrome 应用商店'
+
 interface Record_ {
   id: string
   name: string
@@ -84,6 +87,10 @@ export class Extensions {
       windowId: () => hooks.window()?.id ?? -1,
       openTab: hooks.openTab,
       fileAccess: (runtimeId) => !!this.records.find((r) => (this.loadedIds.get(r.id) ?? r.id) === runtimeId)?.fileAccess,
+      fromChrome: (runtimeId) => {
+        const from = this.records.find((r) => (this.loadedIds.get(r.id) ?? r.id) === runtimeId)?.from
+        return !!from && from !== STORE
+      },
       // 插件运行中要可选权限：主窗口弹框问（renderer/web/ExtPermissionDialog.tsx），没有窗口就当拒绝
       askPermissions: (runtimeId, lines) => {
         const win = hooks.window()
@@ -224,7 +231,7 @@ export class Extensions {
     this.unload(id)
     const manifest = unpackCrx(buf, id, this.dirOf(id))
     const name = (await localizedName(this.dirOf(id), manifest as Manifest)) || id
-    const rec: Record_ = { id, name, version: String(manifest.version ?? ''), enabled: true, from: 'Chrome 应用商店' }
+    const rec: Record_ = { id, name, version: String(manifest.version ?? ''), enabled: true, from: STORE }
     const i = this.records.findIndex((r) => r.id === id)
     if (i === -1) this.records.push(rec)
     else this.records[i] = { ...rec, enabled: this.records[i]!.enabled }

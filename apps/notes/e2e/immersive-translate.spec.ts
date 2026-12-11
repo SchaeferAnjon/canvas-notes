@@ -1,5 +1,5 @@
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -93,11 +93,11 @@ test('沉浸式翻译：从 Chrome 导入能用；小窗能翻当前网页；改
     await expect(item.getByTestId('verdict')).toHaveText('能用')
     // 新装的插件按钮默认就在网页栏那排，不用再固定
     await page.keyboard.press('Escape')
-    // 第一次装好，它照 Chrome 的样子开一页新手教程（runtime.onInstalled，以前 Electron 不发）：关掉，回到原来的网页
-    const tutorial = web(page).locator('[role=tab][data-tip*="immersivetranslate.com"]')
-    await expect(tutorial).toHaveCount(1, { timeout: 20_000 })
-    await tutorial.getByRole('button', { name: '关闭网页标签' }).click()
-    await expect(tutorial).toHaveCount(0)
+    // 从 Chrome 导入的插件第一次起来收到的是 onInstalled 的 chrome_update，不是 install（task-hvl0d）：
+    // 用户在 Chrome 里已经看过新手教程，这里不再开那一页。等它的后台问过一次（lifecycle.json 记下它）再看：没开新标签，还在原来的网页
+    await expect.poll(() => { try { return readFileSync(join(userData, 'web', 'ext-api', 'lifecycle.json'), 'utf8') } catch { return '' } }, { timeout: 20_000 }).toContain(ID)
+    await page.waitForTimeout(3000)
+    await expect(web(page).locator('[role=tab][data-tip*="immersivetranslate.com"]')).toHaveCount(0)
     await expect.poll(() => guest(page, 'location.pathname')).toBe('/lighthouse')
 
     // 小窗认得当前网页（以前写「暂无权限翻译当前页面」、翻译按钮是灰的）

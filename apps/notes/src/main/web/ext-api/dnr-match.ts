@@ -9,6 +9,12 @@
  * - 先后：priority 大的先；同样大时 allow > allowAllRequests > block > upgradeScheme > redirect；
  *   modifyHeaders 只用不低于最高那条 allow 的；同一个头先改的（priority 大的）说了算，append 可以叠。
  * 不一样的地方：「同一网站」按网址最后两段算（没有公共后缀表，example.co.uk 会当成 co.uk）；regexFilter 用 JS 的正则（不是 RE2）。
+ *
+ * 快：AdBlock 默认开着 6.4 万条规则，每个请求逐条比要几十毫秒，主进程一直满载（task-hvl0d）。照 Chrome 的 url_pattern_index 建索引（indexRules）：
+ * 写了 requestDomains 的按域名分桶；别的按 urlFilter 里一定要出现的一小段字（N_GRAM 个字，挑全部规则里最少见的那段）分桶；
+ * 两样都没有的（regexFilter、太短的 urlFilter）放一起每次都比。一个请求只看它的域名、网址里每一段字对上的那几桶，
+ * 拿出来的规则按原来的先后排好再逐条比，所以结果和逐条全比一模一样（test/dnr-match.test.ts 拿 AdBlock 真规则对照）。
+ * 网址、发起方的域名一个请求只解析一次（prepare）。
  */
 
 export type ResourceType =
@@ -92,6 +98,8 @@ export interface Request {
 /** 一个插件的规则（带上它在哪个规则集里：静态规则集的 id、_dynamic、_session） */
 export interface ExtRules {
   extensionId: string
+  /** rules 的索引（indexRules）；没有就逐条比 */
+  index?: RuleIndex
   /** 这个插件能不能改这个请求（host 权限）：redirect、modifyHeaders 要；只有 WithHostAccess 的插件连 block 也要 */
   hostAccess(url: string): boolean
   /** 只有 declarativeNetRequestWithHostAccess、没有 declarativeNetRequest */
@@ -101,6 +109,20 @@ export interface ExtRules {
 
 export interface CompiledRule extends Rule {
   test: (req: Request) => RegExpExecArray | true | null
+  /** 同 test，网址已经解析好（prepare） */
+  match: (p: Prepared) => RegExpExecArray | true | null
+}
+
+/** 一个请求解析一次：请求的域名、发起方的域名、小写的网址 */
+export interface Prepared {
+  req: Request
+  host: string
+  initiatorHost: string
+  lowerUrl: string
+}
+
+export function prepare(req: Request): Prepared {
+  return { req, host: hostOf(req.url), initiatorHost: req.initiator ? hostOf(req.initiator) : '', lowerUrl: req.url.toLowerCase() }
 }
 
 export interface Matched {
@@ -211,7 +233,8 @@ export function compileRule(rule: unknown): CompiledRule {
   const excludedInitiators = c.excludedInitiatorDomains ?? c.excludedDomains
   const methods = c.requestMethods?.map((m) => m.toLowerCase())
   const excludedMethods = c.excludedRequestMethods?.map((m) => m.toLowerCase())
-  const test = (req: Request): RegExpExecArray | true | null => {
+  const match = (p: Prepared): RegExpExecArray | true | null => {
+    const req = p.req
     if (c.resourceTypes) {
       if (!c.resourceTypes.includes(req.type)) return null
     } else if (c.excludedResourceTypes) {
@@ -222,10 +245,10 @@ export function compileRule(rule: unknown): CompiledRule {
     if (excludedMethods?.includes(m)) return null
     if (c.tabIds && !c.tabIds.includes(req.tabId)) return null
     if (c.excludedTabIds?.includes(req.tabId)) return null
-    const host = hostOf(req.url)
+    const host = p.host
     if (c.requestDomains && !anyDomain(host, c.requestDomains)) return null
     if (anyDomain(host, c.excludedRequestDomains)) return null
-    const ih = req.initiator ? hostOf(req.initiator) : ''
+    const ih = p.initiatorHost
     if (initiators && !(ih && anyDomain(ih, initiators))) return null
     if (ih && anyDomain(ih, excludedInitiators)) return null
     if (c.domainType) {
@@ -237,8 +260,102 @@ export function compileRule(rule: unknown): CompiledRule {
     re.lastIndex = 0
     return re.exec(req.url)
   }
-  return Object.assign({}, r, { test })
+  return Object.assign({}, r, { match, test: (req: Request) => match(prepare(req)) })
 }
+
+/** 按一段字分桶时一段几个字（Chrome 的 url_pattern_index 也是 5） */
+const N_GRAM = 5
+/** 只用 ASCII 的一段字：toLowerCase 和正则的不分大小写在 ASCII 上一致，非 ASCII 的不一定 */
+const ASCII_GRAM = /^[\x21-\x7e]+$/
+
+/** urlFilter 里一定要原样出现在网址里的几段字（小写）：去掉开头的 || / |、结尾的 |，按 * 和 ^ 切开 */
+export function urlFilterLiterals(filter: string): string[] {
+  let f = filter
+  if (f.startsWith('||')) f = f.slice(2)
+  else if (f.startsWith('|')) f = f.slice(1)
+  if (f.endsWith('|')) f = f.slice(0, -1)
+  return f
+    .split(/[*^]/)
+    .filter(Boolean)
+    .map((x) => x.toLowerCase())
+}
+
+function gramsOf(text: string): string[] {
+  const out: string[] = []
+  for (let i = 0; i + N_GRAM <= text.length; i++) {
+    const g = text.slice(i, i + N_GRAM)
+    if (ASCII_GRAM.test(g)) out.push(g)
+  }
+  return out
+}
+
+/** 一个插件那批规则的索引：candidates 给出这个请求可能对上的规则（在 rules 里的下标，从小到大） */
+export interface RuleIndex {
+  candidates(p: Prepared): number[]
+}
+
+export function indexRules(rules: { rule: CompiledRule }[]): RuleIndex {
+  const byDomain = new Map<string, number[]>()
+  const byGram = new Map<string, number[]>()
+  const rest: number[] = []
+  // 每条规则能用的几段字；先数每段字有几条规则用得上，每条挑最少见的那段
+  const gramsOfRule: (string[] | null)[] = rules.map(({ rule }) => {
+    const c = rule.condition ?? {}
+    if ((c.requestDomains?.length && !c.requestDomains.includes('')) || c.urlFilter === undefined || c.urlFilter === '') return null
+    const gs = [...new Set(urlFilterLiterals(c.urlFilter).flatMap(gramsOf))]
+    return gs.length ? gs : null
+  })
+  const freq = new Map<string, number>()
+  for (const gs of gramsOfRule) for (const g of gs ?? []) freq.set(g, (freq.get(g) ?? 0) + 1)
+  const push = (m: Map<string, number[]>, k: string, i: number) => {
+    const a = m.get(k)
+    if (a) a.push(i)
+    else m.set(k, [i])
+  }
+  rules.forEach(({ rule }, i) => {
+    const domains = rule.condition?.requestDomains
+    // 写了空域名的（网址解析不出域名时也算对上）不分桶，每次都比
+    if (domains?.length && !domains.includes('')) {
+      for (const d of new Set(domains.map((x) => x.toLowerCase()))) push(byDomain, d, i)
+      return
+    }
+    const gs = gramsOfRule[i]
+    if (!gs) return void rest.push(i)
+    let best = gs[0]!
+    for (const g of gs) if (freq.get(g)! < freq.get(best)!) best = g
+    push(byGram, best, i)
+  })
+  return {
+    candidates(p) {
+      const out = rest.slice()
+      // 域名和它的上级域名（a.b.com → a.b.com、b.com、com）
+      for (let h = p.host; h; ) {
+        const a = byDomain.get(h)
+        if (a) for (const i of a) out.push(i)
+        const dot = h.indexOf('.')
+        h = dot === -1 ? '' : h.slice(dot + 1)
+      }
+      const seen = new Set<string>()
+      const u = p.lowerUrl
+      for (let i = 0; i + N_GRAM <= u.length; i++) {
+        const g = u.slice(i, i + N_GRAM)
+        if (seen.has(g)) continue
+        seen.add(g)
+        const a = byGram.get(g)
+        if (a) for (const j of a) out.push(j)
+      }
+      // 照原来的先后（一条规则在几个域名桶里时只留一次）
+      out.sort((a, b) => a - b)
+      let n = 0
+      for (let i = 0; i < out.length; i++) if (i === 0 || out[i] !== out[i - 1]) out[n++] = out[i]!
+      out.length = n
+      return out
+    },
+  }
+}
+
+/** 编好的规则 → 交回插件的那份（getDynamicRules 这类）：只留规则本身，判断函数（test、match）过不了 IPC */
+export const ruleOf = ({ test: _t, match: _m, ...r }: CompiledRule): Rule => r
 
 /** redirect 动作要去的网址；算不出来（regexSubstitution 没对上）时 null */
 export function redirectTarget(rule: Rule, extensionId: string, req: Request, hit: RegExpExecArray | true): string | null {
@@ -276,14 +393,16 @@ export function redirectTarget(rule: Rule, extensionId: string, req: Request, hi
 /** 所有插件的规则对这个请求的结果 */
 export function decide(all: ExtRules[], req: Request): Outcome {
   const hits: { ext: ExtRules; rulesetId: string; rule: CompiledRule; hit: RegExpExecArray | true }[] = []
-  const reqExt = req.initiator?.startsWith('chrome-extension://') ? hostOf(req.initiator) : null
+  const p = prepare(req)
+  const reqExt = req.initiator?.startsWith('chrome-extension://') ? p.initiatorHost : null
   for (const ext of all) {
     // 别的插件发的请求不归这个插件管（Chrome 也不让一个插件拦另一个插件的请求）
     if (reqExt && reqExt !== ext.extensionId) continue
     let host: boolean | undefined
     const access = () => (host ??= ext.hostAccess(req.url) && (!req.initiator || req.initiator.startsWith('chrome-extension://') || ext.hostAccess(req.initiator)))
-    for (const { rulesetId, rule } of ext.rules) {
-      const hit = rule.test(req)
+    const list = ext.index ? ext.index.candidates(p).map((i) => ext.rules[i]!) : ext.rules
+    for (const { rulesetId, rule } of list) {
+      const hit = rule.match(p)
       if (!hit) continue
       const t = rule.action.type
       const needsHost = t === 'redirect' || t === 'modifyHeaders' || (ext.needsHostForAll && t !== 'allow' && t !== 'allowAllRequests')
