@@ -11,7 +11,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { launch, openAi, openNote, pane, rail, type Running, tabOn, widenRight } from './app'
+import { launch, openAi, openNote, pane, rail, type Running, seenAct, seenActText, tabOn, widenRight } from './app'
 import { CLOCK, day } from './clock'
 import { DOC_PATH, FILES } from './fixtures/board-select'
 import { DREAM2_VAULT, prepareDream2 } from './fixtures/dream2'
@@ -157,7 +157,8 @@ test('插进文档只有一种做法：读 PDF 的回答（看别处的对话）
     // 中间换成文档：右栏留着读 PDF 那段（AI 对话绑页面，换页不换走），读 PDF 那一套显示，这时中间有文档能插
     await openNote(page, '学习笔记')
     const away = reading(page)
-    await expect(away.getByTestId('ai-away')).toBeVisible()
+    await expect(away).toBeVisible()
+    await expect.poll(() => seenActText(away)).toBe('切换到《学习笔记》的 AI ⌥⌘J')
     const rmsg = away.getByTestId('reading-msg').first()
     const rrow = rmsg.getByTestId('reading-ans-acts')
     await expect(rrow.locator('[data-act="insert"]')).not.toHaveAttribute('aria-disabled', 'true')
@@ -185,7 +186,7 @@ test('插进文档只有一种做法：读 PDF 的回答（看别处的对话）
     expect(blocks[0]).toBe(blocks[1])
 
     // 回到这篇的 AI 对话，问一句、插进文档：同一种块头，链的是 AI 对话那段
-    await away.getByTestId('ai-follow').click()
+    await seenAct(away)
     const box = chat(page).getByRole('textbox', { name: '问 AI' })
     await box.fill('把这周总结成三句话')
     await box.press('Enter')
@@ -202,8 +203,9 @@ test('插进文档只有一种做法：读 PDF 的回答（看别处的对话）
     await lk.hover()
     const card = page.getByRole('dialog', { name: '链接' })
     await card.getByRole('button', { name: /回到 AI 对话/ }).click()
-    await expect(reading(page).getByTestId('ai-away')).toBeVisible()
+    await expect(reading(page)).toBeVisible()
     await expect(reading(page).getByTestId('reading-msg').first()).toHaveClass(/jumped/)
+    await expect.poll(() => seenActText(reading(page))).toBe('这页有 1 段对话 · 打开 ⌥⌘J')
   } finally {
     await run.close()
   }

@@ -1,6 +1,6 @@
 // 第 2a 段（D 组「只有一个 AI」）；2026-11-20 工作区方向 A：AI 是右栏里的一个标签，右下角圆钮（画正在用的那家的标志）或 ⌘J 开关；
 // 网页和 AI 默认叠在同一组，拖网页到上半才上下各一半；换页面位置宽度不变；读 PDF 和别处同一个头、同一行「看得到」；每个文件、文件夹、首页、收件箱各存各的对话，
-// 头上「周记 ⌄」翻得到别处问过的（含读 PDF 的），点开看的时候头下一行「这是在「X」问的 · 回到「周记」」；以前全库一份的对话迁成「以前的对话」。
+// 头上「周记 ⌄」翻得到别处问过的（含读 PDF 的），点开看的时候「看得到」照旧写中间这一页、⌄ 单子里「切换到《周记》的 AI」（2026-12-12 起没有「这是在「X」问的」横条）；以前全库一份的对话迁成「以前的对话」。
 import { _electron as electron, expect, test, type Page } from '@playwright/test'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -8,7 +8,7 @@ import { createServer } from 'node:http'
 import { dirname, join } from 'node:path'
 import electronPath from 'electron'
 import { execFileSync } from 'node:child_process'
-import { launch, leftView, openNote, pane, rail, tabOn, webAboveAi, seenTips, rmRoot } from './app'
+import { launch, leftView, openNote, pane, rail, rmRoot, seenAct, seenActText, seenTips, tabOn, webAboveAi } from './app'
 import { CLOCK } from './clock'
 import { pickQuick, quickTexts } from './ai-quick'
 import { BOOK, DOC as BOOK_DOC, PATH as BOOK_PATH } from './fixtures/book-digest'
@@ -235,7 +235,7 @@ test('右栏开着网页时网页和 AI 是同一组两个标签（不硬切两�
   }
 })
 
-test('按地方存对话：PDF 上问过一句，文件夹页是空的「周记」，「周记 ⌄」里翻得到 PDF 那条，点开头下写「这是在…问的」、发问接着那里，点「回到」回来；各页各存一份，重开软件还在', async () => {
+test('按地方存对话：PDF 上问过一句，文件夹页是空的「周记」，「周记 ⌄」里翻得到 PDF 那条，点开发问接着那里，⌄ 单子里「切换到…」回来；各页各存一份，重开软件还在', async () => {
   const run = await launch(files, { ...CLOCK, CN_AI_FAKE: '1' })
   const { page, vault } = run
   const root = dirname(vault)
@@ -249,10 +249,10 @@ test('按地方存对话：PDF 上问过一句，文件夹页是空的「周记�
     // 读 PDF 也是同一个头：AI +「第3讲.pdf ⌄」
     await expect(reading(page).getByTestId('ai-conv')).toHaveText('第3讲.pdf')
 
-    // 换到文件夹页：右栏留着 PDF 那段（AI 对话绑页面，换页不换走），头上「切到《周记》的 AI ⌥⌘J」，点了才换
+    // 换到文件夹页：右栏留着 PDF 那段（AI 对话绑页面，换页不换走），⌄ 单子里「切换到《周记》的 AI ⌥⌘J」，点了才换
     await openFolder(page, '周记')
-    await expect(reading(page).getByTestId('ai-away')).toHaveText('这是在《第3讲.pdf》问的切换到《周记》的 AI⌥⌘J')
-    await reading(page).getByTestId('ai-follow').click()
+    await expect.poll(() => seenActText(reading(page))).toBe('切换到《周记》的 AI ⌥⌘J')
+    await seenAct(reading(page))
     const ai = chat(page)
     await expect(ai).toBeVisible()
     await expect(ai.getByTestId('ai-greet').locator('p')).toHaveText('要对「周记」做点什么？')
@@ -281,13 +281,13 @@ test('按地方存对话：PDF 上问过一句，文件夹页是空的「周记�
     await ai.getByTestId('ai-conv').click()
     await expect(menu).toHaveCount(0)
 
-    // 点 PDF 那条：用读 PDF 那一套显示，头下一行「这是在「第3讲.pdf」问的 · 回到「周记」」
+    // 点 PDF 那条：用读 PDF 那一套显示，「看得到」写那份 PDF（读 PDF 那一套的对话每一问落在那份上），⌄ 单子里「切换到《周记》的 AI」
     await ai.getByTestId('ai-conv').click()
     await menu.getByRole('menuitemradio').filter({ hasText: '第3讲.pdf' }).click()
     const away = reading(page)
     await expect(away).toBeVisible()
-    await expect(away.getByTestId('ai-away')).toHaveText('这是在《第3讲.pdf》问的回到《周记》')
-    await expect(away.getByTestId('reading-sees')).toHaveCount(0)
+    await expect.poll(() => seenActText(away)).toBe('切换到《周记》的 AI ⌥⌘J')
+    await expect(away.getByTestId('reading-sees').locator('.seen-row [data-seen="page"]')).toHaveAttribute('data-tip', /^第3讲\.pdf · /)
     await expect(away.getByTestId('ai-conv')).toHaveText('第3讲.pdf')
     await expect(away.locator('.um').first()).toHaveText('给我讲讲这一页')
     // 发问接着那里的对话
@@ -296,7 +296,7 @@ test('按地方存对话：PDF 上问过一句，文件夹页是空的「周记�
     await q2.press('Enter')
     await expect(away.getByTestId('reading-msg').last().locator('.txt')).toContainText('换个方式讲', { timeout: 15_000 })
     // 回到「周记」
-    await away.getByTestId('ai-away').getByRole('button', { name: '回到《周记》' }).click()
+    await seenAct(away)
     await expect(chat(page)).toBeVisible()
     await expect(chat(page).getByTestId('ai-conv')).toHaveText('周记')
     await expect(chat(page).getByTestId('ai-sees')).toContainText('文件夹 · 周记 · 1 篇')
@@ -307,9 +307,11 @@ test('按地方存对话：PDF 上问过一句，文件夹页是空的「周记�
     await box1.press('Enter')
     await expect(chat(page).getByTestId('ai-msg').last().locator('.txt')).toHaveText('这是测试回答（Claude Code）。', { timeout: 15_000 })
     await openDoc(page, '随手记')
-    // 周记那段问过：留着，头上点「切到《随手记》的 AI」才换
-    await expect(chat(page).getByTestId('ai-away')).toHaveText('这是在《周记》问的切换到《随手记》的 AI⌥⌘J')
-    await chat(page).getByTestId('ai-follow').click()
+    // 周记那段问过：留着，「看得到」写随手记，⌄ 单子里点「切换到《随手记》的 AI」才换
+    await expect(chat(page).getByTestId('ai-conv')).toHaveText('周记')
+    await expect(chat(page).getByTestId('ai-sees').locator('[data-seen="page"]').first()).toHaveAttribute('data-tip', '文档 · 随手记')
+    await expect.poll(() => seenActText(chat(page))).toBe('切换到《随手记》的 AI ⌥⌘J')
+    await seenAct(chat(page))
     await expect(chat(page).getByTestId('ai-sees').locator('[data-seen="page"]').first()).toHaveAttribute('data-tip', '文档 · 随手记')
     await expect(chat(page).getByTestId('ai-msg')).toHaveCount(0)
     await expect(chat(page).getByTestId('ai-greet').locator('p')).toHaveText('要对《随手记》做点什么？')
@@ -379,7 +381,8 @@ test('以前全库只存一份的对话迁成一条「以前的对话」，列�
     const old = convMenu(page).getByRole('menuitemradio').filter({ hasText: '以前的对话' })
     await expect(old).toBeVisible()
     await old.click()
-    await expect(chat(page).getByTestId('ai-away')).toHaveText('这是在《以前的对话》问的回到《随手记》')
+    await expect(chat(page).getByTestId('ai-conv')).toHaveText('以前的对话')
+    await expect.poll(() => seenActText(chat(page))).toBe('切换到《随手记》的 AI ⌥⌘J')
     await expect(chat(page).locator('.um')).toHaveText(['冰岛几月去最好'])
     await expect(chat(page).getByTestId('ai-msg').locator('.txt')).toHaveText(['九月到三月看极光。'])
     // 接着问：进的是以前那段对话
@@ -392,7 +395,7 @@ test('以前全库只存一份的对话迁成一条「以前的对话」，列�
     await page.waitForTimeout(600)
     expect(readdirSync(join(ud, 'ai')).filter((f) => /^chat-[0-9a-f]{12}\.json$/.test(f))).toEqual([])
     // 回到随手记：还是空的
-    await chat(page).getByTestId('ai-away').getByRole('button', { name: '回到《随手记》' }).click()
+    await seenAct(chat(page))
     await expect(chat(page).getByTestId('ai-msg')).toHaveCount(0)
   } finally {
     await run.close()

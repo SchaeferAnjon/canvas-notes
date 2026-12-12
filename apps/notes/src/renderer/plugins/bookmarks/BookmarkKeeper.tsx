@@ -113,6 +113,86 @@ function Fields(props: { d: Draft; onChange(d: Draft): void; folders: string[]; 
   )
 }
 
+/**
+ * 这一页的书签（地址栏星标的小卡、整理全部书签上面那块、网页栏书签管家的小窗三处同一份，task-0cdg7）：
+ * 加过的是标题、标签、备注、文件夹和「删除书签 / 保存」，没加的是同一组字段和「添加书签」。
+ * card：星标小卡（头上一行「已添加书签 · 今天 · 网站」，「完成」存了就收起）；all：整理全部书签（头上一行同上，「保存」改了才能点）；
+ * popup：小窗（头上那句在小窗右上角，这里不写）
+ */
+export function BookmarkForm(props: { page: WebPage; variant: 'card' | 'all' | 'popup'; autoFocus?: boolean; onClose?(): void }) {
+  const { page, variant } = props
+  const rows = useBookmarkRows()
+  const mine = rows.find((b) => b.url === page.url)
+  const folders = useMemo(() => [...new Set([BAR, ...rows.map((b) => b.folder)])], [rows])
+  const tags = useMemo(() => allTags(rows), [rows])
+  const [draft, setDraft] = useState<Draft>(() => draftOf(mine ?? { title: page.title || page.url }))
+  const [busy, setBusy] = useState(false)
+  // 换了网页、或这一页刚被添加 / 删除：表单跟着换
+  useEffect(() => setDraft(draftOf(mine ?? { title: page.title || page.url })), [page.url, mine?.id])
+  const dirty = !!mine && JSON.stringify(draftOf(mine)) !== JSON.stringify({ ...draft, title: draft.title.trim() || mine.title })
+  const close = variant === 'card' ? props.onClose : undefined
+
+  async function run(f: () => Promise<void>) {
+    setBusy(true)
+    try {
+      await f()
+    } catch (e) {
+      webHost()?.notice(errText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const saveThis = () =>
+    run(async () => {
+      await save({ ...(mine ? { id: mine.id } : {}), url: page.url, ...draft, title: draft.title.trim() || page.title || page.url })
+      if (mine) webHost()?.notice('已修改书签')
+    })
+
+  return (
+    <section className={'bk-this' + (variant === 'popup' ? ' bk-in-pop' : '')} aria-label="这一页">
+      {variant !== 'popup' && (
+        <div className="bk-this-h">
+          <Codicon name="bookmark" size={13} className={mine ? 'bk-filled' : ''} />
+          <span className="truncate" title={decodeUrl(page.url)}>
+            {mine ? `已添加书签 · ${ago(mine.addedMs)}` : '将此页添加为书签'} · {hostOf(page.url)}
+          </span>
+        </div>
+      )}
+      <Fields d={draft} onChange={setDraft} folders={folders} tags={tags} autoFocus={props.autoFocus} onEnter={() => void saveThis().then(close)} />
+      <div className="bk-acts">
+        {mine ? (
+          <>
+            <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => void run(() => remove(mine.id)).then(close)}>
+              <Codicon name="trash" size={12} />
+              删除书签
+            </button>
+            <span className="sp" />
+            {variant === 'card' ? (
+              <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => void (dirty ? saveThis() : Promise.resolve()).then(close)}>
+                <Codicon name="check" size={12} />
+                完成
+              </button>
+            ) : (
+              <button className="btn btn-sm btn-primary" disabled={busy || !dirty} onClick={() => void saveThis()}>
+                <Codicon name="check" size={12} />
+                保存
+              </button>
+            )}
+          </>
+        ) : (
+          <>
+            <span className="sp" />
+            <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => void saveThis()}>
+              <Codicon name="bookmark" size={12} />
+              添加书签
+            </button>
+          </>
+        )}
+      </div>
+    </section>
+  )
+}
+
 /** 书签管家的弹窗：上面是这一页（收藏 / 改），下面是全部书签（搜、排、按标签筛、改、删、存进库） */
 /**
  * mode：this-page 是地址栏星星开的小卡（只管这一页：标题、标签、备注、文件夹，删掉 / 完成，底下一个「整理全部书签」）；
@@ -121,10 +201,8 @@ function Fields(props: { d: Draft; onChange(d: Draft): void; folders: string[]; 
 export function BookmarkKeeper(props: { page: WebPage | null; mode?: 'this-page' | 'all'; onClose(): void }) {
   const rows = useBookmarkRows()
   const page = props.page?.url && /^https?:/.test(props.page.url) ? props.page : null
-  const mine = page ? rows.find((b) => b.url === page.url) : undefined
   const folders = useMemo(() => [...new Set([BAR, ...rows.map((b) => b.folder)])], [rows])
   const tags = useMemo(() => allTags(rows), [rows])
-  const [draft, setDraft] = useState<Draft>(() => draftOf(mine ?? { title: page?.title || page?.url || '' }))
   const [q, setQ] = useState('')
   const [sort, setSort] = useState<SortKey>('added')
   const [tag, setTag] = useState<string | null>(null)
@@ -136,8 +214,6 @@ export function BookmarkKeeper(props: { page: WebPage | null; mode?: 'this-page'
   const root = useRef<HTMLDivElement>(null)
   const [mode, setMode] = useState(props.mode === 'this-page' && page ? 'this-page' : 'all')
 
-  // 换了网页、或这一页刚被收藏 / 删掉：表单跟着换
-  useEffect(() => setDraft(draftOf(mine ?? { title: page?.title || page?.url || '' })), [page?.url, mine?.id])
   // 点了「改」：那一行露出来
   useEffect(() => {
     if (editing) root.current?.querySelector('.bk-edit')?.scrollIntoView({ block: 'nearest' })
@@ -160,7 +236,6 @@ export function BookmarkKeeper(props: { page: WebPage | null; mode?: 'this-page'
   useDismiss(!!menu, [menuEl], () => setMenu(null), { esc: 'late' })
 
   const shown = useMemo(() => sortBookmarks(rows.filter((b) => (!tag || b.tags?.includes(tag)) && matchBookmark(b, q)), sort), [rows, q, sort, tag])
-  const dirty = !!mine && JSON.stringify(draftOf(mine)) !== JSON.stringify({ ...draft, title: draft.title.trim() || mine.title })
 
   async function run(f: () => Promise<void>) {
     setBusy(true)
@@ -172,13 +247,6 @@ export function BookmarkKeeper(props: { page: WebPage | null; mode?: 'this-page'
       setBusy(false)
     }
   }
-
-  const saveThis = () =>
-    page &&
-    run(async () => {
-      await save({ ...(mine ? { id: mine.id } : {}), url: page.url, ...draft, title: draft.title.trim() || page.title || page.url })
-      if (mine) notice('已修改书签')
-    })
 
   const open = (b: BookmarkRow, newTab: boolean) => {
     webHost()?.open(b.url, newTab)
@@ -204,38 +272,7 @@ export function BookmarkKeeper(props: { page: WebPage | null; mode?: 'this-page'
   if (mode === 'this-page' && page)
     return (
       <div ref={root} className="wpop bk bk-card" role="dialog" aria-label="书签管家">
-        <section className="bk-this" aria-label="这一页">
-          <div className="bk-this-h">
-            <Codicon name="bookmark" size={13} className={mine ? 'bk-filled' : ''} />
-            <span className="truncate" title={decodeUrl(page.url)}>
-              {mine ? `已添加书签 · ${ago(mine.addedMs)}` : '将此页添加为书签'} · {hostOf(page.url)}
-            </span>
-          </div>
-          <Fields d={draft} onChange={setDraft} folders={folders} tags={tags} autoFocus onEnter={() => void saveThis()?.then(props.onClose)} />
-          <div className="bk-acts">
-            {mine ? (
-              <>
-                <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => void run(() => remove(mine.id)).then(props.onClose)}>
-                  <Codicon name="trash" size={12} />
-                  删除书签
-                </button>
-                <span className="sp" />
-                <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => void (dirty ? saveThis() : Promise.resolve())?.then(props.onClose)}>
-                  <Codicon name="check" size={12} />
-                  完成
-                </button>
-              </>
-            ) : (
-              <>
-                <span className="sp" />
-                <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => void saveThis()}>
-                  <Codicon name="bookmark" size={12} />
-                  添加书签
-                </button>
-              </>
-            )}
-          </div>
-        </section>
+        <BookmarkForm page={page} variant="card" autoFocus onClose={props.onClose} />
         <button className="bk-more" onClick={() => setMode('all')}>
           整理全部书签 →
         </button>
@@ -254,38 +291,7 @@ export function BookmarkKeeper(props: { page: WebPage | null; mode?: 'this-page'
       </div>
 
       {page ? (
-        <section className="bk-this" aria-label="这一页">
-          <div className="bk-this-h">
-            <Codicon name="bookmark" size={13} className={mine ? 'bk-filled' : ''} />
-            <span className="truncate" title={decodeUrl(page.url)}>
-              {mine ? `已添加书签 · ${ago(mine.addedMs)}` : '将此页添加为书签'} · {hostOf(page.url)}
-            </span>
-          </div>
-          <Fields d={draft} onChange={setDraft} folders={folders} tags={tags} onEnter={() => void saveThis()} />
-          <div className="bk-acts">
-            {mine ? (
-              <>
-                <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => void run(() => remove(mine.id))}>
-                  <Codicon name="trash" size={12} />
-                  删除书签
-                </button>
-                <span className="sp" />
-                <button className="btn btn-sm btn-primary" disabled={busy || !dirty} onClick={() => void saveThis()}>
-                  <Codicon name="check" size={12} />
-                  保存
-                </button>
-              </>
-            ) : (
-              <>
-                <span className="sp" />
-                <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => void saveThis()}>
-                  <Codicon name="bookmark" size={12} />
-                  添加书签
-                </button>
-              </>
-            )}
-          </div>
-        </section>
+        <BookmarkForm page={page} variant="all" />
       ) : (
         <p className="hint">右栏打开网页时，可在此一键添加书签。</p>
       )}

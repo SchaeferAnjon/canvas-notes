@@ -1,4 +1,4 @@
-// 「视频和翻译」插件（task-m73jf）存的几样：视频工具开没开按网站记（toolSites）、工具收着时按 ⌥S ⌥D 怎么办、时刻怎么画怎么排、
+// 「视频」「翻译」两颗插件（task-m73jf 合成过，task-0cdg7 拆开）存的几样：视频条开没开按网站记（toolSites）、工具收着时按 ⌥S ⌥D 怎么办、时刻怎么画怎么排、
 // 字幕原文语言；翻译总是翻译的网站、翻译出现在哪（范围）；⌥V 是视频页上固定的键。
 import { describe, expect, it } from 'vitest'
 import { pickTrack, ytTracks } from '../src/shared/video'
@@ -6,7 +6,7 @@ import { DEFAULT_VIDEO_SETTINGS, FIXED_KEYS, normalizeVideoSettings, toolSite } 
 import { DEFAULT_SCOPE, normalizeTranslate } from '../src/shared/plugins/translate'
 import { keyDef } from '../src/shared/cmd-table'
 
-describe('视频工具的设置', () => {
+describe('视频条的设置', () => {
   it('没存过：和上次一样、没有记着的网站、收着时按键记下并显示、刻度和问过的、按时间、原文自动识别', () => {
     expect(normalizeVideoSettings(undefined)).toMatchObject({ tools: 'last', toolSites: [], hiddenKeys: 'show', marks: 'all', order: 'time', srcLang: 'auto' })
     expect(normalizeVideoSettings(undefined)).toEqual(DEFAULT_VIDEO_SETTINGS)
@@ -23,7 +23,7 @@ describe('视频工具的设置', () => {
     expect(toolSite('not a url')).toBeNull()
     expect(toolSite(null)).toBeNull()
   })
-  it('⌥V 显示 / 隐藏视频工具：固定的键，记下这一刻、框一块问不能占它', () => {
+  it('⌥V 显示 / 隐藏视频条：固定的键，记下这一刻、框一块问不能占它', () => {
     expect(FIXED_KEYS.KeyV).toBe('tools')
     expect(keyDef('video-tools')).toMatchObject({ keys: ['⌥V'], fixed: true, area: 'video' })
     expect(normalizeVideoSettings({ keys: { moment: 'Alt+KeyV', ask: 'Alt+KeyD' } }).keys.moment).toBe('Alt+KeyS')

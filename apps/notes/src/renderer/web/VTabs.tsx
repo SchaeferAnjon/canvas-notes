@@ -15,6 +15,7 @@ import { showMenu, type MenuEntry } from '../ctx/menu'
 import { useT } from '../i18n'
 import { usePrefs } from '../settings-store'
 import { decodeUrl } from '../url'
+import { siteOf } from '../../shared/web-reader'
 import { onPageEnter } from './page-outside'
 import './vtabs.css'
 
@@ -315,6 +316,7 @@ export function VTabs(props: {
     if (g?.collapsed && x.id !== props.active) return
     const on = x.id === props.active
     const name = props.name(x)
+    const site = /^https?:/i.test(x.url) ? siteOf(x.url) : ''
     const audio = props.audio(x.id)
     const paired = props.paired(x)
     rows.push(
@@ -326,7 +328,13 @@ export function VTabs(props: {
         data-row="tab"
         data-id={x.id}
         data-gid={g?.id}
-        data-tip={x.url ? `${name}\n${decodeUrl(x.url)}` : name}
+        // 悬停卡（照 Chrome 的标签悬停卡，task-g69za）：只写标题和网站，不写带追踪参数的整条网址；贴在标签条外侧（网页那一格里），不盖住列表。
+        // 收起时停 0.3 秒出；展开（停住弹出、固定展开）时名字看得见就不出，被省略号截断的那一行停 1.3 秒才出（Chrome 竖排标签条展开时的延时）
+        data-tip={site && site !== name ? `${name}\n${site}` : name}
+        data-tip-class="tip-card"
+        data-tip-at=".vt"
+        data-tip-delay={wide ? 1300 : 300}
+        {...(wide ? { 'data-tip-clipped': '.vt-ti' } : {})}
         data-side="right"
         draggable
         onDragStart={(e) => (e.dataTransfer.setData('text/plain', x.url), (e.dataTransfer.effectAllowed = 'move'), setDrag(x.id))}

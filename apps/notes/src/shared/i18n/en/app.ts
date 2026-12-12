@@ -1,5 +1,5 @@
 /** 英文表：外壳的其余部分（renderer/App.tsx、shell/Shell.tsx、shell/OutlineView.tsx、shell/SideSash.tsx）、目录树（files/FileTree.tsx、files/store.ts） */
-import { count, type Table } from '../core'
+import { count, inline, type Table } from '../core'
 
 export const APP: Table = {
   // 目录树每一行右边的条数：只写数字，窄（renderer/files/FileTree.tsx）
@@ -57,7 +57,6 @@ export const APP: Table = {
   课程模板: 'Course template',
   默认课程首页: 'Default course home',
   '已关闭「{name}」': 'Closed “{name}”',
-  '库中没有名为「{name}」的笔记': 'No note named “{name}” in the vault',
   '右栏没有打开的网页': 'No web page is open in the right sidebar',
   '右栏没有打开的视频：在 YouTube、B站视频条的「字幕」菜单中更改': 'No video is open in the right sidebar. With a YouTube or Bilibili video open, change it in the Subtitles menu on the video bar',
   选中的字: 'Selected text',
@@ -284,6 +283,10 @@ export const APP: Table = {
   '中栏未打开可编辑的文档': 'No editable document is open in the middle',
   // 「顶栏新建菜单、标签列表、右侧图标栏、弹框主题色」施工（2026-11-27）：「N 个标签」、列表、右侧图标栏菜单和设置那张表
   '{n} 个标签页': (p) => count(p.n, 'tab'),
+  // 地址框里的放大镜（照 Chrome「Zoom: 110%」，renderer/web/ZoomChip.tsx）
+  '缩放：{p}': (p) => `Zoom: ${inline(p.p)}`,
+  // 地址框里的「适合宽度」（task-2avo0）：开着时写缩到的比例
+  '适合宽度：{p}': (p) => `Fit width: ${inline(p.p)}`,
   '已关闭 {n} 个标签页': (p) => `Closed ${count(p.n, 'tab')}`,
   '当前查看': 'Current',
   '搜索标签页': 'Search tabs',

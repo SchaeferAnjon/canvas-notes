@@ -3,11 +3,11 @@
 // - 插件问网页版接口（weread.qq.com，用右栏网页里的登录），不再问手机 App 那套；登录超时先续一次 cookie 再问；
 // - 设置里：没登录时「还没登录微信读书 · 在右栏打开登录」，在右栏扫码登录后 3 秒内自己变成「已登录」；
 // - 打开书那一次没取成，紧接着划的第一条照样插进文档；插不进去时右下角说原因。
-// 微信读书是本机假的（e2e/fixtures/fake-weread.ts），不碰用户真的账号。
+// 微信读书是本机假的（e2e/fixtures/fake-weread.ts），不碰用户真的账户。
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { editorText, launch, openNote, pane, rail, type Running, waitSaved } from './app'
+import { editorText, launch, openNote, openPluginPage, pane, rail, type Running, waitSaved } from './app'
 import { CLOCK } from './clock'
 import { BOOK, type FakeWeread, PARAS, READER, startFakeWeread, VID } from './fixtures/fake-weread'
 
@@ -109,9 +109,8 @@ test('风格 A：设置里「还没登录 · 在右栏打开登录」→ 右栏�
   const run = await launch({ 'a.md': '# a\n' }, { ...env(), ...CLOCK }, withFrame('a'))
   const { page } = run
   try {
-    await page.keyboard.press('Meta+,')
-    await page.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '插件' }).click()
-    const sec = page.getByRole('region', { name: '微信读书' })
+    // 2026-12-12 起登录那一块在微信读书设置整页 › 账户（task-0cdg7）
+    const sec = await openPluginPage(page, '微信读书', '账户')
     const acct = sec.getByRole('group', { name: '微信读书登录' })
     await expect(acct).toContainText('未登录微信读书')
     await expect(acct).toContainText('使用右栏网页的登录状态')
@@ -128,11 +127,11 @@ test('风格 A：设置里「还没登录 · 在右栏打开登录」→ 右栏�
     await guestClick(page, '#scan')
     await expect.poll(() => guest(page, `document.getElementById('shelf')?.textContent ?? ''`)).toBe('我的书架')
     await expect(acct).toContainText('已登录', { timeout: 3000 })
-    await expect(acct).toContainText('（读书的人）：用的是右栏网页里登录的微信读书')
+    await expect(acct).toContainText('已登录 · 读书的人')
     await expect(acct.getByRole('button', { name: '立即同步' })).toBeEnabled()
     await shot(run, 'weread-settings-in')
     await acct.getByRole('button', { name: '立即同步' }).click()
-    await expect(acct).toContainText('已同步2本书、2条划线 · 上次 今天')
+    await expect(acct).toContainText('已同步 2 本书、2 条划线 · 上次 今天')
     // 只问网页版的接口；手机 App 那套一次没问
     expect(fake.requests.some((r) => r.startsWith('/api/user/notebook'))).toBe(true)
     expect(fake.requests.filter((r) => /^\/(book|review|user)\//.test(r))).toEqual([])
@@ -145,13 +144,12 @@ test('风格 B：设置弹窗里「在右栏打开登录」关掉弹窗、右栏
   const run = await launch({ 'a.md': '# a\n' }, env(), withFrame('b', 'petrol'))
   const { page } = run
   try {
-    await page.keyboard.press('Meta+,')
-    await page.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '插件' }).click()
-    const acct = page.getByRole('region', { name: '微信读书' }).getByRole('group', { name: '微信读书登录' })
+    const acct = (await openPluginPage(page, '微信读书', '账户')).getByRole('group', { name: '微信读书登录' })
     await expect(acct).toContainText('未登录微信读书')
     await shot(run, 'weread-settings-out-dark')
     await acct.getByRole('button', { name: '在右栏登录' }).click()
     await expect(page.getByRole('dialog', { name: '设置' })).toHaveCount(0)
+    await expect(page.getByRole('dialog', { name: '微信读书' })).toHaveCount(0)
     await expect.poll(() => guest(page, `document.querySelector('h1')?.textContent`)).toBe('微信扫码登录')
   } finally {
     await run.close()
@@ -258,7 +256,7 @@ test('阅读页的 __INITIAL_STATE__ 写的是别的书（真网站上这样）�
   }
 })
 
-test('插不进去时左栏最下面的提示说原因：没登录（带「去登录」）、没认出这本书（网页改版了）', async () => {
+test('插不进去时左栏最下面的提示说原因：没登录（带「登录」）、没认出这本书（网页改版了）', async () => {
   const run = await launch({ '读书笔记.md': '# 读书笔记\n\n' }, env())
   const { page } = run
   try {
@@ -266,11 +264,11 @@ test('插不进去时左栏最下面的提示说原因：没登录（带「去�
     await openReader(page)
     await highlight(page, 1, 8)
     const toast = page.locator('[data-testid=wr-toast]')
-    await expect(toast.getByTestId('wr-toast-text')).toHaveText('没登录微信读书')
-    await expect(toast.getByRole('button', { name: '去登录' })).toBeVisible()
+    await expect(toast.getByTestId('wr-toast-text')).toHaveText('未登录微信读书')
+    await expect(toast.getByRole('button', { name: '登录', exact: true })).toBeVisible()
     await shot(run, 'weread-toast-login')
-    // 点「去登录」：右栏切到微信读书（这里已经开着它的阅读页，就是这一页），提示收起
-    await toast.getByRole('button', { name: '去登录' }).click()
+    // 点「登录」：右栏切到微信读书（这里已经开着它的阅读页，就是这一页），提示收起
+    await toast.getByRole('button', { name: '登录', exact: true }).click()
     await expect(toast).toHaveCount(0)
     await expect(entry(page)).toHaveAttribute('aria-pressed', 'true')
     await expect(webTabs(page)).toHaveCount(1)

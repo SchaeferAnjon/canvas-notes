@@ -2,8 +2,8 @@
  * 「问 AI」入口的防回归清单（r171、r172 用户：「把这两个地方修复了，并且以后杜绝这样的问题」）。
  * 每个入口真点一遍：点了 → 右栏真出现交来的东西（看得到里的「选中的N个 / N块 / N张」、输入框里的引用、跑起来的命令）→ 真发一句 →
  * 假引擎这一轮真收到了那些内容（CN_FAKE_TURN_LOG 记 AI 对话每一轮的提示，CN_FAKE_PICK_LOG 记 / 命令每一问的提示）。
- * 用户两次都是右栏正看着别处问的一段（顶上「这是在《X》问的 · 切到《…》」）时点的，所以每一条都先造出这个样子再点；
- * 修前「看得到」那一行被「这是在《X》问的」顶掉，交来的几篇、几块画不出来，点了像没反应。
+ * 用户两次都是右栏正看着别处问的一段（当时顶上「这是在《X》问的 · 切到《…》」）时点的，所以每一条都先造出这个样子再点；
+ * 修前「看得到」那一行被「这是在《X》问的」顶掉，交来的几篇、几块画不出来，点了像没反应（2026-12-12 起那条横条去掉了，交来的照旧回到这一页的对话）。
  * 加了新的「问 AI」入口，在这里加一条。
  */
 import { expect, test, type Page } from '@playwright/test'
@@ -29,7 +29,8 @@ const BOARD_TITLE = '学习笔记：动手学深度学习'
 
 const chat = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
 const input = (page: Page) => chat(page).getByRole('textbox', { name: '问 AI' })
-const away = (page: Page) => chat(page).getByTestId('ai-away')
+/** 看着别处那段时「看得到」⌄ 单子里「切换到这一页的 AI」那一行（看着这一页自己的对话时没有） */
+const follow = (page: Page) => chat(page).getByTestId('ai-follow')
 const line = (page: Page, text: string) => pane(page).locator('.cm-line', { hasText: text }).first()
 
 interface Logged {
@@ -48,7 +49,7 @@ async function start(env: Record<string, string> = {}): Promise<Running & { turn
   return Object.assign(run, { turns: () => read(turnLog), asks: () => read(askLog) })
 }
 
-/** 用户截图里那样：在《另一页》问过一句，再开 open 那一页，右栏留着刚才那段（顶上「这是在《另一页》问的」） */
+/** 用户截图里那样：在《另一页》问过一句，再开 open 那一页，右栏留着刚才那段（胶囊写「另一页」） */
 async function awayFrom(page: Page, open: () => Promise<void>) {
   await openNote(page, '另一页')
   await page.keyboard.press('Meta+j')
@@ -56,7 +57,8 @@ async function awayFrom(page: Page, open: () => Promise<void>) {
   await input(page).press('Enter')
   await expect(chat(page).getByTestId('ai-msg').last().locator('.txt')).toHaveText('这是测试回答（Claude Code）。', { timeout: 15_000 })
   await open()
-  await expect(away(page)).toContainText('这是在《另一页》问的')
+  await expect(chat(page).getByTestId('ai-conv')).toHaveText('另一页')
+  await expect(follow(page)).toHaveCount(1)
 }
 
 /** 发一句，等这一轮答完，回 AI 这一轮拿到的提示 */
@@ -69,9 +71,9 @@ async function send(run: Awaited<ReturnType<typeof start>>, text: string): Promi
   return run.turns().at(-1)!
 }
 
-/** 交来的东西落在这一页的对话上：顶上不再是「这是在《另一页》问的」，对话胶囊是这一页 */
+/** 交来的东西落在这一页的对话上：对话胶囊是这一页，⌄ 单子里没有「切换到…」 */
 async function onThisPage(page: Page, name: string) {
-  await expect(away(page)).toHaveCount(0)
+  await expect(follow(page)).toHaveCount(0)
   await expect(chat(page).getByTestId('ai-conv')).toHaveText(name)
 }
 
@@ -426,7 +428,7 @@ test('真 Claude Code：右栏开着别处的对话（输入框里打了半句�
     await page.keyboard.press('Meta+j')
     await input(page).fill('打了半句还没发')
     await openNote(page, DOC_TITLE)
-    await expect(away(page)).toContainText('这是在《另一页》问的')
+    await expect(chat(page).getByTestId('ai-conv')).toHaveText('另一页')
     await frameBlocks(page)
     await page.getByTestId('doc-selbar').getByRole('button', { name: '问 AI' }).click()
     await onThisPage(page, DOC_TITLE)

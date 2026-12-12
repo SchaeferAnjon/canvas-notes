@@ -1,4 +1,5 @@
 /** 出错兜底和日志（task-pyb39）：界面 ↔ 主进程 */
+import type { FlickerKind } from './flicker'
 
 /** 界面报给主进程记进 main.log 的一条：只有类型、哪一块、错误、堆栈，不带笔记和网页内容 */
 export interface RendererReport {
@@ -27,4 +28,6 @@ export interface CnCrashApi {
   logDir(): Promise<string>
   /** 在访达里打开日志文件夹 */
   revealLogs(): Promise<void>
+  /** 闪烁记录（task-47ku6，shared/flicker.ts）：记一行 [flicker] 进 main.log */
+  flicker?(kind: FlickerKind, detail: string): void
 }

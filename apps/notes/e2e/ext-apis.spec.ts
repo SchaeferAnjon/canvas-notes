@@ -172,8 +172,14 @@ test('补的 Chrome 插件接口：offscreen 能和后台通信、declarativeNet
     // 新装的插件按钮默认就在网页栏那排
     // 我们自己的彩色插件（双语翻译、拦广告，task-m73jf）排在 Chrome 插件前面、固定显示；照设计页 380 宽时 Chrome 插件先收进拼图。
     // 地址栏那一排照 Chrome 重排（拿掉横排标签、「ab ⌄」、引号）以前，右栏拉宽 60 给这两颗腾出地方，下面照旧量 Chrome 插件
+    // 2026-12-12 自带插件拆成六颗（task-0cdg7）以后，拉宽 60 时 Chrome 插件还收在拼图里：露着就点按钮，没露着从拼图里点那一行（同一个动作）
     await widenRight(page, 60)
-    await web(page).getByRole('toolbar', { name: '插件按钮' }).getByRole('button', { name: '规则测试插件' }).click()
+    const tbar = web(page).getByRole('toolbar', { name: '插件按钮' })
+    if (await tbar.getByRole('button', { name: '规则测试插件' }).isVisible()) await tbar.getByRole('button', { name: '规则测试插件' }).click()
+    else {
+      await tbar.getByRole('button', { name: '插件', exact: true }).click()
+      await page.getByRole('dialog', { name: '插件' }).getByRole('menuitem', { name: '规则测试插件' }).click()
+    }
     const side = page.getByRole('region', { name: '侧边栏' })
     await expect(side).toBeVisible()
     await expect(side).toContainText('规则测试插件')

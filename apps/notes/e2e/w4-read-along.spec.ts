@@ -71,16 +71,22 @@ async function expectInView(page: Page, text: string) {
 
 /** 像人一样滚：指针放在网页上，滚轮一下一下往下滚，滚到那段压着读的那一行（网页高的 18% 处，软件按这一行认读到哪） */
 async function wheelTo(page: Page, text: string) {
+  // 先等竖排标签条收回（前面悬停过标签：它弹宽了盖住网页左边一大块，鼠标离开 300 毫秒才收）。
+  // 不等的话指针紧接着挪到网页中间正好又落在弹出的条子上，条子当鼠标回来了一直不收，滚轮全滚在条子上，网页一下没动（机器闲时几乎回回挂）
+  await expect(web(page).locator('nav.vt.pop')).toHaveCount(0)
   const box = (await web(page).locator('webview.on').boundingBox())!
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  const seen: string[] = []
   for (let i = 0; i < 200; i++) {
     const w = await where(page, text)
     const line = w ? w.vh * 0.18 : 0
     if (w && w.top <= line - 4 && w.bottom >= line + 4) return page.waitForTimeout(600)
+    seen.push(w ? `${w.top}/${w.bottom}/${w.vh}/${w.scrolled}` : 'null')
     await page.mouse.wheel(0, w && w.top < line ? -40 : 40)
     await page.waitForTimeout(40)
   }
-  throw new Error(`滚不到「${text.slice(0, 12)}」`)
+  const at = await page.evaluate(([x, y]) => { const e = document.elementFromPoint(x!, y!); return e ? `${e.tagName}.${[...e.classList].join('.')} < ${e.parentElement?.className}` : 'none' }, [box.x + box.width / 2, box.y + box.height / 2])
+  throw new Error(`滚不到「${text.slice(0, 12)}」：${seen.slice(0, 6).join(' ')} … ${seen.slice(-6).join(' ')}；指针下是 ${at}`)
 }
 
 async function go(page: Page, u: string) {

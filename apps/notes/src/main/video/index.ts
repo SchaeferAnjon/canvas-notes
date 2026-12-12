@@ -15,6 +15,7 @@ import {
   askCalloutEnd,
   askHead,
   attachDir,
+  autoName,
   biliTracks,
   type Chapter,
   type Cue,
@@ -25,6 +26,7 @@ import {
   type Dest,
   fmtTime,
   hasMomentAt,
+  mergeBiliTracks,
   momentMd,
   momentSlot,
   parseBiliSubtitle,
@@ -64,6 +66,7 @@ import { comboOf } from '../../shared/cmd-keys'
 import { pageKeysNow, setVideoKeys } from '../commands'
 import { findCli, INSTALL_HINT } from '@cn/ai-engines'
 import { FAST_MODEL, fastEngine, modelOpt, visionModel } from '../agent'
+import { checkMentions, mentionLine } from '../agent/context'
 import { classify } from '../plugins/translate/errors'
 import { isCli } from '@cn/ai-engines/shared'
 
@@ -73,8 +76,10 @@ import { aiCallout, calloutWords } from '@cn/format'
 import { askWithImage } from '../mindmap/vision'
 import { translateService } from '../plugins/translate/service'
 import type { Vault } from '../vault'
-import { biliInfo, currentTime, grabFrame, videoRect, ytInfo, ytLoadTrack } from './page'
+import { biliInfo, clickEpisode, currentTime, episodesRaw, pageFetch, ytInfo, ytLoadTrack } from './page'
+import { biliEpisodes, type BiliViewRaw, type Episodes, playlistOf, ytEpisodes, type YtPlaylistRaw } from '../../shared/episodes'
 import { VideoStore } from './store'
+import { grabJpeg, openVideoMaterial, type VideoMaterial } from './material'
 import { dbg } from './log'
 import { onTapped, tap } from '../web/tap'
 import { readSttCues, savedSttTrack, setSttKey, setupStt, startStt, sttKeyStatus, sttState, stopStt } from './stt'
@@ -110,12 +115,15 @@ interface Sess {
   material: string | null
   summary: { t: number; text: string }[] | null
   summaryNote?: string
-  /** 这个视频是 B 站的哪个 cid（播放器接口按它对） */
+  /** 这个视频是 B 站的哪个 cid（播放器接口按它对）、aid */
   cid?: number
+  aid?: number
   /** YouTube 播放器自己取字幕的地址（带 pot），换语言时照它取 */
   ytTemplate?: string
   /** 这个网页又整页打开了一次同一个视频（重新载入、地址栏回车）：认网址时重新读字幕轨 */
   reopen?: boolean
+  /** 选集（task-9cgge）：B站合集、分 P，YouTube 播放列表；不在一组里是 null */
+  episodes: Episodes | null
 }
 
 interface Deps {
@@ -127,6 +135,7 @@ interface Deps {
 
 let deps: Deps
 let store: VideoStore
+let material: VideoMaterial
 const sessions = new Map<number, Sess>()
 /** 每个网页最近拿到的 B 站字幕列表：cid → 列表 */
 const biliLists = new Map<number, Map<number, ReturnType<typeof biliTracks>>>()
@@ -177,6 +186,7 @@ function stateOf(s: Sess): VideoState {
     off: s.off,
     stt: sttState(s.ref.key),
     sttKey: sttKeyStatus().has,
+    episodes: s.episodes,
   }
 }
 
@@ -277,6 +287,7 @@ function startSess(wc: WebContents, ref: VideoRef, found?: Found) {
     trFailed: 0,
     translating: false,
     off: !store.settings().autoSubs,
+    episodes: null,
     ac: new AbortController(),
     material: rec?.material && existsSync(join(deps.vault()?.root ?? '/nonexistent', rec.material)) ? rec.material : null,
     summary: null,
@@ -350,24 +361,28 @@ async function load(s: Sess) {
         break
       }
     } else {
-      const info = await biliInfo(s.wc, ref.p ?? 1)
+      const info = await biliInfo(s.wc, ref.p ?? 1, biliApi())
       if (info && info.bvid === ref.id) {
         s.meta = { title: info.title, channel: info.owner, duration: info.duration, cover: info.pic.replace(/^\/\//, 'https://').replace(/^http:/, 'https:') }
         s.cid = info.cid
+        s.aid = info.aid
         break
       }
     }
     await sleep(700, s.ac.signal)
   }
+  void loadEpisodes(s)
   if (!s.meta.title) s.meta.title = s.wc.getTitle().replace(/ - YouTube$|_哔哩哔哩_bilibili$|_Bilibili$/, '') || ref.id
   store.update(ref.key, { title: s.meta.title, channel: s.meta.channel, duration: s.meta.duration })
   if (ref.site === 'bilibili') {
-    // 字幕列表在播放器接口里（要签名），等播放器自己请求，最多等 10 秒
-    for (let i = 0; i < 20 && !biliLists.get(s.wc.id)?.get(s.cid ?? -1); i++) await sleep(500, s.ac.signal)
-    const got = biliLists.get(s.wc.id)?.get(s.cid ?? -1)
+    // 字幕列表在播放器接口里，等播放器自己请求（带着网页的登录和签名），最多等 10 秒
+    for (let i = 0; i < 20 && s.cid && !biliLists.get(s.wc.id)?.get(s.cid); i++) await sleep(500, s.ac.signal)
+    let got = s.cid ? biliLists.get(s.wc.id)?.get(s.cid) : undefined
+    // 没等到、或者等到的是空的（重新载入前那一份、登录前那一份）：在网页里带着现在的登录再问一次
+    if (s.cid && !got?.tracks.length) got = (await biliList(s)) ?? got
     s.tracks = got?.tracks ?? []
     s.needLogin = got ? got.needLogin : false
-    dbg('biliTracks', ref.key, s.cid, got ? got.tracks.map((t) => t.lang) : '播放器没请求字幕列表', got?.needLogin)
+    dbg('biliTracks', ref.key, s.cid, got ? got.tracks.map((t) => `${t.lang}${t.url ? '' : '(没地址)'}`) : '没拿到字幕列表', got?.needLogin)
   }
   // 以前生成过字幕（库里有那份 vtt）：多一条「听写 · Soniox」
   const stt = await savedSttTrack(ref)
@@ -400,6 +415,9 @@ async function useTrack(s: Sess, lang: string | null) {
   s.subs = 'loading'
   pushState(s)
   if (track.stt) return gotCues(s, await readSttCues(s.ref))
+  // 共享的视频资料里有这一条（这个视频之前取过、课程笔记取过）：直接用，不再去网站取
+  const have = material.cues(s.ref.key, trackId(track))
+  if (have) return gotCues(s, have.cues.map((c) => ({ ...c })))
   if (s.ref.site === 'web') {
     // 别的网站：<video> 自己的字幕轨（<track> 挂的 VTT、播放器用脚本加的），网页预加载读出来交回来
     const cues = await webCues(s, track)
@@ -414,9 +432,15 @@ async function useTrack(s: Sess, lang: string | null) {
     return
   }
   if (s.ref.site === 'bilibili') {
-    const res = await deps.ses.fetch(track.url!, { signal: AbortSignal.any([s.ac.signal, AbortSignal.timeout(15_000)]) })
-    if (!res.ok) throw new Error(`B 站字幕取不到（${res.status}）`)
-    await gotCues(s, parseBiliSubtitle(await res.text()))
+    const cues = await biliCues(s, track)
+    if (s.track !== track) return
+    if (typeof cues === 'string') {
+      s.subs = 'error'
+      s.error = cues
+      pushState(s)
+      return
+    }
+    await gotCues(s, cues)
     return
   }
   // YouTube：字幕请求要带播放器算出来的校验（pot），我们拼不出。先等播放器自己取一次（它取的时候带着 pot），
@@ -443,11 +467,91 @@ async function fetchYtTrack(s: Sess, t: Track) {
   else u.searchParams.delete('kind')
   u.searchParams.delete('tlang')
   u.searchParams.set('fmt', 'json3')
-  const body = (await s.wc.executeJavaScript(`fetch(${JSON.stringify(u.toString())}, { credentials: 'include' }).then((r) => r.ok ? r.text() : '').catch(() => '')`).catch(() => '')) as string
+  const body = await pageFetch(s.wc, u.toString())
   dbg('fetchTrack', t, body.length)
   if (!body || s.cues.length || s.track !== t) return
   const cues = parseYtCaptions(body, t.auto)
   if (cues.length) await gotCues(s, cues)
+}
+
+/**
+ * 选集（task-9cgge）：这个视频在哪个合集、分 P、播放列表里，读出来推给视频条和小窗。B站网页里一般一打开就有；
+ * YouTube 右边的播放列表晚一点才画出来，网址带 list= 时多读几次。读不到就不显示「选集」，不影响字幕
+ */
+async function loadEpisodes(s: Sess) {
+  const site = s.ref.site
+  if (site === 'web' || (site === 'youtube' && !playlistOf(s.wc.getURL()))) return
+  for (let i = 0; i < 10 && sessions.get(s.wc.id) === s && !s.wc.isDestroyed(); i++) {
+    const raw = await episodesRaw(s.wc, site, biliApi())
+    const eps = raw?.bili ? biliEpisodes(raw.bili.view as BiliViewRaw, raw.bili.cur, raw.origin) : raw?.yt ? ytEpisodes(raw.yt.list as YtPlaylistRaw, raw.yt.cur, raw.origin) : null
+    // 播放器还停在上一集（换集那一下网址先变）：等它换过来再读，免得把上一集标成现在这一集
+    const now = raw?.bili ? raw.bili.cur.bvid === s.ref.id && raw.bili.cur.p === (s.ref.p ?? 1) : raw?.yt ? raw.yt.cur === s.ref.id : false
+    if (eps && now) {
+      s.episodes = eps
+      // 选集也存进共享的视频资料（课程笔记以后认合集读这一份）
+      material.putEpisodes(s.ref.key, eps)
+      dbg('episodes', s.ref.key, eps.kind, `${eps.current}/${eps.items.length}`)
+      return pushState(s)
+    }
+    if (raw?.bili && now) return
+    await sleep(800, s.ac.signal).catch(() => undefined)
+  }
+}
+
+/** B站接口的地址：真网站 https://api.bilibili.com；测试时本机假网站上 /api.bilibili.com/… */
+const biliApi = () => (testOrigin ? `${testOrigin}/api.bilibili.com` : 'https://api.bilibili.com')
+
+/**
+ * 在网页里带着网页栏的登录问一次播放器接口（/x/player/wbi/v2），要这个视频的字幕列表：
+ * 网页自己的那次没截到、截到的是登录前的，或者 AI 字幕没给地址时用。拿不到（网页关了、接口报错）给 null
+ */
+async function biliList(s: Sess): Promise<ReturnType<typeof biliTracks> | null> {
+  const q = new URLSearchParams({ aid: String(s.aid ?? ''), cid: String(s.cid ?? ''), bvid: s.ref.id })
+  const body = await pageFetch(s.wc, `${biliApi()}/x/player/wbi/v2?${q}`)
+  dbg('biliList', s.ref.key, s.cid, body.length, body.slice(0, 80))
+  try {
+    const j = JSON.parse(body) as { code?: number }
+    if (j.code !== 0) return null
+    const m = biliLists.get(s.wc.id) ?? new Map()
+    const got = mergeBiliTracks(m.get(s.cid!), biliTracks(j as Record<string, unknown>))
+    m.set(s.cid!, got)
+    biliLists.set(s.wc.id, m)
+    return got
+  } catch {
+    // 不是 JSON（网页关了、被风控挡住给的网页）
+    return null
+  }
+}
+
+/**
+ * 取一条 B站字幕的正文：AI 字幕没给地址的先在网页里再问一次播放器接口要地址；
+ * 正文在 B站的字幕服务器上（地址自带 auth_key），用网页栏的 session 取。取不到给一句原因（登录了但没取到，和「没有字幕」「要登录」分开说）
+ */
+async function biliCues(s: Sess, track: Track): Promise<Cue[] | string> {
+  const kind = track.auto ? autoName('bilibili') : 'B站字幕'
+  let url = track.url
+  if (!url) {
+    url = (await biliList(s))?.tracks.find((t) => trackId(t) === trackId(track))?.url
+    if (url) track.url = url
+  }
+  if (!url) return `${kind}没取到：B站没有给出字幕文件的地址`
+  let body: string
+  try {
+    const res = await deps.ses.fetch(url, { signal: AbortSignal.any([s.ac.signal, AbortSignal.timeout(15_000)]) })
+    if (!res.ok) return `${kind}没取到：字幕服务器返回 ${res.status}`
+    body = await res.text()
+  } catch (e) {
+    if (s.ac.signal.aborted) throw e
+    return `${kind}没取到：${(e as Error).message}`
+  }
+  let cues: Cue[]
+  try {
+    cues = parseBiliSubtitle(body)
+  } catch {
+    // 不是 JSON（字幕服务器给了出错的网页）
+    return `${kind}没取到：字幕文件读不出来`
+  }
+  return cues.length ? cues : `${kind}没取到：字幕文件是空的`
 }
 
 function onBody(wc: WebContents, url: string, body: string) {
@@ -471,9 +575,8 @@ function onBody(wc: WebContents, url: string, body: string) {
   }
   if (/\/x\/player\/(wbi\/)?v2/.test(u.pathname)) {
     const cid = Number(u.searchParams.get('cid'))
-    const parsed = biliTracks(body)
     const m = biliLists.get(wc.id) ?? new Map()
-    m.set(cid, parsed)
+    m.set(cid, mergeBiliTracks(m.get(cid), biliTracks(body)))
     biliLists.set(wc.id, m)
   }
 }
@@ -481,6 +584,11 @@ function onBody(wc: WebContents, url: string, body: string) {
 async function gotCues(s: Sess, cues: Cue[]) {
   s.cues = cues
   s.subs = 'ready'
+  // 存进共享的视频资料（标来源：人工、网站 AI 字幕、自己听写），别的插件读这一份
+  if (s.track && cues.length) {
+    material.putCues(s.ref.key, { track: trackId(s.track), lang: s.track.lang, source: s.track.stt ? 'stt' : s.track.auto ? 'site-ai' : 'manual', cues })
+    material.putInfo(s.ref.key, { title: s.meta.title, duration: s.meta.duration, chapters: s.chapters })
+  }
   // 这个视频存过字幕全文：先用那篇里的译文，不再翻
   const saved = await savedTranslations(s)
   const svc = translateService()
@@ -779,22 +887,18 @@ async function saveJpeg(v: Vault, rel: string, data: Buffer, same = false): Prom
   return target
 }
 
-/** 截一帧：先在网页里画到画布上（视频原始分辨率、不带我们的字幕层）；画布被污染就截屏幕上那一块 */
+/** 截一帧（共享的视频资料那一层的 grabJpeg）：截屏幕上那一块时先藏起我们画的字幕；截到的存进那一层（课程笔记同一秒不再截） */
 async function frame(s: Sess, box: Box | null): Promise<{ jpeg: Buffer; t: number }> {
-  const g = await grabFrame(s.wc, box)
-  if (g && 'data' in g) return { jpeg: Buffer.from(g.data.split(',')[1]!, 'base64'), t: g.t }
-  if (g && g.error !== 'tainted') throw new Error(g.error)
-  const r = await videoRect(s.wc)
-  if (!r) throw new Error('网页里没有正在放的视频')
-  s.wc.send('video:hide-subs', true)
-  await sleep(80)
-  const img = await s.wc.capturePage({ x: r.x, y: r.y, width: r.width, height: r.height })
-  s.wc.send('video:hide-subs', false)
-  return { jpeg: img.toJPEG(82), t: r.t }
+  const f = await grabJpeg(s.wc, box, async (hide) => {
+    s.wc.send('video:hide-subs', hide)
+    if (hide) await sleep(80)
+  })
+  if (!box) material.putFrame(s.ref.key, f.t, f.jpeg)
+  return f
 }
 
 /** 封面：存一次 附件/视频/<站>-<id>/cover.jpg */
-async function cover(s: Sess, v: Vault): Promise<string | null> {
+async function cover(s: Pick<Sess, 'ref' | 'meta'>, v: Vault): Promise<string | null> {
   const rel = `${attachDir(s.ref)}/cover.jpg`
   if (existsSync(v.abs(rel))) return rel
   const url = s.ref.site === 'youtube' ? (testOrigin ? `${testOrigin}/cover.jpg` : `https://i.ytimg.com/vi/${s.ref.id}/mqdefault.jpg`) : s.meta.cover
@@ -836,7 +940,7 @@ function checkDest(d: unknown): Dest {
  * 时刻（at 给了秒数）和开着的编辑器一样按时间排在视频卡下面、同一秒重记换掉原来那条（momentSlot，task-b9xuk）；
  * 问答和这篇里还没有这个视频的，接在末尾（这个视频第一次进它也先放视频卡）
  */
-async function appendInbox(v: Vault, s: Sess, dest: Dest, block: string, coverRel: string | null, at?: number): Promise<string> {
+async function appendInbox(v: Vault, s: Pick<Sess, 'ref' | 'meta'>, dest: Dest, block: string, coverRel: string | null, at?: number): Promise<string> {
   const abs = v.abs(dest.path)
   if (!existsSync(abs)) {
     await mkdir(v.abs(dirname(dest.path)), { recursive: true })
@@ -884,6 +988,29 @@ async function moment(raw: { wcId?: unknown; dest?: unknown }): Promise<MomentRe
 }
 
 /**
+ * 官方 Chrome 扩展程序记下的一刻（task-katl3）：画面和第几秒是 Chrome 里截的，写法、附件位置、一次提交都和上面视频栏的「记下这一刻」一样
+ * （momentMd、videoCardMd、appendInbox，接在 path 那篇末尾、同一秒重记换掉原来那条）。Chrome 里拿不到字幕，时刻块里没有前后几行原文。
+ * 等共享「视频资料」一层合进来以后，画面和时间点改从那一层写
+ */
+export async function externalMoment(x: { url: string; title: string; duration: number; t: number; jpeg: Buffer }, path: string): Promise<{ path: string; time: string; commit: string | null }> {
+  const ref = videoOf(x.url)
+  if (!ref) throw new Error('不是视频网页')
+  const v = needVault()
+  const meta: VideoMeta = { title: x.title || ref.id, channel: '', duration: x.duration }
+  const title = path.split('/').pop()!.replace(/\.md$/i, '')
+  const dest: Dest = { kind: 'inbox', path, title }
+  const image = await saveJpeg(v, `${attachDir(ref)}/${timeSlug(x.t)}.jpg`, x.jpeg, true)
+  const coverRel = await cover({ ref, meta }, v)
+  const md = momentMd(ref, meta, x.t, relLink(path, image), cuesAround([], x.t, 2, 2))
+  await appendInbox(v, { ref, meta }, dest, md, coverRel, x.t)
+  const files = [image, ...(coverRel ? [coverRel] : [])]
+  const hash = await serial(() => commitPaths(v.root, [path, ...files], `视频：记下 ${fmtTime(x.t)}《${meta.title.slice(0, 40)}》→ ${path.startsWith(`${INBOX}/`) ? '收件箱' : title}`))
+  store.addMoment(ref.key, { t: x.t, note: title, path, text: '', image })
+  send('files:changed')
+  return { path, time: fmtTime(x.t), commit: hash ?? null }
+}
+
+/**
  * 「记下的时刻」（本机的时刻表，视频条「N 个时刻」、素材那篇「记下的时刻」一节）和笔记对账：记着记进哪篇（path）的，
  * 那篇还在、里面却没有这一秒的时刻了（自己删了、撤销了）就从表里拿掉。那篇不在了（改了名、挪走了）、旧版没记 path 的照旧留着，
  * 宁可多留一条也不错删（task-b9xuk：用户笔记里 02:13 没了，列表里还写着）。返回拿掉了几条
@@ -922,8 +1049,9 @@ const ASK_SYSTEM = `你是一位耐心的老师，帮一个人看懂视频里的
  * 视频问答的那段话。subs 是 null：问框里没勾「带上前后字幕」，字幕那一段整个不给；
  * prior：接着问，前面在这一帧问过的几问和回答（第一问时没有）
  */
-export function askPrompt(a: { title: string; channel: string; time: string; box: Box; question: string; subs: string | null; note: string; prior?: { q: string; a: string }[] }): string {
+export function askPrompt(a: { title: string; channel: string; time: string; box: Box; question: string; subs: string | null; note: string; prior?: { q: string; a: string }[]; mentions?: { path: string; text?: string }[] }): string {
   const pct = (x: number) => Math.round(x * 100)
+  const named = a.mentions ?? []
   return [
     '命令：视频问答',
     `视频：${a.title}${a.channel ? `（${a.channel}）` : ''}`,
@@ -932,6 +1060,8 @@ export function askPrompt(a: { title: string; channel: string; time: string; box
     ...(a.subs === null ? [] : ['前后 30 秒的字幕：', a.subs || '（没有字幕）']),
     '用户正在写的笔记（节选）：',
     a.note || '（空）',
+    // 问框里 @ 点名的那几篇（同 AI 对话那一句）；文档附上开头一段（看图问不能自己去库里读）
+    ...(named.length ? [mentionLine(named.map((m) => m.path)), ...named.filter((m) => m.text).flatMap((m) => [`《${m.path}》（节选）：`, m.text!])] : []),
     `${answerRule(a.question)}，只输出一个 JSON：{"doubt":"用用户自己的口气写他卡在哪（一句，不要写「给我讲解一下」）","answer":"讲通的讲法，2 到 5 句，结合框里的东西","points":["要点一","要点二"],"pre":false}；这一问要讲的主要不是视频里这一段本身，而是看懂它要的、视频外面的基础知识（某个数学工具、领域常识）时 pre 写 true`,
   ].join('\n')
 }
@@ -1103,7 +1233,10 @@ async function askOnce(s: Sess, raw: AskRequest, signal: AbortSignal): Promise<A
   const prior = Array.isArray(raw.prior) ? raw.prior.filter((x) => x && typeof x.q === 'string' && typeof x.a === 'string').slice(-6).map((x) => ({ q: x.q.slice(0, 500), a: x.a.slice(0, 3000) })) : []
   if (raw.model !== undefined && (typeof raw.model !== 'string' || !MODEL_ID.test(raw.model))) throw new Error('AI 参数不对')
   if (raw.effort !== undefined && (typeof raw.effort !== 'string' || !/^[a-z]{1,20}$/.test(raw.effort))) throw new Error('AI 参数不对')
+  const named = checkMentions(raw.mentions)
+  if (!named) throw new Error('AI 参数不对')
   const v = needVault()
+  const mentions = await Promise.all(named.map(async (path) => (/\.md$/i.test(path) && !path.includes('..') ? { path, text: ((await v.read(path).catch(() => null))?.text ?? '').slice(0, 3000) } : { path })))
   // 问框打开时截好的那一帧（接着问也是这一张）；没有就现截
   const card = typeof raw.card === 'number' ? cardFrames.get(raw.card) : undefined
   const f: CardFrame = card && card.wcId === s.wc.id ? card : { wcId: s.wc.id, ...(await frame(s, box)), box }
@@ -1115,7 +1248,7 @@ async function askOnce(s: Sess, raw: AskRequest, signal: AbortSignal): Promise<A
   }
   const withSubs = raw.subs !== false
   const subs = withSubs ? cuesBetween(s.cues, t - 30, t + 30).map((c) => `${fmtTime(c.start)} ${c.text}${c.tr ? ` / ${c.tr}` : ''}`).join('\n') : null
-  const prompt = askPrompt({ title: s.meta.title, channel: s.meta.channel, time: fmtTime(t), box, question, subs, note: String(raw.noteText ?? '').slice(0, 4000), prior })
+  const prompt = askPrompt({ title: s.meta.title, channel: s.meta.channel, time: fmtTime(t), box, question, subs, note: String(raw.noteText ?? '').slice(0, 4000), prior, mentions })
   // 谁答：看图问只有 Claude Code；模型、effort 是问框底下选的，没选用设置 › AI「看图问」那一行（CN_AI_MODEL 能换默认的 Opus，测试用便宜的）
   const want = raw.model ?? visionModel() ?? CLAUDE_DEFAULT
   const model = want === CLAUDE_DEFAULT && process.env.CN_AI_MODEL ? process.env.CN_AI_MODEL : want
@@ -1291,6 +1424,7 @@ function webCues(s: Sess, t: Track): Promise<Cue[]> {
 export function setupVideo(d: Deps) {
   deps = d
   store = new VideoStore(join(d.userData, 'video', 'state.json'))
+  material = openVideoMaterial(d.userData)
   shareVideoKeys()
   testOrigin = process.env.CN_VIDEO_TEST_ORIGIN || null
   onTapped((t) => {
@@ -1326,6 +1460,23 @@ export function setupVideo(d: Deps) {
     return s ? stateOf(s) : null
   })
   ipcMain.handle('video:settings', (e) => (appOnly(e), store.settings()))
+  // 选集里点了另一集：点网页自己的选集列表（不整页打开）；网页里找不到那一项就打开那一集的网址。换过去以后照认网址的老路开新视频（字幕、时刻、配对都跟着新那一集）
+  ipcMain.handle('video:episode', async (e, wcId: unknown, id: unknown) => {
+    appOnly(e)
+    const s = sess(wcId)
+    const ep = s.episodes?.items.find((x) => x.id === id)
+    if (!ep || s.ref.site === 'web') throw new Error('选集里没有这一集')
+    if (ep.current) return
+    if (await clickEpisode(s.wc, s.ref.site, ep.id, ep.index)) {
+      // 网页自己换集时网址过一会儿才变（B站约 0.3～0.7 秒）。3 秒还没换过去（网页刚打开、脚本还没接上点击，真网站上碰到过）就整页打开那一集
+      for (let i = 0; i < 15; i++) {
+        await sleep(200)
+        if (s.wc.isDestroyed() || videoOf(s.wc.getURL())?.key !== s.ref.key) return
+      }
+      dbg('episode', s.ref.key, ep.id, '点了网页的选集 3 秒没换过去，整页打开')
+    }
+    if (!s.wc.isDestroyed()) await s.wc.loadURL(ep.url)
+  })
   ipcMain.handle('video:set-settings', (e, patch: unknown) => {
     appOnly(e)
     if (!patch || typeof patch !== 'object') throw new Error('参数不对')

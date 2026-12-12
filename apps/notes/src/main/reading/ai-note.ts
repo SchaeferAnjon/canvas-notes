@@ -7,7 +7,7 @@
  * 写笔记照外部改动交给开着的编辑器合并（note:changed），和读 PDF 记一段那条路一样；同一篇排队写（queued）。
  */
 import * as git from '@cn/git'
-import { appendAsk, type AskMat, askUnits, attachDirFor, decodeNote, insertSide, newReadingNote, parseReadingNote, removeAsk, renderAsk, setProp, sideRefs, sideUnderAsk } from '@cn/format'
+import { appendAsk, type AskMat, askUnits, attachDirFor, decodeNote, newReadingNote, parseReadingNote, removeAsk, renderAsk, setProp, sideRefs, sideUnderAsk } from '@cn/format'
 import { existsSync } from 'node:fs'
 import { atomicCopy, atomicWrite } from '@cn/atomic'
 import { PASTED_NAME } from '../../shared/materials'
@@ -115,28 +115,23 @@ export function setupAiNote(d: AiNoteDeps) {
       }
       a.mats = mats
     }
-    // 右栏的旁支挂在被问那一问的 AI 回答块下面（笔记里就地展开，task-63npl）：找得到那一问就直接写，同外部改动交给开着的编辑器合并
-    if (req.under && a.side) {
+    // 旁支（右栏 AI 对话、读 PDF / 网页 / 视频的都一样，task-63npl、task-f4tbd）：挂在被问那条 AI 回答块下面写成 [!side] 块，
+    // 笔记里照右栏的样子展开；直接写，同外部改动交给开着的编辑器合并。被问那条回答不在这篇里时不写、报出来（界面先记那条回答）。
+    // 以前读 PDF 那套写成「#### 旁支：…」一节，旧笔记照旧认，新的不再这样写
+    if (a.side) {
       const cur = await peek(note)
-      if (cur !== null && sideUnderAsk(cur, note, a) !== null) {
-        await commitUserPending([note])
-        const w = await rewrite(note, (c) => (c === null ? null : sideUnderAsk(c, note, a)))
-        if (!w.changed) return { note, had: true, commit: null }
-        // 不翻：提交说明（写进 Git）
-        return { note, had: false, commit: await commit([note, ...files], `笔记：${stem(note)} · ${short(req.subject ?? a.q)}`) }
-      }
-    }
-    // 写进那篇本身的（网页、视频、文档）：只拼好那几行交回，界面插在光标处或接在末尾再提交
-    // 旁支接在它那一问后面（找得到那一问时这里直接写，同外部改动交给开着的编辑器合并）
-    if (req.inline) {
-      const cur = (await peek(note)) ?? ''
-      if (askUnits(cur, note).some((u) => u.ask.key === a.key && u.ask.msg === a.msg)) return { note, had: true, commit: null }
-      if (!a.side || insertSide(cur, note, a) === null) return { note, had: false, commit: null, md: renderAsk(a, note), files }
+      if (cur === null || sideUnderAsk(cur, note, a) === null) throw new Error(t('被问的那条回答不在《{name}》里，旁支没记', { name: stem(note) }))
       await commitUserPending([note])
-      const w = await rewrite(note, (c) => (c === null ? null : insertSide(c, note, a)))
+      const w = await rewrite(note, (c) => (c === null ? null : sideUnderAsk(c, note, a)))
       if (!w.changed) return { note, had: true, commit: null }
       // 不翻：提交说明（写进 Git）
       return { note, had: false, commit: await commit([note, ...files], `笔记：${stem(note)} · ${short(req.subject ?? a.q)}`) }
+    }
+    // 写进那篇本身的（网页、视频、文档）：只拼好那几行交回，界面插在光标处或接在末尾再提交
+    if (req.inline) {
+      const cur = (await peek(note)) ?? ''
+      if (askUnits(cur, note).some((u) => u.ask.key === a.key && u.ask.msg === a.msg)) return { note, had: true, commit: null }
+      return { note, had: false, commit: null, md: renderAsk(a, note), files }
     }
     await commitUserPending([note])
     let had = false

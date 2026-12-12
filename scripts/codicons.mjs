@@ -28,6 +28,7 @@ symbol-keyword dash list-selection arrow-small-left arrow-small-right percentage
 graph-line move
 comment-discussion symbol-operator location references
 reply multiple-windows split-vertical mention
+debug-continue
 symbol-event
 arrow-circle-right watch
 group-by-ref-type issues symbol-method
@@ -42,6 +43,7 @@ rss radio-tower
 notebook-template
 thumbsdown cloud
 mute unmute
+browser
 `.split(/\s+/).filter(Boolean)
 
 const body = USED.map((n) => {

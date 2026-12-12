@@ -63,7 +63,7 @@ export const firstAsk = (msgs: readonly { role: string; text?: string }[]) => ms
  * 界面第一次读到时搬进来（网页 → 那段 倒成 那段 → read:web:<网页>），搬完删掉旧的。
  */
 export type ConvPages = Record<string, { page: string; label: string; at: number }>
-// label：挂的那页叫什么（对话菜单「别的页」的组头、「这是在《X》问的」）；page 是 NO_PAGE 时不用
+// label：挂的那页叫什么（对话菜单「别的页」的组头）；page 是 NO_PAGE 时不用
 
 /** 这段挂在哪页：表里记着的，没记就是它自己 */
 export const pageOfConvo = (key: string, pages: ConvPages) => pages[key]?.page ?? key

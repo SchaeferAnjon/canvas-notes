@@ -27,8 +27,8 @@ export interface Running {
 export const rmRoot = (root: string) => rmSync(root, { recursive: true, force: true, maxRetries: 10 })
 
 /**
- * 视频工具「点了才出现」（task-m73jf）以后，打开视频网页时字幕、记下这一刻那一条默认不出来。
- * 用本机假视频站（CN_VIDEO_TEST_ORIGIN）的测试测的是那一条里的功能：启动前在本机视频设置里记下「这个网站上次开着视频工具」
+ * 视频条「点了才出现」（task-m73jf）以后，打开视频网页时字幕、记下这一刻那一条默认不出来。
+ * 用本机假视频站（CN_VIDEO_TEST_ORIGIN）的测试测的是那一条里的功能：启动前在本机视频设置里记下「这个网站上次开着视频条」
  * （和用户在这个网站点过一次图标一样，同一个网站下次照上次），测试照旧一打开视频页就有那一条。
  * 测「默认不出来、点了才出现」的测试给 CN_E2E_VIDEO_TOOLS=hidden，不记
  */
@@ -206,6 +206,23 @@ export async function webMore(page: Page, item: '书签和历史' | '导入 Chro
   const web = page.getByRole('complementary', { name: '网页' })
   await web.getByRole('button', { name: '更多', exact: true }).click()
   await web.getByRole('menu', { name: '更多', exact: true }).getByRole('menuitem', { name: new RegExp('^' + item) }).click()
+}
+
+/**
+ * 打开某个自带插件的设置整页（⌘, › 插件 › 那一块的「设置」），给了 pageName 就换到那一页；
+ * 回整页那一块（风格 B 是居中弹窗、风格 A 是中间的设置标签，都按左边「<名字> 设置分页」认）
+ */
+export async function openPluginPage(page: Page, name: string, pageName?: string): Promise<Locator> {
+  await page.keyboard.press('Meta+,')
+  await page.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '插件' }).click()
+  await page.getByRole('region', { name }).getByRole('button', { name: `${name} 设置` }).click()
+  const set = page.locator('.set').filter({ has: page.getByRole('navigation', { name: `${name} 设置分页` }) })
+  await expect(set).toBeVisible()
+  if (pageName) {
+    await set.getByRole('navigation').getByRole('button', { name: pageName, exact: true }).click()
+    await expect(set.getByTestId('settings-head').locator('h2')).toHaveText(pageName)
+  }
+  return set
 }
 
 /** 「⋯」菜单里的书签项（加书签 / 已收藏 · 改标签和备注 / 取消书签）：打开菜单，返回这一项 */
@@ -458,29 +475,61 @@ export async function slowDisk(run: Running, ms: { read?: number; write?: number
 }
 
 /** 「看得到」那一行（@cn/ai-chat SeenStrip）里每一颗的全称（data-tip）：最左那一句在前，接着右边的小图标 */
+/**
+ * 「看得到」那一行 ⌄ 单子里的动作（2026-12-12 偏好「AI 看得到跟着眼前文档」：「切换到《X》的 AI ⌥⌘J」「这页有 N 段对话 · 打开」
+ * 「留在这个对话」不再在顶上「这是在《X》问的」横条里）：scope 是 AI 那一格（AI 对话 / 边读边问 AI），展开它的单子、点 testid 那一行
+ */
+export async function seenAct(scope: Locator, testid = 'ai-follow') {
+  const strip = scope.locator('.seen')
+  if (!(await strip.evaluate((el) => el.classList.contains('open')))) await strip.locator('.seen-chev').click()
+  await strip.getByTestId(testid).click()
+}
+
+/** ⌄ 单子里那一行动作的字（「切换到《X》的 AI ⌥⌘J」；单子收着时也在页面里，不点开、不抢输入框的焦点）；没有这一行是 null */
+export async function seenActText(scope: Locator, testid = 'ai-follow'): Promise<string | null> {
+  const act = scope.locator('.seen').getByTestId(testid)
+  if (!(await act.count())) return null
+  return act.evaluate((el) => [...el.children].map((c) => c.textContent?.trim()).filter(Boolean).join(' '))
+}
+
 export const seenTips = (strip: Locator): Promise<(string | null)[]> => strip.locator('.seen-row [data-seen]').evaluateAll((els) => els.map((e) => e.getAttribute('data-tip')))
+
+/**
+ * 网页标签条最下面那颗「新标签页」（+，⌘T）。开过一个新标签页以后，标签列表里那一行的名字也是「新标签页」，照名字找会找到两颗：
+ * 只认标签条（navigation「标签页」）里、不在标签列表（tablist）里的那一颗
+ */
+export const newTabButton = (page: Page) =>
+  page.getByRole('complementary', { name: '网页' }).first().getByRole('navigation', { name: '标签页' }).getByRole('button', { name: '新标签页', exact: true }).and(page.locator(':not([role="tablist"] *)'))
+
+/**
+ * 点网页栏那一排里的一颗插件（data-plugin 是 id，拼图里那一行叫 name）：那一排放不下时（右栏 380 宽，地址框里多了配对小牌、
+ * 自带插件多了几颗）后面几颗收进拼图，从拼图里点（和点图标同一个动作）
+ */
+export async function clickWebPlugin(page: Page, id: string, name: string) {
+  const web = page.getByRole('complementary', { name: '网页' }).first()
+  const icon = web.locator(`.wactions [data-plugin="${id}"]`)
+  if (await icon.isVisible()) return icon.click()
+  await web.getByRole('toolbar', { name: '插件按钮' }).getByRole('button', { name: '插件', exact: true }).click()
+  await page.getByRole('dialog', { name: '插件' }).getByRole('menuitem', { name, exact: true }).click()
+}
 
 /** 网页栏彩色插件那一排里双语翻译那一颗（task-xk3cn：以前地址框后面的「ab ⌄」那一对并进了它）；开着双语时有 lit（图标下一道短线） */
 export const trIcon = (page: Page) => page.getByRole('complementary', { name: '网页' }).first().locator('.wactions [data-plugin="translate"]')
 
 /**
- * 开关这一页的双语翻译：「视频和翻译」那一颗的小窗（task-m73jf）。文章页上点大按钮「翻译这一页 / 恢复原文」（点了小窗收起）；
- * 视频页上点图标是开关视频工具，小窗从视频条右端「⋯」开，里面是「翻译这一页」开关。小窗本来关着就点完关上
+ * 开关这一页的翻译：「翻译」那一颗的小窗（task-m73jf；task-0cdg7 从「视频和翻译」拆回「翻译」，视频页上也是点这颗开小窗）。
+ * 小窗里点大按钮「翻译网页 / 显示原文 / 重试」（点了小窗不收，右上写进度）；视频页上同一颗按钮网页和字幕一起翻。
+ * 那一排放不下时翻译那颗收在拼图里，从拼图里点。小窗本来关着就点完按 Esc 收起
  */
 export async function toggleTranslate(page: Page) {
   const web = page.getByRole('complementary', { name: '网页' }).first()
-  const menu = web.getByRole('dialog', { name: '视频和翻译', exact: true })
+  const menu = web.getByRole('dialog', { name: '翻译', exact: true })
   const was = await menu.count()
-  if (!was) {
-    const strip = web.getByRole('region', { name: '视频条' })
-    if (await strip.count()) await strip.getByRole('button', { name: '视频和翻译', exact: true }).click()
-    else await trIcon(page).click()
-  }
+  if (!was) await clickWebPlugin(page, 'translate', '翻译')
   await expect(menu).toBeVisible()
-  const sw = menu.getByRole('switch', { name: '翻译这一页' })
-  if (await sw.count()) {
-    await sw.click()
-    if (!was) await page.keyboard.press('Escape')
-  } else await menu.getByRole('button', { name: /^(翻译这一页|恢复原文)/ }).click()
-  if (!was) await expect(menu).toHaveCount(0)
+  await menu.getByRole('button', { name: /^(翻译网页|显示原文|重试)/ }).click()
+  if (!was) {
+    await page.keyboard.press('Escape')
+    await expect(menu).toHaveCount(0)
+  }
 }

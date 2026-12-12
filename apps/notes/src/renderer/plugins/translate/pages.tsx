@@ -1,420 +1,216 @@
 /**
- * 「视频和翻译」的设置整页（设计页「网页栏自己的插件」#v-set，外壳是插件框架的设置整页）：左边分「视频」「翻译」「关于」三组九页。
- * 设计页画了视频工具、字幕、翻译 · 常规、范围、翻译服务、快捷键六页；记下这一刻、框一块问、关于三页照同类补（同一个插件已画的几页的样子）。
- * 视频的设置存在本机（userData/video/state.json，主进程 main/video），翻译的存在插件设置里；两边改了马上存，小窗、视频那一条、字幕菜单跟着变。
- * 原来散在「设置 › 网页和视频」的字幕那几项搬到这里，那边只留一行链接过来。
+ * 「翻译」的设置整页（外壳是插件框架的设置整页；照 Fable 那份翻译设计 #setpages，task-0cdg7）：
+ * 基本（常规、显示）、范围（网页、笔记、PDF、选中的文字）、服务（翻译服务、缓存）、关于（权限、关于）。
+ * 翻译成什么、翻译服务是网页翻译、视频字幕翻译、笔记和 PDF 里的译文小卡共用的同一份设置（视频那颗的字幕设置里只放一行跳过来）。
+ * 改了马上存，底下提示条「已存 · …」带「撤回」（useSaid，和软件设置同一条）。
+ * Fable 画了、软件里还没有对应功能的几项（AI 回答、笔记整篇翻译、写入笔记、不翻译的网站、缓存保留时间）没放：放了也只是点不动的开关，见设计页「翻译」一节。
  */
-import { Codicon } from '@cn/design'
-import { Group, Lnk, Row, Sel, Seg, useSaid } from '@cn/design/settings'
+import { Group, Lnk, Row, Sel, useSaid } from '@cn/design/settings'
 import { useEffect, useState } from 'react'
-import { composing } from '../../ime'
-import { keyFor, useKeys } from '../../keys'
-import { useKeyRecorder, useKeySlots } from '../../settings/keys'
 import { Toggle } from '../../Settings'
-import { useUpdateState } from '../../update'
-import { openAiSettings } from '../../ai-chat-host'
-import { DEFAULT_SCOPE, LANGS, langName, normalizeTranslate, STYLES, type TrScope } from '../../../shared/plugins/translate'
-import { DEFAULT_VIDEO_SETTINGS, type SubMode, type VideoSettings } from '../../../shared/video-api'
-import { setVideoSettings, useVideoSettings } from '../../video/store'
-import { closePluginSettings } from '../settings-page'
+import { openSettingsAt } from '../../settings/jump'
+import type { PluginPermission } from '../../../shared/plugins'
+import { DEFAULT_SCOPE, HOVER_KEYS, LANGS, langName, normalizeTranslate, type TrHover, type TrScope } from '../../../shared/plugins/translate'
+import { AboutGroup, PermGroup } from '../common'
 import { errText } from '../host'
+import { useKeyRows } from '../key-rows'
+import { SitesRow } from '../site-list'
 import type { PluginSettingsProps } from '../types'
 import { EnginePane } from './settings'
-import { ID } from './shared'
+import { ID, StyleTiles, styleLabel } from './shared'
 
-/** 改视频设置：存好后底下提示条说一句，带撤销 */
-function useVideoSet() {
+/** 改一项：马上存，提示条说改成了什么，「撤回」改回去 */
+function useChange(onChange: PluginSettingsProps['onChange']) {
   const said = useSaid()
-  const cur = useVideoSettings()
-  return (patch: Partial<VideoSettings>, hint: string) => {
-    const old = Object.fromEntries(Object.keys(patch).map((k) => [k, cur[k as keyof VideoSettings]])) as Partial<VideoSettings>
-    void setVideoSettings(patch).then(
-      () => said.saved(hint, () => void setVideoSettings(old)),
-      (e) => said.say(errText(e)),
-    )
+  return (patch: Record<string, unknown>, hint: string, undo: Record<string, unknown>) => {
+    onChange(patch)
+    said.saved(hint, () => onChange(undo))
   }
 }
 
-/** 网站名单：一行一个，× 移除；最下面一格添加（「自动显示的网站」「总是翻译的网站」） */
-function SiteList(props: { label: string; sites: string[]; onChange(next: string[]): void }) {
-  const [q, setQ] = useState('')
-  const add = () => {
-    const s = q.trim().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '').toLowerCase()
-    if (!/^[a-z0-9.-]+\.[a-z0-9-]+$|^localhost$|^\d+\.\d+\.\d+\.\d+$/.test(s)) return
-    if (!props.sites.includes(s)) props.onChange([...props.sites, s])
-    setQ('')
-  }
+/** 常规：翻译成、快捷键、鼠标悬停翻译 */
+function TrGeneralPane({ info, onChange }: PluginSettingsProps) {
+  const s = normalizeTranslate(info.settings)
+  const change = useChange(onChange)
+  const key = useKeyRows()
+  const langs: (readonly [string, string])[] = LANGS.map((l) => [l.code, l.name] as const)
+  if (!LANGS.some((l) => l.code === s.target)) langs.push([s.target, s.target])
+  const hoverName = (h: TrHover) => HOVER_KEYS.find((x) => x[0] === h)![1]
   return (
-    <div className="vts-sites" role="list" aria-label={props.label}>
-      {props.sites.map((s) => (
-        <div key={s} className="vts-site" role="listitem">
-          <Codicon name="globe" size={14} />
-          <span className="truncate">{s}</span>
-          <button type="button" className="iconbtn" aria-label={`移除 ${s}`} data-tip="移除" onClick={() => props.onChange(props.sites.filter((x) => x !== s))}>
-            <Codicon name="close" size={12} />
-          </button>
-        </div>
-      ))}
-      <div className="vts-site add">
-        <Codicon name="add" size={14} />
-        <input value={q} placeholder="添加网站，比如 example.com" aria-label={`${props.label}：添加网站`} onChange={(e) => setQ(e.currentTarget.value)} onKeyDown={(e) => !composing(e) && e.key === 'Enter' && add()} />
-        <button type="button" className="sa-btn" disabled={!q.trim()} onClick={add}>
-          添加
-        </button>
-      </div>
-    </div>
+    <>
+      <Group title="语言">
+        <Row id="trTarget" label="翻译成" desc="原文已经是这种语言时：中文译成英文，其他语言译成简体中文。网页、视频字幕、笔记和 PDF 共用">
+          <Sel label="翻译成" value={s.target} options={langs} onChange={(x) => change({ target: x }, `翻译成${langName(x)}`, { target: s.target })} />
+        </Row>
+      </Group>
+      <Group title="操作">
+        {key('k-cmd-translate', '翻译当前网页；再按一次显示原文')}
+        <Row id="trHover" label="鼠标悬停翻译" desc="指着一段，按一下这个键，只翻译这一段；再按一下收起">
+          <Sel
+            label="鼠标悬停翻译"
+            value={s.hover}
+            options={HOVER_KEYS.map(([id, name]) => [id, name] as const)}
+            onChange={(x) => change({ hover: x }, x === 'off' ? '鼠标悬停不翻译' : `鼠标悬停翻译：${hoverName(x)}`, { hover: s.hover })}
+          />
+        </Row>
+      </Group>
+    </>
   )
 }
 
-/** 名单那一行：说明里列前几个，「编辑…」展开名单 */
-function SitesRow(props: { id: string; label: string; sites: string[]; onChange(next: string[]): void }) {
-  const [open, setOpen] = useState(false)
-  const shown = props.sites.slice(0, 3).join(' · ') + (props.sites.length > 3 ? ` 等 ${props.sites.length} 个` : '')
+/** 显示：双语对照 / 只看译文（两张带预览的大卡）、译文样式（七格） */
+function DisplayPane({ info, onChange }: PluginSettingsProps) {
+  const s = normalizeTranslate(info.settings)
+  const change = useChange(onChange)
+  const modes = [
+    ['below', '双语对照', '译文显示在原文下面'],
+    ['only', '只看译文', '隐藏原文'],
+  ] as const
   return (
-    <Row id={props.id} label={props.label} desc={props.sites.length ? shown : '无'} more={open ? <SiteList label={props.label} sites={props.sites} onChange={props.onChange} /> : undefined}>
-      <button type="button" className="sa-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {open ? '完成' : '编辑…'}
-      </button>
+    <>
+      <Group title="显示方式">
+        <div className="trs-modes" role="radiogroup" aria-label="显示方式">
+          {modes.map(([id, name, desc]) => (
+            <button key={id} type="button" role="radio" aria-checked={s.display === id} className={'trs-mode-card' + (s.display === id ? ' on' : '')} onClick={() => change({ display: id }, name, { display: s.display })}>
+              <span className="hd">
+                <span className="rd" />
+                <span>
+                  <b>{name}</b>
+                  <small>{desc}</small>
+                </span>
+              </span>
+              <span className="pv">
+                {id === 'below' && <span className="o">Ice caves are only safe in winter.</span>}
+                <span className="t">冰洞只有冬天才安全。</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      </Group>
+      <Group title="译文样式">
+        <div className="trs-styles">
+          {s.display === 'only' && <p className="note">只看译文时不用样式</p>}
+          <StyleTiles cols={7} value={s.style} onChange={(x) => change({ style: x }, `译文样式：${styleLabel(x)}`, { style: s.style })} />
+        </div>
+      </Group>
+    </>
+  )
+}
+
+/** 一个「这里显示翻译」的开关（设置 › 翻译 的 网页、笔记、PDF、选中的文字 四页各一个） */
+function ScopeRow({ info, onChange, where, label, desc, on, off }: PluginSettingsProps & { where: keyof TrScope; label: string; desc: string; on: string; off: string }) {
+  const s = normalizeTranslate(info.settings)
+  const change = useChange(onChange)
+  return (
+    <Row id={`trScope-${where}`} label={label} desc={desc}>
+      <Toggle on={s.scope[where]} label={label} onChange={(v) => change({ scope: { ...s.scope, [where]: v } }, v ? on : off, { scope: s.scope })} />
     </Row>
   )
 }
 
-// ---------------------------------------------------------------- 视频
-
-/** 视频工具：打开视频网页时显示不显示、自动显示的网站、工具收着时按 ⌥S ⌥D；时刻怎么画、怎么排 */
-function ToolsPane() {
-  const v = useVideoSettings()
-  const set = useVideoSet()
-  const K = useKeys()
-  const keys = [K('video-moment'), K('video-ask')].filter(Boolean).join('、')
+/** 网页：网页翻译开关、总是翻译的网站、剪藏时带上译文 */
+function WebPane(props: PluginSettingsProps) {
+  const s = normalizeTranslate(props.info.settings)
+  const change = useChange(props.onChange)
   return (
     <>
-      <Group title="显示">
-        <Row id="vtTools" label="打开视频网页时">
-          <Seg
-            label="打开视频网页时"
-            value={v.tools}
-            options={[
-              ['hide', '不显示'],
-              ['last', '和上次一样'],
-            ]}
-            onChange={(x) => set({ tools: x }, x === 'hide' ? '打开视频网页时不显示视频工具' : '打开视频网页时和上次一样')}
-          />
-        </Row>
-        <SitesRow id="vtSites" label="自动显示的网站" sites={v.toolSites} onChange={(next) => set({ toolSites: next }, '自动显示的网站')} />
-        <Row id="vtHidden" label={`视频工具隐藏时按 ${keys}`}>
-          <span className="vts-wide">
-            <Seg
-              label={`视频工具隐藏时按 ${keys}`}
-              value={v.hiddenKeys}
-              options={[
-                ['show', '记下并显示视频工具'],
-                ['only', '只记下'],
-              ]}
-              onChange={(x) => set({ hiddenKeys: x }, x === 'show' ? '记下并显示视频工具' : '只记下，不显示视频工具')}
-            />
-          </span>
-        </Row>
-      </Group>
-      <Group title="时刻">
-        <Row id="vtMarks" label="时间轴上的时刻">
-          <Seg
-            label="时间轴上的时刻"
-            value={v.marks}
-            options={[
-              ['ticks', '刻度'],
-              ['all', '刻度和问过的'],
-            ]}
-            onChange={(x) => set({ marks: x }, x === 'all' ? '问过的画成空心圆' : '问过的也画成刻度')}
-          />
-        </Row>
-        <Row id="vtOrder" label="时刻列表">
-          <Sel
-            label="时刻列表"
-            value={v.order}
-            options={[
-              ['time', '按时间'],
-              ['latest', '按时间倒序'],
-            ]}
-            onChange={(x) => set({ order: x }, x === 'time' ? '时刻列表按时间' : '时刻列表按时间倒序')}
-          />
-        </Row>
-      </Group>
-    </>
-  )
-}
-
-/** 字幕：默认怎么显示、原文语言、放在哪、打开就开、没有字幕时、字幕全文带译文 */
-function SubsPane() {
-  const v = useVideoSettings()
-  const set = useVideoSet()
-  return (
-    <>
-      <Group title="显示">
-        <Row id="vtMode" label="默认">
-          <span className="vts-wide">
-            <Seg
-              label="字幕默认怎么显示"
-              value={v.mode}
-              options={
-                [
-                  ['bi', '双语'],
-                  ['tr', '只看译文'],
-                  ['orig', '只看原文'],
-                  ['off', '关'],
-                ] as const satisfies readonly (readonly [SubMode, string])[]
-              }
-              onChange={(x) => set({ mode: x }, `字幕默认：${{ bi: '双语', tr: '只看译文', orig: '只看原文', off: '关' }[x]}`)}
-            />
-          </span>
-        </Row>
-        <Row id="vtSrc" label="原文语言" desc="视频有好几条字幕时先用这种语言的">
-          <Sel label="原文语言" value={v.srcLang} options={[['auto', '自动识别'], ...LANGS.map((l) => [l.code, l.name] as const)]} onChange={(x) => set({ srcLang: x }, `原文语言：${x === 'auto' ? '自动识别' : langName(x)}`)} />
-        </Row>
-        <Row id="vtPlace" label="位置">
-          <Seg
-            label="字幕放在哪"
-            value={v.place}
-            options={[
-              ['over', '盖在画面上'],
-              ['below', '放在画面下面'],
-            ]}
-            onChange={(x) => set({ place: x }, x === 'over' ? '字幕盖在画面上' : '字幕放在画面下面')}
-          />
-        </Row>
-        <Row id="vtAutoSubs" label="打开视频就开字幕">
-          <Toggle on={v.autoSubs} label="打开视频就开字幕" onChange={(x) => set({ autoSubs: x }, x ? '打开视频就开字幕' : '打开视频时字幕关着')} />
-        </Row>
-        <Row id="vtStt" label="没有字幕时" desc="下载音频，用 Soniox 把声音转成文字；密钥在 设置 › 网页和视频">
-          <Sel
-            label="没有字幕时"
-            value={v.autoStt ? 'auto' : 'ask'}
-            options={[
-              ['auto', '自动声音转文字'],
-              ['ask', '点「生成字幕」时'],
-            ]}
-            onChange={(x) => set({ autoStt: x === 'auto' }, x === 'auto' ? '打开没字幕的视频时自动生成字幕' : '点「生成字幕」才生成')}
-          />
-        </Row>
-      </Group>
-      <Group title="字幕全文">
-        <Row id="vtWithTr" label="保存字幕全文时附带译文">
-          <Toggle on={v.withTranslation} label="保存字幕全文时附带译文" onChange={(x) => set({ withTranslation: x }, x ? '字幕全文附带译文' : '字幕全文只保存原文')} />
-        </Row>
-      </Group>
-    </>
-  )
-}
-
-/**
- * 这个插件的快捷键那几行：和 设置 › 快捷键 同一套（useKeySlots 列键、useKeyRecorder 点键位录新键、撞了说撞了谁、能对调），
- * 改了两边一样；固定的键（⌥V、⌥K ⌥J ⌥L）只写出来
- */
-function useVtKeys() {
-  const slots = useKeySlots('')
-  // 速记的全局键不在这几行里：用不到改软件设置那一份
-  const rec = useKeyRecorder({ settings: undefined as never, onChange: () => Promise.reject(new Error('速记键不在这里改')) }, slots)
-  return (row: string, desc?: string) => {
-    const s = slots.find((x) => x.row === row)
-    if (!s) return null
-    return (
-      <Row key={row} id={`vt-${row}`} label={s.label} desc={desc ?? s.desc} more={rec.more(s)}>
-        {rec.button(s)}
-      </Row>
-    )
-  }
-}
-
-/** 记下这一刻（设计页没画，照同一插件别的页补）：键、记进哪篇、写进什么 */
-function MomentPane() {
-  const key = useVtKeys()
-  return (
-    <>
-      <Group title="快捷键">{key('kSnap', '视频工具隐藏时也能按')}</Group>
-      <Group title="写进笔记">
-        <Row id="vtMomentTo" info label="记到哪" desc="这个网站配对的笔记；还没配对时第一次记先问一次。中间开着那篇时插在光标处，没开着接在末尾" />
-        <Row id="vtMomentWhat" info label="写进什么" desc="这一帧的截图、这一句的原文和译文两行、前后各 4 行字幕、能点回这一秒的时间" />
-      </Group>
-    </>
-  )
-}
-
-/** 框一块问（设计页没画，照同一插件别的页补）：键、用哪家 AI、问的记进哪篇 */
-function AskPane() {
-  const key = useVtKeys()
-  return (
-    <>
-      <Group title="快捷键">{key('kBox', '视频工具隐藏时也能按')}</Group>
-      <Group title="回答">
-        <Row id="vtAskAi" label="用哪家 AI" desc="和 AI 对话用同一家">
-          <Lnk
-            onClick={() => {
-              closePluginSettings()
-              openAiSettings()
-            }}
-          >
-            设置 › AI
-          </Lnk>
-        </Row>
-        <Row id="vtAskTo" info label="记到哪" desc="问的话、框的那一帧和回答记进这个网站配对的笔记，和记下这一刻同一篇" />
-      </Group>
-    </>
-  )
-}
-
-// ---------------------------------------------------------------- 翻译
-
-/** 翻译 · 常规：翻成、显示、样式、总是翻译的网站、剪藏带译文、缓存 */
-function TrGeneralPane({ info, onChange, onNotice }: PluginSettingsProps) {
-  const s = normalizeTranslate(info.settings)
-  const said = useSaid()
-  const [cached, setCached] = useState<number | null>(null)
-  useEffect(() => void window.cnPlugins.call<{ cached: number }>(ID, 'stats').then((r) => setCached(r.cached), () => undefined), [])
-  const change = (patch: Record<string, unknown>, hint: string, undo: Record<string, unknown>) => {
-    onChange(patch)
-    said.saved(hint, () => onChange(undo))
-  }
-  const langs: (readonly [string, string])[] = LANGS.map((l) => [l.code, l.name] as const)
-  if (!LANGS.some((l) => l.code === s.target)) langs.push([s.target, s.target])
-  return (
-    <>
-      <Group title="翻译">
-        <Row id="trTarget" label="翻成" desc="网页本身就是这种语言时，中文翻成英文，别的翻成简体中文">
-          <Sel label="翻成" value={s.target} options={langs} onChange={(x) => change({ target: x }, `翻成${langName(x)}`, { target: s.target })} />
-        </Row>
-        <Row id="trDisplay" label="显示">
-          <Seg
-            label="译文怎么显示"
-            value={s.display}
-            options={[
-              ['below', '对照'],
-              ['only', '只看译文'],
-            ]}
-            onChange={(x) => change({ display: x }, x === 'below' ? '对照' : '只看译文', { display: s.display })}
-          />
-        </Row>
-        <Row id="trStyle" label="译文样式" desc={s.display === 'only' ? '只看译文时没有样式' : undefined}>
-          <Sel label="译文样式" value={s.style} disabled={s.display === 'only'} options={STYLES.map((x) => [x.id, x.name] as const)} onChange={(x) => change({ style: x }, `译文样式：${STYLES.find((y) => y.id === x)?.name ?? x}`, { style: s.style })} />
-        </Row>
+      <Group title="网页">
+        <ScopeRow {...props} where="web" label="翻译网页" desc="网页栏的「翻译」图标和快捷键" on="已开启网页翻译" off="已关闭网页翻译" />
         <SitesRow id="trSites" label="总是翻译的网站" sites={s.sites} onChange={(next) => change({ sites: next }, '总是翻译的网站', { sites: s.sites })} />
-        <Row id="trClip" label="剪藏时带上译文" desc="整页剪藏时每段原文下面附一段译文；只看译文时也保存原文">
+      </Group>
+      <Group title="剪藏">
+        <Row id="trClip" label="剪藏时带上译文" desc="整页剪藏时每段原文下面跟一段译文（引用格式）；关闭时只保存原文">
           <Toggle on={s.clipWithTranslation} label="剪藏时带上译文" onChange={(x) => change({ clipWithTranslation: x }, x ? '剪藏时带上译文' : '剪藏时只保存原文', { clipWithTranslation: !x })} />
         </Row>
       </Group>
-      <Group title="缓存">
-        <Row id="trCache" label="翻译缓存" desc={cached !== null ? `${cached} 段 · 保存在本机` : '保存在本机'}>
-          <button
-            type="button"
-            className="sa-btn"
-            disabled={!cached}
-            onClick={async () => {
-              try {
-                await window.cnPlugins.call(ID, 'clearCache')
-                setCached(0)
-                onNotice('已清空翻译缓存')
-              } catch (e) {
-                onNotice(errText(e))
-              }
-            }}
-          >
-            清空
-          </button>
-        </Row>
-      </Group>
     </>
   )
 }
 
-/** 范围：翻译出现在哪（偏好「全软件插件别只放网页栏」），各一个开关 */
-function ScopePane({ info, onChange }: PluginSettingsProps) {
-  const s = normalizeTranslate(info.settings)
-  const said = useSaid()
-  const k = keyFor('translate')
-  const rows: [keyof TrScope, string, string][] = [
-    ['web', '网页', `网页栏上「视频和翻译」的小窗${k ? `、${k}` : ''}；在视频页，网页和字幕一起翻译`],
-    ['note', '笔记', '文档右键「翻译这段」'],
-    ['pdf', 'PDF', '选中一段后工具栏上的「翻译」、右键「翻译」'],
-    ['sel', '选中的文字', '网页、HTML 里选中一段后工具栏上的「翻译」'],
-  ]
-  const set = (key: keyof TrScope, on: boolean, name: string) => {
-    onChange({ scope: { ...s.scope, [key]: on } })
-    said.saved(on ? `${name}里显示翻译` : `${name}里不显示翻译`, () => onChange({ scope: s.scope }))
-  }
+/** 笔记：右键菜单里的「翻译这一块」 */
+function NotePane(props: PluginSettingsProps) {
   return (
-    <Group title="翻译出现在">
-      {rows.map(([key, name, desc]) => (
-        <Row key={key} id={`trScope-${key}`} label={name} desc={desc}>
-          <Toggle on={s.scope[key]} label={`在${name}中显示翻译`} onChange={(v) => set(key, v, name)} />
-        </Row>
-      ))}
+    <Group title="笔记">
+      <ScopeRow {...props} where="note" label="右键菜单显示「翻译」" desc="在文档里右键一块或选中的一段；译文显示在小卡里，不写入笔记" on="笔记右键菜单显示「翻译」" off="笔记右键菜单不显示「翻译」" />
     </Group>
   )
 }
 
-// ---------------------------------------------------------------- 关于
-
-/** 快捷键：这个插件的键一览（改在 设置 › 快捷键），视频快捷键生效范围 */
-function KeysPane() {
-  const key = useVtKeys()
-  const v = useVideoSettings()
-  const set = useVideoSet()
+/** PDF：选中工具栏和右键的「翻译」、整份对照（ParaRead） */
+function PdfPane(props: PluginSettingsProps) {
   return (
-    <>
-      <Group title="视频">
-        {key('k-cmd-video-tools', '视频页上')}
-        {key('kSnap', '视频工具隐藏时也能按')}
-        {key('kBox', '视频工具隐藏时也能按')}
-        {key('k-cmd-video-toggle')}
-        {key('k-cmd-video-back')}
-        {key('k-cmd-video-fwd')}
-        <Row id="vtkOn" label="视频快捷键生效范围" desc={v.keysOn === 'all' ? '所有网页上，相同的扩展程序快捷键不生效' : '其他网页上，相同的扩展程序快捷键生效'}>
-          <Seg
-            label="视频快捷键生效范围"
-            value={v.keysOn}
-            options={[
-              ['video', '仅视频页'],
-              ['all', '所有网页'],
-            ]}
-            onChange={(x) => set({ keysOn: x }, x === 'video' ? '视频快捷键仅在视频页生效' : '视频快捷键在所有网页生效')}
-          />
-        </Row>
-      </Group>
-      <Group title="翻译">{key('k-cmd-translate', '在视频页，网页和字幕一起翻译')}</Group>
-    </>
+    <Group title="PDF">
+      <ScopeRow {...props} where="pdf" label="选中工具栏显示「翻译」" desc="在 PDF 里选中一段后的工具栏和右键菜单；译文显示在小卡里" on="PDF 选中工具栏显示「翻译」" off="PDF 选中工具栏不显示「翻译」" />
+      <Row id="trPdfWhole" label="整份对照" desc="保留版面的整份双语对照由 ParaRead 提供">
+        <Lnk onClick={() => openSettingsAt('fam-pararead')}>软件家族</Lnk>
+      </Row>
+    </Group>
   )
 }
 
-/** 关于（设计页没画，照剪藏、拦广告的关于页补）：版本、重置设置 */
-function AboutPane({ info, onChange }: PluginSettingsProps) {
-  const st = useUpdateState()
-  const said = useSaid()
-  const v = useVideoSettings()
+/** 选中的文字：网页、HTML 选中工具栏上的「翻译」 */
+function SelPane(props: PluginSettingsProps) {
   return (
-    <Group title="视频和翻译">
-      <Row id="vtVer" label="版本" desc="画布笔记自带，随画布笔记更新">
-        <span className="vts-ver">{st?.current ?? ''}</span>
-      </Row>
-      <Row id="vtReset" label="重置设置" desc="视频工具、字幕、翻译的设置恢复默认；翻译服务、快捷键、自动显示的网站不变">
+    <Group title="选中的文字">
+      <ScopeRow {...props} where="sel" label="选中工具栏显示「翻译」" desc="在网页、HTML 里选中一段后；译文显示在选区下面的小卡里" on="选中工具栏显示「翻译」" off="选中工具栏不显示「翻译」" />
+    </Group>
+  )
+}
+
+/** 缓存：已缓存几段、清空 */
+function CachePane({ onNotice }: PluginSettingsProps) {
+  const [cached, setCached] = useState<number | null>(null)
+  useEffect(() => void window.cnPlugins.call<{ cached: number }>(ID, 'stats').then((r) => setCached(r.cached), () => undefined), [])
+  return (
+    <Group title="缓存">
+      <Row id="trCache" label={cached === null ? '已缓存' : `已缓存 ${cached} 段`} desc="翻译过的段落保存在本机">
         <button
           type="button"
           className="sa-btn"
-          onClick={() => {
-            const keep = { keys: v.keys, keysOn: v.keysOn, toolSites: v.toolSites }
-            const before = { ...v }
-            void setVideoSettings({ ...DEFAULT_VIDEO_SETTINGS, ...keep })
-            const tr = normalizeTranslate(info.settings)
-            onChange({ target: 'zh-CN', display: 'below', style: 'plain', clipWithTranslation: false, sites: [], scope: DEFAULT_SCOPE })
-            said.saved('视频和翻译恢复默认', () => {
-              void setVideoSettings(before)
-              onChange({ target: tr.target, display: tr.display, style: tr.style, clipWithTranslation: tr.clipWithTranslation, sites: tr.sites, scope: tr.scope })
-            })
+          disabled={!cached}
+          onClick={async () => {
+            try {
+              await window.cnPlugins.call(ID, 'clearCache')
+              setCached(0)
+              onNotice('已清空翻译缓存')
+            } catch (e) {
+              onNotice(errText(e))
+            }
           }}
         >
-          重置
+          清空
         </button>
       </Row>
     </Group>
   )
 }
 
-export { ToolsPane, SubsPane, MomentPane, AskPane, TrGeneralPane, ScopePane, EnginePane, KeysPane, AboutPane }
+const PERM_DESC: Record<PluginPermission, string> = {
+  page: '读取网页正文，在原文下面显示译文',
+  net: '把要翻译的文字发给选定的翻译服务',
+  'notes:read': '翻译笔记和 PDF 里选中的一段时读取那段文字',
+  'notes:write': '剪藏带上译文时写入笔记',
+}
+
+/** 权限：只看不改（插件框架共用的权限一组，common.tsx） */
+function PermPane({ info }: PluginSettingsProps) {
+  return <PermGroup info={info} desc={PERM_DESC} />
+}
+
+/** 关于：版本、重置设置（插件框架共用的关于一组，common.tsx） */
+function AboutPane({ info, onChange }: PluginSettingsProps) {
+  const said = useSaid()
+  return (
+    <AboutGroup
+      id="tr"
+      resetDesc="翻译成、显示、样式、总是翻译的网站、鼠标悬停、范围恢复默认；翻译服务、快捷键不变"
+      onReset={() => {
+        const tr = normalizeTranslate(info.settings)
+        onChange({ target: 'zh-CN', display: 'below', style: 'plain', clipWithTranslation: false, sites: [], hover: 'off', scope: DEFAULT_SCOPE })
+        said.saved('翻译恢复默认', () => onChange({ target: tr.target, display: tr.display, style: tr.style, clipWithTranslation: tr.clipWithTranslation, sites: tr.sites, hover: tr.hover, scope: tr.scope }))
+      }}
+    />
+  )
+}
+
+export { TrGeneralPane, DisplayPane, WebPane, NotePane, PdfPane, SelPane, EnginePane, CachePane, PermPane, AboutPane }

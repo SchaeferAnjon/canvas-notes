@@ -128,7 +128,7 @@ test('笔记逐字核（2026-11-24 新写法）：一问一个小标题是原话
     await side(page).getByRole('textbox', { name: '问 AI' }).press('Enter')
     await expect(side(page).getByTestId('side-msg')).toHaveCount(2)
     await expect(side(page).locator('.acts')).toBeVisible({ timeout: 15_000 })
-    await expect.poll(() => readFileSync(join(vault, NOTE), 'utf8'), { timeout: 15_000 }).toContain('#### 旁支：那行呢？')
+    await expect.poll(() => readFileSync(join(vault, NOTE), 'utf8'), { timeout: 15_000 }).toContain('> [!side] 那行呢？')
     md = readFileSync(join(vault, NOTE), 'utf8')
     const section = md.slice(md.indexOf('## 第 2 页')).replace(/\]\(canvas-notes:\/\/chat\?[^)]+\)/g, '](L)')
     // 旁支挂在被问那一问后面（在「还是不懂」之前）；同一条旁支追问的不再引那一句
@@ -145,28 +145,28 @@ test('笔记逐字核（2026-11-24 新写法）：一问一个小标题是原话
         '> [!ai] AI 回答 · Claude Code · Opus 5.5 · [回到 AI 对话](L)',
         '> 这是讲解（第 2 页，图 1 张，读过全文，新会话）。用你在 [第 2 页](#page=2) 弄懂的那条：列就是基向量去哪。',
         '',
-        '#### 旁支：为什么是列？',
-        '',
-        '> 列就是基向量去哪',
-        '> —— 在「给我讲解一下」的回答里',
-        '',
-        '> [!ai] 旁支回答 · Claude Code · Opus 5.5 · [回到 AI 对话](L)',
+        // 旁支挂在被问那条回答下面写成 [!side] 块（task-f4tbd）：第一轮带被问那一句，接着问的不带；回答末尾一行链回对话
+        '> [!side] 为什么是列？',
+        '> > 列就是基向量去哪',
+        '>',
         // 假 AI 的旁支回答自己带这个小标题（回答原文照写）
         '> #### 旁支的回答',
         '>',
         '> 这是旁支的回答（第 ? 页，图 0 张，没读全文，旁支，从 fake-read-claude 分叉）：讲「列就是基向量去哪」，问的是「为什么是列？」。',
         '>',
         '> 第二段：门槛减掉，不清零。',
+        '>',
+        '> —— [回到 AI 对话](L)',
         '',
-        '#### 旁支：那行呢？',
-        '',
-        '> [!ai] 旁支回答 · Claude Code · Opus 5.5 · [回到 AI 对话](L)',
-        // 假 AI 的旁支回答自己带这个小标题（回答原文照写）
+        '> [!side] 那行呢？',
+        '>',
         '> #### 旁支的回答',
         '>',
         '> 这是旁支的回答（第 ? 页，图 0 张，没读全文，接着聊）：讲「列就是基向量去哪」，问的是「那行呢？」。',
         '>',
         '> 第二段：门槛减掉，不清零。',
+        '>',
+        '> —— [回到 AI 对话](L)',
         '',
         '### 还是不懂',
         '',

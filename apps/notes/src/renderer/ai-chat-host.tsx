@@ -32,6 +32,7 @@ import { AnswerRow } from './answer-row'
 import type { ReplyPlace } from '../shared/replies'
 import { useT } from './i18n'
 import { ipcOn } from './crash/ipc'
+import { atItems } from './at-items'
 
 /** 去设置 › AI（App 听这个事件开设置；各处不用一层层传回调） */
 export const openAiSettings = () => window.dispatchEvent(new CustomEvent('cn:open-settings', { detail: 'ai' }))
@@ -88,6 +89,8 @@ const chat: ChatHost = {
   openQuoteSource: (url, text) => app().openWebAt(fragmentUrl(url, text)),
   // @ 点名的那颗胶囊（输入框里、发出去的那条里）：打开那篇（PDF、HTML 照它们自己的开法）
   openMention: (m) => app().openFile(m.path),
+  // @ 候选：各处 AI 输入框同一份（右栏 AI、旁支、读 PDF / HTML、视频问框）
+  atItems,
 }
 
 function SideRow(o: SideAnswerRow) {

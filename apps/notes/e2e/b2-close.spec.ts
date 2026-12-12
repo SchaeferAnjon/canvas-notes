@@ -8,7 +8,7 @@
  */
 import { expect, test, type Page } from '@playwright/test'
 import { createServer, type Server } from 'node:http'
-import { launch, leftView, rail, tabOn } from './app'
+import { launch, leftView, rail, tabOn, newTabButton } from './app'
 import { armMenus, pickMenu } from './menu'
 import { LECTURE } from './fixtures/pdf'
 
@@ -174,7 +174,7 @@ test('右栏网页：点网页标签条按两次 ⌘W，两个网页标签一个
     await addr.fill(`${base}/a`)
     await addr.press('Enter')
     await expect(webTabs(page).first()).toContainText('趣说明朝276年')
-    await web(page).getByRole('button', { name: '新标签页' }).click()
+    await newTabButton(page).click()
     await addr.fill(`${base}/b`)
     await addr.press('Enter')
     await expect(webTabs(page)).toHaveCount(2)

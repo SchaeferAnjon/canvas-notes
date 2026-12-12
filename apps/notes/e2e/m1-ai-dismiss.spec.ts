@@ -1,7 +1,7 @@
 // CN-88（M1 录屏 0:43）：引擎菜单点空白处收不回去。公共的「点外面就收起」（@cn/ai-chat 的 use-dismiss.ts）：
 // 点菜单和打开它的按钮以外任何地方（AI 回答正文、PDF、右图标栏）、按 esc、窗口失焦都收；再点胶囊是收起不是重开。
 import { expect, test, type Page } from '@playwright/test'
-import { launch, openAi, openNote, rail, tabOn } from './app'
+import { launch, openAi, openNote, rail, seenAct, tabOn } from './app'
 import { LECTURE } from './fixtures/pdf'
 
 const PDF = '课程/线代/第3讲.pdf'
@@ -73,7 +73,7 @@ test('CN-88：读 PDF 右栏的引擎菜单，点 AI 回答正文、PDF、右图
     await openNote(page, '随手记')
     await openAi(page)
     // 刚才那段问过：换页留着（AI 对话绑页面），点头上那颗切到这一页的 AI
-    await page.getByRole('complementary', { name: '边读边问 AI' }).getByTestId('ai-follow').click()
+    await seenAct(page.getByRole('complementary', { name: '边读边问 AI' }))
     const float = page.getByRole('complementary', { name: 'AI 对话' })
     await float.getByTestId('ai-engine').click()
     await expect(menu(page)).toBeVisible()

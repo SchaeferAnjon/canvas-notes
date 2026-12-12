@@ -8,10 +8,12 @@
  * （框一块时它刚出来，预填的字能全选、光标进得去）。
  *
  * 对话跟着地方走（D 组 CN-132）：每个文件、文件夹、首页、收件箱各存各的（ai-chats.ts），读 PDF 的按来源存（reading/store.ts）。
- * 头上「地方名 ⌄」菜单里点别处的一段：这一格换成那段对话（读 PDF 的用读 PDF 那一套显示、接着问），「看得到」那一行换成
- * 「这是在《X》问的 · 回到《周记》」。
- * 换了页面（AI 对话绑页面方向 A，2026-11-24，偏好「AI对话绑页面不跟着换」）：右栏空着才接上这一页的对话，不然留着正聊的那段，
- * 头上「这页有 N 段对话 · 打开 ⌥⌘J」；右键「问 AI」、跑 AI 命令进右栏开着的那段；在 PDF 上框一块回到这份 PDF 的。
+ * 头上「地方名 ⌄」菜单里点别处的一段：这一格换成那段对话（读 PDF 的用读 PDF 那一套显示、接着问）。
+ * 换了页面（AI 对话绑页面方向 A，2026-11-24，偏好「AI对话绑页面不跟着换」）：右栏空着才接上这一页的对话，不然留着正聊的那段；
+ * 右键「问 AI」、跑 AI 命令进右栏开着的那段；在 PDF 上框一块回到这份 PDF 的。
+ * 看着别处那段时（2026-12-12 偏好「AI 看得到跟着眼前文档」）：「看得到」那一行照样写中间正在看的那一篇，下一问 AI 看的就是它
+ * （读 PDF 那一套的对话除外：每一问都落在那份的某一页上，「看得到」照旧写那份）；不再出「这是在《X》问的」横条，
+ * 「切换到《Y》的 AI ⌥⌘J」在「看得到」⌄ 单子里（ai-head.tsx useFollowActs），「+」给中间这一页开新对话（nav.newHere）。
  */
 import { useEffect, useRef, useState } from 'react'
 import { isBookDigest } from '../shared/plugins/weread'
@@ -110,7 +112,7 @@ export function AiDock(props: AiDockProps) {
   const joining = useRef<string | null>(null)
   const [joined, setJoined] = useState(0)
   // 换了页面（AI 对话绑页面方向 A，2026-11-24）：右栏空着（AI 收着；或这段没问过、输入框没字、没带引用、没在答）就接上这一页的对话，
-  // 不然留着刚才那段，头上给「这是在《A》问的 · 这页有 N 段对话 · 打开 ⌥⌘J」。画的时候就定（不先画一下这一页的再跳回去）
+  // 不然留着刚才那段（「看得到」写这一页，⌄ 单子里「这页有 N 段对话 · 打开 ⌥⌘J」）。画的时候就定（不先画一下这一页的再跳回去）
   const [seenHere, setSeenHere] = useState(here.key)
   if (seenHere !== here.key) {
     setSeenHere(here.key)
@@ -159,8 +161,8 @@ export function AiDock(props: AiDockProps) {
   }, [picked])
   /**
    * 这一页交给右栏的东西（左栏选中的几篇；文档、白板操作条上选中的几块、几张；PDF / HTML / 网页上框着、选着问的一问）：
-   * 正看着别处的对话（换页留着的那段、菜单里点开的）时「看得到」那一行换成了「这是在《X》问的」、读 PDF 那一格藏着，
-   * 交来的看不见，点「问AI」「讲解一下」像没反应（r171、r172）。回到这一页的 AI（这些都跟着这一页）。
+   * 正看着别处的对话（换页留着的那段、菜单里点开的）时读 PDF 那一格藏着、交来的落在别处那段上，
+   * 点「问AI」「讲解一下」像没反应（r171、r172）。回到这一页的 AI（这些都跟着这一页）。
    * 画的时候就定：「AI整理」随后跑的命令在子组件的 effect 里，要先落在这一页的对话上
    */
   const cards = useCardPick()
@@ -250,6 +252,19 @@ export function AiDock(props: AiDockProps) {
     },
     asks: asksOf,
     ...(away && !away.kept && ownWeb ? { stayHere: () => setStay(ownWeb, away) } : {}),
+    newHere: () => {
+      const src = readSrc(here.key)
+      // 这一页现在那段问过（没在答）就收进对话菜单，空着的直接用；然后切过去，「看得到」、问候都是这一页的
+      const fresh = src
+        ? R.load(src).then(() => {
+            const r = R.get(src)
+            if (!R.busy(r) && r.state.msgs.length) return R.newChat(src)
+          })
+        : (list ?? []).some((c) => c.key === here.key) && !C.busyAt(here.key)
+          ? C.shelve(here.key)
+          : Promise.resolve()
+      void fresh.then(() => pickAway(null))
+    },
     ...(away && stayed?.key === away.key ? { stayed: true } : {}),
     hereCount,
     joined,

@@ -5,7 +5,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { dirname, join } from 'node:path'
-import { launch, rail, type Running } from './app'
+import { launch, rail, type Running, newTabButton } from './app'
 import { SKINS } from '../src/shared/appearance'
 
 let server: Server
@@ -119,7 +119,7 @@ test('地址栏那一排没有网页标签（task-xk3cn）：标签在左边竖�
     await expect(web(page).getByRole('button', { name: '收起网页' })).toHaveCount(0)
     await expect(web(page).getByRole('button', { name: '网页占满' })).toHaveCount(0)
     const strip = web(page).locator('nav.vt')
-    const plus = strip.getByRole('button', { name: '新标签页' })
+    const plus = newTabButton(page)
     // 地址栏那一排：地址块单独一块，没有标签
     await expect(web(page).getByTestId('web-row1').getByRole('tab')).toHaveCount(0)
     await expect(web(page).getByTestId('web-row1').getByRole('textbox', { name: '网址' })).toBeVisible()

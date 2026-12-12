@@ -14,13 +14,15 @@
  *   引用那几段带回到这一段的来源、图、一块带「回到 AI 对话」链接的 AI 回答框）：webEntries 也认这种，认成「问的」，不算剪藏。
  * 纯函数：界面、测试都用，不碰 Electron。
  */
-import { aiCallout, askUnits } from '@cn/format'
+import { aiCallout, askUnits, docAiBlocks } from '@cn/format'
 import { mdUrl } from './layout'
 import { normText } from './read-anchor'
 import { parseFragment, samePage } from './web-link'
 
 /** 自己问的头一个词 */
 export const ASKED = '你问'
+/** 旁支那一条的标签（不翻：和右栏、笔记里的「旁支」同一个词） */
+export const SIDE = '旁支'
 
 export interface WebAsk {
   /** 讲解一下 / 翻译 + 讲一讲 / 你问：问题原话 */
@@ -124,10 +126,20 @@ export function webEntries(md: string, page: string): WebEntry[] {
   // 新写法的一问（引用后紧跟带对话链接的 AI 块）：来源行回到这一页的，认成「问的」；它占的那几行不再当剪藏、旧块认
   const lineAt = (pos: number) => md.slice(0, pos).split('\n').length - 1
   const taken: [number, number][] = []
+  /** 上一问认出来的那一条（来自这一页的）：它的旁支跟着它，回到同一段 */
+  let parent: WebEntry | null = null
+  /** 旁支一条（问的话做标题，回到被问那一问的那一段；task-f4tbd） */
+  const sideEntry = (p: WebEntry, q: string, line: number, key: string): WebEntry => ({ ...p, label: SIDE, title: oneLine(q), line, key: keyOf(key), keyAt: line })
+  let blocks: ReturnType<typeof docAiBlocks> | null = null
   for (const u of askUnits(md, '')) {
     const from = lineAt(u.from)
     taken.push([from, lineAt(u.end)])
-    if (u.ask.side) continue
+    if (u.ask.side) {
+      // 以前写的「#### 旁支：…」一节：挂在它前面那一问下面
+      if (parent) out.push(sideEntry(parent, u.ask.q, from, lines[from]!))
+      continue
+    }
+    parent = null
     // 回到这一页的那条链接：来源行（选的那段、框的那块），或带着 ①② 引的那几段的来源
     const links = [...(u.ask.src ? [{ ...u.ask.src, quote: u.ask.quote ?? '' }] : []), ...(u.ask.mats ?? []).flatMap((m) => (m.kind === 'quote' && m.href ? [{ label: m.src, href: m.href, quote: m.text }] : []))]
     const hit = links.map((l) => ({ l, frag: parseFragment(l.href) })).find((x) => x.frag && samePage(x.frag.page, page))
@@ -150,6 +162,11 @@ export function webEntries(md: string, page: string): WebEntry[] {
       key: keyOf(lines[from]!),
       keyAt: from,
     })
+    parent = out[out.length - 1]!
+    // 挂在回答下面的旁支（[!side] 块）
+    blocks ??= docAiBlocks(md)
+    const tail = blocks.find((x) => x.head === lineAt(u.ai))
+    for (const d of tail?.sides ?? []) out.push(sideEntry(parent, d.turns[0]?.q ?? '', d.first, lines[d.first]!))
   }
   const inAsk = (i: number) => taken.some(([a, b]) => i >= a && i < b)
   let fence = false

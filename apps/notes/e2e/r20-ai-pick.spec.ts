@@ -5,7 +5,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { launch, leftView, openNote, tabOn } from './app'
+import { launch, leftView, openNote, seenAct, tabOn } from './app'
 import { LECTURE } from './fixtures/pdf'
 import { pickQuick, quickTexts } from './ai-quick'
 import { armMenus, openedMenu, pickMenu } from './menu'
@@ -83,7 +83,7 @@ test('多选 3 篇，底部那一条点「问AI」：AI 打开、看得到「选
     await openNote(page, '菜谱')
     await expect(ai.getByTestId('ai-picked')).toHaveCount(0)
     // 刚才那段问过：换页留着（AI 对话绑页面），点头上那颗切到这篇的
-    await ai.getByTestId('ai-follow').click()
+    await seenAct(ai)
     await expect(ai.getByTestId('ai-greet').locator('p')).toHaveText('要对《菜谱》做点什么？')
   } finally {
     await run.close()

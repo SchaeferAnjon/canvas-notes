@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { launch, openAi, openNote, tabOn, widenRight } from './app'
+import { launch, openAi, openNote, seenAct, tabOn, widenRight } from './app'
 import { LECTURE } from './fixtures/pdf'
 
 const PDF = '课程/线代/第3讲.pdf'
@@ -161,7 +161,7 @@ test('CN-89：读 PDF 问一句，起的 claude 带 --append-system-prompt（读
     await openNote(page, '随手记')
     await openAi(page)
     // 刚才那段问过：换页留着（AI 对话绑页面），点头上那颗切到这一页的 AI
-    await ai(page).getByTestId('ai-follow').click()
+    await seenAct(ai(page))
     const float = page.getByRole('complementary', { name: 'AI 对话' })
     await float.getByRole('textbox', { name: '问 AI' }).fill('你好')
     await float.getByRole('textbox', { name: '问 AI' }).press('Enter')

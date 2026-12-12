@@ -1,0 +1,534 @@
+/*
+ * 课程笔记小窗中间那一块（panel.tsx；画布笔记的小窗和 Chrome 插件同一份）。样子照设计页「学习流程」的演示（demo/ 的 learn.css 搬过来，
+ * 类名 cnc-*）：正文 13、次要 12；间距 4 的倍数；圆角 6 按钮、8 小卡；颜色只用主题变量（Chrome 插件里照样给这几个变量）。
+ */
+.cnc {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.cnc button:disabled {
+  cursor: default;
+}
+.cnc-course {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0 14px 8px;
+  min-width: 0;
+}
+.cnc-course b {
+  font: 600 13px/1.45 var(--sans);
+}
+.cnc-course span {
+  font-size: 12px;
+  color: var(--t3);
+}
+/* 勾选框：没勾不填底只留细边；勾上强调色底加白勾 */
+.cnc-cb {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--cb-line, var(--t3));
+  color: var(--acc-on, #fff);
+}
+.cnc-cb:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1.5px var(--t2);
+}
+.cnc-cb.on,
+.cnc-cb.mixed {
+  background: var(--acc);
+  box-shadow: none;
+}
+.cnc-cb.mixed i {
+  width: 8px;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+}
+.cnc-cb:disabled {
+  opacity: 0.45;
+}
+.cnc-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  padding: 0 14px 8px;
+}
+.cnc-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--t2);
+  white-space: nowrap;
+}
+.cnc-kind.on {
+  color: var(--t1);
+}
+.cnc-kind .n {
+  color: var(--t3);
+}
+.cnc-list {
+  max-height: 264px;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  padding: 4px 6px;
+}
+.cnc-wh {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  height: 30px;
+  border-radius: 6px;
+}
+.cnc-wh:hover {
+  background: var(--fill);
+}
+.cnc-wt {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--t1);
+  font: 13px var(--sans);
+  text-align: left;
+}
+.cnc-wt b {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.cnc-wt > span.truncate {
+  color: var(--t2);
+}
+.cnc-wt .c,
+.cnc-allrow .c,
+.cnc-runh .c {
+  /* 右边的数靠右（演示里中间隔一个 .sp） */
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--t3);
+  white-space: nowrap;
+}
+.cnc-wt .ci {
+  flex: none;
+  color: var(--t3);
+}
+.cnc-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 0 8px 0 24px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.cnc-item:hover {
+  background: var(--fill);
+}
+.cnc-item.cur {
+  background: var(--acc-soft);
+}
+.cnc-item > .ci {
+  flex: none;
+  color: var(--t3);
+}
+.cnc-item .t {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--t1);
+  font: inherit;
+  text-align: left;
+}
+.cnc-item.made .t {
+  color: var(--t2);
+}
+.cnc-item .t.lnk:hover {
+  color: var(--acc-t);
+  text-decoration: underline;
+}
+.cnc-item .d {
+  flex: none;
+  font-size: 12px;
+  color: var(--t3);
+}
+.cnc-item .st {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--t3);
+  white-space: nowrap;
+}
+.cnc-item .st.ok {
+  color: var(--t2);
+}
+.cnc-item .st.run {
+  color: var(--acc-t);
+}
+.cnc-item .st.warn {
+  color: var(--t1);
+}
+.cnc-item .tag {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--t2);
+  box-shadow: inset 0 0 0 1px var(--line2);
+}
+.cnc-tick {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  color: var(--green);
+}
+.cnc-tick.warn {
+  color: var(--yellow);
+}
+.cnc-quiz {
+  padding: 2px 8px 6px 48px;
+  font-size: 12px;
+  color: var(--t3);
+}
+.cnc-allrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 22px 0 14px;
+  font-size: 12px;
+  color: var(--t2);
+}
+.cnc-opts {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 6px 2px;
+}
+.cnc-opts .cnc-row .v {
+  max-width: 190px;
+}
+.cnc-models {
+  display: flex;
+  flex-direction: column;
+  margin: 0 8px 4px;
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--fill);
+}
+.cnc-models button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--t1);
+  font: 12px var(--sans);
+  text-align: left;
+}
+.cnc-models button:hover:not(:disabled) {
+  background: var(--fill2);
+}
+.cnc-models button:disabled {
+  color: var(--t3);
+}
+.cnc-models .dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--t3);
+}
+.cnc-models button.on .dot {
+  box-shadow: inset 0 0 0 4px var(--acc);
+}
+.cnc-models .need {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--t3);
+}
+.cnc-est {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  padding: 2px 14px 0;
+  font-size: 12px;
+  color: var(--t2);
+}
+.cnc-est span + span::before {
+  content: '·';
+  margin-right: 12px;
+  color: var(--t3);
+}
+
+.cnc .cnc-go {
+  width: auto;
+  margin: 10px 14px 12px;
+}
+.cnc-pop .pk-main:disabled,
+.cnc-go:disabled {
+  opacity: 0.7;
+}
+.cnc-empty {
+  margin: 8px 14px 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--fill);
+  font-size: 12px;
+  color: var(--t2);
+  text-align: center;
+}
+.cnc-run {
+  padding: 8px 14px 12px;
+}
+.cnc-runh {
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+}
+.cnc-runh b {
+  font-weight: 600;
+}
+.cnc-bar {
+  height: 4px;
+  margin: 6px 0;
+  border-radius: 2px;
+  background: var(--fill2);
+  overflow: hidden;
+}
+.cnc-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--acc);
+  transition: width 0.25s;
+}
+.cnc-bar.off i {
+  background: var(--t3);
+}
+.cnc-now {
+  font-size: 12px;
+  color: var(--t2);
+}
+.cnc-btns {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.cnc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line2);
+  color: var(--t1);
+  font: 12px var(--sans);
+  white-space: nowrap;
+}
+.cnc-btns .cnc-btn {
+  flex: 1;
+}
+.cnc-btn:hover:not(:disabled) {
+  background: var(--fill);
+}
+.cnc-btn.solid {
+  background: var(--solid);
+  color: var(--solid-t);
+  box-shadow: none;
+}
+.cnc-btn.solid:hover:not(:disabled) {
+  background: var(--solid);
+  opacity: 0.9;
+}
+.cnc-btn:disabled {
+  opacity: 0.5;
+}
+
+
+/* 一行（保存到、写笔记的模型）：图标、名字，右边灰字 */
+.cnc-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--t1);
+  font: 13px var(--sans);
+  text-align: left;
+}
+button.cnc-row:hover:not(:disabled) {
+  background: var(--fill);
+}
+.cnc-row > .ci {
+  flex: none;
+  color: var(--t2);
+}
+.cnc-row > .ci:last-child {
+  color: var(--t3);
+}
+.cnc-row .v {
+  margin-left: auto;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--t3);
+  white-space: nowrap;
+}
+/* 读目录时、不是课程网页 */
+.cnc-wait {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px 14px;
+  font-size: 12px;
+  color: var(--t2);
+}
+.cnc-none {
+  display: flex;
+  gap: 10px;
+  margin: 2px 14px 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--fill);
+  color: var(--t2);
+}
+.cnc-none > .ci {
+  flex: none;
+  margin-top: 2px;
+}
+.cnc-none div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.cnc-none b {
+  font: 600 13px/1.45 var(--sans);
+  color: var(--t1);
+}
+.cnc-none span {
+  font-size: 12px;
+}
+/* 大按钮上面一句（别的课在生成、出错） */
+.cnc-note {
+  margin: 8px 14px 0;
+  font-size: 12px;
+  color: var(--t2);
+}
+.cnc-note.bad {
+  color: var(--red);
+}
+.cnc-item .st.bad {
+  color: var(--red);
+}
+.cnc-item .lnk {
+  text-decoration: underline;
+  text-decoration-color: var(--line2);
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+/* ---------------------------------------------------------------- 底栏那一件点开（job.tsx，演示 learn.css 的 lf-job*） */
+.cnc-jobd {
+  /* 宽度跟底栏详情的弹层（.shell-menu.idx 300，同建索引那一件） */
+  min-width: 0;
+  font: 13px/1.5 var(--sans);
+}
+.cnc-jobl {
+  max-height: 260px;
+  overflow: auto;
+  padding: 0 4px;
+}
+.cnc-jobr {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--t2);
+  font: 12px var(--sans);
+  text-align: left;
+}
+.cnc-jobr > .truncate {
+  flex: 1;
+  min-width: 0;
+}
+.cnc-jobr.done,
+.cnc-jobr.review {
+  color: var(--t1);
+}
+.cnc-jobr.done:hover,
+.cnc-jobr.review:hover {
+  background: var(--fill);
+}
+.cnc-jobr.done > .ci:first-child {
+  color: var(--green);
+}
+.cnc-jobr.review > .ci:first-child {
+  color: var(--yellow);
+}
+.cnc-jobr.running {
+  color: var(--acc-t);
+}
+.cnc-jobr.failed .st {
+  color: var(--red);
+}
+.cnc-jobr .st {
+  font-size: 11px;
+  color: var(--t3);
+  white-space: nowrap;
+}
+.cnc-jobf {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px 10px;
+  border-top: 1px solid var(--line);
+  margin-top: 6px;
+}
+.cnc-jobf .c {
+  font-size: 12px;
+  color: var(--t3);
+}
+
+/* 设置 › 写作规范：整段能改，等宽，高 320 */
+.set textarea.sa-fld.cnc-spec {
+  width: 100%;
+  min-height: 320px;
+  font: 12px/1.6 var(--mono);
+  resize: vertical;
+}

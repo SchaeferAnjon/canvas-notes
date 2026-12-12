@@ -8,6 +8,7 @@ import type { PluginManifest } from '../plugins'
 import { when } from '../when'
 import { catName } from '../categories'
 import { onVaultLang } from '../i18n/vault'
+import { t } from '../i18n'
 
 export const WEREAD: PluginManifest = {
   id: 'weread',
@@ -238,7 +239,9 @@ const rangeStart = (r: string) => Number(r.split('-')[0]) || 0
 const order = (a: Mark, b: Mark) => a.chapterUid - b.chapterUid || rangeStart(a.range) - rangeStart(b.range) || a.created - b.created
 /** 比较一段字：不管空白和换行 */
 const norm = (s: string) => s.replace(/\s+/g, '')
-const chapterOf = (m: Pick<Mark, 'chapter'>) => oneLine(m.chapter).trim() || '（没有章节）'
+/** 没有章节的划线在书摘里归到这一节（写进文件的标题，不翻） */
+const NO_CHAPTER = '（没有章节）'
+const chapterOf = (m: Pick<Mark, 'chapter'>) => oneLine(m.chapter).trim() || NO_CHAPTER
 const quoteLines = (text: string) =>
   text
     .split(/\n+/)
@@ -572,9 +575,11 @@ export function bookMeta(text: string, now = Date.now()): string | null {
 
 /** 同步进书摘以后的提示（CN-118）：「已同步到《书名》 · 章节」；几段同一章加段数，跨章只写段数 */
 export function syncedText(title: string, added: Pick<Mark, 'chapter'>[]): string {
-  const chapters = [...new Set(added.map(chapterOf))]
+  // 章节名照书里的写，不翻；没有章节时那句「（没有章节）」跟界面语言（书摘里的标题照旧写中文，见 chapterOf）
+  const chapters = [...new Set(added.map(chapterOf))].map((c) => (c === NO_CHAPTER ? t('（没有章节）') : c))
   const n = added.length
-  return chapters.length === 1 ? `已同步到《${title}》 · ${chapters[0]}${n > 1 ? ` · ${n} 段` : ''}` : `已同步到《${title}》 · ${n} 段`
+  if (chapters.length > 1) return t('已同步到《{title}》 · {n} 段', { title, n })
+  return n > 1 ? t('已同步到《{title}》 · {chapter} · {n} 段', { title, chapter: chapters[0]!, n }) : t('已同步到《{title}》 · {chapter}', { title, chapter: chapters[0]! })
 }
 
 /** 右栏网页里微信读书登录了没有：in 有登录（右栏 persist:web 里有 wr_vid、wr_skey）；expired 有但微信读书说过期了；out 没有 */
@@ -583,6 +588,21 @@ export interface WereadLogin {
   /** 微信读书的昵称、头像（取得到才有） */
   name?: string
   avatar?: string
+}
+
+/** 小窗「这本书」那一块：右栏这个网页在读的书（主进程 book、syncBook 回的） */
+export interface WereadPageBook {
+  bookId: string
+  title: string
+  author: string
+  /** 这一章（网页报的，可能是空的） */
+  chapter: string
+  /** 见过的划线条数（打开书时取过一次） */
+  marks: number
+  /** 书摘在库里的位置；还没同步过是 null */
+  path: string | null
+  /** 这本书上次同步完的时间（毫秒），没同步过是 0 */
+  at: number
 }
 
 /** 设置页里显示的同步状态 */

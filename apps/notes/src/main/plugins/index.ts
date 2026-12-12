@@ -11,14 +11,17 @@ import type { Vault } from '../vault'
 import { isOurWebview, ourWebviews } from '../web'
 import { adblockPlugin } from './adblock'
 import { clipPlugin } from './clip'
+import { bindCourseSettings, courseNotesPlugin } from './course-notes'
 import { bookmarksPlugin } from './bookmarks'
 import { fakeCli, realCli } from './translate/cli'
 import { type CallContext, type MainPlugin, PluginRegistry } from './host'
 import { translatePlugin } from './translate'
+import { videoPlugin } from './video'
 import { wereadPlugin } from './weread'
 import { type LatestWriter, latestWriter } from '@cn/atomic'
 
-const PLUGINS: MainPlugin<never>[] = [clipPlugin as MainPlugin<never>, translatePlugin as MainPlugin<never>, bookmarksPlugin as MainPlugin<never>, wereadPlugin as MainPlugin<never>, adblockPlugin as MainPlugin<never>]
+/** 插件面板、设置 › 插件、网页栏那一排都按这个顺序：剪藏、视频、翻译、拦广告、微信读书、书签管家（task-0cdg7） */
+const PLUGINS = [clipPlugin, videoPlugin, translatePlugin, adblockPlugin, wereadPlugin, bookmarksPlugin, courseNotesPlugin].map((p) => p as MainPlugin<never>)
 
 export function setupPlugins(d: { window(): BrowserWindow | null; vault(): Vault | null }) {
   const dir = join(app.getPath('userData'), 'plugins')
@@ -99,6 +102,12 @@ export function setupPlugins(d: { window(): BrowserWindow | null; vault(): Vault
     const state = registry.pageState()
     for (const wc of ourWebviews()) wc.send('plugins:page-state', state)
   }
+
+  // 课程笔记自己改自己的设置（小窗里换写笔记的模型、记下这次勾的三类）：存下、界面和网页都知道
+  bindCourseSettings((patch) => {
+    registry.setSettings('course-notes', patch)
+    changed()
+  })
 
   ipcMain.handle('plugins:list', (e) => (appOnly(e), registry.list()))
   ipcMain.handle('plugins:page-state', (e) => (who(e), registry.pageState()))

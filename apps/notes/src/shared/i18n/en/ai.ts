@@ -72,12 +72,8 @@ export const AI: Table = {
   最近在别处问的: 'Recent elsewhere',
   答完再切: 'Switch after the answer finishes',
   框着问的一块: 'A boxed region',
-  '这是在《{name}》问的': 'Asked in “{name}”',
-  '回到《{name}》': 'Back to “{name}”',
   '这页有 {n} 段对话 · 打开': 'This page has {n} chats · Open',
-  // 右栏窄时那颗按钮的短句（ai-head.tsx AwayBar）
-  '这页 {n} 段': '{n} here',
-  切到这页: 'Go here',
+  '新对话：《{name}》': 'New chat: “{name}”',
   '未关联页面': 'Not on a page',
   '恢复的对话': 'Recovered chats',
   '这一页 · {name}': 'This page · {name}',

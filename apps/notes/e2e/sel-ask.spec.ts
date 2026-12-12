@@ -1,10 +1,11 @@
 // 用户 0.5.13 r171「我选多个文件，然后点问 AI 没反应」：收件箱里框选 8 篇，底部「问 AI」点了什么都不发生。
 // 当时右栏 AI 开着、正显示一段别处问的旧对话（顶上「这是在《收件箱》问的 · 切到《第一次打…》⌥⌘J」）：
 // 选中的几篇其实记下了，可「看得到」那一行被「这是在《X》问的」那一行顶掉，「选中的N个」画不出来，看着就是没反应。
+// （2026-12-12 起那条横条去掉了，「看得到」一直在、写中间这篇，偏好「AI 看得到跟着眼前文档」；这里照旧守着交来的回到这一页的 AI）
 // 这里真框选、真点按钮、真发一句：右栏回到这一页的 AI，看得到「选中的3个」（悬停是哪 3 篇），假引擎收到的上下文里是这 3 篇的路径。
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
-import { launch, leftView, widenRight } from './app'
+import { launch, leftView, seenActText, widenRight } from './app'
 import { armMenus, openedMenu, pickMenu } from './menu'
 
 const SHOTS = process.env.CN_SHOTS ?? '/private/tmp/canvas-notes-visual/sel-ask'
@@ -55,7 +56,7 @@ async function ask(page: Page, text: string, answer: string | RegExp) {
 async function seesPicked(page: Page, picked: string[]) {
   const ai = chat(page)
   await expect(ai).toBeVisible()
-  await expect(ai.getByTestId('ai-away')).toHaveCount(0)
+  await expect(ai.getByTestId('ai-follow')).toHaveCount(0)
   await expect(ai.getByTestId('ai-picked')).toHaveAttribute('data-tip', `选中 · ${picked.length}`)
   await expect(ai.getByTestId('ai-sees-list').locator('[data-line="picked"]')).toContainText(picked.map(title).join('、'))
   await expect(box(page)).toBeFocused()
@@ -93,9 +94,8 @@ test('右栏开着一段别处问的对话（「这是在《收件箱》问的 �
     await ask(page, '收件箱里有几篇', '这是测试回答（Claude Code）。')
     await tree(page).locator(`[data-path="收件箱/${LONG}.md"]`).click()
     await expect(page.getByTestId('tab-on')).toHaveText(LONG)
-    const away = chat(page).getByTestId('ai-away')
-    await expect(away).toContainText('这是在《收件箱》问的')
-    await expect(away.getByTestId('ai-follow')).toBeVisible()
+    await expect(chat(page).getByTestId('ai-conv')).toHaveText('收件箱')
+    await expect.poll(() => seenActText(chat(page))).toBe(`切换到《${LONG}》的 AI ⌥⌘J`)
 
     // 框选最后 3 篇（开着的那篇排第二，不在里面），点底部「问AI」
     const picked = await lassoLast(page, 3)
@@ -113,7 +113,7 @@ test('右栏开着一段别处问的对话（「这是在《收件箱》问的 �
     // 刚才收件箱那段没动，还在对话菜单里；点它是去看别处的对话：「选中的3个」拿掉（那边画不出来，不悄悄交给那段）
     await chat(page).getByTestId('ai-conv').click()
     await page.getByRole('menu', { name: '对话' }).getByTestId('ai-page').filter({ hasText: '收件箱' }).click()
-    await expect(chat(page).getByTestId('ai-away')).toContainText('这是在《收件箱》问的')
+    await expect(chat(page).getByTestId('ai-conv')).toHaveText('收件箱')
     await expect(chat(page).getByTestId('ai-picked')).toHaveCount(0)
 
     // 右键「问 AI」：正看着菜单里点开的那段时，重新框选 2 篇（空白处按下就换掉刚才选的），右键对着这一组点「问 AI」
@@ -129,14 +129,15 @@ test('右栏开着一段别处问的对话（「这是在《收件箱》问的 �
   }
 })
 
-/** 地方名那一截：露出来的宽、整段要的宽 */
+/** 对话胶囊里地方名那一截：露出来的宽、整段要的宽 */
 const nameBox = (page: Page) =>
   chat(page)
-    .getByTestId('ai-away')
-    .locator('.nm')
+    .getByTestId('ai-conv')
+    .locator('.t')
     .evaluate((el) => ({ shown: el.clientWidth, need: el.scrollWidth, text: el.textContent }))
 
-test('同一张截图顶上「这是在《ゆ》问的」：收件箱首页问过、再开收件箱里标题长的一篇，右栏约 400 / 300 宽时「收件箱」露全（0.5.14 那次修复覆盖这种）', async () => {
+// 2026-12-12 起没有「这是在《X》问的」那一行：在哪问的看对话胶囊，「看得到」写中间这篇（名字长的截短带省略号，悬停看全）
+test('同一张截图（以前顶上「这是在《ゆ》问的」）：收件箱首页问过、再开收件箱里标题长的一篇，右栏约 400 / 300 宽时胶囊「收件箱」露全、「看得到」写那篇', async () => {
   const run = await launch(files, { CN_AI_FAKE: '1' })
   const { page, app } = run
   try {
@@ -146,8 +147,9 @@ test('同一张截图顶上「这是在《ゆ》问的」：收件箱首页问�
     await page.keyboard.press('Meta+j')
     await ask(page, '收件箱里有几篇', '这是测试回答（Claude Code）。')
     await tree(page).locator(`[data-path="收件箱/${LONG}.md"]`).click()
-    const away = chat(page).getByTestId('ai-away')
-    await expect(away.getByTestId('ai-follow')).toHaveAttribute('title', `切换到《${LONG}》的 AI ⌥⌘J`)
+    const strip = chat(page).getByTestId('ai-sees')
+    await expect(strip.locator('.seen-row [data-seen="page"]')).toHaveAttribute('data-tip', `文档 · ${LONG}`)
+    await expect.poll(() => seenActText(chat(page))).toBe(`切换到《${LONG}》的 AI ⌥⌘J`)
     for (const w of [400, 300]) {
       const now = await chat(page).evaluate((el) => el.clientWidth)
       await widenRight(page, w - now)
@@ -157,7 +159,14 @@ test('同一张截图顶上「这是在《ゆ》问的」：收件箱首页问�
       console.log('右栏', await chat(page).evaluate((el) => el.clientWidth), n)
       expect(n.text).toBe('收件箱')
       expect(n.need - n.shown).toBeLessThanOrEqual(1)
-      await away.screenshot({ path: `${SHOTS}/3-away-${w}.png` })
+      // 「看得到」那句写这篇，放不下就截短带省略号，那一行不出横向滚动
+      const nm = await chat(page).getByTestId('ai-sees').evaluate((el) => {
+        const n = el.querySelector<HTMLElement>('.seen-nm')!
+        const row = el.querySelector<HTMLElement>('.seen-row')!
+        return { text: n.textContent, ell: getComputedStyle(n).textOverflow, spill: row.scrollWidth > row.clientWidth + 1 }
+      })
+      expect(nm).toEqual({ text: LONG, ell: 'ellipsis', spill: false })
+      await chat(page).screenshot({ path: `${SHOTS}/3-away-${w}.png` })
     }
   } finally {
     await run.close()
@@ -181,7 +190,7 @@ test('真 Claude Code：右栏开着别处的对话时框选 3 篇「问AI」，
     await box(page).press('Enter')
     await expect(chat(page).getByTestId('ai-msg').last().locator('.txt')).toContainText(/\d|五/, { timeout: 180_000 })
     await tree(page).locator(`[data-path="收件箱/${LONG}.md"]`).click()
-    await expect(chat(page).getByTestId('ai-away')).toContainText('这是在《收件箱》问的')
+    await expect(chat(page).getByTestId('ai-conv')).toHaveText('收件箱')
     const picked = await lassoLast(page, 3)
     await bar(page).getByRole('button', { name: '问 AI' }).click()
     await seesPicked(page, picked)

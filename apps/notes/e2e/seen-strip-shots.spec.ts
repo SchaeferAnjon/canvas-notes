@@ -8,7 +8,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { dirname, join } from 'node:path'
-import { launch, leftView, openAi, openNote, tabOn, webAboveAi, widenRight, type Running } from './app'
+import { launch, leftView, openAi, openNote, type Running, seenAct, tabOn, webAboveAi, widenRight } from './app'
 import { LECTURE } from './fixtures/pdf'
 
 const DIR = process.env.CN_SHOTS
@@ -102,9 +102,9 @@ test('改前改后：读 PDF 问一句、拉窄；文档 @ 两篇、开网页、
     for (const n of ['读书清单', '组会准备', '周计划']) await row(n).click({ modifiers: ['Meta'] })
     await page.locator('aside.side').getByRole('toolbar', { name: '选中的' }).getByRole('button', { name: '问AI' }).click()
     await page.waitForTimeout(800)
-    // AI 还停在 PDF 那段对话（头上「切到《…》的 AI」）：切过来
-    const follow = page.getByTestId('ai-follow').filter({ visible: true })
-    if (await follow.count()) await follow.first().click()
+    // AI 还停在 PDF 那段对话（「看得到」⌄ 单子里「切换到《…》的 AI」）：切过来
+    const cell = page.locator('aside.aicell:not([hidden])').first()
+    if (await cell.getByTestId('ai-follow').count()) await seenAct(cell)
     const ai = chat(page)
     await ai.getByTestId('ai-note-main').click()
     const input = ai.getByRole('textbox', { name: '问 AI' })

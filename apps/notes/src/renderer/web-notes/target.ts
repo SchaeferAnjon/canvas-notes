@@ -13,7 +13,8 @@ import { bookPrefix, stripHash } from '../../shared/read-along'
 import { normalizeClip } from '../../shared/plugins/clip'
 import { pluginInfo } from '../plugins/host'
 import { videoOf, watchUrl } from '../../shared/video'
-import { notesOfUrl, pairsNow, usePairs } from '../read-along/store'
+import { pairsNow, usePairs } from '../read-along/store'
+import { pairedFor } from '../../shared/page-notes'
 
 const OLD_KEY = 'cn.webTarget'
 const RECENT_KEY = 'cn.clipRecent'
@@ -116,19 +117,18 @@ export function pairKey(url: string): string {
 
 /**
  * 这个网址算哪几篇配的：视频网站只认配了这个视频的（同一个视频换了写法、带时间也认；以前整个视频网站配的那篇不算，那个视频第一次剪时再问）；
- * 别的网站是配了这个网站（或这一页）的
+ * 别的网站是配了这个网站（或这一页）的；不是 http(s) 的网页一篇都不算。
+ * 找配对只有这一段（task-mwqm7 合成一段）：竖排标签上的小笔记图标列出这几篇，剪藏小窗、地址框配对小牌、⌥⌘P 用 pairedOf 从里面挑一篇
  */
-export function pairedNotes(url: string): string[] {
-  const v = videoOf(url)
-  if (!v) return notesOfUrl(url)
-  return [...pairsNow()].filter(([, book]) => videoOf(book)?.key === v.key).map(([p]) => p)
+export function pairedNotes(url: string, map: ReadonlyMap<string, string> = pairsNow()): string[] {
+  if (!/^https?:\/\//i.test(url)) return []
+  return pairedFor(url, map)
 }
 
 /**
  * 这个网页配对的那篇；没配对是 null。center：中间开着的那篇（几篇都配了时它优先）；have：库里还有这一篇
  */
 export function pairedOf(url: string, center: string | null, have: (path: string) => boolean): string | null {
-  if (!/^https?:\/\//i.test(url)) return null
   const paired = pairedNotes(url).filter(have)
   if (!paired.length) return null
   return center && paired.includes(center) ? center : paired[0]!

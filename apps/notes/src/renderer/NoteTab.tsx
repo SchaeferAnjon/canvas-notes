@@ -1,6 +1,6 @@
 import { Codicon } from '@cn/design'
 import { accelFor, PaneFocus, useKeyHandler, useKeys } from './keys'
-import { fmValue, hasOldLayout, isMcRecord, isMindmap, needsConvert, needsSummaryConvert } from '@cn/format'
+import { fmValue, hasOldLayout, isMcRecord, isMindmap, migrateOldSides, needsConvert, needsSideMigrate, needsSummaryConvert } from '@cn/format'
 import { ClassRecordBar } from './meetcaption/ClassRecordBar'
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { NoteFile, OpenedNote } from '../shared/api'
@@ -28,7 +28,9 @@ import { requestFind } from './find/find-hub'
 import { DocFind } from './find/DocFind'
 import { tv } from '../shared/i18n'
 import { NoteDoc, type SaveState, type ViewMode } from './note-doc'
-import { setNoteMeta, setReadAlong } from './folder-chip'
+import { setNoteMeta, setReadAlong, setSideHint } from './folder-chip'
+import { isSideMigrateOff, sideMigrateOff } from './side/side-migrate'
+import { vaultRoot } from './vault-name'
 import { useReadAlongView } from './read-along/note-view'
 import { setBoards } from './board-link'
 import { Backlinks, setNoteIndex } from './doc-embeds'
@@ -153,6 +155,8 @@ export function NoteTab(props: NoteTabProps) {
   const cmpInMenu = useNarrowWindow(CMP_MIN_W)
   const host = useRef<HTMLDivElement>(null)
   const doc = useRef<NoteDoc | null>(null)
+  /** 「⋯」里「旧旁支改成新写法」：编辑器那一段里定义的同一个动作（打开时交进来） */
+  const sidesGo = useRef<(() => Promise<void>) | null>(null)
   const [state, setState] = useState<SaveState>('saved')
   const [readOnly, setReadOnly] = useState(false)
   // 白板一打开就是白板样式：左栏的列表已经知道它是白板，不等读完文件（不然先闪一下文档，读完又跳回白板，
@@ -277,7 +281,7 @@ export function NoteTab(props: NoteTabProps) {
           const [first, ...rest] = early.split('\n')
           const insert = first + (rest.length ? '\n\n' + rest.join('\n') : '')
           d.view.dispatch({ changes: { from: line.from + 2, to: line.to, insert }, selection: { anchor: line.from + 2 + insert.length }, userEvent: 'input.type' })
-        } else if (line) d.view.dispatch({ selection: { anchor: line.from + 2, head: line.to } })
+        } else if (line) d.selectForUser(line.from + 2, line.to)
       } else {
         // 已有的笔记：放回上次离开的地方，没记过放在正文开头（标题下第一段末尾）；不落在藏着的「# 」前面
         if (!note.readOnly) d.view.dispatch({ selection: { anchor: openCursor(note.text, savedCursor(note.path)) }, scrollIntoView: true })
@@ -287,6 +291,7 @@ export function NoteTab(props: NoteTabProps) {
       off = ipcOn(window.cn.onNoteChanged, 'cn.onNoteChanged')((p, text) => {
         if (d && p === d.path) void d.applyRemote(text)
       })
+      askSides(note)
       // 读 PDF 的配对笔记（「X 笔记.md」，段里有 cn:thread）：以前问过、那一段没有框的图的，照记下的框补一张（task-yp8l7）；
       // 主进程写好发 note:changed，编辑器按外部改动合并
       if (!note.readOnly && / 笔记\.md$/.test(note.path) && note.text.includes('cn:thread=')) {
@@ -296,6 +301,23 @@ export function NoteTab(props: NoteTabProps) {
         )
       }
     }
+    const errOf = (e: Error) => String(e.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+    /**
+     * 改了写法以后底栏说一句、带「撤销」（白板分列、总结卡、旧旁支三处共用一套）：撤销 = 先存下正在打的字，主进程把文件放回改之前、
+     * 一次提交（restore），编辑器拿回改之前的字，再说 back 那一句
+     */
+    const offerUndo = (said: string, r: { old: string; text: string; commitError?: string }, restore: (path: string, current: string) => Promise<unknown>, back: string, after?: () => void) => {
+      app().noticeUndo(r.commitError ? tNow('{said}；提交失败：{err}', { said, err: r.commitError }) : said, () => {
+        void (async () => {
+          await NoteDoc.saveAll()
+          await restore(pathNow.current, d?.text ?? r.text)
+          if (d) await d.applyRemote(r.old)
+          after?.()
+          cb.current.onNotice(back)
+          cb.current.onSaved()
+        })().catch((e: Error) => cb.current.onNotice(errOf(e)))
+      })
+    }
     /**
      * 旧写法的白板（用注释存列的）第一次打开：一次转成「## 列名」写法，主进程写回、单独一次提交（2026-11-21 方向 A），
      * 编辑器拿转好的字；底栏说一句，带「撤回」（文件回到转之前、以后不再自动转，还用以前的自由白板看）
@@ -303,21 +325,13 @@ export function NoteTab(props: NoteTabProps) {
     const convert = async (note: OpenedNote): Promise<OpenedNote> => {
       if (note.readOnly || !needsConvert(note.text)) return note
       const r = await window.cn.boardConvert(note.path).catch((e: Error) => {
-        cb.current.onNotice(tNow('《{name}》没转成新写法：{err}', { name: titleOf(note.path), err: String(e.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '') }))
+        cb.current.onNotice(tNow('《{name}》没转成新写法：{err}', { name: titleOf(note.path), err: errOf(e) }))
         return null
       })
       if (!r) return note
       const name = titleOf(note.path)
       const said = tNow('已将《{name}》转为按「##」分列的写法：{columns} 列、{cards} 张卡，位置保留', { name, columns: r.columns, cards: r.cards })
-      app().noticeUndo(r.commitError ? tNow('{said}；提交失败：{err}', { said, err: r.commitError }) : said, () => {
-        void (async () => {
-          await NoteDoc.saveAll()
-          await window.cn.boardKeepOld(pathNow.current, r.old, d?.text ?? r.text)
-          if (d) await d.applyRemote(r.old)
-          cb.current.onNotice(tNow('已撤销：《{name}》已恢复原写法，之后打开不再自动转换；可在「⋯」中再次转换', { name }))
-          cb.current.onSaved()
-        })().catch((e: Error) => cb.current.onNotice(String(e.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')))
-      })
+      offerUndo(said, r, (p, cur) => window.cn.boardKeepOld(p, r.old, cur), tNow('已撤销：《{name}》已恢复原写法，之后打开不再自动转换；可在「⋯」中再次转换', { name }))
       cb.current.onSaved()
       return { ...note, text: r.text }
     }
@@ -328,23 +342,52 @@ export function NoteTab(props: NoteTabProps) {
     const convertSummary = async (note: OpenedNote): Promise<OpenedNote> => {
       if (note.readOnly || !needsSummaryConvert(note.text)) return note
       const r = await window.cn.summaryConvert(note.path).catch((e: Error) => {
-        cb.current.onNotice(tNow('《{name}》中的 AI 总结卡转换新写法失败：{err}', { name: titleOf(note.path), err: String(e.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '') }))
+        cb.current.onNotice(tNow('《{name}》中的 AI 总结卡转换新写法失败：{err}', { name: titleOf(note.path), err: errOf(e) }))
         return null
       })
       if (!r) return note
       const name = titleOf(note.path)
       const said = r.cards > 1 ? tNow('已转换《{name}》中 {n} 张「AI 总结的」卡的写法：可选中一句开旁支', { name, n: r.cards }) : tNow('已转换《{name}》中「AI 总结的」卡的写法：可选中一句开旁支', { name })
-      app().noticeUndo(r.commitError ? tNow('{said}；提交失败：{err}', { said, err: r.commitError }) : said, () => {
-        void (async () => {
-          await NoteDoc.saveAll()
-          await window.cn.summaryKeepOld(pathNow.current, r.old, d?.text ?? r.text)
-          if (d) await d.applyRemote(r.old)
-          cb.current.onNotice(tNow('已撤销：《{name}》中的总结卡已恢复原写法，之后打开不再自动转换', { name }))
-          cb.current.onSaved()
-        })().catch((e: Error) => cb.current.onNotice(String(e.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')))
-      })
+      offerUndo(said, r, (p, cur) => window.cn.summaryKeepOld(p, r.old, cur), tNow('已撤销：《{name}》中的总结卡已恢复原写法，之后打开不再自动转换', { name }))
       cb.current.onSaved()
       return { ...note, text: r.text }
+    }
+    /**
+     * 旧写法的旁支（「#### 旁支：…」一节，task-f4tbd 12-12 用户定）：打开时标题下问一次「把 N 条旧旁支改成新写法？」，不自动改。
+     * 点「改成新写法」：先存下正在打的字，主进程一次改完、单独一次提交，编辑器按外部改动合进来；底栏说一句带「撤销」。
+     * 点 ×「不改」、撤销过的：这篇以后不再问（本机记）。只是打开不点，文件一个字节不动
+     */
+    const hideSides = () => d?.view.dispatch({ effects: setSideHint.of(null) })
+    /** 改成新写法：提示条上的按钮、「⋯」里「旧旁支改成新写法」都是这一个动作 */
+    const sidesNow = async () => {
+      hideSides()
+      const name = titleOf(pathNow.current)
+      await NoteDoc.saveAll()
+      const r = await window.cn.sidesMigrate(pathNow.current).catch((e: Error) => {
+        cb.current.onNotice(tNow('《{name}》中的旧旁支改写失败：{err}', { name, err: errOf(e) }))
+        return undefined
+      })
+      if (r === undefined) return
+      if (!r) return cb.current.onNotice(tNow('《{name}》中没有可改的旧旁支', { name }))
+      if (d) await d.applyRemote(r.text)
+      offerUndo(tNow('已将《{name}》中 {n} 条旧旁支改成新写法', { name, n: r.n }), r, (p, cur) => window.cn.sidesRestore(p, r.old, cur), tNow('已撤销：《{name}》中的旁支已恢复原写法，之后打开不再询问', { name }), () => sideMigrateOff(vaultRoot(), pathNow.current))
+      cb.current.onSaved()
+    }
+    sidesGo.current = sidesNow
+    const askSides = (note: OpenedNote) => {
+      if (note.readOnly || !needsSideMigrate(note.text) || isSideMigrateOff(vaultRoot(), note.path)) return
+      const n = migrateOldSides(note.text).n
+      if (!n || !d) return
+      d.view.dispatch({
+        effects: setSideHint.of({
+          n,
+          go: () => void sidesNow(),
+          no: () => {
+            hideSides()
+            sideMigrateOff(vaultRoot(), pathNow.current)
+          },
+        }),
+      })
     }
     const pre = preread.get(firstPath.current)
     preread.delete(firstPath.current)
@@ -661,6 +704,11 @@ export function NoteTab(props: NoteTabProps) {
                   cb.current.onNotice(t('已转为按「##」分列的写法：{columns} 列、{cards} 张卡，位置保留', { columns: r.columns, cards: r.cards }))
                   cb.current.onSaved()
                 },
+              },
+              // 还有旧写法的旁支：和提示条上「改成新写法」同一个动作，点过「不改」、撤销过的也能从这里改（task-f4tbd）
+              !readOnly && text !== null && needsSideMigrate(text) && migrateOldSides(text).n > 0 && {
+                label: t('旧旁支改成新写法'),
+                run: () => void sidesGo.current?.(),
               },
               // 导图（第二批 ④⑫）：在导图里找、导出图片 / PDF / OPML 大纲（导出要照画出来的样子画，文档看法里点了先切到白板）
               ...(text !== null && isMindmap(text)

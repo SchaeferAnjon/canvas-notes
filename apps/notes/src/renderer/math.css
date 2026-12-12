@@ -25,6 +25,13 @@
 .mblock .katex {
   font-size: 1.1em;
 }
+/*
+ * 公式里的中文（\text{预测误差}、\underbrace 下的标注，task-5rk3i）：KaTeX 把汉字包成 .cjk_fallback，自己的字体里没有汉字，
+ * 以前落到系统给 Times 配的宋体上，和正文的苹方不一样；改成跟正文同一套无衬线
+ */
+.katex .cjk_fallback {
+  font-family: var(--sans);
+}
 /* 写错的公式：原文照写，红色波浪线，悬停说哪里错（title） */
 .math-err {
   text-decoration: underline wavy var(--red-t, var(--red));

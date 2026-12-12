@@ -13,6 +13,7 @@
  * 没写进文件的（「旁支不记」开着时问的）一起画小标、就地展开；接着问、新开一条都问进那段对话的同一条旁支（side/chat-side.ts，
  * 和右栏同一套），右栏跟着变；「旁支」开着时答完记进这篇，挂在这块下面。画的时候文件里有的那几轮照文件画，没有的从对话补。
  */
+import type { Mention } from '@cn/ai-chat/mentions'
 import { aiBodyAt, type DocAiBlock, docAiBlocks, isSummaryHead, locateQuote, mdPlain, parseChatLink, quoteOfRange, rawQuoteOf, sideInsert, sideRemove } from '@cn/format'
 import { EditorState, Prec, type Range, StateEffect, StateField, Transaction } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, keymap, type PluginValue, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view'
@@ -34,6 +35,7 @@ import { AskBoxView, highlightBottom, highlightTop } from '@cn/ai-chat/side/AskB
 import { ASK_THIS, sideAsks, sideName } from './name'
 import { askSide, blockAgain, nameOf, setName, type SideTarget, sideIndex, writeOnDisk } from './side-core'
 import { SideInline, type SideMsgView } from '@cn/ai-chat/side/SideInline'
+import { SideCard } from '@cn/ai-chat/side/SideCard'
 import { useT } from '../i18n'
 import { t as tNow } from '../../shared/i18n'
 import { ipcOn } from '../crash/ipc'
@@ -254,7 +256,10 @@ class BadgeWidget extends WidgetType {
   }
 }
 
-/** 点小标：这一句开着的那条收起；没开着就打开这一句最后开的那条 */
+/**
+ * 点小标：这一句开着的那条收起；没开着就就地打开这一句最后开的那条（照右栏那样，能接着问，那一条的卡片这时不再另画一遍）；
+ * 写进笔记、折起来了的那条一起展开（task-f4tbd）
+ */
 function toggle(view: EditorView, key: string) {
   const st = view.state.field(field)
   for (const b of st.blocks) {
@@ -262,6 +267,11 @@ function toggle(view: EditorView, key: string) {
     const g = groupsOf(view.state, b, st.open, items).find((x) => x.key === key)
     if (!g) continue
     const head = lineFrom(view.state, b.head)
+    // 写进笔记、折起来了的那条先展开（关上能接着问的那一块以后照样是展开的）
+    for (const i of g.idx) {
+      const f = items[i]?.file
+      if (f !== undefined && b.sides[f]) setFold(view, cardId(head, b.sides[f]!), false)
+    }
     if (st.open && st.open.head === head && g.idx.includes(idxOf(items, st.open))) return close(view)
     wantFocus = true
     view.dispatch({ effects: setOpen.of(openAt(items, head, g.idx[g.idx.length - 1]!, g.quote)) })
@@ -280,6 +290,113 @@ function close(view: EditorView) {
   const inSide = !!(document.activeElement as HTMLElement | null)?.closest?.('.cm-side-host')
   view.dispatch({ effects: setOpen.of(null) })
   if (inSide) view.focus()
+}
+
+/** 写进笔记的一条旁支的身份（同一篇里认它；那一句 + 第一问，不按行号，前面加了字照样认得） */
+const cardId = (head: number, s: DocAiBlock['sides'][number]) => `${head}\u0000${s.quote}\u0000${s.turns[0]?.q ?? ''}`
+/** 哪几条折起来了：这台 Mac 上按「那篇 + 那一句 + 第一问」记，不写进文件 */
+const FOLD_KEY = 'cn.sideFold'
+function foldsNow(): Record<string, true> {
+  try {
+    const v = JSON.parse(localStorage.getItem(FOLD_KEY) ?? '{}') as unknown
+    return v && typeof v === 'object' ? (v as Record<string, true>) : {}
+  } catch {
+    return {}
+  }
+}
+const foldKeyOf = (path: string, id: string) => `${path}\u0000${id.slice(id.indexOf('\u0000') + 1)}`
+const foldKey = (view: EditorView, id: string) => foldKeyOf(view.state.facet(editorHost).path() ?? '', id)
+const isFolded = (view: EditorView, id: string) => !!foldsNow()[foldKey(view, id)]
+const refold = StateEffect.define<null>()
+function setFold(view: EditorView, id: string, folded: boolean) {
+  const all = foldsNow()
+  const k = foldKey(view, id)
+  if (!!all[k] === folded) return
+  if (folded) all[k] = true
+  else delete all[k]
+  try {
+    localStorage.setItem(FOLD_KEY, JSON.stringify(all))
+  } catch {
+    // 记不住：这次照样折，下次打开是展开的
+  }
+  view.dispatch({ effects: refold.of(null) })
+}
+
+/**
+ * 回答下面写进笔记的那几条旁支：照右栏的样子画（SideCard，和 SideInline 同一套样式），默认展开、⌄ 折成一行；
+ * 文件里那几行照旧藏着（hiddenSyntax 看守，光标、打的字进不去），只是不再画成空的（task-f4tbd，用户定「笔记里旁支照右栏样子」）
+ */
+class CardsWidget extends WidgetType {
+  constructor(
+    readonly head: number,
+    readonly sides: DocAiBlock['sides'],
+    /** 右栏那样就地开着、能接着问的那一条（第几条）：这里不再画一遍 */
+    readonly skip: number,
+    readonly sig: string,
+  ) {
+    super()
+  }
+  eq(o: CardsWidget) {
+    return o.sig === this.sig
+  }
+  toDOM(view: EditorView) {
+    const el = document.createElement('div')
+    el.className = 'cm-side-cards'
+    this.mount(el, view)
+    return el
+  }
+  updateDOM(dom: HTMLElement, view: EditorView) {
+    this.mount(dom, view)
+    return true
+  }
+  private mount(el: HTMLElement, view: EditorView) {
+    const root = ((el as HTMLElement & { _root?: Root })._root ??= guardedRoot(el, 'doc-side-cards'))
+    const path = view.state.facet(editorHost).path() ?? ''
+    flushSync(() =>
+      root.render(
+        <>
+          {this.sides.map((s, k) => {
+            if (k === this.skip) return null
+            const id = cardId(this.head, s)
+            return (
+              <SideCard
+                key={id}
+                id={id}
+                name={s.turns[0]?.q ?? ''}
+                turns={s.turns.map((t) => ({ q: t.q, a: t.a }))}
+                folded={isFolded(view, id)}
+                onFold={(f) => setFold(view, id, f)}
+                onAsk={() => openCard(view, this.head, k)}
+                conv={`note:${path}`}
+              />
+            )
+          })}
+        </>,
+      ),
+    )
+  }
+  destroy(dom: HTMLElement) {
+    const root = (dom as HTMLElement & { _root?: Root })._root
+    if (root) queueMicrotask(() => root.unmount())
+  }
+  ignoreEvent() {
+    return true
+  }
+  get estimatedHeight() {
+    return 160 * this.sides.length
+  }
+}
+
+/** 「继续提问」：这条旁支照右栏那样就地开出能接着问的那一块 */
+function openCard(view: EditorView, head: number, k: number) {
+  const st = view.state.field(field)
+  const b = st.blocks.find((x) => lineFrom(view.state, x.head) === head)
+  if (!b) return
+  const items = itemsOf(view.state, b, st.chat)
+  const i = items.findIndex((x) => x.file === k)
+  if (i < 0) return
+  wantFocus = true
+  view.dispatch({ effects: setOpen.of(openAt(items, head, i, b.sides[k]!.quote)) })
 }
 
 /** 打开、切过来的那一下光标进旁支的输入框 */
@@ -349,7 +466,11 @@ function build(state: EditorState): { deco: DecorationSet; hidden: Hidden[] } {
     if (b.tail) {
       const from = lineFrom(state, b.tail.from)
       const to = lineTo(state, b.tail.to)
-      out.push(Decoration.replace({ block: true }).range(from, to))
+      const skip = open ? (items[oi]?.file ?? -1) : -1
+      const fz = foldsNow()
+      const path = state.facet(editorHost).path() ?? ''
+      const sig = `${head}|${skip}|${JSON.stringify(b.sides.map((x) => [x.quote, x.turns, !!fz[foldKeyOf(path, cardId(head, x))]]))}`
+      out.push((folded ? Decoration.replace({ block: true }) : Decoration.replace({ block: true, widget: new CardsWidget(head, b.sides, skip, sig) })).range(from, to))
       const z = to < len ? to + 1 : to
       hidden.push({ from: from - 1, to: z, fromOk: true, toOk: true, side: 'near', unit: { from: head, to }, ...(z < len ? {} : { pad: '\n\n' }) })
     }
@@ -481,10 +602,10 @@ function DocSide({ view }: { view: EditorView }): ReactNode {
       record={record}
       {...(link ? { conv: link.key, link: { key: link.key, msg: link.msg } } : {})}
       picks={cp.picks}
-      onSend={(text, mats) => {
+      onSend={(text, mats, mentions) => {
         const how = { engine: cp.pick.engine, req: cp.req, label: cp.label }
-        if (toChat && link) void sendChat(view, open, item, link, text, mats, how)
-        else void send(view, { ...open, side: oi }, text, mats, how)
+        if (toChat && link) void sendChat(view, open, item, link, text, mats, how, mentions)
+        else void send(view, { ...open, side: oi }, text, mats, how, mentions)
       }}
       onStop={() => {
         if (chatRun !== undefined) return void window.cn.aiTurnStop(chatRun)
@@ -549,7 +670,7 @@ let msgSeq = Date.now() * 10 + 5_000_000_000
  * 问进块头链回的那段对话：这条已经在对话里就接着问；新开的一条先在那段对话里开（右栏那条回答上同一句跟着出小标）。
  * 「旁支」开着（发问那一刻）答完记进这篇，挂在这块下面（side/chat-side.ts → noteOne）
  */
-async function sendChat(view: EditorView, open: Open, item: Item | undefined, link: { key: string; msg: number }, text: string, mats: Material[], how: { engine: AiPick['engine']; req: { model?: string; effort?: string }; label: string }) {
+async function sendChat(view: EditorView, open: Open, item: Item | undefined, link: { key: string; msg: number }, text: string, mats: Material[], how: { engine: AiPick['engine']; req: { model?: string; effort?: string }; label: string }, mentions: Mention[] = []) {
   const p = placeOfKey(link.key)
   if (!p) return
   const path = view.state.facet(editorHost).path()
@@ -567,6 +688,7 @@ async function sendChat(view: EditorView, open: Open, item: Item | undefined, li
     id,
     text,
     mats,
+    mentions,
     engine: how.engine,
     by: how.label,
     req: how.req,
@@ -583,7 +705,7 @@ const asking = new Map<number, EditorView>()
 let listening = false
 let askSeq = Date.now() * 10
 
-async function send(view: EditorView, open: Open, text: string, mats: Material[], how: { engine: AiPick['engine']; req: { model?: string; effort?: string } }) {
+async function send(view: EditorView, open: Open, text: string, mats: Material[], how: { engine: AiPick['engine']; req: { model?: string; effort?: string } }, mentions: Mention[] = []) {
   const st = view.state.field(field)
   const b = st.blocks.find((x) => lineFrom(view.state, x.head) === open.head)
   if (!b || st.pend.some((p) => p.head === open.head && p.side === open.side && p.running)) return
@@ -620,6 +742,7 @@ async function send(view: EditorView, open: Open, text: string, mats: Material[]
     ...(above ? { lead: `他当时问的：${above.replace(/^\s*>\s*\*\*我的疑惑\*\*：/, '')}` } : {}),
     where: `文档《${title}》里 AI 写的${isSummaryHead(lines[b.head] ?? '') ? '总结' : '讲解'}`, // 不翻
     mats,
+    mentions,
     how,
   })
   asking.delete(id)

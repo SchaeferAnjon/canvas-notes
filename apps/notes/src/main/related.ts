@@ -7,7 +7,7 @@
  * - 「连上」：照 A1 把这篇正文里第一处提到那篇的字改成链接，字不变（[[那篇|原来的字]]）；正文里找不到才在文末「相关：」一行加上；
  * - 「撤掉」：那几个字变回普通字；末尾「相关：」行里的去掉那一项，只剩它时整行去掉。
  */
-import { findHeading } from '@cn/format'
+import { findHeading, mdLinks } from '@cn/format'
 import { titleOf } from '../shared/layout'
 
 /** 一处链接：在 from 那篇第 line 行（0 起），[start, end) 是整个链接的记号在那一行里的位置 */
@@ -18,6 +18,8 @@ export interface LinkRef {
   end: number
   /** 小写、去掉 .md 的目标（双链写的名字或路径；[字](路径) 换成库里的相对路径） */
   key: string
+  /** [字](路径) 按这篇的文件夹认和按库根认不一样时，按库根认的那个（AI 照以前的规矩从库根写，task-r79us）：两个都算指着 */
+  alt?: string
   /** #后面的：标题，或 ^块编号 */
   anchor: string
   embed: boolean
@@ -28,9 +30,20 @@ export interface LinkRef {
 }
 
 const WIKI = /(!?)\[\[([^\]|#\n]+)((?:#[^\]|\n]*)?)(?:\|([^\]\n]*))?\]\]/g
-const MDLINK = /(!?)\[([^\]\n]*)\]\(([^)\s]+?\.md)((?:#[^)\s]*)?)\)/gi
 const FENCE = /^\s*(```|~~~)/
 const FM = /^﻿?---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/
+
+/** 去掉一段字里的 [字](链接)、![图](地址)（目标里带括号的整条去掉） */
+function dropMdLinks(s: string): string {
+  let out = ''
+  let at = 0
+  for (const m of mdLinks(s)) {
+    if (m.from < at) continue
+    out += s.slice(at, m.from)
+    at = m.to
+  }
+  return out + s.slice(at)
+}
 
 const lower = (s: string) => s.trim().replace(/\.md$/i, '').toLowerCase()
 const dirOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '')
@@ -84,10 +97,15 @@ export function parseLinks(from: string, text: string): LinkRef[] {
       const anchor = (m[3] ?? '').replace(/^#/, '').trim()
       out.push({ from, line: i, start: m.index!, end: m.index! + m[0].length, key: lower(name), anchor, embed: m[1] === '!', label: (m[4] ?? '').trim() || name.split('/').pop()!.replace(/\.md$/i, '') })
     }
-    for (const m of l.matchAll(MDLINK)) {
-      const rel = resolveMd(from, m[3]!)
+    // [字](路径.md#…)：照 CommonMark 认（目标里成对的括号、<尖括号>，@cn/format note-link.ts，task-r79us）
+    for (const m of l.includes('](') ? mdLinks(l) : []) {
+      const hashAt = m.dest.indexOf('#')
+      const href = hashAt === -1 ? m.dest : m.dest.slice(0, hashAt)
+      if (!/\.md$/i.test(href)) continue
+      const rel = resolveMd(from, href)
       if (!rel) continue
-      let anchor = (m[4] ?? '').replace(/^#/, '')
+      const root = resolveMd('', href)
+      let anchor = hashAt === -1 ? '' : m.dest.slice(hashAt + 1)
       try {
         anchor = decodeURIComponent(anchor)
       } catch {
@@ -95,7 +113,7 @@ export function parseLinks(from: string, text: string): LinkRef[] {
       }
       // 读 PDF、行号链接（#L30-L31）不是「指着某一节」
       if (/^L\d+/.test(anchor) || /^page=/.test(anchor)) anchor = ''
-      out.push({ from, line: i, start: m.index!, end: m.index! + m[0].length, key: lower(rel), anchor, embed: m[1] === '!', label: m[2]!.trim() || titleOf(rel) })
+      out.push({ from, line: i, start: m.from, end: m.to, key: lower(rel), ...(root && lower(root) !== lower(rel) ? { alt: lower(root) } : {}), anchor, embed: m.image, label: m.text.trim() || titleOf(rel) })
     }
   }
   return out
@@ -164,7 +182,7 @@ export class LinkIndex {
     if (had) this.drop(p, had.refs)
     const refs = parseLinks(p, text)
     this.files.set(p, { text, refs })
-    for (const r of refs) (this.byKey.get(r.key) ?? this.byKey.set(r.key, []).get(r.key)!).push(r)
+    for (const r of refs) for (const k of r.alt ? [r.key, r.alt] : [r.key]) (this.byKey.get(k) ?? this.byKey.set(k, []).get(k)!).push(r)
     return true
   }
 
@@ -182,7 +200,7 @@ export class LinkIndex {
   }
 
   private drop(p: string, refs: LinkRef[]) {
-    for (const k of new Set(refs.map((r) => r.key))) {
+    for (const k of new Set(refs.flatMap((r) => (r.alt ? [r.key, r.alt] : [r.key])))) {
       const list = this.byKey.get(k)
       if (!list) continue
       const left = list.filter((r) => r.from !== p)
@@ -251,7 +269,7 @@ function plain(line: string): { text: string; map: (i: number) => number } {
     }
   }
   add(WIKI, (m) => (m[4] ?? '').trim() || m[2]!.trim().split('/').pop()! + (m[3] && !m[3].startsWith('#^') ? ' › ' + m[3].slice(1) : ''))
-  add(/!?\[([^\]\n]*)\]\([^)\n]*\)/g, (m) => m[1]!)
+  for (const m of mdLinks(line)) if (!segs.some((x) => m.from < x.to && m.to > x.from)) segs.push({ from: m.from, to: m.to, out: m.text })
   add(/\s\^[A-Za-z0-9-]+\s*$/g, () => '')
   add(/\*\*|__|==|~~/g, () => '')
   add(/`/g, () => '')
@@ -305,9 +323,7 @@ export function quoteOf(text: string, ref: Pick<LinkRef, 'line' | 'start' | 'end
 const SEQ = /(上一篇|下一篇|前一篇|后一篇|上一节|下一节|上一讲|下一讲|\bprev(ious)?\b|\bnext\b|←|→|⬅|➡|«|»)/i
 /** 行里只剩链接（去掉记号、标点后不到 2 个字）：只列了名字 */
 function bare(line: string): boolean {
-  const rest = line
-    .replace(WIKI, '')
-    .replace(/!?\[[^\]\n]*\]\([^)\n]*\)/g, '')
+  const rest = dropMdLinks(line.replace(WIKI, ''))
     .replace(new RegExp(SEQ.source, 'gi'), '')
     .replace(/^\s*(?:>\s*)*(?:#{1,6}\s+|[-*+]\s+(?:\[.\]\s+)?|\d+[.)]\s+)?/, '')
     .replace(/[\s\p{P}\p{S}|]/gu, '')
@@ -387,7 +403,8 @@ export function wordsOf(name: string, aliases: string[] = []): string[] {
 /** 这一行里不能动的地方：已有的链接、行内代码、公式、网址 */
 export function busyRanges(line: string): [number, number][] {
   const out: [number, number][] = []
-  for (const re of [WIKI, /!?\[[^\]\n]*\]\([^)\n]*\)/g, /`[^`\n]*`/g, /\$[^$\n]+\$/g, /<[^>\n]+>/g, /https?:\/\/\S+/g]) for (const m of line.matchAll(re)) out.push([m.index!, m.index! + m[0].length])
+  for (const m of mdLinks(line)) out.push([m.from, m.to])
+  for (const re of [WIKI, /`[^`\n]*`/g, /\$[^$\n]+\$/g, /<[^>\n]+>/g, /https?:\/\/\S+/g]) for (const m of line.matchAll(re)) out.push([m.index!, m.index! + m[0].length])
   return out
 }
 
@@ -469,11 +486,11 @@ export function unlinkIn(text: string, from: string, line: number, keys: string[
   const l = lines[line]
   if (l === undefined) return null
   const want = new Set(keys)
-  const hit = parseLinks(from, l).find((r) => want.has(r.key))
+  const hit = parseLinks(from, l).find((r) => want.has(r.key) || (!!r.alt && want.has(r.alt)))
   if (!hit) return null
   if (RELATED_LINE.test(l)) {
     const m = /^(\s*相关[：:])(.*)$/.exec(l)!
-    const items = [...m[2]!.matchAll(/!?\[\[[^\]\n]*\]\]|!?\[[^\]\n]*\]\([^)\n]*\)/g)].map((x) => x[0])
+    const items = [...[...m[2]!.matchAll(/!?\[\[[^\]\n]*\]\]/g)].map((x) => [x.index!, x[0]] as const), ...mdLinks(m[2]!).map((x) => [x.from, m[2]!.slice(x.from, x.to)] as const)].sort((a, b) => a[0] - b[0]).map((x) => x[1])
     const rest = items.filter((x) => x !== l.slice(hit.start, hit.end))
     if (rest.length) lines[line] = m[1] + rest.join('、')
     else {

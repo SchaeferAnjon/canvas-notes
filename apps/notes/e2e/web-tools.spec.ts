@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { launch, type Running, webAboveAi, seenTips } from './app'
+import { launch, type Running, webAboveAi, seenAct, seenActText, seenTips } from './app'
 import { armMenus, openedMenu, pickMenu } from './menu'
 
 const SHOTS = process.env.CN_SHOTS ?? ''
@@ -358,8 +358,9 @@ test('中间栏网页：page=center 开在中间、每个工具真跑一遍；�
     await expect(ai(p).getByTestId('ai-msg').last().locator('.txt')).toContainText('网页标题是「网页工具测试页」', { timeout: 30_000 })
     expect(await tools(p, [['web_open', { url: `${base}/?p=center`, page: 'center' }]])).toContain('【web_open】打开了：网页工具测试页（中间栏）')
     await expect(p.locator('main.center .tab.on, main.center [data-testid="tab-on"]').first()).toContainText('网页工具测试页')
-    // 中间换成了网页那一页：AI 这一格还看着《随笔》那段对话，切到这一页自己的
-    await ai(p).getByRole('button', { name: /切换到《网页工具测试页》的 AI/ }).click()
+    // 中间换成了网页那一页：AI 这一格还看着《随笔》那段对话（「看得到」已经写这个网页），⌄ 单子里「切换到《网页工具测试页》的 AI」切到这一页自己的
+    await expect.poll(() => seenActText(ai(p))).toMatch(/^切换到《网页工具测试页》的 AI/)
+    await seenAct(ai(p))
     // 中间是网页、右栏也是：看得到两颗都写清在哪
     const sees = p.getByTestId('ai-sees')
     await expect(sees.locator('[data-seen="page"]')).toHaveAttribute('data-tip', '网页 · 127.0.0.1')

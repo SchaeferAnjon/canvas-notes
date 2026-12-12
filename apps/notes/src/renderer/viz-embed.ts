@@ -8,6 +8,7 @@ import { codiconEl } from '@cn/design'
 import { Facet } from '@codemirror/state'
 import { type EditorView, WidgetType } from '@codemirror/view'
 import { app } from './ctx/actions'
+import { HTML_SANDBOX, vaultUrl } from './reading/html-frame'
 import './viz-embed.css'
 
 /** 这份 HTML 在哪看、点放大开哪里（文档里是库里那份；梦游对照里是梦游分支上那份） */
@@ -18,10 +19,8 @@ export interface VizHost {
   open(path: string): void
 }
 
-const vaultSrc = (p: string) => 'cn-file://vault/' + p.split('/').map(encodeURIComponent).join('/')
-
 export const vizHost = Facet.define<VizHost, VizHost>({
-  combine: (v) => v[0] ?? { src: vaultSrc, open: (p) => app().openFile(p) },
+  combine: (v) => v[0] ?? { src: (p) => vaultUrl(p), open: (p) => app().openFile(p) },
 })
 
 /** 地址带上 ?fit：主进程在那一页末尾加报高度的脚本（main/attachments.ts） */
@@ -109,7 +108,7 @@ export class VizWidget extends WidgetType {
     const body = document.createElement('div')
     body.className = 'vz-b'
     const frame = document.createElement('iframe')
-    frame.setAttribute('sandbox', 'allow-scripts')
+    frame.setAttribute('sandbox', HTML_SANDBOX)
     frame.title = this.alt || this.name
     frame.src = fitSrc(this.src)
     // 先 240 高，那一页报了自己多高再跟着变（160 到 560，再高的在里面滚）

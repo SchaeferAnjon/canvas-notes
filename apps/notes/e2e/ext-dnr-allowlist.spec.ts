@@ -66,8 +66,14 @@ async function ads(app: ElectronApplication, page: Page, url: string) {
 
 /** 网页栏右键 AdBlock › 设置，切到「自定义」 */
 async function openCustomize(page: Page) {
-  await bar(page).getByRole('button', { name: /AdBlock/ }).click({ button: 'right' })
-  await page.getByRole('dialog', { name: '插件' }).getByRole('menuitem', { name: '设置' }).click()
+  // 地址栏那一排照 Chrome 以后（task-xk3cn），右栏 380 宽时 Chrome 插件收在拼图里：露着就右键那一颗，没露着就在拼图里右键那一行
+  const btn = bar(page).getByRole('button', { name: /AdBlock/ })
+  if (await btn.count()) await btn.click({ button: 'right' })
+  else {
+    await bar(page).getByRole('button', { name: '插件', exact: true }).click()
+    await page.getByRole('dialog', { name: '插件' }).getByRole('menuitem', { name: /AdBlock/ }).click({ button: 'right' })
+  }
+  await page.getByRole('dialog', { name: '插件' }).last().getByRole('menuitem', { name: '设置' }).click()
   const sel = 'webview[src*="/options.html"]'
   await expect(page.locator(sel)).toHaveCount(1, { timeout: 15_000 })
   const inOpt = <T>(code: string) => page.evaluate(([s, c]) => (document.querySelector(s!) as unknown as { executeJavaScript(c: string): Promise<unknown> }).executeJavaScript(c!), [sel, code]) as Promise<T>

@@ -179,7 +179,7 @@ export function webMenu(wcId: number, p: CtxParams, page: WebMenuPage, host: Web
     { label: t('重新载入'), run: () => page.reload() },
     '-',
     // 双语翻译（带引擎标志）自成一组
-    trOn && { label: translating ? t('恢复原文') : t('双语翻译'), accel: accelFor('translate'), ...(translating ? {} : { ai: 'translate' as const }), run: () => toggleTranslate({ wcId, url, title }) },
+    trOn && { label: translating ? t('显示原文') : t('翻译网页'), accel: accelFor('translate'), ...(translating ? {} : { ai: 'translate' as const }), run: () => toggleTranslate({ wcId, url, title }) },
     '-',
     http && { label: t('剪藏这一页'), run: () => host.clipPage() },
   )

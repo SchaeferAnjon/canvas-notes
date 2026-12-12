@@ -9,6 +9,7 @@ export const AI_NOTE_CHAT: Table = {
   '选择要记录到的笔记': 'Pick a note first, then note this answer',
   '仅记录这一条（开关关闭时也可用）': 'Notes just this answer, even with the switch off',
   '回答后记录到《{name}》': (p) => `Answers go into “${p.name}”`,
+  '被问的那条回答不在《{name}》里，旁支没记': (p) => `The answer this side thread branched from isn’t in “${p.name}”, so it wasn’t noted`,
   '阅读文档时的默认：记录关、旁支关。更改后下次照此设置。': 'Default for documents: notes off, side threads off. Change them and the next document chat follows your choice.',
   '以后在{place}对话时，每次打开「记笔记」都先询问。': (p) => `Chats in ${p.place} ask this each time you turn on “Take notes”.`,
   这篇本身: 'This note itself',

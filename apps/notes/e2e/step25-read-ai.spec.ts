@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { acts, launch, openAi, openNote, tabOn } from './app'
+import { acts, launch, openAi, openNote, seenAct, tabOn } from './app'
 import { solidPng } from './fixtures/png'
 import { shotPart, shotTone, shotWindow } from './shots'
 import { LECTURE } from './fixtures/pdf'
@@ -228,7 +228,7 @@ test('设置里改「AI 对话」：开着的读 PDF 面板和文档浮窗马上
     await openNote(page, '随手记')
     await openAi(page)
     // PDF 那段问过：换页留着（AI 对话绑页面），点头上那颗切到这篇的
-    await ai(page).getByTestId('ai-follow').click()
+    await seenAct(ai(page))
     const float = page.getByRole('complementary', { name: 'AI 对话' })
     await expect(float.getByTestId('ai-engine')).toHaveText('Claude Code')
     await openAiSettings(page)

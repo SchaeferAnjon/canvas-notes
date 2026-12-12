@@ -13,6 +13,7 @@
  * 每种卡长什么样在 cards.tsx。每个动作改的是编辑器里的文字，底部提示带「撤回」。⌘Z / ⇧⌘Z 只撤、重做这块白板自己做过的动作。
  * AI 在这块白板上动手时外圈、顶上提示条、AI 指针由 AiActLayer 画（卡的 data-id 是 unitKeys 的名字，AI 工具用的同一个）。
  */
+import { smartZoomOn } from '../pane-zoom'
 import { Toast } from '@cn/design/toast'
 import { jumpToChat } from '@cn/ai-chat/chat-jump'
 import { Codicon, type CodiconName } from '@cn/design'
@@ -70,7 +71,7 @@ import type { BaseCellWrite } from '../base/BaseTable'
 import { createBase } from '../base/base-block'
 import { type BoardZoomApi } from '../BoardView'
 import { movedEnough } from '../board-drop'
-import { clampZoom, fitZoom, stepZoom, wheelZoom } from '../board-zoom'
+import { clampZoom, fitZoom, stepZoom, wheelZoom, ZOOM_MAX } from '../board-zoom'
 import { BoardScale } from './pdf-page'
 import { app } from '../ctx/actions'
 import { aiBlockSig, findAiBlock } from '../side/side-core'
@@ -704,11 +705,13 @@ export function DocBoardView(props: DocBoardViewProps) {
     return { l: pal && pal.width ? pal.right - wr.left + 12 : ROOM, t: corner && corner.height ? corner.bottom - wr.top + 8 : 0 }
   }
   /** 所有列和单独摆的卡（费曼那一列也算）合起来那一块，白板坐标 */
-  const contentBox = () => {
+  const contentBox = () => boxOfEls([...(plane.current?.querySelectorAll<HTMLElement>('.db-col, .db-card.placed, .fy-col') ?? [])])
+  /** 几块元素合起来那一块，白板坐标（适合窗口、两指轻点两下放大到指着的那张卡都用它） */
+  const boxOfEls = (els: Element[]) => {
     const p = plane.current
     if (!p) return null
     const base = p.getBoundingClientRect()
-    const rs = [...p.querySelectorAll<HTMLElement>('.db-col, .db-card.placed, .fy-col')].map((el) => el.getBoundingClientRect()).filter((r) => r.width)
+    const rs = els.map((el) => el.getBoundingClientRect()).filter((r) => r.width)
     if (!rs.length) return null
     const s0 = props.scale
     const x = Math.min(...rs.map((r) => r.left - base.left)) / s0
@@ -741,13 +744,13 @@ export function DocBoardView(props: DocBoardViewProps) {
     liveZoom.current = z
     props.onZoom(z)
   }
-  /** 适合窗口：所有列和单独摆的卡整个放进画面 */
-  const fit = () => {
+  /** 适合窗口：所有列和单独摆的卡整个放进画面（费曼那一列摆在自己位置上的也算） */
+  const fit = () => fitTo(contentBox())
+  /** 把这一块（白板坐标）整个放进画面，四周各留 40 */
+  const fitTo = (box: ReturnType<typeof contentBox>) => {
     const w = wrap.current
     const p = plane.current
     if (!w || !p) return
-    // 费曼那一列（摆在自己位置上的）也算：适合窗口以后它也在画面里
-    const box = contentBox()
     const e = clearEdges()
     // 放进工具板右边、缩放那块下面的那一块里（四周各留 40，fitZoom 算的）
     const z = fitZoom(box, { w: w.clientWidth - e.l, h: w.clientHeight - e.t }, factor)
@@ -759,8 +762,17 @@ export function DocBoardView(props: DocBoardViewProps) {
     liveZoom.current = z
     props.onZoom(z)
   }
-  const zoomRef = useRef({ zoomTo, fit })
-  zoomRef.current = { zoomTo, fit }
+  /** 回到某个比例和滚动位置（两指轻点两下再点一次：回到点之前） */
+  const restore = (z: number, left: number, top: number) => {
+    const w = wrap.current
+    if (!w) return
+    if (z === liveZoom.current) return void ((w.scrollLeft = left), (w.scrollTop = top))
+    pendingScroll.current = { left, top }
+    liveZoom.current = z
+    props.onZoom(z)
+  }
+  const zoomRef = useRef({ zoomTo, fit, fitTo, boxOfEls, restore })
+  zoomRef.current = { zoomTo, fit, fitTo, boxOfEls, restore }
   props.zoomApi.current = { step: (d) => zoomTo(stepZoom(liveZoom.current, d)), set: (z) => zoomTo(z), fit }
   useLayoutEffect(() => {
     liveZoom.current = props.zoom
@@ -774,7 +786,32 @@ export function DocBoardView(props: DocBoardViewProps) {
   useEffect(() => {
     const w = wrap.current
     if (!w) return
+    let back: { z: number; left: number; top: number; to: number } | null = null
     const onWheel = (e: WheelEvent) => {
+      // 两指轻点两下（Chromium 先发一下按着 Ctrl、deltaY 为 0、可取消的滚轮，task-7wj77）
+      if (e.ctrlKey && e.deltaY === 0 && e.deltaX === 0) {
+        if (!e.cancelable) return
+        e.preventDefault()
+        const at = { x: e.clientX, y: e.clientY }
+        // 指着一张卡（或一列）：放大到它大致占满画面、四周留一点边（照 Safari 的智能缩放，和「适合窗口」同一个算法）；
+        // 指着空白处：以指针为中心放大一倍。还停在放大到的比例时再点两下：回到点之前的比例和位置
+        const hit = document.elementFromPoint(at.x, at.y)?.closest('.db-card, .db-col, .fy-col') ?? null
+        void smartZoomOn().then((on) => {
+          if (!on) return
+          const z = zoomRef.current
+          const cur = liveZoom.current
+          if (back && Math.abs(cur - back.to) < 0.001) {
+            z.restore(back.z, back.left, back.top)
+            back = null
+            return
+          }
+          back = { z: cur, left: w.scrollLeft, top: w.scrollTop, to: cur }
+          if (hit) z.fitTo(z.boxOfEls([hit]))
+          else z.zoomTo(Math.min(ZOOM_MAX, cur * 2), at)
+          back.to = liveZoom.current
+        })
+        return
+      }
       if (!e.ctrlKey && !e.metaKey) return
       e.preventDefault()
       zoomRef.current.zoomTo(wheelZoom(liveZoom.current, e.deltaY), { x: e.clientX, y: e.clientY })

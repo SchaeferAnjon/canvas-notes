@@ -1,11 +1,11 @@
 /**
- * 交付图（AI 对话绑页面，design/ai-bind-page/）：对话菜单按页归组、「全部对话」、换页时头上「这页有 N 段对话 · 打开 ⌥⌘J」。
+ * 交付图（AI 对话绑页面，design/ai-bind-page/）：对话菜单按页归组、「全部对话」、换页时「看得到」⌄ 单子里「这页有 N 段对话 · 打开 ⌥⌘J」（2026-12-12 起不在顶上横条里）。
  * 只在截交付图时跑：CN_SHOTS=目录，CN_SHOT_SKIN=mint|petrol（默认薄荷，B 浮岛书桌）。平时跳过。
  */
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { launch, openNote, tabOn, type Running } from './app'
+import { launch, openNote, type Running, seenAct, seenActText, tabOn } from './app'
 
 const DIR = process.env.CN_SHOTS
 const SKIN = process.env.CN_SHOT_SKIN ?? 'mint'
@@ -24,7 +24,6 @@ const look = (vault: string) => {
   writeFileSync(join(ud, 'settings.json'), JSON.stringify({ appearance: { followSystem: false, skin: SKIN, frame: 'b' } }))
 }
 const chat = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
-const away = (page: Page) => chat(page).getByTestId('ai-away')
 
 async function shot(run: Running, name: string) {
   await run.page.waitForTimeout(400)
@@ -44,14 +43,14 @@ async function ask(page: Page, text: string) {
   await expect(chat(page).getByTestId('ai-msg').last().locator('.txt')).toHaveText('这是测试回答（Claude Code）。', { timeout: 15_000 })
 }
 
-test('对话菜单「这里」/「最近在别处问的」展开一页、「全部对话」按文件夹归组和搜、换页头上「这页有 3 段对话 · 打开」', async () => {
+test('对话菜单「这里」/「最近在别处问的」展开一页、「全部对话」按文件夹归组和搜、换页后「看得到」⌄ 单子里「这页有 3 段对话 · 打开」', async () => {
   test.setTimeout(240_000)
   mkdirSync(DIR!, { recursive: true })
   const run = await launch(files, { CN_AI_FAKE: '1' }, look)
   const { page, app } = run
   const menu = page.getByRole('menu', { name: '对话' })
   const plus = () => chat(page).getByRole('button', { name: '新对话' }).click()
-  const follow = () => away(page).getByTestId('ai-follow').click()
+  const follow = () => seenAct(chat(page))
   try {
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 900))
     // 情绪识别调研三段
@@ -95,11 +94,13 @@ test('对话菜单「这里」/「最近在别处问的」展开一页、「全�
     await page.keyboard.press('Escape')
     await expect(menu).toBeHidden()
 
-    // 3. 正聊着学习笔记那段，换到情绪识别调研：右栏不换走，头上「这页有 3 段对话 · 打开 ⌥⌘J」
+    // 3. 正聊着学习笔记那段，换到情绪识别调研：右栏不换走，「看得到」写情绪识别调研，⌄ 单子里「这页有 3 段对话 · 打开 ⌥⌘J」
     await go(page, '情绪识别调研')
     await expect(chat(page).getByTestId('ai-conv')).toHaveText('学习笔记')
-    await expect(away(page)).toHaveText('这是在《学习笔记》问的这页有 3 段对话 · 打开⌥⌘J')
+    await expect.poll(() => seenActText(chat(page))).toBe('这页有 3 段对话 · 打开 ⌥⌘J')
+    await chat(page).locator('.seen .seen-chev').click()
     await shot(run, '4-换页顶条')
+    await chat(page).locator('.seen .seen-chev').click()
     // 真点「打开」：切到这页最近那段
     await follow()
     await expect(chat(page).getByTestId('ai-conv')).toHaveText('情绪识别调研')

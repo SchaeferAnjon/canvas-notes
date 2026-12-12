@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { launch, acts, openAi, tabOn, openNote, rail, railItems } from './app'
+import { acts, launch, openAi, openNote, rail, railItems, seenAct, tabOn } from './app'
 import { solidPng } from './fixtures/png'
 import { LECTURE, lecturePdf } from './fixtures/pdf'
 import { existsSync, readFileSync } from 'node:fs'
@@ -194,7 +194,7 @@ test('CN-24：读 PDF 的输入框和别处的 AI 对话都能 ⌘V 粘图：输
     await openNote(page, '随手记')
     await openAi(page)
     // PDF 那段问过：换页留着（AI 对话绑页面），点头上那颗切到这篇的
-    await ai(page).getByTestId('ai-follow').click()
+    await seenAct(ai(page))
     const float = page.getByRole('complementary', { name: 'AI 对话' })
     await expect(float).toBeVisible()
     await pasteImage(page, '.ai:not(.reading-ai):not([hidden]) textarea')

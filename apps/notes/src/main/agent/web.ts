@@ -10,6 +10,7 @@ import { logoHtml } from '../../shared/engine-logo-html'
 import type { WebPage } from './tools'
 import { wakeHidden } from '../wake'
 import { keyName, type Mod, parseKeys } from './web-keys'
+import { cdp } from '../web/cdp'
 
 let current: WebContents | null = null
 const loadedAt = new WeakMap<WebContents, number>()
@@ -526,32 +527,6 @@ async function unfit(wc: WebContents) {
   if (wc.isDestroyed()) return
   await c.send('Emulation.clearDeviceMetricsOverride').catch(() => undefined)
   c.done()
-}
-
-
-/** CDP 命令最多等这么久 */
-const CMD_MS = 5000
-
-/** 挂上调试接口（别处挂过就借用，web/tap.ts 也这样）；mine：是这里挂的，用完摘掉 */
-function cdp(wc: WebContents) {
-  const d = wc.debugger
-  let mine = false
-  if (!d.isAttached()) {
-    try {
-      d.attach('1.3')
-      mine = true
-    } catch (e) {
-      // 不翻：回给 AI 的工具结果
-      throw new Error(`这个网页挂不上调试接口（开着开发者工具时会这样）：${(e as Error).message}`)
-    }
-  }
-  const send = <T = Record<string, unknown>>(method: string, params?: Record<string, unknown>) =>
-    // 不翻：回给 AI 的工具结果
-    Promise.race([d.sendCommand(method, params) as Promise<T>, new Promise<never>((_r, rej) => setTimeout(() => rej(new Error(`${method} 没回应`)), CMD_MS))])
-  const done = () => {
-    if (mine && d.isAttached()) d.detach()
-  }
-  return { d, send, done }
 }
 
 /** 点之前开着「选文件的窗口别弹，告诉我」：stop 时回有没有要过 */

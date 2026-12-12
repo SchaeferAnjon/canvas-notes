@@ -4,7 +4,7 @@
  * 改于什么时候由 NoteTab 按文件的修改时间告诉编辑器（setNoteMeta）；字数按正文数（标题不算，中文一个字一个，英文一个词一个）。
  * 只是编辑器里的装饰，不动文字（打开再保存文件不变）。
  */
-import { codiconEl } from '@cn/design'
+import { type CodiconName, codiconEl } from '@cn/design'
 import { type EditorState, type Extension, type Range, StateEffect, StateField } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, WidgetType } from '@codemirror/view'
 import { app } from './ctx/actions'
@@ -206,6 +206,40 @@ function raLine(ra: NonNullable<ReadAlongView['chip']>, path: string): HTMLEleme
   return line
 }
 
+/**
+ * 标题下一句提示的样子（「配成一对？」「存成一张书桌？」、旧旁支「改成新写法？」共用一套）：前面一个图标、一句话、一颗按钮、
+ * 右端 ×（不再提）。只说一次，× 掉由各自记在本机
+ */
+function hintBox(o: { part: string; label: string; icon: Element; text: (Node | string)[]; go: { icon: CodiconName; label: string; run(btn: HTMLButtonElement): void }; x: { label: string; run(): void } }): HTMLElement {
+  const wrap = document.createElement('div')
+  wrap.className = 'cm-ra-hintw'
+  const box = document.createElement('div')
+  box.className = 'cm-ra-hint'
+  box.setAttribute('role', 'note')
+  box.setAttribute('aria-label', o.label)
+  box.dataset.part = o.part
+  const txt = document.createElement('span')
+  txt.className = 't'
+  txt.append(...o.text)
+  const go = document.createElement('button')
+  go.type = 'button'
+  go.className = 'btn btn-sm ra-26'
+  go.append(codiconEl(o.go.icon, 13), o.go.label)
+  go.addEventListener('mousedown', (e) => e.preventDefault())
+  go.addEventListener('click', () => o.go.run(go))
+  const x = document.createElement('button')
+  x.type = 'button'
+  x.className = 'cm-ra-x'
+  x.setAttribute('aria-label', o.x.label)
+  x.dataset.tip = o.x.label
+  x.append(codiconEl('close', 15))
+  x.addEventListener('mousedown', (e) => e.preventDefault())
+  x.addEventListener('click', () => o.x.run())
+  box.append(o.icon, txt, go, x)
+  wrap.append(box)
+  return wrap
+}
+
 /** 标题下一句提示：「配成一对？」（还没配）、「存成一张书桌？」（配了一本、又常和别的网站一起开） */
 class ReadHint extends WidgetType {
   constructor(
@@ -219,51 +253,73 @@ class ReadHint extends WidgetType {
   }
   toDOM() {
     const h = this.hint
-    const wrap = document.createElement('div')
-    wrap.className = 'cm-ra-hintw'
-    const box = document.createElement('div')
-    box.className = 'cm-ra-hint'
-    box.setAttribute('role', 'note')
-    box.setAttribute('aria-label', h.kind === 'pair' ? t('配对？') : t('存储为书桌？'))
-    box.dataset.part = h.kind === 'pair' ? '配对提示' : '书桌提示' // 不翻：data-part 是设计复审圈图认的名字，不显示
-    const txt = document.createElement('span')
-    txt.className = 't'
     const name = document.createElement('b')
     name.textContent = t('「{title}」', { title: h.title })
     // 整句一个模板，{title} 换成加粗的名字（title 不给值，原样留着好切开）
     const say = h.kind === 'pair' ? t('网页{title}本周与此笔记同时打开了 {n} 次。配对？配对后打开此笔记时，该网页一同打开并定位到上次阅读的段落。', { n: h.n }) : t('此笔记与网页{title}本周同时打开了 {n} 次。存储为书桌？之后可一键恢复这一整套。', { n: h.n })
     const [before, after] = say.split('{title}')
-    txt.append(before ?? '', name, after ?? '')
-    const go = document.createElement('button')
-    go.type = 'button'
-    go.className = 'btn btn-sm ra-26'
-    go.append(codiconEl(h.kind === 'pair' ? 'link' : 'layout', 13), h.kind === 'pair' ? t('配成一对') : t('存储为书桌…'))
-    go.addEventListener('mousedown', (e) => e.preventDefault())
-    go.addEventListener('click', () => {
-      const page = rightPage()
-      if (h.kind === 'pair' && page) openPairPop(this.path, page, go)
-      else window.dispatchEvent(new CustomEvent('cn:save-desk'))
+    return hintBox({
+      part: h.kind === 'pair' ? '配对提示' : '书桌提示', // 不翻：data-part 是设计复审圈图认的名字，不显示
+      label: h.kind === 'pair' ? t('配对？') : t('存储为书桌？'),
+      icon: h.kind === 'pair' && rightPage() ? faviconEl(rightPage()!.url, 14) : codiconEl('layout', 15),
+      text: [before ?? '', name, after ?? ''],
+      go: {
+        icon: h.kind === 'pair' ? 'link' : 'layout',
+        label: h.kind === 'pair' ? t('配成一对') : t('存储为书桌…'),
+        run: (go) => {
+          const page = rightPage()
+          if (h.kind === 'pair' && page) openPairPop(this.path, page, go)
+          else window.dispatchEvent(new CustomEvent('cn:save-desk'))
+        },
+      },
+      x: {
+        label: t('不用，不再提'),
+        run: () => {
+          if (h.kind === 'pair') {
+            hintOff(hintKey('pair', this.path, h.host))
+            app().notice(t('不再提这一对。想配时：右键这篇「和右栏这个网页配成一对…」'))
+          } else {
+            hintOff(hintKey('desk', this.path))
+            const k = keyFor('search')
+            app().notice(t('不再提示。需要保存时：{where}「存储为书桌…」或左栏「书桌」的 +', { where: k ?? t('搜索框') }))
+          }
+        },
+      },
     })
-    const x = document.createElement('button')
-    x.type = 'button'
-    x.className = 'cm-ra-x'
-    x.setAttribute('aria-label', t('不用，不再提'))
-    x.dataset.tip = t('不用，不再提')
-    x.append(codiconEl('close', 15))
-    x.addEventListener('mousedown', (e) => e.preventDefault())
-    x.addEventListener('click', () => {
-      if (h.kind === 'pair') {
-        hintOff(hintKey('pair', this.path, h.host))
-        app().notice(t('不再提这一对。想配时：右键这篇「和右栏这个网页配成一对…」'))
-      } else {
-        hintOff(hintKey('desk', this.path))
-        const k = keyFor('search')
-        app().notice(t('不再提示。需要保存时：{where}「存储为书桌…」或左栏「书桌」的 +', { where: k ?? t('搜索框') }))
-      }
+  }
+  ignoreEvent(e: Event) {
+    return !!(e.target as Element | null)?.closest?.('button')
+  }
+}
+
+/**
+ * 旧写法的旁支（「#### 旁支：…」一节，task-f4tbd 12-12 用户定）：打开时标题下问一次「把 N 条旧旁支改成新写法？」，
+ * 「改成新写法」一次提交改完（能撤销），×「不改」以后这篇不再问（记在本机）。NoteTab 算好几条、交进来做什么
+ */
+export interface SideHint {
+  n: number
+  go(): void
+  no(): void
+}
+export const setSideHint = StateEffect.define<SideHint | null>()
+
+class SideHintWidget extends WidgetType {
+  constructor(readonly hint: SideHint) {
+    super()
+  }
+  eq(o: SideHintWidget) {
+    return o.hint === this.hint
+  }
+  toDOM() {
+    const say = t('把 {n} 条旧旁支改成新写法？改后挂在对应的回答下面，显示为旁支卡片，可撤销。', { n: this.hint.n })
+    return hintBox({
+      part: '旧旁支提示', // 不翻：data-part 是设计复审圈图认的名字，不显示
+      label: t('旧旁支改成新写法？'),
+      icon: codiconEl('comment-discussion', 15),
+      text: [say],
+      go: { icon: 'replace', label: t('改成新写法'), run: () => this.hint.go() },
+      x: { label: t('不改'), run: () => this.hint.no() },
     })
-    box.append(h.kind === 'pair' && rightPage() ? faviconEl(rightPage()!.url, 14) : codiconEl('layout', 15), txt, go, x)
-    wrap.append(box)
-    return wrap
   }
   ignoreEvent(e: Event) {
     return !!(e.target as Element | null)?.closest?.('button')
@@ -275,6 +331,7 @@ interface Meta {
   mtime: number | null
   fresh: boolean
   ra: ReadAlongView | null
+  side: SideHint | null
   deco: DecorationSet
 }
 
@@ -290,6 +347,7 @@ function chips(state: EditorState, m: Omit<Meta, 'deco'>): DecorationSet {
   const rest = [at, t('{n} 字', { n: thousands(n) })].filter(Boolean)
   const out: Range<Decoration>[] = [Decoration.widget({ widget: new FolderChip(m.path, rest, sourceOf(text), m.ra?.chip ?? null), block: true, side: 1 }).range(line.to)]
   if (m.ra?.hint) out.push(Decoration.widget({ widget: new ReadHint(m.path, m.ra.hint), block: true, side: 2 }).range(line.to))
+  if (m.side) out.push(Decoration.widget({ widget: new SideHintWidget(m.side), block: true, side: 3 }).range(line.to))
   return Decoration.set(out)
 }
 
@@ -297,17 +355,18 @@ function chips(state: EditorState, m: Omit<Meta, 'deco'>): DecorationSet {
 export function folderChip(path: string): Extension {
   const field = StateField.define<Meta>({
     create: (state) => {
-      const m = { path, mtime: null, fresh: false, ra: null }
+      const m = { path, mtime: null, fresh: false, ra: null, side: null }
       return { ...m, deco: chips(state, m) }
     },
     update(v, tr) {
-      let m: Omit<Meta, 'deco'> = { path: v.path, mtime: v.mtime, fresh: v.fresh, ra: v.ra }
+      let m: Omit<Meta, 'deco'> = { path: v.path, mtime: v.mtime, fresh: v.fresh, ra: v.ra, side: v.side }
       for (const e of tr.effects) {
         if (e.is(setNotePath)) m = { ...m, path: e.value }
         if (e.is(setNoteMeta)) m = { ...m, ...(e.value.mtime !== undefined ? { mtime: e.value.mtime } : {}), ...(e.value.fresh !== undefined ? { fresh: e.value.fresh } : {}) }
         if (e.is(setReadAlong)) m = { ...m, ra: e.value.chip || e.value.hint ? e.value : null }
+        if (e.is(setSideHint)) m = { ...m, side: e.value }
       }
-      if (m.path === v.path && m.mtime === v.mtime && m.fresh === v.fresh && JSON.stringify(m.ra) === JSON.stringify(v.ra) && !tr.docChanged) return v
+      if (m.path === v.path && m.mtime === v.mtime && m.fresh === v.fresh && JSON.stringify(m.ra) === JSON.stringify(v.ra) && m.side === v.side && !tr.docChanged) return v
       return { ...m, deco: chips(tr.state, m) }
     },
     provide: (f) => EditorView.decorations.from(f, (v) => v.deco),

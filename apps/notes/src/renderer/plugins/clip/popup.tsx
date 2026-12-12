@@ -129,13 +129,13 @@ export function ClipBody({ page, onClose }: PluginPopupProps) {
       <div className="ps-sec">
         <div className="ps-lab">{t('配对的笔记')}</div>
         {note ? (
-          <div className="c-pair" data-testid="clip-pair">
-            <Codicon name="file-text" size={16} className="c-pic on" />
-            <div className="c-ptx">
-              <div className="c-pt truncate">{titleOf(note)}</div>
-              <div className="c-ps truncate">{[dir || vaultName(), scope, read].filter(Boolean).join(' · ')}</div>
+          <div className="ps-card" data-testid="clip-pair">
+            <Codicon name="file-text" size={16} className="ic on" />
+            <div className="tx">
+              <div className="t truncate">{titleOf(note)}</div>
+              <div className="s truncate">{[dir || vaultName(), scope, read].filter(Boolean).join(' · ')}</div>
             </div>
-            <button type="button" className="c-btn" data-tip={t('打开配对的笔记')} data-key={pairedKey ?? undefined} data-side="below" onClick={() => openPaired(note)}>
+            <button type="button" className="ps-btn" data-tip={t('打开配对的笔记')} data-key={pairedKey ?? undefined} data-side="below" onClick={() => openPaired(note)}>
               {t('打开')}
             </button>
             <button ref={menuBtn} type="button" className={'c-ib' + (menu ? ' on' : '')} aria-label={t('配对的笔记')} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)}>
@@ -144,15 +144,15 @@ export function ClipBody({ page, onClose }: PluginPopupProps) {
             {menu && menuBtn.current && <ClipMenu anchor={menuBtn.current} url={url} title={page.title} note={note} align="end" onClose={() => setMenu(false)} />}
           </div>
         ) : (
-          <div className="c-pair none" data-testid="clip-pair">
-            <Codicon name="file-text" size={16} className="c-pic" />
-            <div className="c-ptx">
-              <div className="c-pt">{t('未配对')}</div>
+          <div className="ps-card none" data-testid="clip-pair">
+            <Codicon name="file-text" size={16} className="ic" />
+            <div className="tx">
+              <div className="t">{t('未配对')}</div>
             </div>
-            <button type="button" className="c-btn" onClick={() => void pickTarget(url, page.title, false).catch(noticeErr)}>
+            <button type="button" className="ps-btn" onClick={() => void pickTarget(url, page.title, false).catch(noticeErr)}>
               {t('选择笔记…')}
             </button>
-            <button type="button" className="c-btn" onClick={() => void pickTarget(url, page.title, true).catch(noticeErr)}>
+            <button type="button" className="ps-btn" onClick={() => void pickTarget(url, page.title, true).catch(noticeErr)}>
               {t('新建…')}
             </button>
           </div>

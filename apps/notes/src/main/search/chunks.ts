@@ -2,7 +2,7 @@
  * 搜索用的纯计算：md 和 PDF 切成一段一段（按意思搜时每段算一个向量），PDF 每页的文字里找字。
  * 不碰文件、不碰模型，单元测试直接测。
  */
-import { blockPlain, type PdfBlock, type Rect } from '@cn/format'
+import { blockPlain, type PdfBlock, type Rect, stripMdLinks } from '@cn/format'
 import { dropDataBlocks, titleOf } from '../../shared/layout'
 import { type PdfTextHit, snippetAt } from '../../shared/search'
 
@@ -18,12 +18,13 @@ const CHUNK_CHARS = 360
 
 /** md 变成读得懂的纯文字：去掉 frontmatter、注释、数据库块（和左栏摘要同一个 dropDataBlocks）、图片、链接的网址和 md 记号 */
 export function mdPlain(md: string): string {
-  return dropDataBlocks(md)
-    .replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\r?\n?/, '')
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<details>|<\/details>|<summary>|<\/summary>/g, '')
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+  // [字](目标)、![图](地址) 只留字：照 CommonMark 认（目标里带括号的整条去掉，不漏出「】.md)」「%20」，@cn/format note-link.ts，task-r79us）
+  return stripMdLinks(
+    dropDataBlocks(md)
+      .replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\r?\n?/, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/<details>|<\/details>|<summary>|<\/summary>/g, ''),
+  )
     .replace(/\[\[([^\]|#]*)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/g, (_m, a: string, b?: string) => b || a)
     .replace(/^\s*>+ ?\[![a-z]+\][-+]?[ \t]*/gim, '')
     .replace(/^[ \t]*(#{1,6}|>+|[-*+]|\d+\.)\s+(\[[ xX]\]\s+)?/gm, '')
@@ -36,7 +37,7 @@ export function mdPlain(md: string): string {
  * 命中的词前后各约 24 个字
  */
 export function hitSnippet(md: string, words: string[]): string {
-  const plain = mdPlain(md.replace(/!\[[^\]]*\]\([^)]*\)/g, '')).replace(/\s+/g, ' ').trim()
+  const plain = mdPlain(stripMdLinks(md, 'drop')).replace(/\s+/g, ' ').trim()
   if (!plain) return ''
   const longest = Math.max(0, ...words.map((w) => w.length))
   return snippetAt(plain, words, 48 + longest)

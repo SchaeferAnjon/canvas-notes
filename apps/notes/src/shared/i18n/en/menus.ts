@@ -34,7 +34,8 @@ export const MENUS: Table = {
   // 问 AI 时输入框里那块引用的来源
   '网页《{title}》': 'Web page “{title}”',
   重新载入: 'Reload',
-  恢复原文: 'Show original',
+  显示原文: 'Show original',
+  翻译网页: 'Translate page',
   '删除书签': 'Delete bookmark',
 
   // ---------- AI 对话里一条消息的右键（ctx/message-menu.ts） ----------

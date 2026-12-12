@@ -11,17 +11,21 @@ import { Toggle } from '../Settings'
 import { adblock } from './adblock'
 import { bookmarks } from './bookmarks'
 import { clip } from './clip'
-import { keyCommands, popupPlace } from './frame'
+import { courseNotes } from './course-notes'
+import { keyCommands, POPUP_EDGE, POPUP_W, popupPlace } from './frame'
 import { entryTarget, errText, pluginInfo, setPluginEnabled, setPluginSettings, usePlugins, webHost } from './host'
 import { openPluginSettings } from './settings-page'
+import { webCellLeft } from '../pop-place'
 import { translate } from './translate'
+import { video } from './video'
 import { weread } from './weread'
 import type { RendererPlugin, WebPage } from './types'
 import { t as tNow, type Params } from '../../shared/i18n'
 import { useT } from '../i18n'
 import './plugins.css'
 
-export const PLUGINS: RendererPlugin[] = [clip, translate, bookmarks, weread, adblock]
+/** 网页栏那一排、插件面板、设置 › 插件都按这个顺序（主进程 main/plugins/index.ts 的表同序）：剪藏、视频、翻译、拦广告、微信读书、书签管家（task-0cdg7） */
+export const PLUGINS: RendererPlugin[] = [clip, video, translate, adblock, weread, bookmarks, courseNotes]
 
 const byId = (id: string) => PLUGINS.find((p) => p.id === id)
 /** 设置的搜索里也搜插件设置整页的页（页名、页头那一句、插件名），t 是界面语言的翻译 */
@@ -168,18 +172,20 @@ export function usePageMenus(): { id: string; group: 'page' | 'site'; label: str
 }
 
 /**
- * 插件的弹窗：有 popup 的画框架的小窗外壳（PopupShell），老的 FreePopup（书签管家）照旧自己画；mode 见 RendererPlugin.FreePopup。
+ * 插件的弹窗：有 popup 的画框架的小窗外壳（PopupShell），自己画外壳的 FreePopup（书签管家的星标小卡、整理全部书签）照旧自己画；mode 见 RendererPlugin.FreePopup。
+ * id 写成「<插件>:all」是那个插件的 FreePopup 整理全部那一种（书签管家小窗里「整理全部书签」开的，和小窗同一处）。
  * Esc、点外面收起由网页面板管（WebPanel 的 useDismiss，.right.web .imp 里算里面）
  */
 export function PluginPopup(props: { id: string; page: WebPage | null; mode?: 'this-page' | 'all'; style?: CSSProperties; onClose(): void }) {
-  const p = byId(props.id)
+  const [id, view] = props.id.split(':')
+  const p = byId(id!)
   const on = useOn()
   if (!p || !on.includes(p)) return null
-  if (p.popup && props.mode !== 'this-page') return <PopupShell key={p.id} p={p} page={props.page} onClose={props.onClose} />
+  if (p.popup && !view && props.mode !== 'this-page') return <PopupShell key={p.id} p={p} page={props.page} onClose={props.onClose} />
   if (!p.FreePopup) return null
   return (
     <div className="imp plug-pop" style={props.style}>
-      <p.FreePopup page={props.page} mode={props.mode} onClose={props.onClose} />
+      <p.FreePopup page={props.page} mode={view === 'all' ? 'all' : props.mode} onClose={props.onClose} />
     </div>
   )
 }
@@ -204,10 +210,15 @@ function PopupShell({ p, page, onClose }: { p: RendererPlugin; page: WebPage | n
       if (!el || !box) return
       // 图标露着就贴着它；收进拼图（放不下）时贴着拼图，再不行贴着「⋯」（下一行的「更多」是认按钮的名字，不翻）
       const icon = [`.wactions [data-plugin="${CSS.escape(p.id)}"]`, '.wactions .puz', '.rhead [aria-label="更多"]'].map((s) => box.querySelector<HTMLElement>(s)).find((x) => x && x.offsetWidth > 0)
-      const b = box.getBoundingClientRect()
+      // 框是网页那一格：竖排标签条右边（pop-place 的 webCellLeft，和视频条上的弹层同一条规矩），小窗不压在标签条上；
+      // 那一格放不下 340 宽的小窗时退到整个右栏，盖在标签条上面（小窗的层级比标签条高）
+      const r = box.getBoundingClientRect()
+      const c0 = Math.max(r.left, (icon && webCellLeft(icon)) ?? r.left)
+      const cell = r.right - c0 - 2 * POPUP_EDGE >= POPUP_W ? c0 : r.left
+      const b = { left: cell, top: r.top, right: r.right, bottom: r.bottom, width: r.right - cell }
       if (!icon) return setPos({ top: 84, right: 8, width: Math.min(340, b.width - 16) })
       const at = popupPlace(icon.getBoundingClientRect(), b)
-      setPos({ left: at.left, top: at.top, width: at.width })
+      setPos({ left: at.left + cell - r.left, top: at.top, width: at.width })
     }
     place()
     const box = ref.current?.closest<HTMLElement>('.right.web')
@@ -229,12 +240,12 @@ function PopupShell({ p, page, onClose }: { p: RendererPlugin; page: WebPage | n
         <span className="nm truncate">{name}</span>
         {status &&
           (status.onClick ? (
-            <button type="button" className="ps-st" onClick={status.onClick}>
+            <button type="button" className={'ps-st' + (status.tone === 'err' ? ' err' : '')} onClick={status.onClick}>
               {status.tone && <i className={'ps-dot ' + status.tone} />}
               {status.text}
             </button>
           ) : (
-            <span className="ps-st" role="status">
+            <span className={'ps-st' + (status.tone === 'err' ? ' err' : '')} role="status">
               {status.tone && <i className={'ps-dot ' + status.tone} />}
               {status.text}
             </span>
@@ -260,7 +271,7 @@ function PopupShell({ p, page, onClose }: { p: RendererPlugin; page: WebPage | n
 
 const perms = (t: (k: string, p?: Params) => string, i: PluginInfo) => i.permissions.map((x) => t(PERMISSION_LABEL[x])).join(' · ')
 
-/** 插件面板里的「内置」一组：名字、说明、要的权限、开关、去设置 */
+/** 插件面板里的「画布笔记自带」一组：名字、说明、来源（同 Chrome 插件那一行的「来源：…」）、要的权限、开关、去设置 */
 export function BuiltinPlugins(props: { onNotice(t: string): void; onSettings(): void }) {
   const t = useT()
   const list = usePlugins()
@@ -275,6 +286,7 @@ export function BuiltinPlugins(props: { onNotice(t: string): void; onSettings():
             <div className="wmain">
               <b className="truncate">{name}</b>
               <span className="plug-desc">{t(i.description)}</span>
+              <span className="plug-from">{t('来源：画布笔记自带')}</span>
               <span className="plug-perm">{t('权限：{perms}', { perms: perms(t, i) })}</span>
             </div>
             {(p?.Settings || p?.settingsPages) && (
@@ -291,7 +303,7 @@ export function BuiltinPlugins(props: { onNotice(t: string): void; onSettings():
 }
 
 /** 设置搜索、「排顺序 ›」跳到哪个插件那一块（shared/settings-index.ts 的 id） */
-const PLUGIN_ROW: Record<string, string> = { clip: 'plClip', translate: 'plTranslate', bookmarks: 'plBook', weread: 'plWeread', adblock: 'plAd' }
+const PLUGIN_ROW: Record<string, string> = { clip: 'plClip', video: 'plVideo', translate: 'plTranslate', bookmarks: 'plBook', weread: 'plWeread', adblock: 'plAd' }
 
 /** 设置 · 插件：每个内置插件一块（开关 + 它自己的设置） */
 export function PluginsSettings(props: { onNotice(t: string): void }) {
@@ -306,7 +318,7 @@ export function PluginsSettings(props: { onNotice(t: string): void }) {
           <section key={i.id} className="plug-set" aria-label={name} data-row={PLUGIN_ROW[i.id]}>
             <h4>
               {p?.logo && <p.logo size={18} />}
-              {name} <span>{t('权限：{perms}', { perms: perms(t, i) })}</span>
+              {name} <span>{`${t('来源：画布笔记自带')} · ${t('权限：{perms}', { perms: perms(t, i) })}`}</span>
             </h4>
             <p className="note plug-about">{t(i.description)}</p>
             <div className="pair">

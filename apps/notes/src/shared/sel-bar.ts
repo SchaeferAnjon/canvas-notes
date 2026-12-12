@@ -65,7 +65,7 @@ export const BAR_BUILTINS: readonly BarBuiltin[] = [
   { id: 'translate', name: '翻译', icon: 'tr', where: W3 }, // 不翻
   { id: 'quote', name: '引用', icon: 'comment', where: W3 }, // 不翻
   { id: 'clip', name: '剪藏', icon: 'quote', where: ['web'], only: true, note: '只在网页 · 排在竖线后面' }, // 不翻
-  { id: 'only', name: '只看译文', icon: 'tr', where: ['web'], note: '网页 · 双语翻译开着时', r: '不进对话' }, // 不翻
+  { id: 'only', name: '只看译文', icon: 'tr', where: ['web'], note: '网页 · 翻译开着时', r: '不进对话' }, // 不翻
   { id: 'copy', name: '拷贝', icon: 'copy', where: W3 }, // 不翻
 ]
 const BUILTIN_IDS = new Set(BAR_BUILTINS.map((b) => b.id))

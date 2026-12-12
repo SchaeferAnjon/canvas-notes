@@ -113,6 +113,15 @@ async function pageCite(note: string, href: string, text: string, pos: number, l
 const lineText = (from: number, to: number) => (to > from ? t('第 {from}–{to} 行', { from, to }) : t('第 {line} 行', { line: from }))
 const anchorText = (a: CiteAnchor) => ('line' in a ? lineText(a.line, a.end) : 'block' in a ? t('^{block} 那一段', { block: a.block }) : t('「{heading}」那一段', { heading: a.heading }))
 
+/**
+ * 库里找不到（task-r79us）：底栏照旧说「库中未找到「名字」」，旁边一颗「搜索」：用这个名字打开搜索（⌘K 那个框），
+ * 改了名、挪了地方的一般一搜就有。预览浮窗里同样一颗（peek.tsx）
+ */
+export function missingNotice(label: string) {
+  const a = app()
+  a.toast({ text: t('库中未找到「{label}」', { label }), act: { label: t('搜索'), icon: 'search', run: () => a.search(label) } })
+}
+
 /** open：⌘点；behind：⇧⌘点（开在后面的新标签，不切走）；wide：⌥⌘点（网页在中间栏开，和文档里一样） */
 export type CiteHow = 'open' | 'behind' | 'wide'
 
@@ -141,7 +150,7 @@ export function openCite(c: Found, how: CiteHow = 'open', label = '') {
   const back = (path: string) => behind && a.noticeBehind(t('已在后台标签页中打开《{name}》', { name: /\.md$/i.test(path) ? titleOf(path) : baseName(path) }), (x) => 'path' in x && x.path === path)
   switch (c.kind) {
     case 'missing':
-      return a.notice(t('库中未找到「{label}」', { label: c.label }))
+      return missingNotice(c.label)
     case 'outside':
       return a.notice(t('这个文件不在库里：{path}', { path: c.path }))
     case 'web':
@@ -261,10 +270,11 @@ export function installCiteClicks() {
     },
     true,
   )
-  // 文档里 ⌘点、链接卡「打开」、右键「打开」库里的链接（ctx/editor-menu.ts 的 openLinkHit 发来）：带 #L12、#标题 的开了滚到那里；库里没有的照旧开（新建）
+  // 文档里 ⌘点、链接卡「打开」、右键「打开」库里的链接（ctx/editor-menu.ts 的 openLinkHit 发来）：带 #L12、#标题 的开了滚到那里；
+  // 库里没有的和别处一样底栏「库中未找到「…」· 搜索」（task-r79us；以前照写着的路径开一个不存在的标签）
   window.addEventListener('cn:open-link', (e) => {
     const d = (e as CustomEvent<{ note: string; href: string; label: string; local: string; behind?: boolean }>).detail
-    void findCite({ href: d.href, label: d.label }, d.note).then((c) => (c.kind === 'missing' ? app().openFile(d.local) : openCite(c, d.behind ? 'behind' : 'open', d.label)))
+    void findCite({ href: d.href, label: d.label }, d.note).then((c) => openCite(c, d.behind ? 'behind' : 'open', d.label || d.local.slice(d.local.lastIndexOf('/') + 1).replace(/\.md$/i, '')))
   })
   // 白板卡上的链接：按下不拖卡、不选卡（点了是看引用）
   window.addEventListener(

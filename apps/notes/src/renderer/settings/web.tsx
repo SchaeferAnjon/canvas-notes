@@ -1,10 +1,9 @@
 /**
  * 设置 › 网页和视频（方向 A）：网页（地址栏搜索用、新网页标签打开、Chrome的登录、Chrome插件在哪管）、
- * 下载（右栏网页里的下载放哪，第一批新加）、视频（听写密钥（以前在 AI 页最下面）；字幕怎么显示、没字幕的视频打开就生成这些在「视频和翻译」的设置整页）。
+ * 下载（右栏网页里的下载放哪，第一批新加）、视频（听写密钥（以前在 AI 页最下面）；字幕怎么显示、没字幕的视频打开就生成这些在「视频」插件的设置整页）。
  */
 import { Codicon } from '@cn/design'
 import { useDismiss } from '@cn/design/dismiss'
-import { withKeys } from '../keys'
 import { useEffect, useRef, useState } from 'react'
 import type { ChromeProfileInfo } from '../../shared/web-api'
 import { SEARCH_ENGINES, type SearchEngine, type WebPrefs } from '../../shared/prefs'
@@ -43,16 +42,9 @@ export function WebPage(props: SettingsProps) {
         <Row id="engine">
           <Sel label={t('搜索引擎')} value={w.engine} options={engines.map((e) => [e, t(SEARCH_ENGINES[e].name)] as const)} onChange={(v) => set('engine', v, t('在地址栏输入非网址时用 {name} 搜索', { name: t(SEARCH_ENGINES[v].name) }))} />
         </Row>
-        <Row id="newTab" desc={keeper ? undefined : withKeys(t('{k:web-new-tab} 和标签页栏的 + · 书签管家插件已关闭，当前为空白页'))}>
-          <Sel
-            label={t('新标签页打开方式')}
-            value={w.newTab}
-            options={[
-              ['bookmarks', keeper ? t('书签管家') : t('书签管家（插件关着）')],
-              ['blank', t('空白页')],
-            ]}
-            onChange={(v) => set('newTab', v, withKeys(v === 'blank' ? t('{k:web-new-tab} 以后开一页空白') : t('{k:web-new-tab} 以后开书签管家')))}
-          />
+        <Row id="newTab" desc={keeper ? undefined : t('书签管家已关闭，当前为空白页')}>
+          {/* 新标签页打开方式搬进了「书签管家」的设置整页（task-0cdg7），这里只留一行链接 */}
+          <Lnk onClick={() => openPluginSettings('bookmarks', 'general')}>{t('在「书签管家」设置中修改')}</Lnk>
         </Row>
         <ChromeRow />
         <Row id="ext">
@@ -73,8 +65,8 @@ export function WebPage(props: SettingsProps) {
       <Group title={t('视频')}>
         <SttKeyRow />
         <Row id="subsShow">
-          {/* 字幕怎么显示、没有字幕时自动生成这些搬进了「视频和翻译」插件的设置整页（task-m73jf），这里只留密钥和一行链接 */}
-          <Lnk onClick={() => openPluginSettings('translate', 'subs')}>{t('在「视频和翻译」设置中修改')}</Lnk>
+          {/* 字幕怎么显示、没有字幕时自动生成这些搬进了「视频」插件的设置整页（task-m73jf），这里只留密钥和一行链接 */}
+          <Lnk onClick={() => openPluginSettings('video', 'subs')}>{t('在「视频」设置中修改')}</Lnk>
         </Row>
       </Group>
     </>

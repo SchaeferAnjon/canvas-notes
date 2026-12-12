@@ -67,7 +67,7 @@ test('网页：链接右键「在中间栏打开」「剪藏到收件箱」「�
     await openWeb(page, `${base}/rich`)
     await rightClick(page, 'a1')
     const m = await openedMenu(run)
-    expect(menuLabels(m)).toEqual(['在新标签页中打开', '在中间栏打开', '拷贝链接', '剪藏到收件箱', '后退', '前进', '重新载入', '双语翻译', '剪藏这一页'])
+    expect(menuLabels(m)).toEqual(['在新标签页中打开', '在中间栏打开', '拷贝链接', '剪藏到收件箱', '后退', '前进', '重新载入', '翻译网页', '剪藏这一页'])
     await pickMenu(run, '拷贝链接')
     await expect.poll(() => clipboardText(run)).toBe(`${base}/two`)
 
@@ -84,7 +84,7 @@ test('网页：链接右键「在中间栏打开」「剪藏到收件箱」「�
     await rightClick(page, 'blank')
     const m2 = await openedMenu(run)
     expect(enabledOf(m2, '前进')).toBe(false)
-    expect(menuLabels(m2)).toEqual(['后退', '前进', '重新载入', '双语翻译', '剪藏这一页'])
+    expect(menuLabels(m2)).toEqual(['后退', '前进', '重新载入', '翻译网页', '剪藏这一页'])
     await pickMenu(run, '剪藏这一页')
     // 剪藏去处（2026-11-27）：没配对先弹选择框，回车在收件箱新建整页那篇
     await expect(page.getByTestId('clip-pick')).toBeVisible()

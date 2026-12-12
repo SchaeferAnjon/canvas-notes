@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import type { Server } from 'node:http'
 import { join } from 'node:path'
-import { launch, openAi, openNote, rail, tabOn } from './app'
+import { launch, openAi, openNote, rail, seenAct, tabOn } from './app'
 import { FAKE_VIDEO_ID, LINES, startFakeVideoSite } from './fixtures/fake-video'
 import { LECTURE } from './fixtures/pdf'
 
@@ -210,7 +210,7 @@ test('读 PDF、看视频那一格里命令结果下面：没有「还是不懂�
     await openVideo(page)
     await openAi(page)
     // 刚才在 PDF 上问过：换页留着那段（AI 对话绑页面），点头上那颗切到这个视频的 AI
-    await rchat(page).getByTestId('ai-follow').click()
+    await seenAct(rchat(page))
     // 看得到写这个视频叫什么（task-6cxtc：写页面的名字，不写整串网址；也不是网址最后一截「watch」）
     await expect(rchat(page).getByTestId('reading-sees')).toContainText('视频 · Linear transformations and matrices')
     await runCmd(page, '视频要点带时间')

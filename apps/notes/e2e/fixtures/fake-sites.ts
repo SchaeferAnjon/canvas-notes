@@ -7,12 +7,16 @@
  * - /iframe：正文在同源 iframe 里
  * - /csp：带严格 CSP（不许内联样式），看译文的样式还在不在
  * - /zh-Hans/video/BV…：B 站结构（__INITIAL_STATE__、播放器接口给字幕列表、字幕 json）；B 站现在中文界面会跳到带 /zh-Hans/ 的地址
+ * - /video/<BILI_AI 里的几个 BV>：B站 AI 字幕的几种（task-lvq7a），播放器接口照 bili-player.ts 的回放样本回答：
+ *   没带登录 cookie（SESSDATA）时回录下来的不登录那份；带了回编的登录后那份。网页有 window.player.getManifest()（真播放器的接口），
+ *   合集那一页右边有列表，点了照真网站：先问播放器接口、再改地址（不整页打开），__INITIAL_STATE__ 一直是最先打开的那个视频
  * - /vimeo/76979871：Vimeo 结构（页面里一个 <video>，字幕是 <track> 挂的 VTT）；/vimeo-xo/1：VTT 在别的域名、视频没开跨域（真 Vimeo 就这样）
  * - /lecture：随便一个网站的视频页（<video> + <track>），不是任何视频站
  */
 import { readFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { join } from 'node:path'
+import { AI_EN, AI_ZH, aiSub, type BiliVideo, guest, HUMAN_ZH, humanSub, signedIn, subFile } from './bili-player'
 
 export const BILI_ID = 'BV1xx411c7mD'
 export const SUB_LINES = ['Linear algebra starts with vectors.', 'A vector is an arrow in space.', 'We can add two vectors together.', 'Scaling stretches a vector.', 'Matrices transform space.', 'That is the whole idea.', 'See you next time.', 'Thanks for watching.']
@@ -35,6 +39,71 @@ export const TEXT = {
   vimeoTitle: 'A short film about building a wooden boat by hand',
   vimeoDesc: 'Two brothers spent a whole summer shaping planks and learning old techniques from their grandfather.',
   lecture: 'Watch the lecture below and read the notes while you listen to the teacher.',
+}
+
+/** B站 AI 字幕的几种视频（本机假 B站，task-lvq7a） */
+export const BILI_AI = {
+  /** 只有 B站 AI 字幕：中文（听出来的）、英文（AI 翻的） */
+  ai: { bvid: 'BV1Ai411c7mD', aid: 2001, cid: 300001, title: '【数之道25】机器学习必经之路-SVM支持向量机的数学精华' },
+  /** AI 字幕网页自己那次问到的 subtitle_url 是空串，再问一次才给地址 */
+  aiNoUrl: { bvid: 'BV1Au411c7mD', aid: 2002, cid: 300002, title: '【数之道26】SVM支持向量机-核技巧' },
+  /** 人工字幕（中文）加 B站 AI 字幕 */
+  humanAi: { bvid: 'BV1Hm411c7mD', aid: 2003, cid: 300003, title: '【数之道27】详解SVM软间隔' },
+  /** 登录了也没有字幕 */
+  none: { bvid: 'BV1No411c7mD', aid: 2004, cid: 300004, title: '【数之道28】支持向量机R语言实战' },
+  /** 有 AI 字幕，字幕服务器出错（500） */
+  broken: { bvid: 'BV1Er411c7mD', aid: 2005, cid: 300005, title: '【数之道29】隐马尔可夫模型是什么' },
+  /** 合集的第一个（打开它，再在右边列表里点 ai 那个） */
+  first: { bvid: 'BV1Co411c7mD', aid: 2006, cid: 300006, title: '【数之道】支持向量机SVM是什么，八分钟直观理解' },
+}
+type AiVideo = BiliVideo & { title: string }
+const AI_LIST: AiVideo[] = Object.values(BILI_AI)
+
+/** 每个视频登录后播放器接口给的字幕列表；own：网页自己那次请求（带签名 w_rid），aiNoUrl 那个这一次 AI 字幕没给地址 */
+function aiSubs(v: AiVideo, host: string, own: boolean): Record<string, unknown>[] {
+  const id = v.aid * 10
+  if (v === BILI_AI.none) return []
+  const ai = [aiSub('ai-zh', '中文', id + 1, 0, { host, url: !(own && v === BILI_AI.aiNoUrl) }), aiSub('ai-en', 'English', id + 2, 1, { host, url: !(own && v === BILI_AI.aiNoUrl) })]
+  return v === BILI_AI.humanAi ? [humanSub('zh-Hans', '中文（简体）', id + 3, host), ...ai] : ai
+}
+
+/** 字幕文件：地址里的 id 认出是哪个视频、哪一条 */
+function aiSubFile(path: string): { status: number; body: unknown } {
+  const m = /\/(\d{5})/.exec(path)
+  const id = Number(m?.[1] ?? 0)
+  const v = AI_LIST.find((x) => Math.floor(id / 10) === x.aid)
+  if (!v || v === BILI_AI.broken) return { status: 500, body: { code: -500 } }
+  const k = id % 10
+  return { status: 200, body: k === 3 ? subFile(HUMAN_ZH, 'zh-Hans') : subFile(k === 2 ? AI_EN : AI_ZH, k === 2 ? 'en' : 'zh') }
+}
+
+/** B站视频页（照真网站的样子）：合集的右边列表、播放器的 getManifest、先问播放器接口再改地址 */
+function biliAiPage(v: AiVideo): string {
+  const state = { videoData: { bvid: v.bvid, aid: v.aid, cid: v.cid, title: v.title, owner: { name: 'FunInCode' }, duration: 24, pic: '', pages: [{ cid: v.cid, part: v.title, duration: 24 }] } }
+  const list = v === BILI_AI.first || v === BILI_AI.ai ? [BILI_AI.first, BILI_AI.ai] : []
+  return page(
+    `${v.title}_哔哩哔哩_bilibili`,
+    `<div style="display:flex;gap:12px"><div style="flex:1;min-width:0"><h1 class="video-title" style="font-size:16px">${v.title}</h1>
+    <div class="bpx-player-container"><div class="bpx-player-video-area"><video id="v" src="/video.webm" muted playsinline></video></div></div></div>
+    ${list.length ? `<div class="video-pod" style="width:130px;font-size:12px">${list.map((x, i) => `<div class="video-pod__item" data-key="${x.bvid}" style="padding:6px 0;cursor:pointer"><div class="simple-base-item${x === v ? ' active' : ''}"><div class="title">${i + 1}. ${x.title.slice(0, 14)}</div></div></div>`).join('')}</div>` : ''}</div>
+    <script>window.__INITIAL_STATE__ = ${JSON.stringify(state)}
+    const vids = ${JSON.stringify(Object.fromEntries(list.map((x) => [x.bvid, x])))}
+    let cur = { p: 1, aid: ${v.aid}, cid: ${v.cid}, bvid: '${v.bvid}' }
+    window.player = { getManifest: () => ({ ...cur }), getDuration: () => 24 }
+    const ask = (x) => fetch('/api.bilibili.com/x/player/wbi/v2?aid=' + x.aid + '&cid=' + x.cid + '&isGaiaAvoided=false&web_location=1315873&w_rid=fakewrid&wts=1797100000')
+    ask(cur)
+    document.querySelectorAll('.video-pod__item').forEach((el) => el.addEventListener('click', () => {
+      const x = vids[el.dataset.key]
+      if (!x || x.bvid === cur.bvid) return
+      cur = { p: 1, aid: x.aid, cid: x.cid, bvid: x.bvid }
+      document.querySelector('.video-title').textContent = x.title
+      document.title = x.title + '_哔哩哔哩_bilibili'
+      document.querySelectorAll('.simple-base-item').forEach((s) => s.classList.toggle('active', s.parentElement.dataset.key === x.bvid))
+      // 真网站上：播放器先换视频、问播放器接口，过一会儿地址才改（pushState，不整页打开）
+      ask(x)
+      setTimeout(() => history.pushState({}, '', '/video/' + x.bvid + '?spm_id_from=333.788.videopod.sections'), 300)
+    }))</script>`,
+  )
 }
 
 const page = (title: string, body: string, head = '') =>
@@ -101,6 +170,24 @@ export async function startFakeSites(): Promise<{ server: Server; base: string }
     if (p === '/iframe') return html(page('Embedded', `<h2>Embedded article</h2><iframe id="body" src="/iframe-body" style="width:100%;height:300px;border:0"></iframe>`))
     if (p === '/iframe-body') return html(page('Body', `<p>${TEXT.iframe}</p>`))
     if (p === '/csp') return html(page('Strict', `<main><p>${TEXT.csp}</p></main>`).replace(/<style>[\s\S]*?<\/style>/, ''), { 'content-security-policy': "default-src 'self'; style-src 'self'; script-src 'none'" })
+    const aiVideo = AI_LIST.find((x) => p === `/video/${x.bvid}`)
+    if (aiVideo) return html(biliAiPage(aiVideo))
+    if (p === '/api.bilibili.com/x/player/wbi/v2' && AI_LIST.some((x) => x.cid === Number(u.searchParams.get('cid')))) {
+      const v = AI_LIST.find((x) => x.cid === Number(u.searchParams.get('cid')))!
+      const login = /(^|;\s*)SESSDATA=/.test(req.headers.cookie ?? '')
+      res.setHeader('content-type', 'application/json')
+      return res.end(JSON.stringify(login ? signedIn(v, aiSubs(v, `http://${req.headers.host}/aisubtitle.hdslb.com`, u.searchParams.has('w_rid'))) : guest(v)))
+    }
+    if (p === '/api.bilibili.com/x/web-interface/view') {
+      const v = AI_LIST.find((x) => x.bvid === u.searchParams.get('bvid'))
+      res.setHeader('content-type', 'application/json')
+      return res.end(JSON.stringify(v ? { code: 0, data: { bvid: v.bvid, aid: v.aid, cid: v.cid, title: v.title, owner: { name: 'FunInCode' }, duration: 24, pic: '', pages: [{ cid: v.cid, part: v.title, duration: 24 }] } } : { code: -404 }))
+    }
+    if (p.startsWith('/aisubtitle.hdslb.com/')) {
+      const f = aiSubFile(p)
+      res.writeHead(f.status, { 'content-type': 'application/json', 'access-control-allow-origin': '*' })
+      return res.end(JSON.stringify(f.body))
+    }
     if (/^\/(?:[a-z]{2}(?:-[A-Za-z]{2,4})?\/)?video\/BV/.test(p)) {
       const state = { videoData: { bvid: BILI_ID, cid: 123456, title: TEXT.biliTitle, owner: { name: 'Uploader' }, duration: 24, pic: '', pages: [{ cid: 123456, part: 'P1', duration: 24 }] } }
       return html(

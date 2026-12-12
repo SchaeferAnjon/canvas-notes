@@ -119,13 +119,13 @@ test('同步冲突、退回同步前以后，AI 跑命令改开着的这篇：�
   const run = await launch({ 'data.json': '{"v":1}\n', '项目/学习计划/统计视频.md': '# 统计视频\n\n一段。\n' }, { CN_AI_FAKE: '1', CN_FAKE_OWN_MS: '3000', CN_FAKE_TAIL_MS: '3000' }, divergedVault)
   const { page, vault } = run
   try {
-    // 右栏那段对话是在别的页问的（用户截图里「这是在《study project 2》问的」）
+    // 右栏那段对话是在别的页问的（用户截图里那段是在《study project 2》问的）
     await openNote(page, '统计视频')
     await page.keyboard.press('Meta+j')
     await send(page, '你好')
     await answered(page)
     await openNote(page, '周会纪要')
-    await expect(chat(page).getByTestId('ai-away')).toContainText('这是在《统计视频》问的')
+    await expect(chat(page).getByTestId('ai-conv')).toHaveText('统计视频')
     await expect.poll(() => editorText(page)).toBe(BODY)
 
     // 同步（task-urq7b 起）：data.json 两边改了同一行、合不上，不再整个退回：原处放远程那份，这台的另存「data（Mac …）.json」，

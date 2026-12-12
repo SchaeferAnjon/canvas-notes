@@ -35,7 +35,7 @@ for (const [skin, tone] of [
   ['sky', '浅色天青'],
   ['petrol', '深色深湖'],
 ] as const) {
-  test(`设置 › 插件：开关都贴行右边，离右 12，和「在右栏打开登录」「现在更新」右边齐（${tone}）`, async () => {
+  test(`设置 › 插件：开关都贴行右边，离右 12，和「设置 · 打开」右边齐（${tone}）`, async () => {
     const run = await launch({ 'a.md': '# a\n' }, {}, skinned(skin))
     const { page, app } = run
     try {
@@ -43,20 +43,16 @@ for (const [skin, tone] of [
       await page.keyboard.press('Meta+,')
       await expect(dlg(page)).toBeVisible()
       await dlg(page).getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '插件', exact: true }).click()
-      const we = dlg(page).getByRole('region', { name: '微信读书' })
-      const login = we.getByRole('group', { name: '微信读书登录' }).getByRole('button', { name: '在右栏登录' })
-      await expect(login).toBeVisible()
-      // 微信读书三个开关：启用、划线插进左边开着的文档、划线和想法同步进「阅读」
+      // 微信读书的开关、登录那一块 2026-12-12 起搬进它的设置整页（task-0cdg7）：这里和别的插件一样只剩「启用」和「设置 · 打开」
       const wr = await rightGap(page, '.plug-set[aria-label="微信读书"] .pair > .sw-toggle')
-      expect(wr).toHaveLength(3)
-      expect(wr).toEqual([12, 12, 12])
+      expect(wr).toEqual([12])
       // 同段的按钮：右边和开关齐（同一个 x）
-      const xs = await page.locator('.plug-set[aria-label="微信读书"] .pair > .sw-toggle, .plug-set[aria-label="微信读书"] .wr-acct > button').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().right)))
-      expect(xs).toHaveLength(4)
+      const xs = await page.locator('.plug-set[aria-label="微信读书"] .pair > .sw-toggle, .plug-set[aria-label="微信读书"] .pair > .btn').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().right)))
+      expect(xs).toHaveLength(2)
       expect(new Set(xs).size).toBe(1)
       // 同页别的插件的「启用」开关、拦广告进设置整页的「打开」也离右 12
       const all = await rightGap(page, '.plug-set .pair > .sw-toggle')
-      expect(all.length).toBeGreaterThanOrEqual(6)
+      expect(all.length).toBeGreaterThanOrEqual(5)
       expect(new Set(all)).toEqual(new Set([12]))
       expect(await rightGap(page, '.plug-set[aria-label="拦广告"] .pair > .btn')).toEqual([12])
       await winShot(run, `plugins-after-${skin}`)

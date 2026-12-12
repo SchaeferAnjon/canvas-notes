@@ -14,6 +14,8 @@ import { pageClipped, pageDestAsk } from '../web-notes/flow'
 import { titleOf } from '../../shared/layout'
 import { folderLabel } from '../vault-name'
 import { t } from '../../shared/i18n'
+import { FitChip, ZoomChip } from './ZoomChip'
+import { useFit, useSiteZoom } from './web-zoom'
 
 /** 中间栏里的宽网页标签：一个网页单独开成一个标签读 */
 export function WebTab(props: {
@@ -32,6 +34,13 @@ export function WebTab(props: {
   const view = useRef<WebviewEl | null>(null)
   const body = useRef<HTMLDivElement>(null)
   const [wc, setWc] = useState<number | null>(null)
+  /** 这个网站的缩放比例：不是 100% 时地址框右端出放大镜（task-yyllz） */
+  const zoom = useSiteZoom(wc ?? undefined)
+  const fit = useFit(wc ?? undefined)
+  // 中间开成一页的网页：网页缩放照「占满」那一份记（task-2avo0）
+  useEffect(() => {
+    if (wc !== null) window.cnWeb.zoomPlace([wc], 'wide')
+  }, [wc])
   const [nav, setNav] = useState<NavState | null>(null)
   const [title, setTitle] = useState('')
   const [address, setAddress] = useState(decodeUrl(props.url))
@@ -119,6 +128,8 @@ export function WebTab(props: {
         >
           <Codicon name="globe" size={13} />
           <input ref={addr} aria-label="网址" value={address} onChange={(e) => setAddress(e.target.value)} onFocus={(e) => e.currentTarget.select()} />
+          <FitChip id={wc ?? undefined} fit={fit} className="abtn" />
+          <ZoomChip id={wc ?? undefined} zoom={zoom} className="abtn" />
         </form>
         <button className="iconbtn" aria-label={t('剪藏这一页')} title={t('剪藏这一页')} onClick={() => void clipPage()}>
           <Codicon name="quote" size={14} />

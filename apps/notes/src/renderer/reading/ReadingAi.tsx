@@ -24,7 +24,7 @@ import { openEnginePick } from '@cn/ai-chat/ai-picker'
 import { aiErrorCode } from '../../shared/ai-errors'
 import { LoginCard } from '../ai-setup'
 import { AnswerTurn, UserTurn } from '@cn/ai-chat/turns'
-import { AiHead, AwayBar, type DockNav, type OlderChat } from '../ai-head'
+import { AiHead, type DockNav, type OlderChat, useFollowActs } from '../ai-head'
 import { type SeenItem, SeenStrip } from '@cn/ai-chat/seen'
 import { AiInput, type Lead, MatMsg, sendText, useComposer, useConvPick } from '@cn/ai-chat/composer'
 import { QueuedAsks } from '@cn/ai-chat/queued'
@@ -109,7 +109,7 @@ const anchorOf = (el: HTMLElement): PopAnchor => {
 export function ReadingAi(props: {
   pdf: string
   hidden: boolean
-  /** 对话菜单、看别处的对话时「这是在…问的 · 回到…」（D 组 CN-132；读 PDF 的对话从别处点开时也用这一套显示、接着问） */
+  /** 对话菜单、「看得到」⌄ 单子里的「切换到这一页的对话」（D 组 CN-132；读 PDF 的对话从别处点开时也用这一套显示、接着问） */
   nav: DockNav
   onShowNote(id: string): void
   onOpenHtml(path: string): void
@@ -345,8 +345,10 @@ export function ReadingAi(props: {
     // 网页那一处（task-6cxtc）：还没定这个网页记到哪篇先问一句，取消就不发（字留在输入框里）；
     // 视频问答块「接着问」那一串记进那块问答所在的那篇，不问
     if (R.sendsToWebNote(pdf) && !(await ensureBeforeSend(r.pending?.web?.url ?? pdf.slice(4)))) return
+    // 输入框里 @ 点名的文档：跟着这一问交给 AI，问的那条里画成胶囊（同 AI 对话）
+    const mentions = c.mentions
     c.clear()
-    void R.send(pdf, text, [], { ...(page ? { page } : {}), ...(mats.length ? { mats } : {}) })
+    void R.send(pdf, text, [], { ...(page ? { page } : {}), ...(mats.length ? { mats } : {}), ...(mentions.length ? { mentions } : {}) })
   }
 
   /**
@@ -368,8 +370,9 @@ export function ReadingAi(props: {
     if (r.running !== null) return send(r.state.page || 1)
     const text = input.trim()
     const mats = c.plain()
+    const mentions = c.mentions
     c.clear()
-    window.dispatchEvent(new CustomEvent(R.ASK_PAGE, { detail: { src: pdf, text, ...(mats.length ? { mats } : {}) } }))
+    window.dispatchEvent(new CustomEvent(R.ASK_PAGE, { detail: { src: pdf, text, ...(mats.length ? { mats } : {}), ...(mentions.length ? { mentions } : {}) } }))
   }
 
   const running = r.running !== null
@@ -601,6 +604,7 @@ export function ReadingAi(props: {
           full: `${stemOf(pdf)}.pdf · ${r.pages ? tNow('第 {p} / {n} 页', { p: page, n: r.pages }) : tNow('第 {p} 页', { p: page })}`,
         }
   const recOn = sw.main && !!targetName && !!target
+  const follow = useFollowActs(props.nav)
   const seeItems: SeenItem[] = [
     ...(r.pages > 0
       ? [
@@ -619,12 +623,9 @@ export function ReadingAi(props: {
   return (
     <aside className="right aicell reading-ai ai" aria-label="边读边问 AI" hidden={props.hidden}>
       <AiHead label={label} nav={props.nav} newTip="新对话：现在这段收进对话菜单，能切回；笔记都留着" newDisabled={R.busy(r)} onNew={() => void R.newChat(pdf)} older={props.nav.away ? undefined : olderItems} />
-      {/* 看得到（2026-11-27 方案 2，@cn/ai-chat SeenStrip）：这份 PDF · 第几页 / 共几页 | ✓ 全文 | 记入 | 笔记几轮；看别处的对话时换成「这是在…问的」 */}
-      {props.nav.away && !props.nav.onPage ? (
-        <AwayBar nav={props.nav} />
-      ) : (
-      <SeenStrip testid="reading-sees" main={seeMain} items={seeItems} />
-      )}
+      {/* 看得到（2026-11-27 方案 2，@cn/ai-chat SeenStrip）：这份 PDF · 第几页 / 共几页 | ✓ 全文 | 记入 | 笔记几轮。
+          读 PDF 这一套的对话每一问都落在这份的某一页上，换到别的页留着它时也照旧写这份（AI 下一问看的就是它）；⌄ 单子里「切换到《Y》的 AI ⌥⌘J」 */}
+      <SeenStrip testid="reading-sees" main={seeMain} items={seeItems} actions={follow} />
       {/* 对话目录（task-3e53q「三、b」）：问过一问就在右边贴边出一列短横线 */}
       <div className={'msgs-box' + (asked ? ' toc' : '')}>
       <div
@@ -741,7 +742,7 @@ export function ReadingAi(props: {
                 })}
             place={replyPlace}
             link={{ key: readKey(pdf), msg: open.msg }}
-            onSend={(text, mats) => void R.sendSide(pdf, open.id, text, mats)}
+            onSend={(text, mats, mentions) => void R.sendSide(pdf, open.id, text, mats, mentions)}
             onStop={() => R.stopSide(pdf, open.id)}
             onClose={() => R.closeSide(pdf)}
             onNew={() => void R.newSideOn(pdf, open.id)}
@@ -795,6 +796,8 @@ export function ReadingAi(props: {
         onSend={() => send()}
         onStop={() => R.stop(pdf)}
         onNotice={props.onNotice}
+        // @ 候选用宿主那一份（同右栏 AI）；/ 菜单开着时没有
+        at={sl.open ? null : undefined}
         list={list}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return
@@ -902,6 +905,7 @@ function Msg(p: {
         <UserTurn
           text={m.text}
           {...(m.mats ? { mats: m.mats } : {})}
+          {...(m.mentions ? { mentions: m.mentions } : {})}
           // 框的那块（或整页）：放在这一问的气泡最上面
           image={m.image ? { src: vaultImg(m.image), alt: m.page ? `第 ${m.page} 页框的那块` : '框的那块' } : null}
           // 以前粘贴的图（没有材料那时候）照旧画在气泡上面；带材料的图在气泡里那一排列表里
@@ -991,6 +995,13 @@ function Msg(p: {
           )}
           {m.change && <ChangeBlock change={m.change} onRevert={p.onRevert} onOpen={p.onOpen} />}
           {m.warn && <div className="noted err">{m.warn}</div>}
+          {/* 这一问写进笔记的链接库里找不到（task-r79us）：和 AI 对话回答下面那一行同一个样子 */}
+          {m.alert && (
+            <div className="aiwarn" role="status" data-testid="ai-alert">
+              <Codicon name="warning" size={12} className="ic" />
+              <span>{m.alert}</span>
+            </div>
+          )}
           {m.viz?.state === 'making' && (
             <div className="vizpill" role="status">
               <Codicon name="loading" size={14} className="spin" />

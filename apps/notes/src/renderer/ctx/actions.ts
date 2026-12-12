@@ -59,6 +59,8 @@ export interface AppActions {
   noticeDrop(text: string): void
   /** 底栏说「…开在后面的标签里了」（AI 回答里 ⇧⌘点，task-3e53q）：切到那个标签（is 认）时这句收掉 */
   noticeBehind(text: string, is: (tab: Tab) => boolean): void
+  /** 打开搜索（⌘K），搜索框里先填上 q（「库中未找到「…」」旁边的「搜索」，task-r79us） */
+  search(q: string): void
   /** 底栏提示带「撤回」（白板上一次改了两篇：卡拖进另一个标签里的文档） */
   noticeUndo(text: string, run: () => void): void
   /**

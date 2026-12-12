@@ -322,7 +322,7 @@ test('侧栏多了「对外接口」（AI 那段第二项），搜「MCP」跳�
   const { page } = run
   try {
     await page.keyboard.press('Meta+Comma')
-    await expect(nav(page).locator('.si')).toHaveCount(20)
+    await expect(nav(page).locator('.si')).toHaveCount(21)
     await dlg(page).getByRole('textbox', { name: '搜设置' }).fill('MCP')
     await dlg(page).getByRole('textbox', { name: '搜设置' }).press('Enter')
     await expect(dlg(page).getByRole('heading', { name: '对外接口' })).toBeVisible()

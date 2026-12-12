@@ -7,6 +7,7 @@
  * 问答写进同一篇文件：挂在那块讲解下面的 `> [!side]`（@cn/format doc-side.ts，和文档里开的是同一份、同一条旁支的会话，side-core.ts）。
  * 那篇在编辑器里开着就改编辑器（不进撤销，同文档里的旁支），没开着先比后写进文件；问框选了「只问不记」的只留在问框里（mem）。
  */
+import type { Mention } from '@cn/ai-chat/mentions'
 import { type CodiconName } from '@cn/design'
 import { type DocAiBlock, foldQuote, mdPlain, rawQuoteOf, sideInsert, sideRemove } from '@cn/format'
 import { Transaction } from '@codemirror/state'
@@ -202,7 +203,7 @@ function sidesOf(spot: Spot, b: DocAiBlock | null): MemSide[] {
 }
 
 /** 问：交给 ai:side，答好了写进那块讲解下面（新开的写在最后，接着问的写在那条最后一块后面） */
-async function send(spot: Spot, open: Open, text: string, mats: Material[], how: { engine: AiPick['engine']; req: { model?: string; effort?: string } }) {
+async function send(spot: Spot, open: Open, text: string, mats: Material[], how: { engine: AiPick['engine']; req: { model?: string; effort?: string } }, mentions: Mention[] = []) {
   const b = spot.path ? spot.find(spot.text) : null
   if (spot.path && !b) return app().notice(tNow('原讲解已不存在'))
   const side = open.first !== null ? sidesOf(spot, b).find((s) => foldQuote(s.quote) === foldQuote(open.quote) && s.turns[0]?.q === open.first) : undefined
@@ -234,6 +235,7 @@ async function send(spot: Spot, open: Open, text: string, mats: Material[], how:
     ...(spot.path ? {} : { body: spot.body ?? '' }),
     where: spot.where,
     mats,
+    mentions,
     how,
   })
   const now = st.pend.find((p) => p.id === id)
@@ -522,7 +524,7 @@ function OpenSide(p: { spot: Spot; sides: MemSide[]; groups: { key: string; quot
       dock={spot.dock ?? null}
       {...(spot.replies ? { place: spot.replies } : {})}
       picks={cp.picks}
-      onSend={(text, mats) => void send(spot, open, text, mats, { engine: cp.pick.engine, req: cp.req })}
+      onSend={(text, mats, mentions) => void send(spot, open, text, mats, { engine: cp.pick.engine, req: cp.req }, mentions)}
       onStop={() => {
         const x = s.pend.find((y) => y.host === spot.host && y.running && foldQuote(y.quote) === foldQuote(open.quote))
         if (x) void window.cn.aiTurnStop(x.id)

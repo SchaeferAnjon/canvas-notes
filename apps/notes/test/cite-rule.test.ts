@@ -13,13 +13,17 @@ describe('系统提示', () => {
       expect(s).toContain(CITE_RULE)
       expect(s).toContain(CITE_FIND)
     }
-    expect(CITE_RULE).toContain('[字](路径.md#L起-L止)')
+    // 笔记一律写 [[笔记名]]（task-r79us：以前写 [字](从库根写的路径%20…)，记进子文件夹的笔记就点不开）
+    expect(CITE_RULE).toContain('[[笔记名]]')
+    expect(CITE_RULE).toContain('[[文件夹/笔记名]]')
+    expect(CITE_RULE).toContain('[[笔记名#L起-L止]]')
+    expect(CITE_RULE).not.toContain('笔记某几行：[字](路径.md')
     expect(CITE_RULE).toContain('[第 N 页](路径.pdf#page=N&rect=x,y,w,h)')
     expect(CITE_RULE).toContain('#:~:text=')
     expect(CITE_RULE).toContain('canvas-notes://commit/')
     expect(CITE_RULE).toContain('不编行号、不编页码')
-    expect(AGENT_VERSION).toBe(8)
-    expect(TUTOR_VERSION).toBe(8)
+    expect(AGENT_VERSION).toBe(9)
+    expect(TUTOR_VERSION).toBe(9)
     // 读 PDF：这份 PDF 的页照旧
     expect(TUTOR_SYSTEM).toContain('[第 4 页](#page=4)')
   })

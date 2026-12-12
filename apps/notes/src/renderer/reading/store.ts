@@ -3,6 +3,8 @@
  * 对话、问过的地方、框好还没发的那块、笔记读回来的段、要跳到哪、要看笔记哪一段。
  * 存盘的部分（看到哪页、对话）交给主进程存在软件设置目录；笔记本身在库里。
  */
+import type { Mention } from '@cn/ai-chat/mentions'
+import { newMsgId } from '../msg-id'
 import { type AskSection, blocksText, CONFUSED, confusedAsk, confusedOf, DEFAULT_KINDS, type HlKind, documentBlocks, notePathFor, UNPLACED, PREREQ, parseReadingNote, type PdfBlock, pageBlocks, type Rect } from '@cn/format'
 import { useSyncExternalStore } from 'react'
 import { setHlKindsNow } from './hl-kinds'
@@ -26,6 +28,7 @@ import { ASK_THIS, sideName as nameOf } from '../side/name'
 import { backLabel, fragmentUrl } from '../../shared/web-link'
 import { pageHead } from '../../shared/read-along'
 import { ipcOn } from '../crash/ipc'
+import { missingAlert } from '../missing-links'
 
 /** 框好、还没发的那一块（右栏输入框里那张小图） */
 export interface Pending {
@@ -72,6 +75,8 @@ export interface Queued {
   mats?: Material[]
   /** 点明接着哪一处问（笔记里「看不懂」那一段的「问 AI」）：不管现在看的是哪一页 */
   thread?: string
+  /** 输入框里 @ 点名的文档 */
+  mentions?: Mention[]
 }
 
 export interface Reading {
@@ -104,7 +109,8 @@ export interface Reading {
   note: { path: string; text: string; sections: AskSection[] }
   /** 让 PDF 翻过去、框闪两下 */
   /** text：引的那句原文（AI 回答里的页码链接带的）：PdfTab 拿它找是哪一段，找到了跳到那段、那段闪（页码链接跳到段） */
-  jump: { page: number; rect?: Rect; text?: string; seq: number } | null
+  /** still：只闪不滚（悬停指着中间正开着的这份的链接，task-rl73y） */
+  jump: { page: number; rect?: Rect; text?: string; still?: boolean; seq: number } | null
   /** 让笔记滚到那一段、外圈亮一下 */
   focus: { id: string; seq: number } | null
   /** 让 AI 滚到那次对话、外圈亮一下 */
@@ -284,8 +290,7 @@ export function takeAiFocus(): boolean {
   return w
 }
 
-let seq = Date.now()
-const nextSeq = () => ++seq
+const nextSeq = newMsgId
 
 // ---------- 读进来、存回去 ----------
 
@@ -633,13 +638,14 @@ export async function cropOf(pdf: string, page: number, rect?: Rect) {
  * 发出去：有框好的那块就新开一处；没有就接着上一处追问（还没问过、上一处在别的页时，问的是正在看的这一页；o.thread 点明接着哪一处）。
  * 回答出来以后在后台记进笔记，不让人等。
  */
-export async function send(pdf: string, text: string, pasted: string[] = [], o: { page?: number; mats?: Material[]; thread?: string } = {}) {
+export async function send(pdf: string, text: string, pasted: string[] = [], o: { page?: number; mats?: Material[]; thread?: string; mentions?: Mention[] } = {}) {
   const r = get(pdf)
   const mats = o.mats ?? []
+  const mentions = o.mentions ?? []
   if (!text.trim() && !mats.length) return
   if (r.running !== null) {
     // 还在答上一问：排在队尾，答完依次发（CN-28/30）。点浮条按钮、输入框回车、⌘↵ 都走这里
-    update(pdf, (x) => ({ queued: [...x.queued, { text: text.trim(), pasted, ...(o.page ? { page: o.page } : {}), ...(mats.length ? { mats } : {}), ...(o.thread ? { thread: o.thread } : {}) }] }))
+    update(pdf, (x) => ({ queued: [...x.queued, { text: text.trim(), pasted, ...(o.page ? { page: o.page } : {}), ...(mats.length ? { mats } : {}), ...(o.thread ? { thread: o.thread } : {}), ...(mentions.length ? { mentions } : {}) }] }))
     return
   }
   // 一开始就记下「在发了」（不等建对话、存截图那几步）：连点两下第二下进不来；
@@ -648,7 +654,7 @@ export async function send(pdf: string, text: string, pasted: string[] = [], o: 
   const p = r.pending
   update(pdf, (x) => ({ running: aiId, sent: x.sent + 1, pending: null }))
   try {
-    await ask(pdf, aiId, p, text, pasted, mats, o.thread)
+    await ask(pdf, aiId, p, text, pasted, mats, o.thread, mentions)
   } finally {
     if (p?.url) URL.revokeObjectURL(p.url)
     update(pdf, () => ({ running: null }))
@@ -662,7 +668,7 @@ function sendQueued(pdf: string) {
   if (!q) return
   update(pdf, () => ({ queued: rest }))
   if (q.page) void sendWithPage(pdf, q)
-  else void send(pdf, q.text, q.pasted, { ...(q.mats ? { mats: q.mats } : {}), ...(q.thread ? { thread: q.thread } : {}) })
+  else void send(pdf, q.text, q.pasted, { ...(q.mats ? { mats: q.mats } : {}), ...(q.thread ? { thread: q.thread } : {}), ...(q.mentions ? { mentions: q.mentions } : {}) })
 }
 
 /** 这份 PDF 的对话在子 Agent 条里认的 key（主进程 readingLater 同一个写法） */
@@ -703,15 +709,15 @@ async function sendWithPage(pdf: string, q: Queued) {
     } catch {
       // PDF 已经关了、还没打开：只发字，不丢这一问
     }
-    return send(pdf, q.text, q.pasted, q.mats ? { mats: q.mats } : {})
+    return send(pdf, q.text, q.pasted, { ...(q.mats ? { mats: q.mats } : {}), ...(q.mentions ? { mentions: q.mentions } : {}) })
   }
-  const ask = new CustomEvent<{ src: string; text: string; taken?: boolean }>(ASK_PAGE, { detail: { src: pdf, text: q.text } })
+  const ask = new CustomEvent<{ src: string; text: string; mats?: Material[]; mentions?: Mention[]; taken?: boolean }>(ASK_PAGE, { detail: { src: pdf, text: q.text, ...(q.mats ? { mats: q.mats } : {}), ...(q.mentions ? { mentions: q.mentions } : {}) } })
   window.dispatchEvent(ask)
-  if (!ask.detail.taken) return send(pdf, q.text, q.pasted, q.mats ? { mats: q.mats } : {})
+  if (!ask.detail.taken) return send(pdf, q.text, q.pasted, { ...(q.mats ? { mats: q.mats } : {}), ...(q.mentions ? { mentions: q.mentions } : {}) })
 }
 
 /** at：点明接着哪一处（send 的 o.thread） */
-async function ask(pdf: string, aiId: number, p: Pending | null, text: string, pasted: string[], mats: Material[], at?: string) {
+async function ask(pdf: string, aiId: number, p: Pending | null, text: string, pasted: string[], mats: Material[], at?: string, mentions: Mention[] = []) {
   const r = get(pdf)
   const now = Date.now()
   // 谁来答、模型、effort：这份 PDF 的对话选的（没选过用「AI 对话」那一行），回答头上写全
@@ -784,6 +790,7 @@ async function ask(pdf: string, aiId: number, p: Pending | null, text: string, p
     ...(image ? { image } : {}),
     ...(pasted.length ? { pasted } : {}),
     ...(mats.length ? { mats } : {}),
+    ...(mentions.length ? { mentions } : {}),
   }
   const aiMsg: ReadingMsg = { id: aiId, role: 'ai', thread: th.id, text: '', time: now, page: th.page, engine, read: readOf(th, '', [], how), by }
   update(pdf, (x) => ({
@@ -823,6 +830,7 @@ async function ask(pdf: string, aiId: number, p: Pending | null, text: string, p
     ...req,
     // 引用的材料（多段引用方向 B）：主进程交给引擎时照旧是 ①②、后面按同一套编号列出每块；后面记笔记也用它
     ...(mats.length ? { mats } : {}),
+    ...(mentions.length ? { mentions: mentions.map((m) => m.path) } : {}),
     ...(formulas.length ? { formulas } : {}),
   })
   const full = res.text || get(pdf).state.msgs.find((m) => m.id === aiId)?.text || ''
@@ -865,9 +873,12 @@ function told(pdf: string, th: ReadingThread, side?: { quote: string; ask?: stri
 
 /** 这一问的提交（「改了 N 个文件 · 撤回」）或没提交上的那句 */
 function changeOf(res: AskResult): Partial<ReadingMsg> {
-  if (res.commit) return { change: { commit: res.commit, kinds: res.kinds ?? {}, ...(res.moved ? { moved: res.moved } : {}) } }
-  if (res.failed) return { warn: `已修改，提交失败：${res.failed.failed}` }
-  return {}
+  // 这一问写进笔记、库里找不到的链接：回答下面一行（同 AI 对话，task-r79us）
+  const alert = missingAlert(res.missing)
+  const more = alert ? { alert } : {}
+  if (res.commit) return { change: { commit: res.commit, kinds: res.kinds ?? {}, ...(res.moved ? { moved: res.moved } : {}) }, ...more }
+  if (res.failed) return { warn: `已修改，提交失败：${res.failed.failed}`, ...more }
+  return more
 }
 
 /** 撤回这一问 AI 的改动（反向提交）；撤回好了记在那条消息上 */
@@ -1008,7 +1019,7 @@ function roundHistory(r: Reading, side: ReadingSide): string {
 }
 
 /** 旁支里问一句：空着就是「讲讲这句」。旁支不往主对话里加东西；答完记进笔记（挂在被问那一问的回答后面） */
-export async function sendSide(pdf: string, id: string, text: string, mats: Material[] = []) {
+export async function sendSide(pdf: string, id: string, text: string, mats: Material[] = [], mentions: Mention[] = []) {
   const r = get(pdf)
   const side = sidesOf(r).find((s) => s.id === id)
   if (!side || r.sideRunning[id] !== undefined) return
@@ -1022,7 +1033,7 @@ export async function sendSide(pdf: string, id: string, text: string, mats: Mate
   const aiId = nextSeq()
   // 记不记按发问那一刻算：这条旁支单拨过（框头的小标签）照它，没拨过跟「旁支」开关
   const noNote = !(side.note ?? noteSwitchNow(kindOf(pdf, th)).side)
-  const user: ReadingMsg = { id: nextSeq(), role: 'user', thread: th.id, text: q, time: now, ...(mats.length ? { mats } : {}), ...(noNote ? { noNote: true as const } : {}) }
+  const user: ReadingMsg = { id: nextSeq(), role: 'user', thread: th.id, text: q, time: now, ...(mats.length ? { mats } : {}), ...(mentions.length ? { mentions } : {}), ...(noNote ? { noNote: true as const } : {}) }
   const ai: ReadingMsg = { id: aiId, role: 'ai', thread: th.id, text: '', time: now, engine: pick.engine, by }
   setSides(pdf, (all) => all.map((s) => (s.id === id ? { ...s, msgs: [...s.msgs, user, ai] } : s)))
   update(pdf, (x) => ({ sideRunning: { ...x.sideRunning, [id]: aiId } }))
@@ -1052,6 +1063,7 @@ export async function sendSide(pdf: string, id: string, text: string, mats: Mate
       ...req,
       side: { id, history: roundHistory(cur, side), quote: side.quote, ...(ask ? { ask } : {}), ...(title ? { title } : {}), ...(cur.state.newChatAt && parentTime < cur.state.newChatAt ? { fresh: true } : {}) },
       ...(mats.length ? { mats } : {}),
+      ...(mentions.length ? { mentions: mentions.map((m) => m.path) } : {}),
     })
   } catch (e) {
     res = { text: '', error: noteErr(e) }
@@ -1289,6 +1301,9 @@ export async function noteAsk(pdf: string, aiId: number, sideId?: string): Promi
   if (!ai || ai.role !== 'ai' || user?.role !== 'user' || !ai.text.trim() || ai.error || ai.note === 'writing') return
   const th = r.state.threads.find((t) => t.id === (side?.thread ?? ai.thread))
   if (!th) return
+  // 旁支挂在被问那条回答下面：那条回答还没记进笔记（记笔记关着时答的、撤回过的），先把它记进去
+  const of = side ? r.state.msgs.find((m) => m.id === side.msg) : undefined
+  if (of && of.note !== 'done') await noteAsk(pdf, of.id)
   patchNote(pdf, aiId, sideId, { note: 'writing', noteError: undefined })
   try {
     const tg = await noteTarget(pdf, th)
@@ -1310,8 +1325,18 @@ export async function noteAsk(pdf: string, aiId: number, sideId?: string): Promi
       thread: th,
       user: firstCmd ? { ...user, text: th.cmd!, mats: [] } : user,
       ai,
-      // 同一条旁支接着问的不再引一遍那一句（笔记里接在它前一问后面，读回来归成同一条旁支）；这条旁支还没记过的照样引
-      ...(side ? { side: { quote: side.msgs.some((m) => m.notePath && m.id !== aiId) ? '' : side.quote, ...(parent ? { parent } : {}), of: side.msg } } : {}),
+      // 旁支挂在被问那条回答下面（[!side] 块，task-f4tbd）：前几轮回答的编号、第一问认出是同一条旁支，接着问的接在它后面
+      ...(side
+        ? {
+            side: {
+              quote: side.quote,
+              ...(parent ? { parent } : {}),
+              of: side.msg,
+              prev: side.msgs.slice(0, i).flatMap((m) => (m.role === 'ai' ? [m.id] : [])),
+              first: side.msgs.find((m) => m.role === 'user')?.text ?? user.text,
+            },
+          }
+        : {}),
       place: !side && ai.pre && looseOf(pdf, th) ? { heading: PREREQ } : { heading: await headingOf(pdf, th), ...(/\.pdf$/i.test(pdf) && th.page > 0 ? { page: th.page } : {}) },
       ...(from ? { from } : {}),
       ...(tg.create ? { create: tg.create } : {}),
@@ -1413,8 +1438,8 @@ export async function makeViz(pdf: string, aiId: number) {
 
 // ---------- 跳转 ----------
 
-export function jumpTo(pdf: string, page: number, rect?: Rect, text?: string) {
-  update(pdf, () => ({ jump: { page, ...(rect ? { rect } : {}), ...(text ? { text } : {}), seq: nextSeq() } }))
+export function jumpTo(pdf: string, page: number, rect?: Rect, text?: string, still?: boolean) {
+  update(pdf, () => ({ jump: { page, ...(rect ? { rect } : {}), ...(text ? { text } : {}), ...(still ? { still } : {}), seq: nextSeq() } }))
 }
 
 export function focusSection(pdf: string, id: string) {

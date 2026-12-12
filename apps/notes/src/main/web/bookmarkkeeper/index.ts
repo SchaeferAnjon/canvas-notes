@@ -245,6 +245,20 @@ function storageChange(a: 'local' | 'sync', patch: Record<string, unknown>, remo
   broadcast({ type: 'storage', area: a, changes })
 }
 
+/** 书签管家的设置整页读写 BookmarkKeeper 自己存的设置（storage.local，和它的整理书签页同一份）；改了照 chrome.storage.onChanged 告诉开着的页面 */
+export const extLocal = (key: string): unknown => structuredClone(store().local[key])
+export const setExtLocal = (patch: Record<string, unknown>) => storageChange('local', patch, [])
+
+/** 新网页标签的情况：找到了插件就有 url，还有它的版本、快捷书签存在哪 */
+export const newtabInfo = (): NewTabInfo => (source ? { url: NEWTAB_URL, from: source.from, dir: source.dir, version: source.version, quickLinks: quick.where() } : { url: null })
+
+/**
+ * BookmarkKeeper 的页面要开它自己的设置页（新标签页上的「设置」、整理书签页的「设置」和「先填 API Key」）时，
+ * 改开书签管家插件的设置整页：AI 模型、快捷书签同步都搬到了那里，只留一处（task-0cdg7）。page 是整页里的哪一页
+ */
+let openOptions: ((page: 'general' | 'ai') => void) | null = null
+export const onOpenOptions = (fn: (page: 'general' | 'ai') => void) => void (openOptions = fn)
+
 /** 「⋯ › 稍后再看」：放进 BookmarkKeeper 自己的「Saved for later」（storage.local 的 deferred，和它的新标签页同一份） */
 export function laterHas(url: string): boolean {
   const list = store().local.deferred
@@ -427,7 +441,7 @@ export async function setupBookmarkKeeper(d: Deps): Promise<void> {
     return serveFile(url)
   })
 
-  ipcMain.handle('web:newtab', (): NewTabInfo => (source ? { url: NEWTAB_URL, from: source.from, dir: source.dir, version: source.version, quickLinks: quick.where() } : { url: null }))
+  ipcMain.handle('web:newtab', (): NewTabInfo => newtabInfo())
   ipcMain.on('web:tabs', (e, list: unknown) => {
     if (e.sender.id !== d.window()?.webContents.id || !Array.isArray(list)) return
     tabs = list.filter((t): t is TabMirror => !!t && typeof t.id === 'string' && typeof t.url === 'string')
@@ -481,6 +495,11 @@ export async function setupBookmarkKeeper(d: Deps): Promise<void> {
           return undefined
         }
         if (method === 'sendNativeMessage') return quick.handle(args[1])
+        if (method === 'openOptionsPage') {
+          if (!openOptions) throw new Error('书签管家的设置还没准备好')
+          openOptions(args[0] === 'general' ? 'general' : 'ai')
+          return undefined
+        }
         throw new Error(`chrome.runtime.${method} 还没有`)
     }
     throw new Error(`chrome.${ns} 还没有`)

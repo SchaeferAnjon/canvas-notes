@@ -59,7 +59,7 @@ const btnOf = (it: BarItem, place: BarPlace): BarBtn => ({ ...it, label: it.mine
 /** 某一处的小条：条上（竖线前、竖线后）、⋯ 里 */
 export function barView(bar: BarConfig, mine: readonly AiCmd[], place: BarPlace): { main: BarBtn[]; tail: BarBtn[]; more: BarBtn[] } {
   const v = barAt(bar, ownsOf(mine), place)
-  // 设置 › 视频和翻译 › 范围里关了这一处的翻译：「翻译」那颗不出（PDF 看「PDF」，网页、HTML 看「选中的文字」）
+  // 设置 › 翻译 › 范围里关了这一处的翻译：「翻译」那颗不出（PDF 看「PDF」，网页、HTML 看「选中的文字」）
   const tr = trScopeOn(place === 'pdf' ? 'pdf' : 'sel')
   const keep = (x: BarItem) => tr || x.id !== 'translate'
   return { main: v.main.filter(keep).map((x) => btnOf(x, place)), tail: v.tail.filter(keep).map((x) => btnOf(x, place)), more: v.more.filter(keep).map((x) => btnOf(x, place)) }

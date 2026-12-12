@@ -275,7 +275,8 @@ test('AI 对话：答的时候输入框边上一道光绕着走，答完停成�
     await send(page, '残差网络为什么能训练得更深？')
     const glow = ai(page).getByTestId('ai-input-glow')
     await expect(glow).toHaveAttribute('data-mode', 'loop')
-    const spin = () => glow.evaluate((el) => getComputedStyle(el.querySelector('.rot')!).transform)
+    // 光沿四边走（四条边各一截，只平移；task-3pz4m 以前是锥形渐变转圈）：隔一会儿位置不一样
+    const spin = () => glow.evaluate((el) => [...el.querySelectorAll('.beam')].map((b) => getComputedStyle(b).transform).join('|'))
     const s1 = await spin()
     await page.waitForTimeout(300)
     expect(await spin()).not.toBe(s1)

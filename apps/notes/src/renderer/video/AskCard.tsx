@@ -17,6 +17,7 @@ import { fitPick, pickLabel, resolvePick } from '@cn/ai-engines/shared'
 import { titleOf as titleOfPath } from '../../shared/layout'
 import { fmtTime, watchUrl } from '../../shared/video'
 import { AiPicker, engineFamily, type Family } from '@cn/ai-chat/ai-picker'
+import { useAt, useComposer } from '@cn/ai-chat/composer'
 import { AiIcon } from '../engine-logo'
 import { composing } from '../ime'
 import { useKeys } from '../keys'
@@ -31,7 +32,7 @@ import { AnswerRow } from '../answer-row'
 import { askPlace, type Place } from './ask-place'
 import { AiError } from '@cn/ai-chat/ai-error'
 import { t as tNow } from '../../shared/i18n'
-import { useTick, videoHost, videoStateOf } from './store'
+import { centerNow, useTick, videoHost, videoStateOf } from './store'
 import { useNoteSwitch } from '../ai-note-switch'
 import { hideToolMarkup } from '../../shared/tool-markup'
 import './ask-card.css'
@@ -101,9 +102,14 @@ export function AskCard({ wcId, pageUrl }: { wcId: number; pageUrl: string }) {
 
 function Card({ c, pageUrl }: { c: AskCardState; pageUrl: string }) {
   const ref = useRef<HTMLDivElement>(null)
-  const input = useRef<HTMLTextAreaElement>(null)
   const body = useRef<HTMLDivElement>(null)
-  const [q, setQ] = useState('')
+  // 输入框的字和 @ 点名的文档：和 AI 输入框同一套（@cn/ai-chat 的 useComposer、useAt），打 @ 弹同一份笔记列表
+  const box = useComposer((text) => centerNow()?.notice(text))
+  const input = box.ta
+  const q = box.text
+  const setQ = (v: string | ((x: string) => string)) => box.setText(v)
+  const inBox = useRef<HTMLDivElement>(null)
+  const at = useAt(box, undefined, inBox)
   const [destOpen, setDestOpen] = useState(false)
   const vision = useVisionPick()
   /** 写在问框里的键照命令表（esc、回车、换行这类固定的也从那里取） */
@@ -178,9 +184,11 @@ function Card({ c, pageUrl }: { c: AskCardState; pageUrl: string }) {
 
   const ask = (text: string) => {
     if (!vision.pick || asking) return
-    setQ('')
+    // 输入框里打的这一句才带 @ 点名的（点建议、再问一次问的是别的话）
+    const named = text === q ? box.mentions : []
+    box.clear()
     input.current?.blur()
-    void askCardQuestion(text, vision.pick, pageUrl)
+    void askCardQuestion(text, vision.pick, pageUrl, named)
   }
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key !== 'Escape' || e.defaultPrevented || composing(e)) return
@@ -349,20 +357,30 @@ function Card({ c, pageUrl }: { c: AskCardState; pageUrl: string }) {
         // 旁支多长、回答区滚到哪都看得见输入框，问框也不往上长、不挡视频；上面一条细线和滚着的问答分开
         <div className="ak-dock side-dock" ref={setDock} data-testid="ak-side-dock" />
       ) : (
-      <div className="ak-in" data-testid="ak-in">
+      <div className="ak-in" data-testid="ak-in" ref={inBox}>
+        {at.menu}
+        <div className={'ak-tx ment-host' + (at.layers ? ' ment' : '')}>
+        {at.layers}
         <textarea
           ref={input}
           rows={3}
           aria-label="想问什么"
           placeholder={answered ? '接着问这一块…' : `问这一块…（空着 ${K('enter')} 就是「讲解这一块」）`}
           value={q}
-          onChange={(e) => setQ(e.target.value)}
+          onChange={(e) => {
+            box.setText(e.target.value)
+            at.onChange(e.target)
+          }}
+          {...at.events}
           onKeyDown={(e) => {
+            // @ 候选开着：↑↓ 选、Tab / ↵ 选上、esc 收起（不关问框）；退格整颗删胶囊
+            if (at.onKeyDown(e)) return
             if (composing(e) || e.key !== 'Enter' || e.shiftKey) return
             e.preventDefault()
             ask(q)
           }}
         />
+        </div>
         <div className={'ak-row' + (answered ? ' answered' : '')}>
           {vision.pick && (
             <AiPicker

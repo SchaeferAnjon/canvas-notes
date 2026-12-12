@@ -35,6 +35,7 @@ import {
   WEREAD,
   WEREAD_FOLDER,
   type WereadLogin,
+  type WereadPageBook,
   wereadOrigin,
   type WereadSettings,
   type WereadStatus,
@@ -97,6 +98,8 @@ interface Saved {
   written: Record<string, string[]>
   /** 每本书的书摘写在哪（用户挪了、改了名，下次先看这里） */
   files: Record<string, string>
+  /** 每本书上次同步完的时间（毫秒，内容没变也算）：小窗里「这本书」那一行 */
+  at: Record<string, number>
   lastSync: number
   books: number
   marks: number
@@ -122,7 +125,7 @@ export const wereadPlugin: MainPlugin<WereadSettings> = {
     setWereadOrigin(process.env.CN_WEREAD_ORIGIN || null)
     WEREAD.entry = { ...WEREAD.entry!, url: wereadOrigin() + '/web/shelf' }
     const file = join(host.dir, 'state.json')
-    let saved: Saved = { seen: {}, synced: {}, written: {}, files: {}, lastSync: 0, books: 0, marks: 0, state: 'never' }
+    let saved: Saved = { seen: {}, synced: {}, written: {}, files: {}, at: {}, lastSync: 0, books: 0, marks: 0, state: 'never' }
     try {
       saved = { ...saved, ...(JSON.parse(readFileSync(file, 'utf8')) as Partial<Saved>) }
     } catch (e) {
@@ -186,6 +189,8 @@ export const wereadPlugin: MainPlugin<WereadSettings> = {
     })
 
     const pages = new Map<number, PageBook>()
+    /** 每本书从接口拿到的书名、作者（小窗用） */
+    const named = new Map<string, { title: string; author: string }>()
     const vault = () => {
       try {
         return host.vault()
@@ -307,7 +312,9 @@ export const wereadPlugin: MainPlugin<WereadSettings> = {
         }
         saved.written[book.bookId] = r.written
         saved.files[book.bookId] = path
+        saved.at[book.bookId] = Date.now()
         save()
+        host.emit('book', { bookId: book.bookId })
         if (!changed) return false
         await commitPaths(v.root, [path], `微信读书：同步《${book.title.slice(0, 40)}》${marks.length} 条划线`)
         host.filesChanged()
@@ -339,12 +346,15 @@ export const wereadPlugin: MainPlugin<WereadSettings> = {
           title: book?.title || page.title || (typeof meta?.title === 'string' ? meta.title.slice(0, 200) : '') || page.bookId,
           author: book?.author || page.author || (typeof meta?.author === 'string' ? meta.author.slice(0, 100) : ''),
         }
+        // 记下接口给的书名、作者：网页没报（真网站上阅读页报的常是别的书，按地址认书时书名是空的）时小窗「这本书」写书名不写编号
+        named.set(page.bookId, { title: info.title, author: info.author })
         const seenList = saved.seen[page.bookId]
         const fresh = marksToInsert(marks, seenList, why, Math.floor(Date.now() / 1000))
         saved.seen[page.bookId] = marks.map((m) => m.id)
         saved.state = 'ok'
         delete saved.error
         save()
+        host.emit('book', { wcId })
         // 插不插进中间的文档由界面看（中间开的是不是普通文档、设置里开没开）；插不了的等同步完说「已同步到《书名》· 章节」
         if (fresh.length) host.emit('highlight', { book: info, url: page.url, marks: fresh, why, insert: host.settings().insert, sync: host.settings().sync })
         if (fresh.length || !seenList) void writeBook(info, marks, page.url, why).catch(failed)
@@ -376,7 +386,7 @@ export const wereadPlugin: MainPlugin<WereadSettings> = {
         const reported = typeof a.bookId === 'string' && /^\w{1,40}$/.test(a.bookId) ? a.bookId : null
         const bookId = fromUrl ?? reported
         if (!isReader(url) || !bookId) {
-          pages.delete(sender.id)
+          if (pages.delete(sender.id)) host.emit('book', { wcId: sender.id })
           // 阅读页却读不到书的编号：记下来，划线时好告诉用户
           if (isReader(url) && !unknown.has(sender.id)) {
             unknown.add(sender.id)
@@ -396,6 +406,7 @@ export const wereadPlugin: MainPlugin<WereadSettings> = {
           chapter: sameBook ? String(a.chapter ?? '').slice(0, 200) : '',
           url,
         })
+        host.emit('book', { wcId: sender.id })
         if (was?.bookId === bookId) return
         sender.once('destroyed', () => pages.delete(sender.id))
         void tap(sender as WebContents)
@@ -409,6 +420,47 @@ export const wereadPlugin: MainPlugin<WereadSettings> = {
     // ------------------------------------------------------------ 界面调的
 
     host.handle('status', async () => (await readLogin(), status()))
+
+    /**
+     * 小窗里「这本书」：这个网页在读哪本书（不是阅读页是 null）、见过几条划线、书摘在哪（还没有是 null）、上次同步完的时间。
+     * 网页换了书、同步完一本，主进程发 'book' 让小窗重问
+     */
+    const bookOf = async (wcId: number): Promise<WereadPageBook | null> => {
+      const p = pages.get(wcId)
+      if (!p) return null
+      const v = vault()
+      const path = saved.files[p.bookId] ?? bookFile(p.title)
+      const has = v ? await v.read(path).then(() => true, () => false) : false
+      const n = named.get(p.bookId)
+      return { bookId: p.bookId, title: p.title || n?.title || p.bookId, author: p.author || n?.author || '', chapter: p.chapter, marks: saved.seen[p.bookId]?.length ?? 0, path: has ? path : null, at: saved.at[p.bookId] ?? 0 }
+    }
+    host.handle('book', (_ctx, arg) => bookOf(Number((arg as { wcId?: unknown } | undefined)?.wcId)))
+
+    /** 小窗「同步这本书」：取这本书现在的划线和想法，合并进书摘（没变不写），回这本书的新样子；没成抛错（小窗底栏说原因） */
+    host.handle('syncBook', async (_ctx, arg) => {
+      const wcId = Number((arg as { wcId?: unknown } | undefined)?.wcId)
+      const page = pages.get(wcId)
+      if (!page) throw new Error('这一页不是微信读书的书')
+      if (!host.settings().sync) throw new Error(`「同步到${WEREAD_FOLDER}」已关闭`)
+      syncing = true
+      host.emit('status', status())
+      try {
+        const { marks, book } = await fetchBook(page.bookId)
+        const info: BookInfo = { bookId: page.bookId, title: book?.title || page.title || page.bookId, author: book?.author || page.author }
+        saved.seen[page.bookId] = marks.map((m) => m.id)
+        await writeBook(info, marks, page.url, 'sync')
+        saved.state = 'ok'
+        delete saved.error
+        save()
+      } catch (e) {
+        failed(e)
+        throw e
+      } finally {
+        syncing = false
+        host.emit('status', status())
+      }
+      return bookOf(wcId)
+    })
 
     // 只给测试实例：把这本书「见过的」里最新的一条忘掉，下一次检查就当它是新划的、插进左边文档。
     // 真账号验证（e2e/real-weread.spec.ts）靠它走一遍插入，不用在用户的微信读书里新划线

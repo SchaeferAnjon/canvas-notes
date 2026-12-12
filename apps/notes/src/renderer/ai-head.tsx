@@ -1,7 +1,8 @@
 /**
  * AI 标签里共用的几样（D 组「只有一个 AI」：读 PDF 和别处同一行对话、同一行「看得到」、同一个输入框位置）：
  * - AiHead：40 高的一行，「地方名 ⌄」对话菜单胶囊，右边「+」新对话（2026-11-20 工作区方向 A：「AI」两个字在标签上，收起是标签上的 ×、⌘J、⌘W）；
- * - 头下面「看得到」那一行是 @cn/ai-chat 的 SeenStrip（AiPanel、ReadingAi 各自交内容）；
+ * - 头下面「看得到」那一行是 @cn/ai-chat 的 SeenStrip（AiPanel、ReadingAi 各自交内容），一直在（2026-12-12 偏好「AI 看得到跟着眼前文档」：
+ *   看着别处的对话时也不换成「这是在《X》问的」横条）；「切换到这一页的对话 ⌥⌘J」在它的 ⌄ 单子里（useFollowActs）；
  * 谁来答、模型、effort 三颗在输入框底行（composer.tsx，CN-91 方向 C），头上没有引擎胶囊。
  */
 import { Codicon, type CodiconName } from '@cn/design'
@@ -17,6 +18,7 @@ import * as R from './reading/store'
 import { useDismiss } from '@cn/design/dismiss'
 import { useT } from './i18n'
 import { useKey } from './keys'
+import type { SeenAction } from '@cn/ai-chat/seen'
 import { composing } from './ime'
 
 /**
@@ -31,14 +33,16 @@ export interface DockNav {
   asks(key: string): number | null
   /** 「留在这个对话」：这里是右栏网页自己那段、看着别处的那段时有（之后这个网页的引用、讲解都进看着的那段，ai-web-stay.ts） */
   stayHere?(): void
-  /** 右栏开着的网页留在看着的这段了：「这是在《X》问的」那一行不再出 */
+  /** 右栏开着的网页已经留在看着的这段了：⌄ 单子里不再给「留在这个对话」 */
   stayed?: boolean
-  /** 中间这一页有几段对话（不算正看着的这段）：头上那一行「这页有 N 段对话 · 打开」 */
+  /** 中间这一页有几段对话（不算正看着的这段）：「看得到」⌄ 单子里「这页有 N 段对话 · 打开」 */
   hereCount?: number
   /** 换页时接上了这一页的对话：每接一次加一，胶囊闪一下 */
   joined?: number
-  /** 看着的别处那段挂在这一页上（搬过来的、这页收起来的）：照这一页的样子画（「看得到」那一行，不出「这是在…问的」） */
+  /** 看着的别处那段挂在这一页上（搬过来的、这页收起来的）：当这一页的对话（⌄ 单子里没有「切换到这一页的对话」，「+」照常新开这段） */
   onPage?: boolean
+  /** 看着别处那段时点「+」：给这一页新开一段（这一页现在那段问过就收进对话菜单）并切过去，新对话认出这一页（2026-12-12） */
+  newHere?(): void
   /** 对话菜单里点了一段：那个地方的那段（id 是点「+」收起来的那段），回到它接着问 */
   openRow(r: { key: string; label: string; id?: number }): void
   /** 「挂到这一页」：看着的这段搬到中间这一页（一段只挂一页）；不能搬时没有 */
@@ -78,6 +82,8 @@ export function AiHead(props: {
   // 对话菜单：点胶囊和菜单以外任何地方、按 Esc、窗口失焦都收起，再点胶囊是收起不是重开（CN-88）
   const box = useRef<HTMLDivElement>(null)
   useDismiss(open, [box], () => setOpen(false))
+  // 看着别处那段时「+」是给中间这一页开新对话（偏好「AI 看得到跟着眼前文档」：想单问这篇就按「+」），那段正在答不挡它
+  const toHere = !!props.nav.away && !props.nav.onPage && !!props.nav.newHere
   return (
     <div className="aih">
       <div className="convbox" ref={box}>
@@ -90,7 +96,7 @@ export function AiHead(props: {
         {open && <ConvMenu nav={props.nav} older={props.older ?? []} close={() => setOpen(false)} />}
       </div>
       <span className="acts">
-        <button aria-label={t('新对话')} data-tip={props.newTip} data-side="below" disabled={props.newDisabled} onClick={props.onNew}>
+        <button aria-label={t('新对话')} data-testid="ai-new" data-tip={toHere ? t('新对话：《{name}》', { name: props.nav.here.label }) : props.newTip} data-side="below" disabled={!toHere && props.newDisabled} onClick={toHere ? props.nav.newHere : props.onNew}>
           <Codicon name="add" size={16} />
         </button>
       </span>
@@ -210,6 +216,8 @@ const sameRow = (a: { key: string; id?: number }, b: { key: string; id?: number 
  */
 function ConvMenu(props: { nav: DockNav; older: OlderChat[]; close(): void }) {
   const t = useT()
+  /** 看着别处那段时「这里」那一行（这一页现在那段）标上 ⌥⌘J：和「看得到」⌄ 单子里的「切换到…」同一件事 */
+  const followKey = useKey('ai-follow')
   const { here, away } = props.nav
   const [rows, setRows] = useState<ConvoRow[] | null>(null)
   const [all, setAll] = useState(false)
@@ -250,6 +258,7 @@ function ConvMenu(props: { nav: DockNav; older: OlderChat[]; close(): void }) {
   const timeOf = (at: number) => (at ? when(at, { time: true }) : '')
   const convRow = (r: ConvoRow, sub = false) => {
     const on = sameRow(r, shown) && r.id === undefined
+    const isHereNow = !sub && !!away && followKey && r.key === here.key && r.id === undefined
     return (
       <button
         key={`${r.key}#${r.id ?? ''}`}
@@ -265,6 +274,7 @@ function ConvMenu(props: { nav: DockNav; older: OlderChat[]; close(): void }) {
         <span className="lb">{r.first || r.label}</span>
         {r.id === undefined && <RunMark k={r.key} />}
         <span className="r">{sub ? timeOf(r.at) : [timeOf(r.at), t('{n} 问', { n: r.asks })].filter(Boolean).join(' · ')}</span>
+        {isHereNow && <kbd className="k">{followKey}</kbd>}
       </button>
     )
   }
@@ -281,6 +291,7 @@ function ConvMenu(props: { nav: DockNav; older: OlderChat[]; close(): void }) {
           <span className="lb">{here.label}</span>
           <RunMark k={here.key} />
           <span className="r">{hereAsks ? t('{n} 问', { n: hereAsks }) : mine.length ? t('新对话') : t('尚未提问')}</span>
+          {away && followKey && <kbd className="k">{followKey}</kbd>}
         </button>
       )}
       {hereRows.map((r) => convRow(r))}
@@ -405,62 +416,27 @@ function AllConvos(props: { rows: ConvoRow[]; groups: PageGroup[]; shown: { key:
 }
 
 /**
- * 在看别处的对话时，「看得到」那一行换成这一行：「这是在《X》问的 · 回到《周记》」。
- * 换了页面右栏留着刚才那段（away.kept，AI 对话绑页面方向 A）：「这是在《X》问的 · 这页有 N 段对话 · 打开 ⌥⌘J」，这页没对话时「切到《Y》的 AI ⌥⌘J」
+ * 「看得到」⌄ 单子最后的动作（2026-12-12，偏好「AI 看得到跟着眼前文档」，替掉以前顶上「这是在《X》问的 · 切换到…」那一行）：
+ * - 看着别处的对话（换页留着的、菜单里点开的，不是挂在这一页上的）：「切换到《这一页》的 AI ⌥⌘J」，这一页有对话时「这页有 N 段对话 · 打开 ⌥⌘J」；
+ * - 这里是右栏网页自己那段、看着别处那段时：「留在这个对话」（之后这个网页的引用、讲解都进看着的那段）。
+ * 「看得到」那一行本身一直写中间正在看的那一篇（AiPanel 照 props.tab 画），对话和历史不换。
  */
-export function AwayBar(props: { nav: DockNav }) {
+export function useFollowActs(nav: DockNav): SeenAction[] {
   const t = useT()
   const key = useKey('ai-follow')
-  const { here, away } = props.nav
-  if (!away || (props.nav.stayed && !away.kept)) return null
-  const n = props.nav.hereCount ?? 0
-  const follow = n ? t('这页有 {n} 段对话 · 打开', { n }) : t('切换到《{name}》的 AI', { name: here.label })
-  // 右栏窄时按钮换成短句（ai.css 用 data-short 画，不截动作的字），整句和快捷键悬停看
-  const short = n ? t('这页 {n} 段', { n }) : t('切到这页')
-  return (
-    <div className={'away' + (away.kept ? ' stay' : '') + (away.kept && n ? ' many' : '')} data-testid="ai-away">
-      <Codicon name="history" size={13} />
-      {/* 放不下时只截地方名，「这是在」「问的」留着 */}
-      <StayText name={away.label} />
-      {away.kept ? (
-        <button onClick={() => props.nav.pick(null)} data-testid="ai-follow" data-short={short} title={key ? `${follow} ${key}` : follow}>
-          <span className="lb">{follow}</span>
-          {key && <span className="k">{key}</span>}
-        </button>
-      ) : (
-        <>
-          {props.nav.stayHere && (
-            <>
-              <button className="stay-here" onClick={props.nav.stayHere} data-testid="ai-stay-here">
-                {t('留在这个对话')}
-              </button>
-              <span className="sep" aria-hidden>
-                ·
-              </span>
-            </>
-          )}
-          <button onClick={() => props.nav.pick(null)} data-testid="ai-back">
-            {t('回到《{name}》', { name: here.label })}
-          </button>
-        </>
-      )}
-    </div>
-  )
-}
-
-/** 「这是在《X》问的」拆成三截：放不下时只截地方名 */
-function StayText({ name }: { name: string }) {
-  const t = useT()
-  const [a, b = ''] = t('这是在《{name}》问的', { name: '\u0000' }).split('\u0000')
-  return (
-    <span className="tx">
-      <span>{a}</span>
-      <span className="nm" title={name}>
-        {name}
-      </span>
-      <span>{b}</span>
-    </span>
-  )
+  if (!nav.away || nav.onPage) return []
+  const n = nav.hereCount ?? 0
+  return [
+    ...(nav.stayHere && !nav.stayed ? [{ key: 'stay', icon: 'pin', label: t('留在这个对话'), run: nav.stayHere, testid: 'ai-stay-here' }] : []),
+    {
+      key: 'follow',
+      icon: 'comment-discussion',
+      label: n ? t('这页有 {n} 段对话 · 打开', { n }) : t('切换到《{name}》的 AI', { name: nav.here.label }),
+      ...(key ? { shortcut: key } : {}),
+      run: () => nav.pick(null),
+      testid: 'ai-follow',
+    },
+  ]
 }
 
 /**

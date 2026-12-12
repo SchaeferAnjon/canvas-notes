@@ -315,3 +315,39 @@
 .pk-files .mi {
   color: var(--danger, var(--t2));
 }
+
+/* ---------- 只有头上一行的（视频、压缩包这些看不了的文件，task-rl73y）：一行小条，按字的宽，没有下面那道线 ---------- */
+.pk-line .pk-head {
+  border-bottom: 0;
+}
+.pk-line .pk-t {
+  max-width: 280px;
+}
+/* 按字的宽：文件夹不留那 4 个字的空 */
+.pk-line .pk-sub .f {
+  min-width: 0;
+}
+
+/* ---------- 库里的 HTML（task-rl73y）：和中间栏同一套沙箱 iframe，铺满浮窗（浮窗定高，页面在 iframe 里自己滚） ---------- */
+.pk:has(.k-html) {
+  height: 460px;
+}
+.pk-in.k-html {
+  flex: 1 1 auto;
+}
+.k-html .pk-body {
+  flex: 1 1 auto;
+  display: flex;
+  overflow: hidden;
+}
+.pk-html {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+.pk-html iframe {
+  flex: 1;
+  border: 0;
+  /* 页面没写底色时照浏览器的白底（同中间栏 .htmlpane iframe） */
+  background: #fff;
+}

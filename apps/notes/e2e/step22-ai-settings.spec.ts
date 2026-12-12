@@ -1,6 +1,6 @@
 // 设置 › AI（CN-44 方向 A）：默认一行 + 各功能一个下拉，选了真的按它跑；回答上面写是哪家哪个模型答的（CN-54）
 import { expect, test, type Page } from '@playwright/test'
-import { launch, openAi, openNote, tabOn } from './app'
+import { launch, openAi, openNote, seenAct, tabOn } from './app'
 import { LECTURE } from './fixtures/pdf'
 
 const files = { '随手记.md': '# 随手记\n\n一段字。\n', '课程/线代/第3讲.pdf': LECTURE }
@@ -68,7 +68,7 @@ test('CN-44：设置 › AI 默认一行、五个功能各一个下拉；AI 对�
     await page.locator('.pal-row', { hasText: '第3讲' }).first().click()
     await expect(tabOn(page)).toHaveText('第3讲.pdf')
     // AI 那一格开着就还开着；随手记那段问过，换页留着（AI 对话绑页面），点头上那颗换成读 PDF 的 AI
-    await float.getByTestId('ai-follow').click()
+    await seenAct(float)
     const ai = page.getByRole('complementary', { name: '边读边问 AI' })
     await ai.getByRole('textbox', { name: '问 AI' }).fill('这一页你用的什么模型')
     await ai.getByRole('textbox', { name: '问 AI' }).press('Enter')
@@ -91,7 +91,7 @@ test('CN-44：设置 › AI 默认一行、五个功能各一个下拉；AI 对�
     await openNote(page, '随手记')
     await openAi(page)
     // PDF 那段问过：换页留着，点头上那颗切回随手记的
-    await ai.getByTestId('ai-follow').click()
+    await seenAct(ai)
     await expect(float.getByTestId('ai-engine')).toHaveText('Codex')
     await float.getByRole('textbox', { name: '问 AI' }).fill('现在用的什么模型')
     await float.getByRole('textbox', { name: '问 AI' }).press('Enter')

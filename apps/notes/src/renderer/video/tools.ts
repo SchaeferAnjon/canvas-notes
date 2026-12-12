@@ -1,12 +1,12 @@
 /**
  * 视频工具（字幕、记下这一刻、框一块问、时间轴和时刻那一条，VideoStrip）开着没有（task-m73jf，2026-12-11 用户定「点了才出现」）：
- * 打开视频网页时什么都不多出来；点网页栏「视频和翻译」的图标、按 ⌥V、点那一条右端的 × 才开关。
+ * 打开视频网页时什么都不多出来；网页栏「视频」小窗里的大按钮、按 ⌥V、点那一条右端的 × 才开关（task-0cdg7 起点图标先开小窗）。
  * 同一个网站下次照上次（视频设置 toolSites，本机记）；设置里选了「不显示」时只管这一页，不记。
  */
 import { useSyncExternalStore } from 'react'
 import { watchUrl } from '../../shared/video'
 import { toolSite, type VideoState } from '../../shared/video-api'
-import { webHost } from '../plugins/host'
+import { pluginInfo, usePlugins, webHost } from '../plugins/host'
 import { setVideoSettings, useVideoSettings, useVideoState, videoSettingsNow, videoStateOf } from './store'
 
 /** 这一页自己开过、收过（不看网站记的）：webContents id → 开着没有 */
@@ -20,8 +20,11 @@ export function siteOfVideo(st: VideoState): string | null {
   return toolSite(page && page.wcId === st.wcId ? page.url : (st.url ?? watchUrl(st)))
 }
 
+/** 「视频」插件开着没有（插件面板里关了：视频条、⌥V ⌥S ⌥D 这些都不管用；插件表还没读到时当开着） */
+export const videoPluginOn = () => pluginInfo('video')?.enabled !== false
+
 function shown(st: VideoState | null, sites: readonly string[], tools: 'last' | 'hide'): boolean {
-  if (!st) return false
+  if (!st || !videoPluginOn()) return false
   const mine = own.get(st.wcId)
   if (mine !== undefined) return mine
   const site = siteOfVideo(st)
@@ -35,6 +38,7 @@ export function toolsShown(wcId: number): boolean {
 }
 
 export function useToolsShown(wcId: number | undefined): boolean {
+  usePlugins()
   const st = useVideoState(wcId)
   const s = useVideoSettings()
   useSyncExternalStore(

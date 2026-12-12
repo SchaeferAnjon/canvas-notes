@@ -3,15 +3,16 @@
  * 点引用却进了网页自己那段、顶上还叫人「回到「zh.d2l.ai」」）：
  * - 右栏 AI 看着一篇笔记的对话：引用成为它输入框顶上的一块（来源「6.1.2 多层感知机的限制」），发出去的那条来源点了回到那一段；
  * - 右栏没开 AI：照旧进这个网页自己那段；
- * - 看着别处那段时顶上「这是在「X」问的 · 留在这个对话 · 回到「…」」：引用也进看着的那段；「回到」切回网页自己那段；
- *   点「留在这个对话」那一行不再出，之后引用、讲解一下都进这段，重开软件照旧（换了中间那篇、右栏看着别的对话也拉回这段）。
+ * - 看着别处那段时「看得到」⌄ 单子里「留在这个对话」「切换到《…》的 AI」（2026-12-12 以前在顶上「这是在「X」问的」横条里）：
+ *   引用也进看着的那段；「切换到」切回网页自己那段；点「留在这个对话」以后单子里不再有它，之后引用、讲解一下都进这段，
+ *   重开软件照旧（换了中间那篇、右栏看着别的对话也拉回这段）。
  * 本机假网页 fixtures/d2l-conv.ts，无头（CN_E2E=1）、假 AI。CN_SHOTS=1 时截一张图（薄荷）。
  */
 import { _electron as electron, type ElectronApplication, expect, test, type Page } from '@playwright/test'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import electronPath from 'electron'
-import { launch, openAi, openNote, pane, rail, webAboveAi, widenRight } from './app'
+import { launch, openAi, openNote, pane, rail, seenAct, seenActText, webAboveAi, widenRight } from './app'
 import { d2lConv, type D2lSite } from './fixtures/d2l-conv'
 
 let site: D2lSite
@@ -140,7 +141,7 @@ test('网页上点引用进右栏正开着的那段对话；「留在这个对�
     await q.press('Enter')
     await expect(chat(page).getByTestId('ai-msg').last().locator('.txt')).toHaveText('这是测试回答（Claude Code）。', { timeout: 15_000 })
 
-    // 1. 右栏开着学习笔记那段：网页上引用一段，进它的输入框，来源是那段上面的小标题；顶上没有「这是在…问的」
+    // 1. 右栏开着学习笔记那段：网页上引用一段，进它的输入框，来源是那段上面的小标题；看着的就是这一页的对话（⌄ 单子里没有「切换到…」）
     await openWeb(page)
     if ((await page.locator('.dgrp').count()) < 2) await webAboveAi(page)
     await onPara(page, 'p1', '引用')
@@ -150,7 +151,7 @@ test('网页上点引用进右栏正开着的那段对话；「留在这个对�
     const mat = chat(page).getByTestId('ai-mat')
     await expect(mat).toHaveCount(1)
     await expect(mat.first()).toHaveAttribute('data-src', '6.1.2 多层感知机的限制')
-    await expect(chat(page).getByTestId('ai-away')).toHaveCount(0)
+    await expect.poll(() => seenActText(chat(page))).toBeNull()
     // 发出去：那条的来源点了回到网页那一段
     await q.fill('这段讲的什么')
     await q.press('Enter')
@@ -172,19 +173,21 @@ test('网页上点引用进右栏正开着的那段对话；「留在这个对�
     if (!(await web(page).isVisible())) await webAboveAi(page)
     await expect(web(page)).toBeVisible()
 
-    // 3. 网页自己那段里点对话菜单看学习笔记那段：顶上「这是在「学习笔记…」问的 · 留在这个对话 · 回到「…」」，引用进看着的这段
+    // 3. 网页自己那段里点对话菜单看学习笔记那段：⌄ 单子里「留在这个对话」「切换到《…》的 AI」，引用进看着的这段
     await pickConvo(page, reading(page), TITLE)
     await expect(chat(page)).toBeVisible()
-    const away = chat(page).getByTestId('ai-away')
-    await expect(away).toBeVisible()
-    await expect(away.getByRole('button')).toHaveText(['留在这个对话', /^回到《.+》$/])
+    const acts = chat(page).locator('.seen .seen-act button')
+    await chat(page).locator('.seen .seen-chev').click()
+    await expect(acts).toHaveText(['留在这个对话', /^切换到《.+》的 AI ?⌥⌘J$/])
+    await chat(page).locator('.seen .seen-chev').click()
     await onPara(page, 'p1', '引用')
     await expect(chat(page).getByTestId('ai-mat')).toHaveCount(1)
-    await expect(away).toBeVisible()
+    await expect(chat(page).getByTestId('ai-conv')).toHaveText(TITLE)
+    await chat(page).locator('.seen .seen-chev').click()
     await shot(run.app, '01-留在这个对话.png')
 
-    // 4. 「回到」：切回网页自己那段，再引用进它
-    await away.getByTestId('ai-back').click()
+    // 4. 「切换到」：切回网页自己那段，再引用进它
+    await seenAct(chat(page))
     await expect(reading(page)).toBeVisible()
     await onPara(page, 'p1', '引用')
     // 切走再回来，输入框里没发的那块不留（读 PDF 那一格本来就这样）：这里只有刚引的这块
@@ -193,9 +196,8 @@ test('网页上点引用进右栏正开着的那段对话；「留在这个对�
 
     // 5. 再看学习笔记那段、点「留在这个对话」：那一行不再出；引用、讲解一下都进这段
     await pickConvo(page, reading(page), TITLE)
-    await expect(away).toBeVisible()
-    await away.getByTestId('ai-stay-here').click()
-    await expect(away).toHaveCount(0)
+    await seenAct(chat(page), 'ai-stay-here')
+    await expect.poll(() => seenActText(chat(page), 'ai-stay-here')).toBeNull()
     await onPara(page, 'p2', '引用')
     await expect(chat(page).getByTestId('ai-mat')).toHaveCount(2)
     await q.fill('这两段')
@@ -207,7 +209,7 @@ test('网页上点引用进右栏正开着的那段对话；「留在这个对�
     await expect(chat(page).locator('.um').last()).toContainText('给我讲解')
     await expect(chat(page).locator('.um').last()).toContainText('6.1.2 多层感知机的限制')
     await expect(chat(page).getByTestId('ai-msg').last().locator('.txt')).toHaveText('这是测试回答（Claude Code，材料 1 块）。', { timeout: 15_000 })
-    await expect(chat(page).getByTestId('ai-away')).toHaveCount(0)
+    await expect.poll(() => seenActText(chat(page), 'ai-stay-here')).toBeNull()
     await expect(chat(page).getByTestId('ai-conv')).toHaveText(TITLE)
 
     // 选中小条上自己加的那颗：也进这段、答在这里
@@ -232,7 +234,7 @@ test('网页上点引用进右栏正开着的那段对话；「留在这个对�
     expect(await page.evaluate(() => document.querySelectorAll('[aria-label="边读边问 AI"] [data-testid="reading-msg"]').length)).toBe(0)
     await page.waitForTimeout(600)
 
-    // 6. 重开软件：中间开随手记、右栏看它的对话，网页上引用还是拉回学习笔记那段，那一行不出
+    // 6. 重开软件：中间开随手记、右栏看它的对话，网页上引用还是拉回学习笔记那段，单子里不再给「留在这个对话」
     await run.app.close()
     relaunched = await electron.launch({
       executablePath: electronPath as unknown as string,
@@ -243,8 +245,8 @@ test('网页上点引用进右栏正开着的那段对话；「留在这个对�
     await expect(p2.locator('.vault b')).toHaveText('测试库')
     await openNote(p2, '随手记')
     await openAi(p2)
-    // 重开时 AI 开着、看着学习笔记那段（问过）：换到随手记留着它（AI 对话绑页面），点头上那颗切到随手记的
-    await chat(p2).getByTestId('ai-follow').click()
+    // 重开时 AI 开着、看着学习笔记那段（问过）：换到随手记留着它（AI 对话绑页面），点「看得到」⌄ 单子里那一行切到随手记的
+    await seenAct(chat(p2))
     await expect(chat(p2).getByTestId('ai-conv')).toHaveText('随手记')
     await openWeb(p2)
     if ((await p2.locator('.dgrp').count()) < 2) await webAboveAi(p2)
@@ -252,7 +254,7 @@ test('网页上点引用进右栏正开着的那段对话；「留在这个对�
     await onPara(p2, 'p1', '引用')
     await expect(chat(p2).getByTestId('ai-conv')).toHaveText(TITLE)
     await expect(chat(p2).getByTestId('ai-mat')).toHaveCount(1)
-    await expect(chat(p2).getByTestId('ai-away')).toHaveCount(0)
+    await expect.poll(() => seenActText(chat(p2), 'ai-stay-here')).toBeNull()
     await expect(chat(p2).locator('.um')).toHaveCount(5)
     // 中间那篇照旧是随手记
     await expect(pane(p2).locator('.cm-line', { hasText: '一行。' })).toBeVisible()

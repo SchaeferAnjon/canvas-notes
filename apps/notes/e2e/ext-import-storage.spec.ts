@@ -70,7 +70,13 @@ test('从 Chrome 导入：插件存的设置一起搬过来，油猴、PrintFrie
     await b.page.waitForTimeout(15_000)
     out['搬过来以后·标签'] = await tabs(b.page).allTextContents()
     // 油猴照搬过来的设置起来后用 chrome.runtime.getURL 给的整个网址换按钮图标：要取得到图（以前是裂图）
-    const tm = web(b.page).getByRole('toolbar', { name: '插件按钮' }).getByRole('button', { name: '篡改猴' }).locator('img')
+    // 地址栏那一排照 Chrome 以后（task-xk3cn），右栏 380 宽时 Chrome 插件收在拼图里：露着看按钮上的图，没露着打开拼图看那一行的图
+    const bar = web(b.page).getByRole('toolbar', { name: '插件按钮' })
+    let tm = bar.getByRole('button', { name: '篡改猴' }).locator('img')
+    if (!(await tm.count())) {
+      await bar.getByRole('button', { name: '插件', exact: true }).click()
+      tm = b.page.getByRole('dialog', { name: '插件' }).getByRole('menuitem', { name: '篡改猴' }).locator('img')
+    }
     await expect.poll(() => tm.evaluate((i) => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0), { timeout: 15_000 }).toBe(true)
     out['搬过来以后·油猴按钮图标'] = '取得到'
     out['搬过来以后·分区里的存储'] = await b.app.evaluate(({ session }) => {

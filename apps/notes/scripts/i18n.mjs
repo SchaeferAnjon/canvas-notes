@@ -76,6 +76,13 @@ export const DONE = [
   // 拦广告的设置整页和动作（task-m73jf；小窗那个文件里只有设置整页的页名，在下面的数据表里登记）
   'renderer/plugins/adblock/settings.tsx',
   'renderer/plugins/adblock/store.ts',
+  // 书签管家（task-0cdg7）：小窗、设置整页（页名和快捷键名在 index.tsx，下面的数据表里登记；星标小卡、整理全部书签 BookmarkKeeper.tsx 还没抽）
+  'renderer/plugins/bookmarks/popup.tsx',
+  'renderer/plugins/bookmarks/settings.tsx',
+  // 自带插件设置整页里共用的权限、关于（task-0cdg7）；微信读书的小窗（index.tsx、settings.tsx 里有登记的数据表，不登记；index.tsx 里划线后左栏底下的提示都包了 t()）
+  'renderer/plugins/common.tsx',
+  'renderer/plugins/weread/popup.tsx',
+  'renderer/plugins/weread/store.ts',
   // 第一批：⌘K
   'renderer/Palette.tsx',
   'renderer/search/CmdForm.tsx',
@@ -368,11 +375,16 @@ export const DATA = [
   { file: 'shared/plugins.ts', objects: ['PERMISSION_LABEL'] },
   { file: 'shared/plugins/weread.ts', props: ['description'] },
   { file: 'shared/plugins/bookmarks.ts', props: ['description'] },
+  { file: 'shared/plugins/bookmarks.ts', within: 'AI_PROVIDERS', props: ['name'] },
+  { file: 'renderer/plugins/bookmarks/index.tsx', within: 'PAGES', props: ['name', 'desc'] },
+  { file: 'renderer/plugins/bookmarks/index.tsx', props: ['name', 'hint', 'label'] },
   { file: 'shared/plugins/adblock.ts', props: ['description', 'desc'] },
-  // 视频和翻译（原来的双语翻译合进来，task-m73jf）：名字和说明
+  // 翻译、视频（task-0cdg7 从「视频和翻译」拆成两颗）：名字和说明
   { file: 'shared/plugins/translate.ts', within: 'TRANSLATE', props: ['name', 'description'] },
+  { file: 'shared/plugins/video.ts', within: 'VIDEO', props: ['name', 'description'] },
   // 插件的设置整页：左边各页的名字、页头那一句（renderer/plugins/settings-page.tsx 画的时候翻）
   { file: 'renderer/plugins/translate/index.tsx', within: 'PAGES', props: ['name', 'desc'] },
+  { file: 'renderer/plugins/video/index.tsx', within: 'PAGES', props: ['name', 'desc'] },
   { file: 'renderer/plugins/adblock/index.tsx', within: 'PAGES', props: ['name', 'desc'] },
   // 剪藏插件（task-m73jf）：设置整页的组名、页名、页头那一句；剪法、大按钮、属性、权限说明的表（画的时候 t）
   { file: 'renderer/plugins/clip/settings.tsx', within: 'PAGES', props: ['name', 'desc'] },
@@ -380,6 +392,17 @@ export const DATA = [
   { file: 'renderer/plugins/clip/popup.tsx', objects: ['MODE_NAME', 'BIG'] },
   { file: 'renderer/plugins/clip/index.tsx', props: ['name', 'hint'] },
   { file: 'shared/plugins/clip.ts', props: ['name', 'description'] },
+  // 微信读书（task-0cdg7）：设置整页的组名、页名、页头那一句，权限说明；快捷键（⌘K）的名字和灰字
+  { file: 'renderer/plugins/weread/settings.tsx', within: 'PAGES', props: ['name', 'desc'] },
+  { file: 'renderer/plugins/weread/settings.tsx', objects: ['PERM_DESC'] },
+  { file: 'renderer/plugins/translate/pages.tsx', objects: ['PERM_DESC'] },
+  { file: 'renderer/plugins/bookmarks/texts.ts', objects: ['PERM_DESC'] },
+  { file: 'renderer/plugins/weread/index.tsx', props: ['name', 'hint'] },
+  // 课程笔记插件（task-29yit）：名字和说明、设置整页的组名、页名、页头那一句、自检那几条、权限说明
+  { file: 'shared/plugins/course-notes.ts', props: ['name', 'description'] },
+  { file: 'renderer/plugins/course-notes/index.tsx', within: 'PAGES', props: ['name', 'desc'] },
+  { file: 'renderer/plugins/course-notes/settings.tsx', within: 'CHECKS', all: true },
+  { file: 'renderer/plugins/course-notes/settings.tsx', objects: ['PERM_DESC'] },
   // 读PDF 的缩放名（PdfTab 还拼在中文句子里，设置页画的时候翻）
   { file: 'renderer/settings/pdf.tsx', within: 'PDF_ZOOMS', all: true },
   // 首页封面的名字、窗口背景的说法

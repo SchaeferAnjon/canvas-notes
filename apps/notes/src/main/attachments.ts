@@ -15,6 +15,7 @@ import { EXT_SCHEME } from '../shared/bookmarkkeeper'
 import { blob } from './diff'
 import type { Vault } from './vault'
 import { atomicCopy } from '@cn/atomic'
+import { NAV } from './html-nav'
 
 export const ATTACHMENTS = '附件'
 export const IMAGE_EXT: string[] = [...IMAGE_EXTS]
@@ -74,12 +75,16 @@ export const HTML_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-s
 const FIT = Buffer.from(
   "<script>(()=>{let l=0;const r=()=>{const h=Math.ceil(document.documentElement.getBoundingClientRect().height);if(h&&h!==l){l=h;parent.postMessage({cnFit:h},'*')}};addEventListener('load',r);new ResizeObserver(r).observe(document.documentElement)})()</script>",
 )
-const htmlRes = (body: Uint8Array, fit: boolean) =>
-  new Response(new Uint8Array(fit ? Buffer.concat([body, FIT]) : body), { headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': HTML_CSP } })
+/** 页面末尾加的脚本：?fit 报高度，?nav 到那一段（html-nav.ts） */
+type Tail = { fit: boolean; nav: boolean }
+const htmlRes = (body: Uint8Array, tail: Tail) =>
+  new Response(new Uint8Array(Buffer.concat([body, ...(tail.fit ? [FIT] : []), ...(tail.nav ? [NAV] : [])])), {
+    headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': HTML_CSP },
+  })
 
-async function vaultHtml(abs: string, fit: boolean): Promise<Response> {
+async function vaultHtml(abs: string, tail: Tail): Promise<Response> {
   try {
-    return htmlRes(await readFile(abs), fit)
+    return htmlRes(await readFile(abs), tail)
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'ENOENT') return new Response('文件不在了', { status: 404 })
     throw e
@@ -141,14 +146,14 @@ export function registerAttachments(getVault: () => Vault, getWin: () => Browser
     const parts = url.pathname.slice(1).split('/').map(decodeURIComponent)
     const rel = parts.join('/')
     // 库里的 HTML（读 PDF 时做的可视化）：放在没有来源的沙箱 iframe 里跑，只许它自己的脚本和样式，不联网
-    const fit = url.searchParams.has('fit')
-    if (url.host === 'vault' && /\.html?$/i.test(rel)) return vaultHtml(getVault().abs(rel), fit)
+    const tail = { fit: url.searchParams.has('fit'), nav: url.searchParams.has('nav') }
+    if (url.host === 'vault' && /\.html?$/i.test(rel)) return vaultHtml(getVault().abs(rel), tail)
     // 那次提交里的 HTML（梦游对照、历史）：同一个沙箱规矩；第一节是提交号
     if (url.host === 'rev' && /\.html?$/i.test(rel) && /^[0-9a-f]{7,40}$/.test(parts[0] ?? '') && parts.length > 1)
-      return blob(getVault().root, parts[0]!, parts.slice(1).join('/')).then((b) => (b ? htmlRes(new Uint8Array(b), fit) : new Response('那一版里没有这个文件', { status: 404 })))
+      return blob(getVault().root, parts[0]!, parts.slice(1).join('/')).then((b) => (b ? htmlRes(new Uint8Array(b), tail) : new Response('那一版里没有这个文件', { status: 404 })))
     // 梦游分支上的 HTML：同一个沙箱规矩
     if (url.host === 'dream' && /\.html?$/i.test(rel) && dreamHtml)
-      return dreamHtml(rel).then((t) => (t === null ? new Response('梦游报告里没有这个文件', { status: 404 }) : htmlRes(Buffer.from(t), fit)))
+      return dreamHtml(rel).then((t) => (t === null ? new Response('梦游报告里没有这个文件', { status: 404 }) : htmlRes(Buffer.from(t), tail)))
     if (!MEDIA_EXT.has(extOf(rel))) return new Response('不认识的文件', { status: 404 })
     // 库里的视频（task-va5o6）：照 Range 给
     const range = req.headers.get('range')

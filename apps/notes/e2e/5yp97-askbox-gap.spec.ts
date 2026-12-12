@@ -4,7 +4,7 @@
 // 高亮的上沿用像素量：同一块截两张，一张带选区底色、一张把 ::selection 的底色换成透明，差出来的最上面一行就是高亮的上沿。
 // 一律无头（CN_E2E=1）、假 AI（CN_AI_FAKE=1）；都是真拖选。
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { acts, launch, openAi, openNote, pane, tabOn } from './app'
+import { acts, launch, openAi, openNote, pane, seenAct, tabOn } from './app'
 import { col } from './fixtures/board-doc'
 import { LECTURE } from './fixtures/pdf'
 
@@ -160,7 +160,7 @@ test('选一句出的横向小条在选中高亮上方 6（±1）、不盖住选
     await openNote(page, '2026-W47')
     await openAi(page)
     // 读 PDF 那段问过：换页留着（AI 对话绑页面），点头上那颗切到这篇的 AI
-    await reading.getByTestId('ai-follow').click()
+    await seenAct(reading)
     const chat = page.getByRole('complementary', { name: 'AI 对话' })
     const ta = chat.getByRole('textbox', { name: '问 AI' })
     await ta.fill('把这周的周记总结成三句话')

@@ -270,6 +270,22 @@ export function fakeEngine(id: EngineId): Engine {
         )
         return { text, session: r.session ?? `fake-${id}` }
       }
+      // 五种链接（task-rl73y 悬停预览）：指着中间开着的那篇 HTML（按链接文字「第 3 步」找那一段、光一个文件名）、别的 HTML（#id、按链接文字）、
+      // 别的笔记（#标题）、PDF 某页某块、浮窗里看不了的文件（视频、压缩包）
+      if (/列出五种链接/.test(r.prompt)) {
+        await say(
+          [
+            '五种链接：',
+            '',
+            '- 这一篇：[第 3 步](<可视化/SVM 大白话讲解.html>)讲路边；你在[上一屏的笔记](<可视化/SVM 大白话讲解.html>)里用过。',
+            '- 别的 HTML：[滑块那段](可视化/梯度下降.html#slider)，[第 4 步](可视化/梯度下降.html)。',
+            '- 笔记：[方法那节](课程/目标.md#方法)。',
+            '- PDF：[第 4 页](课程/线代/第3讲.pdf#page=4&rect=0.1,0.2,0.5,0.2)。',
+            '- 看不了的：[讲解视频](附件/讲解.mp4)，[数据包](附件/数据.zip)。',
+          ].join('\n'),
+        )
+        return { text, session: r.session ?? `fake-${id}` }
+      }
       // 对话目录（task-3e53q「三、b」）：问里有「分几节讲」就答一段带三个小标题的长回答（够长，对话要滚）；
       // 小标题写成「问的头几个字 · 一句话」，好在目录里认出是哪一问的。读 PDF 问的在「他说：」后面，AI 对话、旁支的在「用户说：」后面
       const asked = /他说：([\s\S]*)$/.exec(prompt)?.[1]?.trim() ?? said

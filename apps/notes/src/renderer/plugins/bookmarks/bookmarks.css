@@ -1,0 +1,99 @@
+/* 书签管家的小窗（popup.tsx）和设置整页（settings.tsx）里自己的几样；外壳的 .ps-sec .ps-lab .ps-big .ps-row .ps-it 之外 */
+
+/* 没加过书签的这一页：网站图标 16 + 网页名（13 / 500）和网站（12 --t3），下面大按钮 */
+.bm-page {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin-top: 2px;
+}
+.bm-page > .fav,
+.bm-page > .ci {
+  flex: none;
+}
+.bm-pt {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
+}
+.bm-pt b {
+  font-weight: 500;
+  font-size: 13px;
+}
+.bm-pt span {
+  font-size: 12px;
+  color: var(--t3);
+}
+
+/* 加过的：BookmarkForm 放进小窗，不要小卡那块 --fill 底和内边距 */
+.bk-this.bk-in-pop {
+  background: none;
+  padding: 2px 0 0;
+  border-radius: 0;
+}
+.bk-this.bk-in-pop .bk-acts {
+  margin-top: 2px;
+}
+
+.bm-opts {
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+.bm-recent {
+  padding-top: 2px;
+  padding-bottom: 6px;
+}
+.bm-empty {
+  height: 30px;
+  display: flex;
+  align-items: center;
+  font-size: 12.5px;
+  color: var(--t3);
+}
+.bm-more {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+.bm-more .ps-row > .ci:first-child {
+  color: var(--t2);
+}
+.bm-more .ps-row .r {
+  font-size: 12px;
+  color: var(--t3);
+}
+.bm-foot {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--t3);
+}
+
+/* 设置整页：AI 整理的两格字、测试连接的结果 */
+.set .sa-fld.bk-fld {
+  padding-right: 9px;
+}
+.sa-row.full .bk-fld {
+  width: 100%;
+}
+.bk-test {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.bk-test i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+}
+.bk-test.ok i {
+  background: var(--green);
+}
+.bk-test.bad {
+  color: var(--red-t, var(--red));
+}
+.bk-test.bad i {
+  background: var(--red);
+}

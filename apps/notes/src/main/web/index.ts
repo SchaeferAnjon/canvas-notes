@@ -2,7 +2,7 @@
  * 内置浏览器在主进程这边的一切：多标签的新窗口和按键、书签、历史、Chrome 插件、整页剪藏、图片附件。
  * main/index.ts 只调这里的 setupWeb 和 attachWebview。
  */
-import { app, type BrowserWindow, ipcMain, MenuItem, session, webContents as allWebContents, type WebContents } from 'electron'
+import { app, type BrowserWindow, ipcMain, MenuItem, type Session, session, webContents as allWebContents, type WebContents } from 'electron'
 import { inspect } from './devtools'
 import type { WebPrefs } from '../../shared/prefs'
 import { setupDownloads } from './downloads'
@@ -33,6 +33,7 @@ import { type ClipProps, clipName, cleanSummary, DEFAULT_PROPS, type PageDest, p
 import { setupMediaHold } from './media-hold'
 import { followIdentity } from './identity'
 import { setWebMenuExtras } from '../ctx-menu'
+import { attachZoom, setupWebZoom } from './zoom'
 
 interface Deps {
   partition: string
@@ -97,6 +98,9 @@ function openTab(url: string, background: boolean): Promise<WebContents> {
   })
 }
 
+/** 右栏网页的登录分区（整页剪藏下图用它：要登录才看得到的图也拿得到） */
+const webSession = (): Session => session.fromPartition(deps.partition)
+
 function needVault(): Vault {
   const v = deps.vault()
   if (!v) throw new Error('未打开库')
@@ -126,6 +130,8 @@ export async function setupWeb(d: Deps): Promise<void> {
   })
   listenForExtracts()
   setupMediaHold(isOurWebview)
+  // 网页缩放（⌘+ / ⌘- / ⌘0、按网站记）和视觉缩放（捏合、智能缩放），task-yyllz
+  setupWebZoom({ file: join(dir, 'site-zoom.json'), window: d.window, ourWebview, ourWebviews })
 
   const ses = session.fromPartition(d.partition)
   // 右栏网页里的下载（设置 › 网页和视频「下载放在」）
@@ -327,7 +333,7 @@ export type { PageDest }
 
 const bool = (v: unknown) => (typeof v === 'boolean' ? v : undefined)
 
-function pageDestArg(raw: unknown): PageDest {
+export function pageDestArg(raw: unknown): PageDest {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   if (typeof o.folder !== 'string') throw new Error('剪藏参数不对')
   if (o.folder) needVault().abs(o.folder)
@@ -389,9 +395,16 @@ async function vaultTags(v: Vault): Promise<string[]> {
  * dest.append 给了就接在那篇末尾、不另建。整页、图和那一行一次提交，撤回一起撤（2026-11-27 剪藏去处重新设计）
  */
 export async function clipPage(wc: WebContents, dest: PageDest): Promise<{ path: string; commit: CommitInfo | null }> {
-  const v = needVault()
   if (!/^https?:/.test(wc.getURL())) throw new Error('只剪 http(s) 网页')
-  const page = await extractPage(wc)
+  return clipExtracted(await extractPage(wc), dest, wc.session)
+}
+
+/**
+ * 抽好正文的一页照去处写进库（右栏网页抽的、官方 Chrome 扩展程序在 Chrome 里用同一份 page-extract.ts 抽的，task-katl3）：
+ * 写法、图存进附件、配对那篇加链接、一次提交，和上面整页剪藏一模一样。ses：下图用的会话（右栏网页的登录分区）
+ */
+export async function clipExtracted(page: ExtractedPage, dest: PageDest, ses: Session = webSession()): Promise<{ path: string; commit: CommitInfo | null }> {
+  const v = needVault()
   if (!page.markdown.trim()) throw new Error('这个网页里没抽到正文')
   const now = new Date()
   const name = dest.name ?? clipName(dest.nameTpl ?? 'title', clipFileName(page.title, page.url), now)
@@ -405,7 +418,7 @@ export async function clipPage(wc: WebContents, dest: PageDest): Promise<{ path:
     // 接在配对那篇末尾：属性不要，标题降成二级，图存进那篇的附件
     const cur = await v.read(dest.append)
     const part = text.replace(/^---\n[\s\S]*?\n---\n/, '').replace(/^# /, '## ')
-    const local = dest.images === false ? { text: part, files: [] as string[] } : await localizeImages(part, dest.append, (url) => saveImage(v.root, wc.session, { kind: 'url', url }, undefined, { note: dest.append }))
+    const local = dest.images === false ? { text: part, files: [] as string[] } : await localizeImages(part, dest.append, (url) => saveImage(v.root, ses, { kind: 'url', url }, undefined, { note: dest.append }))
     const r = await v.write(dest.append, cur.text.replace(/\n*$/, '\n\n') + local.text.trimEnd() + '\n', cur.text)
     if (!r.ok) throw new Error('那篇已在外部修改，请重新剪藏')
     const hash = await git.commitPaths(v.root, [dest.append, ...local.files], `剪藏整页：${page.title.slice(0, 60) || page.url}`)
@@ -416,7 +429,7 @@ export async function clipPage(wc: WebContents, dest: PageDest): Promise<{ path:
   }
   const path = await v.create(dest.folder, name, text)
   // 网页里的图顺手存进这篇的附件文件夹（用网页的登录分区下，要登录才看得到的图也拿得到），正文改成相对路径；存不下的留网址
-  const local = dest.images === false ? { text, files: [] as string[] } : await localizeImages(text, path, (url) => saveImage(v.root, wc.session, { kind: 'url', url }, undefined, { note: path }))
+  const local = dest.images === false ? { text, files: [] as string[] } : await localizeImages(text, path, (url) => saveImage(v.root, ses, { kind: 'url', url }, undefined, { note: path }))
   if (local.files.length) await v.write(path, local.text, text)
   // 配对那篇末尾只留一行双链（编辑器开着它的照外部改动合进来）
   if (dest.link) {
@@ -439,6 +452,8 @@ const ESC_FREE = `(() => { let a = document.activeElement; while (a && a.shadowR
 export function attachWebview(wc: WebContents, win: BrowserWindow) {
   // 去 Google 登录页时整页换成如实的 UA，离开换回来（identity.ts）
   followIdentity(wc)
+  // 捏合缩放、智能缩放、按网站记的缩放比例（zoom.ts）
+  attachZoom(wc, win)
   wc.setWindowOpenHandler(({ url, disposition }) => {
     if (/^https?:/.test(url)) send('web:open-tab', { url, background: disposition === 'background-tab' })
     return { action: 'deny' }

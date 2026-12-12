@@ -5,6 +5,7 @@
  * 发问那一刻「旁支」开着（noteAt）就记进那篇，挂在被问那一问的 AI 回答下面（ai-note-chat.ts noteOne）
  */
 import type { AgentContext, EngineId } from '../../shared/agent'
+import type { Mention } from '@cn/ai-chat/mentions'
 import type { NoteTarget } from '../../shared/ai-note'
 import { imageNames, type Material } from '../../shared/materials'
 import * as C from '../ai-chats'
@@ -21,6 +22,8 @@ export interface ChatSideAsk {
   /** 问的话（空着是「讲讲这句」，只在第一问） */
   text: string
   mats: Material[]
+  /** 旁支输入框里 @ 点名的文档：交给 AI（并进这一轮的「@ 点名的笔记」），问的那条里画成胶囊 */
+  mentions?: Mention[]
   engine: EngineId
   /** 「Claude Code · Opus 5.5」：回答头上写谁答的 */
   by: string
@@ -34,6 +37,13 @@ export interface ChatSideAsk {
   onChanged?(): void
 }
 
+/** 这一问 @ 点名的并进这一轮交给 AI 的「@ 点名的笔记」（对话里点过的在前，不重） */
+export function withMentions(c: AgentContext, named: readonly Mention[]): AgentContext {
+  if (!named.length) return c
+  const had = c.mentions ?? []
+  return { ...c, mentions: [...had, ...named.map((m) => m.path).filter((p) => !had.includes(p))] }
+}
+
 export async function askChatSide(o: ChatSideAsk): Promise<void> {
   const key = o.place.key
   const side = C.chatOf(key).sides.find((s) => s.id === o.id)
@@ -44,7 +54,8 @@ export async function askChatSide(o: ChatSideAsk): Promise<void> {
   const aid = o.newId()
   const now = Date.now()
   const { mats, noteAt } = o
-  C.updateSides(key, (all) => all.map((s) => (s.id === o.id ? { ...s, msgs: [...s.msgs, { id: uid, role: 'user', text: q, time: now, ...(mats.length ? { mats } : {}), ...(noteAt ? { noteAt } : {}) }, { id: aid, role: 'ai', text: '', time: now, pending: true, live: true, engine: o.engine, by: o.by }] } : s)))
+  const named = o.mentions ?? []
+  C.updateSides(key, (all) => all.map((s) => (s.id === o.id ? { ...s, msgs: [...s.msgs, { id: uid, role: 'user', text: q, time: now, ...(mats.length ? { mats } : {}), ...(named.length ? { mentions: named } : {}), ...(noteAt ? { noteAt } : {}) }, { id: aid, role: 'ai', text: '', time: now, pending: true, live: true, engine: o.engine, by: o.by }] } : s)))
   C.setSideRunning(o.id, aid)
   // 被问的那一轮：那条回答和它前面那一问（分叉不了时放在第一问前面）
   const all = C.chatOf(key).msgs
@@ -62,7 +73,7 @@ export async function askChatSide(o: ChatSideAsk): Promise<void> {
       place: o.place,
       text: q,
       side: { id: o.id, quote: side.quote, ...(ask ? { ask } : {}), history: `【那一轮】\n${ask ? `他问：${ask}\n` : ''}你答：${answer.slice(0, 3000)}` },
-      context: o.context,
+      context: withMentions(o.context, named),
       ...o.req,
       ...(pasted.length ? { pasted } : {}),
       ...(mats.length ? { mats } : {}),

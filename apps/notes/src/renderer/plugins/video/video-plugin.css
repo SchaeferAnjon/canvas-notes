@@ -1,0 +1,132 @@
+/* 「视频」插件的小窗中间（popup.tsx，设计页「自带插件六个」视频一节）：外壳的 .ps-sec .ps-lab .ps-big .ps-row 和 plugins.css 里插件共用的那几样之外 */
+
+/* 这一页的视频：标题 13/500 一行省略，下面播到哪 · 频道 12 --t2 */
+.vdp-now {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding-top: 2px;
+}
+.vdp-title {
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--t1);
+}
+.vdp-meta {
+  font-size: 12px;
+  color: var(--t2);
+  font-variant-numeric: tabular-nums;
+}
+/* 翻成什么 + 双语 / 只看译文：和翻译小窗那一行同一套下拉、分段 */
+.vdp .vdp-lang {
+  margin: 2px 0 4px 26px;
+}
+.vdp-warn > .ci:first-child {
+  color: var(--yellow);
+}
+/* 时刻：一行 30 高，左边时间 12 等宽 --t2，右边那一句；问过的后面一个小图标；最多露 4 行，多了在里面滚 */
+.vdp-moments {
+  display: flex;
+  flex-direction: column;
+  max-height: 120px;
+  overflow: auto;
+  margin: 0 -6px;
+}
+.vdp-m {
+  flex: none;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--t1);
+  font: 13px var(--sans);
+  text-align: left;
+}
+.vdp-m:hover {
+  background: var(--fill);
+}
+.vdp-t {
+  flex: none;
+  min-width: 38px;
+  font: 12px var(--mono);
+  color: var(--t2);
+}
+.vdp-m .vdp-asked {
+  margin-left: auto;
+  color: var(--t3);
+  flex: none;
+}
+.vdp .vdp-empty {
+  margin-top: 0;
+  color: var(--t3);
+}
+/* 记下这一刻、框一块问：并排两颗 30 高，--fill 底、圆角 8，右边键帽 11 --t3 */
+.vdp-acts {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.vdp-act {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--fill);
+  color: var(--t1);
+  font: 12.5px var(--sans);
+}
+.vdp-act:hover {
+  background: var(--fill2);
+}
+.vdp-act > .ci {
+  flex: none;
+  color: var(--t2);
+}
+.vdp-act kbd {
+  margin-left: auto;
+  font: 11px var(--sans);
+  color: var(--t3);
+}
+/* 不是视频页：图标和一句话居中，--t3 */
+.vdp-none {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 18px 14px 20px;
+  font-size: 13px;
+  color: var(--t2);
+}
+.vdp-none > .ci {
+  color: var(--t3);
+}
+/* 一行左边的名字不折行；右边的下拉最宽 180，字长了省略 */
+.vdp .ps-row > span:not(.r) {
+  white-space: nowrap;
+}
+.vdp .ps-row .vtp-sel.plain select {
+  max-width: 180px;
+}
+
+/* 选集一行（task-9cgge）：名字占满中间，右边「第几 / 共几」和展开箭头；展开的列表和视频条选集弹层同一份（video.css 的 .veprows） */
+.vdp-eps .truncate {
+  flex: 1;
+  min-width: 0;
+}
+.vdp-eps .r {
+  margin-left: auto;
+}
+.vdp .veprows {
+  margin: 0 -6px 4px;
+  max-height: 240px;
+}

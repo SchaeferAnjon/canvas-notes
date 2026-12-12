@@ -219,6 +219,17 @@ export class NoteDoc {
     return this.placed
   }
 
+  /**
+   * 软件替用户选上的那一段（新建的笔记把标题「未命名」全选上，打字就替换）：它不算用户选了字，⌘K 照旧是搜索、不是加链接。
+   * ⌘N 后紧接着 ⌘K，新笔记要是先一步开好（盘快），以前 ⌘K 把「未命名」变成了链接，接着打的字进了标题（task-25a0w）
+   */
+  private autoSel = false
+  /** 选上 from 到 to，记成软件选的（之后选区、字一动就不算了，见 updateListener） */
+  selectForUser(from: number, to: number) {
+    this.view.dispatch({ selection: { anchor: from, head: to } })
+    this.autoSel = true
+  }
+
   /** 哪都写不进去时，字在软件设置目录里的备份（绝对路径；备份也没写进去是 null） */
   private stashPath: string | null = null
   get stash(): string | null {
@@ -301,12 +312,13 @@ export class NoteDoc {
           keymap.of([
             // 马上存盘（键照命令表，默认 ⌘S）
             { any: (_v, e) => isKey(e, 'save-now') && (void this.save(), true) },
-            // 选了字按「加链接」的键（默认 ⌘K，右键菜单上写着）：加链接；没选字时照旧是搜索。
+            // 选了字按「加链接」的键（默认 ⌘K，右键菜单上写着）：加链接；没选字、选着的是软件替用户选上的（新笔记的「未命名」）时照旧是搜索。
             // 放在这一层、软件的快捷键（noteKeys 里第一条）前面：先轮到它
-            { any: (v, e) => isKey(e, 'add-link') && !v.state.selection.main.empty && !v.state.readOnly && (void addLink(v), true) },
+            { any: (v, e) => isKey(e, 'add-link') && !v.state.selection.main.empty && !this.autoSel && !v.state.readOnly && (void addLink(v), true) },
             ...noteKeys,
           ]),
           EditorView.updateListener.of((u) => {
+            if (u.selectionSet || u.docChanged) this.autoSel = false
             if ((u.selectionSet || u.focusChanged) && !u.view.composing) {
               const was = u.startState.doc.lineAt(u.startState.selection.main.head).number
               const now = u.state.doc.lineAt(u.state.selection.main.head).number
@@ -342,11 +354,9 @@ export class NoteDoc {
    * ⇧⌘点开在后面的新标签（和 AI 回答里的引用一样）；网址在右栏网页开（同一个网址开着就切过去），⌘⌥ 点在中间栏开（同右键「在中间栏打开」）
    */
   private openHit = (hit: LinkHit, e: MouseEvent, pos: number) => {
-    if (hit.kind === 'wiki') {
-      const inner = hit.inner ?? hit.target
-      if (/#/.test(inner.split('|')[0]!) || e.shiftKey) void findCite({ wiki: inner }, this.path).then((c) => openCite(c, howOf(e)))
-      else this.events.onOpenLink(hit.target)
-    } else if (hit.kind === 'url') openLinkHit(this.path, hit.url, hit.text, e.altKey, this.view.state.doc.toString(), pos, e.shiftKey)
+    // 双链和 [字](链接) 一样按这一篇认（相对、库根、按名字找最近的，@cn/format note-link.ts，task-r79us）
+    if (hit.kind === 'wiki') void findCite({ wiki: hit.inner ?? hit.target }, this.path).then((c) => openCite(c, howOf(e), hit.target))
+    else if (hit.kind === 'url') openLinkHit(this.path, hit.url, hit.text, e.altKey, this.view.state.doc.toString(), pos, e.shiftKey)
   }
 
   private onMeta = (e: KeyboardEvent) => this.view.dom.classList.toggle('cn-meta', e.metaKey || e.ctrlKey)

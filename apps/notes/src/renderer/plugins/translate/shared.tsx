@@ -6,6 +6,8 @@ import { openPluginSettings } from '../settings-page'
 import { type ReactNode, useEffect, useState } from 'react'
 import {
   API_PAGES,
+  STYLES,
+  type TrStyle,
   engineMeta,
   type EngineStatus,
   errorTitle,
@@ -53,7 +55,7 @@ export function useEngines(refresh: boolean, deps: unknown[] = []): [EnginesInfo
 }
 
 /**
- * 设置 › 视频和翻译 › 范围：这一处出不出「翻译」（note 文档右键、pdf PDF 工具栏和右键、sel 网页和 HTML 选中工具栏、web 网页栏）。
+ * 设置 › 翻译 › 范围：这一处出不出「翻译」（note 文档右键、pdf PDF 工具栏和右键、sel 网页和 HTML 选中工具栏、web 网页栏）。
  * 选中工具栏（sel-bar/store.ts 的 barView）、文档右键（ctx/editor-menu.ts）、PDF 右键（reading/PdfTab.tsx）问它
  */
 export const trScopeOn = (where: keyof TranslateSettings['scope']): boolean => settingsNow().scope[where]
@@ -62,18 +64,18 @@ export const trScopeOn = (where: keyof TranslateSettings['scope']): boolean => s
 let videoPageToggle: ((wcId: number) => boolean) | null = null
 export const setVideoPageToggle = (f: (wcId: number) => boolean) => (videoPageToggle = f)
 
-/** 开 / 关当前网页的双语翻译（设置 › 视频和翻译 › 范围里关了「网页」时只说一句） */
+/** 开 / 关当前网页的翻译（设置 › 翻译 › 网页里关了「翻译网页」时只说一句） */
 export function toggleTranslate(page: WebPage | null) {
   const h = webHost()
   if (!h) return
   if (!settingsNow().scope.web) {
-    h.notice('网页翻译已关闭：设置 › 视频和翻译 › 范围')
+    h.notice('网页翻译已关闭：翻译 › 设置 › 网页')
     return
   }
   if (page && videoPageToggle?.(page.wcId)) return h.show()
   if (!page?.url) {
     h.show()
-    h.notice('请先在右栏打开网页，再开启双语翻译')
+    h.notice('请先在右栏打开网页')
     return
   }
   h.show()
@@ -89,7 +91,7 @@ export function clipSuffix(page: WebPage | null): string {
 /** 去设置时要展开哪一行（「填 DeepSeek Key」「换 Key」「怎么装」）；设置页打开时读一次 */
 export const focusRow: { id: TrEngineId | null; how?: boolean } = { id: null }
 
-/** 打开「视频和翻译」的设置整页：给了 row（展开那一家）或 page 是 engine 时到「翻译服务」，不然到「翻译 · 常规」 */
+/** 打开「翻译」的设置整页：给了 row（展开那一家）或 page 是 engine 时到「翻译服务」，不然到「常规」 */
 export function openTranslateSettings(row?: TrEngineId, how = false, page?: 'general' | 'engine') {
   focusRow.id = row ?? null
   focusRow.how = how
@@ -99,6 +101,33 @@ export function openTranslateSettings(row?: TrEngineId, how = false, page?: 'gen
 /** 「改用 Codex」：下一个真能用的（除了出错的那个）；没有就不给这颗按钮 */
 export function nextUsable(list: EngineStatus[] | undefined, except?: TrEngineId): EngineStatus | null {
   return list?.find((e) => e.state === 'ok' && e.id !== except) ?? null
+}
+
+/** 译文样式的名字（小窗那一行右边、设置里） */
+export const styleLabel = (id: TrStyle) => STYLES.find((x) => x.id === id)?.name ?? id
+
+/**
+ * 七种译文样式，一格一个小预览（原文一行、译文一行，照网页里 cn-tr 的样子画）：小窗里「译文样式」点开、设置 › 显示 都用这一份。
+ * 样式在 translate.css 的 .trm-styles（四列）
+ */
+export function StyleTiles({ value, onChange, cols = 4 }: { value: TrStyle; onChange(s: TrStyle): void; cols?: 4 | 7 }) {
+  return (
+    <div className={'trm-styles' + (cols === 7 ? ' wide' : '')} role="radiogroup" aria-label="译文样式">
+      {STYLES.map((x) => (
+        <button key={x.id} type="button" role="radio" aria-checked={value === x.id} aria-label={x.name} className={'sty' + (value === x.id ? ' on' : '')} onClick={() => onChange(x.id)}>
+          <span className="pv">
+            <span className="o" style={x.id === 'fade' ? { opacity: 0.45 } : undefined}>
+              Blue ice
+            </span>
+            <span className={'t s-' + x.id}>
+              <span>蓝色的冰</span>
+            </span>
+          </span>
+          <span className="nm">{x.name}</span>
+        </button>
+      ))}
+    </div>
+  )
 }
 
 const nameOf = (id: TrEngineId) => engineMeta(id).name.replace(/ CLI$/, '')
@@ -114,7 +143,7 @@ function useNow(on: boolean) {
 }
 
 /**
- * 失败说明块：左边红色图标，右边「N 段没翻成：原因」、一句说明、一排按钮（按种类给，见 spec 3.1）。
+ * 失败说明块：左边红色图标，右边「N 段未翻译：原因」、一句说明、一排按钮（按种类给，见 spec 3.1）。
  * 菜单里和设置页最上面（都不能用时）用同一个样子。
  */
 export function FailBox(props: {
@@ -130,7 +159,7 @@ export function FailBox(props: {
   const [how, setHow] = useState(false)
   const now = useNow(!!props.retryAt)
   const s = settingsNow()
-  const title = (failed ? `${failed} 段没翻成：` : '') + errorTitle(e) + (props.retryAt && e.code === 'rate-limit' ? `，${Math.max(0, Math.ceil((props.retryAt - now) / 1000))} 秒后再试` : '')
+  const title = (failed ? `${failed} 段未翻译：` : '') + errorTitle(e) + (props.retryAt && e.code === 'rate-limit' ? `，${Math.max(0, Math.ceil((props.retryAt - now) / 1000))} 秒后再试` : '')
   const next = nextUsable(engines?.list, e.engine)
   const cli = e.engine && engineMeta(e.engine).kind === 'cli' ? (e.engine as keyof typeof HOW_LOGIN) : null
   const api = e.engine === 'deepseek' || e.engine === 'zhipu' ? e.engine : null
@@ -182,7 +211,7 @@ export function FailBox(props: {
       acts.push(btn('改用自动切换', useAuto))
       break
     case 'not-logged-in':
-      if (cli) acts.push(btn(how ? '收起' : '怎么登录', () => setHow(!how)))
+      if (cli) acts.push(btn(how ? '收起' : '登录方法', () => setHow(!how)))
       acts.push(useNext, retryBtn)
       break
     case 'bad-model':
@@ -207,7 +236,7 @@ export function FailBox(props: {
   const helpText = cli && how ? (e.code === 'not-installed' ? HOW_INSTALL[cli] : HOW_LOGIN[cli]) : null
 
   return (
-    <div className="tr-callout" role="alert" aria-label="没翻成的原因">
+    <div className="tr-callout" role="alert" aria-label="未翻译的原因">
       <span className="ic">
         <Codicon name="error" size={16} />
       </span>

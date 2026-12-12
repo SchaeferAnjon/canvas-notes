@@ -8,6 +8,8 @@ import { COMMON } from './en/common'
 import { PARAREAD } from './en/pararead'
 import { MEETCAPTION } from './en/meetcaption'
 import { FEEDS } from './en/feeds'
+import { COURSE_NOTES } from './en/course-notes'
+import { CHROME_EXT } from './en/chrome-ext'
 import { SETTINGS } from './en/settings'
 import { PALETTE } from './en/palette'
 import { SHELL } from './en/shell'
@@ -119,6 +121,10 @@ export const EN_PARTS: Readonly<Record<string, Table>> = {
   // MeetCaption 联动（画布笔记这一侧）：文件夹首页组件、上课记录的录音条
   meetcaption: MEETCAPTION,
   feeds: FEEDS,
+  // 课程笔记插件（task-29yit）
+  'course-notes': COURSE_NOTES,
+  // 官方 Chrome 扩展程序（task-katl3）
+  'chrome-ext': CHROME_EXT,
   // 别处的 AI 对话记笔记开关（2026-11-24）
   'ai-note-chat': AI_NOTE_CHAT,
 }

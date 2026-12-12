@@ -108,11 +108,11 @@ const POPS: Pop[] = [
     open: (page) => strip(page).getByRole('button', { name: '字幕', exact: true }).click(),
     shown: (page) => web(page).locator('.vmenu').filter({ hasText: '双语' }),
   },
-  // 图13：视频条右端原来的「剪藏到」拿掉了（去剪藏的小窗，task-m73jf），换成「⋯」开「视频和翻译」的小窗
+  // 图13：视频条右端原来的「剪藏到」拿掉了（去剪藏的小窗，task-m73jf），换成「⋯」开「视频」的小窗
   {
-    name: '视频和翻译（视频条 ⋯）',
-    open: (page) => strip(page).getByRole('button', { name: '视频和翻译', exact: true }).click(),
-    shown: (page) => web(page).getByRole('dialog', { name: '视频和翻译', exact: true }),
+    name: '视频（视频条 ⋯）',
+    open: (page) => strip(page).getByRole('button', { name: '视频', exact: true }).click(),
+    shown: (page) => web(page).getByRole('dialog', { name: '视频', exact: true }),
   },
   {
     name: 'N 个时刻',

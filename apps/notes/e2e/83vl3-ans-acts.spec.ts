@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { WIDE_ANSWER } from '../src/main/agent/fake-engine'
-import { launch, openAi, openNote, pane } from './app'
+import { launch, openAi, openNote, pane, seenAct } from './app'
 import { clipboardText } from './menu'
 
 const chat = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
@@ -128,7 +128,7 @@ test('拷贝、插进文档（光标处）：剪贴板、输入框、文件里�
 
     // 换到别的文档：学习笔记那段问过，换页留着（AI 对话绑页面），点头上那颗换成「别的」那段；在「别的」里点那条链接，AI 格当「看别处的对话」打开「学习笔记」那段、滚到那条
     await openNote(page, '别的')
-    await chat(page).getByTestId('ai-follow').click()
+    await seenAct(chat(page))
     await expect(chat(page).getByTestId('ai-msg')).toHaveCount(0)
     await pane(page).locator('.cm-content').click()
     await page.keyboard.press('Meta+End')

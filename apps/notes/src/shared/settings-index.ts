@@ -6,7 +6,7 @@
  */
 import { searchItems } from '@cn/design/settings-search'
 
-export type SettingsPageId = 'general' | 'look' | 'home' | 'editor' | 'files' | 'pdf' | 'web' | 'ai' | 'mcp' | 'dream' | 'auto' | 'selbar' | 'replies' | 'vault' | 'git' | 'privacy' | 'family' | 'plugins' | 'keys' | 'advanced'
+export type SettingsPageId = 'general' | 'look' | 'home' | 'editor' | 'files' | 'pdf' | 'web' | 'ai' | 'mcp' | 'dream' | 'auto' | 'selbar' | 'replies' | 'vault' | 'git' | 'privacy' | 'family' | 'plugins' | 'chrome' | 'keys' | 'advanced'
 
 export interface SettingsPageInfo {
   id: SettingsPageId
@@ -56,6 +56,8 @@ export const SETTINGS_PAGES: SettingsPageInfo[] = [
   { id: 'privacy', name: '隐私和联网', icon: 'shield', sec: '库和同步', desc: '联网时机和地址' },
   { id: 'family', name: '软件家族', icon: 'multiple-windows', sec: '其他', desc: '同一开发者的应用；已安装的可互相连接' },
   { id: 'plugins', name: '插件', icon: 'extensions', sec: '其他', desc: '内置插件 · 4' },
+  // 官方 Chrome 扩展程序（task-katl3）：装进 Chrome，在 Chrome 里剪藏、划线、记下视频时刻，保存到这个库
+  { id: 'chrome', name: 'Chrome 扩展程序', icon: 'browser', sec: '其他', desc: '在 Chrome 中剪藏网页、划线、记下视频时刻，保存到这个库' },
   { id: 'keys', name: '快捷键', icon: 'record-keys', sec: '其他', desc: '点击按键即可修改，冲突时提示' },
   { id: 'advanced', name: '高级', icon: 'tools', sec: '其他', desc: '故障排除' },
 ]
@@ -122,14 +124,14 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
   { id: 'ankiAll', pg: 'pdf', grp: '发送到 Anki', label: '全库 PDF 提问', desc: '整个库问过的，没送的一次出卡', kw: 'Anki 出卡 整个库 全部' },
   // ---------- 网页和视频 ----------
   { id: 'engine', pg: 'web', grp: '网页', label: '搜索引擎', desc: '在地址栏和 {k:search} 中输入非网址时使用', kw: '搜索引擎 谷歌 百度 必应 Google Bing' },
-  { id: 'newTab', pg: 'web', grp: '网页', label: '新标签页打开方式', desc: '{k:web-new-tab} 和标签页栏的 +', kw: '新标签 首页 主页 起始页' },
+  { id: 'newTab', pg: 'web', grp: '网页', label: '新标签页打开方式', desc: '{k:web-new-tab} 和标签页栏的 +', kw: '新标签 首页 主页 起始页 书签首页' },
   { id: 'chrome', pg: 'web', grp: '网页', label: 'Chrome 登录信息', desc: '把 Chrome 里的登录带进右栏网页；macOS 会问一次钥匙串', kw: 'Chrome 登录 cookie 导入 账号' },
   { id: 'ext', pg: 'web', grp: '网页', label: 'Chrome 插件', desc: '权限见各插件', kw: 'Chrome 插件 扩展 extension' },
   { id: 'hoverTabs', pg: 'web', grp: '网页', label: '鼠标悬停时展开标签页', desc: '关闭后点标签页条最上面的「展开标签页」展开', kw: '标签页 竖排 悬停 展开 侧边栏 vertical tabs hover' },
   { id: 'keepRecent', pg: 'web', grp: '网页', label: '记录浏览历史', desc: '在左栏「最近」中显示，仅存储在本机', kw: '最近 历史 网页 记录 隐私 history' },
   { id: 'dlDir', pg: 'web', grp: '下载', label: '下载位置', kw: '下载 文件 保存 download' },
   { id: 'soniox', pg: 'web', grp: '视频', label: '听写（Soniox）密钥', desc: '用于生成字幕和费曼的语音输入；加密存储在本机', kw: 'Soniox 密钥 key 听写 字幕 语音 费曼 麦克风 voice' },
-  { id: 'subsShow', pg: 'web', grp: '视频', label: '字幕显示和记录', desc: '在「视频和翻译」设置中修改', kw: '字幕 显示 视频条 自动 生成 听写 视频和翻译' },
+  { id: 'subsShow', pg: 'web', grp: '视频', label: '字幕显示和记录', desc: '在「视频」设置中修改', kw: '字幕 显示 视频条 自动 生成 听写 视频' },
   // ---------- AI ----------
   { id: 'aiDefault', pg: 'ai', grp: '默认', label: '默认 AI 引擎', desc: '未单独设置的功能使用此引擎', kw: 'AI 引擎 默认 模型 Claude Codex Gemini OpenCode API Ollama' },
   { id: 'fChat', pg: 'ai', grp: '按功能设置', label: 'AI 对话', desc: '右栏 AI 对话，含读 PDF 提问', kw: 'AI 对话 聊天' },
@@ -137,6 +139,7 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
   { id: 'fVision', pg: 'ai', grp: '按功能设置', label: '识图', desc: '视频框选提问、拍照识别导图；Claude、GPT 支持图片', kw: '看图 图片 识别' },
   { id: 'fTrans', pg: 'ai', grp: '按功能设置', label: '翻译', desc: '网页和视频字幕的双语翻译', kw: '翻译 双语' },
   { id: 'fQuick', pg: 'ai', grp: '按功能设置', label: '轻量任务', desc: '视频摘要、起名、插件里的快问', kw: '小活 摘要 起名' },
+  { id: 'ai-size', pg: 'ai', grp: '显示', label: 'AI 对话字号', desc: '和鼠标停在 AI 栏按 {k:zoom-in} {k:zoom-out} 是同一个设置', kw: '字号 字体 大小 缩放 看不清' },
   { id: 'omni', pg: 'ai', grp: '权限', label: '全能模式', desc: '开启：可读写本机文件、运行命令、联网；关闭：仅在库内新建、重命名、移动、删除笔记。与 AI 输入框下方的开关相同', kw: '全能 权限 命令 读写' },
   { id: 'parallel', pg: 'ai', grp: '权限', label: '并发对话数', desc: '超出的对话排队，依次回答', kw: '同时 并发 排队 并行 几段' },
   { id: 'prompt', pg: 'ai', grp: '权限', label: '自定义指令', desc: '每次对话附带', kw: '提示词 prompt 说明 指令 系统提示' },
@@ -214,7 +217,7 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
   { id: 'netList', pg: 'privacy', grp: '联网项目', label: '检查更新', desc: '连 GitHub Release；打开 30 秒后一次，之后每 6 小时', kw: '联网 隐私 更新' },
   { id: 'netFamily', pg: 'privacy', grp: '联网项目', label: '每天获取家族应用列表', desc: 'apps.us-cloud.uk；检查家族是否有新应用，关闭后仅使用内置名单', kw: '家族 名单 联网 软件家族 总站' },
   { id: 'netAd', pg: 'privacy', grp: '联网项目', label: '广告拦截规则', desc: '每周获取一次 EasyList、EasyPrivacy；关闭后网页不拦截广告', kw: '拦广告 联网' },
-  { id: 'netWeread', pg: 'privacy', grp: '联网项目', label: '微信读书同步划线', desc: '阅读微信读书时将每本书的划线和想法同步到「阅读」；与插件页中的开关相同', kw: '微信读书 同步 联网' },
+  { id: 'netWeread', pg: 'privacy', grp: '联网项目', label: '微信读书同步划线', desc: '阅读微信读书时将每本书的划线和想法同步到「阅读」；与「微信读书 › 常规」中的开关相同', kw: '微信读书 同步 联网' },
   { id: 'netGit', pg: 'privacy', grp: '联网项目', label: 'Git 同步', desc: '仅手动同步或开启自动同步时', kw: '同步 联网' },
   { id: 'netAi', pg: 'privacy', grp: '联网项目', label: 'AI、翻译、听写', desc: '提问、翻译、生成字幕和空闲梦游时，由各 AI 的命令行或接口联网；应用本身不上传笔记', kw: 'AI 联网 隐私 数据 梦游' },
   { id: 'netWeb', pg: 'privacy', grp: '联网项目', label: '网页、书签图标、视频卡片', desc: '右栏打开的网页、新标签页上的书签图标、白板上视频卡的标题和封面，在打开时联网；登录微信读书后，打开应用时会检查登录状态', kw: '网页 图标 联网 网站' },
@@ -232,11 +235,16 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
   { id: 'fam-dispatch', pg: 'family', grp: '其他应用', label: 'Dispatch', desc: 'Claude Code 和 Codex 的 Mac 客户端', kw: '家族 下载 打开 Claude Code Codex' },
   // ---------- 插件（照现在的页） ----------
   { id: 'plClip', pg: 'plugins', grp: '内置插件', label: '剪藏', desc: '点击图标、剪藏到哪里、配对、正文和截图、按网站、AI 摘要', kw: '剪藏 插件 配对 截图 高亮 摘要' },
-  { id: 'plTranslate', pg: 'plugins', grp: '内置插件', label: '视频和翻译', desc: '视频工具、字幕、翻译服务、翻译范围', kw: '翻译 插件 双语 引擎 DeepSeek 视频 字幕 记下这一刻 框一块问' },
-  { id: 'plBook', pg: 'plugins', grp: '内置插件', label: '书签管家', desc: '新标签页；书签、标签、备注', kw: '书签 插件 BookmarkKeeper' },
+  { id: 'plVideo', pg: 'plugins', grp: '内置插件', label: '视频', desc: '视频条、字幕、记下这一刻、框一块问', kw: '视频 插件 字幕 双语字幕 听写 记下这一刻 框一块问 时间轴 时刻' },
+  { id: 'plTranslate', pg: 'plugins', grp: '内置插件', label: '翻译', desc: '翻译服务、翻译范围、译文样式', kw: '翻译 插件 双语 引擎 DeepSeek 对照 只看译文' },
+  { id: 'plBook', pg: 'plugins', grp: '内置插件', label: '书签管家', desc: '新标签页、书签、AI 整理', kw: '书签 插件 BookmarkKeeper 书签首页 快捷书签' },
   { id: 'plWeread', pg: 'plugins', grp: '内置插件', label: '微信读书', desc: '划线插入当前文档；划线和想法同步到「阅读」', kw: '微信读书 插件 划线' },
   { id: 'plAd', pg: 'plugins', grp: '内置插件', label: '拦广告', desc: '规则列表、自定义规则、例外网站、统计', kw: '广告 插件 拦截 EasyList EasyPrivacy 订阅' },
   // ---------- 快捷键 ----------
+  // ---------- Chrome 扩展程序（task-katl3） ----------
+  { id: 'chState', pg: 'chrome', grp: '连接', label: '状态', desc: '未安装、未配对或已连接', kw: 'Chrome 扩展程序 插件 浏览器 剪藏 配对 连接 Web Clipper' },
+  { id: 'chInstall', pg: 'chrome', grp: '安装', label: '安装到 Chrome', desc: '在 Chrome 的扩展程序页面打开开发者模式，加载已解压的扩展程序', kw: 'Chrome 扩展程序 安装 开发者模式 加载已解压的扩展程序 chrome://extensions' },
+  { id: 'chPort', pg: 'chrome', grp: '连接', label: '本机端口', desc: '只接受本机上这个扩展程序的连接', kw: 'Chrome 扩展程序 端口 本机 127.0.0.1' },
   { id: 'kQuick', pg: 'keys', grp: '全局', label: '速记', desc: '全局都能按', kw: '快捷键 速记' },
   { id: 'k-cmd-ask-ai', pg: 'keys', grp: '命令', label: '打开 / 关闭 AI', desc: '在网页里也能按', kw: '快捷键 AI' },
   { id: 'k-cmd-new-note', pg: 'keys', grp: '命令', label: '新建笔记', desc: '', kw: '快捷键 新建' },

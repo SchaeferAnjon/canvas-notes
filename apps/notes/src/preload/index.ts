@@ -22,6 +22,7 @@ import { readApi } from './read-along'
 import { todoApi, whenApi } from './todo'
 import { familyApi } from './family'
 import { mcpApi } from './mcp'
+import { chromeExtApi, chromeExtCalls } from './chrome-ext'
 import { calApi } from './calendar'
 import { mcApi } from './meetcaption'
 import { mobileAiApi } from './mobile-ai'
@@ -78,6 +79,8 @@ const api: CnApi = {
   trashPreview: (path, commit) => ipcRenderer.invoke('trash:preview', path, commit),
   trashCommitPending: (paths) => ipcRenderer.invoke('trash:commit-pending', paths),
   summaryKeepOld: (path, old, converted) => ipcRenderer.invoke('board:summaryKeepOld', path, old, converted),
+  sidesMigrate: (path) => ipcRenderer.invoke('note:sidesMigrate', path),
+  sidesRestore: (path, old, converted) => ipcRenderer.invoke('note:sidesRestore', path, old, converted),
   boardBases: () => ipcRenderer.invoke('board:bases'),
   backlinks: (path) => ipcRenderer.invoke('related:backlinks', path),
   related: (path) => ipcRenderer.invoke('related:get', path),
@@ -398,6 +401,7 @@ contextBridge.exposeInMainWorld('cnFeeds', {
   openApp: () => ipcRenderer.invoke('feeds:openApp'),
 } satisfies CnFeedsApi)
 contextBridge.exposeInMainWorld('cnMcp', mcpApi)
+contextBridge.exposeInMainWorld('cnChromeExt', { ...chromeExtApi, ...chromeExtCalls })
 contextBridge.exposeInMainWorld('cnCal', calApi)
 contextBridge.exposeInMainWorld('cnMc', mcApi)
 contextBridge.exposeInMainWorld('cnMobileAi', mobileAiApi)

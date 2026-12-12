@@ -4,6 +4,7 @@
  * ⌘+ / ⌘− 照档位走，捏合和 ⌘ / ⌃ 滚轮连续变（同白板 board-zoom.ts 的手感）。
  */
 import type { PdfPrefs } from '../../shared/prefs'
+import { nextStep } from '../../shared/zoom-steps'
 
 export type PdfZoom = 'width' | 'page' | number
 
@@ -17,8 +18,7 @@ export const clampScale = (s: number) => Math.min(SCALE_MAX, Math.max(SCALE_MIN,
 
 /** ⌘+ / ⌘−：下一档（不在档位上时先到最近的那一档） */
 export function stepScale(s: number, dir: 1 | -1): number {
-  if (dir > 0) return STEPS.find((x) => x > s + 0.001) ?? SCALE_MAX
-  return [...STEPS].reverse().find((x) => x < s - 0.001) ?? SCALE_MIN
+  return nextStep(STEPS, s, dir) ?? (dir > 0 ? SCALE_MAX : SCALE_MIN)
 }
 
 /** 捏合、⌘ 滚轮：deltaY 往上（负）是放大；一次最多按 10 算（实体鼠标一格 deltaY 上百，一格变 10% 左右） */

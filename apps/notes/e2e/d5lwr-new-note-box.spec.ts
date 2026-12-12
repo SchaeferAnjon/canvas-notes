@@ -92,3 +92,38 @@ for (const key of ['o', 'k'] as const) {
     }
   })
 }
+
+// 盘快时 ⌘K 晚到一点（机器忙），新笔记已经开好、标题「未命名」被软件全选着：这不算用户选了字，⌘K 照旧是搜索，不把「未命名」变成链接（task-25a0w）。
+// 用户自己选了字按 ⌘K 是加链接（keys.spec.ts）
+test('新笔记开好了、「未命名」全选着按 ⌘K：是搜索，不加链接；自己选一下标题再按才加链接', async () => {
+  const run = await launch({ '随手记.md': NOTE })
+  const { page, vault } = run
+  try {
+    await page.keyboard.press('Meta+n')
+    await expect(tabOn(page)).toHaveAttribute('data-path', '收件箱/未命名.md')
+    const cm = pane(page).locator('.cm-content')
+    await expect(cm).toBeFocused()
+    await expect.poll(() => page.evaluate(() => getSelection()?.toString())).toBe('未命名')
+    await page.keyboard.press('Meta+k')
+    const input = page.getByRole('textbox', { name: BOX.k.input })
+    await expect(input).toBeFocused()
+    await page.keyboard.type('随手记')
+    await expect(input).toHaveValue('随手记')
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog', { name: BOX.k.dialog })).toHaveCount(0)
+    await expect(cm).not.toContainText('[')
+    // 自己选：点进标题，再全选回标题，⌘K 加链接
+    await cm.locator('.cm-line', { hasText: '未命名' }).click()
+    await page.keyboard.press('End')
+    await page.keyboard.press('Shift+Home')
+    await expect.poll(() => page.evaluate(() => getSelection()?.toString())).toBe('未命名')
+    await page.keyboard.press('Meta+k')
+    await expect(cm).toContainText('[未命名](')
+    await expect(page.getByRole('dialog', { name: BOX.k.dialog })).toHaveCount(0)
+    await page.keyboard.press('Meta+z')
+    await page.waitForTimeout(1500)
+    expect(readFileSync(join(vault, '收件箱/未命名.md'), 'utf8')).toBe(NEW)
+  } finally {
+    await run.close()
+  }
+})

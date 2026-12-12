@@ -8,7 +8,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { createServer, type Server } from 'node:http'
 import { dirname } from 'node:path'
-import { launch, rail, rmRoot, type Running, widenRight } from './app'
+import { launch, rail, rmRoot, type Running, widenRight, newTabButton } from './app'
 import { armMenus, dismissMenu, menuLabels, openedMenu, pickMenu } from './menu'
 
 const TITLES = ['注意力机制图解', '冬季自驾路线', '手冲咖啡入门', '交叉验证到底在验证什么', '阳台种番茄', '中文排版的标点挤压', '今晚能看到哪些行星', '天然酵母面包', '左手伴奏的三种织体', '山径徒步装备清单', '德语格的一张总表', '为什么冰会浮在水上', '长镜头的十个例子', '线性代数的几何直觉', '一锅出的周末炖菜', '老城区步行地图', '冬天城市里常见的鸟', '怎么读一篇论文', '十公里配速表', '乌龙茶的焙火程度']
@@ -234,7 +234,7 @@ test('点标签切换（条子还开着）；× 关闭；收起时只露图标�
     await expect(tabs(page)).toHaveCount(4)
     expect(await names(page)).toEqual(TITLES.slice(0, 4))
     // + 新标签页：排在当前后面，光标进地址栏
-    await strip(page).getByRole('button', { name: '新标签页' }).click()
+    await newTabButton(page).click()
     await expect(tabs(page)).toHaveCount(5)
     await expect(web(page).getByRole('textbox', { name: '网址' })).toBeFocused()
   } finally {
@@ -594,7 +594,7 @@ test('20 个标签竖着滚、当前标签看得见；正在出声的有喇叭�
     // 有声音的网页（另一个网站 localhost）：收起时图标右下角喇叭；展开时右边一颗，点了静音
     await onPage(page)
     await expect.poll(() => isWide(page)).toBe(false)
-    await strip(page).getByRole('button', { name: '新标签页' }).click()
+    await newTabButton(page).click()
     await addr.fill(`http://localhost:${port}/audio`)
     await addr.press('Enter')
     // 测试窗口不上屏时自动播放报不出「开始放了」：像人点播放键那样再放一次

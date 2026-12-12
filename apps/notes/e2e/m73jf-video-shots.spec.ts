@@ -1,5 +1,5 @@
-// 交付页截图（task-m73jf「视频和翻译」）：CN_SHOTS=<目录> 时才跑。浅色（樱花）、深色（墨夜），右栏 380 宽和网页占满。
-// 修前拿开发版跑同一份：CN_E2E_MAIN=<开发版工作副本>/apps/notes/out/main/index.js CN_SHOTS_KIND=before（这时只截两边都有的：文章页的翻译菜单、视频页）。
+// 交付页截图（task-0cdg7「视频」插件，从 task-m73jf「视频和翻译」那份改来）：CN_SHOTS=<目录> 时才跑。浅色（樱花）、深色（墨夜），右栏 380 宽和网页占满。
+// 截：视频页点图标先出的小窗（有时刻、字幕在翻）、从小窗开视频条、不是视频页的小窗、设置整页六页。
 // 网站名照设计页编的：Chromium 走本机一个小代理（CN_E2E_ARGS 的 --proxy-server），代理按网址里的网站名转给本机的两个假网站
 // （tube.example 视频站、deeplearn.example 文章站），别的网站一律 404（测试里本来也不对外连）。
 import { expect, test, type Page } from '@playwright/test'
@@ -11,7 +11,6 @@ import { FAKE_VIDEO_ID, startFakeVideoSite } from './fixtures/fake-video'
 import { pairWith } from './pair-web'
 
 const DIR = process.env.CN_SHOTS
-const AFTER = process.env.CN_SHOTS_KIND !== 'before'
 test.skip(!DIR, '只在截交付页的图时跑')
 
 let video: Server
@@ -62,7 +61,8 @@ const ART = () => 'http://deeplearn.example/backprop'
 const pac = () => `--proxy-server=http://127.0.0.1:${pport}`
 const web = (page: Page) => page.getByRole('complementary', { name: '网页' })
 const strip = (page: Page) => web(page).getByRole('region', { name: '视频条' })
-const icon = (page: Page) => web(page).locator('[data-plugin="translate"]')
+const icon = (page: Page) => web(page).locator('[data-plugin="video"]')
+const pop = (page: Page) => web(page).getByRole('dialog', { name: '视频', exact: true })
 
 function prepare(skin: string) {
   return (vault: string) => {
@@ -77,7 +77,7 @@ async function shot(run: Running, name: string, what: 'web' | 'window' | 'dialog
   const page = run.page
   mkdirSync(DIR!, { recursive: true })
   await page.waitForTimeout(500)
-  const el = what === 'web' ? web(page) : what === 'dialog' ? page.getByRole('dialog', { name: '视频和翻译', exact: true }) : null
+  const el = what === 'web' ? web(page) : what === 'dialog' ? page.getByRole('dialog', { name: '视频', exact: true }) : null
   const box = el ? await el.boundingBox() : null
   const rect = box ? { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) } : undefined
   const b64 = await run.app.evaluate(async ({ BrowserWindow }, r) => (await BrowserWindow.getAllWindows()[0]!.webContents.capturePage(r)).toPNG().toString('base64'), rect)
@@ -102,11 +102,15 @@ async function nudge(page: Page) {
 async function clickIcon(page: Page) {
   if (await icon(page).isVisible()) return icon(page).click()
   await web(page).getByRole('toolbar', { name: '插件按钮' }).getByRole('button', { name: '插件', exact: true }).click()
-  await page.getByRole('dialog', { name: '插件' }).getByRole('menuitem', { name: '视频和翻译' }).click()
+  await page.getByRole('dialog', { name: '插件' }).getByRole('menuitem', { name: '视频' }).click()
 }
 
-/** 网页占满 / 还原（⌃⌘\） */
-const full = (page: Page) => page.keyboard.press('Control+Meta+Backslash')
+/** 网页占满 / 还原：「⋯」里那一项（焦点在网页里时 ⌃⌘\\ 归网页） */
+async function full(page: Page) {
+  await web(page).getByRole('button', { name: '更多', exact: true }).click()
+  await web(page).getByRole('menu', { name: '更多', exact: true }).getByRole('menuitem', { name: /^(网页占满|还原)/ }).click()
+  await page.waitForTimeout(400)
+}
 
 for (const [skin, tone] of [
   ['sakura', 'light'],
@@ -117,78 +121,74 @@ for (const [skin, tone] of [
     // launch 从测试进程的环境里读 Chromium 开关
     process.env.CN_E2E_ARGS = pac()
     const run: Running = await launch(
-      { '傅里叶变换 学习笔记.md': '# 傅里叶变换 学习笔记\n\n一圈圈旋转加起来就是信号。\n' },
+      { '线性代数 学习笔记.md': '# 线性代数 学习笔记\n\n矩阵就是两个落点。\n' },
       { CN_AI_FAKE: '1', CN_AI_FAKE_DELAY_MS: '50', CN_VIDEO_TEST_ORIGIN: VBASE(), CN_E2E_VIDEO_TOOLS: 'hidden' },
       prepare(skin),
     )
     const { page } = run
     try {
-      await pairWith(run, '傅里叶变换 学习笔记.md', `${VBASE()}/watch?v=${FAKE_VIDEO_ID}`)
-      await openNote(page, '傅里叶变换 学习笔记')
+      await pairWith(run, '线性代数 学习笔记.md', `${VBASE()}/watch?v=${FAKE_VIDEO_ID}`)
+      await openNote(page, '线性代数 学习笔记')
 
-      // 文章页 · 380：修后是「视频和翻译」小窗，修前是地址栏「ab ⌄」的菜单
-      await go(page, ART())
-      await shot(run, `${tone}-art-380`)
-      if (AFTER) await clickIcon(page)
-      else await web(page).getByRole('button', { name: '翻译选项' }).click()
-      await shot(run, `${tone}-art-pop-380`)
-      await page.keyboard.press('Escape')
-
-      // 视频页 · 380：修前那一条一直在；修后打开时没有，点了才有
+      // 视频页 · 380：打开时没有视频条；记两个时刻（⌥S，视频条收着时照样记下并把它调出来），再收起视频条
       await go(page, `${VBASE()}/watch?v=${FAKE_VIDEO_ID}`)
       await page.waitForTimeout(2500)
       await shot(run, `${tone}-vid-380`)
-      if (AFTER) {
-        await clickIcon(page)
-        await expect(strip(page)).toBeVisible()
-        await shot(run, `${tone}-vid-on-380`)
-        await strip(page).getByRole('button', { name: '视频和翻译', exact: true }).click()
-        await shot(run, `${tone}-vid-pop-380`)
-        await page.keyboard.press('Escape')
+      for (const at of [3.2, 9.5]) {
+        await page.evaluate((t) => (document.querySelector('.right.web webview.on') as unknown as { executeJavaScript(c: string): Promise<unknown> }).executeJavaScript(`document.querySelector('video').currentTime=${t}`), at)
+        await page.waitForTimeout(400)
+        await page.keyboard.press('Alt+KeyS')
+        await page.waitForTimeout(1200)
       }
+      if (await strip(page).count()) await strip(page).getByRole('button', { name: '隐藏视频条' }).click()
+      await page.keyboard.press('Escape')
+      await nudge(page)
+
+      // 点图标：先出小窗
+      await clickIcon(page)
+      await expect(pop(page)).toBeVisible()
+      await shot(run, `${tone}-vid-pop-380`)
+      // 小窗里开视频条
+      await pop(page).getByRole('button', { name: /^显示视频条/ }).click()
+      await expect(strip(page)).toBeVisible()
+      await shot(run, `${tone}-vid-pop-on-380`)
+      await page.keyboard.press('Escape')
+      await shot(run, `${tone}-vid-on-380`)
 
       // 网页占满
       await full(page)
       await page.waitForTimeout(800)
-      await shot(run, `${tone}-vid-full`)
-      if (AFTER) {
-        await strip(page).getByRole('button', { name: '视频和翻译', exact: true }).click()
-        await shot(run, `${tone}-vid-pop-full`)
-        await page.keyboard.press('Escape')
-        await clickIcon(page)
-        await shot(run, `${tone}-vid-off-full`)
-      }
+      await clickIcon(page)
+      await shot(run, `${tone}-vid-pop-full`)
+      await page.keyboard.press('Escape')
+
+      // 不是视频页
       await go(page, ART())
-      await shot(run, `${tone}-art-full`)
-      if (AFTER) await clickIcon(page)
-      else await web(page).getByRole('button', { name: '翻译选项' }).click()
+      await clickIcon(page)
       await shot(run, `${tone}-art-pop-full`)
       await page.keyboard.press('Escape')
       await full(page)
+      await page.waitForTimeout(600)
+      await clickIcon(page)
+      await shot(run, `${tone}-art-pop-380`)
 
-      // 设置整页九页（修后才有）
-      if (AFTER) {
-        await clickIcon(page)
-        await web(page).getByRole('dialog', { name: '视频和翻译', exact: true }).getByRole('button', { name: '视频和翻译 设置' }).click()
-        const set = page.getByRole('dialog', { name: '视频和翻译', exact: true })
-        const nav = set.getByRole('navigation')
-        for (const [name, id] of [
-          ['视频工具', 'tools'],
-          ['字幕', 'subs'],
-          ['记下这一刻', 'moment'],
-          ['框一块问', 'ask'],
-          ['常规', 'tgeneral'],
-          ['范围', 'scope'],
-          ['翻译服务', 'engine'],
-          ['快捷键', 'keys'],
-          ['关于', 'about'],
-        ] as const) {
-          await nav.getByRole('button', { name, exact: true }).click()
-          await expect(set.getByTestId('settings-head').locator('h2')).toHaveText(name)
-          await shot(run, `${tone}-set-${id}`, 'dialog')
-        }
-        await page.keyboard.press('Escape')
+      // 设置整页六页
+      await pop(page).getByRole('button', { name: '视频 设置' }).click()
+      const set = page.getByRole('dialog', { name: '视频', exact: true })
+      const nav = set.getByRole('navigation')
+      for (const [name, id] of [
+        ['视频条', 'tools'],
+        ['字幕', 'subs'],
+        ['记下这一刻', 'moment'],
+        ['框一块问', 'ask'],
+        ['快捷键', 'keys'],
+        ['关于', 'about'],
+      ] as const) {
+        await nav.getByRole('button', { name, exact: true }).click()
+        await expect(set.getByTestId('settings-head').locator('h2')).toHaveText(name)
+        await shot(run, `${tone}-set-${id}`, 'dialog')
       }
+      await page.keyboard.press('Escape')
     } finally {
       await run.close()
     }

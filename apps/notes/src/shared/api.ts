@@ -215,6 +215,16 @@ export interface SummaryConverted {
   commitError?: string
 }
 
+/** 旧写法的旁支改成新写法（task-f4tbd）：改好的字、改之前的字、提交号、改了几节 */
+export interface SidesMigrated {
+  text: string
+  old: string
+  hash: string | null
+  n: number
+  /** 改好、写进文件了，提交没成功（中文原因） */
+  commitError?: string
+}
+
 /** 库里的一个数据库：数据源文件夹、名字、几条、第一个写着它的 ```base 块的 YAML 和在哪篇 */
 /** 数据库一次改好几篇的结果：没写成时 path 是哪一篇刚被别处改过；提交没成功时 commitError 一句话（字已经写进去了） */
 export type BaseWriteResult = { ok: true; hash: string | null; commitError?: string } | { ok: false; path: string }
@@ -430,6 +440,10 @@ export interface CnApi {
   summaryConvert(path: string): Promise<SummaryConverted | null>
   /** 撤回总结卡改写法：文件回到改之前、记进名单以后不再自动改，一次提交 */
   summaryKeepOld(path: string, old: string, converted: string): Promise<string | null>
+  /** 用户点了「改成新写法」：这篇里旧写法的旁支一次改成挂在回答下面的 [!side] 块并提交（task-f4tbd）；没有能改的返回 null */
+  sidesMigrate(path: string): Promise<SidesMigrated | null>
+  /** 撤销旧旁支改写法：文件回到改之前，一次提交 */
+  sidesRestore(path: string, old: string, converted: string): Promise<string | null>
   /** 库里的数据库（工具板「数据库」的菜单） */
   boardBases(): Promise<BoardBase[]>
   /** 哪些篇链接、嵌了这一篇 */

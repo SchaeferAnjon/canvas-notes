@@ -5,9 +5,48 @@ import type { Bookmark } from '../web-api'
 export const BOOKMARKS: PluginManifest = {
   id: 'bookmarks',
   name: '书签管家',
-  description: '新开的网页标签页是 BookmarkKeeper 的新标签页（快捷书签经 iCloud 与 Chrome、Safari、其他 Mac 同步，可搜索全部书签，打开的标签页按网站整理）；地址栏的星标将当前网页添加为书签，可添加标签和备注、搜索、排序、编辑、删除；选中的书签可保存到库。',
-  permissions: ['notes:write'],
+  description: '新标签页是书签首页（BookmarkKeeper：快捷书签经 iCloud 与 Chrome、Safari、其他 Mac 同步，打开的标签页按网站整理）；地址栏的星标和网页栏的书签管家都能将当前网页添加为书签，可添加标签和备注、搜索、排序、编辑、删除；选中的书签可保存到库。',
+  // 联网：设置整页「AI 整理」的测试连接（整理书签页的失效链接检测、AI 整理本来就由主进程替它发）
+  permissions: ['notes:write', 'net'],
 }
+
+/**
+ * 整理书签页「AI 整理」能选的服务商：和 BookmarkKeeper 自己的那张表（resources/bookmarkkeeper/shared/api.js 的 PROVIDERS）同一份，
+ * 设置整页「AI 整理」那一页用；test/bookmarks-plugin.test.ts 查两边对得上
+ */
+export const AI_PROVIDERS: { id: string; name: string; baseUrl: string; defaultModel: string; keyUrl: string }[] = [
+  { id: 'zhipu', name: '智谱 GLM', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', defaultModel: 'glm-5.3-flash', keyUrl: 'https://open.bigmodel.cn/usercenter/apikeys' },
+  { id: 'zhipu-coding', name: '智谱 Coding Plan（订阅套餐）', baseUrl: 'https://open.bigmodel.cn/api/coding/paas/v4', defaultModel: 'glm-5.3', keyUrl: 'https://bigmodel.cn/claude-code' },
+  { id: 'deepseek', name: 'DeepSeek', baseUrl: 'https://api.deepseek.com', defaultModel: 'deepseek-chat', keyUrl: 'https://platform.deepseek.com/api_keys' },
+  { id: 'custom', name: '自定义（OpenAI 兼容）', baseUrl: '', defaultModel: '', keyUrl: '' },
+]
+
+/** BookmarkKeeper 存的 AI 设置（storage.local 的 aiConfig，它的整理书签页读这一份） */
+export interface BkAiConfig {
+  provider: string
+  baseUrl: string
+  model: string
+  apiKey: string
+}
+
+/** 给设置整页看的 AI 设置：Key 只给最后 4 位 */
+export interface BkAiInfo {
+  provider: string
+  baseUrl: string
+  model: string
+  keyTail: string | null
+}
+
+/** 没存过时的样子（同 api.js 的 DEFAULT_CONFIG） */
+export function aiConfigOf(raw: unknown): BkAiConfig {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const str = (v: unknown, d: string) => (typeof v === 'string' ? v : d)
+  const z = AI_PROVIDERS[0]!
+  return { provider: str(r.provider, z.id), baseUrl: str(r.baseUrl, z.baseUrl), model: str(r.model, z.defaultModel), apiKey: str(r.apiKey, '') }
+}
+
+/** 测试连接的结果 */
+export type BkAiTest = { ok: true; ms: number; text: string } | { ok: false; error: string }
 
 /** 弹窗里的一行：书签 + 上次访问（从历史里查） */
 export interface BookmarkRow extends Bookmark {

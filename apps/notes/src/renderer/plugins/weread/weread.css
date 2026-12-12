@@ -1,13 +1,29 @@
-/* 设置 › 插件 › 微信读书：登录和同步一块（CN-53）。--fill 底圆角 10，头像 32，两行字 13 / 12，右边一个按钮；
-   左右内边距 12，同上面几行开关（.pair）：按钮和开关的右边齐（task-cqia6） */
-.wr-acct {
+/* 微信读书小窗（popup.tsx）：卡片、大按钮、去处一行、开关都是框架的 .ps-*；这里只有不在微信读书上那一行、底下右边的「上次同步」 */
+.wr-none {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--t2);
+}
+.wr-foot {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: 12px var(--sans);
+  color: var(--t2);
+  min-width: 0;
+}
+.wr-foot:hover {
+  color: var(--t1);
+}
+
+/* 设置整页 › 账户：登录和同步那一行（CN-53）。在软件设置的卡片里是一行：头像 32，两行字 13 / 12，右边一个按钮 */
+.sa-row.wr-acct {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: 10px 0 4px;
-  padding: 12px;
-  border-radius: 10px;
-  background: var(--fill);
 }
 .wr-av {
   flex: none;

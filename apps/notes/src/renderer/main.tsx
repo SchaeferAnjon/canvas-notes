@@ -10,6 +10,7 @@ import './app.css'
 import '@cn/ai-chat/chat.css'
 import './frame.css'
 import { createRoot } from 'react-dom/client'
+import { setupPaneZoom } from './pane-zoom'
 import { App } from './App'
 // AI 对话框（@cn/ai-chat）的宿主：第一次画之前交上
 import './ai-chat-host'
@@ -20,6 +21,7 @@ import { noteLeavers } from './shell/TabActs'
 import { flushSaves as flushReading } from './reading/store'
 import { WindowGuard } from './crash/Guard'
 import { installTestCrash, watchGlobalErrors } from './crash/report'
+import { installFlickerWatch } from './crash/flicker'
 import { rootErrors } from './crash/root'
 import { installCiteClicks } from './cite'
 import { installPeek } from './peek/peek'
@@ -42,10 +44,14 @@ import { installDictDemo } from './voice/demo'
 // React 根自己的出错回调也记，带组件栈（crash/root.tsx）
 watchGlobalErrors()
 installTestCrash()
+// 闪烁记录（task-47ku6）：宽度读到 0 又回来、主题来回变、整块重挂、窗口藏了又露，各记一行进 main.log
+installFlickerWatch()
 // AI 回答里的引用（task-3e53q）：点了出预览卡、⌘点打开，哪里画的回答都一样
 installCiteClicks()
 // 按住 ⌘ 悬停链接弹出那一篇（task-hqula）：哪里的链接都一样
 installPeek()
+// 各栏的缩放和两指轻点两下（task-7wj77）：鼠标在哪一栏 ⌘+ 就缩哪一栏，各自记住
+setupPaneZoom()
 // 测试模式：语音输入试验框（费曼那一列做好前，端到端测试在这里真点麦克风）
 if (window.cnCrash?.e2e) installDictDemo()
 createRoot(document.getElementById('root')!, rootErrors('window')).render(

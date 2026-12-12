@@ -195,9 +195,10 @@ test('读 PDF：问一句记进配对笔记（新写法）；关「记笔记」�
     await expect(side(page).getByTestId('side-note-tag')).toHaveText('记进笔记')
     await expect(side(page).getByTestId('side-noted')).toHaveAttribute('data-state', 'done', { timeout: 15_000 })
     md = read(vault, NOTE)
-    expect(md).toContain('#### 旁支：为什么是列？\n\n> 列就是基向量去哪\n> —— 在「给我讲解一下」的回答里\n\n> [!ai] 旁支回答 · ')
+    // 旁支挂在被问那条回答下面写成 [!side] 块（task-f4tbd）
+    expect(md).toContain('> [!side] 为什么是列？\n> > 列就是基向量去哪\n>\n')
     // 旁支挂在它那一问后面（在「还是不懂」之前）
-    expect(md.indexOf('#### 旁支：为什么是列？')).toBeLessThan(md.indexOf('### 还是不懂'))
+    expect(md.indexOf('> [!side] 为什么是列？')).toBeLessThan(md.indexOf('### 还是不懂'))
     // 框头标签单管这一条：拨成「不记」，接着问的不记
     await side(page).getByTestId('side-note-tag').click()
     await expect(side(page).getByTestId('side-note-tag')).toHaveText('不记')

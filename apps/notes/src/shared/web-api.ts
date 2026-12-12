@@ -6,6 +6,21 @@ import type { ExtWeight } from './ext-weight'
 /** 重开软件时恢复的网页标签用的自动播放规矩：用户在网页里动过才许出声播（task-0t4jq，main/web/media-hold.ts） */
 export const HOLD_POLICY = 'document-user-activation-required'
 
+/** 网页上的一下捏合（scale 是这一下的倍数，start 是这次捏合的第一下）、两指轻点两下（智能缩放）；x、y 是指针在 <webview> 里的位置 */
+/**
+ * 适合宽度（task-2avo0，main/web/zoom.ts）：over 网页比它那一格宽、出横向滚动条；on 点开了；shrunk 开着而且真缩了；
+ * factor 网页现在是 100% 的几成（开着时是缩到的那个，关着时是网站记的）
+ */
+export interface FitState {
+  id: number
+  over: boolean
+  on: boolean
+  shrunk: boolean
+  factor: number
+}
+
+export type PinchEvent = { kind: 'pinch'; scale: number; x: number; y: number; start: boolean } | { kind: 'smart'; x: number; y: number }
+
 export type TabCommand =
   | { type: 'select' | 'close'; webContentsId: number }
   | { type: 'select' | 'close'; tabId: string }
@@ -258,6 +273,26 @@ export interface CnWebApi {
   onAudio(cb: (a: { id: number; playing: boolean }) => void): () => void
   /** 静音 / 取消静音一个网页（webContents id） */
   setMuted(id: number, muted: boolean): void
+  // 缩放（task-yyllz，main/web/zoom.ts）
+  /** 这个网页（webContents id）所在网站记的缩放比例（1 是 100%） */
+  zoom(id: number): Promise<number>
+  /** 地址框放大镜小框里的 − / + / 重置：改这个网页所在网站的比例 */
+  zoomSet(id: number, op: 'in' | 'out' | 'reset'): Promise<void>
+  /** 哪个网页的网站比例变了；by：key 是按 ⌘+ / ⌘- / ⌘0 改的（小框照 Chrome 弹一下），ui 是小框里点的，nav 是换页、同一网站别的标签改了 */
+  onZoom(cb: (z: { id: number; factor: number; by: 'key' | 'ui' | 'nav' }) => void): () => void
+  /** 这几个网页（webContents id）现在在右栏（side）还是占满、中间开成一页、浮窗（wide）：网页缩放两处各记一份（task-2avo0） */
+  zoomPlace(ids: number[], place: 'side' | 'wide'): void
+  /** 适合宽度（task-2avo0）：要这个网页现在的状态（从 onFit 回来） */
+  fit(id: number): Promise<void>
+  /** 地址框里「适合宽度」点了：开（整页缩到刚好放下）/ 关（回到网站的比例） */
+  fitSet(id: number, on: boolean): Promise<void>
+  onFit(cb: (s: FitState) => void): () => void
+  /** 在 <webview> 上接住的捏合 / 两指轻点两下（软件界面那一格里的位置，CSS 像素） */
+  pinch(id: number, ev: PinchEvent): void
+  /** 系统设置里智能缩放（两指轻点两下）开着没有（main/web/zoom.ts 的 smartZoomOn） */
+  smartZoomOn(): Promise<boolean>
+  /** 菜单的放大 / 缩小 / 实际大小，焦点不在网页里：交给界面按鼠标所在的那一栏缩（renderer/pane-zoom.ts） */
+  onPaneZoom(cb: (dir: 1 | -1 | 0) => void): () => void
   tabCreated(reqId: number, webContentsId: number): void
   /**
    * 插件要切换 / 关掉 / 换网址某个标签：Chrome 插件按 webContentsId 说，BookmarkKeeper 新标签页按网页标签 id（tabId，宽标签是 wide:<id>）说；

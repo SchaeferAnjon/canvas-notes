@@ -8,7 +8,7 @@ import { Codicon } from '@cn/design'
 import { Group, Lnk, Row, Seg, Sel, Toggle } from '@cn/design/settings'
 import { useEffect, useRef, useState } from 'react'
 import { type ClipMode, type ClipProps, clipPageText, DEFAULT_CLIP, normalizeClip, PAGE_MODES, siteRoot, VIDEO_MODES, ymdhm } from '../../../shared/plugins/clip'
-import { PERMISSION_LABEL, type PluginPermission } from '../../../shared/plugins'
+import type { PluginPermission } from '../../../shared/plugins'
 import { isWholeBook } from '../../../shared/read-along'
 import { INBOX, mdUrl, titleOf } from '../../../shared/layout'
 import { videoOf } from '../../../shared/video'
@@ -23,6 +23,7 @@ import { Favicon } from '../../web/favicons'
 import { noticeErr } from '../../web-notes/flow'
 import { pluginInfo, setPluginSettings, usePlugins, webHost } from '../host'
 import { ID as TR_ID } from '../translate/shared'
+import { AboutGroup, PermGroup } from '../common'
 import type { PluginSettingsGroup, PluginSettingsProps } from '../types'
 
 const MODE_NAME: Record<ClipMode, string> = { text: '正文', sel: '选中的内容', shot: '截图', link: '链接', subs: '字幕全文' }
@@ -296,35 +297,11 @@ const PERM_DESC: Record<PluginPermission, string> = {
   page: '取正文、选中的内容、截图，高亮模式在网页上标黄',
 }
 
-function PermPane({ info }: PluginSettingsProps) {
-  const t = useT()
-  return (
-    <Group title={t('权限')}>
-      {info.permissions.map((p) => (
-        <Row key={p} id={`clipPerm-${p}`} label={t(PERMISSION_LABEL[p])} desc={t(PERM_DESC[p])}>
-          <Codicon name="check" size={14} className="c-permok" />
-        </Row>
-      ))}
-    </Group>
-  )
-}
+const PermPane = ({ info }: PluginSettingsProps) => <PermGroup info={info} desc={PERM_DESC} />
 
 function AboutPane({ onChange }: PluginSettingsProps) {
   const t = useT()
-  const [ver, setVer] = useState('')
-  useEffect(() => void window.cn.updateStatus().then((u) => setVer(u.current), () => undefined), [])
-  return (
-    <Group title={t('关于')}>
-      <Row id="clipVer" label={t('版本')} desc={t('内置')}>
-        <span className="c-ver">{ver}</span>
-      </Row>
-      <Row id="clipReset" label={t('重置设置')} desc={t('恢复默认设置；配对和笔记不受影响')}>
-        <button type="button" className="btn btn-sm" onClick={() => onChange({ ...DEFAULT_CLIP })}>
-          {t('重置')}
-        </button>
-      </Row>
-    </Group>
-  )
+  return <AboutGroup id="clip" resetDesc={t('恢复默认设置；配对和笔记不受影响')} onReset={() => onChange({ ...DEFAULT_CLIP })} />
 }
 
 /** 设置整页的页（页名、说明在 scripts/i18n.mjs 登记，画的时候翻） */

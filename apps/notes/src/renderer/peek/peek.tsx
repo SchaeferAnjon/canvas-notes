@@ -5,6 +5,8 @@
  * - 按住 ⌘ 停在链接上（或先停着再按 ⌘）：弹出一个浮窗，里面是整篇，用文档同一套实时预览画（标题、提示块、图片、公式、AI 块），只读、能滚；
  *   链到某几行、某个标题、某个块的滚到那里，那几行左边一道强调色竖线 + 淡底（同 ⌘点打开时闪的那道）。
  *   白板卡弹那块白板（列和卡）转到那张卡；PDF 页码弹那一页（框画出来）；网页弹网址和那几个字；库里没有的照实说。
+ *   库里的 HTML 弹那一页（中间栏同一套沙箱，脚本照常跑），滚到链接指的那一段；视频、压缩包这些看不了的只弹一行小条（文件名 · 打开）（task-rl73y）。
+ * - 指着的就是中间正开着的那篇（笔记、PDF、HTML）：⌘ 悬停时那一段在中间看得见就不弹、闪一下，不在屏上照旧弹浮窗；单点中间滚过去（here.ts，task-rl73y）。
  * - 弹出来以后一直留着（⌘预览常驻）：松开 ⌘、鼠标移开都不收，点浮窗外面、Esc（收最上面一层）、按着 ⌘ 停到另一个链接上（换成那一篇）才收；
  *   浮窗里能滚、能点链接（点一下在上面再套一层、⌘点打开，和别处一样）；浮窗里的链接再 ⌘ 悬停也套一层（最多 MAX_DEPTH 层）。
  * - 左键点链接（cite.tsx 的点法）弹的也是这个浮窗（clickPeek）：链接点开和悬停同一套预览，同一个链接上再点一下收起。
@@ -46,6 +48,8 @@ import { mdWidgets } from '../md-widgets'
 import { propsBlock, showPropsTable } from '../mindmap/props-block'
 import { NoteDoc } from '../note-doc'
 import { Favicon } from '../web/favicons'
+import { HTML_SANDBOX, type HtmlSpot, htmlNav, htmlSpot, navUrl, vaultUrl } from '../reading/html-frame'
+import { hereOf } from './here'
 import './peek.css'
 
 /**
@@ -174,6 +178,8 @@ let py = -1
 let openT: ReturnType<typeof setTimeout> | undefined
 let openKey = ''
 let token = 0
+/** 指着的链接就是中间正开着的那篇、已经闪过了（还停在它上面时不再闪）；移到别的链接上清掉 */
+let hereKey = ''
 
 const under = () => (px < 0 ? null : document.elementFromPoint(px, py))
 /** n 在第几层浮窗里（最里面那层），不在浮窗里是 -1 */
@@ -209,7 +215,9 @@ function cancelOpen() {
  */
 function want(at: Element | null) {
   const link = meta ? linkUnder(at) : null
+  if (link?.key !== hereKey) hereKey = ''
   if (!link) return cancelOpen()
+  if (link.key === hereKey) return cancelOpen()
   const parent = depthOf(link.el)
   const next = layers[parent + 1]
   if (next && (next.src === link.el || next.key === link.key)) return cancelOpen()
@@ -246,7 +254,19 @@ function show(link: Link, parent: number, got: Loaded) {
   if (!meta || !link.el.isConnected) return
   const at = under()
   if (!at || !link.el.contains(at)) return
-  mount(link.el, link.key, parent, got, link.label, press)
+  // 指着的是中间正开着的那篇：那一段看得见就不弹、闪一下（这一层上面原来弹着的收掉）；不在屏上照旧弹浮窗，不挪中间正在读的位置
+  const here = hereOf(got.found, link.label, link.el)
+  if (!here) return mount(link.el, link.key, parent, got, link.label, press)
+  hereKey = link.key
+  const pressed = press
+  void here.hover().then((r) => {
+    // 回话前已经移开、松了 ⌘、换了一次 ⌘：不弹
+    const at = under()
+    if (hereKey !== link.key || !meta || press !== pressed || !link.el.isConnected || !at || !link.el.contains(at)) return
+    if (r !== 'hidden') return closeFrom(parent + 1)
+    hereKey = ''
+    mount(link.el, link.key, parent, got, link.label, press)
+  })
 }
 
 /** 在第 parent 层上面挂一层浮窗，贴着 src；press：⌘ 悬停时是这一次按 ⌘ 的编号，左键点开的是 -1（按 ⌘S 这种键时不收） */
@@ -279,6 +299,12 @@ function clickPeek(src: HTMLElement, found: Found, label: string) {
   if (next?.src === src) return closeFrom(parent + 1)
   if (parent + 1 >= MAX_DEPTH) return
   cancelOpen()
+  // 指着的是中间正开着的那篇：不弹，中间滚到那一段、闪一下，不开新标签
+  const here = hereOf(found, label, src)
+  if (here) {
+    closeFrom(parent + 1)
+    return here.click()
+  }
   const my = token
   startTimes()
   void readFound(found).then((got) => my === token && src.isConnected && mount(src, 'c' + idOf(src), parent, got, label, -1))
@@ -310,12 +336,23 @@ function followSoon() {
   })
 }
 
+/** 定宽：一般 max 那么宽；只有一行小条的（.pk-line）按字的宽，最宽 max。返回定下的宽 */
+function fitWidth(el: HTMLElement, max: number): number {
+  if (!el.querySelector('.pk-line')) {
+    el.style.width = `${max}px`
+    return max
+  }
+  el.style.width = 'max-content'
+  const w = Math.min(max, Math.ceil(el.getBoundingClientRect().width))
+  el.style.width = `${w}px`
+  return w
+}
+
 /** 放在 box 左边（右边离 box 左边线 GAP），顶对着 r 的顶，上下不出窗口 */
 function placeLeft(el: HTMLElement, r: DOMRect, box: DOMRect) {
   const vh = window.innerHeight
-  const w = Math.min(W, box.left - GAP - EDGE)
+  const w = fitWidth(el, Math.min(W, box.left - GAP - EDGE))
   const h = Math.min(H, vh - 2 * EDGE)
-  el.style.width = `${w}px`
   el.style.maxHeight = `${h}px`
   el.style.left = `${box.left - GAP - w}px`
   el.style.top = `${Math.max(EDGE, Math.min(r.top, vh - EDGE - h))}px`
@@ -327,13 +364,12 @@ function placeLeft(el: HTMLElement, r: DOMRect, box: DOMRect) {
 function place(el: HTMLElement, r: DOMRect) {
   const vw = window.innerWidth
   const vh = window.innerHeight
-  const w = Math.min(W, vw - 2 * EDGE)
+  const w = fitWidth(el, Math.min(W, vw - 2 * EDGE))
   const top = Math.max(EDGE - GAP, Math.min(r.top, vh - EDGE))
   const bottom = Math.max(EDGE, Math.min(r.bottom, vh - EDGE + GAP))
   const below = vh - bottom - GAP - EDGE
   const above = top - GAP - EDGE
   // 按浮窗实际要多高算（短的一篇只有一两段）：下面放得下就放下面，不往上翻去盖别的
-  el.style.width = `${w}px`
   el.style.maxHeight = `${H}px`
   const need = Math.min(H, el.offsetHeight)
   const down = below >= need || below >= above
@@ -353,8 +389,10 @@ function metaClass() {
 function setMeta(on: boolean) {
   if (on === meta) return
   meta = on
-  if (on) press++
-  else cancelOpen()
+  if (on) {
+    press++
+    hereKey = ''
+  } else cancelOpen()
   metaClass()
 }
 
@@ -429,6 +467,11 @@ export function installPeek() {
     cancelOpen()
     closeFrom(what === 'down' ? 0 : layers.length - 1)
   })
+  // 浮窗里的 HTML 页面（焦点在它里面时软件收不到按键）：它报来的 Esc 收最上面一层（html-nav.ts）
+  window.addEventListener('message', (e) => {
+    if (!(e.data as { cnEsc?: unknown } | null)?.cnEsc || !layers.length) return
+    if (layers.some((l) => [...l.el.querySelectorAll('iframe')].some((f) => f.contentWindow === e.source))) closeFrom(layers.length - 1)
+  })
   // 浮窗里 ⌘点链接：照旧打开（cite.tsx 接），浮窗跟着收
   window.addEventListener(
     'click',
@@ -452,8 +495,8 @@ const baseName = (p: string) => p.slice(p.lastIndexOf('/') + 1)
 const folderName = (p: string) => folderOf(p) || t('库根目录')
 const lineText = (from: number, to: number) => (to > from ? t('第 {from}–{to} 行', { from, to }) : t('第 {line} 行', { line: from }))
 const anchorText = (a: CiteAnchor) => ('line' in a ? lineText(a.line, a.end) : 'block' in a ? t('^{block} 那一段', { block: a.block }) : t('「{heading}」那一段', { heading: a.heading }))
-const vaultSrc = (p: string) => 'cn-file://vault/' + p.split('/').map(encodeURIComponent).join('/')
 const IMAGE = /\.(png|jpe?g|gif|webp|svg|avif|bmp)$/i
+const HTML = /\.html?$/i
 
 /** 读一样东西：还在读是 null */
 function useLoad<T>(key: string, load: () => Promise<T>): T | null {
@@ -676,6 +719,27 @@ function CommitBody({ hash }: { hash: string }) {
   )
 }
 
+/**
+ * 库里的 HTML（task-rl73y）：和中间栏同一套沙箱（reading/html-frame.ts，只许它自己的脚本，不联网），脚本照常跑（滑块、动画能动）；
+ * 载好后滚到链接指的那一段、那一段一直亮着（有 # 的按 id / 字找，没有的按链接文字找，找不到从头显示）
+ */
+function HtmlBody({ src, spot, title }: { src: string; spot: HtmlSpot | null; title: string }) {
+  return (
+    <div className="pk-html">
+      <iframe
+        src={navUrl(src)}
+        sandbox={HTML_SANDBOX}
+        title={title}
+        data-testid="peek-html"
+        onLoad={(e) => {
+          stamp('shown')
+          if (spot) htmlNav(e.currentTarget, spot, { place: 'top', flash: 'hold' })
+        }}
+      />
+    </div>
+  )
+}
+
 /** 正文能滚的那一格：下面还有时下沿渐隐（.more），滚到底去掉 */
 function Body({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -730,6 +794,7 @@ function Peek({ c, text, label, auto }: { c: Found; text: string | null; label: 
       sub = t('梦游分支上的 · 收下后才在库里')
       open = t('打开分支上那份')
       if (/\.md$/i.test(c.path)) body = <NoteBody path={c.path} text={text} />
+      else if (HTML.test(c.path)) body = <HtmlBody src={vaultUrl(`${c.rev}/${c.path}`, 'rev')} spot={htmlSpot(c.path, undefined, label)} title={title} />
       break
     case 'board':
       icon = 'layout'
@@ -749,13 +814,14 @@ function Peek({ c, text, label, auto }: { c: Found; text: string | null; label: 
     case 'file':
       title = baseName(c.path)
       sub = folderName(c.path)
-      body = IMAGE.test(c.path) ? (
-        <div className="pk-img">
-          <img src={vaultSrc(c.path)} alt="" />
-        </div>
-      ) : (
-        <p className="pk-msg">{t('此类文件无法在浮窗中预览，请打开后查看')}</p>
-      )
+      // 视频、压缩包这些浮窗里看不了的：只有头上一行（文件名 · 文件夹 · 打开 ⌘点），不再下面空一块写「无法预览」
+      if (IMAGE.test(c.path))
+        body = (
+          <div className="pk-img">
+            <img src={vaultUrl(c.path)} alt="" />
+          </div>
+        )
+      else if (HTML.test(c.path)) body = <HtmlBody src={vaultUrl(c.path)} spot={htmlSpot(c.path, c.hash, label)} title={title} />
       break
     case 'web': {
       sub = prettyUrl(c.url.replace(/#.*$/, ''))
@@ -789,8 +855,11 @@ function Peek({ c, text, label, auto }: { c: Found; text: string | null; label: 
       body = <p className="pk-msg">{t('库中未找到此笔记')}</p>
   }
   const canOpen = c.kind !== 'missing' && c.kind !== 'outside'
+  const html = (c.kind === 'file' || c.kind === 'branch') && HTML.test(c.path)
+  // 只有头上一行的（看不了的文件、AI 对话里的一条、库外的）：一行小条，贴着链接、按字的宽
+  const line = !body && !auto
   return (
-    <div className={`pk-in k-${c.kind}`} role="dialog" aria-label={t('预览「{title}」', { title: title || label })} data-testid="peek">
+    <div className={`pk-in k-${c.kind}` + (html ? ' k-html' : '') + (line ? ' pk-line' : '')} role="dialog" aria-label={t('预览「{title}」', { title: title || label })} data-testid="peek">
       <div className="pk-head">
         {c.kind === 'web' ? <Favicon url={c.url} size={14} /> : <Codicon name={icon} size={14} />}
         <b className="pk-t">{title || label}</b>
@@ -802,6 +871,12 @@ function Peek({ c, text, label, auto }: { c: Found; text: string | null; label: 
         {canOpen && (
           <button type="button" className="pk-open" onClick={() => (closeSoon(), openCite(c, 'open', label))}>
             {open} <span className="k">{keyFor('cmd-click')}</span>
+          </button>
+        )}
+        {/* 库里找不到：用这个名字打开搜索（和底栏「库中未找到「…」」旁边那颗一样，task-r79us）；和「打开 ⌘点」同一个位置、同一个样子 */}
+        {c.kind === 'missing' && (
+          <button type="button" className="pk-open" onClick={() => (closeSoon(), app().search(c.label))}>
+            {t('搜索')}
           </button>
         )}
       </div>

@@ -14,7 +14,9 @@ import { NoteDoc, type ViewMode } from './note-doc'
 import type { Tab } from './tabs'
 import type { WebSeen } from '../shared/web-pages'
 import { wcOf } from './web/web-pages'
+import * as R from './reading/store'
 import { ipcOn } from './crash/ipc'
+import { setAtNotes } from './at-items'
 
 export interface BridgeState {
   tab: Tab | null
@@ -37,6 +39,13 @@ export interface BridgeState {
   retarget(from: string, to: string): void
 }
 
+/** 中间开着的 PDF 翻到哪一页（读进来了才知道）：看着别处那段对话问时 AI 知道指的是哪一页（偏好「AI 看得到跟着眼前文档」）。给 AI 的，不翻 */
+function pdfPage(path: string): string {
+  const r = R.get(path)
+  if (!r.pages) return ''
+  return `，正翻到第${r.seePage || r.state.page}页（共${r.pages}页）` // 不翻：给 AI 的上下文
+}
+
 /** 交给 AI 的「现在看的是什么」：标签名是给 AI 看的，不翻 */
 export function contextOf(s: BridgeState, mentions: string[] = []): AgentContext {
   const t = s.tab
@@ -52,7 +61,7 @@ export function contextOf(s: BridgeState, mentions: string[] = []): AgentContext
             : t.type === 'web'
               ? { type: 'none', title: `中间栏的网页：${t.title || t.url}` } // 不翻
               : t.type === 'pdf'
-                ? { type: 'none', title: `PDF：${t.path}` }
+                ? { type: 'none', title: `PDF：${t.path}${pdfPage(t.path)}` }
               : t.type === 'html'
                 ? { type: 'none', title: `HTML：${t.path}` }
               : t.type === 'webread'
@@ -193,6 +202,8 @@ async function handle(s: BridgeState, op: BridgeOp, arg: unknown): Promise<unkno
 export function useAiBridge(state: BridgeState) {
   const ref = useRef(state)
   ref.current = state
+  // @ 候选的文档、白板照这份笔记清单（at-items.ts）
+  useEffect(() => setAtNotes(() => ref.current.notes), [])
   useEffect(
     () =>
       ipcOn(window.cn.onAiCall, 'cn.onAiCall')((id, op, arg) => {

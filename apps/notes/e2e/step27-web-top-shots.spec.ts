@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { dirname, join } from 'node:path'
-import { launch, openAi, openNote, pane, rail, type Running, widenRight } from './app'
+import { launch, openAi, openNote, pane, rail, type Running, widenRight, newTabButton } from './app'
 import { FAKE_VIDEO_ID, startFakeVideoSite } from './fixtures/fake-video'
 
 const DIR = process.env.CN_SHOTS
@@ -79,9 +79,9 @@ for (const skin of ['sky', 'petrol'] as const)
         await rail(page).getByRole('button', { name: '网页', exact: true }).click()
         await page.getByTestId('dtab-web').click()
         await go(page, `${other}/d2l`)
-        await web(page).getByRole('button', { name: '新标签页' }).click()
+        await newTabButton(page).click()
         await go(page, `${other}/weread`)
-        await web(page).getByRole('button', { name: '新标签页' }).click()
+        await newTabButton(page).click()
         await go(page, `${base}/watch?v=${FAKE_VIDEO_ID}`)
         await expect(strip(page).getByRole('button', { name: '字幕', exact: true })).toContainText('英→中', { timeout: 15_000 })
         if (width !== 380) await widenRight(page, width - 380)

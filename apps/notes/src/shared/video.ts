@@ -259,24 +259,75 @@ export function parseBiliSubtitle(raw: string | { body?: { from?: number; to?: n
     .map((b) => ({ start: Number(b.from) || 0, end: Number(b.to) || 0, text: b.content!.replace(/\s+/g, ' ').trim() }))
 }
 
-/** B 站播放器接口里的字幕列表（data.subtitle.subtitles） */
-export function biliTracks(raw: string | Record<string, unknown>): { tracks: Track[]; needLogin: boolean } {
-  const j = (typeof raw === 'string' ? JSON.parse(raw) : raw) as {
-    data?: { subtitle?: { subtitles?: { lan?: string; lan_doc?: string; subtitle_url?: string; ai_type?: number }[] }; need_login_subtitle?: boolean; login_mid?: number }
+/** B 站播放器接口（/x/player/wbi/v2）字幕列表里的一条，字段照真接口 */
+interface BiliSub {
+  lan?: string
+  lan_doc?: string
+  subtitle_url?: string
+  /** 2026 年起多出来的地址：常是 subtitle.bilibili.com 上编码过的路径，只有网站自己的播放器解得开，不用它 */
+  subtitle_url_v2?: string
+  /** 0 人工字幕，1 AI 字幕 */
+  type?: number
+  /** AI 字幕里 0 是听出来的原文，1 是 AI 翻成别的语言的 */
+  ai_type?: number
+}
+
+/** B 站给的字幕地址能不能直接取：补上 https:，编码过的 subtitle.bilibili.com 地址不算 */
+function biliSubUrl(raw: string | undefined): string | undefined {
+  const s = raw?.trim()
+  if (!s || s === '/') return undefined
+  const url = s.startsWith('//') ? `https:${s}` : s
+  try {
+    const u = new URL(url)
+    return /^https?:$/.test(u.protocol) && u.hostname !== 'subtitle.bilibili.com' ? url : undefined
+  } catch {
+    // 不是网址
+    return undefined
   }
-  const list = j.data?.subtitle?.subtitles ?? []
-  const tracks = list
-    .filter((s) => s.lan && s.subtitle_url)
-    .map((s) => ({
-      lang: s.lan!,
-      name: s.lan_doc ?? s.lan!,
-      auto: s.lan!.startsWith('ai-'),
-      url: s.subtitle_url!.startsWith('//') ? `https:${s.subtitle_url}` : s.subtitle_url!,
-    }))
-  // 人工字幕在前
-  tracks.sort((a, b) => Number(a.auto) - Number(b.auto))
+}
+
+/**
+ * B 站播放器接口里的字幕列表（data.subtitle.subtitles）。
+ * AI 字幕（lan 是 ai- 开头，或 type 是 1）没给能直接取的地址也留着：用的时候在网页里带着登录再问一次播放器接口要地址（main/video 的 biliTrackUrl）。
+ * 以前没地址的一律丢掉，列表空了就说「没有字幕」。
+ * 顺序：人工字幕，B站 AI 字幕（听出来的原文在前，AI 翻成别的语言的在后）
+ */
+export function biliTracks(raw: string | Record<string, unknown>): { tracks: Track[]; needLogin: boolean } {
+  const j = (typeof raw === 'string' ? JSON.parse(raw) : raw) as { data?: { subtitle?: { subtitles?: BiliSub[] }; need_login_subtitle?: boolean; login_mid?: number } }
+  const rank = (s: BiliSub, auto: boolean) => (!auto ? 0 : s.ai_type === 1 ? 2 : 1)
+  const seen = new Set<string>()
+  const tracks = (j.data?.subtitle?.subtitles ?? [])
+    .filter((s): s is BiliSub & { lan: string } => typeof s.lan === 'string' && !!s.lan.trim())
+    .map((s) => {
+      const auto = s.lan.startsWith('ai-') || s.type === 1
+      const url = biliSubUrl(s.subtitle_url) ?? biliSubUrl(s.subtitle_url_v2)
+      // 老接口的 AI 字幕名字带「（自动生成）」，旁边另写「B站 AI 字幕」，不重复
+      const name = (s.lan_doc?.trim() || s.lan).replace(/\s*[（(](自动生成|AI)[)）]\s*$/, '') || s.lan
+      return { track: { lang: s.lan, name, auto, ...(url ? { url } : {}) } as Track, rank: rank(s, auto) }
+    })
+    .sort((a, b) => a.rank - b.rank)
+    .map((x) => x.track)
+    .filter((t) => !seen.has(trackId(t)) && !!seen.add(trackId(t)))
   return { tracks, needLogin: !tracks.length && (!!j.data?.need_login_subtitle || !j.data?.login_mid) }
 }
+
+/**
+ * 同一个视频（同一个 cid）又拿到一份字幕列表（网页换清晰度、重新载入、老接口 /x/player/v2 又问了一次）：
+ * 两份合起来，后来的那份没给地址的用先前的地址；以前后来的直接盖掉先前的，老接口那份 AI 字幕地址是空的，盖掉以后就没字幕了
+ */
+export function mergeBiliTracks(old: ReturnType<typeof biliTracks> | undefined, next: ReturnType<typeof biliTracks>): ReturnType<typeof biliTracks> {
+  if (!old?.tracks.length) return next
+  const byId = new Map(old.tracks.map((t) => [trackId(t), t]))
+  const tracks = next.tracks.map((t) => (t.url ? t : { ...t, ...(byId.get(trackId(t))?.url ? { url: byId.get(trackId(t))!.url } : {}) }))
+  const ids = new Set(tracks.map(trackId))
+  return { tracks: [...tracks, ...old.tracks.filter((t) => !ids.has(trackId(t)))], needLogin: false }
+}
+
+/** 字幕的来源怎么叫：自动生成的在 B站叫「B站 AI 字幕」、在 YouTube 叫「自动生成」；字幕菜单、字幕全文那篇的 subtitles 一行都用它 */
+export const autoName = (site: Site) => (site === 'bilibili' ? 'B站 AI 字幕' : '自动生成')
+
+/** 字幕全文那篇 subtitles 一行里这条字幕的来源 */
+export const trackSource = (site: Site, t: Pick<Track, 'auto' | 'stt'>) => (t.stt ? '听写 · Soniox' : t.auto ? autoName(site) : '人工字幕')
 
 /** YouTube 播放器里的字幕列表（captionTracks） */
 export function ytTracks(list: { languageCode?: string; kind?: string; name?: { simpleText?: string; runs?: { text?: string }[] } }[]): Track[] {
@@ -292,17 +343,19 @@ export const trackId = (t: Pick<Track, 'lang' | 'auto' | 'stt'>) => `${t.lang}${
 
 /**
  * 选哪条：上次选的还在就用它；设置里定了原文语言（prefer，设置 › 视频和翻译 › 字幕「原文语言」）有这种语言的先用（人工的在前）；
- * 不然人工字幕在前（视频原来的语言优先）
+ * 不然人工字幕在前（视频原来的语言优先）。
+ * 同一种语言：人工字幕，自动生成（YouTube）/ B站 AI 字幕，自己听写的（Soniox）最后
  */
 export function pickTrack(tracks: Track[], last?: string | null, prefer?: string | null): Track | null {
   if (!tracks.length) return null
   const prim = (l: string) => l.replace(/^ai-/, '').toLowerCase().split(/[-_]/)[0]
+  const human = (t: Track) => !t.auto && !t.stt
   const want = prefer && prefer !== 'auto' ? prim(prefer) : null
-  const wanted = want ? (tracks.find((t) => !t.auto && prim(t.lang) === want) ?? tracks.find((t) => prim(t.lang) === want)) : undefined
+  const wanted = want ? (tracks.find((t) => human(t) && prim(t.lang) === want) ?? tracks.find((t) => t.auto && prim(t.lang) === want) ?? tracks.find((t) => prim(t.lang) === want)) : undefined
   // 视频说的是什么话：自动生成的那条的语言；有这种语言的人工字幕就用它，没有就用自动生成的那条
   const spoken = tracks.find((t) => t.auto)
-  const human = spoken ? tracks.find((t) => !t.auto && prim(t.lang) === prim(spoken.lang)) : undefined
-  return tracks.find((t) => trackId(t) === last) ?? tracks.find((t) => t.lang === last) ?? wanted ?? human ?? spoken ?? tracks.find((t) => !t.auto && prim(t.lang) === 'en') ?? tracks[0]!
+  const same = spoken ? tracks.find((t) => human(t) && prim(t.lang) === prim(spoken.lang)) : undefined
+  return tracks.find((t) => trackId(t) === last) ?? tracks.find((t) => t.lang === last) ?? wanted ?? same ?? spoken ?? tracks.find((t) => human(t) && prim(t.lang) === 'en') ?? tracks.find(human) ?? tracks[0]!
 }
 
 /** 正在播的那一条（没有就 -1） */
@@ -627,7 +680,7 @@ export function subtitleDoc(d: SubtitleDocInput): string {
     `site: ${ref.site}`,
     `channel: ${d.meta.channel.replace(/\n/g, ' ')}`,
     `duration: ${Math.round(d.meta.duration)}`,
-    `subtitles: ${d.track.lang} · ${d.track.auto ? '自动生成' : '人工字幕'}`,
+    `subtitles: ${d.track.lang} · ${trackSource(ref.site, d.track)}`,
     ...(d.target && d.withTranslation ? [`translated: ${d.target}`] : []),
     '---',
   ]

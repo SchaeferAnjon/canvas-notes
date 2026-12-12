@@ -26,7 +26,7 @@ import { cpus, homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { localizedName, readManifest } from '../src/main/web/chrome-data'
 import { importDialog, pickImport } from './fake-chrome-data'
-import { launch, openNote, rail, rmRoot, type Running, webMore } from './app'
+import { launch, openNote, rail, rmRoot, type Running, webMore, newTabButton } from './app'
 import { replayPage, replayRequests } from './ext-bench/replay'
 
 const FIX = process.env.CN_EXT_FIXTURES?.replace(/^~(?=\/)/, homedir())
@@ -302,7 +302,7 @@ async function open(env: Record<string, string>, prepare?: (userData: string) =>
 
 async function secondTabAndNote(run: Running) {
   const { page } = run
-  await web(page).getByRole('button', { name: '新标签页' }).click()
+  await newTabButton(page).click()
   await go(page, BUSY_URL)
   await openNote(page, 'a')
   // 插件后台起来、第一次装好开的欢迎页这些先过去；欢迎页抢到前面的话，当前标签再开回那个请求多的网页

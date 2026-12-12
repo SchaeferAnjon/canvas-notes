@@ -1,4 +1,5 @@
 /** 看视频：界面（window.cnVideo）和主进程之间来回传的东西 */
+import type { Episodes } from './episodes'
 import type { Dest, Site, Track } from './video'
 
 /** 字幕怎么显示：双语 / 只看译文 / 只看原文 / 关 */
@@ -176,6 +177,8 @@ export interface VideoState {
   stt: SttState | null
   /** 填了 Soniox 密钥（没填时「生成字幕」旁写「先在设置里填」） */
   sttKey: boolean
+  /** 选集（B站合集、分 P，YouTube 播放列表）：不在一组里、还没读到是 null（视频条不显示「选集」） */
+  episodes: Episodes | null
 }
 
 /** 网页里报给界面的：播放到哪、视频在网页里的位置（框一块问、问话框要贴着它） */
@@ -243,6 +246,8 @@ export interface AskRequest {
   effort?: string
   /** 接着问：之前在这一帧问过的几问和回答（第一问时不给） */
   prior?: { q: string; a: string }[]
+  /** 问框里 @ 点名的文档（库里的路径）：给 AI 的话里写一行「用户 @ 点名的笔记：…」，文档附上开头一段 */
+  mentions?: string[]
 }
 
 export interface AskResult {
@@ -274,6 +279,8 @@ export interface CnVideoApi {
   onSettings(cb: (s: VideoSettings) => void): () => void
   /** 换原文用哪条字幕 */
   useTrack(wcId: number, lang: string): Promise<void>
+  /** 换到选集里的另一集（编号见 shared/episodes.ts 的 Episode.id） */
+  episode(wcId: number, id: string): Promise<void>
   /** 翻成什么（和网页翻译同一个设置） */
   setTarget(target: string): Promise<void>
   /** 「有 N 句没翻成 · 重试」：只翻还没翻成的 */

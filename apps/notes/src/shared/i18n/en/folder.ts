@@ -288,6 +288,9 @@ export const FOLDER: Table = {
   '此笔记与网页{title}本周同时打开了 {n} 次。存储为书桌？之后可一键恢复这一整套。': (p) =>
     `This note and the page ${p.title ?? '{title}'} were open together ${count(p.n, 'time')} this week. Save as a desk? Then one click brings back the whole set.`,
   配成一对: 'Pair',
+  '把 {n} 条旧旁支改成新写法？改后挂在对应的回答下面，显示为旁支卡片，可撤销。': (p) => `Convert ${count(p.n, 'old side thread')} to the new format? They move under their answers and show as side thread cards. You can undo this.`,
+  '旧旁支改成新写法？': 'Convert old side threads?',
+  改成新写法: 'Convert',
   '不用，不再提': 'No thanks, don’t ask again',
   '不再提这一对。想配时：右键这篇「和右栏这个网页配成一对…」': 'Won’t ask about this pair again. To pair later, right-click this note and choose “Pair with this web page…”',
   '不再提示。需要保存时：{where}「存储为书桌…」或左栏「书桌」的 +': 'Won’t ask again. To save later, use “Save as desk…” in {where}, or + on Desks in the sidebar',

@@ -30,11 +30,22 @@ export function json3(lines: string[] = LINES): string {
   })
 }
 
+/** 自动生成字幕（asr）的 json3：每句一个事件，一个词一段（tOffsetMs 隔 200 毫秒），小写、去掉标点 */
+export function asrJson3(lines: string[] = LINES): string {
+  return JSON.stringify({
+    wireMagic: 'pb3',
+    events: lines.map((l, i) => ({ tStartMs: i * 3000, dDurationMs: 2800, segs: l.toLowerCase().replace(/[.,!?]/g, '').split(' ').map((w, k) => ({ utf8: k ? ` ${w}` : w, tOffsetMs: k * 200 })) })),
+  })
+}
+
 /**
  * 视频页。o.ad：先放这么多毫秒的广告（和真 YouTube 一样：播放器挂着 ad-showing，报的字幕轨是 0 条，广告完了才有、才自己去取默认字幕）；
  * o.noTracks：这一次播放器一条字幕轨都不报（第一次打开时网站没给），再打开一次就正常
  */
-function page(id: string, o: { ad?: number; noTracks?: boolean } = {}): string {
+/** 播放列表（task-9cgge 选集）：网址带 list= 时网页右边有这个列表，三个视频 */
+export const PLAYLIST = { id: 'PLfakelist01', title: 'Linear algebra, the fake course', ids: [FAKE_VIDEO_ID, FAKE_ZH_ID, FAKE_NO_SUBS_ID], lengths: ['0:24', '12:05', '1:02:03'] }
+
+function page(id: string, o: { ad?: number; noTracks?: boolean; list?: string | null } = {}): string {
   const tracks =
     id === FAKE_ZH_ID
       ? [{ languageCode: 'zh-Hans', name: { simpleText: '中文（简体）' } }]
@@ -50,6 +61,7 @@ function page(id: string, o: { ad?: number; noTracks?: boolean } = {}): string {
   <body><div id="movie_player" class="html5-video-player${o.ad ? ' ad-showing' : ''}"><video id="v" src="/video.webm" muted playsinline></video><div class="ytp-caption-window-container">SITE CAPTION</div></div>
   <h1><yt-formatted-string>${pr.videoDetails.title}</yt-formatted-string></h1><p class="ch">3Blue1Brown · 订阅者 750 万</p><p class="ch">Chapters 0:00 Intro · 0:12 Matrices</p>
   <div id="description"><yt-attributed-string><span class="ytAttributedStringHost"><span>${DESCRIPTION}</span></span></yt-attributed-string></div>
+  ${o.list ? `<ytd-playlist-panel-renderer>${PLAYLIST.ids.map((v, i) => `<ytd-playlist-panel-video-renderer><a id="wc-endpoint" href="/watch?v=${v}&list=${PLAYLIST.id}&index=${i + 1}">${i + 1}</a></ytd-playlist-panel-video-renderer>`).join('')}</ytd-playlist-panel-renderer>` : ''}
   <div id="comments"><ytd-comment-view-model><span id="author">@viewer</span><yt-attributed-string id="content-text"><span class="ytAttributedStringHost"><span>${COMMENT}</span></span></yt-attributed-string></ytd-comment-view-model></div>
   <script>
     const full = ${JSON.stringify(pr)}
@@ -57,7 +69,7 @@ function page(id: string, o: { ad?: number; noTracks?: boolean } = {}): string {
     // 放广告时：视频说明照旧，字幕轨一条都没有
     const pr = ad ? { videoDetails: full.videoDetails, captions: { playerCaptionsTracklistRenderer: { captionTracks: [] } } } : full
     window.ytInitialPlayerResponse = pr
-    window.ytInitialData = { playerOverlays: { playerOverlayRenderer: { decoratedPlayerBarRenderer: { decoratedPlayerBarRenderer: { playerBar: { multiMarkersPlayerBarRenderer: { markersMap: [{ key: 'DESCRIPTION_CHAPTERS', value: { chapters: [{ chapterRenderer: { title: { simpleText: 'Intro' }, timeRangeStartMillis: 0 } }, { chapterRenderer: { title: { simpleText: 'Matrices' }, timeRangeStartMillis: 12000 } }] } }] } } } } } } }
+    window.ytInitialData = { contents: ${o.list ? `{ twoColumnWatchNextResults: { playlist: { playlist: ${JSON.stringify({ title: PLAYLIST.title, playlistId: PLAYLIST.id, currentIndex: PLAYLIST.ids.indexOf(id), contents: PLAYLIST.ids.map((v, i) => ({ playlistPanelVideoRenderer: { videoId: v, title: { simpleText: v === FAKE_VIDEO_ID ? 'Linear transformations and matrices' : v === FAKE_ZH_ID ? '两国关系三十年' : 'A video without subtitles' }, lengthText: { simpleText: PLAYLIST.lengths[i] }, selected: v === id } })) })} } } }` : '{}'}, playerOverlays: { playerOverlayRenderer: { decoratedPlayerBarRenderer: { decoratedPlayerBarRenderer: { playerBar: { multiMarkersPlayerBarRenderer: { markersMap: [{ key: 'DESCRIPTION_CHAPTERS', value: { chapters: [{ chapterRenderer: { title: { simpleText: 'Intro' }, timeRangeStartMillis: 0 } }, { chapterRenderer: { title: { simpleText: 'Matrices' }, timeRangeStartMillis: 12000 } }] } }] } } } } } } }
     const mp = document.getElementById('movie_player')
     // 和真 YouTube 一样：焦点在网页上（不在输入框里）时空格是播放 / 暂停
     document.addEventListener('keydown', (e) => {
@@ -107,7 +119,7 @@ export async function startFakeVideoSite(): Promise<{ server: Server; base: stri
       const id = u.searchParams.get('v') ?? FAKE_VIDEO_ID
       const noTracks = u.searchParams.get('flaky') === '1' && !flakySeen.has(id)
       if (u.searchParams.get('flaky') === '1') flakySeen.add(id)
-      return res.end(page(id, { ad: Number(u.searchParams.get('ad')) || 0, noTracks }))
+      return res.end(page(id, { ad: Number(u.searchParams.get('ad')) || 0, noTracks, list: u.searchParams.get('list') }))
     }
     if (u.pathname === '/video.webm') {
       const range = /bytes=(\d+)-(\d*)/.exec(req.headers.range ?? '')
@@ -124,6 +136,8 @@ export async function startFakeVideoSite(): Promise<{ server: Server; base: stri
       res.setHeader('content-type', 'application/json')
       // 不带 pot 的给空的（真 YouTube 2025 年起就这样）
       const v = u.searchParams.get('v')
+      // 自动生成的那条（kind=asr）：一个词一个时间、小写没标点（和真 YouTube 一样），字和人工那条不一样，测试才分得出取的是哪条
+      if (u.searchParams.get('pot') && v === FAKE_VIDEO_ID && u.searchParams.get('kind') === 'asr') return res.end(asrJson3())
       return res.end(u.searchParams.get('pot') ? (v === FAKE_VIDEO_ID ? json3() : v === FAKE_ZH_ID ? json3(ZH_LINES) : '') : '')
     }
     if (u.pathname === '/cover.jpg') {

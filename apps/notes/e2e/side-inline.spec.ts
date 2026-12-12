@@ -274,12 +274,11 @@ test('读 PDF：选一句「问这句」就地展开在那一段下面（不再�
 
     await twoOnOne(page, { scope: ai, txt, name1: '为什么是基向量' })
 
-    // 记进笔记（新写法）：挂在被问那一问的回答后面，一问一个「#### 旁支：…」、一块旁支回答；每条旁支第一问带引用句和「在「…」的回答里」，同一条的追问不带
+    // 记进笔记（task-f4tbd 起）：挂在被问那条回答下面写成 [!side] 块；每条旁支第一块带被问那一句（> > …），同一条的追问不带，每轮最后一行链回对话
     await expect
       .poll(() => readFileSync(join(vault, NOTE), 'utf8'), { timeout: 20_000 })
-      .toMatch(
-        /\n> \[!ai\] AI 回答 · [^\n]*\n[\s\S]*\n#### 旁支：为什么是基向量？\n\n> 列就是基向量去哪\n> —— 在「[^」\n]+」的回答里\n\n> \[!ai\] 旁支回答 · [^\n]*\[回到 AI 对话\][\s\S]*\n#### 旁支：那行呢？\n\n> \[!ai\] 旁支回答 · [\s\S]*\n#### 旁支：讲讲这句\n\n> 列就是基向量去哪\n> —— 在「[^」\n]+」的回答里\n\n> \[!ai\] 旁支回答 · /,
-      )
+      .toMatch(/\n> \[!ai\] AI 回答 · [^\n]*\n[\s\S]*\n> \[!side\] 为什么是基向量？\n> > 列就是基向量去哪\n[\s\S]*\n> \[!side\] 那行呢？\n>\n[\s\S]*\n> \[!side\] 讲讲这句\n> > 列就是基向量去哪\n/)
+    expect(readFileSync(join(vault, NOTE), 'utf8')).not.toContain('#### 旁支：')
 
     // 在笔记里看：换到笔记标签，落在那条旁支上；⌘J 换回 AI
     await txt.locator('.badge').click()
@@ -456,12 +455,12 @@ test('右栏网页框一块问的回答里也能开旁支：就地展开、接�
     await expect(s.locator('.acts [data-act]')).toHaveText(['拷贝', '插进文档', ''], { timeout: 15_000 })
     await expectSlim(ai, '跟Claude Code说，在网页上按住 ⌘ 框一块就能问')
     await walk(page, { scope: ai, txt, q1: '为什么是基向量？', q2: '那行呢？', first: /这是旁支的回答/, again: /接着聊/ })
-    // 旁支记在那篇里那一问后面（「#### 旁支：」写法，不是 `> [!side]`），库里没有没提交的（读到哪.json 是配好对的网页记读到哪的，不算）
-    await expect.poll(note, { timeout: 15_000 }).toContain('#### 旁支：为什么是基向量？')
-    await expect.poll(note, { timeout: 15_000 }).toContain('#### 旁支：那行呢？')
-    expect(note().indexOf('#### 旁支：为什么是基向量？')).toBeGreaterThan(note().indexOf('> [!ai] AI 回答'))
+    // 旁支记在那篇里那一问的回答下面（task-f4tbd 起统一写成 `> [!side]`），库里没有没提交的（读到哪.json 是配好对的网页记读到哪的，不算）
+    await expect.poll(note, { timeout: 15_000 }).toContain('> [!side] 为什么是基向量？')
+    await expect.poll(note, { timeout: 15_000 }).toContain('> [!side] 那行呢？')
+    expect(note().indexOf('> [!side] 为什么是基向量？')).toBeGreaterThan(note().indexOf('> [!ai] AI 回答'))
     await page.waitForTimeout(1500)
-    expect(note()).not.toContain('[!side]')
+    expect(note()).not.toContain('#### 旁支：')
     expect(gitStatus(vault).split('\n').filter((l) => l.trim() && !l.includes('读到哪.json'))).toEqual([])
   } finally {
     await run.close()

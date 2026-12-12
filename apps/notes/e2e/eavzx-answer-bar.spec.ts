@@ -176,6 +176,14 @@ test('放不下的快捷回复进 ⋯，左边先收成图标；右栏拉宽又�
     await expect(row2).not.toHaveAttribute('data-spill')
     await expect(row2).not.toHaveAttribute('data-icons')
     await expect(row2.getByRole('button', { name: '拷贝' })).toHaveText('拷贝')
+    // 右栏宽过 40em 时字居中、一行最长 40em（task-5rk3i）；这一排不吃这个上限，往右伸到目录横线左边（栏右边 46），六颗才排得开
+    const geo = await row2.evaluate((r) => ({
+      bar: r.getBoundingClientRect().right,
+      txt: r.closest('[data-testid=ai-msg]')!.querySelector('.txt')!.getBoundingClientRect().right,
+      msgs: r.closest('.msgs')!.getBoundingClientRect().right,
+    }))
+    expect(geo.bar).toBeGreaterThan(geo.txt + 100)
+    expect(Math.abs(geo.bar - (geo.msgs - 46))).toBeLessThan(1)
     await row2.getByRole('button', { name: '这条回答还能做什么' }).click()
     await expect(menu.getByRole('menuitem')).toHaveText(['记录到《学习笔记》', '拷贝为 Markdown', '调整这一排…', '保存到收件箱'])
     await page.keyboard.press('Escape')

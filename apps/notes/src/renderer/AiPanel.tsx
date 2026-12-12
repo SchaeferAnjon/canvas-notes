@@ -14,6 +14,7 @@ import { fillReply } from '../shared/replies'
 import { withoutVizMark } from '../shared/reading'
 import { type AbMenuItem, ChangeBar, UndoButton } from '@cn/ai-chat/answer-bar'
 import { jumpDone, jumpToChat, useChatJump } from '@cn/ai-chat/chat-jump'
+import { newMsgId } from './msg-id'
 import { feedDone, setDraft, useFeed } from './ai-web-stay'
 import { AiError } from '@cn/ai-chat/ai-error'
 import { openEnginePick } from '@cn/ai-chat/ai-picker'
@@ -21,25 +22,27 @@ import { aiErrorCode } from '../shared/ai-errors'
 import { openAiSettings, pastedUrl } from './ai-chat-host'
 import { AiIntro, LoginCard, SetupCard } from './ai-setup'
 import { ByLogo } from './engine-logo'
-import { AiHead, AwayBar, type DockNav, type OlderChat } from './ai-head'
+import { AiHead, type DockNav, type OlderChat, useFollowActs } from './ai-head'
 import { type SeenItem, SeenStrip } from '@cn/ai-chat/seen'
 import { askLine, MULTI, pickAsk, quickCmds } from './ai-greet'
 import { dropPicked, pickedFiles, pickTip, usePicked } from './ai-pick'
 import { dropCards, pickText, useCardPick } from './ai-cards'
 import { runTidy } from './commands/tidy'
 import { t } from '../shared/i18n'
+import { missingAlert } from './missing-links'
 import { BoardFind } from './find/BoardFind'
 import { ChangeBlock, FilePath } from './ai-change'
 import { Greeting, type Quick, QuickRow } from './ai-quick'
 import { AiInput, MatMsg, sendText, useComposer, useConvPick } from '@cn/ai-chat/composer'
 import { MentionText } from '@cn/ai-chat/mention'
-import type { AtItem } from '@cn/ai-chat/mentions'
+import type { AtItem, Mention } from '@cn/ai-chat/mentions'
 import type { AiPick, EngineInfo } from '@cn/ai-engines/shared'
 import { createPortal } from 'react-dom'
 import { AskBox } from '@cn/ai-chat/side/AskBox'
 import { showSide as revealSide, useSideHost } from '@cn/ai-chat/side/host'
 import { sideName } from './side/name'
 import { askChatSide } from './side/chat-side'
+import { atItems } from './at-items'
 import { SideInline } from '@cn/ai-chat/side/SideInline'
 import { ChatToc, type TocSide } from '@cn/ai-chat/chat-toc'
 import { NewBelow, useFollow } from '@cn/ai-chat/follow'
@@ -50,6 +53,7 @@ import { useAgents } from './ai-agents'
 import { applyMarks, flashMark, groupMark, type Mark, sideGroups } from '@cn/ai-chat/side/marks'
 import * as C from './ai-chats'
 import { folderCount, HANDS, type Place, seenOf } from './ai-place'
+import * as R from './reading/store'
 import { WEB_PAGE_SAID, type WebSeen } from '../shared/web-pages'
 import { type FolderSug, fileInPrompt, folderSugs, folderSumPrompt, newTarget, parseFileIn, skeleton, sumTargets } from './folder-ai'
 import { useKnownFiles } from './files/store'
@@ -125,7 +129,6 @@ const ICONS: Record<string, CodiconName> = {
   现在梦游: 'wand',
 }
 
-let seq = Date.now()
 
 /** 新加的 12 条自带命令里在 AI 对话里跑的（读 PDF 的三条在 reading/ 里），task-9womr */
 const RUNNERS: Record<string, (env: RunEnv) => Promise<void>> = {
@@ -185,7 +188,7 @@ export interface AiPanelProps {
   hidden: boolean
   /** 这段对话是哪个地方的（头上胶囊写它的名字）：这里的，或者对话菜单里点开的别处的（nav.away） */
   place: Place
-  /** 对话菜单、「这是在…问的 · 回到…」 */
+  /** 对话菜单、「看得到」⌄ 单子里的「切换到这一页的对话」 */
   nav: DockNav
   /** 开着的这篇是书摘（「看得到」写「书摘：书名」） */
   digest: boolean
@@ -528,22 +531,9 @@ export function AiPanel(props: AiPanelProps) {
     onCopy: (builtin) => openCmdEditor({ kind: 'copy', builtin, who: cp.label, engine, pick: { engine, ...cp.req } }),
   })
   /**
-   * @ 候选（@文档胶囊）：自己写的文档和白板、剪来的网页、库里的 PDF 和 HTML，名字里有打的那几个字；名字打头的排前面。
-   * 已经点过的（这段对话里发过的、输入框里那几颗）不再列。/ 菜单开着时没有
+   * @ 候选（@文档胶囊）：各处同一份（at-items.ts）；这段对话里已经点过的不再列。/ 菜单开着时没有
    */
-  const findAt = (q: string): AtItem[] => {
-    if (sl.open) return []
-    const lq = q.toLowerCase()
-    const md: AtItem[] = props.notes
-      .filter((n) => n.kind !== 'inbox')
-      .map((n) => ({ path: n.path, title: titleOf(n.path), ...(n.board ? { kind: 'board' as const, sub: t('白板 · {n} 张卡片', { n: n.board.cards }) } : n.kind === 'clip' ? { kind: 'web' as const, sub: t('剪藏的网页') } : { kind: 'doc' as const, sub: t('文档') }) }))
-    const other: AtItem[] = files.flatMap((f): AtItem[] => {
-      const name = f.path.split('/').pop()!
-      return f.kind === 'pdf' ? [{ path: f.path, title: name.replace(/\.pdf$/i, ''), kind: 'pdf', sub: 'PDF' }] : f.kind === 'html' ? [{ path: f.path, title: name.replace(/\.html?$/i, ''), kind: 'html', sub: 'HTML' }] : []
-    })
-    const hits = [...md, ...other].filter((x) => x.title.toLowerCase().includes(lq) && !mentions.includes(x.path))
-    return [...hits.filter((x) => x.title.toLowerCase().startsWith(lq)), ...hits.filter((x) => !x.title.toLowerCase().startsWith(lq))]
-  }
+  const findAt = (q: string): AtItem[] => (sl.open ? [] : atItems(q).filter((x) => !mentions.includes(x.path)))
 
   /**
    * 空对话输入框上面那排快捷命令（task-0tgz2）：这一页用得上的 / 命令（ai-greet.ts 的 quickCmds），点了就是选了那条；
@@ -752,8 +742,8 @@ export function AiPanel(props: AiPanelProps) {
   async function runOwnCmd(cmd: AiCmd) {
     if (C.busyAt(place.key)) return
     if (cmd.reply) return void run(replyText(cmd))
-    push({ id: seq++, role: 'user', text: '/' + cmd.name })
-    const id = seq++
+    push({ id: newMsgId(), role: 'user', text: '/' + cmd.name })
+    const id = newMsgId()
     push({ id, role: 'ai', pending: true })
     if (!(await waitTurn(id))) return
     try {
@@ -822,8 +812,8 @@ export function AiPanel(props: AiPanelProps) {
     const webUrl = own.find((m) => m.url && /^https?:/i.test(m.url))?.url
     const webTo = webUrl && !cmdLine ? webNoteTo(webUrl) : null
     const noteAt: NoteTarget | null = webTo ? { path: webTo, inline: true } : noteOn && !cmdLine ? target : null
-    push({ id: seq++, role: 'user', text, ...(own.length ? { mats: own } : {}), ...(named.length ? { mentions: named } : {}), ...(noteAt ? { noteAt } : {}) })
-    const id = seq++
+    push({ id: newMsgId(), role: 'user', text, ...(own.length ? { mats: own } : {}), ...(named.length ? { mentions: named } : {}), ...(noteAt ? { noteAt } : {}) })
+    const id = newMsgId()
     const cmd = /^\/(\S+)/.exec(text)?.[1]
     push({ id, role: 'ai', pending: true })
     // 找重复（大库要算十几秒）不占着对话：算的时候照样能发新问题，它在自己那条消息里报进度、能单独停下
@@ -936,8 +926,8 @@ export function AiPanel(props: AiPanelProps) {
   /** 文件夹页的建议（D 组小样）：问的那句照原话进对话，下面是做的结果 */
   async function runFolder(folder: string, s: FolderSug) {
     if (C.busyAt(place.key)) return
-    push({ id: seq++, role: 'user', text: s.text })
-    const id = seq++
+    push({ id: newMsgId(), role: 'user', text: s.text })
+    const id = newMsgId()
     push({ id, role: 'ai', pending: true })
     if (!(await waitTurn(id))) return
     try {
@@ -1041,6 +1031,8 @@ export function AiPanel(props: AiPanelProps) {
         ...(r.only ? { done: '已修改，已记入历史（和别的改动在同一次提交里）' } : {}),
         // 改好了、提交没成功（没署名、锁一直不放）：照实说，「再提交一次」只提交这一轮改的那几个文件
         ...(r.failed ? { warn: `已修改，提交失败：${r.failed.failed}`, retry: { paths: r.failed.paths, message: r.failed.message, kinds: r.kinds } } : {}),
+        // AI 写进笔记的链接库里找不到（task-r79us）：回答下面那一行提示（同「比原文少 N 节」那行），不悄悄丢掉
+        ...(r.missing?.length ? { alert: missingAlert(r.missing)! } : {}),
       }))
       if (r.commit || r.failed) props.onChanged()
     } finally {
@@ -1261,9 +1253,9 @@ export function AiPanel(props: AiPanelProps) {
    * 旁支里问一句（空着是「讲讲这句」）：第一问从这个地方主对话的会话分叉，之后接着旁支自己的会话；旁支的问答和主对话分开存，
    * 不往主对话里加东西。输入框下面「旁支」开着（发问那一刻）就记进这段对话记进的那篇，挂在被问那条回答的 AI 块下面（task-63npl）
    */
-  async function sendSide(id: string, text: string, mats: Material[]) {
+  async function sendSide(id: string, text: string, mats: Material[], mentions: Mention[] = []) {
     // 和笔记里展开的同一条旁支共用一套（side/chat-side.ts）：问答进同一条，两边一起变
-    await askChatSide({ place: { key: place.key, label: place.label }, id, text, mats, engine, by: cp.label, req: cp.req, context: props.context(namedRef.current), noteAt: sideNoteOn ? target : null, newId: () => ++seq, onChanged: props.onChanged })
+    await askChatSide({ place: { key: place.key, label: place.label }, id, text, mats, mentions, engine, by: cp.label, req: cp.req, context: props.context(namedRef.current), noteAt: sideNoteOn ? target : null, newId: newMsgId, onChanged: props.onChanged })
   }
 
   function stop() {
@@ -1366,7 +1358,10 @@ export function AiPanel(props: AiPanelProps) {
   // 右边小图标：选中的几个 / 几块、记入、右栏开着的网页、@ 点名的笔记、操作
   const files = useKnownFiles()
   const count = useMemo(() => (folder === null ? 0 : folderCount(folder, files)), [folder, files])
-  const seen = seenOf(props.tab, { board: isBoard, ...(noteFile?.board ? { boardColor: noteFile.board.color } : {}), digest: props.digest, inbox: inbox.length, count: () => count })
+  // 中间开着 PDF（看着别处的对话时也是这一句）：写翻到第几页、一共几页，同读 PDF 那一格
+  const pdfOpen = R.useReading(props.tab?.type === 'pdf' ? props.tab.path : null)
+  const pdfAt = pdfOpen?.pages ? { page: pdfOpen.seePage || pdfOpen.state.page, pages: pdfOpen.pages } : null
+  const seen = seenOf(props.tab, { board: isBoard, ...(noteFile?.board ? { boardColor: noteFile.board.color } : {}), digest: props.digest, inbox: inbox.length, count: () => count, pdfAt })
   // 网页（右栏、中间分屏的另一格）各一颗，写清在哪；中间开着的网页是「这一页」那颗。默认操纵的那个写在「能动手」里
   const webTab = props.tab?.type === 'web' ? props.tab.id : null
   const webSees: SeenItem[] = props.webPages
@@ -1400,6 +1395,7 @@ export function AiPanel(props: AiPanelProps) {
   // 默认操纵的是这一页（中间开着的网页）时不写在哪，同别的「能动手」；是别的网页时写和那一颗一样的叫法
   const hands = !webHand ? (seen.hands ? t(seen.hands) : null) : webHand.key === webTab ? t(HANDS.web) : t('在{where}网页中点击、填写表单、剪藏', { where: t(WEB_PAGE_SAID[webHand.page]) })
   const ats = [...mentions, ...c.mentions.map((m) => m.path).filter((p) => !mentions.includes(p))]
+  const follow = useFollowActs(props.nav)
   const seeItems: SeenItem[] = [
     ...(picked ? [{ key: 'picked', icon: 'list-selection', tone: 'acc' as const, label: String(picked.items.length), full: t('选中 · {n}', { n: picked.items.length }), sub: pickTip(picked.items, knownFiles).split('\n').join('、'), testid: 'ai-picked' }] : []),
     ...(cardsHere && !picked
@@ -1422,11 +1418,8 @@ export function AiPanel(props: AiPanelProps) {
   return (
     <aside ref={cell} className="right aicell ai" aria-label="AI 对话" hidden={props.hidden}>
       <AiHead label={place.label} nav={props.nav} newTip="新对话：现在这段收进对话菜单，能切回" newDisabled={running !== null} onNew={newChat} older={olderItems} />
-      {props.nav.away && !props.nav.onPage ? (
-        <AwayBar nav={props.nav} />
-      ) : (
-      <SeenStrip testid="ai-sees" main={{ key: 'page', ...seen.main }} items={seeItems} />
-      )}
+      {/* 一直写中间正在看的那一篇（看着别处的对话时也是，偏好「AI 看得到跟着眼前文档」）；⌄ 单子里「切换到《Y》的 AI ⌥⌘J」 */}
+      <SeenStrip testid="ai-sees" main={{ key: 'page', ...seen.main }} items={seeItems} actions={follow} />
       {/* 费曼学习讲着：顶上一句，照常能问、不记（已定 3） */}
       <AiNote />
       {/* 手机全能模式：手机经这台 Mac 问的那一问在等手机点头时，顶上说一声 */}
@@ -1699,14 +1692,19 @@ export function AiPanel(props: AiPanelProps) {
         openGroup &&
         createPortal(
           <SideInline
-            side={{ id: openSide.id, quote: openSide.quote, name: sideName(openSide), msgs: openSide.msgs.map((m) => ({ id: m.id, role: m.role, text: m.text ?? '', ...(m.error ? { error: m.error } : {}), ...(m.mats ? { mats: m.mats } : {}), ...(m.engine ? { engine: m.engine } : {}), ...(m.steps ? { steps: m.steps } : {}) })) }}
+            side={{ id: openSide.id, quote: openSide.quote, name: sideName(openSide), msgs: openSide.msgs.map((m) => ({ id: m.id, role: m.role, text: m.text ?? '', ...(m.error ? { error: m.error } : {}), ...(m.mats ? { mats: m.mats } : {}), ...(m.mentions ? { mentions: m.mentions } : {}), ...(m.engine ? { engine: m.engine } : {}), ...(m.steps ? { steps: m.steps } : {}) })) }}
             group={openGroup.sides.map((s) => ({ id: s.id, name: sideName(s) }))}
             running={C.sideRunning(openSide.id) !== undefined}
             record={sideNoteOn ? { icon: 'note', text: t('回答后记录到《{name}》', { name: noteName(titleOf(target!.path), 18) }) } : { icon: 'comment-discussion', text: '随此对话保存，不写入笔记' }}
             conv={place.key}
             picks={cp.picks}
             link={{ key: place.key, msg: openSide.msg }}
-            onSend={(text, mats) => void sendSide(openSide.id, text, mats)}
+            // 旁支答完记进笔记：和主对话同一行「已记进《…》 · 撤销」（task-f4tbd）
+            noted={(id) => {
+              const st = noted.get(id)
+              return st ? <NotedLine s={st} testId="side-noted" onUndo={() => void unnote(place.key, id)} onOpen={() => showAskIn(st.note, openSide.msg)} /> : null
+            }}
+            onSend={(text, mats, mentions) => void sendSide(openSide.id, text, mats, mentions)}
             onStop={() => {
               const ai = C.sideRunning(openSide.id)
               if (ai !== undefined) void window.cn.aiTurnStop(ai)

@@ -119,8 +119,9 @@ test('AI 对话目录：问一问就出细条，贴着右边不挡字；指着�
     // 点第二问：气泡滚到上面，外圈亮一下
     await pop(col).locator('.r.q', { hasText: '留一被试' }).click()
     const q2 = col.locator('.um-wrap').nth(1)
-    await expect.poll(() => fromTop(q2, list)).toBeLessThan(40)
+    // 外圈只亮 1.4 秒：先看亮，再等滚到（机器忙时滚得慢，等滚完再看，亮已经灭了）
     await expect(q2.locator('.um')).toHaveClass(/toc-hit/)
+    await expect.poll(() => fromTop(q2, list)).toBeLessThan(40)
     await expect.poll(() => onAt(col)).toBe(4)
     await leave(page, col)
 

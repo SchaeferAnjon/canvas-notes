@@ -139,6 +139,8 @@ export function Palette(props: {
   onOpen(path: string): void
   onOpenPdfAt(path: string, page: number, rect?: Rect): void
   onUrl(url: string): void
+  /** 打开时搜索框里先填上的（「库中未找到「…」」旁边的「搜索」，task-r79us） */
+  initial?: string
   /** cancel：esc、点框外，没选东西 */
   onClose(cancel?: boolean): void
 }) {
@@ -151,7 +153,7 @@ export function Palette(props: {
   const aiWho = { who: ai.label, engine: ai.pick.engine, pick: { engine: ai.pick.engine, ...ai.req } }
   /** 命令现在的键（命令表 + 改过的；改了跟着重画） */
   const K = useKeys()
-  const [q, setQ] = useState('')
+  const [q, setQ] = useState(props.initial ?? '')
   // 每份结果记着是哪个词搜出来的：换了词、新结果还没回来时不露上一个词的结果（先写「在找…」）
   const [hits, setHits] = useState<For<SearchHit>>(NONE)
   const [pdfHits, setPdfHits] = useState<For<PdfTextHit>>(NONE)

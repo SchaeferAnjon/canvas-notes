@@ -7,6 +7,7 @@ import { menuAt } from '../ctx/menu'
 import { barLayout, fitFold } from './bar-fold'
 import { list } from '../../shared/i18n'
 import { rich, useT } from '../i18n'
+import { onPageEnter } from '../web/page-outside'
 
 /**
  * 主界面框架（task-mzstv，设计稿 design-frame/spec.md）：上面标题栏只管「开着什么、找东西」，
@@ -423,11 +424,14 @@ export function MenuItem(props: { icon?: CodiconName; glyph?: React.ReactNode; l
 }
 
 /**
- * 悬停提示：所有带 data-tip 的按钮共用一个。0.4 秒后出现；
+ * 悬停提示：所有带 data-tip 的按钮共用一个。0.4 秒后出现（data-tip-delay 能改，竖排标签照 Chrome 用自己的）；
  * 刚在别的按钮上出过（0.6 秒内）就马上出，在一条栏里换着指不用每次等。
+ * 另外几样（竖排标签的悬停卡用，task-g69za）：data-tip-clipped="<选择器>" 只在里面那一段字被省略号截断时才出；
+ * data-tip-at="<选择器>" 横着贴那一块的外侧摆（标签条外侧），不按自己的边；出着的时候元素的 data-tip 没了、
+ * 或者不再截断（标签条收回、弹出），提示马上收起，不留在变了样的东西上面。
  */
 export function Tooltips() {
-  const [tip, setTip] = useState<{ text: string; key?: string; cls?: string; x: number; y: number; side: string; el: Element } | null>(null)
+  const [tip, setTip] = useState<{ text: string; key?: string; cls?: string; x: number; y: number; side: string; el: Element; flip?: number } | null>(null)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     let timer = 0
@@ -435,41 +439,96 @@ export function Tooltips() {
     let cur: Element | null = null
     /** 拖着东西时（图标栏拖着排、拖标签）不出悬停提示：落点那句「松手：…」已经在说话（偏好「一次只出一个悬停提示」） */
     let dragging = false
+    /** 指着的那一块（还没出来、或者正出着）：data-tip 变了、截断变了时重新看一眼 */
+    let pending: Element | null = null
+    // 指着的那一块变了样（标签条弹出、收回时标签换了 data-tip-clipped、data-tip-delay）：收起，照新的样子从头等
+    const watch = new MutationObserver(() => {
+      const el = cur ?? pending
+      if (!el) return
+      hide()
+      lastHide = 0
+      schedule(el, false)
+    })
+    /** 这一块现在该不该出提示：有 data-tip；要求截断的，那一段字现在真被截断了 */
+    const eligible = (el: Element) => {
+      if (!el.isConnected || !el.getAttribute('data-tip')) return false
+      const sel = el.getAttribute('data-tip-clipped')
+      if (!sel) return true
+      const c = el.querySelector(sel)
+      return !!c && c.clientWidth > 0 && c.scrollWidth > c.clientWidth + 1
+    }
+    const delayOf = (el: Element) => Number(el.getAttribute('data-tip-delay')) || 400
+    /** 上一个收起的是不是标签的悬停卡（带 data-tip-delay 的）：卡接卡才马上出，别的提示收起后指到标签照样等 */
+    let lastCard = false
     const hide = () => {
       window.clearTimeout(timer)
-      if (cur) lastHide = Date.now()
+      watch.disconnect()
+      sized.disconnect()
+      if (cur) (lastHide = Date.now()), (lastCard = cur.hasAttribute('data-tip-delay'))
       cur = null
+      pending = null
       setTip(null)
+    }
+    /**
+     * 只在截断时才出的（竖排标签）：标签条正在变宽变窄（弹出、固定展开、收回的 0.15 秒动画）时名字是一时被截断的，
+     * 这时不算，等动画走完再看一眼（task-2avo0：固定展开那一下鼠标正好落在标签上，卡出来以后名字放全了也一直挂着）
+     */
+    const moving = (el: Element) => {
+      const at = el.getAttribute('data-tip-at')
+      const box = el.hasAttribute('data-tip-clipped') && at ? el.closest(at) : null
+      return !!box && box.getAnimations().some((a) => a.playState === 'running' && a instanceof CSSTransition && a.transitionProperty === 'width')
+    }
+    /** 出着的那张截断才出的卡：名字那一段宽度变了（标签条又变宽）就重看一眼，不截断了就收起 */
+    const sized = new ResizeObserver(() => {
+      if (cur && !eligible(cur)) (hide(), (lastHide = 0))
+    })
+    const show = (el: Element) => {
+      if (moving(el)) return void (timer = window.setTimeout(() => pending === el && show(el), 50))
+      if (!eligible(el)) return
+      cur = el
+      pending = null
+      const clip = el.getAttribute('data-tip-clipped')
+      const label = clip && el.querySelector(clip)
+      if (label) sized.observe(label)
+      const r = el.getBoundingClientRect()
+      const at = el.getAttribute('data-tip-at')
+      const ar = (at && el.closest(at)?.getBoundingClientRect()) || r
+      const side = el.getAttribute('data-side') ?? 'below'
+      // above-start：左边和它对齐（全能模式那一行在右栏底下，往两边伸会盖住右图标栏和中间栏）
+      const x = side === 'right' ? ar.right + 6 : side === 'left' ? ar.left - 6 : side === 'below-left' || side === 'above-left' ? r.right : side === 'above-start' ? r.left : r.left + r.width / 2
+      const y = side === 'right' || side === 'left' ? r.top + r.height / 2 : side.startsWith('above') ? r.top - 6 : r.bottom + 6
+      // 右边放不下（右栏 380 宽、标签条弹出 240 时右边只剩 140）：翻到那一块的左边，不夹回来压在它上面
+      const flip = side === 'right' ? ar.left - 6 : undefined
+      setTip({ text: el.getAttribute('data-tip')!, key: el.getAttribute('data-key') ?? undefined, cls: el.getAttribute('data-tip-class') ?? undefined, x, y, side, el, flip })
     }
     const over = (e: MouseEvent) => {
       if (dragging) return
       const el = (e.target as Element | null)?.closest?.('[data-tip]')
-      if (el === cur) return
+      if (el && el === (cur ?? pending)) return
       // 图标栏上正说着「为什么变淡」的那格：不再叠一个悬停提示
       if (!el || el.hasAttribute('data-saying')) return hide()
       hide()
-      const delay = Date.now() - lastHide < 600 ? 0 : 400
-      timer = window.setTimeout(() => {
-        if (!el.isConnected) return
-        cur = el
-        const r = el.getBoundingClientRect()
-        const side = el.getAttribute('data-side') ?? 'below'
-        // above-start：左边和它对齐（全能模式那一行在右栏底下，往两边伸会盖住右图标栏和中间栏）
-        const x = side === 'right' ? r.right + 6 : side === 'left' ? r.left - 6 : side === 'below-left' || side === 'above-left' ? r.right : side === 'above-start' ? r.left : r.left + r.width / 2
-        const y = side === 'right' || side === 'left' ? r.top + r.height / 2 : side.startsWith('above') ? r.top - 6 : r.bottom + 6
-        setTip({ text: el.getAttribute('data-tip')!, key: el.getAttribute('data-key') ?? undefined, cls: el.getAttribute('data-tip-class') ?? undefined, x, y, side, el })
-      }, delay)
+      schedule(el, Date.now() - lastHide < 600 && (lastCard || !el.hasAttribute('data-tip-delay')))
+    }
+    function schedule(el: Element, quick: boolean) {
+      pending = el
+      watch.observe(el, { attributes: true, attributeFilter: ['data-tip', 'data-tip-clipped', 'data-tip-delay'] })
+      timer = window.setTimeout(() => pending === el && show(el), quick ? 0 : delayOf(el))
     }
     const dragOn = () => ((dragging = true), hide())
     const dragOff = () => (dragging = false)
     document.addEventListener('mouseover', over)
+    // 鼠标挪进网页：<webview> 是另一个进程画的，界面收不到下一个 mouseover，网页预加载报「挪进来了」就收起（同竖排标签条收回，task-g69za）
+    const offPage = onPageEnter(hide)
     document.addEventListener('mousedown', hide, true)
     document.addEventListener('dragstart', dragOn, true)
     document.addEventListener('dragend', dragOff, true)
     document.addEventListener('drop', dragOff, true)
     window.addEventListener('blur', hide)
     return () => {
+      sized.disconnect()
       document.removeEventListener('mouseover', over)
+      offPage()
       document.removeEventListener('mousedown', hide, true)
       document.removeEventListener('dragstart', dragOn, true)
       document.removeEventListener('dragend', dragOff, true)
@@ -486,6 +545,7 @@ export function Tooltips() {
     const h = el.offsetHeight
     let left = tip.side === 'right' || tip.side === 'above-start' ? tip.x : tip.side === 'left' ? tip.x - w : tip.side === 'below-left' || tip.side === 'above-left' ? tip.x - w : tip.x - w / 2
     const top = tip.side === 'right' || tip.side === 'left' ? tip.y - h / 2 : tip.side.startsWith('above') ? tip.y - h : tip.y
+    if (tip.side === 'right' && tip.flip !== undefined && left + w > innerWidth - 6 && tip.flip - w >= 6) left = tip.flip - w
     left = Math.max(6, Math.min(left, innerWidth - w - 6))
     // data-tip-in="aside"：收在所在那一栏里、离两边 12（右栏里旁支头上的「全能 / 只在库里」，不伸进中间栏）
     const col = tip.el.getAttribute('data-tip-in') === 'aside' ? tip.el.closest('aside')?.getBoundingClientRect() : null

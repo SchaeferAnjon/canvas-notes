@@ -4,6 +4,8 @@
  * 画布上真正的比例 = 用户比例 × 让位系数（AI 浮窗或右栏开着时 0.8）；右上角写的是用户比例，让位时悬停说实际多少（doc-board/corner.tsx）。
  * 放大用 CSS zoom 按比例重排（字、卡、贴纸是重新画的，不是放大位图）；PDF 页缩略图按比例换高清的那份（pdfThumbWidth）。
  */
+import { nextStep } from '../shared/zoom-steps'
+
 export const ZOOM_MIN = 0.25
 export const ZOOM_MAX = 3
 const STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3]
@@ -12,8 +14,7 @@ export const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Ma
 
 /** ⌘+ / ⌘−：下一档（不在档位上时先到最近的那一档） */
 export function stepZoom(z: number, dir: 1 | -1): number {
-  if (dir > 0) return STEPS.find((s) => s > z + 0.001) ?? ZOOM_MAX
-  return [...STEPS].reverse().find((s) => s < z - 0.001) ?? ZOOM_MIN
+  return nextStep(STEPS, z, dir) ?? (dir > 0 ? ZOOM_MAX : ZOOM_MIN)
 }
 
 /**

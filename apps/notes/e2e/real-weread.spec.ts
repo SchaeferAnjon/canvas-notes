@@ -1,19 +1,19 @@
-// 真的微信读书账号验证（CN-37、CN-53），只在 CN_REAL_WEREAD=1 时跑，只读：
+// 真的微信读书账户验证（CN-37、CN-53），只在 CN_REAL_WEREAD=1 时跑，只读：
 //   CN_REAL_WEREAD=1 npx playwright test e2e/real-weread.spec.ts
 // 1. 用软件的「⋯ › 导入 Chrome 登录」把 Chrome 的登录导进这个测试实例的临时设置目录（macOS 会问一次钥匙串，要人点「允许」；
 //    CN_REAL_CHROME_PROFILE 指定 Chrome 用户，不给用第一个）；
 // 2. 右竖条「微信读书」打开 weread.qq.com，设置 › 插件 › 微信读书显示「已登录」；
 // 3. 网页「笔记」页上这本书的划线数（网页自己问笔记本接口的 noteCount）和插件用网页版划线接口同步进阅读的条数一样；
-// 4. 把这本书已有的最新一条划线走一遍「插进左边开着的文档」（插进临时库里的文档），不在账号里新划线、不删不改。
+// 4. 把这本书已有的最新一条划线走一遍「插进左边开着的文档」（插进临时库里的文档），不在账户里新划线、不删不改。
 // 临时库和设置目录测完就删（launch 的 close）；cookie、昵称、头像、书的内容都不打印、不截图（截图前打码）。
 import { expect, test } from '@playwright/test'
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { editorText, launch, openNote, pane, rail, waitSaved } from './app'
+import { editorText, launch, openNote, openPluginPage, pane, rail, waitSaved } from './app'
 import { readerCode } from '../src/shared/plugins/weread'
 
-test.skip(process.env.CN_REAL_WEREAD !== '1', '真账号验证：CN_REAL_WEREAD=1 才跑')
+test.skip(process.env.CN_REAL_WEREAD !== '1', '真账户验证：CN_REAL_WEREAD=1 才跑')
 
 const md5 = (t: string) => createHash('md5').update(t).digest('hex')
 
@@ -42,17 +42,14 @@ test('真的微信读书：导入 Chrome 登录后设置显示已登录；网页
         }
       }, code) as Promise<T>
     await expect.poll(() => guest<string>('location.host'), { timeout: 30_000 }).toBe('weread.qq.com')
-    await page.keyboard.press('Meta+,')
-    await page.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '插件' }).click()
-    const acct = page.getByRole('region', { name: '微信读书' }).getByRole('group', { name: '微信读书登录' })
+    const acct = (await openPluginPage(page, '微信读书', '账户')).getByRole('group', { name: '微信读书登录' })
     await expect(acct).toContainText('已登录', { timeout: 15_000 })
-    await expect(acct).toContainText('用的是右栏网页里登录的微信读书')
     if (process.env.CN_SHOTS)
       await acct.screenshot({ path: join(process.env.CN_SHOTS, 'real-weread-settings.png'), mask: [acct.locator('.wr-av'), acct.locator('b')] })
     await page.keyboard.press('Meta+,')
 
     // ---- 2. 书架上一本有划线的书：网页自己问到的条数 = 插件同步进阅读的条数 ----
-    // 网页「笔记」页上每本书的划线数：网页自己问笔记本接口（/api/user/notebook）拿到的 noteCount（真账号上 bookmarkCount 是另一种计数）
+    // 网页「笔记」页上每本书的划线数：网页自己问笔记本接口（/api/user/notebook）拿到的 noteCount（真账户上 bookmarkCount 是另一种计数）
     const book = await guest<{ bookId: string; shown: number } | null>(`(async () => {
       const nb = await (await fetch('/api/user/notebook', { credentials: 'include' })).json()
       const b = (nb.books || []).find((x) => x.noteCount > 0)

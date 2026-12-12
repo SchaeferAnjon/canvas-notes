@@ -1,10 +1,12 @@
 // 网页标签上指着哪儿只出一个提示（task-4emge，用户原话「当我把鼠标滑上去会出现两个弹窗.」）：
-// 指着配对小标只出「打开配对的笔记《…》」，指着标签别处只出名字和网址，指着 × 只出「关闭标签页」；来回移动换得干净，不留上一个。
+// 指着配对小标只出「打开配对的笔记《…》」，指着 × 只出「关闭标签页」；来回移动换得干净，不留上一个。
+// 2026-12-12 起（task-g69za，照 Chrome 的标签悬停卡）：标签条展开时指着标签名字不出提示（名字看得见；被截断的那一行要停 1.3 秒才出卡，这里停 0.9 秒），
+// 收起时那张「标题 + 网站」的卡在 g69za-vtab-hover.spec.ts 里测。
 // 2026-12-11 起网页标签在左边竖排标签条上（task-xk3cn）：弹出时量；地址块的提示照旧在地址栏那一排量。
 // 原生 title 的提示 Playwright 看不见，按浏览器的规矩算：鼠标下那个元素往上最近的 title 就是会出的原生提示；自绘的看 [data-testid=tooltip]。
 // 顺带把整个窗口扫一遍：自绘提示（data-tip）和原生 title 不能一个套在另一个里（套着就会同时出两个）。
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { launch, openNote, rail } from './app'
+import { launch, openNote, rail, newTabButton } from './app'
 import { fakeBook, type FakeBook } from './fixtures/fake-book'
 
 const NOTE = '课程/学习笔记：动手学深度学习.md'
@@ -80,7 +82,7 @@ const nested = (page: Page) =>
     return out
   })
 
-test('网页标签：指着配对小标只出它的提示，指着标签别处只出网址，指着 × 只出关闭；来回移动不留上一个；点小标照旧打开那篇', async () => {
+test('网页标签：指着配对小标只出它的提示，展开时指着名字不出，指着 × 只出关闭；来回移动不留上一个；点小标照旧打开那篇', async () => {
   test.setTimeout(120_000)
   const run = await launch({
     [NOTE]: `---\nread-along: ${book.base}/\n---\n# ${TITLE}\n\n记一句。\n`,
@@ -93,7 +95,7 @@ test('网页标签：指着配对小标只出它的提示，指着标签别处�
     const A = `${book.base}/chapter_preliminaries/ndarray.html`
     const B = `${book.base}/chapter_preliminaries/pandas.html`
     await go(page, A)
-    await web(page).getByRole('button', { name: '新标签页' }).click()
+    await newTabButton(page).click()
     await go(page, B)
     const cur = webTabs(page).nth(1)
     const other = webTabs(page).nth(0)
@@ -102,6 +104,8 @@ test('网页标签：指着配对小标只出它的提示，指着标签别处�
 
     // 地址框（地址栏那一排）：左边「查看网站信息」只出它自己的提示（task-xk3cn 照 Chrome），字上出网址，各一个
     const ab = web(page).getByTestId('web-row1').locator('.addr')
+    // 新标签页上地址框左边是放大镜，网页载好才换成「查看网站信息」那颗：等换好再量（以前偶发挂：量的那一刻正好换掉，量到 null）
+    await expect(ab.getByRole('button', { name: '查看网站信息' })).toBeVisible()
     const atLock = await tipsAt(page, ...(await center(ab.locator('.ainfo'))))
     expect(atLock, '指着查看网站信息').toHaveLength(1)
     expect(atLock[0], '指着查看网站信息').toContain('查看网站信息')
@@ -119,9 +123,8 @@ test('网页标签：指着配对小标只出它的提示，指着标签别处�
     const mark = cur.locator('.wpm')
     const [mx, my] = await center(mark)
     expect(await tipsAt(page, mx, my), '指着当前标签的小标').toEqual(pairTip)
-    const atCur = await tipsAt(page, ...(await center(cur.locator('.vt-ti'))))
-    expect(atCur, '指着当前标签的名字').toHaveLength(1)
-    expect(atCur[0], '指着当前标签的名字：网址').toContain(B)
+    // 标签条展开着、名字看得见：指着名字不出提示（以前出标题和整条网址，压在展开的列表上，task-g69za）
+    expect(await tipsAt(page, ...(await center(cur.locator('.vt-ti')))), '指着当前标签的名字').toEqual([])
     expect(await tipsAt(page, mx, my), '再回到小标').toEqual(pairTip)
     const [xx, xy] = await center(cur.locator('.vt-close'))
     const atX = await tipsAt(page, xx, xy)
@@ -131,15 +134,10 @@ test('网页标签：指着配对小标只出它的提示，指着标签别处�
 
     // 别的那个标签：名字 → 小标 → 名字，各一个
     const [nx, ny] = await center(other.locator('.vt-ti'))
-    const atName = await tipsAt(page, nx, ny)
-    expect(atName, '指着别的标签的名字').toHaveLength(1)
-    expect(atName[0], '指着别的标签的名字：网址').toContain(A)
-    expect((await shownTip(page)).out, '两行（标题、网址）的提示字都在框里').toBe(false)
+    expect(await tipsAt(page, nx, ny), '指着别的标签的名字').toEqual([])
     const [ox, oy] = await center(other.locator('.wpm'))
     expect(await tipsAt(page, ox, oy), '指着别的标签的小标').toEqual(pairTip)
-    const back = await tipsAt(page, nx, ny)
-    expect(back, '回到别的标签的名字').toHaveLength(1)
-    expect(back[0]).toContain(A)
+    expect(await tipsAt(page, nx, ny), '回到别的标签的名字').toEqual([])
 
     // 短的两行提示（不到 60 个字，不走 .long）：框也跟着长高，字不出框
     await page.evaluate(() => {

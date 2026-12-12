@@ -12,6 +12,17 @@ import { pageEntered, pageOutside } from './page-outside'
 import { readPosIpc } from '../read-along/web'
 import { type LogoEngine, useAiLogo } from '../engine-logo'
 import { attachWebNotes, webBarSeen, webMarkIpc, webNotesNav, webSelIpc } from '../web-notes/bridge'
+import { watchPinch } from './web-zoom'
+
+/** 闪烁记录（task-47ku6）：刚卸下的网页（网址、什么时候）；一秒半内又挂上同一个网址的，是整个网页被拿下又放回去，从头载入、白一下 */
+const unmounted: { url: string; at: number }[] = []
+const host = (url: string) => {
+  try {
+    return new URL(url).host || url.slice(0, 40)
+  } catch {
+    return '?'
+  }
+}
 
 /** 恢复的标签用的网页设置：要用户在这个网页里动过才许出声自动播（和 Chrome 平常一样）；主进程按它认出这是恢复的标签 */
 const HOLD_PREFS = `autoplayPolicy=${HOLD_POLICY}`
@@ -75,16 +86,24 @@ export function WebView(props: {
   // 用 layout effect：webview 一插进页面就可能挂上，普通 effect 要等画完才跑，会漏掉 did-attach
   useLayoutEffect(() => {
     const w = ref.current!
+    const now = Date.now()
+    const back = unmounted.find((u) => u.url === first.current && now - u.at < 1500)
+    if (back) window.cnCrash?.flicker?.('webview-reattach', `网页 ${host(back.url)} 卸下 ${now - back.at} 毫秒后又挂上，从头载入`)
     const offNotes = attachWebNotes(w)
+    // 触控板捏合、两指轻点两下缩这个网页（task-yyllz）
+    const offPinch = watchPinch(w)
+    // 最近一次知道的网址（重新挂上的那一刻新网页还没载，getURL 会抛错）
+    let lastUrl = first.current
     const nav = (loading: boolean) => {
       if (!ready.current) return
+      lastUrl = w.getURL() || lastUrl
       cb.current.onNav({ url: w.getURL(), back: w.canGoBack(), forward: w.canGoForward(), loading })
     }
     // 报 webContents id：did-attach 时 webview 有时还拿不到 id（getWebContentsId 会抛错），那就等 dom-ready 再报；
     // 漏报的话这个标签对不上它的网页，插件按钮、剪藏、插件的「当前标签」都不灵
     let reported = false
     let offMenu = () => {}
-    const onAttach = () => {
+    const report = () => {
       if (reported) return
       let id: number
       try {
@@ -102,8 +121,17 @@ export function WebView(props: {
         () => cb.current.menuHost,
       )
     }
+    const onAttach = () => {
+      // 同一个 <webview> 又挂上一次（did-attach 第二次）：它在页面里被挪了位置，Chromium 换了一个网页从头载入
+      if (reported) window.cnCrash?.flicker?.('webview-reattach', `网页 ${host(lastUrl)} 在页面里被移动，重新挂上，从头载入`)
+      else report()
+    }
+    // <webview> 还在页面上、里面的网页却没了（在页面里被挪动时 Chromium 先把网页拆掉）：那一块先空白再从头载入
+    const onGone = () => {
+      if (w.isConnected) window.cnCrash?.flicker?.('webview-reattach', `网页 ${host(lastUrl)} 在页面里被移动，网页被拆掉，要从头载入`)
+    }
     const onReady = () => {
-      onAttach()
+      report()
       ready.current = true
       const next = pendingUrl.current
       pendingUrl.current = null
@@ -186,6 +214,7 @@ export function WebView(props: {
       if (ready.current) webNotesNav(w)
     }
     w.addEventListener('did-attach', onAttach)
+    w.addEventListener('destroyed', onGone)
     w.addEventListener('dom-ready', onReady)
     w.addEventListener('did-navigate', onNavEv)
     w.addEventListener('did-navigate-in-page', onInPage)
@@ -196,6 +225,7 @@ export function WebView(props: {
     w.addEventListener('ipc-message', onIpc)
     return () => {
       w.removeEventListener('did-attach', onAttach)
+      w.removeEventListener('destroyed', onGone)
       w.removeEventListener('dom-ready', onReady)
       w.removeEventListener('did-navigate', onNavEv)
       w.removeEventListener('did-navigate-in-page', onInPage)
@@ -206,6 +236,15 @@ export function WebView(props: {
       w.removeEventListener('ipc-message', onIpc)
       offMenu()
       offNotes()
+      offPinch()
+      let url = first.current
+      try {
+        url = w.getURL() || url
+      } catch {
+        // 还没挂上就卸下：照开始的网址记
+      }
+      unmounted.push({ url, at: Date.now() })
+      if (unmounted.length > 8) unmounted.shift()
     }
   }, [])
 

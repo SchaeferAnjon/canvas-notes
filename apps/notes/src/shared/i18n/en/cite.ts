@@ -30,6 +30,5 @@ export const CITE: Table = {
   '切换页面后右栏仍为原对话时': 'When you switched pages and the AI sidebar is still on the earlier chat',
 
   // ---------- 按住 ⌘ 悬停弹出那一篇（peek/peek.tsx，task-hqula） ----------
-  '此类文件无法在浮窗中预览，请打开后查看': 'This kind of file can’t be previewed here; open it to see it',
   '预览「{title}」': 'Preview of “{title}”',
 }

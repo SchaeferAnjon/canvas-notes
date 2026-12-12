@@ -19,8 +19,8 @@ test.beforeAll(async () => {
 test.afterAll(() => server.close())
 
 const web = (page: Page) => page.getByRole('complementary', { name: '网页' })
-// 小箭头开的是「视频和翻译」的小窗（原来的翻译菜单并进来了，task-m73jf）
-const trMenu = (page: Page) => page.getByRole('dialog', { name: '视频和翻译', exact: true })
+// 翻译那颗图标开的是「翻译」的小窗（task-0cdg7 从「视频和翻译」拆回来）
+const trMenu = (page: Page) => page.getByRole('dialog', { name: '翻译', exact: true })
 const guest = (page: Page, code: string): Promise<unknown> =>
   page.evaluate((c) => (document.querySelector('.right.web webview.on') as unknown as { executeJavaScript(c: string): Promise<unknown> }).executeJavaScript(c), code)
 async function guestRect(page: Page, id: string) {

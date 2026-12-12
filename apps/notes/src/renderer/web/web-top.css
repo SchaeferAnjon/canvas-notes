@@ -2,7 +2,7 @@
  * 网页栏顶上（task-sta8n，用户选方向 A「紧凑两档」，原型 /private/tmp/canvas-notes-webbar/proto.html#dir=a，数值量过原型的 DOM）：
  * 展开：标签和地址一行 34（.wrow1，原型 .r2）+ 视频那一行 32（video.css 的 .vrow，只有视频页才有）；
  * 收起：一行 32（.wfolded，原型 .r1c），时间轴是那一行底边一根线。书签栏默认不摆，开了多一行 28。
- * 地址框（照 Chrome 那一排，task-xk3cn 做法 1）：左边「查看网站信息」、网址（域名深色、路径灰色）、右端剪藏去处和星标，点了是完整网址、能改。
+ * 地址框（照 Chrome 那一排，task-xk3cn 做法 1）：左边「查看网站信息」、网址（域名深色、路径灰色）、右端配对小牌（task-mwqm7）、放大镜和星标，点了是完整网址、能改。
  * 网页标签在左边竖排标签条里（vtabs.css）。
  */
 
@@ -75,8 +75,16 @@
 .right.web.w-tiny .wrow1 > .addr {
   min-width: 110px;
 }
-/* 左边「查看网站信息」、右端星标：22 × 20、圆角 4、--t2，悬停、点开 --fill2；加了书签的星标实心强调色 */
+/* 配了对（task-mwqm7）：地址框最窄的宽多算一颗图标（26，同星标），插件那排照它从后往前让一颗进拼图；窄于 330 时小牌不画，不多算 */
+.right.web .wrow1 > .addr.paired {
+  min-width: 246px;
+}
+.right.web.w-narrow .wrow1 > .addr.paired {
+  min-width: 156px;
+}
+/* 左边「查看网站信息」、右端星标和它左边的缩放放大镜：22 × 20、圆角 4、--t2，悬停、点开 --fill2；加了书签的星标实心强调色 */
 .right.web .wrow1 .addr .ainfo,
+.right.web .wrow1 .addr .zoomi,
 .right.web .wrow1 .addr .star {
   flex: none;
   width: 22px;
@@ -91,6 +99,8 @@
 }
 .right.web .wrow1 .addr button.ainfo:hover,
 .right.web .wrow1 .addr .ainfo.on,
+.right.web .wrow1 .addr .zoomi:hover,
+.right.web .wrow1 .addr .zoomi.on,
 .right.web .wrow1 .addr .star:hover,
 .right.web .wrow1 .addr .star.on {
   background: var(--fill2);
@@ -100,8 +110,100 @@
   color: var(--acc);
 }
 .right.web .wrow1 .addr .ainfo .ci,
+.right.web .wrow1 .addr .zoomi .ci,
 .right.web .wrow1 .addr .star .ci {
   display: block;
+}
+/* 配对小牌（task-mwqm7，设计页「地址框配对小牌」方向 A）：放大镜、星标左边，高 20、圆角 4、--acc-soft 底、--acc-t 字；
+   笔记图标 14 + 名字 12 号（最宽 180，太长末尾省略）+ ⌄ 一格 14 宽；放不下名字时只剩图标加 ⌄（.ico，PairChip 量）。悬停、菜单开着再叠一层 --acc-soft */
+.right.web .wrow1 .addr .pchip {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: stretch;
+  height: 20px;
+  border-radius: 4px;
+  background: var(--acc-soft);
+  color: var(--acc-t);
+  overflow: hidden;
+}
+.right.web .wrow1 .addr .pchip > button {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 20px;
+}
+.right.web .wrow1 .addr .pchip .pc-open {
+  gap: 4px;
+  min-width: 0;
+  padding: 0 3px 0 4px;
+}
+.right.web .wrow1 .addr .pchip .pc-n {
+  min-width: 0;
+  max-width: 180px;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 20px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.right.web .wrow1 .addr .pchip .pc-menu {
+  flex: none;
+  justify-content: center;
+  width: 14px;
+  padding-right: 1px;
+}
+.right.web .wrow1 .addr .pchip > button:hover,
+.right.web .wrow1 .addr .pchip > button.on {
+  background: var(--acc-soft);
+}
+.right.web .wrow1 .addr .pchip > button:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--acc-ring);
+}
+.right.web .wrow1 .addr .pchip.ico .pc-n {
+  display: none;
+}
+.right.web .wrow1 .addr .pchip .ci {
+  flex: none;
+  display: block;
+}
+/* 放大镜点开的小框（照 Chrome 的缩放气泡）：比例、−、+、重置一行；右栏和中间的网页共用 */
+.shell-menu.zoombub {
+  min-width: 0;
+  padding: 6px 8px;
+}
+.zoombub .zb-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.zoombub .zb-pct {
+  min-width: 44px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--t1);
+}
+.zoombub .zb-btn {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--t2);
+}
+.zoombub .zb-btn:hover:not(:disabled) {
+  background: var(--fill);
+  color: var(--t1);
+}
+.zoombub .zb-btn:disabled {
+  opacity: 0.4;
+}
+.zoombub .zb-reset {
+  margin-left: 8px;
 }
 .right.web .wrow1 .addr input {
   flex: 1;

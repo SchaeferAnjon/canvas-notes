@@ -31,6 +31,7 @@ import { GitPage } from './settings/git'
 import { PrivacyPage } from './settings/privacy'
 import { FamilySettingsPage } from './settings/family'
 import { McpSettingsPage } from './settings/mcp'
+import { ChromeSettingsPage } from './settings/chrome'
 import { KeysPage } from './settings/keys'
 import { AdvancedPage } from './settings/advanced'
 import { SelBarPage } from './settings/sel-bar'
@@ -248,6 +249,7 @@ function SettingsPageBody(props: SettingsProps & { page: SettingsPage; autoSub: 
       {props.page === 'git' && <GitPage {...pp} />}
       {props.page === 'privacy' && <PrivacyPage {...pp} />}
       {props.page === 'family' && <FamilySettingsPage {...pp} />}
+      {props.page === 'chrome' && <ChromeSettingsPage {...pp} />}
       {props.page === 'plugins' && (
         <div className="sa-keep">
           <PluginsSettings onNotice={notice} />

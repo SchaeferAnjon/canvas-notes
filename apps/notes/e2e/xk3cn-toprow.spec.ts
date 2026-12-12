@@ -115,8 +115,9 @@ test('右栏 380：‹ › ↻、地址框写网址、查看网站信息、星�
     const star = addr.getByRole('button', { name: '为此标签页添加书签' })
     await expect(star).toBeVisible()
     expect(await rowFits(page, '380')).toBeGreaterThanOrEqual(130 - 0.5)
-    // 我们的三颗在前、都露着，380 宽时 Chrome 插件先收进拼图（照两份设计页 380 宽那张图）
-    for (const id of ['clip', 'translate', 'adblock']) await expect(own(page, id)).toBeVisible()
+    // 我们的在前，380 宽时 Chrome 插件先收进拼图；自带插件拆成六颗以后（task-0cdg7）露着剪藏、视频、翻译三颗，拦广告从后往前收进拼图
+    for (const id of ['clip', 'video', 'translate']) await expect(own(page, id)).toBeVisible()
+    await expect(row(page).locator('[data-own="adblock"]')).toBeHidden()
     await expect(puzzle(page)).toBeVisible()
     const at380 = await shownExts(page)
     expect(at380.length).toBeLessThan(3)
@@ -136,13 +137,13 @@ test('右栏 380：‹ › ↻、地址框写网址、查看网站信息、星�
     // 书签和 ⋯ 里是同一份
     await web(page).getByRole('button', { name: '更多', exact: true }).click()
     await expect(web(page).getByRole('menu', { name: '更多', exact: true }).getByRole('menuitemcheckbox', { name: /已添加书签|取消书签/ })).toHaveAttribute('aria-checked', 'true')
-    // 「剪藏这一页」「双语翻译」都还在 ⋯ 里
+    // 「剪藏这一页」「翻译网页」都还在 ⋯ 里
     await expect(web(page).getByRole('menu', { name: '更多', exact: true }).getByRole('menuitem', { name: /剪藏这一页/ })).toBeVisible()
-    await expect(web(page).getByRole('menu', { name: '更多', exact: true }).getByRole('menuitem', { name: /双语翻译/ })).toBeVisible()
+    await expect(web(page).getByRole('menu', { name: '更多', exact: true }).getByRole('menuitem', { name: /翻译网页/ })).toBeVisible()
     await page.keyboard.press('Escape')
-    // 翻译的开关在彩色那颗（「视频和翻译」，task-m73jf）的小窗里：文章页上是大按钮「翻译这一页」
+    // 翻译的开关在彩色那颗（「翻译」，task-0cdg7）的小窗里：大按钮「翻译网页」
     await own(page, 'translate').click()
-    await expect(web(page).getByRole('dialog', { name: '视频和翻译', exact: true }).getByRole('button', { name: /^翻译这一页/ })).toBeVisible()
+    await expect(web(page).getByRole('dialog', { name: '翻译', exact: true }).getByRole('button', { name: /^翻译网页/ })).toBeVisible()
     await page.keyboard.press('Escape')
 
     // 窄栏 300：地址框最窄 110，拼图和 ⋯ 照样在；放不下的从后往前收进拼图，Chrome 插件先收
@@ -174,9 +175,9 @@ test('右栏 380：‹ › ↻、地址框写网址、查看网站信息、星�
     await expect(web(page).getByRole('tablist', { name: '标签页' }).getByRole('tab')).toHaveCount(2)
     // 空网页（新标签页）上：固定的插件照样在，点了说先打开一个网页；星标、剪藏去处不在
     await away(page)
-    await expect(own(page, 'adblock')).toBeVisible()
+    await expect(own(page, 'video')).toBeVisible()
     await expect(row(page).locator('> .addr').getByRole('button', { name: '为此标签页添加书签' })).toHaveCount(0)
-    await own(page, 'adblock').click()
+    await own(page, 'video').click()
     await expect(page.getByText('先打开一个网页')).toBeVisible()
     await page.keyboard.press('Shift+Meta+Backslash')
     const folded = web(page).getByTestId('web-top-folded')
@@ -210,6 +211,10 @@ test('我们那几颗右键：名字、设置、取消固定（只在拼图里�
   const run = await start()
   const { page } = run
   try {
+    // 右栏拉宽 40：我们的四颗都露着（380 宽时拦广告收在拼图里，task-0cdg7）
+    await widenRight(page, 40)
+    await page.mouse.move(10, 600)
+    await expect(own(page, 'adblock')).toBeVisible()
     // 右键拦广告：名字和「内置」、设置、取消固定、管理插件
     await own(page, 'adblock').click({ button: 'right' })
     const ctx = page.getByRole('dialog', { name: '插件' })
@@ -217,11 +222,12 @@ test('我们那几颗右键：名字、设置、取消固定（只在拼图里�
     await expect(ctx.locator('.mi')).toHaveText(['设置', '取消固定', '管理插件'])
     await ctx.getByRole('menuitem', { name: '取消固定' }).click()
     await expect(own(page, 'adblock')).toHaveCount(0)
-    // 拼图里：我们的两颗在最前，拦广告没固定（灰图钉），点它小窗贴着拼图开
+    // 拼图里：我们的几颗在最前（剪藏、视频、翻译、拦广告），拦广告没固定（灰图钉），点它小窗贴着拼图开
     await away(page)
     await puzzle(page).click()
     const pop = page.getByRole('dialog', { name: '插件' })
-    expect((await pop.getByRole('menuitem').allTextContents()).slice(0, 3).sort()).toEqual(['剪藏', '视频和翻译', '拦广告'].sort())
+    // 小窗是点了以后才画出来的：allTextContents 不等，读早了是空的，要等它画好再比
+    await expect.poll(async () => (await pop.getByRole('menuitem').allTextContents()).slice(0, 4)).toEqual(['剪藏', '视频', '翻译', '拦广告'])
     await expect(pop.getByRole('button', { name: '固定 拦广告' })).toHaveAttribute('aria-pressed', 'false')
     await pop.getByRole('menuitem', { name: '拦广告' }).click()
     const ab = web(page).getByRole('dialog', { name: '拦广告', exact: true })

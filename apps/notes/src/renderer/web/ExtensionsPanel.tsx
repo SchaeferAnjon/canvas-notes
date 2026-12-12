@@ -118,7 +118,7 @@ export function ExtensionsPanel(props: {
           </button>
         </div>
       )}
-      <div className="wgroup">内置</div>
+      <div className="wgroup">画布笔记自带</div>
       <BuiltinPlugins onNotice={props.onNotice} onSettings={props.onPluginSettings} />
       <div className="wgroup">
         Chrome 扩展程序

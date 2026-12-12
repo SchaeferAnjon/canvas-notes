@@ -12,7 +12,7 @@ export const SELBAR: Table = {
   '只看译文': 'Translation only',
   '不进对话': 'Not saved to chat',
   '只在网页 · 排在竖线后面': 'Web only · after the divider',
-  '网页 · 双语翻译开着时': 'Web · when Bilingual translation is on',
+  '网页 · 翻译开着时': 'Web · when translation is on',
   '框下来的那张图': 'the boxed image',
   '拷贝这段': 'Copy selection',
   '拷贝这块': 'Copy box',

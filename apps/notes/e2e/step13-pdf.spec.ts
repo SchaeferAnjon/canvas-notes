@@ -4,7 +4,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { dirname, join } from 'node:path'
 import electronPath from 'electron'
-import { launch, openAi, rail, acts, tabOn, railItems, seenTips, rmRoot } from './app'
+import { isStateFile } from '@cn/format'
+import { acts, launch, openAi, rail, railItems, rmRoot, seenAct, seenTips, tabOn } from './app'
 import { LECTURE } from './fixtures/pdf'
 
 const PDF = '课程/线性代数/第3讲 线性映射.pdf'
@@ -16,6 +17,12 @@ const notes = (page: Page) => page.getByRole('complementary', { name: '笔记', 
 const pdfPane = (page: Page) => page.locator('.pdfpane:not([hidden])')
 const pdfPage = (page: Page, n: number) => pdfPane(page).locator(`.pdfpage[data-page="${n}"]`)
 const gitOut = (vault: string, ...args: string[]) => execFileSync('git', ['-C', vault, ...args], { encoding: 'utf8' }).trim()
+/** 没提交的改动，状态文件除外 */
+const dirty = (vault: string) =>
+  gitOut(vault, 'status', '--porcelain', '--untracked-files=all')
+    .split('\n')
+    .map((l) => l.replace(/^\s*\S{1,2}\s+/, ''))
+    .filter((p) => p && !isStateFile(p))
 
 /** ⌘K 里按名字找到 PDF 打开 */
 async function openPdf(page: Page) {
@@ -90,7 +97,8 @@ test('PDF 框一块问：右栏 AI 带图回答，后台记笔记（我框的图
     expect(existsSync(join(vault, '附件/第3讲 线性映射/p3-1.png'))).toBe(true)
     expect(existsSync(join(vault, '.canvas-notes/对话'))).toBe(false)
     expect(gitOut(vault, 'log', '-1', '--format=%s')).toBe('笔记：第3讲 线性映射 笔记 · 给我讲解一下')
-    expect(gitOut(vault, 'status', '--porcelain', '--untracked-files=all')).toBe('')
+    // 状态文件（读到哪.json 这些）不算没提交的改动：翻页记下的读到哪赶上这次提交就一起提交，没赶上跟着下一次（task-urq7b，偏好「状态文件不算没提交的改动」）
+    expect(dirty(vault)).toEqual([])
 
     // 页边标记：第 3 页这里问过 1 轮
     const mk = pdfPane(page).getByRole('button', { name: '第 3 页这里问过 1 轮' })
@@ -107,11 +115,15 @@ test('PDF 框一块问：右栏 AI 带图回答，后台记笔记（我框的图
     expect(md2).toMatch(/\n### 还是不懂\n\n> \[!ai\] AI 回答 · [^\n]+\n> 换个方式讲（第 3 页，图 0 张，读过全文，接着聊）：先别看公式，看图。\n/)
     expect(md2).not.toMatch(/没讲通|完整对话|\[!recap\]/)
 
-    // AI 回答里的「第 2 页」：和别的引用一样点一下先出预览卡（task-3e53q 已定 1），⌘点 PDF 翻过去
+    // AI 回答里的「第 2 页」：这份 PDF 就开在中间（task-rl73y 指着中间正开着的那篇不弹预览卡）：点一下直接翻到第 2 页；⌘点照样翻
     const p2 = ai(page).getByTestId('reading-msg').first().locator('a.pg', { hasText: '第 2 页' })
+    await expect(acts(page).getByTestId('pdf-pager')).not.toHaveText('2 / 5')
     await p2.click()
-    await expect(page.locator('.pk').last().locator('.pk-sub')).toContainText('第 2 页')
-    await page.keyboard.press('Escape')
+    await expect(acts(page).getByTestId('pdf-pager')).toHaveText('2 / 5', { timeout: 10_000 })
+    await expect(page.locator('.pk')).toHaveCount(0)
+    // ⌘点前先滚回第 1 页：不然页码本来就是 2，下面等不到 ⌘点那一跳（它晚 300 毫秒才翻），那一跳会落在后面「第 3 页 ›」之后、把页又拉回第 2 页
+    await pdfPane(page).getByTestId('pdf-view').evaluate((el) => el.scrollTo(0, 0))
+    await expect(acts(page).getByTestId('pdf-pager')).toHaveText('1 / 5')
     await p2.click({ modifiers: ['Meta'] })
     await expect(acts(page).getByTestId('pdf-pager')).toHaveText('2 / 5')
 
@@ -177,7 +189,7 @@ test('PDF 框一块问：右栏 AI 带图回答，后台记笔记（我框的图
     await expect(notes(page)).toBeVisible()
     await page.getByTestId('tab-list').getByRole('tab', { name: /第3讲 线性映射 笔记/ }).click()
     // PDF 那段问过：换页留着（AI 对话绑页面），点头上那颗切到这篇文档的
-    await ai(page).getByTestId('ai-follow').click()
+    await seenAct(ai(page))
     await expect(page.getByRole('complementary', { name: 'AI 对话' })).toBeVisible()
     await expect(notes(page)).toHaveCount(0)
     await expect(page.getByRole('navigation', { name: '右栏' }).getByRole('button', { name: '收起 AI' })).toBeVisible()
@@ -318,7 +330,7 @@ test('第 2 段：做个可视化（后台做好挂进笔记、中间栏沙箱�
     expect(readFileSync(join(vault, NOTE), 'utf8')).toContain('进度: 3/5')
     expect(gitOut(vault, 'log', '-1', '--format=%s')).toBe('可视化：旋转矩阵 · 拖动角度看基向量（第3讲 线性映射 第 3 页）')
     // 读到哪.json 2026-12-10 起跟着同步、不单独提交（跟着自动提交走，同步重写 task-urq7b），不算可视化这次没提交的
-    expect(gitOut(vault, 'status', '--porcelain', '--untracked-files=all').split('\n').filter((l) => l && !l.includes('读到哪.json')).join('\n')).toBe('')
+    expect(dirty(vault)).toEqual([])
 
     // 打开：中间栏新标签，沙箱里能拖
     await msg.locator('.vizpill.done').getByRole('button', { name: '打开' }).click()
@@ -362,7 +374,7 @@ test('第 2 段：做个可视化（后台做好挂进笔记、中间栏沙箱�
     expect(added[0]!.fields.Answer).toContain('这是讲解')
     expect(added[0]!.fields.Image).toMatch(/^<img class="lead" src="canvasnotes-\w+\.png"( width="\d+")?>$/)
     expect(gitOut(vault, 'log', '-1', '--format=%s')).toBe('送进 Anki：第3讲 线性映射 1 张')
-    expect(gitOut(vault, 'status', '--porcelain', '--untracked-files=all').split('\n').filter((l) => l && !l.includes('读到哪.json')).join('\n')).toBe('')
+    expect(dirty(vault)).toEqual([])
 
     // 点「只看我问的」里那一条：回到那一轮
     await notes(page).locator('.qonly').first().click()

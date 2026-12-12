@@ -99,7 +99,12 @@ const errText = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Err
 /** 网页里那块地方（网页视口里的）在窗口里的位置：frame 是 webview 在窗口里的位置 */
 export const anchorOf = (r: PageRect, frame: DOMRect): PopAnchor => ({ left: frame.left + r.x, top: frame.top + r.y, bottom: frame.top + r.y + r.h, right: frame.left + r.x + r.w })
 
-const have = (p: string) => H().notes().includes(p)
+/**
+ * 刚新建、还没进笔记列表的几篇（列表要等文件变动刷新）：连着剪进同一个网站时（Chrome 扩展程序暂存的几条一口气保存），
+ * 第二条照样认得出刚配上对的那篇，不再新建一篇「X 2」
+ */
+const madeNow = new Set<string>()
+const have = (p: string) => H().notes().includes(p) || madeNow.has(p)
 
 /** 中间开着、能写的那篇；网页占满时是看不见的那篇（小菜单「放进当前笔记」照样是它） */
 const centerDoc = () => H().center() ?? H().full()?.note ?? null
@@ -149,6 +154,7 @@ function freshText(url: string, name: string, body: string, props: Record<string
 export async function makeNote(url: string, dir: string, name: string, body: string, props?: Record<string, string>): Promise<{ path: string; undo(): Promise<void> }> {
   const unpair = await pairSite(url, null)
   const path = await window.cn.createNote(dir, name, freshText(url, name, body, props))
+  madeNow.add(path)
   setPairNow(path, pairKey(url))
   noteClipDir(url, dir)
   notesChanged()
@@ -249,6 +255,11 @@ export async function pageDestAsk(url: string, title: string, at: PopAnchor | nu
   }
   const d = await decide(url, at, clipFileName(title, url))
   if (!d) return null
+  return pageDestPicked(url, d, opts)
+}
+
+/** 问过了（或 Chrome 扩展程序的小窗里选好了）：选了现成的一篇 → 建在它旁边、它加链接、和网站配对；新建 → 整页那篇就是新建的那篇，和网站配对 */
+async function pageDestPicked(url: string, d: Picked, opts: Omit<PageDest, 'folder'>): Promise<PageDest> {
   if (d.kind === 'note') {
     await pairSite(url, d.path)
     noteClipDir(url, parentOf(d.path))
@@ -257,6 +268,73 @@ export async function pageDestAsk(url: string, title: string, at: PopAnchor | nu
   await pairSite(url, null)
   noteClipDir(url, d.dir)
   return { folder: d.dir, name: d.name, pair: pairKey(url), ...opts }
+}
+
+// ---------------------------------------------------------------- 官方 Chrome 扩展程序交来的（task-katl3）
+
+/**
+ * Chrome 扩展程序小窗里选的去处（shared/chrome-ext.ts 的 ChromeDest）：不选（null）照内置剪藏不问的那样走：配了对进配对的那篇，
+ * 没配对在收件箱新建一篇和网站配对；note 是剪进那篇（和网站配对）；dir 是在那个文件夹新建一篇（和网站配对）
+ */
+export type ExtDest = { note: string } | { dir: string } | null
+
+/** 选的去处换成「问过以后选的」那样（Picked）；配了对、没选别的是 null（直接进配对那篇） */
+function extPicked(url: string, title: string, dest: ExtDest, inbox: string): Picked | null {
+  if (dest && 'note' in dest) {
+    if (!have(dest.note)) throw new Error(t('库中没有《{title}》', { title: titleOf(dest.note) }))
+    return dest.note === targetNow(url) ? null : { kind: 'note', path: dest.note }
+  }
+  if (dest) return { kind: 'new', dir: dest.dir, name: clipFileName(title, url) }
+  return targetNow(url) ? null : { kind: 'new', dir: inbox, name: clipFileName(title, url) }
+}
+
+/** 剪藏设置里「没配过对的网站：放进收件箱」选的那个文件夹（没选是收件箱） */
+function inboxDir(): string {
+  const s = normalizeClip(pluginInfo('clip')?.settings)
+  return s.inbox && app().allFolders().includes(s.inbox) ? s.inbox : INBOX
+}
+
+/** Chrome 扩展程序剪来的一段、一张截图、一条划线：和 ⌘S、剪藏小窗同一条路（clipInto / clipChosen），只是不弹问。返回剪进的那篇 */
+export async function clipExternal(p: Piece, dest: ExtDest): Promise<string> {
+  const d = extPicked(p.url, p.title, dest, inboxDir())
+  if (!d) {
+    const to = targetNow(p.url)!
+    await clipInto(p, to)
+    return to
+  }
+  return clipChosen(p, d)
+}
+
+/** Chrome 扩展程序剪整页：去哪、怎么写（同 pageDestAsk，只是不弹问；不选时走「没配过对的网站：放进收件箱」那一条） */
+export async function pageDestFor(url: string, title: string, dest: ExtDest): Promise<PageDest> {
+  const s = normalizeClip(pluginInfo('clip')?.settings)
+  const opts = { images: s.images, ...(s.ai ? { summary: true } : {}), ...(s.tags ? { tags: true } : {}), props: s.props, nameTpl: s.name }
+  const now = targetNow(url)
+  if (!dest && now) return s.paired === 'append' ? { folder: parentOf(now), append: now, ...opts } : { folder: parentOf(now), link: now, ...opts }
+  if (!dest) {
+    const dir = inboxDir()
+    await pairSite(url, null)
+    noteClipDir(url, dir)
+    return { folder: dir, pair: pairKey(url), ...opts }
+  }
+  const d = extPicked(url, title, dest, INBOX)
+  return d ? pageDestPicked(url, d, opts) : { folder: parentOf(now!), link: now!, ...opts }
+}
+
+/**
+ * Chrome 扩展程序记下的视频时刻进哪篇（同 settleNote，只是不弹问）：配了对的那篇；选了一篇就和它配对；
+ * 不然在选的文件夹（默认收件箱）新建一篇，名字是视频标题、属性带 props（「视频: 网址」）
+ */
+export async function noteForExternal(url: string, name: string, dest: ExtDest, props?: Record<string, string>): Promise<string> {
+  const d = extPicked(url, name, dest, inboxDir())
+  if (!d) return targetNow(url)!
+  if (d.kind === 'note') {
+    await pairSite(url, d.path)
+    noteClipDir(url, parentOf(d.path))
+    return d.path
+  }
+  const m = await makeNote(url, d.dir, name, '', props)
+  return m.path
 }
 
 /**
@@ -503,7 +581,7 @@ export interface Piece {
   done?(title: string, cursor: boolean, paired: boolean): string
 }
 
-const textPiece = (c: Clip & { head?: string; md?: string }): Piece => {
+export const textPiece = (c: Clip & { head?: string; md?: string }): Piece => {
   const md = clipMdOf(c)
   return { url: c.url, title: c.title, text: md, md: async () => md }
 }
@@ -565,11 +643,12 @@ export const clipPicked = (c: Clip & { head?: string; md?: string }) => clipPick
 export const clipImg = (img: WebImgInfo, pickIt: boolean) => (pickIt ? clipPick(imgPiece(img)) : clipAuto(imgPiece(img), null))
 
 /** 问过了：剪进选的那篇（和这个网站配成一对），或新建一篇（名字、文件夹照选的）；中间空着就把那篇打开。moved：底栏「换一篇」挪过来的 */
-async function clipChosen(p: Piece, d: Picked, moved = false) {
+async function clipChosen(p: Piece, d: Picked, moved = false): Promise<string> {
   const open = H().centerEmpty()
   if (d.kind === 'note') {
     const undoPair = await pairSite(p.url, d.path)
-    return clipInto(p, d.path, { undoPair, open, moved })
+    await clipInto(p, d.path, { undoPair, open, moved })
+    return d.path
   }
   // 字：标题和那段一次写好（一次提交）；图：先建好那篇（图存进它的附件要它的路径），再接在末尾
   const made = await makeNote(p.url, d.dir, d.name, p.text ?? '')
@@ -578,6 +657,7 @@ async function clipChosen(p: Piece, d: Picked, moved = false) {
   afterClip(made.path, md)
   if (open) H().open(made.path)
   say(p, made.path, md, moved ? t('已切换到《{title}》', { title: titleOf(made.path) }) : t('已新建《{title}》 · {dir}', { title: titleOf(made.path), dir: dirText(d.dir) }), async () => (await made.undo(), true), !open)
+  return made.path
 }
 
 /**

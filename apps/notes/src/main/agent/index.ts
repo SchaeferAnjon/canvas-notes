@@ -48,6 +48,7 @@ import { readingChats, readingRows } from '../reading/chats'
 import type { ChatSummary, ConvoRow, ConvPages } from '../../shared/ai-chats'
 import { checkTarget } from '../../shared/ai-note'
 import { AgentStore } from './store'
+import { fixLinks, type MissingLink } from './links'
 import { cardPerPara, runTool, stepLabel, stepPaths, type ToolHost, toolLabel, toolSpecs, type WebAsk, type WebOpts } from './tools'
 import { pageFor, WEB_PAGE_SAID, type WebPageId, type WebSeen } from '../../shared/web-pages'
 import * as vops from './vault-ops'
@@ -96,9 +97,9 @@ ${CITE_FIND}`
  * 版本对不上的会话不再接着聊，开新会话、补上最近几轮（2：全能模式、笔记和文件夹那组工具；3：改了开着的文件编辑器当场换；
  * 4：回答的语言照每条消息开头的【语言】，task-zojmg；5：往笔记里新加的段落写成 [!ai] 块，头一行照每条消息开头的【AI 块】，task-dtc34；
  * 6：提到库里的东西写成链接，路径照每条消息开头的【库里的笔记】，task-3e53q；7：讲眼前内容外的前置知识时回答末尾标〔前置知识〕，功能小三件；
- * 8：带钟点的待办默认写 🔔 准时，待办默认提醒）
+ * 8：带钟点的待办默认写 🔔 准时，待办默认提醒；9：提到库里的笔记写成 [[笔记名]] 双链，task-r79us）
  */
-export const AGENT_VERSION = 8
+export const AGENT_VERSION = 9
 
 /**
  * 引擎表（共用包 @cn/ai-engines 的 createEngines，ParaRead 用同一个）：Key、本机模型、自带 OpenCode 从 sources.ts 来；
@@ -133,6 +134,8 @@ interface Turn {
   acts: Set<AiActArea>
   /** 其中整块亮着的（四边一道光、顶上提示条）；只亮一处的（只加一张卡）不在这里 */
   whole: Set<AiActArea>
+  /** 我们的写笔记工具这一轮往哪几篇里写过 md（落盘前已经改好链接，linkTurn 只看还有哪些找不到） */
+  linked: Set<string>
   /** 这一轮亮过的网页（右栏 right，中间栏、分屏那一格是它标签的 id）：每页第一次动手发 start（webGlow） */
   webLit: Set<string>
   /**
@@ -454,6 +457,7 @@ function hostFor(t: Turn): ToolHost {
     ...(t.aiWrote ? { wrote: t.aiWrote } : {}),
     context: () => bridge<AgentContext>('context'),
     listNotes: () => needVault().list(),
+    links: (base, text, keep) => (t.linked.add(base), fixLinks(needVault().root, base, text, keep)),
     readNote: async (path) => {
       await saveAll()
       const v = needVault()
@@ -998,7 +1002,7 @@ function bgTurn(key: string): Turn | null {
   if (had) return had
   const v = deps.vault()
   if (!v) return null
-  const t: Turn = { noRemind: false, id: -2_000_000_000 - ++bgSeq, engine: 'claude', touched: new Map(), checked: new Set(), acts: new Set(), whole: new Set(), webLit: new Set(), docs: new Map(), boardTools: 0, tally: noTally(), signal: NEVER, omni: true, own: new Set(), external: new Set(), moved: new Map(), named: new Set(), shell: true, before: new Set(), wrote: false, emit: () => undefined, trail: [], startedAt: Date.now(), bg: key }
+  const t: Turn = { noRemind: false, id: -2_000_000_000 - ++bgSeq, engine: 'claude', touched: new Map(), checked: new Set(), acts: new Set(), whole: new Set(), webLit: new Set(), linked: new Set(), docs: new Map(), boardTools: 0, tally: noTally(), signal: NEVER, omni: true, own: new Set(), external: new Set(), moved: new Map(), named: new Set(), shell: true, before: new Set(), wrote: false, emit: () => undefined, trail: [], startedAt: Date.now(), bg: key }
   bgTurns.set(key, t)
   liveTurns.add(t)
   // 开始时库里就没提交的：不是它的（用户的字、派它的那一问还没提交的归那一问）
@@ -1193,7 +1197,9 @@ async function commitTurn(v: Vault, t: Turn, message: string): Promise<TurnCommi
   return git.withCommitLock(v.root, () => commitTurnNow(v, t, message))
 }
 
-type TurnCommit = { commit: CommitInfo | null; kinds: Record<string, string>; failed?: AiCommitFailed; only?: { paths: string[]; message: string } }
+type TurnCommit = { commit: CommitInfo | null; kinds: Record<string, string>; failed?: AiCommitFailed; only?: { paths: string[]; message: string }; missing?: TurnMissing[] }
+/** 这一轮 AI 写进笔记、库里找不到的链接（哪一篇、链接的字、写的目标） */
+type TurnMissing = MissingLink & { path: string }
 
 async function commitTurnNow(v: Vault, t: Turn, message: string): Promise<TurnCommit> {
   const kinds: Record<string, string> = Object.fromEntries(t.touched)
@@ -1221,6 +1227,8 @@ async function commitTurnNow(v: Vault, t: Turn, message: string): Promise<TurnCo
   if (!t.noRemind) await remindTurn(v, kinds)
   // AI 往笔记里新加、没包进 [!ai] 块的整段补包上（task-dtc34），和 AI 的改动在同一次提交里
   if (t.aiWrote) await wrapTurn(v, t, kinds)
+  // AI 这一轮写进笔记的库内链接改成 [[双链]]、找不到的记下来标在回答下面（task-r79us），和 AI 的改动在同一次提交里
+  const missing = await linkTurn(v, t, kinds)
   // 不是 AI 的先单独提交一次，说明照改了什么写（「删除 15 个文件：…」），不挂 AI 的名字；提交不上就留在工作区，等下次自动提交
   if (others.length)
     await git.commitPaths(v.root, others.map((s) => s.path), git.describeChanges(others)).catch((e: unknown) => {
@@ -1228,22 +1236,23 @@ async function commitTurnNow(v: Vault, t: Turn, message: string): Promise<TurnCo
       console.error('这一轮里不是 AI 的改动提交失败', e.message)
     })
   const paths = Object.keys(kinds)
-  if (!paths.length) return { commit: null, kinds }
+  const miss = missing.length ? { missing } : {}
+  if (!paths.length) return { commit: null, kinds, ...miss }
   try {
     const hash = await git.commitPaths(v.root, paths, message)
     send('files:changed')
-    if (hash) return { commit: (await git.log(v.root, 1, hash))[0] ?? null, kinds }
+    if (hash) return { commit: (await git.log(v.root, 1, hash))[0] ?? null, kinds, ...miss }
     // 没有要提交的了：这一轮的改动已经被别的提交（「现在提交」、开始前就在跑的自动提交）带走了。照实认出是哪一次，
     // 界面写「已经记进历史」、照样给撤回，撤回只撤那次里这一轮改的几个文件（不是报 pathspec 的错）
     const at = await git.lastCommitOf(v.root, paths)
     const taken = at ? (await git.log(v.root, 1, at))[0] : undefined
-    if (taken && Date.parse(taken.date) >= t.startedAt - 1000) return { commit: taken, kinds, only: { paths, message } }
-    return { commit: null, kinds }
+    if (taken && Date.parse(taken.date) >= t.startedAt - 1000) return { commit: taken, kinds, only: { paths, message }, ...miss }
+    return { commit: null, kinds, ...miss }
   } catch (e) {
     if (!(e instanceof git.GitError)) throw e
     console.error('AI 这一轮改完提交失败', e.message)
     send('files:changed')
-    return { commit: null, kinds, failed: { failed: commitErrorText(e.message), paths, message } }
+    return { commit: null, kinds, failed: { failed: commitErrorText(e.message), paths, message }, ...miss }
   }
 }
 
@@ -1309,6 +1318,28 @@ async function writeForTurn(v: Vault, path: string, text: string, disk: NonNulla
 }
 
 /**
+ * 这一轮结束补改链接（task-r79us）：AI 自己写文件（全能模式的 Write、Edit、跑命令）改了的笔记里，这一轮新出现的 [字](路径.md)
+ * 认得出是库里哪一篇的改成 [[双链]]，认不出的原样留着、记下来（回答下面标出来）；这一轮以前就在的链接（和上一次提交比，原文里有同样一截）一个字不动。
+ * 我们的写笔记工具写的那几篇落盘前已经改过，这里只记还有哪些找不到；改名、挪动时软件自己跟着改的链接（旅行.md 里的 [冰岛](新路径)）不碰。写盘照 wrapTurn
+ */
+async function linkTurn(v: Vault, t: Turn, kinds: Record<string, string>): Promise<TurnMissing[]> {
+  const out: TurnMissing[] = []
+  for (const [path, kind] of Object.entries(kinds)) {
+    if ((kind !== '改' && kind !== '新') || !/\.md$/i.test(path) || git.isInternalPath(path)) continue
+    // AI 自己写的：命令行点了名的、这一轮我们的工具没碰过的（全能模式下跑命令改的）
+    const own = t.named.has(path) || !t.touched.has(path)
+    if (!own && !t.linked.has(path)) continue
+    const disk = await readForTurn(v.abs(path))
+    if (!disk || !disk.text.includes('](')) continue
+    const before = kind === '改' ? await headText(v.root, path) : ''
+    const r = await fixLinks(v.root, path, disk.text, (raw) => before.includes(raw))
+    for (const m of r.missing) out.push({ ...m, path })
+    if (own && r.text !== disk.text) await writeForTurn(v, path, r.text, disk)
+  }
+  return out
+}
+
+/**
  * 这一轮结束补提醒（待办默认提醒，2026-11-24 用户定）：这一轮新建、改了的每篇笔记和这一轮开始时比，新多出来的、有日子有钟点、
  * 没写 🔔 的待办加「🔔 准时」（@cn/tasks remindNewTimed）。写盘照 wrapTurn：像外面改的一样写，编辑器三方合并不丢正在打的字
  */
@@ -1340,6 +1371,8 @@ export interface AgentTurnResult {
   only?: { paths: string[]; message: string }
   /** 改名、挪动了的：新路径 → 旧路径 */
   moved?: Record<string, string>
+  /** 这一轮 AI 写进笔记、库里找不到的链接（linkTurn） */
+  missing?: TurnMissing[]
 }
 
 /**
@@ -1364,7 +1397,7 @@ export async function runAgentTurn(o: {
 }): Promise<AgentTurnResult> {
   const v = needVault()
   const eng = host?.engine?.(o.engine) ?? engine(o.engine)
-  const t: Turn = { noRemind: NO_REMIND_RE.test(o.subject), id: o.id, engine: o.engine, touched: new Map(), checked: new Set(), acts: new Set(), whole: new Set(), webLit: new Set(), docs: new Map(), boardTools: 0, tally: noTally(), signal: o.ac.signal, omni: o.omni, own: new Set(), external: new Set(), moved: new Map(), named: new Set(), shell: false, before: new Set(), wrote: false, emit: o.emit, ...(o.aiWrote ? { aiWrote: o.aiWrote } : {}), ...(o.confirm ? { confirm: o.confirm } : {}), trail: [], startedAt: Date.now() }
+  const t: Turn = { noRemind: NO_REMIND_RE.test(o.subject), id: o.id, engine: o.engine, touched: new Map(), checked: new Set(), acts: new Set(), whole: new Set(), webLit: new Set(), linked: new Set(), docs: new Map(), boardTools: 0, tally: noTally(), signal: o.ac.signal, omni: o.omni, own: new Set(), external: new Set(), moved: new Map(), named: new Set(), shell: false, before: new Set(), wrote: false, emit: o.emit, ...(o.aiWrote ? { aiWrote: o.aiWrote } : {}), ...(o.confirm ? { confirm: o.confirm } : {}), trail: [], startedAt: Date.now() }
   let outcome: EngineOutcome | null = null
   let error: string | undefined
   /** 没答完（停下、出错）时引擎给的会话号：已经做了的几步在这个会话里，「接着做」接着它 */
@@ -1450,9 +1483,9 @@ export async function runAgentTurn(o: {
     releaseWrites(t)
     if (t.acts.size || t.wrote) act({ turn: t.id, kind: 'end', stopped: o.ac.signal.aborted || !!error, commit: done?.commit?.hash ?? null, tally: t.tally, ...(lines ? { lines } : {}) })
   }
-  const { commit, kinds, failed, only } = done
+  const { commit, kinds, failed, only, missing } = done
   const moved = t.moved.size ? Object.fromEntries(t.moved) : undefined
-  return { outcome, ...(error ? { error } : {}), ...(session ? { session } : {}), commit, kinds, ...(failed ? { failed } : {}), ...(only ? { only } : {}), ...(moved ? { moved } : {}) }
+  return { outcome, ...(error ? { error } : {}), ...(session ? { session } : {}), commit, kinds, ...(failed ? { failed } : {}), ...(only ? { only } : {}), ...(moved ? { moved } : {}), ...(missing ? { missing } : {}) }
 }
 
 /** 软件自己写了库里这个文件（编辑器存字、剪藏、速记、改名挪动）：正在答的全能模式那几轮不把它算成 AI 改的 */
@@ -1583,11 +1616,12 @@ async function runTurn(req: TurnRequest): Promise<TurnResult> {
         },
       },
     })
-    text = (r.outcome?.text || text).replace(/\n{3,}/g, '\n\n')
+    // 回答里的库内链接改成 [[双链]]（task-r79us）：记进笔记的、以后再看的都是这份，写在哪一篇里都点得开
+    text = (await fixLinks(v.root, '', (r.outcome?.text || text).replace(/\n{3,}/g, '\n\n'))).text
     // 没答完也记下会话号：「接着做」、接着问都接着这个会话，不开新会话（以前只记答完的，停下以后下一问从头开、只补几句之前聊过的）
     const session = r.outcome?.session ?? r.session
     if (place && session) store.setSession(v.root, place.key, req.engine, session, AGENT_VERSION)
-    return { text, commit: r.commit, kinds: r.kinds, ...(r.error ? { error: r.error } : {}), ...(r.failed ? { failed: r.failed } : {}), ...(r.only ? { only: r.only } : {}), ...(r.moved ? { moved: r.moved } : {}) }
+    return { text, commit: r.commit, kinds: r.kinds, ...(r.error ? { error: r.error } : {}), ...(r.failed ? { failed: r.failed } : {}), ...(r.only ? { only: r.only } : {}), ...(r.moved ? { moved: r.moved } : {}), ...(r.missing ? { missing: r.missing } : {}) }
   } finally {
     busyPlaces.delete(busyKey)
     turns.delete(req.id)
@@ -1737,10 +1771,11 @@ async function runSideTurn(req: SideTurnRequest): Promise<TurnResult> {
         },
       },
     })
-    text = (r.outcome?.text || text).replace(/\n{3,}/g, '\n\n')
+    // 回答里的库内链接改成 [[双链]]（task-r79us）：记进笔记的、以后再看的都是这份，写在哪一篇里都点得开
+    text = (await fixLinks(v.root, '', (r.outcome?.text || text).replace(/\n{3,}/g, '\n\n'))).text
     const session = r.outcome?.session ?? r.session
     if (session && session !== base) store.setSideSession(v.root, place.key, side.id, req.engine, session)
-    return { text, commit: r.commit, kinds: r.kinds, ...(r.error ? { error: r.error } : {}), ...(r.failed ? { failed: r.failed } : {}), ...(r.only ? { only: r.only } : {}), ...(r.moved ? { moved: r.moved } : {}) }
+    return { text, commit: r.commit, kinds: r.kinds, ...(r.error ? { error: r.error } : {}), ...(r.failed ? { failed: r.failed } : {}), ...(r.only ? { only: r.only } : {}), ...(r.moved ? { moved: r.moved } : {}), ...(r.missing ? { missing: r.missing } : {}) }
   } finally {
     turns.delete(req.id)
   }

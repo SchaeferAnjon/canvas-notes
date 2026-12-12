@@ -13,6 +13,7 @@ import { codiconSvg } from '@cn/design/codicon-svg'
 import type { CodiconName } from '@cn/design'
 import { isPageKey, onPageKeys, pageKey } from './page-keys'
 import { ipcRenderer } from 'electron'
+import { AwayWatch, secs } from '../shared/flicker'
 import { comboOf } from '../shared/cmd-keys'
 import { defaultKeysOf } from '../shared/cmd-table'
 import { siteMuted } from '../shared/sel-bar'
@@ -33,6 +34,7 @@ import './plugins/weread'
 import './webview-reader'
 import './webview-readpos'
 import './webview-marks'
+import './webview-fit'
 
 /** 剪藏剪进哪篇（悬停提示两行、「⋯ › 剪藏到…」右边写的那篇）：软件按这个网页现在剪进哪篇发来 */
 interface ClipTo {
@@ -640,3 +642,11 @@ if (location.protocol !== 'cn-ext:') {
     selectBlock(el)
   })
 }
+
+// 闪烁记录（task-47ku6）：这个网页一秒内被藏起来又露出来（那一栏被盖住、切走又切回、被挪动），记一行进 main.log（主进程加上站名）
+const shownWatch = new AwayWatch()
+shownWatch.see(document.visibilityState === 'hidden')
+document.addEventListener('visibilitychange', () => {
+  const ms = shownWatch.see(document.visibilityState === 'hidden')
+  if (ms !== null) ipcRenderer.send('flicker:note', 'view-hidden', `网页被隐藏、${secs(ms)}后又显示`)
+})

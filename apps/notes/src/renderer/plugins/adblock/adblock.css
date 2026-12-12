@@ -190,6 +190,8 @@
 }
 .ab-acts {
   display: flex;
+  /* 设置这一页窄时（A 里右栏网页开着）两颗按钮换行，不横着出这一页 */
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 10px;
 }

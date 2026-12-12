@@ -49,6 +49,8 @@ interface Item {
 }
 
 let on = false
+/** 整页没开、只有鼠标悬停翻的那几段（hoverAt）：这几段照样收译文、画出来 */
+let partial = false
 let starting = false
 let target = 'zh-CN'
 let pageLang: string | null = null
@@ -446,7 +448,7 @@ function unwrapOriginal(it: Item) {
 }
 
 function enqueue(it: Item) {
-  if (!on || it.status === 'queued' || it.status === 'sent' || it.status === 'done') return
+  if (!(on || partial) || it.status === 'queued' || it.status === 'sent' || it.status === 'done') return
   it.status = 'queued'
   it.error = undefined
   render(it)
@@ -458,7 +460,7 @@ function enqueue(it: Item) {
 
 /** 排着的段按网页里的顺序分批发出去：第一批小一点，先出字 */
 function flush() {
-  if (!on) return
+  if (!on && !partial) return
   const list = queue.filter((it) => it.status === 'queued' && it.el.isConnected)
   queue = []
   list.sort((a, b) => (a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
@@ -507,7 +509,7 @@ function scheduleRetry() {
 onPageEvent(ID, 'result', (p) => {
   const { id, text, error } = (p ?? {}) as { id?: number; text?: string | null; error?: TrError }
   const it = typeof id === 'number' ? items.get(id) : undefined
-  if (!on || !it || it.status === 'done') return
+  if (!(on || partial) || !it || it.status === 'done') return
   if (typeof text === 'string' && text.trim()) {
     it.status = 'done'
     // 和原文一样（本来就是目标语言）：不插
@@ -643,8 +645,9 @@ async function start() {
 }
 
 function restore() {
-  if (!on) return
+  if (!on && !partial) return
   on = false
+  partial = false
   blocked = undefined
   lastError = undefined
   retryAt = undefined
@@ -698,13 +701,26 @@ onHostCommand(ID, (cmd) => {
       it.tr.setAttribute('data-shown', '')
     }
   } else if (cmd === 'report') report()
+  else if (cmd === 'hover') {
+    // 焦点在软件界面时按的悬停键（renderer/plugins/translate/menu.tsx 转过来）：鼠标在网页上才翻
+    if (mouse && window.top === window) hoverAt(mouse.x, mouse.y)
+  }
 })
 
 // 设置变了：关掉插件就恢复原文；换了目标语言重翻；换了显示方式、样式重画；换了引擎、改了 Key 后一开就不能用的再查一次
 onPluginState(() => {
-  if (!on) return
+  if (!on && !partial) return
   if (!pluginEnabled(ID)) return restore()
   const s = settings()
+  // 只有悬停翻的几段：换了语言收起来（下次悬停按新的翻），换了显示、样式重画
+  if (!on) {
+    if (s.target !== JSON.parse(lastSettings || '{}').target) return restore()
+    lastSettings = JSON.stringify(s)
+    display = s.display
+    style = s.style
+    for (const it of items.values()) if (it.status === 'done' && it.tr) render(it)
+    return
+  }
   const key = JSON.stringify(s)
   if (key === lastSettings) return
   const prev = JSON.parse(lastSettings) as typeof s
@@ -738,6 +754,84 @@ window.addEventListener(
 )
 
 document.addEventListener('DOMContentLoaded', report)
+
+// ---------------------------------------------------------------- 鼠标悬停翻译
+
+/** 设置 › 翻译 › 常规「鼠标悬停翻译」的键：单按一下（按着它又按了别的键不算：⌥A、⇧ 打大写都不会顺带翻一段） */
+const HOVER_KEY: Record<string, string> = { shift: 'Shift', ctrl: 'Control', alt: 'Alt' }
+let mouse: { x: number; y: number } | null = null
+let held: string | null = null
+let heldDirty = false
+document.addEventListener('mousemove', (e) => (mouse = { x: e.clientX, y: e.clientY }), { capture: true, passive: true })
+// 鼠标出了网页：界面那边按键时不翻（鼠标在笔记里打字时按 ⇧ 不该翻网页）
+document.addEventListener('mouseout', (e) => !e.relatedTarget && (mouse = null), true)
+document.addEventListener('mousedown', () => (heldDirty = true), true)
+window.addEventListener(
+  'keydown',
+  (e) => {
+    const want = HOVER_KEY[settings().hover]
+    if (want && e.key === want && !e.repeat) {
+      held = want
+      heldDirty = false
+    } else if (held) heldDirty = true
+  },
+  true,
+)
+window.addEventListener(
+  'keyup',
+  (e) => {
+    if (!held || e.key !== held) return
+    held = null
+    if (heldDirty || !mouse || editable(document.activeElement)) return
+    hoverAt(mouse.x, mouse.y)
+  },
+  true,
+)
+
+/**
+ * 指着的那一段：没翻过的只翻这一段（整页没开也行），悬停翻过的再按一下收起。整页开着时不管（都在翻）。
+ * 段落怎么认、译文怎么画和整页翻译同一套（paragraphText、render）
+ */
+function hoverAt(x: number, y: number) {
+  if (on || !pluginEnabled(ID) || !webOn() || isPdf() || !document.body) return
+  const hit = document.elementFromPoint(x, y)
+  if (!hit || hit.closest(SKIP.replace(',cn-tr', ''))) return
+  for (let n: Element | null = hit; n && n !== document.body; n = n.parentElement) {
+    const it = byEl.get(n)
+    if (it) return dropItem(it)
+  }
+  if (!pageLang) pageLang = detectLang(norm(document.body.innerText.slice(0, 6000)), htmlLang())
+  const s = settings()
+  target = effectiveTarget(s.target, pageLang)
+  display = s.display
+  style = s.style
+  lastSettings = JSON.stringify(s)
+  for (let n: HTMLElement | null = hit as HTMLElement; n && n !== document.body; n = n.parentElement) {
+    if (!isBlock(n)) continue
+    const text = paragraphText(n)
+    if (text === null) return
+    ensureStyle(document)
+    partial = true
+    const it: Item = { id: ++seq, el: n, text, status: 'wait', tr: null, orig: null }
+    items.set(it.id, it)
+    byEl.set(n, it)
+    enqueue(it)
+    return
+  }
+}
+
+/** 收起悬停翻的一段；一段都不剩了就和没翻过一样 */
+function dropItem(it: Item) {
+  setFade(it, false)
+  unwrapOriginal(it)
+  it.tr?.remove()
+  items.delete(it.id)
+  byEl.delete(it.el)
+  if (items.size) return report()
+  partial = false
+  dropStyles()
+  report()
+}
 
 // 总是翻译的网站（小窗里「总是翻译 deeplearn.example」、设置 › 视频和翻译 › 常规）：打开就开双语。只管最外层的网页，iframe 跟着它
 function autoStart() {

@@ -96,7 +96,7 @@ export function PluginSettingsView(props: { plugin: RendererPlugin; page: string
       {Logo ? <Logo size={28} /> : <Codicon name={props.plugin.icon} size={20} />}
       <span>
         <b className="truncate">{name}</b>
-        <small>{t('内置')}</small>
+        <small>{t('画布笔记自带')}</small>
       </span>
     </button>
   )

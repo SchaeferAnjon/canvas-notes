@@ -119,18 +119,33 @@ function line(cls: string, text: string): HTMLSpanElement {
   return s
 }
 
+/**
+ * 字幕层每帧都画（跟着播放器挪、跟着时间换字），但样子和上一帧一样时不写：写一次 style / className 网页就要重算一次样式，
+ * B 站这种大页面上一秒 120 次（task-3pz4m）
+ */
+const wrote = new WeakMap<HTMLElement, Record<string, string>>()
+function put(el: HTMLElement, key: 'css' | 'class' | 'display' | 'bottom', v: string) {
+  const was = wrote.get(el) ?? {}
+  if (was[key] === v) return
+  was[key] = v
+  wrote.set(el, was)
+  if (key === 'css') el.style.cssText = v
+  else if (key === 'class') el.className = v
+  else el.style[key] = v
+}
+
 let lastHtml = ''
 function draw() {
   const v = mainVideo()
   if (!subs || !v) {
-    if (host) host.style.display = 'none'
+    if (host) put(host, 'display', 'none')
     return
   }
   ensure()
-  host!.style.display = ''
+  put(host!, 'display', '')
   const r = playerRect(v)
   const layer = root!.querySelector<HTMLElement>('.layer')!
-  layer.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`
+  put(layer, 'css', `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`)
   const box = root!.querySelector<HTMLElement>('.subs')!
   const below = root!.querySelector<HTMLElement>('.below')!
   const row = !hideOurs && subs.mode !== 'off' ? at(v.currentTime) : null
@@ -146,19 +161,20 @@ function draw() {
     target.replaceChildren(...(row ? [...(showT ? [line('t', tr)] : []), ...(showO ? [line('o', row[2])] : [])] : []))
     lastHtml = key
   }
-  target.className = `${subs.place === 'below' ? 'below' : 'subs'} s-${subs.style}`
+  put(target, 'class', `${subs.place === 'below' ? 'below' : 'subs'} s-${subs.style}`)
   if (subs.place === 'below') {
-    below.style.cssText = `left:0;top:${r.height}px;width:${r.width}px`
+    put(below, 'css', `left:0;top:${r.height}px;width:${r.width}px`)
   } else {
     // 控制条出来时往上让
     const controls = !document.querySelector('#movie_player.ytp-autohide, .bpx-player-container[data-ctrl-hidden="true"]')
-    box.style.bottom = `${controls ? 62 : 34}px`
+    put(box, 'bottom', `${controls ? 62 : 34}px`)
   }
 }
 
 /**
  * B 站在右栏（窄于 1100）里：网页最小宽度 1100，播放器右边被切掉。让页面跟右栏同宽，播放器满宽、16:9，
- * 右边那一栏（选集、推荐）挪到下面。2026-11 的 B 站页面结构；网站改版要跟着改（real-video.spec.ts 盯着）。
+ * 右边那一栏（选集、推荐）挪到下面。点赞、投币、收藏、分享那一排（每颗定死 92 宽，一共 400）跟着收窄、放不下换行，
+ * 播放器下面发弹幕那一条（B 站按原来的宽度写死了 281）跟着收窄：不然右栏 380 宽时整页比右栏宽 96、出横向滚动条（task-2avo0）。2026-11 的 B 站页面结构；网站改版要跟着改（real-video.spec.ts 盯着）。
  */
 const BILI_NARROW = `@media (max-width:1099px){
 html,body,#app,.app-v1,#biliMainHeader{min-width:0!important}
@@ -166,7 +182,13 @@ html,body,#app,.app-v1,#biliMainHeader{min-width:0!important}
 .video-container-v1{display:flex!important;flex-direction:column!important;min-width:0!important;width:100%!important;padding:0!important;margin:0!important;box-sizing:border-box}
 .left-container{width:100%!important;min-width:0!important;padding:0!important;margin:0!important;position:static!important}
 .right-container{width:auto!important;min-width:0!important;margin:0 12px!important;padding:0!important;position:static!important}
-.left-container .video-info-container,.left-container .video-toolbar-container,.left-container .left-container-under-player{padding-left:12px!important;padding-right:12px!important}
+.left-container .video-info-container,.left-container .video-toolbar-container,.left-container .left-container-under-player,.left-container .video-desc-container,.left-container .video-tag-container{padding-left:12px!important;padding-right:12px!important;box-sizing:border-box}
+.video-toolbar-left,.video-toolbar-left-main{min-width:0!important;flex:1 1 auto!important}
+.video-toolbar-left-main{flex-wrap:wrap!important;row-gap:6px!important}
+.toolbar-left-item-wrap{flex:0 1 92px!important;min-width:76px!important;margin-right:0!important}
+.video-toolbar-left-item{width:auto!important;min-width:0!important}
+.bpx-player-sending-bar .bpx-player-dm-root{width:auto!important;min-width:0!important}
+.bpx-player-sending-bar .bpx-player-dm-wrap{min-width:0!important}
 #playerWrap,.player-wrap{width:100%!important;height:auto!important;padding:0!important}
 #bilibili-player,.bpx-player-container:not([data-screen=full]):not([data-screen=web]){width:100%!important;max-width:100%!important;height:calc(100vw * 9 / 16 + 46px)!important;box-shadow:none!important}
 }`

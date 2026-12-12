@@ -9,6 +9,7 @@ import { SEL_ACTIONS, type WebSel } from '../../shared/web-reader'
 import { markFresh } from '../sel-bar/store'
 import { onWebBarChange, webBarSpec } from '../sel-bar/web'
 import { webEntries } from '../../shared/web-notes'
+import { markOf } from '../../shared/page-notes'
 import type { WebviewEl } from '../web/WebView'
 import { noteText } from './write'
 import { onSel, targetNow } from './flow'
@@ -59,14 +60,14 @@ async function push(el: WebviewEl) {
   el.send('cn:tr-look', trLook())
   const http = /^https?:/i.test(url)
   const t = http ? targetNow(url) : null
-  const marks = t ? webEntries(await noteText(t).catch(() => ''), url).map((e) => ({ id: e.key, quote: e.quote, text: e.text, ...(e.img ? { img: true } : {}) })) : []
+  const marks = t ? webEntries(await noteText(t).catch(() => ''), url).map((e) => markOf(e, e.key)) : []
   // 以前剪成卡片的（收件箱、选的文件夹里 source 是这一页的，2026-11-27 以前）也打 💬；id 是 CARD + 那张卡片，点了打开它
   const cards = http ? await window.cn.webCards(url).catch(() => []) : []
-  for (const c of cards) if (c.path !== t) for (const e of webEntries(c.text, url)) marks.push({ id: `${CARD}${c.path}`, quote: e.quote, text: e.text, ...(e.img ? { img: true } : {}) })
+  for (const c of cards) if (c.path !== t) for (const e of webEntries(c.text, url)) marks.push(markOf(e, `${CARD}${c.path}`))
   // 中间开着的那篇不是去处时（右键「剪进文档」、拖进去的进它）：它里面来自这一页的也标，点了打开它
   const open = http ? openNote() : null
   if (open && open !== t && !cards.some((c) => c.path === open))
-    for (const e of webEntries(await noteText(open).catch(() => ''), url)) marks.push({ id: `${CARD}${open}`, quote: e.quote, text: e.text, ...(e.img ? { img: true } : {}) })
+    for (const e of webEntries(await noteText(open).catch(() => ''), url)) marks.push(markOf(e, `${CARD}${open}`))
   el.send('cn:marks', { marks, color: accColor() })
 }
 

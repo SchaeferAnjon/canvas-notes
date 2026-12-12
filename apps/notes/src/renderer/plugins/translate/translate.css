@@ -23,17 +23,6 @@
 .trm .sp {
   flex: 1;
 }
-.trm-hd {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 28px;
-  padding: 2px 14px 6px;
-}
-.trm-hd b {
-  font-size: 13px;
-  font-weight: 600;
-}
 .trm .kc {
   font: 500 11px/1 var(--sans);
   color: var(--t3);
@@ -95,10 +84,17 @@
   display: inline-flex;
 }
 
-/* 样式：4 列，每格上面 46 高的预览（网站底色），下面名字 */
+/* 样式：4 列，每格上面 46 高的预览（网站底色），下面名字；小窗里「译文样式」点开、设置 › 显示（7 列，.wide）都用这一份（shared.tsx 的 StyleTiles） */
 .trm-styles {
+  --site-bg: light-dark(#ffffff, #16171a);
+  --site-t: light-dark(#1b1b1b, #e6e6e8);
+  --cn-ring: light-dark(rgba(154, 72, 173, 0.38), rgba(201, 139, 219, 0.55));
+  --cn-mark: light-dark(rgba(154, 72, 173, 0.16), rgba(201, 139, 219, 0.24));
+  --cn-line2: light-dark(rgba(17, 17, 19, 0.22), rgba(255, 255, 255, 0.24));
+  --cn-bar: light-dark(#c7c7cc, #48484e);
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  /* 小窗 340 宽时四格一行；右栏最窄（小窗 284 宽）时三格一行，不把预览挤扁 */
+  grid-template-columns: repeat(auto-fill, minmax(66px, 1fr));
   gap: 6px;
 }
 .trm-styles .sty {
@@ -111,6 +107,15 @@
   border-radius: 8px;
   background: none;
   min-width: 0;
+}
+/* 设置 › 显示里一行放得下就七格一行，窄了自动换行（每格至少 96 宽，预览里的字不挤成几行） */
+.trm-styles.wide {
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 10px;
+}
+.trm-styles.wide .pv {
+  height: 56px;
+  padding: 8px 10px;
 }
 .trm-styles .sty:disabled {
   opacity: 0.4;
@@ -158,7 +163,7 @@
   background: linear-gradient(transparent 58%, var(--cn-mark) 58%);
 }
 .pv .t.s-bar {
-  border-left: 2px solid var(--clip-bar);
+  border-left: 2px solid var(--cn-bar);
   padding-left: 5px;
 }
 .pv .t.s-blur {
@@ -175,11 +180,6 @@
   font-weight: 500;
 }
 
-.trm-hr {
-  height: 1px;
-  margin: 4px 0;
-  background: var(--line);
-}
 .trm-row {
   display: flex;
   align-items: center;
@@ -210,18 +210,6 @@
 }
 .trm-row.link:hover {
   background: var(--fill);
-}
-.trm-foot {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 4px;
-  padding: 8px 14px;
-  border-top: 1px solid var(--line);
-  border-radius: 0 0 12px 12px;
-  background: var(--fill);
-  font-size: 12px;
-  color: var(--t3);
 }
 
 /* 下划线小链接 */
@@ -313,31 +301,8 @@
 
 
 /* ---------- 设置 › 插件 › 双语翻译 ---------- */
-.set-body h4.trs-h {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin: 22px 0 8px;
-  font-size: 13px;
-  font-weight: 600;
-}
-.set-body h4.trs-h span {
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--t3);
-}
 .trs-none {
   margin-bottom: 10px;
-}
-.trs-mode {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 8px;
-}
-.set-body .trs-mode .note,
-.set-body .trs-try .note {
-  margin: 0;
 }
 .trs-list {
   border-radius: 10px;
@@ -362,19 +327,11 @@
 .trs-row.on {
   background: var(--fill);
 }
-.trs-row.dragging {
-  opacity: 0.5;
-}
 .trs-row[data-dis] {
   color: var(--t3);
 }
 .trs-row[data-dis] b {
   color: var(--t2);
-}
-.trs-row .gp {
-  display: flex;
-  color: var(--t3);
-  cursor: grab;
 }
 .trs-row .n {
   width: 16px;
@@ -508,61 +465,126 @@
   font-size: 12px;
   color: var(--t2);
 }
-.trs-try {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 10px;
-}
 .set-body .pair .wide {
   width: auto;
 }
 .set-body .pair .sp {
   flex: 1;
 }
-.set-body .note.trs-note {
-  margin: 6px 0 0;
+
+/* ---------- 设置 › 翻译 › 显示：两张带预览的大卡（双语对照 / 只看译文，照 Fable 设计） ---------- */
+.trs-modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  padding: 14px;
+}
+.trs-mode-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--t1);
+  text-align: left;
+  font: 13px var(--sans);
+}
+.trs-mode-card.on {
+  background: color-mix(in srgb, var(--acc) 8%, var(--card));
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--acc) 45%, transparent);
+}
+.trs-mode-card .hd {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.trs-mode-card .hd > span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.trs-mode-card b {
+  font-weight: 500;
+}
+.trs-mode-card small {
+  font-size: 12px;
+  color: var(--t2);
+}
+.trs-mode-card .rd {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--line2);
+  flex: none;
+}
+.trs-mode-card.on .rd {
+  box-shadow: inset 0 0 0 5px var(--acc-bg);
+}
+.trs-mode-card .pv {
+  min-height: 62px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: light-dark(#ffffff, #16171a);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: light-dark(#1b1b1b, #e6e6e8);
+}
+.trs-mode-card .pv .o {
+  font: 14px/1.4 Georgia, serif;
+}
+.trs-mode-card .pv .t {
+  font: 13.5px/1.4 var(--sans);
+}
+.trs-mode-card .pv .o + .t {
+  color: color-mix(in srgb, currentColor 72%, transparent);
+}
+.trs-styles {
+  padding: 14px;
+}
+/* 设置这一页窄（右栏网页开着、窗口小）：照设置框架的做法（packages/design/src/settings.css 的容器查询，量这一页自己的宽），
+   两张大卡改成上下排，不再左右挤 */
+@container set-body (max-width: 520px) {
+  .trs-modes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.set-body .trs-styles .note {
+  margin: 0 0 10px;
+}
+/* 翻译服务那一张表放进软件设置的卡片里：去掉自己的边 */
+.sa-card > .trs-list {
+  border-radius: 0;
+  box-shadow: none;
+}
+.trs-row .nmw {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+.trs-row .nmw .sub {
+  font-size: 11.5px;
+}
+.trs-row {
+  min-height: 48px;
+}
+.trs-mv {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 0;
+  margin-right: -4px;
+}
+.trs-mv .iconbtn:disabled {
+  opacity: 0.3;
 }
 
-/* ---------- 「视频和翻译」的小窗中间（popup.tsx，设计页 #v-pop、原型 vtPop）：外壳的 .ps-sec .ps-lab .ps-big .ps-row 之外的几样 ---------- */
-/* 视频一段的大按钮紧贴小标题（原型 margin-top:0） */
-.vtp .ps-big.vtp-first {
-  margin-top: 0;
-}
-/* 大按钮下面第一行空 6（原型 .row margin-top:6px / 4px） */
-.vtp .vtp-gap {
-  margin-top: 6px;
-}
-/* 两段、四段选择：22 高、12 字（原型 .seg.sm），--fill 底 */
-.vtp .vtp-seg {
-  display: flex;
-  height: auto;
-  padding: 2px;
-  gap: 2px;
-  border-radius: 8px;
-  background: var(--fill);
-}
-.vtp .vtp-seg > button {
-  flex: 1;
-  height: 22px;
-  padding: 0 6px;
-  justify-content: center;
-  font-size: 12px;
-}
-/* 选中那一段：--card 底、1px --line 细边和一点影子（原型 .seg>button.on），不用全软件分段的 --seg-on */
-.vtp .vtp-seg > button[aria-checked='true'] {
-  background: var(--card);
-  color: var(--t1);
-  box-shadow:
-    0 0 0 1px var(--line),
-    0 1px 2px rgba(0, 0, 0, 0.06);
-}
-.vtp .ps-row .vtp-seg {
-  width: 176px;
-}
+/* ---------- 「翻译」的小窗中间（popup.tsx）：外壳的 .ps-sec .ps-lab .ps-big .ps-row 和 plugins.css 里插件共用的那几样之外 ---------- */
 .vtp .vtp-disp {
   flex: none;
   width: 118px;
@@ -584,57 +606,6 @@
   flex: none;
   color: var(--t3);
 }
-/* 下拉：28 高、--fill 底、圆角 7、12.5 字，右边自己画的 chevron-down（原型 .sel）；plain 是行右边那种只有字和小箭头的 */
-.vtp-sel {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-}
-.vtp-sel select {
-  appearance: none;
-  width: 100%;
-  height: 28px;
-  padding: 0 26px 0 10px;
-  border: 0;
-  border-radius: 7px;
-  background: var(--fill);
-  color: var(--t1);
-  font: 12.5px var(--sans);
-  text-overflow: ellipsis;
-}
-.vtp-sel .cv {
-  position: absolute;
-  right: 9px;
-  color: var(--t3);
-  pointer-events: none;
-}
-.vtp-sel.plain {
-  flex: none;
-}
-.vtp-sel.plain select {
-  width: auto;
-  height: 24px;
-  padding: 0 18px 0 6px;
-  background: none;
-  color: var(--t2);
-  font-size: 12px;
-  text-align: right;
-}
-.vtp-sel.plain select:hover:not(:disabled) {
-  background: var(--fill);
-}
-.vtp-sel.plain select:disabled {
-  opacity: 0.5;
-}
-.vtp-sel.plain .cv {
-  right: 2px;
-}
-.vtp-kbd {
-  font-size: 11px;
-  color: var(--t3);
-}
 .vtp-logo {
   display: grid;
   place-items: center;
@@ -642,10 +613,79 @@
 .vtp-fail {
   margin-bottom: 8px;
 }
-/* 「在中间栏左右对照读」：整行能点，悬停 --fill */
-.vtp .vtp-link {
-  width: calc(100% + 12px);
-  margin: 0 -6px;
+/* 翻译对象那一格（Fable 设计：图标 + 「网页」、名字、网站；开着翻译时一个绿点）：强调色淡底、一圈淡强调色边 */
+.trp-card {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding: 8px 11px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--acc) 7%, var(--fill));
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--acc) 30%, transparent);
+}
+.trp-card .k {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--t2);
+}
+.trp-card .trp-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--green);
+}
+.trp-card b {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--t1);
+}
+.trp-card .u {
+  font-size: 12px;
+  color: var(--t3);
+}
+.trp .trp-lang {
+  margin-top: 10px;
+  /* 小窗窄（窗口小、右栏窄时只有两百多宽）：下拉不挤成一小块，「对照 / 只看译文」换到下一行 */
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.trp .trp-lang .vtp-sel {
+  min-width: 110px;
+}
+.trp .trp-fail {
+  margin: 10px 0 0;
+}
+/* 翻译成：Fable 设计里是白底一圈细边的下拉（别处小窗的下拉是 --fill 底） */
+.trp .vtp-sel select {
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line2);
+}
+/* 大按钮右边的键帽：Fable 设计是实心浅底小块，不是描边 */
+.ps-big.trp-big .k {
+  box-shadow: none;
+  background: color-mix(in srgb, var(--solid-t) 16%, transparent);
+  opacity: 1;
+}
+/* 「显示原文」：已经翻好了，按钮退成浅底、一圈淡强调色边（Fable 设计） */
+.ps-big.trp-big.soft {
+  background: color-mix(in srgb, var(--acc) 6%, var(--fill2));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 22%, transparent);
+  color: var(--t1);
+}
+.ps-big.trp-big.soft .k {
+  background: var(--fill2);
+  color: var(--t2);
+}
+/* 子功能：一行 32 高（Fable 设计），整行能点的有悬停底，点开的「译文样式」铺 --fill */
+.trp-subs {
+  padding: 2px 8px 8px;
+}
+.trp .trp-row {
+  width: 100%;
+  height: 32px;
   padding: 0 6px;
   border: 0;
   border-radius: 6px;
@@ -654,59 +694,19 @@
   font: 13px var(--sans);
   text-align: left;
 }
-.vtp .vtp-link:hover {
+.trp button.trp-row:hover:not(:disabled) {
   background: var(--fill);
 }
-
-/* ---------- 设置整页（pages.tsx）：网站名单、宽一点的分段、键帽和「更改」 ---------- */
-.vts-wide .sa-seg {
-  width: 300px;
+.trp button.trp-row[aria-expanded='true'] {
+  background: var(--fill);
 }
-.vts-keys {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.vts-ver {
-  font: 12px var(--sans);
-  color: var(--t2);
-  font-variant-numeric: tabular-nums;
-}
-.vts-sites {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin-top: 8px;
-}
-.vts-site {
-  height: 30px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 6px 0 8px;
-  border-radius: 6px;
-  font-size: 13px;
-  color: var(--t1);
-}
-.vts-site > .ci,
-.vts-site > svg {
+.trp button.trp-row:disabled {
   color: var(--t3);
-  flex: none;
 }
-.vts-site > span {
-  flex: 1;
-  min-width: 0;
+.trp .trp-row > .ci:first-child,
+.trp .trp-row > svg:first-child {
+  color: var(--t2);
 }
-.vts-site:hover {
-  background: var(--fill);
-}
-.vts-site.add input {
-  flex: 1;
-  min-width: 0;
-  height: 26px;
-  border: 0;
-  background: none;
-  color: var(--t1);
-  font: 13px var(--sans);
-  outline: none;
+.trp-subs .trm-styles {
+  margin: 4px 6px 8px;
 }

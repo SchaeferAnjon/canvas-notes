@@ -16,6 +16,8 @@ export interface Place {
 }
 
 const lastSeg = (p: string) => p.split('/').pop() || p
+/** 去掉 .pdf / .html 后缀（同读 PDF 那一格的 stemOf） */
+const stem = (name: string) => name.replace(/\.(pdf|html?)$/i, '') || name
 
 /** 书摘的书名：去掉「（微信读书出品）」这类尾巴（D 组小样「书摘：趣说明朝276年」）；整个名字就是括号的照旧 */
 export const bookName = (title: string) => title.replace(/\s*[（(][^（）()]*[）)]$/, '') || title
@@ -104,8 +106,12 @@ export function folderCount(folder: string, files: readonly FileEntry[]): number
   return subtree(buildTree([...files]), folder).reduce((s, x) => s + x.count, 0)
 }
 
-/** 这一页在「看得到」里怎么写、能动手做什么；board：这篇是白板（或正在白板看法，boardColor 是它的颜色），digest：这篇是书摘，inbox：收件箱几条，count：文件夹里几篇 */
-export function seenOf(tab: Tab | null, o: { board: boolean; boardColor?: string; digest?: boolean; inbox: number; count(folder: string): number }): Seen {
+/**
+ * 这一页在「看得到」里怎么写、能动手做什么；board：这篇是白板（或正在白板看法，boardColor 是它的颜色），digest：这篇是书摘，inbox：收件箱几条，count：文件夹里几篇；
+ * pdfAt：中间开着的 PDF 正翻到第几页、一共几页（读进来了才有）。PDF、HTML 和读 PDF 那一格写法一样（名字不带后缀，全称带、带页码）：
+ * 看着别处的对话、中间换成一份 PDF 时（偏好「AI 看得到跟着眼前文档」）两边写的是同一句
+ */
+export function seenOf(tab: Tab | null, o: { board: boolean; boardColor?: string; digest?: boolean; inbox: number; count(folder: string): number; pdfAt?: { page: number; pages: number } | null }): Seen {
   const one = (icon: string, label: string, full = label) => ({ icon, label, full })
   const folder = (icon: string, name: string, n: number) => ({ icon, label: name, tail: ` · ${t('{n} 篇', { n })}`, full: t('文件夹 · {name} · {n} 篇', { name, n }) })
   if (!tab) return { main: one('file', t('空白页')), hands: null }
@@ -148,10 +154,12 @@ export function seenOf(tab: Tab | null, o: { board: boolean; boardColor?: string
       return { main: one('calendar', t('日历')), hands: null }
     case 'growth':
       return { main: one('graph', t('生长图')), hands: null }
-    case 'pdf':
-      return { main: one('file-pdf', lastSeg(tab.path)), hands: null }
+    case 'pdf': {
+      const at = o.pdfAt ? ` · ${o.pdfAt.pages ? t('第 {p} / {n} 页', { p: o.pdfAt.page, n: o.pdfAt.pages }) : t('第 {p} 页', { p: o.pdfAt.page })}` : ''
+      return { main: { icon: 'file-pdf', label: stem(lastSeg(tab.path)), ...(at ? { tail: at } : {}), full: lastSeg(tab.path) + at }, hands: null }
+    }
     case 'html':
-      return { main: one('file-code', lastSeg(tab.path)), hands: null }
+      return { main: one('file-code', stem(lastSeg(tab.path)), lastSeg(tab.path)), hands: null }
   }
 }
 

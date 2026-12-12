@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { editorText, gitStatus, launch, openNote, pane, rail, shownText, starItem, waitSaved, webMore } from './app'
+import { editorText, gitStatus, launch, openNote, pane, rail, shownText, starItem, waitSaved, webMore, newTabButton } from './app'
 import { folder, installExtension, url, writeBookmarks, writeHistory, pickImport } from './fake-chrome-data'
 import { makeFakeChrome } from './fake-chrome'
 import { solidPng } from './fixtures/png'
@@ -76,7 +76,7 @@ test('多标签：新建、切换、新窗口链接开成新标签、关闭；�
     await openWeb(page, `${base}/two`)
     await expect(webTabs(page)).toHaveText(['第二页'])
     // 新建第二个标签（按钮），载入文章页
-    await web(page).getByRole('button', { name: '新标签页' }).click()
+    await newTabButton(page).click()
     await expect(web(page).getByRole('textbox', { name: '网址' })).toBeFocused()
     await go(page, `${base}/a`)
     await expect(webTabs(page)).toHaveText(['第二页', '冰岛的黑沙滩 - 旅行杂志'])

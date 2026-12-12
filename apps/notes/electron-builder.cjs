@@ -38,6 +38,8 @@ module.exports = {
   // 新网页标签用的 BookmarkKeeper（MIT）：软件只用包里这一份（汉化过，见 resources/bookmarkkeeper/SOURCE.json）
   extraResources: [
     { from: 'resources/bookmarkkeeper', to: 'bookmarkkeeper' },
+    // 官方「画布笔记」Chrome 扩展程序（task-katl3，scripts/build-chrome-ext.mjs 打好的）：软件要用时拷到 userData/Chrome 扩展程序（main/chrome-ext.ts）
+    { from: 'resources/chrome-ext', to: 'chrome-ext' },
     // 大模型 bge-m3 不进包：第一次用时下到用户级缓存（src/main/search/embed-model.ts）
     { from: 'resources/models/multilingual-e5-small', to: 'models/multilingual-e5-small' },
     // 没字幕的视频生成字幕时下载音频用（scripts/fetch-ytdlp.mjs 下好，软件里 main/video/index.ts 的 bundledYtDlp 找它）

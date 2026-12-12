@@ -51,6 +51,8 @@ import type { AskEvent, AskRequest, AskResult, PdfFile, ReadingMsg, ReadingSide,
 import type { NoteAppendResult, NoteAskRequest } from '../../shared/ai-note'
 import { withoutEffort } from '@cn/ai-engines/shared'
 import { chatRun, engine, featureLabel, langTail, modeLine, modelOpt, omniOn, readingLater, runAgentTurn, vaultNotes } from '../agent'
+import { checkMentions, mentionLine } from '../agent/context'
+import { fixLinks } from '../agent/links'
 import { E2E } from '../test-mode'
 import { pdfHash, type PdfTextCache, readTextCache, textCachePath } from '../pdf-text-cache'
 import type { EngineImage } from '@cn/ai-engines'
@@ -456,6 +458,8 @@ export function setupReading(deps: ReadingDeps) {
     const pdf = needSource(req.pdf)
     const v = needVault()
     const mats = checkMaterials(req.mats)
+    const mentions = checkMentions(req.mentions)
+    if (!mentions) throw new Error(t('AI 参数不对'))
     if (req.formulas !== undefined && (!Array.isArray(req.formulas) || !req.formulas.every((f) => f && typeof f.name === 'string' && typeof f.what === 'string' && f.what.length <= 200))) throw new Error(t('AI 参数不对'))
     const formulas = req.formulas ?? []
     const ac = new AbortController()
@@ -511,7 +515,8 @@ export function setupReading(deps: ReadingDeps) {
           ...chatRun(req.engine, req),
           // 开头一行是现在开没开全能模式（系统提示在一个会话里定死了，开关随时会换）
           // 【库里的笔记】（task-3e53q）：提到库里的东西照这里的路径写成链接；读的这份 PDF 列在最前面
-          prompt: `${modeLine(omni, req.engine, v.root, req.text)}\n${await vaultNotes(v.root, isWeb(pdf) ? null : { tab: { path: pdf } }, req.text)}\n\n${prompt}${langTail(req.text)}`,
+          // 输入框里 @ 点名的那几篇（同 AI 对话那一句）
+          prompt: `${modeLine(omni, req.engine, v.root, req.text)}\n${await vaultNotes(v.root, isWeb(pdf) ? null : { tab: { path: pdf } }, req.text)}${mentions.length ? `\n${mentionLine(mentions)}` : ''}\n\n${prompt}${langTail(req.text)}`,
           // 讲透（CN-89）：附在 Claude Code 自己的系统提示后面，带上用户自己的 CLAUDE.md；effort 默认 High（chatRun）
           system: TUTOR_SYSTEM,
           appendSystem: true,
@@ -538,7 +543,9 @@ export function setupReading(deps: ReadingDeps) {
         else if (r.session !== session) delete next.fullIn[req.engine]
       }
       writeJson(sessionsPath(pdf), next)
-      return { text: (r.text || text).replace(/\n{3,}/g, '\n\n'), ...(turn.error ? { error: turn.error } : {}), ...done }
+      // 回答里的库内链接改成 [[双链]]（和 AI 对话同一个函数，task-r79us）；这一问写进笔记、库里找不到的链接带回去标在回答下面
+      const answer = (await fixLinks(needVault().root, '', (r.text || text).replace(/\n{3,}/g, '\n\n'))).text
+      return { text: answer, ...(turn.error ? { error: turn.error } : {}), ...done, ...(turn.missing?.length ? { missing: turn.missing } : {}) }
     } catch (e) {
       return { text, error: (e as Error).name === 'AbortError' || ac.signal.aborted ? t('已停止') : String((e as Error).message ?? e) }
     } finally {
@@ -588,11 +595,14 @@ export function setupReading(deps: ReadingDeps) {
       const m = matsOf(req.user.mats, (n) => mats.get(n) ?? '')
       if (m) ask.mats = m
       const files = [...mats.values()]
-      if (req.side) ask.side = { quote: req.side.quote, ...(req.side.parent ? { parent: cleanQuestion(req.side.parent) } : {}), of: req.side.of }
+      if (req.side)
+        ask.side = { quote: req.side.quote, ...(req.side.parent ? { parent: cleanQuestion(req.side.parent) } : {}), of: req.side.of, ...(req.side.prev ? { prev: req.side.prev.filter((n) => typeof n === 'number') } : {}), ...(typeof req.side.first === 'string' ? { first: req.side.first } : {}) }
       else {
         // 这一处在这篇里第一次记：带上框的图（或选的那段）；接着问的不再放
         const first = !askUnits(cur, note).some((u) => u.ask.th === name && !u.ask.side)
-        const crop = first && th.crop && !(old && old.crop) ? th.crop : null
+        // 这张图这篇里已经有了（视频问框里第一问写过，再带到右栏接着问的：两段对话、同一张图，task-f4tbd）就不再贴一份
+        const shown = !!th.crop && askUnits(cur, note).some((u) => u.ask.crop?.path === th.crop)
+        const crop = first && th.crop && !shown && !(old && old.crop) ? th.crop : null
         if (crop) {
           // 不翻：写进文件的图说（cropCaption 给的）
           ask.crop = { path: crop, ...(th.cropW ? { w: th.cropW } : {}), ...(cropCaption(th) !== '我框的' ? { caption: cropCaption(th) } : {}) }
@@ -609,6 +619,8 @@ export function setupReading(deps: ReadingDeps) {
       return aiNote.appendNow({
         note,
         ask,
+        // 旁支一律挂在被问那条回答下面写成 [!side] 块（和右栏 AI 对话的旁支同一种写法，task-f4tbd）
+        ...(ask.side ? { under: true } : {}),
         place: { heading: req.place.heading, ...(req.place.page ? { page: req.place.page } : {}), ...(old ? { after: old.id } : {}) },
         ...(req.create ? { create: req.create } : {}),
         ...(req.inline ? { inline: true } : {}),

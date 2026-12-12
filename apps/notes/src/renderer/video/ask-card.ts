@@ -5,6 +5,7 @@
  * （2026-11-24 方向 A，shared/ai-note.ts：小标题是视频名、一问一个小标题、框住那块的小图、回到那一秒的来源行、一块 AI 回答；
  * 视频的「记笔记」关着、「记到哪」选了只问不记就不记，按第一问发问那一刻定）；「在 AI 标签里聊」把问答带去 AI 标签。问框的样子在 AskCard.tsx。
  */
+import type { Mention } from '@cn/ai-chat/mentions'
 import { type DocAiBlock, docAiBlocks, parseChatLink, webSrc } from '@cn/format'
 import { useSyncExternalStore } from 'react'
 import { type Dest, fmtTime, type Site, timeUrl, videoOfBlock, watchUrl } from '../../shared/video'
@@ -20,6 +21,7 @@ import { noteSwitchNow } from '../ai-note-switch'
 import * as Reading from '../reading/store'
 import { ipcOn } from '../crash/ipc'
 import { holdKeys } from '../focus-hold'
+import { newMsgId } from '../msg-id'
 
 const errText = (e: unknown) => String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
@@ -218,13 +220,12 @@ export interface VisionPick {
   effort?: string
 }
 
-let turnSeq = Date.now()
 
 /**
  * 问（空着是「讲解这一块」）：问出去焦点回到视频（空格照样播放暂停）。
  * 答好：记一问进「记到哪」那篇本身（中间看得见插在光标处，不然接在末尾）（第一问带框住那块的小图，一次提交；收件箱那篇还没有时先建好）；只问不记的只在问框里
  */
-export async function askCardQuestion(text: string, pick: VisionPick, pageUrl = '') {
+export async function askCardQuestion(text: string, pick: VisionPick, pageUrl = '', mentions: readonly Mention[] = []) {
   const c = state
   const st = c ? videoStateOf(c.wcId) : null
   const center = centerNow()
@@ -233,7 +234,7 @@ export async function askCardQuestion(text: string, pick: VisionPick, pageUrl = 
   const s = c.seq
   const i = c.turns.length
   const first = i === 0
-  const id = ++turnSeq
+  const id = newMsgId()
   const prior = c.turns.filter((t) => t.state === 'done').map((t) => ({ q: t.q, a: t.a }))
   patch(s, (x) => ({ turns: [...x.turns, { q, a: '', state: 'wait', by: '', id }] }))
   let stopped = false
@@ -264,6 +265,7 @@ export async function askCardQuestion(text: string, pick: VisionPick, pageUrl = 
       model: pick.model,
       ...(pick.effort ? { effort: pick.effort } : {}),
       ...(prior.length ? { prior } : {}),
+      ...(mentions.length ? { mentions: mentions.map((m) => m.path) } : {}),
     })
     if (stopped || state?.seq !== s) return
     patchTurn(s, i, { a: r.answer, state: 'done', by: r.by })

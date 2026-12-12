@@ -32,7 +32,7 @@ test('视频页上点「双语翻译」：标题、简介、评论都翻，字�
     const subs = strip(page).getByRole('button', { name: '字幕' })
     await expect(subs).toContainText('英→中', { timeout: 15_000 })
 
-    // 「视频和翻译」小窗里的开关（视频页上从视频条右端「⋯」开，task-m73jf）；视频页上图标的短线表示视频工具开着，翻没翻看网页里的译文
+    // 「翻译」小窗里的开关（task-0cdg7 从「视频和翻译」拆回）；翻译图标的短线表示这一页开着双语，翻没翻看网页里的译文
     await toggleTranslate(page)
     await expect(trIcon(page)).toHaveClass(/\blit\b/)
     await expect.poll(() => translated(page), { timeout: 15_000 }).toEqual({
@@ -45,8 +45,9 @@ test('视频页上点「双语翻译」：标题、简介、评论都翻，字�
 
     // 再点：原文放回，字幕照旧
     await toggleTranslate(page)
-    // 视频工具照旧开着
-    await expect(trIcon(page)).toHaveClass(/\blit\b/)
+    // 双语关了（翻译图标没有短线），视频条照旧开着（视频图标有短线）
+    await expect(trIcon(page)).not.toHaveClass(/\blit\b/)
+    await expect(web(page).locator('.wactions [data-plugin="video"]')).toHaveClass(/\blit\b/)
     await expect.poll(() => guest(page, `document.querySelectorAll('cn-tr').length`)).toBe(0)
     await expect(subs).toContainText('英→中')
 

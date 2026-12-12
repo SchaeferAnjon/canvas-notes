@@ -7,4 +7,5 @@ export const crashApi: CnCrashApi = {
   reload: () => ipcRenderer.invoke('crash:reload'),
   logDir: () => ipcRenderer.invoke('crash:log-dir'),
   revealLogs: () => ipcRenderer.invoke('crash:reveal-logs'),
+  flicker: (kind, detail) => ipcRenderer.send('flicker:note', kind, detail),
 }

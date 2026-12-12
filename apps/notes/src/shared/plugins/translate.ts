@@ -3,13 +3,13 @@ import { MODEL_ID } from '@cn/ai-engines/shared'
 import type { PluginManifest } from '../plugins'
 
 /**
- * 「视频和翻译」（task-m73jf，2026-12-11 用户定「视频和翻译合成一个插件」）：网页双语翻译、视频双语字幕、记下这一刻、框一块问、时间轴和时刻。
- * id 照旧是 translate（原来的「双语翻译」插件合进来，开关和设置不用搬）
+ * 「翻译」（网页文字的双语翻译，task-0cdg7 从「视频和翻译」拆回单独一颗；视频那些在「视频」插件 shared/plugins/video.ts）。
+ * 翻译服务、目标语言网页和视频字幕共用这一份设置。id 照旧是 translate，开关和设置不用搬
  */
 export const TRANSLATE: PluginManifest = {
   id: 'translate',
-  name: '视频和翻译',
-  description: '网页每段下方插入一行译文，视频显示双语字幕；视频页上记下这一刻、框一块问。笔记、PDF 中选中的一段也能翻译。使用本机的 AI 命令行翻译，均不可用时使用自己填写的 API Key。',
+  name: '翻译',
+  description: '网页每段下方插入一行译文，对照或只看译文；笔记、PDF 中选中的一段也能翻译，视频字幕翻译用同一家翻译服务。使用本机的 AI 命令行翻译，均不可用时使用自己填写的 API Key。',
   permissions: ['page', 'net', 'notes:read', 'notes:write'],
 }
 
@@ -91,8 +91,10 @@ export interface TranslateSettings {
   clipWithTranslation: boolean
   /** 总是翻译的网站（网址的主机名，去掉 www.）：打开这些网站的网页就开双语 */
   sites: string[]
-  /** 翻译出现在哪（设置 › 视频和翻译 › 范围）：网页、笔记、PDF、AI 回答、选中的文字，各一个开关（偏好「全软件插件别只放网页栏」） */
+  /** 翻译出现在哪（设置 › 翻译 的 网页、笔记、PDF、选中的文字 各一页）：各一个开关（偏好「全软件插件别只放网页栏」） */
   scope: TrScope
+  /** 鼠标悬停翻译（照沉浸式翻译）：指着一段按一下这个键（单按、松开时算），只翻这一段；off 关 */
+  hover: TrHover
   /** 自动：按顺序用第一个能用的；指定：只用 pick */
   engineMode: 'auto' | 'pick'
   engineOrder: TrEngineId[]
@@ -129,6 +131,15 @@ export const SHORT: Record<string, string> = { 'zh-CN': '中', 'zh-TW': '繁', e
 export type TrScope = Record<'web' | 'note' | 'pdf' | 'ai' | 'sel', boolean>
 export const DEFAULT_SCOPE: TrScope = { web: true, note: true, pdf: true, ai: true, sel: true }
 
+/** 鼠标悬停翻译用哪个键：单按一下修饰键（按着它又按了别的键不算，⌥A 不会顺带翻一段） */
+export type TrHover = 'off' | 'shift' | 'ctrl' | 'alt'
+export const HOVER_KEYS: [TrHover, string][] = [
+  ['off', '关闭'],
+  ['shift', '⇧ Shift'],
+  ['ctrl', '⌃ Control'],
+  ['alt', '⌥ Option'],
+]
+
 export const DEFAULT_TRANSLATE: TranslateSettings = {
   target: 'zh-CN',
   display: 'below',
@@ -136,6 +147,7 @@ export const DEFAULT_TRANSLATE: TranslateSettings = {
   clipWithTranslation: false,
   sites: [],
   scope: DEFAULT_SCOPE,
+  hover: 'off',
   engineMode: 'pick',
   engineOrder: [...ENGINE_IDS],
   pick: 'claude',
@@ -163,6 +175,7 @@ export function normalizeTranslate(raw: unknown): TranslateSettings {
     clipWithTranslation: r.clipWithTranslation === true,
     sites: Array.isArray(r.sites) ? [...new Set(r.sites.filter((x): x is string => typeof x === 'string' && /^[a-z0-9.-]{1,253}$/i.test(x)).map((x) => x.toLowerCase()))].slice(0, 500) : [],
     scope: Object.fromEntries(Object.keys(DEFAULT_SCOPE).map((k) => [k, (r.scope as Partial<TrScope> | undefined)?.[k as keyof TrScope] !== false])) as TrScope,
+    hover: HOVER_KEYS.some(([k]) => k === r.hover) ? r.hover! : 'off',
     engineOrder: normalizeOrder(r.engineOrder),
     ...(untouched
       ? { engineMode: d.engineMode, pick: d.pick, pickModel: d.pickModel!, pickEffort: d.pickEffort! }

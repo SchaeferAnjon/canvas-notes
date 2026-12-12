@@ -115,6 +115,8 @@ export interface TurnResult {
   only?: { paths: string[]; message: string }
   /** 改名、挪动了的：新路径 → 旧路径（改动预览里一行写「旧 → 新」，Git 没认出改名时旧路径那行不单列） */
   moved?: Record<string, string>
+  /** 这一轮 AI 写进笔记、库里找不到的链接（task-r79us）：回答下面标出来，不悄悄丢掉 */
+  missing?: { path: string; label: string; href: string }[]
 }
 
 /** 存在软件设置目录里的一条消息（不进库） */

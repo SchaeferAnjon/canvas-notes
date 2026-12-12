@@ -12,6 +12,10 @@ import { decodeUrl, toUrl } from './url'
 import { Favicon } from './web/favicons'
 import { ActionButtons, useUnpinned } from './web/ActionButtons'
 import { SiteInfo } from './web/SiteInfo'
+import { FitChip, ZoomChip } from './web/ZoomChip'
+import { PairChip } from './web/PairChip'
+import { fitShown, useFit, useSiteZoom } from './web/web-zoom'
+import { sameZoom } from '../shared/web-zoom'
 import { useOmnibox } from './web/Omnibox'
 import { BAR, BookmarksBar } from './web/BookmarksBar'
 import { ExtensionsPanel } from './web/ExtensionsPanel'
@@ -25,7 +29,7 @@ import type { WebPage } from './plugins/types'
 import { setWebHost } from './plugins/host'
 import { clipThisPage, useClipBusy } from './plugins/clip/actions'
 import { useClipMark } from './plugins/clip'
-import { useTargets } from './web-notes/target'
+import { pairedNotes, useTargets } from './web-notes/target'
 import { folderLabel } from './vault-name'
 import { targetNow } from './web-notes/flow'
 import { anchorOf } from './pop-place'
@@ -53,7 +57,7 @@ import { AiActLayer } from './ai-act'
 import { booksOf, inBook, type PagePos, stripHash } from '../shared/read-along'
 import { INBOX, titleOf } from '../shared/layout'
 import type { BookRequest } from './read-along/pairing'
-import { notesOfUrl, pairOf, positionOf, reportPos, setRightPage, usePairs } from './read-along/store'
+import { pairOf, positionOf, reportPos, setRightPage, usePairs } from './read-along/store'
 import { flashColor, setReadPosHost, type Went } from './read-along/web'
 import { openPairPop, unpairLabel } from './read-along/ReadAlongLayer'
 import { unpairNote } from './read-along/pairing'
@@ -140,6 +144,8 @@ export function WebPanel(props: {
   const dormant = useRef<Set<string> | null>(null)
   /** 重开软件恢复的标签第一次载完：配好对的书、网址就是读到的那页，回到那段（不亮、不说，task-kbnc0） */
   const firstLand = useRef<Set<string> | null>(null)
+  /** 网页里收「回到那段」的那一头起来了的标签（这一页载完后报过一次读到哪）；开始载入新的一页时去掉 */
+  const alive = useRef(new Set<string>())
   if (!restored.current) {
     restored.current = new Set(st.tabs.map((t) => t.id))
     dormant.current = new Set(st.tabs.filter((t) => t.id !== st.active).map((t) => t.id))
@@ -513,10 +519,17 @@ export function WebPanel(props: {
         const id = tabOf(wc)
         if (!id) return
         tabPos.current.set(id, pos)
+        alive.current.add(id)
         if (kind === 'now') {
           const ws = nowWaits.current.get(id)
           nowWaits.current.delete(id)
           for (const w of ws ?? []) w(pos)
+          // 等着回到那段的（下面 readRequest 那里问过一声「起来了没」）：起来了就发
+          const p = pendingGoto.current.get(id)
+          if (p && sameUrl(p.url, pos.url)) {
+            pendingGoto.current.delete(id)
+            sendGoto(id, p)
+          }
           return
         }
         if (kind === 'land') {
@@ -578,11 +591,21 @@ export function WebPanel(props: {
     }
     firstLand.current?.delete(hit.id)
     const loaded = wcIdsRef.current[hit.id] !== undefined && !dormant.current!.has(hit.id)
-    if (loaded && sameUrl(hit.url, r.url)) sendGoto(hit.id, req)
+    if (loaded && sameUrl(hit.url, r.url) && alive.current.has(hit.id)) sendGoto(hit.id, req)
     else {
+      // 网页还在载入（重开软件后马上点了配对的笔记：webview 挂上了、网页里收「回到那段」的那一头还没起来，这时发过去的会丢，网页停在最上面）：
+      // 记着，等它载完报「落地」时再发（task-r79us 查 w4-read-along 偶发挂）
       pendingGoto.current.set(hit.id, req)
-      if (loaded) views.current.get(hit.id)?.go(r.url)
-      else setSt((x) => updateTab(x, hit.id, { url: r.url }))
+      if (loaded && !sameUrl(hit.url, r.url)) views.current.get(hit.id)?.go(r.url)
+      else if (!loaded) setSt((x) => updateTab(x, hit.id, { url: r.url }))
+      // 同一页、只是没报过：问一声，起来了的马上回话（上面 pos 'now' 那里接着发），没起来的等落地
+      else {
+        try {
+          views.current.get(hit.id)?.send('cn:readpos:now')
+        } catch {
+          // dom-ready 之前 webview 不让发（Electron 抛错）：网页还没起来，等它落地时发
+        }
+      }
     }
     setSt((x) => activate(x, hit.id, cb.current.owner))
   }, [props.readRequest?.seq])
@@ -864,7 +887,7 @@ export function WebPanel(props: {
    * 标签本身的网址提示、× 的提示也是 data-tip（不用原生 title）：指着哪个只出最里面那个，不会两个叠着出（task-4emge）
    */
   const pairMark = (t: { id: string; url: string }) => {
-    const notes = /^https?:/.test(t.url) ? notesOfUrl(t.url, pairsMap).sort((a, b) => titleOf(a).localeCompare(titleOf(b), 'zh')) : []
+    const notes = pairedNotes(t.url, pairsMap).sort((a, b) => titleOf(a).localeCompare(titleOf(b), 'zh'))
     if (!notes.length) return null
     const names = notes.map((n) => `《${titleOf(n)}》`)
     const tip = notes.length === 1 ? `打开配对的笔记${names[0]}` : `打开配对的笔记：${names.join('')}`
@@ -893,6 +916,21 @@ export function WebPanel(props: {
   const tabIcon = (t: { url: string }, size = 14) => (/^https?:/.test(t.url) ? <Favicon url={t.url} size={size} /> : <Codicon name="globe" size={size - 1} />)
   /** 地址块不在打字时盖一层：域名（灰）+ 标题，和 Safari 的紧凑标签一样；去网址的路上、新标签页时就是输入框本身 */
   const disp = !addrFocus && !!webUrl && !activeGoing && !!active
+  /** 这个网站的缩放比例：不是 100% 时地址框里星标左边出放大镜（task-yyllz） */
+  /** 网页缩放按哪一处记（task-2avo0）：停在一栏里没占满是右栏那一份，占满、浮着是另一份 */
+  const zoomPlace = props.full && !props.full.on ? 'side' : 'wide'
+  const wcList = Object.values(wcIds).join(',')
+  useEffect(() => {
+    if (wcList) window.cnWeb.zoomPlace(wcList.split(',').map(Number), zoomPlace)
+  }, [wcList, zoomPlace])
+  const zoom = useSiteZoom(activeWc)
+  const zoomed = !!webUrl && !sameZoom(zoom.factor, 1)
+  /** 网页比右栏宽、出横向滚动条时放大镜左边出「适合宽度」（task-2avo0） */
+  const fit = useFit(activeWc)
+  const fitted = !!webUrl && fitShown(fit)
+  /** 地址框配对小牌（task-mwqm7）：这个网页配对的那篇（剪藏小窗、⌥⌘P 同一段）；没配对、网页栏窄于 330 时不画 */
+  const pairNote = webUrl && !tiny ? targetNow(webUrl) : null
+  const [pairW, setPairW] = useState(0)
   // 地址栏里「插件关键词 + 空格」：交给那个插件（chrome.omnibox）
   const omni = useOmnibox(address, addrFocus)
   const audioOf = (id: string) => {
@@ -955,7 +993,7 @@ export function WebPanel(props: {
           <button className="wib" aria-label="后退" data-tip="后退" data-side="below" disabled={!activeNav?.back} onClick={() => active && (touchAt.current.set(active.id, Date.now()), views.current.get(active.id)?.goBack())}>
             <Codicon name="chevron-left" size={16} />
           </button>
-          <button className="wfold-ti" data-testid="web-fold-title" data-tip="点开：地址、标签、视频工具都出来" data-side="below" onClick={() => setTopFold(false)}>
+          <button className="wfold-ti" data-testid="web-fold-title" data-tip="点开：地址、标签、视频条都出来" data-side="below" onClick={() => setTopFold(false)}>
             {active ? tabIcon(active, 12) : <Codicon name="globe" size={12} />}
             <span className="ti truncate">{active ? tabName(active) : '新标签页'}</span>
           </button>
@@ -963,7 +1001,7 @@ export function WebPanel(props: {
           {page && <VideoHair wcId={page.wcId} />}
         </div>
       ) : (
-        /* 展开（34 高，照 Chrome 那一排，task-xk3cn 做法 1）：‹ › ↻ · 地址框（网站信息、网址、剪藏去处、星标）· 彩色插件一排（我们的在前、Chrome 插件在后）· 拼图 · ⋯ */
+        /* 展开（34 高，照 Chrome 那一排，task-xk3cn 做法 1）：‹ › ↻ · 地址框（网站信息、网址、配对小牌、放大镜、星标）· 彩色插件一排（我们的在前、Chrome 插件在后）· 拼图 · ⋯ */
         <div className="wrow wrow1" data-testid="web-row1">
           <button className="wib" aria-label="后退" data-tip="后退" data-side="below" disabled={!activeNav?.back} onClick={() => active && (touchAt.current.set(active.id, Date.now()), views.current.get(active.id)?.goBack())}>
             <Codicon name="chevron-left" size={16} />
@@ -976,9 +1014,9 @@ export function WebPanel(props: {
           </button>
           {/* 地址框（横排标签拿掉以后单独一块，网页标签在左边竖排标签条里，task-xk3cn） */}
           <form
-            className={'addr' + (addrFocus ? ' edit' : '') + (disp ? ' disp' : '')}
-            // 盖在输入框上的网址让出右端的星标（22 加间隔 4）
-            style={{ ['--adisp-r' as string]: `${(webUrl ? 26 : 0) + 3}px` }}
+            className={'addr' + (addrFocus ? ' edit' : '') + (disp ? ' disp' : '') + (pairNote ? ' paired' : '')}
+            // 盖在输入框上的网址让出右端的星标（22 加间隔 4）、放大镜、适合宽度、配对小牌
+            style={{ ['--adisp-r' as string]: `${(webUrl ? 26 : 0) + (zoomed ? 26 : 0) + (fitted ? 26 : 0) + (pairNote ? pairW : 0) + 3}px` }}
             // 指着锁那一块：完整网址（以前在当前那个网页标签上；输入框自己的提示是两行，更靠里，先出它）
             data-tip={active?.url ? decodeUrl(active.url) : undefined}
             data-side="below"
@@ -1053,6 +1091,12 @@ export function WebPanel(props: {
                 </span>
               </span>
             )}
+            {/* 放大镜左边：配对小牌，写配对那篇的名字（task-mwqm7） */}
+            {pairNote && active && <PairChip note={pairNote} url={webUrl} title={active.title} onWidth={setPairW} />}
+            {/* 放大镜左边：网页比右栏宽时的「适合宽度」（task-2avo0） */}
+            {webUrl && <FitChip id={activeWc} fit={fit} className="" />}
+            {/* 星标左边：网页缩放不是 100% 时的放大镜（照 Chrome，task-yyllz） */}
+            {webUrl && <ZoomChip id={activeWc} zoom={zoom} className="" />}
             {/* 右端：星标（剪藏去处在剪藏插件的小窗里「配对的笔记」那一行，task-m73jf 剪藏线） */}
             {webUrl && (
               <button
@@ -1144,7 +1188,7 @@ export function WebPanel(props: {
           // 刚开始载入、网页还没报过一次（第一次 dom-ready 之前）也算在载入
           loading={(id) => !!nav[id]?.loading || !!going[id] || (!nav[id] && !dormant.current!.has(id) && !!srcOf(st.tabs.find((x) => x.id === id) ?? { url: '' }))}
           audio={audioOf}
-          paired={(t) => markOn && /^https?:/.test(t.url) && notesOfUrl(t.url, pairsMap).length > 0}
+          paired={(t) => markOn && pairedNotes(t.url, pairsMap).length > 0}
           pairMark={pairMark}
           newKey={K('web-new-tab') ?? undefined}
           closeKey={K('close') ?? undefined}
@@ -1178,6 +1222,7 @@ export function WebPanel(props: {
                   }
                 }}
                 onNav={(n) => {
+                  if (n.loading) alive.current.delete(t.id)
                   setNav((m) => ({ ...m, [t.id]: n }))
                   // 真去到网页了，或者开始载入后又停了（没打开、取消了）：不再替它留着网址、转圈
                   setGoing((g) => {

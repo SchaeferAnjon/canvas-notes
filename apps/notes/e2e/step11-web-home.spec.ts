@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFil
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { launch, rail, type Running, starItem, webMore, rmRoot } from './app'
+import { launch, rail, type Running, starItem, webMore, rmRoot, newTabButton } from './app'
 
 const BUNDLED = join(__dirname, '../resources/bookmarkkeeper')
 const SHOTS = process.env.CN_SHOTS_DIR
@@ -179,7 +179,7 @@ test('新网页标签页就是 BookmarkKeeper 的新标签页：别的 Mac 的�
     await web(page).getByRole('textbox', { name: '网址' }).fill(`${base}/${encodeURIComponent('蓝湖')}`)
     await web(page).getByRole('textbox', { name: '网址' }).press('Enter')
     await expect(webTabs(page).first()).toContainText('蓝湖')
-    await web(page).getByRole('button', { name: '新标签页', exact: true }).click()
+    await newTabButton(page).click()
     await expect(webTabs(page)).toHaveCount(2)
     await expect(page.locator(ON)).toHaveAttribute('src', NEWTAB)
     await until(page, `document.querySelector('#openTabsMissions .page-chip[data-tab-url*="127.0.0.1"]')`)
@@ -219,8 +219,8 @@ test('新网页标签页就是 BookmarkKeeper 的新标签页：别的 Mac 的�
     // 「⋯ › 稍后再看」：进 BookmarkKeeper 自己的「Saved for later」，新标签页里看得到
     await web(page).getByRole('button', { name: '更多', exact: true }).click()
     await web(page).getByRole('menu', { name: '更多' }).getByRole('menuitem', { name: '稍后再看' }).click()
-    await expect(page.getByText('已保存到稍后再看')).toBeVisible()
-    await web(page).getByRole('button', { name: '新标签页', exact: true }).click()
+    await expect(page.getByText('已添加到稍后再看')).toBeVisible()
+    await newTabButton(page).click()
     await until(page, `document.querySelector('#deferredList')?.textContent.includes('黑沙滩')`)
 
     // 「⋯ › 加书签」还是收藏当前网页（书签表里多一个，新标签页的搜索也搜得到）
@@ -285,7 +285,7 @@ test('iCloud 容器不在（iCloud 云盘没开、没装 BookmarkKeeper App）�
     await web(page).getByRole('textbox', { name: '网址' }).fill(`${base}/${encodeURIComponent('极光')}`)
     await web(page).getByRole('textbox', { name: '网址' }).press('Enter')
     await expect(webTabs(page).first()).toContainText('极光')
-    await web(page).getByRole('button', { name: '新标签页', exact: true }).click()
+    await newTabButton(page).click()
     await until(page, `!document.querySelector('#bkSyncNote').hidden`)
     expect(await guest(page, `document.querySelector('#bkSyncNote').textContent`)).toContain('只保存在这台Mac上')
     // 还没有快捷书签的那句中文提示不用斜体（中文没有斜体字形，硬斜出来笔画发歪）

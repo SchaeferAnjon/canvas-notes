@@ -9,7 +9,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { launch, rail, type Running, webMore } from './app'
+import { launch, rail, type Running, webMore, newTabButton } from './app'
 import { installExtension, pickImport } from './fake-chrome-data'
 import { makeFakeChrome } from './fake-chrome'
 import { solidPng } from './fixtures/png'
@@ -183,7 +183,7 @@ test('Chrome 插件的浏览器数据接口：下载、历史、书签、最近�
     expect(await bgCall(run, id, 'downloads', 'download', { url: 'file:///etc/hosts' })).toEqual({ err: 'Invalid URL' })
 
     // ---------- sessions：关掉一个网页标签，最近关闭里有它；restore 重开成新标签
-    await web(page).getByRole('button', { name: '新标签页' }).click()
+    await newTabButton(page).click()
     await go(page, `${base}/c`)
     await expect(webTabs(page)).toHaveCount(2)
     // 竖排标签条：指着标签弹出、出 ×（task-xk3cn）

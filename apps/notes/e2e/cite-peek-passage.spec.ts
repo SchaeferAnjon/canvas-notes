@@ -3,7 +3,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { launch, openNote, pane, tabOn } from './app'
+import { acts, launch, openNote, pane, tabOn } from './app'
 import { lecturePdf } from './fixtures/pdf'
 
 const PDF = '课程/c72/YitingWei_2026_C72_BST-GATNet.pdf'
@@ -48,8 +48,8 @@ const boxAt = (box: ReturnType<Page['locator']>) =>
     return { top: (r.top - img.top) / img.height, h: r.height / img.height, w: r.width / img.width }
   })
 
-test('读 PDF 的 AI 回答：按住 ⌘ 悬停「第 2 页」浮窗里那一页框出引的那一段，点一下的预览卡缩略图也框；那句找不到的「第 3 页」只出页不框；中间笔记里（PDF 没开着）⌘ 悬停同样框', async () => {
-  const run = await launch({ [PDF]: BST, '课程/c72/读后感.md': '# 读后感\n\n静态流见[第 2 页](YitingWei_2026_C72_BST-GATNet.pdf#page=2&text=We%20additionally%20extract%20a%20static%20feature%20stream)。\n' }, { CN_AI_FAKE: '1' })
+test('读 PDF 的 AI 回答（这份 PDF 开在中间）：那一段不在屏上时 ⌘ 悬停「第 2 页」照旧弹浮窗、框出那一段、中间不动，点一下翻过去，看得见以后 ⌘ 悬停只闪不弹；中间换成笔记后 ⌘ 悬停浮窗里那一页框出引的那一段、点一下的浮窗也框，「第 3 页」只出页不框', async () => {
+  const run = await launch({ [PDF]: BST, '课程/c72/读后感.md': '# 读后感\n\n静态流见[第 2 页](YitingWei_2026_C72_BST-GATNet.pdf#page=2&text=We%20additionally%20extract%20a%20static%20feature%20stream)，另见[第 3 页](YitingWei_2026_C72_BST-GATNet.pdf#page=3&text=This%20sentence%20is%20nowhere%20in%20the%20paper)。\n' }, { CN_AI_FAKE: '1' })
   const { page } = run
   try {
     mkdirSync(SHOTS, { recursive: true })
@@ -68,8 +68,46 @@ test('读 PDF 的 AI 回答：按住 ⌘ 悬停「第 2 页」浮窗里那一页
     const p3 = msgs(page).first().locator('a.pg', { hasText: '第 3 页' })
     await expect(p2).toHaveAttribute('data-text', 'We additionally extract a static feature stream')
 
-    // 按住 ⌘ 悬停「第 2 页」：浮窗里第 2 页，框住「B. Static Feature Stream」那一段（页中间往下、不是整页）
+    // 这份 PDF 就开在中间、停在第 1 页（task-rl73y）：引的那一段在第 2 页、不在屏上，按住 ⌘ 悬停「第 2 页」照旧弹浮窗，中间不动
+    const flash = pdfPane(page).getByTestId('pdf-flash')
+    const scroller = pdfPane(page).getByTestId('pdf-view')
+    const top0 = await scroller.evaluate((el) => el.scrollTop)
     await p2.hover()
+    await page.keyboard.down('Meta')
+    await expect(peek(page).getByTestId('peek-pdf')).toBeVisible()
+    const hb = peek(page).getByTestId('peek-pdf-box')
+    await expect(hb).toBeVisible({ timeout: 10_000 })
+    expect((await boxAt(hb)).top).toBeGreaterThan(0.2)
+    await expect(flash).toHaveCount(0)
+    expect(await scroller.evaluate((el) => el.scrollTop)).toBe(top0)
+    await expect(acts(page).getByTestId('pdf-pager')).toHaveText('1 / 3')
+    await page.keyboard.up('Meta')
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('peek')).toHaveCount(0, { timeout: 3000 })
+    // 点一下「第 2 页」：不弹，中间翻到那一段、闪（单点照旧滚过去）
+    await p2.click()
+    await expect(flash).toHaveCount(1, { timeout: 10_000 })
+    await expect(page.getByTestId('peek')).toHaveCount(0)
+    await expect(flash).toBeInViewport()
+    await expect(flash).toHaveCount(0, { timeout: 4000 })
+    await page.waitForTimeout(300)
+    // 第 2 页那一段现在看得见：按住 ⌘ 悬停只闪不弹，中间不动
+    const top2 = await scroller.evaluate((el) => el.scrollTop)
+    await p2.hover()
+    await page.keyboard.down('Meta')
+    await expect(flash).toHaveCount(1, { timeout: 10_000 })
+    await expect(flash).not.toHaveClass(/\bwhole\b/)
+    expect(await flash.evaluate((f) => f.closest('.pdfslot')!.querySelector<HTMLElement>('.pdfpage')!.dataset.page)).toBe('2')
+    await page.waitForTimeout(300)
+    await expect(page.getByTestId('peek')).toHaveCount(0)
+    expect(await scroller.evaluate((el) => el.scrollTop)).toBe(top2)
+    await page.keyboard.up('Meta')
+    await expect(flash).toHaveCount(0, { timeout: 4000 })
+
+    // 中间开一篇笔记（PDF 换走了）：正文里带文件的页码链接 ⌘ 悬停，浮窗里第 2 页框住「B. Static Feature Stream」那一段（页中间往下、不是整页）
+    await openNote(page, '读后感')
+    const link = pane(page).locator('.cm-link', { hasText: '第 2 页' })
+    await link.hover()
     await page.keyboard.down('Meta')
     await expect(peek(page).getByTestId('peek-pdf')).toBeVisible()
     const pb = peek(page).getByTestId('peek-pdf-box')
@@ -94,17 +132,17 @@ test('读 PDF 的 AI 回答：按住 ⌘ 悬停「第 2 页」浮窗里那一页
     await expect(page.getByTestId('peek')).toHaveCount(0, { timeout: 3000 })
 
     // 那句在 PDF 里找不到的「第 3 页」：浮窗只出那一页，不框
-    await p3.hover()
+    await pane(page).locator('.cm-link', { hasText: '第 3 页' }).hover()
     await page.keyboard.down('Meta')
     await expect(peek(page).getByTestId('peek-pdf').locator('img')).toBeVisible({ timeout: 10_000 })
     await page.waitForTimeout(300)
     await expect(peek(page).getByTestId('peek-pdf-box')).toHaveCount(0)
     await page.keyboard.up('Meta')
-    // 浮窗常驻（⌘预览常驻）：松开 ⌘ 不收，Esc 收
     await page.keyboard.press('Escape')
     await expect(page.getByTestId('peek')).toHaveCount(0, { timeout: 3000 })
 
-    // 点一下「第 2 页」：弹的也是这个浮窗（链接点开和悬停同一套预览），那一页上框那一段，按钮写「翻到这段」
+    // 右栏读 PDF 的 AI 回答里点一下「第 2 页」（PDF 已不在中间）：弹的也是这个浮窗（链接点开和悬停同一套预览），那一页上框那一段，按钮写「翻到这段」
+    await expect(p2).toBeVisible()
     await p2.click()
     const card = page.locator('.pk').last()
     await expect(card).toContainText('翻到这段')
@@ -117,19 +155,9 @@ test('读 PDF 的 AI 回答：按住 ⌘ 悬停「第 2 页」浮窗里那一页
     })
     expect(inThumb.inside).toBe(true)
     expect(inThumb.h).toBeLessThan(0.9)
+    expect(Math.abs((await boxAt(cb)).top - a.top)).toBeLessThan(0.01)
     await page.screenshot({ path: join(SHOTS, '4-点一下的浮窗框出那一段.png') })
     await page.keyboard.press('Escape')
-
-    // 中间开一篇笔记（PDF 换走了）：正文里带文件的页码链接 ⌘ 悬停，浮窗里同样框那一段
-    await openNote(page, '读后感')
-    const link = pane(page).locator('.cm-link', { hasText: '第 2 页' })
-    await link.hover()
-    await page.keyboard.down('Meta')
-    const nb = peek(page).getByTestId('peek-pdf-box')
-    await expect(nb).toBeVisible({ timeout: 10_000 })
-    const b = await boxAt(nb)
-    expect(Math.abs(b.top - a.top)).toBeLessThan(0.01)
-    await page.keyboard.up('Meta')
   } finally {
     await run.close()
   }

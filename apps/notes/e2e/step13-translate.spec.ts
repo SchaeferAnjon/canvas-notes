@@ -8,7 +8,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { gitStatus, launch, openNote, type Running, rail, tabOn, widenRight } from './app'
+import { clickWebPlugin, gitStatus, launch, openNote, type Running, rail, tabOn, widenRight } from './app'
 
 const SRC = {
   h: 'Lecture 7: Eigenvalues and Eigenvectors',
@@ -73,19 +73,19 @@ const web = (page: Page) => page.getByRole('complementary', { name: '网页' })
  */
 const trIcon = (page: Page) => web(page).locator('.wactions [data-plugin="translate"]')
 const menuBtn = trIcon
-// 合成「视频和翻译」以后（task-m73jf）小窗叫「视频和翻译」；文章页上开关是大按钮「翻译这一页 / 恢复原文」（点了小窗收起）
-const menu = (page: Page) => page.getByRole('dialog', { name: '视频和翻译', exact: true })
+// 翻译拆回单独一颗以后（task-0cdg7）小窗叫「翻译」；大按钮「翻译网页 / 显示原文 / 重试」，点了小窗不收（右上写进度）
+const menu = (page: Page) => web(page).getByRole('dialog', { name: '翻译', exact: true })
+/** 设置整页（和小窗同名，在网页栏外面） */
+const settingsPage = (page: Page) => page.getByRole('dialog', { name: '翻译', exact: true }).filter({ has: page.getByTestId('settings-head') })
 const badge = (page: Page) => trIcon(page).getByTestId('badge-translate')
-/** 以前点地址栏里的开关：现在是小窗里的大按钮「翻译这一页 / 恢复原文」（点了小窗收起）；小窗本来开着就再开回来 */
+/** 开翻译小窗：那一排放不下（配了对，地址框多了配对小牌）时翻译那颗收在拼图里，从拼图里点 */
+const openTr = (page: Page) => clickWebPlugin(page, 'translate', '翻译')
+/** 以前点地址栏里的开关：现在是小窗里的大按钮「翻译网页 / 显示原文」（点了小窗不收）；小窗本来关着就按完 Esc 收起 */
 async function toggleTr(page: Page) {
   const was = await menu(page).count()
-  if (!was) await trIcon(page).click()
-  await menu(page).getByRole('button', { name: /^(翻译这一页|恢复原文)/ }).click()
-  await expect(menu(page)).toHaveCount(0)
-  if (was) {
-    await trIcon(page).click()
-    await expect(menu(page)).toBeVisible()
-  }
+  if (!was) await openTr(page)
+  await menu(page).getByRole('button', { name: /^(翻译网页|显示原文)/ }).click()
+  await expect(menu(page)).toBeVisible()
   if (!was) {
     await page.keyboard.press('Escape')
     await expect(menu(page)).toHaveCount(0)
@@ -125,7 +125,7 @@ async function guestRect(page: Page, code: string) {
   return { x: w.x + r.x + r.width / 2, y: w.y + r.y + r.height / 2 }
 }
 
-test('菜单：小箭头开菜单换语言、对照 / 只看译文、七种样式，网页上马上变、菜单不关；改了就记住，下次点开关按上次的翻；点外面、Esc、再点箭头都关', async () => {
+test('小窗：换语言、对照 / 只看译文、七种样式（点开带预览的七格），网页上马上变、小窗不关；改了就记住，下次按上次的翻；点外面、Esc、再点图标都关', async () => {
   const run = await launch({ 'a.md': '# a\n' }, { CN_AI_FAKE: '1', CN_AI_FAKE_DELAY_MS: '200' })
   const { page } = run
   try {
@@ -134,9 +134,11 @@ test('菜单：小箭头开菜单换语言、对照 / 只看译文、七种样�
     await menuBtn(page).click()
     await expect(menu(page)).toBeVisible()
     await expect(menuBtn(page)).toHaveAttribute('aria-expanded', 'true')
-    await expect(menu(page).getByRole('button', { name: /^翻译这一页/ })).toBeVisible()
-    await menu(page).getByRole('combobox', { name: '翻成' }).selectOption('ja')
-    await expect(menu(page).getByRole('combobox', { name: '翻成' })).toHaveValue('ja')
+    await expect(menu(page).getByRole('button', { name: /^翻译网页/ })).toBeVisible()
+    // 翻译对象那一格：网页、名字、网站
+    await expect(menu(page).getByRole('group', { name: '翻译对象' })).toContainText('网页')
+    await menu(page).getByRole('combobox', { name: '翻译成' }).selectOption('ja')
+    await expect(menu(page).getByRole('combobox', { name: '翻译成' })).toHaveValue('ja')
     await expect.poll(() => savedSettings(run).target).toBe('ja')
     // 再点箭头关
     await menuBtn(page).click()
@@ -150,10 +152,10 @@ test('菜单：小箭头开菜单换语言、对照 / 只看译文、七种样�
     // 菜单里换回简体中文：先出「翻译中…」再重翻；菜单不关
     await menuBtn(page).click()
     await expect(menu(page).locator('.vtp-lang .src')).toHaveText('English')
-    await menu(page).getByRole('combobox', { name: '翻成' }).selectOption('zh-CN')
+    await menu(page).getByRole('combobox', { name: '翻译成' }).selectOption('zh-CN')
     await expect.poll(() => trOf(page, 'p1'), { timeout: 2000 }).toBe('翻译中…')
     await expect.poll(() => trOf(page, 'p1')).toBe(fake(SRC.p1))
-    await expect(menu(page).getByRole('combobox', { name: '翻成' })).toHaveValue('zh-CN')
+    await expect(menu(page).getByRole('combobox', { name: '翻译成' })).toHaveValue('zh-CN')
     await expect(menu(page)).toBeVisible()
     // 默认样式淡色：译文比原文淡一档
     expect(await attrOf(page, 'p1', 'data-s')).toBe('plain')
@@ -168,8 +170,12 @@ test('菜单：小箭头开菜单换语言、对照 / 只看译文、七种样�
       ['淡化原文', 'fade', async () => expect(await guest(page, `document.getElementById('p1').hasAttribute('data-cn-fade')`)).toBe(true)],
       ['模糊自测', 'blur', async () => expect.poll(() => css(page, '#p1 cn-tr', 'filter')).toBe('blur(5px)')],
     ]
-    for (const [, id, check] of styles) {
-      await menu(page).getByRole('combobox', { name: '译文样式' }).selectOption(id)
+    // 「译文样式」那一行点开：七格，一格一个小预览
+    await menu(page).getByRole('button', { name: /^译文样式/ }).click()
+    await expect(menu(page).getByRole('radiogroup', { name: '译文样式' }).getByRole('radio')).toHaveCount(7)
+    for (const [name, id, check] of styles) {
+      await menu(page).getByRole('radiogroup', { name: '译文样式' }).getByRole('radio', { name }).click()
+      await expect(menu(page).getByRole('radio', { name })).toHaveAttribute('aria-checked', 'true')
       await expect.poll(() => attrOf(page, 'p1', 'data-s')).toBe(id)
       await check()
     }
@@ -198,21 +204,22 @@ test('菜单：小箭头开菜单换语言、对照 / 只看译文、七种样�
     await menu(page).getByRole('radio', { name: '只看译文' }).click()
     await expect.poll(() => css(page, '#p1 cn-orig', 'display')).toBe('none')
     expect(await attrOf(page, 'p1', 'data-s')).toBeNull()
-    await expect(menu(page).getByRole('combobox', { name: '译文样式' })).toBeDisabled()
+    await expect(menu(page).getByRole('button', { name: /^译文样式/ })).toBeDisabled()
+    await expect(menu(page).getByRole('radiogroup', { name: '译文样式' })).toHaveCount(0)
     await menu(page).getByRole('radio', { name: '对照' }).click()
     await expect.poll(() => guest(page, `document.querySelectorAll('cn-orig').length`)).toBe(0)
     // 点菜单外面关
     await page.locator('.pane:not([hidden])').click({ position: { x: 200, y: 300 } })
     await expect(menu(page)).toHaveCount(0)
 
-    // 恢复原文；重开软件后设置还在：点开关直接按上次的样式翻
+    // 显示原文；设置还在：再翻直接按上次的样式
     await toggleTr(page)
     await expect.poll(() => guest(page, `document.querySelectorAll('cn-tr').length`)).toBe(0)
     expect(savedSettings(run)).toMatchObject({ target: 'zh-CN', display: 'below', style: 'blur' })
-    // ⌘F 里「翻成…」打开同一个菜单
+    // ⌘F 里「翻译成…」打开同一个小窗
     await page.keyboard.press('Meta+f')
-    await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('翻成')
-    await expect(page.getByRole('option', { name: /翻成…/ })).toBeVisible()
+    await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('翻译成')
+    await expect(page.getByRole('option', { name: /翻译成…/ })).toBeVisible()
     await page.keyboard.press('Enter')
     await expect(menu(page)).toBeVisible()
   } finally {
@@ -220,7 +227,7 @@ test('菜单：小箭头开菜单换语言、对照 / 只看译文、七种样�
   }
 })
 
-test('没翻成：按钮不再亮紫色、不写「双语对照中」，写「没翻成」带红点；段落下一行固定 12px「没翻成 · 重试」；菜单里写原因和办法（怎么登录、改用 Codex）', async () => {
+test('没翻成：图标角标「!」，小窗右上红字「N 段未翻译」、大按钮变「重试」；段落下一行固定 12px「没翻成 · 重试」；小窗里写原因和办法（登录方法、改用 Codex）', async () => {
   const run = await launch({ 'a.md': '# a\n' }, { CN_AI_FAKE: '1', CN_AI_FAKE_DELAY_MS: '100', CN_TR_FAKE_FAIL: 'claude=Claude Code 没答完：Invalid API key · Please run /login' })
   const { page } = run
   try {
@@ -229,20 +236,22 @@ test('没翻成：按钮不再亮紫色、不写「双语对照中」，写「�
     await openWeb(page, `${base}/lecture`)
     await toggleTr(page)
     await expect.poll(() => trOf(page, 'p1')).toBe('没翻成 · 重试')
-    // 彩色那颗：不画开着的短线，角标一个「!」（读屏念「没翻成」）
+    // 彩色那颗：角标一个「!」（读屏念「未翻译」）
     await expect(badge(page)).toHaveText('!')
-    await expect(badge(page)).toHaveAttribute('aria-label', '没翻成')
+    await expect(badge(page)).toHaveAttribute('aria-label', '未翻译')
     // 标题下面那行也是 12px，不跟 h1 放大；悬停写原因
     expect(await css(page, '#h cn-tr', 'fontSize')).toBe('12px')
     expect(await guest(page, `document.querySelector('#h cn-tr').title`)).toBe('Claude Code 尚未登录。点「重试」再翻这一段')
     // 菜单不自己弹出来；点开才看到原因
     await expect(menu(page)).toHaveCount(0)
     await menuBtn(page).click()
-    const alert = menu(page).getByRole('alert', { name: '没翻成的原因' })
-    await expect(alert).toContainText('段没翻成：Claude Code 尚未登录')
+    const alert = menu(page).getByRole('alert', { name: '未翻译的原因' })
+    await expect(alert).toContainText('段未翻译：Claude Code 尚未登录')
     await expect(alert).toContainText('设置里指定了只用 Claude Code。')
-    await expect(menu(page).locator('.ps-ft')).toContainText('指定用 Claude Code')
-    await alert.getByRole('button', { name: '怎么登录' }).click()
+    await expect(menu(page).locator('.ps-st')).toHaveText(/\d+ 段未翻译/)
+    await expect(menu(page).getByRole('button', { name: /^重试/ })).toBeVisible()
+    await expect(menu(page).locator('.ps-ft')).toContainText('Claude Code')
+    await alert.getByRole('button', { name: '登录方法' }).click()
     await expect(alert).toContainText('打开「终端」，输入 claude 并回车')
     // 改用 Codex：设置切成指定 Codex，失败的段重翻
     await alert.getByRole('button', { name: '改用Codex' }).click()
@@ -280,7 +289,7 @@ test('一个能用的都没有：一按就打开菜单说原因，不往段落�
     await openWeb(page, `${base}/lecture`)
     // 点开关（小窗里那个）：没有能用的，小窗留着说原因
     await trIcon(page).click()
-    await menu(page).getByRole('button', { name: /^翻译这一页/ }).click()
+    await menu(page).getByRole('button', { name: /^翻译网页/ }).click()
     await expect(menu(page)).toBeVisible()
     const alert = menu(page).getByRole('alert')
     await expect(alert).toContainText('现在没有能翻的')
@@ -289,9 +298,9 @@ test('一个能用的都没有：一按就打开菜单说原因，不往段落�
     await expect(badge(page)).toHaveText('!')
     expect(await guest(page, `document.querySelectorAll('cn-tr').length`)).toBe(0)
 
-    // 去设置：视频和翻译的设置整页「翻译服务」那一页（task-m73jf），最上面同样一块，「填 DeepSeek Key」展开那一行、光标在框里
+    // 去设置：翻译的设置整页「翻译服务」那一页，最上面同样一块，「填 DeepSeek Key」展开那一行、光标在框里
     await alert.getByRole('button', { name: '去设置' }).click()
-    const set = page.getByRole('dialog', { name: '视频和翻译', exact: true })
+    const set = settingsPage(page)
     await expect(set.getByTestId('settings-head').locator('h2')).toHaveText('翻译服务')
     await expect(set.getByRole('alert', { name: '现在没有能翻的' })).toBeVisible()
     await set.getByRole('button', { name: '填写 DeepSeek Key' }).click()
@@ -315,7 +324,7 @@ test('一个能用的都没有：一按就打开菜单说原因，不往段落�
     expect(apiSeen.at(-1)).toEqual({ auth: `Bearer ${KEY}`, model: 'deepseek-flash' })
     // 试一句：用现在的设置
     await set.getByRole('button', { name: '测试', exact: true }).click()
-    await expect(set.getByRole('status').filter({ hasText: '答的' })).toContainText('DeepSeek API答的')
+    await expect(set.locator('[data-row="trTry"]').getByRole('status')).toContainText(/DeepSeek API · [\d.]+ 秒 · eigenvalue → 特征值/)
     await expect(set.getByRole('alert', { name: '现在没有能翻的' })).toHaveCount(0)
     await page.keyboard.press('Escape')
     await expect(set).toHaveCount(0)
@@ -328,10 +337,10 @@ test('一个能用的都没有：一按就打开菜单说原因，不往段落�
     apiMode = '401'
     await page.keyboard.press('Meta+,')
     await page.getByRole('dialog', { name: '设置' }).getByRole('button', { name: '插件' }).click()
-    await page.getByRole('dialog', { name: '设置' }).getByRole('button', { name: '视频和翻译 设置' }).click()
-    const set2 = page.getByRole('dialog', { name: '视频和翻译', exact: true })
+    await page.getByRole('dialog', { name: '设置' }).getByRole('button', { name: '翻译 设置' }).click()
+    const set2 = settingsPage(page)
     await set2.getByRole('navigation').getByRole('button', { name: '翻译服务', exact: true }).click()
-    await set2.getByRole('listitem', { name: 'DeepSeek' }).getByRole('button', { name: '换 Key' }).click()
+    await set2.getByRole('listitem', { name: 'DeepSeek' }).getByRole('button', { name: '更换 Key' }).click()
     await set2.getByRole('button', { name: '测试连接' }).click()
     await expect(set2.getByRole('status').filter({ hasText: 'Key 无效' })).toHaveText('Key 无效（401），请到 DeepSeek 检查是否拷贝完整')
     await expect(set2.getByRole('listitem', { name: 'DeepSeek' })).toContainText('Key 不对')
@@ -344,7 +353,7 @@ test('一个能用的都没有：一按就打开菜单说原因，不往段落�
   }
 })
 
-test('设置 › 翻译用什么：自动 / 指定一个，拖动换顺序，记在设置里', async () => {
+test('翻译 › 设置 › 翻译服务：选择方式（指定一家 / 自动切换），上移下移换顺序，记在设置里；指定一家时写着现在的模型，能跳到 设置 › AI', async () => {
   const run = await launch({ 'a.md': '# a\n' }, { CN_AI_FAKE: '1', CN_TR_FAKE_CLI: 'claude=login,gemini=missing' })
   const { page } = run
   try {
@@ -352,25 +361,36 @@ test('设置 › 翻译用什么：自动 / 指定一个，拖动换顺序，记
     await page.evaluate(() => window.cnPlugins.setSettings('translate', { engineMode: 'auto' }))
     await page.keyboard.press('Meta+,')
     await page.getByRole('dialog', { name: '设置' }).getByRole('button', { name: '插件' }).click()
-    await page.getByRole('dialog', { name: '设置' }).getByRole('button', { name: '视频和翻译 设置' }).click()
-    const set = page.getByRole('dialog', { name: '视频和翻译', exact: true })
+    await page.getByRole('dialog', { name: '设置' }).getByRole('button', { name: '翻译 设置' }).click()
+    const set = settingsPage(page)
     await set.getByRole('navigation').getByRole('button', { name: '翻译服务', exact: true }).click()
-    const list = set.getByRole('list', { name: '翻译引擎' })
-    await expect(list.getByRole('listitem')).toHaveText([/1.*Claude Code.*未登录.*怎么登录/, /2.*Codex.*使用中.*可用/, /3.*Gemini CLI.*未安装.*安装方法/, /4.*OpenCode/, /5.*DeepSeek.*未设置 Key/, /6.*智谱GLM.*未设置 Key/])
-    // 怎么登录：展开命令
-    await list.getByRole('listitem', { name: 'Claude Code' }).getByRole('button', { name: '怎么登录' }).click()
+    const list = set.getByRole('list', { name: '翻译服务' })
+    await expect(list.getByRole('listitem')).toHaveText([/1.*Claude Code.*本机命令行.*未登录.*登录方法/, /2.*Codex.*使用中.*可用/, /3.*Gemini CLI.*未安装.*安装方法/, /4.*OpenCode/, /5.*DeepSeek.*API.*未设置 Key/, /6.*智谱GLM.*未设置 Key/])
+    await expect(set.getByText('从上到下用第一家可用的；出错时换下一家')).toBeVisible()
+    // 登录方法：展开命令
+    await list.getByRole('listitem', { name: 'Claude Code' }).getByRole('button', { name: '登录方法' }).click()
     await expect(set.getByText('打开「终端」，输入 claude 并回车')).toBeVisible()
-    // 拖 DeepSeek 到最上面
-    await list.getByLabel('拖动 DeepSeek 换顺序').dragTo(list.getByRole('listitem', { name: 'Claude Code' }))
+    // DeepSeek 往上挪 4 格到最上面；第一家的「上移」点不了，最后一家的「下移」点不了
+    for (let i = 0; i < 4; i++) await list.getByRole('button', { name: 'DeepSeek 上移' }).click()
     await expect.poll(() => savedSettings(run).engineOrder).toEqual(['deepseek', 'claude', 'codex', 'gemini', 'opencode', 'zhipu'])
     await expect(list.getByRole('listitem').first()).toContainText('DeepSeek')
-    // 指定一个：单选
-    await set.getByRole('radiogroup', { name: '怎么选翻译引擎' }).getByRole('radio', { name: '指定引擎' }).click()
-    const radios = set.getByRole('radiogroup', { name: '翻译引擎', exact: true })
+    await expect(list.getByRole('button', { name: 'DeepSeek 上移' })).toBeDisabled()
+    await expect(list.getByRole('button', { name: '智谱GLM 下移' })).toBeDisabled()
+    // 底下提示条「已保存 · 翻译服务的顺序已更改」，撤销一次回到上一步
+    await expect(page.getByTestId('settings-toast')).toContainText('已保存 · 翻译服务的顺序已更改')
+    await page.getByTestId('settings-toast').getByRole('button', { name: '撤销' }).click()
+    await expect.poll(() => savedSettings(run).engineOrder).toEqual(['claude', 'deepseek', 'codex', 'gemini', 'opencode', 'zhipu'])
+    // 指定一家：单选
+    await set.getByRole('radiogroup', { name: '选择方式' }).getByRole('radio', { name: '指定一家' }).click()
+    const radios = set.getByRole('radiogroup', { name: '翻译服务', exact: true })
     await radios.getByRole('radio', { name: 'OpenCode' }).click()
     await expect(radios.getByRole('radio', { name: 'OpenCode' })).toHaveAttribute('aria-checked', 'true')
     await expect.poll(() => savedSettings(run)).toMatchObject({ engineMode: 'pick', pick: 'opencode' })
-    await expect(set.getByText('仅使用所选引擎，出错时提示')).toBeVisible()
+    await expect(set.getByText('只用选中的那一家；出错时不换别家')).toBeVisible()
+    // 命令行那几家：多一组「模型」，写着现在用的；「在设置 › AI 中修改」跳到 设置 › AI 的翻译那一行
+    await expect(set.locator('[data-row="trModel"]')).toContainText('OpenCode')
+    await set.getByRole('button', { name: '在设置 › AI 中修改' }).click()
+    await expect(page.locator('[data-row="fTrans"]')).toBeVisible()
   } finally {
     await run.close()
   }
@@ -402,7 +422,8 @@ test('整页剪藏带上译文：默认关只存原文；菜单里打开，每�
     expect(off.note).not.toContain('带了译文')
 
     // 小窗里「剪藏时带上译文」（原来菜单里的「整页剪藏包含译文」，task-m73jf）
-    await menuBtn(page).click()
+    // 剪过一次这一页就配了对：地址框多了配对小牌，380 宽时翻译那颗收进拼图
+    if (!(await menu(page).count())) await openTr(page)
     const sw = menu(page).getByRole('switch', { name: '剪藏时带上译文' })
     await expect(sw).toHaveAttribute('aria-checked', 'false')
     await sw.click()
@@ -415,14 +436,14 @@ test('整页剪藏带上译文：默认关只存原文；菜单里打开，每�
     expect(on.md).toContain(`${SRC.p1}\n\n> ${fake(SRC.p1)}`)
     expect(on.md).toContain(`> ${fake(SRC.li)}`)
     await expect(page.getByTestId('toast')).toContainText('· 带了译文')
-    expect(savedSettings(run).clipWithTranslation).toBe(true)
+    await expect.poll(() => savedSettings(run).clipWithTranslation).toBe(true)
     expect(gitStatus(vault)).toBe('')
   } finally {
     await run.close()
   }
 })
 
-test('PDF：右栏网页打开 PDF 时 ⌘K 没有双语翻译；点网页栏那一颗、按 ⌥A 都只说一句翻不了、去 PDF 阅读器选一段「翻译」（PDF 对照读 2026-11-18 删了，不再指过去）', async () => {
+test('PDF：右栏网页打开 PDF 时 ⌘K 没有「翻译网页」；点网页栏那一颗、按 ⌥A 都只说一句翻不了、去 PDF 阅读器选一段「翻译」（PDF 对照读 2026-11-18 删了，不再指过去）', async () => {
   const run = await launch({ 'a.md': '# a\n' }, { CN_AI_FAKE: '1' })
   const { page } = run
   try {
@@ -440,16 +461,16 @@ test('PDF：右栏网页打开 PDF 时 ⌘K 没有双语翻译；点网页栏那
     // PDF 上点那一颗：不开小窗，说一句翻不了
     await trIcon(page).click()
     await expect(menu(page)).toHaveCount(0)
-    await expect(page.locator('.toast-cn')).toHaveText(/这是 PDF，网页双语翻译无法翻译/)
+    await expect(page.locator('.toast-cn')).toHaveText(/这是 PDF，网页翻译无法翻译/)
     await page.keyboard.press('Meta+k')
     const pal = page.getByRole('dialog', { name: '搜索和命令' })
-    await pal.getByRole('textbox').fill('双语翻译')
-    await expect(pal.getByRole('option').filter({ hasText: /双语翻译这个网页/ })).toHaveCount(0)
+    await pal.getByRole('textbox').fill('翻译网页')
+    await expect(pal.getByRole('option').filter({ hasText: /^翻译网页/ })).toHaveCount(0)
     await page.keyboard.press('Escape')
     await expect(pal).toBeHidden()
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
     await page.keyboard.press('Alt+KeyA')
-    await expect(page.locator('.toast-cn')).toHaveText(/这是 PDF，网页双语翻译无法翻译。添加到库中用 PDF 阅读器打开，选中一段后点「翻译」/)
+    await expect(page.locator('.toast-cn')).toHaveText(/这是 PDF，网页翻译无法翻译。添加到库中用 PDF 阅读器打开，选中一段后点「翻译」/)
     await expect(page.locator('.toast-cn')).not.toContainText('对照读')
     // 回到普通网页：点那一颗又是小窗
     await addr.fill(`${base}/en`)

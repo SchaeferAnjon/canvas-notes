@@ -3,6 +3,8 @@
  * 网页视频框一块问的问框（file-side.tsx，task-p90ra）。问的是同一个 ai:side、同一个旁支编号（这篇、那一句、第一问），
  * 所以在哪开、在哪接着问都是同一条旁支；改过的名字记在这台 Mac 上，三处一样。
  */
+import type { Mention } from '@cn/ai-chat/mentions'
+import { withMentions } from './chat-side'
 import { aiBodyOf, type DocAiBlock, docAiBlocks, foldQuote, locateQuote, sideInsert } from '@cn/format'
 import type { AiPick } from '@cn/ai-engines/shared'
 import type { Material } from '../../shared/materials'
@@ -99,6 +101,8 @@ export async function askSide(o: {
   body?: string
   where: string
   mats: Material[]
+  /** 旁支输入框里 @ 点名的文档（交给 AI） */
+  mentions?: readonly Mention[]
   how: { engine: AiPick['engine']; req: { model?: string; effort?: string } }
 }): Promise<{ text: string; error?: string }> {
   const history = [
@@ -116,7 +120,7 @@ export async function askSide(o: {
       place: { key: `file:${o.path}`, label: o.title },
       text: o.q,
       side: { id: sid, quote: o.quote, history, fresh: true, where: o.where },
-      context: { tab: { type: 'note', title: o.title, path: o.path, mode: 'doc' }, web: { open: false, url: null } },
+      context: withMentions({ tab: { type: 'note', title: o.title, path: o.path, mode: 'doc' }, web: { open: false, url: null } }, o.mentions ?? []),
       ...o.how.req,
       ...(pasted.length ? { pasted } : {}),
       ...(o.mats.length ? { mats: o.mats } : {}),

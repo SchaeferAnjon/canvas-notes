@@ -7,7 +7,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import type { Server } from 'node:http'
 import { dirname, join } from 'node:path'
-import { launch, openNote, pane, rail, type Running } from './app'
+import { launch, openNote, pane, rail, type Running, newTabButton } from './app'
 import { FAKE_VIDEO_ID, startFakeVideoSite } from './fixtures/fake-video'
 
 let server: Server
@@ -274,9 +274,9 @@ for (const skin of ['sky', 'petrol'] as const)
       await openNote(page, '看视频的笔记')
       await openVideo(page)
       // 再开两个网页标签，回到视频
-      await web(page).getByRole('button', { name: '新标签页' }).click()
+      await newTabButton(page).click()
       await go(page, `${base}/nothing`)
-      await web(page).getByRole('button', { name: '新标签页' }).click()
+      await newTabButton(page).click()
       await go(page, `${base}/other`)
       await web(page).getByRole('tablist', { name: '标签页' }).getByRole('tab').first().click()
       await expect(strip(page)).toBeVisible({ timeout: 15_000 })
@@ -291,10 +291,10 @@ for (const skin of ['sky', 'petrol'] as const)
       expect(Math.round((await other.boundingBox())!.width)).toBeLessThanOrEqual(32)
       await expect(strip(page).getByRole('button', { name: '记下这一刻' }).locator('.lbl')).toBeHidden()
       await expect(strip(page).getByRole('button', { name: '字幕', exact: true }).locator('.lbl')).toBeHidden()
-      // 右端「剪藏到」拿掉了（去剪藏的小窗，task-m73jf），换成「⋯」（开「视频和翻译」的小窗）和 ×（收起这一条）：380 宽时两颗都在
+      // 右端「剪藏到」拿掉了（去剪藏的小窗，task-m73jf），换成「⋯」（开「视频」的小窗）和 ×（收起这一条）：380 宽时两颗都在
       await expect(strip(page).getByRole('button', { name: /^剪藏到/ })).toHaveCount(0)
-      await expect(strip(page).getByRole('button', { name: '视频和翻译', exact: true })).toBeVisible()
-      await expect(strip(page).getByRole('button', { name: '隐藏视频工具' })).toBeVisible()
+      await expect(strip(page).getByRole('button', { name: '视频', exact: true })).toBeVisible()
+      await expect(strip(page).getByRole('button', { name: '隐藏视频条' })).toBeVisible()
       await page.getByTestId('web-fold').click()
       await expectTop(page, 70)
       await fitsInPanel(page, folded(page).locator(':scope > :not([data-testid="vhair"])'))

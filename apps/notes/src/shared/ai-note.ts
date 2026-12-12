@@ -90,7 +90,11 @@ export interface NoteAskRequest {
   user: ReadingMsg
   ai: ReadingMsg
   /** 旁支：选中的那一句、它那一问的原话、那一问的回答编号 */
-  side?: { quote: string; parent?: string; of: number }
+  /**
+   * 旁支：选中的那一句、它那一问的原话、那一问的回答编号；prev 是这条旁支前几轮回答的编号、first 是它的第一问
+   * （挂在被问那条回答下面写成 [!side] 块，接着问的接在同一条后面，task-f4tbd）
+   */
+  side?: { quote: string; parent?: string; of: number; prev?: number[]; first?: string }
   /** 二级标题、第几页（after 主进程自己认） */
   place: AskPlace
   /** 来源行（网页那一段、视频那一秒）：label 写的字、url 原样的网址；PDF、库里的 HTML 不用给，主进程照那一页那一块写 */

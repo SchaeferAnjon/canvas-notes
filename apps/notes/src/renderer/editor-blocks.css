@@ -750,6 +750,11 @@
   background: #fff;
   box-shadow: 0 0 0 1px var(--line2);
 }
+/* 课程笔记每段的关键画面（task-29yit）：整张显示，不按普通图的 220 高裁（课件标题在画面上沿，裁掉一截就看不全） */
+.doc .cm-image img.keyframe {
+  max-height: none;
+  object-fit: contain;
+}
 .doc .cm-image img.jump {
   cursor: pointer;
 }

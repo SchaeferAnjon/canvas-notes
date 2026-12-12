@@ -1,4 +1,6 @@
 import { composing } from './ime'
+import { smartZoomOn } from './pane-zoom'
+import { type SmartMem, smartToggle } from '../shared/zoom-steps'
 import { accelFor, isKey, keyFor } from './keys'
 import {
   appendBlock,
@@ -62,7 +64,7 @@ import { BoardFind } from './find/BoardFind'
 import { app } from './ctx/actions'
 import { align, duplicateCard, intoNewColumn, takeOut, tidyGrid } from './ctx/board-ops'
 import { type MenuEntry, showMenu } from './ctx/menu'
-import { clampZoom, fitZoom, stepZoom, wheelZoom } from './board-zoom'
+import { clampZoom, fitZoom, stepZoom, wheelZoom, ZOOM_MAX } from './board-zoom'
 import { AiActLayer } from './ai-act'
 import { inboxOf, InboxPop, useInboxOpen } from './doc-board/inbox'
 import type { EditorView } from '@codemirror/view'
@@ -268,7 +270,20 @@ export function BoardView(props: BoardViewProps) {
   useEffect(() => {
     const w = wrap.current
     if (!w) return
+    const smart: SmartMem = { from: null, to: null }
     const onWheel = (e: WheelEvent) => {
+      // 两指轻点两下（Chromium 先发一下按着 Ctrl、deltaY 为 0、可取消的滚轮，task-7wj77）：以指针为中心放大一倍，再点两下回到原来
+      if (e.ctrlKey && e.deltaY === 0 && e.deltaX === 0) {
+        if (!e.cancelable) return
+        e.preventDefault()
+        const at = { x: e.clientX, y: e.clientY }
+        void smartZoomOn().then((on) => {
+          if (!on) return
+          const cur = liveZoom.current
+          zoomRef.current.zoomTo(smartToggle(smart, cur, Math.min(ZOOM_MAX, cur * 2)), at)
+        })
+        return
+      }
       if (!e.ctrlKey && !e.metaKey) return
       e.preventDefault()
       zoomRef.current.zoomTo(wheelZoom(liveZoom.current, e.deltaY), { x: e.clientX, y: e.clientY })

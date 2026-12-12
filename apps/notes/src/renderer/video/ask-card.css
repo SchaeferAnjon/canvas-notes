@@ -319,6 +319,8 @@
 
 /* ---------- 输入框：多行（最多 4 行再滚），底下谁来答 · 模型 · effort ……发送 ---------- */
 .ak-in {
+  /* @ 候选（.aiin-at）贴在它上面 */
+  position: relative;
   flex: none;
   min-width: 0;
   margin: 0 10px;

@@ -3,7 +3,11 @@
  * 点了打开设置、翻到那页、那一行闪 1.6 秒（App 听 cn:open-settings）。
  * 反过来，设置里「去那里」的几处（网页「⋯ › 插件」、视频条的字幕菜单）由 App 发下面两个事件，开着的那一格接住（preventDefault）。
  */
+import type { SettingsPageId } from '../../shared/settings-index'
+
 export const openSettingsAt = (row: string) => window.dispatchEvent(new CustomEvent('cn:open-settings', { detail: { row } }))
+/** 打开设置、翻到那一页（插件设置整页里「打开 设置 › Chrome 扩展程序」、Chrome 扩展程序小窗里的「设置」） */
+export const openSettingsPage = (page: SettingsPageId) => window.dispatchEvent(new CustomEvent('cn:open-settings', { detail: page }))
 
 /** 右栏网页打开「⋯ › 插件」那一块 */
 export const WEB_EXTENSIONS_EVENT = 'cn:web-extensions'

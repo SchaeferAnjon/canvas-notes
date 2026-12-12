@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>SVM 的马路 · 拖 C 看路宽</title>
+<style>
+html,body{margin:0;color:var(--cn-text);font:13px/1.5 -apple-system,"PingFang SC",sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{padding:6px 4px 4px}
+svg{display:block;width:100%;height:auto;touch-action:none}
+.row{display:flex;align-items:center;gap:10px;margin-top:6px;flex-wrap:wrap}
+.row label{color:var(--cn-text-2)}
+input[type=range]{flex:1;min-width:120px;accent-color:var(--cn-acc)}
+.num{font-variant-numeric:tabular-nums;color:var(--cn-text)}
+.legend{display:flex;gap:14px;color:var(--cn-text-2);font-size:12px;margin-top:4px;flex-wrap:wrap}
+.legend i{display:inline-block;width:10px;height:10px;margin-right:5px;vertical-align:-1px}
+</style></head><body><div class="wrap">
+<svg id="s" viewBox="0 0 560 256" role="img" aria-label="SVM 的马路示意图">
+  <rect id="road" y="18" height="200" rx="2"/>
+  <line id="mid" y1="14" y2="222" stroke-width="2"/>
+  <line id="l1" y1="14" y2="222" stroke-dasharray="5 4" stroke-width="1.2"/>
+  <line id="l2" y1="14" y2="222" stroke-dasharray="5 4" stroke-width="1.2"/>
+  <g id="pts"></g><g id="xi"></g>
+  <text id="tw" y="248" text-anchor="middle" font-size="12"></text>
+</svg>
+<div class="row"><label for="c">C（罚得多重）</label><input id="c" type="range" min="0" max="100" value="45"><span class="num" id="cv"></span></div>
+<div class="legend"><span><i style="border-radius:50%;background:var(--cn-c1)"></i>良性 y = −1</span><span><i style="background:var(--cn-c2)"></i>恶性 y = +1</span><span><i style="background:var(--cn-fill);border:1px solid var(--cn-line)"></i>马路（间隔）</span><span>拖动红框那个点试试</span></div>
+</div>
+<script>
+const S=document.getElementById('s'),P=document.getElementById('pts'),X=document.getElementById('xi'),C=document.getElementById('c');
+const cx=280,unit=46;
+const pts=[{x:-4.6,y:-1,h:70},{x:-3.6,y:-1,h:150},{x:-2.9,y:-1,h:110},{x:-2.2,y:-1,h:60},{x:-1.4,y:-1,h:170},
+{x:1.5,y:1,h:80},{x:2.4,y:1,h:160},{x:3.1,y:1,h:110},{x:4.2,y:1,h:60},{x:4.8,y:1,h:150},{x:-0.6,y:1,h:120,drag:true}];
+const v=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const ns=(t,a)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',t);for(const k in a)e.setAttribute(k,a[k]);return e};
+function draw(){
+  const k=560/Math.max(200,S.getBoundingClientRect().width), fs=(12*k).toFixed(1);
+  const t=C.value/100, Cv=Math.pow(10,-1+2*t), m=2.2-1.5*t; // 半个路宽（数据单位）
+  document.getElementById('cv').textContent='C = '+(Cv<1?Cv.toFixed(2):Cv.toFixed(1));
+  const road=document.getElementById('road');road.setAttribute('x',cx-m*unit);road.setAttribute('width',2*m*unit);road.setAttribute('fill',v('--cn-fill'));
+  for(const [id,x] of [['mid',0],['l1',-m],['l2',m]]){const l=document.getElementById(id);l.setAttribute('x1',cx+x*unit);l.setAttribute('x2',cx+x*unit);l.setAttribute('stroke',id==='mid'?v('--cn-text'):v('--cn-text-2'))}
+  P.innerHTML='';X.innerHTML='';let sum=0;
+  for(const p of pts){
+    const px=cx+p.x*unit, py=p.h, col=p.y<0?v('--cn-c1'):v('--cn-c2');
+    const xi=Math.max(0,1-p.y*p.x/m); sum+=xi;
+    const sv=Math.abs(Math.abs(p.x)-m)<0.25&&xi<0.05;
+    const e=p.y<0?ns('circle',{cx:px,cy:py,r:7}):ns('rect',{x:px-7,y:py-7,width:14,height:14,rx:2});
+    e.setAttribute('fill',col);e.setAttribute('fill-opacity',p.drag?0.25:0.85);
+    e.setAttribute('stroke',p.drag?v('--cn-red'):col);e.setAttribute('stroke-width',p.drag?2:1);
+    if(p.drag){e.style.cursor='grab';e.id='drag'}
+    P.appendChild(e);
+    if(sv)P.appendChild(ns('circle',{cx:px,cy:py,r:12,fill:'none',stroke:v('--cn-text-2'),'stroke-dasharray':'2 3'}));
+    if(xi>0.15){
+      const to=cx+p.y*m*unit;
+      X.appendChild(ns('line',{x1:px,y1:py-14,x2:to,y2:py-14,stroke:v('--cn-red'),'stroke-width':1.5,'marker-end':''}));
+      X.appendChild(ns('line',{x1:to,y1:py-18,x2:to,y2:py-10,stroke:v('--cn-red'),'stroke-width':1.5}));
+      const tx=ns('text',{x:(px+to)/2,y:py-20,'text-anchor':'middle','font-size':fs,fill:v('--cn-red')});tx.textContent='ξ = '+xi.toFixed(2);X.appendChild(tx);
+    }
+  }
+  const tw=document.getElementById('tw');tw.setAttribute('x',cx);tw.setAttribute('font-size',fs);tw.setAttribute('fill',v('--cn-text-2'));
+  tw.textContent='路宽 2/‖w‖ = '+(2*m).toFixed(1)+'　·　罚分 Σξ = '+sum.toFixed(2);
+}
+let dragging=false;
+S.addEventListener('pointerdown',e=>{if(e.target.id==='drag'){dragging=true;S.setPointerCapture(e.pointerId)}});
+S.addEventListener('pointermove',e=>{if(!dragging)return;const r=S.getBoundingClientRect();const x=(e.clientX-r.left)/r.width*560;const p=pts.find(q=>q.drag);p.x=Math.max(-5.5,Math.min(5.5,(x-cx)/unit));p.h=Math.max(20,Math.min(215,(e.clientY-r.top)/r.height*250));draw()});
+S.addEventListener('pointerup',()=>dragging=false);
+C.addEventListener('input',draw);
+addEventListener('message',e=>{if(e.data&&e.data.cnTheme)draw()});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',draw);
+draw();
+new ResizeObserver(draw).observe(S);
+</script></body></html>

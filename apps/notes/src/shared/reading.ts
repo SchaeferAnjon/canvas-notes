@@ -1,4 +1,5 @@
 /** 读 PDF 边读边问：界面和主进程之间来回传的东西 */
+import type { Mention } from '@cn/ai-chat/mentions'
 import type { AskSection, CardText, HlKind, PdfBlock, ReadAt, Rect } from '@cn/format'
 import { type FigureBox, parseFigureMark, stripFigureMark } from '@cn/format'
 import type { AiCommitFailed, CommitInfo } from './api'
@@ -58,6 +59,8 @@ export interface ReadingMsg {
   pasted?: string[]
   /** 用户这句引用的材料（多段引用方向 B）：text 里的 ①② 是它们的位置（笔记里写成 md 脚注 [^1]） */
   mats?: Material[]
+  /** 用户这句里 @ 点名的文档（@文档胶囊）：text 里的「@标题」是它们，消息里画成胶囊 */
+  mentions?: Mention[]
   /** AI 在回答里给的配图框（整页上的比例，CN-60） */
   fig?: FigureBox
   page?: number
@@ -90,6 +93,8 @@ export interface ReadingMsg {
   change?: { commit: CommitInfo; kinds: Record<string, string>; reverted?: CommitInfo; moved?: Record<string, string> }
   /** 改好了、提交没成功 */
   warn?: string
+  /** 回答下面那一行提示（这一问 AI 写进笔记的链接库里找不到：「库中未找到「…」」，task-r79us，同 AI 对话的 alert） */
+  alert?: string
   /**
    * / 命令自己说的「这次没做」（右栏没开着视频、还在读全文、AI 给的不对没写进去……）：照原话写，
    * 不当成 AI 没答出来、不给「再问一次」（task-s2mhv）。AI 那边真出错（没登录、断网）还是 error
@@ -184,6 +189,8 @@ export interface AskRequest {
    * 里面的图同时在 pasted 里（按顺序，排在框的那块后面）。后面记笔记写成 md 脚注 [^1] 用的也是它
    */
   mats?: Material[]
+  /** 这一问 @ 点名的文档（库里的路径）：给 AI 的话里写一行「用户 @ 点名的笔记：…」（同 AI 对话） */
+  mentions?: string[]
   /**
    * 公式那几块的截图（2026-11-24，renderer/reading/formula-crops.ts）：文字层里公式是拆散的，照版面框截下来带给 AI；
    * name 是 pasted/ 里的名字（排在框的那块、粘贴的图后面），what 是给 AI 说这张是什么（「第 3 页公式 (1)」）
@@ -200,6 +207,8 @@ export interface AskResult {
   failed?: AiCommitFailed
   /** 改名、挪动了的：新路径 → 旧路径 */
   moved?: Record<string, string>
+  /** 这一问 AI 写进笔记、库里找不到的链接（task-r79us，同 AI 对话的 TurnResult.missing） */
+  missing?: { path: string; label: string; href: string }[]
 }
 
 /** 边答边给：字，和动手的每一步（同 AI 对话的 AiEvent） */

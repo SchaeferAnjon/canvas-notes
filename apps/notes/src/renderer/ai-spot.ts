@@ -346,6 +346,8 @@ function wireEsc() {
     'keydown',
     (e) => {
       if (e.key !== 'Escape' || e.isComposing) return
+      // AI 输入框里的 @ 候选开着：esc 归它（收起候选），同 ai-act-store
+      if (document.querySelector('.aiin-at')) return
       let done = false
       for (const v of growingViews) done = finishView(v) || done
       done = finishCards() || done

@@ -1,12 +1,13 @@
 // AI 对话绑页面（方向 A「对话留着，页面认领」，2026-11-24，design/ai-bind-page/）：换页时右栏那段对话不换走；
-// 右栏空着（AI 收着，或这段没问过、输入框没字、没带引用）才接上这一页的对话；正聊着别的就只在头上露「这页有 N 段对话 · 打开 ⌥⌘J」。
+// 右栏空着（AI 收着，或这段没问过、输入框没字、没带引用）才接上这一页的对话；正聊着别的就留着它，「看得到」写这一页，⌄ 单子里「这页有 N 段对话 · 打开 ⌥⌘J」
+// （2026-12-12 起没有顶上「这是在《X》问的」横条，偏好「AI 看得到跟着眼前文档」）。
 // 「留在这个对话」那张表并进「这段 → 那页」表（主进程 userData/ai/chats/<库>/pages.json），本机 localStorage 的旧表搬一次。
 import { expect, test, type Page } from '@playwright/test'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { launch, leftView, openNote, tabOn } from './app'
+import { launch, leftView, openNote, seenAct, seenActText, tabOn } from './app'
 import { CLOCK } from './clock'
 
 const SHOTS = '/private/tmp/canvas-notes-visual/112-AI对话绑页面施工'
@@ -15,7 +16,9 @@ const files = { '甲篇.md': '# 甲篇\n\n甲的正文。\n', '乙篇.md': '# �
 
 const chat = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
 const tree = (page: Page) => page.locator('aside.side').getByRole('tree')
-const away = (page: Page) => chat(page).getByTestId('ai-away')
+/** 看着别处那段时「看得到」⌄ 单子里「切换到…」那一行的字；看着这一页自己的对话时是 null */
+const followText = (page: Page) => seenActText(chat(page))
+const seenTip = (page: Page) => chat(page).getByTestId('ai-sees').locator('.seen-row [data-seen="page"]')
 
 async function openDoc(page: Page, name: string) {
   if (name === '丁篇') {
@@ -34,7 +37,7 @@ async function ask(page: Page, text: string) {
   await expect(chat(page).getByTestId('ai-msg').last().locator('.txt')).toHaveText('这是测试回答（Claude Code）。', { timeout: 15_000 })
 }
 
-test('换页不换走正聊的那段，头上「这是在《甲篇》问的」；这页有对话时「这页有 1 段对话 · 打开」点了切过去；右栏空着时接上这页的对话、胶囊闪一下；输入框有字不接；AI 收着时打开是这页的', async () => {
+test('换页不换走正聊的那段，「看得到」写这一页；这页有对话时 ⌄ 单子里「这页有 1 段对话 · 打开」点了切过去；右栏空着时接上这页的对话、胶囊闪一下；输入框有字不接；AI 收着时打开是这页的', async () => {
   const run = await launch(files, { CN_AI_FAKE: '1' })
   const { page } = run
   try {
@@ -42,12 +45,12 @@ test('换页不换走正聊的那段，头上「这是在《甲篇》问的」�
     await page.keyboard.press('Meta+j')
     await ask(page, '甲篇讲了什么')
 
-    // 1. 换到乙篇：右栏还是甲篇那段，头上「这是在《甲篇》问的 · 切到《乙篇》的 AI ⌥⌘J」（乙篇还没对话）
+    // 1. 换到乙篇：右栏还是甲篇那段，「看得到」写乙篇，⌄ 单子里「切换到《乙篇》的 AI ⌥⌘J」（乙篇还没对话）
     await openDoc(page, '乙篇')
     await expect(chat(page).getByTestId('ai-conv')).toHaveText('甲篇')
     await expect(chat(page).locator('.um')).toHaveText(['甲篇讲了什么'])
-    await expect(away(page)).toHaveText('这是在《甲篇》问的切换到《乙篇》的 AI⌥⌘J')
-    await expect(chat(page).getByTestId('ai-sees')).toHaveCount(0)
+    await expect.poll(() => followText(page)).toBe('切换到《乙篇》的 AI ⌥⌘J')
+    await expect(seenTip(page)).toHaveAttribute('data-tip', '文档 · 乙篇')
     // 接着问还是甲篇那段
     await ask(page, '再说一点')
     await expect(chat(page).locator('.um')).toHaveText(['甲篇讲了什么', '再说一点'])
@@ -55,32 +58,30 @@ test('换页不换走正聊的那段，头上「这是在《甲篇》问的」�
     // 2. ⌥⌘J 切到乙篇的 AI：空的乙篇对话，问一句
     await page.keyboard.press('Alt+Meta+j')
     await expect(chat(page).getByTestId('ai-conv')).toHaveText('乙篇')
-    await expect(away(page)).toHaveCount(0)
+    await expect.poll(() => followText(page)).toBeNull()
     await expect(chat(page).getByTestId('ai-msg')).toHaveCount(0)
     await ask(page, '乙篇讲了什么')
 
-    // 3. 回到甲篇：正聊着乙篇，只出顶条「这页有 1 段对话 · 打开」，不打断
+    // 3. 回到甲篇：正聊着乙篇，不打断；「看得到」写甲篇，⌄ 单子里「这页有 1 段对话 · 打开 ⌥⌘J」
     await openDoc(page, '甲篇')
     await expect(chat(page).getByTestId('ai-conv')).toHaveText('乙篇')
-    await expect(away(page)).toHaveText('这是在《乙篇》问的这页有 1 段对话 · 打开⌥⌘J')
-    await expect(away(page).locator('.k')).toHaveText('⌥⌘J')
-    const bar = await away(page).getByTestId('ai-follow').boundingBox()
-    expect(Math.round(bar!.height)).toBe(22)
+    await expect(seenTip(page)).toHaveAttribute('data-tip', '文档 · 甲篇')
+    await expect.poll(() => followText(page)).toBe('这页有 1 段对话 · 打开 ⌥⌘J')
     // 点「打开」：切到甲篇的对话
-    await away(page).getByTestId('ai-follow').click()
+    await seenAct(chat(page))
     await expect(chat(page).getByTestId('ai-conv')).toHaveText('甲篇')
     await expect(chat(page).locator('.um')).toHaveText(['甲篇讲了什么', '再说一点'])
-    await expect(away(page)).toHaveCount(0)
+    await expect.poll(() => followText(page)).toBeNull()
 
     // 4. 到丙篇（甲篇那段留着）→ ⌥⌘J 换成丙篇的空对话；这时右栏算空着，换到乙篇就接上乙篇那段，胶囊闪一下
     await openDoc(page, '丙篇')
-    await expect(away(page)).toHaveText('这是在《甲篇》问的切换到《丙篇》的 AI⌥⌘J')
+    await expect.poll(() => followText(page)).toBe('切换到《丙篇》的 AI ⌥⌘J')
     await page.keyboard.press('Alt+Meta+j')
     await expect(chat(page).getByTestId('ai-conv')).toHaveText('丙篇')
     await openDoc(page, '乙篇')
     await expect(chat(page).getByTestId('ai-conv')).toHaveText('乙篇')
     await expect(chat(page).locator('.um')).toHaveText(['乙篇讲了什么'])
-    await expect(away(page)).toHaveCount(0)
+    await expect.poll(() => followText(page)).toBeNull()
     await expect(chat(page).getByTestId('ai-conv')).toHaveClass(/joined/)
     await expect(chat(page).getByTestId('ai-sees').locator('[data-seen="page"]')).toHaveAttribute('data-tip', '文档 · 乙篇')
 
@@ -89,16 +90,16 @@ test('换页不换走正聊的那段，头上「这是在《甲篇》问的」�
     await expect(chat(page).getByTestId('ai-conv')).toHaveText('乙篇')
     await page.keyboard.press('Alt+Meta+j')
     await expect(chat(page).getByTestId('ai-conv')).toHaveText('丙篇')
-    await expect(away(page)).toHaveCount(0)
+    await expect.poll(() => followText(page)).toBeNull()
     await chat(page).getByRole('textbox', { name: '问 AI' }).fill('打了一半')
     await openDoc(page, '甲篇')
     await expect(chat(page).getByTestId('ai-conv')).toHaveText('丙篇')
     await expect(chat(page).getByRole('textbox', { name: '问 AI' })).toHaveValue('打了一半')
-    await expect(away(page)).toHaveText('这是在《丙篇》问的这页有 1 段对话 · 打开⌥⌘J')
+    await expect.poll(() => followText(page)).toBe('这页有 1 段对话 · 打开 ⌥⌘J')
     await chat(page).getByRole('textbox', { name: '问 AI' }).fill('')
 
     // 6. AI 收着：换页不留，打开时是这一页的
-    await away(page).getByTestId('ai-follow').click()
+    await seenAct(chat(page))
     await expect(chat(page).getByTestId('ai-conv')).toHaveText('甲篇')
     await page.keyboard.press('Meta+j')
     await expect(chat(page)).toBeHidden()
@@ -106,7 +107,7 @@ test('换页不换走正聊的那段，头上「这是在《甲篇》问的」�
     await page.keyboard.press('Meta+j')
     await expect(chat(page).getByTestId('ai-conv')).toHaveText('乙篇')
     await expect(chat(page).locator('.um')).toHaveText(['乙篇讲了什么'])
-    await expect(away(page)).toHaveCount(0)
+    await expect.poll(() => followText(page)).toBeNull()
   } finally {
     await run.close()
   }
@@ -202,7 +203,7 @@ test('对话菜单按页归组：「这里」是这页的几段，「最近在�
   const run = await launch(files, { ...CLOCK, CN_AI_FAKE: '1' })
   const { page } = run
   const menu = page.getByRole('menu', { name: '对话' })
-  const follow = () => away(page).getByTestId('ai-follow').click()
+  const follow = () => seenAct(chat(page))
   const plus = () => chat(page).getByRole('button', { name: '新对话' }).click()
   try {
     // 丁篇（课程/生物 里）两段、乙篇两段
@@ -236,7 +237,7 @@ test('对话菜单按页归组：「这里」是这页的几段，「最近在�
     // 点页名：回到那页最近那段
     await pages.filter({ hasText: '乙篇' }).click()
     await expect(chat(page).locator('.um')).toHaveText(['乙二 细胞'])
-    await expect(away(page)).toContainText('这是在《乙篇》问的')
+    await expect.poll(() => followText(page)).toBe('切换到《丙篇》的 AI ⌥⌘J')
 
     // 全部对话：两处四段，按页归组；搜「光合」筛出两段；点丁一切回去接着问
     await chat(page).getByTestId('ai-conv').click()
@@ -252,14 +253,15 @@ test('对话菜单按页归组：「这里」是这页的几段，「最近在�
     await expect(chat(page).locator('.um')).toHaveText(['乙二 细胞'])
     await menu.getByTestId('ai-all-row').filter({ hasText: '丁一 光合作用' }).click()
     await expect(chat(page).locator('.um')).toHaveText(['丁一 光合作用'])
-    await expect(away(page)).toContainText('这是在《丁篇》问的')
+    await expect.poll(() => followText(page)).toBe('切换到《丙篇》的 AI ⌥⌘J')
     await ask(page, '接着丁一')
     await expect(chat(page).locator('.um')).toHaveText(['丁一 光合作用', '接着丁一'])
 
-    // 挂到这一页《丙篇》：这段搬到丙篇（头上那一行不再出，菜单「这里」里有它、打勾），丁篇留一段空的、收起来的丁二还在
+    // 挂到这一页《丙篇》：这段搬到丙篇（当这一页的对话，⌄ 单子里没有「切换到…」，菜单「这里」里有它、打勾），丁篇留一段空的、收起来的丁二还在
     await chat(page).getByTestId('ai-conv').click()
     await menu.getByRole('menuitem', { name: '挂到这一页《丙篇》' }).click()
-    await expect(away(page)).toHaveCount(0)
+    await expect(chat(page).locator('.um')).toHaveText(['丁一 光合作用', '接着丁一'])
+    await expect.poll(() => followText(page)).toBeNull()
     await expect(chat(page).getByTestId('ai-sees').locator('[data-seen="page"]')).toHaveAttribute('data-tip', '文档 · 丙篇')
     await expect(chat(page).locator('.um')).toHaveText(['丁一 光合作用', '接着丁一'])
     await chat(page).getByTestId('ai-conv').click()
@@ -269,14 +271,15 @@ test('对话菜单按页归组：「这里」是这页的几段，「最近在�
     await page.keyboard.press('Escape')
     // 换到丁篇再回丙篇：搬过来的那段跟着丙篇
     await openDoc(page, '丁篇')
-    await expect(away(page)).toContainText('这是在《丙篇》问的')
+    await expect(chat(page).getByTestId('ai-conv')).toHaveText('丙篇')
+    await expect.poll(() => followText(page)).toBe('这页有 1 段对话 · 打开 ⌥⌘J')
     await follow()
     await expect(chat(page).getByTestId('ai-msg')).toHaveCount(0)
     await openDoc(page, '丙篇')
     await chat(page).getByTestId('ai-conv').click()
     await menu.getByTestId('ai-convo').filter({ hasText: '丁一 光合作用' }).click()
     await expect(chat(page).locator('.um')).toHaveText(['丁一 光合作用', '接着丁一'])
-    await expect(away(page)).toHaveCount(0)
+    await expect.poll(() => followText(page)).toBeNull()
   } finally {
     await run.close()
   }

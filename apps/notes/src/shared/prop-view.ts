@@ -82,7 +82,8 @@ export function showValue(key: string, raw: string): string {
   if (key === 'duration' && /^\d+(\.\d+)?$/.test(raw)) return fmtTime(Number(raw))
   if (key === 'subtitles') {
     const [lang, ...rest] = raw.split(' · ')
-    return [langLabel(lang ?? ''), ...rest].join(' · ')
+    // B站 AI 字幕的语言写成 ai-zh、ai-en
+    return [langLabel((lang ?? '').replace(/^ai-/, '')), ...rest].join(' · ')
   }
   if (key === 'translated') return langLabel(raw)
   return raw

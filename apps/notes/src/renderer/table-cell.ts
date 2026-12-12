@@ -10,7 +10,7 @@
  * - 公式是一整颗：从左边按 → 、从右边按 ←、点它，露出写法来改，光标走开又排好；退格先选中它，再按一次才删。
  * 退格、Delete 删的是看得见的字；一处加粗的字删光了，两边的记号跟着拿掉；跨着记号的删除只删看得见的字，不剩半个记号。
  */
-import { inlineMath, wikiShown } from '@cn/format'
+import { inlineMath, parseMdLink, wikiShown } from '@cn/format'
 import { history, redo, redoDepth, standardKeymap, undo, undoDepth } from '@codemirror/commands'
 import { Annotation, ChangeSet, type ChangeSpec, EditorSelection, EditorState, findClusterBreak, Prec, type Range, Transaction, type TransactionSpec } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, keymap, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view'
@@ -40,9 +40,17 @@ export function cellTokens(text: string): Tok[] {
   let last = 0
   const marks = (to: number) => {
     const part = text.slice(last, to)
-    for (const m of part.matchAll(MARKS)) {
+    const re = new RegExp(MARKS.source, 'g')
+    for (let m = re.exec(part); m; m = re.exec(part)) {
+      const from = last + m.index
+      // [字](链接)：照 CommonMark 认到成对的「)」（目标里带括号的，task-r79us），和正文同一个认法
+      const lk = m[0].startsWith('[') && !m[0].startsWith('[[') ? parseMdLink(part, m.index) : null
+      if (lk && !lk.image) {
+        out.push({ kind: 'link', from, to: last + lk.to, inFrom: from + 1, inTo: last + lk.textTo })
+        re.lastIndex = lk.to
+        continue
+      }
       const t = m[0]
-      const from = last + m.index!
       const end = from + t.length
       if (t.startsWith('**')) out.push({ kind: 'bold', from, to: end, inFrom: from + 2, inTo: end - 2 })
       else if (t.startsWith('~~')) out.push({ kind: 'strike', from, to: end, inFrom: from + 2, inTo: end - 2 })

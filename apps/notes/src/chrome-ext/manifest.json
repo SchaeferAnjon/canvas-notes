@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "画布笔记 Web Clipper",
+  "short_name": "画布笔记",
+  "description": "把网页剪藏、划线和视频时刻保存到本机的画布笔记。",
+  "version": "0.0.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAt2DPIFvuOXLkm6nD4aFN6ApAXd7aAmzfrRqrpFLFYQcFUj0zfTinJP9q4JuHeOUy1YW0qqoK3l7gCu0aNU7Xk+XN8dyKl3Po+ny7Bb5ouRQmzzS4W5XOL0GfWAgPHnXr9WpsaedRIBYLkqhuxGMBJ4D6fGvqZVg4uPOpWOXqNxiLDs0X7rbWDmC3zO8SxpeeWlRo/hLyvh1kHHfmYal9AdR95SxaGEXTqlxpLNE1EVCmSgvvYhxbxQ+eYAKWxSLDSJBlhDmvdSNehoaHmQ1nTK0t5k3xkWwryoE6ifWFRAU//WBz0jGjYGt2hoD+b1+kPoqwzvFd8QcisbmImGdOUQIDAQAB",
+  "minimum_chrome_version": "116",
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "action": { "default_title": "画布笔记", "default_popup": "popup.html", "default_icon": { "16": "icons/16.png", "32": "icons/32.png" } },
+  "background": { "service_worker": "sw.js" },
+  "permissions": ["storage", "unlimitedStorage", "scripting", "activeTab", "alarms"],
+  "host_permissions": ["<all_urls>"]
+}

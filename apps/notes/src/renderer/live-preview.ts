@@ -1,7 +1,7 @@
 import { syntaxTree } from '@codemirror/language'
 import { Prec, type Range, StateEffect, StateField } from '@codemirror/state'
 import { codiconEl } from '@cn/design'
-import { splitImageAlt, splitPreTag, wikiShown } from '@cn/format'
+import { imageOnly, splitImageAlt, splitPreTag, wikiShown } from '@cn/format'
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view'
 import { blockIds } from './block-id'
 import { hiddenLayoutLine } from './layout-lines'
@@ -135,7 +135,11 @@ class CalloutIcon extends WidgetType {
  */
 const FOOT_DEF = /^\[\^([^\]\s]+)\]:[ \t]?/
 const FOOT_REF = /\[\^([^\]\s]+)\](?!:)/g
-const FOOT_IMG = /^!\[([^\]\n]*)\]\(([^)\s]+)\)\s*$/
+/** 定义行里只有一张图（「[^p1-4-1]: ![粘贴的图|180](…)」）：和文档里画成图的那一行同一个认法（@cn/format imageOnly，文件名带括号也认） */
+const footImage = (rest: string) => {
+  const im = /^!/.test(rest) ? imageOnly(rest) : null
+  return im && im.url ? im : null
+}
 const FOOT_QUOTE = /^(「.*」)(\s+.*)?$/
 const CIRCLED = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳'
 /** 标签 → 显示的记号：末尾是数（p1-4-3、1）画成圈号，别的照写标签 */
@@ -460,8 +464,8 @@ function build(view: EditorView): DecorationSet {
     const all = doc.toString()
     const tips = new Map<string, string>()
     for (const m of all.matchAll(/^\[\^([^\]\s]+)\]:[ \t]?(.*)$/gm)) {
-      const im = FOOT_IMG.exec(m[2]!)
-      tips.set(m[1]!, im ? splitImageAlt(im[1]!).caption || '图' : m[2]!.trim())
+      const im = footImage(m[2]!)
+      tips.set(m[1]!, im ? splitImageAlt(im.alt).caption || '图' : m[2]!.trim())
     }
     const path = state.facet(editorHost).path()
     for (let n = doc.lineAt(from).number, last = doc.lineAt(to).number; n <= last; n++) {
@@ -475,10 +479,10 @@ function build(view: EditorView): DecorationSet {
         const body = l.from + d[0].length
         decos.push(Decoration.replace({ widget: new FootMark(footSign(d[1]!), true, '') }).range(l.from, body))
         const rest = l.text.slice(d[0].length)
-        const im = FOOT_IMG.exec(rest)
+        const im = footImage(rest)
         const q = im ? null : FOOT_QUOTE.exec(rest)
         if (im) {
-          decos.push(Decoration.replace({ widget: new FootImage(imageSrc(path, im[2]!), im[1]!) }).range(body, l.to))
+          decos.push(Decoration.replace({ widget: new FootImage(imageSrc(path, im.url), im.alt) }).range(body, l.to))
           continue
         }
         if (q) {

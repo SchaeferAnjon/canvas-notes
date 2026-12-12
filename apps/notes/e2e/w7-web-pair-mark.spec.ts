@@ -4,7 +4,7 @@
 // 本机假的在线书（fixtures/fake-book.ts），不上网。
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { armMenus, menuLabels, openedMenu, pickMenu } from './menu'
-import { launch, openNote, rail, tabOn } from './app'
+import { launch, openNote, rail, tabOn, newTabButton } from './app'
 import { fakeBook, type FakeBook } from './fixtures/fake-book'
 
 const NOTE = '课程/学习笔记：动手学深度学习.md'
@@ -35,7 +35,7 @@ async function go(page: Page, u: string) {
 }
 
 async function newTab(page: Page, u: string) {
-  await web(page).getByRole('button', { name: '新标签页' }).click()
+  await newTabButton(page).click()
   await go(page, u)
 }
 

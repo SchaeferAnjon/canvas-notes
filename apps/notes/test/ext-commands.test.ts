@@ -23,8 +23,8 @@ describe('插件建议的键', () => {
     expect(comboOfSuggested('Alt+Shift+')).toBeNull()
   })
 
-  it('软件用着的键归软件：⌥A 是双语翻译，⌘C 是系统的拷贝；没人用的键给 null', () => {
-    expect(appKeyOwner('⌥A')).toEqual({ name: '双语翻译' })
+  it('软件用着的键归软件：⌥A 是翻译网页，⌘C 是系统的拷贝；没人用的键给 null', () => {
+    expect(appKeyOwner('⌥A')).toEqual({ name: '翻译网页' })
     expect(appKeyOwner('⌘C')).toBeTruthy()
     expect(appKeyOwner('⌥⇧K')).toBeNull()
   })
@@ -51,7 +51,7 @@ describe('插件建议的键', () => {
     const api = new CommandsApi(ses, appKeyOwner, (id) => exts.find((x) => x.id === id)!.name, (_id, raw) => raw, (...a) => woke.push(a), () => ({ id: 7 }), (id) => ran.push(id), () => false)
     expect(api.list('a')).toEqual([
       { name: 'one', description: '一', key: '⌥⇧K' },
-      { name: 'two', description: '', key: '⌥A', takenBy: '双语翻译' },
+      { name: 'two', description: '', key: '⌥A', takenBy: '翻译网页' },
     ])
     expect(api.list('b')).toEqual([{ name: '_execute_action', description: '', key: '⌥⇧K', takenBy: 'A' }])
     let got: unknown

@@ -81,7 +81,7 @@ async function guestRect(page: Page, code: string) {
   return { x: w.x + r.x + r.width / 2, y: w.y + r.y + r.height / 2 }
 }
 
-test('双语翻译：按钮开、段落下出现译文（跳过代码、导航、按钮）、滚动后续翻、再按恢复；同页再开读缓存不再问 AI；⌥A 和 ⌘F 也能开；选中一段弹译文卡片；只看译文；关掉插件', async () => {
+test('翻译：按钮开、段落下出现译文（跳过代码、导航、按钮）、滚动后续翻、再按显示原文；同页再开读缓存不再问 AI；⌥A 和 ⌘F 也能开；选中一段弹译文卡片；只看译文；关掉插件', async () => {
   const run = await launch({ 'a.md': '# a\n' }, { CN_AI_FAKE: '1', CN_AI_FAKE_DELAY_MS: '700' })
   const { page } = run
   try {
@@ -108,7 +108,7 @@ test('双语翻译：按钮开、段落下出现译文（跳过代码、导航�
     await expect.poll(() => trOf(page, 'far')).toBe(fake('The last paragraph is far below the first screen.'))
     expect((await stats(page)).aiCalls).toBeGreaterThan(before.aiCalls)
 
-    // 再按一次：恢复原文，一个字不差
+    // 再按一次：显示原文，一个字不差
     await toggleTranslate(page)
     await expect.poll(() => guest(page, `document.querySelectorAll('cn-tr').length`)).toBe(0)
     expect(await guest(page, `document.querySelector('article').innerText`)).toBe(original)
@@ -129,23 +129,23 @@ test('双语翻译：按钮开、段落下出现译文（跳过代码、导航�
     expect(after.aiCalls).toBe(cachedBefore.aiCalls)
     expect(after.fromCache).toBeGreaterThan(cachedBefore.fromCache)
 
-    // 视频和翻译（原来的双语翻译合进来，task-m73jf）的设置整页「常规」里换成「只看译文」：原文藏起来，只剩译文
+    // 翻译的设置整页「显示」里换成「只看译文」：原文藏起来，只剩译文
     await webMore(page, '插件')
-    await page.getByRole('dialog', { name: '插件' }).getByRole('button', { name: '视频和翻译 设置' }).click()
-    const settings = page.getByRole('dialog', { name: '视频和翻译', exact: true })
-    await settings.getByRole('navigation').getByRole('button', { name: '常规', exact: true }).click()
-    await expect(settings.getByRole('radiogroup', { name: '译文怎么显示' })).toBeVisible()
-    await settings.getByRole('radio', { name: '只看译文' }).click()
+    await page.getByRole('dialog', { name: '插件' }).getByRole('button', { name: '翻译 设置' }).click()
+    const settings = page.getByRole('dialog', { name: '翻译', exact: true }).filter({ has: page.getByTestId('settings-head') })
+    await settings.getByRole('navigation').getByRole('button', { name: '显示', exact: true }).click()
+    await expect(settings.getByRole('radiogroup', { name: '显示方式' })).toBeVisible()
+    await settings.getByRole('radio', { name: /^只看译文/ }).click()
     await expect.poll(() => guest(page, `getComputedStyle(document.querySelector('#first cn-orig')).display`)).toBe('none')
     await expect.poll(() => guest(page, `document.getElementById('first').innerText.trim()`)).toBe(fake('Reykjavik is the capital and largest city of Iceland.'))
-    await settings.getByRole('radio', { name: '对照' }).click()
+    await settings.getByRole('radio', { name: /^双语对照/ }).click()
     await expect.poll(() => guest(page, `document.querySelectorAll('cn-orig').length`)).toBe(0)
     await page.keyboard.press('Escape')
 
-    // ⌘F 面板里的命令：恢复原文
+    // ⌘F 面板里的命令：显示原文
     await page.keyboard.press('Meta+f')
-    await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('恢复原文')
-    await expect(page.getByRole('option', { name: /恢复原文/ }).first()).toHaveAttribute('aria-selected', 'true')
+    await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('显示原文')
+    await expect(page.getByRole('option', { name: /显示原文/ }).first()).toHaveAttribute('aria-selected', 'true')
     await page.keyboard.press('Enter')
     await expect.poll(() => guest(page, `document.querySelectorAll('cn-tr').length`)).toBe(0)
     // 焦点在软件界面（不在输入框）时 ⌥A 也开关右栏网页
@@ -179,12 +179,12 @@ test('双语翻译：按钮开、段落下出现译文（跳过代码、导航�
     await pressInPage(run, 'Escape')
     await expect.poll(() => guest(page, `!!document.getElementById('cn-tr-card')`)).toBe(false)
 
-    // 插件面板里关掉双语翻译：按钮没了，选区工具条上也没有「翻译」
+    // 插件面板里关掉翻译：按钮没了，选区工具条上也没有「翻译」
     await webMore(page, '插件')
     const panel = page.getByRole('dialog', { name: '插件' })
-    await expect(panel.getByRole('list', { name: '内置插件' }).getByRole('listitem')).toHaveText([/剪藏.*读笔记 · 写笔记 · 联网 · 读改当前网页/, /视频和翻译.*读改当前网页 · 联网/, /书签管家.*写笔记/, /微信读书.*读改当前网页 · 联网/, /拦广告.*读改当前网页 · 联网/])
-    await panel.getByRole('switch', { name: '启用 视频和翻译' }).click()
-    await expect(panel.getByRole('switch', { name: '启用 视频和翻译' })).toHaveAttribute('aria-checked', 'false')
+    await expect(panel.getByRole('list', { name: '内置插件' }).getByRole('listitem')).toHaveText([/剪藏.*读笔记 · 写笔记 · 联网 · 读改当前网页/, /视频.*读改当前网页 · 联网 · 写笔记/, /翻译.*读改当前网页 · 联网/, /拦广告.*读改当前网页 · 联网/, /微信读书.*读改当前网页 · 联网/, /书签管家.*写笔记/, /课程笔记.*读笔记 · 写笔记 · 联网 · 读改当前网页/])
+    await panel.getByRole('switch', { name: '启用 翻译' }).click()
+    await expect(panel.getByRole('switch', { name: '启用 翻译' })).toHaveAttribute('aria-checked', 'false')
     await expect(trIcon(page)).toHaveCount(0)
     // 小条「⋯」里也没有「只看译文」了（先关上插件面板，网页才点得到）
     await page.keyboard.press('Escape')
@@ -213,8 +213,9 @@ test('书签管家：地址栏的星星收藏当前页并开小卡（改标题�
   const { page, vault } = run
   try {
     await openWeb(page, `${base}/b`)
-    // 书签两个入口：地址框右端的星标（照 Chrome，task-xk3cn）和「⋯ › 加书签」；插件那排里没有书签管家
-    await expect(web(page).getByRole('toolbar', { name: '插件按钮' }).getByRole('button', { name: '书签管家', exact: true })).toHaveCount(0)
+    // 书签的入口：地址框右端的星标（照 Chrome，task-xk3cn）、「⋯ › 加书签」，和插件那排里书签管家那一颗（task-0cdg7 做成自带插件，小窗另有一条 e2e/plug6-bookmarks.spec.ts）
+    // 380 宽时它排在最后、收在拼图里（按钮还在那一排，藏着）
+    await expect(web(page).getByRole('toolbar', { name: '插件按钮' }).locator('[data-plugin="bookmarks"]')).toHaveCount(1)
     await expect(web(page).getByTestId('web-row1').locator('.addr').getByRole('button', { name: '为此标签页添加书签' })).toBeVisible()
     const btn = { click: async () => (await starItem(page)).click() }
     const item = await starItem(page)
@@ -328,12 +329,12 @@ test('书签管家：地址栏的星星收藏当前页并开小卡（改标题�
     await expect(page.locator('.nav')).toContainText('极光指南')
     await expect(page.locator('.nav')).toContainText('雷克雅未克第二页')
 
-    // ⌘F 里的「书签管家」能开弹窗；右键一行有菜单
+    // ⌘F 里的「整理全部书签」（以前叫「书签管家」，同一条命令）能开弹窗；右键一行有菜单
     await page.keyboard.press('Escape')
     await expect(dlg).toHaveCount(0)
     await page.keyboard.press('Meta+f')
-    await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('书签管家')
-    await expect(page.getByRole('option', { name: /书签管家/ }).first()).toHaveAttribute('aria-selected', 'true')
+    await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('整理全部书签')
+    await expect(page.getByRole('option', { name: /整理全部书签/ }).first()).toHaveAttribute('aria-selected', 'true')
     await page.keyboard.press('Enter')
     await expect(dlg).toBeVisible()
     await list.getByRole('listitem', { name: '极光指南' }).click({ button: 'right' })

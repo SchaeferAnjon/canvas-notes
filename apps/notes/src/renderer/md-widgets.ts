@@ -1,4 +1,4 @@
-import { contentBlocks, imageEmbed, isVideoPath, resolveLink, splitImageAlt, toggleTask, type MdBlock } from '@cn/format'
+import { contentBlocks, imageEmbed, imageOnly, isVideoPath, resolveLink, splitImageAlt, toggleTask, type MdBlock } from '@cn/format'
 import { wireVideo } from './media/video-player'
 import { parseTaskLine } from '@cn/tasks'
 import { syntaxTree } from '@codemirror/language'
@@ -129,14 +129,9 @@ const taskInput = EditorView.inputHandler.of((view, from, to, text) => {
  * 一整行只有一张图：`![说明](地址)`，或者套着链接的 `[![说明](地址)](网址)`（剪藏整页时维基百科的图都套着链接，第 8 轮 r8-img2）。
  * 这一行在段落里（白板卡片里图片下一行紧跟「—— [来源](网址)」，第 8 轮 r8-img1）也画成图，段里别的行照旧是字
  */
-const PLAIN_IMAGE = /^( {0,3})!\[([^\]\n]*)\]\(([^)\s]*)(?:\s+"[^"]*")?\s*\)[ \t]*$/
-const LINKED_IMAGE = /^( {0,3}\[)!\[([^\]\n]*)\]\(([^)\s]*)(?:\s+"[^"]*")?\s*\)\]\([^)\s]*(?:\s+"[^"]*")?\s*\)[ \t]*$/
-
-/** 这一行是一张图：![ 在行里第几个字、说明、地址 */
-function imageLine(text: string): { at: number; alt: string; url: string } | null {
-  const m = PLAIN_IMAGE.exec(text) ?? LINKED_IMAGE.exec(text)
-  return m ? { at: m[1]!.length, alt: m[2]!, url: m[3]! } : null
-}
+// 认法全软件一份（@cn/format note-link.ts 的 imageOnly，照 CommonMark：文件名带括号、【】、%20、<尖括号> 的图也认，task-r79us；
+// 以前一条正则写 [^)\s]*，「附件/图(1).png」在第一个「)」就断了，整行露着原文）
+const imageLine = imageOnly
 
 /**
  * 读 PDF 配对笔记里一段的「我框的」「整页」图（task-yp8l7）：往上找这一段回到 PDF 的那一行「[第 N 页](x.pdf#page=N&rect=…)」（新写法往下找「—— [第 N 页](…)」），
@@ -158,6 +153,13 @@ function cropBack(doc: Text, from: number): { href: string; at: number; label: s
     if (l.text.trim()) return null
   }
   return null
+}
+
+/** 课程笔记（main/plugins/course-notes/note.ts 写的，属性 type: course-note）里说明是时间的那张图：每段的关键画面 */
+function isKeyFrame(doc: Text, caption: string): boolean {
+  if (!/^\d{1,2}(?::\d{2}){1,2}$/.test(caption.trim())) return false
+  const head = doc.sliceString(0, Math.min(doc.length, 800))
+  return /^---\n[\s\S]*?^type: course-note$[\s\S]*?^---$/m.test(head)
 }
 
 const nameOfSrc = (src: string) => {
@@ -243,6 +245,8 @@ class ImageWidget extends WidgetType {
     // 「我框的」图（PDF、网页、视频上框一块问记进来的）：照原图比例整张显示，不按普通图的 220 高裁（task-xickf：视频框的那张下面一截被裁掉）
     const framed = !this.embed && /^((?:框选截图|我框的)(?: · 译文)?|整页)$/.test(caption.trim())
     if (framed) img.classList.add('framed')
+    // 课程笔记每段的关键画面（属性 type: course-note，图的说明是时间「01:23」）：整张显示，课件标题不被 220 高裁掉；只看显示，文件不改，旧笔记一样
+    else if (!video && !this.embed && isKeyFrame(view.state.doc, caption)) img.classList.add('keyframe')
     // 配对笔记里那一段的「我框的」图：点图回到 PDF 那一页、框闪一下（task-yp8l7）；ParaRead 对照看法里框的译文那张写「我框的 · 译文」
     const back = framed ? cropBack(view.state.doc, this.from) : null
     if (back) {

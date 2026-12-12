@@ -849,6 +849,13 @@ a.wl.cite:hover {
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
 }
+/* AI 回答里认不出是库里哪一篇的链接（task-r79us）：字照常（点了出预览「库中未找到 · 搜索」），后面跟一个 warning 12 --yellow
+   （同「做成了、只是没提交上」那行的图标），不另起一种链接样子 */
+a.cite.miss .miss-ic {
+  margin-left: 4px;
+  color: var(--yellow);
+  vertical-align: -1px;
+}
 /* 双链平时不再垫淡底（和别的链接一个样子，不叠两种记号）；指着时那层底照旧 */
 :is(.am .txt, .sa .sat) a.wl.cite:not(:hover) {
   background: none;
@@ -3114,4 +3121,21 @@ img.eng-logo.ai-ic {
 :disabled > .eng-logo,
 :disabled .eng-logo {
   opacity: 0.45;
+}
+
+/* 各栏的缩放（task-7wj77，renderer/pane-zoom.ts）：重新排版的放大，宽度还是那一栏的宽；白板、PDF、网页有自己的缩放，不跟这个 */
+aside.side {
+  zoom: var(--pz-left, 1);
+}
+main.center .doc.doc {
+  zoom: var(--pz-center, 1);
+}
+.dview[data-view='ai'] > * {
+  zoom: var(--pz-ai, 1);
+}
+/* AI 回答、问的那句的正文默认 14（task-7wj77：以前跟着窗口 13，比中间笔记正文 15 小两号，用户说看不清；
+   往上再大用设置 › AI「AI 对话字号」或鼠标停在 AI 栏按 ⌘+，两个是同一个比例） */
+.aicell .msgs .txt,
+.aicell .msgs .um {
+  font-size: 14px;
 }

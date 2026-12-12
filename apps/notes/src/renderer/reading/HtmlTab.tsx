@@ -7,6 +7,7 @@
  * 截图是窗口上画出来的那一块（主进程 capturePage），沙箱里的页面不用开口子。
  * dream：梦游分支上还没收下的那份（报告里「预览可视化」），只看不问。
  */
+import type { Mention } from '@cn/ai-chat/mentions'
 import { Codicon } from '@cn/design'
 import { useDismiss } from '@cn/design/dismiss'
 import { trackDrag } from '@cn/design/drag-end'
@@ -27,9 +28,9 @@ import { useBar } from '../sel-bar/store'
 import { cmdById, cmdOut, cmdText, openBarSettings } from '../sel-bar/run'
 import { comboOf } from '../../shared/cmd-keys'
 import { t as tNow } from '../../shared/i18n'
+import { HTML_SANDBOX, navUrl, vaultUrl } from './html-frame'
 
 const stem = (p: string) => (p.split('/').pop() ?? p).replace(/\.[^.]+$/, '')
-const src = (p: string, host = 'vault') => `cn-file://${host}/` + p.split('/').map(encodeURIComponent).join('/')
 const errText = (e: unknown) => String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
 interface Box {
@@ -124,10 +125,10 @@ export function HtmlTab(props: { path: string; active: boolean; onAsk(): void; o
     const blur = () => setCmd(false)
     // 输入框里打了自己的问题再按 ⌘↵：带上这一屏问这句（ReadingAi 发来，带着输入框里的材料）
     const onAskPage = (e: Event) => {
-      const d = (e as CustomEvent<{ src: string; text: string; mats?: Material[]; taken?: boolean }>).detail
+      const d = (e as CustomEvent<{ src: string; text: string; mats?: Material[]; mentions?: Mention[]; taken?: boolean }>).detail
       if (d.src !== path) return
       d.taken = true
-      void askScreen(d.text, d.mats ?? [])
+      void askScreen(d.text, d.mats ?? [], d.mentions ?? [])
     }
     window.addEventListener(R.ASK_PAGE, onAskPage)
     window.addEventListener('keydown', down)
@@ -262,12 +263,12 @@ export function HtmlTab(props: { path: string; active: boolean; onAsk(): void; o
   }
 
   /** 问这一屏：整个看得到的那屏当一个框，直接发出；mats：输入框里带的材料 */
-  async function askScreen(text = '给我讲解一下这一屏', mats: Material[] = []) {
+  async function askScreen(text = '给我讲解一下这一屏', mats: Material[] = [], mentions: Mention[] = []) {
     const b = frameRect()
     if (!b || R.get(path).running !== null) return
     try {
       await stageShot(b.left, b.top, b.width, b.height, undefined, true)
-      await R.send(path, text, [], mats.length ? { mats } : {})
+      await R.send(path, text, [], { ...(mats.length ? { mats } : {}), ...(mentions.length ? { mentions } : {}) })
     } catch (err) {
       props.onNotice(errText(err))
     }
@@ -318,7 +319,7 @@ export function HtmlTab(props: { path: string; active: boolean; onAsk(): void; o
         </div>
       </TabActs>
       <div className="htmlbody" ref={body}>
-        {props.active && <iframe key={seq} title={meta.title ?? stem(path)} src={src(path, props.dream ? 'dream' : 'vault')} sandbox="allow-scripts" data-testid="html-frame" />}
+        {props.active && <iframe key={seq} title={meta.title ?? stem(path)} src={navUrl(vaultUrl(path, props.dream ? 'dream' : 'vault'))} sandbox={HTML_SANDBOX} data-testid="html-frame" />}
         <div className={'htmlframe' + (layer ? ' on' : '')} data-testid="html-frame-layer" onPointerDown={layer ? onDown : undefined}>
           {framing && !drag && <span className="hint">拖出一个框询问 AI · esc 取消</span>}
           {box && (

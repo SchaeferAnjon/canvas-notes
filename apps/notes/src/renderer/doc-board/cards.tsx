@@ -8,7 +8,7 @@
 import { Codicon, type CodiconName } from '@cn/design'
 import type { EngineId } from '../../shared/agent'
 import { EngineLogo } from '../engine-logo'
-import { type AskPart, type AskSection, askSectionsOf, type DocUnit, findMath, isSummaryHead, isVideoPath, parseHlLine, parseSection, parseTable, plainQ, prop } from '@cn/format'
+import { type AskPart, type AskSection, askSectionsOf, type DocUnit, findMath, imageOnly, isSummaryHead, isVideoPath, mdLinks, parseHlLine, parseMdLink, parseSection, parseTable, plainQ, prop } from '@cn/format'
 import { type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ScrollX } from '../scroll-x'
 import type { NoteFile } from '../../shared/api'
@@ -324,11 +324,12 @@ export function faceOf(u: DocUnit, ctx: Pick<CardCtx, 'notePath' | 'notes' | 'fi
       return { k: 'link', title: alias || target, sub: tNow('库中尚无此笔记'), icon: 'file', open: null }
     }
     case 'image': {
-      const m = /!\[([^\]]*)\]\(([^)\s]+)/.exec(text)
-      return m ? { k: 'embedimg', src: imageSrc(ctx.notePath, m[2]!), alt: m[1]! } : { k: 'text', md: text }
+      // 图的地址照 CommonMark 认（文件名带括号、<尖括号> 的也认，@cn/format note-link.ts，task-r79us）
+      const m = mdLinks(text).find((x) => x.image && x.dest)
+      return m ? { k: 'embedimg', src: imageSrc(ctx.notePath, m.dest), alt: m.text } : { k: 'text', md: text }
     }
     case 'images':
-      return { k: 'images', imgs: [...text.matchAll(/!\[([^\]]*)\]\(([^)\s]+)/g)].map((m) => ({ alt: m[1]!, src: imageSrc(ctx.notePath, m[2]!) })) }
+      return { k: 'images', imgs: mdLinks(text).filter((m) => m.image && m.dest).map((m) => ({ alt: m.text, src: imageSrc(ctx.notePath, m.dest) })) }
     case 'video':
       return { k: 'cardbody', kind: 'video' }
     case 'moment':
@@ -341,8 +342,10 @@ export function faceOf(u: DocUnit, ctx: Pick<CardCtx, 'notePath' | 'notes' | 'fi
       // 光秃秃一行视频网址：画成视频卡（标题、频道，看过一次就记在本机），和以前的自由白板一样
       if (videoUrlOfCard(text)) return { k: 'cardbody', kind: 'video' }
       // 网页拖来的图：一行图、下一行「—— [网页标题](网址)」：图卡，下面说明，再下面出处（不露 md 写法）
-      const im = /^!\[([^\]]*)\]\(([^)\s]+)\)\n—— \[([^\]]+)\]\(([^)\s]+)\)$/.exec(text.trim())
-      if (im) return { k: 'embedimg', src: imageSrc(ctx.notePath, im[2]!), alt: im[1]!, from: { title: im[3]!, url: im[4]! } }
+      const [l1, l2, ...more] = text.trim().split('\n')
+      const im = !more.length && l1?.startsWith('![') ? imageOnly(l1) : null
+      const by = im && im.at === 0 && l2?.startsWith('—— [') ? parseMdLink(l2, 3) : null
+      if (im?.url && by && !by.image && by.to === l2!.length) return { k: 'embedimg', src: imageSrc(ctx.notePath, im.url), alt: im.alt, from: { title: by.text, url: by.dest } }
       return { k: 'text', md: text }
     }
   }
@@ -1207,7 +1210,7 @@ function ClipNote({ note, full }: { note: NoteFile; full: boolean }) {
   const text = useNoteText(note.path)
   const name = titleOf(note.path)
   const body = text ?? ''
-  const img = /!\[[^\]]*\]\(([^)\s]+)/.exec(body.replace(/^---\n[\s\S]*?\n---\n?/, ''))?.[1]
+  const img = mdLinks(body.replace(/^---\n[\s\S]*?\n---\n?/, '')).find((m) => m.image && m.dest)?.dest
   const created = prop(body, 'created')
   const at = created ? Date.parse(created.replace(' ', 'T')) : note.createdMs
   const src = note.source ?? prop(body, 'source') ?? ''

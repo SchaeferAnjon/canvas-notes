@@ -2,8 +2,8 @@ import { composing } from '../ime'
 import { keyFor, useKeys } from '../keys'
 /**
  * 网页栏顶上视频那一行（task-sta8n 方向 A「紧凑两档」，原型 /private/tmp/canvas-notes-webbar/proto.html#dir=a 的 .vr）：
- * 32 高，视频页上点了网页栏「视频和翻译」的图标（或按 ⌥V）才有（task-m73jf「点了才出现」，tools.ts）：
- * 字幕、记下这一刻 ⌥S、框一块问 ⌥D、时间轴（刻度、问过的空心圆、播放头，点哪跳哪）、「N 个时刻 ▾」，右端「⋯」（开「视频和翻译」的小窗）和 ×（收起，同 ⌥V）。
+ * 32 高，视频页上点了网页栏「视频」的图标（或按 ⌥V）才有（task-m73jf「点了才出现」，tools.ts）：
+ * 字幕、记下这一刻 ⌥S、框一块问 ⌥D、时间轴（刻度、问过的空心圆、播放头，点哪跳哪）、「N 个时刻 ▾」，右端「⋯」（开「视频」的小窗）和 ×（收起，同 ⌥V）。
  * 原来右端的「剪藏到…」拿掉了，去剪藏的小窗（设计页「网页栏自己的插件」）。
  * 网页栏窄于 720 时快捷键提示收起；窄于 470 时只留图标。
  * 顶上收成一行时（WebPanel 的收起那一行）：记下这一刻、框一块问两颗图标和时刻数（VideoFoldTools），时间轴是那一行底边一根线（VideoHair），也是工具开着时才有。
@@ -12,16 +12,18 @@ import { Codicon } from '@cn/design'
 import { useDismiss } from '@cn/design/dismiss'
 import { VIDEO_SUBS_EVENT } from '../settings/jump'
 import { useEffect, useRef, useState } from 'react'
+import { usePlaceIn } from '../pop-place'
 import { LANGS, langName, primary, SHORT } from '../../shared/plugins/translate'
 import { sttErrorView } from '../../shared/stt-errors'
-import { fmtTime, trackId } from '../../shared/video'
+import { autoName, fmtTime, trackId } from '../../shared/video'
 import { type MomentMark, type SubMode, type SubPlace, type VideoState } from '../../shared/video-api'
-import { openPluginPopup, setPluginSettings, webHost } from '../plugins/host'
+import { openPluginPopup, webHost } from '../plugins/host'
 import { settingsNow as trSettings } from '../plugins/translate/shared'
 import { Toggle } from '../Settings'
 import { destNow, saveMoment } from './actions'
 import { startAsk } from './ask-card'
 import { setVideoSettings, useCenter, useSavedToast, useTick, useVideoSettings, useVideoState, videoHost, videoStateOf } from './store'
+import { setSubMode, setSubTarget } from './subs'
 import { setTools, useToolsShown } from './tools'
 import './video.css'
 
@@ -36,13 +38,13 @@ function short(code: string | null): string {
   return m[p] ?? SHORT[c] ?? (/^[a-z]/i.test(c) ? c.slice(0, 2) : c.slice(0, 1))
 }
 
-type Pop = null | 'subs' | 'moments'
+type Pop = null | 'subs' | 'moments' | 'episodes'
 
 /** 弹层开着时：点外面、点进网页（视频）、按 esc 收起（公共的 useDismiss） */
 const useOutside = (ref: React.RefObject<HTMLElement | null>, pop: Pop, close: () => void) => useDismiss(!!pop, [ref], close, { esc: 'late' })
 
-/** 「视频和翻译」插件的 id（翻译插件合成了「视频和翻译」，id 照旧，设置不用搬） */
-const PLUGIN = 'translate'
+/** 「视频」插件的 id（task-0cdg7 从「视频和翻译」拆出来） */
+const PLUGIN = 'video'
 
 /** 记下这一刻：按钮不留焦点，点完焦点回到视频，按空格是暂停 / 播放，不会再记一刻（CN-70） */
 const momentNow = (wcId: number) => {
@@ -112,21 +114,32 @@ function Row({ wcId, width }: { wcId: number; width: WebWidth }) {
         <kbd>{K('video-ask')}</kbd>
       </button>
       <Track st={st} wcId={wcId} />
+      {/* 选集（task-9cgge）：在合集、分 P、播放列表里时才有。网页栏窄于 720 时这一行已经排满（多这一颗字幕那颗就挤成一个点），
+          收进「⋯」开的视频小窗里换 */}
+      {st.episodes && width === 'wide' && (
+        <button type="button" className="vchip veps" aria-label={`选集 ${st.episodes.current}/${st.episodes.items.length}`} aria-haspopup="dialog" aria-expanded={pop === 'episodes'} onClick={() => setPop(pop === 'episodes' ? null : 'episodes')}>
+          <Codicon name="list-ordered" size={13} />
+          <span className="lbl">选集</span>
+          <span className="mono">{`${st.episodes.current || '–'}/${st.episodes.items.length}`}</span>
+          <Codicon name="chevron-down" size={10} />
+        </button>
+      )}
       <button type="button" className="vchip vcount" aria-label={`${st.moments.length} 个时刻`} aria-haspopup="dialog" aria-expanded={pop === 'moments'} onClick={() => setPop(pop === 'moments' ? null : 'moments')}>
         <span>{st.moments.length}</span>
         <span className="lbl">个时刻</span>
         <Codicon name="chevron-down" size={10} />
       </button>
-      {/* 右端：「⋯」开「视频和翻译」的小窗（视频页上点网页栏的图标是开关这一条，小窗只从这里开；原型窄于 470 不摆，这里一直摆，不然右栏默认 380 宽时开不了），
+      {/* 右端：「⋯」开「视频」的小窗（视频页上点网页栏的图标是开关这一条，小窗只从这里开；原型窄于 470 不摆，这里一直摆，不然右栏默认 380 宽时开不了），
           × 收起这一条（同 ⌥V） */}
-      <button type="button" className="wib vend" aria-label="视频和翻译" data-tip="视频和翻译" data-side="below" onClick={() => openPluginPopup(PLUGIN)}>
+      <button type="button" className="wib vend" aria-label="视频" data-tip="视频" data-side="below" onClick={() => openPluginPopup(PLUGIN)}>
         <Codicon name="ellipsis" size={14} />
       </button>
-      <button type="button" className="wib vend" aria-label="隐藏视频工具" data-tip={`隐藏视频工具 ${K('video-tools') ?? ''}`.trim()} data-side="below" onClick={() => setTools(wcId, false)}>
+      <button type="button" className="wib vend" aria-label="隐藏视频条" data-tip={`隐藏视频条 ${K('video-tools') ?? ''}`.trim()} data-side="below" onClick={() => setTools(wcId, false)}>
         <Codicon name="close" size={14} />
       </button>
-      {pop === 'subs' && <SubMenu st={st} onClose={() => setPop(null)} />}
-      {pop === 'moments' && <MomentsMenu st={st} wcId={wcId} onClose={() => setPop(null)} />}
+      {pop === 'subs' && <SubMenu st={st} anchor={() => ref.current?.querySelector('.vsub') ?? null} onClose={() => setPop(null)} />}
+      {pop === 'episodes' && st.episodes && <EpisodesMenu st={st} anchor={() => ref.current?.querySelector('.veps') ?? null} onClose={() => setPop(null)} />}
+      {pop === 'moments' && <MomentsMenu st={st} wcId={wcId} anchor={() => ref.current?.querySelector('.vcount') ?? null} onClose={() => setPop(null)} />}
     </div>
   )
 }
@@ -155,7 +168,7 @@ function FoldTools({ wcId }: { wcId: number }) {
         <span>{st.moments.length}</span>
         <Codicon name="chevron-down" size={10} />
       </button>
-      {pop === 'moments' && <MomentsMenu st={st} wcId={wcId} onClose={() => setPop(null)} />}
+      {pop === 'moments' && <MomentsMenu st={st} wcId={wcId} anchor={() => ref.current?.querySelector('.vcount') ?? null} onClose={() => setPop(null)} />}
     </div>
   )
 }
@@ -185,7 +198,7 @@ function subLabel(st: VideoState, mode: SubMode): { lead: string; rest: string }
 /** 刻度、播放到哪的那几样：秒 → 百分比、刚记的那根、悬停说什么 */
 function useMarks(st: VideoState, wcId: number) {
   const tick = useTick(wcId)
-  /** 设置 › 视频和翻译 › 视频工具「时间轴上的时刻」：只画刻度时问过的也画成刻度 */
+  /** 设置 › 视频 › 视频工具「时间轴上的时刻」：只画刻度时问过的也画成刻度 */
   const marks = useVideoSettings().marks
   const dur = st.duration || tick?.duration || 0
   // 刚记的那根亮一下：底部提示还在时它对着的那一秒
@@ -258,29 +271,21 @@ function HairLine({ st, wcId }: { st: VideoState; wcId: number }) {
 
 // ---------------------------------------------------------------- 字幕菜单
 
-function SubMenu({ st, onClose }: { st: VideoState; onClose(): void }) {
+/** 视频条上的弹层按弹层定位那一套放（pop-place 的 usePlaceIn）：贴着触发的那一颗，整块在网页那一格里，不压在竖排标签条上 */
+function SubMenu({ st, anchor, onClose }: { st: VideoState; anchor(): Element | null; onClose(): void }) {
+  const box = useRef<HTMLDivElement>(null)
+  usePlaceIn(box, anchor, { gap: 2 })
   const set = useVideoSettings()
   const [q, setQ] = useState('')
   const tr = trSettings()
   const notice = (t: string) => webHost()?.notice(t)
-  const mode = async (m: SubMode) => {
-    await setVideoSettings({ mode: m }).catch((e) => notice(errText(e)))
-    void window.cnVideo.useTrack(st.wcId, m === 'off' ? '__off' : '__on')
-  }
+  const mode = (m: SubMode) => setSubMode(st.wcId, m)
   const place = (p: SubPlace) => void setVideoSettings({ place: p }).catch((e) => notice(errText(e)))
-  const target = async (code: string) => {
-    try {
-      await setPluginSettings('translate', { target: code })
-      await window.cnVideo.setTarget(code)
-      notice(`字幕改翻成${langName(code)}：先翻正在播的前后 2 分钟，再往后补`)
-    } catch (e) {
-      notice(errText(e))
-    }
-  }
+  const target = setSubTarget
   const found = LANGS.filter((l) => !q.trim() || l.name.toLowerCase().includes(q.trim().toLowerCase()) || l.code.toLowerCase().startsWith(q.trim().toLowerCase()))
   const cur = st.target ?? tr.target
   return (
-    <div className="trm vmenu vsubmenu" role="dialog" aria-label="字幕">
+    <div ref={box} className="trm vmenu vsubmenu" role="dialog" aria-label="字幕">
       <div className="trm-sec">
         <div className="seg vseg" role="radiogroup" aria-label="字幕怎么显示">
           {(
@@ -305,16 +310,31 @@ function SubMenu({ st, onClose }: { st: VideoState; onClose(): void }) {
               <button key={trackId(t)} type="button" role="radio" aria-checked={st.track === trackId(t)} onClick={() => void window.cnVideo.useTrack(st.wcId, trackId(t)).catch((e) => notice(errText(e)))}>
                 <span className="ck">{st.track === trackId(t) && <Codicon name="check" size={12} />}</span>
                 {t.name}
-                {t.auto && <span className="t3"> · {st.site === 'bilibili' ? 'AI 字幕' : '自动生成'}</span>}
+                {t.auto && <span className="t3"> · {autoName(st.site)}</span>}
               </button>
             ))}
             {st.tracks.length > 8 && <span className="vmore">{`还有 ${st.tracks.length - 8} 条`}</span>}
           </div>
         ) : st.subs === 'login' || st.subs === 'loading' ? (
-          <p className="vnote">{st.subs === 'login' ? 'B站需要登录后才提供字幕：点右上角「⋯」中的「导入 Chrome 登录」。' : '在读这个视频的字幕…'}</p>
+          <p className="vnote">{st.subs === 'login' ? '登录 B站后可用 B站 AI 字幕' : '在读这个视频的字幕…'}</p>
         ) : null}
-        {/* B 站没登录时看不到它的字幕：照样能自己生成（下载公开的音频听写） */}
-        {(st.stt || (!st.tracks.length && (st.subs === 'none' || st.subs === 'error' || st.subs === 'login'))) && <SttBox st={st} target={cur} />}
+        {/* 有这条字幕、没取到（B站登录了但字幕服务器没给、YouTube 暂时不给）：原因和「再试一次」，和没有字幕、要登录分开说 */}
+        {st.subs === 'error' && st.error && st.track && (
+          <div className="aierr vtr-err" data-testid="sub-error">
+            <div className="t">
+              <Codicon name="error" size={12} className="ic" />
+              <span>{st.error}</span>
+            </div>
+            <div className="acts">
+              <button type="button" className="btn btn-sm" onClick={() => void window.cnVideo.useTrack(st.wcId, st.track!).catch((e) => notice(errText(e)))}>
+                <Codicon name="refresh" size={13} />
+                再试一次
+              </button>
+            </div>
+          </div>
+        )}
+        {/* B 站没登录时看不到它的字幕、有字幕没取到时：照样能自己生成（下载公开的音频听写） */}
+        {(st.stt || st.subs === 'error' || (!st.tracks.length && (st.subs === 'none' || st.subs === 'login'))) && <SttBox st={st} target={cur} />}
       </div>
       <div className="trm-sec">
         <div className="trm-lab">
@@ -449,7 +469,8 @@ function SttBox({ st, target }: { st: VideoState; target: string | null }) {
   const err = st.stt?.error ? sttErrorView(st.stt.error, st.site) : null
   return (
     <div className="vstt" data-testid="stt-box">
-      <b>{err ? '字幕没生成成' : '这个视频没带字幕'}</b>
+      {/* 要登录 B站、B站字幕没取到时上面已经说了原因，这里不再说「没带字幕」 */}
+      {(err || st.subs === 'none') && <b>{err ? '字幕没生成成' : '这个视频没带字幕'}</b>}
       {err ? (
         <div className="aierr vstt-err" data-testid="stt-error">
           <div className="t">
@@ -497,9 +518,68 @@ function RawWords({ raw }: { raw: string }) {
 
 // ---------------------------------------------------------------- N 个时刻
 
-function MomentsMenu({ st, wcId, onClose }: { st: VideoState; wcId: number; onClose(): void }) {
+/** 选集的名字：合集、分 P、播放列表 */
+const EPISODES_KIND = { season: '合集', parts: '分 P', playlist: '播放列表' } as const
+
+/**
+ * 选集弹层：头一行合集名（分 P 是视频标题、YouTube 是播放列表名）和「第几集 / 共几集」，下面每集一行：序号、标题、时长，
+ * 现在这一集打勾、底色深一点；点一行换过去（网页自己换，不整页打开）。开着时滚到现在这一集
+ */
+function EpisodesMenu({ st, anchor, onClose }: { st: VideoState; anchor(): Element | null; onClose(): void }) {
+  const box = useRef<HTMLDivElement>(null)
+  usePlaceIn(box, anchor, { align: 'end', gap: 2 })
+  const eps = st.episodes!
+  return (
+    <div ref={box} className="trm vmenu veplist" role="dialog" aria-label="选集">
+      <div className="vephead">
+        <span className="truncate" title={eps.title}>
+          {eps.title || EPISODES_KIND[eps.kind]}
+        </span>
+        <span className="t3 mono">{`${eps.current || '–'} / ${eps.items.length}`}</span>
+      </div>
+      <EpisodeList st={st} onPick={onClose} />
+    </div>
+  )
+}
+
+/** 一集一行（视频条的选集弹层、视频小窗里的选集同一份）；开着时滚到现在这一集 */
+export function EpisodeList({ st, onPick }: { st: VideoState; onPick(): void }) {
+  const list = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = list.current
+    const cur = el?.querySelector<HTMLElement>('[aria-selected="true"]')
+    if (el && cur) el.scrollTop = cur.offsetTop - el.clientHeight / 2 + cur.offsetHeight / 2
+  }, [])
+  const eps = st.episodes
+  if (!eps) return null
+  return (
+    <div ref={list} className="veprows" role="listbox" aria-label={EPISODES_KIND[eps.kind]}>
+      {eps.items.map((e) => (
+        <button
+          key={e.id}
+          type="button"
+          role="option"
+          aria-selected={e.current}
+          className={'veprow' + (e.current ? ' on' : '')}
+          onClick={() => {
+            onPick()
+            if (!e.current) void window.cnVideo.episode(st.wcId, e.id).catch((err) => webHost()?.notice(errText(err)))
+          }}
+        >
+          <span className="n mono">{e.current ? <Codicon name="check" size={12} /> : e.index}</span>
+          <span className="truncate">{e.title}</span>
+          {e.duration > 0 && <span className="d mono">{fmtTime(e.duration)}</span>}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function MomentsMenu({ st, wcId, anchor, onClose }: { st: VideoState; wcId: number; anchor(): Element | null; onClose(): void }) {
+  const box = useRef<HTMLDivElement>(null)
+  usePlaceIn(box, anchor, { align: 'end', gap: 2 })
   const [q, setQ] = useState('')
-  /** 设置 › 视频和翻译 › 视频工具「时刻列表」：按时间（从前往后）/ 按时间倒序 */
+  /** 设置 › 视频 › 视频工具「时刻列表」：按时间（从前往后）/ 按时间倒序 */
   const latest = useVideoSettings().order === 'latest'
   const chapters = st.chapters.length ? st.chapters : [{ start: 0, title: '' }]
   const list = st.moments.filter((m) => !q.trim() || `${m.text ?? ''} ${m.note}`.toLowerCase().includes(q.trim().toLowerCase()))
@@ -512,7 +592,7 @@ function MomentsMenu({ st, wcId, onClose }: { st: VideoState; wcId: number; onCl
     .filter((g) => g.items.length)
   if (latest) groups.reverse()
   return (
-    <div className="trm vmenu vmoments" role="dialog" aria-label="时刻">
+    <div ref={box} className="trm vmenu vmoments" role="dialog" aria-label="时刻">
       <label className="vsearch">
         <Codicon name="search" size={13} />
         <input aria-label="在时刻中搜索" placeholder={`在此视频的 ${st.moments.length} 个时刻中搜索`} value={q} onChange={(e) => setQ(e.target.value)} />

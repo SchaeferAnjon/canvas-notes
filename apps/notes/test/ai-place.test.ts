@@ -1,6 +1,6 @@
 // AI 对话跟着地方走（D 组 CN-132）：每一页是哪个地方、「看得到」怎么写、能动手做什么；发给 AI 的那一行认得文件夹
 import { describe, expect, it } from 'vitest'
-import { describeContext } from '../src/main/agent/context'
+import { checkMentions, describeContext, mentionLine } from '../src/main/agent/context'
 import { bookName, folderCount, placeOf, readKey, readLabel, readSrc, seenOf } from '../src/renderer/ai-place'
 import type { FileEntry } from '../src/shared/files'
 import { CLIPS } from '../src/shared/layout'
@@ -82,5 +82,18 @@ describe('书摘（D 组小样「书摘：趣说明朝276年」）', () => {
     // 不是书摘的文档照旧写全名
     expect(seenOf(tab, opts).main.full).toBe('文档 · 趣说明朝276年（微信读书出品）')
     expect(placeOf(tab).label).toBe('趣说明朝276年（微信读书出品）')
+  })
+})
+
+describe('@ 点名的那几篇交给 AI（task-rb36a：右栏 AI、旁支、读 PDF / HTML、视频问框同一句）', () => {
+  it('同一句「用户 @ 点名的笔记：…」；界面交来的先查过', () => {
+    expect(mentionLine(['甲篇.md', '读书/情绪的发明.pdf'])).toBe('用户 @ 点名的笔记：甲篇.md、读书/情绪的发明.pdf')
+    expect(describeContext({ tab: { type: 'none', title: '最近' }, web: { open: false, url: null }, mentions: ['甲篇.md'] }).split('\n').pop()).toBe('用户 @ 点名的笔记：甲篇.md')
+    expect(checkMentions(undefined)).toEqual([])
+    expect(checkMentions(['甲篇.md'])).toEqual(['甲篇.md'])
+    expect(checkMentions('甲篇.md')).toBeNull()
+    expect(checkMentions([1])).toBeNull()
+    expect(checkMentions([''])).toBeNull()
+    expect(checkMentions(Array.from({ length: 21 }, (_, i) => `${i}.md`))).toBeNull()
   })
 })

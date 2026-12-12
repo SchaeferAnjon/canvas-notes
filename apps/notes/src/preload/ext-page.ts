@@ -106,7 +106,8 @@ function installChrome(bridge: Bridge, manifest: Record<string, unknown>, origin
     getURL,
     sendMessage: remote('runtime', 'sendMessage'),
     sendNativeMessage: remote('runtime', 'sendNativeMessage'),
-    openOptionsPage: api(() => bridge.call('tabs', 'create', [{ url: getURL(String(manifest.options_page ?? 'options/options.html')) }])),
+    // 它自己的设置页不开：AI 模型、快捷书签同步在书签管家插件的设置整页里（主进程 openOptionsPage 开那一页，task-0cdg7）
+    openOptionsPage: api(() => bridge.call('runtime', 'openOptionsPage', ['ai'])),
     getPlatformInfo: api(() => ({ os: 'mac', arch: 'arm', nacl_arch: 'arm' })),
     reload: () => location.reload(),
     onMessage,
@@ -114,6 +115,20 @@ function installChrome(bridge: Bridge, manifest: Record<string, unknown>, origin
     onStartup: event(),
     onConnect: event(),
   })
+
+  // 页面里指向它设置页的链接（新标签页上的「设置」）：同样开书签管家的设置整页，不在这一页里跳过去
+  const options = getURL(String(manifest.options_page ?? 'options/options.html'))
+  document.addEventListener(
+    'click',
+    (e) => {
+      const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
+      if (!a || a.href.split(/[?#]/)[0] !== options) return
+      e.preventDefault()
+      e.stopPropagation()
+      void bridge.call('runtime', 'openOptionsPage', ['general']).catch((err: Error) => console.error(err))
+    },
+    true,
+  )
 
   // ---- storage
   const onStorage = event()

@@ -252,7 +252,7 @@ export function registerRelated(o: RelatedDeps) {
     /** 梦游那一处链接：末尾「相关：」行里的优先，不然是第一处 */
     const refBetween = (from: string, to: string) => {
       const keys = keysOf(to, aliasOf(to))
-      const all = ix.refsIn(from).filter((r) => keys.includes(r.key))
+      const all = ix.refsIn(from).filter((r) => keys.includes(r.key) || (!!r.alt && keys.includes(r.alt)))
       const ft = texts.get(from) ?? ''
       return all.find((r) => refKind(ft, r) === 'related-line') ?? all[0]
     }
@@ -290,7 +290,7 @@ export function registerRelated(o: RelatedDeps) {
     const pathOfKey = (key: string) => resolve(key.split('/').pop()!) ?? [...texts.keys()].find((p) => keysOf(p).includes(key)) ?? null
     for (const r of ix.refsIn(path)) {
       if (refKind(text, r) !== 'related-line') continue
-      const other = pathOfKey(r.key)
+      const other = pathOfKey(r.key) ?? (r.alt ? pathOfKey(r.alt) : null)
       if (!other || other === path || dream.has(other) || mine.has(undirected(path, other))) continue
       dream.set(other, dreamItem(other, r, recFor(path, other)))
     }

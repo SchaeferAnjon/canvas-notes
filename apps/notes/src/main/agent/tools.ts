@@ -15,6 +15,7 @@ import * as ops from './board-ops'
 import type { ToolResult, ToolSpec } from './mcp-server'
 import { WEB_PAGE_IDS, type WebPageId } from '../../shared/web-pages'
 import { keyName, parseKeys } from './web-keys'
+import { missingSay } from './links'
 
 export interface WebItem {
   ref: number
@@ -85,6 +86,11 @@ export interface ToolHost {
   readNote(path: string): Promise<string>
   /** AI 对话里：AI 往笔记里新加的一段包成 [!ai] 块时头上写的（task-dtc34）；读 PDF 里没有 */
   wrote?: AiWrote
+  /**
+   * AI 要写进笔记的 md：库内链接改成 [[双链]]（task-r79us，agent/links.ts）；base 是写进哪一篇（相对链接按它认），keep 为真的那几截不动。
+   * missing：找不到的，写进回给 AI 的话
+   */
+  links?(base: string, text: string, keep?: (raw: string) => boolean): Promise<{ text: string; missing: { label: string; href: string }[] }>
   /** 改一篇：先把用户没提交的字单独提交，再写，再告诉打开着的编辑器；这一轮结束时一起提交 */
   editNote(path: string, change: (text: string) => string): Promise<void>
   /** 白板在屏幕上时量到的卡片大小 */
@@ -291,7 +297,12 @@ export const TOOLS: Tool[] = [
       '新建一篇笔记。folder：放在哪个文件夹（相对库的路径，比如「课程/线代」；不填是库的最外层；文件夹要已经有了，没有先 folder_create）；title：标题，也是文件名（不带 .md、不带 /）；text：正文 md（开头不写「# 标题」软件会补上）。同一个文件夹里已经有同名的会报错。',
     inputSchema: obj({ folder: str('放在哪个文件夹（相对库的路径）；不填是库的最外层'), title: str('标题（也是文件名）'), text: str('正文 md') }, ['title']),
     label: (a) => `新建${titled(a.title)}，${intoSaid(a.folder, '放进')}`,
-    run: async (a, h) => `建好了：${await h.vault.create(a.folder, a.title, a.text)}`,
+    run: async (a, h) => {
+      const folder = trimDir(a.folder)
+      const base = `${folder ? folder + '/' : ''}${typeof a.title === 'string' ? a.title.trim() : ''}.md`
+      const fixed = typeof a.text === 'string' && h.links ? await h.links(base, a.text) : null
+      return `建好了：${await h.vault.create(a.folder, a.title, fixed ? fixed.text : a.text)}${missingSay(fixed?.missing ?? [])}`
+    },
   },
   {
     name: 'note_write',
@@ -305,7 +316,7 @@ export const TOOLS: Tool[] = [
     run: async (a, h) => {
       const raw = need<string>(a.path, 'path', 'string').trim()
       const path = /\.md$/i.test(raw) ? raw : `${raw}.md`
-      const text = typeof a.text === 'string' ? a.text : ''
+      let text = typeof a.text === 'string' ? a.text : ''
       const append = a.mode === 'append'
       if (append && !text.trim()) throw new Error('缺参数 text')
       let cur: string | undefined
@@ -315,12 +326,15 @@ export const TOOLS: Tool[] = [
         if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
       }
       if (cur === undefined) throw new Error(`没有「${path}」。要新建就用 note_create`)
+      // 库内链接改成 [[双链]]（整篇换掉时原来就有的链接不动）
+      const fixed = h.links ? await h.links(path, text, append ? undefined : (raw) => cur!.includes(raw)) : null
+      if (fixed) text = fixed.text
       // 加在末尾的一段是 AI 写的：包成 [!ai] 块（标题、代码留在外面，task-dtc34）；整篇换掉的这一轮结束时按新旧对比补包
       const add = h.wrote ? wrapInsert(text.trim(), h.wrote, await cardPerPara(cur, path, h.context)) : text.trim()
       await h.editNote(path, (t) => (append ? `${t.replace(/\s*$/, '')}\n\n${add}\n` : text.endsWith('\n') ? text : `${text}\n`))
       if (append) h.tally?.('added')
       else h.tally?.('changed', changedParas(cur, text))
-      return `${append ? '加好了' : '改好了'}：${path}`
+      return `${append ? '加好了' : '改好了'}：${path}${missingSay(fixed?.missing ?? [])}`
     },
   },
   {
@@ -664,16 +678,29 @@ export const TOOLS: Tool[] = [
     description: '在当前文档的光标处插入一段 md（插在光标所在段的后面，前后空一行）。',
     inputSchema: obj({ text: str('要插入的 md') }, ['text']),
     label: (a) => `插入「${short(String(a.text ?? ''))}」`,
-    run: (a, h) => h.doc.insert(need<string>(a.text, 'text', 'string')),
+    run: async (a, h) => {
+      const fixed = await docLinks(h, need<string>(a.text, 'text', 'string'))
+      return (await h.doc.insert(fixed.text)) + missingSay(fixed.missing)
+    },
   },
   {
     name: 'doc_replace_selection',
     description: '把当前文档里用户选中的那段换成新的 md。没选中时会报错。',
     inputSchema: obj({ text: str('新的 md') }, ['text']),
     label: (a) => `把选中的换成「${short(String(a.text ?? ''))}」`,
-    run: (a, h) => h.doc.replaceSelection(typeof a.text === 'string' ? a.text : ''),
+    run: async (a, h) => {
+      const fixed = await docLinks(h, typeof a.text === 'string' ? a.text : '')
+      return (await h.doc.replaceSelection(fixed.text)) + missingSay(fixed.missing)
+    },
   },
 ]
+
+/** 插进当前文档的 md：库内链接按这篇改成 [[双链]] */
+async function docLinks(h: ToolHost, text: string) {
+  if (!h.links || !text.includes('](')) return { text, missing: [] }
+  const path = (await h.context()).tab.path ?? ''
+  return h.links(path, text)
+}
 
 export const toolSpecs = (): ToolSpec[] => TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }))
 

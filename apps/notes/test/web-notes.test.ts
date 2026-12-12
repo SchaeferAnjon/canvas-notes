@@ -1,5 +1,5 @@
 // 网页的笔记写进正在剪进去的那篇（task-6cxtc）：回到那一段的链接、一问一块 [!ai]、剪藏的来源一行、从那篇里认回来自这个网页的几条。
-import { appendAsk, renderAsk, webSrc } from '@cn/format'
+import { appendAsk, renderAsk, sideUnderAsk, webSrc } from '@cn/format'
 import { describe, expect, it } from 'vitest'
 import { clipMarkdown } from '../src/shared/layout'
 import { findQuote } from '../src/shared/read-anchor'
@@ -107,7 +107,7 @@ describe('那篇里来自这一页的几条', () => {
     expect(webEntries('# 空\n', PAGE)).toEqual([])
   })
 
-  it('新写法的一问：认成「问的」，不算剪藏；旁支、别的网页不算；点一条回到那一段', () => {
+  it('新写法的一问：认成「问的」，不算剪藏；旁支跟着它那一问列（回到同一段，task-f4tbd），别的网页不算；点一条回到那一段', () => {
     const NOTE = '学习/学习笔记.md'
     const key = `read:web:${PAGE}`
     const at = { heading: '2.2. 数据预处理' }
@@ -120,7 +120,17 @@ describe('那篇里来自这一页的几条', () => {
     const got = webEntries(ai, PAGE)
     expect(got.map((e) => [e.kind, e.label, e.title, e.head])).toEqual([
       ['ask', '讲解一下', `讲解一下「${passage}」`, '2.2.1 读取数据集'],
+      ['ask', '旁支', '为什么要按行写？', '2.2.1 读取数据集'],
       ['ask', '你问', '插值法和删除法各适合什么时候？', '2.2.2 处理缺失值'],
+    ])
+    expect(got[1]!.url).toBe(fragmentUrl(PAGE, passage))
+    // 挂在回答下面的 [!side] 块（新写的旁支都这样）也列，回到被问那一问的那一段
+    const under = sideUnderAsk(ai, NOTE, { key, msg: 10, q: '那按列呢？', a: '回答四。', side: { quote: '回答', parent: '插值法和删除法各适合什么时候？', of: 6 } })!
+    expect(webEntries(under, PAGE).map((e) => [e.label, e.title, e.head])).toEqual([
+      ['讲解一下', `讲解一下「${passage}」`, '2.2.1 读取数据集'],
+      ['旁支', '为什么要按行写？', '2.2.1 读取数据集'],
+      ['你问', '插值法和删除法各适合什么时候？', '2.2.2 处理缺失值'],
+      ['旁支', '那按列呢？', '2.2.2 处理缺失值'],
     ])
     expect(got[0]!.url).toBe(fragmentUrl(PAGE, passage))
     expect(got[0]!.quote).toBe(passage)

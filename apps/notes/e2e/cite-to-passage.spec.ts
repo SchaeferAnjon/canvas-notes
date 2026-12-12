@@ -73,12 +73,13 @@ test('读 PDF 的 AI 回答：「第 2 页」⌘点滚到引的那一段（视�
     const p3 = msgs(page).first().locator('a.pg', { hasText: '第 3 页' })
     await expect(p2).toHaveAttribute('data-text', 'We additionally extract a static feature stream')
 
-    // 点一下：预览（和 ⌘ 悬停同一个浮窗），按钮写「翻到这段」
+    // 点一下：这份 PDF 就开在中间（task-rl73y 指着中间正开着的那篇不弹浮窗）：不弹，直接翻到那一段、那段闪，和 ⌘点一样
     await p2.click()
-    const card = page.locator('.pk').last()
-    await expect(card).toBeVisible()
-    await expect(card).toContainText('翻到这段')
-    await page.keyboard.press('Escape')
+    await expect(page.locator('.pk')).toHaveCount(0)
+    await expect(flash(page)).toBeVisible()
+    await expect.poll(async () => (await flashAt(page)).page).toBe(2)
+    await expect(flash(page)).toHaveCount(0, { timeout: 4000 })
+    await pdfPane(page).getByTestId('pdf-view').evaluate((el) => el.scrollTo(0, 0))
 
     // ⌘点：第 2 页那一段闪（不是整页），滚停后那段上沿在这一栏上方三分之一处
     await p2.click({ modifiers: ['Meta'] })

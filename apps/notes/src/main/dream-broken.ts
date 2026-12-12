@@ -58,6 +58,10 @@ export function brokenLinks(path: string, text: string, keys: ReadonlySet<string
     // 指着软件自己的文件（.canvas-notes/对话/… 读 PDF 的完整对话）：不是笔记，名单里也没有，不算
     if (isAppFile(key) || isAppFile(key + '.md')) continue
     if (keys.has(key) || keys.has(noMd(key))) continue
+    // [字](路径.md) 按库根认得到的（AI 照以前的规矩从库根写，task-r79us）、按文件名在全库找得到的（点开时也这样找，note-link.ts 的 findLinked）
+    const alt = r.alt ? norm(r.alt) : ''
+    if (alt && (keys.has(alt) || keys.has(noMd(alt)))) continue
+    if (!/^!?\[\[/.test(raw) && keys.has(noMd(key.slice(key.lastIndexOf('/') + 1)))) continue
     // [[x^块]]：少写了 #，^ 后面是块编号
     const caret = key.indexOf('^')
     if (caret > 0 && keys.has(noMd(key.slice(0, caret).trim()))) continue

@@ -8,7 +8,7 @@ import { EditorView } from '@codemirror/view'
 import { useEffect, useMemo, useState } from 'react'
 import { when } from '../../shared/when'
 import { titleOf } from '../../shared/layout'
-import { type WebEntry, webEntries } from '../../shared/web-notes'
+import { SIDE, type WebEntry, webEntries } from '../../shared/web-notes'
 import { AiIcon } from '../engine-logo'
 import { flashRange } from '../insert-flash'
 import { useKey } from '../keys'
@@ -164,7 +164,7 @@ export function WebNotes(props: {
               revealInDoc(props.path, e.line)
             }}
           >
-            <span className="wn-ic">{e.kind === 'clip' ? <Codicon name="quote" size={14} /> : e.label === '你问' ? <Codicon name="comment" size={14} /> : <AiIcon job="chat" size={14} />}</span>
+            <span className="wn-ic">{e.kind === 'clip' ? <Codicon name="quote" size={14} /> : e.label === SIDE ? <Codicon name="comment-discussion" size={14} /> : e.label === '你问' ? <Codicon name="comment" size={14} /> : <AiIcon job="chat" size={14} />}</span>
             <span className="wn-tx">
               <span className="t">{e.title}</span>
               {/* 自己问的露出引的那段（①），旧写法的 [!ai] 块、新写法都认（2026-11-24 用户：「把那个问题、引用也都显示出来」） */}

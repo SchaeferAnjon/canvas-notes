@@ -5,9 +5,33 @@
 import { app, type BrowserWindow, ipcMain, shell } from 'electron'
 import { mkdirSync } from 'node:fs'
 import { formatReport, type RollingLog } from './crash-log'
+import { checkFlickerNote, FlickerGate, type FlickerKind } from '../shared/flicker'
+
+/** 闪烁记录（task-47ku6，shared/flicker.ts）：同一处 10 秒一次、一分钟最多 30 行，写成 [flicker] 一行 */
+let flicker: FlickerGate | null = null
+export function noteFlicker(kind: FlickerKind, detail: string) {
+  flicker?.note(kind, detail)
+}
+
+/** 网址只留站名（闪烁记录里写是哪个网页，不写网址后面的东西） */
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).host || url.slice(0, 40)
+  } catch {
+    return '?'
+  }
+}
 
 export function setupCrashLog(log: RollingLog, mainWin: () => BrowserWindow | null) {
   const isMain = (wc: Electron.WebContents) => mainWin()?.webContents === wc
+  flicker = new FlickerGate((text) => log.write('flicker', text))
+  // 主窗口界面报的、右栏网页（主窗口里的 webview）预加载报的
+  ipcMain.on('flicker:note', (e, kind: unknown, detail: unknown) => {
+    const main = mainWin()?.webContents
+    if (!main || (e.sender !== main && e.sender.hostWebContents !== main)) return
+    const n = checkFlickerNote(kind, detail)
+    if (n) noteFlicker(n.kind, e.sender === main ? n.detail : `${n.detail} · ${hostOf(e.sender.getURL())}`)
+  })
   ipcMain.on('crash:report', (e, r: unknown) => {
     if (!isMain(e.sender)) return
     const f = formatReport(r)
@@ -71,9 +95,28 @@ export function watchWindow(log: RollingLog, w: BrowserWindow) {
   })
   wc.on('preload-error', (_e, path, err) => log.write('preload-error', `${path}\n${err?.stack ?? String(err)}`))
   wc.on('render-process-gone', (_e, d) => log.write('render-process-gone', `reason=${d.reason} exitCode=${d.exitCode}`))
+  watchReload(wc, '主窗口')
   wc.on('did-fail-load', (_e, code, desc, url, mainFrame) => {
     if (mainFrame) log.write('did-fail-load', `${code} ${desc} ${url}`)
   })
   w.on('unresponsive', () => log.write('unresponsive', '主窗口没有响应'))
   w.on('responsive', () => log.write('responsive', '主窗口又有响应了'))
+}
+
+/** 第一次载完以后主框架又开始一次不是同一页里的跳转：整页重新载入（自己点刷新、出错页点「重新加载」也算，都会整块白一下） */
+function watchReload(wc: Electron.WebContents, what: string | (() => string)) {
+  let loaded = false
+  wc.on('did-finish-load', () => (loaded = true))
+  wc.on('did-start-navigation', (d) => {
+    if (!loaded || !d.isMainFrame || d.isSameDocument) return
+    // 网页里点链接去别的网址是正常换页；只记同一个网址再载一遍
+    if (what === '主窗口' || d.url === wc.getURL()) noteFlicker('reload', `${typeof what === 'string' ? what : what()}整页重新载入`)
+  })
+}
+
+/** 右栏、中间栏的每个网页（<webview> 挂上时 index.ts 调）：网页进程没了、同一个网址整页重载，各记一行 */
+export function watchWebFlicker(wc: Electron.WebContents) {
+  const site = () => (wc.isDestroyed() ? '网页' : `网页 ${hostOf(wc.getURL())} `)
+  wc.on('render-process-gone', (_e, d) => noteFlicker('render-gone', `${site()}进程没了 reason=${d.reason} exitCode=${d.exitCode}`))
+  watchReload(wc, site)
 }

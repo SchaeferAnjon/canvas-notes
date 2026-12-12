@@ -80,8 +80,78 @@
 .vtr-err .acts {
   margin-top: 6px;
 }
-.vcount {
+.vcount,
+.veps {
   color: var(--t2);
+}
+/* 选集（task-9cgge）：和时刻那一份同宽，头一行合集名和「第几 / 共几」，下面一集一行，最多露出 12 行 */
+.veplist {
+  right: 8px;
+  top: 68px;
+  width: 330px;
+  padding: 8px 6px;
+}
+.vephead {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 8px 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--t1);
+}
+.vephead .t3 {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 400;
+  flex: none;
+}
+.veprows {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  max-height: 336px;
+  overflow-y: auto;
+}
+.veprow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--t1);
+  font-size: 13px;
+  text-align: left;
+  flex: none;
+}
+.veprow:hover,
+.veprow.on {
+  background: var(--fill);
+}
+.veprow.on {
+  font-weight: 600;
+}
+.veprow .n {
+  width: 22px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  color: var(--t3);
+}
+.veprow.on .n {
+  color: var(--acc);
+}
+.veprow .d {
+  margin-left: auto;
+  padding-left: 8px;
+  flex: none;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--t3);
 }
 /* 网页栏窄于 720（原型 .mid）：快捷键提示收起；窄于 470（.narrow）：「字幕」「记下这一刻」「框一块问」「个时刻」这些字也收起，只留图标 */
 .right.web:not(.w-wide) .vrow kbd {

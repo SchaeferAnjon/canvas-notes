@@ -60,7 +60,7 @@ import { readPins, repin } from './pins'
 import { setupQuick } from './quick'
 import { capQuitWait, disableSlowFeatures, skipWindowRestore } from '@cn/quit-fast'
 import { logLine, RollingLog, shareLog } from './crash-log'
-import { logIpcErrors, revealLogs, setupCrashLog, watchWindow } from './crash-watch'
+import { logIpcErrors, revealLogs, setupCrashLog, watchWebFlicker, watchWindow } from './crash-watch'
 import { Updater } from './updater'
 import { menuLabel, releaseUrl, updateError } from '../shared/update'
 import { SettingsFile } from './settings'
@@ -71,6 +71,7 @@ import { setupPlugins } from './plugins'
 import { moveReadingState, setupReading } from './reading'
 import { reopenSearch, rescanSearch, searchMeaning, searchPassages, searchRelated, searchStatus, searchVault, setupSearch } from './search'
 import { setupMcpExt } from './mcp-ext'
+import { setupChromeExt } from './chrome-ext'
 import { registerFiles } from './files'
 import { registerTodo } from './todo'
 import { registerWhen } from './when-ai'
@@ -82,6 +83,7 @@ import { planCarry, testTrash, trashFiles } from './folder-ops'
 import { setupImport } from './import'
 import { attachEditMenu, closeAllMenus, followOpen, forwardWebContext, popup, setupCtxMenu } from './ctx-menu'
 import { attachWebview, isExtensionPage, setupWeb } from './web'
+import { zoomCommand } from './web/zoom'
 import { noteMediaHold } from './web/media-hold'
 import { applyWebIdentity, identityOf } from './web/identity'
 import { attachVideo, flushVideo, setupVideo } from './video'
@@ -1096,6 +1098,8 @@ function createWindow() {
     attachVideo(wc)
     // 网页里的右键转给界面拼菜单
     forwardWebContext(wc, win!.webContents)
+    // 闪烁记录（task-47ku6）：网页进程没了、整页重载
+    watchWebFlicker(wc)
   })
   // 主题套上、画过一帧才显示（ui-b A10：以前第一次画完就显示，那一帧还是写死的薄荷、没套主题，深色主题启动时先白一下）；
   // 界面出岔子没报（读设置失败的出错页也算），第一次画完 2 秒后照样显示。测试模式窗口根本不显示（截图、点按、打字走 CDP），只记下是哪一下该显示
@@ -1275,6 +1279,8 @@ app.whenReady().then(async () => {
     familyInstalled: () => family!.installed(),
   })
   void mcpExt.open().catch((e: unknown) => console.error('对外接口没起来', e))
+  // 官方 Chrome 扩展程序连回来的本机口（task-katl3）
+  setupChromeExt({ userData: app.getPath('userData'), vault: () => vault, win: () => win, ready: () => !!vault && noticeReady })
   setupVideo({ window: () => win, vault: () => vault, ses: web, userData: app.getPath('userData') })
   // 退出时最后存一次：窗口都关了以后（before-quit 时网页还在，之后还会改它，留下的定时器会在 Node 收尾时才跑）
   app.on('will-quit', flushVideo)
@@ -1461,9 +1467,10 @@ function buildMenu() {
           { type: 'separator' },
           cmd('toggle-view', '切换白板 / 文档'),
           { type: 'separator' },
-          { role: 'zoomIn', label: '放大', accelerator: accel('zoom-in') },
-          { role: 'zoomOut', label: '缩小', accelerator: accel('zoom-out') },
-          { role: 'resetZoom', label: '实际大小', accelerator: accel('zoom-reset') },
+          // 焦点在网页里缩网页（照 Chrome 的档位，按网站记），别处照以前缩有焦点的那一页（web/zoom.ts）；白板、PDF 自己接这三个键
+          { label: '放大', accelerator: accel('zoom-in'), click: () => void zoomCommand(1) },
+          { label: '缩小', accelerator: accel('zoom-out'), click: () => void zoomCommand(-1) },
+          { label: '实际大小', accelerator: accel('zoom-reset'), click: () => void zoomCommand(0) },
           { type: 'separator' },
           { role: 'togglefullscreen' },
           { role: 'toggleDevTools' },

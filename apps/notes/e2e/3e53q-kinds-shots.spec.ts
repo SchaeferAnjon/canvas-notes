@@ -173,9 +173,11 @@ test('交付图', async () => {
     await expect(ans).toContainText('没有这篇', { timeout: 20_000 })
     await ans.locator('a.cite', { hasText: '小论文计划里排' }).click({ modifiers: ['Meta'] })
     await expect(tabOn(page)).toHaveText('小论文计划')
+    // 2026-12-12 起没有「这是在…问的」横条：「切换到《小论文计划》的 AI ⌥⌘J」在「看得到」⌄ 单子里，展开来拍
+    await ai.locator('.seen .seen-chev').click()
     await expect(ai.getByTestId('ai-follow')).toBeVisible()
     await page.waitForTimeout(300)
-    await shot(run, '12-stay', [ai.getByTestId('ai-away'), side, page.getByTestId('tab-on')])
+    await shot(run, '12-stay', [ai.getByTestId('ai-follow'), side, page.getByTestId('tab-on')])
     await page.keyboard.press('Alt+Meta+KeyJ')
     await expect(chat).toBeVisible()
     await shot(run, '13-followed', [chat.getByTestId('ai-conv')])

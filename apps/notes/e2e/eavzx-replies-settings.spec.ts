@@ -8,7 +8,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { acts, launch, openAi, openNote, tabOn, widenRight } from './app'
+import { acts, launch, openAi, openNote, seenAct, tabOn, widenRight } from './app'
 import { LECTURE } from './fixtures/pdf'
 import { armMenus, pickMenu } from './menu'
 
@@ -332,7 +332,7 @@ test('存储为快捷回复：AI 对话里悬停你发的那句点「存储为�
     await page.keyboard.press('Enter')
     await expect(tabOn(page)).toHaveText('第3讲.pdf')
     // 刚才那段问过：换页留着（AI 对话绑页面），点头上那颗切到这一页的 AI
-    await chat(page).getByTestId('ai-follow').click()
+    await seenAct(chat(page))
     await expect(reading(page)).toBeVisible()
     await acts(page).getByRole('button', { name: /问这一页/ }).click()
     await expect(reading(page).getByTestId('reading-msg').last().locator('.txt')).toContainText('列就是基向量去哪', { timeout: 20_000 })

@@ -5,6 +5,16 @@ import { pagesSaid } from '../../shared/web-pages'
 /** 左栏选中的交给 AI 时最多列几篇 */
 const PICK_LIST = 200
 
+/** 用户在输入框里 @ 点名的那几篇（AI 对话、旁支、读 PDF / HTML、视频问框同一句） */
+// 不翻：给 AI 的上下文
+export const mentionLine = (paths: readonly string[]) => `用户 @ 点名的笔记：${paths.join('、')}`
+
+/** 界面交来的 @ 点名（库里的路径）：最多 20 篇、每个不超过 1000 字；不对就是 null */
+export function checkMentions(x: unknown): string[] | null {
+  if (x === undefined) return []
+  return Array.isArray(x) && x.length <= 20 && x.every((p) => typeof p === 'string' && p.length > 0 && p.length <= 1000) ? (x as string[]) : null
+}
+
 export function describeContext(c: AgentContext): string {
   const lines: string[] = []
   const t = c.tab
@@ -24,8 +34,7 @@ export function describeContext(c: AgentContext): string {
   else lines.push(c.web.open ? `右栏网页：开着${c.web.url ? `，${c.web.url}` : '，还没打开网址'}` : '右栏网页：没开')
   // 不翻：给 AI 的上下文
   if (c.selection) lines.push(`文档里选中的字：${c.selection}`)
-  // 不翻：给 AI 的上下文
-  if (c.mentions?.length) lines.push(`用户 @ 点名的笔记：${c.mentions.join('、')}`)
+  if (c.mentions?.length) lines.push(mentionLine(c.mentions))
   // 左栏选了好几个交给 AI（task-0tgz2）：很多时只列前 200 篇，写一共几篇
   if (c.picked?.files.length) {
     const fs = c.picked.files

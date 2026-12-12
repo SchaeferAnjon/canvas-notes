@@ -6,7 +6,8 @@
   position: relative;
   flex: none;
   width: 40px;
-  z-index: 40;
+  /* 只要盖住网页（webview 是 0、1）；比地址栏那一排（31）、视频条（30）低，那两行弹下来的菜单、小窗停住弹出时也画在标签条上面（task-0cdg7） */
+  z-index: 29;
 }
 .webbody > .vt-slot.pinned {
   width: var(--vt-pin, 240px);

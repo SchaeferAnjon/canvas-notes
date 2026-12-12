@@ -146,8 +146,10 @@ test('第一次启动自动装：两个都装上、开着、在网页栏，左�
       // 开着、固定在网页栏，内容脚本进网页
       await go(run.page, `${base}/plain`)
       // 我们自己的彩色插件（双语翻译、拦广告，task-m73jf）排在 Chrome 插件前面、固定显示；照设计页 380 宽时 Chrome 插件先收进拼图。
-      // 地址栏那一排照 Chrome 重排（拿掉横排标签、「ab ⌄」、引号）以前，右栏拉宽 60 给这两颗腾出地方，下面照旧量 Chrome 插件
-      await widenRight(run.page, 60)
+      // 地址栏那一排照 Chrome 重排（拿掉横排标签、「ab ⌄」、引号）以前，右栏拉宽 60 给这两颗腾出地方，下面照旧量 Chrome 插件；
+      // 2026-12-12 微信读书、书签管家也成了那一排里的一颗（task-0cdg7）：我们的六颗加两颗 Chrome 插件在 470 以下放不下，
+      // 470 起地址块最窄的宽从 60 变 190（ActionButtons 量法），所以拉到 660 宽（比五颗时再宽 60）
+      await widenRight(run.page, 280)
       await expect(bar(run.page).getByRole('button', { name: '沉浸式翻译', exact: true })).toBeVisible()
       await expect(bar(run.page).getByRole('button', { name: 'Global Speed', exact: true })).toBeVisible()
       await expect.poll(() => guest(run.page, 'document.documentElement.dataset.GlobalSpeed ?? "none"'), { timeout: 10_000 }).toBe('3.4.124')

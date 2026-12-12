@@ -1,7 +1,7 @@
 /**
  * 内置插件在界面这边的接口（主进程那边见 main/plugins/host.ts，总说明见 shared/plugins.ts，怎么接见同目录 README.md）。
  *
- * 我们自己的插件（剪藏、视频和翻译、拦广告……）照 Chrome 扩展程序那一套（设计页「网页栏自己的插件」）：
+ * 我们自己的插件（剪藏、视频、翻译、拦广告……）照 Chrome 扩展程序那一套（设计页「网页栏自己的插件」）：
  * - logo：一颗彩色图标，网页栏、小窗头、插件面板、设置里都用它；
  * - action：网页栏彩色插件那一排里的一颗（和 Chrome 插件同大小同排法），右下角能写角标；
  * - popup：点图标弹的小窗，外壳（340 宽、头、底、对齐、Esc 和点外面收起）框架画，插件只给中间；
@@ -51,8 +51,8 @@ export interface PluginAction {
 /** 小窗右上角的状态：「已剪藏 · 14:32」（绿点）、「在 deeplearn.example 已暂停」（灰点） */
 export interface PluginStatus {
   text: string
-  /** 点的颜色：ok 绿、off 灰、warn 黄；不给没有点 */
-  tone?: 'ok' | 'off' | 'warn'
+  /** 点的颜色：ok 绿、off 灰、warn 黄、err 红（字也红，「4 段未翻译」）；不给没有点 */
+  tone?: 'ok' | 'off' | 'warn' | 'err'
   /** 能点（剪过的点了打开那篇） */
   onClick?(): void
 }

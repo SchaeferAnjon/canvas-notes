@@ -65,7 +65,7 @@ describe('命令表', () => {
     expect(clashOf('sync', '⌥⌘1', (id) => effectiveKeys(c, [...AVAIL, { id: 'own-a1' }], id), [{ id: 'own-a1', name: '打开讲义' }])).toEqual({ id: 'own-a1', name: '打开讲义' })
   })
 
-  it('不能给的键说为什么：系统的、编辑时用的、不带 ⌘ ⌃ 的；视频的只认 ⌥ 加字母；双语翻译能用 ⌥ 加字母', () => {
+  it('不能给的键说为什么：系统的、编辑时用的、不带 ⌘ ⌃ 的；视频的只认 ⌥ 加字母；翻译网页能用 ⌥ 加字母', () => {
     expect(keyProblemFor('sync', '⌘Q')).toBe('⌘Q 是退出，换一个')
     expect(keyProblemFor('sync', '⌘←')).toBe('⌘← 编辑时要用，换一个')
     expect(keyProblemFor('sync', '⌥T')).toBe('要带上 ⌘ 或 ⌃，不然打字时会按到')

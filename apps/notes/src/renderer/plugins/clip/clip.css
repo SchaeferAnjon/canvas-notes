@@ -1,53 +1,8 @@
 /* 剪藏小窗中间那块（设计页「网页栏自己的插件」剪藏做法 1，原型 proto.html 的 .pcard .btn2 .seg .hist .kbdhint）；外壳和 .ps-* 归框架 plugins.css */
 
-/* 配对的笔记：一张小卡，圆角 10、--card 底、一圈 --line；左边笔记图标（配了强调色），名字 13/500，下面一行 12 --t2；右边「打开」、⌄ */
-.c-pair {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 10px;
-  border-radius: 10px;
-  background: var(--card);
-  box-shadow: 0 0 0 1px var(--line);
-}
-.c-pair .c-pic {
-  flex: none;
-  color: var(--t2);
-}
-.c-pair .c-pic.on {
+/* 配对的笔记那张小卡、「打开」按钮是框架的 .ps-card、.ps-btn（plugins.css，微信读书「这本书」同一张）；这里只有配了时图标用强调色 */
+.ps-card .ic.on {
   color: var(--acc-t);
-}
-.c-ptx {
-  flex: 1;
-  min-width: 0;
-}
-.c-pt {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--t1);
-}
-.c-pair.none .c-pt {
-  font-weight: 400;
-  color: var(--t2);
-}
-.c-ps {
-  font-size: 12px;
-  color: var(--t2);
-}
-.c-btn {
-  flex: none;
-  height: 26px;
-  padding: 0 9px;
-  border: 0;
-  border-radius: 6px;
-  background: var(--card);
-  box-shadow: inset 0 0 0 1px var(--line2);
-  color: var(--t1);
-  font: 12px var(--sans);
-  white-space: nowrap;
-}
-.c-btn:hover {
-  background: var(--fill);
 }
 .c-ib {
   flex: none;
@@ -253,12 +208,4 @@
 .c-empty {
   color: var(--t2);
   font-size: 13px;
-}
-.c-permok {
-  color: var(--green);
-}
-.c-ver {
-  font-size: 12.5px;
-  color: var(--t2);
-  font-variant-numeric: tabular-nums;
 }

@@ -66,7 +66,13 @@ test('开着时广告脚本和广告位都不出现；在 127.0.0.1 暂停只对
 
     // 网页栏拦广告小窗 › 在这个网站暂停：这一页重新载入，广告出来；小窗右上「在 127.0.0.1 已暂停」
     const icon = web(page).getByRole('toolbar', { name: '插件按钮' }).locator('[data-plugin="adblock"]')
-    await icon.click()
+    // 右栏 380 宽时拦广告收在拼图里（task-0cdg7 拆成六颗以后照现有规矩）：从拼图里点
+    const clickIcon = async () => {
+      if (await icon.isVisible()) return icon.click()
+      await web(page).getByRole('toolbar', { name: '插件按钮' }).getByRole('button', { name: '插件', exact: true }).click()
+      await page.getByRole('dialog', { name: '插件' }).getByRole('menuitem', { name: '拦广告', exact: true }).click()
+    }
+    await clickIcon()
     const pop = web(page).getByRole('dialog', { name: '拦广告', exact: true })
     await shot(run, 'adblock-menu')
     await pop.getByRole('button', { name: '在这个网站暂停' }).click()

@@ -1,35 +1,29 @@
 /**
- * 微信读书界面这半：主进程发来新划的一段，中间开着普通文档就插到光标处（引文 + 书名章节 + 回到微信读书的链接），提示「已加到《…》」；
+ * 微信读书界面这半（2026-12-12 起是网页栏那一排里的一颗自带插件，task-0cdg7：棕色书本图标、点开小窗 popup.tsx、设置整页 settings.tsx）：主进程发来新划的一段，中间开着普通文档就插到光标处（引文 + 书名章节 + 回到微信读书的链接），提示「已加到《…》」；
  * 中间开的是书摘、首页、白板，或者设置里关了插入：不插光标处，等后台同步进书摘那一章后提示「已同步到《书名》· 章节」带「看一眼」（CN-118）。
  * 书摘开着（哪个标签都算）时，主进程把合并交给这里：在编辑器里插进那一章（和剪进文档同一条路），编辑器存盘，正在打的字不丢、不出冲突副本（CN-130）。
  * 提示在左栏最下面（全软件同一份提示），整句不截；插不进去时说原因（没登录 · 去登录、没认出这本书）。
- * 设置 › 插件 里开关、登录（用的是右栏网页里的登录）、同步状态、上次同步的时间、「现在同步」。
+ * 设置整页里开关、登录（用的是右栏网页里的登录）、同步状态、上次同步的时间、「立即同步」；原来设置 › 插件里那一块搬过去了，只留一处。
  * 没有书架页、没有写想法的框（偏好「微信读书划线进左边文档」）：读书笔记就写在中间那篇里，书摘里的评价用引文下面的「写评价」。
  */
-import { when } from '../../../shared/when'
-import { Codicon } from '@cn/design'
 import { showToast } from '@cn/design/toast'
 import { textChanges } from '@cn/format'
 import { Transaction } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { useEffect, useState } from 'react'
-import { type BookInfo, type BookSync, isBookDigest, type Mark, mergeBook, normalizeWeread, quoteMd, syncedText, WEREAD, WEREAD_FOLDER, type WereadStatus } from '../../../shared/plugins/weread'
+import { type BookInfo, type BookSync, isBookDigest, type Mark, mergeBook, quoteMd, syncedText, WEREAD_FOLDER } from '../../../shared/plugins/weread'
 import { app } from '../../ctx/actions'
 import { flashRange } from '../../insert-flash'
 import { NoteDoc } from '../../note-doc'
-import { Toggle } from '../../Settings'
 import { centerNow } from '../../video/store'
-import { entryTarget, errText, pluginInfo } from '../host'
-import type { RendererPlugin } from '../types'
+import { t as tNow } from '../../../shared/i18n'
+import { openPluginPopup, webHost } from '../host'
+import { WereadLogo } from '../logos'
+import { openPluginSettings } from '../settings-page'
+import type { PluginStatus, RendererPlugin } from '../types'
+import { WereadBody } from './popup'
+import { PAGES, syncTime } from './settings'
+import { ID, openWeread, syncAll, useWereadStatus } from './store'
 import './weread.css'
-
-const ID = 'weread'
-
-/** 右栏打开微信读书的书架（没登录时微信读书自己显示扫码页）：已经开着就切过去。网址是主进程给的（测试时是假网站） */
-function openWeread() {
-  const t = entryTarget(pluginInfo(ID)?.entry ?? WEREAD.entry!)
-  app().openInWeb(t.url, t.reuse)
-}
 
 type ToastIcon = 'check' | 'info' | 'warning'
 /**
@@ -52,9 +46,9 @@ function toast(text: string, opts: { icon?: ToastIcon; action?: { label: string;
 
 /** 划了线却取不到：说原因 */
 function onProblem(p: { kind: 'login' | 'book' | 'error'; message?: string }) {
-  if (p.kind === 'login') toast('没登录微信读书', { icon: 'warning', action: { label: '去登录', run: openWeread }, ms: 8000 })
-  else if (p.kind === 'book') toast('没认出这本书（网页改版了）', { icon: 'warning' })
-  else toast(`没取到这条划线：${p.message ?? ''}`, { icon: 'warning' })
+  if (p.kind === 'login') toast(tNow('未登录微信读书'), { icon: 'warning', action: { label: tNow('登录'), run: openWeread }, ms: 8000 })
+  else if (p.kind === 'book') toast(tNow('没认出这本书（网页改版了）'), { icon: 'warning' })
+  else toast(tNow('没取到这条划线：{err}', { err: p.message ?? '' }), { icon: 'warning' })
 }
 
 /**
@@ -91,10 +85,10 @@ async function onHighlight(p: { book: BookInfo; url: string; marks: Mark[]; inse
     await doc.save()
     void window.cn.logActivity('clip', doc.path)
     const title = path.split('/').pop()!.replace(/\.md$/, '')
-    toast(p.marks.length === 1 ? `已添加到《${title}》` : `已添加到《${title}》 · ${p.marks.length} 段`)
+    toast(p.marks.length === 1 ? tNow('已添加到《{title}》', { title }) : tNow('已添加到《{title}》 · {n} 段', { title, n: p.marks.length }))
     return
   }
-  if (p.sync === false) toast(`没插进文档，「划线和想法同步进${WEREAD_FOLDER}」也关着：这一段只在微信读书里`, { icon: 'info' })
+  if (p.sync === false) toast(tNow('未插入文档；「同步到「{folder}」」已关闭', { folder: WEREAD_FOLDER }), { icon: 'info' })
 }
 
 /** 第一段新划线在书摘里的位置（看一眼、闪一下） */
@@ -136,7 +130,7 @@ function onSynced(p: { path: string; title: string; added: { text: string; chapt
   if (p.why === 'open' || p.why === 'sync') return
   const rest = p.added.filter((m) => !insertedHere.delete(m.text))
   if (!rest.length) return
-  toast(syncedText(p.title, rest), { action: { label: '查看', run: () => peek(p.path, rest[0]!.text) } })
+  toast(syncedText(p.title, rest), { action: { label: tNow('查看'), run: () => peek(p.path, rest[0]!.text) } })
 }
 
 /**
@@ -177,90 +171,38 @@ function listen() {
 }
 listen()
 
-const time = (ms: number) => (ms ? when(ms, { time: true }) : '')
-
-/** 已登录时第二行：同步到哪了 */
-function syncText(s: WereadStatus): string {
-  if (s.syncing) return '正在同步…'
-  if (s.state === 'never' && !s.lastSync) return '尚未同步：在右栏打开一本书即可同步该书，或点「立即同步」'
-  return `已同步${s.books ? `${s.books}本书、${s.marks}条划线` : ''} · 上次 ${time(s.lastSync)}`
+/** 小窗右上：正在同步… / 已登录（绿）/ 未登录、登录已过期（黄，点了去登录）/ 同步失败（黄，点了去设置 › 账户） */
+function useStatus(): PluginStatus | null {
+  const st = useWereadStatus()
+  if (!st) return null
+  if (st.syncing) return { text: tNow('正在同步…') }
+  if (st.login.state !== 'in') return { text: st.login.state === 'expired' ? tNow('登录已过期') : tNow('未登录'), tone: 'warn', onClick: () => (webHost()?.openPopup(null), openWeread()) }
+  if (st.state === 'error') return { text: tNow('同步失败'), tone: 'warn', onClick: () => (webHost()?.openPopup(null), openPluginSettings(ID, 'account')) }
+  return { text: tNow('已登录'), tone: 'ok' }
 }
 
-function WereadSettingsPane({ info, onChange, onNotice }: { info: { settings: Record<string, unknown> }; onChange(p: Record<string, unknown>): void; onNotice(t: string): void }) {
-  const set = normalizeWeread(info.settings)
-  const [st, setSt] = useState<WereadStatus | null>(null)
-  useEffect(() => {
-    void window.cnPlugins.call<WereadStatus>(ID, 'status').then(setSt, (e) => onNotice(errText(e)))
-    return window.cnPlugins.on(ID, 'status', (s) => setSt(s as WereadStatus))
-  }, [])
+/** 小窗底下右边：上次同步的时间；点了去设置 › 账户 */
+function WereadFoot() {
+  const st = useWereadStatus()
+  if (!st?.lastSync) return null
   return (
-    <>
-      <div className="pair">
-        <span>划线插进左边开着的文档</span>
-        <Toggle on={set.insert} label="划线插进左边开着的文档" onChange={(v) => onChange({ insert: v })} />
-      </div>
-      <div className="pair">
-        <span>划线和想法同步进「{WEREAD_FOLDER}」</span>
-        <Toggle on={set.sync} label={`划线和想法同步进${WEREAD_FOLDER}`} onChange={(v) => onChange({ sync: v })} />
-      </div>
-      {st && <Account st={st} canSync={set.sync} onSync={() => void window.cnPlugins.call<WereadStatus>(ID, 'syncAll').then(setSt, (e) => onNotice(errText(e)))} />}
-      <p className="note">
-        {`在右栏打开一本书，用微信读书自带的「划线」，那一段马上进左边开着的文档。${st?.login.state === 'in' ? '不用另外登录。' : ''}只读微信读书，不往它那边写。`}
-      </p>
-    </>
-  )
-}
-
-/**
- * 登录和同步那一块（CN-53）：插件用的就是右栏网页里的登录。
- * 已登录：头像、绿点「已登录：用的是右栏网页里登录的微信读书」、同步到哪了、「现在同步」；
- * 没登录 / 过期：「还没登录微信读书」和主按钮「在右栏打开登录」（B 的设置弹窗同时关掉）。红字只给真的出错。
- */
-function Account({ st, canSync, onSync }: { st: WereadStatus; canSync: boolean; onSync(): void }) {
-  const inn = st.login.state === 'in'
-  return (
-    <div className={'wr-acct' + (inn ? ' in' : '')} role="group" aria-label="微信读书登录">
-      {inn && st.login.avatar ? <img className="wr-av" src={st.login.avatar} alt="" /> : <span className="wr-av">{inn ? (st.login.name?.slice(0, 1) ?? '') : <Codicon name="account" size={20} />}</span>}
-      <div className="wr-who" aria-label="同步状态">
-        {inn ? (
-          <>
-            <b>
-              <i className="wr-dot" />
-              {`已登录${st.login.name ? `（${st.login.name}）` : ''}：用的是右栏网页里登录的微信读书`}
-            </b>
-            <span className={st.state === 'error' ? 'bad' : ''}>{st.state === 'error' ? `上次没同步成：${st.error ?? ''}` : syncText(st)}</span>
-          </>
-        ) : (
-          <>
-            <b>{st.login.state === 'expired' ? '微信读书登录已过期' : '未登录微信读书'}</b>
-            <span>使用右栏网页的登录状态</span>
-          </>
-        )}
-      </div>
-      {inn ? (
-        <button type="button" className="btn btn-sm" disabled={!canSync || st.syncing} onClick={onSync}>
-          <Codicon name="refresh" size={13} className={st.syncing ? 'spin' : ''} />
-          立即同步
-        </button>
-      ) : (
-        <button
-          type="button"
-          className="btn btn-sm btn-primary"
-          onClick={() => {
-            app().closeSettingsDialog()
-            openWeread()
-          }}
-        >
-          <Codicon name="book" size={13} />
-          在右栏登录
-        </button>
-      )}
-    </div>
+    <button type="button" className="wr-foot truncate" onClick={() => (webHost()?.openPopup(null), openPluginSettings(ID, 'account'))}>
+      {tNow('上次同步 {when}', { when: syncTime(st.lastSync) })}
+    </button>
   )
 }
 
 export const weread: RendererPlugin = {
   id: ID,
   icon: 'book',
-  Settings: WereadSettingsPane,
+  logo: WereadLogo,
+  // 空网页上也能点：小窗里「打开微信读书」
+  action: { noPage: true },
+  popup: { Body: WereadBody, useStatus, Foot: WereadFoot },
+  settingsPages: PAGES,
+  // 没有默认键（⌥⌘ 加字母剩得不多）：⌘K 里有，设置 › 快捷键能自己设
+  keys: [
+    { id: 'weread-open-popup', name: '打开微信读书窗口', icon: 'book', hint: '微信读书 · 右栏网页', run: () => openPluginPopup(ID) },
+    { id: 'weread-sync', name: '同步微信读书', icon: 'sync', hint: '微信读书 · 有笔记的书同步到「阅读」', run: () => void syncAll().catch((e) => webHost()?.notice(String((e as Error).message ?? e))) },
+  ],
 }

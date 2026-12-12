@@ -2268,3 +2268,25 @@
   box-shadow: inset 0 0 0 1.5px var(--acc-ring);
   color: var(--t1);
 }
+/* 竖排标签的悬停卡（task-g69za，照 Chrome 的标签悬停卡：标题 + 网站）：悬停提示同一个样子，最宽 240；标题 500 最多两行，网站 --t2 一行 */
+.shell-tip.tip-card {
+  max-width: min(240px, calc(100vw - 12px));
+  padding: 6px 9px;
+  line-height: 16px;
+  white-space: normal;
+  align-items: stretch;
+}
+.shell-tip.tip-card .para:first-child {
+  font-weight: 500;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.shell-tip.tip-card .para + .para {
+  color: var(--t2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

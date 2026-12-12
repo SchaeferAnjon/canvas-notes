@@ -331,7 +331,7 @@ test('视频：要点带时间、字幕整理成一篇新建进收件箱，每�
     await page.keyboard.press('Enter')
     // （收件箱里有刚才视频要点那一篇）
     await expect(chat(page).getByTestId('ai-msg').last()).toContainText(/读了收件箱 \d+ 条/, { timeout: 15_000 })
-    await expect(chat(page).getByTestId('ai-away')).toContainText('收件箱')
+    await expect(chat(page).getByTestId('ai-conv')).toHaveText('收件箱')
   } finally {
     await run.close()
     server.close()
@@ -451,11 +451,11 @@ test('读 PDF 那一格打 /：这份 PDF 三条写进它的笔记（每页讲�
     await page.keyboard.press('Enter')
     await expect(rlast()).toContainText('已在笔记末尾添加「自测题」一节', { timeout: 15_000 })
     expect(read(vault, path).match(/<details><summary>答案<\/summary>/g)).toHaveLength(5)
-    // 整个库的：换到首页那段对话里跑（这里写「这是在「首页」问的」）
+    // 整个库的：换到首页那段对话里跑（对话胶囊写「首页」）
     await rbox.click()
     await page.keyboard.type('/找重复')
     await page.keyboard.press('Enter')
-    await expect(chat(page).getByTestId('ai-away')).toContainText('首页')
+    await expect(chat(page).getByTestId('ai-conv')).toHaveText('首页')
     await expect(chat(page).getByTestId('ai-msg').last()).toContainText(/没找到重复的|对可能重复/, { timeout: 15_000 })
   } finally {
     await run.close()

@@ -35,7 +35,7 @@ async function openFamily(page: Page) {
   await expect(dlg(page).getByRole('heading', { name: '软件家族' })).toBeVisible()
 }
 
-test('侧栏 20 页（task-av5t8 加了「对外接口」、task-eavzx 加了「回答工具栏」）：768 高的弹窗不再加高，侧栏滚、能滚的那头渐隐，滚到底「高级」整行露出来', async () => {
+test('侧栏 21 页（task-av5t8 加了「对外接口」、task-eavzx 加了「回答工具栏」、task-katl3 加了「Chrome 扩展程序」）：768 高的弹窗不再加高，侧栏滚、能滚的那头渐隐，滚到底「高级」整行露出来', async () => {
   const run = await launch({ '随手记.md': '# 随手记\n' })
   const { page } = run
   try {
@@ -43,8 +43,8 @@ test('侧栏 20 页（task-av5t8 加了「对外接口」、task-eavzx 加了「
     await page.keyboard.press('Meta+Comma')
     const list = nav(page).locator('.sa-navlist')
     const pages = nav(page).locator('.si')
-    await expect(pages).toHaveCount(20)
-    expect(await pages.allInnerTexts()).toEqual(['一般', '外观', '首页', '文档和白板', '文件和附件', '读 PDF', '网页和视频', 'AI', '对外接口', '梦游', '自动化', '选中工具栏', '回答工具栏', '库', 'Git 和同步', '隐私和联网', '软件家族', '插件', '快捷键', '高级'])
+    await expect(pages).toHaveCount(21)
+    expect(await pages.allInnerTexts()).toEqual(['一般', '外观', '首页', '文档和白板', '文件和附件', '读 PDF', '网页和视频', 'AI', '对外接口', '梦游', '自动化', '选中工具栏', '回答工具栏', '库', 'Git 和同步', '隐私和联网', '软件家族', '插件', 'Chrome 扩展程序', '快捷键', '高级'])
     expect(Math.round((await dlg(page).boundingBox())!.height)).toBe(768)
     // 放不下：能滚，滚动条藏着；在顶上时只有下面渐隐（遮罩最后一截透明），上面不渐隐
     expect(await list.evaluate((e) => e.scrollHeight - e.clientHeight)).toBeGreaterThan(0)

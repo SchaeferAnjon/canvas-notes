@@ -186,8 +186,9 @@ test('剪藏小窗：配对那一行、四种剪法各剪一次、四个开关�
     await expect(sw('图片保存到附件')).toHaveAttribute('aria-checked', 'false')
     await sw('带上译文').click()
     await expect(sw('带上译文')).toHaveAttribute('aria-checked', 'true')
-    expect(state(run).settings.clip).toMatchObject({ images: false, ai: true })
-    expect(state(run).settings.translate).toMatchObject({ clipWithTranslation: true })
+    // 开关先跟着主进程推回来的插件表亮，设置文件随后才写完：等文件里真有了再比（以前紧接着读，十次里挂六七次）
+    await expect.poll(() => state(run).settings.clip).toMatchObject({ images: false, ai: true })
+    await expect.poll(() => state(run).settings.translate).toMatchObject({ clipWithTranslation: true })
     // 高亮模式：图标下面一道短线；网页上选一段松手就剪，不弹小条，那段铺黄
     await sw('高亮模式').click()
     await expect(toast(page)).toContainText('已打开高亮模式')
@@ -395,7 +396,7 @@ test('剪藏设置整页：小窗底下「设置」进，十页每页打开、�
     await nav.getByRole('button', { name: '权限' }).click()
     await expect(set.locator('.sa-row')).toHaveCount(4)
     await nav.getByRole('button', { name: '关于' }).click()
-    await expect(set.locator('.c-ver')).toHaveText(/^\d+\.\d+\.\d+/)
+    await expect(set.locator('.pset-ver')).toHaveText(/^\d+\.\d+\.\d+/)
     // 搜这个插件的页
     await set.getByRole('textbox', { name: '搜设置' }).fill('截图')
     await expect(nav.locator('.si')).toHaveText(['截图'])

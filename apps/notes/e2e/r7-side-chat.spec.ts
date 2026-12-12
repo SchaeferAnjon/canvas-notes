@@ -291,7 +291,7 @@ test('⋯ 菜单（300 宽、往下弹、右对齐）改名真能改、两条旁
 
     // ⋯ 里插进主对话：这条回答作为一块引用进主对话输入框那一排（不自动发），底栏说一句；输入框这时缩成一行，收起后看得到那一块
     // 先等两条旁支都记进笔记（记好时底栏会说「旁支也记进了笔记…」，晚到会盖掉下面要看的那一句）
-    await expect.poll(() => readFileSync(join(vault, NOTE), 'utf8'), { timeout: 15_000 }).toContain('#### 旁支：新会话是什么意思？\n')
+    await expect.poll(() => readFileSync(join(vault, NOTE), 'utf8'), { timeout: 15_000 }).toContain('> [!side] 新会话是什么意思？\n')
     await side(page).locator('.acts [data-act="more"]').click()
     await page.getByRole('menuitem', { name: '插进主对话' }).click()
     await expect(page.getByTestId('toast')).toContainText('已插入主对话输入框，未发送')
@@ -314,8 +314,8 @@ test('⋯ 菜单（300 宽、往下弹、右对齐）改名真能改、两条旁
     await side(page).locator('.sd-head').getByRole('button', { name: '旁支菜单' }).click()
     await expect(menu.getByRole('menuitemradio')).toHaveText(['列为什么是基向量第 2 页 · 1 问'])
     await page.keyboard.press('Escape')
-    await expect.poll(() => readFileSync(join(vault, NOTE), 'utf8'), { timeout: 15_000 }).toContain('#### 旁支：新会话是什么意思？\n')
-    expect(readFileSync(join(vault, NOTE), 'utf8')).toContain('#### 旁支：为什么是基向量？\n')
+    await expect.poll(() => readFileSync(join(vault, NOTE), 'utf8'), { timeout: 15_000 }).toContain('> [!side] 新会话是什么意思？\n')
+    expect(readFileSync(join(vault, NOTE), 'utf8')).toContain('> [!side] 为什么是基向量？\n')
   } finally {
     await run.close()
   }
@@ -335,7 +335,7 @@ test('工作区方向 A：开着旁支点竖条「笔记」，笔记标签落在
     await expect(side(page).locator('.acts')).toBeVisible({ timeout: 15_000 })
     await expect
       .poll(() => readFileSync(join(vault, NOTE), 'utf8'), { timeout: 15_000 })
-      .toMatch(/\n#### 旁支：为什么是基向量？\n\n> 列就是基向量去哪\n> —— 在「给我讲解一下」的回答里\n\n> \[!ai\] 旁支回答 · [^\n]*\n> #### 旁支的回答\n/)
+      .toMatch(/\n> \[!side\] 为什么是基向量？\n> > 列就是基向量去哪\n>\n> #### 旁支的回答\n/)
     // 竖条「笔记」：笔记标签开在同一组、在前面；开着旁支切过来：落在正在问的那条旁支上
     await rail(page).getByRole('button', { name: '笔记', exact: true }).click()
     await expect(notes(page)).toBeVisible()
@@ -360,7 +360,7 @@ test('工作区方向 A：开着旁支点竖条「笔记」，笔记标签落在
     // 新写法不让快模型写小结：右栏这一轮没有小结
     await expect(round.locator('.recap')).toHaveCount(0)
     // 同一条旁支的追问在笔记里不带引用句：标题下面直接是旁支回答
-    expect(readFileSync(join(vault, NOTE), 'utf8')).toMatch(/\n#### 旁支：那行呢？\n\n> \[!ai\] 旁支回答 · [^\n]*\n> #### 旁支的回答\n/)
+    expect(readFileSync(join(vault, NOTE), 'utf8')).toMatch(/\n> \[!side\] 那行呢？\n>\n> #### 旁支的回答\n/)
 
     // 「在笔记里看」：笔记滚到那条旁支（先把笔记滚回顶上）
     await notes(page).locator('.notes').evaluate((e) => (e.scrollTop = 0))

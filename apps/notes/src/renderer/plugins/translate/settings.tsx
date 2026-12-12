@@ -1,10 +1,13 @@
 import { composing } from '../../ime'
 /**
- * 设置 › 视频和翻译 › 翻译服务（spec 第 5 节）：翻译用什么（自动 / 指定一个、顺序、各家状态、API Key、测试连接、试一句），字幕和网页用同一家。
- * 默认怎么翻、缓存在「常规」那一页（pages.tsx）。Key 只在主进程：这里只拿得到「有没有、最后 4 位」。
+ * 翻译 › 设置 › 翻译服务（照 Fable 那份翻译设计的「翻译服务」页）：选择方式（指定一家 / 自动切换）、六家一家一行（状态、登录方法、安装方法、填写 Key，
+ * 自动切换时上移下移排先后）、模型（只在 设置 › AI 改，这里跳过去）、测试翻译。网页翻译、视频字幕翻译、笔记和 PDF 的译文小卡都用这一家。
+ * Key 只在主进程：这里只拿得到「有没有、最后 4 位」。
  */
 import { Codicon } from '@cn/design'
+import { Group, Lnk, Row, Seg, useSaid } from '@cn/design/settings'
 import { useEffect, useRef, useState } from 'react'
+import { openSettingsAt } from '../../settings/jump'
 import {
   API_PAGES,
   type EngineStatus,
@@ -36,10 +39,10 @@ const secs = (ms: number) => `${(ms / 1000).toFixed(1)} 秒`
 
 export function EnginePane({ info, onChange, onNotice }: { info: PluginInfo; onChange(patch: Record<string, unknown>): void; onNotice(t: string): void }) {
   const s = normalizeTranslate(info.settings)
+  const said = useSaid()
   const [engines, setEngines, reload] = useEngines(true, [s.engineMode, s.pick, s.engineOrder.join()])
   const [open, setOpen] = useState<{ id: TrEngineId; how?: boolean } | null>(focusRow.id ? { id: focusRow.id, how: focusRow.how } : null)
   const [tryRes, setTryRes] = useState<TestResult | null>(null)
-  const [drag, setDrag] = useState<TrEngineId | null>(null)
 
   useEffect(() => {
     focusRow.id = null
@@ -48,12 +51,17 @@ export function EnginePane({ info, onChange, onNotice }: { info: PluginInfo; onC
   const list = engines?.list ?? []
   const none = engines?.blocked?.code === 'none' ? engines.blocked : null
   const current = engines?.current ?? null
+  const picked = s.engineMode === 'pick' ? list.find((e) => e.id === s.pick) : undefined
 
-  function reorder(from: TrEngineId, to: TrEngineId) {
-    if (from === to) return
-    const order = s.engineOrder.filter((x) => x !== from)
-    order.splice(order.indexOf(to) + (s.engineOrder.indexOf(from) < s.engineOrder.indexOf(to) ? 1 : 0), 0, from)
+  /** 自动切换时换先后：往上挪一格、往下挪一格 */
+  function move(id: TrEngineId, by: -1 | 1) {
+    const order = [...s.engineOrder]
+    const i = order.indexOf(id)
+    const j = i + by
+    if (i < 0 || j < 0 || j >= order.length) return
+    ;[order[i], order[j]] = [order[j]!, order[i]!]
     onChange({ engineOrder: order })
+    said.saved('翻译服务的顺序已更改', () => onChange({ engineOrder: s.engineOrder }))
   }
 
   return (
@@ -63,65 +71,74 @@ export function EnginePane({ info, onChange, onNotice }: { info: PluginInfo; onC
           <NoneBox reason={none.raw} onKey={() => setOpen({ id: 'deepseek' })} onHow={() => setOpen({ id: 'claude', how: true })} />
         </div>
       )}
-      <div className="trs-mode">
-        <div className="seg" role="radiogroup" aria-label="怎么选翻译引擎">
-          {(
-            [
+      <Group title="选择方式">
+        <Row id="trMode" label="选择方式" desc={s.engineMode === 'auto' ? '从上到下用第一家可用的；出错时换下一家' : '只用选中的那一家；出错时不换别家'}>
+          <Seg
+            label="选择方式"
+            value={s.engineMode}
+            options={[
+              ['pick', '指定一家'],
               ['auto', '自动切换'],
-              ['pick', '指定引擎'],
-            ] as const
-          ).map(([id, name]) => (
-            <button key={id} type="button" role="radio" aria-checked={s.engineMode === id} className={s.engineMode === id ? 'on' : ''} onClick={() => onChange({ engineMode: id })}>
-              {name}
-            </button>
+            ]}
+            onChange={(x) => {
+              onChange({ engineMode: x })
+              said.saved(x === 'auto' ? '翻译服务：自动切换' : '翻译服务：指定一家', () => onChange({ engineMode: s.engineMode }))
+            }}
+          />
+        </Row>
+      </Group>
+      <Group title="翻译服务">
+        <div className="trs-list" role={s.engineMode === 'pick' ? 'radiogroup' : 'list'} aria-label="翻译服务">
+          {list.map((e, i) => (
+            <EngineRow
+              key={e.id}
+              e={e}
+              n={i + 1}
+              last={i === list.length - 1}
+              mode={s.engineMode}
+              picked={s.pick === e.id}
+              current={current === e.id}
+              open={open?.id === e.id ? open : null}
+              // 换了一家：上一家选的模型、想多久不带过去（默认的 Claude Code · Opus 5.5 · High 换成 OpenCode 时别把 Opus 交给它）
+              onPick={() => {
+                if (e.id === s.pick) return
+                onChange({ pick: e.id, pickModel: '', pickEffort: '' })
+                said.saved(`翻译服务：${e.name}`, () => onChange({ pick: s.pick, pickModel: s.pickModel ?? '', pickEffort: s.pickEffort ?? '' }))
+              }}
+              onOpen={(how) => setOpen(open?.id === e.id ? null : { id: e.id, how })}
+              onMove={(by) => move(e.id, by)}
+              onStatuses={(l) => setEngines({ ...(engines as EnginesInfo), list: l })}
+              reload={reload}
+              onNotice={onNotice}
+            />
           ))}
         </div>
-        <span className="note">{s.engineMode === 'auto' ? '按顺序使用，不可用时切换到下一个；拖动排序。' : '仅使用所选引擎，出错时提示'}</span>
-      </div>
-      <div className="trs-list" role={s.engineMode === 'pick' ? 'radiogroup' : 'list'} aria-label="翻译引擎">
-        {list.map((e, i) => (
-          <EngineRow
-            key={e.id}
-            e={e}
-            n={i + 1}
-            mode={s.engineMode}
-            picked={s.pick === e.id}
-            current={current === e.id}
-            open={open?.id === e.id ? open : null}
-            dragging={drag === e.id}
-            // 换了一家：上一家选的模型、想多久不带过去（默认的 Claude Code · Opus 5.5 · High 换成 OpenCode 时别把 Opus 交给它）
-            onPick={() => onChange(e.id === s.pick ? { pick: e.id } : { pick: e.id, pickModel: '', pickEffort: '' })}
-            onOpen={(how) => setOpen(open?.id === e.id ? null : { id: e.id, how })}
-            onDragStart={() => setDrag(e.id)}
-            onDrop={() => (drag && reorder(drag, e.id), setDrag(null))}
-            onDragEnd={() => setDrag(null)}
-            onStatuses={(l) => setEngines({ ...(engines as EnginesInfo), list: l })}
-            reload={reload}
-            onNotice={onNotice}
-          />
-        ))}
-      </div>
-      <div className="trs-try">
-        <button
-          type="button"
-          className="btn btn-sm"
-          disabled={tryRes !== null && 'run' in tryRes}
-          onClick={async () => {
-            setTryRes({ run: true })
-            const r = await window.cnPlugins.call<{ ok: true; ms: number; text: string; label: string } | { ok: false; ms: number; error: TrError }>(ID, 'tryOne').catch(
-              (e) => ({ ok: false as const, ms: 0, error: { code: 'other' as const, raw: errText(e) } }),
-            )
-            setTryRes(r.ok ? { ok: true, ms: r.ms, text: r.text, who: r.label } : r)
-            reload()
-          }}
-        >
-          <Codicon name="refresh" size={12} />
-          测试
-        </button>
-        <span className="note">用当前设置翻译「eigenvalue」，显示引擎和用时</span>
-      </div>
-      {tryRes && <ResultLine r={tryRes} what={(t) => `${t.who}答的 · ${secs(t.ms)} · eigenvalue → ${t.text}`} />}
-
+      </Group>
+      {picked?.kind === 'cli' && (
+        <Group title="模型">
+          {/* 模型和思考深度只在 设置 › AI 那一行改（同一份，task-m55m7），这里写现在用的、跳过去 */}
+          <Row id="trModel" label="模型和思考深度" desc={engines?.label ?? picked.name} info more={<Lnk onClick={() => openSettingsAt('fTrans')}>在设置 › AI 中修改</Lnk>} />
+        </Group>
+      )}
+      <Group title="测试">
+        <Row id="trTry" label="测试翻译" desc="用现在的设置翻译「eigenvalue」，看哪家回答、用时多少" more={tryRes && <ResultLine r={tryRes} what={(t) => `${t.who} · ${secs(t.ms)} · eigenvalue → ${t.text}`} />}>
+          <button
+            type="button"
+            className="sa-btn"
+            disabled={tryRes !== null && 'run' in tryRes}
+            onClick={async () => {
+              setTryRes({ run: true })
+              const r = await window.cnPlugins.call<{ ok: true; ms: number; text: string; label: string } | { ok: false; ms: number; error: TrError }>(ID, 'tryOne').catch(
+                (e) => ({ ok: false as const, ms: 0, error: { code: 'other' as const, raw: errText(e) } }),
+              )
+              setTryRes(r.ok ? { ok: true, ms: r.ms, text: r.text, who: r.label } : r)
+              reload()
+            }}
+          >
+            测试
+          </button>
+        </Row>
+      </Group>
     </>
   )
 }
@@ -168,16 +185,14 @@ function ResultLine({ r, what }: { r: TestResult; what(t: { ms: number; text: st
 function EngineRow(props: {
   e: EngineStatus
   n: number
+  last: boolean
   mode: 'auto' | 'pick'
   picked: boolean
   current: boolean
   open: { id: TrEngineId; how?: boolean } | null
-  dragging: boolean
   onPick(): void
   onOpen(how?: boolean): void
-  onDragStart(): void
-  onDrop(): void
-  onDragEnd(): void
+  onMove(by: -1 | 1): void
   onStatuses(l: EngineStatus[]): void
   reload(): void
   onNotice(t: string): void
@@ -185,46 +200,25 @@ function EngineRow(props: {
   const { e, mode } = props
   const api = e.kind === 'api'
   const cli = e.kind === 'cli' ? (e.id as keyof typeof HOW_LOGIN) : null
-  const link = cli && e.state === 'login' ? '怎么登录' : cli && e.state === 'missing' ? '安装方法' : api ? (e.keyTail ? '更换 Key' : '填写 Key') : null
+  const link = cli && e.state === 'login' ? '登录方法' : cli && e.state === 'missing' ? '安装方法' : api ? (e.keyTail ? '更换 Key' : '填写 Key') : null
   const dis = mode === 'pick' && e.state !== 'ok'
   return (
     <>
       <div
-        className={'trs-row' + (props.current ? ' on' : '') + (props.dragging ? ' dragging' : '')}
+        className={'trs-row' + (props.current ? ' on' : '')}
         role={mode === 'pick' ? 'radio' : 'listitem'}
         aria-checked={mode === 'pick' ? props.picked : undefined}
         aria-label={e.name}
         data-dis={dis || undefined}
         onClick={mode === 'pick' ? props.onPick : undefined}
-        onDragOver={mode === 'auto' ? (ev) => ev.preventDefault() : undefined}
-        onDrop={mode === 'auto' ? (ev) => (ev.preventDefault(), props.onDrop()) : undefined}
       >
-        {mode === 'auto' ? (
-          <>
-            <span
-              className="gp"
-              draggable
-              aria-label={`拖动 ${e.name} 换顺序`}
-              onDragStart={(ev) => {
-                ev.dataTransfer.effectAllowed = 'move'
-                ev.dataTransfer.setData('text/plain', e.id)
-                props.onDragStart()
-              }}
-              onDragEnd={props.onDragEnd}
-            >
-              <Codicon name="gripper" size={14} />
-            </span>
-            <span className="n num">{props.n}</span>
-          </>
-        ) : (
-          <span className={'rd' + (props.picked ? ' on' : '')} />
-        )}
+        {mode === 'auto' ? <span className="n num">{props.n}</span> : <span className={'rd' + (props.picked ? ' on' : '')} />}
         <span className="lg">
           <EngineLogo id={e.id} />
         </span>
         <span className="nmw">
           <b>{e.name}</b>
-          {e.sub && <span className="sub">{e.sub}</span>}
+          <span className="sub">{api ? 'API' : '本机命令行'}</span>
         </span>
         <span className="sp" />
         {props.current && <span className="trs-tag">使用中</span>}
@@ -244,6 +238,16 @@ function EngineRow(props: {
           >
             {link}
           </button>
+        )}
+        {mode === 'auto' && (
+          <span className="trs-mv">
+            <button type="button" className="iconbtn" aria-label={`${e.name} 上移`} disabled={props.n === 1} onClick={() => props.onMove(-1)}>
+              <Codicon name="chevron-up" size={14} />
+            </button>
+            <button type="button" className="iconbtn" aria-label={`${e.name} 下移`} disabled={props.last} onClick={() => props.onMove(1)}>
+              <Codicon name="chevron-down" size={14} />
+            </button>
+          </span>
         )}
       </div>
       {props.open && (api ? <KeyBox e={e} onStatuses={props.onStatuses} reload={props.reload} onNotice={props.onNotice} /> : cli && <HowBox cli={cli} install={e.state === 'missing'} onNotice={props.onNotice} />)}

@@ -15,6 +15,7 @@ export const videoApi: CnVideoApi = {
   setSettings: (patch) => ipcRenderer.invoke('video:set-settings', patch),
   onSettings: (cb) => on('video:settings', cb),
   useTrack: (wcId, lang) => ipcRenderer.invoke('video:use-track', wcId, lang),
+  episode: (wcId, id) => ipcRenderer.invoke('video:episode', wcId, id),
   setTarget: (target) => ipcRenderer.invoke('video:set-target', target),
   retryTranslate: (wcId) => ipcRenderer.invoke('video:retry-translate', wcId),
   retrySummary: (path) => ipcRenderer.invoke('video:retry-summary', path),

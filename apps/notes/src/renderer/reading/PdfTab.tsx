@@ -1,4 +1,7 @@
 import { PdfCover } from '../feynman/cover'
+import type { Mention } from '@cn/ai-chat/mentions'
+import { smartZoomOn } from '../pane-zoom'
+import { type SmartMem, smartToggle } from '../../shared/zoom-steps'
 import { composing } from '../ime'
 import { accelFor, isKey, useKeys } from '../keys'
 /**
@@ -16,7 +19,7 @@ import { pdfZoomName } from '../settings/pdf'
 import { openSettingsAt } from '../settings/jump'
 import { AiIcon } from '../engine-logo'
 import { copy, menuAt, showMenu } from '../ctx/menu'
-import { clampScale, fitScale, loadZoom, PRESETS, type PdfZoom, saveZoom, stepScale, wheelScale } from './pdf-zoom'
+import { clampScale, fitScale, loadZoom, PRESETS, type PdfZoom, saveZoom, SCALE_MAX, stepScale, wheelScale } from './pdf-zoom'
 import { openTranslateSettings, trScopeOn } from '../plugins/translate/shared'
 import { ActBtn, TabActs } from '../shell/TabActs'
 import { CONFUSED, highlightsOf, HL_DOT, type HlKind, quoteRect, type Rect } from '@cn/format'
@@ -287,7 +290,32 @@ export function PdfTab(props: {
   useEffect(() => {
     const el = scroller.current
     if (!el) return
+    const smart: SmartMem = { from: null, to: null }
     const onWheel = (e: WheelEvent) => {
+      // 两指轻点两下（Chromium 先发一下按着 Ctrl、deltaY 为 0、可取消的滚轮，task-7wj77）：以指针为中心放大一倍，再点两下回到原来
+      if (e.ctrlKey && e.deltaY === 0 && e.deltaX === 0) {
+        if (!e.cancelable) return
+        e.preventDefault()
+        const at = { x: e.clientX, y: e.clientY }
+        // 指着字：照 macOS 预览的智能缩放，放大到指着的那一栏 / 那一段占满这一格的宽（四周各留 5%）、横着居中；
+        // 指着空白处或扫描的页（没有字层）：以指针为中心放大一倍。还停在放大到的比例时再点两下回到原来
+        const col = pdfColumnAt(at.x, at.y)
+        void smartZoomOn().then((on) => {
+          if (!on) return
+          const cur = liveScale.current
+          let up = Math.min(SCALE_MAX, cur * 2)
+          if (col) up = Math.min(SCALE_MAX, Math.max(cur * 1.05, (cur * el.clientWidth) / (col.w * 1.1)))
+          const next = smartToggle(smart, cur, up)
+          if (!col || next < cur) return zoomTo(next, at)
+          zoomTo(next, { x: col.cx, y: at.y })
+          // 放大以后这一栏横着居中（以它的中心为锚放大，中心不动；再挪到这一格正中）
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            const r = el.getBoundingClientRect()
+            el.scrollLeft += col.cx - (r.left + el.clientWidth / 2)
+          }))
+        })
+        return
+      }
       if (!e.ctrlKey && !e.metaKey) return
       e.preventDefault()
       lastPinch.current = Date.now()
@@ -344,7 +372,7 @@ export function PdfTab(props: {
 
   // ---------- 从笔记跳回来：翻到那页，框的上沿停在视口上方约 80，框闪两下 ----------
   // AI 回答里带着引的那句（text）的页码链接（页码链接跳到段）：在那一页的文字里找是哪一段（这页没有再看后一页、前一页，AI 偶尔差一页），
-  // 那段的上沿停在视口上方三分之一处、那段闪两下；找不到照旧翻到那页、整页闪
+  // 那段的上沿停在视口上方三分之一处、那段闪两下；找不到照旧翻到那页、整页闪。still：只闪不翻（悬停指着这份的链接，task-rl73y）
   useEffect(() => {
     const j = r.jump
     if (!j || !sizes || !scroller.current) return
@@ -354,7 +382,7 @@ export function PdfTab(props: {
       const sc = scroller.current
       if (!alive || !sc) return
       const y = pageTop(p) + (rect ? rect[1] * sizes[p - 1]!.h * scale : 0) - (third ? sc.clientHeight / 3 : 80)
-      sc.scrollTo({ top: Math.max(0, y), behavior: 'smooth' })
+      if (!j.still) sc.scrollTo({ top: Math.max(0, y), behavior: 'smooth' })
       setFlash({ page: p, ...(rect ? { rect } : {}), seq: j.seq })
       t = setTimeout(() => setFlash((f) => (f?.seq === j.seq ? null : f)), 1900)
     }
@@ -684,14 +712,14 @@ export function PdfTab(props: {
 
   /** 问这一页：整页当一个框，直接发出；text：输入框里自己打的那句（不给是「给我讲解一下这一页」），mats：输入框里带的材料 */
   const pageAsking = useRef(false)
-  async function askPage(n = page, text = '给我讲解一下这一页', mats: Material[] = []) {
+  async function askPage(n = page, text = '给我讲解一下这一页', mats: Material[] = [], mentions: Mention[] = []) {
     if (!doc || R.get(path).running !== null || pageAsking.current) return
     pageAsking.current = true
     props.onAsk()
     try {
       const c = await R.cropOf(path, n)
       R.stage(path, { page: n, url: c.url, png: c.png, w: c.cssW, direct: true })
-      await R.send(path, text, [], mats.length ? { mats } : {})
+      await R.send(path, text, [], { ...(mats.length ? { mats } : {}), ...(mentions.length ? { mentions } : {}) })
     } catch (e) {
       props.onNotice(String((e as Error).message ?? e))
     } finally {
@@ -735,8 +763,8 @@ export function PdfTab(props: {
     }
     // 输入框里打了自己的问题再按 ⌘↵：带上这一页问这句（ReadingAi 发来，带着输入框里的材料）
     const onAskPage = (e: Event) => {
-      const d = (e as CustomEvent<{ src: string; text: string; mats?: Material[] }>).detail
-      if (d.src === path) void askPage(page, d.text, d.mats ?? [])
+      const d = (e as CustomEvent<{ src: string; text: string; mats?: Material[]; mentions?: Mention[] }>).detail
+      if (d.src === path) void askPage(page, d.text, d.mats ?? [], d.mentions ?? [])
     }
     window.addEventListener('keydown', onKey)
     window.addEventListener(R.ASK_PAGE, onAskPage)
@@ -1042,3 +1070,25 @@ const PageView = memo(function PageView(p: { doc: PdfDoc; n: number; w: number; 
     </div>
   )
 })
+
+/**
+ * 两指轻点两下指着的那一栏（task-7wj77，照 macOS 预览的智能缩放）：指针下那段字所在的那一栏，
+ * 取同一页字层里和这段字横着重叠、上下离指针 300 以内的字，合起来左右多宽。没指着字（空白处、扫描的页）回 null。
+ * 回来的是屏幕坐标：宽 w、中心 cx
+ */
+function pdfColumnAt(x: number, y: number): { w: number; cx: number } | null {
+  const hit = document.elementFromPoint(x, y)?.closest('.textLayer span')
+  const layer = hit?.closest('.textLayer')
+  if (!hit || !layer) return null
+  const h = hit.getBoundingClientRect()
+  let l = h.left
+  let r = h.right
+  for (const s of layer.querySelectorAll<HTMLElement>('span')) {
+    const b = s.getBoundingClientRect()
+    if (!b.width || Math.abs(b.top - y) > 300) continue
+    if (b.right < h.left || b.left > h.right) continue
+    l = Math.min(l, b.left)
+    r = Math.max(r, b.right)
+  }
+  return r > l ? { w: r - l, cx: (l + r) / 2 } : null
+}

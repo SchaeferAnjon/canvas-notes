@@ -7,7 +7,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { dirname, join } from 'node:path'
-import { launch, openNote, rail, type Running } from './app'
+import { launch, openNote, rail, type Running, newTabButton } from './app'
 
 // 测试的声音不放出来（不吵用户）。静音开关下 isCurrentlyAudible 量不到，「出声」按网页里有没有不静音、音量不为零、正在播的视频算
 process.env.CN_E2E_ARGS = [process.env.CN_E2E_ARGS, '--mute-audio'].filter(Boolean).join(' ')
@@ -127,7 +127,7 @@ test('重开软件：记住的网页标签里的视频都停着、不出声；�
     await expect(webTabs(page)).not.toHaveCount(0)
     await goTo(page, A())
     await expect(strip(page)).toBeVisible({ timeout: 15_000 })
-    await web(page).getByRole('button', { name: '新标签页' }).click()
+    await newTabButton(page).click()
     await goTo(page, B())
     await expect(webTabs(page)).toHaveCount(2)
     await expect(webTabs(page).nth(1)).toHaveAttribute('aria-selected', 'true')
@@ -279,7 +279,7 @@ test.describe('真 YouTube（要上网，不登录）', () => {
       await goTo(page, YT2)
       await page.waitForTimeout(4000)
       await rejectConsent(run)
-      await web(page).getByRole('button', { name: '新标签页' }).click()
+      await newTabButton(page).click()
       await goTo(page, YT1)
       await expect(strip(page)).toBeVisible({ timeout: 60_000 })
       await page.waitForTimeout(3000)

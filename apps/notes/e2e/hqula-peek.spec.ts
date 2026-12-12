@@ -317,7 +317,8 @@ test('文档里：双链弹整篇（先停再按 ⌘、先按 ⌘ 再移过去�
     // 库里没有的：写「库里没找到这一篇」
     await hoverThenMeta(page, doc.locator('.cm-wikilink', { hasText: '库里没有这篇' }))
     await expect(layer(page, 0).locator('.pk-msg')).toHaveText('库中未找到此笔记')
-    await expect(layer(page, 0).locator('.pk-open')).toHaveCount(0)
+    // 没有「打开」，只有「搜索」（用这个名字打开搜索框，task-r79us）
+    await expect(layer(page, 0).locator('.pk-open')).toHaveText(['搜索'])
     await releaseThenBlank(page)
 
     // 弹出来以后再 ⌘点 = 打开，浮窗收掉

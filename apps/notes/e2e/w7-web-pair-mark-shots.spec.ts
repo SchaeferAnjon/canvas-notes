@@ -4,7 +4,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { launch, openNote, rail, widenRight, type Running } from './app'
+import { launch, openNote, rail, widenRight, type Running, newTabButton } from './app'
 import { fakeBook, type FakeBook } from './fixtures/fake-book'
 
 const SHOTS = process.env.CN_SHOTS
@@ -67,7 +67,7 @@ for (const [frame, skin] of [
       await openNote(page, 'x')
       await rail(page).getByRole('button', { name: '网页', exact: true }).click()
       await go(page, `${book.base}/chapter_preliminaries/ndarray.html`)
-      await web(page).getByRole('button', { name: '新标签页' }).click()
+      await newTabButton(page).click()
       await go(page, `${book.base}/chapter_preliminaries/pandas.html`)
       await widenRight(page, 240)
       const k = `${frame}-${skin}`

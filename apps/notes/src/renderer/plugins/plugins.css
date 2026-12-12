@@ -382,6 +382,13 @@
   display: block;
   flex: none;
 }
+/* 深色主题下圆形、八角这类图标外沿一圈很淡的白边（Fable 设计 #icon），浅色下不画 */
+.plogo .plogo-ring {
+  stroke: transparent;
+}
+[data-tone='dark'] .plogo .plogo-ring {
+  stroke: rgba(255, 255, 255, 0.28);
+}
 
 /* 网页栏彩色那一排里我们自己的一颗：和 Chrome 插件同大小（按钮 28 × 26、图标 18），开着小窗铺 --fill2，亮着图标下一道强调色短线 */
 /* 放不下收进拼图的那几颗（ActionButtons 量了以后标 hidden） */
@@ -466,6 +473,12 @@ button.ps-st:hover {
 }
 .ps-st .ps-dot.warn {
   background: var(--yellow);
+}
+.ps-st .ps-dot.err {
+  background: var(--red);
+}
+.ps-st.err {
+  color: var(--red);
 }
 .ps-body {
   flex: 1;
@@ -581,19 +594,56 @@ button.ps-st:hover {
   height: 1px;
   background: var(--line);
 }
-
-/* 双语翻译原来的菜单放进小窗外壳：位置、阴影、底下那句归外壳 */
-.pshell .trm.in-shell {
-  position: static;
-  width: auto;
-  max-height: none;
-  overflow: visible;
+/* 列表的一行（书签管家「最近添加」）：30 高，图标 14、名字、右边 12 --t3 时间；同剪藏小窗「这个网站」那几行（clip.css 的 .c-it） */
+.ps-it {
+  width: 100%;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 0;
-  box-shadow: none;
+  border: 0;
   background: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  border-radius: 0;
+  color: var(--t1);
+  font: 12.5px var(--sans);
+  text-align: left;
+  border-radius: 6px;
+}
+.ps-it:hover {
+  color: var(--acc-t);
+}
+.ps-it > .ci,
+.ps-it > .fav {
+  flex: none;
+  color: var(--t2);
+}
+.ps-it .n {
+  flex: 1;
+  min-width: 0;
+}
+.ps-it .tm {
+  flex: none;
+  font-size: 12px;
+  color: var(--t3);
+  font-variant-numeric: tabular-nums;
+}
+/* 一行整行能点（书签管家「打开书签首页」「整理全部书签」）：同拦广告小窗「隐藏页面上的元素…」那两行（adblock.css 的 .ab-more .ps-row），悬停一块 --fill 底 */
+button.ps-row {
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  font-family: var(--sans);
+  border-radius: 6px;
+  margin: 0 -6px;
+  padding: 0 6px;
+  width: calc(100% + 12px);
+}
+button.ps-row:hover:not(:disabled) {
+  background: var(--fill);
+}
+button.ps-row:disabled {
+  opacity: 0.45;
 }
 
 /* 插件面板、设置 › 插件里用彩色图标：不要底和描边 */
@@ -654,4 +704,211 @@ button.ps-st:hover {
 }
 .set-tab .pset-head {
   padding-right: 0;
+}
+/* 设置整页里几样插件都一样的页（common.tsx）：权限那一列的绿勾、关于里的版本号 */
+.pset-permok {
+  color: var(--green);
+}
+.pset-ver {
+  font-size: 12.5px;
+  color: var(--t2);
+  font-variant-numeric: tabular-nums;
+}
+/* 插件面板、设置 › 插件里自带插件的来源小字（和 Chrome 插件那一行「来源：…」同一个位置、同一个样子） */
+.plug-from {
+  font-size: 11px;
+  color: var(--t3);
+}
+/* 小窗里的一张小卡（剪藏「配对的笔记」、微信读书「这本书」）：圆角 10、--card 底、一圈 --line；左边图标，名字 13/500，下面一行 12 --t2；右边小按钮 .ps-btn（「打开」） */
+.ps-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.ps-card .ic {
+  flex: none;
+  color: var(--t2);
+}
+.ps-card .tx {
+  flex: 1;
+  min-width: 0;
+}
+.ps-card .t {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--t1);
+}
+.ps-card.none .t {
+  font-weight: 400;
+  color: var(--t2);
+}
+.ps-card .s {
+  font-size: 12px;
+  color: var(--t2);
+}
+.ps-btn {
+  flex: none;
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line2);
+  color: var(--t1);
+  font: 12px var(--sans);
+  white-space: nowrap;
+}
+.ps-btn:hover {
+  background: var(--fill);
+}
+
+/* ---------- 插件小窗、设置整页里共用的几样（视频、翻译都用，task-0cdg7 从「视频和翻译」拆开时挪到这里）：
+   小窗里大按钮紧贴小标题、两段选择、下拉；设置整页里网站名单、宽一点的分段、版本号 ---------- */
+/* 小窗里一段的大按钮紧贴小标题（原型 margin-top:0） */
+.vtp .ps-big.vtp-first {
+  margin-top: 0;
+}
+/* 大按钮下面第一行空 6（原型 .row margin-top:6px / 4px） */
+.vtp .vtp-gap {
+  margin-top: 6px;
+}
+/* 两段、四段选择：22 高、12 字（原型 .seg.sm），--fill 底 */
+.vtp .vtp-seg {
+  display: flex;
+  height: auto;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 8px;
+  background: var(--fill);
+}
+.vtp .vtp-seg > button {
+  flex: 1;
+  height: 22px;
+  padding: 0 6px;
+  justify-content: center;
+  font-size: 12px;
+}
+/* 选中那一段：--card 底、1px --line 细边和一点影子（原型 .seg>button.on），不用全软件分段的 --seg-on */
+.vtp .vtp-seg > button[aria-checked='true'] {
+  background: var(--card);
+  color: var(--t1);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 1px 2px rgba(0, 0, 0, 0.06);
+}
+.vtp .ps-row .vtp-seg {
+  width: 176px;
+}
+/* 下拉：28 高、--fill 底、圆角 7、12.5 字，右边自己画的 chevron-down（原型 .sel）；plain 是行右边那种只有字和小箭头的 */
+.vtp-sel {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+.vtp-sel select {
+  appearance: none;
+  width: 100%;
+  height: 28px;
+  padding: 0 26px 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--fill);
+  color: var(--t1);
+  font: 12.5px var(--sans);
+  text-overflow: ellipsis;
+}
+.vtp-sel .cv {
+  position: absolute;
+  right: 9px;
+  color: var(--t3);
+  pointer-events: none;
+}
+.vtp-sel.plain {
+  flex: none;
+}
+.vtp-sel.plain select {
+  width: auto;
+  height: 24px;
+  padding: 0 18px 0 6px;
+  background: none;
+  color: var(--t2);
+  font-size: 12px;
+  text-align: right;
+}
+.vtp-sel.plain select:hover:not(:disabled) {
+  background: var(--fill);
+}
+.vtp-sel.plain select:disabled {
+  opacity: 0.5;
+}
+.vtp-sel.plain .cv {
+  right: 2px;
+}
+.vts-wide .sa-seg {
+  width: 300px;
+}
+.vts-keys {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.vts-ver {
+  font: 12px var(--sans);
+  color: var(--t2);
+  font-variant-numeric: tabular-nums;
+}
+.vts-sites {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 8px;
+}
+.vts-site {
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px 0 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--t1);
+}
+.vts-site > .ci,
+.vts-site > svg {
+  color: var(--t3);
+  flex: none;
+}
+.vts-site > span {
+  flex: 1;
+  min-width: 0;
+}
+.vts-site:hover {
+  background: var(--fill);
+}
+.vts-site.add input {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  border: 0;
+  background: none;
+  color: var(--t1);
+  font: 13px var(--sans);
+  outline: none;
+}
+
+/* 设置这一页窄（A 里设置是中间的标签、右栏网页开着）：页头的「启用」、插件名后面那句权限换到下一行，不把名字挤成一个字一行（容器 set-body 在 @cn/design 的 settings.css） */
+@container set-body (max-width: 520px) {
+  .pset-head .pset-on {
+    margin-left: auto;
+  }
+  .plug-set h4 {
+    flex-wrap: wrap;
+    padding-right: 0;
+  }
 }

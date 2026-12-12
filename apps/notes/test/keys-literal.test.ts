@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest'
 
 const SRC = join(__dirname, '../src')
 // 插件自己的快捷键定义（默认键，同命令表本身；插件的键 id 不能进命令表，test/plugin-frame.test.ts 查）
-const SKIP = new Set(['shared/cmd-table.ts', 'shared/cmd-keys.ts', 'renderer/keys.ts', 'preload/page-keys.ts', 'renderer/plugins/clip/keys.ts'])
+const SKIP = new Set(['shared/cmd-table.ts', 'shared/cmd-keys.ts', 'renderer/keys.ts', 'preload/page-keys.ts', 'renderer/plugins/clip/keys.ts', 'renderer/plugins/bookmarks/keys.ts'])
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((n) => {

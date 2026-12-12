@@ -1,5 +1,6 @@
 import { composing } from './ime'
 import { jumpToChat } from '@cn/ai-chat/chat-jump'
+import { findCite, openCite } from './cite'
 import { Codicon, type CodiconName } from '@cn/design'
 import { askUnits } from '@cn/format'
 import { PanelGuard } from './crash/Guard'
@@ -101,6 +102,7 @@ import { appSettings, publishSettings } from './settings-store'
 import { pageOf } from '../shared/settings-index'
 import { VIDEO_SUBS_EVENT, WEB_EXTENSIONS_EVENT } from './settings/jump'
 import { useIndexJob } from './shell/index-job'
+import { useCourseJob } from './plugins/course-notes/job'
 import { applyEditorPrefs } from './editor-prefs'
 import { fileName, fixedFolder, folderOfPath, isBaseFolder } from '../shared/files'
 import { fitPanels, loadSideW, RIGHT_MIN, SIDE_DEFAULT, SideSash } from './shell/SideSash'
@@ -114,7 +116,7 @@ import { readSrc } from '../shared/ai-chats'
 import { convoFor } from './ai-web-stay'
 import { loadPages } from './ai-pages'
 import { CARD, refreshWebNotes, setBridgeCenter, setBridgeOpen, setMarkHandler } from './web-notes/bridge'
-import { pairedOf, useTargets } from './web-notes/target'
+import { pairedNotes, pairedOf, useTargets } from './web-notes/target'
 import { parseFragment } from '../shared/web-link'
 import { openTranslateSettings } from './plugins/translate/shared'
 import { cmdById, cmdOut, cmdText } from './sel-bar/run'
@@ -123,7 +125,7 @@ import { type BookRequest, followOnOpen, setReadAlongHost, unpairNote } from './
 import { ReadAlongLayer, openPairPop, unpairLabel } from './read-along/ReadAlongLayer'
 import { DeskDialogHost, DeskPanel, openDeskDialog } from './read-along/Desks'
 import { backToBefore, deskChanged, openDesk, quietAway, setDeskHost } from './read-along/desk-ops'
-import { awayNow, flushPositions, loadAway, loadDesks, loadPositions, noteCoOpen, notesOfUrl, pairOf, rightPage, setPairNotes, useAway, useDesks, usePairs } from './read-along/store'
+import { awayNow, flushPositions, loadAway, loadDesks, loadPositions, noteCoOpen, pairOf, rightPage, setPairNotes, useAway, useDesks, usePairs } from './read-along/store'
 import { WebTab } from './web/WebTab'
 import { touchWc, useLastWeb } from './web/web-pages'
 import { type WebSeen, webPages } from '../shared/web-pages'
@@ -174,6 +176,8 @@ import { arrangeRight, moveRight, type RightBar } from '../shared/right-bar'
 import { loadSeen, saveSeen, type Seen, staleTabs, touchSeen } from './tab-seen'
 import { createBase } from './base/base-block'
 import { DocBigView } from './PropsAttach'
+// 官方 Chrome 扩展程序交来的剪藏、划线、视频时刻（task-katl3）
+import './chrome-ext'
 
 /** 当前栏（CN-98 方向 A）：左栏、中间，或右边的一组标签（工作区里一组、一个浮窗的 id） */
 type Pane = string
@@ -289,7 +293,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   /** 置顶的笔记（库里 .canvas-notes/置顶.json） */
   const [pins, setPins] = useState<string[]>([])
   // 库名：最外层写库名（CN-106）；子组件、编辑器里的位置条从 vault-name 拿
-  setVaultName(vault.name)
+  setVaultName(vault.name, vault.path)
   const [{ tabs, active }, setTabState] = useState(() => {
     // 设置 › 一般「打开时回到上次的样子」关着：从首页开始，不接上次开着的标签
     const t = appSettings().general.reopen ? loadTabs(vault.path, (why) => dropped('tabs', why)) : { tabs: [], active: null }
@@ -620,6 +624,11 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   const [activeMode, setActiveMode] = useState<ViewMode>('doc')
   const [gitVersion, setGitVersion] = useState(0)
   const [paletteOpen, setPaletteOpen] = useState(false)
+  /** 搜索框打开时先填上的（「库中未找到「…」」旁边的「搜索」，task-r79us）；别的打开法是空的 */
+  const [paletteQuery, setPaletteQuery] = useState('')
+  useEffect(() => {
+    if (!paletteOpen) setPaletteQuery('')
+  }, [paletteOpen])
   /** ⌘O 按名字跳 */
   const [quickOpen, setQuickOpen] = useState(false)
   /** ⌘K 里点「编辑首页」：首页进编辑状态 */
@@ -1474,17 +1483,9 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     }
   }, [openNote, refreshNotes])
 
-  const openLink = useCallback(
-    (target: string) => {
-      const name = target.toLowerCase()
-      const hit = notes.find((n) => titleOf(n.path).toLowerCase() === name || n.path.toLowerCase() === name + '.md')
-      const pdf = pdfs.find((p) => p.path.toLowerCase() === name || p.path.split('/').pop()!.toLowerCase() === name)
-      if (hit) openNote(hit.path)
-      else if (pdf) openPdf(pdf.path)
-      else setNotice(tNow('库中没有名为「{name}」的笔记', { name: target }))
-    },
-    [notes, pdfs, openNote, openPdf],
-  )
+  // [[双链]]（读 PDF 笔记、AI 栏里点的）：和文档里、AI 回答里同一套认法（cite.tsx findCite → @cn/format findLinked，task-r79us），
+  // 相对开着的那篇认；找不到底栏「库中未找到「…」· 搜索」
+  const openLink = useCallback((target: string) => void findCite({ wiki: target }, activeNotePath.current ?? '').then((c) => openCite(c, 'open', target)), [])
 
   const activeTab = tabs.find((t) => t.id === active) ?? null
   // 右栏「相关」：库里笔记变了、梦游报告变了就重读；梦游给开着的这篇连了新的、还没看过时图标上一个小点
@@ -1872,6 +1873,8 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   /** 视频框一块问正在答的（底栏「AI 在记笔记 · 未命名 3」，CN-84） */
   const askJobs = useAskJobs()
   const indexJob = useIndexJob()
+  // 课程笔记生成到哪（task-29yit）：底栏「后台在做的事」一件，点开那一项打开那一篇
+  const courseJob = useCourseJob(openFile)
   const askInRightRef = useRef<(from?: AskFrom) => void>(() => undefined)
 
   // 快捷键（命令表 shared/cmd-table.ts，task-spsmf）：布局阶段就挂上，窗口一画出来就能按（useEffect 要等画完下一帧才挂，刚打开时按的会丢）。
@@ -2386,7 +2389,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     // 和右栏这个网页配成一对… / 解除这篇和网页的配对：中间开着笔记、右栏开着网页时
     ...(activeNote && rightWeb && vis('web')
       ? [
-          pairOf(activeNote) && notesOfUrl(rightWeb).includes(activeNote)
+          pairOf(activeNote) && pairedNotes(rightWeb).includes(activeNote)
             ? C('pair-web', 'close', () => void unpairNote(activeNote), { name: '解除这篇和网页的配对', hint: unpairLabel(activeNote) }) // 不翻：键，⌘K 画的时候翻（Palette 的 t(c.name)）
             : C('pair-web', 'link', () => {
                 const pg = rightPage()
@@ -2996,6 +2999,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     },
     notice: (t, icon) => (noticeWithUndo(t), setNoticeIcon(icon ? { text: t, icon } : null)),
     noticeUndo: (t, run) => (noticeWithUndo(t, run), setNoticeIcon(null)),
+    search: (q) => (setQuickOpen(false), setPaletteQuery(q), setPaletteOpen(true)),
     noticeDrop: (t) => setNotice((n) => (n === t ? null : n)),
     noticeBehind(text, is) {
       noticeWithUndo(text)
@@ -3516,6 +3520,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
           onOpen={openFile}
           onOpenPdfAt={openPdfAt}
           onUrl={openInWeb}
+          initial={paletteQuery}
           onClose={closeBox(setPaletteOpen)}
         />
       )}
@@ -4260,7 +4265,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
         frame={frame}
         vaultName={vault.name}
         git={git}
-        jobs={[...(dream.running ? [{ id: 'dream', icon: 'wand' as const, ai: 'dream' as const, text: t('梦游在整理'), onClick: () => openLeft('dream') }] : []), ...askJobs.map((j) => ({ id: `ask-${j.id}`, icon: 'note' as const, ai: 'vision' as const, text: j.text })), ...(indexJob ? [indexJob] : [])]}
+        jobs={[...(dream.running ? [{ id: 'dream', icon: 'wand' as const, ai: 'dream' as const, text: t('梦游在整理'), onClick: () => openLeft('dream') }] : []), ...askJobs.map((j) => ({ id: `ask-${j.id}`, icon: 'note' as const, ai: 'vision' as const, text: j.text })), ...(indexJob ? [indexJob] : []), ...(courseJob ? [courseJob] : [])]}
         previewing={pv.on}
         onCommit={commit}
         onSync={sync}

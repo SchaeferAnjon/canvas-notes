@@ -69,6 +69,14 @@ test.afterAll(() => server.close())
 const web = (page: Page) => page.getByRole('complementary', { name: '网页' })
 const icon = (page: Page) => web(page).getByRole('toolbar', { name: '插件按钮' }).locator('[data-plugin="adblock"]')
 const badge = (page: Page) => icon(page).getByTestId('badge-adblock')
+/**
+ * 点拦广告那一颗：右栏默认 380 宽时那一排露着剪藏、视频、翻译，拦广告收在拼图里（task-0cdg7 拆成六颗以后照现有规矩），从拼图里点（同一个 runOwnAction）
+ */
+async function clickIcon(page: Page) {
+  if (await icon(page).isVisible()) return icon(page).click()
+  await web(page).getByRole('toolbar', { name: '插件按钮' }).getByRole('button', { name: '插件', exact: true }).click()
+  await page.getByRole('dialog', { name: '插件' }).getByRole('menuitem', { name: '拦广告', exact: true }).click()
+}
 const pop = (page: Page) => web(page).getByRole('dialog', { name: '拦广告', exact: true })
 const set = (page: Page) => page.getByRole('dialog', { name: '拦广告', exact: true }).last()
 const toast = (page: Page) => page.getByTestId('adblock-toast')
@@ -119,7 +127,7 @@ test('拦广告：角标按网页数、小窗分广告跟踪隐藏的元素、�
     await expect(badge(page)).toHaveAttribute('aria-label', '这一页已拦截 3 个')
 
     // 小窗：3 = 广告 2 + 跟踪 1，隐藏的元素 1；右上「已开启」；统计今天 3；底下规则和更新
-    await icon(page).click()
+    await clickIcon(page)
     await expect(pop(page).getByRole('status')).toHaveText('已开启')
     await expect(pop(page).locator('.ab-n')).toHaveText('3这一页已拦截')
     await expect(pop(page).locator('.ab-kinds')).toHaveText('广告 · 2跟踪 · 1隐藏的元素 · 1')
@@ -133,7 +141,7 @@ test('拦广告：角标按网页数、小窗分广告跟踪隐藏的元素、�
     await expect(badge(page)).toHaveText('3')
 
     // 隐藏页面上的元素…：小窗收起，指着「订阅」那一块点一下，它藏起来；存成 127.0.0.1###newsletter
-    await icon(page).click()
+    await clickIcon(page)
     await pop(page).getByRole('button', { name: '隐藏页面上的元素…' }).click()
     await expect(pop(page)).toHaveCount(0)
     const wv = (await web(page).locator('webview.on').boundingBox())!
@@ -146,7 +154,7 @@ test('拦广告：角标按网页数、小窗分广告跟踪隐藏的元素、�
     await expect.poll(() => seen(page)).toBe('1|cookie-bar,sub-hide,promo')
     // 点下去没点进网页（没触发网页自己的点击）
     expect(await guest(page, 'String(window.__clicked || 0)')).toBe('0')
-    await icon(page).click()
+    await clickIcon(page)
     await expect(pop(page).locator('.ab-kinds')).toContainText('隐藏的元素 · 2')
     // 这一块当场用样式藏起来了；规则本身在单独的进程里合进引擎（一两秒），合好以后重新载入也藏着（下面暂停、撤销会重新载入）
     await page.evaluate(() => window.cnPlugins.call('adblock', 'apply'))
@@ -158,7 +166,7 @@ test('拦广告：角标按网页数、小窗分广告跟踪隐藏的元素、�
     expect(await screen(run)).toContain('打开 https://github.com/easylist/easylist/issues/new/choose')
 
     // 在这个网站暂停：重新载入、广告都出来，角标「‖」，右上「在 127.0.0.1 已暂停」，底下能撤销
-    await icon(page).click()
+    await clickIcon(page)
     await pop(page).getByRole('button', { name: '在这个网站暂停' }).click()
     await expect.poll(() => seen(page)).toBe('3|ad,cookie-bar,newsletter,sub-hide,promo')
     await expect(badge(page)).toHaveText('‖')
@@ -169,7 +177,7 @@ test('拦广告：角标按网页数、小窗分广告跟踪隐藏的元素、�
     await expect.poll(() => seen(page)).toBe('1|cookie-bar,sub-hide,promo')
     await expect(badge(page)).toHaveText('3')
     // 点底下的提示算点了小窗外面，小窗收起了；再开是「在这个网站暂停」
-    await icon(page).click()
+    await clickIcon(page)
     await expect(pop(page).getByRole('button', { name: '在这个网站暂停' })).toBeVisible()
 
     // 小窗「统计 ›」：设置整页的统计页
@@ -255,7 +263,7 @@ test('拦广告：角标按网页数、小窗分广告跟踪隐藏的元素、�
     await expect.poll(() => seen(page)).toBe('0|')
     await expect(badge(page)).toHaveCount(0)
     // 暂停后不重新载入：点了暂停，这一页还是拦着的样子，重新载入才出来
-    await icon(page).click()
+    await clickIcon(page)
     await pop(page).getByRole('button', { name: '在这个网站暂停' }).click()
     await expect(badge(page)).toHaveText('‖')
     await page.waitForTimeout(500)
@@ -263,12 +271,12 @@ test('拦广告：角标按网页数、小窗分广告跟踪隐藏的元素、�
     await page.keyboard.press('Escape')
     await reload(page)
     await expect.poll(() => seen(page)).toBe('3|ad,cookie-bar,newsletter,sub-hide,promo')
-    await icon(page).click()
+    await clickIcon(page)
     await pop(page).getByRole('button', { name: '在这个网站恢复' }).click()
     await page.keyboard.press('Escape')
 
     // 页头「启用」关了：不拦；开回来
-    await icon(page).click()
+    await clickIcon(page)
     await pop(page).getByRole('button', { name: '拦广告 设置' }).click()
     await set(page).getByRole('switch', { name: '启用 拦广告' }).click()
     await page.keyboard.press('Escape')
@@ -279,7 +287,7 @@ test('拦广告：角标按网页数、小窗分广告跟踪隐藏的元素、�
     await page.getByRole('dialog', { name: '设置' }).getByRole('button', { name: '插件' }).click()
     await page.getByRole('region', { name: '拦广告' }).getByRole('switch', { name: '启用 拦广告' }).click()
     await page.keyboard.press('Escape')
-    await expect(icon(page)).toBeVisible()
+    await expect(icon(page)).toHaveCount(1)
     await reload(page)
     await expect.poll(() => seen(page)).toBe('0|')
 
@@ -296,7 +304,7 @@ test('拦广告：角标按网页数、小窗分广告跟踪隐藏的元素、�
     await expect.poll(() => seen(page)).toBe('0|')
     expect(got).toEqual(before)
     await expect(badge(page)).toHaveCount(0)
-    await icon(page).click()
+    await clickIcon(page)
     await expect(pop(page).locator('.ab-kinds')).toContainText('广告 · 3跟踪 · 1')
     await expect(pop(page).getByLabel('统计', { exact: true })).toHaveText('今天 25近 7 天 25这个网站 25') // 重开时右栏把上次那一页又载了一次，再加去的这一次
     await pop(page).getByRole('button', { name: '拦广告 设置' }).click()
@@ -368,7 +376,7 @@ test('框选隐藏后立刻重新载入：那一块一次都不露出来', async
     await go(page, u)
     await expect.poll(() => guest(page, "String(getComputedStyle(document.getElementById('ad')).display)")).toBe('none')
     // 框选「订阅」那一块
-    await icon(page).click()
+    await clickIcon(page)
     await pop(page).getByRole('button', { name: '隐藏页面上的元素…' }).click()
     const wv = (await web(page).locator('webview.on').boundingBox())!
     const r = JSON.parse((await guest<string>(page, `JSON.stringify(document.getElementById('newsletter').getBoundingClientRect())`))!)

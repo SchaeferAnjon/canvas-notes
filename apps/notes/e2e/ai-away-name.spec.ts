@@ -1,9 +1,11 @@
-// bug 一批 1125b 之 10：右栏 AI 顶上「这是在《s》问的 · 切到《情绪识别…》」，地方名只露一个字母。
-// 存的名字是全的（胶囊上写着「study project 2」），是那一行排不开：右边按钮不让、「这是在」「问的」不让，名字只剩几像素。
-// 这里换页后读顶上那一行：名字露全（放不下的长名字至少露几个字、带省略号，悬停看全）；右栏窄时按钮换成短句「切到这页」「这页 N 段」，不截动作的字。
+// bug 一批 1125b 之 10：右栏 AI 顶上「这是在《s》问的 · 切到《情绪识别…》」，地方名只露一个字母（那一行排不开，名字只剩几像素）。
+// 2026-12-12 起那一行去掉了（偏好「AI 看得到跟着眼前文档」）：在哪问的看对话胶囊，中间这篇写在「看得到」那一行，
+// 「切换到《X》的 AI ⌥⌘J」「这页有 N 段对话 · 打开」在「看得到」⌄ 单子里。这里照旧守着名字露得出来：
+// 换页后胶囊上的地方名露全（放不下的长名字截短带省略号、悬停看全），「看得到」写中间这篇、长了截短带省略号，
+// 右栏拉到最窄（300）时这一行不出横向滚动，⌄ 单子里动作的字整句露出（折行，不截），点了切过去。
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
-import { launch, openNote, widenRight } from './app'
+import { launch, openNote, seenAct, seenActText, widenRight } from './app'
 
 const SHOTS = '/private/tmp/canvas-notes-visual/162-bug一批1125b'
 const LONG = '情绪识别与可穿戴生理信号多模态数据集调研笔记第二版'
@@ -14,7 +16,6 @@ const files = {
 }
 
 const chat = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
-const away = (page: Page) => chat(page).getByTestId('ai-away')
 
 async function ask(page: Page, text: string) {
   const box = chat(page).getByRole('textbox', { name: '问 AI' })
@@ -23,29 +24,42 @@ async function ask(page: Page, text: string) {
   await expect(chat(page).getByTestId('ai-msg').last().locator('.txt')).toHaveText('这是测试回答（Claude Code）。', { timeout: 15_000 })
 }
 
-/** 按钮：窄时画的短句（::before）、整句露出来的宽、快捷键露没露、悬停说明、按钮里的字有没有被截 */
-const btnBox = (page: Page) =>
-  away(page)
-    .getByTestId('ai-follow')
+/** 胶囊里地方名那一截：露出来的宽、整段要的宽 */
+const pill = (page: Page) =>
+  chat(page)
+    .getByTestId('ai-conv')
+    .locator('.t')
+    .evaluate((el) => ({ shown: el.clientWidth, need: el.scrollWidth, text: el.textContent }))
+
+/** 「看得到」那一行：名字露出来的宽、要的宽、省略号、整行有没有横向溢出、悬停全称 */
+const seen = (page: Page) =>
+  chat(page)
+    .getByTestId('ai-sees')
     .evaluate((el) => {
-      const lb = el.querySelector<HTMLElement>('.lb')!
-      const k = el.querySelector<HTMLElement>('.k')
+      const nm = el.querySelector<HTMLElement>('.seen-nm')!
+      const row = el.querySelector<HTMLElement>('.seen-row')!
       return {
-        short: getComputedStyle(el, '::before').content,
-        lb: lb.offsetParent ? lb.clientWidth : 0,
-        key: !!k?.offsetParent,
-        title: el.getAttribute('title'),
-        cut: el.scrollWidth > el.clientWidth + 1,
+        text: nm.textContent,
+        shown: nm.clientWidth,
+        need: nm.scrollWidth,
+        ell: getComputedStyle(nm).textOverflow,
+        spill: row.scrollWidth > row.clientWidth + 1,
+        tip: el.querySelector('.seen-main')!.getAttribute('data-tip'),
       }
     })
 
-/** 地方名那一截：露出来的宽、整段要的宽、悬停说明 */
-const nameBox = (page: Page) =>
-  away(page)
-    .locator('.nm')
-    .evaluate((el) => ({ shown: el.clientWidth, need: el.scrollWidth, text: el.textContent, title: el.getAttribute('title') }))
+/** ⌄ 单子里「切换到…」那一行：展开以后整句露没露出来（不截、不溢出） */
+async function actFits(page: Page): Promise<boolean> {
+  const strip = chat(page).getByTestId('ai-sees')
+  await strip.locator('.seen-chev').click()
+  const act = strip.getByTestId('ai-follow')
+  await expect(act).toBeVisible()
+  const fits = await act.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= el.closest('aside')!.getBoundingClientRect().right + 0.5)
+  await strip.locator('.seen-chev').click()
+  return fits
+}
 
-test('换页后顶上「这是在《study project 2》问的」名字露全；右栏窄时按钮换短句、名字照样露全；名字长的截短带省略号，悬停看全；点按钮切过去', async () => {
+test('换页后胶囊上的地方名露全、「看得到」写中间这篇；右栏最窄时这一行不溢出、⌄ 单子里「切换到…」整句露出；名字长的截短带省略号，悬停看全；点「切换到…」切过去', async () => {
   const run = await launch(files, { CN_AI_FAKE: '1' })
   const { page } = run
   mkdirSync(SHOTS, { recursive: true })
@@ -54,72 +68,65 @@ test('换页后顶上「这是在《study project 2》问的」名字露全；�
     await page.keyboard.press('Meta+j')
     await ask(page, '这个项目到哪一步了')
 
-    // 1. 换到名字长的那篇（右栏默认宽）：右栏留着刚才那段，顶上一行写的是那段的地方名，露全
+    // 1. 换到名字长的那篇（右栏默认宽）：右栏留着刚才那段，胶囊写那段的地方名，露全；「看得到」写这篇
     await openNote(page, '情绪识别论文清单')
     await expect(chat(page).getByTestId('ai-conv')).toHaveText('study project 2')
-    await expect(away(page).getByTestId('ai-follow')).toContainText('切换到《情绪识别论文清单》的 AI')
-    console.log('右栏宽', await chat(page).evaluate((el) => el.clientWidth))
-    await away(page).screenshot({ path: `${SHOTS}/10-row.png` })
-    const a = await nameBox(page)
-    console.log('名字', a)
+    await expect(page.getByTestId('ai-away')).toHaveCount(0)
+    await expect.poll(() => seenActText(chat(page))).toBe('切换到《情绪识别论文清单》的 AI ⌥⌘J')
+    const a = await pill(page)
+    console.log('胶囊', a)
     expect(a.text).toBe('study project 2')
-    // 修前右栏 380 宽时只给 42 像素，露「study…」
     expect(a.need - a.shown).toBeLessThanOrEqual(1)
-    expect(a.title).toBe('study project 2')
-    // 按钮是整句（名字截短）+ 快捷键，「切到《」露着；悬停看整句和快捷键
-    const b1 = await btnBox(page)
-    console.log('按钮', b1)
-    expect(b1).toMatchObject({ short: 'none', key: true, title: '切换到《情绪识别论文清单》的 AI ⌥⌘J' })
-    expect(b1.lb).toBeGreaterThanOrEqual(3 * 12)
+    const s1 = await seen(page)
+    expect(s1).toMatchObject({ text: '情绪识别论文清单', tip: '文档 · 情绪识别论文清单', spill: false })
+    expect(s1.need - s1.shown).toBeLessThanOrEqual(1)
+    expect(await actFits(page)).toBe(true)
+    await chat(page).screenshot({ path: `${SHOTS}/10-row.png` })
 
-    // 2. 右栏拉到最窄（300，用户截图里那么宽；修前名字只给 7 像素，露一个「s」）：名字露全，按钮换成短句「切到这页」、藏起快捷键，不截
+    // 2. 右栏拉到最窄（300，用户截图里那么宽）：胶囊名字露全；「看得到」不溢出；⌄ 单子里整句折行露出
     await widenRight(page, -200)
     await expect.poll(() => chat(page).evaluate((el) => el.clientWidth)).toBeLessThanOrEqual(310)
-    const narrow = await nameBox(page)
+    const narrow = await pill(page)
     console.log('最窄', await chat(page).evaluate((el) => el.clientWidth), narrow)
     expect(narrow.need - narrow.shown).toBeLessThanOrEqual(1)
-    expect(await btnBox(page)).toMatchObject({ short: '"切到这页"', lb: 0, key: false, cut: false, title: '切换到《情绪识别论文清单》的 AI ⌥⌘J' })
-    await away(page).screenshot({ path: `${SHOTS}/10-row-narrow.png` })
+    expect((await seen(page)).spill).toBe(false)
+    expect(await actFits(page)).toBe(true)
+    await chat(page).screenshot({ path: `${SHOTS}/10-row-narrow.png` })
 
-    // 3. 地方名特别长、这页有一段对话（还是最窄）：名字截短带省略号、至少露 5 个字，「这是在」「问的」照旧在；按钮短句「这页 1 段」
+    // 3. 地方名特别长、这页有一段对话（还是最窄）：胶囊名字截短带省略号、至少露 5 个字；⌄ 单子里「这页有 1 段对话 · 打开 ⌥⌘J」
     await openNote(page, LONG)
     await page.keyboard.press('Alt+Meta+j')
     await expect(chat(page).getByTestId('ai-conv')).toHaveText(LONG)
     await ask(page, '长名字这篇问一句')
     await openNote(page, 'study project 2')
     await expect(chat(page).getByTestId('ai-conv')).toHaveText(LONG)
-    const c = await nameBox(page)
+    const c = await pill(page)
     console.log('长名字', c)
     expect(c.text).toBe(LONG)
-    expect(c.title).toBe(LONG)
     expect(c.shown).toBeGreaterThanOrEqual(5 * 12)
     expect(c.need).toBeGreaterThan(c.shown)
-    await expect(away(page).locator('.tx')).toHaveText(`这是在《${LONG}》问的`)
-    expect(await btnBox(page)).toMatchObject({ short: '"这页 1 段"', key: false, cut: false, title: '这页有 1 段对话 · 打开 ⌥⌘J' })
+    await expect(chat(page).getByTestId('ai-conv')).toHaveAttribute('aria-label', `对话：${LONG}`)
+    await expect(chat(page).getByTestId('ai-sees').locator('.seen-main')).toHaveAttribute('data-tip', '文档 · study project 2')
+    await expect.poll(() => seenActText(chat(page))).toBe('这页有 1 段对话 · 打开 ⌥⌘J')
+    expect(await actFits(page)).toBe(true)
     await chat(page).screenshot({ path: `${SHOTS}/10-long.png` })
 
-    // 4. 拉回默认宽：长名字截短；「这页有 1 段对话 · 打开」整句放不下，换成短句「这页 1 段」带快捷键，不截
-    await widenRight(page, 80)
-    await expect.poll(() => chat(page).evaluate((el) => el.clientWidth)).toBeGreaterThan(360)
-    expect(await chat(page).evaluate((el) => el.clientWidth)).toBeLessThan(400)
-    expect(await btnBox(page)).toMatchObject({ short: '"这页 1 段"', lb: 0, key: true, cut: false })
-    expect((await nameBox(page)).shown).toBeGreaterThanOrEqual(8 * 12)
-    await away(page).screenshot({ path: `${SHOTS}/10-long-row.png` })
-
-    // 5. 右栏拉得够宽：整句「这页有 1 段对话 · 打开 ⌥⌘J」露全
-    await widenRight(page, 140)
-    await expect.poll(() => chat(page).evaluate((el) => el.clientWidth)).toBeGreaterThan(480)
-    const wide = await btnBox(page)
-    console.log('够宽 按钮', wide)
-    expect(wide).toMatchObject({ short: 'none', key: true, cut: false })
-    await expect(away(page).locator('.lb')).toBeVisible()
-    await away(page).screenshot({ path: `${SHOTS}/10-long-row-wide.png` })
-
-    // 6. 真点按钮：切到这页（study project 2）的对话
-    await away(page).getByTestId('ai-follow').click()
+    // 4. 中间换成名字长的那篇、右栏最窄：「看得到」那句截短带省略号、悬停看全，不溢出
+    await page.keyboard.press('Alt+Meta+j')
     await expect(chat(page).getByTestId('ai-conv')).toHaveText('study project 2')
-    await expect(chat(page).locator('.um')).toHaveText(['这个项目到哪一步了'])
-    await expect(away(page)).toHaveCount(0)
+    await openNote(page, LONG)
+    await expect(chat(page).getByTestId('ai-conv')).toHaveText('study project 2')
+    const s4 = await seen(page)
+    console.log('长名字 看得到', s4)
+    expect(s4).toMatchObject({ text: LONG, ell: 'ellipsis', spill: false, tip: `文档 · ${LONG}` })
+    expect(s4.need).toBeGreaterThan(s4.shown)
+    expect(s4.shown).toBeGreaterThanOrEqual(4 * 12)
+
+    // 5. 真点「看得到」⌄ 单子里那一行：切到这页（长名字那篇）的对话
+    await seenAct(chat(page))
+    await expect(chat(page).getByTestId('ai-conv')).toHaveText(LONG)
+    await expect(chat(page).locator('.um')).toHaveText(['长名字这篇问一句'])
+    await expect(chat(page).getByTestId('ai-follow')).toHaveCount(0)
   } finally {
     await run.close()
   }

@@ -70,6 +70,14 @@
   color: var(--t3);
   font-variant-numeric: tabular-nums;
 }
+/* 看着别处那段时「这里」那一行标的 ⌥⌘J（和「看得到」⌄ 单子里的「切换到…」同一件事）：12 --t3，接在右边那截后面 */
+.convmenu .k {
+  flex: none;
+  margin-left: 8px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--t3);
+}
 /* 一段的状态（AI 对话同时跑）：正在答小转圈、排第 N、答完没看一个点 */
 .convmenu .rm,
 .aih .conv .rm {
@@ -243,135 +251,6 @@
   padding: 8px 8px 8px 30px;
   font-size: 12px;
   color: var(--t3);
-}
-
-/* 看别处的对话（D 组小样 .away）：「看得到」那一行换成 history 13 +「这是在《X》问的」+ 右边 --acc-t「回到《周记》」 */
-.away {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 14px;
-  border-bottom: 1px solid var(--line);
-  background: var(--fill);
-  font-size: 12px;
-  color: var(--t2);
-  white-space: nowrap;
-}
-.away .ci {
-  flex: none;
-}
-.away .tx {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.away button {
-  flex: none;
-  margin-left: auto;
-  padding: 0;
-  border: 0;
-  background: none;
-  font-size: 12px;
-  color: var(--acc-t);
-}
-.away button:hover {
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-/* 网页上引用进了这段（偏好「引用留在当前对话」）：「留在这个对话 · 回到「zh.d2l.ai」」两颗挨着靠右，中间一个点（点不算哪颗按钮） */
-.away .stay-here ~ button {
-  margin-left: 0;
-}
-.away .stay-here {
-  margin-left: auto;
-}
-.away .sep {
-  flex: none;
-  color: var(--t3);
-}
-/* 换了页面、右栏留在原来那段（AI 对话绑页面方向 A）：右边一颗按钮「这页有 N 段对话 · 打开 ⌥⌘J」或「切到《X》的 AI ⌥⌘J」，放不下时截短 */
-.away.stay button {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  /* 放不下时按钮先让（原型 .go 也是能缩的）：以前 flex: none 不让，「这是在」「问的」也不让，地方名只剩几像素，露一个字母（bug 一批 1125b） */
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 56%;
-  height: 22px;
-  padding: 0 8px;
-  border-radius: 6px;
-  background: var(--acc-soft);
-}
-.away.stay button .lb {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.away.stay button:hover {
-  text-decoration: none;
-  background: color-mix(in srgb, var(--acc) 22%, transparent);
-}
-.away.stay button .k {
-  flex: none;
-  color: color-mix(in srgb, var(--acc-t) 70%, transparent);
-}
-/* 左边那句放不下时只截地方名，「这是在」「问的」留着 */
-.away .tx {
-  display: flex;
-  min-width: 0;
-}
-.away .tx > span {
-  flex: none;
-}
-.away .tx .nm {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* 右边是「切到《X》的 AI ⌥⌘J」那颗时：左边那句先拿够（给按钮留「切到《…⌥⌘J」那么宽，动作的字不截），名字放得下就露全，放不下才截、带省略号 */
-.away.stay {
-  container-type: inline-size;
-}
-.away.stay .tx {
-  flex: none;
-  max-width: calc(100% - 13px - 16px - 100px);
-}
-/* 「这页有 N 段对话 · 打开」没有名字可截：按钮不缩，左边那句拿剩下的；右栏不够宽时换成短句「这页 N 段」（快捷键还在） */
-.away.stay.many button {
-  flex: none;
-  max-width: none;
-}
-.away.stay.many .tx {
-  flex: 0 1 auto;
-  max-width: none;
-}
-@container (max-width: 440px) {
-  .away.stay.many button::before {
-    content: attr(data-short);
-  }
-  .away.stay.many button .lb {
-    display: none;
-  }
-}
-/* 右栏窄（这一行放不下整句按钮）：按钮换成短句「切到这页」「这页 N 段」、藏起快捷键，整句和快捷键悬停看；按钮不缩，左边那句拿剩下的 */
-@container (max-width: 340px) {
-  .away.stay button {
-    flex: none;
-  }
-  .away.stay button::before {
-    content: attr(data-short);
-  }
-  .away.stay button .lb,
-  .away.stay button .k {
-    display: none;
-  }
-  .away.stay .tx {
-    flex: 0 1 auto;
-    max-width: none;
-  }
 }
 
 /* 这一格可能很矮（右栏开着网页时只有一半高）：AiPanel 量着收问候（tight1 / tight2，样子在 @cn/ai-chat 的 greeting.css），按这里的容器量 */

@@ -11,7 +11,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } fro
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { launch, rail, type Running, webMore, rmRoot } from './app'
+import { launch, rail, type Running, webMore, rmRoot, newTabButton } from './app'
 import { installExtension, importDialog, pickImport } from './fake-chrome-data'
 import { buildCrx, TEST_PUBLISHER_HASH } from './fake-crx'
 import { solidPng } from './fixtures/png'
@@ -202,7 +202,7 @@ test('网页栏那排：彩色图标、角标、拼图里固定 / 取消固定�
     const puz = page.getByRole('dialog', { name: '插件' })
     // 我们自己的插件排在最前（task-xk3cn），后面是 Chrome 插件、管理插件
     await expect.poll(async () => (await puz.getByRole('menuitem').allTextContents()).slice(-4)).toEqual(['暗色网页', '单词本', '划词笔记', '管理插件'])
-    expect((await puz.getByRole('menuitem').allTextContents()).slice(0, -4)).toEqual(expect.arrayContaining(['视频和翻译', '拦广告']))
+    expect((await puz.getByRole('menuitem').allTextContents()).slice(0, -4)).toEqual(expect.arrayContaining(['视频', '翻译', '拦广告']))
     await puz.getByRole('button', { name: '取消固定 暗色网页' }).click()
     await expect(bar(page).getByRole('button', { name: '暗色网页', exact: true })).toHaveCount(0)
     await shotPart(puz, 'chrome-ext-a-puzzle')
@@ -437,7 +437,7 @@ test('第二步甲组：插件的新标签页默认不顶掉书签主页，插�
     const sw = row.getByRole('switch', { name: '用 起始页 当新标签页' })
     await expect(sw).not.toBeChecked()
     await page.keyboard.press('Escape')
-    const newTab = () => web(page).getByRole('button', { name: '新标签页' }).click()
+    const newTab = () => newTabButton(page).click()
     await newTab()
     await page.waitForTimeout(800)
     expect(await page.evaluate(() => document.querySelector('.right.web webview.on')?.getAttribute('src') ?? '')).not.toContain('chrome-extension://')

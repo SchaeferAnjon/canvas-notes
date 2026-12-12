@@ -9,7 +9,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { launch, rail, type Running, webMore, rmRoot } from './app'
+import { launch, rail, type Running, webMore, rmRoot, newTabButton } from './app'
 import { installExtension, pickImport } from './fake-chrome-data'
 import { makeFakeChrome } from './fake-chrome'
 
@@ -271,7 +271,7 @@ test('丙线第三步：本机程序通话、登录小窗、文件网址开关�
     await expect.poll(async () => ((await bg(run, id, { type: 'call', path: ['downloads', 'search'], args: [{}] })).ok as { filename: string; state: string }[])[0]).toMatchObject({ filename: join(downloads, '游记', '冰岛.txt'), state: 'complete' })
 
     // ---------- 最近关闭的标签：关一个
-    await web(page).getByRole('button', { name: '新标签页' }).click()
+    await newTabButton(page).click()
     await go(page, `${base}/b?closed`)
     // 竖排标签条：指着标签弹出、出 ×（task-xk3cn）
     await webTabs(page).nth(1).hover()

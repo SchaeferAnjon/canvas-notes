@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process'
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { acts, launch, openAi, openNote, pane, tabOn, type Running } from './app'
+import { acts, launch, openAi, openNote, pane, type Running, seenAct, seenActText, tabOn } from './app'
 import { LECTURE } from './fixtures/pdf'
 
 const PLAN = '课程/小论文计划.md'
@@ -254,7 +254,7 @@ async function selectText(page: Page, scope: Locator, from: string, to: string) 
   await page.mouse.up()
 }
 
-test('读 PDF 的旁支里 ⌘点一篇笔记：右栏还是读 PDF 的 AI、旁支留着，头上「切到《小论文计划》的 AI ⌥⌘J」，按 ⌥⌘J 才换；回答里光写页码的「第 2 页」也是先出卡、⌘点才翻', async () => {
+test('读 PDF 的旁支里 ⌘点一篇笔记：右栏还是读 PDF 的 AI、旁支留着，头上「切到《小论文计划》的 AI ⌥⌘J」，按 ⌥⌘J 才换；回答里光写页码的「第 2 页」指着中间这份：点一下直接翻过去、不出卡', async () => {
   const run = await launch(FILES, { CN_AI_FAKE: '1' }, prepare)
   const { page } = run
   try {
@@ -269,14 +269,12 @@ test('读 PDF 的旁支里 ⌘点一篇笔记：右栏还是读 PDF 的 AI、旁
     const msg = reader(page).getByTestId('reading-msg').last()
     await expect(msg.locator('.txt')).toContainText('列就是基向量去哪', { timeout: 20_000 })
 
-    // 光写页码的「第 2 页」（这份 PDF 的）：点一下出卡（那页缩略图），不翻；⌘点才翻到第 2 页
+    // 光写页码的「第 2 页」（这份 PDF 的，它就开在中间）：点一下不弹卡，直接翻到第 2 页（task-rl73y 指着中间正开着的那篇不弹浮窗）；⌘点照样翻
     const p2 = msg.locator('a.pg', { hasText: '第 2 页' })
-    await p2.click()
-    await expect(card(page).locator('.pk-in')).toHaveClass(/\bk-pdf\b/)
-    await expect(card(page).locator('.pk-sub')).toHaveText('课程/线代 · 第 2 页')
-    await expect(card(page).getByTestId('peek-pdf').locator('img')).toBeVisible({ timeout: 15_000 })
     await expect(acts(page).getByTestId('pdf-pager')).toHaveText('1 / 5')
-    await page.keyboard.press('Escape')
+    await p2.click()
+    await expect(acts(page).getByTestId('pdf-pager')).toHaveText('2 / 5', { timeout: 10_000 })
+    await expect(card(page)).toHaveCount(0)
     await p2.click({ modifiers: ['Meta'] })
     await expect(acts(page).getByTestId('pdf-pager')).toHaveText('2 / 5', { timeout: 10_000 })
 
@@ -295,9 +293,9 @@ test('读 PDF 的旁支里 ⌘点一篇笔记：右栏还是读 PDF 的 AI、旁
     await expect(reader(page)).toBeVisible()
     await expect(side(page)).toBeVisible()
     await expect(chat(page)).toBeHidden()
-    const away = reader(page).getByTestId('ai-away')
-    await expect(away).toContainText('这是在《第3讲.pdf》问的')
-    await expect(away.getByTestId('ai-follow')).toHaveText('切换到《小论文计划》的 AI⌥⌘J')
+    // 读 PDF 这一套的对话照旧写那份（每一问落在那份的某一页上）；⌄ 单子里「切换到《小论文计划》的 AI ⌥⌘J」（2026-12-12 起没有「这是在…问的」横条）
+    await expect(reader(page).getByTestId('reading-sees').locator('.seen-row [data-seen="page"]')).toHaveAttribute('data-tip', /^第3讲\.pdf · /)
+    await expect.poll(() => seenActText(reader(page))).toBe('切换到《小论文计划》的 AI ⌥⌘J')
     // 按 ⌥⌘J：右栏换成《小论文计划》的 AI 对话
     await page.keyboard.press('Alt+Meta+KeyJ')
     await expect(chat(page)).toBeVisible()
@@ -307,14 +305,14 @@ test('读 PDF 的旁支里 ⌘点一篇笔记：右栏还是读 PDF 的 AI、旁
     // 平时切标签照旧跟着换：点回 PDF，右栏回到读 PDF 的 AI（旁支还在）
     await tabs(page).filter({ hasText: '第3讲.pdf' }).click()
     await expect(reader(page)).toBeVisible()
-    await expect(reader(page).getByTestId('ai-away')).toHaveCount(0)
+    await expect.poll(() => seenActText(reader(page))).toBeNull()
     await expect(side(page)).toBeVisible()
   } finally {
     await run.close()
   }
 })
 
-test('右栏 AI 对话里 ⌘点一篇：右栏留在「随手」那段，点头上的按钮才换成那篇的；⇧⌘点不切走、右栏不动', async () => {
+test('右栏 AI 对话里 ⌘点一篇：右栏留在「随手」那段，点「看得到」⌄ 单子里的「切换到…」才换成那篇的；⇧⌘点不切走、右栏不动', async () => {
   const run = await launch(FILES, { CN_AI_FAKE: '1' }, prepare)
   const { page } = run
   try {
@@ -322,17 +320,17 @@ test('右栏 AI 对话里 ⌘点一篇：右栏留在「随手」那段，点头
     // ⇧⌘点：开在后面，中间和右栏都不动
     await behind(page, msg.locator('a.cite', { hasText: 'SAGE 那一行' }), /已在后台标签页中打开《SAGE》/)
     await expect(chat(page).getByTestId('ai-conv')).toContainText('随手')
-    await expect(chat(page).getByTestId('ai-away')).toHaveCount(0)
+    await expect.poll(() => seenActText(chat(page))).toBeNull()
     await msg.locator('a.cite', { hasText: '小论文计划里排' }).click({ modifiers: ['Meta'] })
     await expect(tabOn(page)).toHaveText('小论文计划')
     // 还是「随手」那段：回答还在，胶囊写随手
     await expect(chat(page).getByTestId('ai-conv')).toContainText('随手')
     await expect(msg).toBeVisible()
-    const away = chat(page).getByTestId('ai-away')
-    await expect(away).toContainText('这是在《随手》问的')
-    await away.getByTestId('ai-follow').click()
+    // 「看得到」写中间这篇；⌄ 单子里「切换到《小论文计划》的 AI」点了切过去
+    await expect(chat(page).getByTestId('ai-sees').locator('.seen-row [data-seen="page"]')).toHaveAttribute('data-tip', '文档 · 小论文计划')
+    await seenAct(chat(page))
     await expect(chat(page).getByTestId('ai-conv')).toContainText('小论文计划')
-    await expect(chat(page).getByTestId('ai-away')).toHaveCount(0)
+    await expect.poll(() => seenActText(chat(page))).toBeNull()
     await expect(chat(page).getByTestId('ai-msg').filter({ hasText: '整理计划那次' })).toHaveCount(0)
   } finally {
     await run.close()

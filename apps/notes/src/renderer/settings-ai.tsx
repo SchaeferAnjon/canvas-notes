@@ -16,7 +16,8 @@ import { EngineRows } from './settings-engines'
 import { SourceRows } from './settings-sources'
 import { canSeeImages, isApi, isCli, isLocal } from '@cn/ai-engines/shared'
 import { Toggle, type SettingsProps } from './Settings'
-import { Group, hintFor, Lnk, Row, useSaid } from './settings/ui'
+import { Group, hintFor, Lnk, Row, Sel, useSaid } from './settings/ui'
+import { AI_BASE_PX, PANE_STEPS, setPaneZoom, usePaneZoom } from './pane-zoom'
 import { settingsItem } from '../shared/settings-index'
 import { useT } from './i18n'
 import { MobileAiGroup } from './mobile-ai/MobileAiGroup'
@@ -107,6 +108,7 @@ export function AiSettingsPage(props: SettingsProps) {
   const [tr, setTr] = useState<TranslateSettings | null>(null)
   const [omni, setOmni] = useState<boolean | null>(null)
   const [par, setPar] = useState<number | null>(null)
+  const aiZoom = usePaneZoom('ai')
   useEffect(() => {
     const load = () => {
       void window.cn.aiPrefs().then(setV, (e) => props.onNotice(errText(e)))
@@ -268,7 +270,7 @@ export function AiSettingsPage(props: SettingsProps) {
                   desc={
                     <>
                       {t('网页和视频字幕的双语翻译')}
-                      <Lnk onClick={() => openPluginSettings('translate')}>{t('排顺序')}</Lnk>
+                      <Lnk onClick={() => openPluginSettings('translate', 'engine')}>{t('排顺序')}</Lnk>
                     </>
                   }
                 >
@@ -284,6 +286,22 @@ export function AiSettingsPage(props: SettingsProps) {
           })}
         </Group>
       </div>
+
+      {/* AI 栏的字号（task-7wj77）：就是鼠标停在 AI 栏按 ⌘+ / ⌘- 改的那个比例，写成正文的像素（renderer/pane-zoom.ts） */}
+      <Group title={t('显示')}>
+        <Row id="ai-size">
+          <Sel
+            label={t('AI 对话字号')}
+            value={aiZoom}
+            options={PANE_STEPS.map((f) => [f, `${Math.round(AI_BASE_PX * f)}` + (f === 1 ? ` · ${t('默认')}` : '')] as const)}
+            onChange={(f) => {
+              const before = aiZoom
+              setPaneZoom('ai', f)
+              said.saved(hintFor(t('AI 对话字号'), `${Math.round(AI_BASE_PX * f)}`), () => setPaneZoom('ai', before))
+            }}
+          />
+        </Row>
+      </Group>
 
       <Group title={t('权限')}>
         <Row id="omni">

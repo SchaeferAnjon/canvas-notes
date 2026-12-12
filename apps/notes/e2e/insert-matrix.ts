@@ -155,7 +155,8 @@ export async function snap(page: Page): Promise<Snap> {
   const bl = blocksOf(kinds)
   const pairs: { a: string; b: string; at: number; from: number; to: number }[] = []
   for (let i = 0; i + 1 < bl.length; i++)
-    if (isCard(bl[i]!.kind) && isCard(bl[i + 1]!.kind)) pairs.push({ a: bl[i]!.kind, b: bl[i + 1]!.kind, at: bl[i]!.to, from: bl[i]!.to + 1, to: bl[i + 1]!.from - 1 })
+    // 挂在回答下面的旁支（> [!side]，task-f4tbd）：编辑器把回答后面那个空行连同旁支画成一张卡、贴着回答，那一行的高是整张旁支卡，不是缝
+    if (isCard(bl[i]!.kind) && isCard(bl[i + 1]!.kind) && !/^>\s*\[!side\]/.test(bl[i + 1]!.text)) pairs.push({ a: bl[i]!.kind, b: bl[i + 1]!.kind, at: bl[i]!.to, from: bl[i]!.to + 1, to: bl[i + 1]!.from - 1 })
   return mainContent(page).evaluate(async (el, pairs) => {
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

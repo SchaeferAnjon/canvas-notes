@@ -9,7 +9,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } fro
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { launch, rail, type Running, webMore } from './app'
+import { launch, rail, type Running, webMore, newTabButton } from './app'
 import { installExtension, pickImport } from './fake-chrome-data'
 import { armMenus, menuLabels, openedMenu, pickMenu } from './menu'
 import { shotPart, shotTone } from './shots'
@@ -176,9 +176,9 @@ test('网页栏显示标签分组：插件建组、起名、换色以后竖排�
     await shotTone(page)
     await go(page, `${base}/one`)
     await importAll(page)
-    await web(page).getByRole('button', { name: '新标签页' }).click()
+    await newTabButton(page).click()
     await go(page, `${base}/two`)
-    await web(page).getByRole('button', { name: '新标签页' }).click()
+    await newTabButton(page).click()
     await go(page, `chrome-extension://${id}/page.html`)
     await shotPart(web(page).locator('nav.vt'), 'ext-tabgroup-row-before')
     const call = (code: string) => guest(page, `(async () => { ${code} })()`)
@@ -210,7 +210,7 @@ test('录标签页的画面：getMediaStreamId 给的 id 在插件页面里拿�
   try {
     await go(page, `${base}/one`)
     await importAll(page)
-    await web(page).getByRole('button', { name: '新标签页' }).click()
+    await newTabButton(page).click()
     await go(page, `chrome-extension://${id}/page.html`)
     const r = await guest(
       page,

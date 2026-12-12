@@ -171,7 +171,7 @@ test('Chrome 插件的按钮（关上、按网页亮、换图、角标）、快�
     const keysRow = panel.getByRole('list', { name: '插件列表' }).getByRole('listitem', { name: '快捷键测试插件' })
     for (const k of ['⌥⇧K', '⌥A', '⌥⇧L']) await expect(keysRow.getByRole('group', { name: '快捷键测试插件 的快捷键' }).getByText(k, { exact: true })).toBeVisible()
     await expect(keysRow.locator('kbd.off')).toHaveText('⌥A')
-    await expect(keysRow).toContainText('⌥A 和「双语翻译」撞了')
+    await expect(keysRow).toContainText('⌥A 和「翻译网页」撞了')
     await expect.poll(() => reported('getAll')[0] ?? reported('error')).toEqual({ 'say-hi': '⌥⇧K', clash: '', _execute_action: '⌥⇧L' })
 
     // 按钮都摆到地址栏右边

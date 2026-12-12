@@ -13,7 +13,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { isoWeek } from '../src/shared/cmd-run'
-import { launch, openAi, tabOn } from './app'
+import { launch, openAi, seenAct, tabOn } from './app'
 import { CLOCK, NOW } from './clock'
 import { LECTURE as PDF_BYTES } from './fixtures/pdf'
 import { solidPng } from './fixtures/png'
@@ -375,8 +375,8 @@ test('翻译不带属性；PDF 上翻全文；复习提纲再收换掉旧的那�
     await page.locator('.pal-row', { hasText: '第3讲.pdf' }).first().click()
     await expect(tabOn(page)).toHaveText('第3讲.pdf')
     await openAi(page)
-    // 刚才在冰岛自驾攻略上问过：换页留着那段（AI 对话绑页面），点头上那颗切到这份 PDF 的 AI
-    await page.getByTestId('ai-follow').click()
+    // 刚才在冰岛自驾攻略上问过：换页留着那段（AI 对话绑页面），点「看得到」⌄ 单子里那一行切到这份 PDF 的 AI
+    await seenAct(page.getByRole('complementary', { name: 'AI 对话' }))
     const rchat = page.getByRole('complementary', { name: '边读边问 AI' })
     const rbox = rchat.getByRole('textbox', { name: '问 AI' })
     const rlast = () => rchat.getByTestId('reading-msg').last()

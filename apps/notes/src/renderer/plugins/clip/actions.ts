@@ -75,7 +75,7 @@ export function clipSelection(page: WebPage) {
 const shotType = () => (clipNow().shotFormat === 'jpeg' ? 'image/jpeg' : 'image/png')
 
 /** 截下来的一张图：存进配对那篇的附件、插在末尾，下面一行来源（回到这个网页） */
-function shotPiece(page: Pick<WebPage, 'url' | 'title'>, bytes: Uint8Array, type: string): Piece {
+export function shotPiece(page: Pick<WebPage, 'url' | 'title'>, bytes: Uint8Array, type: string): Piece {
   return {
     url: page.url,
     title: page.title,

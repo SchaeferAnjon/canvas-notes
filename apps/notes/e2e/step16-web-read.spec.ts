@@ -58,14 +58,14 @@ async function openWeb(page: Page, u: string) {
   await expect.poll(() => guest(page, 'document.readyState + "|" + location.href')).toBe(`complete|${u}`)
 }
 
-test('网页阅读视图：翻译菜单「在中间栏左右对照读」开成中间栏标签，同一个重排组件对照读；公式、代码、图不翻；只看译文；回到网页；保存为双语笔记进收件箱带原网址', async () => {
+test('网页阅读视图：翻译小窗「阅读视图」开成中间栏标签，同一个重排组件对照读；公式、代码、图不翻；只看译文；回到网页；保存为双语笔记进收件箱带原网址', async () => {
   const run = await launch({ 'a.md': '# a\n' }, { CN_AI_FAKE: '1', CN_AI_FAKE_DELAY_MS: '50' })
   const { page, vault } = run
   try {
     await openWeb(page, `${base}/wiki/Rotation_matrix`)
     await trIcon(page).click()
-    await page.getByRole('dialog', { name: '视频和翻译', exact: true }).getByRole('button', { name: '在中间栏左右对照读' }).click()
-    await expect(page.getByRole('dialog', { name: '视频和翻译', exact: true })).toHaveCount(0)
+    await page.getByRole('dialog', { name: '翻译', exact: true }).getByRole('button', { name: /^阅读视图/ }).click()
+    await expect(page.getByRole('dialog', { name: '翻译', exact: true })).toHaveCount(0)
     const pane = page.locator('.webread:not([hidden])')
     await expect(page.locator('main.center .tab.on')).toContainText('Rotation matrix - Wikipedia · 阅读视图')
     await expect(acts(page).getByTestId('page-note')).toHaveText('阅读视图 · 127.0.0.1')
