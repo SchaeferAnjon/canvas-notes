@@ -1,15 +1,18 @@
 /**
  * 整页剪藏：右栏开着的网页，在网页的预加载里用 Readability 抽正文、Turndown 转成 md，
- * 这里拼成一篇收件箱笔记（frontmatter 带 created 和 source）。
+ * 这里拼成一篇笔记（属性照剪藏设置里勾的）。
  */
 import { ipcMain, type WebContents } from 'electron'
 import { relativeLink } from '@cn/format'
 import { mdUrl } from '../../shared/layout'
+import { type ClipHead, clipPageText, DEFAULT_PROPS } from '../../shared/plugins/clip'
 
 export interface ExtractedPage {
   url: string
   title: string
   byline?: string
+  /** 发布日期（网页的 article:published_time、Readability 认的） */
+  published?: string
   markdown: string
 }
 
@@ -27,7 +30,7 @@ export function listenForExtracts() {
     if (typeof error === 'string') return w.reject(new Error(error))
     const p = page as Partial<ExtractedPage> | null
     if (!p || typeof p.markdown !== 'string' || typeof p.url !== 'string' || typeof p.title !== 'string') return w.reject(new Error('网页正文抽不出来'))
-    w.resolve({ url: p.url, title: p.title, markdown: p.markdown, ...(typeof p.byline === 'string' && p.byline ? { byline: p.byline } : {}) })
+    w.resolve({ url: p.url, title: p.title, markdown: p.markdown, ...(typeof p.byline === 'string' && p.byline ? { byline: p.byline.slice(0, 200) } : {}), ...(typeof p.published === 'string' && p.published ? { published: p.published.slice(0, 40) } : {}) })
   })
 }
 
@@ -45,17 +48,9 @@ export function extractPage(wc: WebContents): Promise<ExtractedPage> {
 
 export { clipFileName } from '../../shared/web-link'
 
-/** 收件箱里那篇：frontmatter（created、source）+ 一级标题 + 来源行 + 正文 */
-export function pageClipText(page: ExtractedPage, stamp: string): string {
-  const title = page.title.trim() || page.url
-  const safeTitle = title.replace(/[\[\]]/g, '')
-  const src = mdUrl(page.url)
-  let body = page.markdown.replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
-  // 正文开头常是文章自己的标题（和上面的一级标题重复）：去掉
-  const first = /^#{1,6}\s+(.+)\n*/.exec(body)
-  if (first && title.includes(first[1]!.trim())) body = body.slice(first[0].length)
-  const by = page.byline ? ` · ${page.byline.trim()}` : ''
-  return `---\ncreated: ${stamp}\nsource: ${page.url}\n---\n# ${title}\n\n—— [${safeTitle}](${src})${by}\n\n${body}\n`
+/** 整页剪藏那篇的字（属性照剪藏设置里勾的、AI 摘要、来源行、正文）：和设置页「笔记开头和来源」的预览同一份（shared/plugins/clip.ts） */
+export function pageClipText(page: ExtractedPage, stamp: string, head: Omit<ClipHead, 'stamp'> = { props: DEFAULT_PROPS }): string {
+  return clipPageText(page, { ...head, stamp }, mdUrl)
 }
 
 /** 套着链接的图 `[![说明](图)](网址)`：只留图（维基百科的图都链到「File:」页，留着在文档里画不成图） */

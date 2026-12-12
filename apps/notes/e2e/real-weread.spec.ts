@@ -43,7 +43,7 @@ test('真的微信读书：导入 Chrome 登录后设置显示已登录；网页
       }, code) as Promise<T>
     await expect.poll(() => guest<string>('location.host'), { timeout: 30_000 }).toBe('weread.qq.com')
     await page.keyboard.press('Meta+,')
-    await page.getByRole('button', { name: '插件' }).click()
+    await page.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '插件' }).click()
     const acct = page.getByRole('region', { name: '微信读书' }).getByRole('group', { name: '微信读书登录' })
     await expect(acct).toContainText('已登录', { timeout: 15_000 })
     await expect(acct).toContainText('用的是右栏网页里登录的微信读书')

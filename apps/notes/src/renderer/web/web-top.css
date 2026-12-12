@@ -2,7 +2,8 @@
  * 网页栏顶上（task-sta8n，用户选方向 A「紧凑两档」，原型 /private/tmp/canvas-notes-webbar/proto.html#dir=a，数值量过原型的 DOM）：
  * 展开：标签和地址一行 34（.wrow1，原型 .r2）+ 视频那一行 32（video.css 的 .vrow，只有视频页才有）；
  * 收起：一行 32（.wfolded，原型 .r1c），时间轴是那一行底边一根线。书签栏默认不摆，开了多一行 28。
- * 当前那个网页标签就是地址块（原型 .addr，同 Safari 的紧凑标签）：锁 + 灰色域名 + 标题，点了是完整网址、能改。
+ * 地址框（照 Chrome 那一排，task-xk3cn 做法 1）：左边「查看网站信息」、网址（域名深色、路径灰色）、右端剪藏去处和星标，点了是完整网址、能改。
+ * 网页标签在左边竖排标签条里（vtabs.css）。
  */
 
 /* ---------- 一行：左右 6，间距 2，下边 1px --line ---------- */
@@ -46,135 +47,6 @@
 .right.web .wib:disabled {
   opacity: 0.4;
 }
-
-/* ---------- 网页标签：当前那个是地址块，别的是图标 + 名字（最宽 120，窄了只剩图标）；多了横着滚，+ 跟在后面不滚 ---------- */
-.right.web .wtabs {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-/* 标签那一段占满这一行剩下的地方，多出来的给地址块（它 flex 1 0 auto，别的标签最宽 120），+ 紧跟在最后一个标签后面，行里不空一截（task-z5jh4 设计复审） */
-.right.web .wtlist {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
-}
-.right.web .wtlist::-webkit-scrollbar {
-  display: none;
-}
-.right.web .wtabs .tab {
-  position: relative;
-  flex: 0 1 auto;
-  height: 26px;
-  min-width: 30px;
-  max-width: 120px;
-  display: flex;
-  align-items: center;
-  border-radius: 6px;
-  color: var(--t2);
-  font-size: 12px;
-}
-/* app.css 给中间标签条的 .tab / .tab.on（内边距、--win 底、两侧细线、往下 1px）在这里不要：地址块只有一层 --fill */
-.right.web .wtabs .tab {
-  padding: 0;
-  gap: 0;
-}
-.right.web .wtabs .tab.on {
-  top: 0;
-  background: none;
-  box-shadow: none;
-  border-bottom: 0;
-}
-.right.web .wtabs .tab:not(.on):hover {
-  background: var(--fill);
-}
-.right.web .wtabs .tab .tl {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 8px;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-}
-.right.web .wtabs .tab .tl > svg,
-.right.web .wtabs .tab .tl > img {
-  flex: none;
-}
-/* 别的标签的 ×：不占地方，悬停时浮在右端，名字末尾渐隐让出它 */
-.right.web .wtabs .tab .x {
-  position: absolute;
-  right: 4px;
-  top: 50%;
-  width: 18px;
-  height: 18px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: 4px;
-  background: none;
-  color: var(--t2);
-  transform: translateY(-50%);
-  opacity: 0;
-}
-.right.web .wtabs .tab:hover .x {
-  opacity: 1;
-}
-.right.web .wtabs .tab .x:hover {
-  background: var(--fill2);
-  color: var(--t1);
-}
-.right.web .wtabs .tab:not(.on):hover .tl {
-  -webkit-mask-image: linear-gradient(to left, transparent 22px, #000 34px);
-  mask-image: linear-gradient(to left, transparent 22px, #000 34px);
-}
-/* 网页栏窄于 470：别的标签只剩图标（名字悬停看） */
-.right.web.w-narrow .wtabs .tab:not(.on) .truncate {
-  display: none;
-}
-/* 只剩图标：26 宽（左右 6），右栏默认 380 宽时三个标签不用横着滚 */
-.right.web.w-narrow .wtabs .tab:not(.on) {
-  min-width: 26px;
-}
-.right.web.w-narrow .wtabs .tab:not(.on) .tl {
-  justify-content: center;
-  padding: 0 6px;
-}
-.right.web.w-narrow .wtabs .tab:not(.on):hover .tl {
-  -webkit-mask-image: none;
-  mask-image: none;
-}
-/* 只剩图标时别的标签的 × 不露也点不到（点图标就是换过去，不会误关）；读屏和键盘照样找得到它，键盘停在上面时露出来 */
-.right.web.w-narrow .wtabs .tab:not(.on) .x {
-  opacity: 0;
-  pointer-events: none;
-}
-.right.web.w-narrow .wtabs .tab:not(.on) .x:focus-visible {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-/* 当前那个标签 = 地址块：最窄 190（网页栏窄于 470 时 60：照 Chrome 先缩地址栏，右栏默认 380 宽时插件那排还放得下固定的前 2 颗，task-d0gek），比别的标签先占地方 */
-.right.web .wtabs .tab.wcur {
-  flex: 1 0 auto;
-  min-width: 190px;
-  max-width: none;
-}
-.right.web.w-narrow .wtabs .tab.wcur {
-  min-width: 60px;
-}
 .right.web .wrow1 .addr {
   position: relative;
   flex: 1;
@@ -190,9 +62,46 @@
   color: var(--t1);
   font-size: 12px;
 }
-.right.web .wrow1 .addr > svg {
+/* 地址框：这一行剩下的地方都给它；照 Chrome 先缩地址框，最窄 220（网页栏窄于 470 时 130、窄于 330 时 110），再窄插件从后往前收进拼图（ActionButtons 照这个 min-width 量）。
+   130：右栏默认 380 宽时我们自己的三颗（剪藏、视频和翻译、拦广告）都露着、Chrome 插件在拼图里（两份设计页 380 宽那张图），网址还读得到域名 */
+.right.web .wrow1 > .addr {
+  min-width: 220px;
+  gap: 4px;
+  padding: 0 3px;
+}
+.right.web.w-narrow .wrow1 > .addr {
+  min-width: 130px;
+}
+.right.web.w-tiny .wrow1 > .addr {
+  min-width: 110px;
+}
+/* 左边「查看网站信息」、右端星标：22 × 20、圆角 4、--t2，悬停、点开 --fill2；加了书签的星标实心强调色 */
+.right.web .wrow1 .addr .ainfo,
+.right.web .wrow1 .addr .star {
   flex: none;
+  width: 22px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--t2);
+}
+.right.web .wrow1 .addr button.ainfo:hover,
+.right.web .wrow1 .addr .ainfo.on,
+.right.web .wrow1 .addr .star:hover,
+.right.web .wrow1 .addr .star.on {
+  background: var(--fill2);
   color: var(--t1);
+}
+.right.web .wrow1 .addr .star.filled {
+  color: var(--acc);
+}
+.right.web .wrow1 .addr .ainfo .ci,
+.right.web .wrow1 .addr .star .ci {
+  display: block;
 }
 .right.web .wrow1 .addr input {
   flex: 1;
@@ -216,8 +125,8 @@
 }
 .right.web .wrow1 .adisp {
   position: absolute;
-  left: 26px;
-  right: 8px;
+  left: 30px;
+  right: var(--adisp-r, 8px);
   top: 0;
   bottom: 0;
   display: flex;
@@ -228,9 +137,10 @@
 .right.web .wrow1 .addr:not(.disp) .adisp {
   visibility: hidden;
 }
-.right.web .wrow1 .adisp .ti::before {
-  content: attr(data-dom);
-  margin-right: 6px;
+.right.web .wrow1 .adisp .adom {
+  color: var(--t1);
+}
+.right.web .wrow1 .adisp .apath {
   color: var(--t3);
 }
 /* 改地址：--card 底、强调色细圈，完整网址等宽 12 */
@@ -243,46 +153,7 @@
 .right.web .wrow1 .addr.edit input {
   font: 12px var(--mono);
 }
-/* 当前标签的 ×：悬停地址块时浮在右端；标题先缩，省略号停在 × 前面，不被它盖住半截，× 平时不铺底（和别的标签一样，指着才 --fill2）；
-   改地址时盖住打的字的末尾，铺地址框的 --card（task-z5jh4 设计复审） */
-.right.web .wtabs .tab.wcur .x {
-  right: 4px;
-}
-.right.web .wtabs .tab.wcur:has(.addr.edit) .x:not(:hover) {
-  background: var(--card);
-}
-.right.web .wtabs .tab.wcur:hover .x {
-  opacity: 1;
-}
-.right.web .wtabs .tab.wcur:hover .adisp {
-  right: 26px;
-}
-.right.web .wtabs .wnew {
-  flex: none;
-}
 
-/* 竖线：16 高、--line2、左右 4 */
-.right.web .wsep {
-  width: 1px;
-  height: 16px;
-  flex: none;
-  margin: 0 4px;
-  background: var(--line2);
-}
-/* 双语翻译那一对：和这一行的按钮一样 26 高、圆角 6（原型 .ib.trw） */
-.right.web .wrow1 .trctl {
-  height: 26px;
-  border-radius: 6px;
-}
-.right.web .wrow1 .trctl button {
-  height: 26px;
-}
-.right.web .wrow1 .trctl .trc-tg {
-  border-radius: 6px 0 0 6px;
-}
-.right.web .wrow1 .trctl .trc-dd {
-  border-radius: 0 6px 6px 0;
-}
 .right.web .wrow1 .wactions .iconbtn {
   width: 26px;
   height: 26px;
@@ -292,7 +163,7 @@
   flex: none;
 }
 
-/* ---------- 收起那一行：‹、标题块（点了展开，--fill 底）、+N 个标签、视频的两颗和时刻数 ---------- */
+/* ---------- 收起那一行：‹、标题块（点了展开，--fill 底）、视频的两颗和时刻数（别的网页在竖排标签条里，不写「+N 个标签页」） ---------- */
 .right.web .wfold-ti {
   flex: 1;
   min-width: 0;
@@ -315,12 +186,6 @@
 .right.web .wfold-ti > img {
   flex: none;
 }
-.right.web .wfold-ti .more {
-  flex: none;
-  margin-left: auto;
-  color: var(--t3);
-  white-space: nowrap;
-}
 
 /* 书签栏开着时一行 28（原型 .bmbar） */
 .right.web .bmbar {
@@ -333,42 +198,6 @@
   display: contents;
 }
 
-/* 网页栏窄于 330（窗口最窄 960 时右栏 250 上下）：译、剪藏、插件按钮和竖线收进 ⋯（那里都有：双语翻译 ⌥A、剪藏这一页、插件…），当前那个标签整个露着 */
-.right.web.w-tiny .wrow1 .wsep,
-.right.web.w-tiny .wrow1 .addr-acts,
-.right.web.w-tiny .wrow1 .wclip,
-.right.web.w-tiny .wrow1 .wactions {
-  display: none;
-}
-
-/* ---------- 地址栏的剪藏小牌（剪藏去处重新设计）：同这一排别的按钮 26 见方、只有图标、不铺底不描边；
-   没配对 --t3，配了 --acc-t；悬停、点开 --fill2 底。点开的菜单是 .shell-menu.pop12.cmenu（web-notes.css） ---------- */
-.right.web .wrow .imp.wfull {
-  flex: none;
-  margin-left: 0;
-}
-.right.web .cchip {
-  width: 26px;
-  height: 26px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: var(--t3);
-}
-.right.web .cchip.on {
-  color: var(--acc-t);
-}
-.right.web .cchip:hover,
-.right.web .cchip.open {
-  background: var(--fill2);
-}
-.right.web.w-narrow .wrow1 .wclip {
-  display: none;
-}
 
 /* 在中间开成一页的网页：标签条右端「⋯」点开（原型 #m-center）：268 宽，一行「放回右栏」，右边 12 --t3「回到原来那一组」 */
 .shell-menu.wput-pop {
@@ -412,64 +241,3 @@
   flex: none;
   font-weight: 600;
 }
-
-/* 网页栏窄、地址块缩到最短（60）时：输入框右边让出 × 的位置，× 不再盖住输入框，点地址块不会点成关掉标签（task-d0gek） */
-.right.web.w-narrow .wtabs .tab.wcur .addr input {
-  margin-right: 20px;
-}
-
-/*
- * Chrome 插件建的标签分组（chrome.tabGroups，task-d0gek）：照 Chrome，组的第一个标签前面一个组名块（组的颜色当底，没起名时是一个色点），
- * 组里的标签底下一道同色的线；点组名块收起 / 展开（收起时只剩一圈色框）。颜色是插件给的九种，浅色、深色主题各一套，照 Chrome 的分组色
- */
-.right.web .wtabs .wtg {
-  flex: none;
-  align-self: center;
-  height: 20px;
-  min-width: 12px;
-  max-width: 96px;
-  display: inline-flex;
-  align-items: center;
-  padding: 0 6px;
-  margin: 0 2px;
-  border: 0;
-  border-radius: 6px;
-  background: var(--tg);
-  color: var(--tg-on);
-  font-size: 12px;
-  font-weight: 600;
-}
-.right.web .wtabs .wtg:empty {
-  width: 12px;
-  height: 12px;
-  padding: 0;
-  border-radius: 50%;
-}
-.right.web .wtabs .wtg.collapsed {
-  box-shadow: inset 0 0 0 1.5px var(--tg);
-  background: transparent;
-  color: var(--tg);
-}
-.right.web .wtabs .tab.tg-in {
-  box-shadow: inset 0 -2px 0 var(--tg);
-}
-.tg-grey { --tg: #5f6368; }
-.tg-blue { --tg: #1a73e8; }
-.tg-red { --tg: #d93025; }
-.tg-yellow { --tg: #e37400; }
-.tg-green { --tg: #188038; }
-.tg-pink { --tg: #d01884; }
-.tg-purple { --tg: #9334e6; }
-.tg-cyan { --tg: #007b83; }
-.tg-orange { --tg: #fa7b17; }
-.right.web .wtabs .wtg { --tg-on: #fff; }
-[data-tone='dark'] .tg-grey { --tg: #dadce0; }
-[data-tone='dark'] .tg-blue { --tg: #8ab4f8; }
-[data-tone='dark'] .tg-red { --tg: #f28b82; }
-[data-tone='dark'] .tg-yellow { --tg: #fdd663; }
-[data-tone='dark'] .tg-green { --tg: #81c995; }
-[data-tone='dark'] .tg-pink { --tg: #ff8bcb; }
-[data-tone='dark'] .tg-purple { --tg: #c58af9; }
-[data-tone='dark'] .tg-cyan { --tg: #78d9ec; }
-[data-tone='dark'] .tg-orange { --tg: #fcad70; }
-[data-tone='dark'] .right.web .wtabs .wtg { --tg-on: #202124; }

@@ -150,3 +150,40 @@ describe('可选权限问用户时的说法', () => {
     expect(permissionWarning('alarms')).toBe('使用 chrome.alarms')
   })
 })
+
+describe('从 Chrome 导入时插件的存储一起搬（task-16jb3）', () => {
+  it('拷 chrome.storage、IndexedDB，不拷锁；分区里已经有的不动；Chrome 里没有的不建', async () => {
+    const { copyExtensionStorage } = await import('../src/main/web/chrome-data')
+    const { mkdirSync, writeFileSync, existsSync } = await import('node:fs')
+    const root = mkdtempSync(join(tmpdir(), 'cn-ext-storage-'))
+    const chrome = join(root, 'chrome')
+    const part = join(root, 'part')
+    const id = 'a'.repeat(32)
+    const other = 'b'.repeat(32)
+    const les = join(chrome, 'Default', 'Local Extension Settings')
+    for (const x of [id, other]) {
+      mkdirSync(join(les, x), { recursive: true })
+      writeFileSync(join(les, x, '000003.log'), 'chrome-' + x)
+      writeFileSync(join(les, x, 'LOCK'), '')
+    }
+    mkdirSync(join(chrome, 'Default', 'IndexedDB', `chrome-extension_${id}_0.indexeddb.leveldb`), { recursive: true })
+    writeFileSync(join(chrome, 'Default', 'IndexedDB', `chrome-extension_${id}_0.indexeddb.leveldb`, 'CURRENT'), 'x')
+    // 分区里 other 已经有（在软件里用过）
+    mkdirSync(join(part, 'Local Extension Settings', other), { recursive: true })
+    writeFileSync(join(part, 'Local Extension Settings', other, '000003.log'), 'mine')
+    const before = process.env.CN_CHROME_ROOT
+    process.env.CN_CHROME_ROOT = chrome
+    try {
+      expect(await copyExtensionStorage('Default', id, part)).toEqual([join('Local Extension Settings', id), join('IndexedDB', `chrome-extension_${id}_0.indexeddb.leveldb`)])
+      expect(readFileSync(join(part, 'Local Extension Settings', id, '000003.log'), 'utf8')).toBe('chrome-' + id)
+      expect(existsSync(join(part, 'Local Extension Settings', id, 'LOCK'))).toBe(false)
+      expect(existsSync(join(part, 'Sync Extension Settings'))).toBe(false)
+      expect(await copyExtensionStorage('Default', other, part)).toEqual([])
+      expect(readFileSync(join(part, 'Local Extension Settings', other, '000003.log'), 'utf8')).toBe('mine')
+    } finally {
+      if (before === undefined) delete process.env.CN_CHROME_ROOT
+      else process.env.CN_CHROME_ROOT = before
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})

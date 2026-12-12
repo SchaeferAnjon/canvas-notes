@@ -188,24 +188,24 @@ test('起别名后搜别名排第一；设快捷键撞了别的命令说撞了�
     await expect(toast(page)).toContainText('「同步」的快捷键是 ⌘N')
     await expect(row(page, '同步').locator('kbd')).toHaveText('⌘N')
     await expect(row(page, '新建笔记').locator('kbd')).toHaveCount(0)
-    // 再换成 ⌥⌘S
+    // 再换成 ⌥⌘Y（⌥⌘S 是剪藏插件打开小窗的键）
     await row(page, '同步').click({ button: 'right' })
     await menu(page).getByRole('menuitem', { name: /设快捷键/ }).click()
-    await page.keyboard.press('Alt+Meta+KeyS')
-    await expect(keys.locator('.keys')).toHaveText('⌥⌘S')
+    await page.keyboard.press('Alt+Meta+KeyY')
+    await expect(keys.locator('.keys')).toHaveText('⌥⌘Y')
     await expect(keys.locator('.why')).toHaveCount(0)
     await keys.getByRole('button', { name: '好' }).click()
-    await expect(row(page, '同步').locator('kbd')).toHaveText('⌥⌘S')
+    await expect(row(page, '同步').locator('kbd')).toHaveText('⌥⌘Y')
     // 命令.json 排队原子写（@cn/atomic writeQueued），界面先变、盘上后到：等它写好
-    await expect.poll(() => cmdsJson(run).keys).toEqual({ sync: '⌥⌘S', 'new-note': '' })
+    await expect.poll(() => cmdsJson(run).keys).toEqual({ sync: '⌥⌘Y', 'new-note': '' })
     expect(cmdsJson(run).alias).toEqual({ sync: 'tb' })
     // 文件里只有该有的几样（界面那份的 web、rest 不能混进来，一写一层）
     expect(Object.keys(cmdsJson(run)).sort()).toEqual(['alias', 'keys', 'version'])
     await page.keyboard.press('Escape')
     await expect(pal(page)).toHaveCount(0)
 
-    // 在主窗口按 ⌥⌘S：跑同步（这个库没有远程仓库，底部说同步不了）
-    await page.keyboard.press('Alt+Meta+KeyS')
+    // 在主窗口按 ⌥⌘Y：跑同步（这个库没有远程仓库，底部说同步不了）
+    await page.keyboard.press('Alt+Meta+KeyY')
     await expect(page.locator('.toast-cn')).toContainText('此库没有远程仓库')
     // ⌘N 已经给出去了：不再新建笔记
     const before = await page.evaluate(() => document.querySelectorAll('[data-testid="tab-on"]').length)
@@ -224,9 +224,9 @@ test('起别名后搜别名排第一；设快捷键撞了别的命令说撞了�
     await openPal(p2)
     await input(p2).fill('tb')
     await expect(pal(p2).locator('.pal-row').first().locator('.nm')).toHaveText('同步')
-    await expect(pal(p2).locator('.pal-row').first().locator('kbd')).toHaveText('⌥⌘S')
+    await expect(pal(p2).locator('.pal-row').first().locator('kbd')).toHaveText('⌥⌘Y')
     await p2.keyboard.press('Escape')
-    await p2.keyboard.press('Alt+Meta+KeyS')
+    await p2.keyboard.press('Alt+Meta+KeyY')
     await expect(p2.locator('.toast-cn')).toContainText('此库没有远程仓库')
   } finally {
     if (second) await second.close()

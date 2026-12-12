@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ChromeExtensionCandidate, ExtensionInfo, ExtUsage, ImportExtensionsResult } from '../../shared/web-api'
-import { copyExtension, iconDataUrl, listChromeExtensions, localizedName, type Manifest, readManifest } from './chrome-data'
+import { copyExtension, copyExtensionStorage, iconDataUrl, listChromeExtensions, localizedName, type Manifest, readManifest } from './chrome-data'
 import { savedRules, weightOfDir } from './ext-weight-files'
 import { hasAction, limitedApis, missingApis, verdictOf } from './compat'
 import { type ExtApiHooks, ExtApis } from './ext-api'
@@ -26,6 +26,8 @@ interface Record_ {
   from?: string
   /** 插件设置里「允许访问文件网址」（Chrome 默认关） */
   fileAccess?: boolean
+  /** 第一次启动随软件从商店自动装的（ext-bundled.ts），用户没点过安装；用户自己再装一遍就没了 */
+  bundled?: boolean
 }
 
 export interface TabHooks {
@@ -91,9 +93,9 @@ export class Extensions {
       windowId: () => hooks.window()?.id ?? -1,
       openTab: hooks.openTab,
       fileAccess: (runtimeId) => !!this.records.find((r) => (this.loadedIds.get(r.id) ?? r.id) === runtimeId)?.fileAccess,
-      fromChrome: (runtimeId) => {
-        const from = this.records.find((r) => (this.loadedIds.get(r.id) ?? r.id) === runtimeId)?.from
-        return !!from && from !== FROM_STORE
+      notUserInstalled: (runtimeId) => {
+        const r = this.records.find((x) => (this.loadedIds.get(x.id) ?? x.id) === runtimeId)
+        return !!r && ((!!r.from && r.from !== FROM_STORE) || r.bundled === true)
       },
       // 插件运行中要可选权限：主窗口弹框问（renderer/web/ExtPermissionDialog.tsx），没有窗口就当拒绝
       askPermissions: (runtimeId, lines) => {
@@ -280,6 +282,8 @@ export class Extensions {
       try {
         this.unload(ext.id)
         await copyExtension(ext.dir, this.dirOf(ext.id))
+        // 插件在 Chrome 里存的设置一起搬过来（第一次导入时；Electron 按插件 id 找，id 要和 Chrome 一样，manifest 里带 key 的都一样）
+        if (this.ses.storagePath) await copyExtensionStorage(profileId, ext.id, this.ses.storagePath)
         // 拷过来的文件夹里没有 Chrome 的签名校验需要的东西也能加载；Chrome 写的 _metadata 留着无妨
         const name = (await localizedName(this.dirOf(ext.id), ext.manifest)) || ext.name
         const rec: Record_ = { ...had, id: ext.id, name, version: ext.version, enabled: true, from: profileName }
@@ -298,12 +302,13 @@ export class Extensions {
   }
 
   /** 从 Chrome 应用商店装（chrome-store.ts）：和从 Chrome 导入的走同一条加载路，已经装过的换成新版本 */
-  async installFromStore(id: string): Promise<ExtensionInfo> {
+  /** bundled：第一次启动随软件自动装的（ext-bundled.ts），插件第一次起来不当成用户手动安装 */
+  async installFromStore(id: string, opts: { bundled?: boolean } = {}): Promise<ExtensionInfo> {
     const buf = await downloadCrx(this.ses, id)
     this.unload(id)
     const manifest = unpackCrx(buf, id, this.dirOf(id))
     const name = (await localizedName(this.dirOf(id), manifest as Manifest)) || id
-    const rec: Record_ = { id, name, version: String(manifest.version ?? ''), enabled: true, from: FROM_STORE }
+    const rec: Record_ = { id, name, version: String(manifest.version ?? ''), enabled: true, from: FROM_STORE, ...(opts.bundled ? { bundled: true } : {}) }
     const i = this.records.findIndex((r) => r.id === id)
     if (i === -1) this.records.push(rec)
     else this.records[i] = { ...rec, enabled: this.records[i]!.enabled }

@@ -211,7 +211,7 @@ describe('插件表：权限、开关、谁能调', () => {
       appAlive: () => true,
       onQuit: () => undefined,
     }
-    const r = new PluginRegistry(deps, { read: () => state, write: (s) => written.push(JSON.parse(JSON.stringify(s))) })
+    const r = new PluginRegistry(deps, { read: () => state, write: (s) => written.push(JSON.parse(JSON.stringify(s))), readText: () => null, writeText: async () => undefined })
     return { r, written }
   }
   const ctx = (from: 'app' | 'page') => ({ from, sender: {} as never })
@@ -254,5 +254,66 @@ describe('插件表：权限、开关、谁能调', () => {
     await expect(r.call(ctx('page'), 'q', 'page', [])).rejects.toThrow('关着')
     expect(r.pageState()).toEqual({ q: { enabled: false, settings: { n: 3 } } })
     expect(written.at(-1)).toEqual({ enabled: { q: false }, settings: { q: { n: 3 } } })
+  })
+})
+
+describe('插件设置里很长的几项单独存（fileKeys，task-m73jf）', () => {
+  /** 一个假的存：state.json 和各项的文件都在内存里，后台写要等一拍 */
+  function store(state: unknown, files: Record<string, string> = {}) {
+    const writes: string[] = []
+    const s = {
+      read: () => state,
+      write: (x: unknown) => void writes.push(JSON.stringify(x)),
+      readText: (id: string, key: string) => files[`${id}/${key}`] ?? null,
+      writeText: async (id: string, key: string, text: string) => {
+        await new Promise((r) => setTimeout(r, 5))
+        files[`${id}/${key}`] = text
+      },
+    }
+    return { s, writes, files }
+  }
+  const deps = { dir: '/x', vault: () => null, ai: async () => '', aiLabel: () => '', cli: {} as never, sendApp: () => undefined, filesChanged: () => undefined, appAlive: () => true, onQuit: () => undefined } as HostDeps
+  type S = { a: number; big: string }
+  const plugin = (seen: S[] = []): MainPlugin<S> => ({
+    manifest: { id: 'p', name: 'p', description: '', permissions: [] },
+    normalizeSettings: (raw) => {
+      const r = (raw ?? {}) as Partial<S>
+      const out = { a: typeof r.a === 'number' ? r.a : 1, big: typeof r.big === 'string' ? r.big : '' }
+      seen.push(out)
+      return out
+    },
+    fileKeys: ['big'],
+    setup: () => undefined,
+  })
+
+  it('改别的设置时不写那一项的文件，state.json 里没有它；网页拿到的设置里也没有它；同一份设置只查一次', async () => {
+    const { s, writes, files } = store({ settings: { p: { a: 2 } } }, { 'p/big': '很长的规则' })
+    const seen: S[] = []
+    const r = new PluginRegistry(deps, s)
+    r.add(plugin(seen))
+    expect(r.list()[0]!.settings).toEqual({ a: 2, big: '很长的规则' })
+    r.list()
+    r.list()
+    expect(seen).toHaveLength(1)
+    r.setSettings('p', { a: 3 })
+    expect(JSON.parse(writes.at(-1)!).settings.p).toEqual({ a: 3 })
+    expect(r.pageState()).toEqual({ p: { enabled: true, settings: { a: 3 } } })
+    r.setSettings('p', { big: '新规则' })
+    expect(JSON.parse(writes.at(-1)!).settings.p).toEqual({ a: 3 })
+    expect(r.list()[0]!.settings.big).toBe('新规则')
+    await new Promise((x) => setTimeout(x, 20))
+    expect(files['p/big']).toBe('新规则')
+  })
+
+  it('旧版存在 state.json 里的：照样读得到；先写进单独的文件，读回来一样了再从 state.json 里去掉', async () => {
+    const { s, writes, files } = store({ settings: { p: { a: 5, big: '旧的规则' } } })
+    const r = new PluginRegistry(deps, s)
+    r.add(plugin())
+    expect(r.list()[0]!.settings).toEqual({ a: 5, big: '旧的规则' })
+    expect(writes).toHaveLength(0)
+    await new Promise((x) => setTimeout(x, 20))
+    expect(files['p/big']).toBe('旧的规则')
+    expect(JSON.parse(writes.at(-1)!).settings.p).toEqual({ a: 5 })
+    expect(r.list()[0]!.settings).toEqual({ a: 5, big: '旧的规则' })
   })
 })

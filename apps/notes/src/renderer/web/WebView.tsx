@@ -8,7 +8,7 @@ import { webImgOf } from '../../shared/web-img'
 import { noteCtxImg, noteCtxSel } from '../ctx/web-menu'
 import { webReadIpc } from '../reading/web-bridge'
 import { registerWebMenu, type WebMenuHost } from '../ctx/web-menu'
-import { pageOutside } from './page-outside'
+import { pageEntered, pageOutside } from './page-outside'
 import { readPosIpc } from '../read-along/web'
 import { type LogoEngine, useAiLogo } from '../engine-logo'
 import { attachWebNotes, webBarSeen, webMarkIpc, webNotesNav, webSelIpc } from '../web-notes/bridge'
@@ -164,6 +164,8 @@ export function WebView(props: {
       } else if (channel.startsWith('cn:readpos')) {
         // 读到哪（task-kbnc0）：读到的地方、人在网页里按了键、回到那段的结果（read-along/web.ts）
         readPosIpc(w.getWebContentsId(), channel, args)
+      } else if (channel === 'cn:page-enter') {
+        pageEntered()
       } else if (channel === 'cn:page-down' || channel === 'cn:page-esc') {
         pageOutside(channel === 'cn:page-down' ? 'down' : 'esc')
       } else if (channel === 'cn:dragend') {

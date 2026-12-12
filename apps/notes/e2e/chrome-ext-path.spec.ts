@@ -195,15 +195,23 @@ async function walk(real: boolean) {
     // 2. 网页栏那排：两颗彩色图标。右栏默认 380 宽、拉宽各一张
     const row = web(page).locator('.wrow1')
     expect(Math.round((await row.boundingBox())!.width)).toBe(380)
-    // 按钮的名字和插件面板里同一个（照界面语言从插件的 _locales 取：中文界面是「沉浸式翻译」，不是英文名）
-    await expect(bar(page).getByRole('button', { name: itName, exact: true })).toBeVisible()
-    await expect(bar(page).getByRole('button', { name: /Global Speed/ })).toBeVisible()
+    // 380 宽时照设计页「网页栏对标 Chrome」做法 1（task-xk3cn）：地址框最窄 150、我们自己的彩色插件在前，Chrome 插件先收进拼图；
+    // 拼图里两颗都在，名字和插件面板里同一个（照界面语言从插件的 _locales 取：中文界面是「沉浸式翻译」，不是英文名）
+    await expect(bar(page).getByRole('button', { name: itName, exact: true })).toHaveCount(0)
+    await bar(page).getByRole('button', { name: '插件', exact: true }).click()
+    const puz = page.getByRole('dialog', { name: '插件' })
+    await expect(puz.getByRole('menuitem', { name: itName, exact: true })).toBeVisible()
+    await expect(puz.getByRole('menuitem', { name: /Global Speed/ })).toBeVisible()
+    await page.keyboard.press('Escape')
     // 关标签时鼠标停在地址块上（悬停出 ×）：挪开再截
     await page.mouse.move(700, 600)
     await page.waitForTimeout(400)
     if (shots) await shotPart(row, 'path-2-row-380')
     await widen(page)
     await expect.poll(async () => Math.round((await row.boundingBox())!.width)).toBeGreaterThan(600)
+    // 拉宽以后两颗露在外面
+    await expect(bar(page).getByRole('button', { name: itName, exact: true })).toBeVisible()
+    await expect(bar(page).getByRole('button', { name: /Global Speed/ })).toBeVisible()
     if (shots) await shotPart(row, 'path-3-row-wide')
 
     at('点翻译')

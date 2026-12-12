@@ -164,12 +164,12 @@ export const KEYMAP: readonly KeyDef[] = [
   // ---- 网页
   T('clip-page', '剪藏这一页', 'app', 'web', { keys: ['⇧⌘S'], home: 'web', hint: '将右栏网页整页另存为笔记，并在配对笔记末尾添加链接' }),
   T('pair-web', '和右栏这个网页配成一对…', 'app', 'web', { home: 'web', hint: '点开这篇，网页跟着开到读到的那段' }),
-  T('web-new-tab', '新网页标签页', 'app', 'web', { keys: ['⌘T'], home: 'web', hint: '右栏网页' }),
+  T('web-new-tab', '新标签页', 'app', 'web', { keys: ['⌘T'], home: 'web', hint: '右栏网页' }),
   T('web-address', '地址栏', 'app', 'web', { keys: ['⌘L'], home: 'more', hint: '右栏网页开着时' }),
   T('web-reload', '重新载入网页', 'app', 'web', { keys: ['⌘R'], home: 'more', hint: '右栏网页、中间的 HTML' }),
   T('web-top-fold', '收起 / 展开网页栏顶上', 'app', 'web', { keys: ['⇧⌘\\'], home: 'more', hint: '右栏网页：标签页、地址和视频合成一行，再按展开' }),
   T('web-bookmarks-bar', '显示 / 收起书签栏', 'app', 'web', { keys: ['⇧⌘B'], home: 'more', hint: '右栏网页顶上那一行书签' }),
-  T('translate', '双语翻译', 'app', 'web', { keys: ['⌥A'], alt: true, hint: '右栏网页，再按一次恢复原文；视频页上开关字幕' }),
+  T('translate', '双语翻译', 'app', 'web', { keys: ['⌥A'], alt: true, hint: '右栏网页，再按一次恢复原文；在视频页，网页和字幕一起翻译' }),
   // 网页里选了字（task-6cxtc 小条统一）：引用 ⌘↵ 和读 PDF 框着时一个键；剪藏 ⌘S 和「剪藏这一页 ⇧⌘S」成一对（⌘S 在文档里是马上存盘，网页里按不到存盘）
   T('quote-selection', '引用选中的一段', 'page', 'web', { keys: ['⌘↵'], shadows: ['ask-page'], hint: '在网页中选中文字：作为材料插入 AI 输入框并聚焦' }),
   T('clip-selection', '剪藏选中的一段', 'page', 'web', { keys: ['⌘S'], hint: '在网页中选中文字：剪藏到配对笔记，未配对时先选择笔记' }),
@@ -233,6 +233,7 @@ export const KEYMAP: readonly KeyDef[] = [
   T('mm-export', '导出导图…', 'mindmap', 'mindmap', { home: 'new', hint: '图片、SVG、PDF、OPML 大纲' }),
 
   // ---- 看视频（右栏开着 YouTube、B 站）：只能用 ⌥ 加字母，网站自己的键都不带 ⌥
+  T('video-tools', '显示 / 隐藏视频工具', 'video', 'video', { keys: ['⌥V'], fixed: true }),
   T('video-moment', '记下这一刻', 'video', 'video', { keys: ['⌥S'], store: 'video', alt: true }),
   T('video-ask', '框一块问', 'video', 'video', { keys: ['⌥D'], store: 'video', alt: true }),
   T('video-toggle', '播放 / 暂停', 'video', 'video', { keys: ['⌥K'], fixed: true }),

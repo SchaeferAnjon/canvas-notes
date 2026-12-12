@@ -539,7 +539,7 @@ function report() {
     const st: TrPageState = {
       on,
       target,
-      pageLang,
+      pageLang: pageLang ?? guessLang(),
       done,
       busy,
       failed,
@@ -570,12 +570,23 @@ function stateReady(): Promise<void> {
   })
 }
 
+/** 还没开翻译时小窗里「English → 简体中文」那个原文：看一次网页开头的字（开了以后用 start 认的） */
+let guessed: string | null | undefined
+function guessLang(): string | null {
+  if (guessed !== undefined || !document.body) return guessed ?? null
+  guessed = detectLang(norm(document.body.innerText.slice(0, 3000)), htmlLang())
+  return guessed
+}
+
+/** 网页这个入口开着没有（设置 › 视频和翻译 › 范围「网页」） */
+const webOn = () => settings().scope.web
+
 async function start() {
   if (on || starting || !document.body) return
   starting = true
   await stateReady()
   starting = false
-  if (on || !pluginEnabled(ID)) return
+  if (on || !pluginEnabled(ID) || !webOn()) return
   if (isPdf()) {
     pdfSeq++
     return report()
@@ -718,7 +729,7 @@ window.addEventListener(
   'keydown',
   (e) => {
     // 插件状态还没到（网页刚载入）时先接着，start() 会等它到了再看开没开
-    if (!isPageKey(e, 'translate') || (pluginState(ID) && !pluginEnabled(ID)) || editable(e.target)) return
+    if (!isPageKey(e, 'translate') || (pluginState(ID) && (!pluginEnabled(ID) || !webOn())) || editable(e.target)) return
     e.preventDefault()
     e.stopImmediatePropagation()
     toggle()
@@ -727,6 +738,15 @@ window.addEventListener(
 )
 
 document.addEventListener('DOMContentLoaded', report)
+
+// 总是翻译的网站（小窗里「总是翻译 deeplearn.example」、设置 › 视频和翻译 › 常规）：打开就开双语。只管最外层的网页，iframe 跟着它
+function autoStart() {
+  if (window.top !== window || on) return
+  const site = location.hostname.replace(/^www\./, '').toLowerCase()
+  if (site && settings().sites.includes(site)) void start()
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => void stateReady().then(autoStart))
+else void stateReady().then(autoStart)
 
 // ---------------------------------------------------------------- 剪藏带不带译文
 

@@ -24,7 +24,7 @@ test.beforeEach(() => {
 })
 
 const web = (page: Page) => page.getByRole('complementary', { name: '网页' })
-const webTabs = (page: Page) => web(page).getByRole('tablist', { name: '网页标签' }).getByRole('tab')
+const webTabs = (page: Page) => web(page).getByRole('tablist', { name: '标签页' }).getByRole('tab')
 const addr = (page: Page) => web(page).getByRole('textbox', { name: '网址' })
 const tree = (page: Page) => page.getByRole('tree', { name: '全部文件' })
 const noteRow = (page: Page) => tree(page).locator(`[data-path="${NOTE}"]`)
@@ -151,8 +151,11 @@ test('配成一对 → 网页滚到中间某段 → 关掉重开 → 点笔记�
     expect(markBox.y).toBeGreaterThanOrEqual(rowBox.y)
     expect(markBox.y + markBox.height).toBeLessThanOrEqual(rowBox.y + rowBox.height)
     expect(markBox.x + markBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width)
-    await expect(webTabs(page).filter({ has: page.locator('.wpm') })).toHaveCount(1)
+    await expect(webTabs(page).filter({ has: page.locator('.wpm, .vt-pmk') })).toHaveCount(1)
+    // 竖排标签条弹出时名字后面那颗（task-xk3cn）
+    await webTabs(page).first().hover()
     await expect(webTabs(page).locator('.wpm')).toHaveAttribute('data-tip', `打开配对的笔记《${TITLE}》`)
+    await page.mouse.move(10, 600)
 
     // 像人一样往下滚到 2.1.4 那段：标题下的「读到」跟着变，库里记下那段字
     await wheelTo(page, TARGET)
@@ -249,10 +252,10 @@ test('解除：「对着看」菜单、右键这一行，底栏可撤销；右�
     await armMenus(run)
     await openTreeNote(page)
     await expect(web(page)).toBeVisible()
-    // 「对着看」的菜单：在右栏打开（读到…）、从头读、改成只配这一页、解除配对
+    // 「对着看」的菜单（2026-12-11 起和剪藏小窗配对那一行的 ⌄ 同一个，task-m73jf）：在右栏打开（读到…）、从头读 ｜ 换一篇…、新建笔记…、改成只配这一页 ｜ 解除配对
     await chip(page).click()
-    const menu = page.getByRole('dialog', { name: '对着看' })
-    await expect(menu.getByRole('menuitem')).toHaveText([/^在右栏打开/, /^从头读/, /^改成只配这一页/, /^解除配对/])
+    const menu = page.getByRole('dialog', { name: '配对的笔记' })
+    await expect(menu.getByRole('menuitem')).toHaveText([/^在右栏打开/, /^从头读/, '换一篇…', '新建笔记…', /^改成只配这一页/, /^解除配对/])
     await menu.getByRole('menuitem', { name: /^解除配对/ }).click()
     await expect.poll(() => noteFile(run.vault)).toBe(NOTE_TEXT)
     await expect(toast(page)).toContainText('不再一起打开：已删除属性「对着看」')
@@ -294,11 +297,11 @@ test('解除：「对着看」菜单、右键这一行，底栏可撤销；右�
     await pop.getByRole('radio', { name: /^只这一页：2\.1\. 数据操作/ }).click()
     await pop.getByRole('button', { name: '配成一对', exact: true }).click()
     await expect.poll(() => noteFile(run.vault)).toBe(`---\nread-along: ${book.base}/chapter_preliminaries/ndarray.html\n---\n${NOTE_TEXT}`)
-    // 「对着看」菜单里这时是「改成整本书」
+    // 「对着看」菜单里这时是「改成整个网站」
     await chip(page).click()
-    await page.getByRole('dialog', { name: '对着看' }).getByRole('menuitem', { name: /^改成整本书/ }).click()
+    await page.getByRole('dialog', { name: '配对的笔记' }).getByRole('menuitem', { name: /^改成整个网站/ }).click()
     await expect.poll(() => noteFile(run.vault)).toBe(`---\nread-along: ${book.base}/\n---\n${NOTE_TEXT}`)
-    await expect(toast(page)).toContainText('改成整本书：换章也算')
+    await expect(toast(page)).toContainText('已改成整个网站')
   } finally {
     await run.close()
   }

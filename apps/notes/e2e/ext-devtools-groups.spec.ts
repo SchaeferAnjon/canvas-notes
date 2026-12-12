@@ -1,7 +1,7 @@
 /**
  * Chrome 插件第三步合并线（task-d0gek）：用自己写的测试插件，不认哪个真插件
  * - 开发者工具里的插件页（devtools_page）：网页右键「检查」开开发者工具（测试模式里放进从不显示的窗口），插件的开发者工具页拿到 chrome.devtools、建出面板；
- * - 网页栏显示标签分组：插件 chrome.tabs.group + tabGroups.update 以后，网页栏出带颜色的组名块、组里的标签有同色底线；点组名块收起，插件读到 collapsed；
+ * - 网页栏显示标签分组：插件 chrome.tabs.group + tabGroups.update 以后，竖排标签条上出带颜色的组名块、组里的标签左边有同色竖线；点组名块收起，插件读到 collapsed（task-xk3cn：和用户自己建的组是同一份）；
  * - 录标签页的画面：chrome.tabCapture.getMediaStreamId 给的 id 在插件页面里 getUserMedia 拿得到画面（以前只做了声音）。要真的媒体设备：CN_REAL_MEDIA=1。
  */
 import { expect, test, type Page } from '@playwright/test'
@@ -167,7 +167,7 @@ test('真的 AdBlock（CN_EXT_FIXTURES）：开发者工具里出它的「AdBloc
   }
 })
 
-test('网页栏显示标签分组：插件建组、起名、换色以后出组名块和同色底线；点组名块收起，插件读到 collapsed', async () => {
+test('网页栏显示标签分组：插件建组、起名、换色以后竖排标签条上出组名块和同色竖线；点组名块收起，插件读到 collapsed', async () => {
   const chrome = fakeChrome()
   const id = installExtension(join(chrome, 'Default'), { name: '分组工具', permissions: ['tabGroups', 'tabs'] }, { 'page.html': '<!doctype html><title>分组工具</title><p>x</p>' })
   const run = await launch({ 'a.md': '# a\n' }, { CN_CHROME_ROOT: chrome })
@@ -176,24 +176,25 @@ test('网页栏显示标签分组：插件建组、起名、换色以后出组�
     await shotTone(page)
     await go(page, `${base}/one`)
     await importAll(page)
-    await web(page).getByRole('button', { name: '新网页' }).click()
+    await web(page).getByRole('button', { name: '新标签页' }).click()
     await go(page, `${base}/two`)
-    await web(page).getByRole('button', { name: '新网页' }).click()
+    await web(page).getByRole('button', { name: '新标签页' }).click()
     await go(page, `chrome-extension://${id}/page.html`)
-    await shotPart(web(page).locator('.wrow1'), 'ext-tabgroup-row-before')
+    await shotPart(web(page).locator('nav.vt'), 'ext-tabgroup-row-before')
     const call = (code: string) => guest(page, `(async () => { ${code} })()`)
     const gid = await call(`const t = await chrome.tabs.query({ url: '${base}/*' }); const g = await chrome.tabs.group({ tabIds: t.map((x) => x.id) }); await chrome.tabGroups.update(g, { title: '资料', color: 'blue' }); return g`)
-    const chip = web(page).getByRole('button', { name: '标签分组 资料' })
+    const chip = web(page).getByRole('button', { name: '标签页分组 资料' })
     await expect(chip).toBeVisible()
     await expect(chip).toHaveAttribute('aria-expanded', 'true')
-    await expect(web(page).locator('.wtabs .tab.tg-in')).toHaveCount(2)
-    await shotPart(web(page).locator('.wrow1'), 'ext-tabgroup-row')
+    await expect(chip).toHaveClass(/tg-blue/)
+    await expect(web(page).locator('.vt-tab.tg-in')).toHaveCount(2)
+    await shotPart(web(page).locator('nav.vt'), 'ext-tabgroup-row')
     await chip.click()
     await expect(chip).toHaveAttribute('aria-expanded', 'false')
-    await expect(web(page).locator('.wtabs .tab.tg-in')).toHaveCount(0)
+    await expect(web(page).locator('.vt-tab.tg-in')).toHaveCount(0)
     expect(await call(`return (await chrome.tabGroups.get(${gid})).collapsed`)).toBe(true)
     await chip.click()
-    await expect(web(page).locator('.wtabs .tab.tg-in')).toHaveCount(2)
+    await expect(web(page).locator('.vt-tab.tg-in')).toHaveCount(2)
   } finally {
     await run.close()
     rmSync(chrome, { recursive: true, force: true })
@@ -209,7 +210,7 @@ test('录标签页的画面：getMediaStreamId 给的 id 在插件页面里拿�
   try {
     await go(page, `${base}/one`)
     await importAll(page)
-    await web(page).getByRole('button', { name: '新网页' }).click()
+    await web(page).getByRole('button', { name: '新标签页' }).click()
     await go(page, `chrome-extension://${id}/page.html`)
     const r = await guest(
       page,

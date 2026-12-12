@@ -108,11 +108,11 @@ const POPS: Pop[] = [
     open: (page) => strip(page).getByRole('button', { name: '字幕', exact: true }).click(),
     shown: (page) => web(page).locator('.vmenu').filter({ hasText: '双语' }),
   },
-  // 图13：记到哪（剪藏去处重新设计 task-4ijnk 以后是同地址栏小牌的「剪藏到」菜单）
+  // 图13：视频条右端原来的「剪藏到」拿掉了（去剪藏的小窗，task-m73jf），换成「⋯」开「视频和翻译」的小窗
   {
-    name: '剪藏到（视频条）',
-    open: (page) => strip(page).locator('.vdest').click(),
-    shown: (page) => page.getByRole('menu', { name: '剪藏到' }),
+    name: '视频和翻译（视频条 ⋯）',
+    open: (page) => strip(page).getByRole('button', { name: '视频和翻译', exact: true }).click(),
+    shown: (page) => web(page).getByRole('dialog', { name: '视频和翻译', exact: true }),
   },
   {
     name: 'N 个时刻',
@@ -286,14 +286,14 @@ test('A2 弹框点外面就关：清单里每个弹层点空白处、按 Esc、�
       const ask = web(page).getByRole('dialog', { name: '问 AI' })
       await expect(ask).toBeVisible()
       await ask.locator('button.ak-dst').click()
-      await expect(page.getByRole('menu', { name: '剪藏到' })).toBeVisible()
+      await expect(page.getByRole('menu', { name: '配对的笔记' })).toBeVisible()
       await page.keyboard.press('Escape')
-      await expect(page.getByRole('menu', { name: '剪藏到' })).toHaveCount(0)
+      await expect(page.getByRole('menu', { name: '配对的笔记' })).toHaveCount(0)
       await expect(ask).toBeVisible()
       await ask.locator('button.ak-dst').click()
-      await expect(page.getByRole('menu', { name: '剪藏到' })).toBeVisible()
+      await expect(page.getByRole('menu', { name: '配对的笔记' })).toBeVisible()
       await clickAway(page, 'webview')
-      await expect(page.getByRole('menu', { name: '剪藏到' })).toHaveCount(0)
+      await expect(page.getByRole('menu', { name: '配对的笔记' })).toHaveCount(0)
       await expect(ask).toHaveCount(0)
       log.push('叠层（问框 + 记进菜单）：Esc 先收菜单问框留着，点网页两层都收')
     } catch (e) {

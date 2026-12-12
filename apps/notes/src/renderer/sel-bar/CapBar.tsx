@@ -8,6 +8,7 @@ import { type ReactNode, useRef } from 'react'
 import { useT } from '../i18n'
 import { AiIcon } from '../engine-logo'
 import { type BarBtn, barView, useBar, useFresh } from './store'
+import { usePlugins } from '../plugins/host'
 
 export interface CapActs {
   explain(): void
@@ -39,6 +40,8 @@ function run(b: BarBtn, a: CapActs) {
 export function CapButtons(props: { place: 'pdf' | 'html' | 'web'; quote: boolean; more: boolean; setMore(v: boolean): void; onCancel(): void; acts: CapActs; escKey: string | null; /** 这一处特有的几颗（PDF 选字时划线的颜色），排在通用那几颗后面、⋯ 前面 */ own?: ReactNode }) {
   const t = useT()
   const { bar, mine } = useBar()
+  // 「翻译」那颗出不出看插件设置（范围）：插件设置变了重画
+  usePlugins()
   const fresh = useFresh()
   const v = frameView(barView(bar, mine, props.place), props.place)
   // ⋯ 菜单：点外面（网页里也算）、Esc、窗口失焦只收这个菜单，小条和框留着（公共的 useDismiss；它是后开的一层，Esc 先收它）

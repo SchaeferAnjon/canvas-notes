@@ -21,7 +21,7 @@ function LaterItem(props: { page: WebPage | null; onDone(): void; onNotice(t: st
     if (!page) return
     props.onDone()
     void window.cnPlugins.call<boolean>(ID, 'laterToggle', { url: page.url, title: page.title }).then(
-      (added) => props.onNotice(added ? '已保存到稍后再看：可在新网页标签页的「稍后再看」中查看' : '移出稍后再看了'),
+      (added) => props.onNotice(added ? '已保存到稍后再看：可在新标签页的「稍后再看」中查看' : '移出稍后再看了'),
       (e) => props.onNotice(errText(e)),
     )
   }
@@ -36,7 +36,7 @@ function LaterItem(props: { page: WebPage | null; onDone(): void; onNotice(t: st
 export const bookmarks: RendererPlugin = {
   id: ID,
   icon: 'bookmark',
-  Popup: BookmarkKeeper,
+  FreePopup: BookmarkKeeper,
   PageMenu: LaterItem,
   pageMenu: { id: 'later', label: '稍后再看', icon: 'clockface' },
   commands: () => [

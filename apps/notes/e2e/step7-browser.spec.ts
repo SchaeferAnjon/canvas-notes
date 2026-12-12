@@ -40,7 +40,7 @@ test.beforeAll(async () => {
 test.afterAll(() => server.close())
 
 const web = (page: Page) => page.getByRole('complementary', { name: '网页' })
-const webTabs = (page: Page) => web(page).getByRole('tablist', { name: '网页标签' }).getByRole('tab')
+const webTabs = (page: Page) => web(page).getByRole('tablist', { name: '标签页' }).getByRole('tab')
 
 /** 右栏打开网页面板（一个网页标签也没有时它自己开一个新标签页），在当前标签载入 url */
 async function openWeb(page: Page, u: string) {
@@ -76,7 +76,7 @@ test('多标签：新建、切换、新窗口链接开成新标签、关闭；�
     await openWeb(page, `${base}/two`)
     await expect(webTabs(page)).toHaveText(['第二页'])
     // 新建第二个标签（按钮），载入文章页
-    await web(page).getByRole('button', { name: '新网页' }).click()
+    await web(page).getByRole('button', { name: '新标签页' }).click()
     await expect(web(page).getByRole('textbox', { name: '网址' })).toBeFocused()
     await go(page, `${base}/a`)
     await expect(webTabs(page)).toHaveText(['第二页', '冰岛的黑沙滩 - 旅行杂志'])
@@ -86,6 +86,10 @@ test('多标签：新建、切换、新窗口链接开成新标签、关闭；�
     // 新窗口链接（target=_blank）开成新标签
     const link = JSON.parse(String(await guest(page, `JSON.stringify(document.getElementById('nw').getBoundingClientRect())`))) as { x: number; y: number; width: number; height: number }
     const box = (await web(page).locator('webview.on').boundingBox())!
+    // 鼠标先挪进网页、等左边竖排标签条收回（弹出时盖在网页左边，task-xk3cn），再点。收回有 150 毫秒的动画：
+    // 等它缩回 40 宽（只等弹出的样子去掉不够，机器忙时动画还没走完，点在还没缩回去的条子上）
+    await page.mouse.move(box.x + box.width - 8, box.y + link.y + link.height / 2, { steps: 3 })
+    await expect.poll(async () => Math.round((await web(page).locator('nav.vt').boundingBox())!.width)).toBe(40)
     await page.mouse.click(box.x + link.x + link.width / 2, box.y + link.y + link.height / 2)
     await expect(webTabs(page)).toHaveText(['第二页', '第三页', '冰岛的黑沙滩 - 旅行杂志'])
     await expect(webTabs(page).nth(1)).toHaveAttribute('aria-selected', 'true')
@@ -103,11 +107,13 @@ test('多标签：新建、切换、新窗口链接开成新标签、关闭；�
     await page.keyboard.press('Meta+t')
     await expect(webTabs(page)).toHaveCount(3)
     await expect(web(page).getByRole('textbox', { name: '网址' })).toBeFocused()
-    // 三个标签挤在 380 的右栏里（task-sta8n 方向 A：窄于 470 时别的标签只剩图标，名字悬停看；宽时名字至少四个字见 step25-web）
-    const room = await webTabs(page).evaluateAll((els) => els.filter((e) => !e.classList.contains('on')).map((e) => ({ name: !!(e.querySelector('.truncate') as HTMLElement).offsetParent, w: Math.round(e.getBoundingClientRect().width), title: e.getAttribute('data-tip') ?? '' })))
+    // 三个标签在左边竖排条里（task-xk3cn）：收起时只剩图标，名字悬停看（弹出时写全名见 vtabs、step25-web）
+    const room = await webTabs(page).evaluateAll((els) => els.filter((e) => !e.classList.contains('on')).map((e) => ({ name: !!(e.querySelector('.vt-ti') as HTMLElement).offsetParent, w: Math.round(e.getBoundingClientRect().width), title: e.getAttribute('data-tip') ?? '' })))
     expect(room.every((r) => !r.name && r.w <= 40 && r.title.length > 0), JSON.stringify(room)).toBe(true)
     // 点 × 关掉空的新标签
-    await webTabs(page).nth(2).getByRole('button', { name: '关闭网页标签' }).click()
+    // 竖排标签条：指着标签弹出、出 ×（task-xk3cn）
+    await webTabs(page).nth(2).hover()
+    await webTabs(page).nth(2).getByRole('button', { name: '关闭标签页' }).click()
     await expect(webTabs(page)).toHaveCount(2)
 
     // 重开软件：右栏还是开着网页（工作区方向 A 布局记在本机，task-9okg5），网页标签还在

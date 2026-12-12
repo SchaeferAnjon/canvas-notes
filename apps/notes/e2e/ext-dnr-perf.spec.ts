@@ -111,7 +111,7 @@ test('AdBlock 的拦截规则：刷 bilibili 首页（回放）时主进程花�
     // AdBlock 第一次起来、读规则：等过去
     await page.waitForTimeout(8000)
     // 从 Chrome 导入的不再开欢迎页（lifecycle.ts）：还是一个标签
-    await expect(web(page).getByRole('tablist', { name: '网页标签' }).getByRole('tab')).toHaveCount(1)
+    await expect(web(page).getByRole('tablist', { name: '标签页' }).getByRole('tab')).toHaveCount(1)
     const on = []
     for (let i = 0; i < 3; i++) on.push(await load(app, page))
     out['开着 AdBlock'] = on
@@ -192,7 +192,7 @@ test('自带的拦广告和 AdBlock 一起开：刷 bilibili 首页（回放）�
     await page.keyboard.press('Escape')
     await page.waitForTimeout(8000)
     // 从 Chrome 导入的不再开欢迎页（lifecycle.ts）：还是一个标签
-    await expect(web(page).getByRole('tablist', { name: '网页标签' }).getByRole('tab')).toHaveCount(1)
+    await expect(web(page).getByRole('tablist', { name: '标签页' }).getByRole('tab')).toHaveCount(1)
     const both = []
     for (let i = 0; i < 3; i++) both.push(await load(app, page))
     out['自带的拦广告 + AdBlock'] = both

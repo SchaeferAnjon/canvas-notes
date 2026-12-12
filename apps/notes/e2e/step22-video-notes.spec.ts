@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gitStatus as gitStatusOf, launch, leftView, openNote, pane, rail, type Running, tabOn } from './app'
+import { expectPaired } from './clip-web'
 import { pairWith } from './pair-web'
 import { FAKE_NO_SUBS_ID, FAKE_VIDEO_ID, startFakeVideoSite } from './fixtures/fake-video'
 import { shotTone, shotWindow } from './shots'
@@ -126,7 +127,7 @@ test('CN-70 中间开着 HTML、这个视频站还没配对时按 ⌥S：选择�
     await openVideo(page)
     await expect(strip(page).getByRole('button', { name: '字幕' })).toContainText('英→中', { timeout: 15_000 })
     // 剪藏去处（2026-11-27）：还没配对，记的时候先问（中间开着的不是文档：选择框），新建那一行是视频标题
-    await expect(strip(page).getByRole('button', { name: '剪藏到…' })).toBeVisible()
+    await expectPaired(page, null)
     await seek(page, 7)
     // 焦点在视频网页里按 ⌥S（和人一样）
     await webview(page).focus()
@@ -135,13 +136,14 @@ test('CN-70 中间开着 HTML、这个视频站还没配对时按 ⌥S：选择�
     await expect(page.locator('.vtoast')).toContainText(`已新建《${TITLE}》 · 00:07`)
     // 中间开着 HTML（不是空着）：不换走它，接在新建那篇末尾
     await expect(tabOn(page)).toHaveText('加速器为何又快又省')
-    await expect(strip(page).getByRole('button', { name: `剪藏到《${TITLE}》` })).toBeVisible()
     // 开新标签不抢键盘：焦点还在视频上
     // （测试窗口不显示，网页拿不到真焦点，按前是 body；按后也不能落进编辑器）
     await page.waitForTimeout(300)
     expect(['webview', 'body']).toContain(await focusedTag(page))
     const path = `收件箱/${TITLE}.md`
     await expect.poll(() => commits(vault)).toContain(`视频：记下 00:07《${TITLE}》→ 收件箱`)
+    // 配对了这一篇（剪藏小窗配对那一行写它；看完焦点留在小窗按钮上，所以放在查焦点后面）
+    await expectPaired(page, `${TITLE}`)
     const md = read(vault, path)
     expect(md.startsWith(`---\nsource: ${base}/watch?v=${FAKE_VIDEO_ID}\nread-along: ${base}/watch?v=${FAKE_VIDEO_ID}\n视频: ${base}/watch?v=${FAKE_VIDEO_ID}\n---\n# ${TITLE}\n`)).toBe(true)
     expect(md).toContain(`<!-- video video=youtube:${FAKE_VIDEO_ID} -->`)

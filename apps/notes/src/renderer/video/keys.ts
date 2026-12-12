@@ -1,6 +1,8 @@
 /**
- * 视频的快捷键：⌥S 记下这一刻、⌥D 框一块问（设置里能改），⌥K 播放 / 暂停、⌥J / ⌥L 退 / 进 5 秒，⌥A 双语翻译（网页和字幕一起，toggleVideoTranslate）。
+ * 视频的快捷键：⌥S 记下这一刻、⌥D 框一块问（设置里能改），⌥K 播放 / 暂停、⌥J / ⌥L 退 / 进 5 秒，⌥V 显示 / 隐藏视频工具，
+ * ⌥A 双语翻译（网页和字幕一起，toggleVideoTranslate）。
  * 焦点在软件界面（文档里打字也算）时这里接；焦点在网页里时主进程接住转过来（网站收不到）。只在右栏开着视频时管用。
+ * 视频工具收着时按 ⌥S、⌥D 照样记下，并把工具显示出来（设置 › 视频和翻译 › 视频工具里能改成只记下，task-m73jf）。
  */
 import { useEffect } from 'react'
 import { FIXED_KEYS } from '../../shared/video-api'
@@ -10,9 +12,10 @@ import { ID as TR_ID, setVideoPageToggle } from '../plugins/translate/shared'
 import { saveMoment } from './actions'
 import { startAsk } from './ask-card'
 import { setVideoSettings, videoHost, videoSettingsNow, videoStateOf } from './store'
+import { setTools, toggleTools, toolsShown } from './tools'
 import { ipcOn } from '../crash/ipc'
 
-type Action = 'moment' | 'ask' | 'toggle' | 'back' | 'fwd' | 'subs'
+type Action = 'moment' | 'ask' | 'toggle' | 'back' | 'fwd' | 'subs' | 'tools'
 
 /**
  * 视频页上的双语翻译（地址栏的按钮、⌥A、⌘K「双语翻译」、翻译菜单里的开关）：开的时候翻网页（标题、简介、评论）也开双语字幕，
@@ -32,11 +35,19 @@ export function toggleVideoTranslate(wcId: number) {
   }
 }
 
+/** 记下这一刻、框一块问时视频工具收着：照设置把工具显示出来，等那一条画出来（没配对时问的小菜单挂在「记下这一刻」下面） */
+async function reveal(wcId: number) {
+  if (toolsShown(wcId) || videoSettingsNow().hiddenKeys !== 'show') return
+  setTools(wcId, true)
+  await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())))
+}
+
 export function runVideoKey(action: Action, wcId: number) {
   const h = videoHost()
   if (!h || !videoStateOf(wcId)) return
-  if (action === 'moment') void saveMoment(wcId)
-  else if (action === 'ask') startAsk(wcId)
+  if (action === 'moment') void reveal(wcId).then(() => saveMoment(wcId))
+  else if (action === 'ask') void reveal(wcId).then(() => startAsk(wcId))
+  else if (action === 'tools') toggleTools(wcId)
   else if (action === 'toggle') h.cmd(wcId, 'toggle')
   else if (action === 'back') h.cmd(wcId, 'skip', -5)
   else if (action === 'fwd') h.cmd(wcId, 'skip', 5)

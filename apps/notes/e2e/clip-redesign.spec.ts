@@ -7,7 +7,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { launch, leftView, openNote, tabOn, type Running } from './app'
-import { openPickTarget, openWeb, pressInPage, read, selectPara, toast } from './clip-web'
+import { clipPopup, expectPaired, openClipPopup, openPairMenu, openPickTarget, openWeb, pairAction, pressInPage, read, selectPara, toast } from './clip-web'
 import { PAGE, PAIRED, pairedText, PARAS, SITE, startFieldwiki, VAULT } from './fixtures/fieldwiki'
 
 test.setTimeout(240_000)
@@ -41,7 +41,6 @@ async function start(extra: Record<string, string> = {}, local?: Record<string, 
 const ask = (page: Page) => page.getByTestId('clip-ask')
 const picker = (page: Page) => page.getByTestId('clip-pick')
 const go = (page: Page) => page.getByTestId('clip-pick-go')
-const chip = (page: Page) => page.getByTestId('clip-chip')
 const paired = (vault: string, p: string) => /read-along: http:\/\/fieldwiki\.org\//.test(read(vault, p))
 /** 选择框左栏点一个文件夹（全部文件夹那一组里的） */
 const folder = (page: Page, name: string) => picker(page).getByRole('listbox', { name: '文件夹' }).getByRole('option', { name, exact: true }).last()
@@ -53,7 +52,7 @@ test('1 已配对：⌘S 直接进配对的那篇，不问；底栏「查看」�
   try {
     await openNote(page, '第 3 讲 记忆的三个阶段')
     await openWeb(page, PAGE)
-    await expect(chip(page)).toHaveClass(/\bon\b/)
+    await expectPaired(page, '间隔效应')
     const l3 = read(vault, L3)
     await selectPara(page, 'p3')
     await pressInPage(run, 'S', ['meta'])
@@ -76,7 +75,7 @@ test('2 什么都没开：⌘S 弹选择框（窗口上方正中），选一个�
   const { page, vault } = run
   try {
     await openWeb(page, PAGE)
-    await expect(chip(page)).not.toHaveClass(/\bon\b/)
+    await expectPaired(page, null)
     await selectPara(page, 'p2')
     await pressInPage(run, 'S', ['meta'])
     await expect(picker(page)).toBeVisible()
@@ -100,7 +99,7 @@ test('2 什么都没开：⌘S 弹选择框（窗口上方正中），选一个�
     expect(paired(vault, L4)).toBe(true)
     // 中间本来空着：把那篇打开；小牌变强调色
     await expect(tabOn(page)).toContainText('第 4 讲 遗忘曲线')
-    await expect(chip(page)).toHaveClass(/\bon\b/)
+    await expectPaired(page, '第 4 讲 遗忘曲线')
     // 第二次不问
     await selectPara(page, 'p4')
     await pressInPage(run, 'S', ['meta'])
@@ -199,12 +198,11 @@ test('4 + 6 选文件夹新建一篇（名字能改），撤销把这次做的�
     expect(read(vault, made)).toContain('# Spacing effect 间隔效应\n\n> The spacing effect')
     expect(paired(vault, made)).toBe(true)
     await expect(tabOn(page)).toContainText('Spacing effect 间隔效应')
-    await expect(chip(page)).toHaveClass(/\bon\b/)
     // 撤回：那篇进「最近删掉的」、标签关掉、配对解开
     await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect(toast(page)).toContainText('已撤销')
     await expect.poll(() => existsSync(join(vault, made))).toBe(false)
-    await expect(chip(page)).not.toHaveClass(/\bon\b/)
+    await expectPaired(page, null)
     await expect(tabOn(page)).not.toContainText('Spacing effect')
     // 下次剪再问；这次停在刚才剪进去过的文件夹（「最近」）
     await selectPara(page, 'p2')
@@ -244,9 +242,11 @@ test('5 地址栏小牌换一篇：同一个选择框，现在那篇打勾；换
   try {
     await openNote(page, '第 3 讲 记忆的三个阶段')
     await openWeb(page, PAGE)
-    await chip(page).click()
-    const menu = page.getByRole('menu', { name: '剪藏到' })
-    await expect(menu.getByRole('menuitem')).toHaveText([/间隔效应\s*阅读 \/ 学习方法/, '换一篇…', '新建笔记…', '解除配对'])
+    await openClipPopup(page)
+    await expect(clipPopup(page).getByTestId('clip-pair')).toContainText('间隔效应')
+    await expect(clipPopup(page).getByTestId('clip-pair')).toContainText('阅读 / 学习方法')
+    const menu = await openPairMenu(page)
+    await expect(menu.getByRole('menuitem')).toHaveText([/^在右栏打开/, /^从头读/, '换一篇…', '新建笔记…', /^改成只配这一页/, '解除配对'])
     await menu.getByRole('menuitem', { name: '换一篇…' }).click()
     await expect(picker(page)).toBeVisible()
     await expect(picker(page).locator('.where')).toHaveText('阅读 / 学习方法')
@@ -296,13 +296,12 @@ test('小牌「解除配对」：以后剪再问；底栏可撤销', async () =>
   const { page, vault } = run
   try {
     await openWeb(page, PAGE)
-    await chip(page).click()
-    await page.getByRole('menu', { name: '剪藏到' }).getByRole('menuitem', { name: '解除配对' }).click()
+    await pairAction(page, '解除配对')
     await expect(toast(page)).toContainText('已解除配对')
     await expect.poll(() => paired(vault, PAIRED)).toBe(false)
-    await expect(chip(page)).not.toHaveClass(/\bon\b/)
     await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => paired(vault, PAIRED)).toBe(true)
+    await expectPaired(page, '间隔效应')
   } finally {
     await run.close()
   }

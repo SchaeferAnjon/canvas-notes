@@ -127,6 +127,12 @@ export function webHost(): WebHost | null {
   return host
 }
 
+/** 开某个插件的小窗（插件的快捷键、⌘K 用）：右栏网页藏着就先显示出来 */
+export function openPluginPopup(id: string) {
+  host?.show()
+  host?.openPopup(id)
+}
+
 /** 当前网页变了要重画的地方（⌘F 命令）用 */
 export function useWebPage(): WebPage | null {
   const [, tick] = useState(0)

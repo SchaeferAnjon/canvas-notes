@@ -176,7 +176,7 @@ test('右栏 340 宽的地址栏：网址放不下时末尾是省略号，悬停
     const long = `${base}/iceland/ring-road/winter-driving-guide`
     await addr.fill(long)
     await addr.press('Enter')
-    await expect(web.getByRole('tablist', { name: '网页标签' }).getByRole('tab').first()).toContainText('长网址')
+    await expect(web.getByRole('tablist', { name: '标签页' }).getByRole('tab').first()).toContainText('长网址')
     await page.locator('.center').click({ position: { x: 300, y: 300 } })
     await expect(addr).not.toBeFocused()
     await expect(addr).toHaveValue(long.replace(/^http:\/\//, ''))

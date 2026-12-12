@@ -548,7 +548,10 @@ function mainWorld(bridgeName: string, privacyPaths: string[]) {
     a.enable = both('action.enable')
     a.disable = both('action.disable')
     a.isEnabled = both('action.isEnabled')
-    a.setIcon = wrap(async (d: any = {}) => (d?.imageData ? call('action.setIcon', { tabId: d.tabId, imageData: await pngs(d.imageData) }) : libSetIcon(d)))
+    // path 可以是插件里的相对路径，也可以是 chrome.runtime.getURL 给的整个网址（Chrome 都认；油猴这样写）：库只认相对路径，整个网址取不到图，按钮上是一张裂图
+    const own = (p: unknown) => (typeof p === 'string' && p.startsWith(location.origin + '/') ? p.slice(location.origin.length) : p)
+    const paths = (p: unknown) => (p && typeof p === 'object' ? Object.fromEntries(Object.entries(p).map(([k, v]) => [k, own(v)])) : own(p))
+    a.setIcon = wrap(async (d: any = {}) => (d?.imageData ? call('action.setIcon', { tabId: d.tabId, imageData: await pngs(d.imageData) }) : libSetIcon(d?.path ? { ...d, path: paths(d.path) } : d)))
     a.setBadgeBackgroundColor = wrap(async (d: any = {}) => libSetBg({ ...d, color: colorOf(d.color) }))
     a.setBadgeTextColor = wrap(async (d: any = {}) => call('action.setBadgeTextColor', { ...d, color: colorOf(d.color) }))
     a.getBadgeTextColor = both('action.getBadgeTextColor')

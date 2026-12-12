@@ -17,7 +17,7 @@ import { openSettingsAt } from '../settings/jump'
 import { AiIcon } from '../engine-logo'
 import { copy, menuAt, showMenu } from '../ctx/menu'
 import { clampScale, fitScale, loadZoom, PRESETS, type PdfZoom, saveZoom, stepScale, wheelScale } from './pdf-zoom'
-import { openTranslateSettings } from '../plugins/translate/shared'
+import { openTranslateSettings, trScopeOn } from '../plugins/translate/shared'
 import { ActBtn, TabActs } from '../shell/TabActs'
 import { CONFUSED, highlightsOf, HL_DOT, type HlKind, quoteRect, type Rect } from '@cn/format'
 import { type HlBox, PageHighlights } from './PdfHighlights'
@@ -519,7 +519,7 @@ export function PdfTab(props: {
       sel && { label: '问 AI', ai: 'chat', run: () => void capQuote(sel) },
       sel && { label: '讲解', ai: 'chat', run: () => capAsk('给我讲解一下', sel) },
       // 翻译（task-7g4l8）：译文小卡出在选区下面，不进右栏 AI 对话（同工具栏上的「翻译」）
-      sel && { label: '翻译', ai: 'translate', run: () => capTranslate(sel) },
+      sel && trScopeOn('pdf') && { label: '翻译', ai: 'translate', run: () => capTranslate(sel) },
       '-',
       { label: `问这一页（第 ${n} 页）`, accel: accelFor('ask-page'), ai: 'chat', enabled: !!doc && r.running === null, run: () => askPage(n) },
       '-',

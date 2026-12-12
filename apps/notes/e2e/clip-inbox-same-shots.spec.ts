@@ -94,7 +94,7 @@ test('截图：右键剪成卡片', async () => {
     await expect.poll(() => inboxFiles(vault).length).toBe(1)
     await guest(page, 'getSelection().removeAllRanges(); window.scrollTo(0, document.body.scrollHeight)')
     await openNote(page, inboxFiles(vault)[0]!.replace(/\.md$/, ''))
-    await metaClickText(page, '动手学')
+    await metaClickText(page, '限制 · 动手学')
     await expect.poll(() => flashed(page), { timeout: 8000 }).toBeGreaterThan(0)
     await shot(run, 'B1-右键卡片点来源回到那段')
   } finally {

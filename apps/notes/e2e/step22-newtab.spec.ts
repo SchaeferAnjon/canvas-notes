@@ -46,7 +46,7 @@ test.beforeAll(async () => {
 test.afterAll(() => servers.forEach((s) => s.close()))
 
 const web = (page: Page) => page.getByRole('complementary', { name: '网页' })
-const webTabs = (page: Page) => web(page).getByRole('tablist', { name: '网页标签' }).getByRole('tab')
+const webTabs = (page: Page) => web(page).getByRole('tablist', { name: '标签页' }).getByRole('tab')
 const guest = <T = unknown>(page: Page, code: string): Promise<T> =>
   page.evaluate((c) => {
     const w = document.querySelector('.right.web webview.on') as unknown as { executeJavaScript(c: string): Promise<unknown> } | null
@@ -91,11 +91,11 @@ test('新网页全是中文：问候、日期和首页一样；问候区底线�
     expect(await gap()).toBeLessThanOrEqual(40)
     expect(await englishWords(page)).toEqual([])
 
-    // 第二个新网页：提示条「开着 2 个新网页，只留这一个？」贴着问候
-    await web(page).locator('button.wnew').click()
+    // 第二个新网页：提示条「开着 2 个新标签页，只留这一个？」贴着问候
+    await web(page).locator('button.vt-new').click()
     await expect(webTabs(page)).toHaveCount(2)
     await expect.poll(() => guest(page, `getComputedStyle(document.getElementById('tabOutDupeBanner')).display`)).toBe('flex')
-    expect(await guest(page, `document.querySelector('.tab-cleanup-text').textContent.replace(/\\s+/g, ' ').trim()`)).toBe('开着2个新网页，只留这一个？')
+    expect(await guest(page, `document.querySelector('.tab-cleanup-text').textContent.replace(/\\s+/g, ' ').trim()`)).toBe('开着2个新标签页，只留这一个？')
     expect(await guest(page, `document.querySelector('.tab-cleanup-btn').textContent.trim()`)).toBe('关掉多余的')
     // 提示条出来时有 0.5 秒往上浮的动画（style.css fadeUp），机器忙时量到半路：等它落定再量
     await expect.poll(() => guest<number>(page, `document.getElementById('tabOutDupeBanner').getBoundingClientRect().top - document.querySelector('header').getBoundingClientRect().bottom`)).toBeLessThanOrEqual(16)

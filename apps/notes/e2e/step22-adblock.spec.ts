@@ -1,5 +1,6 @@
 // 拦广告（内置插件，录屏 ① CN-51）：本机假规则（EasyList 的写法）+ 本机假页面，一个广告脚本、一个 .ad-banner 广告位。
-// 开着时两样都不出现；「⋯ › 在 <网站> 不拦广告」只对这个网站（127.0.0.1 不拦，localhost 照样拦）；设置里关掉插件后都出现。
+// 开着时两样都不出现；网页栏拦广告小窗里「在这个网站暂停」只对这个网站（127.0.0.1 不拦，localhost 照样拦）；设置里关掉插件后都出现。
+// （2026-12-11 起「⋯」里那一项并进小窗，task-m73jf）
 import { expect, test, type Page } from '@playwright/test'
 import { writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
@@ -48,7 +49,7 @@ async function shot(run: Running, name: string) {
   writeFileSync(join(dir, `${name}.png`), Buffer.from(b64, 'base64'))
 }
 
-test('开着时广告脚本和广告位都不出现；「在 127.0.0.1 不拦广告」只对它；设置里关掉插件后都出现', async () => {
+test('开着时广告脚本和广告位都不出现；在 127.0.0.1 暂停只对它；设置里关掉插件后都出现', async () => {
   const run = await launch({ 'a.md': '# a\n' }, { CN_ADBLOCK_LISTS: listUrl })
   const { page } = run
   try {
@@ -63,33 +64,34 @@ test('开着时广告脚本和广告位都不出现；「在 127.0.0.1 不拦广
     await expect.poll(() => ads(page)).toBe('|')
     await shot(run, 'adblock-on')
 
-    // ⋯ › 在 127.0.0.1 不拦广告：这一页重新载入，广告出来
-    await web(page).getByRole('button', { name: '更多', exact: true }).click()
-    const item = web(page).getByRole('menu', { name: '更多', exact: true }).getByRole('menuitemcheckbox', { name: '在127.0.0.1不拦广告' })
-    await expect(item).toHaveAttribute('aria-checked', 'false')
+    // 网页栏拦广告小窗 › 在这个网站暂停：这一页重新载入，广告出来；小窗右上「在 127.0.0.1 已暂停」
+    const icon = web(page).getByRole('toolbar', { name: '插件按钮' }).locator('[data-plugin="adblock"]')
+    await icon.click()
+    const pop = web(page).getByRole('dialog', { name: '拦广告', exact: true })
     await shot(run, 'adblock-menu')
-    await item.click()
+    await pop.getByRole('button', { name: '在这个网站暂停' }).click()
     await expect.poll(() => ads(page)).toBe('脚本|广告位')
-    await web(page).getByRole('button', { name: '更多', exact: true }).click()
-    await expect(web(page).getByRole('menu', { name: '更多', exact: true }).getByRole('menuitemcheckbox', { name: '在127.0.0.1不拦广告' })).toHaveAttribute('aria-checked', 'true')
+    await expect(pop.getByRole('status')).toHaveText('在 127.0.0.1 已暂停')
+    await expect(pop.getByRole('button', { name: '在这个网站恢复' })).toBeVisible()
     await page.keyboard.press('Escape')
 
     // 别的网站（localhost）照样拦
-    await web(page).locator('button.wnew').click()
+    await web(page).locator('button.vt-new').click()
     await go(page, `http://localhost:${port}/`)
     await expect.poll(() => ads(page)).toBe('|')
 
-    // 设置 › 插件 › 拦广告：规则数、拦了几个、不拦的网站
+    // 设置 › 插件 › 拦广告 › 设置整页：常规里规则数，例外网站里暂停的网站
     await page.keyboard.press('Meta+,')
-    await page.getByRole('button', { name: '插件' }).click()
-    const sec = page.getByRole('region', { name: '拦广告' })
-    await expect(sec.getByLabel('规则')).toContainText(/EasyList \+ EasyPrivacy · 2 条规则 · .*更新 · 这次打开已拦截 [1-9]\d* 个/)
-    await expect(sec.getByRole('list', { name: '例外网站' }).getByRole('listitem')).toHaveText(['127.0.0.1'])
-    await sec.scrollIntoViewIfNeeded()
+    await page.getByRole('dialog', { name: '设置' }).getByRole('button', { name: '插件' }).click()
+    await page.getByRole('region', { name: '拦广告' }).getByRole('button', { name: '拦广告 设置' }).click()
+    const sec = page.getByRole('dialog', { name: '拦广告', exact: true })
+    await expect(sec.getByRole('group', { name: '规则' })).toContainText(/EasyList · EasyPrivacy2 条规则 · 今天更新 · 每周更新一次/)
+    await sec.getByRole('navigation').getByRole('button', { name: '例外网站' }).click()
+    await expect(sec.getByRole('group', { name: '例外网站' }).locator('[data-row="abAllow"] .sa-lb')).toHaveText(['127.0.0.1'])
     await shot(run, 'adblock-settings')
     // 关掉插件：localhost 重新载入后广告也出来
     await sec.getByRole('switch', { name: '启用 拦广告' }).click()
-    await page.keyboard.press('Meta+,')
+    await page.keyboard.press('Escape')
     await web(page).getByRole('button', { name: '重新载入' }).click()
     await expect.poll(() => ads(page)).toBe('脚本|广告位')
   } finally {

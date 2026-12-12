@@ -450,7 +450,8 @@ test('task-rbtrz 网页栏窄时点「注」：注释气泡整个在网页里（
     // 宽栏：正文两边有留白，气泡放得下，微信读书摆在哪就在哪（不挪）
     await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1600, 900))
     await widenRight(page, 640)
-    await expect.poll(async () => (await web(page).locator('webview.on').boundingBox())!.width).toBeGreaterThan(800)
+    // 宽栏量的是网页栏：网页左边有 40 宽的竖排标签条（task-xk3cn），网页本身比网页栏窄 40
+    await expect.poll(async () => (await web(page).boundingBox())!.width).toBeGreaterThan(800)
     for (const id of ['fnL', 'fnR'] as const) {
       const m = await footnote(page, id)
       expect(m.translate, `${id} 宽栏时不挪`).toBe('none')

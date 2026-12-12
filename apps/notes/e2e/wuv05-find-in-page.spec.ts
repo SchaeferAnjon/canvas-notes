@@ -236,7 +236,7 @@ test('网页：焦点在右栏网页里按 ⇧⌘F 找的是网页（不是中�
     const addr = web.getByRole('textbox', { name: '网址' })
     await addr.fill(`${base}/a`)
     await addr.press('Enter')
-    await expect(web.getByRole('tablist', { name: '网页标签' }).getByRole('tab').first()).toContainText('测试网页')
+    await expect(web.getByRole('tablist', { name: '标签页' }).getByRole('tab').first()).toContainText('测试网页')
     // 点进网页正文：焦点在网页里
     const box = (await web.locator('webview.on').boundingBox())!
     await page.mouse.click(box.x + 200, box.y + 160)

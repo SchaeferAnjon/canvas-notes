@@ -184,7 +184,7 @@ test('CN-125：⌥⌘\\ 收起、再按开回原来那一格；焦点在右栏�
     const addr = web.getByRole('textbox', { name: '网址' })
     await addr.fill(`${base}/`)
     await addr.press('Enter')
-    await expect(web.getByRole('tablist', { name: '网页标签' }).getByRole('tab').first()).toContainText('冰岛的黑沙滩')
+    await expect(web.getByRole('tablist', { name: '标签页' }).getByRole('tab').first()).toContainText('冰岛的黑沙滩')
     const box = (await web.locator('webview.on').boundingBox())!
     await page.mouse.click(box.x + 200, box.y + 160)
     await page.waitForTimeout(200)

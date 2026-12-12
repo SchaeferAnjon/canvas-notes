@@ -5,6 +5,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import type { Server } from 'node:http'
 import { join } from 'node:path'
 import { launch, openNote, pane, rail, type Running, waitSaved } from './app'
+import { expectPaired, openPairMenu } from './clip-web'
 import { OLD_ASK_FRAME, oldAskBlock, oldAskFrame } from './fixtures/old-ask-block'
 import { FAKE_VIDEO_ID, startFakeVideoSite } from './fixtures/fake-video'
 import { pairWith } from './pair-web'
@@ -59,16 +60,18 @@ async function setWindowWidth(app: ElectronApplication, w: number) {
 /** 这个视频站和这一篇配成一对（剪藏去处 2026-11-27）；先打开那篇再配，网页不跟着跳到网站首页 */
 const pickNote = (run: Running, path: string) => pairWith(run, path, `${base}/watch?v=${FAKE_VIDEO_ID}`)
 
-test('CN-78：视频那一行的「剪藏到」菜单和地址栏小牌同一个（300 宽、圆角 12、行 30 高无边框、图标在前、勾在行尾）', async () => {
+test('CN-78：视频那一行的「剪藏到」菜单和剪藏小窗配对那一行的 ⌄ 同一个（240 宽起、圆角 12、行 30 高无边框、图标在前）', async () => {
   const run = await launch({ '看视频的笔记.md': '# 看视频的笔记\n\n' }, env())
   const { page } = run
   try {
     await openNote(page, '看视频的笔记')
     await pickNote(run, '看视频的笔记.md')
     await openVideo(page)
-    await strip(page).getByRole('button', { name: '剪藏到《看视频的笔记》' }).click()
-    const menu = page.getByRole('menu', { name: '剪藏到' })
+    // 视频条右端的「剪藏到」拿掉了（task-m73jf），剪藏小窗配对那一行的 ⌄ 是同一个菜单
+    await expectPaired(page, '看视频的笔记')
+    const menu = await openPairMenu(page)
     await expect(menu).toBeVisible()
+    // 2026-12-11 起和剪藏小窗配对那一行的 ⌄、笔记标题下「对着看」是同一个菜单（task-m73jf）：240 宽起、圆角 12、行 30 高无边框、图标在前
     const m = await menu.evaluate((el) => {
       const pop = el.closest('.shell-menu')!
       const cs = getComputedStyle(pop)
@@ -78,20 +81,16 @@ test('CN-78：视频那一行的「剪藏到」菜单和地址栏小牌同一个
         const icon = b.querySelector('svg')!.getBoundingClientRect()
         return { h: Math.round(r.height), border: s.borderTopWidth, iconX: Math.round(icon.left - r.left), text: b.textContent }
       })
-      const ck = el.querySelector('.ck')!.getBoundingClientRect()
-      const first = el.querySelector('button')!.getBoundingClientRect()
-      return { w: Math.round(pop.getBoundingClientRect().width), radius: cs.borderRadius, rows, ckEnd: Math.round(first.right - ck.right) }
+      return { w: Math.round(pop.getBoundingClientRect().width), radius: cs.borderRadius, rows }
     })
-    expect(m.w).toBe(300)
+    expect(m.w).toBeGreaterThanOrEqual(240)
     expect(m.radius).toBe('12px')
-    expect(m.rows).toHaveLength(4)
     for (const r of m.rows) {
       expect(r.h).toBe(30)
       expect(r.border).toBe('0px')
       expect(r.iconX).toBe(8)
     }
-    expect(m.ckEnd).toBe(8)
-    expect(m.rows.map((r) => r.text)).toEqual(['看视频的笔记', '换一篇…', '新建笔记…', '解除配对'])
+    expect(m.rows.map((r) => r.text?.replace(/读到.*$/, '').trim())).toEqual(['在右栏打开', expect.stringMatching(/^从头读/), '换一篇…', '新建笔记…', '解除配对'])
     await shot(run, 'CN-78-dest-menu')
   } finally {
     await run.close()

@@ -31,11 +31,16 @@ export const LEAKS = [
 ]
 const TEXT = /\.(md|ts|tsx|js|mjs|cjs|json|yml|yaml|html|css|txt|plist|svg|py)$|^[^.]+$/
 
-/** 一个文件里 import 的东西（同画布今日导出脚本的写法）：相对路径和包名 */
-function importsOf(code) {
+/**
+ * 一个文件里 import 的东西：相对路径、别名、包名（import、export … from、import()、只为副作用的 import '…'）。
+ * 画布笔记、画布今日、画布订阅三个导出脚本共用这一份。注释里写的不算：整行注释（// 开头）和从行首开始的块注释（文档注释）先去掉，
+ * 不然说明文字里举例写的「import '…'」会被当成一个叫「…」的包（2026-12-11 画布今日导出因此停住）。
+ */
+export function importsOf(code) {
   const out = []
+  const bare = code.replace(/^[ \t]*\/\*[\s\S]*?\*\//gm, (c) => c.replace(/[^\n]/g, ' ')).replace(/^[ \t]*\/\/.*$/gm, '')
   const re = /(?:^|[^\w.])(?:import|export)\s+(?:type\s+)?(?:[\w*{}\s,$]+?\s+from\s+)?['"]([^'"\n]+)['"]|import\(\s*['"]([^'"\n]+)['"]\s*\)/g
-  for (let m; (m = re.exec(code)); ) out.push(m[1] ?? m[2])
+  for (let m; (m = re.exec(bare)); ) out.push(m[1] ?? m[2])
   return out
 }
 

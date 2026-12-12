@@ -9,7 +9,9 @@
  * 以前的 cn.webTarget（网站 → 一篇 / 收件箱 / 文件夹）第一次读时搬过来就删掉。
  */
 import { useSyncExternalStore } from 'react'
-import { bookPrefix } from '../../shared/read-along'
+import { bookPrefix, stripHash } from '../../shared/read-along'
+import { normalizeClip } from '../../shared/plugins/clip'
+import { pluginInfo } from '../plugins/host'
 import { videoOf, watchUrl } from '../../shared/video'
 import { notesOfUrl, pairsNow, usePairs } from '../read-along/store'
 
@@ -103,11 +105,13 @@ export function startDir(url: string, inbox: string, have: (dir: string) => bool
 
 /**
  * 配对写什么（笔记属性 read-along 的值）：视频网站（YouTube、B 站）一个视频一篇，写这个视频的网址；别的网站整个网站一篇，写网站根
- * （2026-11-27 晚用户定：剪藏去处交付页第 6 件选 2）
+ * （2026-11-27 晚用户定：剪藏去处交付页第 6 件选 2）；剪藏设置里「新配对的范围」选了只这一页时写这一页的网址
  */
 export function pairKey(url: string): string {
   const v = videoOf(url)
-  return v ? watchUrl(v) : bookPrefix(url)
+  if (v) return watchUrl(v)
+  // 剪藏设置 › 配对「新配对的范围」选了只这一页（task-m73jf）：写这一页的网址
+  return normalizeClip(pluginInfo('clip')?.settings).scope === 'page' ? stripHash(url) : bookPrefix(url)
 }
 
 /**

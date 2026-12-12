@@ -27,7 +27,7 @@ test.beforeEach(() => {
 
 const env = () => ({ CN_WEREAD_ORIGIN: fake.base })
 const web = (page: Page) => page.getByRole('complementary', { name: '网页' })
-const webTabs = (page: Page) => web(page).getByRole('tablist', { name: '网页标签' }).getByRole('tab')
+const webTabs = (page: Page) => web(page).getByRole('tablist', { name: '标签页' }).getByRole('tab')
 const entry = (page: Page) => rail(page).getByRole('button', { name: '微信读书' })
 const withFrame = (frame: 'a' | 'b', skin = 'sky') => (vault: string) => {
   const ud = join(dirname(vault), 'user-data')
@@ -110,7 +110,7 @@ test('风格 A：设置里「还没登录 · 在右栏打开登录」→ 右栏�
   const { page } = run
   try {
     await page.keyboard.press('Meta+,')
-    await page.getByRole('button', { name: '插件' }).click()
+    await page.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '插件' }).click()
     const sec = page.getByRole('region', { name: '微信读书' })
     const acct = sec.getByRole('group', { name: '微信读书登录' })
     await expect(acct).toContainText('未登录微信读书')
@@ -146,7 +146,7 @@ test('风格 B：设置弹窗里「在右栏打开登录」关掉弹窗、右栏
   const { page } = run
   try {
     await page.keyboard.press('Meta+,')
-    await page.getByRole('button', { name: '插件' }).click()
+    await page.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '插件' }).click()
     const acct = page.getByRole('region', { name: '微信读书' }).getByRole('group', { name: '微信读书登录' })
     await expect(acct).toContainText('未登录微信读书')
     await shot(run, 'weread-settings-out-dark')
@@ -187,7 +187,7 @@ test('右竖条「微信读书」：在网页下面；点开书架，再点收�
     await expect(webTabs(page)).toHaveCount(1)
     await expect.poll(() => guest(page, 'location.pathname')).toBe(READER)
     // 开一个别的网页，再点「微信读书」：切回那个标签
-    await web(page).locator('button.wnew').click()
+    await web(page).locator('button.vt-new').click()
     await expect(webTabs(page)).toHaveCount(2)
     await expect(entry(page)).toHaveAttribute('aria-pressed', 'false')
     await entry(page).click()
@@ -196,7 +196,7 @@ test('右竖条「微信读书」：在网页下面；点开书架，再点收�
     await expect.poll(() => guest(page, 'location.pathname')).toBe(READER)
     // 设置里关掉微信读书插件：这一格没了
     await page.keyboard.press('Meta+,')
-    await page.getByRole('button', { name: '插件' }).click()
+    await page.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '插件' }).click()
     await page.getByRole('region', { name: '微信读书' }).getByRole('switch', { name: '启用 微信读书' }).click()
     await page.keyboard.press('Escape')
     await expect.poll(labels).toEqual(['笔记', '大纲', '相关', '网页', '记录', '自动化', '历史'])

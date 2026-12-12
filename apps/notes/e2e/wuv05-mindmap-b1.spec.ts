@@ -623,7 +623,7 @@ test('⑤ 只看这一枝：⌥↵ 进，胶囊写从哪来，只画这一枝；
   }
 })
 
-test('① 键能改：设置 › 快捷键「导图里」一段，把「加父主题」改成 ⌥⌘P，导图里按新键加父主题、旧键 ⌘↵ 不再做事；右键菜单写新键；焦点在导图上 ⌘K 照样开', async () => {
+test('① 键能改：设置 › 快捷键「导图里」一段，把「加父主题」改成 ⌥⌘U（⌥⌘P 是剪藏插件打开配对笔记的键），导图里按新键加父主题、旧键 ⌘↵ 不再做事；右键菜单写新键；焦点在导图上 ⌘K 照样开', async () => {
   const run = await launch(B1_FILES, { CN_AI_FAKE: '1' })
   const { page } = run
   const dlg = page.getByRole('dialog', { name: '设置' })
@@ -635,8 +635,8 @@ test('① 键能改：设置 › 快捷键「导图里」一段，把「加父�
     await expect(row).toContainText('导图：加父主题')
     await expect(row).toContainText('导图里')
     await row.getByRole('button', { name: '改 导图：加父主题 的快捷键' }).click()
-    await page.keyboard.press('Alt+Meta+KeyP')
-    await expect(row.locator('.sa-keyb')).toHaveText('⌥⌘P')
+    await page.keyboard.press('Alt+Meta+KeyU')
+    await expect(row.locator('.sa-keyb')).toHaveText('⌥⌘U')
     await page.keyboard.press('Escape')
     await expect(dlg).toHaveCount(0)
 
@@ -645,7 +645,7 @@ test('① 键能改：设置 › 快捷键「导图里」一段，把「加父�
     await page.keyboard.press('Meta+Enter')
     await page.waitForTimeout(300)
     expect(read(run)).toBe(before)
-    await page.keyboard.press('Alt+Meta+KeyP')
+    await page.keyboard.press('Alt+Meta+KeyU')
     await page.getByRole('textbox', { name: '节点的字' }).fill('表示')
     await page.keyboard.press('Enter')
     await expect.poll(() => read(run)).toContain('  - 表示\n    - 矩阵表示 <!--')
@@ -653,7 +653,7 @@ test('① 键能改：设置 › 快捷键「导图里」一段，把「加父�
     await node(page, '例子').click({ button: 'right' })
     await openedMenu(run)
     const accel = await run.app.evaluate(() => (globalThis as unknown as { cnMenu: { menu: Electron.Menu } }).cnMenu.menu.items.find((i) => i.label === '加父主题')!.accelerator)
-    expect(accel).toBe('Alt+Command+P')
+    expect(accel).toBe('Alt+Command+U')
     await dismissMenu(run)
 
     // 焦点在导图上：导图只拦自己的键，⌘K 照样开搜索

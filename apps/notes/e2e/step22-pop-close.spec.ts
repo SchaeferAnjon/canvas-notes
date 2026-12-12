@@ -1,7 +1,7 @@
 // 右栏弹层点网页正文、在网页里按 Esc 也收起（录屏 ① CN-43）：翻译菜单、书签和历史都走同一个「点外面收起」。
 import { expect, test, type Page } from '@playwright/test'
 import { createServer, type Server } from 'node:http'
-import { launch, rail, type Running } from './app'
+import { launch, rail, type Running, trIcon } from './app'
 
 let server: Server
 let base: string
@@ -19,7 +19,8 @@ test.beforeAll(async () => {
 test.afterAll(() => server.close())
 
 const web = (page: Page) => page.getByRole('complementary', { name: '网页' })
-const trMenu = (page: Page) => page.getByRole('dialog', { name: '双语翻译' })
+// 小箭头开的是「视频和翻译」的小窗（原来的翻译菜单并进来了，task-m73jf）
+const trMenu = (page: Page) => page.getByRole('dialog', { name: '视频和翻译', exact: true })
 const guest = (page: Page, code: string): Promise<unknown> =>
   page.evaluate((c) => (document.querySelector('.right.web webview.on') as unknown as { executeJavaScript(c: string): Promise<unknown> }).executeJavaScript(c), code)
 async function guestRect(page: Page, id: string) {
@@ -46,7 +47,7 @@ test('翻译菜单：点网页正文收起；拖选正文时收起、剪藏小�
     await addr.press('Enter')
     await expect.poll(() => guest(page, 'document.readyState + "|" + location.href')).toBe(`complete|${base}/bush`)
     const openTr = async () => {
-      await web(page).getByRole('button', { name: '翻译选项' }).click()
+      await trIcon(page).click()
       await expect(trMenu(page)).toBeVisible()
     }
     // 正文里离弹层远的地方（弹层盖着网页上半截）

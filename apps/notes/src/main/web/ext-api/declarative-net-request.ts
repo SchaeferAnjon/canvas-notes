@@ -9,13 +9,13 @@
  * 快：每个规则集编好、建好索引（dnr-match.ts 的 indexRules）就留着，规则变了才重建那一份；一个请求不再把几万条规则重新拼一遍、逐条比（task-hvl0d）。
  * 没有一条改头规则时，发请求头、收响应头那两处直接放行，不再判定。
  */
-import type { Session } from 'electron'
+import type { Session, WebFrameMain } from 'electron'
 import { mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { atomicWriteSync } from '@cn/atomic'
 import { webRequestChain } from '../web-request-chain'
-import { applyHeaderOps, compileRule, decide, type CompiledRule, type ExtRules, hostPermits, indexRules, type Matched, ruleOf, type Request, type ResourceType, resourceTypeOf, type Rule } from './dnr-match'
+import { applyHeaderOps, compileRule, REQUEST_HEADER_APPEND, decide, type CompiledRule, type ExtRules, type FrameAllow, hostPermits, indexRules, type Matched, type Outcome, ruleOf, type Request, type ResourceType, resourceTypeOf, type Rule } from './dnr-match'
 import type { Register } from './index'
 
 const DYNAMIC = '_dynamic'
@@ -64,6 +64,8 @@ function compileAll(rules: unknown, where: string): CompiledRule[] {
 export function setupDeclarativeNetRequest(ses: Session, dir: string, emit: (extId: string, event: string, ...args: unknown[]) => void) {
   mkdirSync(dir, { recursive: true })
   const exts = new Map<string, ExtState>()
+  /** 每个框架（进程 id:框架 id）现在的网址对上的 allowAllRequests，见 frameAllowOf */
+  const frameAllowCache = new Map<string, { url: string; allow: FrameAllow[] }>()
   const fileOf = (id: string) => {
     if (!/^[a-p]{32}$/.test(id) && !/^[\w-]{1,64}$/.test(id)) throw new Error('插件 id 不对')
     return join(dir, `${id}.json`)
@@ -152,9 +154,12 @@ export function setupDeclarativeNetRequest(ses: Session, dir: string, emit: (ext
 
   /** 有改头规则的那几份（没有的话发请求头、收响应头时不用判定） */
   const modifies = new WeakSet<ExtRules>()
+  /** 有 allowAllRequests 规则的那几份（没有的话不用看请求是哪个框架发的） */
+  const allowsAll = new WeakSet<ExtRules>()
   const view = (s: ExtState, rules: ExtRules['rules']): ExtRules => {
     const v: ExtRules = { extensionId: s.extensionId, hostAccess: (u) => hostPermits(s.hostPatterns, u), needsHostForAll: s.needsHostForAll, rules, index: indexRules(rules) }
     if (rules.some((r) => r.rule.action.type === 'modifyHeaders')) modifies.add(v)
+    if (rules.some((r) => r.rule.action.type === 'allowAllRequests')) allowsAll.add(v)
     return v
   }
   /**
@@ -183,6 +188,7 @@ export function setupDeclarativeNetRequest(ses: Session, dir: string, emit: (ext
   function changed(s: ExtState, rulesetId?: string) {
     if (rulesetId) s.views.delete(rulesetId)
     s.cache = undefined
+    frameAllowCache.clear()
   }
 
   const all = () => {
@@ -191,21 +197,74 @@ export function setupDeclarativeNetRequest(ses: Session, dir: string, emit: (ext
     return out
   }
 
-  const requestOf = (d: { url: string; method: string; resourceType: string; initiatorOrigin?: string; webContents?: Electron.WebContents; webContentsId?: number }): Request => ({
-    url: d.url,
-    method: d.method,
-    type: resourceTypeOf(d.resourceType),
-    ...(d.initiatorOrigin && d.initiatorOrigin !== 'null' ? { initiator: d.initiatorOrigin } : {}),
-    tabId: d.webContents && !d.webContents.isDestroyed() && d.webContents.getType() === 'webview' ? (d.webContentsId ?? -1) : -1,
-  })
   const handled = (url: string) => /^(https?|wss?):/i.test(url)
 
+  /**
+   * allowAllRequests（Chrome 的做法）：一个框架的网页（整页或 iframe）对上了 allowAllRequests，这个框架和它里面的框架发的所有请求都按这条的优先级放行。
+   * AdBlock 的「在这个网站上不拦」就是加一条 allowAllRequests：以前只放行了网页本身，网页里的广告照样被拦（0.5.18 起，task-16jb3）。
+   * 和 Chrome 一样拿框架现在的网址、上一层框架的源当发起方来比；按框架和它的网址记着比过的结果（frameAllowCache），规则变了全扔掉
+   */
+  const ownAllow = (rules: ExtRules[], f: WebFrameMain, tabId: number): FrameAllow[] => {
+    const key = `${f.processId}:${f.routingId}`
+    const url = f.url
+    const hit = frameAllowCache.get(key)
+    if (hit && hit.url === url) return hit.allow
+    const parent = f.parent
+    const origin = parent?.origin
+    const allow = handled(url) ? (decide(rules, { url, method: 'get', type: parent ? 'sub_frame' : 'main_frame', ...(origin && origin !== 'null' ? { initiator: origin } : {}), tabId }).allowAll ?? []) : []
+    if (frameAllowCache.size > 500) frameAllowCache.clear()
+    frameAllowCache.set(key, { url, allow })
+    return allow
+  }
+  /** 发请求的框架往上每一层的网页对上的 allowAllRequests，每个插件留优先级最高的。整页请求不算（它自己对上才算）；iframe 的网页请求从上一层框架算起 */
+  const frameAllowOf = (rules: ExtRules[], type: ResourceType, frame: WebFrameMain | null | undefined, tabId: number): FrameAllow[] | undefined => {
+    if (type === 'main_frame' || !frame || !rules.some((r) => allowsAll.has(r))) return undefined
+    const best = new Map<string, FrameAllow>()
+    for (let f: WebFrameMain | null = type === 'sub_frame' ? frame.parent : frame; f; f = f.parent) {
+      for (const a of ownAllow(rules, f, tabId)) {
+        const cur = best.get(a.extensionId)
+        if (!cur || (a.rule.priority ?? 1) > (cur.rule.priority ?? 1)) best.set(a.extensionId, a)
+      }
+    }
+    return best.size ? [...best.values()] : undefined
+  }
+
+  const requestOf = (rules: ExtRules[], d: { url: string; method: string; resourceType: string; initiatorOrigin?: string; webContents?: Electron.WebContents; webContentsId?: number; frame?: WebFrameMain | null }): Request => {
+    const type = resourceTypeOf(d.resourceType)
+    const tabId = d.webContents && !d.webContents.isDestroyed() && d.webContents.getType() === 'webview' ? (d.webContentsId ?? -1) : -1
+    const frameAllow = frameAllowOf(rules, type, d.frame, tabId)
+    return {
+      url: d.url,
+      method: d.method,
+      type,
+      ...(d.initiatorOrigin && d.initiatorOrigin !== 'null' ? { initiator: d.initiatorOrigin } : {}),
+      tabId,
+      ...(frameAllow ? { frameAllow } : {}),
+    }
+  }
+
   const chain = webRequestChain(ses)
+  /**
+   * 一个请求只判定一次（Chrome 也是发请求前算好，发请求头、收响应头时接着用）：有改头规则时记下发请求前的结果，
+   * 键是请求 id 和网址（跳转后网址变了重新算）。bilibili 的打点网址几万字，一个请求判三遍主进程白忙（task-16jb3）。
+   * 收到响应头就扔；被拦、出错的请求到不了那一步，记多了从最早的扔
+   */
+  const outcomes = new Map<string, Outcome>()
+  const OUTCOMES_KEEP = 1000
+  const outcomeOf = (rules: ExtRules[], d: Parameters<typeof requestOf>[1] & { id: number }): Outcome => {
+    const hit = outcomes.get(`${d.id} ${d.url}`)
+    return hit ?? decide(rules, requestOf(rules, d))
+  }
+
   chain.onBeforeRequest((d, done) => {
     const rules = handled(d.url) ? all() : []
     if (!rules.length) return done({})
-    const req = requestOf(d)
+    const req = requestOf(rules, d)
     const out = decide(rules, req)
+    if (!out.cancel && !out.redirectUrl && rules.some((r) => modifies.has(r))) {
+      outcomes.set(`${d.id} ${d.url}`, out)
+      if (outcomes.size > OUTCOMES_KEEP) outcomes.delete(outcomes.keys().next().value!)
+    }
     const now = Date.now()
     for (const m of out.matched) {
       const s = exts.get(m.extensionId)
@@ -224,25 +283,26 @@ export function setupDeclarativeNetRequest(ses: Session, dir: string, emit: (ext
   chain.onBeforeSendHeaders((d, done) => {
     const rules = handled(d.url) ? all() : []
     if (!rules.some((r) => modifies.has(r))) return done({})
-    const ops = decide(rules, requestOf(d)).requestHeaders.map((x) => x.op)
+    const ops = outcomeOf(rules, d).requestHeaders
     if (!ops.length) return done({})
     const names = new Map<string, string>()
     const map = new Map<string, string[]>()
     for (const [k, v] of Object.entries(d.requestHeaders)) (names.set(k.toLowerCase(), k), map.set(k.toLowerCase(), [v]))
-    for (const op of ops) if (!names.has(op.header.toLowerCase())) names.set(op.header.toLowerCase(), op.header)
+    for (const { op } of ops) if (!names.has(op.header.toLowerCase())) names.set(op.header.toLowerCase(), op.header)
     applyHeaderOps(ops, map)
-    // 请求头一个名字一个值：append 的照 Chrome 用逗号接起来
-    done({ requestHeaders: Object.fromEntries([...map].map(([k, v]) => [names.get(k)!, v.join(', ')])) })
+    // 请求头一个名字一个值：append 的照 Chrome 接在原来的值后面，分隔看是哪个头（cookie 用「; 」，user-agent 用空格，别的用「, 」）
+    done({ requestHeaders: Object.fromEntries([...map].map(([k, v]) => [names.get(k)!, v.join(Object.hasOwn(REQUEST_HEADER_APPEND, k) ? REQUEST_HEADER_APPEND[k] : ', ')])) })
   })
   chain.onHeadersReceived((d, done) => {
     const rules = handled(d.url) ? all() : []
     if (!rules.some((r) => modifies.has(r))) return done({})
-    const ops = decide(rules, requestOf(d)).responseHeaders.map((x) => x.op)
+    const ops = outcomeOf(rules, d).responseHeaders
+    outcomes.delete(`${d.id} ${d.url}`)
     if (!ops.length) return done({})
     const names = new Map<string, string>()
     const map = new Map<string, string[]>()
     for (const [k, v] of Object.entries(d.responseHeaders ?? {})) (names.set(k.toLowerCase(), k), map.set(k.toLowerCase(), [...(map.get(k.toLowerCase()) ?? []), ...v]))
-    for (const op of ops) if (!names.has(op.header.toLowerCase())) names.set(op.header.toLowerCase(), op.header)
+    for (const { op } of ops) if (!names.has(op.header.toLowerCase())) names.set(op.header.toLowerCase(), op.header)
     applyHeaderOps(ops, map)
     done({ responseHeaders: Object.fromEntries([...map].map(([k, v]) => [names.get(k)!, v])) })
   })

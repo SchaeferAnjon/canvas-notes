@@ -309,12 +309,14 @@ export const CHECKS: Record<string, Check> = {
   'web-new-tab': {
     async check(k, _c, p) {
       // 网页那一格藏在别的标签后面时标签还在：连藏着的一起数
-      const tabs = k.run.page.locator('aside.right.web button[aria-label="关闭网页标签页"]')
+      const tabs = k.run.page.locator('aside.right.web .vt-tab')
       const n = await tabs.count()
       await p()
       await expect(web(k.run.page)).toBeVisible(T)
       await expect(tabs).toHaveCount(Math.max(n + 1, 1), T)
-      await tabs.last().click()
+      // 竖排标签条：指着新开的那个弹出、出 ×（task-xk3cn）
+      await tabs.last().hover()
+      await tabs.last().getByRole('button', { name: '关闭标签页' }).click()
       await expect(tabs).toHaveCount(n, T)
     },
   },

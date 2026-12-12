@@ -1,7 +1,7 @@
 import { composing } from '../../ime'
 /**
- * 设置 › 插件 › 双语翻译（spec 第 5 节）：翻译用什么（自动 / 指定一个、顺序、各家状态、API Key、测试连接、试一句），
- * 默认怎么翻（和网页里菜单是同一份），缓存。Key 只在主进程：这里只拿得到「有没有、最后 4 位」。
+ * 设置 › 视频和翻译 › 翻译服务（spec 第 5 节）：翻译用什么（自动 / 指定一个、顺序、各家状态、API Key、测试连接、试一句），字幕和网页用同一家。
+ * 默认怎么翻、缓存在「常规」那一页（pages.tsx）。Key 只在主进程：这里只拿得到「有没有、最后 4 位」。
  */
 import { Codicon } from '@cn/design'
 import { useEffect, useRef, useState } from 'react'
@@ -11,15 +11,12 @@ import {
   errorTitle,
   HOW_INSTALL,
   HOW_LOGIN,
-  LANGS,
   normalizeTranslate,
   STATE_TEXT,
-  STYLES,
   type TrEngineId,
   type TrError,
 } from '../../../shared/plugins/translate'
 import type { PluginInfo } from '../../../shared/plugins'
-import { Toggle } from '../../Settings'
 import { errText, webHost } from '../host'
 import { EngineLogo, type EnginesInfo, focusRow, ID, useEngines } from './shared'
 
@@ -37,17 +34,15 @@ type TestResult = { run: true } | { ok: true; ms: number; text: string; who?: st
 
 const secs = (ms: number) => `${(ms / 1000).toFixed(1)} 秒`
 
-export function TranslateSettingsPane({ info, onChange, onNotice }: { info: PluginInfo; onChange(patch: Record<string, unknown>): void; onNotice(t: string): void }) {
+export function EnginePane({ info, onChange, onNotice }: { info: PluginInfo; onChange(patch: Record<string, unknown>): void; onNotice(t: string): void }) {
   const s = normalizeTranslate(info.settings)
   const [engines, setEngines, reload] = useEngines(true, [s.engineMode, s.pick, s.engineOrder.join()])
   const [open, setOpen] = useState<{ id: TrEngineId; how?: boolean } | null>(focusRow.id ? { id: focusRow.id, how: focusRow.how } : null)
-  const [cached, setCached] = useState<number | null>(null)
   const [tryRes, setTryRes] = useState<TestResult | null>(null)
   const [drag, setDrag] = useState<TrEngineId | null>(null)
 
   useEffect(() => {
     focusRow.id = null
-    void window.cnPlugins.call<{ cached: number }>(ID, 'stats').then((r) => setCached(r.cached), () => undefined)
   }, [])
 
   const list = engines?.list ?? []
@@ -63,9 +58,6 @@ export function TranslateSettingsPane({ info, onChange, onNotice }: { info: Plug
 
   return (
     <>
-      <h4 className="trs-h">
-        翻译引擎<span>按批翻译；已翻译的段落缓存在本机</span>
-      </h4>
       {none && (
         <div className="trs-none">
           <NoneBox reason={none.raw} onKey={() => setOpen({ id: 'deepseek' })} onHow={() => setOpen({ id: 'claude', how: true })} />
@@ -130,72 +122,6 @@ export function TranslateSettingsPane({ info, onChange, onNotice }: { info: Plug
       </div>
       {tryRes && <ResultLine r={tryRes} what={(t) => `${t.who}答的 · ${secs(t.ms)} · eigenvalue → ${t.text}`} />}
 
-      <h4 className="trs-h">
-        默认翻译设置<span>网页中的更改同步到此处</span>
-      </h4>
-      <div className="pair">
-        <span>目标语言</span>
-        <select aria-label="目标语言" value={s.target} onChange={(e) => onChange({ target: e.target.value })}>
-          {LANGS.map((l) => (
-            <option key={l.code} value={l.code}>
-              {l.name}
-            </option>
-          ))}
-        </select>
-        <span className="note plug-inline">网页本身就是这种语言时，中文翻成英文，别的翻成简体中文</span>
-      </div>
-      <div className="pair">
-        <span>显示</span>
-        <div className="seg" role="radiogroup" aria-label="译文怎么显示">
-          {(
-            [
-              ['below', '对照'],
-              ['only', '只看译文'],
-            ] as const
-          ).map(([id, name]) => (
-            <button key={id} type="button" role="radio" aria-checked={s.display === id} className={s.display === id ? 'on' : ''} onClick={() => onChange({ display: id })}>
-              {name}
-            </button>
-          ))}
-        </div>
-        <span className="sp" />
-        <span>样式</span>
-        <select aria-label="译文样式" value={s.style} disabled={s.display === 'only'} onChange={(e) => onChange({ style: e.target.value })}>
-          {STYLES.map((x) => (
-            <option key={x.id} value={x.id}>
-              {x.name}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="pair">
-        <span className="wide">整页剪藏包含译文</span>
-        <span className="sp" />
-        <Toggle on={s.clipWithTranslation} label="整页剪藏包含译文" onChange={(v) => onChange({ clipWithTranslation: v })} />
-      </div>
-      <p className="note trs-note">关闭：仅保存原文。开启：每段原文下方附一段译文（md 中为「&gt; 」引用），只看译文时也保存原文。</p>
-
-      <p className="note trs-note">
-        {`翻译缓存${cached !== null ? `（${cached} 段）` : ''}`}
-        {!!cached && (
-          <button
-            type="button"
-            className="tr-lnk"
-            onClick={async () => {
-              try {
-                await window.cnPlugins.call(ID, 'clearCache')
-                setCached(0)
-                onNotice('翻译缓存清空了')
-              } catch (e) {
-                onNotice(errText(e))
-              }
-            }}
-          >
-            <Codicon name="trash" size={11} />
-            清空
-          </button>
-        )}
-      </p>
     </>
   )
 }

@@ -41,6 +41,7 @@ remove graph-scatter
 rss radio-tower
 notebook-template
 thumbsdown cloud
+mute unmute
 `.split(/\s+/).filter(Boolean)
 
 const body = USED.map((n) => {

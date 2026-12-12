@@ -68,7 +68,7 @@ test.beforeAll(async () => {
 test.afterAll(() => server.close())
 
 const web = (page: Page) => page.getByRole('complementary', { name: '网页' })
-const webTabs = (page: Page) => web(page).getByRole('tablist', { name: '网页标签' }).getByRole('tab')
+const webTabs = (page: Page) => web(page).getByRole('tablist', { name: '标签页' }).getByRole('tab')
 const strip = (page: Page) => web(page).getByRole('region', { name: '视频条' })
 const A = () => `${base}/watch?v=autoplayAA`
 const B = () => `${base}/watch?v=autoplayBB`
@@ -95,6 +95,10 @@ async function clickInPage(page: Page, selector: string) {
     (s) => (document.querySelector('.right.web webview.on') as unknown as { executeJavaScript(c: string): Promise<unknown> }).executeJavaScript(`(() => { const b = document.querySelector(${JSON.stringify(s)}).getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 } })()`),
     selector,
   )) as { x: number; y: number }
+  // 鼠标先挪进网页、等左边竖排标签条收回（弹出时盖在网页左边，task-xk3cn），再点。收回有 150 毫秒的动画：
+  // 等它缩回 40 宽（只等弹出的样子去掉不够，机器忙时动画还没走完，点在还没缩回去的条子上）
+  await page.mouse.move(view.x + view.width - 8, view.y + r.y, { steps: 3 })
+  await expect.poll(async () => Math.round((await page.locator('.right.web nav.vt').boundingBox())!.width)).toBe(40)
   await page.mouse.click(view.x + r.x, view.y + r.y)
 }
 
@@ -123,7 +127,7 @@ test('重开软件：记住的网页标签里的视频都停着、不出声；�
     await expect(webTabs(page)).not.toHaveCount(0)
     await goTo(page, A())
     await expect(strip(page)).toBeVisible({ timeout: 15_000 })
-    await web(page).getByRole('button', { name: '新网页' }).click()
+    await web(page).getByRole('button', { name: '新标签页' }).click()
     await goTo(page, B())
     await expect(webTabs(page)).toHaveCount(2)
     await expect(webTabs(page).nth(1)).toHaveAttribute('aria-selected', 'true')
@@ -275,7 +279,7 @@ test.describe('真 YouTube（要上网，不登录）', () => {
       await goTo(page, YT2)
       await page.waitForTimeout(4000)
       await rejectConsent(run)
-      await web(page).getByRole('button', { name: '新网页' }).click()
+      await web(page).getByRole('button', { name: '新标签页' }).click()
       await goTo(page, YT1)
       await expect(strip(page)).toBeVisible({ timeout: 60_000 })
       await page.waitForTimeout(3000)

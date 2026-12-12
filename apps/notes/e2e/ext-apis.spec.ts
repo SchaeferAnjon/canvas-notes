@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { launch, rail, webMore, rmRoot } from './app'
+import { launch, rail, webMore, rmRoot, widenRight } from './app'
 import { installExtension, pickImport } from './fake-chrome-data'
 import { makeFakeChrome } from './fake-chrome'
 import { solidPng } from './fixtures/png'
@@ -170,6 +170,9 @@ test('补的 Chrome 插件接口：offscreen 能和后台通信、declarativeNet
 
     // 侧边栏：插件说了「点按钮开侧边栏」，点它的按钮开在网页右边；关掉
     // 新装的插件按钮默认就在网页栏那排
+    // 我们自己的彩色插件（双语翻译、拦广告，task-m73jf）排在 Chrome 插件前面、固定显示；照设计页 380 宽时 Chrome 插件先收进拼图。
+    // 地址栏那一排照 Chrome 重排（拿掉横排标签、「ab ⌄」、引号）以前，右栏拉宽 60 给这两颗腾出地方，下面照旧量 Chrome 插件
+    await widenRight(page, 60)
     await web(page).getByRole('toolbar', { name: '插件按钮' }).getByRole('button', { name: '规则测试插件' }).click()
     const side = page.getByRole('region', { name: '侧边栏' })
     await expect(side).toBeVisible()
@@ -192,7 +195,7 @@ test('补的 Chrome 插件接口：offscreen 能和后台通信、declarativeNet
     await sash.dblclick()
     await expect.poll(async () => Math.round((await side.boundingBox())!.width)).toBe(Math.round(w0))
     // 侧边栏不是网页标签：标签还是一个
-    await expect(web(page).getByRole('tablist', { name: '网页标签' }).getByRole('tab')).toHaveCount(1)
+    await expect(web(page).getByRole('tablist', { name: '标签页' }).getByRole('tab')).toHaveCount(1)
     await side.getByRole('button', { name: '关闭侧边栏' }).click()
     await expect(side).toHaveCount(0)
     await expect.poll(() => reported('panel-closed')).toEqual(['panel.html'])

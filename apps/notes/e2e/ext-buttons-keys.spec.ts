@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { launch, rail, rmRoot, webMore } from './app'
+import { launch, rail, rmRoot, webMore, trIcon } from './app'
 import { pressInWeb } from './keys-checks'
 import { installExtension, pickImport } from './fake-chrome-data'
 import { makeFakeChrome } from './fake-chrome'
@@ -208,7 +208,7 @@ test('Chrome 插件的按钮（关上、按网页亮、换图、角标）、快�
     await pressInWeb(run, '⌥⇧K')
     await expect.poll(() => reported('cmd')).toEqual([['say-hi', '/show']])
     await pressInWeb(run, '⌥A')
-    await expect(web(page).getByRole('button', { name: '双语翻译' }).first()).toHaveAttribute('aria-pressed', 'true')
+    await expect(trIcon(page)).toHaveClass(/\blit\b/)
     await pressInWeb(run, '⌥A')
     await page.waitForTimeout(500)
     expect(reported('cmd')).toEqual([['say-hi', '/show']])

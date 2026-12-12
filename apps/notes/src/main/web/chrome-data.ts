@@ -286,6 +286,37 @@ export async function copyExtension(src: string, dest: string): Promise<void> {
   await rename(tmp, dest)
 }
 
+/**
+ * 插件在 Chrome 里存的东西（chrome.storage.local / sync、IndexedDB）拷进内置浏览器分区（storagePath，Electron 和 Chrome 放的位置、格式一样），
+ * 从 Chrome 搬过来就像 Chrome 重开一次、插件本来就装着：设置、油猴的脚本、AdBlock 的允许名单都在，插件也不把自己当成刚装上。
+ * 不拷的话插件看存储是空的：油猴开「已更新」页，PrintFriendly 开注册页（它们看的是自己存的版本号、AlreadyShownIntro，task-16jb3）。
+ * 分区里已经有这个插件的存储（导入过、在软件里用过）就不动，再导入不把软件里改过的盖掉。Chrome 开着时拷的是那一刻的样子，LevelDB 下次打开时会把没写完的日志补上
+ */
+export async function copyExtensionStorage(profileId: string, id: string, storagePath: string): Promise<string[]> {
+  const from = profileDir(profileId)
+  const copied: string[] = []
+  for (const rel of [join('Local Extension Settings', id), join('Sync Extension Settings', id), join('IndexedDB', `chrome-extension_${id}_0.indexeddb.leveldb`), join('IndexedDB', `chrome-extension_${id}_0.indexeddb.blob`)]) {
+    const src = join(from, rel)
+    const dest = join(storagePath, rel)
+    try {
+      await stat(dest)
+      continue
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
+    }
+    try {
+      await stat(src)
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') continue
+      throw e
+    }
+    // LOCK 是 Chrome 开着时占着的锁，不拷
+    await cp(src, dest, { recursive: true, errorOnExist: false, filter: (f) => !f.endsWith('/LOCK') })
+    copied.push(rel)
+  }
+  return copied
+}
+
 const icons = new Map<string, Promise<string | undefined>>()
 
 /**

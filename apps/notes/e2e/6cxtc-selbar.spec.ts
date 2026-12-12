@@ -13,7 +13,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { editorText, launch, openNote, pane, rail, type Running, tabOn, waitSaved, webAboveAi, widenRight } from './app'
+import { editorText, launch, openNote, pane, rail, type Running, tabOn, waitSaved, webAboveAi, widenRight, trIcon } from './app'
 import { d2l, type D2l, P1, P1_LAST, P2, P2_PART } from './fixtures/d2l-pandas'
 import { LECTURE } from './fixtures/pdf'
 import { fragmentUrl } from '../src/shared/web-link'
@@ -683,16 +683,18 @@ test('术语表拿掉了：网页小条、⋯、翻译菜单、设置里都没�
     await openWeb(page, site.pandas)
     await widenRight(page, 200)
     // 翻译菜单里没有「术语表」那一行
-    await web(page).getByRole('button', { name: '翻译选项' }).click()
-    const menu = page.getByRole('dialog', { name: '双语翻译' })
+    await trIcon(page).click()
+    const menu = web(page).getByRole('dialog', { name: '视频和翻译', exact: true })
     await expect(menu).toBeVisible()
     await expect(menu.getByLabel('术语表')).toHaveCount(0)
     await expect(menu).not.toContainText('术语表')
-    await page.keyboard.press('Escape')
-    // 设置 › 插件 › 双语翻译：没有术语表那一行
-    await page.keyboard.press('Meta+,')
-    const set = page.getByRole('dialog', { name: '设置' })
-    await set.getByRole('button', { name: '插件' }).click()
+    // 视频和翻译（原来的双语翻译合进来，task-m73jf）的设置整页：翻译的两页（常规、翻译服务）都没有术语表那一行
+    await menu.getByRole('button', { name: '视频和翻译 设置' }).click()
+    const set = page.getByRole('dialog', { name: '视频和翻译', exact: true })
+    await set.getByRole('navigation').getByRole('button', { name: '常规', exact: true }).click()
+    await expect(set.getByTestId('settings-head').locator('h2')).toHaveText('常规')
+    await expect(set).not.toContainText('术语表')
+    await set.getByRole('navigation').getByRole('button', { name: '翻译服务', exact: true }).click()
     // 默认只用 Claude Code（2026-11-25 起）时这一块是单选（radiogroup），自动换家时是列表
     await expect(set.getByRole('radiogroup', { name: '翻译引擎', exact: true })).toBeVisible()
     await expect(set).not.toContainText('术语表')

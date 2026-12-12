@@ -2,9 +2,11 @@ import { composing } from '../ime'
 import { keyFor, useKeys } from '../keys'
 /**
  * 网页栏顶上视频那一行（task-sta8n 方向 A「紧凑两档」，原型 /private/tmp/canvas-notes-webbar/proto.html#dir=a 的 .vr）：
- * 32 高，只有视频页才有：字幕、记下这一刻 ⌥S、框一块问 ⌥D、时间轴（刻度、问过的空心圆、播放头，点哪跳哪）、「N 个时刻 ▾」、记到哪。
- * 网页栏窄于 720 时快捷键提示和记到哪的名字收起；窄于 470 时只留图标、记到哪不摆。
- * 顶上收成一行时（WebPanel 的收起那一行）：记下这一刻、框一块问两颗图标和时刻数（VideoFoldTools），时间轴是那一行底边一根线（VideoHair）。
+ * 32 高，视频页上点了网页栏「视频和翻译」的图标（或按 ⌥V）才有（task-m73jf「点了才出现」，tools.ts）：
+ * 字幕、记下这一刻 ⌥S、框一块问 ⌥D、时间轴（刻度、问过的空心圆、播放头，点哪跳哪）、「N 个时刻 ▾」，右端「⋯」（开「视频和翻译」的小窗）和 ×（收起，同 ⌥V）。
+ * 原来右端的「剪藏到…」拿掉了，去剪藏的小窗（设计页「网页栏自己的插件」）。
+ * 网页栏窄于 720 时快捷键提示收起；窄于 470 时只留图标。
+ * 顶上收成一行时（WebPanel 的收起那一行）：记下这一刻、框一块问两颗图标和时刻数（VideoFoldTools），时间轴是那一行底边一根线（VideoHair），也是工具开着时才有。
  */
 import { Codicon } from '@cn/design'
 import { useDismiss } from '@cn/design/dismiss'
@@ -12,17 +14,15 @@ import { VIDEO_SUBS_EVENT } from '../settings/jump'
 import { useEffect, useRef, useState } from 'react'
 import { LANGS, langName, primary, SHORT } from '../../shared/plugins/translate'
 import { sttErrorView } from '../../shared/stt-errors'
-import { fmtTime, trackId, watchUrl } from '../../shared/video'
+import { fmtTime, trackId } from '../../shared/video'
 import { type MomentMark, type SubMode, type SubPlace, type VideoState } from '../../shared/video-api'
-import { setPluginSettings, webHost } from '../plugins/host'
+import { openPluginPopup, setPluginSettings, webHost } from '../plugins/host'
 import { settingsNow as trSettings } from '../plugins/translate/shared'
 import { Toggle } from '../Settings'
 import { destNow, saveMoment } from './actions'
-import { ClipMenu } from '../web/ClipMenu'
-import { useTargets } from '../web-notes/target'
-import { t as tNow } from '../../shared/i18n'
 import { startAsk } from './ask-card'
 import { setVideoSettings, useCenter, useSavedToast, useTick, useVideoSettings, useVideoState, videoHost, videoStateOf } from './store'
+import { setTools, useToolsShown } from './tools'
 import './video.css'
 
 const errText = (e: unknown) => String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
@@ -36,11 +36,13 @@ function short(code: string | null): string {
   return m[p] ?? SHORT[c] ?? (/^[a-z]/i.test(c) ? c.slice(0, 2) : c.slice(0, 1))
 }
 
-type Pop = null | 'subs' | 'dest' | 'moments'
+type Pop = null | 'subs' | 'moments'
 
 /** 弹层开着时：点外面、点进网页（视频）、按 esc 收起（公共的 useDismiss） */
-// 「剪藏到」菜单（ClipMenu）挂在 body 上、比这一行先登记（子组件的 effect 先跑）：点它不算点外面
-const useOutside = (ref: React.RefObject<HTMLElement | null>, pop: Pop, close: () => void) => useDismiss(!!pop, [ref], close, { esc: 'late', keep: '.shell-menu.cmenu' })
+const useOutside = (ref: React.RefObject<HTMLElement | null>, pop: Pop, close: () => void) => useDismiss(!!pop, [ref], close, { esc: 'late' })
+
+/** 「视频和翻译」插件的 id（翻译插件合成了「视频和翻译」，id 照旧，设置不用搬） */
+const PLUGIN = 'translate'
 
 /** 记下这一刻：按钮不留焦点，点完焦点回到视频，按空格是暂停 / 播放，不会再记一刻（CN-70） */
 const momentNow = (wcId: number) => {
@@ -54,6 +56,11 @@ const momentNow = (wcId: number) => {
 export type WebWidth = 'wide' | 'mid' | 'narrow'
 
 export function VideoRow({ wcId, width }: { wcId: number; width: WebWidth }) {
+  const on = useToolsShown(wcId)
+  return on ? <Row wcId={wcId} width={width} /> : null
+}
+
+function Row({ wcId, width }: { wcId: number; width: WebWidth }) {
   const st = useVideoState(wcId)
   const set = useVideoSettings()
   /** 记下这一刻、框一块问的键照命令表（设置 › 快捷键里改了跟着变） */
@@ -71,17 +78,12 @@ export function VideoRow({ wcId, width }: { wcId: number; width: WebWidth }) {
   }, [])
   const ref = useRef<HTMLDivElement>(null)
   useOutside(ref, pop, () => setPop(null))
-  const destBtn = useRef<HTMLButtonElement>(null)
-  useTargets()
 
   if (!st) return null
-  const dest = destNow(st)
   const on = set.mode !== 'off' && !st.off && st.subs === 'ready'
   const lab = subLabel(st, set.mode)
   const failed = trFailed(st)
   const keys = width === 'wide'
-  /** 记下这一刻、问 AI 记进哪篇：这个网站配对的那篇（剪藏去处重新设计，同地址栏小牌）；没配对时记的时候先问 */
-  const destLabel = dest ? tNow('剪藏到《{name}》', { name: dest.title }) : tNow('剪藏到…')
   return (
     <div className="vrow" ref={ref} role="region" aria-label="视频条" data-testid="web-row2">
       <button type="button" className={'vchip vsub' + (on ? ' on' : '') + (failed ? ' warn' : '')} aria-label="字幕" aria-haspopup="dialog" aria-expanded={pop === 'subs'} title={failed ? `${st.trFailed}句没翻成${st.trError ? `：${st.trError}` : ''}。点开再试一次` : '字幕：双语、翻成什么、放在哪'} onClick={() => setPop(pop === 'subs' ? null : 'subs')}>
@@ -115,23 +117,15 @@ export function VideoRow({ wcId, width }: { wcId: number; width: WebWidth }) {
         <span className="lbl">个时刻</span>
         <Codicon name="chevron-down" size={10} />
       </button>
-      {/* 剪藏到哪（同地址栏小牌，点开同一个「剪藏到」菜单）：网页栏窄于 720 只留图标 */}
-      <button
-        ref={destBtn}
-        type="button"
-        className={'vchip vdest' + (dest ? '' : ' none')}
-        aria-label={destLabel}
-        aria-haspopup="menu"
-        aria-expanded={pop === 'dest'}
-        data-tip={destLabel}
-        onClick={() => setPop(pop === 'dest' ? null : 'dest')}
-      >
-        <Codicon name={dest?.kind === 'board' ? 'layout' : 'go-to-file'} size={13} />
-        <span className="dn truncate">{dest ? dest.title : tNow('剪藏到…')}</span>
-        <Codicon name="chevron-down" size={10} />
+      {/* 右端：「⋯」开「视频和翻译」的小窗（视频页上点网页栏的图标是开关这一条，小窗只从这里开；原型窄于 470 不摆，这里一直摆，不然右栏默认 380 宽时开不了），
+          × 收起这一条（同 ⌥V） */}
+      <button type="button" className="wib vend" aria-label="视频和翻译" data-tip="视频和翻译" data-side="below" onClick={() => openPluginPopup(PLUGIN)}>
+        <Codicon name="ellipsis" size={14} />
+      </button>
+      <button type="button" className="wib vend" aria-label="隐藏视频工具" data-tip={`隐藏视频工具 ${K('video-tools') ?? ''}`.trim()} data-side="below" onClick={() => setTools(wcId, false)}>
+        <Codicon name="close" size={14} />
       </button>
       {pop === 'subs' && <SubMenu st={st} onClose={() => setPop(null)} />}
-      {pop === 'dest' && destBtn.current && <ClipMenu anchor={destBtn.current} url={watchUrl(st)} title={st.title} note={dest?.path ?? null} align="end" onClose={() => setPop(null)} />}
       {pop === 'moments' && <MomentsMenu st={st} wcId={wcId} onClose={() => setPop(null)} />}
     </div>
   )
@@ -139,6 +133,10 @@ export function VideoRow({ wcId, width }: { wcId: number; width: WebWidth }) {
 
 /** 收起那一行右边：记下这一刻、框一块问两颗图标（它们的键照样能按）和时刻数（点开是时刻弹层） */
 export function VideoFoldTools({ wcId }: { wcId: number }) {
+  return useToolsShown(wcId) ? <FoldTools wcId={wcId} /> : null
+}
+
+function FoldTools({ wcId }: { wcId: number }) {
   const st = useVideoState(wcId)
   const K = useKeys()
   const [pop, setPop] = useState<Pop>(null)
@@ -187,6 +185,8 @@ function subLabel(st: VideoState, mode: SubMode): { lead: string; rest: string }
 /** 刻度、播放到哪的那几样：秒 → 百分比、刚记的那根、悬停说什么 */
 function useMarks(st: VideoState, wcId: number) {
   const tick = useTick(wcId)
+  /** 设置 › 视频和翻译 › 视频工具「时间轴上的时刻」：只画刻度时问过的也画成刻度 */
+  const marks = useVideoSettings().marks
   const dur = st.duration || tick?.duration || 0
   // 刚记的那根亮一下：底部提示还在时它对着的那一秒
   const saved = useSavedToast()
@@ -198,7 +198,7 @@ function useMarks(st: VideoState, wcId: number) {
     const r = e.currentTarget.getBoundingClientRect()
     if (dur && r.width) videoHost()?.cmd(wcId, 'seek', Math.max(0, Math.min(dur, ((e.clientX - r.left) / r.width) * dur)))
   }
-  return { t: tick?.t ?? 0, pct, isNew, seekAt }
+  return { t: tick?.t ?? 0, pct, isNew, seekAt, asked: (m: MomentMark) => !!m.asked && marks === 'all' }
 }
 
 /** 悬停说的（原型）：「00:48 记下的」「02:27 问过：…」 */
@@ -206,7 +206,7 @@ const tipOf = (m: MomentMark) => (m.asked ? `${fmtTime(m.t)} 问过：${m.text ?
 
 /** 视频那一行中间的时间轴：一根线、播过的那段、每个时刻一根刻度（问过的是空心圆）、播放头；点哪跳哪，点刻度跳回那一秒 */
 function Track({ st, wcId }: { st: VideoState; wcId: number }) {
-  const { t, pct, isNew, seekAt } = useMarks(st, wcId)
+  const { t, pct, isNew, seekAt, asked } = useMarks(st, wcId)
   const [hover, setHover] = useState<MomentMark | null>(null)
   return (
     <div className="vtrack" data-testid="vtrack" aria-label="时刻刻度" onClick={seekAt}>
@@ -215,7 +215,7 @@ function Track({ st, wcId }: { st: VideoState; wcId: number }) {
         <button
           key={`${m.t}-${i}`}
           type="button"
-          className={'vmark' + (m.asked ? ' asked' : '') + (isNew(m) ? ' new' : '')}
+          className={'vmark' + (asked(m) ? ' asked' : '') + (isNew(m) ? ' new' : '')}
           style={{ left: pct(m.t) }}
           aria-label={tipOf(m)}
           onMouseEnter={() => setHover(m)}
@@ -239,17 +239,18 @@ function Track({ st, wcId }: { st: VideoState; wcId: number }) {
 /** 收起时视频那一行变成收起那一行底边的一根线：刻度还在，指着变粗，点哪跳哪 */
 export function VideoHair({ wcId }: { wcId: number }) {
   const st = useVideoState(wcId)
-  if (!st) return null
+  const on = useToolsShown(wcId)
+  if (!st || !on) return null
   return <HairLine st={st} wcId={wcId} />
 }
 
 function HairLine({ st, wcId }: { st: VideoState; wcId: number }) {
-  const { t, pct, isNew, seekAt } = useMarks(st, wcId)
+  const { t, pct, isNew, seekAt, asked } = useMarks(st, wcId)
   return (
     <div className="vhair" data-testid="vhair" aria-label="时刻刻度（收起）" onClick={seekAt}>
       <div className="vplayed" style={{ width: pct(t) }} />
       {st.moments.map((m, i) => (
-        <i key={`${m.t}-${i}`} className={'vmark' + (m.asked ? ' asked' : '') + (isNew(m) ? ' new' : '')} style={{ left: pct(m.t) }} title={tipOf(m)} />
+        <i key={`${m.t}-${i}`} className={'vmark' + (asked(m) ? ' asked' : '') + (isNew(m) ? ' new' : '')} style={{ left: pct(m.t) }} title={tipOf(m)} />
       ))}
     </div>
   )
@@ -498,15 +499,18 @@ function RawWords({ raw }: { raw: string }) {
 
 function MomentsMenu({ st, wcId, onClose }: { st: VideoState; wcId: number; onClose(): void }) {
   const [q, setQ] = useState('')
+  /** 设置 › 视频和翻译 › 视频工具「时刻列表」：按时间（从前往后）/ 按时间倒序 */
+  const latest = useVideoSettings().order === 'latest'
   const chapters = st.chapters.length ? st.chapters : [{ start: 0, title: '' }]
   const list = st.moments.filter((m) => !q.trim() || `${m.text ?? ''} ${m.note}`.toLowerCase().includes(q.trim().toLowerCase()))
   const groups = chapters
     .map((c, i) => {
       const end = chapters[i + 1]?.start ?? Infinity
-      const items = list.filter((m) => m.t >= c.start && m.t < end).sort((a, b) => b.t - a.t)
+      const items = list.filter((m) => m.t >= c.start && m.t < end).sort((a, b) => (latest ? b.t - a.t : a.t - b.t))
       return { c, items }
     })
     .filter((g) => g.items.length)
+  if (latest) groups.reverse()
   return (
     <div className="trm vmenu vmoments" role="dialog" aria-label="时刻">
       <label className="vsearch">

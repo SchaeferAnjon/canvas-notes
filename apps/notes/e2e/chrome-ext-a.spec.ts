@@ -200,7 +200,9 @@ test('网页栏那排：彩色图标、角标、拼图里固定 / 取消固定�
     // 拼图：取消固定「暗色网页」→ 那排里没了、拼图里还在；再固定回来
     await bar(page).getByRole('button', { name: '插件', exact: true }).click()
     const puz = page.getByRole('dialog', { name: '插件' })
-    await expect(puz.getByRole('menuitem')).toHaveText(['暗色网页', '单词本', '划词笔记', '管理插件'])
+    // 我们自己的插件排在最前（task-xk3cn），后面是 Chrome 插件、管理插件
+    await expect.poll(async () => (await puz.getByRole('menuitem').allTextContents()).slice(-4)).toEqual(['暗色网页', '单词本', '划词笔记', '管理插件'])
+    expect((await puz.getByRole('menuitem').allTextContents()).slice(0, -4)).toEqual(expect.arrayContaining(['视频和翻译', '拦广告']))
     await puz.getByRole('button', { name: '取消固定 暗色网页' }).click()
     await expect(bar(page).getByRole('button', { name: '暗色网页', exact: true })).toHaveCount(0)
     await shotPart(puz, 'chrome-ext-a-puzzle')
@@ -243,7 +245,7 @@ test('网页栏那排：彩色图标、角标、拼图里固定 / 取消固定�
   }
 })
 
-test('右栏默认 380 宽：照 Chrome 先缩地址栏，固定的前 2 颗插件看得见，第 3 颗收进拼图', async () => {
+test('右栏默认 380 宽：网页标签不在这一排（task-xk3cn），我们自己的彩色插件在前（task-m73jf），照 Chrome 先缩地址框到最窄 130，三颗 Chrome 插件都在拼图里', async () => {
   const chrome = fakeChrome()
   for (const [n, c] of [['单词本', [31, 154, 135]], ['暗色网页', [90, 60, 180]], ['划词笔记', [208, 101, 28]]] as const)
     installExtension(join(chrome, 'Default'), { name: n, action: { default_title: n, default_icon: { '32': 'i.png' } } }, { 'i.png': solidPng(32, 32, [...c]) })
@@ -254,33 +256,35 @@ test('右栏默认 380 宽：照 Chrome 先缩地址栏，固定的前 2 颗插�
     await importAll(page)
     await page.keyboard.press('Escape')
     expect(Math.round((await web(page).locator('.wrow1').boundingBox())!.width)).toBe(380)
-    // 照插件面板里的顺序（拼音）：暗色网页、单词本在外面，划词笔记在拼图里
-    await expect(bar(page).getByRole('button', { name: '暗色网页', exact: true })).toBeVisible()
-    await expect(bar(page).getByRole('button', { name: '单词本', exact: true })).toBeVisible()
-    await expect(bar(page).getByRole('button', { name: '划词笔记', exact: true })).toHaveCount(0)
+    // 我们自己的彩色插件（剪藏、双语翻译、拦广告，task-m73jf）排在最前面；照 Chrome 先缩地址框到最窄 130（网址读得到），
+    // 再放不下时 Chrome 插件先收进拼图，我们的最后从后往前收（task-xk3cn 设计页：380 宽时露着我们的两颗，Chrome 插件在拼图里）
+    const mine = await bar(page).locator('.plug-own:not([hidden]) [data-plugin]').evaluateAll((els) => els.map((e) => e.getAttribute('data-plugin')))
+    expect(mine.length).toBeGreaterThanOrEqual(2)
+    for (const n of ['暗色网页', '单词本', '划词笔记']) await expect(bar(page).getByRole('button', { name: n, exact: true })).toHaveCount(0)
     // 地址块缩了，但还在这一行里、没被挤出去
     const row = (await web(page).locator('.wrow1').boundingBox())!
-    const cur = (await web(page).locator('.tab.wcur').boundingBox())!
-    expect(cur.width).toBeGreaterThanOrEqual(59)
+    const cur = (await web(page).locator('.wrow1 > .addr').boundingBox())!
+    expect(cur.width).toBeGreaterThanOrEqual(130 - 0.5)
     expect(cur.x + cur.width).toBeLessThanOrEqual(row.x + row.width)
     await shotPart(web(page).locator('.wrow1'), 'chrome-ext-a-row-380')
-    // 多开一个网页标签：标签多占一个图标宽，第 2 颗也收进拼图；关掉它，第 2 颗回来（网页栏宽度没变，只是标签数变了，也要重新量；
-    // 以前只在网页栏变宽变窄、插件数变了时才量，插件装好时正开着沉浸式翻译的新手教程那一页，关掉以后 Global Speed 一直待在拼图里）
-    const tabs = web(page).getByRole('tablist', { name: '网页标签' }).getByRole('tab')
+    // 多开几个网页标签：标签在左边竖排条里（task-xk3cn），不挤地址栏那一排，外面那颗照样在外面；关掉它们回到原样
+    //（以前横排标签多了要重新量、第 2 颗收进拼图；插件装好时正开着沉浸式翻译的新手教程那一页，关掉以后 Global Speed 一直待在拼图里）
+    const tabs = web(page).getByRole('tablist', { name: '标签页' }).getByRole('tab')
     for (let n = 2; n <= 4; n++) {
-      await web(page).getByRole('button', { name: '新网页' }).click()
+      // 竖排条最下面那颗 +（开出来的标签名字也叫「新标签页」，不按名字找）
+      await web(page).locator('.vt-new').click()
       await expect(tabs).toHaveCount(n)
     }
-    // 四个网页标签：只放得下 1 颗
-    await expect(bar(page).getByRole('button', { name: '单词本', exact: true })).toHaveCount(0)
+    // 新标签页上地址框里没有剪藏去处、星标，地址框照样最窄 130：Chrome 插件照样在拼图里
+    await expect(bar(page).getByRole('button', { name: '暗色网页', exact: true })).toHaveCount(0)
     for (let n = 3; n >= 1; n--) {
-      await web(page).locator('.tab.wcur').hover()
-      await web(page).locator('.tab.wcur').getByRole('button', { name: '关闭网页标签' }).click()
+      const cur = web(page).locator('.vt-tab.on')
+      await cur.hover()
+      await cur.getByRole('button', { name: '关闭标签页' }).click()
       await expect(tabs).toHaveCount(n)
     }
     await expect.poll(() => guest(page, 'location.href')).toBe(`${base}/plain`)
-    await expect(bar(page).getByRole('button', { name: '单词本', exact: true })).toBeVisible()
-    await expect(bar(page).getByRole('button', { name: '划词笔记', exact: true })).toHaveCount(0)
+    await expect(bar(page).getByRole('button', { name: '暗色网页', exact: true })).toHaveCount(0)
     await page.mouse.move(10, 600)
     await bar(page).getByRole('button', { name: '插件', exact: true }).click()
     await expect(page.getByRole('dialog', { name: '插件' }).getByRole('menuitem', { name: '划词笔记' })).toBeVisible()
@@ -433,7 +437,7 @@ test('第二步甲组：插件的新标签页默认不顶掉书签主页，插�
     const sw = row.getByRole('switch', { name: '用 起始页 当新标签页' })
     await expect(sw).not.toBeChecked()
     await page.keyboard.press('Escape')
-    const newTab = () => web(page).getByRole('button', { name: '新网页' }).click()
+    const newTab = () => web(page).getByRole('button', { name: '新标签页' }).click()
     await newTab()
     await page.waitForTimeout(800)
     expect(await page.evaluate(() => document.querySelector('.right.web webview.on')?.getAttribute('src') ?? '')).not.toContain('chrome-extension://')

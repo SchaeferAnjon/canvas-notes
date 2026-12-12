@@ -652,11 +652,16 @@
 .fav-back.on-light {
   background: var(--fill2);
 }
-.wtabs .fav-back,
 .bmbar .fav-back {
   width: 18px;
   height: 18px;
   border-radius: 4px;
+}
+/* 竖排标签条的网站图标 16，垫的底 20（task-xk3cn） */
+.vt-ico .fav-back {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
 }
 
 /* 插件面板里「Chrome 应用商店」那一行：当前网页是商店里某个插件的详情页时才有 */

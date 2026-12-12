@@ -23,7 +23,7 @@ test.beforeAll(async () => {
 test.afterAll(() => server.close())
 
 const web = (page: Page) => page.getByRole('complementary', { name: '网页' })
-const webTabs = (page: Page) => web(page).getByRole('tablist', { name: '网页标签' }).getByRole('tab')
+const webTabs = (page: Page) => web(page).getByRole('tablist', { name: '标签页' }).getByRole('tab')
 const titleBar = (page: Page) => page.getByRole('banner')
 const settingsWith = (appearance: object) => (vault: string) => {
   const ud = join(dirname(vault), 'user-data')
@@ -110,7 +110,7 @@ test('地址栏点进去以后网页才载完（或跳了一页）：地址栏�
   }
 })
 
-test('标签和地址一行（task-sta8n 方向 A）：当前标签就是地址块，+ 跟在标签后面，没有收起网页的 ×；标签多了横着滚，地址块整个看得见，+ 还在栏里', async () => {
+test('地址栏那一排没有网页标签（task-xk3cn）：标签在左边竖排条里，+ 在条子最下面，没有收起网页的 ×；标签多了条子竖着滚，当前那个看得见，+ 一直在条子里', async () => {
   const run = await launch({ 'a.md': '# a\n' }, {}, settingsWith({ skin: 'sky', frame: 'b' }))
   const { page } = run
   try {
@@ -118,28 +118,25 @@ test('标签和地址一行（task-sta8n 方向 A）：当前标签就是地址�
     await go(page, `${base}/1`)
     await expect(web(page).getByRole('button', { name: '收起网页' })).toHaveCount(0)
     await expect(web(page).getByRole('button', { name: '网页占满' })).toHaveCount(0)
-    const list = web(page).getByRole('tablist', { name: '网页标签' })
-    const plus = list.getByRole('button', { name: '新网页' })
-    // 当前标签就是地址块
-    await expect(list.getByRole('tab', { selected: true }).getByRole('textbox', { name: '网址' })).toBeVisible()
-    const panel = (await web(page).boundingBox())!
-    for (let i = 2; i <= 6; i++) {
+    const strip = web(page).locator('nav.vt')
+    const plus = strip.getByRole('button', { name: '新标签页' })
+    // 地址栏那一排：地址块单独一块，没有标签
+    await expect(web(page).getByTestId('web-row1').getByRole('tab')).toHaveCount(0)
+    await expect(web(page).getByTestId('web-row1').getByRole('textbox', { name: '网址' })).toBeVisible()
+    for (let i = 2; i <= 14; i++) {
       await plus.click()
       await go(page, `${base}/${i}`)
     }
-    await expect(webTabs(page)).toHaveCount(6)
-    // 6 个放不下：标签那一段横着滚，当前（最后一个，地址块）滚进来整个看得见，+ 在它右边、还在栏里
-    const scroll = web(page).locator('.wtlist')
-    const sw = await scroll.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth, sl: el.scrollLeft }))
-    expect(sw.sw).toBeGreaterThan(sw.cw)
-    expect(sw.sl).toBeGreaterThan(0)
-    const lb = (await scroll.boundingBox())!
-    const cur = (await list.getByRole('tab', { selected: true }).boundingBox())!
-    expect(cur.x).toBeGreaterThanOrEqual(lb.x - 1)
-    expect(cur.x + cur.width).toBeLessThanOrEqual(lb.x + lb.width + 1)
+    await expect(webTabs(page)).toHaveCount(14)
+    const list = strip.locator('.vt-list')
+    const panel = (await web(page).boundingBox())!
+    const lb = (await list.boundingBox())!
+    const cur = (await strip.locator('.vt-tab.on').boundingBox())!
+    expect(cur.y).toBeGreaterThanOrEqual(lb.y - 1)
+    expect(cur.y + cur.height).toBeLessThanOrEqual(lb.y + lb.height + 1)
     const p = (await plus.boundingBox())!
-    expect(p.x).toBeGreaterThanOrEqual(cur.x + cur.width - 1)
-    expect(p.x + p.width).toBeLessThanOrEqual(panel.x + panel.width)
+    expect(p.y).toBeGreaterThanOrEqual(lb.y + lb.height - 1)
+    expect(p.y + p.height).toBeLessThanOrEqual(panel.y + panel.height)
     await shot(run, 'webbar-six-tabs')
   } finally {
     await run.close()
@@ -147,30 +144,29 @@ test('标签和地址一行（task-sta8n 方向 A）：当前标签就是地址�
 })
 
 for (const skin of SKINS)
-  test(`主题 ${skin.name}：右栏当前网页标签（地址块）没有彩色标记，--fill 底，和别的标签分得清`, async () => {
+  test(`主题 ${skin.name}：竖排标签条上当前网页标签是强调色淡底加左边一道强调色竖条，和别的标签分得清（task-xk3cn）`, async () => {
     const run = await launch({ 'a.md': '# a\n' }, {}, settingsWith({ skin: skin.id, frame: 'b' }))
     const { page } = run
     try {
       await rail(page).getByRole('button', { name: '网页' }).click()
       await go(page, `${base}/1`)
-      await web(page).locator('button.wnew').click()
+      await web(page).locator('button.vt-new').click()
       await go(page, `${base}/2`)
-      const on = web(page).locator('.wtabs .tab.on')
-      const off = web(page).locator('.wtabs .tab:not(.on)')
-      const mark = await on.evaluate((el) => getComputedStyle(el, '::before').content)
-      expect(mark).toBe('none')
+      const on = web(page).locator('.vt-tab.on')
+      const off = web(page).locator('.vt-tab:not(.on)')
+      const token = (name: string) =>
+        on.evaluate((el, n) => {
+          const probe = document.createElement('i')
+          probe.style.background = `var(${n})`
+          el.appendChild(probe)
+          const c = getComputedStyle(probe).backgroundColor
+          probe.remove()
+          return c
+        }, name)
       const bg = (l: typeof on) => l.evaluate((el) => getComputedStyle(el).backgroundColor)
-      // 地址块是 --fill 底（量 --fill 的颜色：同一个元素上取）
-      const fill = await on.locator('.addr').evaluate((el) => {
-        const probe = document.createElement('i')
-        probe.style.background = 'var(--fill)'
-        el.appendChild(probe)
-        const c = getComputedStyle(probe).backgroundColor
-        probe.remove()
-        return c
-      })
-      expect(await bg(on.locator('.addr'))).toBe(fill)
-      expect(await bg(off)).not.toBe(fill)
+      expect(await bg(on)).toBe(await token('--acc-soft'))
+      expect(await on.evaluate((el) => getComputedStyle(el, '::before').backgroundColor)).toBe(await token('--acc'))
+      expect(await bg(off)).toBe('rgba(0, 0, 0, 0)')
       // 中间栏的标签条照旧画主题标记
       if (skin.tab === 'top' || skin.tab === 'bottom') expect(await page.locator('.center .tabs .tab.on').evaluate((el) => getComputedStyle(el, '::before').content)).not.toBe('none')
       await shot(run, `webtab-${skin.id}`)

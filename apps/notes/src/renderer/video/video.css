@@ -83,25 +83,9 @@
 .vcount {
   color: var(--t2);
 }
-/* 剪藏到哪（同地址栏小牌）：最宽 150、能压窄；网页栏窄于 720 时只留图标和小箭头；没配对时图标灰着（同小牌） */
-.vdest {
-  flex: 0 1 auto;
-  max-width: 150px;
-  min-width: 60px;
-}
-.vdest.none > svg:first-child {
-  color: var(--t3);
-}
-.vdest:not(.none) > svg:first-child {
-  color: var(--acc-t);
-}
-/* 网页栏窄于 720（原型 .mid）：快捷键提示、记到哪的名字收起；窄于 470（.narrow）：「字幕」「记下这一刻」「框一块问」「个时刻」这些字也收起，只留图标 */
-.right.web:not(.w-wide) .vrow kbd,
-.right.web:not(.w-wide) .vrow .vdest .dn {
+/* 网页栏窄于 720（原型 .mid）：快捷键提示收起；窄于 470（.narrow）：「字幕」「记下这一刻」「框一块问」「个时刻」这些字也收起，只留图标 */
+.right.web:not(.w-wide) .vrow kbd {
   display: none;
-}
-.right.web:not(.w-wide) .vrow .vdest {
-  min-width: 0;
 }
 .right.web.w-narrow .vrow .lbl {
   display: none;

@@ -290,14 +290,19 @@ export function ytTracks(list: { languageCode?: string; kind?: string; name?: { 
 /** 一条字幕的编号：语言代码，自动生成的后面加 #auto（YouTube 同一种语言常有人工和自动两条） */
 export const trackId = (t: Pick<Track, 'lang' | 'auto' | 'stt'>) => `${t.lang}${t.auto ? '#auto' : ''}${t.stt ? '#stt' : ''}`
 
-/** 选哪条：上次选的还在就用它，不然人工字幕在前（视频原来的语言优先） */
-export function pickTrack(tracks: Track[], last?: string | null): Track | null {
+/**
+ * 选哪条：上次选的还在就用它；设置里定了原文语言（prefer，设置 › 视频和翻译 › 字幕「原文语言」）有这种语言的先用（人工的在前）；
+ * 不然人工字幕在前（视频原来的语言优先）
+ */
+export function pickTrack(tracks: Track[], last?: string | null, prefer?: string | null): Track | null {
   if (!tracks.length) return null
   const prim = (l: string) => l.replace(/^ai-/, '').toLowerCase().split(/[-_]/)[0]
+  const want = prefer && prefer !== 'auto' ? prim(prefer) : null
+  const wanted = want ? (tracks.find((t) => !t.auto && prim(t.lang) === want) ?? tracks.find((t) => prim(t.lang) === want)) : undefined
   // 视频说的是什么话：自动生成的那条的语言；有这种语言的人工字幕就用它，没有就用自动生成的那条
   const spoken = tracks.find((t) => t.auto)
   const human = spoken ? tracks.find((t) => !t.auto && prim(t.lang) === prim(spoken.lang)) : undefined
-  return tracks.find((t) => trackId(t) === last) ?? tracks.find((t) => t.lang === last) ?? human ?? spoken ?? tracks.find((t) => !t.auto && prim(t.lang) === 'en') ?? tracks[0]!
+  return tracks.find((t) => trackId(t) === last) ?? tracks.find((t) => t.lang === last) ?? wanted ?? human ?? spoken ?? tracks.find((t) => !t.auto && prim(t.lang) === 'en') ?? tracks[0]!
 }
 
 /** 正在播的那一条（没有就 -1） */

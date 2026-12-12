@@ -39,7 +39,7 @@ test.beforeAll(async () => {
 test.afterAll(() => server.close())
 
 const web = (page: Page) => page.getByRole('complementary', { name: '网页' })
-const webTabs = (page: Page) => web(page).getByRole('tablist', { name: '网页标签' }).getByRole('tab')
+const webTabs = (page: Page) => web(page).getByRole('tablist', { name: '标签页' }).getByRole('tab')
 
 function guest(page: Page, code: string): Promise<unknown> {
   return page.evaluate((c) => (document.querySelector('.right.web webview.on') as unknown as { executeJavaScript(c: string): Promise<unknown> }).executeJavaScript(c), code)
@@ -183,10 +183,12 @@ test('Chrome 插件的浏览器数据接口：下载、历史、书签、最近�
     expect(await bgCall(run, id, 'downloads', 'download', { url: 'file:///etc/hosts' })).toEqual({ err: 'Invalid URL' })
 
     // ---------- sessions：关掉一个网页标签，最近关闭里有它；restore 重开成新标签
-    await web(page).getByRole('button', { name: '新网页' }).click()
+    await web(page).getByRole('button', { name: '新标签页' }).click()
     await go(page, `${base}/c`)
     await expect(webTabs(page)).toHaveCount(2)
-    await webTabs(page).nth(1).getByRole('button', { name: '关闭网页标签' }).click()
+    // 竖排标签条：指着标签弹出、出 ×（task-xk3cn）
+    await webTabs(page).nth(1).hover()
+    await webTabs(page).nth(1).getByRole('button', { name: '关闭标签页' }).click()
     await expect(webTabs(page)).toHaveCount(1)
     const closed = (await bgCall(run, id, 'sessions', 'getRecentlyClosed', { maxResults: 5 })).ok as { tab: { url: string; title: string; sessionId: string } }[]
     expect(closed.map((s) => [s.tab.url, s.tab.title])).toEqual([[`${base}/c`, '黄金瀑布']])

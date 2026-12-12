@@ -267,7 +267,7 @@ import { HAS_BOOKMARKS, APP_DOWNLOAD_URL } from '../shared/env.js';
     if (openGroup >= 0 && !isGroup(quickLinks[openGroup])) openGroup = -1;
     if (!quickLinks.length) {
       // 下面没有「开着的网页」（只开着这一页）时换一句能照做的（style.css 按那一栏在不在显示其中一句）
-      quickEl.innerHTML = '<div class="bk-quick-empty">还没有快捷书签。<span class="bk-has-tabs">在下面「开着的网页」里点网页旁边的星星，就加进来了。</span><span class="bk-no-tabs">先开几个网页，再回到新网页，在「开着的网页」里点网页旁边的星星，就加进来了。</span></div>';
+      quickEl.innerHTML = '<div class="bk-quick-empty">还没有快捷书签。<span class="bk-has-tabs">在下面「开着的网页」里点网页旁边的星星，就加进来了。</span><span class="bk-no-tabs">先开几个网页，再回到新标签页，在「开着的网页」里点网页旁边的星星，就加进来了。</span></div>';
       groupRowEl.style.display = 'none';
       return;
     }

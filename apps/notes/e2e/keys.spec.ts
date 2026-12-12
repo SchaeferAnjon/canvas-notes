@@ -11,7 +11,7 @@ import { createServer, type Server } from 'node:http'
 import { dirname, join } from 'node:path'
 import { accelOf } from '../src/shared/cmd-keys'
 import { KEYMAP } from '../src/shared/cmd-table'
-import { acts, aiEntry, editorText, launch, openAi, openNote, pane, type Running, tabOn, waitSaved } from './app'
+import { acts, aiEntry, editorText, launch, openAi, openNote, pane, type Running, tabOn, waitSaved, trIcon } from './app'
 import { LECTURE } from './fixtures/pdf'
 import { CHECKS, CTXS, focusCtx, inWeb, KEY_FILES, type KeyRun, keysNow, openWeb, palette, press, pressInWeb, web } from './keys-checks'
 
@@ -288,13 +288,13 @@ test('右栏网页有焦点：⌘L 地址栏、⌘R 重新载入、⇧⌘S 剪�
     await page.keyboard.press('Enter')
     await expect(page.getByTestId('toast')).toContainText('已新建《')
     // ⌥A：网页里的脚本开关双语（假引擎），按钮亮、再按灭
-    const tr = web(page).getByRole('button', { name: '双语翻译', exact: true })
+    // 网页栏彩色那一颗：开着时下面一道短线（task-xk3cn）
     await pressInWeb(run, '⌥A')
-    await expect(tr).toHaveAttribute('aria-pressed', 'true')
+    await expect(trIcon(page)).toHaveClass(/\blit\b/)
     await pressInWeb(run, '⌥A')
-    await expect(tr).toHaveAttribute('aria-pressed', 'false')
+    await expect(trIcon(page)).not.toHaveClass(/\blit\b/)
     // ⌘T 新网页标签，⌘W 关掉它
-    const tabs = web(page).getByRole('button', { name: '关闭网页标签' })
+    const tabs = web(page).locator('.vt-tab')
     const n = await tabs.count()
     await pressInWeb(run, '⌘T')
     await expect(tabs).toHaveCount(n + 1)

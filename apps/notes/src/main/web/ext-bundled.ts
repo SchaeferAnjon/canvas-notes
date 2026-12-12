@@ -6,6 +6,8 @@
  * - 没网、装失败：不报错，各自记着（web/extensions-bundled.json），没网的这次开着软件时每 10 分钟再试，别的下次启动再装。
  * - 用户移除了：记成 removed，不再自动装（照 Chrome 对顺带装的插件的做法）；用户自己从商店页或导入再装上，就记回 installed。
  *   用户 Chrome 里已经有、已经导入过的不重复装（记成 installed，来源照旧是那个 Chrome 用户）。
+ * - 装上的记成随软件装的（extensions.ts 的 bundled）：插件第一次起来收到的 onInstalled 是 chrome_update 不是 install，
+ *   和从 Chrome 导入一样不开欢迎页、介绍页（lifecycle.ts，task-9ht1l）。
  * 测试：测试模式只在给了 CN_EXT_BUNDLED=<id,id>（换掉要装的名单）和 CN_CRX_URL（本机假商店）时装。
  */
 import { atomicWriteSync } from '@cn/atomic'
@@ -27,7 +29,7 @@ export const BUNDLED: readonly { id: string; name: string; enabled: boolean }[] 
 /** Extensions 里用到的几样（公开的那几个方法） */
 export interface BundledHost {
   list(): Promise<ExtensionInfo[]>
-  installFromStore(id: string): Promise<ExtensionInfo>
+  installFromStore(id: string, opts?: { bundled?: boolean }): Promise<ExtensionInfo>
   setEnabled(id: string, enabled: boolean): Promise<ExtensionInfo[]>
 }
 
@@ -92,7 +94,7 @@ export class BundledInstall {
         continue
       }
       try {
-        const info = await this.ext.installFromStore(b.id)
+        const info = await this.ext.installFromStore(b.id, { bundled: true })
         if (!b.enabled) await this.ext.setEnabled(b.id, false)
         state[b.id] = { state: 'installed', at: now }
         names.push(info.name)

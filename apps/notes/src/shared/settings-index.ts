@@ -125,11 +125,11 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
   { id: 'newTab', pg: 'web', grp: '网页', label: '新标签页打开方式', desc: '{k:web-new-tab} 和标签页栏的 +', kw: '新标签 首页 主页 起始页' },
   { id: 'chrome', pg: 'web', grp: '网页', label: 'Chrome 登录信息', desc: '把 Chrome 里的登录带进右栏网页；macOS 会问一次钥匙串', kw: 'Chrome 登录 cookie 导入 账号' },
   { id: 'ext', pg: 'web', grp: '网页', label: 'Chrome 插件', desc: '权限见各插件', kw: 'Chrome 插件 扩展 extension' },
+  { id: 'hoverTabs', pg: 'web', grp: '网页', label: '鼠标悬停时展开标签页', desc: '关闭后点标签页条最上面的「展开标签页」展开', kw: '标签页 竖排 悬停 展开 侧边栏 vertical tabs hover' },
   { id: 'keepRecent', pg: 'web', grp: '网页', label: '记录浏览历史', desc: '在左栏「最近」中显示，仅存储在本机', kw: '最近 历史 网页 记录 隐私 history' },
   { id: 'dlDir', pg: 'web', grp: '下载', label: '下载位置', kw: '下载 文件 保存 download' },
-  { id: 'autoSubs', pg: 'web', grp: '视频', label: '自动为无字幕视频生成字幕', desc: '需要听写密钥，约 ¥0.7/小时', kw: '字幕 听写 自动 视频' },
   { id: 'soniox', pg: 'web', grp: '视频', label: '听写（Soniox）密钥', desc: '用于生成字幕和费曼的语音输入；加密存储在本机', kw: 'Soniox 密钥 key 听写 字幕 语音 费曼 麦克风 voice' },
-  { id: 'subsShow', pg: 'web', grp: '视频', label: '字幕显示和记录', desc: '在视频条的「字幕」菜单中设置', kw: '字幕 显示 视频条' },
+  { id: 'subsShow', pg: 'web', grp: '视频', label: '字幕显示和记录', desc: '在「视频和翻译」设置中修改', kw: '字幕 显示 视频条 自动 生成 听写 视频和翻译' },
   // ---------- AI ----------
   { id: 'aiDefault', pg: 'ai', grp: '默认', label: '默认 AI 引擎', desc: '未单独设置的功能使用此引擎', kw: 'AI 引擎 默认 模型 Claude Codex Gemini OpenCode API Ollama' },
   { id: 'fChat', pg: 'ai', grp: '按功能设置', label: 'AI 对话', desc: '右栏 AI 对话，含读 PDF 提问', kw: 'AI 对话 聊天' },
@@ -217,7 +217,7 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
   { id: 'netWeread', pg: 'privacy', grp: '联网项目', label: '微信读书同步划线', desc: '阅读微信读书时将每本书的划线和想法同步到「阅读」；与插件页中的开关相同', kw: '微信读书 同步 联网' },
   { id: 'netGit', pg: 'privacy', grp: '联网项目', label: 'Git 同步', desc: '仅手动同步或开启自动同步时', kw: '同步 联网' },
   { id: 'netAi', pg: 'privacy', grp: '联网项目', label: 'AI、翻译、听写', desc: '提问、翻译、生成字幕和空闲梦游时，由各 AI 的命令行或接口联网；应用本身不上传笔记', kw: 'AI 联网 隐私 数据 梦游' },
-  { id: 'netWeb', pg: 'privacy', grp: '联网项目', label: '网页、书签图标、视频卡片', desc: '右栏打开的网页、新网页标签页上的书签图标、白板上视频卡的标题和封面，在打开时联网；登录微信读书后，打开应用时会检查登录状态', kw: '网页 图标 联网 网站' },
+  { id: 'netWeb', pg: 'privacy', grp: '联网项目', label: '网页、书签图标、视频卡片', desc: '右栏打开的网页、新标签页上的书签图标、白板上视频卡的标题和封面，在打开时联网；登录微信读书后，打开应用时会检查登录状态', kw: '网页 图标 联网 网站' },
   { id: 'netMcp', pg: 'privacy', grp: '不收集的数据', label: '对外接口', desc: '默认关闭；开启后也仅允许本机程序连接，不开放网络端口；调用记录仅保存在本机', kw: '对外接口 隐私 联网' },
   { id: 'netNone', pg: 'privacy', grp: '不收集的数据', label: '不收集使用数据', desc: '无统计、无崩溃报告，语义索引在本机计算', kw: '统计 隐私 数据 收集' },
   // ---------- 软件家族（task-59o3v）：每个软件一项，搜软件名、「下载」「联动」「家族」都到这一页、那一张表闪一下 ----------
@@ -231,10 +231,11 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
   { id: 'fam-typeright', pg: 'family', grp: '其他应用', label: 'TypeRight', desc: 'Mac 上的英文输入助手', kw: '家族 下载 打开 英文 打字' },
   { id: 'fam-dispatch', pg: 'family', grp: '其他应用', label: 'Dispatch', desc: 'Claude Code 和 Codex 的 Mac 客户端', kw: '家族 下载 打开 Claude Code Codex' },
   // ---------- 插件（照现在的页） ----------
-  { id: 'plTranslate', pg: 'plugins', grp: '内置插件', label: '双语翻译', desc: '翻译引擎、六个引擎的顺序、测试、默认翻译方式', kw: '翻译 插件 双语 引擎 DeepSeek' },
+  { id: 'plClip', pg: 'plugins', grp: '内置插件', label: '剪藏', desc: '点击图标、剪藏到哪里、配对、正文和截图、按网站、AI 摘要', kw: '剪藏 插件 配对 截图 高亮 摘要' },
+  { id: 'plTranslate', pg: 'plugins', grp: '内置插件', label: '视频和翻译', desc: '视频工具、字幕、翻译服务、翻译范围', kw: '翻译 插件 双语 引擎 DeepSeek 视频 字幕 记下这一刻 框一块问' },
   { id: 'plBook', pg: 'plugins', grp: '内置插件', label: '书签管家', desc: '新标签页；书签、标签、备注', kw: '书签 插件 BookmarkKeeper' },
   { id: 'plWeread', pg: 'plugins', grp: '内置插件', label: '微信读书', desc: '划线插入当前文档；划线和想法同步到「阅读」', kw: '微信读书 插件 划线' },
-  { id: 'plAd', pg: 'plugins', grp: '内置插件', label: '拦广告', desc: '规则、立即更新、例外网站', kw: '广告 插件 拦截 EasyList' },
+  { id: 'plAd', pg: 'plugins', grp: '内置插件', label: '拦广告', desc: '规则列表、自定义规则、例外网站、统计', kw: '广告 插件 拦截 EasyList EasyPrivacy 订阅' },
   // ---------- 快捷键 ----------
   { id: 'kQuick', pg: 'keys', grp: '全局', label: '速记', desc: '全局都能按', kw: '快捷键 速记' },
   { id: 'k-cmd-ask-ai', pg: 'keys', grp: '命令', label: '打开 / 关闭 AI', desc: '在网页里也能按', kw: '快捷键 AI' },

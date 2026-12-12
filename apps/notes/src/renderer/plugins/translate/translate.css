@@ -1,70 +1,6 @@
 /* 双语翻译：地址栏里的一对按钮、菜单（方向 A，spec 1.1）、失败说明块（3.3）、设置里「翻译用什么」（5）。变量都来自 DESIGN.md / DESIGN.v3.md */
 
 /* ---------- 地址栏里的一对：开关 + 小箭头。地址栏 28 高，这对 22 高（和星星一样高） ---------- */
-.trctl {
-  display: flex;
-  align-items: center;
-  height: 22px;
-  border-radius: 999px;
-  color: var(--t3);
-  flex: none;
-}
-.trctl:hover {
-  background: var(--fill2);
-  color: var(--t1);
-}
-.trctl button {
-  border: 0;
-  background: none;
-  color: inherit;
-  padding: 0;
-  height: 22px;
-  display: flex;
-  align-items: center;
-}
-.trctl .trc-tg {
-  position: relative;
-  min-width: 22px;
-  gap: 4px;
-  padding: 0 4px 0 4px;
-  border-radius: 999px 0 0 999px;
-}
-.trctl .trc-lb {
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1;
-  white-space: nowrap;
-}
-.trctl .trc-dd {
-  width: 14px;
-  justify-content: center;
-  border-radius: 0 999px 999px 0;
-  padding-right: 2px;
-  color: var(--t3);
-}
-.trctl.on {
-  background: var(--acc-soft);
-  color: var(--acc-t);
-}
-.trctl.on .trc-dd {
-  color: var(--acc-t);
-}
-/* 出错：不再亮紫色，灰底、正文色、图标右上一个红点 */
-.trctl.err {
-  background: var(--fill2);
-  color: var(--t1);
-}
-.trctl .trc-dot {
-  position: absolute;
-  top: 2px;
-  left: 13px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--red);
-  box-shadow: 0 0 0 1.5px var(--card);
-}
-
 /* ---------- 菜单：328 宽，贴在地址行下面，右边和地址栏右端对齐（位置由 TrMenu 量好写在 .plug-pop 上） ---------- */
 .trm {
   --site-bg: light-dark(#ffffff, #16171a);
@@ -589,4 +525,188 @@
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* ---------- 「视频和翻译」的小窗中间（popup.tsx，设计页 #v-pop、原型 vtPop）：外壳的 .ps-sec .ps-lab .ps-big .ps-row 之外的几样 ---------- */
+/* 视频一段的大按钮紧贴小标题（原型 margin-top:0） */
+.vtp .ps-big.vtp-first {
+  margin-top: 0;
+}
+/* 大按钮下面第一行空 6（原型 .row margin-top:6px / 4px） */
+.vtp .vtp-gap {
+  margin-top: 6px;
+}
+/* 两段、四段选择：22 高、12 字（原型 .seg.sm），--fill 底 */
+.vtp .vtp-seg {
+  display: flex;
+  height: auto;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 8px;
+  background: var(--fill);
+}
+.vtp .vtp-seg > button {
+  flex: 1;
+  height: 22px;
+  padding: 0 6px;
+  justify-content: center;
+  font-size: 12px;
+}
+/* 选中那一段：--card 底、1px --line 细边和一点影子（原型 .seg>button.on），不用全软件分段的 --seg-on */
+.vtp .vtp-seg > button[aria-checked='true'] {
+  background: var(--card);
+  color: var(--t1);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 1px 2px rgba(0, 0, 0, 0.06);
+}
+.vtp .ps-row .vtp-seg {
+  width: 176px;
+}
+.vtp .vtp-disp {
+  flex: none;
+  width: 118px;
+}
+/* 「English → 简体中文 ⌄ [对照|只看译文]」一行：原文 12.5 --t2，箭头 14 --t3，下拉占剩下的宽 */
+.vtp-lang {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.vtp-lang .src {
+  flex: none;
+  max-width: 76px;
+  font-size: 12.5px;
+  color: var(--t2);
+}
+.vtp-lang > .ci {
+  flex: none;
+  color: var(--t3);
+}
+/* 下拉：28 高、--fill 底、圆角 7、12.5 字，右边自己画的 chevron-down（原型 .sel）；plain 是行右边那种只有字和小箭头的 */
+.vtp-sel {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+.vtp-sel select {
+  appearance: none;
+  width: 100%;
+  height: 28px;
+  padding: 0 26px 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--fill);
+  color: var(--t1);
+  font: 12.5px var(--sans);
+  text-overflow: ellipsis;
+}
+.vtp-sel .cv {
+  position: absolute;
+  right: 9px;
+  color: var(--t3);
+  pointer-events: none;
+}
+.vtp-sel.plain {
+  flex: none;
+}
+.vtp-sel.plain select {
+  width: auto;
+  height: 24px;
+  padding: 0 18px 0 6px;
+  background: none;
+  color: var(--t2);
+  font-size: 12px;
+  text-align: right;
+}
+.vtp-sel.plain select:hover:not(:disabled) {
+  background: var(--fill);
+}
+.vtp-sel.plain select:disabled {
+  opacity: 0.5;
+}
+.vtp-sel.plain .cv {
+  right: 2px;
+}
+.vtp-kbd {
+  font-size: 11px;
+  color: var(--t3);
+}
+.vtp-logo {
+  display: grid;
+  place-items: center;
+}
+.vtp-fail {
+  margin-bottom: 8px;
+}
+/* 「在中间栏左右对照读」：整行能点，悬停 --fill */
+.vtp .vtp-link {
+  width: calc(100% + 12px);
+  margin: 0 -6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--t1);
+  font: 13px var(--sans);
+  text-align: left;
+}
+.vtp .vtp-link:hover {
+  background: var(--fill);
+}
+
+/* ---------- 设置整页（pages.tsx）：网站名单、宽一点的分段、键帽和「更改」 ---------- */
+.vts-wide .sa-seg {
+  width: 300px;
+}
+.vts-keys {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.vts-ver {
+  font: 12px var(--sans);
+  color: var(--t2);
+  font-variant-numeric: tabular-nums;
+}
+.vts-sites {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 8px;
+}
+.vts-site {
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px 0 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--t1);
+}
+.vts-site > .ci,
+.vts-site > svg {
+  color: var(--t3);
+  flex: none;
+}
+.vts-site > span {
+  flex: 1;
+  min-width: 0;
+}
+.vts-site:hover {
+  background: var(--fill);
+}
+.vts-site.add input {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  border: 0;
+  background: none;
+  color: var(--t1);
+  font: 13px var(--sans);
+  outline: none;
 }

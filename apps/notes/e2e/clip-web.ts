@@ -112,3 +112,53 @@ export async function metaClickText(page: Page, text: string) {
   await page.mouse.click(at!.x, at!.y)
   await page.keyboard.up('Meta')
 }
+
+// ---------------------------------------------------------------- 剪藏插件的小窗（task-m73jf：地址栏剪藏小牌收进了它）
+
+export const clipPopup = (page: Page) => web(page).getByRole('dialog', { name: '剪藏', exact: true })
+
+/**
+ * 开剪藏小窗：网页栏那颗剪刀看得见就点它；放不下收进了拼图就从拼图里点；网页栏窄到插件那一排整个收起（窄于 330）时按 ⌥⌘S
+ */
+export async function openClipPopup(page: Page) {
+  if (await clipPopup(page).isVisible()) return
+  const icon = web(page).locator('.wactions [data-plugin="clip"]')
+  const puzzle = web(page).locator('.wactions').getByRole('button', { name: '插件', exact: true })
+  if (await icon.isVisible()) await icon.click()
+  else if (await puzzle.isVisible()) {
+    await puzzle.click()
+    await page.getByRole('dialog', { name: '插件' }).getByRole('menuitem', { name: '剪藏' }).click()
+  } else await page.keyboard.press('Alt+Meta+s')
+  await expect(clipPopup(page)).toBeVisible()
+}
+
+/** 小窗配对那一行写的是哪篇（null：未配对）；看完收起小窗 */
+export async function expectPaired(page: Page, title: string | null) {
+  await openClipPopup(page)
+  const card = clipPopup(page).getByTestId('clip-pair')
+  if (title) await expect(card).toContainText(title)
+  else await expect(card).toContainText('未配对')
+  await page.keyboard.press('Escape')
+  await expect(clipPopup(page)).toHaveCount(0)
+}
+
+/** 配对菜单（小窗配对那一行的 ⌄）：打开，返回菜单 */
+export async function openPairMenu(page: Page) {
+  await openClipPopup(page)
+  await clipPopup(page).getByRole('button', { name: '配对的笔记' }).click()
+  const m = page.getByRole('menu', { name: '配对的笔记' })
+  await expect(m).toBeVisible()
+  return m
+}
+
+/** 换配对：配了点 ⌄ 菜单里那一项（换一篇… / 新建笔记… / 解除配对）；没配对点小窗里「选择笔记…」「新建…」 */
+export async function pairAction(page: Page, name: '换一篇…' | '新建笔记…' | '解除配对' | '选择笔记…') {
+  await openClipPopup(page)
+  const card = clipPopup(page).getByTestId('clip-pair')
+  if ((await card.textContent())?.includes('未配对')) {
+    await card.getByRole('button', { name: name === '新建笔记…' ? '新建…' : '选择笔记…', exact: true }).click()
+    return
+  }
+  const m = await openPairMenu(page)
+  await m.getByRole('menuitem', { name }).click()
+}

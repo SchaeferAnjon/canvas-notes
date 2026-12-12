@@ -1,7 +1,7 @@
 /**
  * 剪藏去处重新设计（2026-11-27 用户定）第 8、9 节：别的剪法也走这一套（这个网站配对的那篇；没配对先问，选了就配成一对）。
  * 这里是新加的格子：整页剪藏没配对时（选现成的一篇 / 新建）、网页图「剪藏到…」「剪藏到《配对那篇》」、AI 剪没配对时先弹选择框（取消就不剪）、
- * 视频那一行的「剪藏到」菜单（和地址栏小牌同一个）、视频什么都没开时记下这一刻（新建视频那篇在中间打开）、以前的 cn.videoDest 读到就删。
+ * 视频那一行的「剪藏到」菜单（和剪藏小窗配对那一行的 ⌄ 同一个）、视频什么都没开时记下这一刻（新建视频那篇在中间打开）、以前的 cn.videoDest 读到就删。
  * 本机假网页、假视频站、假 AI，无头（CN_E2E=1），不上网。
  */
 import { expect, test, type Page } from '@playwright/test'
@@ -10,7 +10,7 @@ import type { Server } from 'node:http'
 import { join } from 'node:path'
 import { launch, openNote, rail, tabOn } from './app'
 import { armMenus, menuLabels, openedMenu, pickMenu } from './menu'
-import { guest, inboxFiles, openWeb, read, web } from './clip-web'
+import { clipPopup, expectPaired, guest, inboxFiles, openClipPopup, openPairMenu, openWeb, read, web } from './clip-web'
 import { BOOK_P as P, startBook } from './fixtures/clip-book'
 import { FAKE_VIDEO_ID, startFakeVideoSite } from './fixtures/fake-video'
 
@@ -58,7 +58,7 @@ test('整页剪藏（没配对、什么都没开）：弹选择框，新建那�
     await expect.poll(() => (existsSync(join(vault, made)) ? read(vault, made) : ''), { timeout: 30_000 }).toContain(P[3])
     expect(read(vault, made)).toMatch(new RegExp(`^---\\ncreated: .*\\nsource: ${base.replace(/\./g, '\\.')}/book\\nread-along: ${base.replace(/\./g, '\\.')}/\\n---\\n# ${PAGE_NOTE}\\n`))
     expect(read(vault, NOTE)).toBe('# 读书笔记\n\n第一段。\n')
-    await expect(page.getByTestId('clip-chip')).toHaveClass(/\bon\b/)
+    await expectPaired(page, PAGE_NOTE)
   } finally {
     await run.close()
   }
@@ -185,26 +185,26 @@ async function openVideo(page: Page) {
 }
 const venv = () => ({ CN_AI_FAKE: '1', CN_AI_FAKE_DELAY_MS: '150', CN_VIDEO_TEST_ORIGIN: vbase })
 
-test('视频那一行的「剪藏到」：和地址栏小牌同一个菜单，选择笔记…弹选择框，选了配对；配了列那篇、换一篇、新建笔记、解除配对', async () => {
+test('视频页配对（视频那一行右端的「剪藏到」照设计去了剪藏小窗，task-m73jf）：小窗里选择笔记…弹选择框，选了配对；配了 ⌄ 菜单列那篇、换一篇、新建笔记、解除配对', async () => {
   const run = await launch({ [NOTE]: '# 读书笔记\n\n第一段。\n' }, venv())
   const { page, vault } = run
   try {
     await openVideo(page)
-    await strip(page).getByRole('button', { name: '剪藏到…' }).click()
-    const menu = page.getByRole('menu', { name: '剪藏到' })
-    await expect(menu.getByRole('menuitem')).toHaveText(['选择笔记…', '新建笔记…'])
-    await menu.getByRole('menuitem', { name: '选择笔记…' }).click()
+    await expect(strip(page).getByRole('button', { name: /^剪藏到/ })).toHaveCount(0)
+    await openClipPopup(page)
+    await clipPopup(page).getByRole('button', { name: '选择笔记…' }).click()
     await expect(picker(page)).toBeVisible()
     await folder(page, '课程').click()
     await note(page, '读书笔记').click()
     await go(page).click()
     await expect.poll(() => videoPaired(vault, NOTE)).toBe(true)
-    await expect(strip(page).getByRole('button', { name: '剪藏到《读书笔记》' })).toBeVisible()
-    await strip(page).getByRole('button', { name: '剪藏到《读书笔记》' }).click()
-    await expect(menu.getByRole('menuitem')).toHaveText([/读书笔记\s*课程/, '换一篇…', '新建笔记…', '解除配对'])
+    await expectPaired(page, '读书笔记')
+    const menu = await openPairMenu(page)
+    await expect(menu.getByRole('menuitem')).toHaveText([/^在右栏打开/, /^从头读/, '换一篇…', '新建笔记…', '解除配对'])
     await menu.getByRole('menuitem', { name: '解除配对' }).click()
     await expect.poll(() => videoPaired(vault, NOTE)).toBe(false)
-    await expect(strip(page).getByRole('button', { name: '剪藏到…' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expectPaired(page, null)
   } finally {
     await run.close()
   }
@@ -215,7 +215,7 @@ test('视频记下这一刻（没配对、什么都没开）：弹选择框，�
   const { page, vault } = run
   try {
     await openVideo(page)
-    await expect(strip(page).getByRole('button', { name: '剪藏到…' })).toBeVisible()
+    await expectPaired(page, null)
     // 视频条出来时视频标题已经读到（新建那一行的名字是它）
     await page.waitForTimeout(800)
     await guest(page, `(() => { const v = document.querySelector('video'); v.currentTime = 4; v.pause(); return true })()`)
@@ -242,23 +242,23 @@ test('视频网站一个视频一篇：同一个频道的两个视频各进各�
   try {
     // 以前整个视频网站配的那篇：这个视频不算配了
     await openVideo(page)
-    await expect(strip(page).getByRole('button', { name: '剪藏到…' })).toBeVisible()
-    // 第一个视频配《读书笔记》
-    await strip(page).getByRole('button', { name: '剪藏到…' }).click()
-    await page.getByRole('menu', { name: '剪藏到' }).getByRole('menuitem', { name: '选择笔记…' }).click()
+    await expectPaired(page, null)
+    // 第一个视频配《读书笔记》：剪藏小窗里「选择笔记…」
+    await openClipPopup(page)
+    await clipPopup(page).getByRole('button', { name: '选择笔记…' }).click()
     await folder(page, '课程').click()
     await note(page, '读书笔记').click()
     await go(page).click()
     await expect.poll(() => videoPaired(vault, NOTE)).toBe(true)
-    await expect(strip(page).getByRole('button', { name: '剪藏到《读书笔记》' })).toBeVisible()
+    await expectPaired(page, '读书笔记')
     // 同一个频道的第二个视频：还没配，剪藏到…；新建一篇（名字是这个视频的标题）给它
     const addr = web(page).getByRole('textbox', { name: '网址' })
     await addr.fill(`${vbase}/watch?v=secondvid02`)
     await addr.press('Enter')
-    await expect(strip(page).getByRole('button', { name: '剪藏到…' })).toBeVisible({ timeout: 30_000 })
-    await expect(page.getByTestId('clip-chip')).not.toHaveClass(/\bon\b/)
-    await strip(page).getByRole('button', { name: '剪藏到…' }).click()
-    await page.getByRole('menu', { name: '剪藏到' }).getByRole('menuitem', { name: '新建笔记…' }).click()
+    await expect(strip(page)).toBeVisible({ timeout: 30_000 })
+    await expectPaired(page, null)
+    await openClipPopup(page)
+    await clipPopup(page).getByRole('button', { name: '新建…' }).click()
     await expect(picker(page)).toBeVisible()
     await go(page).click()
     // 选择框停在刚剪进去过的「课程」：新建的那篇在那里，配的是第二个视频
@@ -269,7 +269,8 @@ test('视频网站一个视频一篇：同一个频道的两个视频各进各�
     expect(videoPaired(vault, NOTE)).toBe(true)
     await addr.fill(`${vbase}/watch?v=${FAKE_VIDEO_ID}`)
     await addr.press('Enter')
-    await expect(strip(page).getByRole('button', { name: '剪藏到《读书笔记》' })).toBeVisible({ timeout: 30_000 })
+    await expect(strip(page)).toBeVisible({ timeout: 30_000 })
+    await expectPaired(page, '读书笔记')
   } finally {
     await run.close()
   }

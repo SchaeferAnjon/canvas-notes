@@ -188,6 +188,11 @@ function fake(prompt: string): string {
       const n = (prompt.match(/^- /gm) ?? []).length
       return `这段时间一共 ${n} 条。（测试：自动化写的摘要）`
     }
+    // 剪藏插件的 AI 摘要、自动添加标签（task-m73jf）：摘要照标题说一句；标签挑能用的前两个
+    case '剪藏摘要':
+      return `这一页讲${/^标题：(.*)$/m.exec(prompt)?.[1] ?? '这个网页'}的要点。`
+    case '剪藏标签':
+      return (/^能用的标签：(.*)$/m.exec(prompt)?.[1] ?? '').split('、').slice(0, 2).join('\n')
     case '总结':
       return '这块白板讲了三件事：住处还没订、极光看哪两晚、还没订的车。'
     case '写成文章':

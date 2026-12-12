@@ -432,12 +432,12 @@ test('新网页：「个开着」「3个开着」「个网页」这些中文小�
     const addr = web(page).getByRole('textbox', { name: '网址' })
     // 同一个网站开三页，再开一个新网页
     for (const p of ['/a', '/b', '/c']) {
-      if (p !== '/a') await web(page).locator('button.wnew').click()
+      if (p !== '/a') await web(page).locator('button.vt-new').click()
       await addr.fill(siteBase + p)
       await addr.press('Enter')
-      await expect(web(page).getByRole('tablist', { name: '网页标签' }).getByRole('tab', { selected: true })).toContainText(`第${p}页`)
+      await expect(web(page).getByRole('tablist', { name: '标签页' }).getByRole('tab', { selected: true })).toContainText(`第${p}页`)
     }
-    await web(page).locator('button.wnew').click()
+    await web(page).locator('button.vt-new').click()
     await expect.poll(() => guest<string>(page, `document.querySelector('.open-tabs-badge')?.textContent.trim() ?? ''`), { timeout: 15_000 }).toBe('3个开着')
     // 右栏拉宽一点，看全新网页
     await page.evaluate(() => {

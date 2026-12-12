@@ -22,14 +22,14 @@ test.beforeAll(async () => {
 test.afterAll(() => book.close())
 
 const web = (page: Page) => page.getByRole('complementary', { name: '网页' })
-const webTabs = (page: Page) => web(page).getByRole('tablist', { name: '网页标签' }).getByRole('tab')
+const webTabs = (page: Page) => web(page).getByRole('tablist', { name: '标签页' }).getByRole('tab')
 const addr = (page: Page) => web(page).getByRole('textbox', { name: '网址' })
 
 async function go(page: Page, u: string) {
   await addr(page).click()
   await addr(page).fill(u)
   await addr(page).press('Enter')
-  await expect(webTabs(page).filter({ has: page.locator('.wpm') }).last()).toBeVisible({ timeout: 15_000 })
+  await expect(webTabs(page).filter({ has: page.locator('.wpm, .vt-pmk') }).last()).toBeVisible({ timeout: 15_000 })
   await addr(page).blur()
 }
 
@@ -67,7 +67,7 @@ for (const [frame, skin] of [
       await openNote(page, 'x')
       await rail(page).getByRole('button', { name: '网页', exact: true }).click()
       await go(page, `${book.base}/chapter_preliminaries/ndarray.html`)
-      await web(page).getByRole('button', { name: '新网页' }).click()
+      await web(page).getByRole('button', { name: '新标签页' }).click()
       await go(page, `${book.base}/chapter_preliminaries/pandas.html`)
       await widenRight(page, 240)
       const k = `${frame}-${skin}`
@@ -89,7 +89,9 @@ for (const [frame, skin] of [
       await shot(run, `${k}-narrow-tip`, 48)
       // 窄栏只剩一个标签：地址块吃掉空位
       await webTabs(page).nth(1).hover()
-      await webTabs(page).nth(1).getByRole('button', { name: '关闭网页标签' }).click()
+      // 竖排标签条：指着标签弹出、出 ×（task-xk3cn）
+      await webTabs(page).nth(1).hover()
+      await webTabs(page).nth(1).getByRole('button', { name: '关闭标签页' }).click()
       await expect(webTabs(page)).toHaveCount(1)
       await hover(page, 0)
       await shot(run, `${k}-narrow-one`)

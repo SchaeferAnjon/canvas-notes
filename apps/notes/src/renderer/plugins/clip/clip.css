@@ -1,0 +1,264 @@
+/* 剪藏小窗中间那块（设计页「网页栏自己的插件」剪藏做法 1，原型 proto.html 的 .pcard .btn2 .seg .hist .kbdhint）；外壳和 .ps-* 归框架 plugins.css */
+
+/* 配对的笔记：一张小卡，圆角 10、--card 底、一圈 --line；左边笔记图标（配了强调色），名字 13/500，下面一行 12 --t2；右边「打开」、⌄ */
+.c-pair {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.c-pair .c-pic {
+  flex: none;
+  color: var(--t2);
+}
+.c-pair .c-pic.on {
+  color: var(--acc-t);
+}
+.c-ptx {
+  flex: 1;
+  min-width: 0;
+}
+.c-pt {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--t1);
+}
+.c-pair.none .c-pt {
+  font-weight: 400;
+  color: var(--t2);
+}
+.c-ps {
+  font-size: 12px;
+  color: var(--t2);
+}
+.c-btn {
+  flex: none;
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line2);
+  color: var(--t1);
+  font: 12px var(--sans);
+  white-space: nowrap;
+}
+.c-btn:hover {
+  background: var(--fill);
+}
+.c-ib {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--t2);
+}
+.c-ib:hover,
+.c-ib.on {
+  background: var(--fill2);
+  color: var(--t1);
+}
+
+/* 剪什么：整行宽的分段（框架的 .sa-seg 撑满），四个图标加字；截图下面再一排小的「可见区域 · 整页 · 框选」 */
+.c-act {
+  padding-top: 0;
+}
+.sa-seg.c-seg {
+  width: 100%;
+  height: 30px;
+  border-radius: 8px;
+}
+.sa-seg.c-seg button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  border-radius: 6px;
+  padding: 0 4px;
+}
+.sa-seg.c-seg button.on {
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 1px 2px rgba(0, 0, 0, 0.06);
+}
+.sa-seg.c-seg button.off {
+  color: var(--t3);
+  opacity: 0.55;
+}
+.sa-seg.c-seg.sm {
+  height: 26px;
+  margin-top: 6px;
+}
+.c-dest2 {
+  margin-top: 2px;
+}
+
+/* 四个开关：一行 32 高，左边图标 --t2；高亮模式右边键帽 11 --t3 */
+.c-opts {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+.c-opts .ps-row > .ci {
+  color: var(--t2);
+}
+.c-kbd {
+  font-size: 11px;
+  color: var(--t3);
+}
+
+/* 这个网站：最多三条，一行 30 高，时间 12 --t3 等宽数字；右上箭头开右栏「笔记」 */
+.c-hist {
+  padding-top: 2px;
+}
+.c-more {
+  border: 0;
+  background: none;
+  color: var(--t3);
+  padding: 2px;
+  border-radius: 4px;
+  display: grid;
+  place-items: center;
+}
+.c-more:hover {
+  color: var(--t1);
+  background: var(--fill);
+}
+.c-it {
+  width: 100%;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--t1);
+  font: 12.5px var(--sans);
+  text-align: left;
+  border-radius: 6px;
+}
+.c-it:hover {
+  color: var(--acc-t);
+}
+.c-it > .ci {
+  flex: none;
+  color: var(--t2);
+}
+.c-it .n {
+  flex: 1;
+  min-width: 0;
+}
+.c-it .tm {
+  flex: none;
+  font-size: 12px;
+  color: var(--t3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 设置整页里剪藏自己的几样（原型 .kc .cks .ck .prev .tbl） ---------- */
+.c-kc {
+  font-size: 11.5px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px var(--line2);
+  background: var(--card);
+  color: var(--t2);
+  white-space: nowrap;
+}
+.c-cks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.c-ck {
+  height: 24px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font: 12px var(--sans);
+  background: var(--fill);
+  color: var(--t2);
+}
+.c-ck.on {
+  background: var(--acc-soft);
+  color: var(--acc-t);
+}
+.c-prev {
+  margin: 0;
+  font: 12px/1.6 ui-monospace, 'SF Mono', Menlo, monospace;
+  background: var(--fill);
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: var(--t2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.c-sites {
+  overflow: hidden;
+}
+.c-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 12.5px;
+}
+.c-tbl th {
+  font-weight: 500;
+  color: var(--t3);
+  text-align: left;
+  padding: 8px 16px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.c-tbl th:last-child {
+  width: 52px;
+}
+.c-tbl td {
+  padding: 9px 16px;
+  border-top: 1px solid var(--line);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.c-tbl tr:first-child td {
+  border-top: 0;
+}
+.c-site {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.c-tsel {
+  max-width: 100%;
+  height: 26px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--fill);
+  color: var(--t1);
+  font: 12px var(--sans);
+  padding: 0 6px;
+}
+.c-empty {
+  color: var(--t2);
+  font-size: 13px;
+}
+.c-permok {
+  color: var(--green);
+}
+.c-ver {
+  font-size: 12.5px;
+  color: var(--t2);
+  font-variant-numeric: tabular-nums;
+}

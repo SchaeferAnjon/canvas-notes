@@ -54,10 +54,11 @@ export function saveWebTabs(s: WebTabs) {
   }
 }
 
-/** 新开一个网页标签，排在当前标签后面；background 时不切过去 */
-export function openTab(s: WebTabs, url: string, opts: { id?: string; background?: boolean; owner?: string | null } = {}): WebTabs {
+/** 新开一个网页标签，排在当前标签（给了 after 就是那个标签）后面；background 时不切过去 */
+export function openTab(s: WebTabs, url: string, opts: { id?: string; background?: boolean; owner?: string | null; after?: string } = {}): WebTabs {
   const tab: WebTab = { id: opts.id ?? newTabId(), url, title: '' }
-  const at = s.active ? s.tabs.findIndex((t) => t.id === s.active) + 1 : s.tabs.length
+  const ref = opts.after ?? s.active
+  const at = ref && s.tabs.some((t) => t.id === ref) ? s.tabs.findIndex((t) => t.id === ref) + 1 : s.tabs.length
   const tabs = [...s.tabs.slice(0, at), tab, ...s.tabs.slice(at)]
   if (opts.background && s.active) return { ...s, tabs }
   return activate({ ...s, tabs }, tab.id, opts.owner ?? null)
@@ -97,4 +98,32 @@ export function updateTab(s: WebTabs, id: string, patch: Partial<Omit<WebTab, 'i
   const t = s.tabs.find((x) => x.id === id)
   if (!t || Object.entries(patch).every(([k, v]) => t[k as keyof WebTab] === v)) return s
   return { ...s, tabs: s.tabs.map((x) => (x.id === id ? { ...x, ...patch } : x)) }
+}
+
+/** 拖动排序：把 id 挪到 before 前面（null 是挪到最后） */
+export function moveTab(s: WebTabs, id: string, before: string | null): WebTabs {
+  const tab = s.tabs.find((t) => t.id === id)
+  if (!tab || before === id) return s
+  const rest = s.tabs.filter((t) => t.id !== id)
+  const at = before === null ? rest.length : rest.findIndex((t) => t.id === before)
+  if (at < 0) return s
+  const tabs = [...rest.slice(0, at), tab, ...rest.slice(at)]
+  return tabs.every((t, i) => t === s.tabs[i]) ? s : { ...s, tabs }
+}
+
+/**
+ * 同一组的标签挨在一起（照 Chrome）：组里的标签都挪到这一组排得最前的那个后面。插件把隔开的几个标签建成一组、
+ * 拖动时还没换好组，都靠它理顺。groups 是每组的标签 id
+ */
+export function gatherGroups(s: WebTabs, groups: readonly (readonly string[])[]): WebTabs {
+  let tabs = s.tabs
+  for (const keys of groups) {
+    const members = tabs.filter((t) => keys.includes(t.id))
+    if (members.length < 2) continue
+    const first = tabs.indexOf(members[0]!)
+    const rest = tabs.filter((t) => !keys.includes(t.id))
+    const at = rest.filter((t) => tabs.indexOf(t) < first).length
+    tabs = [...rest.slice(0, at), ...members, ...rest.slice(at)]
+  }
+  return tabs.every((t, i) => t === s.tabs[i]) ? s : { ...s, tabs }
 }

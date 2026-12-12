@@ -178,7 +178,7 @@ test('右栏开着网页时网页和 AI 是同一组两个标签（不硬切两�
     const addr = web.getByRole('textbox', { name: '网址' })
     await addr.fill(url)
     await addr.press('Enter')
-    await expect(web.getByRole('tablist', { name: '网页标签' }).getByRole('tab').first()).toContainText('读书页')
+    await expect(web.getByRole('tablist', { name: '标签页' }).getByRole('tab').first()).toContainText('读书页')
     await expect(chat(page)).toBeHidden()
     // 第一次两个标签：标签条下面一条「拖动标签页」说明，排在组里把内容往下推（发版前收尾第 7 件）；关掉再量
     await page.getByTestId('dock-hint').getByRole('button', { name: '关闭' }).click()

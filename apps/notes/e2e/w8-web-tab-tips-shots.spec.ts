@@ -22,7 +22,7 @@ test.beforeAll(async () => {
 test.afterAll(() => book.close())
 
 const web = (page: Page) => page.getByRole('complementary', { name: '网页' })
-const webTabs = (page: Page) => web(page).getByRole('tablist', { name: '网页标签' }).getByRole('tab')
+const webTabs = (page: Page) => web(page).getByRole('tablist', { name: '标签页' }).getByRole('tab')
 const addr = (page: Page) => web(page).getByRole('textbox', { name: '网址' })
 
 async function go(page: Page, u: string) {
@@ -31,7 +31,7 @@ async function go(page: Page, u: string) {
   await addr(page).press('Enter')
   await expect(
     webTabs(page)
-      .filter({ has: page.locator('.wpm') })
+      .filter({ has: page.locator('.wpm, .vt-pmk') })
       .last(),
   ).toBeVisible({ timeout: 15_000 })
   await addr(page).blur()
@@ -94,7 +94,7 @@ for (const skin of ['sky', 'petrol'] as const)
       await openNote(page, 'x')
       await rail(page).getByRole('button', { name: '网页', exact: true }).click()
       await go(page, `${book.base}/chapter_preliminaries/ndarray.html`)
-      await web(page).getByRole('button', { name: '新网页' }).click()
+      await web(page).getByRole('button', { name: '新标签页' }).click()
       await go(page, `${book.base}/chapter_preliminaries/pandas.html`)
       await widenRight(page, 240)
       const cur = webTabs(page).nth(1)

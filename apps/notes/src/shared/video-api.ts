@@ -28,13 +28,44 @@ export interface VideoSettings {
   keysOn: VideoKeysOn
   /** 以后没字幕的视频打开就自动生成字幕（下载音频、Soniox 听写，要花钱），默认关 */
   autoStt: boolean
+  /**
+   * 打开视频网页时视频工具（字幕、记下这一刻、框一块问、时间轴和时刻那一条）：last 和上次一样（按网站记，toolSites，默认），hide 不显示。
+   * 2026-12-11 用户定「点了才出现」：网页栏「视频和翻译」图标、⌥V、那一条右端的 × 开关（task-m73jf）
+   */
+  tools: VideoTools
+  /** 视频工具开着的网站（网址的主机名，去掉 www.）：tools 是 last 时，下次打开这些网站的视频工具还开着；本机记，不进库 */
+  toolSites: string[]
+  /** 视频工具隐藏时按 ⌥S、⌥D：show 记下并显示视频工具（默认），only 只记下 */
+  hiddenKeys: 'show' | 'only'
+  /** 时间轴上的时刻：all 刻度和问过的（问过的画空心圆，默认），ticks 都画成刻度 */
+  marks: 'all' | 'ticks'
+  /** 「N 个时刻」列表：time 按时间（从前往后，默认），latest 按时间倒序 */
+  order: 'time' | 'latest'
+  /** 原文语言：视频有好几条字幕时先用这种语言的（语言代码，en、ja……）；auto 自动识别（视频说的那种话，默认） */
+  srcLang: string
 }
+
+export type VideoTools = 'last' | 'hide'
 
 export type VideoKeysOn = 'video' | 'all'
 
 export const DEFAULT_VIDEO_KEYS: VideoKeys = { moment: 'Alt+KeyS', ask: 'Alt+KeyD' }
 
-export const DEFAULT_VIDEO_SETTINGS: VideoSettings = { mode: 'bi', place: 'over', autoSubs: true, withTranslation: true, keys: DEFAULT_VIDEO_KEYS, keysOn: 'video', autoStt: false }
+export const DEFAULT_VIDEO_SETTINGS: VideoSettings = {
+  mode: 'bi',
+  place: 'over',
+  autoSubs: true,
+  withTranslation: true,
+  keys: DEFAULT_VIDEO_KEYS,
+  keysOn: 'video',
+  autoStt: false,
+  tools: 'last',
+  toolSites: [],
+  hiddenKeys: 'show',
+  marks: 'all',
+  order: 'time',
+  srcLang: 'auto',
+}
 
 /** 快捷键只认「⌥ 加一个字母或数字」（不占网站自己的不带修饰键的键，见 spec 7.5） */
 export const isVideoKey = (k: unknown): k is string => typeof k === 'string' && /^Alt\+(Key[A-Z]|Digit[0-9])$/.test(k)
@@ -42,8 +73,21 @@ export const isVideoKey = (k: unknown): k is string => typeof k === 'string' && 
 /** ⌥S 这样给人看 */
 export const keyLabel = (k: string) => '⌥' + k.replace(/^Alt\+(Key|Digit)/, '')
 
-/** ⌥K / ⌥J / ⌥L：播放暂停、退 5 秒、进 5 秒（不能改） */
-export const FIXED_KEYS: Record<string, 'toggle' | 'back' | 'fwd'> = { KeyK: 'toggle', KeyJ: 'back', KeyL: 'fwd' }
+/** ⌥K / ⌥J / ⌥L：播放暂停、退 5 秒、进 5 秒；⌥V 显示 / 隐藏视频工具（不能改） */
+export const FIXED_KEYS: Record<string, 'toggle' | 'back' | 'fwd' | 'tools'> = { KeyK: 'toggle', KeyJ: 'back', KeyL: 'fwd', KeyV: 'tools' }
+
+/** 网址的网站（主机名，去掉 www.）：视频工具按它记开没开（toolSites）；不是网址给 null */
+export function toolSite(url: string | null | undefined): string | null {
+  if (!url) return null
+  try {
+    const u = new URL(url)
+    return /^https?:$/.test(u.protocol) && u.hostname ? u.hostname.replace(/^www\./, '') : null
+  } catch {
+    return null
+  }
+}
+
+const isSite = (x: unknown): x is string => typeof x === 'string' && /^[a-z0-9.-]{1,253}$/i.test(x)
 
 export function normalizeVideoSettings(raw: unknown): VideoSettings {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<VideoSettings>
@@ -58,6 +102,12 @@ export function normalizeVideoSettings(raw: unknown): VideoSettings {
     keys: { moment, ask },
     keysOn: r.keysOn === 'all' ? 'all' : 'video',
     autoStt: r.autoStt === true,
+    tools: r.tools === 'hide' ? 'hide' : 'last',
+    toolSites: Array.isArray(r.toolSites) ? [...new Set(r.toolSites.filter(isSite).map((x) => x.toLowerCase()))].slice(0, 500) : [],
+    hiddenKeys: r.hiddenKeys === 'only' ? 'only' : 'show',
+    marks: r.marks === 'ticks' ? 'ticks' : 'all',
+    order: r.order === 'latest' ? 'latest' : 'time',
+    srcLang: typeof r.srcLang === 'string' && /^[a-z]{2,3}(-[a-z0-9]{2,4})?$/i.test(r.srcLang) ? r.srcLang : 'auto',
   }
 }
 

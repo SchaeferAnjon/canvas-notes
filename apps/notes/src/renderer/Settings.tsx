@@ -12,7 +12,8 @@ import { homeWinBg, reloadUserThemes, userSkinInfos, useUserThemes, winBgName } 
 import { saveHome, useHomeConfig } from './home-store'
 import { list, t as tNow, tIn } from '../shared/i18n'
 import { useLangInfo, useT } from './i18n'
-import { PluginsSettings } from './plugins'
+import { pluginById, PluginsSettings, searchPluginSettings } from './plugins'
+import { closePluginSettings, openPluginSettings, PluginSettingsView, usePluginSettingsOpen } from './plugins/settings-page'
 import { PageHead } from './settings/ui'
 import { AppearancePage, SettingsShell, Toggle, useSaid } from '@cn/design/settings'
 
@@ -101,6 +102,8 @@ export function Settings(
   const langOn = !!useLangInfo()?.available
   const hits = useMemo(() => searchSettings(q, (s) => tIn('en', s)).filter((it) => it.id !== 'lang' || langOn), [q, langOn])
   const go = (it: SettingsItem) => props.onGoRow(it.id)
+  // 插件的设置整页里的页也搜得到（task-m73jf）：点了开那个插件的整页、到那一页
+  const plugHits = useMemo(() => searchPluginSettings(q, t), [q, t])
   const page = SETTINGS_PAGES.find((p) => p.id === props.page) ?? SETTINGS_PAGES[0]!
   const sections = SETTINGS_SECTIONS.map((sec) => ({
     name: t(sec),
@@ -123,9 +126,10 @@ export function Settings(
         onChange={(e) => setQ(e.currentTarget.value)}
         onKeyDown={(e) => {
           // 输入法组字时的回车是选字，不算（CN-115）
-          if (e.key === 'Enter' && !composing(e) && hits[0]) {
+          if (e.key === 'Enter' && !composing(e) && (hits[0] || plugHits[0])) {
             e.preventDefault()
-            go(hits[0])
+            if (hits[0]) go(hits[0])
+            else openPluginSettings(plugHits[0]!.id, plugHits[0]!.page)
           }
           if (e.key === 'Escape' && q) {
             // esc 先清空搜索，再按一次才关设置
@@ -145,15 +149,23 @@ export function Settings(
   )
   const results = q ? (
     <div className="sa-res" role="list" aria-label={t('搜到的设置')}>
-      {hits.length ? (
+      {hits.length || plugHits.length ? (
         <>
-          <div className="sa-rhead">{t('{n} 项', { n: hits.length })}</div>
+          <div className="sa-rhead">{t('{n} 项', { n: hits.length + plugHits.length })}</div>
           {hits.slice(0, 30).map((it, i) => (
             <button key={it.id} type="button" role="listitem" className={'sa-rrow' + (i === 0 ? ' sel' : '')} data-go={it.id} onClick={() => go(it)}>
               <b>
                 <Mark text={t(it.label)} q={q} />
               </b>
               <small>{t('{page} › {group}', { page: t(SETTINGS_PAGES.find((p) => p.id === it.pg)!.name), group: t(it.grp) })}</small>
+            </button>
+          ))}
+          {plugHits.map((h, i) => (
+            <button key={`${h.id}:${h.page}`} type="button" role="listitem" className={'sa-rrow' + (!hits.length && i === 0 ? ' sel' : '')} data-go={`${h.id}:${h.page}`} onClick={() => openPluginSettings(h.id, h.page)}>
+              <b>
+                <Mark text={h.label} q={q} />
+              </b>
+              <small>{t('{page} › {group}', { page: t('插件'), group: h.where })}</small>
             </button>
           ))}
         </>
@@ -175,6 +187,10 @@ export function Settings(
     </div>
   ) : undefined
   const text = useMemo(() => ({ title: t('设置'), nav: t('设置分页'), close: t('关闭'), closeTip: t('关闭 esc'), saved: (hint: string) => tNow('已保存 · {hint}', { hint }), undo: t('撤销') }), [t])
+  // 插件的设置整页（插件小窗的「设置」、插件面板、设置 › 插件进来）：在设置 › 插件这一页上画它代替，左上角点了回到设置 › 插件
+  const plug = usePluginSettingsOpen()
+  const plugin = plug && props.page === 'plugins' ? pluginById(plug.id) : undefined
+  if (plug && plugin?.settingsPages) return <PluginSettingsView plugin={plugin} page={plug.page} asTab={props.asTab} onClose={() => (closePluginSettings(), props.onClose())} />
 
   return (
     <SettingsShell

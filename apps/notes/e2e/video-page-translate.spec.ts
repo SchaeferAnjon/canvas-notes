@@ -3,7 +3,7 @@
 // 现在：点了标题、简介、评论都翻，字幕开着双语；再点恢复原文，字幕照旧。视频站是本机假的（结构照 YouTube），翻译是假的（CN_AI_FAKE）。
 import { expect, test, type Page } from '@playwright/test'
 import type { Server } from 'node:http'
-import { launch, rail } from './app'
+import { launch, rail, trIcon, toggleTranslate } from './app'
 import { COMMENT, DESCRIPTION, FAKE_VIDEO_ID, FAKE_ZH_ID, startFakeVideoSite, ZH_LINES } from './fixtures/fake-video'
 
 let server: Server
@@ -32,9 +32,9 @@ test('视频页上点「双语翻译」：标题、简介、评论都翻，字�
     const subs = strip(page).getByRole('button', { name: '字幕' })
     await expect(subs).toContainText('英→中', { timeout: 15_000 })
 
-    const btn = web(page).getByRole('button', { name: '双语翻译', exact: true })
-    await btn.click()
-    await expect(btn).toHaveAttribute('aria-pressed', 'true')
+    // 「视频和翻译」小窗里的开关（视频页上从视频条右端「⋯」开，task-m73jf）；视频页上图标的短线表示视频工具开着，翻没翻看网页里的译文
+    await toggleTranslate(page)
+    await expect(trIcon(page)).toHaveClass(/\blit\b/)
     await expect.poll(() => translated(page), { timeout: 15_000 }).toEqual({
       title: '译文：Linear transformations and matrices',
       desc: `译文：${DESCRIPTION.slice(0, 40)}`,
@@ -44,8 +44,9 @@ test('视频页上点「双语翻译」：标题、简介、评论都翻，字�
     await expect(subs).toContainText('英→中')
 
     // 再点：原文放回，字幕照旧
-    await btn.click()
-    await expect(btn).toHaveAttribute('aria-pressed', 'false')
+    await toggleTranslate(page)
+    // 视频工具照旧开着
+    await expect(trIcon(page)).toHaveClass(/\blit\b/)
     await expect.poll(() => guest(page, `document.querySelectorAll('cn-tr').length`)).toBe(0)
     await expect(subs).toContainText('英→中')
 
@@ -54,7 +55,7 @@ test('视频页上点「双语翻译」：标题、简介、评论都翻，字�
     await web(page).getByRole('dialog', { name: '字幕' }).getByRole('radio', { name: '关' }).click()
     await expect(subs).toContainText('字幕关')
     await page.keyboard.press('Escape')
-    await btn.click()
+    await toggleTranslate(page)
     await expect.poll(() => translated(page).then((t) => t.title)).toBe('译文：Linear transformations and matrices')
     await expect(subs).toContainText('英→中')
   } finally {
@@ -79,7 +80,7 @@ test('翻译那家回多余的话、排法不对：字幕双语照样出、视�
     await expect.poll(lines, { timeout: 15_000 }).toBe('t|o')
     // 全翻好了：不是「N句没翻成」，也没有百分比
     await expect.poll(() => subs.textContent(), { timeout: 15_000 }).toBe('字幕 英→中')
-    await web(page).getByRole('button', { name: '双语翻译', exact: true }).click()
+    await toggleTranslate(page)
     await expect.poll(() => translated(page).then((t) => [t.title, t.desc.slice(0, 3)]), { timeout: 15_000 }).toEqual(['译文：Linear transformations and matrices', '译文：'])
   } finally {
     await run.close()

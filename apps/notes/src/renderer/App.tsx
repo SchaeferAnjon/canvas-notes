@@ -113,14 +113,13 @@ import { anchorOf, boxIntoConvo, clipIntoOpen, clipPicked, clipSel, ensureAsk, t
 import { readSrc } from '../shared/ai-chats'
 import { convoFor } from './ai-web-stay'
 import { loadPages } from './ai-pages'
-import { ClipChip } from './web/ClipChip'
 import { CARD, refreshWebNotes, setBridgeCenter, setBridgeOpen, setMarkHandler } from './web-notes/bridge'
 import { pairedOf, useTargets } from './web-notes/target'
 import { parseFragment } from '../shared/web-link'
 import { openTranslateSettings } from './plugins/translate/shared'
 import { cmdById, cmdOut, cmdText } from './sel-bar/run'
 import type { PagePos } from '../shared/read-along'
-import { type BookRequest, followNote, setReadAlongHost, unpairNote } from './read-along/pairing'
+import { type BookRequest, followOnOpen, setReadAlongHost, unpairNote } from './read-along/pairing'
 import { ReadAlongLayer, openPairPop, unpairLabel } from './read-along/ReadAlongLayer'
 import { DeskDialogHost, DeskPanel, openDeskDialog } from './read-along/Desks'
 import { backToBefore, deskChanged, openDesk, quietAway, setDeskHost } from './read-along/desk-ops'
@@ -992,7 +991,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       // 中间栏收着：点一篇就展开（task-kbnc0）
       showCenter()
       // 和网页配成一对的：网页跟着在右栏开到上次读到的那段（task-kbnc0 方向 A）；右键「只打开笔记，网页不跟着开」不跟
-      if (!fresh && !noWeb) followNote(path)
+      if (!fresh && !noWeb) followOnOpen(path)
     },
     [open],
   )
@@ -1821,7 +1820,8 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !maxOnRef.current) return
       const a = e.target instanceof HTMLElement ? e.target : null
       if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return
-      if (document.querySelector('.shell-menu, [role="dialog"][aria-modal="true"]')) return
+      // 弹层、插件的小窗开着：这一下先收它（task-m73jf：网页占满时在剪藏小窗里按 Esc，以前占满先退了、小窗还开着）
+      if (document.querySelector('.shell-menu, .plug-pop, [role="dialog"][aria-modal="true"]')) return
       e.preventDefault()
       setMax(null)
     }
@@ -2907,13 +2907,6 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     const line = ids[0]!.slice(0, ids[0]!.lastIndexOf('\n'))
     setWebNoteFocus((f) => ({ line, seq: (f?.seq ?? 0) + 1 }))
   })
-  // 地址栏的剪藏小牌（剪藏去处重新设计）：这个网站配对的那篇（flow.ts 的 targetNow：几篇都配了时中间开着的优先，占满时看不见的那篇也算）
-  const fullUrl = rightWeb && /^https?:/i.test(rightWeb) ? rightWeb : null
-  const haveNote = (p: string) => notes.some((n) => n.path === p)
-  const chipNote = fullUrl ? pairedOf(fullUrl, folded ? foldNote : webCenter, haveNote) : null
-  const fullChip = fullUrl && (
-    <ClipChip url={fullUrl} title={rightPage()?.url === fullUrl ? rightPage()!.title : ''} note={chipNote} />
-  )
   // 中间换了一篇、配对变了、笔记列表变了：网页上的剪藏提示、记号重发
   const pairsSig = [...usePairs()].join('\n')
   useEffect(() => refreshWebNotes(), [webCenter, activeNote, pairsSig, notes, folded, foldNote])
@@ -2924,7 +2917,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   const openHere = (path: string) => {
     if (!/\.md$/i.test(path)) return openFile(path)
     showCenter()
-    followNote(path)
+    followOnOpen(path)
     setTabState((s) => {
       const there = s.tabs.find((t) => t.type === 'note' && t.path === path)
       if (there) return { ...s, active: there.id }
@@ -4196,7 +4189,6 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
           onShow={() => openView('web')}
           onUrl={setRightWeb}
           full={webGroup ? { on: folded, toggle: () => toggleMax({ kind: 'group', id: webGroup }) } : null}
-          chip={fullChip || null}
           onNotice={setNotice}
           onClose={() => {
             webShut.current = dockNow.current
@@ -4220,7 +4212,9 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
           onWebChange={() => deskChanged(pairsNow.values())}
           onClosedTab={(c) => {
             const before = c.last ? webShut.current : null
-            noticeClosed(c.last ? tNow('已关闭网页「{title}」，已收起网页标签页', { title: c.title }) : tNow('已关闭网页「{title}」', { title: c.title }), () => {
+            // 一次关了好几个（竖排标签右键「关闭其他标签页」这类，task-xk3cn）：「已关闭 N 个标签页」
+            const said = c.count ? tNow('已关闭 {n} 个标签页', { n: c.count }) : c.last ? tNow('已关闭网页「{title}」，已收起网页标签页', { title: c.title }) : tNow('已关闭网页「{title}」', { title: c.title })
+            noticeClosed(said, () => {
               c.undo()
               if (before) setDock(before)
               else openView('web')

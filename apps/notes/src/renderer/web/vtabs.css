@@ -1,0 +1,578 @@
+/*
+ * 网页栏左边的竖排标签条（task-xk3cn，web/VTabs.tsx）：尺寸、颜色照设计页「网页栏对标 Chrome」的原型 demo/proto.css（它就是软件的样式表改出来的）。
+ * 收起 40 宽；弹出 240 宽盖在网页上（右边圆角 12、--shadow-up）；固定展开 --vt-pin 宽（最多这一栏的 45%，160 到 240），挤开网页。
+ */
+.webbody > .vt-slot {
+  position: relative;
+  flex: none;
+  width: 40px;
+  z-index: 40;
+}
+.webbody > .vt-slot.pinned {
+  width: var(--vt-pin, 240px);
+}
+.vt {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 40px;
+  display: flex;
+  flex-direction: column;
+  background: var(--wpanel, var(--pop));
+  border-right: 1px solid var(--line);
+  font: 13px var(--sans);
+  color: var(--t2);
+  transition:
+    width 0.15s ease-out,
+    box-shadow 0.15s;
+}
+/* 半透明的岛里网页外框是透明的：竖排条照样是实的（盖在网页上） */
+[data-glass] .right.web .vt {
+  background: var(--pop);
+}
+.vt.wide {
+  width: 240px;
+}
+.vt.pinned {
+  width: var(--vt-pin, 240px);
+}
+.vt.pop {
+  box-shadow: var(--shadow-up);
+  border-right: 0;
+  border-radius: 0 12px 12px 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vt {
+    transition: none;
+  }
+}
+
+/* ---------- 最上面三颗：展开标签页、标签页分组、标签页搜索 ---------- */
+.vt-top {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 4px 0;
+}
+.vt-btn,
+.vt-new {
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--t2);
+  font: 13px var(--sans);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.vt-btn:hover,
+.vt-btn.on,
+.vt-new:hover {
+  background: var(--fill);
+  color: var(--t1);
+}
+.vt-tog.on {
+  color: var(--acc-t);
+}
+.vt-btn > svg,
+.vt-new > svg {
+  flex: none;
+}
+.vt:not(.wide) .vt-lab {
+  display: none;
+}
+.vt:not(.wide) .vt-btn,
+.vt:not(.wide) .vt-new {
+  width: 32px;
+  justify-content: center;
+  padding: 0;
+}
+.vt.wide .vt-btn:not(.vt-tog) {
+  background: var(--fill);
+}
+.vt.wide .vt-btn:not(.vt-tog):hover,
+.vt.wide .vt-btn:not(.vt-tog).on {
+  background: var(--fill2);
+}
+.vt.wide .vt-tog {
+  width: 32px;
+  justify-content: center;
+  padding: 0;
+}
+.vt-sep {
+  flex: none;
+  height: 1px;
+  margin: 6px 8px;
+  background: var(--line);
+}
+
+/* 搜索框：同地址框打字时（--card 底、强调色细圈） */
+.vt-search {
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px 0 8px;
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--t3);
+  box-shadow:
+    0 0 0 1px var(--acc-ring),
+    0 0 0 3px var(--acc-soft);
+}
+.vt-search > svg {
+  flex: none;
+}
+.vt-search input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: 13px var(--sans);
+  color: var(--t1);
+  outline: none;
+}
+.vt-search input::placeholder {
+  color: var(--t3);
+}
+.vt-search .vt-x {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--t2);
+}
+.vt-search .vt-x:hover {
+  background: var(--fill2);
+  color: var(--t1);
+}
+
+/* ---------- 标签：30 高、圆角 6；多了这一列竖着滚（不出滚动条） ---------- */
+.vt-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0 4px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  scrollbar-width: none;
+}
+.vt-list::-webkit-scrollbar {
+  display: none;
+}
+.vt-tab {
+  position: relative;
+  flex: none;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 0 0;
+  border-radius: 6px;
+  color: var(--t2);
+}
+.vt:not(.wide) .vt-tab {
+  width: 32px;
+  padding: 0;
+}
+.vt-tab:hover,
+.vt-tab.kb {
+  background: var(--fill);
+  color: var(--t1);
+}
+.vt-tab.dragging {
+  opacity: 0.35;
+}
+/* 当前标签：强调色淡底 + 左边一道 3 宽的强调色竖条 */
+.vt-tab.on {
+  background: var(--acc-soft);
+  color: var(--t1);
+}
+.vt-tab.on::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--acc);
+}
+.vt-tl {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 0 0 8px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.vt:not(.wide) .vt-tl {
+  justify-content: center;
+  padding: 0;
+}
+.vt-ico {
+  position: relative;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+}
+.vt-ico > img,
+.vt-ico > svg {
+  display: block;
+}
+/* 收起时图标右下角的小记号：正在出声的喇叭、配了笔记的笔记（两个都有时笔记挪到右上角） */
+.vt-badge {
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--pop);
+  color: var(--t1);
+  box-shadow: 0 0 0 1px var(--line2);
+}
+.vt-badge.vt-pmk {
+  color: var(--acc-t);
+}
+.vt-badge.vt-pmk.up {
+  bottom: auto;
+  top: -4px;
+}
+.vt-ti {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.vt:not(.wide) .vt-ti {
+  display: none;
+}
+.vt-ti mark {
+  background: color-mix(in srgb, var(--acc) 22%, transparent);
+  color: inherit;
+  border-radius: 2px;
+}
+.vt-mute,
+.vt-close {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--t2);
+}
+/* × 指着这一行、当前那个才露（不露时不占地方，名字长一些）；键盘停在上面也露 */
+.vt-close {
+  display: none;
+}
+.vt-tab:hover .vt-close,
+.vt-tab.on .vt-close,
+.vt-close:focus-visible {
+  display: grid;
+}
+.vt-close:hover,
+.vt-mute:hover {
+  background: var(--fill2);
+  color: var(--t1);
+}
+
+/* ---------- 分组（和 Chrome 插件建的同一份）：组名块是组的颜色当底；组里的标签左边一道 2 宽的同色线；收起的组只剩组名块和个数 ---------- */
+.vt-gh {
+  flex: none;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--t1);
+  font: 600 12px var(--sans);
+}
+.vt-gh:hover {
+  background: var(--fill);
+}
+.vt-gh .vt-gdot {
+  display: none;
+  flex: none;
+  background: var(--tg);
+}
+.vt-gh .vt-gt {
+  height: 20px;
+  min-width: 0;
+  max-width: 160px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--tg);
+  color: #fff;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+[data-tone='dark'] .vt-gh .vt-gt {
+  color: #202124;
+}
+/* 没起名：12 的色点（同以前横排的组名块） */
+.vt-gh .vt-gt:empty {
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border-radius: 50%;
+}
+.vt-gh .vt-gn {
+  color: var(--t3);
+  font-weight: 400;
+}
+.vt-gh .vt-gch {
+  margin-left: auto;
+  color: var(--t3);
+}
+.vt-gh.collapsed .vt-gt {
+  background: transparent;
+  color: var(--tg);
+  box-shadow: inset 0 0 0 1.5px var(--tg);
+}
+.vt:not(.wide) .vt-gh {
+  width: 32px;
+  height: 14px;
+  margin: 4px 0 0;
+  padding: 0;
+  justify-content: center;
+}
+.vt:not(.wide) .vt-gh > :not(.vt-gdot) {
+  display: none;
+}
+.vt:not(.wide) .vt-gh .vt-gdot {
+  display: block;
+  width: 16px;
+  height: 6px;
+  border-radius: 3px;
+}
+.vt:not(.wide) .vt-gh.collapsed .vt-gdot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--tg);
+}
+.vt-tab.tg-in {
+  box-shadow: inset 2px 0 0 var(--tg);
+  border-radius: 0 6px 6px 0;
+}
+.vt.wide .vt-tab.tg-in {
+  margin-left: 8px;
+}
+
+.vt-bot {
+  flex: none;
+  padding: 6px 4px;
+  border-top: 1px solid var(--line);
+}
+.vt.wide .vt-new {
+  width: 100%;
+  justify-content: center;
+  background: var(--fill);
+}
+.vt.wide .vt-new:hover {
+  background: var(--fill2);
+}
+.vt-none {
+  padding: 12px 8px;
+  color: var(--t3);
+  font-size: 12px;
+}
+
+/* ---------- 分组列表、改一组的弹层：圆角 12、内边距 6（弹层统一的），标题 12 粗（偏好「菜单标题加粗」） ---------- */
+.vt-menu {
+  position: fixed;
+  z-index: 200;
+  min-width: 220px;
+  max-width: 300px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--pop);
+  box-shadow: var(--shadow-up);
+  font: 13px var(--sans);
+  color: var(--t1);
+}
+.vt-menu .vm-h {
+  padding: 4px 9px 6px;
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--t1);
+}
+.vt-menu .vm-row {
+  position: relative;
+  display: flex;
+}
+.vt-menu .vm-i {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--t1);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+}
+.vt-menu .vm-i:hover:not(:disabled) {
+  background: var(--fill2);
+}
+.vt-menu .vm-i:disabled {
+  opacity: 0.45;
+}
+.vt-menu .vm-i > svg {
+  flex: none;
+  color: var(--t2);
+}
+.vt-menu .vm-l {
+  min-width: 0;
+}
+.vt-menu .vm-r {
+  margin-left: auto;
+  padding-left: 18px;
+  color: var(--t3);
+  font-size: 12px;
+}
+/* 分组列表一行右端的笔：指着这一行才露，盖在个数上 */
+.vt-menu .vm-ed {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: var(--pop);
+  color: var(--t2);
+  visibility: hidden;
+}
+.vt-menu .vm-row:hover .vm-ed,
+.vt-menu .vm-ed:focus-visible {
+  visibility: visible;
+}
+.vt-menu .vm-ed:hover {
+  background: var(--fill2);
+  color: var(--t1);
+}
+.vt-menu .vm-sep {
+  height: 1px;
+  margin: 5px 6px;
+  background: var(--line);
+}
+.vt-menu .vm-dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin: 0 1px;
+  border-radius: 50%;
+  background: var(--tg);
+}
+/* 改一组：组名输入框、九个色点 */
+.vt-menu.vm-edit {
+  width: 236px;
+}
+.vt-menu .vm-name {
+  width: 100%;
+  height: 30px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--line2);
+  font: 13px var(--sans);
+  color: var(--t1);
+  outline: none;
+}
+.vt-menu .vm-name:focus {
+  box-shadow:
+    0 0 0 1px var(--acc-ring),
+    0 0 0 3px var(--acc-soft);
+}
+.vt-menu .vm-colors {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 3px 4px;
+}
+.vt-menu .vm-color {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--tg);
+  color: #fff;
+}
+[data-tone='dark'] .vt-menu .vm-color {
+  color: #202124;
+}
+.vt-menu .vm-color.on {
+  box-shadow:
+    0 0 0 2px var(--pop),
+    0 0 0 3.5px var(--tg);
+}
+
+/* Chrome 的九种分组颜色，浅色、深色主题各一套（以前在 web-top.css，横排标签拿掉后挪到这里） */
+.tg-grey { --tg: #5f6368; }
+.tg-blue { --tg: #1a73e8; }
+.tg-red { --tg: #d93025; }
+.tg-yellow { --tg: #e37400; }
+.tg-green { --tg: #188038; }
+.tg-pink { --tg: #d01884; }
+.tg-purple { --tg: #9334e6; }
+.tg-cyan { --tg: #007b83; }
+.tg-orange { --tg: #fa7b17; }
+[data-tone='dark'] .tg-grey { --tg: #dadce0; }
+[data-tone='dark'] .tg-blue { --tg: #8ab4f8; }
+[data-tone='dark'] .tg-red { --tg: #f28b82; }
+[data-tone='dark'] .tg-yellow { --tg: #fdd663; }
+[data-tone='dark'] .tg-green { --tg: #81c995; }
+[data-tone='dark'] .tg-pink { --tg: #ff8bcb; }
+[data-tone='dark'] .tg-purple { --tg: #c58af9; }
+[data-tone='dark'] .tg-cyan { --tg: #78d9ec; }
+[data-tone='dark'] .tg-orange { --tg: #fcad70; }

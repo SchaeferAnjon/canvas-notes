@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { join } from 'node:path'
-import { gitStatus, launch, rail, type Running, starItem, webMore, leftView } from './app'
+import { gitStatus, launch, rail, type Running, starItem, webMore, leftView, trIcon, toggleTranslate } from './app'
 
 let server: Server
 let base: string
@@ -33,8 +33,6 @@ test.beforeAll(async () => {
 test.afterAll(() => server.close())
 
 const web = (page: Page) => page.getByRole('complementary', { name: '网页' })
-/** 地址栏里「这一页」的开关（双语翻译、星星） */
-const pluginBar = (page: Page) => web(page).getByRole('toolbar', { name: '这一页' })
 
 function guest(page: Page, code: string): Promise<unknown> {
   return page.evaluate((c) => (document.querySelector('.right.web webview.on') as unknown as { executeJavaScript(c: string): Promise<unknown> }).executeJavaScript(c), code)
@@ -89,16 +87,14 @@ test('双语翻译：按钮开、段落下出现译文（跳过代码、导航�
   try {
     await openWeb(page, `${base}/article`)
     const original = await guest(page, `document.querySelector('article').innerText`)
-    const btn = pluginBar(page).getByRole('button', { name: '双语翻译' })
-    await expect(btn).toHaveAttribute('aria-pressed', 'false')
-    await btn.click()
+    // 网页栏彩色那一颗（以前地址栏里的开关并进了它的小窗，task-xk3cn）
+    await expect(trIcon(page)).not.toHaveClass(/\blit\b/)
+    await toggleTranslate(page)
     // 先是「翻译中…」占位，再换成译文
     await expect.poll(() => trOf(page, 'first'), { timeout: 2000 }).toBe('翻译中…')
     await expect.poll(() => trOf(page, 'first')).toBe(fake('Reykjavik is the capital and largest city of Iceland.'))
-    await expect(btn).toHaveAttribute('aria-pressed', 'true')
-    // 开着：按钮亮紫色，图标后面写目标语言简称
-    await expect(pluginBar(page).locator('.trctl')).toHaveClass(/\bon\b/)
-    await expect(btn).toHaveAttribute('title', '恢复原文（在翻成中）⌥A')
+    // 开着：那一颗下面一道强调色短线
+    await expect(trIcon(page)).toHaveClass(/\blit\b/)
     expect(await trOf(page, 'h')).toBe(fake('Iceland travel notes'))
     expect(await trOf(page, 'li1')).toBe(fake('Pack a windproof jacket.'))
     // 代码、按钮、导航不翻
@@ -113,10 +109,10 @@ test('双语翻译：按钮开、段落下出现译文（跳过代码、导航�
     expect((await stats(page)).aiCalls).toBeGreaterThan(before.aiCalls)
 
     // 再按一次：恢复原文，一个字不差
-    await btn.click()
+    await toggleTranslate(page)
     await expect.poll(() => guest(page, `document.querySelectorAll('cn-tr').length`)).toBe(0)
     expect(await guest(page, `document.querySelector('article').innerText`)).toBe(original)
-    await expect(btn).toHaveAttribute('aria-pressed', 'false')
+    await expect(trIcon(page)).not.toHaveClass(/\blit\b/)
 
     // 同一页重新载入，焦点在网页里按 ⌥A：都从缓存来，不再问 AI
     const cachedBefore = await stats(page)
@@ -133,10 +129,11 @@ test('双语翻译：按钮开、段落下出现译文（跳过代码、导航�
     expect(after.aiCalls).toBe(cachedBefore.aiCalls)
     expect(after.fromCache).toBeGreaterThan(cachedBefore.fromCache)
 
-    // 设置 · 插件里换成「只看译文」：原文藏起来，只剩译文
+    // 视频和翻译（原来的双语翻译合进来，task-m73jf）的设置整页「常规」里换成「只看译文」：原文藏起来，只剩译文
     await webMore(page, '插件')
-    await page.getByRole('dialog', { name: '插件' }).getByRole('button', { name: '双语翻译 设置' }).click()
-    const settings = page.getByRole('dialog', { name: '设置' })
+    await page.getByRole('dialog', { name: '插件' }).getByRole('button', { name: '视频和翻译 设置' }).click()
+    const settings = page.getByRole('dialog', { name: '视频和翻译', exact: true })
+    await settings.getByRole('navigation').getByRole('button', { name: '常规', exact: true }).click()
     await expect(settings.getByRole('radiogroup', { name: '译文怎么显示' })).toBeVisible()
     await settings.getByRole('radio', { name: '只看译文' }).click()
     await expect.poll(() => guest(page, `getComputedStyle(document.querySelector('#first cn-orig')).display`)).toBe('none')
@@ -185,10 +182,10 @@ test('双语翻译：按钮开、段落下出现译文（跳过代码、导航�
     // 插件面板里关掉双语翻译：按钮没了，选区工具条上也没有「翻译」
     await webMore(page, '插件')
     const panel = page.getByRole('dialog', { name: '插件' })
-    await expect(panel.getByRole('list', { name: '内置插件' }).getByRole('listitem')).toHaveText([/双语翻译.*读改当前网页 · 联网/, /书签管家.*写笔记/, /微信读书.*读改当前网页 · 联网/, /拦广告.*读改当前网页 · 联网/])
-    await panel.getByRole('switch', { name: '启用 双语翻译' }).click()
-    await expect(panel.getByRole('switch', { name: '启用 双语翻译' })).toHaveAttribute('aria-checked', 'false')
-    await expect(pluginBar(page).getByRole('button', { name: '双语翻译' })).toHaveCount(0)
+    await expect(panel.getByRole('list', { name: '内置插件' }).getByRole('listitem')).toHaveText([/剪藏.*读笔记 · 写笔记 · 联网 · 读改当前网页/, /视频和翻译.*读改当前网页 · 联网/, /书签管家.*写笔记/, /微信读书.*读改当前网页 · 联网/, /拦广告.*读改当前网页 · 联网/])
+    await panel.getByRole('switch', { name: '启用 视频和翻译' }).click()
+    await expect(panel.getByRole('switch', { name: '启用 视频和翻译' })).toHaveAttribute('aria-checked', 'false')
+    await expect(trIcon(page)).toHaveCount(0)
     // 小条「⋯」里也没有「只看译文」了（先关上插件面板，网页才点得到）
     await page.keyboard.press('Escape')
     await expect(panel).toHaveCount(0)
@@ -216,9 +213,9 @@ test('书签管家：地址栏的星星收藏当前页并开小卡（改标题�
   const { page, vault } = run
   try {
     await openWeb(page, `${base}/b`)
-    // 书签只有一个入口：「⋯ › 加书签」（地址栏里没有星星，地址栏右边的插件按钮里也没有书签管家）
+    // 书签两个入口：地址框右端的星标（照 Chrome，task-xk3cn）和「⋯ › 加书签」；插件那排里没有书签管家
     await expect(web(page).getByRole('toolbar', { name: '插件按钮' }).getByRole('button', { name: '书签管家', exact: true })).toHaveCount(0)
-    await expect(web(page).getByRole('toolbar', { name: '这一页' }).getByRole('button', { name: /书签/ })).toHaveCount(0)
+    await expect(web(page).getByTestId('web-row1').locator('.addr').getByRole('button', { name: '为此标签页添加书签' })).toBeVisible()
     const btn = { click: async () => (await starItem(page)).click() }
     const item = await starItem(page)
     await expect(item).toHaveAttribute('aria-checked', 'false')

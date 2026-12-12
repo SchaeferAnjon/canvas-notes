@@ -1,16 +1,16 @@
 /**
  * 方向 A 的两个弹层（原型 proto.html#scene=a）：「和网页配成一对」（问整本书还是只这一页，默认整本书）、「对着看」的菜单
- * （在右栏打开、从头读、改成只配这一页 / 整本书、解除配对）。从标题下的提示、「对着看」、网页「⋯」、⌘K、右键都开这一处。
+ * （和剪藏小窗配对那一行的 ⌄ 同一个菜单，web/ClipMenu.tsx）。从标题下的提示、「对着看」、网页「⋯」、⌘K、右键都开这一处。
  */
 import { Codicon } from '@cn/design'
 import { useDismiss } from '@cn/design/dismiss'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import { bookPrefix, inBook, isWholeBook, pageHead, shortUrl, stripHash } from '../../shared/read-along'
+import { bookPrefix, pageHead, stripHash } from '../../shared/read-along'
 import { titleOf } from '../../shared/layout'
-import { MenuItem, Popover } from '../shell/Shell'
-import { bookName, followNote, headOf, pairNote, readFromStart, rescopeNote, unpairNote } from './pairing'
-import { pairOf, positionOf, type RightPage } from './store'
+import { ClipMenu } from '../web/ClipMenu'
+import { pairNote } from './pairing'
+import { pairOf, type RightPage } from './store'
 import './read-along.css'
 
 type Open =
@@ -106,31 +106,14 @@ function PairPop(props: { ask: Extract<Open, { kind: 'pair' }>; onClose(): void 
   )
 }
 
+/** 「对着看」的菜单：就是剪藏小窗配对那一行的 ⌄ 菜单（web/ClipMenu.tsx，两处共用一份，task-m73jf） */
 function ChipMenu(props: { note: string; anchor: HTMLElement; onClose(): void }) {
-  const book = pairOf(props.note)
   useEffect(() => {
     props.anchor.classList.add('open')
     return () => props.anchor.classList.remove('open')
   }, [props.anchor])
-  if (!book) return null
-  const pos = positionOf(book)
-  const whole = isWholeBook(book)
-  const run = (f: () => unknown) => () => (props.onClose(), void f())
-  return (
-    <Popover anchor={props.anchor} label="对着看" className="pop12 ra-menu" gap={6} onClose={props.onClose}>
-      <div role="menu" aria-label="对着看">
-        <MenuItem icon="globe" label="在右栏打开" right={pos && inBook(book, pos.url) ? `读到 ${headOf(pos)}` : undefined} onClick={run(() => followNote(props.note, '打开了配对的网页'))} />
-        <MenuItem icon="book" label="从头读" right={short(bookName(book), 12)} onClick={run(() => readFromStart(props.note))} />
-        <div className="ms" />
-        {whole ? (
-          <MenuItem icon="file" label="改成只配这一页" right={pos ? short(pageHead(pos.title, pos.url), 12) : shortUrl(book)} onClick={run(() => rescopeNote(props.note, false))} />
-        ) : (
-          <MenuItem icon="book" label="改成整本书" right={new URL(book).host} onClick={run(() => rescopeNote(props.note, true))} />
-        )}
-        <MenuItem icon="close" label="解除配对" onClick={run(() => unpairNote(props.note))} />
-      </div>
-    </Popover>
-  )
+  if (!pairOf(props.note)) return null
+  return <ClipMenu anchor={props.anchor} note={props.note} onClose={props.onClose} />
 }
 
 /** 网页「⋯」、⌘K、右键里那一项叫什么：这篇没配 →「和…配成一对…」，配了 →「解除…的配对」 */

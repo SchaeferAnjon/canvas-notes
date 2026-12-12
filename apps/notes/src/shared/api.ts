@@ -1,5 +1,6 @@
 /** 主进程和界面之间的接口，preload 按这个暴露成 window.cn */
 
+import type { PageDest } from './plugins/clip'
 import type { AutoApi } from './automation'
 import type { SourcesApi } from './sources'
 import type { AiAct, AiEvent, AiLater, BridgeOp, ChatSide, EngineId, EngineInfo, SideTurnRequest, StoredMsg, TurnRequest, TurnResult } from './agent'
@@ -383,7 +384,7 @@ export interface CnApi {
    * frontmatter 带 created、source（dest.pair：和网站配对的 read-along）；dest.link 那篇（配对的）末尾加一行双链指到它；一次提交（可撤回）。
    * 返回新文件的库内路径和那次提交（AI 的回答下面画「改了1个文件 · 撤回」用）。webUrl 是右栏开着的网址：当前网页不是它时，找开着这个网址的那个标签剪
    */
-  clipCurrentPage(webUrl: string | null, dest: { folder: string; name?: string; link?: string; pair?: string }): Promise<{ path: string; commit: CommitInfo | null }>
+  clipCurrentPage(webUrl: string | null, dest: PageDest): Promise<{ path: string; commit: CommitInfo | null }>
   /** Chrome 的用户（导入登录用） */
   chromeProfiles(): Promise<{ id: string; name: string; account?: string }[]>
   /** 把 Chrome 某个用户的登录状态导入内置浏览器 */

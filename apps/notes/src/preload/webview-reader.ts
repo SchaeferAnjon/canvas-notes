@@ -182,6 +182,21 @@ function textIn(r: { x: number; y: number; w: number; h: number }): { text: stri
   return { text: norm(out.join(' ')), first }
 }
 
+/**
+ * 剪藏小窗「截图 · 框选」（task-m73jf）：下一次拖动不用按 ⌘ 也画框，框好交给 cb（不出工具栏、不放进 AI 输入框）；Esc 取消。
+ * 框的样子、量法和按住 ⌘ 框一块是同一套
+ */
+let armed: ((r: { x: number; y: number; w: number; h: number }) => void) | null = null
+let armedUp = 0
+export function armBox(cb: (r: { x: number; y: number; w: number; h: number }) => void) {
+  armed = cb
+  document.documentElement.style.cursor = 'crosshair'
+}
+function disarm() {
+  armed = null
+  document.documentElement.style.cursor = ''
+}
+
 /** 收起框；tell：告诉界面（cancel：取消了，截图拿掉；gone：网页滚了框没了，截图留着），界面收起工具栏 */
 function clear(tell: 'cancel' | 'gone' | null) {
   const had = !!boxed
@@ -198,14 +213,17 @@ if (location.protocol === 'http:' || location.protocol === 'https:' || location.
   window.addEventListener(
     'pointerdown',
     (e) => {
-      down = e.metaKey && e.button === 0 ? { x: e.clientX, y: e.clientY } : null
+      down = (e.metaKey || armed) && e.button === 0 ? { x: e.clientX, y: e.clientY } : null
     },
     true,
   )
+  // 剪藏的框选等着拖：按下不让网页开始选字、拖图（拖图会变成系统的拖放，松手收不到）
+  window.addEventListener('mousedown', (e) => armed && e.button === 0 && e.preventDefault(), true)
+  window.addEventListener('dragstart', (e) => (armed || start) && e.preventDefault(), true)
   window.addEventListener(
     'pointermove',
     (e) => {
-      if (down && !start && e.metaKey && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) {
+      if (down && !start && (e.metaKey || armed) && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) {
         ensure()
         clear(boxed ? 'gone' : null)
         start = down
@@ -233,6 +251,15 @@ if (location.protocol === 'http:' || location.protocol === 'https:' || location.
       const h = Math.abs(e.clientY - s.y)
       if (w < 14 || h < 14) return clear(null)
       const r = { x: Math.min(s.x, e.clientX), y: Math.min(s.y, e.clientY), w, h }
+      if (armed) {
+        // 剪藏的框选：框交给剪藏，框收起（截图在界面那边截，框先收掉才不进图）
+        const cb = armed
+        disarm()
+        armedUp = Date.now()
+        clear(null)
+        setTimeout(() => cb(r), 60)
+        return
+      }
       const got = textIn(r)
       const head = headAbove(got.first)
       boxed = { rect: r, text: got.text, url: location.href, title: document.title, vw: window.innerWidth, vh: window.innerHeight, ...(head ? { head } : {}) }
@@ -245,7 +272,7 @@ if (location.protocol === 'http:' || location.protocol === 'https:' || location.
   window.addEventListener(
     'click',
     (e) => {
-      if (e.metaKey && boxed) {
+      if ((e.metaKey && boxed) || Date.now() - armedUp < 400) {
         e.preventDefault()
         e.stopPropagation()
       }
@@ -255,6 +282,7 @@ if (location.protocol === 'http:' || location.protocol === 'https:' || location.
   window.addEventListener(
     'keydown',
     (e) => {
+      if (armed && e.key === 'Escape') return disarm()
       if (!boxed || trOpen) return
       if (e.key === 'Escape') return clear('cancel')
       // 框着、焦点还在网页里：⌘↵ 引用（同选字的小条），↵ 讲解一下

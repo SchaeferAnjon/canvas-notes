@@ -26,6 +26,24 @@ export interface Running {
  */
 export const rmRoot = (root: string) => rmSync(root, { recursive: true, force: true, maxRetries: 10 })
 
+/**
+ * 视频工具「点了才出现」（task-m73jf）以后，打开视频网页时字幕、记下这一刻那一条默认不出来。
+ * 用本机假视频站（CN_VIDEO_TEST_ORIGIN）的测试测的是那一条里的功能：启动前在本机视频设置里记下「这个网站上次开着视频工具」
+ * （和用户在这个网站点过一次图标一样，同一个网站下次照上次），测试照旧一打开视频页就有那一条。
+ * 测「默认不出来、点了才出现」的测试给 CN_E2E_VIDEO_TOOLS=hidden，不记
+ */
+function seedVideoTools(userData: string, env: Record<string, string>) {
+  const origin = env.CN_VIDEO_TEST_ORIGIN
+  if (!origin || env.CN_E2E_VIDEO_TOOLS === 'hidden') return
+  const file = join(userData, 'video', 'state.json')
+  const raw = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as { settings?: { toolSites?: string[] } }) : {}
+  const host = new URL(origin).hostname
+  const sites = raw.settings?.toolSites ?? []
+  if (sites.includes(host)) return
+  mkdirSync(dirname(file), { recursive: true })
+  writeFileSync(file, JSON.stringify({ ...raw, settings: { ...raw.settings, toolSites: [...sites, host] } }))
+}
+
 /** 建一个临时库（Git 仓库，文件都已提交），用它启动软件 */
 export async function launch(
   files: Record<string, Uint8Array | string>,
@@ -47,6 +65,8 @@ export async function launch(
     writeFileSync(join(vault, name), content)
   }
   prepare?.(vault)
+  // 测试自己给了设置目录（CN_USER_DATA）时记在那里
+  seedVideoTools(env.CN_USER_DATA ?? userData, env)
   execFileSync('git', ['-C', vault, 'add', '-A'])
   // 署名直接写在这一次提交上：prepare 去掉了库里的署名（测「这台 Mac 上 git 没有署名」）时照样提交得上
   execFileSync('git', ['-C', vault, '-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-q', '-m', '样本'])
@@ -55,8 +75,9 @@ export async function launch(
   const app = await electron.launch({
     // CN_PKG=<打好的 Canvas Notes.app>：起包里的那一份（发版时拿真包跑这一版新东西的流程，同画布今日的 CT_PKG）
     executablePath: process.env.CN_PKG ? join(process.env.CN_PKG, 'Contents/MacOS/Canvas Notes') : (electronPath as unknown as string),
+    // CN_E2E_MAIN：起别的工作副本编好的那一份（交付页的修前截图拿开发版跑同一个截图脚本）
     // CN_E2E_ARGS：额外的 Chromium 开关（真网站的测试用 --disable-blink-features=AutomationControlled，网站才不当它是自动化）
-    args: [...(process.env.CN_E2E_ARGS?.split(' ').filter(Boolean) ?? []), ...(process.env.CN_PKG ? [] : [join(__dirname, '../out/main/index.js')])],
+    args: [...(process.env.CN_E2E_ARGS?.split(' ').filter(Boolean) ?? []), ...(process.env.CN_PKG ? [] : [process.env.CN_E2E_MAIN ?? join(__dirname, '../out/main/index.js')])],
     env: {
       ...process.env,
       CN_VAULT: vault,
@@ -438,3 +459,28 @@ export async function slowDisk(run: Running, ms: { read?: number; write?: number
 
 /** 「看得到」那一行（@cn/ai-chat SeenStrip）里每一颗的全称（data-tip）：最左那一句在前，接着右边的小图标 */
 export const seenTips = (strip: Locator): Promise<(string | null)[]> => strip.locator('.seen-row [data-seen]').evaluateAll((els) => els.map((e) => e.getAttribute('data-tip')))
+
+/** 网页栏彩色插件那一排里双语翻译那一颗（task-xk3cn：以前地址框后面的「ab ⌄」那一对并进了它）；开着双语时有 lit（图标下一道短线） */
+export const trIcon = (page: Page) => page.getByRole('complementary', { name: '网页' }).first().locator('.wactions [data-plugin="translate"]')
+
+/**
+ * 开关这一页的双语翻译：「视频和翻译」那一颗的小窗（task-m73jf）。文章页上点大按钮「翻译这一页 / 恢复原文」（点了小窗收起）；
+ * 视频页上点图标是开关视频工具，小窗从视频条右端「⋯」开，里面是「翻译这一页」开关。小窗本来关着就点完关上
+ */
+export async function toggleTranslate(page: Page) {
+  const web = page.getByRole('complementary', { name: '网页' }).first()
+  const menu = web.getByRole('dialog', { name: '视频和翻译', exact: true })
+  const was = await menu.count()
+  if (!was) {
+    const strip = web.getByRole('region', { name: '视频条' })
+    if (await strip.count()) await strip.getByRole('button', { name: '视频和翻译', exact: true }).click()
+    else await trIcon(page).click()
+  }
+  await expect(menu).toBeVisible()
+  const sw = menu.getByRole('switch', { name: '翻译这一页' })
+  if (await sw.count()) {
+    await sw.click()
+    if (!was) await page.keyboard.press('Escape')
+  } else await menu.getByRole('button', { name: /^(翻译这一页|恢复原文)/ }).click()
+  if (!was) await expect(menu).toHaveCount(0)
+}

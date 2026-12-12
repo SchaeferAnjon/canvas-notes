@@ -49,7 +49,7 @@ test.beforeAll(async () => {
 test.afterAll(() => server.close())
 
 const web = (page: Page) => page.getByRole('complementary', { name: '网页' })
-const webTabs = (page: Page) => web(page).getByRole('tablist', { name: '网页标签' }).getByRole('tab')
+const webTabs = (page: Page) => web(page).getByRole('tablist', { name: '标签页' }).getByRole('tab')
 const ON = '.right.web webview.on'
 
 /** 在右栏当前网页里跑一段 js（网页还没载好时是 null） */
@@ -179,7 +179,7 @@ test('新网页标签页就是 BookmarkKeeper 的新标签页：别的 Mac 的�
     await web(page).getByRole('textbox', { name: '网址' }).fill(`${base}/${encodeURIComponent('蓝湖')}`)
     await web(page).getByRole('textbox', { name: '网址' }).press('Enter')
     await expect(webTabs(page).first()).toContainText('蓝湖')
-    await web(page).getByRole('button', { name: '新网页', exact: true }).click()
+    await web(page).getByRole('button', { name: '新标签页', exact: true }).click()
     await expect(webTabs(page)).toHaveCount(2)
     await expect(page.locator(ON)).toHaveAttribute('src', NEWTAB)
     await until(page, `document.querySelector('#openTabsMissions .page-chip[data-tab-url*="127.0.0.1"]')`)
@@ -220,7 +220,7 @@ test('新网页标签页就是 BookmarkKeeper 的新标签页：别的 Mac 的�
     await web(page).getByRole('button', { name: '更多', exact: true }).click()
     await web(page).getByRole('menu', { name: '更多' }).getByRole('menuitem', { name: '稍后再看' }).click()
     await expect(page.getByText('已保存到稍后再看')).toBeVisible()
-    await web(page).getByRole('button', { name: '新网页', exact: true }).click()
+    await web(page).getByRole('button', { name: '新标签页', exact: true }).click()
     await until(page, `document.querySelector('#deferredList')?.textContent.includes('黑沙滩')`)
 
     // 「⋯ › 加书签」还是收藏当前网页（书签表里多一个，新标签页的搜索也搜得到）
@@ -285,7 +285,7 @@ test('iCloud 容器不在（iCloud 云盘没开、没装 BookmarkKeeper App）�
     await web(page).getByRole('textbox', { name: '网址' }).fill(`${base}/${encodeURIComponent('极光')}`)
     await web(page).getByRole('textbox', { name: '网址' }).press('Enter')
     await expect(webTabs(page).first()).toContainText('极光')
-    await web(page).getByRole('button', { name: '新网页', exact: true }).click()
+    await web(page).getByRole('button', { name: '新标签页', exact: true }).click()
     await until(page, `!document.querySelector('#bkSyncNote').hidden`)
     expect(await guest(page, `document.querySelector('#bkSyncNote').textContent`)).toContain('只保存在这台Mac上')
     // 还没有快捷书签的那句中文提示不用斜体（中文没有斜体字形，硬斜出来笔画发歪）

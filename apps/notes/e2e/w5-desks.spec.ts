@@ -26,7 +26,7 @@ test.afterAll(async () => {
 })
 
 const web = (page: Page) => page.getByRole('complementary', { name: '网页' })
-const webTabs = (page: Page) => web(page).getByRole('tablist', { name: '网页标签' }).getByRole('tab')
+const webTabs = (page: Page) => web(page).getByRole('tablist', { name: '标签页' }).getByRole('tab')
 const addr = (page: Page) => web(page).getByRole('textbox', { name: '网址' })
 const tree = (page: Page) => page.getByRole('tree', { name: '全部文件' })
 const toast = (page: Page) => page.getByTestId('toast')
@@ -128,12 +128,12 @@ test('存一张书桌 → 换一台 Mac 什么都没开 → 从左栏「书桌�
     await go(page, `${book.base}/chapter_preliminaries/ndarray.html`)
     await wheelTo(page, TARGET)
     await expect.poll(() => readPos(vault)[`${book.base}/`]?.head ?? '', { timeout: 10_000 }).toBe(TARGET_HEAD)
-    await web(page).locator('button.wnew').click()
+    await web(page).locator('button.vt-new').click()
     await go(page, `${other.base}/chapter_preface/index.html`)
-    await web(page).locator('button.wnew').click()
+    await web(page).locator('button.vt-new').click()
     await go(page, `${other.base}/`)
     // 回到书那个标签（存的时候它在前面）
-    await webTabs(page).first().locator('.tl').click()
+    await webTabs(page).first().locator('.vt-tl').click()
     await expect.poll(() => guest(page, 'location.href')).toBe(`${book.base}/chapter_preliminaries/ndarray.html`)
 
     // ⌘K「存成书桌…」：列出会记下什么，别的网页默认不勾
@@ -234,7 +234,7 @@ test('开着时自动记下多开的标签；「⋯」里改名、用现在的�
     expect(readDesk(vault, '读书').web).toHaveLength(1)
 
     // 开着：多开一个网页、一篇笔记，自动记下
-    await web(page).locator('button.wnew').click()
+    await web(page).locator('button.vt-new').click()
     await go(page, `${other.base}/`)
     await openInTree(page, B)
     await expect.poll(() => readDesk(vault, '读书').web.length, { timeout: 10_000 }).toBe(2)
@@ -357,7 +357,7 @@ test('第一次怎么建：这篇配好了一本书、又常和别的网站一�
     await openInTree(page, A)
     await expect(web(page)).toBeVisible()
     // 别的网站（端口不同就是别的网站）
-    await web(page).locator('button.wnew').click()
+    await web(page).locator('button.vt-new').click()
     await go(page, `${other.base}/chapter_preface/index.html`)
     const hint = pane(page).getByRole('note', { name: '存储为书桌？' })
     await expect(hint).toContainText(`此笔记与网页「${BOOK}」本周同时打开了 4 次。存储为书桌？之后可一键恢复这一整套。`)

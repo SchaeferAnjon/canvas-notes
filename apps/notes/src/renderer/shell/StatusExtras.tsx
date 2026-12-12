@@ -50,7 +50,7 @@ export function TranslateItem() {
           ))}
           {err && <div className="mwarn">{err}</div>}
           <div className="ms" />
-          <MenuItem icon="settings-gear" label={t('翻译设置…')} onClick={() => (setEl(null), openTranslateSettings())} />
+          <MenuItem icon="settings-gear" label={t('翻译设置…')} onClick={() => (setEl(null), openTranslateSettings(undefined, false, 'engine'))} />
         </Popover>
       )}
     </>

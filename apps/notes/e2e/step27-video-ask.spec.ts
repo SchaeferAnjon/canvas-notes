@@ -117,12 +117,12 @@ test('问框：小图、带上前后字幕、四个建议、谁来答（看不�
     await ask.getByTestId('ai-effort').click()
     await page.getByRole('menu', { name: '推理强度' }).getByRole('menuitemradio', { name: /Low/ }).click()
     await expect(ask.getByTestId('ai-effort')).toContainText('Low')
-    // 剪藏到：这个网站配对的那篇，点开是地址栏小牌那个菜单（那篇、换一篇…、新建笔记…、解除配对）
+    // 剪藏到：这个网站配对的那篇，点开是剪藏小窗配对那一行的 ⌄ 那个菜单（在右栏打开、从头读、换一篇…、新建笔记…、解除配对）
     const dest = ask.getByRole('button', { name: /^剪藏到/ })
     await expect(dest).toContainText('剪藏到《看视频的笔记》')
     await dest.click()
-    const dm = page.getByRole('menu', { name: '剪藏到' })
-    await expect(dm.getByRole('menuitem')).toHaveText([/看视频的笔记/, '换一篇…', '新建笔记…', '解除配对'])
+    const dm = page.getByRole('menu', { name: '配对的笔记' })
+    await expect(dm.getByRole('menuitem')).toHaveText([/^在右栏打开/, /^从头读/, '换一篇…', '新建笔记…', '解除配对'])
     await dest.click()
     await expect(dm).toHaveCount(0)
     // 多行：⇧↵ 换行，框跟着长高

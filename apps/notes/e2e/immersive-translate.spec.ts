@@ -60,7 +60,14 @@ function fakeChrome(): string {
 
 async function openPopup(app: ElectronApplication, page: Page): Promise<Page> {
   const popP = app.waitForEvent('window')
-  await web(page).getByRole('toolbar', { name: '插件按钮' }).getByRole('button').first().click()
+  // 那一排前面是我们自己的彩色插件（task-m73jf）；380 宽时 Chrome 插件收在拼图里（task-xk3cn 做法 1），露着就点它、收着就从拼图里点
+  const bar = web(page).getByRole('toolbar', { name: '插件按钮' })
+  const it = bar.getByRole('button', { name: /^沉浸式翻译/ })
+  if (await it.count()) await it.click()
+  else {
+    await bar.getByRole('button', { name: '插件', exact: true }).click()
+    await page.getByRole('dialog', { name: '插件' }).getByRole('menuitem', { name: /^沉浸式翻译/ }).click()
+  }
   const pop = await popP
   await pop.locator('#translate-button').waitFor({ timeout: 20_000 })
   return pop

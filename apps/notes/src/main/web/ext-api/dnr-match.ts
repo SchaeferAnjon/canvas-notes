@@ -4,11 +4,12 @@
  * - 条件：urlFilter（||、|、*、^）、regexFilter、requestDomains / excludedRequestDomains、initiatorDomains / excludedInitiatorDomains、
  *   domainType（同一网站 / 别的网站）、resourceTypes / excludedResourceTypes、requestMethods / excludedRequestMethods、tabIds / excludedTabIds、
  *   isUrlFilterCaseSensitive。
- * - 动作：block、allow、allowAllRequests（只当整页和框架的 allow）、upgradeScheme、redirect（url、extensionPath、transform、regexSubstitution）、
+ * - 动作：block、allow、allowAllRequests（整页、框架的网页对上了，这个框架和它里面的框架发的请求都按这条的优先级放行，见 FrameAllow）、upgradeScheme、redirect（url、extensionPath、transform、regexSubstitution）、
  *   modifyHeaders（请求头、响应头的 set / append / remove）。
- * - 先后：priority 大的先；同样大时 allow > allowAllRequests > block > upgradeScheme > redirect；
- *   modifyHeaders 只用不低于最高那条 allow 的；同一个头先改的（priority 大的）说了算，append 可以叠。
- * 不一样的地方：「同一网站」按网址最后两段算（没有公共后缀表，example.co.uk 会当成 co.uk）；regexFilter 用 JS 的正则（不是 RE2）。
+ * - 先后：一个插件里 priority 大的先，同样大时 allow > allowAllRequests > block > upgradeScheme > redirect；插件之间拦 > 跳转 > 放行，
+ *   一样时后装的说了算；modifyHeaders 只用优先级高于本插件那条放行的；同一个头谁先动谁说了算（decide、applyHeaderOps 照 Chrome 的源码）。
+ * 不一样的地方：「同一网站」按网址最后两段算（没有公共后缀表，example.co.uk 会当成 co.uk）；regexFilter 用 JS 的正则写法（不是 RE2 的），
+ * 但尽量走 V8 不回溯的引擎（compileRegexFilter）。
  *
  * 快：AdBlock 默认开着 6.4 万条规则，每个请求逐条比要几十毫秒，主进程一直满载（task-hvl0d）。照 Chrome 的 url_pattern_index 建索引（indexRules）：
  * 写了 requestDomains 的按域名分桶；别的按 urlFilter 里一定要出现的一小段字（N_GRAM 个字，挑全部规则里最少见的那段）分桶；
@@ -93,6 +94,15 @@ export interface Request {
   initiator?: string
   /** 网页标签的 webContents id；插件后台发的是 -1 */
   tabId: number
+  /** 发请求的框架和它上面几层框架的网页对上过的 allowAllRequests（每个插件优先级最高的那条），见 decide */
+  frameAllow?: FrameAllow[]
+}
+
+/** 一个框架的网页对上的 allowAllRequests：这个框架和它里面的框架发的请求都按这条的优先级放行 */
+export interface FrameAllow {
+  extensionId: string
+  rulesetId: string
+  rule: CompiledRule
 }
 
 /** 一个插件的规则（带上它在哪个规则集里：静态规则集的 id、_dynamic、_session） */
@@ -118,11 +128,12 @@ export interface Prepared {
   req: Request
   host: string
   initiatorHost: string
+  /** 只把 ASCII 字母变小写的网址（lowerAscii）：不分大小写的 urlFilter、索引都用它 */
   lowerUrl: string
 }
 
 export function prepare(req: Request): Prepared {
-  return { req, host: hostOf(req.url), initiatorHost: req.initiator ? hostOf(req.initiator) : '', lowerUrl: req.url.toLowerCase() }
+  return { req, host: hostOf(req.url), initiatorHost: req.initiator ? hostOf(req.initiator) : '', lowerUrl: lowerAscii(req.url) }
 }
 
 export interface Matched {
@@ -137,6 +148,8 @@ export interface Outcome {
   requestHeaders: { extensionId: string; op: HeaderInfo }[]
   responseHeaders: { extensionId: string; op: HeaderInfo }[]
   matched: Matched[]
+  /** 整页、框架的请求：每个插件对上的优先级最高的 allowAllRequests（这个框架以后发的请求按它放行）；没有就不写 */
+  allowAll?: FrameAllow[]
 }
 
 /** Electron 的 resourceType → Chrome 插件接口里的写法 */
@@ -161,29 +174,371 @@ const RANK: Record<Rule['action']['type'], number> = { allow: 5, allowAllRequest
 const TYPES = new Set(Object.keys(RANK))
 const RESOURCE_TYPES = new Set<string>(['main_frame', 'sub_frame', 'stylesheet', 'script', 'image', 'font', 'object', 'xmlhttprequest', 'ping', 'csp_report', 'media', 'websocket', 'webtransport', 'webbundle', 'other'])
 
-/** urlFilter 换成正则：|| 是域名开头，| 是开头 / 结尾，* 任意，^ 分隔符（字母数字和 _-.% 以外的字，或网址结尾） */
-export function urlFilterToRegExp(filter: string, caseSensitive = false): RegExp {
-  let f = filter
-  let head = ''
-  let tail = ''
-  if (f.startsWith('||')) {
-    head = '^[a-z][a-z0-9+.-]*:\\/\\/(?:[^/?#]*\\.)?'
-    f = f.slice(2)
-  } else if (f.startsWith('|')) {
-    head = '^'
-    f = f.slice(1)
+/**
+ * urlFilter 的判定，照 Chrome 的 url_pattern_index（url_pattern.cc 的 IsCaseSensitiveMatch、fuzzy_pattern_matching.cc）一步一步来，不用正则：
+ * - 按 * 切成几段（空的段不算），开头、末尾是 * 的不用对齐；
+ * - 第一段：| 开头要对齐网址开头，|| 开头要对齐主机名（不含用户名、端口）的开头或主机名里一个点的后面，且整段从主机名里起头；
+ * - 中间的段从左往右各找最左边的一处，接着往后找下一段；
+ * - 最后一段：| 结尾要对齐网址末尾；最后一段末尾的那一个 ^ 还可以落在网址末尾不占字（别处的 ^ 只认分隔符）。
+ * ^ 认的分隔符：ASCII 里字母数字和 _-.% 以外的字（网址里的 ^ 也算），非 ASCII 的字不算。
+ * 不分大小写时规则和网址都只把 ASCII 字母变小写（Chrome 的 ToLowerASCII）。
+ * 每一段先用 indexOf 找里面的一截截原样的字，几截对不齐就跳到对得齐的地方，所以和网址长度成正比；以前编成会回溯的 JS 正则，
+ * 几万字的打点网址一条规则要几秒（task-16jb3）。test/dnr-match.test.ts 拿逐字照搬 url_pattern.cc 的写法当对照。
+ */
+export type UrlFilterTest = (url: string, lower?: string) => boolean
+
+/** 只把 ASCII 大写字母变小写，长度不变（Chrome 的 base::ToLowerASCII） */
+export function lowerAscii(s: string): string {
+  return /[A-Z]/.test(s) ? s.replace(/[A-Z]+/g, (m) => m.toLowerCase()) : s
+}
+
+const CARET = 0x5e
+/** ^ 能对上的字（Chrome 的 IsSeparator）：ASCII 里字母数字和 _-.% 以外的（^ 自己也算），非 ASCII 的不算 */
+const isSeparator = (c: number) => c < 0x80 && !((c >= 0x30 && c <= 0x39) || (c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a) || c === 0x5f || c === 0x2d || c === 0x2e || c === 0x25)
+
+/** 两个 * 之间的一段：text 原样（不分大小写时已变小写），runs 是里面一截截不含 ^ 的字和它们在段里的位置（长的在前） */
+interface Piece {
+  text: string
+  runs: { s: string; at: number }[]
+}
+
+function pieceOf(text: string): Piece {
+  const runs = [...text.matchAll(/[^^]+/g)].map((m) => ({ s: m[0], at: m.index })).sort((a, b) => b.s.length - a.s.length)
+  return { text, runs }
+}
+
+/** 这一段从 s 开始整段对得上吗（Chrome 的 StartsWithFuzzy：^ 一定占一个分隔符） */
+function matchAt(u: string, s: number, text: string): boolean {
+  if (s < 0 || s + text.length > u.length) return false
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i)
+    const t = u.charCodeAt(s + i)
+    if (t !== c && !(c === CARET && isSeparator(t))) return false
   }
-  if (f.endsWith('|')) {
-    tail = '$'
-    f = f.slice(0, -1)
+  return true
+}
+
+/**
+ * 从 from 起往右找这一段最左边的起点（Chrome 的 FindFuzzy / find）；没有 -1。
+ * 段里每一截原样的字各用 indexOf 找下一处，几截对不齐就把起点跳到对得齐的地方（每截只往右找，不回头），都对齐了再核对 ^
+ */
+function findStart(u: string, from: number, pc: Piece): number {
+  const { text, runs } = pc
+  if (!text.length) return from <= u.length ? from : -1
+  if (!runs.length) {
+    // 全是 ^：找连着 text.length 个分隔符的第一处
+    let start = from
+    for (let i = from; i < u.length; i++) {
+      if (!isSeparator(u.charCodeAt(i))) start = i + 1
+      else if (i - start + 1 === text.length) return start
+    }
+    return -1
   }
+  const next = runs.map(() => -1)
+  let s = from
+  for (;;) {
+    if (s + text.length > u.length) return -1
+    let jumped = false
+    for (let i = 0; i < runs.length; i++) {
+      const r = runs[i]!
+      const want = s + r.at
+      if (next[i]! < want) {
+        next[i] = u.indexOf(r.s, want)
+        if (next[i] === -1) return -1
+      }
+      if (next[i]! > want) {
+        s = next[i]! - r.at
+        jumped = true
+        break
+      }
+    }
+    if (jumped) continue
+    if (matchAt(u, s, text)) return s
+    s++
+  }
+}
+
+/** 网址的主机名在哪一段（Chrome 的 url.parsed.host）：「协议://」后面、到第一个 / ? # 为止那一段里，去掉「用户名@」和「:端口」；没有就是 null */
+export function hostRange(u: string): { start: number; end: number } | null {
+  const colon = u.indexOf(':')
+  if (colon < 1 || u.charCodeAt(colon + 1) !== 0x2f || u.charCodeAt(colon + 2) !== 0x2f) return null
+  let end = colon + 3
+  while (end < u.length) {
+    const c = u.charCodeAt(end)
+    if (c === 0x2f || c === 0x3f || c === 0x23) break
+    end++
+  }
+  const at = u.lastIndexOf('@', end - 1)
+  const start = at >= colon + 3 ? at + 1 : colon + 3
+  let hostEnd = end
+  if (u.charCodeAt(start) === 0x5b) {
+    // [IPv6]
+    const close = u.indexOf(']', start)
+    hostEnd = close !== -1 && close < end ? close + 1 : end
+  } else {
+    const port = u.indexOf(':', start)
+    if (port !== -1 && port < end) hostEnd = port
+  }
+  return hostEnd > start ? { start, end: hostEnd } : null
+}
+
+type Host = { start: number; end: number } | null
+type Anchor = 'none' | 'boundary' | 'subdomain'
+
+/** Chrome 的 IsSubdomainAnchored：主机名开头，或主机名里一个点的后面 */
+const subdomainAnchored = (u: string, host: { start: number; end: number }, pos: number) => pos === host.start || (pos > host.start && pos <= host.end && u.charCodeAt(pos - 1) === 0x2e)
+
+/** Chrome 的 FindSubdomainAnchoredSubpattern：最左边一处起点对齐了域名边界的；起点不能过了主机名末尾 */
+function findSubdomainAnchored(u: string, host: { start: number; end: number }, pc: Piece): number {
+  for (let pos = host.start; pos <= host.end; pos++) {
+    pos = findStart(u, pos, pc)
+    if (pos === -1 || pos > host.end) return -1
+    if (subdomainAnchored(u, host, pos)) return pos
+  }
+  return -1
+}
+
+/** Chrome 的 DoesTextMatchLastSubpatternInternal：网址从 from 起的那一截（text）和最后一段比，^ 不能落在末尾 */
+function lastInternal(left: Anchor, right: 'none' | 'boundary', u: string, from: number, host: Host, pc: Piece): boolean {
+  const n = pc.text.length
+  if (left === 'none') return right === 'none' ? findStart(u, from, pc) !== -1 : u.length - n >= from && matchAt(u, u.length - n, pc.text)
+  if (left === 'boundary') return right === 'none' ? matchAt(u, from, pc.text) : u.length - from === n && matchAt(u, from, pc.text)
+  if (!host) return false
+  if (right === 'none') return findSubdomainAnchored(u, host, pc) !== -1
+  return u.length >= n && subdomainAnchored(u, host, u.length - n) && matchAt(u, u.length - n, pc.text)
+}
+
+/** Chrome 的 DoesTextMatchLastSubpattern：最后一段末尾是 ^ 时，去掉这一个 ^ 再要求对齐网址末尾也算 */
+function lastMatches(left: Anchor, right: 'none' | 'boundary', u: string, from: number, host: Host, pc: Piece, trimmed: Piece | null): boolean {
+  if (lastInternal(left, right, u, from, host, pc)) return true
+  return !!trimmed && lastInternal(left, 'boundary', u, from, host, trimmed)
+}
+
+/** urlFilter 照 Chrome 的写法拆开：开头的 | / ||、结尾的 |（UrlFilterParser） */
+function parseUrlFilter(filter: string): { left: Anchor; right: 'none' | 'boundary'; body: string } {
+  let i = 0
+  let left: Anchor = 'none'
+  if (filter[i] === '|') {
+    i++
+    left = 'boundary'
+    if (filter[i] === '|') {
+      i++
+      left = 'subdomain'
+    }
+  }
+  let end = filter.length
+  let right: 'none' | 'boundary' = 'none'
+  if (end > i && end > 0 && filter[end - 1] === '|') {
+    end--
+    right = 'boundary'
+  }
+  return { left, right, body: filter.slice(i, end) }
+}
+
+/** urlFilter 写得对不对（Chrome 装插件时一样查）：不能是空的、只能是 ASCII、|| 后面不能紧跟 * */
+export function urlFilterError(filter: string): string | null {
+  if (filter === '') return 'urlFilter 不能是空的'
+  if (!/^[\x00-\x7f]*$/.test(filter)) return 'urlFilter 只能是 ASCII'
+  const { left, body } = parseUrlFilter(filter)
+  if (left === 'subdomain' && body.startsWith('*')) return 'urlFilter 不能以 ||* 开头'
+  return null
+}
+
+/** 编好一条 urlFilter（先过 urlFilterError）。lower 是 lowerAscii(url)，一个请求算一次交进来 */
+export function compileUrlFilter(filter: string, caseSensitive = false): UrlFilterTest {
+  const parsed = parseUrlFilter(filter)
+  const body = caseSensitive ? parsed.body : lowerAscii(parsed.body)
+  // Chrome 的 MatchesUrl：开头、末尾是 * 的不用对齐
+  const left: Anchor = body.startsWith('*') ? 'none' : parsed.left
+  const right = body.endsWith('*') ? 'none' : parsed.right
+  const pieces = body.split('*').filter(Boolean).map(pieceOf)
+  const n = pieces.length
+  const last = pieces[n - 1]
+  const trimmed = last && last.text.endsWith('^') ? pieceOf(last.text.slice(0, -1)) : null
+  return (url, lower) => {
+    const u = caseSensitive ? url : (lower ?? lowerAscii(url))
+    if (!n) return left === 'none' || right === 'none'
+    const host = left === 'subdomain' ? hostRange(url) : null
+    if (n === 1) return lastMatches(left, right, u, 0, host, pieces[0]!, trimmed)
+    let pos = 0
+    let i = 0
+    if (left === 'boundary') {
+      if (!matchAt(u, 0, pieces[0]!.text)) return false
+      pos = pieces[0]!.text.length
+      i = 1
+    } else if (left === 'subdomain') {
+      if (!host) return false
+      const s = findSubdomainAnchored(u, host, pieces[0]!)
+      if (s === -1) return false
+      pos = s + pieces[0]!.text.length
+      i = 1
+    }
+    for (; i < n - 1; i++) {
+      const s = findStart(u, pos, pieces[i]!)
+      if (s === -1) return false
+      pos = s + pieces[i]!.text.length
+    }
+    return lastMatches('none', right, u, pos, null, last!, trimmed)
+  }
+}
+
+/**
+ * regexFilter（插件自己写的正则）。Chrome 用 RE2，不回溯；JS 的正则会回溯，像 ^https?:\/\/.*\/.*sw[0-9._].* 这种碰到几万字、斜杠很多的网址要几百毫秒。
+ * 所以先用 V8 自带的不回溯引擎（正则带 l 标记，要开 --enable-experimental-regexp-engine），时间和网址长度成正比：
+ * - 它不认 i（不分大小写），不分大小写的规则先改写（caseClosed）：字母都写成大小写两样都认，再拿去比网址。只在网址全是 ASCII 时用它
+ *   （Chromium 交来的网址都编过码，几乎总是）；ASCII 网址上改写后的和原来带 i 的对上的位置、分组一模一样（非 ASCII 的字在 i 下也对不上 ASCII 字）。
+ * - 它不支持的写法（反向引用、前后断言这类）、改写不了的，和网址里有非 ASCII 字时，照旧用会回溯的正则。
+ */
+export type RegexFilter = (url: string) => RegExpExecArray | null
+
+let linearOn = false
+/** 打开 V8 的不回溯引擎（只是让带 l 标记的正则能编；别的正则不受影响）。主进程、测试里第一次编 regexFilter 时开一次 */
+function linearEngine(): boolean {
+  if (!linearOn) {
+    try {
+      ;(process as unknown as { getBuiltinModule(n: string): typeof import('node:v8') }).getBuiltinModule('node:v8').setFlagsFromString('--enable-experimental-regexp-engine')
+      new RegExp('a', 'l')
+      linearOn = true
+    } catch {
+      return false
+    }
+  }
+  return true
+}
+
+const isAsciiLetter = (c: string) => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+const otherCase = (c: string) => (c >= 'a' ? c.toUpperCase() : c.toLowerCase())
+const hexChar = (h: string) => String.fromCharCode(parseInt(h, 16))
+
+/**
+ * 不分大小写的正则改写成分大小写的：字母 a 写成 [aA]，字符集合里补上字母的另一种写法（[a-f] → [a-fA-F]）。
+ * 只认常见写法；碰到拿不准的（\1 这种引用、\q 这种字母转义、(?i: 这类）交回 null，调用的就用原来的正则
+ */
+export function caseClosed(src: string): string | null {
+  let out = ''
+  let i = 0
+  const n = src.length
+  while (i < n) {
+    const c = src[i]!
+    if (c === '\\') {
+      const d = src[i + 1]
+      if (d === undefined) return null
+      if ('dDwWsSbBfnrtv'.includes(d) || (d === '0' && !/[0-9]/.test(src[i + 2] ?? ''))) {
+        out += c + d
+        i += 2
+      } else if (d === 'x' && /^[0-9a-fA-F]{2}$/.test(src.slice(i + 2, i + 4))) {
+        const ch = hexChar(src.slice(i + 2, i + 4))
+        out += isAsciiLetter(ch) ? `[${ch}${otherCase(ch)}]` : src.slice(i, i + 4)
+        i += 4
+      } else if (d === 'u' && /^[0-9a-fA-F]{4}$/.test(src.slice(i + 2, i + 6))) {
+        const ch = hexChar(src.slice(i + 2, i + 6))
+        out += isAsciiLetter(ch) ? `[${ch}${otherCase(ch)}]` : src.slice(i, i + 6)
+        i += 6
+      } else if (isAsciiLetter(d) || /[0-9]/.test(d)) return null
+      else {
+        out += c + d
+        i += 2
+      }
+    } else if (c === '[') {
+      const cls = closeClass(src, i)
+      if (!cls) return null
+      out += cls.text
+      i = cls.end
+    } else if (c === '(') {
+      if (src[i + 1] !== '?') {
+        out += c
+        i++
+      } else {
+        const m = /^\(\?(?::|=|!|<=|<!|<[A-Za-z_$][\w$]*>)/.exec(src.slice(i))
+        if (!m) return null
+        out += m[0]
+        i += m[0].length
+      }
+    } else if (c === '{') {
+      const m = /^\{\d+(?:,\d*)?\}/.exec(src.slice(i))
+      out += m ? m[0] : c
+      i += m ? m[0].length : 1
+    } else {
+      out += isAsciiLetter(c) ? `[${c}${otherCase(c)}]` : c
+      i++
+    }
+  }
+  return out
+}
+
+/** 一个字符集合 [...]：原样留着，后面补上字母的另一种写法；交回改好的和 ] 后面的位置 */
+function closeClass(src: string, from: number): { text: string; end: number } | null {
+  let i = from + 1
   let body = ''
-  for (const ch of f) {
-    if (ch === '*') body += '.*'
-    else if (ch === '^') body += '(?:[^a-zA-Z0-9_.%-]|$)'
-    else body += ch.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
+  if (src[i] === '^') i++
+  const head = src.slice(from, i)
+  /** 集合里的一个个字（转义解开）；\d 这类集合是 null */
+  const items: (string | null)[] = []
+  const raw: number[] = []
+  while (i < src.length && src[i] !== ']') {
+    const start = i
+    let ch: string | null
+    if (src[i] === '\\') {
+      const d = src[i + 1]
+      if (d === undefined) return null
+      if ('dDwWsS'.includes(d)) (ch = null), (i += 2)
+      else if (d === 'b') (ch = '\b'), (i += 2)
+      else if ('fnrtv'.includes(d)) (ch = { f: '\f', n: '\n', r: '\r', t: '\t', v: '\v' }[d]!), (i += 2)
+      else if (d === 'x' && /^[0-9a-fA-F]{2}$/.test(src.slice(i + 2, i + 4))) (ch = hexChar(src.slice(i + 2, i + 4))), (i += 4)
+      else if (d === 'u' && /^[0-9a-fA-F]{4}$/.test(src.slice(i + 2, i + 6))) (ch = hexChar(src.slice(i + 2, i + 6))), (i += 6)
+      else if (isAsciiLetter(d) || /[0-9]/.test(d)) return null
+      else (ch = d), (i += 2)
+    } else (ch = src[i]!), i++
+    body += src.slice(start, i)
+    items.push(ch)
+    raw.push(start)
   }
-  return new RegExp(head + body + tail, caseSensitive ? '' : 'i')
+  if (i >= src.length) return null
+  // 补上的：单个字母的另一种写法，范围和 A-Z、a-z 重叠那段的另一种写法
+  const extra = new Set<string>()
+  const esc = (ch: string) => '\\x' + ch.charCodeAt(0).toString(16).padStart(2, '0')
+  for (let k = 0; k < items.length; k++) {
+    const a = items[k] as string | null
+    if (items[k + 1] === '-' && src[raw[k + 1]!] === '-' && k + 2 < items.length) {
+      const b = items[k + 2] as string | null
+      if (a === null || b === null) return null
+      for (const [lo, hi] of [
+        ['A', 'Z'],
+        ['a', 'z'],
+      ] as const) {
+        const x = a > lo ? a : lo
+        const y = b < hi ? b : hi
+        if (x <= y) extra.add(`${esc(otherCase(x))}-${esc(otherCase(y))}`)
+      }
+      k += 2
+    } else if (a !== null && isAsciiLetter(a)) extra.add(esc(otherCase(a)))
+  }
+  // 原来以 - 结尾的，接上补的会变成范围：把那个 - 转义
+  if (items.length && items.at(-1) === '-' && src[raw.at(-1)!] === '-') body = body.slice(0, -1) + '\\-'
+  return { text: head + body + [...extra].join('') + ']', end: i + 1 }
+}
+
+const ASCII = /^[\x00-\x7f]*$/
+let lastUrl = ''
+let lastAscii = true
+
+export function compileRegexFilter(src: string, caseSensitive: boolean): RegexFilter {
+  const back = new RegExp(src, caseSensitive ? '' : 'i')
+  let lin: RegExp | null = null
+  if (linearEngine()) {
+    const s = caseSensitive ? src : caseClosed(src)
+    try {
+      if (s !== null) lin = new RegExp(s, 'l')
+    } catch {
+      // 不回溯引擎不支持的写法（反向引用、前后断言这类）
+    }
+  }
+  if (!lin) return (url) => back.exec(url)
+  const l = lin
+  return (url) => {
+    if (url !== lastUrl) (lastUrl = url), (lastAscii = ASCII.test(url))
+    return (lastAscii ? l : back).exec(url)
+  }
 }
 
 const hostOf = (u: string): string => {
@@ -220,12 +575,21 @@ export function compileRule(rule: unknown): CompiledRule {
   for (const h of [...(r.action.requestHeaders ?? []), ...(r.action.responseHeaders ?? [])]) {
     if (!h.header || !['set', 'append', 'remove'].includes(h.operation)) throw new Error(`规则 ${r.id} 改的头不对`)
     if (h.operation !== 'remove' && typeof h.value !== 'string') throw new Error(`规则 ${r.id} 改的头 ${h.header} 没给值`)
+    if (h.operation === 'remove' && h.value !== undefined) throw new Error(`规则 ${r.id} 删除 ${h.header} 不能带值`)
   }
+  // Chrome：请求头只有几个能 append
+  for (const h of r.action.requestHeaders ?? []) if (h.operation === 'append' && !Object.hasOwn(REQUEST_HEADER_APPEND, h.header.toLowerCase())) throw new Error(`规则 ${r.id}：请求头 ${h.header} 不能 append`)
+  if (r.action.redirect?.regexSubstitution !== undefined && c.regexFilter === undefined) throw new Error(`规则 ${r.id} 用了 regexSubstitution 却没有 regexFilter`)
   const cs = c.isUrlFilterCaseSensitive === true
-  let re: RegExp | null = null
+  let re: RegexFilter | null = null
+  let uf: UrlFilterTest | null = null
+  if (c.urlFilter !== undefined) {
+    const why = urlFilterError(c.urlFilter)
+    if (why) throw new Error(`规则 ${r.id}：${why}`)
+  }
   try {
-    if (c.regexFilter !== undefined) re = new RegExp(c.regexFilter, cs ? '' : 'i')
-    else if (c.urlFilter !== undefined && c.urlFilter !== '') re = urlFilterToRegExp(c.urlFilter, cs)
+    if (c.regexFilter !== undefined) re = compileRegexFilter(c.regexFilter, cs)
+    else if (c.urlFilter !== undefined) uf = compileUrlFilter(c.urlFilter, cs)
   } catch {
     throw new Error(`规则 ${r.id} 的网址条件写得不对`)
   }
@@ -256,16 +620,16 @@ export function compileRule(rule: unknown): CompiledRule {
       const same = !ih || siteOf(ih) === siteOf(host)
       if ((c.domainType === 'firstParty') !== same) return null
     }
+    if (uf) return uf(req.url, p.lowerUrl) || null
     if (!re) return true
-    re.lastIndex = 0
-    return re.exec(req.url)
+    return re(req.url)
   }
   return Object.assign({}, r, { match, test: (req: Request) => match(prepare(req)) })
 }
 
 /** 按一段字分桶时一段几个字（Chrome 的 url_pattern_index 也是 5） */
 const N_GRAM = 5
-/** 只用 ASCII 的一段字：toLowerCase 和正则的不分大小写在 ASCII 上一致，非 ASCII 的不一定 */
+/** 只用 ASCII 的一段字（规则和网址都只把 ASCII 字母变小写，非 ASCII 的一段字不拿来分桶） */
 const ASCII_GRAM = /^[\x21-\x7e]+$/
 
 /** urlFilter 里一定要原样出现在网址里的几段字（小写）：去掉开头的 || / |、结尾的 |，按 * 和 ^ 切开 */
@@ -277,7 +641,7 @@ export function urlFilterLiterals(filter: string): string[] {
   return f
     .split(/[*^]/)
     .filter(Boolean)
-    .map((x) => x.toLowerCase())
+    .map(lowerAscii)
 }
 
 function gramsOf(text: string): string[] {
@@ -390,75 +754,150 @@ export function redirectTarget(rule: Rule, extensionId: string, req: Request, hi
   return null
 }
 
-/** 所有插件的规则对这个请求的结果 */
+type Hit = { ext: ExtRules; rulesetId: string; rule: CompiledRule; hit: RegExpExecArray | true; inherited?: true }
+/** 一个插件里两条规则谁先（Chrome 的 index_priority）：priority 大的先，同样大时 allow > allowAllRequests > block > upgradeScheme > redirect > modifyHeaders */
+const before = (a: Hit, b: Hit) => (b.rule.priority ?? 1) - (a.rule.priority ?? 1) || RANK[b.rule.action.type] - RANK[a.rule.action.type]
+/** 插件之间比谁说了算（Chrome RulesetManager::GetAction 的 action_priority）：拦 > 跳转、升级 https > 放行 */
+const CROSS: Record<Rule['action']['type'], number> = { block: 3, redirect: 2, upgradeScheme: 2, allow: 1, allowAllRequests: 1, modifyHeaders: 0 }
+const isAllow = (h: Hit) => h.rule.action.type === 'allow' || h.rule.action.type === 'allowAllRequests'
+
+/**
+ * 所有插件的规则对这个请求的结果，照 Chrome（ruleset_manager.cc、composite_matcher.cc）：
+ * - 每个插件各算各的：每个规则集（静态的一个个、动态、会话）拿优先级最高的那条；它做不成（升级 https 但网址不是 http、跳转算不出去处、
+ *   要 host 权限却没有）这个规则集就不出结果，不往下找。框架上记着的 allowAllRequests 也算一条。插件的结果是这几条里优先级最高的。
+ * - 插件之间：任何一个插件要拦就拦，其次跳转（升级 https 算跳转），再次放行；一样时后装的插件说了算。一个插件的放行盖不过另一个插件的拦截。
+ * - 拦了、跳转了就到此为止；不然改头：每个插件优先级高于它自己那条放行的 modifyHeaders，插件按后装的在前、插件里按优先级从高到低排好，
+ *   applyHeaderOps 照这个顺序改。有改头时记下的是改头的规则，没有时记下放行的那条。
+ * all 里同一个插件的几份（几个规则集）挨着放，插件按装的先后排（declarative-net-request.ts 的 all）
+ */
 export function decide(all: ExtRules[], req: Request): Outcome {
-  const hits: { ext: ExtRules; rulesetId: string; rule: CompiledRule; hit: RegExpExecArray | true }[] = []
   const p = prepare(req)
   const reqExt = req.initiator?.startsWith('chrome-extension://') ? p.initiatorHost : null
+  const byExt = new Map<string, ExtRules[]>()
   for (const ext of all) {
     // 别的插件发的请求不归这个插件管（Chrome 也不让一个插件拦另一个插件的请求）
     if (reqExt && reqExt !== ext.extensionId) continue
-    let host: boolean | undefined
-    const access = () => (host ??= ext.hostAccess(req.url) && (!req.initiator || req.initiator.startsWith('chrome-extension://') || ext.hostAccess(req.initiator)))
-    const list = ext.index ? ext.index.candidates(p).map((i) => ext.rules[i]!) : ext.rules
-    for (const { rulesetId, rule } of list) {
-      const hit = rule.match(p)
-      if (!hit) continue
-      const t = rule.action.type
-      const needsHost = t === 'redirect' || t === 'modifyHeaders' || (ext.needsHostForAll && t !== 'allow' && t !== 'allowAllRequests')
-      if (needsHost && !access()) continue
-      if (t === 'allowAllRequests' && req.type !== 'main_frame' && req.type !== 'sub_frame') continue
-      hits.push({ ext, rulesetId, rule, hit })
-    }
+    const list = byExt.get(ext.extensionId)
+    if (list) list.push(ext)
+    else byExt.set(ext.extensionId, [ext])
   }
-  hits.sort((a, b) => (b.rule.priority ?? 1) - (a.rule.priority ?? 1) || RANK[b.rule.action.type] - RANK[a.rule.action.type])
   const out: Outcome = { requestHeaders: [], responseHeaders: [], matched: [] }
-  const top = hits.find((h) => h.rule.action.type !== 'modifyHeaders')
-  const note = (h: (typeof hits)[number]) => out.matched.push({ extensionId: h.ext.extensionId, rulesetId: h.rulesetId, ruleId: h.rule.id })
-  if (top) {
-    const t = top.rule.action.type
-    if (t === 'block') {
-      note(top)
-      out.cancel = true
-      return out
-    }
-    if (t === 'upgradeScheme' || t === 'redirect') {
-      const to = t === 'upgradeScheme' ? (/^(http|ws):/i.test(req.url) ? req.url.replace(/^(http|ws):/i, (s) => (s.toLowerCase() === 'http:' ? 'https:' : 'wss:')) : null) : redirectTarget(top.rule, top.ext.extensionId, req, top.hit)
-      if (to && to !== req.url) {
-        note(top)
-        out.redirectUrl = to
-        return out
+  const frame = req.type === 'main_frame' || req.type === 'sub_frame'
+  const allowAll: FrameAllow[] = []
+  let final: { h: Hit; to?: string } | undefined
+  const mods: Hit[] = []
+  // 后装的在前
+  for (const views of [...byExt.values()].reverse()) {
+    const id = views[0]!.extensionId
+    let host: boolean | undefined
+    const access = () => (host ??= views[0]!.hostAccess(req.url) && (!req.initiator || req.initiator.startsWith('chrome-extension://') || views[0]!.hostAccess(req.initiator)))
+    // 只有 declarativeNetRequestWithHostAccess 的插件：没有这个网址的权限，整个插件都不算（Chrome 不评估它的规则）
+    if (views[0]!.needsHostForAll && !access()) continue
+    const hits: Hit[] = []
+    for (const ext of views) {
+      const list = ext.index ? ext.index.candidates(p).map((i) => ext.rules[i]!) : ext.rules
+      for (const { rulesetId, rule } of list) {
+        const hit = rule.match(p)
+        if (!hit) continue
+        if (rule.action.type === 'allowAllRequests' && !frame) continue
+        hits.push({ ext, rulesetId, rule, hit })
       }
     }
-    if (t === 'allow' || t === 'allowAllRequests') note(top)
+    // 整页、框架的请求：这个插件对上的优先级最高的 allowAllRequests，软件按框架记着（以后这个框架里的请求按它放行）
+    if (frame) {
+      const best = hits.filter((h) => h.rule.action.type === 'allowAllRequests').sort(before)[0]
+      if (best) allowAll.push({ extensionId: id, rulesetId: best.rulesetId, rule: best.rule })
+    }
+    // 每个规则集的头一条（改头另算）
+    const tops = new Map<string, Hit>()
+    for (const h of hits) {
+      if (h.rule.action.type === 'modifyHeaders') continue
+      const cur = tops.get(h.rulesetId)
+      if (!cur || before(h, cur) < 0) tops.set(h.rulesetId, h)
+    }
+    const candidates: { h: Hit; to?: string }[] = []
+    // 框架（或上面几层框架）的网页对上过这个插件的 allowAllRequests：这个请求也按那条的优先级放行
+    for (const fa of req.frameAllow ?? []) if (fa.extensionId === id) candidates.push({ h: { ext: views[0]!, rulesetId: fa.rulesetId, rule: fa.rule, hit: true, inherited: true } })
+    for (const h of tops.values()) {
+      const t = h.rule.action.type
+      if (t === 'upgradeScheme') {
+        // Chrome 只把 http 升级成 https（ws 不升级）
+        if (/^http:/i.test(req.url)) candidates.push({ h, to: 'https:' + req.url.slice(5) })
+      } else if (t === 'redirect') {
+        const to = redirectTarget(h.rule, id, req, h.hit)
+        if (to && to !== req.url) candidates.push({ h, to })
+      } else candidates.push({ h })
+    }
+    candidates.sort((a, b) => before(a.h, b.h))
+    // 跳转要 host 权限：没有的话这个插件这次不出结果（也不让给它优先级低的规则，Chrome 一样）
+    const mine = candidates[0] && !(candidates[0].h.rule.action.type === 'redirect' && !access()) ? candidates[0] : undefined
+    if (mine && CROSS[mine.h.rule.action.type] > (final ? CROSS[final.h.rule.action.type] : 0)) final = mine
+    // 改头：要 host 权限；优先级要高于这个插件自己那条最高的放行
+    if (!access()) continue
+    const allow = candidates.find((c) => isAllow(c.h))
+    const floor = allow ? (allow.h.rule.priority ?? 1) : 0
+    mods.push(...hits.filter((h) => h.rule.action.type === 'modifyHeaders' && (h.rule.priority ?? 1) > floor).sort(before))
   }
-  // 改头：不低于最高那条 allow 的才算
-  const floor = top && (top.rule.action.type === 'allow' || top.rule.action.type === 'allowAllRequests') ? (top.rule.priority ?? 1) : 0
-  for (const h of hits) {
-    if (h.rule.action.type !== 'modifyHeaders' || (h.rule.priority ?? 1) < floor) continue
-    note(h)
-    for (const op of h.rule.action.requestHeaders ?? []) out.requestHeaders.push({ extensionId: h.ext.extensionId, op })
-    for (const op of h.rule.action.responseHeaders ?? []) out.responseHeaders.push({ extensionId: h.ext.extensionId, op })
+  if (allowAll.length) out.allowAll = allowAll
+  const note = (h: Hit) => out.matched.push({ extensionId: h.ext.extensionId, rulesetId: h.rulesetId, ruleId: h.rule.id })
+  if (final && !isAllow(final.h)) {
+    note(final.h)
+    if (final.h.rule.action.type === 'block') out.cancel = true
+    else out.redirectUrl = final.to!
+    return out
   }
+  if (mods.length) {
+    for (const h of mods) {
+      note(h)
+      for (const op of h.rule.action.requestHeaders ?? []) out.requestHeaders.push({ extensionId: h.ext.extensionId, op })
+      for (const op of h.rule.action.responseHeaders ?? []) out.responseHeaders.push({ extensionId: h.ext.extensionId, op })
+    }
+  } else if (final) note(final.h)
   return out
 }
 
-/** 按顺序改头（先来的是 priority 大的）：一个头被 set / remove 过，后面的就不再动它；append 可以接着 append。headers 的键是小写的头名 */
-export function applyHeaderOps(ops: HeaderInfo[], headers: Map<string, string[]>): void {
-  const done = new Map<string, 'final' | 'append'>()
-  for (const op of ops) {
+/** 请求头能 append 的几个和接在后面用的分隔（Chrome 的 kDNRRequestHeaderAppendAllowList）；别的请求头只能 set、remove */
+export const REQUEST_HEADER_APPEND: Record<string, string> = {
+  accept: ', ',
+  'accept-encoding': ', ',
+  'accept-language': ', ',
+  'access-control-request-headers': ', ',
+  'cache-control': ', ',
+  connection: ', ',
+  'content-language': ', ',
+  cookie: '; ',
+  forwarded: ', ',
+  'if-match': ', ',
+  'if-none-match': ', ',
+  'keep-alive': ', ',
+  range: ', ',
+  te: ', ',
+  trailer: '',
+  'transfer-encoding': ', ',
+  upgrade: ', ',
+  'user-agent': ' ',
+  via: ', ',
+  'want-digest': ', ',
+  'x-forwarded-for': ', ',
+}
+
+/**
+ * 按 decide 排好的顺序改头（Chrome 的 ModifyRequestHeadersForAction / ModifyResponseHeadersForAction）。同一个头第一个动它的说了算：
+ * 先 remove 的，后面谁都不能再动；先 append 的，后面只能接着 append（哪个插件都行）；先 set 的，后面只有同一个插件的 append 能接上。
+ * headers 的键是小写的头名，值是这个头的几个值（请求头最后用 REQUEST_HEADER_APPEND 的分隔接起来，响应头一个值一行）
+ */
+export function applyHeaderOps(ops: { extensionId: string; op: HeaderInfo }[], headers: Map<string, string[]>): void {
+  const first = new Map<string, { extensionId: string; operation: HeaderInfo['operation'] }>()
+  for (const { extensionId, op } of ops) {
     const k = op.header.toLowerCase()
-    const state = done.get(k)
-    if (state === 'final') continue
-    if (op.operation === 'append') {
-      headers.set(k, [...(headers.get(k) ?? []), op.value!])
-      done.set(k, 'append')
-      continue
-    }
-    if (state === 'append') continue
-    if (op.operation === 'set') headers.set(k, [op.value!])
+    const f = first.get(k)
+    if (f) {
+      const ok = f.operation === 'append' ? op.operation === 'append' : f.operation === 'set' ? f.extensionId === extensionId && op.operation === 'append' : false
+      if (!ok) continue
+    } else first.set(k, { extensionId, operation: op.operation })
+    if (op.operation === 'append') headers.set(k, [...(headers.get(k) ?? []), op.value!])
+    else if (op.operation === 'set') headers.set(k, [op.value!])
     else headers.delete(k)
-    done.set(k, 'final')
   }
 }
 

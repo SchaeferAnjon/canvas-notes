@@ -47,7 +47,7 @@ test.beforeAll(async () => {
 test.afterAll(() => server.close())
 
 const web = (page: Page) => page.getByRole('complementary', { name: '网页' })
-const webTabs = (page: Page) => web(page).getByRole('tablist', { name: '网页标签' }).getByRole('tab')
+const webTabs = (page: Page) => web(page).getByRole('tablist', { name: '标签页' }).getByRole('tab')
 const guest = (page: Page, code: string) => page.evaluate((c) => (document.querySelector('.right.web webview.on') as unknown as { executeJavaScript(c: string): Promise<unknown> }).executeJavaScript(c), code)
 
 async function go(page: Page, u: string) {
@@ -271,9 +271,11 @@ test('丙线第三步：本机程序通话、登录小窗、文件网址开关�
     await expect.poll(async () => ((await bg(run, id, { type: 'call', path: ['downloads', 'search'], args: [{}] })).ok as { filename: string; state: string }[])[0]).toMatchObject({ filename: join(downloads, '游记', '冰岛.txt'), state: 'complete' })
 
     // ---------- 最近关闭的标签：关一个
-    await web(page).getByRole('button', { name: '新网页' }).click()
+    await web(page).getByRole('button', { name: '新标签页' }).click()
     await go(page, `${base}/b?closed`)
-    await webTabs(page).nth(1).getByRole('button', { name: '关闭网页标签' }).click()
+    // 竖排标签条：指着标签弹出、出 ×（task-xk3cn）
+    await webTabs(page).nth(1).hover()
+    await webTabs(page).nth(1).getByRole('button', { name: '关闭标签页' }).click()
     await expect.poll(async () => ((await bg(run, id, { type: 'call', path: ['sessions', 'getRecentlyClosed'], args: [{}] })).ok as { tab: { url: string } }[]).map((s) => s.tab.url)).toContain(`${base}/b?closed`)
 
     // ---------- 重开软件：下载记录、最近关闭的标签、文件网址开关、隐私设置都还在

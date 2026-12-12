@@ -126,7 +126,7 @@ test('焦点在哪栏 ⇧⌘F 就在哪栏找：网页（1/3、↵ ⇧↵、区�
     await test.step('焦点在 AI 输入框，点一下网页的标签条再按：在网页里找（以前落到中间的文档上）', async () => {
       await ask(page).click()
       await expect(ask(page)).toBeFocused()
-      await web(page).getByRole('tablist', { name: '网页标签' }).getByRole('tab').first().click()
+      await web(page).getByRole('tablist', { name: '标签页' }).getByRole('tab').first().click()
       await page.keyboard.press('Shift+Meta+KeyF')
       await expect(webBar(page)).toBeVisible()
       await expect(allBars(page)).toHaveCount(1)

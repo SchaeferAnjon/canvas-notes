@@ -5,6 +5,7 @@
  * 选 AI 的地方（task-m55m7，偏好「选 AI 先选家再选模型」）用和 AI 输入框底下同一个选择器（ai-picker.tsx 的 box 样子）：
  * 先选家（同一家只列一次，「跟默认」「按顺序」还在最前面），再选这一家的模型（从命令行拉的），再选想多久。
  */
+import { openPluginSettings } from './plugins/settings-page'
 import { useEffect, useRef, useState } from 'react'
 import { type EngineId, type EngineInfo, PARALLEL_DEFAULT, PARALLEL_MAX } from '../shared/agent'
 import { type AiFeature, type AiPick, type AiPrefs, CLAUDE_DEFAULT, DEFAULT_EFFORT, findModel, pickLabel } from '@cn/ai-engines/shared'
@@ -267,7 +268,7 @@ export function AiSettingsPage(props: SettingsProps) {
                   desc={
                     <>
                       {t('网页和视频字幕的双语翻译')}
-                      <Lnk onClick={() => props.onGoRow('plTranslate')}>{t('排顺序')}</Lnk>
+                      <Lnk onClick={() => openPluginSettings('translate')}>{t('排顺序')}</Lnk>
                     </>
                   }
                 >

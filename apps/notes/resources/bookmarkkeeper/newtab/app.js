@@ -1226,7 +1226,7 @@ document.addEventListener('click', async (e) => {
       banner.style.opacity = '0';
       setTimeout(() => { banner.style.display = 'none'; banner.style.opacity = '1'; }, 400);
     }
-    showToast('关掉了多余的新网页');
+    showToast('已关闭多余的新标签页');
     return;
   }
 

@@ -136,7 +136,7 @@ test('右键选字「剪藏到…」和 ⌘S 写出同一段（公式是 $…$�
     await guest(page, 'getSelection().removeAllRanges(); window.scrollTo(0, document.body.scrollHeight)')
     // 那篇配好了这个网站：点开它网页跟着开到读到的那页（会重新载入），载入时取不到网页里的东西当 0
     await openNote(page, name.replace(/\.md$/, ''))
-    await metaClickText(page, '动手学')
+    await metaClickText(page, '限制 · 动手学')
     await expect.poll(() => flashed(page).catch(() => 0), { timeout: 8000 }).toBeGreaterThan(0)
     const top = await guest<number>(page, `document.getElementById('p2').getBoundingClientRect().top`)
     const h = await guest<number>(page, 'innerHeight')

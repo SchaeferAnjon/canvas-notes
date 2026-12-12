@@ -13,6 +13,14 @@ export const pageOutside = (what: PageOutside) => {
   remoteDismiss(what)
 }
 
+/** 鼠标挪进了网页（网页预加载报的 cn:page-enter）：软件窗口自己收不到鼠标离开它的哪一块 */
+const ENTER = 'cn:web-enter'
+export const pageEntered = () => window.dispatchEvent(new Event(ENTER))
+export function onPageEnter(fn: () => void): () => void {
+  window.addEventListener(ENTER, fn)
+  return () => window.removeEventListener(ENTER, fn)
+}
+
 export function onPageOutside(fn: (what: PageOutside) => void): () => void {
   const h = (e: Event) => fn((e as CustomEvent<PageOutside>).detail)
   window.addEventListener(EVT, h)

@@ -21,6 +21,7 @@ import { aiLogoHtml, onAiLogo } from './ai-logo'
 import { installExtPage } from './ext-page'
 import { onPluginState, pluginEnabled } from './plugins/state'
 import { clipKeepsTranslation } from './plugins/translate'
+import { hlOn, setClipSel } from './plugins/clip'
 import { inTrCard, openPageTrCard, pageTrCardOpen, setCtxTrAsk } from './tr-card'
 import { blockAt, markSelBlocks, rangeToMd, sectionRange, selectBlock } from './webview-md'
 import { tagMathJax } from './webview-mathjax'
@@ -122,7 +123,8 @@ function iconOf(icon: string): string {
 }
 
 /** 这个网站现在不弹（名单上、总开关关着）：选了字不出小条，键照样能按 */
-const muted = () => !spec.enabled || siteMuted(spec, location.href)
+// 剪藏的高亮模式开着（task-m73jf）：选了就剪，小条不弹（选区照样记着，剪藏那边要它）
+const muted = () => !spec.enabled || siteMuted(spec, location.href) || hlOn()
 
 /** 这一颗在条上、⋯ 里（有没有） */
 const allBtns = () => [...spec.main, ...spec.tail, ...spec.more]
@@ -441,6 +443,15 @@ function act(action: SelAction, cmd?: string) {
   ipcRenderer.sendToHost('cn:sel', sel)
 }
 
+/** 剪藏小窗「剪藏选中的内容」、高亮模式松手（preload/plugins/clip.ts）：剪选着的那段，和 ⌘S 同一条路；没选着字返回 false */
+setClipSel(() => {
+  if (waiting) return false
+  if (!pending) update()
+  if (!pending) return false
+  act('clip')
+  return true
+})
+
 /** 软件定了（keep：取消了「记到哪篇」，小条和选区照旧留着，可以换一颗点） */
 ipcRenderer.on('cn:sel-done', (_e, keep: unknown) => {
   if (!waiting) return
@@ -560,6 +571,18 @@ document.addEventListener(
 // 网页里按下鼠标、按 Esc：告诉软件，右栏开着的弹层收起（焦点在网页里时软件窗口自己收不到，CN-43）
 window.addEventListener('pointerdown', () => ipcRenderer.sendToHost('cn:page-down'), true)
 window.addEventListener('keydown', (e) => e.key === 'Escape' && ipcRenderer.sendToHost('cn:page-esc'), true)
+// 鼠标挪进网页：告诉软件（左边竖排标签条按它收回，task-xk3cn）。网页是另一个进程画的，鼠标从条子挪进来时软件窗口收不到「离开」
+// 鼠标挪进网页时网页里不一定有 pointerover（量过：只来 pointermove），所以按 pointermove 算：上一下挪动是 50 毫秒以前的（刚从外面进来、
+// 或停了一会儿再挪）就报一次；在网页里连着挪（一帧一下）不报
+let lastMove = 0
+window.addEventListener(
+  'pointermove',
+  (e) => {
+    if (e.timeStamp - lastMove > 50) ipcRenderer.sendToHost('cn:page-enter')
+    lastMove = e.timeStamp
+  },
+  { capture: true, passive: true },
+)
 
 let timer: ReturnType<typeof setTimeout> | undefined
 // 整页剪藏前先把 MathJax 3 的公式原文记到容器上

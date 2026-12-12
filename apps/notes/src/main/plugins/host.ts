@@ -3,7 +3,8 @@
  *
  * 界面调插件：window.cnPlugins.call(id, 方法, ...参数) → 'plugins:call'；网页预加载也走 'plugins:call'，
  * 但只能调注册时写了 page: true 的方法。插件关着时它的方法一律不让调。
- * 开关和设置存在 <userData>/plugins/state.json；插件自己的东西（缓存之类）放 <userData>/plugins/<id>/。
+ * 开关和设置存在 <userData>/plugins/state.json，声明了 fileKeys 的长字段各存 <userData>/plugins/<id>/<key>.txt；都在后台写（main/plugins/index.ts 的 latestWriter），
+ * 退出时同步写掉还没落盘的。插件自己的东西（缓存之类）放 <userData>/plugins/<id>/。
  */
 import type { WebContents } from 'electron'
 import type { CliId as EngineId } from '@cn/ai-engines/shared'
@@ -61,6 +62,20 @@ export interface MainPlugin<S = Record<string, unknown>> {
   /** 读出来的设置可能是旧的或被手改坏的：一项一项检查，不对的用默认值 */
   normalizeSettings(raw: unknown): S
   setup(host: PluginHost<S>): void
+  /**
+   * 设置里这几项（字符串，可能很长：拦广告的自定义规则最多 20 万字）单独存一个文件 <userData>/plugins/<id>/<key>.txt，
+   * 改别的设置时不跟着写；也不发给网页（pageState 里没有）
+   */
+  fileKeys?: string[]
+}
+
+/** 开关和设置存在哪：写都在后台（主进程不等磁盘），退出时由存的那一方同步写掉没落盘的（main/plugins/index.ts） */
+export interface PluginStore {
+  read(): unknown
+  write(s: State): void
+  /** fileKeys 那几项：读（没有是 null）、后台写（写完 resolve） */
+  readText(id: string, key: string): string | null
+  writeText(id: string, key: string, text: string): Promise<void>
 }
 
 /** 主进程给插件的东西 */
@@ -76,7 +91,7 @@ export interface HostDeps {
   onQuit(fn: () => void): void
 }
 
-interface State {
+export interface State {
   enabled: Record<string, boolean>
   settings: Record<string, unknown>
 }
@@ -90,10 +105,14 @@ interface Entry {
 export class PluginRegistry {
   private entries = new Map<string, Entry>()
   private state: State
+  /** fileKeys 那几项现在的字（插件 id → 项 → 字） */
+  private texts = new Map<string, Record<string, string>>()
+  /** 查过的设置（主进程每个请求都读设置，同一份只查一次）；改了就丢 */
+  private normalized = new Map<string, unknown>()
 
   constructor(
     private deps: HostDeps,
-    private store: { read(): unknown; write(s: State): void },
+    private store: PluginStore,
   ) {
     const raw = (store.read() ?? {}) as Partial<State>
     this.state = {
@@ -107,6 +126,7 @@ export class PluginRegistry {
     if (this.entries.has(id)) throw new Error(`插件 ${id} 已经有了`)
     const entry: Entry = { plugin: plugin as MainPlugin<unknown>, handlers: new Map() }
     this.entries.set(id, entry)
+    this.loadTexts(id, plugin.fileKeys ?? [])
     const has = (p: PluginPermission) => plugin.manifest.permissions.includes(p)
     const deps = this.deps
     const host: PluginHost<S> = {
@@ -144,8 +164,39 @@ export class PluginRegistry {
     plugin.setup(host)
   }
 
+  /**
+   * fileKeys 那几项从各自的文件读进来。旧版存在 state.json 里的（2026-12 以前拦广告的自定义规则）：先写进新文件，读回来一样了再从 state.json 里去掉
+   */
+  private loadTexts(id: string, keys: string[]) {
+    const t: Record<string, string> = {}
+    this.texts.set(id, t)
+    const old = (this.state.settings[id] ?? {}) as Record<string, unknown>
+    for (const k of keys) {
+      const file = this.store.readText(id, k)
+      if (file !== null) t[k] = file
+      else if (typeof old[k] === 'string') {
+        const text = old[k] as string
+        t[k] = text
+        void this.store.writeText(id, k, text).then(() => {
+          if (this.store.readText(id, k) !== text) return console.error(`[plugins] ${id} 的 ${k} 搬到单独的文件以后读回来不一样，先留在 state.json 里`)
+          const cur = this.state.settings[id] as Record<string, unknown> | undefined
+          if (!cur || !(k in cur)) return
+          const rest = { ...cur }
+          delete rest[k]
+          this.state.settings[id] = rest
+          this.store.write(this.state)
+        })
+      }
+    }
+  }
+
+  private fileKeys(id: string): string[] {
+    return this.entries.get(id)!.plugin.fileKeys ?? []
+  }
+
   private settingsOf(id: string): unknown {
-    return this.entries.get(id)!.plugin.normalizeSettings(this.state.settings[id])
+    if (!this.normalized.has(id)) this.normalized.set(id, this.entries.get(id)!.plugin.normalizeSettings({ ...((this.state.settings[id] as object) ?? {}), ...this.texts.get(id) }))
+    return this.normalized.get(id)
   }
 
   enabled(id: string): boolean {
@@ -161,7 +212,12 @@ export class PluginRegistry {
   }
 
   pageState(): PageState {
-    return Object.fromEntries(this.list().map((p) => [p.id, { enabled: p.enabled, settings: p.settings }]))
+    return Object.fromEntries(
+      this.list().map((p) => {
+        const keys = this.fileKeys(p.id)
+        return [p.id, { enabled: p.enabled, settings: keys.length ? Object.fromEntries(Object.entries(p.settings).filter(([k]) => !keys.includes(k))) : p.settings }]
+      }),
+    )
   }
 
   setEnabled(id: string, on: boolean): PluginInfo[] {
@@ -174,7 +230,16 @@ export class PluginRegistry {
   setSettings(id: string, patch: Record<string, unknown>): PluginInfo[] {
     const e = this.need(id)
     const cur = this.settingsOf(id) as Record<string, unknown>
-    this.state.settings[id] = e.plugin.normalizeSettings({ ...cur, ...patch })
+    const next = e.plugin.normalizeSettings({ ...cur, ...patch }) as Record<string, unknown>
+    const keys = this.fileKeys(id)
+    const t = this.texts.get(id)!
+    for (const k of keys) {
+      if (typeof next[k] !== 'string' || next[k] === t[k]) continue
+      t[k] = next[k] as string
+      void this.store.writeText(id, k, t[k])
+    }
+    this.state.settings[id] = keys.length ? Object.fromEntries(Object.entries(next).filter(([k]) => !keys.includes(k))) : next
+    this.normalized.delete(id)
     this.store.write(this.state)
     return this.list()
   }

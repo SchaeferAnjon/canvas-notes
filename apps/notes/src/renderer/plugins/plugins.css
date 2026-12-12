@@ -356,7 +356,8 @@
 }
 /* 每行的开关贴行右边（离右 12），不跟在名字后面：名字长短不一时上下几行的开关在同一个 x，和同段按钮右边齐
    （DESIGN.md「设置」：开关、按钮贴右列的右边；偏好「设置里下拉要对齐」，task-cqia6） */
-.plug-set .pair > .sw-toggle {
+.plug-set .pair > .sw-toggle,
+.plug-set .pair > .btn {
   margin-left: auto;
 }
 .wextrow > .sw-toggle {
@@ -374,59 +375,283 @@
   overflow: visible;
 }
 
-/* 设置 › 插件 › 拦广告：规则一行（右边「现在更新」），下面不拦的网站是一排小块，× 拿掉 */
-.ab-rules {
-  gap: 12px;
+/* ---------- 插件框架（设计页「网页栏自己的插件」proto.html）：彩色图标、角标、小窗外壳、设置整页 ---------- */
+
+/* 彩色图标：插件自己的标志，不跟主题变 */
+.plogo {
+  display: block;
+  flex: none;
 }
-.ab-st {
+
+/* 网页栏彩色那一排里我们自己的一颗：和 Chrome 插件同大小（按钮 28 × 26、图标 18），开着小窗铺 --fill2，亮着图标下一道强调色短线 */
+/* 放不下收进拼图的那几颗（ActionButtons 量了以后标 hidden） */
+.plug-own[hidden] {
+  display: none;
+}
+.right.web .wrow1 .wactions .iconbtn.wact-own {
+  width: 28px;
+}
+.right.web .wrow1 .wactions .wact.on {
+  background: var(--fill2);
+}
+.wact-own.lit::after {
+  content: '';
+  position: absolute;
+  left: 7px;
+  right: 7px;
+  bottom: 1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--acc);
+}
+/* 角标：默认深红底白字（原型 .bd），暂停这种灰底 */
+.wact .badge.own {
+  background: #8b1d2c;
+  color: #fff;
+}
+.wact .badge.own.muted {
+  background: var(--t3);
+}
+
+/* 小窗外壳：340 宽（位置、宽由 PopupShell 量好写在 style 上），--pop 底、圆角 12、浮层阴影 */
+.plug-pop.pshell {
+  right: auto;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - 96px);
+  background: var(--pop);
+  border-radius: 12px;
+  box-shadow: var(--shadow-up);
+  color: var(--t1);
+  font: 13px/1.5 var(--sans);
+  overflow: hidden;
+}
+.ps-hd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px 8px;
+  flex: none;
+}
+.ps-hd .nm {
+  font-weight: 500;
+  font-size: 13.5px;
+  min-width: 0;
+}
+/* 右上状态：「已剪藏 · 14:32」，前面一个小点（绿 / 灰 / 黄） */
+.ps-st {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: 12px var(--sans);
+  color: var(--t2);
+  white-space: nowrap;
+}
+button.ps-st:hover {
+  color: var(--t1);
+}
+.ps-st .ps-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--t3);
+  flex: none;
+}
+.ps-st .ps-dot.ok {
+  background: var(--green);
+}
+.ps-st .ps-dot.warn {
+  background: var(--yellow);
+}
+.ps-body {
   flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+/* 底下一行：左边「设置」，右边插件给的一小格（用哪家 AI、规则多久前更新） */
+.ps-ft {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--t2);
+  flex: none;
+}
+.ps-set {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: 12px var(--sans);
+  color: var(--t2);
+  flex: none;
+}
+.ps-set:hover {
+  color: var(--t1);
+}
+.ps-ft .r {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+/* 小窗中间插件可以直接用的几块（原型 .sec .lab .big .row .dest .hr）：一段、小标题、大按钮（右边键帽）、一行（右边开关）、去处一行、横线 */
+.ps-sec {
+  padding: 4px 14px 10px;
+}
+.ps-lab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+  font-size: 12px;
+  color: var(--t3);
+}
+.ps-lab .r,
+.ps-row .r {
+  margin-left: auto;
+}
+.ps-big {
+  position: relative;
+  width: 100%;
+  height: 36px;
+  margin-top: 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--solid);
+  color: var(--solid-t);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font: 500 13px var(--sans);
+}
+.ps-big:disabled {
+  opacity: 0.4;
+}
+.ps-big .k {
+  position: absolute;
+  right: 10px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--solid-t) 35%, transparent);
+  font-size: 11px;
+  opacity: 0.85;
+}
+.ps-row {
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.ps-row > .ci:first-child {
+  color: var(--t2);
+}
+.ps-row .r {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--t2);
+  white-space: nowrap;
+}
+.ps-dest {
+  margin-top: 7px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
   font-size: 12px;
   color: var(--t2);
+  white-space: nowrap;
 }
-.ab-st.bad {
-  color: var(--red);
+.ps-hr {
+  height: 1px;
+  background: var(--line);
 }
-.ab-rules .btn {
-  flex: none;
-  gap: 6px;
-}
-.ab-allow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-top: 8px;
-  font-size: 12px;
-  color: var(--t2);
-}
-.ab-allow-h {
-  margin-right: 4px;
-}
-.ab-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  height: 24px;
-  padding: 0 4px 0 10px;
-  border-radius: 6px;
-  background: var(--fill);
-  color: var(--t1);
-}
-.ab-chip button {
-  width: 18px;
-  height: 18px;
-  border: 0;
-  border-radius: 4px;
-  display: grid;
-  place-items: center;
+
+/* 双语翻译原来的菜单放进小窗外壳：位置、阴影、底下那句归外壳 */
+.pshell .trm.in-shell {
+  position: static;
+  width: auto;
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+  box-shadow: none;
   background: none;
-  color: var(--t2);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-radius: 0;
 }
-.ab-chip button:hover {
-  background: var(--fill2);
+
+/* 插件面板、设置 › 插件里用彩色图标：不要底和描边 */
+.plug-ic.logo {
+  background: none;
+  box-shadow: none;
+}
+.plug-set h4 > .plogo {
+  display: inline-block;
+  vertical-align: -3px;
+  margin-right: 6px;
+}
+
+/* 设置整页：左上角彩色图标 28 + 插件名 + 「内置」（点了回到设置 › 插件），页头右边「启用」开关 */
+.pset-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
   color: var(--t1);
+  text-align: left;
+  min-width: 0;
+  flex: none;
 }
-.ab-none {
+.pset-who:hover {
+  background: var(--fill);
+}
+.pset-who > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.pset-who b {
+  font: 600 14px/1.35 var(--sans);
+}
+.pset-who small {
+  font-size: 12px;
   color: var(--t3);
+}
+.pset-head {
+  padding-right: 48px;
+}
+.pset-head > div {
+  flex: 1;
+  min-width: 0;
+}
+.pset-on {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--t2);
+  flex: none;
+}
+.set-tab .pset-head {
+  padding-right: 0;
 }

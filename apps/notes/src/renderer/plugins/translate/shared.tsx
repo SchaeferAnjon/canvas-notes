@@ -2,6 +2,7 @@
  * 双语翻译界面里菜单和设置页共用的：引擎标志、引擎状态（问主进程）、失败说明块、开关翻译、去设置时展开哪一行。
  */
 import { Codicon } from '@cn/design'
+import { openPluginSettings } from '../settings-page'
 import { type ReactNode, useEffect, useState } from 'react'
 import {
   API_PAGES,
@@ -51,14 +52,24 @@ export function useEngines(refresh: boolean, deps: unknown[] = []): [EnginesInfo
   return [info, setInfo, () => setTick((n) => n + 1)]
 }
 
+/**
+ * 设置 › 视频和翻译 › 范围：这一处出不出「翻译」（note 文档右键、pdf PDF 工具栏和右键、sel 网页和 HTML 选中工具栏、web 网页栏）。
+ * 选中工具栏（sel-bar/store.ts 的 barView）、文档右键（ctx/editor-menu.ts）、PDF 右键（reading/PdfTab.tsx）问它
+ */
+export const trScopeOn = (where: keyof TranslateSettings['scope']): boolean => settingsNow().scope[where]
+
 /** 视频页上翻译按钮和 ⌥A 是开关字幕（renderer/video/keys.ts 交进来；不是视频页给 false） */
 let videoPageToggle: ((wcId: number) => boolean) | null = null
 export const setVideoPageToggle = (f: (wcId: number) => boolean) => (videoPageToggle = f)
 
-/** 开 / 关当前网页的双语翻译 */
+/** 开 / 关当前网页的双语翻译（设置 › 视频和翻译 › 范围里关了「网页」时只说一句） */
 export function toggleTranslate(page: WebPage | null) {
   const h = webHost()
   if (!h) return
+  if (!settingsNow().scope.web) {
+    h.notice('网页翻译已关闭：设置 › 视频和翻译 › 范围')
+    return
+  }
   if (page && videoPageToggle?.(page.wcId)) return h.show()
   if (!page?.url) {
     h.show()
@@ -78,10 +89,11 @@ export function clipSuffix(page: WebPage | null): string {
 /** 去设置时要展开哪一行（「填 DeepSeek Key」「换 Key」「怎么装」）；设置页打开时读一次 */
 export const focusRow: { id: TrEngineId | null; how?: boolean } = { id: null }
 
-export function openTranslateSettings(row?: TrEngineId, how = false) {
+/** 打开「视频和翻译」的设置整页：给了 row（展开那一家）或 page 是 engine 时到「翻译服务」，不然到「翻译 · 常规」 */
+export function openTranslateSettings(row?: TrEngineId, how = false, page?: 'general' | 'engine') {
   focusRow.id = row ?? null
   focusRow.how = how
-  webHost()?.openSettings()
+  openPluginSettings(ID, page ?? (row ? 'engine' : 'general'))
 }
 
 /** 「改用 Codex」：下一个真能用的（除了出错的那个）；没有就不给这颗按钮 */
@@ -158,7 +170,7 @@ export function FailBox(props: {
   const useNext = next ? btn(`改用${nameOf(next.id)}`, () => use(next.id)) : null
   switch (e.code) {
     case 'none':
-      acts.push(btn('去设置', () => (props.onDone?.(), openTranslateSettings()), 'btn btn-sm btn-primary'))
+      acts.push(btn('去设置', () => (props.onDone?.(), openTranslateSettings(undefined, false, 'engine')), 'btn btn-sm btn-primary'))
       acts.push(
         <span key="fast" className="tr-fast">
           最快：填写 DeepSeek Key
@@ -174,7 +186,7 @@ export function FailBox(props: {
       acts.push(useNext, retryBtn)
       break
     case 'bad-model':
-      acts.push(useNext, btn('翻译设置…', () => (props.onDone?.(), openTranslateSettings())))
+      acts.push(useNext, btn('翻译设置…', () => (props.onDone?.(), openTranslateSettings(undefined, false, 'engine'))))
       break
     case 'bad-key':
     case 'no-key':

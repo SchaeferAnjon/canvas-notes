@@ -8,14 +8,17 @@
 import { Codicon } from '@cn/design'
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ActionState, ExtensionInfo } from '../../shared/web-api'
+import { t as tNow } from '../../shared/i18n'
 import { ipcOn } from '../crash/ipc'
+import { runOwnAction, useOwnActions } from '../plugins'
+import { pluginInfo, webHost } from '../plugins/host'
+import { openPluginSettings } from '../plugins/settings-page'
 import { MenuItem, Popover } from '../shell/Shell'
 
 const UNPIN_KEY = 'cn.unpinnedActions'
-/** 一颗占的宽（28 加间隔 2）、拼图那颗、别的网页标签窄到只剩图标时一个多宽 */
+/** 一颗占的宽（28 加间隔 2）、拼图那颗 */
 const ITEM_W = 30
 const PUZZLE_W = 30
-const TAB_MIN = 30
 
 let unpinned: string[] = (() => {
   try {
@@ -113,14 +116,15 @@ export function ActionButtons({ tabId, children, onManage, onOpen }: { tabId: nu
   const actions = [...raw].sort((a, b) => at(a.id) - at(b.id))
   const ref = useRef<HTMLDivElement>(null)
   const [fit, setFit] = useState(99)
+  const own = useOwnActions()
   const [puzzle, setPuzzle] = useState<HTMLElement | null>(null)
   const [ctx, setCtx] = useState<{ id: string; el: HTMLElement } | null>(null)
   const pinned = actions.filter((a) => !off.includes(a.id))
   const shown = pinned.slice(0, fit)
   const pinnedN = pinned.length
 
-  // 这一行量一次（照 Chrome：窄了先缩地址栏，固定的插件最后才收进拼图）：地址块只留它最窄的宽（web-top.css 的 .tab.wcur min-width，
-  // 网页栏窄于 470 时 60），别的网页标签各留一个图标宽，别的按钮照它们现在的宽，剩下的放几颗；放不下的从后往前收进拼图
+  // 这一行量一次（照 Chrome：窄了先缩地址栏，固定的插件最后才收进拼图）：地址块只留它最窄的宽（web-top.css 的 .wrow1 > .addr min-width，
+  // 网页栏窄于 470 时 60），别的按钮照它们现在的宽，剩下的放几颗；放不下的从后往前收进拼图
   useLayoutEffect(() => {
     const row = ref.current
     const host = row?.parentElement
@@ -129,17 +133,16 @@ export function ActionButtons({ tabId, children, onManage, onOpen }: { tabId: nu
       let others = 0
       for (const el of Array.from(host.children) as HTMLElement[]) {
         if (el === row) continue
-        if (!el.classList.contains('wtabs')) {
-          others += el.offsetWidth + 2
-          continue
-        }
-        // 网页标签那一段：地址块最窄的宽 + 别的标签各一个图标 + 「+」
-        const cur = el.querySelector<HTMLElement>('.tab.wcur')
-        others += (cur ? parseFloat(getComputedStyle(cur).minWidth) || 0 : 0) + el.querySelectorAll('.tab:not(.wcur)').length * TAB_MIN + (el.querySelector<HTMLElement>('.wnew')?.offsetWidth ?? 0) + 6
+        // 地址块（网页标签在左边竖排条里，task-xk3cn）只算它最窄的宽，剩下的都能给插件
+        others += (el.classList.contains('addr') ? parseFloat(getComputedStyle(el).minWidth) || 0 : el.offsetWidth) + 2
       }
-      const own = (Array.from(row.querySelectorAll<HTMLElement>(':scope > :not(.wact-x):not(.puz)')) as HTMLElement[]).reduce((w, el) => w + el.offsetWidth + 2, 0)
-      const free = host.clientWidth - 12 - others - own - PUZZLE_W
-      setFit(Math.max(0, Math.floor(free / ITEM_W)))
+      const fixed = (Array.from(row.querySelectorAll<HTMLElement>(':scope > :not(.wact-x):not(.puz):not(.plug-own)')) as HTMLElement[]).reduce((w, el) => w + el.offsetWidth + 2, 0)
+      const free = host.clientWidth - 12 - others - fixed - PUZZLE_W
+      // 我们自己的彩色插件固定在前面，最后才收：先放它们（一颗也是 ITEM_W），放不下的从后往前收进拼图；剩下的地方再放 Chrome 插件
+      const mine = Array.from(row.querySelectorAll<HTMLElement>(':scope > .plug-own'))
+      const keep = Math.max(0, Math.min(mine.length, Math.floor(free / ITEM_W)))
+      mine.forEach((el, i) => (el.hidden = i >= keep))
+      setFit(Math.max(0, Math.floor((free - keep * ITEM_W) / ITEM_W)))
     }
     measure()
     const ro = new ResizeObserver(measure)
@@ -147,8 +150,12 @@ export function ActionButtons({ tabId, children, onManage, onOpen }: { tabId: nu
     // 网页栏宽度不变、网页标签开了关了（比如插件装好时开的欢迎页被关掉）、旁边的按钮换了，也要重新量
     const mo = new MutationObserver(measure)
     mo.observe(host, { childList: true, subtree: true })
+    // 网页栏宽窄那一档（w-narrow 等）换了：地址块最窄的宽跟着从 190 变 60，宽度没变时上面两样都不报，也要重新量
+    // （重开软件时这一行先按宽的那档量好、class 后到，我们的彩色插件就一直收在拼图里）
+    const panel = host.closest('.right.web')
+    if (panel) mo.observe(panel, { attributes: true, attributeFilter: ['class'] })
     return () => (ro.disconnect(), mo.disconnect())
-  }, [pinnedN])
+  }, [pinnedN, own.length])
 
   const run = (a: ActionState, el: HTMLElement) => activateAction(a, el, tabId)
   // 插件快捷键 _execute_action：和点它的按钮一样，露着就贴着它开，收在拼图里的贴着拼图开
@@ -169,7 +176,27 @@ export function ActionButtons({ tabId, children, onManage, onOpen }: { tabId: nu
   )
   /** 一颗插件叫什么：和插件面板同一个名字（照界面语言从 _locales 取的，main/web/chrome-data.ts 的 localizedName）；面板还没回来时先用库给的 */
   const nameOf = (a: ActionState) => info.get(a.id)?.name ?? a.title
+  /** 我们自己的插件那一颗的右键：名字、设置（有设置整页的）、固定 / 取消固定、管理插件（照 Chrome 插件那一颗） */
+  const ownMenu = (id: string) => {
+    const p = own.find((x) => x.id === id)
+    if (!p) return null
+    const isOff = off.includes(id)
+    const close = () => (setCtx(null), setPuzzle(null))
+    return (
+      <>
+        <div className="wact-ctxh">
+          <b className="truncate">{tNow(pluginInfo(id)?.name ?? id)}</b>
+          <span className="num">内置</span>
+        </div>
+        {p.settingsPages && <MenuItem icon="settings-gear" label={'设置'} onClick={() => (close(), openPluginSettings(id))} />}
+        <MenuItem icon={isOff ? 'pin' : 'pinned'} label={isOff ? '固定' : '取消固定'} onClick={() => (togglePin(id), setCtx(null))} />
+        <div className="ms" />
+        <MenuItem icon="extensions" label={'管理插件'} onClick={() => (close(), onManage())} />
+      </>
+    )
+  }
   const menuOf = (id: string) => {
+    if (id.startsWith('own:')) return ownMenu(id.slice(4))
     const a = actions.find((x) => x.id === id)
     const x = info.get(id)
     if (!a) return null
@@ -190,7 +217,19 @@ export function ActionButtons({ tabId, children, onManage, onOpen }: { tabId: nu
   }
 
   return (
-    <div className="wactions" role="toolbar" aria-label="插件按钮" ref={ref}>
+    <div
+      className="wactions"
+      role="toolbar"
+      aria-label="插件按钮"
+      ref={ref}
+      // 我们自己的那几颗（children 里的 .plug-own）右键：同 Chrome 插件那一颗的菜单
+      onContextMenu={(e) => {
+        const el = (e.target as Element).closest<HTMLElement>('.plug-own')
+        if (!el) return
+        e.preventDefault()
+        setCtx({ id: 'own:' + el.dataset.own, el })
+      }}
+    >
       {children}
       {shown.map((a) => (
         <button
@@ -206,7 +245,7 @@ export function ActionButtons({ tabId, children, onManage, onOpen }: { tabId: nu
           <ActionIcon a={a} />
         </button>
       ))}
-      {actions.length > 0 && (
+      {(actions.length > 0 || own.length > 0) && (
         <button className={'iconbtn wact puz' + (puzzle ? ' on' : '')} aria-label="插件" aria-expanded={!!puzzle} data-tip="插件" data-side="below" onClick={(e) => setPuzzle(puzzle ? null : e.currentTarget)}>
           <Codicon name="extensions" size={15} />
         </button>
@@ -214,6 +253,31 @@ export function ActionButtons({ tabId, children, onManage, onOpen }: { tabId: nu
       {puzzle && (
         <Popover anchor={puzzle} label="插件" className="wact-pop" align="end" gap={6} onClose={() => setPuzzle(null)}>
           <div className="mh">插件</div>
+          {/* 我们自己的插件在前（全部列着，右边图钉固定 / 取消固定）：点了和点网页栏上那一颗一样；收进来的、取消固定的小窗贴着拼图开 */}
+          {own.map((p) => {
+            const name = tNow(pluginInfo(p.id)?.name ?? p.id)
+            const pin = !off.includes(p.id)
+            return (
+              <div key={'own-' + p.id} className="pr" role="none" onContextMenu={(e) => (e.preventDefault(), setCtx({ id: 'own:' + p.id, el: e.currentTarget }))}>
+                <button
+                  className="mi prun"
+                  role="menuitem"
+                  aria-label={name}
+                  onClick={() => {
+                    setPuzzle(null)
+                    const h = webHost()
+                    runOwnAction(p, h?.page() ?? null, false, (id) => h?.openPopup(id))
+                  }}
+                >
+                  {p.logo && <p.logo size={18} />}
+                  <span className="truncate">{name}</span>
+                </button>
+                <button className={'ppin' + (pin ? ' on' : '')} aria-label={`${pin ? '取消固定' : '固定'} ${name}`} aria-pressed={pin} data-tip={pin ? '取消固定' : '固定'} data-side="left" onClick={() => togglePin(p.id)}>
+                  <Codicon name={pin ? 'pinned' : 'pin'} size={14} />
+                </button>
+              </div>
+            )
+          })}
           {actions.map((a) => {
             const pin = !off.includes(a.id)
             const name = nameOf(a)

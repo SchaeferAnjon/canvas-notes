@@ -75,13 +75,13 @@ export interface ExtApiHost {
   nameOf(id: string): string
   /** 插件的新标签页开关变了：告诉界面 */
   newtabChanged(): void
-  /** 插件建的标签分组变了：告诉界面（网页栏画出来） */
+  /** 标签分组变了（插件建的、用户建的）：告诉界面（网页栏画出来） */
   tabGroupsChanged(groups: TabGroupView[]): void
   windowId(): number
   /** 开一个网页标签（sessions.restore 用） */
   openTab(url: string, background: boolean): Promise<WebContents>
-  /** 插件是从 Chrome 导入的（第一次起来发 onInstalled 的 chrome_update，不发 install，lifecycle.ts） */
-  fromChrome(extId: string): boolean
+  /** 插件不是用户自己点安装的（从 Chrome 导入、第一次启动随软件自动装）：第一次起来发 onInstalled 的 chrome_update，不发 install（lifecycle.ts） */
+  notUserInstalled(extId: string): boolean
   /** 插件设置里「允许访问文件网址」开着没有（extension.isAllowedFileSchemeAccess） */
   fileAccess(extId: string): boolean
   /** 插件运行中要可选权限：界面弹框问用户（permissions.ts） */
@@ -140,15 +140,13 @@ export class ExtApis {
     const { dir } = dirs
 
     // 插件后台、自己的页面、标签
-    this.lifecycle = new Lifecycle(join(dir, 'lifecycle.json'), (id) => ses.extensions.getExtension(id)?.version ?? null, host.fromChrome)
+    this.lifecycle = new Lifecycle(join(dir, 'lifecycle.json'), (id) => ses.extensions.getExtension(id)?.version ?? null, host.notUserInstalled)
     this.lifecycle.register(handle)
     this.userScripts = new UserScripts(join(dir, 'user-scripts.json'), ses, (id) => ses.extensions.getExtension(id)?.path ?? null)
     this.userScripts.register(handle)
     new TabCapture(ses, hooks.activeTab).register(handle)
     new Debugger(ses, events).register(handle)
-    const tabGroups = new TabGroups(events, extIds, host.tabGroupsChanged)
-    tabGroups.register(handle)
-    ipcMain.on('web:tab-group-collapsed', (_e, id: unknown, collapsed: unknown) => typeof id === 'number' && typeof collapsed === 'boolean' && tabGroups.setCollapsed(id, collapsed))
+    new TabGroups(join(dir, 'tab-groups.json'), events, extIds, host.tabGroupsChanged).register(handle)
     new Omnibox(ses, events, host.nameOf).register(handle)
     this.newtab = new Newtab(join(dir, 'newtab.json'), ses, host.newtabChanged)
 

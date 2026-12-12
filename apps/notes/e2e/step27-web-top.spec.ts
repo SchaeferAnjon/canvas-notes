@@ -80,15 +80,15 @@ test('顶上两档：视频页展开 104、收起 70，普通网页 72；⌃、�
     await openNote(page, '看视频的笔记')
     await openVideo(page)
     await expectTop(page, 104)
-    // 标签和地址一行：网址框就是当前那个网页标签，和「新网页」在同一行；视频工具、时间轴在第二行
+    // 地址一行：网页标签在左边竖排条里（task-xk3cn），这一行是后退、前进、重新载入、地址块、⋯；视频工具、时间轴在第二行
     const row1 = web(page).getByTestId('web-row1')
-    const tabs = web(page).getByRole('tablist', { name: '网页标签' })
-    await expect(tabs.getByRole('tab', { selected: true }).getByRole('textbox', { name: '网址' })).toBeVisible()
+    await expect(row1.getByRole('textbox', { name: '网址' })).toBeVisible()
+    await expect(row1.getByRole('tab')).toHaveCount(0)
     const r1 = (await row1.boundingBox())!
     expect(Math.round(r1.height)).toBe(34)
     // 网页栏窄于 470 时整页剪藏的引号收进「⋯」（2026-11-25 剪藏去处：地址栏挂了去处小牌，排不下），这一行不再有它
     await expect(row1.getByRole('button', { name: '剪藏这一页', exact: true })).toHaveCount(0)
-    for (const name of ['后退', '新网页', '更多']) {
+    for (const name of ['后退', '重新载入', '更多']) {
       const b = (await row1.getByRole('button', { name, exact: true }).boundingBox())!
       expect(Math.abs(b.y + b.height / 2 - (r1.y + r1.height / 2))).toBeLessThan(2)
     }
@@ -274,30 +274,32 @@ for (const skin of ['sky', 'petrol'] as const)
       await openNote(page, '看视频的笔记')
       await openVideo(page)
       // 再开两个网页标签，回到视频
-      await web(page).getByRole('button', { name: '新网页' }).click()
+      await web(page).getByRole('button', { name: '新标签页' }).click()
       await go(page, `${base}/nothing`)
-      await web(page).getByRole('button', { name: '新网页' }).click()
+      await web(page).getByRole('button', { name: '新标签页' }).click()
       await go(page, `${base}/other`)
-      await web(page).getByRole('tablist', { name: '网页标签' }).getByRole('tab').first().click()
+      await web(page).getByRole('tablist', { name: '标签页' }).getByRole('tab').first().click()
       await expect(strip(page)).toBeVisible({ timeout: 15_000 })
       const w = (await web(page).boundingBox())!.width
       expect(Math.round(w)).toBeLessThanOrEqual(382)
       await fitsInPanel(page, web(page).getByTestId('web-row1').locator(':scope > *'))
       await fitsInPanel(page, strip(page).locator(':scope > *'))
-      // 窄了：别的标签只剩图标，视频那一行只留图标
-      const other = web(page).getByRole('tablist', { name: '网页标签' }).getByRole('tab', { selected: false }).first()
+      // 标签在左边竖排条里（收起时只剩图标，32 宽；鼠标挪开条子收回）；视频那一行只留图标
+      await page.mouse.move(10, 600)
+      await expect(web(page).locator('nav.vt')).not.toHaveClass(/wide/)
+      const other = web(page).getByRole('tablist', { name: '标签页' }).getByRole('tab', { selected: false }).first()
       expect(Math.round((await other.boundingBox())!.width)).toBeLessThanOrEqual(32)
-      // 三个标签在 380 宽时不用横着滚：第一个标签的图标不被切掉半个
-      const list = web(page).getByRole('tablist', { name: '网页标签' }).locator('.wtlist')
-      expect(await list.evaluate((e) => ({ over: Math.max(0, e.scrollWidth - e.clientWidth), left: e.scrollLeft }))).toEqual({ over: 0, left: 0 })
       await expect(strip(page).getByRole('button', { name: '记下这一刻' }).locator('.lbl')).toBeHidden()
       await expect(strip(page).getByRole('button', { name: '字幕', exact: true }).locator('.lbl')).toBeHidden()
-      // 剪藏到留一颗图标（默认 380 宽时也要能换剪藏到哪篇；剪藏去处重新设计：和地址栏小牌同一个菜单）
-      await expect(strip(page).getByRole('button', { name: /^剪藏到/ })).toBeVisible()
+      // 右端「剪藏到」拿掉了（去剪藏的小窗，task-m73jf），换成「⋯」（开「视频和翻译」的小窗）和 ×（收起这一条）：380 宽时两颗都在
+      await expect(strip(page).getByRole('button', { name: /^剪藏到/ })).toHaveCount(0)
+      await expect(strip(page).getByRole('button', { name: '视频和翻译', exact: true })).toBeVisible()
+      await expect(strip(page).getByRole('button', { name: '隐藏视频工具' })).toBeVisible()
       await page.getByTestId('web-fold').click()
       await expectTop(page, 70)
       await fitsInPanel(page, folded(page).locator(':scope > :not([data-testid="vhair"])'))
-      await expect(folded(page).getByTestId('web-fold-title')).toContainText('+2 个标签')
+      // 别的网页在左边竖排标签条里看得见：标题块不写「+N 个标签页」（task-xk3cn 要定的第 3 件）
+      await expect(folded(page).getByTestId('web-fold-title')).not.toContainText('个标签')
     } finally {
       await run.close()
     }

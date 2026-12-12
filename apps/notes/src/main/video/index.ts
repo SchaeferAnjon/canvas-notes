@@ -380,7 +380,7 @@ async function load(s: Sess) {
 }
 
 async function useTrack(s: Sess, lang: string | null) {
-  const track = pickTrack(s.tracks, lang)
+  const track = pickTrack(s.tracks, lang, store.settings().srcLang)
   s.track = track
   s.cues = []
   s.translated = 0

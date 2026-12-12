@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { readdirSync, readFileSync } from 'node:fs'
 import type { Server } from 'node:http'
 import { join } from 'node:path'
-import { launch, rail } from './app'
+import { launch, rail, toggleTranslate } from './app'
 import { startFakeSites, SUB_LINES, TEXT } from './fixtures/fake-sites'
 
 let server: Server
@@ -18,7 +18,6 @@ test.afterAll(() => server.close())
 
 const web = (page: Page) => page.getByRole('complementary', { name: '网页' })
 const strip = (page: Page) => web(page).getByRole('region', { name: '视频条' })
-const trBtn = (page: Page) => web(page).getByRole('button', { name: '双语翻译', exact: true })
 const guest = (page: Page, code: string) => page.evaluate((c) => (document.querySelector('.right.web webview.on') as unknown as { executeJavaScript(c: string): Promise<unknown> }).executeJavaScript(c), code)
 const env = () => ({ CN_AI_FAKE: '1', CN_AI_FAKE_DELAY_MS: '50', CN_VIDEO_TEST_ORIGIN: base })
 const fake = (s: string) => `译文：${s.slice(0, 40)}`
@@ -57,7 +56,7 @@ async function translates(path: string, want: string[], prepare?: (page: Page) =
     await expect(web(page).getByRole('textbox', { name: '网址' })).toHaveValue(new RegExp(path.replace(/[/?]/g, '\\$&')))
     if (prepare) await prepare(page)
     await page.waitForTimeout(600)
-    await trBtn(page).click()
+    await toggleTranslate(page)
     await expect.poll(() => allTr(page), { timeout: 15_000 }).toEqual(expect.arrayContaining(want.map(fake)))
     if (after) await after(page)
   } finally {
@@ -68,7 +67,7 @@ async function translates(path: string, want: string[], prepare?: (page: Page) =
 test('普通文章：p 里的、div>span 里的都翻（很多新闻站、博客不用 p），导航短链接不翻；再点恢复原文', () =>
   translates('/article', [TEXT.articleP, TEXT.articleSpan], undefined, async (page) => {
     expect((await allTr(page)).some((t) => t.includes('Home'))).toBe(false)
-    await trBtn(page).click()
+    await toggleTranslate(page)
     await expect.poll(() => allTr(page)).toEqual([])
   }))
 
@@ -167,7 +166,7 @@ for (const [name, path, title] of [
       await expect(strip(page).getByRole('button', { name: '字幕' })).toContainText('英→中', { timeout: 20_000 })
       await seek(page, 4)
       await expect.poll(() => subLines(page), { timeout: 15_000 }).toBe(`t:${fake(SUB_LINES[1]!)}|o:${SUB_LINES[1]}`)
-      await trBtn(page).click()
+      await toggleTranslate(page)
       await expect.poll(() => allTr(page), { timeout: 15_000 }).toContain(fake(title))
       // 播放器画面上的字（B 站的弹幕）不翻：译文会糊在画面上
       expect((await allTr(page)).some((t) => t.includes('Greetings'))).toBe(false)

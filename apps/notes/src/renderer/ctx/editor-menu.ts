@@ -23,6 +23,7 @@ import { openPageLink } from '../page-link'
 import { runDocCmd } from '../sel-bar/doc'
 import { linkAt, type LinkHit } from '../link-at'
 import { tableCtxAt } from '../table-ctx'
+import { trScopeOn } from '../plugins/translate/shared'
 
 // 点着的是哪个链接（认法单放在 link-at.ts，表格格子里 ⌘点也用它）
 export { linkAt, type LinkHit }
@@ -198,7 +199,7 @@ export function editorMenu(view: EditorView, e: MouseEvent, notePath: string) {
     canMark ? { label: t('标成 AI 写的'), run: () => markAi(view, markFrom, markTo) } : null,
     '-',
     plain.trim() ? { label: selText.trim() ? '问 AI 这段' : '问 AI 这一块', accel: selText.trim() ? accelFor('ask-ai') : undefined, ai: 'chat', run: () => a.askAi(plain) } : null,
-    plain.trim() ? { label: selText.trim() ? '翻译这段' : '翻译这一块', ai: 'translate', run: () => translateInDoc(view, plain, selText.trim() ? sel.from : block!.from, selText.trim() ? sel.to : block!.to) } : null,
+    plain.trim() && trScopeOn('note') ? { label: selText.trim() ? '翻译这段' : '翻译这一块', ai: 'translate', run: () => translateInDoc(view, plain, selText.trim() ? sel.from : block!.from, selText.trim() ? sel.to : block!.to) } : null,
     // AI 那两项（带引擎标志）自成一组：macOS 不给没图的项留位置，混在一组里字对不齐
     '-',
     piece.trim() ? { label: '复制为 Markdown', run: () => copy(piece) } : null,

@@ -3,28 +3,38 @@
  * 加一个内置插件：在 PLUGINS 里加一行（主进程这半），界面那半加到 renderer/plugins/index.ts。
  */
 import { app, type BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { askFast } from '../ai'
 import { fastEngine } from '../agent'
 import type { Vault } from '../vault'
 import { isOurWebview, ourWebviews } from '../web'
 import { adblockPlugin } from './adblock'
+import { clipPlugin } from './clip'
 import { bookmarksPlugin } from './bookmarks'
 import { fakeCli, realCli } from './translate/cli'
 import { type CallContext, type MainPlugin, PluginRegistry } from './host'
 import { translatePlugin } from './translate'
 import { wereadPlugin } from './weread'
-import { atomicWriteSync } from '@cn/atomic'
+import { type LatestWriter, latestWriter } from '@cn/atomic'
 
-const PLUGINS: MainPlugin<never>[] = [translatePlugin as MainPlugin<never>, bookmarksPlugin as MainPlugin<never>, wereadPlugin as MainPlugin<never>, adblockPlugin as MainPlugin<never>]
+const PLUGINS: MainPlugin<never>[] = [clipPlugin as MainPlugin<never>, translatePlugin as MainPlugin<never>, bookmarksPlugin as MainPlugin<never>, wereadPlugin as MainPlugin<never>, adblockPlugin as MainPlugin<never>]
 
 export function setupPlugins(d: { window(): BrowserWindow | null; vault(): Vault | null }) {
   const dir = join(app.getPath('userData'), 'plugins')
   const file = join(dir, 'state.json')
   const sendApp = (channel: string, ...args: unknown[]) => d.window()?.webContents.send(channel, ...args)
   const quits: (() => void)[] = []
-  app.on('will-quit', () => quits.forEach((f) => f()))
+  // 开关和设置在后台写（latestWriter：改了马上开始写，连改几次合成一次，主进程不等磁盘）；fileKeys 那几项各一个文件。
+  // 退出时插件自己的收尾（存统计这类）做完，再同步写掉还没落盘的
+  const stateFile = latestWriter(file, { mkdir: true })
+  const textFiles = new Map<string, LatestWriter>()
+  const textFile = (id: string, key: string) => join(dir, id, `${key}.txt`)
+  app.on('will-quit', () => {
+    quits.forEach((f) => f())
+    stateFile.flushSync()
+    for (const w of textFiles.values()) w.flushSync()
+  })
 
   const registry = new PluginRegistry(
     {
@@ -52,8 +62,22 @@ export function setupPlugins(d: { window(): BrowserWindow | null; vault(): Vault
         }
       },
       write(s) {
-        mkdirSync(dir, { recursive: true })
-        atomicWriteSync(file, JSON.stringify(s, null, 2))
+        stateFile.write(JSON.stringify(s, null, 2))
+      },
+      readText(id, key) {
+        try {
+          return readFileSync(textFile(id, key), 'utf8')
+        } catch (e) {
+          if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null
+          throw e
+        }
+      },
+      writeText(id, key, text) {
+        const k = `${id}/${key}`
+        let w = textFiles.get(k)
+        if (!w) textFiles.set(k, (w = latestWriter(textFile(id, key), { mkdir: true })))
+        w.write(text)
+        return w.idle()
       },
     },
   )

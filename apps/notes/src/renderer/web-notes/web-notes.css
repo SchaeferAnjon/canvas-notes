@@ -9,16 +9,16 @@
 .cask-in {
   outline: none;
 }
-.shell-menu:is(.cask, .cpick, .cmenu) .pi.hi {
+.shell-menu:is(.cask, .cpick) .pi.hi {
   background: var(--fill2);
 }
-.shell-menu:is(.cask, .cpick, .cmenu) .pi .t {
+.shell-menu:is(.cask, .cpick) .pi .t {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.shell-menu:is(.cask, .cpick, .cmenu) .pi .r {
+.shell-menu:is(.cask, .cpick) .pi .r {
   margin-left: auto;
   padding-left: 12px;
   display: flex;
@@ -28,22 +28,22 @@
   color: var(--t3);
   white-space: nowrap;
 }
-.shell-menu:is(.cask, .cpick, .cmenu) .pi .r .rt {
+.shell-menu:is(.cask, .cpick) .pi .r .rt {
   max-width: 150px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.shell-menu:is(.cask, .cpick, .cmenu) .pi kbd {
+.shell-menu:is(.cask, .cpick) .pi kbd {
   font: 11px var(--sans);
   color: var(--t3);
   background: none;
   border: 0;
   padding: 0;
 }
-.shell-menu:is(.cask, .cpick, .cmenu) .pi .r + .ck {
+.shell-menu:is(.cask, .cpick) .pi .r + .ck {
   margin-left: 8px;
 }
-.shell-menu:is(.cask, .cpick, .cmenu) .pi .ck {
+.shell-menu:is(.cask, .cpick) .pi .ck {
   flex: none;
   color: var(--acc-t);
 }
@@ -354,8 +354,3 @@
   color: var(--t3);
 }
 
-/* ---------- 地址栏小牌点开的菜单：300 宽 ---------- */
-.shell-menu.cmenu {
-  width: 300px;
-  max-width: none;
-}

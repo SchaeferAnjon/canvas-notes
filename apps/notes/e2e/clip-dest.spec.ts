@@ -11,7 +11,7 @@ import { createServer, type Server } from 'node:http'
 import { join } from 'node:path'
 import { launch, leftView, openNote, pane, tabOn } from './app'
 import { armMenus, menuLabels, openedMenu, pickMenu } from './menu'
-import { guest, inboxFiles, openPickTarget, openWeb, pressInPage, read, selectPara, toast, web } from './clip-web'
+import { clipPopup, expectPaired, guest, inboxFiles, openClipPopup, openPairMenu, openPickTarget, openWeb, pairAction, pressInPage, read, selectPara, toast, web } from './clip-web'
 import { d2lConv, type D2lSite, XIJ } from './fixtures/d2l-conv'
 import { solidPng } from './fixtures/png'
 import { clipMarkdown } from '../src/shared/layout'
@@ -64,8 +64,6 @@ const NOTE = '课程/读书笔记.md'
 const ask = (page: Page) => page.getByTestId('clip-ask')
 const pick = (page: Page) => page.getByTestId('clip-pick')
 const go = (page: Page) => page.getByTestId('clip-pick-go')
-const chip = (page: Page) => page.getByTestId('clip-chip')
-const chipMenu = (page: Page) => page.getByRole('menu', { name: '剪藏到' })
 /** 选择框左栏「全部文件夹」那一组里的一个文件夹 */
 const folder = (page: Page, name: string) => pick(page).getByRole('listbox', { name: '文件夹' }).getByRole('option', { name, exact: true }).last()
 const mdIn = (vault: string, dir: string) => (existsSync(join(vault, dir)) ? readdirSync(join(vault, dir)).filter((f) => f.endsWith('.md')).sort() : [])
@@ -94,7 +92,7 @@ test('选择框挑一个深一层的文件夹新建一篇：剪两次都进这�
     const made = '剪藏/视频/1.1 数据预处理.md'
     await expect(toast(page)).toContainText('已新建《1.1 数据预处理》 · 剪藏 / 视频')
     await expect.poll(() => existsSync(join(vault, made))).toBe(true)
-    await expect(chip(page)).toHaveClass(/\bon\b/)
+    await expectPaired(page, '1.1 数据预处理')
 
     // 再剪一段：不问，进同一篇末尾（中间开着它：光标处）
     await clipPara(run, 'p3')
@@ -112,32 +110,31 @@ test('选择框挑一个深一层的文件夹新建一篇：剪两次都进这�
   }
 })
 
-test('地址栏小牌一直挂着：没配对灰色、「选择笔记…」「新建笔记…」；选了一篇变强调色、菜单列它在哪个文件夹并打勾，⌘S 不问直接进它', async () => {
+test('剪藏小窗配对那一行（以前地址栏小牌）：没配对写「未配对」、「选择笔记…」「新建…」；选了一篇写它在哪个文件夹，配对菜单，⌘S 不问直接进它', async () => {
   const run = await launch({ [NOTE]: '# 读书笔记\n\n第一段。\n', '课程/线代/a.md': '# a\n' })
   const { page, vault } = run
   try {
     // 什么都没开：网页一开就挂着，没配对是灰的
     await openWeb(page, `${base}/book`)
-    await expect(chip(page)).toBeVisible()
-    await expect(chip(page)).not.toHaveClass(/\bon\b/)
-    await expect(chip(page)).toHaveAttribute('aria-label', '剪藏到…')
-    await chip(page).click()
-    await expect(chipMenu(page).getByRole('menuitem')).toHaveText(['选择笔记…', '新建笔记…'])
+    await openClipPopup(page)
+    await expect(clipPopup(page).getByTestId('clip-pair')).toContainText('未配对')
+    await expect(clipPopup(page).getByTestId('clip-pair').getByRole('button')).toHaveText(['选择笔记…', '新建…'])
 
     // 选择笔记…：同一个选择框；挑「课程」里的《读书笔记》
-    await chipMenu(page).getByRole('menuitem', { name: '选择笔记…' }).click()
+    await clipPopup(page).getByRole('button', { name: '选择笔记…' }).click()
     await expect(pick(page)).toBeVisible()
     await folder(page, '课程').click()
     await pick(page).getByRole('listbox', { name: '笔记' }).getByRole('option', { name: /^读书笔记/ }).click()
     await expect(go(page)).toContainText('保存到《读书笔记》')
     await go(page).click()
     await expect(toast(page)).toContainText('已切换到《读书笔记》')
-    await expect(chip(page)).toHaveClass(/\bon\b/)
-    await expect(chip(page)).toHaveAttribute('aria-label', '剪藏到《读书笔记》')
+    await expectPaired(page, '读书笔记')
     await expect.poll(() => read(vault, NOTE)).toMatch(/^---\nread-along: http:\/\/127\.0\.0\.1:\d+\/\n---\n# 读书笔记/)
-    await chip(page).click()
-    await expect(chipMenu(page).getByRole('menuitem')).toHaveText([/读书笔记\s*课程/, '换一篇…', '新建笔记…', '解除配对'])
-    await expect(chipMenu(page).locator('.pi[data-k="cur"] .ck')).toBeVisible()
+    await openClipPopup(page)
+    await expect(clipPopup(page).getByTestId('clip-pair')).toContainText('课程')
+    const pm = await openPairMenu(page)
+    await expect(pm.getByRole('menuitem')).toHaveText([/^在右栏打开/, /^从头读/, '换一篇…', '新建笔记…', /^改成只配这一页/, '解除配对'])
+    await page.keyboard.press('Escape')
     await page.keyboard.press('Escape')
 
     // 中间开着别的一篇：⌘S 不问，进配好对的那篇末尾
@@ -149,8 +146,7 @@ test('地址栏小牌一直挂着：没配对灰色、「选择笔记…」「�
     await expect.poll(() => read(vault, NOTE)).toContain(`> ${P[2]}`)
 
     // 新建笔记…：选择框亮着新建那一行、光标在名字里；建在「课程/线代」，小牌换成它
-    await chip(page).click()
-    await chipMenu(page).getByRole('menuitem', { name: '新建笔记…' }).click()
+    await pairAction(page, '新建笔记…')
     await expect(pick(page)).toBeVisible()
     await expect(pick(page).getByRole('textbox', { name: '新笔记名称' })).toBeFocused()
     await folder(page, '线代').click()
@@ -158,7 +154,7 @@ test('地址栏小牌一直挂着：没配对灰色、「选择笔记…」「�
     await pick(page).getByRole('textbox', { name: '新笔记名称' }).press('Enter')
     await expect(toast(page)).toContainText('已新建《线代摘抄》 · 课程 / 线代')
     await expect.poll(() => existsSync(join(vault, '课程/线代/线代摘抄.md'))).toBe(true)
-    await expect(chip(page)).toHaveAttribute('aria-label', '剪藏到《线代摘抄》')
+    await expectPaired(page, '线代摘抄')
     // 一个网站只对一篇：《读书笔记》的配对解开了
     await expect.poll(() => read(vault, NOTE)).not.toContain('read-along')
   } finally {

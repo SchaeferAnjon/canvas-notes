@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import type { Server } from 'node:http'
 import { join } from 'node:path'
 import { editorText, gitStatus, launch, openNote, pane, rail, type Running, waitSaved } from './app'
+import { expectPaired } from './clip-web'
 import { FAKE_NO_SUBS_ID, FAKE_VIDEO_ID, LINES, startFakeVideoSite } from './fixtures/fake-video'
 import { pairWith } from './pair-web'
 
@@ -89,7 +90,7 @@ test('视频页：地址栏下面出视频条和刻度；字幕从播放器自�
     await expect.poll(() => subsText(page)).toBe(`译文：${LINES[1]}|${LINES[1]}`)
     await expect.poll(() => guest(page, `getComputedStyle(document.querySelector('.ytp-caption-window-container')).display`)).toBe('none')
     // 剪藏到：这个网站配对的那篇（同地址栏小牌）
-    await expect(strip(page).getByRole('button', { name: '剪藏到《第3讲 笔记》' })).toBeVisible()
+    await expectPaired(page, '第3讲 笔记')
     await expect(strip(page).getByRole('button', { name: '0 个时刻' }).or(strip(page).getByText('0个时刻'))).toBeVisible()
     await shot(run, 'video-strip')
     // 普通网页没有视频条
@@ -155,7 +156,7 @@ test('以前写法的白板（旧写法名单里的）开着时 ⌥S：时刻进
     await expect(pane(page).getByTestId('board')).toBeVisible()
     await pickNote(run, '线性代数 白板.md')
     await openVideo(page)
-    await expect(strip(page).getByRole('button', { name: '剪藏到《线性代数 白板》' })).toBeVisible()
+    await expectPaired(page, '线性代数 白板')
     await expect(strip(page).getByRole('button', { name: '字幕' })).toContainText('英→中', { timeout: 15_000 })
     const secs = [2, 5, 9, 13]
     for (const sec of secs) {
@@ -204,7 +205,7 @@ test('白板（「## 列名」写法）开着时 ⌥S：时刻挂在这个视频
     await expect(board).toBeVisible()
     await pickNote(run, '线性代数 白板.md')
     await openVideo(page)
-    await expect(strip(page).getByRole('button', { name: '剪藏到《线性代数 白板》' })).toBeVisible()
+    await expectPaired(page, '线性代数 白板')
     await expect(strip(page).getByRole('button', { name: '字幕' })).toContainText('英→中', { timeout: 15_000 })
     for (const sec of [2, 9]) {
       await seek(page, sec)
@@ -240,7 +241,7 @@ test('什么都没开（首页）：选择框新建「收件箱/<视频标题>.m
   const { page, vault } = run
   try {
     await openVideo(page)
-    await expect(strip(page).getByRole('button', { name: '剪藏到…' })).toBeVisible()
+    await expectPaired(page, null)
     await expect(strip(page).getByRole('button', { name: '字幕' })).toContainText('英→中', { timeout: 15_000 })
     const matPath = '剪藏/视频/Linear transformations and matrices.md'
     await expect.poll(() => existsSync(join(vault, matPath)) && read(vault, matPath).includes('## AI 摘要\n- [00:00]'), { timeout: 15_000 }).toBe(true)
@@ -377,7 +378,7 @@ test('文档里：时刻块画成卡片（截图、时间、这一秒的双语�
     await rail(page).getByRole('button', { name: '网页' }).click()
     await m.locator('.vpill').click()
     await expect(web(page)).toBeVisible()
-    await expect(web(page).getByRole('tablist', { name: '网页标签' }).getByRole('tab')).toHaveCount(1)
+    await expect(web(page).getByRole('tablist', { name: '标签页' }).getByRole('tab')).toHaveCount(1)
   } finally {
     await run.close()
   }

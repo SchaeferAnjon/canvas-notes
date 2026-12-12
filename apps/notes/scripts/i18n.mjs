@@ -72,6 +72,10 @@ export const DONE = [
   'renderer/embed-model.tsx',
   'renderer/settings-engines.tsx',
   'renderer/plugins/index.tsx',
+  'renderer/plugins/settings-page.tsx',
+  // 拦广告的设置整页和动作（task-m73jf；小窗那个文件里只有设置整页的页名，在下面的数据表里登记）
+  'renderer/plugins/adblock/settings.tsx',
+  'renderer/plugins/adblock/store.ts',
   // 第一批：⌘K
   'renderer/Palette.tsx',
   'renderer/search/CmdForm.tsx',
@@ -364,7 +368,18 @@ export const DATA = [
   { file: 'shared/plugins.ts', objects: ['PERMISSION_LABEL'] },
   { file: 'shared/plugins/weread.ts', props: ['description'] },
   { file: 'shared/plugins/bookmarks.ts', props: ['description'] },
-  { file: 'shared/plugins/adblock.ts', props: ['description'] },
+  { file: 'shared/plugins/adblock.ts', props: ['description', 'desc'] },
+  // 视频和翻译（原来的双语翻译合进来，task-m73jf）：名字和说明
+  { file: 'shared/plugins/translate.ts', within: 'TRANSLATE', props: ['name', 'description'] },
+  // 插件的设置整页：左边各页的名字、页头那一句（renderer/plugins/settings-page.tsx 画的时候翻）
+  { file: 'renderer/plugins/translate/index.tsx', within: 'PAGES', props: ['name', 'desc'] },
+  { file: 'renderer/plugins/adblock/index.tsx', within: 'PAGES', props: ['name', 'desc'] },
+  // 剪藏插件（task-m73jf）：设置整页的组名、页名、页头那一句；剪法、大按钮、属性、权限说明的表（画的时候 t）
+  { file: 'renderer/plugins/clip/settings.tsx', within: 'PAGES', props: ['name', 'desc'] },
+  { file: 'renderer/plugins/clip/settings.tsx', objects: ['MODE_NAME', 'PROP_NAME', 'PERM_DESC'] },
+  { file: 'renderer/plugins/clip/popup.tsx', objects: ['MODE_NAME', 'BIG'] },
+  { file: 'renderer/plugins/clip/index.tsx', props: ['name', 'hint'] },
+  { file: 'shared/plugins/clip.ts', props: ['name', 'description'] },
   // 读PDF 的缩放名（PdfTab 还拼在中文句子里，设置页画的时候翻）
   { file: 'renderer/settings/pdf.tsx', within: 'PDF_ZOOMS', all: true },
   // 首页封面的名字、窗口背景的说法

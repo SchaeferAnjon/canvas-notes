@@ -9,6 +9,7 @@ import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { acts, editorText, launch, leftView, rail, tabOn, type Running } from './app'
 import { armMenus, pickMenu } from './menu'
+import { expectPaired, openPairMenu, pairAction } from './clip-web'
 import { fakeBook, type FakeBook } from './fixtures/fake-book'
 
 const NOTE = '阅读/杀死一只知更鸟.md'
@@ -28,8 +29,6 @@ const toast = (page: Page) => page.getByTestId('toast')
 const center = (page: Page) => page.locator('.win > main.center')
 /** 网页那一组组头最右的「占满」（每一栏都能占满起，标题栏那颗拿掉了） */
 const tbWeb = (page: Page) => page.locator('.dhead:has([data-testid="dtab-web"]) .maxbtn')
-const chip = (page: Page) => page.getByTestId('clip-chip')
-const chipMenu = (page: Page) => page.getByRole('menu', { name: '剪藏到' })
 /** 剪藏去处重新设计的选择框（换一篇…）和还没配对时问的小菜单 */
 const chooser = (page: Page) => page.getByTestId('clip-pick')
 const askMenu = (page: Page) => page.getByTestId('clip-ask')
@@ -100,7 +99,7 @@ async function pressFull(page: Page) {
   await page.keyboard.press('Control+Meta+Backslash')
 }
 
-test('网页占满：右上角那颗、⌃⌘\\、网页 ⋯ 是同一个开关；地址栏剪藏小牌写配对的那篇，能换一篇、解除配对（再剪先问）；「查看」还原、那段亮一下', async () => {
+test('网页占满：右上角那颗、⌃⌘\\、网页 ⋯ 是同一个开关；剪藏小窗写配对的那篇，配对菜单能换一篇、解除配对（再剪先问）；「查看」还原、那段亮一下', async () => {
   test.setTimeout(180_000)
   const TEXT = `---\nread-along: ${book.base}/\n---\n${BODY}`
   const run: Running = await launch({ [NOTE]: TEXT, [OTHER]: '# 读书笔记\n\n杂记。\n' })
@@ -112,7 +111,7 @@ test('网页占满：右上角那颗、⌃⌘\\、网页 ⋯ 是同一个开关�
     await expect(page.getByTestId('center-fold')).toHaveCount(0)
     await expect(tbWeb(page)).toHaveAccessibleName('占满：网页')
     await expect(tbWeb(page)).toHaveAttribute('data-key', '⌃⌘\\')
-    await expect(chip(page)).toHaveAttribute('aria-label', '剪藏到《杀死一只知更鸟》')
+    await expectPaired(page, '杀死一只知更鸟')
     const before = (await web(page).boundingBox())!.width
     const mid = (await center(page).boundingBox())!.width
 
@@ -122,14 +121,8 @@ test('网页占满：右上角那颗、⌃⌘\\、网页 ⋯ 是同一个开关�
     await expect.poll(async () => Math.round((await web(page).boundingBox())!.width)).toBeGreaterThan(before + mid - 20)
     await expect(tbWeb(page)).toHaveAccessibleName('还原')
     await expect(tbWeb(page)).toHaveAttribute('aria-pressed', 'true')
-    await expect(chip(page)).toHaveAttribute('aria-label', '剪藏到《杀死一只知更鸟》')
-    // 小牌：26 见方、只有图标、不铺底（同这一排别的按钮），配了是强调色
-    const look = await chip(page).evaluate((el) => {
-      const r = el.getBoundingClientRect()
-      return { w: r.width, h: r.height, bg: getComputedStyle(el).backgroundColor }
-    })
-    expect(look).toEqual({ w: 26, h: 26, bg: 'rgba(0, 0, 0, 0)' })
-    await expect(chip(page)).toHaveClass(/\bon\b/)
+    // 占满时剪藏小窗照样写配对的那篇（2026-12-11 起地址栏小牌收进剪藏小窗，task-m73jf）
+    await expectPaired(page, '杀死一只知更鸟')
 
     // 剪一段：写进配对的那篇（看不见也照写，不问），底栏「剪进《杀死一只知更鸟》末尾」带「查看」
     const p0 = await para(page, 0)
@@ -140,17 +133,15 @@ test('网页占满：右上角那颗、⌃⌘\\、网页 ⋯ 是同一个开关�
     await expect(askMenu(page)).toHaveCount(0)
     await expect.poll(() => readFileSync(join(vault, NOTE), 'utf8'), { timeout: 10_000 }).toContain(p0.slice(0, 16))
 
-    // 点小牌：「剪藏到」· 这篇（打勾）· 换一篇… · 新建笔记… ｜ 解除配对
-    await chip(page).click()
-    const m = chipMenu(page)
-    await expect(m).toBeVisible()
-    await expect(m.getByRole('menuitem')).toHaveText([/杀死一只知更鸟/, '换一篇…', '新建笔记…', '解除配对'])
+    // 剪藏小窗配对那一行的 ⌄：在右栏打开、从头读 ｜ 换一篇…、新建笔记…、改成只配这一页 ｜ 解除配对
+    const m = await openPairMenu(page)
+    await expect(m.getByRole('menuitem')).toHaveText([/^在右栏打开/, /^从头读/, '换一篇…', '新建笔记…', /^改成只配这一页/, '解除配对'])
 
     // 换一篇…：选择框里选《读书笔记》；小牌跟着变，再剪的进它
     await m.getByRole('menuitem', { name: '换一篇…' }).click()
     await pickOther(page)
     await expect(toast(page)).toContainText('已切换到《读书笔记》')
-    await expect(chip(page)).toHaveAttribute('aria-label', '剪藏到《读书笔记》')
+    await expectPaired(page, '读书笔记')
     const p1 = await para(page, 1)
     await clipFromPage(page, p1.slice(0, 16))
     await expect(toast(page)).toContainText('剪藏到《读书笔记》末尾')
@@ -158,9 +149,8 @@ test('网页占满：右上角那颗、⌃⌘\\、网页 ⋯ 是同一个开关�
     expect(readFileSync(join(vault, NOTE), 'utf8')).not.toContain(p1.slice(0, 16))
 
     // 解除配对：小牌灰着；再剪先问（小菜单），「放进当前笔记」是看不见的中间那篇
-    await chip(page).click()
-    await chipMenu(page).getByRole('menuitem', { name: '解除配对' }).click()
-    await expect(chip(page)).toHaveAttribute('aria-label', '剪藏到…')
+    await pairAction(page, '解除配对')
+    await expectPaired(page, null)
     const p2 = await para(page, 2)
     await clipFromPage(page, p2.slice(0, 16))
     await expect(askMenu(page)).toBeVisible()
@@ -178,12 +168,11 @@ test('网页占满：右上角那颗、⌃⌘\\、网页 ⋯ 是同一个开关�
     await expect.poll(() => editorText(page)).toContain(p0.slice(0, 16))
     await pressFull(page)
     await expect(center(page)).toHaveClass(/folded/)
-    await expect(chip(page)).toHaveAttribute('aria-label', '剪藏到《杀死一只知更鸟》')
-    // 小牌「换一篇…」选回《读书笔记》
-    await chip(page).click()
-    await chipMenu(page).getByRole('menuitem', { name: '换一篇…' }).click()
+    await expectPaired(page, '杀死一只知更鸟')
+    // 配对菜单「换一篇…」选回《读书笔记》
+    await pairAction(page, '换一篇…')
     await pickOther(page)
-    await expect(chip(page)).toHaveAttribute('aria-label', '剪藏到《读书笔记》')
+    await expectPaired(page, '读书笔记')
 
     // 网页 ⋯：浏览器一组是「还原 ⌃⌘\」「在中间开成一页」，没有「网页拉到最宽」；点「还原」还原
     await web(page).getByRole('button', { name: '更多' }).click()
@@ -223,7 +212,7 @@ test('没配对的网页占满：剪的时候先问（小菜单），「保存�
     await goBook(page)
     await tbWeb(page).click()
     await expect(center(page)).toHaveClass(/folded/)
-    await expect(chip(page)).toHaveAttribute('aria-label', '剪藏到…')
+    await expectPaired(page, null)
     const p0 = await para(page, 0)
     await clipFromPage(page, p0.slice(0, 16))
     await expect(askMenu(page)).toBeVisible()
@@ -233,7 +222,7 @@ test('没配对的网页占满：剪的时候先问（小菜单），「保存�
     await expect(toast(page)).toContainText('剪藏到《a》末尾 · 已配对')
     await expect.poll(() => readFileSync(join(vault, 'a.md'), 'utf8'), { timeout: 10_000 }).toContain(p0.slice(0, 16))
     expect(inInbox(vault, p0)).toBe(false)
-    await expect(chip(page)).toHaveClass(/\bon\b/)
+    await expectPaired(page, 'a')
   } finally {
     await run.close()
   }
@@ -256,7 +245,6 @@ test('混用一：占满 → 网页 ⋯ 在中间开成一页（剪的照剪藏�
     await expect(page.locator(MIDDLE)).toBeVisible()
     await expect(center(page)).not.toHaveClass(/folded/)
     await expect(tbWeb(page)).toHaveCount(0)
-    await expect(chip(page)).toHaveCount(0)
     // 在这一页上剪的照剪藏去处：这个网站配好对的那篇（以前一律进收件箱）
     await expect.poll(() => guest(page, 'document.readyState', MIDDLE)).toBe('complete')
     const p0 = await para(page, 0, MIDDLE)

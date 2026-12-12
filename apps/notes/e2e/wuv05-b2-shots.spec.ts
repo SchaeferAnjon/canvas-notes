@@ -271,7 +271,7 @@ for (const [tone, skin, theme] of [
       const addr = web.getByRole('textbox', { name: '网址' })
       await addr.fill(`${base}/a`)
       await addr.press('Enter')
-      await expect(web.getByRole('tablist', { name: '网页标签' }).getByRole('tab').first()).toContainText('线性映射')
+      await expect(web.getByRole('tablist', { name: '标签页' }).getByRole('tab').first()).toContainText('线性映射')
       const wb = (await web.locator('webview.on').boundingBox())!
       await page.mouse.click(wb.x + 20, wb.y + 20)
       await page.keyboard.press('Meta+Shift+F')

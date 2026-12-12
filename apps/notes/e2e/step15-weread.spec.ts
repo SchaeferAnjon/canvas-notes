@@ -134,7 +134,7 @@ test('左边没开文档：不插，同步进书摘那一章，底部说「已�
     await expect.poll(() => read(vault, bookPath)).toContain(`> ${PARAS[1]!.slice(0, 10)}`)
     // 设置 › 插件：关掉插入
     await page.keyboard.press('Meta+,')
-    await page.getByRole('button', { name: '插件' }).click()
+    await page.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '插件' }).click()
     const sec = page.getByRole('region', { name: '微信读书' })
     await sec.getByRole('switch', { name: '划线插进左边开着的文档' }).click()
     await expect(sec.getByRole('switch', { name: '划线插进左边开着的文档' })).toHaveAttribute('aria-checked', 'false')
@@ -180,7 +180,7 @@ test('设置 › 插件 › 微信读书：同步状态、上次同步时间；�
   try {
     await login(run)
     await page.keyboard.press('Meta+,')
-    await page.getByRole('button', { name: '插件' }).click()
+    await page.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '插件' }).click()
     const sec = page.getByRole('region', { name: '微信读书' })
     await expect(sec).toContainText('尚未同步')
     await expect(sec.getByLabel('同步状态')).toContainText('已登录')

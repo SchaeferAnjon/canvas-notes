@@ -236,7 +236,7 @@ async function measure(run: Running, names: Record<string, string>, label: strin
         if (last) iv.push(ts - last); last = ts; scrollTo(0, max * (0.5 - 0.5 * Math.cos(t * 2))); requestAnimationFrame(f) }; requestAnimationFrame(f) })`,
   )
   // 切标签：两个标签来回点，从点下去到那个标签的网页挂上 .on、再画一帧
-  const tabs = web(page).getByRole('tablist', { name: '网页标签' }).getByRole('tab')
+  const tabs = web(page).getByRole('tablist', { name: '标签页' }).getByRole('tab')
   const switches: number[] = []
   if ((await tabs.count()) >= 2) {
     for (let i = 0; i < 6; i++) {
@@ -302,7 +302,7 @@ async function open(env: Record<string, string>, prepare?: (userData: string) =>
 
 async function secondTabAndNote(run: Running) {
   const { page } = run
-  await web(page).getByRole('button', { name: '新网页' }).click()
+  await web(page).getByRole('button', { name: '新标签页' }).click()
   await go(page, BUSY_URL)
   await openNote(page, 'a')
   // 插件后台起来、第一次装好开的欢迎页这些先过去；欢迎页抢到前面的话，当前标签再开回那个请求多的网页

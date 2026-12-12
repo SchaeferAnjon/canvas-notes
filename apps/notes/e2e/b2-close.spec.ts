@@ -17,7 +17,7 @@ const centerTabs = (page: Page) => page.getByTestId('tab-list').getByRole('tab')
 const hist = (page: Page) => page.getByRole('complementary', { name: '历史' })
 const notes = (page: Page) => page.getByRole('complementary', { name: '笔记', exact: true })
 const web = (page: Page) => page.getByRole('complementary', { name: '网页' })
-const webTabs = (page: Page) => web(page).getByRole('tablist', { name: '网页标签' }).getByRole('tab')
+const webTabs = (page: Page) => web(page).getByRole('tablist', { name: '标签页' }).getByRole('tab')
 /** 中间当前标签的标记（主题的下沿 2px）是什么颜色；对照的强调色、--line2 */
 const marks = (page: Page) =>
   page.evaluate(() => {
@@ -174,17 +174,17 @@ test('右栏网页：点网页标签条按两次 ⌘W，两个网页标签一个
     await addr.fill(`${base}/a`)
     await addr.press('Enter')
     await expect(webTabs(page).first()).toContainText('趣说明朝276年')
-    await web(page).getByRole('button', { name: '新网页' }).click()
+    await web(page).getByRole('button', { name: '新标签页' }).click()
     await addr.fill(`${base}/b`)
     await addr.press('Enter')
     await expect(webTabs(page)).toHaveCount(2)
     await expect(webTabs(page).nth(1)).toContainText('乔治')
-    // 网页这一格是当前栏；当前网页标签照旧不画彩色标记（CN-15：用户说过右栏网页标签的蓝线没必要），中间的标记变灰
+    // 网页这一格是当前栏，中间的标记变灰；网页标签在左边竖排条上，当前那个照 Chrome 竖排标签画强调色竖条（2026-12-11 task-xk3cn，以前 CN-15 横排时不画）
     await expect(page.locator('.win')).toHaveAttribute('data-pane', GROUP)
-    expect(await webTabs(page).nth(1).evaluate((t) => getComputedStyle(t, '::before').content)).toBe('none')
+    expect(await webTabs(page).nth(1).evaluate((t) => getComputedStyle(t, '::before').width)).toBe('3px')
     const m = await marks(page)
     expect(m.tab).toBe(m.line2)
-    // 点网页栏顶上那一行的空处（地址栏不在焦点上；task-sta8n 起标签和地址并成一行，空处在这一行最左边），按 ⌘W：关掉「乔治…」
+    // 点网页栏顶上那一行的空处（地址栏不在焦点上；空处在这一行最左边），按 ⌘W：关掉「乔治…」
     await web(page).getByTestId('web-row1').click({ position: { x: 2, y: 17 } })
     await page.keyboard.press('Meta+w')
     await expect(webTabs(page)).toHaveCount(1)

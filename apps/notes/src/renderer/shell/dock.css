@@ -291,17 +291,6 @@
   color: var(--t2);
 }
 
-/* 网页在一组里（B）：它自己那排网页标签照原型 proto-a，34 高、标签 28 高靠下、--tabbar 底，和组头连成一片 */
-.win.frame-b > .dview[data-view='web'] > aside.right.web > .tabs.wtabs {
-  height: 34px;
-  padding: 0 6px;
-  align-items: flex-end;
-  background: var(--tabbar);
-}
-.win.frame-b > .dview[data-view='web'] > aside.right.web > .tabs.wtabs .tab {
-  height: 28px;
-}
-
 /* 拖着的时候不出悬停提示（「按住拖动这一栏，换左右位置」不压着内容） */
 body.docking .shell-tip {
   display: none;

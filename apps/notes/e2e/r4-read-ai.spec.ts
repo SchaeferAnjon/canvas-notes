@@ -158,7 +158,7 @@ test('用户没去任何网站时 0 个对外请求：开软件、开右栏网�
     )) as string[]
     expect(fonts).toEqual([])
     await shotWindow(run, 'r4-newtab-offline')
-    await web(page).getByLabel('新网页', { exact: true }).click()
+    await web(page).getByLabel('新标签页', { exact: true }).click()
     await page.waitForTimeout(2000)
     await seen('新网页')
     // 设置每一页

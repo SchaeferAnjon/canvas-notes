@@ -1,6 +1,6 @@
 /**
  * 设置 › 网页和视频（方向 A）：网页（地址栏搜索用、新网页标签打开、Chrome的登录、Chrome插件在哪管）、
- * 下载（右栏网页里的下载放哪，第一批新加）、视频（没字幕的视频打开就生成、听写密钥（以前在 AI 页最下面）、字幕在视频条里改）。
+ * 下载（右栏网页里的下载放哪，第一批新加）、视频（听写密钥（以前在 AI 页最下面）；字幕怎么显示、没字幕的视频打开就生成这些在「视频和翻译」的设置整页）。
  */
 import { Codicon } from '@cn/design'
 import { useDismiss } from '@cn/design/dismiss'
@@ -12,7 +12,7 @@ import { dateText } from '../../shared/when'
 import { usePluginOn } from '../plugins'
 import { Toggle, type SettingsProps } from '../Settings'
 import { errText } from '../settings-ai'
-import { setVideoSettings, useVideoSettings } from '../video/store'
+import { openPluginSettings } from '../plugins/settings-page'
 import { importChromeLogin, importedText, useChromeImportedAt } from '../web/chrome-login'
 import { t as tNow } from '../../shared/i18n'
 import { useT } from '../i18n'
@@ -30,7 +30,6 @@ export function WebPage(props: SettingsProps) {
   const said = useSaid()
   const w = props.settings.web
   const keeper = usePluginOn('bookmarks')
-  const video = useVideoSettings()
   const set = <K extends keyof WebPrefs>(k: K, v: WebPrefs[K], hint: string) => {
     const old = w[k]
     if (old === v) return
@@ -59,6 +58,9 @@ export function WebPage(props: SettingsProps) {
         <Row id="ext">
           <Lnk onClick={() => props.onGoPlace('web-extensions')}>{t('在网页「⋯ › 插件」中管理')}</Lnk>
         </Row>
+        <Row id="hoverTabs">
+          <Toggle on={w.hoverTabs} label={t('鼠标悬停时展开标签页')} onChange={(v) => set('hoverTabs', v, v ? t('鼠标停在标签页条上时展开') : t('点「展开标签页」才展开'))} />
+        </Row>
         <Row id="keepRecent">
           <Toggle on={w.keepRecent} label={t('记录浏览历史')} onChange={(v) => set('keepRecent', v, v ? t('右栏看过的网页记进左栏「最近」') : t('不再记看过的网页；「最近」里也不列'))} />
         </Row>
@@ -69,19 +71,10 @@ export function WebPage(props: SettingsProps) {
         </Row>
       </Group>
       <Group title={t('视频')}>
-        <Row id="autoSubs">
-          <Toggle
-            on={video.autoStt}
-            label={t('自动为无字幕视频生成字幕')}
-            onChange={(v) => {
-              void setVideoSettings({ autoStt: v })
-              said.saved(v ? t('之后打开无字幕的视频时自动生成字幕；已同时开启视频条中的开关') : t('没字幕的视频不再自动生成；点「生成字幕」才生成'), () => void setVideoSettings({ autoStt: !v }))
-            }}
-          />
-        </Row>
         <SttKeyRow />
         <Row id="subsShow">
-          <Lnk onClick={() => props.onGoPlace('video-subs')}>{t('在视频条中设置')}</Lnk>
+          {/* 字幕怎么显示、没有字幕时自动生成这些搬进了「视频和翻译」插件的设置整页（task-m73jf），这里只留密钥和一行链接 */}
+          <Lnk onClick={() => openPluginSettings('translate', 'subs')}>{t('在「视频和翻译」设置中修改')}</Lnk>
         </Row>
       </Group>
     </>

@@ -10,14 +10,15 @@ const subs = new Set<() => void>()
 const changed = () => subs.forEach((f) => f())
 
 void ipcRenderer.invoke('plugins:page-state').then(
-  (s: PageState) => {
-    state = s
+  (s: PageState | undefined) => {
+    // 主进程回的不是表（网页预加载单独跑在测试页里时没有主进程）：当作一个插件都没开
+    state = s && typeof s === 'object' ? s : {}
     changed()
   },
   (e: Error) => console.warn('[canvas-notes] 插件状态读不到', e.message),
 )
 ipcRenderer.on('plugins:page-state', (_e, s: PageState) => {
-  state = s
+  state = s && typeof s === 'object' ? s : {}
   changed()
 })
 

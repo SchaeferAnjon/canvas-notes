@@ -11,7 +11,7 @@ import type { Server } from 'node:http'
 import { join } from 'node:path'
 import { launch, openNote, pane, rail, type Running } from './app'
 import { armMenus, menuLabels, openedMenu, pickMenu } from './menu'
-import { guest, inboxFiles, openWeb, pressInPage, read, selectPara, toast, web } from './clip-web'
+import { expectPaired, guest, inboxFiles, openWeb, pressInPage, read, selectPara, toast, web } from './clip-web'
 import { BOOK_P as P, startBook } from './fixtures/clip-book'
 import { FAKE_VIDEO_ID, startFakeVideoSite } from './fixtures/fake-video'
 
@@ -34,7 +34,6 @@ const NOTE = '课程/读书笔记.md'
 const PAIRED = (site: string) => `---\nread-along: ${site}/\n---\n# 读书笔记\n\n第一段。\n`
 const ask = (page: Page) => page.getByTestId('clip-ask')
 const picker = (page: Page) => page.getByTestId('clip-pick')
-const chip = (page: Page) => page.getByTestId('clip-chip')
 const mdIn = (vault: string, dir: string) => (existsSync(join(vault, dir)) ? readdirSync(join(vault, dir)).filter((f) => f.endsWith('.md')).sort() : [])
 const pairedTo = (vault: string, p: string, site: string) => read(vault, p).includes(`read-along: ${site}/\n`)
 /** 整页剪藏那篇的名字：网页标题去掉网站名尾巴（「1.1 数据预处理 · 小书」→「1.1 数据预处理」） */
@@ -69,20 +68,19 @@ test('网页占满：没配对时 ⌘S 问一次，「保存到当前笔记」�
   }
 })
 
-test('地址栏小牌：配了是强调色、写那篇（中间开着白板、文件夹首页都不变）', async () => {
+test('剪藏小窗配对那一行（以前地址栏小牌）：写配对的那篇（中间开着白板、文件夹首页都不变）', async () => {
   const run = await launch({ [NOTE]: PAIRED(base), '白板.md': '---\ntype: board\n---\n# 白板\n\n<!-- card id=a x=60 y=60 w=240 -->\n一张卡\n', '剪藏/视频/字幕.md': '# 字幕\n' })
   const { page } = run
   try {
     await openNote(page, '白板')
     await openWeb(page, `${base}/book`)
-    await expect(chip(page)).toHaveAttribute('aria-label', '剪藏到《读书笔记》')
-    await expect(chip(page)).toHaveClass(/\bon\b/)
+    await expectPaired(page, '读书笔记')
     await page.getByRole('navigation', { name: '左栏' }).getByRole('button', { name: '文件', exact: true }).click()
     const tree = page.getByRole('tree', { name: '全部文件' })
     const open = tree.getByRole('button', { name: '展开 剪藏' })
     if (await open.count()) await open.click()
     await tree.locator('[data-path="剪藏/视频"]').first().click()
-    await expect(chip(page)).toHaveAttribute('aria-label', '剪藏到《读书笔记》')
+    await expectPaired(page, '读书笔记')
   } finally {
     await run.close()
   }
@@ -220,7 +218,8 @@ test('视频记下这一刻：没配对、中间开着文档时，「记下这�
   try {
     await openNote(page, '第3讲 笔记')
     await openVideo(page)
-    await expect(strip(page).getByRole('button', { name: '剪藏到…' })).toBeVisible({ timeout: 30_000 })
+    await expect(strip(page)).toBeVisible({ timeout: 30_000 })
+    await expectPaired(page, null)
     await seek(page, 4)
     await strip(page).getByRole('button', { name: '记下这一刻' }).click()
     await expect(ask(page)).toBeVisible()
@@ -233,7 +232,7 @@ test('视频记下这一刻：没配对、中间开着文档时，「记下这�
     await expect.poll(() => read(vault, '第3讲 笔记.md'), { timeout: 20_000 }).toContain(`<!-- moment video=youtube:${FAKE_VIDEO_ID} t=4`)
     // 视频网站一个视频一篇：配的是这个视频的网址
     expect(read(vault, '第3讲 笔记.md')).toContain(`read-along: ${vbase}/watch?v=${FAKE_VIDEO_ID}\n`)
-    await expect(strip(page).getByRole('button', { name: '剪藏到《第3讲 笔记》' })).toBeVisible()
+    await expectPaired(page, '第3讲 笔记')
     expect(existsSync(join(vault, `收件箱/${VTITLE}.md`))).toBe(false)
 
     // 换成别的一篇开在中间：照样进配对的那篇，接在它末尾（不问、不动开着的这篇）

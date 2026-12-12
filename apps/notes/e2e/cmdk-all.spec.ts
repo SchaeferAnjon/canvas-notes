@@ -157,7 +157,7 @@ test('遍历命令表：进 ⌘K 的每一条不打字时找得到（某一组�
     for (const id of ['toggle-view', 'rename', 'web-address', 'web-reload', 'web-top-fold', 'web-bookmarks-bar']) expect(everywhere, id).toContain(KEYMAP.find((d) => d.id === id)!.name)
     // 补进组里的几条在它该在的那组
     expect(await rowNames(page, 'new')).toContain('新建文件夹')
-    expect(await rowNames(page, 'web')).toContain('新网页标签页')
+    expect(await rowNames(page, 'web')).toContain('新标签页')
     expect(await rowNames(page, 'app')).toEqual(expect.arrayContaining(['快捷键设置', '界面语言', '设置 › 读 PDF › 出卡']))
     expect(inMore).toEqual(expect.arrayContaining(['后退', '前进', '显示/隐藏左栏', '左栏：书桌', '搜索文件', '大纲', '关闭', '新对话', '切换白板 / 文档', '地址栏']))
 

@@ -1,108 +1,172 @@
 /**
- * 拦广告界面这半（CN-51）：「⋯」菜单里「在 <网站> 不拦广告」（再点一次是恢复拦），设置 › 插件 里规则的状态、「现在更新」、不拦的网站。
- * 主进程那半在 main/plugins/adblock/。
+ * 拦广告界面这半（CN-51；2026-12-11 照设计页「网页栏自己的插件」#s-ab 补全，task-m73jf）：
+ * - 网页栏彩色那一排的红色八角牌，角标写这一页拦了几条（设置里能关），这个网站暂停了写「‖」；
+ * - 点开的小窗：这一页拦了几条（广告、跟踪、隐藏的元素）、在这个网站暂停 / 恢复、隐藏页面上的元素…、报告这个网页的问题…、统计、底下用的规则和什么时候更新的；
+ * - 设置整页（settings.tsx）：常规、规则列表、自定义规则、例外网站、统计、关于。
+ * 「⋯」里原来那一项「不拦这个网站的广告」并进小窗的大按钮，设置 › 插件里原来那一块搬进设置整页，各只留一处。主进程那半在 main/plugins/adblock/。
  */
-import { dateText } from '../../../shared/when'
 import { Codicon } from '@cn/design'
 import { useEffect, useState } from 'react'
-import { type AdblockStatus, allowed, normalizeAdblock, siteOf, toggleAllow } from '../../../shared/plugins/adblock'
-import { errText, pluginInfo, setPluginSettings, usePlugins, webHost } from '../host'
-import type { RendererPlugin, WebPage } from '../types'
+import { allowed, numText, siteCount, siteOf, type StatSummary } from '../../../shared/plugins/adblock'
+import { useT } from '../../i18n'
+import { badgeCount } from '../frame'
+import { usePlugins, webHost } from '../host'
+import { AdblockLogo } from '../logos'
+import { openPluginSettings } from '../settings-page'
+import type { PluginBadge, PluginPopupProps, PluginSettingsGroup, PluginStatus, RendererPlugin, WebPage } from '../types'
+import { AboutPane, AllowPane, CustomPane, GeneralPane, ListsPane, StatsPane, updatedText } from './settings'
+import { call, ID, listNames, pickElement, reportPage, settingsNow, togglePause, useCount, useStatus } from './store'
+import './adblock.css'
 
-const ID = 'adblock'
-
-/** 「⋯ › 在 <网站> 不拦广告」：打了勾就是这个网站不拦；点了重新载入这一页 */
-function AllowItem(props: { page: WebPage | null; onDone(): void; onNotice(t: string): void }) {
+/** 这个网页的网站暂停了没有 */
+function usePaused(page: WebPage | null): { site: string; paused: boolean } {
   usePlugins()
-  const site = siteOf(props.page?.url)
-  const allow = normalizeAdblock(pluginInfo(ID)?.settings).allow
-  const on = !!site && allowed(allow, props.page?.url)
-  const run = () => {
-    if (!site) return
-    props.onDone()
-    // 名单里可能是上一级的网站（不拦 example.com 时开着 news.example.com）：拿掉的是盖住它的那一条
-    const hit = allow.find((a) => site === a || site.endsWith('.' + a)) ?? site
-    void setPluginSettings(ID, { allow: toggleAllow(allow, hit) }).then(
-      () => {
-        webHost()?.view()?.reload()
-        props.onNotice(on ? `${hit}又拦广告了` : `${hit}不拦广告了：设置 › 插件 › 拦广告 里能改回来`)
-      },
-      (e) => props.onNotice(errText(e)),
-    )
-  }
-  // 「⋯」的「这个网站」一组（DESIGN.v3 9.3）：左边一格打勾表示不拦，右边写网站名
-  return (
-    <button role="menuitemcheckbox" aria-checked={on} aria-label={site ? `在${site}不拦广告` : '在这个网站不拦广告'} disabled={!site} onClick={run}>
-      <span className="ck">{on && <Codicon name="check" size={14} />}</span>
-      <span className="mlabel">不拦这个网站的广告</span>
-      {site && <span className="h">{site}</span>}
-    </button>
-  )
+  const site = siteOf(page?.url)
+  return { site, paused: !!site && allowed(settingsNow().allow, page?.url) }
 }
 
-const day = (ms: number) => dateText(ms)
-
-function statusText(s: AdblockStatus): string {
-  if (s.state === 'idle') return '还没取规则：第一次打开网站时去取'
-  if (s.state === 'loading') return '正在取规则…'
-  if (s.state === 'off') return '没有规则（测试实例不联网取）'
-  if (s.state === 'error') return s.error ?? '规则没取到'
-  return `EasyList + EasyPrivacy · ${s.rules >= 10_000 ? `${(s.rules / 10_000).toFixed(1)} 万` : s.rules} 条规则 · ${day(s.updated)}更新 · 这次打开已拦截 ${s.blocked} 个`
-}
-
-function AdblockSettingsPane({ info, onChange, onNotice }: { info: { settings: Record<string, unknown> }; onChange(p: Record<string, unknown>): void; onNotice(t: string): void }) {
-  const set = normalizeAdblock(info.settings)
-  const [st, setSt] = useState<AdblockStatus | null>(null)
-  const [busy, setBusy] = useState(false)
+/** 小窗中间：这一页拦了几条、暂停、隐藏元素、报告、统计 */
+function AdPopup({ page, onClose, openSettings }: PluginPopupProps) {
+  const t = useT()
+  const { site, paused } = usePaused(page)
+  const c = useCount(page?.wcId)
+  const total = c ? c.ads + c.tracking : 0
+  const [hidden, setHidden] = useState<number | null>(null)
+  const [sum, setSum] = useState<StatSummary | null>(null)
+  // 开小窗时问一次统计和隐藏的元素；这一页又拦下了就隔一会儿再问（别一条一问）
   useEffect(() => {
-    void window.cnPlugins.call<AdblockStatus>(ID, 'status').then(setSt, (e) => onNotice(errText(e)))
-    return window.cnPlugins.on(ID, 'status', (s) => setSt(s as AdblockStatus))
-  }, [])
+    const h = setTimeout(
+      () => {
+        void call<StatSummary>('stats').then(setSum, () => undefined)
+        if (page && site && !paused) void call<number>('hidden', page.wcId).then(setHidden, () => setHidden(null))
+      },
+      sum ? 500 : 0,
+    )
+    return () => clearTimeout(h)
+  }, [total, paused, page?.wcId])
   return (
     <>
-      <div className="pair ab-rules">
-        <span className={'ab-st' + (st?.state === 'error' ? ' bad' : '')} aria-label="规则">
-          {st ? statusText(st) : ''}
-        </span>
-        <button
-          type="button"
-          className="btn btn-sm"
-          disabled={busy}
-          onClick={() => {
-            setBusy(true)
-            void window.cnPlugins
-              .call<AdblockStatus>(ID, 'update')
-              .then(setSt, (e) => onNotice(errText(e)))
-              .finally(() => setBusy(false))
-          }}
-        >
-          <Codicon name="refresh" size={13} className={busy ? 'spin' : ''} />
-          立即更新
+      <div className="ps-sec ab-sec">
+        {!paused && site && (
+          <>
+            <div className="ab-n" aria-label={t('这一页已拦截 {n} 个', { n: total })}>
+              <b>{total}</b>
+              <span>{t('这一页已拦截')}</span>
+            </div>
+            <div className="ab-kinds">
+              <span>{t('广告 · {n}', { n: c?.ads ?? 0 })}</span>
+              <span>{t('跟踪 · {n}', { n: c?.tracking ?? 0 })}</span>
+              <span>{t('隐藏的元素 · {n}', { n: hidden ?? 0 })}</span>
+            </div>
+          </>
+        )}
+        <button type="button" className="ps-big" disabled={!site} onClick={() => togglePause(page)}>
+          {paused ? t('在这个网站恢复') : t('在这个网站暂停')}
+        </button>
+        {site && (
+          <div className="ps-dest">
+            <Codicon name="globe" size={14} />
+            <span className="truncate">{t('{site} · 重新载入后生效', { site })}</span>
+          </div>
+        )}
+      </div>
+      <div className="ps-hr" />
+      <div className="ps-sec ab-more">
+        <button type="button" className="ps-row" disabled={!site} onClick={() => (onClose(), void pickElement(page))}>
+          <Codicon name="screen-full" size={16} />
+          {t('隐藏页面上的元素…')}
+        </button>
+        <button type="button" className="ps-row" disabled={!site} onClick={() => (onClose(), void reportPage(page))}>
+          <Codicon name="info" size={16} />
+          {t('报告这个网页的问题…')}
         </button>
       </div>
-      <div className="ab-allow" role="list" aria-label="例外网站">
-        <span className="ab-allow-h">例外网站</span>
-        {set.allow.length ? (
-          set.allow.map((h) => (
-            <span key={h} className="ab-chip" role="listitem">
-              {h}
-              <button type="button" aria-label={`${h} 也拦`} title="这个网站也拦" onClick={() => onChange({ allow: set.allow.filter((a) => a !== h) })}>
-                <Codicon name="close" size={12} />
-              </button>
+      <div className="ps-hr" />
+      <div className="ps-sec ab-stat">
+        <button type="button" className="ps-lab" onClick={() => openSettings('stats')}>
+          {t('统计')}
+          <Codicon name="chevron-right" size={12} className="r" />
+        </button>
+        <div className="ab-stat-row" aria-label={t('统计')}>
+          <span>
+            <i>{t('今天')}</i> {numText(sum?.today ?? 0)}
+          </span>
+          <span>
+            <i>{t('近 7 天')}</i> {numText(sum?.week ?? 0)}
+          </span>
+          {site && (
+            <span>
+              <i>{t('这个网站')}</i> {numText(sum ? siteCount(sum, site) : 0)}
             </span>
-          ))
-        ) : (
-          <span className="ab-none">没有。某个网站被拦坏了，在网页的「⋯」里点「在这个网站不拦广告」。</span>
-        )}
+          )}
+        </div>
       </div>
     </>
   )
 }
 
+/** 小窗底下右边：用的规则、什么时候更新的；点了去设置 › 规则列表 */
+function AdFoot() {
+  const t = useT()
+  usePlugins()
+  const st = useStatus()
+  const text = st?.state === 'ok' ? `${listNames()} · ${updatedText(t, st.updated)}` : st?.state === 'loading' ? t('正在获取规则…') : st?.state === 'error' ? t('规则获取失败') : listNames()
+  return (
+    <button
+      type="button"
+      className="ab-foot truncate"
+      onClick={() => {
+        webHost()?.openPopup(null)
+        openPluginSettings(ID, 'lists')
+      }}
+    >
+      {text}
+    </button>
+  )
+}
+
+/** 设置整页的页（页名、说明在 scripts/i18n.mjs 登记，画的时候翻） */
+const PAGES: PluginSettingsGroup[] = [
+  { name: '基础', pages: [{ id: 'general', name: '常规', icon: 'settings-gear', desc: '在内置浏览器里拦截广告和跟踪：网络请求和页面上的广告位', Body: GeneralPane }] },
+  {
+    name: '规则',
+    pages: [
+      { id: 'lists', name: '规则列表', icon: 'list-unordered', desc: '订阅的规则，每周更新', Body: ListsPane },
+      { id: 'custom', name: '自定义规则', icon: 'screen-full', desc: '一行一条，写法同 EasyList；「隐藏页面上的元素」选好的也存在这里', Body: CustomPane },
+    ],
+  },
+  { name: '网站', pages: [{ id: 'allow', name: '例外网站', icon: 'globe', desc: '这些网站上不拦广告和跟踪；子域名一起算', Body: AllowPane }] },
+  { name: '统计', pages: [{ id: 'stats', name: '统计', icon: 'history', desc: '只记在本机，不上传', Body: StatsPane }] },
+  { name: '关于', pages: [{ id: 'about', name: '关于', icon: 'info', Body: AboutPane }] },
+]
+
 export const adblock: RendererPlugin = {
   id: ID,
   icon: 'shield',
-  PageMenu: AllowItem,
-  pageMenu: { id: 'adblock', group: 'site', label: '不拦这个网站的广告', icon: 'shield' },
-  Settings: AdblockSettingsPane,
+  logo: AdblockLogo,
+  action: {
+    // 角标：这一页拦了几条（设置里能关）；这个网站暂停了写「‖」
+    useBadge(page): PluginBadge | null {
+      const t = useT()
+      const { paused } = usePaused(page)
+      const c = useCount(page?.wcId)
+      if (paused) return { text: '‖', muted: true, label: t('已暂停') }
+      const n = c ? c.ads + c.tracking : 0
+      return settingsNow().badge && n ? { text: badgeCount(n), label: t('这一页已拦截 {n} 个', { n }) } : null
+    },
+  },
+  popup: {
+    Body: AdPopup,
+    useStatus(page): PluginStatus | null {
+      const t = useT()
+      const { site, paused } = usePaused(page)
+      const st = useStatus()
+      if (!site) return null
+      if (paused) return { text: t('在 {site} 已暂停', { site }), tone: 'off' }
+      if (st?.state === 'error') return { text: t('规则获取失败'), tone: 'warn' }
+      return { text: t('已开启'), tone: 'ok' }
+    },
+    Foot: AdFoot,
+  },
+  settingsPages: PAGES,
 }

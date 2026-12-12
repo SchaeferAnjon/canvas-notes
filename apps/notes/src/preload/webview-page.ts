@@ -16,8 +16,16 @@ import { imgInfo, imgOf } from './webview-img'
 let beforeExtract: () => Promise<unknown> = async () => {}
 export const setBeforeExtract = (f: () => Promise<unknown>) => void (beforeExtract = f)
 
+/**
+ * 剪藏设置 › 正文和图片（task-m73jf）：公式写成 TeX、代码块带语言（关了写成公式的字、不带语言的围栏）、整页还是只取正文。
+ * 剪藏插件的网页那半（preload/plugins/clip.ts）登记进来；这个文件不直接读插件状态（iPhone 分享扩展、画布订阅的对照测试单独跑它）
+ */
+let clipOpt = (): { math: boolean; code: boolean; whole: boolean } => ({ math: true, code: true, whole: false })
+export const setClipOpt = (f: typeof clipOpt) => void (clipOpt = f)
+
 /** 直接转 DOM 节点，不拼 HTML 字符串（有的网站开了 Trusted Types，innerHTML 会被拦） */
 function toMarkdown(node: Node): string {
+  const opt = clipOpt()
   const td = new TurndownService({ headingStyle: 'atx', codeBlockStyle: 'fenced', bulletListMarker: '-', emDelimiter: '*' })
   td.remove(['script', 'style', 'noscript', 'iframe', 'form', 'button'])
   // 公式（prepareMath 换好的小块）：行内 $…$，块级单独几行 $$ … $$（文档里照 LaTeX 画）
@@ -27,13 +35,14 @@ function toMarkdown(node: Node): string {
     replacement: (_c, node) => {
       const tex = ((node as Element).getAttribute('data-cn-tex') ?? '').trim()
       if (!tex) return ''
+      if (!opt.math) return (node as Element).hasAttribute('data-cn-display') ? `\n\n${tex}\n\n` : tex
       return (node as Element).hasAttribute('data-cn-display') ? `\n\n$$\n${tex}\n$$\n\n` : `$${tex}$`
     },
   })
   // 代码块：没套 <code> 的 <pre>（Sphinx、d2l）也写成围栏，语言从 class 认（highlight-python）
   td.addRule('cnPre', {
     filter: (n) => n.nodeName === 'PRE' && !(n.firstChild && n.firstChild.nodeName === 'CODE'),
-    replacement: (_c, node) => `\n\n\`\`\`${(node as Element).getAttribute('data-cn-lang') || codeLang(node as Element)}\n${(node.textContent ?? '').replace(/\n+$/, '')}\n\`\`\`\n\n`,
+    replacement: (_c, node) => `\n\n\`\`\`${opt.code ? (node as Element).getAttribute('data-cn-lang') || codeLang(node as Element) : ''}\n${(node.textContent ?? '').replace(/\n+$/, '')}\n\`\`\`\n\n`,
   })
   // 链接：不带 title（「"珍珠楼"」这种重复的字），网址里的 %E7%8F%8D 还原成能读的字
   td.addRule('link', {
@@ -128,7 +137,14 @@ export function stripNoise(root: Document) {
   for (const el of Array.from(root.querySelectorAll(NOISE))) el.remove()
 }
 
-export function extract(): { url: string; title: string; byline?: string; markdown: string } {
+/** 网页写的发布日期（文章的 meta、<time>）：剪藏属性 published */
+function publishedOf(): string {
+  const m = document.querySelector<HTMLMetaElement>('meta[property="article:published_time"], meta[name="date"], meta[name="pubdate"], meta[itemprop="datePublished"]')?.content
+  const t = m || document.querySelector('time[datetime]')?.getAttribute('datetime') || ''
+  return /^\d{4}-\d{2}-\d{2}/.test(t) ? t.slice(0, 10) : ''
+}
+
+export function extract(): { url: string; title: string; byline?: string; published?: string; markdown: string } {
   const clone = document.cloneNode(true) as Document
   // 公式写成 TeX、没显示的页签拿掉（要和原网页按先后对上，先做）
   prepareMath(document, clone)
@@ -136,18 +152,22 @@ export function extract(): { url: string; title: string; byline?: string; markdo
   prepareClip(clone)
   fixLazyImages(clone)
   stripNoise(clone)
-  const article = new Readability<Node>(clone, { charThreshold: 200, serializer: (n) => n }).parse()
+  const published = publishedOf()
+  // 剪藏设置「取正文：整页」：不用 Readability 挑正文，整个正文区原样转（导航、页脚这些杂物照样去掉）
+  const article = clipOpt().whole ? null : new Readability<Node>(clone, { charThreshold: 200, serializer: (n) => n }).parse()
   if (article?.content) {
+    const pub = published || (article.publishedTime && /^\d{4}-\d{2}-\d{2}/.test(article.publishedTime) ? article.publishedTime.slice(0, 10) : '')
     return {
       url: location.href,
       title: (article.title || document.title || '').trim(),
       ...(article.byline ? { byline: article.byline.trim() } : {}),
+      ...(pub ? { published: pub } : {}),
       markdown: toMarkdown(article.content),
     }
   }
   // 不像文章的网页：整个正文区原样转
   const body = clone.querySelector('main, article, [role=main]') ?? clone.body
-  return { url: location.href, title: document.title.trim(), markdown: body ? toMarkdown(body) : '' }
+  return { url: location.href, title: document.title.trim(), ...(published ? { published } : {}), markdown: body ? toMarkdown(body) : '' }
 }
 
 ipcRenderer.on('cn:extract', async (_e, id: number) => {

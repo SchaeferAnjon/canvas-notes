@@ -349,8 +349,13 @@ test('写死的值放进设置：一般、文档和白板、文件和附件、�
     await row(page, 'newTab').getByRole('combobox').selectOption('blank')
     await row(page, 'engine').getByRole('combobox').selectOption('bing')
     await expect(toast(page)).toContainText('在地址栏输入非网址时用 Bing 搜索')
-    await flip('autoSubs')
+    // 没字幕的视频打开就生成那一项搬进了「视频和翻译」的设置整页（task-m73jf），这里那一行点了进去：字幕那一页里改
+    await row(page, 'subsShow').getByRole('button', { name: '在「视频和翻译」设置中修改' }).click()
+    const vt = page.getByRole('dialog', { name: '视频和翻译', exact: true })
+    await expect(vt.getByTestId('settings-head').locator('h2')).toHaveText('字幕')
+    await vt.getByRole('combobox', { name: '没有字幕时' }).selectOption('auto')
     await expect.poll(async () => (await page.evaluate(() => window.cnVideo.settings())).autoStt).toBe(true)
+    await vt.getByRole('button', { name: '返回「插件」' }).click()
     // 隐私：拦广告关了 = 插件关了；检查更新和一般页是同一个
     await goPage(page, '隐私和联网')
     await flip('netAd')

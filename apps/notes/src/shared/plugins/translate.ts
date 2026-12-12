@@ -2,10 +2,14 @@
 import { MODEL_ID } from '@cn/ai-engines/shared'
 import type { PluginManifest } from '../plugins'
 
+/**
+ * 「视频和翻译」（task-m73jf，2026-12-11 用户定「视频和翻译合成一个插件」）：网页双语翻译、视频双语字幕、记下这一刻、框一块问、时间轴和时刻。
+ * id 照旧是 translate（原来的「双语翻译」插件合进来，开关和设置不用搬）
+ */
 export const TRANSLATE: PluginManifest = {
   id: 'translate',
-  name: '双语翻译',
-  description: '网页每段下方插入一行译文，再按一次恢复原文；也可只翻译选中的一段。使用本机的 AI 命令行翻译，均不可用时使用自己填写的 API Key。',
+  name: '视频和翻译',
+  description: '网页每段下方插入一行译文，视频显示双语字幕；视频页上记下这一刻、框一块问。笔记、PDF 中选中的一段也能翻译。使用本机的 AI 命令行翻译，均不可用时使用自己填写的 API Key。',
   permissions: ['page', 'net', 'notes:read', 'notes:write'],
 }
 
@@ -85,6 +89,10 @@ export interface TranslateSettings {
   style: TrStyle
   /** 整页剪藏带上译文（默认关） */
   clipWithTranslation: boolean
+  /** 总是翻译的网站（网址的主机名，去掉 www.）：打开这些网站的网页就开双语 */
+  sites: string[]
+  /** 翻译出现在哪（设置 › 视频和翻译 › 范围）：网页、笔记、PDF、AI 回答、选中的文字，各一个开关（偏好「全软件插件别只放网页栏」） */
+  scope: TrScope
   /** 自动：按顺序用第一个能用的；指定：只用 pick */
   engineMode: 'auto' | 'pick'
   engineOrder: TrEngineId[]
@@ -117,11 +125,17 @@ export const LANGS: { code: string; name: string }[] = [
 /** 翻译按钮上的简称 */
 export const SHORT: Record<string, string> = { 'zh-CN': '中', 'zh-TW': '繁', en: 'EN', ja: '日', ko: '韩', fr: '法', de: '德', es: '西', ru: '俄' }
 
+/** 翻译出现在哪：web 网页（小窗、⌥A），note 笔记（右键「翻译这段」），pdf PDF（选中工具栏、右键），ai AI 回答（下面那一排），sel 网页、HTML 里选中的文字 */
+export type TrScope = Record<'web' | 'note' | 'pdf' | 'ai' | 'sel', boolean>
+export const DEFAULT_SCOPE: TrScope = { web: true, note: true, pdf: true, ai: true, sel: true }
+
 export const DEFAULT_TRANSLATE: TranslateSettings = {
   target: 'zh-CN',
   display: 'below',
   style: 'plain',
   clipWithTranslation: false,
+  sites: [],
+  scope: DEFAULT_SCOPE,
   engineMode: 'pick',
   engineOrder: [...ENGINE_IDS],
   pick: 'claude',
@@ -147,6 +161,8 @@ export function normalizeTranslate(raw: unknown): TranslateSettings {
     display: r.display === 'only' ? 'only' : 'below',
     style: STYLES.some((s) => s.id === r.style) ? r.style! : DEFAULT_TRANSLATE.style,
     clipWithTranslation: r.clipWithTranslation === true,
+    sites: Array.isArray(r.sites) ? [...new Set(r.sites.filter((x): x is string => typeof x === 'string' && /^[a-z0-9.-]{1,253}$/i.test(x)).map((x) => x.toLowerCase()))].slice(0, 500) : [],
+    scope: Object.fromEntries(Object.keys(DEFAULT_SCOPE).map((k) => [k, (r.scope as Partial<TrScope> | undefined)?.[k as keyof TrScope] !== false])) as TrScope,
     engineOrder: normalizeOrder(r.engineOrder),
     ...(untouched
       ? { engineMode: d.engineMode, pick: d.pick, pickModel: d.pickModel!, pickEffort: d.pickEffort! }

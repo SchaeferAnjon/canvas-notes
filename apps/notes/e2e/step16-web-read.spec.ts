@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { join } from 'node:path'
-import { launch, rail, acts } from './app'
+import { launch, rail, acts, trIcon } from './app'
 import { solidPng } from './fixtures/png'
 
 const PNG_1PX = solidPng(40, 30, [90, 120, 200])
@@ -63,9 +63,9 @@ test('网页阅读视图：翻译菜单「在中间栏左右对照读」开成�
   const { page, vault } = run
   try {
     await openWeb(page, `${base}/wiki/Rotation_matrix`)
-    await web(page).getByRole('button', { name: '翻译选项' }).click()
-    await page.getByRole('dialog', { name: '双语翻译' }).getByRole('button', { name: '在中间栏左右对照读' }).click()
-    await expect(page.getByRole('dialog', { name: '双语翻译' })).toHaveCount(0)
+    await trIcon(page).click()
+    await page.getByRole('dialog', { name: '视频和翻译', exact: true }).getByRole('button', { name: '在中间栏左右对照读' }).click()
+    await expect(page.getByRole('dialog', { name: '视频和翻译', exact: true })).toHaveCount(0)
     const pane = page.locator('.webread:not([hidden])')
     await expect(page.locator('main.center .tab.on')).toContainText('Rotation matrix - Wikipedia · 阅读视图')
     await expect(acts(page).getByTestId('page-note')).toHaveText('阅读视图 · 127.0.0.1')

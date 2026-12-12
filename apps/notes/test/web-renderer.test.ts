@@ -2,7 +2,7 @@ import { Text } from '@codemirror/state'
 import { expect, it } from 'vitest'
 import { blockInsert } from '../src/renderer/web/doc-image-drop'
 import { imageMarkdown } from '../src/renderer/web/image-drop'
-import { activate, closeTab, EMPTY, followOwner, openOrSwitch, openTab, updateTab } from '../src/renderer/web/web-tabs'
+import { activate, closeTab, EMPTY, followOwner, gatherGroups, moveTab, openOrSwitch, openTab, updateTab } from '../src/renderer/web/web-tabs'
 
 it('网页标签：新开的排在当前后面并切过去；后台开不切；关当前切到右边那个；每个中间栏标签记住自己的网页', () => {
   let s = openTab(EMPTY, 'https://a.test/', { id: 'a', owner: 'note1' })
@@ -57,4 +57,21 @@ it('网页标签：开网址时已经开着这个网站就切过去（微信读�
   expect(openOrSwitch(s, 'https://weread.qq.com/web/shelf', undefined, null).tabs).toHaveLength(3)
   const none = openOrSwitch(openTab(EMPTY, 'https://example.com/a'), 'https://weread.qq.com/web/shelf', 'https://weread.qq.com/', null)
   expect(none.tabs.map((t) => t.url)).toEqual(['https://example.com/a', 'https://weread.qq.com/web/shelf'])
+})
+
+it('竖排标签：拖动排序挪到某个标签前面或最后；同一组的标签挨在一起（照组里排得最前的那个）；在某个标签下方新开', () => {
+  let s = EMPTY
+  for (const id of ['a', 'b', 'c', 'd', 'e']) s = openTab(s, `https://${id}.test/`, { id })
+  const ids = (x: typeof s) => x.tabs.map((t) => t.id)
+  expect(ids(moveTab(s, 'd', 'a'))).toEqual(['d', 'a', 'b', 'c', 'e'])
+  expect(ids(moveTab(s, 'a', null))).toEqual(['b', 'c', 'd', 'e', 'a'])
+  expect(ids(moveTab(s, 'b', 'c'))).toEqual(['a', 'b', 'c', 'd', 'e'])
+  expect(moveTab(s, 'b', 'c')).toBe(s)
+  expect(moveTab(s, 'x', 'a')).toBe(s)
+  // 组 [b, e]、[d, a]：e 挪到 b 后面；d 挪到 a 后面（a 在组里排得最前）
+  expect(ids(gatherGroups(s, [['b', 'e']]))).toEqual(['a', 'b', 'e', 'c', 'd'])
+  expect(ids(gatherGroups(s, [['d', 'a']]))).toEqual(['a', 'd', 'b', 'c', 'e'])
+  expect(gatherGroups(s, [['b', 'c'], ['x']])).toBe(s)
+  // 在 b 下方新开（不是当前那个后面）
+  expect(ids(openTab(activate(s, 'e', null), '', { id: 'n', after: 'b' }))).toEqual(['a', 'b', 'n', 'c', 'd', 'e'])
 })

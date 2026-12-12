@@ -54,11 +54,11 @@ for (const [skin, tone] of [
       const xs = await page.locator('.plug-set[aria-label="微信读书"] .pair > .sw-toggle, .plug-set[aria-label="微信读书"] .wr-acct > button').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().right)))
       expect(xs).toHaveLength(4)
       expect(new Set(xs).size).toBe(1)
-      // 同页别的插件的「启用」开关、拦广告「现在更新」也离右 12
+      // 同页别的插件的「启用」开关、拦广告进设置整页的「打开」也离右 12
       const all = await rightGap(page, '.plug-set .pair > .sw-toggle')
       expect(all.length).toBeGreaterThanOrEqual(6)
       expect(new Set(all)).toEqual(new Set([12]))
-      expect(await rightGap(page, '.plug-set[aria-label="拦广告"] .ab-rules > button')).toEqual([12])
+      expect(await rightGap(page, '.plug-set[aria-label="拦广告"] .pair > .btn')).toEqual([12])
       await winShot(run, `plugins-after-${skin}`)
     } finally {
       await run.close()

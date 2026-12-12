@@ -84,6 +84,8 @@ export interface WebPrefs {
   downloads: 'downloads' | 'vault' | 'ask'
   /** 右栏看过的网页记进左栏「最近」（只记标题和网址，存在本机设置目录；关了不再记，「最近」里也不列，2026-11-24） */
   keepRecent: boolean
+  /** 鼠标停在竖排标签条上弹出展开（照 Chrome 的「鼠标悬停时展开标签页」，默认开）；关了只有点最上面那颗才展开 */
+  hoverTabs: boolean
 }
 
 export interface SyncPrefs {
@@ -120,7 +122,7 @@ export const DEFAULT_GENERAL: GeneralPrefs = { reopen: true, tray: true, quickKe
 export const DEFAULT_EDITOR: EditorPrefs = { font: 'system', size: 15, lineHeight: 'normal', width: 'narrow', newView: 'doc', spell: false, boardShrink: true, boardDots: true, semantic: true, fadeColor: 'red', fadeSecs: 3, fadeMode: 'all' }
 export const DEFAULT_FILES: FilesPrefs = { newWhere: 'picked', delAsk: 'images', showTodo: false, noteViews: {} }
 export const DEFAULT_PDF: PdfPrefs = { zoom: 'width', openAi: false, ankiSides: true }
-export const DEFAULT_WEB: WebPrefs = { engine: 'google', newTab: 'bookmarks', downloads: 'downloads', keepRecent: true }
+export const DEFAULT_WEB: WebPrefs = { engine: 'google', newTab: 'bookmarks', downloads: 'downloads', keepRecent: true, hoverTabs: true }
 export const DEFAULT_SYNC: SyncPrefs = { autoMinutes: 0, pullOnOpen: false, pushOnQuit: false, backup: 'off', backupDir: null }
 export const DEFAULT_CITE: CitePrefs = { names: true, skip: [] }
 export const DEFAULT_FEYNMAN: FeynmanPrefs = { mode: 'rounds', longSeen: false }
@@ -189,6 +191,7 @@ export function normalizeWeb(v: unknown): WebPrefs {
     newTab: oneOf(r.newTab, ['bookmarks', 'blank'], DEFAULT_WEB.newTab),
     downloads: oneOf(r.downloads, ['downloads', 'vault', 'ask'], DEFAULT_WEB.downloads),
     keepRecent: bool(r.keepRecent, DEFAULT_WEB.keepRecent),
+    hoverTabs: bool(r.hoverTabs, DEFAULT_WEB.hoverTabs),
   }
 }
 

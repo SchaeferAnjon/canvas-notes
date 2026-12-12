@@ -27,6 +27,9 @@ import { Extensions } from './extensions'
 import { storeIdOf } from './chrome-store'
 import { Bookmarks, History } from './library'
 import { clipFileName, type ExtractedPage, extractPage, listenForExtracts, localizeImages, pageClipText } from './page-clip'
+import { askFast } from '../ai'
+import { readPropList } from '@cn/format'
+import { type ClipProps, clipName, cleanSummary, DEFAULT_PROPS, type PageDest, pickTags, SUMMARY_SYSTEM, summaryPrompt, TAGS_SYSTEM, tagsPrompt } from '../../shared/plugins/clip'
 import { setupMediaHold } from './media-hold'
 import { followIdentity } from './identity'
 import { setWebMenuExtras } from '../ctx-menu'
@@ -234,6 +237,10 @@ export async function setupWeb(d: Deps): Promise<void> {
     setActiveWeb(wc)
     quietly(() => extensions?.selectTab(wc))
   })
+  // 竖排标签右键「将网站静音」：界面按网站算好每个网页静不静音（task-xk3cn）
+  ipcMain.on('web:set-muted', (_e, id: unknown, muted: unknown) => {
+    if (typeof id === 'number' && typeof muted === 'boolean') ourWebview(id)?.setAudioMuted(muted)
+  })
   ipcMain.on('web:tab-created', (_e, reqId: unknown, id: unknown) => {
     if (typeof reqId !== 'number' || typeof id !== 'number') return
     const wc = ourWebview(id)
@@ -315,20 +322,34 @@ function noteArg(p: unknown): string | undefined {
   return p
 }
 
-/**
- * 整页剪藏去哪（剪藏去处重新设计第 8 节第 2 行：整页另建一篇，配对那篇只留链接）：folder 整页那篇建在哪（'' 是库最外层）、name 叫什么（不给用网页标题）；
- * link 配对的那篇（末尾加一行链接到整页那篇）；pair 整页那篇自己和网站配对时写的 read-along（网站根）
- */
-export type PageDest = { folder: string; name?: string; link?: string; pair?: string }
+/** 整页剪藏去哪、怎么写（shared/plugins/clip.ts 的 PageDest：界面定好交过来，这里一项项查过再用） */
+export type { PageDest }
+
+const bool = (v: unknown) => (typeof v === 'boolean' ? v : undefined)
 
 function pageDestArg(raw: unknown): PageDest {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   if (typeof o.folder !== 'string') throw new Error('剪藏参数不对')
   if (o.folder) needVault().abs(o.folder)
   const link = noteArg(o.link)
+  const append = noteArg(o.append)
   if (o.name !== undefined && (typeof o.name !== 'string' || !o.name.trim())) throw new Error('剪藏参数不对')
   if (o.pair !== undefined && (typeof o.pair !== 'string' || !/^https?:\/\/\S+$/.test(o.pair))) throw new Error('剪藏参数不对')
-  return { folder: o.folder, ...(typeof o.name === 'string' ? { name: o.name.trim().slice(0, 120) } : {}), ...(link ? { link } : {}), ...(typeof o.pair === 'string' ? { pair: o.pair } : {}) }
+  const pr = o.props && typeof o.props === 'object' ? (o.props as Record<string, unknown>) : null
+  const props = pr ? (Object.fromEntries(Object.keys(DEFAULT_PROPS).map((k) => [k, pr[k] === true])) as unknown as ClipProps) : undefined
+  const nameTpl = o.nameTpl === 'title-date' || o.nameTpl === 'date-title' || o.nameTpl === 'title' ? o.nameTpl : undefined
+  return {
+    folder: o.folder,
+    ...(typeof o.name === 'string' ? { name: o.name.trim().slice(0, 120) } : {}),
+    ...(link ? { link } : {}),
+    ...(append ? { append } : {}),
+    ...(typeof o.pair === 'string' ? { pair: o.pair } : {}),
+    ...(bool(o.images) !== undefined ? { images: bool(o.images) } : {}),
+    ...(o.summary === true ? { summary: true } : {}),
+    ...(o.tags === true ? { tags: true } : {}),
+    ...(props ? { props } : {}),
+    ...(nameTpl ? { nameTpl } : {}),
+  }
 }
 
 /** 整页剪藏：照去处新建一篇，单独一次提交（可撤回）；返回那篇的库内路径和那次提交 */
@@ -338,25 +359,64 @@ async function clipCurrentPage(webUrl: string | null, dest: PageDest): Promise<{
   return clipPage(wc, dest)
 }
 
+/** 问一次 AI（剪藏摘要、标签）：最多等 60 秒；AI 不在、出错时不写这一样，剪藏照样做完 */
+async function askClip(system: string, prompt: string): Promise<string | null> {
+  try {
+    return await askFast(system, prompt, AbortSignal.timeout(60_000))
+  } catch (e) {
+    console.warn('[clip] AI 没答上', (e as Error).message)
+    return null
+  }
+}
+
+/** 网页的一句 AI 摘要（剪藏插件「AI 摘要」开着时：正文、链接上面写的那一句）；AI 没答上是 null */
+export async function clipSummary(page: Pick<ExtractedPage, 'title' | 'markdown'>): Promise<string | null> {
+  const out = await askClip(SUMMARY_SYSTEM, summaryPrompt(page.title, page.markdown))
+  return out ? cleanSummary(out) || null : null
+}
+
+/** 库里已有的标签（属性 tags），AI 只从这里挑 */
+async function vaultTags(v: Vault): Promise<string[]> {
+  const all = new Set<string>()
+  for (const text of (await v.texts()).values()) for (const t of readPropList(text, 'tags') ?? []) if (t.trim()) all.add(t.trim())
+  return [...all].slice(0, 300)
+}
+
 /**
- * 把这个网页整页剪下来（引号按钮、⋯、右键、⌘K、AI 输入框 /剪藏这一页，AI 工具 web_clip 剪整页也走这里）：
- * 预加载里 Readability 抽正文、Turndown 转 md，网页里的图存进那篇的附件。
- * 永远另建一篇整页的笔记（建在 dest.folder，名字 dest.name 或网页标题）；dest.link 那篇（配对的）末尾加一行双链指到它，
- * 整页、图和那一行一次提交，撤回一起撤（2026-11-27 剪藏去处重新设计）
+ * 把这个网页整页剪下来（剪藏插件的大按钮、⇧⌘S、⋯、右键、⌘K、AI 输入框 /剪藏这一页，AI 工具 web_clip 剪整页也走这里）：
+ * 预加载里 Readability 抽正文、Turndown 转 md，网页里的图存进那篇的附件（剪藏设置里关了就留网上的地址）。
+ * 平常另建一篇整页的笔记（建在 dest.folder，名字 dest.name 或照 nameTpl 写网页标题）；dest.link 那篇（配对的）末尾加一行双链指到它；
+ * dest.append 给了就接在那篇末尾、不另建。整页、图和那一行一次提交，撤回一起撤（2026-11-27 剪藏去处重新设计）
  */
 export async function clipPage(wc: WebContents, dest: PageDest): Promise<{ path: string; commit: CommitInfo | null }> {
   const v = needVault()
   if (!/^https?:/.test(wc.getURL())) throw new Error('只剪 http(s) 网页')
   const page = await extractPage(wc)
   if (!page.markdown.trim()) throw new Error('这个网页里没抽到正文')
-  const name = dest.name ?? clipFileName(page.title, page.url)
-  let text = pageClipText(page, localStamp(new Date()))
-  // 名字改过了：标题跟着名字（标题和文件名对得上）；整页那篇自己和网站配对：属性加 read-along
-  if (dest.name) text = text.replace(/^(---\n[\s\S]*?\n---\n)# .*\n/, `$1# ${name}\n`)
-  if (dest.pair) text = text.replace(/^(---\n[\s\S]*?)\n---\n/, `$1\n${READ_ALONG_KEY}: ${dest.pair}\n---\n`)
+  const now = new Date()
+  const name = dest.name ?? clipName(dest.nameTpl ?? 'title', clipFileName(page.title, page.url), now)
+  const props = dest.props ?? DEFAULT_PROPS
+  const [summary, tags] = await Promise.all([dest.summary ? clipSummary(page) : null, dest.tags ? vaultTags(v).then(async (have) => (have.length ? pickTags((await askClip(TAGS_SYSTEM, tagsPrompt(page.title, page.markdown, have))) ?? '', have) : [])) : null])
+  let text = pageClipText(page, localStamp(now), { props: { ...props, ...(tags?.length ? { tags: true } : {}) }, ...(summary ? { summary } : {}), ...(tags?.length ? { tags } : {}) })
+  // 名字改过了：标题跟着名字（标题和文件名对得上）；整页那篇自己和网站配对：属性加 read-along（没有属性就新加一段）
+  if (dest.name || dest.nameTpl) text = text.replace(/^((?:---\n[\s\S]*?\n---\n)?)# .*\n/, `$1# ${name}\n`)
+  if (dest.pair) text = text.startsWith('---\n') ? text.replace(/^(---\n[\s\S]*?)\n---\n/, `$1\n${READ_ALONG_KEY}: ${dest.pair}\n---\n`) : `---\n${READ_ALONG_KEY}: ${dest.pair}\n---\n${text}`
+  if (dest.append) {
+    // 接在配对那篇末尾：属性不要，标题降成二级，图存进那篇的附件
+    const cur = await v.read(dest.append)
+    const part = text.replace(/^---\n[\s\S]*?\n---\n/, '').replace(/^# /, '## ')
+    const local = dest.images === false ? { text: part, files: [] as string[] } : await localizeImages(part, dest.append, (url) => saveImage(v.root, wc.session, { kind: 'url', url }, undefined, { note: dest.append }))
+    const r = await v.write(dest.append, cur.text.replace(/\n*$/, '\n\n') + local.text.trimEnd() + '\n', cur.text)
+    if (!r.ok) throw new Error('那篇已在外部修改，请重新剪藏')
+    const hash = await git.commitPaths(v.root, [dest.append, ...local.files], `剪藏整页：${page.title.slice(0, 60) || page.url}`)
+    if (hash) clipCommits.set(dest.append, hash)
+    await logActivity(v.root, { t: Date.now(), kind: 'clip', path: dest.append })
+    send('files:changed')
+    return { path: dest.append, commit: hash ? ((await git.log(v.root, 1, hash))[0] ?? null) : null }
+  }
   const path = await v.create(dest.folder, name, text)
   // 网页里的图顺手存进这篇的附件文件夹（用网页的登录分区下，要登录才看得到的图也拿得到），正文改成相对路径；存不下的留网址
-  const local = await localizeImages(text, path, (url) => saveImage(v.root, wc.session, { kind: 'url', url }, undefined, { note: path }))
+  const local = dest.images === false ? { text, files: [] as string[] } : await localizeImages(text, path, (url) => saveImage(v.root, wc.session, { kind: 'url', url }, undefined, { note: path }))
   if (local.files.length) await v.write(path, local.text, text)
   // 配对那篇末尾只留一行双链（编辑器开着它的照外部改动合进来）
   if (dest.link) {
@@ -393,6 +453,9 @@ export function attachWebview(wc: WebContents, win: BrowserWindow) {
   })
   // 网页自己拿到焦点（点进正文）：告诉界面是哪个网页，它所在的栏成当前栏（窗口不在前面时直接点进网页，界面收不到 blur）
   wc.on('focus', () => send('web:focused', wc.id))
+  // 网页里的音视频放了、停了：竖排标签上的喇叭（task-xk3cn；webview 元素上收不到这两个事件）
+  wc.on('media-started-playing', () => send('web:audio', { id: wc.id, playing: true }))
+  wc.on('media-paused', () => send('web:audio', { id: wc.id, playing: false }))
   // 书签管家新标签页里的网站图标用右栏开过的网站报的图标
   wc.on('page-favicon-updated', (_e, icons) => noteIcon(wc.getURL(), icons))
   wc.on('before-input-event', (e, input) => {

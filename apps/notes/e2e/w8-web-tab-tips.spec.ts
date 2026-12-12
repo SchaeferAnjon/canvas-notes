@@ -1,9 +1,10 @@
 // 网页标签上指着哪儿只出一个提示（task-4emge，用户原话「当我把鼠标滑上去会出现两个弹窗.」）：
-// 指着配对小标只出「打开配对的笔记《…》」，指着标签别处只出网址，指着 × 只出「关闭网页标签」；来回移动换得干净，不留上一个。
+// 指着配对小标只出「打开配对的笔记《…》」，指着标签别处只出名字和网址，指着 × 只出「关闭标签页」；来回移动换得干净，不留上一个。
+// 2026-12-11 起网页标签在左边竖排标签条上（task-xk3cn）：弹出时量；地址块的提示照旧在地址栏那一排量。
 // 原生 title 的提示 Playwright 看不见，按浏览器的规矩算：鼠标下那个元素往上最近的 title 就是会出的原生提示；自绘的看 [data-testid=tooltip]。
 // 顺带把整个窗口扫一遍：自绘提示（data-tip）和原生 title 不能一个套在另一个里（套着就会同时出两个）。
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { launch, openNote, rail, widenRight } from './app'
+import { launch, openNote, rail } from './app'
 import { fakeBook, type FakeBook } from './fixtures/fake-book'
 
 const NOTE = '课程/学习笔记：动手学深度学习.md'
@@ -16,7 +17,7 @@ test.beforeAll(async () => {
 test.afterAll(() => book.close())
 
 const web = (page: Page) => page.getByRole('complementary', { name: '网页' })
-const webTabs = (page: Page) => web(page).getByRole('tablist', { name: '网页标签' }).getByRole('tab')
+const webTabs = (page: Page) => web(page).getByRole('tablist', { name: '标签页' }).getByRole('tab')
 const addr = (page: Page) => web(page).getByRole('textbox', { name: '网址' })
 
 async function go(page: Page, u: string) {
@@ -25,7 +26,7 @@ async function go(page: Page, u: string) {
   await addr(page).press('Enter')
   await expect(
     webTabs(page)
-      .filter({ has: page.locator('.wpm') })
+      .filter({ has: page.locator('.wpm, .vt-pmk') })
       .last(),
   ).toBeVisible({ timeout: 15_000 })
   await addr(page).blur()
@@ -92,41 +93,44 @@ test('网页标签：指着配对小标只出它的提示，指着标签别处�
     const A = `${book.base}/chapter_preliminaries/ndarray.html`
     const B = `${book.base}/chapter_preliminaries/pandas.html`
     await go(page, A)
-    await web(page).getByRole('button', { name: '新网页' }).click()
+    await web(page).getByRole('button', { name: '新标签页' }).click()
     await go(page, B)
-    await widenRight(page, 240)
     const cur = webTabs(page).nth(1)
     const other = webTabs(page).nth(0)
     await expect(cur).toHaveAttribute('aria-selected', 'true')
     const pairTip = [`自绘：打开配对的笔记《${TITLE}》`]
 
-    // 当前那个标签（地址块）：小标 → 锁那一块（标签别处）→ 小标 → ×，每一步都只有一个、是对的那个
-    const cb = (await cur.boundingBox())!
-    await page.mouse.move(cb.x + 14, cb.y + cb.height / 2)
-    const mark = cur.locator('.wpm')
-    const lock = cur.locator('.addr > svg').first()
-    const [mx, my] = await center(mark)
-    const [lx, ly] = await center(lock)
-    expect(await tipsAt(page, mx, my), '指着当前标签的小标').toEqual(pairTip)
-    const atLock = await tipsAt(page, lx, ly)
-    expect(atLock, '指着当前标签的锁').toHaveLength(1)
-    expect(atLock[0], '指着当前标签的锁：网址').toContain(B)
-    expect(await tipsAt(page, mx, my), '再回到小标').toEqual(pairTip)
-    const atAddr = await tipsAt(page, ...(await center(cur.locator('.adisp'))))
+    // 地址框（地址栏那一排）：左边「查看网站信息」只出它自己的提示（task-xk3cn 照 Chrome），字上出网址，各一个
+    const ab = web(page).getByTestId('web-row1').locator('.addr')
+    const atLock = await tipsAt(page, ...(await center(ab.locator('.ainfo'))))
+    expect(atLock, '指着查看网站信息').toHaveLength(1)
+    expect(atLock[0], '指着查看网站信息').toContain('查看网站信息')
+    const atAddr = await tipsAt(page, ...(await center(ab.locator('.adisp'))))
     expect(atAddr, '指着地址块的字').toHaveLength(1)
     expect(atAddr[0]).toContain(B)
     // 地址块的提示两行：网址一行，「点一下改地址」一行，⌘L 是键帽；字都在框里（设计复审）
     expect(await shownTip(page)).toEqual({ lines: [B, '点一下改地址'], key: '⌘L', out: false })
-    const [xx, xy] = await center(cur.locator('.x'))
+
+    // 当前那个标签（竖排条弹出）：小标 → 名字 → 小标 → ×，每一步都只有一个、是对的那个
+    const cb = (await cur.boundingBox())!
+    await page.mouse.move(cb.x + 14, cb.y + cb.height / 2)
+    await expect(web(page).locator('nav.vt')).toHaveClass(/wide/)
+    await expect.poll(async () => Math.round((await web(page).locator('nav.vt').boundingBox())!.width)).toBe(240)
+    const mark = cur.locator('.wpm')
+    const [mx, my] = await center(mark)
+    expect(await tipsAt(page, mx, my), '指着当前标签的小标').toEqual(pairTip)
+    const atCur = await tipsAt(page, ...(await center(cur.locator('.vt-ti'))))
+    expect(atCur, '指着当前标签的名字').toHaveLength(1)
+    expect(atCur[0], '指着当前标签的名字：网址').toContain(B)
+    expect(await tipsAt(page, mx, my), '再回到小标').toEqual(pairTip)
+    const [xx, xy] = await center(cur.locator('.vt-close'))
     const atX = await tipsAt(page, xx, xy)
     expect(atX, '指着 ×').toHaveLength(1)
-    expect(atX[0]).toContain('关闭网页标签')
+    expect(atX[0]).toContain('关闭标签页')
     expect(await tipsAt(page, mx, my), '从 × 回到小标').toEqual(pairTip)
 
     // 别的那个标签：名字 → 小标 → 名字，各一个
-    const ob = (await other.boundingBox())!
-    await page.mouse.move(ob.x + 14, ob.y + ob.height / 2)
-    const [nx, ny] = await center(other.locator('.tl'))
+    const [nx, ny] = await center(other.locator('.vt-ti'))
     const atName = await tipsAt(page, nx, ny)
     expect(atName, '指着别的标签的名字').toHaveLength(1)
     expect(atName[0], '指着别的标签的名字：网址').toContain(A)
@@ -156,7 +160,8 @@ test('网页标签：指着配对小标只出它的提示，指着标签别处�
     // 整个窗口（中间文档标签、右栏标签、网页栏）没有自绘提示和原生 title 套在一起的
     expect(await nested(page)).toEqual([])
 
-    // 点小标照旧：中间打开那篇
+    // 点小标照旧：中间打开那篇（竖排条弹出才有这颗）
+    await cur.hover()
     await mark.click()
     await expect(page.getByTestId('tab-on')).toHaveText(TITLE)
     expect(await nested(page)).toEqual([])

@@ -156,10 +156,10 @@ test('窗口最窄 960、读 PDF 又开着网页：右栏 250 上下时 AI 头�
     // 右栏开网页，三个标签，当前是最后一个
     await rail(page).getByRole('button', { name: '网页', exact: true }).click()
     for (const p of ['/a', '/b', '/c']) {
-      if (p !== '/a') await web.locator('button.wnew').click()
+      if (p !== '/a') await web.locator('button.vt-new').click()
       await addr.fill(base + p)
       await addr.press('Enter')
-      await expect(web.locator('.wtabs .tab.on')).toContainText(titles[p]!.slice(0, 5), { timeout: 10_000 })
+      await expect(web.locator('.vt-tab.on')).toContainText(titles[p]!.slice(0, 5), { timeout: 10_000 })
     }
     // 工作区方向 A（task-9okg5）：网页和 AI 默认是一组两个标签；拖成上下两块（网页在上）再看
     await webAboveAi(page)
@@ -174,9 +174,9 @@ test('窗口最窄 960、读 PDF 又开着网页：右栏 250 上下时 AI 头�
     expect(inside(cb, gb), `收起 ${cb.x}+${cb.width} 组 ${gb.x}+${gb.width}`).toBe(true)
     expect(await grp.locator('.dhead').evaluate((h) => h.scrollWidth <= h.clientWidth)).toBe(true)
     expect(await ai.locator('.aih').evaluate((h) => h.scrollWidth <= h.clientWidth)).toBe(true)
-    // 当前网页标签整个在标签条里
-    const list = (await web.locator('.wtlist').boundingBox())!
-    const on = (await web.locator('.wtabs .tab.on').boundingBox())!
+    // 当前网页标签整个在竖排标签条里（task-xk3cn）
+    const list = (await web.locator('.vt-list').boundingBox())!
+    const on = (await web.locator('.vt-tab.on').boundingBox())!
     expect(inside(on, list), `当前标签 ${on.x}+${on.width} 标签条 ${list.x}+${list.width}`).toBe(true)
     // 回答头：一行，放不下用省略号，不折成两行
     const rh = await ai

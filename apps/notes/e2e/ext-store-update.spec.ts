@@ -10,7 +10,7 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { launch, rmRoot, type Running, webMore } from './app'
+import { launch, rmRoot, type Running, webMore, widenRight } from './app'
 import { importDialog, installExtension, pickImport } from './fake-chrome-data'
 import { buildCrx, type FakeCrx, TEST_PUBLISHER_HASH } from './fake-crx'
 import { solidPng } from './fixtures/png'
@@ -145,6 +145,9 @@ test('第一次启动自动装：两个都装上、开着、在网页栏，左�
       await run.page.keyboard.press('Escape')
       // 开着、固定在网页栏，内容脚本进网页
       await go(run.page, `${base}/plain`)
+      // 我们自己的彩色插件（双语翻译、拦广告，task-m73jf）排在 Chrome 插件前面、固定显示；照设计页 380 宽时 Chrome 插件先收进拼图。
+      // 地址栏那一排照 Chrome 重排（拿掉横排标签、「ab ⌄」、引号）以前，右栏拉宽 60 给这两颗腾出地方，下面照旧量 Chrome 插件
+      await widenRight(run.page, 60)
       await expect(bar(run.page).getByRole('button', { name: '沉浸式翻译', exact: true })).toBeVisible()
       await expect(bar(run.page).getByRole('button', { name: 'Global Speed', exact: true })).toBeVisible()
       await expect.poll(() => guest(run.page, 'document.documentElement.dataset.GlobalSpeed ?? "none"'), { timeout: 10_000 }).toBe('3.4.124')

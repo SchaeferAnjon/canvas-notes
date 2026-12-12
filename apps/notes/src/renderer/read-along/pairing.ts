@@ -6,6 +6,8 @@
 import { setProp } from '@cn/format'
 import type { CodiconName } from '@cn/design'
 import { NoteDoc } from '../note-doc'
+import { normalizeClip } from '../../shared/plugins/clip'
+import { pluginInfo } from '../plugins/host'
 import { bookPrefix, inBook, type PagePos, READ_ALONG_KEY, stripHash } from '../../shared/read-along'
 import { headOf, pairOf, positionOf, recordPos, setPairNow } from './store'
 import type { Went } from './web'
@@ -141,7 +143,7 @@ export async function rescopeNote(note: string, whole: boolean): Promise<void> {
   setPairNow(note, next)
   if (pos && inBook(next, pos.url)) recordPos(next, pos)
   h.refresh()
-  h.notice(whole ? '改成整本书：换章也算' : '改成只配这一页')
+  h.notice(whole ? '已改成整个网站' : '已改成只配这一页')
 }
 
 /**
@@ -164,6 +166,15 @@ export function followNote(note: string, who = '已打开配对的网页'): bool
     },
   })
   return true
+}
+
+/**
+ * 在中间打开一篇时（点文件、右键「打开」）：剪藏设置 › 配对「打开配对的笔记时网页跟着打开」开着（默认）才跟（task-m73jf）；
+ * 配对菜单里「在右栏打开」是点明了要开，不看这个开关
+ */
+export function followOnOpen(note: string): boolean {
+  if (!normalizeClip(pluginInfo('clip')?.settings).follow) return false
+  return followNote(note)
 }
 
 /** 从头读：开书的开头、滚到最上面 */
