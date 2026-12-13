@@ -532,10 +532,10 @@ async function muteSiteOf(url: string) {
   H().notice(withKeys(t('{site} 不再弹出工具栏，选中文字后 {k:enter}、{k:quote-selection} 仍可用', { site })), { act: { label: t('编辑名单'), icon: 'list-selection', run: () => openBarSettings({ view: 'list', focus: 'sites' }) }, undo: () => void undo() })
 }
 
-/** × 的小菜单「哪里都不弹」：关掉总开关；底栏带撤回、在设置里打开 */
+/** × 的小菜单「哪里都不弹」：关掉总开关；底栏带撤回、在设置中开启 */
 async function muteAll() {
   const undo = await updateBar((b) => ({ ...b, enabled: false }))
-  H().notice(t('已在所有位置停止弹出工具栏'), { act: { label: t('在设置中打开'), icon: 'settings-gear', run: () => openBarSettings({ view: 'list', focus: 'on' }) }, undo: () => void undo() })
+  H().notice(t('已在所有位置停止弹出工具栏'), { act: { label: t('在设置中开启'), icon: 'settings-gear', run: () => openBarSettings({ view: 'list', focus: 'on' }) }, undo: () => void undo() })
 }
 
 /** 引用的那一块：来源写那段上面的小标题「6.1.2.1 平移不变性 · zh.d2l.ai」，带网址（回到那一段） */

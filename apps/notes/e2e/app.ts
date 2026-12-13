@@ -20,6 +20,50 @@ export interface Running {
 }
 
 /**
+ * 库里软件自己的 JSON（.canvas-notes/左栏.json、置顶.json…），还没写出来时是 null。
+ * 界面先变、文件后写：expect.poll 里直接 readFileSync，文件还没写出来时抛 ENOENT，poll 不重试抛错的读法，当场失败（机器忙时偶发，task-98vlt）
+ */
+export function vaultJson<T>(vault: string, rel: string): T | null {
+  const p = join(vault, rel)
+  return existsSync(p) ? (JSON.parse(readFileSync(p, 'utf8')) as T) : null
+}
+
+/**
+ * 测试失败时留下当时窗口的样子（Electron 的窗口没有 Playwright 自带的失败快照）：整窗截图、整窗的无障碍树
+ * 都挂进这条测试的附件（test-results）；开着哪些弹窗、焦点、每个弹窗无障碍树的前 40 行也打进日志，测试机的失败记录里就有。
+ * 用法：try { … } catch (e) { await failDump(run); throw e } finally { await run.close() }
+ */
+export async function failDump(run: Pick<Running, 'page'>) {
+  const { page } = run
+  const info = test.info()
+  const said: string[] = []
+  try {
+    const png = info.outputPath('失败时的窗口.png')
+    await page.screenshot({ path: png, timeout: 5000 })
+    await info.attach('窗口.png', { path: png, contentType: 'image/png' })
+    said.push(`截图：${png}`)
+  } catch (e) {
+    said.push(`截图没截成：${String(e)}`)
+  }
+  try {
+    const dialogs = await page.evaluate(() =>
+      [...document.querySelectorAll('[role=dialog]')].map((d) => `${d.getAttribute('aria-label') ?? '(没名字)'}${(d as HTMLElement).offsetParent || getComputedStyle(d).position === 'fixed' ? '' : '（藏着）'}`),
+    )
+    const focus = await page.evaluate(() => {
+      const a = document.activeElement
+      return a ? `${a.tagName.toLowerCase()}${a.getAttribute('aria-label') ? ` 「${a.getAttribute('aria-label')}」` : ''}${a.className ? ` .${String(a.className).split(' ').join('.')}` : ''}` : '无'
+    })
+    said.push(`弹窗：${dialogs.join('、') || '无'}`, `焦点：${focus}`)
+    const tree = await page.locator('body').ariaSnapshot({ timeout: 5000 })
+    await info.attach('无障碍树.txt', { body: tree, contentType: 'text/plain' })
+    for (const d of await page.getByRole('dialog').all()) said.push(...(await d.ariaSnapshot({ timeout: 2000 })).split('\n').slice(0, 40))
+  } catch (e) {
+    said.push(`读页面没读成：${String(e)}`)
+  }
+  console.error(`[失败时的窗口] ${info.title}\n${said.join('\n')}`)
+}
+
+/**
  * 删一条测试的临时目录（库、设置目录）。软件退了以后，退出时起的那个盯网络进程的 sh（packages/quit-fast）还要再扫 1 秒孤儿，
  * 测试模式下边扫边往设置目录的 quit-sh.log 里记，边删边写会报 ENOTEMPTY：删不干净就再试，最多 10 次（每次多等 100 毫秒，一共 5.5 秒）。
  * 自己重开软件的测试收尾也用它，不直接 rmSync

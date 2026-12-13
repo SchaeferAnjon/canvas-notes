@@ -169,6 +169,93 @@ export function setLook(c: LeftConfig, folder: string, look: FolderLook | null):
   return { ...c, looks: look && (look.icon || look.color) ? { ...rest, [folder]: look } : rest }
 }
 
+/**
+ * 界面交给主进程的是「做了哪个操作」，不是整份设置（task-98vlt）：主进程在左栏.json 的写队里对盘上现在的内容照做，
+ * 同一时刻 AI 改名、挪走文件夹换了路径，两边的改动都留下。撤销也是一个操作（放回去、拿下来、反过来的开关）。
+ * - put：添加到图标栏、从树里拖到活动栏（before：放到那一格前面，null 放最后）
+ * - take：从图标栏移除；off：「添加到图标栏」的撤销，那一格原来是关着预设时收起的分类，拿下来以后记回收起的那一串里（off.before 那一项前面，null 放最后）
+ * - move：上移（-1）、下移（+1）
+ * - drop：活动栏上拖着排
+ * - look：换图标和颜色。patch 里给了的才换（color 是 null 去掉颜色）；shown 是这个文件夹还没自己设过时界面上画的图标，
+ *   第一次换颜色时照它把图标记下来（首页里选过的老图标主进程不知道）。look 是 null =「恢复默认」
+ * - presets：用不用预设的分类
+ */
+export type LeftOp =
+  | { op: 'put'; folder: string; before: string | null }
+  | { op: 'take'; folder: string; off?: { before: string | null } }
+  | { op: 'move'; folder: string; by: -1 | 1 }
+  | { op: 'drop'; folder: string; before: string | null }
+  | { op: 'look'; folder: string; look: { icon?: string; color?: FolderColor | null } | null; shown?: string }
+  | { op: 'presets'; on: boolean }
+
+/** 照做一个操作；没变时返回原来那一份 */
+export function applyLeft(c: LeftConfig, o: LeftOp): LeftConfig {
+  switch (o.op) {
+    case 'put':
+      return putLeft(c, o.folder, o.before)
+    case 'take': {
+      if (!c.left.includes(o.folder)) return c
+      const next = takeLeft(c, o.folder)
+      if (!o.off || !c.off || c.off.includes(o.folder)) return next
+      const i = o.off.before === null ? -1 : c.off.indexOf(o.off.before)
+      return { ...next, off: i < 0 ? [...c.off, o.folder] : [...c.off.slice(0, i), o.folder, ...c.off.slice(i)] }
+    }
+    case 'move':
+      return moveLeft(c, o.folder, o.by)
+    case 'drop':
+      return dropLeft(c, o.folder, o.before)
+    case 'look': {
+      if (!o.look) return c.looks[o.folder] ? setLook(c, o.folder, null) : c
+      const own = c.looks[o.folder]
+      const base: FolderLook = own ? { ...own } : o.shown ? { icon: o.shown } : {}
+      if (o.look.icon !== undefined) base.icon = o.look.icon
+      if (o.look.color === null) delete base.color
+      else if (o.look.color !== undefined) base.color = o.look.color
+      return setLook(c, o.folder, base)
+    }
+    case 'presets':
+      return setPresets(c, o.on)
+  }
+}
+
+/** 从界面来的操作先查一遍（进程边界）：不认识的、路径不对的给 null */
+export function parseLeftOp(raw: unknown): LeftOp | null {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as Record<string, unknown>
+  const before = r.before === null || r.before === undefined ? null : isFolderPath(r.before) ? r.before : undefined
+  if (r.op === 'presets') return typeof r.on === 'boolean' ? { op: 'presets', on: r.on } : null
+  if (!isFolderPath(r.folder)) return null
+  const folder = r.folder
+  switch (r.op) {
+    case 'put':
+    case 'drop':
+      return before === undefined ? null : { op: r.op, folder, before }
+    case 'take':
+      if (r.off === undefined) return { op: 'take', folder }
+      const ob = r.off && typeof r.off === 'object' ? (r.off as Record<string, unknown>).before : undefined
+      return ob === null || isFolderPath(ob) ? { op: 'take', folder, off: { before: ob } } : null
+    case 'move':
+      return r.by === -1 || r.by === 1 ? { op: 'move', folder, by: r.by } : null
+    case 'look': {
+      const shown = isIcon(r.shown) ? { shown: r.shown } : {}
+      if (r.look === null) return { op: 'look', folder, look: null }
+      if (!r.look || typeof r.look !== 'object') return null
+      const l = r.look as Record<string, unknown>
+      const look: { icon?: string; color?: FolderColor | null } = {}
+      if (l.icon !== undefined) {
+        if (!isIcon(l.icon)) return null
+        look.icon = l.icon
+      }
+      if (l.color !== undefined) {
+        if (l.color !== null && !isColor(l.color)) return null
+        look.color = l.color
+      }
+      return { op: 'look', folder, look, ...shown }
+    }
+  }
+  return null
+}
+
 /** 文件夹改名、挪走（map 给新路径）、删掉（map 给 null）：左边和图标跟着换；不相干的 map 给 undefined */
 export function remapLeft(c: LeftConfig, map: (p: string) => string | null | undefined): LeftConfig {
   const to = (p: string) => {

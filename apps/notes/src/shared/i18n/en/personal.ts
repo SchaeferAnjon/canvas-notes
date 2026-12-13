@@ -109,6 +109,7 @@ export const PERSONAL: Table = {
   '记忆 {n}': (p) => count(p.n, 'memory', 'memories'),
   '这次回答用了：{what}': 'This answer used: {what}',
   '这次回答用了': 'This answer used',
+  '在设置中打开': 'Open in Settings',
   '另有格式规则 {n} 段': (p) => `Plus ${count(p.n, 'format rule')}`,
   '文件夹指令 · {name}': 'Folder instructions · {name}',
   '记忆 · {n} 条': (p) => `Memory · ${count(p.n, 'item')}`,

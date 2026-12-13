@@ -173,8 +173,8 @@ test('归档天数在设置 › 库 里改：30 天、不自动归档、180 天�
     await page.keyboard.press('Escape')
     await side(page).getByRole('button', { name: /^归档/ }).click()
     await expect(pane(page).locator('.ix-empty')).toContainText('未开启自动归档')
-    // 「在设置里打开」直接到库那一页
-    await pane(page).getByRole('button', { name: '在设置中打开' }).click()
+    // 「在设置中开启」直接到库那一页
+    await pane(page).getByRole('button', { name: '在设置中开启' }).click()
     await expect(settingsDialog(page).getByRole('combobox', { name: '自动归档时间' })).toHaveValue('0')
     await settingsDialog(page).getByRole('combobox', { name: '自动归档时间' }).selectOption('90')
     await expect(page.getByTestId('archive-count')).toHaveText('2 篇')

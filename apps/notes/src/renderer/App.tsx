@@ -84,7 +84,7 @@ import { loadDescs } from './files/category-store'
 import { folderLabel, setVaultName } from './vault-name'
 import { CATEGORY_NAMES, catName, groupLeft } from '../shared/categories'
 import { FolderGlyph, LookPicker } from './files/look'
-import { dropLeft, moveLeft, presetsOn, putLeft, takeLeft } from '../shared/left'
+import { dropLeft, moveLeft, presetsOn } from '../shared/left'
 import { DRAG_DIR, draggedFolder } from './files/FileTree'
 import { leftConfig } from './files/left-store'
 import { usePluginCommands, usePluginEntries, usePluginOwnJobs } from './plugins'
@@ -492,11 +492,13 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   const putOnLeft = (folder: string, before: string | null = null) => {
     const was = leftConfig()
     if (was.left.includes(folder)) return
-    void updateLeft((c) => putLeft(c, folder, before))
+    void updateLeft({ op: 'put', folder, before })
     // 和点那一格一样：左栏是它那一枝，中间开它的首页（原型、图 3-放上去以后）
     openLeft(`dir:${folder}`)
     openFolder(folder)
-    noticeWithUndo(tNow('已将「{name}」添加到图标栏', { name: folder.split('/').pop() }), () => void updateLeft(() => was))
+    // 撤销 = 拿下来（原来是关着预设时收起的分类，记回收起的那一串里原来的位置）
+    const off = was.off?.includes(folder) ? { before: was.off[was.off.indexOf(folder) + 1] ?? null } : undefined
+    noticeWithUndo(tNow('已将「{name}」添加到图标栏', { name: folder.split('/').pop() }), () => void updateLeft({ op: 'take', folder, ...(off ? { off } : {}) }))
   }
   /** 图标栏上点亮着的那个 = 收起左栏 */
   const toggleLeft = (v: SideView) => (!sidebarHidden && shownView === v ? setSidebarHidden(true) : (openLeft(v), setPane('left')))
@@ -540,9 +542,12 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   }
   /** 从左边拿下（活动栏右键、树上文件夹右键）：底部能撤回（放回原来的位置） */
   const takeOffLeft = (f: string) => {
-    const before = leftCfg
-    void updateLeft((c) => takeLeft(c, f))
-    noticeWithUndo(tNow('已将「{name}」从图标栏移除；文件夹未改动，右键文件夹「添加到图标栏」可恢复', { name: f.split('/').pop() }), () => void updateLeft(() => before))
+    const was = leftConfig().left
+    if (!was.includes(f)) return
+    void updateLeft({ op: 'take', folder: f })
+    // 撤销 = 放回原来那一格（原来后面那一格的前面）
+    const next = was[was.indexOf(f) + 1] ?? null
+    noticeWithUndo(tNow('已将「{name}」从图标栏移除；文件夹未改动，右键文件夹「添加到图标栏」可恢复', { name: f.split('/').pop() }), () => void updateLeft({ op: 'put', folder: f, before: next }))
   }
   /** 关标签、收起一格（CN-98）：提示条带「撤回」，⌘Z 不当成点它（留给文档里撤字） */
   const noticeClosed = (text: string, run: () => void) => {
@@ -3339,8 +3344,8 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
           { label: tNow('在「文件」中显示'), run: () => showInFiles(f) },
           '-',
           // 只在这一段里挪（moveLeft）：段里第一个没有上移、最后一个没有下移
-          { label: tNow('上移'), enabled: moveLeft(leftCfg, f, -1) !== leftCfg, run: () => updateLeft((c) => moveLeft(c, f, -1)) },
-          { label: tNow('下移'), enabled: moveLeft(leftCfg, f, 1) !== leftCfg, run: () => updateLeft((c) => moveLeft(c, f, 1)) },
+          { label: tNow('上移'), enabled: moveLeft(leftCfg, f, -1) !== leftCfg, run: () => updateLeft({ op: 'move', folder: f, by: -1 }) },
+          { label: tNow('下移'), enabled: moveLeft(leftCfg, f, 1) !== leftCfg, run: () => updateLeft({ op: 'move', folder: f, by: 1 }) },
           ...(presets && CATEGORY_NAMES.includes(f) ? (['-', { label: tNow('关闭预设分类…'), run: () => openSettingsAt('leftPresets') }] as const) : []),
         ])
       },
@@ -3349,7 +3354,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
         onDrop: (from, before) => {
           const next = dropLeft(leftCfg, from, before)
           if (next === leftCfg || next.left.join('\n') === leftCfg.left.join('\n')) return
-          void updateLeft((c) => dropLeft(c, from, before))
+          void updateLeft({ op: 'drop', folder: from, before })
           const seg = groupLeft(next.left, presets).find((g) => g.includes(from))!
           setNotice(tNow('「{name}」已移到第 {n} 格', { name: from.split('/').pop(), n: seg.indexOf(from) + 1 }))
           setNoticeUndo(null)

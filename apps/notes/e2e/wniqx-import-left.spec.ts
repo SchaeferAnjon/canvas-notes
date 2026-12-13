@@ -12,7 +12,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { launch, leftView, pane, tabOn, type Running } from './app'
+import { launch, leftView, pane, tabOn, vaultJson, type Running } from './app'
 import { armMenus, menuLabels, openedMenu, pickMenu } from './menu'
 
 const SHOTS = process.env.CN_SHOTS_DIR
@@ -27,7 +27,7 @@ const item = (page: Page, path: string) => tree(page).locator(`[role="treeitem"]
 /** 最外层那几行（第一行是库本身，最外层挂在它下面是第 2 层） */
 const topNames = (page: Page) => tree(page).locator('[role=treeitem][aria-level="2"] .truncate').allTextContents()
 const groupHeads = (page: Page) => tree(page).locator('.ft-gh span:first-child').allTextContents()
-const leftJson = (vault: string) => JSON.parse(readFileSync(join(vault, '.canvas-notes/左栏.json'), 'utf8')) as { 左边: string[]; 预设分类?: boolean; 收起的分类?: string[] }
+const leftJson = (vault: string) => vaultJson<{ 左边: string[]; 预设分类?: boolean; 收起的分类?: string[] }>(vault, '.canvas-notes/左栏.json')
 const sheet = (page: Page) => page.getByRole('dialog', { name: '导入笔记' })
 const settings = (page: Page) => page.getByRole('dialog', { name: '设置' })
 
@@ -212,8 +212,8 @@ test('② 设置 › 文件和附件 › 左栏「使用预设分类」：关掉
     // 文件一篇不动；左栏.json 记着关了、收起了哪几个
     expect(git(vault, 'ls-files').split('\n').filter((p) => p.endsWith('.md')).sort()).toEqual(notesBefore)
     expect(git(vault, 'status', '--porcelain', '--', '.', ':!.canvas-notes')).toBe('')
-    await expect.poll(() => leftJson(vault).预设分类).toBe(false)
-    expect(leftJson(vault).收起的分类).toEqual(['课程', '阅读', '剪藏', '周记', '写作', '项目', '生活'])
+    await expect.poll(() => leftJson(vault)?.预设分类).toBe(false)
+    expect(leftJson(vault)!.收起的分类).toEqual(['课程', '阅读', '剪藏', '周记', '写作', '项目', '生活'])
 
     // 图标栏上收件箱那格右键：没有「不想要预设分类？」（已经关了）
     // 再打开：一切回到原样
@@ -223,7 +223,7 @@ test('② 设置 › 文件和附件 › 左栏「使用预设分类」：关掉
     expect(await barNames(page)).toEqual(['文件', '待办', '日历', '最近', '书桌', ...CATS, '读书笔记', '梦游报告', '最近删除', '库', '设置和外观'])
     await leftView(page, '文件')
     expect(await groupHeads(page)).toEqual(['收集', '创作', '不在分类里的'])
-    await expect.poll(() => leftJson(vault).预设分类).toBeUndefined()
+    await expect.poll(() => leftJson(vault)!.预设分类).toBeUndefined()
 
     // 分类那一格右键：「换图标和颜色…」排最前，最后一项去设置里关掉
     await cell(page, '课程').click({ button: 'right' })
@@ -269,7 +269,7 @@ test('③ 从树里拖一个文件夹到图标栏：落点一道线、不写字�
     await page.mouse.up()
     await expect(line).toHaveCount(0)
     await expect(cell(page, '读书笔记')).toHaveCount(1)
-    await expect.poll(() => leftJson(vault).左边.at(-1)).toBe('读书笔记')
+    await expect.poll(() => leftJson(vault)?.左边.at(-1)).toBe('读书笔记')
     // 文件夹本身没挪（拖到图标栏不是挪文件）
     expect(existsSync(join(vault, '读书笔记/系统1和系统2.md'))).toBe(true)
     // 再拖「工作」，放到「读书笔记」那一格的上半：排在它前面
@@ -278,7 +278,7 @@ test('③ 从树里拖一个文件夹到图标栏：落点一道线、不写字�
     await hold(await center(item(page, '工作')), { x: rb.x + rb.width / 2, y: rb.y + 6 })
     await expect(say).toHaveCount(0)
     await page.mouse.up()
-    await expect.poll(() => leftJson(vault).左边.slice(-2)).toEqual(['工作', '读书笔记'])
+    await expect.poll(() => leftJson(vault)?.左边.slice(-2)).toEqual(['工作', '读书笔记'])
     // 已经在左边的、分类，拖过去不出线
     await leftView(page, '文件')
     await hold(await center(item(page, '工作')), { x: rb.x + rb.width / 2, y: rb.y + rb.height + 20 })
@@ -294,7 +294,7 @@ test('③ 从树里拖一个文件夹到图标栏：落点一道线、不写字�
     await expect(say).toHaveCount(0)
     await shot(page, 'wniqx-drag-2-reorder')
     await page.mouse.up()
-    await expect.poll(() => leftJson(vault).左边.slice(-2)).toEqual(['读书笔记', '工作'])
+    await expect.poll(() => leftJson(vault)?.左边.slice(-2)).toEqual(['读书笔记', '工作'])
 
     // 右键自己放的那一格：「换图标和颜色…」排最前
     await cell(page, '工作').click({ button: 'right' })
@@ -305,7 +305,7 @@ test('③ 从树里拖一个文件夹到图标栏：落点一道线、不写字�
     expect(existsSync(join(vault, '工作/项目A 需求.md'))).toBe(true)
     await page.getByTestId('toast').getByRole('button', { name: '撤销' }).click()
     await expect(cell(page, '工作')).toHaveCount(1)
-    await expect.poll(() => leftJson(vault).左边.slice(-2)).toEqual(['读书笔记', '工作'])
+    await expect.poll(() => leftJson(vault)?.左边.slice(-2)).toEqual(['读书笔记', '工作'])
   } finally {
     await run.close()
   }

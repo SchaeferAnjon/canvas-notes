@@ -12,7 +12,7 @@ import electronPath from 'electron'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { dirname, join } from 'node:path'
-import { launch, openNote, pane, rail, type Running } from './app'
+import { failDump, launch, openNote, pane, rail, type Running } from './app'
 import { FAKE_NO_SUBS_ID, FAKE_VIDEO_ID, startFakeVideoSite } from './fixtures/fake-video'
 import { pressInWeb } from './keys-checks'
 import { pairWith } from './pair-web'
@@ -422,6 +422,10 @@ test('设置整页：六页每页打开、改一项；字幕页跳到翻译服�
     // 重开软件：设置都还在
     again = await reopen(run)
     expect(await vset(again.page)).toMatchObject({ mode: 'tr', hiddenKeys: 'only', marks: 'ticks', order: 'latest', srcLang: 'en', place: 'below', keysOn: 'all' })
+  } catch (e) {
+    // 测试机全套里偶发一次「5 秒内没出现设置整页」、记录里没有页面快照（task-98vlt）：失败时把窗口当时的样子留下
+    await failDump(again ?? run)
+    throw e
   } finally {
     if (again) await again.close()
     else await run.close()

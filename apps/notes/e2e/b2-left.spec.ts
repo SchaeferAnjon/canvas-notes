@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { launch, openNote, pane, rail, tabOn, type Running } from './app'
+import { launch, openNote, pane, rail, tabOn, vaultJson, type Running } from './app'
 import { B2_VAULT, withTimes } from './fixtures/b2-vault'
 import { solidPng } from './fixtures/png'
 import { armMenus, menuLabels, openedMenu, pickMenu } from './menu'
@@ -104,8 +104,8 @@ test('活动栏右键：从图标栏移除（底部可撤销）、在「文件�
     await pickMenu(run, '从图标栏移除')
     await expect(cell(page, '写作')).toHaveCount(0)
     await expect(toast(page)).toContainText('已将「写作」从图标栏移除；文件夹未改动，右键文件夹「添加到图标栏」可恢复')
-    // 左栏.json 是界面变了以后才写的：还没写出来时接着等（readFileSync 抛 ENOENT 会让 poll 当场失败，机器忙时偶发）
-    await expect.poll(() => (existsSync(join(vault, '.canvas-notes/左栏.json')) ? JSON.parse(readFileSync(join(vault, '.canvas-notes/左栏.json'), 'utf8')).左边 : null)).toEqual(CATS.filter((c) => c !== '写作'))
+    // 左栏.json 是界面变了以后才写的：还没写出来时接着等（vaultJson）
+    await expect.poll(() => vaultJson<{ 左边: string[] }>(vault, '.canvas-notes/左栏.json')?.左边).toEqual(CATS.filter((c) => c !== '写作'))
     await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect(cell(page, '写作')).toHaveCount(1)
     // 窗口最矮（600）、又摘了三个文件夹上来：放不下的从最后一格往前收进「⋯」，点开是这几格。

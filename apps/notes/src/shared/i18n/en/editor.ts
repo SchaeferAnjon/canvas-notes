@@ -38,7 +38,7 @@ export const EDITOR: Table = {
   筛选标题或文件夹: 'Filter by title or folder',
   清空筛选: 'Clear filter',
   '未开启自动归档，所有笔记按「这周动过」显示在左栏。': 'Auto-archive is off, so every note stays in the sidebar, grouped by when it changed.',
-  '在设置中打开': 'Turn on in Settings',
+  '在设置中开启': 'Turn on in Settings',
   '没有符合「{what}」的笔记': 'No notes match “{what}”',
   '尚无已归档的笔记。': 'No archived notes yet.',
   '库中尚无笔记。': 'No notes in this vault yet.',

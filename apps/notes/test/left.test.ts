@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CATEGORY_NAMES } from '../src/shared/categories'
-import { cleanLeft, defaultLeft, dropLeft, leftJson, lookOf, moveLeft, normalizeLeft, ownLeft, presetsOn, putLeft, remapLeft, sameAsDefault, setLook, setPresets, shownLeft, takeLeft } from '../src/shared/left'
+import { applyLeft, cleanLeft, defaultLeft, dropLeft, leftJson, lookOf, moveLeft, normalizeLeft, ownLeft, parseLeftOp, presetsOn, putLeft, remapLeft, sameAsDefault, setLook, setPresets, shownLeft, takeLeft } from '../src/shared/left'
 import { groupLeft } from '../src/shared/categories'
 import { normalizePins } from '../src/shared/sidebar'
 
@@ -133,5 +133,44 @@ describe('左栏：摘到活动栏的文件夹和文件夹的图标颜色（.can
 
   it('置顶.json 里文件夹写成「写作/」，和笔记一起认；跳出库的、. 开头的不认', () => {
     expect(normalizePins(['写作/', 'a.md', '../x/', '.git/', '素材/冰岛旅行/', '/', 'b'])).toEqual(['写作/', 'a.md', '素材/冰岛旅行/'])
+  })
+})
+
+describe('左栏操作（界面交给主进程的「做了哪个操作」，task-98vlt）', () => {
+  it('换图标和颜色只换给了的那一样：先换图标再换颜色两样都在；颜色给 null 去掉；没自己设过时第一次换颜色照界面上画的图标记下', () => {
+    let c = defaultLeft()
+    c = applyLeft(c, { op: 'look', folder: '写作/游记', look: { color: 'orange' }, shown: 'book' })
+    expect(c.looks['写作/游记']).toEqual({ icon: 'book', color: 'orange' })
+    c = applyLeft(c, { op: 'look', folder: '写作/游记', look: { icon: 'edit' }, shown: 'folder' })
+    expect(c.looks['写作/游记']).toEqual({ icon: 'edit', color: 'orange' })
+    c = applyLeft(c, { op: 'look', folder: '写作/游记', look: { color: null } })
+    expect(c.looks['写作/游记']).toEqual({ icon: 'edit' })
+    c = applyLeft(c, { op: 'look', folder: '写作/游记', look: null })
+    expect(c.looks).toEqual({})
+  })
+
+  it('撤销也是操作：移除的撤销放回原来那一格；关着预设时放上去的分类，撤销后记回收起的', () => {
+    const c = defaultLeft()
+    const taken = applyLeft(c, { op: 'take', folder: '周记' })
+    expect(applyLeft(taken, { op: 'put', folder: '周记', before: '写作' })).toEqual(c)
+    const off = setPresets(c, false)
+    const put = applyLeft(off, { op: 'put', folder: '周记', before: null })
+    expect(put.off).not.toContain('周记')
+    expect(applyLeft(put, { op: 'take', folder: '周记', off: { before: '写作' } })).toEqual(off)
+    expect(applyLeft(c, { op: 'take', folder: '不在上面' })).toBe(c)
+  })
+
+  it('从界面来的先查一遍：路径跳出库、不认识的操作、步数不是 ±1、不认识的颜色都不要', () => {
+    expect(parseLeftOp({ op: 'put', folder: '写作/游记', before: null })).toEqual({ op: 'put', folder: '写作/游记', before: null })
+    expect(parseLeftOp({ op: 'put', folder: '../外面', before: null })).toBeNull()
+    expect(parseLeftOp({ op: 'put', folder: '写作', before: '.git' })).toBeNull()
+    expect(parseLeftOp({ op: 'rm', folder: '写作' })).toBeNull()
+    expect(parseLeftOp({ op: 'move', folder: '写作', by: 2 })).toBeNull()
+    expect(parseLeftOp({ op: 'look', folder: '写作', look: { color: 'blue' } })).toBeNull()
+    expect(parseLeftOp({ op: 'look', folder: '写作', look: { color: null, icon: 'edit' }, shown: 'book' })).toEqual({ op: 'look', folder: '写作', look: { color: null, icon: 'edit' }, shown: 'book' })
+    expect(parseLeftOp({ op: 'presets', on: 'yes' })).toBeNull()
+    expect(parseLeftOp({ op: 'take', folder: '周记', off: { before: null } })).toEqual({ op: 'take', folder: '周记', off: { before: null } })
+    expect(parseLeftOp({ op: 'take', folder: '周记', off: true })).toBeNull()
+    expect(parseLeftOp(null)).toBeNull()
   })
 })

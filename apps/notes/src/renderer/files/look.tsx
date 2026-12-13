@@ -4,7 +4,7 @@
  */
 import { Codicon, hasCodicon } from '@cn/design'
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
-import { COLOR_NAMES, FOLDER_COLORS, type FolderColor, PICK_ICONS, setLook } from '../../shared/left'
+import { COLOR_NAMES, FOLDER_COLORS, type FolderColor, PICK_ICONS } from '../../shared/left'
 import { Popover } from '../shell/Shell'
 import { folderLook, updateLeft, useLeft } from './left-store'
 import './look.css'
@@ -64,7 +64,6 @@ export function LookPicker(props: { folder: string; anchor: HTMLElement; onClose
   const t = useT()
   const cfg = useLeft()
   const look = folderLook(props.folder)
-  const own = cfg.looks[props.folder] ?? {}
   const [q, setQ] = useState('')
   const [, redraw] = useState(0)
   const input = useRef<HTMLInputElement>(null)
@@ -79,8 +78,8 @@ export function LookPicker(props: { folder: string; anchor: HTMLElement; onClose
       .slice(0, 48)
       .map(([n]) => n)
   }, [q, all])
-  const put = (patch: { icon?: string; color?: FolderColor | undefined }) =>
-    void updateLeft((c) => setLook(c, props.folder, { icon: own.icon ?? (look.own ? undefined : look.icon), color: own.color, ...patch }))
+  // 只交换了哪一样（主进程在盘上现在的那一份上换）；还没自己设过时界面上画的图标一起交过去，第一次换颜色时照它记下图标
+  const put = (patch: { icon?: string; color?: FolderColor | null }) => void updateLeft({ op: 'look', folder: props.folder, look: patch, ...(look.own ? {} : { shown: look.icon }) })
   const icons = found ?? [...PICK_ICONS]
   const name = props.folder.split('/').pop()!
   return (
@@ -104,14 +103,14 @@ export function LookPicker(props: { folder: string; anchor: HTMLElement; onClose
       </div>
       <div className="lp-lab">{t('颜色')}</div>
       <div className="lp-cols" role="listbox" aria-label={t('颜色')}>
-        <button role="option" aria-label={t('不设颜色')} aria-selected={!look.color} className={'none' + (!look.color ? ' on' : '')} onClick={() => put({ color: undefined })} />
+        <button role="option" aria-label={t('不设颜色')} aria-selected={!look.color} className={'none' + (!look.color ? ' on' : '')} onClick={() => put({ color: null })} />
         {(Object.keys(FOLDER_COLORS) as FolderColor[]).map((c) => (
           <button key={c} role="option" aria-label={t(COLOR_NAMES[c])} aria-selected={look.color === FOLDER_COLORS[c]} className={look.color === FOLDER_COLORS[c] ? 'on' : ''} style={{ background: FOLDER_COLORS[c] }} onClick={() => put({ color: c })} />
         ))}
       </div>
       <div className="lp-ft">
         <span>{t('树、首页、图标栏都用它')}</span>
-        <button className="lp-reset" disabled={!cfg.looks[props.folder]} onClick={() => void updateLeft((c) => setLook(c, props.folder, null))}>
+        <button className="lp-reset" disabled={!cfg.looks[props.folder]} onClick={() => void updateLeft({ op: 'look', folder: props.folder, look: null })}>
           <Codicon name="discard" size={14} />
           {t('恢复默认')}
         </button>

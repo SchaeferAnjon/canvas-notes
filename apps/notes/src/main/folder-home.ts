@@ -30,7 +30,7 @@ import { folderAttachments } from './note-attach'
 import { countFiles, GITKEEP, makeFolder, moveFolder, moveItem, renameFolder, testTrash, trashFolder } from './folder-ops'
 import { readDescs, writeDesc } from './categories'
 import { catName } from '../shared/categories'
-import { readLeft, writeLeft } from './left'
+import { doLeft, readLeft } from './left'
 import type { Vault } from './vault'
 import { atomicWrite, writeQueued } from '@cn/atomic'
 import { sharedRun } from './shared-run'
@@ -281,8 +281,9 @@ export function registerFolderHome(getVault: () => Vault, getWin: () => BrowserW
     return d
   })
   // 写的是 .canvas-notes/左栏.json：文件监听不看 .canvas-notes，自己报一声，底栏「N处没提交」才跟上（同上面 cat:setDesc）
-  ipcMain.handle('left:set', async (_e, c: unknown) => {
-    const r = await writeLeft(getVault(), c)
+  // 界面交来的是一个操作，不是整份（task-98vlt）：在写队里对盘上现在的照做，同时 AI 改名挪走文件夹换的路径不被盖回去
+  ipcMain.handle('left:do', async (_e, op: unknown) => {
+    const r = await doLeft(getVault(), op)
     changed()
     return r
   })

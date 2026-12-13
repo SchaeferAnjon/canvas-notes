@@ -8,13 +8,15 @@
  */
 import * as git from '@cn/git'
 import { ipcMain } from 'electron'
-import { mkdir, readFile, stat } from 'node:fs/promises'
+import { mkdir, stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { type LeftConfig, leftJson, LEFT_FILE, normalizeLeft } from '../shared/left'
-import { normalizePins, pinsJson, PINS_FILE } from '../shared/sidebar'
+import { normalizePins, PINS_FILE } from '../shared/sidebar'
 import type { RestoreResult } from '../shared/api'
 import { blob } from './diff'
 import type { Vault } from './vault'
+import { changeLeft } from './left'
+import { changePins } from './pins'
 import { recheckCommit } from './git-retry'
 import { atomicWrite } from '@cn/atomic'
 
@@ -109,17 +111,16 @@ async function leftBack(v: Vault, hash: string, folders: Set<string>): Promise<b
   if (before === null) return false
   const was = normalizeLeft(JSON.parse(before))
   const then = normalizeLeft(after === null ? null : JSON.parse(after))
-  const cur = normalizeLeft(await readFile(v.abs(LEFT_FILE), 'utf8').then((t) => JSON.parse(t) as unknown, () => null))
-  const next: LeftConfig = { ...cur, left: [...cur.left], looks: { ...cur.looks } }
-  was.left.forEach((f, i) => {
-    if (!folders.has(f) || then.left.includes(f) || next.left.includes(f)) return
-    next.left.splice(Math.min(i, next.left.length), 0, f)
-  })
-  for (const [f, look] of Object.entries(was.looks)) if (folders.has(f) && !then.looks[f] && !next.looks[f]) next.looks[f] = look
-  if (leftJson(next) === leftJson(cur)) return false
-  await mkdir(dirname(v.abs(LEFT_FILE)), { recursive: true })
-  await atomicWrite(v.abs(LEFT_FILE), leftJson(next))
-  return true
+  const put = (cur: LeftConfig): LeftConfig | null => {
+    const next: LeftConfig = { ...cur, left: [...cur.left], looks: { ...cur.looks } }
+    was.left.forEach((f, i) => {
+      if (!folders.has(f) || then.left.includes(f) || next.left.includes(f)) return
+      next.left.splice(Math.min(i, next.left.length), 0, f)
+    })
+    for (const [f, look] of Object.entries(was.looks)) if (folders.has(f) && !then.looks[f] && !next.looks[f]) next.looks[f] = look
+    return leftJson(next) === leftJson(cur) ? null : next
+  }
+  return (await changeLeft(v, put)).wrote
 }
 
 /** 置顶：那次被拿掉、这回放回的（原名放回的文件，整个放回的文件夹「写作/」），加回原来的位置 */
@@ -129,16 +130,15 @@ async function pinsBack(v: Vault, hash: string, keys: Set<string>): Promise<bool
   if (before === null) return false
   const was = normalizePins(JSON.parse(before))
   const then = normalizePins(after === null ? [] : JSON.parse(after))
-  const cur = normalizePins(await readFile(v.abs(PINS_FILE), 'utf8').then((t) => JSON.parse(t) as unknown, () => []))
-  const next = [...cur]
-  was.forEach((p, i) => {
-    if (!keys.has(p) || then.includes(p) || next.includes(p)) return
-    next.splice(Math.min(i, next.length), 0, p)
-  })
-  if (next.join('\n') === cur.join('\n')) return false
-  await mkdir(dirname(v.abs(PINS_FILE)), { recursive: true })
-  await atomicWrite(v.abs(PINS_FILE), pinsJson(next))
-  return true
+  const put = (cur: string[]) => {
+    const next = [...cur]
+    was.forEach((p, i) => {
+      if (!keys.has(p) || then.includes(p) || next.includes(p)) return
+      next.splice(Math.min(i, next.length), 0, p)
+    })
+    return next
+  }
+  return (await changePins(v, put)).wrote
 }
 
 /** 一串路径共同的文件夹（「课程/ecp」）；没有共同的是 '' */

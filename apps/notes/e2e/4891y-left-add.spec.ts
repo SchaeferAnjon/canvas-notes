@@ -7,9 +7,9 @@
 // ⑦ 右键「移到…」是能打字找的小弹层：刚挪去过的排最前，本来就在的文件夹灰着，数据库的记录文件夹不列。
 // 一律无头（CN_E2E=1），右键菜单换成记录器（e2e/menu.ts），拖是真按下、真挪、真松手。
 import { expect, test, type Page } from '@playwright/test'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { launch, leftView, openNote, tabOn, type Running } from './app'
+import { launch, leftView, openNote, tabOn, vaultJson, type Running } from './app'
 import { BOARD, DB_DIR, INBOX_NOTE, LONG_NOTE, LONG_PDF, treeAddVault } from './fixtures/tree-add'
 import { armMenus, menuLabels, openedMenu, pickMenu } from './menu'
 
@@ -21,7 +21,7 @@ const pins = (page: Page) => side(page).getByRole('group', { name: '置顶' })
 const finder = (page: Page) => side(page).getByRole('searchbox', { name: '搜索文件' })
 const mover = (page: Page) => page.getByRole('dialog', { name: '移到' })
 const moverNames = (page: Page) => mover(page).getByRole('menuitem').locator('.truncate').allTextContents()
-const pinsJson = (vault: string) => JSON.parse(readFileSync(join(vault, '.canvas-notes/置顶.json'), 'utf8')) as string[]
+const pinsJson = (vault: string) => vaultJson<string[]>(vault, '.canvas-notes/置顶.json')
 
 async function start(files = treeAddVault(), prepare?: (vault: string) => void): Promise<Running> {
   const run = await launch(files, {}, prepare)

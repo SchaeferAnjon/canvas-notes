@@ -129,7 +129,7 @@ export function NoteIndex(props: {
             <p>{t('未开启自动归档，所有笔记按「这周动过」显示在左栏。')}</p>
             <button className="btn btn-sm" onClick={props.onOpenSettings}>
               <Codicon name="settings-gear" size={14} />
-              {t('在设置中打开')}
+              {t('在设置中开启')}
             </button>
           </div>
         ) : rows.length === 0 ? (

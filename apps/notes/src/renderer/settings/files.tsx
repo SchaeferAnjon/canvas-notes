@@ -11,7 +11,7 @@ import { ARCHIVE_CHOICES, type ArchiveDays } from '../../shared/sidebar'
 import { Toggle, type SettingsProps } from '../Settings'
 import { loadTrashImages } from '../TrashDialog'
 import { updateLeft, useLeft } from '../files/left-store'
-import { ownLeft, presetsOn, setPresets } from '../../shared/left'
+import { ownLeft, presetsOn } from '../../shared/left'
 import { useT } from '../i18n'
 import { Group, Row, Sel, useSaid } from './ui'
 
@@ -71,8 +71,8 @@ export function FilesPage(props: SettingsProps) {
             on={presets}
             label={t('使用预设分类')}
             onChange={(v) => {
-              void updateLeft((c) => setPresets(c, v))
-              said.saved(v ? t('已开启预设分类：图标栏和文件树按分类排列') : t('已关闭预设分类：文件夹和笔记未改动，仅按普通文件夹显示'), () => void updateLeft((c) => setPresets(c, !v)))
+              void updateLeft({ op: 'presets', on: v })
+              said.saved(v ? t('已开启预设分类：图标栏和文件树按分类排列') : t('已关闭预设分类：文件夹和笔记未改动，仅按普通文件夹显示'), () => void updateLeft({ op: 'presets', on: !v }))
             }}
           />
         </Row>

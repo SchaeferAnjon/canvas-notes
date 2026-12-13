@@ -4,10 +4,10 @@
 // 文件夹右键「钉到最上面」（task-4891y 起树里这样写，同一份置顶.json）「放到左边」「换图标和颜色…」「移到…」（task-4891y 起是打字找的小弹层）；活动栏右键 从左边拿下 / 在「文件」里看位置 / 换图标和颜色 / 上移 / 下移；
 // 「最近」左栏按时间分组、中间整页写标题回车新建进收件箱。菜单每一项都真点一遍（e2e/menu.ts）。
 import { expect, test, type Page } from '@playwright/test'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { launch, leftView, pane, rail, tabOn, type Running } from './app'
+import { launch, leftView, pane, rail, tabOn, vaultJson, type Running } from './app'
 import { CLOCK, NOW } from './clock'
 import { LEFT_VAULT, timeMonths, withTimes } from './fixtures/left-vault'
 import { armMenus, menuLabels, openedMenu, pickMenu } from './menu'
@@ -23,7 +23,7 @@ const topNames = (page: Page) => tree(page).locator('[role=treeitem][aria-level=
 /** 一个最外层文件夹下面那一层（第 3 层，按 data-path 认） */
 const kidsOf = (page: Page, folder: string) => tree(page).locator(`[role=treeitem][aria-level="3"][data-path^="${folder}/"] .truncate`).allTextContents()
 const CATS = ['收件箱', '课程', '阅读', '剪藏', '周记', '写作', '项目', '生活']
-const left = (vault: string) => JSON.parse(readFileSync(join(vault, '.canvas-notes/左栏.json'), 'utf8')) as { 左边: string[]; 图标: Record<string, { icon?: string; color?: string }> }
+const left = (vault: string) => vaultJson<{ 左边: string[]; 图标: Record<string, { icon?: string; color?: string }> }>(vault, '.canvas-notes/左栏.json')
 const lastCommit = (vault: string) => execFileSync('git', ['-C', vault, 'log', '-1', '--format=%s'], { encoding: 'utf8' }).trim()
 
 /** clock：分「今天 / 这周 / 按月」的那条把软件的钟定在今天中午，修改时间也从中午往前摊（e2e/clock.ts），半夜跑「今天」那组不会少 */
@@ -155,7 +155,7 @@ test('文件夹右键：每一项都真能用——置顶、添加到图标栏�
     await pickMenu(run, '置顶')
     await expect(side(page).getByRole('group', { name: '置顶' }).locator('.ft-row .truncate')).toHaveText(['极光摄影'])
     await expect(row(page, '极光摄影').locator('.ft-pin')).toBeVisible()
-    await expect.poll(() => JSON.parse(readFileSync(join(vault, '.canvas-notes/置顶.json'), 'utf8'))).toEqual(['剪藏/极光摄影/'])
+    await expect.poll(() => vaultJson(vault, '.canvas-notes/置顶.json')).toEqual(['剪藏/极光摄影/'])
     // 剪藏下面第一行就是它
     const all = await rowNames(page)
     expect(all[all.indexOf('剪藏') + 1]).toBe('极光摄影')
@@ -176,7 +176,7 @@ test('文件夹右键：每一项都真能用——置顶、添加到图标栏�
     await pick.getByRole('option', { name: '紫', exact: true }).click()
     await expect(row(page, '极光摄影').locator('.fglyph')).toHaveAttribute('data-icon', 'device-camera')
     await expect(row(page, '极光摄影').locator('.fglyph')).toHaveCSS('color', 'rgb(123, 98, 168)')
-    await expect.poll(() => left(vault).图标).toEqual({ '剪藏/极光摄影': { icon: 'device-camera', color: 'purple' } })
+    await expect.poll(() => left(vault)?.图标).toEqual({ '剪藏/极光摄影': { icon: 'device-camera', color: 'purple' } })
     // 不在常用那 32 个里的也画得出（整套用到才加载）
     await pick.getByRole('textbox', { name: '搜索图标' }).fill('telescope')
     await pick.getByRole('option', { name: 'telescope' }).click()
@@ -255,7 +255,7 @@ test('添加到图标栏：活动栏最后一段多一格（单色符号）、�
     await expect(w).toHaveAttribute('aria-pressed', 'true')
     expect(await barNames(page)).toEqual(['文件', '待办', '日历', '最近', '书桌', ...CATS, '游记', '梦游报告', '最近删除', '库', '设置和外观'])
     expect(await bar(page).locator('.ab-sep').count()).toBe(5)
-    await expect.poll(() => left(vault).左边).toEqual([...CATS, '写作/游记'])
+    await expect.poll(() => left(vault)?.左边).toEqual([...CATS, '写作/游记'])
     // 左栏是「写作/游记/」那一枝；新建笔记进游记
     await expect(side(page).locator('.vh .t')).toHaveText('游记')
     expect(await rowNames(page)).toEqual(['冬天的赫尔辛基', '京都三日', '去冰岛之前要知道的十件事', '一个人的东京'])
@@ -280,17 +280,17 @@ test('添加到图标栏：活动栏最后一段多一格（单色符号）、�
     const cell = (name: string) => bar(page).getByRole('button', { name, exact: true })
     await cell('写作').click({ button: 'right' })
     await pickMenu(run, '上移')
-    await expect.poll(() => left(vault).左边.slice(4, 8)).toEqual(['写作', '周记', '项目', '生活'])
+    await expect.poll(() => left(vault)?.左边.slice(4, 8)).toEqual(['写作', '周记', '项目', '生活'])
     await cell('写作').click({ button: 'right' })
     expect((await openedMenu(run)).find((i) => i.label === '上移')!.enabled).toBe(false)
     await pickMenu(run, '下移')
-    await expect.poll(() => left(vault).左边.slice(4, 8)).toEqual(['周记', '写作', '项目', '生活'])
+    await expect.poll(() => left(vault)?.左边.slice(4, 8)).toEqual(['周记', '写作', '项目', '生活'])
     // 按住拖：生活拖到周记前面（同一段）挪了；拖到课程上（别的段）不挪
     await cell('生活').dragTo(cell('周记'), { targetPosition: { x: 17, y: 6 } })
-    await expect.poll(() => left(vault).左边.slice(4, 8)).toEqual(['生活', '周记', '写作', '项目'])
+    await expect.poll(() => left(vault)?.左边.slice(4, 8)).toEqual(['生活', '周记', '写作', '项目'])
     await cell('生活').dragTo(cell('课程'), { targetPosition: { x: 17, y: 6 } })
     await page.waitForTimeout(300)
-    expect(left(vault).左边.slice(1, 8)).toEqual(['课程', '阅读', '剪藏', '生活', '周记', '写作', '项目'])
+    expect(left(vault)!.左边.slice(1, 8)).toEqual(['课程', '阅读', '剪藏', '生活', '周记', '写作', '项目'])
     // 点「游记」那一格（先换到文件，不然亮着的那格再点是收起左栏）：中间是它的首页，组件在上、内容在下；头上的方块用同一个图标和颜色
     await leftView(page, '文件')
     await w.click()
@@ -319,7 +319,7 @@ test('添加到图标栏：活动栏最后一段多一格（单色符号）、�
     await cell('课程').click({ button: 'right' })
     await pickMenu(run, '从图标栏移除')
     await expect(cell('课程')).toHaveCount(0)
-    await expect.poll(() => left(vault).左边.includes('课程')).toBe(false)
+    await expect.poll(() => left(vault)?.左边.includes('课程')).toBe(false)
     await row(page, '课程').click({ button: 'right' })
     await pickMenu(run, '添加到图标栏')
     expect(await barNames(page)).toEqual(['文件', '待办', '日历', '最近', '书桌', '收件箱', '阅读', '剪藏', '课程', '生活', '周记', '写作', '项目', '游记', '梦游报告', '最近删除', '库', '设置和外观'])
