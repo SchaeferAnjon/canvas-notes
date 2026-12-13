@@ -1,0 +1,356 @@
+/* 设置 › 个性化（task-9pkxa，原型 proto-a.html）：一组一张细线表照设置的 sa-*，这里只有个性化自己多出来的几样（标、开合、弹层、详情页头、大框、比较、记忆列表） */
+
+.pz-small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--t3);
+}
+.pz-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--fill2);
+  color: var(--t2);
+  font-size: 11px;
+  font-weight: 500;
+  gap: 3px;
+  white-space: nowrap;
+}
+.pz-tag.mod {
+  background: var(--acc-soft);
+  color: var(--acc-t);
+}
+.pz-tag.warn {
+  background: color-mix(in srgb, var(--yellow) 16%, transparent);
+  color: var(--t1);
+}
+.sa-row .sa-lb .ci {
+  color: var(--t3);
+}
+.sa-row .sa-cc .pz-tag + .pz-tag {
+  margin-left: -2px;
+}
+
+/* 点一行进详情页 */
+.set .pz-click {
+  cursor: default;
+}
+.set .pz-click:hover {
+  background: var(--fill);
+}
+.pz-chev {
+  color: var(--t3);
+}
+.set .sa-row.pz-sm {
+  min-height: 44px;
+  padding-left: 28px;
+}
+.pz-int {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.pz-one {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 520px;
+}
+.pz-fc {
+  display: inline-flex;
+}
+.pz-fc .ci {
+  color: inherit !important;
+}
+.set textarea.sa-fld.pz-custom {
+  height: auto;
+  min-height: 88px;
+  resize: vertical;
+  font: 13px/1.6 var(--sans);
+}
+.pz-warn {
+  font-size: 12px;
+  color: var(--t3);
+}
+.pz-note {
+  font-size: 12px;
+  color: var(--t3);
+  margin: 12px 2px 0;
+}
+.pz-note .sa-lnk {
+  margin-left: 6px;
+}
+
+/* 「用于 8 项功能 · 更改」的勾选弹层 */
+.pz-rel {
+  position: relative;
+}
+.pz-pop {
+  position: absolute;
+  z-index: 20;
+  left: 14px;
+  top: 46px;
+  width: 220px;
+  background: var(--pop);
+  border-radius: 12px;
+  box-shadow: var(--shadow-up);
+  padding: 6px;
+}
+.pz-pt {
+  font-size: 12px;
+  color: var(--t3);
+  padding: 4px 8px 6px;
+}
+.pz-ck {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.pz-ck:hover {
+  background: var(--fill);
+}
+.pz-ck input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--acc-bg);
+}
+
+/* 详情页：页头左上「‹ 个性化」、名字和一句说明、右边「启用」 */
+.pz-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border: 0;
+  background: none;
+  color: var(--t2);
+  font: 13px var(--sans);
+  padding: 2px 4px 2px 0;
+  border-radius: 6px;
+}
+.pz-back:hover {
+  color: var(--t1);
+}
+.pz-dh {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 6px 0 16px;
+  padding-right: 40px;
+}
+.pz-dh h2 {
+  margin: 0;
+  font: 600 17px/1.35 var(--sans);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pz-dh p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--t3);
+}
+.pz-en {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--t2);
+  flex: none;
+}
+.pz-ftitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 全文的大框、下面一行（已修改 · 时间 · 与默认比较 … N 字）、和默认比较 */
+.set .sa-row.full .pz-col {
+  flex-direction: column;
+  align-items: stretch;
+  margin-top: 0;
+}
+.set textarea.sa-fld.pz-big {
+  height: 280px;
+  resize: vertical;
+  font: 13px/1.6 var(--sans);
+}
+.set textarea.sa-fld.pz-big.pz-folder {
+  height: 210px;
+}
+.set textarea.sa-fld.pz-big[readonly] {
+  background: var(--fill);
+  color: var(--t2);
+}
+.pz-meta,
+.pz-stale {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--t3);
+  margin-top: 6px;
+}
+.pz-meta .sa-lnk,
+.pz-stale .sa-lnk {
+  font-size: 12px;
+}
+.pz-stale {
+  color: var(--t2);
+}
+.pz-sp {
+  flex: 1;
+}
+.pz-cnt {
+  font-variant-numeric: tabular-nums;
+}
+.pz-fmt-tip {
+  margin-top: 6px;
+}
+.pz-diff {
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  overflow: hidden;
+}
+.pz-diff > div {
+  padding: 3px 10px;
+  white-space: pre-wrap;
+}
+.pz-diff .del {
+  background: color-mix(in srgb, var(--red) 10%, transparent);
+}
+.pz-diff .add {
+  background: color-mix(in srgb, var(--green) 12%, transparent);
+}
+.pz-diff .hd {
+  color: var(--t3);
+  background: var(--fill);
+}
+
+/* 叠加顺序：自定义指令 › 课程（无）› 课程 / 机器学习 */
+.pz-chain {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--t2);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.pz-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.pz-chain .ci {
+  color: var(--t3);
+}
+.pz-chain .none {
+  color: var(--t3);
+  text-decoration: line-through;
+}
+
+/* 记忆列表 */
+.pz-memtools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 18px 0 8px;
+}
+.pz-srch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 260px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid var(--line2);
+  background: var(--card);
+  padding: 0 8px;
+  color: var(--t3);
+}
+.pz-srch input {
+  border: 0;
+  outline: 0;
+  background: none;
+  font: 13px var(--sans);
+  color: var(--t1);
+  flex: 1;
+  min-width: 0;
+}
+.pz-mt {
+  font-size: 13px;
+}
+.set .sa-row.pz-mem .sa-cc {
+  opacity: 0;
+}
+.set .sa-row.pz-mem:hover .sa-cc,
+.set .sa-row.pz-mem:focus-within .sa-cc {
+  opacity: 1;
+}
+.set .sa-row.pz-mem.editing {
+  grid-template-columns: 1fr;
+}
+.pz-mem .ib {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  background: none;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  color: var(--t2);
+  padding: 0;
+}
+.pz-mem .ib:hover {
+  background: var(--fill2);
+  color: var(--t1);
+}
+.pz-memedit {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.pz-memedit input {
+  flex: 1;
+  height: 28px;
+  border: 1px solid var(--acc-ring);
+  border-radius: 6px;
+  padding: 0 8px;
+  font: 13px var(--sans);
+  background: var(--card);
+  color: var(--t1);
+  outline: 0;
+  box-shadow: 0 0 0 3px var(--acc-soft);
+}
+.pz-memfoot {
+  margin-top: 10px;
+}
+.pz-ask {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.set .sa-btn.danger {
+  color: var(--red-t, var(--red));
+}
+/* 竖排的那一格里框不跟着 flex 缩成一行高（.sa-row.full .sa-cc .sa-fld 是 flex: 1） */
+.set .sa-row.full .pz-col .sa-fld {
+  flex: none;
+}
+/* 叠加顺序那一行：链条一行放得下，右边一列不限 220 */
+.set .sa-row[data-row='pz-chain'] {
+  grid-template-columns: auto minmax(0, 1fr);
+}

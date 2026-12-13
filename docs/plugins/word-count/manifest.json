@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "字数统计",
+  "version": "1.0.0",
+  "description": "在顶栏显示这一篇有多少字",
+  "icons": { "128": "icon.png" },
+  "background": { "service_worker": "background.js" },
+  "canvas_notes": {
+    "min_app_version": "0.5.21",
+    "acts_on": "app",
+    "permissions": ["notes.active"],
+    "contributes": {
+      "toolbar": [{ "id": "count", "title": "字数统计", "popup": "popup.html" }],
+      "commands": [{ "id": "count", "title": "显示字数" }]
+    }
+  }
+}

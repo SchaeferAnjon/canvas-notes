@@ -76,6 +76,8 @@ export function ActivityBar(props: {
   onMenu?(at: string | null, anchor: HTMLElement): void
   /** 右键菜单开着时对着的那一格：画一圈，看得出菜单在说哪一格 */
   menuOn?: string | null
+  /** 格子下面、底下那几格上面剩下的那一段里放的（窗口最右一列的插件，plugins/bar.tsx 的 RailPlugins）：只用剩下的高，不挤格子 */
+  tail?: React.ReactNode
 }) {
   const t = useT()
   const tipSide = props.side === 'left' ? 'right' : 'left'
@@ -243,7 +245,7 @@ export function ActivityBar(props: {
             {i === lastFoldGroup && moreBtn}
           </div>
         ))}
-      <div className="grow" />
+      <div className="grow">{props.tail}</div>
       {props.bottom}
     </nav>
   )
@@ -285,6 +287,8 @@ export function TitleBar(props: {
   onSearch(): void
   /** 首页右边的「+」（NewEntry，App 交进来） */
   newEntry?: React.ReactNode
+  /** 顶栏插件那一段（plugins/bar.tsx 的 TopPlugins）：设置里选顶栏左边时跟在「+ 新建」后面，选顶栏右边时在「隐藏右栏」左边 */
+  plugins?: { where: 'top-left' | 'top-right'; node: React.ReactNode }
 }) {
   /** 写在提示上的键照命令表（改了跟着变） */
   const K = useKeys()
@@ -306,6 +310,7 @@ export function TitleBar(props: {
         </button>
         {props.newEntry}
       </div>
+      {props.plugins?.where === 'top-left' && props.plugins.node}
       <button className="cmd" aria-label={t('搜索')} data-tip={t('搜索笔记、输入网址或命令')} data-key={K('search') ?? undefined} data-side="below" onClick={props.onSearch}>
         <Codicon name="search" />
         <span className="ph truncate">
@@ -315,6 +320,7 @@ export function TitleBar(props: {
         </span>
         {K('search') && <kbd>{K('search')}</kbd>}
       </button>
+      {props.plugins?.where === 'top-right' && props.plugins.node}
       <div className="tb-right">
         <button className="tb-btn" aria-label={props.rightOpen ? t('隐藏右栏') : t('显示右栏')} aria-pressed={props.rightOpen} data-tip={props.rightOpen ? t('隐藏右栏') : t('显示右栏')} data-key={K('toggle-right') ?? undefined} data-side="below-left" onClick={props.onToggleRight}>
           <Codicon name={props.rightOpen ? 'layout-sidebar-right' : 'layout-sidebar-right-off'} />

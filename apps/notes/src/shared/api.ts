@@ -1,6 +1,6 @@
 /** 主进程和界面之间的接口，preload 按这个暴露成 window.cn */
 
-import type { PageDest } from './plugins/clip'
+import type { PageDest } from '../../plugins/clip/shared'
 import type { AutoApi } from './automation'
 import type { SourcesApi } from './sources'
 import type { AiAct, AiEvent, AiLater, BridgeOp, ChatSide, EngineId, EngineInfo, SideTurnRequest, StoredMsg, TurnRequest, TurnResult } from './agent'
@@ -15,6 +15,7 @@ import type { ConflictKind, ConflictSide } from '@cn/format'
 import type { NoteKind } from './layout'
 import type { DiffResult, DiffSource } from './diff'
 import type { EmbedModelStatus } from './search'
+import type { PersonalApi } from './personal'
 
 export interface VaultInfo {
   path: string
@@ -395,6 +396,8 @@ export interface CnApi {
    * 返回新文件的库内路径和那次提交（AI 的回答下面画「改了1个文件 · 撤回」用）。webUrl 是右栏开着的网址：当前网页不是它时，找开着这个网址的那个标签剪
    */
   clipCurrentPage(webUrl: string | null, dest: PageDest): Promise<{ path: string; commit: CommitInfo | null }>
+  /** 别处抽好正文的一页（官方 Chrome 扩展程序在 Chrome 里抽的）照去处写进库，写法和上面一样 */
+  clipExtracted(page: { url: string; title: string; markdown: string; byline?: string; published?: string }, dest: PageDest): Promise<{ path: string; commit: CommitInfo | null }>
   /** Chrome 的用户（导入登录用） */
   chromeProfiles(): Promise<{ id: string; name: string; account?: string }[]>
   /** 把 Chrome 某个用户的登录状态导入内置浏览器 */
@@ -629,9 +632,8 @@ export interface CnApi {
   /** AI 对话最多同时答几段（1–6，默认 3，设置 › AI）：多出来的排队；改了开着的 AI 面板收到 onAiPrefsChanged */
   aiParallel(): Promise<number>
   aiSetParallel(n: number): Promise<void>
-  /** 给AI的长期说明（设置 › AI）：AI 对话和读 PDF 每一问都带上，记在软件设置目录 ai/settings.json */
-  aiPrompt(): Promise<string>
-  aiSetPrompt(text: string): Promise<void>
+  /** 设置 › 个性化（task-9pkxa）：自定义指令、提示词、记忆、文件夹指令，存在库里（main/personal.ts） */
+  personal: PersonalApi
   /** 输入框底行换了模型、effort（CN-91）：记成设置 › AI「AI 对话」那一行（和换引擎一样，不动默认、梦游、小活），开着的 AI 面板收到 onAiPrefsChanged */
   aiSetChatPick(pick: AiPick): Promise<void>
   /** 「装在别处？指定位置…」（CN-87）：系统选文件框选这家的命令行（或带着它的 App，比如 Codex.app），记在 userData/ai/settings.json、以后排第一个找；
@@ -934,6 +936,8 @@ export interface AiCommitFailed {
 export interface AiAskOpts {
   pick?: { engine: import('./agent').EngineId; model?: string; effort?: string }
   images?: string[]
+  /** 哪个功能问的：自定义指令「用于」照它接（设置 › 个性化）；不给算 / 命令 */
+  feature?: 'cmd' | 'selbar'
 }
 
 export interface AiChange {

@@ -3,13 +3,14 @@
  * 段和段之间 0.85 倍字号（以前被「段落去掉上下边距」那条吃成 0）、大标题 1.15 倍上空 1.6 倍、小标题 1.05 倍上空 1.3 倍、标题下 0.45 倍，
  * 整行公式居中、字大 1.12 倍、上下 0.9 倍，列表缩进 1.4 倍，公式里的汉字用正文的无衬线，列表里夹分数的那行不比别的行高出一截；
  * AI 占满窗口时一行最长 40em（界面字号 13 时 520），整栏居中；「AI 对话字号」放大时间距跟着放大。
+ * 写进笔记以后，AI 块（[!ai]）里的小标题也照这组倍数（用户「按照推荐」），用户自己写的标题、别的提示块里的标题不动。
  * 一律无头（CN_E2E=1）、假 AI 照原样吐用户给的验收目标那段（e2e/fixtures/svm-answer.ts）。
  */
 import { expect, test, type Page } from '@playwright/test'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { launch, openAi, openNote } from './app'
+import { editorText, launch, openAi, openNote, pane, waitSaved } from './app'
 import { MATH_ANSWER } from './fixtures/svm-answer'
 
 const chat = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
@@ -145,6 +146,67 @@ test('AI 占满整个窗口：一行最长 40em（约 37 个字），整栏居�
     // 一行约 37 个字（14 的汉字）
     expect(Math.round(wide.mdW / 14)).toBeGreaterThanOrEqual(35)
     expect(Math.round(wide.mdW / 14)).toBeLessThanOrEqual(38)
+  } finally {
+    await run.close()
+  }
+})
+
+test('写进笔记的 AI 块：小标题比正文大一号、上面多空一截，用户自己写的标题和别的提示块里的标题不变；打开再保存文件一个字节不变', async () => {
+  const NOTE = '机器学习/SVM 复习.md'
+  const body = '# SVM 复习\n\n### 我的小标题\n\n间隔、支持向量。\n\n> [!note] 提示\n> ### 提示里的标题\n> 先看课本第三章。\n'
+  const run = await launch({ [NOTE]: body }, { CN_AI_FAKE: '1', CN_FAKE_SCRIPT: script(), CN_FAKE_SAY_MS: '0' })
+  const { page, vault } = run
+  try {
+    await openNote(page, 'SVM 复习')
+    /** 编辑器里一行标题：字号、行高、和上下两行字之间的空（中间那个空行的高） */
+    const head = (text: string) =>
+      pane(page)
+        .locator('.cm-content > .cm-line.cm-h', { hasText: text })
+        .first()
+        .evaluate((el) => {
+          const r = el.getBoundingClientRect()
+          const prev = el.previousElementSibling!.getBoundingClientRect()
+          const next = el.nextElementSibling!.getBoundingClientRect()
+          const body = getComputedStyle(el.closest('.cm-content')!).fontSize
+          return { fs: parseFloat(getComputedStyle(el).fontSize), body: parseFloat(body), h: r.height, above: prev.height, below: next.height, cls: el.className }
+        })
+    const mine = await head('我的小标题')
+    const tip = await head('提示里的标题')
+    expect(mine.fs).toBe(mine.body)
+    expect(tip.fs).toBe(tip.body)
+
+    await openAi(page)
+    await ask(page, '讲讲软间隔')
+    const msg = chat(page).getByTestId('ai-msg').last()
+    await msg.hover()
+    await msg.getByRole('button', { name: '插进文档' }).click()
+    await expect.poll(() => editorText(page)).toContain('### 第四步')
+    await waitSaved(page)
+
+    const near = (v: number, want: number, tol = 1) => expect(Math.abs(v - want), `${v} 应约等于 ${want}`).toBeLessThanOrEqual(tol)
+    // AI 块里的小标题：比正文至少大 2 像素（1.14 倍，15 时 17；用户「只大不到 1 个像素等于没改」），上面空 1.3 倍小标题字号（约 22），下面 0.45 倍正文（约 7）
+    const ai = await head('第四步')
+    expect(ai.cls).toContain('cm-callout-ai')
+    near(ai.fs, ai.body * 1.14, 0.2)
+    expect(ai.fs - ai.body).toBeGreaterThanOrEqual(2)
+    near(ai.above, ai.body * 1.14 * 1.3)
+    near(ai.below, ai.body * 0.45)
+    // 大标题（##）照旧比小标题大
+    const big = await head('支持向量机的扩展')
+    expect(big.fs).toBeGreaterThan(ai.fs)
+    // 用户自己写的标题、别的提示块里的标题：一点没变
+    expect(await head('我的小标题')).toEqual(mine)
+    expect(await head('提示里的标题')).toEqual(tip)
+
+    // 打开再保存：关掉再开、点进去打一个字再删掉，文件一个字节不变
+    const saved = readFileSync(join(vault, NOTE))
+    await openNote(page, 'SVM 复习')
+    await pane(page).locator('.cm-content').click({ position: { x: 30, y: 10 } })
+    await page.keyboard.press('End')
+    await page.keyboard.type('x')
+    await page.keyboard.press('Backspace')
+    await waitSaved(page)
+    expect(readFileSync(join(vault, NOTE)).equals(saved)).toBe(true)
   } finally {
     await run.close()
   }

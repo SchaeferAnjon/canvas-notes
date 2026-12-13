@@ -912,3 +912,102 @@ button.ps-row:disabled {
     padding-right: 0;
   }
 }
+
+/* ---------- 顶栏、窗口最右一列的插件（plugins/bar.tsx，2026-12-12 设计页「插件放哪和插件规范」） ---------- */
+/* 一颗 28 × 26、间隔 2，和网页栏那一排一样大；顶栏右边：拼图贴着「隐藏右栏」左边 8，从右往左排 */
+.tb-plugs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+/* 离「+ 新建」、离「隐藏右栏」的 8 是标题栏自己的间隔（.titlebar 的 gap，@cn/design ui.css） */
+.tb-plugs.top-right {
+  margin-left: auto;
+}
+.tb-plugs.top-right + .tb-right {
+  margin-left: 0;
+}
+.tb-plugs .tb-btn {
+  position: relative;
+}
+.tb-plugs .tb-btn.on {
+  background: var(--fill2);
+}
+[data-frame='b'][data-winbg='photo'] .frame-b .titlebar .tb-plugs .tb-btn.on {
+  background: rgba(255, 255, 255, 0.16);
+}
+/* 顶栏左边连拼图都放不下：「+ 新建」收成「+」（同标签条窄的时候「2 个标签页」只写「2」） */
+.titlebar.ne-fold .ne .ne-plus > span {
+  display: none;
+}
+.titlebar.ne-fold .ne .ne-plus {
+  padding: 0 6px;
+}
+/* 窗口最右一列：「历史」下面一道短横线，一格 34、图标 20，只用剩下的高 */
+.abar > .grow:has(> .rail-plugs) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.rail-plugs {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden;
+  padding-top: 2px;
+}
+.rail-plugs > .ab-sep {
+  margin: 4px 0 6px;
+}
+.rail-plugs .ab {
+  position: relative;
+}
+/* 顶栏、最右一列点开的小窗：挂在 body 上，贴着图标摆 */
+.plug-pop.bar-pop {
+  position: fixed;
+  right: auto;
+  z-index: 60;
+  max-height: calc(100vh - 96px);
+}
+.plug-pop.bar-pop.free > .wpop {
+  position: static;
+}
+.ps-none {
+  padding: 14px 14px 16px;
+  color: var(--t2);
+}
+/* 能力小块：图标加字，20 高、圆角 5、--fill2 底（插件页设计「已安装」做法 1） */
+.caps {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.caps .cap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 5px;
+  background: var(--fill2);
+  color: var(--t2);
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
+  cursor: default;
+}
+/* 设置 › 插件「位置」一组：每个插件一行，名字前面彩色图标 18 */
+.plug-place-lb {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+/* 每个插件那一块的头：名字、「画布笔记自带」、能力小块 */
+.plug-set h4 .caps {
+  margin-left: 8px;
+  vertical-align: 1px;
+}

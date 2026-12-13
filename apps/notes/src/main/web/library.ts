@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
-import { normalizeNote, normalizeTags } from '../../shared/plugins/bookmarks'
+import { normalizeNote, normalizeTags } from '@cn/plugin-api'
 import { logDropped } from '../crash-log'
 import type { Bookmark, HistoryEntry } from '../../shared/web-api'
 import { atomicWriteSync } from '@cn/atomic'

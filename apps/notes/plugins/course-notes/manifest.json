@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "课程笔记",
+  "version": "1.0.0",
+  "description": "在课程网页上按周勾选视频、阅读、Jupyter Notebook，每一项生成一篇按时间分段的笔记，写完照写作规范自检。",
+  "host_permissions": ["<all_urls>"],
+  "canvas_notes": {
+    "acts_on": "web",
+    "run": "in-app",
+    "permissions": ["notes.read", "notes.write", "ai"],
+    "main": "main/index.ts",
+    "app": "app/index.tsx",
+    "prompts": [{ "id": "spec", "name": "课程笔记写作规范", "uses": ["课程笔记"] }]
+  }
+}

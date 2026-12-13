@@ -11,6 +11,10 @@ import { blockInsertPos } from '../insert-point'
 import { nextIsCard } from '../../shared/insert-block'
 import { cellImageInto } from '../table-edit'
 import { clipText } from '@cn/ai-chat/paste'
+import { FIG_MIME, type FigDrag } from '../../shared/ai-fig'
+import { figFile, figLine } from '../ai-fig'
+import { app } from '../ctx/actions'
+import { t } from '../../shared/i18n'
 
 /** 落在哪一行就插在那一段后面（落在空行上就插在空行处），前后各空一行；插在最后时以换行结尾 */
 export function blockInsert(doc: Text, pos: number, text: string): { from: number; insert: string } {
@@ -195,10 +199,48 @@ export function docImageDrop(notePath: () => string, onNotice: (t: string) => vo
     if (/^https?:/i.test(c.url)) webImgClipped(notePath(), md, c.url)
     return true
   }
+  /**
+   * AI 回答里的图拖进来（task-5rk3i，同网页里的图拖进来这一套：插入线、落在哪一段后面）：先存成库里的 .html（挨着这篇），
+   * 再在落点那一段后面写一行 ![可视化 · 标题](…)；底栏「已插入「标题」· 撤销」
+   */
+  const dropFig = (view: EditorView, raw: string, pos: number): boolean => {
+    let d: FigDrag
+    try {
+      d = JSON.parse(raw) as FigDrag
+    } catch {
+      return false
+    }
+    const id = ++seq
+    const at = anchorOf(view.state, pos, 'drop')
+    view.dispatch({ effects: addPending.of({ id, at, urls: [''] }) })
+    void figFile(d, notePath())
+      .then((f) => {
+        const now = view.state.field(pendingField).find((x) => x.id === id)?.at ?? at
+        const ins = blockInsert(view.state.doc, now, figLine(notePath(), f))
+        view.dispatch({ changes: ins, effects: updatePending.of({ id, done: true }), userEvent: 'input.drop', annotations: hiddenOk.of(true), scrollIntoView: true })
+        const line = ins.insert.trim()
+        app().toast({
+          text: t('已插入「{name}」', { name: f.title }),
+          icon: 'graph',
+          undo: () => {
+            const i = view.state.doc.toString().indexOf(line, Math.max(0, ins.from - 4))
+            if (i >= 0) view.dispatch({ changes: { from: i, to: i + line.length }, userEvent: 'delete', annotations: hiddenOk.of(true) })
+          },
+        })
+      })
+      .catch((e: unknown) => view.dispatch({ effects: updatePending.of({ id, error: String((e as Error)?.message ?? e) }) }))
+    return true
+  }
   const types = (dt: DataTransfer | null) => Array.from(dt?.types ?? [])
   const over = (view: EditorView, e: DragEvent, x: number, y: number): boolean => {
     if (view.state.readOnly || !e.dataTransfer) return false
     const ts = types(e.dataTransfer)
+    if (ts.includes(FIG_MIME)) {
+      e.preventDefault()
+      e.dataTransfer.dropEffect = 'copy'
+      dropLine(view, x, y)
+      return true
+    }
     const web = webAnyLive()
     if (!web && !ts.some((t) => t === 'Files' || t === 'text/html' || t === 'text/uri-list')) return false
     e.preventDefault()
@@ -209,6 +251,11 @@ export function docImageDrop(notePath: () => string, onNotice: (t: string) => vo
   const drop = (view: EditorView, e: DragEvent, pos: number): boolean => {
     hideDropLine(view)
     if (view.state.readOnly || !e.dataTransfer) return false
+    const fig = e.dataTransfer.getData(FIG_MIME)
+    if (fig) {
+      e.preventDefault()
+      return dropFig(view, fig, pos)
+    }
     if (webTextLive()) {
       e.preventDefault()
       return dropText(view, pos)

@@ -49,6 +49,7 @@ import { NewBelow, useFollow } from '@cn/ai-chat/follow'
 import { t as tNow } from '../../shared/i18n'
 import { titleOf } from '../../shared/layout'
 import * as R from './store'
+import { openUsed } from '../settings/jump'
 import type { DiffSource } from '../../shared/diff'
 import { type Ctx, slashGroups, type SlashItem } from '../../shared/ai-cmds'
 import { useAiCmds } from '../commands/store'
@@ -657,6 +658,7 @@ export function ReadingAi(props: {
           return (
             <Msg
               place={replyPlace}
+              pdf={pdf}
               conv={`reading:${pdf}`}
               chatKey={readKey(pdf)}
               key={m.id}
@@ -842,6 +844,8 @@ export function ReadingAi(props: {
 
 function Msg(p: {
   m: ReadingMsg
+  /** 这份 PDF（「已记住」撤销时改这条消息） */
+  pdf: string
   /** 回答下面那排这一处（快捷回复按它排，存成快捷回复勾上它） */
   place: ReplyPlace
   /** 回答里认名字时「不是这篇」记在哪段对话上（task-3e53q） */
@@ -926,6 +930,12 @@ function Msg(p: {
           onContextMenu={(e) => m.text && onMessageMenu(e, withoutVizMark(m.text).text, { ...(m.by ? { by: m.by } : {}), key: p.chatKey, msg: m.id })}
           // 出错的那条不写「✓ 读了第几页」：没答出来，下面红字说为什么
           head={m.text && !m.error && m.read ? { read: m.read, ok: m.page !== 0, ...(m.by ? { by: m.by } : {}) } : null}
+          // 这一问带了什么（「指令 N · 记忆 N」，点开看）、AI 记下的（「已记住：…… 撤销 · 管理」）：和 AI 对话同一份（@cn/ai-chat used.tsx）
+          used={m.text && !m.error ? (m.used ?? null) : null}
+          onUsed={openUsed}
+          remembered={m.remembered ?? null}
+          onRememberedUndo={(rid) => void R.undoRemembered(p.pdf, m.id, rid)}
+          onRememberedManage={() => openUsed('memory')}
           // AI 动手的每一步（DESIGN.v3 2.3）：在做转圈、做完绿勾、出错红叉跟原因；全能模式下它自己跑命令、写文件也写成人话
           {...(m.steps ? { steps: m.steps } : {})}
           thinking={!m.text && !m.error && !m.cant && !m.steps?.length ? '正在想…' : null}

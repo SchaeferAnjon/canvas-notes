@@ -4,7 +4,9 @@ import type { ExtensionInfo } from './web-api'
 export const FROM_STORE = 'Chrome 应用商店'
 
 /** 从用户的 Chrome 导入的（不是从商店装的） */
-export const importedFromChrome = (x: Pick<ExtensionInfo, 'from'>): boolean => !!x.from && x.from !== FROM_STORE
+/** 开发者模式「加载已解压的插件」装的（照 Chrome 的叫法写来源） */
+export const FROM_FOLDER = '本机文件夹'
+export const importedFromChrome = (x: Pick<ExtensionInfo, 'from'>): boolean => !!x.from && x.from !== FROM_STORE && x.from !== FROM_FOLDER
 
 /** 内置浏览器没有、插件却要用的 chrome.* 接口：权限名 → 中文说明（插件面板里显示） */
 export const API_LABELS: Record<string, string> = {
@@ -161,5 +163,22 @@ export function permissionIncrease(old: PermissionManifest, next: PermissionMani
       return bare === base || bare.endsWith(`.${base}`)
     })
   for (const h of newHosts) if (!covered(h)) out.push(`*://${h}/*`)
+  return out
+}
+
+/**
+ * 装插件时那一张「能动网页」那一组（照 Chrome 装插件时的提示：Chromium PermissionMessageProvider）：
+ * 能读改所有网站是一行（all，标红）；不然每个网站一行（最多列 3 个，多的并成「等 N 个网站」）；再加有提示的接口权限各一行。
+ * 什么都不要是空的（画成「不动网页」）
+ */
+export function installWebLines(m: PermissionManifest, lang: WarnLang = 'zh'): { text: string; all: boolean }[] {
+  const hosts = hostsOf(m)
+  const out: { text: string; all: boolean }[] = []
+  if (hosts.some(allHosts)) out.push({ text: permissionWarningIn('<all_urls>', lang), all: true })
+  else if (hosts.length > 3) {
+    for (const h of hosts.slice(0, 2)) out.push({ text: permissionWarningIn(`*://${h}/`, lang), all: false })
+    out.push({ text: lang === 'en' ? `Read and change your data on ${hosts.length - 2} more sites` : `读取和更改你在另外 ${hosts.length - 2} 个网站上的数据`, all: false })
+  } else for (const h of hosts) out.push({ text: permissionWarningIn(`*://${h}/`, lang), all: false })
+  for (const p of new Set(apisOf(m).map((x) => permissionWarningIn(x, lang)))) if (!out.some((o) => o.text === p)) out.push({ text: p, all: false })
   return out
 }

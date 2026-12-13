@@ -10,6 +10,7 @@ import { MEETCAPTION } from './en/meetcaption'
 import { FEEDS } from './en/feeds'
 import { COURSE_NOTES } from './en/course-notes'
 import { CHROME_EXT } from './en/chrome-ext'
+import { PLUGIN_STORE } from './en/plugin-store'
 import { SETTINGS } from './en/settings'
 import { PALETTE } from './en/palette'
 import { SHELL } from './en/shell'
@@ -48,6 +49,7 @@ import { RELATED } from './en/related'
 import { FEYNMAN_BOARD } from './en/feynman-board'
 import { GROWTH } from './en/growth'
 import { MCP } from './en/mcp'
+import { PERSONAL } from './en/personal'
 import { AI_SOURCES } from './en/ai-sources'
 import { REPLIES } from './en/replies'
 import { ANSWER_SITES } from './en/answer-sites'
@@ -114,6 +116,8 @@ export const EN_PARTS: Readonly<Record<string, Table>> = {
   growth: GROWTH,
   // 设置 › 对外接口（task-av5t8）
   mcp: MCP,
+  // 设置 › 个性化（task-9pkxa）
+  personal: PERSONAL,
   // 没装 Claude Code 时的 AI（task-587os）
   'ai-sources': AI_SOURCES,
   // ParaRead 联动（画布笔记这一侧）：划线带含义、ParaRead 组件、划线颜色
@@ -125,6 +129,8 @@ export const EN_PARTS: Readonly<Record<string, Table>> = {
   'course-notes': COURSE_NOTES,
   // 官方 Chrome 扩展程序（task-katl3）
   'chrome-ext': CHROME_EXT,
+  // 插件商店：插件页「发现」、插件详情（task-s90cv）
+  'plugin-store': PLUGIN_STORE,
   // 别处的 AI 对话记笔记开关（2026-11-24）
   'ai-note-chat': AI_NOTE_CHAT,
 }

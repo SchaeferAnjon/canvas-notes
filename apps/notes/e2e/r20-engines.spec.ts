@@ -108,7 +108,13 @@ test('设置 › AI：默认和五个功能都是先选家、再选模型、再�
     await expect(chat(page).getByTestId('ai-effort')).toHaveText('Low')
     const msg = await ask(page, '你用的什么模型')
     await expect(msg.locator('.txt')).toHaveText('模型：sonnet，effort：low（Claude Code）', { timeout: 15_000 })
-    await expect(msg.locator('.read')).toHaveText('Claude Code · Sonnet · Low')
+    // 回答头：谁答的那一段，后面跟「指令 2」（task-9pkxa：软件自带的「讲解的写法」「出图」，用于 AI 对话；库里没写自定义指令、文件夹指令，没有记忆）
+    await expect(msg.locator('.read .by')).toHaveText('Claude Code · Sonnet · Low')
+    await expect(msg.getByTestId('ai-used')).toHaveText('指令 2')
+    await msg.getByTestId('ai-used').click()
+    await expect(msg.getByTestId('ai-used-row').locator('b')).toHaveText(['讲解的写法', '出图'])
+    await page.keyboard.press('Escape')
+    await expect(msg.getByTestId('ai-used-pop')).toHaveCount(0)
 
     // 默认换成 Codex · GPT-6.1 Terra：跟默认的那几行（看图问除外）当场写着
     await openAiSettings(page)
@@ -180,7 +186,7 @@ test('模型列表从命令行自动拉：假 Claude Code 报的模型名进菜�
     const msg = await ask(page, '你用的什么模型')
     await expect(msg.locator('.txt')).toHaveText('模型：sonnet，effort：low（Claude Code）', { timeout: 15_000 })
     // 回答头上用拉到的模型名
-    await expect(msg.locator('.read')).toHaveText('Claude Code · Sonnet 9 · Low')
+    await expect(msg.locator('.read .by')).toHaveText('Claude Code · Sonnet 9 · Low')
 
     // 换成 Codex：模型菜单是它报的
     await chat(page).getByTestId('ai-engine').click()

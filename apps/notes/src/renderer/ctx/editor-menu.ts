@@ -23,7 +23,7 @@ import { openPageLink } from '../page-link'
 import { runDocCmd } from '../sel-bar/doc'
 import { linkAt, type LinkHit } from '../link-at'
 import { tableCtxAt } from '../table-ctx'
-import { trScopeOn } from '../plugins/translate/shared'
+import { trScopeOn } from '../plugins/services'
 
 // 点着的是哪个链接（认法单放在 link-at.ts，表格格子里 ⌘点也用它）
 export { linkAt, type LinkHit }

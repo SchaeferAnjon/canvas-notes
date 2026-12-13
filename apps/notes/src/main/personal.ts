@@ -1,0 +1,502 @@
+/**
+ * 设置 › 个性化在主进程这一半（task-9pkxa）：自定义指令、改过的提示词、记忆、文件夹指令都存在库里（shared/personal.ts 的存法），
+ * 各功能拿「当前生效的那一份」都走这里：
+ * - promptNow(id)：一段提示词现在生效的字（关了是空串；改过的是库里那份；没改过的是 shared/prompts.ts 的默认）；
+ * - customFor(feature)：自定义指令带不带进这个功能（「更改」里勾的那几项），带就给原文；
+ * - personalHead(feature, path)：拼在一问最前面的那几段（自定义指令、文件夹指令、记忆）和回答头「指令 N · 记忆 N」要的那张单子。
+ * 读文件按修改时间缓存（几个小文件，每问都读）；写都是原子写；库里这几样被外面改了（iPad 同步下来、别的编辑器）发 personal:changed，设置页当场跟上。
+ * 第一次打开新版：这台 Mac 上存着的自定义指令（软件设置目录 ai/settings.json 的 prompt）和课程笔记写作规范（plugins/course-notes/spec.txt）
+ * 搬进库里，原处的不删。
+ */
+import { app, type BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { existsSync, type FSWatcher, readdirSync, readFileSync, statSync, watch } from 'node:fs'
+import { mkdir, unlink } from 'node:fs/promises'
+import { dirname, join, relative, sep } from 'node:path'
+import { atomicWrite } from '@cn/atomic'
+import type { AnswerUsed, UsedRow } from '@cn/ai-chat/host'
+import { AI_DIR, PROMPTS, promptDef, promptPath, textHash } from '../shared/prompts'
+import {
+  appendMemory,
+  CUSTOM_PATH,
+  customLine,
+  editMemory,
+  type Feature,
+  FOLDER_FILE,
+  folderChain,
+  folderFile,
+  folderLine,
+  importMemories,
+  type Memory,
+  MEMORY_PATH,
+  memoriesLine,
+  memoryLine,
+  memoryRefusal,
+  normalizePersonal,
+  type PersonalSettings,
+  type PersonalSnapshot,
+  type PersonalPrompt,
+  parseMemories,
+  SETTINGS_PATH,
+} from '../shared/personal'
+import { t } from '../shared/i18n'
+
+export interface PersonalDeps {
+  root(): string | null
+  win(): BrowserWindow | null
+  /** 这台 Mac 上以前存的自定义指令（搬进库里用） */
+  oldCustom(): string
+  /** 软件设置目录（以前课程笔记写作规范存在 plugins/course-notes/spec.txt） */
+  userData: string
+}
+
+let deps: PersonalDeps | null = null
+
+const root = () => deps?.root() ?? null
+const abs = (r: string, rel: string) => join(r, ...rel.split('/'))
+
+// ---------- 读（按修改时间缓存） ----------
+
+const cache = new Map<string, { mtime: number; size: number; text: string | null }>()
+
+/** 库里一个文件的字；没有是 null */
+function readRel(rel: string): string | null {
+  const r = root()
+  if (!r) return null
+  const p = abs(r, rel)
+  let st
+  try {
+    st = statSync(p)
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT' || (e as NodeJS.ErrnoException).code === 'ENOTDIR') {
+      cache.delete(p)
+      return null
+    }
+    throw e
+  }
+  const c = cache.get(p)
+  if (c && c.mtime === st.mtimeMs && c.size === st.size) return c.text
+  const text = readFileSync(p, 'utf8')
+  cache.set(p, { mtime: st.mtimeMs, size: st.size, text })
+  return text
+}
+
+async function writeRel(rel: string, text: string) {
+  const r = root()
+  if (!r) throw new Error(t('未打开库'))
+  const p = abs(r, rel)
+  await mkdir(dirname(p), { recursive: true })
+  await atomicWrite(p, text)
+  cache.delete(p)
+  mine.set(rel, Date.now())
+}
+
+async function removeRel(rel: string) {
+  const r = root()
+  if (!r) return
+  try {
+    await unlink(abs(r, rel))
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
+  }
+  cache.delete(abs(r, rel))
+  mine.set(rel, Date.now())
+}
+
+export function personalSettings(): PersonalSettings {
+  migrate()
+  const raw = readRel(SETTINGS_PATH)
+  if (raw === null) return normalizePersonal({})
+  try {
+    return normalizePersonal(JSON.parse(raw))
+  } catch {
+    // 手改坏了：照默认用，不覆盖那个文件（用户可能正在改）
+    return normalizePersonal({})
+  }
+}
+
+/** 改开关：只合进去改的那几项，写回 设置.json（两格缩进，好读、好合并） */
+async function patchSettings(f: (s: PersonalSettings) => PersonalSettings) {
+  const next = f(personalSettings())
+  await writeRel(SETTINGS_PATH, JSON.stringify(next, null, 2) + '\n')
+}
+
+// ---------- 提示词 ----------
+
+/** 一段提示词现在生效的字：关了是空串；只能查看的那几段永远是默认 */
+export function promptNow(id: string): string {
+  const def = promptDef(id)
+  if (!def) throw new Error(`没有登记这段提示词：${id}`)
+  if (def.kind !== 'edit') return def.text
+  const s = personalSettings().prompts[id]
+  if (s?.on === false) return ''
+  return readRel(promptPath(def)) ?? def.text
+}
+
+/** 自定义指令：开着、这个功能勾着、写了字才给原文 */
+export function customFor(feature: Feature): string {
+  const s = personalSettings()
+  if (!s.custom.on || !s.custom.uses.includes(feature)) return ''
+  return (readRel(CUSTOM_PATH) ?? '').trim()
+}
+
+/** 系统提示后面接自定义指令（梦游、出卡、视频提问、选中工具栏、/ 命令、翻译、课程笔记这些一问一答的） */
+export const withCustom = (system: string, feature: Feature) => {
+  const c = customFor(feature)
+  return c ? `${system}\n\n${customLine(c)}` : system
+}
+
+export function memoriesNow(): Memory[] {
+  return parseMemories(readRel(MEMORY_PATH) ?? '')
+}
+
+/** 这一篇往上每一层写了、开着的文件夹指令（越靠后越近、越优先） */
+export function folderRules(path: string | null | undefined): { folder: string; text: string }[] {
+  const off = personalSettings().folders
+  const out: { folder: string; text: string }[] = []
+  for (const f of folderChain(path)) {
+    if (off[f] === false) continue
+    const text = (readRel(folderFile(f)) ?? '').trim()
+    if (text) out.push({ folder: f, text })
+  }
+  return out
+}
+
+/** 记忆最多带多少条进一问（太长费钱；新的在后面，取最近的） */
+const MEMORY_MAX = 60
+
+/** 开头一句（列表的「- 」不要） */
+const firstLine = (s: string) => s.split('\n').map((l) => l.trim().replace(/^[-*]\s+/, '')).find(Boolean)?.slice(0, 80) ?? ''
+
+/**
+ * 一问最前面的那几段：自定义指令、文件夹指令（chat、pdf 这类有当前文档的）、记忆（AI 对话、读 PDF、iPhone / iPad），
+ * 和回答头要的单子（用到的提示词照这个功能在登记表里的「用于」）
+ */
+export function personalHead(feature: Feature, path: string | null | undefined, o: { memory?: boolean; usesLabel?: string } = {}): { text: string; used: AnswerUsed } {
+  const s = personalSettings()
+  const rows: UsedRow[] = []
+  const parts: string[] = []
+  const custom = customFor(feature)
+  if (custom) {
+    parts.push(customLine(custom))
+    rows.push({ kind: 'custom', key: 'custom', lines: [firstLine(custom)] })
+  }
+  for (const f of folderRules(path)) {
+    parts.push(folderLine(f.folder, f.text))
+    rows.push({ kind: 'folder', key: `folder:${f.folder}`, name: f.folder.split('/').join(' / '), lines: [firstLine(f.text)] })
+  }
+  const label = o.usesLabel ?? (feature === 'chat' ? 'AI 对话' : feature === 'pdf' ? '读 PDF' : '')
+  for (const p of PROMPTS) {
+    if (p.kind !== 'edit' || !label || !p.uses.includes(label)) continue
+    const text = promptNow(p.id)
+    if (!text) continue
+    rows.push({ kind: 'prompt', key: `prompt:${p.id}`, name: p.name, mod: text !== p.text, lines: [firstLine(text.replace(/^【[^】]*】\s*/, ''))] })
+  }
+  let memories = 0
+  if (o.memory !== false && s.memory.gen) {
+    const list = memoriesNow().slice(-MEMORY_MAX).map((m) => m.text)
+    if (list.length) {
+      parts.push(memoriesLine(list))
+      memories = list.length
+      rows.push({ kind: 'memory', key: 'memory', count: list.length, lines: list.slice(-3).reverse() })
+    }
+  }
+  const formats = PROMPTS.filter((p) => p.kind === 'format').length
+  return { text: parts.join('\n'), used: { rules: rows.filter((r) => r.kind !== 'memory').length, memories, formats, rows } }
+}
+
+// ---------- 记忆的写 ----------
+
+const today = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** 记一条（AI 的 memory_add、设置页「添加」、导入）：开关、敏感话题在这里把关；返回新的那条 */
+export async function memoryAdd(text: string, from: string, o: { force?: boolean } = {}): Promise<Memory> {
+  const s = personalSettings()
+  if (!o.force && !s.memory.gen) throw new Error(t('「从对话中生成记忆」已关闭'))
+  const why = memoryRefusal(text, o.force ? true : s.memory.sens)
+  if (why === 'empty') throw new Error(t('记忆不能为空'))
+  if (why === 'never') throw new Error(t('身份证号、银行卡号、密码不记'))
+  if (why === 'sensitive') throw new Error(t('「记住敏感话题」已关闭：健康、宗教、政治等话题不记'))
+  const md = readRel(MEMORY_PATH) ?? ''
+  const line = memoryLine(text, today(), from)
+  const before = new Set(parseMemories(md).map((m) => m.id))
+  const next = appendMemory(md, line)
+  await writeRel(MEMORY_PATH, next)
+  changed()
+  return parseMemories(next).find((m) => !before.has(m.id))!
+}
+
+/** 改一条（null 是删）；找不到那一条报错 */
+export async function memoryEdit(id: string, text: string | null) {
+  const md = readRel(MEMORY_PATH) ?? ''
+  const next = editMemory(md, id, text)
+  if (next === md) throw new Error(t('这条记忆已经不在了'))
+  await writeRel(MEMORY_PATH, next)
+  changed()
+}
+
+/** 按话忘一条（AI 的 memory_forget）：字最像的那一条（包含要忘的那几个字） */
+export async function memoryForget(what: string): Promise<Memory | null> {
+  const q = what.trim()
+  if (!q) return null
+  const hit = memoriesNow().find((m) => m.text === q) ?? memoriesNow().find((m) => m.text.includes(q) || q.includes(m.text))
+  if (!hit) return null
+  await memoryEdit(hit.id, null)
+  return hit
+}
+
+// ---------- 以前的对话 ----------
+
+export type ChatsSearch = (q: string) => { label: string; at: number; ask: string; answer: string }[]
+let searchChats: ChatsSearch = () => []
+export const setChatsSearch = (f: ChatsSearch) => (searchChats = f)
+export const chatsSearch = (q: string) => searchChats(q)
+
+// ---------- 文件夹指令 ----------
+
+const SKIP = new Set(['.git', 'node_modules', '.trash', '.obsidian', '.canvas-notes'])
+
+/** 库里写了文件夹指令的文件夹（按路径排） */
+export function folderList(): { folder: string; text: string; on: boolean }[] {
+  const r = root()
+  if (!r) return []
+  const off = personalSettings().folders
+  const out: { folder: string; text: string; on: boolean }[] = []
+  const walk = (dir: string, depth: number) => {
+    if (depth > 12) return
+    let ents
+    try {
+      ents = readdirSync(dir, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const e of ents) {
+      if (e.isDirectory() && !SKIP.has(e.name) && !e.name.startsWith('.')) walk(join(dir, e.name), depth + 1)
+      else if (e.isFile() && e.name === FOLDER_FILE) {
+        const folder = relative(r, dir).split(sep).join('/')
+        if (!folder) continue
+        out.push({ folder, text: readRel(folderFile(folder)) ?? '', on: off[folder] !== false })
+      }
+    }
+  }
+  walk(r, 0)
+  return out.sort((a, b) => a.folder.localeCompare(b.folder, 'zh'))
+}
+
+const okFolder = (f: unknown): string => {
+  if (typeof f !== 'string') throw new Error(t('文件夹不对'))
+  const x = f.trim().replace(/^\/+|\/+$/g, '')
+  if (!x || x.split('/').some((p) => !p || p === '..' || p.startsWith('.'))) throw new Error(t('文件夹不对'))
+  const r = root()
+  if (!r || !existsSync(abs(r, x))) throw new Error(t('库里没有这个文件夹'))
+  return x
+}
+
+// ---------- 搬家（第一次打开新版） ----------
+
+let migrated: string | null = null
+function migrate() {
+  const r = root()
+  if (!r || migrated === r || !deps) return
+  migrated = r
+  const old = deps.oldCustom()
+  if (old.trim() && readRel(CUSTOM_PATH) === null) void writeRel(CUSTOM_PATH, old).catch((e) => console.error('自定义指令搬进库里没成', e))
+  const spec = join(deps.userData, 'plugins', 'course-notes', 'spec.txt')
+  const def = promptDef('course-notes:spec')!
+  if (existsSync(spec) && readRel(promptPath(def)) === null) {
+    const text = readFileSync(spec, 'utf8')
+    if (text.trim() && text.trim() !== def.text.trim())
+      void writeRel(promptPath(def), text)
+        .then(() => patchSettings((s) => ({ ...s, prompts: { ...s.prompts, [def.id]: { ...s.prompts[def.id], base: textHash(def.text), at: Date.now() } } })))
+        .catch((e) => console.error('课程笔记写作规范搬进库里没成', e))
+  }
+}
+
+// ---------- 给设置页的整份 ----------
+
+export function snapshot(): PersonalSnapshot {
+  const s = personalSettings()
+  return {
+    settings: s,
+    custom: readRel(CUSTOM_PATH) ?? '',
+    prompts: PROMPTS.filter((p) => p.kind !== 'frame').map((p) => {
+      const own = p.kind === 'edit' ? readRel(promptPath(p)) : null
+      const st = s.prompts[p.id]
+      return {
+        id: p.id,
+        name: p.name,
+        kind: p.kind as PersonalPrompt['kind'],
+        uses: p.uses,
+        ...(p.plugin ? { plugin: p.plugin } : {}),
+        text: own ?? p.text,
+        def: p.text,
+        modified: own !== null && own !== p.text,
+        on: st?.on !== false,
+        ...(st?.at ? { at: st.at } : {}),
+        stale: own !== null && !!st?.base && st.base !== textHash(p.text),
+      }
+    }),
+    memories: memoriesNow(),
+    folders: folderList(),
+  }
+}
+
+// ---------- 外面改了：设置页跟上 ----------
+
+/** 自己刚写的（watch 报回来时不算外面改的） */
+const mine = new Map<string, number>()
+let watcher: FSWatcher | null = null
+let watching: string | null = null
+let tick: NodeJS.Timeout | null = null
+
+function changed() {
+  if (tick) clearTimeout(tick)
+  tick = setTimeout(() => {
+    tick = null
+    deps?.win()?.webContents.send('personal:changed')
+  }, 120)
+}
+
+/** 开了库、换了库：盯着库里的这几样 */
+export function watchPersonal() {
+  const r = root()
+  if (r === watching) return
+  watcher?.close()
+  watcher = null
+  watching = r
+  if (!r) return
+  try {
+    watcher = watch(r, { recursive: true }, (_e, filename) => {
+      if (!filename) return
+      const rel = filename.split(sep).join('/')
+      if (!rel.startsWith(AI_DIR + '/') && !rel.endsWith('/' + FOLDER_FILE)) return
+      const at = mine.get(rel)
+      if (at && Date.now() - at < 1500) return
+      changed()
+    })
+  } catch (e) {
+    console.error('盯个性化的文件没成', e)
+  }
+}
+
+// ---------- 给界面的 ----------
+
+const str = (v: unknown, max = 100_000) => {
+  if (typeof v !== 'string' || v.length > max) throw new Error(t('参数不对'))
+  return v
+}
+
+/** 只接上库（单元测试用；软件里 setupPersonal 一起登记给界面的） */
+export function bindPersonal(d: PersonalDeps) {
+  deps = d
+  migrated = null
+  cache.clear()
+}
+
+export function setupPersonal(d: PersonalDeps) {
+  bindPersonal(d)
+  ipcMain.handle('personal:get', () => (watchPersonal(), snapshot()))
+  ipcMain.handle('personal:setCustom', async (_e, text: unknown) => {
+    await writeRel(CUSTOM_PATH, str(text))
+  })
+  ipcMain.handle('personal:setSettings', async (_e, patch: unknown) => {
+    if (!patch || typeof patch !== 'object') throw new Error(t('参数不对'))
+    const p = patch as Partial<PersonalSettings>
+    await patchSettings((s) =>
+      normalizePersonal({
+        ...s,
+        ...(p.custom ? { custom: { ...s.custom, ...p.custom } } : {}),
+        ...(p.memory ? { memory: { ...s.memory, ...p.memory } } : {}),
+        ...(p.prompts ? { prompts: { ...s.prompts, ...Object.fromEntries(Object.entries(p.prompts).map(([k, v]) => [k, { ...s.prompts[k], ...v }])) } } : {}),
+        ...(p.folders ? { folders: { ...s.folders, ...p.folders } } : {}),
+      }),
+    )
+  })
+  // 改一段提示词（text 为 null：恢复默认，删掉库里那份）
+  ipcMain.handle('personal:setPrompt', async (_e, id: unknown, text: unknown) => {
+    const def = promptDef(str(id, 200))
+    if (!def || def.kind !== 'edit') throw new Error(t('这段提示词不能修改'))
+    if (text === null || text === def.text) {
+      await removeRel(promptPath(def))
+      await patchSettings((s) => {
+        const { base: _b, at: _a, ...rest } = s.prompts[def.id] ?? {}
+        return { ...s, prompts: { ...s.prompts, [def.id]: rest } }
+      })
+      return
+    }
+    await writeRel(promptPath(def), str(text))
+    await patchSettings((s) => ({ ...s, prompts: { ...s.prompts, [def.id]: { ...s.prompts[def.id], base: textHash(def.text), at: Date.now() } } }))
+  })
+  // 「默认有更新」看过了、留着自己改的：记下现在的默认是哪一版
+  ipcMain.handle('personal:keepPrompt', async (_e, id: unknown) => {
+    const def = promptDef(str(id, 200))
+    if (!def) throw new Error(t('参数不对'))
+    await patchSettings((s) => ({ ...s, prompts: { ...s.prompts, [def.id]: { ...s.prompts[def.id], base: textHash(def.text) } } }))
+  })
+  ipcMain.handle('personal:memAdd', async (_e, text: unknown) => memoryAdd(str(text, 2000), t('手动添加'), { force: true }))
+  ipcMain.handle('personal:memEdit', async (_e, id: unknown, text: unknown) => memoryEdit(str(id, 200), text === null ? null : str(text, 2000)))
+  ipcMain.handle('personal:memClear', async () => {
+    const md = readRel(MEMORY_PATH)
+    if (md === null) return
+    let next = md
+    for (const m of parseMemories(md)) next = editMemory(next, m.id, null)
+    await writeRel(MEMORY_PATH, next)
+    changed()
+  })
+  ipcMain.handle('personal:memImport', async () => {
+    const r = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'Markdown', extensions: ['md', 'txt', 'markdown'] }] })
+    if (r.canceled || !r.filePaths[0]) return null
+    const list = importMemories(readFileSync(r.filePaths[0], 'utf8'))
+    const have = new Set(memoriesNow().map((m) => m.text))
+    let md = readRel(MEMORY_PATH) ?? ''
+    let n = 0
+    for (const text of list) {
+      if (have.has(text) || memoryRefusal(text, true) === 'never') continue
+      md = appendMemory(md, memoryLine(text, today(), t('导入')))
+      n++
+    }
+    if (n) await writeRel(MEMORY_PATH, md)
+    changed()
+    return n
+  })
+  ipcMain.handle('personal:memExport', async () => {
+    const r = await dialog.showSaveDialog({ defaultPath: join(app.getPath('downloads'), `${t('记忆')}.md`), filters: [{ name: 'Markdown', extensions: ['md'] }] })
+    if (r.canceled || !r.filePath) return null
+    const md = memoriesNow().map((m) => `- ${m.text}`).join('\n')
+    await atomicWrite(r.filePath, md ? md + '\n' : '')
+    return r.filePath
+  })
+  ipcMain.handle('personal:folderSet', async (_e, folder: unknown, text: unknown) => {
+    await writeRel(folderFile(okFolder(folder)), str(text))
+    changed()
+  })
+  ipcMain.handle('personal:folderDel', async (_e, folder: unknown) => {
+    const f = okFolder(folder)
+    await removeRel(folderFile(f))
+    await patchSettings((s) => {
+      const { [f]: _x, ...rest } = s.folders
+      return { ...s, folders: rest }
+    })
+    changed()
+  })
+  // 「选择文件夹…」：从库里挑一个文件夹（挑到库外的不认）
+  ipcMain.handle('personal:folderPick', async () => {
+    const r = root()
+    if (!r) throw new Error(t('未打开库'))
+    const res = await dialog.showOpenDialog({ defaultPath: r, properties: ['openDirectory'] })
+    const p = res.filePaths[0]
+    if (res.canceled || !p) return null
+    const rel = relative(r, p).split(sep).join('/')
+    if (!rel || rel.startsWith('..')) throw new Error(t('请选择库里的文件夹'))
+    return okFolder(rel)
+  })
+  ipcMain.handle('personal:reveal', async () => {
+    const r = root()
+    if (!r) return
+    await mkdir(abs(r, AI_DIR), { recursive: true })
+    shell.showItemInFolder(abs(r, AI_DIR))
+  })
+}
+

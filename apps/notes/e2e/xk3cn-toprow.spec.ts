@@ -215,12 +215,14 @@ test('我们那几颗右键：名字、设置、取消固定（只在拼图里�
     await widenRight(page, 40)
     await page.mouse.move(10, 600)
     await expect(own(page, 'adblock')).toBeVisible()
-    // 右键拦广告：名字和「内置」、设置、取消固定、管理插件
+    // 右键拦广告：名字和「画布笔记自带」、设置、五种放法（task-ubzwo：放在网页栏打勾）、管理插件
     await own(page, 'adblock').click({ button: 'right' })
     const ctx = page.getByRole('dialog', { name: '插件' })
     await expect(ctx.locator('.wact-ctxh')).toContainText('拦广告')
-    await expect(ctx.locator('.mi')).toHaveText(['设置', '取消固定', '管理插件'])
-    await ctx.getByRole('menuitem', { name: '取消固定' }).click()
+    await expect(ctx.locator('.wact-ctxh')).toContainText('画布笔记自带')
+    await expect(ctx.locator('.mi')).toHaveText(['设置', '放在网页栏', '放在顶栏', '两处都放', '收进拼图', '隐藏', '管理插件'])
+    await expect(ctx.getByRole('menuitemradio', { name: '放在网页栏' })).toHaveAttribute('aria-checked', 'true')
+    await ctx.getByRole('menuitemradio', { name: '收进拼图' }).click()
     await expect(own(page, 'adblock')).toHaveCount(0)
     // 拼图里：我们的几颗在最前（剪藏、视频、翻译、拦广告），拦广告没固定（灰图钉），点它小窗贴着拼图开
     await away(page)

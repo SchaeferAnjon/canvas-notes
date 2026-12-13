@@ -155,7 +155,7 @@ function cropBack(doc: Text, from: number): { href: string; at: number; label: s
   return null
 }
 
-/** 课程笔记（main/plugins/course-notes/note.ts 写的，属性 type: course-note）里说明是时间的那张图：每段的关键画面 */
+/** 课程笔记（plugins/course-notes/main/note.ts 写的，属性 type: course-note）里说明是时间的那张图：每段的关键画面 */
 function isKeyFrame(doc: Text, caption: string): boolean {
   if (!/^\d{1,2}(?::\d{2}){1,2}$/.test(caption.trim())) return false
   const head = doc.sliceString(0, Math.min(doc.length, 800))
@@ -452,6 +452,17 @@ function calloutWidgets(state: EditorState, out: Range<Decoration>[]) {
             i = j + 1
             continue
           }
+        }
+        // AI 块里一行 ![可视化 · 标题](x.html)（回答里的图记进笔记，task-5rk3i：图在 AI 块里原来的位置）：同块外一样画成能拖的图
+        const img = head ? imageLine(t) : null
+        const viz = img && isVizUrl(img.url) ? resolveLink(state.facet(editorHost).path(), img.url.replace(/#.*$/, '')) : null
+        if (img && viz) {
+          any = true
+          const line = doc.line(body[i]!.n)
+          const host = state.facet(vizHost)
+          out.push(Decoration.replace({ widget: new VizWidget(viz, img.alt, line.from + (QUOTE.exec(line.text)?.[0].length ?? 0) + img.at, host.src(viz), !!host.pending), block: true }).range(line.from, line.to))
+          i++
+          continue
         }
         if (head && ROW.test(t) && i + 1 < body.length && DELIM.test(body[i + 1]!.text)) {
           let j = i + 2

@@ -160,6 +160,7 @@ export const BOARD: Table = {
 
   // ---------- 卡片的样子（doc-board/cards.tsx）：卡头的种类名 ----------
   '卡片种类::正文': 'Text',
+  '卡片种类::可视化': 'Visualization',
   '卡片种类::列表': 'List',
   '卡片种类::待办': 'To-do',
   '卡片种类::提示块': 'Callout',

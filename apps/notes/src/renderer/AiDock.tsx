@@ -16,7 +16,7 @@
  * 「切换到《Y》的 AI ⌥⌘J」在「看得到」⌄ 单子里（ai-head.tsx useFollowActs），「+」给中间这一页开新对话（nav.newHere）。
  */
 import { useEffect, useRef, useState } from 'react'
-import { isBookDigest } from '../shared/plugins/weread'
+import { isBookDigest } from '../shared/book-digest'
 import { AiPanel, type AiPanelProps } from './AiPanel'
 import type { DockNav } from './ai-head'
 import * as C from './ai-chats'

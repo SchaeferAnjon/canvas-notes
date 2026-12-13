@@ -257,6 +257,12 @@ export class ExtApis {
     return fn({ extId, caller }, ...args)
   }
 
+  /** 外面再加的接口（画布笔记自己的 chrome.canvasNotes，canvas-notes.ts）：和上面补的接口走同一个口子 */
+  register(method: string, fn: Handler) {
+    if (this.handlers.has(method)) throw new Error(`${method} 已经有了`)
+    this.handlers.set(method, fn)
+  }
+
   /** 插件关掉了：侧边栏关上、开着的本机程序断开 */
   disabled(extId: string) {
     this.sidePanel.forget(extId)

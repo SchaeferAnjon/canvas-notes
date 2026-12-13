@@ -83,7 +83,8 @@ test('PDF 框一块问：右栏 AI 带图回答，后台记笔记（我框的图
     await expect(um.locator('.um')).toHaveText('给我讲解一下')
     const msg = ai(page).getByTestId('reading-msg').last()
     await expect(msg.locator('.txt')).toContainText('这是讲解（第 3 页，图 1 张，读过全文，新会话）')
-    await expect(msg.locator('.read')).toHaveText('读了第 3 页 · Claude Code · Opus 5.5 · High')
+    // 后面「指令 2」：读 PDF 也带讲解的写法、出图两段（task-9pkxa）
+    await expect(msg.locator('.read')).toHaveText('读了第 3 页 · Claude Code · Opus 5.5 · High·指令 2')
     // 不让人等：先「正在记进笔记…」，写好「已记进笔记 · 第 3 页」，竖条「笔记」上一个小点
     await expect(msg.getByTestId('ai-noted')).toHaveAttribute('data-state', 'done', { timeout: 15_000 })
     await expect(rail(page).getByTestId('notes-dot')).toBeVisible()

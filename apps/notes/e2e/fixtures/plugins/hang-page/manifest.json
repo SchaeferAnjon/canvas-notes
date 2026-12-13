@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "卡住的小窗",
+  "version": "0.1.0",
+  "description": "端到端测试用：小窗里的页面死循环，软件照常能用",
+  "icons": { "128": "icon.png" },
+  "canvas_notes": {
+    "acts_on": "app",
+    "contributes": { "toolbar": [{ "id": "hang", "title": "卡住的小窗", "popup": "hang.html" }] }
+  }
+}

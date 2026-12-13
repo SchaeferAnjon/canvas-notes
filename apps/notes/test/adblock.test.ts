@@ -1,9 +1,9 @@
 /**
- * 拦广告的纯函数（shared/plugins/adblock.ts，task-m73jf）：设置读出来一项项查（同一份只查一次）、暂停 / 恢复一个网站、
+ * 拦广告的纯函数（plugins/adblock/shared.ts，task-m73jf）：设置读出来一项项查（同一份只查一次）、暂停 / 恢复一个网站、
  * 例外网站和订阅打的字、自定义规则加一条和导入、统计按天记和汇总（今天、近 7 天、拦得最多的网站、这个网站）。
  */
 import { describe, expect, it } from 'vitest'
-import { addHit, addRule, hidesOf, allowed, type AdStats, dayBack, dayKey, DEFAULTS, mergeRules, normalizeAdblock, normalizeStats, numText, pruneStats, siteCount, siteInput, subInput, summarize, toggleSite } from '../src/shared/plugins/adblock'
+import { addHit, addRule, hidesOf, allowed, type AdStats, dayBack, dayKey, DEFAULTS, mergeRules, normalizeAdblock, normalizeStats, numText, pruneStats, siteCount, siteInput, subInput, summarize, toggleSite } from '../plugins/adblock/shared'
 
 const NOW = new Date(2026, 11, 11, 15, 0).getTime()
 

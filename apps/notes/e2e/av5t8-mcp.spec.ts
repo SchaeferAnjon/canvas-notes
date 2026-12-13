@@ -317,12 +317,15 @@ test('ParaRead 装着：接上写一份接法、断开删掉；没装的 MeetCap
   }
 })
 
-test('侧栏多了「对外接口」（AI 那段第二项），搜「MCP」跳到这一页', async () => {
+test('侧栏多了「对外接口」（AI 那段第三项，在「AI」「个性化」后面），搜「MCP」跳到这一页', async () => {
   const run = await launch(FILES, env())
   const { page } = run
   try {
     await page.keyboard.press('Meta+Comma')
-    await expect(nav(page).locator('.si')).toHaveCount(21)
+    await expect(nav(page).locator('.si')).toHaveCount(22)
+    // AI 那段：AI、个性化（task-9pkxa 设计「在 设置 › AI 下面加一页」）、对外接口
+    const ai = await nav(page).locator('.si').allInnerTexts()
+    expect(ai.slice(ai.indexOf('AI'), ai.indexOf('AI') + 3)).toEqual(['AI', '个性化', '对外接口'])
     await dlg(page).getByRole('textbox', { name: '搜设置' }).fill('MCP')
     await dlg(page).getByRole('textbox', { name: '搜设置' }).press('Enter')
     await expect(dlg(page).getByRole('heading', { name: '对外接口' })).toBeVisible()

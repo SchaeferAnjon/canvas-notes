@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { pickTrack, ytTracks } from '../src/shared/video'
 import { DEFAULT_VIDEO_SETTINGS, FIXED_KEYS, normalizeVideoSettings, toolSite } from '../src/shared/video-api'
-import { DEFAULT_SCOPE, normalizeTranslate } from '../src/shared/plugins/translate'
+import { DEFAULT_SCOPE, normalizeTranslate } from '@cn/plugin-api/translate'
 import { keyDef } from '../src/shared/cmd-table'
 
 describe('视频条的设置', () => {

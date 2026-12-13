@@ -13,6 +13,7 @@
  * 每种卡长什么样在 cards.tsx。每个动作改的是编辑器里的文字，底部提示带「撤回」。⌘Z / ⇧⌘Z 只撤、重做这块白板自己做过的动作。
  * AI 在这块白板上动手时外圈、顶上提示条、AI 指针由 AiActLayer 画（卡的 data-id 是 unitKeys 的名字，AI 工具用的同一个）。
  */
+import { type BoardPut, clearBoardPut, setBoardPut } from '../board-put'
 import { smartZoomOn } from '../pane-zoom'
 import { Toast } from '@cn/design/toast'
 import { jumpToChat } from '@cn/ai-chat/chat-jump'
@@ -1606,7 +1607,7 @@ export function DocBoardView(props: DocBoardViewProps) {
   // ----- 从访达拖图、⌘V 贴图：存进附件，落在哪放在哪 -----
   const lastDrop = useRef<Pt | null>(null)
   /** 存好的图放成图片卡：松手在一列里就放进那一列，不然摆在 at（白板坐标） */
-  const addImageCards = (mds: string[], at: Pt) => {
+  const addImageCards = (mds: string[], at: Pt, say?: string) => {
     const slot = lastDrop.current ? slotAt(lastDrop.current.x, lastDrop.current.y) : null
     lastDrop.current = null
     let t = cur.current
@@ -1618,8 +1619,25 @@ export function DocBoardView(props: DocBoardViewProps) {
       } else t = appendPlaced(t, md, at.x + i * 24, at.y + i * 24)
     })
     setFlash(mds[mds.length - 1]!.trim())
-    write(t, slot ? tNow('已添加 {n} 张图片：已保存到本篇附件，文档中该节新增一段', { n: mds.length }) : tNow('已添加 {n} 张图片：已保存到本篇附件，文档末尾新增一段，带一行位置', { n: mds.length }))
+    write(t, say ?? (slot ? tNow('已添加 {n} 张图片：已保存到本篇附件，文档中该节新增一段', { n: mds.length }) : tNow('已添加 {n} 张图片：已保存到本篇附件，文档末尾新增一段，带一行位置', { n: mds.length })))
   }
+  // AI 回答里的图「⋯ › 添加到白板」（task-5rk3i）：开在前面的这块白板登记一下，图存好后在看得到的地方放一张卡
+  const addRef = useRef(addImageCards)
+  addRef.current = addImageCards
+  const whereRef = useRef(centerWhere)
+  whereRef.current = centerWhere
+  useEffect(() => {
+    if (!props.active || props.readOnly) return
+    const b: BoardPut = {
+      path: props.notePath,
+      put: (md, name) => {
+        const w = whereRef.current()
+        addRef.current([md], 'x' in w ? w : { x: 40, y: 80 }, tNow('已添加到「{board}」', { board: titleOf(props.notePath) }))
+      },
+    }
+    setBoardPut(b)
+    return () => clearBoardPut(b)
+  }, [props.active, props.readOnly, props.notePath])
   const imageDrop = useBoardImageDrop({
     notePath: props.notePath,
     readOnly: props.readOnly,
@@ -1631,6 +1649,7 @@ export function DocBoardView(props: DocBoardViewProps) {
     onNotice: (t) => setToast({ text: t }),
     pasteText: (t) => put(centerWhere(), t, { col: tNow('已粘贴到「%s」：文档中该节新增此段'), free: tNow('已粘贴到此处：文档末尾新增此段，带一行位置') }),
     addCards: addImageCards,
+    addFig: (md, at, name) => addImageCards([md], at, tNow('已添加到「{board}」', { board: titleOf(props.notePath) })),
   })
 
   // ----- 白板装饰：贴纸、胶带（笔迹文件里一样一行）、便签、卡片样式（md 卡注释行），decor/layer.tsx -----

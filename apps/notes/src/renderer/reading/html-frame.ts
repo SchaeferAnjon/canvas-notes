@@ -71,3 +71,81 @@ export function htmlNavAsk(frame: HTMLIFrameElement, spot: HtmlSpot, how: NavHow
     frame.contentWindow?.postMessage({ cnNav: { ...spot, ...how, ...colors(), id0 } }, '*')
   })
 }
+
+/**
+ * 软件的主题送进小框（task-5rk3i）：AI 画的图、笔记里嵌的可视化只写 var(--cn-text) 这类颜色（系统提示里告诉 AI 的那几个），
+ * 值是软件这一刻的主题；color-scheme 和软件一样（深色主题里小框不再垫一大块白底）。分类色用导图「彩虹」那组（每套主题一组，对比度有测试守着）
+ */
+const THEME_OF: Record<string, string> = {
+  '--cn-text': '--t1',
+  '--cn-text-2': '--t2',
+  '--cn-line': '--line2',
+  '--cn-fill': '--fill2',
+  '--cn-acc': '--acc',
+  '--cn-c1': '--mm-b0',
+  '--cn-c2': '--mm-b1',
+  '--cn-c3': '--mm-b2',
+  '--cn-red': '--red-t',
+}
+export function themeVars(): Record<string, string> {
+  const cs = getComputedStyle(document.documentElement)
+  const out: Record<string, string> = {}
+  for (const [k, from] of Object.entries(THEME_OF)) {
+    const v = cs.getPropertyValue(from).trim()
+    if (v) out[k] = v
+  }
+  out['color-scheme'] = /dark/.test(cs.colorScheme) ? 'dark' : 'light'
+  return out
+}
+
+/** 地址带上 ?theme=<这一刻的主题>：主进程把它写进页面最前面（main/attachments.ts），页面自己的脚本跑之前就有颜色 */
+export const themeUrl = (src: string) => src + (src.includes('?') ? '&' : '?') + 'theme=' + encodeURIComponent(JSON.stringify(themeVars()))
+
+const themed = new Set<HTMLIFrameElement>()
+let watching: MutationObserver | null = null
+/** 换了主题（<html> 上的 data-skin、data-tone、style 变了）：新颜色 postMessage 进每个跟着主题的小框 */
+function retheme() {
+  const t = themeVars()
+  const key = JSON.stringify(t)
+  if (key === lastTheme) return
+  lastTheme = key
+  for (const f of themed) f.contentWindow?.postMessage({ cnTheme: t }, '*')
+}
+let lastTheme = ''
+/** 这个小框跟着软件换主题；返回取消的函数 */
+export function followTheme(frame: HTMLIFrameElement): () => void {
+  themed.add(frame)
+  if (!watching) {
+    lastTheme = JSON.stringify(themeVars())
+    watching = new MutationObserver(() => requestAnimationFrame(retheme))
+    watching.observe(document.documentElement, { attributes: true, attributeFilter: ['data-skin', 'data-tone', 'style', 'class'] })
+  }
+  return () => {
+    themed.delete(frame)
+    if (!themed.size) {
+      watching?.disconnect()
+      watching = null
+    }
+  }
+}
+
+/** AI 回答里还没存成文件的图：代码交给主进程放进内存，返回小框的地址（cn-file://mem/<号>.html） */
+export const memUrl = (id: string) => `cn-file://mem/${id}.html`
+
+/**
+ * 小框自己跳走了（主进程没来得及停下，main/index.ts 的 did-start-navigation，task-5rk3i）：换回原来的地址，图回来。
+ * 软件自己不在建好以后改小框的地址（要重新载入时换一个新的小框），所以第一次载好以后再来的「载好」都是它自己跳的
+ */
+export function keepHome(frame: HTMLIFrameElement): () => void {
+  const home = frame.src
+  /** 'first' 还没载好过；'home' 载的是原来那页；'back' 正在换回去 */
+  let at: 'first' | 'home' | 'back' = 'first'
+  const on = () => {
+    if (at === 'home' && frame.src === home) {
+      at = 'back'
+      frame.src = home
+    } else at = 'home'
+  }
+  frame.addEventListener('load', on)
+  return () => frame.removeEventListener('load', on)
+}

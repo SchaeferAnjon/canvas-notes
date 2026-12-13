@@ -4,15 +4,18 @@
  * 2. 拖图片：开始拖网页里的图时，把图的地址、说明和网页标题告诉界面，落到白板、文档、AI 输入框上时写来源；拖着时报位置。
  */
 import { ipcRenderer } from 'electron'
-import { clipKeepsTranslation, prepareClip } from './plugins/translate'
+import { pageServices } from './plugins/page-services'
 import { rangeToMd } from './webview-md'
 import { headAbove } from './webview-head'
 import { imgInfo, imgOf } from './webview-img'
 import { extract, setPrepareClip } from './page-extract'
 
+/** 剪的时候带不带夹着的译文（翻译插件登记的网页服务；没有翻译插件就不带） */
+export const clipKeepsTranslation = () => !!pageServices.get('translate')?.clipKeepsTranslation()
+
 // 抽正文那一段在 page-extract.ts（Chrome 扩展程序、分享扩展的对照测试也用它）；这几个照旧从这里拿得到
 export { extract, fixLazyImages, setClipOpt, stripNoise } from './page-extract'
-setPrepareClip(prepareClip)
+setPrepareClip((doc) => pageServices.get('translate')?.prepareClip(doc))
 
 /** 抽正文前先做的事（webview.ts 设：把 MathJax 3 的公式原文记到容器上） */
 let beforeExtract: () => Promise<unknown> = async () => {}

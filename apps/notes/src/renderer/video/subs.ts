@@ -2,7 +2,7 @@
  * 字幕怎么显示、翻成什么：视频条上的字幕菜单（VideoStrip 的 SubMenu）和「视频」插件的小窗（plugins/video/popup.tsx）同一套（task-0cdg7）。
  * 翻成什么是「翻译」插件的设置（网页翻译、字幕翻译共用一份），改了再告诉主进程这个视频改翻成什么。
  */
-import { langName } from '../../shared/plugins/translate'
+import { langName } from '@cn/plugin-api/translate'
 import type { SubMode } from '../../shared/video-api'
 import { errText, setPluginSettings, webHost } from '../plugins/host'
 import { setVideoSettings } from './store'

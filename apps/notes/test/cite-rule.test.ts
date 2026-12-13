@@ -22,8 +22,8 @@ describe('系统提示', () => {
     expect(CITE_RULE).toContain('#:~:text=')
     expect(CITE_RULE).toContain('canvas-notes://commit/')
     expect(CITE_RULE).toContain('不编行号、不编页码')
-    expect(AGENT_VERSION).toBe(9)
-    expect(TUTOR_VERSION).toBe(9)
+    expect(AGENT_VERSION).toBe(11)
+    expect(TUTOR_VERSION).toBe(10)
     // 读 PDF：这份 PDF 的页照旧
     expect(TUTOR_SYSTEM).toContain('[第 4 页](#page=4)')
   })

@@ -116,7 +116,7 @@ test('手机全能模式：改一篇提交、可撤销；删文件、跑 rm 先�
 
     // 3. 命令行自己跑 rm（Bash 那一步）：也先问；不要就不跑
     const rm = await askFull(phone, '跑命令「rm 读书/三体.md」', false)
-    expect(rm.asked).toMatchObject({ label: '等你点头：删：rm 读书/三体.md', yes: '可以，删除' })
+    expect(rm.asked).toMatchObject({ label: '等你点头：删除 rm 读书/三体.md', yes: '可以，删除' })
     expect(existsSync(join(vault, '读书/三体.md'))).toBe(true)
     expect(textOf(rm.frames)).toContain('没跑')
     // 在做、等点头、没做成是同一行（同一个编号，手机上那一行换样子，不多出一行）

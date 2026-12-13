@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "翻译",
+  "version": "1.0.0",
+  "description": "网页每段下方插入一行译文，对照或只看译文；笔记、PDF 中选中的一段也能翻译，视频字幕翻译用同一家翻译服务。使用本机的 AI 命令行翻译，均不可用时使用自己填写的 API Key。",
+  "host_permissions": ["<all_urls>"],
+  "canvas_notes": {
+    "acts_on": "both",
+    "run": "in-app",
+    "permissions": ["notes.active", "notes.write", "ai"],
+    "privileged": ["ai.cli"],
+    "contributes": {
+      "menus": [{ "id": "translate-selection", "title": "翻译", "contexts": ["selection"] }],
+      "selection": [{ "id": "translate", "title": "翻译", "icon": "globe" }]
+    },
+    "main": "main/index.ts",
+    "app": "app/index.tsx"
+  }
+}

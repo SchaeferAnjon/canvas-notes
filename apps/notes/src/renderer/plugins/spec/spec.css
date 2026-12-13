@@ -1,0 +1,224 @@
+/* 照插件规范装的插件：装插件时那一张（设计页「插件放哪和插件规范」proto-spec.html 的 .dlg：460 宽、圆角 12、--pop），
+   嵌进窗口的插件页面和它没有响应时那一行，顶栏插件小窗，底栏插件后台的事。受信任插件那块橙色照原型的两种色（浅 #c2560f、深 #f0954d）。 */
+.pls-dlg {
+  --pls-warn: light-dark(#c2560f, #f0954d);
+  width: min(460px, calc(100vw - 32px));
+  padding: 20px 20px 16px;
+  border: 1px solid var(--line2);
+  border-radius: 12px;
+  background: var(--pop);
+  box-shadow: var(--shadow-up);
+  color: var(--t1);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.pls-top {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.pls-top img,
+.pls-noicon {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+}
+.pls-noicon {
+  display: grid;
+  place-items: center;
+  background: var(--fill2);
+  color: var(--t2);
+}
+.pls-top b {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+}
+.pls-top .s {
+  font-size: 12px;
+  color: var(--t3);
+}
+.pls-grp {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.pls-grp .h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+}
+.pls-grp .h .codicon,
+.pls-grp .h svg {
+  color: var(--t2);
+}
+.pls-grp ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.pls-grp li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 0 3px 24px;
+  color: var(--t2);
+}
+.pls-grp li .tag {
+  flex: none;
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--fill2);
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--t3);
+}
+.pls-grp li.red {
+  color: var(--red);
+}
+.pls-grp.off {
+  border-style: dashed;
+  color: var(--t3);
+}
+.pls-grp.off .h {
+  font-weight: 400;
+  color: var(--t3);
+}
+.pls-grp.off .h svg {
+  color: var(--t3);
+}
+.pls-trust {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--pls-warn) 40%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--pls-warn) 12%, transparent);
+}
+.pls-trust .h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  color: var(--pls-warn);
+}
+.pls-trust p {
+  margin: 6px 0 0 24px;
+  color: var(--t2);
+}
+.pls-trust label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0 24px;
+}
+.pls-trust input {
+  margin: 0;
+  accent-color: var(--acc-bg);
+}
+.pls-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+.pls-foot .btn {
+  padding: 0 14px;
+  border-radius: 6px;
+}
+.pls-foot .btn:disabled {
+  opacity: 0.45;
+}
+
+/* 嵌进窗口的插件页面（别人的插件的小窗、面板）：它自己一个进程；没有响应时上面一行 */
+.pls-page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.pls-page webview {
+  flex: 1;
+  min-height: 0;
+  border: 0;
+}
+.pls-hung {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background: var(--yellow-soft);
+  color: var(--t1);
+  font-size: 12px;
+}
+.pls-hung .msg {
+  flex: 1;
+  min-width: 0;
+}
+.pls-hung button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--acc-t);
+  font: inherit;
+  cursor: pointer;
+}
+.pls-hung .sep {
+  color: var(--t3);
+}
+
+/* 顶栏插件小窗（别人的插件的 popup）：外壳同网页栏插件小窗（340 宽），中间是插件自己的网页，高跟着内容（80 到 600，照 Chrome） */
+.pls-pop {
+  position: fixed;
+  z-index: var(--z-popover);
+  width: 340px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line2);
+  border-radius: 10px;
+  background: var(--pop);
+  box-shadow: var(--shadow-pop);
+}
+.pls-pop .pls-page {
+  flex: 1;
+}
+
+/* 底栏插件后台的事点开：是哪个插件、「停止」 */
+.pls-task {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 200px;
+}
+.pls-task span {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 自带插件（插件页「发现」里安装、「我的插件」里移除）：装插件那一张、移除前问的那一张用它自己的彩色图标 */
+.pls-logo {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+}
+.pls-rm-tx {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  color: var(--t2);
+  line-height: 1.6;
+}
+/* 移除前问的那一张：「移除」红底白字（同设计稿；notes.css 的 .btn 底色盖过 ui.css 的 .btn-danger-solid，这里写回来） */
+.pls-foot .btn.btn-danger-solid {
+  background: var(--red);
+  border-color: transparent;
+  color: #fff;
+}
+.pls-foot .btn.btn-danger-solid:hover {
+  background: color-mix(in srgb, var(--red) 88%, #000);
+}

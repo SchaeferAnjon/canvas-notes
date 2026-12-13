@@ -156,7 +156,8 @@ test('从 Chrome 导入先勾选：默认勾能用、占用低的，只导入勾
     await expect.poll(() => injected(page)).toEqual(['hl'])
 
     // ---------- 3. 面板里关掉页面高亮：后台没了，新开的网页里没注入
-    expect(await wake(run, ids.hl!)).toBe(true)
+    // 刚导入加载的插件：Chromium 登记它的后台（service worker）比 loadExtension 返回晚一点（机器忙时实测晚 50 毫秒左右），这之前叫不醒，等登记好
+    await expect.poll(() => wake(run, ids.hl!)).toBe(true)
     await expect.poll(async () => (await runtime(run)).workers).toContain(ids.hl!)
     await webMore(page, '插件')
     const hlToggle = rows(page).getByRole('listitem', { name: '页面高亮' }).getByRole('switch', { name: '启用 页面高亮' })

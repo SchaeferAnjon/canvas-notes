@@ -181,7 +181,7 @@ test('CN-91 方向 C：谁来答、模型、effort 三颗在输入框底行（�
     await ta.press('Enter')
     const msg = ai.getByTestId('ai-msg').last()
     await expect(msg.locator('.txt')).toHaveText('模型：sonnet，effort：low（Claude Code）', { timeout: 15_000 })
-    await expect(msg.locator('.read')).toHaveText('Claude Code · Sonnet · Low')
+    await expect(msg.locator('.read .by')).toHaveText('Claude Code · Sonnet · Low')
     expect((await page.evaluate(() => window.cn.aiEngines())).label).toBe('Claude Code · Opus 5.5 · High')
 
     // 换一篇：那篇的对话是默认的；回来还是这篇自己选的
@@ -203,7 +203,7 @@ test('CN-91 方向 C：谁来答、模型、effort 三颗在输入框底行（�
     await ta.fill('这回你用的什么模型')
     await ta.press('Enter')
     await expect(ai.getByTestId('ai-msg').last().locator('.txt')).toHaveText('模型：没指定，effort：没指定（Gemini）', { timeout: 15_000 })
-    await expect(ai.getByTestId('ai-msg').last().locator('.read')).toHaveText('Gemini')
+    await expect(ai.getByTestId('ai-msg').last().locator('.read .by')).toHaveText('Gemini')
     // 换回 Claude Code：这个对话选过的 Sonnet · Low 还在
     await eng.click()
     await engMenu.getByRole('menuitemradio', { name: /Claude Code/ }).click()

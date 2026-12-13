@@ -823,3 +823,299 @@
 .wext-use .warn {
   color: var(--yellow);
 }
+
+/* ---------- 插件页（插件管理页设计做法 1「照 Chrome 扩展程序页」，2026-12-12 加能力小块和「放在哪」） ----------
+   盖在网页那一格上（竖排标签条照旧在左边）。宽（≥ 760）时左边一栏 200、卡片三列；窄（右栏默认 380）时左栏收起、卡片一列。
+   页底和卡片都用不透明的 --pop（窗口有背景图时 --card 是半透明的，会透出下面的网页）。卡片：--pop 底、1px --line 描边、圆角 8、内边距 12；图标 36；名字 13/500，版本、「画布笔记自带」小标；说明 12 --t2；底下一行按钮和开关 */
+.wxp-host {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+}
+.wext-page {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  container-type: inline-size;
+  /* 照设计页：页底比卡片深一点（浅色 #f4f2f5 上白卡片）；跟着主题，不透明，不透出下面的网页 */
+  background: color-mix(in srgb, var(--t1) 5%, var(--pop));
+  color: var(--t1);
+  font: 13px/1.5 var(--sans);
+}
+.wxp-nav {
+  display: none;
+  flex: none;
+  width: 200px;
+  padding: 16px 10px;
+  border-right: 1px solid var(--line);
+  flex-direction: column;
+  gap: 2px;
+}
+.wxp-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 10px 12px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.wxp-nl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--t2);
+  font: inherit;
+  text-align: left;
+}
+.wxp-nl:hover {
+  background: var(--fill);
+}
+.wxp-nl.on {
+  background: var(--fill2);
+  color: var(--t1);
+  font-weight: 500;
+}
+.wxp-nl.dim {
+  color: var(--t3);
+}
+.wxp-sep {
+  height: 1px;
+  margin: 8px 6px;
+  background: var(--line);
+}
+.wxp-main {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 12px 12px 24px;
+}
+.wxp-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.wxp-bar > .imp {
+  position: relative;
+}
+.wxp-search {
+  /* 右栏 380 宽时搜索框占一整行，「从 Chrome 导入」「开发者模式」折到下一行，不把输入框挤没 */
+  flex: 1 1 200px;
+  margin-right: auto;
+  max-width: 360px;
+  min-width: 160px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--line2);
+  border-radius: 6px;
+  background: var(--fill);
+  color: var(--t3);
+}
+.wxp-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--t1);
+  font: inherit;
+}
+.wext-page .wxp-seg {
+  display: inline-flex;
+  width: max-content;
+  max-width: 100%;
+  margin: 12px 0 2px;
+}
+.wext-page .wgroup {
+  margin: 14px 0 8px;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--t3);
+}
+.wext-page .hint {
+  margin: -4px 0 8px;
+}
+.wxp-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 0;
+  max-height: none;
+  overflow: visible;
+}
+@container (min-width: 760px) {
+  .wxp-nav {
+    display: flex;
+  }
+  .wxp-main {
+    padding: 16px 22px 32px;
+  }
+  .wxp-grid {
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  }
+}
+.right.web .wext-page .wrow.wxp-card {
+  /* 盖过网页栏顶上那一排的 .right.web .wrow（层级、底线、内边距） */
+  z-index: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-height: 150px;
+  padding: 12px 12px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--pop);
+}
+.right.web .wext-page .wrow.wxp-card:hover {
+  background: var(--pop);
+}
+.right.web .wext-page .wrow.wxp-card.mark {
+  box-shadow: 0 0 0 2px var(--acc-soft);
+}
+.wxp-hd {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+.wxp-card .wxp-ic {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+}
+.wxp-card .wxp-ic img {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+}
+.wxp-card.off .wxp-ic {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+.wxp-card .wmain {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.wxp-card .wmain > b {
+  max-width: 100%;
+  font-weight: 500;
+}
+.wxp-card .wmain > b .v {
+  margin-left: 6px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--t3);
+}
+.wxp-card .wmain > b .own {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--fill2);
+  color: var(--t2);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 18px;
+}
+.wxp-card .plug-desc {
+  font-size: 12px;
+  color: var(--t2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.wxp-card.off .wmain > b,
+.wxp-card.off .plug-desc {
+  opacity: 0.6;
+}
+.wxp-card .wmain .verdict.ok {
+  color: var(--t3);
+}
+.wxp-card .verdict::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--green);
+  vertical-align: 1px;
+}
+.wxp-card .verdict.partial::before {
+  background: var(--yellow);
+}
+.wxp-card .verdict.unlikely::before {
+  background: var(--red);
+}
+.wxp-ft {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+.wxp-ft > .sp {
+  flex: 1;
+}
+.wxp-ft > .wpin {
+  width: 26px;
+  height: 26px;
+}
+/* 放在哪：卡片底下开关左边一个小下拉（同右键插件图标那五种） */
+.wxp-place {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  margin-right: 6px;
+}
+.wxp-place select {
+  appearance: none;
+  height: 24px;
+  padding: 0 24px 0 8px;
+  border: 1px solid var(--line2);
+  border-radius: 6px;
+  background: var(--pop);
+  color: var(--t2);
+  font: 12px var(--sans);
+}
+.wxp-place .cv {
+  position: absolute;
+  right: 7px;
+  color: var(--t3);
+  pointer-events: none;
+}
+/* 开发者模式：右上角开关，打开后顶上一排「加载已解压的插件」（照 Chrome） */
+.wxp-dev {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--t2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.wxp-devbar {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+/* 在画布笔记里面运行（受信任的插件）：橙色小块，同装插件那一张的橙色说明 */
+.caps .cap.trusted {
+  background: color-mix(in srgb, var(--yellow) 14%, transparent);
+  color: var(--yellow);
+}

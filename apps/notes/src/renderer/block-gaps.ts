@@ -10,7 +10,7 @@
 import { syntaxTree } from '@codemirror/language'
 import type { EditorState, Range } from '@codemirror/state'
 import { Decoration, type DecorationSet, type EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
-import { isBookDigest } from '../shared/plugins/weread'
+import { isBookDigest } from '../shared/book-digest'
 import { heldLine } from './atomic-blocks'
 import { blankRole, HEADING } from './gap-lines'
 import { reviewGroups } from './review'

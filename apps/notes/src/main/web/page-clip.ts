@@ -5,7 +5,7 @@
 import { ipcMain, type WebContents } from 'electron'
 import { relativeLink } from '@cn/format'
 import { mdUrl } from '../../shared/layout'
-import { type ClipHead, clipPageText, DEFAULT_PROPS } from '../../shared/plugins/clip'
+import { type ClipHead, clipPageText, DEFAULT_PROPS } from '../../../plugins/clip/shared'
 
 export interface ExtractedPage {
   url: string

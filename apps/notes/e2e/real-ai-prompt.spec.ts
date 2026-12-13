@@ -1,4 +1,4 @@
-// 真的 Claude Code：设置 › AI「给AI的长期说明」真的带进了一问（设置方向 A 第一批新加，task-f7rib）。在本机跑：
+// 真的 Claude Code：设置 › 个性化的「自定义指令」真的带进了一问（设置方向 A 第一批新加，task-f7rib；2026-12-12 搬进个性化，task-9pkxa）。在本机跑：
 //   env -i HOME="$HOME" USER="$USER" LOGNAME="$LOGNAME" PATH="$PATH" TMPDIR="$TMPDIR" CN_REAL_AI=1 npx playwright test e2e/real-ai-prompt.spec.ts
 // （去掉父会话的 CLAUDE_* 环境变量，像从访达打开的软件一样）。测试模式（窗口不上屏幕）、临时库、临时设置目录；CN_AI_MODEL=sonnet，effort 选 Low。
 // 跑完只删这次产生的 Claude 会话记录（~/.claude/projects 下按临时库路径起名的那个文件夹）。
@@ -34,11 +34,11 @@ test('真 Claude Code：长期说明里要它每次回答都以「收到长期�
   try {
     await page.keyboard.press('Meta+,')
     const dlg = page.getByRole('dialog', { name: '设置' })
-    await dlg.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: 'AI', exact: true }).click()
+    await dlg.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '个性化', exact: true }).click()
     const box = dlg.getByRole('textbox', { name: '自定义指令' })
     await box.fill('每次回答的第一行都只写「收到长期说明」这六个字，第二行起再正常回答。')
     await dlg.getByTestId('settings-head').click()
-    await expect(dlg.page().getByTestId('settings-toast')).toContainText('已保存 · 自定义指令')
+    await expect(dlg.page().getByTestId('settings-toast')).toContainText('已保存 · 自定义指令下一问起生效')
     await page.keyboard.press('Escape')
     await openAi(page)
     await chat(page).getByTestId('ai-effort').click()

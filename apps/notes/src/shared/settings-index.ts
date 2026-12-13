@@ -6,7 +6,7 @@
  */
 import { searchItems } from '@cn/design/settings-search'
 
-export type SettingsPageId = 'general' | 'look' | 'home' | 'editor' | 'files' | 'pdf' | 'web' | 'ai' | 'mcp' | 'dream' | 'auto' | 'selbar' | 'replies' | 'vault' | 'git' | 'privacy' | 'family' | 'plugins' | 'chrome' | 'keys' | 'advanced'
+export type SettingsPageId = 'general' | 'look' | 'home' | 'editor' | 'files' | 'pdf' | 'web' | 'ai' | 'personal' | 'mcp' | 'dream' | 'auto' | 'selbar' | 'replies' | 'vault' | 'git' | 'privacy' | 'family' | 'plugins' | 'chrome' | 'keys' | 'advanced'
 
 export interface SettingsPageInfo {
   id: SettingsPageId
@@ -28,8 +28,8 @@ export interface SettingsItem {
   desc?: string
   /** 别的叫法（搜索用） */
   kw?: string
-  /** 在那一页里再点一下才到的子页（设置 › 自动化里点「周记」）：搜到这一项、从别处跳过来时先进这一页 */
-  sub?: 'weekly'
+  /** 在那一页里再点一下才到的子页（设置 › 自动化里点「周记」、设置 › 个性化里点「管理」）：搜到这一项、从别处跳过来时先进这一页 */
+  sub?: 'weekly' | 'memory'
 }
 
 export const SETTINGS_SECTIONS = ['常用', '写和读', 'AI', '库和同步', '其他'] as const
@@ -43,6 +43,8 @@ export const SETTINGS_PAGES: SettingsPageInfo[] = [
   { id: 'pdf', name: '读 PDF', icon: 'file-pdf', sec: '写和读', desc: '阅读 PDF 和提问' },
   { id: 'web', name: '网页和视频', icon: 'globe', sec: '写和读', desc: '网页、下载、视频字幕' },
   { id: 'ai', name: 'AI', icon: 'comment-discussion', sec: 'AI', desc: 'AI 引擎和权限' },
+  // 个性化（task-9pkxa 方向 A）：自定义指令、软件自带的提示词、记忆、文件夹指令一页管齐，都存在库里
+  { id: 'personal', name: '个性化', icon: 'account', sec: 'AI', desc: '自定义指令、提示词和记忆' },
   // 对外接口（task-av5t8，方案 46-对外开放MCP）：这台 Mac 上别的 AI 经 MCP 连进来
   { id: 'mcp', name: '对外接口', icon: 'arrow-swap', sec: 'AI', desc: '允许本机其他 AI 搜索、读取笔记，并在画布笔记中打开' },
   { id: 'dream', name: '梦游', icon: 'wand', sec: 'AI', desc: '空闲时整理库' },
@@ -55,7 +57,7 @@ export const SETTINGS_PAGES: SettingsPageInfo[] = [
   { id: 'git', name: 'Git 和同步', icon: 'git-branch', sec: '库和同步', desc: '提交、同步到远程、备份' },
   { id: 'privacy', name: '隐私和联网', icon: 'shield', sec: '库和同步', desc: '联网时机和地址' },
   { id: 'family', name: '软件家族', icon: 'multiple-windows', sec: '其他', desc: '同一开发者的应用；已安装的可互相连接' },
-  { id: 'plugins', name: '插件', icon: 'extensions', sec: '其他', desc: '内置插件 · 4' },
+  { id: 'plugins', name: '插件', icon: 'extensions', sec: '其他', desc: '插件放在哪、画布笔记自带插件的开关和设置' },
   // 官方 Chrome 扩展程序（task-katl3）：装进 Chrome，在 Chrome 里剪藏、划线、记下视频时刻，保存到这个库
   { id: 'chrome', name: 'Chrome 扩展程序', icon: 'browser', sec: '其他', desc: '在 Chrome 中剪藏网页、划线、记下视频时刻，保存到这个库' },
   { id: 'keys', name: '快捷键', icon: 'record-keys', sec: '其他', desc: '点击按键即可修改，冲突时提示' },
@@ -142,7 +144,6 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
   { id: 'ai-size', pg: 'ai', grp: '显示', label: 'AI 对话字号', desc: '和鼠标停在 AI 栏按 {k:zoom-in} {k:zoom-out} 是同一个设置', kw: '字号 字体 大小 缩放 看不清' },
   { id: 'omni', pg: 'ai', grp: '权限', label: '全能模式', desc: '开启：可读写本机文件、运行命令、联网；关闭：仅在库内新建、重命名、移动、删除笔记。与 AI 输入框下方的开关相同', kw: '全能 权限 命令 读写' },
   { id: 'parallel', pg: 'ai', grp: '权限', label: '并发对话数', desc: '超出的对话排队，依次回答', kw: '同时 并发 排队 并行 几段' },
-  { id: 'prompt', pg: 'ai', grp: '权限', label: '自定义指令', desc: '每次对话附带', kw: '提示词 prompt 说明 指令 系统提示' },
   // 回答里的链接（task-3e53q，cite-names.tsx）：AI 没写成链接的笔记名也认，能关；不认的名字
   { id: 'citeNames', pg: 'ai', grp: '回答里的链接', label: '将回答中的笔记名转为链接', desc: '仅识别库中唯一、AI 本轮读取过或带书名号的笔记名', kw: '链接 引用 名字 自动 认 笔记名 cite' },
   { id: 'citeSkip', pg: 'ai', grp: '回答里的链接', label: '不识别的名称', desc: '每行一个。「笔记」「计划」「待办」「未命名」「第一条」等常见名称默认不识别', kw: '链接 不认 名单 忽略 常见名' },
@@ -234,6 +235,10 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
   { id: 'fam-typeright', pg: 'family', grp: '其他应用', label: 'TypeRight', desc: 'Mac 上的英文输入助手', kw: '家族 下载 打开 英文 打字' },
   { id: 'fam-dispatch', pg: 'family', grp: '其他应用', label: 'Dispatch', desc: 'Claude Code 和 Codex 的 Mac 客户端', kw: '家族 下载 打开 Claude Code Codex' },
   // ---------- 插件（照现在的页） ----------
+  // 位置（2026-12-12 设计页「插件放哪和插件规范」）：顶栏那一排放哪、每个插件放哪、恢复默认位置
+  { id: 'plTopWhere', pg: 'plugins', grp: '位置', label: '顶栏插件', desc: '作用在笔记和整个应用上的插件', kw: '插件 位置 顶栏 左边 右边 最右一列 拼图 固定' },
+  { id: 'plPlaces', pg: 'plugins', grp: '位置', label: '插件位置', desc: '每个插件放在网页栏、顶栏、拼图或隐藏', kw: '插件 位置 网页栏 顶栏 拼图 隐藏 固定 取消固定 两处都放' },
+  { id: 'plPlaceReset', pg: 'plugins', grp: '位置', label: '恢复默认位置', desc: '作用在网页上的放网页栏，作用在笔记和整个应用上的放顶栏', kw: '插件 位置 恢复 默认' },
   { id: 'plClip', pg: 'plugins', grp: '内置插件', label: '剪藏', desc: '点击图标、剪藏到哪里、配对、正文和截图、按网站、AI 摘要', kw: '剪藏 插件 配对 截图 高亮 摘要' },
   { id: 'plVideo', pg: 'plugins', grp: '内置插件', label: '视频', desc: '视频条、字幕、记下这一刻、框一块问', kw: '视频 插件 字幕 双语字幕 听写 记下这一刻 框一块问 时间轴 时刻' },
   { id: 'plTranslate', pg: 'plugins', grp: '内置插件', label: '翻译', desc: '翻译服务、翻译范围、译文样式', kw: '翻译 插件 双语 引擎 DeepSeek 对照 只看译文' },
@@ -251,6 +256,20 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
   { id: 'kSnap', pg: 'keys', grp: '播放视频时', label: '记下这一刻', desc: '视频页', kw: '快捷键 视频 截图' },
   { id: 'kBox', pg: 'keys', grp: '播放视频时', label: '框一块问', desc: '视频页', kw: '快捷键 视频 框 问' },
   { id: 'kVideoOn', pg: 'keys', grp: '播放视频时', label: '视频快捷键生效范围', desc: '仅视频页、所有网页', kw: '快捷键 视频 插件 扩展程序 冲突 沉浸式翻译' },
+  // ---------- 个性化（task-9pkxa） ----------
+  { id: 'customOn', pg: 'personal', grp: '自定义指令', label: '启用自定义指令', desc: '关闭后保留内容，不带给 AI', kw: '自定义指令 指令 说明 长期说明 偏好 prompt 系统提示 用于' },
+  { id: 'customText', pg: 'personal', grp: '自定义指令', label: '自定义指令', kw: '自定义指令 指令 说明 长期说明 偏好 prompt' },
+  { id: 'prompts', pg: 'personal', grp: '内置提示词', label: '内置提示词', desc: '每段都能查看、修改、关闭，随时恢复默认', kw: '提示词 prompt 讲解的写法 出图 出卡 翻译 梦游 课程笔记 写作规范 恢复默认 与默认比较' },
+  { id: 'promptFmt', pg: 'personal', grp: '内置提示词', label: '格式规则', desc: '链接、公式、AI 块、待办的写法和回答语言，只能查看', kw: '提示词 格式 链接 双链 公式 LaTeX AI 块 待办 回答语言 全能模式' },
+  { id: 'memRef', pg: 'personal', grp: '记忆', label: '参考以前的对话', desc: '回答时可以搜索你以前的 AI 对话', kw: '记忆 以前的对话 聊天记录 搜索 memory' },
+  { id: 'memGen', pg: 'personal', grp: '记忆', label: '从对话中生成记忆', desc: 'AI 记下你的偏好和长期有用的事，下次对话用上', kw: '记忆 记住 memory 偏好' },
+  { id: 'memSens', pg: 'personal', grp: '记忆', label: '记住敏感话题', desc: '健康、宗教、政治等话题默认不记', kw: '记忆 敏感 隐私 健康 宗教 政治' },
+  { id: 'memManage', pg: 'personal', grp: '记忆', label: '管理记忆', kw: '记忆 管理 编辑 删除 忘掉 memory' },
+  { id: 'memList', pg: 'personal', sub: 'memory', grp: '记忆', label: '记忆', kw: '记忆 列表 搜索 添加 编辑 删除 删除全部' },
+  { id: 'memImport', pg: 'personal', grp: '记忆', label: '导入记忆', desc: '从 Claude、ChatGPT 导出的记忆，或一份 Markdown', kw: '记忆 导入 Claude ChatGPT Markdown' },
+  { id: 'memExport', pg: 'personal', grp: '记忆', label: '导出记忆', desc: '保存为 Markdown 文件', kw: '记忆 导出 Markdown 备份' },
+  { id: 'folderRules', pg: 'personal', grp: '文件夹指令', label: '文件夹指令', desc: '在这个文件夹里提问时，加在自定义指令后面', kw: '文件夹指令 文件夹 项目 课程 指令 叠加' },
+  { id: 'folderAdd', pg: 'personal', grp: '文件夹指令', label: '添加文件夹指令', desc: '也可以在文件树里右键文件夹 ›「文件夹指令…」', kw: '文件夹指令 添加 选择文件夹' },
   // ---------- 对外接口（task-av5t8）：放在软件家族后面，搜「ParaRead」「家族」时家族那页排前面 ----------
   { id: 'mcpOn', pg: 'mcp', grp: '开关', label: '允许其他 AI 连接', desc: '仅限本机程序，不开放网络端口', kw: 'MCP 对外接口 Claude Code Codex 连接 接口 外部 AI' },
   { id: 'mcp-claude-code', pg: 'mcp', grp: 'AI 应用', label: 'Claude Code', kw: 'MCP 装上 claude mcp add 配置' },

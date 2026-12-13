@@ -6,6 +6,8 @@
  * 「插进文档」只有一种做法：写成 AI 块，块头链回这段对话（answerBlock；按钮和右键同名那一项都走 insertAnswer）。
  * 以前叫 ans-acts.tsx（task-83vl3 第一版，task-r00en 加 ⋯，task-bppvn 拿掉「引用再问」）。
  */
+import { hasFig } from '../shared/ai-fig'
+import { figsInline } from './ai-fig'
 import { AnswerBar, type AbAct, type AbMenuItem, type AbReply } from '@cn/ai-chat/answer-bar'
 import { aiBlock, calloutWords, chatLink } from '@cn/format'
 import { useRef } from 'react'
@@ -31,8 +33,17 @@ export function answerBlock(p: { md: string; by?: string; key?: string; msg?: nu
 export function insertAnswer(p: { md: string; by?: string; key?: string; msg?: number }): boolean {
   const d = app().doc()
   if (!d) return false
-  d.insertAtCursor(answerBlock(p), { end: !d.cursorPlaced })
-  app().notice(t('已插入《{name}》', { name: titleOf(d.path) }))
+  const put = (md: string) => {
+    d.insertAtCursor(answerBlock({ ...p, md }), { end: !d.cursorPlaced })
+    app().notice(t('已插入《{name}》', { name: titleOf(d.path) }))
+  }
+  // 回答里的图（```svg、```html，task-5rk3i）：先存成库里的 .html，AI 块里原来的位置写一行嵌入（用户定「图放在 AI 块原来的位置」）
+  if (!hasFig(p.md)) put(p.md)
+  else
+    void figsInline(p.md, d.path).then(
+      (md) => put(md),
+      (e: unknown) => app().notice(t('未能插入：{err}', { err: String((e as Error).message ?? e) })),
+    )
   return true
 }
 
@@ -60,7 +71,7 @@ export interface ReplyHost {
   send?(text: string): void
   /** 在这条回答上开一条旁支问（「在哪答」选了开一条旁支的那几颗）；没有就照样在这段对话里发 */
   side?(text: string): void
-  /** 做个可视化（只在 AI 觉得适合画图时给） */
+  /** 做个可视化（只在 AI 觉得适合画图时给；回答里已经有图时这一排不出，hasFig） */
   viz?(): void
   /** 那句里 {你问的那句}、{第几页}、{看得到的材料} 填什么 */
   vars?(): Partial<Record<ReplyVar, string>>
@@ -126,7 +137,8 @@ export function AnswerRow(p: {
   const h = p.host
   const reply = (it: (typeof view.on)[number]): AbReply[] => {
     if (!h) return []
-    if (it.viz) return h.viz ? [{ id: it.id, label: it.label, icon: it.icon === 'ai' ? 'logo' : it.icon, onClick: h.viz }] : []
+    // 做个可视化：宿主给了（AI 觉得适合画图、还没做）才出；回答里已经就地画出图的不出（读 PDF、AI 对话都走这一处）
+    if (it.viz) return h.viz && !hasFig(p.md) ? [{ id: it.id, label: it.label, icon: it.icon === 'ai' ? 'logo' : it.icon, onClick: h.viz }] : []
     const go = it.out === 'side' && h.side ? h.side : h.send
     if (!go) return []
     return [

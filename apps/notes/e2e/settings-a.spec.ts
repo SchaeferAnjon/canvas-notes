@@ -51,7 +51,7 @@ async function relaunch(run: Running) {
   return { app, page }
 }
 
-test('侧栏 5 段 21 页、每页一个头；窗口 960 × 768（画布笔记比共用的高一行，21 页时侧栏滚）', async () => {
+test('侧栏 5 段 22 页、每页一个头；窗口 960 × 768（画布笔记比共用的高一行，22 页时侧栏滚）', async () => {
   const run = await launch(files)
   const { page } = run
   try {

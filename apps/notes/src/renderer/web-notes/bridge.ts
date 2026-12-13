@@ -13,6 +13,7 @@ import { markOf } from '../../shared/page-notes'
 import type { WebviewEl } from '../web/WebView'
 import { noteText } from './write'
 import { onSel, targetNow } from './flow'
+import { runBarButton } from '../plugins/spec/places'
 import { t as tNow } from '../../shared/i18n'
 import { WEB_NOTES_CHANGED } from './times'
 import { onTrLookChange, trLook } from '../tr-card'
@@ -129,10 +130,12 @@ export const webBarSeen = () => markFresh(null)
 export function webSelIpc(el: WebviewEl, raw: unknown) {
   const s = raw as Partial<WebSel> | undefined
   if (!s || typeof s.action !== 'string' || !SEL_ACTIONS.includes(s.action) || typeof s.text !== 'string' || typeof s.url !== 'string' || typeof s.title !== 'string') return
-  if (s.action === 'cmd' && (typeof s.cmd !== 'string' || !/^own-[\w-]{1,40}$/.test(s.cmd))) return
+  if (s.action === 'cmd' && (typeof s.cmd !== 'string' || !/^(own-[\w-]{1,40}|plug-\d{1,3})$/.test(s.cmd))) return
   const b = s.bar
   const bar = b && [b.x, b.y, b.w, b.h].every((n) => typeof n === 'number' && Number.isFinite(n)) ? b : { x: 0, y: 0, w: 0, h: 0 }
   const sel: WebSel = { action: s.action, ...(s.action === 'cmd' ? { cmd: s.cmd } : {}), text: s.text.slice(0, 20_000), ...(typeof s.md === 'string' && s.md.trim() ? { md: s.md.slice(0, 40_000) } : {}), url: s.url, title: s.title.slice(0, 300), bar, ...(typeof s.head === 'string' && s.head ? { head: s.head.slice(0, 200) } : {}), ...(s.action === 'tr-ask' && typeof s.tr === 'string' && s.tr.trim() ? { tr: s.tr.slice(0, 20_000) } : {}) }
+  // 插件放在选中工具条上的那一颗：选中的字交给插件，小条收起（和点「剪藏」一样）
+  if (sel.action === 'cmd' && runBarButton(sel.cmd!, sel)) return el.send('cn:sel-done', false)
   // 定了记到哪篇（或不用问）告诉网页：小条收起、选区清掉；取消了 keep，小条和选区留着
   void onSel(sel, el.getBoundingClientRect(), (keep) => el.send('cn:sel-done', keep))
 }

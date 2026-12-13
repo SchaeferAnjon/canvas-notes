@@ -8,7 +8,7 @@
 import { Codicon, type CodiconName } from '@cn/design'
 import type { EngineId } from '../../shared/agent'
 import { EngineLogo } from '../engine-logo'
-import { type AskPart, type AskSection, askSectionsOf, type DocUnit, findMath, imageOnly, isSummaryHead, isVideoPath, mdLinks, parseHlLine, parseMdLink, parseSection, parseTable, plainQ, prop } from '@cn/format'
+import { type AskPart, type AskSection, askSectionsOf, type DocUnit, findMath, imageOnly, isSummaryHead, isVideoPath, mdLinks, parseHlLine, parseMdLink, parseSection, parseTable, plainQ, prop, resolveLink } from '@cn/format'
 import { type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ScrollX } from '../scroll-x'
 import type { NoteFile } from '../../shared/api'
@@ -20,6 +20,8 @@ import { parseCallout } from '../callout'
 import { CardBody, classify, domainOf, TODO } from '../CardBody'
 import { Attached, inline, Markdown, reviewTag } from '../md-render'
 import { embedImageSrc, imageSrc } from '../md-widgets'
+import { isVizUrl, vizFrame } from '../viz-embed'
+import { vaultUrl } from '../reading/html-frame'
 import { wireVideo } from '../media/video-player'
 import { MathBlock } from '../reading/math'
 import { SideText, type Spot } from '../side/file-side'
@@ -87,6 +89,8 @@ export type Face =
   | { k: 'board'; note: NoteFile }
   | { k: 'link'; title: string; sub: string; icon: CodiconName; open: OpenTarget | null }
   | { k: 'embedimg'; src: string; alt: string; from?: { title: string; url: string } }
+  /** 嵌着的可视化 ![可视化 · 标题](x.html)（AI 回答里的图拖上白板，task-5rk3i）：卡里就是这张能动的图 */
+  | { k: 'viz'; path: string; title: string }
   | { k: 'quote'; quote: string[]; source: Source | null; items: { wr: boolean; text: string }[]; callout: boolean }
   | { k: 'cardbody'; kind: 'video' | 'moment' }
   | { k: 'images'; imgs: { alt: string; src: string }[] }
@@ -113,6 +117,7 @@ export const KIND_NAME: Record<string, string> = {
   board: '白板', // 不翻
   link: '双链', // 不翻
   embedimg: '图片', // 不翻
+  viz: '可视化', // 不翻
   image: '图片', // 不翻
   images: '图集', // 不翻
   video: '视频', // 不翻
@@ -128,7 +133,7 @@ export function faceClass(f: Face): string {
   if (f.k === 'quote' || f.k === 'clipnote') return 'fc-clip'
   if (f.k === 'callout') return 'fc-callout'
   if (f.k === 'ask' || f.k === 'askpart') return 'fc-ask'
-  if (f.k === 'embedimg' || f.k === 'images' || f.k === 'cardbody') return 'fc-media'
+  if (f.k === 'embedimg' || f.k === 'images' || f.k === 'cardbody' || f.k === 'viz') return 'fc-media'
   return ''
 }
 
@@ -326,6 +331,8 @@ export function faceOf(u: DocUnit, ctx: Pick<CardCtx, 'notePath' | 'notes' | 'fi
     case 'image': {
       // 图的地址照 CommonMark 认（文件名带括号、<尖括号> 的也认，@cn/format note-link.ts，task-r79us）
       const m = mdLinks(text).find((x) => x.image && x.dest)
+      const viz = m && isVizUrl(m.dest) ? resolveLink(ctx.notePath, m.dest.replace(/#.*$/, '')) : null
+      if (m && viz) return { k: 'viz', path: viz, title: m.text.replace(/^可视化\s*·\s*/, '').trim() || fileName(viz).replace(/\.html?$/i, '') }
       return m ? { k: 'embedimg', src: imageSrc(ctx.notePath, m.dest), alt: m.text } : { k: 'text', md: text }
     }
     case 'images':
@@ -471,6 +478,43 @@ function AiBody({ body, spot, full }: { body: string; spot?: Spot | null; full: 
         </Folded>
       )}
     </>
+  )
+}
+
+/**
+ * 白板上的可视化卡（task-5rk3i，设计页 A4「拖上白板」）：和笔记里嵌的可视化一个样子（头上图标、标题、「能拖」、文件名、在中间打开），
+ * 下面是同一个沙箱小框（viz-embed.ts 的 vizFrame），卡里照样能拖能点
+ */
+function VizCard(p: { path: string; title: string; onOpen(): void }) {
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const f = vizFrame(vaultUrl(p.path), p.title)
+    box.current?.appendChild(f.frame)
+    return () => (f.frame.remove(), f.dispose())
+  }, [p.path, p.title])
+  const name = fileName(p.path)
+  return (
+    <div className="vz db-vz" data-path={p.path}>
+      <div className="vz-h">
+        <Codicon name="graph" size={15} />
+        <b className="vz-t">{p.title}</b>
+        <span className="vz-badge">{tNow('能拖')}</span>
+        <span className="vz-src">{name}</span>
+        <span className="sp" />
+        <button
+          type="button"
+          className="vz-full"
+          aria-label={tNow('在中间整页打开')}
+          data-tip={tNow('在中间整页打开')}
+          data-side="below"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => (e.stopPropagation(), p.onOpen())}
+        >
+          <Codicon name="screen-full" size={14} />
+        </button>
+      </div>
+      <div className="vz-b" ref={box} />
+    </div>
   )
 }
 
@@ -642,6 +686,8 @@ function Main({ u, f, ctx, acts, name }: { u: DocUnit; f: Face; ctx: CardCtx; ac
           </span>
         </div>
       )
+    case 'viz':
+      return <VizCard path={f.path} title={f.title} onOpen={() => acts.onOpen({ kind: 'file', path: f.path })} />
     case 'embedimg':
       return (
         <figure className="db-img">

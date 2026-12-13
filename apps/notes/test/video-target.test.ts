@@ -1,6 +1,6 @@
 // r172「朋友电脑上认不出原文语言，不能双语」：字幕翻成什么按字幕的字认原文，不只信字幕轨标的语言；和翻成的同一种就换一种
 import { describe, expect, it } from 'vitest'
-import { videoTarget } from '../src/shared/plugins/translate'
+import { videoTarget } from '@cn/plugin-api/translate'
 
 const ZH = ['两国建交30多年了', '我们见证了很多变化', '那么接下来我们看一下']
 const EN = ['Welcome to linear transformations.', 'A matrix moves every vector.']

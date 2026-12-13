@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createHash } from 'node:crypto'
-import { apiError, bookFile, bookIdOfReader, isReader, isWeread, loginOf, marksToInsert, mergeBook, newMarks, normalizeWeread, parseBookmarks, parseNotebooks, parseReviews, quoteMd, readerCode } from '../src/shared/plugins/weread'
+import { apiError, bookFile, bookIdOfReader, isReader, isWeread, loginOf, marksToInsert, mergeBook, newMarks, normalizeWeread, parseBookmarks, parseNotebooks, parseReviews, quoteMd, readerCode } from '../plugins/weread/shared'
 
 const LIST = {
   synckey: 1,

@@ -10,7 +10,7 @@ import { isExtUrl, type NewTabInfo } from '../shared/bookmarkkeeper'
 import type { Bookmark, TabGroupView } from '../shared/web-api'
 import { decodeUrl, toUrl } from './url'
 import { Favicon } from './web/favicons'
-import { ActionButtons, useUnpinned } from './web/ActionButtons'
+import { ActionButtons } from './web/ActionButtons'
 import { SiteInfo } from './web/SiteInfo'
 import { FitChip, ZoomChip } from './web/ZoomChip'
 import { PairChip } from './web/PairChip'
@@ -22,13 +22,12 @@ import { ExtensionsPanel } from './web/ExtensionsPanel'
 import { ExtSidePanel } from './web/ExtSidePanel'
 import { setCurrentPage } from './web/image-drop'
 import { LibraryPanel } from './web/LibraryPanel'
-import { PluginButtons, PluginPopup, usePageMenus, usePluginMenu, usePluginOn } from './plugins'
+import { PluginButtons, PluginPopup, STAR_PLUGIN, usePageMenus, usePluginMenu, usePluginOn } from './plugins'
 import { moveWebItem, toggleWebHidden, WEB_LOCKED, webMenuOrder } from '../shared/commands'
 import { updateCmds, useCmds } from './search/cmd-store'
 import type { WebPage } from './plugins/types'
 import { setWebHost } from './plugins/host'
-import { clipThisPage, useClipBusy } from './plugins/clip/actions'
-import { useClipMark } from './plugins/clip'
+import { clipThisPage, useClipBusy, useClipMark } from './web-notes/clip-page'
 import { pairedNotes, useTargets } from './web-notes/target'
 import { folderLabel } from './vault-name'
 import { targetNow } from './web-notes/flow'
@@ -84,8 +83,8 @@ export const errText = (e: unknown) => String((e as Error).message ?? e).replace
 /** 开着的弹层：「⋯」菜单、从它打开的三个面板、星星的书签小卡；内置插件的弹窗是 plugin:<id> */
 type Menu = null | 'more' | 'star' | 'login' | 'library' | 'extensions' | 'site' | `plugin:${string}`
 
-/** 书签管家插件的 id（它的弹窗由地址栏的星星开） */
-const BOOKMARKS = 'bookmarks'
+/** 管地址栏星星的插件（书签管家：清单写了星标那一处，它的小卡由星星开；新标签页也是它的书签首页） */
+const BOOKMARKS = STAR_PLUGIN
 
 /**
  * 右栏网页：多个网页标签（⌘T 新建、⌘W 关当前），地址栏、书签栏、插件按钮、整页剪藏。
@@ -689,7 +688,7 @@ export function WebPanel(props: {
     }
   }
 
-  /** 整页剪藏（⋯、右键、⌘K、⇧⌘S）：和剪藏小窗的大按钮同一份（plugins/clip/actions.ts）；at：没配对时小菜单挂在哪 */
+  /** 整页剪藏（⋯、右键、⌘K、⇧⌘S）：和剪藏小窗的大按钮同一份（web-notes/clip-page.ts）；at：没配对时小菜单挂在哪 */
   function clipPage(at: Element | null = null) {
     if (!webUrl) return
     void clipThisPage({ url: webUrl, title: page?.title ?? '', ...(page ? { wcId: page.wcId } : {}) }, at)
@@ -707,7 +706,9 @@ export function WebPanel(props: {
   // 右栏所有弹层（⋯、翻译菜单、书签和历史、插件、选 Chrome 用户、书签小卡）都在这一处收起：
   // 点软件里弹层外面、按 Esc；点网页正文、在网页里按 Esc（网页预加载报过来，CN-43）
   // 公共的 useDismiss：书签小卡里自己的右键菜单是后开的一层，Esc 先收它；Esc 让面板里的输入框先处理（改书签时 Esc 是不改了）
-  useDismiss(!!menu, [], () => setMenu(null), { keep: '.right.web .imp, .right.web .addr .star, .right.web .addr .ainfo', esc: 'late' })
+  // 插件页里「加载已解压的插件」弹的装插件那一张（.pls-dlg，挂在窗口上）里点「添加插件」也不算点外面：装好了插件页还开着；
+  // 移除插件后左栏底下那句里点「撤销」（.pls-toast）也一样，撤销完插件页还开着
+  useDismiss(!!menu, [], () => setMenu(null), { keep: '.right.web .imp, .right.web .addr .star, .right.web .addr .ainfo, .pls-dlg, .trash-scrim:has(> .pls-dlg), .pls-toast', esc: 'late' })
 
   const starred = useMemo(() => (webUrl ? bookmarks.find((b) => b.url === webUrl) : undefined), [bookmarks, webUrl])
 
@@ -870,7 +871,6 @@ export function WebPanel(props: {
   /** 地址框右端的星标、左边的「查看网站信息」 */
   const starRef = useRef<HTMLButtonElement>(null)
   const siteRef = useRef<HTMLButtonElement>(null)
-  const unpinned = useUnpinned()
   const cardPos = (): CSSProperties | undefined => {
     // 书签小卡贴在星标下面（星标在地址框里看得见时）；「⋯ › 加书签」开的也一样
     const st = (starRef.current ?? moreRef.current)?.getBoundingClientRect()
@@ -1114,7 +1114,7 @@ export function WebPanel(props: {
             )}
           </form>
           <ActionButtons tabId={activeWc ?? -1} onManage={() => setMenu('extensions')} onOpen={(u, title) => cb.current.onOpenWide(u, title)}>
-            <PluginButtons page={page} popup={pluginPopup} onPopup={(id) => setMenu(id ? `plugin:${id}` : null)} unpinned={unpinned} />
+            <PluginButtons page={page} popup={pluginPopup} onPopup={(id) => setMenu(id ? `plugin:${id}` : null)} />
           </ActionButtons>
           <div className="imp">
             <button
@@ -1152,18 +1152,6 @@ export function WebPanel(props: {
               />
             )}
             {menu === 'library' && <LibraryPanel bookmarks={bookmarks} onBookmarks={setBookmarks} onOpen={openUrl} onNotice={props.onNotice} onClose={() => setMenu(null)} />}
-            {menu === 'extensions' && (
-              <ExtensionsPanel
-                tabId={activeWc ?? -1}
-                pageUrl={webUrl ?? null}
-                pageTitle={active?.title ?? ''}
-                mark={extMark}
-                onNotice={props.onNotice}
-                onClose={() => setMenu(null)}
-                onReload={() => active && views.current.get(active.id)?.reload()}
-                onPluginSettings={() => (setMenu(null), props.onPluginSettings())}
-              />
-            )}
             {menu === 'login' && <ProfileMenu label="选 Chrome 用户" title="选择要导入登录信息的 Chrome 用户" onPick={(id) => void doImport(id)} onNotice={props.onNotice} onClose={() => setMenu(null)} />}
           </div>
         </div>
@@ -1249,6 +1237,23 @@ export function WebPanel(props: {
               />
             ) : null
           })}
+          {/* 插件页（插件管理页设计做法 1）：盖在网页那一格上，竖排标签条照旧在左边；.imp 里点不算点外面 */}
+          {menu === 'extensions' && (
+            <div className="imp wxp-host">
+              <ExtensionsPanel
+                tabId={activeWc ?? -1}
+                pageUrl={webUrl ?? null}
+                pageTitle={active?.title ?? ''}
+                mark={extMark}
+                onNotice={props.onNotice}
+                onClose={() => setMenu(null)}
+                onReload={() => active && views.current.get(active.id)?.reload()}
+                onPluginSettings={() => (setMenu(null), props.onPluginSettings())}
+                onOpenUrl={(u) => openUrl(u, true)}
+                onOpenWide={(u, title) => (setMenu(null), cb.current.onOpenWide(u, title))}
+              />
+            </div>
+          )}
           {/* AI 在网页里动手：网页外圈和顶上提示条（指针、亮的那段、「✂ 剪藏」画在网页里，main/agent/web.ts） */}
           <AiActLayer area="web" path="right" host={stack} />
           {/* 费曼学习讲着：配对的网页盖住，按住看一眼（feynman/cover.tsx） */}

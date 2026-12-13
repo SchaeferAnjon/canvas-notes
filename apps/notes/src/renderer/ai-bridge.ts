@@ -2,7 +2,7 @@
  * 主进程替 AI 来问界面的事：现在看的是什么、编辑器里的字和光标、打开右栏网页、白板上卡片量出来多大。
  * 这些只有界面拿得到；主进程发 ai:call，这里做完用 aiReply 回。
  */
-import { aiClipDest } from './web-notes/flow'
+import { aiClipDest, pairSite, targetNow } from './web-notes/flow'
 import { useEffect, useRef } from 'react'
 import type { AgentContext, BridgeOp } from '../shared/agent'
 import type { NoteFile } from '../shared/api'
@@ -170,6 +170,13 @@ async function handle(s: BridgeState, op: BridgeOp, arg: unknown): Promise<unkno
       return null
     }
     // AI 剪网页（web_clip）去哪：配对的那篇；没配对先弹选择框问用户（取消是 null，AI 那边说用户没选）
+    case 'pairSite': {
+      // 插件的 pairing.pair / unpair（main/plugin-api/more.ts）：和剪藏小窗里配上、解除配对同一套；回原来配的那一篇
+      const { url, path } = arg as { url: string; path: string | null }
+      const had = targetNow(String(url))
+      await pairSite(String(url), typeof path === 'string' ? path : null)
+      return had
+    }
     case 'clipDest': {
       const { url, title, whole } = arg as { url: string; title: string; whole: boolean }
       return aiClipDest(String(url), String(title ?? ''), whole === true)

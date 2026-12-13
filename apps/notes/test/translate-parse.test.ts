@@ -1,7 +1,12 @@
 // r172「AI 翻译的回答内容不对，然后无法解析」：模型不照「一行一个 JSON」回（前后多说话、一行几个、一个拆成几行、带编号、包进数组）时，
 // 以前整批算「格式不对」、字幕只剩原文一行。现在照花括号把每个对象拆出来；边生成边拆也认（一块块吐字的假引擎）。
 import { describe, expect, it } from 'vitest'
-import { parseWhole, TranslationCache, Translator, type AskFn } from '../src/main/plugins/translate/translator'
+import { parseWhole, TranslationCache, Translator, type AskFn } from '../plugins/translate/main/translator'
+import { setAiErrorCode } from '../plugins/translate/main/errors'
+import { aiErrorCode } from '../src/shared/ai-errors'
+
+// 翻译插件认原话用软件那一套（在软件里由 ctx.aiErrorCode 交进去）
+setAiErrorCode(aiErrorCode)
 
 const ITEMS = [
   { id: 101, text: '我也希望与中国下一代领导人' },

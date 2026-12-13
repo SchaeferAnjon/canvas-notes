@@ -1,0 +1,378 @@
+{
+  "categories": [
+    "阅读",
+    "收集",
+    "视频",
+    "浏览",
+    "学习"
+  ],
+  "plugins": [
+    {
+      "id": "clip",
+      "category": "收集",
+      "updated": "2026-12-11",
+      "summary": "把右栏网页剪藏到配对的笔记：正文、选中的内容、截图、链接。",
+      "keeps": "剪藏的笔记",
+      "intro": [
+        "剪藏这一页 ⇧⌘S，剪藏到这个网站配对的那篇；没配对的进收件箱。",
+        "选中一段剪藏，带回到原文那一段的链接。",
+        "视频页能把字幕全文剪藏到笔记。"
+      ],
+      "where": [
+        {
+          "icon": "browser",
+          "place": "网页栏",
+          "text": "图标和小窗：配对的笔记、剪藏这一页"
+        },
+        {
+          "icon": "list-selection",
+          "place": "选中工具栏",
+          "text": "「剪藏」"
+        },
+        {
+          "icon": "record-keys",
+          "place": "⌘K",
+          "text": "「剪藏这一页」"
+        }
+      ],
+      "changelog": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-11",
+          "text": "点图标弹出小窗；配对和「剪藏到…」移到小窗里"
+        }
+      ],
+      "shots": [
+        {
+          "file": "clip-1.jpg",
+          "caption": "小窗"
+        },
+        {
+          "file": "clip-2.jpg",
+          "caption": "设置"
+        }
+      ]
+    },
+    {
+      "id": "video",
+      "category": "视频",
+      "updated": "2026-12-12",
+      "summary": "视频页上记下这一刻、框一块问，双语字幕和字幕翻译。",
+      "keeps": "记下的时刻和笔记",
+      "intro": [
+        "记下这一刻 ⌥S：截下这一帧和这一句字幕，写进笔记。",
+        "框一块问 ⌥D：框住画面的一块问 AI。",
+        "没有字幕的视频把声音转成文字。"
+      ],
+      "where": [
+        {
+          "icon": "browser",
+          "place": "网页栏",
+          "text": "图标和视频条：字幕、记下这一刻、框一块问、时间轴"
+        },
+        {
+          "icon": "record-keys",
+          "place": "⌘K",
+          "text": "「记下这一刻」「框一块问」"
+        }
+      ],
+      "changelog": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-12",
+          "text": "和翻译分成两个插件，单独一颗图标"
+        }
+      ],
+      "shots": [
+        {
+          "file": "video-1.jpg",
+          "caption": "小窗"
+        },
+        {
+          "file": "video-2.jpg",
+          "caption": "设置"
+        }
+      ]
+    },
+    {
+      "id": "translate",
+      "category": "阅读",
+      "updated": "2026-12-12",
+      "summary": "网页、笔记和 PDF 里的文字翻成对照或只看译文。",
+      "keeps": "笔记",
+      "intro": [
+        "网页每段下方插入一行译文，对照或只看译文；七种译文样式。",
+        "顶栏那一颗翻译中间这篇笔记，译文不写进文件。",
+        "用本机的 AI 命令行翻译，都不可用时用自己填的 API Key。"
+      ],
+      "where": [
+        {
+          "icon": "browser",
+          "place": "网页栏",
+          "text": "图标和小窗：翻译网页 ⌥A"
+        },
+        {
+          "icon": "layout",
+          "place": "顶栏",
+          "text": "图标和小窗：翻译这篇笔记"
+        },
+        {
+          "icon": "list-selection",
+          "place": "选中工具栏",
+          "text": "「翻译」"
+        },
+        {
+          "icon": "globe",
+          "place": "网页右键",
+          "text": "「翻译」"
+        }
+      ],
+      "changelog": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-12",
+          "text": "顶栏一颗翻译中间这篇笔记；右键和选中工具栏的「翻译」写进清单"
+        }
+      ],
+      "shots": [
+        {
+          "file": "translate-1.jpg",
+          "caption": "网页小窗"
+        },
+        {
+          "file": "translate-2.jpg",
+          "caption": "顶栏小窗"
+        },
+        {
+          "file": "translate-3.jpg",
+          "caption": "设置"
+        }
+      ]
+    },
+    {
+      "id": "adblock",
+      "category": "浏览",
+      "updated": "2026-12-12",
+      "summary": "在内置浏览器里拦截广告和跟踪，可以按网站暂停。",
+      "keeps": "笔记",
+      "intro": [
+        "用 EasyList、EasyPrivacy 的规则，每周更新。",
+        "网页显示不对时在这个网站暂停。",
+        "隐藏页面上的元素，保存成自定义规则。"
+      ],
+      "where": [
+        {
+          "icon": "browser",
+          "place": "网页栏",
+          "text": "图标、角标和小窗：这一页已拦截"
+        }
+      ],
+      "changelog": [
+        {
+          "version": "1.2.0",
+          "date": "2026-12-12",
+          "text": "照插件规范改写，用法不变"
+        },
+        {
+          "version": "1.1.0",
+          "date": "2026-12-11",
+          "text": "小窗加统计；例外网站一页"
+        }
+      ],
+      "shots": [
+        {
+          "file": "adblock-1.jpg",
+          "caption": "小窗"
+        },
+        {
+          "file": "adblock-2.jpg",
+          "caption": "设置"
+        }
+      ]
+    },
+    {
+      "id": "weread",
+      "category": "阅读",
+      "updated": "2026-12-12",
+      "summary": "在右栏读微信读书，划线自动进中间开着的笔记。",
+      "keeps": "书摘、划线和笔记",
+      "intro": [
+        "用微信读书自带的划线：划的那一段插进中间开着的文档，带书名、章节和回到原文的链接。",
+        "每本书的划线和想法在后台同步进「阅读」。"
+      ],
+      "where": [
+        {
+          "icon": "browser",
+          "place": "网页栏",
+          "text": "图标和小窗：这本书、同步这本书"
+        },
+        {
+          "icon": "note",
+          "place": "中间的文档",
+          "text": "划线插进当前这一篇"
+        },
+        {
+          "icon": "record-keys",
+          "place": "⌘K",
+          "text": "「打开微信读书窗口」「同步微信读书」"
+        }
+      ],
+      "changelog": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-12",
+          "text": "单独成插件；小窗里「同步这本书」"
+        }
+      ],
+      "shots": [
+        {
+          "file": "weread-1.jpg",
+          "caption": "小窗"
+        },
+        {
+          "file": "weread-2.jpg",
+          "caption": "设置"
+        }
+      ]
+    },
+    {
+      "id": "bookmarks",
+      "category": "浏览",
+      "updated": "2026-12-12",
+      "summary": "新标签页是书签首页，给网页添加书签、标签和备注。",
+      "keeps": "保存到库的书签",
+      "intro": [
+        "快捷书签经 iCloud 和 Chrome、Safari、其他 Mac 同步。",
+        "打开的标签页按网站整理。",
+        "选中的书签可以保存到库。"
+      ],
+      "where": [
+        {
+          "icon": "home",
+          "place": "新标签页",
+          "text": "书签首页"
+        },
+        {
+          "icon": "star-empty",
+          "place": "地址栏星标",
+          "text": "添加书签、标签和备注"
+        },
+        {
+          "icon": "browser",
+          "place": "网页栏",
+          "text": "图标和小窗（默认隐藏，可在「位置」中显示）"
+        }
+      ],
+      "changelog": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-12",
+          "text": "单独成插件，网页栏一颗图标"
+        }
+      ],
+      "shots": [
+        {
+          "file": "bookmarks-1.jpg",
+          "caption": "星标小卡"
+        },
+        {
+          "file": "bookmarks-2.jpg",
+          "caption": "设置"
+        }
+      ]
+    },
+    {
+      "id": "course-notes",
+      "category": "学习",
+      "updated": "2026-12-12",
+      "summary": "按周勾选课程视频和阅读，每一项写成一篇按时间分段的笔记。",
+      "keeps": "课程笔记",
+      "intro": [
+        "在课程网页上按周勾选视频、阅读、Jupyter Notebook。",
+        "每一项生成一篇按时间分段的笔记，写完照写作规范自检。",
+        "能暂停、停止，看得到估计用时。"
+      ],
+      "where": [
+        {
+          "icon": "browser",
+          "place": "网页栏",
+          "text": "图标和小窗：按周勾选、生成"
+        }
+      ],
+      "changelog": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-12",
+          "text": "按周勾选，生成笔记后自检"
+        }
+      ],
+      "shots": [
+        {
+          "file": "course-notes-1.jpg",
+          "caption": "小窗"
+        },
+        {
+          "file": "course-notes-2.jpg",
+          "caption": "设置"
+        }
+      ]
+    },
+    {
+      "id": "recall",
+      "soon": true,
+      "category": "学习",
+      "summary": "看完一集做一分钟回想，讲不出来的地方隔几天再练。",
+      "keeps": "笔记",
+      "intro": [
+        "看完一集，凭记忆说出这一集讲了什么。",
+        "讲不出来的地方变成卡片，隔一天、三天、一周再练。"
+      ],
+      "where": [
+        {
+          "icon": "note",
+          "place": "课程笔记",
+          "text": "每一集末尾「回想」"
+        },
+        {
+          "icon": "browser",
+          "place": "网页栏",
+          "text": "视频看完时的提示"
+        }
+      ],
+      "changelog": [],
+      "shots": [],
+      "manifest": {
+        "manifest_version": 3,
+        "name": "回想",
+        "version": "0.0.0",
+        "description": "看完一集做一分钟回想，讲不出来的地方隔几天再练。",
+        "canvas_notes": {
+          "acts_on": "app",
+          "run": "in-app",
+          "permissions": [
+            "notes.read",
+            "notes.write",
+            "ai"
+          ]
+        }
+      },
+      "icon": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23f2a23a'/%3E%3Cstop offset='1' stop-color='%23d9771b'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='18' height='18' rx='4.5' fill='url(%23g)'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.2 9a4.8 4.8 0 1 0 1.4-3.4'/%3E%3Cpath d='M4 3.6v2.4h2.4'/%3E%3Cpath d='M9 6.6V9l1.8 1.2'/%3E%3C/g%3E%3C/svg%3E"
+    }
+  ],
+  "chrome": [
+    {
+      "id": "bpoadfkcbjbfhfodiogcnhhhpibjhbnh",
+      "name": "沉浸式翻译",
+      "summary": "双语对照网页翻译、PDF 翻译和视频双语字幕。",
+      "verdict": "ok",
+      "icon": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Crect width='18' height='18' rx='4.5' fill='%235b5ce8'/%3E%3Cpath d='M3.5 4.5h6.5v5H6.2L4.3 11V9.5h-.8z' fill='%23fff'/%3E%3Cpath d='M8.5 8.5h6v5h-.8V15l-1.9-1.5H8.5z' fill='%23c9c9ff'/%3E%3C/svg%3E"
+    },
+    {
+      "id": "jpbjcnkcffbooppibceonlgknpkniiff",
+      "name": "Global Speed",
+      "summary": "给网页上的所有视频、音频调播放速度。",
+      "verdict": "ok",
+      "icon": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Ccircle cx='9' cy='9' r='8' fill='%231d9f8a'/%3E%3Cpath d='M4.3 11.6a5.2 5.2 0 1 1 9.4 0' fill='none' stroke='%23fff' stroke-width='1.6' stroke-linecap='round'/%3E%3Cpath d='M9 10.2l3-3.4' stroke='%23fff' stroke-width='1.6' stroke-linecap='round'/%3E%3Ccircle cx='9' cy='10.3' r='1.2' fill='%23fff'/%3E%3C/svg%3E"
+    }
+  ]
+}

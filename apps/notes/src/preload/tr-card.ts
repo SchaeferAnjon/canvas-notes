@@ -8,12 +8,11 @@
  */
 import { codiconSvg } from '@cn/design/codicon-svg'
 import { ipcRenderer } from 'electron'
-import { detectLang, effectiveTarget, normalizeTranslate } from '../shared/plugins/translate'
+import { detectLang, effectiveTarget } from '@cn/plugin-api/translate'
 import { type Box, placeTrCard, sanitizeTrTheme, TR_CARD_CSS, TR_CARD_VARS, TR_CARD_ZH, TrCard, type TrCardIcons, type TrCardTheme, type TrCardWords, trCardWidth } from '../shared/tr-card'
 import { aiLogoHtml, onAiLogo } from './ai-logo'
-import { callPlugin, pluginState } from './plugins/state'
+import { pageServices } from './plugins/page-services'
 
-const ID = 'translate'
 export const TR_CARD_HOST = 'cn-tr-card'
 
 let theme: TrCardTheme | null = null
@@ -133,9 +132,12 @@ export function openPageTrCard(o: PageTrOpen) {
     }
     card.set({ kind: 'wait' })
     place()
-    const to = effectiveTarget(normalizeTranslate(pluginState(ID)?.settings).target, detectLang(o.text, document.documentElement.lang || ''))
     try {
-      const out = await callPlugin<string>(ID, 'selection', { text: o.text, target: to })
+      // 翻译插件在这个网页里登记的服务（没有翻译插件：卡上说一句「翻译已停用」）
+      const tr = pageServices.get('translate')
+      if (!tr) throw new Error('翻译已停用')
+      const to = effectiveTarget(tr.settings().target, detectLang(o.text, document.documentElement.lang || ''))
+      const out = await tr.selection(o.text, to)
       if (mine !== seq || closed) return
       card.set({ kind: 'ok', text: out })
     } catch (e) {

@@ -21,6 +21,7 @@ import { AppearancePage, SettingsShell, Toggle, useSaid } from '@cn/design/setti
 export { Toggle }
 import { composing } from './ime'
 import { AiSettingsPage } from './settings-ai'
+import { PersonalPage, type PersonalSub } from './settings/personal'
 import { GeneralPage } from './settings/general'
 import { EditorPage } from './settings/editor'
 import { FilesPage } from './settings/files'
@@ -88,7 +89,9 @@ export function Settings(
   const [autoSub, setAutoSub] = useState<'weekly' | null>(null)
   /** 设置 › 库里点了一家同步来源（「Get笔记」）：那一页换成它的设置 */
   const [vaultSub, setVaultSub] = useState<string | null>(null)
-  useEffect(() => (setAutoSub(null), setVaultSub(null)), [props.page])
+  /** 设置 › 个性化里点了一段提示词、「管理」记忆、一个文件夹：那一页换成详情 */
+  const [personalSub, setPersonalSub] = useState<PersonalSub>(null)
+  useEffect(() => (setAutoSub(null), setVaultSub(null), setPersonalSub(null)), [props.page])
   // 搜到、或从别处跳到周记那几项（每周几、几点……）：先进周记那一页，那一行才在（不然翻到自动化页、哪一行都不闪）
   // 只认新的一次跳（seq 变了）：之后点侧栏回到自动化页不再进周记
   const subSeq = useRef(0)
@@ -96,7 +99,15 @@ export function Settings(
     const f = props.focus
     if (props.page !== 'auto' || !f || f.seq === subSeq.current) return
     subSeq.current = f.seq
-    setAutoSub(settingsItem(f.row)?.sub ?? null)
+    setAutoSub(settingsItem(f.row)?.sub === 'weekly' ? 'weekly' : null)
+  }, [props.page, props.focus?.seq])
+  // 个性化：从回答头的小卡、搜到的「记忆」跳过来时先进那一页（pz:prompt:<id>、pz:memory、pz:folder:<路径>）
+  const pzSeq = useRef(0)
+  useEffect(() => {
+    const f = props.focus
+    if (props.page !== 'personal' || !f || f.seq === pzSeq.current) return
+    pzSeq.current = f.seq
+    setPersonalSub(f.row.startsWith('pz:') ? ((f.row.slice(3) || null) as PersonalSub) : settingsItem(f.row)?.sub === 'memory' ? 'memory' : null)
   }, [props.page, props.focus?.seq])
   const input = useRef<HTMLInputElement>(null)
   // 「界面语言」那一行没放出来时搜不到（main/lang.ts 的 LANG_SWITCH）
@@ -206,14 +217,14 @@ export function Settings(
       focus={props.focus}
     >
       {/* 选中小条、回答下面那排两页自己画页头（编辑一颗时换成那一颗的）；自动化点了「周记」换成周记的页头；对外接口点了「看记录」换成记录的页头；库里点了同步来源的一家换成那一家的页头 */}
-      {props.page !== 'selbar' && props.page !== 'replies' && props.page !== 'mcp' && !(props.page === 'auto' && autoSub) && !(props.page === 'vault' && vaultSub) && <PageHead page={page} />}
-      <SettingsPageBody {...props} autoSub={props.page === 'auto' ? autoSub : null} onAutoSub={setAutoSub} vaultSub={props.page === 'vault' ? vaultSub : null} onVaultSub={setVaultSub} />
+      {props.page !== 'selbar' && props.page !== 'replies' && props.page !== 'mcp' && !(props.page === 'auto' && autoSub) && !(props.page === 'vault' && vaultSub) && !(props.page === 'personal' && personalSub) && <PageHead page={page} />}
+      <SettingsPageBody {...props} autoSub={props.page === 'auto' ? autoSub : null} onAutoSub={setAutoSub} vaultSub={props.page === 'vault' ? vaultSub : null} onVaultSub={setVaultSub} personalSub={props.page === 'personal' ? personalSub : null} onPersonalSub={setPersonalSub} />
     </SettingsShell>
   )
 }
 
 /** 右边这一页的内容：设置开着时页里的话都在设置底下说（B 的弹窗盖住了底栏的提示） */
-function SettingsPageBody(props: SettingsProps & { page: SettingsPage; autoSub: 'weekly' | null; onAutoSub(s: 'weekly' | null): void; vaultSub: string | null; onVaultSub(s: string | null): void }) {
+function SettingsPageBody(props: SettingsProps & { page: SettingsPage; autoSub: 'weekly' | null; onAutoSub(s: 'weekly' | null): void; vaultSub: string | null; onVaultSub(s: string | null): void; personalSub: PersonalSub; onPersonalSub(s: PersonalSub): void }) {
   const said = useSaid()
   const notice = said.say
   const pp = { ...props, onNotice: notice }
@@ -236,6 +247,7 @@ function SettingsPageBody(props: SettingsProps & { page: SettingsPage; autoSub: 
       {props.page === 'pdf' && <PdfPage {...pp} />}
       {props.page === 'web' && <WebPage {...pp} />}
       {props.page === 'ai' && <AiSettingsPage {...pp} />}
+      {props.page === 'personal' && <PersonalPage sub={props.personalSub} onSub={props.onPersonalSub} />}
       {props.page === 'mcp' && <McpSettingsPage {...pp} />}
       {props.page === 'dream' && (
         <div className="sa-keep">

@@ -1,0 +1,36 @@
+{
+  "name": "@cn/plugin-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "画布笔记插件的公开接口：清单格式、17 组接口的类型、受信任插件拿到的环境、插件设置页用的界面部件。插件只能引这个包，不能引 apps/notes/src 里面的代码。",
+  "exports": {
+    ".": "./src/index.ts",
+    "./manifest": "./src/manifest.ts",
+    "./methods": "./src/methods.ts",
+    "./main": "./src/main.ts",
+    "./app": "./src/app.ts",
+    "./ui": "./src/ui.ts",
+    "./page": "./src/page.ts",
+    "./video-base": "./src/video-base.ts",
+    "./translate": "./src/translate.ts",
+    "./format": "./src/format.ts",
+    "./api": "./src/api.ts",
+    "./services": "./src/services.ts"
+  },
+  "dependencies": {
+    "@cn/ai-engines": "workspace:*",
+    "@cn/atomic": "workspace:*",
+    "@cn/design": "workspace:*",
+    "@cn/format": "workspace:*"
+  },
+  "peerDependencies": {
+    "electron": "*",
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "electron": "^45.3.2",
+    "react": "^19.3.1"
+  }
+}

@@ -6,7 +6,7 @@
 import { setProp } from '@cn/format'
 import type { CodiconName } from '@cn/design'
 import { NoteDoc } from '../note-doc'
-import { normalizeClip } from '../../shared/plugins/clip'
+import { normalizeClip } from '../../../plugins/clip/shared'
 import { pluginInfo } from '../plugins/host'
 import { bookPrefix, inBook, type PagePos, READ_ALONG_KEY, stripHash } from '../../shared/read-along'
 import { headOf, pairOf, positionOf, recordPos, setPairNow } from './store'

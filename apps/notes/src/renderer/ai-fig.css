@@ -1,0 +1,117 @@
+/*
+ * AI 回答里的图（ai-fig.tsx，task-5rk3i，原型 proto-a.html 的 .fig）：一圈细线框、圆角 8，鼠标移上去才出头上那一条（30 高）；
+ * 上下和字隔开 1.1 倍字号（@cn/ai-chat chat.css 的 .md-fig）。查看代码时框里换成代码（最高 480，再高在框里滚）
+ */
+.md-fig {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  /* 卡片底（窗口半透明的岛上是 --isle-card，同别的卡片），原型里是 --win */
+  background: var(--card);
+  /* 回答正文 overflow-wrap anywhere 不进来（代码自己一行一行） */
+  overflow-wrap: normal;
+}
+.md-fig .fb {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 30px;
+  padding: 0 4px 0 6px;
+  border-bottom: 1px solid transparent;
+  color: var(--t2);
+  font-size: 12px;
+  line-height: 1.5;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.md-fig:hover .fb,
+.md-fig:focus-within .fb,
+.md-fig.hot .fb,
+.md-fig.code .fb {
+  opacity: 1;
+  border-bottom-color: var(--line);
+}
+.md-fig .grip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 24px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  cursor: grab;
+  color: var(--t2);
+}
+.md-fig .grip:hover {
+  background: var(--fill2);
+}
+.md-fig .grip .ft {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.md-fig .sp {
+  flex: 1;
+}
+.md-fig .ib {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--t2);
+}
+.md-fig .ib:hover {
+  background: var(--fill2);
+  color: var(--t1);
+}
+.md-fig .ib[aria-disabled] {
+  opacity: 0.5;
+}
+.md-fig .body {
+  padding: 2px 10px 8px;
+}
+.md-fig iframe {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color-scheme: inherit;
+}
+.md-fig .fig-code {
+  margin: 0;
+  max-height: 480px;
+  overflow: auto;
+  padding: 4px 2px;
+  font: 12px/1.55 var(--mono);
+  white-space: pre;
+  color: var(--t1);
+  user-select: text;
+}
+.md-fig.code iframe {
+  display: none;
+}
+/* 拖着走时原来那张变淡 */
+.md-fig.dragging {
+  opacity: 0.4;
+}
+/* 拖着时手里那张（setDragImage 用一下就拿掉） */
+.md-fig-ghost {
+  position: fixed;
+  top: -100px;
+  left: 0;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: var(--shadow-up);
+  color: var(--t1);
+  font: 12px/1.5 var(--sans);
+  white-space: nowrap;
+}

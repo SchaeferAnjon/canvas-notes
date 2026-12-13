@@ -13,3 +13,9 @@ export const openSettingsPage = (page: SettingsPageId) => window.dispatchEvent(n
 export const WEB_EXTENSIONS_EVENT = 'cn:web-extensions'
 /** 视频条打开字幕菜单 */
 export const VIDEO_SUBS_EVENT = 'cn:video-subs'
+
+/**
+ * 回答头小卡、「已记住 · 管理」点了：打开 设置 › 个性化 那一段（task-9pkxa）。key 是 @cn/ai-chat 的 UsedRow.key：
+ * custom 自定义指令、prompt:<id> 那段提示词、folder:<路径> 那个文件夹、memory 记忆列表，personal 整页
+ */
+export const openUsed = (key: string) => openSettingsAt(key === 'custom' ? 'customText' : key === 'personal' ? 'pz:' : `pz:${key}`)

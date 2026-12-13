@@ -15,7 +15,7 @@ import { codeLang, prepareMath } from './webview-md'
 let clipOpt = (): { math: boolean; code: boolean; whole: boolean } => ({ math: true, code: true, whole: false })
 export const setClipOpt = (f: typeof clipOpt) => void (clipOpt = f)
 
-/** 双语翻译插进去的译文怎么处理（preload/plugins/translate.ts 的 prepareClip，webview-page.ts 交进来）；别处什么也不做 */
+/** 双语翻译插进去的译文怎么处理（翻译插件网页那一半的 prepareClip，经网页里的「translate」服务，webview-page.ts 交进来）；别处什么也不做 */
 let prepareClip: (doc: Document) => void = () => {}
 export const setPrepareClip = (f: (doc: Document) => void) => void (prepareClip = f)
 

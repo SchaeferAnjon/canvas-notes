@@ -3,7 +3,10 @@
  */
 import { answerLead, type AskSection, blocksText, type PdfBlock } from '@cn/format'
 import { MATH_RULE, PRE_MARK, type ReadingMsg, type ReadingThread, VIZ_MARK, withoutVizMark } from '../../shared/reading'
-import { MODES_RULE } from '../agent/modes'
+import { MODES_RULE, withRules } from '../../shared/prompts'
+import { memoryRule } from '../../shared/personal'
+import { personalSettings, promptNow } from '../personal'
+import { systemVersion } from '../agent/version'
 import { CITE_FIND, CITE_RULE } from '../../shared/cite-rule'
 import { fmtTime } from '../../shared/video'
 
@@ -33,9 +36,24 @@ ${CITE_FIND}`
  * 旧会话接着聊还是旧讲法（「300 字以内」）。版本不对的会话不再接着聊，开新会话、补上全文和最近几轮（和会话接不上一样）。
  * 4：能动手（canvas 工具）、两种模式（2026-11-19）；5：提到库里的东西写成链接、路径照【库里的笔记】（task-3e53q）；
  * 6：页码链接带引的那句原文 &text=（页码链接跳到段）；7：讲论文外的前置知识时回答末尾标〔前置知识〕（前置知识标签）；
- * 8：网页、视频上问的也标前置知识（功能小三件）；9：笔记写成 [[笔记名]] 双链（task-r79us）
+ * 8：网页、视频上问的也标前置知识（功能小三件）；9：笔记写成 [[笔记名]] 双链（task-r79us）；
+ * 10：带上讲解的写法、出图（分步讲、回答里画图，task-9pkxa）
  */
-export const TUTOR_VERSION = 9
+export const TUTOR_VERSION = 10
+
+/**
+ * 读 PDF 的系统提示：骨架 TUTOR_SYSTEM，记忆开着时接记忆怎么记、怎么搜（shared/personal.ts 的 memoryRule），
+ * 最后接登记表里的讲解的写法、出图（2026-12-12 用户定读 PDF 也带；空一行接在后面，shared/prompts.ts 的 withRules，AI 对话、视频、手机同一个）
+ */
+export const tutorSystemWith = (explain: string, fig: string, memory = '') => withRules(memory ? `${TUTOR_SYSTEM}\n${memory}` : TUTOR_SYSTEM, explain, fig)
+
+/** 现在生效的那一份（每一问现取：设置 › 个性化改了、关了下一问就用上） */
+export function tutorSystem(): string {
+  return tutorSystemWith(promptNow('explain'), promptNow('fig'), memoryRule(personalSettings().memory))
+}
+
+/** 读 PDF 接着聊的会话认哪一版系统提示（讲法版本 + 现在这份的指纹） */
+export const tutorVersion = () => systemVersion(TUTOR_VERSION, tutorSystem())
 
 export function askPrompt(o: {
   pdfName: string

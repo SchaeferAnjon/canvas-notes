@@ -3,7 +3,7 @@
  *
  * 界面调插件：window.cnPlugins.call(id, 方法, ...参数) → 'plugins:call'；网页预加载也走 'plugins:call'，
  * 但只能调注册时写了 page: true 的方法。插件关着时它的方法一律不让调。
- * 开关和设置存在 <userData>/plugins/state.json，声明了 fileKeys 的长字段各存 <userData>/plugins/<id>/<key>.txt；都在后台写（main/plugins/index.ts 的 latestWriter），
+ * 装着没有、开关和设置存在 <userData>/plugins/state.json（「装着」和「开着」分开：移除只记一笔没装着，开关和设置都留着，装回来照旧），声明了 fileKeys 的长字段各存 <userData>/plugins/<id>/<key>.txt；都在后台写（main/plugins/index.ts 的 latestWriter），
  * 退出时同步写掉还没落盘的。插件自己的东西（缓存之类）放 <userData>/plugins/<id>/。
  */
 import type { WebContents } from 'electron'
@@ -94,6 +94,8 @@ export interface HostDeps {
 export interface State {
   enabled: Record<string, boolean>
   settings: Record<string, unknown>
+  /** 移除了的自带插件（插件页「我的插件」里点了「移除」）：没写的都装着 */
+  removed?: string[]
 }
 
 interface Entry {
@@ -119,6 +121,8 @@ export class PluginRegistry {
       enabled: raw.enabled && typeof raw.enabled === 'object' ? { ...raw.enabled } : {},
       settings: raw.settings && typeof raw.settings === 'object' ? { ...raw.settings } : {},
     }
+    const removed = Array.isArray(raw.removed) ? raw.removed.filter((x): x is string => typeof x === 'string') : []
+    if (removed.length) this.state.removed = removed
   }
 
   add<S>(plugin: MainPlugin<S>) {
@@ -199,13 +203,35 @@ export class PluginRegistry {
     return this.normalized.get(id)
   }
 
+  /** 开着：装着、开关没关 */
   enabled(id: string): boolean {
-    return this.entries.has(id) && this.state.enabled[id] !== false
+    return this.installed(id) && this.state.enabled[id] !== false
+  }
+
+  /** 装着：没在插件页里移除 */
+  installed(id: string): boolean {
+    return this.entries.has(id) && !this.state.removed?.includes(id)
+  }
+
+  /**
+   * 移除（取消登记）、装回来：只动「装着没有」这一笔，开关、设置、插件自己的文件夹和库里的东西都不动，装回来照旧。
+   * enable：装回来时顺手打开（「发现」里点「安装」）；撤销移除不给，回到移除前的样子
+   */
+  setInstalled(id: string, on: boolean, opts: { enable?: boolean } = {}): PluginInfo[] {
+    this.need(id)
+    const rest = (this.state.removed ?? []).filter((x) => x !== id)
+    const removed = on ? rest : [...rest, id]
+    if (removed.length) this.state.removed = removed
+    else delete this.state.removed
+    if (on && opts.enable) this.state.enabled[id] = true
+    this.store.write(this.state)
+    return this.list()
   }
 
   list(): PluginInfo[] {
     return [...this.entries.values()].map(({ plugin }) => ({
       ...plugin.manifest,
+      installed: this.installed(plugin.manifest.id),
       enabled: this.enabled(plugin.manifest.id),
       settings: this.settingsOf(plugin.manifest.id) as Record<string, unknown>,
     }))

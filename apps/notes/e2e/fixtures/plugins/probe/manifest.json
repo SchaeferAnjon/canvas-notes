@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "接口探针",
+  "version": "0.1.0",
+  "description": "端到端测试用：在小窗里调 chrome.canvasNotes，看能力两档查得对不对",
+  "icons": { "128": "icon.png" },
+  "canvas_notes": {
+    "acts_on": "app",
+    "permissions": ["notes.active", "notes.write"],
+    "optional_permissions": ["notes.edit"],
+    "contributes": { "toolbar": [{ "id": "probe", "title": "接口探针", "popup": "probe.html" }] }
+  }
+}

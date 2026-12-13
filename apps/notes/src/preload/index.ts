@@ -1,5 +1,6 @@
 // 测试模式的钟最先换好（CN_E2E_NOW，test-clock.ts）
 import './test-clock'
+import type { CnFigApi } from '../shared/ai-fig'
 import './lang'
 import type { CnFeedsApi } from '../shared/feeds-widget'
 import { contextBridge, ipcRenderer } from 'electron'
@@ -8,6 +9,7 @@ import { folderApi } from './folder-home'
 import { importApi } from './importer'
 import { mapApi } from './mindmap'
 import { afterApi } from './feynman-after'
+import { pluginSpecApi } from './plugin-spec'
 import { pluginsApi } from './plugins'
 import { readingApi } from './reading'
 import { searchApi } from './search'
@@ -57,6 +59,7 @@ const api: CnApi = {
   clipToInbox: (clip) => ipcRenderer.invoke('web:clip', clip),
   webCards: (url) => ipcRenderer.invoke('web:cards', url),
   clipCurrentPage: (webUrl, dest) => ipcRenderer.invoke('web:clip-page', webUrl, dest),
+  clipExtracted: (page, dest) => ipcRenderer.invoke('web:clip-extracted', page, dest),
   chromeProfiles: () => ipcRenderer.invoke('chrome:profiles'),
   importChrome: (id) => ipcRenderer.invoke('chrome:import', id),
   lookReady: () => ipcRenderer.send('look:ready'),
@@ -270,8 +273,27 @@ const api: CnApi = {
   aiSetOmni: (on) => ipcRenderer.invoke('ai:omni:set', on),
   aiParallel: () => ipcRenderer.invoke('ai:parallel'),
   aiSetParallel: (n) => ipcRenderer.invoke('ai:parallel:set', n),
-  aiPrompt: () => ipcRenderer.invoke('ai:prompt'),
-  aiSetPrompt: (text) => ipcRenderer.invoke('ai:prompt:set', text),
+  personal: {
+    get: () => ipcRenderer.invoke('personal:get'),
+    setCustom: (text) => ipcRenderer.invoke('personal:setCustom', text),
+    setSettings: (patch) => ipcRenderer.invoke('personal:setSettings', patch),
+    setPrompt: (id, text) => ipcRenderer.invoke('personal:setPrompt', id, text),
+    keepPrompt: (id) => ipcRenderer.invoke('personal:keepPrompt', id),
+    memAdd: (text) => ipcRenderer.invoke('personal:memAdd', text),
+    memEdit: (id, text) => ipcRenderer.invoke('personal:memEdit', id, text),
+    memClear: () => ipcRenderer.invoke('personal:memClear'),
+    memImport: () => ipcRenderer.invoke('personal:memImport'),
+    memExport: () => ipcRenderer.invoke('personal:memExport'),
+    folderSet: (folder, text) => ipcRenderer.invoke('personal:folderSet', folder, text),
+    folderDel: (folder) => ipcRenderer.invoke('personal:folderDel', folder),
+    folderPick: () => ipcRenderer.invoke('personal:folderPick'),
+    reveal: () => ipcRenderer.invoke('personal:reveal'),
+    onChanged: (cb) => {
+      const f = () => cb()
+      ipcRenderer.on('personal:changed', f)
+      return () => ipcRenderer.removeListener('personal:changed', f)
+    },
+  },
   aiSetChatPick: (pick) => ipcRenderer.invoke('ai:chat:set', pick),
   aiPrefs: () => ipcRenderer.invoke('ai:prefs'),
   aiSetPrefs: (p) => ipcRenderer.invoke('ai:prefs:set', p),
@@ -378,6 +400,7 @@ contextBridge.exposeInMainWorld('cnCrash', crashApi)
 contextBridge.exposeInMainWorld('cn', api)
 contextBridge.exposeInMainWorld('cnWeb', webApi)
 contextBridge.exposeInMainWorld('cnPlugins', pluginsApi)
+contextBridge.exposeInMainWorld('cnPluginSpec', pluginSpecApi)
 contextBridge.exposeInMainWorld('cnMap', mapApi)
 contextBridge.exposeInMainWorld('cnAfter', afterApi)
 contextBridge.exposeInMainWorld('cnVoice', voiceApi)
@@ -413,6 +436,13 @@ contextBridge.exposeInMainWorld('cnAttach', {
   trashOrphans: (paths) => ipcRenderer.invoke('attach:trash-orphans', paths),
   clean: (paths) => ipcRenderer.invoke('attach:clean', paths),
 } satisfies CnAttachApi)
+contextBridge.exposeInMainWorld('cnFig', {
+  mem: (code, lang) => ipcRenderer.invoke('fig:mem', code, lang),
+  save: (code, lang, near) => ipcRenderer.invoke('fig:save', code, lang, near),
+  keep: (code, lang, near) => ipcRenderer.invoke('fig:keep', code, lang, near),
+  exportAs: (code, lang) => ipcRenderer.invoke('fig:export', code, lang),
+  copyImage: (rect) => ipcRenderer.invoke('fig:copyImage', rect),
+} satisfies CnFigApi)
 contextBridge.exposeInMainWorld('cnGif', {
   offers: () => ipcRenderer.invoke('gif:offers'),
   onOffer(cb) {

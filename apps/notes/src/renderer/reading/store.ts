@@ -29,6 +29,8 @@ import { backLabel, fragmentUrl } from '../../shared/web-link'
 import { pageHead } from '../../shared/read-along'
 import { ipcOn } from '../crash/ipc'
 import { missingAlert } from '../missing-links'
+import { figBlocks } from '../../shared/ai-fig'
+import { figsInline } from '../ai-fig'
 
 /** 框好、还没发的那一块（右栏输入框里那张小图） */
 export interface Pending {
@@ -875,7 +877,8 @@ function told(pdf: string, th: ReadingThread, side?: { quote: string; ask?: stri
 function changeOf(res: AskResult): Partial<ReadingMsg> {
   // 这一问写进笔记、库里找不到的链接：回答下面一行（同 AI 对话，task-r79us）
   const alert = missingAlert(res.missing)
-  const more = alert ? { alert } : {}
+  // 这一问带了什么（回答头「指令 N · 记忆 N」）、AI 记下的（「已记住」）
+  const more = { ...(alert ? { alert } : {}), ...(res.used ? { used: res.used } : {}), ...(res.remembered?.length ? { remembered: res.remembered } : {}) }
   if (res.commit) return { change: { commit: res.commit, kinds: res.kinds ?? {}, ...(res.moved ? { moved: res.moved } : {}) }, ...more }
   if (res.failed) return { warn: `已修改，提交失败：${res.failed.failed}`, ...more }
   return more
@@ -1318,13 +1321,15 @@ export async function noteAsk(pdf: string, aiId: number, sideId?: string): Promi
     const from = side ? undefined : fromOf(pdf, th)
     // 选中小条上自己加的那颗问的（task-26nz7）：这一处的第一问标题写那颗的名字，不写一长段提示词
     const firstCmd = !side && th.cmd && !r.state.msgs.some((m) => m.thread === th.id && m.role === 'user' && m.time < user.time)
+    // 回答里的图（```svg、```html，读 PDF 也出图了，task-9pkxa）：同 AI 对话记一问（ai-note-chat.ts），先存成库里的 .html，原来的位置写一行嵌入
+    const said = figBlocks(ai.text).length ? { ...ai, text: await figsInline(ai.text, tg.note) } : ai
     const res = await window.cnReading.noteAsk({
       src: pdf,
       note: tg.note,
       key: readKey(pdf),
       thread: th,
       user: firstCmd ? { ...user, text: th.cmd!, mats: [] } : user,
-      ai,
+      ai: said,
       // 旁支挂在被问那条回答下面（[!side] 块，task-f4tbd）：前几轮回答的编号、第一问认出是同一条旁支，接着问的接在它后面
       ...(side
         ? {
@@ -1461,4 +1466,11 @@ export function setFilled(pdf: string, text: string | null) {
 
 export function seenNotes(pdf: string) {
   if (get(pdf).fresh) update(pdf, () => ({ fresh: false }))
+}
+
+/** 读 PDF 回答下面「已记住」点了「撤销」：删掉库里那一条，这一行收起 */
+export async function undoRemembered(pdf: string, id: number, rid: string) {
+  await window.cn.personal.memEdit(rid, null).catch(() => undefined)
+  const m = get(pdf).state.msgs.find((x) => x.id === id)
+  if (m) patchMsg(pdf, id, { remembered: m.remembered?.map((x) => (x.id === rid ? { ...x, undone: true } : x)) })
 }

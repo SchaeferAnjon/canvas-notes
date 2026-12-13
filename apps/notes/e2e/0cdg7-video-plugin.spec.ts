@@ -145,10 +145,10 @@ test('视频页：点图标先出小窗；小窗里每样都点一遍；视频�
     // 右栏 380 宽（中间开着笔记）：这个视频配了对，地址框里有配对小牌（task-mwqm7），那一排露着剪藏、视频，翻译、拦广告收进拼图
     expect(Math.round((await web(page).boundingBox())!.width)).toBe(380)
     await expect(web(page).getByTestId('pair-chip')).toBeVisible()
-    expect(await row(page).locator('[data-own]').evaluateAll((els) => els.map((e) => e.getAttribute('data-own')))).toEqual(['clip', 'video', 'translate', 'adblock', 'weread', 'bookmarks', 'course-notes'])
+    expect(await row(page).locator('[data-own]').evaluateAll((els) => els.map((e) => e.getAttribute('data-own')))).toEqual(['clip', 'video', 'translate', 'adblock', 'weread', 'course-notes'])
     // 配了对、地址框多了小牌（task-mwqm7）：380 宽只露剪藏、视频，翻译和后面几颗都收在拼图里
     for (const id of ['clip', 'video']) await expect(row(page).locator(`[data-plugin="${id}"]`)).toBeVisible()
-    for (const id of ['translate', 'adblock', 'weread', 'bookmarks', 'course-notes']) await expect(row(page).locator(`[data-own="${id}"]`)).toBeHidden()
+    for (const id of ['translate', 'adblock', 'weread', 'course-notes']) await expect(row(page).locator(`[data-own="${id}"]`)).toBeHidden()
 
     // 打开视频网页：图标没有短线，地址栏下面什么都没有
     await expect(icon(page)).toHaveAttribute('aria-label', '视频')
@@ -277,7 +277,7 @@ test('视频页：点图标先出小窗；小窗里每样都点一遍；视频�
     // 网页占满（「⋯」里那一项，同 ⌃⌘\）：七颗都露着（课程笔记暂排最后，task-29yit）
     await full(page)
     await expect.poll(async () => Math.round((await web(page).boundingBox())!.width)).toBeGreaterThan(600)
-    for (const id of ['clip', 'video', 'translate', 'adblock', 'weread', 'bookmarks', 'course-notes']) await expect(row(page).locator(`[data-plugin="${id}"]`)).toBeVisible()
+    for (const id of ['clip', 'video', 'translate', 'adblock', 'weread', 'course-notes']) await expect(row(page).locator(`[data-plugin="${id}"]`)).toBeVisible()
     await clickIcon(page)
     await expect(p.getByRole('group', { name: '时刻' }).getByRole('listitem')).toHaveCount(2)
     await page.keyboard.press('Escape')

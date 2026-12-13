@@ -12,7 +12,7 @@ import { copyExtension, copyExtensionStorage, iconDataUrl, listChromeExtensions,
 import { savedRules, weightOfDir } from './ext-weight-files'
 import { hasAction, limitedApis, missingApis, verdictOf } from './compat'
 import { type ExtApiHooks, ExtApis } from './ext-api'
-import { FROM_STORE } from '../../shared/extension-apis'
+import { FROM_FOLDER, FROM_STORE } from '../../shared/extension-apis'
 import { downloadCrx, unpackCrx } from './chrome-store'
 import { ExtUsageMeter } from './ext-usage'
 import { storeJobs } from './ext-update'
@@ -28,6 +28,8 @@ interface Record_ {
   fileAccess?: boolean
   /** 第一次启动随软件从商店自动装的（ext-bundled.ts），用户没点过安装；用户自己再装一遍就没了 */
   bundled?: boolean
+  /** 开发者模式「加载已解压的插件」装的：插件就在这个本机文件夹里（不拷，改了代码点「重新加载」就是新的；移除时不动这个文件夹） */
+  path?: string
 }
 
 export interface TabHooks {
@@ -95,7 +97,7 @@ export class Extensions {
       fileAccess: (runtimeId) => !!this.records.find((r) => (this.loadedIds.get(r.id) ?? r.id) === runtimeId)?.fileAccess,
       notUserInstalled: (runtimeId) => {
         const r = this.records.find((x) => (this.loadedIds.get(x.id) ?? x.id) === runtimeId)
-        return !!r && ((!!r.from && r.from !== FROM_STORE) || r.bundled === true)
+        return !!r && ((!!r.from && r.from !== FROM_STORE && r.from !== FROM_FOLDER) || r.bundled === true)
       },
       // 插件运行中要可选权限：主窗口弹框问（renderer/web/ExtPermissionDialog.tsx），没有窗口就当拒绝
       askPermissions: (runtimeId, lines) => {
@@ -134,7 +136,7 @@ export class Extensions {
 
   private dirOf(id: string) {
     if (!/^[a-p]{32}$/.test(id) && !/^[\w-]{1,64}$/.test(id)) throw new Error('插件 id 不对')
-    return join(this.root, id)
+    return this.records.find((r) => r.id === id)?.path ?? join(this.root, id)
   }
 
   /** 启动时把开着的插件都加载一遍（Electron 不记得上次加载过什么） */
@@ -351,16 +353,49 @@ export class Extensions {
     return this.list()
   }
 
-  /** 移除：不再加载、从列表里拿掉，拷过来的那一份插件文件夹移到废纸篓（照软件别处的做法不直接删；测试用 CN_TRASH_DIR 换成临时文件夹） */
+  /**
+   * 开发者模式「加载已解压的插件」（照 Chrome）：就地加载这个文件夹，不拷；插件 id 由 Electron 按文件夹路径算（和 Chrome 一样，同一个文件夹每次是同一个 id）。
+   * 已经装过同一个文件夹的：重新加载。回装好的那一行
+   */
+  async loadUnpacked(dir: string): Promise<ExtensionInfo> {
+    const before = this.records.find((r) => r.path === dir)
+    if (before) this.unload(before.id)
+    const ext = await this.ses.extensions.loadExtension(dir)
+    const id = ext.id
+    const name = (await localizedName(dir, ext.manifest as Manifest)) || ext.name
+    const rec: Record_ = { id, name, version: ext.version, enabled: true, from: FROM_FOLDER, path: dir }
+    this.records = [...this.records.filter((r) => r.id !== id), rec]
+    this.loadedIds.set(id, id)
+    this.errors.delete(id)
+    this.save()
+    return (await this.list()).find((x) => x.id === id)!
+  }
+
+  /** 插件卡片上的「重新加载」：开发者改了代码，再加载一遍（开着的才加载） */
+  async reload(id: string): Promise<ExtensionInfo[]> {
+    const r = this.records.find((x) => x.id === id)
+    if (!r) throw new Error('没有这个插件')
+    this.unload(id)
+    if (r.enabled) await this.load(id)
+    return this.list()
+  }
+
+  /** 插件现在的文件夹（本机加载的是原来那个，别的是拷过来的那一份） */
+  folderOf(id: string): string | null {
+    return this.records.some((r) => r.id === id) ? this.dirOf(id) : null
+  }
+
+  /** 移除：不再加载、从列表里拿掉，拷过来的那一份插件文件夹移到废纸篓（照软件别处的做法不直接删；测试用 CN_TRASH_DIR 换成临时文件夹）；本机加载的文件夹不动 */
   async remove(id: string): Promise<ExtensionInfo[]> {
     const dir = this.dirOf(id)
+    const own = !this.records.find((r) => r.id === id)?.path
     this.apis.forget(this.loadedIds.get(id) ?? id)
     this.unload(id)
     this.records = this.records.filter((x) => x.id !== id)
     this.errors.delete(id)
     this.save()
     // 插件文件夹已经不在了（插件面板里写着「插件文件夹不见了」的那种）：列表里拿掉就够了
-    if (existsSync(dir)) {
+    if (own && existsSync(dir)) {
       const testTrash = process.env.CN_TRASH_DIR
       if (testTrash) await rename(dir, join(testTrash, `${Date.now()}-${id}`))
       else await shell.trashItem(dir)

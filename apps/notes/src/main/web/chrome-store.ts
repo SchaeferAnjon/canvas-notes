@@ -16,6 +16,7 @@ import { dirname, join, normalize, sep } from 'node:path'
 import { E2E } from '../test-mode'
 import { readZip } from '../zip'
 import { PUBLISHER_KEY_HASH, readCrx } from './crx'
+import { webRequestChain } from './web-request-chain'
 
 const STORE_HOSTS = ['chromewebstore.google.com', 'chrome.google.com']
 /** 包最大多少（商店的插件大多几 MB，AdBlock 81 MB） */
@@ -35,6 +36,25 @@ export function storeIdOf(url: string, testOrigin = process.env.CN_STORE_TEST_OR
   if (!store) return null
   const m = /^(?:\/webstore)?\/detail\/(?:[^/]+\/)?([a-p]{32})(?:[/?#]|$)/.exec(u.pathname)
   return m ? m[1]! : null
+}
+
+/**
+ * 测试模式：内置浏览器不真的打开 Chrome 应用商店（插件页「发现」里推荐的扩展程序、左栏「Chrome 应用商店」），
+ * 记一条「打开 Chrome 应用商店 <网址>」（同 test-mode.ts 的 cnScreen，测试读它看跳去哪），请求拦掉
+ */
+export function guardStoreInTest(ses: Session) {
+  if (!E2E) return
+  webRequestChain(ses).onBeforeRequest((d, cb) => {
+    let host = ''
+    try {
+      host = new URL(d.url).hostname
+    } catch {
+      // 不是网址的照常走
+    }
+    if (!STORE_HOSTS.includes(host)) return cb({})
+    if (d.resourceType === 'mainFrame') (globalThis as unknown as { cnScreen?: string[] }).cnScreen?.push(`打开 Chrome 应用商店 ${d.url}`)
+    cb({ cancel: true })
+  })
 }
 
 /** manifest 的 update_url 是不是商店的（照 Chromium extension_urls::IsWebstoreUpdateUrl：主机名和路径一样就算，不管 http / https） */

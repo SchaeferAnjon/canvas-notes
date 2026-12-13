@@ -4,14 +4,19 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { CliBackend } from '../src/main/plugins/host'
-import { askApi, PROVIDERS } from '../src/main/plugins/translate/api'
-import { fakeCli } from '../src/main/plugins/translate/cli'
-import { classify, TranslateError } from '../src/main/plugins/translate/errors'
+import { askApi, PROVIDERS } from '../plugins/translate/main/api'
+import { fakeCli } from '../src/main/plugins/cli'
+import { classify, TranslateError } from '../plugins/translate/main/errors'
 import { cleanKey, KeyStore } from '@cn/ai-engines'
-import { EngineRouter, noneReason } from '../src/main/plugins/translate/router'
-import { batches, TranslateService } from '../src/main/plugins/translate/service'
-import { buildPrompt, TranslationCache, Translator } from '../src/main/plugins/translate/translator'
-import { DEFAULT_TRANSLATE, errorTitle, normalizeTranslate, type TranslateSettings, type TrErrorCode } from '../src/shared/plugins/translate'
+import { EngineRouter, noneReason } from '../plugins/translate/main/router'
+import { batches, TranslateService } from '../plugins/translate/main/service'
+import { buildPrompt, TranslationCache, Translator } from '../plugins/translate/main/translator'
+import { DEFAULT_TRANSLATE, errorTitle, normalizeTranslate, type TranslateSettings, type TrErrorCode } from '@cn/plugin-api/translate'
+import { setAiErrorCode } from '../plugins/translate/main/errors'
+import { aiErrorCode } from '../src/shared/ai-errors'
+
+// 翻译插件认原话用软件那一套（在软件里由 ctx.aiErrorCode 交进去）
+setAiErrorCode(aiErrorCode)
 
 let root: string
 beforeEach(() => {

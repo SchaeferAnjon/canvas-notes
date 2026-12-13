@@ -67,8 +67,15 @@ it('CN-89 AI 回答里的公式用 KaTeX 排：行内 $…$、单独成行的 $$
 
 it('CN-89 公式紧挨着汉字（AI 没打空格）时两边留 1/8 字宽（DESIGN.md「字体」的中西文间距；KaTeX 是 inline-block，autospace 加不上）；打了空格、挨着英文或标点的不加', () => {
   const html = renderToStaticMarkup(<Markdown text={'水位一到门槛$V_{th}$就发，门槛 $V_{th}$ 照旧，a$x$b，（$y$）'} math />)
-  const spans = [...html.matchAll(/<span class="(mi[^"]*)"/g)].map((m) => m[1])
+  const spans = [...html.matchAll(/<span class="(mi(?: [^"]*)?)"/g)].map((m) => m[1])
   expect(spans).toEqual(['mi gl gr', 'mi', 'mi', 'mi'])
+})
+
+it('task-5rk3i 公式后面紧跟的标点和公式粘在一起（不折行），行首不出逗号、句号', () => {
+  const html = renderToStaticMarkup(<Markdown text={'代入：$\\frac{1}{2}w^2 = 0.22$，罚分总和 $\\sum \\xi = 2.33$。'} math />)
+  expect(html.match(/<span class="mi-nb">/g)?.length).toBe(2)
+  expect(html).toMatch(/<\/span><\/span>，<\/span>罚分总和/)
+  expect(html).toMatch(/<\/span><\/span>。<\/span><\/p>/)
 })
 
 it('CN-89 公式：钱数「$5 和 $10」、代码里的 $HOME、没配上的半截 $ 都照原样；边生成边显示只到 $$ 开头时先按字显示；写错的原文标红色波浪', () => {
@@ -87,7 +94,8 @@ it('CN-89 公式：钱数「$5 和 $10」、代码里的 $HOME、没配上的半
 it('task-o48fa 白板卡片、文档切成的白板这些自己写的字也排公式（同一个认法，钱数照旧不排）；\\$ 显示成 $', () => {
   const card = renderToStaticMarkup(<Markdown text={'卡片里写 $x$，花了 $5 和 $6，价格 \\$7'} />)
   expect(card.match(/class="mi"/g)?.length).toBe(1)
-  expect(card).toContain('，花了 $5 和 $6，价格 $7')
+  // 「$x$，」的逗号和公式粘在一起（task-5rk3i），后面的钱数照原样
+  expect(card).toContain('，</span>花了 $5 和 $6，价格 $7')
 })
 
 it('task-o48fa 截图那几种：$x_i$, $\\mathbf{x}_i$ 两个公式（中间的 _ 不当斜体）；\\(…\\)、\\[…\\]；单独成行的写错了也不崩', () => {

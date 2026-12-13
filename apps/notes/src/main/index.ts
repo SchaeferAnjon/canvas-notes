@@ -17,7 +17,8 @@ import { BRAND } from '../shared/brand'
 import { commitErrorText, initErrorText, syncErrorText } from '../shared/git-errors'
 import { kindOf, titleOf } from '../shared/layout'
 import { dayKey, logActivity, readActivity } from './activity'
-import { agentExternal, agentOwnWrite, attachWeb, markedClips, moveChatPlace, ownPick, registerAgent, unmarkClips } from './agent'
+import { agentExternal, agentOwnWrite, attachWeb, markedClips, moveChatPlace, ownPick, registerAgent, storedCustom, unmarkClips } from './agent'
+import { setupPersonal, watchPersonal, withCustom } from './personal'
 import { ask } from './ai'
 import { registerAiCmds, vaultImages } from './ai-cmds'
 import { registerAttachments, registerFileScheme } from './attachments'
@@ -59,6 +60,7 @@ import { registerAttachClean } from './attach-usage'
 import { readPins, repin } from './pins'
 import { setupQuick } from './quick'
 import { capQuitWait, disableSlowFeatures, skipWindowRestore } from '@cn/quit-fast'
+import { stopProbes } from '@cn/ai-engines'
 import { logLine, RollingLog, shareLog } from './crash-log'
 import { logIpcErrors, revealLogs, setupCrashLog, watchWebFlicker, watchWindow } from './crash-watch'
 import { Updater } from './updater'
@@ -68,7 +70,9 @@ import { ThemeStore } from './themes'
 import { Vault } from './vault'
 import { macIdentity } from './git-identity'
 import { setupPlugins } from './plugins'
+import { pluginSpecs } from './plugins/spec'
 import { moveReadingState, setupReading } from './reading'
+import { setupAiFig } from './ai-fig'
 import { reopenSearch, rescanSearch, searchMeaning, searchPassages, searchRelated, searchStatus, searchVault, setupSearch } from './search'
 import { setupMcpExt } from './mcp-ext'
 import { setupChromeExt } from './chrome-ext'
@@ -86,6 +90,7 @@ import { attachWebview, isExtensionPage, setupWeb } from './web'
 import { zoomCommand } from './web/zoom'
 import { noteMediaHold } from './web/media-hold'
 import { applyWebIdentity, identityOf } from './web/identity'
+import { guardStoreInTest } from './web/chrome-store'
 import { attachVideo, flushVideo, setupVideo } from './video'
 import { menuIn, settleVaultLang, setupLang, startLang } from './lang'
 import { t } from '../shared/i18n'
@@ -277,6 +282,7 @@ async function runSync(root: string): Promise<git.SyncResult> {
     const r = await tracked((signal) => git.sync(root, { device: DEVICE, deviceId: thisDeviceId(), signal, ...netLimits, onStep: (s) => running && setSyncing(s), keep: agentHeldPath })).finally(() => (running = false))
     if (r.kind === 'ok') {
       lastSync = Date.now()
+      pluginSpecs()?.api.emit('sync.done', {})
       syncError = null
       // 拉下来了、出了冲突副本：搜索马上重扫，不等文件监听（search/index.ts 的 rescanSearch）
       if (r.pulled || r.conflicts.length) rescanSearch()
@@ -520,6 +526,7 @@ async function openVault(dir: string): Promise<VaultInfo> {
   vault.onOwnWrite = (rel, text) => {
     agentOwnWrite(rel, text)
     automation?.changed()
+    pluginSpecs()?.api.emit('note.saved', { path: rel })
   }
   vault.onMoved = followMoves(vault, () => win?.webContents.send('files:changed'))
   // 外面一下子来了很多文件（访达里拷进来、同步拉下来几千个）：一阵并成一次「文件变了」，界面不用一个文件重算一遍整个库
@@ -532,15 +539,21 @@ async function openVault(dir: string): Promise<VaultInfo> {
       agentExternal(path, text)
       win?.webContents.send('note:changed', path, text)
       automation?.changed()
+      pluginSpecs()?.api.emit('note.saved', { path })
     },
     filesChangedSoon,
-    (from, to) => win?.webContents.send('note:renamed', from, to),
+    (from, to) => {
+      win?.webContents.send('note:renamed', from, to)
+      pluginSpecs()?.api.emit('note.renamed', { from, to })
+    },
   )
   // 开过的库记下来（对外接口的 list_vaults；新的在前，最多 20 个）
   settings.patch({ lastVault: root, knownVaults: [root, ...(settings.read().knownVaults ?? []).filter((p) => p !== root)].slice(0, 20) })
   family?.watch(root)
+  watchPersonal()
   searchVault(root)
   void automation?.open().catch((e) => console.error('自动化没开起来', e))
+  pluginSpecs()?.api.emit('vault.opened', {})
   return { path: root, name: vault.name, ...(organized ? { organized: organized.moves } : {}), ...(organizeError ? { organizeError } : {}), ...(tidied ? { tidied } : {}), ...(tidyError ? { tidyError } : {}) }
 }
 
@@ -740,7 +753,9 @@ function registerIpc() {
       const pick = opts?.pick ? ownPick(opts.pick) : undefined
       const images = opts?.images ? await vaultImages(needVault(), opts.images) : undefined
       // 边生成边给界面（和 AI 浮窗的一轮对话用同一个事件）
-      return await ask(system, prompt, ac.signal, (delta) => win?.webContents.send('ai:event', id, { type: 'text', delta }), 'chat', { ...(pick ? { pick } : {}), ...(images ? { images } : {}) })
+      // 自定义指令（设置 › 个性化「用于」勾着 / 命令、选中工具栏时）接在系统提示后面
+      const sys = withCustom(system, opts?.feature === 'selbar' ? 'selbar' : 'cmd')
+      return await ask(sys, prompt, ac.signal, (delta) => win?.webContents.send('ai:event', id, { type: 'text', delta }), 'chat', { ...(pick ? { pick } : {}), ...(images ? { images } : {}) })
     } catch (e) {
       // 点了「停下」：界面收到的是「停下了」（同 AI 对话一轮停下），不是「AbortError: 停下了」被当成「没答出来」（r172）
       if (ac.signal.aborted) throw new Error('停下了')
@@ -1072,6 +1087,15 @@ function createWindow() {
     },
   })
   watchWindow(crashLog, win)
+  // 库里 HTML、AI 画的图那些小框（cn-file://，没有来源的沙箱）自己跳去别的地址：当场停下，框里什么都不变（task-5rk3i）。
+  // 沙箱已经不许它开新窗口、改整个软件的地址，但「让自己这个小框跳走」（location.href = …、点链接、提交表单）拦不住，
+  // 跳去别处以后图就没了、换成一张出错页；这类跳转不报 will-frame-navigate，只能在开始跳时让那一页 window.stop()。
+  // 软件自己换小框的地址（发起的是外面那一层）照常；停不住、已经跳走的，界面那边再换回原来的地址（reading/html-frame.ts keepHome）
+  win.webContents.on('did-start-navigation', (e) => {
+    const f = e.frame
+    if (e.isMainFrame || e.isSameDocument || !f || !f.url.startsWith('cn-file:')) return
+    if (e.initiator && e.initiator.frameTreeNodeId !== f.parent?.frameTreeNodeId) void f.executeJavaScript('window.stop()').catch(() => undefined)
+  })
   // 右栏网页：只许用我们的预加载、我们的登录分区，网页拿不到 Node
   win.webContents.on('will-attach-webview', (_e, prefs, params) => {
     delete (prefs as { preloadURL?: string }).preloadURL
@@ -1144,6 +1168,7 @@ app.whenReady().then(async () => {
   keepLogins(web)
   // 网站看到的身份：一般网站是 Chromium（不带 Electron 字样，有的网站会拦），Google 登录页如实说是画布笔记（web/identity.ts）
   applyWebIdentity(web, identityOf(app.userAgentFallback, process.versions))
+  guardStoreInTest(web)
   app.setAboutPanelOptions({
     applicationName: BRAND.name,
     applicationVersion: app.getVersion(),
@@ -1154,6 +1179,8 @@ app.whenReady().then(async () => {
   registerIpc()
   setupCrashLog(crashLog, () => win)
   registerAgent({ win: () => win, vault: () => vault, moved: (root, from, to) => moveReadingState(root, from, to) })
+  // 设置 › 个性化：自定义指令、提示词、记忆、文件夹指令（存在库里，task-9pkxa）
+  setupPersonal({ root: () => vault?.root ?? null, win: () => win, oldCustom: storedCustom, userData: app.getPath('userData') })
   setupMindmap({ win: () => win, vault: () => vault })
   setupVoice({ win: () => win })
   setupFeynman({ win: () => win, vault: () => vault })
@@ -1226,8 +1253,9 @@ app.whenReady().then(async () => {
     mainWindow: () => win,
   })
   await setupWeb({ partition: WEB_PARTITION, window: () => win, vault: () => vault, downloads: () => settings.app().web.downloads, keepRecent: () => settings.app().web.keepRecent })
-  setupPlugins({ window: () => win, vault: () => vault })
+  setupPlugins({ window: () => win, vault: () => vault, lastSync: () => lastSync })
   setupReading({ win: () => win, vault: () => vault })
+  setupAiFig({ win: () => win, vault: () => vault })
   setupSearch({ win: () => win, vault: () => vault, semantic: () => settings.app().editor.semantic })
   registerFiles(() => vault)
   family = registerFamily({
@@ -1686,6 +1714,8 @@ app.on('will-quit', () => {
   quitLog(`will-quit（子进程：${app.getAppMetrics().filter((m) => m.type !== 'Browser').map((m) => m.serviceName || m.name || m.type).join('、')}）`)
   globalShortcut.unregisterAll()
   vault?.close()
+  // 还没跑完的命令行查询（--version、拉模型、登录 shell 的 PATH）连它们起的子进程一起杀掉，不留到退出以后还往家目录里写（@cn/ai-engines 的 probe.ts）
+  stopProbes()
   // Chromium 收尾时最多等网络进程 10 秒，机器忙时常常等满：过 0.8 秒它还在就杀掉；主进程的 JS 走完 2 秒还没退（后台线程上的活卡住）就结束它（packages/quit-fast）
   const net = capQuitWait(app, E2E ? join(app.getPath('userData'), 'quit-sh.log') : '')
   if (net) quitLog(net)

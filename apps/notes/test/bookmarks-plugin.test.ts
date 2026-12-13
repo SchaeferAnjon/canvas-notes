@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { toneOf } from '../src/shared/favicon'
-import { AI_PROVIDERS, aiConfigOf, ago } from '../src/shared/plugins/bookmarks'
+import { AI_PROVIDERS, aiConfigOf, ago } from '../plugins/bookmarks/shared'
 
 describe('书签管家的小工具', () => {
   it('几天前', () => {

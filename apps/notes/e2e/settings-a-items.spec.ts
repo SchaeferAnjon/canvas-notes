@@ -1,6 +1,6 @@
 // 设置方向 A 新加的、以前写死现在能设的，每一项都真起作用（task-f7rib）：
 // Git和同步在临时库 + 本机 bare 远程里真同步（自动同步、打开库时先拉、退出前推）、不进Git的文件、每天备份；
-// 右栏网页的下载（三种放法）；给AI的长期说明真带进一问（假引擎复述）；快捷键撞了能对调、速记的全局键；
+// 右栏网页的下载（三种放法）；自定义指令真带进一问（假引擎复述）；快捷键撞了能对调、速记的全局键；
 // 一般、文档和白板、文件和附件、读PDF、网页、隐私、高级各项改了软件真的跟着变。一律无头（CN_E2E=1）、临时库、临时设置目录。
 import { _electron as electron, expect, test, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
@@ -195,15 +195,16 @@ test('右栏网页的下载：放进下载文件夹、库里的「附件/下载�
   }
 })
 
-test('自定义指令：离开框就存，下一问真的带上（假引擎复述）；全能模式和输入框下面那颗是同一个开关', async () => {
+test('自定义指令（设置 › 个性化）：离开框就存，下一问真的带上（假引擎复述）；全能模式和输入框下面那颗是同一个开关', async () => {
   const run = await launch(files, { CN_AI_FAKE: '1' })
   const { page } = run
   try {
-    await goPage(page, 'AI')
-    const box = row(page, 'prompt').getByRole('textbox', { name: '自定义指令' })
+    await goPage(page, '个性化')
+    const box = row(page, 'customText').getByRole('textbox', { name: '自定义指令' })
     await box.fill('回答用中文，先说结论')
-    await row(page, 'omni').click({ position: { x: 5, y: 5 } })
-    await expect(toast(page)).toContainText('已保存 · 给 AI 的长期说明：下一问起都带上')
+    await row(page, 'customOn').click({ position: { x: 5, y: 5 } })
+    await expect(toast(page)).toContainText('已保存 · 自定义指令下一问起生效')
+    await goPage(page, 'AI')
     await row(page, 'omni').getByRole('switch').click()
     await expect(toast(page)).toContainText('已同时关闭 AI 输入框下方的开关')
     expect((await page.evaluate(() => window.cn.aiEngines())).omni).toBe(false)

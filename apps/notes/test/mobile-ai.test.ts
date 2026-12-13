@@ -109,7 +109,7 @@ describe('拼给 AI 的话', () => {
     expect(p.appendSystem).toBe(false)
     expect(p.system).toContain('只回答，不动手')
     expect(p.prompt.split('\n\n')[0]).toBe('之前聊过的（供参考）：\n用户：你好\nAI：你好，想问什么？')
-    expect(p.prompt).toContain('【用户的长期说明】每一问都照这个来：\n先说结论\n')
+    expect(p.prompt).toContain('【自定义指令】每一问都照这个来：\n先说结论\n')
     expect(p.prompt).toContain(langLine('en'))
     expect(p.prompt.endsWith('用户说：\n冰岛几月去好？')).toBe(true)
   })
@@ -582,8 +582,8 @@ describe('手机全能模式：按哪种答、哪几步要先点头（danger.ts�
   })
 
   test('stepDanger：跑命令的说法；写库外的文件要问，写库里的、临时文件夹的不问', () => {
-    expect(stepDanger('Bash', { command: 'rm 甲.md' }, root)).toEqual({ kind: 'delete', label: '删：rm 甲.md' })
-    expect(stepDanger('Bash', { command: 'git push' }, root)).toEqual({ kind: 'push', label: '推送：git push' })
+    expect(stepDanger('Bash', { command: 'rm 甲.md' }, root)).toEqual({ kind: 'delete', label: '删除 rm 甲.md' })
+    expect(stepDanger('Bash', { command: 'git push' }, root)).toEqual({ kind: 'push', label: '推送 git push' })
     expect(stepDanger('Bash', { command: 'ls' }, root)).toBeNull()
     expect(stepDanger('Write', { file_path: `${root}/甲.md` }, root)).toBeNull()
     expect(stepDanger('Write', { file_path: '/tmp/a.txt' }, root)).toBeNull()

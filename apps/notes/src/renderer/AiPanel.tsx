@@ -17,11 +17,12 @@ import { jumpDone, jumpToChat, useChatJump } from '@cn/ai-chat/chat-jump'
 import { newMsgId } from './msg-id'
 import { feedDone, setDraft, useFeed } from './ai-web-stay'
 import { AiError } from '@cn/ai-chat/ai-error'
+import { AnswerHead, RememberedLine } from '@cn/ai-chat/used'
 import { openEnginePick } from '@cn/ai-chat/ai-picker'
 import { aiErrorCode } from '../shared/ai-errors'
 import { openAiSettings, pastedUrl } from './ai-chat-host'
 import { AiIntro, LoginCard, SetupCard } from './ai-setup'
-import { ByLogo } from './engine-logo'
+import { openUsed } from './settings/jump'
 import { AiHead, type DockNav, type OlderChat, useFollowActs } from './ai-head'
 import { type SeenItem, SeenStrip } from '@cn/ai-chat/seen'
 import { askLine, MULTI, pickAsk, quickCmds } from './ai-greet'
@@ -996,6 +997,12 @@ export function AiPanel(props: AiPanelProps) {
     props.onOpen(path)
   }
 
+  /** 回答下面「已记住」点了「撤销」：删掉库里那一条，这一行收起（记在这条回答上，以后再看也不出） */
+  async function undoRemembered(msg: number, id: string) {
+    await window.cn.personal.memEdit(id, null).catch(() => undefined)
+    C.patch(msg, (m) => ({ ...m, remembered: m.remembered?.map((x) => (x.id === id ? { ...x, undone: true } : x)) }))
+  }
+
   /** 直接说的话：交给选好的引擎，它能用工具操纵网页、白板、文档；mats 是带的材料（字里的 ①② 照旧，后面按同一套编号列出每块，图叫「图②」，图一起附上） */
   async function agentTurn(id: number, text: string, mats: Material[] = [], subject?: string) {
     // 回答头上写全「Claude Code · Opus 5.5 · High」：这个对话这一问用的
@@ -1033,6 +1040,9 @@ export function AiPanel(props: AiPanelProps) {
         ...(r.failed ? { warn: `已修改，提交失败：${r.failed.failed}`, retry: { paths: r.failed.paths, message: r.failed.message, kinds: r.kinds } } : {}),
         // AI 写进笔记的链接库里找不到（task-r79us）：回答下面那一行提示（同「比原文少 N 节」那行），不悄悄丢掉
         ...(r.missing?.length ? { alert: missingAlert(r.missing)! } : {}),
+        // 这一问带了什么（回答头「指令 N · 记忆 N」）、AI 记下的（「已记住」）
+        ...(r.used ? { used: r.used } : {}),
+        ...(r.remembered?.length ? { remembered: r.remembered } : {}),
       }))
       if (r.commit || r.failed) props.onChanged()
     } finally {
@@ -1470,19 +1480,8 @@ export function AiPanel(props: AiPanelProps) {
             </div>
           ) : (
             <div key={m.id} className="am" data-testid="ai-msg" data-msg={m.id} data-engine={m.engine} data-src="AI 的回答" aria-busy={m.pending || undefined} onContextMenu={(e) => !m.pending && onMessageMenu(e, m.text ?? '', { ...(m.by ? { by: m.by } : {}), key: place.key, msg: m.id })}>
-              {(m.read || m.by) && (
-                <div className="read">
-                  {m.read && <Codicon name="check" size={12} />}
-                  {m.read && <span className="rd">{m.read}</span>}
-                  {m.by && (
-                    <span className="by">
-                      {m.read ? ' · ' : ''}
-                      <ByLogo by={m.by} />
-                      {m.by}
-                    </span>
-                  )}
-                </div>
-              )}
+              {/* 回答头（@cn/ai-chat 的 AnswerHead，和读 PDF、ParaRead 同一份）：读了什么 · 谁答的 · 这次用了几段指令、几条记忆（点开看） */}
+              <AnswerHead {...(m.read ? { read: m.read } : {})} {...(m.by ? { by: m.by } : {})} used={m.used ?? null} onUsed={openUsed} />
               {m.steps?.map((s) => (
                 <StepRow key={s.id} s={s} />
               ))}
@@ -1497,6 +1496,8 @@ export function AiPanel(props: AiPanelProps) {
                 </div>
               )}
               {m.text && <AnswerText text={m.text} marks={marks.get(m.id)} live={!!m.live || !!m.pending} cites={{ conv: place.key, touched: touchedOf(m.steps) }} />}
+              {/* AI 这一轮记下的：「已记住：……  撤销 · 管理」 */}
+              <RememberedLine items={m.remembered ?? null} onUndo={(rid) => void undoRemembered(m.id, rid)} onManage={() => openUsed('memory')} />
               {/* 做了几步才断的：「没做完」放在说到一半的字后面（停在哪里一眼看得到） */}
               {m.error && cutOf(m, false).cut && errorOf(m, i)}
               {/* 回答下面一排：拷贝 · 插进文档 · ⋯（task-83vl3；task-bppvn 拿掉了「引用再问」）；命令的结果（带按钮、改动块、找重复、归档）不出；AI 等点头时换成「不要 · 可以，…」 */}

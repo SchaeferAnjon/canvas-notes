@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "书签管家",
+  "version": "1.0.0",
+  "description": "新标签页是书签首页（BookmarkKeeper：快捷书签经 iCloud 与 Chrome、Safari、其他 Mac 同步，打开的标签页按网站整理）；地址栏的星标和网页栏的书签管家都能将当前网页添加为书签，可添加标签和备注、搜索、排序、编辑、删除；选中的书签可保存到库。",
+  "host_permissions": [],
+  "canvas_notes": {
+    "acts_on": "web",
+    "run": "in-app",
+    "permissions": ["notes.write"],
+    "contributes": {
+      "star": { "title": "为此标签页添加书签" }
+    },
+    "main": "main/index.ts",
+    "app": "app/index.tsx"
+  }
+}

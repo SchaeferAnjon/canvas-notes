@@ -14,9 +14,9 @@ import { trackDrag } from '@cn/design/drag-end'
 import { isKey, useKeys } from '../keys'
 import { AiIcon } from '../engine-logo'
 import { ActBtn, PageNote, TabActs } from '../shell/TabActs'
-import { openTranslateSettings } from '../plugins/translate/shared'
+import { openTranslateSettings } from '../plugins/services'
 import type { Rect } from '@cn/format'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import * as R from './store'
 import { capStyle, useCapPlace } from './cap-place'
 import type { Material } from '../../shared/materials'
@@ -28,7 +28,7 @@ import { useBar } from '../sel-bar/store'
 import { cmdById, cmdOut, cmdText, openBarSettings } from '../sel-bar/run'
 import { comboOf } from '../../shared/cmd-keys'
 import { t as tNow } from '../../shared/i18n'
-import { HTML_SANDBOX, navUrl, vaultUrl } from './html-frame'
+import { followTheme, HTML_SANDBOX, keepHome, navUrl, themeUrl, vaultUrl } from './html-frame'
 
 const stem = (p: string) => (p.split('/').pop() ?? p).replace(/\.[^.]+$/, '')
 const errText = (e: unknown) => String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
@@ -62,6 +62,18 @@ export function HtmlTab(props: { path: string; active: boolean; onAsk(): void; o
   /** 框着的这块弹着译文小卡（工具栏收起） */
   const [trOn, setTrOn] = useState(false)
   const body = useRef<HTMLDivElement>(null)
+  const frameRef = useRef<HTMLIFrameElement>(null)
+  // 地址在这个小框活着时不变（换主题走 postMessage，不重载；点「重新载入」换新的小框时再算）
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const frameSrc = useMemo(() => themeUrl(navUrl(vaultUrl(path, props.dream ? 'dream' : 'vault'))), [path, props.dream, seq])
+  // 换主题跟着换颜色（AI 画的图只写 --cn-* 颜色，task-5rk3i）
+  useEffect(() => {
+    const f = frameRef.current
+    if (!props.active || !f) return
+    const untheme = followTheme(f)
+    const unhome = keepHome(f)
+    return () => (untheme(), unhome())
+  }, [props.active, seq])
   const capRef = useRef<HTMLDivElement>(null)
   const r = R.useReading(path)!
   const canAsk = !props.dream
@@ -319,7 +331,7 @@ export function HtmlTab(props: { path: string; active: boolean; onAsk(): void; o
         </div>
       </TabActs>
       <div className="htmlbody" ref={body}>
-        {props.active && <iframe key={seq} title={meta.title ?? stem(path)} src={navUrl(vaultUrl(path, props.dream ? 'dream' : 'vault'))} sandbox={HTML_SANDBOX} data-testid="html-frame" />}
+        {props.active && <iframe key={seq} ref={frameRef} title={meta.title ?? stem(path)} src={frameSrc} sandbox={HTML_SANDBOX} data-testid="html-frame" />}
         <div className={'htmlframe' + (layer ? ' on' : '')} data-testid="html-frame-layer" onPointerDown={layer ? onDown : undefined}>
           {framing && !drag && <span className="hint">拖出一个框询问 AI · esc 取消</span>}
           {box && (

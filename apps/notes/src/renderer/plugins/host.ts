@@ -20,7 +20,8 @@ function setList(l: PluginInfo[]) {
 }
 
 function load() {
-  if (loading) return
+  // 单元测试的 jsdom 里没有预加载交的 cnPlugins：当作插件表是空的
+  if (loading || typeof window === 'undefined' || !window.cnPlugins) return
   loading = window.cnPlugins.list().then(setList, (e: Error) => {
     loading = null
     console.error('插件表读不出来', e)

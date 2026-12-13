@@ -12,11 +12,8 @@ export const POPUP_EDGE = 8
 /** 小窗离图标多远 */
 export const POPUP_GAP = 4
 
-/** 角标的数（照 Chrome：角标只放得下四个字）：0 和不是数的不写，过千写 999+ */
-export function badgeCount(n: number | null | undefined): string {
-  if (!n || !Number.isFinite(n) || n < 0) return ''
-  return n > 999 ? '999+' : String(Math.floor(n))
-}
+/** 角标的数：写法在公开接口包里（照规范写的插件也用同一个） */
+export { badgeCount } from '@cn/plugin-api/app'
 
 interface Box {
   left: number

@@ -99,3 +99,7 @@ export const SVG_FIG = [
 ].join('\n')
 
 export const SVG_ANSWER = ['数轴上的两类点：', '', '```svg', SVG_FIG, '```', '', '中间那条虚线就是分界线。'].join('\n')
+
+/** 图里排公式（软件自带的 KaTeX）：拖 ‖w‖ 看路宽，公式跟着变 */
+export const TEX_HTML = readFileSync(join(__dirname, 'tex-fig.html'), 'utf8').trim()
+export const TEX_ANSWER = ['路宽和 ‖w‖ 的关系写成公式就是这样：', '', '```html', TEX_HTML, '```', '', '拖 ‖w‖ 的滑块，看路宽怎么跟着变。'].join('\n')

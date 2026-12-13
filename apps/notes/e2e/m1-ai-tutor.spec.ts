@@ -97,7 +97,7 @@ function script(p: string, body: string) {
   chmodSync(p, 0o755)
 }
 
-test('CN-89：读 PDF 问一句，起的 claude 带 --append-system-prompt（读 PDF 那几条）、读用户设置 user、关掉 hooks、--effort high；讲法改过的旧会话不再接着聊；全能模式（默认开，2026-11-19）下读 PDF 和 AI 对话都给我们的工具、bypassPermissions，AI 对话一个用户设置都不读', async () => {
+test('CN-89：读 PDF 问一句，起的 claude 带 --append-system-prompt（读 PDF 那几条）、不读用户设置、关掉 hooks、--effort high；讲法改过的旧会话不再接着聊；全能模式（默认开，2026-11-19）下读 PDF 和 AI 对话都给我们的工具、bypassPermissions，AI 对话一个用户设置都不读', async () => {
   const home = mkdtempSync(join(tmpdir(), 'cn-e2e-home-'))
   const argvFile = join(home, 'claude-argv.jsonl')
   script(join(home, '.local/bin/claude'), `exec "${process.execPath}" "${join(__dirname, '../test/fixtures/fake-claude.mjs')}" "$@"`)
@@ -135,7 +135,9 @@ test('CN-89：读 PDF 问一句，起的 claude 带 --append-system-prompt（读
     const t = tutor[0]!
     expect(at(t, '--append-system-prompt')).toMatch(/^你在 Canvas Notes 里陪一个人读 PDF 课件。[\s\S]*公式用 LaTeX：行内写 \$…\$，\$ 里面紧贴公式、开头结尾都不留空格[\s\S]*单独一行的写 \$\$…\$\$。/)
     expect(t).not.toContain('--system-prompt')
-    expect(at(t, '--setting-sources')).toBe('user')
+    // 不读用户写给终端的设置（CLAUDE.md，task-9pkxa 已定 8），写给画布笔记 AI 的话走设置 › 个性化
+    expect(t).toContain('--setting-sources=')
+    expect(t).not.toContain('user')
     expect(JSON.parse(at(t, '--settings')!)).toEqual({ disableAllHooks: true })
     expect(t).toContain('--strict-mcp-config')
     expect(at(t, '--effort')).toBe('high')

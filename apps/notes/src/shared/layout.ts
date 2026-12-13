@@ -5,6 +5,7 @@
  * - 其他 md 文件   我写的
  * 英文库（task-zojmg，库语言）里叫 Inbox、Clippings：INBOX、CLIPS 跟着开着的库换（ES 模块的导出是活的，import 进去的地方读到的就是现在的名字）
  */
+import { mdUrl } from '@cn/format'
 import { catName } from './categories'
 import { onVaultLang } from './i18n/vault'
 
@@ -67,7 +68,7 @@ export function previewOf(text: string, max = 140): string {
 }
 
 /** md 链接里的网址：空格和括号转成 %xx，不然链接在那里断开（encodeURIComponent 不转括号） */
-export const mdUrl = (url: string) => url.replace(/[()\s]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'))
+export { mdUrl }
 
 /** 剪下来的一段：`> 原文` 下一行 `—— [标题](网址)` */
 export function clipMarkdown(text: string, title: string, url: string): string {

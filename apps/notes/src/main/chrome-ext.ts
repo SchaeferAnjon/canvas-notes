@@ -3,9 +3,10 @@
  * - 本机口：只听 127.0.0.1:27491（CHROME_EXT_PORT），Host 只认本机（防别的域名解析到 127.0.0.1），Origin 只认这个扩展程序的编号；
  *   第一次来先 /hello 敲门（设置里从「未安装」变「已安装未配对」），点「配对」时 /pair 在软件里问一次「允许 / 拒绝」，允许了给一个令牌，
  *   之后每个请求都要带它（Authorization: Bearer）。软件里只存令牌的 SHA-256（userData/chrome-ext.json），令牌本身不写日志。
- * - 收到的东西都交给软件里现成的那一套写进库（同一功能只写一套）：整页剪藏 clipExtracted（main/web）、选中的一段 / 划线 / 截图走界面
- *   web-notes/flow.ts 的剪藏（clipExternal，和 ⌘S、剪藏小窗同一条路）、视频时刻 externalMoment（main/video）；去哪篇由界面按配对定。
- * - 「这页记过没有」：shared/page-notes.ts 的 pageNotes（配对的那篇 + 剪藏来的），网页上要标的几段是那几篇里的 webEntries。
+ * - 收到的东西都交给界面那边（renderer/chrome-ext.ts）经插件的公开接口写进库（task-ubzwo，同一功能只写一套）：整页剪藏 ctx.clip.pageTo、
+ *   选中的一段 / 划线 / 截图 ctx.clip.pieceTo（和 ⌘S、剪藏小窗同一条路）、视频时刻 ctx.video.momentTo；去哪篇照 Chrome 小窗里选的、没选照配对。
+ * - 「这页记过没有」「打开那篇」走插件的公开接口（@cn/plugin-api 的 pairing.notes、notes.read、workspace.openNote，task-ubzwo）：
+ *   和别人写的插件、自带插件同一套；网页上要标的几段是那几篇里的 webEntries。
  * - 扩展程序文件夹随软件打包（resources/chrome-ext），要用时拷到 userData/Canvas Notes Web Clipper（软件更新了、文件变了就重拷）。
  * 测试模式：不开口，除非给了 CN_CHROME_EXT_PORT（测试用别的口，免得撞上正在用的画布笔记）；「允许」照 CN_CHROME_EXT_ALLOW（默认允许）；
  * 拷贝、在 Finder 中显示、打开笔记都只记下来（globalThis.cnScreen）。
@@ -19,13 +20,11 @@ import { writeQueued } from '@cn/atomic'
 import { CHROME_EXT_ORIGIN, CHROME_EXT_PORT, CHROME_MAX_BODY, type ChromeExtView, type ChromeItem, type ChromePageInfo, checkItem } from '../shared/chrome-ext'
 import { t, uiLang } from '../shared/i18n'
 import { titleOf } from '../shared/layout'
-import { pageNotes } from '../shared/page-notes'
-import { videoOf, watchUrl } from '../shared/video'
+import type { CanvasNotesApi } from '@cn/plugin-api'
+import { pluginSpecs } from './plugins/spec'
 import { webEntries } from '../shared/web-notes'
 import { E2E } from './test-mode'
 import type { Vault } from './vault'
-import { clipExtracted, pageDestArg } from './web'
-import { externalMoment } from './video'
 
 export interface ChromeExtDeps {
   userData: string
@@ -45,7 +44,7 @@ interface Local {
 }
 
 /** 交给界面去做的那几样（renderer/chrome-ext.ts 接） */
-type UiOp = 'pageDest' | 'pageClipped' | 'clip' | 'noteFor' | 'dests' | 'courseOn' | 'course' | 'settings'
+type UiOp = 'save' | 'dests' | 'courseOn' | 'course' | 'settings'
 
 class HttpError extends Error {
   constructor(
@@ -149,15 +148,21 @@ export function setupChromeExt(d: ChromeExtDeps) {
     return v
   }
 
+  /** 插件的公开接口（受信任：Chrome 扩展程序是我们自己的，配过对才进得来） */
+  let apiNow: CanvasNotesApi | null = null
+  const api = (): CanvasNotesApi => {
+    const specs = pluginSpecs()
+    if (!specs) throw new HttpError(503, '画布笔记没有响应')
+    return (apiNow ??= specs.trustedApi({ id: 'chrome-ext', name: 'Chrome 扩展程序' }))
+  }
+  const peek = (path: string) => api().notes.read(path).then((n) => n.text, () => null)
+
   async function pageInfo(url: string): Promise<ChromePageInfo> {
-    const v = needVault()
-    const list = await v.list()
-    const pairs = list.flatMap((n) => (n.readAlong ? [[n.path, n.readAlong] as const] : []))
-    const clipped = (await v.cardsOf(url)).map((c) => c.path)
-    const paths = pageNotes(url, pairs, clipped)
+    needVault()
+    const paths = (await api().pairing.notes(url)).map((n) => n.path)
     const marks: ChromePageInfo['marks'] = []
     for (const [i, path] of paths.entries()) {
-      const text = await v.peek(path)
+      const text = await peek(path)
       if (text === null) continue
       // id 是「第几篇:第几条」：点了网页上的小标，扩展程序按第几篇找回路径（路径不进网页那边）
       webEntries(text, url).forEach((e, k) => marks.push({ id: `${i}:${k}`, quote: e.quote, text: e.text, ...(e.img ? { img: true as const } : {}) }))
@@ -176,30 +181,17 @@ export function setupChromeExt(d: ChromeExtDeps) {
 
   async function saveItem(item: ChromeItem): Promise<{ path: string; title: string }> {
     needVault()
-    if (item.kind === 'page') {
-      const dest = pageDestArg(await ui('pageDest', { url: item.url, title: item.title, dest: item.dest }))
-      const { path } = await clipExtracted({ url: item.url, title: item.title, markdown: item.markdown, ...(item.byline ? { byline: item.byline } : {}), ...(item.published ? { published: item.published } : {}) }, dest)
-      await ui('pageClipped', { path, dest }).catch(() => undefined)
-      return { path, title: titleOf(path) }
-    }
-    if (item.kind === 'moment') {
-      if (!videoOf(item.url)) throw new HttpError(400, '不是视频网页')
-      const path = await ui<string>('noteFor', { url: watchUrl(videoOf(item.url)!), title: item.title, dest: item.dest, video: true })
-      const r = await externalMoment({ url: item.url, title: item.title, duration: item.duration, t: item.t, jpeg: Buffer.from(item.jpeg, 'base64') }, path)
-      d.win()?.webContents.send('app:notice', t('已记录到《{title}》 · {time}', { title: titleOf(path), time: r.time }))
-      return { path, title: titleOf(path) }
-    }
-    const path = await ui<string>('clip', item)
+    const path = await ui<string>('save', item)
     return { path, title: titleOf(path) }
   }
 
   // ---------------------------------------------------------------- 打开那篇
 
   async function openNote(path: string) {
-    const v = needVault()
-    if (!/\.md$/i.test(path) || (await v.peek(path)) === null) throw new HttpError(404, '库里没有这篇')
+    needVault()
+    if (!/\.md$/i.test(path) || (await peek(path)) === null) throw new HttpError(404, '库里没有这篇')
     const w = d.win()!
-    w.webContents.send('note:openAt', { file: path })
+    await api().workspace.openNote(path)
     if (E2E) return void screen(`Chrome 扩展程序打开 ${path}`)
     w.show()
     app.focus({ steal: true })

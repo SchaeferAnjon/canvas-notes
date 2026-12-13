@@ -1,9 +1,10 @@
 import { Codicon } from '@cn/design'
 import { useState, useSyncExternalStore } from 'react'
-import { engineMeta, STATE_TEXT } from '../../shared/plugins/translate'
+import { engineMeta, STATE_TEXT, TRANSLATE_ID as TRANSLATE } from '@cn/plugin-api/translate'
 import { when } from '../../shared/when'
 import { pluginInfo, setPluginSettings, usePlugins, errText } from '../plugins/host'
-import { EngineLogo, ID as TRANSLATE, openTranslateSettings, settingsNow, useEngines } from '../plugins/translate/shared'
+import { EngineLogo } from '../engine-logo'
+import { openTranslateSettings, trSettings as settingsNow, useTranslateEngines as useEngines } from '../plugins/services'
 import { MenuItem, Popover } from './Shell'
 import { useT } from '../i18n'
 

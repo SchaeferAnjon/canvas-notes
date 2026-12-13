@@ -12,7 +12,9 @@ import { type BarConfig, type BarItem, type BarOwn, type BarPlace, barAt, docIte
 import { cmdConfig, updateCmds, useCmds } from '../search/cmd-store'
 import { localAiCmds, useAiCmds, vaultAiCmds } from '../commands/store'
 import { keyFor } from '../keys'
-import { trScopeOn } from '../plugins/translate/shared'
+import { trScopeOn } from '../plugins/services'
+import { declaredInPlace } from '../plugins/spec/places'
+import { TRANSLATE_ID } from '@cn/plugin-api/translate'
 
 /** 自己的命令里小条要的（名字、在哪能用） */
 export const ownsOf = (mine: readonly AiCmd[]): BarOwn[] => mine.map((c) => ({ id: c.id, name: c.name, where: c.where }))
@@ -59,8 +61,9 @@ const btnOf = (it: BarItem, place: BarPlace): BarBtn => ({ ...it, label: it.mine
 /** 某一处的小条：条上（竖线前、竖线后）、⋯ 里 */
 export function barView(bar: BarConfig, mine: readonly AiCmd[], place: BarPlace): { main: BarBtn[]; tail: BarBtn[]; more: BarBtn[] } {
   const v = barAt(bar, ownsOf(mine), place)
-  // 设置 › 翻译 › 范围里关了这一处的翻译：「翻译」那颗不出（PDF 看「PDF」，网页、HTML 看「选中的文字」）
-  const tr = trScopeOn(place === 'pdf' ? 'pdf' : 'sel')
+  // 设置 › 翻译 › 范围里关了这一处的翻译：「翻译」那颗不出（PDF 看「PDF」，网页、HTML 看「选中的文字」）；
+  // 网页上那颗是翻译插件清单 contributes.selection 写的，插件关着、清单没写也不出
+  const tr = trScopeOn(place === 'pdf' ? 'pdf' : 'sel') && (place !== 'web' || declaredInPlace(TRANSLATE_ID, 'selection', 'translate'))
   const keep = (x: BarItem) => tr || x.id !== 'translate'
   return { main: v.main.filter(keep).map((x) => btnOf(x, place)), tail: v.tail.filter(keep).map((x) => btnOf(x, place)), more: v.more.filter(keep).map((x) => btnOf(x, place)) }
 }

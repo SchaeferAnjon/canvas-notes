@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "name": "微信读书",
+  "version": "1.0.0",
+  "description": "在右栏网页里读微信读书，用它自带的划线：划的那一段自动插进中间开着的文档（带书名、章节和回到原文的链接）；每本书的划线和想法在后台同步进「阅读」。",
+  "host_permissions": [
+    "https://weread.qq.com/*"
+  ],
+  "canvas_notes": {
+    "acts_on": "web",
+    "run": "in-app",
+    "permissions": [
+      "notes.active",
+      "notes.read",
+      "notes.write"
+    ],
+    "privileged": [
+      "web.intercept"
+    ],
+    "contributes": {
+      "rail": [
+        {
+          "id": "shelf",
+          "title": "微信读书",
+          "icon": "book",
+          "url": "https://weread.qq.com/web/shelf"
+        }
+      ]
+    },
+    "main": "main/index.ts",
+    "app": "app/index.tsx"
+  }
+}

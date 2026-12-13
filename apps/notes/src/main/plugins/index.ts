@@ -2,28 +2,73 @@
  * 内置插件的主进程入口：把插件表接到 ipc 上。main/index.ts 只调 setupPlugins。
  * 加一个内置插件：在 PLUGINS 里加一行（主进程这半），界面那半加到 renderer/plugins/index.ts。
  */
-import { app, type BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { app, type BrowserWindow, ipcMain, type IpcMainInvokeEvent, session } from 'electron'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { askFast } from '../ai'
 import { fastEngine } from '../agent'
 import type { Vault } from '../vault'
 import { isOurWebview, ourWebviews } from '../web'
-import { adblockPlugin } from './adblock'
-import { clipPlugin } from './clip'
-import { bindCourseSettings, courseNotesPlugin } from './course-notes'
-import { bookmarksPlugin } from './bookmarks'
-import { fakeCli, realCli } from './translate/cli'
+import { webRequestChain } from '../web/web-request-chain'
+import { E2E } from '../test-mode'
+import type { PluginSpec } from '@cn/plugin-api/manifest'
+import adblockManifest from '../../../plugins/adblock/manifest.json'
+import { adblockMain } from '../../../plugins/adblock/main'
+import { NO_ICON, PluginSpecs, setPluginSpecs } from './spec'
+import { starOf } from '@cn/plugin-api'
+import { trustedPlugin } from './spec/trusted'
+import clipManifest from '../../../plugins/clip/manifest.json'
+import { clipMain } from '../../../plugins/clip/main'
+import courseNotesManifest from '../../../plugins/course-notes/manifest.json'
+import { courseNotesMain } from '../../../plugins/course-notes/main'
+import bookmarksManifest from '../../../plugins/bookmarks/manifest.json'
+import { bookmarksMain } from '../../../plugins/bookmarks/main'
+import { fakeCli, realCli } from './cli'
+import { setToolGate } from './ai-tools'
 import { type CallContext, type MainPlugin, PluginRegistry } from './host'
-import { translatePlugin } from './translate'
-import { videoPlugin } from './video'
-import { wereadPlugin } from './weread'
+import translateManifest from '../../../plugins/translate/manifest.json'
+import { translateMain } from '../../../plugins/translate/main'
+import videoManifest from '../../../plugins/video/manifest.json'
+import { videoMain } from '../../../plugins/video/main'
+import wereadManifest from '../../../plugins/weread/manifest.json'
+import { wereadMain } from '../../../plugins/weread/main'
 import { type LatestWriter, latestWriter } from '@cn/atomic'
 
-/** 插件面板、设置 › 插件、网页栏那一排都按这个顺序：剪藏、视频、翻译、拦广告、微信读书、书签管家（task-0cdg7） */
-const PLUGINS = [clipPlugin, videoPlugin, translatePlugin, adblockPlugin, wereadPlugin, bookmarksPlugin, courseNotesPlugin].map((p) => p as MainPlugin<never>)
+/**
+ * 插件面板、设置 › 插件、网页栏那一排都按这个顺序：剪藏、视频、翻译、拦广告、微信读书、书签管家（task-0cdg7）。
+ * 七个都照插件规范写（apps/notes/plugins/<编号>：manifest.json + 只引 @cn/plugin-api 的几半），经 spec/trusted.ts 接进来
+ */
+function builtinPlugins(specs: PluginSpecs, setSettings: (id: string, patch: Record<string, unknown>) => void): MainPlugin<never>[] {
+  const deps = {
+    watchdog: specs.watchdog,
+    api: (id: string) => specs.trustedApi({ id, name: builtinSpecs.get(id)?.name ?? id }),
+    session: () => session.fromPartition('persist:web'),
+    isAppPage: isOurWebview,
+    requests: webRequestChain,
+    testMode: E2E,
+    appVersion: app.getVersion(),
+    setSettings,
+  }
+  const trusted = <S,>(manifest: unknown, entry: Parameters<typeof trustedPlugin<S>>[1]) => {
+    const p = trustedPlugin(manifest, entry, deps)
+    builtinSpecs.set(entry.id, p.spec)
+    if (starOf(manifest)) NO_ICON.add(entry.id)
+    return p
+  }
+  const adblock = trusted(adblockManifest, adblockMain)
+  const clip = trusted(clipManifest, clipMain)
+  const video = trusted(videoManifest, videoMain)
+  const translate = trusted(translateManifest, translateMain)
+  const weread = trusted(wereadManifest, wereadMain)
+  const bookmarks = trusted(bookmarksManifest, bookmarksMain)
+  const courseNotes = trusted(courseNotesManifest, courseNotesMain)
+  return [clip, video, translate, adblock, weread, bookmarks, courseNotes].map((p) => p as unknown as MainPlugin<never>)
+}
 
-export function setupPlugins(d: { window(): BrowserWindow | null; vault(): Vault | null }) {
+/** 照规范写的自带插件读好的清单（插件表那一行、能力、默认位置从它来） */
+const builtinSpecs = new Map<string, PluginSpec>()
+
+export function setupPlugins(d: { window(): BrowserWindow | null; vault(): Vault | null; lastSync(): number | null }) {
   const dir = join(app.getPath('userData'), 'plugins')
   const file = join(dir, 'state.json')
   const sendApp = (channel: string, ...args: unknown[]) => d.window()?.webContents.send(channel, ...args)
@@ -84,7 +129,19 @@ export function setupPlugins(d: { window(): BrowserWindow | null; vault(): Vault
       },
     },
   )
-  for (const p of PLUGINS) registry.add(p)
+  const specs = new PluginSpecs({
+    window: d.window,
+    vault: d.vault,
+    builtins: () => registry,
+    builtinSpecs,
+    tell: (path, text) => sendApp('note:changed', path, text),
+    lastSync: d.lastSync,
+    builtinChanged: () => changed(),
+  })
+  setPluginSpecs(specs)
+  for (const p of builtinPlugins(specs, (id, patch) => (registry.setSettings(id, patch), changed()))) registry.add(p)
+  // 插件给 AI 加的工具：插件关着时 AI 看不到（ai-tools.ts）
+  setToolGate((id) => registry.enabled(id))
 
   /** 谁在调：只认主窗口和我们窗口里的网页 */
   function who(e: IpcMainInvokeEvent): CallContext {
@@ -103,20 +160,15 @@ export function setupPlugins(d: { window(): BrowserWindow | null; vault(): Vault
     for (const wc of ourWebviews()) wc.send('plugins:page-state', state)
   }
 
-  // 课程笔记自己改自己的设置（小窗里换写笔记的模型、记下这次勾的三类）：存下、界面和网页都知道
-  bindCourseSettings((patch) => {
-    registry.setSettings('course-notes', patch)
-    changed()
-  })
-
   ipcMain.handle('plugins:list', (e) => (appOnly(e), registry.list()))
   ipcMain.handle('plugins:page-state', (e) => (who(e), registry.pageState()))
-  ipcMain.handle('plugins:enable', (e, id: unknown, on: unknown) => {
+  ipcMain.handle('plugins:enable', async (e, id: unknown, on: unknown) => {
     appOnly(e)
     if (typeof id !== 'string' || typeof on !== 'boolean') throw new Error('参数不对')
-    const list = registry.setEnabled(id, on)
-    changed()
-    return list
+    if (!registry.list().some((p) => p.id === id)) throw new Error('没有这个插件')
+    // 和插件管理页同一条路（spec/index.ts 的 setEnabled）：插件表和清单那一份（出现位置、顶栏、右键菜单和选中工具栏上的项）一起更新
+    await specs.setEnabled(id, on)
+    return registry.list()
   })
   ipcMain.handle('plugins:settings', (e, id: unknown, patch: unknown) => {
     appOnly(e)
@@ -129,4 +181,9 @@ export function setupPlugins(d: { window(): BrowserWindow | null; vault(): Vault
     if (typeof id !== 'string' || typeof method !== 'string' || !Array.isArray(args)) throw new Error('参数不对')
     return registry.call(who(e), id, method, args)
   })
+
+  // 照规范装的插件：接上 Chrome 插件那一套和界面，上次卡住的停用、信任过的起来
+  specs.wire()
+  void specs.start()
+  return specs
 }

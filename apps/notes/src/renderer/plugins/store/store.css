@@ -1,0 +1,374 @@
+/* 插件页「发现」和插件详情（插件商店设计页方向 A 的 proto-a.html）：卡片照「我的插件」那一套 .wxp-card（web/web.css），
+   这里只有货架多出来的：分类和排序那一行、卡片上分类和日期、右下角已安装 / 即将推出、推荐的 Chrome 扩展程序、详情页。
+   宽（≥ 760，左栏在）时详情左右两栏（右边 300），窄（右栏 380）时上下排。 */
+.pst-row2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.pst-row2 .wxp-seg {
+  margin: 0;
+}
+.pst-sort {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--t3);
+  font-size: 12px;
+}
+.pst-sort .wxp-place {
+  margin-right: 0;
+}
+.pst-meta {
+  font-size: 12px;
+  color: var(--t3);
+}
+.wxp-card .pst-ic,
+.pst-dh .pst-ic {
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+.pst-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 4px;
+  color: var(--t3);
+  font-size: 12px;
+}
+.pst-soon {
+  padding: 0 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--yellow) 14%, transparent);
+  color: var(--yellow);
+  font-size: 11px;
+  line-height: 18px;
+}
+.pst-soon.big {
+  padding: 0 10px;
+  font-size: 12px;
+  line-height: 24px;
+}
+.pst-empty {
+  padding: 40px 0;
+  margin: 0;
+  text-align: center;
+  color: var(--t3);
+  font-size: 12.5px;
+}
+.wext-page .wgroup.pst-grp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  margin-top: 18px;
+}
+.pst-grp .sub {
+  font-weight: 400;
+}
+.pst-recs {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--pop);
+}
+.pst-rec {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: 56px;
+  padding: 8px 12px;
+}
+.pst-rec + .pst-rec {
+  border-top: 1px solid var(--line);
+}
+.pst-rec-ic {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin: 0 4px;
+}
+.pst-rec .wmain {
+  flex: 1 1 200px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pst-rec .wmain > b {
+  font-weight: 500;
+}
+.pst-rec .plug-desc {
+  font-size: 12px;
+  color: var(--t2);
+}
+.pst-rec .verdict {
+  margin-right: 4px;
+  font-size: 12px;
+  color: var(--t3);
+}
+.pst-rec .verdict::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--green);
+  vertical-align: 1px;
+}
+.pst-rec .verdict.partial::before {
+  background: var(--yellow);
+}
+.pst-rec .verdict.unlikely::before {
+  background: var(--red);
+}
+
+/* 窄时（右栏 380，左栏收起）顶上一排「我的插件 | 发现」两格 */
+.wext-page .wxp-pages {
+  display: inline-flex;
+  width: max-content;
+  margin: 10px 0 0;
+}
+@container (min-width: 760px) {
+  .wext-page .wxp-pages {
+    display: none;
+  }
+}
+.wxp-nl .n {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--t3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 详情 ---------- */
+.pst-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 6px 0 2px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--t2);
+  font: 12.5px var(--sans);
+}
+.pst-back:hover {
+  background: var(--fill);
+}
+.pst-dh {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+  margin-top: 12px;
+}
+.pst-dh-main {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.pst-dh h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.pst-dh h2 .v {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--t3);
+  font-variant-numeric: tabular-nums;
+}
+.pst-dh h2 .own {
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--fill2);
+  color: var(--t2);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 18px;
+}
+.pst-dh .pst-meta {
+  margin-top: 2px;
+}
+.pst-sum {
+  margin: 6px 0 8px;
+  color: var(--t2);
+}
+.pst-acts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.pst-dbody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  margin-top: 18px;
+}
+@container (min-width: 760px) {
+  .pst-dbody {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 24px;
+  }
+}
+@container (max-width: 759px) {
+  .pst-acts {
+    margin-left: 0;
+    width: 100%;
+  }
+}
+.pst-dleft h3 {
+  margin: 18px 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.pst-shots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.pst-shot {
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  overflow: hidden;
+}
+.pst-shot img {
+  display: block;
+  width: 100%;
+  height: 104px;
+  object-fit: cover;
+  object-position: top center;
+  background: color-mix(in srgb, var(--t1) 4%, var(--pop));
+}
+.pst-shot figcaption {
+  padding: 6px 8px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--t2);
+}
+.pst-intro {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--t2);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+.pst-tbl {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--pop);
+}
+.pst-tr {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 12.5px;
+}
+.pst-tr + .pst-tr {
+  border-top: 1px solid var(--line);
+}
+.pst-tr .k {
+  flex: none;
+  width: 118px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+}
+.pst-tr .k .codicon,
+.pst-tr .k svg {
+  color: var(--t2);
+}
+.pst-tr .val {
+  color: var(--t2);
+}
+.pst-tr .d {
+  flex: none;
+  width: 70px;
+  color: var(--t3);
+}
+.pst-log .pst-tr {
+  align-items: flex-start;
+}
+.pst-log .k {
+  font-variant-numeric: tabular-nums;
+}
+@container (max-width: 759px) {
+  .pst-tr .k {
+    width: 96px;
+  }
+  .pst-shot img {
+    height: 56px;
+  }
+  .pst-sort {
+    margin-left: 0;
+  }
+}
+.pst-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.pst-box {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--pop);
+}
+.pst-box h4 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--t3);
+}
+.pst-box h4.h2 {
+  margin-top: 10px;
+}
+.pst-perm {
+  display: flex;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 12.5px;
+}
+.pst-perm > .codicon,
+.pst-perm > svg {
+  margin-top: 2px;
+  color: var(--t2);
+}
+.pst-perm.red span {
+  color: var(--red-t, var(--red));
+}
+.pst-perm.off {
+  color: var(--t3);
+}
+.pst-perm small {
+  display: block;
+  font-size: 12px;
+  color: var(--t3);
+}
+.pst-kv {
+  display: flex;
+  padding: 3px 0;
+  font-size: 12.5px;
+}
+.pst-kv span:first-child {
+  width: 56px;
+  color: var(--t3);
+}

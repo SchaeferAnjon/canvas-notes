@@ -27,9 +27,10 @@ import { Extensions } from './extensions'
 import { storeIdOf } from './chrome-store'
 import { Bookmarks, History } from './library'
 import { clipFileName, type ExtractedPage, extractPage, listenForExtracts, localizeImages, pageClipText } from './page-clip'
+import { checkItem } from '../../shared/chrome-ext'
 import { askFast } from '../ai'
 import { readPropList } from '@cn/format'
-import { type ClipProps, clipName, cleanSummary, DEFAULT_PROPS, type PageDest, pickTags, SUMMARY_SYSTEM, summaryPrompt, TAGS_SYSTEM, tagsPrompt } from '../../shared/plugins/clip'
+import { type ClipProps, clipName, cleanSummary, DEFAULT_PROPS, type PageDest, pickTags, SUMMARY_SYSTEM, summaryPrompt, TAGS_SYSTEM, tagsPrompt } from '../../../plugins/clip/shared'
 import { setupMediaHold } from './media-hold'
 import { followIdentity } from './identity'
 import { setWebMenuExtras } from '../ctx-menu'
@@ -277,6 +278,13 @@ export async function setupWeb(d: Deps): Promise<void> {
   })
   ipcMain.handle('web:favicon-tone', (_e, url: unknown) => faviconTone(ses, url))
   ipcMain.handle('web:clip-page', (_e, webUrl: unknown, dest: unknown) => clipCurrentPage(typeof webUrl === 'string' ? webUrl : null, pageDestArg(dest)))
+  // 别处抽好正文的一页（官方 Chrome 扩展程序交来的，经插件公开接口 ctx.clip.pageTo）：检查照 Chrome 扩展程序交来的那一套
+  ipcMain.handle('web:clip-extracted', (_e, raw: unknown, dest: unknown) => {
+    const p = checkItem({ ...(raw && typeof raw === 'object' ? raw : {}), kind: 'page', dest: null })
+    if (p.kind !== 'page') throw new Error('请求不对')
+    const { url, title, markdown, byline, published } = p
+    return clipExtracted({ url, title, markdown, ...(byline ? { byline } : {}), ...(published ? { published } : {}) }, pageDestArg(dest))
+  })
   ipcMain.handle('web:undo-clip', async (_e, path: unknown) => {
     const hash = typeof path === 'string' ? clipCommits.get(path) : undefined
     if (!hash) throw new Error('找不到此次剪藏的提交，无法撤销')
@@ -292,6 +300,25 @@ export async function setupWeb(d: Deps): Promise<void> {
 /** 书签和历史（书签管家插件、BookmarkKeeper 新标签页用的是同一份） */
 export function webLibrary(): { bookmarks: Bookmarks; history: History } {
   return { bookmarks, history }
+}
+
+/** 插件规范那一层（main/plugins/spec）要的：Chrome 插件管理、当前网页、按编号找网页标签 */
+export const webExtensions = (): Extensions | null => extensions
+export const activeWebPage = (): WebContents | null => (activeId === null ? null : ourWebview(activeId))
+export const webPage = (id: number): WebContents | null => ourWebview(id)
+
+/** 在右栏开一个网址（新标签，开在前面） */
+export function openWebUrl(url: string) {
+  send('web:open-tab', { url, background: false })
+}
+
+/** 嵌进软件窗口的插件页面（小窗、面板）：不算网页标签（插件的 tabs.query 里没有它，ourWebviews 里也没有），同侧边栏 */
+export function pluginPageShown(wcId: number) {
+  const wc = allWebContents.fromId(wcId)
+  if (!wc || wc.hostWebContents?.id !== deps.window()?.webContents.id) return
+  sidePanels.add(wc.id)
+  wc.once('destroyed', () => sidePanels.delete(wcId))
+  quietly(() => extensions?.crx.removeTab(wc))
 }
 
 /** 已加载的 Chrome 插件自己的页面（设置页、侧边栏、插件开成网页标签的）：右栏网页里许它挂上（main/index.ts will-attach-webview） */

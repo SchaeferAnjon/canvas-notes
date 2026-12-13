@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { editorText, launch, openNote, openPluginPage, pane, rail, waitSaved } from './app'
-import { readerCode } from '../src/shared/plugins/weread'
+import { readerCode } from '../plugins/weread/shared'
 
 test.skip(process.env.CN_REAL_WEREAD !== '1', '真账户验证：CN_REAL_WEREAD=1 才跑')
 
@@ -70,7 +70,7 @@ test('真的微信读书：导入 Chrome 登录后设置显示已登录；网页
     await openNote(page, '读书笔记')
     await pane(page).locator('.cm-content').click()
     await page.keyboard.press('Meta+End')
-    // 阅读页的地址是书的编号编出来的（shared/plugins/weread.ts 的 readerCode），直接打开这本书的阅读页；
+    // 阅读页的地址是书的编号编出来的（plugins/weread/shared.ts 的 readerCode），直接打开这本书的阅读页；
     // 插件按地址认书（真网站上阅读页 __INITIAL_STATE__ 里的编号会是别的书，所以不拿它比）
     const addr = web.getByRole('textbox', { name: '网址' })
     const reader = `https://weread.qq.com/web/reader/${readerCode(book!.bookId, md5)}`

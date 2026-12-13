@@ -62,6 +62,8 @@ const url = (page: Page) => guest<string>(page, 'location.href')
 /** 编的书签：三个，书签栏一个、文件夹里两个；最早的那个 20 天前 */
 function seed(userData: string) {
   mkdirSync(join(userData, 'web'), { recursive: true })
+  // 书签管家默认两处都不放（task-ubzwo 分工 A）：这条测它网页栏那一颗，先放到网页栏（和用户右键「放在网页栏」一样）
+  writeFileSync(join(userData, 'settings.json'), JSON.stringify({ appearance: { pluginBar: { where: 'top-right', place: { bookmarks: 'web' } } } }))
   const now = Date.now()
   const bm = (id: string, title: string, folder: string, days: number) => ({ id, title, url: `${base}/${encodeURIComponent(title)}`, folder, addedMs: now - days * 86400_000 })
   writeFileSync(join(userData, 'web', 'bookmarks.json'), JSON.stringify([bm('b1', '黑沙滩', '书签栏', 1), bm('b2', '蓝湖', '书签栏 / 行程', 3), bm('b3', '租车攻略', '其他书签 / 出发前', 20)]))

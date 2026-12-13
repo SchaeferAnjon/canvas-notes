@@ -125,6 +125,13 @@ test('网页缩放截图', async () => {
     await page.keyboard.press('Escape')
     await max.click()
     await expect.poll(async () => (await web(page).boundingBox())!.width).toBeGreaterThan(1000)
+    // 右栏和网页占满各记一份比例（task-2avo0）：占满时是 100%、没有放大镜，在这里再 ⌘+ 一下到 110%
+    const fb = (await wv(page).boundingBox())!
+    await page.mouse.click(fb.x + 60, fb.y + 300)
+    await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe('WEBVIEW')
+    await menu(run, '放大')
+    await expect(chip).toBeVisible()
+    await page.waitForTimeout(2500)
     await chip.click()
     await expect(page.getByRole('dialog', { name: '缩放' })).toBeVisible()
     await page.mouse.move(640, 790)

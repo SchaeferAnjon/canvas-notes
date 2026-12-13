@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "剪藏",
+  "version": "1.0.0",
+  "description": "将右栏网页剪藏到这个网站配对的笔记：正文、选中的内容、截图、链接；视频页可剪藏字幕全文。",
+  "host_permissions": ["<all_urls>"],
+  "canvas_notes": {
+    "acts_on": "web",
+    "run": "in-app",
+    "permissions": ["notes.read", "notes.write", "ai"],
+    "main": "main/index.ts",
+    "app": "app/index.tsx",
+    "contributes": {
+      "commands": [
+        { "id": "clip-open-popup", "title": "打开剪藏窗口", "keys": "Alt+Cmd+S" },
+        { "id": "clip-open-paired", "title": "打开配对的笔记", "keys": "Alt+Cmd+P" }
+      ]
+    }
+  }
+}

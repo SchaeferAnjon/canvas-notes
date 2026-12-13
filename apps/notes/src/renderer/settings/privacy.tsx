@@ -2,7 +2,6 @@
  * 设置 › 隐私和联网（方向 A 新的一页）：软件什么时候联网、联到哪，散在更新、插件、Git 几处的开关列在一起（关这里等于关那里），
  * 写明不收集使用数据。
  */
-import { normalizeWeread } from '../../shared/plugins/weread'
 import { errText, pluginInfo, setPluginEnabled, setPluginSettings, usePlugins } from '../plugins/host'
 import { Toggle, type SettingsProps } from '../Settings'
 import { useT } from '../i18n'
@@ -12,9 +11,11 @@ export function PrivacyPage(props: SettingsProps) {
   const t = useT()
   const said = useSaid()
   usePlugins()
+  // 移除了的插件不列（装回来才有）
   const ad = pluginInfo('adblock')
   const weread = pluginInfo('weread')
-  const wereadSync = weread ? normalizeWeread(weread.settings).sync : false
+  // 微信读书的设置照它自己的写法读：没写过 sync 是开着
+  const wereadSync = weread ? weread.settings.sync !== false : false
   const fail = (e: unknown) => said.say(errText(e))
   return (
     <>
@@ -39,7 +40,7 @@ export function PrivacyPage(props: SettingsProps) {
             }}
           />
         </Row>
-        {ad && (
+        {ad?.installed && (
           <Row id="netAd">
             <Toggle
               on={ad.enabled}
@@ -51,7 +52,7 @@ export function PrivacyPage(props: SettingsProps) {
             />
           </Row>
         )}
-        {weread && (
+        {weread?.installed && (
           <Row id="netWeread" dim={!weread.enabled} desc={weread.enabled ? undefined : t('微信读书插件已关闭；可在插件页中开启')}>
             <Toggle
               on={weread.enabled && wereadSync}

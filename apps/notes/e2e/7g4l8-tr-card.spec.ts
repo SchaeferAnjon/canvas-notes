@@ -26,7 +26,7 @@ async function start(files: Record<string, string | Uint8Array>, env: Record<str
   return Object.assign(run, { turns })
 }
 
-/** 假翻译的译文（main/plugins/translate/fake.ts）：「译文：」加原文前 40 个字 */
+/** 假翻译的译文（main/plugins/cli-fake.ts）：「译文：」加原文前 40 个字 */
 const fakeTr = (src: string) => `译文：${src.trim().slice(0, 40)}`
 
 const card = (page: Page) => page.getByRole('dialog', { name: '译文' })

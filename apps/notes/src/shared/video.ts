@@ -3,7 +3,11 @@
  * 看视频（方向 A「视频条」）用的纯函数：认 YouTube / B 站的视频页、拼带时间的链接、拆字幕、
  * 时刻和视频卡的 md 写法、字幕全文那一篇、记到哪的规矩、白板「时刻」列。主进程、界面、网页预加载、测试都用，不碰 Electron。
  */
+import { attachDir, fmtTime, relLink, safeTitle, timeSlug } from '@cn/plugin-api/video-base'
 import { defaultKeysOf } from './cmd-table'
+
+/** 时间写法、文件名、附件放哪、相对链接：插件也用，写在公开接口包里（@cn/plugin-api 的 video-base.ts），这里转出同一份 */
+export { attachDir, fmtTime, relLink, safeTitle, timeSlug }
 import { catName } from './categories'
 import { onVaultLang, vaultLang } from './i18n/vault'
 
@@ -145,18 +149,6 @@ export function timeUrl(v: Pick<VideoRef, 'site' | 'id' | 'p' | 'url'>, t: numbe
   if (v.site === 'youtube') return `${watchUrl(v)}&t=${s}s`
   return `https://www.bilibili.com/video/${v.id}?p=${v.p ?? 1}&t=${s}`
 }
-
-/** 03:42、1:02:03 */
-export function fmtTime(sec: number): string {
-  const s = Math.max(0, Math.floor(sec))
-  const h = Math.floor(s / 3600)
-  const m = Math.floor((s % 3600) / 60)
-  const ss = String(s % 60).padStart(2, '0')
-  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${String(m).padStart(2, '0')}:${ss}`
-}
-
-/** 截图的文件名用：03-42 */
-export const timeSlug = (sec: number) => fmtTime(sec).replace(/:/g, '-')
 
 // ---------------------------------------------------------------- 字幕
 
@@ -401,25 +393,6 @@ export interface VideoMeta {
 }
 
 export const siteName = (s: Site) => (s === 'youtube' ? 'YouTube' : s === 'bilibili' ? 'B站' : '网页视频')
-
-/** 视频标题当文件名：去掉文件名里不能有的字，最长 80 */
-export function safeTitle(t: string): string {
-  const s = t.replace(/[\\/:*?"<>|#^[\]]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80)
-  return s || '视频'
-}
-
-/** 笔记里指向库里另一个文件的相对链接（图片按笔记所在的文件夹算），空格和括号转义 */
-export function relLink(notePath: string, target: string): string {
-  const from = notePath.split('/').slice(0, -1)
-  const to = target.split('/')
-  let i = 0
-  while (i < from.length && i < to.length - 1 && from[i] === to[i]) i++
-  const rel = [...from.slice(i).map(() => '..'), ...to.slice(i)].join('/')
-  return rel.replace(/[()\s]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'))
-}
-
-/** 附件放哪：附件/视频/<站>-<id>[-p2]/ */
-export const attachDir = (v: Pick<VideoRef, 'site' | 'id' | 'p'>) => `附件/视频/${v.site}-${v.id}${v.p && v.p > 1 ? `-p${v.p}` : ''}`
 
 /** 视频卡：一行封面、一行标题链接、一行「频道 · 时长」；文档里前面多一行注释（白板卡片自己有注释，不加） */
 export function videoCardMd(v: VideoRef, meta: VideoMeta, cover: string | null, opts: { comment: boolean }): string {

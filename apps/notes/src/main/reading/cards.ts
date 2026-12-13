@@ -31,7 +31,8 @@ import { pdfHash, readTextCache } from '../pdf-text-cache'
 import { E2E } from '../test-mode'
 import type { Vault } from '../vault'
 import { AnkiConnectError, browse, connected, countCards, courseDeckOf, DECK, deleteNotes, sendCards } from './anki'
-import { CARD_SYSTEM, cardMaterial, cardPrompt } from './card-prompt'
+import { cardMaterial, cardPrompt, cardSystem } from './card-prompt'
+import { promptNow, withCustom } from '../personal'
 import { ANKI_STATE, type AnkiState, collectAsked, courseName, dirOf, readAnkiState, writeAnkiState } from './doubts'
 import { feynmanRound, gapInputs, gapItems } from './feynman-cards'
 import { atomicWrite } from '@cn/atomic'
@@ -231,7 +232,7 @@ export function setupCards(deps: CardsDeps) {
         }
         const r = await eng.run({
           prompt: cardPrompt(blocks),
-          system: CARD_SYSTEM,
+          system: withCustom(cardSystem(promptNow('cards')), 'cards'),
           cwd: v.root,
           signal: ctl.signal,
           onText: (delta) => {

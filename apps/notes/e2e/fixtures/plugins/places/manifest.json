@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "位置探针",
+  "version": "0.1.0",
+  "description": "端到端测试用：右键菜单、选中工具条、清单里的默认快捷键，和取字幕、配上、列模型、问 AI 带图这几样接口",
+  "icons": { "128": "icon.png" },
+  "host_permissions": ["http://127.0.0.1/*"],
+  "background": { "service_worker": "background.js" },
+  "canvas_notes": {
+    "acts_on": "web",
+    "permissions": ["notes.read", "notes.write", "ai"],
+    "contributes": {
+      "commands": [
+        { "id": "hello", "title": "探针打招呼", "keys": "Ctrl+Alt+Y" },
+        { "id": "api", "title": "探针试接口" },
+        { "id": "video", "title": "探针取视频资料" }
+      ],
+      "menus": [
+        { "id": "quote", "title": "引到探针", "contexts": ["selection"] },
+        { "id": "page", "title": "探针看这一页" }
+      ],
+      "selection": [{ "id": "look", "title": "探针查一下", "icon": "search" }]
+    }
+  }
+}

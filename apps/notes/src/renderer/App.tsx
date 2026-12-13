@@ -52,6 +52,9 @@ import { t } from '../shared/i18n'
 import { loadTrashImages, type TrashAsk, TrashDialog } from './TrashDialog'
 import { type CleanAsk, CleanDialog } from './CleanDialog'
 import { ExtPermissionDialog } from './web/ExtPermissionDialog'
+import { AskDialog, InstallDialog, loadUnpackedPlugin } from './plugins/spec/InstallDialog'
+import { RemoveDialog } from './plugins/store/RemoveDialog'
+import { usePluginJobs, usePluginSpecCommands } from './plugins/spec/store'
 import { ExtHeavyHint } from './web/ExtHeavyHint'
 import { NoteTab, primeNote } from './NoteTab'
 import { holdTyping } from './new-note-hold'
@@ -69,7 +72,7 @@ import { CalendarPage, CalendarSide } from './calendar/CalendarPage'
 import { DOC_OWNER, TodoPop } from './todo/TodoList'
 import { refreshTodos, useTodayCount } from './todo/store'
 import { isTodoNote, todoLabel } from '../shared/todo'
-import { isBookDigest } from '../shared/plugins/weread'
+import { isBookDigest } from '../shared/book-digest'
 import { Palette, type PaletteCommand } from './Palette'
 import { QuickOpen } from './search/QuickOpen'
 import { askFolderIn, fileOpened, folderAround, markRestored, refreshVaultFiles, requestReveal, treeFolderTarget, treePicked, useTrashCount, useVaultFiles, vaultFiles } from './files/store'
@@ -84,7 +87,8 @@ import { FolderGlyph, LookPicker } from './files/look'
 import { dropLeft, moveLeft, presetsOn, putLeft, takeLeft } from '../shared/left'
 import { DRAG_DIR, draggedFolder } from './files/FileTree'
 import { leftConfig } from './files/left-store'
-import { usePluginCommands, usePluginEntries } from './plugins'
+import { usePluginCommands, usePluginEntries, usePluginOwnJobs } from './plugins'
+import { RailPlugins, TopPlugins } from './plugins/bar'
 import { loadCmds, noteUsed, setRegistry, useCmds } from './search/cmd-store'
 import { accelFor, keyFor, listenAppKeys, PaneFocus, replayAppKey, runLocal, setAppRunner, WEB_ESC, withKeys } from './keys'
 import * as Sp from '../shared/center-split'
@@ -102,7 +106,6 @@ import { appSettings, publishSettings } from './settings-store'
 import { pageOf } from '../shared/settings-index'
 import { VIDEO_SUBS_EVENT, WEB_EXTENSIONS_EVENT } from './settings/jump'
 import { useIndexJob } from './shell/index-job'
-import { useCourseJob } from './plugins/course-notes/job'
 import { applyEditorPrefs } from './editor-prefs'
 import { fileName, fixedFolder, folderOfPath, isBaseFolder } from '../shared/files'
 import { fitPanels, loadSideW, RIGHT_MIN, SIDE_DEFAULT, SideSash } from './shell/SideSash'
@@ -118,7 +121,7 @@ import { loadPages } from './ai-pages'
 import { CARD, refreshWebNotes, setBridgeCenter, setBridgeOpen, setMarkHandler } from './web-notes/bridge'
 import { pairedNotes, pairedOf, useTargets } from './web-notes/target'
 import { parseFragment } from '../shared/web-link'
-import { openTranslateSettings } from './plugins/translate/shared'
+import { openTranslateSettings } from './plugins/services'
 import { cmdById, cmdOut, cmdText } from './sel-bar/run'
 import type { PagePos } from '../shared/read-along'
 import { type BookRequest, followOnOpen, setReadAlongHost, unpairNote } from './read-along/pairing'
@@ -276,7 +279,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   }
   /** 翻到设置里的某一行（shared/settings-index.ts 的 id） */
   const openSettingsAt = (row: string) => {
-    const page = pageOf(row) ?? (row.startsWith('k-') ? 'keys' : null)
+    const page = pageOf(row) ?? (row.startsWith('k-') ? 'keys' : row.startsWith('pz:') ? 'personal' : null)
     if (page) openSettings(page, false, row)
   }
   const openSettingsRef = useRef({ openSettings, openSettingsAt })
@@ -1874,7 +1877,8 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   const askJobs = useAskJobs()
   const indexJob = useIndexJob()
   // 课程笔记生成到哪（task-29yit）：底栏「后台在做的事」一件，点开那一项打开那一篇
-  const courseJob = useCourseJob(openFile)
+  // 自带插件在底栏「后台在做的事」里自己那一件（课程笔记生成到哪）
+  const ownJobs = usePluginOwnJobs(openFile)
   const askInRightRef = useRef<(from?: AskFrom) => void>(() => undefined)
 
   // 快捷键（命令表 shared/cmd-table.ts，task-spsmf）：布局阶段就挂上，窗口一画出来就能按（useEffect 要等画完下一帧才挂，刚打开时按的会丢）。
@@ -2315,6 +2319,8 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   }
 
   const pluginCommands = usePluginCommands()
+  const specCommands = usePluginSpecCommands()
+  const pluginJobs = usePluginJobs()
   const cardCommands = useCardCommands({ pdf: lastPdf, folder: activeTab?.type === 'folder' ? activeTab.folder : null, openNotes: (pdf) => app().openWithNote(pdf), openSettings: () => openSettingsAt('ankiAll') })
   /** 新建文件夹（⌘K、它的快捷键、标题栏「+ 新建」菜单）：左栏换到「文件」，目录树画出来以后在树里原地新建（树登记了 new-folder）；folder 给了就建在那里 */
   function newFolderInTree(folder?: string) {
@@ -2416,6 +2422,8 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     ...(update && update.phase !== 'off' ? [{ id: 'update', home: 'app', name: '检查更新', icon: 'arrow-circle-up' as const, run: () => (openSettingsAt('checkNow'), void window.cn.checkUpdate()) }] : []), // 不翻：键，⌘K 画的时候翻（Palette 的 t(c.name)）
     ...(update?.phase === 'ready' ? [{ id: 'restart-update', home: 'app', name: '重启更新', hint: tNow('新版本 {v} 已下载', { v: update.version }), icon: 'arrow-circle-up' as const, run: () => void installUpdate() }] : []), // 不翻：键，⌘K 画的时候翻（Palette 的 t(c.name)）
     ...pluginCommands,
+    ...specCommands,
+    { id: 'plugin-load-unpacked', name: '加载已解压的插件…', hint: '开发者模式', icon: 'extensions', home: 'more', run: () => void loadUnpackedPlugin() },
     // 自己加的（.canvas-notes/命令.json）
     ...cmdCfg.own.map(ownCommand),
     ...localAiCmds.map((c) => ownCommand(aiCmdJson(c))),
@@ -3191,6 +3199,8 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     return () => window.removeEventListener('cn:save-desk', on)
   }, [])
   const frame = settings.appearance.frame
+  /** 顶栏那一排插件放在哪（设置 › 插件「顶栏插件」：顶栏左边、顶栏右边、窗口最右一列） */
+  const plugWhere = settings.appearance.pluginBar.where
   // 梦游预览时数的是改好以后的收件箱
   // 收件箱/待办.md 是放随手加的待办的（在左边「待办」格里），不算等着整理的
   const inboxCount = (pv.on ? pv.preview.notes : notes).filter((n) => n.kind === 'inbox' && !isTodoNote(n.path)).length
@@ -3495,6 +3505,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
         onForward={() => navTo(1)}
         onHome={openHome}
         onSearch={() => (paletteOpenNow.current || holdKeys(), setQuickOpen(false), setPaletteOpen(true))}
+        plugins={plugWhere === 'rail' ? undefined : { where: plugWhere, node: <TopPlugins key={plugWhere} where={plugWhere} onManage={() => goPlace('web-extensions')} /> }}
         newEntry={
           <NewEntry
             where={() => newNoteWhere.current()}
@@ -3588,6 +3599,9 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       {trashAsk && <TrashDialog ask={trashAsk} />}
       {cleanAsk && <CleanDialog ask={cleanAsk} />}
       <ExtPermissionDialog />
+      <InstallDialog />
+      <RemoveDialog />
+      <AskDialog />
       <ExtHeavyHint onView={(ids) => goPlace('web-extensions', ids)} onNotice={setNotice} />
       {barLook && <LookPicker folder={barLook.folder} anchor={barLook.el} onClose={() => setBarLook(null)} />}
       {/* 每一块各自兜底（task-pyb39）：一块渲染出错只那一块换成出错卡，别的照常 */}
@@ -4229,7 +4243,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
         </PanelGuard>
       </div>
 
-      <ActivityBar side="right" label={t('右栏')} groups={rbGroups} bottom={frame === 'b' ? aiCorner : undefined} onMenu={(at, anchor) => setRbMenu({ at, anchor })} menuOn={rbMenu?.at ?? null} />
+      <ActivityBar side="right" label={t('右栏')} groups={rbGroups} bottom={frame === 'b' ? aiCorner : undefined} onMenu={(at, anchor) => setRbMenu({ at, anchor })} menuOn={rbMenu?.at ?? null} tail={plugWhere === 'rail' ? <RailPlugins onManage={() => goPlace('web-extensions')} /> : undefined} />
       {rbMenu && <RightBarMenu anchor={rbMenu.anchor} cells={rightCells} cfg={rbCfg} at={rbMenu.at} onChange={setRb} onClose={() => setRbMenu(null)} />}
 
       {settingsPage && !settingsTab && (
@@ -4265,7 +4279,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
         frame={frame}
         vaultName={vault.name}
         git={git}
-        jobs={[...(dream.running ? [{ id: 'dream', icon: 'wand' as const, ai: 'dream' as const, text: t('梦游在整理'), onClick: () => openLeft('dream') }] : []), ...askJobs.map((j) => ({ id: `ask-${j.id}`, icon: 'note' as const, ai: 'vision' as const, text: j.text })), ...(indexJob ? [indexJob] : []), ...(courseJob ? [courseJob] : [])]}
+        jobs={[...(dream.running ? [{ id: 'dream', icon: 'wand' as const, ai: 'dream' as const, text: t('梦游在整理'), onClick: () => openLeft('dream') }] : []), ...askJobs.map((j) => ({ id: `ask-${j.id}`, icon: 'note' as const, ai: 'vision' as const, text: j.text })), ...(indexJob ? [indexJob] : []), ...ownJobs, ...pluginJobs]}
         previewing={pv.on}
         onCommit={commit}
         onSync={sync}

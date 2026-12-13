@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "拦广告",
+  "version": "1.2.0",
+  "description": "在内置浏览器中拦截广告和跟踪（EasyList、EasyPrivacy 的规则，每周更新）：拦截网络请求和页面上的广告位。如某个网站因拦截显示异常，点击网页栏上的拦广告图标，选择「在这个网站暂停」。",
+  "host_permissions": ["<all_urls>"],
+  "canvas_notes": {
+    "acts_on": "web",
+    "run": "in-app",
+    "privileged": ["net.block"],
+    "main": "main/index.ts",
+    "app": "app/index.tsx"
+  }
+}

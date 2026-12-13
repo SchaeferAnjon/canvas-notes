@@ -21,7 +21,6 @@ import { logLine } from '../crash-log'
 import { t } from '../../shared/i18n'
 import * as git from '@cn/git'
 import { chatLabel, chatPick, chatRun, engine, omniOn, phoneAgents, runPhoneTurn, watchAgents } from '../agent'
-import { AgentStore } from '../agent/store'
 import { E2E } from '../test-mode'
 import type { Vault } from '../vault'
 import { recheckCommit } from '../git-retry'
@@ -35,6 +34,8 @@ import { encodeQr, qrSvgPath } from './qr'
 import { type MobileServer, startMobileServer } from './server'
 import { MobileStore } from './store'
 import { vaultTools } from './vault-tools'
+// 设置 › 个性化的自定义指令（存在库里）：Mac 这一路每一问都带上（和右栏 AI 一样），也告诉 iPad，云端那一路照样带
+import { customFor, promptNow } from '../personal'
 
 export interface MobileAiDeps {
   win(): BrowserWindow | null
@@ -86,8 +87,6 @@ export function registerMobileAi(deps: MobileAiDeps) {
           decrypt: (b) => safeStorage.decryptString(b),
         },
   )
-  /** 设置 › AI「给AI的长期说明」：Mac 这一路每一问都带上（和右栏 AI 一样），也告诉 iPad，云端那一路照样带 */
-  const aiSettings = new AgentStore(join(app.getPath('userData'), 'ai'))
   const macName = computerName()
   // 测试实例默认不在局域网里报（CN_MOBILE_AI_BONJOUR=1 才报），免得测试的服务出现在别的设备上
   const bonjour = !E2E || process.env.CN_MOBILE_AI_BONJOUR === '1'
@@ -158,7 +157,7 @@ export function registerMobileAi(deps: MobileAiDeps) {
           hello: (dev, addr) => {
             const p = chatPick()
             const no = fullNo({ addr, ...(dev.noFull ? { noFull: true } : {}), vault: !!deps.vault(), engine: p.engine })
-            return { engine: p.engine, label: chatLabel(), vault: !!deps.vault(), note: aiSettings.prompt().trim(), omni: omniOn(), full: !dev.noFull, no }
+            return { engine: p.engine, label: chatLabel(), vault: !!deps.vault(), note: customFor('chat'), omni: omniOn(), full: !dev.noFull, no }
           },
           wantFull: (dev, why) => {
             const p = chatPick()
@@ -249,7 +248,8 @@ export function registerMobileAi(deps: MobileAiDeps) {
             const p = chatPick()
             // 读库工具：AI 对话、选一段问，库开着，引擎不是 Codex（它的 app-server 和右栏共用一个进程，MCP 换了要重起进程，会断右栏正在答的）
             const lent = (q.kind === 'chat' || q.kind === 'ask') && deps.vault() && p.engine !== 'codex' ? await tools.lend() : null
-            const built = buildPrompt({ ...q, note: aiSettings.prompt().trim() }, { vault: !!lent })
+            // 自定义指令、讲解的写法都用 Mac 自己库里的（设置 › 个性化；讲解的写法只接在讲解那一路，buildPrompt 管）
+            const built = buildPrompt({ ...q, note: customFor(q.kind === 'chat' || q.kind === 'cmd' ? (q.kind === 'cmd' ? 'cmd' : 'chat') : 'pdf'), explain: promptNow('explain') }, { vault: !!lent })
             try {
               await engine(p.engine).run({
                 prompt: built.prompt,

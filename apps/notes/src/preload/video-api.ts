@@ -20,6 +20,7 @@ export const videoApi: CnVideoApi = {
   retryTranslate: (wcId) => ipcRenderer.invoke('video:retry-translate', wcId),
   retrySummary: (path) => ipcRenderer.invoke('video:retry-summary', path),
   moment: (r) => ipcRenderer.invoke('video:moment', r),
+  externalMoment: (m, path) => ipcRenderer.invoke('video:external-moment', m, path),
   peek: (r) => ipcRenderer.invoke('video:peek', r),
   suggest: (card) => ipcRenderer.invoke('video:suggest', card),
   ask: (r) => ipcRenderer.invoke('video:ask', r),

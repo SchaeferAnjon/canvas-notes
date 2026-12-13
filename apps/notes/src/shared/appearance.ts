@@ -1,5 +1,6 @@
 import { GLASS_DEFAULT, normalizeGlass } from '@cn/design/glass'
 import { DEFAULT_RIGHT_BAR, normalizeRightBar, type RightBar } from './right-bar'
+import { DEFAULT_PLUGIN_BAR, normalizePluginBar, type PluginBar } from './plugin-place'
 import { type ArchiveDays, DEFAULT_ARCHIVE_DAYS, isArchiveDays } from './sidebar'
 import { type Lang, tIn, uiLang } from './i18n'
 import { DEFAULT_DREAM, type DreamPatch, type DreamSettings, normalizeDream } from './dream-settings'
@@ -125,6 +126,8 @@ export interface Appearance {
   glassLevel: number
   /** 右侧图标栏显示哪几格、什么顺序（shared/right-bar.ts，2026-11-27「右图标栏」方案二）：这台电脑的设置，不进库 */
   rightBar: RightBar
+  /** 插件放在哪（shared/plugin-place.ts，2026-12-12）：顶栏那一排放哪、每个插件改过的位置；这台电脑的设置，不进库 */
+  pluginBar: PluginBar
 }
 
 export interface AppSettings {
@@ -192,6 +195,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     wallSpeed: 'slow',
     glassLevel: GLASS_DEFAULT,
     rightBar: DEFAULT_RIGHT_BAR,
+    pluginBar: DEFAULT_PLUGIN_BAR,
   },
   autoCommitMinutes: 10,
   archiveDays: DEFAULT_ARCHIVE_DAYS,
@@ -243,6 +247,7 @@ export function normalizeSettings(raw: unknown, user: readonly SkinInfo[] = []):
       wallSpeed: WALL_SPEEDS.includes(a.wallSpeed as WallSpeed) ? (a.wallSpeed as WallSpeed) : d.wallSpeed,
       glassLevel: normalizeGlass(a.glassLevel, a.glass),
       rightBar: normalizeRightBar(a.rightBar),
+      pluginBar: normalizePluginBar(a.pluginBar),
     },
     autoCommitMinutes: Number.isFinite(mins) && mins >= 0 && mins <= 24 * 60 ? Math.round(mins) : DEFAULT_SETTINGS.autoCommitMinutes,
     archiveDays: isArchiveDays(r.archiveDays) ? r.archiveDays : DEFAULT_SETTINGS.archiveDays,

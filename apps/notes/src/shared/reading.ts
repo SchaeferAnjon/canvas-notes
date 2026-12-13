@@ -1,5 +1,6 @@
 /** 读 PDF 边读边问：界面和主进程之间来回传的东西 */
 import type { Mention } from '@cn/ai-chat/mentions'
+import type { AnswerUsed, Remembered } from '@cn/ai-chat/host'
 import type { AskSection, CardText, HlKind, PdfBlock, ReadAt, Rect } from '@cn/format'
 import { type FigureBox, parseFigureMark, stripFigureMark } from '@cn/format'
 import type { AiCommitFailed, CommitInfo } from './api'
@@ -70,6 +71,10 @@ export interface ReadingMsg {
   engine?: EngineId
   /** 哪家哪个模型答的（「Claude Code · Opus 5.5」，CN-54） */
   by?: string
+  /** 这一问带了什么（回答头「指令 N · 记忆 N」） */
+  used?: AnswerUsed
+  /** 这一轮 AI 记下的（回答下面「已记住：……」） */
+  remembered?: Remembered[]
   /**
    * 问的那条：发问那一刻「记笔记」（旁支是「旁支」开关、这条旁支的标签）关着，答完不记（2026-11-24 开关按发问那一刻算）
    */
@@ -209,6 +214,10 @@ export interface AskResult {
   moved?: Record<string, string>
   /** 这一问 AI 写进笔记、库里找不到的链接（task-r79us，同 AI 对话的 TurnResult.missing） */
   missing?: { path: string; label: string; href: string }[]
+  /** 这一问带了什么（设置 › 个性化）：回答头「指令 N · 记忆 N」 */
+  used?: AnswerUsed
+  /** 这一轮 AI 记下的记忆：回答下面「已记住：……」 */
+  remembered?: Remembered[]
 }
 
 /** 边答边给：字，和动手的每一步（同 AI 对话的 AiEvent） */

@@ -18,8 +18,8 @@ const { parse } = require('@babel/parser')
 
 export const APP = join(dirname(fileURLToPath(import.meta.url)), '..')
 const SRC = join(APP, 'src')
-/** 画布笔记用到的共用包（字由画布笔记的表翻）：和 src 一起扫，路径写成相对 src 的 ../../../packages/… */
-const PKG_SRCS = ['ai-engines', 'ai-chat'].map((p) => join(APP, '..', '..', 'packages', p, 'src'))
+/** 画布笔记用到的共用包、照规范写的自带插件（apps/notes/plugins）：字由画布笔记的表翻，和 src 一起扫，路径写成相对 src 的 ../../../packages/…、../plugins/… */
+const PKG_SRCS = [...['ai-engines', 'ai-chat'].map((p) => join(APP, '..', '..', 'packages', p, 'src')), join(APP, 'plugins')]
 export const ZH_FILE = join(SRC, 'shared', 'i18n', 'zh.ts')
 
 const HAN = /\p{Script=Han}/u
@@ -72,17 +72,25 @@ export const DONE = [
   'renderer/embed-model.tsx',
   'renderer/settings-engines.tsx',
   'renderer/plugins/index.tsx',
+  // 插件商店（task-s90cv）：插件页「发现」、插件详情、移除前问的那一张
+  'renderer/plugins/store/Discover.tsx',
+  'renderer/plugins/store/Detail.tsx',
+  'renderer/plugins/store/RemoveDialog.tsx',
+  'renderer/plugins/store/icon.tsx',
   'renderer/plugins/settings-page.tsx',
+  // 插件放在哪（2026-12-12）：顶栏、最右一列、右键菜单、拼图、能力小块
+  'renderer/plugins/bar.tsx',
+  'renderer/plugins/caps.tsx',
   // 拦广告的设置整页和动作（task-m73jf；小窗那个文件里只有设置整页的页名，在下面的数据表里登记）
-  'renderer/plugins/adblock/settings.tsx',
-  'renderer/plugins/adblock/store.ts',
+  '../plugins/adblock/app/settings.tsx',
+  '../plugins/adblock/app/store.ts',
   // 书签管家（task-0cdg7）：小窗、设置整页（页名和快捷键名在 index.tsx，下面的数据表里登记；星标小卡、整理全部书签 BookmarkKeeper.tsx 还没抽）
-  'renderer/plugins/bookmarks/popup.tsx',
-  'renderer/plugins/bookmarks/settings.tsx',
+  '../plugins/bookmarks/app/popup.tsx',
+  '../plugins/bookmarks/app/settings.tsx',
   // 自带插件设置整页里共用的权限、关于（task-0cdg7）；微信读书的小窗（index.tsx、settings.tsx 里有登记的数据表，不登记；index.tsx 里划线后左栏底下的提示都包了 t()）
   'renderer/plugins/common.tsx',
-  'renderer/plugins/weread/popup.tsx',
-  'renderer/plugins/weread/store.ts',
+  '../plugins/weread/app/popup.tsx',
+  '../plugins/weread/app/store.ts',
   // 第一批：⌘K
   'renderer/Palette.tsx',
   'renderer/search/CmdForm.tsx',
@@ -346,6 +354,9 @@ export const DONE = [
  */
 export const DATA = [
   { file: 'shared/settings-index.ts', props: ['name', 'desc', 'grp', 'label'], arrays: ['SETTINGS_SECTIONS'] },
+  // 设置 › 个性化（task-9pkxa）：提示词的名字、「用于」的功能名，自定义指令「更改」里的功能名
+  { file: 'shared/prompts.ts', props: ['name'], objects: ['USE_NAMES'] },
+  { file: 'shared/personal.ts', objects: ['FEATURE_NAMES'] },
   // 菜单栏（main/lang.ts 的 menuIn 照「菜单栏::原句」翻）
   { file: 'main/index.ts', within: 'buildMenu', props: ['label'], calls: [['cmd', 1]], ctx: '菜单栏' },
   // 命令表：命令名、说明、在哪能按、设置 › 快捷键的分段
@@ -368,41 +379,50 @@ export const DATA = [
   { file: 'renderer/doc-board/decor/art.ts', objects: ['PAPER_NAMES', 'TAPE_NAMES', 'PACK_NAMES', 'STICKER_NAMES'] },
   { file: 'renderer/doc-board/decor/look.tsx', objects: ['STYLE_NAMES'] },
   { file: 'renderer/doc-board/decor/layer.tsx', objects: ['ANCHOR_NAMES'] },
-  { file: 'shared/plugins/translate.ts', objects: ['STATE_TEXT'] },
+  { file: '../../../packages/plugin-api/src/translate.ts', objects: ['STATE_TEXT'] },
   // 设置 › AI 每家那一行：自查出的问题影响哪
   { file: '../../../packages/ai-engines/src/shared/health.ts', objects: ['SCOPE_TEXT'] },
   // 设置 › 插件：权限名、三个内置插件的说明（双语翻译归 task-6cxtc，那边改完再登记）
   { file: 'shared/plugins.ts', objects: ['PERMISSION_LABEL'] },
-  { file: 'shared/plugins/weread.ts', props: ['description'] },
-  { file: 'shared/plugins/bookmarks.ts', props: ['description'] },
-  { file: 'shared/plugins/bookmarks.ts', within: 'AI_PROVIDERS', props: ['name'] },
-  { file: 'renderer/plugins/bookmarks/index.tsx', within: 'PAGES', props: ['name', 'desc'] },
-  { file: 'renderer/plugins/bookmarks/index.tsx', props: ['name', 'hint', 'label'] },
-  { file: 'shared/plugins/adblock.ts', props: ['description', 'desc'] },
-  // 翻译、视频（task-0cdg7 从「视频和翻译」拆成两颗）：名字和说明
-  { file: 'shared/plugins/translate.ts', within: 'TRANSLATE', props: ['name', 'description'] },
-  { file: 'shared/plugins/video.ts', within: 'VIDEO', props: ['name', 'description'] },
+  { file: '../plugins/bookmarks/shared.ts', within: 'AI_PROVIDERS', props: ['name'] },
+  { file: '../plugins/bookmarks/app/index.tsx', within: 'PAGES', props: ['name', 'desc'] },
+  { file: '../plugins/bookmarks/app/index.tsx', props: ['name', 'hint', 'label'] },
+  { file: '../plugins/adblock/shared.ts', props: ['desc'] },
+  // 插件规范（task-ubzwo）：装插件时那一张「能动画布笔记」每一行（公开接口包里的能力表）
+  { file: '../../../packages/plugin-api/src/manifest.ts', within: 'PERMISSIONS', props: ['label'] },
+  // 照规范写的插件：名字和说明在插件文件夹的 manifest.json 里
+  { file: '../plugins/adblock/manifest.json', json: ['name', 'description'] },
+  { file: '../plugins/clip/manifest.json', json: ['name', 'description'] },
+  { file: '../plugins/video/manifest.json', json: ['name', 'description'] },
+  { file: '../plugins/course-notes/manifest.json', json: ['name', 'description'] },
+  { file: '../plugins/weread/manifest.json', json: ['name', 'description'] },
+  // 微信读书同步进书摘以后的提示（syncedText，书名、章节名照原样不翻）
+  { file: '../plugins/weread/shared.ts', within: 'syncedText', all: true },
+  { file: '../plugins/bookmarks/manifest.json', json: ['name', 'description'] },
+  { file: '../plugins/translate/manifest.json', json: ['name', 'description'] },
+  // 插件页「发现」的货架：插件目录（task-s90cv）
+  { file: 'shared/plugin-catalog.json', deepJson: true },
   // 插件的设置整页：左边各页的名字、页头那一句（renderer/plugins/settings-page.tsx 画的时候翻）
-  { file: 'renderer/plugins/translate/index.tsx', within: 'PAGES', props: ['name', 'desc'] },
-  { file: 'renderer/plugins/video/index.tsx', within: 'PAGES', props: ['name', 'desc'] },
-  { file: 'renderer/plugins/adblock/index.tsx', within: 'PAGES', props: ['name', 'desc'] },
+  { file: '../plugins/translate/app/index.tsx', within: 'PAGES', props: ['name', 'desc'] },
+  { file: '../plugins/video/app/index.tsx', within: 'PAGES', props: ['name', 'desc'] },
+  { file: '../plugins/adblock/app/index.tsx', within: 'PAGES', props: ['name', 'desc'] },
   // 剪藏插件（task-m73jf）：设置整页的组名、页名、页头那一句；剪法、大按钮、属性、权限说明的表（画的时候 t）
-  { file: 'renderer/plugins/clip/settings.tsx', within: 'PAGES', props: ['name', 'desc'] },
-  { file: 'renderer/plugins/clip/settings.tsx', objects: ['MODE_NAME', 'PROP_NAME', 'PERM_DESC'] },
-  { file: 'renderer/plugins/clip/popup.tsx', objects: ['MODE_NAME', 'BIG'] },
-  { file: 'renderer/plugins/clip/index.tsx', props: ['name', 'hint'] },
-  { file: 'shared/plugins/clip.ts', props: ['name', 'description'] },
+  { file: '../plugins/clip/app/settings.tsx', within: 'PAGES', props: ['name', 'desc'] },
+  { file: '../plugins/clip/app/settings.tsx', objects: ['MODE_NAME', 'PROP_NAME', 'PERM_DESC'] },
+  { file: '../plugins/clip/app/popup.tsx', objects: ['MODE_NAME', 'BIG'] },
+  { file: '../plugins/clip/app/index.tsx', props: ['name', 'hint'] },
   // 微信读书（task-0cdg7）：设置整页的组名、页名、页头那一句，权限说明；快捷键（⌘K）的名字和灰字
-  { file: 'renderer/plugins/weread/settings.tsx', within: 'PAGES', props: ['name', 'desc'] },
-  { file: 'renderer/plugins/weread/settings.tsx', objects: ['PERM_DESC'] },
-  { file: 'renderer/plugins/translate/pages.tsx', objects: ['PERM_DESC'] },
-  { file: 'renderer/plugins/bookmarks/texts.ts', objects: ['PERM_DESC'] },
-  { file: 'renderer/plugins/weread/index.tsx', props: ['name', 'hint'] },
+  { file: '../plugins/weread/app/settings.tsx', within: 'PAGES', props: ['name', 'desc'] },
+  { file: '../plugins/weread/app/settings.tsx', objects: ['PERM_DESC'] },
+  { file: '../plugins/translate/app/pages.tsx', objects: ['PERM_DESC'] },
+  { file: '../plugins/bookmarks/app/texts.ts', objects: ['PERM_DESC'] },
+  { file: '../plugins/weread/app/index.tsx', props: ['name', 'hint'] },
   // 课程笔记插件（task-29yit）：名字和说明、设置整页的组名、页名、页头那一句、自检那几条、权限说明
-  { file: 'shared/plugins/course-notes.ts', props: ['name', 'description'] },
-  { file: 'renderer/plugins/course-notes/index.tsx', within: 'PAGES', props: ['name', 'desc'] },
-  { file: 'renderer/plugins/course-notes/settings.tsx', within: 'CHECKS', all: true },
-  { file: 'renderer/plugins/course-notes/settings.tsx', objects: ['PERM_DESC'] },
+  { file: '../plugins/course-notes/app/index.tsx', within: 'PAGES', props: ['name', 'desc'] },
+  { file: '../plugins/course-notes/app/settings.tsx', within: 'CHECKS', all: true },
+  { file: '../plugins/course-notes/app/settings.tsx', objects: ['PERM_DESC'] },
+  // 插件放在哪（2026-12-12）：自带插件两组能力各一句（能力小块悬停时出）
+  { file: 'renderer/plugins/place.ts', within: 'CAP_TEXT', props: ['web', 'notes'] },
   // 读PDF 的缩放名（PdfTab 还拼在中文句子里，设置页画的时候翻）
   { file: 'renderer/settings/pdf.tsx', within: 'PDF_ZOOMS', all: true },
   // 首页封面的名字、窗口背景的说法
@@ -587,6 +607,22 @@ export function scanCode(code, file = '') {
 
 /** 数据表里登记的句子 */
 export function scanData(rule) {
+  // 整份 json 里的中文（插件目录 shared/plugin-catalog.json：分类、一句话、介绍、出现在哪、更新记录、截图说明、即将推出的清单）
+  if (rule.deepJson) {
+    const out = []
+    const visit = (v) => {
+      if (typeof v === 'string') {
+        if (HAN.test(v)) out.push({ key: v, ctx: rule.ctx, line: 1, file: rule.file })
+      } else if (v && typeof v === 'object') for (const x of Object.values(v)) visit(x)
+    }
+    visit(JSON.parse(read(rule.file)))
+    return out
+  }
+  // 插件的 manifest.json：取这几个键的字
+  if (rule.json) {
+    const m = JSON.parse(read(rule.file))
+    return rule.json.filter((k) => typeof m[k] === 'string' && HAN.test(m[k])).map((k) => ({ key: m[k], ctx: rule.ctx, line: 1, file: rule.file }))
+  }
   const code = read(rule.file)
   const out = []
   const add = (n) => {

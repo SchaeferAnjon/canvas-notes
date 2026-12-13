@@ -14,7 +14,13 @@
  * 所以后台里先「敲门」（ping），回了再发排着的请求，对这里补的每个接口都一样。
  */
 import { contextBridge, ipcRenderer } from 'electron'
+// 网页预加载要打成一个文件（沙箱里不能再引别的块）：只引用得到的那几个文件，不引整个包的入口
+import { API_VERSION } from '@cn/plugin-api/api'
+import { METHODS } from '@cn/plugin-api/methods'
 import { PRIVACY_DEFAULTS } from '../shared/ext-privacy'
+
+/** chrome.canvasNotes 的每个接口：名字、是不是事件（接口表 @cn/plugin-api/methods 一份，主进程同一张表查能力） */
+const CN_METHODS: [string, boolean][] = Object.entries(METHODS).map(([k, r]) => [k, !!r.event])
 
 const BRIDGE = '__cnExtApi'
 
@@ -27,7 +33,7 @@ const isExtensionContext = () => {
 }
 
 /** 跑在插件的主世界里（会被转成字符串送过去：只能用参数和插件环境里的东西） */
-function mainWorld(bridgeName: string, privacyPaths: string[]) {
+function mainWorld(bridgeName: string, privacyPaths: string[], cnMethods: [string, boolean][], cnVersion: string) {
   /* eslint-disable @typescript-eslint/no-explicit-any */
   const g = globalThis as any
   const bridge = g[bridgeName] as { invoke(method: string, ...args: unknown[]): Promise<unknown>; onEvent(cb: (name: string, args: unknown[]) => void): void; granted(extId: string): { permissions?: string[] } | null }
@@ -231,6 +237,40 @@ function mainWorld(bridgeName: string, privacyPaths: string[]) {
         }
       }
     }, 0)
+  }
+
+  // ================= chrome.canvasNotes（画布笔记自己的 17 组接口，main/web/ext-api/canvas-notes.ts）：只给清单里有 canvas_notes 的插件
+  // 方法：chrome.canvasNotes.<组>.<方法>(…) 返回 Promise；事件：<组>.onXxx(cb) 返回取消监听的函数；events.on('note.saved', cb) 同样
+  if (manifest.canvas_notes && typeof manifest.canvas_notes === 'object') {
+    const cn: any = { version: cnVersion }
+    const evs = new Map<string, any>()
+    const sub = (name: string) => (cb: (p: unknown) => void) => {
+      if (typeof cb !== 'function') throw new TypeError('要给一个函数')
+      let e = evs.get(name)
+      if (!e) evs.set(name, (e = event(`canvasNotes.${name}`)))
+      e.addListener(cb)
+      return () => e.removeListener(cb)
+    }
+    for (const [name, isEvent] of cnMethods) {
+      const [group, ...rest] = name.split('.')
+      const key = rest.join('.')
+      const ns = (cn[group!] ??= {})
+      if (group === 'events') continue
+      if (isEvent) ns[key] = sub(name)
+      else ns[key] = (...args: unknown[]) => call(`canvasNotes.${name}`, ...args.map((a) => (a && typeof a === 'object' ? JSON.parse(JSON.stringify(a)) : a)))
+    }
+    cn.events = { on: (name: string, cb: (p: unknown) => void) => sub(`events.${name}`)(cb) }
+    // ai.ask 的 onText：带一个请求号，主进程边出字边按它发回来
+    cn.ai.ask = async (q: unknown, opts?: { onText?: (d: string) => void }) => {
+      const req = opts?.onText ? `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}` : undefined
+      const off = req ? sub('ai.onText')((p: any) => p?.req === req && opts!.onText!(String(p.delta))) : () => undefined
+      try {
+        return await call('canvasNotes.ai.ask', JSON.parse(JSON.stringify(q ?? {})), req)
+      } finally {
+        off()
+      }
+    }
+    chrome.canvasNotes = Object.freeze(cn)
   }
 
   // ================= userScripts（user-scripts.ts）
@@ -849,11 +889,11 @@ if (isExtensionContext()) {
   try {
     if (process.contextIsolated) {
       contextBridge.exposeInMainWorld(BRIDGE, bridge)
-      contextBridge.executeInMainWorld({ func: mainWorld, args: [BRIDGE, Object.keys(PRIVACY_DEFAULTS)] })
+      contextBridge.executeInMainWorld({ func: mainWorld, args: [BRIDGE, Object.keys(PRIVACY_DEFAULTS), CN_METHODS, API_VERSION] })
     } else {
       // 没开隔离的插件页面（隐藏页面 offscreen 就是；electron-chrome-extensions 也照这样）：预加载和插件在同一个世界里，直接跑
       ;(globalThis as Record<string, unknown>)[BRIDGE] = bridge
-      mainWorld(BRIDGE, Object.keys(PRIVACY_DEFAULTS))
+      mainWorld(BRIDGE, Object.keys(PRIVACY_DEFAULTS), CN_METHODS, API_VERSION)
     }
   } catch (e) {
     console.error('[canvas-notes] 插件接口没补上', e)

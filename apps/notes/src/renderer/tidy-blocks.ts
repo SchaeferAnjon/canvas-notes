@@ -12,7 +12,7 @@
  */
 import { type ChangeSet, EditorSelection, EditorState, Transaction, type TransactionSpec } from '@codemirror/state'
 import { type EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
-import { isBookDigest } from '../shared/plugins/weread'
+import { isBookDigest } from '../shared/book-digest'
 import { blankLine, blankRun, emptyBlock, gapLine } from './gap-lines'
 
 /** 这一下是用户改字：打字、删、粘贴、拖放、软件的按键处理（回车、退格这些 userEvent 是 input / delete 的） */

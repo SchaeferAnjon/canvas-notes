@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "卡住测试",
+  "version": "0.1.0",
+  "description": "端到端测试用：在软件里运行的插件，点命令时卡住主进程",
+  "canvas_notes": {
+    "acts_on": "app",
+    "run": "in-app",
+    "run_reason": "它要测试卡住画布笔记以后，下次打开会不会自动停用。",
+    "main": "main.js",
+    "contributes": { "commands": [{ "id": "hang", "title": "卡住主进程" }] }
+  }
+}

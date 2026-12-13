@@ -4,7 +4,7 @@
  */
 import type { EngineId } from './agent'
 import { type AiFeature, type AiPrefs, FEATURES, resolvePick } from '@cn/ai-engines/shared'
-import type { TrEngineId } from './plugins/translate'
+import type { TrEngineId } from '@cn/plugin-api/translate'
 
 /** 画标志的那一家：AI 的各家（命令行、Key、本机模型）和翻译多出来的智谱 */
 export type LogoId = EngineId | TrEngineId

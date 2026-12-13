@@ -7,7 +7,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, write
 import { dirname, join, relative, sep } from 'node:path'
 import type { EngineId } from '../../shared/agent'
 import { effortOption, type ModelOption } from '@cn/ai-engines/shared'
-import { type Engine, LABELS } from '@cn/ai-engines'
+import { claudeArgs, type Engine, LABELS } from '@cn/ai-engines'
 
 async function mcp(url: string, token: string, method: string, params: unknown, id = 1): Promise<Record<string, unknown>> {
   const res = await fetch(url, {
@@ -160,6 +160,18 @@ function scriptFor(said: string): ScriptStep[] | null {
   return all.find((x) => said.includes(x.say))?.steps ?? null
 }
 
+/**
+ * 不走引擎的假 AI（视频框一块问自己直接调看图问，CN_AI_FAKE 时用 main/video 的 fakeAnswer）：这一问记进 CN_FAKE_TURN_LOG（和引擎一轮记的同一个样子），
+ * CN_FAKE_SCRIPT 里写了这句的，回那串步骤里说的字（只认 say）
+ */
+export function fakeTurnLog(said: string, prompt: string, system: string) {
+  if (process.env.CN_FAKE_TURN_LOG) appendFileSync(process.env.CN_FAKE_TURN_LOG, JSON.stringify({ said, prompt, system, args: [] }) + '\n')
+}
+export function fakeScriptSay(said: string): string | null {
+  const steps = scriptFor(said)
+  return steps ? steps.flatMap((st) => ('say' in st ? [st.say] : [])).join('') : null
+}
+
 async function scripted(steps: ScriptStep[], r: Parameters<Engine['run']>[0], say: (s: string) => Promise<void>, call: (name: string, args?: Record<string, unknown>) => Promise<string>, text: () => string, id: EngineId) {
   const found: string[] = []
   /** 上一个工具回的字：say 里的 {cite} 换成它里面第一个 [14:32] 那样的时间（MeetCaption 问 AI 的 e2e：回答里引字幕的时间） */
@@ -221,7 +233,8 @@ export function fakeEngine(id: EngineId): Engine {
       const prompt = r.prompt.replace(/\n\n【语言】[^\n]*$/, '')
       const said = /用户说：\n([\s\S]*)$/.exec(prompt)?.[1]?.trim() ?? prompt
       // 测试量 AI 这一轮拿到了什么（上下文、引用、选中的几篇几块）：CN_FAKE_TURN_LOG 给了就一轮记一行（ai-entries.spec.ts）
-      if (process.env.CN_FAKE_TURN_LOG) appendFileSync(process.env.CN_FAKE_TURN_LOG, JSON.stringify({ said, prompt, system: r.system }) + '\n')
+      // args：真 Claude Code 这一问会带的参数（读 PDF 不读终端里的规矩文件那条测它，task-9pkxa）
+      if (process.env.CN_FAKE_TURN_LOG) appendFileSync(process.env.CN_FAKE_TURN_LOG, JSON.stringify({ said, prompt, system: r.system, args: claudeArgs(r, undefined, r.mcp ? '/tmp/cn-fake-mcp.json' : undefined) }) + '\n')
       let text = ''
       let started = false
       const say = async (s: string) => {
@@ -423,9 +436,38 @@ export function fakeEngine(id: EngineId): Engine {
         await say(`最近改过的笔记：${notes.map((n) => `《${n.title}》`).join('、')}。${first ? `第一篇讲的是：${first.trim()}` : ''}`)
         return { text, session: undefined }
       }
-      // 测试设置 › AI「给AI的长期说明」真的带进了这一问（AI 对话、读 PDF 都在最前面）
+      // 记忆（task-9pkxa）：「记住……」调 memory_add，「忘掉……」调 memory_forget，「搜以前的对话 ……」调 chats_search，照工具回的说
+      const remember = /^记住[：:，,]?\s*(.+)$/.exec(said)
+      if (remember) {
+        try {
+          await call('memory_add', { text: remember[1]!.trim() })
+          await say('好的，记下了。')
+        } catch (e) {
+          await say(`没记：${(e as Error).message}`)
+        }
+        return { text, session: r.session ?? `fake-${id}` }
+      }
+      const forget = /^忘掉[：:，,]?\s*(.+)$/.exec(said)
+      if (forget) {
+        try {
+          await say(`${await call('memory_forget', { text: forget[1]!.trim() })}。`)
+        } catch (e) {
+          await say(`没忘：${(e as Error).message}`)
+        }
+        return { text, session: r.session ?? `fake-${id}` }
+      }
+      const look = /^搜以前的对话\s*(.+)$/.exec(said)
+      if (look) {
+        try {
+          await say(await call('chats_search', { query: look[1]!.trim() }))
+        } catch (e) {
+          await say(`搜不了：${(e as Error).message}`)
+        }
+        return { text, session: r.session ?? `fake-${id}` }
+      }
+      // 测试设置 › 个性化的自定义指令真的带进了这一问（AI 对话、读 PDF 都在最前面）
       if (said.includes('复述长期说明')) {
-        const note = /【用户的长期说明】每一问都照这个来：\n([\s\S]*?)\n/.exec(prompt)?.[1]
+        const note = /【自定义指令】每一问都照这个来：\n([\s\S]*?)\n/.exec(prompt)?.[1]
         await say(note ? `长期说明：${note}` : '没有长期说明')
         return { text, session: r.session }
       }

@@ -89,10 +89,10 @@ test('彩色插件一排、角标、小窗外壳（对齐、Esc 和点外面收�
 
     // 我们自己的几颗在 Chrome 插件前面，按剪藏、视频、翻译、拦广告排，彩色图标 18、按钮 28 宽（和 Chrome 插件同大小）。
     // 右栏默认 380 宽时地址框最窄 130，露着前三颗，拦广告从后往前收进拼图（task-0cdg7 拆成六颗以后照现有规矩）；拉宽 40 四颗都露着
-    expect(await row(page).locator('[data-own]').evaluateAll((els) => els.map((e) => e.getAttribute('data-own')))).toEqual(['clip', 'video', 'translate', 'adblock', 'weread', 'bookmarks', 'course-notes'])
+    expect(await row(page).locator('[data-own]').evaluateAll((els) => els.map((e) => e.getAttribute('data-own')))).toEqual(['clip', 'video', 'translate', 'adblock', 'weread', 'course-notes'])
     for (const id of ['clip', 'video', 'translate']) await expect(icon(page, id)).toBeVisible()
     await expect(row(page).locator('[data-own="adblock"]')).toBeHidden()
-    // 微信读书、书签管家（task-0cdg7）排在拦广告后面，也收在拼图里
+    // 微信读书（task-0cdg7）排在拦广告后面，也收在拼图里；书签管家默认两处都不放（task-ubzwo 分工 A）
     await expect(row(page).locator('[data-own="weread"]')).toBeHidden()
     await expect(row(page).locator('[data-own="bookmarks"]')).toBeHidden()
     await widenRight(page, 40)
@@ -221,7 +221,7 @@ test('彩色插件一排、角标、小窗外壳（对齐、Esc 和点外面收�
     // 鼠标挪开：停在右栏左边那条缝上会让竖排标签条弹出来、盖住地址栏那一排
     await page.mouse.move(10, 600)
     await expect(row(page).locator('[data-own="adblock"]')).toBeHidden()
-    // 微信读书、书签管家（task-0cdg7）排在拦广告后面，也收在拼图里
+    // 微信读书（task-0cdg7）排在拦广告后面，也收在拼图里；书签管家默认两处都不放（task-ubzwo 分工 A）
     await expect(row(page).locator('[data-own="weread"]')).toBeHidden()
     await expect(row(page).locator('[data-own="bookmarks"]')).toBeHidden()
     // 最前面那颗（剪藏）还露着
@@ -255,8 +255,16 @@ for (const skin of ['sakura', 'ink'] as const) {
       await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 900))
       await rail(page).getByRole('button', { name: '网页', exact: true }).click()
       await go(page, `http://127.0.0.1:${port}/`)
-      await icon(page, 'adblock').click()
-      await expectPlaced(page, '拦广告', 'adblock')
+      // 右栏 380 宽时拦广告收在拼图里（我们的从后往前收，见上一条「放不下」）：从拼图开，小窗贴着拼图
+      await page.mouse.move(10, 600)
+      await expect(row(page).locator('[data-own="adblock"]')).toBeHidden()
+      const puzzle = row(page).getByRole('button', { name: '插件', exact: true })
+      await puzzle.click()
+      await page.getByRole('dialog', { name: '插件' }).getByRole('menuitem', { name: '拦广告' }).click()
+      await expect(pop(page, '拦广告')).toBeVisible()
+      const pb = (await pop(page, '拦广告').boundingBox())!
+      const pz = (await puzzle.boundingBox())!
+      expect(Math.abs(pb.y - (pz.y + pz.height + 4))).toBeLessThan(1.5)
       await shot(run, `${skin}-380-adblock`)
       await page.keyboard.press('Escape')
       await icon(page, 'translate').click()

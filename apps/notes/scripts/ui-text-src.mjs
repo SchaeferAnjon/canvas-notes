@@ -18,7 +18,7 @@ const require = createRequire(join(APP, 'package.json'))
 const { parse } = require('@babel/parser')
 
 /** 画布笔记的代码，和它用到、字会露在界面上的共用包 */
-export const SOURCE_DIRS = [join(APP, 'src'), ...['ai-chat', 'ai-engines', 'calendar', 'design', 'family', 'format', 'git', 'pdf-view', 'tasks', 'web-session'].map((p) => join(ROOT, 'packages', p, 'src'))]
+export const SOURCE_DIRS = [join(APP, 'src'), join(APP, 'plugins'), ...['ai-chat', 'ai-engines', 'calendar', 'design', 'family', 'format', 'git', 'pdf-view', 'plugin-api', 'tasks', 'web-session'].map((p) => join(ROOT, 'packages', p, 'src'))]
 /** 英文表的键是中文原句，和 zh.ts 重复，不另算 */
 const SKIP_DIR = /[\\/]i18n[\\/]en$|[\\/]node_modules$|[\\/]test$|[\\/]__tests__$/
 /**

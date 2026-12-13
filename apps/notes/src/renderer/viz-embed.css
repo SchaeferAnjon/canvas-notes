@@ -1,17 +1,20 @@
 /*
  * 笔记里嵌着的可视化（task-m552v，demo .vizx）：一张卡，头上「可视化 · 标题 · 能拖 · x.html · 梦游做的 …… 放大」，下面是能拖的图。
+ * 白板上的可视化卡（.db-vz，task-5rk3i：AI 回答里的图拖上白板）同一个样子，卡自己就是那张卡（不另画投影）。
  * 块部件不用上下外边距（CodeMirror 量高度不算）；上下的空就是段和段之间那一个空行（block-gaps 压成 12），卡自己不再另加（demo 提示块到卡 10）。
  */
 .cm-viz {
   padding: 0;
 }
-.cm-viz .vz {
+.cm-viz .vz,
+.vz.db-vz {
   border-radius: 10px;
   box-shadow: var(--shadow);
   background: var(--card);
   overflow: hidden;
 }
-.cm-viz .vz-h {
+.cm-viz .vz-h,
+.db-vz .vz-h {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -22,18 +25,21 @@
   color: var(--t1);
   cursor: default;
 }
-.cm-viz .vz-h > svg:first-child {
+.cm-viz .vz-h > svg:first-child,
+.db-vz .vz-h > svg:first-child {
   flex: none;
   color: var(--acc-t);
 }
-.cm-viz .vz-t {
+.cm-viz .vz-t,
+.db-vz .vz-t {
   min-width: 0;
   font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.cm-viz .vz-badge {
+.cm-viz .vz-badge,
+.db-vz .vz-badge {
   flex: none;
   padding: 0 6px;
   border-radius: 4px;
@@ -43,7 +49,8 @@
   line-height: 16px;
   white-space: nowrap;
 }
-.cm-viz .vz-src {
+.cm-viz .vz-src,
+.db-vz .vz-src {
   min-width: 0;
   color: var(--t3);
   font-size: 12px;
@@ -51,10 +58,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.cm-viz .sp {
+.cm-viz .sp,
+.db-vz .sp {
   flex: 1;
 }
-.cm-viz .vz-full {
+.cm-viz .vz-full,
+.db-vz .vz-full {
   flex: none;
   width: 24px;
   height: 24px;
@@ -66,16 +75,23 @@
   background: none;
   color: var(--t2);
 }
-.cm-viz .vz-full:hover {
+.cm-viz .vz-full:hover,
+.db-vz .vz-full:hover {
   background: var(--fill);
 }
-.cm-viz .vz-b {
+.cm-viz .vz-b,
+.db-vz .vz-b {
   padding: 10px 12px 8px;
 }
-.cm-viz iframe {
+.cm-viz iframe,
+.db-vz iframe {
   display: block;
   width: 100%;
   height: 240px;
   border: 0;
+  background: transparent;
+}
+.vz.db-vz {
+  box-shadow: none;
   background: transparent;
 }

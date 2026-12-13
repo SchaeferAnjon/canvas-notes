@@ -4,6 +4,7 @@
  */
 import { pastAsk } from '@cn/format'
 import { NoteDoc } from '../note-doc'
+import { appendBlock } from '../../shared/append'
 
 export interface Wrote {
   path: string
@@ -30,8 +31,6 @@ function without(text: string, add: { at: number; text: string }): string | null
   return text.slice(0, i) + text.slice(i + add.text.length)
 }
 
-/** 接在一篇末尾：中间空一行，最后留一个换行 */
-const appendTo = (text: string, md: string) => (text.trim() ? text.replace(/\s*$/, '') + '\n\n' : text) + md.trimEnd() + '\n'
 
 const openDoc = (path: string) => [...NoteDoc.open].find((d) => d.path === path && !d.readOnly) ?? null
 
@@ -51,7 +50,7 @@ export async function writeInto(path: string, md: string, o: { cursor: boolean; 
     const before = d.text
     // 光标还停在刚记进去的一问末尾（或在一问里面）：插到这一问和它的旁支后面，不把旁支和它那一问隔开
     if (o.cursor) d.insertAtCursor(md, { focus: o.focus === true, at: pastAsk })
-    else d.setText(appendTo(before, md))
+    else d.setText(appendBlock(before, md))
     const add = addedOf(before, d.text)
     await d.save()
     return {
@@ -73,7 +72,7 @@ export async function writeInto(path: string, md: string, o: { cursor: boolean; 
   for (let i = 0; i < 2; i++) {
     const note = await window.cn.readNote(path)
     if (note.readOnly) throw new Error(`《${path.split('/').pop()?.replace(/\.md$/i, '')}》是只读的，记不进去`)
-    const next = appendTo(note.text, md)
+    const next = appendBlock(note.text, md)
     const r = await window.cn.writeNote(path, next, note.text)
     if (!r.ok) continue
     const add = addedOf(note.text, next)

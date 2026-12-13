@@ -5,7 +5,7 @@
 import { editItems, type CtxParams } from '../../shared/ctx-menu'
 import { accelFor } from '../keys'
 import { pluginInfo, pageStateOf } from '../plugins/host'
-import { toggleTranslate } from '../plugins/translate/shared'
+import { toggleTranslate } from '../plugins/services'
 import { asClip, saveImages, webImgClipped } from '../web/image-drop'
 import { shownComposer } from '@cn/ai-chat/composer'
 import type { WebImgInfo } from '../../shared/web-img'
@@ -16,6 +16,7 @@ import { t } from '../../shared/i18n'
 import { ipcOn } from '../crash/ipc'
 import { clipImg, targetNow } from '../web-notes/flow'
 import { titleOf } from '../../shared/layout'
+import { declaredInPlace, pluginMenuEntries } from '../plugins/spec/places'
 
 /** 网页所在的地方（右栏还是中间栏）各自怎么做的几件事 */
 export interface WebMenuHost {
@@ -165,8 +166,8 @@ export function webMenu(wcId: number, p: CtxParams, page: WebMenuPage, host: Web
       http && doc && { label: t('剪藏到文档'), run: () => a.clip(card, 'doc') },
       // AI 那两项（带引擎标志）自成一组
       '-',
-      // 译文小卡出在网页里选区下面（同小条上的「翻译」，task-7g4l8）
-      { label: t('翻译'), ai: 'translate', run: () => translateInPage(wcId) },
+      // 译文小卡出在网页里选区下面（同小条上的「翻译」，task-7g4l8）；翻译插件清单 contributes.menus 写的这一项，开着才有
+      declaredInPlace(TRANSLATE, 'menus', 'translate-selection') && { label: t('翻译'), ai: 'translate', run: () => translateInPage(wcId) },
       { label: t('问 AI'), ai: 'chat', run: () => a.askAi(sel, title ? t('网页《{title}》', { title }) : t('网页')) },
       '-',
     )
@@ -182,6 +183,8 @@ export function webMenu(wcId: number, p: CtxParams, page: WebMenuPage, host: Web
     trOn && { label: translating ? t('显示原文') : t('翻译网页'), accel: accelFor('translate'), ...(translating ? {} : { ai: 'translate' as const }), run: () => toggleTranslate({ wcId, url, title }) },
     '-',
     http && { label: t('剪藏这一页'), run: () => host.clipPage() },
+    // 插件放在右键菜单里的项（清单 contributes.menus，task-ubzwo）：最后一组
+    ...pluginMenuEntries({ selection: p.isEditable ? '' : sel, link, image: img, url, title }),
   )
   return out
 }

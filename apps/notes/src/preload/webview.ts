@@ -21,20 +21,26 @@ import type { SelAction, WebBarBtn, WebBarSpec, WebSel } from '../shared/web-rea
 import { aiLogoHtml, onAiLogo } from './ai-logo'
 import { installExtPage } from './ext-page'
 import { onPluginState, pluginEnabled } from './plugins/state'
-import { clipKeepsTranslation } from './plugins/translate'
-import { hlOn, setClipSel } from './plugins/clip'
 import { inTrCard, openPageTrCard, pageTrCardOpen, setCtxTrAsk } from './tr-card'
 import { blockAt, markSelBlocks, rangeToMd, sectionRange, selectBlock } from './webview-md'
 import { tagMathJax } from './webview-mathjax'
-import { setBeforeExtract } from './webview-page'
+import { clipKeepsTranslation, setBeforeExtract } from './webview-page'
 import { headAbove } from './webview-head'
 import './media-hold'
 import './video'
-import './plugins/weread'
+import { wereadPage } from '../../plugins/weread/page'
+import { pagePlugin, selMutedByPlugin, setSelClip } from './plugins/page-host'
+import clipPage from '../../plugins/clip/page'
+import { translatePage } from '../../plugins/translate/page'
 import './webview-reader'
 import './webview-readpos'
 import './webview-marks'
 import './webview-fit'
+
+// 照规范写的自带插件在网页里那一半（task-ubzwo）
+pagePlugin(clipPage)
+pagePlugin(translatePage)
+pagePlugin(wereadPage)
 
 /** 剪藏剪进哪篇（悬停提示两行、「⋯ › 剪藏到…」右边写的那篇）：软件按这个网页现在剪进哪篇发来 */
 interface ClipTo {
@@ -125,8 +131,8 @@ function iconOf(icon: string): string {
 }
 
 /** 这个网站现在不弹（名单上、总开关关着）：选了字不出小条，键照样能按 */
-// 剪藏的高亮模式开着（task-m73jf）：选了就剪，小条不弹（选区照样记着，剪藏那边要它）
-const muted = () => !spec.enabled || siteMuted(spec, location.href) || hlOn()
+// 插件说先别弹（剪藏的高亮模式开着，task-m73jf）：选了就剪，小条不弹（选区照样记着，剪藏那边要它）
+const muted = () => !spec.enabled || siteMuted(spec, location.href) || selMutedByPlugin()
 
 /** 这一颗在条上、⋯ 里（有没有） */
 const allBtns = () => [...spec.main, ...spec.tail, ...spec.more]
@@ -445,8 +451,8 @@ function act(action: SelAction, cmd?: string) {
   ipcRenderer.sendToHost('cn:sel', sel)
 }
 
-/** 剪藏小窗「剪藏选中的内容」、高亮模式松手（preload/plugins/clip.ts）：剪选着的那段，和 ⌘S 同一条路；没选着字返回 false */
-setClipSel(() => {
+/** 剪藏小窗「剪藏选中的内容」、高亮模式松手（剪藏插件网页里那一半经 plugins/page-host.ts）：剪选着的那段，和 ⌘S 同一条路；没选着字返回 false */
+setSelClip(() => {
   if (waiting) return false
   if (!pending) update()
   if (!pending) return false

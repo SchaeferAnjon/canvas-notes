@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react'
 import { clipText } from '@cn/ai-chat/paste'
+import { FIG_MIME, type FigDrag } from '../../shared/ai-fig'
+import { figFile, figLine } from '../ai-fig'
 import { asClip, imagesFrom, looksLikeImage, mayHaveImage, saveImages, takeWebText, WEB_DRAG_TYPE, webAnyLive, webImgClipped, webTextLive, webTextMd } from './image-drop'
 
 type Pt = { x: number; y: number }
@@ -16,6 +18,8 @@ export function useBoardImageDrop(opts: {
   toPlane(clientX: number, clientY: number): Pt
   freeSpot(): Pt
   addCards(texts: string[], at: Pt): void
+  /** AI 回答里的图（task-5rk3i）存好了：一行嵌入放成一张卡，name 是提示里的图名 */
+  addFig?(md: string, at: Pt, name: string): void
   /** 粘贴进来的是字（剪贴板里字和图都有）：在看得到的地方放一张文字卡，和右键「粘贴」一样 */
   pasteText(text: string): void
   onNotice(t: string): void
@@ -42,7 +46,7 @@ export function useBoardImageDrop(opts: {
     dropping,
     handlers: {
       onDragOver(e: React.DragEvent) {
-        if (o.current.readOnly || !(webAnyLive() || mayHaveImage(Array.from(e.dataTransfer.types)))) return
+        if (o.current.readOnly || !(webAnyLive() || e.dataTransfer.types.includes(FIG_MIME) || mayHaveImage(Array.from(e.dataTransfer.types)))) return
         e.preventDefault()
         e.dataTransfer.dropEffect = 'copy'
         if (!dropping) setDropping(true)
@@ -54,6 +58,22 @@ export function useBoardImageDrop(opts: {
         setDropping(false)
         if (o.current.readOnly) return
         const at = o.current.toPlane(e.clientX, e.clientY)
+        // AI 回答里的图（task-5rk3i，同图片落上白板这一套）：先存成库里的 .html，再在落点放一张卡（卡里就是这张能动的图）
+        const fig = e.dataTransfer.getData(FIG_MIME)
+        if (fig) {
+          e.preventDefault()
+          const d = JSON.parse(fig) as FigDrag
+          void figFile(d, o.current.notePath).then(
+            (f) => {
+              const md = figLine(o.current.notePath, f)
+              const p = { x: Math.round(at.x - 24), y: Math.round(at.y - 16) }
+              if (o.current.addFig) o.current.addFig(md, p, f.title)
+              else o.current.addCards([md], p)
+            },
+            (err: unknown) => o.current.onNotice(String((err as Error)?.message ?? err)),
+          )
+          return
+        }
         // 网页里选中的字：放成一张卡，写法和点「剪藏」一样
         if (webTextLive()) {
           e.preventDefault()

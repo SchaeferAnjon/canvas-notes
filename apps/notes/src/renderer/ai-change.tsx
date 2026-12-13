@@ -14,6 +14,7 @@ import { type DiffEntry, type DiffResult, moveSay, relinkSay } from '../shared/d
 import { t } from '../shared/i18n'
 import { titleOf } from '../shared/layout'
 import { Images, TextDiff } from './diff/DiffTab'
+import { AiFig } from './ai-fig'
 
 type Change = NonNullable<StoredMsg['change']>
 
@@ -88,7 +89,11 @@ export function ChangeBlock({ change, onRevert, onHistory, onOpen }: { change: C
       return n
     })
 
+  // AI 在库里写的网页（.html，新建、修改的）：改动卡下面放同一个预览框（task-5rk3i，设计页 A5），撤回了就不放
+  // 不翻、ui-text-keep：「新」「删」是存下来的身份，和它比
+  const pages = change.reverted ? [] : files.filter((f) => /\.html?$/i.test(f.path) && (change.kinds[f.path] ?? '新') !== '删')
   return (
+    <>
     <div ref={box} className={'aichg' + (change.reverted ? ' reverted' : '')} data-testid="ai-change">
       <div className="hd">
         <Codicon name="git-commit" size={14} />
@@ -153,6 +158,10 @@ export function ChangeBlock({ change, onRevert, onHistory, onOpen }: { change: C
         )}
       </div>
     </div>
+    {pages.map((f) => (
+      <AiFig key={f.path} src={{ path: f.path, title: titleOf(f.path).replace(/\.html?$/i, '') }} className="chg-fig" />
+    ))}
+    </>
   )
 }
 

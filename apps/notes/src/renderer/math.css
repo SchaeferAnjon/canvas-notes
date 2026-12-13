@@ -12,6 +12,10 @@
 .mi.gr {
   margin-right: 0.125em;
 }
+/* 公式和后面紧跟的标点不分开折行（md-render inline，task-5rk3i）：行首不出逗号、句号 */
+.mi-nb {
+  white-space: nowrap;
+}
 .mblock {
   max-width: 100%;
   overflow-x: auto;

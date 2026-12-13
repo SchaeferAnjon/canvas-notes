@@ -8,10 +8,10 @@ import { codiconSvg } from '@cn/design/codicon-svg'
 import { dismissable } from '@cn/design/dismiss'
 import { logoHtml } from '../shared/engine-logo-html'
 import { onUiLang, t } from '../shared/i18n'
-import { detectLang, effectiveTarget } from '../shared/plugins/translate'
+import { detectLang, effectiveTarget } from '@cn/plugin-api/translate'
 import { type Box, outOf, placeTrCard, TR_CARD_CSS, TR_CARD_VARS, TrCard, type TrCardIcons, type TrCardTheme, type TrCardWords, trCardWidth } from '../shared/tr-card'
 import { aiLogoNow } from './engine-logo'
-import { ID, settingsNow } from './plugins/translate/shared'
+import { translateApp } from './plugins/services'
 
 export interface TrOpen {
   /** 要翻的那段（空的时 error 必须给） */
@@ -20,6 +20,8 @@ export interface TrOpen {
   anchor(): Box | null
   /** 卡收在哪一块里（这一栏看得见的那块）；不给是整个窗口 */
   bounds?(): Box
+  /** 结果怎么来（插件在编辑器一段下面弹卡时给）；不给是用翻译服务翻 text */
+  load?(): Promise<string>
   /** 不翻，直接说为什么（框的是图、取不到字） */
   error?: string
   /** 问 AI：原文和译文带进右栏对话问一轮（tr 没翻成是 null） */
@@ -58,8 +60,9 @@ export const trIcons = (): TrCardIcons => ({
 
 /** 用双语翻译的设置翻一段（原文和「翻成」同一种语言时照网页翻译换一种：中文换英文，别的换中文） */
 export function translateText(text: string): Promise<string> {
-  const target = effectiveTarget(settingsNow().target, detectLang(text))
-  return window.cnPlugins.call<string>(ID, 'selection', { text, target })
+  const tr = translateApp()
+  if (!tr) return Promise.reject(new Error(t('翻译已停用')))
+  return tr.selection(text, effectiveTarget(tr.settings().target, detectLang(text)))
 }
 
 const errText = (e: unknown) => String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
@@ -123,7 +126,7 @@ export function openTrCard(o: TrOpen): void {
     card.set({ kind: 'wait' })
     place()
     try {
-      const out = await translateText(o.text)
+      const out = await (o.load ? o.load() : translateText(o.text))
       if (mine !== seq || closed) return
       card.set({ kind: 'ok', text: out })
     } catch (e) {

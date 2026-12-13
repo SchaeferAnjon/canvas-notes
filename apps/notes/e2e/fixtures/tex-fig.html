@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>路宽和 ‖w‖</title>
+<style>
+html,body{margin:0;color:var(--cn-text);font:13px/1.5 -apple-system,"PingFang SC",sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{padding:10px 8px 6px}
+.f{font-size:16px;min-height:60px;margin-bottom:6px}
+.row{display:flex;align-items:center;gap:10px;color:var(--cn-text-2)}
+input[type=range]{flex:1;accent-color:var(--cn-acc)}
+.num{font-variant-numeric:tabular-nums;color:var(--cn-text);min-width:2.5em;text-align:right}
+</style></head><body><div class="wrap">
+<div class="f" id="f"></div>
+<div class="row"><label for="w">‖w‖</label><input id="w" type="range" min="0.5" max="4" step="0.5" value="1.5"><span class="num" id="v"></span></div>
+</div>
+<script>
+const f=document.getElementById('f'),w=document.getElementById('w'),v=document.getElementById('v');
+const draw=()=>{const x=Number(w.value);v.textContent=x.toFixed(1);katex.render('\\text{路宽}=\\frac{2}{\\|w\\|}=\\frac{2}{'+x.toFixed(1)+'}='+(2/x).toFixed(2),f,{displayMode:true})};
+draw();w.addEventListener('input',draw);
+</script>
+</body></html>

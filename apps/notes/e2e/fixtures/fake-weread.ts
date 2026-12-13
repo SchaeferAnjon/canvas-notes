@@ -12,7 +12,7 @@
  */
 import { createHash } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
-import { readerCode } from '../../src/shared/plugins/weread'
+import { readerCode } from '../../plugins/weread/shared'
 
 export const BOOK = { bookId: '900001', title: '思考，快与慢', author: '丹尼尔·卡尼曼' }
 export const OTHER = { bookId: '900002', title: '刻意练习', author: '安德斯·艾利克森' }

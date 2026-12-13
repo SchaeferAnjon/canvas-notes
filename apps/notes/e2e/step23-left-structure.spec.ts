@@ -143,14 +143,14 @@ test('文件树：篇数（含子文件夹）、类型筛选和「最近」共�
   }
 })
 
-test('文件夹右键：每一项都真能用——置顶、添加到图标栏、换图标和颜色、重命名（F2）、移到…、新建、打开首页、移到废纸篓', async () => {
+test('文件夹右键：每一项都真能用——置顶、添加到图标栏、换图标和颜色、文件夹指令、重命名（F2）、移到…、新建、打开首页、移到废纸篓', async () => {
   const run = await start()
   const { page, vault } = run
   try {
     await row(page, '剪藏').locator('.ft-tw').click()
     await row(page, '极光摄影').click({ button: 'right' })
     const m = await openedMenu(run)
-    expect(menuLabels(m)).toEqual(['新建笔记', '新建白板', '新建文件夹', '打开首页', '在新标签页中打开首页', '置顶', '添加到图标栏', '更改图标和颜色…', '重命名…', '移到…', '在访达中显示', '拷贝路径', '移到废纸篓'])
+    expect(menuLabels(m)).toEqual(['新建笔记', '新建白板', '新建文件夹', '打开首页', '在新标签页中打开首页', '置顶', '添加到图标栏', '更改图标和颜色…', '文件夹指令…', '重命名…', '移到…', '在访达中显示', '拷贝路径', '移到废纸篓'])
     // 钉到最上面（以前叫「置顶」，task-4891y）：图钉、排到最前，置顶.json 里写成「剪藏/极光摄影/」；树顶「钉住」一组里也有它
     await pickMenu(run, '置顶')
     await expect(side(page).getByRole('group', { name: '置顶' }).locator('.ft-row .truncate')).toHaveText(['极光摄影'])
@@ -186,6 +186,14 @@ test('文件夹右键：每一项都真能用——置顶、添加到图标栏�
     await expect(row(page, '极光摄影').locator('.fglyph')).toHaveAttribute('data-icon', 'folder')
     await page.keyboard.press('Escape')
     await expect(pick).toHaveCount(0)
+
+    // 文件夹指令…（task-9pkxa）：打开 设置 › 个性化 这个文件夹那一页
+    await row(page, '极光摄影').click({ button: 'right' })
+    await pickMenu(run, '文件夹指令…')
+    const settings = page.getByRole('dialog', { name: '设置' })
+    await expect(settings.getByRole('textbox', { name: '「剪藏 / 极光摄影」的文件夹指令' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(settings).toHaveCount(0)
 
     // 新建笔记 → 进这个文件夹；新建文件夹 → 原地输入框
     await row(page, '极光摄影').click({ button: 'right' })
@@ -228,7 +236,7 @@ test('文件夹右键：每一项都真能用——置顶、添加到图标栏�
     await expect(pane(page)).toHaveAttribute('data-folder', '极光摄影')
     // 分类（软件自带）没有重命名、移到、移到废纸篓；默认在左边，所以是「从左边拿下」
     await row(page, '剪藏').click({ button: 'right' })
-    expect(menuLabels(await openedMenu(run))).toEqual(['新建笔记', '新建白板', '新建文件夹', '打开首页', '在新标签页中打开首页', '置顶', '从图标栏移除', '更改图标和颜色…', '在访达中显示', '拷贝路径'])
+    expect(menuLabels(await openedMenu(run))).toEqual(['新建笔记', '新建白板', '新建文件夹', '打开首页', '在新标签页中打开首页', '置顶', '从图标栏移除', '更改图标和颜色…', '文件夹指令…', '在访达中显示', '拷贝路径'])
     await pickMenu(run, '拷贝路径')
   } finally {
     await run.close()

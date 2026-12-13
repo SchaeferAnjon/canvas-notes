@@ -10,7 +10,7 @@ import { app, type BrowserWindow, ipcMain, type IpcMainInvokeEvent, nativeImage,
 import { existsSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { errorTitle, langName, type TrError, videoTarget } from '../../shared/plugins/translate'
+import { errorTitle, langName, type TrError, trErrorOf, videoTarget } from '@cn/plugin-api/translate'
 import {
   askCalloutEnd,
   askHead,
@@ -61,20 +61,23 @@ import { type AskRequest, type AskResult, type Box, FIXED_KEYS, keyLabel, type M
 import { CLAUDE_DEFAULT, pickLabel } from '@cn/ai-engines/shared'
 import { answerLangName, answerRule } from '../../shared/answer-lang'
 import { CITE_RULE } from '../../shared/cite-rule'
+import { promptNow, withCustom } from '../personal'
+import { withRules } from '../../shared/prompts'
+import { fakeScriptSay, fakeTurnLog } from '../agent/fake-engine'
 import { askFast } from '../ai'
 import { comboOf } from '../../shared/cmd-keys'
 import { pageKeysNow, setVideoKeys } from '../commands'
 import { findCli, INSTALL_HINT } from '@cn/ai-engines'
 import { FAST_MODEL, fastEngine, modelOpt, visionModel } from '../agent'
+import { aiErrorCode } from '../../shared/ai-errors'
 import { checkMentions, mentionLine } from '../agent/context'
-import { classify } from '../plugins/translate/errors'
 import { isCli } from '@cn/ai-engines/shared'
 
 /** 翻译那张表认得的家（命令行四家、DeepSeek）：出错时写它的名字，别的写「AI」 */
 const trEngine = (id: string) => (isCli(id) || id === 'deepseek' ? id : undefined)
 import { aiCallout, calloutWords } from '@cn/format'
 import { askWithImage } from '../mindmap/vision'
-import { translateService } from '../plugins/translate/service'
+import { translateService } from '../plugins/services'
 import type { Vault } from '../vault'
 import { biliInfo, clickEpisode, currentTime, episodesRaw, pageFetch, ytInfo, ytLoadTrack } from './page'
 import { biliEpisodes, type BiliViewRaw, type Episodes, playlistOf, ytEpisodes, type YtPlaylistRaw } from '../../shared/episodes'
@@ -85,7 +88,9 @@ import { onTapped, tap } from '../web/tap'
 import { readSttCues, savedSttTrack, setSttKey, setupStt, startStt, sttKeyStatus, sttState, stopStt } from './stt'
 import { parseVtt } from './transcribe'
 import { atomicWrite } from '@cn/atomic'
-import { INBOX } from '../../shared/layout'
+import { INBOX, titleOf } from '../../shared/layout'
+import { t as tNow } from '../../shared/i18n'
+import { checkItem } from '../../shared/chrome-ext'
 import { insertBlockAt } from '../../shared/insert-block'
 
 interface Sess {
@@ -806,7 +811,7 @@ async function askSummary(cues: Cue[], title: string, channel: string, target: s
 function failedNote(e: unknown): string {
   const msg = String((e as Error)?.message ?? e).replace(/\s+/g, ' ')
   const own = /^(等了|AI 回的格式不对)/.test(msg)
-  return `${SUMMARY_FAILED}${(own ? msg : errorTitle(classify(msg, trEngine(fastEngine().id)))).slice(0, 80)}`
+  return `${SUMMARY_FAILED}${(own ? msg : errorTitle(trErrorOf(aiErrorCode(msg.trim() || '没翻成'), msg, trEngine(fastEngine().id)))).slice(0, 80)}`
 }
 
 /**
@@ -1044,12 +1049,18 @@ async function commitWith(s: Sess, paths: string[], message: string, mark: Momen
 
 // 回答里提到库里的笔记（他正在写的那篇、别的）也写成链接（task-3e53q）
 const ASK_SYSTEM = `你是一位耐心的老师，帮一个人看懂视频里的一段。只按要求输出 JSON。\n${CITE_RULE}`
+/**
+ * 视频里框一块问的系统提示：骨架 ASK_SYSTEM，接登记表里现在生效的讲解的写法、出图（task-9pkxa，同 AI 对话、读 PDF 的 withRules；
+ * 设置 › 个性化关了的不接），最后接自定义指令（「用于」勾着视频提问时）
+ */
+const askSystem = () => withCustom(withRules(ASK_SYSTEM, promptNow('explain'), promptNow('fig')), 'video')
 
 /**
  * 视频问答的那段话。subs 是 null：问框里没勾「带上前后字幕」，字幕那一段整个不给；
- * prior：接着问，前面在这一帧问过的几问和回答（第一问时没有）
+ * prior：接着问，前面在这一帧问过的几问和回答（第一问时没有）。回答多长不在这里限（task-9pkxa：以前写「2 到 5 句」，
+ * 和讲解的写法的分步讲打架；长短交给讲解的写法，个性化里关了它也不再补限制）
  */
-export function askPrompt(a: { title: string; channel: string; time: string; box: Box; question: string; subs: string | null; note: string; prior?: { q: string; a: string }[]; mentions?: { path: string; text?: string }[] }): string {
+export function askPrompt(a: { title: string; channel: string; time: string; box: Box; question: string; subs: string | null; note: string; prior?: { q: string; a: string }[]; mentions?: { path: string; text?: string }[]; fig?: boolean }): string {
   const pct = (x: number) => Math.round(x * 100)
   const named = a.mentions ?? []
   return [
@@ -1062,7 +1073,7 @@ export function askPrompt(a: { title: string; channel: string; time: string; box
     a.note || '（空）',
     // 问框里 @ 点名的那几篇（同 AI 对话那一句）；文档附上开头一段（看图问不能自己去库里读）
     ...(named.length ? [mentionLine(named.map((m) => m.path)), ...named.filter((m) => m.text).flatMap((m) => [`《${m.path}》（节选）：`, m.text!])] : []),
-    `${answerRule(a.question)}，只输出一个 JSON：{"doubt":"用用户自己的口气写他卡在哪（一句，不要写「给我讲解一下」）","answer":"讲通的讲法，2 到 5 句，结合框里的东西","points":["要点一","要点二"],"pre":false}；这一问要讲的主要不是视频里这一段本身，而是看懂它要的、视频外面的基础知识（某个数学工具、领域常识）时 pre 写 true`,
+    `${answerRule(a.question)}，只输出一个 JSON：{"doubt":"用用户自己的口气写他卡在哪（一句，不要写「给我讲解一下」）","answer":"讲通的讲法，结合框里的东西","points":["要点一","要点二"],"pre":false}；这一问要讲的主要不是视频里这一段本身，而是看懂它要的、视频外面的基础知识（某个数学工具、领域常识）时 pre 写 true${a.fig ? '；要画图时，图的 ```svg 或 ```html 代码块整块写进 answer（answer 照 Markdown 显示，图就地画出来）' : ''}`,
   ].join('\n')
 }
 
@@ -1211,10 +1222,15 @@ async function ask(raw: AskRequest): Promise<AskResult> {
 
 const MODEL_ID = /^[\w.:\-[\]/]{1,200}$/
 
-/** 假 AI（CN_AI_FAKE）答一问：回答分几截在 CN_AI_FAKE_ASK_MS 里慢慢来（问框里看得到长出来） */
-async function fakeAnswer(signal: AbortSignal, onText: (d: string) => void, question: string): Promise<string> {
+/**
+ * 假 AI（CN_AI_FAKE）答一问：回答分几截在 CN_AI_FAKE_ASK_MS 里慢慢来（问框里看得到长出来）；
+ * 收到的系统提示和那段话记进 CN_FAKE_TURN_LOG，CN_FAKE_SCRIPT 里写了这句的照它答（测出图）
+ */
+async function fakeAnswer(signal: AbortSignal, onText: (d: string) => void, question: string, system: string, prompt: string): Promise<string> {
   const total = Number(process.env.CN_AI_FAKE_ASK_MS ?? process.env.CN_AI_FAKE_DELAY_MS) || 400
-  const full = question.includes('什么是向量') ? FAKE_PRE_ANSWER : FAKE_ANSWER
+  fakeTurnLog(question, prompt, system)
+  const said = fakeScriptSay(question)
+  const full = said !== null ? JSON.stringify({ doubt: question, answer: said, points: [] }) : question.includes('什么是向量') ? FAKE_PRE_ANSWER : FAKE_ANSWER
   const cut = full.indexOf('"answer":"') + 10
   const parts = [full.slice(0, cut + 4), full.slice(cut + 4, cut + 20), full.slice(cut + 20)]
   await sleep(total * 0.4, signal)
@@ -1248,7 +1264,8 @@ async function askOnce(s: Sess, raw: AskRequest, signal: AbortSignal): Promise<A
   }
   const withSubs = raw.subs !== false
   const subs = withSubs ? cuesBetween(s.cues, t - 30, t + 30).map((c) => `${fmtTime(c.start)} ${c.text}${c.tr ? ` / ${c.tr}` : ''}`).join('\n') : null
-  const prompt = askPrompt({ title: s.meta.title, channel: s.meta.channel, time: fmtTime(t), box, question, subs, note: String(raw.noteText ?? '').slice(0, 4000), prior, mentions })
+  const system = askSystem()
+  const prompt = askPrompt({ title: s.meta.title, channel: s.meta.channel, time: fmtTime(t), box, question, subs, note: String(raw.noteText ?? '').slice(0, 4000), prior, mentions, fig: !!promptNow('fig') })
   // 谁答：看图问只有 Claude Code；模型、effort 是问框底下选的，没选用设置 › AI「看图问」那一行（CN_AI_MODEL 能换默认的 Opus，测试用便宜的）
   const want = raw.model ?? visionModel() ?? CLAUDE_DEFAULT
   const model = want === CLAUDE_DEFAULT && process.env.CN_AI_MODEL ? process.env.CN_AI_MODEL : want
@@ -1267,11 +1284,11 @@ async function askOnce(s: Sess, raw: AskRequest, signal: AbortSignal): Promise<A
     if (typeof raw.card === 'number') send('video:ask:text', raw.card, part)
   }
   let out: string
-  if (process.env.CN_AI_FAKE === '1') out = await fakeAnswer(signal, onText, question)
+  if (process.env.CN_AI_FAKE === '1') out = await fakeAnswer(signal, onText, question, system, prompt)
   else {
     const exe = findCli('claude')
     if (!exe) throw new Error(`看画面问要用 Claude Code（要能看图）。${INSTALL_HINT.claude}`)
-    out = await askWithImage({ exe, cwd: v.root, model, ...(effort ? { effort } : {}), system: ASK_SYSTEM, prompt, image: { mime: 'image/jpeg', base64: jpeg.toString('base64') }, signal, timeoutMs: 120_000, onText })
+    out = await askWithImage({ exe, cwd: v.root, model, ...(effort ? { effort } : {}), system, prompt, image: { mime: 'image/jpeg', base64: jpeg.toString('base64') }, signal, timeoutMs: 120_000, onText })
   }
   const a = parseAnswer(out)
   const time = fmtTime(t)
@@ -1542,6 +1559,15 @@ export function setupVideo(d: Deps) {
     return retrySummary(path)
   })
   ipcMain.handle('video:moment', (e, r: unknown) => (appOnly(e), moment(r as { wcId?: unknown; dest?: unknown })))
+  // 别处截好的一刻（官方 Chrome 扩展程序交来的，经插件公开接口 ctx.video.momentTo）：检查照 Chrome 扩展程序交来的那一套，进 path 那篇
+  ipcMain.handle('video:external-moment', async (e, raw: unknown, path: unknown) => {
+    appOnly(e)
+    const m = checkItem({ ...(raw && typeof raw === 'object' ? raw : {}), kind: 'moment', dest: { note: path } })
+    if (m.kind !== 'moment' || !m.dest || !('note' in m.dest)) throw new Error('请求不对')
+    const r = await externalMoment({ url: m.url, title: m.title, duration: m.duration, t: m.t, jpeg: Buffer.from(m.jpeg, 'base64') }, m.dest.note)
+    e.sender.send('app:notice', tNow('已记录到《{title}》 · {time}', { title: titleOf(r.path), time: r.time }))
+    return { path: r.path, time: r.time }
+  })
   ipcMain.handle('video:peek', (e, r: unknown) => (appOnly(e), peek(r as { wcId?: unknown; box?: unknown })))
   ipcMain.handle('video:suggest', (e, card: unknown) => (appOnly(e), suggest(card)))
   ipcMain.handle('video:ask', (e, r: unknown) => (appOnly(e), ask(r as AskRequest)))

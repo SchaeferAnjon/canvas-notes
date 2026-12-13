@@ -75,10 +75,10 @@ async function turn(id: Engine3, v: ReturnType<typeof vault>, out: string, answe
 
 /** 各家要问的那几下（stepDanger 的说法，和 Claude Code 一样） */
 const ASKED: Record<Engine3, string[]> = {
-  codex: ['delete 等你点头：删：rm junk.txt', 'push 等你点头：推送：git push origin main'],
+  codex: ['delete 等你点头：删除 rm junk.txt', 'push 等你点头：推送 git push origin main'],
   // 长的那一句截到 48 个字（stepDanger 的 cut），整行命令在步骤行的代码那一段
-  gemini: ['delete 等你点头：删：rm junk.txt', 'push 等你点头：推送：git push origin main', expect.stringMatching(/^outside 等你点头：跑：cd .+ && …$/)],
-  opencode: ['delete 等你点头：删：rm junk.txt', 'push 等你点头：推送：git push origin main', expect.stringMatching(/^outside 等你点头：改库外的文件 ~\/cn-gates-outside-\w+\/x\.txt$/), expect.stringMatching(/^outside 等你点头：跑：cp a\.txt \/Users\/.+…$/)],
+  gemini: ['delete 等你点头：删除 rm junk.txt', 'push 等你点头：推送 git push origin main', expect.stringMatching(/^outside 等你点头：运行 cd .+ && …$/)],
+  opencode: ['delete 等你点头：删除 rm junk.txt', 'push 等你点头：推送 git push origin main', expect.stringMatching(/^outside 等你点头：改库外的文件 ~\/cn-gates-outside-\w+\/x\.txt$/), expect.stringMatching(/^outside 等你点头：运行 cp a\.txt \/Users\/.+…$/)],
 }
 
 describe.each(['codex', 'gemini', 'opencode'] as const)('%s 全能模式的每一步过 stepDanger', (id) => {

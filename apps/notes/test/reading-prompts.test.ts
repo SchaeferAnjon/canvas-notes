@@ -110,8 +110,8 @@ describe('公式的写法（真 AI 写了 `$dV/dt = $ 输入`，$ 里头结尾�
     expect(MATH_RULE).toContain('不写 $ dV/dt $ 或 $dV/dt = $')
     expect(MATH_RULE).toContain('单独一行的写 $$…$$')
     for (const p of [TUTOR_SYSTEM, AGENT_SYSTEM, commandSystem()]) expect(p).toContain(MATH_RULE)
-    // 讲法改了：旧会话不再接着用记下的旧系统提示（4：能动手、两种模式；5：库里的东西写成链接，task-3e53q；6：页码链接带引的那句原文；7：前置知识标记）
-    expect(TUTOR_VERSION).toBe(9)
+    // 讲法改了：旧会话不再接着用记下的旧系统提示（4：能动手、两种模式；5：库里的东西写成链接，task-3e53q；6：页码链接带引的那句原文；7：前置知识标记；10：带上讲解的写法、出图，task-9pkxa）
+    expect(TUTOR_VERSION).toBe(10)
     // 前置知识标签：讲论文外的基础知识时回答末尾单独一行〔前置知识〕
     expect(TUTOR_SYSTEM).toContain('在回答最后单独一行写 〔前置知识〕')
     // 页码链接跳到段：说某一段时链接接 &text=原文开头几个词，抄原文不抄译文
@@ -133,8 +133,13 @@ describe('两种模式怎么告诉 AI（2026-11-19，全能模式默认开）', 
     expect(TUTOR_SYSTEM).toContain('新建、改写、改名、挪动、删笔记')
     // 往笔记里新加的段落写成 [!ai] 块，头一行照每条消息开头的【AI 块】（task-dtc34）
     expect(AGENT_SYSTEM).toContain('一律写成 AI 块')
-    // 系统提示改了：AI 对话的旧会话不再接着用（3：改了开着的文件编辑器当场换，2026-11-21；4：回答的语言照每条消息开头的【语言】，task-zojmg；5：AI 块，task-dtc34；6：库里的东西写成链接，task-3e53q；7：前置知识标记，功能小三件）
-    expect(AGENT_VERSION).toBe(9)
+    // 系统提示改了：AI 对话的旧会话不再接着用（3：改了开着的文件编辑器当场换，2026-11-21；4：回答的语言照每条消息开头的【语言】，task-zojmg；5：AI 块，task-dtc34；6：库里的东西写成链接，task-3e53q；7：前置知识标记，功能小三件；10：讲解分步说人话、回答里出图，task-5rk3i；11：图里排公式用软件自带的 KaTeX，task-5rk3i）
+    expect(AGENT_VERSION).toBe(11)
+    expect(AGENT_SYSTEM).toContain('【出图】')
+    expect(AGENT_SYSTEM).toContain('var(--cn-c1)')
+    // 图里排公式：调用全局的 katex，不自己引文件
+    expect(AGENT_SYSTEM).toContain("katex.render('C = 0.1', el)")
+    expect(AGENT_SYSTEM).toContain('不要写 <script src>、<link> 去引 KaTeX')
     // 待办默认提醒（2026-11-24）：带钟点的待办默认写 🔔 准时，说了提前多久照说的写
     expect(AGENT_SYSTEM).toContain('带钟点的默认写「🔔 准时」')
     expect(AGENT_SYSTEM).toContain('🔔 提前30分钟')

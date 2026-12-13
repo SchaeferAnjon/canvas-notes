@@ -3,7 +3,8 @@
 // CN-122：书摘标题下一行摘要「书摘 · 作者 · 微信读书 N 条划线 · 同步于今天 21:25」。
 import { readProps } from '@cn/format'
 import { describe, expect, it } from 'vitest'
-import { type BookSync, bookFile, bookMeta, type Mark, mergeBook, OLD_WEREAD_FOLDER, syncedText, type Thought, WEREAD_FOLDER } from '../src/shared/plugins/weread'
+import { type BookSync, bookFile, type Mark, mergeBook, OLD_WEREAD_FOLDER, syncedText, type Thought, WEREAD_FOLDER } from '../plugins/weread/shared'
+import { bookMeta } from '../src/shared/book-digest'
 
 const BOOK = { bookId: '900001', title: '思考，快与慢', author: '丹尼尔·卡尼曼' }
 const URL = 'https://weread.qq.com/web/reader/abc'

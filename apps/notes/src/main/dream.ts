@@ -32,6 +32,7 @@ import { entryHome, inboxFolders, isFolderNote, nativeVault, needsConfirm, type 
 import { isEntryPage } from '../shared/wiki-entry'
 import { rolesAt } from './dream-roles'
 import { atomicWrite } from '@cn/atomic'
+import { promptNow, withCustom } from './personal'
 
 /** 梦游默认能动的：收件箱、阅读（微信读书同步的书摘 2026-11-18 起在这里）、剪藏、周记；设置 › 梦游 里能改 */
 export const DREAM_FOLDERS = DEFAULT_DREAM.folders
@@ -44,9 +45,8 @@ const allowedDefault = (p: string) => inDreamFolders(DEFAULT_DREAM, p)
 
 export type Ask = (system: string, prompt: string) => Promise<string>
 
-// ui-text-keep：写给 AI 的提示词，不在界面上
-const SYSTEM = `你是 ${BRAND.name} 笔记软件的「梦游」：夜里替一个人整理笔记。
-用中文，平实、直接。只根据给你的内容回答，不编造。`
+/** 梦游的系统提示：设置 › 个性化「梦游」那一段（能改、能关），后面接自定义指令（「用于」勾着梦游时） */
+const dreamSystem = () => withCustom(promptNow('dream'), 'dream')
 
 export interface DreamOptions {
   /** 库的根目录（用户正在用的工作目录） */
@@ -268,7 +268,7 @@ export async function runDream(o: DreamOptions): Promise<DreamReport> {
             .join('\n\n')
           const reply = (
             await ask(
-              SYSTEM,
+              dreamSystem(),
               `命令：本周小结\n周：${week}\n\n这周有 ${commits.length} 次提交，改到下面这些笔记。用三到五句话写一段本周小结：这周主要在做什么、定下了什么、还有什么没整理。只输出这段话。\n\n${list}`,
             )
           ).trim()
@@ -418,7 +418,7 @@ export async function runDream(o: DreamOptions): Promise<DreamReport> {
         // 一批多少条、同时问几批能用环境变量调（导几百条时试）
         const entries = inboxAll.map((p) => inboxEntry(p, texts.get(p)))
         const stays: FileStay[] = []
-        const plans = await planInBatches(entries, placesOf(allFiles, rows), (p) => ask(SYSTEM, p), (n) => report.notes.push(n), mode, {
+        const plans = await planInBatches(entries, placesOf(allFiles, rows), (p) => ask(dreamSystem(), p), (n) => report.notes.push(n), mode, {
           batch: Number(process.env.CN_DREAM_BATCH) || FILE_BATCH,
           parallel: Number(process.env.CN_DREAM_PARALLEL) || 3,
           stays,
@@ -838,7 +838,7 @@ export async function redo(root: string, r: DreamReportInternal, ids: string[], 
   // 去处照梦游那晚的分法（旧报告没存：照收件箱的推断）
   const rows = r.roleRows ?? (await rolesAt(wt, files, new Map())).rows
   const places = placesOf(files, rows)
-  const reply = await ask(SYSTEM, redoPrompt(text, current, places))
+  const reply = await ask(dreamSystem(), redoPrompt(text, current, places))
   const plans = parsePlan(reply, current.map((c) => c.path), { places, stay: true })
   let changed = 0
   for (const plan of plans) {

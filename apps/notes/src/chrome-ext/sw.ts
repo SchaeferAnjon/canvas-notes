@@ -364,7 +364,7 @@ async function onMessage(msg: ToSw, sender: { tab?: Tab }): Promise<unknown> {
   }
 }
 
-/** 交给画布笔记的课程笔记插件（renderer/plugins/course-notes/chrome.ts） */
+/** 交给画布笔记的课程笔记插件（plugins/course-notes/app/chrome.ts） */
 async function course(method: string, args: unknown[]): Promise<{ value: unknown } | { error: string }> {
   const r = await call('/course', { body: { method, args }, ms: 60_000 })
   return r?.status === 200 ? { value: r.body.value ?? null } : { error: whyOf(r) }

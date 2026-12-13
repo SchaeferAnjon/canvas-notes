@@ -8,7 +8,7 @@ import { codiconEl } from '@cn/design'
 import { Facet } from '@codemirror/state'
 import { type EditorView, WidgetType } from '@codemirror/view'
 import { app } from './ctx/actions'
-import { HTML_SANDBOX, vaultUrl } from './reading/html-frame'
+import { followTheme, HTML_SANDBOX, keepHome, themeUrl, vaultUrl } from './reading/html-frame'
 import './viz-embed.css'
 
 /** 这份 HTML 在哪看、点放大开哪里（文档里是库里那份；梦游对照里是梦游分支上那份） */
@@ -75,6 +75,23 @@ function byOf(path: string, pending: boolean): Promise<string> {
   return p
 }
 
+/**
+ * 嵌着的可视化那个小框（笔记里、白板卡上共用，task-5rk3i 白板卡也认网页嵌入）：没有来源的沙箱，?fit 跟着那一页的高（160 到 560，再高在里面滚），
+ * ?theme 送进软件的主题（深色主题里不再垫一大块白底，AI 画的图用 --cn-* 颜色）。dispose 在拿掉时调
+ */
+export function vizFrame(src: string, title: string, changed?: () => void): { frame: HTMLIFrameElement; dispose(): void } {
+  const frame = document.createElement('iframe')
+  frame.setAttribute('sandbox', HTML_SANDBOX)
+  frame.title = title
+  frame.src = themeUrl(fitSrc(src))
+  // 先 240 高，那一页报了自己多高再跟着变
+  frame.style.height = '240px'
+  const unfitNow = fitFrame(frame, 160, 560, changed)
+  const untheme = followTheme(frame)
+  const unhome = keepHome(frame)
+  return { frame, dispose: () => (unfitNow(), untheme(), unhome()) }
+}
+
 export class VizWidget extends WidgetType {
   constructor(
     /** 库里的路径 */
@@ -107,14 +124,9 @@ export class VizWidget extends WidgetType {
     card.className = 'vz'
     const body = document.createElement('div')
     body.className = 'vz-b'
-    const frame = document.createElement('iframe')
-    frame.setAttribute('sandbox', HTML_SANDBOX)
-    frame.title = this.alt || this.name
-    frame.src = fitSrc(this.src)
-    // 先 240 高，那一页报了自己多高再跟着变（160 到 560，再高的在里面滚）
-    frame.style.height = '240px'
-    unfit.set(wrap, fitFrame(frame, 160, 560, () => view.requestMeasure()))
-    body.appendChild(frame)
+    const f = vizFrame(this.src, this.alt || this.name, () => view.requestMeasure())
+    unfit.set(wrap, f.dispose)
+    body.appendChild(f.frame)
     card.append(this.head(view), body)
     wrap.appendChild(card)
     return wrap

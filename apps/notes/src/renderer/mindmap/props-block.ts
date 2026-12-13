@@ -8,7 +8,7 @@
 import { aiFilled, HIDDEN_KEYS, readProps, type Prop } from '@cn/format'
 import { type EditorState, Facet, type Range, StateField } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, WidgetType } from '@codemirror/view'
-import { bookMeta } from '../../shared/plugins/weread'
+import { bookMeta } from '../../shared/book-digest'
 import { type Hidden, hiddenOk, hiddenSyntax } from '../hidden-syntax'
 import { t } from '../../shared/i18n'
 

@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest'
 
 const SRC = join(__dirname, '../src')
 // 插件自己的快捷键定义（默认键，同命令表本身；插件的键 id 不能进命令表，test/plugin-frame.test.ts 查）
-const SKIP = new Set(['shared/cmd-table.ts', 'shared/cmd-keys.ts', 'renderer/keys.ts', 'preload/page-keys.ts', 'renderer/plugins/clip/keys.ts', 'renderer/plugins/bookmarks/keys.ts'])
+const SKIP = new Set(['shared/cmd-table.ts', 'shared/cmd-keys.ts', 'renderer/keys.ts', 'preload/page-keys.ts', '../plugins/clip/app/keys.ts', '../plugins/bookmarks/app/keys.ts'])
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((n) => {
@@ -39,7 +39,8 @@ const FKEY = /\b(?:data-key|keys)=["']F\d/
 describe('界面上写着的键都从命令表取', () => {
   it('界面、主进程、预加载里注释以外没有写死的组合键、加速键、data-key', () => {
     const bad: string[] = []
-    for (const p of [...files(join(SRC, 'renderer')), ...files(join(SRC, 'main')), ...files(join(SRC, 'preload')), ...files(join(SRC, 'shared'))]) {
+    // 照规范写的自带插件（apps/notes/plugins）一起扫：插件界面上写的键也从命令表取（ctx.keys）
+    for (const p of [...files(join(SRC, 'renderer')), ...files(join(SRC, 'main')), ...files(join(SRC, 'preload')), ...files(join(SRC, 'shared')), ...files(join(SRC, '..', 'plugins'))]) {
       const rel = relative(SRC, p)
       // 中文表、英文表（shared/i18n/）是命令表里那几句的原句和译文，源头已经查过
       if (SKIP.has(rel) || rel.startsWith('shared/i18n/')) continue

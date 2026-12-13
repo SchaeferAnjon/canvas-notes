@@ -2,6 +2,7 @@
  * 库里一个文件、一个文件夹的右键菜单（DESIGN.v3 9.2）：左栏的笔记、全部笔记、归档、目录树、首页和文件夹首页里列出的笔记，
  * 还有文档标签条右端的「更多」，都是这一份。
  */
+import { openUsed } from '../settings/jump'
 import { fixedFolder } from '../../shared/files'
 import { accelFor } from '../keys'
 import { folderPinKey } from '../../shared/left'
@@ -94,6 +95,8 @@ export function folderMenu(folder: string, on: { rename?(): void; newFolder?(): 
     pinItem(pinned, folderPinKey(folder), on.tree),
     onLeft ? { label: t('从图标栏移除'), run: () => a.takeOffLeft(folder) } : { label: t('添加到图标栏'), run: () => a.putOnLeft(folder) },
     on.look && { label: t('更改图标和颜色…'), run: () => on.look!() },
+    // 文件夹指令（task-9pkxa）：在这个文件夹里提问时加在自定义指令后面；打开 设置 › 个性化 这个文件夹那一页
+    { label: t('文件夹指令…'), run: () => openUsed(`folder:${folder}`) },
     '-',
     !fixed && on.rename && { label: t('重命名…'), accel: accelFor('rename'), run: () => on.rename!() },
     !fixed && targets.length > 0 && (on.tree ? { label: t('移到…'), run: () => on.tree!.moveTo() } : { label: t('移到'), submenu: targets }),

@@ -232,6 +232,8 @@ test('读 PDF：旁支写成 [!side] 挂在被问那条回答下面，「笔记�
     await page.mouse.down()
     await page.mouse.move(r.x + r.width * 0.42, r.y + r.height * 0.135, { steps: 6 })
     await page.mouse.up()
+    // 框好以后「给我讲解一下」是等框的图截好才填进问框的：填进来之前按回车是空框，什么都不发（机器忙、跑打好的包时常撞上）
+    await expect(reading(page).getByRole('textbox', { name: '问 AI' })).toHaveValue('给我讲解一下')
     await reading(page).getByRole('textbox', { name: '问 AI' }).press('Enter')
     await expect(reading(page).getByTestId('ai-noted').first()).toHaveAttribute('data-state', 'done', { timeout: 20_000 })
     const side = await sideOnLast(page, '为什么是这样？')

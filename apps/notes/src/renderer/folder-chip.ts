@@ -10,7 +10,7 @@ import { Decoration, type DecorationSet, EditorView, WidgetType } from '@codemir
 import { app } from './ctx/actions'
 import { showMenu } from './ctx/menu'
 import { moveMenu } from './ctx/move-menu'
-import { isBookDigest } from '../shared/plugins/weread'
+import { isBookDigest } from '../shared/book-digest'
 import { headingOf } from './title-follow'
 import { when } from '../shared/when'
 import { folderLabel } from './vault-name'

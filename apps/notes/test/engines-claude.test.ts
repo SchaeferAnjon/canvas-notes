@@ -109,13 +109,13 @@ describe('Claude Code 引擎（claude -p 命令行）', () => {
     expect(args).not.toContain('--effort')
   })
 
-  it('CN-89 读 PDF 讲解：留 Claude Code 自己的系统提示，读 PDF 那几条用 --append-system-prompt 附在后面；读用户自己的设置（带上 CLAUDE.md）但关掉 hooks；MCP 只接我们给的', async () => {
+  it('CN-89 读 PDF 讲解：留 Claude Code 自己的系统提示，读 PDF 那几条用 --append-system-prompt 附在后面；不读用户写给终端的设置（CLAUDE.md，task-9pkxa 已定 8），关掉 hooks；MCP 只接我们给的', async () => {
     const args = claudeArgs({ system: '读 PDF 那几条', appendSystem: true, keepSession: true, effort: 'high' })
     const at = (f: string) => args[args.indexOf(f) + 1]
     expect(at('--append-system-prompt')).toBe('读 PDF 那几条')
     expect(args).not.toContain('--system-prompt')
-    expect(at('--setting-sources')).toBe('user')
-    expect(args).not.toContain('--setting-sources=')
+    expect(args).toContain('--setting-sources=')
+    expect(args).not.toContain('user')
     expect(JSON.parse(at('--settings')!)).toEqual({ disableAllHooks: true })
     expect(args).toContain('--strict-mcp-config')
     expect(at('--effort')).toBe('high')
@@ -130,7 +130,7 @@ describe('Claude Code 引擎（claude -p 命令行）', () => {
     expect(agent).not.toContain('--settings')
     // 真跑一次假的 claude：这几样一路到了命令行上
     const r = await claude().run({ tools: false, keepSession: true, appendSystem: true, effort: 'high' })
-    expect(r.text).toContain('设置 读 user；只接我们的 MCP 是；')
+    expect(r.text).toContain('设置 不读；只接我们的 MCP 是；')
     expect(r.text).toContain('系统提示 undefined；')
     expect(r.text).toContain('effort high；附加系统提示 系统提示：做个好助手；额外设置 {"disableAllHooks":true}；')
   })
@@ -247,15 +247,18 @@ describe('Claude Code 引擎（claude -p 命令行）', () => {
     expect(r.text).toContain('禁止 AskUserQuestion；权限 bypassPermissions；设置 不读；只接我们的 MCP 是；')
     expect(r.text).toContain('系统提示 undefined；')
     expect(r.text).toContain('附加系统提示 系统提示：做个好助手；')
+    // Claude Code 自己的自动记忆关掉（task-9pkxa）：记忆只走软件那一套（库里的记忆.md）
+    expect(r.text).toContain('自动记忆 关；')
   })
 
-  it('全能模式（读 PDF）：照 CN-89 读用户自己的设置（CLAUDE.md）、关掉 hooks，再放开权限；全能关着的读 PDF 也接我们的 MCP（库里新建、改名、挪、删），只读翻库里', async () => {
+  it('全能模式（读 PDF）：不读用户写给终端的设置（task-9pkxa）、关掉 hooks，再放开权限；全能关着的读 PDF 也接我们的 MCP（库里新建、改名、挪、删），只读翻库里', async () => {
     const mcp = { url: 'http://x/mcp', token: 't', tools: ['note_create'] }
     const omni = claudeArgs({ system: '讲解的', appendSystem: true, keepSession: true, omni: true, mcp }, undefined, '/tmp/m.json')
     const at = (a: string[], f: string) => a[a.indexOf(f) + 1]
     expect(at(omni, '--permission-mode')).toBe('bypassPermissions')
     expect(at(omni, '--append-system-prompt')).toBe('讲解的')
-    expect(at(omni, '--setting-sources')).toBe('user')
+    expect(omni).toContain('--setting-sources=')
+    expect(omni).not.toContain('user')
     expect(JSON.parse(at(omni, '--settings')!)).toEqual({ disableAllHooks: true })
     expect(omni).toContain('--strict-mcp-config')
     expect(omni).not.toContain('--tools')
@@ -264,7 +267,7 @@ describe('Claude Code 引擎（claude -p 命令行）', () => {
     expect(at(shut, '--tools')).toBe('Read,Glob,Grep')
     expect(at(shut, '--allowedTools')).toBe('mcp__canvas__note_create')
     expect(at(shut, '--disallowedTools')).toBe('Bash,Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch,Task')
-    expect(at(shut, '--setting-sources')).toBe('user')
+    expect(shut).toContain('--setting-sources=')
     expect(at(shut, '--max-turns')).toBe('40')
   })
 

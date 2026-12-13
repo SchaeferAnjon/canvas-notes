@@ -1,6 +1,6 @@
 // 课程笔记（task-29yit）两边共用的那一份：估计怎么算、一行的状态、停了以后还剩几项、时长和用量怎么写
 import { describe, expect, it } from 'vitest'
-import { type CourseItem, type CourseJob, emptyNote, estimate, fmtMin, fmtTokens, leftOf, modelCost, rowState, stepName } from '../src/shared/course-notes'
+import { type CourseItem, type CourseJob, emptyNote, estimate, fmtMin, fmtTokens, leftOf, modelCost, rowState, stepName } from '../plugins/course-notes/shared'
 
 const v = (id: string, min: number): CourseItem => ({ id, kind: 'video', title: id, min, url: `https://x/${id}` })
 const lab = (id: string): CourseItem => ({ id, kind: 'lab', title: id, min: 60, url: `https://x/${id}` })

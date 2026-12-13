@@ -22,6 +22,7 @@ import * as Reading from '../reading/store'
 import { ipcOn } from '../crash/ipc'
 import { holdKeys } from '../focus-hold'
 import { newMsgId } from '../msg-id'
+import { figsInline } from '../ai-fig'
 
 const errText = (e: unknown) => String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
@@ -288,7 +289,8 @@ export async function askCardQuestion(text: string, pick: VisionPick, pageUrl = 
         key: readKey(`web:${pageUrl || c.url}`),
         msg: id,
         q,
-        a: r.answer,
+        // 回答里的图（```svg、```html，视频问框也出图了，task-9pkxa）：同 AI 对话、读 PDF 记一问，先存成库里的 .html，原来的位置写一行嵌入
+        a: await figsInline(r.answer, note),
         by: withoutEffort(r.by),
         ...(first && r.image ? { crop: { path: r.image } } : {}),
         src: webSrc(note, `▶ ${fmtTime(r.t)} · ${c.title}`, v ? timeUrl(v, r.t) : c.url),

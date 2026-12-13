@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from 'react'
 import { type EngineId, type EngineInfo, PARALLEL_DEFAULT, PARALLEL_MAX } from '../shared/agent'
 import { type AiFeature, type AiPick, type AiPrefs, CLAUDE_DEFAULT, DEFAULT_EFFORT, findModel, pickLabel } from '@cn/ai-engines/shared'
 import type { AiPrefsView } from '../shared/api'
-import { ENGINES as TR_ENGINES, normalizeTranslate, type TranslateSettings, type TrEngineId } from '../shared/plugins/translate'
+import { ENGINES as TR_ENGINES, normalizeTranslate, type TranslateSettings, type TrEngineId } from '@cn/plugin-api/translate'
 import { AiPicker, engineFamily, type Family, type PickerValue } from '@cn/ai-chat/ai-picker'
 import { EngineRows } from './settings-engines'
 import { SourceRows } from './settings-sources'
@@ -340,7 +340,6 @@ export function AiSettingsPage(props: SettingsProps) {
             ))}
           </select>
         </Row>
-        <PromptRow />
       </Group>
 
       <CiteGroup {...props} />
@@ -389,46 +388,5 @@ function CiteGroup(props: SettingsProps) {
         <textarea className="sa-fld" aria-label={t('不识别的名称')} placeholder={t('比如：周报')} value={skip} rows={3} onChange={(e) => setSkip(e.currentTarget.value)} onBlur={save} />
       </Row>
     </Group>
-  )
-}
-
-/** 给AI的长期说明：整行宽的框，离开框（或关上设置）时存，AI 对话和读 PDF 每一问都带上 */
-function PromptRow() {
-  const t = useT()
-  const said = useSaid()
-  const [text, setText] = useState<string | null>(null)
-  const saved = useRef('')
-  const now = useRef('')
-  useEffect(() => {
-    void window.cn.aiPrompt().then((s) => {
-      saved.current = s
-      now.current = s
-      setText(s)
-    })
-    // 打着字就关上设置：照样存
-    return () => {
-      if (now.current !== saved.current) void window.cn.aiSetPrompt(now.current)
-    }
-  }, [])
-  const save = () => {
-    if (now.current === saved.current) return
-    saved.current = now.current
-    void window.cn.aiSetPrompt(now.current).then(() => said.say(now.current.trim() ? t('已保存 · 给 AI 的长期说明：下一问起都带上') : t('已保存 · 给 AI 的长期说明为空，不再附带')))
-  }
-  return (
-    <Row id="prompt" full>
-      <textarea
-        className="sa-fld"
-        aria-label={t('自定义指令')}
-        placeholder={t('例如：用中文回答，先说结论')}
-        value={text ?? ''}
-        disabled={text === null}
-        onChange={(e) => {
-          now.current = e.currentTarget.value
-          setText(e.currentTarget.value)
-        }}
-        onBlur={save}
-      />
-    </Row>
   )
 }

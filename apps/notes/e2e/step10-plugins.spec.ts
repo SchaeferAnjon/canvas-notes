@@ -182,7 +182,11 @@ test('翻译：按钮开、段落下出现译文（跳过代码、导航、按�
     // 插件面板里关掉翻译：按钮没了，选区工具条上也没有「翻译」
     await webMore(page, '插件')
     const panel = page.getByRole('dialog', { name: '插件' })
-    await expect(panel.getByRole('list', { name: '内置插件' }).getByRole('listitem')).toHaveText([/剪藏.*读笔记 · 写笔记 · 联网 · 读改当前网页/, /视频.*读改当前网页 · 联网 · 写笔记/, /翻译.*读改当前网页 · 联网/, /拦广告.*读改当前网页 · 联网/, /微信读书.*读改当前网页 · 联网/, /书签管家.*写笔记/, /课程笔记.*读笔记 · 写笔记 · 联网 · 读改当前网页/])
+    // 插件页做法 1（task-ubzwo）：每张卡片的能力小块是两组（网页、画布笔记），图标加文字；只有拦广告只动网页
+    const cards = panel.getByRole('list', { name: '内置插件' }).getByRole('listitem')
+    await expect(cards.locator('b')).toHaveText([/^剪藏/, /^视频/, /^翻译/, /^拦广告/, /^微信读书/, /^书签管家/, /^课程笔记/])
+    for (const [name, caps] of [['剪藏', ['网页', '画布笔记']], ['视频', ['网页', '画布笔记']], ['翻译', ['网页', '画布笔记']], ['拦广告', ['网页']], ['微信读书', ['网页', '画布笔记']], ['书签管家', ['网页', '画布笔记']], ['课程笔记', ['网页', '画布笔记']]] as const)
+      await expect(cards.filter({ has: page.locator('b', { hasText: name }) }).locator('[data-cap]')).toHaveText([...caps])
     await panel.getByRole('switch', { name: '启用 翻译' }).click()
     await expect(panel.getByRole('switch', { name: '启用 翻译' })).toHaveAttribute('aria-checked', 'false')
     await expect(trIcon(page)).toHaveCount(0)
@@ -214,8 +218,8 @@ test('书签管家：地址栏的星星收藏当前页并开小卡（改标题�
   try {
     await openWeb(page, `${base}/b`)
     // 书签的入口：地址框右端的星标（照 Chrome，task-xk3cn）、「⋯ › 加书签」，和插件那排里书签管家那一颗（task-0cdg7 做成自带插件，小窗另有一条 e2e/plug6-bookmarks.spec.ts）
-    // 380 宽时它排在最后、收在拼图里（按钮还在那一排，藏着）
-    await expect(web(page).getByRole('toolbar', { name: '插件按钮' }).locator('[data-plugin="bookmarks"]')).toHaveCount(1)
+    // 书签管家默认两处都不放（task-ubzwo 设计页分工 A：靠地址框的星标和新标签页），网页栏那一排、拼图里都没有它
+    await expect(web(page).getByRole('toolbar', { name: '插件按钮' }).locator('[data-plugin="bookmarks"]')).toHaveCount(0)
     await expect(web(page).getByTestId('web-row1').locator('.addr').getByRole('button', { name: '为此标签页添加书签' })).toBeVisible()
     const btn = { click: async () => (await starItem(page)).click() }
     const item = await starItem(page)

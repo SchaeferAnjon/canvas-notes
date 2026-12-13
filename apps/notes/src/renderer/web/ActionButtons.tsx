@@ -11,8 +11,9 @@ import type { ActionState, ExtensionInfo } from '../../shared/web-api'
 import { t as tNow } from '../../shared/i18n'
 import { ipcOn } from '../crash/ipc'
 import { runOwnAction, useOwnActions } from '../plugins'
-import { pluginInfo, webHost } from '../plugins/host'
-import { openPluginSettings } from '../plugins/settings-page'
+import { OwnPlaceMenu, OwnPuzzleRows } from '../plugins/bar'
+import { webHost } from '../plugins/host'
+import { migrateUnpinned } from '../plugins/place'
 import { MenuItem, Popover } from '../shell/Shell'
 
 const UNPIN_KEY = 'cn.unpinnedActions'
@@ -51,6 +52,23 @@ export function togglePin(id: string) {
     // 存不下只是下次不记得
   }
   pinSubs.forEach((f) => f())
+}
+
+/**
+ * 以前自带插件取消固定也记在这一份里（和 Chrome 插件一起）：现在自带插件放在哪记在设置里（plugins/place.ts）。
+ * 把这一份里自带插件的拿出来交给那边搬成「收进拼图」，这里不再留（不然以后 Chrome 插件一改，又写回去）
+ */
+function takeOwnUnpinned(own: readonly string[]) {
+  const mine = unpinned.filter((id) => own.includes(id))
+  if (!mine.length) return
+  unpinned = unpinned.filter((id) => !own.includes(id))
+  try {
+    localStorage.setItem(UNPIN_KEY, JSON.stringify(unpinned))
+  } catch {
+    // 存不下：下次开软件再搬一次，结果一样
+  }
+  pinSubs.forEach((f) => f())
+  migrateUnpinned(mine)
 }
 
 export function useActions(): ActionState[] {
@@ -117,6 +135,7 @@ export function ActionButtons({ tabId, children, onManage, onOpen }: { tabId: nu
   const ref = useRef<HTMLDivElement>(null)
   const [fit, setFit] = useState(99)
   const own = useOwnActions()
+  useEffect(() => takeOwnUnpinned(own.map((p) => p.id)), [own])
   const [puzzle, setPuzzle] = useState<HTMLElement | null>(null)
   const [ctx, setCtx] = useState<{ id: string; el: HTMLElement } | null>(null)
   const pinned = actions.filter((a) => !off.includes(a.id))
@@ -176,25 +195,8 @@ export function ActionButtons({ tabId, children, onManage, onOpen }: { tabId: nu
   )
   /** 一颗插件叫什么：和插件面板同一个名字（照界面语言从 _locales 取的，main/web/chrome-data.ts 的 localizedName）；面板还没回来时先用库给的 */
   const nameOf = (a: ActionState) => info.get(a.id)?.name ?? a.title
-  /** 我们自己的插件那一颗的右键：名字、设置（有设置整页的）、固定 / 取消固定、管理插件（照 Chrome 插件那一颗） */
-  const ownMenu = (id: string) => {
-    const p = own.find((x) => x.id === id)
-    if (!p) return null
-    const isOff = off.includes(id)
-    const close = () => (setCtx(null), setPuzzle(null))
-    return (
-      <>
-        <div className="wact-ctxh">
-          <b className="truncate">{tNow(pluginInfo(id)?.name ?? id)}</b>
-          <span className="num">内置</span>
-        </div>
-        {p.settingsPages && <MenuItem icon="settings-gear" label={'设置'} onClick={() => (close(), openPluginSettings(id))} />}
-        <MenuItem icon={isOff ? 'pin' : 'pinned'} label={isOff ? '固定' : '取消固定'} onClick={() => (togglePin(id), setCtx(null))} />
-        <div className="ms" />
-        <MenuItem icon="extensions" label={'管理插件'} onClick={() => (close(), onManage())} />
-      </>
-    )
-  }
+  /** 我们自己的插件那一颗的右键：名字、设置、五种放法、管理插件（plugins/bar.tsx，顶栏上那一颗同一张） */
+  const ownMenu = (id: string) => <OwnPlaceMenu id={id} onClose={() => (setCtx(null), setPuzzle(null))} onManage={onManage} />
   const menuOf = (id: string) => {
     if (id.startsWith('own:')) return ownMenu(id.slice(4))
     const a = actions.find((x) => x.id === id)
@@ -253,31 +255,16 @@ export function ActionButtons({ tabId, children, onManage, onOpen }: { tabId: nu
       {puzzle && (
         <Popover anchor={puzzle} label="插件" className="wact-pop" align="end" gap={6} onClose={() => setPuzzle(null)}>
           <div className="mh">插件</div>
-          {/* 我们自己的插件在前（全部列着，右边图钉固定 / 取消固定）：点了和点网页栏上那一颗一样；收进来的、取消固定的小窗贴着拼图开 */}
-          {own.map((p) => {
-            const name = tNow(pluginInfo(p.id)?.name ?? p.id)
-            const pin = !off.includes(p.id)
-            return (
-              <div key={'own-' + p.id} className="pr" role="none" onContextMenu={(e) => (e.preventDefault(), setCtx({ id: 'own:' + p.id, el: e.currentTarget }))}>
-                <button
-                  className="mi prun"
-                  role="menuitem"
-                  aria-label={name}
-                  onClick={() => {
-                    setPuzzle(null)
-                    const h = webHost()
-                    runOwnAction(p, h?.page() ?? null, false, (id) => h?.openPopup(id))
-                  }}
-                >
-                  {p.logo && <p.logo size={18} />}
-                  <span className="truncate">{name}</span>
-                </button>
-                <button className={'ppin' + (pin ? ' on' : '')} aria-label={`${pin ? '取消固定' : '固定'} ${name}`} aria-pressed={pin} data-tip={pin ? '取消固定' : '固定'} data-side="left" onClick={() => togglePin(p.id)}>
-                  <Codicon name={pin ? 'pinned' : 'pin'} size={14} />
-                </button>
-              </div>
-            )
-          })}
+          {/* 我们自己的插件在前（没隐藏的都列着，右边图钉是固定到网页栏）：点了和点网页栏上那一颗一样；收进来的、取消固定的小窗贴着拼图开 */}
+          <OwnPuzzleRows
+            bar="web"
+            onRun={(p) => {
+              setPuzzle(null)
+              const h = webHost()
+              runOwnAction(p, h?.page() ?? null, false, (id) => h?.openPopup(id))
+            }}
+            onMenu={(id, el) => setCtx({ id: 'own:' + id, el })}
+          />
           {actions.map((a) => {
             const pin = !off.includes(a.id)
             const name = nameOf(a)

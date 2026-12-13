@@ -2,6 +2,7 @@
 
 import type { Material } from './materials'
 import type { Mention } from '@cn/ai-chat/mentions'
+import type { AnswerUsed, Remembered } from '@cn/ai-chat/host'
 import type { ActLines, ActTally } from './ai-act'
 import type { AiCommitFailed, CommitInfo } from './api'
 import type { NoteTarget } from './ai-note'
@@ -117,6 +118,10 @@ export interface TurnResult {
   moved?: Record<string, string>
   /** 这一轮 AI 写进笔记、库里找不到的链接（task-r79us）：回答下面标出来，不悄悄丢掉 */
   missing?: { path: string; label: string; href: string }[]
+  /** 这一问带了什么（设置 › 个性化）：回答头「指令 N · 记忆 N」 */
+  used?: AnswerUsed
+  /** 这一轮 AI 记下的记忆：回答下面「已记住：……」 */
+  remembered?: Remembered[]
 }
 
 /** 存在软件设置目录里的一条消息（不进库） */
@@ -135,6 +140,10 @@ export interface StoredMsg {
   engine?: EngineId
   /** 哪家哪个模型答的（「Claude Code · Opus 5.5」，CN-54） */
   by?: string
+  /** 这一问带了什么（回答头「指令 N · 记忆 N」，点开看） */
+  used?: AnswerUsed
+  /** 这一轮 AI 记下的（回答下面「已记住：……  撤销 · 管理」） */
+  remembered?: Remembered[]
   read?: string
   error?: string
   done?: string
@@ -213,7 +222,7 @@ export interface SideTurnRequest {
  * 主进程请界面做的事（只有界面拿得到的东西：编辑器、标签、右栏）。
  * closeTabs：AI 要删这篇 / 这个文件夹，开着的标签先关（编辑器接着存字会把删掉的建回来）；moved：AI 改了名、挪了，标签和编辑器跟过去
  */
-export type BridgeOp = 'saveAll' | 'context' | 'openWeb' | 'openWide' | 'webPages' | 'measure' | 'docRead' | 'docInsert' | 'docReplace' | 'onScreen' | 'accent' | 'closeTabs' | 'moved' | 'clipDest'
+export type BridgeOp = 'saveAll' | 'context' | 'openWeb' | 'openWide' | 'webPages' | 'measure' | 'docRead' | 'docInsert' | 'docReplace' | 'onScreen' | 'accent' | 'closeTabs' | 'moved' | 'clipDest' | 'pairSite'
 
 /**
  * AI 动手看得见（DESIGN.v3 2.3）：主进程发给界面的 ai:act。

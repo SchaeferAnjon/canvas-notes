@@ -259,33 +259,33 @@ test('不是课程网页只说原因；设置整页五页各打开一次、改�
     await model.selectOption(opts.find((v) => v.startsWith('claude:'))!)
     await set.getByRole('switch', { name: '写完后核对字幕' }).click()
     await expect.poll(state).toMatchObject({ model: opts.find((v) => v.startsWith('claude:')), check: false })
-    // 写作规范：默认那一份；改一句存下；恢复默认回去
+    // 写作规范：和设置 › 个性化「课程笔记写作规范」同一张表、同一个文件（task-9pkxa，存在库里 .canvas-notes/AI/提示词/）；默认那一份；改一句存下；恢复默认回去
     await nav.getByRole('button', { name: '写作规范' }).click()
-    const spec = set.getByRole('textbox', { name: '写作规范' })
+    const spec = set.getByRole('textbox', { name: '课程笔记写作规范' })
     await expect(spec).toHaveValue(/^课程笔记是快速查阅和复习用的索引/)
     await expect(set.getByRole('button', { name: '恢复默认' })).toBeDisabled()
     await spec.click()
     await page.keyboard.press('Meta+ArrowDown')
     await page.keyboard.type('\n5. 每段最多三个术语。')
     await nav.getByRole('button', { name: '估计' }).click()
-    const specFile = join(run.userData, 'plugins', 'course-notes', 'spec.txt')
+    const specFile = join(run.vault, '.canvas-notes', 'AI', '提示词', '课程笔记写作规范.md')
     await expect.poll(() => (existsSync(specFile) ? readFileSync(specFile, 'utf8') : '')).toContain('5. 每段最多三个术语。')
     // 估计：怎么算写着
     await expect(set.getByRole('group', { name: '估计怎么算' })).toContainText('时间和用量各加三成')
     await nav.getByRole('button', { name: '写作规范' }).click()
-    await expect(set.getByRole('textbox', { name: '写作规范' })).toHaveValue(/5\. 每段最多三个术语。/)
+    await expect(set.getByRole('textbox', { name: '课程笔记写作规范' })).toHaveValue(/5\. 每段最多三个术语。/)
     await set.getByRole('button', { name: '恢复默认' }).click()
-    await expect(set.getByRole('textbox', { name: '写作规范' })).not.toHaveValue(/每段最多三个术语/)
-    await expect.poll(() => readFileSync(specFile, 'utf8')).toBe('')
+    await expect(set.getByRole('textbox', { name: '课程笔记写作规范' })).not.toHaveValue(/每段最多三个术语/)
+    await expect.poll(() => existsSync(specFile)).toBe(false)
     // 再改一次留着，看重开以后还在
-    await set.getByRole('textbox', { name: '写作规范' }).click()
+    await set.getByRole('textbox', { name: '课程笔记写作规范' }).click()
     await page.keyboard.press('Meta+ArrowDown')
     await page.keyboard.type('\n6. 重开以后还在。')
     // 关于：版本、Chrome 扩展程序那一行（链接到 设置 › Chrome 扩展程序，点了跳过去在 chrome-ext.spec.ts 里真点）、权限四条
     await nav.getByRole('button', { name: '关于' }).click()
     await expect(set.getByRole('button', { name: '打开 设置 › Chrome 扩展程序' })).toBeVisible()
     await expect(set.getByRole('group', { name: '权限' }).locator('.sa-row')).toHaveCount(4)
-    await expect.poll(() => readFileSync(specFile, 'utf8')).toContain('6. 重开以后还在。')
+    await expect.poll(() => (existsSync(specFile) ? readFileSync(specFile, 'utf8') : '')).toContain('6. 重开以后还在。')
 
     // 重开软件：设置都还在，小窗「保存到」跟着变、阅读默认没勾
     await run.close({ keep: true })
@@ -306,7 +306,7 @@ test('不是课程网页只说原因；设置整页五页各打开一次、改�
     await pop(p2).getByRole('button', { name: '课程笔记 设置' }).click()
     const set2 = p2.getByRole('dialog', { name: '课程笔记', exact: true })
     await set2.getByRole('navigation').getByRole('button', { name: '写作规范' }).click()
-    await expect(set2.getByRole('textbox', { name: '写作规范' })).toHaveValue(/6\. 重开以后还在。/)
+    await expect(set2.getByRole('textbox', { name: '课程笔记写作规范' })).toHaveValue(/6\. 重开以后还在。/)
     await set2.getByRole('navigation').getByRole('button', { name: '常规' }).click()
     await expect(set2.getByRole('combobox', { name: '同时生成' })).toHaveValue('1')
   } finally {

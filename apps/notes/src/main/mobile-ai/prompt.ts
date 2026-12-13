@@ -6,7 +6,7 @@
  * - 讲解一下、翻译 + 讲一讲的问法和读 PDF 一样（「给我讲解一下」「先把这块翻译成中文，再讲一讲」，reading/prompts.ts 的 askPrompt 那几句）；
  * - 每条消息开头一行【语言】（task-zojmg：默认跟界面语言，用别的语言问就跟着问的语言答）。电脑版后来改成软件看字定、交给 AI 一句直接的话
  *   （shared/answer-lang.ts 的 answerRule），手机这一路和 Swift 那份（MobileAIPrompt.swift）对照着，还是让 AI 自己判断的那句，两边一起改；
- * - 设置 › AI「给AI的长期说明」放在最前面（agent/modes.ts 的 userNoteLine）；
+ * - 设置 › 个性化的自定义指令放在最前面（shared/personal.ts 的 customLine，和 AI 对话、读 PDF 同一句）；
  * - 不接着会话聊：每一问都开新会话，前面聊过的几轮（最近 10 条、每条 600 字）放在最前面（agent/index.ts 的 historyOf）。
  *   所以没有「系统提示改了、旧会话还用旧的」的问题，用不着 AGENT_VERSION 那样记版本；系统提示改了下一问就用上。
  * 这一路只回答、不动手（AI 动手改笔记要先在 iPad 上确认，第二块做）。经 Mac 跑、给了读库工具时（vault-tools.ts）系统提示后面再加 VAULT_RULE：
@@ -15,6 +15,8 @@
 import { formulaImagesNote } from '@cn/format'
 import { MATH_RULE, PRE_MARK } from '../../shared/reading'
 import { CITE_RULE } from '../../shared/cite-rule'
+import { customLine } from '../../shared/personal'
+import { withRules } from '../../shared/prompts'
 
 export type AskKind = 'chat' | 'explain' | 'translate' | 'ask' | 'cmd'
 
@@ -48,6 +50,12 @@ export interface MobileAsk {
   device?: string
   /** 设置 › AI 的长期说明：Mac 那一路用 Mac 自己设置里的，云端那一路 iPad 带着上一次从 Mac 拿到的 */
   note?: string
+  /**
+   * 设置 › 个性化「讲解的写法」现在生效的那一段（关了是空串，task-9pkxa）：接在讲解一下、翻译 + 讲一讲、选一段问的系统提示后面。
+   * Mac 那一路 Mac 用自己的（main/personal.ts 的 promptNow），云端那一路 iPad 读库里同一份设置.json 和改过的那份（CanvasCore MobilePersonal）。
+   * 「出图」手机不带：手机的回答把 ```svg、```html 当代码显示，画不出图
+   */
+  explain?: string
   /** 用 Pencil 圈的那一块截图（PNG 的 base64）：和这一问一起给 AI 看 */
   image?: string
   /** 手机全能模式：AI 对话头上切的（full 全能模式、read 只读）；不给就跟 Mac 右栏的全能模式开关 */
@@ -105,8 +113,8 @@ export function langLine(lang: 'zh' | 'en' = 'zh'): string {
   return `【语言】默认用${lang === 'en' ? '英文' : '中文'}回答；用户用别的语言问，就用他问的那种语言答。`
 }
 
-/** 设置 › AI「给AI的长期说明」（agent/modes.ts 的 userNoteLine 同一句） */
-export const noteLine = (note: string) => `【用户的长期说明】每一问都照这个来：\n${note}\n`
+/** 设置 › 个性化的自定义指令（和 AI 对话、读 PDF 同一句：shared/personal.ts 的 customLine） */
+export const noteLine = customLine
 
 /** 前面聊过的几轮（agent/index.ts 的 historyOf 同一个样子） */
 export function historyText(turns: AskTurn[] = []): string {
@@ -215,7 +223,7 @@ function buildBase(a: MobileAsk): BuiltPrompt {
     const extra = [mentionsLine(a), imagesLine(a), formulasLine(a)].filter(Boolean)
     return { system: CHAT_SYSTEM, appendSystem: false, prompt: [...head, ...(w ? [w] : []), ...extra, `用户说：\n${q}`].join('\n\n') }
   }
-  return { system: TUTOR_SYSTEM, appendSystem: true, prompt: [...head, readingAsk(a, q)].join('\n\n') }
+  return { system: withRules(TUTOR_SYSTEM, a.explain ?? ''), appendSystem: true, prompt: [...head, readingAsk(a, q)].join('\n\n') }
 }
 
 // ---------------------------------------------------------------- 收到的请求查一遍

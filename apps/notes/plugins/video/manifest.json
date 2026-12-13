@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "视频",
+  "version": "1.0.0",
+  "description": "视频页上的视频条：记下这一刻、框一块问、时间轴和时刻；双语字幕和字幕翻译，没有字幕的视频把声音转成文字。",
+  "host_permissions": ["<all_urls>"],
+  "canvas_notes": {
+    "acts_on": "web",
+    "run": "in-app",
+    "permissions": ["notes.write"],
+    "main": "main/index.ts",
+    "app": "app/index.tsx"
+  }
+}

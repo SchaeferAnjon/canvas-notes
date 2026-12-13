@@ -10,7 +10,7 @@
  */
 import { useSyncExternalStore } from 'react'
 import { bookPrefix, stripHash } from '../../shared/read-along'
-import { normalizeClip } from '../../shared/plugins/clip'
+import { normalizeClip } from '../../../plugins/clip/shared'
 import { pluginInfo } from '../plugins/host'
 import { videoOf, watchUrl } from '../../shared/video'
 import { pairsNow, usePairs } from '../read-along/store'

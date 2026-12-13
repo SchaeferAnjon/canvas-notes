@@ -8,6 +8,7 @@ export const SELBAR: Table = {
   '译文': 'Translation',
   '翻译中…': 'Translating…',
   '翻译失败：{err}': 'Translation failed: {err}',
+  '翻译已停用': 'Translation is turned off',
   '框选区域内没有可选的文字': 'No selectable text in the box',
   '只看译文': 'Translation only',
   '不进对话': 'Not saved to chat',

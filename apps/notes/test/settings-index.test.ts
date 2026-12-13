@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { pageOf, searchSettings, SETTINGS_ITEMS, SETTINGS_PAGES, SETTINGS_SECTIONS } from '../src/shared/settings-index'
 
 describe('设置的分页和搜索（方向 A「分组侧栏」）', () => {
-  it('侧栏 5 段 21 页（Chrome 扩展程序在插件后面 task-katl3），顺序照原型（AI 那段：AI、对外接口 task-av5t8、梦游、自动化 task-i921u、选中工具栏 task-26nz7、回答工具栏 task-eavzx；软件家族在「其他」第一项 task-59o3v）', () => {
+  it('侧栏 5 段 22 页（Chrome 扩展程序在插件后面 task-katl3），顺序照原型（AI 那段：AI、个性化 task-9pkxa、对外接口 task-av5t8、梦游、自动化 task-i921u、选中工具栏 task-26nz7、回答工具栏 task-eavzx；软件家族在「其他」第一项 task-59o3v）', () => {
     expect(SETTINGS_SECTIONS).toEqual(['常用', '写和读', 'AI', '库和同步', '其他'])
     expect(SETTINGS_PAGES.map((p) => `${p.sec}/${p.name}`)).toEqual([
       '常用/一般',
@@ -13,6 +13,7 @@ describe('设置的分页和搜索（方向 A「分组侧栏」）', () => {
       '写和读/读 PDF',
       '写和读/网页和视频',
       'AI/AI',
+      'AI/个性化',
       'AI/对外接口',
       'AI/梦游',
       'AI/自动化',
@@ -67,10 +68,10 @@ describe('设置的分页和搜索（方向 A「分组侧栏」）', () => {
     expect(sync).toEqual(expect.arrayContaining(['remote', 'autoSync', 'pullOpen', 'pushQuit']))
     // 名字里有「同步」的排在只是组名叫「同步」的前面
     expect(sync.indexOf('autoSync')).toBeLessThan(sync.indexOf('conflict'))
-    // 隐私和联网那一页的全列；页外只有关键词带「隐私」的「记下看过的网页」
+    // 隐私和联网那一页的全列；页外只有关键词带「隐私」的「记下看过的网页」「记住敏感话题」
     const priv = searchSettings('隐私')
     expect(priv.some((i) => i.pg === 'privacy')).toBe(true)
-    expect(priv.filter((i) => i.pg !== 'privacy').map((i) => i.id)).toEqual(['keepRecent'])
+    expect(priv.filter((i) => i.pg !== 'privacy').map((i) => i.id)).toEqual(['keepRecent', 'memSens'])
   })
 
   it('几个词用空格隔开时每个词都要打中；大小写不管；没打中给空', () => {

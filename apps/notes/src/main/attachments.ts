@@ -5,6 +5,7 @@
  * cn-file://rev/<提交号>/<库里的路径>.html 是那次提交里的 HTML（梦游对照里还没收下的可视化、历史里那一版，task-m552v），同一个沙箱规矩。
  */
 import { dialog, ipcMain, net, protocol, type BrowserWindow } from 'electron'
+import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { mkdir, readdir, readFile, stat } from 'node:fs/promises'
 import { basename, extname, join, relative, sep } from 'node:path'
@@ -75,16 +76,83 @@ export const HTML_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-s
 const FIT = Buffer.from(
   "<script>(()=>{let l=0;const r=()=>{const h=Math.ceil(document.documentElement.getBoundingClientRect().height);if(h&&h!==l){l=h;parent.postMessage({cnFit:h},'*')}};addEventListener('load',r);new ResizeObserver(r).observe(document.documentElement)})()</script>",
 )
-/** 页面末尾加的脚本：?fit 报高度，?nav 到那一段（html-nav.ts） */
-type Tail = { fit: boolean; nav: boolean }
-const htmlRes = (body: Uint8Array, tail: Tail) =>
-  new Response(new Uint8Array(Buffer.concat([body, ...(tail.fit ? [FIT] : []), ...(tail.nav ? [NAV] : [])])), {
+/**
+ * 软件的主题送进小框（task-5rk3i，?theme=<JSON>）：AI 画的图、笔记里嵌的可视化只写 var(--cn-text) 这类颜色，值是软件这一刻的主题；
+ * 再把这一页的 color-scheme 定成和软件一样（深色主题里小框不再垫一大块白底：页面和外面的 color-scheme 不一样时浏览器给它铺不透明的底）。
+ * 加在 <head> 最前面（页面自己的脚本跑之前就有颜色）；之后换主题外面 postMessage({ cnTheme }) 进来再换（renderer/reading/html-frame.ts）。
+ * 只认 --cn- 开头的名字和 color-scheme，值里不许有 < 和分号以外的花样
+ */
+const THEME_KEY = /^--cn-[a-z0-9-]{1,24}$/
+function themeJs(raw: string | null): Buffer | null {
+  if (raw === null) return null
+  let t: unknown
+  try {
+    t = JSON.parse(raw)
+  } catch {
+    return null
+  }
+  if (!t || typeof t !== 'object' || Array.isArray(t)) return null
+  const ok: Record<string, string> = {}
+  for (const [k, v] of Object.entries(t as Record<string, unknown>)) if ((THEME_KEY.test(k) || k === 'color-scheme') && typeof v === 'string' && /^[#(),.%\w\s-]{1,80}$/.test(v)) ok[k] = v
+  const init = JSON.stringify(ok).replace(/</g, '\\u003c')
+  return Buffer.from(
+    `<script>(()=>{const d=document.documentElement,K=/^--cn-[a-z0-9-]{1,24}$/;const a=t=>{for(const k in t){const v=String(t[k]);if(k==='color-scheme')d.style.colorScheme=v;else if(K.test(k))d.style.setProperty(k,v)}};a(${init});addEventListener('message',e=>{if(e.source===parent&&e.data&&e.data.cnTheme)a(e.data.cnTheme)})})()</script>`,
+  )
+}
+
+/** 主题那段放在哪：<head> 后面；没有 <head> 放 <html> 后面；都没有放 <!doctype> 后面（放最前面会让页面进怪异模式） */
+function headAt(body: Buffer): number {
+  const s = body.subarray(0, 4096).toString('latin1')
+  for (const re of [/<head(?:\s[^>]*)?>/i, /<html(?:\s[^>]*)?>/i, /<!doctype[^>]*>/i]) {
+    const m = re.exec(s)
+    if (m) return m.index + m[0].length
+  }
+  return 0
+}
+
+/**
+ * 页面自己按「系统是深色还是浅色」换色的（以前做的可视化写 @media (prefers-color-scheme: dark)，task-5rk3i）：小框里的系统偏好跟的是 macOS，
+ * 软件选了深色主题、系统是浅色时它照浅色画，一大块白底。送进小框的这一份把 prefers-color-scheme 的判断换成软件这一刻的深浅
+ * （样式表和脚本里的 matchMedia 都认），文件本身不动
+ */
+function followTone(body: Buffer, theme: string | null): Buffer {
+  const tone = theme ? (/"color-scheme":"(dark|light)"/.exec(theme)?.[1] ?? null) : null
+  const s = body.toString('utf8')
+  if (!tone || !/prefers-color-scheme/i.test(s)) return body
+  return Buffer.from(s.replace(/\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\)/gi, (_m, t: string) => (t.toLowerCase() === tone ? '(min-width: 0px)' : '(max-width: -1px)')))
+}
+
+/** 页面里提到 katex（调用全局的 katex 排公式，FIG_RULE）：软件自带的 KaTeX 整段写进 <head>（katex-inline.ts，小框规则不变） */
+const usesKatex = (body: Buffer) => /\bkatex\b/i.test(body.toString('latin1'))
+
+/** 页面里加的脚本：?theme 主题、用到时的 KaTeX（<head> 最前面），?fit 报高度、?nav 到那一段（html-nav.ts）（末尾） */
+type Tail = { fit: boolean; nav: boolean; theme: string | null }
+const htmlRes = async (raw: Uint8Array, tail: Tail) => {
+  const body = followTone(Buffer.from(raw), tail.theme)
+  const head = [themeJs(tail.theme), usesKatex(body) ? (await import('./katex-inline')).KATEX_HEAD : null].filter((x): x is Buffer => !!x)
+  const at = head.length ? headAt(body) : 0
+  const parts = head.length ? [body.subarray(0, at), ...head, body.subarray(at)] : [body]
+  return new Response(new Uint8Array(Buffer.concat([...parts, ...(tail.fit ? [FIT] : []), ...(tail.nav ? [NAV] : [])])), {
     headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': HTML_CSP },
   })
+}
+
+/**
+ * AI 回答里还没存成文件的图（task-5rk3i）：代码先放在内存里，用 cn-file://mem/<号>.html 交给小框，同库里的 HTML 一个沙箱、一条规则。
+ * 号是内容的摘要（同一段代码同一个号）；最多记 300 份，多了先扔最早的
+ */
+const mem = new Map<string, Buffer>()
+export function memPut(html: string): string {
+  const id = createHash('sha1').update(html).digest('hex').slice(0, 16)
+  mem.delete(id)
+  mem.set(id, Buffer.from(html))
+  while (mem.size > 300) mem.delete(mem.keys().next().value!)
+  return id
+}
 
 async function vaultHtml(abs: string, tail: Tail): Promise<Response> {
   try {
-    return htmlRes(await readFile(abs), tail)
+    return await htmlRes(await readFile(abs), tail)
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'ENOENT') return new Response('文件不在了', { status: 404 })
     throw e
@@ -146,7 +214,12 @@ export function registerAttachments(getVault: () => Vault, getWin: () => Browser
     const parts = url.pathname.slice(1).split('/').map(decodeURIComponent)
     const rel = parts.join('/')
     // 库里的 HTML（读 PDF 时做的可视化）：放在没有来源的沙箱 iframe 里跑，只许它自己的脚本和样式，不联网
-    const tail = { fit: url.searchParams.has('fit'), nav: url.searchParams.has('nav') }
+    const tail = { fit: url.searchParams.has('fit'), nav: url.searchParams.has('nav'), theme: url.searchParams.get('theme') }
+    // AI 回答里还没存成文件的图：内存里那一份
+    if (url.host === 'mem') {
+      const b = /^[0-9a-f]{16}\.html$/.test(rel) ? mem.get(rel.slice(0, 16)) : undefined
+      return b ? htmlRes(b, tail) : new Response('这张图已不在内存里', { status: 404 })
+    }
     if (url.host === 'vault' && /\.html?$/i.test(rel)) return vaultHtml(getVault().abs(rel), tail)
     // 那次提交里的 HTML（梦游对照、历史）：同一个沙箱规矩；第一节是提交号
     if (url.host === 'rev' && /\.html?$/i.test(rel) && /^[0-9a-f]{7,40}$/.test(parts[0] ?? '') && parts.length > 1)

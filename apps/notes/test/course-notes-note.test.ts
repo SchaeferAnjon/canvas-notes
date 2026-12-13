@@ -1,9 +1,9 @@
 // 课程笔记一篇怎么读、怎么查、怎么写进库（task-29yit）：AI 写的清单读成一段一段、写完的第一层核对（规范第 4 节）、第二层的回答、
 // Notebook 和阅读分节、挑出来的代码照原样；Coursera 的网址和目录接口读成一门课
 import { describe, expect, it } from 'vitest'
-import { courseOfUrl, kindOf, outlineFrom, outlineOf, outlineUrls } from '../src/main/plugins/course-notes/coursera'
-import { htmlSections, keyLines, notebookSections, parseDoc } from '../src/main/plugins/course-notes/doc'
-import { checkNote, parseJudge, parseNote, renderDocNote, renderVideoNote, termsOf } from '../src/main/plugins/course-notes/note'
+import { courseOfUrl, kindOf, outlineFrom, outlineOf, outlineUrls } from '../plugins/course-notes/main/coursera'
+import { htmlSections, keyLines, notebookSections, parseDoc } from '../plugins/course-notes/main/doc'
+import { checkNote, parseJudge, parseNote, renderDocNote, renderVideoNote, termsOf } from '../plugins/course-notes/main/note'
 import type { Cue } from '../src/shared/video'
 
 // 设计页「同一集三版对比」里照规范写的那一版（Sonnet），时间写成了 0:02、有 4 段超长：核对要查出来

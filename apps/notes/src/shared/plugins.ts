@@ -29,8 +29,11 @@ export interface PluginManifest {
   entry?: { name: string; icon: string; url: string }
 }
 
-/** 界面拿到的一个插件：说明 + 开没开 + 设置 */
+/** 界面拿到的一个插件：说明 + 装没装 + 开没开 + 设置 */
 export interface PluginInfo extends PluginManifest {
+  /** 装着（插件页里移除了的是 false，这时 enabled 也是 false；开关和设置都留着） */
+  installed: boolean
+  /** 开着：装着、开关没关 */
   enabled: boolean
   settings: Record<string, unknown>
 }

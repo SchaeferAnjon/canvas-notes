@@ -1047,6 +1047,21 @@
 .doc.doc .cm-callout-blank {
   min-height: 12px;
 }
+/*
+ * AI 块（[!ai]，AI 回答插进文档、记笔记、AI 写的）里的小标题（### 往下）真拉开层次（task-5rk3i；2026-12-12 用户看了 1.05 倍：「只大不到 1 个像素等于没改」，
+ * 要比正文至少大 2 像素）：字大 1.14 倍（正文 15 时 17），上面空 1.3 倍小标题字号（约 22），下面空 0.45 倍正文（约 7）。
+ * 更大的标题本来就更大（## 19、# 28），层次照旧往上。上下的空由前后那个「>」空行给（上面撑高、下面压矮）。
+ * 只认 [!ai] 块：用户自己写的标题、别的提示块里的标题不动
+ */
+.doc.doc .cm-callout-ai:is(.cm-h3, .cm-h4, .cm-h5, .cm-h6) {
+  font-size: 1.14em;
+}
+.doc.doc .cm-callout-blank:has(+ .cm-callout-ai:is(.cm-h3, .cm-h4, .cm-h5, .cm-h6)) {
+  min-height: calc(1.14em * 1.3);
+}
+.doc.doc .cm-callout-ai:is(.cm-h3, .cm-h4, .cm-h5, .cm-h6) + .cm-callout-blank {
+  min-height: 0.45em;
+}
 .doc.doc .cm-callout-meta {
   /* 占满一整行（第二行）：行内的满宽块（链接后面藏起来的「](网址)」落在它后面，块级会多出一行空的）；
      不用 flex：flex 的每一截在 innerText 里各占一行，链接的字也会被拆开 */

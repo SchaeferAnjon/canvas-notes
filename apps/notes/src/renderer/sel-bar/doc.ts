@@ -70,7 +70,7 @@ export async function runDocCmd(view: EditorView, id: string, path: string) {
     if (eid === turn && e.type === 'text') w.push(e.delta)
   })
   try {
-    await w.done(await window.cn.aiAsk(turn, SYSTEM, prompt))
+    await w.done(await window.cn.aiAsk(turn, SYSTEM, prompt, { feature: 'selbar' }))
   } catch (e) {
     w.stop()
     app().notice(t('AI 没写完：{err}', { err: String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '') }))

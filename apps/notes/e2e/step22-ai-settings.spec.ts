@@ -60,7 +60,7 @@ test('CN-44：设置 › AI 默认一行、五个功能各一个下拉；AI 对�
     await float.getByRole('textbox', { name: '问 AI' }).press('Enter')
     const msg = float.getByTestId('ai-msg').last()
     await expect(msg.locator('.txt')).toHaveText('模型：sonnet，effort：high（Claude Code）', { timeout: 15_000 })
-    await expect(msg.locator('.read')).toHaveText('Claude Code · Sonnet · High')
+    await expect(msg.locator('.read .by')).toHaveText('Claude Code · Sonnet · High')
 
     // 边读边问：同一个
     await page.keyboard.press('Meta+k')
@@ -96,7 +96,7 @@ test('CN-44：设置 › AI 默认一行、五个功能各一个下拉；AI 对�
     await float.getByRole('textbox', { name: '问 AI' }).fill('现在用的什么模型')
     await float.getByRole('textbox', { name: '问 AI' }).press('Enter')
     await expect(float.getByTestId('ai-msg').last().locator('.txt')).toHaveText('模型：没指定，effort：high（Codex）', { timeout: 15_000 })
-    await expect(float.getByTestId('ai-msg').last().locator('.read')).toHaveText('Codex · High')
+    await expect(float.getByTestId('ai-msg').last().locator('.read .by')).toHaveText('Codex · High')
   } finally {
     await run.close()
   }

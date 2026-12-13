@@ -266,9 +266,9 @@ export function stepDanger(tool: string, input: Record<string, unknown>, root: s
     const cmd = s('command')
     const kind = commandDanger(cmd, root)
     if (!kind) return null
-    // ui-text-keep：认用户命令里的动词，不显示
-    const verb = { delete: '删', push: '推送', send: '发', upload: '上传', outside: '跑' }[kind as 'delete' | 'push' | 'send' | 'upload' | 'outside']
-    return { kind, label: `${verb}：${cut(cmd)}` }
+    // 步骤行上显示的动作（「等你点头：删除 rm 甲.md」），照家族词表写全：删除、发送、运行，不写单字
+    const verb = { delete: '删除', push: '推送', send: '发送', upload: '上传', outside: '运行' }[kind as 'delete' | 'push' | 'send' | 'upload' | 'outside']
+    return { kind, label: `${verb} ${cut(cmd)}` }
   }
   const file = s('file_path') || s('notebook_path')
   if (['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(tool) && file && outsideVault(file, root)) {

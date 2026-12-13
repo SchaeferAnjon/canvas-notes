@@ -6,6 +6,8 @@ import { autoLinkProps, type CiteScope, useCiteRun } from './cite-names'
 import { EngineLogo } from './engine-logo'
 import { useVaultFiles } from './files/store'
 import { MathBlock, MathInline } from './reading/math'
+import { AiFig, codeFigTitle } from './ai-fig'
+import { type FigLang, isFig } from '../shared/ai-fig'
 import { ScrollX } from './scroll-x'
 import { t as tNow } from '../shared/i18n'
 
@@ -136,7 +138,15 @@ function markdownBody(text: string, math: boolean, cites: CiteScope | undefined)
       const body: string[] = []
       i++
       while (i < lines.length && !lines[i]!.trim().startsWith(fence[1]!)) body.push(lines[i++]!)
+      const closed = i < lines.length
       i++
+      // AI 回答里收了尾的 ```svg、```html：就地画成图（task-5rk3i；还在出字、没到收尾的照代码显示）
+      const lang = /^\s*(?:```|~~~)[ \t]*(svg|html)[ \t]*$/i.exec(line)?.[1]?.toLowerCase() as FigLang | undefined
+      const code = body.join('\n').trim()
+      if (cites && closed && lang && isFig(lang, code)) {
+        out.push(<AiFig key={key()} src={{ lang, code, title: codeFigTitle(code) }} />)
+        continue
+      }
       out.push(
         <pre key={key()} className="md-code">
           <code>{body.join('\n')}</code>
@@ -448,8 +458,20 @@ export function inline(s: string, keyBase: string | number = '', math = true): R
       flush()
       // 紧挨着汉字（AI 没打空格）：那一边留 1/8 字宽（KaTeX 是 inline-block，text-autospace 加不上）
       const gap = `${CJK.test(s[f.from - 1] ?? '') ? ' gl' : ''}${CJK.test(s[f.to] ?? '') ? ' gr' : ''}`
-      out.push(<MathInline key={key} latex={f.tex} gap={gap} raw={s.slice(f.from, f.to)} />)
-      p = f.to
+      // 后面紧跟的标点（「= 0.22，罚分」的逗号）和公式粘在一起：不在公式和标点之间折行，行首不出逗号（task-5rk3i，验收样例里那一行）
+      const tail = /^[，。、；：！？）」』》】,.;:!?)\]]+/.exec(s.slice(f.to))?.[0] ?? ''
+      const node = <MathInline key={tail ? undefined : key} latex={f.tex} gap={gap} raw={s.slice(f.from, f.to)} />
+      out.push(
+        tail ? (
+          <span key={key} className="mi-nb">
+            {node}
+            {plain(tail)}
+          </span>
+        ) : (
+          node
+        ),
+      )
+      p = f.to + tail.length
       continue
     }
     // ![[图.png]]、![[图.png|300]]：要画图时（导出 PDF）画成图

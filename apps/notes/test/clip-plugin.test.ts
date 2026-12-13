@@ -1,9 +1,9 @@
 // 剪藏插件（task-m73jf）不碰界面的那几样：设置读坏了用默认、小窗停在哪种剪法、新建那篇叫什么写什么属性（主进程写、设置页预览同一份）、
 // AI 挑回来的标签和摘要怎么收拾、小窗「这个网站」从配对那篇里认回来的几条
 import { describe, expect, it } from 'vitest'
-import { cleanSummary, clipName, clipPageText, DEFAULT_CLIP, DEFAULT_PROPS, normalizeClip, pickTags, siteRoot, startMode } from '../src/shared/plugins/clip'
+import { cleanSummary, clipName, clipPageText, DEFAULT_CLIP, DEFAULT_PROPS, normalizeClip, pickTags, siteRoot, startMode } from '../plugins/clip/shared'
 import { mdUrl } from '../src/shared/layout'
-import { siteItems } from '../src/renderer/plugins/clip/history'
+import { siteItems } from '../src/renderer/web-notes/site-history'
 
 describe('剪藏设置', () => {
   it('读坏了、旧的、没有的一项项用默认；按网站只认网站根和认得的剪法', () => {

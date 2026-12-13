@@ -4,7 +4,7 @@
 //   两个开关（划线插入当前文档、同步到「阅读」）和设置整页那两项是同一份；底下「设置」、右边「上次同步 …」进设置整页；
 // - 设置整页：常规、账户、权限、关于四页，每页打开、改一项；原来设置 › 插件里那一块不在了（只留「设置」一颗）；
 // - ⌘K 里「打开微信读书窗口」「同步微信读书」；重开软件设置还在；
-// - 插件面板、设置 › 插件里每个自带插件都标「来源：画布笔记自带」，组名「画布笔记自带」；
+// - 插件页、设置 › 插件里每个自带插件都标「画布笔记自带」，组名「画布笔记自带 · 7」（task-ubzwo 插件页做法 1）；
 // - 右栏 380 宽和网页占满时这颗都在那一排。CN_SHOTS=<目录> 时截浅色（樱花）、深色（墨夜）两套。
 // 微信读书是本机假的（e2e/fixtures/fake-weread.ts），不碰真账户。
 import { _electron as electron, expect, test, type Page } from '@playwright/test'
@@ -318,11 +318,12 @@ test('插件面板和设置 › 插件：组名「画布笔记自带」，每个
     }
     await webMore(page, '插件')
     const panel = web(page).getByRole('dialog', { name: '插件' })
-    await expect(panel.locator('.wgroup').first()).toHaveText('画布笔记自带')
+    // 插件页做法 1（task-ubzwo）：组名「画布笔记自带 · 7」，每张卡片名字后面一块「画布笔记自带」
+    await expect(panel.locator('.wgroup').first()).toHaveText(/^画布笔记自带 · \d+$/)
     const rows = panel.getByRole('list', { name: '内置插件' }).getByRole('listitem')
     const n = await rows.count()
     expect(n).toBeGreaterThanOrEqual(5)
-    for (let i = 0; i < n; i++) await expect(rows.nth(i).locator('.plug-from')).toHaveText('来源：画布笔记自带')
+    for (let i = 0; i < n; i++) await expect(rows.nth(i).locator('.own')).toHaveText('画布笔记自带')
     await shot(run, 'panel')
     await page.keyboard.press('Escape')
     // 网页占满
@@ -339,7 +340,7 @@ test('插件面板和设置 › 插件：组名「画布笔记自带」，每个
     const secs = page.locator('section.plug-set')
     const k = await secs.count()
     expect(k).toBe(n)
-    for (let i = 0; i < k; i++) await expect(secs.nth(i).locator('h4 > span')).toContainText('来源：画布笔记自带 · 权限：')
+    for (let i = 0; i < k; i++) await expect(secs.nth(i).locator('h4 > span').first()).toHaveText('画布笔记自带')
   } finally {
     await run.close()
   }

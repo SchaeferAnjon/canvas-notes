@@ -163,6 +163,7 @@ async function main(prompt, uuid) {
     `附加系统提示 ${flag('--append-system-prompt') ?? '没给'}`,
     `额外设置 ${flag('--settings') ?? '没给'}`,
     `分叉 ${has('--fork-session') ? '是' : '否'}`,
+    `自动记忆 ${process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY === '1' ? '关' : '开'}`,
   )
   // 调完工具另起一个文字块
   block()

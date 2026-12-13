@@ -8,34 +8,21 @@
  * 一问一张（不像 ChatCards 从整段材料里挑值得记的）；AI 一行回一张 JSON，改好一张界面就显示一张。
  */
 import type { DoubtItem } from '@cn/format'
+import { CARDS_RULE } from '../../shared/prompts'
 
-/** anki-learn CardMaker.swift systemPrompt「卡片的写法」里的原话，一字不差 */
-export const ANKI_LEARN_RULES = [
-  '一张卡只问一个点。问题要离开材料也能看懂：写出具体的工具、语言、场景的名字，不写「这个项目」「上面那个」。', // 不翻：给 AI 的提示词
-  '答案尽量短：一句话或一条命令，最好不超过 40 个字；要展开的放进 more：最多 3 条，一行一条，每条一句。', // 不翻：给 AI 的提示词
-  'quote：从材料里原样摘一句支撑这张卡的话，不超过 80 个字，方便回去找出处。', // 不翻：给 AI 的提示词
-  '用材料的语言写（材料主要是中文就写中文；命令、代码、专有名词保留原文）。', // 不翻：给 AI 的提示词
-]
+/** 卡片的写法那几条原话搬进了提示词登记表（shared/prompts.ts，设置 › 个性化「出卡」能改），这里接着导出给测试核对 */
+export { ANKI_LEARN_RULES, CARDS_RULE, READING_RULES } from '../../shared/prompts'
 
-/** 读 PDF 问过的才有的几条：问的原话离开那一页常常看不懂，照他问的点改写；摘句只从回答和 PDF 上的字里摘；不要编 */
-export const READING_RULES = [
-  '他问的原话常常离开那一页就看不懂（「给我讲解一下这三条公式」）：照他问的那个点、照回答里讲清楚的内容改写成一个能单独看懂的问题，写出具体的概念、模型、公式的名字，不写「这三条公式」「这张图」「这里」「它」；实在看不出问的是什么，照这一轮的小标题问。', // 不翻：给 AI 的提示词
-  '他一下问了好几样（「这三条公式」「这几步」）：问题只问一句，问它们合起来在做什么；答案一句话说总的，每一样各写一条放进 more；长公式也放进 more，不写在答案里。', // 不翻：给 AI 的提示词
-  '答案写好数一下字数，超过 40 个字就删短，删掉的放进 more。', // 不翻：给 AI 的提示词
-  'quote 只从「AI 当时的回答」和「这一页 PDF 上的字」里原样摘，一字不改；旁支那一问直接用他在回答里选中问的那一句。', // 不翻：给 AI 的提示词
-  '只写材料里讲清楚了的，不要编；公式用 LaTeX 写在 $…$ 里。', // 不翻：给 AI 的提示词
-]
-
+/** 出卡的系统提示：卡片的写法是设置 › 个性化「出卡」那一段（rules，关了就不写这一节），JSON 的格式软件写死在后面 */
 // 不翻：给 AI 的提示词
-export const CARD_SYSTEM = `你帮人把他读 PDF 课件时问过的问题做成 Anki 记忆卡片：每一问做一张，用 JSON 输出。
+export const cardSystem = (rules: string) => `你帮人把他读 PDF 课件时问过的问题做成 Anki 记忆卡片：每一问做一张，用 JSON 输出。
 
 材料：每一问给你它在哪（课程、PDF、第几页、这一轮的小标题和一句小结）、他问的原话（旁支还有他在回答里选中问的那一句）、AI 当时的回答原文，有的还有这一页 PDF 上的字。
-
-卡片的写法：
-${[...ANKI_LEARN_RULES, ...READING_RULES].map((r) => `- ${r}`).join('\n')}
-
+${rules ? `\n卡片的写法：\n${rules}\n` : '' /* 不翻：给 AI 的提示词 */}
 只输出 JSON，一问一行，按给你的顺序，不要代码块，不要别的字：
 {"id":"编号","q":"问题","a":"答案","more":"补充说明，一行一条，没有就空字符串","quote":"原文摘句"}`
+
+export const CARD_SYSTEM = cardSystem(CARDS_RULE)
 
 /** 一问的材料（交给 AI 的话里的一块）；回答、PDF 上的字太长截掉 */
 export function cardMaterial(n: number, it: DoubtItem, o: { course: string; pageText?: string }): string {

@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "网页高亮",
+  "version": "0.3.1",
+  "description": "端到端测试和截图用：设计页里那个两组能力都要的例子",
+  "icons": { "128": "icon.png" },
+  "action": { "default_popup": "popup.html" },
+  "host_permissions": ["<all_urls>"],
+  "canvas_notes": {
+    "acts_on": "both",
+    "permissions": ["notes.read", "notes.write", "ai"],
+    "optional_permissions": ["notes.edit"],
+    "contributes": { "toolbar": [{ "id": "today", "title": "今天的高亮", "popup": "popup.html" }] }
+  }
+}

@@ -8,6 +8,8 @@ import { cmdConfig, onCmdsChange } from '../search/cmd-store'
 import { onLocalAiCmds } from '../commands/store'
 import { type BarBtn, barView, freshNow, mineNow, onFresh } from './store'
 import { onPlugins } from '../plugins/host'
+import { pluginBarButtons } from '../plugins/spec/places'
+import { onPluginRows } from '../plugins/spec/store'
 
 const webBtn = (b: BarBtn): WebBarBtn => ({ id: b.id, label: b.label, icon: b.icon, key: b.key, mine: b.mine, ...(b.right ? { right: b.right } : {}) })
 
@@ -16,7 +18,8 @@ export function webBarSpec(acc: string): WebBarSpec {
   const bar = cmdConfig().bar
   const v = barView(bar, mineNow(), 'web')
   return {
-    main: v.main.map(webBtn),
+    // 插件放在选中工具条上的几颗（清单 contributes.selection，task-ubzwo）排在自己加的后面
+    main: [...v.main.map(webBtn), ...pluginBarButtons()],
     tail: v.tail.map(webBtn),
     more: v.more.map(webBtn),
     enabled: bar.enabled,
@@ -48,6 +51,6 @@ export function webBarSpec(acc: string): WebBarSpec {
 /** 表、自己的命令、刚存好的那颗、界面语言变了：f 重发给每个网页 */
 export function onWebBarChange(f: () => void): () => void {
   // 插件设置变了也重发：范围里关了「选中的文字」时「翻译」那颗不出
-  const offs = [onCmdsChange(f), onLocalAiCmds(f), onFresh(f), onUiLang(f), onPlugins(f)]
+  const offs = [onCmdsChange(f), onLocalAiCmds(f), onFresh(f), onUiLang(f), onPlugins(f), onPluginRows(f)]
   return () => offs.forEach((o) => o())
 }

@@ -1,72 +1,10 @@
 /** 看视频：界面（window.cnVideo）和主进程之间来回传的东西 */
 import type { Episodes } from './episodes'
 import type { Dest, Site, Track } from './video'
+import { DEFAULT_VIDEO_KEYS, type VideoKeys, type VideoSettings } from '@cn/plugin-api/video-base'
 
-/** 字幕怎么显示：双语 / 只看译文 / 只看原文 / 关 */
-export type SubMode = 'bi' | 'tr' | 'orig' | 'off'
-/** 盖在画面上 / 放在画面下面 */
-export type SubPlace = 'over' | 'below'
-
-export interface VideoKeys {
-  /** 记下这一刻（默认 ⌥S） */
-  moment: string
-  /** 框一块问（默认 ⌥D） */
-  ask: string
-}
-
-export interface VideoSettings {
-  mode: SubMode
-  place: SubPlace
-  /** 打开视频就开字幕（设置里能关） */
-  autoSubs: boolean
-  /** 存字幕全文时带译文 */
-  withTranslation: boolean
-  keys: VideoKeys
-  /**
-   * 视频的快捷键（⌥S 记下这一刻这些）在哪儿归画布笔记：video 只在视频页上，别的网页上同一个键归 Chrome 插件（默认）；
-   * all 所有网页上都归画布笔记，插件的这条不生效（2026-12-10 用户定两种都能选，设置 › 快捷键 › 视频）
-   */
-  keysOn: VideoKeysOn
-  /** 以后没字幕的视频打开就自动生成字幕（下载音频、Soniox 听写，要花钱），默认关 */
-  autoStt: boolean
-  /**
-   * 打开视频网页时视频工具（字幕、记下这一刻、框一块问、时间轴和时刻那一条）：last 和上次一样（按网站记，toolSites，默认），hide 不显示。
-   * 2026-12-11 用户定「点了才出现」：网页栏「视频和翻译」图标、⌥V、那一条右端的 × 开关（task-m73jf）
-   */
-  tools: VideoTools
-  /** 视频工具开着的网站（网址的主机名，去掉 www.）：tools 是 last 时，下次打开这些网站的视频工具还开着；本机记，不进库 */
-  toolSites: string[]
-  /** 视频工具隐藏时按 ⌥S、⌥D：show 记下并显示视频工具（默认），only 只记下 */
-  hiddenKeys: 'show' | 'only'
-  /** 时间轴上的时刻：all 刻度和问过的（问过的画空心圆，默认），ticks 都画成刻度 */
-  marks: 'all' | 'ticks'
-  /** 「N 个时刻」列表：time 按时间（从前往后，默认），latest 按时间倒序 */
-  order: 'time' | 'latest'
-  /** 原文语言：视频有好几条字幕时先用这种语言的（语言代码，en、ja……）；auto 自动识别（视频说的那种话，默认） */
-  srcLang: string
-}
-
-export type VideoTools = 'last' | 'hide'
-
-export type VideoKeysOn = 'video' | 'all'
-
-export const DEFAULT_VIDEO_KEYS: VideoKeys = { moment: 'Alt+KeyS', ask: 'Alt+KeyD' }
-
-export const DEFAULT_VIDEO_SETTINGS: VideoSettings = {
-  mode: 'bi',
-  place: 'over',
-  autoSubs: true,
-  withTranslation: true,
-  keys: DEFAULT_VIDEO_KEYS,
-  keysOn: 'video',
-  autoStt: false,
-  tools: 'last',
-  toolSites: [],
-  hiddenKeys: 'show',
-  marks: 'all',
-  order: 'time',
-  srcLang: 'auto',
-}
+/** 视频自己的设置（字幕怎么显示、视频那一行、快捷键……）：插件也用，类型和默认值写在公开接口包里（@cn/plugin-api 的 video-base.ts），这里转出同一份 */
+export { DEFAULT_VIDEO_KEYS, DEFAULT_VIDEO_SETTINGS, type SubMode, type SubPlace, type VideoKeys, type VideoKeysOn, type VideoSettings, type VideoTools } from '@cn/plugin-api/video-base'
 
 /** 快捷键只认「⌥ 加一个字母或数字」（不占网站自己的不带修饰键的键，见 spec 7.5） */
 export const isVideoKey = (k: unknown): k is string => typeof k === 'string' && /^Alt\+(Key[A-Z]|Digit[0-9])$/.test(k)
@@ -288,6 +226,8 @@ export interface CnVideoApi {
   /** 字幕全文那一篇里「AI 摘要没写成 · 重试」 */
   retrySummary(path: string): Promise<void>
   moment(r: MomentRequest): Promise<MomentResult>
+  /** 别处截好的一刻（官方 Chrome 扩展程序截的画面，JPEG 的 base64）记进 path 那篇，写法和上面一样；底栏说一句 */
+  externalMoment(m: { url: string; title: string; t: number; duration: number; jpeg: string }, path: string): Promise<{ path: string; time: string }>
   /** 框好一块：截好那一帧记着，给回编号和框住那块的小图 */
   peek(r: { wcId: number; box: Box }): Promise<PeekResult>
   /** 问框里另外两颗建议：小活那家看那一帧和字幕现想（想不出、出错是空的，只留两颗固定的） */

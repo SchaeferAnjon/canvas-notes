@@ -10,7 +10,7 @@
  * 和我们工具改的一起提交成「AI：…」（编辑器自己存的字、软件自己写的不算，除非监听看到外面又改了它）。
  */
 import { app, type BrowserWindow, dialog, ipcMain, shell, type WebContents, webContents } from 'electron'
-import { readdirSync, realpathSync, statSync } from 'node:fs'
+import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { findLost, knownSessions } from './recover'
 import { readFile, rename } from 'node:fs/promises'
@@ -52,7 +52,15 @@ import { fixLinks, type MissingLink } from './links'
 import { cardPerPara, runTool, stepLabel, stepPaths, type ToolHost, toolLabel, toolSpecs, type WebAsk, type WebOpts } from './tools'
 import { pageFor, WEB_PAGE_SAID, type WebPageId, type WebSeen } from '../../shared/web-pages'
 import * as vops from './vault-ops'
-import { AI_BLOCK_RULE, aiBlockLine, langTail, modeLine, MODES_RULE, NO_REMIND_RE, TODO_REMIND_RULE, userNoteLine } from './modes'
+import { aiBlockLine, langTail, modeLine, NO_REMIND_RE } from './modes'
+import { AI_BLOCK_RULE, EXPLAIN_RULE, FIG_RULE, MODES_RULE, TODO_REMIND_RULE, withRules } from '../../shared/prompts'
+import { systemVersion } from './version'
+export { systemVersion } from './version'
+import { memoryRule } from '../../shared/personal'
+import { personalHead, personalSettings, promptNow, setChatsSearch } from '../personal'
+import { isMemoryTool, memoryLabel, memorySpecs, runMemoryTool } from './memory-tools'
+import type { Feature } from '../../shared/personal'
+import type { AnswerUsed, Remembered } from '@cn/ai-chat/host'
 import * as web from './web'
 import { fragmentUrl } from '../../shared/web-link'
 import { clipMarkdown } from '../../shared/layout'
@@ -60,6 +68,7 @@ import { atomicWrite, ChangedOutsideError, type FileStamp, readStamped } from '@
 import { remindNewTimed } from '@cn/tasks'
 import { type StepConfirm, stepGate } from './step-gate'
 import { aiTurnBegin, setAgentHeld } from '../bulk'
+import { pluginTool, pluginTools } from '../plugins/ai-tools'
 
 export { attachWeb, markedClips, unmarkClips } from './web'
 export { langTail, modeLine, MODES_RULE } from './modes'
@@ -67,8 +76,14 @@ export { langTail, modeLine, MODES_RULE } from './modes'
 const FAKE = () => process.env.CN_AI_FAKE === '1'
 const IDS: EngineId[] = ALL_IDS
 
-// ui-text-keep：写给 AI 的提示词，不在界面上
-export const AGENT_SYSTEM = `你是 ${BRAND.name} 笔记软件里的助手，帮一个人整理和写作自己的笔记。库目录就是你的工作目录，里面是普通 md 文件（白板也是 md：卡片写在 <!-- card --> 注释后面）。
+/**
+ * AI 对话的系统提示：骨架（你是谁、工具怎么用）+ 登记表里的几段（shared/prompts.ts）。讲解的写法、出图能在设置 › 个性化里改、关（explain、fig 传进来的是现在生效的那份），
+ * 记忆的规矩跟着记忆的开关（shared/personal.ts 的 memoryRule）。AGENT_SYSTEM 是全照默认拼出来的那一份（测试、对照用）
+ */
+export const agentSystemWith = (explain: string, fig: string, memory = '') =>
+  withRules(
+    // ui-text-keep：写给 AI 的提示词，不在界面上
+    `你是 ${BRAND.name} 笔记软件里的助手，帮一个人整理和写作自己的笔记。库目录就是你的工作目录，里面是普通 md 文件（白板也是 md：卡片写在 <!-- card --> 注释后面）。
 
 你能直接操作这个软件（canvas 这组工具）：
 - 笔记和文件夹（note_*、folder_create）：新建笔记（指定文件夹、标题、正文）、整篇改写或在末尾加一段、改名、挪进别的文件夹、删到废纸篓（连同只有它在用的附件）、新建文件夹。改名、挪动时库里的链接跟着改，开着的编辑器跟着刷新。
@@ -88,18 +103,31 @@ ${TODO_REMIND_RULE}
 - 做完用一两句话说做了什么。回答用哪种语言照每条消息开头的【语言】；平实、直接，不客套。不编造笔记里没有的事。
 - ${MATH_RULE}
 - 他问的这一问要讲的主要不是他正在看的网页、视频、文档本身写了什么，而是读懂它要的、它外面的基础知识（大 O 复杂度怎么算、自注意力一般怎么算、某个数学工具、领域常识），在回答最后单独一行写 ${PRE_MARK}；讲眼前这份内容本身的、帮他整理和改笔记的都不写。
-
+${memory ? `${memory}\n` : ''}
 ${CITE_RULE}
-${CITE_FIND}`
+${CITE_FIND}`,
+    explain,
+    fig,
+  )
+
+export const AGENT_SYSTEM = agentSystemWith(EXPLAIN_RULE, FIG_RULE)
+
+/** 现在生效的那一份（每一问现取：设置 › 个性化改了、关了下一问就用上） */
+export function agentSystem(): string {
+  const s = personalSettings().memory
+  return agentSystemWith(promptNow('explain'), promptNow('fig'), memoryRule(s))
+}
+
 
 /**
  * AGENT_SYSTEM 改过就加一：Claude Code 接着聊时一直用会话第一次的系统提示（--system-prompt-snapshot），
  * 版本对不上的会话不再接着聊，开新会话、补上最近几轮（2：全能模式、笔记和文件夹那组工具；3：改了开着的文件编辑器当场换；
  * 4：回答的语言照每条消息开头的【语言】，task-zojmg；5：往笔记里新加的段落写成 [!ai] 块，头一行照每条消息开头的【AI 块】，task-dtc34；
  * 6：提到库里的东西写成链接，路径照每条消息开头的【库里的笔记】，task-3e53q；7：讲眼前内容外的前置知识时回答末尾标〔前置知识〕，功能小三件；
- * 8：带钟点的待办默认写 🔔 准时，待办默认提醒；9：提到库里的笔记写成 [[笔记名]] 双链，task-r79us）
+ * 8：带钟点的待办默认写 🔔 准时，待办默认提醒；9：提到库里的笔记写成 [[笔记名]] 双链，task-r79us；
+ * 10：讲解分步说人话、讲几何流程对比时回答里画图，task-5rk3i；11：图里排公式调用软件自带的 KaTeX，task-5rk3i）
  */
-export const AGENT_VERSION = 9
+export const AGENT_VERSION = 11
 
 /**
  * 引擎表（共用包 @cn/ai-engines 的 createEngines，ParaRead 用同一个）：Key、本机模型、自带 OpenCode 从 sources.ts 来；
@@ -177,6 +205,10 @@ interface Turn {
   trail: { path: string; own: boolean; text: string }[]
   /** 这一轮开始的时刻（毫秒）：结束时这一轮的改动已经被别的提交带走了，认那次提交是不是这一轮开始以后的 */
   startedAt: number
+  /** 这一轮 AI 记下的记忆（memory_add）：答完放进结果，回答下面「已记住：……」带撤销 */
+  remembered: Remembered[]
+  /** 记忆记的是从哪来的（「对话《随手记》」「读 PDF《第 3 周》」） */
+  from?: string
   /** 字和步骤发给界面（AI 对话：ai:event；读 PDF：reading:event） */
   emit(e: AiEvent): void
   /** 这一轮操纵过的网页：不给 page 的下一下接着用它（agent/index.ts webFor） */
@@ -811,7 +843,8 @@ function uploadable(f: string): string {
   return real
 }
 
-const opsDeps = (v: Vault): vops.OpsDeps => ({ put: toTrash, stage: join(app.getPath('userData'), 'trash-undo'), moved: (from, to) => movedFiles(v.root, from, to) })
+/** 删到废纸篓、改名要的（插件公开接口 main/plugin-api 也用这一份） */
+export const opsDeps = (v: Vault): vops.OpsDeps => ({ put: toTrash, stage: join(app.getPath('userData'), 'trash-undo'), moved: (from, to) => movedFiles(v.root, from, to) })
 
 async function docPath(): Promise<string> {
   await bridge('saveAll')
@@ -823,7 +856,11 @@ async function docPath(): Promise<string> {
 /** 这一轮给 AI 的工具：我们的（宿主只留它要的那几样）+ 宿主自己的 */
 function mcpSpecs(): ToolSpec[] {
   const ours = toolSpecs().filter((x) => !host?.keep || host.keep(x.name))
-  return [...ours, ...(host?.extra?.specs.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) ?? [])]
+  // 插件给 AI 加的工具（plugins/ai-tools.ts）：画布笔记自己用时才有，宿主借去时（画布今日）不给
+  const plugins = host?.keep ? [] : pluginTools().map(({ name, description, inputSchema }) => ({ name, description, inputSchema }))
+  // 记忆的三个工具（设置 › 个性化的开关管着有没有）：画布笔记自己用时才有
+  const memory = host?.keep ? [] : memorySpecs()
+  return [...ours, ...plugins, ...memory, ...(host?.extra?.specs.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) ?? [])]
 }
 
 async function ensureMcp(): Promise<McpServer> {
@@ -843,6 +880,33 @@ async function ensureMcp(): Promise<McpServer> {
             const r = await host!.extra!.call(name, args, t.id)
             t.emit({ type: 'tool', id: step, label, status: r.isError ? 'err' : 'ok', ...(r.isError ? { detail: r.text } : {}) })
             return r
+          } catch (e) {
+            const detail = String((e as Error).message ?? e)
+            t.emit({ type: 'tool', id: step, label, status: 'err', detail })
+            return { text: detail, isError: true }
+          }
+        }
+        // 记忆（记一条、忘一条、搜以前的对话）：记下的放进这一轮，回答下面说一句
+        // 记一条、忘一条不出步骤行（记下的那条在回答下面「已记住」说，设计页 A5）；搜以前的对话照别的工具出一行
+        if (!host?.keep && isMemoryTool(name)) {
+          const step = `${t.id}-${Math.random().toString(36).slice(2, 8)}`
+          const label = memoryLabel(name, args)
+          const shown = name === 'chats_search'
+          if (shown) t.emit({ type: 'tool', id: step, label, status: 'run' })
+          const r = await runMemoryTool(name, args, t)
+          if (shown) t.emit({ type: 'tool', id: step, label, status: r.isError ? 'err' : 'ok', ...(r.isError ? { detail: r.text } : {}) })
+          return r
+        }
+        // 插件给 AI 加的工具：只发步骤行，别的交给插件（plugins/ai-tools.ts）
+        const fromPlugin = host?.keep ? null : pluginTool(name)
+        if (fromPlugin) {
+          const step = `${t.id}-${Math.random().toString(36).slice(2, 8)}`
+          const label = fromPlugin.label(args)
+          t.emit({ type: 'tool', id: step, label, status: 'run' })
+          try {
+            const text = await fromPlugin.run(args)
+            t.emit({ type: 'tool', id: step, label, status: 'ok' })
+            return { text }
           } catch (e) {
             const detail = String((e as Error).message ?? e)
             t.emit({ type: 'tool', id: step, label, status: 'err', detail })
@@ -1002,7 +1066,7 @@ function bgTurn(key: string): Turn | null {
   if (had) return had
   const v = deps.vault()
   if (!v) return null
-  const t: Turn = { noRemind: false, id: -2_000_000_000 - ++bgSeq, engine: 'claude', touched: new Map(), checked: new Set(), acts: new Set(), whole: new Set(), webLit: new Set(), linked: new Set(), docs: new Map(), boardTools: 0, tally: noTally(), signal: NEVER, omni: true, own: new Set(), external: new Set(), moved: new Map(), named: new Set(), shell: true, before: new Set(), wrote: false, emit: () => undefined, trail: [], startedAt: Date.now(), bg: key }
+  const t: Turn = { noRemind: false, id: -2_000_000_000 - ++bgSeq, engine: 'claude', touched: new Map(), checked: new Set(), acts: new Set(), whole: new Set(), webLit: new Set(), linked: new Set(), docs: new Map(), boardTools: 0, tally: noTally(), signal: NEVER, omni: true, own: new Set(), external: new Set(), moved: new Map(), named: new Set(), shell: true, before: new Set(), wrote: false, emit: () => undefined, trail: [], startedAt: Date.now(), bg: key, remembered: [] }
   bgTurns.set(key, t)
   liveTurns.add(t)
   // 开始时库里就没提交的：不是它的（用户的字、派它的那一问还没提交的归那一问）
@@ -1373,6 +1437,10 @@ export interface AgentTurnResult {
   moved?: Record<string, string>
   /** 这一轮 AI 写进笔记、库里找不到的链接（linkTurn） */
   missing?: TurnMissing[]
+  /** 这一问带了什么（自定义指令、文件夹指令、提示词、记忆）：回答头「指令 N · 记忆 N」 */
+  used?: AnswerUsed
+  /** 这一轮 AI 记下的（memory_add）：回答下面「已记住：……」 */
+  remembered?: Remembered[]
 }
 
 /**
@@ -1394,15 +1462,18 @@ export async function runAgentTurn(o: {
   confirm?: PhoneConfirm
   /** 这一问派的后台子 Agent 记在哪段对话、做完以后主 Agent 自己接着说的那一轮往哪写（task-wejy8）；不给就不记 */
   later?: LaterHost
+  /** 设置 › 个性化：哪个功能（自定义指令「用于」那几项）、在哪篇上问的（文件夹指令往上找）；不给是 AI 对话、没有当前文档 */
+  personal?: { feature: Feature; path?: string | null; from?: string }
 }): Promise<AgentTurnResult> {
   const v = needVault()
   const eng = host?.engine?.(o.engine) ?? engine(o.engine)
-  const t: Turn = { noRemind: NO_REMIND_RE.test(o.subject), id: o.id, engine: o.engine, touched: new Map(), checked: new Set(), acts: new Set(), whole: new Set(), webLit: new Set(), linked: new Set(), docs: new Map(), boardTools: 0, tally: noTally(), signal: o.ac.signal, omni: o.omni, own: new Set(), external: new Set(), moved: new Map(), named: new Set(), shell: false, before: new Set(), wrote: false, emit: o.emit, ...(o.aiWrote ? { aiWrote: o.aiWrote } : {}), ...(o.confirm ? { confirm: o.confirm } : {}), trail: [], startedAt: Date.now() }
+  const t: Turn = { noRemind: NO_REMIND_RE.test(o.subject), id: o.id, engine: o.engine, touched: new Map(), checked: new Set(), acts: new Set(), whole: new Set(), webLit: new Set(), linked: new Set(), docs: new Map(), boardTools: 0, tally: noTally(), signal: o.ac.signal, omni: o.omni, own: new Set(), external: new Set(), moved: new Map(), named: new Set(), shell: false, before: new Set(), wrote: false, emit: o.emit, ...(o.aiWrote ? { aiWrote: o.aiWrote } : {}), ...(o.confirm ? { confirm: o.confirm } : {}), trail: [], startedAt: Date.now(), remembered: [], ...(o.personal?.from ? { from: o.personal.from } : {}) }
   let outcome: EngineOutcome | null = null
   let error: string | undefined
   /** 没答完（停下、出错）时引擎给的会话号：已经做了的几步在这个会话里，「接着做」接着它 */
   let session: string | undefined
   let token: { token: string; own: boolean } | null = null
+  let used: AnswerUsed | undefined
   liveTurns.add(t)
   // 这一轮提交完之前，自动提交、闲时梦游不碰库里没提交的改动（bulk.ts）
   const endTurn = aiTurnBegin()
@@ -1418,14 +1489,15 @@ export async function runAgentTurn(o: {
     const liveToken = o.run.session ? eng.live?.(o.run.session, { omni: o.omni, ...(o.run.effort ? { effort: o.run.effort } : {}), ...(o.run.appendSystem ? { appendSystem: true } : {}), mcp: { url: '', token: '', tools: [] } })?.token : undefined
     token = liveToken ? { token: liveToken, own: true } : tokenFor(server, o.engine)
     if (token.own) byToken.set(token.token, t)
-    // 设置 › AI「给AI的长期说明」：放在这一问的最前面（AI 对话、读 PDF 都走这里）
-    const note = store.prompt().trim()
+    // 设置 › 个性化：自定义指令、文件夹指令、记忆放在这一问的最前面（AI 对话、读 PDF、手机都走这里）；回答头「指令 N · 记忆 N」照它
+    const head = personalHead(o.personal?.feature ?? 'chat', o.personal?.path)
+    used = head.used
     /** 点了「不要」的那几步（步骤行的 id）：它做完报出错时原因写「没点头」 */
     const denied = new Set<string>()
     const tk = token.token
     outcome = await eng.run({
       ...o.run,
-      ...(note ? { prompt: `${userNoteLine(note)}${o.run.prompt}` } : {}),
+      ...(head.text ? { prompt: `${head.text}${o.run.prompt}` } : {}),
       cwd: v.root,
       mcp: { url: server.url, token: token.token, tools: mcpSpecs().map((x) => x.name) },
       omni: o.omni,
@@ -1485,7 +1557,7 @@ export async function runAgentTurn(o: {
   }
   const { commit, kinds, failed, only, missing } = done
   const moved = t.moved.size ? Object.fromEntries(t.moved) : undefined
-  return { outcome, ...(error ? { error } : {}), ...(session ? { session } : {}), commit, kinds, ...(failed ? { failed } : {}), ...(only ? { only } : {}), ...(moved ? { moved } : {}), ...(missing ? { missing } : {}) }
+  return { outcome, ...(error ? { error } : {}), ...(session ? { session } : {}), commit, kinds, ...(failed ? { failed } : {}), ...(only ? { only } : {}), ...(moved ? { moved } : {}), ...(missing ? { missing } : {}), ...(used ? { used } : {}), ...(t.remembered.length ? { remembered: t.remembered } : {}) }
 }
 
 /** 软件自己写了库里这个文件（编辑器存字、剪藏、速记、改名挪动）：正在答的全能模式那几轮不把它算成 AI 改的 */
@@ -1592,6 +1664,8 @@ async function runTurn(req: TurnRequest): Promise<TurnResult> {
       return { text: '', commit: null, kinds: {}, error: String((e as Error).message ?? e) }
     }
     const wrote = wroteFor(req.engine, req, place, req.id)
+    const system = agentSystem()
+    const sv = systemVersion(AGENT_VERSION, system)
     const r = await runAgentTurn({
       id: req.id,
       engine: req.engine,
@@ -1600,14 +1674,15 @@ async function runTurn(req: TurnRequest): Promise<TurnResult> {
       subject: req.subject ?? req.text,
       emit: (e) => emit(req.id, e),
       aiWrote: wrote,
+      personal: { feature: 'chat', path: docOf(req.context), ...(place ? { from: `对话《${place.label}》` } : {}) },
       ...(place ? { later: chatLater(place) } : {}),
       run: {
         ...picked,
         // 开头一行是现在开没开全能模式（系统提示在一个会话里定死了，开关随时会换）；【AI 块】这一问往笔记里新加的段落包成的头；
         // 引用的材料：字里的 ①②，后面按同一套编号列出每块
         prompt: `${modeLine(omni, req.engine, v.root, req.text)}\n${aiBlockLine(aiWroteHead(wrote))}\n${describeContext(req.context)}\n${await vaultNotes(v.root, req.context, req.text)}\n\n用户说：\n${withMaterials(req.text, mats)}${langTail(req.text)}`,
-        system: AGENT_SYSTEM,
-        session: place ? store.session(v.root, place.key, req.engine, AGENT_VERSION) : undefined,
+        system,
+        session: place ? store.session(v.root, place.key, req.engine, sv) : undefined,
         history: chat ? historyOf(chat.msgs.filter((m) => !(m.role === 'user' && m.text === req.text))) : undefined,
         images: await pastedImages(req.pasted),
         onText: (delta) => {
@@ -1620,13 +1695,42 @@ async function runTurn(req: TurnRequest): Promise<TurnResult> {
     text = (await fixLinks(v.root, '', (r.outcome?.text || text).replace(/\n{3,}/g, '\n\n'))).text
     // 没答完也记下会话号：「接着做」、接着问都接着这个会话，不开新会话（以前只记答完的，停下以后下一问从头开、只补几句之前聊过的）
     const session = r.outcome?.session ?? r.session
-    if (place && session) store.setSession(v.root, place.key, req.engine, session, AGENT_VERSION)
-    return { text, commit: r.commit, kinds: r.kinds, ...(r.error ? { error: r.error } : {}), ...(r.failed ? { failed: r.failed } : {}), ...(r.only ? { only: r.only } : {}), ...(r.moved ? { moved: r.moved } : {}), ...(r.missing ? { missing: r.missing } : {}) }
+    if (place && session) store.setSession(v.root, place.key, req.engine, session, sv)
+    return { text, commit: r.commit, kinds: r.kinds, ...(r.error ? { error: r.error } : {}), ...(r.failed ? { failed: r.failed } : {}), ...(r.only ? { only: r.only } : {}), ...(r.moved ? { moved: r.moved } : {}), ...(r.missing ? { missing: r.missing } : {}), ...(r.used ? { used: r.used } : {}), ...(r.remembered ? { remembered: r.remembered } : {}) }
   } finally {
     busyPlaces.delete(busyKey)
     turns.delete(req.id)
   }
 }
+
+/** 搜以前的对话（chats_search）：问的和答的里每个词都打中的那几轮，新的在前，最多 5 段 */
+function searchStoredChats(q: string): { label: string; at: number; ask: string; answer: string }[] {
+  const v = deps?.vault()
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean)
+  if (!v || !words.length) return []
+  const out: { label: string; at: number; ask: string; answer: string }[] = []
+  const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n) + '…' : s)
+  for (const f of store.chatFiles(v.root)) {
+    let c: { label?: string; msgs?: StoredMsg[]; older?: { msgs?: StoredMsg[] }[] }
+    try {
+      c = JSON.parse(readFileSync(f, 'utf8'))
+    } catch {
+      continue
+    }
+    const all = [...(c.older ?? []).flatMap((o) => o.msgs ?? []), ...(c.msgs ?? [])]
+    for (let i = 0; i < all.length; i++) {
+      const u = all[i]!
+      const a = all[i + 1]
+      if (u.role !== 'user' || !u.text || a?.role !== 'ai' || !a.text) continue
+      const hay = `${u.text}\n${a.text}`.toLowerCase()
+      if (words.every((w) => hay.includes(w))) out.push({ label: c.label ?? '', at: a.time ?? u.time ?? 0, ask: cut(u.text, 200), answer: cut(a.text, 400) })
+    }
+  }
+  return out.sort((x, y) => y.at - x.at).slice(0, 5)
+}
+
+/** 这一问在哪篇上问的（文件夹指令从它往上找）：标签开着的笔记、PDF */
+const docOf = (ctx: AgentContext | undefined): string | null => (ctx?.tab?.path && typeof ctx.tab.path === 'string' ? ctx.tab.path : null)
 
 /** 正在答的那几段对话（地方的 key）：同一段一次一问，不同的几段能同时答 */
 const busyPlaces = new Set<string>()
@@ -1684,12 +1788,13 @@ export async function runPhoneTurn(o: {
       },
       aiWrote: wrote,
       confirm: o.confirm,
+      personal: { feature: 'chat', from: `${o.device}上的对话` },
       ...(o.key ? { later: phoneLater(o.key) } : {}),
       run: {
         ...chatRun(engineId, {}),
         // ui-text-keep：写给 AI 的提示词，不在界面上
         prompt: `${modeLine(true, engineId, v.root, o.text)}\n${aiBlockLine(aiWroteHead(wrote))}\n【在哪】他在${o.device}上问你（经这台 Mac 转过来）。${o.where ? `\n${o.where}` : ''}\n${await vaultNotes(v.root, null, o.text)}\n\n用户说：\n${o.text}${langTail(o.text)}`,
-        system: `${AGENT_SYSTEM}\n\n${PHONE_RULE}`,
+        system: `${agentSystem()}\n\n${PHONE_RULE}`,
         ...(o.history ? { history: o.history } : {}),
         ...(o.images?.length ? { images: o.images } : {}),
         onText: o.onText,
@@ -1744,7 +1849,8 @@ async function runSideTurn(req: SideTurnRequest): Promise<TurnResult> {
       return { text: '', commit: null, kinds: {}, error: String((e as Error).message ?? e) }
     }
     const mine = store.sideSession(v.root, place.key, side.id, req.engine)
-    const base = side.fresh ? undefined : store.session(v.root, place.key, req.engine, AGENT_VERSION)
+    const system = agentSystem()
+    const base = side.fresh ? undefined : store.session(v.root, place.key, req.engine, systemVersion(AGENT_VERSION, system))
     const omni = store.omni()
     // 旁支里写进笔记的也包成 [!ai] 块；不带「回到对话」（旁支的问答不在对话列表里，没有一条能滚到）
     const wrote = wroteFor(req.engine, req, null, req.id)
@@ -1756,10 +1862,11 @@ async function runSideTurn(req: SideTurnRequest): Promise<TurnResult> {
       subject: `旁支：${req.text}`,
       emit: (e) => emit(req.id, e),
       aiWrote: wrote,
+      personal: { feature: 'chat', path: docOf(req.context), from: `对话《${place.label}》` },
       run: {
         ...picked,
         prompt: `${modeLine(omni, req.engine, v.root, req.text)}\n${aiBlockLine(aiWroteHead(wrote))}\n${describeContext(req.context)}\n${await vaultNotes(v.root, req.context, req.text)}\n\n${sideTurnPrompt({ first: !mine, quote: side.quote, ...(side.ask ? { ask: side.ask } : {}), ...(side.where ? { where: side.where } : {}), question: withMaterials(req.text, mats) })}${langTail(req.text)}`,
-        system: AGENT_SYSTEM,
+        system,
         session: mine ?? base,
         ...(!mine && base ? { fork: true } : {}),
         // 分叉不了（Gemini、OpenCode、主对话还没有会话、文档里的讲解块）：被问的那一轮（那段讲解）放在第一问前面
@@ -1775,7 +1882,7 @@ async function runSideTurn(req: SideTurnRequest): Promise<TurnResult> {
     text = (await fixLinks(v.root, '', (r.outcome?.text || text).replace(/\n{3,}/g, '\n\n'))).text
     const session = r.outcome?.session ?? r.session
     if (session && session !== base) store.setSideSession(v.root, place.key, side.id, req.engine, session)
-    return { text, commit: r.commit, kinds: r.kinds, ...(r.error ? { error: r.error } : {}), ...(r.failed ? { failed: r.failed } : {}), ...(r.only ? { only: r.only } : {}), ...(r.moved ? { moved: r.moved } : {}), ...(r.missing ? { missing: r.missing } : {}) }
+    return { text, commit: r.commit, kinds: r.kinds, ...(r.error ? { error: r.error } : {}), ...(r.failed ? { failed: r.failed } : {}), ...(r.only ? { only: r.only } : {}), ...(r.moved ? { moved: r.moved } : {}), ...(r.missing ? { missing: r.missing } : {}), ...(r.used ? { used: r.used } : {}), ...(r.remembered ? { remembered: r.remembered } : {}) }
   } finally {
     turns.delete(req.id)
   }
@@ -2165,9 +2272,14 @@ export function hostAgent(h: AgentHost) {
   })
 }
 
+/** 这台 Mac 上以前存的自定义指令（2026-12 以前存在软件设置目录；设置 › 个性化第一次打开时搬进库里，main/personal.ts） */
+export const storedCustom = () => store.prompt()
+
 export function registerAgent(d: AgentDeps) {
   deps = d
   store = new AgentStore(join(app.getPath('userData'), 'ai'))
+  // 记忆的「搜以前的对话」：这个库里存着的 AI 对话（含收起来的几段）
+  setChatsSearch((q) => searchStoredChats(q))
   initSources(join(app.getPath('userData'), 'ai'))
   openAgents(join(app.getPath('userData'), 'ai'))
   setCustomCli(store.cliPaths())
@@ -2253,12 +2365,6 @@ export function registerAgent(d: AgentDeps) {
     if (typeof on !== 'boolean') throw new Error('AI 参数不对')
     store.setOmni(on)
     send('ai:prefs:changed')
-  })
-  // 给AI的长期说明（设置 › AI）：AI 对话和读 PDF 每一问都带上（runAgentTurn）
-  ipcMain.handle('ai:prompt', () => store.prompt())
-  ipcMain.handle('ai:prompt:set', (_e, text: unknown) => {
-    if (typeof text !== 'string') throw new Error('AI 参数不对')
-    store.setPrompt(text)
   })
   ipcMain.handle('ai:cli:pick', (_e, id: EngineId) => pickCli(id))
   // 设置 › AI「各家命令行」那一行：检查更新（重读版本、重拉模型、看新版本）、更新（跑它官方的更新，跑完再自查）

@@ -3,11 +3,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { PluginRegistry, type HostDeps, type MainPlugin } from '../src/main/plugins/host'
-import { buildPrompt, parseLine, parseWhole, TranslationCache, Translator, type AskFn } from '../src/main/plugins/translate/translator'
+import { buildPrompt, parseLine, parseWhole, TranslationCache, Translator, type AskFn } from '../plugins/translate/main/translator'
 import { Bookmarks } from '../src/main/web/library'
-import { allTags, bookmarkNote, type BookmarkRow, matchBookmark, normalizeTags, sortBookmarks, splitTags } from '../src/shared/plugins/bookmarks'
-import { detectLang, effectiveTarget, normalizeTranslate } from '../src/shared/plugins/translate'
+import { allTags, bookmarkNote, type BookmarkRow, matchBookmark, normalizeTags, sortBookmarks, splitTags } from '../plugins/bookmarks/shared'
+import { detectLang, effectiveTarget, normalizeTranslate } from '@cn/plugin-api/translate'
 import { mdUrl } from '../src/shared/layout'
+import { setAiErrorCode } from '../plugins/translate/main/errors'
+import { aiErrorCode } from '../src/shared/ai-errors'
+
+// 翻译插件认原话用软件那一套（在软件里由 ctx.aiErrorCode 交进去）
+setAiErrorCode(aiErrorCode)
 
 let root: string
 beforeEach(() => {
@@ -243,7 +248,7 @@ describe('插件表：权限、开关、谁能调', () => {
         host.handle('page', () => 'ok', { page: true })
       },
     })
-    expect(r.list()).toEqual([{ id: 'q', name: '翻译', description: '说明', permissions: ['net'], enabled: true, settings: { n: 7 } }])
+    expect(r.list()).toEqual([{ id: 'q', name: '翻译', description: '说明', permissions: ['net'], installed: true, enabled: true, settings: { n: 7 } }])
     expect(await r.call(ctx('app'), 'q', 'ask', [])).toBe('AI 回答')
     await expect(r.call(ctx('page'), 'q', 'ask', [])).rejects.toThrow('网页里不能调')
     expect(await r.call(ctx('page'), 'q', 'page', [])).toBe('ok')
@@ -254,6 +259,35 @@ describe('插件表：权限、开关、谁能调', () => {
     await expect(r.call(ctx('page'), 'q', 'page', [])).rejects.toThrow('关着')
     expect(r.pageState()).toEqual({ q: { enabled: false, settings: { n: 3 } } })
     expect(written.at(-1)).toEqual({ enabled: { q: false }, settings: { q: { n: 3 } } })
+  })
+
+  it('移除只记一笔没装着：开关、设置都留着，方法调不了；装回来照旧，「安装」顺手打开，撤销移除回到移除前（task-s90cv）', async () => {
+    const { r, written } = registry({ settings: { q: { n: 5 } } })
+    r.add({
+      manifest: { id: 'q', name: '微信读书', description: '说明', permissions: [] },
+      normalizeSettings: (raw) => ({ n: (raw as { n?: number })?.n ?? 7 }),
+      setup(host) {
+        host.handle('ping', () => 'pong')
+      },
+    })
+    r.setEnabled('q', false)
+    r.setInstalled('q', false)
+    expect(r.list()[0]).toMatchObject({ installed: false, enabled: false, settings: { n: 5 } })
+    expect(written.at(-1)).toEqual({ enabled: { q: false }, settings: { q: { n: 5 } }, removed: ['q'] })
+    await expect(r.call(ctx('app'), 'q', 'ping', [])).rejects.toThrow('关着')
+    // 撤销：回到移除前（开关还是关着）
+    r.setInstalled('q', true)
+    expect(r.list()[0]).toMatchObject({ installed: true, enabled: false, settings: { n: 5 } })
+    expect(written.at(-1)).toEqual({ enabled: { q: false }, settings: { q: { n: 5 } } })
+    // 「发现」里安装：装回来、打开，设置照旧
+    r.setInstalled('q', false)
+    r.setInstalled('q', true, { enable: true })
+    expect(r.list()[0]).toMatchObject({ installed: true, enabled: true, settings: { n: 5 } })
+    expect(await r.call(ctx('app'), 'q', 'ping', [])).toBe('pong')
+    // 重开软件：读回来的移除记录照旧
+    const again = registry({ removed: ['q', 3] as unknown as string[] })
+    again.r.add({ manifest: { id: 'q', name: 'x', description: '', permissions: [] }, normalizeSettings: () => ({}), setup() {} })
+    expect(again.r.installed('q')).toBe(false)
   })
 })
 

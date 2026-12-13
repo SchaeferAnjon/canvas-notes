@@ -15,6 +15,8 @@ import { hideToolMarkup } from '../shared/tool-markup'
 import { withoutVizMark } from '../shared/reading'
 import type { NotedState } from './ai-note-ui'
 import * as C from './ai-chats'
+import { figBlocks } from '../shared/ai-fig'
+import { figsInline } from './ai-fig'
 
 /** 一条回答记的样子；note 是记进的那篇（库里的路径） */
 export type Noted = NotedState & { note: string }
@@ -141,13 +143,15 @@ export function sideAsk(key: string, msg: number): NoteAsk | null {
 /** 记一问（主对话或旁支的这条回答）进 to，在 heading 那一节（to.inline 的写进那篇本身：光标处或末尾）；写不成写在这一条下面 */
 export function noteOne(key: string, msg: number, to: NoteTarget, heading: string): Promise<void> {
   return queued(key, async () => {
-    const ask = mainAsk(key, msg) ?? sideAsk(key, msg)
+    let ask = mainAsk(key, msg) ?? sideAsk(key, msg)
     if (!ask) return
     put(key, msg, { state: 'writing', note: to.path })
     // 前置知识、没引网页 / 文档里哪一段（没有引用的字和图）、记进另一篇的：照读 PDF 那套进那篇末尾「## 前置知识」一节；
     // 写进那篇本身的（光标处或末尾）照旧在那里，只带标签
     const loose = ask.pre && !ask.side && !to.inline && !ask.mats?.length
     try {
+      // 回答里的图（task-5rk3i）：先存成库里的 .html，回答原来的位置写一行嵌入
+      if (figBlocks(ask.a).length) ask = { ...ask, a: await figsInline(ask.a, to.path) }
       const r = await window.cnReading.noteAppend({ note: to.path, ask, place: { heading: loose ? PREREQ : heading }, ...(to.create ? { create: to.create } : {}), ...(to.inline ? { inline: true } : {}), ...(ask.side ? { under: true } : {}) })
       // 写进那篇本身的（看着的文档、网页上引了一段问的记进剪藏那篇）：插在光标处或接在末尾、提交
       if (r.md !== undefined) await writeAskInto(r.note, r.md, { files: r.files ?? [], subject: ask.q })

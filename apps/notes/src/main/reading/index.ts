@@ -57,7 +57,7 @@ import { E2E } from '../test-mode'
 import { pdfHash, type PdfTextCache, readTextCache, textCachePath } from '../pdf-text-cache'
 import type { EngineImage } from '@cn/ai-engines'
 import type { Vault } from '../vault'
-import { askPrompt, extractHtml, fullTextOf, noteDigest, sidePrompt, TUTOR_SYSTEM, TUTOR_VERSION, VIZ_SYSTEM, vizFileStem, vizPrompt, vizTitle, withVizMeta } from './prompts'
+import { askPrompt, extractHtml, fullTextOf, noteDigest, sidePrompt, tutorSystem, tutorVersion, VIZ_SYSTEM, vizFileStem, vizPrompt, vizTitle, withVizMeta } from './prompts'
 import { answerMd, matsOf, questionOf } from './section'
 import { setupCards } from './cards'
 import { setupAiNote } from './ai-note'
@@ -162,7 +162,8 @@ export function setupReading(deps: ReadingDeps) {
   /** 讲法改过（旧会话里记着旧的系统提示）的会话不再接着聊：当没有会话，开新的、补上全文和最近几轮 */
   const readSessions = (pdf: string): Sessions => {
     const s = readJson<Sessions>(sessionsPath(pdf), { sessions: {}, fullIn: {} })
-    return s.v === TUTOR_VERSION ? s : { sessions: {}, fullIn: {}, v: TUTOR_VERSION }
+    const v = tutorVersion()
+    return s.v === v ? s : { sessions: {}, fullIn: {}, v }
   }
   const textPath = (hash: string) => textCachePath(app.getPath('userData'), hash)
 
@@ -267,7 +268,7 @@ export function setupReading(deps: ReadingDeps) {
       .slice(0, 20_000)
     return { ...(title ? { title } : {}), props, text }
   })
-  ipcMain.handle('reading:forget', (_e, pdf: unknown) => writeJson(sessionsPath(needSource(pdf)), { sessions: {}, fullIn: {}, v: TUTOR_VERSION } satisfies Sessions))
+  ipcMain.handle('reading:forget', (_e, pdf: unknown) => writeJson(sessionsPath(needSource(pdf)), { sessions: {}, fullIn: {}, v: tutorVersion() } satisfies Sessions))
   ipcMain.handle('reading:reveal', (_e, pdf: unknown) => shell.showItemInFolder(needVault().abs(needPdf(pdf))))
 
   ipcMain.handle('reading:state', (_e, pdf: unknown): ReadingState => {
@@ -511,14 +512,17 @@ export function setupReading(deps: ReadingDeps) {
         emit: (e) => send('reading:event', req.id, e satisfies AskEvent),
         // 后台子 Agent（task-wejy8）：清单记在这份 PDF 的对话上，做完以后主 Agent 自己接着说的那一轮写进这份的对话（旁支不记）
         ...(side ? {} : { later: readingLater(pdf, send) }),
+        // 设置 › 个性化：自定义指令（用于「读 PDF」时）、这份 PDF 所在文件夹往上的文件夹指令、记忆；from 写进记忆文件那一行的注释（不翻）
+        personal: { feature: 'pdf', path: isWeb(pdf) ? null : pdf, from: `${isWeb(pdf) ? '网页' : '读 PDF'}《${isWeb(pdf) ? (req.thread.web?.title ?? '网页') : stemOf(pdf)}》` },
         run: {
           ...chatRun(req.engine, req),
           // 开头一行是现在开没开全能模式（系统提示在一个会话里定死了，开关随时会换）
           // 【库里的笔记】（task-3e53q）：提到库里的东西照这里的路径写成链接；读的这份 PDF 列在最前面
           // 输入框里 @ 点名的那几篇（同 AI 对话那一句）
           prompt: `${modeLine(omni, req.engine, v.root, req.text)}\n${await vaultNotes(v.root, isWeb(pdf) ? null : { tab: { path: pdf } }, req.text)}${mentions.length ? `\n${mentionLine(mentions)}` : ''}\n\n${prompt}${langTail(req.text)}`,
-          // 讲透（CN-89）：附在 Claude Code 自己的系统提示后面，带上用户自己的 CLAUDE.md；effort 默认 High（chatRun）
-          system: TUTOR_SYSTEM,
+          // 讲透（CN-89）：附在 Claude Code 自己的系统提示后面；用户在终端里给 Claude Code 写的规矩文件（CLAUDE.md）不读了（task-9pkxa 已定 8），
+          // 他写给画布笔记 AI 的话走设置 › 个性化的自定义指令；effort 默认 High（chatRun）
+          system: tutorSystem(),
           appendSystem: true,
           session,
           ...(fork ? { fork: true } : {}),
@@ -545,7 +549,7 @@ export function setupReading(deps: ReadingDeps) {
       writeJson(sessionsPath(pdf), next)
       // 回答里的库内链接改成 [[双链]]（和 AI 对话同一个函数，task-r79us）；这一问写进笔记、库里找不到的链接带回去标在回答下面
       const answer = (await fixLinks(needVault().root, '', (r.text || text).replace(/\n{3,}/g, '\n\n'))).text
-      return { text: answer, ...(turn.error ? { error: turn.error } : {}), ...done, ...(turn.missing?.length ? { missing: turn.missing } : {}) }
+      return { text: answer, ...(turn.error ? { error: turn.error } : {}), ...done, ...(turn.missing?.length ? { missing: turn.missing } : {}), ...(turn.used ? { used: turn.used } : {}), ...(turn.remembered ? { remembered: turn.remembered } : {}) }
     } catch (e) {
       return { text, error: (e as Error).name === 'AbortError' || ac.signal.aborted ? t('已停止') : String((e as Error).message ?? e) }
     } finally {

@@ -1,13 +1,12 @@
 /**
  * 网页阅读视图双语对照读的译文：按段落指纹记着每段译文；看得到的先翻（几段合一次请求），
- * 翻译走双语翻译插件的 translateBlocks（同一个缓存、引擎、语言）。缓存在主进程，这里只是这次开着时的。
+ * 翻译走翻译插件登记的翻译服务（plugins/services.ts 的 translateBlocks，同一个缓存、引擎、语言）。缓存在主进程，这里只是这次开着时的。
  * 照 ParaRead 的 ReflowView：视口上下两屏内的段排队；「重新翻译」不读缓存；只看译文时每段能临时「显示原文」。
  */
 import { blockHash } from '@cn/format'
 import { useSyncExternalStore } from 'react'
-import { errorTitle, langName, LANG_ZH, primary, type TrError } from '../../../shared/plugins/translate'
-import { translateBlocks } from '../../plugins/translate/api'
-import { settingsNow } from '../../plugins/translate/shared'
+import { errorTitle, langName, LANG_ZH, primary, type TrError } from '@cn/plugin-api/translate'
+import { translateBlocks, trSettings as settingsNow } from '../../plugins/services'
 
 export interface Tr {
   state: 'wait' | 'ok' | 'err'

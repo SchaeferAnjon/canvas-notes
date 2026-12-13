@@ -1,13 +1,18 @@
 /**
  * 读网页自己发出去的几种请求的回答（看视频、微信读书用）：
  * - YouTube 的 timedtext（自己拼地址取常拿到空的，见 design-video spec 7.1）、B 站播放器接口里的字幕列表（要签名）；
- * - 微信读书阅读页「划线」的请求（划完马上去取新的那一段）。
+ * - 插件登记的（截获网页请求，只给自带插件：微信读书阅读页「划线」的请求，划完马上去取新的那一段；watchTap）。
  * 用 webContents.debugger 的 Fetch 域在「响应」那一步停一下，读出内容就放行，网页照常拿到。
  * 只拦这几种地址，别的请求不经过这里。开发者工具开着时挂不上，就当拿不到。
  */
 import type { WebContents } from 'electron'
 
-const PATTERNS = ['*/api/timedtext*', '*api.bilibili.com/x/player/wbi/v2*', '*api.bilibili.com/x/player/v2*', '*/web/book/addBookmark*', '*/web/review/add*']
+const PATTERNS = ['*/api/timedtext*', '*api.bilibili.com/x/player/wbi/v2*', '*api.bilibili.com/x/player/v2*']
+
+/** 插件要读的几种请求（插件 activate 时登记，网页挂上之前就登记好了） */
+export function watchTap(patterns: string[]) {
+  for (const p of patterns) if (!PATTERNS.includes(p)) PATTERNS.push(p)
+}
 
 /** CDP 命令最多等这么久（刚建的网页有时不回话） */
 const CMD_MS = 4000
