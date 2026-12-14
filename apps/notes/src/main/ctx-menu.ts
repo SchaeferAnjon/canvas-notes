@@ -134,7 +134,14 @@ export const followOpen = (wc: WebContents) => (from: string, to: string) => {
   if (/\.md$/i.test(from) && !wc.isDestroyed()) wc.send('note:renamed', from, to, true)
 }
 
-export function setupCtxMenu(needVault: () => Vault, onMoved: () => void) {
+/**
+ * moved：挪了一个文件（读 PDF 记在本机的进度和会话、这里的 AI 对话跟过去；和首页卡里拖、挪文件夹同一份，main/index.ts 给）
+ */
+export function setupCtxMenu(needVault: () => Vault, onMoved: () => void, moved?: (root: string, from: string, to: string) => void) {
+  const follow = (v: Vault, wc: WebContents) => {
+    const open = followOpen(wc)
+    return (from: string, to: string) => (moved?.(v.root, from, to), open(from, to))
+  }
   ipcMain.handle('ctx:menu', (e, items: unknown, target: unknown) => {
     if (!validItems(items)) throw new Error('菜单参数不对')
     const win = BrowserWindow.fromWebContents(e.sender)
@@ -183,10 +190,11 @@ export function setupCtxMenu(needVault: () => Vault, onMoved: () => void) {
     v.abs(path)
     await pinNote(v, path, on)
   })
-  // 文件树里选了好几个一起挪（CN-105）：一次提交，链接跟着改
+  // 文件树里选了好几个一起挪（CN-105；笔记、文件夹、PDF、HTML、图片都挪，task-6uzxt）：一次提交，链接跟着改
   ipcMain.handle('ctx:move-many', async (e, paths: unknown, folder: unknown) => {
     try {
-      return await moveMany(needVault(), paths, folder, followOpen(e.sender))
+      const v = needVault()
+      return await moveMany(v, paths, folder, follow(v, e.sender))
     } finally {
       onMoved()
     }
@@ -199,7 +207,7 @@ export function setupCtxMenu(needVault: () => Vault, onMoved: () => void) {
     const v = needVault()
     if (folder !== '') v.abs(folder)
     try {
-      const r = await moveMany(v, [path], folder, followOpen(e.sender))
+      const r = await moveMany(v, [path], folder, follow(v, e.sender))
       return { to: r.moves.find((m) => m.from === path)?.to ?? path, with: r.moves.filter((m) => m.with).map((m) => ({ from: m.from, to: m.to })) }
     } finally {
       onMoved()

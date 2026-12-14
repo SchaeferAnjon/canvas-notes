@@ -630,7 +630,9 @@ export function BoardView(props: BoardViewProps) {
     if (!d.inboxPath) return
     const note = await window.cn.readNote(d.inboxPath)
     const body = note.text.replace(/^---\n[\s\S]*?\n---\n?/, '').trim()
-    if (isWholeDoc(note.text, body)) {
+    // 那篇上有手写、贴纸（放成卡片带不过来，task-7e7ls）：和长的一样整篇挪过去，不删
+    const c = await window.cn.noteContent(d.inboxPath)
+    if (isWholeDoc(note.text, body) || (c && c.ink + c.decor > 0)) {
       // 整页剪藏这类长的：那篇挪到「素材/<这块白板>/」，白板上放一张指向它的卡片（标题、来源、几行摘要），双击看全文
       // 挪过去（不是新建一篇再删）：附件文件夹跟着挪、图片的相对链接跟着改（剪藏时存下的图）
       const moved = (await window.cnMenu.moveNote(d.inboxPath, `${CLIPS}/${titleOf(props.notePath)}`)).to

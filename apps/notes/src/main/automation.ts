@@ -17,6 +17,7 @@ import { runAiRow } from './ai-column'
 import { weekInfo } from './ai-cmds'
 import { columnPick } from './agent'
 import { AutoEngine } from './automation-engine'
+import { t } from '../shared/i18n'
 import { E2E } from './test-mode'
 import type { Vault } from './vault'
 import { writeQueued } from '@cn/atomic'
@@ -138,7 +139,7 @@ export function setupAutomation(d: AutomationDeps) {
 
   // ---------------------------------------------------------------- IPC
 
-  const dreamInfo = (): AutoSystemInfo => ({ id: 'dream', name: '梦游', on: d.dream.on(), desc: d.dream.on() ? '空闲时整理库，改动待审阅' : '已关闭：仅在点击「立即梦游」时梦游' })
+  const dreamInfo = (): AutoSystemInfo => ({ id: 'dream', name: '梦游', on: d.dream.on(), desc: d.dream.on() ? t('空闲时整理库，改动待审阅') : t('已关闭：仅在点击「立即梦游」时梦游') })
   ipcMain.handle('auto:list', async (_e, where: unknown) => ({ ...(await engine.listing(local.prefs, where === undefined || where === null ? undefined : needWhere(where))), system: [dreamInfo(), ...((await d.sources?.()?.systems()) ?? [])] }))
   ipcMain.handle('auto:save', async (_e, req: unknown) => {
     const r = req as Partial<AutoSaveReq> | null

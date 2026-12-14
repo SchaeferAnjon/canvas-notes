@@ -23,7 +23,7 @@ const ICON: Record<Exclude<D.ViewId, 'ai' | 'aicol'>, CodiconName> = { web: 'glo
 /** AI 和数据库 AI 列的标签画正在用的那家的标志 */
 const logoView = (v: D.ViewId): v is 'ai' | 'aicol' => v === 'ai' || v === 'aicol'
 /** 标签上写的名字：names 里给了用它（数据库点开的一条写那一条的名字），不然是这一样的名字 */
-const nameOf = (p: { names?: Partial<Record<D.ViewId, string>> }, v: D.ViewId) => p.names?.[v] || D.VIEW_NAME[v]
+const nameOf = (p: { names?: Partial<Record<D.ViewId, string>> }, v: D.ViewId) => p.names?.[v] || tNow(D.VIEW_NAME[v])
 /** 标签页上 × 的读屏名：「收起大纲」「收起 AI」（中文和西文之间空一格） */
 const collapseLabel = (name: string) => (/^[A-Za-z]/.test(name) ? tNow('收起 {name}', { name }) : tNow('收起{name}', { name }))
 /** 按下挪过这么多才算拖，不然是点 */
@@ -88,7 +88,7 @@ function Head(p: { g: D.Group | D.FloatWin; float: boolean; cur: boolean; props:
   }, [g.active, g.views.length])
   const grab = (e: React.PointerEvent) => (p.float ? drag.startFloat(e, g.id) : drag.startCol(e, g.id))
   return (
-    <div className="dhead" role="tablist" aria-label={p.float ? '浮窗的标签' : '右栏标签'}>
+    <div className="dhead" role="tablist" aria-label={p.float ? tNow('浮窗的标签') : tNow('右栏标签')}>
       <div className="dtabs" ref={tabs} onWheel={(e) => e.deltaY && (e.currentTarget.scrollLeft += e.deltaY)} onScroll={(e) => fade(e.currentTarget)}>
         {g.views.map((v) => (
           <div
@@ -113,28 +113,28 @@ function Head(p: { g: D.Group | D.FloatWin; float: boolean; cur: boolean; props:
       <div className="dspace" onPointerDown={grab} onDoubleClick={() => props.onMax(g.id)} />
       {g.active === 'web' && <WebFoldButton />}
       {props.tools?.[g.active]}
-      <div className="dgrab" data-tip={p.float ? '按住拖动浮窗' : '按住拖动这一栏，换左右位置'} data-side="below" onPointerDown={grab}>
+      <div className="dgrab" data-tip={p.float ? tNow('按住拖动浮窗') : tNow('按住拖动这一栏，换左右位置')} data-side="below" onPointerDown={grab}>
         <span className="grip">
           <Codicon name="gripper" size={14} />
         </span>
       </div>
       {p.float ? (
-        <button className="dbtn dock-back" aria-label="停靠" data-tip="停回右栏" data-side="below" onClick={() => drag.settle(D.dockFloat(props.stored, g.id), g.active)}>
+        <button className="dbtn dock-back" aria-label={tNow('停靠')} data-tip={tNow('停回右栏')} data-side="below" onClick={() => drag.settle(D.dockFloat(props.stored, g.id), g.active)}>
           <Codicon name="layout-sidebar-right" size={14} />
-          停靠
+          {tNow('停靠')}
         </button>
       ) : (
-        <button className={'dbtn dmore' + (menu ? ' on' : '')} aria-label="这一栏的布局" data-tip="这一栏的布局" data-side="below" onClick={(e) => setMenu(menu ? null : e.currentTarget)}>
+        <button className={'dbtn dmore' + (menu ? ' on' : '')} aria-label={tNow('这一栏的布局')} data-tip={tNow('这一栏的布局')} data-side="below" onClick={(e) => setMenu(menu ? null : e.currentTarget)}>
           <Codicon name="ellipsis" size={14} />
         </button>
       )}
       {/* 最右：占满 / 还原（三栏一律「把手 · ⋯ · 占满」） */}
       <MaxButton className="dbtn" on={props.max === g.id} name={props.names?.[g.active] || tNow(D.VIEW_NAME[g.active])} tid={`max-${g.id}`} onClick={() => props.onMax(g.id)} />
       {menu && (
-        <Popover anchor={menu} label="这一栏的布局" className="dock-menu" align="end" onClose={() => setMenu(null)}>
+        <Popover anchor={menu} label={tNow('这一栏的布局')} className="dock-menu" align="end" onClose={() => setMenu(null)}>
           <MenuItem
             icon="multiple-windows"
-            label={`把「${nameOf(props, g.active)}」浮起来`}
+            label={tNow('把「{name}」浮起来', { name: nameOf(props, g.active) })}
             onClick={() => {
               const r = menu.getBoundingClientRect()
               setMenu(null)
@@ -142,10 +142,10 @@ function Head(p: { g: D.Group | D.FloatWin; float: boolean; cur: boolean; props:
             }}
           />
           <div className="ms" />
-          <MenuItem icon="arrow-left" label="此栏向左移" disabled={p.colIdx <= 0} onClick={() => (setMenu(null), drag.shiftCol(g.id, -1))} />
-          <MenuItem icon="arrow-right" label="此栏向右移" disabled={p.colIdx >= p.colCount - 1} onClick={() => (setMenu(null), drag.shiftCol(g.id, 1))} />
+          <MenuItem icon="arrow-left" label={tNow('此栏向左移')} disabled={p.colIdx <= 0} onClick={() => (setMenu(null), drag.shiftCol(g.id, -1))} />
+          <MenuItem icon="arrow-right" label={tNow('此栏向右移')} disabled={p.colIdx >= p.colCount - 1} onClick={() => (setMenu(null), drag.shiftCol(g.id, 1))} />
           <div className="ms" />
-          <MenuItem icon="discard" label="恢复默认布局" onClick={() => (setMenu(null), props.onReset())} />
+          <MenuItem icon="discard" label={tNow('恢复默认布局')} onClick={() => (setMenu(null), props.onReset())} />
         </Popover>
       )}
     </div>
@@ -291,7 +291,7 @@ export function DockFrame(props: DockProps) {
       if (!r) continue
       const id = el.dataset.group!
       if (own?.group.id === id && own.group.views.length === 1) return null
-      return { target: { kind: 'group', group: id, zone: 'center' }, mark: { left: r.left, top: r.top + head, width: r.width, height: r.height - head, label: '叠成标签', icon: 'layers' } }
+      return { target: { kind: 'group', group: id, zone: 'center' }, mark: { left: r.left, top: r.top + head, width: r.width, height: r.height - head, label: tNow('叠成标签'), icon: 'layers' } }
     }
     for (const el of win.querySelectorAll<HTMLElement>('.dgrp')) {
       const r = at(el)
@@ -307,7 +307,7 @@ export function DockFrame(props: DockProps) {
       if (zone === 'left') m.width /= 2
       if (zone === 'right') (m.left += r.width / 2), (m.width /= 2)
       if (zone === 'center') (m.top += head), (m.height -= head)
-      const lab = { center: ['叠成标签', 'layers'], top: ['移到上半', 'split-vertical'], bottom: ['移到下半', 'split-vertical'], left: ['在左边并排一栏', 'split-horizontal'], right: ['在右边并排一栏', 'split-horizontal'] } as const
+      const lab = { center: [tNow('叠成标签'), 'layers'], top: [tNow('移到上半'), 'split-vertical'], bottom: [tNow('移到下半'), 'split-vertical'], left: [tNow('在左边并排一栏'), 'split-horizontal'], right: [tNow('在右边并排一栏'), 'split-horizontal'] } as const
       return { target: { kind: 'group', group: id, zone }, mark: { ...m, label: lab[zone][0], icon: lab[zone][1] } }
     }
     const c = win.querySelector(':scope > main.center')
@@ -315,10 +315,10 @@ export function DockFrame(props: DockProps) {
     if (!r) return null
     const fx = (x - r.left) / r.width
     const w = Math.min(360, r.width * 0.4)
-    if (fx < 0.2) return { target: { kind: 'center', side: 'left' }, mark: { left: r.left, top: r.top, width: w, height: r.height, label: '移到中间左边', icon: 'arrow-left' } }
-    if (fx > 0.8) return { target: { kind: 'center', side: 'right' }, mark: { left: r.right - w, top: r.top, width: w, height: r.height, label: '移到中间右边', icon: 'arrow-right' } }
+    if (fx < 0.2) return { target: { kind: 'center', side: 'left' }, mark: { left: r.left, top: r.top, width: w, height: r.height, label: tNow('移到中间左边'), icon: 'arrow-left' } }
+    if (fx > 0.8) return { target: { kind: 'center', side: 'right' }, mark: { left: r.right - w, top: r.top, width: w, height: r.height, label: tNow('移到中间右边'), icon: 'arrow-right' } }
     const wr = rectOf(win)
-    return { target: { kind: 'float', x: x - 190 - wr.left, y: y - 60 - wr.top }, mark: { left: x - 190, top: y - 60, width: 380, height: 460, label: '浮在这里', icon: 'multiple-windows' } }
+    return { target: { kind: 'float', x: x - 190 - wr.left, y: y - 60 - wr.top }, mark: { left: x - 190, top: y - 60, width: 380, height: 460, label: tNow('浮在这里'), icon: 'multiple-windows' } }
   }
 
   /** 几栏从左到右（量出来的）：中间是 center */
@@ -400,7 +400,7 @@ export function DockFrame(props: DockProps) {
     track(e as React.PointerEvent, {
       start: () => cb.current.onHintDone(),
       move: (ev) => {
-        ghostAt(ev, <Codicon name="gripper" size={14} />, '移动此栏')
+        ghostAt(ev, <Codicon name="gripper" size={14} />, tNow('移动此栏'))
         const cols = colRects()
         const idx = cols.findIndex((c) => c.id === colId)
         let to = cols.length
@@ -485,7 +485,7 @@ function GroupBox(p: { g: D.Group; gi: number; col: D.SideCol; cur: boolean; pro
   return (
     <>
       {p.gi > 0 && <RowSash a={col.groups[p.gi - 1]!} b={g} props={p.props} />}
-      <section className={'dgrp' + (p.cur ? ' cur' : '') + (p.props.max === g.id ? ' maxed' : '')} data-group={g.id} style={{ flex: `${g.f} 1 0` }} aria-label={`右栏：${g.views.map((v) => D.VIEW_NAME[v]).join('、')}`}>
+      <section className={'dgrp' + (p.cur ? ' cur' : '') + (p.props.max === g.id ? ' maxed' : '')} data-group={g.id} style={{ flex: `${g.f} 1 0` }} aria-label={tNow('右栏：{names}', { names: g.views.map((v) => tNow(D.VIEW_NAME[v])).join(tNow('、', { ctx: '列举' })) })}>
         <Head g={g} float={false} cur={p.cur} props={p.props} drag={p.drag} colIdx={p.colIdx} colCount={p.colCount} />
         {p.hint && <Hint onDone={p.props.onHintDone} />}
         <div className="dbody" data-group={g.id} data-active={g.active} />
@@ -500,7 +500,7 @@ function RowSash(p: { a: D.Group; b: D.Group; props: DockProps }) {
     <Sash
       className="dsash-row"
       dir="row"
-      aria-label="拖着调上下两块的高低，双击回一半"
+      aria-label={tNow('拖着调上下两块的高低，双击回一半')}
       onStart={(e) => {
         const prev = e.currentTarget.previousElementSibling as HTMLElement | null
         const next = e.currentTarget.nextElementSibling as HTMLElement | null
@@ -545,7 +545,7 @@ function PairSash(p: { i: number; a: D.SideCol; b: D.SideCol; props: DockProps }
     <Sash
       className="dsash-col"
       style={{ gridColumn: 2 + 2 * p.i, gridRow: 2 }}
-      aria-label="拖着调左右两栏的宽窄，双击各一半"
+      aria-label={tNow('拖着调左右两栏的宽窄，双击各一半')}
       onStart={(e) => {
         const sx = e.clientX
         const cbp = p.props
@@ -577,7 +577,7 @@ function CenterSash(p: { i: number; props: DockProps }) {
     <Sash
       className="dsash-col"
       style={{ gridColumn: 2 + 2 * p.i, gridRow: 2 }}
-      aria-label="拖动调整右栏宽度"
+      aria-label={tNow('拖动调整右栏宽度')}
       onStart={(e) => {
         const sx = e.clientX
         const cbp = p.props
@@ -607,13 +607,13 @@ function FloatBox(p: { f: D.FloatWin; cur: boolean; props: DockProps; drag: Drag
   const { f } = p
   const ref = useRef<HTMLElement>(null)
   return (
-    <section ref={ref} className={'dfloat' + (p.cur ? ' cur' : '') + (p.props.max === f.id ? ' maxed' : '')} data-group={f.id} style={{ left: f.x, top: f.y, width: f.w, height: f.h }} aria-label={`浮窗：${f.views.map((v) => D.VIEW_NAME[v]).join('、')}`}>
+    <section ref={ref} className={'dfloat' + (p.cur ? ' cur' : '') + (p.props.max === f.id ? ' maxed' : '')} data-group={f.id} style={{ left: f.x, top: f.y, width: f.w, height: f.h }} aria-label={tNow('浮窗：{names}', { names: f.views.map((v) => tNow(D.VIEW_NAME[v])).join(tNow('、', { ctx: '列举' })) })}>
       <Head g={f} float cur={p.cur} props={p.props} drag={p.drag} colIdx={0} colCount={0} />
       {p.hint && <Hint onDone={p.props.onHintDone} />}
       <div className="dbody" data-group={f.id} data-active={f.active} />
       <div
         className="drz"
-        aria-label="拖着改浮窗大小"
+        aria-label={tNow('拖着改浮窗大小')}
         onPointerDown={(e) => {
           const el = ref.current
           if (!el) return

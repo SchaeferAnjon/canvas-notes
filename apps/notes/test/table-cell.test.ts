@@ -27,6 +27,27 @@ describe('cellTokens', () => {
     ])
     expect(kinds('面积 $x^2$ 平方米')).toEqual([['math', 'x^2']])
   })
+  it('格里的换行 <br>（<br/>、<BR />）认成一整颗，前后照常认记号；公式里的不算（task-oc3qr）', () => {
+    const t = '摘要第一段<br>**引言**<br/>表 2<BR />图 4'
+    expect(cellTokens(t).map((x) => [x.kind, t.slice(x.from, x.to)])).toEqual([
+      ['br', '<br>'],
+      ['bold', '**引言**'],
+      ['br', '<br/>'],
+      ['br', '<BR />'],
+    ])
+    expect(cellTokens('$a<br>b$').map((x) => x.kind)).toEqual(['math'])
+  })
+  it('同一格里既有 <br> 又有中文标点挨着 ** 的加粗、删除线：换行和加粗、删除线都认（task-oc3qr 和 task-87ztb 合在一起）', () => {
+    const t = '先读**第三章（前半）。**再说<br>~~线上，~~改到**图书馆**<BR/>**结论：**看表 2'
+    expect(cellTokens(t).map((x) => [x.kind, t.slice(x.inFrom, x.inTo) || t.slice(x.from, x.to)])).toEqual([
+      ['bold', '第三章（前半）。'],
+      ['br', '<br>'],
+      ['strike', '线上，'],
+      ['bold', '图书馆'],
+      ['br', '<BR/>'],
+      ['bold', '结论：'],
+    ])
+  })
   it('没有写法的字没有记号', () => {
     expect(cellTokens('早上 9 点')).toEqual([])
     // 没收尾的不算

@@ -6,7 +6,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { launch, openNote, type Running, tabOn } from './app'
+import { launch, openNote, type Running, tabOn, sendButton } from './app'
 import { LECTURE } from './fixtures/pdf'
 
 test.skip(!process.env.CN_REAL_AI, '真 AI 才跑：CN_REAL_AI=1')
@@ -136,7 +136,7 @@ test('真 Claude Code：AI 对话的回答里选一句开旁支，真问一句�
     await box.fill('把这篇周记总结成三句话，不要动手改文件。')
     await box.press('Enter')
     await expect(ai.getByRole('button', { name: '停止' })).toBeVisible()
-    await expect(ai.getByRole('button', { name: '发送' })).toBeVisible({ timeout: 5 * 60_000 })
+    await expect(sendButton(ai)).toBeVisible({ timeout: 5 * 60_000 })
     const msg = ai.getByTestId('ai-msg').last()
     console.log('主对话回答：', (await msg.locator('.txt').textContent())?.replace(/\n+/g, ' ⏎ '))
     const quote = await selectFirstSentence(page, msg.locator('.txt'))

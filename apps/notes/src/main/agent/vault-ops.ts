@@ -12,7 +12,7 @@ import { safeName } from '../../shared/file-name'
 import { checkFolderName } from '../../shared/folder-home'
 import { LEFT_FILE } from '../../shared/left'
 import { PINS_FILE } from '../../shared/sidebar'
-import { commitPendingUnder, countFiles, fixedFolder, GITKEEP, moveManyNow, planMoveMany, planRelocate, relocateNow } from '../folder-ops'
+import { commitPendingUnder, countFiles, fixedFolder, GITKEEP, type Moved, moveManyNow, planMoves, planned, planRelocate, relocateNow } from '../folder-ops'
 import { relookAll } from '../left'
 import { folderAttachments, noteAttachments, putAttachments, trashNoteWith } from '../note-attach'
 import { repin, repinAll } from '../pins'
@@ -219,31 +219,106 @@ export async function renamePath(v: Vault, deps: OpsDeps, pathArg: unknown, name
   return { from: rel, to: got, folder: false, relinked: [...linking].filter((p) => p !== rel), touched }
 }
 
-/** 挪进另一个文件夹（空的是库的最外层）：一篇笔记连它的附件，或一个文件夹连里面的；库里指向它们的相对链接、置顶、左栏跟着改 */
-export async function movePath(v: Vault, deps: OpsDeps, pathArg: unknown, folderArg: unknown): Promise<Relocated> {
-  const { rel, dir } = await target(v, pathArg)
-  // 不翻：回给 AI 的工具结果（附件是磁盘上的文件夹名）
-  if (!dir && !/\.md$/i.test(rel)) throw new Error(`「${rel}」不是笔记：只挪笔记和文件夹（PDF、HTML 在文件树里挪）`)
-  const folder = await folderOf(v, folderArg, 'folder')
-  const base = baseOf(rel)
-  // 不翻：回给 AI 的工具结果（附件是磁盘上的文件夹名）
-  if (parentOf(rel) === folder) throw new Error(`「${base}」已经在${where(folder)}里了`)
-  // 不翻：回给 AI 的工具结果（附件是磁盘上的文件夹名）
-  if (dir && (folder === rel || folder.startsWith(rel + '/'))) throw new Error(`不能把「${base}」挪进它自己里面`)
-  const dest = join2(folder, base)
-  // 不翻：回给 AI 的工具结果（附件是磁盘上的文件夹名）
-  if (await kind(v, dest)) throw new Error(`${where(folder)}中已存在「${base.replace(/\.md$/i, '')}」（${dest}）`)
-  const plan = await planMoveMany(v, [rel], folder)
+/** 要挪的一样（查过了）：rel 是库里的相对路径，folder 是挪进哪个文件夹（'' 是库的最外层） */
+export interface CheckedMove {
+  rel: string
+  dir: boolean
+  folder: string
+}
+
+/**
+ * 查一张挪动清单（AI 一次传进来的整张，或一样）：每一样在不在、去处在不在、已经在那里、挪进它自己里面、去处有同名的（清单里两样挪到同一处同名也算）
+ * 都报一句说得清的话，有一样不对整张都不挪。库里任何文件都能挪：笔记、文件夹、PDF、HTML、图片和别的附件
+ */
+export async function checkMoves(v: Vault, list: { path: unknown; folder: unknown }[]): Promise<CheckedMove[]> {
+  // 不翻：回给 AI 的工具结果
+  if (!list.length) throw new Error('清单是空的：moves 里至少写一样')
+  const out: CheckedMove[] = []
+  const dests = new Set<string>()
+  for (const it of list) {
+    const { rel, dir } = await target(v, it.path)
+    const folder = await folderOf(v, it.folder, 'folder')
+    const base = baseOf(rel)
+    // 不翻：回给 AI 的工具结果（附件是磁盘上的文件夹名）
+    if (parentOf(rel) === folder) throw new Error(`「${base}」已经在${where(folder)}里了`)
+    // 不翻：回给 AI 的工具结果（附件是磁盘上的文件夹名）
+    if (dir && (folder === rel || folder.startsWith(rel + '/'))) throw new Error(`不能把「${base}」挪进它自己里面`)
+    // 不翻：回给 AI 的工具结果（附件是磁盘上的文件夹名）
+    if (dir && fixedFolder(rel)) throw new Error(`「${rel}」是固定的文件夹，不挪`)
+    const dest = join2(folder, base)
+    // 不翻：回给 AI 的工具结果（附件是磁盘上的文件夹名）
+    if ((await kind(v, dest)) || dests.has(dest)) throw new Error(`${where(folder)}中已存在「${base.replace(/\.md$/i, '')}」（${dest}）`)
+    // 不翻：回给 AI 的工具结果
+    if (out.some((o) => o.rel === rel)) throw new Error(`「${rel}」在清单里写了两次`)
+    const outer = out.find((o) => o.dir && rel.startsWith(o.rel + '/')) ?? (dir ? out.find((o) => o.rel.startsWith(rel + '/')) : undefined)
+    // 不翻：回给 AI 的工具结果
+    if (outer) throw new Error(`清单里「${outer.rel}」和「${rel}」一个在另一个里面：分两次挪（先挪里面那个，再挪外面的文件夹）`)
+    dests.add(dest)
+    out.push({ rel, dir, folder })
+  }
+  return out
+}
+
+/**
+ * 照查好的清单挪：和文件树拖、右键「移到…」同一套（folder-ops 的 planMoveMany / moveManyNow）——笔记连附件和挂着的数据库，文件夹连里面的，
+ * PDF、HTML 连挂着的读 PDF 笔记和可视化；库里指向它们的链接、置顶、左栏、读到哪.json 跟着改。
+ * 整张清单一次打算、一次挪（挪之前把会碰到的路径上用户没提交的字先提交掉）；不提交（这一轮结束和 AI 别的改动一起提交）；moves 里每一样（跟着挪的数据库记录文件夹带 with，挂着的笔记、可视化带 hung）
+ */
+export async function movePaths(v: Vault, deps: OpsDeps, asks: CheckedMove[]): Promise<{ moves: Moved[]; relinked: string[]; touched: string[] }> {
+  const plan = await planMoves(v, asks.map((a) => ({ path: a.rel, folder: a.folder })))
+  if (!planned(plan)) return { moves: [], relinked: [], touched: [] }
   await commitPendingUnder(v.root, plan.touches)
-  const linked = [...plan.candidates]
-  const { moves, touched: inside } = await moveManyNow(v, plan, (f, t) => {
+  const r = await moveManyNow(v, plan, (f, t) => {
     v.markMoved(f, t)
     deps.moved?.(f, t)
   })
-  const to = moves[0]?.to ?? dest
-  const touched = await statusPaths(v.root, inside)
-  const carried = moves.filter((m) => m.with).map(({ from, to }) => ({ from, to }))
-  return { from: rel, to, folder: dir, relinked: linked.filter((p) => touched.includes(p)), touched, ...(carried.length ? { with: carried } : {}) }
+  return { moves: r.moves, relinked: r.relinked, touched: await statusPaths(v.root, r.touched) }
+}
+
+/** 一轮 note_move 挪到这么多样（一个文件夹算一样）先问用户（task-6uzxt，调度替用户定的门槛） */
+export const MOVE_ASK_AT = 6
+/** 问过的一张清单：哪一轮问的（同一轮里 AI 自己带 confirmed 不算）、什么时候问的（记半小时） */
+export interface MoveAsked {
+  turn: object
+  at: number
+}
+const ASK_MS = 30 * 60_000
+
+/**
+ * 一轮要挪的到了 6 样（before：这一轮已经挪了几样，用户看过清单的不算）：先问用户。照网页上要先问的那几下（agent/index.ts 的 askFirst）：
+ * 第一次什么都不挪，回 AI 一句「把清单列给用户、停下等回话」；用户回话同意以后（下一轮）AI 带 confirmed、照同一张清单再来才挪。
+ * 不到 6 样、问过且同意了的返回 null（可以挪）；asked 记着问过的清单（清单 → 哪一轮、什么时候）
+ */
+export function moveAsk(asked: Map<string, MoveAsked>, turn: object, before: number, asks: CheckedMove[], confirmed: boolean, now = Date.now()): { ask: string; label: string } | null {
+  const n = asks.length
+  if (before + n < MOVE_ASK_AT) return null
+  const key = JSON.stringify(asks.map((a) => [a.rel, a.folder]).sort())
+  const had = asked.get(key)
+  if (confirmed && had && had.turn !== turn && now - had.at < ASK_MS) {
+    asked.delete(key)
+    return null
+  }
+  asked.set(key, { turn, at: now })
+  // 不翻：回给 AI 的工具结果
+  const why = !confirmed ? '' : had?.turn === turn ? '同一轮里不能自己说可以，要用户回话。' : '这张清单还没问过用户（清单要和问的时候一样）。'
+  // 不翻：回给 AI 的工具结果
+  const sofar = before ? `这一轮已经挪了 ${before} 样，再挪这 ${n} 样一共 ${before + n} 样，` : `这一轮要挪 ${n} 样，`
+  return {
+    // 不翻：回给 AI 的工具结果
+    ask: `${why}${sofar}一轮挪 ${MOVE_ASK_AT} 样或更多要先问用户，这张清单一样都还没挪。先在对话里把整张清单列给用户看（每一样从哪挪进哪个文件夹，一行一样），问一句「要照这张清单移动吗？」，然后停下等用户回话；用户同意以后再调一次 note_move，moves 照这张清单原样写，带上 confirmed: true。用户说不要就一样都别挪。`,
+    // 不翻：步骤行（和别的步骤行一样是中文）
+    label: `等你点头：移动 ${n} 项`,
+  }
+}
+
+/** 挪一样进另一个文件夹（空的是库的最外层）：照 movePaths */
+export async function movePath(v: Vault, deps: OpsDeps, pathArg: unknown, folderArg: unknown): Promise<Relocated> {
+  const asks = await checkMoves(v, [{ path: pathArg, folder: folderArg }])
+  const r = await movePaths(v, deps, asks)
+  const a = asks[0]!
+  const to = r.moves.find((m) => m.from === a.rel)?.to ?? join2(a.folder, baseOf(a.rel))
+  const carried = r.moves.filter((m) => m.with).map(({ from, to }) => ({ from, to }))
+  return { from: a.rel, to, folder: a.dir, relinked: r.relinked, touched: r.touched, ...(carried.length ? { with: carried } : {}) }
 }
 
 /** 删到废纸篓：一篇笔记连同只有它在用的附件（别的笔记也在用的留着），或一个文件夹整个连同里面笔记的附件；置顶、左栏跟着拿掉 */
@@ -274,6 +349,21 @@ export async function trashPath(v: Vault, deps: OpsDeps, pathArg: unknown): Prom
   await commitPendingUnder(v.root, inside)
   const r = await trashNoteWith(v, rel, true, deps.stage, deps.put)
   return { path: rel, folder: false, files: 1, images: r.images, kept: r.kept, touched: await statusPaths(v.root, inside) }
+}
+
+/** 库里不是笔记的文件（PDF、HTML、图片……；不进 . 开头的、附件/），给 notes_list 列出来（挪文件前看有哪些） */
+export async function listFiles(v: Vault): Promise<string[]> {
+  const out: string[] = []
+  const walk = async (dir: string) => {
+    for (const e of await readdir(dir ? v.abs(dir) : v.root, { withFileTypes: true })) {
+      const rel = join2(dir, e.name)
+      if (e.name.startsWith('.') || SKIP.has(e.name) || (!dir && e.name === ATTACHMENTS_DIR)) continue
+      if (e.isDirectory()) await walk(rel)
+      else if (e.isFile() && !/\.md$/i.test(e.name)) out.push(rel)
+    }
+  }
+  await walk('')
+  return out.sort()
 }
 
 /** 库里的文件夹（不进 . 开头的、附件/），给 notes_list 列出来 */

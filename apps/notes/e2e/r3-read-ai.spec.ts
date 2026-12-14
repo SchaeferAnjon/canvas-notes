@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
-import { acts, gitStatus, launch, leftView, openAi, openNote, pane, rail, tabOn, waitSaved, type Running } from './app'
+import { acts, gitStatus, launch, leftView, openAi, openNote, pane, rail, tabOn, waitSaved, type Running, sendButton } from './app'
 import { DREAM_VAULT } from './fixtures/dream'
 import { LECTURE } from './fixtures/pdf'
 import { solidPng } from './fixtures/png'
@@ -132,7 +132,7 @@ const userMsgs = (page: Page) => ai(page).locator('.um-wrap .um')
 const aiTexts = (page: Page) => ai(page).getByTestId('reading-msg').locator('.txt')
 const queued = (page: Page) => ai(page).getByTestId('reading-queued')
 const stopBtn = (page: Page) => ai(page).getByRole('button', { name: '停止' })
-const sendBtn = (page: Page) => ai(page).getByRole('button', { name: '发送' })
+const sendBtn = (page: Page) => sendButton(ai(page))
 
 async function openPdf(page: Page) {
   await page.keyboard.press('Meta+k')
@@ -158,7 +158,8 @@ async function askPageRunning(page: Page) {
   await expect(stopBtn(page)).toBeVisible()
 }
 
-test('AI 在答时连排两句：两句都排上、按顺序发，哪句都不丢', async () => {
+test('AI 在答时连排两句（Tab 排队）：两句都排上、按顺序发，哪句都不丢', async () => {
+  // AI 在答时回车是立即发送、Tab 是排队（task-irkps，偏好「回车立即发送Tab排队」）
   const run = await launch(pdfFiles, { CN_AI_FAKE: '1', CN_FAKE_SAY_MS: '200' })
   const { page } = run
   try {
@@ -166,9 +167,9 @@ test('AI 在答时连排两句：两句都排上、按顺序发，哪句都不�
     await openPdf(page)
     await askPageRunning(page)
     await askBox(page).fill('问题丙')
-    await askBox(page).press('Enter')
+    await askBox(page).press('Tab')
     await askBox(page).fill('问题丁')
-    await askBox(page).press('Enter')
+    await askBox(page).press('Tab')
     await expect(queued(page)).toHaveCount(2)
     await expect(queued(page).nth(0)).toContainText('排队中：问题丙')
     await expect(queued(page).nth(1)).toContainText('排队中：问题丁')
@@ -201,9 +202,9 @@ test('排着时又打了字：点「停下」「不发了」、换一块，排�
     // 停下：连排两句都回来，接在刚打的字后面
     await askPageRunning(page)
     await askBox(page).fill('问题己')
-    await askBox(page).press('Enter')
+    await askBox(page).press('Tab')
     await askBox(page).fill('问题庚')
-    await askBox(page).press('Enter')
+    await askBox(page).press('Tab')
     await askBox(page).fill('我正在打的另一句')
     await stopBtn(page).click()
     await expect(sendBtn(page)).toBeVisible()
@@ -219,9 +220,9 @@ test('排着时又打了字：点「停下」「不发了」、换一块，排�
     await askBox(page).fill('')
     await askPageRunning(page)
     await askBox(page).fill('问题辛')
-    await askBox(page).press('Enter')
+    await askBox(page).press('Tab')
     await askBox(page).fill('问题壬')
-    await askBox(page).press('Enter')
+    await askBox(page).press('Tab')
     await askBox(page).fill('又打了一句')
     await queued(page).nth(0).getByRole('button', { name: '撤销' }).click()
     await expect(askBox(page)).toHaveValue('又打了一句\n\n问题辛')
@@ -236,7 +237,7 @@ test('排着时又打了字：点「停下」「不发了」、换一块，排�
     await askBox(page).fill('')
     await askPageRunning(page)
     await askBox(page).fill('问题癸')
-    await askBox(page).press('Enter')
+    await askBox(page).press('Tab')
     await askBox(page).fill('换块之前打的')
     await drawBox(page, 4, [0.1, 0.15], [0.6, 0.3])
     await expect(ai(page).getByTestId('reading-att').locator('img')).toBeVisible()

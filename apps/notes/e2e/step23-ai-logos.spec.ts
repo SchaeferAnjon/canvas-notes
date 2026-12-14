@@ -2,7 +2,7 @@
 // 不再用通用的闪光；设置 › AI 换了引擎，⌘K、右键、块菜单、打 / 的插入菜单当场跟着换。
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { createServer, type Server } from 'node:http'
-import { launch, openNote, pane, type Running } from './app'
+import { launch, openNote, pane, type Running, sendButton } from './app'
 import { armMenus, dismissMenu, openedMenu } from './menu'
 
 const pal = (page: Page) => page.getByRole('dialog', { name: '搜索和命令' })
@@ -164,7 +164,7 @@ test('AI 在网页里动手：指针旁的小胶囊画动手那一家的标志�
     await page.keyboard.press('Meta+j')
     await send(`打开 ${base}/ice 看看`)
     await expect(ai.getByTestId('ai-msg').last().locator('.txt')).toContainText('网页标题是「Ice caves」', { timeout: 30_000 })
-    await expect(ai.getByRole('button', { name: '发送' })).toBeVisible()
+    await expect(sendButton(ai)).toBeVisible()
     await send('把网页里「certified glacier guide」这一段剪藏到收件箱')
     await expect.poll(() => guest(page, `!!document.querySelector('#cn-ai-cursor.on')`)).toBe(true)
     const logo = await guest(page, `document.querySelector('#cn-ai-cursor .cn-ai-lg')?.innerHTML ?? ''`)

@@ -1339,8 +1339,7 @@ export const SETTINGS: Table = {
   // 插件页「本地加载」一组（开发者模式加载的插件）
   '本地加载 · {n}': 'Loaded locally · {n}',
   '本地加载': 'Loaded locally',
-  '重新加载 {name}': 'Reload {name}',
-  '重新加载': 'Reload',
+  '重新载入 {name}': 'Reload {name}',
   '移除 {name}': 'Remove {name}',
   // 插件规范（task-ubzwo）：装插件时那一张、用的那一刻问一句、插件页面没有响应、自动停用
   '添加「{name}」？': 'Add “{name}”?',

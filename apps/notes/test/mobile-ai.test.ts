@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, test } from 'vitest'
 import { randomBytes } from 'node:crypto'
 import { ask, confirm, hello, pairWith, type Paired, undo, wantFull } from '../src/main/mobile-ai/client'
-import { askMode, commandDanger, fullNo, outsideVault, stepDanger, YES } from '../src/main/mobile-ai/danger'
+import { askMode, commandDanger, fullNo, outsideVault, stepDanger, vaultMoves, YES } from '../src/main/mobile-ai/danger'
 import { buildPrompt, checkAsk, EXPLAIN_Q, historyText, langLine, type MobileAsk, TRANSLATE_Q, VAULT_RULE } from '../src/main/mobile-ai/prompt'
 import { vaultTools, VAULT_TOOLS } from '../src/main/mobile-ai/vault-tools'
 import type { Vault } from '../src/main/vault'
@@ -351,10 +351,10 @@ describe('服务真起来：配对、在吗、问一问（假的 AI）', () => {
 
   /** 手机全能模式的假 AI：删一篇先等手机点头，点了才删、报改了哪些文件 */
   const deleting = (log: string[]) => async (_q: MobileAsk, onText: (d: string) => void, io: AskIO) => {
-    io.step({ id: 's1', label: '删掉《甲》', status: 'run' })
-    const ok = await io.confirm({ id: 's1', label: '等你点头：删掉《甲》', yes: YES.delete })
+    io.step({ id: 's1', label: '删除《甲》', status: 'run' })
+    const ok = await io.confirm({ id: 's1', label: '等你点头：删除《甲》', yes: YES.delete })
     log.push(ok ? '删了' : '没删')
-    io.step({ id: 's1', label: '删掉《甲》', status: ok ? 'ok' : 'err', ...(ok ? {} : { detail: '没点头' }) })
+    io.step({ id: 's1', label: '删除《甲》', status: ok ? 'ok' : 'err', ...(ok ? {} : { detail: '没点头' }) })
     onText(ok ? '删好了。' : '没删。')
     if (ok) io.changed({ commit: 'abc1234', files: [{ path: '甲.md', kind: '删' }] })
   }
@@ -374,7 +374,7 @@ describe('服务真起来：配对、在吗、问一问（假的 AI）', () => {
       { kind: 'chat', text: '删掉「甲.md」', mode: 'full' },
       (f) => {
         if (f.t === 'step' && f.status === 'ask') {
-          expect(f).toMatchObject({ id: 's1', label: '等你点头：删掉《甲》', yes: '可以，删除' })
+          expect(f).toMatchObject({ id: 's1', label: '等你点头：删除《甲》', yes: '可以，删除' })
           // 等着的时候 Mac 右栏看得到
           waitingSeen = s.waits.at(-1)
           void confirm(p, nonce, 's1', true)
@@ -382,7 +382,7 @@ describe('服务真起来：配对、在吗、问一问（假的 AI）', () => {
       },
       { nonce },
     )
-    expect(waitingSeen).toEqual(['等你点头：删掉《甲》'])
+    expect(waitingSeen).toEqual(['等你点头：删除《甲》'])
     expect(frames[0]).toMatchObject({ t: 'meta', mode: 'full' })
     expect(frames.map((f) => (f.t === 'step' ? `${f.t}:${f.status}` : f.t))).toEqual(['meta', 'step:run', 'step:ask', 'step:ok', 'text', 'changed', 'done'])
     expect(frames.find((f) => f.t === 'changed')).toMatchObject({ commit: 'abc1234', files: [{ path: '甲.md', kind: '删' }] })
@@ -559,6 +559,14 @@ describe('手机全能模式：按哪种答、哪几步要先点头（danger.ts�
     expect(askMode({ ...base, engine: 'anthropic', engineLabel: 'Claude API' })).toMatchObject({ mode: 'read', why: '全能模式需要使用本机的命令行（Claude Code、Codex、Gemini、OpenCode；Mac 的 AI 对话选择的是 Claude API），本次只读' })
   })
 
+  test('vaultMoves：mv、git mv 挪库里的文件认得出（cd 进去的、绝对路径的也算），挪库外的、. 开头的软件文件夹、别的命令不算（task-6uzxt）', () => {
+    expect(vaultMoves('mv "项目/study project 2/SVM 大白话讲解.html" 项目/已读/', root)).toEqual(['项目/study project 2/SVM 大白话讲解.html'])
+    expect(vaultMoves('mkdir -p 归档 && mv -n 甲.md 乙.pdf 归档/', root)).toEqual(['甲.md', '乙.pdf'])
+    expect(vaultMoves(`cd 课程 && git mv a.md ../b/`, root)).toEqual(['课程/a.md'])
+    expect(vaultMoves(`mv ${root}/图.png ${root}/附件/`, root)).toEqual(['图.png'])
+    for (const c of ['mv /tmp/a.txt /tmp/b.txt', 'cd /tmp && mv a b', 'mv .canvas-notes/x.json .canvas-notes/y.json', 'cp 甲.md 乙.md', 'git status', 'ls mv']) expect(vaultMoves(c, root), c).toEqual([])
+  })
+
   test('commandDanger：删、推送、发、上传、改库外东西要问；库里的读写、只读的命令不问', () => {
     const d = (c: string) => [c, commandDanger(c, root)]
     // 不问
@@ -593,6 +601,6 @@ describe('手机全能模式：按哪种答、哪几步要先点头（danger.ts�
     expect(outsideVault('/private/tmp/x', root)).toBe(false)
     expect(outsideVault('../x', root, `${root}/课程`)).toBe(false)
     expect(outsideVault('../../x', root, `${root}/课程`)).toBe(true)
-    expect(YES).toMatchObject({ delete: '可以，删除', submit: '允许提交', upload: '允许上传', login: '允许登录', pay: '允许付款' })
+    expect(YES).toMatchObject({ delete: '可以，删除', submit: '允许提交', upload: '允许上传', login: '允许登录', pay: '允许付款', move: '允许移动' })
   })
 })

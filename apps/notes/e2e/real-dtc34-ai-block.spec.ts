@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { launch, openAi, openNote, pane, type Running } from './app'
+import { launch, openAi, openNote, pane, type Running, sendButton } from './app'
 
 test.skip(!process.env.CN_REAL_AI, '真 AI 才跑：CN_REAL_AI=1')
 test.setTimeout(10 * 60_000)
@@ -78,7 +78,7 @@ test('真 Claude Code 全能模式：在书摘末尾加一节评价，文件里�
     await box.press('Enter')
     const t0 = Date.now()
     await expect(chat(page).getByRole('button', { name: '停止' })).toBeVisible()
-    await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 5 * 60_000 })
+    await expect(sendButton(chat(page))).toBeVisible({ timeout: 5 * 60_000 })
     const msg = chat(page).getByTestId('ai-msg').last()
     console.log(`【${((Date.now() - t0) / 1000).toFixed(0)} 秒】步骤：${(await msg.getByTestId('ai-step').allTextContents()).join(' / ')}\n回答：${(await msg.locator('.txt').textContent()) ?? ''}`)
     await expect.poll(() => readFileSync(join(vault, PATH), 'utf8'), { timeout: 10_000 }).toContain('> [!ai]')
@@ -145,7 +145,7 @@ test('真 Claude Code 全能模式：往学习笔记末尾加一组自测题和�
     await box.press('Enter')
     const t0 = Date.now()
     await expect(chat(page).getByRole('button', { name: '停止' })).toBeVisible()
-    await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 5 * 60_000 })
+    await expect(sendButton(chat(page))).toBeVisible({ timeout: 5 * 60_000 })
     const msg = chat(page).getByTestId('ai-msg').last()
     console.log(`【${((Date.now() - t0) / 1000).toFixed(0)} 秒】步骤：${(await msg.getByTestId('ai-step').allTextContents()).join(' / ')}\n回答：${(await msg.locator('.txt').textContent()) ?? ''}`)
     await expect.poll(() => readFileSync(join(vault, STUDY_PATH), 'utf8'), { timeout: 10_000 }).toContain('> [!ai]')

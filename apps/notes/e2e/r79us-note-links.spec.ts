@@ -13,7 +13,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, type Locator, type Page, test } from '@playwright/test'
-import { acts, launch, openAi, openNote, pane, tabOn, waitSaved } from './app'
+import { acts, launch, openAi, openNote, pane, tabOn, waitSaved, sendButton } from './app'
 
 const P1 = '剪藏/视频/P1 机器学习的应用【2024公认最好的 吴恩达机器学习 教程 Machine Learning Specialization(超爽中英!)】.md'
 const P43 = '剪藏/视频/(强推 双字)最新吴恩达机器学习Deeplearning.ai课程 P43 第二课 第一周1.1 欢迎.md'
@@ -148,7 +148,7 @@ async function ask(page: Page, text: string): Promise<Locator> {
   const box = chat(page).getByRole('textbox', { name: '问 AI' })
   await box.fill(text)
   await box.press('Enter')
-  await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+  await expect(sendButton(chat(page))).toBeVisible({ timeout: 30_000 })
   return chat(page).getByTestId('ai-msg').last()
 }
 
@@ -313,7 +313,7 @@ test('读 PDF 时的 AI：假引擎回一条带 %20 路径的链接，回答里�
     const box = ai.getByRole('textbox', { name: '问 AI' })
     await box.fill('新版在哪')
     await box.press('Enter')
-    await expect(ai.getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+    await expect(sendButton(ai)).toBeVisible({ timeout: 30_000 })
     const msg = ai.getByTestId('reading-msg').last()
     await expect(msg).toContainText('还有一课')
     // 答完以后回答里存的是双链，不露 %20、「】.md)」

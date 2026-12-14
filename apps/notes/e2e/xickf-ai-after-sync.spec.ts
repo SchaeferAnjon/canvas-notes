@@ -14,7 +14,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { editorText, launch, openNote, pane, waitSaved } from './app'
+import { editorText, launch, openNote, pane, waitSaved, sendButton } from './app'
 
 const NOTE = '项目/学习计划/组会/周会纪要.md'
 const BODY = `# 周会纪要
@@ -42,7 +42,7 @@ async function send(page: Page, text: string) {
   await box.fill(text)
   await box.press('Enter')
 }
-const answered = (page: Page) => expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 20_000 })
+const answered = (page: Page) => expect(sendButton(chat(page))).toBeVisible({ timeout: 20_000 })
 
 /** 每一帧记下 want 从头起看得见几个字（字一个一个长出来时是一串变大的数） */
 async function watchGrowth(page: Page, want: string): Promise<() => Promise<number[]>> {

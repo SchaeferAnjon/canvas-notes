@@ -52,7 +52,7 @@ test('对照图：读 PDF 的 AI 一栏', async () => {
     await shot(col, '1-empty')
 
     // PDF 里选一句，「讲解一下」：输入框顶上是这一句
-    const span = pdfPage(page, 2).locator('.textLayer span', { hasText: 'for every scalar c' }).first()
+    const span = pdfPage(page, 2).locator('.textLayer span:not(.tf)', { hasText: 'for every scalar c' }).first()
     await span.evaluate((e) => e.scrollIntoView({ block: 'center' }))
     await page.waitForTimeout(200)
     const cap = pdfPane(page).getByRole('toolbar', { name: '框好的这块' })

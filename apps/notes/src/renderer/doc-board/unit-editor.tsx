@@ -5,7 +5,7 @@
  * （偏好：只文档白板不露源码、剪藏卡片别露原文）。打开时光标放在最后；⌘Z 撤的是这里打的字。
  */
 import { history } from '@codemirror/commands'
-import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
+import { mdLang } from '../md-lang'
 import { EditorSelection, EditorState, Prec } from '@codemirror/state'
 import { EditorView, type KeyBinding, keymap, placeholder } from '@codemirror/view'
 import { useLayoutEffect, useRef } from 'react'
@@ -43,7 +43,7 @@ export function UnitEditor(props: {
         selection: EditorSelection.cursor(props.text.length),
         extensions: [
           history(),
-          markdown({ base: markdownLanguage }),
+          mdLang(),
           livePreview,
           markEditedOnType,
           layoutLines,

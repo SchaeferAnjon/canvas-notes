@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process'
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { acts, launch, openAi, openNote, pane, type Running, seenAct, seenActText, tabOn } from './app'
+import { acts, launch, openAi, openNote, pane, type Running, seenAct, seenActText, tabOn, watchShown } from './app'
 import { LECTURE } from './fixtures/pdf'
 
 const PLAN = '课程/小论文计划.md'
@@ -190,9 +190,11 @@ test('白板卡、数据库一行、待办一条：浮窗画那块白板 / 那�
     expect(read(TODO)).toBe(TODO_MD)
     // ⇧⌘点开在后面；⌘点开待办，那一行闪
     await behind(page, tl, /已在后台标签页中打开《待办》/)
+    // 那一行闪 1.6 秒就收（会自己收，先盯上再动手，事后查出现过，task-7nt4e）
+    const lit = await watchShown(page, '.td-r.flash')
     await tl.click({ modifiers: ['Meta'] })
     await expect(tabOn(page)).toHaveText('待办')
-    await expect(pane(page).locator('.td-r.flash')).toContainText('周五前读完 SAGE')
+    await expect.poll(async () => (await lit.texts()).some((t) => t.includes('周五前读完 SAGE'))).toBe(true)
   } finally {
     await run.close()
   }

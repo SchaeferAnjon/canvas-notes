@@ -201,14 +201,21 @@ export function closeAskCard() {
   }
 }
 
-/** 在答时停下（问框里「停下 esc」、文档占位上的、在网页里按 esc）：这一问不记 */
+/**
+ * 在答时停下（问框里「停下 esc」、文档占位上的、在网页里按 esc）：这一问不记。
+ * keep：问框留着、只拿掉在答的那一问（在答时排着几句，停下时它们退回输入框，task-irkps）；不给是连问框一起收起
+ */
 let stopNow: (() => void) | null = null
-export function stopAskCard() {
+export function stopAskCard(keep = false) {
   const c = state
   if (!c) return
   stopNow?.()
   stopNow = null
   void window.cnVideo.askStop(c.wcId)
+  if (keep) {
+    patch(c.seq, (x) => ({ turns: x.turns.filter((t) => t.state !== 'wait') }))
+    return centerNow()?.notice('已停止，这一问未记录')
+  }
   set(null)
   videoHost()?.cmd(c.wcId, 'boxDone')
   clearBox()

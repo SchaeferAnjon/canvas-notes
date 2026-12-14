@@ -5,7 +5,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { launch, openAi, openNote, tabOn, widenRight, type Running } from './app'
+import { launch, openAi, openNote, tabOn, widenRight, type Running, sendButton } from './app'
 import { LECTURE } from './fixtures/pdf'
 import { CODICONS } from '../../../packages/design/src/codicons.gen'
 import { armMenus, dismissMenu, menuLabels, openedMenu } from './menu'
@@ -76,7 +76,7 @@ test('回答下面一排只剩「拷贝 · 插进文档 · ⋯」；选一句点
     const box = chat(page).getByRole('textbox', { name: '问 AI' })
     await box.fill('把这周总结成三句话')
     await box.press('Enter')
-    await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+    await expect(sendButton(chat(page))).toBeVisible({ timeout: 30_000 })
     const msg = chat(page).getByTestId('ai-msg').last()
     const txt = msg.locator('.txt')
     await expect(txt).toContainText(S3)
@@ -143,7 +143,7 @@ test('回答下面一排只剩「拷贝 · 插进文档 · ⋯」；选一句点
     await page.keyboard.press('End')
     await page.keyboard.type('有关系吗')
     await page.keyboard.press('Enter')
-    await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+    await expect(sendButton(chat(page))).toBeVisible({ timeout: 30_000 })
     const sent = chat(page).locator('.um.mq').last()
     await expect(sent.locator('.fni .fq')).toHaveText([S2, S3])
     await expect(sent.locator('.fni .fs')).toHaveText(['· AI 的回答', '· AI 的回答'])
@@ -162,7 +162,7 @@ test('右键回答：菜单里没有「引用再问」', async () => {
     const box = chat(page).getByRole('textbox', { name: '问 AI' })
     await box.fill('把这周总结成三句话')
     await box.press('Enter')
-    await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+    await expect(sendButton(chat(page))).toBeVisible({ timeout: 30_000 })
     await armMenus(run)
     await chat(page).getByTestId('ai-msg').last().locator('.txt').click({ button: 'right' })
     const labels = menuLabels(await openedMenu(run))
@@ -188,7 +188,7 @@ test('读 PDF 的回答里选一句按 ⌘↵：是引用（输入框顶上一�
     await ta.press('Enter')
     const answer = r.getByTestId('reading-msg').last().locator('.txt')
     await expect(answer).toContainText('列就是基向量去哪', { timeout: 15_000 })
-    await expect(r.getByRole('button', { name: '发送' })).toBeVisible()
+    await expect(sendButton(r)).toBeVisible()
     const n = await r.getByTestId('reading-msg').count()
     await drag(page, answer, '列就是', '去哪')
     await expect(askbox(page)).toBeVisible()

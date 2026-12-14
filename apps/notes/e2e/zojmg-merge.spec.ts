@@ -127,7 +127,7 @@ async function walk(lang: Lang) {
 
     // 网页那一组组头的「占满 ↔ 还原」（每一栏都能占满起，标题栏那颗拿掉了）
     await page.getByRole('navigation', { name: L(lang, '右栏', 'Right sidebar') }).getByRole('button', { name: L(lang, '网页', 'Web'), exact: true }).click()
-    const addr = page.locator('aside.right.web').getByRole('textbox', { name: '网址' })
+    const addr = page.locator('aside.right.web').getByRole('textbox', { name: L(lang, '网址', 'URL') })
     await addr.click()
     await addr.fill(pageUrl)
     await addr.press('Enter')

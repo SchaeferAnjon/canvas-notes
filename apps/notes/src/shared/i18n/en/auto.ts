@@ -275,6 +275,16 @@ export const AUTO: Table = {
   模板: 'Template',
   '并进这里：梦游不再另写一篇小结，周记只有这一篇': 'Merged here: Dreaming no longer writes its own summary, so there’s one weekly note',
   '发送系统通知，并添加一条今天 21:00 提醒撰写的待办，由画布今日提醒': 'Sends a system notification and adds a to-do to remind you at 21:00 today; Canvas Today handles the reminder',
+  // 自动化运行记录、试运行、出错时那几句（main/automation-engine.ts，{when}、{step} 是 @cn/format 按界面语言写的；task-99etn）
+  '{when}那次 Mac 未开机，已跳过': 'Skipped “{when}”: the Mac was off',
+  '{when}那次 Mac 关机，打开后补运行': 'Missed “{when}” while the Mac was off; ran on launch',
+  '「{name}」{when}那次 Mac 未开机，已跳过': 'Skipped “{name}” · {when}: the Mac was off',
+  '「{name}」{when}（Mac 关机时错过，打开后补运行）': '“{name}” · {when} (missed while the Mac was off; ran on launch)',
+  '「{name}」{when}': '“{name}” · {when}',
+  '「{step}」要对数据库里的一条做': '“{step}” needs an entry in a database',
+  '「{step}」没写写进哪一列': '“{step}” doesn’t say which column to write to',
+  '{step}：问 AI「{prompt}」（试运行不问）': '{step}: asks AI “{prompt}” (not asked in a test run)',
+  写摘要: 'Write a summary',
   // 「当」「就」的菜单（@cn/format 的 AUTO_WHENS、AUTO_STEPS）
   '数据库::新建': 'Entry added',
   '数据库::新增记录': 'A new note appears in the database',

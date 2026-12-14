@@ -1,5 +1,5 @@
 /**
- * 「突然白屏」兜底（task-pyb39）：一块渲染出错只那一块换成出错卡、别的照常能用能存；整窗出错有出错页，重新加载能好；
+ * 「突然白屏」兜底（task-pyb39）：一块渲染出错只那一块换成出错卡、别的照常能用能存；整窗出错有出错页，重新载入能好；
  * 恢复上次的状态时坏数据丢掉、不白屏；这些都记进 main.log；菜单「帮助 › 打开日志文件夹」。
  * 渲染错误用测试模式才有的 window.cnTestCrash(哪一块) 注入（renderer/crash/report.ts）。
  * 交付截图：CN_SHOTS=目录 时截出错页和面板出错卡，CN_SHOT_TONE=dark 截深湖（不给是天青）。
@@ -40,7 +40,7 @@ const logText = (run: Running) => {
 }
 const card = (page: Page, area: string) => page.locator(`[data-testid="panel-crash"][data-area="${area}"]`)
 
-test('右栏 AI 渲染出错：只那一格换成出错卡，左栏、文档照常，打的字存上盘；重新加载这一块就好；日志里有这条', async () => {
+test('右栏 AI 渲染出错：只那一格换成出错卡，左栏、文档照常，打的字存上盘；重新载入这一块就好；日志里有这条', async () => {
   const run = await launch(FILES, {}, look)
   const { page, vault } = run
   try {
@@ -52,7 +52,7 @@ test('右栏 AI 渲染出错：只那一格换成出错卡，左栏、文档照�
     const ai = card(page, 'ai')
     await expect(ai).toBeVisible()
     await expect(ai).toContainText('这一块出错了')
-    await expect(ai.getByRole('button', { name: '重新加载这一块' })).toBeVisible()
+    await expect(ai.getByRole('button', { name: '重新载入这一块' })).toBeVisible()
     await expect(page.getByRole('textbox', { name: '问 AI' })).toHaveCount(0)
     // 窗口没白：左栏、标签、文档都还在
     await expect(page.getByTestId('crash-page')).toHaveCount(0)
@@ -76,9 +76,9 @@ test('右栏 AI 渲染出错：只那一格换成出错卡，左栏、文档照�
     // main.log 里有这条（带哪一块、堆栈）
     await expect.poll(() => logText(run)).toContain('[renderer-render] [ai] Error: 测试注入的渲染错误：ai')
 
-    // 问题过去了，点「重新加载这一块」这一格回来
+    // 问题过去了，点「重新载入这一块」这一格回来
     await crash(page, 'ai', false)
-    await ai.getByRole('button', { name: '重新加载这一块' }).click()
+    await ai.getByRole('button', { name: '重新载入这一块' }).click()
     await expect(ai).toHaveCount(0)
     await expect(page.getByRole('textbox', { name: '问 AI' })).toBeVisible()
   } finally {
@@ -96,7 +96,7 @@ test('无限 setState（React #185，0.5.10 那台）：只那一格出错卡，
     const ai = card(page, 'ai')
     await expect(ai).toBeVisible()
     await expect(ai).toContainText('这一块出错了')
-    await expect(ai.getByRole('button', { name: '重新加载这一块' })).toBeVisible()
+    await expect(ai.getByRole('button', { name: '重新载入这一块' })).toBeVisible()
     await expect(page.getByTestId('crash-page')).toHaveCount(0)
     // 日志：错误、哪一块、组件栈（组件名没压缩，认得出是哪个）
     await expect.poll(() => logText(run)).toContain('[renderer-render] [ai] Error: Minified React error #185')
@@ -110,9 +110,9 @@ test('无限 setState（React #185，0.5.10 那台）：只那一格出错卡，
     await page.keyboard.type('还能写')
     await waitSaved(page)
     expect(readFileSync(join(run.vault, '第二篇.md'), 'utf8')).toBe('# 第二篇\n\n别的内容。还能写\n')
-    // 问题过去了，重新加载这一块就好
+    // 问题过去了，重新载入这一块就好
     await crash(page, 'ai', false)
-    await ai.getByRole('button', { name: '重新加载这一块' }).click()
+    await ai.getByRole('button', { name: '重新载入这一块' }).click()
     await expect(ai).toHaveCount(0)
     await expect(page.getByRole('textbox', { name: '问 AI' })).toBeVisible()
   } finally {
@@ -134,7 +134,7 @@ test('编辑器另起的根（/ 菜单浮层）无限 setState：浮层里一行
     const pop = page.locator('.slash-pop [data-testid="panel-crash"][data-area="popover"]')
     await expect(pop).toBeVisible()
     await expect(pop).toContainText('这一块出错了')
-    await expect(pop.getByRole('button', { name: '重新加载这一块' })).toBeVisible()
+    await expect(pop.getByRole('button', { name: '重新载入这一块' })).toBeVisible()
     await expect.poll(() => logText(run)).toContain('[renderer-render] [popover] Error: Minified React error #185')
     expect(logText(run)).toMatch(/\[popover\] Error: Minified React error #185[\s\S]*组件：at Loop[\s\S]*at PanelGuard/)
     await crash(page, 'popover', false)
@@ -181,15 +181,15 @@ test('中间一个标签、左栏出错：各自换成出错卡，切到别的�
     await expect(page.locator('.pane:not([hidden]) [data-testid="panel-crash"]')).toBeVisible()
     await expect(page.getByRole('tab').filter({ hasText: '第二篇' })).toBeVisible()
     await crash(page, 'tab:note', false)
-    await page.locator('.pane:not([hidden])').getByRole('button', { name: '重新加载这一块' }).click()
+    await page.locator('.pane:not([hidden])').getByRole('button', { name: '重新载入这一块' }).click()
     await expect(pane(page).locator('.cm-content')).toBeVisible()
 
     await crash(page, 'left')
     await expect(card(page, 'left')).toBeVisible()
     await page.getByRole('tab').filter({ hasText: '第二篇' }).getByRole('button').first().click()
     await expect(tabOn(page)).toHaveText('第二篇')
-    // 刚才藏着的「第二篇」也抛过，它自己的出错卡还在；点重新加载这一块回来（左栏的出错卡不受影响）
-    await page.locator('.pane:not([hidden])').getByRole('button', { name: '重新加载这一块' }).click()
+    // 刚才藏着的「第二篇」也抛过，它自己的出错卡还在；点重新载入这一块回来（左栏的出错卡不受影响）
+    await page.locator('.pane:not([hidden])').getByRole('button', { name: '重新载入这一块' }).click()
     await expect(card(page, 'left')).toBeVisible()
     await pane(page).locator('.cm-line', { hasText: '别的内容。' }).click()
     await page.keyboard.press('End')
@@ -202,7 +202,7 @@ test('中间一个标签、左栏出错：各自换成出错卡，切到别的�
   }
 })
 
-test('整窗出错：出错页不白屏，能看、能复制错误；点「重新加载」回来', async () => {
+test('整窗出错：出错页不白屏，能看、能复制错误；点「重新载入」回来', async () => {
   const run = await launch(FILES, {}, look)
   const { page } = run
   try {
@@ -211,7 +211,7 @@ test('整窗出错：出错页不白屏，能看、能复制错误；点「重�
     const cp = page.getByTestId('crash-page')
     await expect(cp).toBeVisible()
     await expect(cp.getByRole('heading')).toHaveText('这一块出错了，你的笔记都在磁盘上，没丢')
-    await expect(cp.getByRole('button', { name: '重新加载' })).toBeVisible()
+    await expect(cp.getByRole('button', { name: '重新载入' })).toBeVisible()
     await expect(cp.getByRole('button', { name: '用默认布局打开' })).toBeVisible()
     await shot(run, 'crash-page')
     await cp.getByRole('button', { name: '查看原始输出' }).click()
@@ -227,7 +227,7 @@ test('整窗出错：出错页不白屏，能看、能复制错误；点「重�
     await shot(run, 'crash-page-open')
     await expect.poll(() => logText(run)).toContain('[renderer-render] [window]')
 
-    await cp.getByRole('button', { name: '重新加载' }).click()
+    await cp.getByRole('button', { name: '重新载入' }).click()
     await expect(page.locator('.vault b')).toHaveText('测试库')
     await expect(cp).toHaveCount(0)
     // 上次开着的标签照样恢复

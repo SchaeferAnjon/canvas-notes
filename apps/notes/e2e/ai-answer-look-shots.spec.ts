@@ -6,7 +6,7 @@ import { chromium, expect, test, type Page } from '@playwright/test'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { acts, launch, openAi, openNote, pane, type Running } from './app'
+import { acts, launch, openAi, openNote, pane, type Running, sendButton } from './app'
 import { FIG_ANSWER, MATH_ANSWER, TEX_ANSWER } from './fixtures/svm-answer'
 
 const PROTO = 'file://' + join(process.env.HOME!, '.dispatch/run/relay-from-dage/AI回答排版和出图/proto-a.html')
@@ -34,7 +34,7 @@ async function ask(page: Page, q: string) {
   await box.fill(q)
   await box.press('Enter')
   await expect(chat(page).getByTestId('ai-msg')).toHaveCount(n + 1)
-  await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+  await expect(sendButton(chat(page))).toBeVisible({ timeout: 30_000 })
   await page.waitForTimeout(500)
 }
 

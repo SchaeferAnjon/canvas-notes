@@ -27,6 +27,7 @@ import { flushSync } from 'react-dom'
 import type { Root } from 'react-dom/client'
 import { guardedRoot } from './crash/root'
 import { cardMarker } from './atomic-blocks'
+import { blockLayerRect, linesY, pointIn, toLocal } from './doc-zoom'
 import { blockSel, inSel, selectBlocks, selIndices, setBlockSel } from './block-select'
 import { undo } from '@codemirror/commands'
 import { openRaw } from './block-source'
@@ -88,13 +89,8 @@ const hotLayer = layer({
     if (from < 0) return []
     const card = cardMarker(view, from, 'cm-blk-hotbg')
     if (card) return [card]
-    const sc = view.scrollDOM.getBoundingClientRect()
-    const content = view.contentDOM.getBoundingClientRect()
-    const baseLeft = sc.left - view.scrollDOM.scrollLeft
-    const baseTop = sc.top - view.scrollDOM.scrollTop
-    const top = view.documentTop + view.lineBlockAt(from).top - baseTop - 4
-    const bottom = view.documentTop + view.lineBlockAt(to).bottom - baseTop + 4
-    return [new RectangleMarker('cm-blk-hotbg', content.left - baseLeft - 8, top, content.width + 16, bottom - top)]
+    const r = blockLayerRect(view, from, to, 4)
+    return [new RectangleMarker('cm-blk-hotbg', r.left, r.top, r.width, r.height)]
   },
   update: (u) => u.docChanged || u.geometryChanged || u.startState.field(hotField) !== u.state.field(hotField),
 })
@@ -117,13 +113,8 @@ const flashLayer = layer({
   markers(view) {
     const r = view.state.field(flashField)
     if (!r || r.to > view.state.doc.length) return []
-    const sc = view.scrollDOM.getBoundingClientRect()
-    const content = view.contentDOM.getBoundingClientRect()
-    const baseLeft = sc.left - view.scrollDOM.scrollLeft
-    const baseTop = sc.top - view.scrollDOM.scrollTop
-    const top = view.documentTop + view.lineBlockAt(r.from).top - baseTop
-    const bottom = view.documentTop + view.lineBlockAt(r.to).bottom - baseTop
-    return [new RectangleMarker('cm-blk-flash', content.left - baseLeft - 8, top, content.width + 16, bottom - top)]
+    const b = blockLayerRect(view, r.from, r.to)
+    return [new RectangleMarker('cm-blk-flash', b.left, b.top, b.width, b.height)]
   },
   update: (u) => u.docChanged || u.geometryChanged || u.transactions.some((t) => t.effects.some((e) => e.is(flashEffect))),
 })
@@ -498,24 +489,23 @@ class Handles {
     }, 300)
   }
 
-  /** 块第一行在 view.dom 里的上下位置 */
+  /** 块第一行在 view.dom 里的上下位置（view.dom 里的 CSS 像素：屏幕上量的经 doc-zoom.ts 换算，中间栏放大时不被放大两次） */
   private firstLineBox(b: MdBlock): { top: number; height: number } {
-    const dom = this.view.dom.getBoundingClientRect()
+    const dom = this.view.dom
     const c = b.kind === 'table' || b.kind === 'image' ? null : this.view.coordsAtPos(b.from, 1)
     // 画成一整张卡的块（数据库、时刻块…）：coordsAtPos 给的是整张卡；对齐卡头那一行（38 高），不对齐整张卡的正中（改写法打开时会掉到卡中间）
-    if (c) return { top: c.top - dom.top, height: Math.min(c.bottom - c.top, 38) }
-    const lb = this.view.lineBlockAt(b.from)
-    return { top: this.view.documentTop - dom.top + lb.top + 4, height: 24 }
+    if (c) return { top: pointIn(dom, 0, c.top).y, height: Math.min(toLocal(dom, c.bottom - c.top), 38) }
+    return { top: pointIn(dom, 0, linesY(this.view, b.from, b.from).top).y + 4, height: 24 }
   }
 
-  /** 把手该摆多高（相对 view.dom）；只读排版 */
+  /** 把手该摆多高（相对 view.dom，里面的 CSS 像素）；只读排版 */
   private barTop(i: number): number | null {
-    const dom = this.view.dom.getBoundingClientRect()
+    const dom = this.view.dom
     if (i === TAIL) {
       const t = this.tailEl()
       if (!t) return null
       const ph = (t.querySelector('.cm-tail-ph') ?? t).getBoundingClientRect()
-      return Math.round(ph.top - dom.top + ph.height / 2 - 12)
+      return Math.round(pointIn(dom, 0, ph.top + ph.height / 2).y - 12)
     }
     if (i === EMPTY) {
       // 中线对齐这一行字的那一截（一整行 26；下面那道 12 的间距不算）
@@ -525,7 +515,7 @@ class Handles {
       if (!line) return null
       const r = line.getBoundingClientRect()
       const pb = parseFloat(getComputedStyle(line).paddingBottom) || 0
-      return Math.round(r.top - dom.top + (r.height - pb) / 2 - 12)
+      return Math.round(pointIn(dom, 0, r.top).y + (toLocal(dom, r.height) - pb) / 2 - 12)
     }
     const b = this.blocks[i]
     if (!b) return null
@@ -666,7 +656,7 @@ class Handles {
     d.to = this.dropIndex(e.clientY)
     const valid = d.to !== -1 && d.to !== d.index && d.to !== d.index + 1
     this.drop.hidden = !valid
-    if (valid) this.drop.style.top = Math.round(this.gapY(d.to) + this.view.documentTop - this.view.dom.getBoundingClientRect().top - 1) + 'px'
+    if (valid) this.drop.style.top = Math.round(pointIn(this.view.dom, 0, this.gapY(d.to) + this.view.documentTop).y - 1) + 'px'
   }
 
   private onDragUp = () => {

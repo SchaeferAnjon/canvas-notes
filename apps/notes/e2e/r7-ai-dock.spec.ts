@@ -102,7 +102,8 @@ test('文件夹页按 ⌘J：AI 在右栏一格，看得到「文件夹：周记
     // 看得到（看得到区方案 2）：一行，最左眼睛、这一页是文件夹图标（强调色）+「周记 · 1 篇」、右边操作（指针图标）；不再写「没打开笔记」
     const sees = ai.getByTestId('ai-sees')
     await expect(sees.locator('[data-seen="page"]')).toHaveAttribute('data-tip', '文件夹 · 周记 · 1 篇')
-    await expect(sees.locator('[data-seen="page"]')).toHaveText('周记 · 1 篇')
+    // 前面小字「当前」（task-zd7g3：和头上关联在哪那一行分得开）
+    await expect(sees.locator('[data-seen="page"]')).toHaveText('当前周记 · 1 篇')
     await expect(sees.locator('.seen-row [data-seen="hands"]')).toHaveAttribute('data-tip', '操作 · 整理、归类、写小结')
     await expect(sees).not.toContainText('没打开笔记')
     const chip = sees.locator('[data-seen="page"]')

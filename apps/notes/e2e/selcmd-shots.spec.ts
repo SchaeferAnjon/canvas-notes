@@ -2,7 +2,7 @@
 // 一律无头（CN_E2E=1）、假 AI（CN_AI_FAKE=1）、临时库。真点的断言在 selcmd-answer.spec.ts。
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { join } from 'node:path'
-import { launch, openAi, openNote } from './app'
+import { launch, openAi, openNote, sendButton } from './app'
 
 const WEEK = '周记/2026-W47.md'
 const WEEK_TEXT = '# 2026-W47\n\n周一：第5讲的作业开了个头。\n\n周三：早上开始跑步，5 公里。\n'
@@ -83,7 +83,7 @@ test('截图：薄荷，小菜单（收着、更多展开）、设置那一节',
     await ta.press('Enter')
     const txt = panel.getByTestId('ai-msg').last().locator('.txt')
     await expect(txt).toContainText('周三开始每天早上跑步', { timeout: 15_000 })
-    await expect(panel.getByRole('button', { name: '发送' })).toBeVisible()
+    await expect(sendButton(panel)).toBeVisible()
     await selectText(page, txt, '周三开始', '下来了。')
     await expect(askbox(page)).toBeVisible()
     await page.waitForTimeout(300)

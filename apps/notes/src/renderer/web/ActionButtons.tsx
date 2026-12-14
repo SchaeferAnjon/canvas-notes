@@ -210,10 +210,10 @@ export function ActionButtons({ tabId, children, onManage, onOpen }: { tabId: nu
           <b className="truncate">{nameOf(a)}</b>
           {x && <span className="num">{x.version}</span>}
         </div>
-        {x?.options && <MenuItem icon="settings-gear" label="设置" onClick={() => (close(), onOpen(`chrome-extension://${id}/${x.options}`, x.name))} />}
-        <MenuItem icon={isOff ? 'pin' : 'pinned'} label={isOff ? '固定' : '取消固定'} onClick={() => (togglePin(id), setCtx(null))} />
+        {x?.options && <MenuItem icon="settings-gear" label={tNow('设置')} onClick={() => (close(), onOpen(`chrome-extension://${id}/${x.options}`, x.name))} />}
+        <MenuItem icon={isOff ? 'pin' : 'pinned'} label={isOff ? tNow('固定') : tNow('取消固定')} onClick={() => (togglePin(id), setCtx(null))} />
         <div className="ms" />
-        <MenuItem icon="extensions" label="管理插件" onClick={() => (close(), onManage())} />
+        <MenuItem icon="extensions" label={tNow('管理插件')} onClick={() => (close(), onManage())} />
       </>
     )
   }
@@ -222,7 +222,7 @@ export function ActionButtons({ tabId, children, onManage, onOpen }: { tabId: nu
     <div
       className="wactions"
       role="toolbar"
-      aria-label="插件按钮"
+      aria-label={tNow('插件按钮')}
       ref={ref}
       // 我们自己的那几颗（children 里的 .plug-own）右键：同 Chrome 插件那一颗的菜单
       onContextMenu={(e) => {
@@ -248,13 +248,13 @@ export function ActionButtons({ tabId, children, onManage, onOpen }: { tabId: nu
         </button>
       ))}
       {(actions.length > 0 || own.length > 0) && (
-        <button className={'iconbtn wact puz' + (puzzle ? ' on' : '')} aria-label="插件" aria-expanded={!!puzzle} data-tip="插件" data-side="below" onClick={(e) => setPuzzle(puzzle ? null : e.currentTarget)}>
+        <button className={'iconbtn wact puz' + (puzzle ? ' on' : '')} aria-label={tNow('插件')} aria-expanded={!!puzzle} data-tip={tNow('插件')} data-side="below" onClick={(e) => setPuzzle(puzzle ? null : e.currentTarget)}>
           <Codicon name="extensions" size={15} />
         </button>
       )}
       {puzzle && (
-        <Popover anchor={puzzle} label="插件" className="wact-pop" align="end" gap={6} onClose={() => setPuzzle(null)}>
-          <div className="mh">插件</div>
+        <Popover anchor={puzzle} label={tNow('插件')} className="wact-pop" align="end" gap={6} onClose={() => setPuzzle(null)}>
+          <div className="mh">{tNow('插件')}</div>
           {/* 我们自己的插件在前（没隐藏的都列着，右边图钉是固定到网页栏）：点了和点网页栏上那一颗一样；收进来的、取消固定的小窗贴着拼图开 */}
           <OwnPuzzleRows
             bar="web"
@@ -285,18 +285,18 @@ export function ActionButtons({ tabId, children, onManage, onOpen }: { tabId: nu
                   <img src={a.icon} alt="" draggable={false} />
                   <span className="truncate">{name}</span>
                 </button>
-                <button className={'ppin' + (pin ? ' on' : '')} aria-label={`${pin ? '取消固定' : '固定'} ${name}`} aria-pressed={pin} data-tip={pin ? '取消固定' : '固定'} data-side="left" onClick={() => togglePin(a.id)}>
+                <button className={'ppin' + (pin ? ' on' : '')} aria-label={`${pin ? tNow('取消固定') : tNow('固定')} ${name}`} aria-pressed={pin} data-tip={pin ? tNow('取消固定') : tNow('固定')} data-side="left" onClick={() => togglePin(a.id)}>
                   <Codicon name={pin ? 'pinned' : 'pin'} size={14} />
                 </button>
               </div>
             )
           })}
           <div className="ms" />
-          <MenuItem icon="extensions" label="管理插件" onClick={() => (setPuzzle(null), onManage())} />
+          <MenuItem icon="extensions" label={tNow('管理插件')} onClick={() => (setPuzzle(null), onManage())} />
         </Popover>
       )}
       {ctx && (
-        <Popover anchor={ctx.el} label="插件" className="wact-ctx" align="end" gap={4} onClose={() => setCtx(null)}>
+        <Popover anchor={ctx.el} label={tNow('插件')} className="wact-ctx" align="end" gap={4} onClose={() => setCtx(null)}>
           {menuOf(ctx.id)}
         </Popover>
       )}

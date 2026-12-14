@@ -10,12 +10,12 @@ const $ = (s) => document.querySelector(s);
   const s = await syncStatus();
   const app = `<a href="${APP_DOWNLOAD_URL}" target="_blank" rel="noopener">BookmarkKeeper App</a>`;
   $('#sync-state').innerHTML = {
-    icloud: '✅ 经 Mac 上的 BookmarkKeeper App 存在 iCloud：这台电脑的 Chrome、Safari，以及登录同一 Apple ID 的其他 Mac 共用同一份快捷书签。',
-    local: '⚠️ BookmarkKeeper App 已连接，但 iCloud 云盘没有打开：快捷书签只保存在这台 Mac 上。打开「系统设置 → Apple ID → iCloud → iCloud 云盘」后自动开始同步。',
+    icloud: L('✅ 经 Mac 上的 BookmarkKeeper App 存在 iCloud：这台电脑的 Chrome、Safari，以及登录同一 Apple ID 的其他 Mac 共用同一份快捷书签。', '✅ Stored in iCloud through the BookmarkKeeper App: Chrome and Safari on this Mac, and other Macs signed in to the same Apple ID, share the same quick links.'),
+    local: L('⚠️ BookmarkKeeper App 已连接，但 iCloud 云盘没有打开：快捷书签只保存在这台 Mac 上。打开「系统设置 → Apple ID → iCloud → iCloud 云盘」后自动开始同步。', '⚠️ BookmarkKeeper App is connected, but iCloud Drive is off: quick links stay on this Mac. Turn on System Settings → Apple ID → iCloud → iCloud Drive and syncing starts by itself.'),
     chrome: s.lost
-      ? `⚠️ 以前用过 ${app}，现在连不上，显示的是 Chrome 书签文件夹里的旧数据。打开一次 App 即可恢复。`
-      : `存在 Chrome 书签「其他书签 / 书签管家·快捷书签」里，随 Chrome 书签同步到登录同一 Google 账号的电脑。想和 Safari 共用，在 Mac 上安装 ${app}。`,
-    error: `❌ 连不上 ${app}：${s.error || ''}`,
+      ? L(`⚠️ 以前用过 ${app}，现在连不上，显示的是 Chrome 书签文件夹里的旧数据。打开一次 App 即可恢复。`, `⚠️ ${app} was used before but can’t be reached; showing older data from the Chrome bookmarks folder. Open the app once to fix it.`)
+      : L(`存在 Chrome 书签「其他书签 / 书签管家·快捷书签」里，随 Chrome 书签同步到登录同一 Google 账号的电脑。想和 Safari 共用，在 Mac 上安装 ${app}。`, `Stored in Chrome bookmarks under “Other bookmarks / 书签管家·快捷书签” and synced with Chrome to computers signed in to the same Google account. To share with Safari, install ${app} on your Mac.`),
+    error: L(`❌ 连不上 ${app}：${s.error || ''}`, `❌ Can’t reach ${app}: ${s.error || ''}`),
   }[s.mode];
 })();
 
@@ -35,7 +35,7 @@ $('#export').addEventListener('click', async () => {
   a.download = `bookmark-keeper-backup-${new Date().toISOString().slice(0, 10)}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10e3);
-  backupStatus('✅ 已导出（文件里含 API Key，注意保管）', true);
+  backupStatus(L('✅ 已导出（文件里含 API Key，注意保管）', '✅ Exported (the file contains your API key; keep it safe)'), true);
 });
 
 $('#import').addEventListener('click', () => $('#import-file').click());
@@ -45,7 +45,7 @@ $('#import-file').addEventListener('change', async (e) => {
   if (!file) return;
   try {
     const parsed = JSON.parse(await file.text());
-    if (parsed?.app !== 'bookmark-keeper' || typeof parsed.data !== 'object') throw new Error('不是书签管家的备份文件');
+    if (parsed?.app !== 'bookmark-keeper' || typeof parsed.data !== 'object') throw new Error(L('不是书签管家的备份文件', 'Not a BookmarkKeeper backup file'));
     const data = Object.fromEntries(Object.entries(parsed.data).filter(([k]) => BACKUP_KEYS.includes(k)));
     // 稍后再看：按网址合并，不覆盖本机已有的
     if (Array.isArray(data.deferred)) {
@@ -54,7 +54,7 @@ $('#import-file').addEventListener('change', async (e) => {
       data.deferred = [...cur, ...data.deferred.filter((d) => d?.url && !urls.has(d.url))];
     }
     await chrome.storage.local.set(data);
-    backupStatus(`✅ 已导入：${Object.keys(data).map((k) => ({ deferred: '稍后再看', aiConfig: 'AI 配置' }[k])).join('、') || '没有可导入的数据'}`, true);
+    backupStatus(L('✅ 已导入：', '✅ Imported: ') + (Object.keys(data).map((k) => ({ deferred: L('稍后再看', 'Saved for later'), aiConfig: L('AI 配置', 'AI settings') }[k])).join(L('、', ', ')) || L('没有可导入的数据', 'nothing to import')), true);
     if (data.aiConfig) await fillAIConfig();
   } catch (err) {
     backupStatus(`❌ ${err.message}`, false);
@@ -78,8 +78,8 @@ function applyProviderDefaults(overwrite) {
   if (overwrite || !baseUrlEl.value) baseUrlEl.value = p.baseUrl;
   if (overwrite || !modelEl.value) modelEl.value = p.defaultModel;
   keyHelp.innerHTML = p.keyUrl
-    ? `到 <a href="${p.keyUrl}" target="_blank" rel="noopener">${new URL(p.keyUrl).hostname}</a> 申请 API Key`
-    : '填写任意 OpenAI 兼容接口的地址（以 /v1 或等价路径结尾）、模型名和 Key';
+    ? L(`到 <a href="${p.keyUrl}" target="_blank" rel="noopener">${new URL(p.keyUrl).hostname}</a> 申请 API Key`, `Get an API key at <a href="${p.keyUrl}" target="_blank" rel="noopener">${new URL(p.keyUrl).hostname}</a>`)
+    : L('填写任意 OpenAI 兼容接口的地址（以 /v1 或等价路径结尾）、模型名和 Key', 'Enter the address of any OpenAI-compatible API (ending in /v1 or similar), the model name and the key');
 }
 
 providerEl.addEventListener('change', () => applyProviderDefaults(true));
@@ -87,7 +87,7 @@ providerEl.addEventListener('change', () => applyProviderDefaults(true));
 $('#toggle-key').addEventListener('click', () => {
   const hidden = apiKeyEl.type === 'password';
   apiKeyEl.type = hidden ? 'text' : 'password';
-  $('#toggle-key').textContent = hidden ? '隐藏' : '显示';
+  $('#toggle-key').textContent = hidden ? L('隐藏', 'Hide') : L('显示', 'Show');
 });
 
 function collect() {
@@ -101,24 +101,24 @@ function collect() {
 
 $('#save').addEventListener('click', async () => {
   const cfg = collect();
-  if (!cfg.apiKey) return setStatus('请填写 API Key', false);
-  if (!cfg.baseUrl) return setStatus('请填写 API 地址', false);
-  if (!cfg.model) return setStatus('请填写模型名称', false);
+  if (!cfg.apiKey) return setStatus(L('请填写 API Key', 'Enter an API key'), false);
+  if (!cfg.baseUrl) return setStatus(L('请填写 API 地址', 'Enter the API address'), false);
+  if (!cfg.model) return setStatus(L('请填写模型名称', 'Enter the model name'), false);
   await saveAIConfig(cfg);
-  setStatus('✅ 已保存', true);
+  setStatus(L('✅ 已保存', '✅ Saved'), true);
 });
 
 $('#test').addEventListener('click', async () => {
   const btn = $('#test');
   btn.disabled = true;
-  setStatus('测试中…');
+  setStatus(L('测试中…', 'Testing…'));
   try {
     await saveAIConfig(collect());
     const reply = await chatComplete(
       [{ role: 'user', content: '请只回复两个字：正常' }],
       { maxTokens: 16 }
     );
-    setStatus(`✅ 连接成功，模型回复：${reply.trim().slice(0, 20)}`, true);
+    setStatus(L(`✅ 连接成功，模型回复：${reply.trim().slice(0, 20)}`, `✅ Connected; the model replied: ${reply.trim().slice(0, 20)}`), true);
   } catch (e) {
     setStatus(`❌ ${e.message}`, false);
   } finally {
@@ -136,8 +136,8 @@ async function renderHotReload() {
   const on = Date.now() < hotReloadUntil;
   hotReloadEl.checked = on;
   hotReloadState.textContent = on
-    ? `当前已开启，${new Date(hotReloadUntil).toLocaleTimeString()} 自动关闭`
-    : '当前未开启';
+    ? L(`当前已开启，${new Date(hotReloadUntil).toLocaleTimeString()} 自动关闭`, `On; turns off at ${new Date(hotReloadUntil).toLocaleTimeString()}`)
+    : L('当前未开启', 'Off');
 }
 
 if (!('update_url' in chrome.runtime.getManifest())) {

@@ -58,7 +58,12 @@ import {
   unlink,
   unplaceUnit,
   baseBlocks as autoBlocks,
+  BOARD_COL_GAP,
   BOARD_COL_W,
+  BOARD_OPEN_COLS,
+  boardRows,
+  flowPastInk,
+  freeInkBoxes,
   pushApart,
   mergeInk,
   unitId,
@@ -123,9 +128,6 @@ import { boardUnits, headOf, unitIdOf } from '../../shared/feynman/material'
 
 /** 列宽（2026-11-24 起 400，@cn/format BOARD_COL_W；列间距 22，第一列离白板左边 92，离顶 64） */
 const COL_W = BOARD_COL_W
-const PER_COL = 6
-const PER_COL_LONG = 4
-const OPEN_COLS = 6
 /** 工具板、收件箱的东西落下时，画布左边给工具板让出的宽（不随缩放变）：第一列离白板左边 92 */
 const ROOM = 92
 /** 左栏文件树拖笔记的格式（files/FileTree.tsx 的 DRAG_MIME；选了好几篇一起拖是 DRAG_MANY，一串路径） */
@@ -311,10 +313,8 @@ export function DocBoardView(props: DocBoardViewProps) {
    * 偏好「配对笔记默认展开」）；白板四周能拖（board-slack.ts），不靠收成列头省地方。普通文档照旧：一排 6 列、第 7 列起只留列头、每列先摆 6 张
    */
   // 混排的文档里有问答成组（7b）：和配对笔记一样全部展开，不收成只剩列头、不收进「还有N张」（偏好「配对笔记默认展开」）
-  const mixed = board.columns.some((c) => c.cards.some((u) => u.group)) || board.placed.some((u) => u.group)
-  const paired = (/ 笔记\.md$/.test(props.notePath) && board.columns.some((c) => c.ask)) || mixed
-  const rowSize = paired ? Math.max(1, board.columns.length) : OPEN_COLS
-  const per = paired ? Infinity : board.total > 200 ? PER_COL_LONG : PER_COL
+  // （@cn/format boardRows，AI 读白板 board_list 算位置也用它）
+  const { paired, rowSize, per } = boardRows(board, props.notePath)
   const inbox = inboxOf(props.notes, props.notePath)
   const ctx: CardCtx = { notePath: props.notePath, notes: props.notes, files, full: false }
   /**
@@ -677,7 +677,9 @@ export function DocBoardView(props: DocBoardViewProps) {
   const placeInbox = async (path: string, where: Where) => {
     const note = await window.cn.readNote(path)
     const body = note.text.replace(/^---\n[\s\S]*?\n---\n?/, '').trim()
-    if ((/^---\n[\s\S]*?\nsource:/.test(note.text) && /^# /m.test(body)) || body.length > 800) {
+    // 那篇上有手写、贴纸（放成卡片带不过来，task-7e7ls）：和长的一样整篇挪过去，不删
+    const c = await window.cn.noteContent(path)
+    if ((/^---\n[\s\S]*?\nsource:/.test(note.text) && /^# /m.test(body)) || body.length > 800 || (c && c.ink + c.decor > 0)) {
       const moved = (await window.cnMenu.moveNote(path, `${CLIPS}/${titleOf(props.notePath)}`)).to
       put(where, `![[${titleOf(moved)}]]`, { col: tNow('已将收件箱中的笔记添加到「%s」：笔记已移到「{path}/」，此处为指向它的卡片', { path: `${CLIPS}/${titleOf(props.notePath)}` }), free: tNow('已放置收件箱中的笔记：已移到「{path}/」，此处为指向它的卡片', { path: `${CLIPS}/${titleOf(props.notePath)}` }) }, { undo: () => void window.cnMenu.moveNote(moved, INBOX).then(() => app().refresh()) })
     } else {
@@ -1300,6 +1302,42 @@ export function DocBoardView(props: DocBoardViewProps) {
     active: props.active,
     focus: () => outer.current?.focus({ preventScroll: true }),
   })
+  // ----- 一排里的列让开手写（task-w9cyx，「手写所在的区域不挪、不覆盖」）：钉在白板上的手写占的地方，一排里的列压上去就往右跳过它 -----
+  const inkBoxes = useMemo(() => freeInkBoxes(ink.doc), [ink.doc])
+  /** 一排里的第几列（rowCols 的先后）左边多空多少（@cn/format flowPastInk 算的，不写文件）；都不用让是空的 */
+  const [inkSkip, setInkSkip] = useState<number[]>([])
+  /** 列长高了（图片读完、展开）不一定重画：量着每一列的大小，变了再算一次 */
+  const [, setInkTick] = useState(0)
+  useEffect(() => {
+    const p = plane.current
+    if (!p || !inkBoxes.length) return
+    const ro = new ResizeObserver(() => setInkTick((n) => n + 1))
+    for (const el of p.querySelectorAll(':scope > .db-cols > .db-row > *')) ro.observe(el)
+    return () => ro.disconnect()
+  }, [board, inkBoxes])
+  useLayoutEffect(() => {
+    const p = plane.current
+    const next: number[] = []
+    if (p && inkBoxes.length) {
+      const base = p.getBoundingClientRect()
+      const sc = props.scale || 1
+      const box = (el: Element) => {
+        const r = el.getBoundingClientRect()
+        return { x: (r.left - base.left) / sc, y: (r.top - base.top) / sc, w: r.width / sc, h: r.height / sc }
+      }
+      let i = 0
+      for (const row of p.querySelectorAll(':scope > .db-cols > .db-row')) {
+        const cols = [...row.children].map(box)
+        const at = box(row)
+        const xs = flowPastInk(cols, at, inkBoxes)
+        xs.forEach((x, k) => (next[i + k] = Math.round(x - (k ? xs[k - 1]! + cols[k - 1]!.w + BOARD_COL_GAP : at.x))))
+        i += cols.length
+      }
+    }
+    const want = next.some((n) => n > 0) ? next : []
+    if (JSON.stringify(want) !== JSON.stringify(inkSkip)) setInkSkip(want)
+  })
+  const skipStyle = (i: number): React.CSSProperties | undefined => (inkSkip[i] ? { marginLeft: inkSkip[i] } : undefined)
   const inkRef = useRef(ink)
   inkRef.current = ink
 
@@ -2234,10 +2272,12 @@ export function DocBoardView(props: DocBoardViewProps) {
     return <CoverChip id={covered.id} at={{ x, y: y - 40 }} scale={props.scale} wrap={wrap} plane={plane} />
   }
 
-  const moved = board.placed.length
+  // 离开了自己那一节的卡：没有节的（空笔记、只写在空白处的白板）卡本来就摆在空白处，不算「离开所属节」，不出「摆回原样」那条（task-w9cyx）
+  const left = board.placed.filter((u) => u.section !== null)
+  const moved = left.length
   // 费曼那一列是软件摆的，不算「不在原来的地方」
   const placedCols = board.columns.filter((c) => c.place && !roundOfCol(c)).length
-  const placedIds = [...board.placed.map((u) => 'u:' + u.place!.id), ...board.columns.flatMap((c) => (c.place && !roundOfCol(c) ? ['c:' + c.place.id] : []))]
+  const placedIds = [...left.map((u) => 'u:' + u.place!.id), ...board.columns.flatMap((c) => (c.place && !roundOfCol(c) ? ['c:' + c.place.id] : []))]
   // 白板撑多大：摆在空白处的卡、列都要滚得到
   const extent = [...board.placed.map((u) => ({ x: xOf(u) + COL_W + 120, y: u.place!.y + 600 })), ...board.columns.flatMap((c, ci) => (c.place ? [{ x: (shownX.get('c' + ci) ?? c.place.x) + COL_W + 120, y: c.place.y + 800 }] : []))].reduce(
     (m, p) => ({ x: Math.max(m.x, p.x), y: Math.max(m.y, p.y) }),
@@ -2334,7 +2374,7 @@ export function DocBoardView(props: DocBoardViewProps) {
               <div className="db-cols">
                 {Array.from({ length: Math.ceil(rowCols.length / rowSize) }, (_, r) => (
                   <div key={r} className="db-row">
-                    {rowCols.slice(r * rowSize, (r + 1) * rowSize).map((x, k) => (roundOfCol(x.c) ? fyColumn(x.c, { position: 'relative' }) : column(x.c, x.ci, r * rowSize + k)))}
+                    {rowCols.slice(r * rowSize, (r + 1) * rowSize).map((x, k) => (roundOfCol(x.c) ? fyColumn(x.c, { position: 'relative', ...skipStyle(r * rowSize + k) }) : column(x.c, x.ci, r * rowSize + k, skipStyle(r * rowSize + k))))}
                   </div>
                 ))}
               </div>
@@ -2469,12 +2509,12 @@ export function DocBoardView(props: DocBoardViewProps) {
             placedCols={placedCols}
             total={board.total}
             per={per}
-            openCols={paired ? 0 : OPEN_COLS}
+            openCols={paired ? 0 : BOARD_OPEN_COLS}
             readOnly={props.readOnly}
             active={props.active}
             away={!!expanded}
             area={outer}
-            onReset={() => write(resetLayout(cur.current), tNow('已还原布局：已移除 {n} 行位置，正文未更改', { n: moved + placedCols }))}
+            onReset={() => write(resetLayout(cur.current), tNow('已还原布局：已移除 {n} 行位置，正文未更改', { n: board.placed.length + placedCols }))}
           />
           {props.corner && fade.button}
           {props.corner}

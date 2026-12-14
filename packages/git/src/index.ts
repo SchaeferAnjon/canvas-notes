@@ -1700,6 +1700,12 @@ async function settleApply(dir: string, f: GitFiles): Promise<void> {
   }
 }
 
+/** 一次提交里改了名、挪了地方的文件（git 认改名）：旧路径 → 新路径（撤回 AI 挪动以后，本机记着的读 PDF 进度跟回去） */
+export async function renamesIn(dir: string, hash: string): Promise<Map<string, string>> {
+  if (!/^[0-9a-f]{7,40}$/.test(hash)) throw new Error('提交号不对')
+  return renamesBetween(dir, `${hash}^`, hash)
+}
+
 /** a → b 之间改了名的文件（git 认改名，同 merge-tree 的默认）：旧路径 → 新路径 */
 async function renamesBetween(dir: string, a: string, b: string): Promise<Map<string, string>> {
   const parts = (await git(dir, ['diff-tree', '-r', '-z', '-M', '--name-status', '--diff-filter=R', a, b], { timeoutMs: WRITE_MS })).split('\0')

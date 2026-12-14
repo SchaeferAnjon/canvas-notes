@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { launch, openAi, openNote, pane, rail, type Running, tabOn, widenRight } from './app'
+import { launch, openAi, openNote, pane, rail, type Running, tabOn, widenRight, sendButton } from './app'
 import { FILES } from './fixtures/board-select'
 import { DREAM2_VAULT, prepareDream2 } from './fixtures/dream2'
 import { FAKE_VIDEO_ID, startFakeVideoSite } from './fixtures/fake-video'
@@ -64,7 +64,7 @@ async function askPdf(page: Page, text: string) {
   const box = reading(page).getByRole('textbox', { name: '问 AI' })
   await box.fill(text)
   await box.press('Enter')
-  await expect(reading(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 15_000 })
+  await expect(sendButton(reading(page))).toBeVisible({ timeout: 15_000 })
   await page.waitForTimeout(300)
 }
 

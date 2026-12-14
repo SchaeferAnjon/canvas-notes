@@ -16,7 +16,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { acts, launch, openNote, pane, rail, rmRoot, type Running } from './app'
+import { acts, launch, openNote, pane, rail, rmRoot, type Running, watchShown } from './app'
 import { BOARD, BOARD_PATH, INK, INK_PATH } from './ink-samples'
 import { shotPart, shotTone, shotWindow } from './shots'
 
@@ -318,22 +318,30 @@ test('⌘+ ⌘+ ⌘- ⌘0 焦点在网页里缩网页（Chrome 的档位），�
     await page.mouse.click(b.x + 60, b.y + 300)
     await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe('WEBVIEW')
 
+    // 按键改的：小框照 Chrome 自己弹出来、写着新的比例，过一会儿自己收。小框 1.5 秒就收，机器一忙，等完网页比例、地址框图标再去看它已经没了：
+    // 按键以前先盯上它（watchShown），事后查它弹过、写过几、什么时候收的（task-7nt4e）
+    const bub = page.getByRole('dialog', { name: '缩放' })
+    const pct = await watchShown(page, '[role="dialog"][aria-label="缩放"] .zb-pct')
+    const t1 = Date.now()
     await menu(run, '放大')
     await expect.poll(() => pageZoom(run, wv)).toBeCloseTo(1.1, 3)
     await expect(chip).toHaveAttribute('aria-label', '缩放：110%')
-    // 按键改的：小框照 Chrome 自己弹出来，过一会儿自己收
-    const bub = page.getByRole('dialog', { name: '缩放' })
-    await expect(bub).toBeVisible()
-    await expect(bub).toContainText('110%')
+    await expect.poll(pct.texts).toContain('110%')
+    const t2 = Date.now()
     await menu(run, '放大')
     await expect.poll(() => pageZoom(run, wv)).toBeCloseTo(1.25, 3)
     await expect(chip).toHaveAttribute('aria-label', '缩放：125%')
-    await expect(bub).toContainText('125%')
+    await expect.poll(pct.texts).toContain('125%')
     // 重新排版（不是放大镜）：版面宽度按比例变窄
     await expect.poll(async () => (await vv(wv)).w).toBe(Math.round(w0 / 1.25))
     expect(await ui(run)).toEqual({ s: 1, z: 1 })
     await shotWindow(run, 'zoom-125-bubble-380')
     await expect(bub).toBeHidden({ timeout: 4000 })
+    // 自己收的：最后一条是没了，离第二次按键至少 1.5 秒（弹出来才起算，只会更晚）；第一次按的那个写的是 110%，在第一次按键以后才弹
+    const seen = await pct.log()
+    expect(seen.at(-1)!.text).toBeNull()
+    expect(seen.at(-1)!.at - t2).toBeGreaterThanOrEqual(1500)
+    expect(seen.find((s) => s.text === '110%')!.at).toBeGreaterThanOrEqual(t1)
     // 放大的是带 + 的放大镜
     await expect(chip.locator('svg')).toHaveCount(1)
 
@@ -431,10 +439,12 @@ async function bubbleFull(run: Running) {
   await expect.poll(async () => (await web(page).boundingBox())!.width).toBeGreaterThan(1000)
   const b = (await wv.boundingBox())!
   await page.mouse.click(b.x + 60, b.y + 300)
+  const pct = await watchShown(page, '[role="dialog"][aria-label="缩放"] .zb-pct')
   await menu(run, '放大')
   const chip = web(page).getByTestId('web-zoom')
   await expect(chip).toBeVisible()
-  // 按键弹出来的小框先自己收（1.5 秒），再点放大镜点开
+  // 按键弹出来的小框先自己收（1.5 秒），再点放大镜点开。光看「现在没有小框」不够：界面忙时小框还没弹，点放大镜正好把随后弹的那个关掉
+  await expect.poll(pct.texts).toContain('110%')
   await expect(page.getByRole('dialog', { name: '缩放' })).toBeHidden({ timeout: 4000 })
   const star = web(page).locator('.wrow1 .addr .star')
   expect((await chip.boundingBox())!.x).toBeLessThan((await star.boundingBox())!.x)

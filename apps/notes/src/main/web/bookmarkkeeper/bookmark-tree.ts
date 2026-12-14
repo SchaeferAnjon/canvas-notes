@@ -11,6 +11,7 @@ import { dirname } from 'node:path'
 import type { Bookmark } from '../../../shared/web-api'
 import type { Bookmarks } from '../library'
 import { atomicWriteSync } from '@cn/atomic'
+import { t } from '../../../shared/i18n'
 
 export const SEP = ' / '
 const ROOTS = [
@@ -18,6 +19,8 @@ const ROOTS = [
   { id: '2', path: '其他书签', folderType: 'other' },
   { id: '3', path: '移动设备书签', folderType: 'mobile' },
 ] as const
+/** 三个根文件夹给插件页看的名字跟界面语言（同 Chrome：根文件夹名照浏览器的语言；path 是认它用的，存的照旧，task-99etn） */
+const ROOT_TITLE: Record<(typeof ROOTS)[number]['path'], () => string> = { 书签栏: () => t('书签栏'), 其他书签: () => t('其他书签'), 移动设备书签: () => t('移动设备书签') }
 
 export interface BookmarkNode {
   id: string
@@ -128,7 +131,7 @@ class Snapshot {
       id,
       parentId: parent === null ? '0' : folderId(parent),
       index: parent === null ? ROOTS.indexOf(root!) : this.indexOf(parent, id),
-      title: lastName(n.path),
+      title: root ? ROOT_TITLE[root.path]() : lastName(n.path),
       dateAdded: this.folders.get(n.path)?.addedMs ?? 0,
       syncing: false,
       ...(root ? { folderType: root.folderType } : {}),

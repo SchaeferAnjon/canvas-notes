@@ -186,7 +186,7 @@ test('从 Chrome 导入先勾选：默认勾能用、占用低的，只导入勾
     await expect(box(page, '广告拦截器')).not.toBeChecked()
     await again.getByRole('button', { name: '导入 1 个' }).click()
     await expect(again).toBeHidden()
-    // 导完才有这句（单词卡片换成 Chrome 里的版本、重新加载）
+    // 导完才有这句（单词卡片换成 Chrome 里的版本、重新载入）
     await expect(page.locator('.toast-cn')).toContainText('从 Chrome「工作」导入了 1 个扩展程序')
     await expect(rows(page).getByRole('listitem')).toHaveCount(2)
     await expect(rows(page).getByRole('listitem', { name: '页面高亮' }).getByRole('switch', { name: '启用 页面高亮' })).not.toBeChecked()

@@ -13,6 +13,9 @@ import {
 import { shortTitle } from './util.js';
 import { NATIVE_HOST } from './env.js';
 
+// 跟画布笔记界面语言的那一句（shared/i18n.js 挂在页面上；没挂的地方照旧中文，task-99etn）
+const L = globalThis.L || ((zh) => zh);
+
 const CHANGED_MSG = 'bk-quick-changed';
 const IMPORTED_KEY = 'bkImportedToRecords';
 const POLL_MS = 30e3;
@@ -23,11 +26,11 @@ export function nativeTransport() {
   const send = async (msg) => {
     let timer;
     const timeout = new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new Error('BookmarkKeeper App 无响应')), 8000);
+      timer = setTimeout(() => reject(new Error(L('BookmarkKeeper App 无响应', 'BookmarkKeeper App isn’t responding'))), 8000);
     });
     try {
       const res = await Promise.race([api.runtime.sendNativeMessage(NATIVE_HOST, msg), timeout]);
-      if (!res?.ok) throw new Error(res?.error || 'BookmarkKeeper App 返回了错误');
+      if (!res?.ok) throw new Error(res?.error || L('BookmarkKeeper App 返回了错误', 'BookmarkKeeper App returned an error'));
       if ('icloud' in res) t.info = { icloud: !!res.icloud };
       return res;
     } finally {

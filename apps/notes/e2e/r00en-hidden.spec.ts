@@ -4,7 +4,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { launch, openAi, openNote, pane, waitSaved } from './app'
+import { launch, openAi, openNote, pane, waitSaved, sendButton } from './app'
 
 const slash = (page: Page) => page.locator('.slash-menu')
 const KINDS = [/提示块 · 说明/, /提示块 · 注意/, /提示块 · 疑惑/, /提示块 · 讲通了/, /提示块 · 出错/]
@@ -73,7 +73,7 @@ test('AI 回答工具栏：最后一颗 ⋯，点开「保存到收件箱」，�
     for (const q of ['你好', '把这周总结成三句话']) {
       await box.fill(q)
       await box.press('Enter')
-      await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+      await expect(sendButton(chat(page))).toBeVisible({ timeout: 30_000 })
     }
     const first = chat(page).getByTestId('ai-msg').nth(0)
     const second = chat(page).getByTestId('ai-msg').nth(1)

@@ -226,7 +226,7 @@ test('捏合以手指为中心；放大缩小后页边标记、问过的框、�
     expect(Math.abs(off2.dy - off0.dy)).toBeLessThanOrEqual(2)
 
     // 选中一段字：放大后小条还贴着选区（文字层不重建，选着的字还在）
-    const span = pdfPage(page, 2).locator('.textLayer span', { hasText: 'for every scalar c' })
+    const span = pdfPage(page, 2).locator('.textLayer span:not(.tf)', { hasText: 'for every scalar c' })
     await span.scrollIntoViewIfNeeded()
     const sb = await box(span)
     await page.mouse.move(sb.x + 2, sb.y + sb.height / 2)

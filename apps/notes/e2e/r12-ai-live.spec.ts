@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import electronPath from 'electron'
-import { aiEntry, editorText, launch, openAi, pane, rail, tabOn, waitSaved, webAboveAi } from './app'
+import { aiEntry, editorText, launch, openAi, pane, rail, tabOn, waitSaved, webAboveAi, sendButton } from './app'
 import { solidPng } from './fixtures/png'
 
 const NOTE = '课程/study project/学习笔记.md'
@@ -43,8 +43,19 @@ async function send(page: Page, text: string) {
 }
 
 async function answered(page: Page) {
-  await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+  await expect(sendButton(chat(page))).toBeVisible({ timeout: 30_000 })
   return chat(page).getByTestId('ai-msg').last()
+}
+
+/** AI 要整篇替换有图片的这篇：先问（步骤行「等你点头」、底下「拒绝 / 允许替换」）；点「允许替换」，等它做完 */
+async function allowReplace(page: Page, said: string) {
+  const msg = chat(page).getByTestId('ai-msg').last()
+  await expect(msg.locator('.txt')).toHaveText(`要我整篇替换《学习笔记》吗？上面有${said}`)
+  const bar = chat(page).getByTestId('ai-ask-bar')
+  await expect(bar.locator('button')).toHaveText(['拒绝', '允许替换'])
+  await bar.getByRole('button', { name: '允许替换' }).click()
+  await expect(bar).toHaveCount(0)
+  await answered(page)
 }
 
 async function openDoc(page: Page, name: string) {
@@ -84,6 +95,8 @@ test('AI 用 note_write 整篇改写开着的这篇：编辑器当场换成新�
     writeFileSync(src, next)
     await send(page, `整篇改写「${NOTE}」照「${src}」`)
     await answered(page)
+    // 第 3 节那张截图换成了字：整篇替换会去掉图片，先问（task-7e7ls，偏好「白板有手写不算空」），点「允许替换」才写
+    await allowReplace(page, '图片 1 张')
     await expect.poll(() => editorText(page)).toBe(next)
     // 屏幕上也是新的：标题行换了。第 3 节那一行在长文的第三屏，CodeMirror 只画看得见的一段加上下各一截，
     // 它画没画看图片加载完没有（一张图 220 高）；机器忙时常常刚好画到它前一行（3 次挂 1 次的原因），像用户一样往下滚到它再看
@@ -111,6 +124,8 @@ test('全能模式下 AI 自己写开着的这篇（像 Write、python 那样在
     await openAi(page)
     await send(page, `自己写文件「${NOTE}」「# 学习笔记\n\n全换成了文字。」`)
     await answered(page)
+    // 12 张截图都没了：先问，点「允许替换」才写（task-7e7ls）
+    await allowReplace(page, '图片 12 张')
     // 整篇换成 AI 写的新字：这一轮结束补包成 AI 块（task-dtc34），编辑器跟着换
     await expect.poll(() => editorText(page)).toMatch(/^# 学习笔记\n\n> \[!ai\] AI 写的 · Claude Code · Opus 5\.5 · \[回到 AI 对话\]\([^)]+\)\n> 全换成了文字。$/)
   } finally {

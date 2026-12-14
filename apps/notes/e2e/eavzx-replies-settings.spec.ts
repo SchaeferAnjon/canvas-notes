@@ -8,7 +8,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { acts, launch, openAi, openNote, seenAct, tabOn, widenRight } from './app'
+import { acts, launch, openAi, openNote, seenAct, tabOn, widenRight, sendButton, watchShown } from './app'
 import { LECTURE } from './fixtures/pdf'
 import { armMenus, pickMenu } from './menu'
 
@@ -55,7 +55,7 @@ async function ask(page: Page, text: string) {
   const box = chat(page).getByRole('textbox', { name: '问 AI' })
   await box.fill(text)
   await box.press('Enter')
-  await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+  await expect(sendButton(chat(page))).toBeVisible({ timeout: 30_000 })
   return chat(page).getByTestId('ai-msg').last()
 }
 
@@ -123,9 +123,11 @@ test('设置 › 回答工具栏：四处的样子（真的 AnswerBar）和默�
     const box = dlg(page).getByRole('textbox', { name: '搜设置' })
     await dlg(page).getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: '一般' }).click()
     await box.fill('快捷回复')
+    // 那张表闪 1.6 秒就收（会自己收，先盯上再动手，事后查出现过，task-7nt4e）
+    const lit = await watchShown(page, '[data-row="replyList"].sa-flash')
     await box.press('Enter')
     await expect(dlg(page).getByTestId('settings-head').locator('h2')).toHaveText('回答工具栏')
-    await expect(dlg(page).locator('[data-row="replyList"]')).toHaveClass(/sa-flash/)
+    await expect.poll(lit.seen).toBe(true)
   } finally {
     await run.close()
   }
@@ -188,7 +190,7 @@ test('加一颗（例子「考考我」）→ AI 对话那一排多一颗，点�
     await expect(chat(page).locator('.um')).toHaveCount(2)
     await expect(chat(page).locator('.um').last()).toHaveText(/^就「[\s\S]+」出三道选择题考我，我答完再告诉我对错。$/)
     expect(await chat(page).locator('.um').last().innerText()).toContain(answer1.slice(0, 6))
-    await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+    await expect(sendButton(chat(page))).toBeVisible({ timeout: 30_000 })
 
     // ---------- 改名、改那句（⋯ › 编辑…）
     await openReplies(page)
@@ -320,7 +322,7 @@ test('存储为快捷回复：AI 对话里悬停你发的那句点「存储为�
     // 点它：照样发那句
     await a1.getByTestId('ai-ans-acts').getByRole('button', { name: '举个例子' }).click()
     await expect(chat(page).locator('.um')).toHaveText(['举个生活里的例子', '举个生活里的例子'])
-    await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+    await expect(sendButton(chat(page))).toBeVisible({ timeout: 30_000 })
     // 拷贝：剪贴板里是那一句
     await chat(page).locator('.um').first().hover()
     await chat(page).locator('.um-wrap').first().getByTestId('um-acts').getByRole('button', { name: '拷贝' }).click()
@@ -391,7 +393,7 @@ test('⌘K 和 / 菜单：快捷回复是一条命令，跑它就是在 AI 对�
     await expect(chat(page).locator('.um')).toHaveCount(2)
     await expect(chat(page).locator('.um').last()).toHaveText(/^就「[\s\S]+」出三道选择题考我$/)
     expect(await chat(page).locator('.um').last().innerText()).toContain(answer1.slice(0, 6))
-    await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+    await expect(sendButton(chat(page))).toBeVisible({ timeout: 30_000 })
     const a2 = chat(page).getByTestId('ai-msg').last()
     const answer2 = (await a2.locator('.txt').innerText()).trim()
     // / 菜单：「我的命令」里有它，点了发那句（这条回答换成最新那条）
@@ -403,7 +405,7 @@ test('⌘K 和 / 菜单：快捷回复是一条命令，跑它就是在 AI 对�
     await expect(chat(page).locator('.um')).toHaveCount(3)
     await expect(chat(page).locator('.um').last()).toHaveText(/^就「[\s\S]+」出三道选择题考我$/)
     expect(await chat(page).locator('.um').last().innerText()).toContain(answer2.slice(0, 6))
-    await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+    await expect(sendButton(chat(page))).toBeVisible({ timeout: 30_000 })
 
     // 设快捷键：⋯ › 设快捷键… 一进来就在按新键；存好记进命令.json 的 keys，表里那一行写着它；关上设置按它照样发那句
     await openReplies(page)

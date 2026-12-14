@@ -1,6 +1,8 @@
 /**
  * AI 标签里共用的几样（D 组「只有一个 AI」：读 PDF 和别处同一行对话、同一行「看得到」、同一个输入框位置）：
- * - AiHead：40 高的一行，「地方名 ⌄」对话菜单胶囊，右边「+」新对话（2026-11-20 工作区方向 A：「AI」两个字在标签上，收起是标签上的 ×、⌘J、⌘W）；
+ * - AiHead：40 高的一行，「关联页面名 ⌄」对话菜单胶囊，右边「+」新对话（2026-11-20 工作区方向 A：「AI」两个字在标签上，收起是标签上的 ×、⌘J、⌘W）；
+ *   胶囊写这段对话关联在哪（task-zd7g3，用户「能不能也显示出来它链接哪个文档或者文件夹」）：图标和文件树同一套（文件夹、文档、PDF…），
+ *   没关联写「未关联页面」，悬停「关联文件夹 · 课程 › study project 2」；关联文件夹、文档时对话菜单里「在「文件」中显示」；
  * - 头下面「看得到」那一行是 @cn/ai-chat 的 SeenStrip（AiPanel、ReadingAi 各自交内容），一直在（2026-12-12 偏好「AI 看得到跟着眼前文档」：
  *   看着别处的对话时也不换成「这是在《X》问的」横条）；「切换到这一页的对话 ⌥⌘J」在它的 ⌄ 单子里（useFollowActs）；
  * 谁来答、模型、effort 三颗在输入框底行（composer.tsx，CN-91 方向 C），头上没有引擎胶囊。
@@ -8,8 +10,8 @@
 import { Codicon, type CodiconName } from '@cn/design'
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
 import { folderLook, useLeft } from './files/left-store'
-import { INBOX } from '../shared/layout'
-import { type ConvoRow, convoGroup, type ConvPages, NO_PAGE, pageOfConvo, readSrc } from '../shared/ai-chats'
+import { INBOX, titleOf } from '../shared/layout'
+import { type ConvoRow, convoGroup, type ConvPages, isMovedConvo, NO_PAGE, pageOfConvo, pathOf, readSrc } from '../shared/ai-chats'
 import { fileIcon } from './Palette'
 import { pagesNow, usePages } from './ai-pages'
 import { when } from '../shared/when'
@@ -45,10 +47,14 @@ export interface DockNav {
   newHere?(): void
   /** 对话菜单里点了一段：那个地方的那段（id 是点「+」收起来的那段），回到它接着问 */
   openRow(r: { key: string; label: string; id?: number }): void
-  /** 「挂到这一页」：看着的这段搬到中间这一页（一段只挂一页）；不能搬时没有 */
+  /** 看着的这段现在能不能搬（问过、没在答）：菜单画的时候问（答完那一下 AiHead 跟着重画，AiDock 不重画） */
+  canMove?(): boolean
+  /** 「关联到这一页」：看着的这段搬到中间这一页（一段只挂一页）；canMove 是 false 时菜单里没有 */
   bindHere?(): void
-  /** 「不挂任何页」 */
+  /** 「取消关联」 */
   unbind?(): void
+  /** 「在「文件」中显示」：左栏换到「文件」、展开到这个文件夹或文件、一圈外圈（同活动栏右键那一项，App.tsx showInFiles） */
+  showInFiles?(path: string): void
 }
 
 /** 对话菜单「之前的对话」里的一段（读 PDF 点「+」收起来的，点了切回） */
@@ -65,8 +71,8 @@ export interface OlderChat {
 }
 
 export function AiHead(props: {
-  /** 胶囊上写的：正在看的这段对话是哪里的 */
-  label: string
+  /** 正在看的这段对话：key 认它关联在哪一页，label 是那一页的名字 */
+  place: { key: string; label: string }
   /** 对话菜单：这里 / 最近在别处问的 / 全部对话… */
   nav: DockNav
   /** 「+」的悬停说明 */
@@ -84,12 +90,14 @@ export function AiHead(props: {
   useDismiss(open, [box], () => setOpen(false))
   // 看着别处那段时「+」是给中间这一页开新对话（偏好「AI 看得到跟着眼前文档」：想单问这篇就按「+」），那段正在答不挡它
   const toHere = !!props.nav.away && !props.nav.onPage && !!props.nav.newHere
+  usePages()
+  const link = linkOf(props.place, pagesNow(), t)
   return (
     <div className="aih">
       <div className="convbox" ref={box}>
-        <button key={props.nav.joined ?? 0} className={'conv' + (open ? ' open' : '') + (props.nav.joined ? ' joined' : '')} data-testid="ai-conv" aria-label={t('对话：{name}', { name: props.label })} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-          <Codicon name="comment-discussion" size={13} className="ic" />
-          <span className="t">{props.label}</span>
+        <button key={props.nav.joined ?? 0} className={'conv' + (open ? ' open' : '') + (props.nav.joined ? ' joined' : '')} data-testid="ai-conv" aria-label={t('对话：{name}', { name: link.label })} data-tip={open ? undefined : link.tip} data-side="below" data-tip-in="aside" data-link={link.kind} data-icon={link.icon} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+          <Codicon name={link.icon} size={13} className="ic" />
+          <span className="t">{link.label}</span>
           {C.unseenElsewhere(props.nav.away?.key ?? props.nav.here.key) && <span className="rm dot" data-testid="ai-conv-dot" title={t('其他对话已回答，未读')} />}
           <Codicon name="chevron-down" size={12} className="cv" />
         </button>
@@ -176,6 +184,34 @@ function pageIcon(page: string): CodiconName {
   return PLACE_ICON[page] ?? 'comment-discussion'
 }
 
+/** 胶囊写的：这段对话关联在哪（kind 给测试、样式认）；tip 是悬停的全名和路径「关联文件夹 · 课程 › study project 2」 */
+export interface ConvLink {
+  kind: 'folder' | 'doc' | 'page' | 'none'
+  icon: CodiconName
+  label: string
+  tip: string
+  /** 库里的路径：「在「文件」中显示」定位到它；不是库里的文件、文件夹是 null */
+  path: string | null
+}
+
+export function linkOf(place: { key: string; label: string }, pages: ConvPages, t: ReturnType<typeof useT>): ConvLink {
+  const page = pageOfConvo(place.key, pages)
+  if (page === NO_PAGE || isMovedConvo(page)) return { kind: 'none', icon: 'comment-discussion', label: t('未关联页面'), tip: t('未关联页面'), path: null }
+  // 不是一页的（左栏多选「问AI」那段「已选中 3 个」、空白页、以前全库一份的、找回的）：照写它的名字，不算关联
+  if (!/^(file|folder|read|page|diff):/.test(page) && !PLACE_ICON[page]) return { kind: 'none', icon: page === 'picked' ? 'list-selection' : 'comment-discussion', label: place.label, tip: place.label, path: null }
+  const where = (name: string) => [...pathOf(page), name].join(' › ')
+  if (page.startsWith('folder:')) {
+    const path = page.slice(7)
+    return { kind: 'folder', icon: 'folder', label: place.label, tip: t('关联文件夹 · {path}', { path: where(path.split('/').pop() || path) }), path }
+  }
+  const src = page.startsWith('file:') ? page.slice(5) : readSrc(page)
+  if (src && !src.startsWith('web:')) {
+    const name = page.startsWith('file:') ? titleOf(src) : src.split('/').pop() || src
+    return { kind: 'doc', icon: pageIcon(page), label: place.label, tip: t('关联文档 · {path}', { path: where(name) }), path: src }
+  }
+  return { kind: 'page', icon: pageIcon(page), label: place.label, tip: t('关联页面 · {name}', { name: place.label }), path: null }
+}
+
 /** 这段归哪一组（shared/ai-chats.ts convoGroup）：组名、路径、图标 */
 function groupOf(r: ConvoRow, pages: ConvPages, t: ReturnType<typeof useT>): Omit<PageGroup, 'rows'> {
   const g = convoGroup(r.key, pages)
@@ -212,7 +248,7 @@ const sameRow = (a: { key: string; id?: number }, b: { key: string; id?: number 
  * 对话菜单（2026-11-24 用户「对话菜单按文件夹和页归组」）：
  * - 「这里」：这一页的几段（现在这段、点「+」收起来的、挂到这页的），新的在上，一行是第一句话 + 时间 · 几问，正看着的打勾，多于 5 段收成「还有 N 段…」；
  * - 「最近在别处问的」：一行一页（页名 + 灰色路径 +「3 段 · 今天 13:35」），点页名回到那页最近那段，右边箭头展开那页的几段；网页按网站归；
- * - 「挂到这一页《X》」「不挂任何页」（看着的这段能挂、挂着时才有）、「全部对话…」（按文件夹归组、能搜，见 AllConvos）
+ * - 「关联到这一页《X》」「取消关联」（看着的这段能挂、挂着时才有）、「全部对话…」（按文件夹归组、能搜，见 AllConvos）
  */
 function ConvMenu(props: { nav: DockNav; older: OlderChat[]; close(): void }) {
   const t = useT()
@@ -282,6 +318,9 @@ function ConvMenu(props: { nav: DockNav; older: OlderChat[]; close(): void }) {
   const hereRows = mine.slice(0, more ? undefined : hereNow ? RECENT - 1 : RECENT)
   const hidden = mine.length - hereRows.length
   const shownPage = pageOfConvo(shown.key, pages)
+  /** 看着的这段关联的文件夹、文档在库里的路径（「在「文件」中显示」） */
+  const shownPath = linkOf({ key: shown.key, label: '' }, pages, t).path
+  const canMove = !!props.nav.canMove?.()
   return (
     <div className="convmenu" role="menu" aria-label={t('对话')}>
       <div className="mh">{t('这里')}</div>
@@ -332,20 +371,28 @@ function ConvMenu(props: { nav: DockNav; older: OlderChat[]; close(): void }) {
         </>
       )}
       <div className="sep" />
-      {props.nav.bindHere && shownPage !== here.key && (
+      {props.nav.showInFiles && shownPath && (
+        <button className="it" role="menuitem" data-testid="ai-show-in-files" onClick={() => (props.close(), props.nav.showInFiles!(shownPath))}>
+          <span className="ck">
+            <Codicon name="files" size={12} />
+          </span>
+          <span className="lb">{t('在「文件」中显示')}</span>
+        </button>
+      )}
+      {canMove && props.nav.bindHere && shownPage !== here.key && (
         <button className="it" role="menuitem" onClick={() => (props.close(), props.nav.bindHere!())}>
           <span className="ck">
             <Codicon name="pin" size={12} />
           </span>
-          <span className="lb">{t('挂到这一页《{name}》', { name: here.label })}</span>
+          <span className="lb">{t('关联到这一页《{name}》', { name: here.label })}</span>
         </button>
       )}
-      {props.nav.unbind && shownPage !== NO_PAGE && (
+      {canMove && props.nav.unbind && shownPage !== NO_PAGE && (
         <button className="it" role="menuitem" onClick={() => (props.close(), props.nav.unbind!())}>
           <span className="ck">
             <Codicon name="close" size={12} />
           </span>
-          <span className="lb">{t('不挂任何页')}</span>
+          <span className="lb">{t('取消关联')}</span>
         </button>
       )}
       <button className="it" role="menuitem" onClick={() => setAll(true)}>

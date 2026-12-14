@@ -20,6 +20,7 @@ import { titleOf } from '../shared/layout'
 import { t } from '../shared/i18n'
 import { pickCards } from './ai-cards'
 import { cardMarker } from './atomic-blocks'
+import { blockLayerRect } from './doc-zoom'
 import { app } from './ctx/actions'
 import { InfoCard, NotePick } from './multi-select/SelPopups'
 import { drawnBlocks, editorHost } from './editor-host'
@@ -76,12 +77,8 @@ const selLayer = layer({
   class: 'cm-blkSelLayer',
   markers(view) {
     const out = []
-    const sc = view.scrollDOM.getBoundingClientRect()
-    const content = view.contentDOM.getBoundingClientRect()
-    const baseLeft = sc.left - view.scrollDOM.scrollLeft
-    const baseTop = sc.top - view.scrollDOM.scrollTop
     // 文字块：先量好上下，挨得太近的两块（紧凑列表的几项，中间没有缝）不叠色，各铺到两块中间
-    const rows: { top: number; bottom: number }[] = []
+    const rows: { left: number; width: number; top: number; bottom: number }[] = []
     for (const r of [...view.state.field(blockSel).ranges].sort((a, b) => a.from - b.from)) {
       if (r.to > view.state.doc.length) continue
       const card = cardMarker(view, r.from, 'cm-blk-hotbg')
@@ -89,13 +86,14 @@ const selLayer = layer({
         out.push(card)
         continue
       }
-      rows.push({ top: view.documentTop + view.lineBlockAt(r.from).top - baseTop - 4, bottom: view.documentTop + view.lineBlockAt(r.to).bottom - baseTop + 4 })
+      const b = blockLayerRect(view, r.from, r.to, 4)
+      rows.push({ left: b.left, width: b.width, top: b.top, bottom: b.top + b.height })
     }
     rows.forEach((x, k) => {
       const next = rows[k + 1]
       if (next && next.top < x.bottom) x.bottom = next.top = (x.bottom + next.top) / 2
     })
-    for (const x of rows) out.push(new RectangleMarker('cm-blk-hotbg cm-blk-sel', content.left - baseLeft - 8, x.top, content.width + 16, x.bottom - x.top))
+    for (const x of rows) out.push(new RectangleMarker('cm-blk-hotbg cm-blk-sel', x.left, x.top, x.width, x.bottom - x.top))
     return out
   },
   update: (u) => u.docChanged || u.geometryChanged || u.startState.field(blockSel) !== u.state.field(blockSel),

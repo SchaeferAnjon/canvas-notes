@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { launch, openAi, openNote, type Running } from './app'
+import { launch, openAi, openNote, type Running, sendButton } from './app'
 
 test.skip(!process.env.CN_REAL_AI, '真 AI 才跑：CN_REAL_AI=1')
 test.setTimeout(6 * 60_000)
@@ -44,7 +44,7 @@ test('真 AI：回答工具栏 ⋯ →「保存到收件箱」，收件箱一篇
     const box = chat(page).getByRole('textbox', { name: '问 AI' })
     await box.fill('不要用工具，用两句中文说说什么是近似计算。')
     await box.press('Enter')
-    await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 5 * 60_000 })
+    await expect(sendButton(chat(page))).toBeVisible({ timeout: 5 * 60_000 })
     const msg = chat(page).getByTestId('ai-msg').last()
     await expect(msg).not.toHaveAttribute('aria-busy')
     console.log('这一条：', await msg.innerText())

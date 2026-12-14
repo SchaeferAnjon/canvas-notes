@@ -1,6 +1,6 @@
 /**
  * 手机全能模式：iPhone / iPad 经这台 Mac 问 AI、正停在要点头的那一步（删文件、推送……）时，Mac 右栏 AI 对话顶上一句
- * 「iPhone「小手机」上的 AI 在等那边点头：删掉《甲》」（点头只在手机上点，这里只说一声）。主进程在 main/mobile-ai/index.ts（mobileAi:waiting）。
+ * 「iPhone「小手机」上的 AI 在等那边点头：删除《甲》」（点头只在手机上点，这里只说一声）。主进程在 main/mobile-ai/index.ts（mobileAi:waiting）。
  */
 import { useEffect, useState } from 'react'
 import { Codicon } from '@cn/design'

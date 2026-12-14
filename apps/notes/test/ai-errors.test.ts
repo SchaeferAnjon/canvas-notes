@@ -35,3 +35,12 @@ it('我们自己写的中文短话原样显示，不收「看原话」', () => {
   expect(aiErrorView('先打开一块白板')).toMatchObject({ title: '先打开一块白板', raw: null, acts: [] })
   expect(aiErrorView('没答完（软件关了）', { label: 'Claude Code' })).toMatchObject({ code: 'exited', title: '没答完（软件关了）', raw: null })
 })
+
+it('task-irkps：OpenCode 配的默认模型的服务商拒了 Key（Authentication Fails）照实说是模型鉴权失败，不说 OpenCode 未登录；Claude 的「Invalid API key · Please run /login」照旧是没登录', () => {
+  const oc = { id: 'opencode', label: 'OpenCode' }
+  const raw = 'Authentication Fails, Your api key: ****a1b2 is invalid'
+  expect(aiErrorCode(raw)).toBe('model-auth')
+  expect(aiErrorView(raw, oc)).toMatchObject({ code: 'model-auth', title: 'OpenCode所用模型鉴权失败：在终端中运行opencode auth login更新该服务商的 Key，或换一个模型', acts: ['switch'], raw })
+  expect(aiErrorView(raw, oc).title).not.toContain('未登录')
+  expect(aiErrorCode('Invalid API key · Please run /login')).toBe('not-logged-in')
+})

@@ -8,7 +8,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { launch, openAi, tabOn } from './app'
+import { launch, openAi, tabOn, sendButton } from './app'
 
 const SHOTS = process.env.CN_SHOTS ?? ''
 const LONG = ['# 随手记', '', ...Array.from({ length: 40 }, (_, i) => `第${i + 1}行：没改的字。`)].join('\n') + '\n'
@@ -27,7 +27,7 @@ async function send(page: Page, text: string) {
 }
 
 async function answered(page: Page) {
-  await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 20_000 })
+  await expect(sendButton(chat(page))).toBeVisible({ timeout: 20_000 })
   return chat(page).getByTestId('ai-msg').last()
 }
 

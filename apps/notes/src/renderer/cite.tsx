@@ -14,7 +14,7 @@
 import { anchorLines, boardCardOf, type Cite, type CiteAnchor, type CiteMiss, citeOf, citeOfWiki, notePdfCandidates, pageLinkOf } from '@cn/format'
 import { parseTaskLine } from '@cn/tasks'
 import { type Extension } from '@codemirror/state'
-import { type EditorView, ViewPlugin } from '@codemirror/view'
+import { EditorView, ViewPlugin } from '@codemirror/view'
 import type { FileEntry } from '../shared/files'
 import { t } from '../shared/i18n'
 import { parseFragment } from '../shared/web-link'
@@ -338,7 +338,9 @@ function hitAt(view: EditorView, e: MouseEvent, base: string): Hit | null {
  * 画成图的附件是挂件，编辑器的 domEventHandlers 不收挂件里的点击。合一里删掉的段是套在里面的小编辑器，各接各的
  */
 export function citeClicks(base: string, branch?: () => BranchFiles): Extension {
-  return ViewPlugin.define((view) => {
+  // cn-cite-clicks：点一下就有反应，所以链接、双链、图不用按 ⌘ 就是手形，指着变色（app.css；对照和预览浮窗一个样子）
+  const look = EditorView.editorAttributes.of({ class: 'cn-cite-clicks' })
+  const clicks = ViewPlugin.define((view) => {
     const mine = (e: MouseEvent) => e.button === 0 && (e.target as Element).closest('.cm-editor') === view.dom
     const down = (e: MouseEvent) => {
       if (!mine(e) || !hitAt(view, e, base)) return
@@ -365,6 +367,7 @@ export function citeClicks(base: string, branch?: () => BranchFiles): Extension 
       },
     }
   })
+  return [look, clicks]
 }
 
 /** 按住 ⌘ 悬停弹出那一篇（task-hqula，peek/peek.tsx）用这几个认链接，和点一下、⌘点认的是同一个东西 */

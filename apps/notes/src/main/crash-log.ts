@@ -9,7 +9,6 @@
  */
 import { appendFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { REPORT_KINDS, type RendererReport } from '../shared/crash'
 
 export const LOG_FILE = 'main.log'
 const MAX_TEXT = 4000
@@ -104,19 +103,5 @@ export function logLine(what: string, text: string) {
   shared?.write(what, text)
 }
 
-const str = (v: unknown, max = MAX_TEXT) => (typeof v === 'string' ? v.slice(0, max) : '')
-
-export function formatReport(r: unknown): { what: string; text: string } | null {
-  if (!r || typeof r !== 'object') return null
-  const o = r as Record<string, unknown>
-  // 界面报上来的一条（ErrorBoundary 接住的、window.onerror、unhandledrejection、恢复时丢掉的坏数据）：只留类型、哪一块、错误、堆栈
-  const kind = REPORT_KINDS.includes(o.kind as RendererReport['kind']) ? (o.kind as RendererReport['kind']) : null
-  if (!kind) return null
-  const area = str(o.area, 80)
-  const lines = [`${area ? `[${area}] ` : ''}${str(o.message) || '（没有说明）'}`]
-  const stack = str(o.stack)
-  if (stack) lines.push(stack)
-  const cs = str(o.componentStack)
-  if (cs) lines.push(`组件：${cs.trim()}`)
-  return { what: `renderer-${kind}`, text: lines.join('\n') }
-}
+/** 界面报上来的一条写成日志的一行：和 ParaRead 共用 @cn/design/crash-report */
+export { formatReport } from '@cn/design/crash-report'

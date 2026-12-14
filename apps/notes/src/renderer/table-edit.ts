@@ -41,6 +41,7 @@ import { EditorView, keymap, WidgetType } from '@codemirror/view'
 import { linkAt } from './link-at'
 import { editorHost } from './editor-host'
 import { gridKey, gridText, parseGridText, tabFrom } from './grid-focus'
+import { pointIn, rectIn, toLocal } from './doc-zoom'
 import { hiddenOk } from './hidden-syntax'
 import { setTableCtx } from './table-ctx'
 import { openTableMenu, type TableMenuItem, tableMenuOpen } from './table-menu'
@@ -534,13 +535,9 @@ class TableCtl {
     const a = this.cell(...cells[0]!)?.getBoundingClientRect()
     const z = this.cell(...cells[cells.length - 1]!)?.getBoundingClientRect()
     if (!a || !z) return
-    const w = this.wrap.getBoundingClientRect()
-    Object.assign(this.selBox.style, {
-      left: a.left - w.left + this.wrap.scrollLeft + 'px',
-      top: a.top - w.top + 'px',
-      width: z.right - a.left + 'px',
-      height: z.bottom - a.top + 'px',
-    })
+    // 屏幕上量的换成表格那一层里的（中间栏放大时不被放大两次，doc-zoom.ts）
+    const r = rectIn(this.wrap, { left: a.left, top: a.top, right: z.right, bottom: z.bottom })
+    Object.assign(this.selBox.style, { left: r.left + this.wrap.scrollLeft + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' })
   }
 
   /** 这一格的小编辑器：字写回 md 里这一格；键盘照文件头说的走 */
@@ -987,7 +984,7 @@ class TableCtl {
     const m = e as MouseEvent
     if (!this.addCol || !this.addRow || !this.wrap.isConnected) return
     if (this.dragging || m.buttons !== 0) return this.offNear()
-    const box = this.view.dom.getBoundingClientRect()
+    const dom = this.view.dom
     const tb = this.table.getBoundingClientRect()
     const vis = this.wrap.getBoundingClientRect()
     const right = Math.min(tb.right, vis.right)
@@ -1000,9 +997,14 @@ class TableCtl {
       const host = this.nearHost!.getBoundingClientRect()
       const top = Math.max(tb.top, host.top)
       const bottom = Math.min(tb.bottom, host.bottom)
-      Object.assign(this.addCol.style, { left: right - box.left + 3 + 'px', top: top - box.top + 'px', height: Math.max(0, bottom - top) + 'px' })
+      // 屏幕上量的换成 .cm-editor 里的（中间栏放大时不被放大两次，doc-zoom.ts）
+      const r = rectIn(dom, { left: right, top, right, bottom: Math.max(top, bottom) })
+      Object.assign(this.addCol.style, { left: r.left + 3 + 'px', top: r.top + 'px', height: r.height + 'px' })
     }
-    if (nearB) Object.assign(this.addRow.style, { left: vis.left - box.left + 'px', top: tb.bottom - box.top + 2 + 'px', width: right - vis.left + 'px' })
+    if (nearB) {
+      const r = rectIn(dom, { left: vis.left, top: tb.bottom, right, bottom: tb.bottom })
+      Object.assign(this.addRow.style, { left: r.left + 'px', top: r.top + 2 + 'px', width: r.width + 'px' })
+    }
   }
 
   private offNear = () => {
@@ -1037,7 +1039,7 @@ class TableCtl {
       return
     }
     if (!this.wrap.isConnected) return
-    const box = this.view.dom.getBoundingClientRect()
+    const dom = this.view.dom
     const tr = this.cell(h.row, 0)?.parentElement?.getBoundingClientRect()
     const cell = this.cell(-1, h.col)?.getBoundingClientRect()
     const vis = this.wrap.getBoundingClientRect()
@@ -1045,15 +1047,18 @@ class TableCtl {
     this.rowGrip.hidden = !tr || h.row < 0
     this.colGrip.hidden = !cell
     if (tr) {
-      this.rowGrip.style.top = tr.top - box.top + tr.height / 2 + 'px'
-      this.rowGrip.style.left = vis.left - box.left + 'px'
+      // 屏幕上量的换成 .cm-editor 里的（中间栏放大时不被放大两次，doc-zoom.ts）
+      const p = pointIn(dom, vis.left, tr.top + tr.height / 2)
+      this.rowGrip.style.top = p.y + 'px'
+      this.rowGrip.style.left = p.x + 'px'
       this.rowGrip.dataset.row = String(h.row)
     }
     if (cell) {
       const mid = cell.left + cell.width / 2
       this.colGrip.hidden = mid < vis.left || mid > vis.right
-      this.colGrip.style.left = mid - box.left + 'px'
-      this.colGrip.style.top = cell.top - box.top + 'px'
+      const p = pointIn(dom, mid, cell.top)
+      this.colGrip.style.left = p.x + 'px'
+      this.colGrip.style.top = p.y + 'px'
       this.colGrip.dataset.col = String(h.col)
     }
   }
@@ -1112,7 +1117,7 @@ class TableCtl {
 
   /** 拖到哪条缝：画一道落点线，返回缝的序号（行：表头下面的行之间；列：每列之间） */
   private dropAt(kind: 'row' | 'col', m: MouseEvent): number {
-    const box = this.view.dom.getBoundingClientRect()
+    const dom = this.view.dom
     const vis = this.wrap.getBoundingClientRect()
     if (!this.drop) {
       this.drop = document.createElement('div')
@@ -1126,14 +1131,17 @@ class TableCtl {
       let k = rs.findIndex((r) => m.clientY < r.top + r.height / 2)
       if (k < 0) k = rs.length
       const y = k < rs.length ? rs[k]!.top : rs[rs.length - 1]!.bottom
-      Object.assign(d.style, { left: vis.left - box.left + 'px', width: Math.min(vis.width, tb.width) + 'px', top: y - box.top - 1 + 'px', height: '2px' })
+      // 屏幕上量的换成 .cm-editor 里的（中间栏放大时不被放大两次，doc-zoom.ts）
+      const r = rectIn(dom, { left: vis.left, top: y, right: vis.left + Math.min(vis.width, tb.width), bottom: y })
+      Object.assign(d.style, { left: r.left + 'px', width: r.width + 'px', top: r.top - 1 + 'px', height: '2px' })
       return k
     }
     const cs = Array.from({ length: this.cols }, (_, k) => this.cell(-1, k)!.getBoundingClientRect())
     let k = cs.findIndex((c) => m.clientX < c.left + c.width / 2)
     if (k < 0) k = cs.length
     const x = Math.max(vis.left, Math.min(vis.right, k < cs.length ? cs[k]!.left : cs[cs.length - 1]!.right))
-    Object.assign(d.style, { left: x - box.left - 1 + 'px', width: '2px', top: tb.top - box.top + 'px', height: tb.height + 'px' })
+    const r = rectIn(dom, { left: x, top: tb.top, right: x, bottom: tb.bottom })
+    Object.assign(d.style, { left: r.left - 1 + 'px', width: '2px', top: r.top + 'px', height: r.height + 'px' })
     return k
   }
 
@@ -1242,7 +1250,8 @@ class TableCtl {
       if (this.dragging || (e.buttons & 1) !== 0) return
       const k = this.borderAt(e.clientX, e.clientY)
       this.wrap.classList.toggle('tbl-rz-hot', k >= 0)
-      this.wrap.style.setProperty('--rz-x', k >= 0 ? this.cell(-1, k)!.getBoundingClientRect().right - this.wrap.getBoundingClientRect().left + this.wrap.scrollLeft + 'px' : '0px')
+      // 屏幕上量的换成表格那一层里的（中间栏放大时不被放大两次，doc-zoom.ts）
+      this.wrap.style.setProperty('--rz-x', k >= 0 ? pointIn(this.wrap, this.cell(-1, k)!.getBoundingClientRect().right, 0).x + this.wrap.scrollLeft + 'px' : '0px')
     })
     this.wrap.addEventListener('mouseleave', () => !this.dragging && this.wrap.classList.remove('tbl-rz-hot'))
     this.wrap.addEventListener(
@@ -1253,7 +1262,7 @@ class TableCtl {
         if (k < 0) return
         e.preventDefault()
         e.stopPropagation()
-        const px = Array.from({ length: this.cols }, (_, i) => this.cell(-1, i)!.getBoundingClientRect().width)
+        const px = Array.from({ length: this.cols }, (_, i) => toLocal(this.wrap, this.cell(-1, i)!.getBoundingClientRect().width))
         const pair = px[k]! + px[k + 1]!
         const x0 = e.clientX
         this.dragging = true
@@ -1263,7 +1272,7 @@ class TableCtl {
         let cur = px.slice()
         dragEsc(e, {
           move: (m) => {
-            const a = Math.max(MIN_COL, Math.min(pair - MIN_COL, px[k]! + m.clientX - x0))
+            const a = Math.max(MIN_COL, Math.min(pair - MIN_COL, px[k]! + toLocal(this.wrap, m.clientX - x0)))
             cur = px.slice()
             cur[k] = a
             cur[k + 1] = pair - a

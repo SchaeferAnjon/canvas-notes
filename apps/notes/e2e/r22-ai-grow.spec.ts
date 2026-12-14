@@ -17,7 +17,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { aiBlock, wrapNewBlocks } from '@cn/format'
-import { editorText, launch, openNote, pane, waitSaved } from './app'
+import { editorText, launch, openNote, pane, waitSaved, sendButton } from './app'
 
 const ai = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
 const gitOut = (vault: string, ...args: string[]) => execFileSync('git', ['-C', vault, ...args], { encoding: 'utf8' }).trim()
@@ -158,6 +158,27 @@ test('/ AI 写一段：字边收边写、一点点长出来，竖线的光往下
     await waitSaved(page)
     // 包在一个「AI 写的 · 哪家 · 模型」块里（task-dtc34）
     expect(readFileSync(join(vault, '书摘.md'), 'utf8')).toBe(`# 书摘\n\n第一段。\n\n${aiBlock(LONG_PARA, BY)}\n`)
+  } finally {
+    await run.close()
+  }
+})
+
+test('/ AI 写一段时回答中途断了、引擎从头又写了一遍（边收边写的是半截开头加整段）：写完文档里只有那一整段，没有半截、没有重复（task-615my）', async () => {
+  const run = await launch({ '书摘.md': '# 书摘\n\n第一段。\n' }, { CN_AI_FAKE: '1', CN_FAKE_SAY_MS: '40', CN_FAKE_SAY_CUT: '1' })
+  const { page, vault } = run
+  try {
+    await openNote(page, '书摘')
+    await slashWrite(page, '写长一段')
+    await expect(pane(page).getByTestId('ai-spot-line')).toHaveCount(0, { timeout: 20_000 })
+    await waitSaved(page)
+    const v = await visible(page)
+    expect(v.split(LONG_PARA.slice(0, 12)).length - 1).toBe(1)
+    expect(readFileSync(join(vault, '书摘.md'), 'utf8')).toBe(`# 书摘\n\n第一段。\n\n${aiBlock(LONG_PARA, BY)}\n`)
+    // ⌘Z 一步撤掉的还是 AI 写的整段
+    await pane(page).locator('.cm-content').click()
+    await page.keyboard.press('Meta+z')
+    await expect.poll(() => editorText(page)).not.toContain(LONG_PARA.slice(0, 4))
+    expect((await editorText(page)).replace(/\n+$/, '')).toBe('# 书摘\n\n第一段。')
   } finally {
     await run.close()
   }
@@ -361,7 +382,7 @@ test('AI 写完文件还在答（这一轮没做完）：整篇四边亮、顶�
     await expect(pane(page).getByTestId('ai-acting')).toHaveAttribute('data-phase', 'run')
     release()
     // 再写一回、长到一半按 esc：停的是这一轮（AI 那边「停下了」），字一下全显
-    await expect(ai(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 15_000 })
+    await expect(sendButton(ai(page))).toBeVisible({ timeout: 15_000 })
     // 这一轮结束补包成 AI 块（task-dtc34）；第二回 AI 照现在的文件接着写
     await expect.poll(() => disk(vault, '书摘.md')).toBe(wrapped(BOOK, want))
     const cur = readFileSync(join(vault, '书摘.md'), 'utf8')
@@ -374,7 +395,7 @@ test('AI 写完文件还在答（这一轮没做完）：整篇四边亮、顶�
     await page.keyboard.press('Escape')
     await expect.poll(() => shown(page, more), { timeout: 600 }).toBe(more.length)
     await expect(pane(page).getByTestId('ai-actbar')).toContainText(/已停止/)
-    await expect(ai(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 15_000 })
+    await expect(sendButton(ai(page))).toBeVisible({ timeout: 15_000 })
     await expect.poll(() => disk(vault, '书摘.md')).toBe(noLink(wrapped(cur, `${cur.trimEnd()}\n\n${more}\n`)))
     await waitSaved(page)
     await expect.poll(() => gitOut(vault, 'show', 'HEAD:书摘.md')).toContain(more)
@@ -410,7 +431,7 @@ test('用户正在那一段打字：AI 改到这一段不做动画、直接合�
     await expect(pane(page).getByTestId('ai-spot-line')).toHaveCount(0)
 
     // 2. 在第一段打字，AI 往末尾写：不是同一段，照样一点点长（等上一轮答完、提交好：这一轮结束还要补包 AI 块，task-dtc34）
-    await expect(ai(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 15_000 })
+    await expect(sendButton(ai(page))).toBeVisible({ timeout: 15_000 })
     const add2 = '第二回 AI 加的一段：用户在别的段打字，这一段照样一个字一个字长出来。'
     const grown = await watchGrowth(page, add2)
     await send(page, `过一会儿在「随手记.md」末尾加「${add2}」`)

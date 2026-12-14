@@ -9,7 +9,7 @@
  */
 import type { EditorView } from '@codemirror/view'
 import { endLocal, startLocal } from './ai-act-store'
-import { canStream, type StreamIds, streamCommit, streamDone, streamPush, streamRange, streamShown, streamShownTo, streamStart, streamStop } from './ai-spot'
+import { canStream, type StreamIds, streamCommit, streamDone, streamPush, streamRange, streamReplace, streamShown, streamShownTo, streamStart, streamStop } from './ai-spot'
 import { hiddenOk } from './hidden-syntax'
 import { flashRange } from './insert-flash'
 
@@ -100,10 +100,12 @@ export class AiStreamWrite {
       if (!this.at) return
     }
     const at = this.at
-    // 边收边写没收全（有的命令行最后一截只在整段里）：用户没动过这截时照最后那整段补上
+    // 答完给的整段为准，用户没动过这截时照它改：边收边写没收全（有的命令行最后一截只在整段里）就补上；
+    // 对不上（回答中途断了、引擎从头又写了一遍，task-615my）就整个换掉，文档里不留断在半截的那句和重复的开头
     const r = streamRange(this.view.state, at.spot)
-    if (r && final.length > this.put.length && final.startsWith(this.put) && this.view.state.doc.sliceString(r.from, r.to) === this.put) {
-      streamPush(this.view, at, final.slice(this.put.length))
+    if (r && final && final !== this.put && this.view.state.doc.sliceString(r.from, r.to) === this.put) {
+      if (final.startsWith(this.put)) streamPush(this.view, at, final.slice(this.put.length))
+      else streamReplace(this.view, at, final)
       this.put = final
     }
     streamDone(this.view, at)

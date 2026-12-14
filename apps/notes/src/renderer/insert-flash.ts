@@ -1,11 +1,13 @@
 /**
  * 「刚插进来」的提示（剪进文档、AI 回答插进文档、记下这一刻、微信读书划线、PDF 笔记）：
- * 在正文左边的留白里画一道 2px --acc 竖线，从插入范围的第一行顶到最后一行底，1.6 秒后 0.4 秒淡出。
+ * 在正文左边画一道 2px --acc 竖线，从插入范围的第一行顶到最后一行底，1.6 秒后 0.4 秒淡出。
+ * 点链接跳到一篇里的一块（goto-line.ts）、AI 写进来的一段也是这一道。
  * 正文四周、每一行都不画框（CN-13、CN-79：以前按行加外圈，几行叠起来就是几道横线）。
  * 竖线挂在 .cm-editor 上（和块把手同一层），不进 .cm-scroller，留白里的部分不会被裁掉。
  */
 import { StateEffect, StateField } from '@codemirror/state'
 import { EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
+import { rangeBox } from './doc-zoom'
 
 export const flashEffect = StateEffect.define<{ from: number; to: number } | null>()
 
@@ -67,11 +69,7 @@ class FlashBar {
       key: this,
       read: (view) => {
         const r = view.state.field(flashField)
-        if (!r) return null
-        const dom = view.dom.getBoundingClientRect()
-        const top = view.lineBlockAt(r.from).top
-        const bottom = view.lineBlockAt(Math.max(r.from, r.to)).bottom
-        return { top: view.documentTop - dom.top + top, height: bottom - top }
+        return r ? rangeBox(view, r) : null
       },
       write: (m) => {
         if (!m) return
@@ -89,6 +87,7 @@ class FlashBar {
 }
 
 export const insertFlash = [flashField, ViewPlugin.fromClass(FlashBar)]
+
 
 /** 插入范围闪一下 */
 export function flashRange(view: EditorView, range: { from: number; to: number }) {

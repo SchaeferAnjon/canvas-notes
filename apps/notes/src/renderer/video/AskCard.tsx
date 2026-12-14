@@ -17,7 +17,8 @@ import { fitPick, pickLabel, resolvePick } from '@cn/ai-engines/shared'
 import { titleOf as titleOfPath } from '../../shared/layout'
 import { fmtTime, watchUrl } from '../../shared/video'
 import { AiPicker, engineFamily, type Family } from '@cn/ai-chat/ai-picker'
-import { useAt, useComposer } from '@cn/ai-chat/composer'
+import { RunBar, useAt, useComposer } from '@cn/ai-chat/composer'
+import { QueuedAsks } from '@cn/ai-chat/queued'
 import { AiIcon } from '../engine-logo'
 import { composing } from '../ime'
 import { useKeys } from '../keys'
@@ -163,7 +164,7 @@ function Card({ c, pageUrl }: { c: AskCardState; pageUrl: string }) {
       const remote = target === null
       if (why === 'esc') {
         if (remote && fsBusy()) return
-        return answering() ? stopAskCard() : closeAskCard()
+        return answering() ? stop() : closeAskCard()
       }
       if (answering()) return
       if (why === 'blur' || remote) {
@@ -182,8 +183,36 @@ function Card({ c, pageUrl }: { c: AskCardState; pageUrl: string }) {
     { esc: false, keep: '[data-layout-act]' },
   )
 
+  /**
+   * 在答时又问的几句（task-irkps）：识图是一次答完、没有步骤，插不进去，只能排队：问框顶上写「↵ 排队」，这一问答完依次问；
+   * 撤销、停止退回输入框（同 AI 对话的排队条）
+   */
+  const [queued, setQueued] = useState<string[]>([])
+  useEffect(() => {
+    if (asking || !queued.length || !vision.pick) return
+    const [next, ...rest] = queued
+    setQueued(rest)
+    ask(next!)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asking, queued.length])
+  const giveBack = (items: string[]) => {
+    if (!items.length) return
+    setQ((v) => [...items, ...(v.trim() ? [v] : [])].join('\n\n'))
+  }
+  const stop = () => {
+    // 排着几句：问框留着、它们退回输入框；没排的照旧连问框一起收起
+    const keep = queued.length > 0
+    giveBack(queued)
+    setQueued([])
+    stopAskCard(keep)
+  }
   const ask = (text: string) => {
-    if (!vision.pick || asking) return
+    if (!vision.pick) return
+    if (asking) {
+      if (!text.trim()) return
+      box.clear()
+      return setQueued((x) => [...x, text.trim()])
+    }
     // 输入框里打的这一句才带 @ 点名的（点建议、再问一次问的是别的话）
     const named = text === q ? box.mentions : []
     box.clear()
@@ -195,7 +224,7 @@ function Card({ c, pageUrl }: { c: AskCardState; pageUrl: string }) {
     e.preventDefault()
     e.stopPropagation()
     if (destOpen) return setDestOpen(false)
-    if (asking) stopAskCard()
+    if (asking) stop()
     else closeAskCard()
   }
 
@@ -292,7 +321,7 @@ function Card({ c, pageUrl }: { c: AskCardState; pageUrl: string }) {
                   <div className="ak-wait" data-testid="ak-wait">
                     <i className="ak-breath" />
                     <span>{`AI 正在看 ${time} 这一帧…`}</span>
-                    <button type="button" className="ak-stop" onMouseDown={(e) => e.preventDefault()} onClick={stopAskCard}>
+                    <button type="button" className="ak-stop" onMouseDown={(e) => e.preventDefault()} onClick={stop}>
                       停止 <kbd>{K('escape')}</kbd>
                     </button>
                   </div>
@@ -359,6 +388,8 @@ function Card({ c, pageUrl }: { c: AskCardState; pageUrl: string }) {
       ) : (
       <div className="ak-in" data-testid="ak-in" ref={inBox}>
         {at.menu}
+        {asking && <RunBar queueOnly />}
+        <QueuedAsks items={queued.map((text) => ({ text }))} onCancel={(i) => (giveBack([queued[i]!]), setQueued((x) => x.filter((_, j) => j !== i)))} testid="ak-queued" />
         <div className={'ak-tx ment-host' + (at.layers ? ' ment' : '')}>
         {at.layers}
         <textarea
@@ -402,7 +433,7 @@ function Card({ c, pageUrl }: { c: AskCardState; pageUrl: string }) {
           <span className="ak-hintbox">
             <span className="ak-hint">{`${K('enter')} 问 · ${K('newline')} 换行`}</span>
           </span>
-          <button type="button" className={'ak-send' + (asking ? ' off' : '')} aria-label="问" title="问" disabled={asking} onClick={() => ask(q)}>
+          <button type="button" className={'ak-send' + (asking && !q.trim() ? ' off' : '')} aria-label={asking ? tNow('排队', { ctx: '发送' }) : '问'} title={asking ? tNow('排队', { ctx: '发送' }) : '问'} disabled={asking && !q.trim()} onClick={() => ask(q)}>
             <Codicon name="arrow-up" size={14} />
           </button>
         </div>

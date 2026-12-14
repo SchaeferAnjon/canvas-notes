@@ -124,7 +124,7 @@ describe('打开老库时整理一次（素材 → 剪藏，素材/微信读书 
 })
 
 describe('文件树选了好几个一起挪（CN-105）', () => {
-  it('五篇连附件一起挪进别的文件夹：别处指向它们的链接改好，一次提交；PDF 不挪', async () => {
+  it('五篇连附件、一份 PDF 一起挪进别的文件夹：别处指向它们的链接改好，一次提交（PDF 也挪，task-6uzxt）', async () => {
     const files: Record<string, string> = { '写作/索引.md': '# 索引\n\n' }
     for (const n of [1, 2, 3, 4, 5]) {
       files[`收件箱/第${n}篇.md`] = `# 第${n}篇\n\n![](../附件/收件箱/第${n}篇/图.png)\n`
@@ -132,18 +132,19 @@ describe('文件树选了好几个一起挪（CN-105）', () => {
       files['写作/索引.md'] += `- [第${n}篇](../收件箱/第${n}篇.md)\n`
     }
     files['收件箱/资料.pdf'] = '%PDF'
+    files['写作/索引.md'] += '- [资料](../收件箱/资料.pdf#page=3)\n'
     const { root, v } = vaultWith(files)
     const before = Number(g(root, 'rev-list', '--count', 'HEAD').trim())
     const paths = [1, 2, 3, 4, 5].map((n) => `收件箱/第${n}篇.md`)
     const r = await moveMany(v, [...paths, '收件箱/资料.pdf'], '项目/冰岛旅行')
-    expect(r.moves.map((m) => m.to)).toEqual([1, 2, 3, 4, 5].map((n) => `项目/冰岛旅行/第${n}篇.md`))
-    expect(r.skipped).toEqual(['收件箱/资料.pdf'])
+    expect(r.moves.map((m) => m.to)).toEqual([...[1, 2, 3, 4, 5].map((n) => `项目/冰岛旅行/第${n}篇.md`), '项目/冰岛旅行/资料.pdf'])
     expect(Number(g(root, 'rev-list', '--count', 'HEAD').trim())).toBe(before + 1)
-    expect(g(root, 'log', '-1', '--format=%s').trim()).toBe('移动 5 个：第1篇、第2篇、第3篇、第4篇、第5篇 → 项目/冰岛旅行')
+    expect(g(root, 'log', '-1', '--format=%s').trim()).toBe('移动 6 个：第1篇、第2篇、第3篇、第4篇、第5篇 等 → 项目/冰岛旅行')
     expect(status(root)).toBe('')
-    expect(read(root, '写作/索引.md')).toBe('# 索引\n\n' + [1, 2, 3, 4, 5].map((n) => `- [第${n}篇](../项目/冰岛旅行/第${n}篇.md)\n`).join(''))
+    expect(read(root, '写作/索引.md')).toBe('# 索引\n\n' + [1, 2, 3, 4, 5].map((n) => `- [第${n}篇](../项目/冰岛旅行/第${n}篇.md)\n`).join('') + '- [资料](../项目/冰岛旅行/资料.pdf#page=3)\n')
     expect(read(root, '项目/冰岛旅行/第3篇.md')).toBe('# 第3篇\n\n![](../../附件/项目/冰岛旅行/第3篇/图.png)\n')
     expect(read(root, '附件/项目/冰岛旅行/第3篇/图.png')).toBe('png')
-    expect(existsSync(join(root, '收件箱/资料.pdf'))).toBe(true)
+    expect(read(root, '项目/冰岛旅行/资料.pdf')).toBe('%PDF')
+    expect(existsSync(join(root, '收件箱/资料.pdf'))).toBe(false)
   })
 })

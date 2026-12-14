@@ -45,6 +45,7 @@ const SAVE_EVERY = 400
  *   每个词出 0 到 5 条，平均 1 条。
  * - 漏掉 4 个（MISSED）：特征直 0.043、看极光（最像的是 readme，0.029）、how to write an essay（最像线性代数讲义 0.049）、
  *   borrow checker（0.023）。还有「买菜」配购物清单 0.035，也不出。这些靠 ⌥↵ 让 Claude 找。
+ * 这些数在每台 Apple 芯片的 Mac 上都一样（embedder 关了 KleidiAI，不然 M4 上偏 0.01 多，task-7nt4e）。
  * 重新量：CN_MEASURE=1 npx vitest run apps/notes/test/search-model.test.ts -t 量门槛
  */
 export const MEANING = { limit: 5, near: 0.03, over: 0.05, spread: 0.035 }

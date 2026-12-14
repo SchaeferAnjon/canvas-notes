@@ -11,7 +11,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { launch, openAi, openNote, pane, rail, type Running, seenAct, seenActText, tabOn, widenRight } from './app'
+import { launch, openAi, openNote, pane, rail, type Running, seenAct, seenActText, tabOn, widenRight, sendButton } from './app'
 import { CLOCK, day } from './clock'
 import { DOC_PATH, FILES } from './fixtures/board-select'
 import { DREAM2_VAULT, prepareDream2 } from './fixtures/dream2'
@@ -44,7 +44,7 @@ async function askPdf(page: Page, text: string, n: number) {
   await box.press('Enter')
   await expect(reading(page).getByTestId('reading-msg')).toHaveCount(n)
   await expect(reading(page).getByTestId('reading-msg').last().locator('.txt')).not.toBeEmpty({ timeout: 15_000 })
-  await expect(reading(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 15_000 })
+  await expect(sendButton(reading(page))).toBeVisible({ timeout: 15_000 })
 }
 
 /** 这一排的快捷回复：排上的 + 放不下进 ⋯ 的（按顺序） */
@@ -120,7 +120,7 @@ test('读 PDF：回答下面 拷贝 · 插进文档（变淡）· ⋯ ｜ 还是
     await clickReply(page, row, '还是不懂')
     await expect(ai.locator('.um').last()).toHaveText('还是不懂')
     await expect(ai.getByTestId('reading-msg')).toHaveCount(2)
-    await expect(ai.getByRole('button', { name: '发送' })).toBeVisible({ timeout: 15_000 })
+    await expect(sendButton(ai)).toBeVisible({ timeout: 15_000 })
     // 最新那条一直露，之前那条悬停才露（刚点过的那颗还拿着焦点，Tab 走到时也露：先放掉焦点）
     const row2 = ai.getByTestId('reading-msg').last().getByTestId('reading-ans-acts')
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
@@ -135,7 +135,7 @@ test('读 PDF：回答下面 拷贝 · 插进文档（变淡）· ⋯ ｜ 还是
     await ai.getByRole('textbox', { name: '问 AI' }).press('Enter')
     const err = ai.getByTestId('ai-error')
     await expect(err).toBeVisible({ timeout: 15_000 })
-    await expect(ai.getByRole('button', { name: '发送' })).toBeVisible({ timeout: 15_000 })
+    await expect(sendButton(ai)).toBeVisible({ timeout: 15_000 })
     await expect(err.locator('.acts button')).toHaveText(['重试', '编辑问题', '换一家'])
     await expect(err.locator('[data-act="retry"] .eng-logo')).toHaveAttribute('data-engine', 'claude')
     // 出错的那条下面不出回答那排
@@ -190,7 +190,7 @@ test('插进文档只有一种做法：读 PDF 的回答（看别处的对话）
     const box = chat(page).getByRole('textbox', { name: '问 AI' })
     await box.fill('把这周总结成三句话')
     await box.press('Enter')
-    await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+    await expect(sendButton(chat(page))).toBeVisible({ timeout: 30_000 })
     const cmsg = chat(page).getByTestId('ai-msg').last()
     await cmsg.getByTestId('ai-ans-acts').locator('[data-act="insert"]').click()
     await expect.poll(() => [...file().matchAll(HEAD)].length, { timeout: 10_000 }).toBe(3)

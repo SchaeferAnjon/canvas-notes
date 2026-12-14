@@ -7,7 +7,7 @@ import { expect, type Locator, type Page, test } from '@playwright/test'
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { launch, openAi, openNote, pane, rail, type Running, tabOn, webAboveAi, widenRight } from './app'
+import { launch, openAi, openNote, pane, rail, type Running, tabOn, webAboveAi, widenRight, sendButton, watchShown } from './app'
 import { d2l, type D2l, P1, P1_LAST } from './fixtures/d2l-pandas'
 import { LECTURE } from './fixtures/pdf'
 import { armMenus, clipboardText, pickMenu } from './menu'
@@ -50,7 +50,7 @@ async function openPdf(page: Page) {
 
 /** 第 n 页第 k 行字用鼠标拖选；回这一行的字和它在窗口里的方框 */
 async function selectPdfLine(page: Page, n: number, k: number) {
-  const span = pdfPage(page, n).locator('.textLayer span').nth(k)
+  const span = pdfPage(page, n).locator('.textLayer span:not(.tf)').nth(k)
   await span.scrollIntoViewIfNeeded()
   const b = (await span.boundingBox())!
   await page.mouse.move(b.x + 2, b.y + b.height / 2)
@@ -95,9 +95,11 @@ test('PDF：选一段点「翻译」，译文小卡在选区下面，不进右�
     expect(existsSync(join(vault, PNOTE)) ? readFileSync(join(vault, PNOTE), 'utf8') : '').not.toContain(tr)
 
     // 拷贝：译文进剪贴板，按钮变成「已拷贝」
+    // 「已拷贝」1.5 秒就变回去，等完剪贴板再看可能已经变回去了（会自己收，先盯上再动手，事后查出现过，task-7nt4e）
+    const copied = await watchShown(page, '[role="dialog"][aria-label="译文"] button[aria-label="已拷贝"]')
     await card(page).getByRole('button', { name: '拷贝' }).click()
     await expect.poll(() => clipboardText(run)).toBe(tr)
-    await expect(card(page).getByRole('button', { name: '已拷贝' })).toBeVisible()
+    await expect.poll(copied.seen).toBe(true)
     // Esc 收起
     await page.keyboard.press('Escape')
     await expect(card(page)).toBeHidden()
@@ -110,7 +112,7 @@ test('PDF：选一段点「翻译」，译文小卡在选区下面，不进右�
     expect(run.turns()[0]!.prompt).not.toContain(tr)
     expect(run.turns()[0]!.prompt).not.toContain('译文')
     await expect(reading(page).getByTestId('reading-msg')).toHaveCount(1)
-    await expect(reading(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 20_000 })
+    await expect(sendButton(reading(page))).toBeVisible({ timeout: 20_000 })
 
     // 再选这一段、翻译，卡上点「问 AI」：右栏多一轮，问的里面带原文（引用）和译文
     await selectPdfLine(page, 1, 1)

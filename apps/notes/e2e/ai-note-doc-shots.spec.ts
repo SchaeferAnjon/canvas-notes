@@ -6,7 +6,7 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { launch, openAi, openNote, type Running } from './app'
+import { launch, openAi, openNote, type Running, sendButton } from './app'
 
 const SHOTS = process.env.CN_SHOTS_DIR
 const TONE = process.env.CN_SHOT_TONE === 'dark' ? 'dark' : 'light'
@@ -36,7 +36,7 @@ async function ask(page: Page, q: string): Promise<Locator> {
   await box.fill(q)
   await box.press('Enter')
   await expect(msgs.nth(n).locator('.txt')).toContainText('这是测试回答', { timeout: 15_000 })
-  await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible()
+  await expect(sendButton(chat(page))).toBeVisible()
   return msgs.nth(n)
 }
 

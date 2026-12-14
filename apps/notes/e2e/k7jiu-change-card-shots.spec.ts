@@ -7,7 +7,7 @@ import { expect, type Locator, type Page, test } from '@playwright/test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { launch, openAi, openNote } from './app'
+import { launch, openAi, openNote, sendButton } from './app'
 
 const DIR = process.env.CN_SHOTS
 test.skip(!DIR, '只在截图时跑（CN_SHOTS=目录）')
@@ -27,7 +27,7 @@ async function send(page: Page, text: string) {
   const box = chat(page).getByRole('textbox', { name: '问 AI' })
   await box.fill(text)
   await box.press('Enter')
-  await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 20_000 })
+  await expect(sendButton(chat(page))).toBeVisible({ timeout: 20_000 })
   return chat(page).getByTestId('ai-msg').last().getByTestId('ai-change')
 }
 

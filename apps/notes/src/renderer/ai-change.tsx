@@ -89,9 +89,10 @@ export function ChangeBlock({ change, onRevert, onHistory, onOpen }: { change: C
       return n
     })
 
-  // AI 在库里写的网页（.html，新建、修改的）：改动卡下面放同一个预览框（task-5rk3i，设计页 A5），撤回了就不放
-  // 不翻、ui-text-keep：「新」「删」是存下来的身份，和它比
-  const pages = change.reverted ? [] : files.filter((f) => /\.html?$/i.test(f.path) && (change.kinds[f.path] ?? '新') !== '删')
+  // AI 在库里写的网页（.html，新建、修改的）：改动卡下面放同一个预览框（task-5rk3i，设计页 A5），撤回了就不放；
+  // 只是挪了、改了名的（AI 整理库时挪的 HTML，task-6uzxt）不是它写的网页，不放
+  // 不翻、ui-text-keep：「新」「删」「移动」「重命名」是存下来的身份，和它比
+  const pages = change.reverted ? [] : files.filter((f) => /\.html?$/i.test(f.path) && !['删', '移动', '重命名'].includes(change.kinds[f.path] ?? '新'))
   return (
     <>
     <div ref={box} className={'aichg' + (change.reverted ? ' reverted' : '')} data-testid="ai-change">

@@ -7,7 +7,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { createHash } from 'node:crypto'
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { launch, openAi, tabOn, type Running } from './app'
+import { launch, openAi, tabOn, type Running, sendButton } from './app'
 import { CLOCK, NOW } from './clock'
 import { lecturePdf } from './fixtures/pdf'
 import { shotTone } from './shots'
@@ -129,7 +129,7 @@ test('用户 561 的样子：半小时前第 1 页选了一段问过，翻到第
     await box.fill('做好了么？')
     await box.press('Enter')
     await expect(ai(page).getByTestId('reading-msg')).toHaveCount(2, { timeout: 20_000 })
-    await expect(ai(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 20_000 })
+    await expect(sendButton(ai(page))).toBeVisible({ timeout: 20_000 })
     await page.waitForTimeout(600)
     await win(run, 'quote-561')
     const p = (await ai(page).boundingBox())!

@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import type { Server } from 'node:http'
 import { dirname, join } from 'node:path'
-import { acts, launch, openAi, openNote, pane, rail, tabOn, type Running } from './app'
+import { acts, launch, openAi, openNote, pane, rail, tabOn, type Running, sendButton } from './app'
 import { board, col } from './fixtures/board-doc'
 import { FAKE_VIDEO_ID, startFakeVideoSite } from './fixtures/fake-video'
 import { LECTURE } from './fixtures/pdf'
@@ -140,7 +140,7 @@ test('1 选句小框离高亮 8：读 PDF、AI 对话、文档、白板', async 
     await chat.getByRole('textbox', { name: '问 AI' }).press('Enter')
     const cmsg = chat.getByTestId('ai-msg').last()
     await expect(cmsg.locator('.txt')).toContainText('周三开始每天早上跑步', { timeout: 15_000 })
-    await expect(chat.getByRole('button', { name: '发送' })).toBeVisible()
+    await expect(sendButton(chat)).toBeVisible()
     await selectText(page, cmsg.locator('.txt'), '周三开始', '下来了。')
     await expect(askbox(page)).toBeVisible()
     await full(run, 'askbox-chat', true)

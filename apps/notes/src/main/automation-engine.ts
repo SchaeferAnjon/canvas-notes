@@ -78,6 +78,7 @@ import { dirname } from 'node:path'
 import type { AutoButtonInfo, AutoDone, AutoListing, AutoPrefs, AutoRef, AutoRuleInfo, AutoStarted, AutoTrial, AutoWriteResult } from '../shared/automation'
 import type { AiRowRequest, AiRowResult } from './ai-column'
 import { dueText } from '../shared/when'
+import { t as tNow, uiLang } from '../shared/i18n'
 import { addTodoText } from './todo-edit'
 import type { Vault } from './vault'
 import { atomicWrite } from '@cn/atomic'
@@ -395,8 +396,9 @@ export class AutoEngine {
           if (!ran.has(`${p.where}|${rule.name}|${key}`)) {
             const missed = late(slot)
             const policy = rule.missed ?? this.d.prefs().missed
-            if (missed && policy === 'skip') await this.skip(p.where, rule.name, `${whenLabel(w)}那次 Mac 未开机，已跳过`, key)
-            else this.enqueue({ where: p.where, place: p, rule, name: rule.name, path: null, why: missed ? `${whenLabel(w)}那次 Mac 关机，打开后补运行` : whenLabel(w), by: missed ? 'missed' : 'auto', slot: key })
+            // 给人看的几句跟界面语言（运行记录、通知里出；task-99etn）
+            if (missed && policy === 'skip') await this.skip(p.where, rule.name, tNow('{when}那次 Mac 未开机，已跳过', { when: whenLabel(w, uiLang()) }), key)
+            else this.enqueue({ where: p.where, place: p, rule, name: rule.name, path: null, why: missed ? tNow('{when}那次 Mac 关机，打开后补运行', { when: whenLabel(w, uiLang()) }) : whenLabel(w, uiLang()), by: missed ? 'missed' : 'auto', slot: key })
           }
         }
         // 到了某一列的日子：每一条各算各的
@@ -412,10 +414,10 @@ export class AutoEngine {
             if (rule.if && !recordHolds(ctx, rec, rule.if)) continue
             const missed = late(at)
             if (missed && (rule.missed ?? this.d.prefs().missed) === 'skip') {
-              await this.skip(p.where, rule.name, `「${rec.name}」${whenLabel(x)}那次 Mac 未开机，已跳过`, key)
+              await this.skip(p.where, rule.name, tNow('「{name}」{when}那次 Mac 未开机，已跳过', { name: rec.name, when: whenLabel(x, uiLang()) }), key)
               continue
             }
-            this.enqueue({ where: p.where, place: p, rule, name: rule.name, path: rec.path, why: `「${rec.name}」${whenLabel(x)}${missed ? '（Mac 关机时错过，打开后补运行）' : ''}`, by: missed ? 'missed' : 'auto', slot: key })
+            this.enqueue({ where: p.where, place: p, rule, name: rule.name, path: rec.path, why: missed ? tNow('「{name}」{when}（Mac 关机时错过，打开后补运行）', { name: rec.name, when: whenLabel(x, uiLang()) }) : tNow('「{name}」{when}', { name: rec.name, when: whenLabel(x, uiLang()) }), by: missed ? 'missed' : 'auto', slot: key })
           }
         }
       }
@@ -610,7 +612,7 @@ export class AutoEngine {
     const { c, v, vars, put, read } = o
     const fill = (s: string) => fillTemplate(s, vars)
     const needRow = () => {
-      if (!c.path || !c.place?.base) throw new Error(`「${stepLabel(st)}」要对数据库里的一条做`)
+      if (!c.path || !c.place?.base) throw new Error(tNow('「{step}」要对数据库里的一条做', { step: stepLabel(st, uiLang()) }))
       return c.path
     }
     switch (st.do) {
@@ -732,9 +734,9 @@ export class AutoEngine {
       return { did: `AI 读了 ${rows.length} 条，写了《${nameOf(path)}》`, created: path }
     }
     const path = c.path
-    if (!path || !c.place?.base) throw new Error(`「${stepLabel(st)}」要对数据库里的一条做`)
+    if (!path || !c.place?.base) throw new Error(tNow('「{step}」要对数据库里的一条做', { step: stepLabel(st, uiLang()) }))
     const col = st.prop
-    if (!col) throw new Error(`「${stepLabel(st)}」没写写进哪一列`)
+    if (!col) throw new Error(tNow('「{step}」没写写进哪一列', { step: stepLabel(st, uiLang()) }))
     const ctx = await this.ctxOf(c.place)
     const type = allColumns(ctx).find((x) => x.label === col)?.type
     const pick = st.use ? (() => {
@@ -1082,7 +1084,7 @@ export class AutoEngine {
     const vars: Record<string, string> = { ...timeVars(now), 规则: rule.name, 新建的那篇: '新建的那篇' }
     let row: string | null = null
     let fits = true
-    let why = rule.when.map(whenLabel).join('，或 ')
+    let why = rule.when.map((w) => whenLabel(w, uiLang())).join(tNow('，或') + ' ')
     if (p?.base) {
       const ctx = await this.ctxOf(p)
       const rec = path ? ctx.recs.find((r) => r.path === path) : (ctx.recs.find((r) => !rule.if || recordHolds(ctx, r, rule.if)) ?? ctx.recs[0])
@@ -1107,9 +1109,9 @@ export class AutoEngine {
         case 'newNote':
           return `新建《${f(st.name)}》（放在「${f(st.folder)}」${st.ifExists === 'keep' || !st.ifExists ? '，已经有了就不新建' : ''}）`
         case 'ai':
-          return `${stepLabel(st)}：问 AI「${st.prompt || '写摘要'}」（试运行不问）`
+          return tNow('{step}：问 AI「{prompt}」（试运行不问）', { step: stepLabel(st, uiLang()), prompt: st.prompt || tNow('写摘要') })
         default:
-          return stepLabel(st)
+          return stepLabel(st, uiLang())
       }
     })
     return { path: row, why, fits, steps, problems }

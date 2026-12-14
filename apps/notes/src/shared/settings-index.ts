@@ -259,8 +259,8 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
   // ---------- 个性化（task-9pkxa） ----------
   { id: 'customOn', pg: 'personal', grp: '自定义指令', label: '启用自定义指令', desc: '关闭后保留内容，不带给 AI', kw: '自定义指令 指令 说明 长期说明 偏好 prompt 系统提示 用于' },
   { id: 'customText', pg: 'personal', grp: '自定义指令', label: '自定义指令', kw: '自定义指令 指令 说明 长期说明 偏好 prompt' },
-  { id: 'prompts', pg: 'personal', grp: '内置提示词', label: '内置提示词', desc: '每段都能查看、修改、关闭，随时恢复默认', kw: '提示词 prompt 讲解的写法 出图 出卡 翻译 梦游 课程笔记 写作规范 恢复默认 与默认比较' },
-  { id: 'promptFmt', pg: 'personal', grp: '内置提示词', label: '格式规则', desc: '链接、公式、AI 块、待办的写法和回答语言，只能查看', kw: '提示词 格式 链接 双链 公式 LaTeX AI 块 待办 回答语言 全能模式' },
+  { id: 'prompts', pg: 'personal', grp: '内置提示词', label: '内置提示词', desc: '默认开启，每次发给 AI 时附带；可查看、修改、关闭', kw: '提示词 prompt 默认 每次 讲解的写法 出图 出卡 翻译 梦游 课程笔记 写作规范 恢复默认 与默认比较' },
+  { id: 'promptFmt', pg: 'personal', grp: '内置提示词', label: '格式规则', desc: '链接、公式、加粗、AI 块、待办的写法和回答语言，只能查看', kw: '提示词 格式 链接 双链 公式 LaTeX 加粗 AI 块 待办 回答语言 全能模式' },
   { id: 'memRef', pg: 'personal', grp: '记忆', label: '参考以前的对话', desc: '回答时可以搜索你以前的 AI 对话', kw: '记忆 以前的对话 聊天记录 搜索 memory' },
   { id: 'memGen', pg: 'personal', grp: '记忆', label: '从对话中生成记忆', desc: 'AI 记下你的偏好和长期有用的事，下次对话用上', kw: '记忆 记住 memory 偏好' },
   { id: 'memSens', pg: 'personal', grp: '记忆', label: '记住敏感话题', desc: '健康、宗教、政治等话题默认不记', kw: '记忆 敏感 隐私 健康 宗教 政治' },

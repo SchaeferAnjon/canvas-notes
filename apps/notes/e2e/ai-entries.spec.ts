@@ -395,7 +395,7 @@ test('14 PDF 选字，小条「讲解」：右栏换成这份 PDF 的 AI，那�
     await expect(tabOn(page)).toHaveText('第3讲.pdf')
     const pdfPage = page.locator('.pdfpane:not([hidden]) .pdfpage[data-page="2"]')
     await expect(page.locator('.pdfpane:not([hidden]) .pdfpage[data-page="1"] canvas[data-ready="1"]')).toBeAttached({ timeout: 15_000 })
-    const span = pdfPage.locator('.textLayer span', { hasText: 'for every scalar c' })
+    const span = pdfPage.locator('.textLayer span:not(.tf)', { hasText: 'for every scalar c' })
     await span.scrollIntoViewIfNeeded()
     const sb = (await span.boundingBox())!
     await page.mouse.move(sb.x + 2, sb.y + sb.height / 2)

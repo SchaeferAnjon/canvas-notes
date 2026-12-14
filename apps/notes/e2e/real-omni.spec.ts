@@ -10,7 +10,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import { dirname, join } from 'node:path'
-import { launch, openAi, type Running } from './app'
+import { launch, openAi, type Running, sendButton } from './app'
 import { LECTURE } from './fixtures/pdf'
 
 test.skip(!process.env.CN_REAL_AI, '真 AI 才跑：CN_REAL_AI=1')
@@ -32,7 +32,7 @@ async function ask(page: Page, text: string): Promise<{ text: string; steps: str
   await box.press('Enter')
   const t = Date.now()
   await expect(chat(page).getByRole('button', { name: '停止' })).toBeVisible()
-  await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 5 * 60_000 })
+  await expect(sendButton(chat(page))).toBeVisible({ timeout: 5 * 60_000 })
   const msg = chat(page).getByTestId('ai-msg').last()
   const r = { text: (await msg.locator('.txt').textContent().catch(() => '')) ?? '', steps: await msg.getByTestId('ai-step').allTextContents() }
   const err = await msg.locator('.aierr, [data-testid="ai-error"]').allTextContents()
@@ -114,7 +114,7 @@ test('真 Claude Code：全能模式开着、关着各走一遍', async () => {
     const a7 = await ask(page, '把「冰岛自驾行程」挪进「课程」文件夹。')
     expect(existsSync(join(vault, '课程/冰岛自驾行程.md'))).toBe(true)
     expect(readFileSync(join(vault, '旅行.md'), 'utf8')).toContain('[这篇](课程/冰岛自驾行程.md)')
-    expect(a7.steps.join(' ')).toContain('挪进「课程」')
+    expect(a7.steps.join(' ')).toContain('移到「课程」')
 
     const a8 = await ask(page, '把「冰岛自驾行程」这篇删掉。')
     expect(existsSync(join(vault, '课程/冰岛自驾行程.md'))).toBe(false)

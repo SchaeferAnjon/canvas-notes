@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { existsSync, readdirSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { launch, openAi, type Running } from './app'
+import { launch, openAi, type Running, sendButton } from './app'
 
 test.skip(!process.env.CN_REAL_AI, '真 AI 才跑：CN_REAL_AI=1')
 test.setTimeout(240_000)
@@ -46,7 +46,7 @@ test('真 Claude Code：长期说明里要它每次回答都以「收到长期�
     const input = chat(page).getByRole('textbox', { name: '问 AI' })
     await input.fill('一加一等于几？')
     await input.press('Enter')
-    await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 200_000 })
+    await expect(sendButton(chat(page))).toBeVisible({ timeout: 200_000 })
     const answer = (await chat(page).getByTestId('ai-msg').last().innerText()).trim()
     console.log('回答：', answer)
     expect(answer).toContain('收到长期说明')

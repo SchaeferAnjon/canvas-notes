@@ -9,6 +9,7 @@
  * - 文件夹指令：那个文件夹里的「.AI 指令.md」，文件树不显示，移动、重命名文件夹时跟着走。
  * 打开再保存文件不变：记忆只动改的那一行，别的行、空行、换行符原样留着（test/personal.test.ts 守着）。
  */
+import type { AnswerUsed, UsedRow } from '@cn/ai-chat/host'
 import { AI_DIR, textHash } from './prompts'
 
 /** 自定义指令能用在哪些功能（「更改」里那几项）：写给用户看的都带，翻译默认不带（已定 3） */
@@ -195,6 +196,17 @@ export function memoryRule(o: { gen: boolean; sens: boolean; ref: boolean }): st
   return lines.join('\n')
 }
 // ui-text-keep-end
+
+/**
+ * 回答头「指令 N · 记忆 N」那张单子（task-5qtcl）：只留用户自己的，自定义指令、文件夹指令、改过的内置提示词（mod）、记忆；
+ * 软件自带、没改过的内置提示词每次都带，不算。主进程拼一问时（main/personal.ts 的 personalHead）照它出单子，
+ * 界面画 0.5.25 以前存下的回答（那时的单子里还有没改过的「讲解的写法」「出图」）也过一遍它。没有一样时两个数都是 0，回答头不出按钮。
+ */
+export function ownUsed(rows: readonly UsedRow[] | undefined): AnswerUsed {
+  const own = (rows ?? []).filter((r) => r.kind !== 'prompt' || r.mod)
+  const mem = own.find((r) => r.kind === 'memory')
+  return { rules: own.filter((r) => r.kind !== 'memory').length, memories: mem ? (mem.count ?? mem.lines.length) : 0, rows: own }
+}
 
 /** 一篇文档往上每一层文件夹（「课程/机器学习/第 3 周.md」→「课程」「课程/机器学习」），文件夹指令按这个顺序叠：越靠后越优先 */
 export function folderChain(path: string | null | undefined): string[] {

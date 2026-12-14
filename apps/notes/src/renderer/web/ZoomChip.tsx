@@ -18,9 +18,17 @@ export function ZoomChip(props: { id: number | undefined; zoom: { factor: number
   const hover = useRef(false)
   const shown = !sameZoom(factor, 1)
 
-  // 按键改了比例：照 Chrome 弹一下
+  // 按键改了比例：照 Chrome 弹一下，从弹出来（再按一下从那一下）起 1.5 秒收。
+  // 挂上时已有的那次按键不算（换到占满、重新挂上不再弹）。以前看「收到按键不到 1 秒才弹」、1.5 秒从收到按键起算：
+  // 界面一忙，小框画出来时已经过了大半，忙过 1 秒干脆不弹（task-7nt4e）
+  const seenKey = useRef(keyAt)
+  const [keyOpenAt, setKeyOpenAt] = useState(0)
   useEffect(() => {
-    if (keyAt && Date.now() - keyAt < 1000 && shown) setOpen((o) => o ?? 'key')
+    if (!keyAt || keyAt === seenKey.current) return
+    seenKey.current = keyAt
+    if (!shown) return
+    setOpen((o) => o ?? 'key')
+    setKeyOpenAt(Date.now())
   }, [keyAt])
   // 小框收起时指针还在上面（点「重置」收起的），pointerleave 不会来：收起就当指针不在上面，下次按键弹出的照样 1.5 秒收
   useEffect(() => {
@@ -28,9 +36,9 @@ export function ZoomChip(props: { id: number | undefined; zoom: { factor: number
   }, [open])
   useEffect(() => {
     if (open !== 'key') return
-    const t = setInterval(() => !hover.current && Date.now() - keyAt > 1500 && setOpen(null), 100)
+    const t = setInterval(() => !hover.current && Date.now() - keyOpenAt > 1500 && setOpen(null), 100)
     return () => clearInterval(t)
-  }, [open, keyAt])
+  }, [open, keyOpenAt])
   // 回到 100%（重置、⌘0、同一网站的别的标签改的）、换了标签：小框收起
   useEffect(() => {
     if (!shown) setOpen(null)

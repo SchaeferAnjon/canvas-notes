@@ -12,7 +12,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { launch, tabOn } from './app'
+import { launch, tabOn, sendButton } from './app'
 
 const SHOTS = '/private/tmp/canvas-notes-visual/111-AI改文档亮边'
 const MEET = '# 11.24 组会准备\n\n## 上周做了什么\n\n读完了残差网络那篇。\n'
@@ -127,7 +127,7 @@ test('全能模式跑命令写进开着的那篇：那一格四边亮、顶上�
     await page.keyboard.press('Escape')
     await page.waitForTimeout(300)
     writeFileSync(gate, '')
-    await expect(ai(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 15_000 })
+    await expect(sendButton(ai(page))).toBeVisible({ timeout: 15_000 })
     // 没被停下：照样答完（「写好了」），不是「停下了」
     await expect(ai(page).getByTestId('ai-msg').last()).toContainText('写好了 另一篇.md')
     await expect(ai(page).getByTestId('ai-msg').last()).not.toContainText('已停止')

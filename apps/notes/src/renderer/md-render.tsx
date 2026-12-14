@@ -1,5 +1,5 @@
 import { Codicon } from '@cn/design'
-import { bareUrls, type CiteRun, citeOf, citeOfWiki, codeCite, detailsHead, findAutoCites, inlineMath, isVideoPath, linkedSeen, mathBlockAt, type MdLink, mdLinks, parseMdLink, wikiLabel } from '@cn/format'
+import { bareUrls, cellLines, type CiteRun, citeOf, citeOfWiki, codeCite, detailsHead, emphasisPair, findAutoCites, inlineMath, isVideoPath, linkedSeen, mathBlockAt, type MdLink, mdLinks, parseMdLink, wikiLabel } from '@cn/format'
 import type { ReactNode } from 'react'
 import { parseCallout } from './callout'
 import { autoLinkProps, type CiteScope, useCiteRun } from './cite-names'
@@ -248,7 +248,7 @@ function markdownBody(text: string, math: boolean, cites: CiteScope | undefined)
               <tr>
                 {head.map((c, j) => (
                   <th key={j} style={st(j)}>
-                    {inline(c, `${k}-h${j}`, math)}
+                    {cellInline(c, `${k}-h${j}`, math)}
                   </th>
                 ))}
               </tr>
@@ -258,7 +258,7 @@ function markdownBody(text: string, math: boolean, cites: CiteScope | undefined)
                 <tr key={r}>
                   {head.map((_, j) => (
                     <td key={j} style={st(j)}>
-                      {inline(row[j] ?? '', `${k}-${r}-${j}`, math)}
+                      {cellInline(row[j] ?? '', `${k}-${r}-${j}`, math)}
                     </td>
                   ))}
                 </tr>
@@ -348,6 +348,11 @@ function cells(l: string): string[] {
     .replace(/^\||\|$/g, '')
     .split(/(?<!\\)\|/)
     .map((c) => c.trim().replace(/\\\|/g, '|'))
+}
+
+/** 表格一格：格里的 <br> 画成换行（@cn/format 的 cellLines，文档里的表格同一个认法），每一截照 inline 画。白板的表格卡也用它 */
+export function cellInline(s: string, k: number | string, math = true): ReactNode[] {
+  return cellLines(s).flatMap((l, j) => (j ? [<br key={`${k}-br${j}`} />, ...inline(l, `${k}-${j}`, math)] : inline(l, `${k}-${j}`, math)))
 }
 
 function joinLines(lines: string[], k: number, math: boolean): ReactNode[] {
@@ -496,8 +501,10 @@ export function inline(s: string, keyBase: string | number = '', math = true): R
     INLINE.lastIndex = p
     const m = INLINE.exec(s)
     const t = m?.[0]
-    // 和公式沾边又没整个包住它（斜体的 _ 一头在公式里）：不算记号
-    if (!t || spans.some((x) => x.from < p + t.length && x.to > p && !(x.from >= p && x.to <= p + t.length))) {
+    // 和公式沾边又没整个包住它（斜体的 _ 一头在公式里）：不算记号。
+    // 加粗、斜体、删除线两头的记号能不能开、能不能关照编辑器的规则（@cn/format 的 emphasisPair，中文标点挨着 ** 也算，task-87ztb）
+    const star = t?.[0] === '*' ? (t[1] === '*' ? 2 : 1) : t?.startsWith('~~') ? 2 : 0
+    if (!t || spans.some((x) => x.from < p + t.length && x.to > p && !(x.from >= p && x.to <= p + t.length)) || (star && !emphasisPair(s, p, p + t.length, star))) {
       text += s[p]
       p++
       continue

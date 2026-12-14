@@ -5,6 +5,10 @@
  */
 import { contextBridge, ipcRenderer } from 'electron'
 import { type ExtTheme, extThemeCss } from '../shared/ext-theme'
+import type { LangInfo } from '../shared/i18n/api'
+
+/** 画布笔记现在的界面语言（en / zh-CN）；主进程认 lang:get（同主窗口的预加载 preload/lang.ts） */
+const uiLanguage = (): string => ((ipcRenderer.sendSync('lang:get') as LangInfo).lang === 'en' ? 'en' : 'zh-CN')
 
 /** 预加载这边给页面的几样本事（穿过隔离，函数照样能调） */
 interface Bridge {
@@ -30,7 +34,7 @@ export function installExtPage() {
     fetch: (req) => ipcRenderer.invoke('ext:fetch', req),
     abort: (id) => ipcRenderer.send('ext:fetch-abort', id),
   }
-  contextBridge.executeInMainWorld({ func: installChrome, args: [bridge, init.manifest, location.origin] })
+  contextBridge.executeInMainWorld({ func: installChrome, args: [bridge, init.manifest, location.origin, uiLanguage()] })
 }
 
 /**
@@ -54,7 +58,8 @@ function installTheme(first: ExtTheme | null) {
 /**
  * 在页面那边跑（会被转成字符串送过去）：只能用参数和页面自己的东西，不能引用这个文件里别的。
  */
-function installChrome(bridge: Bridge, manifest: Record<string, unknown>, origin: string) {
+/** 在网页自己的世界里跑（拿不到预加载这边的变量，要的都从参数进来）；uiLang：画布笔记的界面语言，打开这一页时定 */
+function installChrome(bridge: Bridge, manifest: Record<string, unknown>, origin: string, uiLang: string) {
   type Fn = (...a: unknown[]) => unknown
   const w = window as unknown as Record<string, unknown>
   const event = () => {
@@ -187,7 +192,8 @@ function installChrome(bridge: Bridge, manifest: Record<string, unknown>, origin
     action: { setBadgeText: noop, setBadgeBackgroundColor: noop, setTitle: noop, onClicked: event() },
     contextMenus: { create: noop, removeAll: noop, onClicked: event() },
     commands: { onCommand: event(), getAll: api(() => []) },
-    i18n: { getMessage: () => '', getUILanguage: () => navigator.language },
+    // 界面语言照画布笔记设置里的（不是 Chromium 启动时定的 navigator.language）：新标签页的字跟着它，换了语言重新打开这一页才换（task-99etn）
+    i18n: { getMessage: () => '', getUILanguage: () => uiLang },
   })
   w.chrome = chrome
 

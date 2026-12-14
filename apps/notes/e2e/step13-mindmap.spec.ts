@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { gitStatus, launch, pane, type Running, acts, tabOn } from './app'
+import { gitStatus, launch, pane, type Running, acts, tabOn, watchShown } from './app'
 
 // 拍手写导图（task-xfrgu 第 1 段，方向 B「先核对再放」+ A 的长出来动画）：
 // 拍照窗口（Chromium 的假摄像头当「Mac 摄像头」）→ 核对 → 做成白板导图（节点一个个长出来）→ 白板上改 → 属性。
@@ -328,9 +328,11 @@ test('白板上改导图：对照照片改拿不准的、Tab 加子节点、删�
     // 收不收那一套的叫法（task-eavzx）：不要（以前叫取消）· 改好了
     await expect(fix.locator('.act button')).toHaveText(['取消', /完成/])
     await fix.getByRole('button', { name: '秩-零化度定理' }).click()
+    // 改好的那一块闪 2 秒就收（会自己收，先盯上再动手，事后查出现过，task-7nt4e）
+    const lit = await watchShown(page, '.mm-node.flash .t')
     await fix.getByRole('button', { name: /完成/ }).click()
     await expect(fix).toHaveCount(0)
-    await expect(node(page, '秩-零化度定理')).toHaveClass(/flash/)
+    await expect.poll(lit.texts).toContain('秩-零化度定理')
     await expect(node(page, '秩-零化度定理').getByRole('button')).toHaveCount(0)
     await expect.poll(read).toContain('    - 秩-零化度定理 <!-- box=0.579,0.872,0.186,0.068 -->\n')
 

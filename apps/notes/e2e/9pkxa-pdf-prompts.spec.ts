@@ -6,7 +6,7 @@ import { expect, type Locator, type Page, test } from '@playwright/test'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { launch, openAi, openNote, rail, type Running, tabOn } from './app'
+import { launch, openAi, openNote, rail, type Running, tabOn, sendButton } from './app'
 import { LECTURE } from './fixtures/pdf'
 
 test.setTimeout(180_000)
@@ -97,7 +97,7 @@ async function askPdf(page: Page, text: string): Promise<Locator> {
   return msg
 }
 
-test('读 PDF 提问：AI 收到讲解的写法和出图，回答头「指令 2」列出这两段；个性化里「用于」写上读 PDF；关掉出图后读 PDF 收不到、回答头「指令 1」', async () => {
+test('读 PDF 提问：AI 收到讲解的写法和出图，回答头不数这两段内置的（task-5qtcl）；个性化里「用于」写上读 PDF、组名旁写着默认每次附带；关掉出图后读 PDF 收不到；改过讲解的写法后回答头「指令 1」带「已修改」', async () => {
   const t = setup()
   const run = await launch(files, { CN_AI_FAKE: '1', CN_FAKE_TURN_LOG: t.log, CN_FAKE_SAY_MS: '0' })
   const { page } = run
@@ -107,6 +107,8 @@ test('读 PDF 提问：AI 收到讲解的写法和出图，回答头「指令 2�
     const d = dlg(page)
     await expect(d.getByTestId('pz-prompt').filter({ hasText: '讲解的写法' })).toContainText('AI 对话 · 读 PDF')
     await expect(d.getByTestId('pz-prompt').filter({ hasText: '出图' })).toContainText('AI 对话 · 读 PDF')
+    // 内置提示词那一组：组名旁写着默认每次都带（回答头不列，带了哪些在这里看）
+    await expect(d.getByTestId('pz-prompts-note')).toHaveText('默认开启，每次发给 AI 时附带；可查看、修改、关闭')
     // 点进详情，上面那排也是这两样
     await d.getByTestId('pz-prompt').filter({ hasText: '出图' }).click()
     await expect(d.getByTestId('pz-prompt-page')).toContainText('读 PDF')
@@ -123,13 +125,8 @@ test('读 PDF 提问：AI 收到讲解的写法和出图，回答头「指令 2�
     // 骨架在前，两段空一行接在最后
     expect(turn.system.indexOf('【讲解的写法】')).toBeGreaterThan(turn.system.indexOf('你在 Canvas Notes 里陪一个人读 PDF 课件'))
     expect(turn.system).toMatch(/\n\n【讲解的写法】[\s\S]*\n\n【出图】[\s\S]*$/)
-    // 回答头：没写自定义指令、没有文件夹指令，「指令 2」就是这两段
-    await expect(msg.getByTestId('ai-used')).toContainText('指令 2', { timeout: 20_000 })
-    await msg.getByTestId('ai-used').click()
-    const pop = msg.getByTestId('ai-used-pop')
-    await expect(pop).toContainText('讲解的写法')
-    await expect(pop).toContainText('出图')
-    await page.keyboard.press('Escape')
+    // 回答头：没写自定义指令、没有文件夹指令、没有记忆，这两段是内置的：只有谁答的，没有「指令」那颗按钮
+    await expect(msg.getByTestId('ai-used')).toHaveCount(0)
 
     // 个性化里在列表上关掉「出图」
     await openPersonal(page)
@@ -142,10 +139,23 @@ test('读 PDF 提问：AI 收到讲解的写法和出图，回答头「指令 2�
     expect(turns(t.log).length).toBe(n + 1)
     expect(lastTurn(t.log).system).not.toContain('【出图】')
     expect(lastTurn(t.log).system).toContain('【讲解的写法】')
-    await expect(msg2.getByTestId('ai-used')).toContainText('指令 1', { timeout: 20_000 })
-    await msg2.getByTestId('ai-used').click()
-    await expect(msg2.getByTestId('ai-used-pop')).toContainText('讲解的写法')
-    await expect(msg2.getByTestId('ai-used-pop')).not.toContainText('出图')
+    await expect(msg2.getByTestId('ai-used')).toHaveCount(0)
+
+    // 改一处讲解的写法：回答头「指令 1」，点开只有「讲解的写法 · 已修改」
+    await openPersonal(page)
+    await dlg(page).getByTestId('pz-prompt').filter({ hasText: '讲解的写法' }).click()
+    const box = dlg(page).getByRole('textbox', { name: '讲解的写法' })
+    await box.fill((await box.inputValue()).replace('先用一个日常的比方', '先用一个打篮球的比方'))
+    await dlg(page).getByTestId('pz-prompt-page').locator('h2').click()
+    await expect(toast(page)).toContainText('已保存 · 「讲解的写法」下一问起生效')
+    await page.keyboard.press('Escape')
+    await expect(dlg(page)).toBeHidden()
+    const msg3 = await askPdf(page, '换个讲法')
+    expect(lastTurn(t.log).system).toContain('先用一个打篮球的比方')
+    await expect(msg3.getByTestId('ai-used')).toHaveText('指令 1', { timeout: 20_000 })
+    await msg3.getByTestId('ai-used').click()
+    await expect(msg3.getByTestId('ai-used-row').locator('b')).toHaveText(['讲解的写法已修改'])
+    await expect(msg3.getByTestId('ai-used-pop')).not.toContainText('出图')
   } finally {
     await run.close()
     rmSync(t.dir, { recursive: true, force: true })
@@ -258,7 +268,7 @@ async function shots(_first: Running, script: string) {
       await box.fill(ASK_FIG)
       await box.press('Enter')
       await expect(chat(page).getByTestId('ai-msg').last().getByTestId('ai-fig')).toBeVisible({ timeout: 30_000 })
-      await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+      await expect(sendButton(chat(page))).toBeVisible({ timeout: 30_000 })
       await chat(page).getByTestId('ai-msg').last().getByTestId('ai-fig').scrollIntoViewIfNeeded()
       await colShot(run2, chat(page), `AI对话-出图-${tone}.png`)
     } finally {

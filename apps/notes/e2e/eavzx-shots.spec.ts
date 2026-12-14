@@ -5,7 +5,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { launch, openAi, openNote, type Running } from './app'
+import { launch, openAi, openNote, type Running, sendButton } from './app'
 
 const DIR = process.env.CN_SHOTS
 test.skip(!DIR, '对照截图：CN_SHOTS=<目录> 才跑')
@@ -42,7 +42,7 @@ for (const skin of ['sky', 'petrol'] as const) {
       const box = chat(page).getByRole('textbox', { name: '问 AI' })
       await box.fill('举个生活里的例子')
       await box.press('Enter')
-      await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+      await expect(sendButton(chat(page))).toBeVisible({ timeout: 30_000 })
       await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 15_000 })
       // 你发的那句悬停：拷贝 · 存成快捷回复
       const um = chat(page).locator('.um-wrap').last()

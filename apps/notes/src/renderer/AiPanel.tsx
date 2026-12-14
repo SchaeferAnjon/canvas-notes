@@ -12,6 +12,7 @@ import { UserMsgActs } from './replies/save-reply'
 import { sayOf } from './replies/store'
 import { fillReply } from '../shared/replies'
 import { withoutVizMark } from '../shared/reading'
+import { ownUsed } from '../shared/personal'
 import { type AbMenuItem, ChangeBar, UndoButton } from '@cn/ai-chat/answer-bar'
 import { jumpDone, jumpToChat, useChatJump } from '@cn/ai-chat/chat-jump'
 import { newMsgId } from './msg-id'
@@ -50,6 +51,9 @@ import { NewBelow, useFollow } from '@cn/ai-chat/follow'
 import { StepRow } from '@cn/ai-chat/steps'
 import { SubAgentBar } from '@cn/ai-chat/subagents'
 import { QueuedAsks } from '@cn/ai-chat/queued'
+import { midSendable, midsDone, withMids } from '@cn/ai-chat/mid'
+import { canInterject, canInterjectImages } from '@cn/ai-engines/shared'
+import { chatSideSteer, chatSideWays, steerCan, steerInto, takePending } from './ai-steer'
 import { useAgents } from './ai-agents'
 import { applyMarks, flashMark, groupMark, type Mark, sideGroups } from '@cn/ai-chat/side/marks'
 import * as C from './ai-chats'
@@ -337,6 +341,12 @@ export function AiPanel(props: AiPanelProps) {
   const isBoard = !!noteFile?.board || props.mode === 'board'
   const inbox = props.notes.filter((n) => n.kind === 'inbox')
   const engineLabel = engines.find((e) => e.id === engine)?.label ?? 'Claude Code'
+  /** AI 干活时只能排队的那家（Gemini、本机模型）：问框顶上写「Gemini 仅支持排队」；能立即发送的是 null（task-irkps） */
+  const onlyQueue = canInterject(engine, { tools: true }) ? null : engineLabel
+  /** 立即发送能不能带图（Claude Code 能，别家带图的那句只能排队，task-irkps 第二轮） */
+  const steerImages = canInterjectImages(engine, { tools: true })
+  /** 旁支（同一家）在答时能怎么发 */
+  const can = steerCan(engine, engineLabel)
 
   // ---------- 记笔记开关（2026-11-24 方向 A，shared/ai-note.ts）：看文档写进这篇本身，没开东西先问记进哪篇；带着网页引用的一问照网页的开关写进剪藏那篇 ----------
   /** 这段对话是一篇 md 文档的（看文档）：那篇；别的（首页、收件箱、文件夹……）是 null */
@@ -550,13 +560,13 @@ export function AiPanel(props: AiPanelProps) {
     }
     const web = !!(props.webOpen && props.webUrl)
     const cmd = (name: string): Quick => ({
-      text: name,
+      text: t(name),
       icon: ICONS[name] ?? 'comment-discussion',
-      tip: `/${name} · ${COMMANDS.find((c) => c.name === name)?.desc ?? ''}`,
+      tip: `/${t(name)} · ${t(COMMANDS.find((c) => c.name === name)?.desc ?? '')}`,
       go: () => void run('/' + name),
     })
     // 自己存的命令接在一道竖线后面（task-9womr；放不下的收进「⋯」，在那里也在一道横线后面）
-    const own = mineHere.map((m): Quick => ({ text: m.name, icon: 'bookmark', own: true, tip: `自定义命令：/${m.name} · ${m.desc}`, go: () => void runOwnCmd(m) }))
+    const own = mineHere.map((m): Quick => ({ text: m.name, icon: 'bookmark', own: true, tip: t('自定义命令：/{name} · {desc}', { name: m.name, desc: m.desc }), go: () => void runOwnCmd(m) }))
     if (folder === null) return [...quickCmds(props.tab, { web, board: isBoard, inbox: inbox.length }).map(cmd), ...own]
     return [...(web ? [cmd('剪藏这一页')] : []), ...folderSugs(folder, props.notes, today()).map((s) => ({ text: s.text, icon: s.icon, go: () => void runFolder(folder, s) })), ...own]
   }
@@ -1031,6 +1041,8 @@ export function AiPanel(props: AiPanelProps) {
         pending: false,
         live: false,
         text: r.text || m.text || undefined,
+        // 立即发送的那几句：交出去了、没回报读到的（OpenCode 最后一步那种）这时算读到了
+        ...(m.mids?.length ? { mids: midsDone(m.mids, m.steps?.length ?? 0) } : {}),
         // 停下、中途断了：还转着圈的那一步不会再报做完，改成没做完（不然一直转）
         ...(r.error ? { error: r.error, ...(m.steps?.some((x) => x.status === 'run') ? { steps: m.steps.map((x) => (x.status === 'run' ? { ...x, status: 'err' as const, detail: '没做完' } : x)) } : {}) } : {}),
         ...(r.commit ? { change: { commit: r.commit, kinds: r.kinds, ...(r.only ? { only: r.only } : {}), ...(r.moved ? { moved: r.moved } : {}) } } : {}),
@@ -1203,14 +1215,14 @@ export function AiPanel(props: AiPanelProps) {
   }
 
   /**
-   * AI 停下等用户点头（网页上提交、登录、付款、上传；偏好「等点头给两颗按钮」）：最后那条回答下面那排换成「不要 · 可以，上传」，
+   * AI 停下等用户点头（网页上提交、登录、付款、上传；删除、整篇替换有手写、图片的笔记，task-7e7ls；一轮挪 6 样以上，task-6uzxt；偏好「等点头给两颗按钮」）：最后那条回答下面那排换成「不要 · 可以，上传」，
    * 点了等于回一句（「可以，…」AI 接着做那一步，「不要」AI 不做、说一声）；自己打字回照旧。用户回过话、正在答时不出
    */
   function askBar(m: C.Msg, i: number) {
     if (i !== msgs.length - 1 || m.pending || m.live || running !== null) return null
     const risk = m.steps?.findLast((s) => s.status === 'ask')?.risk
     if (!risk) return null
-    const yes = { submit: t('允许提交'), login: t('允许登录'), pay: t('允许付款'), upload: t('允许上传') }[risk]
+    const yes = { submit: t('允许提交'), login: t('允许登录'), pay: t('允许付款'), upload: t('允许上传'), delete: t('允许删除'), replace: t('允许替换'), move: t('允许移动') }[risk]
     const no = t('拒绝', { ctx: '等点头' })
     return <ChangeBar testId="ai-ask-bar" solid reject={{ label: no, onClick: () => void run(no) }} accept={{ label: yes, onClick: () => void run(yes) }} />
   }
@@ -1268,10 +1280,26 @@ export function AiPanel(props: AiPanelProps) {
     await askChatSide({ place: { key: place.key, label: place.label }, id, text, mats, mentions, engine, by: cp.label, req: cp.req, context: props.context(namedRef.current), noteAt: sideNoteOn ? target : null, newId: newMsgId, onChanged: props.onChanged })
   }
 
+  /** 旁支里发一句：旁支在答时照主对话那一套（task-irkps）：能立即发送就插进去，不能、带材料、刚好答完就排在这条旁支的队里（side:<编号>） */
+  function sideSend(id: string, text: string, mats: Material[], mentions: Mention[]) {
+    if (!chatSideSteer(id, text, mats, can)) void sendSide(id, text, mats, mentions)
+  }
+  /** 旁支答完了：排着的那句接着发 */
+  const sideBusy = openSide ? C.sideRunning(openSide.id) !== undefined : true
+  const sideAsks = openSide ? C.asksAt(`side:${openSide.id}`).length : 0
+  useEffect(() => {
+    if (!openSide || sideBusy || !sideAsks) return
+    const a = C.takeAsk(`side:${openSide.id}`)
+    if (a) void sendSide(openSide.id, a.text, a.mats)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openSide?.id, sideBusy, sideAsks])
+
   function stop() {
     if (running === null) return
     // 排着队：不排了（还没开始答，什么都没做）
     if (C.cancelQueued(place.key)) return
+    // AI 还没读到的立即发送和排着的几句都不发了：字和材料退回问框（同「撤销」，task-irkps）
+    giveBack([...takePending(running), ...C.takeAllAsks(place.key)])
     void window.cn.aiStop(running)
     void window.cn.aiTurnStop(running)
     // 子 Agent 做完以后主 Agent 自己接着说的那一轮：停的是它（子 Agent 不停）
@@ -1341,12 +1369,23 @@ export function AiPanel(props: AiPanelProps) {
   }
 
   /**
-   * 发出去（回车、发送键）。这段正在答（或子 Agent 做完以后主 Agent 正在报）：照 Claude Code 先排在输入框里，这一问答完依次发
-   * （task-wejy8；不插进正在答的那一问：插进去的话和正在答的合成一条回答，分不清哪句答哪问）。/ 命令不排，照旧等答完再发
+   * 发出去（回车、发送键）。这段正在答（或子 Agent 做完以后主 Agent 正在报）时（task-irkps 方向 A）：
+   * 回车、实心那颗是立即发送：插进正在答的那一问，AI 做完手上这一步就读到（插在那一步后面，「发送中 → 第 N 步后」）；
+   * how 是 queue（Tab、⌄ 菜单的「排队」）、这家只能排队（Gemini）、带着图和引用、这一问刚好结束：照 Claude Code 先排在输入框里，这一问答完依次发（task-wejy8）。
+   * / 命令不排，照旧等答完再发
    */
-  function send() {
+  function send(how?: 'queue') {
     const text = sendText(input, c.plain())
     if (C.busyAt(place.key) && (text || c.mats.length) && !/^\//.test(text) && !cp.none) {
+      const ai = C.runningAt(place.key)?.id
+      const mats = c.plain()
+      if (how !== 'queue' && !onlyQueue && midSendable(mats, steerImages) && ai !== undefined && !queued) {
+        const said = input
+        if (mats.length) c.clear()
+        else setInput('')
+        void steerInto(ai, said, mats).then((ok) => ok || C.queueAsk(place.key, { text: said, mats }))
+        return
+      }
       C.queueAsk(place.key, { text: input, mats: c.plain() })
       if (c.mats.length) c.clear()
       else setInput('')
@@ -1355,13 +1394,26 @@ export function AiPanel(props: AiPanelProps) {
     void run(input, c.plain())
   }
 
+  /** 排着的一句点「立即发送」：从排队里拿出来插进正在答的那一问（这一问刚好结束就排回去） */
+  function sendNow(i: number) {
+    const ai = C.runningAt(place.key)?.id
+    const a = C.dropAsk(place.key, i)
+    if (!a || ai === undefined) return
+    void steerInto(ai, a.text, a.mats).then((ok) => ok || C.queueAsk(place.key, a))
+  }
+
   /** 撤销排着的一句：字和材料退回输入框（输入框里打着的字接在后面） */
   function unqueue(i: number) {
     const a = C.dropAsk(place.key, i)
-    if (!a) return
+    if (a) giveBack([a])
+  }
+
+  /** 退回问框的几句（撤销、停止）：字和材料放在前面，输入框里打着的字接在后面（restore 换掉输入框里的） */
+  function giveBack(items: C.Ask[]) {
+    if (!items.length) return
     const now = input.trim()
-    // 字和材料一起退回（restore 换掉输入框里的，所以把打着的字、材料接在后面）
-    c.restore(now ? `${a.text}\n\n${input}` : a.text, [...a.mats, ...c.plain()])
+    const text = items.map((a) => a.text).join('\n\n')
+    c.restore(now ? `${text}\n\n${input}` : text, [...items.flatMap((a) => a.mats), ...c.plain()])
   }
 
   // 看得到（2026-11-27 方案 2，@cn/ai-chat SeenStrip）：最左一句是这一页（文件夹页「周记 · 12 篇」、首页「首页」……不写「没打开笔记」），
@@ -1426,10 +1478,10 @@ export function AiPanel(props: AiPanelProps) {
   const lastAnswer = msgs.findLastIndex(plainAnswer)
 
   return (
-    <aside ref={cell} className="right aicell ai" aria-label="AI 对话" hidden={props.hidden}>
-      <AiHead label={place.label} nav={props.nav} newTip="新对话：现在这段收进对话菜单，能切回" newDisabled={running !== null} onNew={newChat} older={olderItems} />
+    <aside ref={cell} className="right aicell ai" aria-label={t('AI 对话')} hidden={props.hidden}>
+      <AiHead place={place} nav={props.nav} newTip={t('新对话：现在这段收进对话菜单，能切回')} newDisabled={running !== null} onNew={newChat} older={olderItems} />
       {/* 一直写中间正在看的那一篇（看着别处的对话时也是，偏好「AI 看得到跟着眼前文档」）；⌄ 单子里「切换到《Y》的 AI ⌥⌘J」 */}
-      <SeenStrip testid="ai-sees" main={{ key: 'page', ...seen.main }} items={seeItems} actions={follow} />
+      <SeenStrip testid="ai-sees" lead={t('当前')} main={{ key: 'page', ...seen.main }} items={seeItems} actions={follow} />
       {/* 费曼学习讲着：顶上一句，照常能问、不记（已定 3） */}
       <AiNote />
       {/* 手机全能模式：手机经这台 Mac 问的那一问在等手机点头时，顶上说一声 */}
@@ -1480,9 +1532,10 @@ export function AiPanel(props: AiPanelProps) {
             </div>
           ) : (
             <div key={m.id} className="am" data-testid="ai-msg" data-msg={m.id} data-engine={m.engine} data-src="AI 的回答" aria-busy={m.pending || undefined} onContextMenu={(e) => !m.pending && onMessageMenu(e, m.text ?? '', { ...(m.by ? { by: m.by } : {}), key: place.key, msg: m.id })}>
-              {/* 回答头（@cn/ai-chat 的 AnswerHead，和读 PDF、ParaRead 同一份）：读了什么 · 谁答的 · 这次用了几段指令、几条记忆（点开看） */}
-              <AnswerHead {...(m.read ? { read: m.read } : {})} {...(m.by ? { by: m.by } : {})} used={m.used ?? null} onUsed={openUsed} />
-              {m.steps?.map((s) => (
+              {/* 回答头（@cn/ai-chat 的 AnswerHead，和读 PDF、ParaRead 同一份）：读了什么 · 谁答的 · 这次用了自己的几段指令、几条记忆（点开看；以前存的单子也只留自己的，ownUsed） */}
+              <AnswerHead {...(m.read ? { read: m.read } : {})} {...(m.by ? { by: m.by } : {})} used={m.used ? ownUsed(m.used.rows) : null} onUsed={openUsed} />
+              {/* 步骤行，中间插着 AI 干活时立即发送的那几句（task-irkps：发送中 → 第 N 步后） */}
+              {withMids(m.steps, m.mids, (s) => (
                 <StepRow key={s.id} s={s} />
               ))}
               {m.pending && !m.text && !m.steps?.length && !m.dupProgress && (
@@ -1693,7 +1746,7 @@ export function AiPanel(props: AiPanelProps) {
         openGroup &&
         createPortal(
           <SideInline
-            side={{ id: openSide.id, quote: openSide.quote, name: sideName(openSide), msgs: openSide.msgs.map((m) => ({ id: m.id, role: m.role, text: m.text ?? '', ...(m.error ? { error: m.error } : {}), ...(m.mats ? { mats: m.mats } : {}), ...(m.mentions ? { mentions: m.mentions } : {}), ...(m.engine ? { engine: m.engine } : {}), ...(m.steps ? { steps: m.steps } : {}) })) }}
+            side={{ id: openSide.id, quote: openSide.quote, name: sideName(openSide), msgs: openSide.msgs.map((m) => ({ id: m.id, role: m.role, text: m.text ?? '', ...(m.error ? { error: m.error } : {}), ...(m.mats ? { mats: m.mats } : {}), ...(m.mentions ? { mentions: m.mentions } : {}), ...(m.engine ? { engine: m.engine } : {}), ...(m.steps ? { steps: m.steps } : {}), ...(m.mids ? { mids: m.mids } : {}) })) }}
             group={openGroup.sides.map((s) => ({ id: s.id, name: sideName(s) }))}
             running={C.sideRunning(openSide.id) !== undefined}
             record={sideNoteOn ? { icon: 'note', text: t('回答后记录到《{name}》', { name: noteName(titleOf(target!.path), 18) }) } : { icon: 'comment-discussion', text: '随此对话保存，不写入笔记' }}
@@ -1705,11 +1758,12 @@ export function AiPanel(props: AiPanelProps) {
               const st = noted.get(id)
               return st ? <NotedLine s={st} testId="side-noted" onUndo={() => void unnote(place.key, id)} onOpen={() => showAskIn(st.note, openSide.msg)} /> : null
             }}
-            onSend={(text, mats, mentions) => void sendSide(openSide.id, text, mats, mentions)}
+            onSend={(text, mats, mentions) => sideSend(openSide.id, text, mats, mentions)}
             onStop={() => {
               const ai = C.sideRunning(openSide.id)
               if (ai !== undefined) void window.cn.aiTurnStop(ai)
             }}
+            ways={chatSideWays(openSide.id, can)}
             onClose={() => C.showSide(place.key, null)}
             onNew={() => void C.newSideOn(place.key, place.label, openSide.id)}
             onSwitch={(id) => C.showSide(place.key, id)}
@@ -1745,7 +1799,7 @@ export function AiPanel(props: AiPanelProps) {
       <AiInput
         c={c}
         placeholder={cp.none ? t('输入消息，/ 命令，@ 引用笔记') : t('向 {name} 提问，/ 命令，@ 引用笔记', { name: engines.find((e) => e.id === engine)?.label ?? 'Claude Code' })}
-        hint="↵ 发送"
+        hint={t('↵ 发送')}
         picks={cp.picks}
         // 开着旁支时缩成一行灰字（方向 A：不和旁支的输入框摞着），点它收起旁支、回到这里；全能模式那行一起藏起来
         slim={openSide ? { onWake: () => C.showSide(place.key, null) } : null}
@@ -1755,7 +1809,9 @@ export function AiPanel(props: AiPanelProps) {
         running={running !== null}
         sendDisabled={!input.trim() && !c.mats.length}
         // 答着的时候又发的几句：排在输入框里，这一问答完依次发；撤销退回输入框
-        above={<QueuedAsks items={asks} onCancel={(i) => unqueue(i)} testid="ai-queued" />}
+        above={<QueuedAsks items={asks.map((a) => ({ text: a.text, ...(midSendable(a.mats, steerImages) ? {} : { fixed: true }) }))} onCancel={(i) => unqueue(i)} onNow={!onlyQueue && C.runningAt(place.key) && !queued ? sendNow : null} testid="ai-queued" />}
+        // AI 在答时的两种发法（task-irkps）：↵ 立即发送、Tab 排队；Gemini 只能排队
+        queue={cp.none ? null : { onQueue: () => send('queue'), only: onlyQueue, noImages: !onlyQueue && !steerImages ? engineLabel : null }}
         below={
           queued ? (
             <div className="aiin-wait" data-testid="ai-wait">

@@ -237,7 +237,7 @@ export interface Target {
 }
 
 /** 点下去会发生什么要先问用户的（提交表单、登录、付款、上传文件） */
-export type Risk = WebRisk
+export type Risk = Extract<WebRisk, 'submit' | 'login' | 'pay' | 'upload'>
 
 interface Spot {
   x: number

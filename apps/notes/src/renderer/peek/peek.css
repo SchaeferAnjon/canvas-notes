@@ -1,7 +1,7 @@
 /*
  * 按住 ⌘ 悬停弹出那一篇（task-hqula，peek.tsx）：链接卡的底和投影（--pop、圆角 12、--shadow-up），520 宽、最高 460，
  * 头上一行 36 高（图标 14 · 标题 13/500 · 文件夹和哪几行 12 --t2 · 右端「打开 ⌘点」），下面一道 1px --line，正文能滚。
- * 正文用文档同一套样子（.doc），版心不限宽、四周留 14/22；引到的那几行左边 2px --acc 竖线 + --acc-soft 淡底（同 ⌘点打开时闪的那道）。
+ * 正文用文档同一套样子（.doc），版心不限宽、四周留 14/22；引到的那几行左边 2px --acc 竖线 + --acc-soft 淡底（同 ⌘点打开时闪的那道，左沿在正文左边外 8）。
  */
 .pk {
   position: fixed;
@@ -166,11 +166,12 @@
   margin: 0;
   padding: 14px 30px 18px 30px;
 }
-/* 引到的那几行：一块淡底从浮窗左边 14 铺到右边 14，左边那 2px 就是强调色竖线（和头部图标左边对齐），字不动；垫在字下面 */
+/* 引到的那几行：一块淡底，左边那 2px 就是强调色竖线，左沿在正文左边外 8（和打开文档时跳到那一块闪的那道 .cm-flashbar 同一处，task-oc3qr），
+   右边同样多出 8；字不动；垫在字下面（上下沿 peek.tsx 用 doc-zoom.ts 的 rangeBox 算，同 insert-flash.ts） */
 .pk .pk-hitbar {
   position: absolute;
-  left: -16px;
-  right: -16px;
+  left: -8px;
+  right: -8px;
   border-left: 2px solid var(--acc);
   border-radius: 0 4px 4px 0;
   background: var(--acc-soft);

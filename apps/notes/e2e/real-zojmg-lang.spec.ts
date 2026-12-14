@@ -14,7 +14,7 @@ import { launch, openAi, type Running } from './app'
 test.skip(!process.env.CN_REAL_AI, '真 AI 才跑：CN_REAL_AI=1')
 test.setTimeout(300_000)
 
-const chat = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
+const chat = (page: Page) => page.getByRole('complementary', { name: /^(AI 对话|AI chat)$/ })
 const HAN = /\p{Script=Han}/u
 
 function forgetSessions(run: Running) {

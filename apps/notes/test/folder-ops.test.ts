@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { resolveLink } from '@cn/format'
 import * as git from '@cn/git'
-import { fixedFolder, GITKEEP, makeFolder, moveFolder, moveItem, moveMany, planCarry, renameFolder, testTrash, trashFiles, trashFolder } from '../src/main/folder-ops'
+import { fixedFolder, GITKEEP, makeFolder, moveFolder, moveItem, moveMany, moveManyNow, planMoves, renameFolder, testTrash, trashFiles, trashFolder } from '../src/main/folder-ops'
 import { Vault } from '../src/main/vault'
 
 const roots: string[] = []
@@ -336,7 +336,7 @@ describe('挪一篇笔记：挂在它下面的数据库记录文件夹跟着一�
     expect(status(root)).toBe('')
   })
 
-  it('AI 整理收件箱挪的几篇（vault.move 一篇篇挪）：挂在下面的记录文件夹也跟着挪；挪之前要先提交的里面有它的每一条；两篇的记录文件夹同名时后一个存成「库 2」；和这次改动同一次提交', async () => {
+  it('AI 整理收件箱挪的几篇（ai:change，和文件树同一套 planMoves / moveManyNow）：挂在下面的记录文件夹也跟着挪；挪之前要先提交的里面有它的每一条；两篇的记录文件夹同名时后一个存成「库 2」；和这次改动同一次提交', async () => {
     const { root, v } = vaultWith({
       '收件箱/甲.md': `# 甲\n\n${B('收件箱/库')}\n`,
       '收件箱/库/一号.md': '# 一号\n',
@@ -350,13 +350,14 @@ describe('挪一篇笔记：挂在它下面的数据库记录文件夹跟着一�
       { from: '收件箱/甲.md', toFolder: '项目' },
       { from: '剪藏/乙.md', toFolder: '项目' },
     ]
-    const carry = await planCarry(v, moves)
-    expect(carry.touches('收件箱/库/一号.md')).toBe(true)
-    expect(carry.touches('项目/a.md')).toBe(false)
+    // main/index.ts 的 ai:change：和文件树、AI 对话的 note_move 同一套（task-6uzxt）
+    const list = moves.map((m) => ({ path: m.from, folder: m.toFolder }))
+    const plan = await planMoves(v, list)
+    expect(plan.touches('收件箱/库/一号.md')).toBe(true)
+    expect(plan.touches('项目/a.md')).toBe(false)
     g(root, 'commit', '-q', '-am', '用户的字')
-    const paths: string[] = []
-    for (const m of moves) paths.push(m.from, await v.move(m.from, m.toFolder))
-    paths.push(...(await carry.run()))
+    const r = await moveManyNow(v, await planMoves(v, list))
+    const paths = (await git.status(root)).filter((x) => r.touched(x.path)).map((x) => x.path)
     await git.commitPaths(root, paths, 'AI：/整理收件箱 · 2 条')
     expect(status(root)).toBe('')
     expect(read(root, '项目/甲.md')).toBe(`# 甲\n\n${B('项目/库')}\n`)
@@ -388,10 +389,8 @@ describe('挪一篇笔记：挂在它下面的数据库记录文件夹跟着一�
       { from: '收件箱/表.md', toFolder: '项目' },
       { from: '收件箱/库/一号.md', toFolder: '生活' },
     ]
-    const carry = await planCarry(v, moves)
-    const paths: string[] = []
-    for (const m of moves) paths.push(m.from, await v.move(m.from, m.toFolder))
-    paths.push(...(await carry.run()))
+    const r = await moveManyNow(v, await planMoves(v, moves.map((m) => ({ path: m.from, folder: m.toFolder }))))
+    const paths = (await git.status(root)).filter((x) => r.touched(x.path)).map((x) => x.path)
     await git.commitPaths(root, paths, 'AI：/整理收件箱 · 2 条')
     expect(status(root)).toBe('')
     expect(existsSync(join(root, '生活/一号.md'))).toBe(true)

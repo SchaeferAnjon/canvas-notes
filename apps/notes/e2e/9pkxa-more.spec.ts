@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import type { Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { launch, openAi, openNote, pane, rail, type Running, tabOn } from './app'
+import { launch, openAi, openNote, pane, rail, type Running, tabOn, sendButton } from './app'
 import { FAKE_VIDEO_ID, startFakeVideoSite } from './fixtures/fake-video'
 import { LECTURE } from './fixtures/pdf'
 
@@ -373,7 +373,7 @@ test('回答里的 SVG 最宽到自己的画布宽：视频问框、笔记里嵌
     await box.press('Enter')
     const cfig = chat(page).getByTestId('ai-msg').last().getByTestId('ai-fig')
     await expect(cfig).toBeVisible({ timeout: 30_000 })
-    await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+    await expect(sendButton(chat(page))).toBeVisible({ timeout: 30_000 })
     const narrow = await figSize(cfig.getByTestId('ai-fig-frame'))
     console.log('右栏 380', JSON.stringify(narrow))
     expect(narrow.frame).toBeLessThan(360)
@@ -491,7 +491,7 @@ test('交付图：视频问框和 AI 对话里同一张图', async () => {
       await box.press('Enter')
       const fig = chat(page).getByTestId('ai-msg').last().getByTestId('ai-fig')
       await expect(fig).toBeVisible({ timeout: 30_000 })
-      await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+      await expect(sendButton(chat(page))).toBeVisible({ timeout: 30_000 })
       await figDrawn(fig)
       await fig.scrollIntoViewIfNeeded()
       await colShot(run2, chat(page), `AI对话-出图-${tone}.png`)

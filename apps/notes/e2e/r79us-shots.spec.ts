@@ -7,7 +7,7 @@ import { expect, type Locator, type Page, test } from '@playwright/test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { launch, openAi, openNote, pane, type Running, tabOn } from './app'
+import { launch, openAi, openNote, pane, type Running, tabOn, sendButton } from './app'
 
 const DIR = process.env.CN_SHOTS
 const DARK = process.env.CN_SHOT_TONE === 'dark'
@@ -77,7 +77,7 @@ async function ask(page: Page, text: string): Promise<Locator> {
   const box = chat(page).getByRole('textbox', { name: '问 AI' })
   await box.fill(text)
   await box.press('Enter')
-  await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+  await expect(sendButton(chat(page))).toBeVisible({ timeout: 30_000 })
   return chat(page).getByTestId('ai-msg').last()
 }
 

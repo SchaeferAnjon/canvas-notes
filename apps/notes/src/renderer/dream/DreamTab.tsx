@@ -11,7 +11,6 @@
  */
 import { Codicon, type CodiconName } from '@cn/design'
 import { ChangeBar, UndoButton } from '@cn/ai-chat/answer-bar'
-import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { EditorState, type Extension } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -22,15 +21,12 @@ import { indexOf } from '../../shared/dream-order'
 import { t } from '../../shared/i18n'
 import { titleOf } from '../../shared/layout'
 import { Images, type Layout, NARROW, rememberedLayout, stepChange, TextDiff, ViewSegs } from '../diff/DiffTab'
-import { blockGaps } from '../block-gaps'
 import { type BranchFiles, citeClicks } from '../cite'
 import { peekBranch } from '../peek/peek'
-import { blocksField, editorHost } from '../editor-host'
 import { EngineLogo } from '../engine-logo'
 import { isKey, useKeys } from '../keys'
-import { livePreview } from '../live-preview'
-import { mdWidgets } from '../md-widgets'
-import { propsBlock, showPropsTable } from '../mindmap/props-block'
+import { showPropsTable } from '../mindmap/props-block'
+import { docLook, noteIndexFeed } from '../doc-editing'
 import { fileIcon } from '../Palette'
 import { ActBtn, PageNote, TabActs } from '../shell/TabActs'
 import { fitFrame, fitSrc, type VizHost, vizHost } from '../viz-embed'
@@ -517,14 +513,10 @@ function docExt(path: string): Extension[] {
     EditorState.readOnly.of(true),
     EditorView.editable.of(false),
     EditorView.lineWrapping,
-    markdown({ base: markdownLanguage }),
-    livePreview,
-    propsBlock,
+    // 和打开这篇时同一套画法（docLook，含认 Markdown 的 mdLang）；对照多画属性表，看得出两篇属性哪里不一样
+    docLook({ path: () => path, notice: () => {} }),
+    noteIndexFeed,
     showPropsTable.of(true),
-    editorHost.of({ path: () => path, notice: () => {} }),
-    blocksField,
-    mdWidgets,
-    blockGaps,
   ]
 }
 

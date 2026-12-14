@@ -7,7 +7,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import electronPath from 'electron'
-import { editorText, launch, openAi, openNote, pane, type Running, waitSaved } from './app'
+import { editorText, launch, openAi, openNote, pane, type Running, waitSaved, sendButton } from './app'
 import { shotPart, shotTone, shotWindow } from './shots'
 import { LECTURE } from './fixtures/pdf'
 
@@ -41,7 +41,7 @@ async function ask(page: Page, text: string) {
 }
 
 /** 发送键是「发送」（这一问答完了），不是「停止」 */
-const sendBack = (page: Page) => expect(chat(page).getByRole('button', { name: '发送', exact: true })).toBeVisible({ timeout: 15_000 })
+const sendBack = (page: Page) => expect(sendButton(chat(page))).toBeVisible({ timeout: 15_000 })
 
 test('派一个后台子 Agent：这一问马上答完、发送键回来；马上再问一句照常答；子 Agent 做完对话里报一条，条里是已完成，点「打开」在软件里打开做好的页面', async () => {
   test.setTimeout(120_000)
@@ -83,7 +83,9 @@ test('派一个后台子 Agent：这一问马上答完、发送键回来；马�
     await bar(page).getByTestId('subagents-toggle').click()
     await expect(rows(page)).toHaveCount(1)
     await expect(rows(page).first()).toContainText('信号处理前置知识可视化页')
-    await expect(rows(page).first().locator('.sag-st')).toContainText('运行命令')
+    // 在做的那一步：假 claude 的子 Agent 150 毫秒跑命令、400 毫秒写文件（2a917e88c 起），这时已经在写；库在软链下面（/var → /private/var）也写库里的相对路径
+    await expect(rows(page).first().locator('.sag-st')).toHaveText(/^写入.*学习笔记\/信号处理前置知识\.html$/)
+    await expect(rows(page).first().locator('.sag-st')).not.toContainText('/private/')
     await expect(rows(page).first().locator('.sag-tm')).toHaveText(/^\d+ 秒$/)
     await expect(rows(page).first().getByTestId('subagent-stop')).toBeVisible()
     // 展开了收起时那一行还是 28 高（列表在它上面长出来）
@@ -172,15 +174,20 @@ test('子 Agent 在跑时退出软件：再打开，条里是已中断、给「�
     await expect(rows(p2).first().getByTestId('subagent-rerun')).toBeVisible()
     await shotPart(chat(p2), 'after-cut-reopen')
 
-    // 主 Agent 正在答（假的 claude 看到「等着」一直不答）时又发一句：排在输入框里，写清在排；停下以后自动发出去
+    // 主 Agent 正在答（假的 claude 看到「等着」一直不答）时又发一句：Tab 排在输入框里，写清在排（回车是立即发送，task-irkps）；
+    // 停下时排着的不发，退回输入框（task-irkps 用户定），再发出去照常答
     await ask(p2, '等着')
     await expect(chat(p2).getByRole('button', { name: '停止', exact: true })).toBeVisible()
-    await ask(p2, '排着的这一句')
+    await box(p2).fill('排着的这一句')
+    await box(p2).press('Tab')
     await expect(chat(p2).getByTestId('ai-queued')).toHaveText(/排队中：排着的这一句/)
     await expect(box(p2)).toHaveValue('')
     await shotPart(chat(p2), 'after-queued')
     await chat(p2).getByRole('button', { name: '停止', exact: true }).click()
     await expect(chat(p2).getByTestId('ai-queued')).toHaveCount(0, { timeout: 20_000 })
+    await expect(box(p2)).toHaveValue('排着的这一句')
+    await sendBack(p2)
+    await box(p2).press('Enter')
     await expect(msgs(p2).last().locator('.txt')).toContainText('这是假 Claude Code', { timeout: 20_000 })
   } finally {
     if (again) await again.close()

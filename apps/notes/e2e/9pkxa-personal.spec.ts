@@ -5,7 +5,7 @@ import { expect, type Page, test } from '@playwright/test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { launch, openAi, openNote, rail, type Running, tabOn } from './app'
+import { launch, openAi, openNote, rail, type Running, tabOn, sendButton } from './app'
 import { LECTURE } from './fixtures/pdf'
 
 test.setTimeout(180_000)
@@ -39,7 +39,7 @@ async function ask(page: Page, text: string) {
   await input.fill(text)
   await input.press('Enter')
   await expect(chat(page).getByTestId('ai-msg')).toHaveCount(n + 1)
-  await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+  await expect(sendButton(chat(page))).toBeVisible({ timeout: 30_000 })
   return chat(page).getByTestId('ai-msg').last()
 }
 
@@ -82,14 +82,20 @@ test('个性化页四组都点一遍：自定义指令「更改」用于哪几�
     await expect(d.getByRole('textbox', { name: '出卡' })).toHaveValue(/一张卡只问一个点/)
     await d.getByTestId('pz-back').click()
     await expect(d.getByTestId('personal-page')).toBeVisible()
-    // 格式规则：展开六段，点一段只能查看；查看全部列出内部的名字
+    // 格式规则：展开七段，点一段只能查看；查看全部列出内部的名字
     await d.getByTestId('pz-fmt').click()
-    await expect(d.getByTestId('pz-fmt-row')).toHaveCount(6)
+    await expect(d.getByTestId('pz-fmt-row')).toHaveCount(7)
     await d.getByRole('button', { name: '查看全部' }).click()
     await expect(d.getByTestId('pz-internal')).toContainText('判断两篇笔记要不要加双链')
     await d.getByTestId('pz-fmt-row').filter({ hasText: '公式的写法' }).click()
     await expect(d.getByRole('textbox', { name: '公式的写法' })).toHaveAttribute('readonly', '')
     await expect(d.getByRole('button', { name: '恢复默认' })).toHaveCount(0)
+    await d.getByTestId('pz-back').click()
+    // 加粗的写法（task-87ztb）：单独一段，只能查看
+    await d.getByTestId('pz-fmt').click()
+    await d.getByTestId('pz-fmt-row').filter({ hasText: '加粗的写法' }).click()
+    await expect(d.getByRole('textbox', { name: '加粗的写法' })).toHaveValue(/标点放在 \*\* 外面/)
+    await expect(d.getByRole('textbox', { name: '加粗的写法' })).toHaveAttribute('readonly', '')
     await d.getByTestId('pz-back').click()
     // 记忆：管理进列表、回来
     await d.getByTestId('pz-mem-manage').click()
@@ -133,10 +139,12 @@ test('改一段提示词：AI 真收到改过的、标「已修改」、能和�
     await page.keyboard.press('Escape')
     await ask(page, '讲讲间隔最大化')
     expect(lastTurn(t.log).system).toContain('先用一个打篮球的比方')
-    // 回答头：指令 N（讲解的写法、出图），点开看到「讲解的写法 · 已修改」
+    // 回答头：改过的内置提示词算自己的（task-5qtcl）：「指令 1」，点开只有「讲解的写法 · 已修改」，没改过的出图不列
     const msg = chat(page).getByTestId('ai-msg').last()
+    await expect(msg.getByTestId('ai-used')).toHaveText('指令 1')
     await msg.getByTestId('ai-used').click()
-    await expect(msg.getByTestId('ai-used-pop')).toContainText('讲解的写法已修改')
+    await expect(msg.getByTestId('ai-used-row').locator('b')).toHaveText(['讲解的写法已修改'])
+    await page.keyboard.press('Escape')
     // 恢复默认：文件没了，AI 收到默认的
     await openPersonal(page)
     await d.getByTestId('pz-prompt').filter({ hasText: '讲解的写法' }).click()
@@ -149,10 +157,13 @@ test('改一段提示词：AI 真收到改过的、标「已修改」、能和�
     await d.getByTestId('pz-prompt').filter({ hasText: '出图' }).getByRole('switch').click()
     await expect(toast(page)).toContainText('已关闭「出图」')
     await page.keyboard.press('Escape')
-    await ask(page, '再讲一遍')
+    const again = await ask(page, '再讲一遍')
     expect(lastTurn(t.log).system).toContain('先用一个日常的比方')
     expect(lastTurn(t.log).system).not.toContain('【出图】')
     expect(lastTurn(t.log).system).toContain('【讲解的写法】')
+    // 恢复默认以后只剩内置的：回答头没有「指令」那颗按钮
+    await expect(again.locator('.read .by')).toBeVisible()
+    await expect(again.getByTestId('ai-used')).toHaveCount(0)
   } finally {
     await run.close()
     rmSync(t.dir, { recursive: true, force: true })
@@ -176,7 +187,7 @@ test('记忆：对 AI 说「记住」记一条、回答下面说「已记住」�
     msg = await ask(page, '我什么时候考试')
     expect(lastTurn(t.log).prompt).toContain('【记忆】')
     expect(lastTurn(t.log).prompt).toContain('- 考试是 1月15日')
-    await expect(msg.getByTestId('ai-used')).toContainText('记忆 1')
+    await expect(msg.getByTestId('ai-used')).toHaveText('记忆 1')
     // 敏感话题：默认不记
     msg = await ask(page, '记住 我有高血压，每天吃药')
     await expect(msg).toContainText('没记')
@@ -270,11 +281,11 @@ test('文件夹指令：写在「课程/机器学习」上，在它下面的笔�
     expect(p.indexOf('【自定义指令】')).toBeLessThan(p.indexOf('【文件夹指令 · 课程】'))
     expect(p.indexOf('【文件夹指令 · 课程】')).toBeLessThan(p.indexOf('【文件夹指令 · 课程/机器学习】'))
     expect(p).toContain('上标 [l] 是第 l 层')
-    // 回答头：指令 5（自定义指令、两层文件夹、讲解的写法、出图）；点开看文件夹那一行，点了跳到它的设置
-    await expect(msg.getByTestId('ai-used')).toContainText('指令 5')
+    // 回答头：指令 3（自定义指令、两层文件夹；内置的讲解的写法、出图不数）；点开看文件夹那一行，点了跳到它的设置
+    await expect(msg.getByTestId('ai-used')).toHaveText('指令 3')
     await msg.getByTestId('ai-used').click()
     const rows = msg.getByTestId('ai-used-row')
-    await expect(rows).toHaveCount(5)
+    await expect(rows).toHaveCount(3)
     await expect(rows.nth(2)).toContainText('文件夹指令 · 课程 / 机器学习')
     await rows.nth(2).click()
     await expect(dlg(page).getByTestId('pz-folder-page').locator('h2')).toContainText('课程 / 机器学习')
@@ -321,8 +332,8 @@ test('读 PDF：不再读写给终端的规矩文件（Claude Code 带的是 --s
     expect(turn.args).not.toContain('user')
     expect(turn.prompt).toContain('【自定义指令】每一问都照这个来：\n读 PDF 时先说这一页讲什么。')
     expect(turn.prompt).toContain('【文件夹指令 · 课程】')
-    // 指令 4：自定义指令、「课程」文件夹指令、讲解的写法、出图（读 PDF 也带这两段，2026-12-12 用户定）
-    await expect(ai.getByTestId('reading-msg').last().getByTestId('ai-used')).toContainText('指令 4', { timeout: 20_000 })
+    // 指令 2：自定义指令、「课程」文件夹指令（读 PDF 也带的讲解的写法、出图是内置的，不数，task-5qtcl）
+    await expect(ai.getByTestId('reading-msg').last().getByTestId('ai-used')).toHaveText('指令 2', { timeout: 20_000 })
   } finally {
     await run.close()
     rmSync(t.dir, { recursive: true, force: true })

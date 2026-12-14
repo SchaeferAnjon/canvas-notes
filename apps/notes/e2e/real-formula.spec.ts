@@ -8,7 +8,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { acts, launch, openAi, tabOn, type Running, widenRight } from './app'
+import { acts, launch, openAi, tabOn, type Running, widenRight, sendButton } from './app'
 import { shotPart } from './shots'
 
 test.skip(!process.env.CN_REAL_AI || !process.env.E2E_PAPER, '真 AI 才跑：CN_REAL_AI=1 E2E_PAPER=<论文>')
@@ -52,7 +52,7 @@ test('真 Claude Code：第 3 页问公式 (1)，回答照原文写出 LeakyReLU
     await box(page).fill('公式 (1) 是什么？照原文写出来，再解释每一项。')
     await box(page).press('Enter')
     const msg = ai(page).getByTestId('reading-msg').last()
-    await expect(ai(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 5 * 60_000 })
+    await expect(sendButton(ai(page))).toBeVisible({ timeout: 5 * 60_000 })
     await expect(msg.locator('.txt')).not.toBeEmpty()
     const read = await msg.locator('.read').innerText()
     const text = await msg.locator('.txt').innerText()

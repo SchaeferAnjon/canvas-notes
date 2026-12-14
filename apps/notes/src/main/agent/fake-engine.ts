@@ -149,9 +149,10 @@ const modelSaid = (r: { model?: string; effort?: string }) => `模型：${r.mode
  * - { bash: 命令 }：像 Bash，先问软件（beforeTool），不放行就不跑、步骤记成没做；放行了在库里真跑
  * - { say: 字 }：说一段（{cite} 换成上一个工具回的字里第一个 [14:32] 那样的时间，写成〔14:32〕）
  * - { wait: 毫秒 }：答到这里歇一会儿（不堵主进程，测「AI 还在答的时候自动提交来了」）
- * 每一步可以带 when：'omni' 只在全能模式开着时做，'off' 只在关着时做
+ * 每一步可以带 when：'omni' 只在全能模式开着时做，'off' 只在关着时做；unless：立即发送来的话里有这几个字就不做这一步（task-irkps）
+ * 立即发送（r.inbox，task-irkps）：每一步做之前、最后答完之前取一次，像真的一样报读到了、先说一句「好，收到：…」再接着做
  */
-type ScriptStep = { when?: 'omni' | 'off' } & ({ read: string } | { grep: string; pattern: string } | { tool: string; args?: Record<string, unknown> } | { bash: string } | { say: string } | { wait: number })
+type ScriptStep = { when?: 'omni' | 'off'; unless?: string } & ({ read: string } | { grep: string; pattern: string } | { tool: string; args?: Record<string, unknown> } | { bash: string } | { say: string } | { wait: number })
 
 function scriptFor(said: string): ScriptStep[] | null {
   const f = process.env.CN_FAKE_SCRIPT
@@ -178,9 +179,21 @@ async function scripted(steps: ScriptStep[], r: Parameters<Engine['run']>[0], sa
   let last = ''
   const fill = (s: string) => s.replace(/\{found\}/g, found.join('、') || '（没搜到）').replace(/\{cite\}/g, () => `〔${/\[(\d{1,2}:\d{2}(?::\d{2})?)\]/.exec(last)?.[1] ?? '?'}〕`)
   let n = 0
+  /** 立即发送来的几句（这一问里收到过的都算） */
+  const heard: string[] = []
+  const listen = async () => {
+    for (const it of r.inbox?.take() ?? []) {
+      r.inbox!.seen(it.id)
+      heard.push(it.text)
+      // 和真的一样另起一段（命令行读到插话以后模型另起一个文字块）
+      await say(`${text().trim() ? '\n\n' : ''}好，收到：${it.text}\n\n`)
+    }
+  }
   for (const st of steps) {
     if (st.when && (st.when === 'omni') !== !!r.omni) continue
     if (r.signal.aborted) throw Object.assign(new Error('停下了'), { name: 'AbortError' })
+    await listen()
+    if (st.unless && heard.some((h) => h.includes(st.unless!))) continue
     const sid = `s${++n}`
     if ('wait' in st) await sleep(st.wait)
     else if ('read' in st) {
@@ -217,11 +230,17 @@ async function scripted(steps: ScriptStep[], r: Parameters<Engine['run']>[0], sa
       r.onStep?.({ id: sid, tool: 'Bash', input, status: 'ok' })
     } else await say(fill(st.say))
   }
+  // 最后一步时来的话：这一轮接着答
+  await listen()
   return { text: text(), session: r.session ?? `fake-${id}` }
 }
 
 /** 网页工具问过用户、停下等点头的那一下：用户回「可以…」带 confirmed 再调一次，回「不要」就不做（同真 AI） */
 let waiting: [string, Record<string, unknown>] | null = null
+/** 全能模式下自己那一步（Bash、Write）被软件拦下「先问用户」（有手写、图片的笔记，task-7e7ls）：用户回「允许…」再做同一步 */
+let waitingStep: { tool: string; input: Record<string, unknown>; run: () => void } | null = null
+/** 工具回的「先问」那句里要问用户的那一句 */
+const askOf = (out: string) => /问用户一句「(.*?)」，然后停下/.exec(out)?.[1]
 
 export function fakeEngine(id: EngineId): Engine {
   let sides = 0
@@ -258,10 +277,14 @@ export function fakeEngine(id: EngineId): Engine {
         if (r.signal.aborted) throw Object.assign(new Error('停下了'), { name: 'AbortError' })
         if (!r.mcp) throw new Error('这一轮没给工具')
         const res = await mcp(r.mcp.url, r.mcp.token, 'tools/call', { name, arguments: args })
-        const out = (res.content as { text: string }[])[0]?.text ?? ''
+        const parts = res.content as { type: string; text?: string }[]
+        const out = parts.flatMap((p) => (p.type === 'text' ? [p.text ?? ''] : [])).join('\n')
+        // 工具回的图（board_list 的白板缩略图）：记下几张，回答里说一声（测 AI 真拿到了图）
+        images = parts.filter((p) => p.type === 'image').length
         if (res.isError) throw new Error(out)
         return out
       }
+      let images = 0
       if (r.mcp) await mcp(r.mcp.url, r.mcp.token, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'fake', version: '0' } })
 
       // 测试写好的一串步骤（CN_FAKE_SCRIPT，画布今日的全能模式 e2e）：话里有 say 的那一问照 steps 一步步做（见 scripted）
@@ -618,6 +641,36 @@ export function fakeEngine(id: EngineId): Engine {
       }
       // 网页工具一个个照写好的调（测试用）：「网页工具：[["web_select", {"label": "城市", "option": "上海"}], …]」。
       // 每个的结果原样说出来；回了「先问用户」就照它问一句、停下（同真 AI）；出错说一句、停下
+      // 软件拦下的那一步，用户点了「允许…」：再做同一步（软件这回放行就真做）
+      if (waitingStep && /^(可以|允许|Yes|Allow)/.test(said)) {
+        const w = waitingStep
+        waitingStep = null
+        r.onStep?.({ id: 'g1', tool: w.tool, input: w.input, status: 'run' })
+        const deny = (await r.beforeTool?.(w.tool, w.input, 'g1')) ?? null
+        if (deny) {
+          r.onStep?.({ id: 'g1', tool: w.tool, input: w.input, status: 'err', detail: deny.split('\n')[0]! })
+          await say(`还是没做：${askOf(deny) ?? deny}`)
+          return { text, session: `fake-${id}` }
+        }
+        w.run()
+        r.onStep?.({ id: 'g1', tool: w.tool, input: w.input, status: 'ok' })
+        await say('做好了。')
+        return { text, session: `fake-${id}` }
+      }
+      if (waitingStep && /^(不要|拒绝|No|Deny)$/.test(said)) {
+        waitingStep = null
+        await say('好，不做了。')
+        return { text, session: `fake-${id}` }
+      }
+      // 看一块白板（board_list）：照它回的说手写几笔、收到几张缩略图（task-7e7ls）
+      if (/^看白板「/.test(said)) {
+        const path = /「([^」]*)」/.exec(said)![1]!
+        const out = await call('board_list', { path })
+        const ink = /"ink":\{"strokes":(\d+)/.exec(out)?.[1]
+        const cards = (JSON.parse(out.split('\n')[0]!) as { cards: unknown[] }).cards.length
+        await say(ink ? `这块白板上有 ${cards} 张卡，还有手写 ${ink} 笔，收到缩略图 ${images} 张。` : `这块白板上有 ${cards} 张卡，没有手写。`)
+        return { text, session: `fake-${id}` }
+      }
       if (waiting && /^(可以|允许|Yes|Allow)/.test(said)) {
         const [name, args] = waiting
         waiting = null
@@ -651,7 +704,18 @@ export function fakeEngine(id: EngineId): Engine {
         }
         return { text, session: `fake-${id}` }
       }
-      const did = await vaultCommand(said, call).catch((e: Error) => `没做成：${e.message}`)
+      let toAsk: [string, Record<string, unknown>] | null = null
+      const did = await vaultCommand(said, async (name, args) => {
+        const out = await call(name, args)
+        if (askOf(out)) toAsk = [name, args]
+        return out
+      }).catch((e: Error) => `没做成：${e.message}`)
+      // 软件回了「先问用户」（删、整篇替换有手写、图片的笔记）：照它问一句、停下，用户回「允许…」带 confirmed 再调
+      if (did !== null && toAsk) {
+        waiting = toAsk
+        await say(askOf(did)!)
+        return { text, session: `fake-${id}` }
+      }
       if (did !== null) {
         await say(`${did}。`)
         return { text, session: `fake-${id}` }
@@ -660,7 +724,14 @@ export function fakeEngine(id: EngineId): Engine {
       // （「存成命令」的测试：好几轮才把一篇改成想要的样子）
       const round = fakeRounds().find((x) => said.includes(x.say))
       if (round) {
-        await call('note_write', { path: round.path, text: readFileSync(round.file, 'utf8'), mode: 'replace' })
+        const args = { path: round.path, text: readFileSync(round.file, 'utf8'), mode: 'replace' }
+        const out = await call('note_write', args)
+        // 软件回了「先问用户」（这一轮去掉了图片，task-7e7ls）：照它问一句、停下，用户点「允许替换」带 confirmed 再写（同真 AI，不说改好了）
+        if (askOf(out)) {
+          waiting = ['note_write', args]
+          await say(askOf(out)!)
+          return { text, session: `fake-${id}` }
+        }
         await say(round.reply ?? '改好了。')
         return { text, session: `fake-${id}` }
       }
@@ -680,7 +751,9 @@ export function fakeEngine(id: EngineId): Engine {
         if (r.signal.aborted) throw Object.assign(new Error('停下了'), { name: 'AbortError' })
         if (deny) {
           r.onStep?.({ id: 'c1', tool: 'Bash', input, status: 'err', detail: deny.split('\n')[0]! })
-          await say('没跑：你没点头。')
+          const ask = askOf(deny)
+          if (ask) waitingStep = { tool: 'Bash', input, run: () => execFileSync('/bin/sh', ['-c', command], { cwd: r.cwd, timeout: 10_000 }) }
+          await say(ask ?? '没跑：你没点头。')
           return { text, session: `fake-${id}` }
         }
         execFileSync('/bin/sh', ['-c', command], { cwd: r.cwd, timeout: 10_000 })
@@ -700,6 +773,18 @@ export function fakeEngine(id: EngineId): Engine {
         const abs = file!.startsWith('/') ? file! : join(r.cwd, file!)
         const step = bash ? { tool: 'Bash', input: { command: 'python3 /tmp/fix.py' } } : { tool: 'Write', input: { file_path: abs } }
         r.onStep?.({ id: 'w1', ...step, status: 'run' })
+        // 像 Claude Code：Write 之前先过软件那一道（整篇盖掉有手写、图片的笔记要先问）
+        if (!bash) {
+          const input = { file_path: abs, content: body ?? '' }
+          const deny = (await r.beforeTool?.('Write', input, 'w1')) ?? null
+          if (deny) {
+            r.onStep?.({ id: 'w1', ...step, status: 'err', detail: deny.split('\n')[0]! })
+            const ask = askOf(deny)
+            if (ask) waitingStep = { tool: 'Write', input, run: () => writeFileSync(abs, body ?? '') }
+            await say(ask ?? '没写：你没点头。')
+            return { text, session: `fake-${id}` }
+          }
+        }
         mkdirSync(dirname(abs), { recursive: true })
         writeFileSync(abs, body ?? '')
         // 写完多答一会儿（测试在这一会儿里往编辑器里打字，看提交里不带用户的字；看「AI 在写这一段」还挂着）

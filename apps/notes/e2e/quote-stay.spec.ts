@@ -12,7 +12,7 @@ import { _electron as electron, type ElectronApplication, expect, test, type Pag
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import electronPath from 'electron'
-import { launch, openAi, openNote, pane, rail, seenAct, seenActText, webAboveAi, widenRight } from './app'
+import { launch, openAi, openNote, pane, rail, seenAct, seenActText, webAboveAi, widenRight, webClick } from './app'
 import { d2lConv, type D2lSite } from './fixtures/d2l-conv'
 
 let site: D2lSite
@@ -58,11 +58,6 @@ async function openWeb(page: Page) {
   await expect.poll(() => guest(page, 'document.readyState + "|" + location.href')).toBe(`complete|${site.url}`)
 }
 
-async function point(page: Page, code: string) {
-  const w = (await web(page).locator('webview.on').boundingBox())!
-  const r = await guest<{ x: number; y: number; width: number; height: number }>(page, `(() => { const r = (${code}).getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height } })()`)
-  return { x: w.x + r.x + r.width / 2, y: w.y + r.y + r.height / 2 }
-}
 
 const barShown = (page: Page) => guest(page, `document.getElementById('cn-clip-host')?.style.display`)
 
@@ -87,8 +82,7 @@ async function selectPara(page: Page, id: string) {
 }
 
 async function clickBar(page: Page, label: string) {
-  const p = await point(page, `[...document.getElementById('cn-clip-host').shadowRoot.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') || b.textContent).trim().startsWith(${JSON.stringify(label)}))`)
-  await page.mouse.click(p.x, p.y)
+  await webClick(page, `[...document.getElementById('cn-clip-host').shadowRoot.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') || b.textContent).trim().startsWith(${JSON.stringify(label)}))`)
 }
 
 /** 选中一段点小条上一颗 */

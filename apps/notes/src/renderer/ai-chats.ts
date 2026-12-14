@@ -13,6 +13,7 @@ import type { OlderSummary } from '../shared/ai-chats'
 import { type EngineId, PARALLEL_DEFAULT } from '../shared/agent'
 import { t } from '../shared/i18n'
 import { ipcOn } from './crash/ipc'
+import { midSeen } from '@cn/ai-chat/mid'
 
 /** 存下来的部分 + 只在这次打开时有的（还在生成、按钮） */
 export type Msg = StoredMsg & {
@@ -154,8 +155,11 @@ function listen() {
     patch(e.id, (m) => ({ ...m, pending: false, live: false, text: e.text || m.text, ...(e.error && !(e.text || m.text) ? { error: e.error } : {}), ...(e.commit ? { change: { commit: e.commit, kinds: e.kinds ?? {} } } : {}) }))
     if (runs.get(e.key)?.id === e.id) end(e.key)
   })
-  ipcOn(window.cn.onAiEvent, 'cn.onAiEvent')((id, e) =>
+  ipcOn(window.cn.onAiEvent, 'cn.onAiEvent')((id, e) => {
+    // 立即发送的那句没来得及交给 AI（这一问刚好结束）：从回答里拿掉，排到这段对话（旁支）排队的最前面，答完的那一下就发
+    if (e.type === 'mid-back') return midBack(id, e.ids)
     patch(id, (m) => {
+      if (e.type === 'mid-seen') return { ...m, mids: midSeen(m.mids, e.id, m.steps?.length ?? 0) }
       if (!m.live) return m
       if (e.type === 'text') return { ...m, text: (m.text ?? '') + e.delta }
       const steps = [...(m.steps ?? [])]
@@ -166,8 +170,24 @@ function listen() {
       if (i === -1) steps.push(step)
       else steps[i] = step
       return { ...m, steps }
-    }),
-  )
+    })
+  })
+}
+
+/** 回答编号 id 那一问没来得及交给 AI 的几句：拿掉，退回它那段对话（旁支是 side:<编号>）的排队最前面 */
+function midBack(id: number, ids: string[]) {
+  for (const [key, c] of chats) {
+    const side = c.sides.find((s) => s.msgs.some((m) => m.id === id && m.role === 'ai'))
+    const m = (side?.msgs ?? c.msgs).find((x) => x.id === id && x.role === 'ai')
+    if (!m) continue
+    const back = (m.mids ?? []).filter((x) => ids.includes(x.id))
+    if (!back.length) return
+    patch(id, (x) => ({ ...x, mids: x.mids?.filter((y) => !ids.includes(y.id)) }))
+    const q = side ? `side:${side.id}` : key
+    asks.set(q, [...back.map((b) => ({ text: b.text, mats: b.mats ?? [] })), ...asksAt(q)])
+    emit()
+    return
+  }
 }
 
 /**
@@ -378,6 +398,15 @@ export function dropAsk(key: string, i: number): Ask | null {
   else asks.delete(key)
   emit()
   return a
+}
+
+/** 停下时：排着的几句全拿走（字和材料退回输入框，task-irkps） */
+export function takeAllAsks(key: string): Ask[] {
+  const all = asksAt(key)
+  if (!all.length) return all
+  asks.delete(key)
+  emit()
+  return all
 }
 
 /** 排着队时按了停下：不排了 */

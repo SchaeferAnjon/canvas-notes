@@ -4,7 +4,7 @@
  * 盖住了「看得到」那一行。改成：
  * - 没有那条横条；「看得到」一直写中间正在看的那一篇，下一问 AI 拿到的「当前标签」就是它；对话、历史、记笔记的去处都不换；
  * - 「+」给中间这一篇开新对话（读 HTML 那一格，认出这篇）；「切换到这一页的对话 ⌥⌘J」在「看得到」⌄ 单子里，⌥⌘J 照旧；
- * - 对话名下拉菜单五项照旧（这里 / 最近在别处问的 / 挂到这一页 / 不挂任何页 / 全部对话…），「这里」那一行标着 ⌥⌘J；
+ * - 对话名下拉菜单照旧（这里 / 最近在别处问的 / 在「文件」中显示 / 关联到这一页 / 取消关联 / 全部对话…；task-zd7g3 起关联文档时多「在「文件」中显示」），「这里」那一行标着 ⌥⌘J；
  * - 边角：首页、白板、PDF（写第几页）、中间分两格（认最后点过的那一格）、标签全关掉（软件自己开首页）、读 PDF 那一套的对话（不跟着走，写它自己那份）。
  * 一律无头（CN_E2E=1）、假 AI（CN_AI_FAKE=1，CN_FAKE_TURN_LOG 记下每一问交给引擎的话）、编的样本库。
  */
@@ -12,7 +12,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { launch, type Running, seenAct, seenActText, tabOn } from './app'
+import { launch, type Running, seenAct, seenActText, tabOn, sendButton } from './app'
 import { LECTURE } from './fixtures/pdf'
 
 const SZD = '【数之道】支持向量机SVM是什么，八分钟直觉理解其本质'
@@ -150,7 +150,7 @@ test('看着《数之道》那段时按「+」：给中间这篇开新对话，�
   }
 })
 
-test('对话名下拉菜单五项照旧（这里、最近在别处问的、挂到这一页、不挂任何页、全部对话…），「这里」那一行标着 ⌥⌘J；「挂到这一页」「不挂任何页」照旧能用', async () => {
+test('对话名下拉菜单五项照旧（这里、最近在别处问的、关联到这一页、取消关联、全部对话…），「这里」那一行标着 ⌥⌘J；「关联到这一页」「取消关联」照旧能用', async () => {
   const run = await start()
   const { page } = run
   try {
@@ -164,15 +164,15 @@ test('对话名下拉菜单五项照旧（这里、最近在别处问的、挂�
     await expect(m.getByTestId('ai-convo').first()).toContainText(`${SVM}.html`)
     await expect(m.getByTestId('ai-convo').first().locator('kbd')).toHaveText('⌥⌘J')
     await expect(m.getByTestId('ai-page').locator('.lb')).toHaveText([SZD, '周记'])
-    await expect(m.getByRole('menuitem')).toHaveText([`挂到这一页《${SVM}.html》`, '不挂任何页', '全部对话…'])
-    // 挂到这一页：数之道那段搬到 SVM 这篇（当这一页的对话，⌄ 单子里没有「切换到…」）
-    await m.getByRole('menuitem', { name: `挂到这一页《${SVM}.html》` }).click()
+    await expect(m.getByRole('menuitem')).toHaveText(['在「文件」中显示', `关联到这一页《${SVM}.html》`, '取消关联', '全部对话…'])
+    // 关联到这一页：数之道那段搬到 SVM 这篇（当这一页的对话，⌄ 单子里没有「切换到…」）
+    await m.getByRole('menuitem', { name: `关联到这一页《${SVM}.html》` }).click()
     await expect(chat(page).locator('.um')).toHaveText(['支持向量机是什么'])
     await expect.poll(() => seenActText(chat(page))).toBeNull()
     await chat(page).getByTestId('ai-conv').click()
     await expect(m.getByTestId('ai-convo').filter({ hasText: '支持向量机是什么' })).toHaveAttribute('aria-checked', 'true')
-    // 不挂任何页：去了「未关联页面」，又是看着别处的那段，⌄ 单子里有「切换到…」
-    await m.getByRole('menuitem', { name: '不挂任何页' }).click()
+    // 取消关联：去了「未关联页面」，又是看着别处的那段，⌄ 单子里有「切换到…」
+    await m.getByRole('menuitem', { name: '取消关联' }).click()
     await expect(chat(page).locator('.um')).toHaveText(['支持向量机是什么'])
     await expect.poll(() => seenActText(chat(page))).toBe(`切换到《${SVM}.html》的 AI ⌥⌘J`)
     await chat(page).getByTestId('ai-conv').click()
@@ -251,7 +251,7 @@ test('边角：读 PDF 那一套的对话（在 PDF 上问过）换到别的篇�
     await box.fill('这一讲讲什么')
     await box.press('Enter')
     await expect(reading(page).getByTestId('reading-msg').last().locator('.txt')).not.toBeEmpty({ timeout: 15_000 })
-    await expect(reading(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 15_000 })
+    await expect(sendButton(reading(page))).toBeVisible({ timeout: 15_000 })
     await quickOpen(page, '周记')
     await expect(reading(page)).toBeVisible()
     await expect(page.getByTestId('ai-away')).toHaveCount(0)
@@ -280,7 +280,7 @@ test('真 Claude Code：在《数之道》那段对话里，中间换成《SVM �
     const box = chat(page).getByRole('textbox', { name: '问 AI' })
     await box.fill('用一句话说支持向量机是什么')
     await box.press('Enter')
-    await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 240_000 })
+    await expect(sendButton(chat(page))).toBeVisible({ timeout: 240_000 })
     await quickOpen(page, SVM)
     await expect(chat(page).getByTestId('ai-conv')).toHaveText(SZD)
     await expect(seenPage(page)).toHaveAttribute('data-tip', `${SVM}.html`)
@@ -289,7 +289,7 @@ test('真 Claude Code：在《数之道》那段对话里，中间换成《SVM �
     const a = chat(page).getByTestId('ai-msg').last().locator('.txt')
     await expect(a).toContainText('红豆', { timeout: 240_000 })
     await expect(a).toContainText('绿豆')
-    await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 240_000 })
+    await expect(sendButton(chat(page))).toBeVisible({ timeout: 240_000 })
     console.log('回答：', await a.textContent())
     await expect(chat(page).locator('.um')).toHaveCount(2)
     await page.screenshot({ path: '/private/tmp/canvas-notes-visual/ai-see-follow-real.png' })

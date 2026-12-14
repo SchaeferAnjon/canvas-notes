@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AskRequest } from '../src/shared/reading'
-import { launch, openAi, tabOn } from './app'
+import { launch, openAi, tabOn, sendButton } from './app'
 import { LECTURE } from './fixtures/pdf'
 
 const PDF = '课程/线代/第3讲.pdf'
@@ -35,7 +35,7 @@ test('旁支：reading:ask 带 side 时第一问从主对话分叉（会话号�
     await box.fill('给我讲讲这一页')
     await box.press('Enter')
     await expect(ai(page).getByTestId('reading-msg').last().locator('.txt')).toContainText('新会话', { timeout: 15_000 })
-    await expect(ai(page).getByRole('button', { name: '发送' })).toBeVisible()
+    await expect(sendButton(ai(page))).toBeVisible()
     expect(sessions().sessions.claude).toBe('fake-read-claude')
 
     const history = '【那一轮】他问：给我讲讲这一页\n你答：水位一到门槛就发一个 spike，再减掉一个门槛的量'

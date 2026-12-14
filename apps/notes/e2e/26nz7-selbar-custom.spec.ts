@@ -374,7 +374,7 @@ test('文档里选了字：不弹条，右键菜单最上面是勾了「文档�
     await page.getByRole('textbox', { name: '快速打开文件' }).fill('第3讲')
     await page.keyboard.press('Enter')
     await expect(tabOn(page)).toHaveText('第3讲.pdf')
-    const span = page.locator('.pdfpane:not([hidden]) .pdfpage[data-page="1"] .textLayer span').first()
+    const span = page.locator('.pdfpane:not([hidden]) .pdfpage[data-page="1"] .textLayer span:not(.tf)').first()
     await span.scrollIntoViewIfNeeded()
     const sb = (await span.boundingBox())!
     await page.mouse.move(sb.x + 2, sb.y + sb.height / 2)

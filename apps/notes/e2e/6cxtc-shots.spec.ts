@@ -181,7 +181,7 @@ for (const [skin, frame] of LOOKS) {
       await expect(tabOn(page)).toHaveText('第3讲.pdf')
       const pg = page.locator('.pdfpane:not([hidden]) .pdfpage[data-page="2"]')
       await expect(page.locator('.pdfpane:not([hidden]) .pdfpage[data-page="1"] canvas[data-ready="1"]')).toBeAttached({ timeout: 15_000 })
-      const span = pg.locator('.textLayer span', { hasText: 'for every scalar c' })
+      const span = pg.locator('.textLayer span:not(.tf)', { hasText: 'for every scalar c' })
       await span.scrollIntoViewIfNeeded()
       const sb = (await span.boundingBox())!
       await page.mouse.move(sb.x + 2, sb.y + sb.height / 2)

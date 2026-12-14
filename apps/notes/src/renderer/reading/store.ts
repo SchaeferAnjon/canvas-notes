@@ -3,6 +3,8 @@
  * 对话、问过的地方、框好还没发的那块、笔记读回来的段、要跳到哪、要看笔记哪一段。
  * 存盘的部分（看到哪页、对话）交给主进程存在软件设置目录；笔记本身在库里。
  */
+import { midSeen, midSendable, midsDone, newMid } from '@cn/ai-chat/mid'
+import { canInterject, canInterjectImages } from '@cn/ai-engines/shared'
 import type { Mention } from '@cn/ai-chat/mentions'
 import { newMsgId } from '../msg-id'
 import { type AskSection, blocksText, CONFUSED, confusedAsk, confusedOf, DEFAULT_KINDS, type HlKind, documentBlocks, notePathFor, UNPLACED, PREREQ, parseReadingNote, type PdfBlock, pageBlocks, type Rect } from '@cn/format'
@@ -127,6 +129,8 @@ export interface Reading {
   side: SideUi
   /** 正在答的旁支：旁支编号 → 那条回答的 id */
   sideRunning: Record<string, number>
+  /** 旁支在答时又发的几问（task-irkps：只能排队的、带材料的、刚好答完的）：旁支编号 → 排着的，答完依次发 */
+  sideQueued: Record<string, Queued[]>
   /** 让笔记滚到那条旁支（「在笔记里看」、笔记里点小标） */
   sideFocus: { thread: string; quote: string; seq: number } | null
   /** 打开时补了以前缺的截图（task-yp8l7）：右栏笔记顶上说的那一句 */
@@ -179,6 +183,7 @@ const blank = (pdf: string): Reading => ({
   sent: 0,
   side: { open: null, flash: null },
   sideRunning: {},
+  sideQueued: {},
   sideFocus: null,
 })
 
@@ -338,7 +343,7 @@ export async function load(pdf: string) {
   if (!listening) {
     listening = true
     ipcOn(window.cnReading.onLater, 'cnReading.onLater')(onLater)
-    ipcOn(window.cnReading.onAsk, 'cnReading.onAsk')((id, e) => (e.type === 'text' ? onAskText(id, e.delta) : onAskStep(id, { id: e.id, label: e.label, ...(e.code ? { code: e.code } : {}), status: e.status, ...(e.detail ? { detail: e.detail } : {}), ...(e.paths?.length ? { paths: e.paths } : {}) })))
+    ipcOn(window.cnReading.onAsk, 'cnReading.onAsk')((id, e) => (e.type === 'mid-seen' ? onMidSeen(id, e.id) : e.type === 'mid-back' ? onMidBack(id, e.ids) : e.type === 'text' ? onAskText(id, e.delta) : onAskStep(id, { id: e.id, label: e.label, ...(e.code ? { code: e.code } : {}), status: e.status, ...(e.detail ? { detail: e.detail } : {}), ...(e.paths?.length ? { paths: e.paths } : {}) })))
   }
   if (get(pdf).loaded) return
   const [state, note, at] = await Promise.all([window.cnReading.state(pdf), window.cnReading.readNote(pdf), /\.pdf$/i.test(pdf) ? window.cnReading.readAt(pdf).catch(() => null) : null])
@@ -839,6 +844,7 @@ async function ask(pdf: string, aiId: number, p: Pending | null, text: string, p
   const { text: answer, viz, pre } = withoutVizMark(full)
   patchMsg(pdf, aiId, {
     text: answer,
+    ...midsAtEnd(pdf, aiId),
     ...(pre ? { pre: true as const } : {}),
     read: readOf(th, answer, get(pdf).note.sections, how) + formulaRead,
     ...(viz && !res.error ? { vizOk: true } : {}),
@@ -1022,10 +1028,18 @@ function roundHistory(r: Reading, side: ReadingSide): string {
 }
 
 /** 旁支里问一句：空着就是「讲讲这句」。旁支不往主对话里加东西；答完记进笔记（挂在被问那一问的回答后面） */
-export async function sendSide(pdf: string, id: string, text: string, mats: Material[] = [], mentions: Mention[] = []) {
+export async function sendSide(pdf: string, id: string, text: string, mats: Material[] = [], mentions: Mention[] = [], how?: 'queue') {
   const r = get(pdf)
   const side = sidesOf(r).find((s) => s.id === id)
-  if (!side || r.sideRunning[id] !== undefined) return
+  if (!side) return
+  const busyAi = r.sideRunning[id]
+  if (busyAi !== undefined) {
+    // 旁支在答（task-irkps）：能立即发送就插进去，只能排队、带材料、刚好答完的排在这条旁支后面
+    if (!text.trim() && !mats.length) return
+    const q: Queued = { text: text.trim(), pasted: [], ...(mats.length ? { mats } : {}), ...(mentions.length ? { mentions } : {}) }
+    if (how === 'queue' || !(await steerable(pdf, mats)) || !(await steerMsg(pdf, busyAi, id, q.text, mats))) update(pdf, (x) => ({ sideQueued: { ...x.sideQueued, [id]: [...(x.sideQueued[id] ?? []), q] } }))
+    return
+  }
   const th = r.state.threads.find((t) => t.id === side.thread)
   if (!th) return
   // 空着发：还没问过就是「讲讲这句」，问过以后不发
@@ -1073,13 +1087,19 @@ export async function sendSide(pdf: string, id: string, text: string, mats: Mate
   }
   const sofar = sidesOf(get(pdf)).find((s) => s.id === id)?.msgs.find((m) => m.id === aiId)?.text ?? ''
   const { text: full, pre } = withoutVizMark(res.text || sofar)
-  patchSideMsg(pdf, id, aiId, () => ({ text: full, ...(pre ? { pre: true as const } : {}), ...(res.error ? { error: res.error } : {}), ...changeOf(res) }))
+  patchSideMsg(pdf, id, aiId, (m) => ({ text: full, ...(m.mids?.length ? { mids: midsDone(m.mids, m.steps?.length ?? 0) } : {}), ...(pre ? { pre: true as const } : {}), ...(res.error ? { error: res.error } : {}), ...changeOf(res) }))
   if (res.commit || res.failed) window.dispatchEvent(new CustomEvent(AI_CHANGED))
   update(pdf, (x) => {
     const { [id]: _done, ...rest } = x.sideRunning
     void _done
     return { sideRunning: rest }
   })
+  // 旁支在答时排着的：答完接着发下一问（task-irkps）
+  const [next, ...more] = get(pdf).sideQueued[id] ?? []
+  if (next) {
+    update(pdf, (x) => ({ sideQueued: { ...x.sideQueued, [id]: more } }))
+    void sendSide(pdf, id, next.text, next.mats ?? [], next.mentions ?? [])
+  }
   // 记进笔记（挂在被问那一问的回答后面）：发问时开着、这一处不是「只在 AI 栏答」的
   if (!res.error && full.trim() && !noNote && !th.noNote) void noteAsk(pdf, aiId, id)
 }
@@ -1097,6 +1117,114 @@ export async function setSideNote(pdf: string, id: string, on: boolean) {
 export function stopSide(pdf: string, id: string) {
   const ai = get(pdf).sideRunning[id]
   if (ai !== undefined) void window.cnReading.stop(ai)
+}
+
+/** 旁支排着的一问：撤销拿走它（退回旁支的输入框） */
+export function dropSideQueued(pdf: string, id: string, i: number): Queued | null {
+  const q = get(pdf).sideQueued[id]?.[i]
+  if (!q) return null
+  update(pdf, (x) => ({ sideQueued: { ...x.sideQueued, [id]: (x.sideQueued[id] ?? []).filter((_, j) => j !== i) } }))
+  return q
+}
+
+/** 旁支停下：AI 还没读到的立即发送和排着的全拿走（退回旁支的输入框） */
+export function takeSideBack(pdf: string, id: string): Queued[] {
+  const ai = get(pdf).sideRunning[id]
+  const pending = ai === undefined ? [] : takePendingMids(pdf, ai, id)
+  const qs = get(pdf).sideQueued[id] ?? []
+  if (qs.length) update(pdf, (x) => ({ sideQueued: { ...x.sideQueued, [id]: [] } }))
+  return [...pending, ...qs]
+}
+
+// ---------- 立即发送（task-irkps 方向 A，和 AI 对话同一套：先插进回答「发送中」，主进程不收就退回排队） ----------
+
+/** 这份的对话现在用的那家能不能立即发送（读 PDF 的一问总给工具） */
+export async function steerable(pdf: string, mats: readonly Material[] = []): Promise<boolean> {
+  const e = (await pickNow(pdf)).pick.engine
+  return canInterject(e, { tools: true }) && midSendable(mats, canInterjectImages(e, { tools: true }))
+}
+
+/** 改一条回答（主对话或旁支 side 的）的 mids */
+function putMids(pdf: string, ai: number, side: string | null, f: (m: ReadingMsg) => ReadingMsg['mids']) {
+  if (side) return patchSideMsg(pdf, side, ai, (m) => ({ mids: f(m) }), false)
+  update(pdf, (x) => ({ state: { ...x.state, msgs: x.state.msgs.map((m) => (m.id === ai ? { ...m, mids: f(m) } : m)) } }))
+}
+
+/** 插进编号 ai 那条正在答的回答（主进程那一问是 -ai）；不收返回 false */
+async function steerMsg(pdf: string, ai: number, side: string | null, text: string, mats: Material[] = []): Promise<boolean> {
+  const mid = newMid(text, 0, mats)
+  putMids(pdf, ai, side, (m) => [...(m.mids ?? []), { ...mid, after: m.steps?.length ?? 0 }])
+  const ok = await window.cn.aiTurnInterject(-ai, { id: mid.id, text, ...(mats.length ? { mats } : {}) }).catch(() => false)
+  if (!ok) putMids(pdf, ai, side, (m) => m.mids?.filter((x) => x.id !== mid.id))
+  return ok
+}
+
+/** 主对话在答时立即发送（ReadingAi 的回车、发送键）；只能排队、刚好答完的照旧排队 */
+export async function steer(pdf: string, text: string, mentions: Mention[] = [], mats: Material[] = []) {
+  const ai = get(pdf).running
+  if (ai === null || !(await steerable(pdf, mats)) || !(await steerMsg(pdf, ai, null, text.trim(), mats))) await send(pdf, text, [], { ...(mentions.length ? { mentions } : {}), ...(mats.length ? { mats } : {}) })
+}
+
+/** 排着的一问点「立即发送」 */
+export async function sendQueuedNow(pdf: string, i: number) {
+  const q = get(pdf).queued[i]
+  const ai = get(pdf).running
+  if (!q || ai === null) return
+  update(pdf, (x) => ({ queued: x.queued.filter((_, j) => j !== i) }))
+  if (!(await steerable(pdf, q.mats)) || !(await steerMsg(pdf, ai, null, q.text, q.mats ?? []))) update(pdf, (x) => ({ queued: [...x.queued, q] }))
+}
+
+/** 旁支排着的一问点「立即发送」 */
+export async function sendSideQueuedNow(pdf: string, id: string, i: number) {
+  const ai = get(pdf).sideRunning[id]
+  const q = ai === undefined ? null : dropSideQueued(pdf, id, i)
+  if (q && (!(await steerable(pdf, q.mats)) || !(await steerMsg(pdf, ai!, id, q.text, q.mats ?? [])))) update(pdf, (x) => ({ sideQueued: { ...x.sideQueued, [id]: [...(x.sideQueued[id] ?? []), q] } }))
+}
+
+/** 停下时：AI 还没读到的那几句从回答里拿掉，变成排着的样子（退回输入框） */
+function takePendingMids(pdf: string, ai: number, side: string | null): Queued[] {
+  const out: Queued[] = []
+  putMids(pdf, ai, side, (m) => {
+    const keep = (m.mids ?? []).filter((x) => x.seen || (out.push({ text: x.text, pasted: [], ...(x.mats?.length ? { mats: x.mats } : {}) }), false))
+    return keep.length ? keep : undefined
+  })
+  return out
+}
+
+/** 找回答编号 id（主对话或旁支） */
+function midOwner(id: number): { pdf: string; side: string | null; m: ReadingMsg } | null {
+  for (const [pdf, r] of docs) {
+    const m = r.state.msgs.find((x) => x.id === id)
+    if (m) return { pdf, side: null, m }
+    for (const s of sidesOf(r)) {
+      const sm = s.msgs.find((x) => x.id === id)
+      if (sm) return { pdf, side: s.id, m: sm }
+    }
+  }
+  return null
+}
+
+/** AI 读到了那一句：泡变实、「第 N 步后」 */
+function onMidSeen(id: number, mid: string) {
+  const o = midOwner(id)
+  if (o) putMids(o.pdf, id, o.side, (m) => midSeen(m.mids, mid, m.steps?.length ?? 0))
+}
+
+/** 没来得及交给 AI 的几句：拿掉，排到最前面（主对话的 queued、旁支的 sideQueued），答完的那一下就发 */
+function onMidBack(id: number, ids: string[]) {
+  const o = midOwner(id)
+  if (!o) return
+  const back: Queued[] = (o.m.mids ?? []).filter((x) => ids.includes(x.id)).map((x) => ({ text: x.text, pasted: [], ...(x.mats?.length ? { mats: x.mats } : {}) }))
+  if (!back.length) return
+  putMids(o.pdf, id, o.side, (m) => m.mids?.filter((x) => !ids.includes(x.id)))
+  if (o.side) update(o.pdf, (x) => ({ sideQueued: { ...x.sideQueued, [o.side!]: [...back, ...(x.sideQueued[o.side!] ?? [])] } }))
+  else update(o.pdf, (x) => ({ queued: [...back, ...x.queued] }))
+}
+
+/** 这一问答完：交出去了、没回报读到的算读到了 */
+function midsAtEnd(pdf: string, ai: number): Partial<ReadingMsg> {
+  const m = get(pdf).state.msgs.find((x) => x.id === ai)
+  return m?.mids?.length ? { mids: midsDone(m.mids, m.steps?.length ?? 0) } : {}
 }
 
 /**
@@ -1168,6 +1296,9 @@ export function olderWith(pdf: string, f: (m: ReadingMsg) => boolean): number | 
 /** 停下 = 全停：正在答的停掉，排着的那一问也不发（框的那块留在待问区，字还回输入框） */
 export function stop(pdf: string) {
   const id = get(pdf).running
+  // AI 还没读到的立即发送（task-irkps）和排着的一起退回输入框
+  const pending = id === null ? [] : takePendingMids(pdf, id, null)
+  if (pending.length) update(pdf, (x) => ({ queued: [...pending, ...x.queued] }))
   update(pdf, dropQueue)
   if (id !== null) void window.cnReading.stop(id)
   // 子 Agent 做完以后主 Agent 自己接着说的那一轮：停的是它（子 Agent 不停）

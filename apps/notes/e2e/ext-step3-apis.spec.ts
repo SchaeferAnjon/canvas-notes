@@ -181,7 +181,7 @@ test('丙线第三步：本机程序通话、登录小窗、文件网址开关�
     expect(await bg(run, id, { type: 'call', path: ['extension', 'isAllowedIncognitoAccess'], args: [] })).toEqual({ ok: false })
     await row.getByRole('switch', { name: '第三步测试 允许访问文件网址' }).click()
     await expect(row.getByRole('switch', { name: '第三步测试 允许访问文件网址' })).toBeChecked()
-    // 插件重新加载了：测试拿来调插件的那个插件页面也换一个新的
+    // 插件重新载入了：测试拿来调插件的那个插件页面也换一个新的
     await run.app.evaluate(() => (globalThis as unknown as { extWin?: Electron.BrowserWindow }).extWin?.destroy())
     await expect.poll(async () => (await bg(run, id, { type: 'call', path: ['extension', 'isAllowedFileSchemeAccess'], args: [] }).catch(() => ({ ok: undefined }))).ok, { timeout: 15_000 }).toBe(true)
     await page.keyboard.press('Escape')

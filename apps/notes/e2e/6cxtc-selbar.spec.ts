@@ -171,7 +171,7 @@ async function drawPdfBox(page: Page, n: number) {
 }
 
 async function selectPdfSpan(page: Page, n: number, text: string) {
-  const span = pdfPage(page, n).locator('.textLayer span', { hasText: text })
+  const span = pdfPage(page, n).locator('.textLayer span:not(.tf)', { hasText: text })
   await span.scrollIntoViewIfNeeded()
   const sb = (await span.boundingBox())!
   await page.mouse.move(sb.x + 2, sb.y + sb.height / 2)

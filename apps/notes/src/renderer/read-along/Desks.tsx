@@ -158,11 +158,11 @@ export function DeskPanel() {
   const pairs = usePairs()
   const away = useAway()
   return (
-    <aside className="side desk-side" aria-label="书桌">
-      <ViewHead title="书桌">
-        <HeadBtn icon="add" label="将当前布局存储为书桌" onClick={() => openDeskDialog()} />
+    <aside className="side desk-side" aria-label={t('书桌')}>
+      <ViewHead title={t('书桌')}>
+        <HeadBtn icon="add" label={t('将当前布局存储为书桌')} onClick={() => openDeskDialog()} />
       </ViewHead>
-      <ul className="desk-list" aria-label="书桌">
+      <ul className="desk-list" aria-label={t('书桌')}>
         {away && <BeforeCard a={away} />}
         {desks.map((e) => (
           <DeskCard key={e.file} e={e} on={on === e.file} books={[...pairs.values()]} />

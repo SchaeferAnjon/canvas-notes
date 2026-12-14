@@ -4,7 +4,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { launch, openAi } from './app'
+import { launch, openAi, sendButton } from './app'
 
 const chat = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
 
@@ -30,7 +30,7 @@ test('回答里成段的 <invoke> 不显示、答着时也不闪；正常回答�
     const box = chat(page).getByRole('textbox', { name: '问 AI' })
     await box.fill('演漏出来的工具调用')
     await box.press('Enter')
-    await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+    await expect(sendButton(chat(page))).toBeVisible({ timeout: 30_000 })
     const msg = chat(page).getByTestId('ai-msg').last()
     await expect(msg.getByTestId('ai-step')).toHaveCount(1)
     await expect(msg.getByTestId('ai-step')).toContainText('运行命令')

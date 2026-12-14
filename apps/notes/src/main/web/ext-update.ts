@@ -7,7 +7,7 @@
  *   有新版才下载：下载、验签（要商店签名）、解包复用 chrome-store.ts 的 downloadCrx、unpackCrxTo。
  * - 什么时候：加载完过 1 分钟查一次，之后每 5 小时（Chrome 的默认值，上下浮动 20%）。没网、服务器不答就跳过，下次再查。
  * - 怎么换：新版先解到 web/extension-updates/<id>/，核对（id、版本和服务器说的一样、比现在的新）再换：旧文件夹挪进回收处
- *   （chrome-store.ts recycleOld），新的换上，记下新版本，开着的重新加载；加载不起来就换回旧版。一个插件失败不影响别的。
+ *   （chrome-store.ts recycleOld），新的换上，记下新版本，开着的重新载入；加载不起来就换回旧版。一个插件失败不影响别的。
  * - 正在用的（插件自己的页面开着：弹窗、设置页、侧边栏、开成网页标签的）先不换，每分钟看一次，不用了再换；一直在用就等下次启动，
  *   启动时加载之前先换上（applyPending）。
  * - 新版要的权限比旧版多（shared/extension-apis.ts permissionIncrease，照 Chromium 的判法）：下好、验过签、放在暂存处，但不换，

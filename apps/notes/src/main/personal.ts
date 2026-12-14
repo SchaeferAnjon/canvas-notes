@@ -3,7 +3,7 @@
  * 各功能拿「当前生效的那一份」都走这里：
  * - promptNow(id)：一段提示词现在生效的字（关了是空串；改过的是库里那份；没改过的是 shared/prompts.ts 的默认）；
  * - customFor(feature)：自定义指令带不带进这个功能（「更改」里勾的那几项），带就给原文；
- * - personalHead(feature, path)：拼在一问最前面的那几段（自定义指令、文件夹指令、记忆）和回答头「指令 N · 记忆 N」要的那张单子。
+ * - personalHead(feature, path)：拼在一问最前面的那几段（自定义指令、文件夹指令、记忆）和回答头「指令 N · 记忆 N」要的那张单子（只列用户自己的）。
  * 读文件按修改时间缓存（几个小文件，每问都读）；写都是原子写；库里这几样被外面改了（iPad 同步下来、别的编辑器）发 personal:changed，设置页当场跟上。
  * 第一次打开新版：这台 Mac 上存着的自定义指令（软件设置目录 ai/settings.json 的 prompt）和课程笔记写作规范（plugins/course-notes/spec.txt）
  * 搬进库里，原处的不删。
@@ -14,7 +14,7 @@ import { mkdir, unlink } from 'node:fs/promises'
 import { dirname, join, relative, sep } from 'node:path'
 import { atomicWrite } from '@cn/atomic'
 import type { AnswerUsed, UsedRow } from '@cn/ai-chat/host'
-import { AI_DIR, PROMPTS, promptDef, promptPath, textHash } from '../shared/prompts'
+import { AI_DIR, PROMPTS, type PromptDef, promptDef, promptPath, textHash } from '../shared/prompts'
 import {
   appendMemory,
   CUSTOM_PATH,
@@ -32,6 +32,7 @@ import {
   memoryLine,
   memoryRefusal,
   normalizePersonal,
+  ownUsed,
   type PersonalSettings,
   type PersonalSnapshot,
   type PersonalPrompt,
@@ -122,6 +123,13 @@ async function patchSettings(f: (s: PersonalSettings) => PersonalSettings) {
 
 // ---------- 提示词 ----------
 
+/** 用户改过的那份（库里有、和默认不一样）；没改过是 null。个性化页的「已修改」和回答头的「已修改」都认它 */
+function promptOwn(def: PromptDef): string | null {
+  if (def.kind !== 'edit') return null
+  const own = readRel(promptPath(def))
+  return own !== null && own !== def.text ? own : null
+}
+
 /** 一段提示词现在生效的字：关了是空串；只能查看的那几段永远是默认 */
 export function promptNow(id: string): string {
   const def = promptDef(id)
@@ -169,7 +177,8 @@ const firstLine = (s: string) => s.split('\n').map((l) => l.trim().replace(/^[-*
 
 /**
  * 一问最前面的那几段：自定义指令、文件夹指令（chat、pdf 这类有当前文档的）、记忆（AI 对话、读 PDF、iPhone / iPad），
- * 和回答头要的单子（用到的提示词照这个功能在登记表里的「用于」）
+ * 和回答头要的单子：只列用户自己的（shared/personal.ts 的 ownUsed，task-5qtcl）。内置提示词只列这个功能用到（登记表里的「用于」）、开着、用户改过的那几段，
+ * 没改过的每次都带，不列。
  */
 export function personalHead(feature: Feature, path: string | null | undefined, o: { memory?: boolean; usesLabel?: string } = {}): { text: string; used: AnswerUsed } {
   const s = personalSettings()
@@ -186,22 +195,18 @@ export function personalHead(feature: Feature, path: string | null | undefined, 
   }
   const label = o.usesLabel ?? (feature === 'chat' ? 'AI 对话' : feature === 'pdf' ? '读 PDF' : '')
   for (const p of PROMPTS) {
-    if (p.kind !== 'edit' || !label || !p.uses.includes(label)) continue
-    const text = promptNow(p.id)
-    if (!text) continue
-    rows.push({ kind: 'prompt', key: `prompt:${p.id}`, name: p.name, mod: text !== p.text, lines: [firstLine(text.replace(/^【[^】]*】\s*/, ''))] })
+    if (p.kind !== 'edit' || !label || !p.uses.includes(label) || !promptNow(p.id)) continue
+    const own = promptOwn(p)
+    if (own !== null) rows.push({ kind: 'prompt', key: `prompt:${p.id}`, name: p.name, mod: true, lines: [firstLine(own.replace(/^【[^】]*】\s*/, ''))] })
   }
-  let memories = 0
   if (o.memory !== false && s.memory.gen) {
     const list = memoriesNow().slice(-MEMORY_MAX).map((m) => m.text)
     if (list.length) {
       parts.push(memoriesLine(list))
-      memories = list.length
       rows.push({ kind: 'memory', key: 'memory', count: list.length, lines: list.slice(-3).reverse() })
     }
   }
-  const formats = PROMPTS.filter((p) => p.kind === 'format').length
-  return { text: parts.join('\n'), used: { rules: rows.filter((r) => r.kind !== 'memory').length, memories, formats, rows } }
+  return { text: parts.join('\n'), used: ownUsed(rows) }
 }
 
 // ---------- 记忆的写 ----------
@@ -323,6 +328,7 @@ export function snapshot(): PersonalSnapshot {
     custom: readRel(CUSTOM_PATH) ?? '',
     prompts: PROMPTS.filter((p) => p.kind !== 'frame').map((p) => {
       const own = p.kind === 'edit' ? readRel(promptPath(p)) : null
+      const mod = promptOwn(p)
       const st = s.prompts[p.id]
       return {
         id: p.id,
@@ -332,7 +338,7 @@ export function snapshot(): PersonalSnapshot {
         ...(p.plugin ? { plugin: p.plugin } : {}),
         text: own ?? p.text,
         def: p.text,
-        modified: own !== null && own !== p.text,
+        modified: mod !== null,
         on: st?.on !== false,
         ...(st?.at ? { at: st.at } : {}),
         stale: own !== null && !!st?.base && st.base !== textHash(p.text),

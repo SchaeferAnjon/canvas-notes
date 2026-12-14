@@ -209,12 +209,13 @@ export function setupReading(deps: ReadingDeps) {
     // MeetCaption 跳过来的（带时间 t= 或哪一场 session=）归 main/meetcaption.ts：打开那一篇、滚到那个时间点
     if (u.searchParams.has('t') || u.searchParams.has('session')) return
     const file = u.searchParams.get('file') ?? ''
-    // 画布今日「打开笔记，到这一行」：canvas-notes://open?file=<笔记>.md&line=<第几行，从 1 数>
+    // 画布今日「打开笔记，到这一行」：canvas-notes://open?file=<笔记>.md&line=<第几行，从 1 数>；ParaRead 的笔记带 create=1
     if (/\.md$/i.test(file)) {
       const w = deps.win()
       if (!w) return
       const line = Number(u.searchParams.get('line'))
-      w.webContents.send('note:openAt', { file, ...(Number.isInteger(line) && line > 0 ? { line } : {}) })
+      // create=1（ParaRead「新建这篇的笔记」）：这一篇不在、别处也找不到时就新建，和旁边的 PDF 配成一对（task-a7qv9）
+      w.webContents.send('note:openAt', { file, ...(Number.isInteger(line) && line > 0 ? { line } : {}), ...(u.searchParams.get('create') === '1' ? { create: true } : {}) })
       if (!E2E) w.show()
       return
     }

@@ -7,7 +7,7 @@ import { _electron as electron, expect, test, type Locator, type Page } from '@p
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import electronPath from 'electron'
-import { launch, noteBeside, rail, tabOn, widenRight, rmRoot } from './app'
+import { launch, noteBeside, rail, tabOn, widenRight, rmRoot, sendButton } from './app'
 import { LECTURE } from './fixtures/pdf'
 
 const PDF = '课程/线代/第3讲.pdf'
@@ -176,7 +176,7 @@ test('小框（照小样）、空着回车就地开旁支光标在旁支里、�
     await expect(sideBox(page)).toHaveAttribute('placeholder', '继续提问…')
     await expect(head.locator('.s')).toHaveText('· 为什么是基向量')
     // 问过以后：空着回车不发、发送键灰着；打了字接着问
-    const sendBtn = side(page).getByRole('button', { name: '发送' })
+    const sendBtn = sendButton(side(page))
     await expect(sendBtn).toBeDisabled()
     await sideBox(page).press('Enter')
     await page.waitForTimeout(300)
@@ -444,7 +444,7 @@ test('长回答下半截的一句开旁支：那句一直在那一块的正上�
     await expect(asked).toBeInViewport()
     await expect(sideBox(page)).toBeInViewport()
     // 问过以后空着回车不发、发送键灰着
-    await expect(side(page).getByRole('button', { name: '发送' })).toBeDisabled()
+    await expect(sendButton(side(page))).toBeDisabled()
   } finally {
     await run.close()
   }

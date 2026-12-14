@@ -2,6 +2,7 @@ import { Codicon } from '@cn/design'
 import { useKeyHandler } from '../keys'
 import { useEffect, useRef, useState } from 'react'
 import { decodeUrl, toUrl } from '../url'
+import { useAddressBar } from './address-bar'
 import { errText } from '../WebPanel'
 import { app } from '../ctx/actions'
 import { type NavState, WebView, type WebviewEl } from './WebView'
@@ -43,8 +44,9 @@ export function WebTab(props: {
   }, [wc])
   const [nav, setNav] = useState<NavState | null>(null)
   const [title, setTitle] = useState('')
-  const [address, setAddress] = useState(decodeUrl(props.url))
-  const addr = useRef<HTMLInputElement>(null)
+  // 地址栏里的字（和右栏网页同一套）：没打字时跟着网页走，打了字不冲掉
+  const bar = useAddressBar(decodeUrl(nav?.url && /^https?:/.test(nav.url) ? nav.url : props.url))
+  const addr = bar.ref
   const cb = useRef(props)
   cb.current = props
   /** 标签条右端「⋯」开着的那颗（这一页的菜单：放回右栏） */
@@ -120,14 +122,14 @@ export function WebTab(props: {
           className="addr"
           onSubmit={(e) => {
             e.preventDefault()
-            if (!address.trim()) return
-            const u = toUrl(address)
-            setAddress(decodeUrl(u))
+            if (!bar.text.trim()) return
+            const u = toUrl(bar.text)
+            bar.went(decodeUrl(u))
             void view.current?.loadURL(u).catch(() => undefined)
           }}
         >
           <Codicon name="globe" size={13} />
-          <input ref={addr} aria-label="网址" value={address} onChange={(e) => setAddress(e.target.value)} onFocus={(e) => e.currentTarget.select()} />
+          <input ref={addr} aria-label="网址" value={bar.text} onChange={bar.input.onChange} onKeyDown={bar.input.onKeyDown} onFocus={bar.input.onFocus} onBlur={bar.input.onBlur} />
           <FitChip id={wc ?? undefined} fit={fit} className="abtn" />
           <ZoomChip id={wc ?? undefined} zoom={zoom} className="abtn" />
         </form>
@@ -150,7 +152,7 @@ export function WebTab(props: {
             onNav={(n) => {
               setNav(n)
               if (/^https?:/.test(n.url)) {
-                setAddress(decodeUrl(n.url))
+                bar.follow(decodeUrl(n.url))
                 props.onUrl(n.url, title)
               }
             }}

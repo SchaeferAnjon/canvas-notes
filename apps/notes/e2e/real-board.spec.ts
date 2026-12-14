@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { launch, openAi, type Running } from './app'
+import { launch, openAi, type Running, sendButton } from './app'
 import { board, openBoard } from './fixtures/board-doc'
 
 test.skip(!process.env.CN_REAL_AI, '真 AI 才跑：CN_REAL_AI=1')
@@ -25,7 +25,7 @@ async function ask(page: Page, text: string) {
   await box.press('Enter')
   const t = Date.now()
   await expect(chat(page).getByRole('button', { name: '停止' })).toBeVisible()
-  await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 8 * 60_000 })
+  await expect(sendButton(chat(page))).toBeVisible({ timeout: 8 * 60_000 })
   const msg = chat(page).getByTestId('ai-msg').last()
   const steps = await msg.getByTestId('ai-step').allTextContents()
   const said = (await msg.locator('.txt').textContent().catch(() => '')) ?? ''

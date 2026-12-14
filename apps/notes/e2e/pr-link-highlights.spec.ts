@@ -24,7 +24,7 @@ const ai = (page: Page) => page.getByRole('complementary', { name: '边读边问
 
 /** 真鼠标在第 n 页上从含 a 的那段字的开头拖到含 b 的那段字的末尾（选字） */
 async function selectText(page: Page, n: number, a: string, b = a) {
-  const span = (t: string) => pdfPage(page, n).locator('.textLayer span', { hasText: t }).first()
+  const span = (t: string) => pdfPage(page, n).locator('.textLayer span:not(.tf)', { hasText: t }).first()
   await pdfPage(page, n).scrollIntoViewIfNeeded()
   await expect(span(a)).toBeAttached({ timeout: 15_000 })
   await span(a).scrollIntoViewIfNeeded()
@@ -66,7 +66,7 @@ test('读 PDF 划四种线：写进配对笔记、纸面上画出来、右栏按
     expect(note()).toMatch(/\n## 第 1 页 · 划的线\n- ==A linear map sends sums to sums and scalings to scalings\.== · 重点 · \[第 1 页\]\([^)]+\) <!-- cn:hl=p1-h1 k=key -->\n/)
     await expect(hlOn(page, 1).locator('[data-testid=\"pdf-hl\"][data-k="key"]').first()).toBeVisible()
     // 画的地方就是那句字：和文字层那一段上下对得上
-    const spanBox = (await pdfPage(page, 1).locator('.textLayer span', { hasText: 'A linear map sends sums' }).first().boundingBox())!
+    const spanBox = (await pdfPage(page, 1).locator('.textLayer span:not(.tf)', { hasText: 'A linear map sends sums' }).first().boundingBox())!
     const hlBox = (await hlOn(page, 1).locator('[data-testid=\"pdf-hl\"][data-k="key"]').first().boundingBox())!
     // 竖着：线的正中在那段字里；横着：左边对齐
     expect(hlBox.y + hlBox.height / 2).toBeGreaterThan(spanBox.y)

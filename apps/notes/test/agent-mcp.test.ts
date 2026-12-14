@@ -1,3 +1,4 @@
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { AgentContext } from '../src/shared/agent'
@@ -45,10 +46,15 @@ const host: ToolHost = {
       vaultCalls.push(['rename', path, name])
       return String(path).endsWith('.md') ? { from: String(path), to: `${String(name)}.md`, folder: false, relinked: ['旅行.md', '计划.md'] } : { from: String(path), to: `课程/${String(name)}`, folder: true, relinked: [] }
     },
-    move: async (path, folder) => {
-      vaultCalls.push(['move', path, folder])
-      return { from: String(path), to: `${folder ? folder + '/' : ''}${String(path).split('/').pop()}`, folder: !String(path).endsWith('.md'), relinked: ['旅行.md'] }
+    move: async (list, confirmed) => {
+      vaultCalls.push(['move', list, confirmed])
+      if (list.length >= 6 && !confirmed) return { ask: '先问用户', label: `等你点头：移动 ${list.length} 项` }
+      const moves = list.map(({ path, folder }) => ({ from: String(path), to: `${folder ? folder + '/' : ''}${String(path).split('/').pop()}`, folder: !/\.[a-z]+$/i.test(String(path)) }))
+      // 读 PDF 的那份：挂着的笔记跟着走
+      for (const m of [...moves]) if (m.from.endsWith('.pdf')) moves.push({ from: m.from.replace(/\.pdf$/, ' 笔记.md'), to: m.to.replace(/\.pdf$/, ' 笔记.md'), folder: false, hung: m.to } as (typeof moves)[number])
+      return { moves, relinked: ['旅行.md'] }
     },
+    files: async () => ['课程/讲义.pdf', '课程/讲解.html'],
     trash: async (path) => {
       vaultCalls.push(['trash', path])
       return String(path).endsWith('.md') ? { path: String(path), folder: false, files: 1, images: 2, kept: 1 } : { path: String(path), folder: true, files: 3, images: 0, kept: 0 }
@@ -168,18 +174,36 @@ describe('库里的笔记工具（全能模式关着也有）', () => {
   it('notes_list 连文件夹一起列（新建、挪动前看有哪些文件夹）', async () => {
     const r = (await call('notes_list')).text
     expect(r).toContain('文件夹：\n课程/\n课程/线代/')
+    expect(r).toContain('别的文件（PDF、HTML、图片……）：\n课程/讲义.pdf\n课程/讲解.html')
   })
 
-  it('步骤行的人话（DESIGN.v3 2.3）：新建《…》、把《…》挪进「课程」、删掉《…》（在废纸篓里能找回）；文件夹用「」，不手打中西文空格', () => {
+  it('note_move 一次传整张清单（PDF、HTML 也行）；到 6 样先问：步骤行「等你点头」、回答下面换成两颗按钮（ask: move），回给 AI 的是先问的那句', async () => {
+    vaultCalls.length = 0
+    const pdf = await runTool('note_move', { moves: [{ path: '收件箱/讲义.pdf', folder: '课程' }, { path: '收件箱/讲解.html', folder: '课程' }] }, host)
+    expect(pdf.text).toBe('挪好了 2 样：\n收件箱/讲义.pdf → 课程/讲义.pdf\n收件箱/讲解.html → 课程/讲解.html\n收件箱/讲义 笔记.md → 课程/讲义 笔记.md（挂在 课程/讲义.pdf 下面，跟着挪）\n库里1篇笔记的链接跟着改了')
+    expect(pdf.label).toBe('移动 2 项')
+    const one = await runTool('note_move', { path: '收件箱/讲义.pdf', folder: '课程' }, host)
+    expect(one.text).toBe('挪好了：收件箱/讲义.pdf → 课程/讲义.pdf；收件箱/讲义 笔记.md → 课程/讲义 笔记.md（挂在 课程/讲义.pdf 下面，跟着挪）；库里1篇笔记的链接跟着改了')
+    expect(one.label).toBe('把《讲义.pdf》移到「课程」')
+    const six = Array.from({ length: 6 }, (_, i) => ({ path: `收件箱/${i}.md`, folder: '课程' }))
+    const asked = await runTool('note_move', { moves: six }, host)
+    expect(asked).toMatchObject({ text: '先问用户', label: '等你点头：移动 6 项', ask: 'move' })
+    expect(toolLabel('note_move', { moves: six })).toBe('移动 6 项')
+    await runTool('note_move', { moves: six, confirmed: true }, host)
+    expect(vaultCalls.map((c) => c[2])).toEqual([false, false, false, true])
+    await expect(runTool('note_move', {}, host)).rejects.toThrow('缺参数')
+  })
+
+  it('步骤行的人话（DESIGN.v3 2.3）：新建《…》、把《…》移到「课程」、删除《…》（在废纸篓里能找回）；文件夹用「」，不手打中西文空格', () => {
     expect(toolLabel('note_create', { folder: '课程', title: '周报' })).toBe('新建《周报》，放进「课程」')
     expect(toolLabel('note_create', { title: '周报' })).toBe('新建《周报》，放在库的最外层')
     expect(toolLabel('note_read', { path: '课程/周报.md' })).toBe('读《周报》')
     expect(toolLabel('note_write', { path: '课程/周报.md', mode: 'append' })).toBe('在《周报》末尾加一段')
     expect(toolLabel('note_write', { path: '课程/周报.md' })).toBe('改写《周报》')
     expect(toolLabel('note_rename', { path: '课程/冰岛.md', name: '冰岛自驾' })).toBe('把《冰岛》改名为《冰岛自驾》')
-    expect(toolLabel('note_move', { path: '收件箱/冰岛.md', folder: '课程/' })).toBe('把《冰岛》挪进「课程」')
-    expect(toolLabel('note_move', { path: '收件箱/冰岛.md', folder: '' })).toBe('把《冰岛》挪到库的最外层')
-    expect(toolLabel('note_delete', { path: '冰岛.md' })).toBe('删掉《冰岛》（在废纸篓里能找回）')
+    expect(toolLabel('note_move', { path: '收件箱/冰岛.md', folder: '课程/' })).toBe('把《冰岛》移到「课程」')
+    expect(toolLabel('note_move', { path: '收件箱/冰岛.md', folder: '' })).toBe('把《冰岛》移到库的最外层')
+    expect(toolLabel('note_delete', { path: '冰岛.md' })).toBe('删除《冰岛》（在废纸篓里能找回）')
     expect(toolLabel('folder_create', { parent: '课程', name: 'ecp' })).toBe('新建文件夹「课程/ecp」')
   })
 
@@ -187,9 +211,9 @@ describe('库里的笔记工具（全能模式关着也有）', () => {
     const renamed = await runTool('note_rename', { path: '课程/ecp', name: '经济学' }, host)
     expect(renamed.label).toBe('把文件夹「课程/ecp」改名为「经济学」')
     const moved = await runTool('note_move', { path: '项目/旧', folder: '课程' }, host)
-    expect(moved.label).toBe('把文件夹「项目/旧」挪进「课程」')
+    expect(moved.label).toBe('把文件夹「项目/旧」移到「课程」')
     const gone = await runTool('note_delete', { path: '项目/旧' }, host)
-    expect(gone.label).toBe('删掉文件夹「项目/旧」（在废纸篓里能找回）')
+    expect(gone.label).toBe('删除文件夹「项目/旧」（在废纸篓里能找回）')
     expect(gone.text).toContain('移到了废纸篓：项目/旧（文件夹，里面3个文件）')
   })
 })
@@ -206,6 +230,11 @@ describe('全能模式下命令行自己的工具：步骤行的人话', () => {
     expect(stepLabel('Write', { file_path: '/private/tmp/cn/a.txt' }, root)).toEqual({ label: '写入', code: '/private/tmp/cn/a.txt' })
     expect(stepLabel('Glob', { pattern: '**/*.md' }, root)).toEqual({ label: '搜索文件', code: '**/*.md' })
     expect(stepLabel('Grep', { pattern: '矩阵' }, root)).toEqual({ label: '搜索「矩阵」' })
+    // 库在软链下面（/tmp → /private/tmp）：命令行报真实路径，照样写库里的相对路径（wejy8 子 Agent 那一行，task-irkps 第二轮）
+    const link = mkdtempSync('/tmp/cn-link-vault-')
+    if (realpathSync(link) !== link) expect(stepLabel('Write', { file_path: `${realpathSync(link)}/x/a.html` }, link)).toEqual({ label: '写入', code: 'x/a.html' })
+    else throw new Error('这台机器的 /tmp 不是软链，测不到')
+    rmSync(link, { recursive: true })
     expect(stepLabel('WebSearch', { query: '冰岛 极光 预报' }, root)).toEqual({ label: '联网搜索「冰岛 极光 预报」' })
     expect(stepLabel('WebFetch', { url: 'https://www.vedur.is/x' }, root)).toEqual({ label: '读取网页 vedur.is' })
     expect(stepLabel('Task', { description: '查资料' }, root)).toEqual({ label: '启动子 Agent：查资料' })

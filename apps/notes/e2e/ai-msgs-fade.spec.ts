@@ -6,7 +6,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { launch, openAi, openNote } from './app'
+import { launch, openAi, openNote, sendButton } from './app'
 
 const SHOTS = '/private/tmp/canvas-notes-visual/119-bug三组'
 const chat = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
@@ -38,7 +38,7 @@ test('对话长过这一格、跟着到底：上沿渐隐，最上面那一行�
       await box.press('Enter')
       await expect(chat(page).getByTestId('ai-msg')).toHaveCount(n + 1)
       await expect(chat(page).getByTestId('ai-msg').nth(n)).toContainText('结果', { timeout: 20_000 })
-      await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible()
+      await expect(sendButton(chat(page))).toBeVisible()
     }
     // 跟着到底：上面滚出去了一截，上沿渐隐
     await expect.poll(async () => (await look(page)).above).toBe(true)

@@ -9,7 +9,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { launch, openAi, openNote, pane, type Running } from './app'
+import { launch, openAi, openNote, pane, type Running, sendButton } from './app'
 import { lecturePdf } from './fixtures/pdf'
 import { armMenus, pickMenu } from './menu'
 
@@ -62,7 +62,7 @@ test('对照图 1、2：斜杠菜单不打字；AI 回答工具栏的 ⋯', asyn
     const box = chat.getByRole('textbox', { name: '问 AI' })
     await box.fill('把这周总结成三句话')
     await box.press('Enter')
-    await expect(chat.getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+    await expect(sendButton(chat)).toBeVisible({ timeout: 30_000 })
     const msg = chat.getByTestId('ai-msg').last()
     await expect(msg).not.toHaveAttribute('aria-busy')
     const row = msg.getByTestId('ai-ans-acts')

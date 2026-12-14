@@ -22,7 +22,9 @@ import { flushSync } from 'react-dom'
 import type { Root } from 'react-dom/client'
 import { guardedRoot } from '../crash/root'
 import type { AiPick, EngineInfo } from '@cn/ai-engines/shared'
-import { convPick, hasEffort } from '@cn/ai-engines/shared'
+import { convPick, ENGINE_LABEL, hasEffort } from '@cn/ai-engines/shared'
+import { chatSideSteer, chatSideWays, steerCan } from '../ai-steer'
+import { sideMids, sideNext, sideSteer, sideTurnEnd, sideTurnStart, sideWays, useSideSteer } from './side-steer'
 import { titleOf } from '../../shared/layout'
 import type { Material } from '../../shared/materials'
 import { useConvPick } from '@cn/ai-chat/composer'
@@ -515,7 +517,7 @@ function msgsOf(b: DocAiBlock | undefined, side: number, pend: Pend[], head: num
   }
   for (const p of pend.filter((x) => x.head === head && x.side === side)) {
     out.push({ id: id++, role: 'user', text: p.q, ...(p.mats?.length ? { mats: p.mats } : {}) })
-    out.push({ id: id++, role: 'ai', text: p.a, ...(p.error ? { error: p.error } : {}) })
+    out.push({ id: id++, role: 'ai', text: p.a, ...(p.error ? { error: p.error } : {}), ...(sideMids(p.id) ? { mids: sideMids(p.id)! } : {}) })
   }
   return out
 }
@@ -531,7 +533,7 @@ function chatMsgsOf(b: DocAiBlock, item: Item): SideMsgView[] {
   return msgs.map((m, i) => {
     const own = m.role === 'ai' ? byRef.get(m.id) : msgs[i + 1]?.role === 'ai' ? byRef.get(msgs[i + 1]!.id) : undefined
     const text = own ? (m.role === 'ai' ? own.a : own.q) : (m.text ?? '')
-    return { id: m.id, role: m.role, text, ...(m.error ? { error: m.error } : {}), ...(m.mats ? { mats: m.mats } : {}), ...(m.engine ? { engine: m.engine } : {}), ...(m.steps ? { steps: m.steps } : {}) }
+    return { id: m.id, role: m.role, text, ...(m.error ? { error: m.error } : {}), ...(m.mats ? { mats: m.mats } : {}), ...(m.engine ? { engine: m.engine } : {}), ...(m.steps ? { steps: m.steps } : {}), ...(m.mids ? { mids: m.mids } : {}) }
   })
 }
 
@@ -568,6 +570,8 @@ function DocSide({ view }: { view: EditorView }): ReactNode {
     if (link) C.setPick(link.key, p)
     else void window.cn.aiChatSetPick(place, p)
   }, (t) => app().notice(t))
+  // 写在文件里的那种旁支插进去的、排着的变了：重画（task-irkps 第二轮）
+  useSideSteer()
   if (!open || !b0) return null
   const b = b0
   const items = itemsOf(view.state, b, st.chat)
@@ -580,7 +584,12 @@ function DocSide({ view }: { view: EditorView }): ReactNode {
   const nameAt = (i: number) => itemName(path, b, items[i], items[i]?.quote ?? open.quote, st.pend, open.head, i)
   const msgs = item?.chat ? chatMsgsOf(b, item) : msgsOf(b, oi, st.pend, open.head)
   const chatRun = item?.chat ? C.sideRunning(item.chat.id) : undefined
-  const running = item?.chat ? chatRun !== undefined : st.pend.some((p) => p.head === open.head && p.side === oi && p.running)
+  /** 写在文件里的那种：在答的那一问的编号（立即发送交给它） */
+  const docRun = item?.chat ? undefined : st.pend.find((p) => p.head === open.head && p.side === oi && p.running)?.id
+  const running = item?.chat ? chatRun !== undefined : docRun !== undefined
+  // 在答时的两种发法（task-irkps 第二轮，和右栏 AI 对话的旁支同一套）：问进那段对话的走 ai-chats，写在文件里的记在 side-steer
+  const can = steerCan(cp.pick.engine, ENGINE_LABEL[cp.pick.engine])
+  const dkey = docKey(path, open.head, oi)
   const all = st.blocks.flatMap((x) => {
     const h = lineFrom(view.state, x.head)
     return itemsOf(view.state, x, st.chat).map((s, i) => {
@@ -604,9 +613,12 @@ function DocSide({ view }: { view: EditorView }): ReactNode {
       picks={cp.picks}
       onSend={(text, mats, mentions) => {
         const how = { engine: cp.pick.engine, req: cp.req, label: cp.label }
+        if (item?.chat && chatSideSteer(item.chat.id, text, mats, can)) return
+        if (docRun !== undefined) return sideSteer(dkey, docRun, text, mats, can)
         if (toChat && link) void sendChat(view, open, item, link, text, mats, how, mentions)
         else void send(view, { ...open, side: oi }, text, mats, how, mentions)
       }}
+      ways={item?.chat ? chatSideWays(item.chat.id, can) : sideWays(dkey, docRun, can)}
       onStop={() => {
         if (chatRun !== undefined) return void window.cn.aiTurnStop(chatRun)
         const p = st.pend.find((x) => x.head === open.head && x.side === oi && x.running)
@@ -696,6 +708,9 @@ async function sendChat(view: EditorView, open: Open, item: Item | undefined, li
     noteAt: sw.side ? { path } : null,
     newId: () => ++msgSeq,
   })
+  // 在答时排着的（task-irkps 第二轮）：答完接着在这条旁支里问
+  const nx = C.takeAsk(`side:${id}`)
+  if (nx) await sendChat(view, { ...open, chat: id }, item, link, nx.text, nx.mats, how)
 }
 
 // ---------------------------------------------------------------- 问：交给 ai:side，答好了写进文档
@@ -705,7 +720,17 @@ const asking = new Map<number, EditorView>()
 let listening = false
 let askSeq = Date.now() * 10
 
+/** 写在文件里的那种旁支在 side-steer 里的 key */
+const docKey = (path: string, head: number, side: number) => `doc:${path}:${head}:${side}`
+
 async function send(view: EditorView, open: Open, text: string, mats: Material[], how: { engine: AiPick['engine']; req: { model?: string; effort?: string } }, mentions: Mention[] = []) {
+  await sendOnce(view, open, text, mats, how, mentions)
+  // 在答时排着的（task-irkps 第二轮）：答完接着问
+  const nx = sideNext(docKey(view.state.facet(editorHost).path(), open.head, open.side))
+  if (nx && view.dom.isConnected) await send(view, open, nx.text, nx.mats, how)
+}
+
+async function sendOnce(view: EditorView, open: Open, text: string, mats: Material[], how: { engine: AiPick['engine']; req: { model?: string; effort?: string } }, mentions: Mention[] = []) {
   const st = view.state.field(field)
   const b = st.blocks.find((x) => lineFrom(view.state, x.head) === open.head)
   if (!b || st.pend.some((p) => p.head === open.head && p.side === open.side && p.running)) return
@@ -723,6 +748,7 @@ async function send(view: EditorView, open: Open, text: string, mats: Material[]
   const title = titleOf(path)
   const id = ++askSeq
   asking.set(id, view)
+  sideTurnStart(id, docKey(path, open.head, open.side))
   const target = done.length ? { quote: open.quote, first: done[0]!.q } : null
   view.dispatch({ effects: pendAdd.of({ id, head: open.head, side: open.side, quote: open.quote, q, ...(mats.length ? { mats } : {}), a: '', running: true, target }) })
   // 讲解块没有会话：新会话，那段讲解（和这条旁支已经问过的）放在第一问前面；上面那一问（视频框一块问的疑惑）也带上
@@ -746,6 +772,7 @@ async function send(view: EditorView, open: Open, text: string, mats: Material[]
     how,
   })
   asking.delete(id)
+  sideTurnEnd(id)
   const pend = view.state.field(field, false)?.pend.find((p) => p.id === id)
   const answer = (res.text || pend?.a || '').trim()
   // 标签关了（编辑器没了）：直接写进文件（这一问不丢）

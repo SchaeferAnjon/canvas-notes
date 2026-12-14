@@ -18,7 +18,7 @@ import { when } from '../../shared/when'
 import { ASKED } from '../../shared/web-notes'
 import { parseCallout } from '../callout'
 import { CardBody, classify, domainOf, TODO } from '../CardBody'
-import { Attached, inline, Markdown, reviewTag } from '../md-render'
+import { Attached, cellInline, inline, Markdown, reviewTag } from '../md-render'
 import { embedImageSrc, imageSrc } from '../md-widgets'
 import { isVizUrl, vizFrame } from '../viz-embed'
 import { vaultUrl } from '../reading/html-frame'
@@ -780,7 +780,7 @@ function MiniTable(props: { head: string[]; rows: ReactNode[][]; right?: boolean
         <tr>
           {props.head.map((h, j) => (
             <th key={j} className={cellCls(j)}>
-              {typeof h === 'string' ? inline(h, 'h' + j) : h}
+              {typeof h === 'string' ? cellInline(h, 'h' + j) : h}
             </th>
           ))}
         </tr>
@@ -790,7 +790,7 @@ function MiniTable(props: { head: string[]; rows: ReactNode[][]; right?: boolean
           <tr key={i}>
             {props.head.map((_, j) => (
               <td key={j} className={cellCls(j, props.cls?.(j))}>
-                {typeof r[j] === 'string' ? inline(r[j] as string, `${i}-${j}`) : r[j]}
+                {typeof r[j] === 'string' ? cellInline(r[j] as string, `${i}-${j}`) : r[j]}
               </td>
             ))}
           </tr>

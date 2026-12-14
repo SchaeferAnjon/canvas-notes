@@ -10,6 +10,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { acts, launch, leftView, openAi, tabOn, type Running } from './app'
+import { visibleHan } from './visible-han'
 
 const DIR = process.env.CN_SHOTS ?? ''
 test.skip(!DIR, '只在 CN_SHOTS 给了时截图')
@@ -41,7 +42,7 @@ async function shot(run: Running, name: string) {
   const { page } = run
   await page.waitForTimeout(500)
   await page.screenshot({ path: join(DIR, `${name}.png`) })
-  const m = await page.evaluate(measure)
+  const m = { ...(await page.evaluate(() => ({ w: innerWidth, h: innerHeight }))), ...(await page.evaluate(visibleHan)) }
   writeFileSync(join(DIR, `${name}.json`), JSON.stringify(m, null, 1))
   if (!MAP.length) return
   const mine = MAP.filter((x) => x.screen === name || name === `${x.screen}-下`)
@@ -200,38 +201,6 @@ function swapText({ map, dry }: { map: Swap[]; dry: boolean }) {
   pe.remove()
   ;(window as unknown as { __utaUndo: () => void }).__utaUndo = () => undo.reverse().forEach((f) => f())
   return { hits }
-}
-
-function measure() {
-  const HAN = /\p{Script=Han}/u
-  const items: { text: string; box: number[]; kind: string }[] = []
-  const vis = (r: DOMRect) => r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth
-  const box = (r: DOMRect) => [r.x, r.y, r.width, r.height].map((v) => Math.round(v))
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-    const t = (n.textContent ?? '').replace(/\s+/g, ' ').trim()
-    if (!t || !HAN.test(t)) continue
-    const el = n.parentElement!
-    if (el.closest('.cm-content, .ProseMirror, [contenteditable="true"]')) continue
-    const cs = getComputedStyle(el)
-    if (cs.visibility === 'hidden' || cs.display === 'none' || Number(cs.opacity) === 0) continue
-    const rg = document.createRange()
-    rg.selectNodeContents(n)
-    const r = rg.getBoundingClientRect()
-    if (!vis(r)) continue
-    items.push({ text: t, box: box(r), kind: 'text' })
-  }
-  for (const el of document.querySelectorAll<HTMLInputElement>('[placeholder]')) {
-    const r = el.getBoundingClientRect()
-    if (vis(r) && HAN.test(el.placeholder)) items.push({ text: el.placeholder, box: box(r), kind: 'placeholder' })
-  }
-  const tips = new Set<string>()
-  for (const el of document.querySelectorAll<HTMLElement>('[title], [aria-label]')) {
-    const r = el.getBoundingClientRect()
-    if (!vis(r)) continue
-    for (const v of [el.getAttribute('title'), el.getAttribute('aria-label')]) if (v && HAN.test(v)) tips.add(v)
-  }
-  return { w: innerWidth, h: innerHeight, items, tips: [...tips] }
 }
 
 /** 系统菜单（测试模式下记在 cnHeldMenu）：菜单项、分隔线、子菜单写进 <名字>.menu.json */

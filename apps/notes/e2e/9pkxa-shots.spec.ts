@@ -5,7 +5,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { launch, openAi, openNote, type Running } from './app'
+import { launch, openAi, openNote, type Running, sendButton } from './app'
 import { EXPLAIN_RULE, textHash } from '../src/shared/prompts'
 
 const SHOTS = process.env.CN_SHOTS
@@ -125,7 +125,7 @@ for (const [tone, skin] of [
       await box.fill('用大白话讲讲间隔最大化')
       await box.press('Enter')
       await expect(chat(page).getByTestId('ai-remembered')).toBeVisible({ timeout: 30_000 })
-      await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+      await expect(sendButton(chat(page))).toBeVisible({ timeout: 30_000 })
       const col0 = page.locator('.win .dcol').filter({ has: page.getByTestId('dtab-ai') })
       const b0 = (await col0.boundingBox())!
       await winShot(run, `修后-回答已记住-${tone}.png`, { x: Math.round(b0.x), y: Math.round(b0.y), width: Math.round(b0.width), height: Math.round(b0.height) })

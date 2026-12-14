@@ -15,7 +15,7 @@ export interface MobileAiDevice {
   full: boolean
 }
 
-/** 正在等手机点头的一步（Mac 右栏显示）：哪台设备、「等你点头：删掉《甲》」 */
+/** 正在等手机点头的一步（Mac 右栏显示）：哪台设备、「等你点头：删除《甲》」 */
 export interface MobileAiWaiting {
   device: string
   kind: string

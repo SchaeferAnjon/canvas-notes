@@ -17,6 +17,7 @@ import { PairChip } from './web/PairChip'
 import { fitShown, useFit, useSiteZoom } from './web/web-zoom'
 import { sameZoom } from '../shared/web-zoom'
 import { useOmnibox } from './web/Omnibox'
+import { useAddressBar } from './web/address-bar'
 import { BAR, BookmarksBar } from './web/BookmarksBar'
 import { ExtensionsPanel } from './web/ExtensionsPanel'
 import { ExtSidePanel } from './web/ExtSidePanel'
@@ -33,6 +34,7 @@ import { folderLabel } from './vault-name'
 import { targetNow } from './web-notes/flow'
 import { anchorOf } from './pop-place'
 import { t as tNow } from '../shared/i18n'
+import { useT } from './i18n'
 import { ProfileMenu } from './web/ProfileMenu'
 import { activate, closeTab, EMPTY as EMPTY_TABS, followOwner, gatherGroups, loadWebTabs, moveTab, newTabId, openOrSwitch, openTab, saveWebTabs, updateTab, type WebTabs } from './web/web-tabs'
 import { VTabs } from './web/VTabs'
@@ -133,6 +135,7 @@ export function WebPanel(props: {
 }) {
   /** 写在界面上的键照命令表（改了跟着变） */
   const K = useKeys()
+  const t = useT()
   // 设置 › 一般「打开时回到上次的样子」关着：右栏网页不接上次开着的标签
   const [st, setSt] = useState<WebTabs>(() => (appSettings().general.reopen ? loadWebTabs((why) => dropped('webtabs', why)) : EMPTY_TABS))
   /**
@@ -158,19 +161,15 @@ export function WebPanel(props: {
   /** 主进程等着的新标签：标签 id → 请求号 */
   const pending = useRef(new Map<string, number>())
   const [nav, setNav] = useState<Record<string, NavState>>({})
-  const [address, setAddress] = useState('')
   /**
    * 地址栏回车后、网页还没真去到那里的标签：标签 id → 要去的网址和等没等到它开始载入。
    * 第一次去网站时要等拦广告规则（最多 3 秒），这期间网页那边什么事件都没有：地址栏留着这个网址、重新载入的图标转着
    */
   const [going, setGoing] = useState<Record<string, { url: string; started: boolean }>>({})
-  /** 地址框有焦点时显示完整网址 */
-  const [addrFocus, setAddrFocus] = useState(false)
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([])
   const [menu, setMenu] = useState<Menu>(null)
   const [importing, setImporting] = useState(false)
   const clipping = useClipBusy() === 'text'
-  const addr = useRef<HTMLInputElement>(null)
   const root = useRef<HTMLElement>(null)
   /** 网页叠放的那一格：AI 在网页里动手时外圈画在它上面 */
   const stack = useRef<HTMLDivElement>(null)
@@ -200,6 +199,9 @@ export function WebPanel(props: {
   const activeWc = active ? wcIds[active.id] : undefined
   /** 当前的 http(s) 网页（新标签页、插件页面不算）：星星、剪藏、在中间开成一页、AI、插件都只管它 */
   const webUrl = active && /^https?:/.test(active.url) ? active.url : ''
+  // 地址栏里的字（和中间栏宽网页同一套）；有焦点时显示完整网址
+  const bar = useAddressBar(webUrl ? decodeUrl(webUrl) : '')
+  const { ref: addr, text: address, focused: addrFocus, edited: addrEdited } = bar
   const page = useMemo(() => (webUrl && activeWc !== undefined ? { wcId: activeWc, url: webUrl, title: active!.title } : null), [webUrl, active?.title, activeWc])
   // 这个网站的剪藏去处（整页剪藏也照它；引号按钮的提示照它写）
   useTargets()
@@ -306,24 +308,14 @@ export function WebPanel(props: {
   // 当前网页换了：地址栏、AI 看得到的网址、插件的「当前标签」、拖图片的来源
   // 地址栏里打过字时，网页那边的载入、跳转都不改地址栏，像 Chrome；换了标签才换。点进去还没打字时照常跟上，
   // 换完重新全选——不然值被换掉、全选没了、光标跑到末尾，接着打的字就接在旧网址后面（「…/web/shelfhttp://…」）
-  const addrEdited = useRef(false)
   const shownTab = useRef<string | null>(null)
   useEffect(() => {
     // 还没有标签时打的字（刚打开右栏，自己开的新标签页随后才出来）也算同一个
     const sameTab = shownTab.current === null || shownTab.current === (active?.id ?? null)
     shownTab.current = active?.id ?? null
-    const focused = document.activeElement === addr.current
     // 打过字（或还没有标签时就在打）才不冲掉；点进去还没打字时照常跟上网页，换完重新全选，接着打的字替换它
-    const typing = sameTab && focused && (addrEdited.current || (!webUrl && !!addr.current?.value))
-    if (!typing) {
-      // Chrome 插件自己的页面（设置页）：地址栏写它的网址
-      const next = webUrl ? decodeUrl(webUrl) : activeGoing ? decodeUrl(activeGoing.url) : active?.url.startsWith('chrome-extension://') ? active.url : ''
-      setAddress(next)
-      if (focused && addr.current) {
-        addr.current.value = next
-        addr.current.select()
-      }
-    }
+    // Chrome 插件自己的页面（设置页）：地址栏写它的网址
+    bar.follow(webUrl ? decodeUrl(webUrl) : activeGoing ? decodeUrl(activeGoing.url) : active?.url.startsWith('chrome-extension://') ? active.url : '', sameTab)
     cb.current.onUrl(webUrl || null)
     setCurrentPage(webUrl ? { url: webUrl, title: active!.title } : null)
   }, [active?.id, webUrl, active?.title, activeGoing?.url])
@@ -390,7 +382,7 @@ export function WebPanel(props: {
     const tab = s.tabs[i]
     if (!tab) return
     const last = s.tabs.length === 1
-    const title = (!tab.url || tab.url === newtabUrl ? '' : tab.title) || (/^https?:/.test(tab.url) ? hostOf(tab.url) : '新标签页')
+    const title = (!tab.url || tab.url === newtabUrl ? '' : tab.title) || (/^https?:/.test(tab.url) ? hostOf(tab.url) : tNow('新标签页'))
     close(id)
     if (last) cb.current.onClose()
     cb.current.onClosedTab({
@@ -485,8 +477,7 @@ export function WebPanel(props: {
   function go(input: string) {
     const u = toUrl(input)
     if (active) touchAt.current.set(active.id, Date.now())
-    addrEdited.current = false
-    setAddress(decodeUrl(u))
+    bar.went(decodeUrl(u))
     const w = active ? views.current.get(active.id) : undefined
     if (active && w) setGoing((g) => ({ ...g, [active.id]: { url: u, started: false } }))
     if (w) w.go(u)
@@ -671,7 +662,7 @@ export function WebPanel(props: {
     const p = await props.pageNow.current?.()
     setLost(null)
     if (p) reportPos(p)
-    props.onNotice('好，以后从这里接着读')
+    props.onNotice(tNow('好，以后从这里接着读'))
   }
 
   async function doImport(id: string) {
@@ -851,7 +842,7 @@ export function WebPanel(props: {
   useEffect(() => {
     if (foldSeen.current === top.fold) return
     foldSeen.current = top.fold
-    cb.current.onNotice(top.fold ? '顶上收成一行 · 记住了，下次打开还是这样' : '顶上展开 · 记住了')
+    cb.current.onNotice(top.fold ? tNow('顶上收成一行 · 记住了，下次打开还是这样') : tNow('顶上展开 · 记住了'))
   }, [top.fold])
   // 框好一块（网页报来）：开问框；换了网页标签，开着的问框收起
   const boxEv = useBoxEvent()
@@ -890,7 +881,7 @@ export function WebPanel(props: {
     const notes = pairedNotes(t.url, pairsMap).sort((a, b) => titleOf(a).localeCompare(titleOf(b), 'zh'))
     if (!notes.length) return null
     const names = notes.map((n) => `《${titleOf(n)}》`)
-    const tip = notes.length === 1 ? `打开配对的笔记${names[0]}` : `打开配对的笔记：${names.join('')}`
+    const tip = notes.length === 1 ? tNow('打开配对的笔记{name}', { name: names[0]! }) : tNow('打开配对的笔记：{names}', { names: names.join('') })
     const open = (n: string) => {
       keepTab.current = { id: t.id, at: Date.now() }
       setSt((s) => activate(s, t.id, cb.current.owner))
@@ -908,11 +899,11 @@ export function WebPanel(props: {
     center && webUrl && active
       ? pairOf(center) && inBook(pairOf(center)!, webUrl)
         ? { label: unpairLabel(center), icon: 'close' as const, run: () => void unpairNote(center) }
-        : { label: '和中间这篇配成一对…', icon: 'link' as const, run: () => moreRef.current && openPairPop(center, { url: webUrl, title: active.title }, moreRef.current, 'right') }
+        : { label: tNow('和中间这篇配成一对…'), icon: 'link' as const, run: () => moreRef.current && openPairPop(center, { url: webUrl, title: active.title }, moreRef.current, 'right') }
       : null
 
   /** 标签上写的名字：新标签页在去网址时写要去的域名；没有标题的写域名 */
-  const tabName = (t: { id: string; url: string; title: string }) => (!t.url || t.url === newtabUrl ? (going[t.id] ? hostOf(going[t.id]!.url) : '') : t.title) || (/^https?:/.test(t.url) ? hostOf(t.url) : '新标签页')
+  const tabName = (t: { id: string; url: string; title: string }) => (!t.url || t.url === newtabUrl ? (going[t.id] ? hostOf(going[t.id]!.url) : '') : t.title) || (/^https?:/.test(t.url) ? hostOf(t.url) : tNow('新标签页'))
   const tabIcon = (t: { url: string }, size = 14) => (/^https?:/.test(t.url) ? <Favicon url={t.url} size={size} /> : <Codicon name="globe" size={size - 1} />)
   /** 地址块不在打字时盖一层：域名（灰）+ 标题，和 Safari 的紧凑标签一样；去网址的路上、新标签页时就是输入框本身 */
   const disp = !addrFocus && !!webUrl && !activeGoing && !!active
@@ -952,7 +943,7 @@ export function WebPanel(props: {
     return {
       top: [
         {
-          label: '在下方新建标签页',
+          label: tNow('在下方新建标签页'),
           run: () => {
             const nid = newTabId()
             cb.current.onShow()
@@ -963,15 +954,15 @@ export function WebPanel(props: {
         },
       ],
       rest: [
-        { label: '重新载入', accel: accelFor('web-reload'), enabled: !!srcOf(t), run: () => views.current.get(id)?.reload() },
-        { label: '复制标签页', enabled: !!t.url, run: () => setSt((s) => openTab(s, t.url, { owner: cb.current.owner, after: id })) },
-        { label: muted ? '取消网站静音' : '将网站静音', enabled: web, run: () => toggleMute(id) },
-        { label: '在中间开成一页', enabled: web, run: () => openWide(id) },
-        { label: '拷贝链接', enabled: web, run: () => copy(decodeUrl(t.url)) },
+        { label: tNow('重新载入'), accel: accelFor('web-reload'), enabled: !!srcOf(t), run: () => views.current.get(id)?.reload() },
+        { label: tNow('复制标签页'), enabled: !!t.url, run: () => setSt((s) => openTab(s, t.url, { owner: cb.current.owner, after: id })) },
+        { label: muted ? tNow('取消网站静音') : tNow('将网站静音'), enabled: web, run: () => toggleMute(id) },
+        { label: tNow('在中间开成一页'), enabled: web, run: () => openWide(id) },
+        { label: tNow('拷贝链接'), enabled: web, run: () => copy(decodeUrl(t.url)) },
         '-',
-        { label: '关闭标签页', accel: accelFor('close'), run: () => closeByUser(id) },
-        { label: '关闭其他标签页', enabled: tabs.length > 1, run: () => closeMany(tabs.filter((x) => x.id !== id).map((x) => x.id)) },
-        { label: '关闭下方的标签页', enabled: i < tabs.length - 1, run: () => closeMany(tabs.slice(i + 1).map((x) => x.id)) },
+        { label: tNow('关闭标签页'), accel: accelFor('close'), run: () => closeByUser(id) },
+        { label: tNow('关闭其他标签页'), enabled: tabs.length > 1, run: () => closeMany(tabs.filter((x) => x.id !== id).map((x) => x.id)) },
+        { label: tNow('关闭下方的标签页'), enabled: i < tabs.length - 1, run: () => closeMany(tabs.slice(i + 1).map((x) => x.id)) },
       ],
     }
   }
@@ -979,7 +970,7 @@ export function WebPanel(props: {
   return (
     <aside
       className={`right web w-${width}` + (tiny ? ' w-tiny' : '') + (top.fold ? ' folded' : '')}
-      aria-label="网页"
+      aria-label={t('网页')}
       hidden={props.hidden}
       ref={root}
       // 中间也开着网页（插件设置页这类）时，点回右栏、在右栏打字：右栏这一页又是插件眼里的当前标签（tabs.query、tabCapture 认它）
@@ -989,13 +980,13 @@ export function WebPanel(props: {
       {top.fold ? (
         /* 收起（原型 A2，32 高）：‹、当前网页的标题（点它展开）、视频页的两颗图标和时刻数；时间轴是这一行底边一根线。
            别的网页在左边竖排标签条里看得见，不再写「+N 个标签页」（task-xk3cn 要定的第 3 件） */
-        <div className="wrow wfolded" data-testid="web-top-folded" role="toolbar" aria-label="网页（收起）">
-          <button className="wib" aria-label="后退" data-tip="后退" data-side="below" disabled={!activeNav?.back} onClick={() => active && (touchAt.current.set(active.id, Date.now()), views.current.get(active.id)?.goBack())}>
+        <div className="wrow wfolded" data-testid="web-top-folded" role="toolbar" aria-label={t('网页（收起）')}>
+          <button className="wib" aria-label={t('后退')} data-tip={t('后退')} data-side="below" disabled={!activeNav?.back} onClick={() => active && (touchAt.current.set(active.id, Date.now()), views.current.get(active.id)?.goBack())}>
             <Codicon name="chevron-left" size={16} />
           </button>
-          <button className="wfold-ti" data-testid="web-fold-title" data-tip="点开：地址、标签、视频条都出来" data-side="below" onClick={() => setTopFold(false)}>
+          <button className="wfold-ti" data-testid="web-fold-title" data-tip={t('点开：地址、标签、视频条都出来')} data-side="below" onClick={() => setTopFold(false)}>
             {active ? tabIcon(active, 12) : <Codicon name="globe" size={12} />}
-            <span className="ti truncate">{active ? tabName(active) : '新标签页'}</span>
+            <span className="ti truncate">{active ? tabName(active) : t('新标签页')}</span>
           </button>
           {page && <VideoFoldTools wcId={page.wcId} />}
           {page && <VideoHair wcId={page.wcId} />}
@@ -1003,13 +994,13 @@ export function WebPanel(props: {
       ) : (
         /* 展开（34 高，照 Chrome 那一排，task-xk3cn 做法 1）：‹ › ↻ · 地址框（网站信息、网址、配对小牌、放大镜、星标）· 彩色插件一排（我们的在前、Chrome 插件在后）· 拼图 · ⋯ */
         <div className="wrow wrow1" data-testid="web-row1">
-          <button className="wib" aria-label="后退" data-tip="后退" data-side="below" disabled={!activeNav?.back} onClick={() => active && (touchAt.current.set(active.id, Date.now()), views.current.get(active.id)?.goBack())}>
+          <button className="wib" aria-label={t('后退')} data-tip={t('后退')} data-side="below" disabled={!activeNav?.back} onClick={() => active && (touchAt.current.set(active.id, Date.now()), views.current.get(active.id)?.goBack())}>
             <Codicon name="chevron-left" size={16} />
           </button>
-          <button className="wib" aria-label="前进" data-tip="前进" data-side="below" disabled={!activeNav?.forward} onClick={() => active && (touchAt.current.set(active.id, Date.now()), views.current.get(active.id)?.goForward())}>
+          <button className="wib" aria-label={t('前进')} data-tip={t('前进')} data-side="below" disabled={!activeNav?.forward} onClick={() => active && (touchAt.current.set(active.id, Date.now()), views.current.get(active.id)?.goForward())}>
             <Codicon name="chevron-right" size={16} />
           </button>
-          <button className="wib" aria-label="重新载入" data-tip="重新载入" data-side="below" disabled={!active || !srcOf(active)} onClick={() => active && views.current.get(active.id)?.reload()}>
+          <button className="wib" aria-label={t('重新载入')} data-tip={t('重新载入')} data-side="below" disabled={!active || !srcOf(active)} onClick={() => active && views.current.get(active.id)?.reload()}>
             <Codicon name="refresh" size={15} className={activeNav?.loading || activeGoing ? 'spin' : ''} />
           </button>
           {/* 地址框（横排标签拿掉以后单独一块，网页标签在左边竖排标签条里，task-xk3cn） */}
@@ -1030,7 +1021,7 @@ export function WebPanel(props: {
           >
             {/* 左边「查看网站信息」：连接是否安全（照 Chrome 地址框左边那颗）；新标签页上是一颗放大镜 */}
             {webUrl ? (
-              <button type="button" ref={siteRef} className={'ainfo' + (menu === 'site' ? ' on' : '')} aria-label="查看网站信息" data-tip="查看网站信息" data-side="below" aria-haspopup="dialog" aria-expanded={menu === 'site'} onClick={() => setMenu(menu === 'site' ? null : 'site')}>
+              <button type="button" ref={siteRef} className={'ainfo' + (menu === 'site' ? ' on' : '')} aria-label={t('查看网站信息')} data-tip={t('查看网站信息')} data-side="below" aria-haspopup="dialog" aria-expanded={menu === 'site'} onClick={() => setMenu(menu === 'site' ? null : 'site')}>
                 <Codicon name={https ? 'settings' : 'warning'} size={13} />
               </button>
             ) : (
@@ -1041,41 +1032,21 @@ export function WebPanel(props: {
             {/* 不在打字时盖一层域名 + 标题（输入框里还是域名和路径，不写 http://）；点进去是完整网址、全选，⌘L 也行 */}
             <input
               ref={addr}
-              aria-label="网址"
-              placeholder="输入网址或要搜的词"
+              aria-label={t('网址')}
+              placeholder={t('输入网址或要搜的词')}
               value={addrFocus ? address : address.replace(/^https?:\/\//, '')}
-              onChange={(e) => ((addrEdited.current = true), setAddress(e.target.value))}
-              onKeyDown={(e) => {
-                if (omni.key(e)) return
-                // esc：打的字不要了，还原成正在看的网址并全选（和浏览器一样）；没打字时再按 esc 离开地址栏
-                if (e.key !== 'Escape' || e.nativeEvent.isComposing) return
-                e.preventDefault()
-                const el = e.currentTarget
-                if (!addrEdited.current) return el.blur()
-                addrEdited.current = false
-                const now = webUrl ? decodeUrl(webUrl) : ''
-                el.value = now
-                setAddress(now)
-                el.select()
-              }}
-              onFocus={(e) => {
-                // 先当场换成完整网址再全选，React 重画时值不变，选区和接着打的字都不会被冲掉
-                e.currentTarget.value = address
-                e.currentTarget.select()
-                setAddrFocus(true)
-              }}
-              onBlur={() => {
-                // 没打字就离开：补回现在的网址（有焦点时没跟着网页更新）
-                if (!addrEdited.current) setAddress(webUrl ? decodeUrl(webUrl) : '')
-                addrEdited.current = false
-                setAddrFocus(false)
-              }}
+              onChange={bar.input.onChange}
+              // esc：打的字不要了，还原成正在看的网址并全选（和浏览器一样）；没打字时再按 esc 离开地址栏
+              onKeyDown={(e) => omni.key(e) || bar.input.onKeyDown(e)}
+              onFocus={bar.input.onFocus}
+              // 没打字就离开：补回现在的网址（有焦点时没跟着网页更新）
+              onBlur={bar.input.onBlur}
               data-side="below"
               onMouseOver={(e) => {
                 const el = e.currentTarget
                 // 两行：网址一行，「点一下改地址」一行，键帽在它后面（task-4emge 设计复审）
                 const key = K('web-address')
-                if (!addrFocus && address) el.dataset.tip = `${address}\n点一下改地址`
+                if (!addrFocus && address) el.dataset.tip = `${address}\n${tNow('点一下改地址')}`
                 else delete el.dataset.tip
                 if (key) el.dataset.key = key
                 else delete el.dataset.key
@@ -1103,9 +1074,9 @@ export function WebPanel(props: {
                 type="button"
                 ref={starRef}
                 className={'star' + (starred ? ' filled' : '') + (keeperOpen ? ' on' : '')}
-                aria-label={starred ? '修改书签' : '为此标签页添加书签'}
+                aria-label={starred ? t('修改书签') : t('为此标签页添加书签')}
                 aria-pressed={!!starred}
-                data-tip={starred ? '修改书签' : '为此标签页添加书签'}
+                data-tip={starred ? t('修改书签') : t('为此标签页添加书签')}
                 data-side="below"
                 onClick={() => void clickStar()}
               >
@@ -1120,8 +1091,9 @@ export function WebPanel(props: {
             <button
               ref={moreRef}
               className={'wib' + (menu === 'more' || menu === 'library' || menu === 'extensions' || menu === 'login' || keeperOpen ? ' on' : '')}
-              aria-label="更多"
-              data-tip="更多：这一页、书签、浏览器"
+              aria-label={t('更多')}
+              data-more=""
+              data-tip={t('更多：这一页、书签、浏览器')}
               data-side="below-left"
               aria-haspopup="menu"
               aria-expanded={menu === 'more'}
@@ -1152,7 +1124,7 @@ export function WebPanel(props: {
               />
             )}
             {menu === 'library' && <LibraryPanel bookmarks={bookmarks} onBookmarks={setBookmarks} onOpen={openUrl} onNotice={props.onNotice} onClose={() => setMenu(null)} />}
-            {menu === 'login' && <ProfileMenu label="选 Chrome 用户" title="选择要导入登录信息的 Chrome 用户" onPick={(id) => void doImport(id)} onNotice={props.onNotice} onClose={() => setMenu(null)} />}
+            {menu === 'login' && <ProfileMenu label={t('选 Chrome 用户')} title={t('选择要导入登录信息的 Chrome 用户')} onPick={(id) => void doImport(id)} onNotice={props.onNotice} onClose={() => setMenu(null)} />}
           </div>
         </div>
       )}
@@ -1260,30 +1232,30 @@ export function WebPanel(props: {
           <WebCover url={active ? (srcOf(active) ?? null) : null} />
           {/* 网页改了版、上次那段找不到：按比例停在差不多的地方，浮一句（不往网页栏顶上加一排，task-kbnc0） */}
           {lost && lost.tabId === st.active && (
-            <div className="wlost" role="alert" data-part="网页改版了的提示">
+            <div className="wlost" role="alert" /* 不翻：data-part 给 e2e 认 */ data-part="网页改版了的提示">
               <Codicon name="warning" size={14} />
               <div className="t">
-                找不到上次那段：网页已改版。
+                {t('找不到上次那段：网页已改版。')}
                 <br />
-                <span>{`按上次的位置停在了差不多的地方。上次那段是「${lost.text.length > 22 ? lost.text.slice(0, 22) + '…' : lost.text}」`}</span>
+                <span>{t('按上次的位置停在了差不多的地方。上次那段是「{text}」', { text: lost.text.length > 22 ? lost.text.slice(0, 22) + '…' : lost.text })}</span>
                 <div className="acts">
                   <button type="button" className="btn btn-sm btn-primary ra-26" onClick={() => void readHere()}>
-                    就从这里读
+                    {t('就从这里读')}
                   </button>
                 </div>
               </div>
-              <button type="button" className="cm-ra-x" aria-label="关闭这一句" data-tip="关闭" onClick={() => setLost(null)}>
+              <button type="button" className="cm-ra-x" aria-label={t('关闭这一句')} data-tip={t('关闭')} onClick={() => setLost(null)}>
                 <Codicon name="close" size={15} />
               </button>
             </div>
           )}
           {(!active || !srcOf(active)) && (
             <div className="webstart">
-              <p>输入网址打开网页。选中一段文字即可剪藏到笔记；网页中的图片可直接拖到白板上。</p>
+              <p>{t('输入网址打开网页。选中一段文字即可剪藏到笔记；网页中的图片可直接拖到白板上。')}</p>
               <p className="sub">
                 {keeperOn && newtab && !newtab.url
-                  ? '新标签页默认显示书签管家（BookmarkKeeper）的主页，但内置文件缺失（安装包不完整，请重新安装应用）。'
-                  : '网站需要登录时，先点右上角「⋯」中的「导入 Chrome 登录」，导入 Chrome 的登录状态。'}
+                  ? t('新标签页默认显示书签管家（BookmarkKeeper）的主页，但内置文件缺失（安装包不完整，请重新安装应用）。')
+                  : t('网站需要登录时，先点右上角「⋯」中的「导入 Chrome 登录」，导入 Chrome 的登录状态。')}
               </p>
             </div>
           )}
@@ -1344,6 +1316,7 @@ function MoreMenu(props: {
   onPick(m: 'library' | 'extensions' | 'login'): void
   onNotice(t: string): void
 }) {
+  const t = useT()
   const ref = useRef<HTMLDivElement>(null)
   const cfg = useCmds()
   const pluginItems = usePluginMenu(props.page)
@@ -1372,8 +1345,8 @@ function MoreMenu(props: {
     </button>
   )
   const all: WmItem[] = [
-    ...(props.pair ? [{ id: 'pair', group: 'page' as const, label: '和中间这篇配成一对…', icon: 'link' as const, node: item(props.pair.label, props.pair.icon, () => (props.onClose(), props.pair!.run())) }] : []),
-    { id: 'clip', group: 'page', label: '剪藏这一页', icon: 'quote', node: item('剪藏这一页', 'quote', () => props.onClip?.(), undefined, !props.onClip) },
+    ...(props.pair ? [{ id: 'pair', group: 'page' as const, label: t('和中间这篇配成一对…'), icon: 'link' as const, node: item(props.pair.label, props.pair.icon, () => (props.onClose(), props.pair!.run())) }] : []),
+    { id: 'clip', group: 'page', label: t('剪藏这一页'), icon: 'quote', node: item(t('剪藏这一页'), 'quote', () => props.onClip?.(), undefined, !props.onClip) },
     ...pageMenus.map((m): WmItem => ({ id: m.id, group: m.group, label: m.label, icon: m.icon, node: <m.Item key={m.id} page={props.page} onDone={props.onClose} onNotice={props.onNotice} /> })),
     ...pluginItems.map((p): WmItem => ({ id: p.id, group: 'page', label: p.label, icon: p.icon, node: item(p.label, p.icon, () => (props.onClose(), p.run()), p.keys, !props.page) })),
     ...(props.star
@@ -1381,55 +1354,55 @@ function MoreMenu(props: {
           {
             id: 'star',
             group: 'bookmarks' as const,
-            label: '加书签',
+            label: t('加书签'),
             icon: 'star-empty' as const,
             // 书签星号收在这里（DESIGN.v3 1.5：地址栏只留翻译；网页右上按钮别乱）
             node: (
               <button key="star" role="menuitemcheckbox" aria-checked={props.star.on} onClick={props.onStar}>
                 <Codicon name={props.star.on ? 'star-full' : 'star-empty'} size={14} />
-                <span className="mlabel">{props.star.on ? (props.star.keeper ? '已添加书签 · 编辑标签和备注' : '取消书签') : '加书签'}</span>
+                <span className="mlabel">{props.star.on ? (props.star.keeper ? t('已添加书签 · 编辑标签和备注') : t('取消书签')) : t('加书签')}</span>
               </button>
             ),
           },
         ]
       : []),
-    { id: 'newtab', group: 'bookmarks', label: '书签首页', icon: 'layout', node: item('书签首页', 'layout', props.onNewTab, keyFor('web-new-tab') ?? undefined) },
-    { id: 'library', group: 'bookmarks', label: '书签和历史…', icon: 'bookmark', node: item('书签和历史…', 'bookmark', () => props.onPick('library')) },
+    { id: 'newtab', group: 'bookmarks', label: t('书签首页'), icon: 'layout', node: item(t('书签首页'), 'layout', props.onNewTab, keyFor('web-new-tab') ?? undefined) },
+    { id: 'library', group: 'bookmarks', label: t('书签和历史…'), icon: 'bookmark', node: item(t('书签和历史…'), 'bookmark', () => props.onPick('library')) },
     {
       id: 'bmbar',
       group: 'bookmarks',
-      label: '显示书签栏',
+      label: t('显示书签栏'),
       icon: 'bookmark',
       node: (
         <button key="bmbar" role="menuitemcheckbox" aria-checked={props.bar} onClick={props.onBar}>
           <Codicon name={props.bar ? 'check' : 'blank'} size={14} />
-          <span className="mlabel">显示书签栏</span>
+          <span className="mlabel">{t('显示书签栏')}</span>
           {keyFor('web-bookmarks-bar') && <kbd>{keyFor('web-bookmarks-bar')}</kbd>}
         </button>
       ),
     },
-    { id: WEB_LOCKED, group: 'browser', label: '插件…', icon: 'extensions', node: item('插件…', 'extensions', () => props.onPick('extensions')) },
-    { id: 'login', group: 'browser', label: '导入 Chrome 登录…', icon: 'sign-in', node: item('导入 Chrome 登录…', 'sign-in', () => props.onPick('login'), undefined, props.importing) },
+    { id: WEB_LOCKED, group: 'browser', label: t('插件…'), icon: 'extensions', node: item(t('插件…'), 'extensions', () => props.onPick('extensions')) },
+    { id: 'login', group: 'browser', label: t('导入 Chrome 登录…'), icon: 'sign-in', node: item(t('导入 Chrome 登录…'), 'sign-in', () => props.onPick('login'), undefined, props.importing) },
     // 网页占满 / 还原（task-05p2w 方向 A）：以前的「网页拉到最宽」并进来，同一件事只留一个说法
-    ...(props.full !== null ? [{ id: 'full', group: 'browser' as const, label: '网页占满', icon: 'screen-full' as const, node: item(props.full ? '还原' : '网页占满', props.full ? 'screen-normal' : 'screen-full', props.onFull, keyFor('fold-center') ?? undefined) }] : []),
+    ...(props.full !== null ? [{ id: 'full', group: 'browser' as const, label: t('网页占满'), icon: 'screen-full' as const, node: item(props.full ? t('还原') : t('网页占满'), props.full ? 'screen-normal' : 'screen-full', props.onFull, keyFor('fold-center') ?? undefined) }] : []),
     // 以前的「网页移到中间」：开成中间的一页，和别的标签排在一起（剪的照剪藏去处，和右栏一样，2026-11-25 起不再写「剪的进收件箱」）
     ...(props.onCenter
       ? [
           {
             id: 'tocenter',
             group: 'browser' as const,
-            label: '在中间开成一页',
+            label: t('在中间开成一页'),
             icon: 'layout-centered' as const,
             node: (
               <button key="tocenter" role="menuitem" onClick={props.onCenter}>
                 <Codicon name="layout-centered" size={14} />
-                <span className="mlabel">在中间开成一页</span>
+                <span className="mlabel">{t('在中间开成一页')}</span>
               </button>
             ),
           },
         ]
       : []),
-    { id: 'fold', group: 'browser', label: '收起顶上', icon: 'chevron-up', node: item('收起顶上', 'chevron-up', props.onFold, keyFor('web-top-fold') ?? undefined) },
+    { id: 'fold', group: 'browser', label: t('收起顶上'), icon: 'chevron-up', node: item(t('收起顶上'), 'chevron-up', props.onFold, keyFor('web-top-fold') ?? undefined) },
   ]
   // 书签栏里的几个书签直接列在「书签」一组最前面（书签栏默认不摆，原型 A 的「⋯ › 书签」）；多的在「书签和历史…」里
   const barLinks = props.bookmarks
@@ -1442,7 +1415,7 @@ function MoreMenu(props: {
     all.unshift({
       id: 'bmlinks',
       group: 'bookmarks',
-      label: '书签栏里的书签',
+      label: t('书签栏里的书签'),
       icon: 'bookmark',
       node: (
         <div key="bmlinks" className="wm-links">
@@ -1495,13 +1468,13 @@ function MoreMenu(props: {
   }
 
   return (
-    <div ref={ref} className={'menu wmore' + (edit ? ' editing' : '')} role="menu" aria-label="更多" onKeyDown={onKey}>
-      {edit && <div className="wm-head">点眼睛藏起不用的，拖着在组里换顺序</div>}
+    <div ref={ref} className={'menu wmore' + (edit ? ' editing' : '')} role="menu" aria-label={t('更多')} onKeyDown={onKey}>
+      {edit && <div className="wm-head">{t('点眼睛藏起不用的，拖着在组里换顺序')}</div>}
       {groups.map(({ g, items }) => {
         const shown = edit ? items : items.filter((x) => !hidden.has(x.id))
         if (!shown.length) return null
         return (
-          <div key={g} role="group" aria-label={{ page: '这一页', site: '这个网站', bookmarks: '书签', browser: '浏览器' }[g]} data-wg={g}>
+          <div key={g} role="group" aria-label={{ page: t('这一页'), site: t('这个网站'), bookmarks: t('书签'), browser: t('浏览器') }[g]} data-wg={g}>
             {shown.map((x) =>
               edit ? (
                 <div key={x.id} className={'wm-row' + (hidden.has(x.id) ? ' dim' : '') + (x.id === WEB_LOCKED ? ' lock' : '') + (drag?.id === x.id ? ' dragging' : '')} data-wi={x.id} role="menuitem" aria-label={x.label}>
@@ -1512,8 +1485,8 @@ function MoreMenu(props: {
                   <span className="mlabel">{x.label}</span>
                   <button
                     className="eye"
-                    aria-label={x.id === WEB_LOCKED ? '始终保留' : hidden.has(x.id) ? `恢复「${x.label}」` : `藏起「${x.label}」`}
-                    title={x.id === WEB_LOCKED ? '一直在：从这里回到调整' : hidden.has(x.id) ? '恢复' : '藏起'}
+                    aria-label={x.id === WEB_LOCKED ? t('始终保留') : hidden.has(x.id) ? t('恢复「{name}」', { name: x.label }) : t('藏起「{name}」', { name: x.label })}
+                    title={x.id === WEB_LOCKED ? t('一直在：从这里回到调整') : hidden.has(x.id) ? t('恢复') : t('藏起')}
                     onClick={() => x.id !== WEB_LOCKED && void updateCmds((c) => toggleWebHidden(c, x.id))}
                   >
                     <Codicon name={x.id === WEB_LOCKED ? 'lock' : hidden.has(x.id) ? 'eye-closed' : 'eye'} size={14} />
@@ -1533,22 +1506,22 @@ function MoreMenu(props: {
             onClick={() => {
               setEdit(false)
               const n = cfg.web.hidden.length
-              props.onNotice(n ? `网页「⋯」里藏起了 ${n} 样` : '网页「⋯」还是全部都在')
+              props.onNotice(n ? tNow('网页「⋯」里藏起了 {n} 样', { n }) : tNow('网页「⋯」还是全部都在'))
             }}
           >
-            完成
+            {t('完成')}
           </button>
         </div>
       ) : (
         <>
-          <div role="group" aria-label="调整">
-            {item('调整这个菜单…', 'edit', () => setEdit(true))}
+          <div role="group" aria-label={t('调整')}>
+            {item(t('调整这个菜单…'), 'edit', () => setEdit(true))}
           </div>
           {/* 从用的地方跳到设置（方向 A 的 A3）：网页设置在设置 › 网页和视频，那一行闪一下 */}
-          <div role="group" aria-label="网页设置" className="wm-go">
+          <div role="group" aria-label={t('网页设置')} className="wm-go">
             <button role="menuitem" className="go" onClick={() => (props.onClose(), openSettingsAt('engine'))}>
               <Codicon name="settings-gear" size={14} />
-              <span className="mlabel">网页设置…</span>
+              <span className="mlabel">{t('网页设置…')}</span>
               <Codicon name="chevron-right" size={12} className="go-r" />
             </button>
           </div>

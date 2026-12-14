@@ -4,7 +4,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { acts, launch, leftView, openAi, openNote, pane, rail, tabOn, waitSaved, type Running } from './app'
+import { acts, launch, leftView, openAi, openNote, pane, rail, tabOn, waitSaved, type Running, sendButton } from './app'
 import { LECTURE } from './fixtures/pdf'
 import { solidPng } from './fixtures/png'
 import { shotPart, shotTone, shotWindow } from './shots'
@@ -140,7 +140,7 @@ async function drawBox(page: Page, n: number, a: [number, number], b: [number, n
 async function answered(page: Page, n: number) {
   await expect(ai(page).getByTestId('reading-msg')).toHaveCount(n, { timeout: 15_000 })
   await expect(ai(page).getByTestId('reading-msg').last().locator('.txt')).not.toBeEmpty()
-  await expect(ai(page).getByRole('button', { name: '发送' })).toBeVisible()
+  await expect(sendButton(ai(page))).toBeVisible()
 }
 
 /** 问这一页，等它开始答（停下键出来） */
@@ -149,19 +149,22 @@ async function askPageRunning(page: Page) {
   await expect(stopBtn(page)).toBeVisible()
 }
 
-test('AI 在答时：框一块直接按回车、打自己的问题回车，都和点浮条「讲解」一样排在后面，答完自动发', async () => {
+test('AI 在答时：框一块直接按回车（框着一块只能排队）、打自己的问题按 Tab，都和点浮条「讲解」一样排在后面，答完自动发', async () => {
   const run = await launch(pdfFiles, { CN_AI_FAKE: '1', CN_FAKE_SAY_MS: '120' })
   const { page } = run
   try {
     await shotTone(page)
     await openPdf(page)
-    // 1. 框一块（预填「给我讲解一下」并全选）直接回车
+    // 1. 框一块（预填「给我讲解一下」并全选）直接回车：框着一块时顶上写「↵ 排队」，回车排在后面（立即发送只交字，那块会落下）
     await askPageRunning(page)
     await drawBox(page, 4, [0.1, 0.15], [0.6, 0.3])
     await expect(ai(page).getByTestId('reading-att').locator('img')).toBeVisible()
     await expect(askBox(page)).toHaveValue('给我讲解一下')
+    await expect(ai(page).getByTestId('ai-runbar')).toHaveText('↵排队')
     await askBox(page).press('Enter')
     await expect(queued(page)).toContainText('排队中：给我讲解一下')
+    // 这一问轮到时带上框的那块：排队条上不给「立即发送」（只交字会落下那块），只有「撤销」
+    await expect(queued(page).getByRole('button')).toHaveText(['撤销'])
     await expect(askBox(page)).toHaveValue('')
     await expect(userMsgs(page)).toHaveCount(2, { timeout: 15_000 })
     await expect(userMsgs(page).nth(1)).toHaveText('给我讲解一下')
@@ -169,10 +172,10 @@ test('AI 在答时：框一块直接按回车、打自己的问题回车，都�
     await expect(ai(page).locator('.daysep').last()).toContainText('第 4 页')
     await expect(queued(page)).toHaveCount(0)
 
-    // 2. 没框东西，打自己的问题回车
+    // 2. 没框东西，打自己的问题按 Tab 排队（AI 在答时回车是立即发送，偏好「回车立即发送Tab排队」）
     await askPageRunning(page)
     await askBox(page).fill('这一页和上一页什么关系')
-    await askBox(page).press('Enter')
+    await askBox(page).press('Tab')
     await expect(queued(page)).toContainText('排队中：这一页和上一页什么关系')
     await shotPart(ai(page).locator('.reading-in'), 'r2-queued-input')
     await shotWindow(run, 'r2-queued')
@@ -184,7 +187,7 @@ test('AI 在答时：框一块直接按回车、打自己的问题回车，都�
     // 3. 排着时点「不发了」：字回到输入框，答完不发
     await askPageRunning(page)
     await askBox(page).fill('先别发这句')
-    await askBox(page).press('Enter')
+    await askBox(page).press('Tab')
     await expect(queued(page)).toBeVisible()
     await queued(page).getByRole('button', { name: '撤销' }).click()
     await expect(queued(page)).toHaveCount(0)
@@ -210,7 +213,7 @@ test('排着队时点「停下」：连排着的一起停，不再发；框的�
     await cap(page).getByRole('button', { name: /^讲解/ }).click()
     await expect(queued(page)).toBeVisible()
     await stopBtn(page).click()
-    await expect(ai(page).getByRole('button', { name: '发送' })).toBeVisible()
+    await expect(sendButton(ai(page))).toBeVisible()
     await expect(queued(page)).toHaveCount(0)
     await expect(ai(page).getByTestId('reading-att')).toContainText('第 4 页')
     await expect(askBox(page)).toHaveValue('给我讲解一下')
@@ -224,10 +227,10 @@ test('排着队时点「停下」：连排着的一起停，不再发；框的�
     await answered(page, 2)
     await expect(ai(page).locator('.daysep').last()).toContainText('第 4 页')
 
-    // 打了自己的问题回车排上，再停下：那句回到输入框
+    // 打了自己的问题按 Tab 排上，再停下：那句回到输入框
     await askPageRunning(page)
     await askBox(page).fill('第三个箭头是什么')
-    await askBox(page).press('Enter')
+    await askBox(page).press('Tab')
     await expect(queued(page)).toBeVisible()
     await expect(askBox(page)).toHaveValue('')
     await stopBtn(page).click()

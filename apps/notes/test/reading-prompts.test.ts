@@ -3,9 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { BG_AGENT_RULE } from '@cn/ai-engines/shared'
 import { askPrompt, fullTextOf, noteDigest, sidePrompt, TUTOR_SYSTEM, TUTOR_VERSION } from '../src/main/reading/prompts'
 import { AGENT_SYSTEM, AGENT_VERSION, langTail, modeLine, MODES_RULE } from '../src/main/agent/index'
+import { INK_RULE } from '../src/main/agent/modes'
 import { system as commandSystem } from '../src/renderer/ai-commands'
 import { setUiLang } from '../src/shared/i18n'
-import { MATH_RULE, PRE_MARK, type ReadingMsg, type ReadingThread, readLine, VIZ_MARK } from '../src/shared/reading'
+import { BOLD_RULE, MATH_RULE, PRE_MARK, type ReadingMsg, type ReadingThread, readLine, VIZ_MARK } from '../src/shared/reading'
 
 const thread: ReadingThread = { id: '.canvas-notes/对话/L3-p5-1.md', page: 5, rect: [0.1, 0.2, 0.3, 0.4], crop: '附件/L3/p5-1.png', createdAt: 0 }
 let n = 0
@@ -90,7 +91,7 @@ describe('CN-89 讲透：读 PDF 的讲法', () => {
       '把这件事真讲明白：先一句话说清它是什么，再按一条线讲下去：为什么要有它、每一项在干什么、拿一个具体数字或例子走一遍。需要时用小标题和列表。',
       '长短看问题：整块的「讲解一下」要讲透，不怕长；旁支里的小追问简短回答。',
       // task-3e53q：页码一律写成链接（章节地图、第二次提到、「下一页」也写），真对话里没链的就是这几种
-      `${MATH_RULE}提到这份 PDF 的别的页一律写成链接：[第 4 页](#page=4)；页码范围写 [第 1–2 页](#page=1)，开头的章节地图、列表里的每一项、长讲解里第二次提到同一页、「对照第 4 页的表 II」这种带尾巴的、「下一页」「上一页」这种说法（写成 [下一页](#page=5)）都要写成链接。`,
+      `${MATH_RULE}${BOLD_RULE}提到这份 PDF 的别的页一律写成链接：[第 4 页](#page=4)；页码范围写 [第 1–2 页](#page=1)，开头的章节地图、列表里的每一项、长讲解里第二次提到同一页、「对照第 4 页的表 II」这种带尾巴的、「下一页」「上一页」这种说法（写成 [下一页](#page=5)）都要写成链接。`,
     ])
     // 例句也带链接（以前不带链接的「用你在第 4 页弄懂的那条」AI 照抄了 3 次）
     expect(TUTOR_SYSTEM).toContain('「用你在 [第 4 页](#page=4) 弄懂的那条」')
@@ -110,6 +111,8 @@ describe('公式的写法（真 AI 写了 `$dV/dt = $ 输入`，$ 里头结尾�
     expect(MATH_RULE).toContain('不写 $ dV/dt $ 或 $dV/dt = $')
     expect(MATH_RULE).toContain('单独一行的写 $$…$$')
     for (const p of [TUTOR_SYSTEM, AGENT_SYSTEM, commandSystem()]) expect(p).toContain(MATH_RULE)
+    // 加粗的写法单拆一段（task-87ztb），同样每一路都带
+    for (const p of [TUTOR_SYSTEM, AGENT_SYSTEM, commandSystem()]) expect(p).toContain(BOLD_RULE)
     // 讲法改了：旧会话不再接着用记下的旧系统提示（4：能动手、两种模式；5：库里的东西写成链接，task-3e53q；6：页码链接带引的那句原文；7：前置知识标记；10：带上讲解的写法、出图，task-9pkxa）
     expect(TUTOR_VERSION).toBe(10)
     // 前置知识标签：讲论文外的基础知识时回答末尾单独一行〔前置知识〕
@@ -154,7 +157,9 @@ describe('两种模式怎么告诉 AI（2026-11-19，全能模式默认开）', 
 
   it('每条消息开头的【模式】：开着说能做什么、工作目录是库；关着说做不了什么、怎么打开', () => {
     const on = modeLine(true, 'claude', '/库')
-    expect(on.split('\n')[0]).toBe('【模式】全能模式开着：和在终端里用 Claude Code 一样，能读写这台 Mac 上的文件、跑命令、上网、开子 Agent，不用先问；工作目录是库（/库）。' + BG_AGENT_RULE)
+    expect(on.split('\n')[0]).toBe('【模式】全能模式开着：和在终端里用 Claude Code 一样，能读写这台 Mac 上的文件、跑命令、上网、开子 Agent，不用先问；工作目录是库（/库）。挪库里的文件和文件夹用 note_move，不用 mv。' + BG_AGENT_RULE + INK_RULE)
+    // 手写在哪（task-7e7ls）：两种模式都说
+    expect(modeLine(false, 'codex', '/库').split('\n')[0]).toContain('笔迹.ink')
     // 派子 Agent 放后台（task-wejy8）只说给 Claude Code
     expect(modeLine(true, 'codex', '/库')).not.toContain('run_in_background')
     const off = modeLine(false, 'codex', '/库')

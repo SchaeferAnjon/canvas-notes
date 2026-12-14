@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { type AskSection, newReadingNote, setProp, upsertSection } from '@cn/format'
 import { lecturePdf } from './fixtures/pdf'
-import { acts, gitStatus, launch, pane, rail, tabOn, leftView } from './app'
+import { acts, gitStatus, launch, pane, rail, tabOn, leftView, watchShown } from './app'
 
 // 文件夹首页（task-xfrgu 第 3 段，设计稿 design-mindmap 方向 B 第 9 节）：
 // 左栏「课程」那一枝点一门课开它的首页 → 课件进度、笔记和导图（头上「拍一张」）、读PDF时问过的…… → 编辑首页：拖动、换宽、收起、删除、
@@ -190,10 +190,12 @@ for (const tone of ['light', 'dark'] as const) {
       await expect(lib.getByTestId('lib-todo')).toContainText('已在页面上')
       await lib.getByRole('textbox', { name: '搜索组件' }).fill('文本')
       await expect(lib.locator('.lw')).toHaveCount(1)
+      // 新加的闪 2 秒就收（会自己收，先盯上再动手，事后查出现过，task-7nt4e）
+      const lit = await watchShown(page, '[data-testid="fw-text"].flash')
       await lib.getByTestId('lib-text').getByRole('button', { name: '添加' }).click()
       await lib.getByRole('button', { name: '完成' }).click()
       await expect(lib).toHaveCount(0)
-      await expect(w(page, 'text')).toHaveClass(/flash/)
+      await expect.poll(lit.seen).toBe(true)
       expect((await order(page)).slice(-2)).toEqual(['todo', 'text'])
       // 加的自由文本能直接写
       await w(page, 'text').locator('.fw-text').click()

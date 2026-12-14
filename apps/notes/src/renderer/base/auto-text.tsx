@@ -4,7 +4,7 @@
  */
 import { type AutoRule, type AutoStep, type FieldType, stepLabel, whenLabel } from '@cn/format'
 import { Fragment, type ReactNode } from 'react'
-import { t } from '../../shared/i18n'
+import { t, uiLang } from '../../shared/i18n'
 import { when } from '../../shared/when'
 import { filterWords } from './words'
 
@@ -28,7 +28,7 @@ export function withVars(text: string): ReactNode {
 /** 一步给人看：stepLabel 的那一句，待办、通知的字换成带小灰块的原文 */
 export function StepText(props: { step: AutoStep }) {
   const s = props.step
-  const label = stepLabel(s)
+  const label = stepLabel(s, uiLang())
   if (s.do !== 'todo' && s.do !== 'notify') return <>{label}</>
   const i = label.indexOf('「')
   return (
@@ -46,7 +46,7 @@ export function RuleSentence(props: { rule: AutoRule; typeOf: (col: string) => F
   // 「当」「就」后面那一串是 format 的 whenLabel / stepLabel（同 ruleSentence）
   return (
     <>
-      {B(t('当'))} {rule.when.length ? rule.when.map(whenLabel).join(t('，或') + ' ') : t('未选择')}
+      {B(t('当'))} {rule.when.length ? rule.when.map((w) => whenLabel(w, uiLang())).join(t('，或') + ' ') : t('未选择')}
       {rule.if && rule.if.items.length > 0 && (
         <>
           {' · '}

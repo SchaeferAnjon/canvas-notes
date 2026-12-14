@@ -9,12 +9,14 @@ import { folderPinKey } from '../../shared/left'
 import { leftConfig } from '../files/left-store'
 import { titleOf } from '../../shared/layout'
 import { app } from './actions'
-import { copy, type MenuEntry, menuAt } from './menu'
+import { copy, type MenuEntry, menuAt, showMenu } from './menu'
 import { moveMenu } from './move-menu'
 import { pairOf, rightPage } from '../read-along/store'
 import { catName } from '../../shared/categories'
 import { t } from '../../shared/i18n'
 import { exportItems } from '../export-doc'
+import { notePathFor } from '@cn/format'
+import { vaultFiles } from '../files/store'
 
 const folderOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '')
 const nameOf = (p: string) => p.split('/').pop()!
@@ -35,7 +37,7 @@ const pinItem = (pinned: boolean, key: string, tree?: TreeMenu): MenuEntry => ({
  * rename：这个地方能原地改名时给（左栏、全部笔记、标签）；note：PDF、HTML 和它的笔记合成一行时那篇笔记（多一项「单独打开笔记」）；tree：左栏目录树里；
  * home：文件夹首页卡里的一份（task-r00en）：「移到…」弹打字找的小弹层，PDF、HTML 也有（挂着的笔记、可视化一起走）
  */
-export function fileMenu(path: string, on: { rename?(): void; note?: string; tree?: TreeMenu; home?: TreeMenu; view?: 'board' | 'mindmap' } = {}): MenuEntry[] {
+export function fileMenu(path: string, on: { rename?(): void; note?: string; paired?: string; tree?: TreeMenu; home?: TreeMenu; view?: 'board' | 'mindmap' } = {}): MenuEntry[] {
   const a = app()
   const md = /\.md$/i.test(path)
   const pinned = a.pins().includes(path)
@@ -43,17 +45,25 @@ export function fileMenu(path: string, on: { rename?(): void; note?: string; tre
   const targets = moveMenu(a.allFolders(), here, (f) => a.moveNote(path, f))
   // 和网页配成一对（task-kbnc0）：配了的多「只打开笔记，网页不跟着开」「解除和网页的配对」；没配、右栏开着网页时「和右栏这个网页配成一对…」
   const paired = md && !!pairOf(path)
+  // 这篇 PDF 有没有配对笔记（旁边的「X 笔记.md」）：null 是不给这一项（不是 PDF，也不是有笔记的 HTML）
+  // paired：右键时查到的配对笔记（被挪走了还认得出的也算，pairedNote），说的和点了打开的是同一篇
+  const noted = on.note ?? on.paired ?? (/\.(pdf|html?)$/i.test(path) && vaultFiles().some((f) => f.path === notePathFor(path)) ? notePathFor(path) : undefined)
+  const pdfNote = noted ? true : /\.pdf$/i.test(path) ? false : null
   const page = rightPage()
   return [
     { label: t('打开'), run: () => a.openHere(path) },
     { label: t('在新标签页中打开'), run: () => a.openFile(path) },
     on.note && { label: t('单独打开笔记'), run: () => a.openFile(on.note!) },
+    // PDF 的配对笔记用白板看法打开（task-w9cyx，用户：「想对 pdf 建立一个空白的笔记，在白板里面写东西」）：一篇 PDF 一篇笔记，
+    // 手写和自动记的划线、问答在同一篇里；还没有笔记时先新建。读的 HTML 有笔记时也有这一项
+    pdfNote !== null && { label: pdfNote ? t('在白板中打开笔记') : t('新建笔记并在白板中打开'), run: () => void a.openNoteBoard(path) },
     paired && { label: t('只打开笔记，网页不跟着开'), run: () => a.openNoteOnly(path) },
     '-',
     paired ? { label: t('解除和网页的配对'), run: () => a.unpairWeb(path) } : md && page && { label: t('和右栏这个网页配成一对…'), run: () => a.pairWeb(path) },
     '-',
     md && on.rename && { label: t('重命名'), run: () => on.rename!() },
-    on.home ? { label: t('移到…'), run: () => on.home!.moveTo() } : md && targets.length > 0 && (on.tree ? { label: t('移到…'), run: () => on.tree!.moveTo() } : { label: t('移到'), submenu: targets }),
+    // 目录树里任何文件都有「移到…」（PDF、HTML 连挂着的笔记一起走，图片和别的附件也能挪，task-6uzxt）；别处的子菜单只挪笔记
+    on.home ? { label: t('移到…'), run: () => on.home!.moveTo() } : on.tree ? targets.length > 0 && { label: t('移到…'), run: () => on.tree!.moveTo() } : md && targets.length > 0 && { label: t('移到'), submenu: targets },
     md && pinItem(pinned, path, on.tree),
     '-',
     { label: t('在访达中显示'), run: () => window.cnMenu.reveal(path) },
@@ -110,5 +120,20 @@ export function folderMenu(folder: string, on: { rename?(): void; newFolder?(): 
 }
 
 /** 右键事件里直接用；extra：这一处自己多的几项，放在最后（文档「⋯」里的宽版） */
-export const onFileMenu = (e: React.MouseEvent, path: string, on: { rename?(): void; note?: string; tree?: TreeMenu; home?: TreeMenu; view?: 'board' | 'mindmap' } = {}, extra: MenuEntry[] = []) =>
-  void menuAt(e, [...fileMenu(path, on), ...(extra.some(Boolean) ? ['-' as const, ...extra] : [])])
+export function onFileMenu(e: React.MouseEvent, path: string, on: { rename?(): void; note?: string; tree?: TreeMenu; home?: TreeMenu; view?: 'board' | 'mindmap' } = {}, extra: MenuEntry[] = []) {
+  const entries = (paired?: string): MenuEntry[] => [...fileMenu(path, paired ? { ...on, paired } : on), ...(extra.some(Boolean) ? ['-' as const, ...extra] : [])]
+  // 旁边没有笔记的 PDF：先问主进程笔记是不是被挪走了还认得出（和点了以后 createPairedNote 用同一个 locateFile），菜单才写对「在白板中打开笔记」
+  if (!/\.pdf$/i.test(path) || on.note || vaultFiles().some((f) => f.path === notePathFor(path))) return void menuAt(e, entries())
+  e.preventDefault()
+  e.stopPropagation()
+  void pairedNote(path).then((paired) => showMenu(entries(paired)))
+}
+
+/** 查不及（库很大、盘慢）就先按 PDF 旁边那篇算（没有），不让右键等太久 */
+const LOCATE_WAIT = 400
+
+/** PDF 的配对笔记被挪走了、还认得出：挪到哪了（window.cn.locateFile，task-w9cyx）；没有、查不及、查出错都是 undefined */
+async function pairedNote(pdf: string): Promise<string | undefined> {
+  const w = await Promise.race([window.cn.locateFile(notePathFor(pdf)).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), LOCATE_WAIT))])
+  return w?.at === 'moved' ? w.to : undefined
+}

@@ -4,7 +4,7 @@
 // 高亮的上沿用像素量：同一块截两张，一张带选区底色、一张把 ::selection 的底色换成透明，差出来的最上面一行就是高亮的上沿。
 // 一律无头（CN_E2E=1）、假 AI（CN_AI_FAKE=1）；都是真拖选。
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { acts, launch, openAi, openNote, pane, seenAct, tabOn } from './app'
+import { acts, launch, openAi, openNote, pane, seenAct, tabOn, sendButton } from './app'
 import { col } from './fixtures/board-doc'
 import { LECTURE } from './fixtures/pdf'
 
@@ -168,7 +168,7 @@ test('选一句出的横向小条在选中高亮上方 6（±1）、不盖住选
     const cmsg = chat.getByTestId('ai-msg').last()
     await expect(cmsg.locator('.txt')).toContainText('周三开始每天早上跑步', { timeout: 15_000 })
     // 答完（发送键回来）再选：边答边出字时字还在一截截换
-    await expect(chat.getByRole('button', { name: '发送' })).toBeVisible()
+    await expect(sendButton(chat)).toBeVisible()
     await selectText(page, cmsg.locator('.txt'), '周三开始', '下来了。')
     got['AI 对话'] = await gapOf(page)
     await closeBox(page)

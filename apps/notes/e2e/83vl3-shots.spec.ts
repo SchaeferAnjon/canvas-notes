@@ -7,7 +7,7 @@
 import { expect, test, type Locator } from '@playwright/test'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { launch, openAi, openNote, pane, type Running } from './app'
+import { launch, openAi, openNote, pane, type Running, sendButton } from './app'
 import { LECTURE } from './fixtures/pdf'
 
 const DIR = process.env.CN_SHOTS
@@ -50,7 +50,7 @@ test('第 3 条对照图：回答底下一排', async () => {
     const box = chat.getByRole('textbox', { name: '问 AI' })
     await box.fill('这一步 get_dummies 是在干什么？给我一段宽内容')
     await box.press('Enter')
-    await expect(chat.getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+    await expect(sendButton(chat)).toBeVisible({ timeout: 30_000 })
     const msg = chat.getByTestId('ai-msg').last()
     await expect(msg.locator('.txt')).toContainText('下一步就能转成张量')
     // 对话滚到底，回答最后几行和下面那排都在视野里
@@ -92,7 +92,7 @@ test('第 3 条对照图：回答底下一排', async () => {
     // 再问一句：之前那条回答下面那排平时藏着，指着那条才露；点「拷贝」变「已拷贝」
     await box.fill('把这周总结成三句话')
     await box.press('Enter')
-    await expect(chat.getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+    await expect(sendButton(chat)).toBeVisible({ timeout: 30_000 })
     const older = chat.getByTestId('ai-msg').nth(0)
     const newer = chat.getByTestId('ai-msg').nth(1)
     const orow = older.getByTestId('ai-ans-acts')

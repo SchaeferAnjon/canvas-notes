@@ -8,7 +8,7 @@ import { _electron as electron, expect, test, type Locator, type Page } from '@p
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import electronPath from 'electron'
-import { launch, openNote, pane, seenAct, tabOn, widenRight } from './app'
+import { launch, openNote, pane, seenAct, tabOn, widenRight, sendButton } from './app'
 import { LECTURE } from './fixtures/pdf'
 import { solidPng } from './fixtures/png'
 
@@ -114,7 +114,7 @@ test('CN-91 方向 C：谁来答、模型、effort 三颗在输入框底行（�
       expect((await box(p)).height).toBe(24)
       expect(await css(p, ['border-radius', 'font-size', 'padding-left', 'padding-right'])).toEqual({ 'border-radius': '6px', 'font-size': '12px', 'padding-left': '6px', 'padding-right': '6px' })
     }
-    const send = ai.getByRole('button', { name: '发送' })
+    const send = sendButton(ai)
     expect(await box(send)).toMatchObject({ width: 28, height: 28 })
     // 输入框外形：外边距 8 12 6（下面是全能模式那一行，2026-11-19）、圆角 12、内边距 8 10 6
     expect(await css(ai.locator('.aiin'), ['margin', 'padding', 'border-radius'])).toEqual({ margin: '8px 12px 6px', padding: '8px 10px 6px', 'border-radius': '12px' })
@@ -303,7 +303,7 @@ test('多段引用方向 B：回答里选一段点小框的「引用」、⇧⌘
     await ta.press('Enter')
     const answer = r.getByTestId('reading-msg').last().locator('.txt')
     await expect(answer).toContainText('列就是基向量去哪', { timeout: 15_000 })
-    await expect(r.getByRole('button', { name: '发送' })).toBeVisible()
+    await expect(sendButton(r)).toBeVisible()
     const h0 = (await box(inp)).height
 
     // 回答里选一段：选区下方的小框（读 PDF 的旁支，上面一格打问题，下面「引用 ⌘↵」「问这句 ↵」，task-bppvn 起和别处小条一个叫法），点「引用」
@@ -401,9 +401,10 @@ test('多段引用方向 B：回答里选一段点小框的「引用」、⇧⌘
     expect(await css(um.locator('.fnl'), ['border-top-width', 'padding-top', 'font-size'])).toEqual({ 'border-top-width': '1px', 'padding-top': '6px', 'font-size': '12px' })
     await expect(r.getByTestId('reading-msg').last().locator('.txt')).toContainText('图 2 张', { timeout: 15_000 })
     await expect(r.getByTestId('reading-msg').last().locator('.txt')).toContainText('材料 3 块')
-    // 发完：一排收起，输入框回到原来的高
+    // 发完、答完：一排收起，输入框回到原来的高（AI 在答时顶上多一行「↵ 立即发送　Tab 排队」，task-irkps，答完才收）
     await expect(r.getByTestId('ai-shelf')).toHaveCount(0)
     await expect(ta).toHaveValue('')
+    await expect(r.getByTestId('ai-runbar')).toHaveCount(0, { timeout: 15_000 })
     expect((await box(inp)).height).toBe(h0)
   } finally {
     await run.close()
@@ -481,13 +482,13 @@ test('CN-92 方向 A + CN-97：框一块，图在输入框那一排第一张（�
     await expect(um.locator('.fnl .fni').first()).toContainText('第 2 页 · 框选截图')
     await expect(um.locator('.fnl .fni img')).toBeVisible()
     await expect(chips).toHaveCount(0)
-    await expect(r.getByRole('button', { name: '发送' })).toBeVisible({ timeout: 15_000 })
+    await expect(sendButton(r)).toBeVisible({ timeout: 15_000 })
 
     // 没框时 ⌘↵：照旧问这一页
     await page.getByTestId('pdf-view').focus()
     await page.keyboard.press('Meta+Enter')
     await expect(r.locator('.um-wrap').last().locator('.um')).toHaveText('给我讲解一下这一页')
-    await expect(r.getByRole('button', { name: '发送' })).toBeVisible({ timeout: 15_000 })
+    await expect(sendButton(r)).toBeVisible({ timeout: 15_000 })
 
     // 焦点在输入框里（只有预填的字）按 esc：浮条、框、图一起取消
     await drawBox(page, 2, [0.1, 0.2], [0.6, 0.45])
@@ -651,7 +652,7 @@ async function capAndView(page: Page) {
 
 /** PDF 第 n 页里一行字（textLayer 的 span）上真拖一遍选中它，返回这一行在窗口里的位置 */
 async function selectLine(page: Page, n: number, text: string) {
-  const span = pdfPage(page, n).locator('.textLayer span', { hasText: text }).first()
+  const span = pdfPage(page, n).locator('.textLayer span:not(.tf)', { hasText: text }).first()
   const sb = await box(span)
   await page.mouse.move(sb.x + 2, sb.y + sb.height / 2)
   await page.mouse.down()
@@ -679,7 +680,7 @@ for (const frame of ['b', 'a'] as const) {
       await page.keyboard.press('Meta+j')
       await expect(reading(page)).toBeVisible()
       await widenRight(page, 300)
-      const span = pdfPage(page, 2).locator('.textLayer span', { hasText: 'for every scalar c' }).first()
+      const span = pdfPage(page, 2).locator('.textLayer span:not(.tf)', { hasText: 'for every scalar c' }).first()
       await span.evaluate((e) => e.scrollIntoView({ block: 'center' }))
       await page.waitForTimeout(200)
 

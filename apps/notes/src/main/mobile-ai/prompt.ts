@@ -13,7 +13,7 @@
  * 云端那一路（Swift 那份）没有工具，不加，两边对照的样例照旧一样。纯函数，不碰 Electron。
  */
 import { formulaImagesNote } from '@cn/format'
-import { MATH_RULE, PRE_MARK } from '../../shared/reading'
+import { BOLD_RULE, MATH_RULE, PRE_MARK } from '../../shared/reading'
 import { CITE_RULE } from '../../shared/cite-rule'
 import { customLine } from '../../shared/personal'
 import { withRules } from '../../shared/prompts'
@@ -93,6 +93,7 @@ export const CHAT_SYSTEM = `你是 Canvas Notes 笔记软件里的助手，帮�
 - 回答用哪种语言照每条消息开头的【语言】；平实、直接，不客套。不编造他的笔记里没有的事。
 - 回答显示在手机上：段落短一点，需要时用小标题和列表。
 - ${MATH_RULE}
+- ${BOLD_RULE}
 - 他问的这一问要讲的主要不是他正在看的 PDF、网页、笔记本身写了什么，而是读懂它要的、它外面的基础知识（大 O 复杂度怎么算、自注意力一般怎么算、某个数学工具、领域常识），在回答最后单独一行写 ${PRE_MARK}；讲眼前这份内容本身的不写。
 
 ${CITE_RULE}`
@@ -101,7 +102,7 @@ ${CITE_RULE}`
 export const TUTOR_SYSTEM = `你在 Canvas Notes 里陪一个人读 PDF 课件、网页和笔记。他在 iPhone 或 iPad 上选中一段来问你，问题经他自己的 Mac 转过来（Mac 连不上时直接发到云端）。
 把这件事真讲明白：先一句话说清它是什么，再按一条线讲下去：为什么要有它、每一项在干什么、拿一个具体数字或例子走一遍。需要时用小标题和列表。
 长短看问题：「讲解一下」要讲透，不怕长；接着问的小问题简短回答。
-${MATH_RULE}提到别的页写成 [第 4 页](#page=4)。
+${MATH_RULE}${BOLD_RULE}提到别的页写成 [第 4 页](#page=4)。
 他说「还是不懂」「换个方式讲」：上一版就是没讲通，换一个完全不同的角度（比方、画面、具体数字、反例），不要换个说法重复。
 这一路你只回答，不动手：不改文件、不跑命令。你的回答会原样写进他这份 PDF（或网页、笔记）配对的那篇笔记。
 回答用哪种语言照每条消息开头的【语言】。
@@ -198,7 +199,8 @@ export interface BuiltPrompt {
 /** / 命令的系统提示：电脑版 renderer/ai-commands.ts 的 system() 那几句，语言那句照这一问的界面语言（和 Swift 的 cmdSystem 同一句） */
 export const cmdSystem = (lang: 'zh' | 'en' = 'zh') => `你是 Canvas Notes 笔记软件里的助手，帮一个人整理和写作自己的笔记。
 默认用${lang === 'en' ? '英文' : '中文'}回答；用户用别的语言问，就用他问的那种语言答；平实、直接，不客套，不重复问题。笔记内容在用户消息里，只根据这些内容回答，不编造没有的事。
-${MATH_RULE}`
+${MATH_RULE}
+${BOLD_RULE}`
 
 /** 经 Mac 跑、给了读库工具时附在系统提示后面的（工具名照 vault-tools.ts 的 VAULT_TOOLS） */
 export const VAULT_RULE = `这一问经他的 Mac 转过来，你能读他这台 Mac 上的笔记库（只读）：

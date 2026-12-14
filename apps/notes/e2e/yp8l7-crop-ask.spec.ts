@@ -67,7 +67,7 @@ async function drawBox(page: Page, n: number, a: [number, number], b: [number, n
 /** 在第 n 页上用鼠标选第 k 行字（textLayer 里的一个 span） */
 async function selectLine(page: Page, n: number, k: number) {
   await pdfPage(page, n).scrollIntoViewIfNeeded()
-  const span = pdfPage(page, n).locator('.textLayer span').nth(k)
+  const span = pdfPage(page, n).locator('.textLayer span:not(.tf)').nth(k)
   await span.scrollIntoViewIfNeeded()
   const b = (await span.boundingBox())!
   await page.mouse.move(b.x + 2, b.y + b.height / 2)

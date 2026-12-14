@@ -28,7 +28,7 @@ import {
   whenLabel,
 } from '@cn/format'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { t } from '../../shared/i18n'
+import { t, uiLang } from '../../shared/i18n'
 import { app } from '../ctx/actions'
 import { EngineLogo, useChatEngine } from '../engine-logo'
 import { composing } from '../ime'
@@ -590,16 +590,16 @@ function AutoEditor(props: { sc: Scope; edit: AutoEdit }) {
           rule.when.map((w, i) => (
             <div className="trow" key={i}>
               {i > 0 && <span className="or">{t('或')}</span>}
-              <button type="button" className="ch" aria-label={t('当：{what}', { what: whenLabel(w) })} onClick={(e) => setPop({ kind: 'when', i, at: anchorOf(e.currentTarget) })}>
+              <button type="button" className="ch" aria-label={t('当：{what}', { what: whenLabel(w, uiLang()) })} onClick={(e) => setPop({ kind: 'when', i, at: anchorOf(e.currentTarget) })}>
                 <Codicon name={ICON(WHEN_ICON[kindOf(w)])} size={12} />
                 {w.on === 'changed' && w.to === '' ? (
                   <>
-                    {whenLabel({ on: 'changed', prop: w.prop }).replace(/改了$/, '')}
+                    {whenLabel({ on: 'changed', prop: w.prop }, uiLang()).replace(/改了$/, '')}
                     {t('改成')}
                     <span className="t3">{t('选一个值')}</span>
                   </>
                 ) : (
-                  whenLabel(w)
+                  whenLabel(w, uiLang())
                 )}
                 <Codicon name="chevron-down" size={12} />
               </button>
@@ -709,7 +709,7 @@ function AutoEditor(props: { sc: Scope; edit: AutoEdit }) {
               <span className="no">{i + 1}</span>
               <span className="tt">
                 {s.do === 'ai' ? <EngineLogo id={chat.id} size={14} /> : <Codicon name={ICON(info?.icon ?? 'question')} size={14} />}
-                {info ? fmt(info.label) : stepLabel(s)}
+                {info ? fmt(info.label) : stepLabel(s, uiLang())}
               </span>
               <button type="button" className="ib" aria-label={t('移除第 {n} 步', { n: i + 1 })} onClick={() => put((r) => ({ ...r, do: r.do.filter((_, k) => k !== i) }))}>
                 <Codicon name="close" size={12} />

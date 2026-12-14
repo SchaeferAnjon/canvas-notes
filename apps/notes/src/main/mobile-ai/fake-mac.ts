@@ -145,11 +145,11 @@ async function fullAnswer(q: MobileAsk, onText: (d: string) => void, signal: Abo
   const hash = () => `${'abcdef0123'.repeat(4)}`.slice(0, 36) + String(++commits).padStart(4, '0')
   const title = (p: string) => `《${p.replace(/\.md$/, '').split('/').pop()}》`
   if (/^删掉「/.test(q.text) && a) {
-    io.step({ id: 's1', label: `删掉${title(a)}`, status: 'run' })
-    const ok = await io.confirm({ id: 's1', label: `等你点头：删掉${title(a)}`, yes: '可以，删除' })
-    confirms.push({ label: `删掉${title(a)}`, ok })
+    io.step({ id: 's1', label: `删除${title(a)}`, status: 'run' })
+    const ok = await io.confirm({ id: 's1', label: `等你点头：删除${title(a)}`, yes: '可以，删除' })
+    confirms.push({ label: `删除${title(a)}`, ok })
     if (!ok) {
-      io.step({ id: 's1', label: `删掉${title(a)}`, status: 'err', detail: '没点头' })
+      io.step({ id: 's1', label: `删除${title(a)}`, status: 'err', detail: '没点头' })
       return sayOut(`没删${title(a)}：你没点头。`, onText, signal)
     }
     io.step({ id: 's1', label: `删掉${title(a)}（在废纸篓里能找回）`, status: 'ok' })

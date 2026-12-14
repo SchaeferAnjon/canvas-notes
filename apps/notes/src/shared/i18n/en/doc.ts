@@ -180,9 +180,6 @@ export const DOC: Table = {
   '数据库::已勾选': 'Checked',
   '数据库::未勾选': 'Unchecked',
   // 筛选小标签：「状态 是 在读」「读完 最近 7 天」
-  '{name} 是': '{name} is checked',
-  '{name} 否': '{name} is unchecked',
-  '{name} 最近 {n} 天': (p) => `${p.name} in the last ${count(p.n, 'day')}`,
   数据库: 'Database',
   '数据库 {name}': 'Database {name}',
   '《{name}》刚在别处被修改，修改失败，请重试': '“{name}” was just changed elsewhere and wasn’t saved. Try again.',

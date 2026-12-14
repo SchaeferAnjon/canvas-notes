@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { launch, openNote, pane, rail, tabOn, vaultJson, type Running } from './app'
+import { launch, openNote, pane, rail, tabOn, vaultJson, type Running, watchShown } from './app'
 import { B2_VAULT, withTimes } from './fixtures/b2-vault'
 import { solidPng } from './fixtures/png'
 import { armMenus, menuLabels, openedMenu, pickMenu } from './menu'
@@ -307,10 +307,12 @@ test('CN-102、103、114 加组件：一个列表三组（这门课的 / 通用 
     await expect(lib.locator('.gh')).toHaveText(['这门课的1', '通用1'])
     await lib.getByRole('textbox', { name: '搜索组件' }).fill('预设')
     await expect(lib.locator('.gh')).toHaveText(['按条件列出3'])
+    // 新加的闪 2 秒就收（会自己收，先盯上再动手，事后查出现过，task-7nt4e）
+    const lit = await watchShown(page, '.wgrid [data-widget="board"].flash')
     await lib.getByRole('button', { name: '完成' }).click()
     const last = home(page).locator('.wgrid [data-widget]').last()
     await expect(last).toHaveAttribute('data-widget', 'board')
-    await expect(last).toHaveClass(/flash/)
+    await expect.poll(lit.seen).toBe(true)
   } finally {
     await run.close()
   }

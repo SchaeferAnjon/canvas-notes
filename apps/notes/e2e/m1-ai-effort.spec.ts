@@ -4,7 +4,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { launch, openAi, openNote, tabOn } from './app'
+import { launch, openAi, openNote, tabOn, sendButton } from './app'
 import { LECTURE } from './fixtures/pdf'
 
 const PDF = '课程/线代/第3讲.pdf'
@@ -42,7 +42,7 @@ test('CN-91：ai:engines 给每家的模型、effort 和「AI 对话」现在选
     const msg = float.getByTestId('ai-msg').last()
     await expect(msg.locator('.txt')).toHaveText('模型：claude-opus-5-5，effort：high（Claude Code）', { timeout: 15_000 })
     await expect(msg.locator('.read')).toHaveText('Claude Code · Opus 5.5 · High')
-    await expect(float.getByRole('button', { name: '发送' })).toBeVisible()
+    await expect(sendButton(float)).toBeVisible()
     // 这一问带了模型和 effort（输入框底行选的，只管这个对话）：真的传到引擎，「AI 对话」那一行不变
     const turn = await page.evaluate(() =>
       window.cn.aiTurn({ id: 9001, engine: 'claude', text: '你用的什么模型', context: { tab: { type: 'none', title: '' }, web: { open: false, url: null } }, model: 'haiku', effort: 'low' }),

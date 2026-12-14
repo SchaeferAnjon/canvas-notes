@@ -1324,3 +1324,51 @@ export function pushApart(items: readonly { id: string; x: number }[], w: number
   }
   return out
 }
+
+/** 普通文档切成白板：一排几列（第 7 列起只留列头）、每列先摆几张（多的收进「还有N张」），超长文档（200 张以上）每列少摆几张 */
+export const BOARD_OPEN_COLS = 6
+export const BOARD_PER_COL = 6
+export const BOARD_PER_COL_LONG = 4
+
+/**
+ * 一排几列、每列先摆几张：白板画法（DocBoardView）和 AI 读白板（board_list 的 summarize）同一套。
+ * 读 PDF 的配对笔记（「X 笔记.md」，里面有问过 AI 的节）、混排着问答组的文档：所有列都完整显示、排成一行往右延伸
+ * （偏好「配对笔记默认展开」）；普通文档一排 6 列、第 7 列起只留列头、每列先摆 6 张
+ */
+export function boardRows(board: DocBoard, notePath: string): { paired: boolean; rowSize: number; per: number } {
+  const mixed = board.columns.some((c) => c.cards.some((u) => u.group)) || board.placed.some((u) => u.group)
+  const paired = (/ 笔记\.md$/.test(notePath) && board.columns.some((c) => c.ask)) || mixed
+  return { paired, rowSize: paired ? Math.max(1, board.columns.length) : BOARD_OPEN_COLS, per: paired ? Infinity : board.total > 200 ? BOARD_PER_COL_LONG : BOARD_PER_COL }
+}
+
+/** 白板上占着的一块（白板坐标，白板 100% 时的点） */
+export interface BoardBox {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+/**
+ * 一排里的列让开手写（task-w9cyx，2026-12-13 用户定「手写所在的区域不挪、不覆盖」）：一排里的列（没摆在自己位置上的）照先后从左往右摆，
+ * 哪一列（从这一排的顶往下它自己那么高）会压到钉在白板上的手写（ink，freeInkBoxes），就跳到压着的那几块手写右边、再空一个列间距；
+ * 后面的列接着它往右排。手写不动，文件不写（同 pushApart，只是画在哪）。
+ * 列一变高、配对笔记里新记一问（一排中间多一列、后面的往右挪）、AI 加一节，压到手写的那一列都会跳开，新记的卡不会落在手写上。
+ * cols：这一排每一列的宽高；at：这一排第一列的左上角（没让开时）。返回每一列画在哪个 x。不挨着手写的列画在原来的地方。
+ * iPad 那份（BoardCanvas.swift 一排的列）照这一份移植。
+ */
+export function flowPastInk(cols: readonly { w: number; h: number }[], at: { x: number; y: number }, ink: readonly BoardBox[], gap: number = BOARD_COL_GAP): number[] {
+  const out: number[] = []
+  let x = at.x
+  for (const c of cols) {
+    // 每跳一次至少越过一块手写，最多跳手写的块数那么多次
+    for (let k = 0; k <= ink.length; k++) {
+      const hit = ink.filter((b) => b.x < x + c.w + gap && b.x + b.w > x - gap && b.y < at.y + c.h + gap && b.y + b.h > at.y - gap)
+      if (!hit.length) break
+      x = Math.max(...hit.map((b) => b.x + b.w)) + gap
+    }
+    out.push(x)
+    x += c.w + gap
+  }
+  return out
+}

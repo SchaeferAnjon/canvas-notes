@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } fro
 import { stat } from 'node:fs/promises'
 import { dirname, extname, join, resolve } from 'node:path'
 import * as git from '@cn/git'
-import { attachmentDir, inkId, isStateFile, noteOfInk } from '@cn/format'
+import { inkId, isStateFile, noteOfInk } from '@cn/format'
 import { conflictDetail, DEVICE, listConflicts, mergeOldStateCopies, resolveConflict, setThisDevice } from './sync-conflicts'
 import type { Activity, AiAskOpts, AiChange, AiCommitFailed, BackupState, GitState, StrandedNote, VaultInfo } from '../shared/api'
 import { activeSkin, type AppSettings, skinOf } from '../shared/appearance'
@@ -46,6 +46,7 @@ import { accelOf } from '../shared/cmd-keys'
 import { registerRestore } from './restore'
 import { registerTrash } from './trash-recent'
 import { registerBoard } from './board'
+import { registerNoteContent } from './note-content'
 import { registerInk } from './ink'
 import { registerDecor } from './decor'
 import { registerRelated } from './related-main'
@@ -83,7 +84,7 @@ import { registerFamily } from './family'
 import { registerMeetCaption } from './meetcaption'
 import { registerCalendar } from './calendar'
 import { registerMobileAi } from './mobile-ai'
-import { planCarry, testTrash, trashFiles } from './folder-ops'
+import { moveManyNow, moveReadAt, planMoves, testTrash, trashFiles } from './folder-ops'
 import { setupImport } from './import'
 import { attachEditMenu, closeAllMenus, followOpen, forwardWebContext, popup, setupCtxMenu } from './ctx-menu'
 import { attachWebview, isExtensionPage, setupWeb } from './web'
@@ -104,6 +105,9 @@ import { useBundledGit } from './bundled-git'
 useBundledGit(__dirname)
 import { burst, sharedRun } from './shared-run'
 import { agentHeldPath, aiTurnsBusy, bulkBusy } from './bulk'
+
+/** 软件自己挪了库里一个文件（文件树、首页卡、整理分类）：读 PDF 记在本机的进度和会话、这里的 AI 对话跟到新路径（AI 挪的走 agent 的 movedFiles，同这两样） */
+const fileMoved = (root: string, from: string, to: string) => (moveReadingState(root, from, to), moveChatPlace(root, from, to))
 
 /** 内置浏览器的登录分区：和软件自己的界面分开，导入的 Chrome 登录放这里 */
 const WEB_PARTITION = 'persist:web'
@@ -497,7 +501,7 @@ async function openVault(dir: string): Promise<VaultInfo> {
   await settleVaultLang(root, fresh)
   // 老库：「素材/」改名「剪藏/」、「素材/微信读书/」挪到「阅读/」，一次提交（新库、整理过的什么都不做）
   let organizeError: string | undefined
-  const organized = await organizeCategories(vault, (from, to) => (moveReadingState(root, from, to), moveChatPlace(root, from, to))).catch((e: Error) => {
+  const organized = await organizeCategories(vault, (from, to) => fileMoved(root, from, to)).catch((e: Error) => {
     // 库照样打开：没挪完的留在原处，界面底部说一句为什么
     console.error('整理顶级分类没成功', e)
     organizeError = String(e.message ?? e)
@@ -771,10 +775,12 @@ function registerIpc() {
     const moves = Array.isArray(change?.moves) ? change.moves : []
     if (typeof change?.message !== 'string') throw new Error('AI 改动参数不对')
     const touched = [...writes.map((w) => w.path), ...moves.map((m) => m.from)]
-    // 挪的那几篇下面挂着数据库的记录文件夹：跟着挪，和这次改动同一次提交（task-5yp97，和文件树里挪一样）
-    const carry = await planCarry(v, moves)
+    // 挪动和文件树、AI 对话的 note_move 同一套（folder-ops 的 planMoves / moveManyNow，task-6uzxt）：挂着的数据库记录文件夹、附件、
+    // 别处指向它们的链接、置顶跟着改，和这次改动同一次提交。先照现在的样子打算一次，好知道要先提交哪些用户没提交的字
+    const toMove = moves.map((m) => ({ path: m.from, folder: m.toFolder }))
+    const before = toMove.length ? await planMoves(v, toMove) : null
     // 这几个文件里用户没提交的字先单独提交，AI 的提交里只有 AI 的改动，撤回才不会带走用户的字
-    const pending = (await git.status(v.root)).filter((s) => touched.includes(s.path) || carry.touches(s.path))
+    const pending = (await git.status(v.root)).filter((s) => touched.includes(s.path) || !!before?.touches(s.path))
     // 先提交用户的字没成（锁文件、没署名）：照样替 AI 写进文件，AI 这次也不提交（不然用户的字混进 AI 的提交），照实说提交没成功
     let preFailed: string | null = null
     if (pending.length) {
@@ -800,17 +806,13 @@ function registerIpc() {
       }
     }
     const follow = win ? followOpen(win.webContents) : undefined
-    for (const m of moves) {
-      const to = await v.move(m.from, m.toFolder)
-      await repin(v, m.from, to)
-      // 开着的那篇马上跟到新路径：跟着挪的记录文件夹会改它的数据库块，新内容要认得出是它
-      follow?.(m.from, to)
-      paths.push(m.from, to)
-      // 跟着挪的附件文件夹（附件/<旧路径>/ → 附件/<新路径>/）也进这次提交，不留在工作区里
-      const att = [attachmentDir(m.from) + '/', attachmentDir(to) + '/']
-      for (const s of await git.status(v.root)) if (att.some((d) => s.path.startsWith(d))) paths.push(s.path)
+    if (toMove.length) {
+      // 写完再打算一次：AI 刚写进去的字里提到它们的也算进来
+      const plan = await planMoves(v, toMove)
+      // 开着的那篇马上跟到新路径（跟着挪的记录文件夹会改它的数据库块，新内容要认得出是它）；读 PDF 的进度、AI 对话也跟过去
+      const r = await moveManyNow(v, plan, (from, to) => (fileMoved(v.root, from, to), follow?.(from, to)))
+      for (const s of await git.status(v.root)) if (r.touched(s.path)) paths.push(s.path)
     }
-    paths.push(...(await carry.run(follow)))
     const message = change.noAi === true ? change.message : `AI：${change.message}`
     if (preFailed) {
       win?.webContents.send('files:changed')
@@ -853,12 +855,25 @@ function registerIpc() {
   })
   ipcMain.handle('ai:revert', async (_e, hash: string, only?: { paths: string[]; message: string }) => {
     const v = needVault()
+    if (only && (!Array.isArray(only.paths) || only.paths.some((p) => typeof p !== 'string') || typeof only.message !== 'string')) throw new Error('撤销参数不对')
+    // AI 挪过的 PDF、笔记要挪回原处（task-6uzxt）：读到哪.json、读 PDF 记在本机的进度和会话、这里的 AI 对话先跟回去（同挪的时候），
+    // 赶在文件挪回去、界面跟回原处之前：开着的 PDF 跟回原处时读的就是换回来的读到哪，不从第 1 页开始再写回去。撤不成再换回来
+    const moved = [...(await git.renamesIn(v.root, hash))].filter(([, to]) => !only || only.paths.includes(to))
+    const follow = async (pairs: [string, string][]) => {
+      if (!pairs.length) return
+      for (const [from, to] of pairs) fileMoved(v.root, from, to)
+      const map = new Map(pairs)
+      await moveReadAt(v, (p) => map.get(p) ?? null)
+    }
+    await follow(moved.map(([from, to]) => [to, from]))
     // 自动提交收进去的：只撤回 AI 改的那几个文件，同一次里别处的字不动
     let head: string
-    if (only) {
-      if (!Array.isArray(only.paths) || only.paths.some((p) => typeof p !== 'string') || typeof only.message !== 'string') throw new Error('撤销参数不对')
-      head = await git.revertPaths(v.root, hash, only.paths, `撤销${only.message}`)
-    } else head = await git.revert(v.root, hash)
+    try {
+      head = only ? await git.revertPaths(v.root, hash, only.paths, `撤销${only.message}`) : await git.revert(v.root, hash)
+    } catch (e) {
+      await follow(moved)
+      throw e
+    }
     // 开着的编辑器马上换成撤回后的字（不等监听）：紧接着跑的 / 命令读的就是撤回后的（task-x532g）
     await recheckCommit(v, head)
     // AI 在网页里剪的段落：剪进去的那篇撤回后不在了，网页里那一段的「✂ 剪成卡片」标记跟着去掉（DESIGN.v3 2.3）
@@ -1005,7 +1020,7 @@ function registerIpc() {
     dupRun?.stop()
     dupRun = null
   })
-  setupCtxMenu(needVault, () => win?.webContents.send('files:changed'))
+  setupCtxMenu(needVault, () => win?.webContents.send('files:changed'), fileMoved)
   registerAttachments(needVault, () => win, app.getPath('userData'))
   // 删笔记（连图）是软件自己删的：正在答的全能模式那一轮不把它算成 AI 删的
   registerNoteAttach(needVault, app.getPath('userData'), () => win?.webContents.send('files:changed'), agentOwnWrite)
@@ -1016,13 +1031,14 @@ function registerIpc() {
   setupPasted(app.getPath('userData'))
   registerSlides(needVault, app.getPath('userData'), () => win?.webContents.send('files:changed'))
   registerHome(needVault, () => win)
-  registerFolderHome(needVault, () => win, (root, from, to) => (moveReadingState(root, from, to), moveChatPlace(root, from, to)))
+  registerFolderHome(needVault, () => win, fileMoved)
   registerCommands(needVault, buildMenu)
   registerAiCmds({ vault: needVault, userData: app.getPath('userData') })
   registerRestore(needVault, () => win?.webContents.send('files:changed'))
   registerTrash(needVault, () => win?.webContents.send('files:changed'))
   registerBoard(needVault, () => win?.webContents.send('files:changed'))
   registerInk(needVault, () => win?.webContents.send('files:changed'))
+  registerNoteContent(needVault)
   registerDecor(needVault, () => win?.webContents.send('files:changed'))
   registerRelated({
     vault: needVault,

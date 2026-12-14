@@ -89,6 +89,22 @@ export function WebView(props: {
     const now = Date.now()
     const back = unmounted.find((u) => u.url === first.current && now - u.at < 1500)
     if (back) window.cnCrash?.flicker?.('webview-reattach', `网页 ${host(back.url)} 卸下 ${now - back.at} 毫秒后又挂上，从头载入`)
+    // 网页的第一页载好（dom-ready）之前不接鼠标，鼠标事件交给软件窗口：刚挂上、正换进程载第一页的那一刻挪进来的一下，
+    // Chromium 既不交给软件窗口也不交给网页（预加载收不到、也不回执），左边竖排标签条就收不到「鼠标离开」、一直展开
+    // （task-7nt4e，vtabs 标签页搜索偶发：点开一个没载过的标签后马上把鼠标挪进网页）。这时网页还是空白，不接鼠标不丢东西
+    const boot = () => (w.style.pointerEvents = 'none')
+    boot()
+    // 不接鼠标的这一会儿在网页那块按下鼠标：焦点照样交给这个网页（按键归网页，同点空白网页一样），
+    // 不然这一下落在下面的软件元素上，焦点留在原来的文档里，⌘F、⌘W、打字都给了文档（task-7nt4e）。
+    // 只认「点在 webview 那块、落到的是它外面那几层」的：盖在网页上的弹层、条子自己接这一下，不抢
+    const onBootDown = (e: MouseEvent) => {
+      if (w.style.pointerEvents !== 'none' || !(e.target instanceof Node) || !e.target.contains(w)) return
+      const r = w.getBoundingClientRect()
+      if (e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom) return
+      e.preventDefault()
+      w.focus()
+    }
+    window.addEventListener('mousedown', onBootDown, true)
     const offNotes = attachWebNotes(w)
     // 触控板捏合、两指轻点两下缩这个网页（task-yyllz）
     const offPinch = watchPinch(w)
@@ -122,6 +138,7 @@ export function WebView(props: {
       )
     }
     const onAttach = () => {
+      boot()
       // 同一个 <webview> 又挂上一次（did-attach 第二次）：它在页面里被挪了位置，Chromium 换了一个网页从头载入
       if (reported) window.cnCrash?.flicker?.('webview-reattach', `网页 ${host(lastUrl)} 在页面里被移动，重新挂上，从头载入`)
       else report()
@@ -131,6 +148,7 @@ export function WebView(props: {
       if (w.isConnected) window.cnCrash?.flicker?.('webview-reattach', `网页 ${host(lastUrl)} 在页面里被移动，网页被拆掉，要从头载入`)
     }
     const onReady = () => {
+      w.style.pointerEvents = ''
       report()
       ready.current = true
       const next = pendingUrl.current
@@ -206,7 +224,11 @@ export function WebView(props: {
     // 网站小图标记下来，书签首页用
     const onFavicon = (e: Event) => noteFavicon(w.getURL(), (e as Event & { favicons: string[] }).favicons ?? [])
     const onStart = () => nav(true)
-    const onStop = () => nav(false)
+    // 第一页没载成（没有 dom-ready 就停了）也放开鼠标
+    const onStop = () => {
+      w.style.pointerEvents = ''
+      nav(false)
+    }
     const onNavEv = () => nav(false)
     // 网页里换了网址（# 后面、单页网站换页）：网页的笔记照新的网址再发一次
     const onInPage = () => {
@@ -224,6 +246,7 @@ export function WebView(props: {
     w.addEventListener('page-favicon-updated', onFavicon)
     w.addEventListener('ipc-message', onIpc)
     return () => {
+      window.removeEventListener('mousedown', onBootDown, true)
       w.removeEventListener('did-attach', onAttach)
       w.removeEventListener('destroyed', onGone)
       w.removeEventListener('dom-ready', onReady)

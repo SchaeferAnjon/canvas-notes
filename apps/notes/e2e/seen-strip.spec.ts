@@ -104,8 +104,8 @@ test('文档：开记笔记、@ 两篇：右边记入、@ 2、操作；放不下
     await page.waitForTimeout(300)
     await expect(sees.getByTestId('seen-more')).toHaveCount(0)
     await oneRow(sees)
-    // 放不下：把这一行压到 195 宽，名字截到最短后最后两颗（记入、操作）收成「+2」
-    const s185 = await page.addStyleTag({ content: '[data-testid="ai-sees"] .seen-row { max-width: 195px }' })
+    // 放不下：把这一行压到 223 宽（以前 195，task-zd7g3 名字前面多了小字「当前」约 28 宽），名字截到最短后最后两颗（记入、操作）收成「+2」
+    const s185 = await page.addStyleTag({ content: '[data-testid="ai-sees"] .seen-row { max-width: 223px }' })
     const more = sees.getByTestId('seen-more')
     await expect(more).toHaveText('+2')
     await expect(more).toHaveAttribute('data-tip', '另有 2 项：记入 第 3 讲 记忆的三个阶段 · 不含旁支、操作 · 改写、插入、移动块')

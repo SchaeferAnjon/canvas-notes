@@ -6,7 +6,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { launch, openAi, openNote, tabOn } from './app'
+import { launch, openAi, openNote, tabOn, sendButton } from './app'
 import { LECTURE } from './fixtures/pdf'
 
 const WEEK = '周记/2026-W47.md'
@@ -108,7 +108,7 @@ test('AI 对话：回答里选一句，横向小条「问这句」后面排着�
     const msg = panel.getByTestId('ai-msg').last()
     const txt = msg.locator('.txt')
     await expect(txt).toContainText('周三开始每天早上跑步', { timeout: 15_000 })
-    await expect(panel.getByRole('button', { name: '发送' })).toBeVisible()
+    await expect(sendButton(panel)).toBeVisible()
 
     // 选一句：引用、问这句在最前，后面是自己的命令（去掉勾的那条不在），露着的 4 条先、更多里的 2 条后；⋯ 里最后是「调整…」
     await selectText(page, txt, '周三开始', '下来了。')
@@ -197,7 +197,7 @@ test('一条自己的命令都没有：小条只有「引用」「问这句」�
     const txt = panel.getByTestId('ai-msg').last().locator('.txt')
     await expect(txt).toContainText('周三开始每天早上跑步', { timeout: 15_000 })
     // 等答完（发送那颗回来）再选：不然那句还没流完
-    await expect(panel.getByRole('button', { name: '发送' })).toBeVisible()
+    await expect(sendButton(panel)).toBeVisible()
     await selectText(page, txt, '周三开始', '下来了。')
     await expect(askbox(page).locator(':scope > button')).toHaveText(['询问 AI↵', '引用⌘↵'])
     await expect(askbox(page).locator('.sepv')).toHaveCount(0)

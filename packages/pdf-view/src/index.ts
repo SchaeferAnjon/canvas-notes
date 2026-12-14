@@ -9,9 +9,14 @@
  *   ⌘+ / ⌘−、菜单点的马上画。
  * - 一张画布最多 MAX_CANVAS_PX 像素（同 pdf.js 的 maxCanvasPixels）：放得很大时不再按 2 倍屏画，免得一页占几百 MB。
  * - 文字层只建一次，换比例时 update 重新排（选着的字、找到的高亮都还在）。
+ * - 文字层建好后按画布上每个字的真实位置一个词一个词对齐（textFit.ts）：pdf.js 一行一个 span 用后备字体排，行中间能偏好几个字母，
+ *   划线、灵感、找原文的位置都从文字层量（2026-12-13 ParaRead 划线底色偏右）。
  */
 import { useEffect, useRef, type RefObject } from 'react'
-import type { PDFDocumentProxy, TextLayer } from 'pdfjs-dist'
+import type { PDFDocumentProxy, TextLayer, OPS } from 'pdfjs-dist'
+import { fitTextLayer, glyphBoxes, type FontLike } from './textFit'
+
+export { charsInBox, fitTextLayer, glyphBoxes, textInBox } from './textFit'
 
 /** 一张画布最多这么多像素 */
 export const MAX_CANVAS_PX = 2 ** 24
@@ -35,6 +40,8 @@ export interface PdfPageOpts {
   text: RefObject<HTMLElement | null>
   /** pdf.js 的 TextLayer（宿主传进来，用宿主那一份 pdf.js） */
   TextLayer: typeof TextLayer
+  /** pdf.js 的操作码（同上）：文字层按画布上每个字的真实位置对齐（textFit.ts） */
+  OPS: typeof OPS
   /** 最近一下捏合（按着 ctrl / ⌘ 的滚轮）的时间，Date.now() */
   lastPinch: RefObject<number>
   /** 文字层第一次画好（这一页的划线、灵感照字找位置） */
@@ -89,9 +96,34 @@ export function usePdfPage(o: PdfPageOpts): void {
         canvas.dataset.scale = String(scale)
         holder.current.replaceChildren(canvas)
         if (!tl.current) {
-          const layer = new TL({ textContentSource: page.streamTextContent(), container: text.current, viewport: vp })
+          // 文字层先用 PDF 里的字体排（画布已经加载过；缺字的照旧落到后备字体），再按画布上每个字的真实位置一个词一个词对齐（textFit.ts）。
+          const content = await page.getTextContent()
+          if (cancelled || !text.current) return
+          // 和画布上画字用同一个字体（pdf.js canvas setFont 的写法：本机字体用 systemFontInfo.css，嵌进 PDF 的用 loadedName），后备字体垫在后面
+          for (const [name, st] of Object.entries(content.styles)) {
+            const f = page.commonObjs.has(name) ? (page.commonObjs.get(name) as { loadedName?: string; systemFontInfo?: { css?: string } }) : null
+            st.fontFamily = f?.systemFontInfo?.css || `"${f?.loadedName ?? name}", ${st.fontFamily}`
+          }
+          const layer = new TL({ textContentSource: content, container: text.current, viewport: vp })
           text.current.replaceChildren()
-          const t = { layer, ready: layer.render().catch(() => undefined) }
+          const box = text.current
+          const fit = async (): Promise<void> => {
+            const ops = await page.getOperatorList()
+            // 量词宽前等 PDF 的字体在文字层里也用上（不等的话先按后备字体量，换上以后宽度不对）
+            await Promise.all(Object.values(content.styles).map((st) => document.fonts.load(`10px ${st.fontFamily}`).catch(() => [])))
+            if (tl.current !== t) return
+            const fontOf = (name: string): FontLike | undefined => (page.commonObjs.has(name) ? (page.commonObjs.get(name) as FontLike) : undefined)
+            const vp1 = page.getViewport({ scale: 1 })
+            fitTextLayer(box, glyphBoxes(ops, o.OPS, fontOf, vp1.transform), vp1.width)
+          }
+          // 取消了的文字层（翻页、关掉）不对齐；对齐出错只记一笔，文字层照 pdf.js 原样
+          const t = {
+            layer,
+            ready: layer.render().then(
+              () => fit().catch((e: unknown) => console.error('文字层对齐出错', e)),
+              () => undefined
+            )
+          }
           tl.current = t
           // 认的是这一层还在用（不是这一次 effect 没被取消）：刚打开时栏宽量好、比例马上又变一次，文字层照样画完，要告诉宿主
           void t.ready.then(() => tl.current === t && onText.current?.(n))
@@ -107,5 +139,6 @@ export function usePdfPage(o: PdfPageOpts): void {
       clearTimeout(timer)
       task?.cancel()
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc, n, scale, render, holder, text, lastPinch, TL])
 }

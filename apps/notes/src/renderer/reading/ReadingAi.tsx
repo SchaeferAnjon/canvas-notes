@@ -18,6 +18,7 @@ import { fillReply, type ReplyPlace } from '../../shared/replies'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { type ReadingMsg, withoutVizMark } from '../../shared/reading'
+import { ownUsed } from '../../shared/personal'
 import { useCiteSig } from '../cite-names'
 import { AiError } from '@cn/ai-chat/ai-error'
 import { openEnginePick } from '@cn/ai-chat/ai-picker'
@@ -28,6 +29,8 @@ import { AiHead, type DockNav, type OlderChat, useFollowActs } from '../ai-head'
 import { type SeenItem, SeenStrip } from '@cn/ai-chat/seen'
 import { AiInput, type Lead, MatMsg, sendText, useComposer, useConvPick } from '@cn/ai-chat/composer'
 import { QueuedAsks } from '@cn/ai-chat/queued'
+import { canInterject, canInterjectImages } from '@cn/ai-engines/shared'
+import { midSendable } from '@cn/ai-chat/mid'
 import { SubAgentBar } from '@cn/ai-chat/subagents'
 import { useAgents } from '../ai-agents'
 import type { AiPick, EngineInfo } from '@cn/ai-engines/shared'
@@ -145,6 +148,10 @@ export function ReadingAi(props: {
   const [flashMsg, setFlashMsg] = useState<string | null>(null)
   const list = useRef<HTMLDivElement>(null)
   const engineLabel = engines.find((e) => e.id === engine)?.label ?? 'Claude Code'
+  /** AI 干活时只能排队的那家（Gemini）：问框顶上写「Gemini 仅支持排队」（task-irkps） */
+  const onlyQueue = canInterject(engine, { tools: true }) ? null : engineLabel
+  /** 立即发送能不能带图（Claude Code 能，task-irkps 第二轮） */
+  const steerImages = canInterjectImages(engine, { tools: true })
   // / 菜单（task-9womr）：「这份 PDF」或「这个视频」那一组，自己的命令在这里能用的，整个库的换到收件箱、首页那段对话跑
   const webUrl = R.isWebSrc(pdf) ? pdf.slice(4) : null
   const here: Ctx = webUrl ? (videoOfPage(webUrl) ? 'video' : 'web') : /\.html?$/i.test(pdf) ? 'html' : 'pdf'
@@ -336,8 +343,8 @@ export function ReadingAi(props: {
   /** 输入框里是自己打的字（不是预填的、不是空的） */
   const own = !!input.trim() && input !== prefilled.current
 
-  /** page：⌘↵ 在答的时候排上的，发出时带上这一页 */
-  async function send(page?: number) {
+  /** page：⌘↵ 在答的时候排上的，发出时带上这一页；how：AI 在答时 Tab、⌄ 菜单的「排队」（不给是立即发送，task-irkps） */
+  async function send(page?: number, how?: 'queue') {
     const mats = c.plain()
     // 只贴了图、字里除了编号一个字都没有：默认问这张图讲的是什么（CN-24）
     const text = sendText(input, mats)
@@ -349,6 +356,9 @@ export function ReadingAi(props: {
     // 输入框里 @ 点名的文档：跟着这一问交给 AI，问的那条里画成胶囊（同 AI 对话）
     const mentions = c.mentions
     c.clear()
+    // AI 在答（task-irkps）：回车、实心那颗是立即发送，插进正在答的那一问；带这一页的 ⌘↵、带材料的、只能排队的照旧排在后面。
+    // 框着一块（待问区那张卡）也是材料：立即发送只交字，那块会落下，所以排在后面，轮到时连那块一起发
+    if (r.running !== null && how !== 'queue' && !page && !r.pending && midSendable(mats, steerImages) && !onlyQueue) return void R.steer(pdf, text, mentions, mats)
     void R.send(pdf, text, [], { ...(page ? { page } : {}), ...(mats.length ? { mats } : {}), ...(mentions.length ? { mentions } : {}) })
   }
 
@@ -623,10 +633,10 @@ export function ReadingAi(props: {
 
   return (
     <aside className="right aicell reading-ai ai" aria-label="边读边问 AI" hidden={props.hidden}>
-      <AiHead label={label} nav={props.nav} newTip="新对话：现在这段收进对话菜单，能切回；笔记都留着" newDisabled={R.busy(r)} onNew={() => void R.newChat(pdf)} older={props.nav.away ? undefined : olderItems} />
+      <AiHead place={{ key: readKey(pdf), label }} nav={props.nav} newTip="新对话：现在这段收进对话菜单，能切回；笔记都留着" newDisabled={R.busy(r)} onNew={() => void R.newChat(pdf)} older={props.nav.away ? undefined : olderItems} />
       {/* 看得到（2026-11-27 方案 2，@cn/ai-chat SeenStrip）：这份 PDF · 第几页 / 共几页 | ✓ 全文 | 记入 | 笔记几轮。
           读 PDF 这一套的对话每一问都落在这份的某一页上，换到别的页留着它时也照旧写这份（AI 下一问看的就是它）；⌄ 单子里「切换到《Y》的 AI ⌥⌘J」 */}
-      <SeenStrip testid="reading-sees" main={seeMain} items={seeItems} actions={follow} />
+      <SeenStrip testid="reading-sees" {...(props.nav.away ? {} : { lead: tNow('当前') })} main={seeMain} items={seeItems} actions={follow} />
       {/* 对话目录（task-3e53q「三、b」）：问过一问就在右边贴边出一列短横线 */}
       <div className={'msgs-box' + (asked ? ' toc' : '')}>
       <div
@@ -746,6 +756,20 @@ export function ReadingAi(props: {
             link={{ key: readKey(pdf), msg: open.msg }}
             onSend={(text, mats, mentions) => void R.sendSide(pdf, open.id, text, mats, mentions)}
             onStop={() => R.stopSide(pdf, open.id)}
+            // 旁支在答时的两种发法（task-irkps，同主对话）：排着的跟着这条旁支
+            ways={{
+              only: onlyQueue,
+              images: steerImages,
+              noImages: !onlyQueue && !steerImages ? engineLabel : null,
+              queued: (r.sideQueued[open.id] ?? []).map((q) => ({ text: q.text, mats: q.mats ?? [] })),
+              onQueue: (text, mats, mentions) => void R.sendSide(pdf, open.id, text, mats, mentions, 'queue'),
+              onNow: onlyQueue ? null : (i) => void R.sendSideQueuedNow(pdf, open.id, i),
+              onUndo: (i) => {
+                const q = R.dropSideQueued(pdf, open.id, i)
+                return q ? { text: q.text, mats: q.mats ?? [] } : null
+              },
+              takeBack: () => R.takeSideBack(pdf, open.id).map((q) => ({ text: q.text, mats: q.mats ?? [] })),
+            }}
             onClose={() => R.closeSide(pdf)}
             onNew={() => void R.newSideOn(pdf, open.id)}
             onSwitch={(id) => R.showSide(pdf, id)}
@@ -797,6 +821,8 @@ export function ReadingAi(props: {
         own={own}
         onSend={() => send()}
         onStop={() => R.stop(pdf)}
+        // 框着一块时只能排队（这块要跟着那一问发，插不进正在答的那一问）：顶上一行写「↵ 排队」
+        queue={{ onQueue: () => void send(undefined, 'queue'), only: onlyQueue, ...(r.pending ? { queueOnly: true } : {}), noImages: !onlyQueue && !steerImages ? engineLabel : null }}
         onNotice={props.onNotice}
         // @ 候选用宿主那一份（同右栏 AI）；/ 菜单开着时没有
         at={sl.open ? null : undefined}
@@ -834,8 +860,9 @@ export function ReadingAi(props: {
           ) : null
         }
         above={
+          // 框着一块时排在最前的那一问轮到时带上那块（store.sendQueued），和带图的一样只能排队、不给「立即发送」
           // 排着的几问自己占一整块（在那一排下面、字上面），附图再多也不挤它（第 3 轮美学）；和 AI 对话同一个（@cn/ai-chat queued.tsx）
-          <QueuedAsks items={r.queued} onCancel={(i) => R.cancelQueued(pdf, i)} testid="reading-queued" />
+          <QueuedAsks items={r.queued.map((q, i) => ({ text: q.text, ...(q.page ? { page: q.page } : {}), ...(!midSendable(q.mats ?? [], steerImages) || q.page || (i === 0 && r.pending) ? { fixed: true } : {}) }))} onCancel={(i) => R.cancelQueued(pdf, i)} onNow={running && !onlyQueue ? (i) => void R.sendQueuedNow(pdf, i) : null} testid="reading-queued" />
         }
       />
     </aside>
@@ -930,14 +957,15 @@ function Msg(p: {
           onContextMenu={(e) => m.text && onMessageMenu(e, withoutVizMark(m.text).text, { ...(m.by ? { by: m.by } : {}), key: p.chatKey, msg: m.id })}
           // 出错的那条不写「✓ 读了第几页」：没答出来，下面红字说为什么
           head={m.text && !m.error && m.read ? { read: m.read, ok: m.page !== 0, ...(m.by ? { by: m.by } : {}) } : null}
-          // 这一问带了什么（「指令 N · 记忆 N」，点开看）、AI 记下的（「已记住：…… 撤销 · 管理」）：和 AI 对话同一份（@cn/ai-chat used.tsx）
-          used={m.text && !m.error ? (m.used ?? null) : null}
+          // 这一问带了自己的什么（「指令 N · 记忆 N」，点开看；以前存的单子也只留自己的，ownUsed）、AI 记下的（「已记住：…… 撤销 · 管理」）：和 AI 对话同一份（@cn/ai-chat used.tsx）
+          used={m.text && !m.error && m.used ? ownUsed(m.used.rows) : null}
           onUsed={openUsed}
           remembered={m.remembered ?? null}
           onRememberedUndo={(rid) => void R.undoRemembered(p.pdf, m.id, rid)}
           onRememberedManage={() => openUsed('memory')}
           // AI 动手的每一步（DESIGN.v3 2.3）：在做转圈、做完绿勾、出错红叉跟原因；全能模式下它自己跑命令、写文件也写成人话
           {...(m.steps ? { steps: m.steps } : {})}
+          {...(m.mids ? { mids: m.mids } : {})}
           thinking={!m.text && !m.error && !m.cant && !m.steps?.length ? '正在想…' : null}
           {...(m.text ? { text: m.text } : {})}
           conv={p.conv}

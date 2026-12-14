@@ -8,7 +8,7 @@
 import { Codicon } from '@cn/design'
 import { ChangeBar } from '@cn/ai-chat/answer-bar'
 import { t } from '../../shared/i18n'
-import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
+import { mdLang } from '../md-lang'
 import { MergeView, unifiedMergeView } from '@codemirror/merge'
 import { EditorState, type Extension, Prec } from '@codemirror/state'
 import { EditorView, lineNumbers } from '@codemirror/view'
@@ -60,7 +60,7 @@ export function baseExt(path: string, look: Look, md: boolean): Extension[] {
     EditorView.lineWrapping,
     lineNumbers(),
     phrases,
-    ...(md ? [markdown({ base: markdownLanguage })] : []),
+    ...(md ? [mdLang()] : []),
     // 文档：用编辑器现成的实时预览画（标题是标题、链接是链接、图片是图片）
     ...(md && look === 'doc' ? [livePreview, propsBlock, showPropsTable.of(true), editorHost.of({ path: () => path, notice: () => {} }), blocksField, mdWidgets, blockChanges] : []),
   ]
@@ -72,7 +72,7 @@ function deletedDocExt(path: string, side: Extension[]): Extension {
     EditorState.readOnly.of(true),
     EditorView.editable.of(false),
     EditorView.lineWrapping,
-    markdown({ base: markdownLanguage }),
+    mdLang(),
     livePreview,
     propsBlock,
     showPropsTable.of(true),

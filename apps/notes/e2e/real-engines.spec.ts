@@ -7,7 +7,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { launch, openAi, openNote, type Running } from './app'
+import { launch, openAi, openNote, type Running, sendButton } from './app'
 
 test.skip(!process.env.CN_REAL_AI, '真 AI 才跑：CN_REAL_AI=1')
 test.setTimeout(10 * 60_000)
@@ -94,7 +94,7 @@ test('真命令行：Claude Code、Codex 拉模型、读版本、自查；选 Cl
     const box = chat(page).getByRole('textbox', { name: '问 AI' })
     await box.fill('只回一个字：好')
     await box.press('Enter')
-    await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 5 * 60_000 })
+    await expect(sendButton(chat(page))).toBeVisible({ timeout: 5 * 60_000 })
     const msg = chat(page).getByTestId('ai-msg').last()
     console.log(`回答：${await msg.locator('.txt').textContent()} · 头上：${await msg.locator('.read').textContent()}`)
     await expect(msg.locator('.read')).toHaveText(`Claude Code · ${sonnet.label} · Low`)

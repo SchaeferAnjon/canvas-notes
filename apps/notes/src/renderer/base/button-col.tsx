@@ -8,7 +8,7 @@
 import { Codicon } from '@cn/design'
 import { type BaseCtx, stepLabel } from '@cn/format'
 import { useEffect, useRef, useState } from 'react'
-import { t } from '../../shared/i18n'
+import { t, uiLang } from '../../shared/i18n'
 import { app } from '../ctx/actions'
 import { FloatPop, anchorOf, type PopAnchor } from '../pop-place'
 import { useDismiss } from '@cn/design/dismiss'
@@ -137,7 +137,7 @@ export function ButtonColMenu(props: { ctx: BaseCtx; col: string; table: string;
         <Codicon name="play-circle" size={12} />
         <span>{t('按钮 · 点击执行 {n} 步', { n: steps.length })}</span>
       </div>
-      <div className="aic-mprompt">{steps.map((s) => stepLabel(s)).join(t('，再') + ' ') || t('未设置操作')}</div>
+      <div className="aic-mprompt">{steps.map((s) => stepLabel(s, uiLang())).join(t('，再') + ' ') || t('未设置操作')}</div>
       <button type="button" role="menuitem" onClick={() => (props.onClose(), editButton(props.table, props.col))}>
         <Codicon name="edit" size={14} />
         <span>{t('改它做什么…')}</span>

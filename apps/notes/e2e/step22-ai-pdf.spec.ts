@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { acts, launch, openAi, openNote, rail, railItems, seenAct, tabOn } from './app'
+import { acts, launch, openAi, openNote, rail, railItems, seenAct, tabOn, sendButton } from './app'
 import { solidPng } from './fixtures/png'
 import { LECTURE, lecturePdf } from './fixtures/pdf'
 import { existsSync, readFileSync } from 'node:fs'
@@ -38,7 +38,7 @@ async function drawBox(page: Page, n: number, a: [number, number], b: [number, n
 async function answered(page: Page, n: number) {
   await expect(ai(page).getByTestId('reading-msg')).toHaveCount(n)
   await expect(ai(page).getByTestId('reading-msg').last().locator('.txt')).not.toBeEmpty()
-  await expect(ai(page).getByRole('button', { name: '发送' })).toBeVisible()
+  await expect(sendButton(ai(page))).toBeVisible()
 }
 
 test('CN-23/28/30：讲解、翻译小卡上的问 AI、问这一页、⌘↵ 发出后输入框是空的、没有附件小图；引用：图成为带编号的材料、预填清掉、光标在里面', async () => {

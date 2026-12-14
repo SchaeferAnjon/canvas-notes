@@ -1,5 +1,7 @@
 // 大模型 API 封装：兼容智谱 GLM 与 DeepSeek（均为 OpenAI 风格 chat/completions 接口）
 
+// 跟画布笔记界面语言的那一句（shared/i18n.js 挂在页面上；没挂的地方照旧中文，task-99etn）
+const L = globalThis.L || ((zh) => zh);
 export const PROVIDERS = {
   zhipu: {
     name: '智谱 GLM',
@@ -27,6 +29,10 @@ export const PROVIDERS = {
   },
 };
 
+/** 服务商给人看的名字跟界面语言（PROVIDERS 里的名字照旧中文：画布笔记的设置页照它核对，见 test/bookmarks-plugin.test.ts） */
+const PROVIDER_EN = { zhipu: 'Zhipu GLM', 'zhipu-coding': 'Zhipu Coding Plan (subscription)', deepseek: 'DeepSeek', custom: 'Custom (OpenAI-compatible)' };
+export const providerName = (id) => L(PROVIDERS[id]?.name || id, PROVIDER_EN[id] || id);
+
 const DEFAULT_CONFIG = {
   provider: 'zhipu',
   apiKey: '',
@@ -46,8 +52,8 @@ export async function saveAIConfig(cfg) {
 
 export async function chatComplete(messages, { temperature = 0.2, maxTokens = 4096 } = {}) {
   const cfg = await getAIConfig();
-  if (!cfg.apiKey) throw new Error('未配置 API Key，请先在「设置」中填写');
-  if (!cfg.baseUrl) throw new Error('未配置 API 地址');
+  if (!cfg.apiKey) throw new Error(L('未配置 API Key，请先在「设置」中填写', 'No API key yet; add one in Settings'));
+  if (!cfg.baseUrl) throw new Error(L('未配置 API 地址', 'No API address yet'));
 
   const res = await fetch(`${cfg.baseUrl.replace(/\/$/, '')}/chat/completions`, {
     method: 'POST',
@@ -65,11 +71,11 @@ export async function chatComplete(messages, { temperature = 0.2, maxTokens = 40
 
   if (!res.ok) {
     const text = await res.text().catch(() => '');
-    throw new Error(`API 请求失败 (HTTP ${res.status})：${text.slice(0, 300)}`);
+    throw new Error(L(`API 请求失败 (HTTP ${res.status})：${text.slice(0, 300)}`, `API request failed (HTTP ${res.status}): ${text.slice(0, 300)}`));
   }
   const data = await res.json();
   const content = data?.choices?.[0]?.message?.content;
-  if (typeof content !== 'string') throw new Error('API 返回格式异常：' + JSON.stringify(data).slice(0, 300));
+  if (typeof content !== 'string') throw new Error(L('API 返回格式异常：', 'Unexpected API response: ') + JSON.stringify(data).slice(0, 300));
   return content;
 }
 

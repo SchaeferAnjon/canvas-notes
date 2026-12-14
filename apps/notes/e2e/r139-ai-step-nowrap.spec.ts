@@ -5,7 +5,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { launch, openAi, openNote } from './app'
+import { launch, openAi, openNote, sendButton } from './app'
 
 const TITLE = '多模态情绪识别综述阅读笔记：从面部表情、语音韵律到生理信号的融合方法比较与实验复现记录'
 const FOLDER = '项目/study project 2/论文/情绪识别 Emo/' + Array(20).fill('很长的一层文件夹名字').join('/')
@@ -57,7 +57,7 @@ async function send(page: Page, chat: Locator, text: string) {
   const box = chat.getByRole('textbox', { name: '问 AI' })
   await box.fill(text)
   await box.press('Enter')
-  await expect(chat.getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+  await expect(sendButton(chat)).toBeVisible({ timeout: 30_000 })
 }
 
 test('右栏 AI：300 字的挪动步骤、200 字没空格的命令、库外长路径都折行，对话区不横滚；宽代码块在自己框里横滚', async () => {
@@ -68,9 +68,9 @@ test('右栏 AI：300 字的挪动步骤、200 字没空格的命令、库外长
     await openNote(page, '学习笔记')
     await openAi(page)
     const chat = page.getByRole('complementary', { name: 'AI 对话' })
-    // 真走一次我们的挪动工具：步骤行是「把《…》挪进『…』」
+    // 真走一次我们的挪动工具：步骤行是「把《…》移到『…』」
     await send(page, chat, `把「收件箱/${TITLE}.md」挪到「${FOLDER}」`)
-    await expect(chat.getByTestId('ai-step').first()).toContainText('挪进')
+    await expect(chat.getByTestId('ai-step').first()).toContainText('移到')
     // 假 AI 跑一条 200 字符没空格的命令、读一个库外 300 字符的路径、回一个很宽的代码块
     await send(page, chat, `长步骤行「${NOSPACE}.md」`)
     await expect(chat.getByTestId('ai-msg').last().locator('.txt')).toContainText('短的一行')

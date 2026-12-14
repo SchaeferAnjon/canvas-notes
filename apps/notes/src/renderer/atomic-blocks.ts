@@ -15,6 +15,7 @@ import { EditorSelection, type EditorState, type Line, Prec, StateField, type Te
 import { EditorView, keymap, layer, type LayerMarker } from '@codemirror/view'
 import { parseCallout } from './callout'
 import { offGap } from './gap-lines'
+import { layerRect } from './doc-zoom'
 import { hiddenOk, hiddenRanges } from './hidden-syntax'
 
 /** 正好在 pos 结束（end）或开始（start）的整块 */
@@ -213,16 +214,14 @@ export function cardMarker(view: EditorView, from: number, cls: string): LayerMa
   // 块部件的那个元素：卡在它的内容框里（外层用上下内边距和别的块留缝），圆角读卡自己（第一个子元素）
   const el = Array.from(view.contentDOM.children).find((c) => !c.classList.contains('cm-line') && view.posAtDOM(c) === from) as HTMLElement | undefined
   if (!el) return null
-  const sc = view.scrollDOM.getBoundingClientRect()
-  const r = el.getBoundingClientRect()
   const cs = getComputedStyle(el)
   const card = el.firstElementChild ? getComputedStyle(el.firstElementChild) : cs
   const radius = card.borderRadius && card.borderRadius !== '0px' ? card.borderRadius : '6px'
   const pt = parseFloat(cs.paddingTop) || 0
   const pb = parseFloat(cs.paddingBottom) || 0
-  const left = r.left - sc.left + view.scrollDOM.scrollLeft
-  const top = r.top - sc.top + view.scrollDOM.scrollTop + pt
-  return new CardMarker(cls, left, top, r.width, r.height - pt - pb, radius)
+  // 屏幕上量的换成 layer 里的（doc-zoom.ts）；内边距是放大前的像素，layer 里是屏幕像素，跟着放大
+  const r = layerRect(view, el.getBoundingClientRect())
+  return new CardMarker(cls, r.left, r.top + pt * view.scaleY, r.width, r.height - (pt + pb) * view.scaleY, radius)
 }
 
 const selectedLayer = layer({

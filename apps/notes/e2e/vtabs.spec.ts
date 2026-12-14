@@ -50,6 +50,9 @@ test.beforeAll(async () => {
     res.setHeader('content-type', 'text/html; charset=utf-8')
     if (path === '/audio') return res.end('<!doctype html><title>有声音的网页</title><body><audio id="a" src="/tone.wav" loop autoplay></audio><h1>有声音的网页</h1>')
     if (path === '/slow') return void setTimeout(() => res.end('<!doctype html><title>慢网页</title><h1>慢网页</h1>'), 4000)
+    // 稍慢一点的网页（/late/<i>，0.2 秒才回）：点开没载过的标签后，第一页正好在鼠标挪进网页前后才换进来
+    const late = /^\/late\/(\d+)$/.exec(path)
+    if (late) return void setTimeout(() => res.end(`<!doctype html><title>${TITLES[Number(late[1])]}</title><h1>${TITLES[Number(late[1])]}</h1>`), 200)
     const i = Number(/\/p\/(\d+)/.exec(path)?.[1] ?? 0)
     const c = COLORS[i % COLORS.length]!
     const icon = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="4" fill="${c}"/></svg>`)
@@ -84,10 +87,15 @@ async function openWeb(page: Page) {
   if (!(await web(page).isVisible())) await rail(page).getByRole('button', { name: '网页', exact: true }).click()
   await expect(strip(page)).toBeVisible()
 }
-/** 网页正中（鼠标停在网页上，不在条子上） */
+/**
+ * 网页正中（鼠标停在网页上，不在条子上）。像真鼠标那样一路挪过去、进了网页还有几下（条子展开时盖着网页左边 240，
+ * 只挪一下的话进网页的就那一下）：网页刚换进来的那一刻，跨进网页的那一下 Chromium 偶尔哪边都不交（task-7nt4e），
+ * 真鼠标后面还有几下会让网页报「挪进来了」，只挪一下的测试就一直等不到
+ */
 async function onPage(page: Page) {
   const b = await box(web(page).locator('.wstack'))
-  await page.mouse.move(b.x + b.width * 0.7, b.y + b.height / 2)
+  await page.mouse.move(b.x + b.width * 0.6, b.y + b.height / 2, { steps: 4 })
+  await page.mouse.move(b.x + b.width * 0.7, b.y + b.height / 2, { steps: 3 })
 }
 /** 鼠标停到条子上，等弹出 */
 async function hoverOpen(page: Page) {
@@ -489,6 +497,32 @@ test('标签页搜索：标题和网址都搜，↑↓ 选、回车切换；搜�
     await expect(q).toHaveCount(0)
     await expect(tabs(page)).toHaveCount(8)
     await expect.poll(() => isWide(page)).toBe(false)
+  } finally {
+    await run.close()
+  }
+})
+
+test('点开没载过的标签、马上把鼠标挪进网页：条子照常收回（网页第一页还在换进来的那一刻，鼠标那一下不丢）', async () => {
+  // 全套里偶发（task-7nt4e）：网页刚挂上、正换进程载第一页时挪进去的那一下，软件窗口和网页都收不到，条子一直展开，
+  // 有时测试的 mouse.move 还等不到回执、卡满一分钟。挪进去的时机前后错开几次，总有几次落在那一刻
+  const run = await start()
+  const { page } = run
+  try {
+    const list = Array.from({ length: 7 }, (_, i) => ({ id: 'w' + i, url: `${base}/late/${i}`, title: TITLES[i] }))
+    await page.evaluate((t) => localStorage.setItem('cn.webtabs', JSON.stringify({ tabs: t, active: 'w0', owners: {} })), list)
+    await page.reload()
+    await page.locator('.vault b').waitFor()
+    await openWeb(page)
+    await expect(tabs(page)).toHaveCount(7)
+    for (let i = 1; i < 7; i++) {
+      // 先在开着的网页上挪一下（同全套里挂的那条：搜索前鼠标在网页上待过）
+      await onPage(page)
+      await hoverOpen(page)
+      await tabNamed(page, TITLES[i]!).locator('.vt-tl').click()
+      await page.waitForTimeout(i * 40)
+      await onPage(page)
+      await expect.poll(() => isWide(page)).toBe(false)
+    }
   } finally {
     await run.close()
   }

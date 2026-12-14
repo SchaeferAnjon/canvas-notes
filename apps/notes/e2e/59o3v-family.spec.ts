@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { BUILTIN } from '@cn/family'
-import { launch, leftView, type Running, tabOn } from './app'
+import { launch, leftView, type Running, tabOn, watchShown } from './app'
 import { CLOCK } from './clock'
 import { LECTURE } from './fixtures/pdf'
 
@@ -96,9 +96,11 @@ test('一个都没装：联动那几行写「安装后可开启」；点「下�
     await expect(ct.locator('.fm-wait')).toBeVisible()
 
     install({ 'canvas-today': '0.3.0' })
+    // 那张卡闪 1.6 秒就收（会自己收，先盯上再动手，事后查出现过，task-7nt4e）
+    const lit = await watchShown(page, '[role="group"][aria-label="画布今日"].sa-flash')
     await ct.getByRole('button', { name: '已安装，重新检测' }).click()
     await expect(toast(page)).toContainText('已检测到画布今日 0.3.0，可开启连接')
-    await expect(ct).toHaveClass(/sa-flash/)
+    await expect.poll(lit.seen).toBe(true)
     await expect(ct.locator('.fm-st')).toHaveText('已安装 0.3.0')
     await expect(ct.getByRole('switch', { name: '在待办中显示「在画布今日中打开」' })).toHaveAttribute('aria-checked', 'true')
     await expect(ct.locator('.fm-link[data-row="same-vault"] .sa-ds')).toHaveText('画布今日也在使用「测试库」：每条任务对应笔记中的一行')
@@ -185,16 +187,19 @@ test('「在插件里设 ›」翻到插件页的书签管家、闪一下；搜�
   const { page } = run
   try {
     await openFamily(page)
+    // 那一行闪 1.6 秒就收（会自己收，先盯上再动手，事后查出现过，task-7nt4e）
+    const lit = await watchShown(page, '[data-row="plBook"].sa-flash')
     await card(page, 'BookmarkKeeper').getByRole('button', { name: '插件设置' }).click()
     await expect(nav(page).getByRole('button', { name: '插件', exact: true })).toHaveAttribute('aria-current', 'page')
-    await expect(dlg(page).locator('[data-row="plBook"]')).toHaveClass(/sa-flash/)
+    await expect.poll(lit.seen).toBe(true)
 
     const search = dlg(page).getByRole('textbox', { name: '搜设置' })
     await search.fill('ParaRead')
     await expect(dlg(page).getByRole('list', { name: '搜到的设置' })).toContainText('软件家族 › 可连接的应用')
+    const litCard = await watchShown(page, '[role="group"][aria-label="ParaRead"].sa-flash')
     await search.press('Enter')
     await expect(dlg(page).getByRole('heading', { name: '软件家族' })).toBeVisible()
-    await expect(card(page, 'ParaRead')).toHaveClass(/sa-flash/)
+    await expect.poll(litCard.seen).toBe(true)
     await search.fill('家族')
     await expect(dlg(page).getByRole('list', { name: '搜到的设置' }).getByRole('listitem')).not.toHaveCount(0)
     await search.fill('下载')
@@ -245,9 +250,10 @@ test('没装 ParaRead：PDF「⋯」最下面顺手提一句，点了到设置 �
     await expect(tabOn(page)).toHaveText('第3讲 线性映射.pdf')
     await more().click()
     await expect(menu().getByRole('menuitem', { name: '在 ParaRead 中阅读（双语）' })).toHaveCount(0)
+    const lit = await watchShown(page, '[role="group"][aria-label="ParaRead"].sa-flash')
     await menu().getByRole('menuitem', { name: '想原文下面跟着译文读：ParaRead' }).click()
     await expect(dlg(page).getByRole('heading', { name: '软件家族' })).toBeVisible()
-    await expect(card(page, 'ParaRead')).toHaveClass(/sa-flash/)
+    await expect.poll(lit.seen).toBe(true)
     await page.keyboard.press('Escape')
     await more().click()
     await menu().getByRole('button', { name: '不再提 ParaRead' }).click()

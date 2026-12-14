@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import type { Server } from 'node:http'
 import { join } from 'node:path'
-import { launch, openAi, openNote, pane, rail, waitSaved, webAboveAi, widenRight } from './app'
+import { launch, openAi, openNote, pane, rail, waitSaved, webAboveAi, widenRight, sendButton } from './app'
 import { d2l, type D2l, P1_LAST } from './fixtures/d2l-pandas'
 import { FAKE_VIDEO_ID, startFakeVideoSite } from './fixtures/fake-video'
 
@@ -39,7 +39,7 @@ async function ask(page: Page, q: string, want: string) {
   await box.press('Enter')
   await expect(answers).toHaveCount(n + 1)
   await expect(answers.nth(n).locator('.txt')).toContainText(want, { timeout: 15_000 })
-  await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible()
+  await expect(sendButton(chat(page))).toBeVisible()
   return answers.nth(n)
 }
 

@@ -5,7 +5,7 @@ import { _electron as electron, expect, test, type Page } from '@playwright/test
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import electronPath from 'electron'
-import { acts, launch, leftView, pane, rail, type Running, tabOn } from './app'
+import { acts, launch, leftView, pane, rail, type Running, tabOn, watchShown } from './app'
 import { armMenus, pickMenu } from './menu'
 import { LECTURE } from './fixtures/pdf'
 import { SETTINGS_PAGES } from '../src/shared/settings-index'
@@ -32,9 +32,14 @@ async function goPage(page: Page, name: string) {
   await expect(head(page).locator('h2')).toHaveText(name)
 }
 
-/** 那一行在闪（--acc-soft 1.6 秒）：类在、行在可见的范围里 */
-async function flashed(page: Page, id: string) {
-  await expect(row(page, id)).toHaveClass(/sa-flash/)
+/**
+ * 做完 act 那一行闪过（--acc-soft 1.6 秒）、在可见的范围里。闪 1.6 秒就收，等完标题再看可能已经收了：
+ * act 以前先盯上（watchShown），事后查闪过没有（task-7nt4e）
+ */
+async function flashed(page: Page, id: string, act: () => Promise<void>) {
+  const lit = await watchShown(page, `[data-row="${id}"].sa-flash`)
+  await act()
+  await expect.poll(lit.seen).toBe(true)
   await expect(row(page, id)).toBeInViewport()
 }
 
@@ -99,9 +104,10 @@ test('搜索：谷歌、备份、字号、gitignore 回车去那一行并闪一�
       const first = results.locator('.sa-rrow').first()
       await expect(first.locator('b')).toHaveText(label)
       await expect(first.locator('small')).toHaveText(where)
-      await box.press('Enter')
-      await expect(head(page).locator('h2')).toHaveText(pageName)
-      await flashed(page, id)
+      await flashed(page, id, async () => {
+        await box.press('Enter')
+        await expect(head(page).locator('h2')).toHaveText(pageName)
+      })
     }
     // 名字里打中的字染色
     await box.fill('字号')
@@ -179,35 +185,39 @@ test('从用的地方跳过来：PDF「⋯」、网页「⋯」、底栏「同�
     await page.locator('.pal-row', { hasText: '第3讲' }).first().click()
     await expect(tabOn(page)).toHaveText('第3讲.pdf')
     await acts(page).getByRole('button', { name: '更多' }).click()
-    await acts(page).getByRole('menuitem', { name: '新打开的 PDF 默认使用「适合宽度」' }).click()
-    await expect(head(page).locator('h2')).toHaveText('读 PDF')
-    await flashed(page, 'pdfZoom')
+    await flashed(page, 'pdfZoom', async () => {
+      await acts(page).getByRole('menuitem', { name: '新打开的 PDF 默认使用「适合宽度」' }).click()
+      await expect(head(page).locator('h2')).toHaveText('读 PDF')
+    })
     await page.keyboard.press('Escape')
 
     // 2. 网页「⋯」最下面「网页设置…」
     await rail(page).getByRole('button', { name: '网页' }).click()
     const web = page.getByRole('complementary', { name: '网页' })
     await web.getByRole('button', { name: '更多', exact: true }).click()
-    await web.getByRole('menu', { name: '更多', exact: true }).getByRole('menuitem', { name: '网页设置…' }).click()
-    await expect(head(page).locator('h2')).toHaveText('网页和视频')
-    await flashed(page, 'engine')
+    await flashed(page, 'engine', async () => {
+      await web.getByRole('menu', { name: '更多', exact: true }).getByRole('menuitem', { name: '网页设置…' }).click()
+      await expect(head(page).locator('h2')).toHaveText('网页和视频')
+    })
     await page.keyboard.press('Escape')
 
     // 3. 底栏（B）：「N处没提交 / 都提交了」弹层最下面「同步设置…」
     await page.getByTestId('git-changed').click()
     const pop = page.getByRole('dialog', { name: '未提交的改动' })
     await expect(pop.getByTestId('sync-line')).toHaveText('未设置远程仓库')
-    await pop.getByRole('menuitem', { name: '同步设置…' }).click()
-    await expect(head(page).locator('h2')).toHaveText('Git 和同步')
-    await flashed(page, 'autoSync')
+    await flashed(page, 'autoSync', async () => {
+      await pop.getByRole('menuitem', { name: '同步设置…' }).click()
+      await expect(head(page).locator('h2')).toHaveText('Git 和同步')
+    })
     await page.keyboard.press('Escape')
 
     // 4. 文件树头上的「排序」菜单最下面
     await leftView(page, '文件')
     await page.getByRole('button', { name: '排序' }).click()
-    await page.getByRole('dialog', { name: '排序' }).getByRole('menuitem', { name: '新笔记位置、附件、删除…' }).click()
-    await expect(head(page).locator('h2')).toHaveText('文件和附件')
-    await flashed(page, 'newWhere')
+    await flashed(page, 'newWhere', async () => {
+      await page.getByRole('dialog', { name: '排序' }).getByRole('menuitem', { name: '新笔记位置、附件、删除…' }).click()
+      await expect(head(page).locator('h2')).toHaveText('文件和附件')
+    })
     await page.keyboard.press('Escape')
 
     // 5. 文档「⋯」（系统菜单）最下面「字体、字号、版心…」
@@ -217,9 +227,10 @@ test('从用的地方跳过来：PDF「⋯」、网页「⋯」、底栏「同�
     await page.keyboard.press('Enter')
     await expect(tabOn(page)).toHaveText('随手记')
     await acts(page).getByRole('button', { name: '更多' }).click()
-    await pickMenu(run, '字体、字号、版心…')
-    await expect(head(page).locator('h2')).toHaveText('文档和白板')
-    await flashed(page, 'size')
+    await flashed(page, 'size', async () => {
+      await pickMenu(run, '字体、字号、版心…')
+      await expect(head(page).locator('h2')).toHaveText('文档和白板')
+    })
   } finally {
     await run.close()
   }
@@ -236,10 +247,12 @@ test('A 照VS Code：设置是中间一个标签；底栏「同步」点开小�
     const pop = page.getByRole('dialog', { name: '同步' })
     await expect(pop.getByTestId('sync-line')).toHaveText('未设置远程仓库')
     await expect(pop.getByRole('menuitem', { name: '立即同步' })).toBeVisible()
+    // 那一行闪 1.6 秒就收（会自己收，先盯上再动手，事后查出现过，task-7nt4e）
+    const lit = await watchShown(page, '[data-row="autoSync"].sa-flash')
     await pop.getByRole('menuitem', { name: '同步设置…' }).click()
     const tab = page.getByRole('region', { name: '设置' })
     await expect(tab.getByTestId('settings-head').locator('h2')).toHaveText('Git 和同步')
-    await expect(tab.locator('[data-row="autoSync"]')).toHaveClass(/sa-flash/)
+    await expect.poll(lit.seen).toBe(true)
   } finally {
     await run.close()
   }

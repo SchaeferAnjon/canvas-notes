@@ -5,7 +5,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
-import { acts, launch, leftView, openAi, openNote, rail, tabOn, webAboveAi } from './app'
+import { acts, launch, leftView, openAi, openNote, rail, tabOn, webAboveAi, sendButton } from './app'
 import { measureGaps, USER_TEXT, type Gap } from './cjk-gap'
 import { LEFT_VAULT, withTimes } from './fixtures/left-vault'
 import { LECTURE } from './fixtures/pdf'
@@ -152,7 +152,7 @@ test('窗口最窄 960、读 PDF 又开着网页：右栏 250 上下时 AI 头�
     // 问一页，等它答完：回答头上「✓ 读了第1页 · 引擎 · 模型」
     await acts(page).getByRole('button', { name: /问这一页/ }).click()
     await expect(ai.locator('.am .read').first()).toBeVisible({ timeout: 20_000 })
-    await expect(ai.getByRole('button', { name: '发送' })).toBeVisible({ timeout: 20_000 })
+    await expect(sendButton(ai)).toBeVisible({ timeout: 20_000 })
     // 右栏开网页，三个标签，当前是最后一个
     await rail(page).getByRole('button', { name: '网页', exact: true }).click()
     for (const p of ['/a', '/b', '/c']) {

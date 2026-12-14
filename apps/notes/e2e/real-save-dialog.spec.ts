@@ -8,7 +8,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { launch, openAi, pane, type Running, tabOn } from './app'
+import { launch, openAi, pane, type Running, tabOn, sendButton } from './app'
 
 test.skip(!process.env.CN_REAL_AI, '真 AI 才跑：CN_REAL_AI=1')
 test.setTimeout(15 * 60_000)
@@ -46,7 +46,7 @@ async function send(page: Page, text: string) {
   await chat(page).getByRole('textbox', { name: '问 AI' }).click()
   await page.keyboard.type(text)
   await page.keyboard.press('Enter')
-  await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 5 * 60_000 })
+  await expect(sendButton(chat(page))).toBeVisible({ timeout: 5 * 60_000 })
 }
 
 /** 这次在 ~/.claude 下留的会话记录：projects 下按临时库路径起名的文件夹，和这几个会话号在 session-env、file-history、todos、tasks 下的 */

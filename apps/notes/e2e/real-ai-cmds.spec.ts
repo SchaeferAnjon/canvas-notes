@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { launch, openAi, openInboxTab, tabOn, type Running } from './app'
+import { launch, openAi, openInboxTab, tabOn, type Running, sendButton } from './app'
 import { ICELAND } from './fixtures/board'
 import { TIDY_EXPECT, TIDY_VAULT } from './fixtures/inbox'
 
@@ -91,7 +91,7 @@ test('真 Claude Code：/写成文章 的草稿落在白板所在的文件夹，
     t = Date.now()
     await slash(page, '整理当前', '整理当前白板')
     await expect(chat(page).getByRole('button', { name: '停止' })).toBeVisible()
-    await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 5 * 60_000 })
+    await expect(sendButton(chat(page))).toBeVisible({ timeout: 5 * 60_000 })
     const m3 = chat(page).getByTestId('ai-msg').last()
     const steps = await m3.getByTestId('ai-step').allInnerTexts()
     console.log(`\n【/整理当前白板 · ${((Date.now() - t) / 1000).toFixed(0)} 秒】步骤：${steps.join(' / ')}\n  回答：${((await m3.locator('.txt').textContent()) ?? '').replace(/\n+/g, ' ⏎ ')}`)

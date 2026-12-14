@@ -476,13 +476,13 @@ function checkAndShowEmptyState() {
           <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
         </svg>
       </div>
-      <div class="empty-title">网页都关掉了。</div>
-      <div class="empty-subtitle">从这里开始。</div>
+      <div class="empty-title">${L('网页都关掉了。', 'All tabs closed.')}</div>
+      <div class="empty-subtitle">${L('从这里开始。', 'Start here.')}</div>
     </div>
   `;
 
   const countEl = document.getElementById('openTabsSectionCount');
-  if (countEl) countEl.textContent = '0个网站';
+  if (countEl) countEl.textContent = L('0个网站', '0 sites');
 }
 
 /**
@@ -499,11 +499,11 @@ function timeAgo(dateStr) {
   const diffHours = Math.floor((now - then) / 3600000);
   const diffDays  = Math.floor((now - then) / 86400000);
 
-  if (diffMins < 1)   return '刚刚';
-  if (diffMins < 60)  return diffMins + ' 分钟前';
-  if (diffHours < 24) return diffHours + ' 小时前';
-  if (diffDays === 1) return '昨天';
-  return diffDays + ' 天前';
+  if (diffMins < 1)   return L('刚刚', 'just now');
+  if (diffMins < 60)  return L(diffMins + ' 分钟前', N(diffMins, 'min', 'min') + ' ago');
+  if (diffHours < 24) return L(diffHours + ' 小时前', N(diffHours, 'hr', 'hrs') + ' ago');
+  if (diffDays === 1) return L('昨天', 'yesterday');
+  return L(diffDays + ' 天前', N(diffDays, 'day', 'days') + ' ago');
 }
 
 /**
@@ -512,12 +512,12 @@ function timeAgo(dateStr) {
  */
 function getGreeting() {
   const hour = new Date().getHours();
-  if (hour < 5) return '夜深了';
-  if (hour < 11) return '早上好';
-  if (hour < 13) return '中午好';
-  if (hour < 18) return '下午好';
-  if (hour < 23) return '晚上好';
-  return '夜深了';
+  if (hour < 5) return L('夜深了', 'Good night');
+  if (hour < 11) return L('早上好', 'Good morning');
+  if (hour < 13) return L('中午好', 'Good afternoon');
+  if (hour < 18) return L('下午好', 'Good afternoon');
+  if (hour < 23) return L('晚上好', 'Good evening');
+  return L('夜深了', 'Good night');
 }
 
 /**
@@ -525,6 +525,7 @@ function getGreeting() {
  */
 function getDateDisplay() {
   const d = new Date();
+  if (NT_EN) return d.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
   return `${d.getMonth() + 1}月${d.getDate()}日 · 星期${'日一二三四五六'[d.getDay()]}`;
 }
 
@@ -679,7 +680,7 @@ function smartTitle(title, url) {
 
   if ((hostname === 'x.com' || hostname === 'twitter.com' || hostname === 'www.x.com') && pathname.includes('/status/')) {
     const username = pathname.split('/')[1];
-    if (username) return titleIsUrl ? `@${username}的帖子` : title;
+    if (username) return titleIsUrl ? L(`@${username}的帖子`, `Post by @${username}`) : title;
   }
 
   if (hostname === 'github.com' || hostname === 'www.github.com') {
@@ -791,13 +792,13 @@ function buildOverflowChips(hiddenTabs, urlCounts = {}) {
       ${faviconUrl ? `<img class="chip-favicon" src="${faviconUrl}" alt="" onerror="this.style.display='none'">` : ''}
       <span class="chip-text">${label}</span>${dupeTag}
       <div class="chip-actions">
-        <button class="chip-action chip-quick" data-action="quick-add-tab" data-tab-url="${safeUrl}" data-tab-title="${safeTitle}" title="加入快捷书签">
+        <button class="chip-action chip-quick" data-action="quick-add-tab" data-tab-url="${safeUrl}" data-tab-title="${safeTitle}" title="${L('加入快捷书签', 'Add to quick links')}">
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M11.48 3.499a.562.562 0 0 1 1.04 0l2.125 5.111a.563.563 0 0 0 .475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 0 0-.182.557l1.285 5.385a.562.562 0 0 1-.84.61l-4.725-2.885a.562.562 0 0 0-.586 0L6.982 20.54a.562.562 0 0 1-.84-.61l1.285-5.386a.562.562 0 0 0-.182-.557l-4.204-3.602a.562.562 0 0 1 .321-.988l5.518-.442a.563.563 0 0 0 .475-.345L11.48 3.5Z" /></svg>
         </button>
-        <button class="chip-action chip-save" data-action="defer-single-tab" data-tab-url="${safeUrl}" data-tab-title="${safeTitle}" title="稍后再看">
+        <button class="chip-action chip-save" data-action="defer-single-tab" data-tab-url="${safeUrl}" data-tab-title="${safeTitle}" title="${L('稍后再看', 'Save for later')}">
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M17.593 3.322c1.1.128 1.907 1.077 1.907 2.185V21L12 17.25 4.5 21V5.507c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0 1 11.186 0Z" /></svg>
         </button>
-        <button class="chip-action chip-close" data-action="close-single-tab" data-tab-url="${safeUrl}" title="关掉这个网页">
+        <button class="chip-action chip-close" data-action="close-single-tab" data-tab-url="${safeUrl}" title="${L('关掉这个网页', 'Close this tab')}">
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>
         </button>
       </div>
@@ -807,7 +808,7 @@ function buildOverflowChips(hiddenTabs, urlCounts = {}) {
   return `
     <div class="page-chips-overflow" style="display:none">${hiddenChips}</div>
     <div class="page-chip page-chip-overflow clickable" data-action="expand-chips">
-      <span class="chip-text">还有${hiddenTabs.length}个</span>
+      <span class="chip-text">${L(`还有${hiddenTabs.length}个`, `${hiddenTabs.length} more`)}</span>
     </div>`;
 }
 
@@ -837,12 +838,12 @@ function renderDomainCard(group) {
 
   const tabBadge = `<span class="open-tabs-badge">
     ${ICONS.tabs}
-    ${tabCount}个开着
+    ${L(`${tabCount}个开着`, `${tabCount} open`)}
   </span>`;
 
   const dupeBadge = hasDupes
     ? `<span class="open-tabs-badge" style="color:var(--accent-amber);background:rgba(200,113,58,0.08);">
-        ${totalExtras}个重复
+        ${L(`${totalExtras}个重复`, `${N(totalExtras, 'duplicate', 'duplicates')}`)}
       </span>`
     : '';
 
@@ -875,13 +876,13 @@ function renderDomainCard(group) {
       ${faviconUrl ? `<img class="chip-favicon" src="${faviconUrl}" alt="" onerror="this.style.display='none'">` : ''}
       <span class="chip-text">${label}</span>${dupeTag}
       <div class="chip-actions">
-        <button class="chip-action chip-quick" data-action="quick-add-tab" data-tab-url="${safeUrl}" data-tab-title="${safeTitle}" title="加入快捷书签">
+        <button class="chip-action chip-quick" data-action="quick-add-tab" data-tab-url="${safeUrl}" data-tab-title="${safeTitle}" title="${L('加入快捷书签', 'Add to quick links')}">
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M11.48 3.499a.562.562 0 0 1 1.04 0l2.125 5.111a.563.563 0 0 0 .475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 0 0-.182.557l1.285 5.385a.562.562 0 0 1-.84.61l-4.725-2.885a.562.562 0 0 0-.586 0L6.982 20.54a.562.562 0 0 1-.84-.61l1.285-5.386a.562.562 0 0 0-.182-.557l-4.204-3.602a.562.562 0 0 1 .321-.988l5.518-.442a.563.563 0 0 0 .475-.345L11.48 3.5Z" /></svg>
         </button>
-        <button class="chip-action chip-save" data-action="defer-single-tab" data-tab-url="${safeUrl}" data-tab-title="${safeTitle}" title="稍后再看">
+        <button class="chip-action chip-save" data-action="defer-single-tab" data-tab-url="${safeUrl}" data-tab-title="${safeTitle}" title="${L('稍后再看', 'Save for later')}">
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M17.593 3.322c1.1.128 1.907 1.077 1.907 2.185V21L12 17.25 4.5 21V5.507c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0 1 11.186 0Z" /></svg>
         </button>
-        <button class="chip-action chip-close" data-action="close-single-tab" data-tab-url="${safeUrl}" title="关掉这个网页">
+        <button class="chip-action chip-close" data-action="close-single-tab" data-tab-url="${safeUrl}" title="${L('关掉这个网页', 'Close this tab')}">
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>
         </button>
       </div>
@@ -891,14 +892,14 @@ function renderDomainCard(group) {
   let actionsHtml = `
     <button class="action-btn close-tabs" data-action="close-domain-tabs" data-domain-id="${stableId}">
       ${ICONS.close}
-      关掉这${tabCount}个
+      ${L(`关掉这${tabCount}个`, `Close ${tabCount}`)}
     </button>`;
 
   if (hasDupes) {
     const dupeUrlsEncoded = dupeUrls.map(([url]) => encodeURIComponent(url)).join(',');
     actionsHtml += `
       <button class="action-btn" data-action="dedup-keep-one" data-dupe-urls="${dupeUrlsEncoded}">
-        关掉${totalExtras}个重复的
+        ${L(`关掉${totalExtras}个重复的`, `Close ${N(totalExtras, 'duplicate', 'duplicates')}`)}
       </button>`;
   }
 
@@ -907,7 +908,7 @@ function renderDomainCard(group) {
       <div class="status-bar"></div>
       <div class="mission-content">
         <div class="mission-top">
-          <span class="mission-name">${isLanding ? '首页' : (group.label || friendlyDomain(group.domain))}</span>
+          <span class="mission-name">${isLanding ? L('首页', 'Home pages') : (group.label || friendlyDomain(group.domain))}</span>
           ${tabBadge}
           ${dupeBadge}
         </div>
@@ -916,7 +917,7 @@ function renderDomainCard(group) {
       </div>
       <div class="mission-meta">
         <div class="mission-page-count">${tabCount}</div>
-        <div class="mission-page-label">个网页</div>
+        <div class="mission-page-label">${L('个网页', 'pages')}</div>
       </div>
     </div>`;
 }
@@ -1006,7 +1007,7 @@ function renderDeferredItem(item) {
           <span>${ago}</span>
         </div>
       </div>
-      <button class="deferred-dismiss" data-action="dismiss-deferred" data-deferred-id="${item.id}" title="不要了">
+      <button class="deferred-dismiss" data-action="dismiss-deferred" data-deferred-id="${item.id}" title="${L('不要了', 'Dismiss')}">
         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>
       </button>
     </div>`;
@@ -1174,11 +1175,11 @@ async function renderStaticDashboard() {
   const openTabsSectionTitle = document.getElementById('openTabsSectionTitle');
 
   if (domainGroups.length > 0 && openTabsSection) {
-    if (openTabsSectionTitle) openTabsSectionTitle.textContent = '开着的网页';
+    if (openTabsSectionTitle) openTabsSectionTitle.textContent = L('开着的网页', 'Open tabs');
     // 只有一个网站时卡片里已经有「关掉这N个」，头上只写几个网站，不再重复一颗
     openTabsSectionCount.innerHTML = domainGroups.length > 1
-      ? `${domainGroups.length}个网站 &nbsp;&middot;&nbsp; <button class="action-btn close-tabs" data-action="close-all-open-tabs" style="font-size:11px;padding:3px 10px;">${ICONS.close} 关掉这${realTabs.length}个</button>`
-      : `${domainGroups.length}个网站`;
+      ? `${L(`${domainGroups.length}个网站`, N(domainGroups.length, 'site', 'sites'))} &nbsp;&middot;&nbsp; <button class="action-btn close-tabs" data-action="close-all-open-tabs" style="font-size:11px;padding:3px 10px;">${ICONS.close} ${L(`关掉这${realTabs.length}个`, `Close ${realTabs.length}`)}</button>`
+      : L(`${domainGroups.length}个网站`, N(domainGroups.length, 'site', 'sites'));
     openTabsMissionsEl.innerHTML = domainGroups.map(g => renderDomainCard(g)).join('');
     openTabsSection.style.display = 'block';
   } else if (openTabsSection) {
@@ -1226,7 +1227,7 @@ document.addEventListener('click', async (e) => {
       banner.style.opacity = '0';
       setTimeout(() => { banner.style.display = 'none'; banner.style.opacity = '1'; }, 400);
     }
-    showToast('已关闭多余的新标签页');
+    showToast(L('已关闭多余的新标签页', 'Closed extra new tabs'));
     return;
   }
 
@@ -1288,7 +1289,7 @@ document.addEventListener('click', async (e) => {
     const statTabs = document.getElementById('statTabs');
     if (statTabs) statTabs.textContent = openTabs.length;
 
-    showToast('关掉了');
+    showToast(L('关掉了', 'Closed'));
     return;
   }
 
@@ -1304,7 +1305,7 @@ document.addEventListener('click', async (e) => {
       await saveTabForLater({ url: tabUrl, title: tabTitle });
     } catch (err) {
       console.error('[tab-out] Failed to save tab:', err);
-      showToast('没存成');
+      showToast(L('没存成', 'Couldn’t save'));
       return;
     }
 
@@ -1323,7 +1324,7 @@ document.addEventListener('click', async (e) => {
       setTimeout(() => chip.remove(), 200);
     }
 
-    showToast('放进稍后再看了');
+    showToast(L('放进稍后再看了', 'Saved for later'));
     await renderDeferredColumn();
     return;
   }
@@ -1396,8 +1397,8 @@ document.addEventListener('click', async (e) => {
     const idx = domainGroups.indexOf(group);
     if (idx !== -1) domainGroups.splice(idx, 1);
 
-    const groupLabel = group.domain === '__landing-pages__' ? '首页' : (group.label || friendlyDomain(group.domain));
-    showToast(`关掉了${groupLabel}的${urls.length}个网页`);
+    const groupLabel = group.domain === '__landing-pages__' ? L('首页', 'Home pages') : (group.label || friendlyDomain(group.domain));
+    showToast(L(`关掉了${groupLabel}的${urls.length}个网页`, `Closed ${N(urls.length, 'page', 'pages')} from ${groupLabel}`));
 
     const statTabs = document.getElementById('statTabs');
     if (statTabs) statTabs.textContent = openTabs.length;
@@ -1436,7 +1437,7 @@ document.addEventListener('click', async (e) => {
       card.classList.add('has-neutral-bar');
     }
 
-    showToast('重复的关掉了，每个留一份');
+    showToast(L('重复的关掉了，每个留一份', 'Closed duplicates; one of each kept'));
     return;
   }
 
@@ -1456,7 +1457,7 @@ document.addEventListener('click', async (e) => {
       animateCardOut(c);
     });
 
-    showToast('都关掉了，从这里开始');
+    showToast(L('都关掉了，从这里开始', 'All closed. Start here.'));
     return;
   }
 });
@@ -1497,7 +1498,7 @@ document.addEventListener('input', async (e) => {
     );
 
     archiveList.innerHTML = results.map(item => renderArchiveItem(item)).join('')
-      || '<div style="font-size:12px;color:var(--muted);padding:8px 0">没有找到</div>';
+      || `<div style="font-size:12px;color:var(--muted);padding:8px 0">${L('没有找到', 'Nothing found')}</div>`;
   } catch (err) {
     console.warn('[tab-out] Archive search failed:', err);
   }

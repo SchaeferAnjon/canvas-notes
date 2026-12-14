@@ -1,5 +1,5 @@
 import { faviconUrl, debounce, collectAllBookmarks } from '../shared/util.js';
-import { getAIConfig, chatComplete, extractJSON, PROVIDERS } from '../shared/api.js';
+import { getAIConfig, chatComplete, extractJSON, providerName } from '../shared/api.js';
 import { searchBookmarks } from '../shared/fuzzy.js';
 import { quickFolderIds } from '../shared/quicklinks.js';
 
@@ -23,7 +23,7 @@ $('#open-options').addEventListener('click', () => chrome.runtime.openOptionsPag
 function makeDeleteButton(onDelete) {
   const btn = document.createElement('button');
   btn.className = 'bm-del';
-  btn.textContent = '删除';
+  btn.textContent = L('删除', 'Delete');
   let armed = false;
   let timer;
   btn.addEventListener('click', async (e) => {
@@ -31,11 +31,11 @@ function makeDeleteButton(onDelete) {
     e.stopPropagation();
     if (!armed) {
       armed = true;
-      btn.textContent = '确认删除?';
+      btn.textContent = L('确认删除?', 'Delete?');
       btn.classList.add('confirm');
       timer = setTimeout(() => {
         armed = false;
-        btn.textContent = '删除';
+        btn.textContent = L('删除', 'Delete');
         btn.classList.remove('confirm');
       }, 3000);
     } else {
@@ -72,7 +72,7 @@ async function renderAllTree() {
     if (depth < 2) details.open = true;
     const summary = document.createElement('summary');
     summary.innerHTML = '';
-    summary.textContent = `📁 ${node.title || '书签'} `;
+    summary.textContent = `📁 ${node.title || L('书签', 'Bookmarks')} `;
     const cnt = document.createElement('span');
     cnt.className = 'count';
     cnt.textContent = `(${countBookmarks(node)})`;
@@ -83,7 +83,7 @@ async function renderAllTree() {
   }
 
   for (const root of tree[0].children || []) renderNode(root, allTree, 0);
-  $('#all-count').textContent = `共 ${total} 条`;
+  $('#all-count').textContent = L(`共 ${total} 条`, N(total, 'bookmark', 'bookmarks'));
 }
 
 function bookmarkRow(node, { showUrl = false, path = '' } = {}) {
@@ -133,7 +133,7 @@ allSearch.addEventListener('input', debounce(async () => {
   }
   if (!hits.length) {
     const li = document.createElement('li');
-    li.textContent = '没有匹配的书签';
+    li.textContent = L('没有匹配的书签', 'No matching bookmarks');
     allFlat.append(li);
   }
   allFlat.hidden = false;
@@ -184,8 +184,8 @@ async function checkUrl(url, timeoutMs = 12000) {
     if (res.status >= 400) return { status: 'warn', code: `HTTP ${res.status}` };
     return { status: 'ok', code: `HTTP ${res.status}` };
   } catch (e) {
-    if (e.name === 'AbortError') return { status: 'warn', code: '超时' };
-    return { status: 'dead', code: '无法连接' };
+    if (e.name === 'AbortError') return { status: 'warn', code: L('超时', 'timeout') };
+    return { status: 'dead', code: L('无法连接', 'can’t connect') };
   } finally {
     clearTimeout(timer);
   }
@@ -217,18 +217,18 @@ async function runScan() {
       done++;
       if (result.status === 'dead') dead.push({ ...b, code: result.code });
       else if (result.status === 'warn') warn.push({ ...b, code: result.code });
-      scanProgress.textContent = `${done} / ${targets.length}（失效 ${dead.length}，疑似 ${warn.length}）`;
+      scanProgress.textContent = L(`${done} / ${targets.length}（失效 ${dead.length}，疑似 ${warn.length}）`, `${done} / ${targets.length} (${dead.length} broken, ${warn.length} possible)`);
       scanBar.style.width = `${(done / targets.length) * 100}%`;
     }
   }
   await Promise.all(Array.from({ length: CONCURRENCY }, worker));
 
   scanBtn.disabled = false;
-  scanBtn.textContent = '重新扫描';
+  scanBtn.textContent = L('重新扫描', 'Scan again');
   scanStop.hidden = true;
   scanProgress.textContent = scanAbort
-    ? `已停止（检查了 ${done} / ${targets.length}，失效 ${dead.length}，疑似 ${warn.length}）`
-    : `扫描完成：共 ${targets.length} 条，失效 ${dead.length}，疑似问题 ${warn.length}`;
+    ? L(`已停止（检查了 ${done} / ${targets.length}，失效 ${dead.length}，疑似 ${warn.length}）`, `Stopped (checked ${done} / ${targets.length}: ${dead.length} broken, ${warn.length} possible)`)
+    : L(`扫描完成：共 ${targets.length} 条，失效 ${dead.length}，疑似问题 ${warn.length}`, `Scan done: ${N(targets.length, 'bookmark', 'bookmarks')}, ${dead.length} broken, ${warn.length} possible problems`);
 
   renderScanResults(dead, warn);
 }
@@ -263,8 +263,8 @@ function renderScanResults(dead, warn) {
   warnList.textContent = '';
   dead.forEach((b) => deadList.append(scanResultItem(b, true)));
   warn.forEach((b) => warnList.append(scanResultItem(b, false)));
-  $('#dead-count').textContent = `${dead.length} 条`;
-  $('#warn-count').textContent = `${warn.length} 条`;
+  $('#dead-count').textContent = L(`${dead.length} 条`, `${dead.length}`);
+  $('#warn-count').textContent = L(`${warn.length} 条`, `${warn.length}`);
   deadResults.hidden = false;
   updateSelCount();
 }
@@ -286,10 +286,10 @@ $('#delete-selected').addEventListener('click', async () => {
   const btn = $('#delete-selected');
   if (btn.dataset.armed !== '1') {
     btn.dataset.armed = '1';
-    btn.textContent = `确认删除这 ${checked.length} 条书签？（再点一次执行）`;
+    btn.textContent = L(`确认删除这 ${checked.length} 条书签？（再点一次执行）`, `Delete ${N(checked.length, 'bookmark', 'bookmarks')}? (click again)`);
     setTimeout(() => {
       btn.dataset.armed = '0';
-      btn.innerHTML = `删除选中 (<span id="sel-count">${checked.length}</span>)`;
+      btn.innerHTML = L(`删除选中 (<span id="sel-count">${checked.length}</span>)`, `Delete selected (<span id="sel-count">${checked.length}</span>)`);
     }, 4000);
     return;
   }
@@ -300,7 +300,7 @@ $('#delete-selected').addEventListener('click', async () => {
     } catch { /* 可能已被删除 */ }
   }
   btn.dataset.armed = '0';
-  btn.innerHTML = '删除选中 (<span id="sel-count">0</span>)';
+  btn.innerHTML = L('删除选中 (<span id="sel-count">0</span>)', 'Delete selected (<span id="sel-count">0</span>)');
   updateSelCount();
   renderAllTree();
 });
@@ -323,9 +323,9 @@ async function refreshAIStatus() {
   const cfg = await getAIConfig();
   const el = $('#ai-config-status');
   if (cfg.apiKey) {
-    el.textContent = `当前模型：${PROVIDERS[cfg.provider]?.name || cfg.provider} · ${cfg.model} ✓`;
+    el.textContent = L(`当前模型：${providerName(cfg.provider)} · ${cfg.model} ✓`, `Model: ${providerName(cfg.provider)} · ${cfg.model} ✓`);
   } else {
-    el.innerHTML = '⚠️ 尚未配置 API Key，请先到 <a href="#" id="goto-options">设置</a> 中填写（支持智谱 GLM-5.3 / DeepSeek）。';
+    el.innerHTML = L('⚠️ 尚未配置 API Key，请先到 <a href="#" id="goto-options">设置</a> 中填写（支持智谱 GLM-5.3 / DeepSeek）。', '⚠️ No API key yet. Add one in <a href="#" id="goto-options">Settings</a> (Zhipu GLM-5.3 or DeepSeek).');
     $('#goto-options')?.addEventListener('click', (e) => {
       e.preventDefault();
       chrome.runtime.openOptionsPage();
@@ -346,15 +346,16 @@ async function categorizeChunk(chunk, knownCategories) {
       role: 'system',
       content:
         '你是浏览器书签整理助手。用户提供一批书签（每行格式：id<TAB>标题<TAB>URL），' +
-        '请按主题把它们分类。要求：分类名用简洁中文（2~6 个字，如「开发工具」「新闻资讯」「学术论文」）；' +
-        '每条书签必须且只能属于一个分类；不确定的归入「其他」。' + reuse +
+        // 分类名用界面的语言（英文界面建出来的文件夹是英文名）
+        L('请按主题把它们分类。要求：分类名用简洁中文（2~6 个字，如「开发工具」「新闻资讯」「学术论文」）；', '请按主题把它们分类。要求：分类名用简洁英文（1~3 个词，如「Dev tools」「News」「Papers」）；') +
+        L('每条书签必须且只能属于一个分类；不确定的归入「其他」。', '每条书签必须且只能属于一个分类；不确定的归入「Other」。') + reuse +
         '只返回 JSON，格式：{"categories":[{"name":"分类名","ids":["id1","id2"]}]}，不要任何其他文字。',
     },
     { role: 'user', content: lines },
   ];
   const reply = await chatComplete(messages, { temperature: 0.1 });
   const parsed = extractJSON(reply);
-  if (!parsed || !Array.isArray(parsed.categories)) throw new Error('模型返回的 JSON 结构不符合预期');
+  if (!parsed || !Array.isArray(parsed.categories)) throw new Error(L('模型返回的 JSON 结构不符合预期', 'The model’s JSON isn’t in the expected shape'));
   return parsed.categories;
 }
 
@@ -377,11 +378,11 @@ aiStart.addEventListener('click', async () => {
 
     const merged = new Map(); // name -> Set(ids)
     for (let i = 0; i < chunks.length; i++) {
-      aiProgress.textContent = `正在分类… ${i + 1} / ${chunks.length} 批（共 ${targets.length} 条书签）`;
+      aiProgress.textContent = L(`正在分类… ${i + 1} / ${chunks.length} 批（共 ${targets.length} 条书签）`, `Sorting… batch ${i + 1} / ${chunks.length} (${N(targets.length, 'bookmark', 'bookmarks')})`);
       const categories = await categorizeChunk(chunks[i], [...merged.keys()]);
       for (const cat of categories) {
         if (!cat?.name || !Array.isArray(cat.ids)) continue;
-        const name = String(cat.name).trim().slice(0, 20) || '其他';
+        const name = String(cat.name).trim().slice(0, 20) || L('其他', 'Other');
         if (!merged.has(name)) merged.set(name, new Set());
         for (const id of cat.ids) {
           if (byId.has(String(id))) merged.get(name).add(String(id));
@@ -396,10 +397,10 @@ aiStart.addEventListener('click', async () => {
       .sort((a, b) => b.bookmarks.length - a.bookmarks.length);
 
     const categorized = aiPlan.reduce((s, g) => s + g.bookmarks.length, 0);
-    aiProgress.textContent = `分类完成：${aiPlan.length} 个分类，覆盖 ${categorized} / ${targets.length} 条书签。请预览后应用。`;
+    aiProgress.textContent = L(`分类完成：${aiPlan.length} 个分类，覆盖 ${categorized} / ${targets.length} 条书签。请预览后应用。`, `Done: ${N(aiPlan.length, 'category', 'categories')} covering ${categorized} / ${targets.length} bookmarks. Preview, then apply.`);
     renderAIPreview();
   } catch (e) {
-    aiProgress.textContent = `❌ 出错：${e.message}`;
+    aiProgress.textContent = L(`❌ 出错：${e.message}`, `❌ Error: ${e.message}`);
   } finally {
     aiStart.disabled = false;
   }
@@ -438,7 +439,7 @@ aiApply.addEventListener('click', async () => {
   try {
     const date = new Date().toISOString().slice(0, 10);
     // parentId "1" = 书签栏
-    const root = await chrome.bookmarks.create({ parentId: '1', title: `AI 整理 ${date}` });
+    const root = await chrome.bookmarks.create({ parentId: '1', title: L(`AI 整理 ${date}`, `AI organized ${date}`) });
     let moved = 0;
     const totalToMove = aiPlan.reduce((s, g) => s + g.bookmarks.length, 0);
     for (const group of aiPlan) {
@@ -448,13 +449,13 @@ aiApply.addEventListener('click', async () => {
           await chrome.bookmarks.move(b.id, { parentId: folder.id });
           moved++;
         } catch { /* 书签可能已被删除 */ }
-        if (moved % 20 === 0) aiApplyStatus.textContent = `移动中… ${moved} / ${totalToMove}`;
+        if (moved % 20 === 0) aiApplyStatus.textContent = L(`移动中… ${moved} / ${totalToMove}`, `Moving… ${moved} / ${totalToMove}`);
       }
     }
-    aiApplyStatus.textContent = `✅ 完成：已把 ${moved} 条书签整理进「AI 整理 ${date}」文件夹`;
+    aiApplyStatus.textContent = L(`✅ 完成：已把 ${moved} 条书签整理进「AI 整理 ${date}」文件夹`, `✅ Done: moved ${N(moved, 'bookmark', 'bookmarks')} into “AI organized ${date}”`);
     renderAllTree();
   } catch (e) {
-    aiApplyStatus.textContent = `❌ 出错：${e.message}`;
+    aiApplyStatus.textContent = L(`❌ 出错：${e.message}`, `❌ Error: ${e.message}`);
   } finally {
     aiApply.disabled = false;
   }

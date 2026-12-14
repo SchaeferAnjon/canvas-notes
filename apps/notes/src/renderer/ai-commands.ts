@@ -2,7 +2,7 @@ import { addSection, aiBlock, appendBlock, attr, findBlocks, freshId, hasOldLayo
 import type { DreamReport } from '../shared/api'
 import { INBOX, titleOf } from '../shared/layout'
 import { BRAND } from '../shared/brand'
-import { MATH_RULE } from '../shared/reading'
+import { BOLD_RULE, MATH_RULE } from '../shared/reading'
 import { CITE_RULE } from '../shared/cite-rule'
 import { DOC_BOARD_RULES } from '@cn/format'
 import { builtinByName } from '../shared/ai-cmds'
@@ -42,6 +42,7 @@ ${DOC_BOARD_RULES}`
 export const system = () => `你是 ${BRAND.name} 笔记软件里的助手，帮一个人整理和写作自己的笔记。
 ${answerRule()}；平实、直接，不客套，不重复问题。笔记内容在用户消息里，只根据这些内容回答，不编造没有的事。
 ${MATH_RULE}
+${BOLD_RULE}
 ${CITE_RULE}`
 
 export const today = () => {

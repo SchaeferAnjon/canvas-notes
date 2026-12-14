@@ -7,7 +7,7 @@
 import { chromium, expect, type Page, test } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { launch, openNote, pane, type Running } from './app'
+import { launch, openNote, pane, type Running, sendButton } from './app'
 import { skinned } from './fixtures/book-digest'
 
 const SHOTS = process.env.CN_SHOTS
@@ -116,7 +116,7 @@ for (const dark of [false, true]) {
       await box(page).fill(`在「${PATH}」末尾写一节评价`)
       await box(page).press('Enter')
       await expect(pane(page).locator('.cm-line.cm-callout-ai.cm-callout-head')).toHaveCount(1, { timeout: 20_000 })
-      await page.getByRole('complementary', { name: 'AI 对话' }).getByRole('button', { name: '发送' }).waitFor({ timeout: 20_000 })
+      await sendButton(page.getByRole('complementary', { name: 'AI 对话' })).waitFor({ timeout: 20_000 })
       await page.waitForTimeout(2500)
       await pane(page).locator('.cm-line', { hasText: /^评价$/ }).scrollIntoViewIfNeeded()
       const after = await winShot(run)

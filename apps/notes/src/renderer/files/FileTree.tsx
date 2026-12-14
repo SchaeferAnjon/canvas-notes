@@ -585,11 +585,11 @@ export function FileTree(props: {
   /** 「移到…」小弹层：贴着 anchor（树里的一行贴在它右边，底部那颗按钮在它上面） */
   const openMover = (paths: string[], anchor: HTMLElement, side?: 'right') =>
     setMover({ paths, ...(paths.length === 1 ? { what: shown(fileName(paths[0]!)) } : {}), dirs: paths.filter(isDir), anchor, ...(side ? { side } : {}) })
-  /** 挑好了去哪：一篇、一个文件夹、选中的几个各走各的（和拖进去一样） */
+  /** 挑好了去哪：一篇、一个文件夹、一份 PDF / HTML / 图片、选中的几个各走各的（和拖进去一样） */
   const moveTo = (paths: string[], folder: string) => {
     if (paths.length > 1) return void app().moveMany(paths, folder).then(() => setSel(new Set()))
     const p = paths[0]!
-    void (isDir(p) ? app().moveFolder(p, folder) : app().moveNote(p, folder))
+    void (isDir(p) ? app().moveFolder(p, folder) : /\.md$/i.test(p) ? app().moveNote(p, folder) : app().moveItem(p, folder))
   }
   /** 树里右键的那几项（钉住、移到…）：右键的是哪一行 */
   const treeMenu = (path: string, el: HTMLElement): TreeMenu => ({ moveTo: () => openMover([path], el, 'right') })
@@ -1358,7 +1358,7 @@ export function FileTree(props: {
           const el = e.currentTarget
           setSortMenu((m) => (m ? null : el))
         }} />
-        <HeadBtn icon="collapse-all" label="全部收起" onClick={() => setOpen(new Set())} />
+        <HeadBtn icon="collapse-all" label={t('全部收起')} onClick={() => setOpen(new Set())} />
       </ViewHead>
       <TypeChips value={type} onChange={setType} className="side-chips" att />
       {pv && !props.root && <TreeStrip pv={pv} />}
@@ -1439,7 +1439,7 @@ export function FileTree(props: {
           )}
           {rows}
           {type === 'clip' && <ClipRule />}
-          {loaded && !tree.length && making === null && props.root && <p className="s-none">{qOn ? `没有名字里带「${q.trim()}」的文件` : type === 'all' ? '这个文件夹还是空的' : '没有这一类的文件'}</p>}
+          {loaded && !tree.length && making === null && props.root && <p className="s-none">{qOn ? t('没有名字里带「{q}」的文件', { q: q.trim() }) : type === 'all' ? t('这个文件夹还是空的') : t('没有这一类的文件')}</p>}
           {lasso && (
             <div
               className="ft-lasso"

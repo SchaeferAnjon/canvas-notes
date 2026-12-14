@@ -10,7 +10,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { launch, openNote, type Running } from './app'
+import { launch, openNote, type Running, sendButton } from './app'
 
 const FAKE = join(__dirname, '../../../packages/ai-engines/test/fixtures/fake-cli.mjs')
 const files = { '随手记.md': '# 随手记\n\n一段字。\n' }
@@ -116,7 +116,7 @@ test('等浏览器时点「取消」：停下登录、回到原样不报错；�
     expect((await screen(run)).filter((s) => s.startsWith('用浏览器打开')).length).toBe(opens)
 
     // 登过的再问一句：直接答，不出卡（等上一问答完收尾：输入框右边回到「发送」）
-    await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 15_000 })
+    await expect(sendButton(chat(page))).toBeVisible({ timeout: 15_000 })
     const box = chat(page).getByRole('textbox', { name: '问 AI' })
     await box.fill('再问一句')
     await box.press('Enter')

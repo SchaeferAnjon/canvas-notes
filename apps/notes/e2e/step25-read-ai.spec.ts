@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { acts, launch, openAi, openNote, seenAct, tabOn } from './app'
+import { acts, launch, openAi, openNote, seenAct, tabOn, sendButton } from './app'
 import { solidPng } from './fixtures/png'
 import { shotPart, shotTone, shotWindow } from './shots'
 import { LECTURE } from './fixtures/pdf'
@@ -43,7 +43,7 @@ async function drawBox(page: Page, n: number, a: [number, number], b: [number, n
 async function answered(page: Page, n: number) {
   await expect(ai(page).getByTestId('reading-msg')).toHaveCount(n, { timeout: 15_000 })
   await expect(ai(page).getByTestId('reading-msg').last().locator('.txt')).not.toBeEmpty()
-  await expect(ai(page).getByRole('button', { name: '发送' })).toBeVisible()
+  await expect(sendButton(ai(page))).toBeVisible()
 }
 
 test('输入框里先打了问题再框一块：字留着、框的图挂上（光标在最后），回车发的是自己那句；输入框空着框一块照旧预填', async () => {
@@ -270,7 +270,7 @@ test('只贴一张图不打字：发送键能点，回车发出「这张图讲�
     await pasteImage(page, '.reading-in textarea')
     await expect(ai(page).getByTestId('ai-mat')).toHaveCount(1)
     await expect(box(page)).toHaveValue('①')
-    await expect(ai(page).getByRole('button', { name: '发送' })).toBeEnabled()
+    await expect(sendButton(ai(page))).toBeEnabled()
     await box(page).press('Enter')
     await answered(page, 1)
     await expect(userMsgs(page).last().locator('.mt')).toHaveText('这张图讲的是什么')
@@ -278,7 +278,7 @@ test('只贴一张图不打字：发送键能点，回车发出「这张图讲�
     await expect(ai(page).getByTestId('reading-msg').last().locator('.txt')).toContainText('图 1 张')
     await expect(ai(page).getByTestId('ai-mat')).toHaveCount(0)
     // 什么都没有：发送键灰着
-    await expect(ai(page).getByRole('button', { name: '发送' })).toBeDisabled()
+    await expect(sendButton(ai(page))).toBeDisabled()
   } finally {
     await run.close()
   }

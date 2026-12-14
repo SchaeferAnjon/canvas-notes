@@ -5,7 +5,7 @@
  * 走 MCP 的 Streamable HTTP：POST 一条 JSON-RPC，回一条 JSON（不开 SSE 流，GET 回 405）。
  * 只实现工具：initialize、tools/list、tools/call、ping。
  */
-import type { WebRisk } from '../../shared/agent'
+import type { AskRisk } from '../../shared/agent'
 import { randomBytes } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 
@@ -19,7 +19,11 @@ export interface ToolResult {
   text: string
   isError?: boolean
   /** 要先问用户的那一下（没做）是什么：步骤行画成「等你点头」，回答下面换成「可以，<动作> · 不要」 */
-  ask?: WebRisk
+  ask?: AskRisk
+  /** 另起一段交给 AI 的话（软件的附注，不是笔记原文：note_read 后面说这篇还有手写） */
+  more?: string
+  /** 交给 AI 看的图（board_list 的白板缩略图）：PNG 的 base64 */
+  images?: { data: string; mimeType: string }[]
 }
 
 export interface McpHandlers {
@@ -98,7 +102,8 @@ export async function startMcpServer(handlers: McpHandlers, opts: { name: string
         if (!handlers.tools().some((t) => t.name === name)) return err(-32602, `没有叫 ${name} 的工具`)
         try {
           const r = await handlers.call(name, args, given)
-          return ok({ content: [{ type: 'text', text: r.text }], isError: !!r.isError })
+          const content = [{ type: 'text', text: r.text }, ...(r.more ? [{ type: 'text', text: r.more }] : []), ...(r.images ?? []).map((i) => ({ type: 'image', data: i.data, mimeType: i.mimeType }))]
+          return ok({ content, isError: !!r.isError })
         } catch (e) {
           return ok({ content: [{ type: 'text', text: String((e as Error).message ?? e) }], isError: true })
         }

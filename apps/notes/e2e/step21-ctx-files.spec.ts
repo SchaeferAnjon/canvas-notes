@@ -63,10 +63,10 @@ test('目录树：文件夹右键「新建笔记」建在那个文件夹里；�
     await input.press('Enter')
     await expect.poll(() => existsSync(join(vault, '课程', '线性代数', '第一讲 向量.md'))).toBe(true)
 
-    // PDF：没有重命名、移到、置顶
+    // PDF：没有重命名、置顶；目录树里任何文件都能「移到…」（连挂着的笔记一起走，task-6uzxt），没有笔记时「新建笔记并在白板中打开」（task-w9cyx）
     await tree.getByRole('treeitem', { name: /讲义/ }).click({ button: 'right' })
     const pdf = await openedMenu(run)
-    expect(menuLabels(pdf)).toEqual(['打开', '在新标签页中打开', '在访达中显示', '拷贝路径', '拷贝双链', '移到废纸篓'])
+    expect(menuLabels(pdf)).toEqual(['打开', '在新标签页中打开', '新建笔记并在白板中打开', '移到…', '在访达中显示', '拷贝路径', '拷贝双链', '移到废纸篓'])
     await pickMenu(run, '拷贝双链')
     await expect.poll(() => clipboardText(run)).toBe('[[讲义.pdf]]')
   } finally {

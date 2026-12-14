@@ -83,7 +83,7 @@ test('现问：拖框问一块、选字问一段，右栏笔记里的图和原�
     await page.keyboard.press('Meta+j')
     await expect(ai.getByTestId('reading-sees')).toContainText('全文 · 5 页')
     // 选字问：第 1 页第二行
-    const span = pg(1).locator('.textLayer span').nth(1)
+    const span = pg(1).locator('.textLayer span:not(.tf)').nth(1)
     const sb = (await span.boundingBox())!
     await page.mouse.move(sb.x + 2, sb.y + sb.height / 2)
     await page.mouse.down()

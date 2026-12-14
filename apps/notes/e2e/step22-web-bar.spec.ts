@@ -110,6 +110,43 @@ test('地址栏点进去以后网页才载完（或跳了一页）：地址栏�
   }
 })
 
+test('中间栏开成一页的网页，地址栏和右栏同一套：打了字网页再跳也不冲掉；没打字跟上网页、全选，接着打的字换掉整个网址；esc 还原', async () => {
+  const run = await launch({ 'a.md': '# a\n' }, {}, settingsWith({ skin: 'sky', frame: 'b' }))
+  const { page } = run
+  try {
+    await rail(page).getByRole('button', { name: '网页', exact: true }).click()
+    await go(page, `${base}/1`)
+    await web(page).getByRole('button', { name: '更多', exact: true }).click()
+    await web(page).getByRole('menu', { name: '更多' }).getByRole('menuitem', { name: /在中间开成一页/ }).click()
+    const mid = page.locator('.wpane:not([hidden])')
+    await expect(mid.locator('webview')).toBeVisible()
+    const addr = mid.getByRole('textbox', { name: '网址' })
+    await expect(addr).toHaveValue(`${base}/1`)
+    const jump = (n: number) =>
+      page.evaluate((u) => (document.querySelector('.wpane:not([hidden]) webview') as unknown as { executeJavaScript(c: string): Promise<unknown> }).executeJavaScript(`location.href = ${JSON.stringify(u)}`), `${base}/${n}`)
+    // 打了一半，网页自己跳到第 2 页：打的字留着
+    await addr.click()
+    await page.keyboard.type('冰岛')
+    await jump(2)
+    await expect.poll(() => page.evaluate(() => (document.querySelector('.wpane:not([hidden]) webview') as unknown as { getURL(): string }).getURL())).toBe(`${base}/2`)
+    await page.waitForTimeout(300)
+    await expect(addr).toHaveValue('冰岛')
+    // esc：还原成正在看的网址（第 2 页）并全选；再打字换掉整个网址
+    await page.keyboard.press('Escape')
+    await expect(addr).toHaveValue(`${base}/2`)
+    await page.keyboard.type('雷克雅未克')
+    await expect(addr).toHaveValue('雷克雅未克')
+    // 没打字（esc 还原）时网页跳到第 3 页：地址栏跟上、全选，接着打的字换掉它
+    await page.keyboard.press('Escape')
+    await jump(3)
+    await expect(addr).toHaveValue(`${base}/3`)
+    await page.keyboard.type('冰洞')
+    await expect(addr).toHaveValue('冰洞')
+  } finally {
+    await run.close()
+  }
+})
+
 test('地址栏那一排没有网页标签（task-xk3cn）：标签在左边竖排条里，+ 在条子最下面，没有收起网页的 ×；标签多了条子竖着滚，当前那个看得见，+ 一直在条子里', async () => {
   const run = await launch({ 'a.md': '# a\n' }, {}, settingsWith({ skin: 'sky', frame: 'b' }))
   const { page } = run

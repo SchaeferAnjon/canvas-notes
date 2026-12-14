@@ -26,7 +26,7 @@ import { CONFUSED, highlightsOf, HL_DOT, type HlKind, quoteRect, type Rect } fro
 import { type HlBox, PageHighlights } from './PdfHighlights'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { closePdf, loadPdf, pageText, type PdfDoc, pdfjs } from './pdf'
-import { usePdfPage } from '@cn/pdf-view'
+import { textInBox, usePdfPage } from '@cn/pdf-view'
 import { fillCrops } from './crop-fill'
 import { PdfFind } from '../find/PdfFind'
 import { PdfMarks } from './PdfMarks'
@@ -641,20 +641,12 @@ export function PdfTab(props: {
   /** 框的那块里文字层上的字（框里看得到的那几截，按先后）；扫描的、图里的取不到是空的 */
   function boxText(b: Boxed): string {
     const pageEl = scroller.current?.querySelector<HTMLElement>(`.pdfpage[data-page="${b.page}"]`)
-    if (!pageEl) return ''
+    const layer = pageEl?.querySelector('.textLayer')
+    if (!pageEl || !layer) return ''
     const pb = pageEl.getBoundingClientRect()
     const [x, y, w, h] = b.rect
-    const L = pb.left + x * pb.width
-    const T = pb.top + y * pb.height
-    const out: string[] = []
-    for (const s of pageEl.querySelectorAll<HTMLElement>('.textLayer span')) {
-      if (s.querySelector('span')) continue
-      const r = s.getBoundingClientRect()
-      const cx = r.left + r.width / 2
-      const cy = r.top + r.height / 2
-      if (r.width && cx >= L && cx <= L + w * pb.width && cy >= T && cy <= T + h * pb.height) out.push(s.textContent ?? '')
-    }
-    return out.join(' ').replace(/\s+/g, ' ').trim()
+    // 中心在框里的字（和 ParaRead 同一套，@cn/pdf-view textInBox）
+    return textInBox(layer, { left: pb.left + x * pb.width, top: pb.top + y * pb.height, right: pb.left + (x + w) * pb.width, bottom: pb.top + (y + h) * pb.height })
   }
 
   /**
@@ -1062,7 +1054,7 @@ function same(a: Set<number>, b: Set<number>) {
 const PageView = memo(function PageView(p: { doc: PdfDoc; n: number; w: number; h: number; scale: number; render: boolean; lastPinch: React.RefObject<number>; onText?(n: number): void }) {
   const holder = useRef<HTMLDivElement>(null)
   const textRef = useRef<HTMLDivElement>(null)
-  usePdfPage({ doc: p.doc, n: p.n, scale: p.scale, render: p.render, holder, text: textRef, TextLayer: pdfjs.TextLayer, lastPinch: p.lastPinch, onText: p.onText })
+  usePdfPage({ doc: p.doc, n: p.n, scale: p.scale, render: p.render, holder, text: textRef, TextLayer: pdfjs.TextLayer, OPS: pdfjs.OPS, lastPinch: p.lastPinch, onText: p.onText })
   return (
     <div className="pdfpage" data-page={p.n} style={{ width: p.w, height: p.h, ['--total-scale-factor' as string]: p.scale, ['--scale-round-x' as string]: '1px', ['--scale-round-y' as string]: '1px' }}>
       <div className="pdfcanvas" ref={holder} />
@@ -1077,13 +1069,14 @@ const PageView = memo(function PageView(p: { doc: PdfDoc; n: number; w: number; 
  * 回来的是屏幕坐标：宽 w、中心 cx
  */
 function pdfColumnAt(x: number, y: number): { w: number; cx: number } | null {
-  const hit = document.elementFromPoint(x, y)?.closest('.textLayer span')
+  // 一个文字块一个 span（@cn/pdf-view 对齐时在里面加的小块 .tf 不算）
+  const hit = document.elementFromPoint(x, y)?.closest('.textLayer span:not(.tf)')
   const layer = hit?.closest('.textLayer')
   if (!hit || !layer) return null
   const h = hit.getBoundingClientRect()
   let l = h.left
   let r = h.right
-  for (const s of layer.querySelectorAll<HTMLElement>('span')) {
+  for (const s of layer.querySelectorAll<HTMLElement>('span:not(.tf)')) {
     const b = s.getBoundingClientRect()
     if (!b.width || Math.abs(b.top - y) > 300) continue
     if (b.right < h.left || b.left > h.right) continue

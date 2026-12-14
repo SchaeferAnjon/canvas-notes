@@ -8,7 +8,9 @@ import { codiconEl, type CodiconName } from '@cn/design'
 import { type EditorState, type Range, StateEffect, StateField } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, WidgetType } from '@codemirror/view'
 import { app } from './ctx/actions'
+import type { NoteFile } from '../shared/api'
 import { t } from '../shared/i18n'
+import { titleOf } from '../shared/layout'
 import { type Hidden, hiddenSyntax, wholeBlock } from './hidden-syntax'
 
 export interface BoardInfo {
@@ -22,6 +24,11 @@ export interface BoardInfo {
 
 /** 白板的名字 → 它的颜色、卡片数（名字不分大小写） */
 export const setBoards = StateEffect.define<Map<string, BoardInfo>>()
+
+/** 库里的笔记列表 → setBoards 要的那张表（打开的文档由 NoteTab 给，预览浮窗、梦游对照自己读一次，doc-editing.ts 的 noteIndexFeed） */
+export function boardsOf(notes: readonly NoteFile[]): Map<string, BoardInfo> {
+  return new Map(notes.flatMap((n) => (n.board ? [[titleOf(n.path).toLowerCase(), { path: n.path, color: n.board.color, cards: n.board.nodes ?? n.board.cards, icon: n.board.icon, ...(n.board.nodes !== undefined ? { map: true } : {}) }] as const] : [])))
+}
 
 const boardsField = StateField.define<Map<string, BoardInfo>>({
   create: () => new Map(),

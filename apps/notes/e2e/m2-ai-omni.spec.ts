@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import electronPath from 'electron'
-import { editorText, launch, openAi, pane, seenAct, tabOn, waitSaved } from './app'
+import { editorText, launch, openAi, pane, seenAct, tabOn, waitSaved, sendButton } from './app'
 import { LECTURE } from './fixtures/pdf'
 
 const PDF = '课程/线代/第3讲.pdf'
@@ -34,7 +34,7 @@ async function send(page: Page, text: string) {
 
 /** 最后一条回答（等它答完：发送键回来） */
 async function answered(page: Page) {
-  await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 20_000 })
+  await expect(sendButton(chat(page))).toBeVisible({ timeout: 20_000 })
   return chat(page).getByTestId('ai-msg').last()
 }
 
@@ -171,7 +171,7 @@ test('全能模式关着：AI 用库里的笔记工具新建、改名（[[双链
     // 挪进课程/线代：别处指向它的相对链接跟着改
     await send(page, '把「冰岛自驾.md」挪到「课程/线代」')
     msg = await answered(page)
-    await expect(msg.getByTestId('ai-step')).toHaveText(['把《冰岛自驾》挪进「课程/线代」'])
+    await expect(msg.getByTestId('ai-step')).toHaveText(['把《冰岛自驾》移到「课程/线代」'])
     expect(existsSync(join(vault, '课程/线代/冰岛自驾.md'))).toBe(true)
     expect(readFileSync(join(vault, '旅行.md'), 'utf8')).toContain('[冰岛](课程/线代/冰岛自驾.md)')
     expect(lastFiles(vault)).toEqual(expect.arrayContaining(['M\t旅行.md']))
@@ -179,7 +179,7 @@ test('全能模式关着：AI 用库里的笔记工具新建、改名（[[双链
     // 删掉：进（测试用的）废纸篓，一次提交；撤回就回来
     await send(page, '删掉「课程/线代/冰岛自驾.md」')
     msg = await answered(page)
-    await expect(msg.getByTestId('ai-step')).toHaveText(['删掉《冰岛自驾》（在废纸篓里能找回）'])
+    await expect(msg.getByTestId('ai-step')).toHaveText(['删除《冰岛自驾》（在废纸篓里能找回）'])
     expect(existsSync(join(vault, '课程/线代/冰岛自驾.md'))).toBe(false)
     expect(readdirSync(trash).some((n) => n.endsWith('冰岛自驾.md'))).toBe(true)
     expect(lastFiles(vault)).toEqual(['D\t课程/线代/冰岛自驾.md'])

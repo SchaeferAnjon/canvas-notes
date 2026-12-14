@@ -12,6 +12,7 @@ export type AiErrorCode =
   | 'not-logged-in'
   | 'bad-model'
   | 'bad-key'
+  | 'model-auth'
   | 'no-balance'
   | 'rate-limit'
   | 'network'
@@ -41,6 +42,8 @@ export function aiErrorCode(raw: string, status?: number): AiErrorCode {
   if (status === 429 || /rate.?limit|too many requests|请求过于频繁|overloaded/i.test(s)) return 'rate-limit'
   if (/[没未]找到 \S+ 命令|command not found|启动不了：.*ENOENT|无法启动 .*ENOENT/i.test(s)) return 'not-installed'
   if (/unrecognized_model|issue with the selected model|model[^.\n]{0,40}(not found|does not exist|not available|not supported)|invalid model|模型不存在/i.test(s)) return 'bad-model'
+  // 命令行登录好了，是它配的那个模型的服务商拒了 Key（OpenCode 默认模型是 DeepSeek 时回「Authentication Fails」，task-irkps 真跑）：不是没登录
+  if (/authentication fails?\b|invalid (api )?key|api key[^.\n]{0,40}(invalid|incorrect)|incorrect api key/i.test(s) && !/not logged in|\/login/i.test(s)) return 'model-auth'
   if (/[没未]登录|not logged in|log ?in|\/login|auth|credential|unauthori[sz]ed|\b401\b|api key/i.test(s)) return 'not-logged-in'
   if (/ENOTFOUND|ECONNREFUSED|ECONNRESET|ECONNABORTED|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|fetch failed|socket hang up|network|中途断了|连接中断/i.test(s)) return 'network'
   if (/格式不对|漏了 \d+ 段/.test(s)) return 'bad-output'
@@ -89,6 +92,8 @@ export function aiErrorView(raw: string, engine?: { id?: string; label?: string 
       return { code, title: t('被{vendor}的安全检查拦截，通常为误判', { vendor }), acts: ['retry', 'rephrase'], raw: keep }
     case 'not-logged-in':
       return { code, title: t('{name}未登录：在终端中运行{cmd}登录', { name, cmd: (engine?.id && LOGIN[engine.id]) || 'claude' }), acts: ['retry'], raw: keep }
+    case 'model-auth':
+      return { code, title: t('{name}所用模型鉴权失败：在终端中运行{cmd}更新该服务商的 Key，或换一个模型', { name, cmd: (engine?.id && LOGIN[engine.id]) || 'claude' }), acts: ['switch'], raw: keep }
     case 'network':
       return { code, title: t('网络已断开，提问失败'), acts: ['retry'], raw: keep }
     case 'bad-model':

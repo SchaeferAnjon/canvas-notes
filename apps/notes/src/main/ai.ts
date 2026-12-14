@@ -103,7 +103,10 @@ async function askOnce(system: string, prompt: string, signal: AbortSignal, onTe
     // 文档里 / 菜单的「AI 写一段」「AI 总结这页」：和真的命令行一样边生成边给（每 4 个字隔 CN_FAKE_SAY_MS，默认 25 毫秒），
     // 测试看字在编辑器里一点点长出来、中途停下（task-6kun1）
     if (/^命令：(写一段|总结这页)/.test(prompt)) {
-      for (const part of out.match(/[^]{1,4}/gu) ?? []) {
+      // CN_FAKE_SAY_CUT=1：像 Claude Code 回答中途断了、补一句以后从头又写了一遍（task-615my）：边生成边给的是断在半截的开头
+      // 加上又一整段，答完给的整段是去掉半截的那段（@cn/ai-engines 的 claude-text.ts 就这样给）
+      const said = process.env.CN_FAKE_SAY_CUT === '1' ? out.slice(0, 12) + out : out
+      for (const part of said.match(/[^]{1,4}/gu) ?? []) {
         if (signal.aborted) throw Object.assign(new Error('停下了'), { name: 'AbortError' })
         onText(part)
         await new Promise((r) => setTimeout(r, Number(process.env.CN_FAKE_SAY_MS ?? 25)))

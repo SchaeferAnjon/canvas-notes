@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { acts, editorText, launch, openNote, pane, tabOn, waitSaved } from './app'
+import { acts, editorText, launch, openNote, pane, tabOn, waitSaved, watchShown } from './app'
 import { armMenus, clipboardText, enabledOf, menuLabels, openedMenu, pickMenu, setClipboard } from './menu'
 
 // 右键菜单（DESIGN.v3 第 9 节）：系统原生菜单，测试把弹出换成「记下菜单」，读它的项、点其中一项，其余走真的代码
@@ -198,9 +198,11 @@ test('文档：网址右键「拷贝链接」；段落「问 AI」把引文放�
     await expect(tr.locator('[data-tr]')).toBeVisible({ timeout: 15_000 })
     const got = (await tr.locator('[data-tr]').textContent())!
     expect(got).toContain('hello world')
+    // 「已拷贝」1.5 秒就变回去，等完剪贴板再看可能已经变回去了（会自己收，先盯上再动手，事后查出现过，task-7nt4e）
+    const copied = await watchShown(page, '[role="dialog"][aria-label="译文"] button[aria-label="已拷贝"]')
     await tr.getByRole('button', { name: '拷贝' }).click()
     await expect.poll(() => clipboardText(run)).toBe(got)
-    await expect(tr.getByRole('button', { name: '已拷贝' })).toBeVisible()
+    await expect.poll(copied.seen).toBe(true)
     await page.keyboard.press('Escape')
     await expect(tr).toBeHidden()
   } finally {

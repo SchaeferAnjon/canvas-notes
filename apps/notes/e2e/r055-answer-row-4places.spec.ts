@@ -6,7 +6,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { dirname, join } from 'node:path'
-import { launch, openAi, openNote, pane, rail, type Running, tabOn, widenRight } from './app'
+import { launch, openAi, openNote, pane, rail, type Running, tabOn, widenRight, sendButton } from './app'
 import { FAKE_VIDEO_ID, startFakeVideoSite } from './fixtures/fake-video'
 import { LECTURE } from './fixtures/pdf'
 
@@ -60,7 +60,7 @@ test('AI 对话：回答下面 拷贝 · 插进文档 · ⋯ ｜ 还是不懂 ·
     const box = chat(page).getByRole('textbox', { name: '问 AI' })
     await box.fill('讲讲线性映射')
     await box.press('Enter')
-    await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+    await expect(sendButton(chat(page))).toBeVisible({ timeout: 30_000 })
     const row = chat(page).getByTestId('ai-msg').last().getByTestId('ai-ans-acts')
     await leftIsSame(row)
     expect(await replies(page, row)).toEqual(['还是不懂', '换个方式讲'])
@@ -107,7 +107,7 @@ test('网页：框着问和直接打一句，回答下面都是 拷贝 · 插进
     const ai = reading(page)
     await ai.getByRole('textbox').press('Enter')
     await expect(ai.getByTestId('reading-msg')).toHaveCount(1)
-    await expect(ai.getByRole('button', { name: '发送' })).toBeVisible({ timeout: 15_000 })
+    await expect(sendButton(ai)).toBeVisible({ timeout: 15_000 })
     const row1 = ai.getByTestId('reading-msg').last().getByTestId('reading-ans-acts')
     await leftIsSame(row1)
     expect(await replies(page, row1)).toEqual(['还是不懂', '换个方式讲'])
@@ -116,7 +116,7 @@ test('网页：框着问和直接打一句，回答下面都是 拷贝 · 插进
     await box.fill('这一段在说什么')
     await box.press('Enter')
     await expect(ai.getByTestId('reading-msg')).toHaveCount(2)
-    await expect(ai.getByRole('button', { name: '发送' })).toBeVisible({ timeout: 15_000 })
+    await expect(sendButton(ai)).toBeVisible({ timeout: 15_000 })
     const row2 = ai.getByTestId('reading-msg').last().getByTestId('reading-ans-acts')
     await leftIsSame(row2)
     expect(await replies(page, row2)).toEqual(['还是不懂', '换个方式讲'])
@@ -144,7 +144,7 @@ test('读 PDF：回答下面 拷贝 · 插进文档 · ⋯ ｜ 还是不懂 · �
     await box.fill('给我讲解一下这一页')
     await box.press('Enter')
     await expect(ai.getByTestId('reading-msg')).toHaveCount(1)
-    await expect(ai.getByRole('button', { name: '发送' })).toBeVisible({ timeout: 15_000 })
+    await expect(sendButton(ai)).toBeVisible({ timeout: 15_000 })
     const row = ai.getByTestId('reading-msg').last().getByTestId('reading-ans-acts')
     await leftIsSame(row)
     expect(await replies(page, row)).toEqual(['还是不懂', '换个方式讲', '做个可视化'])

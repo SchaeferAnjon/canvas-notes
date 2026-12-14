@@ -182,7 +182,7 @@ test('两指轻点两下：AI 栏、笔记、左栏放大一档再回原样，�
     const pct = () => acts(page).getByTestId('pdf-zoom').textContent().then((s) => Number(s!.replace('%', '')))
     await expect.poll(pct).toBeGreaterThan(0)
     const p0 = await pct()
-    const span = pane(page).locator('.textLayer span', { hasText: 'A neuron sums' }).first()
+    const span = pane(page).locator('.textLayer span:not(.tf)', { hasText: 'A neuron sums' }).first()
     await expect(span).toBeVisible({ timeout: 20_000 })
     await tap2(run, await center(span))
     await expect.poll(pct).toBeGreaterThan(p0)

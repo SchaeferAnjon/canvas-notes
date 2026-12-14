@@ -68,11 +68,18 @@ async function go(page: Page, url: string) {
   await expect.poll(() => guest(page, 'document.readyState + "|" + location.href')).toBe(`complete|${url}`)
 }
 
-/** 点网页栏上「视频」那一颗：放不下收在拼图里时从拼图里点（同一个 runOwnAction） */
+/**
+ * 点网页栏上「视频」那一颗：放不下收在拼图里时从拼图里点（同一个 runOwnAction）。
+ * 视频页上小窗刚开时字幕还在读（右上写「读取字幕」），读完「字幕」那一段从一行变成几行，底下「视频 设置」往下挪 66 像素：
+ * 接着就点里面的东西会点在挪动前的位置上（落进「时刻」那一段，什么都没发生；测试机全套里「设置整页」那条偶发挂就是这样）。等它读完再交回
+ */
 async function clickIcon(page: Page) {
-  if (await icon(page).isVisible()) return icon(page).click()
-  await row(page).getByRole('button', { name: '插件', exact: true }).click()
-  await page.getByRole('dialog', { name: '插件' }).getByRole('menuitem', { name: '视频', exact: true }).click()
+  if (await icon(page).isVisible()) await icon(page).click()
+  else {
+    await row(page).getByRole('button', { name: '插件', exact: true }).click()
+    await page.getByRole('dialog', { name: '插件' }).getByRole('menuitem', { name: '视频', exact: true }).click()
+  }
+  await expect(pop(page).getByRole('status').filter({ hasText: '读取字幕' })).toHaveCount(0, { timeout: 20_000 })
 }
 
 /** 网页占满 / 还原：「⋯」里那一项（焦点在网页里时 ⌃⌘\ 归网页） */
@@ -294,6 +301,36 @@ test('视频页：点图标先出小窗；小窗里每样都点一遍；视频�
   } finally {
     if (again) await again.close()
     else await run.close()
+  }
+})
+
+test('小窗在读字幕时和读好以后，底下「视频 设置」一点不挪（task-99etn：以前读好那一下往下跳 66 像素，刚开小窗就点的人点空）', async () => {
+  test.setTimeout(120_000)
+  const run = await launch({ 'a.md': '# a\n' }, env())
+  try {
+    const { page } = run
+    // 先放 5 秒广告：这时播放器报的字幕轨是 0 条，小窗一直在读字幕（同真 YouTube）
+    await go(page, `${vbase}/watch?v=${FAKE_VIDEO_ID}&ad=5000`)
+    await videoReady(page)
+    await icon(page).click()
+    const reading = pop(page).getByRole('status').filter({ hasText: '读取字幕' })
+    await expect(reading).toBeVisible()
+    const set = pop(page).getByRole('button', { name: '视频 设置' })
+    const moments = pop(page).getByRole('group', { name: '时刻' })
+    const before = { set: (await set.boundingBox())!, moments: (await moments.boundingBox())! }
+    // 读的时候照读好以后的几行排，后面几行灰着
+    await expect(pop(page).getByRole('switch', { name: '字幕翻译' })).toBeDisabled()
+    await expect(reading).toHaveCount(0, { timeout: 30_000 })
+    await expect(pop(page).getByRole('combobox', { name: '字幕语言' })).toBeVisible()
+    await expect(pop(page).getByRole('switch', { name: '字幕翻译' })).toBeEnabled()
+    const after = { set: (await set.boundingBox())!, moments: (await moments.boundingBox())! }
+    expect(Math.abs(after.set.y - before.set.y)).toBeLessThanOrEqual(1)
+    expect(Math.abs(after.moments.y - before.moments.y)).toBeLessThanOrEqual(1)
+    // 读好以后点「设置」照旧开设置整页
+    await set.click()
+    await expect(page.getByRole('dialog', { name: '视频', exact: true }).getByRole('navigation').locator('.sa-sec')).toHaveText(['视频', '关于'])
+  } finally {
+    await run.close()
   }
 })
 

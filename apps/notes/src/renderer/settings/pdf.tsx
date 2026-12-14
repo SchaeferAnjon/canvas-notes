@@ -44,6 +44,8 @@ function AnkiState(p: { st: AnkiStatus | null; onOpen(): void; onHow(): void }) 
 
 export function PdfPage(props: SettingsProps) {
   const t = useT()
+  /** 目标牌组那一行例子里编的子文件夹 */
+  const sub = t('补充材料', { ctx: '例子里的文件夹' })
   const said = useSaid()
   const p = props.settings.pdf
   const set = <K extends keyof PdfPrefs>(k: K, v: PdfPrefs[K], hint: string) => {
@@ -91,8 +93,8 @@ export function PdfPage(props: SettingsProps) {
               {t('按文件夹分牌组；直接放在课里的用 PDF 的名字，库根目录的进「知识」')}
               <br />
               {t('例：')}
-              {/* 不翻：例子是库里的文件夹名和 Anki 牌组名，照这个库磁盘上的（「补充材料」是例子里的一个子文件夹） */}
-              <span className="sa-nw">{`${catName('课程')}/ecp/Week 2/补充材料`}</span> → <span className="sa-nw">{`${catName('课程')}::ecp::Week 2::补充材料`}</span>
+              {/* 分类文件夹照这个库磁盘上的名字（catName）；「补充材料」只是例子里编的一个子文件夹（路径的一段，不是句子），跟界面语言 */}
+              <span className="sa-nw">{`${catName('课程')}/ecp/Week 2/${sub}`}</span> → <span className="sa-nw">{`${catName('课程')}::ecp::Week 2::${sub}`}</span>
             </>
           }
         >

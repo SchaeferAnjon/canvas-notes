@@ -51,6 +51,8 @@ export interface AiDockProps {
   chat: Omit<AiPanelProps, 'hidden' | 'onClose' | 'place' | 'nav' | 'digest'>
   onOpenHtml(path: string): void
   onNotice(text: string): void
+  /** 对话菜单「在「文件」中显示」：这段关联的文件夹、文档在左栏「文件」里定位（App.tsx showInFiles） */
+  onShowInFiles(path: string): void
 }
 
 /** 读 PDF 时文件树多选「问AI」的那段对话的 key（不混进读 PDF 的对话；每次重新选了「问AI」从头开始） */
@@ -217,9 +219,14 @@ export function AiDock(props: AiDockProps) {
   const stayed = web ? stayOf(web) : null
   const ownWeb = reading?.startsWith('web:') ? reading.slice(4) : null
   const onPage = !!away && pageOfConvo(away.key, pagesNow()) === here.key
-  /** 看着的这段（菜单「挂到这一页」「不挂任何页」搬的就是它） */
+  /** 看着的这段（菜单「关联到这一页」「取消关联」搬的就是它） */
   const shownKey = away?.key ?? (pickOverPdf ? PICKED_KEY : here.key)
-  const canMove = shownKey !== PICKED_KEY && !C.busyAt(shownKey) && !!(asksOf(shownKey) ?? 0)
+  /**
+   * 看着的这段现在能不能搬（问过、没在答）：菜单画的时候才问，不在这里先算好。
+   * 这一层只在换页、换段时重画，答完那一下不重画（对话存储变了只叫 AiPanel、AiHead）；先算好的话刚答完打开菜单读到的还是「在答」，
+   * 「关联到这一页」「取消关联」要过一会儿或换一下页才出来（task-zd7g3）
+   */
+  const canMove = () => shownKey !== PICKED_KEY && !C.busyAt(shownKey) && !!(asksOf(shownKey) ?? 0)
   /** 搬家：页自己的那段另起一段（这页留一段空的），搬出来的和读 PDF 的只改「这段 → 那页」表 */
   const move = async (to: { page: string; label: string }) => {
     let key = shownKey
@@ -244,13 +251,16 @@ export function AiDock(props: AiDockProps) {
       const id = r.id
       void (src ? R.load(src).then(() => R.switchChat(src, id)) : C.switchOlder(r.key, id)).then(show)
     },
-    ...(canMove ? { bindHere: () => void move({ page: here.key, label: here.label }), unbind: () => void move({ page: NO_PAGE, label: t('未关联页面') }) } : {}),
+    canMove,
+    bindHere: () => void (canMove() && move({ page: here.key, label: here.label })),
+    unbind: () => void (canMove() && move({ page: NO_PAGE, label: t('未关联页面') })),
     // 自己在菜单里、「回到」点了别的一段：这个网页不再留在原来那段（换页留着的那段点「切到这页的 AI」不算：那是换页，不是不留了）
     pick: (c) => {
       if (web && stayed && !away?.kept && (c?.key ?? here.key) !== stayed.key) clearStay(web)
       pickAway(c)
     },
     asks: asksOf,
+    showInFiles: props.onShowInFiles,
     ...(away && !away.kept && ownWeb ? { stayHere: () => setStay(ownWeb, away) } : {}),
     newHere: () => {
       const src = readSrc(here.key)

@@ -103,7 +103,7 @@ export function watchWindow(log: RollingLog, w: BrowserWindow) {
   w.on('responsive', () => log.write('responsive', '主窗口又有响应了'))
 }
 
-/** 第一次载完以后主框架又开始一次不是同一页里的跳转：整页重新载入（自己点刷新、出错页点「重新加载」也算，都会整块白一下） */
+/** 第一次载完以后主框架又开始一次不是同一页里的跳转：整页重新载入（自己点刷新、出错页点「重新载入」也算，都会整块白一下） */
 function watchReload(wc: Electron.WebContents, what: string | (() => string)) {
   let loaded = false
   wc.on('did-finish-load', () => (loaded = true))

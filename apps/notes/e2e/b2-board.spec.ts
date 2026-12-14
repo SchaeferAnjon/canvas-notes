@@ -13,7 +13,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { acts, gitStatus, grabState, inboxPop, launch, openNote, pane, waitSaved, webAboveAi } from './app'
+import { acts, gitStatus, grabState, inboxPop, launch, openNote, pane, waitSaved, webAboveAi, sendButton } from './app'
 import { BOOK, DOC as DIGEST, PATH as DIGEST_PATH } from './fixtures/book-digest'
 import { docBoardVault, LECTURE_NOTE, TRAVEL_NOTE } from './fixtures/doc-board'
 
@@ -209,7 +209,7 @@ test('AI 在网页里剪段落：没配对先问剪进哪篇，指针去拿、�
     await send(page, `打开 ${base}/ice 看看`)
     await expect(ai(page).getByTestId('ai-msg').last().locator('.txt')).toContainText('网页标题是「Ice caves in Iceland」', { timeout: 30_000 })
     // 上一轮做完（停下键变回发送键）才发下一句，不然这一句发不出去
-    await expect(ai(page).getByRole('button', { name: '发送' })).toBeVisible()
+    await expect(sendButton(ai(page))).toBeVisible()
     // 工作区方向 A（task-9okg5）：AI 开的网页在 AI 后面；要看 AI 在网页里动手，把网页拖到上半（真拖）
     await webAboveAi(page)
     const before = commits(vault)

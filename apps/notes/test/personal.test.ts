@@ -34,7 +34,7 @@ afterEach(() => rmSync(dirname(root), { recursive: true, force: true }))
 describe('提示词登记表', () => {
   it('能改的六段、只能查看的六段、只给软件读的 15 段；名字不重，课程笔记写作规范来自插件清单', () => {
     expect(PROMPTS.filter((p) => p.kind === 'edit').map((p) => p.name)).toEqual(['讲解的写法', '出图', '出卡', '翻译', '梦游', '课程笔记写作规范'])
-    expect(PROMPTS.filter((p) => p.kind === 'format')).toHaveLength(6)
+    expect(PROMPTS.filter((p) => p.kind === 'format')).toHaveLength(7)
     expect(PROMPTS.filter((p) => p.kind === 'internal')).toHaveLength(15)
     expect(new Set(PROMPTS.map((p) => p.name)).size).toBe(PROMPTS.length)
     expect(promptDef('course-notes:spec')?.plugin).toBe('课程笔记')
@@ -63,25 +63,28 @@ describe('提示词登记表', () => {
     expect(cardSystem(promptNow('cards'))).toContain('只输出 JSON')
   })
 
-  it('读 PDF 也带讲解的写法、出图（2026-12-12 用户定）：「用于」写上读 PDF，空一行接在骨架和记忆后面；关掉一段两边都不带；回答头数进去', () => {
+  it('读 PDF 也带讲解的写法、出图（2026-12-12 用户定）：「用于」写上读 PDF，空一行接在骨架和记忆后面；关掉一段两边都不带；回答头只数改过的（task-5qtcl）', () => {
     // 视频框一块问两段都带；iPhone 和 iPad 只带讲解的写法（手机画不出图，task-9pkxa 第二批）
     expect(promptDef('explain')!.uses).toEqual(['AI 对话', '读 PDF', '视频提问', 'iPhone 和 iPad'])
     expect(promptDef('fig')!.uses).toEqual(['AI 对话', '读 PDF', '视频提问'])
     const mem = memoryRule(normalizePersonal({}).memory)
     expect(tutorSystem()).toBe(`${TUTOR_SYSTEM}\n${mem}\n\n${EXPLAIN_RULE}\n\n${FIG_RULE}`)
     expect(tutorSystemWith(EXPLAIN_RULE, FIG_RULE)).toBe(`${TUTOR_SYSTEM}\n\n${EXPLAIN_RULE}\n\n${FIG_RULE}`)
-    expect(personalHead('pdf', null).used.rows.filter((r) => r.kind === 'prompt').map((r) => r.name)).toEqual(['讲解的写法', '出图'])
-    expect(personalHead('pdf', null).used.rules).toBe(2)
-    // 改过的那份两边都用上
+    // 没改过的内置提示词每次都带，回答头不数
+    expect(personalHead('pdf', null).used).toEqual({ rules: 0, memories: 0, rows: [] })
+    // 改过的那份两边都用上，回答头列它、带「已修改」
     put(promptPath(promptDef('explain')!), '【讲解的写法】\n- 比方用打篮球。')
     expect(tutorSystem()).toContain('比方用打篮球')
     expect(tutorSystem()).not.toContain('先用一个日常的比方')
-    // 关掉出图：读 PDF、AI 对话都收不到，回答头少一条
+    expect(personalHead('pdf', null).used.rows).toEqual([{ kind: 'prompt', key: 'prompt:explain', name: '讲解的写法', mod: true, lines: ['比方用打篮球。'] }])
+    // 关掉出图：读 PDF、AI 对话都收不到
     put(SETTINGS_PATH, JSON.stringify({ prompts: { fig: { on: false } } }))
     expect(tutorSystem()).not.toContain('【出图】')
     expect(agentSystem()).not.toContain('【出图】')
     expect(tutorSystem()).toContain('比方用打篮球')
-    expect(personalHead('pdf', null).used.rows.filter((r) => r.kind === 'prompt').map((r) => r.name)).toEqual(['讲解的写法'])
+    // 改过的关掉了：没带，回答头也不列
+    put(SETTINGS_PATH, JSON.stringify({ prompts: { explain: { on: false } } }))
+    expect(personalHead('pdf', null).used.rules).toBe(0)
   })
 
   it('iPhone 和 iPad 讲解一下那一路带讲解的写法（Mac 那一路用这台 Mac 库里现在生效的），不带出图；AI 对话那一路不接；关了不带', () => {
@@ -111,6 +114,17 @@ describe('提示词登记表', () => {
     expect(p.stale).toBe(true)
     put(SETTINGS_PATH, JSON.stringify({ prompts: { fig: { base: textHash(def.text) } } }))
     expect(snapshot().prompts.find((x) => x.id === 'fig')!.stale).toBe(false)
+  })
+
+  it('讲解的写法默认原文的示例改成冒号在 ** 外面（task-87ztb）：改过这段的标「默认有更新」，自己的那份照用、不动', () => {
+    const def = promptDef('explain')!
+    expect(def.text).toContain('（「**第一步**：……」）')
+    const old = def.text.replace('（「**第一步**：……」）', '（「第一步：……」）')
+    put(promptPath(def), '我的讲解写法')
+    put(SETTINGS_PATH, JSON.stringify({ prompts: { explain: { base: textHash(old), at: 1 } } }))
+    const p = snapshot().prompts.find((x) => x.id === 'explain')!
+    expect(p.stale).toBe(true)
+    expect(promptNow('explain')).toBe('我的讲解写法')
   })
 })
 

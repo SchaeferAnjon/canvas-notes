@@ -199,7 +199,7 @@ test('找回以前点「+」清掉的对话：Claude Code 留着的会话记录�
   }
 })
 
-test('对话菜单按页归组：「这里」是这页的几段，「最近在别处问的」一行一页（路径、几段、展开看那页的几段）；「全部对话」按文件夹归组、能搜、点一段切回接着问；「挂到这一页」把那段搬过来', async () => {
+test('对话菜单按页归组：「这里」是这页的几段，「最近在别处问的」一行一页（路径、几段、展开看那页的几段）；「全部对话」按文件夹归组、能搜、点一段切回接着问；「关联到这一页」把那段搬过来', async () => {
   const run = await launch(files, { ...CLOCK, CN_AI_FAKE: '1' })
   const { page } = run
   const menu = page.getByRole('menu', { name: '对话' })
@@ -257,9 +257,9 @@ test('对话菜单按页归组：「这里」是这页的几段，「最近在�
     await ask(page, '接着丁一')
     await expect(chat(page).locator('.um')).toHaveText(['丁一 光合作用', '接着丁一'])
 
-    // 挂到这一页《丙篇》：这段搬到丙篇（当这一页的对话，⌄ 单子里没有「切换到…」，菜单「这里」里有它、打勾），丁篇留一段空的、收起来的丁二还在
+    // 关联到这一页《丙篇》：这段搬到丙篇（当这一页的对话，⌄ 单子里没有「切换到…」，菜单「这里」里有它、打勾），丁篇留一段空的、收起来的丁二还在
     await chat(page).getByTestId('ai-conv').click()
-    await menu.getByRole('menuitem', { name: '挂到这一页《丙篇》' }).click()
+    await menu.getByRole('menuitem', { name: '关联到这一页《丙篇》' }).click()
     await expect(chat(page).locator('.um')).toHaveText(['丁一 光合作用', '接着丁一'])
     await expect.poll(() => followText(page)).toBeNull()
     await expect(chat(page).getByTestId('ai-sees').locator('[data-seen="page"]')).toHaveAttribute('data-tip', '文档 · 丙篇')

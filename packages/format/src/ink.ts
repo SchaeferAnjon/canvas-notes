@@ -65,7 +65,7 @@
  */
 import { INK_FILE } from './app-files'
 import { attachmentDir } from './attachments'
-import { type DocUnit, freshId, placeLine, tagLine, unitId } from './doc-board'
+import { type BoardBox, type DocUnit, freshId, placeLine, tagLine, unitId } from './doc-board'
 import { decorKey, decorTime } from './ink-decor'
 import { attachDirFor } from './reading-note'
 
@@ -455,6 +455,32 @@ export function decodePoints(p: string): InkPoint[] | null {
     out.push({ x: v(0), y: v(1), w: v(2), f: v(3), t: v(4), az: n >= 7 ? v(5) : 0, al: n >= 7 ? v(6) : Math.PI / 2, h: n >= 9 ? v(7) : v(2), o: n >= 9 ? v(8) : 1 })
   }
   return out
+}
+
+/**
+ * 钉在白板上的手写各占哪一块（白板坐标；一组一块，算上笔的粗细）：一排里的列让开它们（doc-board.ts flowPastInk，task-w9cyx）。
+ * 挂在卡上的组跟着卡走、读 PDF 上写的（pg）不在白板上，都不算；点列认不出的那一笔不算。
+ */
+export function freeInkBoxes(ink: string | InkDoc): BoardBox[] {
+  const doc = typeof ink === 'string' ? parseInk(ink) : ink
+  const groups = inkGroups(doc)
+  const boxes = new Map<string, { x0: number; y0: number; x1: number; y1: number }>()
+  for (const s of inkStrokes(doc)) {
+    const g = groups.get(s.g)
+    if (!g || g.on !== null || g.pg !== undefined) continue
+    const pts = decodePoints(s.p)
+    if (!pts?.length) continue
+    const b = boxes.get(g.id) ?? { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }
+    for (const p of pts) {
+      const r = Math.max(p.w, p.h) / 2
+      b.x0 = Math.min(b.x0, g.x + p.x - r)
+      b.y0 = Math.min(b.y0, g.y + p.y - r)
+      b.x1 = Math.max(b.x1, g.x + p.x + r)
+      b.y1 = Math.max(b.y1, g.y + p.y + r)
+    }
+    boxes.set(g.id, b)
+  }
+  return [...boxes.values()].map((b) => ({ x: b.x0, y: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0 }))
 }
 
 // ---------------------------------------------------------------- 编号

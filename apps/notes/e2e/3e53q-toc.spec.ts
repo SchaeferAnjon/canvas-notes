@@ -2,7 +2,7 @@
 // 真点：问一问就出细条；指着展开、点一条滚过去、正在看的亮；旁支挂在那一问下面、截短；读 PDF 的 AI 和旁支里也有；
 // 全能开关开关后旁支标签字跟着变。一律无头（CN_E2E=1）、假 AI（CN_AI_FAKE=1，问里有「分几节讲」答三个小标题）、临时库。
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { launch, openAi, openNote, tabOn } from './app'
+import { launch, openAi, openNote, tabOn, sendButton } from './app'
 import { LECTURE } from './fixtures/pdf'
 
 const PDF = '课程/线代/第3讲.pdf'
@@ -22,7 +22,7 @@ async function ask(col: Locator, testid: string, text: string, done: string) {
   await ta.fill(text)
   await ta.press('Enter')
   await expect(col.getByTestId(testid).last()).toContainText(done, { timeout: 20_000 })
-  await expect(col.getByRole('button', { name: '发送' })).toBeVisible({ timeout: 20_000 })
+  await expect(sendButton(col)).toBeVisible({ timeout: 20_000 })
 }
 
 async function selectText(page: Page, scope: Locator, from: string, to: string) {

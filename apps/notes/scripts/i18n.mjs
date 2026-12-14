@@ -124,6 +124,11 @@ export const DONE = [
   'renderer/shell/Shell.tsx',
   'renderer/shell/OutlineView.tsx',
   'renderer/shell/SideSash.tsx',
+  // 英文界面露中文的那几处（task-99etn）：右栏的分栏和标签、右栏网页
+  'renderer/shell/Dock.tsx',
+  'renderer/WebPanel.tsx',
+  'renderer/web/ActionButtons.tsx',
+  'renderer/web/WebFoldButton.tsx',
   'renderer/settings/files.tsx',
   'renderer/files/store.ts',
   // 第二批：白板、文档切成的白板
@@ -618,10 +623,13 @@ export function scanData(rule) {
     visit(JSON.parse(read(rule.file)))
     return out
   }
-  // 插件的 manifest.json：取这几个键的字
+  // 插件的 manifest.json：取这几个键的字，再加清单里登记的提示词名字、右边竖条那一格的名字（设置 › 个性化、竖条上画的时候 t，task-99etn）
   if (rule.json) {
     const m = JSON.parse(read(rule.file))
-    return rule.json.filter((k) => typeof m[k] === 'string' && HAN.test(m[k])).map((k) => ({ key: m[k], ctx: rule.ctx, line: 1, file: rule.file }))
+    const top = rule.json.filter((k) => typeof m[k] === 'string').map((k) => m[k])
+    const cn = m.canvas_notes ?? {}
+    const more = [...(cn.prompts ?? []).map((p) => p.name), ...(cn.contributes?.rail ?? []).map((r) => r.title)]
+    return [...top, ...more].filter((v) => typeof v === 'string' && HAN.test(v)).map((v) => ({ key: v, ctx: rule.ctx, line: 1, file: rule.file }))
   }
   const code = read(rule.file)
   const out = []

@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { launch, openAi, openNote, type Running } from './app'
+import { launch, openAi, openNote, type Running, sendButton } from './app'
 import { clipboardText } from './menu'
 
 test.skip(!process.env.CN_REAL_AI, '真 AI 才跑：CN_REAL_AI=1')
@@ -47,7 +47,7 @@ test('真 AI：长行内代码、宽表、长代码块的回答不整条横滑�
       '不要用工具，直接用 Markdown 回答，三样都要：1. 一句话里放这段行内代码 `torch.tensor(inputs.to_numpy(dtype=float)).reshape(-1,1).to(device)`；2. 一张 8 列 3 行的表格，比较 pandas、numpy、torch 的 8 个方面；3. 一个 python 代码块，里面有一行 120 个字符以上的长代码。',
     )
     await box.press('Enter')
-    await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 5 * 60_000 })
+    await expect(sendButton(chat(page))).toBeVisible({ timeout: 5 * 60_000 })
     const msg = chat(page).getByTestId('ai-msg').last()
     console.log('回答：', await msg.innerText())
     if (await msg.getByText('查看原始输出').count()) {

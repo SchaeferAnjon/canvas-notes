@@ -8,7 +8,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { existsSync, readdirSync } from 'node:fs'
 import type { Server } from 'node:http'
 import { join } from 'node:path'
-import { launch, openNote, rail, tabOn } from './app'
+import { launch, openNote, rail, tabOn, sendButton } from './app'
 import { armMenus, menuLabels, openedMenu, pickMenu } from './menu'
 import { clipPopup, expectPaired, guest, inboxFiles, openClipPopup, openPairMenu, openWeb, read, web } from './clip-web'
 import { BOOK_P as P, startBook } from './fixtures/clip-book'
@@ -157,7 +157,7 @@ test('AI 剪（没配对）：剪之前先弹选择框问；选了一篇就剪�
     await expect(picker(page)).toHaveCount(0)
     await expect(ai.getByTestId('ai-msg').last()).toContainText('用户未选择剪藏到哪篇', { timeout: 60_000 })
     expect(read(vault, NOTE)).not.toContain(P[2])
-    await expect(ai.getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+    await expect(sendButton(ai)).toBeVisible({ timeout: 30_000 })
     await box.fill(`把网页里「${P[2]!.slice(0, 12)}」剪下来`)
     await box.press('Enter')
     await expect(picker(page)).toBeVisible({ timeout: 60_000 })

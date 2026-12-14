@@ -10,14 +10,16 @@
  * - 公式是一整颗：从左边按 → 、从右边按 ←、点它，露出写法来改，光标走开又排好；退格先选中它，再按一次才删。
  * 退格、Delete 删的是看得见的字；一处加粗的字删光了，两边的记号跟着拿掉；跨着记号的删除只删看得见的字，不剩半个记号。
  */
-import { inlineMath, parseMdLink, wikiShown } from '@cn/format'
+import { CELL_BR, emphasisPair, inlineMath, parseMdLink, wikiShown } from '@cn/format'
 import { history, redo, redoDepth, standardKeymap, undo, undoDepth } from '@codemirror/commands'
 import { Annotation, ChangeSet, type ChangeSpec, EditorSelection, EditorState, findClusterBreak, Prec, type Range, Transaction, type TransactionSpec } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, keymap, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view'
 import { isKey } from './keys'
 import { renderTex } from './tex'
 
-export type TokKind = 'bold' | 'italic' | 'strike' | 'code' | 'link' | 'wiki' | 'hl' | 'math'
+export type TokKind = 'bold' | 'italic' | 'strike' | 'code' | 'link' | 'wiki' | 'hl' | 'math' | 'br'
+/** 整颗的写法（公式、格里的换行 <br>）：不露记号，画成一整颗 */
+type Whole = 'math' | 'br'
 
 /** 一处写法：整段 [from, to)，看得见的字 [inFrom, inTo)（两头是记号）；公式的 inFrom / inTo 是写法里 LaTeX 的两头 */
 export interface Tok {
@@ -34,7 +36,7 @@ const INCLUSIVE = new Set<TokKind>(['bold', 'italic', 'strike', 'hl'])
 
 const MARKS = /(\*\*[^*]+\*\*|\*[^*]+\*|~~[^~]+~~|`[^`]+`|\[\[[^\]]+\]\]|\[[^\]]*\]\([^)]*\)|==[^=]+==)/g
 
-/** 格子里的写法（一层，不套着）：先认公式（和正文同一个认法），公式之间的字再认记号 */
+/** 格子里的写法（一层，不套着）：先认公式（和正文同一个认法）和换行 <br>（@cn/format 的 CELL_BR，AI 回答、白板卡里的表格同一个认法），它们之间的字再认记号 */
 export function cellTokens(text: string): Tok[] {
   const out: Tok[] = []
   let last = 0
@@ -51,6 +53,12 @@ export function cellTokens(text: string): Tok[] {
         continue
       }
       const t = m[0]
+      // 加粗、斜体、删除线两头的记号照正文的规则认（@cn/format 的 emphasisPair，task-87ztb）：认不上的从下一个字再找
+      const star = t[0] === '*' ? (t[1] === '*' ? 2 : 1) : t.startsWith('~~') ? 2 : 0
+      if (star && !emphasisPair(part, m.index, m.index + t.length, star)) {
+        re.lastIndex = m.index + 1
+        continue
+      }
       const end = from + t.length
       if (t.startsWith('**')) out.push({ kind: 'bold', from, to: end, inFrom: from + 2, inTo: end - 2 })
       else if (t.startsWith('~~')) out.push({ kind: 'strike', from, to: end, inFrom: from + 2, inTo: end - 2 })
@@ -64,18 +72,20 @@ export function cellTokens(text: string): Tok[] {
       else out.push({ kind: 'italic', from, to: end, inFrom: from + 1, inTo: end - 1 })
     }
   }
-  for (const m of inlineMath(text)) {
-    marks(m.from)
-    out.push({ kind: 'math', from: m.from, to: m.to, inFrom: m.from + m.open, inTo: m.to - m.close, tex: m.tex })
-    last = m.to
+  const math: Tok[] = inlineMath(text).map((m) => ({ kind: 'math', from: m.from, to: m.to, inFrom: m.from + m.open, inTo: m.to - m.close, tex: m.tex }))
+  const br: Tok[] = [...text.matchAll(CELL_BR)].map((m) => ({ kind: 'br' as const, from: m.index, to: m.index + m[0].length, inFrom: m.index, inTo: m.index })).filter((b) => !math.some((x) => b.from < x.to && b.to > x.from))
+  for (const t of [...math, ...br].sort((a, b) => a.from - b.from)) {
+    marks(t.from)
+    out.push(t)
+    last = t.to
   }
   marks(text.length)
   return out
 }
 
-/** 一处写法藏着的记号：[from, inFrom) 和 [inTo, to)（公式不算，它整颗画成排好的样子） */
+/** 一处写法藏着的记号：[from, inFrom) 和 [inTo, to)（公式、换行不算，它们整颗画成排好的样子） */
 function hiddenOf(t: Tok): [number, number][] {
-  if (t.kind === 'math') return []
+  if (t.kind === 'math' || t.kind === 'br') return []
   return [
     [t.from, t.inFrom],
     [t.inTo, t.to],
@@ -103,7 +113,7 @@ function rawText(s: string, from: number) {
 }
 
 /** 一处写法外面套的那一层：平时和改字时是同一种元素、同一个 class（样子一模一样） */
-function wrapOf(kind: Exclude<TokKind, 'math'>): { tag: string; cls?: string } {
+function wrapOf(kind: Exclude<TokKind, Whole>): { tag: string; cls?: string } {
   switch (kind) {
     case 'bold':
       return { tag: 'b' }
@@ -141,8 +151,8 @@ export function renderCell(text: string, into: HTMLElement) {
   let last = 0
   for (const t of cellTokens(text)) {
     if (t.from > last) into.append(rawText(text.slice(last, t.from), last))
-    if (t.kind === 'math') {
-      const el = mathEl(t.tex!, text.slice(t.from, t.to))
+    if (t.kind === 'math' || t.kind === 'br') {
+      const el = t.kind === 'math' ? mathEl(t.tex!, text.slice(t.from, t.to)) : document.createElement('br')
       rawAt.set(el, { from: t.from, to: t.to, exact: false })
       into.append(el)
     } else {
@@ -249,7 +259,7 @@ export const cellGuard = EditorState.transactionFilter.of((tr) => {
   let touched = false
   if (tr.docChanged) {
     const specs: ChangeSpec[] = []
-    const marked = toks.filter((t) => t.kind !== 'math')
+    const marked = toks.filter((t) => t.kind !== 'math' && t.kind !== 'br')
     const user = ['input', 'delete', 'move'].some((e) => tr.isUserEvent(e))
     tr.changes.iterChanges((fA, tA, _fB, _tB, ins) => {
       let insert = ins.toString()
@@ -343,8 +353,19 @@ class MathWidget extends WidgetType {
   }
 }
 
+/** 格里的换行 <br>：改字时也画成换行，一整颗（光标跨过、退格整颗删） */
+class BrWidget extends WidgetType {
+  toDOM() {
+    return document.createElement('br')
+  }
+  eq() {
+    return true
+  }
+}
+const brWidget = new BrWidget()
+
 const markDecos = new Map<string, Decoration>()
-function markDeco(kind: Exclude<TokKind, 'math'>) {
+function markDeco(kind: Exclude<TokKind, Whole>) {
   let d = markDecos.get(kind)
   if (!d) {
     const w = wrapOf(kind)
@@ -361,6 +382,12 @@ function decos(state: EditorState): { all: DecorationSet; atomic: DecorationSet 
   const all: Range<Decoration>[] = []
   const atomic: Range<Decoration>[] = []
   for (const t of toks) {
+    if (t.kind === 'br') {
+      const d = Decoration.replace({ widget: brWidget }).range(t.from, t.to)
+      all.push(d)
+      atomic.push(d)
+      continue
+    }
     if (t.kind === 'math') {
       if (!closed.has(t)) continue
       const d = Decoration.replace({ widget: new MathWidget(t.tex!, text.slice(t.from, t.to), t.from) }).range(t.from, t.to)
@@ -408,6 +435,13 @@ function moveVisible(forward: boolean, extend: boolean) {
     const math = closedMath(toks, { from: sel.head, to: sel.head }).find((t) => (forward ? t.from === p : t.to === p))
     if (math) {
       const to = extend ? (forward ? math.to : math.from) : forward ? math.inFrom : math.inTo
+      view.dispatch({ selection: extend ? EditorSelection.range(sel.anchor, to) : EditorSelection.cursor(to), userEvent: 'select', annotations: settled.of(true) })
+      return true
+    }
+    // 格里的换行 <br>：一下跨过整颗（到下一行头 / 上一行尾）
+    const br = toks.find((t) => t.kind === 'br' && (forward ? t.from === p : t.to === p))
+    if (br) {
+      const to = forward ? br.to : br.from
       view.dispatch({ selection: extend ? EditorSelection.range(sel.anchor, to) : EditorSelection.cursor(to), userEvent: 'select', annotations: settled.of(true) })
       return true
     }

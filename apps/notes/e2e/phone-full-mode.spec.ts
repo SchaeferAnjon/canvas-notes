@@ -100,17 +100,17 @@ test('手机全能模式：改一篇提交、可撤销；删文件、跑 rm 先�
     // 2. 删一篇：先在手机上等点头；等着的时候 Mac 右栏顶上写着；回「不要」不删
     await openAi(page)
     const no = await askFull(phone, '删掉「草稿.md」', false, async () => {
-      await expect(page.getByTestId('mobile-ai-waiting')).toHaveText('iPhone「小手机」上的 AI 在等那边点头：删掉《草稿》')
+      await expect(page.getByTestId('mobile-ai-waiting')).toHaveText('iPhone「小手机」上的 AI 在等那边点头：删除《草稿》')
       await shot(page, 'panel-waiting', page.getByRole('complementary', { name: 'AI 对话' }))
     })
-    expect(no.asked).toMatchObject({ status: 'ask', label: '等你点头：删掉《草稿》', yes: '可以，删除' })
+    expect(no.asked).toMatchObject({ status: 'ask', label: '等你点头：删除《草稿》', yes: '可以，删除' })
     expect(existsSync(join(vault, '草稿.md'))).toBe(true)
     expect(no.frames.some((f) => f.t === 'changed')).toBe(false)
     expect(no.frames.find((f) => f.t === 'step' && f.status === 'err')).toMatchObject({ detail: '没点头' })
     await expect(page.getByTestId('mobile-ai-waiting')).toHaveCount(0)
     // 回「可以」才删，删了的提交成一次
     const yes = await askFull(phone, '删掉「草稿.md」', true)
-    expect(yes.asked).toMatchObject({ label: '等你点头：删掉《草稿》' })
+    expect(yes.asked).toMatchObject({ label: '等你点头：删除《草稿》' })
     expect(existsSync(join(vault, '草稿.md'))).toBe(false)
     expect(yes.frames.find((f) => f.t === 'changed')).toMatchObject({ files: [{ path: '草稿.md', kind: '删' }] })
 

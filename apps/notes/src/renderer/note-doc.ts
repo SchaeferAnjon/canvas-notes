@@ -1,6 +1,5 @@
 import { history, redo, undo } from '@codemirror/commands'
 import { isKey } from './keys'
-import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { Compartment, EditorState, type Extension, Prec, type Text, Transaction } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import { reconcile, textChanges } from '@cn/format'
@@ -12,7 +11,7 @@ import { findCite, howOf, openCite } from './cite'
 import { addLink, editorMenu, linkAt, type LinkHit, openLinkHit } from './ctx/editor-menu'
 import { app } from './ctx/actions'
 import { parseFragment } from '../shared/web-link'
-import { docEditing } from './doc-editing'
+import { docEditing, docLook } from './doc-editing'
 import { noteKeys } from './note-keys'
 import { folderChip, setNotePath } from './folder-chip'
 import { flashRange, insertFlash } from './insert-flash'
@@ -20,15 +19,9 @@ import { insertBlockAt } from '../shared/insert-block'
 import { aiSpot, aiWroteNote, spotRange } from './ai-spot'
 import { takeWrote } from './ai-act-store'
 import { blockInsertPos, insertPoint } from './insert-point'
-import { livePreview } from './live-preview'
 import { markEditedOnType } from './ai-mark'
-import { layoutLines } from './layout-lines'
-import { propsBlock } from './mindmap/props-block'
 import { docImageDrop } from './web/doc-image-drop'
-import { videoDocWidgets } from './video/doc-widgets'
 import { askPending } from './video/ask-pending'
-import { materialFold } from './video/material-fold'
-import { docSides } from './side/doc-side'
 import { summaryRetry } from './video/summary-retry'
 import { provisional, provisionalRange } from './tail-line'
 import { appSettings } from './settings-store'
@@ -246,7 +239,8 @@ export class NoteDoc {
     this.base = note.text
     NoteDoc.open.add(this)
     /** 文档模式：所见即所得 + 块编辑（把手、/ 菜单、待办、表格、图片） */
-    const docMode: Extension = [livePreview, markEditedOnType, layoutLines, propsBlock, folderChip(note.path), videoDocWidgets, askPending, materialFold, summaryRetry(() => this.path, (t) => this.events.onNotice(t)), docSides, docEditing({ path: () => this.path, notice: (t) => this.events.onNotice(t), openLink: (h, e, pos) => this.openHit(h, e, pos) }), aiSpot(() => this.path)]
+    // 画成什么样和链接预览、梦游对照同一套（docLook），这里再加编辑的那一半
+    const docMode: Extension = [docLook({ path: () => this.path, notice: (t) => this.events.onNotice(t), openLink: (h, e, pos) => this.openHit(h, e, pos) }), markEditedOnType, folderChip(note.path), askPending, summaryRetry(() => this.path, (t) => this.events.onNotice(t)), docEditing(), aiSpot(() => this.path)]
     this.view = new EditorView({
       parent,
       state: EditorState.create({
@@ -267,7 +261,6 @@ export class NoteDoc {
           history(),
           focusKeepsCaret,
           insertPoint,
-          markdown({ base: markdownLanguage }),
           docMode,
           insertFlash,
           docImageDrop(

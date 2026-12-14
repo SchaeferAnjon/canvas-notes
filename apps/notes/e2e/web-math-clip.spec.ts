@@ -8,7 +8,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { launch, openNote, pane, rail, type Running, waitSaved, webAboveAi, widenRight } from './app'
+import { launch, openNote, pane, rail, type Running, waitSaved, webAboveAi, widenRight, webClick, webPoint } from './app'
 import { d2lConv, type D2lSite, HIJ, XIJ } from './fixtures/d2l-conv'
 
 let site: D2lSite
@@ -39,11 +39,7 @@ async function openWeb(page: Page) {
 }
 
 /** 网页里一处的中心（窗口坐标） */
-async function point(page: Page, code: string) {
-  const w = (await web(page).locator('webview.on').boundingBox())!
-  const r = await guest<{ x: number; y: number; width: number; height: number }>(page, `(() => { const r = (${code}).getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height } })()`)
-  return { x: w.x + r.x + r.width / 2, y: w.y + r.y + r.height / 2 }
-}
+const point = (page: Page, code: string) => webPoint(page, code)
 
 /** 中间那篇里 ⌘ 点一处字（真点：量它在编辑器里的位置；剪藏来源那一行的链接 ⌘ 点才开） */
 async function cmdClickShown(page: Page, text: string) {
@@ -93,8 +89,7 @@ async function selectPara(page: Page, id: string) {
 }
 
 async function clickBar(page: Page, label: string) {
-  const p = await point(page, `[...document.getElementById('cn-clip-host').shadowRoot.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') || b.textContent).trim().startsWith(${JSON.stringify(label)}))`)
-  await page.mouse.click(p.x, p.y)
+  await webClick(page, `[...document.getElementById('cn-clip-host').shadowRoot.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') || b.textContent).trim().startsWith(${JSON.stringify(label)}))`)
 }
 
 /**
@@ -151,8 +146,7 @@ test('选中公式 6.1.1：点一下整块选中、小条出来，「引用」�
     await openWeb(page)
     await guest(page, `document.getElementById('equation-why-conv-0').scrollIntoView({ block: 'center' })`)
     // 浏览器给的选区字是空的（公式选不出字）：以前小条当没选中
-    const eq = await point(page, `document.querySelector('mjx-container[display="true"]')`)
-    await page.mouse.click(eq.x, eq.y)
+    await webClick(page, `document.querySelector('mjx-container[display="true"]')`)
     await expect.poll(() => barShown(page)).toBe('block')
     expect(await guest<string>(page, 'getSelection().toString().trim()')).toBe('')
     await clickBar(page, '引用')
@@ -165,8 +159,7 @@ test('选中公式 6.1.1：点一下整块选中、小条出来，「引用」�
     await guest(page, 'getSelection().removeAllRanges()')
     await expect.poll(() => barShown(page)).toBe('none')
     await guest(page, `document.getElementById('equation-why-conv-0').scrollIntoView({ block: 'center' })`)
-    const eq2 = await point(page, `document.querySelector('mjx-container[display="true"]')`)
-    await page.mouse.click(eq2.x, eq2.y)
+    await webClick(page, `document.querySelector('mjx-container[display="true"]')`)
     await expect.poll(() => barShown(page)).toBe('block')
     await clickBar(page, '剪藏')
     await expect(toast(page)).toContainText(`剪藏到《${TITLE}》`)
@@ -211,15 +204,13 @@ test('引用、剪藏选中才出：鼠标划过、停在每个公式和代码�
 
     // 点一下行内公式：整块选中、小条出来
     await guest(page, `document.getElementById('p2').scrollIntoView({ block: 'center' })`)
-    const inl = await point(page, `document.querySelector('#p2 mjx-container')`)
-    await page.mouse.click(inl.x, inl.y)
+    await webClick(page, `document.querySelector('#p2 mjx-container')`)
     await expect.poll(() => barShown(page)).toBe('block')
     // 点一下代码块：也是整块选中、小条出来
     await guest(page, 'getSelection().removeAllRanges()')
     await expect.poll(() => barShown(page)).toBe('none')
     await guest(page, `document.getElementById('code1').scrollIntoView({ block: 'center' })`)
-    const code = await point(page, `document.getElementById('code1')`)
-    await page.mouse.click(code.x, code.y)
+    await webClick(page, `document.getElementById('code1')`)
     await expect.poll(() => barShown(page)).toBe('block')
     expect(await guest<string>(page, 'getSelection().toString()')).toContain('import torch')
 

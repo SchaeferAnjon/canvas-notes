@@ -9,7 +9,7 @@ import { Codicon, type CodiconName } from '@cn/design'
 import { PageHead as BasePageHead, Toggle } from '@cn/design/settings'
 import { AUTO_LIB_PATH, type AutoRule, type AutoStep, isoWeekOf, whenLabel } from '@cn/format'
 import { type ReactNode, useEffect, useState } from 'react'
-import { t as tNow } from '../../shared/i18n'
+import { t as tNow, uiLang } from '../../shared/i18n'
 import { app } from '../ctx/actions'
 import { EngineLogo, useChatEngine } from '../engine-logo'
 import type { SettingsProps } from '../Settings'
@@ -135,7 +135,7 @@ function AutoListPage(props: SettingsProps & { list: AutoListing | null; recent:
         {t('正在运行')}
       </span>
     ) : (
-      <button type="button" className="sa-btn" aria-label={t('立即运行「{name}」', { name: it.rule.name })} onClick={() => void run(it)}>
+      <button type="button" className="sa-btn" aria-label={t('立即运行「{name}」', { name: t(it.rule.name) })} onClick={() => void run(it)}>
         <Codicon name="play" size={12} />
         {t('立即运行')}
       </button>
@@ -232,7 +232,7 @@ function AutoListPage(props: SettingsProps & { list: AutoListing | null; recent:
             label={<SysName icon="inbox" name={t('定时整理收件箱')} />}
             desc={
               <>
-                <span className="sa-blk">{inbox.rule.when.map(whenLabel).join('，')}</span>
+                <span className="sa-blk">{inbox.rule.when.map((w) => whenLabel(w, uiLang())).join(t('、', { ctx: '列举' }))}</span>
                 <Last info={inbox} />
               </>
             }

@@ -3,7 +3,7 @@
 // 只有代码块、宽表格在自己的框里横着滚。右栏 AI 对话、读 PDF 的讲解卡、文档里的 AI 讲解提示块都量一遍。无头、假 AI、临时库。
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { join } from 'node:path'
-import { acts, launch, openAi, openNote, tabOn } from './app'
+import { acts, launch, openAi, openNote, tabOn, sendButton } from './app'
 import { board, col } from './fixtures/board-doc'
 import { LECTURE } from './fixtures/pdf'
 
@@ -91,7 +91,7 @@ test('右栏 AI 对话：长行内代码折行，整条回答不横着滑；代�
     // 问的话里也带一长串没空格的代码（真 AI 那一遍撑宽对话列表的是问的那条气泡）
     await box.fill(`给我一段宽内容，讲讲 ${LONG}.to(device)`)
     await box.press('Enter')
-    await expect(chat.getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+    await expect(sendButton(chat)).toBeVisible({ timeout: 30_000 })
     const um = await chat.locator('.um').last().evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }))
     expect(um.sw).toBeLessThanOrEqual(um.cw)
     const msg = chat.getByTestId('ai-msg').last()

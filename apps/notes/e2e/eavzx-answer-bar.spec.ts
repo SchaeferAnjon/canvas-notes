@@ -6,7 +6,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { launch, openAi, openNote, pane, widenRight } from './app'
+import { launch, openAi, openNote, pane, widenRight, sendButton } from './app'
 import { armMenus, pickMenu } from './menu'
 
 const chat = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
@@ -15,7 +15,7 @@ async function ask(page: Page, text: string) {
   const box = chat(page).getByRole('textbox', { name: '问 AI' })
   await box.fill(text)
   await box.press('Enter')
-  await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+  await expect(sendButton(chat(page))).toBeVisible({ timeout: 30_000 })
   const msg = chat(page).getByTestId('ai-msg').last()
   await expect(msg).not.toHaveAttribute('aria-busy')
   return msg

@@ -94,7 +94,7 @@ test('读 PDF 的 AI 回答：「第 2 页」⌘点滚到引的那一段（视�
     const pageH = await pdfPane(page).locator('.pdfpage[data-page="2"]').evaluate((e) => e.getBoundingClientRect().height)
     expect(f2.h).toBeLessThan(pageH * 0.2)
     const lay = await pdfPane(page).locator('.pdfpage[data-page="2"]').evaluate((tl, fTop) => {
-      const sp = [...tl.querySelectorAll('.textLayer span')].find((s) => s.textContent?.startsWith('We additionally extract'))
+      const sp = [...tl.querySelectorAll('.textLayer span:not(.tf)')].find((s) => s.textContent?.startsWith('We additionally extract'))
       return sp ? sp.getBoundingClientRect().top - fTop : null
     }, await flash(page).evaluate((f) => f.getBoundingClientRect().top))
     expect(lay).not.toBeNull()

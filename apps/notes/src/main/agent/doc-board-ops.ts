@@ -7,6 +7,9 @@ import {
   addSection,
   BOARD_COL_GAP,
   BOARD_COL_W,
+  boardRows,
+  flowPastInk,
+  freeInkBoxes,
   pushApart,
   appendPlaced,
   type DocBoard,
@@ -20,7 +23,7 @@ import {
   splitDoc,
   unitKeys,
 } from '@cn/format'
-import type { ArrangeMode, BoardSummary, NewCard, Size } from './board-ops'
+import { type ArrangeMode, type BoardSummary, estimateHeight, type NewCard, type Size } from './board-ops'
 
 const GAP = 24
 const COL_W = BOARD_COL_W
@@ -49,20 +52,55 @@ function idOf(text: string, body: string): string {
   return hit
 }
 
-export function summarize(text: string): BoardSummary {
+/** 白板上一排的列：第一列离白板左边 0、离顶 64（doc-board.css 的 .db-plane），列头 52、卡和卡隔 8、列底 12，「还有N张」那一行 30 */
+const FLOW_TOP = 64
+const HEAD_H = 52
+const MORE_H = 30
+
+/**
+ * 一排里的列画在哪（白板坐标）：和白板画的同一套（@cn/format boardRows 定一排几列、每列先摆几张，flowPastInk 让开钉在白板上的手写）。
+ * 列有多高量不到（白板没开着），按字数估（estimateHeight）；第一排以后的列只留列头（普通文档第 7 列起）
+ */
+function flowAt(b: DocBoard, path: string, ink: string): Map<DocColumn, { x: number; y: number }> {
+  const { rowSize, per } = boardRows(b, path)
+  const boxes = ink ? freeInkBoxes(ink) : []
+  const flow = b.columns.filter((c) => !c.place)
+  const out = new Map<DocColumn, { x: number; y: number }>()
+  let y = FLOW_TOP
+  for (let r = 0; r * rowSize < flow.length; r++) {
+    const row = flow.slice(r * rowSize, (r + 1) * rowSize)
+    const sizes = row.map((c) => {
+      if (r > 0) return { w: COL_W, h: HEAD_H }
+      const cards = c.cards.filter((u) => u.kind !== 'gap')
+      const shown = cards.slice(0, Number.isFinite(per) ? per : cards.length)
+      const h = HEAD_H + shown.reduce((s, u) => s + estimateHeight(u.text, COL_W - 24) + 8, 0) + (shown.length < cards.length ? MORE_H : 0) + 12
+      return { w: COL_W, h }
+    })
+    const xs = flowPastInk(sizes, { x: 0, y }, boxes)
+    row.forEach((c, k) => out.set(c, { x: xs[k]!, y }))
+    y += Math.max(...sizes.map((s) => s.h)) + BOARD_COL_GAP
+  }
+  return out
+}
+
+/**
+ * path：这篇的路径（配对笔记一排排到底）；ink：它的笔迹文件全文（有手写时一排的列让开手写，和白板上画的一样，task-w9cyx）
+ */
+export function summarize(text: string, o: { path?: string; ink?: string } = {}): BoardSummary {
   const b = splitDoc(text)
   const keys = unitKeys(b)
   const out: BoardSummary = { cards: [], columns: [], links: linksOf(text), loose: [] }
-  // 告诉 AI 的位置照白板上画的：原来按 276 宽摆的、加宽以后叠了的已经推开（pushApart）；一排的列按第几个一排的列算
+  // 告诉 AI 的位置照白板上画的：原来按 276 宽摆的、加宽以后叠了的已经推开（pushApart）；一排的列照白板一排排、让开手写（flowAt）
   const shown = pushApart([...b.columns.flatMap((c) => (c.place ? [{ id: 'c:' + c.place.id, x: c.place.x }] : [])), ...b.placed.map((u) => ({ id: 'u:' + u.place!.id, x: u.place!.x }))])
-  let flow = 0
+  const flow = flowAt(b, o.path ?? '', o.ink ?? '')
   b.columns.forEach((c) => {
-    const x = c.place ? (shown.get('c:' + c.place.id) ?? c.place.x) : flow++ * (COL_W + BOARD_COL_GAP)
+    const at = flow.get(c)
+    const x = c.place ? (shown.get('c:' + c.place.id) ?? c.place.x) : at!.x
     const cards = c.cards.filter((u) => u.kind !== 'gap')
     // 不翻：回给 AI 的工具结果（新的列是写进文件的列名）
     const id = c.title ?? '开头'
     // 不翻：回给 AI 的工具结果（新的列是写进文件的列名）
-    if (c.head || cards.length) out.columns.push({ id, title: c.title ?? '（开头没有列名的一组）', x, y: c.place?.y ?? 64, w: COL_W, cards: cards.map((u) => keys.get(u)!), ...(c.ask ? { fixed: true as const } : {}) })
+    if (c.head || cards.length) out.columns.push({ id, title: c.title ?? '（开头没有列名的一组）', x, y: c.place?.y ?? at!.y, w: COL_W, cards: cards.map((u) => keys.get(u)!), ...(c.ask ? { fixed: true as const } : {}) })
     for (const u of cards) out.cards.push({ id: keys.get(u)!, text: u.text, column: id })
   })
   for (const u of b.placed) out.cards.push({ id: keys.get(u)!, text: u.text, x: shown.get('u:' + u.place!.id) ?? u.place!.x, y: u.place!.y, w: COL_W })

@@ -7,7 +7,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { launch, openAi, openNote, type Running } from './app'
+import { launch, openAi, openNote, type Running, sendButton } from './app'
 
 test.skip(!process.env.CN_REAL_AI, '真 AI 才跑：CN_REAL_AI=1')
 test.setTimeout(6 * 60_000)
@@ -45,7 +45,7 @@ test('真 AI：回答下面没有「引用再问」；拖选一段点「引用�
     const box = chat(page).getByRole('textbox', { name: '问 AI' })
     await box.fill('不要用工具，直接回答：用三段话分别讲番茄工作法、费曼学习法、间隔重复，每段一句话，段与段之间空一行，不要标题和列表。')
     await box.press('Enter')
-    await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 5 * 60_000 })
+    await expect(sendButton(chat(page))).toBeVisible({ timeout: 5 * 60_000 })
     const msg = chat(page).getByTestId('ai-msg').last()
     console.log('回答：', await msg.locator('.txt').innerText())
     const row = msg.getByTestId('ai-ans-acts')
@@ -85,7 +85,7 @@ test('真 AI：回答下面没有「引用再问」；拖选一段点「引用�
     await expect(box).toHaveValue('①')
     await page.keyboard.type('这段里的方法，给一个今天就能做的小练习，一句话。')
     await page.keyboard.press('Enter')
-    await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 5 * 60_000 })
+    await expect(sendButton(chat(page))).toBeVisible({ timeout: 5 * 60_000 })
     const sent = chat(page).locator('.um.mq').last()
     await expect(sent.locator('.fni .fs')).toHaveText(['· AI的回答'])
     const ans = await chat(page).getByTestId('ai-msg').last().locator('.txt').innerText()

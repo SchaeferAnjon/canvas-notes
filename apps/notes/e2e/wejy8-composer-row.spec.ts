@@ -9,7 +9,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { launch, openAi, tabOn, type Running } from './app'
+import { launch, openAi, tabOn, type Running, sendButton } from './app'
 import { CLOCK, NOW } from './clock'
 import { lecturePdf } from './fixtures/pdf'
 
@@ -55,7 +55,7 @@ async function goPage(page: Page, n: number) {
 
 /** 在第 n 页拖着选中含 text 的那一行（真拖鼠标），等选中小条出来 */
 async function selectLine(page: Page, n: number, text: string) {
-  const span = pdfPage(page, n).locator('.textLayer span', { hasText: text })
+  const span = pdfPage(page, n).locator('.textLayer span:not(.tf)', { hasText: text })
   await span.scrollIntoViewIfNeeded()
   const sb = (await span.boundingBox())!
   await page.mouse.move(sb.x + 2, sb.y + sb.height / 2)
@@ -79,7 +79,7 @@ async function drawBox(page: Page, n: number, a: [number, number], b: [number, n
 async function answered(page: Page, n: number) {
   await expect(answers(page)).toHaveCount(n, { timeout: 20_000 })
   await expect(answers(page).last().locator('.txt')).not.toBeEmpty({ timeout: 20_000 })
-  await expect(ai(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 20_000 })
+  await expect(sendButton(ai(page))).toBeVisible({ timeout: 20_000 })
 }
 
 async function ask(page: Page, text: string, n: number) {
@@ -236,7 +236,7 @@ async function rightWidth(page: Page, panel: Locator, w: number) {
   for (let i = 0; i < 3; i++) {
     const now = (await panel.boundingBox())!.width
     if (Math.abs(now - w) < 2) return
-    const sep = (await page.getByRole('separator', { name: '拖动调整右栏宽度' }).boundingBox())!
+    const sep = (await page.getByRole('separator', { name: /^(拖动调整右栏宽度|Drag to resize the right sidebar)$/ }).boundingBox())!
     const dx = now - w
     await page.mouse.move(sep.x + sep.width / 2, sep.y + 300)
     await page.mouse.down()

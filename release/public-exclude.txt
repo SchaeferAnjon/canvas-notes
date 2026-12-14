@@ -37,3 +37,4 @@ apps/meetcaption/
 # 共用包里拿 MeetCaption 那份 JS 抄本对照的测试（要 apps/meetcaption）
 packages/family/test/meetcaption-links.test.ts
 packages/format/test/meetcaption-js.test.ts
+packages/format/test/emphasis-mc.test.ts

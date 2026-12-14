@@ -10,7 +10,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import electronPath from 'electron'
-import { launch, openAi, openNote, type Running } from './app'
+import { launch, openAi, openNote, type Running, sendButton } from './app'
 
 const DOC = '读书/第6章读书笔记.md'
 const files = { [DOC]: '# 第6章读书笔记\n\n汇聚层就是把图缩小，让后面算得快。\n', '周记.md': '# 周记\n\n这周读了 ECP。\n' }
@@ -27,7 +27,7 @@ async function ask(page: Page, q: string) {
   await box.press('Enter')
   await expect(answers(page)).toHaveCount(n + 1)
   await expect(answers(page).nth(n).locator('.txt')).toContainText('这是测试回答', { timeout: 15_000 })
-  await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible()
+  await expect(sendButton(chat(page))).toBeVisible()
   return answers(page).nth(n)
 }
 

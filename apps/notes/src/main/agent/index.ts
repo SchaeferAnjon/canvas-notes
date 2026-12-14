@@ -29,11 +29,13 @@ import { ALL_IDS, API_DEFAULT, type CliId, isApi, isCli, isLocal, KEY_JUDGE, KEY
 import { cancelClaudeLogin, claudeLoggedIn, installClaudeCode, loginClaudeCode } from './cc-setup'
 import { installCli, InstallFailed } from './cli-install'
 import { aiErrorCode, BROKEN, NOT_LOGGED_IN } from '../../shared/ai-errors'
-import { lastLine, runProc } from '@cn/ai-engines'
+import { createInbox, type HostInbox, lastLine, runProc } from '@cn/ai-engines'
+import { canInterject, canInterjectImages } from '@cn/ai-engines/shared'
+import { imageNames } from '@cn/ai-chat/materials'
 import { apiKey, apiKeyTail, bundledOpencode, initSources, localFound, probeAll, removeKey, setKey, sourceModels, sourceReady } from './sources'
 import { BRAND } from '../../shared/brand'
 import { t } from '../../shared/i18n'
-import { MATH_RULE, PRE_MARK } from '../../shared/reading'
+import { BOLD_RULE, MATH_RULE, PRE_MARK } from '../../shared/reading'
 import { CITE_FIND, CITE_RULE, notesLine } from '../../shared/cite-rule'
 import { listEntries } from '../files'
 import { logActivity } from '../activity'
@@ -49,7 +51,7 @@ import type { ChatSummary, ConvoRow, ConvPages } from '../../shared/ai-chats'
 import { checkTarget } from '../../shared/ai-note'
 import { AgentStore } from './store'
 import { fixLinks, type MissingLink } from './links'
-import { cardPerPara, runTool, stepLabel, stepPaths, type ToolHost, toolLabel, toolSpecs, type WebAsk, type WebOpts } from './tools'
+import { cardPerPara, type MoveAsk, runTool, stepLabel, stepPaths, type ToolHost, toolLabel, toolSpecs, type WebAsk, type WebOpts } from './tools'
 import { pageFor, WEB_PAGE_SAID, type WebPageId, type WebSeen } from '../../shared/web-pages'
 import * as vops from './vault-ops'
 import { aiBlockLine, langTail, modeLine, NO_REMIND_RE } from './modes'
@@ -66,7 +68,10 @@ import { fragmentUrl } from '../../shared/web-link'
 import { clipMarkdown } from '../../shared/layout'
 import { atomicWrite, ChangedOutsideError, type FileStamp, readStamped } from '@cn/atomic'
 import { remindNewTimed } from '@cn/tasks'
-import { type StepConfirm, stepGate } from './step-gate'
+import { contentStepGate, type StepConfirm, stepGate } from './step-gate'
+import { type ContentHit, forgetAsked, hitAsk, hitLabel, passAsked, toolHit } from './content-gate'
+import { contentWithInk } from '../note-content'
+import { vaultMoves } from '../mobile-ai/danger'
 import { aiTurnBegin, setAgentHeld } from '../bulk'
 import { pluginTool, pluginTools } from '../plugins/ai-tools'
 
@@ -86,7 +91,7 @@ export const agentSystemWith = (explain: string, fig: string, memory = '') =>
     `你是 ${BRAND.name} 笔记软件里的助手，帮一个人整理和写作自己的笔记。库目录就是你的工作目录，里面是普通 md 文件（白板也是 md：卡片写在 <!-- card --> 注释后面）。
 
 你能直接操作这个软件（canvas 这组工具）：
-- 笔记和文件夹（note_*、folder_create）：新建笔记（指定文件夹、标题、正文）、整篇改写或在末尾加一段、改名、挪进别的文件夹、删到废纸篓（连同只有它在用的附件）、新建文件夹。改名、挪动时库里的链接跟着改，开着的编辑器跟着刷新。
+- 笔记和文件夹（note_*、folder_create）：新建笔记（指定文件夹、标题、正文）、整篇改写或在末尾加一段、改名、删到废纸篓（连同只有它在用的附件）、新建文件夹；note_move 把库里任何文件（笔记、文件夹、PDF、HTML、图片和别的附件）挪进别的文件夹，整理时把整张清单一次传进去。改名、挪动时库里的链接跟着改，开着的编辑器跟着刷新。
 - 网页（web_*）：在右栏的内置浏览器里打开网址、读页面文字和链接、点击、输入、滚动、把选中的字或整页剪进收件箱。
 - 白板（board_*）：列出卡片和列、加卡片、改卡片内容、挪位置、放进列、连线、按网格或按列排整齐。改之前先 board_list 拿到 id。
 - 文档（doc_*）：读当前文档、在光标处插入、替换选中的字。
@@ -96,12 +101,13 @@ ${MODES_RULE}
 
 规矩：
 - 用户在看网页就用 web_*，在白板上就用 board_*，在文档里就用 doc_*；每条消息开头写着用户现在在看什么。
-- 新建、改名、挪动、删掉库里的笔记优先用 canvas 这组工具（链接、附件、开着的编辑器跟着走）；全能模式下别的事可以直接写文件、跑命令。不管怎么改，这一轮结束软件把库里的改动提交一次，用户能一键撤回，所以直接做，不用先问。
+- 新建、改名、删掉库里的笔记优先用 canvas 这组工具（链接、附件、开着的编辑器跟着走）；挪库里的文件和文件夹一律用 note_move，全能模式开着也不要用 mv、git mv（那样别的笔记里的链接、读 PDF 笔记、读到哪不跟着改）。全能模式下别的事可以直接写文件、跑命令。不管怎么改，这一轮结束软件把库里的改动提交一次，用户能一键撤回，所以直接做，不用先问。
 - 不管用哪种办法改了库里的文件（canvas 工具、自己写文件、跑命令），开着的编辑器当场换成新内容，用户正在打的字会合并进来，不用叫用户关掉标签再打开。
 ${AI_BLOCK_RULE}
 ${TODO_REMIND_RULE}
 - 做完用一两句话说做了什么。回答用哪种语言照每条消息开头的【语言】；平实、直接，不客套。不编造笔记里没有的事。
 - ${MATH_RULE}
+- ${BOLD_RULE}
 - 他问的这一问要讲的主要不是他正在看的网页、视频、文档本身写了什么，而是读懂它要的、它外面的基础知识（大 O 复杂度怎么算、自注意力一般怎么算、某个数学工具、领域常识），在回答最后单独一行写 ${PRE_MARK}；讲眼前这份内容本身的、帮他整理和改笔记的都不写。
 ${memory ? `${memory}\n` : ''}
 ${CITE_RULE}
@@ -185,6 +191,8 @@ interface Turn {
   external: Set<string>
   /** 这一轮改名、挪动了的：新路径 → 旧路径（改动预览里一行写「旧 → 新」） */
   moved: Map<string, string>
+  /** 这一轮 note_move 已经挪了几样（用户没看过清单的）：再挪就到 6 样的先问用户（task-6uzxt） */
+  movedN: number
   /** 全能模式：命令行自己的写文件、改文件那几步点了名的库里文件 */
   named: Set<string>
   /**
@@ -453,9 +461,9 @@ async function toTrash(abs: string) {
  * 改名、挪动碰过的路径在改动预览里那一列写什么：它自己（旧的、新的路径，文件夹里的、附件文件夹里的）写「改名」或「移动」，
  * 链接跟着改了的那几篇写「改」（小文件改了开头那行，Git 认不出是改名，旧路径、新路径各占一行）
  */
-function movedKind(r: { from: string; to: string }, kind: string) {
+function movedKind(moves: { from: string; to: string }[], kind: string) {
   const strip = (p: string) => p.replace(/\.md$/i, '')
-  const own = [r.from, r.to].flatMap((p) => [p, `附件/${strip(p)}`])
+  const own = moves.flatMap((r) => [r.from, r.to]).flatMap((p) => [p, `附件/${strip(p)}`])
   return (p: string) => (own.some((d) => p === d || p.startsWith(d + '/')) ? kind : '改')
 }
 
@@ -494,6 +502,11 @@ function hostFor(t: Turn): ToolHost {
       await saveAll()
       const v = needVault()
       return (await v.read(vops.relPath(v, path, 'path'))).text
+    },
+    content: async (path) => {
+      await saveAll()
+      const v = needVault()
+      return contentWithInk(v, vops.relPath(v, path, 'path'))
     },
     async editNote(path, change) {
       const v = needVault()
@@ -544,27 +557,33 @@ function hostFor(t: Turn): ToolHost {
         const v = needVault()
         await saveAll()
         const r = await vops.renamePath(v, opsDeps(v), path, name)
-        touch(t, r.touched, movedKind(r, r.folder ? '移动' : '重命名'))
+        touch(t, r.touched, movedKind([r], r.folder ? '移动' : '重命名'))
         noteMoves(t, r)
         await bridge('moved', { from: r.from, to: r.to }).catch(() => undefined)
         send('files:changed')
         return r
       },
-      async move(path, folder) {
+      async move(list, confirmed) {
         const v = needVault()
         await saveAll()
-        const r = await vops.movePath(v, opsDeps(v), path, folder)
-        touch(t, r.touched, movedKind(r, '移动'))
-        noteMoves(t, r)
-        await bridge('moved', { from: r.from, to: r.to }).catch(() => undefined)
-        // 挂在它下面的数据库记录文件夹跟着挪了：开着的首页、条目跟着换路径
-        for (const c of r.with ?? []) {
-          noteMoves(t, { ...c, touched: r.touched })
-          await bridge('moved', c).catch(() => undefined)
+        const asks = await vops.checkMoves(v, list)
+        // 一轮要挪 6 样或更多（这一轮已经挪了的也算）：先问用户；用户看过清单、同意了的那一张不再算进这一轮的数（task-6uzxt）
+        const below = t.movedN + asks.length < vops.MOVE_ASK_AT
+        const ask = await moveGate(t, asks, confirmed)
+        if (ask) return ask
+        if (below) t.movedN += asks.length
+        const r = await vops.movePaths(v, opsDeps(v), asks)
+        touch(t, r.touched, movedKind(r.moves, '移动'))
+        // 每一样（跟着挪的数据库记录文件夹、挂着的笔记和可视化也是）：改动预览一行「旧 → 新」，开着的标签、首页、条目跟着换路径
+        for (const m of r.moves) {
+          noteMoves(t, { ...m, touched: r.touched })
+          await bridge('moved', { from: m.from, to: m.to }).catch(() => undefined)
         }
         send('files:changed')
-        return r
+        const dir = new Set(asks.filter((a) => a.dir).map((a) => a.rel))
+        return { moves: r.moves.map((m) => ({ ...m, folder: dir.has(m.from) || !!m.with })), relinked: r.relinked }
       },
+      files: () => vops.listFiles(needVault()),
       async trash(path) {
         const v = needVault()
         // 没存的字先存掉；查过了要删的那一样开着的标签先收起来（不然编辑器接着存字会把删掉的那篇建回来），再先提交、再删
@@ -806,6 +825,64 @@ async function webGate(t: Turn, wc: WebContents, risk: web.Risk, label: string, 
   return ok ? null : noText()
 }
 
+/** 问过用户的挪动清单（vault-ops 的 moveAsk 记）：用户回话同意以后，下一轮 AI 带 confirmed 照同一张清单再来才挪 */
+const moveAsked = new Map<string, vops.MoveAsked>()
+
+/**
+ * 一轮要挪 6 样以上（task-6uzxt）：Mac 上照网页那几下（askFirst）在对话里问，什么都不挪，叫 AI 把清单列给用户、停下（vault-ops 的 moveAsk）；
+ * 手机全能模式在手机上点头（这一下当场等回话），不同意报错。返回 null 是可以挪
+ */
+async function moveGate(t: Turn, asks: vops.CheckedMove[], confirmed: boolean): Promise<MoveAsk | null> {
+  if (!t.confirm) return vops.moveAsk(moveAsked, t, t.movedN, asks, confirmed)
+  if (t.movedN + asks.length < vops.MOVE_ASK_AT) return null
+  // 不翻：步骤行（和别的步骤行一样是中文）
+  const ok = await t.confirm({ id: `${t.id}-move-${Math.random().toString(36).slice(2, 8)}`, label: `等你点头：移动 ${asks.length} 项`, kind: 'move' })
+  if (!ok) throw new Error(noText())
+  return null
+}
+
+type BeforeTool = (tool: string, input: Record<string, unknown>, id?: string) => Promise<string | null>
+
+/** 几道检查一道一道过：哪一道不放行就用它的话（后面的不再问） */
+const firstNo =
+  (...gates: BeforeTool[]): BeforeTool =>
+  async (tool, input, id) => {
+    for (const g of gates) {
+      const no = await g(tool, input, id)
+      if (no) return no
+    }
+    return null
+  }
+
+/**
+ * 全能模式下命令行用 mv、git mv 挪库里的文件（mobile-ai/danger.ts 的 vaultMoves 认）：这一步不做，回 AI 一句改用 note_move。
+ * 用命令挪会绕开软件的挪动：别的笔记里的链接、读 PDF 笔记、读到哪、置顶都不跟着改（task-6uzxt）
+ */
+const vaultMoveGate =
+  (root: string): BeforeTool =>
+  async (tool, input) => {
+    if (tool !== 'Bash' || typeof input.command !== 'string') return null
+    const from = vaultMoves(input.command, root)
+    if (!from.length) return null
+    // 不翻：交给 AI 的原因
+    return `这一步没做：${from.map((p) => `「${p}」`).join('、')}在库里，库里的文件和文件夹要用 note_move 挪（别的笔记里的链接、读 PDF 笔记、读到哪、置顶跟着改，用户能一键撤销），不要用 mv、git mv。照同样的从哪挪进哪个文件夹调 note_move；要挪的多就把整张清单一次写进 moves。`
+  }
+
+/** 回答下面「拒绝」那颗按钮发的话（AiPanel 的 askBar） */
+const rejectSaid = () => t('拒绝', { ctx: '等点头' })
+
+/** 我们的工具要碰的手写、图片（路径不对、不在了交给工具自己报错，这里不管） */
+async function contentHitOf(name: string, args: Record<string, unknown>): Promise<ContentHit | null> {
+  const v = needVault()
+  let rel: string
+  try {
+    rel = vops.relPath(v, args.path, 'path')
+  } catch {
+    return null
+  }
+  return toolHit(v, name, args, rel)
+}
+
 /** 用户在对话里给过的文件（消息里写的绝对路径、贴的图）：web_upload 只能传它们和库里的 */
 const givenFiles = new Set<string>()
 function noteGiven(prompt: string, images: { path: string }[] = []) {
@@ -929,6 +1006,22 @@ async function ensureMcp(): Promise<McpServer> {
           }
           t.emit({ type: 'tool', id: step, label, status: 'run' })
         }
+        // 删、整篇替换有手写、图片的笔记：先问（content-gate.ts，task-7e7ls）。Mac 上在对话里问、下一轮带 confirmed 再做；手机上当场点头
+        const hit = name === 'note_delete' || name === 'note_write' ? await contentHitOf(name, args) : null
+        if (hit && t.confirm) {
+          if (name !== 'note_delete') {
+            const ok = await t.confirm({ id: step, label: `等你点头：${hitLabel(hit)}`, kind: hit.kind })
+            if (!ok) {
+              t.emit({ type: 'tool', id: step, label, status: 'err', detail: '没点头' })
+              return { text: noText(), isError: true }
+            }
+            t.emit({ type: 'tool', id: step, label, status: 'run' })
+          }
+        } else if (hit && !passAsked(t.id, hit, args.confirmed === true)) {
+          t.emit({ type: 'tool', id: step, label: `等你点头：${hitLabel(hit)}`, status: 'ask', risk: hit.kind })
+          // 不翻：回给 AI 的工具结果
+          return { text: hitAsk(hit, true, args.confirmed === true ? '这一下还没问过用户，或者同一轮里不能自己说可以，要用户回话。' : '') }
+        }
         if (board) t.boardTools++
         try {
           const r = await runTool(name, args, hostFor(t)).finally(() => {
@@ -937,7 +1030,8 @@ async function ensureMcp(): Promise<McpServer> {
           // 改名、挪动、删的原来是个文件夹：做完步骤行换成文件夹的说法
           const paths = r.isError || name === 'notes_list' ? [] : stepPaths(name, args, needVault().root, r.text)
           t.emit({ type: 'tool', id: step, label: r.label ?? label, status: r.isError ? 'err' : r.ask ? 'ask' : 'ok', ...(r.ask && !r.isError ? { risk: r.ask } : {}), ...(r.isError ? { detail: r.text } : {}), ...(paths.length ? { paths } : {}) })
-          return { text: r.text, ...(r.isError ? { isError: true } : {}) }
+          // 软件的附注（note_read 后面说这篇还有手写）、白板缩略图（board_list）一起交给 AI
+          return { text: r.text, ...(r.isError ? { isError: true } : {}), ...(r.more ? { more: r.more } : {}), ...(r.images ? { images: r.images } : {}) }
         } catch (e) {
           const detail = String((e as Error).message ?? e)
           t.emit({ type: 'tool', id: step, label, status: 'err', detail })
@@ -1066,7 +1160,7 @@ function bgTurn(key: string): Turn | null {
   if (had) return had
   const v = deps.vault()
   if (!v) return null
-  const t: Turn = { noRemind: false, id: -2_000_000_000 - ++bgSeq, engine: 'claude', touched: new Map(), checked: new Set(), acts: new Set(), whole: new Set(), webLit: new Set(), linked: new Set(), docs: new Map(), boardTools: 0, tally: noTally(), signal: NEVER, omni: true, own: new Set(), external: new Set(), moved: new Map(), named: new Set(), shell: true, before: new Set(), wrote: false, emit: () => undefined, trail: [], startedAt: Date.now(), bg: key, remembered: [] }
+  const t: Turn = { noRemind: false, id: -2_000_000_000 - ++bgSeq, engine: 'claude', touched: new Map(), checked: new Set(), acts: new Set(), whole: new Set(), webLit: new Set(), linked: new Set(), docs: new Map(), boardTools: 0, tally: noTally(), signal: NEVER, omni: true, own: new Set(), external: new Set(), moved: new Map(), movedN: 0, named: new Set(), shell: true, before: new Set(), wrote: false, emit: () => undefined, trail: [], startedAt: Date.now(), bg: key, remembered: [] }
   bgTurns.set(key, t)
   liveTurns.add(t)
   // 开始时库里就没提交的：不是它的（用户的字、派它的那一问还没提交的归那一问）
@@ -1467,7 +1561,7 @@ export async function runAgentTurn(o: {
 }): Promise<AgentTurnResult> {
   const v = needVault()
   const eng = host?.engine?.(o.engine) ?? engine(o.engine)
-  const t: Turn = { noRemind: NO_REMIND_RE.test(o.subject), id: o.id, engine: o.engine, touched: new Map(), checked: new Set(), acts: new Set(), whole: new Set(), webLit: new Set(), linked: new Set(), docs: new Map(), boardTools: 0, tally: noTally(), signal: o.ac.signal, omni: o.omni, own: new Set(), external: new Set(), moved: new Map(), named: new Set(), shell: false, before: new Set(), wrote: false, emit: o.emit, ...(o.aiWrote ? { aiWrote: o.aiWrote } : {}), ...(o.confirm ? { confirm: o.confirm } : {}), trail: [], startedAt: Date.now(), remembered: [], ...(o.personal?.from ? { from: o.personal.from } : {}) }
+  const t: Turn = { noRemind: NO_REMIND_RE.test(o.subject), id: o.id, engine: o.engine, touched: new Map(), checked: new Set(), acts: new Set(), whole: new Set(), webLit: new Set(), linked: new Set(), docs: new Map(), boardTools: 0, tally: noTally(), signal: o.ac.signal, omni: o.omni, own: new Set(), external: new Set(), moved: new Map(), movedN: 0, named: new Set(), shell: false, before: new Set(), wrote: false, emit: o.emit, ...(o.aiWrote ? { aiWrote: o.aiWrote } : {}), ...(o.confirm ? { confirm: o.confirm } : {}), trail: [], startedAt: Date.now(), remembered: [], ...(o.personal?.from ? { from: o.personal.from } : {}) }
   let outcome: EngineOutcome | null = null
   let error: string | undefined
   /** 没答完（停下、出错）时引擎给的会话号：已经做了的几步在这个会话里，「接着做」接着它 */
@@ -1478,6 +1572,9 @@ export async function runAgentTurn(o: {
   // 这一轮提交完之前，自动提交、闲时梦游不碰库里没提交的改动（bulk.ts）
   const endTurn = aiTurnBegin()
   turns.set(o.id, o.ac)
+  // 立即发送（task-irkps）：能插进去的这几家给一个收件箱，界面经 ai:turn:interject 往里放；AI 读到了报 mid-seen
+  const inbox = canInterject(o.engine, { tools: true }) ? createInbox((id) => o.emit({ type: 'mid-seen', id })) : null
+  if (inbox) inboxes.set(o.id, { inbox, engine: o.engine })
   // 话里写的、贴的文件：web_upload 能传它们
   noteGiven(o.run.prompt, o.run.images)
   try {
@@ -1494,6 +1591,10 @@ export async function runAgentTurn(o: {
     used = head.used
     /** 点了「不要」的那几步（步骤行的 id）：它做完报出错时原因写「没点头」 */
     const denied = new Set<string>()
+    /** Mac 上要先问的那几步（删、整篇覆盖有手写、图片的笔记）：步骤行画成「等你点头」，回答下面出两颗按钮 */
+    const asks = new Map<string, ContentHit>()
+    // 用户点了「拒绝」：问过的都忘掉（AI 下一轮再来还得再问）
+    if (o.subject.trim() === rejectSaid()) forgetAsked()
     const tk = token.token
     outcome = await eng.run({
       ...o.run,
@@ -1506,18 +1607,27 @@ export async function runAgentTurn(o: {
         const rel = vaultRel(v.root, abs)
         if (rel) await claimWrite(t, rel)
       },
-      // 手机全能模式、画布今日：命令行自己那一步要点头的（删、推送、发、上传、改库外东西）先问（四家同一道，step-gate.ts）
-      ...(o.confirm ? { beforeTool: stepGate(v.root, t.id, async (s) => (await o.confirm!(s)) || (denied.add(s.id), false), noText) } : {}),
+      // 手机全能模式、画布今日：命令行自己那一步要点头的（删、推送、发、上传、改库外东西）先问（四家同一道，step-gate.ts）；
+      // Mac 全能模式：删、整篇覆盖有手写或图片的笔记先问（contentStepGate，task-7e7ls）。
+      // 两种都先过 vaultMoveGate：用 mv、git mv 挪库里的文件这一步不做，叫它改用 note_move（链接跟着改，task-6uzxt）
+      ...(o.confirm
+        ? { beforeTool: firstNo(vaultMoveGate(v.root), stepGate(v.root, t.id, async (s) => (await o.confirm!(s)) || (denied.add(s.id), false), noText)) }
+        : o.omni
+          ? { beforeTool: firstNo(vaultMoveGate(v.root), contentStepGate(v.root, t.id, (id, hit) => asks.set(id, hit))) }
+          : {}),
       // 命令行自己的那一步（全能模式下跑命令、写文件、上网搜）：在做转圈、做完绿勾，和我们工具的步骤行一样
       onStep: (st) => {
         if (st.status === 'run') noteStep(t, v.root, st.tool, st.input)
         // 没点头、挡下的那一步：原因写「没点头」（Claude Code 报的是「PreToolUse:Bash hook error: …」，Codex 是 declined，Gemini、OpenCode 是 rejected）
         const detail = st.status === 'err' && (denied.has(`${t.id}-${st.id}`) || st.detail?.includes(noText().slice(0, 12))) ? '没点头' : st.detail
+        const ask = st.status === 'err' ? asks.get(`${t.id}-${st.id}`) : undefined
+        if (ask) return o.emit({ ...cliStep(`${t.id}-${st.id}`, st, v.root), label: `等你点头：${hitLabel(ask)}`, status: 'ask', risk: ask.kind })
         o.emit(cliStep(`${t.id}-${st.id}`, { ...st, ...(detail ? { detail } : {}) }, v.root))
       },
       // 后台子 Agent（Claude Code 全能模式）：清单记在这段对话上，做完以后主 Agent 自己接着说的那一轮写进这段对话；
       // 常驻进程退了，这一问的 MCP 令牌才收回
       ...(o.later && agents ? { later: agents.later(o.later.key, eng, () => laterReply(o.later!, o.engine, v.root), () => laterClosed(o.later!, tk)) } : {}),
+      ...(inbox ? { inbox } : {}),
       signal: o.ac.signal,
     })
     if (o.later) agents?.bind(o.later.key, outcome.session)
@@ -1529,6 +1639,12 @@ export async function runAgentTurn(o: {
     closing.add(t)
     if (t.omni) omniEndedAt = Date.now()
     turns.delete(o.id)
+    // 没来得及交给 AI 的（最后一步时的空当、出错停下）：界面退回排队，当下一问的第一句，不丢
+    if (inbox) {
+      if (inboxes.get(o.id)?.inbox === inbox) inboxes.delete(o.id)
+      const left = inbox.close()
+      if (left.length) o.emit({ type: 'mid-back', ids: left.map((x) => x.id) })
+    }
     if (token?.own) {
       // 常驻进程还开着（后台子 Agent 在跑）：令牌留给它，两问之间子 Agent 调我们的工具算在它那一段上（bgTurn），
       // 下一问接着用；进程退出时收回（laterClosed）
@@ -1621,6 +1737,23 @@ function historyOf(msgs: StoredMsg[]): string | undefined {
 }
 
 const turns = new Map<number, AbortController>()
+/** 正在答的那几问的收件箱（立即发送，task-irkps）：编号 → 收件箱 */
+const inboxes = new Map<number, { inbox: HostInbox; engine: EngineId }>()
+
+/** 界面立即发送的一句：交给那一问的收件箱；那一问结束了、这家只能排队回 false（界面照旧排队） */
+/** 界面立即发送的一句（画布今日的主进程也调它：它的 AI 一轮也是 runAgentTurn） */
+export async function interject(id: unknown, mid: unknown): Promise<boolean> {
+  const m = mid as { id?: unknown; text?: unknown; mats?: unknown } | null
+  if (typeof id !== 'number' || !m || typeof m.id !== 'string' || !/^[\w-]{1,80}$/.test(m.id) || typeof m.text !== 'string' || m.text.length > 20_000) return false
+  const h = inboxes.get(id)
+  // 带的材料（task-irkps 第二轮）：引用是字，照问的那一句一样写成 ①② 后面列出每块；图只给能收图的那家（Claude Code），别家回 false 照旧排队
+  const mats = m.mats === undefined ? undefined : checkMaterials(m.mats)
+  if (!h || (!m.text.trim() && !mats?.length)) return false
+  const names = imageNames(mats)
+  if (names.length && !canInterjectImages(h.engine, { tools: true })) return false
+  const images = names.length ? await pastedImages(names) : []
+  return h.inbox.push({ id: m.id, text: mats?.length ? withMaterials(m.text, mats) : m.text, ...(images.length ? { images } : {}) })
+}
 
 /** 界面给的旁支：形状不对的不收（编号只许字母数字和 -，主进程按它记会话号） */
 function checkSides(x: unknown[]): ChatSide[] {
@@ -1783,7 +1916,7 @@ export async function runPhoneTurn(o: {
       ac,
       subject: `${o.text} · 从${o.device}`,
       emit: (e) => {
-        if (e.type === 'text') return
+        if (e.type !== 'tool') return
         o.onStep({ id: e.id, label: e.label, ...(e.code ? { code: e.code } : {}), status: e.status, ...(e.detail ? { detail: e.detail } : {}) })
       },
       aiWrote: wrote,
@@ -2412,6 +2545,7 @@ export function registerAgent(d: AgentDeps) {
   })
   ipcMain.handle('ai:turn', (_e, req: TurnRequest) => runTurn(req))
   ipcMain.handle('ai:turn:stop', (_e, id: number) => turns.get(id)?.abort())
+  ipcMain.handle('ai:turn:interject', (_e, id: unknown, mid: unknown) => interject(id, mid))
   // 后台子 Agent（task-wejy8）：key 是对话那一段（AI 对话的地方、读 PDF 的 reading:<路径>）
   const agentKey = (k: unknown) => {
     if (typeof k !== 'string' || !k || k.length > 4000) throw new Error('AI 参数不对')

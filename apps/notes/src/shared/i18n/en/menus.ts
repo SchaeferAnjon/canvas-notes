@@ -4,6 +4,8 @@ import type { Table } from '../core'
 export const MENUS: Table = {
   // ---------- 文件、文件夹的右键（ctx/file-menu.ts） ----------
   单独打开笔记: 'Open note only',
+  在白板中打开笔记: 'Open note as board',
+  新建笔记并在白板中打开: 'New note as board',
   '只打开笔记，网页不跟着开': 'Open note without web page',
   解除和网页的配对: 'Unpair web page',
   取消置顶: 'Unpin',

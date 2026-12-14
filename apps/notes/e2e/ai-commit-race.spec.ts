@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { launch, openAi } from './app'
+import { launch, openAi, sendButton } from './app'
 
 const SHOTS = process.env.CN_SHOTS_DIR
 const chat = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
@@ -49,7 +49,7 @@ test('AI 一轮里删文件、答的途中自动提交来了：不报「提交�
     const box = chat(page).getByRole('textbox', { name: '问 AI' })
     await box.fill('把测试剪藏收拾掉')
     await box.press('Enter')
-    await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+    await expect(sendButton(chat(page))).toBeVisible({ timeout: 30_000 })
     const msg = chat(page).getByTestId('ai-msg').last()
     await expect(msg).toContainText('收拾好了')
     // 答完以后的样子（修前修后对照用：修前这里没有改动卡和撤回）

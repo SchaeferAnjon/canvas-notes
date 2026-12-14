@@ -6,7 +6,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { launch, openAi, openNote, type Running, tabOn } from './app'
+import { launch, openAi, openNote, type Running, tabOn, sendButton } from './app'
 import { LECTURE } from './fixtures/pdf'
 
 const DIR = process.env.CN_SHOTS
@@ -53,7 +53,7 @@ async function ask(col: Locator, testid: string, text: string) {
   await ta.fill(text)
   await ta.press('Enter')
   await expect(col.getByTestId(testid).last()).toContainText('六：', { timeout: 20_000 })
-  await expect(col.getByRole('button', { name: '发送' })).toBeVisible({ timeout: 20_000 })
+  await expect(sendButton(col)).toBeVisible({ timeout: 20_000 })
 }
 
 test('对照图', async () => {

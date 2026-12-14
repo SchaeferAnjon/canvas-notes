@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { launch, openAi, openNote, type Running } from './app'
+import { launch, openAi, openNote, type Running, sendButton } from './app'
 
 test.skip(!process.env.CN_REAL_AI, '真 AI 才跑：CN_REAL_AI=1')
 test.setTimeout(10 * 60_000)
@@ -43,7 +43,7 @@ test('真 Claude Code：一轮改两篇，改动卡两个文件都收起，点�
     await box.fill('把「写作/组会准备.md」里「这周要讲的」下面的「补一句。」换成「先讲残差连接为什么能训得深。」；再在「旅行.md」的「要带的」在下方插入行「转换插头。」。只改这两处。')
     await box.press('Enter')
     await expect(chat(page).getByRole('button', { name: '停止' })).toBeVisible()
-    await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 5 * 60_000 })
+    await expect(sendButton(chat(page))).toBeVisible({ timeout: 5 * 60_000 })
     const card = chat(page).getByTestId('ai-msg').last().getByTestId('ai-change')
     await expect(card.locator('.hd')).toContainText('改了2个文件')
     // 两个都收起：没有对比，各露一句

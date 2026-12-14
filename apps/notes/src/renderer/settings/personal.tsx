@@ -111,7 +111,8 @@ function MainPage(props: { snap: PersonalSnapshot; reload(): Promise<void>; onSu
 
       <div className="sa-grph">
         <span>{t('内置提示词')}</span>
-        <small className="pz-small">{t('每段都能查看、修改、关闭，随时恢复默认')}</small>
+        {/* 内置提示词默认每次都带（task-5qtcl）：回答头只列用户自己的，带了哪些在这里看 */}
+        <small className="pz-small" data-testid="pz-prompts-note">{t('默认开启，每次发给 AI 时附带；可查看、修改、关闭')}</small>
       </div>
       <div className="sa-card" role="group" aria-label={t('内置提示词')} data-row="prompts">
         {edits.map((p) => (
@@ -122,7 +123,7 @@ function MainPage(props: { snap: PersonalSnapshot; reload(): Promise<void>; onSu
             data-testid="pz-prompt"
             role="button"
             tabIndex={0}
-            aria-label={p.name}
+            aria-label={t(p.name)}
             onClick={(e) => !(e.target as HTMLElement).closest('.sa-cc') && props.onSub(`prompt:${p.id}`)}
             onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && props.onSub(`prompt:${p.id}`)}
           >
@@ -168,7 +169,7 @@ function MainPage(props: { snap: PersonalSnapshot; reload(): Promise<void>; onSu
               <Codicon name="lock" size={13} />
               {t('格式规则 · {n}', { n: formats.length })}
             </div>
-            <div className="sa-ds">{t('链接、公式、AI 块、待办的写法和回答语言；画布笔记靠它们识别 AI 写的内容，只能查看')}</div>
+            <div className="sa-ds">{t('链接、公式、加粗、AI 块、待办的写法和回答语言；画布笔记靠它们识别 AI 写的内容，只能查看')}</div>
           </div>
           <div className="sa-cc">
             <Codicon name={fmtOpen ? 'chevron-up' : 'chevron-down'} size={14} className="pz-chev" />
@@ -177,7 +178,7 @@ function MainPage(props: { snap: PersonalSnapshot; reload(): Promise<void>; onSu
         {fmtOpen && (
           <>
             {formats.map((p) => (
-              <div key={p.id} className="sa-row pz-click pz-sm" role="button" tabIndex={0} data-testid="pz-fmt-row" aria-label={p.name} onClick={() => props.onSub(`prompt:${p.id}`)} onKeyDown={(e) => e.key === 'Enter' && props.onSub(`prompt:${p.id}`)}>
+              <div key={p.id} className="sa-row pz-click pz-sm" role="button" tabIndex={0} data-testid="pz-fmt-row" aria-label={t(p.name)} onClick={() => props.onSub(`prompt:${p.id}`)} onKeyDown={(e) => e.key === 'Enter' && props.onSub(`prompt:${p.id}`)}>
                 <div className="sa-txt">
                   <div className="sa-lb">{t(p.name)}</div>
                   <div className="sa-ds">{p.uses.map((u) => t(u)).join(' · ')}</div>

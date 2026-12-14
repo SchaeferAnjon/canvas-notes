@@ -2,7 +2,7 @@ import { composing } from './ime'
 import { jumpToChat } from '@cn/ai-chat/chat-jump'
 import { findCite, openCite } from './cite'
 import { Codicon, type CodiconName } from '@cn/design'
-import { askUnits } from '@cn/format'
+import { askUnits, isBlankContent } from '@cn/format'
 import { PanelGuard } from './crash/Guard'
 import { dropped } from './crash/report'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -56,7 +56,7 @@ import { AskDialog, InstallDialog, loadUnpackedPlugin } from './plugins/spec/Ins
 import { RemoveDialog } from './plugins/store/RemoveDialog'
 import { usePluginJobs, usePluginSpecCommands } from './plugins/spec/store'
 import { ExtHeavyHint } from './web/ExtHeavyHint'
-import { NoteTab, primeNote } from './NoteTab'
+import { NOTE_VIEW_EVENT, NoteTab, primeNote } from './NoteTab'
 import { holdTyping } from './new-note-hold'
 import { holdKeys, takeFocus } from './focus-hold'
 import { COURSES, INBOX_DIR, Sidebar, type SideView, viewName } from './Sidebar'
@@ -82,6 +82,7 @@ import { allFolders } from './ctx/move-menu'
 import { loadLeft, setHomeLooks, updateLeft, useLeft } from './files/left-store'
 import { loadDescs } from './files/category-store'
 import { folderLabel, setVaultName } from './vault-name'
+import { createMissing, FileGate } from './missing-note'
 import { CATEGORY_NAMES, catName, groupLeft } from '../shared/categories'
 import { FolderGlyph, LookPicker } from './files/look'
 import { dropLeft, moveLeft, presetsOn } from '../shared/left'
@@ -483,7 +484,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   const [cleanAsk, setCleanAsk] = useState<CleanAsk | null>(null)
   /** 活动栏右键「换图标和颜色…」：贴着那一格弹 */
   const [barLook, setBarLook] = useState<{ folder: string; el: HTMLElement } | null>(null)
-  /** 摘出来的文件夹底下、活动栏右键「在「文件」里看位置」：换到「文件」，展开到它，一圈外圈 */
+  /** 摘出来的文件夹底下、活动栏右键、AI 对话菜单「在「文件」中显示」：换到「文件」，展开到它（文件夹或文件），一圈外圈 */
   const showInFiles = (folder: string) => {
     requestReveal(folder)
     openLeft('files')
@@ -998,13 +999,15 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   }, [])
 
   const openNote = useCallback(
-    (path: string, fresh = false, noWeb = false) => {
+    (path: string, fresh = false, noWeb = false, view?: 'board' | 'doc') => {
       open(
         // 刚新建的一定开新标签：盘慢时上一篇新建的还在按标题改名、标签还记着旧路径「未命名」，按路径找会找回它
         // （第 5 轮：给新笔记打的字换掉了上一篇的正文）
         (t) => !fresh && t.type === 'note' && t.path === path,
-        () => ({ id: newId(), type: 'note', path, fresh }),
+        () => ({ id: newId(), type: 'note', path, fresh, ...(view ? { view } : {}) }),
       )
+      // 指定了看法（PDF 右键「在白板中打开笔记」）：已经开着的那个标签也换过去（NoteTab 听这一句）
+      if (view) window.dispatchEvent(new CustomEvent(NOTE_VIEW_EVENT, { detail: { path, view } }))
       // 中间栏收着：点一篇就展开（task-kbnc0）
       showCenter()
       // 和网页配成一对的：网页跟着在右栏开到上次读到的那段（task-kbnc0 方向 A）；右键「只打开笔记，网页不跟着开」不跟
@@ -1125,7 +1128,36 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     [open],
   )
   // 深链 canvas-notes://open?file=…：md 打开到那一行；文件夹（ParaRead「在画布笔记里继续」带回来的）开它的首页
-  useEffect(() => ipcOn(window.cn.onOpenNoteAt, 'cn.onOpenNoteAt')((a) => (a.folder ? openFolder(a.file) : (openNote(a.file), a.line && void goToLine(a.file, a.line)))), [openNote, openFolder])
+  /** 要打开的笔记不在（task-a7qv9）：移走了、新建了，底部说一句（NoteTab 和下面 ParaRead 的 create=1 共用） */
+  const dirName = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')).split('/').join(' / ') : vault.name)
+  const sayMoved = (to: string) => setNotice(tNow('《{name}》已移到「{dir}」', { name: titleOf(to), dir: dirName(to) }))
+  /** 标签里那一份（笔记、PDF、HTML）被移走了、在别处找到了：标签换到新路径，底部说一句 */
+  const movedTo = (id: string, to: string) => {
+    setTabs((x) => x.map((y) => (y.id === id && (y.type === 'note' || y.type === 'pdf' || y.type === 'html') ? { ...y, path: to, ...(y.type === 'note' ? { fresh: false } : {}) } : y)))
+    refreshNotes()
+    sayMoved(to)
+  }
+  const sayCreated = (p: string) => {
+    refreshNotes()
+    refreshGit()
+    setNotice(tNow('已新建《{title}》 · {dir}', { title: titleOf(p), dir: dirName(p) }))
+  }
+  /** ParaRead「在画布笔记中新建这篇的笔记」（canvas-notes://open?file=…&create=1）：在就打开，移走了开新位置，没有就新建、和 PDF 配对再打开 */
+  const openOrCreate = async (file: string) => {
+    try {
+      const w = await window.cn.locateFile(file)
+      if (w.at === 'here') return openNote(file)
+      if (w.at === 'moved') return (openNote(w.to), sayMoved(w.to))
+      const p = await createMissing(w)
+      openNote(p)
+      sayCreated(p)
+    } catch (e) {
+      setNotice(errText(e))
+    }
+  }
+  const openOrCreateRef = useRef(openOrCreate)
+  openOrCreateRef.current = openOrCreate
+  useEffect(() => ipcOn(window.cn.onOpenNoteAt, 'cn.onOpenNoteAt')((a) => (a.folder ? openFolder(a.file) : a.create ? void openOrCreateRef.current(a.file) : (openNote(a.file), a.line && void goToLine(a.file, a.line)))), [openNote, openFolder])
   // MeetCaption 跳过来（canvas-notes://open?file=…&t=…、canvas-notes://meetcaption?session=…）：打开那一篇、滚到那个时间点
   useMcJumps({ openNote, openFolder, notice: setNotice })
   // 左栏、目录树、⌘K 都调 openFolderHome('课程/线性代数')
@@ -1465,13 +1497,18 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     }
     return out
   }
-  /** 关掉一篇新建的笔记：只有「# 未命名」那一行（没写标题、没写正文）就移到废纸篓，收件箱和「最近」里不堆空的「未命名」 */
+  /**
+   * 关掉一篇新建的笔记：只有「# 未命名」那一行（没写标题、没写正文），也没有手写、图片（noteContent，iPad 同步来的手写也算，task-7e7ls）
+   * 就移到废纸篓，收件箱和「最近」里不堆空的「未命名」
+   */
   async function dropIfBlank(path: string): Promise<boolean> {
     freshNotes.current.delete(path)
     // 等标签里的编辑器把没存的字存完（关标签时它先存再收）
     await NoteDoc.saveAll()
     const note = await window.cn.readNote(path)
     if (note.text.trim() !== `# ${titleOf(path)}`) return false
+    const c = await window.cn.noteContent(path)
+    if (!c || !isBlankContent(c)) return false
     await window.cn.trashNote(path)
     refreshNotes()
     return true
@@ -2041,21 +2078,17 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       const r = await window.cnMenu.moveMany(paths, folder)
       setTabState((s) => ({ ...s, tabs: r.moves.reduce((tabs, m) => retargetTabs(tabs, m.from, m.to), s.tabs) }))
       const where = folder ? tNow('「{name}」', { name: folder }) : tNow('「{name}」根目录', { name: vault.name })
-      const own = r.moves.filter((m) => !m.with)
+      // 挂在 PDF、HTML 下面一起挪的笔记、可视化不另算一项
+      const own = r.moves.filter((m) => !m.with && !m.hung)
       const dbs = r.moves.filter((m) => m.with)
       const n = own.length
-      const skipped = r.skipped.length
       const names = list(dbs.map((d) => tNow('「{title}」的数据库「{name}」', { title: titleOf(d.with!), name: fileName(d.to) })))
       setNotice(
         !n
           ? tNow('已全部在 {where} 中', { where })
           : dbs.length
-            ? skipped
-              ? tNow('已将 {n} 项移到 {where}，{names} 一并移动，库中指向它们的链接已更新；{m} 个 PDF、HTML 未移动', { n, where, names, m: skipped })
-              : tNow('已将 {n} 项移到 {where}，{names} 一并移动，库中指向它们的链接已更新', { n, where, names })
-            : skipped
-              ? tNow('已将 {n} 项移到 {where}，库中指向它们的链接已更新；{m} 个 PDF、HTML 未移动', { n, where, m: skipped })
-              : tNow('已将 {n} 项移到 {where}，库中指向它们的链接已更新', { n, where }),
+            ? tNow('已将 {n} 项移到 {where}，{names} 一并移动，库中指向它们的链接已更新', { n, where, names })
+            : tNow('已将 {n} 项移到 {where}，库中指向它们的链接已更新', { n, where }),
       )
       refreshNotes()
       refreshGit()
@@ -2977,6 +3010,15 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       openFile(path)
       if (!Dk.isOpen(dockNow.current, 'note')) openNotes()
     },
+    async openNoteBoard(pdf) {
+      try {
+        const r = await window.cn.createPairedNote(pdf)
+        if (r.created) refreshNotes()
+        openNote(r.path, false, false, 'board')
+      } catch (e) {
+        setNotice(errText(e))
+      }
+    },
     openInWeb,
     openWide,
     closeSettingsDialog: () => !settingsTab && setSettingsPage(null),
@@ -3388,11 +3430,11 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     {
       id: 'notes',
       // 读屏名字只写「笔记」；灰着的原因放悬停提示（名字里带「网页」会和右栏「网页」那颗撞名）
-      label: '笔记',
-      tip: notesOk ? undefined : '笔记 · 打开 PDF 或配对网页时可用',
+      label: tNow('笔记'),
+      tip: notesOk ? undefined : tNow('笔记 · 打开 PDF 或配对网页时可用'),
       icon: 'note' as const,
       dim: !notesOk,
-      why: '打开 PDF 或配对网页时可用',
+      why: tNow('打开 PDF 或配对网页时可用'),
       on: notesOn,
       dot: notesOk && !!reading?.fresh && !notesOn,
       onClick: () => toggleView('note'),
@@ -3661,7 +3703,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       )}
       </PanelGuard>
 
-      {/* 中间那一栏：工作区里排第几栏就放在 .win 的第几列（不挪 DOM，里面的网页、HTML 不重新加载） */}
+      {/* 中间那一栏：工作区里排第几栏就放在 .win 的第几列（不挪 DOM，里面的网页、HTML 不重新载入） */}
       <main className={'center' + (pv.on ? ' previewing' : '') + (centerNarrow ? ' narrow' : '') + (centerCompact ? ' compact' : '') + (centerTiny ? ' tiny' : '') + (tabsTight ? ' tight' : '') + (centerIdx > 0 ? ' not-first' : '') + (centerOff ? ' folded' : '') + (maxNow?.kind === 'center' ? ` maxed max-p${maxNow.pane}` : '') + (split ? ` split ${split.dir}` : '')} ref={centerRef} style={{ gridColumn: 3 + 2 * centerIdx, ...(split ? { '--split': `${split.ratio * 100}%` } : {}) } as React.CSSProperties} {...(centerOff ? { inert: true, 'aria-hidden': true } : {})}>
         {/* B：分着时两格各是一块岛（垫在最底下），中间的缝露出背景 */}
         {split && frame === 'b' && ([0, 1] as const).map((p) => <div key={`isle${p}`} className={`cisle p${p}`} aria-hidden />)}
@@ -3848,6 +3890,10 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
                 refreshNotes()
                 refreshGit()
               }}
+              onMoved={(to) => movedTo(t.id, to)}
+              onCreated={(p) => {
+                sayCreated(p)
+              }}
               onSaved={() => {
                 refreshGit()
                 refreshNotes()
@@ -3863,6 +3909,8 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
               })(), toggle: () => toggleCompare(t) }}
             />
           ) : t.type === 'pdf' ? (
+            // 文件不在：被移走了换到新位置、底部说一句，没有就是「找不到此文件」（task-a7qv9，同笔记）
+            <FileGate key={t.id} path={t.path} active={seen(t.id)} onMoved={(to) => movedTo(t.id, to)}>
             <PdfTab
               key={t.id}
               path={t.path}
@@ -3874,6 +3922,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
               }}
               onNotice={setNotice}
             />
+            </FileGate>
           ) : t.type === 'webread' ? (
             <WebReadTab key={t.id} url={t.url} title={t.title} active={seen(t.id)} onBackToWeb={openInWeb} onOpenNote={(p) => openNote(p)} onNotice={setNotice} />
           ) : t.type === 'oldimages' ? (
@@ -3909,7 +3958,13 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
               onNotice={setNotice}
             />
           ) : t.type === 'html' ? (
-            <HtmlTab key={t.id} path={t.path} dream={!!t.dream} by={t.dream ? dream.report?.items.find((i) => i.files.includes(t.path))?.by : undefined} active={seen(t.id)} onAsk={() => openAi()} onNotice={setNotice} />
+            t.dream ? (
+              <HtmlTab key={t.id} path={t.path} dream by={dream.report?.items.find((i) => i.files.includes(t.path))?.by} active={seen(t.id)} onAsk={() => openAi()} onNotice={setNotice} />
+            ) : (
+              <FileGate key={t.id} path={t.path} active={seen(t.id)} onMoved={(to) => movedTo(t.id, to)}>
+                <HtmlTab key={t.id} path={t.path} active={seen(t.id)} onAsk={() => openAi()} onNotice={setNotice} />
+              </FileGate>
+            )
           ) : t.type === 'folder' ? (
             seen(t.id) && (
               <FolderHomeView
@@ -4084,7 +4139,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
         {tabDrag.overlay}
       </main>
 
-      {/* 右边五样的内容（工作区方向 A）：一直挂在 .win 下面，shell/Dock.tsx 量着它们那一组的身子摆上去（挪来挪去不重新挂，网页不重新加载） */}
+      {/* 右边五样的内容（工作区方向 A）：一直挂在 .win 下面，shell/Dock.tsx 量着它们那一组的身子摆上去（挪来挪去不重新挂，网页不重新载入） */}
       <div className="dview" data-view="ai" data-testid="dview-ai" hidden={!aiShown}>
         <PanelGuard area="ai" label="AI">
         <AiDock
@@ -4093,6 +4148,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
           reading={readingPdf}
           onShowNotes={openNotes}
           onClose={() => closeView('ai')}
+          onShowInFiles={showInFiles}
           chat={{
             tab: activeTab,
             mode: activeMode,
@@ -4437,9 +4493,9 @@ function tabName(t: Tab): string {
     case 'trash':
       return tNow('最近删除')
     case 'todo':
-      return '待办'
+      return tNow('待办')
     case 'calendar':
-      return '日历'
+      return tNow('日历')
     case 'growth':
       return tNow('生长')
   }
@@ -4506,9 +4562,9 @@ function locationOf(t: Tab): string[] {
     case 'trash':
       return [tNow('最近删除')]
     case 'todo':
-      return ['待办']
+      return [tNow('待办')]
     case 'calendar':
-      return ['日历']
+      return [tNow('日历')]
     case 'growth':
       return [tNow('梦游报告'), tNow('生长')]
   }

@@ -111,7 +111,7 @@ export function DreamPanel(props: {
   }
 
   let group: DreamGroup | null = null
-  const does = dreamDoes(props.settings, 'zh')
+  const does = dreamDoes(props.settings)
   /** 这次真动了正文的几处（按真改动说，没动不提） */
   const edits = bodyEdits(items)
   /** 改完直接收下的那几条（报告顶上一键撤回） */
@@ -122,13 +122,13 @@ export function DreamPanel(props: {
     <Detail item={it} index={indexOf(items, it.id)} total={items.length} base={report!.base} busy={busy || props.acting || pv.busy} file={nav.cur === it.id ? nav.file : null} onAsk={it.group === 'file' ? () => pv.ask([it.id], `「${it.title}」`) : undefined} />
   )
   return (
-    <aside className="side dream-panel" aria-label="梦游报告" tabIndex={-1} onKeyDown={onKey}>
+    <aside className="side dream-panel" aria-label={t('梦游报告')} tabIndex={-1} onKeyDown={onKey}>
       <div className="rhead">
         <Codicon name="wand" size={16} />
-        <b>梦游报告</b>
+        <b>{t('梦游报告')}</b>
         {report && <span className="meta num">{dreamWhen(report)}</span>}
         <span className="sp" />
-        <button className="iconbtn" aria-label="关闭梦游报告" onClick={props.onClose}>
+        <button className="iconbtn" aria-label={t('关闭梦游报告')} onClick={props.onClose}>
           <Codicon name="close" size={14} />
         </button>
       </div>
@@ -176,14 +176,14 @@ export function DreamPanel(props: {
             </div>
           </div>
         )}
-        {running && <div className="dsum">{`正在梦游${does ? `：${does}` : ''}。改动放在单独的分支上，运行完成后在此显示新报告。`}</div>}
+        {running && <div className="dsum">{does ? t('正在梦游：{does}。改动放在单独的分支上，运行完成后在此显示新报告。', { does }) : t('正在梦游。改动放在单独的分支上，运行完成后在此显示新报告。')}</div>}
         {!running && !report && (
           <div className="dsum dempty">
-            <p>{props.settings.auto ? `尚未梦游。Mac 闲置超过 ${props.settings.idleMinutes} 分钟时会自动整理一遍${does ? `：${does}` : ''}。` : '尚未梦游。自己梦游关着（设置 › 梦游），点「立即梦游」才整理。'}</p>
-            <p>改动都放在单独的分支上，点「收下」后才进入 main，你写的正文不会被修改。</p>
+            <p>{props.settings.auto ? (does ? t('尚未梦游。Mac 闲置超过 {n} 分钟时会自动整理一遍：{does}。', { n: props.settings.idleMinutes, does }) : t('尚未梦游。Mac 闲置超过 {n} 分钟时会自动整理一遍。', { n: props.settings.idleMinutes })) : t('尚未梦游。自己梦游关着（设置 › 梦游），点「立即梦游」才整理。')}</p>
+            <p>{t('改动都放在单独的分支上，点「收下」后才进入 main，你写的正文不会被修改。')}</p>
             <button className="btn" disabled={busy} onClick={() => void dreamNow()}>
               <AiIcon job="dream" size={14} />
-              现在梦游
+              {t('现在梦游')}
             </button>
           </div>
         )}

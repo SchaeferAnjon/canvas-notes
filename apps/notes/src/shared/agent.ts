@@ -46,7 +46,14 @@ export interface AgentContext {
 
 export type AiEvent =
   | { type: 'text'; delta: string }
-  | { type: 'tool'; id: string; label: string; code?: string; status: 'run' | 'ok' | 'err' | 'ask'; risk?: WebRisk; detail?: string; paths?: string[] }
+  | { type: 'tool'; id: string; label: string; code?: string; status: 'run' | 'ok' | 'err' | 'ask'; risk?: AskRisk; detail?: string; paths?: string[] }
+  | MidEvent
+
+/**
+ * 立即发送的那几句（task-irkps）：mid-seen AI 读到了这一句（界面写「第 N 步后」）；
+ * mid-back 这一问结束时还没交给 AI 的几句（最后一步时的空当），界面把它们退回排队、当下一问的第一句
+ */
+export type MidEvent = { type: 'mid-seen'; id: string } | { type: 'mid-back'; ids: string[] }
 
 /**
  * 后台子 Agent 做完以后主 Agent 自己接着说的那一轮（task-wejy8）：start 时在 key 那段对话里加一条新的 AI 消息（编号 id，字和步骤照 ai:event 来），
@@ -56,18 +63,22 @@ export type AiLater =
   | { kind: 'start'; key: string; label: string; id: number; engine: EngineId }
   | { kind: 'end'; key: string; label: string; id: number; text: string; error?: string; commit?: CommitInfo; kinds?: Record<string, string> }
 
-/** 网页上要先问用户的那几下（提交表单、登录、付款、上传文件） */
-export type WebRisk = 'submit' | 'login' | 'pay' | 'upload'
+/**
+ * 要先问用户的那几下：网页上提交表单、登录、付款、上传文件；删除、整篇替换有手写、图片的笔记（task-7e7ls，agent/content-gate.ts）
+ */
+export type WebRisk = 'submit' | 'login' | 'pay' | 'upload' | 'delete' | 'replace'
+/** 要先问用户的那一下是什么：上面那几样，或者 AI 一轮要挪 6 样以上（move，task-6uzxt） */
+export type AskRisk = WebRisk | 'move'
 
 export interface ToolStep {
   id: string
   label: string
   /** 跟在说法后面的一段等宽字（全能模式下跑的命令、库外的路径），不和中文手打空格 */
   code?: string
-  /** ask：这一下要先问用户，没做（网页上提交、登录、付款、上传，黄色问号「等你点头：…」） */
+  /** ask：这一下要先问用户，没做（网页上提交、登录、付款、上传，一轮挪 6 样以上，黄色问号「等你点头：…」） */
   status: 'run' | 'ok' | 'err' | 'ask'
-  /** ask 的那一下是什么：回答下面换成「可以，<动作> · 不要」两颗按钮 */
-  risk?: WebRisk
+  /** ask 的那一下是什么：回答下面换成「拒绝 · 允许<动作>」两颗按钮 */
+  risk?: AskRisk
   detail?: string
   /** 这一步读过、写过、搜到的库里文件（相对库根）：回答里光写了它们的名字也认成链接（task-3e53q） */
   paths?: string[]
@@ -154,6 +165,8 @@ export interface StoredMsg {
   /** 「再提交一次」点过几次（又没成时写「第 N 次也没提交上」） */
   tries?: number
   steps?: ToolStep[]
+  /** AI 干活时立即发送的那几句（task-irkps，@cn/ai-chat 的 Mid）：排在第几步后面、AI 读到没有；跟着对话存下来 */
+  mids?: { id: string; text: string; after: number; seen?: boolean; mats?: Material[] }[]
   /** AI 改动的那次提交；only：那次是自动提交（「再提交一次」时已经被收进去了），只算、只撤回 AI 改的这几个文件，撤回说明用 message */
   change?: { commit: CommitInfo; kinds: Record<string, string>; reverted?: CommitInfo; only?: { paths: string[]; message: string }; moved?: Record<string, string> }
   /**

@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { launch, openAi, openNote, seenAct, tabOn, widenRight } from './app'
+import { launch, openAi, openNote, seenAct, tabOn, widenRight, sendButton } from './app'
 import { LECTURE } from './fixtures/pdf'
 
 const PDF = '课程/线代/第3讲.pdf'
@@ -41,7 +41,7 @@ test('CN-89：AI 回答里的公式用 KaTeX 排好（行内的、单独成行�
         const box = ai(page).getByRole('textbox', { name: '问 AI' })
         await box.fill('这几个公式讲一下')
         await box.press('Enter')
-        await expect(ai(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 15_000 })
+        await expect(sendButton(ai(page))).toBeVisible({ timeout: 15_000 })
       }
       const msg = ai(page).getByTestId('reading-msg').last()
       await expect(msg.locator('.mblock')).toHaveCount(2, { timeout: 15_000 })

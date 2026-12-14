@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { launch, openAi, type Running } from './app'
+import { launch, openAi, type Running, sendButton } from './app'
 
 test.skip(!process.env.CN_REAL_AI, '真 AI 才跑：CN_REAL_AI=1')
 test.setTimeout(300_000)
@@ -29,14 +29,14 @@ test('真 Claude Code：说「记住」真记进库里、回答下面「已记�
     const input = chat(page).getByRole('textbox', { name: '问 AI' })
     await input.fill('记住：我的机器学习编程作业周五交。')
     await input.press('Enter')
-    await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 200_000 })
+    await expect(sendButton(chat(page))).toBeVisible({ timeout: 200_000 })
     await expect(chat(page).getByTestId('ai-remembered').last()).toContainText('周五')
     const mem = readFileSync(join(run.vault, '.canvas-notes/AI/记忆.md'), 'utf8')
     console.log('记忆文件：', mem)
     expect(mem).toMatch(/周五/)
     await input.fill('我的机器学习作业哪天交？只回答一个词。')
     await input.press('Enter')
-    await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 200_000 })
+    await expect(sendButton(chat(page))).toBeVisible({ timeout: 200_000 })
     const answer = (await chat(page).getByTestId('ai-msg').last().innerText()).trim()
     console.log('回答：', answer)
     expect(answer).toMatch(/周五|星期五|Friday/)

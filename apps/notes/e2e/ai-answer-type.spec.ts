@@ -10,7 +10,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { editorText, launch, openAi, openNote, pane, waitSaved } from './app'
+import { editorText, launch, openAi, openNote, pane, waitSaved, sendButton } from './app'
 import { MATH_ANSWER } from './fixtures/svm-answer'
 
 const chat = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
@@ -26,7 +26,7 @@ async function ask(page: Page, q: string) {
   await box.fill(q)
   await box.press('Enter')
   await expect(chat(page).getByTestId('ai-msg').last()).toContainText('过拟合', { timeout: 30_000 })
-  await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible()
+  await expect(sendButton(chat(page))).toBeVisible()
 }
 
 /** 回答正文里量的：字号、段距、标题、公式、列表、汉字字体 */

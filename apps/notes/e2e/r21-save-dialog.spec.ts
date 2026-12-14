@@ -11,7 +11,7 @@ import { expect, type Locator, type Page, test } from '@playwright/test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { launch, openAi, pane, rail, type Running, tabOn } from './app'
+import { launch, openAi, pane, rail, type Running, tabOn, sendButton } from './app'
 import { solidPng } from './fixtures/png'
 
 const DIR = 'study project'
@@ -147,7 +147,7 @@ async function send(page: Page, text: string) {
   await input.click()
   await page.keyboard.type(text)
   await page.keyboard.press('Enter')
-  await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+  await expect(sendButton(chat(page))).toBeVisible({ timeout: 30_000 })
 }
 
 async function openDoc(page: Page, name: string) {
@@ -172,8 +172,18 @@ const litRows = (page: Page) =>
 async function fourRounds(page: Page) {
   await openDoc(page, '学习笔记')
   await openAi(page)
-  for (const s of SAYS) await send(page, s)
-  await expect(chat(page).getByTestId('ai-msg')).toHaveCount(4)
+  for (const s of SAYS) {
+    await send(page, s)
+    // 第 3 轮把两张截图换成了表格：整篇替换会去掉图片，AI 先问（task-7e7ls），点「允许替换」才写
+    if (s === SAYS[2]) {
+      const bar = chat(page).getByTestId('ai-ask-bar')
+      await expect(bar.locator('button')).toHaveText(['拒绝', '允许替换'])
+      await bar.getByRole('button', { name: '允许替换' }).click()
+      await expect(bar).toHaveCount(0)
+      await expect(sendButton(chat(page))).toBeVisible({ timeout: 30_000 })
+    }
+  }
+  await expect(chat(page).getByTestId('ai-msg')).toHaveCount(5)
   // 答完才出的这一行：停在最底下的对话跟着滚到它，整行看得见（不用自己往下滚）
   await expect(chat(page).getByTestId('cmd-saverow')).toBeInViewport({ ratio: 1 })
   await chat(page).getByTestId('cmd-saverow').getByRole('button', { name: '存储为命令' }).click()

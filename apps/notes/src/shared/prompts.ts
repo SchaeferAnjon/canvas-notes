@@ -5,13 +5,13 @@
  * 四种：
  * - edit：能看、能改、能关、能恢复默认、能和默认比较（讲解的写法、出图、出卡、翻译、梦游；插件带来的「课程笔记写作规范」）。
  *   改过的存在库里 .canvas-notes/AI/提示词/<名字>.md，只有改过的才有这个文件；删掉就是恢复默认；没改过的跟着软件更新。
- * - format：软件靠它们认出 AI 写的东西（链接、公式、AI 块、待办、回答语言、全能模式），只能查看；生效的永远是这里的默认。
+ * - format：软件靠它们认出 AI 写的东西（链接、公式、加粗、AI 块、待办、回答语言、全能模式），只能查看；生效的永远是这里的默认。
  * - internal：只给软件读的结果（判断双链、起草词条、认手写导图……），页上只列名字。
  * - frame：功能自己的骨架（AI 对话、读 PDF、视频、iPhone / iPad 那几路的「你是谁、工具怎么用」），页上不列，拼系统提示时用。
  *
  * 纯数据和纯函数，主进程、界面、单元测试、Swift 生成脚本（apps/apple 的 MobileAIPrompt 对照）都用这一份。写给 AI 的字不翻。
  */
-import { MATH_RULE } from './reading'
+import { BOLD_RULE, MATH_RULE } from './reading'
 import { CITE_RULE } from './cite-rule'
 import { DEFAULT_SPEC } from '../../plugins/course-notes/spec'
 import courseNotes from '../../plugins/course-notes/manifest.json'
@@ -36,7 +36,7 @@ export interface PromptDef {
 // ui-text-keep-start：写给 AI 的提示词，不在界面上
 /** 讲解的写法（task-5rk3i「AI 回答排版和出图」，原来和出图一起是 agent/index.ts 的 FIG_RULE） */
 export const EXPLAIN_RULE = `【讲解的写法】
-- 讲一个概念、一道推导时分步讲：每一步一个加粗的小标题（「第一步：……」），一段一个重点，不摊大饼、不说太满、不堆客套话。
+- 讲一个概念、一道推导时分步讲：每一步一个加粗的小标题（「**第一步**：……」），一段一个重点，不摊大饼、不说太满、不堆客套话。
 - 说人话：先用一个日常的比方讲清它在干什么，再上公式；公式里每个符号第一次出现时用一句话说它是什么。
 - 代入具体的数：挑一组数，一行一行往下推，让他看见结果怎么来的；关键的结论加粗。
 - 和他学过的对上：碰到他学过的东西（之前的课、笔记里的概念），点明哪里一样、哪里不一样。`
@@ -137,6 +137,7 @@ export const PROMPTS: PromptDef[] = [
   ...pluginPrompts(courseNotes, 'course-notes', { spec: DEFAULT_SPEC }),
   { id: 'cite', name: '笔记链接的写法', kind: 'format', uses: [U.all], text: CITE_RULE },
   { id: 'math', name: '公式的写法', kind: 'format', uses: [U.all], text: MATH_RULE },
+  { id: 'bold', name: '加粗的写法', kind: 'format', uses: [U.all], text: BOLD_RULE },
   { id: 'block', name: 'AI 块的写法', kind: 'format', uses: [U.chat], text: AI_BLOCK_RULE },
   { id: 'todo', name: '待办的写法', kind: 'format', uses: [U.chat], text: TODO_REMIND_RULE },
   { id: 'lang', name: '回答语言', kind: 'format', uses: [U.all], text: LANG_RULE },

@@ -44,6 +44,20 @@ describe.skipIf(!have)('本机小模型按意思找', () => {
     expect((await ix.meaning('矩阵怎么变换')).map((h) => h.path)).not.toContain('生活/购物.md')
   })
 
+  // 每台 Mac 算出一样的向量（task-7nt4e）：onnxruntime 在有 SME 的芯片（M4 起）上默认用 KleidiAI 算 int8 矩阵乘，同一句话的向量和 M1 到 M3 差到 0.002，
+  // 意思相近的门槛（indexer MEANING，M3 上量的）在 M4 上偏 0.01 多，「how to write an essay」列出了不沾边的讲义。embedder 关了 KleidiAI；
+  // 下面的数是 M3 Max 上算的，M4 上算的得一样（没关时 M4 上第一个数是 0.005548）。只认 Apple 芯片的 Mac（别的 CPU 走别的算法，数本来就不一样）
+  it.runIf(process.platform === 'darwin' && process.arch === 'arm64')('每台 Mac 上同一句话算出的向量一样（M4 不走 KleidiAI 的另一套算法）', async () => {
+    const [q] = await e5.embed(['how to write an essay'], 'query')
+    const [p] = await e5.embed(['# 雅思写作 Task 2\n\n开头一段改写题目、表明立场；主体两段各一个论点加例子；结尾总结。'], 'passage')
+    const dot = q!.reduce((s, x, k) => s + x * p![k]!, 0)
+    const near = (got: Float32Array, want: number[]) => want.forEach((w, k) => expect(got[k], `第 ${k} 维`).toBeCloseTo(w, 5))
+    near(q!, [0.003688, -0.038874, -0.060284, -0.095536, 0.034132, -0.03191])
+    near(p!, [0.042265, -0.032195, -0.033976, -0.065683, 0.058297, -0.005693])
+    // 没关 KleidiAI 时 M4 上是 0.82183
+    expect(dot).toBeCloseTo(0.828051, 5)
+  })
+
   it('第 2 轮：索引还没建完时搜一篇笔记的名字，那篇还没算进来，几十篇只写「随便写点。」的不沾边笔记也不算意思相近', async () => {
     const vault = join(root, '杂库')
     const put = (p: string, t: string) => {

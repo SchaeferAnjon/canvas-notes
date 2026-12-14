@@ -2,7 +2,8 @@
  * 按住 ⌘ 悬停弹出那一篇（task-hqula，照 Obsidian 的页面预览）。用户：「文章里面的链接 能不能也做成 Obsidian 那样
  * 按住 Command 把鼠标滑上去的时候 另一篇文章就会弹出来?」
  *
- * - 按住 ⌘ 停在链接上（或先停着再按 ⌘）：弹出一个浮窗，里面是整篇，用文档同一套实时预览画（标题、提示块、图片、公式、AI 块），只读、能滚；
+ * - 按住 ⌘ 停在链接上（或先停着再按 ⌘）：弹出一个浮窗，里面是整篇，和打开这篇时同一套画法（doc-editing.ts 的 docLook：标题、提示块、图片、公式、表格、
+ *   视频卡、时刻块、白板卡、AI 块，注释和位置行藏着；task-nxz77 以前这里另列了一份清单，漏了视频块，注释和图片原文露出来），只读、能滚；
  *   链到某几行、某个标题、某个块的滚到那里，那几行左边一道强调色竖线 + 淡底（同 ⌘点打开时闪的那道）。
  *   白板卡弹那块白板（列和卡）转到那张卡；PDF 页码弹那一页（框画出来）；网页弹网址和那几个字；库里没有的照实说。
  *   库里的 HTML 弹那一页（中间栏同一套沙箱，脚本照常跑），滚到链接指的那一段；视频、压缩包这些看不了的只弹一行小条（文件名 · 打开）（task-rl73y）。
@@ -19,7 +20,6 @@
 import { Codicon, type CodiconName } from '@cn/design'
 import { onRemoteDismiss } from '@cn/design/dismiss'
 import { anchorLines, type CiteAnchor, pageLinkOf, splitDoc, unitId } from '@cn/format'
-import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { EditorState, type Extension, Facet, Prec, RangeSetBuilder } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 import { headingScroll } from '../heading-jump'
@@ -31,21 +31,19 @@ import type { CommitInfo } from '../../shared/api'
 import { t } from '../../shared/i18n'
 import { titleOf } from '../../shared/layout'
 import { parseFragment } from '../../shared/web-link'
-import { blockGaps } from '../block-gaps'
+import { docLook, noteIndexFeed } from '../doc-editing'
+import { rangeBox } from '../doc-zoom'
+import { editorHost } from '../editor-host'
 import { type BranchFiles, citeClicks, findCite, type Found, openCite, pageCite, pageOfOpenPdf, setClickPreview } from '../cite'
 import { citeAuto } from '../cite-names'
 import { app } from '../ctx/actions'
 import { linkAt } from '../ctx/editor-menu'
 import { usePdfPage, usePdfQuote } from '../doc-board/pdf-page'
-import { blocksField, editorHost } from '../editor-host'
 import { listFiles } from '../files/store'
 import { keyFor } from '../keys'
 import { hideLinkCard } from '../link-card'
-import { livePreview } from '../live-preview'
 import { Markdown } from '../md-render'
 import { prettyUrl } from '../md-link'
-import { mdWidgets } from '../md-widgets'
-import { propsBlock, showPropsTable } from '../mindmap/props-block'
 import { NoteDoc } from '../note-doc'
 import { Favicon } from '../web/favicons'
 import { HTML_SANDBOX, type HtmlSpot, htmlNav, htmlSpot, navUrl, vaultUrl } from '../reading/html-frame'
@@ -348,9 +346,22 @@ function fitWidth(el: HTMLElement, max: number): number {
   return w
 }
 
+/**
+ * 浮窗能放的地方：窗口里去掉右图标栏和底栏（task-nxz77：以前贴着窗口右下角放，盖住右图标栏最下面的 AI 圆钮，
+ * 浮窗右下角露出被裁掉一半的圆钮）。vw / vh 是能放到的右边、下边
+ */
+function room(): { vw: number; vh: number } {
+  const rail = document.querySelector('nav.abar.right')?.getBoundingClientRect()
+  const bar = document.querySelector('footer.status')?.getBoundingClientRect()
+  return {
+    vw: rail?.width ? Math.min(window.innerWidth, rail.left + EDGE) : window.innerWidth,
+    vh: bar?.height ? Math.min(window.innerHeight, bar.top + EDGE) : window.innerHeight,
+  }
+}
+
 /** 放在 box 左边（右边离 box 左边线 GAP），顶对着 r 的顶，上下不出窗口 */
 function placeLeft(el: HTMLElement, r: DOMRect, box: DOMRect) {
-  const vh = window.innerHeight
+  const { vh } = room()
   const w = fitWidth(el, Math.min(W, box.left - GAP - EDGE))
   const h = Math.min(H, vh - 2 * EDGE)
   el.style.maxHeight = `${h}px`
@@ -362,8 +373,7 @@ function placeLeft(el: HTMLElement, r: DOMRect, box: DOMRect) {
 
 /** 贴着链接：下面放得下这个浮窗（或比上面宽敞）放下面，不然翻到上面，不盖住链接；左右不出窗口。链接滚出窗口了：贴着那条窗口边留着 */
 function place(el: HTMLElement, r: DOMRect) {
-  const vw = window.innerWidth
-  const vh = window.innerHeight
+  const { vw, vh } = room()
   const w = fitWidth(el, Math.min(W, vw - 2 * EDGE))
   const top = Math.max(EDGE - GAP, Math.min(r.top, vh - EDGE))
   const bottom = Math.max(EDGE, Math.min(r.bottom, vh - EDGE + GAP))
@@ -377,7 +387,8 @@ function place(el: HTMLElement, r: DOMRect) {
   el.style.maxHeight = `${h}px`
   el.style.left = `${Math.max(EDGE, Math.min(r.left, vw - EDGE - w))}px`
   el.style.top = down ? `${bottom + GAP}px` : ''
-  el.style.bottom = down ? '' : `${vh - top + GAP}px`
+  // CSS 的 bottom 从窗口下沿量，不是从能放的下边（底栏上面）量
+  el.style.bottom = down ? '' : `${window.innerHeight - top + GAP}px`
   el.dataset.side = down ? 'below' : 'above'
 }
 
@@ -510,7 +521,7 @@ function useLoad<T>(key: string, load: () => Promise<T>): T | null {
   return got?.key === key ? got.v : null
 }
 
-/** 引到的那几行：一块淡底、左边 2px 强调色竖线（同 insert-flash 的那道，挂在 .cm-editor 上，垫在字下面，一直亮着）；行上记 pk-hit（测试认） */
+/** 引到的那几行：一块淡底、左边 2px 强调色竖线（同 insert-flash 的那道，挂在 .cm-editor 上，左沿在正文左边外 8，垫在字下面，一直亮着）；行上记 pk-hit（测试认） */
 function hitLines(from: number, to: number): Extension {
   const span = (view: EditorView) => {
     const d = view.state.doc
@@ -532,11 +543,10 @@ function hitLines(from: number, to: number): Extension {
       place() {
         this.view.requestMeasure({
           key: this,
+          // 和打开文档那道竖线（insert-flash.ts）同一处换算（doc-zoom.ts 的 rangeBox）：浮窗哪天跟着缩放，也不会放大两次
           read: (view) => {
             const { a, z } = span(view)
-            const top = view.lineBlockAt(view.state.doc.line(a).from).top
-            const bottom = view.lineBlockAt(view.state.doc.line(z).from).bottom
-            return { top: view.documentTop - view.dom.getBoundingClientRect().top + top, height: bottom - top }
+            return rangeBox(view, { from: view.state.doc.line(a).from, to: view.state.doc.line(z).from })
           },
           write: (m) => {
             this.el.style.top = `${Math.round(m.top)}px`
@@ -559,7 +569,7 @@ function hitLines(from: number, to: number): Extension {
   return [tint, bar]
 }
 
-/** 正文开头的「# 标题」不画（头上那一行已经写了），连着下面的空行；属性表照画 */
+/** 正文开头的「# 标题」不画（头上那一行已经写了），连着下面的空行；属性和打开时一样（藏起来，书摘那一行照画）*/
 function hideTitle(text: string): Extension {
   const lines = text.split('\n')
   let i = 0
@@ -592,14 +602,9 @@ function DocView(props: { path: string; text: string; anchor?: CiteAnchor; range
       EditorState.readOnly.of(true),
       EditorView.editable.of(false),
       EditorView.lineWrapping,
-      markdown({ base: markdownLanguage }),
-      livePreview,
-      propsBlock,
-      showPropsTable.of(true),
-      editorHost.of({ path: () => path, notice: (s) => app().notice(s) }),
-      blocksField,
-      mdWidgets,
-      blockGaps,
+      // 和打开这篇时同一套画法（视频卡、时刻块、图片、公式、表格、提示块、位置行藏起来……），不另列一份
+      docLook({ path: () => path, notice: (s) => app().notice(s) }),
+      noteIndexFeed,
       hideTitle(text),
       ...(range ? [hitLines(range.from, range.to)] : []),
     ]

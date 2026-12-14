@@ -28,7 +28,7 @@ interface Record_ {
   fileAccess?: boolean
   /** 第一次启动随软件从商店自动装的（ext-bundled.ts），用户没点过安装；用户自己再装一遍就没了 */
   bundled?: boolean
-  /** 开发者模式「加载已解压的插件」装的：插件就在这个本机文件夹里（不拷，改了代码点「重新加载」就是新的；移除时不动这个文件夹） */
+  /** 开发者模式「加载已解压的插件」装的：插件就在这个本机文件夹里（不拷，改了代码点「重新载入」就是新的；移除时不动这个文件夹） */
   path?: string
 }
 
@@ -340,7 +340,7 @@ export class Extensions {
     return this.list()
   }
 
-  /** 插件设置里「允许访问文件网址」：记下，插件开着就重新加载（Electron 只在加载时认这一项） */
+  /** 插件设置里「允许访问文件网址」：记下，插件开着就重新载入（Electron 只在加载时认这一项） */
   async setFileAccess(id: string, on: boolean): Promise<ExtensionInfo[]> {
     const r = this.records.find((x) => x.id === id)
     if (!r) throw new Error('没有这个插件')
@@ -355,7 +355,7 @@ export class Extensions {
 
   /**
    * 开发者模式「加载已解压的插件」（照 Chrome）：就地加载这个文件夹，不拷；插件 id 由 Electron 按文件夹路径算（和 Chrome 一样，同一个文件夹每次是同一个 id）。
-   * 已经装过同一个文件夹的：重新加载。回装好的那一行
+   * 已经装过同一个文件夹的：重新载入。回装好的那一行
    */
   async loadUnpacked(dir: string): Promise<ExtensionInfo> {
     const before = this.records.find((r) => r.path === dir)
@@ -371,7 +371,7 @@ export class Extensions {
     return (await this.list()).find((x) => x.id === id)!
   }
 
-  /** 插件卡片上的「重新加载」：开发者改了代码，再加载一遍（开着的才加载） */
+  /** 插件卡片上的「重新载入」：开发者改了代码，再加载一遍（开着的才加载） */
   async reload(id: string): Promise<ExtensionInfo[]> {
     const r = this.records.find((x) => x.id === id)
     if (!r) throw new Error('没有这个插件')

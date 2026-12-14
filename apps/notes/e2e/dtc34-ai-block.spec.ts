@@ -11,7 +11,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { editorText, launch, openAi, openNote, pane, waitSaved, type Running } from './app'
+import { editorText, launch, openAi, openNote, pane, waitSaved, type Running, sendButton } from './app'
 import { armMenus, menuLabels, openedMenu, pickMenu } from './menu'
 
 const BOOK = `---
@@ -46,7 +46,7 @@ async function send(page: Page, text: string) {
 
 async function answered(page: Page) {
   await expect(chat(page).getByRole('button', { name: '停止' })).toBeHidden({ timeout: 20_000 })
-  await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 20_000 })
+  await expect(sendButton(chat(page))).toBeVisible({ timeout: 20_000 })
   return chat(page).getByTestId('ai-msg').last()
 }
 

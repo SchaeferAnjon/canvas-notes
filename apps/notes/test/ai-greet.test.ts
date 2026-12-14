@@ -28,7 +28,7 @@ describe('跟着在看的东西走的那一句', () => {
   it('文件夹用「」，收件箱说有几条，首页、别的页不写名字', () => {
     expect(askLine({ id: 'a', type: 'folder', folder: '周记' }, { ...o, label: '周记' })).toBe('要对「周记」做点什么？')
     expect(askLine({ id: 'a', type: 'topic', topic: '冰岛' }, { ...o, label: '冰岛' })).toBe('要对「冰岛」做点什么？')
-    expect(askLine({ id: 'a', type: 'inbox' }, { ...o, label: '收件箱' })).toBe('收件箱里有2条，要分一分吗？')
+    expect(askLine({ id: 'a', type: 'inbox' }, { ...o, label: '收件箱' })).toBe('收件箱里有 2 条，要分一分吗？')
     expect(askLine({ id: 'a', type: 'inbox' }, { ...o, inbox: 0, label: '收件箱' })).toBe('收件箱是空的，想做点什么？')
     expect(askLine({ id: 'a', type: 'home' }, { ...o, label: '首页' })).toBe('今天想整理点什么？')
     expect(askLine({ id: 'a', type: 'recent' }, { ...o, label: '最近' })).toBe('想做点什么？')

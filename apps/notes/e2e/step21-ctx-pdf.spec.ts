@@ -11,7 +11,7 @@ const notes = (page: Page) => page.getByRole('complementary', { name: '笔记', 
 const pdfPage = (page: Page, n: number) => page.locator('.pdfpane:not([hidden])').locator(`.pdfpage[data-page="${n}"]`)
 
 async function selectSpan(page: Page) {
-  const span = pdfPage(page, 2).locator('.textLayer span', { hasText: 'for every scalar c' })
+  const span = pdfPage(page, 2).locator('.textLayer span:not(.tf)', { hasText: 'for every scalar c' })
   await span.scrollIntoViewIfNeeded()
   const sb = (await span.boundingBox())!
   await page.mouse.move(sb.x + 2, sb.y + sb.height / 2)

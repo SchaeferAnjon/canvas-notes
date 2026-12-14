@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync } from 'node:fs'
 import type { Server } from 'node:http'
 import { join } from 'node:path'
-import { launch, openNote, pane, rail, type Running } from './app'
+import { launch, openNote, pane, rail, type Running, sendButton } from './app'
 import { armMenus, menuLabels, openedMenu, pickMenu } from './menu'
 import { expectPaired, guest, inboxFiles, openWeb, pressInPage, read, selectPara, toast, web } from './clip-web'
 import { BOOK_P as P, startBook } from './fixtures/clip-book'
@@ -184,7 +184,7 @@ test('AI 剪（配了）：整页另建一篇在配对那篇旁边、配对那�
     await expect(ai.getByTestId('ai-msg').last()).toContainText('剪好了', { timeout: 60_000 })
     await expect.poll(() => mdIn(vault, '课程'), { timeout: 20_000 }).toEqual([`${PAGE_NOTE}.md`, '读书笔记.md'])
     await expect.poll(() => read(vault, NOTE)).toContain(`[[${PAGE_NOTE}]]`)
-    await expect(ai.getByRole('button', { name: '发送' })).toBeVisible()
+    await expect(sendButton(ai)).toBeVisible()
     await box.fill(`把网页里「${P[2]!.slice(0, 12)}」剪下来`)
     await box.press('Enter')
     await expect.poll(() => read(vault, NOTE), { timeout: 60_000 }).toContain(P[2])

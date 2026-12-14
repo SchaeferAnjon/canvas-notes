@@ -256,7 +256,7 @@ function McpAuto() {
         <Row
           key={`${r.ref.where}#${r.ref.index}`}
           id={`mcpAuto-${r.ref.index}`}
-          label={r.rule.name}
+          label={t(r.rule.name)}
           desc={
             <span className="mcp-link" title={link(r, true)}>
               {r.rule.on ? t('开着') : t('已关闭')} · <code>{link(r)}</code>
@@ -266,8 +266,8 @@ function McpAuto() {
           <button
             type="button"
             className="sa-btn"
-            aria-label={t('拷贝「{name}」的链接', { name: r.rule.name })}
-            onClick={() => void window.cnMcp.copyText(link(r, true)).then(() => said.say(t('已拷贝：在浏览器地址栏或终端 open 命令中用它运行「{name}」', { name: r.rule.name })))}
+            aria-label={t('拷贝「{name}」的链接', { name: t(r.rule.name) })}
+            onClick={() => void window.cnMcp.copyText(link(r, true)).then(() => said.say(t('已拷贝：在浏览器地址栏或终端 open 命令中用它运行「{name}」', { name: t(r.rule.name) })))}
           >
             {t('拷贝链接')}
           </button>

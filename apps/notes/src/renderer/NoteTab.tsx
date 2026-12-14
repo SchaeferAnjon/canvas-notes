@@ -32,7 +32,7 @@ import { setNoteMeta, setReadAlong, setSideHint } from './folder-chip'
 import { isSideMigrateOff, sideMigrateOff } from './side/side-migrate'
 import { vaultRoot } from './vault-name'
 import { useReadAlongView } from './read-along/note-view'
-import { setBoards } from './board-link'
+import { boardsOf, setBoards } from './board-link'
 import { Backlinks, setNoteIndex } from './doc-embeds'
 import { createPortal } from 'react-dom'
 import { ActBtn, noteLeavers, noteRenamers, PageNote, TabActs } from './shell/TabActs'
@@ -52,6 +52,7 @@ import { onWantView, takeView } from './note-mode'
 import { ipcOn } from './crash/ipc'
 import { ConflictBanner, ConflictView } from './conflict/ConflictView'
 import { clearWant, conflictsOf, useConflicts, useWant } from './conflict/store'
+import { createMissing, type MissingNote, MissingFileView } from './missing-note'
 
 export interface NoteTabProps {
   /** 标签 id：标签上改名时按它找到这一篇的改名 */
@@ -78,6 +79,10 @@ export interface NoteTabProps {
   onMode(mode: ViewMode): void
   onOpenPath(path: string, fresh?: boolean): void
   onRenamed(newPath: string): void
+  /** 要打开的这一篇不在了、在别处找到了（task-a7qv9）：标签换到新路径，底部说一句 */
+  onMoved(to: string): void
+  /** 「新建」建好了（task-a7qv9）：列表刷新、底部说一句 */
+  onCreated(path: string): void
   onSaved(): void
   onNotice(text: string): void
   onOpenLink(target: string): void
@@ -133,6 +138,9 @@ function moveView(from: string, to: string) {
   delete views[from]
   void window.cn.setSettings({ files: { noteViews: views } }).then(publishSettings)
 }
+
+/** 别处要这一篇换一种看法（PDF 右键「在白板中打开笔记」，detail：{ path, view }）：开着这一篇的标签换过去 */
+export const NOTE_VIEW_EVENT = 'cn-note-view'
 
 /** 新建的笔记先读好再开标签：标签一出来编辑器就在、光标就在标题里（机器慢时不再有「标签出来了、编辑器还没好」那一会儿，那时打的头几个字会丢） */
 const preread = new Map<string, OpenedNote>()
@@ -192,7 +200,21 @@ export function NoteTab(props: NoteTabProps) {
     setMode(m)
     rememberView(pathNow.current, m)
   }
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ path: string; view: Mode }>).detail
+      if (d.path === pathNow.current && d.view !== modeRef.current) pick(d.view)
+    }
+    window.addEventListener(NOTE_VIEW_EVENT, on)
+    return () => window.removeEventListener(NOTE_VIEW_EVENT, on)
+  }, [])
   const [text, setText] = useState<string | null>(null)
+  /** 这一篇打不开（不在、别处也找不到；或者读不了）：中间换成「暂无笔记 / 找不到此文件 · 新建」那一屏（task-a7qv9） */
+  const [missing, setMissing] = useState<MissingNote | { at: 'error' } | null>(null)
+  const missingNow = useRef(missing)
+  missingNow.current = missing
+  /** 「新建」：建好以后在这个标签里打开（编辑器那一段里定义，要 init） */
+  const createGo = useRef<(() => Promise<void>) | null>(null)
   /** 宽版：版心跟中间栏走、最宽 1100（CN-26），记在这一篇上 */
   const [wide, setWideState] = useState(() => isWide(path))
   // 读 PDF 的配对笔记（「X 笔记.md」旁边有 X.pdf）、装了 ParaRead、联动开着：「⋯」里能回 ParaRead 读（ParaRead 联动「互跳」）
@@ -389,10 +411,49 @@ export function NoteTab(props: NoteTabProps) {
         }),
       })
     }
+    /**
+     * 读这一篇；不在时问主进程它去哪了（task-a7qv9）：移走了就读新位置、标签跟过去；没有、读不了换成那一屏，不再一片空白。
+     * 以前读失败没人接：编辑器不建，标签里什么都没有
+     */
+    const load = async (p: string): Promise<OpenedNote | null> => {
+      try {
+        return await window.cn.readNote(p)
+      } catch (e) {
+        // 原因（系统的英文）只写进日志，界面上写「找不到此文件 / 无法打开此文件」
+        console.error(`打开笔记没成：${p}：${errOf(e as Error)}`)
+        const w = await window.cn.locateFile(p).catch((le: Error) => (console.error(`找文件去哪了没成：${p}：${errOf(le)}`), null))
+        if (cancelled) return null
+        if (w?.at === 'moved') {
+          cb.current.onMoved(w.to)
+          return window.cn.readNote(w.to)
+        }
+        setMissing(w?.at === 'missing' ? w : { at: 'error' })
+        return null
+      }
+    }
+    const open = (p: string) =>
+      load(p).then(async (n) => {
+        if (!n) return
+        init(await convertSummary(await convert(n)))
+      })
+    createGo.current = async () => {
+      const m = missingNow.current
+      if (!m || m.at !== 'missing') return
+      try {
+        const p = await createMissing(m)
+        if (cancelled) return
+        if (p !== pathNow.current) cb.current.onRenamed(p)
+        cb.current.onCreated(p)
+        setMissing(null)
+        await open(p)
+      } catch (e) {
+        cb.current.onNotice(errOf(e as Error))
+      }
+    }
     const pre = preread.get(firstPath.current)
     preread.delete(firstPath.current)
     if (pre) init(pre)
-    else void window.cn.readNote(firstPath.current).then(convert).then(convertSummary).then(init)
+    else void open(firstPath.current)
     return () => {
       cancelled = true
       off()
@@ -443,10 +504,7 @@ export function NoteTab(props: NoteTabProps) {
   useMapCommands(active && !readOnly && text !== null && isMindmap(text), text, (t) => doc.current?.setText(t), path, () => modeRef.current !== 'board' && pick('board'))
 
   // 独占一行的 [[白板]] 画成白板卡：库里白板的颜色、卡片数（board-link.ts）
-  const boards = useMemo(
-    () => new Map(props.notes.flatMap((n) => (n.board ? [[titleOf(n.path).toLowerCase(), { path: n.path, color: n.board.color, cards: n.board.nodes ?? n.board.cards, icon: n.board.icon, ...(n.board.nodes !== undefined ? { map: true } : {}) }] as const] : []))),
-    [props.notes],
-  )
+  const boards = useMemo(() => boardsOf(props.notes), [props.notes])
   /** 文末「提到这篇的」里白板、导图画它自己的颜色方块（task-wuv05） */
   const boardColors = useMemo(() => new Map(props.notes.flatMap((n) => (n.board ? [[n.path, n.board.color] as const] : []))), [props.notes])
   useEffect(() => {
@@ -603,7 +661,7 @@ export function NoteTab(props: NoteTabProps) {
         />
       )}
       {!resolving && conflicts.length > 0 && <ConflictBanner items={conflicts} onResolve={() => setResolving(true)} />}
-      <TabActs active={active}>
+      <TabActs active={active && !missing}>
         <span className={'txt' + (state === 'failed' ? ' failed' : '')} hidden={state === 'saved'} data-testid="save-state" data-state={state}>
           {state === 'failed' && <i className="gdot err" />}
           {state === 'saving' ? t('正在保存') : state === 'saved' ? '' : state === 'failed' ? t('无法写入，内容仅在内存中') : t('未保存')}
@@ -727,7 +785,8 @@ export function NoteTab(props: NoteTabProps) {
           }
         />
       </TabActs>
-      <div className="body" hidden={mode !== 'doc'} ref={bodyRef}>
+      {missing && <MissingFileView state={missing} path={path} onCreate={() => void createGo.current?.()} />}
+      <div className="body" hidden={mode !== 'doc' || !!missing} ref={bodyRef}>
         {/* MeetCaption 的上课记录：正文上面的录音条（▶ 就地播、字幕全文、关键画面） */}
         {text !== null && isMcRecord(text) && <ClassRecordBar path={path} text={text} view={() => doc.current?.view ?? null} onNotice={(x) => cb.current.onNotice(x)} />}
         <div className={'doc ' + mode + (wide ? ' wide' : '')} ref={host} />
@@ -737,7 +796,7 @@ export function NoteTab(props: NoteTabProps) {
       {/* AI 在这篇文档里动手（插入、改写）：外圈和顶上「AI 正在改这篇 · 停下 esc」（DESIGN.v3 2.3）；白板看法里由白板自己画 */}
       {mode === 'doc' && <AiActLayer area="doc" path={path} host={paneRef} />}
       {/* 任务界面（task-pd1d1）：这一篇的待办，和左边「待办」格、文件夹首页的待办卡同一份、同一套样子 */}
-      {mode === 'task' && (
+      {mode === 'task' && !missing && (
         <TaskView
           path={path}
           onOpenLine={(line) => {

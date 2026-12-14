@@ -13,7 +13,9 @@ import { type DocAiBlock, foldQuote, mdPlain, rawQuoteOf, sideInsert, sideRemove
 import { Transaction } from '@codemirror/state'
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import { type AiPick, convPick, type EngineInfo, hasEffort } from '@cn/ai-engines/shared'
+import { type AiPick, convPick, ENGINE_LABEL, type EngineInfo, hasEffort } from '@cn/ai-engines/shared'
+import { steerCan } from '../ai-steer'
+import { sideMids, sideNext, sideSteer, sideTurnEnd, sideTurnStart, sideWays, useSideSteer } from './side-steer'
 import type { Material } from '../../shared/materials'
 import type { ReplyPlace } from '../../shared/replies'
 import { useConvPick } from '@cn/ai-chat/composer'
@@ -202,8 +204,21 @@ function sidesOf(spot: Spot, b: DocAiBlock | null): MemSide[] {
   return b?.sides.map((s) => ({ quote: s.quote, turns: s.turns })) ?? []
 }
 
-/** 问：交给 ai:side，答好了写进那块讲解下面（新开的写在最后，接着问的写在那条最后一块后面） */
+/** 这条旁支在 side-steer 里的 key（立即发送、排队，task-irkps 第二轮）：新开的还没问完第一问时按 fresh 认 */
+const fileKey = (host: string, open: Open) => `file:${host}:${foldQuote(open.quote)}:${open.first !== null ? open.first : `fresh-${open.fresh}`}`
+
+/** 问：交给 ai:side，答好了写进那块讲解下面（新开的写在最后，接着问的写在那条最后一块后面）；在答时排着的答完接着问 */
 async function send(spot: Spot, open: Open, text: string, mats: Material[], how: { engine: AiPick['engine']; req: { model?: string; effort?: string } }, mentions: Mention[] = []) {
+  const key = fileKey(spot.host, open)
+  await sendOnce(spot, open, text, mats, how, mentions)
+  const nx = sideNext(key)
+  if (!nx) return
+  // 新开的那条答完第一问以后有了名字（first），接着问的跟它
+  const named = st.open && st.open.host === open.host && st.open.fresh === open.fresh && foldQuote(st.open.quote) === foldQuote(open.quote) ? st.open : open
+  await send(spot, named, nx.text, nx.mats, how)
+}
+
+async function sendOnce(spot: Spot, open: Open, text: string, mats: Material[], how: { engine: AiPick['engine']; req: { model?: string; effort?: string } }, mentions: Mention[] = []) {
   const b = spot.path ? spot.find(spot.text) : null
   if (spot.path && !b) return app().notice(tNow('原讲解已不存在'))
   const side = open.first !== null ? sidesOf(spot, b).find((s) => foldQuote(s.quote) === foldQuote(open.quote) && s.turns[0]?.q === open.first) : undefined
@@ -220,6 +235,7 @@ async function send(spot: Spot, open: Open, text: string, mats: Material[], how:
     })
   }
   const id = ++askSeq
+  sideTurnStart(id, fileKey(spot.host, open))
   const pend: Pend = { id, host: open.host, quote: open.quote, first: open.first, fresh: open.fresh, at: done.length, q, ...(mats.length ? { mats } : {}), a: '', running: true }
   set({ pend: [...st.pend.filter((p) => !(mine(p) && p.error)), pend] })
   const res = await askSide({
@@ -238,6 +254,7 @@ async function send(spot: Spot, open: Open, text: string, mats: Material[], how:
     mentions,
     how,
   })
+  sideTurnEnd(id)
   const now = st.pend.find((p) => p.id === id)
   const answer = (res.text || now?.a || '').trim()
   const fail = (error: string) => set({ pend: st.pend.map((p) => (p.id === id ? { ...p, running: false, error } : p)) })
@@ -474,6 +491,8 @@ function OpenSide(p: { spot: Spot; sides: MemSide[]; groups: { key: string; quot
   const t = useT()
   const { spot, open } = p
   const s = useStore()
+  // 插进去的、排着的变了：重画（task-irkps 第二轮）
+  useSideSteer()
   const [own, setOwn] = useState<AiPick | null>(null)
   useEffect(() => {
     let live = true
@@ -502,7 +521,7 @@ function OpenSide(p: { spot: Spot; sides: MemSide[]; groups: { key: string; quot
     for (const x of mine) {
       if (x.written && turns.length > x.at) continue
       out.push({ id: id++, role: 'user', text: x.q, ...(x.mats?.length ? { mats: x.mats } : {}) })
-      out.push({ id: id++, role: 'ai', text: x.a, ...(x.error ? { error: x.error } : {}) })
+      out.push({ id: id++, role: 'ai', text: x.a, ...(x.error ? { error: x.error } : {}), ...(sideMids(x.id) ? { mids: sideMids(x.id)! } : {}) })
     }
     return out
   }
@@ -512,7 +531,11 @@ function OpenSide(p: { spot: Spot; sides: MemSide[]; groups: { key: string; quot
   const me = { first: open.first, fresh: open.fresh }
   const id = open.first !== null ? sideIdOf(open.quote, open.first) : freshId(open.fresh)
   const msgs = msgsOf(me, open.quote)
-  const running = s.pend.some((x) => x.host === spot.host && x.running && foldQuote(x.quote) === foldQuote(open.quote) && (open.first !== null ? x.first === open.first : x.first === null && x.fresh === open.fresh))
+  /** 在答的那一问（立即发送交给它，task-irkps 第二轮） */
+  const run = s.pend.find((x) => x.host === spot.host && x.running && foldQuote(x.quote) === foldQuote(open.quote) && (open.first !== null ? x.first === open.first : x.first === null && x.fresh === open.fresh))?.id
+  const running = run !== undefined
+  const can = steerCan(cp.pick.engine, ENGINE_LABEL[cp.pick.engine])
+  const key = fileKey(spot.host, open)
   const all = p.groups.flatMap((x) => x.names.map((w, i) => ({ id: x.ids[i]!, name: nameOfWho(w, x.quote), right: t('{n} 问', { n: sideAsks({ msgs: msgsOf(w, x.quote) }) }) })))
 
   return (
@@ -524,7 +547,8 @@ function OpenSide(p: { spot: Spot; sides: MemSide[]; groups: { key: string; quot
       dock={spot.dock ?? null}
       {...(spot.replies ? { place: spot.replies } : {})}
       picks={cp.picks}
-      onSend={(text, mats, mentions) => void send(spot, open, text, mats, { engine: cp.pick.engine, req: cp.req }, mentions)}
+      onSend={(text, mats, mentions) => (run !== undefined ? sideSteer(key, run, text, mats, can) : void send(spot, open, text, mats, { engine: cp.pick.engine, req: cp.req }, mentions))}
+      ways={sideWays(key, run, can)}
       onStop={() => {
         const x = s.pend.find((y) => y.host === spot.host && y.running && foldQuote(y.quote) === foldQuote(open.quote))
         if (x) void window.cn.aiTurnStop(x.id)

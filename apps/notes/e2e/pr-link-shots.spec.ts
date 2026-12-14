@@ -106,7 +106,7 @@ for (const [skin, tone] of [
       await pdfPane(page).locator('.pdfpage[data-page="1"] canvas[data-ready="1"]').waitFor({ timeout: 15_000 })
       if (!(await notes(page).isVisible())) await page.getByRole('navigation', { name: '右栏' }).getByRole('button', { name: '笔记' }).first().click().catch(() => undefined)
       await pdfPane(page).locator('[data-testid="pdf-hl"]').first().waitFor({ timeout: 15_000 })
-      const span = pdfPane(page).locator('.pdfpage[data-page="1"] .textLayer span', { hasText: 'Lecture 3 Linear Maps' }).first()
+      const span = pdfPane(page).locator('.pdfpage[data-page="1"] .textLayer span:not(.tf)', { hasText: 'Lecture 3 Linear Maps' }).first()
       const s = (await span.boundingBox())!
       await page.mouse.move(s.x + 1, s.y + s.height / 2)
       await page.mouse.down()

@@ -32,6 +32,8 @@ export interface AppActions {
   openReading(path: string): void
   /** 目录树里 PDF 和它的笔记那一行：开 PDF，笔记标签没开就开上（「笔记跟着在旁边」） */
   openWithNote(path: string): void
+  /** PDF 右键「在白板中打开笔记」：配对笔记用白板看法打开；还没有就先新建（一篇 PDF 一篇笔记，task-w9cyx） */
+  openNoteBoard(pdf: string): Promise<void>
   /** 右栏网页开一个新标签；reuse：已经开着这个网站（网址以它开头）的标签就切过去 */
   openInWeb(url: string, reuse?: string): void
   /**

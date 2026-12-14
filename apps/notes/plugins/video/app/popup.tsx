@@ -11,7 +11,7 @@
 import { fmtTime, type VideoPage } from '@cn/plugin-api'
 import type { PluginPopupProps, PluginStatus, WebPage } from '@cn/plugin-api/app'
 import { Codicon, Toggle } from '@cn/plugin-api/ui'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { ctx } from './ctx'
 
 type VideoState = VideoPage
@@ -55,7 +55,8 @@ function NowSection({ page, st }: { page: WebPage; st: VideoState }) {
     <div className="ps-sec" role="group" aria-label="这一页的视频">
       <div className="vdp-now">
         <span className="vdp-title truncate">{st.title || '视频'}</span>
-        {meta && <span className="vdp-meta truncate">{meta}</span>}
+        {/* 视频的说明（多长、频道）和字幕轨一起读来：在读时先留着这一行的高，读好了不往下推（task-99etn） */}
+        {(meta || (st.subs === 'loading' && !st.tracks.length)) && <span className="vdp-meta truncate">{meta || '\u00a0'}</span>}
       </div>
       <button type="button" className="ps-big" aria-pressed={on} onClick={() => V.strip.set(page.wcId, !on)}>
         {on ? '隐藏视频条' : '显示视频条'}
@@ -95,7 +96,11 @@ function EpisodesRow({ st }: { st: VideoState }) {
   )
 }
 
-/** 字幕：语言、字幕翻译、翻成什么、双语还是只看译文；没有字幕、生成中、没翻成各写一句 */
+/**
+ * 字幕：语言、字幕翻译、翻成什么、双语还是只看译文；没有字幕、生成中、没翻成各写一句。
+ * 在读字幕时照读好以后的那几行排（第一行写「读取字幕」，后面几行灰着不能点），读好了这一段不变高，底下「时刻」和「视频 设置」不挪；
+ * 读完发现没有字幕时，这一段留着读的时候的高（只在这一次打开小窗里），一样不挪。以前读完这一段变高 66 像素，刚开小窗就去点「设置」的会点空（task-99etn）
+ */
 function SubsSection({ st }: { st: VideoState }) {
   const V = ctx().video
   ctx().plugins.use()
@@ -105,41 +110,54 @@ function SubsSection({ st }: { st: VideoState }) {
   const target = st.target ?? V.subs.target()
   const { langs: LANGS, langName } = V.subs
   const progress = trOn && st.target && st.translating && st.total ? `已翻译 ${st.translated}/${st.total} 句` : ''
+  const loading = !st.tracks.length && st.subs === 'loading' && !(st.stt && !st.stt.error)
+  const box = useRef<HTMLDivElement>(null)
+  const [keep, setKeep] = useState(0)
+  useLayoutEffect(() => {
+    if (loading && box.current) setKeep(box.current.offsetHeight)
+  }, [loading, trOn])
   return (
-    <div className="ps-sec" role="group" aria-label="字幕">
+    <div className="ps-sec" role="group" aria-label="字幕" ref={box} style={!loading && !st.tracks.length && keep ? { minHeight: keep } : undefined}>
       <div className="ps-lab">
         字幕
         {progress && <span className="r">{progress}</span>}
       </div>
-      {st.tracks.length ? (
+      {st.tracks.length || loading ? (
         <>
-          <div className="ps-row">
-            <Codicon name="comment" size={16} />
-            <span>字幕语言</span>
-            <span className="r vtp-sel plain">
-              {/* YouTube 自动生成的那条名字里自己带「(auto-generated)」，不再加；B 站的 AI 字幕名字里没写，补一句 */}
-              <select aria-label="字幕语言" value={off ? '__off' : (st.track ?? '')} onChange={(e) => (e.currentTarget.value === '__off' ? void V.subs.setMode(st.wcId, 'off') : void V.subs.pickTrack(st.wcId, e.currentTarget.value, set.mode, st.off))}>
-                {st.tracks.map((t) => (
-                  <option key={V.trackId(t)} value={V.trackId(t)}>
-                    {t.name + (t.auto && st.site === 'bilibili' ? ` · ${V.autoName('bilibili')}` : '')}
-                  </option>
-                ))}
-                <option value="__off">关</option>
-              </select>
-              <Codicon name="chevron-down" size={12} className="cv" />
-            </span>
-          </div>
+          {loading ? (
+            <div className="ps-row">
+              <Codicon name="loading" size={16} className="spin" />
+              <span>读取字幕</span>
+            </div>
+          ) : (
+            <div className="ps-row">
+              <Codicon name="comment" size={16} />
+              <span>字幕语言</span>
+              <span className="r vtp-sel plain">
+                {/* YouTube 自动生成的那条名字里自己带「(auto-generated)」，不再加；B 站的 AI 字幕名字里没写，补一句 */}
+                <select aria-label="字幕语言" value={off ? '__off' : (st.track ?? '')} onChange={(e) => (e.currentTarget.value === '__off' ? void V.subs.setMode(st.wcId, 'off') : void V.subs.pickTrack(st.wcId, e.currentTarget.value, set.mode, st.off))}>
+                  {st.tracks.map((t) => (
+                    <option key={V.trackId(t)} value={V.trackId(t)}>
+                      {t.name + (t.auto && st.site === 'bilibili' ? ` · ${V.autoName('bilibili')}` : '')}
+                    </option>
+                  ))}
+                  <option value="__off">关</option>
+                </select>
+                <Codicon name="chevron-down" size={12} className="cv" />
+              </span>
+            </div>
+          )}
           <div className="ps-row">
             <Codicon name="whole-word" size={16} />
             <span>字幕翻译</span>
             <span className="r">
-              <Toggle on={trOn} disabled={off} label="字幕翻译" onChange={(v) => void V.subs.setMode(st.wcId, v ? 'bi' : 'orig')} />
+              <Toggle on={trOn} disabled={off || loading} label="字幕翻译" onChange={(v) => void V.subs.setMode(st.wcId, v ? 'bi' : 'orig')} />
             </span>
           </div>
           {trOn && (
             <div className="vtp-lang vdp-lang">
               <span className="vtp-sel">
-                <select aria-label="字幕翻成" value={LANGS.some((l) => l.code === target) ? target : ''} onChange={(e) => void V.subs.setTarget(e.currentTarget.value)}>
+                <select aria-label="字幕翻成" disabled={loading} value={LANGS.some((l) => l.code === target) ? target : ''} onChange={(e) => void V.subs.setTarget(e.currentTarget.value)}>
                   {!LANGS.some((l) => l.code === target) && <option value="">{langName(target)}</option>}
                   {LANGS.map((l) => (
                     <option key={l.code} value={l.code}>
@@ -156,7 +174,7 @@ function SubsSection({ st }: { st: VideoState }) {
                     ['tr', '只看译文'],
                   ] as const
                 ).map(([id, name]) => (
-                  <button key={id} type="button" role="radio" aria-checked={set.mode === id} className={set.mode === id ? 'on' : ''} onClick={() => void V.subs.setMode(st.wcId, id)}>
+                  <button key={id} type="button" role="radio" aria-checked={set.mode === id} disabled={loading} className={set.mode === id ? 'on' : ''} onClick={() => void V.subs.setMode(st.wcId, id)}>
                     {name}
                   </button>
                 ))}
@@ -200,13 +218,6 @@ function NoSubs({ st }: { st: VideoState }) {
       </div>
     )
   }
-  if (st.subs === 'loading')
-    return (
-      <div className="ps-row">
-        <Codicon name="loading" size={16} className="spin" />
-        <span>读取字幕</span>
-      </div>
-    )
   const text = st.subs === 'login' ? `登录 B站后可用 ${V.autoName('bilibili')}` : st.stt?.error ? '字幕没生成成' : '这个视频没有字幕'
   return (
     <div className="ps-row">

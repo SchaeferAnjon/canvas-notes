@@ -378,7 +378,7 @@ export const API_PAGES: Record<'deepseek' | 'zhipu', { key: string; billing: str
 /** 原话认出来的种类换成翻译的出错种类（翻译插件、视频总结失败那一句共用）：被安全检查拦下在翻译里算 other，装坏了算没装 */
 export function trErrorOf(code: string, raw: string, engine?: TrEngineId): TrError {
   const s = raw.trim() || '没翻成'
-  const c = (code === 'blocked' ? 'other' : code === 'broken' ? 'not-installed' : code) as TrErrorCode
+  const c = (code === 'blocked' ? 'other' : code === 'broken' ? 'not-installed' : code === 'model-auth' ? 'bad-key' : code) as TrErrorCode
   return { code: c, ...(engine ? { engine } : {}), raw: s }
 }
 

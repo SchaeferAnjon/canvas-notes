@@ -153,24 +153,24 @@ import { HAS_BOOKMARKS, APP_DOWNLOAD_URL } from '../shared/env.js';
   section.id = 'bkSection';
   section.innerHTML = `
     <div class="section-header">
-      <h2>书签</h2>
+      <h2>${L('书签', 'Bookmarks')}</h2>
       <div class="section-line"></div>
-      ${HAS_BOOKMARKS ? '<span class="bk-tools" id="bkTools"><a href="../manager/manager.html">整理书签</a><a href="../options/options.html">设置</a></span>' : ''}
+      ${HAS_BOOKMARKS ? `<span class="bk-tools" id="bkTools"><a href="../manager/manager.html">${L('整理书签', 'Organize bookmarks')}</a><a href="../options/options.html">${L('设置', 'Settings')}</a></span>` : ''}
       <div class="section-count" id="bkCount"></div>
     </div>
-    <input class="bk-search" id="bkSearch" type="search" placeholder="搜索快捷书签…" autocomplete="off" spellcheck="false">
+    <input class="bk-search" id="bkSearch" type="search" placeholder="${L('搜索快捷书签…', 'Search quick links…')}" autocomplete="off" spellcheck="false">
     <div class="bk-results" id="bkResults" style="display:none"></div>
     <div class="bk-quick-bar">
-      <span class="bk-quick-label">快捷书签</span>
-      <span class="bk-quick-hint">拖一个图标到另一个上 = 合并成分组</span>
-      <button class="bk-edit-btn" id="bkEdit" type="button">编辑</button>
+      <span class="bk-quick-label">${L('快捷书签', 'Quick links')}</span>
+      <span class="bk-quick-hint">${L('拖一个图标到另一个上 = 合并成分组', 'Drag one icon onto another to group them')}</span>
+      <button class="bk-edit-btn" id="bkEdit" type="button">${L('编辑', 'Edit')}</button>
     </div>
     <div class="bk-sync-note" id="bkSyncNote" hidden></div>
     <div class="bk-quick-grid" id="bkQuick"></div>
     <div class="bk-group-row" id="bkGroupRow" style="display:none"></div>
     ${HAS_BOOKMARKS ? `<button class="bk-folders-toggle" id="bkFoldersToggle" type="button">
       <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5"/></svg>
-      <span id="bkFoldersLabel">全部文件夹</span>
+      <span id="bkFoldersLabel">${L('全部文件夹', 'All folders')}</span>
     </button>
     <div class="bk-cards" id="bkCards" style="display:none"></div>` : ''}`;
   anchor.parentNode.insertBefore(section, anchor);
@@ -185,9 +185,9 @@ import { HAS_BOOKMARKS, APP_DOWNLOAD_URL } from '../shared/env.js';
   function renderResults(q) {
     if (!results.length) {
       const all = HAS_BOOKMARKS
-        ? `<a data-bk-all href="../manager/manager.html?q=${encodeURIComponent(q)}">在全部书签里找</a>`
+        ? `<a data-bk-all href="../manager/manager.html?q=${encodeURIComponent(q)}">${L('在全部书签里找', 'Search all bookmarks')}</a>`
         : '';
-      resultsEl.innerHTML = `<div class="bk-noresult">快捷书签里没有「${esc(q)}」${all}</div>`;
+      resultsEl.innerHTML = `<div class="bk-noresult">${L(`快捷书签里没有「${esc(q)}」`, `No quick links match “${esc(q)}”`)}${all}</div>`;
       return;
     }
     resultsEl.innerHTML = results.map((b, i) => `
@@ -239,7 +239,7 @@ import { HAS_BOOKMARKS, APP_DOWNLOAD_URL } from '../shared/env.js';
       loaded = structuredClone(quickLinks);
       writeCache();
     } catch (e) {
-      toast('保存失败：' + (e.message || e));
+      toast(L('保存失败：', 'Couldn’t save: ') + (e.message || e));
       await loadQuick();
     }
   }
@@ -248,7 +248,7 @@ import { HAS_BOOKMARKS, APP_DOWNLOAD_URL } from '../shared/env.js';
     return `<a class="bk-tile" href="${esc(link.url)}" title="${esc(link.url)}" draggable="${inGroup ? 'false' : 'true'}" data-bk-idx="${idx}"${inGroup ? ' data-bk-in-group="1"' : ''}>
       <img src="${favicon(link.url, 64)}" alt="" loading="lazy" draggable="false">
       <span class="bk-t-title">${esc(displayTitle(link))}</span>
-      ${delBtn(inGroup ? '移出分组' : '删除')}
+      ${delBtn(inGroup ? L('移出分组', 'Remove from group') : L('删除', 'Delete'))}
     </a>`;
   }
   function groupTile(g, i) {
@@ -256,18 +256,21 @@ import { HAS_BOOKMARKS, APP_DOWNLOAD_URL } from '../shared/env.js';
     return `<div class="bk-tile is-group${openGroup === i ? ' is-open' : ''}" data-bk-idx="${i}" data-bk-group="${i}" title="${esc(g.name)}（${g.items.length}）">
       <div class="bk-collage">${collage}</div>
       <span class="bk-t-title">${esc(g.name)}</span>
-      ${delBtn('解散分组（成员放回顶层）')}
+      ${delBtn(L('解散分组（成员放回顶层）', 'Ungroup (items go back to the top level)'))}
     </div>`;
   }
   function renderQuick() {
     queueMicrotask(() => markAdded());
     if (searchEl.value.trim()) runSearch(); // 正在搜的结果跟着快捷书签变
     section.classList.toggle('bk-editing', editing);
-    editBtn.textContent = editing ? '完成' : '编辑';
+    editBtn.textContent = editing ? L('完成', 'Done') : L('编辑', 'Edit');
     if (openGroup >= 0 && !isGroup(quickLinks[openGroup])) openGroup = -1;
     if (!quickLinks.length) {
       // 下面没有「开着的网页」（只开着这一页）时换一句能照做的（style.css 按那一栏在不在显示其中一句）
-      quickEl.innerHTML = '<div class="bk-quick-empty">还没有快捷书签。<span class="bk-has-tabs">在下面「开着的网页」里点网页旁边的星星，就加进来了。</span><span class="bk-no-tabs">先开几个网页，再回到新标签页，在「开着的网页」里点网页旁边的星星，就加进来了。</span></div>';
+      quickEl.innerHTML = L(
+        '<div class="bk-quick-empty">还没有快捷书签。<span class="bk-has-tabs">在下面「开着的网页」里点网页旁边的星星，就加进来了。</span><span class="bk-no-tabs">先开几个网页，再回到新标签页，在「开着的网页」里点网页旁边的星星，就加进来了。</span></div>',
+        '<div class="bk-quick-empty">No quick links yet. <span class="bk-has-tabs">Click the star next to a page under “Open tabs” below to add it.</span><span class="bk-no-tabs">Open a few pages, come back to a new tab, and click the star next to a page under “Open tabs” to add it.</span></div>',
+      );
       groupRowEl.style.display = 'none';
       return;
     }
@@ -310,9 +313,9 @@ import { HAS_BOOKMARKS, APP_DOWNLOAD_URL } from '../shared/env.js';
     const s = await syncStatus();
     const app = `<a href="${APP_DOWNLOAD_URL}" target="_blank" rel="noopener">BookmarkKeeper App</a>`;
     const notes = {
-      local: ['iCloud云盘没有打开：快捷书签只保存在这台Mac上，不会同步到其他电脑。', false],
-      error: [`连不上${app}。请先从「应用程序」打开一次App。`, true],
-      chrome: s.lost ? [`连不上${app}，现在显示的是Chrome书签里的旧快捷书签。打开App检查一下。`, true] : null,
+      local: [L('iCloud云盘没有打开：快捷书签只保存在这台Mac上，不会同步到其他电脑。', 'iCloud Drive is off: quick links stay on this Mac and don’t sync to your other computers.'), false],
+      error: [L(`连不上${app}。请先从「应用程序」打开一次App。`, `Can’t reach ${app}. Open the app once from Applications.`), true],
+      chrome: s.lost ? [L(`连不上${app}，现在显示的是Chrome书签里的旧快捷书签。打开App检查一下。`, `Can’t reach ${app}; showing older quick links from Chrome bookmarks. Open the app to check.`), true] : null,
     };
     const note = notes[s.mode];
     syncNoteEl.hidden = !note;
@@ -323,7 +326,7 @@ import { HAS_BOOKMARKS, APP_DOWNLOAD_URL } from '../shared/env.js';
     // 只用 Chrome 书签同步时，顶部给个入口：装 App 后 Safari 也能用同一份快捷书签
     const tools = $('bkTools');
     if (s.mode === 'chrome' && !s.lost && tools && !tools.querySelector('[data-bk-app]')) {
-      tools.insertAdjacentHTML('afterbegin', `<a data-bk-app href="${APP_DOWNLOAD_URL}" target="_blank" rel="noopener" title="安装 Mac App 后，快捷书签经 iCloud 在 Chrome 和 Safari 之间同步">同步到 Safari</a>`);
+      tools.insertAdjacentHTML('afterbegin', `<a data-bk-app href="${APP_DOWNLOAD_URL}" target="_blank" rel="noopener" title="${L('安装 Mac App 后，快捷书签经 iCloud 在 Chrome 和 Safari 之间同步', 'With the Mac app installed, quick links sync between Chrome and Safari through iCloud')}">${L('同步到 Safari', 'Sync to Safari')}</a>`);
     }
   }
 
@@ -435,7 +438,7 @@ import { HAS_BOOKMARKS, APP_DOWNLOAD_URL } from '../shared/env.js';
     const src = quickLinks[dragIndex];
     const tgt = quickLinks[i];
     if (isGroup(tgt)) tgt.items.push(src);
-    else quickLinks[i] = { type: 'group', name: '分组', items: [tgt, src] };
+    else quickLinks[i] = { type: 'group', name: L('分组', 'Group'), items: [tgt, src] };
     quickLinks.splice(dragIndex, 1);
     if (openGroup > dragIndex) openGroup--;
     dragIndex = -1;
@@ -446,12 +449,12 @@ import { HAS_BOOKMARKS, APP_DOWNLOAD_URL } from '../shared/env.js';
   // ---- 「打开标签」卡片里的 ☆：把那个标签加入快捷书签（按钮由 app.js 渲染，data-action="quick-add-tab"）----
   const hasQuick = (url) => quickLinks.some((it) => (isGroup(it) ? it.items.some((l) => l.url === url) : it.url === url));
   async function addQuickFromTab(url, title) {
-    if (!url || !/^https?:/.test(url)) { toast('这种地址不能加入快捷书签'); return false; }
-    if (hasQuick(url)) { toast('已经在快捷书签里了'); return false; }
+    if (!url || !/^https?:/.test(url)) { toast(L('这种地址不能加入快捷书签', 'This address can’t be a quick link')); return false; }
+    if (hasQuick(url)) { toast(L('已经在快捷书签里了', 'Already in quick links')); return false; }
     quickLinks.push({ title: shortTitle(title, url), url });
     renderQuick();
     await saveQuick();
-    toast('已加入快捷书签');
+    toast(L('已加入快捷书签', 'Added to quick links'));
     return true;
   }
   document.addEventListener('click', async (e) => {
@@ -489,7 +492,7 @@ import { HAS_BOOKMARKS, APP_DOWNLOAD_URL } from '../shared/env.js';
   function renderCard(card, collapsed) {
     const extra = card.links.length - CHIP_LIMIT;
     const chips = card.links.map((b, i) => linkChip(b, i >= CHIP_LIMIT)).join('');
-    const more = extra > 0 ? `<button class="bk-more" data-bk-more="${esc(card.id)}">还有${extra}个</button>` : '';
+    const more = extra > 0 ? `<button class="bk-more" data-bk-more="${esc(card.id)}">${L(`还有${extra}个`, `${extra} more`)}</button>` : '';
     return `
       <div class="bk-card${collapsed.has(card.id) ? ' is-collapsed' : ''}" data-bk-id="${esc(card.id)}">
         <div class="mission-top" data-bk-toggle="${esc(card.id)}">
@@ -505,11 +508,11 @@ import { HAS_BOOKMARKS, APP_DOWNLOAD_URL } from '../shared/env.js';
       const cards = await collectFolders();
       const collapsed = new Set(lsGet(LS_COLLAPSED, []));
       const total = cards.reduce((s, c) => s + c.links.length, 0);
-      countEl.textContent = total ? `${total}个书签 · ${cards.length}个文件夹` : '';
-      foldersLabel.textContent = `全部文件夹（${cards.length}）`;
+      countEl.textContent = total ? L(`${total}个书签 · ${cards.length}个文件夹`, `${N(total, 'bookmark', 'bookmarks')} · ${N(cards.length, 'folder', 'folders')}`) : '';
+      foldersLabel.textContent = L(`全部文件夹（${cards.length}）`, `All folders (${cards.length})`);
       cardsEl.innerHTML = cards.length
         ? cards.map((c) => renderCard(c, collapsed)).join('')
-        : '<div class="bk-empty">还没有书签。</div>';
+        : `<div class="bk-empty">${L('还没有书签。', 'No bookmarks yet.')}</div>`;
       foldersRendered = true;
     } catch (err) {
       console.warn('[tab-out/bk] bookmarks unavailable:', err);
@@ -527,7 +530,7 @@ import { HAS_BOOKMARKS, APP_DOWNLOAD_URL } from '../shared/env.js';
     if (more) {
       const card = more.closest('.bk-card');
       const expanded = card.classList.toggle('is-expanded');
-      more.textContent = expanded ? '收起' : `还有${card.querySelectorAll('.bk-hidden').length}个`;
+      more.textContent = expanded ? L('收起', 'Show less') : L(`还有${card.querySelectorAll('.bk-hidden').length}个`, `${card.querySelectorAll('.bk-hidden').length} more`);
       return;
     }
     const toggle = e.target.closest('[data-bk-toggle]');

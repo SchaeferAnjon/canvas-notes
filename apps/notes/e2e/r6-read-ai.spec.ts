@@ -417,3 +417,56 @@ test('右栏地址栏打局域网地址（192.168.1.1、10.0.0.5:5000、nas.loca
     await run.close()
   }
 })
+
+// 上面那条在测试机挂过一次：打开的是 http://192.168.1.1/10.0.0.5:5000。不是拿上一页当底解析，是打的字接在了旧网址后面：
+// 网页刚报完换了网址、地址栏还没重画的那一下点进地址栏（全选），重画把字换成新网址、全选没了、光标在末尾，打的字就接上去了。
+// 这里让网页自己一次次跳走，网页报「换了网址」之后隔 0–4 个任务点进地址栏再打字，扫过那个空当（修之前 50 次里挂几次）
+test('网页正在跳转时点进地址栏打字：打的字替换整个网址，不接在旧网址后面', async () => {
+  const run = await launchCounted({ 'a.md': '# a\n' }, { ...tempHome() })
+  const { page } = run
+  const web = page.getByRole('complementary', { name: '网页' })
+  try {
+    await rail(page).getByRole('button', { name: '网页', exact: true }).click()
+    const addr = web.getByRole('textbox', { name: '网址' })
+    const mark = await netMark(run)
+    await addr.fill('192.168.1.1')
+    await addr.press('Enter')
+    await expect.poll(async () => (await netSince(run, mark)).join(' ')).toContain('GET http://192.168.1.1/ HTTP/1.1')
+    const wrong: string[] = []
+    for (let i = 0; i < 50; i++) {
+      const focused = page.evaluate((hops) => {
+        const w = document.querySelector('webview.on')!
+        const input = document.querySelector<HTMLInputElement>('input[aria-label="网址"]')!
+        return new Promise<void>((done) => {
+          const on = () => {
+            w.removeEventListener('did-navigate', on)
+            const ch = new MessageChannel()
+            let n = hops
+            ch.port1.onmessage = () => {
+              if (n-- > 0) return ch.port2.postMessage(0)
+              // 和 Playwright 的 fill、人点进去一样：先全选再拿焦点
+              input.select()
+              input.focus()
+              done()
+            }
+            ch.port2.postMessage(0)
+          }
+          w.addEventListener('did-navigate', on)
+        })
+      }, i % 5)
+      await run.app.evaluate(({ webContents }, i) => {
+        void webContents.getAllWebContents().find((x) => x.getType() === 'webview')!.loadURL(`http://10.0.${i}.1/`).catch(() => undefined)
+      }, i)
+      await focused
+      await page.keyboard.insertText('nas.local')
+      const v = await addr.inputValue()
+      if (v !== 'nas.local') wrong.push(`第 ${i + 1} 次：${v}`)
+      await addr.press('Escape')
+      await addr.press('Escape')
+      await expect(addr).not.toBeFocused()
+    }
+    expect(wrong).toEqual([])
+  } finally {
+    await run.close()
+  }
+})

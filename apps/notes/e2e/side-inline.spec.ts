@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { dirname, join } from 'node:path'
 import electronPath from 'electron'
-import { gitStatus, launch, openAi, openNote, pane, rail, tabOn, waitSaved, widenRight, rmRoot } from './app'
+import { gitStatus, launch, openAi, openNote, pane, rail, tabOn, waitSaved, widenRight, rmRoot, sendButton } from './app'
 import { LECTURE } from './fixtures/pdf'
 
 const PDF = '课程/线代/第3讲.pdf'
@@ -324,7 +324,7 @@ test('AI 对话：回答里选一句也能「问这句」，就地展开、主�
     await ta.press('Enter')
     const msg = ai.getByTestId('ai-msg').last()
     await expect(msg.locator('.txt')).toContainText('周三开始每天早上跑步', { timeout: 15_000 })
-    await expect(ai.getByRole('button', { name: '发送' })).toBeVisible()
+    await expect(sendButton(ai)).toBeVisible()
     const txt = msg.locator('.txt')
 
     // 选一句：同一个小框（不再是「引用 · 拷贝」那条黑胶囊）

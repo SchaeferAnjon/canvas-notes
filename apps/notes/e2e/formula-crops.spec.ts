@@ -2,7 +2,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { launch, openAi, tabOn } from './app'
+import { launch, openAi, tabOn, sendButton } from './app'
 import { FORMULA_PDF } from './fixtures/pdf'
 import { shotPart, shotTone } from './shots'
 
@@ -20,7 +20,7 @@ async function ask(page: Page, text: string, n: number) {
   await box(page).press('Enter')
   await expect(msgs(page)).toHaveCount(n, { timeout: 15_000 })
   await expect(msgs(page).last().locator('.txt')).not.toBeEmpty()
-  await expect(ai(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 15_000 })
+  await expect(sendButton(ai(page))).toBeVisible({ timeout: 15_000 })
 }
 
 test('问「公式 (1) 是什么」：第 1 页没有，去第 2 页找到公式 (1) 那块截图带给 AI，回答头写「看了公式图」；不问公式的接着问不带', async () => {

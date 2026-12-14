@@ -284,6 +284,13 @@ export async function starItem(page: Page) {
 export const aiEntry = (page: Page) => page.locator('button.ai-fab, button.ai-corner')
 
 /**
+ * AI 问框的发送键（AI 对话、读 PDF、旁支、白板里的问框都是 @cn/ai-chat 那一颗），scope 是它所在的那一栏。
+ * 要精确名字：AI 在答、框里有字时还有「立即发送」「更多发送选项」两颗，名字里也有「发送」，按包含找会撞名、当场报错（task-7nt4e）。
+ * 它看得见就是 AI 没在答
+ */
+export const sendButton = (scope: Page | Locator) => scope.getByRole('button', { name: '发送', exact: true })
+
+/**
  * 让右栏 AI 那一格露出来（和点 AI 的入口一样）：已经露着就不点；没开、开在网页后面都点一下，等入口变成按下。
  * 认入口的 aria-pressed，不按名字找「收起 AI」（task-d5lwr：AI 开在网页后面时标签上的 × 也叫它，会以为已经露出来）。
  * AI 只住右栏以后（第 2a 段）打开 PDF 不再自己把 AI 打开，开关记在本机，重开软件照旧
@@ -358,6 +365,82 @@ export async function webAboveAi(page: Page, view = 'web') {
   await expect(page.getByTestId('drop-mark')).toHaveText('移到上半')
   await page.mouse.up()
   await expect(page.locator('.dgrp')).toHaveCount(2)
+}
+
+/**
+ * 网页里一处（code 是网页里取那个元素的表达式）的中心，换成窗口坐标，给 page.mouse 真点。
+ * 两头分开量（<webview> 在窗口里的框、元素在网页里的框）再相加，只有两头对得上才准：网页是另一个进程，那一栏刚藏起来又露出来、
+ * 挪到上半、拉宽以后，网页里的视口大小是后到的（量过：AI 盖住网页那一栏时 <webview> 已经 0×0，网页里还是 500×758）。
+ * 所以一直量到：网页的视口和 <webview> 一样大（按网页缩放折算）、那一处在视口里、网页里那一点上就是它、窗口里那一点上就是这个网页
+ * （不是地址栏那一排、竖排标签条这些盖着的或挨着的东西），再给坐标；对不上就照实说哪一样没对上（task-7nt4e）
+ */
+export async function webPoint(page: Page, code: string, webview = '.right.web webview.on'): Promise<{ x: number; y: number }> {
+  let got: { x: number; y: number } | null = null
+  const probe = async () => {
+    const r = await page.evaluate(
+      async ([sel, c]) => {
+        const w = document.querySelector(sel!) as (HTMLElement & { executeJavaScript(c: string): Promise<unknown> }) | null
+        if (!w) return { why: `没有 ${sel}` }
+        const g = (await w.executeJavaScript(`(() => {
+          const el = (${c})
+          if (!el) return null
+          const r = el.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2
+          let at = document.elementFromPoint(x, y)
+          while (at && at.shadowRoot) { const inner = at.shadowRoot.elementFromPoint(x, y); if (!inner || inner === at) break; at = inner }
+          return { x, y, w: innerWidth, h: innerHeight, dpr: devicePixelRatio, on: !!at && (at === el || el.contains(at)), at: at ? at.tagName + (at.id ? '#' + at.id : '') : '' }
+        })()`)) as { x: number; y: number; w: number; h: number; dpr: number; on: boolean; at: string } | null
+        if (!g) return { why: '网页里找不到那一处' }
+        const b = w.getBoundingClientRect()
+        // 网页缩放不是 100% 时网页里的 1px 不是窗口里的 1px
+        const k = g.dpr / devicePixelRatio
+        if (Math.abs(g.w * k - b.width) > 1 || Math.abs(g.h * k - b.height) > 1) return { why: `网页视口 ${Math.round(g.w * k)}×${Math.round(g.h * k)}，<webview> ${Math.round(b.width)}×${Math.round(b.height)}` }
+        if (g.x < 0 || g.y < 0 || g.x > g.w || g.y > g.h) return { why: `那一处在视口外（${Math.round(g.x)}, ${Math.round(g.y)}）` }
+        if (!g.on) return { why: `网页里那一点上是 ${g.at}` }
+        const x = b.x + g.x * k
+        const y = b.y + g.y * k
+        const top = document.elementFromPoint(x, y)
+        if (top !== w) return { why: `窗口里那一点上是 ${top ? top.tagName + '.' + [...top.classList].join('.') : '空'}` }
+        return { x, y }
+      },
+      [webview, code] as const,
+    )
+    if ('why' in r) return r.why
+    got = r
+    return 'ok'
+  }
+  await expect.poll(probe, { message: '网页里那一处量得准、点得到' }).toBe('ok')
+  return got!
+}
+
+/**
+ * 真点网页里的一处（code 同 webPoint）。坐标量准了还不够：测试窗口不上屏，浏览器「窗口里这一点归哪个网页」的命中区不跟着每一帧刷新，
+ * 网页刚挂上、刚挪过地方、刚露出来的那一会儿，点下去的鼠标落在软件窗口的 <webview> 元素上，网页里一下也没收到
+ * （量过：40 次里 2 次，软件窗口收到 pointerdown、mousedown、click，网页里什么都没有，或者只收到 mouseup；task-7nt4e）。
+ * 所以先把鼠标挪到那一点，挪到网页里真收到了鼠标移动，再点
+ */
+export async function webClick(page: Page, code: string, webview = '.right.web webview.on') {
+  const p = await webPoint(page, code, webview)
+  const moves = () =>
+    page.evaluate(
+      ([sel]) =>
+        (document.querySelector(sel!) as unknown as { executeJavaScript(c: string): Promise<number> }).executeJavaScript(
+          `(() => { if (!window.__e2eMoves) { window.__e2eMoves = 1; addEventListener('pointermove', () => window.__e2eMoves++, true) } return window.__e2eMoves })()`,
+        ),
+      [webview] as const,
+    )
+  let n = 0
+  await expect
+    .poll(
+      async () => {
+        const before = await moves()
+        // 每次挪一个像素，浏览器才发一次移动
+        await page.mouse.move(p.x + (n++ % 2), p.y)
+        return (await moves()) > before
+      },
+      { message: '网页里收到了鼠标（窗口里这一点的点击会进网页）' },
+    )
+    .toBe(true)
+  await page.mouse.click(p.x, p.y)
 }
 
 /**
@@ -575,5 +658,44 @@ export async function toggleTranslate(page: Page) {
   if (!was) {
     await page.keyboard.press('Escape')
     await expect(menu).toHaveCount(0)
+  }
+}
+
+/** watchShown 记的一条：at 是界面里的 Date.now()（和测试进程同一个钟），text 是那时看得见的那一个的字，null 是没了 */
+export interface Shown {
+  at: number
+  text: string | null
+}
+
+/**
+ * 会自己收的东西（按键弹的缩放小框 1.5 秒、「已拷贝」1.5 秒、设置里闪一下的那一行 1.6 秒、跳过去闪一下的卡片 2 秒）：
+ * 动作之前先挂上，之后随时查它出现过没有、写的什么、什么时候没的（task-7nt4e）。
+ * 别等完网页比例、剪贴板、标签这些再用 toBeVisible / toHaveClass 去看它：机器一忙，前面几步就过了 1.5 秒，它已经收了；
+ * Playwright 每次看也隔 100 到 1000 毫秒，它能在两次之间出现又收掉。这里在界面里挂 MutationObserver，DOM 一变当场看一眼
+ * （和界面同一条线程，界面再忙也是先记下、再收），所以不管测试这边慢多少都漏不掉。
+ * selector 认第一个看得见的（visibility: hidden 的不算，弹层摆好位置以前是藏着的）；它出现、字变了、没了各记一条
+ */
+export async function watchShown(page: Page, selector: string) {
+  const key = await page.evaluate((sel) => {
+    const w = window as unknown as { cnShown?: Shown[][] }
+    const log: Shown[] = []
+    ;(w.cnShown ??= []).push(log)
+    let last: string | null | undefined
+    const look = () => {
+      const el = [...document.querySelectorAll<HTMLElement>(sel)].find((e) => e.checkVisibility({ visibilityProperty: true }))
+      const text = el ? (el.textContent ?? '').trim() : null
+      if (text !== last) log.push({ at: Date.now(), text }), (last = text)
+    }
+    look()
+    new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true })
+    return w.cnShown.length - 1
+  }, selector)
+  const log = () => page.evaluate((k) => (window as unknown as { cnShown: Shown[][] }).cnShown[k]!, key)
+  return {
+    log,
+    /** 出现过的字，依次（同一次出现里字变了也算一条） */
+    texts: async () => (await log()).flatMap((s) => (s.text === null ? [] : [s.text])),
+    /** 出现过没有 */
+    seen: async () => (await log()).some((s) => s.text !== null),
   }
 }

@@ -175,7 +175,7 @@ test('收件箱空着不放整理收件箱；收件箱页说有几条；读 PDF 
     await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('打开收件箱')
     await page.getByRole('dialog', { name: '搜索和命令' }).getByRole('option').filter({ hasText: /^打开收件箱/ }).first().click()
     await page.keyboard.press('Meta+j')
-    await expect(greet(page).locator('p')).toHaveText('收件箱里有1条，要分一分吗？')
+    await expect(greet(page).locator('p')).toHaveText('收件箱里有 1 条，要分一分吗？')
     await expect(chips(page)).toHaveText(['整理收件箱', '找重复', '现在梦游'])
 
     // 读 PDF：同一种问候，快捷命令是「问这一页」（前面是引擎标志）

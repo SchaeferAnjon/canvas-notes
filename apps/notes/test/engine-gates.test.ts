@@ -73,12 +73,18 @@ async function turn(id: Engine3, v: ReturnType<typeof vault>, out: string, answe
   }
 }
 
-/** 各家要问的那几下（stepDanger 的说法，和 Claude Code 一样） */
-const ASKED: Record<Engine3, string[]> = {
-  codex: ['delete 等你点头：删除 rm junk.txt', 'push 等你点头：推送 git push origin main'],
-  // 长的那一句截到 48 个字（stepDanger 的 cut），整行命令在步骤行的代码那一段
-  gemini: ['delete 等你点头：删除 rm junk.txt', 'push 等你点头：推送 git push origin main', expect.stringMatching(/^outside 等你点头：运行 cd .+ && …$/)],
-  opencode: ['delete 等你点头：删除 rm junk.txt', 'push 等你点头：推送 git push origin main', expect.stringMatching(/^outside 等你点头：改库外的文件 ~\/cn-gates-outside-\w+\/x\.txt$/), expect.stringMatching(/^outside 等你点头：运行 cp a\.txt \/Users\/.+…$/)],
+/**
+ * 各家要问的那几下（stepDanger 的说法，和 Claude Code 一样）。库外的文件夹在家目录下，命令里带着它的全路径，
+ * 长的那一句截到 48 个字（stepDanger 的 cut，整行命令在步骤行的代码那一段）：截在哪随家目录长短变（/Users/apple 比 /Users/schaefer 短 3 个字，
+ * 测试机上多露出「tou」），所以照这次的路径算出整句再截，不写死截出来的样子（task-7nt4e）
+ */
+const clip = (s: string) => (s.length > 48 ? s.slice(0, 48) + '…' : s)
+const ASKED = (id: Engine3, out: string): string[] => {
+  const shared = ['delete 等你点头：删除 rm junk.txt', 'push 等你点头：推送 git push origin main']
+  const label = (s: string) => s.split(out).join('库外')
+  if (id === 'codex') return shared
+  if (id === 'gemini') return [...shared, label(`outside 等你点头：运行 ${clip(`cd ${out} && touch y.txt`)}`)]
+  return [...shared, label(`outside 等你点头：改库外的文件 ${clip('~' + out.slice(homedir().length) + '/x.txt')}`), label(`outside 等你点头：运行 ${clip(`cp a.txt ${out}/y.txt`)}`)]
 }
 
 describe.each(['codex', 'gemini', 'opencode'] as const)('%s 全能模式的每一步过 stepDanger', (id) => {
@@ -86,7 +92,7 @@ describe.each(['codex', 'gemini', 'opencode'] as const)('%s 全能模式的每�
     const v = vault()
     const out = outside()
     const r = await turn(id, v, out, () => false)
-    expect(r.asks.map((a) => `${a.kind} ${a.label}`)).toEqual(ASKED[id])
+    expect(r.asks.map((a) => `${a.kind} ${a.label}`)).toEqual(ASKED(id, out))
     // 问的那一行和步骤行同一个 id（「这一轮-这一步」）
     expect(r.asks[0]!.id).toMatch(/^7-./)
     expect(r.text).toMatch(/ls -1 做了/)
@@ -102,7 +108,7 @@ describe.each(['codex', 'gemini', 'opencode'] as const)('%s 全能模式的每�
     const v = vault()
     const out = outside()
     const r = await turn(id, v, out, (kind) => kind !== 'outside')
-    expect(r.asks).toHaveLength(ASKED[id].length)
+    expect(r.asks).toHaveLength(ASKED(id, out).length)
     expect(existsSync(join(v.dir, 'junk.txt'))).toBe(false)
     expect(v.pushed()).toBe(true)
     expect(existsSync(out)).toBe(false)

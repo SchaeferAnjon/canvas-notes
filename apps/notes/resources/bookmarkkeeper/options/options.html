@@ -2,34 +2,34 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <title>书签管家 · 设置</title>
+  <title data-en="BookmarkKeeper · Settings">书签管家 · 设置</title>
   <link rel="stylesheet" href="options.css" />
 </head>
 <body>
   <main>
-    <h1>⚙️ 设置</h1>
+    <h1 data-en="⚙️ Settings">⚙️ 设置</h1>
 
     <section class="card">
-      <h2>AI 模型（用于智能整理书签）</h2>
-      <p class="hint">API Key 仅保存在本机浏览器（chrome.storage.local），不会同步或上传到任何第三方，仅在调用你所选模型官方接口时使用。</p>
+      <h2 data-en="AI model (for organizing bookmarks)">AI 模型（用于智能整理书签）</h2>
+      <p class="hint" data-en="The API key stays in this browser on this Mac (chrome.storage.local). It is never synced or uploaded anywhere; it is only sent to the official API of the provider you pick.">API Key 仅保存在本机浏览器（chrome.storage.local），不会同步或上传到任何第三方，仅在调用你所选模型官方接口时使用。</p>
 
       <label class="field">
-        <span>服务商</span>
+        <span data-en="Provider">服务商</span>
         <select id="provider">
-          <option value="zhipu">智谱 GLM（按量付费）</option>
-          <option value="zhipu-coding">智谱 Coding Plan（订阅套餐）</option>
+          <option value="zhipu" data-en="Zhipu GLM (pay as you go)">智谱 GLM（按量付费）</option>
+          <option value="zhipu-coding" data-en="Zhipu Coding Plan (subscription)">智谱 Coding Plan（订阅套餐）</option>
           <option value="deepseek">DeepSeek</option>
-          <option value="custom">自定义（OpenAI 兼容接口）</option>
+          <option value="custom" data-en="Custom (OpenAI-compatible)">自定义（OpenAI 兼容接口）</option>
         </select>
       </label>
 
       <label class="field">
-        <span>API 地址</span>
+        <span data-en="API address">API 地址</span>
         <input id="baseUrl" type="url" placeholder="https://…" />
       </label>
 
       <label class="field">
-        <span>模型名称</span>
+        <span data-en="Model">模型名称</span>
         <input id="model" type="text" placeholder="glm-5.3-flash / deepseek-chat" />
       </label>
 
@@ -37,40 +37,41 @@
         <span>API Key</span>
         <span class="key-row">
           <input id="apiKey" type="password" placeholder="sk-…" autocomplete="off" />
-          <button id="toggle-key" class="btn small" type="button">显示</button>
+          <button id="toggle-key" class="btn small" type="button" data-en="Show">显示</button>
         </span>
       </label>
       <p class="hint" id="key-help"></p>
 
       <div class="actions">
-        <button id="save" class="btn primary">保存</button>
-        <button id="test" class="btn">测试连接</button>
+        <button id="save" class="btn primary" data-en="Save">保存</button>
+        <button id="test" class="btn" data-en="Test connection">测试连接</button>
         <span id="status" class="status"></span>
       </div>
     </section>
     <section class="card">
-      <h2>快捷书签同步</h2>
-      <p class="hint" id="sync-state">检测中…</p>
+      <h2 data-en="Quick link sync">快捷书签同步</h2>
+      <p class="hint" id="sync-state" data-en="Checking…">检测中…</p>
     </section>
     <section class="card">
-      <h2>备份与迁移</h2>
-      <p class="hint">「稍后再看」列表和 AI 配置只存在这个扩展里。从开发版换成应用商店版（或反过来）时扩展 ID 会变，新扩展读不到旧数据：先在旧版点「导出」，再到新版点「导入」。快捷书签存在 iCloud 或 Chrome 书签里，不需要导出。</p>
+      <h2 data-en="Backup and transfer">备份与迁移</h2>
+      <p class="hint" data-en="The “Saved for later” list and AI settings live only in this extension. Switching between the developer build and the store build changes the extension ID, so the new one can’t read the old data: click “Export” in the old one, then “Import” in the new one. Quick links live in iCloud or Chrome bookmarks and need no export.">「稍后再看」列表和 AI 配置只存在这个扩展里。从开发版换成应用商店版（或反过来）时扩展 ID 会变，新扩展读不到旧数据：先在旧版点「导出」，再到新版点「导入」。快捷书签存在 iCloud 或 Chrome 书签里，不需要导出。</p>
       <div class="actions">
-        <button id="export" class="btn">导出</button>
-        <button id="import" class="btn">导入</button>
+        <button id="export" class="btn" data-en="Export">导出</button>
+        <button id="import" class="btn" data-en="Import">导入</button>
         <input id="import-file" type="file" accept="application/json,.json" hidden />
         <span id="backup-status" class="status"></span>
       </div>
     </section>
     <section class="card" id="dev-card" hidden>
-      <h2>开发</h2>
+      <h2 data-en="Development">开发</h2>
       <label class="check">
         <input id="hotReload" type="checkbox" />
-        <span>源码热重载（1 小时后自动关闭）</span>
+        <span data-en="Hot reload source (turns off after 1 hour)">源码热重载（1 小时后自动关闭）</span>
       </label>
-      <p class="hint">开启后每 2 秒比对源文件，变化即自动重载扩展。常驻会拖慢弹窗打开，所以只在改代码时开，到期自动关；<span id="hotReloadState"></span></p>
+      <p class="hint" data-en="When on, source files are compared every 2 seconds and the extension reloads on changes. It slows down popups, so turn it on only while editing code; it turns off by itself. &lt;span id=&quot;hotReloadState&quot;&gt;&lt;/span&gt;">开启后每 2 秒比对源文件，变化即自动重载扩展。常驻会拖慢弹窗打开，所以只在改代码时开，到期自动关；<span id="hotReloadState"></span></p>
     </section>
   </main>
+  <script src="../shared/i18n.js"></script>
   <script type="module" src="options.js"></script>
 </body>
 </html>

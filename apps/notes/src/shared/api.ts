@@ -10,6 +10,7 @@ import type { NoteTarget } from './ai-note'
 import type { ApiId, LocalId } from '@cn/ai-engines/shared'
 import type { AppSettings, SettingsPatch } from './appearance'
 import type { ThemeFile } from './vscode-theme'
+import type { FileWhere } from './locate-file'
 import type { HomeConfig } from './home'
 import type { ConflictKind, ConflictSide } from '@cn/format'
 import type { NoteKind } from './layout'
@@ -364,6 +365,10 @@ export interface CnApi {
   chooseVault(): Promise<VaultInfo | null>
   listNotes(): Promise<NoteFile[]>
   readNote(path: string): Promise<OpenedNote>
+  /** 打开的文件（笔记、PDF、HTML）不在了：移到哪了，还是没有、新建时建在哪（task-a7qv9） */
+  locateFile(path: string): Promise<FileWhere>
+  /** 新建 PDF 的配对笔记（一篇 PDF 只有一篇笔记）：已经有就给那一篇；created 是这次新建的（task-a7qv9） */
+  createPairedNote(pdf: string): Promise<{ path: string; created: boolean }>
   /** 只在磁盘上还是 base 时写；否则把磁盘上的文字还回来 */
   writeNote(path: string, text: string, base: string): Promise<WriteResult>
   /** 把冲突的那一版另存一份，返回新文件的相对路径 */
@@ -382,6 +387,8 @@ export interface CnApi {
   createBoard(folder: string, name: string, parent?: string): Promise<string>
   /** 移到废纸篓（Git 里也算删除，能从历史找回） */
   trashNote(path: string): Promise<void>
+  /** 一篇上有什么（字、手写、贴纸胶带、图片、嵌入物，@cn/format noteContent）；不在了是 null。「是不是空的」只看它（task-7e7ls） */
+  noteContent(path: string): Promise<import('@cn/format').NoteContent | null>
   /** PDF、HTML、图片这些（不是笔记）移到废纸篓，当场单独一次提交（历史里能撤回） */
   trashFiles(paths: string[]): Promise<void>
   /** 速记：一句话进收件箱，返回新文件路径 */
@@ -572,7 +579,7 @@ export interface CnApi {
   /** own：软件自己挪的（梦游收下、撤回），不是在外面改的 */
   onNoteRenamed(cb: (from: string, to: string, own: boolean) => void): () => void
   /** canvas-notes://open?file=<笔记>.md&line=N（画布今日「打开笔记，到这一行」）：打开这一篇、到第 N 行 */
-  onOpenNoteAt(cb: (a: { file: string; line?: number; folder?: boolean }) => void): () => void
+  onOpenNoteAt(cb: (a: { file: string; line?: number; folder?: boolean; create?: boolean }) => void): () => void
   /** 文件增删 */
   onFilesChanged(cb: () => void): () => void
   /** 同步开始、走到下一步、推送传了一截、结束（GitState.syncing 变了） */
@@ -656,6 +663,11 @@ export interface CnApi {
   /** 跑一轮对话：AI 能用工具操纵网页、白板、文档；字和工具步骤从 onAiEvent 边做边来 */
   aiTurn(req: TurnRequest): Promise<TurnResult>
   aiTurnStop(id: number): Promise<void>
+  /**
+   * AI 干活时立即发送（task-irkps）：这一句交给编号 id 那一问（AI 对话、旁支、读 PDF 用各自的编号，读 PDF 是负的），AI 做完这一步就读到；
+   * 返回 false：这一问已经结束、或这家只能排队，界面照旧排队。读到了、没来得及交出去的从那一问的事件里报（mid-seen、mid-back）
+   */
+  aiTurnInterject(id: number, mid: { id: string; text: string; mats?: import('@cn/ai-chat/materials').Material[] }): Promise<boolean>
   /** AI 输入框里粘贴 / 拖进来的图：存进软件设置目录，返回名字（发问时带上，界面用 cn-file://app/pasted/<名字> 显示） */
   aiPaste(bytes: Uint8Array, mime: string): Promise<string>
   /** 输入框底行「+」加图：系统选图框（最多 room 张），选的存进 pasted/；返回名字和原来的文件名，取消是空的 */

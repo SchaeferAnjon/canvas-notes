@@ -4,6 +4,7 @@
  * 软件里没有「怎么称呼你」，问候不带名字（提交署名是给 Git 用的，不拿来打招呼）。
  */
 import type { CodiconName } from '@cn/design'
+import { t } from '../shared/i18n'
 import { bookName } from './ai-place'
 import type { Tab } from './tabs'
 
@@ -25,30 +26,30 @@ export function shortTitle(title: string): string {
 export function askLine(tab: Tab | null, o: { board: boolean; inbox: number; label: string }): string {
   switch (tab?.type) {
     case 'note':
-      return o.board ? `要对白板《${shortTitle(o.label)}》做点什么？` : `要对《${shortTitle(o.label)}》做点什么？`
+      return o.board ? t('要对白板《{name}》做点什么？', { name: shortTitle(o.label) }) : t('要对《{name}》做点什么？', { name: shortTitle(o.label) })
     case 'folder':
     case 'topic':
-      return `要对「${o.label}」做点什么？`
+      return t('要对「{name}」做点什么？', { name: o.label })
     case 'inbox':
-      return o.inbox ? `收件箱里有${o.inbox}条，要分一分吗？` : '收件箱是空的，想做点什么？'
+      return o.inbox ? t('收件箱里有 {n} 条，要分一分吗？', { n: o.inbox }) : t('收件箱是空的，想做点什么？')
     case 'home':
-      return '今天想整理点什么？'
+      return t('今天想整理点什么？')
     case 'web':
     case 'webread':
-      return `要对《${shortTitle(o.label)}》做点什么？`
+      return t('要对《{name}》做点什么？', { name: shortTitle(o.label) })
     case 'pdf':
     case 'html':
       return readAsk(o.label)
     default:
-      return '想做点什么？'
+      return t('想做点什么？')
   }
 }
 
 /** 读 PDF、HTML 的那一格（名字去掉 .pdf） */
-export const readAsk = (label: string) => `要问《${shortTitle(label.replace(/\.(pdf|html?)$/i, ''))}》哪里？框一块就能问。`
+export const readAsk = (label: string) => t('要问《{name}》哪里？框一块就能问。', { name: shortTitle(label.replace(/\.(pdf|html?)$/i, '')) })
 
 /** 右栏网页那一处：写网页标题（「2.2. 数据预处理」，去掉「 — 书名」那截），网页上选一段、按住 ⌘ 框一块都能问 */
-export const webAsk = (title: string) => `要问《${shortTitle(title)}》哪里？选一段或框一块就能问。`
+export const webAsk = (title: string) => t('要问《{name}》哪里？选一段或框一块就能问。', { name: shortTitle(title) })
 
 /** 一排最多几颗（放不下的收进「⋯」） */
 const MOST = 4

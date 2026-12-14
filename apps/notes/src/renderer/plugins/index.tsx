@@ -175,7 +175,7 @@ export function usePluginEntries(cur: { webOpen: boolean; url: string | null }, 
     if (!i.enabled || !i.entry) return []
     const t = entryTarget(i.entry)
     const on = cur.webOpen && !!cur.url?.startsWith(t.reuse)
-    return [{ id: `plugin-${i.id}`, label: i.entry.name, icon: i.entry.icon as CodiconName, on, onClick: () => (on ? act.close() : act.open(t.url, t.reuse)) }]
+    return [{ id: `plugin-${i.id}`, label: tNow(i.entry.name), icon: i.entry.icon as CodiconName, on, onClick: () => (on ? act.close() : act.open(t.url, t.reuse)) }]
   })
 }
 
@@ -253,8 +253,8 @@ function PopupShell({ p, page, onClose }: { p: RendererPlugin; page: WebPage | n
       const el = ref.current
       const box = el?.closest<HTMLElement>('.right.web')
       if (!el || !box) return
-      // 图标露着就贴着它；收进拼图（放不下）时贴着拼图，再不行贴着「⋯」（下一行的「更多」是认按钮的名字，不翻）
-      const icon = [`.wactions [data-plugin="${CSS.escape(p.id)}"]`, '.wactions .puz', '.rhead [aria-label="更多"]'].map((s) => box.querySelector<HTMLElement>(s)).find((x) => x && x.offsetWidth > 0)
+      // 图标露着就贴着它；收进拼图（放不下）时贴着拼图，再不行贴着「⋯」（认 data-more，名字跟界面语言变）
+      const icon = [`.wactions [data-plugin="${CSS.escape(p.id)}"]`, '.wactions .puz', '.wrow [data-more]'].map((s) => box.querySelector<HTMLElement>(s)).find((x) => x && x.offsetWidth > 0)
       // 框是网页那一格：竖排标签条右边（pop-place 的 webCellLeft，和视频条上的弹层同一条规矩），小窗不压在标签条上；
       // 那一格放不下 340 宽的小窗时退到整个右栏，盖在标签条上面（小窗的层级比标签条高）
       const r = box.getBoundingClientRect()
@@ -409,7 +409,7 @@ export function BuiltinPlugins(props: { filter: 'all' | 'notes' | 'web'; query: 
 
 /**
  * 插件页「本地加载」一组（开发者模式下「加载已解压的插件」装的，核心线的插件表 source 'folder'）：同「画布笔记自带」的卡片，
- * 名字后面「本地加载」、版本；在画布笔记里面运行的（受信任的插件）多一块橙色小标；自动停用的写原因；底下「重新加载」「移除」、放在哪、开关。
+ * 名字后面「本地加载」、版本；在画布笔记里面运行的（受信任的插件）多一块橙色小标；自动停用的写原因；底下「重新载入」「移除」、放在哪、开关。
  * 开发者模式关着时、一个都没有时不画
  */
 export function FolderPlugins(props: { filter: 'all' | 'notes' | 'web'; query: string; dev: boolean; onNotice(t: string): void }) {
@@ -461,8 +461,8 @@ export function FolderPlugins(props: { filter: 'all' | 'notes' | 'web'; query: s
                 </div>
               </div>
               <div className="wxp-ft">
-                <button type="button" className="btn btn-ghost btn-sm" aria-label={t('重新加载 {name}', { name: r.name })} onClick={() => run(async () => setRows(await window.cnPluginSpec.reload(r.id)))}>
-                  {t('重新加载')}
+                <button type="button" className="btn btn-ghost btn-sm" aria-label={t('重新载入 {name}', { name: r.name })} onClick={() => run(async () => setRows(await window.cnPluginSpec.reload(r.id)))}>
+                  {t('重新载入')}
                 </button>
                 <button type="button" className="btn btn-ghost btn-sm" aria-label={t('移除 {name}', { name: r.name })} onClick={() => run(async () => setRows(await window.cnPluginSpec.remove(r.id)))}>
                   {t('移除')}

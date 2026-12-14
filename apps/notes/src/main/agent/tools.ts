@@ -6,12 +6,16 @@
  * 全能模式下命令行自己的工具（跑命令、写文件、上网搜……）的步骤行也在这里写成人话（stepLabel）。
  */
 import { type AiWrote, isBoardDoc, wrapInsert } from '@cn/format'
+import { realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
-import type { AgentContext, WebRisk } from '../../shared/agent'
+import type { AgentContext, AskRisk, WebRisk } from '../../shared/agent'
 import { type ActTally, changedParas } from '../../shared/ai-act'
 import type { NoteFile } from '../../shared/api'
 import { titleOf } from '../../shared/layout'
 import * as ops from './board-ops'
+import { inkSummary, inkThumb } from './board-ink'
+import { unreadableSaid } from './content-gate'
+import type { NoteContentAt } from '../note-content'
 import type { ToolResult, ToolSpec } from './mcp-server'
 import { WEB_PAGE_IDS, type WebPageId } from '../../shared/web-pages'
 import { keyName, parseKeys } from './web-keys'
@@ -84,6 +88,8 @@ export interface ToolHost {
   context(): Promise<AgentContext>
   listNotes(): Promise<NoteFile[]>
   readNote(path: string): Promise<string>
+  /** 一篇上有什么（字、手写、图片、嵌入物，main/note-content.ts）和手写原文；这篇不在了是 null */
+  content?(path: string): Promise<{ c: NoteContentAt; ink: string } | null>
   /** AI 对话里：AI 往笔记里新加的一段包成 [!ai] 块时头上写的（task-dtc34）；读 PDF 里没有 */
   wrote?: AiWrote
   /**
@@ -137,7 +143,13 @@ export interface ToolHost {
     folders(): Promise<string[]>
     create(folder: unknown, title: unknown, text: unknown): Promise<string>
     rename(path: unknown, name: unknown): Promise<{ from: string; to: string; folder: boolean; relinked: string[] }>
-    move(path: unknown, folder: unknown): Promise<{ from: string; to: string; folder: boolean; relinked: string[]; with?: { from: string; to: string }[] }>
+    /**
+     * 挪一张清单（一样也是一张）：和文件树拖、右键「移到…」同一套（vault-ops.ts 的 movePaths）。一轮要挪 6 样或更多时先问用户（MoveAsk）；
+     * confirmed：用户看过同一张清单、回话同意了
+     */
+    move(list: { path: unknown; folder: unknown }[], confirmed: boolean): Promise<MoveDone | MoveAsk>
+    /** 库里不是笔记的文件（PDF、HTML、图片……；附件/ 里的不列），给 notes_list */
+    files(): Promise<string[]>
     trash(path: unknown): Promise<{ path: string; folder: boolean; files: number; images: number; kept: number }>
     mkdir(parent: unknown, name: unknown): Promise<string>
   }
@@ -145,11 +157,22 @@ export interface ToolHost {
 
 type Args = Record<string, unknown>
 
+/** 挪好了：每一样从哪到哪（跟着挪的数据库记录文件夹带 with、挂着的读 PDF 笔记和可视化带 hung），链接跟着改了的笔记 */
+export interface MoveDone {
+  moves: { from: string; to: string; folder: boolean; with?: string; hung?: string }[]
+  relinked: string[]
+}
+/** 一轮要挪的到了 6 样，什么都没挪：回给 AI 的是先问的那句，步骤行写 label */
+export interface MoveAsk {
+  ask: string
+  label: string
+}
+
 interface Tool extends ToolSpec {
   /** 浮窗里显示的一句话 */
   label(args: Args): string
   /** 回给 AI 的话；label：做完以后步骤行换成这句（改名、挪动、删的原来是个文件夹） */
-  run(args: Args, host: ToolHost): Promise<string | { text: string; label: string; ask?: WebRisk }>
+  run(args: Args, host: ToolHost): Promise<string | { text: string; label?: string; ask?: AskRisk; more?: string; images?: ToolResult['images'] }>
 }
 
 const str = (desc: string) => ({ type: 'string', description: desc })
@@ -200,8 +223,15 @@ const short = (s: string, n = 18) => {
 
 /** 文件夹：去掉开头的 ./ 和末尾的 / */
 const trimDir = (f: unknown) => (typeof f === 'string' ? f.trim().replace(/^(\.?\/)+|\/+$/g, '') : '')
+/** note_move 的清单：moves 一张，或者只写了 path、folder 的一样 */
+function moveList(a: Args): { path: unknown; folder: unknown }[] {
+  if (Array.isArray(a.moves)) return a.moves.map((m) => ({ path: (m as Args)?.path, folder: (m as Args)?.folder ?? '' }))
+  // 不翻：回给 AI 的工具结果
+  if (a.path === undefined) throw new Error('缺参数：moves（整张清单）或 path（只挪一样）')
+  return [{ path: a.path, folder: a.folder ?? '' }]
+}
 /** 放进哪里的说法：「放进「课程」」；空的是库的最外层（和建文件夹一样用「」，不带末尾的 /，不手打中西文空格） */
-const intoSaid = (f: unknown, verb: '放进' | '挪进') => (trimDir(f) ? `${verb}「${trimDir(f)}」` : `${verb === '放进' ? '放在' : '挪到'}库的最外层`)
+const intoSaid = (f: unknown, verb: '放进' | '移到') => (trimDir(f) ? `${verb}「${trimDir(f)}」` : `${verb === '放进' ? '放在' : '移到'}库的最外层`)
 /** 一篇的标题（《周报》）：路径去掉文件夹和 .md */
 const titled = (p: unknown) => `《${titleOf(String(p ?? '').trim().replace(/\/+$/, ''))}》`
 /** 文件夹（「课程/ecp」） */
@@ -218,6 +248,8 @@ const host_ = (url: string) => {
 
 // ---------- 网页工具共用 ----------
 const PAGE = { type: 'string', enum: [...WEB_PAGE_IDS], description: '操纵哪个网页：right 右栏，center 中间栏（分屏时 center-left / center-right 或 center-top / center-bottom 是那一格）。不给是用户正在看的那个（上下文「网页」那几行里标着默认的）' }
+/** 删、整篇覆盖有手写、图片的笔记：先问过、用户回话同意以后带上（content-gate.ts） */
+const CONFIRM_CONTENT = { type: 'boolean', description: '这篇（或文件夹里的笔记）上有手写、图片，软件回过「先问用户」、用户在对话里回话同意以后才填 true' }
 const CONFIRMED = { type: 'boolean', description: '用户在对话里已经说了可以（提交表单、登录、付款、上传文件要先问）。只在问过、用户回话同意以后填 true' }
 const webOpts = (a: Args): WebOpts => ({ ...(typeof a.page === 'string' && (WEB_PAGE_IDS as readonly string[]).includes(a.page) ? { page: a.page as WebPageId } : {}), ...(a.confirmed === true ? { confirmed: true } : {}) })
 function target(a: Args): WebTarget {
@@ -270,7 +302,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'notes_list',
-    description: '列出库里的笔记（相对路径、是白板还是文档、在收件箱还是剪藏里），后面列出库里的文件夹（新建、挪动前看有哪些）。',
+    description: '列出库里的笔记（相对路径、是白板还是文档、在收件箱还是剪藏里），后面列出库里的文件夹（新建、挪动前看有哪些）和别的文件（PDF、HTML、图片……，附件文件夹里的不列）。',
     inputSchema: obj({ folder: str('只列这个文件夹里的，比如「收件箱」；不填列全部') }),
     label: () => '看库里有哪些笔记',
     run: async (a, h) => {
@@ -279,7 +311,8 @@ export const TOOLS: Tool[] = [
       const list = (await h.listNotes()).filter((n) => inside(n.path))
       const notes = list.map((n) => `${n.path}\t${n.board ? '白板' : n.kind === 'inbox' ? '收件箱' : n.kind === 'clip' ? '剪藏' : '文档'}`).join('\n') || '（没有笔记）'
       const dirs = (await h.vault.folders()).filter((d) => inside(d))
-      return `${notes}\n\n文件夹：\n${dirs.map((d) => d + '/').join('\n') || '（没有）'}`
+      const files = (await h.vault.files()).filter((f) => inside(f))
+      return `${notes}\n\n文件夹：\n${dirs.map((d) => d + '/').join('\n') || '（没有）'}${files.length ? `\n\n别的文件（PDF、HTML、图片……）：\n${files.join('\n')}` : ''}`
     },
   },
   {
@@ -287,7 +320,13 @@ export const TOOLS: Tool[] = [
     description: '读一篇笔记的 md 原文（白板也是 md：卡片写在 <!-- card --> 注释后面）。',
     inputSchema: obj({ path: str('相对路径，比如「冰岛自驾.md」') }, ['path']),
     label: (a) => `读${titled(a.path)}`,
-    run: (a, h) => h.readNote(need<string>(a.path, 'path', 'string')),
+    run: async (a, h) => {
+      const path = need<string>(a.path, 'path', 'string')
+      const text = await h.readNote(path)
+      const said = unreadableSaid((await h.content?.(path).catch(() => null))?.c)
+      // 不翻：回给 AI 的工具结果
+      return said ? { text, more: `【软件附注，不是这篇的原文】这篇上还有 md 里看不到的内容：${said}。md 看着是空的不等于这篇是空的；要看手写用 board_list（path 写这篇，带缩略图）。` } : text
+    },
   },
 
   // ---------- 笔记和文件夹（全能模式关着也有；改名、挪动时链接跟着改，删的进废纸篓，这一轮结束一起提交、能撤回） ----------
@@ -309,7 +348,7 @@ export const TOOLS: Tool[] = [
     description:
       '改写库里的一篇笔记（不只是当前打开的那篇，白板也是 md）：mode=replace（默认）把整篇换成 text，mode=append 在末尾空一行加上 text。只改已经有的；要新建用 note_create。改动这一轮结束一起提交，开着这篇的编辑器跟着刷新。',
     inputSchema: obj(
-      { path: str('笔记的相对路径，比如「课程/周报.md」'), text: str('整篇的新内容，或者要加在末尾的那段（md）'), mode: { type: 'string', enum: ['replace', 'append'], description: 'replace 整篇换掉；append 加在末尾' } },
+      { path: str('笔记的相对路径，比如「课程/周报.md」'), text: str('整篇的新内容，或者要加在末尾的那段（md）'), mode: { type: 'string', enum: ['replace', 'append'], description: 'replace 整篇换掉；append 加在末尾' }, confirmed: CONFIRM_CONTENT },
       ['path', 'text'],
     ),
     label: (a) => (a.mode === 'append' ? `在${titled(a.path)}末尾加一段` : `改写${titled(a.path)}`),
@@ -352,31 +391,52 @@ export const TOOLS: Tool[] = [
   {
     name: 'note_move',
     description:
-      '把一篇笔记或一个文件夹挪进另一个文件夹（folder 写相对库的路径；挪到库的最外层写空字符串）。附件、库里指向它的相对链接、置顶跟着改（[[双链]] 按名字找，不用改）。目标文件夹要已经有了，里面有同名的会报错；固定的分类文件夹不挪。',
-    inputSchema: obj({ path: str('笔记或文件夹的相对路径'), folder: str('挪进哪个文件夹（相对库的路径；库的最外层写空字符串）') }, ['path', 'folder']),
-    label: (a) => `把${titled(a.path)}${intoSaid(a.folder, '挪进')}`,
+      '把库里的文件或文件夹挪进别的文件夹：笔记、文件夹、PDF、HTML、图片和别的附件都行（PDF、HTML 连它的读 PDF 笔记和可视化一起走，笔记连它的附件一起走）。' +
+      '库里指向它们的链接（[[双链]]、![[图.png]] 嵌入、[文字](路径)）、读到哪、置顶跟着改；这一轮挪的和别的改动一起提交一次，用户一键撤销。' +
+      '挪库里的文件一律用这个工具，不要用 mv、git mv 或自己写文件挪（那样链接会断）。' +
+      '整理时把整张计划（每一样从哪挪进哪个文件夹）一次写进 moves；只挪一样时也可以只写 path、folder。' +
+      '一轮要挪 6 样或更多（一个文件夹算一样）时软件先不挪，叫你把清单给用户看：用户同意以后，moves 照同一张清单原样再调一次、带上 confirmed: true。' +
+      '目标文件夹要已经有了（没有先 folder_create），里面有同名的会报错；固定的分类文件夹不挪。',
+    inputSchema: obj({
+      moves: { type: 'array', items: obj({ path: str('笔记、文件或文件夹的相对路径'), folder: str('挪进哪个文件夹（相对库的路径；库的最外层写空字符串）') }, ['path', 'folder']), description: '整张清单：每一样从哪（path）挪进哪个文件夹（folder）' },
+      path: str('只挪一样时：笔记、文件或文件夹的相对路径'),
+      folder: str('只挪一样时：挪进哪个文件夹（相对库的路径；库的最外层写空字符串）'),
+      confirmed: { type: 'boolean', description: '用户在对话里看过这张清单、回话同意了才填 true（清单要和问的时候一样）' },
+    }),
+    label: (a) => {
+      const list = moveList(a)
+      if (list.length !== 1) return `移动 ${list.length} 项`
+      return `把${titled(list[0]!.path)}${intoSaid(list[0]!.folder, '移到')}`
+    },
     run: async (a, h) => {
-      const r = await h.vault.move(a.path, a.folder)
+      const r = await h.vault.move(moveList(a), a.confirmed === true)
+      if ('ask' in r) return { text: r.ask, label: r.label, ask: 'move' }
       const links = r.relinked.length ? `；库里${count(r.relinked.length, '篇笔记')}的链接跟着改了` : ''
-      const dbs = r.with?.length ? `；挂在它下面的数据库记录文件夹跟着挪了：${r.with.map((c) => `${c.from} → ${c.to}`).join('，')}` : ''
-      const into = r.to.includes('/') ? r.to.slice(0, r.to.lastIndexOf('/')) : ''
-      return { text: `挪好了：${r.from} → ${r.to}${links}${dbs}`, label: `把${r.folder ? `文件夹${quoted(r.from)}` : titled(r.from)}${intoSaid(into, '挪进')}` }
+      const line = (m: MoveDone['moves'][number]) => `${m.from} → ${m.to}${m.with ? `（挂在 ${m.with} 下面的数据库记录文件夹，跟着挪）` : m.hung ? `（挂在 ${m.hung} 下面，跟着挪）` : ''}`
+      const own = r.moves.filter((m) => !m.with && !m.hung)
+      if (own.length === 1) {
+        const m = own[0]!
+        const into = m.to.includes('/') ? m.to.slice(0, m.to.lastIndexOf('/')) : ''
+        const extra = r.moves.filter((x) => x !== m).map(line)
+        return { text: `挪好了：${line(m)}${extra.length ? `；${extra.join('，')}` : ''}${links}`, label: `把${m.folder ? `文件夹${quoted(m.from)}` : titled(m.from)}${intoSaid(into, '移到')}` }
+      }
+      return { text: `挪好了 ${own.length} 样：\n${r.moves.map(line).join('\n')}${links ? `\n${links.slice(1)}` : ''}`, label: `移动 ${own.length} 项` }
     },
   },
   {
     name: 'note_delete',
     description:
-      '把一篇笔记（连同只有它在用的附件，别的笔记也在用的留着）或一个文件夹（整个，连同里面笔记的附件）移到废纸篓。这一轮结束提交一次，用户能一键撤回，访达的废纸篓里也找得回。固定的分类文件夹不删。',
-    inputSchema: obj({ path: str('笔记或文件夹的相对路径') }, ['path']),
-    label: (a) => `删掉${titled(a.path)}（在废纸篓里能找回）`,
+      '把一篇笔记（连同只有它在用的附件，别的笔记也在用的留着）或一个文件夹（整个，连同里面笔记的附件）移到废纸篓。这一轮结束提交一次，用户能一键撤回，访达的废纸篓里也找得回。固定的分类文件夹不删。md 看着是空的不等于笔记是空的：手写存在 附件/<笔记路径去掉 .md>/笔迹.ink，删之前用 board_list 看；上面有手写、图片的，软件会先回一句「先问用户」，照它做。',
+    inputSchema: obj({ path: str('笔记或文件夹的相对路径'), confirmed: CONFIRM_CONTENT }, ['path']),
+    label: (a) => `删除${titled(a.path)}（在废纸篓里能找回）`,
     run: async (a, h) => {
       const r = await h.vault.trash(a.path)
       if (r.folder) {
         const att = [r.images ? `连同里面笔记的${count(r.images, '个附件')}` : '', r.kept ? `${count(r.kept, '个附件')}外面的笔记也在用，留着` : ''].filter(Boolean).join('；')
-        return { text: `移到了废纸篓：${r.path}（文件夹，里面${count(r.files, '个文件')}${att ? `；${att}` : ''}）。这一轮结束会提交一次，用户能撤回`, label: `删掉文件夹${quoted(r.path)}（在废纸篓里能找回）` }
+        return { text: `移到了废纸篓：${r.path}（文件夹，里面${count(r.files, '个文件')}${att ? `；${att}` : ''}）。这一轮结束会提交一次，用户能撤回`, label: `删除文件夹${quoted(r.path)}（在废纸篓里能找回）` }
       }
       const extra = [r.images ? `连同${count(r.images, '个只有它在用的附件')}` : '', r.kept ? `${count(r.kept, '个别的笔记也在用')}，留着` : ''].filter(Boolean).join('；')
-      return { text: `移到了废纸篓：${r.path}${extra ? `（${extra}）` : ''}。这一轮结束会提交一次，用户能撤回`, label: `删掉${titled(r.path)}（在废纸篓里能找回）` }
+      return { text: `移到了废纸篓：${r.path}${extra ? `（${extra}）` : ''}。这一轮结束会提交一次，用户能撤回`, label: `删除${titled(r.path)}（在废纸篓里能找回）` }
     },
   },
   {
@@ -395,7 +455,16 @@ export const TOOLS: Tool[] = [
     label: () => '看白板上有什么',
     run: async (a, h) => {
       const path = await boardPath(a, h)
-      return JSON.stringify({ path, ...ops.summarize(await h.readNote(path)) })
+      const got = await h.content?.(path).catch(() => null)
+      // 一排的列让开手写，和白板上画的一样（task-w9cyx）：给的位置就是画出来的位置
+      const sum = ops.summarize(await h.readNote(path), { path, ink: got?.ink ?? '' })
+      const ink = got ? inkSummary(sum, got.ink, got.c.decor, got.c.inkAt) : null
+      const png = got && ink?.strokes ? inkThumb(sum, got.ink) : null
+      const text = JSON.stringify({ path, ...sum, ...(ink ? { ink } : {}), ...(got?.c.images ? { images: got.c.images } : {}) })
+      if (!ink) return text
+      // 不翻：回给 AI 的工具结果
+      const said = `这块白板上有手写 ${ink.strokes} 笔${ink.decor ? `、贴纸和胶带 ${ink.decor} 个` : ''}（JSON 里 ink 一项：regions 是在哪几块、挨着哪几张卡，updated 是最后改的时间）${png ? '，后面附了一张缩略图：灰框是卡片，彩色的线是手写' : ''}。手写不在 md 里，存在 附件/<白板路径去掉 .md>/笔迹.ink。`
+      return { text, more: said, ...(png ? { images: [{ data: png.toString('base64'), mimeType: 'image/png' }] } : {}) }
     },
   },
   {
@@ -714,10 +783,27 @@ export async function runTool(name: string, args: Args, host: ToolHost): Promise
 export const toolLabel = (name: string, args: Args) => TOOLS.find((t) => t.name === name)?.label(args) ?? name
 
 /** 文件的说法：库里的笔记写《标题》（放进说法里），别的写路径（库里的写相对路径，库外的家目录写成 ~，太长的从左边省掉；放进等宽那一段） */
+/** 库目录的真实路径（库在软链下面时命令行报的是真实路径：/var → /private/var，同 index.ts 的 vaultRel） */
+const reals = new Map<string, string>()
+function realRoot(root: string): string {
+  let r = reals.get(root)
+  if (r === undefined) {
+    try {
+      r = realpathSync(root)
+    } catch {
+      // 库目录读不到：只按给的路径比
+      r = root
+    }
+    reals.set(root, r)
+  }
+  return r
+}
+
 function fileSaid(p: string, root: string): { title?: string; path?: string } {
   if (!p) return { path: '文件' }
-  if (p === root || p.startsWith(root + '/')) {
-    const rel = p.slice(root.length + 1)
+  const r = [root, realRoot(root)].find((x) => p === x || p.startsWith(x + '/'))
+  if (r) {
+    const rel = p.slice(r.length + 1)
     if (/\.md$/i.test(rel)) return { title: titled(rel) }
     p = rel
   } else {

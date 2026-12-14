@@ -21,6 +21,7 @@ import { actEntries, onActs, spotWrote, still, stopActing, writing } from './ai-
 import { finishCards } from './ai-card-grow'
 import { ringElement } from './ai-glow'
 import { hiddenOk } from './hidden-syntax'
+import { linesY, pointIn } from './doc-zoom'
 import { t as tNow } from '../shared/i18n'
 
 interface Spot {
@@ -576,17 +577,18 @@ class SpotBars {
     this.view.requestMeasure({
       key: this,
       read: (view) => {
-        const dom = view.dom.getBoundingClientRect()
         const { spots, grows } = view.state.field(aiDoc)
         return spots.map((s) => {
           const g = s.grow ? grows.find((x) => x.id === s.grow) : null
           const shownTo = g ? boundaryOf(g) : Infinity
           if (shownTo <= s.from) return { id: s.id, top: 0, height: 0, hide: true }
-          const top = view.documentTop - dom.top + view.lineBlockAt(s.from).top
           const end = Math.max(s.from, Math.min(s.to, shownTo))
           // 最后一行字的底（不算挂在这一行后面的那一颗）；那一行不在屏幕上量不到时用整行块的底
           const c = view.coordsAtPos(end, -1)
-          const bottom = c ? c.bottom - dom.top : view.documentTop - dom.top + view.lineBlockAt(end).bottom
+          const y = linesY(view, s.from, end)
+          // 屏幕像素换成 .cm-editor 里的（中间栏放大时不被放大两次，doc-zoom.ts）
+          const top = pointIn(view.dom, 0, y.top).y
+          const bottom = pointIn(view.dom, 0, c ? c.bottom : y.bottom).y
           return { id: s.id, top: top + BAR_INSET, height: bottom - top - 2 * BAR_INSET, hide: false }
         })
       },
@@ -675,6 +677,21 @@ export function streamPush(view: EditorView, at: StreamIds, more: string) {
   view.dispatch({
     changes: { from: s.to, insert: more },
     effects: [addSpot.of({ ...s, to }), ...(at.grow ? [extendGrow.of({ id: at.grow, to, more: true })] : [])],
+    annotations: [growOwn.of(true), hiddenOk.of(true), Transaction.addToHistory.of(false)],
+    userEvent: 'input.ai',
+  })
+}
+
+/**
+ * AI 写的这一截整个换成 text（不进撤销记录）：答完给的整段和边收边写的对不上时用（回答中途断了、引擎从头又写了一遍，
+ * @cn/ai-engines 的 claude-text.ts，task-615my）。换上的一下全显，不再一点点长
+ */
+export function streamReplace(view: EditorView, at: StreamIds, text: string) {
+  const s = view.state.field(aiDoc).spots.find((x) => x.id === at.spot)
+  if (!s) return
+  view.dispatch({
+    changes: { from: s.from, to: s.to, insert: text },
+    effects: [...(at.grow ? [dropGrow.of(at.grow)] : []), addSpot.of({ ...s, to: s.from + text.length })],
     annotations: [growOwn.of(true), hiddenOk.of(true), Transaction.addToHistory.of(false)],
     userEvent: 'input.ai',
   })

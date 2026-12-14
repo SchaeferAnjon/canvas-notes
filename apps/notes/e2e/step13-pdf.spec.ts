@@ -5,7 +5,7 @@ import { createServer } from 'node:http'
 import { dirname, join } from 'node:path'
 import electronPath from 'electron'
 import { isStateFile } from '@cn/format'
-import { acts, launch, openAi, rail, railItems, rmRoot, seenAct, seenTips, tabOn } from './app'
+import { acts, launch, openAi, rail, railItems, rmRoot, seenAct, seenTips, tabOn, watchShown } from './app'
 import { LECTURE } from './fixtures/pdf'
 
 const PDF = '课程/线性代数/第3讲 线性映射.pdf'
@@ -83,8 +83,8 @@ test('PDF 框一块问：右栏 AI 带图回答，后台记笔记（我框的图
     await expect(um.locator('.um')).toHaveText('给我讲解一下')
     const msg = ai(page).getByTestId('reading-msg').last()
     await expect(msg.locator('.txt')).toContainText('这是讲解（第 3 页，图 1 张，读过全文，新会话）')
-    // 后面「指令 2」：读 PDF 也带讲解的写法、出图两段（task-9pkxa）
-    await expect(msg.locator('.read')).toHaveText('读了第 3 页 · Claude Code · Opus 5.5 · High·指令 2')
+    // 回答头只数用户自己的指令和记忆（task-5qtcl，偏好「回答头只显示自己的指令」）：软件自带的讲解写法、出图两段不算，测试库没有自己的指令
+    await expect(msg.locator('.read')).toHaveText('读了第 3 页 · Claude Code · Opus 5.5 · High')
     // 不让人等：先「正在记进笔记…」，写好「已记进笔记 · 第 3 页」，竖条「笔记」上一个小点
     await expect(msg.getByTestId('ai-noted')).toHaveAttribute('data-state', 'done', { timeout: 15_000 })
     await expect(rail(page).getByTestId('notes-dot')).toBeVisible()
@@ -148,9 +148,11 @@ test('PDF 框一块问：右栏 AI 带图回答，后台记笔记（我框的图
 
     // 页边标记 → 笔记那一段（外圈亮一下）；右下角的 AI 入口开回 AI
     await rail(page).getByRole('button', { name: '打开 AI' }).click()
+    // 外圈亮 2 秒就收（会自己收，先盯上再动手，事后查出现过，task-7nt4e）
+    const ring = await watchShown(page, 'section.rnd.flash')
     await pdfPane(page).getByRole('button', { name: '第 3 页这里问过 2 轮' }).click()
     await expect(notes(page)).toBeVisible()
-    await expect(notes(page).locator('section.rnd.flash')).toBeVisible()
+    await expect.poll(ring.seen).toBe(true)
     await expect(pdfPane(page).getByRole('button', { name: '第 3 页这里问过 2 轮' })).toHaveClass(/cur/)
 
     // 再点竖条「笔记」：收起笔记标签，回到 AI（笔记里就是问答原文，不再有「完整对话」那个入口）
@@ -231,7 +233,7 @@ test('⌘↵ 问整页；选中一段字问；esc 取消框；重开软件回到
     await expect(pdfPane(page).getByTestId('pdf-box')).toHaveCount(0)
 
     // 选中一段字：工具条出在选区上方，「讲解一下」带引文问
-    const span = pdfPage(page, 2).locator('.textLayer span', { hasText: 'for every scalar c' })
+    const span = pdfPage(page, 2).locator('.textLayer span:not(.tf)', { hasText: 'for every scalar c' })
     await span.scrollIntoViewIfNeeded()
     const sb = (await span.boundingBox())!
     await page.mouse.move(sb.x + 2, sb.y + sb.height / 2)

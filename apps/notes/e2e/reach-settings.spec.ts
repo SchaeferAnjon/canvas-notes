@@ -4,7 +4,7 @@
  */
 import { expect, test } from '@playwright/test'
 import { SETTINGS_ITEMS, SETTINGS_PAGES, type SettingsItem } from '../src/shared/settings-index'
-import { launch } from './app'
+import { launch, watchShown } from './app'
 
 /** 只在某个条件下才画的行：条件 */
 const WHEN: Record<string, string> = {
@@ -66,10 +66,12 @@ test('搜到周记那几项、定时整理收件箱、数据库里建的：回�
     const go = async (q: string, id: string) => {
       await search.fill(q)
       await expect(set.locator('.sa-rrow.sel')).toHaveAttribute('data-go', id)
+      // 那一行闪 1.6 秒就收（会自己收，先盯上再动手，事后查出现过，task-7nt4e）
+      const lit = await watchShown(page, `[data-row="${id}"].sa-flash`)
       await search.press('Enter')
       const row = set.locator(`[data-row="${id}"]`)
       await expect(row).toBeVisible()
-      await expect(row).toHaveClass(/sa-flash/)
+      await expect.poll(lit.seen).toBe(true)
       // 搜着的时候侧栏是搜到的几项；清空才回到分页
       await search.fill('')
       await expect(nav.getByRole('button', { name: '自动化', exact: true })).toHaveAttribute('aria-current', 'page')

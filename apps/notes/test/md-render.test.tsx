@@ -114,3 +114,22 @@ it('AI 讲解的提示块：卡头「AI 讲解」一截，后面的引擎 · 模
   const html = renderToStaticMarkup(<Markdown text={'> [!ai] AI 讲解 · Claude Code · Opus 5.5 · 看了 road.is 这一页\n> 冬天默认给钉胎。'} />)
   expect(html).toContain('<span class="md-callout-name">AI 讲解</span><span class="md-callout-meta"> · Claude Code · Opus 5.5 · 看了 road.is 这一页</span>')
 })
+
+it('表格一格里的 <br>、<br/>、<BR /> 画成换行，前后照常认加粗（task-oc3qr：以前原样露成字；文档里的表格同一个认法）', () => {
+  const md = '| 问题 | 去哪找 |\n|---|---|\n| 任务 | 摘要第一段<br>引言第二段 |\n| 评价 | **第 5 节**<br/>表 2<BR />图 4 |'
+  const html = renderToStaticMarkup(<Markdown text={md} />)
+  expect(html).not.toContain('&lt;br')
+  expect(html).toContain('<td>摘要第一段<br/>引言第二段</td>')
+  expect(html).toContain('<td><b>第 5 节</b><br/>表 2<br/>图 4</td>')
+})
+
+it('表格一格里同时有 <br> 和中文标点挨着 ** 的加粗、删除线：换行、加粗、删除线都画对（task-oc3qr 和 task-87ztb 合在一起）', () => {
+  const md = '| 周 | 安排 |\n|---|---|\n| 1 | 先读**第三章（前半）。**再说<br>~~线上，~~改到**图书馆**<BR/>**结论：**看表 2 |'
+  const html = renderToStaticMarkup(<Markdown text={md} />)
+  expect(html).not.toContain('&lt;br')
+  expect(html).not.toContain('**')
+  expect(html).not.toContain('~~')
+  expect(html).toContain('<b>第三章（前半）。</b>再说<br/>')
+  expect(html).toContain('<br/><b>结论：</b>看表 2')
+  expect(html).toMatch(/<(s|del)[^>]*>线上，<\/(s|del)>改到<b>图书馆<\/b>/)
+})

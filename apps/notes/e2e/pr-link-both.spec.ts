@@ -58,7 +58,7 @@ const notes = (page: Page) => page.getByRole('complementary', { name: '笔记', 
 /** ParaRead 原文模式里第 1 页上第 n 段长一点的字：拖选它的前一大半，回选中的字 */
 async function prSelect(w: Page, n: number): Promise<string> {
   const ls = await w.evaluate(() =>
-    [...document.querySelectorAll('.page[data-page="1"] .textLayer span')]
+    [...document.querySelectorAll('.page[data-page="1"] .textLayer span:not(.tf)')]
       .filter((s) => (s.textContent ?? '').trim().length > 40 && s.getBoundingClientRect().top > 160 && s.getBoundingClientRect().top < 820)
       .map((sp) => {
         const q = sp.getBoundingClientRect()
@@ -115,7 +115,7 @@ test('两个软件来回切两次：ParaRead 划的、问的画布笔记看得�
     await w.dblclick(`[data-paper="${id}"]`)
     await w.locator('.mid-bar').waitFor()
     await w.evaluate(() => (document.querySelectorAll('.mid-bar .seg-item')[0] as HTMLElement | undefined)?.click())
-    await w.locator('.page[data-page="1"] .textLayer span').first().waitFor({ timeout: 30_000 })
+    await w.locator('.page[data-page="1"] .textLayer span:not(.tf)').first().waitFor({ timeout: 30_000 })
     await w.waitForTimeout(1500)
     const keyText = await prSelect(w, 0)
     await w.locator('.sel-toolbar .tb-kind[data-kind="key"]').click()
@@ -153,13 +153,13 @@ test('两个软件来回切两次：ParaRead 划的、问的画布笔记看得�
 
     // 画布笔记里划一条「定义」（第 1 页另一段）
     const cnSpan = await pdfPage(page, 1).evaluate((el) => {
-      const sp = [...el.querySelectorAll('.textLayer span')].filter((s) => (s.textContent ?? '').trim().length > 40)
+      const sp = [...el.querySelectorAll('.textLayer span:not(.tf)')].filter((s) => (s.textContent ?? '').trim().length > 40)
       const s = sp[Math.min(6, sp.length - 1)]!
       s.scrollIntoView({ block: 'center' })
       return s.textContent!.trim()
     })
     await page.waitForTimeout(300)
-    const sb = (await pdfPage(page, 1).locator('.textLayer span', { hasText: cnSpan }).first().boundingBox())!
+    const sb = (await pdfPage(page, 1).locator('.textLayer span:not(.tf)', { hasText: cnSpan }).first().boundingBox())!
     await page.mouse.move(sb.x + 1, sb.y + sb.height / 2)
     await page.mouse.down()
     await page.mouse.move(sb.x + sb.width * 0.6, sb.y + sb.height / 2, { steps: 6 })

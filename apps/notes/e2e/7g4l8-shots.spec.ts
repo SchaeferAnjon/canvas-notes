@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { launch, openAi, openNote, pane, rail, type Running, tabOn, webAboveAi, widenRight } from './app'
+import { launch, openAi, openNote, pane, rail, type Running, tabOn, webAboveAi, widenRight, sendButton } from './app'
 import { lecturePdf } from './fixtures/pdf'
 import { armMenus, pickMenu } from './menu'
 
@@ -107,7 +107,7 @@ test('PDF：选一段点「翻译」', async () => {
     await openAi(page)
     await expect(reading(page).getByTestId('reading-sees')).toContainText(STAGE === 'before' ? '读过全文2页' : '全文 · 2 页')
     // 选第 1 页那一段（第一行开头拖到第五行末尾）
-    const spans = pdfPage(page, 1).locator('.textLayer span')
+    const spans = pdfPage(page, 1).locator('.textLayer span:not(.tf)')
     const a = (await spans.filter({ hasText: 'The features' }).first().boundingBox())!
     const b = (await spans.filter({ hasText: 'Each forest' }).first().boundingBox())!
     await page.mouse.move(a.x + 1, a.y + a.height / 2)
@@ -119,7 +119,7 @@ test('PDF：选一段点「翻译」', async () => {
     const ai = (await reading(page).boundingBox())!
     if (STAGE === 'before') {
       await expect(reading(page).getByTestId('reading-msg')).toHaveCount(1)
-      await expect(reading(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+      await expect(sendButton(reading(page))).toBeVisible({ timeout: 30_000 })
       await shot(run, 'pdf')
       await mark('pdf-chat', reading(page).getByTestId('reading-msg').first())
       await mark('pdf-sel', { x: a.x - 4, y: a.y - 4, width: b.x + b.width - a.x + 8, height: b.y + b.height - a.y + 8 })
@@ -135,7 +135,7 @@ test('PDF：选一段点「翻译」', async () => {
     // 卡上点「问 AI」：右栏多一轮，问的里面带原文和译文
     await card(page).getByRole('button', { name: '问 AI' }).click()
     await expect(reading(page).getByTestId('reading-msg')).toHaveCount(1)
-    await expect(reading(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+    await expect(sendButton(reading(page))).toBeVisible({ timeout: 30_000 })
     await shot(run, 'pdf-ask')
     await mark('ask-msg', reading(page).locator('.um-wrap').first())
   } finally {
@@ -169,7 +169,7 @@ test('网页：选一段点小条上的「翻译」', async () => {
     await page.mouse.click(w.x + btn.x + btn.width / 2, w.y + btn.y + btn.height / 2)
     if (STAGE === 'before') {
       await expect(reading(page).getByTestId('reading-msg')).toHaveCount(1, { timeout: 20_000 })
-      await expect(reading(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+      await expect(sendButton(reading(page))).toBeVisible({ timeout: 30_000 })
       await shot(run, 'web')
       await mark('web-chat', reading(page).getByTestId('reading-msg').first())
       return

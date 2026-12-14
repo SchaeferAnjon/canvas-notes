@@ -4,7 +4,7 @@ import type { AnswerUsed, Remembered } from '@cn/ai-chat/host'
 import type { AskSection, CardText, HlKind, PdfBlock, ReadAt, Rect } from '@cn/format'
 import { type FigureBox, parseFigureMark, stripFigureMark } from '@cn/format'
 import type { AiCommitFailed, CommitInfo } from './api'
-import type { EngineId, ToolStep } from './agent'
+import type { EngineId, MidEvent, ToolStep } from './agent'
 import type { AiPick } from '@cn/ai-engines/shared'
 import type { Material } from './materials'
 import type { CnAiNoteApi } from './ai-note'
@@ -94,6 +94,8 @@ export interface ReadingMsg {
   viz?: { state: 'making' } | { state: 'done'; path: string; title: string } | { state: 'error'; error: string }
   /** AI 这一问动手的每一步（我们的工具、全能模式下它自己跑命令、写文件……），和 AI 对话的步骤行一样 */
   steps?: ToolStep[]
+  /** AI 干活时立即发送的那几句（task-irkps，@cn/ai-chat 的 Mid）：排在第几步后面、AI 读到没有 */
+  mids?: { id: string; text: string; after: number; seen?: boolean; mats?: Material[] }[]
   /** 这一问 AI 改了库里的文件：那次提交（「改了 N 个文件 · 撤回」）；reverted：撤回了 */
   change?: { commit: CommitInfo; kinds: Record<string, string>; reverted?: CommitInfo; moved?: Record<string, string> }
   /** 改好了、提交没成功 */
@@ -223,7 +225,7 @@ export interface AskResult {
 /** 边答边给：字，和动手的每一步（同 AI 对话的 AiEvent） */
 export type ReadingLater = { kind: 'start'; pdf: string; id: number; engine: EngineId } | { kind: 'end'; pdf: string; id: number; text: string; error?: string; commit?: CommitInfo; kinds?: Record<string, string> }
 
-export type AskEvent = { type: 'text'; delta: string } | { type: 'tool'; id: string; label: string; code?: string; status: 'run' | 'ok' | 'err' | 'ask'; detail?: string; paths?: string[] }
+export type AskEvent = { type: 'text'; delta: string } | { type: 'tool'; id: string; label: string; code?: string; status: 'run' | 'ok' | 'err' | 'ask'; detail?: string; paths?: string[] } | MidEvent
 
 // ---------------------------------------------------------------- 出卡送 Anki（task-tz7y3，方向 B「AI 先改成卡，一张张过」）
 
@@ -445,6 +447,13 @@ export const PRE_MARK = '〔前置知识〕'
  */
 // ui-text-keep：写给 AI 的提示词，不在界面上
 export const MATH_RULE = '公式用 LaTeX：行内写 $…$，$ 里面紧贴公式、开头结尾都不留空格（写 $dV/dt$，不写 $ dV/dt $ 或 $dV/dt = $），一整条公式放在同一对 $ 里；单独一行的写 $$…$$。'
+
+/**
+ * 发给 AI 的加粗写法（和公式的写法一起，每一路回答都带；设置 › 个性化「格式规则」里单独一段「加粗的写法」，task-87ztb）：
+ * 「**下一步：**读」画布笔记认得（@cn/format 的 emphasis.ts），别的软件照 CommonMark 关不上加粗，所以让 AI 把标点放到外面
+ */
+// ui-text-keep：写给 AI 的提示词，不在界面上
+export const BOLD_RULE = '加粗时标点放在 ** 外面：写 **下一步**：读论文，不写 **下一步：**读论文（后一种在别的软件里显示不出加粗）。'
 
 /** 回答里去掉可视化标记（边生成边显示时半截的也去掉） */
 export function withoutVizMark(text: string): { text: string; viz: boolean; figure: FigureBox | null; pre: boolean } {

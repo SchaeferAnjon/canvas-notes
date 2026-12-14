@@ -1,7 +1,8 @@
 /**
  * 画布今日和待办详情小卡的「打开笔记，到这一行」（canvas-notes://open?file=<笔记>.md&line=N），
  * AI 回答里引用的「笔记#L12-L18」「笔记#标题」（task-3e53q，cite.tsx）：
- * 等这一篇的编辑器开好（刚开的标签要读文件），光标放到那几行末尾、滚到当中（「笔记#标题」是标题停在最上方）、左边闪一下（同插进文档的那道竖线）。
+ * 等这一篇的编辑器开好（刚开的标签要读文件），光标放到那几行末尾、那几行的顶滚到可视区上方三分之一（同 PDF 跳到段，task-oc3qr；
+ * 「笔记#标题」是标题停在最上方）、左边闪一下（同插进文档的那道竖线，贴着那一块）。
  */
 import { EditorView } from '@codemirror/view'
 import { flashRange } from './insert-flash'
@@ -24,7 +25,7 @@ export function whenShown(el: Element, run: () => void) {
  * pick：第几行（1 起），或按全文算出哪几行（找不到给 null，只开不跳）。
  * later：标签开在后面（⇧⌘点）：等它切到前面再滚、再闪。
  * heading：pick 找到的头一行是标题（「笔记#标题」）：和目录、大纲同一个跳法，标题停在最上方（heading-jump.ts），再闪那一节；
- * 别的（几行、一段、待办那一行）照旧滚到当中。返回找到的那几行（没开成或没找到是 null）
+ * 别的（几行、一段、待办那一行）顶停在可视区上方三分之一。返回找到的那几行（没开成或没找到是 null）
  */
 export async function goToLines(path: string, pick: number | ((text: string) => { from: number; to: number } | null), opts: { wait?: number; later?: boolean; heading?: boolean } = {}): Promise<{ from: number; to: number } | null> {
   const t0 = Date.now()
@@ -45,7 +46,7 @@ export async function goToLines(path: string, pick: number | ((text: string) => 
     const b = d.line(Math.min(Math.max(range.from, range.to), d.lines))
     if (opts.heading) jumpToHeading(view, a.number - 1)
     else {
-      view.dispatch({ selection: { anchor: b.to }, effects: EditorView.scrollIntoView(a.from, { y: 'center' }) })
+      view.dispatch({ selection: { anchor: b.to }, effects: EditorView.scrollIntoView(a.from, { y: 'start', yMargin: thirdOf(view) }) })
       view.focus()
     }
     flashRange(view, { from: a.from, to: b.to })
@@ -57,6 +58,9 @@ export async function goToLines(path: string, pick: number | ((text: string) => 
   else whenShown(view.dom, () => (opts.later || Date.now() - t1 < 1500) && go())
   return range
 }
+
+/** 可视区三分之一高（滚的是编辑器外面那层 .body） */
+const thirdOf = (view: EditorView) => Math.round((view.dom.closest<HTMLElement>('.body') ?? view.scrollDOM).clientHeight / 3)
 
 export async function goToLine(path: string, line: number, wait = 4000): Promise<boolean> {
   return (await goToLines(path, line, { wait })) !== null

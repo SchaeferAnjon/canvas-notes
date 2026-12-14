@@ -19,11 +19,17 @@ export { AI_BLOCK_RULE, MODES_RULE, TODO_REMIND_RULE } from '../../shared/prompt
 export function modeLine(omni: boolean, engine: EngineId, root: string, said?: string): string {
   const mode = omni
     // ui-text-keep：写给 AI 的提示词，不在界面上
-    ? `【模式】全能模式开着：和在终端里用 ${LABELS[engine]} 一样，能读写这台 Mac 上的文件、跑命令、上网、开子 Agent，不用先问；工作目录是库（${root}）。${engine === 'claude' ? BG_AGENT_RULE : ''}`
+    ? `【模式】全能模式开着：和在终端里用 ${LABELS[engine]} 一样，能读写这台 Mac 上的文件、跑命令、上网、开子 Agent，不用先问；工作目录是库（${root}）。挪库里的文件和文件夹用 note_move，不用 mv。${engine === 'claude' ? BG_AGENT_RULE : ''}`
     // ui-text-keep：写给 AI 的提示词，不在界面上
     : '【模式】全能模式关着：只在库里动手（canvas 这组工具：新建、改写、改名、挪动、删笔记，建文件夹，白板、文档、右栏网页）；看库外的文件、跑命令、上网搜都做不了，用户要这些就请他在 AI 输入框下面打开「全能模式」，不要建议改命令行的权限设置。'
-  return `${mode}\n${answerLine(said)}`
+  return `${mode}${INK_RULE}\n${answerLine(said)}`
 }
+
+/**
+ * 手写在哪（task-7e7ls：12-13 AI 只看 md，把只有手写的白板当成空的删了）：两种模式都写在【模式】那一行后面
+ */
+// ui-text-keep：写给 AI 的提示词，不在界面上
+export const INK_RULE = '笔记和白板上的手写不在 md 里，存在 附件/<笔记路径去掉 .md>/笔迹.ink；md 看着是空的不等于笔记是空的，说它空、删它之前先用 board_list 看（带手写缩略图）。删除、整篇替换有手写或图片的笔记，软件会先回一句「先问用户」，照它问。'
 
 /**
  * 消息最后再写一遍【语言】（AI 对话、旁支、读 PDF 都接在用户的话后面）：前面软件加的字都是中文，只写在开头时，

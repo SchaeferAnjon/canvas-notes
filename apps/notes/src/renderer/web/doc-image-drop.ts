@@ -6,6 +6,7 @@
 import { type EditorState, type Range, StateEffect, StateField, type Text } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, WidgetType } from '@codemirror/view'
 import { asClip, imagesFrom, looksLikeImage, saveImages, takeWebText, WEB_DRAG_TYPE, webAnyLive, webImgClipped, webTextLive, webTextMd } from './image-drop'
+import { pointIn } from '../doc-zoom'
 import { hiddenOk } from '../hidden-syntax'
 import { blockInsertPos } from '../insert-point'
 import { nextIsCard } from '../../shared/insert-block'
@@ -129,7 +130,8 @@ function dropLine(view: EditorView, x: number, y: number) {
     view.dom.append(el)
   }
   el.hidden = false
-  el.style.top = Math.round(at + view.documentTop - view.dom.getBoundingClientRect().top - 1) + 'px'
+  // at 是屏幕像素（相对文档顶）：换成 .cm-editor 里的，中间栏放大时不被放大两次（doc-zoom.ts）
+  el.style.top = Math.round(pointIn(view.dom, 0, at + view.documentTop).y - 1) + 'px'
 }
 const hideDropLine = (view: EditorView) => {
   const el = view.dom.querySelector<HTMLElement>(':scope > .blk-drop.img-drop')

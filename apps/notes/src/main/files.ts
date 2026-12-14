@@ -6,11 +6,14 @@
 import { ipcMain } from 'electron'
 import { open, readdir, readFile, stat } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
-import { ATTACHMENTS_DIR, attachmentDir, attachOwner, baseFoldersIn, CONVO_DIR, decodeNote, doubtItems, fileNameIndex, fileRefs, isAppFile, linkedPaths, notePathFor, parseReadingNote, prop, refHits } from '@cn/format'
+import { ATTACHMENTS_DIR, attachmentDir, attachOwner, baseFoldersIn, CONVO_DIR, decodeNote, doubtItems, fileNameIndex, fileRefs, isAppFile, linkedPaths, newReadingNote, notePathFor, parseReadingNote, prop, refHits } from '@cn/format'
 import { type AttachIndex, type FileEntry, type FileKind, markBases, parseProgress } from '../shared/files'
 import { attachUsage } from './attach-usage'
 import type { Vault } from './vault'
 import { sharedRun } from './shared-run'
+import { createHash } from 'node:crypto'
+import * as git from '@cn/git'
+import { type FileWhere, locateFile } from '../shared/locate-file'
 
 const SKIP_DIRS = new Set(['node_modules'])
 const IMAGE = /\.(png|jpe?g|gif|webp|svg|heic|bmp|avif)$/i
@@ -123,6 +126,28 @@ async function convoNotes(root: string): Promise<string[]> {
   return out
 }
 
+/**
+ * 按内容找被移走的那一份（task-a7qv9）：上次提交里这个路径是哪一份内容（git ls-tree 给 blob 号和大小），
+ * 库里现在同一种文件里大小一样的才读来比 blob 号；只有一份一样时给它。没提交过（新库、刚放进来还没提交）给 null，照名字找
+ */
+async function sameContentAs(v: Vault, path: string, files: readonly string[]): Promise<string | null> {
+  // 库还没有提交、不是 git 仓库：没有上次的内容可比，不算错
+  const line = await git.git(v.root, ['ls-tree', '-l', 'HEAD', '--', path]).catch(() => '')
+  const m = /^\d+ blob ([0-9a-f]+)\s+(\d+)\t/.exec(line)
+  if (!m) return null
+  const [, blob, size] = m
+  const ext = path.slice(path.lastIndexOf('.')).toLowerCase()
+  const hits: string[] = []
+  for (const f of files) {
+    if (f === path || !f.toLowerCase().endsWith(ext)) continue
+    const st = await stat(v.abs(f)).catch(gone)
+    if (!st || st.size !== Number(size)) continue
+    const data = await readFile(v.abs(f)).catch(gone)
+    if (data && createHash('sha1').update(`blob ${data.length}\0`).update(data).digest('hex') === blob) hits.push(f)
+  }
+  return hits.length === 1 ? hits[0]! : null
+}
+
 /** 一篇在用的附件：note 是库里的路径（完整对话的在 .canvas-notes/对话/ 下），uses 是它用到的库里的路径 */
 export interface AttachUser {
   note: string
@@ -228,6 +253,42 @@ export function registerFiles(vault: () => Vault | null) {
     return markBases(files, texts, baseFoldersIn)
   })
   ipcMain.handle('files:all', () => all())
+  // 要打开的文件（笔记、PDF、HTML、附件）不在了：移到哪了，还是没有、新建时建在哪（shared/locate-file.ts，task-a7qv9）
+  const where = async (v: Vault, path: string): Promise<FileWhere> => {
+    if (await stat(v.abs(path)).then(() => true, gone)) return { at: 'here' }
+    const [files, texts] = await Promise.all([all(), v.texts()])
+    const paths = files.filter((f) => f.kind !== 'dir').map((f) => f.path)
+    return locateFile(path, paths, {
+      sameContent: await sameContentAs(v, path, paths),
+      sourceOf: (note) => {
+        const text = texts.get(note)
+        return text === undefined ? undefined : prop(text.slice(0, 4096), '来源')
+      },
+    })
+  }
+  ipcMain.handle('file:locate', async (_e, path: unknown): Promise<FileWhere> => {
+    const v = vault()
+    if (!v) throw new Error('未打开库')
+    if (typeof path !== 'string' || !path || path.split('/').includes('..')) throw new Error('文件路径不对')
+    return where(v, path)
+  })
+  /**
+   * 新建 PDF（网页）的配对笔记：一篇 PDF 只有一篇笔记（2026-12-13 用户定）。已经有（在旁边、或被挪走了还认得出）就给那一篇，不建第二篇；
+   * 没有就在 PDF 旁边建「X 笔记.md」，开头照读 PDF 笔记（@cn/format newReadingNote，属性「来源」配上这份 PDF）。
+   * 新建配对笔记只走这一处（task-a7qv9）：打开不在的笔记点「新建」、ParaRead「在画布笔记中新建这篇的笔记」、PDF 右键「在白板中打开笔记」
+   */
+  ipcMain.handle('note:createPaired', async (_e, pdf: unknown): Promise<{ path: string; created: boolean }> => {
+    const v = vault()
+    if (!v) throw new Error('未打开库')
+    if (typeof pdf !== 'string' || !/\.(pdf|html?)$/i.test(pdf) || pdf.split('/').includes('..')) throw new Error('PDF 路径不对')
+    const w = await where(v, notePathFor(pdf))
+    if (w.at === 'here') return { path: notePathFor(pdf), created: false }
+    if (w.at === 'moved') return { path: w.to, created: false }
+    const src = w.pdf ?? pdf
+    const note = notePathFor(src)
+    const dir = note.includes('/') ? note.slice(0, note.lastIndexOf('/')) : ''
+    return { path: await v.create(dir, note.split('/').pop()!.replace(/\.md$/i, ''), newReadingNote(src)), created: true }
+  })
   ipcMain.handle('files:attachments', async () => {
     const v = vault()
     if (!v) throw new Error('未打开库')

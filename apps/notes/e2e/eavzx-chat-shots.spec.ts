@@ -4,7 +4,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { launch, openAi, openNote, type Running, widenRight } from './app'
+import { launch, openAi, openNote, type Running, widenRight, sendButton } from './app'
 
 const DIR = process.env.CN_SHOTS
 test.skip(!DIR, '对照截图：CN_SHOTS=<目录> 才跑')
@@ -34,7 +34,7 @@ async function ask(page: Page, text: string) {
   const box = chat(page).getByRole('textbox', { name: '问 AI' })
   await box.fill(text)
   await box.press('Enter')
-  await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+  await expect(sendButton(chat(page))).toBeVisible({ timeout: 30_000 })
   const msg = chat(page).getByTestId('ai-msg').last()
   await expect(msg).not.toHaveAttribute('aria-busy')
   return msg

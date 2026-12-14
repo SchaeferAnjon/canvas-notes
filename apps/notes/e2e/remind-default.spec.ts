@@ -5,7 +5,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { editorText, launch, openAi, openNote } from './app'
+import { editorText, launch, openAi, openNote, sendButton } from './app'
 
 const TODO = '本周.md'
 const chat = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
@@ -15,7 +15,7 @@ async function ask(page: Page, text: string) {
   await box.fill(text)
   await box.press('Enter')
   await expect(chat(page).getByRole('button', { name: '停止' })).toBeHidden({ timeout: 20_000 })
-  await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 20_000 })
+  await expect(sendButton(chat(page))).toBeVisible({ timeout: 20_000 })
 }
 
 test('AI 在笔记里建带钟点的待办：没写 🔔 的补「🔔 准时」、写了提前 1 小时的照写、说了不要提醒的不补、没钟点的不补', async () => {

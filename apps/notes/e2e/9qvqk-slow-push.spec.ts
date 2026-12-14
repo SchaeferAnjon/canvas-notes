@@ -26,6 +26,14 @@ const LOOKS = SHOTS
     ] as const)
   : ([['浅色', 'sky', 'mint']] as const)
 
+/**
+ * 断网那两条：包 12 MB，远程收到 1 MB 就断。剩下的 11 MB 要比系统收发缓冲加起来（macOS 本机连接各最多 4 MB：
+ * net.inet.tcp.autosndbufmax、autorcvbufmax）还多得多：缓冲吞得下剩下的字节时，在推送这边看来包已经全发出去了，
+ * 是远程收下以后不回话，软件照设计报「远程仓库未回应」（net-watch.ts 的两段）。
+ * 以前是 6 MB 的包断在 2 MB，剩下 4 MB 正好卡在接收缓冲的上限上：缓冲涨满的那几次报的是远程不回（测试机三次挂过一次）
+ */
+const CUT = { mb: [3, 3, 3, 3], after: 1 * MiB }
+
 const git = (dir: string, ...args: string[]) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' }).trim()
 /** 这个慢远程还有没有 git 进程连着（推完、停下以后不该留） */
 const leftover = (r: SlowRemote) => execFileSync('ps', ['-axww', '-o', 'command=']).toString().split('\n').filter((l) => l.includes(r.url('vault')))
@@ -89,10 +97,10 @@ for (const [look, skinA] of LOOKS) {
   })
 
   test(`推到一半断网：过了上限停下，底栏「推送失败 · 下次」，弹层和设置写清原因；接上网再同步推完（${look}）`, async () => {
-    const s = await start('a', skinA, [3, 3])
+    const s = await start('a', skinA, CUT.mb)
     const { page } = s.run
     try {
-      s.remote.stallAfter = 2 * MiB
+      s.remote.stallAfter = CUT.after
       const btn = page.getByTestId('sync-btn')
       await syncNow(page)
       await expect(btn).toContainText('推送失败', { timeout: 40_000 })
@@ -116,9 +124,10 @@ for (const [look, skinA] of LOOKS) {
       await expect(state).toContainText(/^推送失败：网络中断或太慢，1 分钟未传出数据 · .*\d\d:\d\d · 下次 \d\d:\d\d$/)
       await shot(page, `A-${look}-设置`)
       await page.keyboard.press('Escape')
-      // 接上网：再同步一次推完，底栏回到「同步」
+      // 接上网：再同步一次推完，底栏回到「同步」（网也快了，不用再等 12 秒）
       s.remote.stalled = false
       s.remote.stallAfter = 0
+      s.remote.rate = 32 * MiB
       await syncNow(page)
       await expect(page.getByTestId('toast')).toContainText('已推送', { timeout: 60_000 })
       await expect(btn).not.toContainText('失败')
@@ -131,12 +140,12 @@ for (const [look, skinA] of LOOKS) {
 
 for (const [look, , skinB] of LOOKS)
   test(`界面风格 B：推送时、失败后底栏单独出一项，点开是同一个同步弹层（${look}）`, async () => {
-    const s = await start('b', skinB, [3, 3])
+    const s = await start('b', skinB, CUT.mb)
     const { page } = s.run
     try {
       const item = page.getByTestId('sync-state')
       await expect(item).toHaveCount(0)
-      s.remote.stallAfter = 2 * MiB
+      s.remote.stallAfter = CUT.after
       // B 的「现在同步」在「没提交」那一项的弹层里
       await page.getByTestId('git-changed').click()
       await page.getByRole('button', { name: '同步', exact: true }).click()

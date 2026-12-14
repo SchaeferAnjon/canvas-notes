@@ -167,8 +167,8 @@ export interface CnMenuApi {
   openExternal(url: string): Promise<void>
   /** 库里的笔记挪到另一个文件夹，返回新路径（to）；挂在它下面的数据库记录文件夹跟着挪（with，task-5yp97） */
   moveNote(path: string, folder: string): Promise<{ to: string; with: { from: string; to: string }[] }>
-  /** 好几个（笔记、文件夹）一起挪进 folder，一次提交；PDF、HTML 不挪（skipped）；with：跟着哪篇（新路径）挪的数据库记录文件夹 */
-  moveMany(paths: string[], folder: string): Promise<{ moves: { from: string; to: string; with?: string }[]; skipped: string[]; commit: string | null }>
+  /** 好几个（笔记、文件夹、PDF、HTML、图片……）一起挪进 folder，一次提交；with：跟着哪篇（新路径）挪的数据库记录文件夹；hung：挂在哪份 PDF / HTML（新路径）下面一起挪的笔记、可视化 */
+  moveMany(paths: string[], folder: string): Promise<{ moves: { from: string; to: string; with?: string; hung?: string }[]; commit: string | null }>
   /** 剪贴板里有没有字或图（白板空白处的「粘贴」） */
   clipboardHas(): Promise<{ text: boolean; image: boolean }>
   readClipboardText(): Promise<string>

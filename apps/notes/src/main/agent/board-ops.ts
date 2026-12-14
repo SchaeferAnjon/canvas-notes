@@ -47,8 +47,9 @@ export interface BoardSummary {
   loose: string[]
 }
 
-export function summarize(text: string): BoardSummary {
-  if (docBoard(text)) return docOps.summarize(text)
+/** o：文档白板（2026-11-21 起的写法）才用得上，见 doc-board-ops.ts 的 summarize */
+export function summarize(text: string, o: { path?: string; ink?: string } = {}): BoardSummary {
+  if (docBoard(text)) return docOps.summarize(text, o)
   const doc = parseBoard(text)
   const out: BoardSummary = { cards: [], columns: [], links: parseLinks(doc), loose: looseParagraphs(doc).map((l) => l.text) }
   for (const b of doc.blocks) {

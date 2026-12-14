@@ -12,7 +12,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { acts, editorText, launch, openAi, openNote, pane, rmRoot, type Running, waitSaved } from './app'
+import { acts, editorText, launch, openAi, openNote, pane, rmRoot, type Running, waitSaved, sendButton } from './app'
 import { FIG_ANSWER, FIG_HTML, SVG_ANSWER } from './fixtures/svm-answer'
 
 const NOTE = '机器学习/SVM 复习.md'
@@ -77,7 +77,7 @@ async function ask(page: Page, q: string) {
   await box.fill(q)
   await box.press('Enter')
   await expect(chat(page).getByTestId('ai-msg')).toHaveCount(n + 1)
-  await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+  await expect(sendButton(chat(page))).toBeVisible({ timeout: 30_000 })
   return chat(page).getByTestId('ai-msg').last()
 }
 

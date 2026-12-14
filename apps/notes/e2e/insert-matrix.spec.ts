@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import type { Server } from 'node:http'
 import { dirname, join } from 'node:path'
-import { launch, openAi, openNote, pane, rail, type Running } from './app'
+import { launch, openAi, openNote, pane, rail, type Running, sendButton } from './app'
 import { openWeb, pressInPage, selectPara } from './clip-web'
 import { d2l, type D2l, P1 } from './fixtures/d2l-pandas'
 import { solidPng } from './fixtures/png'
@@ -157,7 +157,7 @@ test('AI 回答插进文档（回答下面那排按钮）', async () => {
       const box = chat(page).getByRole('textbox', { name: '问 AI' })
       await box.fill('把这周总结成三句话')
       await box.press('Enter')
-      await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 30_000 })
+      await expect(sendButton(chat(page))).toBeVisible({ timeout: 30_000 })
       const last = chat(page).getByTestId('ai-msg').last()
       await expect(last.locator('.txt')).toContainText('下周要把论文计划')
       await last.hover()

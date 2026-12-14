@@ -9,7 +9,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { launch } from '../e2e/app'
+import { launch, sendButton } from '../e2e/app'
 import { FAKE_VIDEO_ID, startFakeVideoSite } from '../e2e/fixtures/fake-video'
 
 const OUT = process.env.FLK_OUT ?? join(__dirname, 'out')
@@ -225,7 +225,7 @@ test('照用户布局一直动，给逐帧录屏录', async () => {
       })
       // 7 等这一问答完（最多 60 秒）
       await step('等答完', async () => {
-        await expect(chat(page).getByRole('button', { name: '发送' }).first()).toBeVisible({ timeout: 60_000 })
+        await expect(sendButton(chat(page)).first()).toBeVisible({ timeout: 60_000 })
       })
       // 8 旁支：在最新回答里选一句问
       if (round % 2 === 0)

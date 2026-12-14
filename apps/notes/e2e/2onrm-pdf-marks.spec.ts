@@ -2,7 +2,7 @@
 // 纸里右边一列竖线出来、长短等于框高、挨着的错开、悬停出这一页的列表、点一条跳到笔记那一节且框闪一下、
 // 放大缩小（⌘= ⌘- ⌘0、捏合）后竖线和竖条对齐（≤ 2px）、纸左右留白相等
 import { expect, type Locator, type Page, test } from '@playwright/test'
-import { launch, rail, tabOn } from './app'
+import { launch, rail, tabOn, watchShown } from './app'
 import { LECTURE } from './fixtures/pdf'
 
 test.setTimeout(180_000)
@@ -161,10 +161,12 @@ test('纸里右边一列问过的：竖线长短等于框高、挨着错开、�
     // 再悬停、点第二条（叠着的那块）：右栏切到笔记那一节（外圈亮一下），PDF 上那一处的框闪一下，竖线是「正看着的」
     await page.mouse.move(m0.col.left + 9, byTop[1]!.top + 30)
     await expect(menu).toBeVisible()
+    // 外圈亮 2 秒就收（会自己收，先盯上再动手，事后查出现过，task-7nt4e）
+    const ring = await watchShown(page, 'section.rnd.flash')
     await menu.getByRole('menuitem').nth(1).click()
     await expect(menu).toHaveCount(0)
     await expect(notes(page)).toBeVisible()
-    await expect(notes(page).locator('section.rnd.flash')).toBeVisible()
+    await expect.poll(ring.seen).toBe(true)
     const flash = pdfPane(page).getByTestId('pdf-flash')
     await expect(flash).toBeVisible()
     // 闪的是点的那一处：和那段竖线上下沿一样（右栏换成笔记、栏宽变了，同一刻量）

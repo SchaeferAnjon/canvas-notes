@@ -10,7 +10,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { editorText, launch, openNote, pane, type Running } from './app'
+import { editorText, launch, openNote, pane, type Running, sendButton } from './app'
 
 test.skip(!process.env.CN_REAL_AI, '真 AI 才跑：CN_REAL_AI=1')
 test.setTimeout(10 * 60_000)
@@ -94,7 +94,7 @@ test('真 Claude Code：AI 对话里「再续写一点评价」写进书摘，�
     await box.press('Enter')
     const r = await record(page, 'chat', before)
     expect(r.grew).toBeGreaterThan(2)
-    await expect(chat(page).getByRole('button', { name: '发送' })).toBeVisible({ timeout: 5 * 60_000 })
+    await expect(sendButton(chat(page))).toBeVisible({ timeout: 5 * 60_000 })
     const steps = await chat(page).getByTestId('ai-msg').last().getByTestId('ai-step').allTextContents()
     console.log(`步骤：${steps.join(' / ')}`)
   } finally {

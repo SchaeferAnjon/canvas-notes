@@ -45,6 +45,8 @@ const api: CnApi = {
   chooseVault: () => ipcRenderer.invoke('vault:choose'),
   listNotes: () => ipcRenderer.invoke('notes:list'),
   readNote: (path) => ipcRenderer.invoke('note:read', path),
+  locateFile: (path) => ipcRenderer.invoke('file:locate', path),
+  createPairedNote: (pdf) => ipcRenderer.invoke('note:createPaired', pdf),
   writeNote: (path, text, base) => ipcRenderer.invoke('note:write', path, text, base),
   rescueNote: (path, text) => ipcRenderer.invoke('note:rescue', path, text),
   stashNote: (path, text, into) => ipcRenderer.invoke('note:stash', path, text, into),
@@ -54,6 +56,7 @@ const api: CnApi = {
   renameNote: (path, newName, free) => ipcRenderer.invoke('note:rename', path, newName, free),
   createBoard: (folder, name, parent) => ipcRenderer.invoke('board:create', folder, name, parent),
   trashNote: (path) => ipcRenderer.invoke('note:trash', path),
+  noteContent: (path) => ipcRenderer.invoke('note:content', path),
   trashFiles: (paths) => ipcRenderer.invoke('files:trash', paths),
   capture: (text) => ipcRenderer.invoke('inbox:capture', text),
   clipToInbox: (clip) => ipcRenderer.invoke('web:clip', clip),
@@ -209,7 +212,7 @@ const api: CnApi = {
     return () => ipcRenderer.removeListener('note:renamed', h)
   },
   onOpenNoteAt(cb) {
-    const h = (_e: unknown, a: { file: string; line?: number; folder?: boolean }) => cb(a)
+    const h = (_e: unknown, a: { file: string; line?: number; folder?: boolean; create?: boolean }) => cb(a)
     ipcRenderer.on('note:openAt', h)
     return () => ipcRenderer.removeListener('note:openAt', h)
   },
@@ -304,6 +307,7 @@ const api: CnApi = {
   },
   aiTurn: (req) => ipcRenderer.invoke('ai:turn', req),
   aiTurnStop: (id) => ipcRenderer.invoke('ai:turn:stop', id),
+  aiTurnInterject: (id, mid) => ipcRenderer.invoke('ai:turn:interject', id, mid),
   aiPaste: (bytes, mime) => ipcRenderer.invoke('ai:paste', bytes, mime),
   aiPickImages: (room) => ipcRenderer.invoke('ai:paste:pick', room),
   aiChatPick: (place) => ipcRenderer.invoke('ai:chat:pick', place),
@@ -395,7 +399,7 @@ const api: CnApi = {
   },
 }
 
-// 出错兜底最先挂上：后面哪个出了问题，出错页也能报日志、重新加载
+// 出错兜底最先挂上：后面哪个出了问题，出错页也能报日志、重新载入
 contextBridge.exposeInMainWorld('cnCrash', crashApi)
 contextBridge.exposeInMainWorld('cn', api)
 contextBridge.exposeInMainWorld('cnWeb', webApi)

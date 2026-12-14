@@ -44,11 +44,13 @@ export function noWhy(no: FullNo, deviceKind: string, engineLabel: string): stri
   return `全能模式需要使用本机的命令行（Claude Code、Codex、Gemini、OpenCode；Mac 的 AI 对话选择的是 ${engineLabel}），本次只读`
 }
 
-export type DangerKind = 'delete' | 'push' | 'send' | 'submit' | 'login' | 'pay' | 'upload' | 'outside'
+/** replace：整篇覆盖一篇有手写、图片的笔记（task-7e7ls，agent/content-gate.ts）；move：AI 一轮要挪 6 样以上（agent/index.ts 的 moveGate，task-6uzxt），不是命令行自己的一步 */
+export type DangerKind = 'delete' | 'replace' | 'push' | 'send' | 'submit' | 'login' | 'pay' | 'upload' | 'outside' | 'move'
 
 /** 两颗按钮里「可以」那颗的字（和 Mac 右栏「可以，提交」「可以，上传」同一个说法） */
 export const YES: Record<DangerKind, string> = {
   delete: '可以，删除',
+  replace: '允许替换',
   push: '可以，推送',
   send: '可以，发送',
   submit: '允许提交',
@@ -56,6 +58,7 @@ export const YES: Record<DangerKind, string> = {
   pay: '允许付款',
   upload: '允许上传',
   outside: '可以，运行',
+  move: '允许移动',
 }
 
 export interface Danger {
@@ -168,11 +171,9 @@ const cut = (s: string, n = 48) => {
 }
 
 /** 一行命令要不要先问：要问的话是哪一种（同一行里有好几样时按删、推送、发送、上传、库外的顺序取第一样） */
-export function commandDanger(cmd: string, root: string): DangerKind | null {
+/** 一行命令切成几段（; && || | 分开）：每段的词和重定向的目标 */
+function segments(cmd: string): { words: string[]; redirects: string[] }[] {
   const all = words(cmd)
-  const found = new Set<DangerKind>()
-  let cwd = root
-  // 一段一段看：重定向的目标、程序和参数
   let seg: string[] = []
   const segs: { words: string[]; redirects: string[] }[] = []
   let redirects: string[] = []
@@ -190,7 +191,14 @@ export function commandDanger(cmd: string, root: string): DangerKind | null {
     else seg.push(w)
   }
   segs.push({ words: seg, redirects })
-  for (const s of segs) {
+  return segs
+}
+
+export function commandDanger(cmd: string, root: string): DangerKind | null {
+  const found = new Set<DangerKind>()
+  let cwd = root
+  // 一段一段看：重定向的目标、程序和参数
+  for (const s of segments(cmd)) {
     if (!s.words.length) {
       if (s.redirects.some((r) => r && outsideVault(r, root, cwd))) found.add('outside')
       continue
@@ -257,6 +265,57 @@ export function commandDanger(cmd: string, root: string): DangerKind | null {
 }
 
 /**
+ * 一行命令删掉、整个盖掉了哪些文件（绝对路径，照 cd 认在哪跑）：agent/content-gate.ts 看这些文件上有没有手写、图片（task-7e7ls）。
+ * 删：rm、rmdir、unlink、trash……的参数，git rm 的参数，find … -delete 的起点；
+ * 盖掉：> 和 &> 重定向的目标（>> 是接在后面，不算），cp、mv、install、ditto 的最后一个参数（是文件夹时盖的是里面同名的那个，由调的人看），
+ * tee（不带 -a）、truncate 的参数，dd 的 of=。变量、命令替换认不出（$f、`…`）：不算
+ */
+export function fileEffects(cmd: string, root: string): { deletes: string[]; overwrites: { to: string; from?: string }[] } {
+  const all = words(cmd)
+  const deletes: string[] = []
+  const overwrites: { to: string; from?: string }[] = []
+  let cwd = root
+  const at = (p: string) => normalize(isAbsolute(p) ? p : resolve(cwd, p.replace(/^~(?=\/|$)/, homedir())))
+  const plain = (p: string) => !!p && !/[$`]/.test(p)
+  let seg: string[] = []
+  const flush = () => {
+    const s = seg
+    seg = []
+    if (!s.length) return
+    const { prog, args } = program(s)
+    const paths = args.filter((a) => !a.startsWith('-') && plain(a))
+    if (prog === 'cd') {
+      cwd = resolve(cwd, (args[0] ?? homedir()).replace(/^~(?=\/|$)/, homedir()))
+      return
+    }
+    if (DELETERS.has(prog)) deletes.push(...paths.map(at))
+    else if (prog === 'git') {
+      const k = args.findIndex((a) => !a.startsWith('-'))
+      if (args[k] === 'rm') deletes.push(...args.slice(k + 1).filter((a) => !a.startsWith('-') && plain(a) && a !== '--').map(at))
+    } else if (prog === 'find' && (args.includes('-delete') || args.some((a, k) => (a === '-exec' || a === '-execdir') && DELETERS.has((args[k + 1] ?? '').split('/').pop() ?? '')))) {
+      const starts = args.slice(0, Math.max(0, args.findIndex((a) => a.startsWith('-') || a === '(' || a === '!'))).filter(plain)
+      deletes.push(...(starts.length ? starts : ['.']).map(at))
+    } else if (['cp', 'mv', 'install', 'ditto'].includes(prog) && paths.length >= 2) {
+      for (const from of paths.slice(0, -1)) overwrites.push({ to: at(paths[paths.length - 1]!), from: at(from) })
+    } else if (prog === 'tee' && !args.some((a) => a === '-a' || a === '--append')) overwrites.push(...paths.map((p) => ({ to: at(p) })))
+    else if (prog === 'truncate') overwrites.push(...paths.map((p) => ({ to: at(p) })))
+    else if (prog === 'dd') overwrites.push(...args.filter((a) => a.startsWith('of=') && plain(a.slice(3))).map((a) => ({ to: at(a.slice(3)) })))
+  }
+  for (let i = 0; i < all.length; i++) {
+    const w = all[i]!
+    if (SEP.has(w)) flush()
+    else if (w === '>' || w === '&>') {
+      const target = all[i + 1]
+      if (target && !SEP.has(target) && plain(target) && !/^&?\d*$/.test(target)) overwrites.push({ to: at(target) })
+      i++
+    } else if (w === '>>' || w === '<') i++
+    else seg.push(w)
+  }
+  flush()
+  return { deletes, overwrites }
+}
+
+/**
  * 命令行自己的一步（Claude Code 的叫法：Bash、Write、Edit……）要不要先问；label 是步骤行「等你点头：」后面那一段。
  * 写到库外的文件（Write、Edit 给的路径不在库里）算「改库外东西」
  */
@@ -276,4 +335,30 @@ export function stepDanger(tool: string, input: Record<string, unknown>, root: s
     return { kind: 'outside', label: `改库外的文件 ${cut(shown)}` }
   }
   return null
+}
+
+/**
+ * 一行命令里用 mv、git mv 挪库里的文件（来源在库里、不在 . 开头的软件文件夹里）的那几个来源；没有是空的。
+ * 全能模式下 AI 用命令挪库里的文件会绕开改链接、配对笔记、读到哪：Mac 上这一步不做，叫它改用 note_move（agent/index.ts 的 vaultMoveGate，task-6uzxt）。
+ * 照字面认（同 commandDanger）：脚本里、find -exec 里挪的认不出
+ */
+export function vaultMoves(cmd: string, root: string): string[] {
+  const out: string[] = []
+  let cwd = root
+  for (const s of segments(cmd)) {
+    const { prog, args } = program(s.words)
+    if (prog === 'cd') {
+      cwd = resolve(cwd, (args[0] ?? homedir()).replace(/^~(?=\/|$)/, homedir()))
+      continue
+    }
+    const rest = prog === 'mv' ? args : prog === 'git' && args.filter((a) => !a.startsWith('-'))[0] === 'mv' ? args.slice(args.indexOf('mv') + 1) : null
+    if (!rest) continue
+    const paths = rest.filter((a) => !a.startsWith('-'))
+    for (const p of paths.slice(0, -1)) {
+      const abs = normalize(isAbsolute(p) ? p.replace(/^~(?=\/|$)/, homedir()) : resolve(cwd, p.replace(/^~(?=\/|$)/, homedir())))
+      const rel = [root, root.replace(/^\/private(?=\/)/, '')].map((r) => (abs.startsWith(r + '/') ? abs.slice(r.length + 1) : null)).find((x) => x !== null)
+      if (rel && !rel.split('/').some((x) => x.startsWith('.'))) out.push(rel)
+    }
+  }
+  return out
 }
