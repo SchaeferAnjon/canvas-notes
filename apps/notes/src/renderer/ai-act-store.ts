@@ -104,7 +104,48 @@ function patch(e: ActEntry, p: Partial<ActEntry>) {
   return list.find((x) => same(x, e))!
 }
 
-/** 收尾的几步；时间照原型 A（做完 0.65 → 1.05 → 2.85 → 3.15 秒；停下 1.6 → 1.9 秒；一处 0.25 → 1.5 秒） */
+type Key = { turn: number; area: AiActArea; path: string | null }
+const keyStr = (k: Key) => `${k.turn}|${k.area}|${k.path ?? ''}`
+/** 文档做完的那条（「AI 改了 3 处 · 查看改动 · 撤销」）什么时候收起：鼠标、焦点在它上面时不收，离开后再留一会儿 */
+const lingers = new Map<string, ReturnType<typeof setTimeout>[]>()
+/** 文档做完那条留多久（要能点「查看改动」、点着跳几处；以前 1.8 秒就收了） */
+const DOC_DONE_MS = 8000
+/** 鼠标、焦点离开那条以后再留多久 */
+const DOC_LEAVE_MS = 3000
+
+/** 过 ms 毫秒提示条退场，再过 0.3 秒拿掉 */
+function lingerFor(key: Key, ms: number) {
+  const k = keyStr(key)
+  for (const t of lingers.get(k) ?? []) clearTimeout(t)
+  lingers.set(k, [
+    setTimeout(() => {
+      const cur = list.find((x) => same(x, key))
+      if (!cur?.end) return
+      patch(cur, { end: { ...cur.end, step: 3 } })
+      emit()
+    }, ms),
+    setTimeout(() => {
+      lingers.delete(k)
+      const before = list.length
+      list = list.filter((x) => !(same(x, key) && x.end))
+      if (list.length !== before) emit()
+    }, ms + 300),
+  ])
+}
+
+/** 鼠标移到文档做完的那条上（或焦点在它上面）：先不收；移开了再留 3 秒 */
+export function holdActing(e: ActEntry, hold: boolean) {
+  const k = keyStr(e)
+  if (!lingers.has(k)) return
+  const cur = list.find((x) => same(x, e))
+  if (!cur?.end || cur.end.step >= 3) return
+  if (hold) {
+    for (const t of lingers.get(k)!) clearTimeout(t)
+    lingers.set(k, [])
+  } else lingerFor(e, DOC_LEAVE_MS)
+}
+
+/** 收尾的几步；时间照原型 A（做完 0.65 → 1.05 → 2.85 → 3.15 秒；停下 1.6 → 1.9 秒；一处 0.25 → 1.5 秒）；文档做完那条留 8 秒（task-qxcub） */
 function finish(turn: number, all: Omit<ActEnd, 'step' | 'lines'>, lines?: Record<string, ActLines>) {
   const rm = still()
   for (const e of list.filter((x) => x.turn === turn && !x.end)) {
@@ -128,8 +169,12 @@ function finish(turn: number, all: Omit<ActEnd, 'step' | 'lines'>, lines?: Recor
       patch(e, { end: { ...end, step: rm ? 1 : 0 } })
       if (!rm) at(650, 1)
       at(rm ? 300 : 1050, 2)
-      at(rm ? 2100 : 2850, 3)
-      drop(rm ? 2400 : 3150)
+      // 文档看法开着这篇时才留（白板看法那一格照旧 1.8 秒收：那里不跳、没有「查看改动」）
+      if (e.area === 'doc' && e.path && docsShown.has(e.path)) lingerFor(key, DOC_DONE_MS)
+      else {
+        at(rm ? 2100 : 2850, 3)
+        drop(rm ? 2400 : 3150)
+      }
     } else if (e.whole) {
       patch(e, { end: { ...end, step: 2 } })
       at(1600, 3)

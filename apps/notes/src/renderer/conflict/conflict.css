@@ -258,6 +258,19 @@
 .cf-row .s .nowrap {
   white-space: nowrap;
 }
+/* 手机请求全能模式（task-vv9nd）：那一句在上，「拒绝」「允许」靠右 */
+.cf-row > svg {
+  flex: none;
+  align-self: flex-start;
+  margin-top: 2px;
+  color: var(--t2);
+}
+.cf-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 6px;
+}
 .cf-list .cf-rest {
   padding-top: 8px;
 }

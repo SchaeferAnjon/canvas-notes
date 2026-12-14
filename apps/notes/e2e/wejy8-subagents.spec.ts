@@ -76,8 +76,8 @@ test('派一个后台子 Agent：这一问马上答完、发送键回来；马�
     await expect(msgs(page).last().locator('.txt')).toContainText('这是假 Claude Code', { timeout: 15_000 })
     await sendBack(page)
     await expect(bar(page)).toHaveAttribute('data-state', 'run')
-    // 同一个进程：只起过一次 claude -p（拉模型那几次不算）
-    expect(fake.log().filter((a) => a.includes('-p')).length).toBe(1)
+    // 同一个进程：只起过一次 claude -p（拉模型那几次不算）（垫底的那次带 --session-id，不算问话，task-42rth）
+    expect(fake.log().filter((a) => a.includes('-p') && !a.includes('--session-id')).length).toBe(1)
 
     // 点开：每个一行，名字、在做哪一步（步骤行的说法）、跑了多久
     await bar(page).getByTestId('subagents-toggle').click()
@@ -300,7 +300,7 @@ test('子 Agent 在跑时关掉全能模式再问「在库里新建一篇」：�
     await ask(page, '在库里新建一篇')
     await expect(msgs(page).last().locator('.txt')).toContainText('这是假 Claude Code', { timeout: 15_000 })
     // 这一问的进程：只读（dontAsk、只给 Read Glob Grep 和我们的工具），接着同一段会话；全能的那个只留给子 Agent
-    const runs = fake.log().filter((a) => a.includes('-p'))
+    const runs = fake.log().filter((a) => a.includes('-p') && !a.includes('--session-id')) // （垫底的那次带 --session-id，不算问话，task-42rth）
     expect(runs.length).toBe(2)
     const last = runs.at(-1)!
     expect(last[last.indexOf('--permission-mode') + 1]).toBe('dontAsk')

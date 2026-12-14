@@ -17,6 +17,7 @@ import { folderChip, setNotePath } from './folder-chip'
 import { flashRange, insertFlash } from './insert-flash'
 import { insertBlockAt } from '../shared/insert-block'
 import { aiSpot, aiWroteNote, spotRange } from './ai-spot'
+import { aiEditsExt, noteEdit } from './ai-edits'
 import { takeWrote } from './ai-act-store'
 import { blockInsertPos, insertPoint } from './insert-point'
 import { markEditedOnType } from './ai-mark'
@@ -240,7 +241,7 @@ export class NoteDoc {
     NoteDoc.open.add(this)
     /** 文档模式：所见即所得 + 块编辑（把手、/ 菜单、待办、表格、图片） */
     // 画成什么样和链接预览、梦游对照同一套（docLook），这里再加编辑的那一半
-    const docMode: Extension = [docLook({ path: () => this.path, notice: (t) => this.events.onNotice(t), openLink: (h, e, pos) => this.openHit(h, e, pos) }), markEditedOnType, folderChip(note.path), askPending, summaryRetry(() => this.path, (t) => this.events.onNotice(t)), docEditing(), aiSpot(() => this.path)]
+    const docMode: Extension = [docLook({ path: () => this.path, notice: (t) => this.events.onNotice(t), openLink: (h, e, pos) => this.openHit(h, e, pos) }), markEditedOnType, folderChip(note.path), askPending, summaryRetry(() => this.path, (t) => this.events.onNotice(t)), docEditing(), aiSpot(() => this.path), aiEditsExt]
     this.view = new EditorView({
       parent,
       state: EditorState.create({
@@ -412,8 +413,10 @@ export class NoteDoc {
       scrollIntoView: true,
       ...(bg ? { annotations: Transaction.addToHistory.of(false) } : {}),
     })
-    if (opts.ai !== undefined) spotRange(this.view, r.range, opts.ai)
-    else flashRange(this.view, r.range)
+    if (opts.ai !== undefined) {
+      spotRange(this.view, r.range, opts.ai)
+      noteEdit(this.view, r.range, opts.ai)
+    } else flashRange(this.view, r.range)
     if (!bg) {
       // 右栏网页（<webview>）拿着焦点时先让它放手
       const active = document.activeElement as HTMLElement | null
@@ -585,9 +588,9 @@ export class NoteDoc {
     } catch (e) {
       said = saySameSpot(this.path, others, { error: errText(e) })
     }
-    // 白板看法开着：白板底部说这一句（同一句、同一颗「打开」），不再另出一条；不然软件底部说（conflict-say.ts 的 tellConflict）
+    // 白板看法开着：交给白板说（它也说在这一篇顶上，同一句、同一颗「打开」）；不然这里说（conflict-say.ts 的 tellConflict）
     if (this.onSameSpot) this.onSameSpot(said, copy)
-    else tellConflict(said, copy)
+    else tellConflict(this.path, said, copy)
     return true
   }
 

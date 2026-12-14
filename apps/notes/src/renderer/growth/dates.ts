@@ -20,4 +20,12 @@ export const weekText = (day: number) => (uiLang() === 'en' ? EN_WD.format(utc(d
 
 /** 时间轴上的刻度：年份、月份 */
 export const yearText = (y: number) => (uiLang() === 'en' ? String(y) : `${y}年`) // 不翻：中文的年份写法
-export const monthText = (m: number) => (uiLang() === 'en' ? EN_MON.format(new Date(Date.UTC(2020, m - 1, 1))) : `${m}月`) // 不翻：中文的月份写法
+/** 生长、时间线里短写的日子（task-k0v8u demo）：今年的「11-25」，别的年「2025-10-01」；英文 Nov 25 */
+export function shortDay(day: number, today: number): string {
+  const p = dayParts(day)
+  if (uiLang() === 'en') return (p.y === dayParts(today).y ? EN_DAY : EN_FULL).format(utc(day))
+  const md = `${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`
+  return p.y === dayParts(today).y ? md : `${p.y}-${md}`
+}
+
+export const monthText =(m: number) => (uiLang() === 'en' ? EN_MON.format(new Date(Date.UTC(2020, m - 1, 1))) : `${m}月`) // 不翻：中文的月份写法

@@ -150,7 +150,7 @@ test('白板上就地改着一张卡时外面改了同一段：框和打的字�
     const bb = (await board(page).locator('.board-wrap').boundingBox())!
     await page.mouse.click(bb.x + bb.width - 60, bb.y + bb.height - 120)
     await expect(box).toHaveCount(0)
-    await expect(page.locator('.db-toast')).toContainText('《外改》的同一段在外部被修改：已保留本地版本，并合并外部其他改动')
+    await expect(page.getByTestId('pane-alert')).toContainText('《外改》的同一段在外部被修改：已保留本地版本，并合并外部其他改动')
     await waitSaved(page)
     expect(file()).toBe(NOTE.replace('外面加的一段。', '外面加的一段。ABCD').replace('第二段卡片。', '第二段卡片（手机）。'))
     const copies = readdirSync(vault).filter((f) => f.startsWith('外改（冲突 '))
@@ -159,10 +159,10 @@ test('白板上就地改着一张卡时外面改了同一段：框和打的字�
     expect(copies[0]).toMatch(/^外改（冲突 \d{4}-\d\d-\d\d \d\d-\d\d）\.md$/)
     expect(readFileSync(join(vault, copies[0]!), 'utf8')).toBe(theirs)
     // 提示里的副本名和左栏、最近里一样不带 .md（第 3 轮美学）
-    await expect(page.locator('.db-toast')).toContainText(`外部版本已存为《${copies[0]!.replace(/\.md$/, '')}》`)
+    await expect(page.getByTestId('pane-alert')).toContainText(`外部版本已存为《${copies[0]!.replace(/\.md$/, '')}》`)
     // 出了副本：警告样子、带「打开」（和文档里那句同一颗，task-rcmuf）
-    await expect(page.locator('.db-toast')).toHaveAttribute('data-tone', 'warn')
-    await expect(page.locator('.db-toast').getByRole('button', { name: '打开', exact: true })).toBeVisible()
+    await expect(page.getByTestId('pane-alert')).toHaveAttribute('data-tone', 'warn')
+    await expect(page.getByTestId('pane-alert').getByRole('button', { name: '打开', exact: true })).toBeVisible()
 
     // Esc 收起也一样：外面改的是第二节那段（不是一处），两边都在
     const box2 = await editCard(page, '第一节', '开头一段', '我加的')
@@ -184,7 +184,7 @@ test('白板上就地改着一张卡时外面改了同一段：框和打的字�
     await expect(box3).toHaveText('第二段卡片（同步盘那边改的）。，我也补一句')
     await page.keyboard.press('Escape')
     await expect(box3).toHaveCount(0)
-    await expect(page.locator('.db-toast')).toContainText('正在编辑的卡在外部被删除：已恢复，外部版本已存为《外改（冲突 ')
+    await expect(page.getByTestId('pane-alert')).toContainText('正在编辑的卡在外部被删除：已恢复，外部版本已存为《外改（冲突 ')
     await expect(cardIn(page, '第二节', '我也补一句')).toBeVisible()
     await waitSaved(page)
     expect(file()).toContain('开头一段。我加的（外面）')

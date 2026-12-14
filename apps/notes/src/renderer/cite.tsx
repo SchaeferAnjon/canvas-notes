@@ -308,8 +308,10 @@ function hitAt(view: EditorView, e: MouseEvent, base: string): Hit | null {
   // 双链：改了的那几个字另包一层（cm-changedText），一个双链会拆成几截，每截都带 data-wiki
   const wiki = target.closest<HTMLElement>('.cm-wikilink')
   if (wiki) return { el: wiki, link: { wiki: wiki.dataset.wiki ?? '', label: wiki.dataset.target ?? wiki.textContent ?? '' } }
-  // 画成图的附件（只认点在图上：右上角「在访达中显示」、下面的说明不算）
+  // 画成图的附件（只认点在图上：右上角「在访达中显示」、下面的说明不算）：⌘点打开那张图；
+  // 只点一下是看大图，和打开的文档里同一个（md-widgets.ts openBigView，偏好「图片原比例最高400」：各处点一下看大图），这里不接
   const img = target.closest<HTMLImageElement>('.cm-image img')
+  if (img && !(e.metaKey || e.ctrlKey)) return null
   if (img) {
     const src = img.getAttribute('src') ?? ''
     return { el: img, link: { href: vaultPathOf(src) ?? src, label: img.alt } }
@@ -332,7 +334,7 @@ function hitAt(view: EditorView, e: MouseEvent, base: string): Hit | null {
 
 /**
  * 只读的文档里的链接接上同一套点法（梦游对照的改前、收下后两栏，收下后的样子，可能重复的两篇；task-x7mk6）：
- * 点一下出预览；⌘点打开（笔记到那几行、PDF 到那页）；⇧⌘点开在后面的新标签；网页 ⌥⌘点在中间栏开；「第 N 页」也是先出预览（那一页），⌘点再翻过去。
+ * 点一下出预览（附件图片点一下看大图，和文档里一样）；⌘点打开（笔记到那几行、PDF 到那页、图）；⇧⌘点开在后面的新标签；网页 ⌥⌘点在中间栏开；「第 N 页」也是先出预览（那一页），⌘点再翻过去。
  * base：这一栏是哪篇（相对链接按它认）；branch：梦游分支上才有的文件（库里找不到时开分支上那份）。
  * 在编辑器外框上抢先接（捕获）：按下就让编辑器挪光标的话，实时预览把光标那一行换回原文，链接那一截没了，松手时点不到它；
  * 画成图的附件是挂件，编辑器的 domEventHandlers 不收挂件里的点击。合一里删掉的段是套在里面的小编辑器，各接各的

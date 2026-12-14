@@ -7,6 +7,9 @@
  *   POST /v1/confirm 签名 + 封好的 { ask: 那一问的 nonce, id: 那一步, ok }：手机点了「可以，…」或「不要」；两分钟没来当「不要」
  *   POST /v1/undo    签名 + 封好的 { commit }：撤回这台设备这一问改的那一次提交
  *   POST /v1/want-full 签名 + 封好的 { why: device | engine }：手机请 Mac 打开全能模式（Mac 上弹一句，点「允许」才开）
+ *   POST /v1/interject 签名 + 封好的 { ask: 那一问的 nonce, id, text }：AI 答着时手机立即发送的一句（task-irkps，iPad 跟 Mac task-iyrl6），
+ *                    交给那一问的收件箱，AI 做完手上这一步读到（那一问回一帧 mid）；回 ok.took，false 是那一问已经结束或只能排队，手机照旧排队。
+ *                    那一问结束时还没交给 AI 的几句回一帧 back（在 done、error 前面），手机排回队里
  * iPad 断开（关掉对话、按停下）就停下这一问。用到的东西从外面给（deps），这个文件不碰 Electron：
  * 测试和 iOS 的 UI 测试用的「假 Mac」（fake-mac.ts）跑的是同一份。
  */
@@ -15,6 +18,8 @@ import type { AddressInfo } from 'node:net'
 import { checkAsk, type MobileAsk } from './prompt'
 import type { FullNo } from './danger'
 import type { SubAgent } from '@cn/ai-engines/shared'
+import { createInbox, type HostInbox } from '@cn/ai-engines/inbox'
+import type { AnswerUsed } from '@cn/ai-chat/host'
 import {
   b64u,
   CLOCK_SKEW_MS,
@@ -60,6 +65,9 @@ export interface AskMeta extends EngineMeta {
   mode: 'full' | 'read'
   why?: string
   no?: FullNo
+  /** 答着时能立即发送（这家能插话、这一问有步骤）；only 是只能排队的这家的名字（「Gemini」） */
+  steer?: boolean
+  only?: string
 }
 
 /** 全能模式的一步（帧里去掉 t、i） */
@@ -76,6 +84,11 @@ export interface StepOut {
 export interface AskIO {
   device: Device
   mode: 'full' | 'read'
+  /**
+   * 这一问的收件箱（meta 说了 steer 才有）：手机立即发送的话由 POST /v1/interject 放进来，交给引擎（EngineRun.inbox）；
+   * AI 读到时引擎调 seen，这里回手机一帧 mid；这一问结束时服务自己关上它，没取走的回一帧 back
+   */
+  inbox: HostInbox | null
   step(s: StepOut): void
   /** 这台设备的子 Agent 清单变了（task-wejy8）：答着这一问时发一帧 agents */
   agents(list: SubAgent[]): void
@@ -102,8 +115,8 @@ export interface ServerDeps {
   hello(dev: Device, addr: string | undefined): EngineMeta & { vault: boolean; note: string; omni?: boolean; full?: boolean; no?: FullNo | null }
   /** 这一问用哪家、按哪种答（先回给 iPad，再开始答） */
   meta(req: MobileAsk, dev: Device, addr: string | undefined): AskMeta
-  /** 答一问：边答边 onText；停下时 signal 断开 */
-  ask(req: MobileAsk, onText: (delta: string) => void, signal: AbortSignal, io: AskIO): Promise<void>
+  /** 答一问：边答边 onText；停下时 signal 断开。答完给 used（这一问带了用户自己的什么，回答头「指令 N · 记忆 N」），done 那一帧带上 */
+  ask(req: MobileAsk, onText: (delta: string) => void, signal: AbortSignal, io: AskIO): Promise<{ used?: AnswerUsed } | void>
   /** 撤回这台设备这一问改的那一次提交：返回撤回以后的那次提交；不是这台设备的、撤不了的抛错（原因给手机看） */
   undo?(dev: Device, commit: string): Promise<string | null>
   /** 正在等手机点头的那几步变了（Mac 右栏显示「在等 iPhone「…」点头：…」） */
@@ -185,6 +198,8 @@ export function startMobileServer(deps: ServerDeps, port = 0): Promise<MobileSer
   /** 在等手机点头的那几步：设备|那一问的 nonce|步骤 → 回话 */
   const pending = new Map<string, { resolve(ok: boolean): void; device: Device; label: string }>()
   const tellWaiting = () => deps.waiting?.([...pending.values()].map((p) => ({ device: p.device.name, kind: p.device.kind, label: p.label })))
+  /** 正在答、能立即发送的那几问的收件箱：设备|那一问的 nonce → 收件箱 */
+  const inboxes = new Map<string, HostInbox>()
 
   /** 签名对不对；对的话返回这台设备和这一问的 nonce。哪一样不对都只回 401，不说是哪一样 */
   function auth(req: IncomingMessage, method: string, path: string, body: Buffer): { dev: Device; nonce: string } {
@@ -258,6 +273,15 @@ export function startMobileServer(deps: ServerDeps, port = 0): Promise<MobileSer
     busy.set(dev.id, (busy.get(dev.id) ?? 0) + 1)
     total++
     const ac = new AbortController()
+    let box: HostInbox | null = null
+    /** 这一问结束：收件箱关上，没来得及交给 AI 的那几句回手机一帧 back（排回队里） */
+    const giveBack = () => {
+      if (!box) return
+      inboxes.delete(`${dev.id}|${nonce}`)
+      const left = box.close()
+      box = null
+      if (left.length) send({ t: 'back', ids: left.map((x) => x.id) })
+    }
     // iPad 关掉对话、按停下：连接断了，这一问停下
     res.on('close', () => {
       if (!res.writableFinished) ac.abort()
@@ -274,11 +298,16 @@ export function startMobileServer(deps: ServerDeps, port = 0): Promise<MobileSer
       const m = deps.meta(q, dev, req.socket.remoteAddress)
       await deps.beforeMeta?.()
       // 先回一帧：iPad 两秒内收到它就不换云端
-      send({ t: 'meta', mac: me.name, engine: m.engine, label: m.label, mode: m.mode, ...(m.why ? { why: m.why } : {}), ...(m.no ? { no: m.no } : {}) })
+      send({ t: 'meta', mac: me.name, engine: m.engine, label: m.label, mode: m.mode, ...(m.why ? { why: m.why } : {}), ...(m.no ? { no: m.no } : {}), ...(m.steer ? { steer: true } : {}), ...(m.only ? { only: m.only } : {}) })
       log(`${dev.kind}「${dev.name}」问了一问（${q.kind}，${m.mode === 'full' ? '全能模式' : m.no ? `只读：全能模式挡在 ${m.no}` : q.mode === 'full' ? '只读' : '只读（没要全能模式）'}）`)
+      if (m.steer) {
+        box = createInbox((id) => send({ t: 'mid', id }))
+        inboxes.set(`${dev.id}|${nonce}`, box)
+      }
       const io: AskIO = {
         device: dev,
         mode: m.mode,
+        inbox: box,
         step: (st) => send({ t: 'step', ...st }),
         agents: (list) => send({ t: 'agents', list }),
         changed: (c) => send({ t: 'changed', ...c }),
@@ -303,11 +332,14 @@ export function startMobileServer(deps: ServerDeps, port = 0): Promise<MobileSer
             send({ t: 'step', id: st.id, label: st.label, ...(st.code ? { code: st.code } : {}), status: 'ask', yes: st.yes })
           }),
       }
-      await deps.ask(q, (d) => send({ t: 'text', d }), ac.signal, io)
-      send({ t: 'done' })
+      const r = await deps.ask(q, (d) => send({ t: 'text', d }), ac.signal, io)
+      giveBack()
+      send({ t: 'done', ...(r?.used && (r.used.rules > 0 || r.used.memories > 0) ? { used: r.used } : {}) })
     } catch (e) {
+      giveBack()
       if (!ac.signal.aborted) send({ t: 'error', message: String((e as Error).message ?? e) })
     } finally {
+      giveBack()
       busy.set(dev.id, (busy.get(dev.id) ?? 1) - 1)
       total--
       if (!res.writableEnded) res.end()
@@ -368,6 +400,16 @@ export function startMobileServer(deps: ServerDeps, port = 0): Promise<MobileSer
     reply(res, dev, nonce, { t: 'ok', ...(r === 'already' ? { already: true } : {}) })
   }
 
+  async function interject(req: IncomingMessage, res: ServerResponse) {
+    const { dev, nonce, body } = await small(req, '/v1/interject')
+    const { ask, id, text } = body
+    if (typeof ask !== 'string' || ask.length > 64 || typeof id !== 'string' || !/^[\w-]{1,80}$/.test(id) || typeof text !== 'string' || !text.trim() || text.length > 20_000) throw new HttpError(400, '请求不对')
+    const box = inboxes.get(`${dev.id}|${ask}`)
+    const took = box ? box.push({ id, text }) : false
+    log(`${dev.kind}「${dev.name}」立即发送了一句：${took ? '交给了正在答的那一问' : '那一问已结束或只能排队，退回排队'}`)
+    reply(res, dev, nonce, { t: 'ok', took })
+  }
+
   async function agentsRoute(req: IncomingMessage, res: ServerResponse) {
     const { dev, nonce, body } = await small(req, '/v1/agents')
     const id = (x: unknown) => (x === undefined ? undefined : typeof x === 'string' && /^[\w-]{1,120}$/.test(x) ? x : null)
@@ -388,7 +430,7 @@ export function startMobileServer(deps: ServerDeps, port = 0): Promise<MobileSer
       return
     }
     const url = (req.url ?? '').split('?')[0]
-    const routes: Record<string, (req: IncomingMessage, res: ServerResponse) => Promise<void>> = { 'POST /v1/pair': pair, 'GET /v1/hello': hello, 'POST /v1/ask': ask, 'POST /v1/confirm': confirm, 'POST /v1/undo': undo, 'POST /v1/want-full': wantFull, 'POST /v1/agents': agentsRoute }
+    const routes: Record<string, (req: IncomingMessage, res: ServerResponse) => Promise<void>> = { 'POST /v1/pair': pair, 'GET /v1/hello': hello, 'POST /v1/ask': ask, 'POST /v1/confirm': confirm, 'POST /v1/undo': undo, 'POST /v1/want-full': wantFull, 'POST /v1/agents': agentsRoute, 'POST /v1/interject': interject }
     const route = routes[`${req.method} ${url}`] ?? null
     if (!route) {
       sendJson(res, 404, { error: '没有这个' })

@@ -31,6 +31,8 @@ export interface ChatSideAsk {
   context: AgentContext
   /** 「旁支」开着时记进哪篇 */
   noteAt: NoteTarget | null
+  /** 这段对话挂着的那篇（【出图存哪】照它写，task-009pm） */
+  figNote?: string | null
   /** 新消息的编号（全软件不重） */
   newId(): number
   /** AI 动了库里的文件（提交了、没提交上） */
@@ -74,6 +76,7 @@ export async function askChatSide(o: ChatSideAsk): Promise<void> {
       text: q,
       side: { id: o.id, quote: side.quote, ...(ask ? { ask } : {}), history: `【那一轮】\n${ask ? `他问：${ask}\n` : ''}你答：${answer.slice(0, 3000)}` },
       context: withMentions(o.context, named),
+      ...(o.figNote ? { figNote: o.figNote } : {}),
       ...o.req,
       ...(pasted.length ? { pasted } : {}),
       ...(mats.length ? { mats } : {}),

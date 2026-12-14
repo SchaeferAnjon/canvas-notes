@@ -76,6 +76,8 @@ export function placeOf(tab: Tab | null, digest = false): Place {
       return { key: 'calendar', label: t('日历') }
     case 'growth':
       return { key: 'growth', label: t('生长') }
+    case 'timeline':
+      return { key: 'growth', label: t('时间线') }
     case 'pdf':
     case 'html':
       return { key: readKey(tab.path), label: lastSeg(tab.path) }
@@ -154,6 +156,8 @@ export function seenOf(tab: Tab | null, o: { board: boolean; boardColor?: string
       return { main: one('calendar', t('日历')), hands: null }
     case 'growth':
       return { main: one('graph', t('生长图')), hands: null }
+    case 'timeline':
+      return { main: one('history', t('时间线 · {name}', { name: tab.name })), hands: null }
     case 'pdf': {
       const at = o.pdfAt ? ` · ${o.pdfAt.pages ? t('第 {p} / {n} 页', { p: o.pdfAt.page, n: o.pdfAt.pages }) : t('第 {p} 页', { p: o.pdfAt.page })}` : ''
       return { main: { icon: 'file-pdf', label: stem(lastSeg(tab.path)), ...(at ? { tail: at } : {}), full: lastSeg(tab.path) + at }, hands: null }

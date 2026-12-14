@@ -196,10 +196,12 @@ test('模型列表从命令行自动拉：假 Claude Code 报的模型名进菜�
     await openAiSettings(page)
     const codexRow = cli(page, 'codex')
     await expect(codexRow).toContainText('0.163.0 · 可用')
-    // 量 DOM：五个选择器的框和默认那一个一样宽（300）、右边齐；「各家命令行」的按钮一样宽、右边也在这条线上（偏好「设置里下拉要对齐」）
+    // 量 DOM：各功能那几行的选择器（settings-ai.tsx 的 ROWS：AI 对话、梦游、看图问、手写转文字、翻译、小活）和默认那一个一样宽（300）、右边齐；
+    // 「各家命令行」的按钮一样宽、右边也在这条线上（偏好「设置里下拉要对齐」）。2026-12-14 task-276m4 加了「手写转文字」一行，6 个变 7 个
     const rect = (sel: string) => dialog(page).locator(sel).evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ l: Math.round(r.left), r: Math.round(r.right), w: Math.round(r.width) })))
     const boxes = await rect('.aipk')
-    expect(boxes.length).toBe(6)
+    expect(boxes.length).toBe(7)
+    await expect(dialog(page).locator('.aipk').filter({ has: page.getByTestId('ai-pick-ink') })).toHaveCount(1)
     for (const b of boxes) expect({ w: b.w, r: b.r }, JSON.stringify(boxes)).toEqual({ w: 300, r: boxes[0]!.r })
     // 「各家命令行」两家的「检查更新」、没找到的「怎么装」，「API Key」的「加 Key」，「本机模型」的两颗「下载」（task-587os）：一样宽、右边齐
     const btns = await rect('.aipk-cli-btn')

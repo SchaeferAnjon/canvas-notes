@@ -152,11 +152,32 @@ describe('白板操作（2026-11-21 起白板就是这篇文档：## 是列、�
     expect(addCard(T, { text: '换钱' }).text.endsWith('维克两晚\n\n换钱\n')).toBe(true)
     const free = '---\ntype: board\n---\n# 旅行\n\n<!-- card id=a x=420 y=300 -->\n出发前先定住处\n\n<!-- card id=b x=60 y=80 -->\n冰岛环岛十天\n'
     const r = addCard(free, { text: '订机票' })
-    expect(r.text.endsWith('冰岛环岛十天\n\n<!-- card id=d1 x=420 y=500 -->\n订机票\n')).toBe(true)
+    // AI 放的卡生来就在空白处：位置行带 free=1（不算「离开所属节」，task-276m4）
+    expect(r.text.endsWith('冰岛环岛十天\n\n<!-- card id=d1 x=420 y=500 free=1 -->\n订机票\n')).toBe(true)
     // 告诉 AI 的是白板上画的位置：a（420）原来离 b（60）并排 360、列加宽到 400 以后叠了，画的时候推到 60 + 400 + 22，摞在 a 下面的新卡跟着 a
     expect(summarize(r.text).cards.find((c) => c.id === r.id)).toMatchObject({ text: '订机票', x: 482, y: 500 })
     // 一张卡都没有的空白板：加在文末
     expect(addCard('---\ntype: board\n---\n', { text: '第一张' }).text).toBe('---\ntype: board\n---\n\n第一张\n')
+  })
+})
+
+describe('AI 加卡放在空白处让开手写、别的卡（和白板上新建卡同一个 clearSpot，task-03bb7）', () => {
+  const free = '---\ntype: board\n---\n# 旅行\n\n<!-- card id=a x=420 y=300 -->\n出发前先定住处\n\n<!-- card id=b x=60 y=80 -->\n冰岛环岛十天\n'
+  const last = (t: string) => /<!-- card id=d1 x=(\d+) y=(\d+) free=1 -->\n[^\n]*\n$/.exec(t)!.slice(1).map(Number)
+  it('给的坐标空着：照放', () => {
+    expect(last(addCard(free, { text: '订机票', x: 900, y: 80 }, {}, [{ x: 60, y: 80, w: 400, h: 50 }]).text)).toEqual([900, 80])
+  })
+  it('给的坐标压着一块手写：同一行挪到手写右边、再空一个列间距（22）', () => {
+    const ink = [{ x: 850, y: 60, w: 300, h: 120 }]
+    expect(last(addCard(free, { text: '订机票', x: 900, y: 80 }, {}, ink).text)).toEqual([1150 + 22, 80])
+  })
+  it('不给坐标、只有散着的卡：最下面那张下面 200，压着手写也往右挪', () => {
+    const ink = [{ x: 400, y: 480, w: 500, h: 60 }]
+    expect(last(addCard(free, { text: '订机票' }, {}, ink).text)).toEqual([900 + 22, 500])
+  })
+  it('放进列的不管手写（列自己让开手写，flowPastInk）', () => {
+    const T = `---\ntype: board\n---\n# 旅行\n\n## 要订的\n\n机票\n`
+    expect(addCard(T, { text: '换钱', column: '要订的' }, {}, [{ x: 0, y: 0, w: 2000, h: 2000 }]).text).toContain('机票\n\n换钱\n')
   })
 })
 

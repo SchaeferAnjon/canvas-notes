@@ -13,6 +13,7 @@ import { app } from './ctx/actions'
 import type { MenuEntry } from './ctx/menu'
 import { titleOf } from '../shared/layout'
 import { t } from '../shared/i18n'
+import { printBody } from '../shared/print-body'
 import './export-print.css'
 
 async function liveText(path: string): Promise<string> {
@@ -21,18 +22,6 @@ async function liveText(path: string): Promise<string> {
 }
 
 const errText = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
-
-/** 印出来的正文：去掉属性、白板位置行、行尾块编号；没有「# 标题」就在最前面补一行 */
-export function printBody(text: string, title: string): string {
-  const body = text
-    .replace(/\r\n/g, '\n')
-    .replace(/^---\n[\s\S]*?\n---(?:\n|$)/, '')
-    .split('\n')
-    .filter((l) => !/^\s*<!--\s*(card|column)\b.*-->\s*$/.test(l))
-    .map((l) => l.replace(/[ \t]+\^[A-Za-z0-9-]+[ \t]*$/, ''))
-    .join('\n')
-  return /^\s*# /.test(body) ? body : `# ${title}\n\n${body}`
-}
 
 /** 图载完（载不出来的不等），最多等 10 秒 */
 const imagesReady = (host: HTMLElement) =>

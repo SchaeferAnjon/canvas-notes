@@ -80,8 +80,8 @@ test('旁支开着：主输入框缩成一行不出 / 菜单，旁支的输入�
     await sideBox.fill('')
 
     // 「存成命令」那一行照旧在对话最后：开那张表，esc 只收那张表，旁支还开着
-    await chat(page).getByTestId('cmd-saverow').getByRole('button', { name: '存储为命令' }).click()
-    const dlg = page.getByRole('dialog', { name: '存储为命令' })
+    await chat(page).getByTestId('cmd-saverow').getByRole('button', { name: '存储为技能' }).click()
+    const dlg = page.getByRole('dialog', { name: '存储为技能' })
     await expect(dlg).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(dlg).toHaveCount(0)

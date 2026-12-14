@@ -11,6 +11,7 @@ import { mkdir, readdir, readFile, rename, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { checkFolderName, type FolderTrashed } from '../shared/folder-home'
 import { baseOwner, fixedFolder } from '../shared/files'
+import { figEmbeds } from '../shared/ai-fig'
 import { PINS_FILE } from '../shared/sidebar'
 import { LEFT_FILE } from '../shared/left'
 import { relookAll } from './left'
@@ -267,7 +268,7 @@ export const testTrash = (dir: string) => async (abs: string) => {
  * 挪进一个文件夹，库里任何东西都走这一套（2026-12-13 task-6uzxt 合成一套：文件树拖、右键「移到…」、选好几个一起挪、首页卡拖走一份、
  * 挪文件夹、AI 的 note_move）：
  * - 笔记（md）连它的附件文件夹、挂在它下面的数据库记录文件夹；文件夹连它里面的和附件文件夹；
- * - PDF、HTML 连挂着的读 PDF 笔记和笔记里的可视化整组走（hungGroup），图片和别的附件一个个挪；
+ * - PDF、HTML 连挂着的读 PDF 笔记和笔记里的可视化整组走（hungGroup），普通笔记连挂在它下面的图（AI 回答里的图，task-009pm）整组走，图片和别的附件一个个挪；
  * 库里别的笔记里指向它们的相对链接、带路径的双链、只写名字的双链和嵌入（认不出了才改）、置顶、左栏、读到哪.json 跟着改，一次提交。
  * 选了的东西在另一个选了的文件夹里面时只挪外面那个；已经在那里的不挪。返回每个挪了的（旧 → 新）和链接跟着改了的笔记
  */
@@ -328,13 +329,28 @@ async function hungGroup(v: Vault, path: string): Promise<string[]> {
       if (host) break
     }
   }
-  if (!host) return [path]
+  if (!host) return /\.md$/i.test(path) ? [path, ...(await noteFigs(v, path))] : [path]
   const note = notePathFor(host)
   if (!(await exists(v.abs(note)))) return [host]
   const viz = parseReadingNote(decodeNote(await readFile(v.abs(note))).text, note).flatMap((s) => (s.viz ? [s.viz.path] : []))
   const out = [host, note]
   for (const p of viz) if (!out.includes(p) && parentOf(p) === dir && /\.html?$/i.test(p) && (await exists(v.abs(p)))) out.push(p)
   return out
+}
+
+/**
+ * 普通笔记下面挂着的图（task-009pm，和目录树同一个认法 main/files.ts）：这篇嵌着的、同一个文件夹里的 .html（figEmbeds），
+ * 不是读 PDF 的那种（旁边没有它的「<名字> 笔记.md」），旁边别的笔记先嵌了它的（按名字排在前面，树里挂在那篇下面）不算
+ */
+async function noteFigs(v: Vault, note: string): Promise<string[]> {
+  const dir = parentOf(note)
+  const figs: string[] = []
+  for (const p of figEmbeds(decodeNote(await readFile(v.abs(note))).text, note)) if ((await exists(v.abs(p))) && !(await exists(v.abs(notePathFor(p))))) figs.push(p)
+  if (!figs.length) return []
+  const before = (await readdir(dir ? v.abs(dir) : v.root, { withFileTypes: true })).filter((e) => e.isFile() && /\.md$/i.test(e.name) && join2(dir, e.name) < note).map((e) => join2(dir, e.name))
+  const taken = new Set<string>()
+  for (const p of before) for (const f of figEmbeds(decodeNote(await readFile(v.abs(p))).text, p)) taken.add(f)
+  return figs.filter((f) => !taken.has(f))
 }
 
 /** 挪了的一样：from → to；with 是跟着哪篇（挪到的新路径）一起挪的数据库记录文件夹；hung 是挂在哪一份 PDF / HTML（挪到的新路径）下面一起挪的笔记、可视化 */
@@ -384,6 +400,8 @@ export interface MovePlan {
   files: string[]
   /** 读到哪.json 里有挪走的 PDF / HTML：跟着换路径（只改文件不提交：它平时就跟着下一次提交带上，放进这一次提交的话撤回时和读 PDF 刚写的那几条撞上） */
   readAt: boolean
+  /** 挂着图的笔记那一组撞了名、存成「X 2」的：旧路径 → 新路径（没撞名的不在里面） */
+  renamed: Map<string, string>
   touches(p: string): boolean
 }
 
@@ -439,11 +457,27 @@ export async function planMoves(v: Vault, list: { path: string; folder: string }
     if (taken.has(to) || (await exists(v.abs(to)))) throw new Error(`「${into.get(p) || v.name}」里已经有「${nameOf(p)}」了`)
     taken.add(to)
   }
+  /**
+   * 挂着图的普通笔记那一组（task-009pm）去处有同名的：和单篇笔记一样存成「X 2」，挂着的图各自也找一个空名字（「图 2.html」），
+   * 链接跟着改（moveManyNow 照新路径改）；没撞名的照原名
+   */
+  const renamed = new Map<string, string>()
+  const free = async (p: string) => {
+    const [, stem, ext = ''] = /^(.*?)(\.[^.]+)?$/.exec(nameOf(p))!
+    for (let n = 1; ; n++) {
+      const to = join2(into.get(p)!, `${stem}${n > 1 ? ` ${n}` : ''}${ext}`)
+      if (taken.has(to) || (await exists(v.abs(to)))) continue
+      taken.add(to)
+      if (n > 1) renamed.set(p, to)
+      return
+    }
+  }
   for (const d of dirs) await claim(d)
-  // 整组的去处有同名的：报错，一个都不挪（PDF 和笔记靠名字配对，不能各自改名）
-  for (const g of groups) for (const p of g) await claim(p)
+  // PDF、HTML 那一组的去处有同名的：报错，一个都不挪（PDF 和笔记靠名字配对，不能各自改名）
+  for (const g of groups) for (const p of g) await (/\.md$/i.test(g[0]!) ? free(p) : claim(p))
   // 挂在笔记下面的数据库记录文件夹跟着那篇走（目录树里它就在那篇下面）：自己也选了的照文件夹挪
-  const carry = await carryTargets(v, notes, (n) => into.get(n)!, (f) => dirs.some((d) => f === d || inside(f, d)), taken)
+  // 挂着图的笔记（task-009pm）整组挪，它的记录文件夹照样跟着
+  const carry = await carryTargets(v, [...notes, ...groups.flatMap((g) => (/\.md$/i.test(g[0]!) ? [g[0]!] : []))], (n) => into.get(n)!, (f) => dirs.some((d) => f === d || inside(f, d)), taken)
   const flat = groups.flat()
   const stems = [...notes.map((p) => fileStem(p)), ...[...dirs, ...carry.map((c) => c.from)].map(nameOf), ...flat.flatMap((p) => [nameOf(p), fileStem(p)])]
   const mentions = (t: string) => stems.some((s) => t.includes(s) || t.includes(s.replace(/ /g, '%20')) || t.includes(encodeURI(s)))
@@ -464,6 +498,7 @@ export async function planMoves(v: Vault, list: { path: string; folder: string }
     candidates,
     files,
     readAt,
+    renamed,
     touches: (p) => olds.some((d) => under(p, d)) || candidates.has(p) || p === PINS_FILE || p === LEFT_FILE,
   }
 }
@@ -543,11 +578,11 @@ export async function moveManyNow(v: Vault, plan: MovePlan, moved?: (from: strin
     moved?.(p, to)
     moves.push({ from: p, to })
   }
-  // 整组的文件：照原名挪过去（去处没有同名的，打算时查过）；其中笔记的附件文件夹跟着
+  // 整组的文件：照原名挪过去（去处没有同名的，打算时查过；挂着图的笔记撞名的照 renamed 存成「X 2」）；其中笔记的附件文件夹跟着
   const fileMoves: { from: string; to: string }[] = []
   for (const g of groups) {
     const folder = into(g[0]!)
-    const dest = g.map((p) => ({ from: p, to: join2(folder, p.split('/').pop()!) }))
+    const dest = g.map((p) => ({ from: p, to: plan.renamed.get(p) ?? join2(folder, p.split('/').pop()!) }))
     const atts: { from: string; to: string }[] = []
     for (const m of dest.filter((x) => /\.md$/i.test(x.from))) {
       const a = { from: attachmentDir(m.from), to: attachmentDir(m.to) }
@@ -577,7 +612,8 @@ export async function moveManyNow(v: Vault, plan: MovePlan, moved?: (from: strin
     moves.push({ from: c.from, to: c.to, with: moves.find((m) => m.from === c.note)?.to ?? c.note })
   }
   // 别的笔记里指向挪走的笔记、它们的附件、挪走的文件的相对链接：按新位置改（vault.move 挪的笔记自己的链接它改过了）
-  const noteMoves = moves.filter((m) => /\.md$/i.test(m.from) && !m.hung)
+  // 整组挪的笔记（挂着图的那种，task-009pm）不算：它们照原样 rename，自己的链接在下面按挪之前的位置改，不是 vault.move 改过的
+  const noteMoves = moves.filter((m) => /\.md$/i.test(m.from) && !m.hung && !fileMoves.some((f) => f.from === m.from))
   const map = (p: string): string | null => {
     for (const m of noteMoves) {
       if (p === m.from) return m.to

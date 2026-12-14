@@ -9,7 +9,7 @@ import type { AppSettings } from '../shared/appearance'
 import { ENGINE_LABEL } from '@cn/ai-engines/shared'
 import type { EngineId } from '../shared/agent'
 import { CATEGORIES, CATEGORY_IDS, type CatId, catName } from '../shared/categories'
-import { CAP_CHOICES, DUP_CHOICES, dreamDoes, type DreamPatch, type DreamSettings, type DreamStep, GAP_CHOICES, IDLE_CHOICES, judgeOnFamily, LINK_CHOICES, linkFolders, VIZ_CHOICES } from '../shared/dream-settings'
+import { CAP_CHOICES, CLASH_CHOICES, CLASH_STEP, DUP_CHOICES, dreamDoes, type DreamPatch, type DreamSettings, type DreamStep, GAP_CHOICES, IDLE_CHOICES, judgeOnFamily, LINK_CHOICES, linkFolders, VIZ_CHOICES } from '../shared/dream-settings'
 import type { AiPrefsView, DreamReport } from '../shared/api'
 import { AiPicker, engineFamily } from '@cn/ai-chat/ai-picker'
 import { nextPick, valueOf } from './settings-ai'
@@ -40,7 +40,7 @@ interface StepRow {
   effects: Effect[]
   /** 一晚最多几处：哪个设置、选项、单位 */
   /** 一晚最多几处：哪个设置、选项、一档怎么写（3处、3个、3对）、下拉的名字 */
-  max?: { key: 'linkMax' | 'vizMax' | 'dupMax'; choices: readonly number[]; fmt(n: number): string; label: string }
+  max?: { key: 'linkMax' | 'vizMax' | 'dupMax' | 'clashMax'; choices: readonly number[]; fmt(n: number): string; label: string }
 }
 
 /** 九样（说的那一刻的界面语言） */
@@ -54,6 +54,7 @@ const steps = (t: T): StepRow[] => [
   { step: 'dup', name: t('提示疑似重复'), desc: t('列出内容相似的笔记，不改动'), icon: 'copy', effects: ['remind'], max: { key: 'dupMax', choices: DUP_CHOICES, fmt: (n) => t('{n} 对', { n }), label: t('一晚最多列几对可能重复') } },
   { step: 'video', name: t('提醒同一个视频记散在多篇'), desc: t('同一个视频的时刻、问答记在两篇以上时提醒合成一篇，不改文件'), icon: 'device-camera-video', effects: ['remind'] },
   { step: 'broken', name: t('查找失效链接'), desc: t('列出指向库里没有的笔记、附件的链接，不改文件'), icon: 'warning', effects: ['remind'] },
+  { step: 'clash', name: t(CLASH_STEP.name), desc: t(CLASH_STEP.desc), icon: CLASH_STEP.icon, effects: ['remind'], max: { key: 'clashMax', choices: CLASH_CHOICES, fmt: (n) => t('{n} 件', { n }), label: t('一晚最多查几件冲突') } },
 ]
 
 /** 勾上一个文件夹，梦游在那里做什么（按分类的身份认） */

@@ -58,7 +58,7 @@ for (const frame of ['b', 'a'] as const)
         await expect(page.getByRole('dialog', { name: '新建', exact: true })).toBeVisible()
         await shot(run, `menu-${tag}`)
 
-        await page.locator('.ne-chip').click()
+        await page.locator('.fchip').click()
         await expect(page.getByRole('dialog', { name: '移到' })).toBeVisible()
         await shot(run, `pick-${tag}`)
         await page.keyboard.press('Escape')

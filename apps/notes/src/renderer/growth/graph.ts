@@ -82,7 +82,7 @@ export class GrowthGraph {
       .linkPointerAreaPaint(() => {})
       .nodePointerAreaPaint((n, color, ctx, k) => {
         // 点得到的范围：屏幕上至少 10 像素
-        const r = Math.max(10, radius(this.sc?.deg[n.id] ?? 0, k)) / k
+        const r = Math.max(10, radius(this.sc?.deg[n.id] ?? 0, k, this.m?.dot)) / k
         ctx.fillStyle = color
         ctx.beginPath()
         ctx.arc(n.x!, n.y!, r, 0, Math.PI * 2)
@@ -281,7 +281,7 @@ export class GrowthGraph {
       const n = this.nodes.get(i)!
       if (n.x === undefined) continue
       const d = Math.hypot(n.x - g.x, n.y! - g.y) * k
-      const reach = Math.max(10, radius(this.sc?.deg[i] ?? 0, k))
+      const reach = Math.max(10, radius(this.sc?.deg[i] ?? 0, k, this.m?.dot))
       if (d <= reach && d < bd) [bd, best] = [d, i]
     }
     return best

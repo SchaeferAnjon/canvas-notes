@@ -1,16 +1,20 @@
 /**
  * 生长图怎么画（task-h7oy8）：Canvas 2D，一种颜色、一种样子的点和线各拼成一条路径一次画（几千篇、上万条线一帧几毫秒）。
  * 位置、动到哪由 force-graph 和 Motion 给（graph.ts）。颜色全从主题取（换主题跟着换）：
- * 三大类用导图「彩虹」那组里过得了色弱检查的三个（--mm-b5 / --mm-b4 / --mm-b0），别的灰；梦游连的线、那晚动过的笔记用强调色；
+ * 四大类：导图「彩虹」那组里过得了色弱检查的三个（--mm-b5 玫红 / --mm-b4 橄榄黄 / --mm-b0 蓝；2026-11-27 一度照 demo 换成蓝橙绿，用户 11-27 晚定换回这组），
+ * 加一种橙（--gr-orange，用户 12-13 定「四类加橙」；导图的 --mm-b1 橙在绿色弱下和橄榄黄分不开，另配一个），别的灰；梦游连的线、那晚动过的笔记用强调色；
  * 图上直接写群名（不只靠颜色分，色弱也看得出哪团是哪门课）。
  */
 import { type Model, radius, type Scene, groupCenters, type ViewOpts } from './model'
 import { curveTo, FONT } from './paint'
+import { linkNight } from '../../shared/growth'
 
 export interface Colors {
-  cat: [string, string, string]
+  cat: [string, string, string, string]
   other: string
   acc: string
+  /** 强调色的字（词条名） */
+  accT: string
   t1: string
   t2: string
   t3: string
@@ -19,7 +23,20 @@ export interface Colors {
   edge: string
 }
 
-/** 主题变量算成画布认得的颜色（变量里有 light-dark()、color-mix() 时画布不认，先让浏览器算一遍） */
+/** 主题变量算成画布认得的颜色（变量里有 light-dark()、color-mix() 时画布不认，先让浏览器算一遍）；时间线另要几样也用它 */
+export function cssColors<K extends string>(host: HTMLElement, vars: Record<K, string>): Record<K, string> {
+  const probe = document.createElement('i')
+  probe.style.display = 'none'
+  host.appendChild(probe)
+  const out = {} as Record<K, string>
+  for (const k of Object.keys(vars) as K[]) {
+    probe.style.color = `var(${vars[k]})`
+    out[k] = getComputedStyle(probe).color
+  }
+  probe.remove()
+  return out
+}
+
 export function readColors(host: HTMLElement): Colors {
   const probe = document.createElement('i')
   probe.style.display = 'none'
@@ -29,9 +46,10 @@ export function readColors(host: HTMLElement): Colors {
     return getComputedStyle(probe).color
   }
   const c: Colors = {
-    cat: [get('--mm-b5'), get('--mm-b4'), get('--mm-b0')],
+    cat: [get('--mm-b5'), get('--mm-b4'), get('--mm-b0'), get('--gr-orange, var(--mm-b1)')],
     other: get('--t3'),
     acc: get('--acc'),
+    accT: get('--acc-t'),
     t1: get('--t1'),
     t2: get('--t2'),
     t3: get('--t3'),
@@ -103,6 +121,9 @@ export function drawGrowth(ctx: CanvasRenderingContext2D, m: Model, s: Scene, v:
   const faint = new Path2D()
   const dream = new Path2D()
   const tonight = new Path2D()
+  // 梦游连了、还没收下的：虚线（task-k0v8u demo graphLinks「没收下画虚线、收下实线」）
+  const pend = new Path2D()
+  const pendTonight = new Path2D()
   // 选中一篇时连着它的线：照常画（不跟着别的退下去，也不加深）
   const hot = new Path2D()
   const hotDream = new Path2D()
@@ -125,7 +146,8 @@ export function drawGrowth(ctx: CanvasRenderingContext2D, m: Model, s: Scene, v:
       growing.push({ e, p, ax, ay, bx, by, dream: l.dream })
       continue
     }
-    const path = focus && (l.a === v.sel || l.b === v.sel) ? (l.dream ? hotDream : hot) : night && l.dream && l.day === night.day ? tonight : s.vis[l.a] !== 2 || s.vis[l.b] !== 2 ? faint : l.dream ? dream : plain
+    const isTonight = !!night && l.dream && linkNight(l) === night.day
+    const path = l.pending ? (isTonight ? pendTonight : pend) : focus && (l.a === v.sel || l.b === v.sel) ? (l.dream ? hotDream : hot) : isTonight ? tonight : s.vis[l.a] !== 2 || s.vis[l.b] !== 2 ? faint : l.dream ? dream : plain
     curveTo(path, ax, ay, bx, by, 1, sign)
   }
   const lw = Math.max(0.5, Math.min(1.2, 0.6 * Math.sqrt(k)))
@@ -136,16 +158,22 @@ export function drawGrowth(ctx: CanvasRenderingContext2D, m: Model, s: Scene, v:
   ctx.strokeStyle = C.edge
   ctx.globalAlpha = 0.07
   ctx.stroke(faint)
-  // 停在一晚、选中一篇：别的线都退下去
-  ctx.globalAlpha = night || focus ? 0.05 : local ? 0.12 : plainA
+  // 亮着一晚、选中一篇：别的线都退下去（亮着一晚时照 demo 退到三分之一，看得出图的样子）
+  ctx.globalAlpha = focus ? 0.05 : night ? plainA * 0.5 : local ? 0.12 : plainA
   ctx.stroke(plain)
   ctx.strokeStyle = C.acc
-  ctx.globalAlpha = night || focus ? 0.08 : 0.3
+  ctx.globalAlpha = focus ? 0.08 : night ? 0.2 : 0.55
   ctx.stroke(dream)
+  ctx.setLineDash([4, 3])
+  ctx.stroke(pend)
+  ctx.setLineDash([])
   if (night) {
     ctx.globalAlpha = 1
     ctx.lineWidth = 2.2
     ctx.stroke(tonight)
+    ctx.setLineDash([5, 4])
+    ctx.stroke(pendTonight)
+    ctx.setLineDash([])
   }
   if (focus) {
     // 邻居线：照常的灰和梦游的强调色（DESIGN 2.5a「邻居线灰」），只是不退下去
@@ -173,15 +201,18 @@ export function drawGrowth(ctx: CanvasRenderingContext2D, m: Model, s: Scene, v:
   const bucket = (key: string) => buckets.get(key) ?? buckets.set(key, new Path2D()).get(key)!
   const colorOf = (i: number) => {
     const c = d.areas[d.notes[i]!.area]?.color ?? -1
-    return c >= 0 ? c : 3
+    return c >= 0 ? c : OTHER
   }
   // 屏幕上至少 2（空心 2.5）、最大 14；只看周围时空心圈最大 8，不叠成一片
   const r = (i: number) => {
     const hollow = o.hollow && d.notes[i]!.est
-    const rr = radius(s.deg[i]!, k)
+    const rr = radius(s.deg[i]!, k, m.dot)
     return Math.max(hollow ? 2.5 : 2, local && hollow ? Math.min(8, rr) : rr)
   }
-  const fills = [...C.cat, C.other]
+  const fills = [...C.cat, C.other, C.acc]
+  /** fills 里「别的」灰、词条强调色排在几类颜色后面 */
+  const OTHER = C.cat.length
+  const ACC = OTHER + 1
   const pts: { i: number; x: number; y: number; r: number }[] = []
   for (let i = 0; i < d.notes.length; i++) {
     const vi = s.vis[i]
@@ -197,16 +228,16 @@ export function drawGrowth(ctx: CanvasRenderingContext2D, m: Model, s: Scene, v:
     if (sc <= 0.01) continue
     const rr = r(i) * sc
     pts.push({ i, x, y, r: rr })
-    const p = bucket(`${colorOf(i)}|${alpha}|${hollow}`)
+    const p = bucket(`${m.entries.has(i) ? ACC : colorOf(i)}|${alpha}|${hollow}`)
     p.moveTo(x + rr, y)
     p.arc(x, y, rr, 0, TAU)
   }
-  // 「别的」那几类淡一点（灰的不该比三种颜色还抢眼）
+  // 「别的」那几类淡一点（灰的不该比四种颜色还抢眼）
   const otherAlpha = 0.55
   for (const [key, p] of buckets) {
     const [c, a, h] = key.split('|').map(Number) as [number, number, number]
     ctx.globalAlpha = a === 1 ? (local ? 0.1 : 0.28) : a === 2 ? 0.2 : a === 3 ? 0.22 : 1
-    if (c === 3) ctx.globalAlpha *= otherAlpha
+    if (c === OTHER) ctx.globalAlpha *= otherAlpha
     if (h) {
       ctx.strokeStyle = fills[c]!
       ctx.lineWidth = 1.1
@@ -237,6 +268,20 @@ export function drawGrowth(ctx: CanvasRenderingContext2D, m: Model, s: Scene, v:
     for (const i of s.touched) {
       const p = at.get(i)
       if (!p) continue
+      const rr = Math.max(p.r + 3, 6)
+      ring.moveTo(p.x + rr, p.y)
+      ring.arc(p.x, p.y, rr, 0, TAU)
+    }
+    ctx.strokeStyle = C.acc
+    ctx.lineWidth = 2
+    ctx.stroke(ring)
+  }
+  // 梦游建的词条：强调色一圈
+  if (m.entries.size) {
+    const ring = new Path2D()
+    for (const i of m.entries) {
+      const p = at.get(i)
+      if (!p || (night && s.touched.has(i))) continue
       const rr = Math.max(p.r + 3, 6)
       ring.moveTo(p.x + rr, p.y)
       ring.arc(p.x, p.y, rr, 0, TAU)
@@ -282,7 +327,29 @@ export function drawGrowth(ctx: CanvasRenderingContext2D, m: Model, s: Scene, v:
     return true
   }
   const name = (i: number) => d.notes[i]!.path.replace(/\.md$/i, '').split('/').pop()!
-  const short = (t: string) => (t.length > 22 ? t.slice(0, 21) + '…' : t)
+  /** 截短：n 个字以上留 n-1 个、去掉末尾空格再接「…」 */
+  const cut = (t: string, n: number) => (t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t)
+  const short = (t: string) => cut(t, 22)
+  // 亮着的那一晚连的几篇、梦游建的词条：名字写在点下面（demo 那样，7 个字以上截短；词条前面「＋」、强调色）。
+  // 字撞在一起时先写这晚梦游连的线多的那几篇，写不下的不写（放大、悬停时再看）
+  if (!focus && !local) {
+    const tonight = new Map<number, number>()
+    if (night)
+      for (const e of s.edges) {
+        const l = d.links[e]!
+        if (!l.dream || linkNight(l) !== night.day) continue
+        tonight.set(l.a, (tonight.get(l.a) ?? 0) + 1)
+        tonight.set(l.b, (tonight.get(l.b) ?? 0) + 1)
+      }
+    const under = [...new Set<number>([...tonight.keys(), ...m.entries, ...(night ? s.touched : [])])].sort((a, b) => (tonight.get(b) ?? 0) - (tonight.get(a) ?? 0) || +m.entries.has(b) - +m.entries.has(a))
+    for (const i of under) {
+      const p = at.get(i)
+      if (!p) continue
+      const ent = m.entries.has(i)
+      const nm = name(i)
+      label(ent ? '＋' + cut(nm, 12) : cut(nm, 7), p.x, p.y + Math.max(p.r + 3, 6) + 8, 11, ent ? C.accT : C.t2, ent ? 600 : 400, 'center')
+    }
+  }
   // 只看周围、选中一篇：点占的地方也算上，篇名不压在点上
   if (local || focus) for (const p of pts) if (local ? s.vis[p.i] === 2 : focus!.has(p.i)) placed.push([p.x - p.r, p.y - p.r, p.x + p.r, p.y + p.r])
   if (selP) label(name(v.sel), selP.x + selP.r + 7, selP.y, 13, C.t1, 600, 'left', true)
@@ -301,7 +368,7 @@ export function drawGrowth(ctx: CanvasRenderingContext2D, m: Model, s: Scene, v:
       const topP = ms.reduce((a, b) => (b.y - b.r < a.y - a.r ? b : a))
       const botP = ms.reduce((a, b) => (b.y + b.r > a.y + a.r ? b : a))
       const name = d.groups[g.g]!.name
-      void (label(name, p.x, p.y - p.r - 14, 13, C.t1, 600, 'center', false, true) || label(name, topP.x, topP.y - topP.r - 14, 13, C.t1, 600, 'center', false, true) || label(name, botP.x, botP.y + botP.r + 14, 13, C.t1, 600, 'center', false, true))
+      void (label(name, p.x, p.y - p.r - 14, 11, C.t1, 600, 'center', false, true) || label(name, topP.x, topP.y - topP.r - 14, 11, C.t1, 600, 'center', false, true) || label(name, botP.x, botP.y + botP.r + 14, 11, C.t1, 600, 'center', false, true))
     }
   }
   if (focus) {
@@ -322,79 +389,4 @@ export function drawGrowth(ctx: CanvasRenderingContext2D, m: Model, s: Scene, v:
     }
   }
   return { labels, dimmed: focus ? pts.filter((p) => !focus.has(p.i)).length : 0 }
-}
-
-/** 时间轴：灰底是笔记总数的曲线，走过的部分加深；下面强调色的小竖线是每一晚梦游；导入那天一道虚线；现在停在哪一天一根竖线 */
-export function drawTimeline(ctx: CanvasRenderingContext2D, m: Model, t: number, o: { w: number; h: number; dpr: number; colors: Colors; pad: number; years: (y: number) => string; month: (mo: number) => string }) {
-  const { w, h, dpr, colors: C, pad } = o
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  ctx.clearRect(0, 0, w, h)
-  const span = Math.max(1, m.end - m.start)
-  const tx = (d: number) => pad + ((d - m.start) / span) * (w - 2 * pad)
-  const max = Math.max(1, m.cum[m.cum.length - 1]!)
-  const base = h - 16
-  const y = (v: number) => base - (v / max) * (base - 6)
-  const area = new Path2D()
-  area.moveTo(tx(m.start), base)
-  const step = Math.max(1, Math.floor(m.cum.length / Math.max(1, w)))
-  for (let i = 0; i < m.cum.length; i += step) area.lineTo(tx(m.start + i), y(m.cum[i]!))
-  area.lineTo(tx(m.end), y(m.cum[m.cum.length - 1]!))
-  area.lineTo(tx(m.end), base)
-  area.closePath()
-  ctx.fillStyle = C.t3
-  ctx.globalAlpha = 0.18
-  ctx.fill(area)
-  ctx.save()
-  ctx.beginPath()
-  ctx.rect(0, 0, tx(t), h)
-  ctx.clip()
-  ctx.fillStyle = C.t2
-  ctx.globalAlpha = 0.32
-  ctx.fill(area)
-  ctx.restore()
-  ctx.globalAlpha = 1
-  // 导入那天：虚线（左边的时间是估的）
-  ctx.strokeStyle = C.t3
-  ctx.lineWidth = 1
-  ctx.setLineDash([3, 3])
-  for (const im of m.d.imports) {
-    if (im.day < m.start || im.day > m.end) continue
-    ctx.beginPath()
-    ctx.moveTo(Math.round(tx(im.day)) + 0.5, 2)
-    ctx.lineTo(Math.round(tx(im.day)) + 0.5, base)
-    ctx.stroke()
-  }
-  ctx.setLineDash([])
-  // 每一晚梦游
-  ctx.fillStyle = C.acc
-  for (const n of m.d.nights) if (n.day >= m.start) ctx.fillRect(Math.round(tx(n.day)) - 1, base + 1, 2, 7)
-  // 年份、半年
-  ctx.fillStyle = C.t3
-  ctx.font = '11px -apple-system, "PingFang SC", sans-serif'
-  ctx.textBaseline = 'bottom'
-  ctx.textAlign = 'left'
-  const s = new Date(m.start * 86_400_000)
-  const e = new Date(m.end * 86_400_000)
-  const months = (e.getUTCFullYear() - s.getUTCFullYear()) * 12 + e.getUTCMonth() - s.getUTCMonth()
-  const every = months > 36 ? 12 : months > 14 ? 6 : months > 5 ? 3 : 1
-  let lastX = -100
-  for (let yr = s.getUTCFullYear(); yr <= e.getUTCFullYear(); yr++)
-    for (let mo = 0; mo < 12; mo += every) {
-      const d = Math.floor(Date.UTC(yr, mo, 1) / 86_400_000)
-      if (d < m.start || d > m.end) continue
-      const x = tx(d)
-      // 刻度在曲线底下，字放在刻度下面、从刻度往右
-      ctx.fillRect(Math.round(x), base, 1, 3)
-      const txt = mo === 0 ? o.years(yr) : o.month(mo + 1)
-      if (x - lastX < ctx.measureText(txt).width + 10) continue
-      ctx.fillText(txt, x, h)
-      lastX = x
-    }
-  // 现在停在的那天
-  const cx = Math.round(tx(t))
-  ctx.fillStyle = C.t1
-  ctx.fillRect(cx - 1, 2, 2, base - 2)
-  ctx.beginPath()
-  ctx.arc(cx, 4, 4, 0, TAU)
-  ctx.fill()
 }

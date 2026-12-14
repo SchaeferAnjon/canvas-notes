@@ -6,10 +6,12 @@
  * 挪文件夹时它自己和它里面的不列。↑↓ 选、回车挪、esc 收起。「刚挪去过」记在本机（拖进文件夹也算）。
  * allowNew（剪藏去处、梦游去处、新建入口选文件夹时）：列表最后一行「新建文件夹…」（钉在列表下面，不跟着滚），点了就地输名字，建在当前选中的文件夹里（↑↓、打字选着的那个；
  * 没选就库的最外层），回车建好（同文件树的新建文件夹，cnFolder.make）直接当选了它。
+ * FolderChip：「位置 [文件夹 ⌄]」那颗胶囊，点了弹 MovePicker 换地方。标题栏「+ 新建 ⌄」菜单底下、AI 记笔记「新建笔记…」都用这一颗（task-ger8k 统一）。
  */
-import { Codicon } from '@cn/design'
+import { Codicon, type CodiconName } from '@cn/design'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { categoryRank } from '../../shared/categories'
+import { INBOX } from '../../shared/layout'
 import { app } from '../ctx/actions'
 import { composing } from '../ime'
 import { focusSoon } from '../focus-hold'
@@ -54,7 +56,7 @@ const byPlace = (a: string, b: string) => {
  * current：现在选着的去处（梦游对照改去处，'' 是库最外层）：打开时 ↑↓ 停在这一行、右边打勾，直接回车就是不变（也不算挪去过）；
  * 库里还没有这个文件夹（梦游收下时才建）也列出来，右边写「新建」。不给照旧
  */
-export function MovePicker(props: { paths: string[]; what?: string; head?: string; dirs: string[]; anchor: HTMLElement; side?: 'right'; allowNew?: boolean; current?: string; onPick(folder: string): void; onClose(): void }) {
+export function MovePicker(props: { paths: string[]; what?: string; head?: string; dirs: string[]; anchor: HTMLElement; side?: 'right'; gap?: number; allowNew?: boolean; current?: string; onPick(folder: string): void; onClose(): void }) {
   const t = useT()
   const [q, setQ] = useState('')
   /** ↑↓ 选着第几行；null 是还没动过（停在 current 那一行，没给 current 是第一行） */
@@ -111,15 +113,16 @@ export function MovePicker(props: { paths: string[]; what?: string; head?: strin
   }
   let lastG = ''
   return (
-    <Popover anchor={props.anchor} label={t('移到')} side={props.side} onClose={props.onClose} className="movepick">
+    <Popover anchor={props.anchor} label={t('移到')} side={props.side} {...(props.gap !== undefined ? { gap: props.gap } : {})} onClose={props.onClose} className="movepick">
       <div className="mv-hd truncate">{props.head ?? (props.what ? t('把「{name}」移到…', { name: props.what }) : t('把选中的 {n} 个移到…', { n: props.paths.length }))}</div>
       <label className="mv-find">
         <Codicon name="search" size={14} />
         <input
           ref={input}
           type="search"
-          aria-label={t('移到文件夹')}
-          placeholder={t('移到文件夹（输入以搜索）')}
+          // 只挑个地方（新建、剪藏去处，paths 空着）写「搜索文件夹」，挪东西写「移到文件夹」
+          aria-label={props.paths.length ? t('移到文件夹') : t('搜索文件夹')}
+          placeholder={props.paths.length ? t('移到文件夹（输入以搜索）') : t('搜索文件夹')}
           value={q}
           onChange={(e) => (setQ(e.target.value), setKb(0), setChose(!!e.target.value.trim()))}
           onKeyDown={(e) => {
@@ -184,5 +187,42 @@ export function MovePicker(props: { paths: string[]; what?: string; head?: strin
         </div>
       )}
     </Popover>
+  )
+}
+
+/** 胶囊上写什么：最后一节；库本身写库名 */
+export const folderShort = (folder: string) => folderLabel(folder).split('/').pop()!
+/** 胶囊、菜单里文件夹的图标：收件箱、库本身、别的文件夹 */
+export const folderIcon = (folder: string): CodiconName => (folder === INBOX ? 'inbox' : folder === '' ? 'root-folder' : 'folder')
+
+/**
+ * 「位置」后面那颗胶囊：图标 + 文件夹名 + ⌄，点了弹 MovePicker（头上「选择文件夹…」，现在选着的打勾、光标停在它上面），挑了就换；再点胶囊收起。
+ * 小框贴在胶囊下面 gap 处（标题栏新建菜单给 10：胶囊下面还有底栏内边距 4 + 菜单内边距 6，小框不压住菜单）；下面放不下翻到胶囊上面。
+ * onOpen：小框开着、收起（新建菜单开着小框时不因为别的收起）
+ */
+export function FolderChip(props: { folder: string; gap?: number; onChange(folder: string): void; onOpen?(open: boolean): void }) {
+  const t = useT()
+  const [at, setAt] = useState<HTMLElement | null>(null)
+  const set = (el: HTMLElement | null) => {
+    setAt(el)
+    props.onOpen?.(el !== null)
+  }
+  return (
+    <>
+      <button
+        className="fchip"
+        aria-label={t('移到「{name}」', { name: folderShort(props.folder) })}
+        title={folderLabel(props.folder)}
+        aria-expanded={at !== null}
+        // 小框开着时再点胶囊是收起：别让小框的「点外面就收」先收、这一下又打开
+        onMouseDown={(e) => at && e.stopPropagation()}
+        onClick={(e) => set(at ? null : e.currentTarget)}
+      >
+        <Codicon name={folderIcon(props.folder)} size={13} />
+        <span className="truncate">{folderShort(props.folder)}</span>
+        <Codicon name="chevron-down" size={11} />
+      </button>
+      {at && <MovePicker paths={[]} dirs={[]} head={t('选择文件夹…')} current={props.folder} anchor={at} {...(props.gap !== undefined ? { gap: props.gap } : {})} onPick={props.onChange} onClose={() => set(null)} />}
+    </>
   )
 }

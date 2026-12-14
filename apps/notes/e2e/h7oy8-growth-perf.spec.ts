@@ -56,9 +56,9 @@ test('3000 篇、1 万条链接：后台算多久、播放时每帧画多久、�
   const run = await launch({}, {}, prepareBig)
   const { page } = run
   try {
-    await leftView(page, '梦游报告')
+    // 图标栏「生长」（task-k0v8u 起在「梦游报告」正下方单独一格）
     const t0 = Date.now()
-    await page.getByTestId('dream-seg-growth').click()
+    await leftView(page, '生长')
     await expect(tabOn(page)).toContainText('生长')
     const canvas = page.getByTestId('growth-canvas')
     await expect(canvas).toHaveAttribute('data-notes', String(N + 1), { timeout: 120_000 })
@@ -76,19 +76,21 @@ test('3000 篇、1 万条链接：后台算多久、播放时每帧画多久、�
       const p = (window as unknown as { cnGrowthPerf: { frames: number; drawMs: number[] } }).cnGrowthPerf
       return { frames: p.frames, drawMs: [...p.drawMs] }
     })
-    await page.getByTestId('growth-jumps').getByRole('button', { name: '第一个月' }).click()
+    // 从头长一遍（打开时自己长的那一遍先等它长完）
+    await expect(canvas).toHaveAttribute('data-playing', '', { timeout: 30_000 })
     const before = await perf()
     await page.getByTestId('growth-play').click()
     await page.waitForTimeout(4000)
     const after = await perf()
-    await page.getByTestId('growth-play').click()
     const playDraws = after.drawMs.slice(-Math.min(after.drawMs.length, after.frames - before.frames))
     const sorted = [...playDraws].sort((a, b) => a - b)
     const q = (p: number) => Math.round(sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))]! * 10) / 10
     const playFps = Math.round((after.frames - before.frames) / 4)
 
     // 看全库、拖着平移 2 秒：量浏览器一秒走了几帧（requestAnimationFrame）和最长的一帧
-    await page.getByTestId('growth-jumps').getByRole('button', { name: '现在' }).click()
+    // 还在长就 Esc 跳过、直接到现在
+    if ((await canvas.getAttribute('data-playing')) === '1') await page.getByTestId('growth-tab').press('Escape')
+    await expect(canvas).toHaveAttribute('data-notes', String(N + 1))
     const box = (await page.locator('.gr-stage').boundingBox())!
     await page.evaluate(() => {
       const w = window as unknown as { cnRaf: number[]; cnRafOn: boolean }

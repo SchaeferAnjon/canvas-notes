@@ -7,6 +7,8 @@
  * 不依赖 Electron 和 Node，评测脚本直接用。改了提示词把 WIKI_VERSION 加一（判过的按版本认、重判）。
  */
 
+import { SAY_RULE } from './dream-say'
+
 /** w1：第一版（原型的提示词 + AI 自己写标题 + thing）；w2：理由里不写代号（真库上一半理由写着「N4 这一节…」） */
 export const WIKI_VERSION = 'w2'
 
@@ -72,11 +74,12 @@ export function wikiPrompt(a: { title: string; clauses: WikiClauseInfo[]; notes:
 - quote：从那段候选原文里一字不差抄一句（10 到 60 个字、不跨行），证明它讲的就是这个东西；"整篇"、"这一节" 可以写那篇或那一节的标题。
 - confidence：你对「该链、链对了地方」的把握，0 到 1。很确定 0.9 以上；有点犹豫 0.6 到 0.8；说不准 0.5 左右。
 - reason：一句中文，说 B 那里讲的是什么；不要写 N1、P2、C3 这种代号，写名字。
+- ${SAY_RULE}
 - thing：这句话提到的最主要的那个具体东西叫什么（地名、人名、书名、动作名……照这句里的写法），没有写 ""。链不链都写。
 
 只输出一个 JSON 代码块，每句一项，按 C1、C2… 的顺序；不链的句子 links 写 []：
 \`\`\`json
-[{"c": 1, "links": [{"p": 2, "level": "这一节", "heading": "…", "words": "…", "quote": "…", "confidence": 0.9, "reason": "…"}], "thing": "…"}]
+[{"c": 1, "links": [{"p": 2, "level": "这一节", "heading": "…", "words": "…", "quote": "…", "confidence": 0.9, "reason": "…", "say": "…"}], "thing": "…"}]
 \`\`\`
 
 === 候选所在的笔记 ===
@@ -92,7 +95,8 @@ export const isWikiPrompt = (prompt: string) => /^下面是笔记 A《.*》里�
 export interface WikiAnswer {
   /** 第几句（0 起） */
   clause: number
-  links: { cand: number; level: WikiLevel; heading: string; words: string; quote: string; confidence: number; reason: string }[]
+  /** say：AI 的一句短话（task-k0v8u，没给是空串；截短在梦游那边做） */
+  links: { cand: number; level: WikiLevel; heading: string; words: string; quote: string; confidence: number; reason: string; say: string }[]
   thing: string
 }
 
@@ -130,7 +134,7 @@ export function parseWiki(reply: string, clauses: number, cands: (c: number) => 
       const level = LEVEL_OF[String(r.level ?? '')]
       const conf = Number(r.confidence)
       if (p < 0 || p >= cands(c) || !level || typeof r.words !== 'string' || !r.words.trim()) continue
-      links.push({ cand: p, level, heading: String(r.heading ?? '').trim(), words: r.words.trim(), quote: String(r.quote ?? '').trim(), confidence: Number.isFinite(conf) ? Math.min(1, Math.max(0, conf)) : 0, reason: String(r.reason ?? '').trim().slice(0, 200) })
+      links.push({ cand: p, level, heading: String(r.heading ?? '').trim(), words: r.words.trim(), quote: String(r.quote ?? '').trim(), confidence: Number.isFinite(conf) ? Math.min(1, Math.max(0, conf)) : 0, reason: String(r.reason ?? '').trim().slice(0, 200), say: typeof r.say === 'string' ? r.say.trim().slice(0, 80) : '' })
     }
     out.push({ clause: c, links: links.slice(0, 4), thing: typeof o.thing === 'string' ? o.thing.trim().slice(0, 30) : '' })
   })

@@ -17,16 +17,15 @@ test('标注该连的几对都补上，不连第三方、未命名；理由写 A
     await expect.poll(() => page.evaluate(() => (window as unknown as { cnSearch: { status(): Promise<{ phase: string }> } }).cnSearch.status().then((s) => s.phase)), { timeout: 30_000 }).toBe('ready')
     const card = page.getByTestId('dream-card')
     await card.getByRole('button', { name: '立即梦游' }).click()
-    await expect(card.locator('h3')).toContainText('待查看', { timeout: 60_000 })
+    await expect(card.getByTestId('dream-card-left')).toContainText('条待处理', { timeout: 60_000 })
     // task-h7oy8 起补双链要 AI 判：测试里是假 AI（按两篇共同的词判），连得准不准由真库评测（pnpm eval:dream-real）管；
     // 这里看的是软件自己的规矩：该连的都进得了候选、第三方和「未命名」不当候选、理由和两边原话写在条目上
-    await expect(card.locator('.l')).toContainText(['补全双链'])
     await card.getByRole('button', { name: '查看报告' }).click()
     const panel = page.getByRole('complementary', { name: '梦游报告' })
-    await expect(panel.locator('.dg').filter({ hasText: '补上的双链' })).toBeVisible()
+    await expect(panel.getByTestId('dream-group').filter({ hasText: '双链' })).toBeVisible()
 
-    // 「补上的双链」这一组：标注该连的 5 对都在，一条也不连到第三方、未命名
-    const items = panel.getByTestId('dream-item').filter({ hasText: '↔ [[' })
+    // 「双链」这一组（一行：你那篇 → 链到哪；第二行你的原句）：标注该连的 5 对都在，一条也不连到第三方、未命名
+    const items = panel.locator('[data-testid="dream-item"][data-group="link"]')
     const texts = (await items.allInnerTexts()).join('\n')
     expect(texts).not.toMatch(/第三方|未命名/)
     // 中文这几对假 AI 判得出（Feynman 那对是英文专名对英文专名，假 AI 只按字比，判不出，交给真库评测）
@@ -36,19 +35,25 @@ test('标注该连的几对都补上，不连第三方、未命名；理由写 A
     // 两篇讲 Claude 的那一对（向量那一路还会连出别的带 Claude 的几条）
     const claude = items.filter({ hasText: 'Claude 账号被封以后' }).filter({ hasText: '中国用户怎么用上 Claude' }).first()
     await claude.click()
-    const why = page.locator('[data-testid="dream-tab"]:not([hidden])').getByTestId('dream-why')
-    // 写法照 Wiki 那节 A1：正文里提到那篇名字的字变成链接；没有才退回末尾「相关：」一行
-    await expect(why).toContainText(/^两篇都讲「.+」那件事。(原句里「.+」变成链接，字不变|正文里没有单独讲它的字，在这篇末尾加一行「相关：」)/)
-    await expect(page.locator('[data-testid="dream-tab"]:not([hidden])').getByTestId('dream-evidence')).toContainText('原话已由应用逐字核对')
+    // AI 一句（task-k0v8u：报告里的 say，20 字以内）：说的是 AI 判的共同点，不是「两篇都讲到『the second』」
+    const why = page.getByTestId('dream-ai')
+    const ct = (await claude.locator('.r1 .t').innerText()).trim()
+    const say = (await page.evaluate(() => window.cn.dreamReport()))!.items.find((i) => i.group === 'link' && i.title === ct && /Claude/.test(i.sub))?.say
+    expect(say).toBeTruthy()
+    await expect(why).toContainText(say!)
     await expect(why).not.toContainText('都讲到')
+    // 两边原话：你的原句改前改后在上面，链到的那一句（软件核对过的原话）在下面
+    await expect(page.getByTestId('dream-own')).toBeVisible()
+    await expect(page.getByTestId('dream-target')).not.toHaveText('')
     await page.screenshot({ path: test.info().outputPath('eler2-claude-why.png') })
 
     // 收下：原句里那几个字变成 [[…]]，或末尾多一行「相关：[[…]]」；main 上干净
-    const title = (await claude.innerText()).split('\n')[0]!.trim()
+    const title = (await claude.locator('.r1 .t').innerText()).trim()
     const file = title === 'Claude 账号被封以后' ? P.claudeBan : P.claudeVideo
     const other = file === P.claudeBan ? '中国用户怎么用上 Claude' : 'Claude 账号被封以后'
-    await panel.getByTestId('dream-detail').getByRole('button', { name: '收下' }).click()
-    await expect(claude).toContainText('已收下')
+    await page.getByTestId('dream-change-bar').getByRole('button', { name: '收下', exact: true }).click()
+    await expect(panel.getByTestId('dream-done-head')).toHaveText('已处理 · 1')
+    await expect.poll(() => readFileSync(join(vault, file), 'utf8')).not.toBe(VAULT[file])
     const after = readFileSync(join(vault, file), 'utf8')
     expect(after === VAULT[file] + `\n相关：[[${other}]]\n` || after.replace(new RegExp(`\\[\\[${other}\\|([^\\]]+)\\]\\]|\\[\\[${other}\\]\\]`), (_m, w) => w ?? other) === VAULT[file]).toBe(true)
     expect(gitStatus(vault)).toBe('')

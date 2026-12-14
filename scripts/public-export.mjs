@@ -26,7 +26,7 @@ export const LEAKS = [
   ['私钥', /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
   // 一两个字母的用户名（/Users/me/、/Users/a/）是测试里编的路径
   ['本机用户目录', /\/Users\/(?!runner\b)(?![a-z]{1,2}\/)[a-z][\w-]*\//],
-  ['邮箱', /(?<![\w.+-])(?!git@)[\w.+-]+@(?!example\.com|users\.noreply\.github\.com|anthropic\.com\b)[\w-]+\.(com|net|org|cn|io|me|de)\b/, /^pnpm-lock\.yaml$/],
+  ['邮箱', /(?<![\w.+-])(?!git@)[\w.+-]+@(?!example\.(?:com|org|net)\b|users\.noreply\.github\.com|anthropic\.com\b)[\w-]+\.(com|net|org|cn|io|me|de)\b/, /^pnpm-lock\.yaml$/],
   ['AI 工具签名', /Co-Authored-By: Claude|Generated with \[Claude Code\]/],
 ]
 const TEXT = /\.(md|ts|tsx|js|mjs|cjs|json|yml|yaml|html|css|txt|plist|svg|py)$|^[^.]+$/

@@ -130,7 +130,7 @@ test('CN-89：读 PDF 问一句，起的 claude 带 --append-system-prompt（读
 
     // 读 PDF 那条：系统提示是讲解的那几条（AI 对话那条在全能模式下也是附在后面的，按开头认）
     const tutorOf = (a: string[]) => (at(a, '--append-system-prompt') ?? '').startsWith('你在 Canvas Notes 里陪一个人读 PDF 课件')
-    const tutor = calls().filter(tutorOf)
+    const tutor = calls().filter((a) => tutorOf(a) && !a.includes('--session-id')) // （垫底的那次带 --session-id，不算问话，task-42rth）
     expect(tutor).toHaveLength(1)
     const t = tutor[0]!
     expect(at(t, '--append-system-prompt')).toMatch(/^你在 Canvas Notes 里陪一个人读 PDF 课件。[\s\S]*公式用 LaTeX：行内写 \$…\$，\$ 里面紧贴公式、开头结尾都不留空格[\s\S]*单独一行的写 \$\$…\$\$。/)
@@ -146,16 +146,17 @@ test('CN-89：读 PDF 问一句，起的 claude 带 --append-system-prompt（读
     expect(t).toContain('--mcp-config')
     expect(at(t, '--permission-mode')).toBe('bypassPermissions')
     expect(t).not.toContain('--tools')
-    // 旧讲法的会话没接着聊（开了新的，全文和最近几轮补在话里）
-    expect(t).not.toContain('--resume')
+    // 旧讲法的会话没接着聊（开了新的，全文和最近几轮补在话里）：新对话是从垫好的底分出去的（task-42rth，--resume 底 --fork-session），不是旧会话
     expect(t).not.toContain('old-tutor')
+    expect(t).toContain('--fork-session')
+    expect(calls().some((a) => a.includes('--session-id') && a.includes(at(t, '--resume')!))).toBe(true)
 
     // 再问一句：接着刚开的新会话聊
     await box.fill('再讲细一点')
     await box.press('Enter')
     await expect(ai(page).getByTestId('reading-msg')).toHaveCount(2)
     await expect(ai(page).getByTestId('reading-msg').last().locator('.txt')).toContainText('接着聊 c-new', { timeout: 20_000 })
-    const again = calls().filter(tutorOf)
+    const again = calls().filter((a) => tutorOf(a) && !a.includes('--session-id'))
     expect(again).toHaveLength(2)
     expect(at(again[1]!, '--resume')).toBe('c-new')
 

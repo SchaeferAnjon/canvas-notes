@@ -5,6 +5,8 @@
  * 版本和每版改了什么记在 JUDGE_VERSION 旁边；改提示词要在真库评测（pnpm eval:dream-real）上重跑一遍再提交。
  */
 
+import { SAY_RULE } from './dream-say'
+
 /**
  * v1：照合成库样机（24-梦游底层）的两档提示词改成五档；写明「同一门课、同一大领域、同一来源只算沾边」
  * 「B 是 A 里一个重要概念的专门笔记算同一主题」；把握按档给范围；摘句不许跨行。
@@ -14,6 +16,10 @@
  * 写明这两种算同一主题、同一系列里并列的兄弟篇不算；相邻日期的日记只共用模板不算；只输出一个代码块、不许事后更正。
  */
 export const JUDGE_VERSION = 'v2'
+/*
+ * task-k0v8u 在 v2 末尾加了一项 say（AI 的一句短话，报告右边只画它）：只多要一句，判法、档、线一个字没改，
+ * 所以不加版本（加了整库重判、白花额度）；以前判过的没有 say，梦游照 reason 截短
+ */
 /*
  * v3 试过没采用：把「重要概念的专门笔记」收紧成「A 专门展开讲的概念」，想压 Haiku「顺带提到就连词条」的误报；
  * 留出集 60 题上 Haiku 连的从 54 对掉到 35 对、漏报 15% → 35%，错的没变少（v2 本来就 0 对），退回 v2。
@@ -62,6 +68,8 @@ export interface Judgement {
   quoteA: string
   quoteB: string
   confidence: number
+  /** AI 的一句短话（task-k0v8u；没给是空串） */
+  say: string
 }
 
 /** 同一主题且把握到这条线才提 */
@@ -96,10 +104,11 @@ export function judgePrompt(a: JudgeNote, bs: JudgeNote[]): string {
 confidence 是你对这一档的把握（0 到 1）：很确定 0.9 以上；有点犹豫 0.6 到 0.8；说不准 0.5 左右。
 reason：一句中文，说出那个共同的东西（比如「两篇都讲 MESI 协议里的状态转换」），不是同一主题就说为什么不是。
 quote_a、quote_b：只在「同一内容」「同一主题」时给，各从 A、B 的原文里一字不差复制一句（10 到 60 个字、不跨行，不改字、不加省略号），能证明那个共同点；其余档写 ""。
+${SAY_RULE.replace('（如「就是这篇」「这一节专讲它」）', '（如「讲的是同一件事」「可能只是随口一提」）')}
 
 只输出一个 JSON 代码块，每篇 B 一项，按 B1、B2… 的顺序；写完就停，不要事后更正、不要再写第二块：
 \`\`\`json
-[{"b": 1, "kind": "同一主题", "reason": "…", "quote_a": "…", "quote_b": "…", "confidence": 0.9}]
+[{"b": 1, "kind": "同一主题", "reason": "…", "quote_a": "…", "quote_b": "…", "confidence": 0.9, "say": "…"}]
 \`\`\`
 
 === A ===
@@ -150,6 +159,7 @@ function looseItems(reply: string): Record<string, unknown>[] {
       quote_a: field(s, 'quote_a', 'quote_b'),
       quote_b: field(s, 'quote_b', 'confidence'),
       confidence: Number(/"confidence"\s*:\s*([\d.]+)/.exec(s)?.[1]),
+      say: /"say"\s*:\s*"([^"]*)"/.exec(s)?.[1],
     }))
 }
 
@@ -171,6 +181,7 @@ export function parseJudgements(reply: string, n: number): Judgement[] {
       quoteA: String(o.quote_a ?? ''),
       quoteB: String(o.quote_b ?? ''),
       confidence: Number.isFinite(c) ? Math.min(1, Math.max(0, c)) : 0,
+      say: typeof o.say === 'string' ? o.say.trim().slice(0, 80) : '',
     })
   })
   return out

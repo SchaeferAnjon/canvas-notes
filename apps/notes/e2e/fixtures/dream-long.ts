@@ -84,8 +84,9 @@ export function prepareLong(vault: string) {
     closed: false,
     items: [
       {
-        id: 'week-1',
-        group: 'week',
+        // 以前挂在周记那组；复审 11-27 起周记没有「完整差异」了，换到同样折着整篇对照的归类那组（没有 move，只看「完整差异」那一格）
+        id: 'file-1',
+        group: 'file',
         title: '《学习笔记：动手学深度学习》',
         sub: '改了36处',
         why: '这周读的几节补上直观解释，改掉两处说法',

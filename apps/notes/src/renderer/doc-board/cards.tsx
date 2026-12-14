@@ -348,6 +348,12 @@ export function faceOf(u: DocUnit, ctx: Pick<CardCtx, 'notePath' | 'notes' | 'fi
     default: {
       // 光秃秃一行视频网址：画成视频卡（标题、频道，看过一次就记在本机），和以前的自由白板一样
       if (videoUrlOfCard(text)) return { k: 'cardbody', kind: 'video' }
+      // 冒号结尾那句带上的一张图（「截图如下：」下一段只有一张图，doc-board.ts 分成一张文字卡，卡上先画那句）：图照样画成图卡，
+      // 和文档里同一条原比例、最高 400（偏好「图片原比例最高400」：以前卡上只写图的说明，白板上看不到这张图）
+      if (u.lead && !t.includes('\n')) {
+        const im = t.startsWith('![[') ? faceOf({ ...u, kind: 'embed' }, ctx) : t.startsWith('![') && imageOnly(t)?.at === 0 ? faceOf({ ...u, kind: 'image' }, ctx) : null
+        if (im?.k === 'embedimg') return im
+      }
       // 网页拖来的图：一行图、下一行「—— [网页标题](网址)」：图卡，下面说明，再下面出处（不露 md 写法）
       const [l1, l2, ...more] = text.trim().split('\n')
       const im = !more.length && l1?.startsWith('![') ? imageOnly(l1) : null

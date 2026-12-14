@@ -235,16 +235,14 @@
   font-size: 12px;
   color: var(--t3);
 }
-.imp-prog .bar,
-.imp-pill .bar {
+.imp-prog .bar {
   display: block;
   height: 4px;
   border-radius: 999px;
   background: var(--fill2);
   overflow: hidden;
 }
-.imp-prog .bar i,
-.imp-pill .bar i {
+.imp-prog .bar i {
   display: block;
   height: 100%;
   border-radius: inherit;
@@ -318,13 +316,3 @@
   margin-left: -8px;
 }
 
-/* 窗口关着时的小进度：在左栏最下面的提示里（@cn/design/toast），进度条跟在字后面 */
-.imp-pill .cn-toast-text {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.imp-pill .bar {
-  flex: none;
-  width: 64px;
-}

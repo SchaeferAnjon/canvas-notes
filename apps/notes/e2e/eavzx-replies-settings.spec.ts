@@ -254,7 +254,7 @@ test('加一颗（例子「考考我」）→ AI 对话那一排多一颗，点�
 
     // ---------- 从我的命令里挑：「整理成通顺笔记」排到最后；命令原样（规矩、写到哪不动），多了 reply
     await dlg(page).getByRole('button', { name: '从命令添加…' }).click()
-    const pick = dlg(page).getByRole('menu', { name: '从我的命令里挑' })
+    const pick = dlg(page).getByRole('menu', { name: '从技能里挑' })
     await expect(pick).toContainText('整理成通顺笔记')
     await expect(pick).toContainText('已在 ⋯ 里')
     await pick.getByRole('button', { name: '放上这一排' }).click()

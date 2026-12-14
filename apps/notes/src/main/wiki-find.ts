@@ -1,6 +1,7 @@
 /**
  * 梦游 Wiki 化找候选（task-h7oy8，设计页 24-梦游底层 W.1「梦游怎么判断」①②③）：
- * - A 那头切成一句句（clausesOf）：一行按句号切开，一串「、」隔开的清单拆成一项项；标题、任务、表格、「相关：」行、链接列表那几节不算；
+ * - A 那头切成一句句（clausesOf）：一行按句号切开，一串「、」隔开的清单拆成一项项；标题、表格、「相关：」行、链接列表那几节不算；
+ *   任务行（- [ ] …）算（task-k0v8u：demo 里「小论文计划 第 3 行」就是一行任务；好几篇都抄着的任务行梦游先去掉了，见 dream-links 的 stripShared）；
  * - B 那头是全库每一段（@cn/format 的 outline），直接在全库每一段里找，不先挑篇（先挑篇时「杠铃卧推」找不到「解剖02 · 练胸」第八节）；
  * - 三路：名字（别的篇的名字、别名原样出现在这句里 → 整篇）、标题（别的篇某个标题里能单独认的那一截出现在这句里 → 那一节）、
  *   关键词（这句的词在全库每一段里按 BM25 排）；向量那一路在主进程里加（搜索进程的段向量，wikiMerge 的 vec）。
@@ -8,6 +9,7 @@
  */
 import { headingParts, hanBigrams, outline, type Passage, termCounts } from '@cn/format'
 import { titleOf } from '../shared/layout'
+import { LINE_LEAD, plainText } from '../shared/dream-line'
 import { isAutoSummary } from './duplicates'
 
 /** A 里的一句：第 line 行 [start, end) 那一截 */
@@ -40,7 +42,7 @@ const FENCE = /^\s*(```|~~~)/
 const LINK_SECTION = /^#{1,6}\s*(?:\d+[.、]\s*)?(?:[^\p{L}\p{N}]\s*)?(related|相关|see also|siblings|同层|parent|父笔记|children|子笔记|cross-?ref|关联|与.{0,20}的关系|延伸阅读|backlinks?|反向链接|链接|导航|上一篇|下一篇|prev|next|库变动)/iu
 const HAN = /\p{Script=Han}/gu
 const hanCount = (s: string) => (s.match(HAN) ?? []).length
-const LEAD = /^\s*(?:>\s*)*(?:[-*+]\s+|\d+[.)]\s+)?/
+const LEAD = LINE_LEAD
 /** 日记、周记这类按日子起名的：不当 B（一句日记链到另一天的日记，真库上 46 条全是这种） */
 export const DATED = /^\d{4}[-年.]\d{1,2}([-月.]\d{1,2}日?)?(\s|$)|^\d{4}-W\d{2}/
 
@@ -69,7 +71,7 @@ export function clausesOf(text: string): Clause[] {
       continue
     }
     if (skip) continue
-    if (/^\s*[-*+] \[.\]/.test(l) || /^\s*\|/.test(l) || /^\s*相关[：:]/.test(l) || /\^dida-/.test(l) || /^\s*<!--/.test(l) || /^\s*!\[/.test(l)) continue
+    if (/^\s*\|/.test(l) || /^\s*相关[：:]/.test(l) || /\^dida-/.test(l) || /^\s*<!--/.test(l) || /^\s*!\[/.test(l)) continue
     // 几乎只有链接的行（目录、相关列表）
     if (l.replace(/!?\[\[[^\]]*\]\]|\[[^\]]*\]\([^)]*\)/g, '').replace(/[\s\p{P}\p{S}]/gu, '').length < 4) continue
     const from = LEAD.exec(l)![0].length
@@ -111,13 +113,8 @@ export function clausesOf(text: string): Clause[] {
   return out
 }
 
-/** 给 AI 看、拿来找的那句字：链接只留看得见的字，去掉加粗这类记号 */
-export const clausePlain = (s: string) =>
-  s
-    .replace(/!?\[\[([^\]|#]*)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/g, (_m, a: string, b?: string) => b || a)
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/\*\*|__|==|~~|`/g, '')
-    .trim()
+/** 给 AI 看、拿来找的那句字：链接只留看得见的字，去掉加粗这类记号（和梦游报告里的原句同一份，shared/dream-line.ts） */
+export const clausePlain = plainText
 
 /** 一段变成纯文字（找词、给 AI 看） */
 export const passagePlain = (s: string) =>
@@ -175,10 +172,11 @@ export class PassageIndex {
   private names = new Map<string, Set<string>>()
   private heads = new Map<string, { path: string; heading: number }[]>()
 
-  constructor(texts: Iterable<[string, string]>, usableB: (path: string, text: string) => boolean) {
+  /** all：日记、周记、目录页也收（检查冲突、时间线找同一件事的各处说法，task-k0v8u）；Wiki 化只收讲一样东西的 */
+  constructor(texts: Iterable<[string, string]>, usableB: (path: string, text: string) => boolean, all = false) {
     let total = 0
     for (const [path, text] of texts) {
-      if (!path.toLowerCase().endsWith('.md') || !usableB(path, text) || !thingNote(path, text)) continue
+      if (!path.toLowerCase().endsWith('.md') || !usableB(path, text) || (!all && !thingNote(path, text))) continue
       const o = outline(text)
       this.outlines.set(path, o)
       o.passages.forEach((p, i) => {
@@ -296,9 +294,12 @@ const PLACEHOLDER = /^(未命名|untitled)(\s*\d+)?$/i
 /** 能当 B 的：不是软件汇总的、不是临时名、正文至少 20 个字 */
 export const usableB = (p: string, t: string) => !isAutoSummary(t) && !PLACEHOLDER.test(titleOf(p)) && t.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\r?\n?/, '').replace(/\s+/g, '').length >= 20
 
+/** 检查冲突、时间线（all）：一句话也能是一处说法，不要求正文 20 个字（日记常常就一两句） */
+const usableLine = (p: string, t: string) => !isAutoSummary(t) && !PLACEHOLDER.test(titleOf(p))
+
 /** 全库建一次索引，每篇 A 的每句找三路（找像的笔记那个进程、单元测试都用它） */
-export function findHits(texts: [string, string][], asks: [string, string[]][]): ClauseHits[][] {
-  const ix = new PassageIndex(texts, usableB)
+export function findHits(texts: [string, string][], asks: [string, string[]][], all = false): ClauseHits[][] {
+  const ix = new PassageIndex(texts, all ? usableLine : usableB, all)
   return asks.map(([self, cs]) => cs.map((c) => ix.hits(c, self)))
 }
 

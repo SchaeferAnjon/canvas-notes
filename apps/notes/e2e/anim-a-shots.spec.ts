@@ -83,7 +83,7 @@ for (const [skin, label] of [['mint', '薄荷'], ['petrol', '深湖']] as const)
       await size(run)
       const card = page.getByTestId('dream-card')
       await card.getByRole('button', { name: '立即梦游' }).click()
-      await expect(card.locator('h3')).toContainText('等你过目', { timeout: 60_000 })
+      await expect(card.getByTestId('dream-card-left')).toContainText('条待处理', { timeout: 60_000 })
       await card.getByRole('button', { name: '查看报告' }).click()
       const panel = page.getByRole('complementary', { name: '梦游报告' })
       const box = panel.getByTestId('dream-replay')
@@ -120,9 +120,9 @@ for (const [skin, label] of [['mint', '薄荷'], ['petrol', '深湖']] as const)
     const { page } = run
     try {
       await size(run)
-      await leftView(page, '梦游报告')
       const stop = skin === 'mint' ? await record(page, 'growth') : null
-      await page.getByTestId('dream-seg-growth').click()
+      // 图标栏「生长」（task-k0v8u 起在「梦游报告」正下方单独一格）
+      await leftView(page, '生长')
       await expect(tabOn(page)).toContainText('生长')
       const canvas = page.getByTestId('growth-canvas')
       await expect(canvas).toHaveAttribute('data-playing', '1', { timeout: 30_000 })

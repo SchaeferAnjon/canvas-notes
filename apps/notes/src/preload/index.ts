@@ -4,7 +4,7 @@ import type { CnFigApi } from '../shared/ai-fig'
 import './lang'
 import type { CnFeedsApi } from '../shared/feeds-widget'
 import { contextBridge, ipcRenderer } from 'electron'
-import type { CnApi } from '../shared/api'
+import type { CnApi, DreamStepInfo } from '../shared/api'
 import { folderApi } from './folder-home'
 import { importApi } from './importer'
 import { mapApi } from './mindmap'
@@ -102,6 +102,9 @@ const api: CnApi = {
   boardRevert: (hash) => ipcRenderer.invoke('board:revert', hash),
   inkRead: (notePath) => ipcRenderer.invoke('ink:read', notePath),
   inkWrite: (notePath, text, base, message) => ipcRenderer.invoke('ink:write', notePath, text, base, message),
+  inkToText: (id, req) => ipcRenderer.invoke('ink:toText', id, req),
+  inkToTextStop: (id) => ipcRenderer.invoke('ink:toTextStop', id),
+  inkReader: () => ipcRenderer.invoke('ink:reader'),
   decorSticker: (k, svg) => ipcRenderer.invoke('decor:sticker', k, svg),
   baseWrite: (writes, message) => ipcRenderer.invoke('base:write', writes, message),
   aiColRun: (run) => ipcRenderer.invoke('aicol:run', run),
@@ -237,6 +240,11 @@ const api: CnApi = {
     ipcRenderer.on('app:key', h)
     return () => ipcRenderer.removeListener('app:key', h)
   },
+  onPeekKey(cb) {
+    const h = (_e: unknown, k: 'down' | 'up' | 'key') => cb(k)
+    ipcRenderer.on('peek:key', h)
+    return () => ipcRenderer.removeListener('peek:key', h)
+  },
   onFilesChanged(cb) {
     const h = () => cb()
     ipcRenderer.on('files:changed', h)
@@ -297,6 +305,18 @@ const api: CnApi = {
       return () => ipcRenderer.removeListener('personal:changed', f)
     },
   },
+  skills: {
+    list: () => ipcRenderer.invoke('skills:list'),
+    save: (skill, prev, files) => ipcRenderer.invoke('skills:save', skill, prev, files),
+    remove: (slug) => ipcRenderer.invoke('skills:delete', slug),
+    undo: (hash) => ipcRenderer.invoke('skills:undo', hash),
+    link: (slug, on) => ipcRenderer.invoke('skills:link', slug, on),
+    history: (slug) => ipcRenderer.invoke('skills:history', slug),
+    show: (slug, hash) => ipcRenderer.invoke('skills:show', slug, hash),
+    restore: (slug, hash) => ipcRenderer.invoke('skills:restore', slug, hash),
+    reveal: (slug) => ipcRenderer.invoke('skills:reveal', slug),
+    onChanged: (cb) => listen('skills:changed', cb),
+  },
   aiSetChatPick: (pick) => ipcRenderer.invoke('ai:chat:set', pick),
   aiPrefs: () => ipcRenderer.invoke('ai:prefs'),
   aiSetPrefs: (p) => ipcRenderer.invoke('ai:prefs:set', p),
@@ -347,6 +367,11 @@ const api: CnApi = {
     ipcRenderer.on('ai:later', h)
     return () => ipcRenderer.removeListener('ai:later', h)
   },
+  onInkPending(cb) {
+    const h = (_e: unknown, a: Parameters<typeof cb>[0]) => cb(a)
+    ipcRenderer.on('ink:pending', h)
+    return () => ipcRenderer.removeListener('ink:pending', h)
+  },
   onAiAct(cb) {
     const h = (_e: unknown, a: Parameters<typeof cb>[0]) => cb(a)
     ipcRenderer.on('ai:act', h)
@@ -371,6 +396,7 @@ const api: CnApi = {
   dreamNow: (arg) => ipcRenderer.invoke('dream:now', arg?.pick ?? null),
   dreamTake: (id) => ipcRenderer.invoke('dream:take', id),
   dreamDrop: (id) => ipcRenderer.invoke('dream:drop', id),
+  dreamVizTrash: (id) => ipcRenderer.invoke('dream:vizTrash', id),
   dreamTakeAll: () => ipcRenderer.invoke('dream:takeAll'),
   dreamTakeMany: (ids) => ipcRenderer.invoke('dream:takeMany', ids),
   dreamDropMany: (ids) => ipcRenderer.invoke('dream:dropMany', ids),
@@ -384,6 +410,11 @@ const api: CnApi = {
     ipcRenderer.on('dream:changed', h)
     return () => ipcRenderer.removeListener('dream:changed', h)
   },
+  onDreamStep(cb) {
+    const h = (_e: unknown, n: number, info?: DreamStepInfo) => cb(n, info)
+    ipcRenderer.on('dream:step', h)
+    return () => ipcRenderer.removeListener('dream:step', h)
+  },
   embedStatus: () => ipcRenderer.invoke('embed:status'),
   onEmbed(cb) {
     const h = (_e: unknown, s: Parameters<typeof cb>[0]) => cb(s)
@@ -391,6 +422,10 @@ const api: CnApi = {
     return () => ipcRenderer.removeListener('embed:status', h)
   },
   embedRetry: () => ipcRenderer.invoke('embed:retry'),
+  dreamFixLine: (id, text) => ipcRenderer.invoke('dream:fixLine', id, text),
+  dreamTimelines: () => ipcRenderer.invoke('dream:timelines'),
+  dreamTimeline: (id) => ipcRenderer.invoke('dream:timeline', id),
+  dreamShowLog: () => ipcRenderer.invoke('dream:showLog'),
   growthData: () => ipcRenderer.invoke('growth:data'),
   onGrowth(cb) {
     const h = (_e: unknown, s: Parameters<typeof cb>[0]) => cb(s)
@@ -446,6 +481,11 @@ contextBridge.exposeInMainWorld('cnFig', {
   keep: (code, lang, near) => ipcRenderer.invoke('fig:keep', code, lang, near),
   exportAs: (code, lang) => ipcRenderer.invoke('fig:export', code, lang),
   copyImage: (rect) => ipcRenderer.invoke('fig:copyImage', rect),
+  onNew(cb) {
+    const h = (_e: unknown, paths: string[]) => cb(paths)
+    ipcRenderer.on('fig:new', h)
+    return () => ipcRenderer.removeListener('fig:new', h)
+  },
 } satisfies CnFigApi)
 contextBridge.exposeInMainWorld('cnGif', {
   offers: () => ipcRenderer.invoke('gif:offers'),

@@ -18,6 +18,8 @@ const SHOTS = process.env.CN_SHOTS
 
 const sheet = (page: Page) => page.locator('.pls-dlg')
 const toast = (page: Page, text: string | RegExp) => page.locator('.cn-toast', { hasText: text })
+/** 插件在后台出的事（连续出错停用、上次卡住了停用）在底栏那一格说（偏好「提示按四类放」，task-vv9nd） */
+const barNotice = (page: Page, text: string | RegExp) => page.getByRole('contentinfo').getByTestId('plugin-spec-notice').filter({ hasText: text })
 
 async function palette(page: Page, name: string) {
   await page.keyboard.press('Meta+k')
@@ -170,7 +172,7 @@ test('别人的插件页面死循环只卡它自己：上面一行没有响应�
         await pop.getByRole('button', { name: '重新载入' }).click()
       }
     }
-    await expect(toast(page, '已停用「卡住的小窗」：连续出错 3 次')).toBeVisible({ timeout: 60_000 })
+    await expect(barNotice(page, '已停用「卡住的小窗」：连续出错 3 次')).toBeVisible({ timeout: 60_000 })
     await expect(btn).toHaveCount(0)
     const row = (await page.evaluate(() => window.cnPluginSpec.rows())).find((x) => x.name === '卡住的小窗')!
     expect(row.enabled).toBe(false)
@@ -212,9 +214,9 @@ test('在软件里运行的插件：勾了信任才能添加；卡住主进程�
     r.app.process().kill('SIGKILL')
     await new Promise((ok) => r.app.process().once('exit', ok))
 
-    // 下次打开：自动停用，左栏底下说一句
+    // 下次打开：自动停用，底栏那一格说一句
     r2 = await launch({ [NOTE]: TEXT }, { CN_USER_DATA: userData })
-    await expect(toast(r2.page, '上次「卡住测试」卡住了画布笔记，已停用')).toBeVisible({ timeout: 20_000 })
+    await expect(barNotice(r2.page, '上次「卡住测试」卡住了画布笔记，已停用')).toBeVisible({ timeout: 20_000 })
     const row = (await r2.page.evaluate(() => window.cnPluginSpec.rows())).find((x) => x.name === '卡住测试')!
     expect(row).toMatchObject({ enabled: false, disabled: { reason: 'hang' } })
     expect(existsSync(hang)).toBe(false)
@@ -282,7 +284,7 @@ for (const skin of ['sakura', 'ink'] as const) {
       await expect(page.getByRole('dialog', { name: '卡住的小窗' }).getByRole('alert')).toBeVisible({ timeout: 20_000 })
       await shot(r, `${skin}-page-hung`)
       await page.keyboard.press('Escape')
-      // 卡住主进程、强制退出、再开：左栏底下那一句
+      // 卡住主进程、强制退出、再开：底栏那一格那一句
       await page.keyboard.press('Meta+k')
       await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('卡住主进程')
       await expect(page.locator('.pal-row.on .nm')).toHaveText('卡住主进程')
@@ -292,7 +294,7 @@ for (const skin of ['sakura', 'ink'] as const) {
       await new Promise((ok) => r.app.process().once('exit', ok))
       r2 = await launch({ [NOTE]: TEXT }, { CN_USER_DATA: userData })
       await r2.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 900))
-      await expect(toast(r2.page, '上次「卡住测试」卡住了画布笔记，已停用')).toBeVisible({ timeout: 20_000 })
+      await expect(barNotice(r2.page, '上次「卡住测试」卡住了画布笔记，已停用')).toBeVisible({ timeout: 20_000 })
       await shot(r2, `${skin}-hang-notice`)
     } finally {
       await r2?.close()

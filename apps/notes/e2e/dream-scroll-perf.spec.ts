@@ -10,11 +10,13 @@
  *   先原地不滚走 120 帧当对照（idle）。
  * 并排时再量两栏对齐（梦游对照复审：错开约 24px）：折着、全展开各从顶翻到底一遍，同一行两边顶差 ≤ 1px。
  * 窗口不上屏（CN_E2E），都是真点。数写进 perf.json（附件）。
+ * task-k0v8u 梦游报告照收件箱以后：中间一次看一条，整篇对照折在「完整差异」里（点开才画），并排 / 合一、上一处 / 下一处在点开以后的差异头上（复审 11-27 起，以前在标签条右端）；
+ * 「完整差异」里的对照还是自己那一格在滚（同以前），所以先点开「完整差异」，量的还是这一格从顶滚到底。
  */
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { acts, launch } from './app'
+import { launch } from './app'
 import { LONG_CHANGES, LONG_VAULT, prepareLong } from './fixtures/dream-long'
 
 interface Run {
@@ -136,8 +138,15 @@ test('三千多行、改了 36 处的对照「并排」：折着、全展开、�
     await panel.getByTestId('dream-item').filter({ hasText: '学习笔记：动手学深度学习' }).click()
     const t = page.locator('[data-testid="dream-tab"]:not([hidden])')
     await expect(t).toBeVisible()
+    // 整篇对照在「完整差异」里，点开；整页往下滚到这一格整个露出来（上面是条目头、这一篇的预览）
+    await t.getByTestId('dream-whole').click()
+    await t.getByTestId('dream-scroll').evaluate((el) => el.scrollIntoView({ block: 'end' }))
+    // 这一格整个露出来时，上面的差异头（并排 / 合一、上一处 / 下一处）也看得见，不被粘在顶上的条目头盖住
+    const headBottom = await t.getByTestId('dream-head').evaluate((el) => el.getBoundingClientRect().bottom)
+    const toolsTop = await t.getByTestId('dream-diff-tools').evaluate((el) => el.getBoundingClientRect().top)
+    expect(toolsTop).toBeGreaterThanOrEqual(headBottom)
     // 用户截图里的看法：并排、文档样子；对照是历史那一套（没改的折成「展开没改的 N 行」）
-    await expect(acts(page).getByRole('tab', { name: '并排' })).toHaveAttribute('aria-selected', 'true')
+    await expect(t.getByTestId('dream-diff-tools').getByRole('tab', { name: '并排' })).toHaveAttribute('aria-selected', 'true')
     await expect(t.locator('.dv-diff.doc-look')).toBeVisible()
     await expect(t.locator('.cm-merge-b .cm-changedLine').first()).toBeVisible()
     await expect(t.getByTestId('dream-fbar')).toContainText(new RegExp(`修改\\s*${LONG_CHANGES}\\s*处`))
@@ -155,11 +164,11 @@ test('三千多行、改了 36 处的对照「并排」：折着、全展开、�
     }))
     let last = 0
     for (let i = 0; i < 5; i++) {
-      await acts(page).getByRole('button', { name: '下一处' }).click()
+      await t.getByTestId('dream-diff-tools').getByRole('button', { name: '下一处' }).click()
       await expect.poll(() => sc0.evaluate((el) => el.scrollTop)).toBeGreaterThan(last)
       last = await settled()
     }
-    await acts(page).getByRole('button', { name: '上一处' }).click()
+    await t.getByTestId('dream-diff-tools').getByRole('button', { name: '上一处' }).click()
     await expect.poll(() => sc0.evaluate((el) => el.scrollTop)).toBeLessThan(last)
     await page.waitForTimeout(500)
     const idle = await scrollThrough(page, 0, 120)
@@ -205,12 +214,12 @@ test('三千多行、改了 36 处的对照「并排」：折着、全展开、�
       writeFileSync(join(process.env.CN_SHOTS, `06-长文并排滚到中段-${skin ?? 'default'}.png`), Buffer.from(b64, 'base64'))
     }
     // 合一
-    await acts(page).getByRole('tab', { name: '合一' }).click()
+    await t.getByTestId('dream-diff-tools').getByRole('tab', { name: '合一' }).click()
     await expect(t.locator('.dv-unified .cm-changedLine').first()).toBeVisible()
     await page.waitForTimeout(300)
     await scrollThrough(page, 40)
     const unified = await scrollThrough(page, 40)
-    await acts(page).getByRole('tab', { name: '并排' }).click()
+    await t.getByTestId('dream-diff-tools').getByRole('tab', { name: '并排' }).click()
     const res = { idle, folded, whole, unified, linesInDom, opened, alignFolded, alignWhole }
     writeFileSync(test.info().outputPath('perf.json'), JSON.stringify(res, null, 2))
     console.log('perf', JSON.stringify(res))

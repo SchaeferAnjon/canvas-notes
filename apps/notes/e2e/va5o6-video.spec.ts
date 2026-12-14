@@ -71,9 +71,11 @@ test('文档里：无声短片自己循环放、悬停才出控制条；有声�
     const loop = vids.nth(0)
     await checkLoop(loop)
     expect((await state(loop)).controls).toBe(false)
-    // 当动图放的和图一样：满宽、最高 220、圆角 10
-    const box = await loop.evaluate((e) => ({ w: e.getBoundingClientRect().width, h: e.getBoundingClientRect().height, r: getComputedStyle(e).borderRadius, col: e.closest('.cm-content')!.getBoundingClientRect().width }))
-    expect(box.h).toBeLessThanOrEqual(221)
+    // 当动图放的和图一样（偏好「图片原比例最高400」）：原比例、不放大、不宽过这一栏、最高 400、圆角 10
+    const box = await loop.evaluate((e) => { const v = e as HTMLVideoElement; const r = v.getBoundingClientRect(); return { w: r.width, h: r.height, vw: v.videoWidth, vh: v.videoHeight, r: getComputedStyle(v).borderRadius, col: v.closest('.cm-content')!.getBoundingClientRect().width } })
+    expect(Math.abs(box.w / box.h / (box.vw / box.vh) - 1)).toBeLessThan(0.02)
+    expect(box.w).toBeLessThanOrEqual(Math.min(box.vw, box.col) + 0.5)
+    expect(box.h).toBeLessThanOrEqual(400.5)
     expect(box.r).toBe('10px')
     await shot(run, 'doc-1-短片在放')
     // 鼠标停上去出控制条，移开收起

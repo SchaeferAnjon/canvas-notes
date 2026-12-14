@@ -70,8 +70,10 @@ test('设置 › 梦游：关掉补双链和做可视化，点「立即梦游」
     await expect(dlg.getByTestId('dream-set-now')).toContainText('尚未梦游')
     // 默认：每样都开着，文件夹勾着 收件箱、阅读、剪藏、周记，改完先预览
     const steps = dlg.getByRole('list', { name: '梦游任务' }).getByRole('listitem')
-    await expect(steps).toHaveCount(9)
-    await expect(steps.locator('.hd b')).toHaveText(['归类收件箱笔记', '重命名', '补双链', '写本周小结', '生成 HTML 可视化', '将旧图片移到各笔记的附件文件夹', '提示疑似重复', '提醒同一个视频记散在多篇', '查找失效链接'])
+    // task-k0v8u 多了「检查冲突」一行（底层的 CLASH_STEP，带一晚最多几件）
+    await expect(steps).toHaveCount(10)
+    await expect(steps.locator('.hd b')).toHaveText(['归类收件箱笔记', '重命名', '补双链', '写本周小结', '生成 HTML 可视化', '将旧图片移到各笔记的附件文件夹', '提示疑似重复', '提醒同一个视频记散在多篇', '查找失效链接', '检查冲突'])
+    await expect(dlg.locator('[data-step="clash"] .eff')).toHaveText(['仅提示'])
     // 不说「你写的正文一个字不动」：只有标了「改正文」的几样动正文，下面一段写清各动哪一处
     await expect(dlg).not.toContainText('正文一个字不动')
     await expect(dlg.locator('h4').first()).toHaveText('梦游时间改动保存到独立分支，审阅后合并')
@@ -82,13 +84,14 @@ test('设置 › 梦游：关掉补双链和做可视化，点「立即梦游」
     await expect(dlg.locator('[data-step="link"] .eff')).toHaveText(['改正文'])
     await expect(dlg.locator('[data-step="viz"] .eff')).toHaveText(['新建文件', '改正文'])
     await expect(dlg.locator('[data-step="dup"] .eff')).toHaveText(['仅提示'])
-    for (const name of ['自动梦游', '等待上一份报告处理完', '归类收件箱笔记', '重命名', '补双链', '写本周小结', '生成 HTML 可视化', '将旧图片移到各笔记的附件文件夹', '提示疑似重复', '提醒同一个视频记散在多篇', '查找失效链接'])
+    for (const name of ['自动梦游', '等待上一份报告处理完', '归类收件箱笔记', '重命名', '补双链', '写本周小结', '生成 HTML 可视化', '将旧图片移到各笔记的附件文件夹', '提示疑似重复', '提醒同一个视频记散在多篇', '查找失效链接', '检查冲突'])
       await expect(sw(page, name)).toHaveAttribute('aria-checked', 'true')
     await expect(dlg.getByLabel('空闲时间')).toHaveValue('15')
     await expect(dlg.getByLabel('最短间隔')).toHaveValue('20')
     await expect(dlg.getByLabel('一晚最多补几处双链')).toHaveValue('30')
     await expect(dlg.getByLabel('一晚最多做几个可视化')).toHaveValue('3')
     await expect(dlg.getByLabel('一晚最多列几对可能重复')).toHaveValue('20')
+    await expect(dlg.getByLabel('一晚最多查几件冲突')).toHaveValue('5')
     const folders = dlg.getByRole('group', { name: '梦游可修改的文件夹' })
     for (const [name, on] of [['收件箱', true], ['课程', false], ['阅读', true], ['剪藏', true], ['周记', true], ['写作', false], ['项目', false], ['生活', false]] as const)
       await expect(folders.getByRole('checkbox', { name, exact: true })).toBeChecked({ checked: on })
@@ -113,10 +116,12 @@ test('设置 › 梦游：关掉补双链和做可视化，点「立即梦游」
     await dlg.getByTestId('dream-set-now').getByRole('button', { name: '查看报告' }).click()
     await expect(dialog(page)).toHaveCount(0)
     const panel = page.getByRole('complementary', { name: '梦游报告' })
-    await expect(panel.locator('.dg')).toHaveText(['归类和重命名3 条在树里看', '可能重复1 条本地比对，没用 AI', '本周小结1 条'])
-    // 摘要按真改动说动了哪些正文：关掉的补双链、可视化不提，也不一律说「一个字没动」
-    await expect(panel.getByTestId('dream-summary')).toContainText('收下才合进main。')
-    await expect(panel.getByTestId('dream-summary')).not.toContainText('正文未更改')
+    // 组头照收件箱排（task-k0v8u）：名词组名 + 个数，不拼谁判的（以前「本地比对 + …」）
+    await expect(panel.getByTestId('dream-group')).toHaveText(['→归类· 3在文件树中显示', '≈重复· 1', '＋周记· 1'])
+    // 摘要只剩「修改 N · 提醒 M」：动文件的 4 处（归类 3、周记 1）、只提醒的 1 处（重复）；关掉的补双链、可视化不出现，也没有「新链接」那一行
+    await expect(panel.getByTestId('dream-summary')).toHaveText('修改 4 · 提醒 1')
+    await expect(panel.getByTestId('dream-growth-link')).toHaveCount(0)
+    await expect(panel.getByTestId('dream-summary')).not.toContainText('一个字没动')
     await expect(panel.getByTestId('dream-summary')).not.toContainText('双链')
     await expect(panel.getByTestId('dream-summary')).not.toContainText('可视化')
     await page.screenshot({ path: test.info().outputPath('dream-report.png') })
@@ -187,9 +192,9 @@ test('改完直接收下：梦游完一次提交进 main，报告顶上写着、
     await page.keyboard.press('Escape')
     await page.getByRole('navigation', { name: '左栏' }).getByRole('button', { name: '梦游报告', exact: true }).click()
     const panel = page.getByRole('complementary', { name: '梦游报告' })
-    await expect(panel.getByTestId('dream-auto')).toContainText('已按设置直接收下 5 处，已合并到 main')
+    await expect(panel.getByTestId('dream-auto')).toContainText('已直接收下 5 处')
     await page.screenshot({ path: test.info().outputPath('dream-auto.png') })
-    await panel.getByTestId('dream-auto').getByRole('button', { name: '撤销此次收下' }).click()
+    await panel.getByTestId('dream-auto').getByRole('button', { name: '撤销' }).click()
     await expect(panel.getByTestId('dream-auto')).toHaveCount(0)
     await expect.poll(() => git(vault, 'diff', '--name-only', head, 'HEAD').trim()).toBe('')
   } finally {

@@ -74,24 +74,14 @@ export function ImportHost(props: { onOpenInbox(): void; onShowFiles(): void; on
           onReset={() => setProgress(null)}
         />
       )}
-      {/* 窗口关着时的进度和导完那一句：和全软件的提示同一份，弹在左栏最下面（偏好「提示弹在左栏底部」，task-ga8e5） */}
+      {/* 窗口关着时的进度和导完那一句：后台的事，在底栏那一格（和全软件的提示同一份，at: 'bar'，偏好「提示按四类放」，task-vv9nd） */}
       {!open && running && (
         <Toast
           slot="import"
+          at="bar"
           testId="import-pill"
-          className="imp-pill"
           tone="none"
-          text={
-            <>
-              <span>
-                {`正在导入${kind === 'notes' ? '备忘录' : '旧笔记'} ·`} <span className="num">{progress.done}</span> / <span className="num">{progress.total || '…'}</span>
-              </span>
-              <span className="bar" aria-hidden>
-                <i style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 4}%` }} />
-              </span>
-            </>
-          }
-          full={`正在导入${kind === 'notes' ? '备忘录' : '旧笔记'}`}
+          text={`正在导入${kind === 'notes' ? '备忘录' : '旧笔记'} · ${progress.done} / ${progress.total || '…'}`}
           ms={0}
           actions={[{ label: '看看', stay: true, run: () => openImport() }]}
         />
@@ -99,8 +89,8 @@ export function ImportHost(props: { onOpenInbox(): void; onShowFiles(): void; on
       {!open && !running && doneToast && (
         <Toast
           slot="import"
+          at="bar"
           testId="import-toast"
-          className="toast-cn with-act imp-done-toast"
           tone="ok"
           text={`已导入 ${doneToast.notes} ${doneToast.source === '备忘录' ? '条' : '篇'}，${doneToast.dir ? `在 ${doneToast.dir}` : '原样放在库的根目录'}`}
           ms={0}

@@ -5,12 +5,12 @@
  * 笔记和文件夹那组（2026-11-19）全能模式关着也有：新建、改写、改名、挪动、删到废纸篓、建文件夹，走软件自己的库操作（vault-ops.ts）。
  * 全能模式下命令行自己的工具（跑命令、写文件、上网搜……）的步骤行也在这里写成人话（stepLabel）。
  */
-import { type AiWrote, isBoardDoc, wrapInsert } from '@cn/format'
+import { addInkText, type AiWrote, BOARD_COL_GAP, BOARD_COL_W, type BoardBox, clearSpot, inkCardFrom, isBoardDoc, wrapInsert } from '@cn/format'
 import { realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import type { AgentContext, AskRisk, WebRisk } from '../../shared/agent'
 import { type ActTally, changedParas } from '../../shared/ai-act'
-import type { NoteFile } from '../../shared/api'
+import type { InkPending, NoteFile } from '../../shared/api'
 import { titleOf } from '../../shared/layout'
 import * as ops from './board-ops'
 import { inkSummary, inkThumb } from './board-ink'
@@ -101,6 +101,22 @@ export interface ToolHost {
   editNote(path: string, change: (text: string) => string): Promise<void>
   /** 白板在屏幕上时量到的卡片大小 */
   measure(path: string): Promise<Record<string, ops.Size>>
+  /**
+   * 手写转成文字（task-276m4，main/ink-text.ts，和白板上点「转成文字」同一个识别）：blocks 是还没转过的几块（groups 给了只看这几组），
+   * read 认一块（交回认出的字、用哪个认的），taken 是白板上占着的地方（卡、列、手写，放卡时让开）
+   */
+  ink?: {
+    blocks(path: string, groups?: string[]): Promise<{ groups: string[]; box: BoardBox }[]>
+    /** key：这一块的号（白板上那张「正在转换…」的卡按 × 停的就是它） */
+    read(path: string, groups: string[], key: string): Promise<{ text: string; by: string; sig: string }>
+    taken(path: string): Promise<BoardBox[]>
+    /** 白板上那张「正在转换…」的卡（和界面三个入口同一个样子）：wait 出来，done 转好（卡已写进文件），err 出错，gone 取消了 */
+    pending?(e: InkPending): void
+    /** 出错时说是哪家（出错卡上「重试」「换一家」） */
+    engine?(): { id?: string; label: string }
+    /** 这一下加进去的几块不包成「AI 写的」块（手写转成的卡是用户自己写的字，设计稿 A） */
+    plain?(before: string, after: string): void
+  }
   /**
    * AI 去拿白板上的这几样（卡片、列的 id）：白板在屏幕上时「AI」指针先移过去、那几样外圈亮一下，等人看清再动（DESIGN.v3 2.3）。
    * of：这一下是一长串里的一步（一共几步），步数多时每步短一点
@@ -457,26 +473,30 @@ export const TOOLS: Tool[] = [
       const path = await boardPath(a, h)
       const got = await h.content?.(path).catch(() => null)
       // 一排的列让开手写，和白板上画的一样（task-w9cyx）：给的位置就是画出来的位置
-      const sum = ops.summarize(await h.readNote(path), { path, ink: got?.ink ?? '' })
-      const ink = got ? inkSummary(sum, got.ink, got.c.decor, got.c.inkAt) : null
+      const md = await h.readNote(path)
+      const sum = ops.summarize(md, { path, ink: got?.ink ?? '' })
+      const ink = got ? inkSummary(sum, got.ink, got.c.decor, got.c.inkAt, md) : null
       const png = got && ink?.strokes ? inkThumb(sum, got.ink) : null
       const text = JSON.stringify({ path, ...sum, ...(ink ? { ink } : {}), ...(got?.c.images ? { images: got.c.images } : {}) })
       if (!ink) return text
       // 不翻：回给 AI 的工具结果
-      const said = `这块白板上有手写 ${ink.strokes} 笔${ink.decor ? `、贴纸和胶带 ${ink.decor} 个` : ''}（JSON 里 ink 一项：regions 是在哪几块、挨着哪几张卡，updated 是最后改的时间）${png ? '，后面附了一张缩略图：灰框是卡片，彩色的线是手写' : ''}。手写不在 md 里，存在 附件/<白板路径去掉 .md>/笔迹.ink。`
+      const said = `这块白板上有手写 ${ink.strokes} 笔${ink.decor ? `、贴纸和胶带 ${ink.decor} 个` : ''}（JSON 里 ink 一项：regions 是在哪几块、挨着哪几张卡、groups 是这一块的组号、text 是已经转成文字的那张卡，updated 是最后改的时间；卡片上的 inkFrom 是它从哪几组手写转来的）${png ? '，后面附了一张缩略图：灰框是卡片，彩色的线是手写' : ''}。手写不在 md 里，存在 附件/<白板路径去掉 .md>/笔迹.ink；要把手写变成能搜的字用 board_ink_to_text。`
       return { text, more: said, ...(png ? { images: [{ data: png.toString('base64'), mimeType: 'image/png' }] } : {}) }
     },
   },
   {
     name: 'board_add_card',
-    description: '在白板上加一张卡片。给 column（列的 id，一般就是列名）就插进那一节的末尾；给坐标就放在空白处；都不给就加在最后一节。内容是 md，一段就是一张卡。',
+    description: '在白板上加一张卡片。给 column（列的 id，一般就是列名）就插进那一节的末尾；给坐标就放在空白处（压着手写、别的卡或列时，软件把它挪到同一行右边的空处）；都不给就加在最后一节。内容是 md，一段就是一张卡。',
     inputSchema: obj({ text: str('卡片内容（md）'), x: int('横坐标（像素）'), y: int('纵坐标（像素）'), column: str('放进哪一列（列的 id）'), color: str('卡片颜色，可不填'), path: PATH }, ['text']),
     label: (a) => `加卡片「${short(String(a.text ?? ''))}」`,
     run: async (a, h) => {
       let id = ''
       const text = need<string>(a.text, 'text', 'string')
-      const path = await editBoard(a, h, (t, sizes) => {
-        const r = ops.addCard(t, { text, x: optNum(a.x), y: optNum(a.y), column: opt(a.column), color: opt(a.color) }, sizes)
+      // 放在空白处的新卡让开手写、别的卡和列（和白板上新建卡同一个规矩，task-03bb7）
+      const at = await boardPath(a, h)
+      const taken = opt(a.column) ? [] : ((await h.ink?.taken(at)) ?? [])
+      const path = await editBoard({ ...a, path: at }, h, (t, sizes) => {
+        const r = ops.addCard(t, { text, x: optNum(a.x), y: optNum(a.y), column: opt(a.column), color: opt(a.color) }, sizes, taken)
         id = r.id
         return r.text
       })
@@ -486,6 +506,80 @@ export const TOOLS: Tool[] = [
       await h.grab?.(path, [id])
       await h.settle?.(path)
       return `加好了，卡片 id=${id}`
+    },
+  },
+  {
+    name: 'board_ink_to_text',
+    description:
+      '把白板上的手写识别成文字（和用户在白板上选中手写点「转成文字」同一个功能）：一块手写转成一张普通的文字卡片，放在那块手写右边，卡片记着来自哪几组笔迹，原来的手写一笔不动；公式写成 LaTeX。groups 给 board_list 里 ink.regions 某一块的 groups，只转那一块；不给就把这块白板上还没转过的手写一块一块全转（已经转过的跳过）。',
+    inputSchema: obj({ groups: { type: 'array', items: { type: 'string' }, description: '组号（board_list 的 ink.regions[].groups）；不给是全部还没转过的' }, path: PATH }),
+    label: (a) => (Array.isArray(a.groups) && a.groups.length ? '手写转成文字（一块）' : '手写转成文字'),
+    run: async (a, h) => {
+      if (!h.ink) throw new Error('现在不能识别手写')
+      const ink = h.ink
+      const path = await boardPath(a, h)
+      const groups = Array.isArray(a.groups) ? a.groups.filter((g): g is string => typeof g === 'string') : undefined
+      const blocks = await ink.blocks(path, groups)
+      // 不翻：回给 AI 的工具结果
+      if (!blocks.length) return groups?.length ? '这几组手写找不到，或者已经转成文字了（board_list 里那一块的 text 是转出来的卡）' : '这块白板上没有还没转成文字的手写'
+      const out: string[] = []
+      let by = ''
+      // 这一回已经定好的几张（转好之前还不在文件里）：后面几块让开它们
+      const placed: BoardBox[] = []
+      for (const [i, b] of blocks.entries()) {
+        if (h.stopped?.()) break
+        // 先定好放在哪，白板上那里马上出一张「正在转换…」的卡（和界面三个入口一样），转好的卡就落在那里。
+        // 起点贴着手写右边、不行下边（inkCardFrom），找空处和白板上别的新卡同一个 clearSpot；主进程不知道画面在哪，画面给空框
+        const taken = [b.box, ...(await ink.taken(path)), ...placed]
+        const f = inkCardFrom(b.box)
+        const s = clearSpot({ w: BOARD_COL_W, h: 90 }, f.near, { x: 0, y: 0, w: 0, h: 0 }, taken, BOARD_COL_GAP, f.alt)
+        const at = { x: Math.max(0, Math.round(s.x)), y: Math.max(0, Math.round(s.y)) }
+        placed.push({ ...at, w: BOARD_COL_W, h: 90 })
+        const key = `ai-ink-${Date.now().toString(36)}-${i}`
+        const pend = (e: Omit<InkPending, 'path' | 'key' | 'groups' | 'at'>) => ink.pending?.({ path, key, groups: b.groups, at, ...e })
+        pend({ state: 'wait' })
+        let r: { text: string; by: string; sig: string }
+        try {
+          r = await ink.read(path, b.groups, key)
+        } catch (e) {
+          // 用户按了那张卡上的 ×（或 Esc）：这一块不转了，接着下一块；这一轮停下了就不再往下
+          if ((e as Error).name === 'AbortError' || h.stopped?.()) {
+            pend({ state: 'gone' })
+            // 不翻：回给 AI 的工具结果
+            out.push(`组 ${b.groups.join(',')}：用户取消了`)
+            continue
+          }
+          const raw = String((e as Error).message ?? e)
+          pend({ state: 'err', raw, ...(ink.engine ? { engine: ink.engine() } : {}) })
+          // 不翻：回给 AI 的工具结果
+          out.push(`组 ${b.groups.join(',')}：没认成（${raw.split('\n')[0]}）`)
+          continue
+        }
+        by = r.by
+        if (!r.text) {
+          // 不翻：界面上那张卡写「未识别到文字」（renderer 翻）
+          pend({ state: 'err', none: true, raw: '未识别到文字' })
+          // 不翻：回给 AI 的工具结果
+          out.push(`组 ${b.groups.join(',')}：未识别到文字`)
+          continue
+        }
+        let id = ''
+        let body = ''
+        await h.editNote(path, (t) => {
+          const made = addInkText(t, r.text, at, { groups: b.groups, strokes: [], sig: r.sig })
+          id = made.id
+          body = made.body
+          ink.plain?.(t, made.text)
+          return made.text
+        })
+        pend({ state: 'done', body })
+        h.spot?.(path, [id])
+        h.tally?.('added')
+        await h.settle?.(path)
+        out.push(`卡片 id=${id}（组 ${b.groups.join(',')}）：${r.text.replace(/\n/g, ' / ')}`)
+      }
+      // 不翻：回给 AI 的工具结果
+      return `用 ${by} 识别，转成了 ${out.filter((l) => l.startsWith('卡片')).length} 张卡（识别结果可能有错字，提醒用户对照原笔迹看）：\n${out.join('\n')}`
     },
   },
   {

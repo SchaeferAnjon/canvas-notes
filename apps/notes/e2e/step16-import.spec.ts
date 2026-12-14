@@ -7,7 +7,7 @@ import { gitStatus, launch, pane, rail, leftView } from './app'
 import { fakeNotesFolder, type FakeNote } from './fixtures/apple-notes'
 
 // 导入旧笔记（task-ibu60）：⌘K「导入旧笔记…」/ 设置 › 库 → 选来源（备忘录 / Markdown 文件夹）→ 选文件夹 → 导入（进度、结果）
-// → 一次提交、能撤回 → 现在梦游 → 报告里归类和改名 → 预览 → 收下。备忘录用测试造的数据库（CN_NOTES_DIR），不碰真的备忘录；
+// → 一次提交、能撤回 → 现在梦游 → 报告里归类和重命名 → 预览 → 收下。备忘录用测试造的数据库（CN_NOTES_DIR），不碰真的备忘录；
 // AI 用假引擎（CN_AI_FAKE=1，按「原文件夹」分：学习/xx → 课程/xx，生活 → 生活，随手记里的拿不准）。
 
 const SHOTS = process.env.CN_SHOTS_DIR
@@ -112,10 +112,13 @@ for (const tone of ['light', 'dark'] as const) {
       // 现在梦游 → 右栏报告：按原文件夹分进 课程/线性代数 和 生活
       await sheet(page).getByRole('button', { name: '现在就让梦游整理' }).click()
       await expect(sheet(page)).toHaveCount(0)
-      await expect(panel(page).getByTestId('dream-summary')).toContainText('收下才合进main', { timeout: 30_000 })
-      const file = panel(page).getByRole('region', { name: '归类和重命名' })
-      await expect(file.locator('.dsub')).toHaveText(['课程/线性代数3 条收下这组', '生活2 条收下这组'])
-      await file.getByRole('button', { name: '在树里看' }).click()
+      await expect(panel(page).getByTestId('dream-summary')).toContainText('修改', { timeout: 30_000 })
+      // 照收件箱排（task-k0v8u）：「归类」组一行一条，第二行写去处（不再按去处分小组）
+      const rows = panel(page).locator('[data-testid="dream-item"][data-group="file"]')
+      await expect(rows).toHaveCount(5)
+      await expect(rows.filter({ hasText: '→ 课程/线性代数' })).toHaveCount(3)
+      await expect(rows.filter({ hasText: '→ 生活' })).toHaveCount(2)
+      await panel(page).getByTestId('dream-group').filter({ hasText: '归类' }).getByRole('button', { name: '在文件树中显示' }).click()
       await expect(bar(page)).toContainText('5 处移动和重命名')
       // 点「预览」左栏换到「文件」页；「最近」页里也是改好后的样子
       await expect(page.getByRole('navigation', { name: '左栏' }).getByRole('button', { name: '文件', exact: true })).toHaveAttribute('aria-pressed', 'true')

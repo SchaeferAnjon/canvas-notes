@@ -97,7 +97,7 @@ test('CN-78：视频那一行的「剪藏到」菜单和剪藏小窗配对那一
   }
 })
 
-test('CN-85：记下这一刻的提示在左栏最下面（task-ga8e5）：窗口宽窄不同（中间栏 420、600、900）时整句和「撤销」都在左栏里看得全（放不下折行，不截）', async () => {
+test('CN-85：记下这一刻的提示在点它的那一栏（右栏网页）底部（task-vv9nd）：窗口宽窄不同（中间栏 420、600、900）时整句和「撤销」都在那一栏里看得全（放不下折行，不截）', async () => {
   const run = await launch({ '看视频的笔记.md': '# 看视频的笔记\n\n' }, env())
   const { page, app } = run
   try {
@@ -124,12 +124,14 @@ test('CN-85：记下这一刻的提示在左栏最下面（task-ga8e5）：窗�
       expect(Math.abs(cw - target)).toBeLessThan(10)
       await page.waitForTimeout(300)
       const box = (await toast.boundingBox())!
-      const side = (await page.locator('aside.side').boundingBox())!
+      const at = (await page.getByTestId('toast-stack').filter({ has: toast }).getAttribute('data-at'))!
+      expect(['left', 'center']).not.toContain(at)
+      const grp = (await page.locator(`.win section[data-group="${at}"]`).boundingBox())!
       const cb = (await center.boundingBox())!
-      // 在左栏里，不压中间
-      expect(box.x).toBeGreaterThanOrEqual(side.x)
-      expect(box.x + box.width).toBeLessThanOrEqual(side.x + side.width)
-      expect(box.x + box.width).toBeLessThanOrEqual(cb.x)
+      // 在右栏网页那一组里，不压中间
+      expect(box.x).toBeGreaterThanOrEqual(grp.x)
+      expect(box.x + box.width).toBeLessThanOrEqual(grp.x + grp.width)
+      expect(box.x).toBeGreaterThanOrEqual(cb.x + cb.width)
       // 整句都在（折行，没被截）
       const text = toast.getByTestId('video-toast-text')
       // 分隔号前后各一个空格（以前拆成几段摆，第二个「·」前面的空格被吃掉成了「00:01· 含此帧」）

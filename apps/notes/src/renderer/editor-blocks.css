@@ -693,40 +693,48 @@
   background: var(--acc-soft);
   color: var(--acc-t);
 }
+/* 文档里的图和视频最高多少（偏好「图片原比例最高400」）：打开的文档、链接预览浮窗、梦游对照（都是 .doc）、白板上的图卡和视频卡（doc-board.css）、
+   导出 PDF（export-print.css）都读这一个数，同一张图几处一样大 */
+:root {
+  --img-max: 400px;
+}
 .doc .cm-image {
   position: relative;
   padding: 0;
 }
 .doc .cm-image img {
   display: block;
-  width: 100%;
-  max-height: 220px;
-  object-fit: cover;
+  /* 图片原比例最高400（2026-12-14 用户在「两件要你看」选 C，偏好「图片原比例最高400」）：按原比例整张显示、不裁、不放大小图，
+     不宽过这一栏，最高 --img-max（400，和视频同一条），太高的宽跟着缩；点了在软件里看大图（md-widgets.ts openBigView）。
+     写了宽的 ![说明|352](…) 照写的宽 */
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: var(--img-max);
+  object-fit: contain;
   border-radius: 10px;
-  /* 点了在软件里看大图（md-widgets.ts openBigView） */
   cursor: zoom-in;
 }
 /*
- * 本地视频（![](x.mp4)、![[x.mp4]]，task-va5o6，DESIGN.v3 6.5「视频」）：当动图放的（没声音、≤ 60 秒，GIF 转出来的就是）和图一模一样
- * （满宽、高最多 220 裁切居中、圆角 10、点了看大图）；当视频放的照原比例（宽最多满宽、高最多 400，小的不放大）、圆角 10，露控制条。
- * 还没读出是哪种时同动图的样子，--fill 底占着位
+ * 本地视频（![](x.mp4)、![[x.mp4]]，task-va5o6，DESIGN.v3 6.5「视频」）：图、当动图放的（没声音、≤ 60 秒，GIF 转出来的就是）、当视频放的
+ * 同一条：照原比例、宽最多满宽、高最多 --img-max、小的不放大、圆角 10、左对齐；动图点了看大图，视频露控制条。
+ * 还没读出是哪种时（data-mode="wait"）--fill 底占着位
  */
 .doc .cm-image video {
   display: block;
-  width: 100%;
-  max-height: 220px;
-  object-fit: cover;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: var(--img-max);
+  object-fit: contain;
   border-radius: 10px;
   background: var(--fill);
 }
 .doc .cm-image video[data-mode='loop'] {
+  background: none;
   cursor: zoom-in;
 }
 .doc .cm-image video[data-mode='video'] {
-  width: auto;
-  max-width: 100%;
-  max-height: 400px;
-  object-fit: contain;
   background: none;
 }
 /* 属性 › 附件里点了这张跳过来：外圈亮一下（同白板卡飞过来的那一圈，doc-board.css db-landed） */
@@ -750,7 +758,7 @@
   background: #fff;
   box-shadow: 0 0 0 1px var(--line2);
 }
-/* 课程笔记每段的关键画面（task-29yit）：整张显示，不按普通图的 220 高裁（课件标题在画面上沿，裁掉一截就看不全） */
+/* 课程笔记每段的关键画面（task-29yit）：整张显示，不受 --img-max 限高（课件标题在画面上沿，要看全） */
 .doc .cm-image img.keyframe {
   max-height: none;
   object-fit: contain;
@@ -932,6 +940,25 @@
 .doc .cm-image.broken {
   font-size: 12px;
   color: var(--t3);
+}
+/* 打不开的「我框的」图后面的「重新截图」（task-up6cz）：和图下面「在访达中显示」同一种小按钮 */
+.doc .cm-image.broken .cm-image-retake {
+  height: 18px;
+  margin-left: 8px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--fill);
+  font: 12px var(--sans);
+  color: var(--t1);
+  cursor: pointer;
+}
+.doc .cm-image.broken .cm-image-retake:hover {
+  background: var(--fill2);
+}
+.doc .cm-image.broken .cm-image-retake:disabled {
+  color: var(--t3);
+  cursor: default;
 }
 
 

@@ -31,6 +31,7 @@ import { fileType, plainType, TypeChips, type TypeFilter, useSideType } from './
 import './file-tree.css'
 import { bookName, usePairs } from '../read-along/store'
 import { openDream } from '../dream/nav'
+import { useFreshFigs, useViz } from '../dream/viz-new'
 import { ClipRule, TreeStrip, useDreamTree } from '../dream/tree'
 import { holdKeys, takeFocus } from '../focus-hold'
 
@@ -401,6 +402,10 @@ export function FileTree(props: {
   const pinSet = useMemo(() => new Set(props.pins), [props.pins])
   /** 梦游（task-m552v）：没收下的可视化挂在它的笔记下面；正在看的这条改了的文件后面一个小点 */
   const dream = useDreamTree()
+  const vizNow = useViz()
+  const freshViz = useMemo(() => new Set(vizNow.fresh.map((v) => v.html)), [vizNow.fresh])
+  /** AI 对话出的图、全能模式写的 .html 还没打开过（task-009pm）：同一个小圆点 */
+  const freshFigs = useFreshFigs()
   /** 用预设的分类（task-wniqx）：关掉时最外层不分组，分类和自己的文件夹一起按名字排 */
   const presets = presetsOn(useLeft())
   const { tree, real, ghosts, attOf, newDirs, keep } = useMemo(() => {
@@ -1133,7 +1138,12 @@ export function FileTree(props: {
             <span className="truncate">{hl(n.label ?? shown(n.name))}</span>
           )}
           {/* 正在看的这条梦游改了它（task-m552v） */}
-          {dream.touched.has(realPath) && <span className="ft-dd" aria-label="正在看的这条梦游改了它" data-tip="正在看的这条梦游改了它" data-side="right" />}
+          {dream.touched.has(realPath) ? (
+            <span className="ft-dd" aria-label="正在看的这条梦游改了它" data-tip="正在看的这条梦游改了它" data-side="right" />
+          ) : (
+            // 梦游新做好、还没打开过的可视化（task-o45xb）：同一个小圆点，打开过就没有
+            (freshViz.has(realPath) || freshFigs.has(realPath)) && <span className="ft-dd" data-testid="ft-viz-new" aria-label={t('未读')} data-tip={t('未读')} data-side="right" />
+          )}
           {/* PDF、HTML 名字后面一个小标（照 Obsidian）；md 不加（默认状态不加标签）；挂在笔记下面的可视化写「可视化」，没收下的写「没收下」 */}
           {n.hung === 'viz' ? (
             <span className={'ft-tag' + (ghost ? ' acc' : '')}>{ghost ? '没收下' : '可视化'}</span>

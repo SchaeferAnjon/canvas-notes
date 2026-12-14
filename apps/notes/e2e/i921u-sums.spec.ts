@@ -8,7 +8,7 @@ import { expect, type Locator, type Page, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SUMS_BASE, SUMS_DOC, SUMS_ROWS } from '../../../packages/format/test/base-samples'
-import { launch, openNote, pane } from './app'
+import { clearOfToast, launch, openNote, pane } from './app'
 
 const DOC = '生活/记账本.md'
 /** 开始的样子：「按月」没分组、表底只算条数；「按分类」表底只有支出求和 */
@@ -26,6 +26,10 @@ async function openSum(page: Page, db: Locator, col: string) {
   const btn = foot(db, col).getByRole('button')
   await btn.scrollIntoViewIfNeeded()
   await page.waitForTimeout(250)
+  // 上一步的提示弹在中间栏底部正中（偏好「提示按四类放」，task-vv9nd），表底那一格常被它盖着：鼠标挪开（停在提示上它不走），等它收起再点，人也是这样
+  const bb = (await btn.boundingBox())!
+  await page.mouse.move(1, 1)
+  await clearOfToast(page, bb.x + bb.width / 2, bb.y + bb.height / 2)
   await btn.click()
 }
 

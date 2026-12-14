@@ -33,6 +33,9 @@ async function expandStay(page: Page) {
   await page.getByRole('menu', { name: '放一张数据库卡' }).getByRole('menuitem').filter({ hasText: '住宿' }).first().click()
   const card = board(page).locator('.db-card[data-kind="base"]')
   await expect(card).toBeVisible()
+  // 刚放上的卡在落下（.flash 的 db-landed：前 12% 从上面 6 落到原位、缩放 0.97 → 1）：等它落稳再点「展开」（闪完 2 秒那一圈被拿掉时动画是取消的，也算完）。
+  // 落着的时候点，Playwright 认它「不稳」，换着对齐方式把白板滚来滚去找它，白板停在哪看运气，展开的卡就不一定在整页底下，「占满」那条数出两份
+  await card.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished.catch(() => undefined))))
   await card.getByTestId('db-expand').click()
   const big = board(page).locator('.dbx')
   await expect(big).toBeVisible()

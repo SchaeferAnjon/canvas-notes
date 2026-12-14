@@ -37,7 +37,7 @@ test('梦游对照里点双链、⌘点、梦游分支上才有的那篇', async
     await expect.poll(() => page.evaluate(() => innerHeight)).toBe(887)
     const home = page.getByTestId('dream-card')
     await home.getByRole('button', { name: '立即梦游' }).click()
-    await expect(home.locator('h3')).toContainText('等你过目', { timeout: 60_000 })
+    await expect(home.getByTestId('dream-card-left')).toContainText('条待处理', { timeout: 60_000 })
     await home.getByRole('button', { name: '查看报告' }).click()
     const panel = page.getByRole('complementary', { name: '梦游报告' })
     const dtab = page.locator('[data-testid="dream-tab"]:not([hidden])')

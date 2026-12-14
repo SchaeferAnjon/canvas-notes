@@ -114,7 +114,6 @@ export const SELBAR: Table = {
   '照「{name}」的做法处理 {v}。': 'Do “{name}” on {v}.',
 
   // ---------- 从我的命令里挑 ----------
-  '从我的命令里挑': 'Pick from my commands',
   '用「存储为命令」保存、尚未添加到工具栏的命令。添加后作用于选中的段落而非整篇；{k:search} 和 / 菜单中仍可调用。':
     'Commands saved with “Save as command” that aren’t on the toolbar yet. On the toolbar they work on the selection, not the whole note; {k:search} and the / menu still run them as before.',
   '添加到工具栏': 'Add to toolbar',

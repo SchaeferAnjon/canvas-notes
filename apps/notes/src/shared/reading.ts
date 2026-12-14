@@ -350,6 +350,8 @@ export interface CnReadingApi extends CnAiNoteApi {
   saveHlKinds(kinds: HlKind[]): Promise<HlKind[]>
   hlAdd(req: HlAddRequest): Promise<{ id: string }>
   hlSet(pdf: string, id: string, key: string): Promise<void>
+  /** 改一道线的笔记（「划线笔记」那一段里的一条；写空了删掉） */
+  hlNote(pdf: string, id: string, body: string): Promise<void>
   hlRemove(pdf: string, id: string): Promise<void>
   hlCount(key: string): Promise<number>
   hlRename(key: string, name: string): Promise<number>
@@ -369,6 +371,8 @@ export interface CnReadingApi extends CnAiNoteApi {
   cropGaps(pdf: string): Promise<{ note: string; gaps: { id: string; page: number; rect?: [number, number, number, number]; have?: string }[]; missing: number }>
   /** 补好的图写进库、插进笔记那几段，一次提交；返回补上了几张 */
   cropFill(pdf: string, items: { id: string; page: number; png?: Uint8Array; have?: string; w?: number }[]): Promise<number>
+  /** 重新截图：打不开的「我框的」图照框重截，写到链接指的那个文件（task-up6cz）；回写了没有（那个文件已经有了是 false） */
+  cropRetake(pdf: string, to: string, png: Uint8Array): Promise<boolean>
   /** 贴进来的截图（pasted/ 里的名字）里认出的字（macOS Vision）；认不出是空的 */
   ocr(name: string): Promise<string>
   /** 新的一处问的地方：给它一个完整对话的路径 */

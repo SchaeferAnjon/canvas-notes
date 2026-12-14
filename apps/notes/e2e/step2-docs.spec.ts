@@ -145,8 +145,9 @@ test('Git 底栏：看改了哪些文件、提交、本周加一、历史里看�
     await tabOn(page).click()
 
     await gitAct(page, '提交')
-    await expect(toast(page)).toContainText('已提交：更新 1 个文件：甲')
-    await expect(bar(page).getByTestId('git-changed')).toHaveText('已全部提交')
+    // 提交不弹提示：那一格当场写「已提交」，几秒后换回（偏好「提示按四类放」，task-vv9nd）
+    await expect(bar(page).getByTestId('git-committed')).toHaveText('已提交')
+    await expect(bar(page).getByTestId('git-changed')).toHaveText('已全部提交', { timeout: 6000 })
     await expect(bar(page).getByTestId('week-commits')).toHaveText('本周 2 次提交')
     expect(gitStatus(vault)).toBe('')
     expect(execFileSync('git', ['-C', vault, 'log', '-1', '--format=%s'], { encoding: 'utf8' }).trim()).toBe('更新 1 个文件：甲')
@@ -175,7 +176,8 @@ test('同步：没有远程时说清楚；有远程时拉下另一台电脑的�
   const { page, vault } = run
   try {
     await gitAct(page, '同步')
-    await expect(toast(page)).toContainText('此库没有远程仓库')
+    // 同步是后台的事：结果在底栏那一格（task-vv9nd）
+    await expect(bar(page).getByTestId('toast-bar')).toContainText('此库没有远程仓库')
 
     // 建一个远程，另一台电脑（other）克隆后改了第二段推上去
     const bare = join(vault, '..', 'remote.git')
@@ -194,8 +196,8 @@ test('同步：没有远程时说清楚；有远程时拉下另一台电脑的�
     await page.keyboard.type('本机正在写')
     await waitSaved(page)
     await gitAct(page, '同步')
-    await expect(toast(page)).toContainText('拉取 1 个提交')
-    await expect(toast(page)).toContainText('已推送')
+    await expect(bar(page).getByTestId('toast-bar')).toContainText('拉取 1 个提交')
+    await expect(bar(page).getByTestId('toast-bar')).toContainText('已推送')
     await expect.poll(() => editorText(page)).toContain('第二段，另一台电脑写的。')
     expect(await editorText(page)).toContain('第一段。本机正在写')
     expect(readFileSync(join(vault, '旅行.md'), 'utf8')).toBe('# 旅行\n\n第一段。本机正在写\n\n第二段，另一台电脑写的。\n')

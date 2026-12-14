@@ -83,6 +83,36 @@ export function normalizePersonal(raw: unknown): PersonalSettings {
   }
 }
 
+/** 改开关（设置页、iPad 设置页同一个合法，task-iyrl6）：只合进去改的那几项，再查一遍 */
+export type PersonalPatch = { custom?: Partial<PersonalSettings['custom']>; memory?: Partial<PersonalSettings['memory']>; prompts?: Record<string, PromptState>; folders?: Record<string, boolean> }
+export function mergePersonal(s: PersonalSettings, p: PersonalPatch): PersonalSettings {
+  return normalizePersonal({
+    ...s,
+    ...(p.custom ? { custom: { ...s.custom, ...p.custom } } : {}),
+    ...(p.memory ? { memory: { ...s.memory, ...p.memory } } : {}),
+    ...(p.prompts ? { prompts: { ...s.prompts, ...Object.fromEntries(Object.entries(p.prompts).map(([k, v]) => [k, { ...s.prompts[k], ...v }])) } } : {}),
+    ...(p.folders ? { folders: { ...s.folders, ...p.folders } } : {}),
+  })
+}
+
+/** 设置.json 写成什么样（两格缩进，好读、好合并；iPad 那份 CanvasCore MobilePersonal 照它一字不差地写） */
+export const personalJson = (s: PersonalSettings) => JSON.stringify(s, null, 2) + '\n'
+
+/** 改了一段提示词：记下改的时候默认是哪一版（base，默认更新了页上标「默认有更新」）、什么时候改的 */
+export const promptEdited = (s: PersonalSettings, id: string, base: string, at: number): PersonalSettings => ({ ...s, prompts: { ...s.prompts, [id]: { ...s.prompts[id], base, at } } })
+/** 恢复默认：开关留着，base、at 拿掉 */
+export function promptReset(s: PersonalSettings, id: string): PersonalSettings {
+  const { base: _b, at: _a, ...rest } = s.prompts[id] ?? {}
+  return { ...s, prompts: { ...s.prompts, [id]: rest } }
+}
+/** 「默认有更新」看过了、留着自己改的：记下现在的默认是哪一版 */
+export const promptKept = (s: PersonalSettings, id: string, base: string): PersonalSettings => ({ ...s, prompts: { ...s.prompts, [id]: { ...s.prompts[id], base } } })
+/** 删了一个文件夹的指令：它的开关也拿掉 */
+export function folderDropped(s: PersonalSettings, folder: string): PersonalSettings {
+  const { [folder]: _x, ...rest } = s.folders
+  return { ...s, folders: rest }
+}
+
 // ---------- 记忆 ----------
 
 export interface Memory {
@@ -197,6 +227,36 @@ export function memoryRule(o: { gen: boolean; sens: boolean; ref: boolean }): st
 }
 // ui-text-keep-end
 
+/** 开头一句（列表的「- 」不要），回答头小卡里每样一行 */
+export const firstLine = (s: string) => s.split('\n').map((l) => l.trim().replace(/^[-*]\s+/, '')).find(Boolean)?.slice(0, 80) ?? ''
+
+/**
+ * 一问最前面的那几段和回答头的单子（main/personal.ts 的 personalHead 读好库里的几样交进来；iPad 云端那一路 CanvasCore MobilePersonal.head 照它拼，task-iyrl6）：
+ * custom 是开着、这个功能勾着的自定义指令原文（没有是空串）；folders 是这一篇往上每一层开着、写了字的文件夹指令（越靠后越近）；
+ * prompts 是这个功能用到、开着、用户改过的内置提示词（名字、改过的字）；memories 是要带的记忆（旧的在前）
+ */
+export function headOf(o: { custom: string; folders: { folder: string; text: string }[]; prompts: { id: string; name: string; own: string }[]; memories: string[] }): { text: string; used: AnswerUsed } {
+  const rows: UsedRow[] = []
+  const parts: string[] = []
+  if (o.custom) {
+    parts.push(customLine(o.custom))
+    rows.push({ kind: 'custom', key: 'custom', lines: [firstLine(o.custom)] })
+  }
+  for (const f of o.folders) {
+    parts.push(folderLine(f.folder, f.text))
+    rows.push({ kind: 'folder', key: `folder:${f.folder}`, name: f.folder.split('/').join(' / '), lines: [firstLine(f.text)] })
+  }
+  for (const p of o.prompts) rows.push({ kind: 'prompt', key: `prompt:${p.id}`, name: p.name, mod: true, lines: [firstLine(p.own.replace(/^【[^】]*】\s*/, ''))] })
+  if (o.memories.length) {
+    parts.push(memoriesLine(o.memories))
+    rows.push({ kind: 'memory', key: 'memory', count: o.memories.length, lines: o.memories.slice(-3).reverse() })
+  }
+  return { text: parts.join('\n'), used: ownUsed(rows) }
+}
+
+/** 记忆最多带多少条进一问（太长费钱；新的在后面，取最近的） */
+export const MEMORY_MAX = 60
+
 /**
  * 回答头「指令 N · 记忆 N」那张单子（task-5qtcl）：只留用户自己的，自定义指令、文件夹指令、改过的内置提示词（mod）、记忆；
  * 软件自带、没改过的内置提示词每次都带，不算。主进程拼一问时（main/personal.ts 的 personalHead）照它出单子，
@@ -274,7 +334,7 @@ export interface PersonalSnapshot {
 export interface PersonalApi {
   get(): Promise<PersonalSnapshot>
   setCustom(text: string): Promise<void>
-  setSettings(patch: { custom?: Partial<PersonalSettings['custom']>; memory?: Partial<PersonalSettings['memory']>; prompts?: Record<string, PromptState>; folders?: Record<string, boolean> }): Promise<void>
+  setSettings(patch: PersonalPatch): Promise<void>
   /** text 为 null：恢复默认 */
   setPrompt(id: string, text: string | null): Promise<void>
   /** 「默认有更新」看过了，留着自己改的 */

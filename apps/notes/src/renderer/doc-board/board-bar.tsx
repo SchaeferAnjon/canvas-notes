@@ -3,7 +3,7 @@
  * 已选N张 · 对齐 ▾ · 放进列 ▾ · 问AI · AI整理 · 出卡 · 费曼讲这几张 ｜ 复制 · 删除 · ⋯（「费曼讲这几张」task-yvabi：这几张就是材料，直接开始）
  * 每一样都写成对文档那几段的改动（偏好「白板文档一份字」），一步一撤（⌘Z、底部提示的「撤回」）；动到两篇的（挪进新白板、移到别的笔记）两篇一次提交，撤回两篇一起回去。
  */
-import { addSection, appendPlaced, type DocBoard, type DocUnit, freshId, mergeUnits, moveUnits, placeUnits, removeUnits, replaceUnits, splitDoc, unitKeys } from '@cn/format'
+import { addSection, appendFree, type DocBoard, type DocUnit, freshId, mergeUnits, moveUnits, placeUnits, removeUnits, replaceUnits, splitDoc, unitKeys } from '@cn/format'
 import { useState, type MutableRefObject, type ReactNode, type RefObject } from 'react'
 import type { NoteFile } from '../../shared/api'
 import { titleOf } from '../../shared/layout'
@@ -183,7 +183,7 @@ export function useBoardBar(c: BoardBarCtx): { node: ReactNode; act(k: string, e
       const x = (u.place?.x ?? r?.x ?? 0) + 24
       const y = (u.place?.y ?? r?.y ?? 0) + 24
       ids.push(freshId(text))
-      text = appendPlaced(text, c.cur.current.slice(u.from, u.to), x, y)
+      text = appendFree(text, c.cur.current.slice(u.from, u.to), x, y)
     }
     if (c.write(text, t('已创建副本：文档末尾新增 {n} 段，各带一行位置', { n }))) c.setSelected(new Set(ids))
   }

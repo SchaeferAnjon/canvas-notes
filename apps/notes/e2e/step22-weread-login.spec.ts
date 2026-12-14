@@ -7,7 +7,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { editorText, launch, openNote, openPluginPage, pane, rail, type Running, waitSaved } from './app'
+import { clearOfToast, editorText, launch, openNote, openPluginPage, pane, rail, type Running, waitSaved } from './app'
 import { CLOCK } from './clock'
 import { BOOK, type FakeWeread, PARAS, READER, startFakeWeread, VID } from './fixtures/fake-weread'
 
@@ -54,6 +54,7 @@ async function guestClick(page: Page, sel: string) {
   const x = w.x + r.x + r.width / 2
   const y = w.y + r.y + r.height / 2
   await guest(page, `window.__cnHover = false; addEventListener('mousemove', () => (window.__cnHover = true), { once: true }); 1`)
+  await clearOfToast(page, x, y)
   let dx = 0
   await expect
     .poll(async () => {
@@ -89,6 +90,8 @@ async function openReader(page: Page) {
 async function highlight(page: Page, i: number, chars: number) {
   const wv = (await web(page).locator('webview.on').boundingBox())!
   const r = JSON.parse(String(await guest(page, `(() => { const p = document.getElementById('p${i}'); const range = document.createRange(); range.setStart(p.firstChild, 0); range.setEnd(p.firstChild, ${chars}); const a = range.getClientRects()[0]; const rs = range.getClientRects(); const b = rs[rs.length - 1]; return JSON.stringify({ x0: a.left + 1, y0: a.top + a.height / 2, x1: b.right - 1, y1: b.top + b.height / 2 }) })()`))) as { x0: number; y0: number; x1: number; y1: number }
+  await clearOfToast(page, wv.x + r.x0, wv.y + r.y0)
+  await clearOfToast(page, wv.x + r.x1, wv.y + r.y1)
   for (let k = 0; k < 3; k++) {
     await page.mouse.move(wv.x + r.x0, wv.y + r.y0)
     await page.mouse.down()

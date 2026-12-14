@@ -20,4 +20,13 @@ export const INK: Table = {
   蓝: 'Blue',
   黄: 'Yellow',
   浅绿: 'Light green',
+  // 手写转成文字（task-276m4）
+  转成文字: 'Convert to Text',
+  所选笔迹转成一张文字卡片: 'Convert the selected ink to a text card',
+  手写转成文字: 'Convert Handwriting to Text',
+  显示笔迹: 'Show Handwriting',
+  '来自手写 · 显示笔迹': 'From handwriting · Show Handwriting',
+  未识别到文字: 'No text recognized',
+  白板上还没转过的手写各转成一张文字卡片: 'Convert each unconverted block of handwriting on the board to a text card',
+  '白板上的手写识别成文字卡片；可选本机的看图模型，均不可用时使用 macOS 自带的文字识别': 'Recognize handwriting on boards as text cards; a local vision model can be chosen, and macOS text recognition is used when none is available',
 }

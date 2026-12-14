@@ -71,6 +71,11 @@ function script(origin: string): string {
   return f
 }
 
+/** 回到首页：右栏换成首页那一段对话（没挂笔记） */
+async function home(page: Page) {
+  await page.locator('header.titlebar').getByRole('button', { name: '首页', exact: true }).click()
+}
+
 async function ask(page: Page, q: string) {
   const box = chat(page).getByRole('textbox', { name: '问 AI' })
   const n = await chat(page).getByTestId('ai-msg').count()
@@ -349,7 +354,7 @@ test('AI 写进库里的 .html：改动卡下面放同一个预览框；在中�
   }
 })
 
-test('还没存的图点「在中间打开」：存进库里的「AI 图」、中间开的就是那个文件；再点不多存一份，重开软件还在、同一张图也不再多存', async () => {
+test('首页的对话（没挂笔记）里还没存的图点「在中间打开」：存进库里的「AI 图」（task-009pm：挂着笔记的存在那篇旁边，见 009pm-fig-place）、中间开的就是那个文件；再点不多存一份，重开软件还在、同一张图也不再多存', async () => {
   let run = await start()
   const { vault, userData } = run
   const dir = join(vault, 'AI 图')
@@ -357,6 +362,7 @@ test('还没存的图点「在中间打开」：存进库里的「AI 图」、�
   const commits = () => Number(execFileSync('git', ['-C', vault, 'rev-list', '--count', 'HEAD'], { encoding: 'utf8' }).trim())
   try {
     let page = run.page
+    await home(page)
     const msg = await ask(page, '讲讲支持向量机')
     const fig = msg.getByTestId('ai-fig')
     expect(files()).toEqual([])
@@ -379,8 +385,8 @@ test('还没存的图点「在中间打开」：存进库里的「AI 图」、�
     await fig.hover({ position: { x: 120, y: 12 } })
     await expect(fig.getByRole('button', { name: '保存到库' })).toHaveAttribute('aria-disabled', 'true')
     const n = commits()
-    // 回到笔记再点一次：还是那一个文件，不多存、不多提交
-    await openNote(page, 'SVM 复习')
+    // 回到首页再点一次：还是那一个文件，不多存、不多提交
+    await home(page)
     await fig.hover({ position: { x: 120, y: 12 } })
     await fig.getByRole('button', { name: '在中间打开' }).click()
     await expect(page.getByTestId('tab-on')).toHaveText('SVM 的马路')
@@ -408,7 +414,7 @@ test('还没存的图点「在中间打开」：存进库里的「AI 图」、�
     await expect(bfr2.locator('#c')).toBeVisible()
     // 重开以后同一张图再点「在中间打开」：认出「AI 图」里已经有，不再存第二份
     const n2 = commits()
-    await openNote(page, 'SVM 复习')
+    await home(page)
     const again = (await ask(page, '讲讲支持向量机')).getByTestId('ai-fig')
     await again.hover({ position: { x: 120, y: 12 } })
     await again.getByRole('button', { name: '在中间打开' }).click()

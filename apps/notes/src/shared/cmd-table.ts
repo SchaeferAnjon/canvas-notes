@@ -105,6 +105,7 @@ export const KEYMAP: readonly KeyDef[] = [
   T('tab-list', '打开的标签页', 'app', 'go', { keys: ['⇧⌘A'], home: 'more', hint: '标签页栏右端「N 个标签页」：搜索、按文件夹或最近查看排序、关闭' }),
   T('fold-center', '最大化当前栏 / 还原', 'app', 'go', { keys: ['⌃⌘\\'], home: 'more', hint: '最大化当前栏，再按或 Esc 还原' }),
   T('dream-report', '打开梦游报告', 'app', 'go', { keys: ['⇧⌘D'], home: 'go', hint: '左栏' }),
+  T('growth', '生长', 'app', 'go', { home: 'go', hint: '左栏' }),
   T('inbox', '打开收件箱', 'app', 'go', { home: 'go' }),
   T('recent', '最近', 'app', 'go', { home: 'go', hint: '按时间查看全部笔记' }),
   T('archive', '归档', 'app', 'go', { home: 'go', hint: '长期未修改' }),
@@ -120,6 +121,8 @@ export const KEYMAP: readonly KeyDef[] = [
   T('new-board', '新建白板', 'app', 'new', { keys: ['⇧⌘N'], home: 'new' }),
   T('new-folder', '新建文件夹', 'app', 'new', { home: 'new', hint: '左栏目录树里' }),
   T('capture', '拍照导图', 'app', 'new', { keys: ['⇧⌘C'], home: 'new', hint: '拍手写的导图，认成白板' }),
+  // 白板手写转成文字（task-276m4）：开着白板时才在 ⌘K 里；整块白板还没转过的手写一块一张卡（空白处右键同一项）
+  T('ink-text', '手写转成文字', 'app', 'new', { home: 'more', hint: '白板上还没转过的手写各转成一张文字卡片' }),
   T('new-course', '新建课程', 'app', 'new', { home: 'new', hint: '课程/新的课程，首页用课程模板' }),
   T('import', '导入笔记…', 'app', 'new', { home: 'new', hint: '备忘录或 Markdown 文件夹' }),
   T('save-desk', '存储为书桌…', 'app', 'new', { home: 'desks', hint: '保存当前标签页、网页和阅读位置' }),

@@ -53,7 +53,7 @@ test('四条栏：左右两条图标栏只放图标、悬停出名字，点亮�
     const names = (nav: typeof rail) => nav.getByRole('button').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))
     // 「笔记」一直在最上面，不读 PDF 时和「大纲」一样原地变淡（右图标栏方向 A）；左边是八个分类分段（分类与入口方向 A）
     expect(await names(rail)).toEqual(['笔记', '大纲', '相关', '网页', '微信读书', '记录', '自动化', '历史', '打开 AI'])
-    expect(await names(left)).toEqual(['文件', '待办', '日历', '最近', '书桌', '收件箱', '课程', '阅读', '剪藏', '周记', '写作', '项目', '生活', '梦游报告', '最近删除', '库', '设置和外观'])
+    expect(await names(left)).toEqual(['文件', '待办', '日历', '最近', '书桌', '收件箱', '课程', '阅读', '剪藏', '周记', '写作', '项目', '生活', '梦游报告', '生长', '最近删除', '库', '设置和外观'])
     // 图标栏贴着窗口右边，B 里 44 宽
     const box = (await rail.boundingBox())!
     const width = await page.evaluate(() => window.innerWidth)

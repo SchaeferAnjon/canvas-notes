@@ -95,3 +95,6 @@ export const wantFull = (p: Paired, why: string) => small(p, '/v1/want-full', { 
 
 /** 后台子 Agent（task-wejy8，POST /v1/agents）：空的是问进度；stop 停掉一个、rerun 重新运行一个、clear 收起做完的 */
 export const agents = (p: Paired, act: { stop?: string; rerun?: string; clear?: boolean } = {}) => small(p, '/v1/agents', act)
+
+/** 立即发送（task-iyrl6）：那一问（nonce 是问的时候给的）答着时插一句；回的 ok.took 是那一问收下了 */
+export const interject = (p: Paired, ask: string, id: string, text: string) => small(p, '/v1/interject', { ask, id, text })

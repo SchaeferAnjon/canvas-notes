@@ -6,6 +6,8 @@ import { type AskSection, newReadingNote, parseReadingNote, upsertSection, withD
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { type Ask, runDream, takeItem } from '../src/main/dream'
 import { stuckSpots, todaysSections } from '../src/main/dream-viz'
+import { trashDreamViz } from '../src/main/dream-viz-trash'
+import { renameSync } from 'node:fs'
 
 const g = (dir: string, ...args: string[]) => execFileSync('git', ['-C', dir, '-c', 'core.quotepath=false', ...args], { encoding: 'utf8' })
 
@@ -94,7 +96,7 @@ describe('梦游做可视化', { timeout: 30_000 }, () => {
     expect(viz[0]!.why).toContain('问了 3 轮，1 次仍未懂')
     expect(r.notes).toEqual([])
     // 给 AI 的话里有疑惑、没讲通的版本、讲通的讲法
-    const p5 = prompts.find((p) => p.includes('第 5 页'))!
+    const p5 = prompts.find((p) => p.startsWith('命令：梦游可视化') && p.includes('第 5 页'))!
     expect(p5).toContain('- 整块没看懂')
     expect(p5).toContain('- 第 1 版：第 1 版套公式')
     expect(p5).toContain('最后讲通的讲法：先看图再看公式。')
@@ -116,6 +118,33 @@ describe('梦游做可视化', { timeout: 30_000 }, () => {
     await takeItem(root, r, viz[0]!.id)
     expect(existsSync(join(root, '课程/线性代数/第 5 页.html'))).toBe(true)
     expect(parseReadingNote(readFileSync(join(root, NOTE), 'utf8'), NOTE).find((s) => s.page === 5)!.viz?.title).toBe('第 5 页 · 拖一拖')
+  })
+
+  it('task-o45xb：报告那一条记着给哪份 PDF 第几页做的；丢掉 = 那份 HTML 先单独提交再移到废纸篓（「最近删除」从 Git 历史读得到），笔记不动', async () => {
+    commitNote([sec(5, '旋转矩阵每个数从哪来', 3, 1)], '笔记：第3讲 线性映射 第 5 页 · 旋转矩阵每个数从哪来')
+    const note = readFileSync(join(root, NOTE), 'utf8')
+    const r = await runDream({ root, scratch: join(base, 'scratch'), ask, trigger: 'manual', now: new Date() })
+    const viz = r.items.find((i) => i.group === 'viz')!
+    expect(viz.vizSrc).toEqual({ path: PDF, page: 5, rounds: 3, again: 1 })
+    const html = '课程/线性代数/第 5 页.html'
+    const bin = join(base, '废纸篓')
+    mkdirSync(bin)
+    const trashed: string[] = []
+    // 和软件里 trashFiles 一样：挪出库、当场一次删除提交
+    await trashDreamViz(root, r, viz.id, async (paths) => {
+      for (const p of paths) (renameSync(join(root, p), join(bin, p.split('/').pop()!)), trashed.push(p))
+      g(root, 'add', '-A', '--', ...paths)
+      g(root, 'commit', '-qm', '删除 1 个文件')
+    })
+    expect(viz.state).toBe('dropped')
+    expect(trashed).toEqual([html])
+    expect(existsSync(join(root, html))).toBe(false)
+    expect(readFileSync(join(bin, '第 5 页.html'), 'utf8')).toContain('<meta name="做的" content="梦游">')
+    // 笔记一个字没动；Git 历史里删掉的就是它（最近删除照 --diff-filter=D 列）
+    expect(readFileSync(join(root, NOTE), 'utf8')).toBe(note)
+    expect(g(root, 'log', '--diff-filter=D', '--name-only', '--format=').trim()).toBe(html)
+    expect(g(root, 'log', '-2', '--format=%s')).toContain('梦游：可视化「第 5 页 · 拖一拖」（已丢掉，移到废纸篓）')
+    expect(g(root, 'status', '--porcelain')).toBe('')
   })
 
   it('新格式的笔记（一篇长文档）：问了几问、几次「还是不懂」按原话数；给 AI 的话里是问的原话（主问题 + 旁支问题）、这一轮的小结和最后讲的那一版', async () => {

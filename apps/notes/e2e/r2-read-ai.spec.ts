@@ -289,7 +289,7 @@ async function recordToasts(page: Page) {
   return () => page.evaluate(() => (window as unknown as { toasts: string[] }).toasts)
 }
 
-test('梦游报告里直接点「收下」：和预览标签一样有提示条和撤销；那篇正开着在打字时写「梦游挪了图，链接已更新」，不说外部改动，打的字都在', async () => {
+test('梦游报告里直接点「收下」：和预览标签一样有提示条和撤回；那篇正开着在打字时写「梦游移动了图片，链接已更新」，不说外部改动，打的字都在', async () => {
   const run = await launch(dreamFiles, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   const note = join(vault, '课程/ecp/Lecture05 笔记.md')
@@ -298,23 +298,24 @@ test('梦游报告里直接点「收下」：和预览标签一样有提示条�
     await shotTone(page)
     const toasts = await recordToasts(page)
     await leftView(page, '梦游报告')
-    await dreamPanel(page).getByRole('button', { name: '现在梦游' }).click()
-    await expect(dreamPanel(page).getByTestId('dream-summary')).toContainText('整理了', { timeout: 30_000 })
+    await dreamPanel(page).getByRole('button', { name: '立即梦游' }).click()
+    await expect(dreamPanel(page).getByTestId('dream-summary')).toContainText('修改', { timeout: 30_000 })
     const item = dreamPanel(page).getByTestId('dream-item').filter({ hasText: /旧图片/ })
-    const detail = dreamPanel(page).getByTestId('dream-detail')
+    // 挪老图那一条点开是中间「挪老图」的预览标签，收下在标签条右端（task-k0v8u：左栏不再有展开小卡）
+    const take = () => acts(page).getByRole('button', { name: '收下', exact: true }).click()
 
-    // 1. 那篇没开：收下 → 「老图挪好了，一次提交进了main · 撤回」，撤回回到原样
+    // 1. 那篇没开：收下 → 「已收下 · 图片已移到各篇的附件文件夹 · 撤回」，撤回回到原样
     await item.click()
-    await detail.getByRole('button', { name: '收下', exact: true }).click()
-    await expect(toast(page)).toContainText('旧图片已移动，已提交到 main')
+    await take()
+    await expect(toast(page)).toContainText('已收下 · 图片已移到各篇的附件文件夹')
     await shotWindow(run, 'r2-dream-take')
     await expect.poll(() => existsSync(moved)).toBe(true)
     await toast(page).getByRole('button', { name: '撤销' }).click()
-    await expect(toast(page)).toContainText('已撤销，旧图片已恢复到原处')
+    await expect(toast(page)).toContainText('已撤销')
     await expect.poll(() => existsSync(join(vault, '附件/image-1.png'))).toBe(true)
     expect(readFileSync(note, 'utf8')).toBe(L5)
 
-    // 2. 那篇开着、正在打字：收下 → 「梦游挪了图，链接已更新 · 撤回」，没有「外部改动已经合并进来」
+    // 2. 那篇开着、正在打字：收下 → 「梦游移动了图片，链接已更新 · 撤回」，没有「外部改动已经合并进来」
     await leftView(page, '文件')
     await openNote(page, 'Lecture05 笔记')
     await pane(page).getByText('最后一段。').click()
@@ -322,13 +323,13 @@ test('梦游报告里直接点「收下」：和预览标签一样有提示条�
     await page.keyboard.type('我正在打的字')
     await leftView(page, '梦游报告')
     await item.click()
-    await detail.getByRole('button', { name: '收下', exact: true }).click()
-    await expect(toast(page)).toContainText('梦游已移动图片，链接已更新')
+    await take()
+    await expect(toast(page)).toContainText('梦游移动了图片，链接已更新')
     await expect(toast(page).getByRole('button', { name: '撤销' })).toBeVisible()
     await shotWindow(run, 'r2-dream-take-open')
     await expect.poll(() => existsSync(moved)).toBe(true)
     await page.waitForTimeout(1500)
-    await expect(toast(page)).toContainText('梦游已移动图片，链接已更新')
+    await expect(toast(page)).toContainText('梦游移动了图片，链接已更新')
     // 点那一条中间开了它的预览（task-m552v）：回到那篇的标签接着看
     await page.getByTestId('tab-list').locator('.tab', { hasText: 'Lecture05 笔记' }).first().click()
     await expect(tabOn(page)).toContainText('Lecture05 笔记')
@@ -339,7 +340,7 @@ test('梦游报告里直接点「收下」：和预览标签一样有提示条�
     expect((await toasts()).some((t) => t.includes('外部改动') || t.includes('在外部被修改'))).toBe(false)
     // 撤回：图回原处、链接改回，打的字还在
     await toast(page).getByRole('button', { name: '撤销' }).click()
-    await expect(toast(page)).toContainText('已撤销，旧图片已恢复到原处')
+    await expect(toast(page)).toContainText('已撤销')
     await expect.poll(() => existsSync(join(vault, '附件/image-1.png'))).toBe(true)
     await page.waitForTimeout(1500)
     await waitSaved(page)

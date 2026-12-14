@@ -60,6 +60,8 @@ export interface NoteAppendRequest {
   create?: { pdf?: string; title?: string }
   /** 写进那篇本身（网页、视频、文档）：主进程不写，只拼好那几行交回（NoteAppendResult.md），界面插在光标处或接在末尾再提交 */
   inline?: boolean
+  /** 插进文档（回答下面那排、右键「插进文档」，task-ryaxt）：同 inline 只拼好那几行交回，这篇里记过同一条回答也照样拼（用户点了就插） */
+  insert?: boolean
   /** 这一问带的文件（框的图、材料里的图，已经在库里）：和笔记一起提交 */
   files?: string[]
   /** 提交说明里那篇的名字后面那一截（默认问的那句） */
@@ -101,6 +103,8 @@ export interface NoteAskRequest {
   from?: { label: string; url: string }
   create?: NoteAppendRequest['create']
   inline?: boolean
+  /** 插进文档：同 NoteAppendRequest.insert */
+  insert?: boolean
   /** PDF 一共几页（属性「进度」） */
   pages?: number
 }
@@ -113,6 +117,8 @@ export interface NoteAppendResult {
   /** inline 的：要写进去的那几行、和它一起提交的文件（框的图、材料里的图） */
   md?: string
   files?: string[]
+  /** 图片文件已不在（贴的图被清掉、框的图没存成）：这几张没写进去，也不写链接 */
+  missing?: number
 }
 
 export interface NoteRemoveRequest {

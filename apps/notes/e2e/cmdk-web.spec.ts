@@ -8,7 +8,7 @@ import { expect, type Page, test } from '@playwright/test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { join } from 'node:path'
-import { editorText, launch, openNote, pane, rail, waitSaved } from './app'
+import { editorText, launch, openNote, pane, rail, vaultJson, waitSaved } from './app'
 import { armMenus, menuLabels, openedMenu, pickMenu } from './menu'
 
 let server: Server
@@ -93,8 +93,10 @@ test('网页「⋯」四组；调整这个菜单：点眼睛藏起「稍后再�
     await done.click()
     await expect(page.locator('.toast-cn')).toContainText('网页「⋯」里藏起了 1 样')
     expect(await groupItems(page, '这一页')).toEqual(['翻译网页', '剪藏这一页'])
-    const saved = JSON.parse(readFileSync(join(vault, '.canvas-notes/命令.json'), 'utf8')) as { webMenu: { hidden: string[]; order: Record<string, string[]> } }
-    expect(saved.webMenu).toEqual({ hidden: ['later'], order: { page: ['translate', 'clip', 'later'] } })
+    // 界面先变、文件后写（藏起那一下先写了 hidden，换顺序随后才写进去）：等写到
+    await expect
+      .poll(() => vaultJson<{ webMenu?: { hidden: string[]; order: Record<string, string[]> } }>(vault, '.canvas-notes/命令.json')?.webMenu ?? null)
+      .toEqual({ hidden: ['later'], order: { page: ['translate', 'clip', 'later'] } })
     // 收起再开：照调好的样子
     await page.keyboard.press('Escape')
     await expect(more(page)).toHaveCount(0)
@@ -119,7 +121,8 @@ test('自己设的快捷键在哪都能按：网页有焦点时按 ⌥⌘S 也�
       wc.sendInputEvent({ type: 'keyDown', keyCode: 'S', modifiers: ['alt', 'meta'] })
       wc.sendInputEvent({ type: 'keyUp', keyCode: 'S', modifiers: ['alt', 'meta'] })
     }, id)
-    await expect(page.locator('.toast-cn')).toContainText('此库没有远程仓库')
+    // 同步是后台的事：结果在底栏那一格（偏好「提示按四类放」，task-vv9nd），不再是左栏的弹出提示
+    await expect(page.getByRole('contentinfo').getByTestId('toast-bar')).toContainText('此库没有远程仓库')
   } finally {
     await run.close()
   }

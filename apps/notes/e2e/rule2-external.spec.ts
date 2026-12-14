@@ -49,7 +49,8 @@ test('改了同一处：编辑器里的字不动，外部那版另存成冲突�
     await pane(page).locator('.cm-line', { hasText: '第二段。' }).click()
     await page.keyboard.press('End')
     await typeWhileExternalWrite(page, '我正在改这一段', () => writeFileSync(file, remote))
-    await expect(page.locator('.toast-cn')).toContainText('冲突', { timeout: 10_000 })
+    // 冲突那一句在这一篇顶上一条，不再是左栏的弹出提示（偏好「提示按四类放」，task-vv9nd）
+    await expect(page.getByTestId('pane-alert')).toContainText('冲突', { timeout: 10_000 })
     expect(await editorText(page)).toContain('第二段。我正在改这一段')
     await waitSaved(page)
     expect(readFileSync(file, 'utf8')).toBe(BASE.replace('第二段。', '第二段。我正在改这一段'))

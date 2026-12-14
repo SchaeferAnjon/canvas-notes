@@ -1,8 +1,8 @@
 /**
- * 提示弹在左栏底部（2026-12-10 用户截图 557「把我们的弹窗以后都弹在这里吧」，偏好「提示弹在左栏底部」，task-ga8e5）。
- * 真点：白板上改一张卡（白板的提示，带「撤销」）、关掉后面一个标签（软件的提示「已关闭「住宿」· 撤销」）、外面同时改了同一张卡（冲突，带「打开」）。
- * 量三件：提示的框在左栏里、在「在「文件」中显示」那一行上面，和中间、那一行都不重叠；几条一起来往上叠、不出左栏；按钮真点得到、点了生效。
- * 左栏收起时：贴着左图标栏右边、在底栏上面，不盖底栏。
+ * 提示的那一叠怎么摆（2026-12-10 task-ga8e5 定在左栏底部；2026-12-14 用户定「提示按四类放」，task-vv9nd：在哪一栏点的弹在哪一栏底部）。
+ * 真点：白板上改一张卡（白板的提示，带「撤销」）、关掉后面一个标签（「已关闭「住宿」· 撤销」）：都是中间栏的操作，叠在中间栏底部正中；
+ * 外面同时改了同一张卡（冲突）：在那块白板顶上一条，带「打开」。
+ * 左栏的操作照旧在左栏最下面；左栏收起时贴着左图标栏右边、在底栏上面，不盖底栏。
  */
 import { expect, type Locator, type Page, test } from '@playwright/test'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -32,7 +32,7 @@ async function editCard(page: Page, add: string) {
   await page.keyboard.press('Escape')
 }
 
-test('左栏展开：白板的提示和软件的提示叠在左栏最下面、「在「文件」中显示」上面；撤销真撤销', async () => {
+test('中间栏的操作：白板的提示和关标签的提示叠在中间栏底部正中，不进左栏；撤销真撤销', async () => {
   const run = await launch(FILES)
   const { page } = run
   try {
@@ -52,23 +52,20 @@ test('左栏展开：白板的提示和软件的提示叠在左栏最下面、�
     await expect(notice).toContainText('已关闭「住宿」')
 
     const s = await box(side(page))
-    const loc = await box(side(page).locator('.s-loc'))
     const center = await box(page.locator('main.center'))
     await page.waitForTimeout(400) // 进场动画走完
     const b1 = await box(boardToast)
     const b2 = await box(notice)
+    await expect(stack(page).filter({ has: notice })).toHaveAttribute('data-at', 'center')
     for (const b of [b1, b2]) {
-      expect(inside(b, s)).toBe(true)
-      expect(apart(b, center)).toBe(true)
-      expect(apart(b, loc)).toBe(true)
-      expect(b.y + b.height).toBeLessThanOrEqual(loc.y)
-      // 宽跟着左栏：两边各让 8
-      expect(Math.abs(b.x - (s.x + 8))).toBeLessThanOrEqual(1)
-      expect(Math.abs(b.width - (s.width - 16))).toBeLessThanOrEqual(1)
+      expect(inside(b, center)).toBe(true)
+      expect(apart(b, s)).toBe(true)
+      // 底部正中：左右留的一样宽
+      expect(Math.abs(b.x - center.x - (center.x + center.width - b.x - b.width))).toBeLessThanOrEqual(2)
     }
-    // 往上叠：后来的（关标签）在下面、贴着那一行上面 8；先来的（白板）在它上面
+    // 往上叠：后来的（关标签）在下面、离中间这一块的底 12；先来的（白板）在它上面
     expect(b2.y).toBeGreaterThanOrEqual(b1.y + b1.height)
-    expect(Math.abs(loc.y - 8 - (b2.y + b2.height))).toBeLessThanOrEqual(1)
+    expect(Math.abs(center.y + center.height - 12 - (b2.y + b2.height))).toBeLessThanOrEqual(1)
     // 读屏：都是 status
     await expect(notice).toHaveAttribute('role', 'status')
     await expect(boardToast).toHaveAttribute('role', 'status')
@@ -87,7 +84,7 @@ test('左栏展开：白板的提示和软件的提示叠在左栏最下面、�
   }
 })
 
-test('几条一起来、左栏矮放不下时旧的藏起来，看得见的都在左栏里；左栏收起时贴在左图标栏右边、底栏上面', async () => {
+test('几条一起来、矮窗口放不下时旧的藏起来，看得见的都在中间栏里；左栏的操作在左栏收起时贴在左图标栏右边、底栏上面', async () => {
   const run = await launch(FILES)
   const { page } = run
   try {
@@ -104,17 +101,20 @@ test('几条一起来、左栏矮放不下时旧的藏起来，看得见的都�
     await closeBehind(page, '住宿')
     await expect(page.getByTestId('toast')).toContainText('已关闭「住宿」')
     const s = await box(side(page))
-    for (const el of await stack(page).locator('.cn-toast:not(.cut)').all()) expect(inside(await box(el), s)).toBe(true)
+    const center = await box(page.locator('main.center'))
+    for (const el of await stack(page).locator('.cn-toast:not(.cut)').all()) expect(inside(await box(el), center)).toBe(true)
     const shown = await stack(page).locator('.cn-toast:not(.cut)').count()
     expect(shown).toBeGreaterThanOrEqual(1)
 
-    // 收起左栏：再关一个标签
+    // 先点一下左栏（当前栏是左栏），收起左栏，再从标签上关一个：当前栏还是左栏，提示照左栏收起的摆法
     await page.waitForTimeout(10_500)
+    // 左栏里按一下（不点到哪一行，免得开了东西）：和点左栏一样，当前栏换成左栏
+    await side(page).dispatchEvent('pointerdown')
     await page.keyboard.press('Meta+\\')
     await expect(page.locator('.win')).toHaveClass(/side-hidden/)
-    await closeBehind(page, '周记')
+    await page.keyboard.press('Meta+w')
     const notice = page.getByTestId('toast')
-    await expect(notice).toContainText('已关闭「周记」')
+    await expect(notice).toContainText('已关闭「冰岛十天环岛」')
     // 等进场动画（往上 6 淡入）走完再量
     await expect.poll(async () => Math.round((await box(notice)).y), { intervals: [100] }).toBe(Math.round((await page.locator('footer.status').boundingBox())!.y - 8 - (await box(notice)).height))
     const n = await box(notice)
@@ -127,7 +127,7 @@ test('几条一起来、左栏矮放不下时旧的藏起来，看得见的都�
     // 宽和收起前的左栏一样
     expect(Math.abs(n.width - (s.width - 16))).toBeLessThanOrEqual(1)
     await notice.getByRole('button', { name: '撤销' }).click()
-    await expect(page.getByRole('tab').filter({ hasText: /^周记$/ })).toHaveCount(1)
+    await expect(page.getByRole('tab').filter({ hasText: /^冰岛十天环岛$/ })).toHaveCount(1)
   } finally {
     await run.close()
   }
@@ -136,7 +136,7 @@ test('几条一起来、左栏矮放不下时旧的藏起来，看得见的都�
 /** 白板：空白处三张卡，前面各一行位置 */
 const BOARD = (c1: string) => `---\ntype: board\n---\n<!-- card id=c0 x=0 y=80 -->\n十一月\n\n<!-- card id=c1 x=300 y=80 -->\n${c1}\n\n<!-- card id=c2 x=600 y=80 -->\n想写的\n`
 
-test('冲突（警告样子、带「打开」）：白板和软件说的同一句只出一条，在左栏里；点「打开」开冲突副本', async () => {
+test('冲突（出错挡住这一篇的）：在那块白板顶上一条（警告样子、带「打开」），不弹在角落；点「打开」开冲突副本', async () => {
   const run = await launch({ '写作/写作计划.md': BOARD('十二月') }, { CN_WATCH_LATE_MS: '20000' })
   const { page, vault } = run
   const copies = () => readdirSync(join(vault, '写作')).filter((f) => f.includes('冲突'))
@@ -157,12 +157,12 @@ test('冲突（警告样子、带「打开」）：白板和软件说的同一�
     await page.keyboard.press('Escape')
     await expect.poll(copies).toHaveLength(1)
     const copy = copies()[0]!.replace(/\.md$/, '')
-    const toast = page.getByTestId('board-toast')
-    await expect(toast).toContainText('在外部被修改')
-    await expect(toast).toHaveAttribute('data-tone', 'warn')
-    await expect(stack(page).locator('.cn-toast', { hasText: '在外部被修改' })).toHaveCount(1)
-    expect(inside(await box(toast), await box(side(page)))).toBe(true)
-    await toast.getByRole('button', { name: '打开' }).click()
+    const alert = page.getByTestId('pane-alert')
+    await expect(alert).toContainText('在外部被修改')
+    await expect(alert).toHaveAttribute('data-tone', 'warn')
+    await expect(page.locator('.cn-toast', { hasText: '在外部被修改' })).toHaveCount(0)
+    expect(inside(await box(alert), await box(page.locator('main.center')))).toBe(true)
+    await alert.getByRole('button', { name: '打开' }).click()
     await expect(tabOn(page)).toHaveText(copy)
   } finally {
     await run.close()
@@ -187,7 +187,7 @@ async function dropGif(page: Page, src: string, name: string) {
   )
 }
 
-test('带两颗按钮的提示（视频那条线的大 GIF：「这张图 25 MB，转成视频约 … KB」「不用」「转换」）：在左栏里、两颗都在框里、「转换」是主按钮；被别的提示盖住，那条收起后回来；点「不用」生效', async () => {
+test('带两颗按钮的提示（大 GIF：「这张图 25 MB，转成视频约 … KB」「不用」「转换」）：拖进中间这一篇，在中间栏底部、两颗都在框里、「转换」是主按钮；被别的提示盖住，那条收起后回来；点「不用」生效', async () => {
   test.setTimeout(120_000)
   const run = await launch({ ...FILES, '.素材/大动图.gif': bigGif({ frames: 76 }) }, { CN_GIF_FIRST_MS: '600000' })
   const { page, vault, userData } = run
@@ -210,11 +210,8 @@ test('带两颗按钮的提示（视频那条线的大 GIF：「这张图 25 MB�
     await expect(no).not.toHaveClass(/\bprimary\b/)
     await page.waitForTimeout(300)
     const t = await box(toast)
-    const s = await box(side(page))
-    const loc = await box(side(page).locator('.s-loc'))
-    expect(inside(t, s)).toBe(true)
-    expect(apart(t, loc)).toBe(true)
-    expect(apart(t, await box(page.locator('main.center')))).toBe(true)
+    expect(inside(t, await box(page.locator('main.center')))).toBe(true)
+    expect(apart(t, await box(side(page)))).toBe(true)
     for (const b of [no, yes]) expect(inside(await box(b), t)).toBe(true)
 
     // 被别的提示盖住（关掉这一篇：「已关闭「2026-W47」· 撤销」），那条收起（点它的「撤销」）后大 GIF 那句回来

@@ -64,9 +64,9 @@ describe('提示词登记表', () => {
   })
 
   it('读 PDF 也带讲解的写法、出图（2026-12-12 用户定）：「用于」写上读 PDF，空一行接在骨架和记忆后面；关掉一段两边都不带；回答头只数改过的（task-5qtcl）', () => {
-    // 视频框一块问两段都带；iPhone 和 iPad 只带讲解的写法（手机画不出图，task-9pkxa 第二批）
+    // 视频框一块问两段都带；iPhone 和 iPad 也两段都带（2026-12-14 iPad 补齐第二批 7 条起手机的回答也就地画图，task-ngyfm）
     expect(promptDef('explain')!.uses).toEqual(['AI 对话', '读 PDF', '视频提问', 'iPhone 和 iPad'])
-    expect(promptDef('fig')!.uses).toEqual(['AI 对话', '读 PDF', '视频提问'])
+    expect(promptDef('fig')!.uses).toEqual(['AI 对话', '读 PDF', '视频提问', 'iPhone 和 iPad'])
     const mem = memoryRule(normalizePersonal({}).memory)
     expect(tutorSystem()).toBe(`${TUTOR_SYSTEM}\n${mem}\n\n${EXPLAIN_RULE}\n\n${FIG_RULE}`)
     expect(tutorSystemWith(EXPLAIN_RULE, FIG_RULE)).toBe(`${TUTOR_SYSTEM}\n\n${EXPLAIN_RULE}\n\n${FIG_RULE}`)

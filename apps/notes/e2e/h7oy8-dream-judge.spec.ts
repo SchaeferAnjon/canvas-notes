@@ -72,19 +72,25 @@ test('设置里只剩走订阅、每晚最多判 20 篇 → 立即梦游：判 2
     expect(new Set(calls.map((c) => notePath(c.prompt))).size).toBe(20)
     await page.screenshot({ path: test.info().outputPath('settings-judge-last.png') })
 
-    // 报告摘要写这晚的账
+    // 这晚的账（task-k0v8u 起折进左栏底部「统计」弹层）：报告里记着判了 20 篇、到上限、还剩 6 篇；弹层里 AI 调用按模型算
     await page.keyboard.press('Escape')
     await leftView(page, '梦游报告')
     const panel = page.getByRole('complementary', { name: '梦游报告' })
-    await expect(panel.getByTestId('dream-judge')).toContainText('补双链：Claude Code · Sonnet · Medium判断 20 篇，询问 AI 20 次；已达每晚 20 篇上限，剩余 6 篇明晚继续。')
-    await expect(panel.getByTestId('dream-group-by').first()).toHaveText('Sonnet · Medium判的')
+    const judge = (await page.evaluate(() => window.cn.dreamReport()))!.judge!
+    expect([judge.by, judge.notes, judge.asked, judge.capped, judge.cap, judge.left]).toEqual(['Claude Code · Sonnet · Medium', 20, 20, true, 20, 6])
+    await panel.getByTestId('dream-stats').click()
+    await expect(page.getByTestId('dream-stats-pop')).toContainText('AI 调用 · Sonnet')
+    await page.keyboard.press('Escape')
+    // 谁判的写在中间 AI 那一句右边（只写模型）
+    await panel.locator('[data-testid="dream-item"][data-group="link"]').first().click()
+    await expect(page.getByTestId('dream-ai').locator('.who')).toHaveText('Sonnet')
     await page.screenshot({ path: test.info().outputPath('report-capped.png') })
   } finally {
     await run.close()
   }
 })
 
-test('报告里「待确认」收下一条、不要一条；旧「相关：」复查点「去掉这行」；点的都记下', async () => {
+test('报告里「待定」链接一条、丢掉一条；旧「相关：」复查点「收下」去掉这一行；点的都记下', async () => {
   test.setTimeout(150_000)
   const run = await launch(vault(), { CN_AI_FAKE: '1' }, onlyLinks)
   const { page, vault: dir, userData } = run
@@ -92,36 +98,42 @@ test('报告里「待确认」收下一条、不要一条；旧「相关：」�
     await page.evaluate(() => window.cn.dreamNow())
     await leftView(page, '梦游报告')
     const panel = page.getByRole('complementary', { name: '梦游报告' })
-    await expect(panel.locator('.dg').filter({ hasText: '待确认' })).toContainText('2 条', { timeout: 60_000 })
-    await expect(panel.locator('.dg').filter({ hasText: '旧「相关：」复查' })).toContainText('1 条')
+    await expect(panel.getByTestId('dream-group').filter({ hasText: '待定' })).toContainText('· 2', { timeout: 60_000 })
+    await expect(panel.getByTestId('dream-group').filter({ hasText: '复查' })).toContainText('· 1')
+    const bar = page.getByTestId('dream-change-bar')
 
-    // 拿不准的一条：展开看理由、两边原话、把握，点「收下」→ 那篇末尾多一行
-    const u3 = panel.getByTestId('dream-item').filter({ hasText: '冰岛笔记 3' })
+    // 待定的一条：中间看你的原句改前改后、链到哪、AI 一句和把握，点「链接」→ 原句里的字变成链接，这条从列表收走
+    const u3 = panel.locator('[data-testid="dream-item"][data-group="unsure"]').filter({ hasText: '冰岛笔记 3' })
+    await expect(u3.locator('.r1 .to')).toHaveText('冰岛总览')
     await u3.click()
-    const detail = panel.getByTestId('dream-detail')
-    await expect(detail.getByTestId('dream-evidence')).toContainText('「冰岛笔记第 3 篇：')
-    await expect(detail.getByTestId('dream-evidence')).toContainText('判成拿不准 · 把握 0.60 · 原话已由应用逐字核对')
+    await expect(page.getByTestId('dream-own')).toContainText('冰岛笔记第 3 篇：')
+    await expect(page.getByTestId('dream-own').locator('.new u')).toHaveText('冰岛总览')
+    await expect(page.getByTestId('dream-ai').locator('.who')).toHaveText('Sonnet · 0.6')
     await page.screenshot({ path: test.info().outputPath('report-unsure.png') })
-    await detail.getByRole('button', { name: '收下', exact: true }).click()
-    await expect(u3).toContainText('已收下')
+    await bar.getByRole('button', { name: '链接', exact: true }).click()
+    await expect(u3).toHaveCount(0)
+    await expect(panel.getByTestId('dream-done-head')).toHaveText('已处理 · 1')
     // 写法照 Wiki 那节 A1：原句里「冰岛总览」那几个字变成链接
     await expect.poll(() => readFileSync(join(dir, '收件箱/冰岛笔记 3.md'), 'utf8')).toContain('详见[[冰岛总览]]。')
 
     // 另一条点「不要」：文件不动，这一对记进「不再建议」
-    const u7 = panel.getByTestId('dream-item').filter({ hasText: '冰岛笔记 7' })
+    const u7 = panel.locator('[data-testid="dream-item"][data-group="unsure"]').filter({ hasText: '冰岛笔记 7' })
     await u7.click()
-    await panel.getByTestId('dream-detail').getByRole('button', { name: '丢掉', exact: true }).click()
-    await expect(u7).toContainText('已丢掉')
+    await expect(page.getByTestId('dream-head').locator('h1')).toHaveText('冰岛笔记 7')
+    await bar.getByRole('button', { name: '丢掉', exact: true }).click()
+    await expect(u7).toHaveCount(0)
     expect(readFileSync(join(dir, '收件箱/冰岛笔记 7.md'), 'utf8')).not.toContain('相关：')
 
-    // 复查：旧「相关：[[马拉松训练]]」判成无关，点「去掉这行」才删
-    const rc = panel.getByTestId('dream-item').filter({ hasText: '冰岛的火山' })
+    // 复查：旧「相关：[[马拉松训练]]」判成无关，点「收下」才删
+    const rc = panel.locator('[data-testid="dream-item"][data-group="recheck"]').filter({ hasText: '冰岛的火山' })
     await expect(rc).toContainText('相关：[[马拉松训练]] · 无关')
     expect(readFileSync(join(dir, '剪藏/冰岛的火山.md'), 'utf8')).toContain('相关：[[马拉松训练]]')
     await rc.click()
+    await expect(page.getByTestId('dream-head').getByTestId('dream-k')).toContainText('复查 · ')
     await page.screenshot({ path: test.info().outputPath('report-recheck.png') })
-    await panel.getByTestId('dream-detail').getByRole('button', { name: '去掉这行' }).click()
-    await expect(rc).toContainText('已收下')
+    await bar.getByRole('button', { name: '收下', exact: true }).click()
+    await expect(rc).toHaveCount(0)
+    await expect(panel.getByTestId('dream-done-head')).toHaveText('已处理 · 3')
     await expect.poll(() => readFileSync(join(dir, '剪藏/冰岛的火山.md'), 'utf8')).toBe('# 冰岛的火山\n\n冰岛的火山沿着大西洋中脊分布，地热温泉也是火山带来的。\n')
 
     // 点的都记下：不要的那一对进不再建议；三次选择进本机评测集
@@ -162,7 +174,11 @@ test('夜里自动梦游判到一半睡着了：醒来闲下来接着判，判�
     // 醒来：闲下来接着判（有 .resume 时不等「两次之间至少隔」），出报告
     await leftView(page, '梦游报告')
     const panel = page.getByRole('complementary', { name: '梦游报告' })
-    await expect(panel.getByTestId('dream-judge')).toContainText('篇用的是以前判过的结果', { timeout: 60_000 })
+    // 这晚用了以前判过的结果（报告里记着，task-k0v8u 起账在「统计」弹层，弹层只写次数）
+    await expect.poll(async () => (await page.evaluate(() => window.cn.dreamReport()))?.judge?.cached ?? 0, { timeout: 60_000 }).toBeGreaterThan(0)
+    await expect(panel.getByTestId('dream-count')).toBeVisible()
+    await panel.getByTestId('dream-stats').click()
+    await expect(page.getByTestId('dream-stats-pop')).toContainText('AI 调用')
     const second = judgeCalls(log).slice(before).map((c) => notePath(c.prompt))
     // 判完的一篇也没再问
     expect(second.filter((p) => doneBefore.includes(p))).toEqual([])

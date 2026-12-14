@@ -284,7 +284,10 @@ for (const skin of ['mint', 'petrol'] as const) {
       await expect(view.getByTestId('conflict-right')).toHaveCount(1)
       await shot(page, `${skin}-review-open`)
 
-      // 用户想一会儿：iPad 在原处末尾接着写了一段，推上去；Mac 这边同步拉下来（底栏点「同步」）
+      // 用户想一会儿：iPad 在原处末尾接着写了一段，推上去；Mac 这边同步拉下来（底栏点「同步」）。
+      // 「冲突 · 1」在拉下来、记好冲突时就亮了，这次同步的提交（同步冲突：…）随后才推上去：等远程到了 Mac 这一版 iPad 再拉，
+      // 不然机器忙时 iPad 拉在 Mac 推之前，自己再推就被拒（fetch first）
+      await expect.poll(() => sh(w.bare, 'rev-parse', 'main').trim(), { timeout: 60_000 }).toBe(sh(w.mac, 'rev-parse', 'HEAD').trim())
       sh(w.pad, 'pull', '-q')
       put(w.pad, NOTE, readFileSync(join(w.pad, NOTE), 'utf8') + '\n周六去图书馆借那本综述（iPad 后来写的）。\n')
       sh(w.pad, 'commit', '-q', '-am', 'iPad：更新 1 个文件')

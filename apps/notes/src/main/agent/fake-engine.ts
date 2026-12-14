@@ -287,6 +287,19 @@ export function fakeEngine(id: EngineId): Engine {
       let images = 0
       if (r.mcp) await mcp(r.mcp.url, r.mcp.token, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'fake', version: '0' } })
 
+      // 手写转成文字（task-276m4，ink-read.ts 的 INK_PROMPT）：答 CN_FAKE_INK_TEXT（\n 是换行；不给是「牛二 $F = ma$ / 力大 → $a$ 大」）。
+      // CN_FAKE_INK_HOLD=<文件>：这个文件出现以前一直在认（测试看转圈的那张卡、按 × 取消）；CN_FAKE_INK_FAIL=<文件>：这个文件不在时答不出（演出错）
+      if (prompt.startsWith('识别图里的手写字') && r.images?.length) {
+        if (process.env.CN_FAKE_TURN_LOG) appendFileSync(process.env.CN_FAKE_TURN_LOG, JSON.stringify({ ink: true, model: r.model ?? null, effort: r.effort ?? null, system: r.system, png: r.images[0]!.data.length }) + '\n')
+        const hold = process.env.CN_FAKE_INK_HOLD
+        while (hold && !existsSync(hold) && !r.signal.aborted) await sleep(50)
+        await sleep(Number(process.env.CN_FAKE_INK_MS ?? 400))
+        if (r.signal.aborted) throw Object.assign(new Error('停下了'), { name: 'AbortError' })
+        const fail = process.env.CN_FAKE_INK_FAIL
+        if (fail && !existsSync(fail)) throw new Error('等了 300 秒没回应')
+        return { text: (process.env.CN_FAKE_INK_TEXT ?? '牛二 $F = ma$\\n力大 → $a$ 大').replace(/\\n/g, '\n'), session: undefined }
+      }
+
       // 测试写好的一串步骤（CN_FAKE_SCRIPT，画布今日的全能模式 e2e）：话里有 say 的那一问照 steps 一步步做（见 scripted）
       const script = scriptFor(said)
       if (script) return await scripted(script, r, say, call, () => text, id)
@@ -762,19 +775,21 @@ export function fakeEngine(id: EngineId): Engine {
         return { text, session: `fake-${id}` }
       }
       // 全能模式：像 Claude Code 自己用 Write 那样直接写一个文件（不走我们的工具），报成步骤；关着就说做不了、请用户打开全能模式
-      if (/^(自己写文件|跑命令写文件)「/.test(said)) {
+      if (/^(自己写文件|跑命令写文件|自己改文件)「/.test(said)) {
         // 跑命令写：像 Claude Code 用 Bash 跑 python 那样写（步骤是「跑命令」，看不出改了哪个文件）
+        // 自己改：像 Claude Code 用 Edit 改（步骤是「修改《…》」，点了跳到改的那一处，task-qxcub）；文件照样整篇写成给的样子
         const bash = said.startsWith('跑命令')
+        const edit = said.startsWith('自己改')
         const [file, body] = [...said.matchAll(/「([^」]*)」/g)].map((m) => m[1]!)
         if (!r.omni) {
           await say('全能模式关着，我不能自己写文件。请在 AI 输入框下面打开「全能模式」再说一次。')
           return { text, session: `fake-${id}` }
         }
         const abs = file!.startsWith('/') ? file! : join(r.cwd, file!)
-        const step = bash ? { tool: 'Bash', input: { command: 'python3 /tmp/fix.py' } } : { tool: 'Write', input: { file_path: abs } }
+        const step = bash ? { tool: 'Bash', input: { command: 'python3 /tmp/fix.py' } } : { tool: edit ? 'Edit' : 'Write', input: { file_path: abs } }
         r.onStep?.({ id: 'w1', ...step, status: 'run' })
         // 像 Claude Code：Write 之前先过软件那一道（整篇盖掉有手写、图片的笔记要先问）
-        if (!bash) {
+        if (!bash && !edit) {
           const input = { file_path: abs, content: body ?? '' }
           const deny = (await r.beforeTool?.('Write', input, 'w1')) ?? null
           if (deny) {
@@ -864,6 +879,11 @@ export function fakeEngine(id: EngineId): Engine {
         await call('board_list')
         await call('board_arrange', { mode: 'columns' })
         await say('按列排整齐了。')
+      } else if (/^把手写转成文字/.test(said)) {
+        // 手写转成文字（task-276m4）：先看白板，再调 board_ink_to_text（不给组号：还没转过的全转），回它说的
+        await call('board_list')
+        const r = await call('board_ink_to_text')
+        await say(r.split('\n')[0]!)
       } else if (/^加一张卡「/.test(said)) {
         // 只加一张卡：先看白板，再加（流光只亮这一张）
         await call('board_list')

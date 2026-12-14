@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import * as git from '@cn/git'
-import type { DreamReport, GrowthState } from '../../shared/api'
+import type { DreamItem, DreamReport, GrowthState } from '../../shared/api'
 import { type ArchivedReport, dayOf, type GrowthData } from '../../shared/growth'
 import { reportArchiveDir } from '../dream-main'
 import { E2E } from '../test-mode'
@@ -39,6 +39,18 @@ async function readReports(root: string): Promise<ArchivedReport[]> {
 
 let proc: UtilityProcess | null = null
 let stopped = false
+
+/** 今天：测试模式认 CN_DREAM_NOW（和梦游的「现在」一样，样本库的历史在 2026-11 下旬） */
+const now = () => (E2E && process.env.CN_DREAM_NOW ? new Date(process.env.CN_DREAM_NOW).getTime() : Date.now())
+
+/** 双链、待定：从哪篇连到哪篇（生长图画这晚的虚线、左栏列「A → B」） */
+function pairOf(i: DreamItem): [string, string] | undefined {
+  if (i.group !== 'link' && i.group !== 'unsure') return undefined
+  if (i.own?.path && i.target?.path) return [i.own.path, i.target.path]
+  if (i.judged) return [i.judged.a.path, i.judged.b.path]
+  const w = i.wiki?.links[0]
+  return w && i.files[0] ? [i.files[0], w.path] : undefined
+}
 
 function runWorker(job: GrowthJob): Promise<GrowthData> {
   if (stopped) return Promise.reject(new Error('应用正在退出，未计算'))
@@ -88,7 +100,7 @@ export function setupGrowth(o: { vault(): Vault | null; report(): Promise<DreamR
       (x) => x.length,
       () => 0,
     )
-    return [files.length, max, head, r?.started ?? 0, r?.items.map((i) => i.state[0]).join('') ?? '', reports, dayOf(Date.now())].join('|')
+    return [files.length, max, head, r?.started ?? 0, r?.items.map((i) => i.state[0]).join('') ?? '', reports, dayOf(now())].join('|')
   }
 
   async function rebuild(v: Vault, sig: string) {
@@ -97,16 +109,26 @@ export function setupGrowth(o: { vault(): Vault | null; report(): Promise<DreamR
     const files = await v.list()
     const report = await o.report()
     const reports = await readReports(v.root)
-    // 这份报告还没存过一份（这一版以前的梦游）：照它算
-    if (report && !reports.some((r) => r.started === report.started))
-      reports.push({ started: report.started, items: report.items.map((i) => ({ group: i.group, title: i.title, sub: i.sub, files: i.files, state: i.state, ...(i.move ? { move: i.move } : {}) })) })
+    // 开着的这份报告照它现在的样子算（存下的那份没记双链两头；这一版以前的梦游也没存过）
+    if (report) {
+      const cur: ArchivedReport = {
+        started: report.started,
+        items: report.items.map((i) => {
+          const pair = pairOf(i)
+          return { group: i.group, title: i.title, sub: i.sub, files: i.files, state: i.state, ...(i.move ? { move: i.move } : {}), ...(pair ? { pair } : {}) }
+        }),
+      }
+      const k = reports.findIndex((r) => r.started === report.started)
+      if (k >= 0) reports[k] = cur
+      else reports.push(cur)
+    }
     const job: GrowthJob = {
       root: v.root,
       cacheFile: cacheFile(v.root),
       notes: files.filter((f) => texts.has(f.path)).map((f) => [f.path, texts.get(f.path)!, f.mtimeMs, f.createdMs]),
       reports,
       current: report?.started ?? null,
-      today: dayOf(Date.now()),
+      today: dayOf(now()),
     }
     const data = await runWorker(job)
     last = { root: v.root, sig, data }

@@ -7,13 +7,14 @@ import { useT } from '../i18n'
 import type { PdfDoc } from '../reading/pdf'
 import { FindBar } from './FindBar'
 import { useFindTarget } from './find-hub'
+import { findText, pageText as joinItems } from '@cn/pdf-view'
 import { findRanges, paint } from './dom-find'
 
-/** 一页的字：文字层每一块的字连起来（和画出来的文字层同一个顺序，找到的位置对得上） */
+/** 一页的字：文字层每一块的字连起来、行尾换行（和画出来的文字层同一个顺序，找到的位置对得上） */
 async function pageText(doc: PdfDoc, n: number): Promise<string> {
   const page = await doc.getPage(n)
   const tc = await page.getTextContent()
-  return tc.items.map((it) => ('str' in it ? it.str : '')).join('')
+  return joinItems(tc.items)
 }
 
 export function PdfFind(props: { doc: PdfDoc | null; host: () => HTMLElement | null; scroller: () => HTMLElement | null; goPage(n: number): void; on: boolean; owner: string }) {
@@ -43,7 +44,7 @@ export function PdfFind(props: { doc: PdfDoc | null; host: () => HTMLElement | n
   // 找：一页页读字（读过的记着），读到一页就把那一页的几处加上
   useEffect(() => {
     const doc = props.doc
-    const needle = q.trim().toLowerCase()
+    const needle = q.trim()
     if (!open || !doc || !needle) return void setHits([])
     let alive = true
     setReading(true)
@@ -55,9 +56,7 @@ export function PdfFind(props: { doc: PdfDoc | null; host: () => HTMLElement | n
           text = await pageText(doc, n)
           texts.current.set(n, text)
         }
-        const hay = text.toLowerCase()
-        let k = 0
-        for (let i = hay.indexOf(needle); i !== -1; i = hay.indexOf(needle, i + needle.length)) out.push({ page: n, i: k++ })
+        findText(text, needle).forEach((_, i) => out.push({ page: n, i }))
         // 前几页先出来（大 PDF 读完要一会儿）
         if (alive && (n % 20 === 0 || n === doc.numPages)) setHits([...out])
       }
@@ -102,7 +101,7 @@ export function PdfFind(props: { doc: PdfDoc | null; host: () => HTMLElement | n
     let current: Range | null = null
     for (const layer of sc.querySelectorAll<HTMLElement>('.pdfpage .textLayer')) {
       const n = Number(layer.closest<HTMLElement>('.pdfpage')!.dataset.page)
-      const found = findRanges([layer], needle)
+      const found = findRanges([layer], needle, false, '')
       all.push(...found.map((f) => f.range))
       if (h && n === h.page) current = found[h.i]?.range ?? null
     }

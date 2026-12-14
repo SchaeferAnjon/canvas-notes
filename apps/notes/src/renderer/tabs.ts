@@ -34,6 +34,8 @@ export type Tab =
   | { id: string; type: 'calendar' }
   /** 生长图：库是怎么长出来的（task-h7oy8，左栏梦游报告顶上「生长」点进来） */
   | { id: string; type: 'growth' }
+  /** 一件事的时间线（task-k0v8u，左栏生长 › 时间线点进来）：tid 是 .canvas-notes/梦游/时间线.json 里那件事的 id，name 是标签上写的 */
+  | { id: string; type: 'timeline'; tid: string; name: string }
 
 let seq = 0
 export const newId = () => `t${Date.now().toString(36)}${(seq++).toString(36)}`
@@ -76,6 +78,8 @@ export function validTab(t: unknown): t is Tab {
       return !!o.src && typeof o.src === 'object' && str((o.src as Record<string, unknown>).kind) && str(o.title)
     case 'oldimages':
       return str(o.item)
+    case 'timeline':
+      return str(o.tid) && !!o.tid && str(o.name)
     default:
       return false
   }

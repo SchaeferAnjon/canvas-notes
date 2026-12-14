@@ -15,7 +15,16 @@ export interface GeneralPrefs {
   quickKey: string
   /** 速记时选中了字：记下是哪个软件、哪个网页 */
   quickSrc: boolean
+  /**
+   * 辅助功能支持（照 VS Code 的 editor.accessibilitySupport）：auto 跟着系统（旁白这类读界面的应用来读时才建无障碍树）；
+   * on 一直建；off 不建（Chromium 的 --disable-renderer-accessibility，划词、窗口管理这类应用一直在读时，AI 每出一段字都要跟着改一遍树，
+   * 用户 12-14 那台界面进程一半时间花在这上面，task-b1xpz）。启动时定，改了重新打开才生效
+   */
+  a11y: A11ySupport
 }
+
+export type A11ySupport = 'auto' | 'on' | 'off'
+export const A11Y_SUPPORTS: readonly A11ySupport[] = ['auto', 'on', 'off']
 
 export type DocFont = 'system' | 'song' | 'kai' | 'wenkai'
 export type LineHeight = 'tight' | 'normal' | 'loose'
@@ -118,7 +127,7 @@ export interface FeynmanPrefs {
 export const AUTO_SYNC_CHOICES = [0, 30, 60, 1440] as const
 export const FONT_SIZES = [14, 15, 16, 17, 18] as const
 
-export const DEFAULT_GENERAL: GeneralPrefs = { reopen: true, tray: true, quickKey: defaultKeysOf('quick-note')[0]!, quickSrc: true }
+export const DEFAULT_GENERAL: GeneralPrefs = { reopen: true, tray: true, quickKey: defaultKeysOf('quick-note')[0]!, quickSrc: true, a11y: 'auto' }
 export const DEFAULT_EDITOR: EditorPrefs = { font: 'system', size: 15, lineHeight: 'normal', width: 'narrow', newView: 'doc', spell: false, boardShrink: true, boardDots: true, semantic: true, fadeColor: 'red', fadeSecs: 3, fadeMode: 'all' }
 export const DEFAULT_FILES: FilesPrefs = { newWhere: 'picked', delAsk: 'images', showTodo: false, noteViews: {} }
 export const DEFAULT_PDF: PdfPrefs = { zoom: 'width', openAi: false, ankiSides: true }
@@ -137,7 +146,7 @@ const isQuickKey = (v: unknown): v is string => typeof v === 'string' && /^⌃?�
 export function normalizeGeneral(v: unknown): GeneralPrefs {
   const r = obj(v)
   const d = DEFAULT_GENERAL
-  return { reopen: bool(r.reopen, d.reopen), tray: bool(r.tray, d.tray), quickKey: isQuickKey(r.quickKey) ? r.quickKey : d.quickKey, quickSrc: bool(r.quickSrc, d.quickSrc) }
+  return { reopen: bool(r.reopen, d.reopen), tray: bool(r.tray, d.tray), quickKey: isQuickKey(r.quickKey) ? r.quickKey : d.quickKey, quickSrc: bool(r.quickSrc, d.quickSrc), a11y: oneOf(r.a11y, A11Y_SUPPORTS, d.a11y) }
 }
 
 export function normalizeEditor(v: unknown): EditorPrefs {

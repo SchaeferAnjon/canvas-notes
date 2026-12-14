@@ -87,8 +87,13 @@
 }
 .cn-print-doc .md-img {
   display: block;
+  /* 和文档里同一条（偏好「图片原比例最高400」）：原比例、不放大小图、最高 --img-max。印的时候 1 个 CSS 像素 = 1/96 英寸（约 0.26 毫米），
+     正文字号也照文档 15，所以图和字的比例同屏幕上一样：400 高印出来约 106 毫米；纸面 A4 去掉左右 18 毫米页边距宽 174 毫米（约 657 像素），
+     比文档那一栏（680）窄一点，满宽的横图跟着缩 3%。宽不写（默认就是原图宽），写了宽的 ![[图|300]] 照 width 属性 */
   max-width: 100%;
   height: auto;
+  max-height: var(--img-max);
+  object-fit: contain;
   margin: 4px 0;
   border-radius: 6px;
   break-inside: avoid;

@@ -1,7 +1,7 @@
 import { syntaxTree } from '@codemirror/language'
 import { Prec, type Range, StateEffect, StateField } from '@codemirror/state'
 import { codiconEl } from '@cn/design'
-import { imageOnly, splitImageAlt, splitPreTag, wikiShown } from '@cn/format'
+import { encodePath, imageOnly, linkTo, splitImageAlt, splitPreTag, wikiShown } from '@cn/format'
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view'
 import { blockIds } from './block-id'
 import { hiddenLayoutLine } from './layout-lines'
@@ -15,6 +15,8 @@ import { bareHashes } from './gap-lines'
 import { imageSrc } from './md-widgets'
 import { mathPreview, mathSpans, touched } from './math-preview'
 import { reviewDecos, reviewExtension } from './review'
+import { citeNumberOf, isFresh, STALE_MARK } from '../shared/wiki-entry'
+import { t } from '../shared/i18n'
 
 /**
  * 文档模式的所见即所得（文档方向 A「块上露写法」，2026-11-17 用户定）：记号（# ** * ` > [[ ]] - ``` ==）永远藏着，
@@ -69,6 +71,58 @@ class PreTag extends WidgetType {
     return false
   }
 }
+/**
+ * 出处号码（task-k0v8u，词条页、周记、别处写的 [1](笔记.md#L9)）：画成圆角小号码 a.cite.cite-n，点法走 cite.tsx（整个窗口接住 a.cite：
+ * 点一下出预览浮窗、滚到并亮着那一行，⌘点打开）。data-href 写库根起的路径（编辑器外面没有 data-cite-base）。文件里照旧是那个链接
+ */
+class CiteN extends WidgetType {
+  constructor(
+    readonly n: string,
+    readonly href: string,
+  ) {
+    super()
+  }
+  eq(o: CiteN) {
+    return o.n === this.n && o.href === this.href
+  }
+  toDOM() {
+    const a = document.createElement('a')
+    a.className = 'cite cite-n'
+    a.dataset.href = this.href
+    a.dataset.testid = 'doc-cite-n'
+    a.textContent = this.n
+    return a
+  }
+  ignoreEvent() {
+    return true
+  }
+}
+
+/** 小标签：原话后面的「（已过时）」画成黄色「已过时」，节头的 <!-- cn:new 那天 --> 七天里画成「新」（task-k0v8u，demo .tagc、.tag.chg） */
+class DocTag extends WidgetType {
+  constructor(readonly kind: 'stale' | 'new') {
+    super()
+  }
+  eq(o: DocTag) {
+    return o.kind === this.kind
+  }
+  toDOM() {
+    const s = document.createElement('span')
+    s.className = this.kind === 'stale' ? 'cm-doctag cm-doctag-stale' : 'cm-doctag cm-doctag-new'
+    s.dataset.testid = this.kind === 'stale' ? 'doc-tag-stale' : 'doc-tag-new'
+    s.textContent = this.kind === 'stale' ? t('已过时') : t('新')
+    return s
+  }
+  ignoreEvent() {
+    return false
+  }
+}
+const NEW_COMMENT = /^<!--\s*cn:new\s+(\d{4}-\d{2}-\d{2})\s*-->$/
+const STALE_AFTER = new RegExp(`\\]\\([^)\\s]+\\)(\\s*${STALE_MARK})`, 'g')
+const SMALL = /<small>([^<\n]*)<\/small>/g
+/** 一段引文最后挂着出处号码（后面可以跟「（已过时）」、小字） */
+const CITE_END = /\[\d{1,3}\]\([^)\s]+\)(?:\s*（已过时）)?(?:\s*<small>[^<\n]*<\/small>)?\s*$/
+
 const line = (cls: string) => Decoration.line({ class: cls })
 /** 行尾的划线注释 <!-- cn:hl=p2-h1 k=key -->：取键 */
 const HL_KEY = /<!--\s*cn:hl=\S+?\s+k=([a-z][a-z0-9-]*)\s*-->/
@@ -353,6 +407,14 @@ function build(view: EditorView): DecorationSet {
             // 脚注引用 [^p1-4-3]（lezer 认成链接，下面 footnotes 画成圈号）：不当链接藏「[」「]」，不然露成「^p1-4-3」
             if (doc.sliceString(node.from, node.from + 2) === '[^') return false
             const url = node.node.getChild('URL')
+            // 出处号码 [1](笔记.md#L9)：整个换成小号码（光标一下跨过去）
+            const cite = url ? citeNumberOf(doc.sliceString(node.from, node.to)) : null
+            if (cite) {
+              const p = linkTo(state.facet(editorHost).path(), cite.path)
+              decos.push(Decoration.replace({ widget: new CiteN(cite.n, encodePath(p) + cite.hash) }).range(node.from, node.to))
+              chips.push([node.from, node.to])
+              return false
+            }
             // 光一对方括号（「tensor([0, 1, 2, 3])」，task-busas）：lezer 也认成链接，可文里没有「[字]: 网址」就不是链接，原样露着
             if (!url && !node.node.getChild('LinkLabel') && !inWiki(node.from, node.to) && !refDefined(doc.sliceString(node.from + 1, node.to - 1))) return false
             const close = node.node.lastChild
@@ -374,7 +436,8 @@ function build(view: EditorView): DecorationSet {
           case 'Blockquote': {
             const c = parent?.name === 'Document' ? parseCallout(doc.lineAt(node.from).text) : null
             if (c) callout(node.from, node.to, c)
-            else lineDeco(node.from, node.to, 'cm-quote')
+            // 句末挂着出处号码的原话（词条页、周记，task-k0v8u，demo .q）：引文铺 --fill 底、右边圆角
+            else lineDeco(node.from, node.to, CITE_END.test(doc.sliceString(node.from, node.to)) ? 'cm-quote cm-quote-src' : 'cm-quote')
             return
           }
           case 'QuoteMark':
@@ -417,7 +480,9 @@ function build(view: EditorView): DecorationSet {
             // 行里的注释（导图节点记着它在照片上的哪一块）：连前面的空格一起藏起来
             if (doc.sliceString(node.from, node.from + 4) === '<!--') {
               const a = doc.sliceString(node.from - 1, node.from) === ' ' ? node.from - 1 : node.from
-              decos.push(hide.range(a, node.to))
+              // 词条页后来多出来的一节：节头的 <!-- cn:new 那天 --> 七天里画成「新」（task-k0v8u）
+              const nw = NEW_COMMENT.exec(doc.sliceString(node.from, node.to))
+              decos.push(nw && isFresh(nw[1]!) ? Decoration.replace({ widget: new DocTag('new') }).range(a, node.to) : hide.range(a, node.to))
             }
             return
           case 'CommentBlock':
@@ -442,6 +507,21 @@ function build(view: EditorView): DecorationSet {
       else decos.push(mark('cm-hl').range(s + 2, e - 2))
       markOf(s, s + 2)
       markOf(e - 2, e)
+    }
+    // 原话后面的「（已过时）」（紧跟在出处号码后面的）：黄色小标签；<small>小字</small>：标记藏起来、字淡一号小一号（task-k0v8u）
+    for (const m of text.matchAll(STALE_AFTER)) {
+      const s = from + m.index! + m[0].length - m[1]!.length
+      if (s < fmEnd || inCode(s)) continue
+      decos.push(Decoration.replace({ widget: new DocTag('stale') }).range(s, s + m[1]!.length))
+    }
+    for (const m of text.matchAll(SMALL)) {
+      const s = from + m.index!
+      if (s < fmEnd || inCode(s)) continue
+      const e = s + m[0].length
+      // 前面的空格一起藏（小字和前面的字之间的距离交给样式）
+      markOf(doc.sliceString(s - 1, s) === ' ' ? s - 1 : s, s + 7)
+      if (m[1]) decos.push(mark('cm-small').range(s + 7, e - 8))
+      markOf(e - 8, e)
     }
     for (const m of text.matchAll(WIKILINK)) {
       const start = from + m.index!

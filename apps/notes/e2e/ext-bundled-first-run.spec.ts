@@ -87,8 +87,8 @@ test('第一次启动随软件装沉浸式翻译、Global Speed：不开介绍�
         return new Response(`<!doctype html><meta charset="utf-8"><title>${u.host}</title><p>本机假网页：${u.host}${u.pathname}</p>`, { headers: { 'content-type': 'text/html; charset=utf-8' } })
       })
     })
-    // 装好：左栏底部说一句
-    await expect(page.locator('.toast-cn')).toContainText('已安装', { timeout: 60_000 })
+    // 装好：底栏那一格说一句（第一次启动自动装的插件是后台的事，偏好「提示按四类放」，task-vv9nd）
+    await expect(page.getByRole('contentinfo').getByTestId('toast-bar')).toContainText('已安装', { timeout: 60_000 })
     // 两个插件的后台都起来问过一次（lifecycle.json 记下）再等一会儿：沉浸式翻译收到 install 时就在这时开介绍页
     await expect.poll(() => { try { return readFileSync(join(run.userData, 'web', 'ext-api', 'lifecycle.json'), 'utf8') } catch { return '' } }, { timeout: 60_000 }).toMatch(new RegExp(`${it.id}[\\s\\S]*${gs.id}|${gs.id}[\\s\\S]*${it.id}`))
     await page.waitForTimeout(5000)

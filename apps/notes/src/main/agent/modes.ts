@@ -7,6 +7,7 @@ import type { EngineId } from '../../shared/agent'
 import { LABELS } from '@cn/ai-engines'
 import { BG_AGENT_RULE } from '@cn/ai-engines/shared'
 import { answerLine } from '../../shared/answer-lang'
+import { figHome } from '../../shared/ai-fig'
 
 /** 两种模式都写进系统提示的那一段在提示词登记表里（shared/prompts.ts 的 MODES_RULE，设置 › 个性化「全能模式」只能查看） */
 export { AI_BLOCK_RULE, MODES_RULE, TODO_REMIND_RULE } from '../../shared/prompts'
@@ -52,3 +53,17 @@ export function aiBlockLine(head: string): string {
  * AI 忘了写的这一轮结束软件补（index.ts remindTurn）；用户这一问说了不要提醒（NO_REMIND_RE）就不补
  */
 export const NO_REMIND_RE = /不(?:用|要|必)?提醒|别提醒|no reminders?|without (?:a )?reminder|don'?t remind/i
+
+/**
+ * 每条消息开头的【出图存哪】（task-009pm）：AI 自己把图写成库里的 .html 时存到哪，和软件存图同一条规则（shared/ai-fig 的 figHome）：
+ * 这段对话挂着的那篇旁边（嵌进那篇的图在文件树里挂在它下面、挪它时跟着走），没挂笔记或那篇在收件箱的进「AI 图」。
+ * 写到别处的软件不替它挪（用户可能说了放哪），所以写在每一问里
+ */
+export function figDirLine(note: string | null): string {
+  const dir = figHome(note)
+  // ui-text-keep：写给 AI 的提示词，不在界面上
+  const where = dir ? `「${dir}/」` : '库最外层'
+  const why = !note ? '（这段对话没挂笔记）' : dir === figHome(null) ? `（这段对话挂着的笔记 ${note} 在收件箱里，图不放收件箱）` : `，和这段对话挂着的笔记 ${note} 放在一起；要嵌进笔记时写一行 ![可视化 · 图名](相对路径.html)`
+  // ui-text-keep：写给 AI 的提示词，不在界面上
+  return `【出图存哪】要把图写成库里的 .html 文件时，用户没说放哪就写进${where}${why}，文件名用图名，不要写进收件箱。`
+}

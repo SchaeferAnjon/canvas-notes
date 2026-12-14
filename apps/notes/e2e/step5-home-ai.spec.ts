@@ -58,7 +58,7 @@ test('AI：/ 菜单筛选和键盘选；/总结这块白板 → 保存为卡片 
     await box.type('/')
     // / 菜单列全（task-9womr）：白板上「这块白板」7 条、「整个库」5 条，我的命令还没有（只写一行灰字）
     const menu = page.getByTestId('slash-menu')
-    await expect(menu.locator('.g:not(.hid)')).toHaveText(['我的命令', '这块白板', '整个库'])
+    await expect(menu.locator('.g:not(.hid)')).toHaveText(['技能', '这块白板', '整个库'])
     await expect(ai(page).getByRole('option')).toHaveCount(12)
     await expect(menu.locator('.it .n')).toHaveText(['补双链', '总结这块白板', '整理当前白板', '白板排成计划', '计划拆成待办', '写成文章', '翻译', '写这周的周记', '整理收件箱', '剪藏这一页', '找重复', '现在梦游'])
     await expect(menu.locator('.g:has-text("这块白板") ~ .it .n').first()).toHaveText('补双链')

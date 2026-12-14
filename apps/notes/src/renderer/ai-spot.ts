@@ -35,6 +35,8 @@ interface Spot {
   grow: number
   /** / 菜单写到一半停下、没显的字拿掉了：「停下了：写到一半的这段留着」 */
   cut?: boolean
+  /** 点「AI 正在编辑此笔记」跳过来的那一处：竖线从上往下长出来、光走一趟，再停成实线淡掉（task-qxcub） */
+  jump?: boolean
 }
 
 /** 一次写进来的字：按文档顺序的几截，显到第 shown 个单位（一个字一个单位，一整块表格、图片算 1 个） */
@@ -228,7 +230,8 @@ const aiDoc = StateField.define<AiDoc>({
       spots = spots.map((s) => ({ ...s, from: tr.changes.mapPos(s.from, 1), to: tr.changes.mapPos(s.to, -1) }))
     }
     for (const e of tr.effects) {
-      if (e.is(addSpot)) spots = [...spots.filter((s) => s.id !== e.value.id), e.value]
+      // 跳过来的那一处：上一次跳的那道竖线让给它（来回点不叠几道）
+      if (e.is(addSpot)) spots = [...spots.filter((s) => s.id !== e.value.id && !(e.value.jump && s.jump)), e.value]
       else if (e.is(dropSpot)) spots = spots.filter((s) => s.id !== e.value)
       else if (e.is(markCut)) spots = spots.map((s) => (s.id === e.value ? { ...s, cut: true } : s))
       else if (e.is(addGrow)) grows = [...grows, e.value]
@@ -477,7 +480,7 @@ class SpotBars {
       let b = this.bars.get(s.id)
       if (!b) {
         const el = document.createElement('div')
-        el.className = 'cm-ai-bar'
+        el.className = 'cm-ai-bar' + (s.jump ? ' jump' : '')
         el.dataset.testid = 'ai-spot-line'
         el.setAttribute('aria-hidden', 'true')
         this.view.dom.appendChild(el)
@@ -632,6 +635,14 @@ export function spotRange(view: EditorView, range: { from: number; to: number },
   view.dispatch({
     effects: [...(grow ? [addGrow.of(grow)] : []), addSpot.of({ id: ++ids, from: range.from, to: range.to, turn, kind, grow: grow?.id ?? 0 })],
   })
+}
+
+/**
+ * 点「AI 正在编辑此笔记」、右栏「修改《…》」跳到这一处（ai-jump.ts）：左边亮同一道 AI 竖线，从上往下长出来、光走一趟，
+ * 停成实线 1.6 秒再淡掉（和整篇改写改到的那几处一样收尾）；字不藏、不重长
+ */
+export function flashAiRange(view: EditorView, range: { from: number; to: number }) {
+  view.dispatch({ effects: addSpot.of({ id: ++ids, from: range.from, to: range.to, turn: 0, kind: 'pass', grow: 0, jump: true }) })
 }
 
 // ---------- / 菜单边收边写（ai-write.ts 用） ----------

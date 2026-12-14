@@ -3,6 +3,7 @@
  * 用的是这台 Mac 上已经登录的 AI 命令行（AI 浮窗头部选的那家），不另存密钥。
  * CN_AI_FAKE=1 时不调模型，按命令给固定的回答（端到端测试用）。
  */
+import { fakeDraft } from '../shared/skills'
 import { appendFileSync } from 'node:fs'
 import type { EngineId } from '../shared/agent'
 import type { AiFeature } from '@cn/ai-engines/shared'
@@ -12,7 +13,11 @@ import { ask as engineAsk, askFast as engineAskFast, askWith, chatRun } from './
 import { fakeJudge, isJudgePrompt } from './dream-judge'
 import { isWikiPrompt } from '../shared/wiki-judge'
 import { fakeEntry, fakeEntryLinks, isEntryLinkPrompt, isEntryPrompt } from '../shared/wiki-entry'
+import { fakeWeek, isWeekPrompt } from '../shared/dream-week'
 import { fakeWiki } from './wiki-fake'
+import { fakeClash, fakeFiling, fakeTimeline } from './dream-fake'
+import { isClashPrompt } from '../shared/clash'
+import { isTimelinePrompt } from '../shared/timeline'
 import type { EngineImage } from '@cn/ai-engines'
 
 /**
@@ -74,6 +79,12 @@ async function askOnce(system: string, prompt: string, signal: AbortSignal, onTe
       onText(out)
       return out
     }
+    // 梦游检查冲突、排时间线（task-k0v8u）：照 demo 的样本库出
+    if (isClashPrompt(prompt) || isTimelinePrompt(prompt)) {
+      const out = isClashPrompt(prompt) ? fakeClash(prompt) : fakeTimeline(prompt)
+      onText(out)
+      return out
+    }
     if (isEntryLinkPrompt(prompt)) {
       const out = fakeEntryLinks(prompt)
       onText(out)
@@ -81,6 +92,12 @@ async function askOnce(system: string, prompt: string, signal: AbortSignal, onTe
     }
     if (isEntryPrompt(prompt)) {
       const out = fakeEntry(prompt)
+      onText(out)
+      return out
+    }
+    // 本周小结（task-k0v8u）：每天几句原话加一句，样本库照 demo
+    if (isWeekPrompt(prompt)) {
+      const out = fakeWeek(prompt)
       onText(out)
       return out
     }
@@ -94,7 +111,7 @@ async function askOnce(system: string, prompt: string, signal: AbortSignal, onTe
       onText(out)
       return out
     }
-    let out = fakeCmdAnswer(prompt) ?? (/^命令：提炼规矩/.test(prompt) ? fakeDistill(prompt) : fake(prompt))
+    let out = fakeCmdAnswer(prompt) ?? (/^命令：提炼规矩/.test(prompt) ? fakeDistill(prompt) : /^命令：起草技能/.test(prompt) ? fakeDraft(prompt) : fake(prompt))
     // 测试看输入框选的模型和想多久真的交到了引擎这一层（task-0fhyo）：照引擎真会拿到的说出来
     if (process.env.CN_FAKE_SAY_PICK === '1' && w.pick) {
       const r = chatRun(w.pick.engine, w.pick)
@@ -215,8 +232,6 @@ function fake(prompt: string): string {
       const page = /第 (\d+) 页/.exec(prompt)?.[1] ?? '1'
       return '```html\n<!doctype html><html><head><meta charset="utf-8"><title>旋转矩阵 · 拖动角度看基向量</title></head><body><h1>第 ' + page + ' 页 · 拖动角度</h1><input type="range" aria-label="角度" min="0" max="360" value="30"></body></html>\n```'
     }
-    case '本周小结':
-      return '这周主要在准备冰岛自驾，收件箱里多了几条极光和巴黎的剪藏，还没整理。'
     case '写一段':
       // 和流光原型 A2「写一段」同一段（并排对照图用）
       if (/要写的：.*SAGE/.test(prompt)) return '为什么先读 SAGE：它和 C72 用的是同一批睡眠数据，数字可以直接对照。先看它的 Fig. 2，弄清每个方块在做什么，再回来读 C72 就快得多。'
@@ -255,44 +270,6 @@ function fake(prompt: string): string {
     default:
       return '这是测试回答。'
   }
-}
-
-/**
- * 测试用的归类和改名（梦游和 /整理收件箱 都问这个）：有课程属性的、内容里写着已有那门课的进那门课（导图改名「第 N 讲 … 导图」），
- * 旅行的进 剪藏/旅行，要写进周记的进 周记，琐事进 生活，别的拿不准
- */
-function fakeFiling(prompt: string) {
-  const out: { path: string; folder: string | null; name: string | null; why: string }[] = []
-  // 去处清单「- 文件夹｜角色｜…」（task-h7oy8：照这个库的分法，别人的库里课程叫 30-Courses）
-  const places = [...prompt.matchAll(/^- (.+?)｜(\S+?)｜/gm)].map((m) => ({ folder: m[1]!, role: m[2]! }))
-  const top = (role: string) => places.find((p) => p.role === role && !p.folder.includes('/'))?.folder ?? places.find((p) => p.role === role)?.folder
-  const courseTop = top('课程') ?? '课程'
-  const courses = places.filter((p) => p.role === '课程' && p.folder.startsWith(courseTop + '/') && p.folder.split('/').length === courseTop.split('/').length + 1).map((p) => p.folder.slice(courseTop.length + 1))
-  for (const block of prompt.split(/\n\n(?=路径：)/)) {
-    const path = /^路径：(.+)$/m.exec(block)?.[1]
-    if (!path) continue
-    const props = /^属性：(.+)$/m.exec(block)?.[1] ?? ''
-    const text = /^内容：([\s\S]*)$/m.exec(block)?.[1] ?? ''
-    const course = /课程: ([^；]+)/.exec(props)?.[1]
-    const lecture = /第几讲: (\d+)/.exec(props)?.[1]
-    // 导入的旧笔记：按原文件夹（学习/xx → 课程/xx，工作/xx → 项目/xx，生活 → 生活），「杂」里的拿不准
-    const orig = /原文件夹: ([^；]+)/.exec(props)?.[1]
-    if (orig && !/杂/.test(orig)) {
-      const last = orig.split('/').pop()!
-      const folder = /^学习/.test(orig) ? `${courseTop}/${last}` : /^工作/.test(orig) ? `${top('项目') ?? '项目'}/${last}` : (top('生活') ?? '生活')
-      out.push({ path, folder, name: null, why: `旧笔记在「${orig}」中，移到 ${folder}。` })
-    } else if (course) {
-      const map = /类型: 导图/.test(props)
-      out.push({ path, folder: `${courseTop}/${course}`, name: map ? `第${lecture ?? '?'}讲 ${course} 导图` : null, why: `属性里写着课程「${course}」${lecture ? `、第${lecture}讲` : ''}，移到这门课。` })
-    } else if (courses.some((c) => text.includes(c))) {
-      const c = courses.find((x) => text.includes(x))!
-      out.push({ path, folder: `${courseTop}/${c}`, name: null, why: `讲的是「${c}」这门课，移到这门课。` })
-    } else if (/极光|冰洞|巴黎/.test(text)) out.push({ path, folder: `${top('剪藏') ?? '剪藏'}/旅行`, name: null, why: '都是旅行的事' })
-    else if (/周记/.test(text) && top('周记')) out.push({ path, folder: top('周记')!, name: null, why: '要写进周记的' })
-    else if (/花市|周末|买菜|房租/.test(text) && top('生活')) out.push({ path, folder: top('生活')!, name: text.replace(/\s+/g, '').slice(0, 6), why: '日常的事，放生活' })
-    else out.push({ path, folder: null, name: null, why: '看不出是哪一类' })
-  }
-  return out
 }
 
 /** 测试用的按反馈重做：说「写作」的把生活里的挪去写作，说「留在收件箱」的都挪回去，说「名字太长」的名字截短 */

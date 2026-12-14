@@ -2,6 +2,8 @@
 import { count, type Table } from '../core'
 
 export const DOC: Table = {
+  // 词条页、周记里原话后面的小标签（renderer/live-preview.ts，task-k0v8u）
+  '已过时': 'Outdated',
   // ---------- / 菜单（renderer/slash-menu.tsx）：菜单项名字带「插入菜单」（标题 / 小标题是 Heading / Subheading，属性里的标题是 Title） ----------
   '插入菜单::基础': 'Basic',
   '插入菜单::图片和表格': 'Images & tables',

@@ -163,11 +163,11 @@ export const READING: Table = {
   '点击返回 PDF {label}': 'Click to go back to the PDF, {label}',
   '点击返回网页对应段落': 'Click to go back to that passage on the web page',
   '跳转到该页并高亮所选段落': 'Go to this page; the passage you selected flashes',
-  // ---------- 读 PDF 纸里右边那一列问过的（renderer/reading/PdfMarks.tsx，task-2onrm） ----------
-  '第 {n} 页问过的地方': 'Places asked about on page {n}',
+  // ---------- 读 PDF 纸里右边问过的小框（renderer/reading/PdfMarks.tsx，task-xcm5z） ----------
   '第 {n} 页这里问过 {k} 轮': (p) => `Page ${p.n}: asked here, ${count(p.k, 'round')}`,
   '第 {n} 页问过 {k} 处': (p) => `Page ${p.n} · ${count(p.k, 'place')} asked`,
   '问过 {k} 轮': (p) => `Asked ${count(p.k, 'round')}`,
+  '还有 {n} 处': (p) => `${count(p.n, 'more place')}`,
   '记录中': 'Still noting',
   // AI 对话记笔记开关（2026-11-24）
   笔记路径不对: 'Note path is invalid',

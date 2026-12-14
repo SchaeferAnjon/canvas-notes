@@ -66,7 +66,8 @@ async function clickReply(page: Page, row: Locator, name: string) {
   await page.locator('.cn-ab-menu [data-reply]', { hasText: name }).click()
 }
 
-const HEAD = /^> \[!ai\] AI 回答 · Claude Code · Opus 5\.5 · \[回到 AI 对话\]\(canvas-notes:\/\/chat\?key=([^&)]+)&msg=(\d+)\)$/gm
+// 读 PDF 的那段带上是哪一串（&th=，和记笔记写进那篇同一个写法 renderAsk，task-ryaxt 起插进文档也走它），AI 对话的没有
+const HEAD = /^> \[!ai\] AI 回答 · Claude Code · Opus 5\.5 · \[回到 AI 对话\]\(canvas-notes:\/\/chat\?key=([^&)]+)&msg=(\d+)(?:&th=([^&)]+))?\)$/gm
 
 test('读 PDF：回答下面 拷贝 · 插进文档（变淡）· ⋯ ｜ 还是不懂 · 换个方式讲，点「还是不懂」真发出去；之前那条悬停才露；⋯ 和右键；出错那排', async () => {
   const run = await launch({ [PDF]: LECTURE }, { CN_AI_FAKE: '1' })
@@ -167,11 +168,14 @@ test('插进文档只有一种做法：读 PDF 的回答（看别处的对话）
     await expect(page.getByText('已插入《学习笔记》')).toBeVisible()
     await expect.poll(file, { timeout: 10_000 }).toContain('[!ai] AI 回答')
     const one = file()
+    // 带上提问（task-ryaxt「插进文档带上提问」）：问的那句是小标题，下面一行来源（第几页），再是 AI 块
+    expect(one).toContain('\n\n### 给我讲解一下这一页\n\n—— [第 1 页](')
     const h1 = [...one.matchAll(HEAD)]
     expect(h1).toHaveLength(1)
     const rid = await rmsg.getAttribute('data-msg')
     expect(decodeURIComponent(h1[0]![1]!)).toBe(`read:${PDF}`)
     expect(h1[0]![2]).toBe(rid)
+    expect(decodeURIComponent(h1[0]![3] ?? '')).toMatch(/^第3讲 线性映射-p1-\d+$/)
     // 块里是回答原文（每行「> 」），可视化那行标记不带进来
     const body = one.split(/\n\n(?=> \[!ai\])/)[1]!.split('\n').slice(1)
     expect(body.length).toBeGreaterThan(0)
@@ -182,8 +186,11 @@ test('插进文档只有一种做法：读 PDF 的回答（看别处的对话）
     await rmsg.locator('.txt').click({ button: 'right' })
     await pickMenu(run, '插进文档')
     await expect.poll(() => [...file().matchAll(HEAD)].length, { timeout: 10_000 }).toBe(2)
+    // 两次插进来的 AI 块一字不差，都带着问的那句；来源行（第几页）只在这一处第一次写进这篇时写（main/reading/index.ts 的 first），第二次不再写
     const blocks = file().split(/\n\n(?=> \[!ai\])/).slice(1).map((b) => b.split(/\n\n(?!>)/)[0]!.trim())
     expect(blocks[0]).toBe(blocks[1])
+    expect(file().split('### 给我讲解一下这一页\n').length - 1).toBe(2)
+    expect(file().split('—— [第 1 页](').length - 1).toBe(1)
 
     // 回到这篇的 AI 对话，问一句、插进文档：同一种块头，链的是 AI 对话那段
     await seenAct(away)
@@ -196,6 +203,7 @@ test('插进文档只有一种做法：读 PDF 的回答（看别处的对话）
     await expect.poll(() => [...file().matchAll(HEAD)].length, { timeout: 10_000 }).toBe(3)
     const keys = [...file().matchAll(HEAD)].map((m) => decodeURIComponent(m[1]!))
     expect(keys[2]).toBe('file:学习笔记.md')
+    expect([...file().matchAll(HEAD)][2]![3]).toBeUndefined()
 
     // 点读 PDF 那块块头的「回到 AI 对话」：右栏换成读 PDF 那段、滚到那条回答、闪一下
     const lk = pane(page).locator('.cm-link', { hasText: '回到 AI 对话' }).first()
@@ -383,36 +391,31 @@ test('AI整理：右栏回答下面 看改动 ……… 不要（无边框）· 
   }
 })
 
-test('梦游：中间 不要 · 收下（实心），左边报告 跟 AI 说（标志）……… 不要 · 收下（描边）；没有「丢掉」「收下这条」；真点不要、撤销', async () => {
+test('梦游（新界面，task-1wlgb）：中间条目头 丢掉（无边框）· 收下（描边，用户 12-14 定保留描边）；左栏不再有收不收那一排；没有「拒绝」「收下这条」；真点丢掉、从「已处理」撤销', async () => {
   const run = await launch(DREAM2_VAULT, { CN_AI_FAKE: '1' }, prepareDream2)
   const { page } = run
   try {
     const card = page.getByTestId('dream-card')
     await card.getByRole('button', { name: '立即梦游' }).click()
-    await expect(card.locator('h3')).toContainText('待查看', { timeout: 60_000 })
+    await expect(card.getByTestId('dream-card-left')).toContainText('条待处理', { timeout: 60_000 })
     await card.getByRole('button', { name: '查看报告' }).click()
     const panel = page.getByRole('complementary', { name: '梦游报告' })
-    const ice = panel.getByTestId('dream-item').filter({ hasText: '原名「冰洞」' })
+    const ice = panel.locator('[data-testid="dream-item"][data-group="file"]').filter({ has: page.locator('.r1 .t', { hasText: /^冰洞$/ }) })
     await ice.click()
     const dt = page.locator('[data-testid="dream-tab"]:not([hidden])')
     await expect(dt).toBeVisible()
-    expect(await order(dt.getByTestId('dream-change-bar'))).toEqual(['reject:ghost:丢掉', 'accept:solid:收下'])
+    expect(await order(dt.getByTestId('dream-change-bar'))).toEqual(['reject:ghost:丢掉', 'accept:out:收下'])
     await expect(dt.getByText('⌘⌫ 丢掉')).toBeVisible()
-    const pbar = panel.getByTestId('dream-panel-bar')
-    expect(await order(pbar)).toEqual(['lead0:out:', 'reject:ghost:丢掉', 'accept:out:收下'])
-    await expect(pbar.locator('[data-act="lead0"]')).toHaveAttribute('data-tip', /AI 按说明重做/)
-    await expect(pbar.locator('[data-act="lead0"] .eng-logo')).toBeVisible()
-    // 2026-11-28 按钮改回「收下 / 丢掉」（用户早先定的），旧的「不要」不该再有
+    await expect(panel.getByTestId('dream-panel-bar')).toHaveCount(0)
     await expect(page.getByRole('button', { name: '拒绝', exact: true })).toHaveCount(0)
     await expect(page.getByRole('button', { name: '收下这条' })).toHaveCount(0)
     await page.screenshot({ path: test.info().outputPath('dream.png') })
-    await pbar.locator('[data-act="reject"]').click()
-    await expect(ice).toContainText(/已丢掉|留在收件箱/)
-    await ice.click()
-    const undo = panel.getByTestId('dream-detail').locator('[data-act="undo"]')
-    await expect(undo).toHaveText('撤销')
-    await undo.click()
-    await expect(panel.getByTestId('dream-panel-bar')).toBeVisible()
+    await dt.getByTestId('dream-change-bar').locator('[data-act="reject"]').click()
+    await expect(ice).toHaveCount(0)
+    await expect(panel.getByTestId('dream-done-head')).toHaveText('已处理 · 1')
+    await panel.getByTestId('dream-done-head').click()
+    await panel.getByTestId('dream-done').filter({ hasText: '冰洞' }).getByRole('button', { name: '撤销' }).click()
+    await expect(ice).toHaveCount(1)
   } finally {
     await run.close()
   }

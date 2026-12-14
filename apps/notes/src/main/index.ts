@@ -21,6 +21,7 @@ import { agentExternal, agentOwnWrite, attachWeb, markedClips, moveChatPlace, ow
 import { setupPersonal, watchPersonal, withCustom } from './personal'
 import { ask } from './ai'
 import { registerAiCmds, vaultImages } from './ai-cmds'
+import { registerSkills } from './skills'
 import { registerAttachments, registerFileScheme } from './attachments'
 import { setupPasted } from './pasted'
 import { registerSlides } from './slides'
@@ -48,6 +49,7 @@ import { registerTrash } from './trash-recent'
 import { registerBoard } from './board'
 import { registerNoteContent } from './note-content'
 import { registerInk } from './ink'
+import { registerInkText } from './ink-text'
 import { registerDecor } from './decor'
 import { registerRelated } from './related-main'
 import { registerBaseWrite } from './base-write'
@@ -105,6 +107,7 @@ import { useBundledGit } from './bundled-git'
 useBundledGit(__dirname)
 import { burst, sharedRun } from './shared-run'
 import { agentHeldPath, aiTurnsBusy, bulkBusy } from './bulk'
+import { forwardPeekKeys } from './peek-keys'
 
 /** 软件自己挪了库里一个文件（文件树、首页卡、整理分类）：读 PDF 记在本机的进度和会话、这里的 AI 对话跟到新路径（AI 挪的走 agent 的 movedFiles，同这两样） */
 const fileMoved = (root: string, from: string, to: string) => (moveReadingState(root, from, to), moveChatPlace(root, from, to))
@@ -139,6 +142,12 @@ skipWindowRestore(systemPreferences)
 
 let win: BrowserWindow | null = null
 let vault: Vault | null = null
+/** 技能（task-1n6dq）：打开库时查一遍全局文件夹里的链接 */
+let skillsMain: ReturnType<typeof registerSkills> | null = null
+/** 主窗口第一次该显示了（主题套上、画过一帧）：不急的开库杂事（查技能链接）等到这时再做，不和开软件抢 */
+let markShown = () => {}
+const firstShown = new Promise<void>((r) => (markShown = r))
+const skillsOpened = () => void firstShown.then(() => skillsMain?.opened())
 /** 设置 › 软件家族（main/family.ts）：换库时看新库里的联动开关 */
 let family: ReturnType<typeof registerFamily> | null = null
 /** 上次同步成功的时间 */
@@ -440,6 +449,11 @@ shareLog(crashLog)
 // 先于下面所有 ipcMain.handle：系统错一律记进 main.log
 logIpcErrors(crashLog)
 const settings = new SettingsFile(join(app.getPath('userData'), 'settings.json'), userSkins)
+// 辅助功能支持（设置 › 一般，task-b1xpz）：关掉时不建网页内容的无障碍树（要在 app ready 之前），打开时一直建；自动照 Chromium 自己的（读界面的应用来读才建）
+// 只读设置文件里这一项，不走 settings.app()（那条会把导入的主题一个个读出来、整份设置补齐默认值，都在建窗口之前，拖慢开软件）
+const a11y = settings.read().general?.a11y
+if (a11y === 'off') app.commandLine.appendSwitch('disable-renderer-accessibility')
+if (a11y === 'on') void app.whenReady().then(() => app.setAccessibilitySupportEnabled(true))
 /** 现在窗口用的是哪套主题（速记小窗、窗口底色跟着它） */
 const currentSkin = () => activeSkin(settings.app().appearance, nativeTheme.shouldUseDarkColors)
 const winColor = () => skinOf(currentSkin(), userSkins()).win
@@ -486,6 +500,7 @@ async function openVault(dir: string): Promise<VaultInfo> {
   )
   vault?.close()
   vault = new Vault(root)
+  skillsOpened()
   // 上次崩溃、断电留下的临时文件（没换上去的那次保存）挪进 .canvas-notes/回收/、记一行（task-8dula）；不挡着打开
   const swept = sweepTemps(root).then(
     (m) => void (m.length && console.log(`挪走 ${m.length} 个崩溃留下的临时文件，见 ${RECYCLE_DIR}/记录.txt`)),
@@ -570,6 +585,13 @@ function startOfWeek(d: Date): Date {
 function needVault(): Vault {
   if (!vault) throw new Error('未打开库')
   return vault
+}
+
+/** PDF、HTML、图片移到废纸篓、当场一次删除提交（文件树删文件、丢掉梦游的可视化共用）；测试把废纸篓换成临时文件夹，不往用户真的废纸篓里放 */
+function trashVaultFiles(paths: unknown) {
+  if (Array.isArray(paths)) for (const p of paths) if (typeof p === 'string') agentOwnWrite(p)
+  const testTrashDir = process.env.CN_TRASH_DIR
+  return trashFiles(needVault(), paths, testTrashDir ? testTrash(testTrashDir) : (abs) => shell.trashItem(abs))
 }
 
 function registerIpc() {
@@ -717,11 +739,7 @@ function registerIpc() {
     await repin(v, path, null)
   })
   // 文件树里删 PDF、HTML、图片（不是笔记）：进废纸篓，当场单独一次提交（历史里能撤回），不留给下一次别的提交顺带进去
-  ipcMain.handle('files:trash', async (_e, paths: unknown) => {
-    if (Array.isArray(paths)) for (const p of paths) if (typeof p === 'string') agentOwnWrite(p)
-    const testTrashDir = process.env.CN_TRASH_DIR
-    await trashFiles(needVault(), paths, testTrashDir ? testTrash(testTrashDir) : (abs) => shell.trashItem(abs))
-  })
+  ipcMain.handle('files:trash', async (_e, paths: unknown) => void (await trashVaultFiles(paths)))
   ipcMain.handle('inbox:capture', (_e, text: string) => {
     if (typeof text !== 'string') throw new Error('速记参数不对')
     return needVault().capture(text)
@@ -1034,10 +1052,14 @@ function registerIpc() {
   registerFolderHome(needVault, () => win, fileMoved)
   registerCommands(needVault, buildMenu)
   registerAiCmds({ vault: needVault, userData: app.getPath('userData') })
+  // 技能（task-1n6dq）：库里 .claude/skills，挂到全局技能文件夹；打开库时查一遍链接
+  skillsMain = registerSkills({ vault: needVault, userData: app.getPath('userData'), send: (ch, ...a) => win?.webContents.send(ch, ...a) })
+  if (vault) skillsOpened()
   registerRestore(needVault, () => win?.webContents.send('files:changed'))
   registerTrash(needVault, () => win?.webContents.send('files:changed'))
   registerBoard(needVault, () => win?.webContents.send('files:changed'))
   registerInk(needVault, () => win?.webContents.send('files:changed'))
+  registerInkText(needVault)
   registerNoteContent(needVault)
   registerDecor(needVault, () => win?.webContents.send('files:changed'))
   registerRelated({
@@ -1132,6 +1154,8 @@ function createWindow() {
   win.webContents.on('did-attach-webview', (_e, wc) => {
     // AI 要能操纵右栏网页
     attachWeb(wc)
+    // ⌘ 悬停预览：焦点在网页里时也知道 ⌘ 按下松开（peek-keys.ts）
+    forwardPeekKeys(wc, () => win?.webContents)
     // 新窗口链接开成新网页标签、记历史、插件、网页焦点时的快捷键：都在 web/index.ts
     attachWebview(wc, win!)
     // 视频页：字幕、记下这一刻、框一块问（video/）
@@ -1148,6 +1172,7 @@ function createWindow() {
   const show = (by: string) => {
     if (shown || w0.isDestroyed()) return
     shown = true
+    markShown()
     if (!E2E) return w0.show()
     // 测试记下：哪一下该显示、那时套的是哪套主题（e2e/uib-start-look.spec.ts）
     const g = globalThis as { cnShown?: { by: string; at: number; skin?: string } }
@@ -1218,6 +1243,8 @@ app.whenReady().then(async () => {
       return automation?.weekOn() ? { ...s, steps: { ...s.steps, week: false } } : s
     },
     send: (ch, ...args) => win?.webContents.send(ch, ...args),
+    // 丢掉可视化：走文件树删 HTML 那一条路
+    trashFiles: trashVaultFiles,
     // 收下、撤回时 git 挪文件、改字：和写笔记排同一个队，挪完开着的那篇跟到新路径、拿新内容重载（单条、一组、全部收下都走这里）
     exclusive: (f) => (vault ? vault.exclusive(f) : f()),
     async followMoves(moves, edits) {
@@ -1503,6 +1530,7 @@ function buildMenu() {
           cmd('left-desks', '左栏：书桌'),
           cmd('left-trash', '左栏：最近删除'),
           cmd('dream-report', '梦游报告'),
+          cmd('growth', '生长'),
           cmd('outline', '大纲'),
           cmd('related', '相关'),
           cmd('open-web', '网页'),

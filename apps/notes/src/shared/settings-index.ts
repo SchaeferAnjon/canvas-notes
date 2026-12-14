@@ -35,7 +35,7 @@ export interface SettingsItem {
 export const SETTINGS_SECTIONS = ['常用', '写和读', 'AI', '库和同步', '其他'] as const
 
 export const SETTINGS_PAGES: SettingsPageInfo[] = [
-  { id: 'general', name: '一般', icon: 'settings-gear', sec: '常用', desc: '打开、速记、更新' },
+  { id: 'general', name: '一般', icon: 'settings-gear', sec: '常用', desc: '打开、速记、辅助功能、更新' },
   { id: 'look', name: '外观', icon: 'symbol-color', sec: '常用', desc: '主题、界面风格、窗口背景、首页样式、右侧图标栏' },
   { id: 'home', name: '首页', icon: 'home', sec: '常用', desc: '首页样式、封面、组件' },
   { id: 'editor', name: '文档和白板', icon: 'edit', sec: '写和读', desc: '文档、白板、搜索' },
@@ -72,6 +72,7 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
   { id: 'tray', pg: 'general', grp: '启动和窗口', label: '菜单栏图标', desc: '在菜单栏显示速记图标', kw: '菜单栏 托盘 图标 状态栏' },
   { id: 'quickKey', pg: 'general', grp: '速记', label: '速记快捷键', desc: '全局快捷键，↵ 保存到收件箱', kw: '速记 快捷键 全局 收件箱 捕捉' },
   { id: 'quickSrc', pg: 'general', grp: '速记', label: '选中文字时带上来源', desc: '记录选中文字所在的 App 和网页', kw: '速记 来源' },
+  { id: 'a11y', pg: 'general', grp: '辅助功能', label: '辅助功能支持', desc: '供旁白（VoiceOver）等应用读取界面；关闭后 AI 回答时更省 CPU', kw: '辅助功能 无障碍 旁白 VoiceOver 读屏 屏幕阅读器 accessibility 卡顿 CPU' },
   { id: 'autoUpdate', pg: 'general', grp: '更新', label: '自动检查更新', desc: '打开 30 秒后检查一次，之后每 6 小时检查；下载完成后底栏右端显示「重启更新」', kw: '更新 升级 版本 新版本' },
   { id: 'checkNow', pg: 'general', grp: '更新', label: '检查更新', desc: '现在的版本，上次检查的时间', kw: '更新 版本 检查' },
   // ---------- 外观（照现在的页） ----------
@@ -139,6 +140,7 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
   { id: 'fChat', pg: 'ai', grp: '按功能设置', label: 'AI 对话', desc: '右栏 AI 对话，含读 PDF 提问', kw: 'AI 对话 聊天' },
   { id: 'fDream', pg: 'ai', grp: '按功能设置', label: '梦游', desc: '夜里整理收件箱、写报告、做可视化', kw: '梦游 AI' },
   { id: 'fVision', pg: 'ai', grp: '按功能设置', label: '识图', desc: '视频框选提问、拍照识别导图；Claude、GPT 支持图片', kw: '看图 图片 识别' },
+  { id: 'fInk', pg: 'ai', grp: '按功能设置', label: '手写转成文字', desc: '白板上的手写识别成文字卡片；可选本机的看图模型，均不可用时使用 macOS 自带的文字识别', kw: '手写 识别 转文字 白板 笔迹 OCR Qwen 本机模型 handwriting' },
   { id: 'fTrans', pg: 'ai', grp: '按功能设置', label: '翻译', desc: '网页和视频字幕的双语翻译', kw: '翻译 双语' },
   { id: 'fQuick', pg: 'ai', grp: '按功能设置', label: '轻量任务', desc: '视频摘要、起名、插件里的快问', kw: '小活 摘要 起名' },
   { id: 'ai-size', pg: 'ai', grp: '显示', label: 'AI 对话字号', desc: '和鼠标停在 AI 栏按 {k:zoom-in} {k:zoom-out} 是同一个设置', kw: '字号 字体 大小 缩放 看不清' },

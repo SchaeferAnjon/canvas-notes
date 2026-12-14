@@ -1,8 +1,11 @@
-// 「软件偶尔闪一下」（task-47ku6）：逐帧录一个窗口（ScreenCaptureKit，最多 60 帧/秒），找「一大块突然变色、几帧内又变回来」的帧。
+// 「软件偶尔闪一下」（task-47ku6）：逐帧录一个窗口（ScreenCaptureKit），找「一大块突然变色、几帧内又变回来」的帧。
+// task-b1xpz 起：FLK_FPS 定每秒最多几帧（默认 120，ProMotion 屏）；FLK_MP4=1 同时把每一帧写进 rec.mp4（HEVC，带真时间戳，慢放用 ffmpeg setpts）；
+// frames.csv 多记每一帧离上一帧多久（ms），算掉帧；FLK_STILL=1 只拍一张 still.png 就退（试有没有录屏权限、看窗口后面透出什么）。
 // 编：swiftc -O flkrec.swift -o flkrec。用法：flkrec <pid> <输出目录> <秒数>；输出目录的上一层出现 STOP 文件就停（scene.spec.ts 收尾时写）。
 // 要有录屏权限：ssh 里起没有，在测试机上让「终端」起（open -g -a Terminal <.command>），见 docs/DEVELOPMENT.md「闪烁录屏」。
 // 输出：events.csv（每个候选：墙钟秒、帧号、变了的格子数、几帧后回来、存的图）、frames.csv（变了 8 格以上的每一帧）、stats.csv（每秒帧数）、候选前后帧的 PNG
 import AppKit
+import AVFoundation
 import CoreMedia
 import CoreVideo
 import Foundation
@@ -18,7 +21,11 @@ try? FileManager.default.createDirectory(at: outDir, withIntermediateDirectories
 let stopFile = outDir.deletingLastPathComponent().appendingPathComponent("STOP").path
 
 let GW = 64, GH = 40
-let OUTW = 960
+let env = ProcessInfo.processInfo.environment
+let FPS = Int32(env["FLK_FPS"] ?? "120") ?? 120
+let STILL = env["FLK_STILL"] == "1"
+let MP4 = env["FLK_MP4"] == "1"
+let OUTW = Int(env["FLK_W"] ?? "1280") ?? 1280
 
 final class Frame {
   let t: Double
@@ -53,6 +60,12 @@ final class Rec: NSObject, SCStreamOutput, SCStreamDelegate {
   var pending: [(start: Frame, prev: Frame, cells: [Int], waited: Int)] = []
   var events = ""
   var frameLog = "t,frame,over22,over40\n"
+  var gaps = "t,frame,gap_ms\n"
+  var lastT = 0.0
+  var writer: AVAssetWriter? = nil
+  var input: AVAssetWriterInput? = nil
+  var started = false
+  var stillDone = false
   var lastSaveAt = 0.0
   var perSec: [Int: Int] = [:]
   var saved = 0
@@ -71,6 +84,16 @@ final class Rec: NSObject, SCStreamOutput, SCStreamDelegate {
       let pb = CMSampleBufferGetImageBuffer(sb)
     else { return }
     let now = Date().timeIntervalSince1970
+    if MP4, let inp = input, let w = writer {
+      if !started {
+        w.startWriting()
+        w.startSession(atSourceTime: CMSampleBufferGetPresentationTimeStamp(sb))
+        started = true
+      }
+      if inp.isReadyForMoreMediaData { inp.append(sb) }
+    }
+    if lastT > 0 { gaps += String(format: "%.4f,%d,%.2f\n", now, n + 1, (now - lastT) * 1000) }
+    lastT = now
     CVPixelBufferLockBaseAddress(pb, .readOnly)
     let w = CVPixelBufferGetWidth(pb), h = CVPixelBufferGetHeight(pb), bpr = CVPixelBufferGetBytesPerRow(pb)
     let base = CVPixelBufferGetBaseAddress(pb)!.assumingMemoryBound(to: UInt8.self)
@@ -98,6 +121,12 @@ final class Rec: NSObject, SCStreamOutput, SCStreamDelegate {
     for c in 0..<(GW * GH) where cnt[c] > 0 { grid[c * 3] /= cnt[c]; grid[c * 3 + 1] /= cnt[c]; grid[c * 3 + 2] /= cnt[c] }
     n += 1
     let f = Frame(t: now, n: n, w: w, h: h, bytes: bytes, grid: grid)
+    if STILL && !stillDone {
+      stillDone = true
+      savePNG(f, "still.png")
+      print("拍好 still.png", w, h)
+      exit(0)
+    }
     perSec[Int(now), default: 0] += 1
     analyze(f)
     ring.append(f)
@@ -158,6 +187,12 @@ final class Rec: NSObject, SCStreamOutput, SCStreamDelegate {
     let st = "sec,frames\n" + perSec.keys.sorted().map { "\($0),\(perSec[$0]!)" }.joined(separator: "\n")
     try? st.write(to: outDir.appendingPathComponent("stats.csv"), atomically: true, encoding: .utf8)
     try? frameLog.write(to: outDir.appendingPathComponent("frames.csv"), atomically: true, encoding: .utf8)
+    try? gaps.write(to: outDir.appendingPathComponent("gaps.csv"), atomically: true, encoding: .utf8)
+  }
+  func finish() async {
+    guard let w = writer, started else { return }
+    input?.markAsFinished()
+    await w.finishWriting()
   }
 }
 
@@ -179,10 +214,18 @@ Task {
     let cfg = SCStreamConfiguration()
     cfg.width = OUTW
     cfg.height = Int(Double(OUTW) * Double(w.frame.height) / Double(w.frame.width))
-    cfg.minimumFrameInterval = CMTime(value: 1, timescale: 60)
+    cfg.minimumFrameInterval = CMTime(value: 1, timescale: FPS)
     cfg.pixelFormat = kCVPixelFormatType_32BGRA
     cfg.queueDepth = 8
     cfg.showsCursor = false
+    if MP4 {
+      let wr = try AVAssetWriter(outputURL: outDir.appendingPathComponent("rec.mp4"), fileType: .mp4)
+      let inp = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.hevc, AVVideoWidthKey: cfg.width, AVVideoHeightKey: cfg.height])
+      inp.expectsMediaDataInRealTime = true
+      wr.add(inp)
+      rec.writer = wr
+      rec.input = inp
+    }
     let s = SCStream(filter: SCContentFilter(desktopIndependentWindow: w), configuration: cfg, delegate: rec)
     try s.addStreamOutput(rec, type: .screen, sampleHandlerQueue: rec.framesQ)
     try await s.startCapture()
@@ -193,6 +236,7 @@ Task {
     }
     try? await s.stopCapture()
     rec.flush()
+    await rec.finish()
     print("录完，帧数", rec.n)
     exit(0)
   } catch {

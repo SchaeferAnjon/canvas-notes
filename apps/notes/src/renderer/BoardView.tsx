@@ -428,8 +428,8 @@ export function BoardView(props: BoardViewProps) {
     const say = (copy: { path: string } | { error: string }) => (r.deleted ? sayCardBack(copy) : saySameSpot(props.notePath, r.others, copy))
     // 软件底部说，警告样子；出了副本带「打开」（和文档、文档白板同一颗，conflict-say.ts）
     void window.cn.saveConflictCopy(props.notePath, r.theirs).then(
-      (copy) => tellConflict(say({ path: copy }), copy),
-      (e) => tellConflict(say({ error: errText(e) }), null),
+      (copy) => tellConflict(props.notePath, say({ path: copy }), copy),
+      (e) => tellConflict(props.notePath, say({ error: errText(e) }), null),
     )
   }
 
@@ -1184,7 +1184,8 @@ export function BoardView(props: BoardViewProps) {
         <PalGhost kind={drag.kind} client={drag.client} over={drag.over} scale={scale} board={outer.current} />
       )}
 
-      {props.corner}
+      {/* 右上角（比例、收件箱）放在顶上那一排右端：AI 动手时顶上那条也放进这一排，和它用 flex 让开（同文档白板，task-qxcub） */}
+      <div className="db-top">{props.corner}</div>
       {fyPop && <StartPop at={fyPop} items={feynmanItems()} onWord={feynmanWord} onClose={() => setFyPop(null)} />}
       {/* 收件箱：弹窗（和别的白板一样，doc-board/inbox.tsx），右上角「收件箱 N」或 ⇧⌘I 打开 */}
       {inboxOpen && props.active && (

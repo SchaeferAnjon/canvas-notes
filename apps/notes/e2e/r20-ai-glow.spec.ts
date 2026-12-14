@@ -199,16 +199,11 @@ test('只加一张卡：整块不亮，只那张卡边上一圈光，卡下面�
   }
 })
 
-test('文档里写一段、整篇改写：整篇四边亮、顶上「AI 正在编辑此笔记」，改到的段落竖线亮；做完「改好了 · +N −M」是这次提交的行数', async () => {
+test('文档里写一段、整篇改写：整篇四边亮、顶上「AI 正在编辑此笔记」，改到的段落竖线亮；做完「已修改 N 处 · +N −M · 查看改动」（task-qxcub，以前是「已修改 · +N −M」）', async () => {
   const note = '# 学习笔记\n\n第一段：这周的目标是读懂论文。\n\n第二段：残差网络的核心是捷径。\n\n第三段：下周再看注意力。\n'
   const run = await launch({ '学习笔记.md': note }, { CN_AI_FAKE: '1', CN_FAKE_SAY_MS: '250' })
   const { page, vault } = run
-  /** 最新一次提交里这篇加减了几行（改动卡上的数） */
-  const numstat = () => {
-    const [a, r] = gitOut(vault, 'show', '--numstat', '--format=', 'HEAD', '--', '学习笔记.md').split(/\s+/)
-    return `已修改 · +${a} −${r}`
-  }
-  /** 顶上那条出现过的每一句（插一段这一轮很快：收尾那句 1.8 秒就收起，等量完竖线可能已经没了） */
+  /** 顶上那条出现过的每一句（插一段这一轮很快，等量完竖线可能已经换了一句） */
   const said = () => page.evaluate(() => (window as unknown as { barSaid: string[] }).barSaid)
   try {
     await page.evaluate(() => {
@@ -242,14 +237,17 @@ test('文档里写一段、整篇改写：整篇四边亮、顶上「AI 正在�
     expect(pos.dy).toBeLessThan(4)
     expect(pos.left).toBeGreaterThan(0)
     await page.screenshot({ path: 'test-results/glow-para.png' })
-    // 做完：顶上「改好了 · +N −M」（和这次提交一样），竖线变实线再淡掉
-    await expect.poll(async () => (await said()).some((x) => /已修改 · \+\d+ −\d+/.test(x)), { timeout: 20_000 }).toBe(true)
-    expect((await said()).some((x) => x.includes(numstat()))).toBe(true)
-    await expect(doc.getByTestId('ai-act')).toHaveCount(0, { timeout: 4000 })
+    // 做完：顶上「已修改 1 处 · 查看改动 · 撤销」（task-qxcub），竖线变实线再淡掉；那条留 8 秒再收
+    await expect.poll(async () => (await said()).some((x) => x.includes('已修改 1 处') && x.includes('查看改动')), { timeout: 20_000 }).toBe(true)
+    expect(gitOut(vault, 'log', '-1', '--format=%s')).toMatch(/^AI：/)
+    // 几处后面的加减行数是这次提交的（改动卡上的数）
+    const [a, r] = gitOut(vault, 'show', '--numstat', '--format=', 'HEAD', '--', '学习笔记.md').split(/\s+/)
+    expect((await said()).some((x) => x.includes(`已修改 1 处 · +${a} −${r}`))).toBe(true)
+    await expect(doc.getByTestId('ai-act')).toHaveCount(0, { timeout: 12_000 })
     await expect(doc.getByTestId('ai-spot-line')).toHaveCount(0, { timeout: 4000 })
     await waitSaved(page)
 
-    // 整篇改写：整块亮、顶上「AI 正在改这篇」，改到的段落竖线亮；做完「改好了 · +2 −2」
+    // 整篇改写：整块亮、顶上「AI 正在改这篇」，改到的段落竖线亮；做完「已修改 2 处 · +2 −2」（第一段、第三段）
     const dir = mkdtempSync(join(tmpdir(), 'cn-glow-'))
     const cur = readFileSync(join(vault, '学习笔记.md'), 'utf8')
     const next = cur.replace('第一段：这周的目标是读懂论文。', '第一段：这周只读懂论文。').replace('第三段：下周再看注意力。', '第三段：注意力放到下周。')
@@ -259,8 +257,8 @@ test('文档里写一段、整篇改写：整篇四边亮、顶上「AI 正在�
     await expect(doc.getByTestId('ai-actbar')).toContainText('AI 正在编辑此笔记')
     await expect(doc.getByTestId('ai-spot-line').first()).toBeVisible()
     await page.screenshot({ path: 'test-results/glow-doc.png' })
-    await expect(doc.getByTestId('ai-actbar')).toContainText('已修改 · +2 −2', { timeout: 20_000 })
-    await expect(doc.getByTestId('ai-act')).toHaveCount(0, { timeout: 4000 })
+    await expect(doc.getByTestId('ai-actbar')).toContainText('已修改 2 处 · +2 −2', { timeout: 20_000 })
+    await expect(doc.getByTestId('ai-act')).toHaveCount(0, { timeout: 12_000 })
   } finally {
     await run.close()
   }

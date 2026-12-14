@@ -478,9 +478,10 @@ test('网页引用、框的一块进了这篇笔记自己那段对话：问的�
     await expect(chat(page).getByTestId('ai-noted').last()).toContainText(`已记进《${WEB_TITLE}》`, { timeout: 20_000 })
     await waitSaved(page)
     const md = read(vault, WEB_NOTE)
-    const att = /!\[[^\]]*\|180\]\(\.\.\/附件\/学习笔记：动手学深度学习\/([0-9a-f]{8})\.png\)/.exec(md)
+    // 框的图照库的附件规矩放「附件/<笔记路径>/」（task-009pm 起，以前是「附件/<笔记名>/」）：这篇在「课程/」下
+    const att = /!\[[^\]]*\|180\]\(\.\.\/附件\/课程\/学习笔记：动手学深度学习\/([0-9a-f]{8})\.png\)/.exec(md)
     expect(att, md).not.toBeNull()
-    expect(existsSync(join(vault, `附件/学习笔记：动手学深度学习/${att![1]}.png`))).toBe(true)
+    expect(existsSync(join(vault, `附件/课程/学习笔记：动手学深度学习/${att![1]}.png`))).toBe(true)
     expect(md).toMatch(new RegExp(`先把数据读进来，再处理缺失值。\\n\\n### ①②这部分看不懂是说什么\\n\\n> ① ${P1_LAST}\\n> —— \\[2\\.2\\.1 读取数据集[^\\]]* ↩\\]\\(${fragmentUrl(site.pandas, P1_LAST).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\)\\n\\n!\\[`))
     expect(md).toMatch(/\.png\)\n\n> \[!ai\] AI 回答 · Claude Code · Opus 5\.5 · \[回到 AI 对话\]\(canvas-notes:\/\/chat\?key=file%3A/)
     expect(md).not.toContain('AI 笔记')

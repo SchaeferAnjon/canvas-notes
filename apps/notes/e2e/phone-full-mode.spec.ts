@@ -138,29 +138,35 @@ test('手机全能模式：改一篇提交、可撤销；删文件、跑 rm 先�
     expect(readFileSync(join(vault, '随手记.md'), 'utf8')).not.toContain('不该加上')
     await page.keyboard.press('Escape')
 
-    // 4b. 手机上点「请 Mac 打开」：Mac 窗口底下一句「iPhone「小手机」想打开全能模式 · 不要 · 允许」，不自己收；点「允许」打开这台的开关，再问是全能模式
+    // 4b. 手机上点「请 Mac 打开」：等你处理的，底栏左边常驻一块「全能模式请求 · 1」，不弹提示、不自己收（偏好「提示按四类放」，task-vv9nd）；
+    //     点开是那一句和「拒绝」「允许」，点「允许」打开这台的开关，再问是全能模式
     expect(await wantFull(phone, 'device')).toMatchObject({ t: 'ok' })
-    const bar = page.getByTestId('toast')
-    await expect(bar.getByTestId('toast-text')).toHaveText('iPhone「小手机」 请求开启全能模式')
-    await expect(bar.getByRole('button', { name: '拒绝' })).toBeVisible()
-    await shot(page, 'want-full', bar)
-    // 10 秒以后还在（别的提示 6 秒、带撤回的 10 秒就收）
+    const badge = page.getByTestId('phone-want')
+    await expect(badge).toHaveText('全能模式请求 · 1')
+    await expect(page.getByTestId('toast')).toHaveCount(0)
+    await badge.click()
+    const pop = page.getByRole('dialog', { name: '全能模式请求' })
+    await expect(pop.getByTestId('phone-want-row')).toHaveText('iPhone「小手机」 请求开启全能模式')
+    await expect(pop.getByRole('button', { name: '拒绝' })).toBeVisible()
+    await shot(page, 'want-full', pop)
+    await page.keyboard.press('Escape')
+    // 11 秒以后还在（提示 6 秒、带撤销的 10 秒就收；这一块处理完才走）；中间关一个标签，那句提示照常弹，小牌不受影响
     await page.waitForTimeout(11_000)
-    await expect(bar.getByTestId('toast-text')).toHaveText('iPhone「小手机」 请求开启全能模式')
-    // 中间来了别的提示（关掉一个标签「关掉了「随手记」· 撤回」）：那条收起以后这一句回来，手机那边不会白等
+    await expect(badge).toBeVisible()
     await openNote(page, '随手记')
     await page.keyboard.press('Meta+w')
-    await expect(bar.getByTestId('toast-text')).toHaveText('已关闭「随手记」')
-    await expect(page.getByTestId('toast').getByTestId('toast-text')).toHaveText('iPhone「小手机」 请求开启全能模式', { timeout: 20_000 })
-    await page.getByTestId('toast').getByRole('button', { name: '允许' }).click()
-    await expect(page.getByTestId('toast')).toHaveCount(0)
+    await expect(page.getByTestId('toast').getByTestId('toast-text')).toHaveText('已关闭「随手记」')
+    await expect(badge).toBeVisible()
+    await badge.click()
+    await pop.getByRole('button', { name: '允许' }).click()
+    await expect(badge).toHaveCount(0)
     expect(await hello(phone)).toMatchObject({ full: true })
     expect(await hello(phone)).not.toHaveProperty('no')
     const granted = await ask(phone, { kind: 'chat', text: '现在是什么模式', mode: 'full' })
     expect(granted[0]).toMatchObject({ t: 'meta', mode: 'full' })
-    // 本来就能用：回 already，Mac 上不再弹
+    // 本来就能用：回 already，Mac 上不再出那一块
     expect(await wantFull(phone, 'device')).toMatchObject({ t: 'ok', already: true })
-    await expect(page.getByTestId('toast')).toHaveCount(0)
+    await expect(page.getByTestId('phone-want')).toHaveCount(0)
     // 记进 main.log：每次来问按哪种答、Mac 上点了什么（用户说「手机上只读」时有据可查）
     const mainLog = readFileSync(join(run.userData, 'logs', 'main.log'), 'utf8')
     expect(mainLog).toContain('[phone-ai] iPhone「小手机」问了一问（chat，只读：全能模式挡在 device）')

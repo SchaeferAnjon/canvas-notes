@@ -13,7 +13,7 @@
  * 云端那一路（Swift 那份）没有工具，不加，两边对照的样例照旧一样。纯函数，不碰 Electron。
  */
 import { formulaImagesNote } from '@cn/format'
-import { BOLD_RULE, MATH_RULE, PRE_MARK } from '../../shared/reading'
+import { BOLD_RULE, MATH_RULE, PRE_MARK, VIZ_MARK } from '../../shared/reading'
 import { CITE_RULE } from '../../shared/cite-rule'
 import { customLine } from '../../shared/personal'
 import { withRules } from '../../shared/prompts'
@@ -48,12 +48,17 @@ export interface MobileAsk {
   lang?: 'zh' | 'en'
   /** 在哪台设备上问的（「iPad」「iPhone」） */
   device?: string
-  /** 设置 › AI 的长期说明：Mac 那一路用 Mac 自己设置里的，云端那一路 iPad 带着上一次从 Mac 拿到的 */
+  /** 设置 › 个性化的自定义指令（旧的写法：只有这一段；给了 personal 就不看它）：旧的 iPad 云端那一路带上一次从 Mac 拿到的 */
   note?: string
   /**
-   * 设置 › 个性化「讲解的写法」现在生效的那一段（关了是空串，task-9pkxa）：接在讲解一下、翻译 + 讲一讲、选一段问的系统提示后面。
-   * Mac 那一路 Mac 用自己的（main/personal.ts 的 promptNow），云端那一路 iPad 读库里同一份设置.json 和改过的那份（CanvasCore MobilePersonal）。
-   * 「出图」手机不带：手机的回答把 ```svg、```html 当代码显示，画不出图
+   * 设置 › 个性化放在一问最前面的那几段，已经拼好（task-iyrl6）：自定义指令、文件夹指令、记忆（main/personal.ts 的 personalHead 的 text，
+   * Swift 那份 MobilePersonal.head 照它拼）。Mac 那一路 Mac 用自己库里的；云端那一路 iPad 读库里同一份拼好带上。不从网络收（checkAsk 不认）
+   */
+  personal?: string
+  /**
+   * 设置 › 个性化「讲解的写法」「出图」现在生效的那几段（关了的不接，task-9pkxa；出图 2026-12-14 起手机也带：iPad 补齐第二批 7 条，回答里的 ```svg、```html 在手机上也就地画成图）：
+   * 接在讲解一下、翻译 + 讲一讲、选一段问的系统提示后面。
+   * Mac 那一路 Mac 用自己的（main/personal.ts 的 promptNow），云端那一路 iPad 读库里同一份设置.json 和改过的那份（CanvasCore MobilePersonal）
    */
   explain?: string
   /** 用 Pencil 圈的那一块截图（PNG 的 base64）：和这一问一起给 AI 看 */
@@ -104,6 +109,7 @@ export const TUTOR_SYSTEM = `你在 Canvas Notes 里陪一个人读 PDF 课件�
 长短看问题：「讲解一下」要讲透，不怕长；接着问的小问题简短回答。
 ${MATH_RULE}${BOLD_RULE}提到别的页写成 [第 4 页](#page=4)。
 他说「还是不懂」「换个方式讲」：上一版就是没讲通，换一个完全不同的角度（比方、画面、具体数字、反例），不要换个说法重复。
+如果一个能拖能点的小可视化（几何、函数图像、变换、过程演示）会明显帮他懂，在回答最后单独一行写 ${VIZ_MARK}；用不上就不写。
 这一路你只回答，不动手：不改文件、不跑命令。你的回答会原样写进他这份 PDF（或网页、笔记）配对的那篇笔记。
 回答用哪种语言照每条消息开头的【语言】。
 这一问要讲的主要不是这份 PDF（或网页、笔记）本身写了什么，而是读懂它要的、它外面的基础知识（大 O 复杂度怎么算、自注意力一般怎么算、某个数学工具、领域常识），在回答最后单独一行写 ${PRE_MARK}；讲眼前内容本身的不写。
@@ -219,7 +225,8 @@ function buildBase(a: MobileAsk): BuiltPrompt {
   // / 命令：话已经照电脑版拼好（命令：… 文件：… 只输出 JSON……），原样交给 AI
   if (a.kind === 'cmd') return { system: cmdSystem(a.lang), appendSystem: false, prompt: a.text }
   const q = questionOf(a)
-  const head = [historyText(a.history), a.note?.trim() ? noteLine(a.note.trim()) : '', langLine(a.lang), a.device ? `他在${a.device}上问你。` : ''].filter(Boolean)
+  const mine = a.personal !== undefined ? a.personal : a.note?.trim() ? noteLine(a.note.trim()) : ''
+  const head = [historyText(a.history), mine, langLine(a.lang), a.device ? `他在${a.device}上问你。` : ''].filter(Boolean)
   if (a.kind === 'chat') {
     const w = foundLine(a) ?? where(a.source)
     const extra = [mentionsLine(a), imagesLine(a), formulasLine(a)].filter(Boolean)

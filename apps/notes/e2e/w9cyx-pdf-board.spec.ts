@@ -106,7 +106,8 @@ test('PDF 右键：没有笔记新建并用白板打开、能写；有笔记换�
     await page.keyboard.type('特征向量 = 方向不变的向量')
     await page.mouse.click(box.x + 800, box.y + 560)
     await waitSaved(page)
-    expect(read(NOTE_B)).toMatch(/<!-- card id=\w+ x=\d+ y=\d+ -->\n特征向量 = 方向不变的向量\n$/)
+    // 双击空白处新放的卡生来在空白处：位置行带 free=1（task-276m4）
+    expect(read(NOTE_B)).toMatch(/<!-- card id=\w+ x=\d+ y=\d+ free=1 -->\n特征向量 = 方向不变的向量\n$/)
     // 空笔记没有节：写在空白处的第一张卡不算「离开所属节」，顶上不出「1 张卡已离开所属节 · 摆回原样」
     await page.waitForTimeout(800)
     await expect(docBoard(page).locator('.db-hint[data-kind="moved"]')).toHaveCount(0)

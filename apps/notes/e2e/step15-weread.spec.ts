@@ -5,7 +5,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { editorText, launch, openNote, openPluginPage, pane, rail, type Running, waitSaved } from './app'
+import { clearOfToast, editorText, launch, openNote, openPluginPage, pane, rail, type Running, waitSaved } from './app'
 import { CLOCK } from './clock'
 import { BOOK, type FakeWeread, OTHER, PARAS, READER, startFakeWeread, VID } from './fixtures/fake-weread'
 
@@ -63,6 +63,8 @@ async function highlight(page: Page, i: number, chars: number) {
   const wv = (await web(page).locator('webview.on').boundingBox())!
   const r = JSON.parse(String(await guest(page, `(() => { const p = document.getElementById('p${i}'); const range = document.createRange(); range.setStart(p.firstChild, 0); range.setEnd(p.firstChild, ${chars}); const a = range.getClientRects()[0]; const rs = range.getClientRects(); const b = rs[rs.length - 1]; return JSON.stringify({ x0: a.left + 1, y0: a.top + a.height / 2, x1: b.right - 1, y1: b.top + b.height / 2 }) })()`))) as { x0: number; y0: number; x1: number; y1: number }
   // 右栏刚打开时第一下拖选有时落空：拖完看一眼选中了没有，没有就再拖
+  await clearOfToast(page, wv.x + r.x0, wv.y + r.y0)
+  await clearOfToast(page, wv.x + r.x1, wv.y + r.y1)
   for (let k = 0; k < 3; k++) {
     await page.mouse.move(wv.x + r.x0, wv.y + r.y0)
     await page.mouse.down()
@@ -75,6 +77,7 @@ async function highlight(page: Page, i: number, chars: number) {
   const btn = JSON.parse(String(await guest(page, `JSON.stringify(document.getElementById('mark').getBoundingClientRect())`))) as { x: number; y: number; width: number; height: number }
   const sent = () => fake.requests.filter((u) => u.startsWith('/web/book/addBookmark')).length
   const before = sent()
+  await clearOfToast(page, wv.x + btn.x + btn.width / 2, wv.y + btn.y + btn.height / 2)
   await page.mouse.click(wv.x + btn.x + btn.width / 2, wv.y + btn.y + btn.height / 2)
   // 先确认「划线」真的发出去了（没发出去是点的这一步的事，不是我们插段落的事）
   await expect.poll(sent, { message: `第 ${i} 段的「划线」请求没发到微信读书` }).toBe(before + 1)

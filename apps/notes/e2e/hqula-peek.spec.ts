@@ -593,12 +593,15 @@ test('梦游对照里的链接：一样 ⌘ 悬停弹出', async () => {
     // 梦游对照：收下后那一栏补上的 [[极光预报]]
     const dcard = page.getByTestId('dream-card')
     await dcard.getByRole('button', { name: '立即梦游' }).click()
-    await expect(dcard.locator('h3')).toContainText('待查看', { timeout: 60_000 })
+    await expect(dcard.getByTestId('dream-card-left')).toContainText('条待处理', { timeout: 60_000 })
     await dcard.getByRole('button', { name: '查看报告' }).click()
     const panel = page.getByRole('complementary', { name: '梦游报告' })
-    await panel.getByTestId('dream-item').filter({ hasText: '↔ [[极光预报]]' }).click()
+    // 双链一条（极光 → 极光预报）：中间「完整差异」点开是历史那一套对比（task-k0v8u 起折起来）
+    await panel.locator('[data-testid="dream-item"][data-group="link"]').filter({ has: page.locator('.r1 .t', { hasText: /^极光$/ }) }).filter({ has: page.locator('.to', { hasText: /^极光预报$/ }) }).first().click()
     const dtab = page.locator('[data-testid="dream-tab"]:not([hidden])')
-    const link = dtab.locator('.cm-merge-b .cm-wikilink', { hasText: '极光预报' })
+    await dtab.getByTestId('dream-whole').click()
+    const whole = dtab.getByTestId('dream-whole-diff')
+    const link = whole.locator('.cm-wikilink', { hasText: '极光预报' }).first()
     await expect(link).toBeVisible({ timeout: 10_000 })
     // 对照一画好会自己滚到改动处：等它停下再指
     await page.waitForTimeout(1200)
@@ -607,7 +610,7 @@ test('梦游对照里的链接：一样 ⌘ 悬停弹出', async () => {
     await expect(layer(page, 0).getByTestId('peek-doc')).toContainText('每天下午看冰岛气象局的云量图')
     await releaseThenBlank(page)
     // 常驻那一套：⌘ 停「极光预报」弹出、松 ⌘ 还在、点空白收、Esc 收、⌘ 停到「冰岛行程」换过去、点浮窗里的 [[极光]] 出预览卡
-    const other = dtab.locator('.cm-merge-b .cm-wikilink', { hasText: '冰岛行程' })
+    const other = whole.locator('.cm-wikilink', { hasText: '冰岛行程' }).first()
     await round(page, '梦游对照', { a: link, aTitle: '极光预报', b: other, bTitle: '冰岛行程', inner: (p) => p.locator('.cm-wikilink', { hasText: '极光' }) })
   } finally {
     await run.close()

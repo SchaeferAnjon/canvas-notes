@@ -38,7 +38,7 @@ function cmds(replies: { id: string; name: string; say: string; where: string[] 
 
 const NOTE = '# 学习笔记\n\n第一段。\n'
 
-test('AI 对话默认排上 还是不懂 · 换个方式讲；⋯ 里 拷贝为 Markdown ｜ 调整这一排… ｜ 保存到收件箱；⋯ 开着时那排不藏，关了才藏，滚走了菜单一起关；加了一颗「举个例子」这一排多一颗', async () => {
+test('AI 对话默认排上 还是不懂 · 换个方式讲；⋯ 里 拷贝为 Markdown · 存储为技能… ｜ 调整这一排… ｜ 保存到收件箱；⋯ 开着时那排不藏，关了才藏，滚走了菜单一起关；加了一颗「举个例子」这一排多一颗', async () => {
   const run = await launch({ '学习笔记.md': NOTE }, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   try {
@@ -67,11 +67,11 @@ test('AI 对话默认排上 还是不懂 · 换个方式讲；⋯ 里 拷贝为 
     await expect(still).toHaveCSS('border-top-left-radius', '999px')
     await expect(still.locator('.cn-ab-logo .eng-logo')).toHaveCount(1)
 
-    // ⋯ 的顺序：拷贝为 Markdown ｜ 调整这一排… ｜ 存进收件箱（最后一组，分隔线下面）
+    // ⋯ 的顺序：拷贝为 Markdown · 存储为技能…（task-1n6dq，同一组）｜ 调整这一排… ｜ 存进收件箱（最后一组，分隔线下面）
     await row.getByRole('button', { name: '这条回答还能做什么' }).click()
     const menu = page.getByRole('menu', { name: '这条回答还能做什么' })
-    await expect(menu.getByRole('menuitem')).toHaveText(['记录到《学习笔记》', '拷贝为 Markdown', '调整这一排…', '保存到收件箱'])
-    expect(await menu.evaluate((m) => [...m.children].map((c) => (c.classList.contains('cn-ab-hr') ? '|' : (c as HTMLElement).innerText.trim())))).toEqual(['记录到《学习笔记》', '|', '拷贝为 Markdown', '|', '调整这一排…', '|', '保存到收件箱'])
+    await expect(menu.getByRole('menuitem')).toHaveText(['记录到《学习笔记》', '拷贝为 Markdown', '存储为技能…', '调整这一排…', '保存到收件箱'])
+    expect(await menu.evaluate((m) => [...m.children].map((c) => (c.classList.contains('cn-ab-hr') ? '|' : (c as HTMLElement).innerText.trim())))).toEqual(['记录到《学习笔记》', '|', '拷贝为 Markdown', '存储为技能…', '|', '调整这一排…', '|', '保存到收件箱'])
     await page.screenshot({ path: test.info().outputPath('chat-more.png') })
     await page.keyboard.press('Escape')
     await expect(menu).toHaveCount(0)
@@ -161,7 +161,7 @@ test('放不下的快捷回复进 ⋯，左边先收成图标；右栏拉宽又�
     await row.getByRole('button', { name: '这条回答还能做什么' }).click()
     const menu = page.getByRole('menu', { name: '这条回答还能做什么' })
     await expect(menu.locator('.cn-ab-mh')).toHaveText('快捷回复（这一排放不下的）')
-    await expect(menu.getByRole('menuitem')).toHaveText(['记录到《学习笔记》', '拷贝为 Markdown', ...names.slice(shown), '调整这一排…', '保存到收件箱'])
+    await expect(menu.getByRole('menuitem')).toHaveText(['记录到《学习笔记》', '拷贝为 Markdown', '存储为技能…', ...names.slice(shown), '调整这一排…', '保存到收件箱'])
     await page.screenshot({ path: test.info().outputPath('narrow-more.png') })
     await menu.getByRole('menuitem', { name: '再短一点' }).click()
     await expect(chat(page).locator('.um').last()).toHaveText('再说短一点')
@@ -185,7 +185,7 @@ test('放不下的快捷回复进 ⋯，左边先收成图标；右栏拉宽又�
     expect(geo.bar).toBeGreaterThan(geo.txt + 100)
     expect(Math.abs(geo.bar - (geo.msgs - 46))).toBeLessThan(1)
     await row2.getByRole('button', { name: '这条回答还能做什么' }).click()
-    await expect(menu.getByRole('menuitem')).toHaveText(['记录到《学习笔记》', '拷贝为 Markdown', '调整这一排…', '保存到收件箱'])
+    await expect(menu.getByRole('menuitem')).toHaveText(['记录到《学习笔记》', '拷贝为 Markdown', '存储为技能…', '调整这一排…', '保存到收件箱'])
     await page.keyboard.press('Escape')
     // {这条回答} 填进那句：发出去的是带着上一条回答的
     await row2.getByRole('button', { name: '考考我' }).click()
@@ -196,7 +196,7 @@ test('放不下的快捷回复进 ⋯，左边先收成图标；右栏拉宽又�
   }
 })
 
-test('「插进文档」按钮和右键同名那项插出来的是同一个 AI 块', async () => {
+test('「插进文档」按钮和右键同名那项插出来的是同一块（问的那句加 AI 块）', async () => {
   const run = await launch({ '学习笔记.md': NOTE }, { CN_AI_FAKE: '1' })
   const { page, vault } = run
   try {
@@ -209,7 +209,8 @@ test('「插进文档」按钮和右键同名那项插出来的是同一个 AI �
     await expect.poll(() => readFileSync(file, 'utf8')).toContain('> [!ai]')
     const one = readFileSync(file, 'utf8').replace(/\n{3,}/g, '\n\n')
     const block = one.slice(NOTE.length).trim()
-    expect(block).toMatch(/^> \[!ai\] AI 回答 · Claude Code · Opus 5\.5 · \[回到 AI 对话\]\(canvas-notes:\/\/chat\?key=.+&msg=\d+\)\n> 这是测试回答（Claude Code）。$/)
+    // 带上问的那句（task-ryaxt）：小标题是问的话，下面块头链回这条回答的 AI 块
+    expect(block).toMatch(/^### 你好\n\n> \[!ai\] AI 回答 · Claude Code · Opus 5\.5 · \[回到 AI 对话\]\(canvas-notes:\/\/chat\?key=.+&msg=\d+\)\n> 这是测试回答（Claude Code）。$/)
     // 光标还在新插的那块下面：右键再插一次，同样的一块又多一份
     await msg.locator('.txt').click({ button: 'right' })
     await pickMenu(run, '插进文档')

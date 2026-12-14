@@ -87,7 +87,7 @@ test('新建白板、双击空白处出一张空卡就地写、改卡片、删�
     await page.keyboard.type('2.27 的住处还没订')
     await page.mouse.click(box.x + 700, box.y + 500)
     await waitSaved(page)
-    expect(read(vault, '收件箱/冰岛自驾.md')).toMatch(/<!-- card id=d1 x=\d+ y=\d+ -->\n2\.27 的住处还没订\n$/)
+    expect(read(vault, '收件箱/冰岛自驾.md')).toMatch(/<!-- card id=d1 x=\d+ y=\d+ free=1 -->\n2\.27 的住处还没订\n$/)
     // 左栏「最近」里这块白板一行：它自己的颜色方块，右边是时间（2026-11-17 起左栏按时间排，不再写卡片数）
     await expect(page.locator('.nav .si', { hasText: '冰岛自驾' }).locator('.sw')).toBeVisible()
 
@@ -238,7 +238,7 @@ test('白板里的段落就是卡（没有「未整理」）；收件箱弹窗�
     await expect(docBoard(page).locator('.db-card.placed.fc-clip')).toContainText('safetravel.is')
     await expect.poll(() => existsSync(join(vault, '收件箱', '冰洞.md'))).toBe(false)
     await waitSaved(page)
-    expect(read(vault, '所思所想.md')).toMatch(/<!-- card id=d1 x=\d+ y=\d+ -->\n> 冰洞只在冬天开放。\n—— \[Ice\]\(https:\/\/safetravel\.is\/ice\)\n$/)
+    expect(read(vault, '所思所想.md')).toMatch(/<!-- card id=d1 x=\d+ y=\d+ free=1 -->\n> 冰洞只在冬天开放。\n—— \[Ice\]\(https:\/\/safetravel\.is\/ice\)\n$/)
     // 切回文档：同一个文件，内容都在
     await acts(page).getByRole('tab', { name: '文档' }).click()
     await expect(pane(page).locator('.cm-content')).toContainText('第一段想法')

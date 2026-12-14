@@ -13,14 +13,17 @@ import { isArchived } from '../src/shared/sidebar'
 import { recentOf } from '../src/shared/recent'
 import { DREAM_VAULT, worksHash } from '../e2e/fixtures/dream'
 import { fakeJudge, isJudgePrompt } from '../src/main/dream-judge'
+import { fakeWeek } from '../src/shared/dream-week'
 
 const g = (dir: string, ...args: string[]) => execFileSync('git', ['-C', dir, '-c', 'core.quotepath=false', ...args], { encoding: 'utf8' })
 
 /** 测试用的 AI：收件箱都归到「旅行」，小结写一句固定的话 */
 const fakeAsk: Ask = async (_s, prompt) => {
-  if (prompt.startsWith('命令：本周小结')) return '这周在准备冰岛。'
+  if (prompt.startsWith('命令：本周小结')) return fakeWeek(prompt)
   if (isJudgePrompt(prompt)) return fakeJudge(prompt)
   if (isWikiPrompt(prompt)) return '```json\n[]\n```'
+  // 检查冲突、排时间线（task-k0v8u）：这些测试测的是别的事，一件都不出
+  if (/^命令：(检查冲突|排时间线)/.test(prompt)) return '```json\n[]\n```'
   if (prompt.startsWith('命令：归类和改名')) {
     const paths = [...prompt.matchAll(/^路径：(.+)$/gm)].map((m) => m[1]!)
     return '```json\n' + JSON.stringify(paths.map((path) => ({ path, folder: '剪藏/旅行', name: null, why: '都是旅行的事' }))) + '\n```'
@@ -125,7 +128,7 @@ describe('梦游', { timeout: 30_000 }, () => {
     expect(readFileSync(join(root, '剪藏/旅行/极光.md'), 'utf8')).toContain('相关：[[极光预报]]')
     expect(existsSync(join(root, '收件箱/极光.md'))).toBe(false)
     expect(existsSync(join(root, '剪藏/旅行/巴黎自由行全景指南.md'))).toBe(true)
-    expect(readFileSync(join(root, '周记/2026-W46.md'), 'utf8')).toContain('这周在准备冰岛。')
+    expect(readFileSync(join(root, '周记/2026-W46.md'), 'utf8')).toMatch(/^---\nby: 梦游\ncreated: 2026-11-15\n---\n# 2026-W46 小结\n\n> \[!ai\] 这周 \d 天有记录\n\n## \d\d-\d\d 周.\n\n> .+\[1\]\(\.\.\/.+#L\d+\) <small>/)
     expect(existsSync(join(root, '收件箱/冰洞.md'))).toBe(true)
     // 双链收下时一个提交；剩下的（挪 2 + 小结 1）全部收下是一次提交
     expect(count()).toBe(before + 2)
@@ -233,6 +236,8 @@ describe('梦游', { timeout: 30_000 }, () => {
       if (prompt.startsWith('命令：本周小结')) throw new Error('AI 没有回答')
       if (isJudgePrompt(prompt)) return fakeJudge(prompt)
       if (isWikiPrompt(prompt)) return '```json\n[]\n```'
+      // 检查冲突、排时间线（task-k0v8u）：这些测试测的是别的事，一件都不出
+      if (/^命令：(检查冲突|排时间线)/.test(prompt)) return '```json\n[]\n```'
   if (isWikiPrompt(prompt)) return '```json\n[]\n```'
       return '```json\n' + JSON.stringify([{ path: '所思所想.md', folder: '剪藏/旅行' }, { path: '收件箱/冰洞.md', folder: '../外面' }, { path: '收件箱/极光.md', folder: '剪藏/a/b' }]) + '\n```'
     }

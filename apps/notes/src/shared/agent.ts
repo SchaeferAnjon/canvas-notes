@@ -46,7 +46,7 @@ export interface AgentContext {
 
 export type AiEvent =
   | { type: 'text'; delta: string }
-  | { type: 'tool'; id: string; label: string; code?: string; status: 'run' | 'ok' | 'err' | 'ask'; risk?: AskRisk; detail?: string; paths?: string[] }
+  | { type: 'tool'; id: string; label: string; code?: string; status: 'run' | 'ok' | 'err' | 'ask'; risk?: AskRisk; detail?: string; paths?: string[]; edit?: true }
   | MidEvent
 
 /**
@@ -82,6 +82,8 @@ export interface ToolStep {
   detail?: string
   /** 这一步读过、写过、搜到的库里文件（相对库根）：回答里光写了它们的名字也认成链接（task-3e53q） */
   paths?: string[]
+  /** 这一步改了 paths 里那篇（Edit、Write、note_write）：步骤行能点，跳到改的那一处（task-qxcub） */
+  edit?: true
 }
 
 export interface TurnRequest {
@@ -111,6 +113,8 @@ export interface TurnRequest {
    * 里面的图同时在 pasted 里（按顺序）
    */
   mats?: Material[]
+  /** 这段对话挂着的那篇（记笔记记进的那篇，看文档时就是这篇）：每条消息开头【出图存哪】照它写（task-009pm） */
+  figNote?: string
 }
 
 export interface TurnResult {
@@ -229,6 +233,8 @@ export interface SideTurnRequest {
   model?: string
   effort?: string
   mats?: Material[]
+  /** 这段对话挂着的那篇（同 TurnRequest.figNote）：旁支的话开头【出图存哪】照它写（task-009pm） */
+  figNote?: string
 }
 
 /**

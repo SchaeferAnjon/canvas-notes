@@ -80,8 +80,8 @@ test('没登录：问一句出引导卡（没有红字那行）→ 点「用 Cla
     await expect(ai.locator('.um')).toHaveText(['这一段讲的是什么'])
     await expect(ai.getByTestId('ai-msg')).toHaveCount(1)
     expect(fake.state().loggedIn).toBe(true)
-    // 问话真的又交给了 claude -p 一次（第二次是登好以后）
-    expect(fake.log().filter((a) => a.includes('-p')).length).toBe(2)
+    // 问话真的又交给了 claude -p 一次（第二次是登好以后）（垫底的那次带 --session-id，不算问话，task-42rth）
+    expect(fake.log().filter((a) => a.includes('-p') && !a.includes('--session-id')).length).toBe(2)
   } finally {
     await run.close()
     fake.done()

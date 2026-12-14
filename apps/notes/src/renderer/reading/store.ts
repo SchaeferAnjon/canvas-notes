@@ -9,6 +9,7 @@ import type { Mention } from '@cn/ai-chat/mentions'
 import { newMsgId } from '../msg-id'
 import { type AskSection, blocksText, CONFUSED, confusedAsk, confusedOf, DEFAULT_KINDS, type HlKind, documentBlocks, notePathFor, UNPLACED, PREREQ, parseReadingNote, type PdfBlock, pageBlocks, type Rect } from '@cn/format'
 import { useSyncExternalStore } from 'react'
+import { frameNotify } from '../frame-notify'
 import { setHlKindsNow } from './hl-kinds'
 import type { EngineId, ToolStep } from '../../shared/agent'
 import { type AiPick, canSeeImages, convPick, pickLabel, pickReq } from '@cn/ai-engines/shared'
@@ -21,7 +22,7 @@ import { videoOfPage } from '../video/store'
 import { pageText, pdfDoc, renderCrop } from './pdf'
 import { type FormulaCrop, formulaCrops, formulaPicks } from './formula-crops'
 import { pageTitle } from '../../shared/pdf-page-title'
-import { type NoteAppendRequest, type NoteKind } from '../../shared/ai-note'
+import { type NoteAppendRequest, type NoteAppendResult, type NoteAskRequest, type NoteKind } from '../../shared/ai-note'
 import { readKey } from '../../shared/ai-chats'
 import { noteSwitchNow } from '../ai-note-switch'
 import { webHost } from '../plugins/host'
@@ -155,10 +156,11 @@ export { ASK_THIS }
 const docs = new Map<string, Reading>()
 const subs = new Set<() => void>()
 let version = 0
-const emit = () => {
+/** 出字、动手的每一步（onAskText、onAskStep）一帧只通知一次，别的改动马上通知（frame-notify.ts，task-b1xpz） */
+const { now: emit, soon: emitSoon } = frameNotify(() => {
   version++
   for (const s of subs) s()
-}
+})
 
 const blank = (pdf: string): Reading => ({
   pdf,
@@ -196,10 +198,10 @@ export function get(pdf: string): Reading {
   return r
 }
 
-export function update(pdf: string, f: (r: Reading) => Partial<Reading>) {
+export function update(pdf: string, f: (r: Reading) => Partial<Reading>, tell: () => void = emit) {
   const r = get(pdf)
   docs.set(pdf, { ...r, ...f(r) })
-  emit()
+  tell()
 }
 
 export function useReading(pdf: string | null): Reading | null {
@@ -445,6 +447,12 @@ export async function addHighlight(pdf: string, h: { page: number; rect?: Rect; 
 
 export async function setHighlight(pdf: string, id: string, key: string) {
   await window.cnReading.hlSet(pdf, id, key)
+  await reloadNote(pdf)
+}
+
+/** 改一道线的笔记（ParaRead 写的划线笔记，task-8nwdq） */
+export async function setHlNote(pdf: string, id: string, body: string) {
+  await window.cnReading.hlNote(pdf, id, body)
   await reloadNote(pdf)
 }
 
@@ -906,9 +914,9 @@ export async function revertChange(pdf: string, id: number, side?: string) {
 /** 边生成边显示：主进程一小段一小段给字（主对话的，或者旁支的） */
 export function onAskText(id: number, delta: string) {
   for (const [pdf, r] of docs) {
-    if (r.running === id) update(pdf, (x) => ({ state: { ...x.state, msgs: x.state.msgs.map((m) => (m.id === id ? { ...m, text: m.text + delta } : m)) } }))
+    if (r.running === id) update(pdf, (x) => ({ state: { ...x.state, msgs: x.state.msgs.map((m) => (m.id === id ? { ...m, text: m.text + delta } : m)) } }), emitSoon)
     const side = Object.entries(r.sideRunning).find(([, v]) => v === id)?.[0]
-    if (side) patchSideMsg(pdf, side, id, (m) => ({ text: m.text + delta }), false)
+    if (side) patchSideMsg(pdf, side, id, (m) => ({ text: m.text + delta }), false, emitSoon)
   }
 }
 
@@ -923,20 +931,20 @@ export function onAskStep(id: number, step: ToolStep) {
     return { ...m, steps }
   }
   for (const [pdf, r] of docs) {
-    if (r.running === id) update(pdf, (x) => ({ state: { ...x.state, msgs: x.state.msgs.map((m) => (m.id === id ? put(m) : m)) } }))
+    if (r.running === id) update(pdf, (x) => ({ state: { ...x.state, msgs: x.state.msgs.map((m) => (m.id === id ? put(m) : m)) } }), emitSoon)
     const side = Object.entries(r.sideRunning).find(([, v]) => v === id)?.[0]
-    if (side) patchSideMsg(pdf, side, id, (m) => put(m), false)
+    if (side) patchSideMsg(pdf, side, id, (m) => put(m), false, emitSoon)
   }
 }
 
 // ---------- 旁支（CN-90 方向 A「照 Dispatch 旁支」） ----------
 
 const sidesOf = (r: Reading) => r.state.sides ?? []
-const setSides = (pdf: string, f: (sides: ReadingSide[]) => ReadingSide[]) => update(pdf, (r) => ({ state: { ...r.state, sides: f(sidesOf(r)) } }))
+const setSides = (pdf: string, f: (sides: ReadingSide[]) => ReadingSide[], tell: () => void = emit) => update(pdf, (r) => ({ state: { ...r.state, sides: f(sidesOf(r)) } }), tell)
 
 /** 旁支里的一条消息改一下（边答边显示时不存盘，答完存） */
-function patchSideMsg(pdf: string, side: string, id: number, p: (m: ReadingMsg) => Partial<ReadingMsg>, store = true) {
-  setSides(pdf, (all) => all.map((s) => (s.id === side ? { ...s, msgs: s.msgs.map((m) => (m.id === id ? { ...m, ...p(m) } : m)) } : s)))
+function patchSideMsg(pdf: string, side: string, id: number, p: (m: ReadingMsg) => Partial<ReadingMsg>, store = true, tell: () => void = emit) {
+  setSides(pdf, (all) => all.map((s) => (s.id === side ? { ...s, msgs: s.msgs.map((m) => (m.id === id ? { ...m, ...p(m) } : m)) } : s)), tell)
   if (store) save(pdf)
 }
 
@@ -1428,13 +1436,9 @@ function fromOf(src: string, th: ReadingThread): { label: string; url: string } 
 export async function noteAsk(pdf: string, aiId: number, sideId?: string): Promise<void> {
   const r = get(pdf)
   const side = sideId ? sidesOf(r).find((s) => s.id === sideId) : undefined
-  const msgs = side ? side.msgs : r.state.msgs
-  const i = msgs.findIndex((m) => m.id === aiId)
-  const ai = msgs[i]
-  const user = msgs[i - 1]
-  if (!ai || ai.role !== 'ai' || user?.role !== 'user' || !ai.text.trim() || ai.error || ai.note === 'writing') return
-  const th = r.state.threads.find((t) => t.id === (side?.thread ?? ai.thread))
-  if (!th) return
+  const at = askAt(pdf, aiId, sideId)
+  if (!at || at.ai.note === 'writing') return
+  const { th, user } = at
   // 旁支挂在被问那条回答下面：那条回答还没记进笔记（记笔记关着时答的、撤回过的），先把它记进去
   const of = side ? r.state.msgs.find((m) => m.id === side.msg) : undefined
   if (of && of.note !== 'done') await noteAsk(pdf, of.id)
@@ -1446,43 +1450,12 @@ export async function noteAsk(pdf: string, aiId: number, sideId?: string): Promi
       patchNote(pdf, aiId, sideId, { note: undefined })
       return
     }
-    // 旁支：它那一问的原话（在笔记里写「在「…」的回答里」）
-    const at = side ? r.state.msgs.findIndex((m) => m.id === side.msg) : -1
-    const parent = side && at > 0 && r.state.msgs[at - 1]?.role === 'user' ? r.state.msgs[at - 1]!.text : undefined
-    const from = side ? undefined : fromOf(pdf, th)
-    // 选中小条上自己加的那颗问的（task-26nz7）：这一处的第一问标题写那颗的名字，不写一长段提示词
-    const firstCmd = !side && th.cmd && !r.state.msgs.some((m) => m.thread === th.id && m.role === 'user' && m.time < user.time)
-    // 回答里的图（```svg、```html，读 PDF 也出图了，task-9pkxa）：同 AI 对话记一问（ai-note-chat.ts），先存成库里的 .html，原来的位置写一行嵌入
-    const said = figBlocks(ai.text).length ? { ...ai, text: await figsInline(ai.text, tg.note) } : ai
-    const res = await window.cnReading.noteAsk({
-      src: pdf,
-      note: tg.note,
-      key: readKey(pdf),
-      thread: th,
-      user: firstCmd ? { ...user, text: th.cmd!, mats: [] } : user,
-      ai: said,
-      // 旁支挂在被问那条回答下面（[!side] 块，task-f4tbd）：前几轮回答的编号、第一问认出是同一条旁支，接着问的接在它后面
-      ...(side
-        ? {
-            side: {
-              quote: side.quote,
-              ...(parent ? { parent } : {}),
-              of: side.msg,
-              prev: side.msgs.slice(0, i).flatMap((m) => (m.role === 'ai' ? [m.id] : [])),
-              first: side.msgs.find((m) => m.role === 'user')?.text ?? user.text,
-            },
-          }
-        : {}),
-      place: !side && ai.pre && looseOf(pdf, th) ? { heading: PREREQ } : { heading: await headingOf(pdf, th), ...(/\.pdf$/i.test(pdf) && th.page > 0 ? { page: th.page } : {}) },
-      ...(from ? { from } : {}),
-      ...(tg.create ? { create: tg.create } : {}),
-      ...(tg.inline ? { inline: true } : {}),
-      ...(/\.pdf$/i.test(pdf) && get(pdf).pages ? { pages: get(pdf).pages } : {}),
-    })
+    const { req, subject, parent } = await askRequest(pdf, at, side, tg)
+    const res = await window.cnReading.noteAsk(req)
     // 写进那篇本身的（网页、视频）：拼好的那几行插进去（光标处或末尾）、提交
     if (res.md !== undefined) {
       if (!parents) throw new Error('记笔记还没准备好')
-      await parents.put(res.note, res.md, { files: res.files ?? [], subject: firstCmd ? th.cmd! : user.text, src: pdf })
+      await parents.put(res.note, res.md, { files: res.files ?? [], subject, src: pdf })
     }
     patchNote(pdf, aiId, sideId, { note: 'done', notePath: res.note })
     if (!isWebSrc(pdf)) {
@@ -1494,6 +1467,70 @@ export async function noteAsk(pdf: string, aiId: number, sideId?: string): Promi
   } catch (e) {
     patchNote(pdf, aiId, sideId, { note: 'error', noteError: noteErr(e) })
   }
+}
+
+/** 这条回答（主对话的，或旁支里的）和问它的那条、它那一处；不是答完了的回答是 null */
+function askAt(pdf: string, aiId: number, sideId?: string): { ai: ReadingMsg; user: ReadingMsg; th: ReadingThread; i: number } | null {
+  const r = get(pdf)
+  const side = sideId ? sidesOf(r).find((s) => s.id === sideId) : undefined
+  const msgs = side ? side.msgs : r.state.msgs
+  const i = msgs.findIndex((m) => m.id === aiId)
+  const ai = msgs[i]
+  const user = msgs[i - 1]
+  if (!ai || ai.role !== 'ai' || user?.role !== 'user' || !ai.text.trim() || ai.error) return null
+  const th = r.state.threads.find((t) => t.id === (side?.thread ?? ai.thread))
+  return th ? { ai, user, th, i } : null
+}
+
+/** 记一问、插进文档同一个请求（主进程照它拼 NoteAsk：问的原话、材料里的图拷进库、框的图、来源行，再 renderAsk） */
+async function askRequest(pdf: string, at: { ai: ReadingMsg; user: ReadingMsg; th: ReadingThread; i: number }, side: ReadingSide | undefined, tg: { note: string; create?: NoteAskRequest['create']; inline?: boolean }): Promise<{ req: NoteAskRequest; subject: string; parent?: string }> {
+  const r = get(pdf)
+  const { ai, user, th, i } = at
+  // 旁支：它那一问的原话（在笔记里写「在「…」的回答里」）
+  const k = side ? r.state.msgs.findIndex((m) => m.id === side.msg) : -1
+  const parent = side && k > 0 && r.state.msgs[k - 1]?.role === 'user' ? r.state.msgs[k - 1]!.text : undefined
+  const from = side ? undefined : fromOf(pdf, th)
+  // 选中小条上自己加的那颗问的（task-26nz7）：这一处的第一问标题写那颗的名字，不写一长段提示词
+  const firstCmd = !side && th.cmd && !r.state.msgs.some((m) => m.thread === th.id && m.role === 'user' && m.time < user.time)
+  // 回答里的图（```svg、```html，读 PDF 也出图了，task-9pkxa）：同 AI 对话记一问（ai-note-chat.ts），先存成库里的 .html，原来的位置写一行嵌入
+  const said = figBlocks(ai.text).length ? { ...ai, text: await figsInline(ai.text, tg.note) } : ai
+  const req: NoteAskRequest = {
+    src: pdf,
+    note: tg.note,
+    key: readKey(pdf),
+    thread: th,
+    user: firstCmd ? { ...user, text: th.cmd!, mats: [] } : user,
+    ai: said,
+    // 旁支挂在被问那条回答下面（[!side] 块，task-f4tbd）：前几轮回答的编号、第一问认出是同一条旁支，接着问的接在它后面
+    ...(side
+      ? {
+          side: {
+            quote: side.quote,
+            ...(parent ? { parent } : {}),
+            of: side.msg,
+            prev: side.msgs.slice(0, i).flatMap((m) => (m.role === 'ai' ? [m.id] : [])),
+            first: side.msgs.find((m) => m.role === 'user')?.text ?? user.text,
+          },
+        }
+      : {}),
+    place: !side && ai.pre && looseOf(pdf, th) ? { heading: PREREQ } : { heading: await headingOf(pdf, th), ...(/\.pdf$/i.test(pdf) && th.page > 0 ? { page: th.page } : {}) },
+    ...(from ? { from } : {}),
+    ...(tg.create ? { create: tg.create } : {}),
+    ...(tg.inline ? { inline: true } : {}),
+    ...(/\.pdf$/i.test(pdf) && get(pdf).pages ? { pages: get(pdf).pages } : {}),
+  }
+  return { req, subject: firstCmd ? th.cmd! : user.text, ...(parent ? { parent } : {}) }
+}
+
+/**
+ * 插进文档（回答下面那排、右键，task-ryaxt）：主对话这条回答连同问的那句、框的图、引用、来源行拼成写进 note 的那几行，
+ * 和记一问是同一个请求（askRequest），主进程只拼不写；问的那条拿不到是 null
+ */
+export async function insertLines(pdf: string, aiId: number, note: string): Promise<NoteAppendResult | null> {
+  const at = askAt(pdf, aiId)
+  if (!at) return null
+  const { req } = await askRequest(pdf, at, undefined, { note })
+  return window.cnReading.noteAsk({ ...req, insert: true })
 }
 
 /** 记了一问（任何一处）：右栏网页的「笔记」那几条重读（detail 是那篇的路径） */

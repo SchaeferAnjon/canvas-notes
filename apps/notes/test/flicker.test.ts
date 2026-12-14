@@ -1,6 +1,7 @@
 /** 闪烁记录（task-47ku6）：只在「来回」时记、同一处 10 秒一次、一分钟最多 30 行 */
 import { describe, expect, it } from 'vitest'
 import { AwayWatch, checkFlickerNote, FlickerGate, secs, ValueFlip } from '../src/shared/flicker'
+import { siteOf } from '../src/renderer/crash/flicker'
 
 const clock = () => {
   let t = 1_000_000
@@ -95,5 +96,19 @@ describe('checkFlickerNote：界面、网页报上来的先看一眼', () => {
     expect(secs(180)).toBe('0.18 秒')
     expect(secs(100)).toBe('0.1 秒')
     expect(secs(1000)).toBe('1 秒')
+  })
+})
+
+describe('ro-loop：记是哪个布局观察器（task-b1xpz）', () => {
+  it('回调名 @ 建它的那一行（打包后的文件:行），跳过闪烁记录自己那一层', () => {
+    const stack = [
+      'Error',
+      '    at new Watched (file:///Applications/Canvas%20Notes.app/Contents/Resources/app.asar/out/renderer/assets/index-BozxPD1M.js:40:20)',
+      '    at file:///Applications/Canvas%20Notes.app/Contents/Resources/app.asar/out/renderer/assets/index-BozxPD1M.js:81479:56',
+      '    at commitHookEffectListMount (file:///x/skin-7Bn8MxjK.js:9000:1)',
+    ].join('\n')
+    expect(siteOf(function measure() {}, stack)).toBe('measure@index-BozxPD1M.js:81479')
+    expect(siteOf(() => undefined, undefined)).toBe('匿名')
+    expect(checkFlickerNote('ro-loop', 'measure@index.js:1 ×3')).toEqual({ kind: 'ro-loop', detail: 'measure@index.js:1 ×3' })
   })
 })

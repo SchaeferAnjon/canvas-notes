@@ -1,6 +1,6 @@
 /**
  * AI 输入框打 / 的菜单（task-9womr，小样 proto-c2.html「/ 菜单」一节，偏好「/ 菜单列全、固定高度能滚」）：
- * 这里能用的全列出来，按「我的命令 / 这一篇 / 整个库」分组（组间一道横线、组名写在横线下面，照 ⌘K），列表高度定死 392，
+ * 这里能用的全列出来，按「技能 / 这一篇 / 整个库」分组（组间一道横线、组名写在横线下面，照 ⌘K），列表高度定死 392，
  * 多了上下滚，打字筛的时候高度不变、菜单不跳。每条两行：引擎标志（不经 AI 的用自己的图标）、名字、写到哪的小标签，下一行做什么。
  * 右键一条（或选中时 ⌘.）：自带的「复制一份再改」、往上挪、往下挪、藏起；自己的「改这条命令」、挪、藏起、删掉；
  * 藏起的在最下面「藏着的 N 条」里放回。AI 对话和读 PDF 的输入框共用。
@@ -215,6 +215,7 @@ export function useSlash(o: SlashOpts): { open: boolean; items: SlashItem[]; onK
                     <div className="tx">
                       <div className="l1">
                         <span className="n">{nameOf(t, it)}</span>
+                        {it.mine?.skill && <span className="sk">/{it.mine.skill.slug}</span>}
                         <span className="tg">
                           {it.tags.map(([tag, c]) => (
                             <span key={tag} className={c ?? ''}>

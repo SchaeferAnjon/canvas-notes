@@ -47,7 +47,7 @@ async function size(run: Running) {
 const report = (page: Page) => page.getByRole('complementary', { name: '梦游报告' })
 const related = (page: Page) => page.getByRole('complementary', { name: '相关' })
 
-test('样本库：报告里那一条、收下后的原句、⌘点到那一段、相关栏的词条卡、词条页里嵌进来的那一段', async () => {
+test('样本库：报告里那一条、收下后的原句、⌘点到那一段、相关栏的词条卡、词条页里的原话和出处号码', async () => {
   test.setTimeout(240_000)
   mkdirSync(DIR!, { recursive: true })
   const run = await launch(WIKI_FILES, { CN_AI_FAKE: '1', CN_FAKE_WIKI: '1' }, (v) => look(v))
@@ -91,9 +91,10 @@ test('样本库：报告里那一条、收下后的原句、⌘点到那一段�
     await shot(run, 's6-entry-made', [card, related(page).getByTestId('related-entry-linked'), related(page).getByTestId('related-entry-unsure')])
     await card.click()
     await expect(tabOn(page)).toHaveText('海德堡')
-    const emb = pane(page).locator('[data-part="嵌进来的一段"]').first()
-    await expect(emb).toBeVisible()
-    await shot(run, 's7-entry-page', [pane(page).locator('.cm-line', { hasText: '梦游起草的词条' }), emb])
+    // task-k0v8u：词条页只摘原话，句末出处号码画成小圆号
+    const cite = pane(page).getByTestId('doc-cite-n').first()
+    await expect(cite).toBeVisible()
+    await shot(run, 's7-entry-page', [pane(page).locator('.cm-callout-head').first(), cite])
   } finally {
     await run.close()
   }

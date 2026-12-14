@@ -27,10 +27,10 @@ describe('AI 图标画哪家的标志（偏好「AI 图标用引擎标志」）'
     expect(logoOf('chat', uses)).toBe('claude')
   })
 
-  it('设置 › AI 默认换成 Codex：AI 对话、梦游跟着换；单独指定过的小活、只有 Claude Code 能做的看图问不变', () => {
+  it('设置 › AI 默认换成 Codex：AI 对话、梦游跟着换；单独指定过的小活、只有 Claude Code 能做的看图问、手写转成文字（Codex 不看图，用 Claude 的 Sonnet）不变', () => {
     const p = normalizePrefs({ default: { engine: 'codex' }, features: { quick: { engine: 'claude', model: 'haiku' } } })
-    expect(usesOf(p)).toEqual({ chat: 'codex', dream: 'codex', vision: 'claude', quick: 'claude', cards: 'codex' })
+    expect(usesOf(p)).toEqual({ chat: 'codex', dream: 'codex', vision: 'claude', quick: 'claude', cards: 'codex', ink: 'claude' })
     // 小活选的那家这台 Mac 上没装：跟主进程一样退回默认那家
-    expect(usesOf(p, (id) => id !== 'claude')).toEqual({ chat: 'codex', dream: 'codex', vision: 'claude', quick: 'codex', cards: 'codex' })
+    expect(usesOf(p, (id) => id !== 'claude')).toEqual({ chat: 'codex', dream: 'codex', vision: 'claude', quick: 'codex', cards: 'codex', ink: 'claude' })
   })
 })

@@ -24,6 +24,7 @@ import { MENUS } from './en/menus'
 import { VAULT } from './en/vault'
 import { AI } from './en/ai'
 import { COMMANDS } from './en/commands'
+import { SKILLS } from './en/skills'
 import { SIDE } from './en/side'
 import { READING } from './en/reading'
 import { AGENT } from './en/agent'
@@ -35,6 +36,7 @@ import { DB_COLS } from './en/db-cols'
 import { MINDMAP } from './en/mindmap'
 import { AUTO } from './en/auto'
 import { DREAM_JUDGE } from './en/dream-judge'
+import { DREAM_REPORT } from './en/dream-report'
 import { FIND } from './en/find'
 import { MINDMAP2 } from './en/mindmap2'
 import { BASE_SUMS } from './en/base-sums'
@@ -79,6 +81,8 @@ export const EN_PARTS: Readonly<Record<string, Table>> = {
   // 第三批：AI 对话、AI 命令、旁支、读 PDF 和出卡、主进程里给人看的报错
   ai: AI,
   commands: COMMANDS,
+  // 技能（task-1n6dq）
+  skills: SKILLS,
   side: SIDE,
   reading: READING,
   agent: AGENT,
@@ -109,6 +113,7 @@ export const EN_PARTS: Readonly<Record<string, Table>> = {
   cite: CITE,
   // 梦游的 AI 判断（task-h7oy8）
   'dream-judge': DREAM_JUDGE,
+  'dream-report': DREAM_REPORT,
   // 费曼学习 · 白板上讲（task-yvabi ②）
   'feynman-board': FEYNMAN_BOARD,
   replies: REPLIES,

@@ -2,7 +2,7 @@
  * 按住 ⌘ 悬停弹出那一篇（task-hqula，照 Obsidian 的页面预览）。用户：「文章里面的链接 能不能也做成 Obsidian 那样
  * 按住 Command 把鼠标滑上去的时候 另一篇文章就会弹出来?」
  *
- * - 按住 ⌘ 停在链接上（或先停着再按 ⌘）：弹出一个浮窗，里面是整篇，和打开这篇时同一套画法（doc-editing.ts 的 docLook：标题、提示块、图片、公式、表格、
+ * - 按住 ⌘ 停在链接上（或先停着再按 ⌘，点一下 ⌘ 就松开也算）：弹出一个浮窗，里面是整篇，和打开这篇时同一套画法（doc-editing.ts 的 docLook：标题、提示块、图片、公式、表格、
  *   视频卡、时刻块、白板卡、AI 块，注释和位置行藏着；task-nxz77 以前这里另列了一份清单，漏了视频块，注释和图片原文露出来），只读、能滚；
  *   链到某几行、某个标题、某个块的滚到那里，那几行左边一道强调色竖线 + 淡底（同 ⌘点打开时闪的那道）。
  *   白板卡弹那块白板（列和卡）转到那张卡；PDF 页码弹那一页（框画出来）；网页弹网址和那几个字；库里没有的照实说。
@@ -26,6 +26,7 @@ import { headingScroll } from '../heading-jump'
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { Root } from 'react-dom/client'
+import { ipcOn } from '../crash/ipc'
 import { guardedRoot } from '../crash/root'
 import type { CommitInfo } from '../../shared/api'
 import { t } from '../../shared/i18n'
@@ -55,6 +56,8 @@ import './peek.css'
  * 按着 ⌘ 扫过一串链接时不一路换。认链接、读文件和它同时跑，弹出来总共 100 ms 上下（要求 150 ms 内）
  */
 const OPEN_MS = 80
+/** 要弹的时候窗口正失焦（按住 ⌘ 时 CheatSheet 这类软件弹了浮层、切到别的软件）：等它回来多久，过了不弹 */
+const REFOCUS_MS = 1500
 /** 最多套几层 */
 const MAX_DEPTH = 6
 const W = 520
@@ -175,6 +178,8 @@ let px = -1
 let py = -1
 let openT: ReturnType<typeof setTimeout> | undefined
 let openKey = ''
+/** 正等着弹的那个链接（按下 ⌘ 时认出来的）：⌘ 已经松开也接着弹，只要鼠标还在它上面（task-qeodu） */
+let pending: HTMLElement | null = null
 let token = 0
 /** 指着的链接就是中间正开着的那篇、已经闪过了（还停在它上面时不再闪）；移到别的链接上清掉 */
 let hereKey = ''
@@ -205,6 +210,7 @@ function cancelOpen() {
   clearTimeout(openT)
   openT = undefined
   openKey = ''
+  pending = null
   token++
 }
 
@@ -212,6 +218,8 @@ function cancelOpen() {
  * 按着 ⌘ 指着 at：是链接就弹出来（换掉同一层原来那个）。一指上就去认、去读，等的那一下（OPEN_MS）和读文件叠在一起
  */
 function want(at: Element | null) {
+  // 松开了 ⌘（点一下 ⌘ 就松开）：正等着弹的那个链接鼠标还在上面就接着等，移开了才算了（触控板上手指一碰就有一两像素的移动）
+  if (!meta && pending && at && pending.contains(at)) return
   const link = meta ? linkUnder(at) : null
   if (link?.key !== hereKey) hereKey = ''
   if (!link) return cancelOpen()
@@ -223,6 +231,7 @@ function want(at: Element | null) {
   if (openKey === link.key) return
   cancelOpen()
   openKey = link.key
+  pending = link.el
   const my = token
   startTimes()
   const ready = load(link)
@@ -247,9 +256,26 @@ async function readFound(found: Found): Promise<Loaded> {
 }
 
 function show(link: Link, parent: number, got: Loaded) {
+  // 窗口这会儿失焦：等它回来再弹，鼠标还在链接上就照样弹；REFOCUS_MS 没回来算了（⌘Tab 切走了）
+  if (away) {
+    const my = token
+    const back = () => {
+      clearTimeout(giveUp)
+      if (my === token) show(link, parent, got)
+    }
+    const giveUp = setTimeout(() => {
+      backs.delete(back)
+      if (my === token) cancelOpen()
+    }, REFOCUS_MS)
+    backs.add(back)
+    return
+  }
   openT = undefined
   openKey = ''
-  if (!meta || !link.el.isConnected) return
+  pending = null
+  // 不看 ⌘ 还按没按着：按下那一下就定了要弹（点一下 ⌘ 比认链接、读文件快，以前松开就作废，所以时有时无，task-qeodu）；
+  // 这中间按了别的键（⌘S）、按下了鼠标、移开了都已经 cancelOpen
+  if (!link.el.isConnected) return
   const at = under()
   if (!at || !link.el.contains(at)) return
   // 指着的是中间正开着的那篇：那一段看得见就不弹、闪一下（这一层上面原来弹着的收掉）；不在屏上照旧弹浮窗，不挪中间正在读的位置
@@ -260,7 +286,7 @@ function show(link: Link, parent: number, got: Loaded) {
   void here.hover().then((r) => {
     // 回话前已经移开、松了 ⌘、换了一次 ⌘：不弹
     const at = under()
-    if (hereKey !== link.key || !meta || press !== pressed || !link.el.isConnected || !at || !link.el.contains(at)) return
+    if (hereKey !== link.key || press !== pressed || !link.el.isConnected || !at || !link.el.contains(at)) return
     if (r !== 'hidden') return closeFrom(parent + 1)
     hereKey = ''
     mount(link.el, link.key, parent, got, link.label, press)
@@ -397,14 +423,52 @@ function metaClass() {
   for (const l of layers) for (const e of l.el.querySelectorAll('.cm-editor')) e.classList.toggle('cn-meta', meta)
 }
 
+/**
+ * 窗口真失焦了（切到别的软件、别的软件弹了浮层抢走焦点）。焦点进了软件里嵌的小框、右栏网页不算：窗口也收到 blur，但 document.hasFocus() 还是真的。
+ * 窗口回来（focus）、软件窗口或嵌的页面里又收到按键，就是回来了
+ */
+let away = false
+/** 等窗口回来再弹的 */
+const backs = new Set<() => void>()
+function cameBack() {
+  away = false
+  const list = [...backs]
+  backs.clear()
+  for (const f of list) f()
+}
+
+/** 按着 ⌘ 没有：换了才算（窗口的 keydown 和主进程转来的同一下各到一次，只算一次）。松开不收正等着的那个（want 管移开） */
 function setMeta(on: boolean) {
-  if (on === meta) return
+  if (on === meta) return false
   meta = on
   if (on) {
     press++
     hereKey = ''
-  } else cancelOpen()
+  }
   metaClass()
+  return true
+}
+
+/** 按下 ⌘：鼠标底下是链接就去认、去弹（窗口的 keydown、主进程转来的 peek:key 都走这里） */
+function metaDown() {
+  if (setMeta(true)) want(under())
+}
+
+/** 按着 ⌘ 时按了别的键（⌘S、⌘K 这些快捷键）：按的是键，不是要看那一篇。这一次按住 ⌘ 时才弹出来的收掉，之前就开着的留着 */
+function comboKey() {
+  cancelOpen()
+  const mine = layers.findIndex((l) => l.press === press)
+  if (mine >= 0) closeFrom(mine)
+}
+
+/** 嵌的页面里按的键（软件窗口自己收不到的那些）：esc 收最上面一层（浮窗里出的链接卡开着时先收卡，那是它自己的事） */
+function remoteKey(what: 'down' | 'up' | 'key' | 'esc') {
+  cameBack()
+  if (what === 'down') return metaDown()
+  if (what === 'up') return void setMeta(false)
+  if (what === 'key') return comboKey()
+  cancelOpen()
+  if (layers.length && !document.querySelector('.lk-card-host:not([hidden])')) closeFrom(layers.length - 1)
 }
 
 const MODS = new Set(['Meta', 'Control', 'Shift', 'Alt'])
@@ -427,25 +491,24 @@ export function installPeek() {
     },
     true,
   )
+  // 焦点在右栏网页里时窗口收不到按键：主进程转来（main/peek-keys.ts）；嵌的 HTML 小框里的在下面 message 那里
+  ipcOn(window.cn.onPeekKey, 'cn.onPeekKey')(remoteKey)
   window.addEventListener(
     'keydown',
     (e) => {
+      cameBack()
       if (e.key === 'Meta' || e.key === 'Control') {
-        if (e.repeat) return
-        setMeta(true)
-        return want(under())
+        if (!e.repeat) metaDown()
+        return
       }
       if (MODS.has(e.key)) return
-      // ⌘S、⌘K 这些快捷键：按的是键，不是要看那一篇。这一次按住 ⌘ 时才弹出来的收掉，之前就开着的留着
-      cancelOpen()
       if (e.key !== 'Escape') {
-        if (e.metaKey || e.ctrlKey) {
-          const mine = layers.findIndex((l) => l.press === press)
-          if (mine >= 0) closeFrom(mine)
-        }
+        if (e.metaKey || e.ctrlKey) comboKey()
+        else cancelOpen()
         // 按键可能换了标签、关了那一篇：链接没了的收掉
         return followSoon()
       }
+      cancelOpen()
       // esc 收最上面一层；浮窗里出的链接卡开着时先收卡（它们自己接）
       if (!layers.length || document.querySelector('.lk-card-host:not([hidden])')) return
       e.preventDefault()
@@ -461,7 +524,14 @@ export function installPeek() {
     },
     true,
   )
-  window.addEventListener('blur', () => setMeta(false))
+  // 窗口失焦：⌘ 当成松开了（回来以后按没按着，下一次按键、鼠标移动会说）。正等着弹的不作废，show 等窗口回来再弹：
+  // 按住 ⌘ 时 CheatSheet 这类软件弹浮层抢走一下焦点，回来照样弹；⌘Tab 切走了不回来就不弹（task-qeodu）
+  window.addEventListener('blur', () => {
+    setMeta(false)
+    // 焦点进了嵌的小框时 hasFocus 在 blur 之后才变回真：下一轮再看
+    setTimeout(() => (away = !document.hasFocus()))
+  })
+  window.addEventListener('focus', cameBack)
   // 点浮窗外面（空白处、别的地方）：都收；点在第 i 层里：它上面那几层收；点在链接卡上、点在左键点开它的那个链接上（再点一下是收起，click 时管）不算。按下了就不再弹（⌘点是要打开，不是看）
   window.addEventListener(
     'pointerdown',
@@ -478,10 +548,12 @@ export function installPeek() {
     cancelOpen()
     closeFrom(what === 'down' ? 0 : layers.length - 1)
   })
-  // 浮窗里的 HTML 页面（焦点在它里面时软件收不到按键）：它报来的 Esc 收最上面一层（html-nav.ts）
+  // 嵌的 HTML 小框（AI 回答里的图、中间栏的 HTML、笔记里的可视化、浮窗里的 HTML；焦点在它里面时软件收不到按键）：它报来的按键（main/peek-keys.ts 的 KEYS）
   window.addEventListener('message', (e) => {
-    if (!(e.data as { cnEsc?: unknown } | null)?.cnEsc || !layers.length) return
-    if (layers.some((l) => [...l.el.querySelectorAll('iframe')].some((f) => f.contentWindow === e.source))) closeFrom(layers.length - 1)
+    const what = (e.data as { cnKey?: unknown } | null)?.cnKey
+    if (what !== 'down' && what !== 'up' && what !== 'key' && what !== 'esc') return
+    if (![...document.querySelectorAll('iframe')].some((f) => f.contentWindow === e.source)) return
+    remoteKey(what)
   })
   // 浮窗里 ⌘点链接：照旧打开（cite.tsx 接），浮窗跟着收
   window.addEventListener(

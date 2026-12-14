@@ -30,6 +30,7 @@ const SCENE: Record<string, string> = {
   'web-bookmarks-bar': '右栏网页开着',
   'cards-pdf': '读过 PDF（问过 AI）',
   'cards-course': '开着课程首页或读过这门课的 PDF',
+  'ink-text': '中间开着白板看法（App 的 activeMode === \'board\'，task-276m4；⌘K 里真点在 ink-text.spec.ts）',
 }
 
 /**

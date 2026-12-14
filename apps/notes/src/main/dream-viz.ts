@@ -151,10 +151,13 @@ export async function makeDreamViz(o: {
       const c = await o.commit(`梦游：做了可视化「${title}」（${spot.pdf.split('/').pop()!.replace(/\.pdf$/i, '')} 第 ${s.page} 页）`, new Set([rel, spot.note]))
       out.push({
         title,
+        // AI 的一句（task-k0v8u）：就是 AI 给这个网页起的标题（提示词里要它 8 到 16 个字）
+        say: title,
         sub: `新文件 ${rel} · 挂到「${spot.note.split('/').pop()!.replace(/\.md$/, '')}」第 ${s.page} 页`,
         why: `今天在第 ${s.page} 页「${s.title}」问了 ${s.rounds} 轮${againOf(s) ? `，${againOf(s)} 次仍未懂` : ''}。已做成一个可拖动的网页，收下后添加到课程文件夹`,
         commit: c,
         files: [rel, spot.note],
+        vizSrc: { path: spot.pdf, page: s.page, rounds: s.rounds, again: againOf(s) },
         ...(o.by ? { by: o.by } : {}),
         changes: [
           { path: rel, text: `新建，${sizeText(Buffer.byteLength(html))}` },

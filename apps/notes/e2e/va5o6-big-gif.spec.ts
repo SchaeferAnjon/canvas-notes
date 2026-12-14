@@ -17,6 +17,8 @@ const git = (vault: string, ...args: string[]) => execFileSync('git', ['-C', vau
 const toast = (page: Page) => page.getByTestId('toast')
 /** 提示条上的字（不连按钮） */
 const said = (page: Page) => page.getByTestId('toast-text')
+/** 转好了、没转成：后台的事，底栏那一格说（偏好「提示按四类放」，task-vv9nd） */
+const barSaid = (page: Page) => page.getByTestId('toast-bar-text')
 const NOTE = '# 动图\n\n第一段。\n'
 /** 76 帧 640×480 的彩条：25 MB；第二张左上角一块透明，内容不一样 */
 const GIF_A = bigGif({ frames: 76 })
@@ -82,9 +84,9 @@ test('拖进 25 MB 的 GIF：提示大小和估算；「不用」什么都不变
     const before = Number(git(vault, 'rev-list', '--count', 'HEAD'))
     const t0 = Date.now()
     await btn(page, '转换').click()
-    await expect(said(page)).toHaveText(/^已转换为视频：第二张\.mp4 · \d+ KB$/, { timeout: 60_000 })
+    await expect(barSaid(page)).toHaveText(/^已转换为视频：第二张\.mp4 · \d+ KB$/, { timeout: 60_000 })
     console.log(`[转换] 点「转换」到出「已转换」：${((Date.now() - t0) / 1000).toFixed(1)} 秒`)
-    await shotPart(toast(page), 'gif-2-已转换')
+    await shotPart(barSaid(page), 'gif-2-已转换')
     // MP4 出来了；GIF 进了测试的废纸篓；链接换成 MP4
     expect(readFileSync(join(vault, '附件/动图/第二张.mp4')).subarray(4, 8).toString()).toBe('ftyp')
     expect(existsSync(join(vault, '附件/动图/第二张.gif'))).toBe(false)
@@ -140,7 +142,7 @@ test('转换失败（移到废纸篓那一步不成）：说原因，GIF、链�
     const head = git(vault, 'rev-parse', 'HEAD')
     await expect(said(page)).toHaveText(/^「坏的\.gif」25 MB，转成视频约 \d+ KB$/, { timeout: 30_000 })
     await btn(page, '转换').click()
-    await expect(said(page)).toHaveText(/^「坏的\.gif」转换失败：/, { timeout: 60_000 })
+    await expect(barSaid(page)).toHaveText(/^「坏的\.gif」转换失败：/, { timeout: 60_000 })
     expect(readFileSync(join(vault, '坏.md'), 'utf8')).toBe(files['坏.md'])
     expect(existsSync(join(vault, '附件/坏的.gif'))).toBe(true)
     expect(existsSync(join(vault, '附件/坏的.mp4'))).toBe(false)
@@ -179,7 +181,13 @@ test('推送前的大文件提醒里那张 GIF 也带「不用」「转换」；
     await list.locator('li').scrollIntoViewIfNeeded()
     await shotWindow(run, 'gif-5-设置大文件')
     await list.getByRole('button', { name: '转换', exact: true }).click()
-    await expect(said(page)).toHaveText(/^已转换为视频：录屏\.mp4 · \d+ KB$/, { timeout: 60_000 })
+    // 设置开着（盖住了底栏）：照旧弹在设置自己的左栏最下面（同一句、同一个 testId）
+    await expect(barSaid(page)).toHaveText(/^已转换为视频：录屏\.mp4 · \d+ KB$/, { timeout: 60_000 })
+    {
+      const t = (await barSaid(page).boundingBox())!
+      const nav = (await page.locator('.set-back .set-nav').boundingBox())!
+      expect(t.x >= nav.x && t.x + t.width <= nav.x + nav.width).toBe(true)
+    }
     await expect(page.locator('[data-row="largeFiles"]')).toContainText('没有大于 20 MB 的文件')
     await expect.poll(() => readFileSync(join(vault, '推送.md'), 'utf8')).toContain('![录屏](附件/录屏.mp4)')
     expect(existsSync(join(vault, '附件/录屏.gif'))).toBe(false)

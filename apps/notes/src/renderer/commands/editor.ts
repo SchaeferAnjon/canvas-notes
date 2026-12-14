@@ -5,6 +5,7 @@
 import type { EngineId } from '../../shared/agent'
 import type { AiCmd, Builtin } from '../../shared/ai-cmds'
 import type { DistillCommit } from '../../shared/distill'
+import type { DraftInput } from '../../shared/skills'
 
 interface Base {
   /** 谁来做：「Claude Code · Opus 5.5 · High」（影响卡那一格） */
@@ -30,6 +31,14 @@ export type CmdEditorInit =
       example: { title: string; folder: string }
       /** 「再改一次」：已经存过的那一条（名字和设置照它） */
       edit?: AiCmd
+    })
+  | (Base & {
+      /** 存储为技能（task-1n6dq）：回答「⋯」、子 Agent 那一行「⋯」、对话里说「存成技能」——AI 照这段对话起草，预览页里改了再存 */
+      kind: 'skill'
+      source: DraftInput
+      /** 从哪里存的（第二行写「照子 Agent「…」这次的做法起草」或「照这段对话起草」） */
+      from: { agent?: string; place?: { key: string; label: string } }
+      example?: { title: string; folder: string }
     })
   | (Base & { kind: 'new'; example?: { title: string; folder: string } })
   | (Base & { kind: 'edit'; cmd: AiCmd; example?: { title: string; folder: string } })

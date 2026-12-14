@@ -13,8 +13,9 @@ const g = (dir: string, ...args: string[]) => execFileSync('git', ['-C', dir, '-
 
 /** 收件箱都归到剪藏/旅行，名字不改 */
 import { fakeJudge, isJudgePrompt } from '../src/main/dream-judge'
+import { fakeWeek } from '../src/shared/dream-week'
 const ask: Ask = async (_s, prompt) => {
-  if (prompt.startsWith('命令：本周小结')) return '这周在准备冰岛。'
+  if (prompt.startsWith('命令：本周小结')) return fakeWeek(prompt)
   if (isJudgePrompt(prompt)) return fakeJudge(prompt)
   if (prompt.startsWith('命令：归类和改名')) {
     const paths = [...prompt.matchAll(/^路径：(.+)$/gm)].map((m) => m[1]!)

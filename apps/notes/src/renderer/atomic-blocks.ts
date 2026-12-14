@@ -221,7 +221,9 @@ export function cardMarker(view: EditorView, from: number, cls: string): LayerMa
   const pb = parseFloat(cs.paddingBottom) || 0
   // 屏幕上量的换成 layer 里的（doc-zoom.ts）；内边距是放大前的像素，layer 里是屏幕像素，跟着放大
   const r = layerRect(view, el.getBoundingClientRect())
-  return new CardMarker(cls, r.left, r.top + pt * view.scaleY, r.width, r.height - (pt + pb) * view.scaleY, radius)
+  // 图和视频按原比例、不放大（task-1wlgb），常比这一行窄：左右跟着图自己，不铺满整行
+  const media = el.firstElementChild instanceof HTMLImageElement || el.firstElementChild instanceof HTMLVideoElement ? layerRect(view, el.firstElementChild.getBoundingClientRect()) : r
+  return new CardMarker(cls, media.left, r.top + pt * view.scaleY, media.width, r.height - (pt + pb) * view.scaleY, radius)
 }
 
 const selectedLayer = layer({

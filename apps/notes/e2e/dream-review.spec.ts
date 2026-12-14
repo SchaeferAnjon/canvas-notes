@@ -1,6 +1,8 @@
 /**
  * 梦游对照复审（2026-11-24，设计复审没过的 6 条），都是真点：
- * ① 「可以建的词条页」只是提醒、没有提交：中间两篇整篇并排、抬头写两篇名字、提到那个词的段淡底，不按字比、不写「改了 N 处」；
+ * task-k0v8u 起报告照收件箱排：词条那条中间是「预览」（建好的样子），补双链那条正文是改前改后、「完整差异」点开是历史那一套；
+ * 下面 ②③⑥ 的对比在「完整差异」和历史里点收下的那次提交上测。
+ * ① 「可以建的词条页」只是提醒、没有提交：（旧）中间两篇整篇并排 →（新）预览里提到它的几篇各一节，不按字比、不写「改了 N 处」；
  * ② 合一里删掉的行画成文档样子（不露「## 」「**」），历史「文档」看法也一样；
  * ③ 并排两栏同一行两边顶差 ≤ 1px（长文的在 dream-scroll-perf）；
  * ④ 左栏小卡里没有空格的长文件名不撑出横向滚动条；
@@ -13,7 +15,7 @@ import { expect, type Page, test } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { acts, launch, type Running } from './app'
-import { LIST, prepareReview, REVIEW_VAULT } from './fixtures/dream-review'
+import { BOOK, LIST, prepareReview, REVIEW_VAULT } from './fixtures/dream-review'
 
 const DIR = process.env.CN_SHOTS
 const SKINS = (['mint', 'petrol'] as const).filter((s) => !process.env.CN_SHOT_SKIN || process.env.CN_SHOT_SKIN === s)
@@ -89,84 +91,73 @@ for (const skin of SKINS) {
       const item = (s: string) => panel.getByTestId('dream-item').filter({ hasText: s })
       const t = page.locator('[data-testid="dream-tab"]:not([hidden])')
 
-      // ① 词条页那条：两篇整篇并排，抬头两篇名字，提到它的段淡底，没有文件条、没有「改了 N 处」、没有红绿
+      // ① 词条页那条（task-k0v8u 照收件箱）：中间是「预览」，建好的样子：标题、AI 一句、提到它的三篇各一节；没有文件条、没有「改了 N 处」、没有红绿
       await item('《动手学深度学习》').click()
-      const cols = t.getByTestId('dream-cols')
-      await expect(cols).toContainText('YitingWei_2026_J52_SAGE_stress_workload_JBHI_reading_notes_v3_final')
-      await expect(cols).toContainText('学习笔记：动手学深度学习')
+      const pv = t.getByTestId('dream-entry-preview')
+      await expect(pv.locator('.pt')).toHaveText('《动手学深度学习》')
+      await expect(pv.locator('h2')).toHaveText([/^YitingWei_2026_J52_SAGE_stress_workload_JBHI_reading_notes_v3_final/, /^学习笔记：动手学深度学习/, /^深度学习入门书单/])
       await expect(t.getByTestId('dream-fbar')).toHaveCount(0)
       await expect(t).not.toContainText(/改了\s*\d+\s*处/)
       await expect(t.locator('.cm-changedLine, .cm-changedText, .cm-deletedChunk')).toHaveCount(0)
-      const rows = t.locator('.dt-rows > .dt-cell')
-      await expect(rows).toHaveCount(2)
-      await expect(rows.nth(0).locator('.dv-mark').first()).toBeVisible()
-      await expect(rows.nth(1).locator('.dv-mark').first()).toBeVisible()
-      // 淡底的就是提到那个词的段
-      for (const k of [0, 1]) for (const m of await rows.nth(k).locator('.cm-line.dv-mark').allTextContents()) expect(m).toContain('动手学深度学习')
-      await expect(t.locator('.dt-same')).toHaveText('浅色底的几段都提到《动手学深度学习》。')
-      // 说明在两列抬头下面第一行（第一屏就看得到）；抬头的按钮只写「打开」
-      await expect(t.locator('.dt-same')).toBeInViewport()
-      await expect(cols.getByRole('button')).toHaveText(['打开', '打开'])
-      // 提到它的三篇：中间一排，点第三篇右边换成它；小卡里一篇一行，点了一样换
-      const chips = t.getByTestId('dream-mentions').getByRole('tab')
-      await expect(chips).toHaveText(['YitingWei_2026_J52_SAGE_stress_workload_JBHI_reading_notes_v3_final', '学习笔记：动手学深度学习', '深度学习入门书单'])
-      await chips.nth(2).click()
-      await expect(cols.locator('b')).toHaveText(['YitingWei_2026_J52_SAGE_stress_workload_JBHI_reading_notes_v3_final', '深度学习入门书单'])
-      await expect(chips.nth(2)).toHaveAttribute('aria-selected', 'true')
-      await expect(chips.nth(1)).toHaveAttribute('aria-selected', 'false')
-      const rowsInCard = panel.getByTestId('dream-mention')
-      await expect(rowsInCard).toHaveCount(3)
-      await expect(rowsInCard.nth(2)).toHaveClass(/\bon\b/)
-      await rowsInCard.nth(1).click()
-      await expect(cols.locator('b')).toHaveText(['YitingWei_2026_J52_SAGE_stress_workload_JBHI_reading_notes_v3_final', '学习笔记：动手学深度学习'])
-      await expect(rowsInCard.nth(1)).toHaveClass(/\bon\b/)
-      // ⑤ 中间和小卡都是「建词条页 · 不要」，中间没有「知道了」；小卡里没有「为什么」那段
+      // ⑤ 和别的条目同一套收不收：丢掉（无边框）在左、创建词条在右，实心；没有「知道了」；左栏没有展开小卡；AI 一句在正文里
       const head = t.getByTestId('dream-head')
-      // 和别的条目同一套收不收：不要（无边框）在左、建词条页在右，中间实心、小卡描边
-      await expect(head.getByTestId('dream-head-entry').getByRole('button')).toHaveText(['丢掉', '建词条页'])
-      await expect(head.getByTestId('dream-head-entry').locator('[data-act="accept"]')).toHaveClass(/solid/)
-      await expect(panel.getByTestId('dream-panel-entry').locator('[data-act="accept"]')).toHaveClass(/out/)
-      await expect(head.getByRole('button', { name: '好' })).toHaveCount(0)
-      const card = panel.getByTestId('dream-detail')
-      await expect(card.getByRole('button', { name: '建词条页' })).toBeVisible()
-      await expect(card.getByRole('button', { name: '丢掉' })).toBeVisible()
-      await expect(head.getByTestId('dream-why')).toContainText('点「建词条页」才建')
-      await expect(card).not.toContainText('点「建词条页」才建')
-      // ④ 小卡里长文件名折行，左栏没有横向滚动条
-      await expect(card.locator('.dentry')).toContainText('YitingWei_2026_J52_SAGE')
+      await expect(head.getByTestId('dream-change-bar').getByRole('button')).toHaveText(['丢掉', '创建词条'])
+      await expect(head.getByTestId('dream-change-bar').locator('[data-act="accept"]')).toHaveClass(/solid/)
+      await expect(head.getByRole('button', { name: '知道了' })).toHaveCount(0)
+      await expect(panel.getByTestId('dream-detail')).toHaveCount(0)
+      await expect(t.getByTestId('dream-ai').first()).toContainText('点「建词条页」才建')
+      // ④ 左栏长名字不撑出横向滚动条
       const over = await panel.locator('.dlist').evaluate((el) => el.scrollWidth - el.clientWidth)
       expect(over).toBeLessThanOrEqual(0)
-      await shot(run, `01-词条页并排-${skin}`)
+      await shot(run, `01-词条预览-${skin}`)
 
-      // ⑥ 补双链那条（真有提交）：两列抬头的字和文件条图标左边齐；③ 两栏对齐
+      // 补双链那条（真有提交）：正文是改前改后，「完整差异」点开是历史那一套（合一）
       await item('卷积神经网络').click()
+      await expect(t.getByTestId('dream-own')).toBeVisible()
+      await expect(t.getByTestId('dream-own').locator('.new u').first()).toBeVisible()
+      await t.getByTestId('dream-whole').click()
+      const whole = t.getByTestId('dream-whole-diff')
+      // 「完整差异」照历史那一套记着的看法（默认并排）；差异头上换成合一
+      await t.getByTestId('dream-diff-tools').getByRole('tab', { name: '合一' }).click()
+      // ② 合一：删掉的标题、整段画成文档样子（标题是标题，不露「## 」「**」），删掉的字照旧深红
+      await expect(whole.locator('.cm-deletedChunk').first()).toBeVisible()
+      await expect(whole.locator('.cm-deletedChunk .dv-deldoc').first()).toBeVisible()
+      await expect(whole.locator('.cm-deletedChunk .cm-h2').filter({ hasText: '读到哪了' })).toBeVisible()
+      for (const s of await whole.locator('.cm-deletedChunk').allInnerTexts()) {
+        expect(s).not.toMatch(/^#+ /m)
+        expect(s).not.toContain('**')
+      }
+      await shot(run, `02-补双链完整差异-${skin}`)
+      // 换回并排（看法记着，下面历史里那一次照并排看）
+      await t.getByTestId('dream-diff-tools').getByRole('tab', { name: '并排' }).click()
+
+      // 收下它，历史里点这次提交：照旧是对比（文件条、两列），⑥ 两列抬头的字和文件条图标左边齐；③ 并排两栏对齐
+      await head.getByRole('button', { name: '收下', exact: true }).click()
+      await expect(panel.getByTestId('dream-done-head')).toHaveText('已处理 · 1')
+      await page.keyboard.press('Meta+y')
+      const hist0 = page.getByRole('complementary', { name: '历史' })
+      await hist0.locator('.commit, [data-testid="commit"]').first().click()
+      await hist0.getByText(BOOK.split('/').pop()!.replace(/\.md$/, '')).first().click()
+      await expect(t.getByTestId('dream-hist')).toBeVisible()
+      // 收起历史栏：中间宽回 900 以上，照旧并排
+      await page.keyboard.press('Meta+y')
+      await expect(hist0).toHaveCount(0)
       await expect(t.getByTestId('dream-fbar')).toContainText('学习笔记：动手学深度学习')
       await expect(acts(page).getByRole('tab', { name: '并排' })).toHaveAttribute('aria-selected', 'true')
       await expect(t.locator('.cm-merge-b .cm-changedLine').first()).toBeVisible()
       await page.waitForTimeout(300)
       const x = await headLefts(page)
       expect(Math.abs(x.cols - x.icon), JSON.stringify(x)).toBeLessThanOrEqual(1)
-      // 文件条「课程」和「· 改了3处」之间就是 8 的间距（以前「在哪」最窄 40，短的后面空出一截）
-      const gapDir = await t.getByTestId('dream-fbar').evaluate((el) => el.querySelector('.say')!.getBoundingClientRect().left - el.querySelector('.dir')!.getBoundingClientRect().right)
-      expect(gapDir).toBeLessThanOrEqual(9)
       const gap = await alignGap(page)
       expect(gap.pairs).toBeGreaterThan(3)
       expect(gap.worst).toBeLessThanOrEqual(1)
-      await shot(run, `02-补双链并排-${skin}`)
+      await shot(run, `03-历史里收下那次并排-${skin}`)
 
-      // ② 合一：删掉的标题、整段画成文档样子（标题是标题，不露「## 」「**」），删掉的字照旧深红
+      // ② 合一：删掉的那几行一样是文档样子
       await acts(page).getByRole('tab', { name: '合一' }).click()
-      const del = t.locator('.cm-deletedChunk')
-      await expect(del.first()).toBeVisible()
       await expect(t.locator('.cm-deletedChunk .dv-deldoc').first()).toBeVisible()
       await expect(t.locator('.cm-deletedChunk .cm-h2').filter({ hasText: '第 6 章 · 卷积' })).toBeVisible()
-      await expect(t.locator('.cm-deletedChunk .cm-h2').filter({ hasText: '读到哪了' })).toBeVisible()
-      for (const s of await del.allInnerTexts()) {
-        expect(s).not.toMatch(/^#+ /m)
-        expect(s).not.toContain('**')
-      }
       await expect(t.locator('.cm-deletedChunk .cm-deletedText').first()).toBeVisible()
-      await shot(run, `03-补双链合一-${skin}`)
 
       // 中间窄于 900：自动合一，删掉的那几行一样是文档样子
       await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1180, 900))
@@ -178,7 +169,8 @@ for (const skin of SKINS) {
 
       // ② 历史「文档」看法合一：书单那次提交，删掉的一级标题、整行也是文档样子
       await page.keyboard.press('Meta+y')
-      const hist = page.getByRole('complementary', { name: '历史' })
+      const hist = hist0
+      await expect(hist).toBeVisible()
       await hist.locator('.commit, [data-testid="commit"]').filter({ hasText: '书单换成 2026 版' }).first().click()
       await hist.getByText(LIST.split('/').pop()!.replace(/\.md$/, '')).first().click()
       const dv = page.locator('[data-testid="diff-tab"]:not([hidden])')
@@ -195,13 +187,15 @@ for (const skin of SKINS) {
       await acts(page).getByRole('tab', { name: '文档' }).click()
       await shot(run, `05-历史文档合一-${skin}`)
 
-      // ⑤ 回到词条页那条，中间点「不要」：两边一起变成已丢掉；撤回回来（放最后：底栏的提示不进上面的图）
+      // ⑤ 回到词条页那条，中间点「丢掉」：头上变成已丢掉，左栏收进「已处理」；撤回回来（放最后：底栏的提示不进上面的图）
       await item('《动手学深度学习》').click()
       await head.getByRole('button', { name: '丢掉' }).click()
-      await expect(card.getByTestId('dream-state')).toContainText('已丢掉')
-      await expect(head.locator('.chip-drop')).toHaveText('已丢掉')
-      await card.getByRole('button', { name: '撤销' }).click()
-      await expect(head.getByTestId('dream-head-entry')).toBeVisible()
+      await expect(head.getByTestId('dream-state')).toContainText('已丢掉')
+      await expect(item('《动手学深度学习》')).toHaveCount(0)
+      await expect(panel.getByTestId('dream-done-head')).toHaveText('已处理 · 2')
+      await head.getByRole('button', { name: '撤销' }).click()
+      await expect(head.getByTestId('dream-change-bar')).toBeVisible()
+      await expect(item('《动手学深度学习》')).toHaveCount(1)
     } finally {
       await run.close()
     }

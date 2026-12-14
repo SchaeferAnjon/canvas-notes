@@ -25,10 +25,12 @@ describe('梦游的设置', () => {
       idleMinutes: 15,
       gapHours: 20,
       waitReport: true,
-      steps: { file: true, rename: true, link: true, week: true, viz: true, attach: true, dup: true, video: true, broken: true },
+      // task-k0v8u：检查冲突默认开，一晚最多 5 件
+      steps: { file: true, rename: true, link: true, week: true, viz: true, attach: true, dup: true, video: true, broken: true, clash: true },
       linkMax: 30,
       vizMax: 3,
       dupMax: 20,
+      clashMax: 5,
       folders: ['收件箱', '阅读', '剪藏', '周记'],
       autoTake: false,
       // task-h7oy8：判断默认走订阅里的 Sonnet · Medium（真库评测推荐），每晚最多判 500 篇
@@ -94,10 +96,11 @@ describe('梦游的设置', () => {
   })
 
   it('正在梦游那句只说开着的；全开时和以前一字不差', () => {
-    expect(dreamDoes(DEFAULT_DREAM)).toBe('整理收件箱、补双链、找重复、写本周小结')
-    expect(dreamDoes(patchDream(DEFAULT_DREAM, { steps: { link: false, week: false } }))).toBe('整理收件箱、找重复')
-    expect(dreamDoes(patchDream(DEFAULT_DREAM, { steps: { file: false } }))).toBe('重命名收件箱笔记、补双链、找重复、写本周小结')
-    expect(dreamDoes(patchDream(DEFAULT_DREAM, { folders: ['剪藏'] }))).toBe('补双链、找重复')
+    // task-k0v8u 加了「检查冲突」（首页卡片照 demo：读取 · 查找链接 · 检查冲突 · 写入梦游分支，那句由界面线改）
+    expect(dreamDoes(DEFAULT_DREAM)).toBe('整理收件箱、补双链、找重复、检查冲突、写本周小结')
+    expect(dreamDoes(patchDream(DEFAULT_DREAM, { steps: { link: false, week: false, clash: false } }))).toBe('整理收件箱、找重复')
+    expect(dreamDoes(patchDream(DEFAULT_DREAM, { steps: { file: false } }))).toBe('重命名收件箱笔记、补双链、找重复、检查冲突、写本周小结')
+    expect(dreamDoes(patchDream(DEFAULT_DREAM, { folders: ['剪藏'] }))).toBe('补双链、找重复、检查冲突')
   })
 })
 
@@ -122,12 +125,15 @@ const sec = (page: number, title: string, rounds: number, failed: number): AskSe
 
 /** 假 AI：收件箱都归到剪藏/旅行，「冰洞」顺手改名「冰洞攻略」；只改名时也给它起这个名字；可视化、小结给固定的 */
 import { fakeJudge, isJudgePrompt } from '../src/main/dream-judge'
+import { fakeWeek } from '../src/shared/dream-week'
 const prompts: string[] = []
 const fakeAsk: Ask = async (_s, prompt) => {
   prompts.push(prompt)
-  if (prompt.startsWith('命令：本周小结')) return '这周在准备冰岛。'
+  if (prompt.startsWith('命令：本周小结')) return fakeWeek(prompt)
   if (isJudgePrompt(prompt)) return fakeJudge(prompt)
   if (isWikiPrompt(prompt)) return '```json\n[]\n```'
+  // 检查冲突、排时间线（task-k0v8u）：这些测试测的是别的事，一件都不出
+  if (/^命令：(检查冲突|排时间线)/.test(prompt)) return '```json\n[]\n```'
   if (prompt.startsWith('命令：梦游可视化')) {
     const page = /第 (\d+) 页/.exec(prompt)![1]
     return `\`\`\`html\n<!doctype html><html><head><title>第 ${page} 页 · 拖一拖</title></head><body><input type="range"></body></html>\n\`\`\``
@@ -315,7 +321,7 @@ describe('梦游报告摘要：按真改动说动了哪些正文', { timeout: 60
     expect(bodyEdits([])).toBeNull()
     // 只挪不改字、只提醒、新建小结：都不算动正文
     expect(bodyEdits([item('file', { move: { from: '收件箱/a.md', to: '剪藏/a.md' } }), item('dup', { commit: null }), item('week')])).toBeNull()
-    expect(bodyEdits([item('link'), item('link')])).toBe('补了2处双链（原句里的字变成链接，没有合适的字才在末尾加一行）')
+    expect(bodyEdits([item('link'), item('link')])).toBe('补了 2 处双链（原句里的字变成链接，没有合适的字才在末尾加一行）')
     expect(
       bodyEdits([
         item('viz'),
@@ -323,7 +329,7 @@ describe('梦游报告摘要：按真改动说动了哪些正文', { timeout: 60
         item('file', { edits: { self: true, others: 1 } }),
         item('file', { edits: { self: false, others: 2 } }),
       ]),
-    ).toBe('做了1个可视化（嵌在 PDF 阅读笔记对应段落末尾）；移动旧图片，更新了 2 篇中的图片链接；归类和重命名时1篇里的标题或相对链接跟着改、3篇别的笔记里的[[旧名]]跟着换')
+    ).toBe('做了 1 个可视化（嵌在 PDF 阅读笔记对应段落末尾）；移动旧图片，更新了 2 篇中的图片链接；归类和重命名时 1 篇里的标题或相对链接跟着改、3 篇别的笔记里的[[旧名]]跟着换')
   })
 
   it('归类改名时记下正文真改了的：这篇的标题、别的笔记里的 [[旧名]]；只挪不改字的不记', async () => {
@@ -337,6 +343,6 @@ describe('梦游报告摘要：按真改动说动了哪些正文', { timeout: 60
     expect(ice.edits).toEqual({ self: true, others: 1 })
     const ji = r.items.find((i) => i.move?.from === '收件箱/极光.md')!
     expect(ji.edits).toBeUndefined()
-    expect(bodyEdits(r.items)).toBe('归类和重命名时1篇里的标题或相对链接跟着改、1篇别的笔记里的[[旧名]]跟着换')
+    expect(bodyEdits(r.items)).toBe('归类和重命名时 1 篇里的标题或相对链接跟着改、1 篇别的笔记里的[[旧名]]跟着换')
   })
 })

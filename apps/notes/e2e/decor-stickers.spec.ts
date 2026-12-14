@@ -194,7 +194,7 @@ test('透明图贴纸：访达拖进透明 PNG 成贴纸、不透明的成图片
     const d = diff(BOARD, f.md())
     expect(d.removed).toEqual([])
     expect(d.added.length).toBe(2)
-    expect(d.added[0]).toMatch(/^<!-- card id=d1 x=\d+ y=\d+ -->$/)
+    expect(d.added[0]).toMatch(/^<!-- card id=d1 x=\d+ y=\d+ free=1 -->$/)
     expect(d.added[1]).toMatch(/^!\[手环[^\]]*\]\(附件\/11\.24%20组会准备\/手环.*\.png\)$|^!\[手环[^\]]*\]\(<?附件\/11\.24 组会准备\/手环.*\.png>?\)$/)
     await page.keyboard.press('Meta+z')
     await expect.poll(f.ink).toBe(ink1)

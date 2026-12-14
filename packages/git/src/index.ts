@@ -1165,6 +1165,8 @@ function internalSay(f: FileStatus): string {
   if (p === '.canvas-notes/首页.json') return '修改首页'
   if (p === '.canvas-notes/anki.json') return '记录送进 Anki 的疑惑'
   if (p.startsWith('.canvas-notes/对话/')) return '保存 AI 对话'
+  if (p === '.canvas-notes/梦游/时间线.json') return '更新梦游时间线'
+  if (p === '.canvas-notes/梦游/待定.json') return '更新梦游待定'
   if (p.startsWith('.canvas-notes/字幕/')) return '保存字幕'
   if (p.startsWith('.canvas-tasks/提醒/')) return '记录提醒'
   if (p.startsWith('.canvas-feeds/')) return '同步订阅和已读'

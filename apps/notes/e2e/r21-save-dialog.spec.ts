@@ -8,7 +8,8 @@
  * CN_SHOTS=目录 时另截并排对照用的整窗图（CN_SHOT_TONE=dark 截深湖）。
  */
 import { expect, type Locator, type Page, test } from '@playwright/test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { parseSkillMd } from '../src/shared/skills'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { launch, openAi, pane, rail, type Running, tabOn, sendButton } from './app'
@@ -118,13 +119,32 @@ const look = (vault: string) => {
 }
 
 const chat = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
-const dlg = (page: Page) => page.getByRole('dialog', { name: /^(存储为命令|新建 AI 命令|改这条命令|复制「.*」后编辑)$/ })
+const dlg = (page: Page) => page.getByRole('dialog', { name: /^(存储为技能|新建技能|编辑技能|改这条命令|复制「.*」后编辑)$/ })
 const pal = (page: Page) => page.getByRole('dialog', { name: '搜索和命令' })
 const palRow = (page: Page, name: string) => pal(page).locator('.pal-row').filter({ has: page.locator('.nm', { hasText: new RegExp(`^${name}$`) }) }).first()
 const palSec = (page: Page, name: string) => pal(page).locator('.pal-sec').filter({ has: page.locator('.pal-g', { hasText: new RegExp(`^${name}$`) }) })
 const palMenu = (page: Page) => page.getByRole('menu').filter({ has: page.locator('.pal-mhead') })
 const cmdsFile = (run: Running) => join(run.vault, '.canvas-notes/命令.json')
 const cmdsJson = (run: Running) => JSON.parse(readFileSync(cmdsFile(run), 'utf8')) as { own?: Record<string, unknown>[]; keys?: Record<string, string> }
+/**
+ * 存在库里的都存成技能（和我的命令合成一套，task-1n6dq）：照显示的名字找库里 .claude/skills/<slug>/SKILL.md，
+ * 读成和以前命令.json 那一条差不多的样子（规矩、在哪能用、写到哪、交给 AI 的步骤）
+ */
+function skillByName(run: Running, name: string) {
+  const dir = join(run.vault, '.claude/skills')
+  if (!existsSync(dir)) return undefined
+  for (const slug of readdirSync(dir)) {
+    const f = join(dir, slug, 'SKILL.md')
+    if (!existsSync(f)) continue
+    const s = parseSkillMd(slug, readFileSync(f, 'utf8'))
+    if (s?.name !== name) continue
+    const off = new Set(s.meta.off ?? [])
+    const all = [...s.steps, ...(s.meta.off ?? [])]
+    const order = s.meta.order?.length ? s.meta.order : all
+    return { id: s.meta.id, slug, where: s.meta.where, write: s.meta.write, from: s.meta.from, version: s.version, rules: order.map((t) => ({ t, ...(off.has(t) ? { off: true } : {}) })), target: s.steps.map((x, i) => `${i + 1}. ${x}`).join('\n') }
+  }
+  return undefined
+}
 const localJson = (run: Running) => JSON.parse(readFileSync(join(run.userData, 'ai', 'commands.json'), 'utf8')) as { own: Record<string, unknown>[] }
 const box = async (l: Locator) => (await l.boundingBox())!
 const rule = (page: Page, i: number) => dlg(page).locator('.sc-rule').nth(i)
@@ -186,7 +206,7 @@ async function fourRounds(page: Page) {
   await expect(chat(page).getByTestId('ai-msg')).toHaveCount(5)
   // 答完才出的这一行：停在最底下的对话跟着滚到它，整行看得见（不用自己往下滚）
   await expect(chat(page).getByTestId('cmd-saverow')).toBeInViewport({ ratio: 1 })
-  await chat(page).getByTestId('cmd-saverow').getByRole('button', { name: '存储为命令' }).click()
+  await chat(page).getByTestId('cmd-saverow').getByRole('button', { name: '存储为技能' }).click()
   await expect(dlg(page)).toBeVisible()
 }
 
@@ -199,7 +219,7 @@ test('存储为命令：打开就问 AI 比对，三种对照、指一条亮出�
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 887))
     await fourRounds(page)
     const d = dlg(page)
-    await expect(d.locator('.sc-head .tt')).toHaveText('存储为命令')
+    await expect(d.locator('.sc-head .tt')).toHaveText('存储为技能')
     await expect(d.locator('.sc-head .st')).toHaveText('根据「学习笔记」4 轮之前和当前的内容，推断所需的规则')
     // 规矩是 AI 比对出来的：比完 6 条（5 条照改前改后 + 只改这一篇照提交），名字照 AI 起的
     await expect(d.locator('.sc-rule')).toHaveCount(6, { timeout: 20_000 })
@@ -216,7 +236,7 @@ test('存储为命令：打开就问 AI 比对，三种对照、指一条亮出�
     await expect(d.locator('.sc-said')).toHaveText('没算进去的话：「继续」「我没看到你改动啊 你是怎么改的?」')
     await expect(d.locator('.sc-said')).toHaveAttribute('title', '已说明但结果中未体现的，未计入：「继续」「我没看到你改动啊 你是怎么改的?」')
     await expect(d.getByRole('textbox', { name: '名字' })).toHaveValue('整理成通顺笔记')
-    await expect(foot(page)).toHaveText('勾着的 6 条会写成命令的说明')
+    await expect(foot(page)).toHaveText('勾着的 6 步会写进 SKILL.md')
 
     // 尺寸（1440 × 887）：弹窗 1160 × 816、离顶 44，头 52，对照工具条 44，右栏 452，底栏 56，影响卡文件树 330 + 六格三列
     const D = await box(d)
@@ -230,6 +250,9 @@ test('存储为命令：打开就问 AI 比对，三种对照、指一条亮出�
     expect(await d.locator('.sc-facts').evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').length)).toBe(3)
     expect(await d.locator('.sc-frow').evaluateAll((rows) => rows.map((r) => [r.querySelector('label')!.textContent, Math.round(r.getBoundingClientRect().height), Math.round(r.querySelector('.ctl')!.getBoundingClientRect().x - r.getBoundingClientRect().x)]))).toEqual([
       ['名字', 32, 76],
+      // task-1n6dq：存在库里的都存成技能，多两行「文件夹名」（框 + 一行说明）、「何时用」（三行的框）
+      ['文件夹名', 68, 76],
+      ['何时用', 67, 76],
       // task-26nz7：「在哪能用」多了 PDF、HTML 两颗（放上选中小条时用），折成两行；多一行「选中小条」
       ['适用位置', 52, 76],
       ['写到哪', 32, 76],
@@ -340,7 +363,7 @@ test('存储为命令：打开就问 AI 比对，三种对照、指一条亮出�
     await rule(page, 3).getByRole('checkbox').click()
     await expect(rule(page, 3)).toHaveClass(/off/)
     await expect(rule(page, 3).locator('.re')).toHaveText('依据：引文从 3 段变成 1 段，多了 2 段自己的话 · 不写进去')
-    await expect(foot(page)).toHaveText('勾着的 5 条会写成命令的说明')
+    await expect(foot(page)).toHaveText('勾着的 5 步会写进 SKILL.md')
 
     // 笔改字：回车收下
     await rule(page, 1).hover()
@@ -431,19 +454,19 @@ test('存储为命令：打开就问 AI 比对，三种对照、指一条亮出�
     await expect(rule(page, 0).locator('.rt')).toHaveText('按书的章节分节，每节一个「##」小标题')
     await expect(dlg(page)).toBeVisible()
 
-    // ⌘↵ 存好：命令.json 里有这一条（kind ai、规矩、在哪能用、写到哪）
+    // ⌘↵ 存好：存成技能（库里 .claude/skills/tidy-into-notes/SKILL.md，文件夹名是 AI 起的；和我的命令合成一套，task-1n6dq），命令.json 里没有它
     await page.keyboard.press('Meta+Enter')
     await expect(dlg(page)).toHaveCount(0)
-    await expect(page.locator('.toast-cn')).toContainText('已保存：/整理成通顺笔记 · 位于 / 菜单和 ⌘K 的「让 AI 做」中')
-    await expect.poll(() => existsSync(cmdsFile(run))).toBe(true)
-    const own = cmdsJson(run).own!.find((o) => o.name === '整理成通顺笔记')!
+    await expect(page.locator('.toast-cn')).toContainText('已保存技能「整理成通顺笔记」 · 打 / 或在 ⌘K 中使用')
+    await expect.poll(() => !!skillByName(run, '整理成通顺笔记')).toBe(true)
+    const own = skillByName(run, '整理成通顺笔记')!
     expect(own).toMatchObject({
-      kind: 'ai',
+      slug: 'tidy-into-notes',
       where: ['doc'],
       write: 'inplace',
-      desc: '按「学习笔记」4 轮前后的对比提炼，每次先预览',
       from: { path: NOTE, title: '学习笔记', rounds: 4 },
     })
+    expect(existsSync(cmdsFile(run)) ? (cmdsJson(run).own ?? []).filter((o) => o.name === '整理成通顺笔记') : []).toEqual([])
     expect((own.rules as { t: string; off?: boolean }[]).map((r) => [r.t, !!r.off])).toEqual([
       ['按书的章节分节，每节一个「##」小标题', false],
       ['同一个出处只写一次，放在节头（节头写书名和节号）', false],
@@ -454,7 +477,7 @@ test('存储为命令：打开就问 AI 比对，三种对照、指一条亮出�
     ])
     expect(own.target).toBe('1. 按书的章节分节，每节一个「##」小标题\n2. 同一个出处只写一次，放在节头（节头写书名和节号）\n3. 图里的内容写成文字：表格写成表格；原图留在附件里\n4. 问答保留原样\n5. 只改这一篇：不新建、不挪、不删别的文件')
     // AI 面板里换成「存成了」；再改一次：名字和设置照存好的
-    await expect(chat(page).getByTestId('cmd-saved')).toContainText('已保存为 /整理成通顺笔记')
+    await expect(chat(page).getByTestId('cmd-saved')).toContainText('已保存为技能 /整理成通顺笔记')
     await chat(page).getByRole('button', { name: '再改一次' }).click()
     await expect(dlg(page)).toBeVisible()
     await expect(dlg(page).getByRole('textbox', { name: '名字' })).toHaveValue('整理成通顺笔记')
@@ -475,7 +498,8 @@ test('存储为命令：打开就问 AI 比对，三种对照、指一条亮出�
     await page.keyboard.press('Alt+Meta+KeyT')
     await page.keyboard.press('Enter')
     await expect(r.locator('kbd')).toHaveText('⌥⌘T')
-    await expect.poll(() => cmdsJson(run).keys?.[own.id as string]).toBe('⌥⌘T')
+    // 技能不在命令.json 的 own 里：这是第一次写命令.json（快捷键记在 keys），排队写，多等一会儿
+    await expect.poll(() => (existsSync(cmdsFile(run)) ? cmdsJson(run).keys?.[own.id as string] : undefined), { timeout: 15_000 }).toBe('⌥⌘T')
     await page.keyboard.press('Escape')
     await expect(pal(page)).toHaveCount(0)
     // 按快捷键：交给 AI 对话跑 /整理成通顺笔记
@@ -502,7 +526,7 @@ test('在书摘上存储为命令：影响卡拿正在看的这一篇举例（�
     await openDoc(page, BOOK)
     await openAi(page)
     await send(page, '再续写一点评价')
-    await chat(page).getByTestId('cmd-saverow').getByRole('button', { name: '存储为命令' }).click()
+    await chat(page).getByTestId('cmd-saverow').getByRole('button', { name: '存储为技能' }).click()
     const d = dlg(page)
     await expect(d.locator('.sc-rule').first()).toBeVisible({ timeout: 20_000 })
     await d.getByRole('textbox', { name: '名字' }).fill('续写书摘评价')
@@ -534,7 +558,7 @@ test('⌘K「新建命令…」选「让 AI 做一件事」：关上 ⌘K 开那
     await card.click()
     await expect(pal(page)).toHaveCount(0)
     const d = dlg(page)
-    await expect(d.locator('.sc-head .tt')).toHaveText('新建 AI 命令')
+    await expect(d.locator('.sc-head .tt')).toHaveText('新建技能')
     await expect(d.locator('.sc-head .st')).toHaveText('从头写一条，没有对话就没有左边对照，只填规矩')
     await expect(d.locator('.sc-cmp')).toHaveCount(0)
     await expect(foot(page)).toHaveText('先写一条规矩')
@@ -550,7 +574,7 @@ test('⌘K「新建命令…」选「让 AI 做一件事」：关上 ⌘K 开那
     await expect(add).toHaveValue('')
     await expect(foot(page)).toHaveText('名字空着')
     await d.getByRole('textbox', { name: '名字' }).fill('排成计划')
-    await expect(foot(page)).toHaveText('勾着的 2 条会写成命令的说明')
+    await expect(foot(page)).toHaveText('勾着的 2 步会写进 SKILL.md')
     // 举例用开着的那一篇
     await expect(d.locator('.sc-imp .ih .x')).toHaveText('拿「第2讲 预备知识」举例：下次在它上面打 /排成计划 会这样；在别的笔记上打，就换成那一篇')
     // 宽度按内容收窄：880；影响卡六格两列
@@ -559,9 +583,8 @@ test('⌘K「新建命令…」选「让 AI 做一件事」：关上 ⌘K 开那
     await shot(run, 'new')
     await d.getByRole('button', { name: '保存' }).click()
     await expect(d).toHaveCount(0)
-    await expect(page.locator('.toast-cn')).toContainText('已保存：/排成计划 · 位于 / 菜单和 ⌘K 的「让 AI 做」中')
-    await expect.poll(() => cmdsJson(run).own?.find((o) => o.name === '排成计划')).toMatchObject({
-      kind: 'ai',
+    await expect(page.locator('.toast-cn')).toContainText('已保存技能「排成计划」 · 打 / 或在 ⌘K 中使用')
+    await expect.poll(() => skillByName(run, '排成计划')).toMatchObject({
       rules: [{ t: '按这周、下周、以后分三节' }, { t: '每节只列标题，不写正文' }],
       where: ['doc'],
       write: 'inplace',
@@ -573,12 +596,12 @@ test('⌘K「新建命令…」选「让 AI 做一件事」：关上 ⌘K 开那
     await palRow(page, '排成计划').click({ button: 'right' })
     await palMenu(page).getByRole('menuitem', { name: '改这条命令…' }).click()
     await expect(pal(page)).toHaveCount(0)
-    await expect(d.locator('.sc-head .tt')).toHaveText('改这条命令')
+    await expect(d.locator('.sc-head .tt')).toHaveText('编辑技能')
     await expect(d.getByRole('textbox', { name: '名字' })).toHaveValue('排成计划')
     await expect(d.locator('.sc-rule .rt')).toHaveText(['按这周、下周、以后分三节', '每节只列标题，不写正文'])
     await d.getByRole('checkbox', { name: '白板' }).click()
     await d.getByRole('button', { name: '保存' }).click()
-    await expect.poll(() => cmdsJson(run).own?.filter((o) => o.name === '排成计划').map((o) => o.where)).toEqual([['doc', 'board']])
+    await expect.poll(() => skillByName(run, '排成计划')?.where).toEqual(['doc', 'board'])
   } finally {
     await run.close()
   }
@@ -593,7 +616,7 @@ test('仅限本机：不进命令.json，⌘K「让 AI 做」里照样有、能�
     await pal(page).getByRole('form', { name: '新建命令' }).getByRole('radio', { name: /让 AI 做一件事/ }).click()
     const d = dlg(page)
     // 没开着笔记：举例写「这一篇」
-    await expect(d.locator('.sc-imp .ih .x')).toHaveText('拿「这一篇」举例：下次在它上面打 /我的命令 会这样；在别的笔记上打，就换成那一篇')
+    await expect(d.locator('.sc-imp .ih .x')).toHaveText('拿「这一篇」举例：下次在它上面打 /新技能 会这样；在别的笔记上打，就换成那一篇')
     await d.getByRole('textbox', { name: '添加一条规矩' }).fill('只回答，不改文件')
     await d.getByRole('textbox', { name: '添加一条规矩' }).press('Enter')
     await d.getByRole('textbox', { name: '名字' }).fill('问问看')
@@ -655,11 +678,10 @@ test('AI 输入框打 /，右键自带的「翻译」→ 复制后编辑…：�
     await rule(page, 2).getByRole('checkbox').click()
     await d.getByRole('textbox', { name: '添加一条规矩' }).fill('专有名词后面括号写原文')
     await d.getByRole('textbox', { name: '添加一条规矩' }).press('Enter')
-    await expect(foot(page)).toHaveText('勾着的 3 条会写成命令的说明')
+    await expect(foot(page)).toHaveText('勾着的 3 步会写进 SKILL.md')
     await page.keyboard.press('Meta+Enter')
     await expect(d).toHaveCount(0)
-    await expect.poll(() => cmdsJson(run).own?.find((o) => o.name === '我的翻译')).toMatchObject({
-      kind: 'ai',
+    await expect.poll(() => skillByName(run, '我的翻译')).toMatchObject({
       write: 'answer',
       where: ['doc'],
       target: '1. 翻译选中的那段，没选就翻整篇\n2. 中文翻成英文，别的语言翻成中文\n3. 专有名词后面括号写原文',
@@ -737,7 +759,7 @@ test('「在哪」标注图（只截图）：AI 那一行「存储为命令」�
     // 答完才出的这一行，对话跟着滚到它（原来差 60 左右露不全）
     await expect(chat(page).getByTestId('cmd-saverow')).toBeInViewport({ ratio: 1 })
     await where(run, 'where-saverow', { save: chat(page).getByTestId('cmd-saverow') })
-    await chat(page).getByTestId('cmd-saverow').getByRole('button', { name: '存储为命令' }).click()
+    await chat(page).getByTestId('cmd-saverow').getByRole('button', { name: '存储为技能' }).click()
     const d = dlg(page)
     await expect(d.locator('.sc-rule')).toHaveCount(6, { timeout: 20_000 })
     await page.mouse.move(700, 870)

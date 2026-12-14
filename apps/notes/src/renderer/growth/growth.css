@@ -1,7 +1,7 @@
 /*
  * 生长图（task-h7oy8，设计页 44「2. 生长图」方向 A）：画布铺满中间的岛（--board 底；B 风格有背景图时透出半透明面板），
- * 左上角那一天和数，左下角图例，右上角选中那篇的卡片，右下角缩放；画布底下一条时间轴和「跳到」。
- * 左栏梦游报告里的「生长」看法（每一晚的列表）和报告顶上那晚的小图也在这里。
+ * 左上角那一天和数，左下角图例，右上角选中那篇的卡片，右下角缩放；画布底下一条时间轴（2026-11-27 照梦游界面重新设计 demo 改）。
+ * 左栏「生长」那一格（梦游记录 / 时间线）、中间「时间线」标签、报告顶上那晚的小图也在这里。
  */
 .pane.growth {
   background: var(--page-bg, var(--board));
@@ -62,65 +62,58 @@
 .gr-info {
   left: 12px;
   top: 12px;
-  padding: 8px 12px 9px;
+  max-width: min(420px, calc(100% - 24px));
+  padding: 10px 12px;
   pointer-events: none;
 }
 .gr-info h2 {
   margin: 0;
   font-size: 18px;
   font-weight: 600;
-  line-height: 1.3;
+  line-height: 1.5;
 }
-.gr-info .wk {
+.gr-info .s {
   font-size: 12px;
   color: var(--t3);
-  margin-top: 1px;
 }
-.gr-info .stats {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  margin-top: 6px;
+.gr-info .a {
+  margin-top: 2px;
   font-size: 12px;
-  color: var(--t2);
-}
-.gr-info .stats b {
-  font-weight: 600;
-  color: var(--t1);
-  margin-right: 2px;
+  color: var(--acc-t);
 }
 .gr-legend {
   left: 12px;
   bottom: 12px;
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 12px;
-  max-width: calc(100% - 140px);
-  padding: 5px 10px;
-  font-size: 12px;
+  gap: 2px 10px;
+  max-width: 60%;
+  padding: 6px 10px;
+  font-size: 11.5px;
   color: var(--t2);
   pointer-events: none;
 }
 .gr-legend span {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
   white-space: nowrap;
 }
 .gr-legend i {
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
   border-radius: 50%;
   flex: none;
 }
+/* 梦游链接（实线）、未收下（虚线）：强调色 */
 .gr-legend i.ln {
   width: 16px;
-  height: 2px;
-  border-radius: 1px;
-  background: color-mix(in srgb, var(--t2) 45%, transparent);
+  height: 0;
+  border-radius: 0;
+  border-top: 2px solid var(--acc);
 }
-.gr-legend i.ln.acc {
-  background: var(--acc);
+.gr-legend i.ln.dash {
+  border-top-style: dashed;
 }
 .gr-legend i.other {
   background: color-mix(in srgb, var(--t3) 55%, transparent);
@@ -128,17 +121,21 @@
 .gr-legend i.ring {
   border: 1.5px solid var(--t3);
 }
+/* 右下「＋ − 全」（照 demo .gzoom：一排） */
 .gr-zoom {
   position: absolute;
   right: 12px;
   bottom: 12px;
   display: flex;
-  flex-direction: column;
   gap: 2px;
-  padding: 3px;
+  padding: 4px;
   border-radius: 10px;
   background: color-mix(in srgb, var(--pop) 90%, transparent);
   box-shadow: var(--shadow-up);
+}
+.gr-zoom .iconbtn {
+  width: 26px;
+  height: 26px;
 }
 .gr-tip {
   pointer-events: none;
@@ -183,167 +180,167 @@
   font-size: 13px;
 }
 
-/* 选中那篇的卡片 */
+/* 选中那篇的卡片（照 demo .gcard） */
 .gr-card {
   right: 12px;
   top: 12px;
   width: 280px;
   max-height: calc(100% - 80px);
   overflow: auto;
-  padding: 10px 12px 10px;
+  padding: 10px 12px;
   box-shadow: var(--shadow-up);
   cursor: default;
 }
+.gr-card .x {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  width: 26px;
+  height: 26px;
+}
 .gr-card h3 {
   margin: 0;
+  padding-right: 24px;
   font-size: 14px;
   font-weight: 600;
-  line-height: 1.4;
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
 .gr-card p {
-  margin: 3px 0 0;
+  margin: 0;
   font-size: 12px;
-  color: var(--t2);
+  color: var(--t3);
   line-height: 1.5;
 }
 .gr-card p.where {
-  color: var(--t3);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.gr-card .why {
-  color: var(--t3);
+.gr-card p.c {
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--t2);
 }
-.gr-card ul {
-  list-style: none;
-  margin: 6px -6px 0;
+.gr-card p.c .gr-sym:first-child {
+  margin-left: 0;
+}
+.gr-card p.nb {
+  font-size: 12.5px;
+}
+.gr-card p.nb button {
   padding: 0;
-}
-.gr-card li button {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  width: 100%;
-  padding: 3px 6px;
   border: 0;
-  border-radius: 6px;
   background: none;
-  color: var(--t1);
-  font-size: 12px;
-  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
 }
-.gr-card li button:hover {
-  background: var(--fill);
-}
-.gr-card li .dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  align-self: center;
-}
-.gr-card li .nm {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.gr-card li .s {
-  flex: none;
-  color: var(--t3);
-}
-.gr-card li.more {
-  padding: 3px 6px;
-  font-size: 12px;
-  color: var(--t3);
+.gr-card p.nb button:hover {
+  color: var(--acc-t);
+  text-decoration: underline;
 }
 .gr-card .btns {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 10px;
+  gap: 10px;
+  margin-top: 8px;
 }
 .gr-card .btns .sp {
   flex: 1;
 }
-.gr-card .btn.on {
-  background: var(--fill2);
-  color: var(--t1);
+.gr-card .link.on {
+  font-weight: 600;
+}
+/* 文字按钮（demo .link）：强调色的字，没有底 */
+.pane.growth .link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--acc-t);
+  font-size: 12px;
+  cursor: pointer;
+}
+.pane.growth .link:hover {
+  text-decoration: underline;
 }
 
-/* 时间轴 */
+/* 时间轴（照 demo .taxis）：「从头长一遍」、那一天、一条线（走过的加深）、每晚梦游一根强调色刻度 */
 .gr-foot {
   flex: none;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 2px 10px;
-  align-items: center;
-  padding: 6px 12px 8px;
-  border-top: 1px solid var(--line);
-}
-.gr-play {
-  grid-row: 1;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  border: 1px solid var(--line2);
-  background: var(--pop);
-  color: var(--t1);
-  display: grid;
-  place-items: center;
-}
-.gr-play:hover:not(:disabled) {
-  background: var(--fill);
-}
-.gr-tl {
-  width: 100%;
   height: 46px;
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  border-top: 1px solid var(--line);
+  background: var(--win);
+}
+.gr-foot .iconbtn {
+  width: 26px;
+  height: 26px;
+}
+.gr-foot .day {
+  min-width: 9em;
+  font-size: 12px;
+  color: var(--t2);
+}
+.gr-track {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 22px;
   cursor: pointer;
   touch-action: none;
 }
-.gr-jumps {
-  grid-column: 2;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-  color: var(--t3);
+.gr-track .tr-base,
+.gr-track .tr-fill {
+  position: absolute;
+  left: 0;
+  top: 10px;
+  height: 2px;
+  border-radius: 1px;
+  pointer-events: none;
 }
-.gr-jumps > span {
-  margin-right: 2px;
+.gr-track .tr-base {
+  right: 0;
+  background: var(--line2);
 }
-.gr-jumps button {
-  height: 22px;
-  padding: 0 8px;
+.gr-track .tr-fill {
+  background: var(--t2);
+}
+.gr-track .tick {
+  position: absolute;
+  top: 4px;
+  width: 2px;
+  height: 14px;
+  margin-left: -1px;
+  padding: 0;
   border: 0;
-  border-radius: 6px;
-  background: none;
-  color: var(--t2);
-  font-size: 12px;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+  border-radius: 1px;
+  background: var(--acc);
+  cursor: pointer;
 }
-.gr-jumps button:hover {
-  background: var(--fill);
-  color: var(--t1);
+.gr-track .tick::after {
+  content: '';
+  position: absolute;
+  inset: -4px -6px;
 }
-.gr-jumps button.on {
-  background: var(--fill2);
-  color: var(--t1);
-  font-weight: 500;
-}
-.gr-jumps .gr-report {
-  margin-left: auto;
-  color: var(--acc-t);
+.gr-track .tick.on {
+  width: 3px;
+  margin-left: -1.5px;
 }
 
-/* 标签条右端「全库 ▾」 */
+/* 标签条右端「全库 ▾」：两种界面风格都带字（照 demo，看得出现在看的是哪一块），中间窄时只留图标 */
+.center:not(.narrow):not(.tight) .ab-act.gr-folder .lb {
+  display: inline;
+}
+.center:not(.narrow):not(.tight) .ab-act.gr-folder {
+  padding: 0 6px;
+}
 .ab-act.gr-folder {
   gap: 4px;
 }
@@ -380,10 +377,52 @@
   color: var(--t1);
   font-weight: 500;
 }
-.gr-side .dsum .btn {
+/* ---------- 左栏「生长」（task-k0v8u，照 demo renderSideGrowth：.seg2 .night .row） ---------- */
+/* 头和「梦游报告」那一格一样：13 号字、图标次要色 */
+.gr-panel .rhead .ci {
+  color: var(--t2);
+}
+.gr-panel .rhead b {
+  font-size: 13px;
+}
+.gr-sbody {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px 8px 16px;
+}
+/* 「梦游记录 / 时间线」钉在栏头下面，列表在它下面滚 */
+.gr-seg {
+  position: sticky;
+  top: -10px;
+  z-index: 1;
   display: flex;
-  width: fit-content;
-  margin-top: 8px;
+  gap: 2px;
+  margin: -10px -8px 8px;
+  padding: 12px 14px 8px;
+  background: var(--side);
+}
+.frame-b .gr-seg {
+  background: transparent;
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  backdrop-filter: blur(20px) saturate(150%);
+}
+.gr-seg button {
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--t2);
+  font-size: 12px;
+}
+.gr-seg button:hover {
+  color: var(--t1);
+}
+.gr-seg button.on {
+  background: var(--seg-on, var(--fill2));
+  color: var(--t1);
+  font-weight: 500;
 }
 .gr-none {
   margin: 4px 8px;
@@ -391,62 +430,235 @@
   color: var(--t3);
   line-height: 1.6;
 }
-.gr-night.on {
-  background: var(--fill2);
-  border-radius: 8px;
+.gr-nt {
+  margin: 0 0 2px;
 }
-.gr-night.on > .di {
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
-}
-.gr-did {
-  padding: 2px 8px 10px;
-}
-.gr-did .k {
-  font-size: 12px;
+/* 一晚 / 一件事一行：和梦游报告共用 .srow（renderer/side-row.css）；生长自己只多前面的图标和第二行开头的符号 */
+.srow .r1 > .ci {
+  flex: none;
+  align-self: center;
   color: var(--t3);
-  margin: 0 0 4px;
 }
-.gr-did .row {
-  display: block;
+.srow .r2 .gr-sym:first-child {
+  margin-left: 0;
+}
+/* 点开那一晚：这晚连的几条（✓ / ✕ / · + A → B） */
+.gr-pairs {
+  padding: 2px 6px 6px 30px;
+}
+.gr-pairs button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   width: 100%;
-  margin: 0 0 3px;
-  padding: 5px 8px;
+  padding: 2px 0;
   border: 0;
-  border-radius: 8px;
-  background: var(--fill);
-  color: var(--t1);
+  background: none;
+  color: var(--t2);
   font-size: 12px;
-  line-height: 1.5;
   text-align: left;
+  cursor: pointer;
 }
-.gr-did .row:hover:not(:disabled) {
-  background: var(--fill2);
+.gr-pairs button:hover {
+  color: var(--t1);
 }
-.gr-did .row .nm {
-  display: block;
+.gr-pairs .nm {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.gr-did .row .sb {
-  display: block;
-  color: var(--t3);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* 名字在 GrowthSide 里按字宽截好了（「…」前不留空格），这里不再截 */
+.gr-pairs .nm.na,
+.gr-pairs .nm.nb {
+  flex: 0 0 auto;
 }
-.gr-did .row.dropped .nm {
+.gr-pairs .is-dropped .nm {
   color: var(--t3);
   text-decoration: line-through;
 }
-.gr-did .more {
+.gr-pairs .more {
+  margin: 2px 0;
   font-size: 12px;
   color: var(--t3);
-  margin: 2px 0 6px;
 }
-.gr-did .btn {
+/* 数字前的小图标（demo .sym）：🔗 强调色、✓ 绿 */
+.gr-sym {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 14px;
+  margin: 0 1px 0 10px;
+  color: var(--t3);
+  font-weight: 500;
+  vertical-align: -2px;
+}
+.gr-pairs .gr-sym {
+  margin: 0;
+}
+.gr-sym.acc {
+  color: var(--acc-t);
+}
+.gr-sym.ok {
+  color: var(--green);
+}
+
+/* ---------- 中间「时间线」标签（task-k0v8u，照 demo renderTimeline：.tlside .tl-it .tag） ---------- */
+.tl-pane .tl-cv {
+  right: 300px;
+}
+.tl-head {
+  max-width: min(460px, calc(100% - 330px));
+}
+.tl-head .k {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--t3);
+}
+.tl-head .k .ci {
+  color: var(--acc-t);
+}
+.tl-head h2 {
+  font-size: 16px;
+}
+.tl-head .now {
+  margin-top: 2px;
+  /* 「当前：」那句长了换行，不截（demo） */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  color: var(--t2);
+}
+.tl-head .now b {
+  font-weight: 600;
+  color: var(--t1);
+}
+.tl-card {
+  right: 312px;
+}
+.tl-card .tl-q {
   margin-top: 6px;
+  padding: 8px 14px;
+  border-left: 2px solid var(--acc);
+  border-radius: 0 8px 8px 0;
+  background: var(--fill);
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--t1);
+}
+.tl-card p.c .rl {
+  display: block;
+}
+.tl-card p.c .dim {
+  color: var(--t3);
+}
+.tl-card .chk {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--yellow);
+}
+.tl-card .chk.ok {
+  color: var(--green);
+}
+.tl-zoom {
+  right: 312px;
+}
+.tl-side {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 300px;
+  overflow: auto;
+  padding: 10px 8px;
+  border-left: 1px solid var(--line);
+  background: color-mix(in srgb, var(--card) 72%, transparent);
+}
+.tl-side .lbl {
+  margin: 2px 6px 8px;
+  font-size: 12px;
+  color: var(--t3);
+}
+.tl-it {
+  position: relative;
+  display: grid;
+  grid-template-columns: 70px 1fr;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--t1);
+  text-align: left;
+  cursor: pointer;
+}
+.tl-it:hover {
+  background: var(--fill);
+}
+.tl-it.on {
+  background: var(--fill2);
+}
+.tl-it.on::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--acc);
+}
+.tl-it.dim {
+  opacity: 0.45;
+}
+.tl-it .w {
+  font-size: 11.5px;
+  color: var(--t3);
+  white-space: nowrap;
+}
+.tl-it .b,
+.tl-it .s,
+.tl-it .m {
+  display: block;
+  min-width: 0;
+}
+.tl-it .s {
+  font-size: 13px;
+}
+.tl-it.new .s {
+  color: var(--acc-t);
+  font-weight: 600;
+}
+.tl-it .s .gr-sym {
+  margin: 0 2px 0 0;
+}
+.tl-it .m {
+  font-size: 11.5px;
+  color: var(--t3);
+}
+.tl-it .tl-tag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 400;
+  vertical-align: 1px;
+  background: var(--fill2);
+  color: var(--t2);
+}
+.tl-it .tl-tag.is-chg {
+  background: var(--acc-soft);
+  color: var(--acc-t);
+}
+.tl-it .tl-tag.is-open {
+  background: color-mix(in srgb, var(--yellow) 14%, transparent);
+  color: color-mix(in srgb, var(--yellow) 78%, var(--t1));
 }
 
 /* 报告顶上那晚的小图 */
@@ -463,139 +675,7 @@
   text-align: left;
   color: var(--t2);
 }
-/* 梦游前后对比小图（DreamReplay，设计页 154 版本 A）：卡片里 132 高的图、一排 24 高的重播 / 暂停 / 进度；卡片下面一行说明（固定两行高，换一段不跳） */
-.dr {
-  margin: 8px 6px 2px;
-}
-.dr .gr-thumb {
-  width: 100%;
-  margin: 0;
-}
-.gr-thumb .dr-stage {
-  position: relative;
-  height: 132px;
-  cursor: pointer;
-}
-.gr-thumb .dr-cv {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-}
-.gr-thumb .dr-cv canvas {
-  display: block;
-}
-.gr-thumb .dr-corner {
-  position: absolute;
-  left: 10px;
-  top: 6px;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--t2);
-  pointer-events: none;
-}
-/* 梦游后、还有没收下的：右下角一个小图例 */
-.gr-thumb .dr-key {
-  position: absolute;
-  right: 10px;
-  bottom: 5px;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  color: var(--t3);
-  pointer-events: none;
-}
-.gr-thumb .dr-key i {
-  width: 14px;
-  border-top: 1.5px dashed var(--acc);
-}
-.gr-thumb .dr-ctl {
-  display: flex;
-  align-items: center;
-  gap: 0;
-  height: 24px;
-  padding: 0 10px 0 5px;
-  border-top: 1px solid var(--line);
-}
-.gr-thumb .dr-ctl .iconbtn {
-  flex: none;
-  width: 22px;
-  height: 22px;
-}
-/* 进度条：4 粗的轨道、12 的圆钮（--acc），比下面 6 高的进度格轻 */
-.gr-thumb .dr-ctl input[type='range'] {
-  flex: 1;
-  min-width: 40px;
-  height: 12px;
-  margin: 0 8px 0 4px;
-  background: transparent;
-  -webkit-appearance: none;
-  appearance: none;
-}
-.gr-thumb .dr-ctl input[type='range']::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 2px;
-  background: var(--fill2);
-}
-.gr-thumb .dr-ctl input[type='range']::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 12px;
-  height: 12px;
-  margin-top: -4px;
-  border-radius: 50%;
-  background: var(--acc);
-}
-.gr-thumb .dr-time {
-  flex: none;
-  font-size: 11px;
-  color: var(--t3);
-}
-.dr-cap {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  min-height: 36px;
-  margin-top: 6px;
-  padding: 0 2px 0 4px;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--t2);
-}
-.dr-cap > span:first-child {
-  flex: 1;
-  min-width: 0;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.dr-cap .go {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  flex: none;
-  border: 0;
-  padding: 0;
-  background: none;
-  font: inherit;
-  color: var(--acc-t);
-  cursor: pointer;
-}
-.dr-cap .go:hover {
-  text-decoration: underline;
-}
-/* 梦游后那句「连了1条线 · 挪了3篇 · 1对可能重复」：只在「 · 」处折 */
-.dr-cap .nw {
-  white-space: nowrap;
-}
-/* 左栏「生长」的滚动区（同梦游报告的清单那一块） */
-.gr-list {
-  flex: 1;
-  overflow: auto;
-  padding: 6px 10px 16px;
-}
-
-/* 停在一晚：左上那块多一行「这晚动了 N 篇 · 看这几篇」，点了视角移到这几篇（位置不动） */
+/* 亮着一晚：左上那块多一个「看这几篇」，点了视角移到这晚动过的几篇（位置不动） */
 .gr-info .gr-these {
   display: block;
   margin-top: 6px;
@@ -615,23 +695,4 @@
   font-size: 12px;
   font-weight: 500;
   color: var(--t2);
-}
-/* 时间轴上停在一晚的竖线附近：那晚的提示 */
-.gr-tlbox {
-  position: relative;
-  min-width: 0;
-}
-.gr-tltip {
-  position: absolute;
-  bottom: calc(100% + 4px);
-  transform: translateX(-50%);
-  white-space: nowrap;
-  padding: 4px 8px;
-  border-radius: 8px;
-  background: var(--pop);
-  box-shadow: var(--shadow-up);
-  font-size: 12px;
-  color: var(--t1);
-  pointer-events: none;
-  z-index: 3;
 }

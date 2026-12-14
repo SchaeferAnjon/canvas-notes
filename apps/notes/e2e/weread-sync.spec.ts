@@ -1,6 +1,6 @@
 // 微信读书同步进书摘（2026-11-18 M1 录屏 CN-118、CN-120、CN-122、CN-123、CN-130、CN-131，方案页 D-读书与AI入口/review「直接修」）：
 // - 同步只往书摘里加：书摘末尾写的字、改过的类型都在；新划线进它那一章；删掉的引文不加回来；不出冲突副本（CN-130）；
-// - 中间开着这本书的书摘时划线：不插光标处，同步进那一章，左栏最下面提示「已同步到《书名》 · 章节」带「看一眼」，整句不截，光标不动（CN-118）；
+// - 中间开着这本书的书摘时划线：不插光标处，同步进那一章，划线那一栏底部提示「已同步到《书名》 · 章节」带「看一眼」，整句不截，光标不动（CN-118）；
 // - 书摘写进「阅读」，以前「素材/微信读书」里的照样认、不另建一份；
 // - 微信读书阅读页里按 Tab，阅读区不横着错开（CN-120）；
 // - 网页栏窄时点「注」，注释气泡整个在网页里，箭头还对着「注」（task-rbtrz，用户：「这里有遮挡」）。
@@ -9,7 +9,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { acts, launch, openNote, pane, rail, type Running, waitSaved, widenRight } from './app'
+import { acts, clearOfToast, launch, openNote, pane, rail, type Running, toastPane, waitSaved, widenRight } from './app'
 import { BOOK, type FakeWeread, PARAS, PARAS2, READER, startFakeWeread, VID } from './fixtures/fake-weread'
 
 let fake: FakeWeread
@@ -71,6 +71,8 @@ async function openReader(page: Page) {
 async function highlight(page: Page, id: string, chars: number) {
   const wv = (await web(page).locator('webview.on').boundingBox())!
   const r = JSON.parse(String(await guest(page, `(() => { const p = document.getElementById('${id}'); p.scrollIntoView({ block: 'center' }); const range = document.createRange(); range.setStart(p.firstChild, 0); range.setEnd(p.firstChild, ${chars}); const a = range.getClientRects()[0]; const rs = range.getClientRects(); const b = rs[rs.length - 1]; return JSON.stringify({ x0: a.left + 1, y0: a.top + a.height / 2, x1: b.right - 1, y1: b.top + b.height / 2 }) })()`))) as { x0: number; y0: number; x1: number; y1: number }
+  await clearOfToast(page, wv.x + r.x0, wv.y + r.y0)
+  await clearOfToast(page, wv.x + r.x1, wv.y + r.y1)
   for (let k = 0; k < 3; k++) {
     await page.mouse.move(wv.x + r.x0, wv.y + r.y0)
     await page.mouse.down()
@@ -83,6 +85,7 @@ async function highlight(page: Page, id: string, chars: number) {
   const btn = JSON.parse(String(await guest(page, `JSON.stringify(document.getElementById('mark').getBoundingClientRect())`))) as { x: number; y: number; width: number; height: number }
   const sent = () => fake.requests.filter((u) => u.startsWith('/web/book/addBookmark')).length
   const before = sent()
+  await clearOfToast(page, wv.x + btn.x + btn.width / 2, wv.y + btn.y + btn.height / 2)
   await page.mouse.click(wv.x + btn.x + btn.width / 2, wv.y + btn.y + btn.height / 2)
   await expect.poll(sent, { message: `${id} 的「划线」请求没发到微信读书` }).toBe(before + 1)
 }
@@ -120,16 +123,17 @@ test('CN-130 书摘末尾写字存好，再划一段：写的字还在、新划�
     const quote = PARAS[1]!.slice(0, 20)
     await expect(toast(page).getByTestId('wr-toast-text')).toHaveText(`已同步到《${BOOK.title}》 · 第1章 两个系统`)
     await expect(toast(page).getByRole('button', { name: '查看' })).toBeVisible()
-    // 提示在左栏最下面（task-ga8e5）、整句不截（放不下折行）
+    // 提示在划线的那一栏（右栏网页）底部（task-vv9nd）、整句不截（放不下折行）
     await page.waitForTimeout(300)
-    const box = await toast(page).evaluate((el) => {
-      const r = el.getBoundingClientRect()
-      const s = document.querySelector('aside.side')!.getBoundingClientRect()
+    const clipped = await toast(page).evaluate((el) => {
       const t = el.querySelector('.cn-toast-text')!
-      return { clipped: t.scrollHeight > t.clientHeight + 1, inside: r.left >= s.left && r.right <= s.right && r.top >= s.top && r.bottom <= s.bottom }
+      return t.scrollHeight > t.clientHeight + 1
     })
-    expect(box.clipped).toBe(false)
-    expect(box.inside).toBe(true)
+    expect(clipped).toBe(false)
+    const { at, box: pb } = await toastPane(page, toast(page))
+    expect(['left', 'center']).not.toContain(at)
+    const tb = (await toast(page).boundingBox())!
+    expect(tb.x >= pb.x - 0.5 && tb.x + tb.width <= pb.x + pb.width + 0.5 && tb.y + tb.height <= pb.y + pb.height + 0.5).toBe(true)
     // 文件：写的字还在，新划线在第 1 章（这一章最后一条引文连同想法后面，在用户那一段前面）
     await expect.poll(() => read(vault, bookPath)).toContain(`> ${quote}`)
     await waitSaved(page)

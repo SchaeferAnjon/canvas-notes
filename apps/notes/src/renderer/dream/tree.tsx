@@ -2,7 +2,7 @@
  * 目录树里梦游的那几样（task-m552v，demo proto.html 第 5 节），放在这里让 FileTree.tsx 只改几行：
  * - 没收下的可视化：报告里还没收下的 HTML 补进文件列表（FileEntry.dream），挂在它的笔记下面、淡着写「没收下」，点了开报告里那一条；
  * - 正在看的这条梦游改了哪几个文件：树里那几行后面一个强调色小点；
- * - 「在树里看」（以前叫「预览」）时树顶上一条「正在预览梦游移动后的样子 · 回到报告」，esc 也回去。
+ * - 「在文件树中显示」（以前叫「预览」）时树顶上一条「正在看梦游挪完的样子 · 回到报告」，esc 也回去。
  */
 import { Codicon } from '@cn/design'
 import { useMemo } from 'react'
@@ -21,7 +21,7 @@ export function useDreamTree(): { ghosts: FileEntry[]; touched: ReadonlySet<stri
   }, [report, cur])
 }
 
-/** 「在树里看」时树顶上那一条 */
+/** 「在文件树中显示」时树顶上那一条 */
 export function TreeStrip(props: { pv: DreamPreview }) {
   return (
     <div className="ft-dream-strip" data-testid="dream-tree-strip">

@@ -1,7 +1,7 @@
 /**
- * AI 回答里的图（task-5rk3i）主进程这一半：还没存的放进内存交给小框（cn-file://mem），「保存到库」、拖进笔记、拖上白板、记进笔记时
- * 存成库里的 .html（沿用「做个可视化」存网页那段：起名、属性写进 <head>、提交），「在中间打开」存进库里的「AI 图」文件夹（同一张图只存一份），
- * 「存储为…」另存到别处，「拷贝为图片」截那一块。
+ * AI 回答里的图（task-5rk3i）主进程这一半：还没存的放进内存交给小框（cn-file://mem），「保存到库」、「在中间打开」、拖进笔记、拖上白板、
+ * 插进文档、记进笔记时存成库里的 .html（沿用「做个可视化」存网页那段：起名、属性写进 <head>、提交），存到哪一律照 figHome
+ * （图属于的那篇笔记旁边，没有笔记或那篇在收件箱的进「AI 图」，task-009pm）；「存储为…」另存到别处，「拷贝为图片」截那一块。
  */
 import { atomicWrite } from '@cn/atomic'
 import * as git from '@cn/git'
@@ -9,15 +9,13 @@ import { app, clipboard, ClipboardItem, dialog, type BrowserWindow, ipcMain } fr
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { type FigLang, figPage, figStem, figTitle } from '../shared/ai-fig'
+import { type FigLang, figHome, figPage, figStem, figTitle } from '../shared/ai-fig'
 import { t } from '../shared/i18n'
 import { memPut } from './attachments'
 import { withVizMeta } from './reading/prompts'
 import type { Vault } from './vault'
 
 const LANGS: readonly string[] = ['svg', 'html']
-/** 「在中间打开」还没存的图时存进的文件夹（用户「按照推荐」：点了就存进库，退出再开也在） */
-export const FIG_FOLDER = 'AI 图' // 不翻：库里的文件夹名
 
 /**
  * 认「同一张图」：存进去的那份比 figPage 多了 <head> 里的属性（类型、来源），没写图名的包了一个 <title>（界面语言的「AI 画的图」）；
@@ -46,13 +44,13 @@ export function setupAiFig(deps: { vault(): Vault | null; win(): BrowserWindow |
   const reserved = new Set<string>()
 
   /**
-   * 存一张进库：挨着 near 那篇（没有放「收件箱」；给了 into 就放那个文件夹），名字取图的标题，没有标题叫「AI 画的图」，重名加「 2」「 3」；
+   * 存一张进库：figHome(near) 那个文件夹，名字取图的标题，没有标题叫「AI 画的图」，重名加「 2」「 3」；
    * 属性写进 <head>（类型 可视化、来源）
    */
-  async function save(code: string, lang: FigLang, near: string | null, fallback: string, into?: string): Promise<{ path: string; title: string }> {
+  async function save(code: string, lang: FigLang, near: string | null, fallback: string): Promise<{ path: string; title: string }> {
     const v = needVault()
     const title = figTitle(code) ?? fallback
-    const folder = into ?? (near && near.includes('/') ? near.slice(0, near.lastIndexOf('/')) : near ? '' : '收件箱') // 不翻：库里的文件夹名
+    const folder = figHome(near)
     let path = ''
     for (let n = 1; ; n++) {
       path = `${folder ? folder + '/' : ''}${figStem(title) || fallback}${n > 1 ? ` ${n}` : ''}.html`
@@ -83,10 +81,11 @@ export function setupAiFig(deps: { vault(): Vault | null; win(): BrowserWindow |
     const r = await save(c.code, c.lang, typeof near === 'string' && near ? near : null, t('AI 画的图'))
     await git.commitPaths(v.root, [r.path], `AI 的图：${r.title}`) // 不翻：提交说明
     send('files:changed')
+    send('fig:new', [r.path])
     return r
   })
 
-  /** 「AI 图」里已经有的同一张图（库里的路径）；没有是 null */
+  /** folder 里已经有的同一张图（库里的路径）；没有是 null */
   async function sameIn(folder: string, page: string): Promise<string | null> {
     const v = needVault()
     let names: string[]
@@ -101,16 +100,18 @@ export function setupAiFig(deps: { vault(): Vault | null; win(): BrowserWindow |
     return null
   }
 
-  // 「在中间打开」还没存的图：存进「AI 图」（那里已经有同一张就用那一份）、提交；created：这次新存的
+  // 「在中间打开」还没存的图：同「保存到库」存进 figHome(near)（那里已经有同一张就用那一份，重开软件再点不多存）、提交；created：这次新存的
   ipcMain.handle('fig:keep', async (_e, code: unknown, lang: unknown, near: unknown) => {
     const c = needCode(code, lang)
     const v = needVault()
     const title = figTitle(c.code) ?? t('AI 画的图')
-    const had = await sameIn(FIG_FOLDER, figPage(c.lang, c.code, title))
+    const at = typeof near === 'string' && near ? near : null
+    const had = await sameIn(figHome(at), figPage(c.lang, c.code, title))
     if (had) return { path: had, title, created: false }
-    const r = await save(c.code, c.lang, typeof near === 'string' && near ? near : null, t('AI 画的图'), FIG_FOLDER)
+    const r = await save(c.code, c.lang, at, t('AI 画的图'))
     await git.commitPaths(v.root, [r.path], `AI 的图：${r.title}`) // 不翻：提交说明
     send('files:changed')
+    send('fig:new', [r.path])
     return { ...r, created: true }
   })
 

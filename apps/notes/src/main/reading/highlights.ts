@@ -41,6 +41,7 @@ import {
   removeSection,
   renameKindIn,
   upsertHighlight,
+  upsertHlNote,
   upsertSection,
   withReadAtProps,
 } from '@cn/format'
@@ -225,6 +226,21 @@ export function setupHighlights(deps: HighlightDeps) {
         return upsertHighlight(md, { ...h, key: kind.key, file: h.file || pdf }, note, kind.name)
       },
       `笔记：${stemOf(pdf)} 划线换成 ${kind.name}`, // 不翻：提交说明
+    )
+  })
+
+  /** 改一道线的笔记（ParaRead 写的划线笔记，task-8nwdq）：写进这一页「划线笔记」那一段的那一条；写空了留一项、下面没有字（清空了，ParaRead 也认成清空；@cn/format 的 hl-notes.ts） */
+  ipcMain.handle('reading:hl:note', async (_e, pdfIn: unknown, id: unknown, body: unknown) => {
+    const pdf = needPdf(pdfIn)
+    if (typeof id !== 'string' || typeof body !== 'string') throw new Error(t('划线不对'))
+    await editNote(
+      pdf,
+      (md, note) => {
+        const h = highlightsOf(md, note).find((x) => x.id === id)
+        if (!h || h.key === CONFUSED) throw new Error(t('笔记中找不到这条划线'))
+        return upsertHlNote(md, { id, text: h.text, page: h.page }, body)
+      },
+      `笔记：${stemOf(pdf)} 改划线笔记`, // 不翻：提交说明
     )
   })
 

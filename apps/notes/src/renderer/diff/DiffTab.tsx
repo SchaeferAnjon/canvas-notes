@@ -135,7 +135,8 @@ export function ViewSegs(props: { look: Look; layout: Layout; narrow: boolean; o
 }
 
 /** 上一处 / 下一处：scroller 里改了的那些块，按在页面上的位置排（跳到离顶 40 的地方；滚完落在 40.x 的那一处不算「下一处」）；没有了回 false */
-export function stepChange(scroller: HTMLElement, dir: 1 | -1): boolean {
+/** stopAtEnd：一下子滚过去（不平滑），滚不动了（页面不够长、最后一处已经在眼前）也算到头（梦游对照的整页；条目头 task-1wlgb 起在滚的那一层外面，不再让位） */
+export function stepChange(scroller: HTMLElement, dir: 1 | -1, stopAtEnd = false): boolean {
   const starts = [...scroller.querySelectorAll<HTMLElement>('.cm-merge-b .cm-changedLine, .dv-unified .cm-changedLine, .dv-unified .cm-deletedChunk')].filter((el) => {
     const prev = el.previousElementSibling
     return !prev || !(prev.classList.contains('cm-changedLine') || prev.classList.contains('cm-deletedChunk'))
@@ -144,8 +145,9 @@ export function stepChange(scroller: HTMLElement, dir: 1 | -1): boolean {
   const ys = starts.map((el) => el.getBoundingClientRect().top - top)
   const next = dir === 1 ? ys.findIndex((y) => y > 44) : (ys.map((y, i) => [y, i] as const).filter(([y]) => y < -4).pop()?.[1] ?? -1)
   if (next === -1) return false
-  scroller.scrollBy({ top: ys[next]! - 40 })
-  return true
+  const was = scroller.scrollTop
+  scroller.scrollBy({ top: ys[next]! - 40, ...(stopAtEnd ? { behavior: 'instant' as const } : {}) })
+  return !stopAtEnd || scroller.scrollTop !== was
 }
 
 export function DiffTab(props: {

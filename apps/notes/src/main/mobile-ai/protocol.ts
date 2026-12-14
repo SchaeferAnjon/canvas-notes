@@ -18,6 +18,7 @@
  *   旧回答挪不到新一问上）。签名钥匙、请求钥匙、回答钥匙都从设备钥匙用 HKDF 分出来。
  *   时间差两分钟以上、nonce 五分钟内用过、签名不对、设备没配对过：一律 401，不说是哪一样不对。
  */
+import type { AnswerUsed } from '@cn/ai-chat/host'
 import type { SubAgent } from '@cn/ai-engines/shared'
 import { createCipheriv, createDecipheriv, createHash, createHmac, createPrivateKey, createPublicKey, diffieHellman, generateKeyPairSync, hkdfSync, type KeyObject, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { FullNo } from './danger'
@@ -187,7 +188,11 @@ export type Frame =
    * mode（手机全能模式）：这一问按哪种答。full：和 Mac 右栏全能模式一样能动手；read：只读库。手机要了全能模式却答成只读时 why 写为什么
    * （这台设备在 Mac 设置里关了、Mac 上用的不是 Claude Code、库没开），no 是挡在哪一道（danger.ts 的 FullNo，新的手机照它自己写）。旧的 Mac 不带 mode，手机当只读
    */
-  | { t: 'meta'; i: number; mac: string; engine: string; label: string; mode?: 'full' | 'read'; why?: string; no?: FullNo }
+  /**
+   * steer（task-irkps 立即发送，iPad 跟 Mac，task-iyrl6）：这一问答着时手机能立即发送（POST /v1/interject），AI 做完手上这一步就读到；
+   * 不带或 false 只能排队。only：只能排队是因为这家做不到（「Gemini」，问框上写「Gemini 仅支持排队」）；这一问没有步骤（只读又没给工具）时不带。旧的 Mac 都不带，手机照旧排队
+   */
+  | { t: 'meta'; i: number; mac: string; engine: string; label: string; mode?: 'full' | 'read'; why?: string; no?: FullNo; steer?: boolean; only?: string }
   | { t: 'text'; i: number; d: string }
   /**
    * 全能模式的一步（和 Mac 右栏的步骤行同一个说法）：run 在做、ok 做完、err 没做成（detail 是原因）、ask 在等手机点头（yes 是「可以，删除」那颗的字）。
@@ -199,7 +204,12 @@ export type Frame =
    * pushed：Mac 已经把这一次推上远程了（iPad 收到马上拉一次）；false 是没推成（没远程、没网），照旧等下一次同步（task-urq7b）
    */
   | { t: 'changed'; i: number; commit: string | null; files: { path: string; kind: string }[]; pushed?: boolean; failed?: string }
-  | { t: 'done'; i: number }
+  /** used：这一问带了用户自己的什么（自定义指令、文件夹指令、改过的提示词、记忆；task-5qtcl 只数用户自己的），手机回答头「指令 N · 记忆 N」照它；一样都没有不带 */
+  | { t: 'done'; i: number; used?: AnswerUsed }
+  /** 立即发送的那一句 AI 读到了（id 是手机给的编号）：手机那句下面「发送中」换成「第 N 步后」 */
+  | { t: 'mid'; i: number; id: string }
+  /** 这一问结束时还没交给 AI 的那几句（最后一步时的空当）：手机从回答里拿掉，排到队里当下一问的第一句 */
+  | { t: 'back'; i: number; ids: string[] }
   | { t: 'error'; i: number; message: string }
   /**
    * omni：Mac 右栏现在开没开全能模式（手机默认跟它）；full：这台设备能不能用全能模式（Mac 设置里能单独关）；
@@ -213,8 +223,11 @@ export type Frame =
    * rerun：点了「重新运行」时交给主 Agent 的那段话（手机照它再问一问）
    */
   | { t: 'agents'; i: number; list: SubAgent[]; replies?: { id: number; text: string; done: boolean; error?: string }[]; rerun?: string }
-  /** 点头（POST /v1/confirm）、撤回（POST /v1/undo）、请 Mac 打开全能模式（POST /v1/want-full，already：本来就能用）的回话 */
-  | { t: 'ok'; i: number; commit?: string | null; already?: boolean }
+  /**
+   * 点头（POST /v1/confirm）、撤回（POST /v1/undo）、请 Mac 打开全能模式（POST /v1/want-full，already：本来就能用）的回话；
+   * 立即发送（POST /v1/interject）：took 是那一问收下了，false 是那一问已经结束、只能排队（手机照旧排队）
+   */
+  | { t: 'ok'; i: number; commit?: string | null; already?: boolean; took?: boolean }
 
 // ---------------------------------------------------------------- 只认局域网
 

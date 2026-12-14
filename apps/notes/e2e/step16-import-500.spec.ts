@@ -80,19 +80,21 @@ test('500 条：导入、梦游分批归类、预览不卡、收下全部', asyn
     // 梦游
     t = Date.now()
     await sheet(page).getByRole('button', { name: '现在就让梦游整理' }).click()
-    await expect(panel(page).getByTestId('dream-summary')).toContainText('收下才合进main', { timeout: 10 * 60_000 })
+    await expect(panel(page).getByTestId('dream-summary')).toContainText('修改', { timeout: 10 * 60_000 })
     m.dreamMs = Date.now() - t
-    const file = panel(page).getByRole('region', { name: '归类和重命名' })
-    // 大批量：只列按去处分的组，默认收起，一条都不铺开
-    await expect(file.locator('.dg')).toHaveText('归类和重命名460 条 · 4 组在树里看')
-    await expect(file.getByTestId('dream-item')).toHaveCount(0)
-    await expect(file.locator('.dstay')).toContainText('40条留着不动')
+    // task-k0v8u 照收件箱：归类一组一行一条（不再按去处收成小组）；拿不准、留在收件箱的 40 篇在统计弹层里「未归类」
+    const file = panel(page).getByTestId('dream-group').filter({ hasText: '归类' })
+    await expect(file).toHaveText('→归类· 460在文件树中显示')
+    await expect(panel(page).locator('[data-testid="dream-item"][data-group="file"]')).toHaveCount(460)
+    await panel(page).getByTestId('dream-stats').click()
+    await expect(page.getByTestId('dream-stats-pop')).toContainText('40 篇未归类')
+    await page.keyboard.press('Escape')
     await shot(page, 'import-500-report-light')
     await longs()
 
     // 预览：多久出来、出来时有没有长任务；左栏点一下、滚一下有没有卡
     t = Date.now()
-    await file.getByRole('button', { name: '在树里看' }).click()
+    await file.getByRole('button', { name: '在文件树中显示' }).click()
     await expect(bar(page)).toContainText('460 条，分到 4 个文件夹')
     await expect(side(page)).toHaveClass(/previewing/)
     m.previewMs = Date.now() - t

@@ -92,7 +92,7 @@ test('真 AI 梦游一次：失效链接报出来；报告里的链接悬停、�
     await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 887))
     const card = page.getByTestId('dream-card')
     await card.getByRole('button', { name: '立即梦游' }).click()
-    await expect(card.locator('h3')).toContainText('等你过目', { timeout: 15 * 60_000 })
+    await expect(card.getByTestId('dream-card-left')).toContainText('条待处理', { timeout: 15 * 60_000 })
     const report = (await page.evaluate(() => window.cn.dreamReport()))!
     console.log('梦游出来的：\n' + report.items.map((i) => `${i.group}|${i.title}|${i.sub}|${i.by ?? ''}`).join('\n'))
     console.log('说明：' + report.notes.join('；'))

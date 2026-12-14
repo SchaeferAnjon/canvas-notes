@@ -18,6 +18,8 @@ import type { DreamGroup, DreamItem } from '../shared/api'
 import type { DreamSettings } from '../shared/dream-settings'
 import { LINK_ASK } from '../shared/dream-judge'
 import { titleOf } from '../shared/layout'
+import { plainLine, targetLine } from '../shared/dream-line'
+import { isEntryPage } from '../shared/wiki-entry'
 import { CLIP_P, LEVEL_WORD, parseWiki, WIKI_SYSTEM, WIKI_VERSION, type WikiCandInfo, type WikiClauseInfo, type WikiLevel, type WikiNoteInfo, wikiPrompt } from '../shared/wiki-judge'
 import { DEFAULT_LINE, type JudgeLine } from './dream-judge'
 import { countAsk, type Ledger, leftTonight, loadLedger, saveLedger, undirected, type WikiDone } from './dream-ledger'
@@ -25,6 +27,7 @@ import { busyRanges, linkTarget } from './related'
 import { aliasesIn, bigramsOf, findHits, thingNote, usableB, type Clause, type ClauseHits, clausePlain, clausesOf, DATED, headingOfPassage, type Hit, sectionsOf, namesOf, PassageIndex, passagePlain } from './wiki-find'
 import { DreamInterrupted, type JudgeAsk } from './dream-links'
 import { isAutoSummary } from './duplicates'
+import { isDreamPage } from '../shared/wiki-entry'
 
 /** 每句最多带几段候选、一篇一次最多问几句 */
 const K = 5
@@ -38,11 +41,12 @@ const RRF = 60
  */
 export const VEC_GATE = { bge: 0.56, e5: 0.9 }
 
-export type WikiFind = (texts: [string, string][], asks: [string, string[]][]) => Promise<ClauseHits[][]>
+/** all：日记、周记、目录页也当候选（检查冲突、时间线用；Wiki 化不给） */
+export type WikiFind = (texts: [string, string][], asks: [string, string[]][], all?: boolean) => Promise<ClauseHits[][]>
 /** 向量那一路：每句在全库最像的几段（段的原文，和建索引同一个切法）；索引没建好 null */
 export type WikiVec = (qs: string[], k: number) => Promise<{ model: string; hits: { path: string; score: number; text: string }[][] } | null>
 
-export const findInProcess: WikiFind = async (texts, asks) => findHits(texts, asks)
+export const findInProcess: WikiFind = async (texts, asks, all) => findHits(texts, asks, all)
 
 const squash = (s: string) => s.replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase()
 const fpOf = (text: string) => createHash('sha1').update(WIKI_VERSION + '\0' + text.replace(/^﻿?---\r?\n[\s\S]*?\r?\n---\r?\n?/, '')).digest('hex').slice(0, 16)
@@ -99,6 +103,8 @@ interface Ready {
   quoteA: string
   quoteB: string
   sure: boolean
+  /** AI 的一句（task-k0v8u；以前判过的没有，照 why） */
+  say: string
 }
 
 /** 一段的纯文字（给 AI 看） */
@@ -141,8 +147,10 @@ function verify(a: string, aLines: string[], c: WikiDone['clauses'][number], l: 
   if (l.confidence < LINK_ASK) return null
   // AI 的理由里偶尔用问它时的代号（N4、P2、C1）：换成人话
   const why = l.reason.replace(/\bN\d+\s*/g, `「${titleOf(l.path)}」`).replace(/\bP\d+\s*/g, '那一段').replace(/\bC\d+\s*/g, '这句').trim()
-  const base = { a, line: at.line, start: w[0], end: w[1], words: l.words, b: l.path, confidence: l.confidence, why, quoteA: clausePlain(c.text), quoteB: l.quote, sure }
+  const base = { a, line: at.line, start: w[0], end: w[1], words: l.words, b: l.path, confidence: l.confidence, why, quoteA: clausePlain(c.text), quoteB: l.quote, sure, say: l.say || why }
   const o = outline(bText)
+  // 梦游写的页（词条页、本周小结，task-k0v8u）：里面是摘来的原话，链过去只链整篇（不往原话的行尾加块编号、不链节头）
+  if (isDreamPage(bText)) return { ...base, level: 'note' }
   if (l.level === 'heading') {
     // 原型错的 3 条：链接落在候选给的那一节、不是 AI 说的那一节。这里只认 AI 写的标题，核对它真在 B 里
     const want = l.heading || (l.passage >= 0 ? headingOfPassage(o, o.passages[l.passage]) : '')
@@ -358,7 +366,7 @@ export async function wikiLinks(o: WikiOptions): Promise<{ stats: WikiStats; pai
         links: g.links.map((l) => {
           const c = x.cands[l.cand]!
           const p = c.i >= 0 ? ol(c.path).passages[c.i] : undefined
-          return { path: c.path, level: l.level, heading: l.heading, passage: c.i, passageText: p?.text.slice(0, 200) ?? '', words: l.words, quote: l.quote, confidence: l.confidence, reason: l.reason }
+          return { path: c.path, level: l.level, heading: l.heading, passage: c.i, passageText: p?.text.slice(0, 200) ?? '', words: l.words, quote: l.quote, confidence: l.confidence, reason: l.reason, ...(l.say ? { say: l.say } : {}) }
         }),
       })
     }
@@ -530,6 +538,7 @@ async function writeLine(o: WikiOptions, rs: Ready[], ids: Map<string, string>, 
     links.unshift({ words: r.words, path: r.b, level: r.level, anchor, confidence: Math.round(r.confidence * 100) / 100, why: r.why, quote: r.quoteA, quoteB: r.quoteB })
   }
   if (!links.length) return null
+  const before = lines[ln]!
   lines[ln] = l
   await atomicWrite(aFile, encodeNote(lines.join('\n'), meta))
   await git.git(o.wt, ['add', '--', a])
@@ -547,12 +556,25 @@ async function writeLine(o: WikiOptions, rs: Ready[], ids: Map<string, string>, 
       ? `${one.why.replace(/[。.！!；;，,\s]+$/u, '')}。原句里「${one.words}」变成链接，字不变`
       : `原句里 ${links.length} 处字变成链接，字不变：${kinds.map(([lv, n]) => `${n} 处指着${lv === 'note' ? '整篇' : lv === 'heading' ? '一节' : '一段'}`).join('，')}`,
     by: o.by,
+    say: first.say,
+    // task-k0v8u：你的原句（改前、改后、变成链接的那几个字）和链到的那一句
+    own: { path: a, line: ln + 1, text: plainLine(before), after: plainLine(l), words: links.map((x) => x.words) },
+    ...targetOf(first, o.texts),
     judged: { level: 'same-topic', confidence: conf, a: { path: a, quote: clausePlain(aText.split('\n')[ln]!.replace(/^\s*(?:>\s*)*(?:[-*+]\s+(?:\[.\]\s+)?|\d+[.)]\s+)?/, '')) }, b: { path: first.b, quote: first.quoteB } },
     commit,
     files: [a, ...okB],
     changes: [{ path: a, text: `${links.map((x) => `「${x.words}」`).join('')}变成链接（${[...new Set(links.map((x) => `链到${x.level === 'note' ? '整篇' : x.level === 'heading' ? '那一节' : '那一段'}`))].join('、')}）` }, ...changesB],
     wiki: { links, blocks },
   }
+}
+
+/** 链到的那一句：B 里 AI 引的那句所在的一行（链一节时那一节、链整篇时正文第一行）；B 是词条页时标出来 */
+function targetOf(r: Ready, texts: Map<string, string>): Pick<DreamItem, 'target'> {
+  const bText = texts.get(r.b) ?? ''
+  const t = targetLine(r.b, bText, r.quoteB, r.level === 'heading' ? r.heading : undefined)
+  if (!t) return {}
+  if (r.level === 'heading' && r.heading) t.heading = r.heading
+  return { target: { ...t, ...(isEntryPage(bText) ? { entry: true } : {}) } }
 }
 
 const snippetOf = (t: string) => {

@@ -43,8 +43,10 @@ export function ExtHeavyHint(props: { onView(ids: string[]): void; onNotice(t: s
       const heavy = imported.filter((x) => x.enabled && x.weight === 'high')
       if (!heavy.length) return
       const ids = heavy.map((x) => x.id)
+      // 等你处理的：底栏那一格，不自己收起，点按钮或 × 才走（偏好「提示按四类放」，task-vv9nd）
       showToast({
         key: 'ext-heavy',
+        at: 'bar',
         tone: 'warn',
         text: `已导入 ${imported.length} 个扩展程序，其中 ${heavy.length} 个占用资源较多`,
         testId: 'ext-heavy-hint',
@@ -61,6 +63,7 @@ export function ExtHeavyHint(props: { onView(ids: string[]): void; onNotice(t: s
                 () =>
                   showToast({
                     key: 'ext-heavy',
+                    at: 'bar',
                     text: `已停用 ${ids.length} 个扩展程序`,
                     actions: [{ label: '撤销', icon: 'discard', run: () => void setAll(ids, true).catch((e) => props.onNotice(errText(e))) }],
                   }),

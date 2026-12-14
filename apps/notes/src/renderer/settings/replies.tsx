@@ -293,7 +293,7 @@ function ListView(props: {
 
       {menu?.kind === 'row' && <RowMenu t={t} replies={replies} mine={mine} id={menu.id} at={menu.at} onClose={() => setMenu(null)} onMove={(z) => move(menu.id, z)} onEdit={props.onEdit} onDelete={() => void remove(menu.id)} />}
       {menu?.kind === 'pick' && (
-        <Pop at={menu.at} width={420} onClose={() => setMenu(null)} className="sb-pick" label={t('从我的命令里挑')}>
+        <Pop at={menu.at} width={420} onClose={() => setMenu(null)} className="sb-pick" label={t('从技能里挑')}>
           <div className="ph">{withKeys(t('用「存储为命令」保存、尚未设为快捷回复的命令。添加后点击即将其规则作为一句话发送；{k:search} 和 / 菜单中仍可调用。'))}</div>
           {notPicked.map((c) => (
             <div className="pr" key={c.id}>

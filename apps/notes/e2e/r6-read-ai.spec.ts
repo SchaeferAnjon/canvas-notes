@@ -74,7 +74,7 @@ for (const then of ['退出', '先提交再退出'] as const)
       // 像别的程序把这个文件锁成只读
       chmodSync(file, 0o444)
       await typeAtEnd(page, '锁上以后打的。')
-      const toast = page.getByTestId('toast')
+      const toast = page.getByTestId('pane-alert')
       await expect(toast).toContainText('《随手记》无法写入', { timeout: 10_000 })
       // 标签跟到另存那篇，标明原文件写不进去
       await expect(tabOn(page)).toHaveText(/^随手记（没存上的字 \d\d-\d\d）$/)
@@ -165,7 +165,7 @@ test('原文件和旁边、库最外层都写不进去（像盘满了）：标�
     await expect(saveState(page)).toHaveAttribute('data-state', 'failed', { timeout: 4000 })
     await expect(saveState(page)).toHaveText('无法写入，内容仅在内存中')
     await expect(page.getByTestId('git-changed')).toHaveText('1 篇无法写入，内容仅在内存中')
-    await expect(page.getByTestId('toast')).toContainText('内容仅在内存中')
+    await expect(page.getByTestId('pane-alert')).toContainText('内容仅在内存中')
     // 标签还是原来那篇（没另存成）
     await expect(tabOn(page)).toHaveText('深处')
     // 字备份进软件自己的设置目录
@@ -274,8 +274,8 @@ for (const skin of ['sky', 'petrol'] as const)
 const dreamPanel = (page: Page) => page.getByRole('complementary', { name: '梦游报告' })
 async function dreamNow(page: Page) {
   await leftView(page, '梦游报告')
-  await dreamPanel(page).getByRole('button', { name: '现在梦游' }).click()
-  await expect(dreamPanel(page).getByTestId('dream-summary')).toContainText('整理了', { timeout: 60_000 })
+  await dreamPanel(page).getByRole('button', { name: '立即梦游' }).click()
+  await expect(dreamPanel(page).getByTestId('dream-summary')).toContainText('修改', { timeout: 60_000 })
 }
 const conflictCopies = (vault: string) => allFiles(vault).filter((f) => f.includes('冲突'))
 
@@ -288,8 +288,9 @@ for (const how of ['全部收下', '单条收下双链'] as const)
       const toasts = await recordToasts(page)
       await openNote(page, '极光')
       await dreamNow(page)
-      const link = dreamPanel(page).getByTestId('dream-item').filter({ hasText: /^极光\s*↔/ })
-      // 点一条中间开它（task-m552v）：回到那篇的标签接着打字，再在左栏小卡里点收下
+      // 补双链那一行：标题是原句那篇「极光」，后面「→ 极光预报」（task-k0v8u 照收件箱排）
+      const link = dreamPanel(page).locator('[data-testid="dream-item"][data-group="link"]').filter({ has: page.locator('.r1 .t', { hasText: /^极光$/ }) }).filter({ has: page.locator('.r1 .to', { hasText: '极光预报' }) })
+      // 点一条中间开它（task-m552v）：回到那篇的标签接着打字，再在左栏按 ⌘↵ 收下它（左栏不再有展开小卡，task-k0v8u）
       if (how === '单条收下双链') {
         await link.click()
         await page.locator('[role="tab"][data-path="收件箱/极光.md"]').click()
@@ -297,10 +298,11 @@ for (const how of ['全部收下', '单条收下双链'] as const)
       await typeAtEnd(page, '维克的黑沙滩也能看。')
       const t = Date.now()
       if (how === '全部收下') await dreamPanel(page).getByRole('button', { name: '全部收下' }).click()
-      else await dreamPanel(page).getByTestId('dream-detail').getByRole('button', { name: '收下', exact: true }).click()
+      else await dreamPanel(page).focus().then(() => page.keyboard.press('Meta+Enter'))
       expect(Date.now() - t).toBeLessThan(200)
-      if (how === '全部收下') await expect(page.getByTestId('toast')).toContainText('已收下其余各条', { timeout: 20_000 })
-      else await expect(link.locator('.st')).toHaveText('已收下', { timeout: 20_000 })
+      if (how === '全部收下') await expect(page.getByTestId('toast')).toContainText('已全部收下', { timeout: 20_000 })
+      // 收下的那条从左栏列表收走，进「已处理」
+      else await expect(link).toHaveCount(0, { timeout: 20_000 })
       const at = how === '全部收下' ? '剪藏/旅行/极光.md' : '收件箱/极光.md'
       await expect.poll(() => (existsSync(join(vault, at)) ? readFileSync(join(vault, at), 'utf8') : '')).toMatch(/维克的黑沙滩也能看。[\s\S]*相关：\[\[极光预报\]\]/)
       await expect(saveState(page)).toHaveAttribute('data-state', 'saved', { timeout: 10_000 })
@@ -328,8 +330,8 @@ test('梦游：在《极光》末尾添了一句、等自动保存后点「全�
     await expect(saveState(page)).toHaveAttribute('data-state', 'saved', { timeout: 10_000 })
     await page.waitForTimeout(2000)
     await dreamPanel(page).getByRole('button', { name: '全部收下' }).click()
-    await expect(page.getByTestId('toast')).toContainText('已收下其余各条', { timeout: 20_000 })
-    await expect(dreamPanel(page).getByTestId('dream-left')).toContainText('已全部处理')
+    await expect(page.getByTestId('toast')).toContainText('已全部收下', { timeout: 20_000 })
+    await expect(dreamPanel(page).getByTestId('dream-all-done')).toHaveText('全部已处理')
     expect(readFileSync(join(vault, '剪藏/旅行/极光.md'), 'utf8')).toMatch(/维克的黑沙滩也能看。[\s\S]*相关：\[\[极光预报\]\]/)
     expect(conflictCopies(vault)).toEqual([])
   } finally {
@@ -355,7 +357,7 @@ test('梦游：《极光》在外面删了再点「全部收下」：能收的�
     expect(existsSync(join(vault, '剪藏/旅行/巴黎自由行全景指南.md'))).toBe(true)
     expect(allFiles(vault).some((f) => f.startsWith('周记/'))).toBe(true)
     // 极光那两条留着待看，列表上标出为什么
-    await expect(dreamPanel(page).getByTestId('dream-left')).toContainText('还剩 2 条')
+    await expect(dreamPanel(page).getByTestId('dream-count')).toHaveText(/^2 未处理/)
     await expect(dreamPanel(page).getByTestId('dream-conflict')).toHaveCount(2)
     await expect(dreamPanel(page).getByTestId('dream-conflict').first()).toContainText('此笔记已删除')
     await shotWindow(run, 'r6-dream-takeall-partial')
@@ -371,9 +373,10 @@ test('收下《冰洞》后在外面改名成「冰岛冰洞」、同时把「�
   const { page, vault } = run
   try {
     await dreamNow(page)
-    await dreamPanel(page).getByTestId('dream-item').filter({ hasText: /^冰洞\s*从/ }).click()
-    await dreamPanel(page).getByTestId('dream-detail').getByRole('button', { name: '收下', exact: true }).click()
-    // 收下的提示在底栏，带「在历史里看」「撤回」（task-m552v：不再有中间上浮的预览提示条）
+    // 归类那一行（标题是新名字「冰洞」）：点了中间开它，收下在条目头右边（task-k0v8u：左栏不再有展开小卡）
+    await dreamPanel(page).locator('[data-testid="dream-item"][data-group="file"]').filter({ has: page.locator('.r1 .t', { hasText: /^冰洞$/ }) }).click()
+    await page.getByTestId('dream-head').getByRole('button', { name: '收下', exact: true }).click()
+    // 收下的提示在底栏，带「在历史中查看」「撤回」（task-m552v：不再有中间上浮的预览提示条）
     const pv = page.getByTestId('toast')
     await expect(pv).toContainText('已收下「冰洞」')
     const taken = join(vault, '剪藏/旅行/冰洞.md')

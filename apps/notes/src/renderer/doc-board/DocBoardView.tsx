@@ -19,12 +19,12 @@ import { Toast } from '@cn/design/toast'
 import { jumpToChat } from '@cn/ai-chat/chat-jump'
 import { Codicon, type CodiconName } from '@cn/design'
 import { trackDrag } from '@cn/design/drag-end'
-import { accelFor, isKey, keyFor } from '../keys'
+import { accelFor, isKey, keyFor, useKeyHandler } from '../keys'
 import {
   addSection,
   docAiBlocks,
   isSummaryHead,
-  appendPlaced,
+  appendFree,
   type DocBoard,
   type DocColumn,
   type DocUnit,
@@ -64,9 +64,19 @@ import {
   boardRows,
   flowPastInk,
   freeInkBoxes,
+  clearSpot,
+  BOARD_NEW_CARD_H,
   pushApart,
   mergeInk,
   unitId,
+  addInkText,
+  convertedGroups,
+  inkSig,
+  inkBlocks,
+  inkCardFrom,
+  type InkSource,
+  inkSourceOf,
+  leftSection,
 } from '@cn/format'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -83,7 +93,7 @@ import { app } from '../ctx/actions'
 import { aiBlockSig, findAiBlock } from '../side/side-core'
 import { type Spot } from '../side/file-side'
 import { type MenuEntry, showMenu } from '../ctx/menu'
-import { CONFLICT_MS, openCopyAct, sayCardBack, sayMerged, saySameSpot, tellConflict } from '../conflict-say'
+import { sayCardBack, sayMerged, saySameSpot, tellConflict } from '../conflict-say'
 import { errText } from '../plugins/host'
 import { useVaultFiles } from '../files/store'
 import { composing } from '../ime'
@@ -92,14 +102,16 @@ import { settlePlaced } from '../mindmap/place'
 import type { Placed } from '../../shared/mindmap'
 import { Markdown } from '../md-render'
 import { NoteDoc } from '../note-doc'
+import { showBigView } from '../md-widgets'
 import * as Reading from '../reading/store'
 import { clickPage } from '../cite'
 import { openPageLink } from '../page-link'
 import { onFlyToCard } from '../shell/OutlineView'
+import { ipcOn } from '../crash/ipc'
 import { typingIn } from '../typing'
 import { openVideo } from '../video/actions'
 import { videoUrlOfCard } from '../video/BoardCards'
-import { useBoardImageDrop } from '../web/useImageDrop'
+import { type ImagePx, useBoardImageDrop } from '../web/useImageDrop'
 import { CardBody } from '../CardBody'
 import { BaseExpand, BaseMenu } from './base-card'
 import { type CardActs, type CardCtx, type Face, faceClass, faceName, faceOf, type OpenTarget, UnitBody } from './cards'
@@ -112,7 +124,8 @@ import { UnitEditor } from './unit-editor'
 import { setBoardSelection } from './selection'
 import { type Box, boxOf, hitKeys } from './board-select'
 import { useBoardBar } from './board-bar'
-import { useInkLayer } from './ink-layer'
+import { type InkPick, useInkLayer } from './ink-layer'
+import { AiError } from '@cn/ai-chat/ai-error'
 import { type Decor, useDecor } from './decor/layer'
 import { useFadePen } from './decor/fade'
 import { useT } from '../i18n'
@@ -128,6 +141,8 @@ import { boardUnits, headOf, unitIdOf } from '../../shared/feynman/material'
 
 /** 列宽（2026-11-24 起 400，@cn/format BOARD_COL_W；列间距 22，第一列离白板左边 92，离顶 64） */
 const COL_W = BOARD_COL_W
+/** 图片卡大概多大（放图时让开手写用）：照列宽画、按原图比例，最高 400（偏好「图片原比例最高400」），加图注那一行 40（量的：800 × 400 的图卡画出来 240 高）；量不到原图多大按 4:3（iPad DecorImport 同一个算法，图注按 28 算） */
+const imageCardSize = (px?: { w: number; h: number }) => ({ w: COL_W, h: Math.round(Math.min(400, px ? (COL_W * px.h) / Math.max(1, px.w) : COL_W * 0.75) + 40) })
 /** 工具板、收件箱的东西落下时，画布左边给工具板让出的宽（不随缩放变）：第一列离白板左边 92 */
 const ROOM = 92
 /** 左栏文件树拖笔记的格式（files/FileTree.tsx 的 DRAG_MIME；选了好几篇一起拖是 DRAG_MANY，一串路径） */
@@ -194,8 +209,6 @@ interface Toast {
   text: string
   path?: string
   undo?: () => void
-  /** 冲突那句：图标换成警告；出了冲突副本（副本路径）带「打开」开那份副本，存副本失败（null）不带 */
-  conflict?: string | null
 }
 
 /** 量到的每张卡、每列在白板上的位置（白板坐标） */
@@ -354,11 +367,6 @@ export function DocBoardView(props: DocBoardViewProps) {
     }
   }
   const setToast = (t: Toast | null) => setToastState(t)
-  /** 冲突副本那颗「打开」：和软件底部那颗是同一颗（conflict-say.ts 的 openCopyAct）；白板这条跟着 toast 挂着，点了先收起 */
-  const openCopy = (copy: string) => {
-    const a = openCopyAct(copy)
-    return { ...a, run: () => (setToast(null), a.run()) }
-  }
 
   // ----- 写回：每个动作一步，撤回只撤这块白板自己做过的 -----
   /**
@@ -462,7 +470,7 @@ export function DocBoardView(props: DocBoardViewProps) {
   }, [props.active, props.readOnly])
   useEffect(() => {
     if (!toast) return
-    const t = setTimeout(() => setToast(null), toast.conflict !== undefined ? CONFLICT_MS : toast.undo ? 8000 : 5000)
+    const t = setTimeout(() => setToast(null), toast.undo ? 8000 : 5000)
     return () => clearTimeout(t)
   }, [toast])
 
@@ -488,8 +496,9 @@ export function DocBoardView(props: DocBoardViewProps) {
     const said = (copy: { path: string } | { error: string } | null) =>
       !gone ? saySameSpot(props.notePath, others, copy) : copy ? sayCardBack(copy) : tNow('正在编辑的卡在外部被删除：已恢复')
     write(r.text, said(null))
-    // 弹层关了（点了别处、换了标签）由软件底部说，不然白板底部说；两处同一样子、同一颗「打开」（conflict-say.ts）
-    const tell = (t: string, copy: string | null) => (closing ? tellConflict(t, copy) : setToast({ text: t, conflict: copy }))
+    // 在这块白板顶上说（出错挡住这一篇的，task-vv9nd），同一颗「打开」（conflict-say.ts）
+    // 白板底部那句（写回时先说的「已保留本地版本」）收起，只留顶上这一条
+    const tell = (t: string, copy: string | null) => (setToast(null), tellConflict(props.notePath, t, copy))
     void window.cn.saveConflictCopy(props.notePath, theirs).then(
       (copy) => tell(said({ path: copy }), copy),
       (e) => tell(said({ error: errText(e) }), null),
@@ -503,7 +512,7 @@ export function DocBoardView(props: DocBoardViewProps) {
   const onSameSpot = props.onSameSpot
   useEffect(() => {
     if (!onSameSpot) return
-    onSameSpot((said, copy) => setToast({ text: said, conflict: copy }))
+    onSameSpot((said, copy) => (setToast(null), tellConflict(props.notePath, said, copy)))
     return () => onSameSpot(null)
   }, [onSameSpot])
   const onDraftRef = useRef(props.onDraft)
@@ -535,7 +544,7 @@ export function DocBoardView(props: DocBoardViewProps) {
         const before = where.before >= 0 ? (col.cards[where.before] ?? null) : null
         return write(insertInColumn(cur.current, col, before, body), what.col.replace('%s', col.title ?? tNow('开头')), extra)
       }
-      return write(appendPlaced(cur.current, body, Math.max(0, where.x), Math.max(0, where.y)), what.free, extra)
+      return write(appendFree(cur.current, body, Math.max(0, where.x), Math.max(0, where.y)), what.free, extra)
     } catch (err) {
       setToast({ text: String((err as Error).message) })
       return false
@@ -553,7 +562,7 @@ export function DocBoardView(props: DocBoardViewProps) {
       'col' in where && col
         ? insertInColumn(cur.current, col, where.before >= 0 ? (col.cards[where.before] ?? null) : null, body)
         : 'x' in where
-          ? appendPlaced(cur.current, body, Math.max(0, where.x), Math.max(0, where.y))
+          ? appendFree(cur.current, body, Math.max(0, where.x), Math.max(0, where.y))
           : null
     if (next === null) throw new Error(tNow('该列已不存在，导图未添加'))
     setFlash(body)
@@ -567,7 +576,7 @@ export function DocBoardView(props: DocBoardViewProps) {
     return { x: (cx - r.left) / props.scale, y: (cy - r.top) / props.scale }
   }
   const seedWhereRef = useRef<(near?: string) => Where>(() => ({ x: 40, y: 80 }))
-  /** 画面正中偏上的空白处（不进列） */
+  /** 画面正中偏上的空白处（不进列），压着手写、别的卡就挪到画面里的空处（clearWhere） */
   const freeWhere = (): Where => {
     const w = wrap.current
     if (!w || !plane.current) return { x: 40, y: 80 }
@@ -576,14 +585,17 @@ export function DocBoardView(props: DocBoardViewProps) {
     const n = board.placed.length % 6
     if (cols.length) {
       const at = planeXY(Math.max(...cols.map((r) => r.right)) + 32 * props.scale, Math.min(...cols.map((r) => r.top)))
-      return { x: Math.round(at.x), y: Math.round(at.y + n * 24) }
+      return clearWhere({ x: Math.round(at.x), y: Math.round(at.y + n * 24) })
     }
     const wr = w.getBoundingClientRect()
     const at = planeXY(wr.left + wr.width / 2 - 120 * props.scale, wr.top + wr.height / 3)
-    return { x: Math.round(at.x + n * 24), y: Math.round(at.y + n * 24) }
+    return clearWhere({ x: Math.round(at.x + n * 24), y: Math.round(at.y + n * 24) })
   }
-  /** 屏幕正中那一列（点一下工具板放进它的最后）；一列都没有就在画面正中偏上的空白处 */
-  const centerWhere = (): Where => {
+  /**
+   * 屏幕正中那一列（点一下工具板放进它的最后）；一列都没有就是画面正中偏上那一点（还没让开手写，放图的那几条按图多大再让，clearWhere）。
+   * 只认横着露在画面里、没收起的列（iPad BoardCanvas.centerWhere 照这一份）
+   */
+  const centerNear = (): Where => {
     const w = wrap.current
     if (!w) return { x: 40, y: 80 }
     const wr = w.getBoundingClientRect()
@@ -602,6 +614,39 @@ export function DocBoardView(props: DocBoardViewProps) {
     const n = board.placed.length % 6
     return { x: Math.round(at.x + n * 24), y: Math.round(at.y + n * 24) }
   }
+  /** 工具板、⌘K 新建的放哪：屏幕正中那一列；画面里没有列就在画面正中偏上，压着手写、别的卡就挪到画面里的空处 */
+  const centerWhere = (): Where => {
+    const w = centerNear()
+    return 'col' in w ? w : clearWhere(w)
+  }
+  /**
+   * 新卡放在空白处的哪儿（2026-12-14 用户定「放在当前画面里、不压手写、也不压别的卡的空处；画面里找不到空处时，放到手写外沿，并把画面挪过去」）：
+   * 工具板、右键空白处的新卡片、待办、子白板、拍导图、粘贴，双击空白处，拖图、贴图、从文件树拖笔记都走这一个；用户拖到哪放哪（工具板拖出来、收件箱拖进来）、挪已有的卡不走。
+   * near 是本来要放的左上角，size 是新卡多大，also 是这一回已经定好、还没画出来的（一次放几张图、几张正在转换的卡），
+   * alt 是 near 不空时先试的另一处（手写转成文字：右边不行就下边，inkCardFrom）。
+   * 规矩是 @cn/format 的 clearSpot（iPad 同一个，逐条对照）：让开钉在白板上的手写、所有列和空白处的卡，跳到占着的右边再空一个列间距
+   */
+  const clearWhere = (near: Pt, size: { w: number; h: number } = { w: COL_W, h: BOARD_NEW_CARD_H }, also: readonly Rect[] = [], alt?: Pt): Pt => {
+    const s = clearSpot(size, near, openArea(), [...inkBoxes, ...takenRects(), ...also], BOARD_COL_GAP, alt)
+    const at = { x: Math.round(Math.max(0, s.x)), y: Math.round(Math.max(0, s.y)) }
+    if (!s.inView) reveal({ ...at, ...size })
+    return at
+  }
+  /** 把画面挪到这一块（白板坐标）露出来：左右在工具板右边那一块的正中，顶在画面上面三成处（同 iPad）；等新卡画出来（白板撑大了）再挪 */
+  const reveal = (r: Rect) =>
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const w = wrap.current
+        const p = plane.current
+        if (!w || !p) return
+        const wr = w.getBoundingClientRect()
+        const pr = p.getBoundingClientRect()
+        const sc = props.scale || 1
+        const dx = pr.left + (r.x + r.w / 2) * sc - (wr.left + ROOM + (wr.width - ROOM) / 2)
+        const dy = pr.top + r.y * sc - (wr.top + wr.height * 0.3)
+        w.scrollTo({ left: w.scrollLeft + dx, top: w.scrollTop + dy, behavior: 'smooth' })
+      }),
+    )
   /** 当场出一张空卡就地写（写了字才写进文件） */
   const draftAt = (where: Where, body = '') => {
     setSelected(new Set())
@@ -1168,6 +1213,21 @@ export function DocBoardView(props: DocBoardViewProps) {
   const onDouble = (e: React.MouseEvent, u: DocUnit, f: Face, key: string) => {
     if ((e.target as HTMLElement).closest('input, button, .card-edit')) return
     e.stopPropagation()
+    // 双击图卡、图集里的一张：看大图，和文档里点图同一个查看器（md-widgets.ts showBigView），← → 切这块白板上的全部图，Esc 关。
+    // 白板上单击是选中卡片（拖、⇧ 多选、⌫ 删都靠它），所以看大图放在双击；图下面的说明、冒号那句照旧双击就地改或看全文
+    const pic = (e.target as HTMLElement).closest<HTMLImageElement | HTMLVideoElement>('.db-img img, .db-img video, .db-gal .cell img, .db-gal .cell video')
+    if (pic && (f.k === 'embedimg' || f.k === 'images')) {
+      const srcs: string[] = []
+      let at = 0
+      for (const x of [...board.columns.flatMap((c) => c.cards), ...board.placed]) {
+        const g = x === u ? f : faceOf(x, ctx)
+        if (x === u) at = srcs.length + (g.k === 'images' ? Math.max(0, [...(pic.closest('.db-gal')?.querySelectorAll('.cell') ?? [])].indexOf(pic.closest('.cell')!)) : 0)
+        if (g.k === 'embedimg') srcs.push(g.src)
+        else if (g.k === 'images') srcs.push(...g.imgs.map((m) => m.src))
+      }
+      const host = (e.currentTarget as HTMLElement).closest('[data-testid="doc-board"]') ?? (e.currentTarget as HTMLElement)
+      return showBigView(srcs, at, host, () => (host as HTMLElement).focus())
+    }
     if (f.k === 'pdf' && f.file) return openTarget({ kind: 'file', path: f.file.path, page: f.page })
     if (f.k === 'board' || f.k === 'note' || f.k === 'clipnote') return openTarget({ kind: 'file', path: f.note.path })
     if (f.k === 'link' && f.open) return openTarget(f.open)
@@ -1301,6 +1361,7 @@ export function DocBoardView(props: DocBoardViewProps) {
     removeCards: () => removeKeys(selected),
     active: props.active,
     focus: () => outer.current?.focus({ preventScroll: true }),
+    toText: (ids) => inkToTextRef.current(ids),
   })
   // ----- 一排里的列让开手写（task-w9cyx，「手写所在的区域不挪、不覆盖」）：钉在白板上的手写占的地方，一排里的列压上去就往右跳过它 -----
   const inkBoxes = useMemo(() => freeInkBoxes(ink.doc), [ink.doc])
@@ -1340,6 +1401,190 @@ export function DocBoardView(props: DocBoardViewProps) {
   const skipStyle = (i: number): React.CSSProperties | undefined => (inkSkip[i] ? { marginLeft: inkSkip[i] } : undefined)
   const inkRef = useRef(ink)
   inkRef.current = ink
+
+  // ----- 手写转成文字（task-276m4，方向 A「选中就转」）：手写右边先出一张「正在转换…」的卡，认好了原地换成一张普通的卡（位置行记 ink-from），
+  // 原笔迹一笔不动；出错留在这张卡上（重试、换一家、移除）。认字是主进程 ink-text.ts（AI 调 board_ink_to_text 也是它）；卡怎么写、放在哪是 @cn/format ink-text.ts -----
+  type InkJob = { key: string; src: InkSource; origins: Record<string, Pt>; box: Rect; at: Pt; state: 'wait' | 'err'; raw?: string; none?: true; engine?: { id?: string; label: string } }
+  const [inkJobs, setInkJobs] = useState<InkJob[]>([])
+  const inkJobsRef = useRef(inkJobs)
+  inkJobsRef.current = inkJobs
+  const inkSeq = useRef(0)
+  /** 取消、移除了的（还在认的那一次回来了也不写） */
+  const inkGone = useRef(new Set<string>())
+  /** 转换中那张卡大概多高（放卡时让开用；转好的卡原地换成字） */
+  const INK_JOB_H = 90
+  /** 画面里能放新卡的那一块（白板坐标）：左边让开工具板，上面和工具板顶齐（让开顶上那条说明、右上角），右、下各空 16；白板上没有负的位置 */
+  const openArea = (): Rect => {
+    const w = wrap.current
+    if (!w || !plane.current) return { x: 0, y: 0, w: 0, h: 0 }
+    const wr = w.getBoundingClientRect()
+    const a = planeXY(wr.left + ROOM, wr.top + 64)
+    const b = planeXY(wr.right - 16, wr.bottom - 16)
+    const x = Math.max(0, a.x)
+    const y = Math.max(0, a.y)
+    return { x, y, w: Math.max(0, b.x - x), h: Math.max(0, b.y - y) }
+  }
+  /**
+   * 一块手写转出来的卡放在哪：从那块手写右边空 24 起，不行下边空 24（@cn/format inkCardFrom），找空处和别的新卡同一个 clearWhere
+   * （让开手写、卡、列，这块手写自己、正在转换的卡和这一回已经定好的也让开；画面里没空处放到外沿、画面挪过去）
+   */
+  const inkSpots = (boxes: Rect[]): Pt[] => {
+    const also: Rect[] = inkJobsRef.current.map((j) => ({ x: j.at.x, y: j.at.y, w: COL_W, h: INK_JOB_H }))
+    return boxes.map((b) => {
+      const f = inkCardFrom(b)
+      const at = clearWhere(f.near, { w: COL_W, h: INK_JOB_H }, [b, ...also], f.alt)
+      also.push({ x: at.x, y: at.y, w: COL_W, h: INK_JOB_H })
+      return at
+    })
+  }
+  const setJob = (key: string, f: (j: InkJob) => InkJob | null) => setInkJobs((js) => js.flatMap((j) => (j.key === key ? (f(j) ? [f(j)!] : []) : [j])))
+  /** 认一块：认好了写一张卡（进白板的 ⌘Z，不出提示），出错、没认出字变成出错的样子 */
+  const runInk = (job: InkJob): Promise<void> => {
+    setInkJobs((js) => (js.some((j) => j.key === job.key) ? js.map((j) => (j.key === job.key ? { ...job, state: 'wait', raw: undefined, none: undefined } : j)) : [...js, { ...job, state: 'wait' }]))
+    const live = () => !inkGone.current.has(job.key)
+    return window.cn.inkToText(job.key, { notePath: props.notePath, groups: job.src.groups, ...(job.src.strokes.length ? { strokes: job.src.strokes } : {}), origins: job.origins }).then(
+      (r) => {
+        if (!live()) return
+        if (!r.text.trim()) return setJob(job.key, (j) => ({ ...j, state: 'err', none: true, raw: tNow('未识别到文字') }))
+        try {
+          const made = addInkText(cur.current, r.text, job.at, job.src)
+          setFlash(made.body)
+          // 转好了是一张新放下的卡：闪一圈，不弹「已转换」（偏好「小操作不弹成功提示」），⌘Z 撤掉
+          write(made.text, '')
+          setJob(job.key, () => null)
+        } catch (e) {
+          setJob(job.key, (j) => ({ ...j, state: 'err', raw: errText(e) }))
+        }
+      },
+      async (e) => {
+        if (!live()) return
+        const engine = await window.cn.inkReader().catch(() => undefined)
+        setJob(job.key, (j) => ({ ...j, state: 'err', raw: errText(e), ...(engine ? { engine } : {}) }))
+      },
+    )
+  }
+  /** 取消（× 和 Esc）、移除（出错那张）：卡去掉，还在认的停下 */
+  const dropInk = (key: string) => {
+    inkGone.current.add(key)
+    setJob(key, () => null)
+    void window.cn.inkToTextStop(key)
+  }
+  /** 这几块一起转（选中的一块、整块白板的几块）：一次认两块 */
+  const startInk = (picks: InkPick[]) => {
+    if (props.readOnly || !picks.length) return
+    const ats = inkSpots(picks.map((p) => p.box))
+    // 指纹（ink-sig）记转的时候这几笔：整组转的是这几组现在所有的笔，后来补写、擦断了整块白板转时再转一次
+    const jobs: InkJob[] = picks.map((p, i) => ({ key: `ink${++inkSeq.current}`, src: { groups: p.groups, strokes: p.strokes, sig: inkSig(p.strokes.length ? p.strokes : ink.strokesOf(p.groups)) }, origins: p.origins, box: p.box, at: ats[i]!, state: 'wait' }))
+    setInkJobs((js) => [...js, ...jobs])
+    let next = 0
+    const lane = async (): Promise<void> => {
+      const j = jobs[next++]
+      if (!j) return
+      if (!inkGone.current.has(j.key)) await runInk(j)
+      return lane()
+    }
+    void lane()
+    if (jobs.length > 1) void lane()
+  }
+  /** 选中的几笔转成文字（操作条、手写上右键）：选中取消，操作条收起 */
+  const inkToText = (ids: string[]) => {
+    const pk = ink.pick(ids)
+    if (!pk) return
+    ink.clear()
+    setSelected(new Set())
+    startInk([pk])
+  }
+  const inkToTextRef = useRef(inkToText)
+  inkToTextRef.current = inkToText
+  /** 整块白板还没转过的手写（哪张整组转的卡的 ink-from 记着、笔没变过的组，正在转的组不算），按 @cn/format inkBlocks 分块（和 AI 读白板看到的几块一样） */
+  const inkTodo = (): InkPick[] => {
+    // 转过、笔没变过的组跳过；补写、擦断过的（指纹对不上）再转一张
+    const done = convertedGroups(board, (gs) => ink.strokesOf(gs))
+    for (const j of inkJobsRef.current) for (const g of j.src.groups) done.set(g, j.key)
+    const blocks = inkBlocks(ink.pieces().filter((p) => !done.has(p.group)))
+    return blocks.map((b) => ink.pick(ink.strokesOf(b.groups))).filter((p): p is InkPick => !!p)
+  }
+  const inkWhole = () => {
+    ink.clear()
+    setSelected(new Set())
+    startInk(inkTodo())
+  }
+  // ⌘K「手写转成文字」：在前台的这块白板接
+  useKeyHandler('ink-text', props.active && !props.readOnly ? () => (inkWhole(), true) : null)
+  /**
+   * 卡片右上角的笔形标记：选中原来那几笔，选中框闪一下；那几笔不在画面里（整块看不全）时先平滑地移到画面正中
+   * （和右栏大纲点一张卡一样）。已经整块看得到就不挪，免得点一下画面乱跳
+   */
+  const showInk = (ids: string[]) => {
+    const w = wrap.current
+    const pk = ink.pick(ids)
+    if (!w || !pk) return
+    const pr = plane.current!.getBoundingClientRect()
+    const sc = props.scale || 1
+    const wr = w.getBoundingClientRect()
+    const l = pr.left + pk.box.x * sc
+    const tp = pr.top + pk.box.y * sc
+    const r = l + pk.box.w * sc
+    const b = tp + pk.box.h * sc
+    const seen = l >= wr.left + ROOM && r <= wr.right - 8 && tp >= wr.top + 56 && b <= wr.bottom - 8
+    const dx = (l + r) / 2 - (wr.left + ROOM + (wr.width - ROOM) / 2)
+    const dy = (tp + b) / 2 - (wr.top + wr.height / 2)
+    setSelected(new Set())
+    if (seen || (Math.abs(dx) < 4 && Math.abs(dy) < 4)) return ink.select(ids, true)
+    ink.select(ids)
+    let done = false
+    const land = () => {
+      if (done) return
+      done = true
+      w.removeEventListener('scrollend', land)
+      inkRef.current.select(ids, true)
+    }
+    w.addEventListener('scrollend', land)
+    setTimeout(land, 900)
+    w.scrollTo({ left: w.scrollLeft + dx, top: w.scrollTop + dy, behavior: 'smooth' })
+  }
+  // AI 调 board_ink_to_text（task-276m4）：白板上同样先出「正在转换…」的卡，转好（主进程已经写进文件）闪一圈，出错留在卡上；
+  // 出错卡上「重试」走界面这一条（runInk），和界面三个入口一样
+  useEffect(
+    () =>
+      ipcOn(
+        window.cn.onInkPending,
+        'cn.onInkPending',
+      )((e) => {
+        if (e.path !== props.notePath) return
+        if (e.state === 'wait') {
+          const job: InkJob = { key: e.key, src: { groups: e.groups, strokes: [] }, origins: {}, box: { x: e.at.x, y: e.at.y, w: 0, h: 0 }, at: e.at, state: 'wait' }
+          return setInkJobs((js) => [...js.filter((j) => j.key !== e.key), job])
+        }
+        if (e.state === 'done' || e.state === 'gone') {
+          if (e.body) setFlash(e.body)
+          return setJob(e.key, () => null)
+        }
+        // 出错：重试要的原点、指纹现在量（界面那条一样）
+        const pk = inkRef.current.pick(inkRef.current.strokesOf(e.groups))
+        setJob(e.key, (j) => ({
+          ...j,
+          state: 'err',
+          raw: e.none ? tNow('未识别到文字') : (e.raw ?? ''),
+          ...(e.none ? { none: true as const } : {}),
+          ...(e.engine ? { engine: e.engine } : {}),
+          ...(pk ? { origins: pk.origins, box: pk.box, src: { groups: pk.groups, strokes: [], sig: inkSig(inkRef.current.strokesOf(pk.groups)) } } : {}),
+        }))
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [props.notePath],
+  )
+  // 转换中按 Esc：取消最后一张（选着东西时 Esc 先取消选中）
+  useEffect(() => {
+    if (!props.active || !inkJobs.some((j) => j.state === 'wait')) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || typingIn(e.target) || inkRef.current.sel.size) return
+      const last = [...inkJobsRef.current].reverse().find((j) => j.state === 'wait')
+      if (last) dropInk(last.key)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [props.active, inkJobs])
 
   // 选了两张起的那一条（board-bar.tsx）
   const bar = useBoardBar({
@@ -1644,33 +1889,47 @@ export function DocBoardView(props: DocBoardViewProps) {
 
   // ----- 从访达拖图、⌘V 贴图：存进附件，落在哪放在哪 -----
   const lastDrop = useRef<Pt | null>(null)
-  /** 存好的图放成图片卡：松手在一列里就放进那一列，不然摆在 at（白板坐标） */
-  const addImageCards = (mds: string[], at: Pt, say?: string) => {
-    const slot = lastDrop.current ? slotAt(lastDrop.current.x, lastDrop.current.y) : null
-    lastDrop.current = null
-    let t = cur.current
+  /**
+   * 拖进来、贴进来的几张卡写进去：落点在一列里就依次插进那一列；不然从 at（白板坐标）起一张错开 24 摆在空白处，
+   * 压着手写、别的卡就挪到画面里的空处（clearWhere，后一张让开前一张）。图片卡照原图比例估多高（px 量不到按 4:3），别的按新卡的高
+   */
+  const appendCards = (t: string, mds: readonly string[], slot: { col: number; before: number } | null, at: Pt, px?: readonly (ImagePx | undefined)[], keep = false): string => {
+    const also: Rect[] = []
     mds.forEach((md, i) => {
       if (slot) {
-        const b = splitDoc(t)
-        const col = b.columns[slot.col]
+        const col = splitDoc(t).columns[slot.col]
         if (col) t = insertInColumn(t, col, slot.before >= 0 ? (col.cards[slot.before] ?? null) : null, md)
-      } else t = appendPlaced(t, md, at.x + i * 24, at.y + i * 24)
+        return
+      }
+      const size = /^!\[/.test(md.trim()) ? imageCardSize(px?.[i]) : { w: COL_W, h: BOARD_NEW_CARD_H }
+      const near = { x: Math.max(0, at.x + i * 24), y: Math.max(0, at.y + i * 24) }
+      const p = keep ? near : clearWhere(near, size, also)
+      also.push({ ...p, ...size })
+      t = appendFree(t, md, p.x, p.y)
     })
+    return t
+  }
+  /** 存好的图放成图片卡：松手在一列里就放进那一列，不然摆在 at（白板坐标）附近的空处；keep：就放在 at（贴纸改成图片卡，原地换） */
+  const addImageCards = (mds: string[], at: Pt, o: { say?: string; px?: (ImagePx | undefined)[]; keep?: boolean } = {}) => {
+    const { say } = o
+    const slot = lastDrop.current ? slotAt(lastDrop.current.x, lastDrop.current.y) : null
+    lastDrop.current = null
+    const t = appendCards(cur.current, mds, slot, at, o.px, o.keep)
     setFlash(mds[mds.length - 1]!.trim())
     write(t, say ?? (slot ? tNow('已添加 {n} 张图片：已保存到本篇附件，文档中该节新增一段', { n: mds.length }) : tNow('已添加 {n} 张图片：已保存到本篇附件，文档末尾新增一段，带一行位置', { n: mds.length })))
   }
   // AI 回答里的图「⋯ › 添加到白板」（task-5rk3i）：开在前面的这块白板登记一下，图存好后在看得到的地方放一张卡
   const addRef = useRef(addImageCards)
   addRef.current = addImageCards
-  const whereRef = useRef(centerWhere)
-  whereRef.current = centerWhere
+  const whereRef = useRef(centerNear)
+  whereRef.current = centerNear
   useEffect(() => {
     if (!props.active || props.readOnly) return
     const b: BoardPut = {
       path: props.notePath,
       put: (md, name) => {
         const w = whereRef.current()
-        addRef.current([md], 'x' in w ? w : { x: 40, y: 80 }, tNow('已添加到「{board}」', { board: titleOf(props.notePath) }))
+        addRef.current([md], 'x' in w ? w : { x: 40, y: 80 }, { say: tNow('已添加到「{board}」', { board: titleOf(props.notePath) }) })
       },
     }
     setBoardPut(b)
@@ -1680,14 +1939,15 @@ export function DocBoardView(props: DocBoardViewProps) {
     notePath: props.notePath,
     readOnly: props.readOnly,
     toPlane: planeXY,
+    // 放图的那一点（还没让开：addImageCards 按图多大再让）
     freeSpot: () => {
-      const w = centerWhere()
+      const w = centerNear()
       return 'x' in w ? w : { x: 40, y: 80 }
     },
     onNotice: (t) => setToast({ text: t }),
     pasteText: (t) => put(centerWhere(), t, { col: tNow('已粘贴到「%s」：文档中该节新增此段'), free: tNow('已粘贴到此处：文档末尾新增此段，带一行位置') }),
-    addCards: addImageCards,
-    addFig: (md, at, name) => addImageCards([md], at, tNow('已添加到「{board}」', { board: titleOf(props.notePath) })),
+    addCards: (mds, at, px) => addImageCards(mds, at, { px }),
+    addFig: (md, at, name) => addImageCards([md], at, { say: tNow('已添加到「{board}」', { board: titleOf(props.notePath) }) }),
   })
 
   // ----- 白板装饰：贴纸、胶带（笔迹文件里一样一行）、便签、卡片样式（md 卡注释行），decor/layer.tsx -----
@@ -1714,9 +1974,9 @@ export function DocBoardView(props: DocBoardViewProps) {
     focus: () => outer.current?.focus({ preventScroll: true }),
     hidden: !!marq || (drag?.type === 'unit' && drag.moved),
     quiet: !!edit || !!full || !!expanded || ink.sel.size > 0,
-    putImages: (mds, client, at) => {
+    putImages: (mds, client, at, o) => {
       lastDrop.current = client
-      addImageCards(mds, at)
+      addImageCards(mds, at, o)
     },
     onDraft: props.onDraft,
   })
@@ -1753,13 +2013,7 @@ export function DocBoardView(props: DocBoardViewProps) {
     const p = planeXY(e.clientX, e.clientY)
     // 白板放 [[白板]]（画成白板卡），别的放 ![[笔记]]（嵌入的笔记卡、整页剪藏卡）
     const md = paths.map((path) => (props.notes.find((n) => n.path === path)?.board ? `[[${titleOf(path)}]]` : `![[${titleOf(path)}]]`))
-    let t = cur.current
-    md.forEach((m, i) => {
-      if (slot) {
-        const col = splitDoc(t).columns[slot.col]
-        if (col) t = insertInColumn(t, col, slot.before >= 0 ? (col.cards[slot.before] ?? null) : null, m)
-      } else t = appendPlaced(t, m, Math.max(0, p.x - 24 + i * 24), Math.max(0, p.y - 16 + i * 24))
-    })
+    const t = appendCards(cur.current, md, slot, { x: p.x - 24, y: p.y - 16 })
     setFlash(md[md.length - 1]!)
     const single = paths.length === 1 ? titleOf(paths[0]!) : null
     const n = paths.length
@@ -1874,14 +2128,17 @@ export function DocBoardView(props: DocBoardViewProps) {
   }
   const emptyMenu = async (at: Pt, slot: Where | null): Promise<MenuEntry[]> => {
     const clip = await window.cnMenu.clipboardHas()
-    const where: Where = slot ?? at
+    // 点了哪一项才定放哪：右键的地方空着就放在那里，压着手写、别的卡就挪到画面里的空处（同双击空白处）
+    const where = (): Where => slot ?? clearWhere(at)
     return [
-      { label: tNow('新卡片'), run: () => draftAt(where) },
-      { label: tNow('新待办'), run: () => draftAt(where, '- [ ] ') },
+      { label: tNow('新卡片'), run: () => draftAt(where()) },
+      { label: tNow('新待办'), run: () => draftAt(where(), '- [ ] ') },
       { label: tNow('新列'), run: () => createAt('column', slot && 'col' in slot ? slot : at) },
-      { label: tNow('新子白板'), run: () => createAt('board', where) },
+      { label: tNow('新子白板'), run: () => createAt('board', where()) },
       '-',
-      { label: tNow('拍导图'), accel: accelFor('capture'), run: () => createAt('map', where) },
+      { label: tNow('拍导图'), accel: accelFor('capture'), run: () => createAt('map', where()) },
+      // 整块白板的手写转成文字（task-276m4）：一笔没有、或都转过了灰掉（同「粘贴」剪贴板空时）
+      { label: tNow('手写转成文字'), accel: accelFor('ink-text'), enabled: inkTodo().length > 0, run: inkWhole },
       '-',
       clip.image
         ? { edit: 'paste' }
@@ -1891,7 +2148,7 @@ export function DocBoardView(props: DocBoardViewProps) {
             enabled: clip.text,
             run: async () => {
               const t = (await window.cnMenu.readClipboardText()).trim()
-              if (t) put(where, t, { col: tNow('已粘贴到「%s」：文档中该节新增此段'), free: tNow('已粘贴到此处：文档末尾新增此段，带一行位置') })
+              if (t) put(where(), t, { col: tNow('已粘贴到「%s」：文档中该节新增此段'), free: tNow('已粘贴到此处：文档末尾新增此段，带一行位置') })
             },
           },
     ]
@@ -1905,8 +2162,19 @@ export function DocBoardView(props: DocBoardViewProps) {
     const wireEl = t.closest<SVGElement>('[data-wire]')
     const cardEl = t.closest<HTMLElement>('.db-card[data-id]')
     const headEl = t.closest<HTMLElement>('.db-col h3')
+    // 点在笔上（笔画在卡上面，先看笔，同左键 ink.down 一套命中）：选中那一组，菜单是这几笔的（task-276m4：转成文字 · 颜色 › ｜ 删除）
+    const inkIds = wireEl ? null : ink.pickAt(e.clientX, e.clientY)
     let items: MenuEntry[]
-    if (wireEl) {
+    if (inkIds) {
+      setSelected(new Set())
+      setSelWire(null)
+      items = [
+        { label: tNow('转成文字'), run: () => inkToText(inkIds) },
+        { label: tNow('颜色'), submenu: ink.colorChoices(inkIds).map((c) => ({ label: c.name, checked: c.on, run: () => ink.recolor(c.c, inkIds) })) },
+        '-',
+        { label: tNow('删除', { ctx: '白板菜单' }), accel: accelFor('delete'), run: () => ink.remove(inkIds) },
+      ]
+    } else if (wireEl) {
       const key = wireEl.dataset.wire!
       setSelWire(key)
       setSelected(new Set())
@@ -2053,6 +2321,9 @@ export function DocBoardView(props: DocBoardViewProps) {
     const acts: CardActs = { onToggle: (line) => toggle(u, line), onOpen: openTarget, onFull: () => setFull({ unit: u, base: cur.current }), onExpand: () => (setSelected(new Set()), setExpanded(key)), ...(props.readOnly ? {} : { onRenameBase: (folder: string, name: string) => void app().renameFolder(folder, name) }), ...(side ? { side } : {}) }
     // 白板装饰：便签、卡片样式只加在卡的外观层上（decor/look.tsx）
     const look = decor.cardLook(u)
+    // 手写转成文字转出来的卡（ink-from）：原笔迹还在时右上角一颗笔形标记，点了回到原笔迹（task-276m4）；笔迹全删了标记跟着去掉
+    const hwSrc = inkSourceOf(u.attrs)
+    const hwIds = hwSrc ? ink.strokesOf(hwSrc.groups, hwSrc.strokes) : []
     const cls =
       `db-card ${u.parts ? 'merged' : faceClass(f)}` +
       (look?.cls ?? '') +
@@ -2062,7 +2333,8 @@ export function DocBoardView(props: DocBoardViewProps) {
       (flash && u.text.trim() === flash ? ' flash' : '') +
       (selected.has(key) ? ' sel' : '') +
       (editing ? ' editing' : '') +
-      (Fy.cardCovered(covered, unitIdOf(u), u.text) ? ' fy-covered' : '')
+      (Fy.cardCovered(covered, unitIdOf(u), u.text) ? ' fy-covered' : '') +
+      (hwIds.length && !editing ? ' hw' : '')
     return (
       <div
         key={aiHostOf(u) ?? (key || u.from)}
@@ -2105,6 +2377,23 @@ export function DocBoardView(props: DocBoardViewProps) {
           <UnitBody u={u} f={f} ctx={ctx} acts={acts} />
         )}
         {u.attrs?.ai && !editing && <div className="aifoot">{t('AI 总结的 · {engine}', { engine: u.attrs.ai })}</div>}
+        {hwIds.length > 0 && !editing && (
+          <button
+            type="button"
+            className="hw-mark"
+            data-testid="hw-mark"
+            data-tip={t('显示笔迹')}
+            aria-label={t('来自手写 · 显示笔迹')}
+            onMouseDown={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation()
+              showInk(hwIds)
+            }}
+          >
+            <Codicon name="edit" size={14} />
+          </button>
+        )}
         {!props.readOnly && !editing && !group && (
           <span
             className="db-handle"
@@ -2272,14 +2561,20 @@ export function DocBoardView(props: DocBoardViewProps) {
     return <CoverChip id={covered.id} at={{ x, y: y - 40 }} scale={props.scale} wrap={wrap} plane={plane} />
   }
 
-  // 离开了自己那一节的卡：没有节的（空笔记、只写在空白处的白板）卡本来就摆在空白处，不算「离开所属节」，不出「摆回原样」那条（task-w9cyx）
-  const left = board.placed.filter((u) => u.section !== null)
+  // 离开了自己那一节的卡：没有节的（空笔记、只写在空白处的白板）卡本来就摆在空白处，不算「离开所属节」，不出「摆回原样」那条（task-w9cyx）；
+  // 生来就在空白处的卡（新放的、粘贴的、拖进来的、AI 放的、手写转成的、便签，位置行带 free=1）也不算，只数真从一节里拖出去的（@cn/format leftSection，task-276m4）
+  const left = board.placed.filter(leftSection)
   const moved = left.length
   // 费曼那一列是软件摆的，不算「不在原来的地方」
   const placedCols = board.columns.filter((c) => c.place && !roundOfCol(c)).length
   const placedIds = [...left.map((u) => 'u:' + u.place!.id), ...board.columns.flatMap((c) => (c.place && !roundOfCol(c) ? ['c:' + c.place.id] : []))]
   // 白板撑多大：摆在空白处的卡、列都要滚得到
-  const extent = [...board.placed.map((u) => ({ x: xOf(u) + COL_W + 120, y: u.place!.y + 600 })), ...board.columns.flatMap((c, ci) => (c.place ? [{ x: (shownX.get('c' + ci) ?? c.place.x) + COL_W + 120, y: c.place.y + 800 }] : []))].reduce(
+  // 白板多大（滚得到哪）：空白处的卡、摆开的列，还有钉在白板上的手写（写到卡外面很远的也滚得过去；新卡放到手写外沿时画面挪得过去，task-03bb7）
+  const extent = [
+    ...board.placed.map((u) => ({ x: xOf(u) + COL_W + 120, y: u.place!.y + 600 })),
+    ...board.columns.flatMap((c, ci) => (c.place ? [{ x: (shownX.get('c' + ci) ?? c.place.x) + COL_W + 120, y: c.place.y + 800 }] : [])),
+    ...inkBoxes.map((b) => ({ x: b.x + b.w + 120, y: b.y + b.h + 120 })),
+  ].reduce(
     (m, p) => ({ x: Math.max(m.x, p.x), y: Math.max(m.y, p.y) }),
     { x: 0, y: 0 },
   )
@@ -2364,7 +2659,8 @@ export function DocBoardView(props: DocBoardViewProps) {
           onDoubleClick={(e) => {
             if (props.readOnly || (e.target as HTMLElement).closest('.db-card, .db-col, .dbx')) return
             const p = planeXY(e.clientX, e.clientY)
-            draftAt({ x: Math.max(0, p.x - 24), y: Math.max(0, p.y - 16) })
+            // 点的地方空着就放在那里；压着手写、别的卡就挪到画面里的空处（同工具板「卡片」）
+            draftAt(clearWhere({ x: Math.max(0, p.x - 24), y: Math.max(0, p.y - 16) }))
           }}
         >
           <div className="db-stage" style={{ padding: `${slack.y}px ${slack.x}px ${slack.y}px ${slack.x + ROOM}px` }}>
@@ -2381,11 +2677,44 @@ export function DocBoardView(props: DocBoardViewProps) {
               {/* 摆在自己位置上的列（旧白板转过来的、列头拖到空白处的） */}
               {board.columns.map((c, ci) => (c.place ? (roundOfCol(c) ? fyColumn(c, { left: c.place.x, top: c.place.y }) : column(c, ci, 0, { position: 'absolute', left: shownX.get('c' + ci) ?? c.place.x, top: c.place.y })) : null))}
               {Fy.pendingOf(props.notePath).map((p) => {
-                const c = p.at ?? ('x' in centerWhere() ? (centerWhere() as Pt) : { x: 0, y: 0 })
+                const c = p.at ?? ('x' in centerNear() ? (centerNear() as Pt) : { x: 0, y: 0 })
                 return <PendingColumn key={p.key} p={p} style={{ left: c.x, top: c.y }} />
               })}
               {covered && coverChip()}
               {board.placed.map((u, i) => card(u, -1, { style: { position: 'absolute', left: shownX.get('u' + i) ?? u.place!.x, top: u.place!.y, width: COL_W } }))}
+              {inkJobs.map((j) => (
+                <div
+                  key={j.key}
+                  className={'db-card placed ink-job' + (j.state === 'wait' ? ' wait' : ' err')}
+                  data-testid="ink-job"
+                  data-state={j.state}
+                  role={j.state === 'wait' ? 'status' : 'alert'}
+                  style={{ position: 'absolute', left: j.at.x, top: j.at.y, width: COL_W }}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onDoubleClick={(e) => e.stopPropagation()}
+                  onContextMenu={(e) => e.stopPropagation()}
+                >
+                  {j.state === 'wait' ? (
+                    <>
+                      <Codicon name="loading" size={14} className="spin" />
+                      <span className="ink-job-t">{t('正在转换…')}</span>
+                      <button type="button" className="ink-job-x" aria-label={t('取消')} data-tip={t('取消')} data-keys="esc" onClick={() => dropInk(j.key)}>
+                        <Codicon name="close" size={14} />
+                      </button>
+                    </>
+                  ) : (
+                    <AiError
+                      raw={j.raw ?? ''}
+                      {...(j.none ? { own: true } : { engine: j.engine ?? {}, onRetry: () => void runInk(j) })}
+                      extra={
+                        <button type="button" className="btn btn-xs ink-job-rm" onClick={() => dropInk(j.key)}>
+                          {t('移除')}
+                        </button>
+                      }
+                    />
+                  )}
+                </div>
+              ))}
               {slotWhere && !('col' in slotWhere) && (
                 <div style={{ position: 'absolute', left: slotWhere.x, top: slotWhere.y, width: COL_W }}>{draftCard(0)}</div>
               )}
@@ -2520,18 +2849,17 @@ export function DocBoardView(props: DocBoardViewProps) {
           {props.corner}
         </div>
         {toast && (
-          // 白板的提示：和全软件的提示同一份，弹在左栏最下面（偏好「提示弹在左栏底部」，task-ga8e5）；计时还是这里管
+          // 白板的提示：和全软件的提示同一份，弹在当前栏（白板在中间时是中间栏底部正中，偏好「提示按四类放」，task-vv9nd）；计时还是这里管
           <Toast
             slot={'board:' + props.notePath}
             testId="board-toast"
-            className={'db-toast' + (toast.conflict !== undefined ? ' warn' : '')}
-            tone={toast.conflict !== undefined ? 'warn' : 'ok'}
+            className="db-toast"
+            tone="ok"
             text={toast.text}
             sub={toast.path && <span className="path">{toast.path}</span>}
             ms={0}
             actions={
               [
-                ...(toast.conflict ? [openCopy(toast.conflict)] : []),
                 ...(toast.undo ? [{ label: t('撤销'), icon: 'discard' as const, run: () => (setToast(null), toast.undo!(), outer.current?.focus({ preventScroll: true })) }] : []),
               ]
             }

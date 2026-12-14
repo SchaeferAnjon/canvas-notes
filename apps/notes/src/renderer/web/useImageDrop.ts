@@ -2,9 +2,24 @@ import { useRef, useState } from 'react'
 import { clipText } from '@cn/ai-chat/paste'
 import { FIG_MIME, type FigDrag } from '../../shared/ai-fig'
 import { figFile, figLine } from '../ai-fig'
-import { asClip, imagesFrom, looksLikeImage, mayHaveImage, saveImages, takeWebText, WEB_DRAG_TYPE, webAnyLive, webImgClipped, webTextLive, webTextMd } from './image-drop'
+import { asClip, type ImageCandidate, imagesFrom, looksLikeImage, mayHaveImage, saveImages, takeWebText, WEB_DRAG_TYPE, webAnyLive, webImgClipped, webTextLive, webTextMd } from './image-drop'
 
 type Pt = { x: number; y: number }
+/** 原图多大（像素） */
+export type ImagePx = { w: number; h: number }
+
+/** 拖进来、贴进来的图（字节）原图多大：白板放图片卡时按它算卡多高、让开手写；网页上的图（只有网址）、解不开的格式量不到，交 undefined（按 4:3 估） */
+async function pixelsOf(c: ImageCandidate): Promise<ImagePx | undefined> {
+  if (c.src.kind !== 'bytes') return undefined
+  try {
+    const bm = await createImageBitmap(new Blob([c.src.bytes as BlobPart], { type: c.src.type }))
+    const px = { w: bm.width, h: bm.height }
+    bm.close()
+    return px
+  } catch {
+    return undefined
+  }
+}
 
 const editable = (t: EventTarget | null) => t instanceof HTMLElement && !!t.closest('textarea, input, [contenteditable="true"]')
 
@@ -17,7 +32,8 @@ export function useBoardImageDrop(opts: {
   readOnly: boolean
   toPlane(clientX: number, clientY: number): Pt
   freeSpot(): Pt
-  addCards(texts: string[], at: Pt): void
+  /** px：每一张原图多大（量不到的是 undefined），和 texts 一一对应 */
+  addCards(texts: string[], at: Pt, px?: (ImagePx | undefined)[]): void
   /** AI 回答里的图（task-5rk3i）存好了：一行嵌入放成一张卡，name 是提示里的图名 */
   addFig?(md: string, at: Pt, name: string): void
   /** 粘贴进来的是字（剪贴板里字和图都有）：在看得到的地方放一张文字卡，和右键「粘贴」一样 */
@@ -35,8 +51,19 @@ export function useBoardImageDrop(opts: {
     // 剪贴板里的截图（文件名都叫 image.png）：起名「截图 N」、说明留空，和文档里一样（CN-40）
     // 从右栏网页拖来的当剪藏写（说明是图注，来源回到那张图，网页上标「剪过」），和文档里一样
     const cands = paste ? found.map((c) => ({ ...c, alt: '', shot: true })) : found.map(asClip)
-    const { md, errors } = await saveImages(o.current.notePath, cands)
-    if (md.length) o.current.addCards(md, at ?? o.current.freeSpot())
+    // 一张一张存，存好的那几张和原图多大对得上
+    const md: string[] = []
+    const px: (ImagePx | undefined)[] = []
+    const errors: string[] = []
+    for (const c of cands) {
+      const r = await saveImages(o.current.notePath, [c])
+      errors.push(...r.errors)
+      if (r.md.length) {
+        md.push(r.md[0]!)
+        px.push(await pixelsOf(c))
+      }
+    }
+    if (md.length) o.current.addCards(md, at ?? o.current.freeSpot(), px)
     const web = cands.find((c) => c.web)?.web
     if (md.length && web && /^https?:/i.test(web.url)) webImgClipped(o.current.notePath, md.join('\n\n'), web.url)
     if (errors.length) o.current.onNotice(`有 ${errors.length} 张图片未保存：${errors[0]}`)

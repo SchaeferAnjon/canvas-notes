@@ -2,10 +2,10 @@
  * 梦游接到软件里：报告存在软件设置目录（JSON），闲时自己跑，界面通过 IPC 收下、丢掉、看 diff。
  * 闲时照设置 › 梦游（默认：这台 Mac 超过 15 分钟没人动、距上次梦游超过 20 小时、上一份报告看完了；能关掉）。测试时用环境变量缩短。
  */
-import { app, ipcMain, powerMonitor } from 'electron'
+import { app, ipcMain, powerMonitor, shell } from 'electron'
 import { createHash } from 'node:crypto'
 import { appendFile, mkdir, readFile, rm, stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { DreamItem, DreamReport } from '../shared/api'
 import { ask } from './ai'
 import { chatRun, featureLabel, ownPick } from './agent'
@@ -22,13 +22,20 @@ import type { DiffSource } from '../shared/diff'
 import { similarOffThread } from './similar'
 import { type DreamReportInternal, autoTake, clearStrayDreams, closeIfDone, DreamInterrupted, dropItem, dropMany, editsOf, movesOf, redo, retarget, runDream, takeAll, takeItem, takeMany, undo } from './dream'
 import { type JudgeAsk, rememberChoice } from './dream-links'
+import { nightOf } from './dream-ledger'
 import { judgeRunner } from './dream-judge-run'
 import { checkRows, rolesOfVault, saveRoles } from './dream-roles'
 import { effectiveJudge } from './agent'
 import { E2E } from './test-mode'
 import { type DreamSettings, idleDue } from '../shared/dream-settings'
 import { atomicWrite } from '@cn/atomic'
+import { loadTimelines, timelineInfos } from './dream-timeline-store'
+import { fixLine } from './dream-fix'
+import { trashDreamViz } from './dream-viz-trash'
 import { agentsHolding, aiTurnsBusy, bulkBusy } from './bulk'
+
+/** 梦游的「现在」：测试模式才认 CN_DREAM_NOW，把「现在」定在样本库那一晚（task-k0v8u，样本库的历史在 2026-11 下旬，周记按「这周」挑） */
+const dreamNow = () => (process.env.CN_E2E === '1' && process.env.CN_DREAM_NOW ? new Date(process.env.CN_DREAM_NOW) : new Date())
 
 /** 测试用：没人动几秒、隔几毫秒算到点（不设就按设置 › 梦游） */
 const envNum = (k: string) => (process.env[k] === undefined ? undefined : Number(process.env[k]))
@@ -41,6 +48,8 @@ const vaultKey = (root: string) => createHash('sha1').update(root).digest('hex')
 const reportFile = (root: string) => join(dir(), vaultKey(root) + '.json')
 /** 判断的进度（dream-ledger.ts）：判过的每一对、每晚问了几次、不再提的 */
 const ledgerFile = (root: string) => join(dir(), vaultKey(root) + '.ledger.json')
+/** 梦游日志（task-k0v8u 统计弹层「查看日志」）：每晚一个文件，每次问 AI 一行（用途、模型、用时、结果条数；不记问的话和 key） */
+export const dreamLogFile = (root: string, night: Date) => join(dir(), 'logs', vaultKey(root), `${nightOf(night)}.log`)
 /** 上次判到一半被睡眠、退出打断：有这个文件时闲下来就接着判，不等「两次之间至少隔」 */
 const resumeFile = (root: string) => join(dir(), vaultKey(root) + '.resume')
 /** 你在报告里点的「收下 / 不要 / 丢掉」记进评测集（设计页 3：只存这台 Mac，不进库、不进仓库） */
@@ -84,7 +93,7 @@ async function save(root: string, r: DreamReport) {
 /** 给界面看的报告：不带内部字段 */
 function view(r: DreamReportInternal | null): DreamReport | null {
   if (!r) return null
-  const { worktree: _w, commitOrder: _c, ...rest } = r
+  const { worktree: _w, commitOrder: _c, logFile: _l, ...rest } = r
   return rest
 }
 
@@ -101,6 +110,8 @@ export function setupDream(o: {
   related?: import('./dream-links').Related
   /** Wiki 化找候选的向量那一路 */
   passages?: import('./dream-wiki').WikiVec
+  /** 库里的 PDF、HTML 移到废纸篓（文件树删文件那一条路，当场一次删除提交）：丢掉可视化时用（task-o45xb） */
+  trashFiles?(paths: string[]): Promise<unknown>
 }) {
   // 报告里还没收下的可视化：从梦游分支上读出来预览（只给报告里列着的文件）
   setDreamHtml(async (rel) => {
@@ -170,7 +181,13 @@ export function setupDream(o: {
           judgeParallel: judge.parallel,
           judgeLine: judge.line,
           ledgerFile: ledgerFile(root),
+          logFile: dreamLogFile(root, dreamNow()),
           signal: stop.signal,
+          // 首页梦游卡四步打勾（task-k0v8u）：跑到哪一步告诉界面
+          onStep: (n, info) => o.send('dream:step', n, info),
+          // 「几篇有改动」从上一次梦游开始算
+          ...(old ? { since: new Date(old.started) } : {}),
+          now: dreamNow(),
         })
       } catch (e) {
         if (e instanceof DreamInterrupted || stop.signal.aborted) {
@@ -243,7 +260,7 @@ export function setupDream(o: {
   async function remember(root: string, before: Map<string, DreamItem['state']>, r: DreamReport) {
     for (const it of r.items) {
       const was = before.get(it.id)
-      if (it.group === 'entry' && was !== it.state) {
+      if ((it.group === 'entry' || it.group === 'clash') && was !== it.state) {
         if (it.state === 'dropped') await rememberChoice(ledgerFile(root), it, 'drop')
         else if (was === 'dropped') await rememberChoice(ledgerFile(root), it, 'undo')
       }
@@ -267,6 +284,26 @@ export function setupDream(o: {
     return root ? view(await load(root)) : null
   })
   ipcMain.handle('dream:running', () => running !== null)
+  // 时间线（task-k0v8u，生长 › 时间线）：每晚梦游排好存在 .canvas-notes/梦游/时间线.json，这里只读
+  ipcMain.handle('dream:timelines', async () => {
+    const root = o.root()
+    return root ? timelineInfos(await loadTimelines(root)) : []
+  })
+  ipcMain.handle('dream:timeline', async (_e, id: unknown) => {
+    const root = o.root()
+    return root ? ((await loadTimelines(root)).find((t) => t.id === str(id)) ?? null) : null
+  })
+  // 统计弹层「查看日志」（task-k0v8u）：最近一份报告那一晚的日志在访达里显示；还没有就显示日志文件夹
+  ipcMain.handle('dream:showLog', async () => {
+    const root = needRoot()
+    const r = await load(root)
+    const file = r?.logFile ?? dreamLogFile(root, dreamNow())
+    if (await exists(file)) shell.showItemInFolder(file)
+    else {
+      await mkdir(dirname(file), { recursive: true })
+      shell.showItemInFolder(dirname(file))
+    }
+  })
   // 这个库怎么分（设置 › 梦游，task-h7oy8）：看、重新认一遍、确认（写 .canvas-notes/梦游.md，一次提交；和写笔记排同一个队）
   ipcMain.handle('dream:roles', (_e, fresh: unknown) => rolesOfVault(needRoot(), fresh === true))
   ipcMain.handle('dream:rolesSave', async (_e, x: unknown) => {
@@ -280,6 +317,12 @@ export function setupDream(o: {
   ipcMain.handle('dream:now', (_e, pick?: unknown) => dream('manual', pick === undefined || pick === null ? undefined : ownPick(pick)))
   ipcMain.handle('dream:take', (_e, id: unknown) => act((root, r) => takeItem(root, r, str(id)), true))
   ipcMain.handle('dream:drop', (_e, id: unknown) => act((root, r) => dropItem(root, r, str(id))))
+  ipcMain.handle('dream:vizTrash', (_e, id: unknown) =>
+    act((root, r) => {
+      if (!o.trashFiles) throw new Error('无法移到废纸篓')
+      return trashDreamViz(root, r, str(id), o.trashFiles)
+    }),
+  )
   ipcMain.handle('dream:takeAll', () => act((root, r) => takeAll(root, r), true))
   const ids = (x: unknown) => {
     if (!Array.isArray(x) || !x.every((i) => typeof i === 'string')) throw new Error('参数不对')
@@ -291,6 +334,13 @@ export function setupDream(o: {
     return { report, commit }
   })
   ipcMain.handle('dream:dropMany', (_e, x: unknown) => act((root, r) => dropMany(root, r, ids(x))))
+  // 冲突里编辑没跟着改的那句（task-k0v8u）：和收下同一条路，在写笔记的队里改盘上的字、提交（这时编辑器的存盘排在后面，
+  // 提交里只有这一行），开着的那篇由监听报给编辑器，照「外部改动」合并、不丢正在打的字；撤回走 dream:undo
+  ipcMain.handle('dream:fixLine', async (_e, id: unknown, text: unknown) => {
+    let commit: string | null = null
+    const report = await act(async (root, r) => (commit = await fixLine(root, r, str(id), str(text))), true)
+    return { report, commit }
+  })
   ipcMain.handle('dream:undo', async (_e, u: { ids?: unknown; taken?: unknown }) => {
     let commit: string | null = null
     const taken = typeof u?.taken === 'string' && /^[0-9a-f]{7,40}$/.test(u.taken) ? u.taken : undefined

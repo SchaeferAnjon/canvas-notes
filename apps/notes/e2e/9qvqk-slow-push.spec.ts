@@ -85,7 +85,7 @@ for (const [look, skinA] of LOOKS) {
       await expect(btn).toContainText(/正在推送 · \d+%/, { timeout: 20_000 })
       await page.waitForTimeout(2_000)
       await shot(page, `A-${look}-正在推送`)
-      await expect(page.getByTestId('toast')).toContainText('已推送', { timeout: 60_000 })
+      await expect(page.getByTestId('toast-bar')).toContainText('已推送', { timeout: 60_000 })
       expect(Date.now() - t0).toBeGreaterThan(8_000)
       expect(git(s.bare, 'rev-parse', 'main')).toBe(git(s.run.vault, 'rev-parse', 'main'))
       await expect(btn).toHaveText(/^同步/)
@@ -105,7 +105,7 @@ for (const [look, skinA] of LOOKS) {
       await syncNow(page)
       await expect(btn).toContainText('推送失败', { timeout: 40_000 })
       await expect(btn).toContainText(/下次 \d\d:\d\d/)
-      await expect(page.getByTestId('toast')).toContainText('推送失败：网络中断或太慢')
+      await expect(page.getByTestId('toast-bar')).toContainText('推送失败：网络中断或太慢')
       // git push 和它起的 git-remote-http 都杀掉了，不留在后台卡在不再收的连接上
       await expect.poll(() => leftover(s.remote), { timeout: 10_000 }).toEqual([])
       expect(git(s.bare, 'log', '--format=%s', '--all')).toBe('')
@@ -129,7 +129,7 @@ for (const [look, skinA] of LOOKS) {
       s.remote.stallAfter = 0
       s.remote.rate = 32 * MiB
       await syncNow(page)
-      await expect(page.getByTestId('toast')).toContainText('已推送', { timeout: 60_000 })
+      await expect(page.getByTestId('toast-bar')).toContainText('已推送', { timeout: 60_000 })
       await expect(btn).not.toContainText('失败')
       expect(git(s.bare, 'rev-parse', 'main')).toBe(git(s.run.vault, 'rev-parse', 'main'))
     } finally {

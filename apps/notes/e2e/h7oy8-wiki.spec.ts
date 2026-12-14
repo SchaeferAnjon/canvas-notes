@@ -4,9 +4,9 @@
  *   点「撤回」→ 两个文件一字节不差回到原样；再收下；
  * - 打开那篇日记，⌘点「上斜哑铃卧推」→ 开三分化计划、光标停在那一段；⌘点「双杠臂屈伸」→ 停在第九节（标题停在最上方、光标在标题末尾，同目录）；
  * - 解剖课里把第九节的标题改短 → 日记里指着它的链接跟着改；
- * - 日记的右栏「相关」顶上「海德堡 · 建词条页…」→ 点了才建：库最外层「词条/」多一篇「海德堡」（不再放收件箱），嵌进欧洲史那一段（画得出来），
- *   那段行尾加了块编号；「撤销」→ 词条页没了、加过块编号的几篇一字节不差。库里有「MOC」文件夹时建在它里面。
- * - 以前建在收件箱里的词条页：梦游报告里一条「移到 词条/」，收下才挪，提到它的双链还通（梦游对比滚动这一轮）。
+ * - 日记的右栏「相关」顶上「海德堡 · 建词条页…」→ 点了才建：库最外层「词条/」多一篇「海德堡」（不再放收件箱），只摘原话、句末挂出处号码
+ *   （task-k0v8u，原文不加块编号）；「撤销」→ 词条页没了、链过来的几篇一字节不差。库里有「MOC」文件夹时建在它里面。
+ * - 以前建在收件箱里的词条页：梦游报告里一条「挪进 词条/」，收下才挪，提到它的双链还通（梦游对比滚动这一轮）。
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -41,40 +41,51 @@ test('收下一条 Wiki 链接：原句里的字变成链接（那一节、那�
   await page.evaluate(() => window.cn.dreamNow())
   await leftView(page, '梦游报告')
   const panel = report(page)
-  await expect(panel.getByTestId('dream-wiki')).toContainText('Wiki 链接：询问 AI', { timeout: 60_000 })
-  const item = panel.getByTestId('dream-item').filter({ hasText: '链上 3 处：杠铃卧推、上斜哑铃卧推、双杠臂屈伸' })
+  // 这晚 Wiki 化的账（task-k0v8u 起在「统计」弹层，报告里记着问了几次、链上几处）
+  await expect(panel.getByTestId('dream-count')).toBeVisible({ timeout: 60_000 })
+  const wiki = (await page.evaluate(() => window.cn.dreamReport()))!.wiki!
+  expect(wiki.asked).toBeGreaterThan(0)
+  expect(wiki.link).toBeGreaterThanOrEqual(1)
+  await panel.getByTestId('dream-stats').click()
+  await expect(page.getByTestId('dream-stats-pop')).toContainText('AI 调用')
+  await page.keyboard.press('Escape')
+  // 左栏一行：标题是那篇日记，第二行是你的原句，变成链接的三处字淡底标出
+  const item = panel.locator('[data-testid="dream-item"][data-group="link"]').filter({ hasText: '杠铃卧推' })
+  await expect(item.locator('.r1 .t')).toHaveText('2026-10-11')
+  await expect(item.locator('.r2 mark')).toHaveText(['杠铃卧推', '上斜哑铃卧推', '双杠臂屈伸'])
   await item.click()
-  const detail = panel.getByTestId('dream-detail')
-  // 为什么、每处去哪在中间的条目头上：这篇那一行一次，每处一行
-  const center = page.locator('[data-testid="dream-tab"]:not([hidden])')
-  await expect(center.getByTestId('dream-why')).toHaveText('原句里 3 处字变成链接，字不变：2 处指着一节，1 处指着一段')
-  await expect(center.getByTestId('dream-wiki-link')).toHaveText([/^杠铃卧推→《解剖02-练胸》›「八、动作评述③：杠铃卧推（多关节）」一节/, /^上斜哑铃卧推→《三分化训练计划》一段/, /^双杠臂屈伸→《解剖02-练胸》›「九、动作评述④：双杠臂屈伸（多关节） 52:56」一节/])
-  await expect(center.getByTestId('dream-evidence').locator('mark')).toHaveText(['杠铃卧推', '上斜哑铃卧推', '双杠臂屈伸'])
-  await expect(center.getByTestId('dream-evidence')).toContainText('AI 判定，每处文字与原话已由应用逐字核对')
+  // 中间：那一行改前改后，三处字变成链接（下划线高亮）；链到的第一处（解剖课那一节）和那一句原话
+  await expect(page.getByTestId('dream-own').locator('.old')).toContainText('训练：胸·三头——杠铃卧推 60kg×6×3、上斜哑铃卧推')
+  await expect(page.getByTestId('dream-own').locator('.new u')).toHaveText(['杠铃卧推', '上斜哑铃卧推', '双杠臂屈伸'])
+  await expect(page.getByTestId('dream-body')).toContainText('解剖02-练胸 › 八、动作评述③：杠铃卧推（多关节）')
+  await expect(page.getByTestId('dream-target')).not.toHaveText('')
   // 改了两个文件：日记那一行、计划那段行尾的块编号
-  await expect(detail.getByTestId('dream-change')).toHaveCount(2)
-  await expect(detail.getByTestId('dream-change').filter({ hasText: '三分化训练计划' })).toContainText('看不见的编号')
+  const itemId = (await page.evaluate(() => window.cn.dreamReport()))!.items.find((i) => i.group === 'link' && i.wiki?.links.some((l) => l.words === '杠铃卧推'))!.id
+  const changed = await page.evaluate((id) => window.cn.diffFiles({ kind: 'dream', id }).then((r) => r.files.map((f) => f.path)), itemId)
+  expect(changed.sort()).toEqual([DAY, PLAN].sort())
+  const bar = page.getByTestId('dream-change-bar')
   await page.screenshot({ path: test.info().outputPath('01-report-item.png') })
   // 还没收下：main 上一个字节没动
   for (const [p, b] of Object.entries(before)) expect(bytes(vault, p).equals(b)).toBe(true)
 
-  await detail.getByRole('button', { name: '收下', exact: true }).click()
-  await expect(item).toContainText('已收下')
+  await bar.getByRole('button', { name: '收下', exact: true }).click()
+  await expect(item).toHaveCount(0)
   const id = /\^([a-z][a-z0-9]{5})/.exec(read(vault, PLAN))![1]!
   expect(read(vault, DAY)).toContain(
     `- 训练：胸·三头——[[解剖02-练胸#八、动作评述③：杠铃卧推（多关节）|杠铃卧推]] 60kg×6×3、[[三分化训练计划#^${id}|上斜哑铃卧推]] 26kg×8×3、[[解剖02-练胸#九、动作评述④：双杠臂屈伸（多关节） 52:56|双杠臂屈伸]] 自重×5、蝴蝶机夹胸 45kg。`,
   )
   expect(read(vault, PLAN)).toBe(WIKI_FILES[PLAN]!.replace('下落要慢。', `下落要慢。 ^${id}`))
 
-  // 撤回：两个文件回到原样，一字节不差
-  await panel.getByTestId('dream-detail').getByRole('button', { name: '撤销' }).click()
-  await expect(item).not.toContainText('已收下')
+  // 撤回（左栏底部「已处理」里）：两个文件回到原样，一字节不差，这条回到列表
+  await panel.getByTestId('dream-done-head').click()
+  await panel.getByTestId('dream-done').filter({ hasText: '2026-10-11' }).getByRole('button', { name: '撤销' }).click()
+  await expect(item).toHaveCount(1)
   await expect.poll(() => bytes(vault, DAY).equals(before[DAY]!)).toBe(true)
   expect(bytes(vault, PLAN).equals(before[PLAN]!)).toBe(true)
   // 再收下
   await item.click()
-  await panel.getByTestId('dream-detail').getByRole('button', { name: '收下', exact: true }).click()
-  await expect(item).toContainText('已收下')
+  await bar.getByRole('button', { name: '收下', exact: true }).click()
+  await expect(item).toHaveCount(0)
   const id2 = /\^([a-z][a-z0-9]{5})/.exec(read(vault, PLAN))![1]!
 
   // 打开日记：屏上字不变，只是变成链接
@@ -118,19 +129,19 @@ test('收下一条 Wiki 链接：原句里的字变成链接（那一节、那�
   await expect(pane(page).locator('.cm-line', { hasText: '双杠臂屈伸身体前倾练胸' })).toBeInViewport()
 })
 
-test('词条页只建议、点了才建：右栏「相关」顶上「建词条页…」→ 「词条/」多一篇，嵌进那一段（画得出来），那段行尾加块编号；撤销一字节不差', async () => {
+test('词条页只建议、点了才建：右栏「相关」顶上「建词条页…」→ 「词条/」多一篇，只摘原话（号码画成小圆号、点了出预览），原文一个字不加；撤销一字节不差', async () => {
   test.setTimeout(180_000)
   run = await launch(WIKI_FILES, { CN_AI_FAKE: '1', CN_FAKE_WIKI: '1' }, onlyLinks)
   const { page, vault } = run
   await page.evaluate(() => window.cn.dreamNow())
   await leftView(page, '梦游报告')
-  // 报告里一条「可以建的词条页」：只是建议，没有提交
+  // 报告里一条词条：task-k0v8u 起夜里就起草好、写在梦游分支上（收下才建），这里不收、走右栏那一路
   const panel = report(page)
-  const sug = panel.getByTestId('dream-item').filter({ hasText: '「海德堡」' })
-  await expect(sug).toContainText('尚无讲它的一篇', { timeout: 60_000 })
+  const sug = panel.locator('[data-testid="dream-item"][data-group="entry"]').filter({ hasText: '「海德堡」' })
+  await expect(sug).toBeVisible({ timeout: 60_000 })
   await sug.click()
-  await expect(panel.getByTestId('dream-entry-notes')).toContainText('提到它的')
-  await expect(panel.getByTestId('dream-panel-entry').locator('[data-act="accept"]')).toHaveText('建词条页')
+  await expect(page.getByTestId('dream-entry-preview')).toContainText('海德堡')
+  await expect(page.getByTestId('dream-change-bar').locator('[data-act="accept"]')).toHaveText('创建词条')
   await page.screenshot({ path: test.info().outputPath('05-report-entry.png') })
   expect(existsSync(join(vault, '收件箱/海德堡.md'))).toBe(false)
   expect(existsSync(join(vault, '词条/海德堡.md'))).toBe(false)
@@ -155,15 +166,15 @@ test('词条页只建议、点了才建：右栏「相关」顶上「建词条�
   // 放在库最外层的「词条/」（第一次建时建这个文件夹），收件箱里没有
   expect(existsSync(join(vault, '收件箱/海德堡.md'))).toBe(false)
   const page1 = read(vault, '词条/海德堡.md')
-  expect(page1).toMatch(/^---\n类型: 词条\n来源: 梦游建议\n---\n# 海德堡\n\n> \[!ai\] 梦游起草的词条/)
-  const id = /!\[\[Day-001#\^([a-z][a-z0-9]{5})\]\]/.exec(page1)![1]!
-  expect(read(vault, EURO)).toContain(`城堡残垣立在海德堡老城区上方。 ^${id}`)
+  // task-k0v8u：只摘原话，句末挂出处号码；原文一个字不加（不再嵌段、不加块编号）
+  expect(page1).toMatch(/^---\n类型: 词条\n来源: 梦游建议\n---\n# 海德堡\n\n> \[!ai\] .+ · .+\n\n## Day-001 <small>3\. 欧洲的地理骨架<\/small>\n\n> 海德堡注脚：1689 年和 1693 年法军两次攻破这里，城堡残垣立在海德堡老城区上方。\[1\]\(\.\.\/课程\/欧洲史\/Day-001\.md#L7\)\n$/)
+  expect(page1).not.toContain('![[')
+  expect(read(vault, EURO)).not.toMatch(/\^[a-z][a-z0-9]{5}/)
   expect(git(vault, 'log', '-1', '--format=%s').trim()).toMatch(/^相关栏：建词条页「海德堡」，\d 篇里提到它的字链过来/)
   expect(git(vault, 'status', '--porcelain')).toBe('')
   // 提到它的地方链过来了（照 A1：原句里的字变成链接、每篇第一处；标签里的不动），同一次提交
-  // （那一段要嵌进词条页时行尾还多一个块编号）
-  expect(read(vault, '收件箱/2026-10-18.md')).toMatch(/^# 2026-10-18\n\n朋友来了，带他去\[\[海德堡\]\]老城区走了一圈，桥上人很多。( \^[a-z][a-z0-9]{5})?\n$/)
-  expect(read(vault, '生活/搬家.md')).toMatch(/^# 搬家\n\n#地方\/海德堡 找房子太难了，\[\[海德堡\]\]的学生宿舍排队一年。( \^[a-z][a-z0-9]{5})?\n$/)
+  expect(read(vault, '收件箱/2026-10-18.md')).toBe('# 2026-10-18\n\n朋友来了，带他去[[海德堡]]老城区走了一圈，桥上人很多。\n')
+  expect(read(vault, '生活/搬家.md')).toBe('# 搬家\n\n#地方/海德堡 找房子太难了，[[海德堡]]的学生宿舍排队一年。\n')
   expect(git(vault, 'show', '--name-only', '--format=', 'HEAD')).toContain('生活/搬家.md')
   const linkedList = related(page).getByTestId('related-entry-linked')
   await expect(linkedList).toContainText('篇中提及它的文字设为链接')
@@ -183,7 +194,7 @@ test('词条页只建议、点了才建：右栏「相关」顶上「建词条�
   await expect(unsureList.getByRole('button', { name: '连上' })).toBeVisible()
   expect(bytes(vault, '生活/选课.md').equals(course)).toBe(true)
 
-  // 撤销：词条页没了，加过块编号的那篇一字节不差，一次提交
+  // 撤销：词条页没了，链过来的几篇一字节不差，一次提交
   await card.getByRole('button', { name: '撤销' }).click()
   await expect(card).toContainText('建词条页…')
   expect(existsSync(join(vault, '词条/海德堡.md'))).toBe(false)
@@ -191,19 +202,17 @@ test('词条页只建议、点了才建：右栏「相关」顶上「建词条�
   expect(git(vault, 'log', '-1', '--format=%s').trim()).toBe('撤销：建词条页「海德堡」')
   expect(git(vault, 'status', '--porcelain')).toBe('')
 
-  // 再建一次，点卡打开词条页：嵌进来的那一段画出来（不露 ![[…]]、不露块编号）
+  // 再建一次，点卡打开词条页：原话照写，号码画成小圆号（不露链接的字）
   await card.click()
   await expect(card).toContainText('已创建', { timeout: 30_000 })
-  const id2 = /!\[\[Day-001#\^([a-z][a-z0-9]{5})\]\]/.exec(read(vault, '词条/海德堡.md'))![1]!
   await card.click()
   await expect(tabOn(page)).toHaveText('海德堡')
-  const emb = pane(page).locator('[data-part="嵌进来的一段"]').filter({ hasText: 'Day-001' })
-  await expect(emb).toContainText('海德堡注脚：1689 年和 1693 年法军两次攻破这里')
-  await expect(emb).not.toContainText(`^${id2}`)
-  await expect(pane(page).locator('.cm-content')).not.toContainText('![[')
+  await expect(pane(page).locator('.cm-content')).toContainText('海德堡注脚：1689 年和 1693 年法军两次攻破这里')
+  await expect(pane(page).getByTestId('doc-cite-n')).toHaveText(['1'])
+  await expect(pane(page).locator('.cm-content')).not.toContainText('](')
   await page.screenshot({ path: test.info().outputPath('08-entry-page.png') })
-  // 「去原文 ›」：开欧洲史，光标停在那一段
-  await emb.getByRole('button', { name: '转到原文 ›' }).click()
+  // ⌘点号码：开欧洲史，光标停在那一行
+  await pane(page).getByTestId('doc-cite-n').click({ modifiers: ['Meta'] })
   await expect(tabOn(page)).toHaveText('Day-001')
   await expect.poll(() => caretLine(page)).toContain('海德堡注脚')
   // 已经有词条页了：那篇日记的卡换成那一页，点了打开
@@ -217,7 +226,7 @@ test('词条页只建议、点了才建：右栏「相关」顶上「建词条�
 async function makeEntry(page: Page) {
   await page.evaluate(() => window.cn.dreamNow())
   await leftView(page, '梦游报告')
-  await expect(report(page).getByTestId('dream-item').filter({ hasText: '「海德堡」' })).toContainText('尚无讲它的一篇', { timeout: 60_000 })
+  await expect(report(page).locator('[data-testid="dream-item"][data-group="entry"]').filter({ hasText: '「海德堡」' })).toBeVisible({ timeout: 60_000 })
   await leftView(page, '最近')
   await openNote(page, '2026-10-18')
   await rail(page).getByRole('button', { name: /^相关/ }).click()
@@ -251,17 +260,18 @@ test('以前建在收件箱里的词条页：报告里一条「移到 词条/」
   await page.evaluate(() => window.cn.dreamNow())
   await leftView(page, '梦游报告')
   const panel = report(page)
-  const it = panel.getByTestId('dream-item').filter({ hasText: '移到 词条/' })
+  const it = panel.locator('[data-testid="dream-item"][data-group="file"]').filter({ hasText: '收件箱 → 词条' })
   await expect(it).toHaveCount(1, { timeout: 60_000 })
   await expect(it).toContainText('莱茵河')
   // 只是建议：还没挪
   expect(existsSync(join(vault, OLD))).toBe(true)
   expect(existsSync(join(vault, '词条/莱茵河.md'))).toBe(false)
   await it.click()
-  await expect(panel.getByTestId('dream-detail')).toContainText('词条')
+  await expect(page.getByTestId('dream-dest')).toHaveText('词条/')
   await page.screenshot({ path: test.info().outputPath('09-entry-move.png') })
-  await panel.getByTestId('dream-detail').getByRole('button', { name: '收下', exact: true }).click()
-  await expect(it).toContainText('已收下', { timeout: 30_000 })
+  await page.getByTestId('dream-change-bar').getByRole('button', { name: '收下', exact: true }).click()
+  await expect(it).toHaveCount(0, { timeout: 30_000 })
+  await expect(panel.getByTestId('dream-done-head')).toHaveText('已处理 · 1')
   // 挪过去了，一字不差；收件箱里没了；提到它的那篇的双链还指得到（名字没变）
   expect(existsSync(join(vault, OLD))).toBe(false)
   expect(read(vault, '词条/莱茵河.md')).toBe(OLD_MD)

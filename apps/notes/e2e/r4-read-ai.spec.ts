@@ -3,13 +3,13 @@
  * - ⌘K：结果没出来先按 ↓ 和等出来再按 ↓ 落在同一行；不沾边的「意思相近」不列；打的像网址时只有名字对得上的才默认。
  * - 用户没去任何网站时软件 0 个对外请求（开软件、开右栏网页、新网页、设置各页）；记账代理数。
  * - 梦游「全部收下」时那篇开着：不说「在外面挪到了」。
- * - 收下归类后在外面改了名再撤回：说清是改了名、名字不重复；撤不回时「撤回」换成「在历史里看」。
+ * - 收下归类后在外面改了名再撤回：说清是改了名、名字不重复；撤不回时「撤回」换成「在历史中查看」。
  */
 import { expect, test, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { launch, leftView, openNote, pane, rail, tabOn, type Running } from './app'
+import { launch, leftView, openNote, pane, rail, tabOn, toastPane, type Running } from './app'
 import { DREAM_VAULT } from './fixtures/dream'
 import { burst, launchCounted, netMark, netSince, proxyLog, tempHome } from './net'
 import { shotTone, shotWindow } from './shots'
@@ -216,8 +216,8 @@ async function recordToasts(page: Page) {
 }
 async function dreamNow(page: Page) {
   await leftView(page, '梦游报告')
-  await dreamPanel(page).getByRole('button', { name: '现在梦游' }).click()
-  await expect(dreamPanel(page).getByTestId('dream-summary')).toContainText('整理了', { timeout: 60_000 })
+  await dreamPanel(page).getByRole('button', { name: '立即梦游' }).click()
+  await expect(dreamPanel(page).getByTestId('dream-summary')).toContainText('修改', { timeout: 60_000 })
 }
 async function typeAtEnd(page: Page, text: string) {
   await pane(page).locator('.cm-content').click()
@@ -237,7 +237,7 @@ test('梦游「全部收下」时那篇正开着、还在打字：标签跟过�
     await page.waitForTimeout(1200)
     await dreamPanel(page).getByRole('button', { name: '全部收下' }).click()
     await typeAtEnd(page, '收下时打的。')
-    await expect(toast(page)).toContainText('已收下其余各条')
+    await expect(toast(page)).toContainText('已全部收下')
     await expect.poll(() => existsSync(join(vault, '收件箱/冰洞.md'))).toBe(false)
     await page.waitForTimeout(3000)
     expect((await toasts()).filter((t) => /在外面|在外部/.test(t))).toEqual([])
@@ -252,7 +252,7 @@ test('梦游「全部收下」时那篇正开着、还在打字：标签跟过�
 })
 
 for (const frame of ['b', 'a'] as const)
-test(`收下归类后在外面把那篇改了名再点「撤销」：说清是后来改了名、名字不重复；「撤销」换成「在历史中查看」，库干净；窗口 960 宽时提示条还是一行（风格 ${frame.toUpperCase()}）`, async () => {
+test(`收下归类后在外面把那篇改了名再点「撤回」：说清是后来改了名、名字不重复；「撤回」换成「在历史中查看」，库干净；窗口 960 宽时提示条还是一行（风格 ${frame.toUpperCase()}）`, async () => {
   const run = await launch({ ...DREAM_VAULT }, { CN_AI_FAKE: '1' }, (vault) => {
     const ud = join(dirname(vault), 'user-data')
     mkdirSync(ud, { recursive: true })
@@ -262,9 +262,10 @@ test(`收下归类后在外面把那篇改了名再点「撤销」：说清是�
   try {
     await shotTone(page)
     await dreamNow(page)
-    await dreamPanel(page).getByTestId('dream-item').filter({ hasText: /^冰洞\s*从/ }).click()
-    await dreamPanel(page).getByTestId('dream-detail').getByRole('button', { name: '收下', exact: true }).click()
-    // 收下的提示在底栏，带「在历史里看」「撤回」（task-m552v：点一条是中间开它，不再有中间上浮的预览提示条）
+    // 归类那一行（标题是新名字「冰洞」）：点了中间开它，收下在条目头右边（task-k0v8u：左栏不再有展开小卡）
+    await dreamPanel(page).locator('[data-testid="dream-item"][data-group="file"]').filter({ has: page.locator('.r1 .t', { hasText: /^冰洞$/ }) }).click()
+    await page.getByTestId('dream-head').getByRole('button', { name: '收下', exact: true }).click()
+    // 收下的提示在底栏，带「在历史中查看」「撤回」（task-m552v：点一条是中间开它，不再有中间上浮的预览提示条）
     const pv = toast(page)
     await expect(pv).toContainText('已收下「冰洞」')
     await expect.poll(() => existsSync(join(vault, '收件箱/冰洞.md'))).toBe(false)
@@ -278,17 +279,17 @@ test(`收下归类后在外面把那篇改了名再点「撤销」：说清是�
     const said = await toast(page).innerText()
     expect(said.match(/「冰洞」/g)?.length, said).toBe(1)
     expect(said).not.toMatch(/同一处/)
-    // 撤不回：哪儿都没有「撤回」了，换成「在历史里看」
+    // 撤不回：哪儿都没有「撤回」了，换成「在历史中查看」
     await expect(page.getByRole('button', { name: /^撤销$/ })).toHaveCount(0)
     await expect(toast(page).getByRole('button', { name: '在历史中查看' })).toHaveCount(1)
     await shotWindow(run, `r4-dream-undo-renamed-${frame}`)
-    // 窄窗口：提示在左栏最下面（task-ga8e5），按钮不被挤掉
+    // 窄窗口：提示在它那一栏里（点「撤销」的那一栏，task-vv9nd），按钮不被挤掉
     await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(960, 800))
     await page.waitForTimeout(400)
     {
       const t = (await toast(page).boundingBox())!
-      const side = (await page.locator('aside.side').boundingBox())!
-      expect(t.x >= side.x && t.x + t.width <= side.x + side.width && t.y + t.height <= side.y + side.height).toBe(true)
+      const { box: side } = await toastPane(page, toast(page))
+      expect(t.x >= side.x - 0.5 && t.x + t.width <= side.x + side.width + 0.5 && t.y + t.height <= side.y + side.height + 0.5).toBe(true)
     }
     await expect(toast(page).getByRole('button', { name: '在历史中查看' })).toBeInViewport({ ratio: 1 })
     await shotWindow(run, `r4-dream-undo-renamed-${frame}-960`)

@@ -1,0 +1,175 @@
+/*
+ * 梦游报告顶上的可视化卡（task-o45xb，VizCards.tsx）：一张卡 = 缩略图 + 标题（没看过一个强调色小圆点，同收件箱的 .unread）+ 一句为什么做 + 打开 · 丢掉 · 收下。
+ * 缩略图是那份 HTML 本身：四倍大排好再缩成四分之一，不接鼠标（要拖点「打开」）。
+ */
+.dream-panel .vz-cards .dr-grp {
+  margin-top: 14px;
+}
+.vz-card {
+  margin: 4px 2px 8px;
+  padding: 8px 8px 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+/* 中间开着的就是这一张：同收件箱选中那一行的强调色（.srow.on 左边那道竖线），卡片描边换成强调色 */
+.vz-card.on {
+  border-color: var(--acc);
+}
+.vz-card .vz-open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--t1);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.vz-thumb {
+  position: relative;
+  display: block;
+  height: 112px;
+  overflow: hidden;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--win);
+}
+.vz-thumb iframe {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 400%;
+  height: 400%;
+  border: 0;
+  transform: scale(0.25);
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+.vz-card .vz-t {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 7px;
+  min-width: 0;
+}
+.vz-card .vz-t .t {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.vz-card .vz-t .unread,
+.vz-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-left: auto;
+  border-radius: 999px;
+  background: var(--acc);
+}
+.vz-card .vz-why {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  margin-top: 2px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--t2);
+}
+/* 那一句最多两行（左栏默认宽一行放不下「第 7 页 · 问 3 轮 · 仍未懂 1 次」） */
+.vz-card .vz-why > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  line-height: 1.5;
+}
+.vz-card .vz-why .codicon {
+  flex: none;
+  margin-top: 3px;
+  color: var(--t3);
+}
+.vz-card .vz-acts {
+  margin-top: 6px;
+}
+.vz-card .vz-acts .cn-cb-btn {
+  padding: 0 8px;
+}
+
+/* 回到那份 PDF、那篇笔记时顶上的细条（VizBar.tsx）：32 高、强调色极淡的底、下面一道线；字 12.5，按钮照小按钮 */
+.vz-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 8px 0 12px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--acc) 7%, var(--card));
+  font: 12.5px/1 var(--sans);
+  color: var(--t1);
+}
+.vz-bar .ic {
+  flex: none;
+  color: var(--acc-t);
+}
+.vz-bar .k {
+  flex: none;
+  color: var(--t2);
+}
+.vz-bar .k::after {
+  content: ' ·';
+}
+.vz-bar .t {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+.vz-bar .s {
+  flex: none;
+  color: var(--t3);
+}
+.vz-bar .s::before {
+  content: '· ';
+}
+.vz-bar .sp {
+  flex: 1;
+}
+.vz-bar .btn {
+  flex: none;
+}
+/* 出错挡住这一篇的那一条（shell/PaneAlert.tsx，task-vv9nd）：同一个细条，警告黄底、出错红底；长句折行，不截断 */
+.vz-bar.pa-bar {
+  height: auto;
+  min-height: 32px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  align-items: flex-start;
+  background: color-mix(in srgb, var(--yellow) 12%, var(--card));
+}
+.vz-bar.pa-bar[data-tone='error'] {
+  background: color-mix(in srgb, var(--red) 10%, var(--card));
+}
+.vz-bar.pa-bar .ic {
+  margin-top: 2px;
+  color: var(--yellow-t, var(--yellow));
+}
+.vz-bar.pa-bar[data-tone='error'] .ic {
+  color: var(--red-t, var(--red));
+}
+.vz-bar.pa-bar .t {
+  font-weight: 400;
+  white-space: normal;
+  line-height: 18px;
+  padding-top: 1px;
+}
+.vz-bar.pa-bar .btn,
+.vz-bar.pa-bar .iconbtn {
+  margin-top: -1px;
+}

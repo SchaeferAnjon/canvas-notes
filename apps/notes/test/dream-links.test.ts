@@ -81,6 +81,8 @@ describe('梦游一整次（合成样本库）', { timeout: 60_000 }, () => {
       const byTitle = new Map(Object.keys(VAULT).map((p) => [p.replace(/\.md$/, '').split('/').pop()!, p]))
       const ask: Ask = async (_s, prompt) => {
         if (isWikiPrompt(prompt)) return '```json\n[]\n```'
+        // 检查冲突、排时间线（task-k0v8u）：这些测试测的是别的事，一件都不出
+        if (/^命令：(检查冲突|排时间线)/.test(prompt)) return '```json\n[]\n```'
         const blocks = [...prompt.matchAll(/^=== (A|B\d+) ===\n标题：(.+)$/gm)].map((m) => ({ id: m[1]!, path: byTitle.get(m[2]!)! }))
         const a = blocks.find((b) => b.id === 'A')!.path
         const pairs = blocks

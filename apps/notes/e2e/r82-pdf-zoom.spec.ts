@@ -177,13 +177,13 @@ test('捏合以手指为中心；放大缩小后页边标记、问过的框、�
     // 小条出来时从上面 4px 滑下来（cap-in，0.16 秒）：等它停稳再量，不然量到半路，多出一两个像素
     await cap.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
     const gap0 = await capGap()
-    // 标记在纸里右边那一列（task-2onrm）：和框上沿齐，离看得到的那块纸右边一样远（纸比栏宽时贴着看得到的右边）
+    // 问过的小框在纸里右边（task-xcm5z）：和框上沿齐；靠纸自己的右边（放大时跟着纸走，不贴看得到的右边），放不下挂到纸外，dx 是 0
     const mkOff = async () => {
       const m = await box(mk)
       const a = await box(asked)
       const p = await box(pdfPage(page, 1))
-      const right = await pdfPane(page).getByTestId('pdf-view').evaluate((el) => el.getBoundingClientRect().left + el.clientWidth)
-      return { dy: m.y - a.y, dx: m.x - Math.min(p.x + p.width, right) }
+      const out = m.x >= p.x + p.width - 0.5
+      return { dy: m.y - a.y, dx: out ? 0 : Math.max(0, p.x + p.width - (m.x + m.width) - 4) }
     }
     const off0 = await mkOff()
 
@@ -207,7 +207,7 @@ test('捏合以手指为中心；放大缩小后页边标记、问过的框、�
     expect(Math.abs(p1.x + fx * p1.width - at.x)).toBeLessThanOrEqual(2)
     expect(Math.abs(p1.y + fy * p1.height - at.y)).toBeLessThanOrEqual(2)
 
-    // 框都跟着页面走（误差 ≤ 2px），小条还在框上方同样的距离，标记还和框上沿齐、贴着看得到的纸右边
+    // 框都跟着页面走（误差 ≤ 2px），小条还在框上方同样的距离，小框还和框上沿齐、靠着纸右边
     expect(await drift(page, asked, fAsked)).toBeLessThanOrEqual(2)
     expect(await drift(page, pending, fPending)).toBeLessThanOrEqual(2)
     await expect(cap).toBeVisible()

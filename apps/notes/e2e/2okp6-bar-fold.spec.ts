@@ -15,8 +15,10 @@ import { B2_VAULT, withTimes } from './fixtures/b2-vault'
 import { armMenus, menuLabels, openedMenu, pickMenu } from './menu'
 
 const CATS = ['收件箱', '课程', '阅读', '剪藏', '周记', '写作', '项目', '生活']
-const ALL = ['文件', '待办', '日历', '最近', '书桌', ...CATS, '梦游报告', '最近删除', '库', '设置和外观']
-const TODAY = day(0)
+const ALL = ['文件', '待办', '日历', '最近', '书桌', ...CATS, '梦游报告', '生长', '最近删除', '库', '设置和外观']
+const pad = (n: number) => String(n).padStart(2, '0')
+const d = new Date()
+const TODAY = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 /** 今天要做的三条：「待办」格上的数字是 3 */
 const VAULT = { ...B2_VAULT, '写作/待办.md': `# 待办\n\n- [ ] 改第二章 📅 ${TODAY}\n- [ ] 给编辑发邮件 📅 ${TODAY}\n- [ ] 读完三篇论文 📅 ${TODAY}\n` }
 /** 正常一格的高：A 48，B 34（外边距上下各 2） */
@@ -98,7 +100,8 @@ async function check(page: Page, frame: 'a' | 'b', h: number): Promise<number> {
   expect(m.fits, `${at}：栏里放不下`).toBe(true)
   const names = m.cells.map((c) => c.name)
   const f = m.tip ? Number(m.tip.match(/^还有 (\d+) 个/)![1]) : 0
-  const hidden = f ? CATS.slice(-f) : []
+  // 分类全收完了还放不下才收「日历」（DESIGN.md 左栏；A 风格梦游下面多了「生长」一格以后 600 高就到这一步，task-k0v8u）
+  const hidden = f > CATS.length ? ['日历', ...CATS] : f ? CATS.slice(-f) : []
   // 收的是末尾 f 个分类，菜单提示按栏里的先后写；其余格子照旧在、顺序不变；「⋯」紧跟在最先收的那一格那一段后面
   if (f) expect(m.tip!.replace(/ \d+(?=、|$)/g, ''), at).toBe(`还有 ${f} 个：${hidden.join('、')}`)
   expect(names.filter((n) => !/^还有 \d+ 个$/.test(n)), at).toEqual(ALL.filter((n) => !hidden.includes(n)))
@@ -114,8 +117,9 @@ for (const frame of ['b', 'a'] as const) {
     const run = await start(frame)
     const { page } = run
     try {
-      // 2026-11-22 图标栏多了「日历」一格（task-kzr3n）：A 格子大，900 高已经要收两格，从 960 起量（那里一格不收）
-      const top = frame === 'a' ? 960 : 900
+      // 2026-11-22 图标栏多了「日历」一格（task-kzr3n）：A 格子大，900 高已经要收两格，从 960 起量（那里一格不收）；
+      // 梦游下面又多了「生长」一格（task-k0v8u）：从 1010 起量
+      const top = frame === 'a' ? 1010 : 900
       await height(run, top)
       const down = new Map<number, number>()
       for (let h = top; h >= 600; h -= 10) {
@@ -123,13 +127,14 @@ for (const frame of ['b', 'a'] as const) {
         down.set(h, await check(page, frame, h))
       }
       expect(down.get(top)).toBe(0)
-      expect(down.get(900)).toBe(frame === 'b' ? 0 : 2)
+      expect(down.get(900), JSON.stringify([...down])).toBe(frame === 'b' ? 0 : 3)
       // 越矮收得越多
       const seq = [...down.values()]
       for (let i = 1; i < seq.length; i++) expect(seq[i]).toBeGreaterThanOrEqual(seq[i - 1]!)
-      // 600 高：收的是末尾的分类（B 五格「剪藏」到「生活」；A 格子大，八个分类全收），「待办」「书桌」「日历」和数字 3 都还在（多了「日历」一格以前是 B 四格、A 七格）
-      expect(down.get(600)).toBe(frame === 'b' ? 5 : 8)
-      await expect(bar(page).getByRole('button', { name: '日历', exact: true })).toBeInViewport()
+      // 600 高：收的是末尾的分类（B 六格「阅读」到「生活」；A 格子大，八个分类和「日历」全收），「待办」「书桌」和数字 3 都还在
+      // （多了「日历」一格以前是 B 四格、A 七格；梦游下面多了「生长」一格以前是 B 五格、A 八格，task-k0v8u）
+      expect(down.get(600)).toBe(frame === 'b' ? 6 : 9)
+      if (frame === 'b') await expect(bar(page).getByRole('button', { name: '日历', exact: true })).toBeInViewport()
       await expect(bar(page).getByRole('button', { name: '待办', exact: true })).toBeInViewport()
       await expect(bar(page).getByRole('button', { name: '书桌', exact: true })).toBeInViewport()
       await expect(bar(page).getByTestId('todo-count')).toHaveText('3')
@@ -148,8 +153,8 @@ for (const frame of ['b', 'a'] as const) {
     const { page } = run
     try {
       const inbox = await bar(page).getByTestId('inbox-count').textContent()
-      // A 在 600 高时连收件箱都收了（多了「日历」一格，task-kzr3n）：停在 650，只收分类
-      for (let h = 900; h >= (frame === 'a' ? 650 : 600); h -= 50) await height(run, h)
+      // A 在 600 高时连收件箱都收了（多了「日历」一格，task-kzr3n），又多了「生长」一格（task-k0v8u）后 650 也收：A 停在 700、B 停在 650，只收分类
+      for (let h = 900; h >= (frame === 'a' ? 700 : 650); h -= 50) await height(run, h)
       await expect(more(page)).toBeVisible()
       await expect(more(page)).toHaveAttribute('aria-pressed', 'false')
       // 收起的都是分类，没有数字：「⋯」上没有数字

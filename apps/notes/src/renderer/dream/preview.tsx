@@ -30,7 +30,7 @@ export function useDreamPreview(
   dream: { report: DreamReport | null; setReport(r: DreamReport): void },
   notes: NoteFile[],
   onNotice: (t: string) => void,
-  /** 撤不回：底栏说原因、带「在历史里看」（这里的提示条连「撤回」一起收掉，不留一个点了还是同一句的按钮） */
+  /** 撤不回：底栏说原因、带「在历史中查看」（这里的提示条连「撤回」一起收掉，不留一个点了还是同一句的按钮） */
   onUndoFailed: (e: unknown) => void,
 ) {
   const [on, setOn] = useState(false)

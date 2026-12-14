@@ -49,8 +49,8 @@ async function recordToasts(page: Page) {
 }
 async function dreamNow(page: Page) {
   await leftView(page, '梦游报告')
-  await dreamPanel(page).getByRole('button', { name: '现在梦游' }).click()
-  await expect(dreamPanel(page).getByTestId('dream-summary')).toContainText('整理了', { timeout: 60_000 })
+  await dreamPanel(page).getByRole('button', { name: '立即梦游' }).click()
+  await expect(dreamPanel(page).getByTestId('dream-summary')).toContainText('修改', { timeout: 60_000 })
 }
 async function typeAtEnd(page: Page, text: string) {
   await pane(page).locator('.cm-content').click()
@@ -78,7 +78,7 @@ for (const when of ['后台', '当前'] as const)
       await expect(dreamPanel(page).getByTestId('dream-item').filter({ hasText: /^极光/ })).toHaveCount(2)
       if (when === '当前') await page.locator('.tab', { hasText: '极光' }).first().click()
       await dreamPanel(page).getByRole('button', { name: '全部收下' }).click()
-      await expect(page.getByTestId('toast')).toContainText('已收下其余各条')
+      await expect(page.getByTestId('toast')).toContainText('已全部收下')
       await expect.poll(() => existsSync(join(vault, '收件箱/极光.md'))).toBe(false)
       const moved = join(vault, '剪藏/旅行/极光.md')
       expect(readFileSync(moved, 'utf8')).toContain('[[极光预报]]')
@@ -115,7 +115,7 @@ test('保存一直没成功（文件写不进去）：字另存成一篇，标�
     // 像别的程序把这个文件锁成只读：写不进去
     chmodSync(file, 0o444)
     await typeAtEnd(page, '写不进去的字。')
-    const toast = page.getByTestId('toast')
+    const toast = page.getByTestId('pane-alert')
     await expect(toast).toContainText('《随手记》无法写入：文件不让写（可能锁成了只读）。已另存为《随手记（没存上的字', { timeout: 10_000 })
     // 打的字另存成了一篇，库里找得到；原文件一字不动
     await expect.poll(() => withText(vault, '写不进去的字。').length, { timeout: 10_000 }).toBe(1)
@@ -294,9 +294,10 @@ test('收下《冰洞》后在外面改名成「冰岛冰洞」、同时添两�
   try {
     await shotTone(page)
     await dreamNow(page)
-    await dreamPanel(page).getByTestId('dream-item').filter({ hasText: /^冰洞\s*从/ }).click()
-    await dreamPanel(page).getByTestId('dream-detail').getByRole('button', { name: '收下', exact: true }).click()
-    // 收下的提示在底栏，带「在历史里看」「撤回」（task-m552v：不再有中间上浮的预览提示条）
+    // 归类那一行（标题是新名字「冰洞」）：点了中间开它，收下在条目头右边（task-k0v8u：左栏不再有展开小卡）
+    await dreamPanel(page).locator('[data-testid="dream-item"][data-group="file"]').filter({ has: page.locator('.r1 .t', { hasText: /^冰洞$/ }) }).click()
+    await page.getByTestId('dream-head').getByRole('button', { name: '收下', exact: true }).click()
+    // 收下的提示在底栏，带「在历史中查看」「撤回」（task-m552v：不再有中间上浮的预览提示条）
     const pv = page.getByTestId('toast')
     await expect(pv).toContainText('已收下「冰洞」')
     const taken = join(vault, '剪藏/旅行/冰洞.md')

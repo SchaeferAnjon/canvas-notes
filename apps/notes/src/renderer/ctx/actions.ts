@@ -115,6 +115,10 @@ export interface AppActions {
   moveNote(path: string, folder: string): Promise<void>
   /** 文件夹首页卡里拖走、右键「移到…」的一份（task-r00en）：PDF 连挂着的笔记、可视化一起走，一次提交，底栏能撤回 */
   moveItem(path: string, folder: string): Promise<void>
+  /** 「在「文件」中显示」：左栏换到「文件」、展开到这个文件或文件夹、一圈外圈（AI 回答里的图头上写的存到哪，task-009pm） */
+  showInFiles(path: string): void
+  /** 开着的库的名字（库最外层的文件写在哪） */
+  vaultName(): string
   /** 库里的相对路径 → 绝对路径（拷贝路径） */
   absPath(rel: string): string
   /** 中间开「最近删掉的」（目录树最底下那一行，task-5yp97） */

@@ -411,7 +411,7 @@ for (const look of [
   { tag: 'B-浅', frame: 'b', skin: 'sky' },
   { tag: 'B-深', frame: 'b', skin: 'petrol' },
 ]) {
-  test(`设置 › AI「按功能设置」五个下拉一样宽、左右对齐；Git 页标签后面的框起点对齐（${look.tag}）`, async () => {
+  test(`设置 › AI「按功能设置」六个下拉一样宽、左右对齐；Git 页标签后面的框起点对齐（${look.tag}）`, async () => {
     const run = await launch({ 'a.md': '# a\n' }, { CN_AI_FAKE: '1' }, (v) => {
       const ud = join(dirname(v), 'user-data')
       mkdirSync(ud, { recursive: true })
@@ -424,12 +424,12 @@ for (const look of [
       // A 风格设置开成标签（region），B 风格是对话框
       const dlg = page.locator('.set[aria-label="设置"]')
       await page.getByRole('navigation', { name: '设置分页' }).getByRole('button', { name: 'AI', exact: true }).click()
-      // 设置方向 A：「各功能用哪个」一张细线表五行（data-row fChat…fQuick），右边一列放下拉
+      // 设置方向 A：「各功能用哪个」一张细线表六行（data-row fChat…fQuick，task-276m4 加了「手写转成文字」fInk），右边一列放下拉
       const featureRows = dlg.locator('[role="group"][aria-label="按功能设置"] .sa-row')
-      await expect(featureRows).toHaveCount(5)
-      // task-m55m7：右边一列是选择器的框（先选家、再选模型、再选想多久，一个框三段），五个框一样宽、对齐
+      await expect(featureRows).toHaveCount(6)
+      // task-m55m7：右边一列是选择器的框（先选家、再选模型、再选想多久，一个框三段），六个框一样宽、对齐
       const drops = await rects(page, '[role="group"][aria-label="按功能设置"] .sa-row .aipk')
-      expect(drops).toHaveLength(5)
+      expect(drops).toHaveLength(6)
       for (const d of drops) expect(d, JSON.stringify(drops)).toEqual(drops[0])
       // 附加的说明（只有它能看图、排顺序）还在，挪到说明那一行，不挤下拉
       await expect(dlg.locator('[data-row="fVision"]')).toContainText('Claude、GPT 支持图片')

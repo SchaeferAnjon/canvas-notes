@@ -608,42 +608,54 @@
   gap: 6px;
 }
 
-/* 梦游报告 */
+/* 梦游卡（task-k0v8u，demo .hcard .steps）：时间和「✓ 完成」、四步一步步打勾、「N 条待处理」+ 查看报告 */
 .dreamw {
   display: flex;
   flex-direction: column;
   flex: 1;
 }
 .dreamw .dk {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
   font-size: 12px;
   color: var(--t3);
-  margin-top: 6px;
 }
-.dreamw h3 {
-  margin: 6px 0 4px;
-  font: 600 15px/1.4 var(--sans);
+.dreamw .ok {
+  color: var(--green);
 }
-.dreamw p {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--t2);
+.dreamw .dsteps {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 4px;
+  font-size: 13px;
 }
-.drows {
-  margin-top: 6px;
-}
-.drows .l {
-  display: flex;
-  gap: 8px;
+.dreamw .dsteps > div {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  gap: 6px;
   align-items: center;
-  font-size: 12px;
-  color: var(--t2);
-  padding: 5px 0;
-  border-top: 1px solid var(--line);
+  color: var(--t3);
 }
-.drows b {
-  font-weight: 500;
+.dreamw .dsteps > div.on {
   color: var(--t1);
+}
+.dreamw .dsteps .ic {
+  display: inline-flex;
+  justify-content: center;
+  color: var(--t3);
+}
+.dreamw .dgo {
+  padding-top: 12px;
+  gap: 10px;
+}
+.dreamw .dgo b {
+  font-weight: 600;
+  color: var(--t1);
+}
+.dreamw .dgo .btn {
+  margin-left: auto;
 }
 
 /* 最近写的、随手翻一张 */

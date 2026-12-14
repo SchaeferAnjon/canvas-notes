@@ -232,72 +232,80 @@
   }
 }
 
-/* 纸里右边一列问过的（PdfMarks，task-2onrm，设计 27 方案 B）：18 宽浅灰竖条，每处一段竖线（上下 = 框的上下沿）。
-   每道 3 宽、隔 2、左右各空 2，最多 3 道（2+3+2+3+2+3+2=17）。
-   竖条 sticky 贴在这一栏看得到的右边（放大后纸比栏宽也不滚出去）；纸在深色里也是白的，竖条的灰照纸调、竖线用 --acc-paper（深色几套是深一档的强调色） */
+/* 纸里右边问过的小框（PdfMarks，task-xcm5z，样子照 0.5.2 的页边标记，挪进纸里）：20 高胶囊，对话图标 12 + 几轮 11；
+   靠纸右边 4、和框的上沿齐，放不下缩成 14 的小圆点（只剩图标），再放不下挂到纸外右边。纸在深色里也是白的，纸上的小框照纸调、跟纸一起压暗；
+   挂到纸外的跟主题（--card 底） */
 .pdfpane .mkwrap {
   position: absolute;
   inset: 0;
   z-index: 5;
-  display: flex;
-  justify-content: flex-end;
   pointer-events: none;
 }
-.pdfpane .mkcol {
-  position: sticky;
-  /* sticky 照滚动区去掉内边距的那块算：减掉 .pdfv 右边的内边距，贴到看得到的右边 */
-  right: calc(-1 * var(--pad-r, 40px));
-  flex: none;
-  width: 18px;
-  height: 100%;
-  pointer-events: auto;
-  cursor: pointer;
-  background: rgba(17, 17, 19, 0.025);
-  box-shadow: inset 1px 0 0 rgba(17, 17, 19, 0.06);
-  transition: background 0.15s;
-}
-.pdfpane .mkcol:hover,
-.pdfpane .mkcol.open {
-  background: rgba(17, 17, 19, 0.05);
-}
-.pdfpane .mkcol .tick {
+.pdfpane .mk {
   position: absolute;
-  width: 5px;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
   padding: 0;
   border: 0;
-  background: none;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(17, 17, 19, 0.14);
+  font-size: 11px;
+  color: rgba(17, 17, 19, 0.62);
   cursor: pointer;
+  transition:
+    color 0.15s,
+    box-shadow 0.15s;
 }
-.pdfpane .mkcol .tick::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 3px;
-  border-radius: 1.5px;
-  background: var(--acc-paper);
-  opacity: 0.75;
-  transition: opacity 0.15s;
+[data-tone='dark'] .pdfpane .mk:not(.out) {
+  filter: brightness(0.92);
 }
-/* 指着的、右栏正看着的：只变实（不加宽，两道之间只隔 2，加宽就连成一根） */
-.pdfpane .mkcol .tick.on::after {
-  opacity: 1;
+.pdfpane .mk:hover,
+.pdfpane .mk.on,
+.pdfpane .mk.open {
+  color: rgba(17, 17, 19, 0.88);
+  box-shadow: 0 0 0 1px var(--acc-paper);
 }
-.pdfpane .mkcol .tick.new::after {
-  animation: tick-in 0.5s cubic-bezier(0.2, 0.7, 0.2, 1);
-  transform-origin: top;
+.pdfpane .mk.cur {
+  color: var(--acc-paper);
+  box-shadow: 0 0 0 1.5px var(--acc-paper);
 }
-@keyframes tick-in {
-  from {
-    transform: scaleY(0);
+.pdfpane .mk.out {
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--line2);
+  color: var(--t2);
+}
+.pdfpane .mk.out:hover,
+.pdfpane .mk.out.on {
+  color: var(--t1);
+  box-shadow: 0 0 0 1px var(--acc-ring);
+}
+.pdfpane .mk.out.cur {
+  color: var(--acc-t);
+  box-shadow: 0 0 0 1.5px var(--acc-ring);
+}
+.pdfpane .mk.new {
+  animation: mk-pop 0.5s;
+}
+@keyframes mk-pop {
+  0% {
+    transform: scale(0.4);
     opacity: 0;
   }
+  70% {
+    transform: scale(1.15);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
-/* 这一页问过的全部：竖条左边 6、在纸里（不碰右栏）；跟主题（深色卡浮在白纸上） */
+/* 这一页问过的全部（点「+N」出）：在「+N」下面 6、右边和它齐，在纸里（不碰右栏）；跟主题（深色卡浮在白纸上） */
 .pdfpane .mkcard {
   position: absolute;
-  right: calc(100% + 6px);
+  pointer-events: auto;
   width: 272px;
   padding: 4px;
   border-radius: 12px;
@@ -407,14 +415,7 @@
 .pdfpane .textLayer br::selection {
   background: transparent;
 }
-.pdfpane .textLayer .endOfContent {
-  display: block;
-  position: absolute;
-  inset: 100% 0 0;
-  z-index: 0;
-  cursor: default;
-  user-select: none;
-}
+/* 拖选经过空白处不跳的那个空白块（.endOfContent）样式写在 @cn/pdf-view selectGuard.ts 里 */
 
 /* ---------- 右栏下格：AI 和笔记 ---------- */
 .right.reading-ai,
@@ -866,4 +867,107 @@
   background: var(--hl);
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='4'%3E%3Cpath d='M0 3 Q1.5 0.5 3 2 T6 1.5' fill='none' stroke='black' stroke-width='1.5'/%3E%3C/svg%3E") repeat-x 0 0 / 6px 4px;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='4'%3E%3Cpath d='M0 3 Q1.5 0.5 3 2 T6 1.5' fill='none' stroke='black' stroke-width='1.5'/%3E%3C/svg%3E") repeat-x 0 0 / 6px 4px;
+}
+/* 带划线笔记的线（ParaRead 写的，task-8nwdq）：底下一道 2 像素含义色的线，同 ParaRead 的 .pdf-hl.noted；停上去出笔记卡。
+   不叫 .noted：那是全局的「已记进《…》」那一行（ai-note.css，上面空 8、最矮 20），套上以后线往下掉 8 像素、小比例时压到下一行 */
+.pdfpane .hl.hl-noted {
+  box-shadow: inset 0 -2px 0 var(--hl-dot);
+}
+
+/* 划线笔记卡（@cn/pdf-view 的 note-card.tsx，ParaRead 同一张；竖着排、卡里滚、最高半屏、底边渐隐在它的 note-card.css）：
+   外框同译文小卡（.trc：12 圆角、--pop 底、--shadow-up），380 宽同 ParaRead 那张；卡头同右栏「笔记」里那一行（含义色的点 + 名字），
+   正文按右栏回答排（.txt.md，13/1.6），卡底按钮同译文小卡底下那排（带边框、12 字） */
+.hlcard {
+  z-index: 60;
+  box-sizing: border-box;
+  width: min(380px, calc(100vw - 24px));
+  padding: 8px 8px 10px 14px;
+  border-radius: 12px;
+  background: var(--pop);
+  color: var(--t1);
+  box-shadow: var(--shadow-up);
+  font: 400 13px/1.6 var(--sans);
+  text-align: left;
+  animation: cap-in 0.16s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.hlcard .hlc-hd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--t3);
+  user-select: none;
+}
+.hlcard .hlc-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+.hlcard .nc-body {
+  margin: 4px 0 0;
+  padding-right: 6px;
+}
+.hlcard .nc-body .md {
+  font-size: 13px;
+  line-height: 1.6;
+}
+/* 卡里改：文本框有底、有边（看得出是能打字的地方），点进去强调色描边 */
+.hlcard .nc-field {
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line2);
+}
+.hlcard .nc-field:focus {
+  box-shadow: inset 0 0 0 1.5px var(--acc);
+}
+.hlcard .nc-field::placeholder {
+  color: var(--t3);
+}
+.hlcard .hlc-ft {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin: 8px 6px 0 0;
+}
+.hlcard .hlc-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--line2);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--t1);
+  font: 500 12px/1 var(--sans);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.hlcard .hlc-btn:hover {
+  background: var(--fill2);
+}
+.hlcard .hlc-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.hlcard .hlc-btn svg {
+  color: var(--t2);
+}
+.hlcard .hlc-btn.done svg {
+  color: var(--t1);
+}
+/* 改的时候「完成」是主按钮（同 .btn-primary：--solid 底） */
+.hlcard .hlc-btn.nc-done {
+  border-color: transparent;
+  background: var(--solid);
+  color: var(--solid-t);
+}
+.hlcard .hlc-btn.nc-done:hover {
+  background: var(--solid);
+  opacity: 0.88;
 }

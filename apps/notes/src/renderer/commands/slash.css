@@ -308,3 +308,13 @@
   margin: 4px 2px;
   background: var(--line);
 }
+/* 技能的正式名字（Claude Code 里打的那个，task-1n6dq）：名字后面一截灰色等宽字，放不下先省略它 */
+.slash .it .sk {
+  flex: 0 1 auto;
+  min-width: 0;
+  font: 11px var(--mono);
+  color: var(--t3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

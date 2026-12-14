@@ -59,9 +59,9 @@ test('文档以白板看法开着、AI 跑命令改了它：白板四边亮、�
     const bar = board(page).getByTestId('ai-actbar')
     await expect(bar).toContainText('AI 正在改这块白板')
     await expect(bar.getByRole('button', { name: /停止/ })).toBeVisible()
-    // 胶囊离白板顶 16，和右上角「80% · 收件箱」那组同一行
+    // 胶囊离白板顶 16，和右上角「80% · 收件箱」那组同一行（放在白板顶上那一排里，task-qxcub）
     // （进场动画从上面滑下来，等它停了再量）
-    await expect.poll(() => bar.evaluate((el) => Math.round(el.getBoundingClientRect().top - el.closest('[data-testid="ai-act"]')!.getBoundingClientRect().top))).toBe(16)
+    await expect.poll(() => bar.evaluate((el) => Math.round(el.getBoundingClientRect().top - el.closest('[data-testid="doc-board"]')!.getBoundingClientRect().top))).toBe(16)
     // 光真的在走：四条边里光的位置隔一会儿不一样
     const beamAt = () => glow.evaluate((el) => [...el.querySelectorAll('.beam')].map((b) => getComputedStyle(b).transform).join('|'))
     const b0 = await beamAt()

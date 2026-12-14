@@ -2,7 +2,7 @@ import { trackDrag } from '@cn/design/drag-end'
 import { useDismiss } from '@cn/design/dismiss'
 import { CATEGORIES, catName } from '../shared/categories'
 import { useKeys } from './keys'
-import { dreamDoes, type DreamSettings } from '../shared/dream-settings'
+import type { DreamSettings } from '../shared/dream-settings'
 import { buildTree, folderProgress } from '../shared/files'
 import type { FolderCover } from '../shared/folder-home'
 import { useDesc } from './files/category-store'
@@ -16,7 +16,7 @@ import { AiIcon } from './engine-logo'
 import { menuAt } from './ctx/menu'
 import { ActBtn, TabActs } from './shell/TabActs'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { Activity, DreamGroup, DreamReport, NoteFile } from '../shared/api'
+import type { Activity, DreamReport, DreamStepInfo, NoteFile } from '../shared/api'
 import type { HomeStyle } from '../shared/appearance'
 import {
   COVER_GRADIENTS,
@@ -494,7 +494,6 @@ function WallLegend() {
   )
 }
 
-const DREAM_ICONS: Record<DreamGroup, CodiconName> = { attach: 'file-media', file: 'inbox', viz: 'preview', link: 'link', unsure: 'question', recheck: 'circle-slash', dup: 'copy', broken: 'warning', week: 'edit', alias: 'tag', entry: 'book' }
 
 /**
  * 首页的「分类」（方向 C「首页分类卡」）：八张卡四列，上面一条 60 高的封面（和那一类首页的横幅同一张），
@@ -711,66 +710,70 @@ function ClockBody() {
   )
 }
 
+/**
+ * 首页梦游卡（task-k0v8u，demo mainHome）：跑着时「读取 36 篇 · 9 篇有改动 · 查找链接 · 检查冲突 · 2 处 · 写入梦游分支」四步一步步打勾（主进程 dream:step 推过来，带读了几篇、几篇有改动、冲突几处；跑完照报告的 scan），
+ * 跑完「昨夜 01:30到01:34 · ✓ 完成」、四步都打勾，「11 条待处理」+ 实心「查看报告」；都处理完了「全部已处理」+「现在梦游」
+ */
 function DreamBody(props: HomeProps) {
   const t = useT()
   const r = props.dream
-  if (props.dreamRunning || !r) {
-    return (
-      <div className="dreamw" data-testid="dream-card">
-        <h3>{props.dreamRunning ? t('梦游中，完成后在此显示报告') : t('首晚尚未开始')}</h3>
-        <p>{props.dreamSettings.auto ? t('Mac 闲着时自己{does}。', { does: dreamDoes(props.dreamSettings) || t('梦游', { ctx: '首页梦游卡' }) }) : t('自己梦游关着（设置 › 梦游），点「立即梦游」才整理。')}</p>
-        <p>{t('改动位于单独的分支，点击「收下」后生效。')}</p>
-        {/* 第一次梦游前说清在哪关（task-587os：梦游默认开、不拦着） */}
-        {props.dreamSettings.auto && !props.dreamRunning && <p data-testid="dream-off-hint">{t('不想让它自己整理：设置 › 梦游 里关。')}</p>}
-        {!props.dreamRunning && (
-          <div className="wgo">
-            <button className="btn btn-sm" onClick={props.onDreamNow}>
-              <AiIcon job="dream" size={14} />
-              {t('立即梦游')}
-            </button>
-          </div>
-        )}
-      </div>
-    )
-  }
-  const n = r.items.length
+  const [step, setStep] = useState(0)
+  /** 跑的时候主进程报来的数（读了几篇、几篇有改动、冲突几处） */
+  const [info, setInfo] = useState<DreamStepInfo>({})
+  useEffect(() => window.cn.onDreamStep((n, i) => (setStep(n), i && setInfo(i))), [])
+  useEffect(() => {
+    if (!props.dreamRunning) (setStep(0), setInfo({}))
+  }, [props.dreamRunning])
+  const calls = r ? (r.stats?.calls ?? (r.judge?.asked ?? 0) + (r.wiki?.asked ?? 0)) : 0
+  // 跑完照报告（scan 是这晚读的数，冲突数照条目数）；跑着照主进程报来的
+  const scan = props.dreamRunning ? info : (r?.scan ?? {})
+  const clashes = props.dreamRunning ? info.clashes : r ? r.items.filter((i) => i.group === 'clash').length : undefined
+  const names = [
+    scan.read !== undefined && scan.changed !== undefined ? t('读取 {n} 篇 · {m} 篇有改动', { n: scan.read, m: scan.changed }) : t('读取'),
+    !props.dreamRunning && r && calls ? t('查找链接 · AI 调用 {n} 次', { n: calls }) : t('查找链接'),
+    clashes !== undefined && (props.dreamRunning || r) ? t('检查冲突 · {n} 处', { n: clashes }) : t('检查冲突'),
+    t('写入梦游分支'),
+  ]
+  const ran = !props.dreamRunning && !!r
   const left = pendingOf(r)
-  /** 一行：粗体的数（带量词）和后面那句 */
-  const line = (g: DreamGroup, c: number): [string, string] =>
-    g === 'attach'
-      ? [t('{n} 张', { ctx: '梦游卡', n: c }), t('将旧图移到各笔记的文件夹', { n: c })]
-      : g === 'file'
-        ? [t('{n} 处', { ctx: '梦游卡', n: c }), t('归类和重命名', { ctx: '梦游卡', n: c })]
-        : g === 'viz'
-          ? [t('{n} 个', { ctx: '梦游卡', n: c }), t('可视化', { ctx: '梦游卡', n: c })]
-          : g === 'link'
-            ? [t('{n} 处', { ctx: '梦游卡', n: c }), t('补全双链', { ctx: '梦游卡', n: c })]
-            : g === 'dup'
-              ? [t('{n} 对', { ctx: '梦游卡', n: c }), t('可能重复', { ctx: '梦游卡', n: c })]
-              : g === 'broken'
-                ? [t('{n} 篇', { ctx: '梦游卡', n: c }), t('有失效链接', { ctx: '梦游卡', n: c })]
-                : [t('{n} 篇', { ctx: '梦游卡', n: c }), t('本周小结', { ctx: '梦游卡', n: c })]
-  const w = dreamWhen(r)
-  const sp = w.indexOf(' ')
-  const counts = (Object.keys(DREAM_ICONS) as DreamGroup[]).map((g) => [g, r.items.filter((i) => i.group === g).length] as const).filter(([, c]) => c > 0)
   return (
     <div className="dreamw" data-testid="dream-card">
-      <span className="dk">{sp < 0 ? w : t('{day}梦游 · {time}', { day: w.slice(0, sp), time: w.slice(sp + 1) })}</span>
-      <h3>{n === 0 ? t('没什么要整理的') : left === 0 ? t('已整理 {n} 处，已全部查看', { n }) : t('已整理 {n} 处，待查看', { n })}</h3>
-      <div className="drows">
-        {counts.map(([g, c]) => (
-          <div key={g} className="l">
-            <Codicon name={DREAM_ICONS[g]} size={12} />
-            <b className="num">{line(g, c)[0]}</b>
-            {line(g, c)[1]}
-          </div>
-        ))}
+      <span className="dk" data-testid="dream-card-when">
+        {props.dreamRunning ? (
+          t('梦游中…')
+        ) : r ? (
+          <>
+            {dreamWhen(r)} ·<Codicon name="check" size={13} className="ok" />
+            {t('完成')}
+          </>
+        ) : (
+          t('暂无报告')
+        )}
+      </span>
+      <div className="dsteps" data-testid="dream-steps">
+        {names.map((s, k) => {
+          const done = ran || (props.dreamRunning && step > k)
+          const run = props.dreamRunning && step === k
+          return (
+            <div key={k} className={done ? 'on' : run ? 'on run' : ''} data-testid="dream-step" data-state={done ? 'done' : run ? 'run' : 'wait'}>
+              <span className="ic">{done ? <Codicon name="check" size={13} className="ok" /> : run ? <Codicon name="loading" size={13} className="spin" /> : '·'}</span>
+              <span>{s}</span>
+            </div>
+          )
+        })}
       </div>
-      <div className="wgo">
-        <button className="btn btn-sm btn-primary" onClick={props.onOpenDream}>
-          {t('查看报告')}
-        </button>
-        <span className="hint">{t('在分支{branch}上，收下才进 main', { branch: r.branch })}</span>
+      <div className="wgo dgo">
+        {ran && r.items.length > 0 && <b data-testid="dream-card-left">{left ? t('{n} 条待处理', { n: left }) : t('全部已处理')}</b>}
+        {ran && left > 0 ? (
+          <button className="btn btn-sm btn-primary" onClick={props.onOpenDream}>
+            {t('查看报告')}
+          </button>
+        ) : (
+          <button className="btn btn-sm btn-primary" disabled={props.dreamRunning} onClick={props.onDreamNow}>
+            <AiIcon job="dream" size={14} />
+            {props.dreamRunning ? t('梦游中…') : t('立即梦游')}
+          </button>
+        )}
       </div>
     </div>
   )

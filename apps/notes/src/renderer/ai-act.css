@@ -122,3 +122,76 @@
 .ai-act-web {
   z-index: 3;
 }
+/* 文档栏顶上那条的字那一半（task-qxcub）：点了跳到 AI 改的那一处，↓ ↑ 换一处；样子还是那句字，悬停淡底 */
+.ai-actbar .ai-jump {
+  height: 24px;
+  margin: 0 -6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  /* 篇名很长、中间栏分屏变窄：字那一半截短带省略号，「停止」「查看改动」「撤销」照样完整（不挤成一字一行） */
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ai-act-doc .ai-actbar {
+  max-width: calc(100% - 24px);
+}
+.ai-actbar > button:not(.ai-jump) {
+  flex: none;
+}
+.ai-actbar .ai-jump:hover {
+  background: var(--fill);
+}
+.ai-actbar .ai-jump:focus-visible {
+  outline: 2px solid var(--acc-ring);
+  outline-offset: 0;
+}
+/* 做完那条：看改动、撤销两颗无边框按钮挨着，中间不另留 10 */
+.ai-actbar .cn-cb-btn + .cn-undo {
+  margin-left: -8px;
+}
+/* 白板上的顶上那条（白板自己的 AI 提示条、「AI 正在编辑《…》」，task-qxcub）：放进白板顶上那一排（.db-top），
+   在右上角那组按钮左边剩下的地方居中（同那条说明），放不下时字截短带省略号，「停止」「查看改动」「撤销」照样完整；那条说明这时让位 */
+.db-top > .ai-actbar.in-top {
+  position: relative;
+  left: auto;
+  top: auto;
+  order: -1;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0 auto;
+  transform: none;
+  animation-name: ai-bar-in-top;
+}
+.db-top > .ai-actbar.in-top.hide {
+  transform: translateY(-10px);
+}
+@keyframes ai-bar-in-top {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+.db-top:has(> .ai-actbar) > .db-hint {
+  display: none;
+}
+.db-top:has(> .ai-actbar) > .db-corner {
+  margin-left: 0;
+}
+.ai-actbar > .said,
+.ai-actbar > .ai-jump {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ai-actbar > .pulse,
+.ai-actbar > .ok,
+.ai-actbar > .cn-cb-btn {
+  flex: none;
+}

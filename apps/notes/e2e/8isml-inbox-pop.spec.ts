@@ -273,7 +273,7 @@ for (const W of [0, 420]) {
         await page.mouse.up()
         await expect(board(page).locator('.db-card.placed', { hasText: '更早第 5 条速记。' })).toBeVisible()
         await waitSaved(page)
-        expect(file()).toMatch(/<!-- card id=d1 x=\d+ y=\d+ -->\n更早第 5 条速记。\n$/)
+        expect(file()).toMatch(/<!-- card id=d1 x=\d+ y=\d+ free=1 -->\n更早第 5 条速记。\n$/)
       }
       await expect(P).toBeVisible()
       await expect(P.getByRole('listitem')).toHaveCount(44)

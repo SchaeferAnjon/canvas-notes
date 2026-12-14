@@ -142,7 +142,10 @@ test('首页聊、记进收件箱新建的那篇（不是看着的那篇本身�
     await ask(page, '这一段讲了什么', '注意力怎么在几个词之间分配权重')
     await chat(page).getByTestId('ai-note-main').click()
     const menu = page.getByTestId('ai-note-menu')
-    await menu.getByTestId('ai-note-to-inbox').click()
+    // 「新建笔记…」：首页聊默认放收件箱，名字先填「和 AI 聊：…」，直接「新建」
+    await menu.getByTestId('ai-note-to-new').click()
+    await expect(menu.getByTestId('ai-note-new').locator('.fchip')).toHaveText('收件箱')
+    await menu.getByRole('button', { name: '新建' }).click()
     await chat(page).getByTestId('ai-note-tip').getByRole('button', { name: '补录' }).click()
     const INBOX = '收件箱/和 AI 聊：这一段讲了什么.md'
     await expect.poll(() => read(vault, INBOX), { timeout: 15_000 }).toContain('## 首页\n\n### 这一段讲了什么\n')

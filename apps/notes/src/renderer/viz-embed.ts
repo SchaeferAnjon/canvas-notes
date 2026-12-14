@@ -26,25 +26,34 @@ export const vizHost = Facet.define<VizHost, VizHost>({
 /** 地址带上 ?fit：主进程在那一页末尾加报高度的脚本（main/attachments.ts） */
 export const fitSrc = (src: string) => src + (src.includes('?') ? '&' : '?') + 'fit'
 
+/** 小框里那一页缩成了什么样（main/html-fit.ts 报的）：zoom 是缩成原来的几分之几（1 是没缩），text 是最小的字现在几像素 */
+export interface FitLook {
+  zoom: number
+  text: number
+}
+
 interface Fitting {
   frame: HTMLIFrameElement
-  set(h: number): void
+  set(h: number, look: FitLook | null): void
 }
 const fitting = new Set<Fitting>()
 function onFit(e: MessageEvent) {
-  const h = (e.data as { cnFit?: unknown } | null)?.cnFit
+  const d = e.data as { cnFit?: unknown; cnZoom?: unknown; cnText?: unknown } | null
+  const h = d?.cnFit
   if (typeof h !== 'number' || !Number.isFinite(h) || !e.source) return
-  for (const f of fitting) if (f.frame.contentWindow === e.source) f.set(h)
+  const look = typeof d!.cnZoom === 'number' && typeof d!.cnText === 'number' ? { zoom: d!.cnZoom, text: d!.cnText } : null
+  for (const f of fitting) if (f.frame.contentWindow === e.source) f.set(h, look)
 }
 /**
  * iframe 跟着里面那一页的高（task-m552v）：min 到 max 之间，再高的在里面滚；changed 是高变了以后（编辑器要重新量块的高）。
- * 返回取消的函数
+ * 比小框宽的那一页里面自己按宽缩小（task-yd3nd），seen 收缩成了什么样。返回取消的函数
  */
-export function fitFrame(frame: HTMLIFrameElement, min: number, max: number, changed?: () => void): () => void {
+export function fitFrame(frame: HTMLIFrameElement, min: number, max: number, changed?: () => void, seen?: (look: FitLook) => void): () => void {
   if (!fitting.size) window.addEventListener('message', onFit)
   const f: Fitting = {
     frame,
-    set(h) {
+    set(h, look) {
+      if (look) seen?.(look)
       const px = `${Math.round(Math.min(max, Math.max(min, h)))}px`
       if (frame.style.height === px) return
       frame.style.height = px

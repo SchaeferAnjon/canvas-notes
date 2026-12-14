@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { compute, type GrowthJob } from '../src/main/growth/compute'
 import { emptyHist, LogReader, readHistory, unquotePath, viewOf } from '../src/main/growth/history'
 import { placeNotes } from '../src/main/growth/layout'
-import { buildGrowth, classify, dayOf, estimateBorn, folderLabel, linksOf, makeResolver, mdKey, parseDay, ymd } from '../src/shared/growth'
+import { buildGrowth, classify, dayOf, estimateBorn, folderLabel, linkNight, linksOf, makeResolver, mdKey, parseDay, ymd } from '../src/shared/growth'
 
 const D = (s: string) => parseDay(s)!
 const ms = (s: string) => new Date(s).getTime()
@@ -106,7 +106,7 @@ describe('链接', () => {
 })
 
 describe('大类和群名', () => {
-  it('前三大的顶层文件夹上色，别的灰；每一大类挑一层文件夹当群（18 到 600 篇的盖住的最多），按课分，不按课里的小文件夹分', () => {
+  it('前四大的顶层文件夹上色（至少 3 篇），别的灰；每一大类挑一层文件夹当群（18 到 600 篇的盖住的最多），按课分，不按课里的小文件夹分', () => {
     const paths: string[] = []
     for (let i = 0; i < 300; i++) paths.push(`30-Courses/Uni/2026SS/HPDC-高性能/L${i}.md`)
     for (let i = 0; i < 30; i++) paths.push(`30-Courses/Uni/2026SS/HPDC-高性能/glossary/g${i}.md`)
@@ -114,13 +114,18 @@ describe('大类和群名', () => {
     for (let i = 0; i < 60; i++) paths.push(`40-Clippings/Getnotes/c${i}.md`)
     for (let i = 0; i < 20; i++) paths.push(`日记/d${i}.md`)
     for (let i = 0; i < 5; i++) paths.push(`写作/w${i}.md`)
+    for (let i = 0; i < 4; i++) paths.push(`生活/l${i}.md`)
+    for (let i = 0; i < 2; i++) paths.push(`收件箱/i${i}.md`)
     paths.push('根.md')
     const c = classify(paths)
+    // 四类加橙（用户 12-13 定）：篇数最多、至少 3 篇的前四类有颜色；第五类起、不到 3 篇的、库最外层的灰
     expect(c.areas.map((a) => [a.name, a.color])).toEqual([
       ['Courses', 0],
       ['Clippings', 1],
       ['日记', 2],
-      ['写作', -1],
+      ['写作', 3],
+      ['生活', -1],
+      ['收件箱', -1],
       ['', -1],
     ])
     const groupOf = (p: string) => c.groups[c.group[paths.indexOf(p)]!]?.name
@@ -284,7 +289,7 @@ describe('拼数据', () => {
         { path: '80-Meta/更新日志/2026-11-05.md', text: '## 新增\n- [[乙]] 整理了\n- 别的事\n', mtimeMs: 0, createdMs: 0 },
       ],
       history: { born, links, dream: [{ ms: ms('2026-11-20T02:00:00'), subject: '梦游：「丙」补上 [[甲]]', paths: ['丙.md'] }], imports: [{ ms: ms('2026-11-01T09:00:00'), count: 2 }], any: true },
-      reports: [{ started: ms('2026-11-21T23:30:00'), items: [{ group: 'link', title: '乙', sub: '↔ [[丙]]', files: ['乙.md'], state: 'pending' }] }],
+      reports: [{ started: ms('2026-11-21T23:30:00'), items: [{ group: 'link', title: '乙', sub: '↔ [[丙]]', files: ['乙.md'], state: 'pending', pair: ['乙.md', '丙.md'] }] }],
       current: ms('2026-11-21T23:30:00'),
       today,
     })
@@ -298,13 +303,17 @@ describe('拼数据', () => {
     const link = (a: string, b: string) => d.links.find((l) => [d.notes[l.a]!.path, d.notes[l.b]!.path].sort().join() === [a, b].sort().join())!
     // 导入那次带进来的链接：两头都在的那天
     expect(link('甲.md', '乙.md')).toMatchObject({ day: D('2025-06-01'), dream: false })
-    expect(link('甲.md', '丙.md')).toMatchObject({ day: D('2026-11-20'), dream: true })
+    // 梦游的提交加的：11-20 凌晨 2 点跑的算 11-19 那一晚（task-k0v8u）
+    expect(link('甲.md', '丙.md')).toMatchObject({ day: D('2026-11-19'), dream: true })
+    expect(link('甲.md', '丙.md').pending).toBeUndefined()
+    // 开着的报告里还没收下的双链：画虚线（pending），算报告那一晚
+    expect(link('乙.md', '丙.md')).toMatchObject({ day: D('2026-11-21'), dream: true, pending: true })
     // 整理加的「相关：」、没有 Git 记录：两头都在的那天
     expect(link('甲.md', '丁.md')).toMatchObject({ day: D('2026-11-22'), dream: true })
     expect(d.imports).toEqual([{ day: D('2026-11-01'), count: 2 }])
     expect(d.nights.map((x) => [ymd(x.day), x.src, x.report])).toEqual([
       ['2026-11-05', 'log', false],
-      ['2026-11-20', 'dream', false],
+      ['2026-11-19', 'dream', false],
       ['2026-11-21', 'dream', true],
     ])
     expect(d.nights[0]!.touched).toEqual([1])
@@ -312,7 +321,50 @@ describe('拼数据', () => {
     expect(d.nights[1]!.items[0]).toMatchObject({ group: 'commit', title: '「丙」补上 [[甲]]' })
     // 还没收下的：列着，但不算这晚动过的
     expect(d.nights[2]!.touched).toEqual([])
-    expect(d.nights[2]!.items[0]).toMatchObject({ state: 'pending', notes: [1] })
+    expect(d.nights).toHaveLength(3)
+    expect(d.nights[2]!.items[0]).toMatchObject({ state: 'pending', notes: [1], pair: [1, 2] })
+  })
+
+  it('报告开始以后 3 天内梦游的提交（收下、编辑那句）算报告那一晚，不另多一晚', () => {
+    const born = new Map([
+      ['甲.md', { ms: ms('2026-11-10T09:00:00'), bulk: false }],
+      ['乙.md', { ms: ms('2026-11-10T09:00:00'), bulk: false }],
+    ])
+    const links = new Map([['甲.md\t乙', { ms: ms('2026-11-27T19:00:00'), dream: true, bulk: false }]])
+    const d = buildGrowth({
+      notes: [
+        { path: '甲.md', text: '见 [[乙]]', mtimeMs: 0, createdMs: 0 },
+        { path: '乙.md', text: '# 乙', mtimeMs: 0, createdMs: 0 },
+      ],
+      history: { born, links, dream: [{ ms: ms('2026-11-27T19:00:00'), subject: '收下梦游的 1 条', paths: ['甲.md'] }], imports: [], any: true },
+      reports: [{ started: ms('2026-11-26T01:30:00'), items: [{ group: 'link', title: '甲', sub: '', files: ['甲.md'], state: 'taken', pair: ['甲.md', '乙.md'] }] }],
+      current: ms('2026-11-26T01:30:00'),
+      today: D('2026-11-28'),
+    })
+    expect(d.nights.map((x) => ymd(x.day))).toEqual(['2026-11-25'])
+    expect(d.links[0]).toMatchObject({ day: D('2026-11-25'), dream: true })
+    expect(d.links[0]!.pending).toBeUndefined()
+  })
+
+  it('半夜新建、凌晨梦游：那一晚算前一天，线从笔记有了那天才画，但还记着是那一晚连的（night）', () => {
+    const born = new Map([
+      ['甲.md', { ms: ms('2026-11-28T00:40:00'), bulk: false }],
+      ['乙.md', { ms: ms('2026-11-28T00:40:00'), bulk: false }],
+    ])
+    const links = new Map([['甲.md\t乙', { ms: ms('2026-11-28T01:35:00'), dream: true, bulk: false }]])
+    const d = buildGrowth({
+      notes: [
+        { path: '甲.md', text: '见 [[乙]]', mtimeMs: 0, createdMs: 0 },
+        { path: '乙.md', text: '# 乙', mtimeMs: 0, createdMs: 0 },
+      ],
+      history: { born, links, dream: [{ ms: ms('2026-11-28T01:35:00'), subject: '收下梦游的 1 条', paths: ['甲.md'] }], imports: [], any: true },
+      reports: [{ started: ms('2026-11-28T01:30:00'), items: [] }],
+      current: ms('2026-11-28T01:30:00'),
+      today: D('2026-11-28'),
+    })
+    expect(d.nights.map((x) => ymd(x.day))).toEqual(['2026-11-27'])
+    expect(d.links[0]).toMatchObject({ day: D('2026-11-28'), night: D('2026-11-27'), dream: true })
+    expect(linkNight(d.links[0]!)).toBe(D('2026-11-27'))
   })
 
   it('没有 Git 记录：全按估的，导入那天就是今天', () => {

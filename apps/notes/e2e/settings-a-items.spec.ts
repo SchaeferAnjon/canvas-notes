@@ -103,7 +103,8 @@ test('Git和同步：在临时库 + 本机 bare 远程里真同步：自动同�
     git(other, 'push', '-q')
     const again = await relaunch(run)
     try {
-      await expect(again.page.getByTestId('toast')).toContainText('打开时先拉了一次：已拉取 1 个提交', { timeout: 15_000 })
+      // 后台的事：底栏那一格说（task-vv9nd）
+      await expect(again.page.getByTestId('toast-bar')).toContainText('打开时先拉了一次：已拉取 1 个提交', { timeout: 15_000 })
       expect(existsSync(join(run.vault, '再一篇.md'))).toBe(true)
     } finally {
       await again.app.close()

@@ -868,6 +868,42 @@ function HlRow(p: { h: Highlight; kind?: HlKind; ring?: boolean; onJump(): void;
           </button>
         )}
       </div>
+      {!confused && h.note?.trim() && <HlNote key={h.note} text={h.note} open={p.ring} />}
+    </div>
+  )
+}
+
+/**
+ * 划线那一行下面的笔记（ParaRead 写的、读 PDF 笔记卡里改的，task-8nwdq）：和笔记卡同一套 Markdown 排（右栏回答的排法），
+ * 太长先截 4 行、底边渐隐，下面「展开」「收起」；从笔记卡「在笔记中查看」翻过来（这一行亮的时候）直接展开
+ */
+/** 截到 4 行（13 × 1.6 × 4，side.css 的 .hln-b） */
+const CUT_H = 84
+
+function HlNote(p: { text: string; open?: boolean }) {
+  const t = useT()
+  const ref = useRef<HTMLDivElement>(null)
+  const [open, setOpen] = useState(!!p.open)
+  const [long, setLong] = useState(false)
+  useEffect(() => {
+    if (p.open) setOpen(true)
+  }, [p.open])
+  useLayoutEffect(() => {
+    const el = ref.current
+    // 字本来多高（scrollHeight 不受截的高度管）超过截的 4 行才有「展开」「收起」
+    if (el) setLong(el.scrollHeight > CUT_H + 2)
+  }, [p.text, open])
+  return (
+    <div className="hln" data-testid="note-hl-note">
+      <div ref={ref} className={'hln-b' + (long && !open ? ' cut' : '')}>
+        <Markdown text={p.text} math ans />
+      </div>
+      {long && (
+        <button className="hln-more" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? t('收起') : t('展开')}
+          <Codicon name={open ? 'chevron-up' : 'chevron-down'} size={12} />
+        </button>
+      )}
     </div>
   )
 }

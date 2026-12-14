@@ -35,6 +35,7 @@ export const GROUPS: Record<DreamGroup, string> = {
   week: '本周小结',
   alias: t('建议加的别名'),
   entry: t('可以建的词条页'),
+  clash: t('冲突'),
 }
 
 /**
@@ -42,7 +43,7 @@ export const GROUPS: Record<DreamGroup, string> = {
  * 刚跑完的（十分钟内）写「刚才 04:00」；起止同一分钟只写一个时间。哪一天照全软件的 when()。
  */
 export function dreamWhen(r: DreamReport, now = new Date()): string {
-  const span = clock(r.started) === clock(r.finished) ? clock(r.started) : t('{from}到{to}', { from: clock(r.started), to: clock(r.finished) })
+  const span = clock(r.started) === clock(r.finished) ? clock(r.started) : t('{from} 到 {to}', { from: clock(r.started), to: clock(r.finished) })
   if (now.getTime() - r.finished < 10 * 60_000 && r.finished <= now.getTime()) return t('刚才 {span}', { span })
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
   const h = new Date(r.started).getHours()
@@ -62,15 +63,15 @@ export function bodyEdits(items: DreamItem[]): string | null {
   const real = items.filter((i) => i.commit)
   const n = (g: DreamGroup) => real.filter((i) => i.group === g).length
   const parts: string[] = []
-  if (n('link')) parts.push(`补了${n('link')}处双链（原句里的字变成链接，没有合适的字才在末尾加一行）`)
-  if (n('viz')) parts.push(`做了${n('viz')}个可视化（嵌在 PDF 阅读笔记对应段落末尾）`)
+  if (n('link')) parts.push(`补了 ${n('link')} 处双链（原句里的字变成链接，没有合适的字才在末尾加一行）`)
+  if (n('viz')) parts.push(`做了 ${n('viz')} 个可视化（嵌在 PDF 阅读笔记对应段落末尾）`)
   const pics = real.filter((i) => i.group === 'attach').reduce((k, i) => k + (i.changes?.length ?? 0), 0)
   if (pics) parts.push(`移动旧图片，更新了 ${pics} 篇中的图片链接`)
   const files = real.filter((i) => i.group === 'file' && i.edits)
   const self = files.filter((i) => i.edits!.self).length
   const others = files.reduce((k, i) => k + i.edits!.others, 0)
-  const fp = [self ? `${self}篇里的标题或相对链接跟着改` : '', others ? `${others}篇别的笔记里的[[旧名]]跟着换` : ''].filter(Boolean)
-  if (fp.length) parts.push(`归类和重命名时${fp.join('、')}`)
+  const fp = [self ? `${self} 篇里的标题或相对链接跟着改` : '', others ? `${others} 篇别的笔记里的[[旧名]]跟着换` : ''].filter(Boolean)
+  if (fp.length) parts.push(`归类和重命名时 ${fp.join('、')}`)
   return parts.length ? parts.join('；') : null
 }
 

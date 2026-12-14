@@ -227,11 +227,11 @@ test('视频框一块问：AI 收到讲解的写法和出图；回答里的图�
   const run = await launch(files, { CN_AI_FAKE: '1', CN_AI_FAKE_DELAY_MS: '150', CN_AI_FAKE_ASK_MS: '600', CN_FAKE_TURN_LOG: t.log, CN_FAKE_SCRIPT: t.script, CN_VIDEO_TEST_ORIGIN: video.base })
   const { page, vault } = run
   try {
-    // 个性化页：「用于」那一排写上视频提问；讲解的写法还写上 iPhone 和 iPad
+    // 个性化页：「用于」那一排写上视频提问；讲解的写法和出图都写上 iPhone 和 iPad（task-ngyfm 起手机的回答也就地画图）
     await openPersonal(page)
     await expect(dlg(page).getByTestId('pz-prompt').filter({ hasText: '讲解的写法' })).toContainText('AI 对话 · 读 PDF · 视频提问 · iPhone 和 iPad')
     await expect(dlg(page).getByTestId('pz-prompt').filter({ hasText: '出图' })).toContainText('AI 对话 · 读 PDF · 视频提问')
-    await expect(dlg(page).getByTestId('pz-prompt').filter({ hasText: '出图' })).not.toContainText('iPhone')
+    await expect(dlg(page).getByTestId('pz-prompt').filter({ hasText: '出图' })).toContainText('iPhone 和 iPad')
     if (process.env.CN_SHOTS) await colShot(run, dlg(page), '个性化-用于-视频和手机.png')
     await page.keyboard.press('Escape')
     await expect(dlg(page)).toBeHidden()

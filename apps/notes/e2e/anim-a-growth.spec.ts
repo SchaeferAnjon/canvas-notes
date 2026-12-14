@@ -14,9 +14,9 @@ const canvas = (page: Page) => page.getByTestId('growth-canvas')
 const num = async (page: Page, attr: string) => Number(await canvas(page).getAttribute(attr))
 const AMDAHL = '课程/HPDC/Amdahl定律.md'
 
+/** 图标栏「梦游报告」正下方那一格「生长」（task-k0v8u 起单独一格）：左栏是生长，中间开「生长」标签 */
 async function openGrowth(page: Page) {
-  await leftView(page, '梦游报告')
-  await page.getByTestId('dream-seg-growth').click()
+  await leftView(page, '生长')
   await expect(tabOn(page)).toContainText('生长')
 }
 
@@ -102,12 +102,12 @@ test('打开先长一遍；拖点、拖画布、滚轮缩放、点一篇看邻�
     await page.waitForTimeout(300)
     const kFit = await perf(page, (p) => p.zoom())
 
-    // 点 Amdahl定律：卡片写「连着 5 篇」，别的淡下去（这一帧淡了 TOTAL - 6 篇），镜头飞近它和连着的，邻居写上名字
+    // 点 Amdahl定律：卡片写连着 5 篇（🔗5 · 梦游 1 ✓1），别的淡下去（这一帧淡了 TOTAL - 6 篇），镜头飞近它和连着的，邻居写上名字
     const pa = (await at(page, AMDAHL))!
     await page.mouse.click(pa.x, pa.y)
     const card = page.getByTestId('growth-card')
     await expect(card.locator('h3')).toHaveText('Amdahl定律')
-    await expect(card).toContainText('连着 5 篇')
+    await expect(card.locator('p.c')).toHaveText(/^5 · 梦游 1\s*1$/)
     await expect(canvas(page)).toHaveAttribute('data-sel', AMDAHL)
     await expect.poll(() => perf(page, (p) => p.dimmed)).toBe(TOTAL - 6)
     await expect.poll(() => perf(page, (p) => p.zoom()), { timeout: 3000 }).toBeGreaterThan(kFit * 1.2)

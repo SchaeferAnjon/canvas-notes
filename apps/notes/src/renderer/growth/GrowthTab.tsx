@@ -1,5 +1,7 @@
 /**
- * 中间的「生长」标签（task-h7oy8，设计页 44「2. 生长图」方向 A；动效 2026-11-25 换成设计页 154 版本 A：force-graph + Motion，graph.ts）：
+ * 中间的「生长」标签（task-h7oy8，设计页 44「2. 生长图」方向 A；动效 2026-11-25 换成设计页 154 版本 A：force-graph + Motion，graph.ts；
+ * 2026-11-27 梦游界面重新设计 task-k0v8u 照 demo renderGrowthMain 改了浮层：左上日子、「N 篇 · M 条链接」、那一晚「11-25 梦游 🔗5 ✓0」，
+ * 右上选中那篇的卡片「打开 / 只看它周围」（有时间线的词条「打开 / 时间线」），左下图例，右下「＋ − 全」，底下一条时间轴带每晚的刻度和「从头长一遍」）：
  * Obsidian 那样的关系图加时间轴。位置还是主进程后台算好的那一份；拖时间轴或播放时笔记按加进来的日子一颗颗从连着的那篇旁边弹出来、
  * 线沿弯线伸过去，一边长一边排回自己的位置；每次打开这个标签先从头长一遍（几秒，能暂停、点「现在」或 Esc 跳过）。
  * 拖点、拖画布、滚轮 / 双指缩放；点一篇：别的淡下去、镜头飞近它和连着的、出它的卡片（连着几篇、打开笔记、只看它周围），点空白处回去。
@@ -10,18 +12,18 @@
 import { Codicon } from '@cn/design'
 import { trackDrag } from '@cn/design/drag-end'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { list, t } from '../../shared/i18n'
+import { t } from '../../shared/i18n'
 import { ActBtn, TabActs } from '../shell/TabActs'
 import { SelMenu } from '../multi-select/SelMenu'
 import { anchorOf, type PopAnchor } from '../pop-place'
 import { keyFor } from '../keys'
-import { dayText, monthText, weekText, yearText } from './dates'
-import { drawTimeline, readColors } from './draw'
+import { dayText, shortDay, weekText } from './dates'
+import { readColors } from './draw'
 import { GrowthGraph } from './graph'
 import { scene, type ViewOpts } from './model'
 import { onThemeChange, reducedMotion } from './paint'
-import { loadGrowth, setGrowth, useGrowth } from './store'
-import { nightSummary as nightSummaryOf } from './GrowthSide'
+import { loadGrowth, openTimeline, setGrowth, useGrowth } from './store'
+import { NightCount, nightSummary as nightSummaryOf } from './GrowthSide'
 import './growth.css'
 
 /** 从头长一遍要多久（秒）：有事的日子越多越长，2.5 到 6 秒 */
@@ -52,7 +54,7 @@ const perf = {
 }
 ;(window as unknown as { cnGrowthPerf: typeof perf }).cnGrowthPerf = perf
 
-export function GrowthTab(props: { tabId: string; active: boolean; onOpen(path: string): void; onOpenReport(): void }) {
+export function GrowthTab(props: { tabId: string; active: boolean; onOpen(path: string): void }) {
   const g = useGrowth()
   const m = g.model
   useEffect(() => {
@@ -60,18 +62,18 @@ export function GrowthTab(props: { tabId: string; active: boolean; onOpen(path: 
   }, [props.active])
   const t0 = m ? (g.t ?? m.end) : 0
   const selIdx = useMemo(() => (m && g.sel ? m.d.notes.findIndex((n) => n.path === g.sel) : -1), [m, g.sel])
-  // 停在某一晚是点出来的（左栏点一晚、点时间轴上那根竖线、「梦游后」、报告顶上的小图），拖时间轴、播放、跳到别处就不停在那晚了
-  const night = m && g.night !== null && g.night === t0 ? (m.nightByDay.get(g.night) ?? null) : null
+  // 亮着的那一晚（左栏点一晚、点时间轴上那根刻度、开着的那份报告那一晚；时间轴走到那晚以后才亮）
+  const night = m && g.night !== null && g.night <= t0 ? (m.nightByDay.get(g.night) ?? null) : null
   const view: ViewOpts = { t: t0, folder: g.folder, sel: selIdx, local: g.local && selIdx >= 0, night }
   const sc = useMemo(() => (m ? scene(m, view) : null), [m, t0, g.folder, selIdx, view.local, night]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const pane = useRef<HTMLElement>(null)
   const stage = useRef<HTMLDivElement>(null)
   const host = useRef<HTMLDivElement>(null)
-  const tl = useRef<HTMLCanvasElement>(null)
+  const track = useRef<HTMLDivElement>(null)
   const hot = useRef<HTMLDivElement>(null)
   const graph = useRef<GrowthGraph | null>(null)
-  const size = useRef({ w: 0, h: 0, tw: 0, th: 46 })
+  const size = useRef({ w: 0, h: 0 })
   const fitted = useRef<string>('')
   const [hover, setHover] = useState<{ i: number; x: number; y: number } | null>(null)
   const hoverRef = useRef(hover)
@@ -182,7 +184,6 @@ export function GrowthTab(props: { tabId: string; active: boolean; onOpen(path: 
       onThemeChange(() => {
         colorsFor()
         if (latest.current.sc) graph.current?.restyle(latest.current.sc, latest.current.view)
-        paintTimeline()
       }),
     [], // eslint-disable-line react-hooks/exhaustive-deps
   )
@@ -195,7 +196,6 @@ export function GrowthTab(props: { tabId: string; active: boolean; onOpen(path: 
     gr.setModel(m)
     gr.update(sc, view, { playing: g.playing })
     gr.restyle(sc, view)
-    paintTimeline()
   }) // eslint-disable-line react-hooks/exhaustive-deps
 
   /** 悬停的那篇上面垫一块看不见的：按住 ⌘ 停在上面时 peek 认它（data-peek-wiki），弹出那一篇 */
@@ -219,33 +219,18 @@ export function GrowthTab(props: { tabId: string; active: boolean; onOpen(path: 
     h.dataset.path = n.path
   }
 
-  function paintTimeline() {
-    const { m } = latest.current
-    const tc = tl.current
-    if (!m || !tc || size.current.tw < 20 || !pane.current) return
-    drawTimeline(tc.getContext('2d')!, m, latest.current.view.t, { w: size.current.tw, h: size.current.th, dpr: devicePixelRatio || 1, colors: readColors(pane.current), pad: 8, years: yearText, month: monthText })
-  }
-
   // 大小：画布跟着岛走
   useLayoutEffect(() => {
     const s = stage.current
-    const tc = tl.current
-    if (!s || !tc) return
+    if (!s) return
     const ro = new ResizeObserver(() => {
-      const dpr = devicePixelRatio || 1
       const r = s.getBoundingClientRect()
       size.current.w = r.width
       size.current.h = r.height
       graph.current?.size(r.width, r.height)
-      const tr = tc.getBoundingClientRect()
-      size.current.tw = tr.width
-      tc.width = Math.round(tr.width * dpr)
-      tc.height = Math.round(size.current.th * dpr)
       if (fitted.current === 'need') fit()
-      paintTimeline()
     })
     ro.observe(s)
-    ro.observe(tc)
     return () => ro.disconnect()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -255,16 +240,16 @@ export function GrowthTab(props: { tabId: string; active: boolean; onOpen(path: 
     const st = stage.current
     const infoH = st?.querySelector<HTMLElement>('.gr-info')?.offsetHeight ?? 90
     const legH = st?.querySelector<HTMLElement>('.gr-legend')?.offsetHeight ?? 26
-    return { top: 12 + infoH + 24, bottom: 12 + legH + 24, left: 24, right: st?.querySelector('.gr-card') || latest.current.view.sel >= 0 ? 304 : 48 }
+    return { top: 12 + infoH + 24, bottom: 12 + legH + 24, left: 24, right: st?.querySelector('.gr-card') || latest.current.view.sel >= 0 ? 304 : 24 }
   }
-  function fitTo(ids: number[], maxK = g.local || g.folder ? 5 : 2.5, ms = 0) {
+  function fitTo(ids: number[], maxK = 6, ms = 0) {
     const { w, h } = size.current
     if (!m || w < 50 || h < 50 || !graph.current) {
       fitted.current = 'need'
       return
     }
     if (!ids.length) return
-    // 最多放大 2.5 倍：几十篇的小库不铺成一张稀疏的网
+    // 最多放大 6 倍（2026-11-27 照梦游界面重新设计 demo：几十篇的小库也铺满画布，以前最多 2.5 倍）
     graph.current.fit(ids, padding(), maxK, ms)
     fitted.current = 'done'
   }
@@ -298,7 +283,7 @@ export function GrowthTab(props: { tabId: string; active: boolean; onOpen(path: 
         const j = l.a === selIdx ? l.b : l.a
         if (sc.vis[j]) ids.push(j)
       }
-      requestAnimationFrame(() => fitTo(ids, 4, 600))
+      requestAnimationFrame(() => fitTo(ids, 8, 600))
     } else if (selIdx < 0 && was >= 0 && beforeSel.current) {
       gr.setCamera(beforeSel.current, 500)
       beforeSel.current = null
@@ -306,7 +291,7 @@ export function GrowthTab(props: { tabId: string; active: boolean; onOpen(path: 
   }, [selIdx]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------- 时间：播放按「有事的日子」走，从头到尾 2.5 到 6 秒 ----------
-  const setT = (d: number, nightToo = false) => m && setGrowth({ t: Math.max(m.start, Math.min(m.end, d)), night: nightToo ? d : null })
+  const setT = (d: number) => m && setGrowth({ t: Math.max(m.start, Math.min(m.end, d)) })
   useEffect(() => {
     if (!g.playing || !m || !m.events.length) return
     let from = g.t ?? m.end
@@ -316,7 +301,7 @@ export function GrowthTab(props: { tabId: string; active: boolean; onOpen(path: 
     const begin = performance.now()
     let last = -1
     let lastAt = 0
-    setGrowth({ t: from, night: null })
+    setGrowth({ t: from })
     let raf = 0
     const step = (now: number) => {
       const f = Math.min(1, (now - begin) / Math.max(1, span))
@@ -333,43 +318,28 @@ export function GrowthTab(props: { tabId: string; active: boolean; onOpen(path: 
     raf = requestAnimationFrame(step)
     return () => cancelAnimationFrame(raf)
   }, [g.playing, m]) // eslint-disable-line react-hooks/exhaustive-deps
-  // 每次打开这个标签先从头长一遍（停在某一晚、选着一篇、减弱动态时不长）
+  // 每次打开这个标签先从头长一遍（停在某一天、选着一篇、减弱动态时不长；亮着开着的那份报告那一晚照样长，长完那晚亮着）
   useEffect(() => {
     if (!m || !props.active || grown.has(props.tabId)) return
     grown.add(props.tabId)
-    if (g.t !== null || g.night !== null || g.sel || reducedMotion() || !m.d.notes.length) return
+    if (g.t !== null || g.sel || reducedMotion() || !m.d.notes.length) return
     setGrowth({ t: m.start, playing: true })
   }, [m, props.active]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** 时间轴上的位置（0–1） */
+  const at01 = (d: number) => (m ? (d - m.start) / Math.max(1, m.end - m.start) : 0)
   function scrubAt(clientX: number) {
-    if (!m || !tl.current) return
-    const r = tl.current.getBoundingClientRect()
-    const f = (clientX - r.left - 8) / Math.max(1, r.width - 16)
+    if (!m || !track.current) return
+    const r = track.current.getBoundingClientRect()
+    const f = (clientX - r.left) / Math.max(1, r.width)
     setT(Math.round(m.start + f * (m.end - m.start)))
   }
-  function onTimeline(e: React.PointerEvent<HTMLCanvasElement>) {
-    if (e.button !== 0 || !m) return
+  /** 按住时间轴拖：日子跟着走（点在一晚的刻度上是停到那一晚，刻度自己接） */
+  function onTrack(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.button !== 0 || !m || (e.target as HTMLElement).closest('.tick')) return
     setGrowth({ playing: false })
-    // 点在梦游那一晚的小竖线上：停到那一晚
-    const near = nightNear(e.currentTarget, e.clientX, e.clientY)
-    if (near) return setT(near.day, true)
     scrubAt(e.clientX)
     trackDrag(e.nativeEvent, { move: (ev) => scrubAt(ev.clientX) })
-  }
-  /** 时间轴上鼠标附近（左右 6 以内、竖线那一条高度上）的那一晚 */
-  function nightNear(c: HTMLCanvasElement, x: number, y: number) {
-    if (!m) return null
-    const r = c.getBoundingClientRect()
-    if (y < r.bottom - 24) return null
-    const tx = (d: number) => r.left + 8 + ((d - m.start) / Math.max(1, m.end - m.start)) * (r.width - 16)
-    return m.d.nights.filter((n) => Math.abs(tx(n.day) - x) <= 6).sort((a, b) => Math.abs(tx(a.day) - x) - Math.abs(tx(b.day) - x))[0] ?? null
-  }
-  const [tlTip, setTlTip] = useState<{ x: number; text: string } | null>(null)
-  function onTimelineMove(e: React.PointerEvent<HTMLCanvasElement>) {
-    if (e.buttons || !m) return
-    const n = nightNear(e.currentTarget, e.clientX, e.clientY)
-    const r = e.currentTarget.getBoundingClientRect()
-    setTlTip(n ? { x: e.clientX - r.left, text: `${dayText(n.day, m.end)} ${weekText(n.day)} · ${nightSummaryOf(m, n)}` } : null)
   }
 
   function onKey(e: React.KeyboardEvent) {
@@ -385,27 +355,16 @@ export function GrowthTab(props: { tabId: string; active: boolean; onOpen(path: 
     } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault()
       const next = e.key === 'ArrowRight' ? m.events.find((d) => d > t0) : [...m.events].reverse().find((d) => d < t0)
-      if (next !== undefined) setGrowth({ t: next, playing: false, night: null })
+      if (next !== undefined) setGrowth({ t: next, playing: false })
     } else if (e.key === 'Escape') {
       // 正在长：跳过，直接到现在
-      if (g.playing) setGrowth({ playing: false, t: null, night: null })
+      if (g.playing) setGrowth({ playing: false, t: null })
       else if (g.local) setGrowth({ local: false })
       else if (g.sel) setGrowth({ sel: null })
       else return
       e.preventDefault()
     }
   }
-
-  // 跳到：第一个月、半年后、最近一晚梦游前后、现在
-  const lastNight = m ? ([...m.d.nights].reverse().find((n) => n.src === 'dream') ?? m.d.nights[m.d.nights.length - 1]) : undefined
-  const jumps: { k: string; label: string; day: number; night?: boolean }[] = m
-    ? [
-        { k: 'first', label: t('第一个月'), day: Math.min(m.end, m.start + 30) },
-        ...(m.end - m.start > 240 ? [{ k: 'half', label: t('半年后'), day: m.start + 182 }] : []),
-        ...(lastNight ? [{ k: 'before', label: t('梦游前'), day: Math.max(m.start, lastNight.day - 1) }, { k: 'after', label: t('梦游后'), day: lastNight.day, night: true }] : []),
-        { k: 'now', label: t('现在'), day: m.end },
-      ]
-    : []
 
   // ---------- 字 ----------
   const d = m?.d
@@ -419,10 +378,6 @@ export function GrowthTab(props: { tabId: string; active: boolean; onOpen(path: 
       .filter((x) => m.d.notes[x.j]!.born <= t0)
       .sort((a, b) => a.l.day - b.l.day)
   }, [m, selIdx, t0])
-  const areaColor = (i: number) => {
-    const c = d?.areas[d.notes[i]!.area]?.color ?? -1
-    return c >= 0 ? `var(--mm-b${[5, 4, 0][c]})` : 'var(--t3)'
-  }
   const bornWhy = (i: number) => {
     const f = d!.notes[i]!.from
     if (f === 'git') return t('Git 记的')
@@ -433,9 +388,12 @@ export function GrowthTab(props: { tabId: string; active: boolean; onOpen(path: 
   }
   const legend = d ? d.areas.filter((a) => a.color >= 0) : []
   const hasOther = !!d?.areas.some((a) => a.color < 0 && a.count > 0)
-  /** 「别的」指哪些：最大的两个灰色顶层文件夹 */
-  const grey = d ? d.areas.filter((a) => a.color < 0 && a.dir) : []
-  const otherNames = list(grey.slice(0, 2).map((a) => a.name)) + (grey.length > 2 ? '…' : '')
+  /** 左上第三行说哪一晚：亮着的那晚，没亮着时开着的那份报告那晚，再没有是最近一晚梦游 */
+  const shownNight = m ? (night ?? m.d.nights.find((n) => n.report && n.day <= t0) ?? [...m.d.nights].reverse().find((n) => n.src === 'dream' && n.day <= t0) ?? null) : null
+  /** 选中的那篇有没有时间线（词条页：名字和一件事一样） */
+  const selThing = sel && g.things ? (g.things.find((x) => x.name === nameOf(sel.path)) ?? null) : null
+  const selEntry = selIdx >= 0 && !!m?.entries.has(selIdx)
+  const dreamNbrs = nbrs.filter((x) => x.l.dream)
 
   return (
     <section ref={pane} className="pane growth" data-testid="growth-tab" tabIndex={-1} onKeyDown={onKey} data-cite-base="">
@@ -456,7 +414,7 @@ export function GrowthTab(props: { tabId: string; active: boolean; onOpen(path: 
           <span className="lb">{g.folder ? `${g.folder.split('/').pop()} · ${m?.folders.find((f) => f.dir === g.folder)?.count ?? ''}` : t('全库')}</span>
           <Codicon name="chevron-down" size={12} />
         </button>
-        <ActBtn icon="circle-large" label={t('估的画空心')} text on={g.hollow} onClick={() => setGrowth({ hollow: !g.hollow })} />
+        {d?.notes.some((n) => n.est) && <ActBtn icon="circle-large" label={t('估的画空心')} text on={g.hollow} onClick={() => setGrowth({ hollow: !g.hollow })} />}
       </TabActs>
       {menu && m && (
         <SelMenu
@@ -488,6 +446,7 @@ export function GrowthTab(props: { tabId: string; active: boolean; onOpen(path: 
           data-night={night ? night.day : ''}
           data-sel={sel ? sel.path : ''}
           data-playing={g.playing ? '1' : ''}
+          data-pending={d ? d.links.filter((l) => l.pending).length : 0}
         />
         <div ref={hot} className="gr-hot" hidden data-testid="growth-hot" onClick={(e) => (e.metaKey || e.ctrlKey) && hot.current?.dataset.path && props.onOpen(hot.current.dataset.path)} />
         {hover && d && sc && !g.playing && hover.i !== selIdx && (
@@ -496,32 +455,26 @@ export function GrowthTab(props: { tabId: string; active: boolean; onOpen(path: 
             <span>
               {[shortDir(dirOf(d.notes[hover.i]!.path)) || t('库的根目录'), dayText(d.notes[hover.i]!.born, d.today) + (d.notes[hover.i]!.est ? t('（估）') : ''), t('{n} 条链接', { n: sc.deg[hover.i]! })].join(' · ')}
             </span>
-            <em>{t('⌘ 停住看内容 · 双击打开')}</em>
+            <em>{t('⌘ 预览 · 双击打开')}</em>
           </div>
         )}
         {m && sc && (
           <div className="gr-info" data-testid="growth-info">
-            <h2 className="num">{dayText(t0, m.end, true)}</h2>
-            <div className="wk">
-              {weekText(t0)}
-              {night ? ` · ${night.src === 'dream' ? t('梦游的一晚') : t('整理的一晚')}` : ''}
+            <h2 className="num">{shortDay(t0, m.end)}</h2>
+            <div className="s num">
+              {g.folder ? `${g.folder.split('/').pop()!} · ` : view.local && sel ? `${t('它周围')} · ` : ''}
+              {t('{notes} 篇 · {links} 条链接', { notes: sc.notes.toLocaleString(), links: sc.links.toLocaleString() })}
               {firstImport !== null && t0 < firstImport ? ` · ${t('导入前的时间是估的')}` : ''}
             </div>
-            <div className="stats num">
-              <span>
-                {g.folder ? t('{folder} 里', { folder: g.folder.split('/').pop()! }) : view.local && sel ? t('它周围') : ''}
-                <b>{sc.notes.toLocaleString()}</b>
-                {t('篇笔记')}
-              </span>
-              <span>
-                <b>{sc.links.toLocaleString()}</b>
-                {t('条链接')}
-                {sc.dreamLinks ? t('，{n} 条是梦游连的', { n: sc.dreamLinks.toLocaleString() }) : ''}
-              </span>
-            </div>
+            {shownNight && (
+              <div className="a num" data-testid="growth-info-night">
+                {`${shortDay(shownNight.day, m.end)} ${shownNight.src === 'dream' ? t('梦游') : t('整理')}`}
+                <NightCount m={m} n={shownNight} short />
+              </div>
+            )}
             {night && night.touched.length > 0 && (
-              <button className="gr-these" data-testid="growth-these" onClick={() => fitTo(night.touched)}>
-                {t('当晚改动 {n} 篇 · 查看', { n: night.touched.length })}
+              <button className="gr-these" data-testid="growth-these" onClick={() => fitTo([...sc.touched])}>
+                {t('查看')}
               </button>
             )}
           </div>
@@ -530,23 +483,23 @@ export function GrowthTab(props: { tabId: string; active: boolean; onOpen(path: 
           <div className="gr-legend" data-testid="growth-legend">
             {legend.map((a) => (
               <span key={a.dir}>
-                <i style={{ background: `var(--mm-b${[5, 4, 0][a.color]})` }} />
+                <i style={{ background: `${['var(--mm-b5)', 'var(--mm-b4)', 'var(--mm-b0)', 'var(--gr-orange, var(--mm-b1))'][a.color]}` }} />
                 {a.name}
               </span>
             ))}
             {hasOther && (
               <span>
                 <i className="other" />
-                {legend.length ? t('别的（{names}）', { names: otherNames }) : t('笔记')}
+                {legend.length ? t('别的') : t('笔记')}
               </span>
             )}
             <span>
-              <i className="ln" />
-              {t('正文里的链接')}
+              <i className="ln acc" />
+              {t('梦游链接')}
             </span>
             <span>
-              <i className="ln acc" />
-              {t('梦游连的')}
+              <i className="ln dash" />
+              {t('未收下')}
             </span>
             {g.hollow && d!.notes.some((n) => n.est) && (
               <span>
@@ -554,63 +507,66 @@ export function GrowthTab(props: { tabId: string; active: boolean; onOpen(path: 
                 {t('空心：时间是估的')}
               </span>
             )}
-            <span>{t('点越大链接越多')}</span>
           </div>
         )}
         {sel && d && sc && (
           <div className="gr-card" data-testid="growth-card" onPointerDown={(e) => e.stopPropagation()}>
-            <h3>{nameOf(sel.path)}</h3>
-            <p className="where" data-tip={dirOf(sel.path) || undefined}>
-              {shortDir(dirOf(sel.path)) || t('库的根目录')}
+            <button className="iconbtn x" aria-label={t('关闭')} onClick={() => setGrowth({ sel: null, local: false })}>
+              <Codicon name="close" size={14} />
+            </button>
+            <h3>{(selEntry ? '＋ ' : '') + nameOf(sel.path)}</h3>
+            <p className="where num" data-tip={`${dirOf(sel.path) || t('库的根目录')} · ${bornWhy(selIdx)}`}>
+              {`${selEntry ? t('词条') : shortDir(dirOf(sel.path)) || t('库的根目录')} · ${shortDay(sel.born, d.today)}${sel.est ? t('（估）') : ''}`}
             </p>
-            <p>
-              {t('{day}添加', { day: dayText(sel.born, d.today) })}
-              <span className="why">{`（${bornWhy(selIdx)}）`}</span>
-            </p>
-            <p>
-              {t('连着 {n} 篇', { n: nbrs.length })}
-              {nbrs.some((x) => x.l.dream) ? t('，其中 {n} 条是梦游连的', { n: nbrs.filter((x) => x.l.dream).length }) : ''}
+            <p className="c num">
+              <span className="gr-sym acc">
+                <Codicon name="link" size={13} />
+              </span>
+              {nbrs.length}
+              {dreamNbrs.length > 0 && (
+                <>
+                  {` · ${t('梦游')} ${dreamNbrs.length}`}
+                  <span className="gr-sym ok">
+                    <Codicon name="check" size={13} />
+                  </span>
+                  {dreamNbrs.filter((x) => !x.l.pending).length}
+                </>
+              )}
             </p>
             {nbrs.length > 0 && (
-              <ul>
-                {nbrs.slice(0, 8).map((x) => (
-                  <li key={x.j}>
-                    <button
-                      onClick={() => {
-                        setGrowth({ sel: d.notes[x.j]!.path })
-                      }}
-                    >
-                      <i className="dot" style={{ background: areaColor(x.j) }} />
-                      <span className="nm">{nameOf(d.notes[x.j]!.path)}</span>
-                      <span className="s num">{(x.l.dream ? t('梦游') + ' · ' : '') + dayText(x.l.day, d.today)}</span>
-                    </button>
-                  </li>
+              <p className="nb">
+                {nbrs.slice(0, 6).map((x, k) => (
+                  <span key={x.j}>
+                    {k > 0 && ' · '}
+                    <button onClick={() => setGrowth({ sel: d.notes[x.j]!.path })}>{nameOf(d.notes[x.j]!.path)}</button>
+                  </span>
                 ))}
-                {nbrs.length > 8 && <li className="more">{t('还有 {n} 篇', { n: nbrs.length - 8 })}</li>}
-              </ul>
+                {nbrs.length > 6 && ' …'}
+              </p>
             )}
             <div className="btns">
-              <button className="btn btn-sm" onClick={() => props.onOpen(sel.path)}>
-                <Codicon name="go-to-file" size={14} />
-                {t('打开笔记')}
+              <button className="link" onClick={() => props.onOpen(sel.path)}>
+                {t('打开')}
               </button>
-              <button className={'btn btn-sm' + (g.local ? ' on' : '')} aria-pressed={g.local} onClick={() => setGrowth({ local: !g.local })}>
-                <Codicon name="target" size={14} />
-                {g.local ? t('回到全库') : t('只看它周围')}
-              </button>
-              <span className="sp" />
-              <button className="iconbtn" aria-label={t('不选这篇')} onClick={() => setGrowth({ sel: null, local: false })}>
-                <Codicon name="close" size={14} />
-              </button>
+              {selThing ? (
+                <button className="link" onClick={() => openTimeline(selThing.id)}>
+                  <Codicon name="history" size={13} />
+                  {t('时间线')}
+                </button>
+              ) : (
+                <button className={'link' + (g.local ? ' on' : '')} aria-pressed={g.local} onClick={() => setGrowth({ local: !g.local })}>
+                  {g.local ? t('回到全库') : t('只看它周围')}
+                </button>
+              )}
             </div>
           </div>
         )}
         <div className="gr-zoom">
-          <button className="iconbtn" aria-label={t('放大')} data-tip={t('放大')} onClick={() => graph.current?.zoomBy(1.5)}>
-            <Codicon name="add" size={14} />
+          <button className="iconbtn" aria-label={t('放大')} data-tip={t('放大')} onClick={() => graph.current?.zoomBy(1.4)}>
+            <Codicon name="add" size={16} />
           </button>
-          <button className="iconbtn" aria-label={t('缩小')} data-tip={t('缩小')} onClick={() => graph.current?.zoomBy(1 / 1.5)}>
-            <Codicon name="remove" size={14} />
+          <button className="iconbtn" aria-label={t('缩小')} data-tip={t('缩小')} onClick={() => graph.current?.zoomBy(1 / 1.4)}>
+            <Codicon name="remove" size={16} />
           </button>
           <button className="iconbtn gr-all" aria-label={t('查看全部')} data-tip={t('查看全部')} data-key={keyFor('zoom-fit') ?? undefined} onClick={fit}>
             {t('全', { ctx: '生长图看全部' })}
@@ -625,30 +581,35 @@ export function GrowthTab(props: { tabId: string; active: boolean; onOpen(path: 
         {m && g.state.building && <div className="gr-busy">{t('库已更改，正在重新计算…')}</div>}
       </div>
       <div className="gr-foot">
-        <button className="gr-play" aria-label={g.playing ? t('暂停') : t('播放')} data-testid="growth-play" onClick={() => setGrowth({ playing: !g.playing })} disabled={!m}>
-          <Codicon name={g.playing ? 'debug-pause' : 'play'} size={16} />
+        <button
+          className="iconbtn"
+          aria-label={t('从头长一遍')}
+          data-tip={t('从头长一遍')}
+          data-testid="growth-play"
+          data-playing={g.playing ? '1' : ''}
+          onClick={() => m && setGrowth({ t: m.start, playing: true, sel: null, local: false })}
+          disabled={!m}
+        >
+          <Codicon name="debug-restart" size={16} />
         </button>
-        <div className="gr-tlbox">
-          <canvas ref={tl} className="gr-tl" data-testid="growth-timeline" aria-label={t('时间轴')} onPointerDown={onTimeline} onPointerMove={onTimelineMove} onPointerLeave={() => setTlTip(null)} />
-          {tlTip && (
-            <div className="gr-tltip" style={{ left: tlTip.x }} data-testid="growth-tl-tip">
-              {tlTip.text}
-            </div>
-          )}
-        </div>
-        <div className="gr-jumps" data-testid="growth-jumps">
-          <span>{t('跳到')}</span>
-          {jumps.map((j) => (
-            <button key={j.k} className={j.day === t0 && !!j.night === !!night ? 'on' : ''} onClick={() => setGrowth({ t: j.day, playing: false, night: j.night ? j.day : null })}>
-              {j.label}
-            </button>
+        <span className="day num" data-testid="growth-day">
+          {m ? shortDay(t0, m.end) : ''}
+        </span>
+        <div ref={track} className="gr-track" data-testid="growth-timeline" aria-label={t('时间轴')} onPointerDown={onTrack}>
+          <i className="tr-base" />
+          <i className="tr-fill" style={{ width: `${at01(t0) * 100}%` }} />
+          {m?.d.nights.map((n) => (
+            <button
+              key={n.day}
+              className={'tick' + (night?.day === n.day ? ' on' : '')}
+              style={{ left: `${at01(n.day) * 100}%` }}
+              aria-label={`${shortDay(n.day, m.end)} ${weekText(n.day)}`}
+              data-tip={`${shortDay(n.day, m.end)} ${weekText(n.day)} · ${nightSummaryOf(m, n)}`}
+              data-testid="growth-tick"
+              data-day={n.day}
+              onClick={() => setGrowth({ t: n.day, night: n.day, playing: false })}
+            />
           ))}
-          {night?.report && (
-            <button className="gr-report" onClick={props.onOpenReport}>
-              <Codicon name="wand" size={12} />
-              {t('查看当晚报告')}
-            </button>
-          )}
         </div>
       </div>
     </section>

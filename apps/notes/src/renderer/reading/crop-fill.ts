@@ -4,6 +4,7 @@
  * 交回主进程插进那几段、一次提交（reading:crop-fill）。补完说一句「补上了 N 张截图；M 条当时没记下框的位置，补不了」。
  * 一次打开软件里同一份 PDF 只补一次；补不了的那句同一份笔记、同样的条数只说一次（记在本机）。
  */
+import { pageLinkOf } from '@cn/format'
 import { t as tNow } from '../../shared/i18n'
 import { pdfDoc, pdfjs, renderCrop, type PdfDoc } from './pdf'
 import * as R from './store'
@@ -77,4 +78,20 @@ async function fill(pdf: string): Promise<string | null> {
   }
   if (missing && !toldBefore(key)) return tNow('{m} 条未记录框选位置，无法补充截图', { m: missing })
   return null
+}
+
+/**
+ * 重新截图（task-up6cz）：笔记里一张「我框的」图打不开（链接写了、库里没有那张图，ParaRead 0.2.7 写出过这种），用户点了图上的「重新截图」：
+ * 照这一段页码链接（href，相对笔记 note）里的页和框，和补图同一种截法（2 倍），写到链接指的那个文件 to（笔记的字不动）。
+ * 回写了没有（那个文件已经有了是 false）
+ */
+export async function retakeCrop(note: string, href: string, to: string): Promise<boolean> {
+  const a = pageLinkOf(note, href)
+  if (!a?.file) throw new Error(tNow('截图不对'))
+  const pdf = a.file
+  const c = await withDoc(pdf, (doc) => renderCrop(doc, a.page, a.rect, undefined, 2))
+  URL.revokeObjectURL(c.url)
+  const wrote = await window.cnReading.cropRetake(pdf, to, c.png)
+  if (wrote && R.get(pdf).loaded) await R.reloadNote(pdf)
+  return wrote
 }

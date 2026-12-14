@@ -3,30 +3,8 @@ import { count, type Table } from '../core'
 
 export const DREAM_JUDGE: Table = {
   // ---------- 报告（renderer/dream/evidence.tsx、useDream.ts） ----------
-  '同一内容': 'same content',
-  '同一主题': 'same topic',
-  '只是沾边': 'only loosely related',
-  '无关': 'unrelated',
-  '拿不准': 'unsure',
-  '去掉这行': 'Remove this line',
-  '留着': 'Keep',
-  '{by}判的': 'Judged by {by}',
-  '本地比对 + {by}': 'Local comparison + {by}',
-  '本地比对，没用 AI': 'Local comparison, no AI',
-  '这篇': 'This note',
-  '判成{level} · 把握 {c}': 'Judged {level} · confidence {c}',
-  '判成{level} · 把握 {c} · 原话已由应用逐字核对': 'Judged {level} · confidence {c} · quotes checked word for word',
-  '补双链：{by}判断 {n} 篇，询问 AI {asked} 次': (p) => `Links: ${p.by} judged ${count(p.n, 'note')} with ${count(p.asked, 'AI call')}`,
-  '，{n} 篇用的是以前判过的结果': (p) => `, reused earlier results for ${count(p.n, 'note')}`,
-  '；已达每晚 {cap} 篇上限，剩余 {left} 篇明晚继续': (p) => `; reached the nightly limit of ${count(p.cap, 'note')}, ${p.left} left for tomorrow night`,
-  '；还剩 {left} 篇下次接着': (p) => `; ${p.left} left for next time`,
-  '。': '.',
-  '判过没提的 {n} 对，比如「{a}」和「{b}」：{why}': (p) => `${count(p.n, 'pair')} judged and not suggested, e.g. “${p.a}” and “${p.b}”: ${p.why}`,
-  '判过没提的 {n} 对': (p) => `${count(p.n, 'pair')} judged and not suggested`,
-  '{n} 对 AI 引用的原话在原文中未找到，已作废': (p) => `${count(p.n, 'pair')} dropped: the AI’s quotes were not in the notes`,
   '待确认': 'Unsure: you decide',
   失效链接: 'Broken links',
-  '还有 {n} 处': '{n} more',
   '浅色底：失效链接': 'Shaded: broken links',
   '旧「相关：」复查': 'Rechecked “Related:” lines',
   // ---------- 设置 › 梦游（renderer/settings-dream.tsx） ----------
@@ -105,11 +83,4 @@ export const DREAM_JUDGE: Table = {
   '已保存 · 梦游以后照这张表整理': 'Saved · Dream sorts by this table from now on',
   '确认过：{date} · 存在库里的 {file}': 'Confirmed {date} · saved in the library at {file}',
   // ---------- 梦游对照里改去处、新名字（renderer/dream/DreamTab.tsx 的 MoveBlock） ----------
-  '「{dir}」里已经有「{name}」，这篇改叫「{now}」': '“{dir}” already has “{name}”, so this one will be called “{now}”',
-  '目标位置已改为「{dir}/」，收下时移到此处': 'Destination changed to “{dir}/”; it moves there when you keep it',
-  '新名字改成「{name}」，收下时提到它的链接跟着换': 'New name: “{name}”; links to it update when you keep it',
-  '移到「{dir}」，点击更换文件夹': 'Moves to “{dir}”; click to pick another folder',
-  '换个文件夹 · 梦游原来建议「{dir}/」': 'Pick another folder · Dream first suggested “{dir}/”',
-  换个文件夹: 'Pick another folder',
-  '新名称「{name}」，点击修改': 'New name “{name}”; click to change',
 }

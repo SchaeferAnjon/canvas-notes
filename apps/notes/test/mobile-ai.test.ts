@@ -1,7 +1,7 @@
 // iPhone / iPad 用这台 Mac 的 AI（task-wwqf0）：配对、签名、封包、局域网、拼给 AI 的话、二维码，和服务真起来一问一答（假的 AI）。
 import { afterEach, describe, expect, test } from 'vitest'
 import { randomBytes } from 'node:crypto'
-import { ask, confirm, hello, pairWith, type Paired, undo, wantFull } from '../src/main/mobile-ai/client'
+import { ask, confirm, hello, interject, pairWith, type Paired, undo, wantFull } from '../src/main/mobile-ai/client'
 import { askMode, commandDanger, fullNo, outsideVault, stepDanger, vaultMoves, YES } from '../src/main/mobile-ai/danger'
 import { buildPrompt, checkAsk, EXPLAIN_Q, historyText, langLine, type MobileAsk, TRANSLATE_Q, VAULT_RULE } from '../src/main/mobile-ai/prompt'
 import { vaultTools, VAULT_TOOLS } from '../src/main/mobile-ai/vault-tools'
@@ -29,6 +29,7 @@ import {
 } from '../src/main/mobile-ai/protocol'
 import { encodeQr, qrSvgPath } from '../src/main/mobile-ai/qr'
 import { type AskIO, type Device, type MobileServer, startMobileServer } from '../src/main/mobile-ai/server'
+import type { AnswerUsed } from '@cn/ai-chat/host'
 
 describe('配对和每一问的规矩', () => {
   test('两边算出同一个设备钥匙；配对码不对算出来的证明对不上', () => {
@@ -485,6 +486,110 @@ describe('服务真起来：配对、在吗、问一问（假的 AI）', () => {
     await expect(wantFull(p, 'vault')).rejects.toMatchObject({ status: 400 })
     const stranger = { ...p, secret: randomBytes(32) }
     await expect(wantFull(stranger, 'device')).rejects.toMatchObject({ status: 401 })
+  })
+})
+
+describe('手机立即发送、回答头（task-iyrl6）', () => {
+  let server: MobileServer | null = null
+  afterEach(async () => {
+    await server?.close()
+    server = null
+  })
+  const keys = newKeyPair()
+  async function start(o: { steer: boolean; takeAfter?: number; used?: AnswerUsed }) {
+    const devices: Device[] = []
+    const code = { code: randomBytes(16), expires: Date.now() + 60_000 }
+    server = await startMobileServer({
+      identity: () => ({ id: 'mac-test-2', name: '测试 Mac', keys }),
+      device: (id) => devices.find((d) => d.id === id),
+      addDevice: (d) => devices.push(d),
+      seen: () => undefined,
+      code: () => code,
+      codeUsed: () => undefined,
+      hello: () => ({ engine: 'claude', label: 'x', vault: true, note: '' }),
+      meta: () => ({ engine: o.steer ? 'claude' : 'gemini', label: 'x', mode: 'read', ...(o.steer ? { steer: true } : { only: 'Gemini' }) }),
+      async ask(_q, onText, signal, io) {
+        const parts = ['一', '二', '三', '四', '五', '六']
+        for (let i = 0; i < parts.length; i++) {
+          await new Promise((r) => setTimeout(r, 40))
+          if (signal.aborted) throw new Error('停下了')
+          if (i < (o.takeAfter ?? Infinity))
+            for (const it of io.inbox?.take() ?? []) {
+              io.inbox!.seen(it.id)
+              parts.push(`读到了：${it.text}`)
+            }
+          onText(parts[i]!)
+        }
+        return o.used ? { used: o.used } : undefined
+      },
+    })
+    const base = `http://127.0.0.1:${server.port}`
+    return pairWith({ v: 1, id: 'mac-test-2', key: keys.pub, code: b64u(code.code), name: '测试 Mac', port: server.port, addrs: [] }, base)
+  }
+
+  test('能插话的一问：meta 带 steer；答着时插一句，收下（took），AI 读到回一帧 mid，读到的话接在同一个回答里', async () => {
+    const p = await start({ steer: true })
+    const nonce = b64u(randomBytes(12))
+    let took: Frame | null = null
+    const frames = await ask(
+      p,
+      { kind: 'chat', text: '你好' },
+      (f) => {
+        if (f.t === 'text' && f.d === '二') void interject(p, nonce, 'mid-1', '换个说法').then((r) => (took = r))
+      },
+      { nonce },
+    )
+    expect(frames[0]).toMatchObject({ t: 'meta', steer: true })
+    expect(frames[0]).not.toHaveProperty('only')
+    expect(took).toMatchObject({ t: 'ok', took: true })
+    expect(frames.find((f) => f.t === 'mid')).toMatchObject({ id: 'mid-1' })
+    const text = frames.filter((f): f is Extract<Frame, { t: 'text' }> => f.t === 'text').map((f) => f.d).join('')
+    expect(text).toContain('读到了：换个说法')
+    expect(frames.at(-1)?.t).toBe('done')
+    expect(frames.some((f) => f.t === 'back')).toBe(false)
+    // 那一问已经答完：再插不收，手机照旧排队；编号、字不对的 400；别的设备插不进
+    expect(await interject(p, nonce, 'mid-2', '晚了')).toMatchObject({ t: 'ok', took: false })
+    await expect(interject(p, nonce, 'bad id!', 'x')).rejects.toMatchObject({ status: 400 })
+    await expect(interject(p, nonce, 'mid-3', '  ')).rejects.toMatchObject({ status: 400 })
+    await expect(interject({ ...p, secret: randomBytes(32) }, nonce, 'mid-4', 'x')).rejects.toMatchObject({ status: 401 })
+  })
+
+  test('赶上最后一步、AI 没来得及取走的一句：那一问结束时回一帧 back（在 done 前面），手机排回队里', async () => {
+    const p = await start({ steer: true, takeAfter: 1 })
+    const nonce = b64u(randomBytes(12))
+    const frames = await ask(
+      p,
+      { kind: 'chat', text: '你好' },
+      (f) => {
+        if (f.t === 'text' && f.d === '二') void interject(p, nonce, 'mid-late', '最后一句')
+      },
+      { nonce },
+    )
+    const kinds = frames.map((f) => f.t)
+    expect(kinds.slice(-2)).toEqual(['back', 'done'])
+    expect(frames.at(-2)).toMatchObject({ t: 'back', ids: ['mid-late'] })
+    expect(kinds).not.toContain('mid')
+  })
+
+  test('只能排队的一家（Gemini）：meta 不带 steer、带 only，插话一律不收', async () => {
+    const p = await start({ steer: false })
+    const nonce = b64u(randomBytes(12))
+    let took: Frame | null = null
+    const frames = await ask(p, { kind: 'chat', text: '你好' }, (f) => void (f.t === 'text' && f.d === '一' && interject(p, nonce, 'mid-1', 'x').then((r) => (took = r))), { nonce })
+    expect(frames[0]).toMatchObject({ t: 'meta', only: 'Gemini' })
+    expect(frames[0]).not.toHaveProperty('steer')
+    await new Promise((r) => setTimeout(r, 50))
+    expect(took).toMatchObject({ t: 'ok', took: false })
+    expect(frames.some((f) => f.t === 'mid' || f.t === 'back')).toBe(false)
+  })
+
+  test('回答头：答完 done 一帧带这一问用了用户自己的什么；一样都没有（两个数都是 0）不带', async () => {
+    const used: AnswerUsed = { rules: 1, memories: 2, rows: [{ kind: 'custom', key: 'custom', lines: ['先说结论'] }, { kind: 'memory', key: 'memory', count: 2, lines: ['b', 'a'] }] }
+    let p = await start({ steer: false, used })
+    expect((await ask(p, { kind: 'chat', text: '你好' })).at(-1)).toEqual({ t: 'done', i: 7, used })
+    await server?.close()
+    p = await start({ steer: false, used: { rules: 0, memories: 0, rows: [] } })
+    expect((await ask(p, { kind: 'chat', text: '你好' })).at(-1)).toEqual({ t: 'done', i: 7 })
   })
 })
 

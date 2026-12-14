@@ -87,7 +87,7 @@ test('右栏 AI 渲染出错：只那一格换成出错卡，左栏、文档照�
 })
 
 test('无限 setState（React #185，0.5.10 那台）：只那一格出错卡，main.log 里有组件栈；别的照常能点', async () => {
-  const run = await launch(FILES)
+  const run = await launch(FILES, { CN_E2E_LOOPS_OK: '1' })  // 故意造的 #185，launch 的死循环守门不管
   const { page } = run
   try {
     await openNote(page, '学习笔记：动手学深度学习')
@@ -121,7 +121,7 @@ test('无限 setState（React #185，0.5.10 那台）：只那一格出错卡，
 })
 
 test('编辑器另起的根（/ 菜单浮层）无限 setState：浮层里一行出错卡，日志有组件栈，文档照常能写', async () => {
-  const run = await launch(FILES)
+  const run = await launch(FILES, { CN_E2E_LOOPS_OK: '1' })  // 故意造的 #185，launch 的死循环守门不管
   const { page, vault } = run
   try {
     await openNote(page, '第二篇')

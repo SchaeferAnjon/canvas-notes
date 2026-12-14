@@ -29,7 +29,8 @@ async function open(root: string, vault: string) {
   await expect(page.locator('.vault b')).toHaveText('测试库')
   return { app, page, userData }
 }
-const toast = (page: Page) => page.getByTestId('toast')
+// 打开库时修回同步前那一句是后台的事，在底栏那一格（偏好「提示按四类放」，task-vv9nd），不再是左栏的弹出提示
+const toast = (page: Page) => page.getByRole('contentinfo').getByTestId('toast-bar')
 const branchOf = (dir: string) => {
   try {
     return sh(dir, 'symbolic-ref', '--short', 'HEAD').trim()

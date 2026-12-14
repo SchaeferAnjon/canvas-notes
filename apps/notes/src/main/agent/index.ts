@@ -54,7 +54,7 @@ import { fixLinks, type MissingLink } from './links'
 import { cardPerPara, type MoveAsk, runTool, stepLabel, stepPaths, type ToolHost, toolLabel, toolSpecs, type WebAsk, type WebOpts } from './tools'
 import { pageFor, WEB_PAGE_SAID, type WebPageId, type WebSeen } from '../../shared/web-pages'
 import * as vops from './vault-ops'
-import { aiBlockLine, langTail, modeLine, NO_REMIND_RE } from './modes'
+import { aiBlockLine, figDirLine, langTail, modeLine, NO_REMIND_RE } from './modes'
 import { AI_BLOCK_RULE, EXPLAIN_RULE, FIG_RULE, MODES_RULE, TODO_REMIND_RULE, withRules } from '../../shared/prompts'
 import { systemVersion } from './version'
 export { systemVersion } from './version'
@@ -70,6 +70,8 @@ import { atomicWrite, ChangedOutsideError, type FileStamp, readStamped } from '@
 import { remindNewTimed } from '@cn/tasks'
 import { contentStepGate, type StepConfirm, stepGate } from './step-gate'
 import { type ContentHit, forgetAsked, hitAsk, hitLabel, passAsked, toolHit } from './content-gate'
+import { inkBlocksToRead, inkReader, readInkTextAs } from '../ink-text'
+import { takenOnBoard } from './board-ink'
 import { contentWithInk } from '../note-content'
 import { vaultMoves } from '../mobile-ai/danger'
 import { aiTurnBegin, setAgentHeld } from '../bulk'
@@ -158,6 +160,8 @@ export const engine = (id: EngineId): Engine => engines.engine(id)
 interface Turn {
   /** 用户这一问说了不要提醒：新建的带钟点的待办不补 🔔 准时 */
   noRemind: boolean
+  /** AI 这一轮写进去、但不包成「AI 写的」块的几块（块的键，blockKeys）：手写转成文字的卡是用户自己写的字（task-276m4，设计稿 A「这张卡不画成 AI 块」） */
+  plain?: Set<string>
   /** 外圈、提示条和「停下」认的编号：AI 对话是消息编号，读 PDF 是负的问答编号（两边的消息编号可能撞上） */
   id: number
   engine: EngineId
@@ -507,6 +511,38 @@ function hostFor(t: Turn): ToolHost {
       await saveAll()
       const v = needVault()
       return contentWithInk(v, vops.relPath(v, path, 'path'))
+    },
+    // 手写转成文字（task-276m4）：和白板上点「转成文字」同一个识别（main/ink-text.ts）；这一轮停下（esc）时识别也停
+    ink: {
+      blocks: async (path, groups) => {
+        await saveAll()
+        const v = needVault()
+        return inkBlocksToRead(v, vops.relPath(v, path, 'path'), groups)
+      },
+      read: async (path, groups, key) => {
+        const v = needVault()
+        const r = await readInkTextAs(key, v, { notePath: vops.relPath(v, path, 'path'), groups }, t.signal)
+        return { text: r.text, by: r.by, sig: r.sig }
+      },
+      // 转出来的卡是用户自己写的字，这一轮结束不包成「AI 写的」块
+      plain: (before, after) => {
+        const was = blockKeys(before)
+        t.plain ??= new Set()
+        for (const k of blockKeys(after)) if (!was.has(k)) t.plain.add(k)
+      },
+      // 白板上那张「正在转换…」的卡：路径换成库里的相对路径（白板认的是它）
+      pending: (e) => {
+        const v = needVault()
+        send('ink:pending', { ...e, path: vops.relPath(v, e.path, 'path') })
+      },
+      engine: () => {
+        const r = inkReader()
+        return r.kind === 'ai' ? { id: r.pick.engine, label: LABELS[r.pick.engine] } : { label: r.label }
+      },
+      taken: (path) => {
+        const v = needVault()
+        return takenOnBoard(v, vops.relPath(v, path, 'path'))
+      },
     },
     async editNote(path, change) {
       const v = needVault()
@@ -1029,7 +1065,7 @@ async function ensureMcp(): Promise<McpServer> {
           })
           // 改名、挪动、删的原来是个文件夹：做完步骤行换成文件夹的说法
           const paths = r.isError || name === 'notes_list' ? [] : stepPaths(name, args, needVault().root, r.text)
-          t.emit({ type: 'tool', id: step, label: r.label ?? label, status: r.isError ? 'err' : r.ask ? 'ask' : 'ok', ...(r.ask && !r.isError ? { risk: r.ask } : {}), ...(r.isError ? { detail: r.text } : {}), ...(paths.length ? { paths } : {}) })
+          t.emit({ type: 'tool', id: step, label: r.label ?? label, status: r.isError ? 'err' : r.ask ? 'ask' : 'ok', ...(r.ask && !r.isError ? { risk: r.ask } : {}), ...(r.isError ? { detail: r.text } : {}), ...(paths.length ? { paths } : {}), ...(paths.length && EDIT_TOOLS.has(name) ? { edit: true as const } : {}) })
           // 软件的附注（note_read 后面说这篇还有手写）、白板缩略图（board_list）一起交给 AI
           return { text: r.text, ...(r.isError ? { isError: true } : {}), ...(r.more ? { more: r.more } : {}), ...(r.images ? { images: r.images } : {}) }
         } catch (e) {
@@ -1091,8 +1127,11 @@ function emit(id: number, e: AiEvent) {
 /** 命令行自己的一步换成步骤行（AI 对话、读 PDF、后台子 Agent 做完以后主 Agent 自己接着说的那一轮同一个说法） */
 function cliStep(id: string, st: EngineStep, root: string): Extract<AiEvent, { type: 'tool' }> {
   const paths = st.tool === 'Glob' ? [] : stepPaths(st.tool, st.input, root)
-  return { type: 'tool', id, ...(host?.step?.(st.tool, st.input, root) ?? stepLabel(st.tool, st.input, root)), status: st.status, ...(st.detail ? { detail: st.detail } : {}), ...(paths.length ? { paths } : {}) }
+  return { type: 'tool', id, ...(host?.step?.(st.tool, st.input, root) ?? stepLabel(st.tool, st.input, root)), status: st.status, ...(st.detail ? { detail: st.detail } : {}), ...(paths.length ? { paths } : {}), ...(paths.length && EDIT_TOOLS.has(st.tool) ? { edit: true as const } : {}) }
 }
+
+/** 改一个文件的那几样（命令行自己的、我们的）：步骤行能点，跳到改的那一处（task-qxcub） */
+const EDIT_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit', 'note_write'])
 
 // ---------- 后台子 Agent（task-wejy8） ----------
 
@@ -1394,6 +1433,9 @@ async function commitTurnNow(v: Vault, t: Turn, message: string): Promise<TurnCo
       console.error('这一轮里不是 AI 的改动提交失败', e.message)
     })
   const paths = Object.keys(kinds)
+  // AI 这一轮新建的 .html（全能模式自己写的图）：文件树里打开过以前带「新」的小圆点（task-009pm，同存进库的图）
+  const figs = paths.filter((p) => kinds[p] === '新' && /\.html?$/i.test(p))
+  if (figs.length) send('fig:new', figs)
   const miss = missing.length ? { missing } : {}
   if (!paths.length) return { commit: null, kinds, ...miss }
   try {
@@ -1442,7 +1484,7 @@ async function wrapTurn(v: Vault, t: Turn, kinds: Record<string, string>) {
       if (e.own) for (const k of now) if (!prev.has(k)) mine.add(k)
       prev = now
     }
-    const r = wrapNewBlocks(before, disk.text, t.aiWrote!, (k) => mine.has(k), await cardPerPara(disk.text, path, () => bridge<AgentContext>('context')))
+    const r = wrapNewBlocks(before, disk.text, t.aiWrote!, (k) => mine.has(k) || !!t.plain?.has(k), await cardPerPara(disk.text, path, () => bridge<AgentContext>('context')))
     if (!r.wrapped) continue
     // 像外面改的一样写（不记进 Vault）：监听读到磁盘上最新的那一版交给编辑器，编辑器照「外部改动不丢正在打的字」三方合并。
     // 以前用 Vault.write + 直接发 note:changed：编辑器刚存过字时，这份旧的字排在后面合进去，把用户刚打的字当成被删掉了
@@ -1558,6 +1600,11 @@ export async function runAgentTurn(o: {
   later?: LaterHost
   /** 设置 › 个性化：哪个功能（自定义指令「用于」那几项）、在哪篇上问的（文件夹指令往上找）；不给是 AI 对话、没有当前文档 */
   personal?: { feature: Feature; path?: string | null; from?: string }
+  /**
+   * 立即发送的收件箱由调的人给（手机经 Mac 问，task-iyrl6：Mac 给手机的服务一问一个，手机 POST /v1/interject 往里放）：
+   * 这家能插话才交给引擎；开、关和没取走的几句由给的人管（这里不关、不报 mid-back）。不给照旧自己开一个（界面经 ai:turn:interject 放）
+   */
+  inbox?: HostInbox | null
 }): Promise<AgentTurnResult> {
   const v = needVault()
   const eng = host?.engine?.(o.engine) ?? engine(o.engine)
@@ -1573,8 +1620,9 @@ export async function runAgentTurn(o: {
   const endTurn = aiTurnBegin()
   turns.set(o.id, o.ac)
   // 立即发送（task-irkps）：能插进去的这几家给一个收件箱，界面经 ai:turn:interject 往里放；AI 读到了报 mid-seen
-  const inbox = canInterject(o.engine, { tools: true }) ? createInbox((id) => o.emit({ type: 'mid-seen', id })) : null
-  if (inbox) inboxes.set(o.id, { inbox, engine: o.engine })
+  const given = o.inbox !== undefined
+  const inbox = !canInterject(o.engine, { tools: true }) ? null : given ? o.inbox! : createInbox((id) => o.emit({ type: 'mid-seen', id }))
+  if (inbox && !given) inboxes.set(o.id, { inbox, engine: o.engine })
   // 话里写的、贴的文件：web_upload 能传它们
   noteGiven(o.run.prompt, o.run.images)
   try {
@@ -1618,6 +1666,9 @@ export async function runAgentTurn(o: {
       // 命令行自己的那一步（全能模式下跑命令、写文件、上网搜）：在做转圈、做完绿勾，和我们工具的步骤行一样
       onStep: (st) => {
         if (st.status === 'run') noteStep(t, v.root, st.tool, st.input)
+        // 改一篇笔记的那一步（Edit、Write）开始：那篇整篇亮，界面就知道 AI 正在改哪篇（没开着的那篇监听不报，
+        // 当前那篇顶上靠这个说「AI 正在改《…》」，点了打开再跳，task-qxcub）；开着的那篇本来写进来时也亮，这里只是早一步
+        if (st.status === 'run' && EDIT_TOOLS.has(st.tool)) for (const p of stepPaths(st.tool, st.input, v.root)) if (/\.md$/i.test(p)) docGlow(t, p)
         // 没点头、挡下的那一步：原因写「没点头」（Claude Code 报的是「PreToolUse:Bash hook error: …」，Codex 是 declined，Gemini、OpenCode 是 rejected）
         const detail = st.status === 'err' && (denied.has(`${t.id}-${st.id}`) || st.detail?.includes(noText().slice(0, 12))) ? '没点头' : st.detail
         const ask = st.status === 'err' ? asks.get(`${t.id}-${st.id}`) : undefined
@@ -1640,7 +1691,7 @@ export async function runAgentTurn(o: {
     if (t.omni) omniEndedAt = Date.now()
     turns.delete(o.id)
     // 没来得及交给 AI 的（最后一步时的空当、出错停下）：界面退回排队，当下一问的第一句，不丢
-    if (inbox) {
+    if (inbox && !given) {
       if (inboxes.get(o.id)?.inbox === inbox) inboxes.delete(o.id)
       const left = inbox.close()
       if (left.length) o.emit({ type: 'mid-back', ids: left.map((x) => x.id) })
@@ -1771,6 +1822,9 @@ function placeOf(p: unknown): { key: string; label: string } | null {
   return { key: o.key, label: o.label }
 }
 
+/** 界面给的这段对话挂着的那篇（【出图存哪】）：库里的 .md 路径，认不出的当没有 */
+const figNoteOf = (p: unknown): string | null => (typeof p === 'string' && /\.md$/i.test(p) && !p.startsWith('/') && !p.split('/').includes('..') ? p : null)
+
 async function runTurn(req: TurnRequest): Promise<TurnResult> {
   if (!IDS.includes(req.engine) || typeof req.text !== 'string' || typeof req.id !== 'number') throw new Error('AI 参数不对')
   if (req.subject !== undefined && (typeof req.subject !== 'string' || !req.subject.trim() || req.subject.length > 400)) throw new Error('AI 参数不对')
@@ -1813,7 +1867,7 @@ async function runTurn(req: TurnRequest): Promise<TurnResult> {
         ...picked,
         // 开头一行是现在开没开全能模式（系统提示在一个会话里定死了，开关随时会换）；【AI 块】这一问往笔记里新加的段落包成的头；
         // 引用的材料：字里的 ①②，后面按同一套编号列出每块
-        prompt: `${modeLine(omni, req.engine, v.root, req.text)}\n${aiBlockLine(aiWroteHead(wrote))}\n${describeContext(req.context)}\n${await vaultNotes(v.root, req.context, req.text)}\n\n用户说：\n${withMaterials(req.text, mats)}${langTail(req.text)}`,
+        prompt: `${modeLine(omni, req.engine, v.root, req.text)}\n${aiBlockLine(aiWroteHead(wrote))}\n${figDirLine(figNoteOf(req.figNote))}\n${describeContext(req.context)}\n${await vaultNotes(v.root, req.context, req.text)}\n\n用户说：\n${withMaterials(req.text, mats)}${langTail(req.text)}`,
         system,
         session: place ? store.session(v.root, place.key, req.engine, sv) : undefined,
         history: chat ? historyOf(chat.msgs.filter((m) => !(m.role === 'user' && m.text === req.text))) : undefined,
@@ -1899,7 +1953,11 @@ export async function runPhoneTurn(o: {
   images?: EngineImage[]
   /** 这台设备（phone:<设备编号>）：后台子 Agent 记在它上面（task-wejy8） */
   key?: string
-}): Promise<{ commit: CommitInfo | null; kinds: Record<string, string>; failed?: AiCommitFailed; error?: string }> {
+  /** 他在看的那一篇（库里的路径）：文件夹指令从它往上找（task-iyrl6） */
+  path?: string | null
+  /** 手机立即发送的收件箱（Mac 给手机的服务开的，task-iyrl6）；不给只能排队 */
+  inbox?: HostInbox | null
+}): Promise<{ commit: CommitInfo | null; kinds: Record<string, string>; failed?: AiCommitFailed; error?: string; used?: AnswerUsed }> {
   const v = needVault()
   const engineId: EngineId = chatPick().engine
   const id = -1_000_000_000 - ++phoneSeq
@@ -1921,7 +1979,8 @@ export async function runPhoneTurn(o: {
       },
       aiWrote: wrote,
       confirm: o.confirm,
-      personal: { feature: 'chat', from: `${o.device}上的对话` },
+      personal: { feature: 'chat', from: `${o.device}上的对话`, ...(o.path ? { path: o.path } : {}) },
+      inbox: o.inbox ?? null,
       ...(o.key ? { later: phoneLater(o.key) } : {}),
       run: {
         ...chatRun(engineId, {}),
@@ -1933,7 +1992,7 @@ export async function runPhoneTurn(o: {
         onText: o.onText,
       },
     })
-    return { commit: r.commit, kinds: r.kinds, ...(r.failed ? { failed: r.failed } : {}), ...(r.error ? { error: r.error } : {}) }
+    return { commit: r.commit, kinds: r.kinds, ...(r.failed ? { failed: r.failed } : {}), ...(r.error ? { error: r.error } : {}), ...(r.used ? { used: r.used } : {}) }
   } finally {
     o.signal.removeEventListener('abort', stop)
   }
@@ -1998,7 +2057,7 @@ async function runSideTurn(req: SideTurnRequest): Promise<TurnResult> {
       personal: { feature: 'chat', path: docOf(req.context), from: `对话《${place.label}》` },
       run: {
         ...picked,
-        prompt: `${modeLine(omni, req.engine, v.root, req.text)}\n${aiBlockLine(aiWroteHead(wrote))}\n${describeContext(req.context)}\n${await vaultNotes(v.root, req.context, req.text)}\n\n${sideTurnPrompt({ first: !mine, quote: side.quote, ...(side.ask ? { ask: side.ask } : {}), ...(side.where ? { where: side.where } : {}), question: withMaterials(req.text, mats) })}${langTail(req.text)}`,
+        prompt: `${modeLine(omni, req.engine, v.root, req.text)}\n${aiBlockLine(aiWroteHead(wrote))}\n${figDirLine(figNoteOf(req.figNote))}\n${describeContext(req.context)}\n${await vaultNotes(v.root, req.context, req.text)}\n\n${sideTurnPrompt({ first: !mine, quote: side.quote, ...(side.ask ? { ask: side.ask } : {}), ...(side.where ? { where: side.where } : {}), question: withMaterials(req.text, mats) })}${langTail(req.text)}`,
         system,
         session: mine ?? base,
         ...(!mine && base ? { fork: true } : {}),
@@ -2145,6 +2204,20 @@ export async function askWith(system: string, prompt: string, signal: AbortSigna
     .run({ prompt, system, cwd: v?.root ?? app.getPath('home'), signal, onText, ...chatRun(pick.engine, pick), ...(images.length ? { images } : {}) })
     .catch(async (e: Error) => {
       throw signal.aborted ? e : Object.assign(new Error(await diagnose(pick.engine, String(e.message ?? e))), { name: e.name })
+    })
+  return r.text
+}
+
+/**
+ * 照给的那一家、模型看一张图问一次（手写转成文字，task-276m4）：只传给的模型和 effort（没选档就用命令行自己的默认，和识别评估 41mg 时一样，
+ * 不像 askWith 那样补 High），不给工具、不留会话
+ */
+export async function askImage(system: string, prompt: string, image: EngineImage, pick: AiPick, signal: AbortSignal): Promise<string> {
+  const v = deps.vault()
+  const r = await engine(pick.engine)
+    .run({ prompt, system, cwd: v?.root ?? app.getPath('home'), signal, onText: () => undefined, ...(pick.model ? { model: pick.model } : {}), ...(pick.effort ? { effort: pick.effort } : {}), images: [image] })
+    .catch(async (e: Error) => {
+      throw signal.aborted ? e : Object.assign(new Error(await diagnose(pick.engine, explain(pick.engine, String(e.message ?? e)))), { name: e.name })
     })
   return r.text
 }

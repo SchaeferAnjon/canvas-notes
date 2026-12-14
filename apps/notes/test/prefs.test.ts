@@ -13,7 +13,8 @@ afterEach(() => {
 
 describe('设置里新放进来的几组', () => {
   it('默认值照盘点表：回到上次的样子、菜单栏图标开着，速记 ⌥⌘N；字号 15、行距标准、版心窄、先用文档；只在我点时同步', () => {
-    expect(DEFAULT_SETTINGS.general).toEqual({ reopen: true, tray: true, quickKey: '⌥⌘N', quickSrc: true })
+    // 辅助功能支持默认「自动」（task-b1xpz：用旁白的人要它，不能默认关）
+    expect(DEFAULT_SETTINGS.general).toEqual({ reopen: true, tray: true, quickKey: '⌥⌘N', quickSrc: true, a11y: 'auto' })
     expect(DEFAULT_SETTINGS.editor).toMatchObject({ font: 'system', size: 15, lineHeight: 'normal', width: 'narrow', newView: 'doc', spell: false, boardShrink: true, boardDots: true, semantic: true })
     expect(DEFAULT_SETTINGS.files).toEqual({ newWhere: 'picked', delAsk: 'images', showTodo: false, noteViews: {} })
     expect(DEFAULT_SETTINGS.pdf).toEqual({ zoom: 'width', openAi: false, ankiSides: true })
@@ -26,6 +27,9 @@ describe('设置里新放进来的几组', () => {
     expect(normalizeGeneral({ quickKey: 'N', tray: false })).toEqual({ ...DEFAULT_GENERAL, tray: false })
     // 全局键要带 ⌘ 或 ⌃
     expect(normalizeGeneral({ quickKey: '⌥N' }).quickKey).toBe('⌥⌘N')
+    // 辅助功能支持只认三种，别的回到自动
+    expect(normalizeGeneral({ a11y: 'off' }).a11y).toBe('off')
+    expect(normalizeGeneral({ a11y: 'none' }).a11y).toBe('auto')
     expect(normalizeGeneral({ quickKey: '⌃⌥Space' }).quickKey).toBe('⌃⌥Space')
     expect(normalizeSync({ autoMinutes: 7 }).autoMinutes).toBe(0)
     // 选了「选文件夹」却没有文件夹：当没开；文件夹只认绝对路径

@@ -91,8 +91,10 @@ export interface RolesConfig {
 }
 
 /** 角色对应设置 › 梦游「能动哪些文件夹」里的哪个分类：勾着那个分类，梦游才在这个角色的文件夹里改字（补双链、写小结） */
-export const ROLE_CAT: Partial<Record<Role, CatId>> = { inbox: '收件箱', clip: '剪藏', reading: '阅读', course: '课程', weekly: '周记', writing: '写作', project: '项目', life: '生活' }
-const CAT_ROLE = Object.fromEntries(Object.entries(ROLE_CAT).map(([r, c]) => [c, r])) as Record<CatId, Role>
+/** 日记（journal）跟着周记那个分类（task-k0v8u 梦游界面重新设计：demo 里双链落在日记里）：勾着周记，日记里的句子也能补双链；小结只写进周记角色的文件夹 */
+export const ROLE_CAT: Partial<Record<Role, CatId>> = { inbox: '收件箱', clip: '剪藏', reading: '阅读', course: '课程', weekly: '周记', journal: '周记', writing: '写作', project: '项目', life: '生活' }
+/** 分类自己的那个角色（周记 → weekly，不是日记） */
+const CAT_ROLE = Object.fromEntries(Object.entries(ROLE_CAT).filter(([r]) => r !== 'journal').map(([r, c]) => [c, r])) as Record<CatId, Role>
 
 /** 能当归类去处的角色（收件箱是来源；归档、模板、附件、不确定的不往里放） */
 export const DEST_ROLES: ReadonlySet<Role> = new Set(['clip', 'reading', 'course', 'journal', 'weekly', 'project', 'area', 'resource', 'writing', 'life', 'chrono'])

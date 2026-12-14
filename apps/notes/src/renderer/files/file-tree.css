@@ -567,3 +567,29 @@
   color: var(--t1);
   background: var(--fill);
 }
+
+/* 「位置」后面那颗胶囊（FolderChip：标题栏新建菜单底下、AI 记笔记「新建笔记…」，task-ger8k 从新建菜单挪来共用）：22 高、圆角 6、--fill 底，最宽 140 */
+.fchip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 140px;
+  height: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--fill);
+  color: var(--t1);
+  font-size: 12px;
+}
+.fchip:hover {
+  background: var(--fill2);
+}
+.fchip .ci {
+  flex: none;
+  color: var(--t2);
+}
+.fchip[aria-expanded='true'] {
+  background: var(--fill2);
+}

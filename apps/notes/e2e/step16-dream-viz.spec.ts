@@ -49,31 +49,36 @@ test('梦游做可视化：挑今天卡得最久的那处做一个 HTML，报告
   try {
     const card = page.getByTestId('dream-card')
     await card.getByRole('button', { name: '立即梦游' }).click()
-    await expect(card.locator('h3')).toContainText('待查看', { timeout: 30_000 })
-    await expect(card.locator('.l')).toContainText(['1 个可视化'])
+    await expect(card.getByTestId('dream-card-left')).toContainText('条待处理', { timeout: 30_000 })
+    // 首页卡不再按组列条数（task-k0v8u：时间、四步、N 条待处理）；这晚做了 1 个可视化，左栏「＋ 可视化 · 1」下面断言
+    expect((await page.evaluate(() => window.cn.dreamReport()))!.items.filter((i) => i.group === 'viz')).toHaveLength(1)
     // 只在分支上：课程文件夹里还没有
     expect(existsSync(join(vault, '课程/线性代数/旋转矩阵.html'))).toBe(false)
     expect(gitStatus(vault)).toBe('')
 
     await card.getByRole('button', { name: '查看报告' }).click()
     const panel = page.getByRole('complementary', { name: '梦游报告' })
-    await expect(panel.locator('.dg', { hasText: '可视化' })).toContainText('1 条')
-    const item = panel.getByTestId('dream-item').filter({ hasText: '旋转矩阵 · 拖动角度看基向量' })
-    await expect(item).toContainText('新文件 课程/线性代数/旋转矩阵.html · 挂到「第3讲 线性映射 笔记」第 5 页')
+    await expect(panel.getByTestId('dream-group').filter({ hasText: '可视化' })).toHaveText('＋可视化· 1')
+    // 可视化排最上面、画成卡片（task-o45xb）：标题、给哪份 PDF 第几页做的；点卡片中间开这一条
+    const vizCard = panel.getByTestId('dream-viz-card').filter({ hasText: '旋转矩阵 · 拖动角度看基向量' })
+    await expect(vizCard).toContainText('第3讲 线性映射 · 第 5 页 · 问 3 轮 · 仍未懂 1 次')
+    const item = vizCard.locator('.vz-open')
     await item.click()
-    const detail = panel.getByTestId('dream-detail')
-    // 点一条中间开它（task-m552v）：为什么、谁做的在条目头上
+    // 点一条中间一次看它（task-k0v8u）：左栏没有展开小卡；可视化这组 demo 没画，中间照旧是对比：这条改的两个文件一排、文件条、对照，最后 AI 一句和谁做的
+    await expect(panel.getByTestId('dream-detail')).toHaveCount(0)
     const dt = page.locator('[data-testid="dream-tab"]:not([hidden])')
-    await expect(dt.getByTestId('dream-why')).toContainText('今天在第 5 页「旋转矩阵每个数从哪来」问了 3 轮，1 次仍未懂')
-    // 写着是哪家哪个模型做的（CN-54，设置 › AI 的「梦游」）
-    await expect(dt.getByTestId('dream-by')).toHaveText('Claude Code · Opus 5.5做的')
-    // 侧栏不铺 HTML 源码：每个文件一行人话带在哪（CN-55 / 63）；笔记在前，HTML 在后
-    const changes = detail.getByTestId('dream-change')
-    await expect(changes.locator('.tx > span')).toHaveText(['第3讲 线性映射 笔记：第 5 页那段末尾嵌入可视化', /^旋转矩阵\.html：新建，\d+ (B|KB)$/])
-    await expect(changes.locator('.p')).toHaveText(['线性代数 › 第3讲 线性映射.pdf', '线性代数 › 第3讲 线性映射.pdf › 笔记'])
-    await expect(detail.locator('.dl')).toHaveCount(0)
-    // 没有「预览可视化」：点 HTML 那行，中间换成它，右边就是那张图（梦游分支上那份，沙箱里能拖）
-    await expect(detail.getByRole('button', { name: '预览可视化' })).toHaveCount(0)
+    const viz = (await page.evaluate(() => window.cn.dreamReport()))!.items.find((i) => i.group === 'viz')!
+    await expect(dt.getByTestId('dream-ai')).toContainText(viz.say ?? '你今天在第5页「旋转矩阵每个数从哪来」问了3轮、1次还是不懂')
+    // 写着是哪个模型做的（CN-54，设置 › AI 的「梦游」）：AI 一句右边的淡字
+    await expect(dt.getByTestId('dream-ai').locator('.who')).toHaveText('Opus 5.5')
+    // 两个文件一排：笔记在前，HTML 在后（不铺 HTML 源码）
+    const changes = dt.getByTestId('dream-file')
+    await expect(changes).toHaveCount(2)
+    await expect(changes.nth(0)).toContainText('第3讲 线性映射 笔记')
+    await expect(changes.nth(1)).toContainText('旋转矩阵.html')
+    await expect(dt.getByTestId('dream-fbar')).toContainText('线性代数 › 第3讲 线性映射.pdf')
+    // 没有「预览可视化」：点 HTML 那个，下面换成它，右边就是那张图（梦游分支上那份，沙箱里能拖）
+    await expect(dt.getByRole('button', { name: '预览可视化' })).toHaveCount(0)
     await changes.nth(1).click()
     await expect(dt.getByTestId('dream-void')).toContainText('main 上还没有这个文件')
     await expect(dt.frameLocator('[data-testid="viz-frame"]').locator('h1')).toHaveText('第 5 页 · 拖动角度')
@@ -83,11 +88,14 @@ test('梦游做可视化：挑今天卡得最久的那处做一个 HTML，报告
     await expect(acts(page).getByRole('button', { name: '问这一屏' })).toHaveCount(0)
     await expect(page.frameLocator('.htmlpane:not([hidden]) [data-testid="html-frame"]').locator('h1')).toHaveText('第 5 页 · 拖动角度')
     // 收下：进课程文件夹，笔记那一段末尾嵌着可视化（task-m552v：写成嵌入），一次提交
-    await detail.getByRole('button', { name: '收下' }).click()
+    // 回到这一条（中间开着的是 HTML 标签），头上「收下」
+    await item.click()
+    await page.locator('[data-testid="dream-tab"]:not([hidden])').getByTestId('dream-head').getByRole('button', { name: '收下' }).click()
     await expect.poll(() => existsSync(join(vault, '课程/线性代数/旋转矩阵.html'))).toBe(true)
     expect(readFileSync(join(vault, '课程/线性代数/旋转矩阵.html'), 'utf8')).toContain('<meta name="做的" content="梦游">')
     expect(readFileSync(join(vault, NOTE), 'utf8')).toContain('\n![可视化 · 旋转矩阵 · 拖动角度看基向量](旋转矩阵.html)\n')
-    expect(gitStatus(vault)).toBe('')
+    // 文件先落盘、那次提交随后才做完（机器忙时中间能读到「A 旋转矩阵.html」）：等提交做完
+    await expect.poll(() => gitStatus(vault)).toBe('')
   } finally {
     await run.close()
   }

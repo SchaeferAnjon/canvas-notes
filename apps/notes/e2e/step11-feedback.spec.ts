@@ -109,7 +109,8 @@ test('整页剪藏从收件箱一格拖上白板：是一张标题加摘要的�
     await expect.poll(() => existsSync(join(vault, '附件/剪藏/冰岛/雷克雅未克/港口.png'))).toBe(true)
     expect(readFileSync(join(vault, '剪藏', '冰岛', '雷克雅未克.md'), 'utf8')).toContain('![港口](../../附件/剪藏/冰岛/雷克雅未克/港口.png)')
     await waitSaved(page)
-    expect(read(vault, '冰岛.md')).toMatch(/<!-- card id=\w+ x=\d+ y=\d+ -->\n!\[\[雷克雅未克\]\]\n/)
+    // 拖进来的卡生来在空白处：位置行带 free=1（task-276m4）
+    expect(read(vault, '冰岛.md')).toMatch(/<!-- card id=\w+ x=\d+ y=\d+ free=1 -->\n!\[\[雷克雅未克\]\]\n/)
     await card.dblclick()
     await expect(page.getByRole('tab', { name: /雷克雅未克/ })).toHaveAttribute('aria-selected', 'true')
   } finally {
@@ -124,7 +125,9 @@ test('历史：点文件中间开对比标签查看此次改动，双击打开�
     // 刚开库就在外面改：写到底栏认出没提交的改动为止（监听开好要一会儿，见 writeUntilSeen）
     await writeUntilSeen(join(vault, '甲.md'), '# 甲\n\n第一行\n\n新加的一行\n', async () => ((await page.getByTestId('git-changed').textContent()) ?? '').includes('未提交'))
     await gitAct(page, '提交')
-    await expect(page.getByTestId('git-changed')).toHaveText('已全部提交')
+    // 提交不弹提示：那一格当场写「已提交」，4 秒后换回（偏好「提示按四类放」，task-vv9nd；同 step2-docs）
+    await expect(page.getByTestId('git-committed')).toHaveText('已提交')
+    await expect(page.getByTestId('git-changed')).toHaveText('已全部提交', { timeout: 6000 })
     await gitAct(page, '历史')
     const hist = page.getByRole('complementary', { name: '历史' })
     await hist.locator('.commit.open .fr', { hasText: '甲.md' }).click()

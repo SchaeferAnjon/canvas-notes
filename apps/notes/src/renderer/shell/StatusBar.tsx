@@ -1,4 +1,5 @@
 import { Codicon } from '@cn/design'
+import { useToastItem } from '@cn/design/toast'
 import { useEffect, useState } from 'react'
 import type { FrameStyle } from '../../shared/appearance'
 import type { ConflictItem, GitState, StrandedNote } from '../../shared/api'
@@ -8,6 +9,7 @@ import '../conflict/conflict.css'
 import { sidesOf } from '../conflict/store'
 import type { AiJob } from '../../shared/ai-logo'
 import { AiIcon } from '../engine-logo'
+import type { WantNotice } from '../mobile-ai/phone-wants'
 import { keyFor } from '../keys'
 import { MenuItem, Popover } from './Shell'
 import { autoSyncLabel } from '../../shared/prefs'
@@ -50,6 +52,8 @@ const inline = (j: Job) => !!(j.detail || j.progress)
  * 提交、同步、历史收进「没提交」的弹层。梦游预览时 dream/preview.tsx 把预览条放进 #pv-slot，别的项藏起来。
  */
 export function StatusBar(props: {
+  /** iPhone、iPad 请这台 Mac 打开全能模式、还没人点（底栏左边一块「全能模式请求 · 1」，点开拒绝 / 允许，task-vv9nd） */
+  want?: WantNotice | null
   frame: FrameStyle
   vaultName: string
   git: GitState | null
@@ -79,11 +83,20 @@ export function StatusBar(props: {
   onRevealStash?(file: string): void
   /** 底栏「冲突 · N」列表里点了「解决冲突」（task-urq7b） */
   onResolveConflict?(c: ConflictItem): void
+  /** 梦游新做好、还没看过的可视化（task-o45xb）：「梦游可视化 · N」，点了列出来，每张能打开；都看过、收下或丢掉了就没有 */
+  viz?: { list: { id: string; title: string; sub: string }[]; onOpen(id: string): void; onReport(): void }
 }) {
   const t = useT()
   const { git, frame } = props
   const [busy, setBusy] = useState<'commit' | 'sync' | null>(null)
-  const [pop, setPop] = useState<{ kind: 'changes' | 'jobs' | 'sync' | 'job' | 'conflicts'; el: HTMLElement; id?: string } | null>(null)
+  /** 刚提交完那几秒（App 说 at: 'inline'、key 'git'）：「未提交」那一格写「已提交」 */
+  const committed = useToastItem('git')
+  const [pop, setPop] = useState<{ kind: 'changes' | 'jobs' | 'sync' | 'job' | 'conflicts' | 'viz' | 'want'; el: HTMLElement; id?: string } | null>(null)
+  const viz = props.viz?.list.length ? props.viz : null
+  // 列表开着时最后一张也看过了：弹层跟着收起
+  useEffect(() => {
+    if (pop?.kind === 'viz' && !viz) setPop(null)
+  }, [pop, viz])
   const popJob = pop?.kind === 'job' ? props.jobs.find((j) => j.id === pop.id && j.detail) : undefined
   // 详情开着时那一件做完了（索引建好了）：弹层跟着收起，下回再忙不会自己又弹出来
   const jobGone = pop?.kind === 'job' && !popJob
@@ -192,13 +205,39 @@ export function StatusBar(props: {
         <button className={'bi' + (unsaved.length ? ' err' : '')} data-testid="git-changed" onClick={(e) => setPop(pop?.kind === 'changes' ? null : { kind: 'changes', el: e.currentTarget })} disabled={frame === 'a' && !changed && !unsaved.length}>
           {/* 默认状态不挂标记（DESIGN.md）：都提交了只写字，有改动才出黄点；有写不进去的篇先说它（字只在内存里，不能说都提交了） */}
           {(changed > 0 || unsaved.length > 0) && <i className={'gdot ' + (unsaved.length ? 'err' : 'warn')} />}
-          {unsaved.length ? <span className="num err">{t('{n} 篇无法写入，内容仅在内存中', { n: unsaved.length })}</span> : changed ? <span className="num">{t('未提交 · {n}', { n: changed })}</span> : t('已全部提交')}
+          {unsaved.length ? (
+            <span className="num err">{t('{n} 篇无法写入，内容仅在内存中', { n: unsaved.length })}</span>
+          ) : committed && !changed ? (
+            // 刚点了「提交」：这一格当场写「已提交」，几秒后换回（不弹提示，task-vv9nd）
+            <span className="num" data-testid="git-committed">
+              <Codicon name="check" size={14} className="ok" />
+              {committed.text as string}
+            </span>
+          ) : changed ? (
+            <span className="num">{t('未提交 · {n}', { n: changed })}</span>
+          ) : (
+            t('已全部提交')
+          )}
         </button>
       )}
       {conflicts.length > 0 && (
         <button className="bi conflicts" data-testid="sync-conflicts" aria-expanded={pop?.kind === 'conflicts'} onClick={(e) => setPop(pop?.kind === 'conflicts' ? null : { kind: 'conflicts', el: e.currentTarget })}>
           <i className="gdot err" />
           <span className="num">{t('冲突 · {n}', { n: conflicts.length })}</span>
+        </button>
+      )}
+      {/* 梦游做好的可视化：和冲突同一个样子（点 + 名词 · 个数），冲突在前 */}
+      {viz && (
+        <button className="bi" data-testid="dream-viz-status" aria-expanded={pop?.kind === 'viz'} data-tip={t('梦游新建的可视化')} data-side="above" onClick={(e) => setPop(pop?.kind === 'viz' ? null : { kind: 'viz', el: e.currentTarget })}>
+          <i className="gdot acc" />
+          <span className="num">{t('梦游可视化 · {n}', { n: viz.list.length })}</span>
+        </button>
+      )}
+      {/* 手机请求全能模式：和冲突、梦游可视化同一个样子，处理完才走 */}
+      {props.want && (
+        <button className="bi" data-testid="phone-want" aria-expanded={pop?.kind === 'want'} data-tip={props.want.text} data-side="above" onClick={(e) => setPop(pop?.kind === 'want' ? null : { kind: 'want', el: e.currentTarget })}>
+          <i className="gdot acc" />
+          <span className="num">{t('全能模式请求 · {n}', { n: 1 })}</span>
         </button>
       )}
       {frame === 'a' && commitBtn('bi')}
@@ -232,6 +271,8 @@ export function StatusBar(props: {
           <span className="num">{t('后台任务 · {n}', { n: grouped.length })}</span>
         </button>
       )}
+      {/* 后台做完的事（同步、拉取、导入、插件后台、更新）：一行字在这里，几秒后消失（@cn/design 提示 at: 'bar'，task-vv9nd） */}
+      <span className="toast-bar-slot" />
       {props.away && (
         <span className="bi tidy-msg desk-away" data-testid="desk-away">
           <Codicon name="layout" size={14} />
@@ -342,6 +383,39 @@ export function StatusBar(props: {
             </div>
           ))}
           <div className="h cf-rest">{git.lastSync ? t('其余改动已同步 · {when}', { when: when(git.lastSync, { time: true }) }) : t('其余改动照常同步')}</div>
+        </Popover>
+      )}
+      {pop?.kind === 'viz' && viz && (
+        <Popover anchor={pop.el} label={t('梦游可视化')} className="cf-list vz-pop" onClose={() => setPop(null)}>
+          <div className="h">{t('梦游可视化 · {n}', { n: viz.list.length })}</div>
+          {viz.list.map((v) => (
+            <div className="cf-row" key={v.id} data-testid="dream-viz-row">
+              <span className="t">
+                {v.title}
+                <div className="s">{v.sub}</div>
+              </span>
+              <button className="btn btn-sm" onClick={() => (setPop(null), viz.onOpen(v.id))}>
+                {t('打开')}
+              </button>
+            </div>
+          ))}
+          <MenuItem icon="wand" className="go" label={t('查看报告')} right={<Codicon name="chevron-right" size={12} />} onClick={() => (setPop(null), viz.onReport())} />
+        </Popover>
+      )}
+      {pop?.kind === 'want' && props.want && (
+        <Popover anchor={pop.el} label={t('全能模式请求')} className="cf-list" onClose={() => setPop(null)}>
+          <div className="cf-row" data-testid="phone-want-row">
+            <Codicon name="device-mobile" size={14} />
+            <span className="t">{props.want.text}</span>
+          </div>
+          <div className="cf-acts">
+            <button className="btn btn-sm" onClick={() => (setPop(null), props.want!.no())}>
+              {t('拒绝', { ctx: '手机要全能' })}
+            </button>
+            <button className="btn btn-sm btn-primary" data-tip={props.want.yes.tip} data-side="above" onClick={() => (setPop(null), props.want!.yes.run())}>
+              {props.want.yes.label}
+            </button>
+          </div>
         </Popover>
       )}
       {pop?.kind === 'sync' && (

@@ -152,6 +152,8 @@ const sameCell = (a: Cell | null, b: Cell | null) =>
 
 /** 每列至少多宽（和 CSS 的 6em 一样，13px 字） */
 const MIN_COL = 78
+/** 列宽比例 → colgroup 里的百分比 */
+const pct = (ws: number[]) => ws.map((r) => (r * 100).toFixed(3) + '%')
 /** 表格右边、下边的「+」：鼠标离边框里面几像素、外面几像素以内算挨着（条 12 宽，贴在边框外 3 像素，外面到 18 为止） */
 const NEAR_IN = 6
 const NEAR_OUT = 18
@@ -352,17 +354,8 @@ class TableCtl {
     const table = document.createElement('table')
     // 每列至少多宽（CSS 的 --cols）：窄栏里不挤成一字一行，放不下就在这一块里横着滚（task-c22p9）
     table.style.setProperty('--cols', String(this.cols))
-    if (this.widths) {
-      // 拖过列宽：照比例；ResizeObserver 再按实际宽度算成像素（每列不窄于 6em，加起来比版心宽就横着滚）
-      const cg = document.createElement('colgroup')
-      for (const r of this.widths) {
-        const c = document.createElement('col')
-        c.style.width = (r * 100).toFixed(3) + '%'
-        cg.appendChild(c)
-      }
-      table.appendChild(cg)
-      table.classList.add('sized')
-    }
+    // 拖过列宽：照比例；ResizeObserver 再看放不放得下（layout）
+    if (this.widths) this.setCols(pct(this.widths), '', table)
     this.cells = []
     const head = table.createTHead().insertRow()
     this.cells.push(Array.from({ length: this.cols }, (_, k) => this.makeCell(head, 'th', -1, k)))
@@ -422,25 +415,38 @@ class TableCtl {
     return true
   }
 
-  /** 列宽：拖过的表按比例算成像素，每列不窄于 6em；拖列宽的缝跟着放 */
+  /**
+   * 列宽：拖过的表每列都放得下 6em 时照比例（百分比）铺满外框，和没拖过的表一样宽；有一列窄过 6em 才按像素撑宽，在这一块里横着滚。
+   * 以前一律换成像素：各列取整加起来多出一两像素，表格外圈的边框又在声明的宽度外面，表比外框宽，
+   * 拖完列宽底下就冒出横向滚动条、右边框被截掉（41nk）
+   */
   private layout() {
     if (!this.widths || !this.table.isConnected) return
     const W = this.wrap.clientWidth
     if (!W) return
-    const px = this.widths.map((r) => Math.max(MIN_COL, Math.round(r * W)))
-    this.setColPx(px)
+    if (this.widths.every((r) => r * W >= MIN_COL)) this.setCols(pct(this.widths), '')
+    else this.setColPx(this.widths.map((r) => Math.max(MIN_COL, Math.round(r * W))))
   }
 
+  /** 拖着时每列的像素（整张表就是这几列加起来那么宽） */
   private setColPx(px: number[]) {
-    let cg = this.table.querySelector('colgroup')
+    this.setCols(
+      px.map((x) => x + 'px'),
+      px.reduce((a, x) => a + x, 0) + 'px',
+    )
+  }
+
+  /** 每列的 CSS 宽写进 colgroup（没有就建）；tw 整张表的宽，'' 照 CSS 撑满外框 */
+  private setCols(w: string[], tw: string, table = this.table) {
+    let cg = table.querySelector('colgroup')
     if (!cg) {
       cg = document.createElement('colgroup')
       for (let k = 0; k < this.cols; k++) cg.appendChild(document.createElement('col'))
-      this.table.prepend(cg)
-      this.table.classList.add('sized')
+      table.prepend(cg)
+      table.classList.add('sized')
     }
-    Array.from(cg.children).forEach((c, k) => ((c as HTMLElement).style.width = (px[k] ?? MIN_COL) + 'px'))
-    this.table.style.width = px.reduce((a, x) => a + x, 0) + 'px'
+    Array.from(cg.children).forEach((c, k) => ((c as HTMLElement).style.width = w[k] ?? MIN_COL + 'px'))
+    table.style.width = tw
   }
 
   // ---------- 改字、选中 ----------

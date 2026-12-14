@@ -2,6 +2,7 @@
 // 话从标准输入读，一行一个 JSON 事件写到标准输出，和真的一样；--mcp-config 给了就真去调一次 MCP 服务的 board_list。
 import { appendFileSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { fakeAgents } from '../../../../packages/ai-engines/test/fixtures/fake-claude-agents.mjs'
+import { answerPrime, fromBase, isPrime } from '../../../../packages/ai-engines/test/fixtures/fake-prime.mjs'
 
 const argv = process.argv.slice(2)
 const flag = (name) => {
@@ -13,6 +14,11 @@ const out = (m) => process.stdout.write(JSON.stringify(m) + '\n')
 
 // e2e 看软件真的给了哪些参数（像 ps 看子进程）：一次一行
 if (process.env.FAKE_CLAUDE_ARGV) appendFileSync(process.env.FAKE_CLAUDE_ARGV, JSON.stringify(argv) + '\n')
+// 从垫好的底分出去的（task-42rth）：当成一段新对话，后面照没有 --resume 答
+if (fromBase(argv)) {
+  argv.splice(argv.indexOf('--resume'), 2)
+  argv.splice(argv.indexOf('--fork-session'), 1)
+}
 process.stdin.setEncoding('utf8')
 // 出错的几种（常驻、一问一答同一套认法，fix1211c）：命令行不认我们给的参数（版本太旧、太新）一起来就退；
 // 读到这一问什么都没吐就退 0（老版本没登录时）；读到这一问吐了 init 就带着原因退出（中途退出）
@@ -49,6 +55,10 @@ if (process.env.FAKE_CLAUDE_SILENT || process.env.FAKE_CLAUDE_CRASH) {
         continue
       }
       if (msg.type !== 'user') continue
+      if (isPrime(msg.message.content)) {
+        answerPrime(out, resume ?? 'c-new', msg.uuid)
+        continue
+      }
       const c = msg.message.content
       const text = typeof c === 'string' ? c : c.filter((b) => b.type === 'text').map((b) => b.text).join('') + `【图 ${c.filter((b) => b.type === 'image').map((b) => `${b.source.media_type}:${b.source.data.length}`).join(',')}】`
       chain = chain.then(() => {

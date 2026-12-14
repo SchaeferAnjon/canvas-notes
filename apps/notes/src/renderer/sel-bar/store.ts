@@ -10,7 +10,7 @@ import { defaultKeysOf } from '../../shared/cmd-table'
 import { t } from '../../shared/i18n'
 import { type BarConfig, type BarItem, type BarOwn, type BarPlace, barAt, docItems } from '../../shared/sel-bar'
 import { cmdConfig, updateCmds, useCmds } from '../search/cmd-store'
-import { localAiCmds, useAiCmds, vaultAiCmds } from '../commands/store'
+import { localAiCmds, skillCmds, useAiCmds, vaultAiCmds } from '../commands/store'
 import { keyFor } from '../keys'
 import { trScopeOn } from '../plugins/services'
 import { declaredInPlace } from '../plugins/spec/places'
@@ -20,7 +20,7 @@ import { TRANSLATE_ID } from '@cn/plugin-api/translate'
 export const ownsOf = (mine: readonly AiCmd[]): BarOwn[] => mine.map((c) => ({ id: c.id, name: c.name, where: c.where }))
 
 /** 现在的自己的命令（库里的在前，这台 Mac 上的接着） */
-export const mineNow = (): AiCmd[] => [...vaultAiCmds(cmdConfig()), ...localAiCmds()]
+export const mineNow = (): AiCmd[] => [...skillCmds(), ...vaultAiCmds(cmdConfig()).filter((c) => !skillCmds().some((x) => x.id === c.id)), ...localAiCmds()]
 
 /** 表和自己的命令（React 里用） */
 export function useBar(): { bar: BarConfig; mine: AiCmd[] } {

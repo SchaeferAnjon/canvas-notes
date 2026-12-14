@@ -5,6 +5,7 @@
  * - view-hidden：主窗口 document 一秒内 hidden 又 visible（网页那头在 preload/webview.ts 看自己的）。
  * - theme-flip：<html> 上的主题几项变了、一秒内又变回来。
  * - remount：窗口根（#root 下面）、右栏几样内容（.win > .dview）、中间栏（main.center）被卸下、同一批里又挂上一样的一块。
+ * - ro-loop：Chromium 报 ResizeObserver loop 时，这一帧回调过的观察器是哪几个（回调名 @ 建它的那一行）。
  * 只报哪一块（标签名和类名）、多久，不报笔记和网页内容。
  */
 import { AwayWatch, type FlickerKind, secs, ValueFlip } from '../../shared/flicker'
@@ -34,10 +35,29 @@ function watchWidths() {
     batch = []
     send('zero-width', `${names.slice(0, 3).join('、')}${names.length > 3 ? ` 等 ${names.length} 块` : ''} 宽度读到 0、${secs(ms)}后回来`)
   }
+  // 这一帧回调过的观察器（ResizeObserver loop 时记是哪几个）：下一帧清掉。建观察器时只留下调用栈（不格式化），
+  // 真出了 loop 才算是哪一行：格式化调用栈要把 9 MB 的包换算成行号，启动时几十个观察器每个都算一遍会拖慢开软件（0.5.26 发版量到）
+  let fired: (() => string)[] = []
+  let clear = 0
+  window.addEventListener('error', (e) => {
+    if (!/ResizeObserver loop/.test(e.message)) return
+    const n = new Map<string, number>()
+    for (const site of fired) {
+      const f = site()
+      n.set(f, (n.get(f) ?? 0) + 1)
+    }
+    const top = [...n].sort((a, b) => b[1] - a[1]).slice(0, 4)
+    send('ro-loop', `${top.map(([f, k]) => `${f} ×${k}`).join('、') || '（这一帧没有回调）'}`)
+  })
   class Watched extends Native {
     static cnFlicker = true
     constructor(cb: ResizeObserverCallback) {
+      const made = new Error()
+      let name: string | undefined
+      const site = () => (name ??= siteOf(cb, made.stack))
       super((entries, obs) => {
+        fired.push(site)
+        if (!clear) clear = requestAnimationFrame(() => ((fired = []), (clear = 0)))
         for (const e of entries) {
           let w = seen.get(e.target)
           if (!w) seen.set(e.target, (w = new AwayWatch()))
@@ -51,6 +71,18 @@ function watchWidths() {
     }
   }
   window.ResizeObserver = Watched
+}
+
+/** 一个观察器是谁：回调的名字（measure、fit…）@ 建它的那一行（打包后的文件名:行，同版本的包里对得回源码） */
+export function siteOf(cb: (...a: never[]) => unknown, stack: string | undefined): string {
+  const at = (stack ?? '')
+    .split('\n')
+    .slice(1)
+    // 第一层是这里的 Watched（打包后和别的在同一个文件里）：跳过
+    .filter((l) => !/\bWatched\b/.test(l))
+    .map((l) => /([^/\s()]+\.js):(\d+):\d+\)?$/.exec(l.trim()))
+    .find(Boolean)
+  return `${cb.name || '匿名'}${at ? `@${at[1]}:${at[2]}` : ''}`
 }
 
 function watchVisibility() {
@@ -83,7 +115,8 @@ const REMOUNT_HOSTS = ['#root', '#root > *', '.win', '.win > .dview', 'main.cent
 
 /** 一批变动里有没有「卸下又挂上同样一块」：回那几块是谁 */
 export function remounted(list: readonly Pick<MutationRecord, 'addedNodes' | 'removedNodes'>[]): string[] {
-  const key = (n: Node) => (n instanceof Element ? `${n.tagName}.${[...n.classList].sort().join('.')}` : null)
+  // 带 data-tab 的（中间每个标签一格 .cslot）连标签一起比：换掉预览标签是换了一格内容，不算整块重挂（task-b1xpz：用户日志里那几行 cslot 是这个）
+  const key = (n: Node) => (n instanceof Element ? `${n.tagName}.${[...n.classList].sort().join('.')}${n.getAttribute('data-tab') ? `#${n.getAttribute('data-tab')}` : ''}` : null)
   const gone = new Map<string, Element>()
   for (const m of list) for (const n of m.removedNodes) if (key(n)) gone.set(key(n)!, n as Element)
   const out: string[] = []

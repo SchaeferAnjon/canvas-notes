@@ -16,8 +16,9 @@ import { composing } from '../ime'
 import { folderLook } from '../files/left-store'
 import { Group, Row, useSaid } from './ui'
 import './personal.css'
+import { SkillPage, SkillsGroup } from './skills'
 
-export type PersonalSub = null | 'memory' | `prompt:${string}` | `folder:${string}`
+export type PersonalSub = null | 'memory' | `prompt:${string}` | `folder:${string}` | `skill:${string}`
 
 /** 库里那几样现在的样子：进页时读一次，库里改了再读 */
 function usePersonal(): [PersonalSnapshot | null, () => Promise<void>] {
@@ -50,6 +51,7 @@ export function PersonalPage(props: { sub: PersonalSub; onSub(s: PersonalSub): v
     const p = snap.prompts.find((x) => x.id === sub.slice(7))
     if (p) return <PromptPage p={p} reload={reload} onBack={() => props.onSub(null)} />
   }
+  if (sub?.startsWith('skill:')) return <SkillPage slug={sub.slice(6)} onBack={() => props.onSub(null)} />
   if (sub?.startsWith('folder:')) {
     const f = sub.slice(7)
     return <FolderPage folder={f} snap={snap} reload={reload} onBack={() => props.onSub(null)} />
@@ -58,7 +60,7 @@ export function PersonalPage(props: { sub: PersonalSub; onSub(s: PersonalSub): v
 }
 
 /** 详情页的页头左上「‹ 个性化」 */
-function Back(props: { onBack(): void }) {
+export function Back(props: { onBack(): void }) {
   const t = useT()
   return (
     <button type="button" className="pz-back" data-testid="pz-back" onClick={props.onBack}>
@@ -69,7 +71,7 @@ function Back(props: { onBack(): void }) {
 }
 
 /** 详情页的页头：名字（后面的标）、一句说明、右边「启用」 */
-function DetailHead(props: { title: ReactNode; desc: ReactNode; on?: { value: boolean; label: string; set(v: boolean): void } }) {
+export function DetailHead(props: { title: ReactNode; desc: ReactNode; on?: { value: boolean; label: string; set(v: boolean): void } }) {
   const t = useT()
   return (
     <div className="pz-dh" data-testid="settings-head">
@@ -275,6 +277,8 @@ function MainPage(props: { snap: PersonalSnapshot; reload(): Promise<void>; onSu
           </button>
         </Row>
       </Group>
+
+      <SkillsGroup onOpen={(slug) => props.onSub(`skill:${slug}`)} />
 
       <div className="sa-grph">
         <span>{t('文件夹指令')}</span>

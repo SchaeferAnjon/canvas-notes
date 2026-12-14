@@ -341,7 +341,7 @@ test('「剪藏」组件（写作首页上加的）：一行是一个主题文�
   }
 })
 
-test('梦游报告里收下一条：状态条「已收下 · 提交号 撤销」一行放下，提交号整个在同一行（task-m552v 照 demo 改了字）', async () => {
+test('梦游报告里收下一条：状态条「已收下 · 提交号 撤回」一行放下，提交号整个在同一行（task-m552v 照 demo 改了字；task-k0v8u 状态条在中间条目头）', async () => {
   const run = await launch({ ...DREAM_VAULT }, { CN_AI_FAKE: '1' })
   const { page } = run
   const panel = page.getByRole('complementary', { name: '梦游报告' })
@@ -349,17 +349,23 @@ test('梦游报告里收下一条：状态条「已收下 · 提交号 撤销」
     await shotTone(page)
     await size(run, 1440, 900)
     await leftView(page, '梦游报告')
-    await panel.getByRole('button', { name: '现在梦游' }).click()
-    await expect(panel.getByTestId('dream-summary')).toContainText('整理了', { timeout: 60_000 })
-    await panel.getByTestId('dream-item').filter({ hasText: /^极光\s*从/ }).click()
-    await panel.getByTestId('dream-detail').getByRole('button', { name: '收下', exact: true }).click()
-    const state = panel.locator('.pv-state')
-    await expect(state).toContainText('已收下 ·')
+    await panel.getByRole('button', { name: '立即梦游' }).click()
+    await expect(panel.getByTestId('dream-summary')).toContainText('修改', { timeout: 60_000 })
+    // 归类那一行（标题是新名字「极光」）：点了中间开它，收下在条目头右边（task-k0v8u：左栏不再有展开小卡，状态条在中间条目头）
+    await panel.locator('[data-testid="dream-item"][data-group="file"]').filter({ has: page.locator('.r1 .t', { hasText: /^极光$/ }) }).click()
+    await page.getByTestId('dream-head').getByRole('button', { name: '收下', exact: true }).click()
+    // 收下的那条收进「已处理」，0.7 秒后中间往下走；从「已处理」点回它看状态条
+    await expect(panel.getByTestId('dream-done-head')).toHaveText('已处理 · 1')
+    await panel.getByTestId('dream-done-head').click()
+    await panel.getByTestId('dream-done').getByRole('button', { name: '极光', exact: true }).click()
+    await expect(page.getByTestId('dream-head').locator('h1')).toHaveText('极光')
+    const state = page.getByTestId('dream-head').getByTestId('dream-state')
+    await expect(state).toContainText('已收下')
     await expect(state.getByRole('button', { name: '撤销' })).toBeVisible()
     const hash = state.locator('code')
-    await expect(hash).toHaveText(/^[0-9a-f]{7}$/)
-    // 左栏默认宽（252）：一行，提交号整个露着、和说明在同一行
-    const lines = await state.evaluate((e) => { const cs = getComputedStyle(e); return Math.round((e.getBoundingClientRect().height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)) / 18) })
+    await expect(hash).toHaveText(/^· [0-9a-f]{7}$/)
+    // 一行：「✓ 已收下 · 提交号 撤回」几样的竖直中线都在同一处，提交号整个露着、和说明在同一行
+    const lines = await state.evaluate((e) => new Set([...e.children].map((c) => { const r = c.getBoundingClientRect(); return Math.round(r.top + r.height / 2) })).size)
     expect(lines).toBe(1)
     const s = (await state.boundingBox())!
     const h = (await hash.boundingBox())!

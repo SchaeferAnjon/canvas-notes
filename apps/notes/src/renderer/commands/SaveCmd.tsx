@@ -19,7 +19,8 @@ import { EngineLogo } from '../engine-logo'
 import { isKey, keyFor, withKeys } from '../keys'
 import { type CmdEditorInit, onCmdEditor } from './editor'
 import { compact, evidence, foldRanges, type Place, placesOf, sameLines, setSpot, tidyDiff } from './evidence'
-import { newCmdId, saveAiCmd } from './store'
+import { newCmdId, saveAiCmd, saveSkill, skillsNow } from './store'
+import { type Draft, draftPrompt, parseDraft, skillDir, type SkillFile, skillMd, skillOfCmd, slugOf, slugProblem } from '../../shared/skills'
 import { rich, useLang, useT } from '../i18n'
 import { list, t as tNow } from '../../shared/i18n'
 import './save-cmd.css'
@@ -29,6 +30,7 @@ import { answerSelOn, setAnswerSel } from '../../shared/replies'
 import { cmdConfig, updateCmds } from '../search/cmd-store'
 
 type ChatInit = Extract<CmdEditorInit, { kind: 'chat' }>
+type SkillInit = Extract<CmdEditorInit, { kind: 'skill' }>
 type View = 'before' | 'after' | 'split'
 type Prep = Awaited<ReturnType<typeof window.cn.aiCmdPrep>>
 
@@ -52,6 +54,8 @@ const ruleOf = (r: { t: string; e?: string; off?: boolean }, more: Partial<Rule>
 
 /** 比对过的就记着（同一段对话、同一个样子再开不用再问 AI；没比完就关上的不记） */
 const distilled = new Map<string, Distilled>()
+/** 起草过的技能（同一段对话再开一次不再问 AI） */
+const drafted = new Map<string, Draft>()
 
 /** 对照区的编辑器多加的：亮出依据、空行收矮（一个不变的数组，换看法时编辑器才重画） */
 const COMPARE_EXT = [...evidence, ...compact, ...tidyDiff]
@@ -79,6 +83,10 @@ function CmdEditor(props: { init: CmdEditorInit; here: string | null; onNotice(t
   /** 改的是哪一条（再改一次、⌘K 里改这条命令…）：存的时候还是这个编号 */
   const base: AiCmd | undefined = init.kind === 'edit' ? init.cmd : chat?.edit
   const copyOf = init.kind === 'copy' ? init.builtin : null
+  /** 存储为技能（回答、子 Agent、说一句）：AI 照这段对话起草（task-1n6dq） */
+  const skillInit: SkillInit | null = init.kind === 'skill' ? init : null
+  /** 改的那一条原来就是技能：它的检查标准、文件、别的几节照留 */
+  const baseSkill = base?.skill ? (skillsNow().find((x) => x.skill.meta.id === base.id)?.skill ?? null) : null
 
   // 复制自带的：默认名字「我的补双链」（英文 my-add-links：名字里不能有空白）
   const [name, setName] = useState(base?.name ?? (copyOf ? t('我的{name}', { name: t(copyOf.name) }) : ''))
@@ -86,6 +94,14 @@ function CmdEditor(props: { init: CmdEditorInit; here: string | null; onNotice(t
   const [where, setWhere] = useState<Where[]>(() => [...(base?.where ?? copyOf?.copy.where ?? ['doc'])])
   const [write, setWrite] = useState<Write>(base?.write ?? copyOf?.copy.write ?? 'inplace')
   const [store, setStore] = useState<'vault' | 'local'>(base?.store ?? 'vault')
+  /** 存在库里的都是技能（和「我的命令」合成一套）：英文正式名字（文件夹名）、何时用、检查标准、带的文件、怎么跑 */
+  const [slug, setSlug] = useState(base?.skill?.slug ?? '')
+  const slugTouched = useRef(!!base?.skill)
+  const [desc, setDesc] = useState(base?.skill?.description ?? '')
+  const [checks, setChecks] = useState<string[]>(baseSkill?.checks ?? [])
+  const [files, setFiles] = useState<SkillFile[]>([])
+  const [runMode, setRunMode] = useState<'chat' | 'cmd'>(base?.skill?.run ?? (skillInit ? 'chat' : 'cmd'))
+  const [tab, setTab] = useState('SKILL.md')
   /** 选中小条（task-26nz7）：不放 / 收进 ⋯ / 放上条；改的那条已经在表里的照它现在在哪 */
   const barAt = (() => {
     const z = base ? zoneOf(cmdConfig().bar, base.id) : null
@@ -99,7 +115,7 @@ function CmdEditor(props: { init: CmdEditorInit; here: string | null; onNotice(t
   const [rules, setRules] = useState<Rule[]>(() => (chat ? [] : (base?.rules.map((r) => ruleOf(r)) ?? copyOf?.rules.map((r) => ruleOf({ t: t(r) })) ?? [])))
   const [unused, setUnused] = useState<string[]>([])
   /** 对话存：先读改之前那一版、再问 AI 比对（loading），比完 ready；没成写为什么 */
-  const [phase, setPhase] = useState<'loading' | 'ready' | { error: string }>(chat ? 'loading' : 'ready')
+  const [phase, setPhase] = useState<'loading' | 'ready' | { error: string }>(chat || skillInit ? 'loading' : 'ready')
   const [tries, setTries] = useState(0)
   const [prep, setPrep] = useState<Prep | null>(null)
   const [view, setView] = useState<View>('split')
@@ -152,6 +168,7 @@ function CmdEditor(props: { init: CmdEditorInit; here: string | null; onNotice(t
       )
       setUnused(d.unused)
       if (!nameTouched.current) setName(d.name || tNow('整理成{title}的样子', { title: chat.title }))
+      if (!slugTouched.current) setSlug(d.slug || slugOf('', d.name || chat.title))
       setPhase('ready')
     })().catch((e: unknown) => live && setPhase({ error: errText(e) }))
     return () => {
@@ -162,17 +179,56 @@ function CmdEditor(props: { init: CmdEditorInit; here: string | null; onNotice(t
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tries])
 
+  // 存储为技能：照这段对话（和子 Agent 做的事）问 AI 起草：名字、正式名字、何时用、步骤、检查标准、模板文件
+  useEffect(() => {
+    if (!skillInit) return
+    let live = true
+    const id = Date.now() + Math.floor(Math.random() * 1000)
+    setPhase('loading')
+    void (async () => {
+      const key = JSON.stringify(skillInit.source)
+      if (tries > 0) drafted.delete(key)
+      let d = drafted.get(key)
+      if (!d) {
+        d = parseDraft(await window.cn.aiAsk(id, system(), draftPrompt(skillInit.source), { pick: skillInit.pick }), skillInit.source)
+        drafted.set(key, d)
+      }
+      if (!live) return
+      if (!nameTouched.current) setName(d.name)
+      if (!slugTouched.current) setSlug(d.slug)
+      setDesc(d.description)
+      setRules(d.steps.map((x) => ruleOf({ t: x.t, ...(x.e ? { e: x.e } : {}) })))
+      setChecks(d.checks)
+      setFiles(d.files)
+      setPhase('ready')
+    })().catch((e: unknown) => live && setPhase({ error: errText(e) }))
+    return () => {
+      live = false
+      void window.cn.aiStop(id)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tries])
+
   /** 举例的那一篇：对话里改的这一篇；从头写时用开着的那一篇，没有就写「这一篇」 */
   const ex = chat?.example ?? (init.kind !== 'chat' ? init.example : undefined) ?? (props.here ? { title: titleOf(props.here), folder: dirOf(props.here) } : { title: t('这一篇'), folder: t('它在的文件夹') })
   const clean = cleanName(name)
-  const shown = clean || t('我的命令', { ctx: '名字' })
+  const shown = clean || t('新技能')
   const m = impactOf({ name: clean, where, write, store, example: ex.title, folder: ex.folder, who: init.who })
   const live = rules.filter((r) => !r.off && r.t.trim())
   const offN = rules.filter((r) => r.off).length
   const ready = phase === 'ready'
   /** 底栏左边那句：等比对的是灰字，存不了的是黄字 */
   const wait = chat && phase === 'loading' ? t('正在比对，完成后保存') : null
-  const problem = wait ?? (typeof phase === 'object' ? t('比对失败，无法保存') : !chat && !rules.length ? t('先写一条规矩') : saveProblem({ rules, name: clean, where }))
+  const draftWait = skillInit && phase === 'loading' ? t('正在起草，完成后保存') : null
+  /** 文件夹名没填：照名字起一个（中文名字起成 skill-xxxx，框里灰字写着，能改） */
+  const slugNow = slug || slugOf('', clean || 'skill')
+  /** 正式名字被库里别的技能占了（不是改的这一条） */
+  const slugTaken = store === 'vault' && skillsNow().some((x) => x.skill.slug === slugNow && x.skill.meta.id !== base?.id)
+  const skillProblem = store !== 'vault' ? null : (slugProblem(slugNow) ?? (slugTaken ? t('库里已有技能「{slug}」', { slug: slugNow }) : null))
+  const problem =
+    wait ??
+    draftWait ??
+    (typeof phase === 'object' ? (skillInit ? t('起草失败，无法保存') : t('比对失败，无法保存')) : !chat && !rules.length ? (skillInit ? t('先写一步') : t('先写一条规矩')) : (saveProblem({ rules, name: clean, where }) ?? skillProblem))
 
   const active = chat && ready ? (hover ?? pin) : null
   const activeRule = active !== null ? (rules[active] ?? null) : null
@@ -194,10 +250,14 @@ function CmdEditor(props: { init: CmdEditorInit; here: string | null; onNotice(t
       ...(from ? { from } : {}),
     }
     try {
-      await saveAiCmd(cmd)
+      if (store === 'vault') {
+        // 何时用没写：拿勾着的步骤拼一句（Claude Code 靠它判断什么时候用）
+        const description = desc.trim() || `${clean}：${kept.filter((r) => !r.off).map((r) => r.t).join('；')}`.slice(0, 1024)
+        await saveSkill(cmd, { slug: slugNow, description, checks, run: runMode, ...(files.length ? { files } : {}) })
+      } else await saveAiCmd(cmd)
       if (bar !== barAt) await putOnBar(cmd, bar === 'none' ? null : bar)
       if (sel !== selAt) await updateCmds((x) => ({ ...x, answerSel: setAnswerSel(x.answerSel, cmd.id, sel) }))
-      props.onNotice(withKeys(t('已保存：/{name} · 位于 / 菜单和 {k:search} 的「让 AI 做」中', { name: cmd.name })))
+      props.onNotice(store === 'vault' ? withKeys(t('已保存技能「{name}」 · 打 / 或在 {k:search} 中使用', { name: cmd.name })) : withKeys(t('已保存：/{name} · 位于 / 菜单和 {k:search} 的「让 AI 做」中', { name: cmd.name })))
       props.onClose()
     } catch (e) {
       setSaveErr(errText(e))
@@ -237,14 +297,25 @@ function CmdEditor(props: { init: CmdEditorInit; here: string | null; onNotice(t
     return () => window.removeEventListener('keydown', k, true)
   }, [])
 
-  const title = chat ? t('存储为命令') : init.kind === 'new' ? t('新建 AI 命令') : init.kind === 'edit' ? t('改这条命令') : t('复制「{name}」后编辑', { name: t(copyOf!.name) })
-  const sub = chat
+  const title = chat || skillInit ? t('存储为技能') : init.kind === 'new' ? t('新建技能') : init.kind === 'edit' ? (init.cmd.skill ? t('编辑技能') : t('改这条命令')) : t('复制「{name}」后编辑', { name: t(copyOf!.name) })
+  const sub = skillInit
+    ? skillInit.from.agent
+      ? t('照子 Agent「{name}」这次的做法起草，保存前可以改', { name: skillInit.from.agent })
+      : t('照这段对话的做法起草，保存前可以改')
+    : chat
     ? t('根据「{title}」{n} 轮之前和当前的内容，推断所需的规则', { title: chat.title, n: chat.rounds })
     : init.kind === 'new'
       ? t('从头写一条，没有对话就没有左边对照，只填规矩')
       : init.kind === 'edit'
         ? t('修改后点击保存，下次输入 /{name} 将按新规则执行', { name: init.cmd.name })
         : t('内置的「{name}」不可编辑：复制为自定义命令后可任意修改', { name: t(copyOf!.name) })
+
+  /** 预览页左边：SKILL.md（照现在填的随时变）和带的文件 */
+  const previewCmd: AiCmd = { id: base?.id ?? 'preview', name: clean || shown, rules: rules.map((r) => ({ t: r.t, ...(r.e ? { e: r.e } : {}), ...(r.off ? { off: true } : {}) })), where, write, store: 'vault', desc: '' }
+  const previewMd = skillMd(skillOfCmd(previewCmd, { slug: slugNow, description: desc, base: baseSkill, checks, run: runMode, files: files.map((f) => ({ path: f.path })) }))
+  const tabs = ['SKILL.md', ...files.map((f) => f.path)]
+  // 画布笔记自己记的那一行（JSON）不给人看：写进文件照样有
+  const tabText = tab === 'SKILL.md' ? previewMd.split('\n').filter((l) => !l.startsWith('  canvas-notes:')).join('\n') : (files.find((f) => f.path === tab)?.content ?? '')
 
   const ruleList = (
     <Rules
@@ -288,7 +359,59 @@ function CmdEditor(props: { init: CmdEditorInit; here: string | null; onNotice(t
             <Codicon name="close" size={16} />
           </button>
         </header>
-        {chat ? (
+        {skillInit ? (
+          <div className="sc-body">
+            <section className="sc-cmp" aria-label={t('技能文件')}>
+              <div className="sc-bar">
+                <div className="seg" role="tablist" aria-label={t('技能文件')}>
+                  {tabs.map((f) => (
+                    <button key={f} role="tab" aria-selected={tab === f} className={tab === f ? 'on' : ''} onClick={() => setTab(f)}>
+                      {f}
+                    </button>
+                  ))}
+                </div>
+                <span className="sc-meta">
+                  {phase === 'loading' ? (
+                    <span className="sc-evp">
+                      <Codicon name="loading" size={14} className="spin" />
+                      {t('正在起草…')}
+                    </span>
+                  ) : (
+                    <span>{t('{n} 个文件', { n: tabs.length })}</span>
+                  )}
+                </span>
+              </div>
+              <pre className="sc-md" data-testid="skill-md">
+                {phase === 'loading' ? '' : tabText}
+              </pre>
+            </section>
+            <section className="sc-rc">
+              <div className="sc-sec">
+                <b>{t('步骤')}</b>
+                <span className="c">{t('勾着的写进 SKILL.md')}</span>
+              </div>
+              {phase === 'loading' ? (
+                <div className="sc-wait">
+                  <Codicon name="loading" size={14} className="spin" />
+                  {t('正在照这段对话起草…')}
+                </div>
+              ) : typeof phase === 'object' ? (
+                <div className="sc-wait err">
+                  <span>{t('起草失败：{error}', { error: phase.error })}</span>
+                  <button className="btn btn-sm" onClick={() => setTries((n) => n + 1)}>
+                    {t('再试一次')}
+                  </button>
+                </div>
+              ) : (
+                <>
+                  {ruleList}
+                  <AddRule step full={rules.length >= MAX_RULES} onAdd={(t) => setRules((rs) => [...rs, ruleOf({ t })])} />
+                </>
+              )}
+              <HowForm name={name} where={where} write={write} store={store} onName={(v) => ((nameTouched.current = true), setName(v))} onWhere={setWhere} onWrite={setWrite} onStore={setStore} bar={bar} onBar={setBar} sel={sel} onSel={setSel} skill={{ slug, ph: slugNow, onSlug: (v) => ((slugTouched.current = true), setSlug(v)), desc, onDesc: setDesc, chat: runMode === 'chat', fixedStore: true }} />
+            </section>
+          </div>
+        ) : chat ? (
           <div className="sc-body">
             <section className="sc-cmp" aria-label={t('对照')}>
               {prep ? (
@@ -334,7 +457,7 @@ function CmdEditor(props: { init: CmdEditorInit; here: string | null; onNotice(t
                   <span>{t('没算进去的话：{list}', { list: quoted(lang, unused) })}</span>
                 </div>
               )}
-              <HowForm name={name} where={where} write={write} store={store} onName={(v) => ((nameTouched.current = true), setName(v))} onWhere={setWhere} onWrite={setWrite} onStore={setStore} bar={bar} onBar={setBar} sel={sel} onSel={setSel} />
+              <HowForm name={name} where={where} write={write} store={store} onName={(v) => ((nameTouched.current = true), setName(v))} onWhere={setWhere} onWrite={setWrite} onStore={setStore} bar={bar} onBar={setBar} sel={sel} onSel={setSel} skill={store === 'vault' ? { slug, ph: slugNow, onSlug: (v) => ((slugTouched.current = true), setSlug(v)), desc, onDesc: setDesc, chat: false } : undefined} />
             </section>
           </div>
         ) : (
@@ -348,11 +471,15 @@ function CmdEditor(props: { init: CmdEditorInit; here: string | null; onNotice(t
               <AddRule full={rules.length >= MAX_RULES} onAdd={(t) => setRules((rs) => [...rs, ruleOf({ t })])} />
             </section>
             <section className="sc-rc solo">
-              <HowForm name={name} where={where} write={write} store={store} onName={setName} onWhere={setWhere} onWrite={setWrite} onStore={setStore} bar={bar} onBar={setBar} sel={sel} onSel={setSel} />
+              <HowForm name={name} where={where} write={write} store={store} onName={setName} onWhere={setWhere} onWrite={setWrite} onStore={setStore} bar={bar} onBar={setBar} sel={sel} onSel={setSel} skill={store === 'vault' ? { slug, ph: slugNow, onSlug: (v) => ((slugTouched.current = true), setSlug(v)), desc, onDesc: setDesc, chat: runMode === 'chat' } : undefined} />
             </section>
           </div>
         )}
-        <Impact m={m} example={ex.title} name={shown} engine={init.engine} ready={ready} />
+        {runMode === 'chat' && store === 'vault' ? (
+          <SkillImpact slug={slugNow} files={files.map((f) => f.path)} name={clean || shown} />
+        ) : (
+        <Impact m={store === 'vault' ? { ...m, store: t('库里的 {dir}/，跟 Git 走，换台 Mac 也在', { dir: skillDir(slugNow) }) } : m} example={ex.title} name={shown} engine={init.engine} ready={ready} />
+        )}
         <footer className="sc-foot">
           {showText && (
             <div className="sc-pop" role="dialog" aria-label={t('说明全文')}>
@@ -373,7 +500,7 @@ function CmdEditor(props: { init: CmdEditorInit; here: string | null; onNotice(t
           )}
           <span className={'lt' + ((problem && !wait) || saveErr ? ' warn' : '')}>
             {((problem && !wait) || saveErr) && <Codicon name="warning" size={14} />}
-            {saveErr ? t('保存失败：{error}', { error: saveErr }) : (problem ?? t('勾着的 {n} 条会写成命令的说明', { n: live.length }))}
+            {saveErr ? t('保存失败：{error}', { error: saveErr }) : (problem ?? (store === 'vault' ? t('勾着的 {n} 步会写进 SKILL.md', { n: live.length }) : t('勾着的 {n} 条会写成命令的说明', { n: live.length })))}
           </span>
           <button className="btn btn-sm btn-ghost" data-act="text" onClick={() => setShowText((v) => !v)}>
             <Codicon name={showText ? 'eye-closed' : 'eye'} size={14} />
@@ -698,15 +825,15 @@ function RuleEdit(p: { text: string; onDone(t: string | null): void }) {
 }
 
 /** 从头写时：输入框回车加一条 */
-function AddRule(p: { full: boolean; onAdd(t: string): void }) {
+function AddRule(p: { full: boolean; onAdd(t: string): void; step?: boolean }) {
   const t = useT()
   const [text, setText] = useState('')
   return (
     <div className="sc-add">
       <Codicon name="add" size={14} />
       <input
-        aria-label={t('添加一条规矩')}
-        placeholder={p.full ? t('最多 {n} 条', { n: MAX_RULES }) : t('写一条规矩，回车加上')}
+        aria-label={p.step ? t('添加一步') : t('添加一条规矩')}
+        placeholder={p.full ? t('最多 {n} 条', { n: MAX_RULES }) : p.step ? t('写一步，回车加上') : t('写一条规矩，回车加上')}
         disabled={p.full}
         maxLength={RULE_MAX}
         value={text}
@@ -743,9 +870,12 @@ function HowForm(p: {
   onBar(v: 'none' | 'more' | 'on'): void
   sel: boolean
   onSel(v: boolean): void
+  /** 存成技能（存在库里的都是）：正式名字、何时用；chat 是交给 AI 对话做的（写到哪、选中工具栏不适用）；fixedStore 只能存在库里 */
+  skill?: { slug: string; ph: string; onSlug(v: string): void; desc: string; onDesc(v: string): void; chat: boolean; fixedStore?: boolean }
 }) {
   const t = useT()
   const dup = sameAsBuiltin(cleanName(p.name))
+  const sk = p.skill
   return (
     <div className="sc-form" role="group" aria-label={t('用法')}>
       <div className="sc-sec">
@@ -769,6 +899,23 @@ function HowForm(p: {
           </div>
         </div>
       )}
+      {sk && (
+        <>
+          <div className="sc-frow">
+            <label htmlFor="sc-slug">{t('文件夹名')}</label>
+            <div className="ctl col">
+              <input id="sc-slug" className="sc-in mono" value={sk.slug} placeholder={sk.ph} spellCheck={false} autoComplete="off" maxLength={64} onChange={(e) => sk.onSlug(e.target.value.trim())} />
+              <span className="sc-hint">{t('技能的正式名字：小写英文、数字和连字符；Claude Code 里打 /{slug}', { slug: sk.slug || sk.ph })}</span>
+            </div>
+          </div>
+          <div className="sc-frow">
+            <label htmlFor="sc-desc">{t('何时用')}</label>
+            <div className="ctl col">
+              <textarea id="sc-desc" className="sc-in" rows={3} value={sk.desc} placeholder={t('做什么、什么时候用（用户会怎么说、对什么文件用）')} maxLength={1024} onChange={(e) => sk.onDesc(e.target.value)} />
+            </div>
+          </div>
+        </>
+      )}
       <div className="sc-frow">
         <label id="sc-l-where">{t('适用位置')}</label>
         <div className="ctl" role="group" aria-labelledby="sc-l-where">
@@ -781,12 +928,13 @@ function HowForm(p: {
               </button>
             )
           })}
-          <button role="checkbox" aria-checked={p.sel} className={'sc-chip' + (p.sel ? ' on' : '')} title={t('AI 回答里选中一句，小菜单「询问 AI」下面列出它')} onClick={() => p.onSel(!p.sel)}>
+          {!sk?.chat && <button role="checkbox" aria-checked={p.sel} className={'sc-chip' + (p.sel ? ' on' : '')} title={t('AI 回答里选中一句，小菜单「询问 AI」下面列出它')} onClick={() => p.onSel(!p.sel)}>
             <Codicon name={p.sel ? 'check' : 'comment-discussion'} size={14} />
             {t('回答里选中一句')}
-          </button>
+          </button>}
         </div>
       </div>
+      {!sk?.chat && (
       <div className="sc-frow">
         <label id="sc-l-write">{t('写到哪')}</label>
         <div className="ctl">
@@ -799,6 +947,8 @@ function HowForm(p: {
           </div>
         </div>
       </div>
+      )}
+      {!sk?.chat && (
       <div className="sc-frow">
         <label id="sc-l-bar">{t('选中工具栏')}</label>
         <div className="ctl">
@@ -817,6 +967,8 @@ function HowForm(p: {
           </div>
         </div>
       </div>
+      )}
+      {!sk?.fixedStore && (
       <div className="sc-frow">
         <label id="sc-l-store">{t('存在哪')}</label>
         <div className="ctl">
@@ -829,11 +981,60 @@ function HowForm(p: {
           </div>
         </div>
       </div>
+      )}
     </div>
   )
 }
 
 // ---------------------------------------------------------------- 底下：存之前看清它会改什么
+
+/** 交给 AI 对话做的技能：保存会建哪几个文件、在哪出现、怎么做（照「保存前确认它会修改的内容」那一条的样子） */
+function SkillImpact(p: { slug: string; files: string[]; name: string }) {
+  const t = useT()
+  const rows = ['SKILL.md', ...p.files]
+  const facts: [string, string][] = [
+    [t('在哪出现'), t('/ 菜单「技能」、{k:search}「让 AI 做」')],
+    [t('怎么做'), t('打 /{name} 后交给 AI 对话这一轮去做；全能模式下能写文件、运行代码', { name: p.name })],
+    [t('提交'), t('1 次「技能：新建「{name}」」，以后每次修改记一版', { name: p.name })],
+    [t('存在哪'), t('库里的 {dir}/，跟 Git 走，换台 Mac 也在', { dir: skillDir(p.slug) })],
+    [t('在其他项目中也能用'), t('默认打开：全局技能文件夹里添加一个指向库里这一份的链接，可在设置里关闭')],
+  ]
+  return (
+    <div className="sc-band">
+      <div className="sc-imp" role="group" aria-label={t('保存前确认它会新建的文件')}>
+        <div className="ih">
+          <b>
+            <Codicon name="eye" size={14} />
+            {t('保存前确认它会新建的文件')}
+          </b>
+        </div>
+        <div className="sc-ig">
+          <div className="sc-tree">
+            <div className="sc-tr">
+              <Codicon name="folder" size={14} />
+              <span className="n">{skillDir(p.slug)}/</span>
+            </div>
+            {rows.map((f) => (
+              <div key={f} className="sc-tr in new">
+                <Codicon name="file" size={14} />
+                <span className="n">{f}</span>
+                <b>{t('新')}</b>
+              </div>
+            ))}
+          </div>
+          <div className="sc-facts">
+            {facts.map(([l, v]) => (
+              <div key={l} className="sc-fact">
+                <div className="l">{l}</div>
+                <div className="v">{withKeys(v)}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 /** 文件夹那行从中间截：保住第一层和最后几个整词（Courses/…Learning），名字整个进悬停提示 */
 function midPath(path: string, max = 17): string {

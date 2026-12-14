@@ -33,10 +33,11 @@ async function send(page: Page, text: string) {
 /** 白板上卡片的位置和大小（白板坐标） */
 /** 空白处的卡（新写法：前面一行位置 <!-- card id x y -->） */
 /** 白板上的卡：AI 加的包成 [!ai] 块（task-dtc34，一张卡一个块），text 是块里那一行 */
+/** 白板上摆着的卡：位置行、正文；AI 放的卡生来在空白处，位置行带 free=1（task-276m4 起，不算「离开所属节」） */
 function cardsOf(md: string) {
-  return [...md.matchAll(/<!-- card id=(\w+) x=(\d+) y=(\d+) -->\n([^\n]+)(?:\n([^\n]+))?/g)].map((m) => {
-    const ai = /^> \[!ai\] AI 写的 · Claude Code/.test(m[4]!)
-    return { id: m[1]!, x: +m[2]!, y: +m[3]!, text: ai ? m[5]!.replace(/^> /, '') : m[4]!, ai }
+  return [...md.matchAll(/<!-- card id=(\w+) x=(\d+) y=(\d+)( free=1)? -->\n([^\n]+)(?:\n([^\n]+))?/g)].map((m) => {
+    const ai = /^> \[!ai\] AI 写的 · Claude Code/.test(m[5]!)
+    return { id: m[1]!, x: +m[2]!, y: +m[3]!, free: !!m[4], text: ai ? m[6]!.replace(/^> /, '') : m[5]!, ai }
   })
 }
 
@@ -146,6 +147,7 @@ test('白板上让 AI 加卡片并排整齐：文件里对、一次提交、撤�
     expect(cards.map((c) => c.text)).toEqual(['出发前先定住处', '冰岛环岛十天', '订机票', '订租车', '看极光'])
     // AI 加的三张各是一个 AI 块（不并成一张），原来的两张不动
     expect(cards.map((c) => c.ai)).toEqual([false, false, true, true, true])
+    expect(cards.map((c) => c.free)).toEqual([false, false, true, true, true])
     // 网格：一行 3 个（5 张取平方根向上取整），从上到下、从左到右，原来的顺序是 b a 订机票 订租车 看极光
     const pos = Object.fromEntries(cards.map((c) => [c.text, [c.x, c.y]]))
     expect(pos['冰岛环岛十天']).toEqual([64, 144])
@@ -286,7 +288,8 @@ test('/立即梦游：跑完说整理了几条、分几组，按钮在右栏打�
     await expect(page.getByRole('complementary', { name: '梦游报告' })).toHaveCount(0)
     await msg.getByRole('button', { name: '打开梦游报告' }).click()
     const panel = page.getByRole('complementary', { name: '梦游报告' })
-    await expect(panel.getByTestId('dream-summary')).toContainText('整理了 6 处')
+    // 左栏顶上「6 未处理 ✓0 ✕0」（task-k0v8u：摘要大段字改成计数）
+    await expect(panel.getByTestId('dream-count')).toHaveText(/^6 未处理/)
     await page.screenshot({ path: test.info().outputPath('ai-dream.png') })
     // AI 浮窗还在右下角；关了再开，按钮还在
     await expect(ai(page)).toBeVisible()

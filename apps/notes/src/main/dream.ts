@@ -13,7 +13,7 @@ import { menuKey } from './commands'
 import { basename, dirname, extname, join } from 'node:path'
 import { decodeNote, encodeNote, isAppFile, merge3Fine, readProps } from '@cn/format'
 import * as git from '@cn/git'
-import type { DreamGroup, DreamItem, DreamReport, DuplicatePair } from '../shared/api'
+import type { DreamGroup, DreamItem, DreamReport, DreamStepInfo, DuplicatePair } from '../shared/api'
 import { INBOX, previewOf, titleOf } from '../shared/layout'
 import { catName } from '../shared/categories'
 import { VIDEO_FOLDER, videoAt } from '../shared/video'
@@ -29,9 +29,20 @@ import { movedText, relinkText } from './dream-file'
 import { FILE_BATCH, type FileMode, type FileStay, inboxEntry, parsePlan, placesOf, planInBatches, redoPrompt, targetOf, type FilePlan } from '../shared/filing'
 import { DEFAULT_DREAM, type DreamSettings, filesOn, inDreamFolders, weekOn } from '../shared/dream-settings'
 import { entryHome, inboxFolders, isFolderNote, nativeVault, needsConfirm, type Role, roleOf, type RoleRow, roleTicked, rowOf } from '../shared/vault-roles'
-import { isEntryPage } from '../shared/wiki-entry'
+import { isDreamPage, isEntryPage } from '../shared/wiki-entry'
+import { parseWeek, type WeekLine, weekMarkdown, weekPrompt } from '../shared/dream-week'
+import { shortSay } from '../shared/dream-say'
+import { bodyStart, dupSay, firstBodyLine, lineAt, plainLine, sameSentences } from '../shared/dream-line'
 import { rolesAt } from './dream-roles'
+import { entrySectionOnTake, entryStep, type EntryStepOptions, type Held, hideHeld, releaseHeld, staleByTimeline } from './dream-entry'
+import { findClashes } from './dream-clash'
+import { DreamMeter } from './dream-log'
+import { whenAt } from './dream-when'
+import { rankTimelines, storeTimelines, thingsTonight, timelineId } from './dream-timeline'
+import { loadTimelines } from './dream-timeline-store'
 import { atomicWrite } from '@cn/atomic'
+import { dropExcluded, loadQueue, recordNight, saveQueue, UNSURE_FILE } from './dream-queue'
+import { nightOf } from './dream-ledger'
 import { promptNow, withCustom } from './personal'
 
 /** 梦游默认能动的：收件箱、阅读（微信读书同步的书摘 2026-11-18 起在这里）、剪藏、周记；设置 › 梦游 里能改 */
@@ -42,6 +53,8 @@ export const DUP_MAX = DEFAULT_DREAM.dupMax
 /** 一晚最多列几篇有失效链接的（一篇一条） */
 const BROKEN_MAX = 50
 const allowedDefault = (p: string) => inDreamFolders(DEFAULT_DREAM, p)
+/** 本机比出来的（不问 AI）那几条的「谁做的」 */
+export const LOCAL_BY = '本机比对'
 
 export type Ask = (system: string, prompt: string) => Promise<string>
 
@@ -72,8 +85,23 @@ export interface DreamOptions {
   judgeLine?: import('./dream-judge').JudgeLine
   /** 判断进度存哪（每个库一份）；不给不存（单元测试） */
   ledgerFile?: string
+  /** 这晚的日志（每次问 AI 一行：用途、模型、用时、结果条数）；不给不记（单元测试） */
+  logFile?: string
   /** 睡眠、退出时停下：判完的记着，下次接着 */
   signal?: AbortSignal
+  /**
+   * 跑到哪一步（task-k0v8u 首页梦游卡四步打勾）：0 读取、1 查找链接、2 检查冲突、3 写入梦游分支，给的是开始的那一步；
+   * info 是到这时已经知道的数（读完以后有读了几篇、几篇有改动，检查完冲突有几处），读完那一刻再报一次 0
+   */
+  onStep?: (n: number, info?: DreamStepInfo) => void
+  /** 「几篇有改动」从什么时候算：上一次梦游开始的时候；不给算最近 7 天 */
+  since?: Date
+}
+
+/** since 以来 rev 上的提交改过的笔记有几篇（只数 notes 里的） */
+async function changedNotes(dir: string, rev: string, since: Date, notes: ReadonlySet<string>): Promise<number> {
+  const out = await git.git(dir, ['log', rev, `--since=${since.toISOString()}`, '--format=', '--name-only', '--no-renames'])
+  return new Set(out.split('\n').filter((p) => notes.has(p))).size
 }
 
 /** 补双链、找重复：几千篇的库要算几分钟 */
@@ -97,6 +125,31 @@ const inProcess: Similar = {
 }
 
 const pad = (n: number) => String(n).padStart(2, '0')
+
+/** 这周（from 以后，毫秒）写的行：照 git blame 每行是哪次提交写的；空行、标题、属性、代码块不算，太短的不算；按时间先后，最多 150 行 */
+async function weekLines(wt: string, paths: string[], texts: ReadonlyMap<string, string>, from: number): Promise<WeekLine[]> {
+  const out: Omit<WeekLine, 'n'>[] = []
+  for (const p of paths) {
+    const lt = await git.lineTimes(wt, p)
+    if (!lt) continue
+    const fm = /^\uFEFF?---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/.exec(texts.get(p) ?? '')
+    const skip = fm ? fm[0].split('\n').length - 1 : 0
+    let fence = false
+    lt.lines.forEach((raw, i) => {
+      if (/^\s*(```|~~~)/.test(raw)) fence = !fence
+      const at = lt.at[i]!
+      if (i < skip || fence || at < from || /^\s*#{1,6}\s/.test(raw)) return
+      const text = plainLine(raw)
+      if ((text.match(/\p{Script=Han}/gu) ?? []).length < 4 && text.length < 12) return
+      const d = new Date(at)
+      out.push({ day: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, path: p, line: i + 1, text: text.length > 240 ? text.slice(0, 240) : text, when: at })
+    })
+  }
+  return out
+    .sort((a, b) => a.when - b.when || a.path.localeCompare(b.path) || a.line - b.line)
+    .slice(-150)
+    .map((l, k) => ({ ...l, n: k + 1 }))
+}
 
 /** ISO 周：2026-W46 */
 export function isoWeek(d: Date): string {
@@ -193,9 +246,15 @@ export async function runDream(o: DreamOptions): Promise<DreamReport> {
   let rows: RoleRow[] = []
   const allowed = (p: string) => !!roleTicked(rows, set.folders, p) || (!rowOf(rows, p) && inDreamFolders(set, p))
   const check = (m: string, ok?: ReadonlySet<string>) => commitChecked(wt, m, ok, allowed)
-  const { root, ask } = o
+  const { root } = o
+  // 每次问 AI 数一次、记一行日志（task-k0v8u 统计弹层）：梦游的那一家和判断的那一家各记各的模型
+  const meter = new DreamMeter(o.logFile)
+  const ask = meter.wrap(o.ask, o.by ?? 'AI')
+  const judgeAsk: JudgeAsk = meter.wrap(o.judge ?? ((s: string, p: string) => o.ask(s, p)), o.judgeBy ?? o.by ?? 'AI')
   const now = o.now ?? new Date()
-  const started = Date.now()
+  // 给了「现在」（测试模式 CN_DREAM_NOW）：报告的时间也照它，用时照真时间算
+  const t0 = Date.now()
+  const started = o.now ? o.now.getTime() : t0
 
   // 1. 用户没提交的改动先提交，梦游从一个干净的提交出发
   const pending = await git.status(root)
@@ -206,6 +265,7 @@ export async function runDream(o: DreamOptions): Promise<DreamReport> {
   })
 
   // 2. 新分支 + 临时检出
+  o.onStep?.(0)
   let branch = `dream/${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
   for (let n = 2; await branchExists(root, branch); n++) branch = `dream/${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${n}`
   await mkdir(o.scratch, { recursive: true })
@@ -215,8 +275,22 @@ export async function runDream(o: DreamOptions): Promise<DreamReport> {
   const report: DreamReport = { branch, base, baseCommit, started, finished: 0, trigger: o.trigger, items: [], notes: [], closed: false }
   /** 提交的顺序（cherry-pick 按这个顺序最不容易冲突） */
   const commitItems: DreamItem[] = []
+  /** 这晚 AI 那一句截短了几条、原话核对不上作废了几处（统计弹层） */
+  let cut = 0
+  let voided = 0
+  let skippedNotes = 0
+  let excludedClash = 0
+  let lineWhen: ReturnType<typeof whenAt> = whenAt(root, baseCommit, new Map())
   const add = (group: DreamGroup, it: Omit<DreamItem, 'id' | 'group' | 'state'>) => {
     const item: DreamItem = { id: newId(), group, state: 'pending', ...it }
+    // AI 的一句：一律在这里截到 20 字以内（task-k0v8u），截了的记一条
+    if (item.say !== undefined) {
+      const s = shortSay(item.say)
+      if (s) {
+        item.say = s.say
+        if (s.cut) cut++
+      } else delete item.say
+    }
     report.items.push(item)
     if (item.commit) commitItems.push(item)
     return item
@@ -230,6 +304,11 @@ export async function runDream(o: DreamOptions): Promise<DreamReport> {
     const files = notesAll.filter((f) => f.endsWith('.md'))
     const texts = new Map<string, string>()
     for (const f of files) texts.set(f, await readText(join(wt, f)))
+    // 首页梦游卡「读取 36 篇 · 9 篇有改动」：有改动的是上次梦游以来（没有上次算最近 7 天）提交里改过的笔记
+    report.scan = { read: files.length, changed: await changedNotes(wt, baseCommit, o.since ?? new Date(now.getTime() - 7 * 86400_000), new Set(files)) }
+    o.onStep?.(0, { ...report.scan })
+    // 每句话是哪天写的（task-k0v8u）：照出发的那次提交逐行查 git 历史，正文里自己写的时间优先
+    lineWhen = whenAt(wt, baseCommit, texts)
     const roles = await rolesAt(wt, allFiles, texts)
     rows = roles.rows
     ;(report as DreamReportInternal).roleRows = rows
@@ -244,11 +323,10 @@ export async function runDream(o: DreamOptions): Promise<DreamReport> {
         report.notes.push(`旧图片未移动：${(e as Error).message}`)
       }
     }
-    // 补双链补在这几种角色的文件夹里的笔记末尾：角色对应的分类勾着的（默认 收件箱、阅读、剪藏）；周记角色只放小结
-    const loose = files.filter((f) => {
-      const c = roleTicked(rows, set.folders, f)
-      return c && c !== '周记'
-    })
+    // 补双链补在这几种角色的文件夹里的笔记末尾：角色对应的分类勾着的（默认 收件箱、阅读、剪藏，日记跟着周记）；周记角色只放小结
+    const loose = files.filter((f) => roleTicked(rows, set.folders, f) && roleOf(rows, f) !== 'weekly')
+    // 不在可整理的文件夹里的几篇（统计弹层「跳过」）
+    skippedNotes = files.filter((f) => !allowed(f)).length
 
     // 3. 本周小结（新文件，和别的提交互不相干）
     const week = isoWeek(now)
@@ -261,23 +339,35 @@ export async function runDream(o: DreamOptions): Promise<DreamReport> {
         const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7))
         const commits = (await git.log(wt, 200)).filter((c) => Date.parse(c.date) >= monday.getTime())
         if (commits.length) {
-          const changed = [...new Set(commits.flatMap((c) => c.files.map((f) => f.path)))].filter((p) => p.endsWith('.md') && !isAppFile(p))
-          const list = changed
-            .slice(0, 30)
-            .map((p) => `路径：${p}\n内容：${texts.has(p) ? previewOf(texts.get(p)!, 200) : '（已删除或移走）'}`)
-            .join('\n\n')
-          const reply = (
-            await ask(
-              dreamSystem(),
-              `命令：本周小结\n周：${week}\n\n这周有 ${commits.length} 次提交，改到下面这些笔记。用三到五句话写一段本周小结：这周主要在做什么、定下了什么、还有什么没整理。只输出这段话。\n\n${list}`,
-            )
-          ).trim()
-          if (reply) {
+          // task-k0v8u：每天写的几句原话（AI 按编号挑、软件逐字核对），加 AI 一句；这周改过的行照 git blame（每行是哪次提交写的）
+          const changed = [...new Set(commits.flatMap((c) => c.files.map((f) => f.path)))].filter((p) => p.endsWith('.md') && !isAppFile(p) && texts.has(p) && !p.startsWith(weekDir + '/') && !isDreamPage(texts.get(p)))
+          const lines = await weekLines(wt, changed, texts, monday.getTime())
+          const reply = lines.length ? await ask(dreamSystem(), weekPrompt(week, lines)) : ''
+          const draft = reply.trim() ? parseWeek(reply, lines) : null
+          if (reply.trim() && !draft) report.notes.push('本周小结没写成：AI 引的原话和这周的行对不上')
+          if (draft) {
+            cut += draft.cut ? 1 : 0
+            voided += draft.voided
+          }
+          if (draft) {
+            const created = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+            const by = o.by ?? ''
             await mkdir(join(wt, weekDir), { recursive: true })
-            await atomicWrite(join(wt, weekPath), `---\nby: 梦游\ncreated: ${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}\n---\n# ${week} 小结\n\n${reply}\n`)
+            await atomicWrite(join(wt, weekPath), weekMarkdown(weekPath, { week, created, say: draft.say, by, days: draft.days }))
             await git.git(wt, ['add', '--', weekPath])
             const c = await check(`梦游：写了本周小结 ${weekPath}`)
-            add('week', { title: `${weekDir.split('/').pop()} ${week}`, sub: `新文件 ${weekPath}`, why: '梦游按这周的提交写的，收下前可以改；你写的正文不会动', commit: c, files: [weekPath], changes: [{ path: weekPath, text: `新建 ${weekPath}` }] })
+            const n = draft.days.reduce((k, d) => k + d.quotes.length, 0)
+            add('week', {
+              title: `${weekDir.split('/').pop()} ${week}`,
+              sub: `${n} 处引用 · 新建`,
+              why: '这周每天写的几句原话，已由应用逐字核对；收下前可修改，你写的正文不会更改',
+              say: draft.say,
+              ...(by ? { by } : {}),
+              commit: c,
+              files: [weekPath],
+              changes: [{ path: weekPath, text: `新建 ${weekPath}` }],
+              week: { days: draft.days },
+            })
           }
         }
       } catch (e) {
@@ -285,6 +375,7 @@ export async function runDream(o: DreamOptions): Promise<DreamReport> {
       }
     }
 
+    o.onStep?.(1, { ...report.scan })
     // 4. 补双链（task-h7oy8 新底层，dream-links.ts）：三路找候选、AI 一篇一问判、原话核对、过线才提；拿不准的单列一组，
     // 已有的「相关：」一起复查。判过的记在进度里，一晚问到上限就停，剩下的下一晚接着
     let aiDups: DreamItem[] = []
@@ -299,7 +390,7 @@ export async function runDream(o: DreamOptions): Promise<DreamReport> {
           stripped: stripShared(texts),
           loose,
           set,
-          ask: o.judge ?? ((s, p) => ask(s, p)),
+          ask: judgeAsk,
           by: o.judgeBy ?? o.by ?? 'AI',
           ...(o.judgeLine ? { line: o.judgeLine } : {}),
           ...(o.ledgerFile ? { ledgerFile: o.ledgerFile } : {}),
@@ -320,6 +411,41 @@ export async function runDream(o: DreamOptions): Promise<DreamReport> {
         report.notes.push(`Wiki 链接这一步没做成：${(e as Error).message}`)
       }
     }
+    // 4b. 词条页（task-k0v8u，dream-entry.ts）：建议的那几个起草好、写在分支上（报告里的预览就是建出来的样子，收下才建）；
+    // 链回的几处判好、收下词条以后才出现；库里梦游建的词条页查一遍已过时，旧写法给新写法
+    /** 词条页那几样的参数：第 7 步排完时间线再用一次（被后来的说法替代的标已过时） */
+    let entryOpts: EntryStepOptions | null = null
+    if (set.steps.link) {
+      const held: Held = {}
+      try {
+        await entryStep((entryOpts = {
+          wt,
+          texts,
+          report,
+          ask: o.judge ?? ((s, p) => ask(s, p)),
+          by: o.judgeBy ?? o.by ?? 'AI',
+          ...(o.judgeLine ? { pass: o.judgeLine.pass } : {}),
+          roles: { rows, ...(report.roles ? { guessed: report.roles.guessed } : {}) },
+          commit: (m, ok) => check(m, ok),
+          add,
+          hold: (id, it) => {
+            ;(held[id] ??= []).push(it)
+            commitItems.push(it)
+          },
+          committed: (it) => commitItems.push(it),
+          count: (c) => {
+            cut += c.cut ?? 0
+            voided += c.voided ?? 0
+          },
+          notes: report.notes,
+          now,
+        }))
+      } catch (e) {
+        if (o.signal?.aborted) throw e
+        report.notes.push(`词条页这一步没做成：${(e as Error).message}`)
+      }
+      if (Object.keys(held).length) (report as DreamReportInternal).held = held
+    }
     if (set.steps.link && loose.length) {
       const got = await judgeLinks({
         wikiPairs,
@@ -328,7 +454,7 @@ export async function runDream(o: DreamOptions): Promise<DreamReport> {
         texts,
         loose,
         set,
-        ask: o.judge ?? ((s, p) => ask(s, p)),
+        ask: judgeAsk,
         by: o.judgeBy ?? o.by ?? 'AI',
         ...(similar.ranked ? { ranked: similar.ranked } : {}),
         ...(similar.related ? { related: similar.related } : {}),
@@ -346,17 +472,54 @@ export async function runDream(o: DreamOptions): Promise<DreamReport> {
       aiDups = got.dups
     }
 
+    o.onStep?.(2, { ...report.scan })
+    // 4b. 检查冲突（task-k0v8u）：同一件事先后写了不一样的说法、旧说法有一处没跟着改；只提醒，没有提交。
+    // 整个库都读（不改字，不受「能动哪些文件夹」管）；判的是设置 › 梦游「AI 判断」那一家
+    if (set.steps.clash) {
+      try {
+        const got = await findClashes({
+          wt,
+          rev: baseCommit,
+          texts,
+          now,
+          max: set.clashMax,
+          ask: judgeAsk,
+          by: o.judgeBy ?? o.by ?? 'AI',
+          ...(o.ledgerFile ? { ledgerFile: o.ledgerFile } : {}),
+          ...(similar.wiki ? { find: similar.wiki } : {}),
+          ...(similar.passages ? { vec: similar.passages } : {}),
+          ...(o.signal ? { signal: o.signal } : {}),
+          when: lineWhen.when,
+          notes: report.notes,
+        })
+        for (const it of got.items) add('clash', it)
+        voided += got.stats.voided
+        excludedClash += got.stats.excluded
+      } catch (e) {
+        if (o.signal?.aborted) throw e
+        report.notes.push(`检查冲突这一步没做成：${(e as Error).message}`)
+      }
+    }
+
     // 5. 可能重复：只提醒，不改文件，没有提交；最像的 dupMax 对
     const dups = set.steps.dup ? (await similar.duplicates([...texts].map(([id, text]) => ({ id, text })))).sort((a, b) => b.score - a.score) : []
     // 字面重复的那对以本机比出来的为准；AI 认出的（换了语言、换了说法的）补在后面，一共最多 dupMax 对
     const literalKey = new Set(dups.map((d) => [d.a, d.b].sort().join('\0')))
     const ai = set.steps.dup ? aiDups.filter((i) => !literalKey.has([...i.files].sort().join('\0'))) : []
     const all = dups.length + ai.length
-    for (const d of dups.slice(0, set.dupMax)) {
+    for (const raw of dups.slice(0, set.dupMax)) {
+      // 收件箱里那篇放前面（「巴塞罗那三日 ≈ 巴塞罗那三日攻略」：新记的那篇和库里已有的那篇比）
+      const inboxOf = (p: string) => inboxFolders(rows).some((f) => p.startsWith(f + '/'))
+      const d = inboxOf(raw.b) && !inboxOf(raw.a) ? { ...raw, a: raw.b, b: raw.a } : raw
+      // 一样的几句、各自多出来的（task-k0v8u，本机逐句比，不问 AI）
+      const same = sameSentences(texts.get(d.a) ?? '', texts.get(d.b) ?? '')
       add('dup', {
         title: `${titleOf(d.a)} + ${titleOf(d.b)}`,
         sub: `相似度 ${Math.round(d.score * 100)}%`,
         why: `${d.why}。不删除也不修改任何一篇，由你决定保留哪篇`,
+        say: dupSay(same),
+        by: LOCAL_BY,
+        dup: same,
         commit: null,
         files: [d.a, d.b],
       })
@@ -389,6 +552,7 @@ export async function runDream(o: DreamOptions): Promise<DreamReport> {
     // 5b. 可视化：今天卡得最久的几处（挪动之前做，挂的是笔记现在的路径）。例外：挂在课程里读 PDF 的笔记上，提交前核对只动了那两个文件
     if (set.steps.viz) for (const it of await makeDreamViz({ wt, texts, ask, now, max: set.vizMax, notes: report.notes, commit: check, ...(o.by ? { by: o.by } : {}) })) add('viz', it)
 
+    o.onStep?.(3, { ...report.scan, clashes: report.items.filter((i) => i.group === 'clash').length })
     // 6. 归类和改名（挪动放最后：前面补双链改的是挪动前的路径）。两个开关各管一样：只挪不改名、只在原处改名
     const mode: FileMode | null = !filesOn(set) ? null : set.steps.file && set.steps.rename ? 'both' : set.steps.file ? 'move' : 'rename'
     // 来源是所有收件箱角色的文件夹（00-Inbox、Inbox、收件箱）。收件箱/待办.md 是画布今日和左边「待办」格的收件箱（task-pd1d1）、
@@ -425,7 +589,8 @@ export async function runDream(o: DreamOptions): Promise<DreamReport> {
         })
         for (const plan of plans) {
           const it = await fileOne(wt, plan, texts, allowed)
-          add('file', it)
+          // 去处、新名字是梦游那一家 AI 定的：中间 AI 一句右边写它的模型
+          add('file', { ...it, ...(o.by ? { by: o.by } : {}) })
         }
         report.stay = inboxAll.length - plans.length
         if (stays.length) report.stayWhy = stays
@@ -433,20 +598,121 @@ export async function runDream(o: DreamOptions): Promise<DreamReport> {
         report.notes.push(`收件箱没归类：${(e as Error).message}`)
       }
     }
+
+    // 7. 时间线（task-k0v8u，用户定「每晚梦游时排好存起来」）：这晚的冲突、建议的词条、已有时间线里句子改过的那几件各排一条，
+    // 存进库里 .canvas-notes/梦游/时间线.json，一次提交；冲突那条记下它的时间线
+    try {
+      const existing = await loadTimelines(root)
+      const things = thingsTonight(report.items, existing, texts)
+      const got = await rankTimelines(things, {
+        wt,
+        existing,
+        ...(o.ledgerFile ? { ledgerFile: o.ledgerFile } : {}),
+        texts,
+        now,
+        ask: judgeAsk,
+        ...(similar.wiki ? { find: similar.wiki } : {}),
+        ...(similar.passages ? { vec: similar.passages } : {}),
+        ...(o.signal ? { signal: o.signal } : {}),
+        when: lineWhen.when,
+        notes: report.notes,
+      })
+      await storeTimelines(root, got.timelines, `梦游：排好时间线（${got.timelines.map((t) => t.name).join('、')}）`)
+      for (const it of report.items) {
+        if (!it.clash) continue
+        const t = [...got.timelines, ...existing].find((x) => x.id === timelineId(it.clash!.topic))
+        if (t) it.clash.timeline = t.id
+      }
+      // 词条页里被时间线上后来的说法替代了的那几句：标已过时（task-k0v8u，不多问 AI）
+      if (entryOpts) await staleByTimeline(entryOpts, [...got.timelines, ...existing.filter((x) => !got.timelines.some((y) => y.id === x.id))])
+    } catch (e) {
+      if (o.signal?.aborted) throw e
+      report.notes.push(`时间线没排成：${(e as Error).message}`)
+    }
   } catch (e) {
     await closeDream(root, report, wt).catch(() => undefined)
     throw e
   }
 
+  // 待定一晚列多少（用户 11-27 晚定）：每篇最多 1 条、一晚最多 5 条，把握高的在前；扣着的词条链回一起算。
+  // 没列上的排到下一晚（用户 12-13 定，dream-queue.ts）：连着 3 晚没列上的记进「已排除」，已排除的不再列
+  const held = (report as DreamReportInternal).held
+  const queue = await loadQueue(root)
+  const queueWas = JSON.stringify(queue)
+  dropExcluded(queue, report.items, held)
+  const unsurePool = [...report.items, ...Object.values(held ?? {}).flat()].filter((i) => i.group === 'unsure')
+  capUnsure(report.items, held)
+  const listed = new Set([...report.items, ...Object.values(held ?? {}).flat()].filter((i) => i.group === 'unsure'))
+  const queued = recordNight(queue, unsurePool, listed, nightOf(now), Date.now())
+  // 没有待定、账没变的晚上不写；写了和时间线一样单独一次提交（工作区照旧干净，收下、撤回不夹带它）
+  if (JSON.stringify(queue) !== queueWas) {
+    await saveQueue(root, queue)
+    await git.commitPaths(root, [UNSURE_FILE], queued.waiting ? `梦游：${queued.waiting} 条待定排到下一晚` : '梦游：记下这晚列过的待定')
+  }
+  const unsureLeft = queued.waiting
+
   // 列表按设计稿分组：归类和改名、双链、重复、小结；cherry-pick 按提交顺序
-  const order: DreamGroup[] = ['attach', 'file', 'viz', 'link', 'unsure', 'recheck', 'alias', 'entry', 'dup', 'broken', 'week']
+  const order: DreamGroup[] = ['clash', 'attach', 'file', 'viz', 'link', 'unsure', 'recheck', 'alias', 'entry', 'dup', 'broken', 'week']
   report.items.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group))
-  report.finished = Date.now()
+  report.finished = started + (Date.now() - t0)
+  // 统计弹层（task-k0v8u）：问 AI 几次（按模型）、用时、已排除几对、引用校验失败几处、跳过几篇、说明截短几条
+  report.stats = {
+    calls: meter.calls,
+    byModel: meter.byModel(),
+    ms: report.finished - started,
+    excluded: (report.judge?.skipped ?? 0) + (report.wiki?.skipped ?? 0) + excludedClash + queued.excluded,
+    voided: voided + (report.judge?.voided ?? 0) + (report.wiki?.voided ?? 0),
+    skipped: skippedNotes,
+    cut,
+    unsureLeft,
+  }
+  await meter.flush()
+  if (o.logFile) (report as DreamReportInternal).logFile = o.logFile
   ;(report as DreamReportInternal).worktree = wt
   ;(report as DreamReportInternal).commitOrder = commitItems.map((i) => i.id)
   ;(report as DreamReportInternal).tip = await head(wt)
   await closeIfDone(root, report)
   return report
+}
+
+/** 待定每篇最多几条、一晚最多几条（用户 11-27 晚定） */
+export const UNSURE_PER_NOTE = 1
+export const UNSURE_MAX = 5
+
+/**
+ * 待定的上限：补双链判断、Wiki 化（报告里的）和词条链回（held，收下词条才出来）三路合起来按把握从高到低排，
+ * 每篇（A 那篇）留 UNSURE_PER_NOTE 条、一共 UNSURE_MAX 条，别的拿掉（报告里的照把握排好）。返回拿掉了几条（统计「待定排到下一晚」）。
+ * 拿掉的那几条在梦游分支上的提交照旧留着，不收下就不进正文（和丢掉一样）；判过的结果在梦游进度里，下一晚照记账重算
+ */
+export function capUnsure(items: DreamItem[], held?: Record<string, DreamItem[]>): number {
+  const pool = [...items.filter((i) => i.group === 'unsure'), ...Object.values(held ?? {}).flat().filter((i) => i.group === 'unsure')]
+  const noteOf = (i: DreamItem) => i.judged?.a.path ?? i.own?.path ?? i.files[0] ?? ''
+  const conf = (i: DreamItem) => i.judged?.confidence ?? 0
+  const ranked = pool.map((it, k) => ({ it, k })).sort((a, b) => conf(b.it) - conf(a.it) || a.k - b.k)
+  const keep = new Set<DreamItem>()
+  const per = new Map<string, number>()
+  for (const { it } of ranked) {
+    if (keep.size >= UNSURE_MAX) break
+    const n = per.get(noteOf(it)) ?? 0
+    if (n >= UNSURE_PER_NOTE) continue
+    per.set(noteOf(it), n + 1)
+    keep.add(it)
+  }
+  // 报告里的：拿掉没留下的，留下的照把握排（放回原来待定那几格的位置）
+  const slots = items.map((i, k) => (i.group === 'unsure' ? k : -1)).filter((k) => k >= 0)
+  const kept = ranked.map((x) => x.it).filter((i) => keep.has(i) && items.includes(i))
+  const out: DreamItem[] = []
+  let s = 0
+  items.forEach((i, k) => {
+    if (i.group !== 'unsure') out.push(i)
+    else if (slots[s++] === k && kept.length) out.push(kept.shift()!)
+  })
+  items.splice(0, items.length, ...out)
+  for (const list of Object.values(held ?? {})) {
+    const next = list.filter((i) => i.group !== 'unsure' || keep.has(i))
+    list.splice(0, list.length, ...next)
+  }
+  return pool.length - keep.size
 }
 
 /** 存盘用的报告多三项：临时检出在哪、提交顺序、分支最后一次提交（分支删了也能接着重做） */
@@ -456,6 +722,10 @@ export interface DreamReportInternal extends DreamReport {
   worktree?: string
   commitOrder?: string[]
   tip?: string
+  /** 收下词条以后才出现的链回（dream-entry.ts，task-k0v8u） */
+  held?: Held
+  /** 这晚的日志文件（统计弹层「查看日志」显示它） */
+  logFile?: string
 }
 
 /** 还有没处理的提交吗 */
@@ -665,6 +935,8 @@ export async function takeMany(root: string, r: DreamReport, ids: string[]): Pro
             delete it.conflict
             // Wiki 链接链到的那一段：B 里还没有块编号（加它的那一条没收）就补上
             if (it.wiki?.blocks.length && (await head(root)) !== before) await ensureBlocks(root, it)
+            // 链到词条页的一句：那个词条页多一节（task-k0v8u）
+            if (it.target?.entry && (await head(root)) !== before) await entrySectionOnTake(root, it)
             ok.push(it)
             continue
           }
@@ -690,6 +962,8 @@ export async function takeMany(root: string, r: DreamReport, ids: string[]): Pro
       i.state = 'taken'
       if (i.commit && hash) i.taken = hash
     }
+    // 收下了词条：链回的那几条这时才出现（task-k0v8u）
+    releaseHeld(r, ok)
     return hash
   } finally {
     await closeIfDone(root, r)
@@ -737,7 +1011,11 @@ export async function undo(root: string, r: DreamReport, ids: string[], taken?: 
   for (const i of items) {
     i.state = 'pending'
     delete i.taken
+    // 冲突里编辑过的那句撤回了（那次提交连时间线一起 revert）
+    if (i.clash) delete i.clash.fixed
   }
+  // 撤回了词条：还没处理的链回收起来（task-k0v8u）
+  hideHeld(r, items)
   return hash
 }
 
@@ -761,7 +1039,7 @@ async function goneSince(root: string, taken: string, items: DreamItem[]): Promi
     // 再看那次以后新出现的文件里，有没有一篇把原来那篇的字几乎都留着（同内容或改名时加了几句）
     if (!now) now = await grewInto(root, taken, i.move.to)
     const was = titleOf(i.move.to)
-    // 短到底栏一行放得下（960 宽）；怎么办交给提示后面的「在历史里看」
+    // 短到底栏一行放得下（960 宽）；怎么办交给提示后面的「在历史中查看」
     if (!now) return `无法撤销：「${was}」收下后已被删除，未做任何更改`
     // 最外层写库名（CN-106）
     const where = titleOf(now) === was ? `已移到${now.includes('/') ? now.slice(0, now.lastIndexOf('/')) : basename(root)}` : `已重命名为「${titleOf(now)}」`
@@ -970,8 +1248,13 @@ async function fileOne(wt: string, plan: FilePlan, texts: Map<string, string>, a
   const now = titleOf(moved.to)
   const c = await commitChecked(wt, stays ? `梦游：「${was}」重命名为「${now}」` : `梦游：「${was}」移到 ${plan.folder}${renamed ? `，重命名为「${now}」` : ''}`, moved.ok, allowed)
   const t = texts.get(plan.path)
+  // task-k0v8u：你的原句是开头第一行正文；AI 的一句（没给照 why）
+  const lines = (t ?? '').split('\n')
+  const first = t === undefined ? -1 : firstBodyLine(lines, bodyStart(t))
   return {
     title: now,
+    ...(plan.say || plan.why ? { say: plan.say || plan.why } : {}),
+    ...(first >= 0 ? { own: lineAt(plan.path, lines, first) } : {}),
     // 新建的那一层标出来（课程、项目下面新开一门课、一个项目）
     sub: stays ? `重命名 · 原名「${was}」` : `从收件箱移来 · 原名「${was}」${plan.fresh ? ' · 新建文件夹' : ''}`,
     why: (plan.why || (stays ? 'AI 读了内容，起了个一看就懂的名字' : t ? `AI 读了内容，移到「${plan.folder}」` : `按文件名移到「${plan.folder}」`)),

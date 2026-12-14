@@ -317,7 +317,7 @@ test('不是课程网页只说原因；设置整页五页各打开一次、改�
   }
 })
 
-test('课程笔记的关键画面整张显示（课件标题不被 220 高裁掉）；同一篇里别的图、别的笔记里说明是时间的图照旧裁到 220；文件不改', async () => {
+test('课程笔记的关键画面整张显示、不限高；同一篇里别的图、别的笔记里说明是时间的图照普通图（原比例、最高 400）；文件不改', async () => {
   const note = '课程/C/Week 1/01 Welcome.md'
   const course = ['---', 'type: course-note', 'course: "C"', 'course-item: coursera:c:a', '---', '# Welcome', '', '## [00:05](https://x/a) Start', '', '![00:05](../../../附件/视频/a/00-05.png)', '', '一句话。', '', '![](../../../附件/视频/a/other.png)', ''].join('\n')
   const plain = ['# 别的笔记', '', '![00:05](附件/视频/a/00-05.png)', ''].join('\n')
@@ -337,16 +337,19 @@ test('课程笔记的关键画面整张显示（课件标题不被 220 高裁掉
     // 整张：显示的高宽比就是原图的 720 / 1280
     expect(await ratio(key)).toBe(0.56)
     expect((await key.boundingBox())!.height).toBeGreaterThan(220)
-    // 同一篇里说明不是时间的那张：照旧最高 220
+    // 关键画面不受普通图的最高 400 管
+    expect(await key.evaluate((el) => getComputedStyle(el).maxHeight)).toBe('none')
+    // 同一篇里说明不是时间的那张：普通图，原比例、最高 400
     const other = pane(page).locator('.cm-image img[src*="other.png"]')
     await expect(other).not.toHaveClass(/\bkeyframe\b/)
-    expect((await other.boundingBox())!.height).toBeLessThanOrEqual(220.5)
-    // 不是课程笔记，说明也是时间：照旧最高 220
+    expect(await other.evaluate((el) => getComputedStyle(el).maxHeight)).toBe('400px')
+    expect(await ratio(other)).toBe(0.56)
+    // 不是课程笔记，说明也是时间：普通图
     await openNote(page, '别的笔记')
     const notCourse = pane(page).locator('.cm-image img[alt="00:05"]')
     await expect(notCourse).toBeVisible()
     await expect(notCourse).not.toHaveClass(/\bkeyframe\b/)
-    expect((await notCourse.boundingBox())!.height).toBeLessThanOrEqual(220.5)
+    expect(await notCourse.evaluate((el) => getComputedStyle(el).maxHeight)).toBe('400px')
     // 只是显示：文件一字不改
     expect(readFileSync(join(vault, note), 'utf8')).toBe(course)
   } finally {

@@ -15,7 +15,6 @@ export const AI_NOTE_CHAT: Table = {
   这篇本身: 'This note itself',
   选的: 'Picked',
   选着的: 'Current',
-  收件箱新建一篇: 'New note in Inbox',
   '搜索笔记…': 'Find a note…',
   '搜索笔记': 'Find a note',
   '输入名称搜索笔记': 'Type a name to find a note',

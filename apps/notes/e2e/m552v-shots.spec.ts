@@ -86,7 +86,7 @@ for (const [skin, frame] of LOOKS) {
       await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 887))
       const card = page.getByTestId('dream-card')
       await card.getByRole('button', { name: '立即梦游' }).click()
-      await expect(card.locator('h3')).toContainText('等你过目', { timeout: 60_000 })
+      await expect(card.getByTestId('dream-card-left')).toContainText('条待处理', { timeout: 60_000 })
       await card.getByRole('button', { name: '查看报告' }).click()
       const panel = page.getByRole('complementary', { name: '梦游报告' })
       const item = (t: string) => panel.getByTestId('dream-item').filter({ hasText: t })
@@ -117,7 +117,7 @@ for (const [skin, frame] of LOOKS) {
       await shot(run, `07-viz-unified-${tag}`)
       await measure(page, `07-viz-unified-${tag}`)
       await acts(page).getByRole('tab', { name: '并排' }).click()
-      // ⑦ 收下可视化：0.7 秒后往下走一条（补双链），底部提示带撤回、在历史里看
+      // ⑦ 收下可视化：0.7 秒后往下走一条（补双链），底部提示带撤回、在历史中查看
       await t.getByRole('button', { name: '收下', exact: true }).click()
       await expect(t.getByTestId('dream-k')).toHaveText('补上的双链 · 第 5 条，共 7 条', { timeout: 4000 })
       await shot(run, `08-after-take-${tag}`)
@@ -170,7 +170,7 @@ test('对照图：1024 × 768 · 天青 · B（中间窄于 900：自动合一�
     await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1024, 768))
     const card = page.getByTestId('dream-card')
     await card.getByRole('button', { name: '立即梦游' }).click()
-    await expect(card.locator('h3')).toContainText('等你过目', { timeout: 60_000 })
+    await expect(card.getByTestId('dream-card-left')).toContainText('条待处理', { timeout: 60_000 })
     await card.getByRole('button', { name: '查看报告' }).click()
     const panel = page.getByRole('complementary', { name: '梦游报告' })
     await panel.getByTestId('dream-item').filter({ hasText: '原名「极光」' }).click()

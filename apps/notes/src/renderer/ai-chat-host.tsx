@@ -28,6 +28,7 @@ import type { AiCmd } from '../shared/ai-cmds'
 import { useAiCmds } from './commands/store'
 import { useCmds } from './search/cmd-store'
 import { openRepliesSettings, sayOf } from './replies/store'
+import { renderAsk } from '@cn/format'
 import { AnswerRow } from './answer-row'
 import type { ReplyPlace } from '../shared/replies'
 import { useT } from './i18n'
@@ -99,6 +100,8 @@ function SideRow(o: SideAnswerRow) {
     <AnswerRow
       md={o.md}
       {...(o.link ? { chatKey: o.link.key, msg: o.link.msg } : {})}
+      // 插进文档带上旁支里问的那句（task-ryaxt）：和记笔记一个写法（renderAsk），块头链回旁支挂着的那条回答
+      {...(o.link && o.question.trim() ? { ask: (note: string) => Promise.resolve({ md: renderAsk({ key: o.link!.key, msg: o.link!.msg, q: o.question, a: o.md }, note) }) } : {})}
       last
       keepLabels
       host={{ place: (o.place ?? 'chat') as ReplyPlace, busy: o.busy, send: o.send, vars: () => ({ question: o.question }) }}

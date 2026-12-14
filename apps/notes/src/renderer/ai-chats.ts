@@ -14,6 +14,7 @@ import { type EngineId, PARALLEL_DEFAULT } from '../shared/agent'
 import { t } from '../shared/i18n'
 import { ipcOn } from './crash/ipc'
 import { midSeen } from '@cn/ai-chat/mid'
+import { frameNotify } from './frame-notify'
 
 /** 存下来的部分 + 只在这次打开时有的（还在生成、按钮） */
 export type Msg = StoredMsg & {
@@ -46,10 +47,11 @@ interface Chat {
 const chats = new Map<string, Chat>()
 const subs = new Set<() => void>()
 let version = 0
-const emit = () => {
+/** 出字时（patch 带 emitSoon）一帧只通知一次，别的改动马上通知（frame-notify.ts，task-b1xpz） */
+const { now: emit, soon: emitSoon } = frameNotify(() => {
   version++
   for (const s of subs) s()
-}
+})
 
 const EMPTY: Chat = { label: '', msgs: [], loaded: false, sides: [] }
 export const chatOf = (key: string): Chat => chats.get(key) ?? EMPTY
@@ -109,25 +111,25 @@ async function load(place: Place) {
   }
 }
 
-/** 改这个地方的消息（改完 300 毫秒后存回去） */
-export function update(key: string, f: (msgs: Msg[]) => Msg[], label?: string) {
+/** 改这个地方的消息（改完 300 毫秒后存回去）；tell：怎么通知界面（出字时一帧一次） */
+export function update(key: string, f: (msgs: Msg[]) => Msg[], label?: string, tell: () => void = emit) {
   const c = chats.get(key) ?? { label: label ?? key, msgs: [], loaded: false, sides: [] }
   chats.set(key, { ...c, ...(label ? { label } : {}), msgs: f(c.msgs) })
-  emit()
+  tell()
   save(key)
 }
 
-/** 改一条消息：不管它在哪个地方的对话里、在主对话还是旁支里（消息编号全软件不重） */
-export function patch(id: number, p: Partial<Msg> | ((m: Msg) => Msg)) {
+/** 改一条消息：不管它在哪个地方的对话里、在主对话还是旁支里（消息编号全软件不重）；tell 同 update */
+export function patch(id: number, p: Partial<Msg> | ((m: Msg) => Msg), tell: () => void = emit) {
   const put = (m: Msg) => (m.id === id && m.role === 'ai' ? (typeof p === 'function' ? p(m) : { ...m, ...p }) : m)
   for (const [key, c] of chats) {
     if (c.msgs.some((m) => m.id === id && m.role === 'ai')) {
-      update(key, (msgs) => msgs.map(put))
+      update(key, (msgs) => msgs.map(put), undefined, tell)
       return
     }
     const side = c.sides.find((s) => s.msgs.some((m) => m.id === id && m.role === 'ai'))
     if (side) {
-      updateSides(key, (all) => all.map((s) => (s === side ? { ...s, msgs: s.msgs.map(put) } : s)))
+      updateSides(key, (all) => all.map((s) => (s === side ? { ...s, msgs: s.msgs.map(put) } : s)), tell)
       return
     }
   }
@@ -166,11 +168,11 @@ function listen() {
       const i = steps.findIndex((s) => s.id === e.id)
       // 读过的文件（task-3e53q）：开始和做完各报一次，有一次报了就留着
       const paths = e.paths ?? steps[i]?.paths
-      const step: ToolStep = { id: e.id, label: e.label, ...(e.code ? { code: e.code } : {}), status: e.status, ...(e.risk ? { risk: e.risk } : {}), ...(e.detail ? { detail: e.detail } : {}), ...(paths?.length ? { paths } : {}) }
+      const step: ToolStep = { id: e.id, label: e.label, ...(e.code ? { code: e.code } : {}), status: e.status, ...(e.risk ? { risk: e.risk } : {}), ...(e.detail ? { detail: e.detail } : {}), ...(paths?.length ? { paths } : {}), ...(e.edit || steps[i]?.edit ? { edit: true as const } : {}) }
       if (i === -1) steps.push(step)
       else steps[i] = step
       return { ...m, steps }
-    })
+    }, emitSoon)
   })
 }
 
@@ -433,10 +435,10 @@ export function setLooking(key: string | null) {
 // ---------- 旁支（task-4edsc，方向 A「就地展开」）：跟着这个地方的对话存；开着哪一条、刚收起哪一条只在这次打开时有 ----------
 
 /** 改这个地方的旁支（300 毫秒后和对话一起存回去） */
-export function updateSides(key: string, f: (sides: Side[]) => Side[]) {
+export function updateSides(key: string, f: (sides: Side[]) => Side[], tell: () => void = emit) {
   const c = chats.get(key) ?? { label: key, msgs: [], loaded: false, sides: [] }
   chats.set(key, { ...c, sides: f(c.sides) })
-  emit()
+  tell()
   save(key)
 }
 

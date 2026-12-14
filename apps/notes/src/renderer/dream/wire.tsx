@@ -9,6 +9,8 @@ import type { DreamItem, DreamReport } from '../../shared/api'
 import type { DiffSource } from '../../shared/diff'
 import { displayOrder } from '../../shared/dream-order'
 import { titleOf } from '../../shared/layout'
+import { rowTitle } from '../../shared/dream-rows'
+import { t } from '../../shared/i18n'
 import { DiffTab } from '../diff/DiffTab'
 import { NoteDoc } from '../note-doc'
 import { DreamTab } from './DreamTab'
@@ -21,8 +23,8 @@ const short = (s: string, n = 16) => (s.length > n ? s.slice(0, n) + '…' : s)
 const openOnBranch = (o: { openHtml(path: string, branch: boolean): void; openDiff(src: DiffSource, title: string): void }, path: string, rev: string | undefined) =>
   /\.html?$/i.test(path) ? o.openHtml(path, true) : rev && o.openDiff({ kind: 'version', hash: rev, path }, `${titleOf(path)} · 梦游分支上的`)
 
-/** 梦游对照标签的名字：「梦游 · 极光 2」 */
-export const dreamTabTitle = (it: DreamItem) => `梦游 · ${short(it.title)}`
+/** 梦游报告那一条的标签名：「梦游 · 小论文计划」（同左栏那一行的标题） */
+export const dreamTabTitle = (it: DreamItem) => t('梦游 · {title}', { title: short(rowTitle(it)) })
 
 export function useDreamWiring(o: {
   report: DreamReport | null
@@ -56,7 +58,7 @@ export function useDreamWiring(o: {
           await NoteDoc.saveAll()
           const u = await window.cn.dreamUndo({ ids: [it.id], ...(it.state === 'taken' && it.taken ? { taken: it.taken } : {}) })
           ref.current.setReport(u.report)
-          ref.current.notice('已撤销，此条已恢复为待处理')
+          ref.current.notice(t('已撤销'))
           ref.current.refresh()
           openDream(it.id)
           return u.report
@@ -109,6 +111,8 @@ export function CompareTab(props: {
   /** 左栏换到梦游报告 */
   onShowReport(): void
   onNotice(text: string): void
+  /** 归类那条「跟 AI 说」 */
+  onAsk?(ids: string[], label: string): void
 }) {
   const { src } = props
   const hist = src.kind === 'commit' ? itemOfCommit(props.report, src.hash, src.focus) : undefined
@@ -126,6 +130,7 @@ export function CompareTab(props: {
       onFocus={(p) => props.openDiff({ ...src, focus: p } as DiffSource, props.title)}
       onShowInReport={(id) => (props.onShowReport(), openDream(id))}
       onNotice={props.onNotice}
+      {...(props.onAsk ? { onAsk: props.onAsk } : {})}
     />
   )
 }

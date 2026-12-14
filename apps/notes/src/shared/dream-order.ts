@@ -4,14 +4,17 @@
  */
 import type { DreamItem, DreamReport } from './api'
 import { fileGroups } from './dream-preview'
+import { ORDER } from './dream-rows'
 
-/** 左栏里从上到下的先后：归类和改名按去处分的小组（fileGroups）在最上面，再是别的几组（报告里的先后：附件、可视化、补上的双链、可能重复、本周小结） */
+/**
+ * 左栏里从上到下的先后（task-k0v8u 照收件箱排）：按组（dream-rows.ts 的 ORDER：冲突、词条、双链、归类……待定），
+ * 归类那一组里照去处分的小组（fileGroups）排，没有 move 的（老报告）跟在后面；别的组照报告里的先后
+ */
 export function displayOrder(items: readonly DreamItem[]): DreamItem[] {
   const files = fileGroups([...items]).flatMap((g) => g.items)
   const filed = new Set(files.map((i) => i.id))
-  // 归类那几条里没有 move 的（老报告）也排在归类组里，跟在小组后面
   const loose = items.filter((i) => i.group === 'file' && !filed.has(i.id))
-  return [...files, ...loose, ...items.filter((i) => i.group !== 'file')]
+  return ORDER.flatMap((g) => (g === 'file' ? [...files, ...loose] : items.filter((i) => i.group === g)))
 }
 
 /** 这一条是第几条（从 0 起），不在报告里是 -1 */

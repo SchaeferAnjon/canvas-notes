@@ -204,9 +204,9 @@ test('起别名后搜别名排第一；设快捷键撞了别的命令说撞了�
     await page.keyboard.press('Escape')
     await expect(pal(page)).toHaveCount(0)
 
-    // 在主窗口按 ⌥⌘Y：跑同步（这个库没有远程仓库，底部说同步不了）
+    // 在主窗口按 ⌥⌘Y：跑同步（这个库没有远程仓库，底栏那一格说同步不了：同步是后台的事，偏好「提示按四类放」，task-vv9nd）
     await page.keyboard.press('Alt+Meta+KeyY')
-    await expect(page.locator('.toast-cn')).toContainText('此库没有远程仓库')
+    await expect(page.getByRole('contentinfo').getByTestId('toast-bar')).toContainText('此库没有远程仓库')
     // ⌘N 已经给出去了：不再新建笔记
     const before = await page.evaluate(() => document.querySelectorAll('[data-testid="tab-on"]').length)
     await page.keyboard.press('Meta+n')
@@ -227,7 +227,7 @@ test('起别名后搜别名排第一；设快捷键撞了别的命令说撞了�
     await expect(pal(p2).locator('.pal-row').first().locator('kbd')).toHaveText('⌥⌘Y')
     await p2.keyboard.press('Escape')
     await p2.keyboard.press('Alt+Meta+KeyY')
-    await expect(p2.locator('.toast-cn')).toContainText('此库没有远程仓库')
+    await expect(p2.getByRole('contentinfo').getByTestId('toast-bar')).toContainText('此库没有远程仓库')
   } finally {
     if (second) await second.close()
     if (!closed) await run.close()

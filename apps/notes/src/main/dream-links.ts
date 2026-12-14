@@ -15,8 +15,9 @@ import * as git from '@cn/git'
 import type { DreamGroup, DreamItem, DreamJudgeStats } from '../shared/api'
 import type { DreamSettings } from '../shared/dream-settings'
 import { titleOf } from '../shared/layout'
-import { type Cand, DEFAULT_LINE, type JudgeLine, judgePrompt, JUDGE_SYSTEM, type Judgement, LEVEL_NAME, parseJudge, type Verdict, verdictOf } from './dream-judge'
-import { countAsk, doneKey, type Ledger, leftTonight, loadLedger, noteFp, pairKey, saveLedger, undirected } from './dream-ledger'
+import { bodyStart, findLine, firstBodyLine, lineAt, plainLine, sameSentences, targetLine } from '../shared/dream-line'
+import { type Cand, DEFAULT_LINE, needsRejudge, type JudgeLine, judgePrompt, JUDGE_SYSTEM, type Judgement, LEVEL_NAME, parseJudge, type Verdict, verdictOf } from './dream-judge'
+import { clashNoKey, countAsk, doneKey, type Ledger, leftTonight, loadLedger, noteFp, pairKey, saveLedger, undirected } from './dream-ledger'
 import { isAutoSummary, type LinkCand, linkRanked } from './duplicates'
 import { aliasesOf, linkIn, linkTarget, wordsOf } from './related'
 
@@ -268,7 +269,11 @@ export async function judgeLinks(o: JudgeLinksOptions): Promise<{ stats: DreamJu
   }
 
   // ② 判断：已经判过（两篇都没改）的用以前的结果；要问的按每晚上限问
-  const cachedOf = (p: string, c: Cand) => ledger.pairs[pairKey(p, fp(p), c.path, fp(c.path))]
+  // 这一版之前判的、两篇里有以前给 AI 看时去掉了的带链接短句：当没判过，重判这一对（只这几对，不整库重判）
+  const cachedOf = (p: string, c: Cand) => {
+    const j = ledger.pairs[pairKey(p, fp(p), c.path, fp(c.path))]
+    return j && needsRejudge(j, raw.get(p) ?? '', raw.get(c.path) ?? '') ? undefined : j
+  }
   const queue: string[] = []
   let cached = 0
   for (const [p, cands] of candsOf) {
@@ -297,7 +302,7 @@ export async function judgeLinks(o: JudgeLinksOptions): Promise<{ stats: DreamJu
       return
     }
     const at = Date.now()
-    for (const j of got) ledger.pairs[pairKey(p, fp(p), j.b, fp(j.b))] = { ...j, at }
+    for (const j of got) ledger.pairs[pairKey(p, fp(p), j.b, fp(j.b))] = { ...j, at, jt: 2 }
     if (got.length === ids.length) ledger.done[p] = doneKey(fp(p))
     // 判完一篇写一次盘（排队写，不并发写同一个文件）：打断了下次从这里接着
     saving = saving.then(() => saveLedger(o.ledgerFile, ledger))
@@ -357,7 +362,22 @@ export async function judgeLinks(o: JudgeLinksOptions): Promise<{ stats: DreamJu
       const commit = await o.commit(edit.words ? `梦游：「${titleOf(r.p)}」里「${edit.words}」连上 [[${target}]]${v === 'unsure' ? '（拿不准）' : ''}` : `梦游：「${titleOf(r.p)}」补上 [[${target}]]${v === 'unsure' ? '（拿不准）' : ''}`)
       n++
       const how = edit.words ? `原句里「${edit.words}」变成链接，字不变` : `正文里没有单独讲它的字，在这篇末尾加一行「相关：」`
+      const before = text.split('\n')
+      const after = edit.text.split('\n')
+      const linked = targetLine(r.c.path, raw.get(r.c.path) ?? '', r.j.quoteB)
+      // task-k0v8u：你的原句。原地变成链接的：那一行改前改后；末尾加「相关：」的：判它时引的那一句、加的那一行
+      // 判它时引的那句；拿不准没引原话时取提到那篇名字的一行，再不然取正文第一句像样的（「周老师：」这种只有几个字的不算）
+      const quoted = r.j.quoteA ? findLine(before, r.j.quoteA) : findLine(before, titleOf(r.c.path))
+      const firstLine = firstBodyLine(before, bodyStart(text), 6)
+      const own: DreamItem['own'] = edit.words
+        ? { path: r.p, line: edit.line + 1, text: plainLine(before[edit.line] ?? ''), after: plainLine(after[edit.line] ?? ''), words: [edit.words] }
+        : quoted >= 0 || firstLine >= 0
+          ? { ...lineAt(r.p, before, quoted >= 0 ? quoted : firstLine), add: { line: edit.line + 1, text: after[edit.line] ?? '' } }
+          : undefined
       o.add(group, {
+        say: r.j.say || humanWhy(r.j.why, r.c.path),
+        ...(own ? { own } : {}),
+        ...(linked ? { target: linked } : {}),
         title: titleOf(r.p),
         sub: v === 'unsure' ? `↔ [[${titleOf(r.c.path)}]] · 把握 ${r.j.confidence.toFixed(2)}` : `↔ [[${titleOf(r.c.path)}]]`,
         why: v === 'unsure' ? humanWhy(r.j.why, r.c.path) || 'AI 拿不准' : `${sentence(humanWhy(r.j.why, r.c.path))}。${how}，「${titleOf(r.c.path)}」那篇不改`,
@@ -380,7 +400,10 @@ export async function judgeLinks(o: JudgeLinksOptions): Promise<{ stats: DreamJu
     await atomicWrite(join(o.wt, r.p), encodeNote(next, meta))
     await git.git(o.wt, ['add', '--', r.p])
     const commit = await o.commit(`梦游：「${titleOf(r.p)}」去掉 相关：[[${name}]]`)
+    const at = text.split('\n').findIndex((l) => /^\s*相关[：:]/.test(l) && l.includes(`[[${name}`))
     o.add('recheck', {
+      say: r.j.say || humanWhy(r.j.why, r.c.path),
+      ...(at >= 0 ? { own: { path: r.p, line: at + 1, text: text.split('\n')[at]!.trim(), after: '' } } : {}),
       title: titleOf(r.p),
       sub: `相关：[[${name}]] · ${LEVEL_NAME[r.j.level]}`,
       why: `${sentence(humanWhy(r.j.why, r.c.path))}。收下就去掉这篇末尾的「[[${name}]]」，「${name}」那篇不改`,
@@ -402,6 +425,8 @@ export async function judgeLinks(o: JudgeLinksOptions): Promise<{ stats: DreamJu
       title: `${titleOf(r.p)} + ${titleOf(r.c.path)}`,
       sub: `${LEVEL_NAME[r.j.level]} · 把握 ${r.j.confidence.toFixed(2)}`,
       why: `${sentence(humanWhy(r.j.why, r.c.path))}。不删除也不修改任何一篇，由你决定保留哪篇`,
+      say: r.j.say || humanWhy(r.j.why, r.c.path),
+      dup: sameSentences(raw.get(r.p) ?? '', raw.get(r.c.path) ?? ''),
       by: o.by,
       judged: judged(r),
       commit: null,
@@ -431,6 +456,17 @@ export async function judgeLinks(o: JudgeLinksOptions): Promise<{ stats: DreamJu
  * 撤回丢掉（undo）把它从名单里拿掉
  */
 export async function rememberChoice(ledgerFile: string, it: DreamItem, choice: 'drop' | 'undo'): Promise<void> {
+  // 冲突点了「忽略」：按这几句的原文记住，以后同样几句不再提（task-k0v8u）
+  if (it.group === 'clash' && it.clash) {
+    const l = await loadLedger(ledgerFile)
+    const k = clashNoKey(it.clash.quotes.map((q) => q.text))
+    const at = l.clashNo.indexOf(k)
+    if (choice === 'drop' && at < 0) l.clashNo.push(k)
+    else if (choice === 'undo' && at >= 0) l.clashNo.splice(at, 1)
+    else return
+    await saveLedger(ledgerFile, l)
+    return
+  }
   // 词条页建议点了「不要」：这个名字以后不再建议
   if (it.group === 'entry' && it.entry) {
     const l = await loadLedger(ledgerFile)

@@ -706,6 +706,7 @@ async function sendChat(view: EditorView, open: Open, item: Item | undefined, li
     req: how.req,
     context: { tab: { type: 'note', title, path, mode: 'doc' }, web: { open: false, url: null } },
     noteAt: sw.side ? { path } : null,
+    figNote: path,
     newId: () => ++msgSeq,
   })
   // 在答时排着的（task-irkps 第二轮）：答完接着在这条旁支里问

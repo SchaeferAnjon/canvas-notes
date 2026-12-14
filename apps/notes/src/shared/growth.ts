@@ -18,6 +18,12 @@ export function dayOf(ms: number): number {
   return Math.floor((ms - new Date(ms).getTimezoneOffset() * 60_000) / DAY_MS)
 }
 
+/**
+ * 梦游的一晚算哪天（task-k0v8u，照梦游界面重新设计的 demo：11-26 01:30 跑的那次写「11-25 周三」）：
+ * 早上 6 点以前跑的算前一天晚上。报告、梦游的提交、梦游提交加的链接都按它记
+ */
+export const nightOf = (ms: number): number => dayOf(ms - 6 * 3_600_000)
+
 /** 第几天 → 年、月、日（月从 1 起） */
 export function dayParts(day: number): { y: number; m: number; d: number; wd: number } {
   const u = new Date(day * DAY_MS)
@@ -211,7 +217,17 @@ export interface GrowthLink {
   b: number
   day: number
   dream: boolean
+  /** 梦游连了、还没收下的（左栏开着的那份报告里待处理的双链、待定；画虚线，收下就是正文里的链接、画实线） */
+  pending?: boolean
+  /**
+   * 梦游连的：算哪一晚（GrowthNight.day）。一般就是 day；两头的笔记比那一晚还晚才有时（半夜新建、凌晨梦游，
+   * 那一晚算前一天），线从笔记有了那天才画（day 晚），但还是那一晚连的
+   */
+  night?: number
 }
+
+/** 一条梦游连的线算哪一晚 */
+export const linkNight = (l: GrowthLink) => l.night ?? l.day
 
 /** 那一晚的一条：梦游报告里的一条，或提交说明、更新日志里的一行 */
 export interface NightItem {
@@ -223,6 +239,8 @@ export interface NightItem {
   state: 'pending' | 'taken' | 'dropped'
   /** 涉及的笔记（notes 的下标，现在不在库里的不列） */
   notes: number[]
+  /** 双链、待定：从哪篇连到哪篇（notes 的下标；有一头不在库里就没有） */
+  pair?: [number, number]
 }
 
 export interface GrowthNight {
@@ -236,7 +254,7 @@ export interface GrowthNight {
   report: boolean
 }
 
-/** 一大类（顶层文件夹）：前三大的各一个颜色（主题里导图「彩虹」那组的三个），别的 -1 灰 */
+/** 一大类（顶层文件夹）：前四大的各一个颜色（玫红、橄榄黄、蓝、橙，draw.ts），别的 -1 灰 */
 export interface GrowthArea {
   dir: string
   name: string
@@ -264,6 +282,9 @@ export interface GrowthData {
   /** 算了多久（毫秒）：读历史、摆位置、一共 */
   ms: { history: number; layout: number; total: number }
 }
+
+/** 几大类有颜色（用户 12-13 定「四类加橙」，偏好「生长图四类加橙」）：篇数最多、至少 3 篇的前几个顶层文件夹，别的灰、图例写「别的」 */
+export const AREA_COLORS = 4
 
 /** 一群里看得见几篇以上才写群名（设计页 2.4） */
 export const GROUP_LABEL_MIN = 18
@@ -296,7 +317,7 @@ export function classify(paths: readonly string[]): { areas: GrowthArea[]; group
   }
   const areaDirs = [...tops.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
   let colored = 0
-  const areas: GrowthArea[] = areaDirs.map(([dir, count]) => ({ dir, name: dir ? folderLabel(dir) : '', count, color: dir && count >= 3 && colored < 3 ? colored++ : -1 }))
+  const areas: GrowthArea[] = areaDirs.map(([dir, count]) => ({ dir, name: dir ? folderLabel(dir) : '', count, color: dir && count >= 3 && colored < AREA_COLORS ? colored++ : -1 }))
   const areaIdx = new Map(areas.map((a, i) => [a.dir, i]))
   // 每一大类挑一层文件夹当群：那一层里 18 到 600 篇的文件夹盖住的笔记最多（一样多取深的）。
   // 课程/学期/某门课 这种按课分，剪藏/Getnotes 这种按来源分；那一层里没落进群的，往上找最近的不超过 600 篇的那层
@@ -364,7 +385,8 @@ export interface HistoryView {
 /** 存下来的一晚梦游报告（只留生长图要的） */
 export interface ArchivedReport {
   started: number
-  items: { group: string; title: string; sub: string; files: string[]; state: 'pending' | 'taken' | 'dropped'; move?: { from: string; to: string } }[]
+  /** pair：双链、待定从哪篇连到哪篇（相对路径；task-k0v8u 起存，旧的没有） */
+  items: { group: string; title: string; sub: string; files: string[]; state: 'pending' | 'taken' | 'dropped'; move?: { from: string; to: string }; pair?: [string, string] }[]
 }
 
 export interface BuildInput {
@@ -416,21 +438,35 @@ export function buildGrowth(inp: BuildInput): Omit<GrowthData, 'ms'> {
     return n
   }
   const idx = (p: string) => index.get(p) ?? -1
+  /**
+   * 梦游的提交、它加的链接算哪一晚：在一份报告开始以后 3 天内的（收下、在报告里编辑那句，第二天才点的）算那份报告那一晚，
+   * 不另算一晚（以前收下那天会多出一晚「⇔0 ✓0」）；别的按提交那一刻（早上 6 点前算前一天）
+   */
+  const starts = inp.reports.map((r) => r.started).sort((a, b) => b - a)
+  const dreamNight = (ms: number) => {
+    const st = starts.find((x) => x <= ms && ms - x < 3 * DAY_MS)
+    return nightOf(st ?? ms)
+  }
   const reportDays = new Set<number>()
+  /** 开着的那份报告里还没收下的双链、待定：两头的下标（画虚线） */
+  const pendingPairs: { a: number; b: number; day: number }[] = []
   for (const r of inp.reports) {
-    const day = dayOf(r.started)
+    const day = nightOf(r.started)
     reportDays.add(day)
     const n = night(day, 'dream')
     if (inp.current === r.started) n.report = true
     for (const it of r.items) {
       const files = it.move && it.state === 'taken' ? it.files.map((f) => (f === it.move!.from ? it.move!.to : f)) : it.files
       const ns = files.map(idx).filter((x) => x >= 0)
-      n.items.push({ group: it.group, title: it.title, sub: it.sub, state: it.state, notes: ns })
+      const pa = it.pair ? it.pair.map(idx) : null
+      const pair: [number, number] | null = pa && pa[0]! >= 0 && pa[1]! >= 0 && pa[0] !== pa[1] ? [pa[0]!, pa[1]!] : null
+      n.items.push({ group: it.group, title: it.title, sub: it.sub, state: it.state, notes: ns, ...(pair ? { pair } : {}) })
+      if (pair && it.state === 'pending' && inp.current === r.started) pendingPairs.push({ a: pair[0], b: pair[1], day })
       if (it.state === 'taken') for (const x of ns) n.touched.push(x)
     }
   }
   for (const c of h?.dream ?? []) {
-    const day = dayOf(c.ms)
+    const day = dreamNight(c.ms)
     const n = night(day, 'dream')
     const ns = c.paths.map(idx).filter((x) => x >= 0)
     for (const x of ns) n.touched.push(x)
@@ -469,8 +505,11 @@ export function buildGrowth(inp: BuildInput): Omit<GrowthData, 'ms'> {
       const hl = h?.links.get(n.path + '\t' + l.key)
       let day = floor
       let dream = l.tidy
+      let night: number | undefined
       if (hl && !hl.bulk) {
-        day = Math.max(floor, dayOf(hl.ms))
+        // 梦游的提交加的：算那一晚（早上 6 点前跑的算前一天）
+        if (hl.dream) night = dreamNight(hl.ms)
+        day = Math.max(floor, night ?? dayOf(hl.ms))
         dream = hl.dream || l.tidy
       } else if (l.tidy) {
         // 整理加的、没有 Git 记录：动过这篇的那晚（更新日志）
@@ -479,9 +518,15 @@ export function buildGrowth(inp: BuildInput): Omit<GrowthData, 'ms'> {
       }
       const key = Math.min(a, b) * 1_000_003 + Math.max(a, b)
       const old = pair.get(key)
-      if (!old || day < old.day) pair.set(key, { a: Math.min(a, b), b: Math.max(a, b), day: Math.min(day, inp.today), dream })
+      if (!old || day < old.day) pair.set(key, { a: Math.min(a, b), b: Math.max(a, b), day: Math.min(day, inp.today), dream, ...(night !== undefined && night !== Math.min(day, inp.today) ? { night } : {}) })
     }
   })
+  // 还没收下的：正文里还没有这条才画（虚线）
+  for (const p of pendingPairs) {
+    const key = Math.min(p.a, p.b) * 1_000_003 + Math.max(p.a, p.b)
+    const day = Math.max(p.day, out[p.a]!.born, out[p.b]!.born)
+    if (!pair.has(key)) pair.set(key, { a: Math.min(p.a, p.b), b: Math.max(p.a, p.b), day, dream: true, pending: true, ...(day !== p.day ? { night: p.day } : {}) })
+  }
   return {
     notes: out,
     links: [...pair.values()],

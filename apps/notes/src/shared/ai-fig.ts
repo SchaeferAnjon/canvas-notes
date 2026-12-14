@@ -4,7 +4,41 @@
  * 一律存成 .html（用户定「一律存成 .html」）：静态的 SVG 也包进一页 HTML，一种文件、一种嵌法。
  */
 
+import { mdLinks, resolveLink } from '@cn/format'
+import { INBOX } from './layout'
+
 export type FigLang = 'svg' | 'html'
+
+/** 没挂笔记的图存进的文件夹（库最外层） */
+export const FIG_FOLDER = 'AI 图' // 不翻：库里的文件夹名
+
+/**
+ * 图存到哪（task-009pm，所有路径只用这一处）：图属于哪篇笔记就存在那篇旁边（同一个文件夹，文件树里挂在它下面，挪它时跟着走）；
+ * 插进、拖进、记进哪篇就是哪篇，只是保存、在中间打开的是这段对话挂着的那篇。没有笔记、或那篇在收件箱里的（收件箱的笔记还要归类，
+ * 图放旁边会散在收件箱里、笔记挪走时留下），存进库最外层的「AI 图」
+ */
+export function figHome(note: string | null): string {
+  if (!note) return FIG_FOLDER
+  const dir = note.includes('/') ? note.slice(0, note.lastIndexOf('/')) : ''
+  return dir === INBOX || dir.startsWith(INBOX + '/') ? FIG_FOLDER : dir
+}
+
+/**
+ * 这篇笔记里嵌着的、和它在同一个文件夹里的 .html（`![可视化 · 标题](x.html)`，记笔记、插进文档、拖进笔记写的就是这一行）：
+ * 文件树里挂在这篇下面，挪这篇时跟着走（task-009pm）。库里的路径，按出现的先后、不重复
+ */
+export function figEmbeds(text: string, note: string): string[] {
+  if (!text.includes('](')) return []
+  const dir = note.includes('/') ? note.slice(0, note.lastIndexOf('/')) : ''
+  const out: string[] = []
+  for (const l of mdLinks(text)) {
+    if (!l.image) continue
+    const p = resolveLink(note, l.dest)
+    if (!p || !/\.html?$/i.test(p) || out.includes(p)) continue
+    if ((p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '') === dir) out.push(p)
+  }
+  return out
+}
 
 /** 回答里的一块图：从第 start 行（```svg 那行）到第 end 行（收尾的 ```），代码 */
 export interface FigBlock {
@@ -104,12 +138,14 @@ export type FigDrag = { lang: FigLang; code: string; title: string } | { path: s
 export interface CnFigApi {
   /** 还没存的图放进内存，返回号（小框地址 cn-file://mem/<号>.html） */
   mem(code: string, lang: FigLang): Promise<string>
-  /** 存进库（挨着 near 那篇，没有放收件箱）、提交 */
+  /** 存进库（figHome(near) 那个文件夹）、提交 */
   save(code: string, lang: FigLang, near: string | null): Promise<{ path: string; title: string }>
-  /** 「在中间打开」：存进库里的「AI 图」文件夹（那里已经有同一张就用那一份，created 是 false）、提交 */
+  /** 「在中间打开」：同 save 存进 figHome(near)（那里已经有同一张就用那一份，created 是 false）、提交 */
   keep(code: string, lang: FigLang, near: string | null): Promise<{ path: string; title: string; created: boolean }>
   /** 「存储为…」：返回存到哪（取消是 null） */
   exportAs(code: string, lang: FigLang): Promise<string | null>
   /** 「拷贝为图片」：截窗口里这一块放进剪贴板 */
   copyImage(rect: { x: number; y: number; width: number; height: number }): Promise<boolean>
+  /** AI 新出了图（存进库的、全能模式一轮里新建的 .html）：库里的路径（文件树「新」的小圆点，task-009pm） */
+  onNew(cb: (paths: string[]) => void): () => void
 }

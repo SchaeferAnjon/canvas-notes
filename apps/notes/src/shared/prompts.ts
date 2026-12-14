@@ -46,6 +46,7 @@ export const FIG_RULE = `【出图】
 - 讲几何关系、流程、前后对比，或者「参数一变结果怎么变」时，在回答里画一张图：写一个 \`\`\`svg 或 \`\`\`html 代码块，软件会把它就地画成图，用户看不到代码。用户说「画个图」「做成能拖的」时一定画；几句话就能说清的不画。
 - 讲「参数一变结果怎么变」时优先用 html 做能拖的图：滑块、能拖的点、切换按钮，拖的时候图和关键的数一起变。
 - 一张图只讲一件事。图在 320 宽的右栏里也要看得清：图里的字不小于 12，用中文，关键的数写在图旁边。图前一句说「下图画的是……」，能拖的图后一句说「拖……看……」。<title> 写 8 到 16 个字的图名。
+- 图的宽跟着栏走：SVG 写 viewBox（比如 viewBox="0 0 360 240"），不写死 width、height 的像素数；HTML 里的宽用百分比或 max-width，不写死像素宽。SVG 的 <text> 不会自己换行：中文一个字按一个字号宽算，一行放不下就拆成几行 <tspan>，所有字都要在 viewBox 里面。
 - 颜色只用这几个，浅色深色软件会自己换，不写死颜色、不设背景色：var(--cn-text) 文字，var(--cn-text-2) 次要的字和线，var(--cn-line) 细线，var(--cn-fill) 底色块，var(--cn-acc) 强调，var(--cn-c1) var(--cn-c2) var(--cn-c3) 三种分类，var(--cn-red) 出错和要注意的。SVG 里写成 style="fill:var(--cn-c1)" 这样。
 - 图里要排公式时用软件自带的 KaTeX（只在 \`\`\`html 图里用）：在你自己的脚本里直接调用全局的 katex，比如 katex.render('C = 0.1', el) 或 el.innerHTML = katex.renderToString('\\frac{1}{2}w^2')；单独占一行的公式加第三个参数 { displayMode: true }（分式不缩小）；拖滑块时公式里的数跟着变，就在 input 事件里再 render 一遍。软件会把 KaTeX 和它的字体放进图里，不要写 <script src>、<link> 去引 KaTeX（引了也连不上）。公式照 KaTeX 认的写法写（不用 \\label、\\eqref、\\ce 这些）。
 - 图里只能用你自己写的 CSS 和 JS，再加上软件自带的 KaTeX：不能联网，不能引外部文件、字体和图片，也读不到用户的笔记。`
@@ -127,10 +128,10 @@ const U = USE_NAMES
 
 export const PROMPTS: PromptDef[] = [
   // 讲解的写法、出图读 PDF 也带（2026-12-12 用户定：读 PDF 主要在学课程，最要分步讲解和出图；main/reading/prompts.ts 的 tutorSystem）；
-  // 视频框一块问也带（main/video/index.ts 的 askSystem，图在问框里就地画）；iPhone 和 iPad「讲解一下」那一路只带讲解的写法
-  // （手机的回答把 ```svg、```html 当代码显示、画不出图，main/mobile-ai/prompt.ts 的 buildPrompt，云端那一路 Swift 读库里同一份设置.json）
+  // 视频框一块问也带（main/video/index.ts 的 askSystem，图在问框里就地画）；iPhone 和 iPad「讲解一下」那一路也带这两段
+  // （2026-12-14 iPad 补齐第二批 7 条起手机的回答也把 ```svg、```html 就地画成图；main/mobile-ai/prompt.ts 的 buildPrompt，云端那一路 Swift 读库里同一份设置.json）
   { id: 'explain', name: '讲解的写法', kind: 'edit', uses: [U.chat, U.pdf, U.video, U.phone], text: EXPLAIN_RULE },
-  { id: 'fig', name: '出图', kind: 'edit', uses: [U.chat, U.pdf, U.video], text: FIG_RULE },
+  { id: 'fig', name: '出图', kind: 'edit', uses: [U.chat, U.pdf, U.video, U.phone], text: FIG_RULE },
   { id: 'cards', name: '出卡', kind: 'edit', uses: [U.cards], text: CARDS_RULE },
   { id: 'translate', name: '翻译', kind: 'edit', uses: [U.bilingual, U.selTranslate, U.subtitles], text: TRANSLATE_RULE },
   { id: 'dream', name: '梦游', kind: 'edit', uses: [U.dream], text: DREAM_RULE },

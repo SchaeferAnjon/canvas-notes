@@ -19,6 +19,7 @@ import type { PluginUiMessage } from '../../shared/plugin-spec'
 import { titleOf } from '../../shared/layout'
 import { videoOf } from '../../shared/video'
 import * as boardOps from '../agent/board-ops'
+import { takenOnBoard } from '../agent/board-ink'
 import * as vops from '../agent/vault-ops'
 import { applyBaseWrites } from '../base-write'
 import type { Vault } from '../vault'
@@ -268,12 +269,14 @@ export class PluginApi {
     add('board.addCard', async (who, p, card) => {
       const { path } = await boardOf(p)
       const c = (card ?? {}) as { text?: unknown; column?: unknown }
+      // 软件替它挑空白处时（白板上全是散着的卡）让开手写、别的卡和列，和 AI 加卡同一个做法（board-ink.ts takenOnBoard → clearSpot，task-03bb7）
+      const taken = typeof c.column === 'string' ? [] : await takenOnBoard(v(), path)
       let id = ''
       const r = await write(
         who,
         path,
         (b) => {
-          const x = boardOps.addCard(b, { text: str(c.text, 'text'), ...(typeof c.column === 'string' ? { column: c.column } : {}) })
+          const x = boardOps.addCard(b, { text: str(c.text, 'text'), ...(typeof c.column === 'string' ? { column: c.column } : {}) }, {}, taken)
           id = x.id
           return x.text
         },

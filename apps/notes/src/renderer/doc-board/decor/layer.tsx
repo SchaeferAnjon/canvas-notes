@@ -108,7 +108,8 @@ export interface DecorCtx {
   /** 改着字、看着全文、展开着数据库、选着笔迹：不出单张卡那一条 */
   quiet: boolean
   /** 不透明的图：照旧放成图片卡（client 是松手的地方，落进一列就放进那一列） */
-  putImages(mds: string[], client: Pt | null, at: Pt): void
+  /** px：每一张原图多大（放图片卡时按它让开手写）；keep：就放在 at、不让开（贴纸改成图片卡，原地换） */
+  putImages(mds: string[], client: Pt | null, at: Pt, o?: { px?: ({ w: number; h: number } | undefined)[]; keep?: boolean }): void
   onDraft?(flush: (() => void) | null): void
 }
 
@@ -397,6 +398,7 @@ export function useDecor(c: DecorCtx): Decor {
   // ----- 透明图：访达拖进来、抽屉「从照片…」 -----
   const placePhotos = async (files: File[], client: Pt | null, at: Pt) => {
     const cards: string[] = []
+    const px: { w: number; h: number }[] = []
     let n = 0
     for (const f of files) {
       try {
@@ -405,6 +407,7 @@ export function useDecor(c: DecorCtx): Decor {
         const saved = await window.cnWeb.saveImage({ kind: 'bytes', bytes, type: f.type, name: f.name }, f.name, { note: c.notePath })
         if (!info.sticker) {
           cards.push(imageMarkdown(c.notePath, saved.path, { alt: f.name.replace(/\.[a-z0-9]+$/i, '') }))
+          px.push({ w: info.w, h: info.h })
           continue
         }
         const id = decorId()
@@ -421,7 +424,7 @@ export function useDecor(c: DecorCtx): Decor {
         c.toast(String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
       }
     }
-    if (cards.length) c.putImages(cards, client, { x: Math.round(at.x - 110), y: Math.round(at.y - 80) })
+    if (cards.length) c.putImages(cards, client, { x: Math.round(at.x - 110), y: Math.round(at.y - 80) }, { px })
   }
   const drop = (e: React.DragEvent): boolean => {
     if (c.readOnly) return false
@@ -556,7 +559,7 @@ export function useDecor(c: DecorCtx): Decor {
     const md = imageMarkdown(c.notePath, d.src, { alt: d.src.replace(/^.*\//, '').replace(/\.[a-z0-9]+$/i, '') })
     if (!writeInk(deleteDecors(inkNow(), [`sticker:${d.id}`]), tNow('已转换为图片卡片：笔迹文件减少一行，文档末尾新增一张图片'), '装饰：贴纸改成图片卡')) return // 不翻：提交说明
     const at = { x: Math.max(0, Math.round(p.x - d.w / 2)), y: Math.max(0, Math.round(p.y - d.w / 2)) }
-    c.putImages([md], null, at)
+    c.putImages([md], null, at, { keep: true })
     c.linkLast()
     setSel(null)
   }

@@ -36,7 +36,7 @@ const CMDS_TEXT =
 
 const chat = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
 const askbox = (page: Page) => page.getByRole('toolbar', { name: '选中内容' })
-const mine = (page: Page) => askbox(page).getByRole('group', { name: '我的命令' })
+const mine = (page: Page) => askbox(page).getByRole('group', { name: '技能' })
 const moreMenu = (page: Page) => askbox(page).getByRole('menu', { name: '更多操作' })
 
 /** 自己的命令按顺序：条上露着的接 ⋯ 里收着的（条上放得下几条看右栏多宽）；看完 ⋯ 收起 */

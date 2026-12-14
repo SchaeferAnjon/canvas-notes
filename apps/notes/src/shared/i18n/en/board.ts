@@ -256,4 +256,6 @@ export const BOARD: Table = {
   '回答::收起': 'Show less',
   // ---------- 本地视频卡（task-va5o6） ----------
   '视频打不开：{name}': 'Can’t play video: {name}',
+  // ---------- 打不开的「我框的」图（task-up6cz） ----------
+  重新截图: 'Retake Screenshot',
 }

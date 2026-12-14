@@ -71,24 +71,16 @@ test('A 照 VS Code：面包屑以库名打头，点最后一节改名；F2 改�
   }
 })
 
-test('提示出在左栏最下面，不压中间的内容、不压底栏（2026-12-10 偏好「提示弹在左栏底部」，task-ga8e5）', async () => {
+test('「立即提交」不弹提示：底栏「未提交」那一格当场说，几秒后换回，不压中间的内容（2026-12-14 偏好「提示按四类放」，task-vv9nd）', async () => {
   const run = await launch({ 'a.md': '# a\n' })
   const { page } = run
   try {
     await page.keyboard.press('Meta+k')
     await page.getByRole('textbox', { name: '搜索笔记、输入网址或命令' }).fill('立即提交')
     await page.keyboard.press('Enter')
-    const toast = page.getByTestId('toast')
-    await expect(toast).toHaveText('没有需要提交的改动')
-    await expect(status(page).getByTestId('toast')).toHaveCount(0)
-    await page.waitForTimeout(300)
-    const t = (await toast.boundingBox())!
-    const c = (await page.locator('main.center').boundingBox())!
-    const side = (await page.locator('aside.side').boundingBox())!
-    const bar = (await status(page).boundingBox())!
-    expect(t.x + t.width).toBeLessThanOrEqual(c.x)
-    expect(t.x).toBeGreaterThanOrEqual(side.x)
-    expect(t.y + t.height).toBeLessThanOrEqual(Math.min(side.y + side.height, bar.y))
+    await expect(status(page).getByTestId('git-committed')).toHaveText('没有需要提交的改动')
+    await expect(page.getByTestId('toast-stack')).toHaveCount(0)
+    await expect(status(page).getByTestId('git-changed')).toHaveText('已全部提交', { timeout: 6000 })
   } finally {
     await run.close()
   }

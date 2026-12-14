@@ -26,7 +26,7 @@ async function choose(page: Page, f: string, label: string, model?: string) {
   await page.getByRole('menu', { name: '模型' }).getByRole('menuitemradio').filter({ has: page.locator('.nm', { hasText: new RegExp(`^${model}$`) }) }).click()
 }
 
-test('CN-44：设置 › AI 默认一行、五个功能各一个下拉；AI 对话换成 Sonnet 后浮窗和边读边问真的用 Sonnet，回答上面写着「Claude Code · Sonnet」', async () => {
+test('CN-44：设置 › AI 默认一行、六个功能各一个下拉；AI 对话换成 Sonnet 后浮窗和边读边问真的用 Sonnet，回答上面写着「Claude Code · Sonnet」', async () => {
   const run = await launch(files, { CN_AI_FAKE: '1' })
   const { page } = run
   try {
@@ -35,7 +35,8 @@ test('CN-44：设置 › AI 默认一行、五个功能各一个下拉；AI 对�
     await expect(dialog(page).getByTestId('ai-default')).toContainText('默认 AI 引擎未单独设置的功能使用此引擎')
     await expect(dialog(page).getByTestId('ai-default-pick')).toHaveText('Claude Code')
     await expect(dialog(page).getByTestId('ai-default-pick-model')).toHaveText('Opus 5.5')
-    await expect(dialog(page).locator('[role="group"][aria-label="按功能设置"] .sa-row')).toHaveCount(5)
+    // 六行：AI 对话、梦游、看图问、手写转成文字（task-276m4 加的）、翻译、快速任务
+    await expect(dialog(page).locator('[role="group"][aria-label="按功能设置"] .sa-row')).toHaveCount(6)
     await expect(row(page, 'chat')).toContainText('默认Claude Code · Opus 5.5')
     await expect(row(page, 'dream')).toContainText('默认Claude Code · Opus 5.5')
     await expect(row(page, 'vision')).toContainText('Claude、GPT 支持图片')

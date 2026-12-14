@@ -97,8 +97,9 @@ test('CN-45 远程地址填错时「立即同步」：一句中文「这个地�
     await dialog(page).getByRole('textbox', { name: '远程地址' }).press('Enter')
     await expect.poll(() => remoteOf(vault)).toBe(bad)
     await dialog(page).getByRole('button', { name: '立即同步' }).click()
-    await expect(page.locator('.toast-cn')).toContainText('这个地址找不到仓库，检查一下远程地址')
-    await expect(page.locator('.toast-cn')).not.toContainText('fatal')
+    // 同步是后台的事，结果那一句是底栏那一格的（偏好「提示按四类放」，task-vv9nd）；设置开着盖住了底栏时弹在设置的左栏里，testId 不变
+    await expect(page.getByTestId('toast-bar')).toContainText('这个地址找不到仓库，检查一下远程地址')
+    await expect(page.getByTestId('toast-bar')).not.toContainText('fatal')
     await expect(state).toHaveText(/^上次同步失败（今天 \d\d:\d\d）：这个地址找不到仓库，检查一下远程地址$/)
     await expect(state.locator('.dot.warn')).toBeVisible()
     await shotPart(dialog(page), 'r1-sync-error')

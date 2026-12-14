@@ -167,13 +167,13 @@ test('列 400、表格卡整张画出来换行不截、浮层按表宽和铺满�
     expect(cut).toBe(0)
     await expect(row(1).locator('td').nth(1)).toHaveText(PAPERS[1]![0])
 
-    // 图卡：按图的比例、最高 260、不裁（p3-1 是 504 × 126 的横长图）
+    // 图卡：按图的比例、最高 400、不裁（p3-1 是 504 × 126 的横长图）
     const img = board.locator('.db-img img').first()
     await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth)).toBeTruthy()
     const im = await img.evaluate((i: HTMLImageElement) => ({ w: i.getBoundingClientRect().width, h: i.getBoundingClientRect().height, nw: i.naturalWidth, nh: i.naturalHeight, fit: getComputedStyle(i).objectFit }))
     expect(im.fit).not.toBe('cover')
     expect(Math.abs(im.w / im.h - im.nw / im.nh)).toBeLessThan(0.05)
-    expect(im.h).toBeLessThanOrEqual(260)
+    expect(im.h).toBeLessThanOrEqual(400)
     await shot(run, '11-after-400')
 
     // 双击表格卡：浮层按表的自然宽开（比 560 宽、不超过 1100），格子换行不截；点「铺满」铺满白板，再点回去

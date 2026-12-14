@@ -9,7 +9,7 @@ import { accelFor, isKey, useKeys } from '../keys'
  * 拖一个框就问（框完右栏 AI 输入框顶上那一排第一张就是这块截图，回车就发），没框时 ⌘↵ 问整页、框着时 ⌘↵ 是引用；
  * 框好、选好的工具条和网页、HTML 上的一个样（task-6cxtc）「讲解一下 ↵ · 翻译 · 引用 ⌘↵ ｜ ⋯ · ×」（翻译弹译文小卡、不进对话，task-7g4l8），
  * 「⋯」里拷贝这段（框的是拷贝这块）、翻译设置…；点外面就收（CN-97）；
- * 纸里右边一列「这里问过」的竖线（PdfMarks，task-2onrm），点了右栏切到笔记那一段、框闪一下；从笔记点回来，翻到那页、框闪两下。
+ * 纸里右边「这里问过」的小框（PdfMarks，task-xcm5z），点了右栏切到笔记那一段、框闪一下；从笔记点回来，翻到那页、框闪两下。
  * 照 design/pdf 方向 A（右栏切换）的 spec 1.2–1.4。
  */
 import { Codicon } from '@cn/design'
@@ -22,11 +22,13 @@ import { copy, menuAt, showMenu } from '../ctx/menu'
 import { clampScale, fitScale, loadZoom, PRESETS, type PdfZoom, saveZoom, SCALE_MAX, stepScale, wheelScale } from './pdf-zoom'
 import { openTranslateSettings, trScopeOn } from '../plugins/services'
 import { ActBtn, TabActs } from '../shell/TabActs'
-import { CONFUSED, highlightsOf, HL_DOT, type HlKind, quoteRect, type Rect } from '@cn/format'
+import { CONFUSED, type Highlight, highlightsOf, HL_DOT, type HlKind, quoteRect, type Rect } from '@cn/format'
 import { type HlBox, PageHighlights } from './PdfHighlights'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { closePdf, loadPdf, pageText, type PdfDoc, pdfjs } from './pdf'
-import { textInBox, usePdfPage } from '@cn/pdf-view'
+import { type NoteCardActs, type NoteCardUi, type NoteHit, PdfLinks, textInBox, useNoteCard, usePdfLinkHover, usePdfPage } from '@cn/pdf-view'
+import { Markdown } from '../md-render'
+import { openLinkHit } from '../ctx/editor-menu'
 import { fillCrops } from './crop-fill'
 import { PdfFind } from '../find/PdfFind'
 import { PdfMarks } from './PdfMarks'
@@ -74,7 +76,7 @@ interface Boxed {
 const PAD_TOP = 24
 const GAP = 24
 const MIN_BOX = 14
-/** 纸左右留白（左边写页码；问过的标记在纸里，右边和左边一样宽，task-2onrm） */
+/** 纸左右留白（左边写页码；问过的小框在纸里，右边和左边一样宽，task-2onrm、task-xcm5z） */
 const SIDE = 40
 
 export function PdfTab(props: {
@@ -82,7 +84,7 @@ export function PdfTab(props: {
   active: boolean
   /** 框好了：右栏打开到 AI */
   onAsk(): void
-  /** 点了纸里那一列问过的：右栏切到笔记那一段 */
+  /** 点了纸里问过的小框：右栏切到笔记那一段 */
   onShowNote(id: string): void
   onNotice(text: string): void
 }) {
@@ -145,6 +147,59 @@ export function PdfTab(props: {
   const onText = useCallback((n: number) => setTextSeq((x) => ({ ...x, [n]: (x[n] ?? 0) + 1 })), [])
   const hlBoxes = useRef<Record<number, Record<string, HlBox>>>({})
   const scroller = useRef<HTMLDivElement>(null)
+  // 网址能点（@cn/pdf-view 的 links，ParaRead 同一套）：点了和文档里的网址一样在内置浏览器（右栏网页）开，按着 ⌥ 开成宽标签；按着 ⌘ 是框一块，不算点
+  const pdfLinks = usePdfLinkHover({ root: scroller, open: (url, e) => openLinkHit(path, url, url, e.altKey), off: (e) => e.metaKey, tipClass: 'shell-tip long show' })
+  /** 窗口里这一点下面的那道线（右键、悬停、点都认这一个）和这一点所在那一块在窗口里的位置；只看找到了位置的那几页 */
+  const hlAt = useCallback(
+    (x: number, y: number): { h: Highlight; rect: DOMRect } | null => {
+      const el = scroller.current
+      if (!el) return null
+      for (const [n, boxes] of Object.entries(hlBoxes.current)) {
+        const pageEl = el.querySelector<HTMLElement>(`.pdfpage[data-page="${n}"]`)
+        const pb = pageEl?.getBoundingClientRect()
+        if (!pb || !pb.width || x < pb.left || x > pb.right || y < pb.top || y > pb.bottom) continue
+        const fx = (x - pb.left) / pb.width
+        const fy = (y - pb.top) / pb.height
+        for (const h of hls) {
+          if (h.page !== Number(n)) continue
+          const q = boxes[h.id]?.rects.find((q) => fx >= q[0] && fx <= q[0] + q[2] && fy >= q[1] - 0.004 && fy <= q[1] + q[3] + 0.006)
+          if (q) return { h, rect: new DOMRect(pb.left + q[0] * pb.width, pb.top + q[1] * pb.height, q[2] * pb.width, q[3] * pb.height) }
+        }
+        return null
+      }
+      return null
+    },
+    [hls],
+  )
+  // ParaRead 写的划线笔记（task-8nwdq，用户定「共用悬停卡挪进 @cn/pdf-view」）：停在带笔记的线上 0.3 秒、或者点一道线，出和 ParaRead 同一张卡
+  // （@cn/pdf-view 的 note-card.tsx）：整条笔记按右栏回答那一套 Markdown 排，卡里滚、能拷贝；「编辑」卡里换成文本框，「完成」写回配对笔记的「划线笔记」那一段。
+  // 看不懂的线是一段问题段，不出这张卡
+  const findHl = useCallback(
+    (x: number, y: number, why: 'hover' | 'click'): HlHit | null => {
+      const got = hlAt(x, y)
+      if (!got || got.h.key === CONFUSED || (why === 'hover' && !got.h.note?.trim())) return null
+      return { key: got.h.id, rect: got.rect, note: got.h.note ?? '', h: got.h }
+    },
+    [hlAt],
+  )
+  const { onShowNote, onNotice } = props
+  const noteUi = useMemo((): NoteCardUi<HlHit> => hlCardUi(kinds), [kinds])
+  const noteActs = useMemo(
+    (): NoteCardActs<HlHit> => ({
+      on: () => true,
+      copyText: (x) => x.note.trim(),
+      save: (x, text) =>
+        R.setHlNote(path, x.h.id, text).catch((e: unknown) => {
+          onNotice(errText(e))
+          throw e
+        }),
+      show: (x) => onShowNote(x.h.thread ?? `hl:${x.h.id}`),
+    }),
+    [path, onShowNote, onNotice],
+  )
+  const noteCard = useNoteCard<HlHit>(findHl, { bounds: () => scroller.current?.getBoundingClientRect() ?? null, ui: noteUi, acts: noteActs })
+  /** 按下的地方（松手时没挪开、没选字算点了一下：点在线上出它的卡） */
+  const downAt = useRef<{ x: number; y: number } | null>(null)
   const restored = useRef(false)
   // 标签关了：排着的那一问不发、不记笔记（正在答的照常答完）
   useEffect(() => () => R.closed(path), [path])
@@ -340,6 +395,8 @@ export function PdfTab(props: {
   }, [sizes, width, r.loaded])
 
   function onScroll() {
+    // 卡贴着线放（窗口里的位置）：一滚就收起（卡里改着的字照样写回）
+    noteCard.close()
     const el = scroller.current
     if (!el || !sizes) return
     const st = el.scrollTop
@@ -433,14 +490,18 @@ export function PdfTab(props: {
   const pageAt = (target: EventTarget | null) => (target as Element | null)?.closest('.pdfpage') as HTMLElement | null
 
   function onPointerDown(e: React.PointerEvent) {
+    noteCard.press(e)
+    downAt.current = null
     if (e.button !== 0) return
     // 点在 iPad 写的笔迹上：选中它（拖是挪），不选字、不框
     if (ink.down(e)) return
+    if (!e.metaKey) downAt.current = { x: e.clientX, y: e.clientY }
     const pageEl = pageAt(e.target)
     if (!pageEl) return
     // 在能选的字上拖 = 选字；按住 ⌘ 在哪都框
     const onText = (e.target as Element).closest('.textLayer span') && !(e.target as Element).closest('.endOfContent')
-    if (onText && !e.metaKey) return
+    // 在字上拖是选字；点在网址上（字缝里也算）交给 pdfLinks 开，不起框
+    if ((onText || pdfLinks.at(e.clientX, e.clientY)) && !e.metaKey) return
     e.preventDefault()
     window.getSelection()?.removeAllRanges()
     const b = pageEl.getBoundingClientRect()
@@ -472,6 +533,8 @@ export function PdfTab(props: {
     if (w < MIN_BOX || h < MIN_BOX) {
       // 点一下空白处：选字的工具条收起来（框好的那块要按 esc 或 × 取消）
       if (boxed?.quote) setBoxed(null)
+      // 点在线上（线盖到字外面的那一点）：出它的笔记卡
+      clickHl()
       return
     }
     const rect: Rect = [Math.min(d.x0, d.x1) / pw, Math.min(d.y0, d.y1) / ph, w / pw, h / ph]
@@ -506,6 +569,16 @@ export function PdfTab(props: {
     return { page: Number(pageEl.dataset.page), rect: [(rb.left - pb.left) / pb.width, (rb.top - pb.top) / pb.height, rb.width / pb.width, rb.height / pb.height], quote }
   }
 
+  /** 松手：按下后没挪开、没选着字、不是点在网址上，算点了一下；点在一道线上出它的笔记卡、钉住 */
+  function clickHl(e?: { clientX: number; clientY: number }) {
+    const d = downAt.current
+    downAt.current = null
+    if (!d || (e && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4)) return
+    const sel = window.getSelection()
+    if ((sel && !sel.isCollapsed) || pdfLinks.at(d.x, d.y)) return
+    noteCard.openAt(d.x, d.y)
+  }
+
   /** 选中一段字：工具条出在选区上方，问的时候截图换成引文 */
   function onSelectionEnd() {
     const b = selectionBox()
@@ -522,11 +595,7 @@ export function PdfTab(props: {
     const sel = selectionBox()
     const threads = marked.filter((t) => t.page === n)
     // 点在一条线上：换含义、删掉、跳到笔记（ParaRead 联动）
-    const pb = pageEl.getBoundingClientRect()
-    const fx = (e.clientX - pb.left) / pb.width
-    const fy = (e.clientY - pb.top) / pb.height
-    const boxes = hlBoxes.current[n] ?? {}
-    const hit = hls.find((h) => h.page === n && (boxes[h.id]?.rects ?? []).some((q) => fx >= q[0] && fx <= q[0] + q[2] && fy >= q[1] - 0.004 && fy <= q[1] + q[3] + 0.006))
+    const hit = hlAt(e.clientX, e.clientY)?.h
     const hlItems = hit
       ? [
           '-' as const,
@@ -782,7 +851,7 @@ export function PdfTab(props: {
   }, [r.state.threads, r.note.sections, path])
   const rounds = (id: string) => r.state.msgs.filter((m) => m.thread === id && m.role === 'user').length || (r.note.sections.find((x) => x.id === id)?.rounds ?? 0)
 
-  // ---------- 纸里右边一列问过的（PdfMarks）：点一处右栏切到笔记那一节，框闪一下 ----------
+  // ---------- 纸里右边问过的小框（PdfMarks）：点一处右栏切到笔记那一节，框闪一下 ----------
   const current = r.focus?.id ?? null
   const fresh = r.state.threads.length ? r.state.threads.reduce((a, b) => (a.createdAt > b.createdAt ? a : b)) : null
   const flashSeq = useRef(0)
@@ -926,6 +995,8 @@ export function PdfTab(props: {
       <div className="pdfbody" ref={bodyRef}>
         {error && <div className="pdferr">无法打开此 PDF：{error}</div>}
         {/* 在这份 PDF 里找（⇧⌘F）：读各页的字找，跳到那一页、文字层上铺淡底 */}
+        {pdfLinks.tip}
+        {noteCard.node}
         <PdfFind doc={doc} host={() => bodyRef.current} scroller={() => scroller.current} goPage={goPage} on={props.active} owner={path} />
         {/* PDF 的页面出错只这一格换成出错卡（task-pyb39），工具条、右栏照常 */}
         <PanelGuard area="pdf" label="PDF">
@@ -938,7 +1009,14 @@ export function PdfTab(props: {
           onPointerDown={onPointerDown}
           onContextMenu={onContext}
           // 框一块的松手由 trackDrag 收（按下时开始跟）；没在框时松手是选字选完了
-          onPointerUp={() => !drag && onSelectionEnd()}
+          onPointerUp={(e) => {
+            if (drag) return
+            onSelectionEnd()
+            clickHl(e)
+          }}
+          // 停在带笔记的线上出笔记卡；停在网址上是网址的提示（一次只出一个）
+          onMouseMove={(e) => (pdfLinks.at(e.clientX, e.clientY) ? noteCard.onLeave() : noteCard.onMove(e))}
+          onMouseLeave={noteCard.onLeave}
           data-testid="pdf-view"
         >
           {sizes?.map((s, i) => {
@@ -948,7 +1026,7 @@ export function PdfTab(props: {
               <div key={n} className="pdfrow" style={{ marginTop: n === 1 ? PAD_TOP : 0 }}>
               <div className="pdfslot" style={{ width: s.w * scale, height: s.h * scale }}>
                 <span className="pno num">{n}</span>
-                <PageView doc={doc!} n={n} w={s.w * scale} h={s.h * scale} scale={scale} render={!!doc && visible.has(n)} lastPinch={lastPinch} onText={onText} />
+                <PageView doc={doc!} n={n} w={s.w * scale} h={s.h * scale} scale={scale} render={!!doc && visible.has(n)} lastPinch={lastPinch} onText={onText} ready={textSeq[n] ?? 0} />
                 <div className="pdfover">
                   {ink.layer(n)}
                   {drag?.page === n && <div className="fr drawing" style={px(drag)} />}
@@ -971,8 +1049,11 @@ export function PdfTab(props: {
                 {threads.length > 0 && (
                   <PdfMarks
                     page={n}
+                    width={s.w * scale}
                     height={s.h * scale}
                     threads={threads}
+                    textSeq={textSeq[n] ?? 0}
+                    pageEl={() => scroller.current?.querySelector<HTMLElement>(`.pdfpage[data-page="${n}"]`) ?? null}
                     rounds={rounds}
                     title={(id) => r.note.sections.find((x) => x.id === id)?.title ?? tNow('记录中')}
                     current={current}
@@ -1051,7 +1132,7 @@ function same(a: Set<number>, b: Set<number>) {
 }
 
 /** 一页：看得到才画（画布 + 文字层）；看不到的只占位。怎么画、换比例怎么重画在共用包 @cn/pdf-view（ParaRead 也用） */
-const PageView = memo(function PageView(p: { doc: PdfDoc; n: number; w: number; h: number; scale: number; render: boolean; lastPinch: React.RefObject<number>; onText?(n: number): void }) {
+const PageView = memo(function PageView(p: { doc: PdfDoc; n: number; w: number; h: number; scale: number; render: boolean; lastPinch: React.RefObject<number>; onText?(n: number): void; ready: number }) {
   const holder = useRef<HTMLDivElement>(null)
   const textRef = useRef<HTMLDivElement>(null)
   usePdfPage({ doc: p.doc, n: p.n, scale: p.scale, render: p.render, holder, text: textRef, TextLayer: pdfjs.TextLayer, OPS: pdfjs.OPS, lastPinch: p.lastPinch, onText: p.onText })
@@ -1059,6 +1140,7 @@ const PageView = memo(function PageView(p: { doc: PdfDoc; n: number; w: number; 
     <div className="pdfpage" data-page={p.n} style={{ width: p.w, height: p.h, ['--total-scale-factor' as string]: p.scale, ['--scale-round-x' as string]: '1px', ['--scale-round-y' as string]: '1px' }}>
       <div className="pdfcanvas" ref={holder} />
       <div className="textLayer" ref={textRef} />
+      <PdfLinks doc={p.doc} n={p.n} ready={p.ready} text={textRef} hidden={!p.render} />
     </div>
   )
 })
@@ -1084,4 +1166,29 @@ function pdfColumnAt(x: number, y: number): { w: number; cx: number } | null {
     r = Math.max(r, b.right)
   }
   return r > l ? { w: r - l, cx: (l + r) / 2 } : null
+}
+
+/** 划线笔记卡上的一处：那一道线 */
+type HlHit = NoteHit & { h: Highlight }
+
+/**
+ * 划线笔记卡在画布笔记这边的样子和字（卡本身在 @cn/pdf-view，ParaRead 同一张）：外框同译文小卡（12 圆角、浮层底、浮起阴影），
+ * 卡头是含义的颜色和名字（同右栏「笔记」里那一行），正文按右栏回答那一套 Markdown 排（md-render 的 Markdown，.md-ans 段距；不认链接：是用户的笔记），Codicons；字和 ParaRead 同一个意思用同一个词
+ */
+function hlCardUi(kinds: HlKind[]): NoteCardUi<HlHit> {
+  return {
+    cls: { card: 'hlcard', head: 'hlc-hd', foot: 'hlc-ft', btn: 'hlc-btn' },
+    head: (x) => {
+      const k = kinds.find((k) => k.key === x.h.key)
+      return (
+        <>
+          <i className="hlc-dot" style={{ background: HL_DOT[k?.color ?? 'gray'] }} />
+          <span>{k?.name ?? (x.h.name || x.h.key)}</span>
+        </>
+      )
+    },
+    md: (text) => <Markdown text={text} math ans />,
+    icons: { edit: <Codicon name="edit" size={14} />, copy: <Codicon name="copy" size={14} />, copied: <Codicon name="check" size={14} />, show: <Codicon name="note" size={14} /> },
+    words: { edit: tNow('编辑'), copy: tNow('拷贝'), copied: tNow('已拷贝'), show: tNow('在笔记中查看'), done: tNow('完成'), cancel: tNow('取消'), placeholder: tNow('写笔记') },
+  }
 }

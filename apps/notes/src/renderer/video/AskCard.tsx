@@ -30,6 +30,8 @@ import { ClipMenu } from '../web/ClipMenu'
 import { useTargets } from '../web-notes/target'
 import { askCardNow, askCardQuestion, type AskCardState, findAskBlock, chatInAiTab, closeAskCard, dropFailedTurn, goToSaved, setAskCtx, stopAskCard, useAskCard, type VisionPick } from './ask-card'
 import { AnswerRow } from '../answer-row'
+import { FigNote } from '../ai-fig'
+import { videoParentNow } from './note-parent'
 import { askPlace, type Place } from './ask-place'
 import { AiError } from '@cn/ai-chat/ai-error'
 import { t as tNow } from '../../shared/i18n'
@@ -259,6 +261,8 @@ function Card({ c, pageUrl }: { c: AskCardState; pageUrl: string }) {
   }
 
   return (
+    // 回答里的图「保存到库」「在中间打开」存在记到的那篇旁边（task-009pm）
+    <FigNote.Provider value={videoParentNow(c.url)}>
     <div
       ref={ref}
       className={'ak' + (answered ? ' answered' : '') + (pos ? ` tip-${pos.tip}` : '') + (pos?.grow ? ' grow' : '')}
@@ -470,6 +474,7 @@ function Card({ c, pageUrl }: { c: AskCardState; pageUrl: string }) {
         {destOpen && st && destBtn.current && <ClipMenu anchor={destBtn.current} url={watchUrl(st)} title={st.title} note={dest?.path ?? null} onClose={() => setDestOpen(false)} />}
       </div>
     </div>
+    </FigNote.Provider>
   )
 }
 

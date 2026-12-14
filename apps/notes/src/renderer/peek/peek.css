@@ -59,8 +59,9 @@
 /* 放不下时文件夹先省略，「哪几行」最后才省略 */
 .pk-sub .f {
   flex: 0 1000 auto;
-  /* 文件夹至少留几个字（不缩成只剩省略号） */
+  /* 文件夹至少留几个字（不缩成只剩省略号）；名字本来不到 4 个字时就按字宽（「阅读」后面不空一块，task-k0v8u 设计复审） */
   min-width: 4em;
+  min-width: calc-size(max-content, min(size, 4em));
   overflow: hidden;
   text-overflow: ellipsis;
 }

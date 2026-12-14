@@ -55,7 +55,10 @@ function paint() {
     const shown = shownAt(Math.floor((now - g.t0) / GROW_TICK) + 1, g.step, g.units, g.units)
     const r = el.isConnected && shown < g.units ? tail(el, shown) : null
     if (r) ranges.push(r)
-    else cards.delete(el)
+    else {
+      cards.delete(el)
+      el.classList.remove('cn-growing')
+    }
   }
   if (hl) {
     if (ranges.length) hl.set(HL, new (window as unknown as { Highlight: new (...r: Range[]) => unknown }).Highlight(...ranges))
@@ -74,6 +77,8 @@ export function growCard(el: HTMLElement) {
   const units = texts(el).reduce((n, t) => n + t.data.length, 0)
   if (!units) return
   cards.set(el, { units, step: growStep(units), t0: performance.now() })
+  // 高亮规则只在这张卡里生效（ai-glow.css）
+  el.classList.add('cn-growing')
   // 先盖上（下一帧画出来之前），再按节拍一点点揭开
   paint()
 }
@@ -81,6 +86,7 @@ export function growCard(el: HTMLElement) {
 /** 一下全显；有在长的才算接住了 esc */
 export function finishCards(): boolean {
   if (!cards.size) return false
+  for (const el of cards.keys()) el.classList.remove('cn-growing')
   cards.clear()
   if (timer) clearTimeout(timer)
   timer = null

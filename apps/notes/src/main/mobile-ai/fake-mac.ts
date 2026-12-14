@@ -17,7 +17,11 @@
  *   POST /notlan   来的地址当成不在局域网（演「不在同一个网络」）   POST /lan  照实认
  *   POST /old      演旧的 Mac：「在吗」不带 omni、full、no，真问不带 mode     POST /new  照常
  *   GET  /wants    手机「请 Mac 打开」过几次（[{ why }]）          POST /grant  在 Mac 上点了「允许」（device 那种打开这台的全能模式）
+ *   POST /viz?on=1  讲解那一路的回答末尾标〔可以做个可视化〕（iPad 读 PDF「做个可视化」）；AI 对话里问「排版」答带表格、公式、两张图的一段
  *   POST /agent-ms?ms=3000  后台子 Agent 跑多久做完（默认 3000）    POST /agent-cut  在跑的子 Agent 全记成中断了（演 Mac 上的软件退出过）
+ *   立即发送（task-iyrl6）：AI 对话这一家能插话时（claude 等，/engine?id=gemini 只能排队）meta 带 steer，答着时手机 POST /v1/interject 的一句
+ *   在吐下一小段字之前读到（回一帧 mid），回答里接一段「读到了：那句话」；GET /mids 收到过的几句（[{ id, text }]）
+ *   POST /used?on=1  答完报这一问用了用户自己的什么（自定义指令 1 条、文件夹指令 1 条、记忆 2 条，回答头「指令 2 · 记忆 2」）  POST /used?on=0  不报
  * 手机全能模式的假 AI：AI 对话里按全能模式问时，「删掉「甲.md」」先报一步、在手机上等点头（可以：删了、报改了哪些文件；不要：没删），
  * 「在「甲.md」末尾加上「…」」报一步改、改了哪些文件；「派子 Agent：名字」派一个后台子 Agent（task-wejy8：答着时发一帧 agents，
  * 「派出去了」就答完；过 /agent-ms 毫秒做完，主 Agent 自己接着说的那一轮攒着等 POST /v1/agents 来拿）；别的照常答，开头写「（全能模式）」。等点头最多 CN_FAKE_CONFIRM_MS 毫秒（默认两分钟）
@@ -28,7 +32,8 @@ import { createServer } from 'node:http'
 import { fakeCmdAnswer } from '../../shared/cmd-run'
 import { advertise, type Advert } from './advertise'
 import { askMode, fullNo } from './danger'
-import { cutRunning, ENGINE_LABEL as LABELS, publicAgent, rerunPrompt, type SubAgentRecord } from '@cn/ai-engines/shared'
+import { canInterject, cutRunning, ENGINE_LABEL as LABELS, publicAgent, rerunPrompt, type SubAgentRecord } from '@cn/ai-engines/shared'
+import type { AnswerUsed } from '@cn/ai-chat/host'
 import type { MobileAsk } from './prompt'
 import { b64u, newKeyPair, pairLink, PROTO_VERSION } from './protocol'
 import { type AskIO, type Device, type MobileServer, startMobileServer } from './server'
@@ -48,7 +53,21 @@ let vault = true
 let engine = 'claude'
 let notLan = false
 let old = false
+/** 讲解那一路的回答末尾标〔可以做个可视化〕（POST /viz?on=1） */
+let vizMark = false
 const wanted: { why: string }[] = []
+const mids: { id: string; text: string }[] = []
+let reportUsed = false
+/** 假的「这一问用了」：自定义指令、文件夹指令各一条，记忆两条 */
+const USED: AnswerUsed = {
+  rules: 2,
+  memories: 2,
+  rows: [
+    { kind: 'custom', key: 'custom', lines: ['用中文回答，先说结论'] },
+    { kind: 'folder', key: 'folder:课程', name: '课程', lines: ['这门课用吴恩达的记号'] },
+    { kind: 'memory', key: 'memory', count: 2, lines: ['在学机器学习', '周五交编程作业'] },
+  ],
+}
 const label = () => (engine === 'claude' ? '假 AI · Opus 5.5' : `${LABELS[engine as keyof typeof LABELS] ?? engine} · 假的`)
 let commits = 0
 const confirms: { label: string; ok: boolean }[] = []
@@ -71,8 +90,50 @@ function answer(q: MobileAsk): string {
   return answerText(q) + m + g + f
 }
 
+/** iPad 补齐第二批 7 条的 UI 测试：AI 对话里问「排版」答一段带小标题、表格、公式、两张图（一张静态 SVG、一张能拖的 HTML）的 */
+export const FAKE_LOOK_ANSWER = `先说结论：**路宽**由 $\\|w\\|$ 决定，$C$ 越大越不肯放过错点。
+
+## 一句话
+
+SVM 找一条最宽的马路，把两类点分开。
+
+### 两个量
+
+| 量 | 意思 | 大了会怎样 |
+| --- | --- | --- |
+| $C$ | 错点罚多重 | 路变窄 |
+| $\\|w\\|$ | 法向量长短 | 路变窄 |
+
+路宽是：
+
+$$
+\\text{路宽} = \\frac{2}{\\|w\\|}
+$$
+
+下图画的是马路和两边的点：
+
+\`\`\`svg
+<svg viewBox="0 0 240 120" role="img"><title>SVM 的马路 · 两边的点</title><rect x="0" y="40" width="240" height="40" style="fill:var(--cn-fill)"/><line x1="0" y1="60" x2="240" y2="60" style="stroke:var(--cn-acc);stroke-width:2"/><circle cx="40" cy="20" r="6" style="fill:var(--cn-c1)"/><circle cx="200" cy="100" r="6" style="fill:var(--cn-c2)"/></svg>
+\`\`\`
+
+拖滑块看 $C$ 一变路宽怎么变：
+
+\`\`\`html
+<title>拖 C 看路宽 · 滑块</title>
+<div style="font:13px sans-serif;color:var(--cn-text)"><input id="c" type="range" min="1" max="10" value="5"> C = <b id="v">5</b>，路宽 <b id="w">0.40</b></div>
+<script>c.oninput=()=>{v.textContent=c.value;w.textContent=(2/c.value).toFixed(2)}</script>
+\`\`\`
+
+- 第一点
+- 第二点`
+
+/** 「做个可视化」那一问（话以 VIZ_SYSTEM 开头，iPad 当 / 命令那一种问）：一整页能拖的 HTML */
+const FAKE_VIZ_PAGE = '```html\n<!doctype html>\n<html lang="zh-CN"><head><meta charset="utf-8"><title>旋转矩阵 · 拖动角度看基向量</title></head><body><input id="a" type="range" min="0" max="90" value="30"> 角度 <b id="v">30</b>°<script>a.oninput=()=>{v.textContent=a.value}</script></body></html>\n```'
+
 function answerText(q: MobileAsk): string {
   const where = q.source?.kind === 'pdf' ? `第 ${q.source.page} 页` : ''
+  if (q.kind === 'cmd' && q.text.startsWith('你帮一个正在读课件的人做一个能拖能点的小可视化网页')) return FAKE_VIZ_PAGE
+  if (q.kind === 'chat' && q.text.includes('排版')) return FAKE_LOOK_ANSWER
   if (q.kind === 'cmd') {
     const cmd = /^命令：(\S+)/.exec(q.text)?.[1] ?? ''
     return fakeCmdAnswer(q.text) ?? (cmd === '总结' ? 'Mac 上的假 AI 总结：第一句。第二句。第三句。' : cmd === '翻译' ? 'Mac 上的假 AI 译文：Grid lines stay straight.' : `Mac 上的假 AI 跑了「${cmd}」。`)
@@ -81,13 +142,24 @@ function answerText(q: MobileAsk): string {
   if (q.kind === 'chat' && q.text.includes('前置')) return `Mac 上的假 AI 回答：${q.text.slice(0, 20)}。\n\n大 O 只看增长得最快的那一项。\n\n〔前置知识〕`
   if (q.kind === 'chat') return `Mac 上的假 AI 回答：${q.text.slice(0, 20)}。\n\n- 第一点\n- 第二点`
   const what = q.image ? `框住的这块（带图 ${Math.round((q.image.length * 3) / 4 / 1024)} KB）` : `「${(q.quote ?? '').slice(0, 24)}」`
-  return `Mac 上的假 AI ${q.kind === 'translate' ? '翻译并讲解' : '讲解'}${where}${what}。\n\n这一段说的是：网格线还是直线。`
+  // POST /viz?on=1 以后：照真 AI 那样回答末尾单独一行〔可以做个可视化〕（iPad 读 PDF 回答下面出「做个可视化」）
+  const viz = vizMark ? '\n\n〔可以做个可视化〕' : ''
+  return `Mac 上的假 AI ${q.kind === 'translate' ? '翻译并讲解' : '讲解'}${where}${what}。\n\n这一段说的是：网格线还是直线。${viz}`
 }
 
-const sayOut = async (text: string, onText: (d: string) => void, signal: AbortSignal) => {
-  for (const part of text.match(/.{1,6}/gsu) ?? []) {
+/**
+ * 一小段一小段吐字；吐下一段之前先看收件箱（立即发送的那几句）：读到了报 seen（手机那句换成「第 N 步后」），接一段「读到了：那句话」
+ */
+const sayOut = async (text: string, onText: (d: string) => void, signal: AbortSignal, io?: AskIO) => {
+  const parts: string[] = [...(text.match(/.{1,6}/gsu) ?? [])]
+  for (let i = 0; i < parts.length; i++) {
     if (signal.aborted) throw new Error('停下了')
-    onText(part)
+    for (const it of io?.inbox?.take() ?? []) {
+      mids.push({ id: it.id, text: it.text })
+      io!.inbox!.seen(it.id)
+      parts.push(...(`\n\n读到了：${it.text}。`.match(/.{1,6}/gsu) ?? []))
+    }
+    onText(parts[i]!)
     await new Promise((r) => setTimeout(r, answerMs))
   }
 }
@@ -139,7 +211,7 @@ async function fullAnswer(q: MobileAsk, onText: (d: string) => void, signal: Abo
     io.step({ id: 'ag1', label: `启动子 Agent：${sub[1]}`, status: 'run' })
     spawnAgent(io.device.id, sub[1]!, io)
     io.step({ id: 'ag1', label: `启动子 Agent：${sub[1]}`, status: 'ok' })
-    return sayOut(`派出去了：「${sub[1]}」，做好告诉你。`, onText, signal)
+    return sayOut(`派出去了：「${sub[1]}」，做好告诉你。`, onText, signal, io)
   }
   const [a, b] = [...q.text.matchAll(/「([^」]*)」/g)].map((m) => m[1]!)
   const hash = () => `${'abcdef0123'.repeat(4)}`.slice(0, 36) + String(++commits).padStart(4, '0')
@@ -165,7 +237,7 @@ async function fullAnswer(q: MobileAsk, onText: (d: string) => void, signal: Abo
     io.changed({ commit: hash(), files: [{ path: a, kind: '改' }] })
     return
   }
-  await sayOut(`（全能模式）Mac 上的假 AI 回答：${q.text.slice(0, 20)}。`, onText, signal)
+  await sayOut(`（全能模式）Mac 上的假 AI 回答：${q.text.slice(0, 20)}。`, onText, signal, io)
 }
 
 async function up() {
@@ -184,8 +256,10 @@ async function up() {
       },
       meta: (q, dev, addr) => {
         if (old) return { engine, label: label(), mode: 'read' }
+        // 立即发送同真 Mac（index.ts 的 meta）：这家能插话就能（假 Mac 总当有步骤），Gemini 只能排队
+        const steer = canInterject(engine as never, { tools: true })
         // 设备叫配对时报的那种（iPad / iPhone），同真 Mac（index.ts 的 dev.kind）：几台模拟器各自配对，回答上面那句照哪台写
-        return { engine, label: label(), ...askMode({ kind: q.kind, ...(q.mode ? { mode: q.mode } : {}), omni, addr: notLan ? '8.8.8.8' : addr, deviceKind: dev.kind, ...(noFull ? { noFull: true } : {}), vault, engine, engineLabel: LABELS[engine as keyof typeof LABELS] ?? engine }) }
+        return { engine, label: label(), ...(steer ? { steer: true } : { only: LABELS[engine as keyof typeof LABELS] ?? engine }), ...askMode({ kind: q.kind, ...(q.mode ? { mode: q.mode } : {}), omni, addr: notLan ? '8.8.8.8' : addr, deviceKind: dev.kind, ...(noFull ? { noFull: true } : {}), vault, engine, engineLabel: LABELS[engine as keyof typeof LABELS] ?? engine }) }
       },
       wantFull: (_dev, why) => {
         if (why === 'device' ? !noFull : engine === 'claude') return 'already'
@@ -203,12 +277,9 @@ async function up() {
       },
       async ask(q, onText, signal, io) {
         asked.push(q)
-        if (io.mode === 'full') return fullAnswer(q, onText, signal, io)
-        for (const part of answer(q).match(/.{1,6}/gsu) ?? []) {
-          if (signal.aborted) throw new Error('停下了')
-          onText(part)
-          await new Promise((r) => setTimeout(r, answerMs))
-        }
+        if (io.mode === 'full') await fullAnswer(q, onText, signal, io)
+        else await sayOut(answer(q), onText, signal, io)
+        return reportUsed && q.kind !== 'cmd' ? { used: USED } : undefined
       },
     },
     port,
@@ -246,6 +317,7 @@ const control = createServer((req, res) => {
     if (url.pathname === '/nofull') return ((noFull = true), ok({ noFull }))
     if (url.pathname === '/full') return ((noFull = false), ok({ noFull }))
     if (url.pathname === '/omni') return ((omni = url.searchParams.get('on') !== '0'), ok({ omni }))
+    if (url.pathname === '/viz') return ((vizMark = url.searchParams.get('on') !== '0'), ok({ viz: vizMark }))
     if (url.pathname === '/novault') return ((vault = false), ok({ vault }))
     if (url.pathname === '/vault') return ((vault = true), ok({ vault }))
     if (url.pathname === '/engine') return ((engine = url.searchParams.get('id') ?? 'claude'), ok({ engine }))
@@ -254,6 +326,8 @@ const control = createServer((req, res) => {
     if (url.pathname === '/old') return ((old = true), ok({ old }))
     if (url.pathname === '/new') return ((old = false), ok({ old }))
     if (url.pathname === '/wants') return ok(wanted)
+    if (url.pathname === '/mids') return ok(mids)
+    if (url.pathname === '/used') return ((reportUsed = url.searchParams.get('on') !== '0'), ok({ reportUsed }))
     if (url.pathname === '/grant') return ((noFull = false), ok({ noFull }))
     if (url.pathname === '/agent-ms') return ((agentMs = Number(url.searchParams.get('ms') ?? 3000)), ok({ agentMs }))
     if (url.pathname === '/agent-cut') {

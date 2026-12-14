@@ -18,6 +18,20 @@ import type { DiffResult, DiffSource } from './diff'
 import type { EmbedModelStatus } from './search'
 import type { PersonalApi } from './personal'
 
+/** AI 转手写时白板上那张「正在转换…」的卡（onInkPending） */
+export interface InkPending {
+  path: string
+  key: string
+  groups: string[]
+  at: { x: number; y: number }
+  state: 'wait' | 'done' | 'err' | 'gone'
+  raw?: string
+  none?: true
+  engine?: { id?: string; label: string }
+  /** done：写进去的那张卡的正文（白板闪一圈认它） */
+  body?: string
+}
+
 export interface VaultInfo {
   path: string
   name: string
@@ -415,6 +429,22 @@ export interface CnApi {
   aiAsk(id: number, system: string, prompt: string, opts?: AiAskOpts): Promise<string>
   /** 「存成命令」的对照：那次提交前面那一版的全文（那时还没有这一篇是 null）、现在的全文、两边的提交号、现在有没有没提交的字 */
   aiCmdPrep(path: string, first: string): Promise<{ before: string | null; beforeHash: string; after: string; afterHash: string; dirty: boolean }>
+  /** 技能（task-1n6dq）：库里 .claude/skills，挂进全局技能文件夹（main/skills.ts） */
+  skills: {
+    list(): Promise<import('./skills').SkillInfo[]>
+    /** 保存（新建、修改、改名：prev 是改名前的名字）；files 是这次要写的模板、脚本 */
+    save(skill: import('./skills').Skill, prev: string | null, files?: import('./skills').SkillFile[]): Promise<{ hash: string | null }>
+    remove(slug: string): Promise<{ hash: string | null }>
+    /** 撤销刚才那次（还原那次提交） */
+    undo(hash: string): Promise<void>
+    /** 在其他项目中也能用：开 / 关 */
+    link(slug: string, on: boolean): Promise<import('./skills').SkillInfo[]>
+    history(slug: string): Promise<{ hash: string; at: number; subject: string; version: number | null; gone: boolean }[]>
+    show(slug: string, hash: string): Promise<string>
+    restore(slug: string, hash: string): Promise<{ hash: string | null; version: number; from: number }>
+    reveal(slug: string): Promise<void>
+    onChanged(cb: (list: import('./skills').SkillInfo[]) => void): () => void
+  }
   /** 只在这台 Mac 上的 AI 命令（ai/commands.json） */
   aiCmdLocal(): Promise<import('./ai-cmds').AiCmd[]>
   aiCmdSetLocal(list: unknown[]): Promise<import('./ai-cmds').AiCmd[]>
@@ -479,6 +509,19 @@ export interface CnApi {
   inkRead(notePath: string): Promise<string>
   /** 写白板笔迹（盘上的和 base 不一样先按编号合并），写完提交这一个文件 */
   inkWrite(notePath: string, text: string, base: string, message: string): Promise<InkWriteResult>
+  /**
+   * 手写转成文字（task-276m4）：认这几组（只选了一组里几笔时给 strokes）笔迹，交回认出的字（没字是空串）、用哪个认的、那几笔占的地方。
+   * id 是这一次的号，inkToTextStop(id) 停下；origins 是界面量好的组原点（挂卡的组跟着卡真实的位置）
+   */
+  inkToText(id: string, req: { notePath: string; groups: string[]; strokes?: string[]; origins?: Record<string, { x: number; y: number }> }): Promise<{ text: string; by: string; box: { x: number; y: number; w: number; h: number }; sig: string }>
+  inkToTextStop(id: string): Promise<void>
+  /**
+   * AI 调 board_ink_to_text 时（task-276m4）：这一块手写在转，白板上和界面那三个入口一样出「正在转换…」的卡（wait），转好（done，卡已经写进文件）、
+   * 出错（err，raw 是原话；none 是认不出字）、取消了（gone）。key 是这一块的号，× 和 Esc 用 inkToTextStop(key) 停下
+   */
+  onInkPending(cb: (e: InkPending) => void): () => void
+  /** 手写转成文字现在用哪家（转换出错时「重试」「换一家」用）；用 macOS 自带的文字识别时没有 id */
+  inkReader(): Promise<{ id?: string; label: string }>
   /** 自带贴纸第一次用：把这张 SVG 拷进库里的 附件/贴纸/<k>.svg（已经有了不动），拷了提交这一个文件 */
   decorSticker(k: string, svg: string): Promise<{ path: string; added: boolean }>
   /** 数据库一次改好几篇（关联两边写、补上对不上的、撤回）：before 和盘上不一样就一篇都不写；写好一次提交 */
@@ -599,6 +642,8 @@ export interface CnApi {
   onUpdateOpen(cb: () => void): () => void
   /** 网页有焦点时按的 ⌘J、⌘K、⌘F、⌘N、⌘,（主线转过来的，key 是小写字母） */
   onAppKey(cb: (key: string) => void): () => void
+  /** 焦点在右栏网页里时按的 ⌘ / ⌃：按下（down）、松开（up）、按着时按了别的键（key）（main/peek-keys.ts，⌘ 悬停预览用） */
+  onPeekKey(cb: (what: 'down' | 'up' | 'key') => void): () => void
 
   // ---------- AI 浮窗（类型见 shared/agent.ts） ----------
   /**
@@ -744,6 +789,8 @@ export interface CnApi {
   dreamTake(id: string): Promise<DreamReport>
   /** 丢掉一条：跳过，不进当前分支 */
   dreamDrop(id: string): Promise<DreamReport>
+  /** 丢掉一张还没收下的可视化（task-o45xb）：那份 HTML 移到废纸篓（「最近删除」里能恢复），这一条记成丢掉 */
+  dreamVizTrash(id: string): Promise<DreamReport>
   /** 剩下的全部收下（一次提交） */
   dreamTakeAll(): Promise<DreamReport>
   /** 收下几条（一组、预览条上的「收下这 N 处」）：一次提交进当前分支；commit 是那次提交，撤回用 */
@@ -762,11 +809,28 @@ export interface CnApi {
   diffFiles(src: DiffSource): Promise<DiffResult>
   /** 梦游开始、跑完、报告变了 */
   onDream(cb: (report: DreamReport | null, running: boolean) => void): () => void
+  /**
+   * 梦游跑到哪一步（task-k0v8u 首页梦游卡「读取 · 查找链接 · 检查冲突 · 写入梦游分支」一步步打勾）：0 到 3，给的是开始的那一步；跑完照旧是 onDream。
+   * info：到这时已知道的数（「读取 36 篇 · 9 篇有改动」「检查冲突 · 2 处」），读完那一刻会再报一次 0
+   */
+  onDreamStep(cb: (n: number, info?: DreamStepInfo) => void): () => void
   /** 找候选用的本机模型：现在用哪个、bge-m3 下到哪、索引建到哪（设置 › 梦游那一行） */
   embedStatus(): Promise<EmbedModelStatus>
   onEmbed(cb: (s: EmbedModelStatus) => void): () => void
   /** bge-m3 没下成时「重试」（续着下，已下的那截不丢） */
   embedRetry(): Promise<void>
+  /**
+   * 梦游界面重新设计（task-k0v8u）：冲突里没跟着改的那句原地改。text 是改后的整句；
+   * 在当前分支（main）上改那一行、一次提交「梦游：更新 <笔记> 第 N 行」，这条冲突变成已收下、clash.fixed 记下改后的句子，
+   * 时间线跟着多一个点。那一行在报告以后被改过（对不上原句）时报错，不写
+   */
+  dreamFixLine(id: string, text: string): Promise<{ report: DreamReport; commit: string | null }>
+  /** 时间线（生长 › 时间线）：每晚梦游时排好存在库里 .canvas-notes/梦游/时间线.json，点开马上有，不问 AI */
+  dreamTimelines(): Promise<TimelineInfo[]>
+  /** 一件事的时间线；没有这件事是 null */
+  dreamTimeline(id: string): Promise<Timeline | null>
+  /** 统计弹层「查看日志」：这晚梦游的日志（每次问 AI 的用途、模型、用时、结果条数）在访达里显示 */
+  dreamShowLog(): Promise<void>
   /** 生长图的数据（task-h7oy8）：库变了先给上次算好的、building 是 true，后台算完推 onGrowth */
   growthData(): Promise<GrowthState>
   onGrowth(cb: (s: GrowthState) => void): () => void
@@ -791,7 +855,58 @@ export interface DuplicatePair {
 /** viz：今天卡得最久的几处做的可视化（新的 HTML，挂到读 PDF 笔记那一段） */
 /** unsure：AI 拿不准的一对（把握 0.5 到 0.75），你来定连不连；recheck：已经收下的旧「相关：」行复查下来判成不相关，建议去掉（task-h7oy8） */
 /** broken：一篇里指着库里没有的东西的链接（失效链接，只是提醒，main/dream-broken.ts） */
-export type DreamGroup = 'attach' | 'file' | 'viz' | 'link' | 'unsure' | 'recheck' | 'dup' | 'broken' | 'week' | 'alias' | 'entry'
+/** clash：冲突（task-k0v8u「检查冲突」）：同一件事先后写了不一样的说法，旧说法有一处没跟着改；只是提醒，没有提交，「编辑」改那句、「忽略」记住这几句不再提 */
+export type DreamGroup = 'attach' | 'file' | 'viz' | 'link' | 'unsure' | 'recheck' | 'dup' | 'broken' | 'week' | 'alias' | 'entry' | 'clash'
+
+/**
+ * 一句原话在哪（task-k0v8u）：哪篇（相对路径）、第几行（1 起）、那一句（逐字，软件核对过）、
+ * 什么时候写的（毫秒；正文里自己写的时间优先，没有就照 git 历史逐行查，查不到没有这一项）
+ */
+export interface DreamLine {
+  path: string
+  line: number
+  text: string
+  when?: number
+}
+
+/** 时间线列表的一行：哪件事、几处、最后一处的原话 */
+export interface TimelineInfo {
+  id: string
+  name: string
+  count: number
+  last: string
+  /** 哪一晚梦游排的（毫秒） */
+  updated: number
+}
+
+/**
+ * 一件事的时间线（task-k0v8u，用户定「每晚梦游时排好存起来」）：先后几处说法，每处是一句原话。
+ * step：raise 首次 / change 更改（replaces 是它改掉的那一处的 id）/ keep 未变 / open 待定
+ */
+export interface TimelineNode {
+  id: number
+  when: number
+  /** 谁说的（AI 从原文认的：「周老师」；认不出、就是自己写的是空串） */
+  who: string
+  path: string
+  line: number
+  quote: string
+  /** AI 压的几个字（8 字以内，图上点下面那行） */
+  says: string
+  step: 'raise' | 'change' | 'keep' | 'open'
+  replaces?: number
+  /** 在报告里「编辑」改出来的那一处（还没被下一晚梦游重排过） */
+  fresh?: boolean
+}
+
+export interface Timeline {
+  id: string
+  name: string
+  /** 「当前：」那一句（AI 写，20 字以内）；有没跟着改的旧说法时后面接「 · 小论文计划 第 4 行未更新」 */
+  now: string
+  nodes: TimelineNode[]
+  updated: number
+}
 
 export interface DreamItem {
   id: string
@@ -846,8 +961,39 @@ export interface DreamItem {
   alias?: { path: string; names: string[] }
   /** 失效链接（broken 组）：这篇里每一处，第几行（1 起）、链接原样、指着的名字 */
   broken?: { line: number; text: string; name: string }[]
-  /** 建议建词条页（C1）：库里几篇提到它、还没有讲它的一篇；只是建议，没有提交，点了才建 */
-  entry?: { name: string; count: number; notes: string[] }
+  /**
+   * 建议建词条页（C1）：库里几篇提到它、还没有讲它的一篇；只是建议，没有提交，点了才建。
+   * task-k0v8u：lead 是 AI 一句导语，sections 是建好的样子（每篇一节，每句逐字原话、带行号，出处号码按出现顺序 1 起）——「预览」画的就是它，建出来的页和它一样。
+   * update：库里已有这个词条页、是旧样子（嵌段的）：edited 是你改过它（改过的不动，报告里给新版让你挑；没改过的收下时整页换）
+   * task-k0v8u 底层 B 补（只加）：
+   * - 建议（没有 update）的那条现在有提交：夜里就起草好、词条页写在梦游分支上，收下（创建词条）就是 cherry-pick，建出来的页和 sections 一字不差；
+   *   count 是 sections 里有几篇（「2 篇提及」），notes 照旧是库里提到它的全部几篇；起草不成的建议不进报告（notes 里一句）。
+   * - update 也用在「每晚查一遍」那条：库里梦游建的新写法词条页，原话在原文里对不上了，stale 是标了几句「已过时」（sections 里那几句 stale）；
+   *   只改了行号（原文前面加了几行）时 stale 是 0、sub 是「更新」。这条也有提交，收下才进正文。
+   * - 收下词条以后，提到它的别处（链回）才出现在报告里：双链（过线）或待定（拿不准），target.entry 为 true；撤回词条又收起来。
+   */
+  entry?: { name: string; count: number; notes: string[]; lead?: string; sections?: EntrySection[]; update?: { path: string; edited: boolean }; stale?: number }
+  /** task-k0v8u：AI 的一句话（20 字以内，超长的软件截掉、记进统计）；界面只画它，没有时（旧报告）画 why 的第一句 */
+  say?: string
+  /** 可视化（task-o45xb）：给哪份 PDF 的第几页做的、那一处问了几轮、几次还是不懂（卡片上那一句、回到那份 PDF 时顶上的提示条认它） */
+  vizSrc?: { path: string; page: number; rounds: number; again: number }
+  /**
+   * task-k0v8u：你的原句。双链、待定：那一行改前（text）、改后（after，链接的记号去掉只留字）、变成链接的那几个字（words）；
+   * 原句里没有能变成链接的字、在末尾加了一行「相关：」的：text 是判它时引的那一句，add 是加的那一行（第几行、加了什么字）；
+   * 复查要拿掉的旧「相关：」：text 是那一行，after 是 ''；归类：开头第一行正文
+   */
+  own?: DreamLine & { after?: string; words?: string[]; add?: { line: number; text: string } }
+  /** task-k0v8u 重复：两篇里一样的几句（逐字）、各自多出来的句子 */
+  dup?: { same: string[]; onlyA: string[]; onlyB: string[] }
+  /** task-k0v8u：链到的那一句（双链、待定）：哪篇、哪一节、第几行、原话（软件核对过）；链到词条页时 entry */
+  target?: { path: string; heading?: string; line?: number; quote: string; entry?: boolean }
+  /**
+   * task-k0v8u 冲突：topic 是这件事（条目标题「基线用哪套数据」），change 是左栏第二行「卫星 → 地面站」；
+   * quotes 按写的先后，stale 是没跟着改的那句（能编辑）；fixed 是在报告里改过以后的那句；timeline 是时间线的 id
+   */
+  clash?: { topic: string; change: string; quotes: (DreamLine & { stale?: boolean })[]; fixed?: string; timeline?: string }
+  /** task-k0v8u 周记：每天一节，每句逐字原话（出处号码按出现顺序 1 起） */
+  week?: { days: { day: string; quotes: DreamLine[] }[] }
   /** 老图挪进各篇自己的附件文件夹：每张从哪到哪、不挪的和原因、改了几处链接（预览标签按笔记分组列出来） */
   oldImages?: {
     moves: { from: string; to: string; note: string; section: string }[]
@@ -857,7 +1003,46 @@ export interface DreamItem {
   }
 }
 
+/**
+ * 词条页的一节：哪篇、在哪（「§4 地表温度和气温」「12:06 · 13:05」），几句原话；stale：原文后来改了（「已过时」）；fresh：后来链接上、自动多出来的一节（「新」）。
+ * task-k0v8u 底层 B：fresh 挂 7 天（md 里节头 <!-- cn:new 加的那天 -->，shared/wiki-entry.ts NEW_DAYS），过了不画，文件不用改。
+ * 收下一条把一句话链到词条页的（target.entry 且有 own）时那一页多一节；quotes 的 when 不填
+ */
+export interface EntrySection {
+  path: string
+  where: string
+  quotes: (DreamLine & { stale?: boolean })[]
+  fresh?: boolean
+}
+
+/** 统计弹层（task-k0v8u，用户定「统计折进底部弹层」）：这晚 AI 调用几次（按模型）、用时、已排除几对、引用校验失败几处、跳过几篇、说明截短几条 */
+export interface DreamStats {
+  calls: number
+  byModel: { by: string; n: number }[]
+  ms: number
+  excluded: number
+  voided: number
+  skipped: number
+  cut: number
+  /**
+   * 待定没列出来的条数（用户 11-27 晚定：每篇最多 1 条、一晚最多 5 条，把握高的在前；三路合起来算）。
+   * 统计弹层那一行建议写「待定排到下一晚」；旧报告没有这一项
+   */
+  unsureLeft?: number
+}
+
+/** 梦游跑的时候每一步报给首页梦游卡的数：读了几篇笔记、几篇有改动（上次梦游以来，没有上次算最近 7 天）、冲突几处（检查完冲突才有） */
+export interface DreamStepInfo {
+  read?: number
+  changed?: number
+  clashes?: number
+}
+
 export interface DreamReport {
+  /** task-k0v8u 统计弹层；旧报告没有时界面照 judge、wiki 现算 */
+  stats?: DreamStats
+  /** 首页梦游卡第一步「读取 36 篇 · 9 篇有改动」（task-k0v8u 复审 11-27）：读了几篇笔记、几篇有改动；旧报告没有时那一步只写「读取」 */
+  scan?: { read: number; changed: number }
   /** 改动所在的分支，如 dream/11-15 */
   branch: string
   /** 从哪个分支、哪次提交分出来的 */

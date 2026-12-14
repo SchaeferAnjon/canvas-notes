@@ -12,10 +12,14 @@
  */
 import { UndoButton } from '@cn/ai-chat/answer-bar'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
 import { Codicon } from '@cn/design'
 import type { AiActArea } from '../shared/agent'
 import { type ActLines, actDoneText, actHaltText, docLinesHead } from '../shared/ai-act'
-import { type ActEntry, actEntries, actVersion, boardShowsDoc, lastGrab, onActs, onWrote, showDoc, still, stopActing, undoActing } from './ai-act-store'
+import { type ActEntry, actEntries, actVersion, boardShowsDoc, holdActing, lastGrab, onActs, onWrote, showDoc, still, stopActing, undoActing } from './ai-act-store'
+import { type JumpHow, jumpToAiEdit, useEditsSaid } from './ai-jump'
+import { app } from './ctx/actions'
+import { titleOf } from '../shared/layout'
 import { watchBoard } from './ai-card-grow'
 import { type EdgePhase, GlowEdge, GlowRing, type RingMode } from './ai-glow'
 import { AiIcon } from './engine-logo'
@@ -40,34 +44,108 @@ function edgePhase(e: ActEntry): EdgePhase {
   return e.end.step === 0 ? 'end' : e.end.step === 1 ? 'seal' : 'gone'
 }
 
-/** 顶上那条：进行中、停下了、整理好了…撤回 */
-function ActBar(props: { e: ActEntry; area: AiActArea }) {
+/**
+ * 顶上那条：进行中、停下了、整理好了…撤回。
+ * 文档栏（task-qxcub）：字那一半能点，跳到 AI 正在改、刚改完的那一处（ai-jump.ts）；改了几处时写「第 1/3 处」，再点、↓ 下一处，↑ 上一处；
+ * 做完写「已修改 3 处 · +20 −4 · 查看改动 · 撤销」（行数和改动卡同一个数；查看改动开这次提交的对比，和历史里点这次提交同一个标签），留 8 秒，鼠标在上面不收。
+ * away：改的是别的篇（没露着）：中间栏当前这一格顶上「AI 正在编辑《…》」（AiAwayLayer），点了先打开那篇再跳
+ */
+function ActBar(props: { e: ActEntry; area: AiActArea; away?: boolean; dock?: (self: HTMLElement) => HTMLElement | null }) {
   const t = useT()
   const { e, area } = props
   const end = e.end
   const fin = !!end && !end.stopped && end.step >= 2
   const halt = e.stopping || !!end?.stopped
-  // 文档栏有这次提交的加减行数时说行数（「改好了 · +20 −0」，和改动卡同一个数、同样上色），没有（提交没成）照段数说
-  const lines = (fin && !end!.undone) || end?.stopped ? end!.lines : undefined
+  // 文档栏：点了跳到改处；一共几处、现在第几处（ai-edits.ts 记着的）
+  const doc = area === 'doc' && e.area === 'doc' && !!e.path
+  const said = useEditsSaid(doc && !props.away ? e.path : null)
+  // 第几处：照浏览器页内查找写「1/3」（2026-12-14 用户定，以前「第 1/3 处」）
+  const where = said && said.n > 1 ? `${said.i + 1}/${said.n}` : null
+  const jumps = doc && !e.stopping && (!end || (fin && !end.undone))
+  // 文档栏有这次提交的加减行数时说行数（「改好了 · +20 −0」，和改动卡同一个数、同样上色），没有（提交没成）照段数说；
+  // 记着改了几处时说几处（「已修改 3 处」，做完的提示用「已 + 动词」）
+  const lines = ((fin && !end!.undone) || end?.stopped) && !(fin && said) ? end!.lines : undefined
   const text = lines
     ? null
     : fin
       ? end!.undone
         ? t('已撤销')
-        : actDoneText(e.area, end!.tally)
+        : said
+          ? t('已修改 {n} 处', { n: said.n })
+          : actDoneText(e.area, end!.tally)
       : end?.stopped
         ? actHaltText(end.tally)
         : e.stopping
           ? t('将在当前步骤完成后停止')
-          : e.area === 'doc' && area === 'board'
-            ? t('AI 正在改这块白板')
-            : t(TEXT[area])
+          : props.away
+            ? t('AI 正在编辑《{name}》', { name: titleOf(e.path!) })
+            : e.area === 'doc' && area === 'board'
+              ? t('AI 正在改这块白板')
+              : [t(TEXT[area]), where].filter(Boolean).join(' · ')
   const running = !end && !e.stopping
-  return (
-    <div className={'ai-actbar' + (fin ? ' fin' : '') + (halt ? ' halt' : '') + (end?.step === 3 ? ' hide' : '')} role="status" data-testid="ai-actbar">
+  const go = (how: JumpHow) => {
+    const path = e.path!
+    void jumpToAiEdit(path, how, { turn: e.turn, commit: end?.commit ?? null }).then(
+      // 从别的篇点过来的：那篇打开（编辑器先拿了焦点）、跳好以后焦点交给那篇顶上这条，接着按 ↓ 跳下一处
+      (ok) => ok && props.away && requestAnimationFrame(() => barOf(path)?.focus({ preventScroll: true })),
+    )
+  }
+  const hold = (on: boolean) => fin && holdActing(e, on)
+  // 白板那一格：放进白板顶上那一排（.db-top），和右上角那组按钮（消失笔、比例、收件箱）用 flex 让开，放不下字截短带省略号（task-qxcub）
+  const [dock, setDock] = useState<HTMLElement | null>(null)
+  const self = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const d = props.dock && self.current ? props.dock(self.current) : null
+    if (d !== dock) setDock(d)
+  })
+  const node = (
+    <div
+      ref={self}
+      className={'ai-actbar' + (dock ? ' in-top' : '') + (fin ? ' fin' : '') + (halt ? ' halt' : '') + (end?.step === 3 ? ' hide' : '')}
+      role="status"
+      data-testid="ai-actbar"
+      onPointerEnter={() => hold(true)}
+      onPointerLeave={() => hold(false)}
+      onFocus={() => hold(true)}
+      onBlur={() => hold(false)}
+    >
       {running && !still() && <GlowRing mode="loop" testid="ai-bar-glow" />}
       {fin ? <Codicon name="check" size={12} className="ok" /> : <i className={'pulse' + (running ? ' on' : '')} />}
-      {lines ? <LinesSaid l={lines} stopped={!!end?.stopped} /> : <span>{text}</span>}
+      {lines ? (
+        <LinesSaid l={lines} stopped={!!end?.stopped} />
+      ) : jumps ? (
+        <button
+          type="button"
+          className="ai-jump"
+          data-testid="ai-actbar-jump"
+          title={said && said.n > 1 ? t('↓ 下一处　↑ 上一处') : props.away ? (text ?? undefined) : undefined}
+          onClick={() => go('next')}
+          onKeyDown={(k) => {
+            if (k.key !== 'ArrowDown' && k.key !== 'ArrowUp') return
+            k.preventDefault()
+            go(k.key === 'ArrowDown' ? 'next' : 'prev')
+          }}
+        >
+          {text}
+          {/* 做完：几处后面照旧跟这次提交的加减行数（偏好「AI改文档也亮边」的「+N −M」，和改动卡同一个数），跳过以后再跟第几处 */}
+          {fin && said && end!.lines && (
+            <>
+              {' · '}
+              <Nums l={end!.lines} />
+            </>
+          )}
+          {fin && said?.moved && where && ` · ${where}`}
+        </button>
+      ) : (
+        <span className="said">{text}</span>
+      )}
+      {doc && fin && end!.commit && !end!.undone && (
+        // 和「收不收改动」那一套左边那颗同一个样子（无边框、git-compare 图标）；开的是这次提交的对比，同历史里点这次提交
+        <button type="button" className="cn-cb-btn ghost" data-act="view" data-testid="ai-actbar-diff" onClick={() => app().openDiff({ kind: 'commit', hash: end!.commit!, focus: e.path! }, `${titleOf(e.path!)} · ${end!.commit!.slice(0, 7)}`)}>
+          <Codicon name="git-compare" size={14} />
+          <span>{t('查看改动')}</span>
+        </button>
+      )}
       {/* 撤回：各处同一颗（无边框、discard 图标，task-eavzx） */}
       {fin && end!.commit && !end!.undone && <UndoButton label={t('撤销')} onClick={() => undoActing(e)} />}
       {!end && !e.stopping && (
@@ -78,16 +156,58 @@ function ActBar(props: { e: ActEntry; area: AiActArea }) {
       )}
     </div>
   )
+  return dock ? createPortal(node, dock) : node
+}
+
+/** 白板顶上那一排（文档白板、导图都有，右上角那组按钮在它右端）：顶上那条放进去 */
+const boardTop = (root: Element | null | undefined): HTMLElement | null => root?.querySelector<HTMLElement>('.db-top') ?? null
+
+/** 露着的这一篇顶上那条的字那一半（能点、能接 ↓） */
+function barOf(path: string): HTMLElement | null {
+  const layer = [...document.querySelectorAll<HTMLElement>('[data-testid="ai-act"][data-path]')].find((el) => el.dataset.path === path && el.offsetParent !== null)
+  return layer?.querySelector<HTMLElement>('[data-testid="ai-actbar-jump"]') ?? null
+}
+
+/**
+ * AI 正在编辑的那篇没在哪一格露着（task-qxcub）：中间栏当前这一格顶上「AI 正在编辑《…》」，点了打开那篇、跳到改的那一处。
+ * 挂在中间栏每个标签那一格（.cslot）上，文档、白板、PDF、首页、网页都一样：和文档看法顶上那条同一个位置、同一个样子（同一个 ActBar）。
+ * path：这一格开着的是哪篇（它自己正被 AI 改、或刚改完时由它自己那一层画，这里不画）；on：这一格看得见、是当前格
+ */
+export function AiAwayLayer(props: { path: string | null; on: boolean }) {
+  useActs()
+  const list = actEntries()
+  const mine = !!props.path && list.some((a) => a.path === props.path && (a.area === 'doc' || a.area === 'board'))
+  const away = props.on && !mine ? list.find((a) => a.area === 'doc' && a.whole && !a.end && a.path && a.path !== props.path && !litSomewhere(a.path)) : undefined
+  if (!away) return null
+  // 这一格开着白板：放进白板顶上那一排，和白板自己的提示条同一种排法
+  const dock = (self: HTMLElement) => boardTop(self.closest('.cslot')?.querySelector('[data-testid="doc-board"], [data-testid="board"]'))
+  return (
+    <div className="ai-act ai-act-doc ai-act-away" data-testid="ai-act" data-area="doc" data-away="">
+      <ActBar e={away} area="doc" away dock={dock} />
+    </div>
+  )
+}
+
+/** 这一篇正在哪一格露着、亮着（文档看法、白板看法；藏在后面的标签不算） */
+function litSomewhere(path: string): boolean {
+  return [...document.querySelectorAll<HTMLElement>('[data-testid="ai-act"][data-path]')].some((el) => el.dataset.path === path && el.offsetParent !== null)
 }
 
 /** 「改好了 · +20 −0」：数字照改动卡（加的绿、删的红，是 0 的那一半淡下去），等宽数字 */
 function LinesSaid(props: { l: ActLines; stopped: boolean }) {
-  const { l } = props
   return (
     <span>
-      {docLinesHead(props.stopped)} ·{' '}
-      <span className={'n add' + (l.added ? '' : ' zero')}>+{l.added}</span> <span className={'n del' + (l.removed ? '' : ' zero')}>−{l.removed}</span>
+      {docLinesHead(props.stopped)} · <Nums l={props.l} />
     </span>
+  )
+}
+
+/** 「+20 −0」 */
+function Nums({ l }: { l: ActLines }) {
+  return (
+    <>
+      <span className={'n add' + (l.added ? '' : ' zero')}>+{l.added}</span> <span className={'n del' + (l.removed ? '' : ' zero')}>−{l.removed}</span>
+    </>
   )
 }
 
@@ -204,9 +324,9 @@ export function AiActLayer(props: { area: AiActArea; path?: string | null; host:
   if (!mine.length) return null
   const ringMode = (r: { once: number; at: number }): RingMode => (r.at < r.once ? 'once' : r.at < r.once + 250 ? 'settle' : 'fade')
   return (
-    <div ref={self} className={`ai-act ai-act-${area}`} data-testid="ai-act" data-area={area}>
+    <div ref={self} className={`ai-act ai-act-${area}`} data-testid="ai-act" data-area={area} data-path={path ?? undefined}>
       {whole && <GlowEdge phase={edgePhase(whole)} halted={!!whole.end?.stopped || whole.stopping} />}
-      {whole && props.bar !== false && <ActBar e={whole} area={area} />}
+      {whole && props.bar !== false && <ActBar e={whole} area={area} {...(area === 'board' ? { dock: () => boardTop(host.current) } : {})} />}
       {ring &&
         ring.boxes.map((r, i) => (
           <div key={`${ring.seq}-${i}`} className="ai-grab" data-testid="ai-grab-ring" style={{ left: r.x, top: r.y, width: r.w, height: r.h, borderRadius: r.r }}>

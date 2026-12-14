@@ -9,6 +9,7 @@ import type { NoteFile } from '../shared/api'
 import { INBOX, titleOf } from '../shared/layout'
 import { folderCount } from './ai-place'
 import { spotRange } from './ai-spot'
+import { noteEdit } from './ai-edits'
 import { recentFiles, vaultFiles } from './files/store'
 import { NoteDoc, type ViewMode } from './note-doc'
 import type { Tab } from './tabs'
@@ -84,6 +85,8 @@ export function contextOf(s: BridgeState, mentions: string[] = []): AgentContext
                         ? { type: 'none', title: '日历' } // 不翻
                       : t.type === 'growth'
                         ? { type: 'none', title: '生长图' } // 不翻
+                      : t.type === 'timeline'
+                        ? { type: 'none', title: `时间线 · ${t.name}` } // 不翻
                       : { type: 'topic', title: `素材 / ${t.topic}` } // 不翻
   const pages = s.webPages()
   const ctx: AgentContext = { tab, web: { open: s.webOpen, url: s.webUrl, ...(pages.length ? { pages } : {}) } }
@@ -199,7 +202,10 @@ async function handle(s: BridgeState, op: BridgeOp, arg: unknown): Promise<unkno
       const sel = d.view.state.selection.main
       if (sel.empty) throw new Error('文档里没有选中的字。请用户先选中要换的那段。') // 不翻：回给 AI
       d.view.dispatch({ changes: { from: sel.from, to: sel.to, insert: text }, selection: { anchor: sel.from, head: sel.from + text.length }, userEvent: 'input.ai' })
-      if (turn !== undefined) spotRange(d.view, { from: sel.from, to: sel.from + text.length }, turn)
+      if (turn !== undefined) {
+        spotRange(d.view, { from: sel.from, to: sel.from + text.length }, turn)
+        noteEdit(d.view, { from: sel.from, to: sel.from + text.length }, turn)
+      }
       await d.save()
       return null
     }

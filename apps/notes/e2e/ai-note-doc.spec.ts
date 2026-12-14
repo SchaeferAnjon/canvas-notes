@@ -3,7 +3,7 @@
 //   一问一个 ### 小标题、一块带「回到 AI 对话」链接的 [!ai]，一次提交「笔记：<那篇> · <问的那句>」；
 //   中途打开「前面 N 问没记 · 补进去 / 只记以后的」，撤回、⋯ 记进 / 拿掉，中途关「之后的不记了；已记的 N 问留在…」，
 //   旁支开着时旁支答完也记（挂在被问那一问后面）；开关存在库里 .canvas-notes/ai-note.json，重开软件还记得，「已记进」照笔记认。
-// - 没开东西（首页）：拨开先问记进哪篇，选「收件箱新建一篇」建「和 AI 聊：…」；新对话清掉选的那篇，「找一篇…」选库里一篇。
+// - 没开东西（首页）：拨开先问记进哪篇，「新建笔记…」默认放收件箱、名字先填「和 AI 聊：…」（task-ger8k，以前是「收件箱新建一篇」）；新对话清掉选的那篇，「找一篇…」选库里一篇。
 // 一律无头（CN_E2E=1）、假 AI（CN_AI_FAKE=1）。
 import { _electron as electron, expect, test, type Locator, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
@@ -223,7 +223,7 @@ test('看文档：默认不记；拨开后答一条记一条写进这篇本身�
   }
 })
 
-test('没开东西（首页）：拨开先问记录到笔记，收件箱新建「和 AI 聊：…」；新对话清掉选的那篇，「找一篇…」记进库里一篇', async () => {
+test('没开东西（首页）：拨开先问记录到笔记，「新建笔记…」默认在收件箱建「和 AI 聊：…」；新对话清掉选的那篇，「找一篇…」记进库里一篇', async () => {
   test.setTimeout(180_000)
   const run = await launch(files, { CN_AI_FAKE: '1' })
   const { page } = run
@@ -242,8 +242,10 @@ test('没开东西（首页）：拨开先问记录到笔记，收件箱新建�
     const menu = page.getByTestId('ai-note-menu')
     await expect(menu).toBeVisible()
     await expect(menu).toContainText('以后在首页对话时，每次打开「记笔记」都先询问。')
-    await expect(menu.getByTestId('ai-note-to-inbox')).toContainText('和 AI 聊：帮我想想下周组会讲什么')
-    await menu.getByTestId('ai-note-to-inbox').click()
+    await menu.getByTestId('ai-note-to-new').click()
+    await expect(menu.getByRole('textbox', { name: '名称' })).toHaveValue('和 AI 聊：帮我想想下周组会讲什么')
+    await expect(menu.getByTestId('ai-note-new').locator('.fchip')).toHaveText('收件箱')
+    await menu.getByRole('button', { name: '新建' }).click()
     await expect(menu).toHaveCount(0)
     await expect(main).toHaveAttribute('aria-checked', 'true')
     await expect(chat(page).getByTestId('ai-note-target')).toHaveText('《和 AI 聊：帮我想想下周组…》')

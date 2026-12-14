@@ -34,7 +34,7 @@ const TEXT = `# 摘录
 `
 
 const chat = (page: Page) => page.getByRole('complementary', { name: 'AI 对话' })
-const dlg = (page: Page) => page.getByRole('dialog', { name: '存储为命令' })
+const dlg = (page: Page) => page.getByRole('dialog', { name: '存储为技能' })
 
 async function lowEffort(page: Page) {
   await chat(page).getByTestId('ai-effort').click()
@@ -80,7 +80,7 @@ test('真 Claude Code：改两轮以后存储为命令，弹窗真比对出规�
     await lowEffort(page)
     await send(page, '把这篇里重复的「—— 出处」行合并：每一节只在开头写一次「出处：书名 · 节名」，引文一字不改。直接改这篇。')
     await send(page, '再按出处分节，每节前面加一个「## 节名」小标题。直接改这篇。')
-    await chat(page).getByTestId('cmd-saverow').getByRole('button', { name: '存储为命令' }).click()
+    await chat(page).getByTestId('cmd-saverow').getByRole('button', { name: '存储为技能' }).click()
     const d = dlg(page)
     await expect(d).toBeVisible()
     await expect(d.locator('.sc-wait')).toContainText('正在比对')

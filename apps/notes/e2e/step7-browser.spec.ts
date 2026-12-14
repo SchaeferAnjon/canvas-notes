@@ -402,7 +402,8 @@ test('图片拖进白板：网页拖来的下载进这块白板的附件文件�
     expect(readdirSync(dir)).toEqual(['黑沙滩远景.png'])
     expect(readFileSync(join(dir, '黑沙滩远景.png')).equals(PNG)).toBe(true)
     expect(readFileSync(join(vault, '冰岛自驾.md'), 'utf8')).toMatch(
-      new RegExp(`<!-- card id=\\w+ x=\\d+ y=\\d+ -->\\n!\\[黑沙滩远景\\]\\(附件/冰岛自驾/黑沙滩远景\\.png\\)\\n—— \\[冰岛的黑沙滩 - 旅行杂志\\]\\(${base.replace(/\./g, '\\.')}/a\\)\\n+$`),
+      // 从网页拖来的卡生来在空白处：位置行带 free=1（task-276m4）
+      new RegExp(`<!-- card id=\\w+ x=\\d+ y=\\d+ free=1 -->\\n!\\[黑沙滩远景\\]\\(附件/冰岛自驾/黑沙滩远景\\.png\\)\\n—— \\[冰岛的黑沙滩 - 旅行杂志\\]\\(${base.replace(/\./g, '\\.')}/a\\)\\n+$`),
     )
     // 2. 访达里拖来的文件
     await dropOn(page, '.pane:not([hidden]) .board-wrap', { file: { name: '地图 截图.png', type: 'image/png', base64: solidPng(20, 10, [0, 0, 0]).toString('base64') } }, { x: 100, y: 420 })

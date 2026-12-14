@@ -198,19 +198,23 @@ test('大纲跳转同一套：梦游对照里 ⌘点 [[笔记#标题]]，标题�
   const { page, app } = run
   try {
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1440, 900))
+    // 梦游新设计（task-k0v8u，随 task-1wlgb 合进来）：首页梦游卡写「N 条待处理」，报告左栏一行一条，中间那条的「完整差异」点开才是整篇对照
     const card = page.getByTestId('dream-card')
     await card.getByRole('button', { name: '立即梦游' }).click()
-    await expect(card.locator('h3')).toContainText('待查看', { timeout: 60_000 })
+    await expect(card.getByTestId('dream-card-left')).toContainText('条待处理', { timeout: 60_000 })
     await card.getByRole('button', { name: '查看报告' }).click()
     const panel = page.getByRole('complementary', { name: '梦游报告' })
-    await panel.getByTestId('dream-item').filter({ hasText: '↔ [[极光预报]]' }).click()
+    // 双链那一条（极光 → 极光预报）
+    await panel.locator('[data-testid="dream-item"][data-group="link"]').filter({ has: page.locator('.r1 .t', { hasText: /^极光$/ }) }).filter({ has: page.locator('.to', { hasText: /^极光预报$/ }) }).first().click()
     const dtab = page.locator('[data-testid="dream-tab"]:not([hidden])')
     await expect(dtab).toBeVisible()
+    await dtab.getByTestId('dream-whole').click()
+    const whole = dtab.getByTestId('dream-whole-diff')
+    await expect(whole).toBeVisible()
     // 对照里没改的折着：从顶往下一屏一屏展开，找到那句
     const sc = dtab.getByTestId('dream-scroll')
-    const folds = dtab.locator('.cm-collapsedLines')
-    await expect(dtab.locator('.cm-changedLine').first()).toBeVisible()
-    const link = dtab.locator('.cm-merge-b .cm-wikilink', { hasText: TITLE })
+    const folds = whole.locator('.cm-collapsedLines')
+    const link = whole.locator('.cm-merge-b .cm-wikilink', { hasText: TITLE })
     for (let i = 0; i < 100 && !(await link.count()); i++) {
       if (await folds.count()) await folds.first().click()
       else await sc.evaluate((el) => (el.scrollTop += el.clientHeight))

@@ -98,9 +98,9 @@ test('梦游预览时目录树画成改好以后的样子：挪来的标「新�
     await sideTab(page, '全部文件').click()
     await leftView(page, '梦游报告')
     const panel = page.getByRole('complementary', { name: '梦游报告' })
-    await panel.getByRole('button', { name: '现在梦游' }).click()
-    await expect(panel.getByTestId('dream-summary')).toContainText('收下才合进main', { timeout: 30_000 })
-    await panel.getByRole('region', { name: '归类和重命名' }).getByRole('button', { name: '在树里看' }).click()
+    await panel.getByRole('button', { name: '立即梦游' }).click()
+    await expect(panel.getByTestId('dream-summary')).toContainText('修改', { timeout: 30_000 })
+    await panel.getByTestId('dream-group').filter({ hasText: '归类' }).getByRole('button', { name: '在文件树中显示' }).click()
     await expect(page.getByTestId('preview-bar')).toBeVisible()
 
     // 树里：生活/周末去花市买 是挪来的（标「新」），收件箱里原来那篇留划掉的影子；预览时只画有东西的分类。

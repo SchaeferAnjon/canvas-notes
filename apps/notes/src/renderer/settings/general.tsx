@@ -1,5 +1,5 @@
 /**
- * 设置 › 一般（方向 A）：启动和窗口（打开时回到上次的样子、菜单栏图标）、速记（全局键、带上来源）、更新（以前的「更新」页并进来）。
+ * 设置 › 一般（方向 A）：启动和窗口（打开时回到上次的样子、菜单栏图标）、速记（全局键、带上来源）、辅助功能支持（task-b1xpz）、更新（以前的「更新」页并进来）。
  */
 import { Codicon } from '@cn/design'
 import { useEffect, useState } from 'react'
@@ -9,7 +9,7 @@ import type { GeneralPrefs } from '../../shared/prefs'
 import { Toggle, type SettingsProps } from '../Settings'
 import { useUpdateState } from '../update'
 import { useKeyRecorder, useKeySlots } from './keys'
-import { Group, hintFor, Row, useSaid } from './ui'
+import { Group, hintFor, Row, Seg, useSaid } from './ui'
 import { LangGroup } from './lang'
 import { t as tNow } from '../../shared/i18n'
 import { useT } from '../i18n'
@@ -65,6 +65,24 @@ export function GeneralPage(props: SettingsProps) {
         </Row>
         <Row id="quickSrc">
           <Toggle on={g.quickSrc} label={t('选中文字时带上来源')} onChange={(v) => set('quickSrc', v, t('选中文字时带上来源'))} />
+        </Row>
+      </Group>
+      <Group title={t('辅助功能')}>
+        <Row id="a11y">
+          <Seg
+            label={t('辅助功能支持')}
+            value={g.a11y}
+            options={[
+              ['auto', t('自动')],
+              ['on', t('开启')],
+              ['off', t('关闭')],
+            ]}
+            onChange={(v) => {
+              const old = g.a11y
+              void props.onChange({ general: { a11y: v } })
+              said.saved(t('重新打开 {app} 后生效', { app: BRAND.name }), () => void props.onChange({ general: { a11y: old } }))
+            }}
+          />
         </Row>
       </Group>
       <UpdateGroup {...props} />

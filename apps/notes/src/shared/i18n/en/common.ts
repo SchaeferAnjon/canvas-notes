@@ -33,6 +33,7 @@ export const COMMON: Table = {
   '菜单栏::左栏：书桌': 'Left Sidebar: Desks',
   '菜单栏::左栏：最近删除': 'Left Sidebar: Recently Deleted',
   '菜单栏::梦游报告': 'Dream Report',
+  '菜单栏::生长': 'Growth',
   '菜单栏::大纲': 'Outline',
   '菜单栏::网页': 'Web',
   '菜单栏::历史': 'History',

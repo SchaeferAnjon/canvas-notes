@@ -37,6 +37,7 @@ import type { AiPick, EngineInfo } from '@cn/ai-engines/shared'
 import { ChangeBlock } from '../ai-change'
 import { StepRow } from '@cn/ai-chat/steps'
 import { AnswerRow } from '../answer-row'
+import { FigNote } from '../ai-fig'
 import { ChangeBar } from '@cn/ai-chat/answer-bar'
 import { jumpDone, useChatJump } from '@cn/ai-chat/chat-jump'
 import { app } from '../ctx/actions'
@@ -638,6 +639,8 @@ export function ReadingAi(props: {
           读 PDF 这一套的对话每一问都落在这份的某一页上，换到别的页留着它时也照旧写这份（AI 下一问看的就是它）；⌄ 单子里「切换到《Y》的 AI ⌥⌘J」 */}
       <SeenStrip testid="reading-sees" {...(props.nav.away ? {} : { lead: tNow('当前') })} main={seeMain} items={seeItems} actions={follow} />
       {/* 对话目录（task-3e53q「三、b」）：问过一问就在右边贴边出一列短横线 */}
+      {/* 回答里的图「保存到库」「在中间打开」存在记笔记记进的那篇旁边（task-009pm）；还没定是哪篇的进「AI 图」 */}
+      <FigNote.Provider value={target?.note ?? null}>
       <div className={'msgs-box' + (asked ? ' toc' : '')}>
       <div
         className={'msgs' + (msgs.length === 0 ? ' greeting' : '')}
@@ -719,6 +722,7 @@ export function ReadingAi(props: {
       {asked && <ChatToc list={list} sides={tocSides} openSide={open?.id ?? null} onSide={(id) => R.showSide(pdf, id)} />}
       <NewBelow f={fol} />
       </div>
+      </FigNote.Provider>
       {/* 回答里选中一句（CN-90 方向 A）：选区下方的小框，上面一格先打问题，下面「引用 ⌘↵」（⇧⌘L 也行；输入框顶上那一排的一块，来源「AI的回答 · 第28页」）、「问这句 ↵」（下格开旁支） */}
       <AskBox
         list={list}
@@ -954,7 +958,7 @@ function Msg(p: {
           msg={m.id}
           src={m.page ? `AI 的回答 · 第 ${m.page} 页` : 'AI 的回答'}
           testId="reading-msg"
-          onContextMenu={(e) => m.text && onMessageMenu(e, withoutVizMark(m.text).text, { ...(m.by ? { by: m.by } : {}), key: p.chatKey, msg: m.id })}
+          onContextMenu={(e) => m.text && onMessageMenu(e, withoutVizMark(m.text).text, { ...(m.by ? { by: m.by } : {}), key: p.chatKey, msg: m.id, ask: (note) => R.insertLines(p.pdf, m.id, note) })}
           // 出错的那条不写「✓ 读了第几页」：没答出来，下面红字说为什么
           head={m.text && !m.error && m.read ? { read: m.read, ok: m.page !== 0, ...(m.by ? { by: m.by } : {}) } : null}
           // 这一问带了自己的什么（「指令 N · 记忆 N」，点开看；以前存的单子也只留自己的，ownUsed）、AI 记下的（「已记住：…… 撤销 · 管理」）：和 AI 对话同一份（@cn/ai-chat used.tsx）
@@ -1006,6 +1010,7 @@ function Msg(p: {
               {...(m.by ? { by: m.by } : {})}
               chatKey={p.chatKey}
               msg={m.id}
+              ask={(note) => R.insertLines(p.pdf, m.id, note)}
               last={p.last}
               host={{
                 place: p.place,

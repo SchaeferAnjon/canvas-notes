@@ -20,8 +20,10 @@ export type FlickerKind =
   | 'theme-flip'
   /** 按宽度排版的地方（ResizeObserver）读到 0 宽、一秒内又回来 */
   | 'zero-width'
+  /** 布局观察器来回（Chromium 报 ResizeObserver loop：量尺寸、改尺寸、又量，一帧里没量完）：记这一帧回调过的是哪几个（task-b1xpz） */
+  | 'ro-loop'
 
-export const FLICKER_KINDS: readonly FlickerKind[] = ['view-hidden', 'render-gone', 'reload', 'webview-reattach', 'remount', 'theme-flip', 'zero-width']
+export const FLICKER_KINDS: readonly FlickerKind[] = ['view-hidden', 'render-gone', 'reload', 'webview-reattach', 'remount', 'theme-flip', 'zero-width', 'ro-loop']
 
 /** 「来回」算在多久以内（毫秒） */
 export const FLIP_MS = 1000

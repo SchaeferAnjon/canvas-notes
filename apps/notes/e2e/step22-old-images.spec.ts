@@ -30,21 +30,17 @@ test('老图：报告里一条，预览按笔记分组列出每张从哪到哪�
   try {
     await shotTone(page)
     await leftView(page, '梦游报告')
-    await panel(page).getByRole('button', { name: '现在梦游' }).click()
-    await expect(panel(page).getByTestId('dream-summary')).toContainText('整理了', { timeout: 30_000 })
-    await expect(panel(page).locator('.dg').first()).toHaveText('附件1 条')
+    await panel(page).getByRole('button', { name: '立即梦游' }).click()
+    await expect(panel(page).getByTestId('dream-summary')).toContainText('修改', { timeout: 30_000 })
+    // task-k0v8u 照收件箱：组头「→ 附件 · 1」，一行一条（第二行写改几篇的链接）；点了中间开它的预览标签，从哪到哪、不挪的都在那里
+    await expect(panel(page).getByTestId('dream-group').filter({ hasText: '附件' })).toHaveText('→附件· 1')
     const item = panel(page).getByTestId('dream-item').filter({ hasText: '把 3 张旧图片移到各篇自己的附件文件夹' })
-    await expect(item).toContainText('修改 2 篇里的链接')
+    await expect(item.locator('.r2')).toContainText('修改 2 篇里的链接')
     await item.click()
-    const detail = panel(page).getByTestId('dream-detail')
-    const sum = detail.getByTestId('old-images-summary')
-    await expect(sum).toContainText('附件/image-1.png→ 附件/课程/ecp/Lecture05 笔记/')
-    await expect(sum).toContainText('还有 1 张 · 共修改 2 篇 3 处链接')
-    await expect(detail.locator('.dkeep')).toHaveText('2 张不移动：1 张几篇都在用，1 张没有哪篇在用。')
+    await expect(panel(page).getByTestId('dream-detail')).toHaveCount(0)
     await shotPart(panel(page), 'old-images-report')
 
     // 点这一条中间就开它的预览标签（task-m552v：点一条中间开这一条，小卡里不再另有「预览」），按笔记分组
-    await expect(detail.getByRole('button', { name: '预览' })).toHaveCount(0)
     await expect(tabOn(page)).toHaveText('梦游预览 · 移动旧图')
     const pv = page.getByTestId('old-images')
     await expect(pv.locator('h1')).toHaveText('移动 3 张旧图片')
@@ -73,7 +69,7 @@ test('老图：报告里一条，预览按笔记分组列出每张从哪到哪�
     // 收下这一条：一次提交，图挪了（不改名），链接改了；共用的、没人用的留原处
     const before = git(vault, 'rev-parse', 'HEAD').trim()
     await page.getByTestId('tab-acts').getByRole('button', { name: '收下', exact: true }).click()
-    await expect(page.getByTestId('toast')).toContainText('旧图片已移动，已提交到 main')
+    await expect(page.getByTestId('toast')).toContainText('已收下 · 图片已移到各篇的附件文件夹')
     await expect.poll(() => existsSync(join(vault, '附件/课程/ecp/Lecture05 笔记/image-1.png'))).toBe(true)
     expect(existsSync(join(vault, '附件/image-1.png'))).toBe(false)
     expect(readFileSync(join(vault, '附件/读书/置身事内/image-14.png'))).toEqual(Buffer.from(png))

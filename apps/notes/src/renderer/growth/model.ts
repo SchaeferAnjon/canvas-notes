@@ -3,7 +3,7 @@
  * 之后每一帧（拖时间轴、播放）只按「这一天、这个文件夹、选中谁、只看周围」算哪些亮、哪些淡、每篇几条线，几千篇不到一毫秒。
  * 点选、拖、缩放交给 force-graph（graph.ts）。
  */
-import { type GrowthData, type GrowthNight, GROUP_LABEL_MIN } from '../../shared/growth'
+import { type GrowthData, type GrowthNight, GROUP_LABEL_MIN, linkNight } from '../../shared/growth'
 
 export interface Model {
   d: GrowthData
@@ -21,6 +21,12 @@ export interface Model {
   folders: { dir: string; count: number }[]
   /** 位置的范围（看全部用） */
   box: { x0: number; y0: number; x1: number; y1: number }
+  /** 梦游建的词条页（报告里「创建词条」收下的那篇）：强调色、名字前「＋」 */
+  entries: Set<number>
+  /** 点画多大：几十篇的小库 1.6 倍（照梦游界面重新设计 demo，点 5 到 13 像素），几百篇以上照旧 */
+  dot: number
+  /** 群名至少几篇才写：大库 18 篇（GROUP_LABEL_MIN），几十篇的小库少一些（demo 里每个顶层文件夹都写） */
+  labelMin: number
 }
 
 export function makeModel(d: GrowthData): Model {
@@ -71,6 +77,9 @@ export function makeModel(d: GrowthData): Model {
     nightByDay: new Map(d.nights.map((x) => [x.day, x])),
     folders: [...fc].filter(([, c]) => c >= minFolder).map(([dir, count]) => ({ dir, count })).sort((a, b) => a.dir.localeCompare(b.dir, 'zh')),
     box: { x0, y0, x1, y1 },
+    entries: new Set(d.nights.flatMap((nt) => nt.items.filter((i) => i.group === 'entry' && i.state === 'taken' && i.notes.length).map((i) => i.notes[0]!))),
+    labelMin: Math.min(GROUP_LABEL_MIN, Math.max(2, Math.round(n / 15))),
+    dot: n <= 120 ? 1.6 : n <= 400 ? 1.25 : 1,
   }
 }
 
@@ -163,11 +172,14 @@ export function scene(m: Model, o: ViewOpts): Scene {
     deg[l.a] = deg[l.a]! + 1
     deg[l.b] = deg[l.b]! + 1
   }
-  return { vis, deg, edges, notes, links, dreamLinks, touched: new Set(o.night?.touched ?? []) }
+  // 那一晚动过的：收下改过的几篇，加上这晚连的线（收下的、还没收下的虚线）两头
+  const touched = new Set(o.night?.touched ?? [])
+  if (o.night) for (const l of d.links) if (l.dream && linkNight(l) === o.night.day) touched.add(l.a).add(l.b)
+  return { vis, deg, edges, notes, links, dreamLinks, touched }
 }
 
-/** 点越大链接越多（屏幕上的半径，跟缩放走一点） */
-export const radius = (deg: number, k: number) => Math.min(14, Math.min(10, 1.7 + Math.sqrt(deg) * 0.75) * (k / Math.sqrt(Math.max(1, k * 0.6))))
+/** 点越大链接越多（屏幕上的半径，跟缩放走一点）；dot：几十篇的小库点画大些（Model.dot） */
+export const radius = (deg: number, k: number, dot = 1) => Math.min(14 * dot, Math.min(10, 1.7 + Math.sqrt(deg) * 0.75) * (k / Math.sqrt(Math.max(1, k * 0.6))) * dot)
 
 /** 群名：这一刻看得见的每一群的中心和篇数（够多的才写） */
 export function groupCenters(m: Model, s: Scene): { g: number; at: number; c: number }[] {
@@ -180,7 +192,7 @@ export function groupCenters(m: Model, s: Scene): { g: number; at: number; c: nu
   const mid = (v: number[]) => v.sort((a, b) => a - b)[v.length >> 1]!
   const out: { g: number; at: number; c: number }[] = []
   for (const [g, ids] of acc) {
-    if (ids.length < GROUP_LABEL_MIN) continue
+    if (ids.length < m.labelMin) continue
     const cx = mid(ids.map((i) => m.d.notes[i]!.x))
     const cy = mid(ids.map((i) => m.d.notes[i]!.y))
     let at = ids[0]!

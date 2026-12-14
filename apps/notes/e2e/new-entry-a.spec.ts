@@ -28,7 +28,7 @@ async function menuOk(page: Page, folderAt = '测试库') {
   await expect(item(page, '从模板…')).toBeDisabled()
   // 开着就停在「新建文档」上（回车就建）
   await expect(item(page, '新建文档')).toBeFocused()
-  await expect(menu(page).locator('.ne-chip')).toHaveText('收件箱')
+  await expect(menu(page).locator('.fchip')).toHaveText('收件箱')
 }
 
 test('点「+」新建文档：中间开、光标在标题、照规矩进收件箱；悬停说放进哪；和左栏「新建笔记」落在同一处', async () => {
@@ -146,22 +146,22 @@ test('「放进 收件箱 ⌄」换个文件夹只管这一次：建进写作，
   const { page, vault } = run
   try {
     await chev(page).click()
-    await menu(page).locator('.ne-chip').click()
+    await menu(page).locator('.fchip').click()
     const picker = page.getByRole('dialog', { name: '移到' })
     await expect(picker).toBeVisible()
     // 小框在菜单下沿下面，不压住菜单；再点胶囊收起小框、菜单还在；再点又开
     const [mb, pb] = [(await menu(page).boundingBox())!, (await picker.boundingBox())!]
     expect(pb.y).toBeGreaterThanOrEqual(mb.y + mb.height)
-    await menu(page).locator('.ne-chip').click()
+    await menu(page).locator('.fchip').click()
     await expect(picker).toHaveCount(0)
     await expect(menu(page)).toBeVisible()
-    await menu(page).locator('.ne-chip').click()
+    await menu(page).locator('.fchip').click()
     await expect(picker).toBeVisible()
     await picker.getByRole('menuitem', { name: '写作' }).click()
     await expect(picker).toHaveCount(0)
     // 菜单还开着，胶囊换成写作
     await expect(menu(page)).toBeVisible()
-    await expect(menu(page).locator('.ne-chip')).toHaveText('写作')
+    await expect(menu(page).locator('.fchip')).toHaveText('写作')
     await item(page, '新建文档').click()
     await expect(tabOn(page)).toHaveText('未命名')
     await expect.poll(() => mds(vault, '写作')).toEqual(['去冰岛之前.md', '未命名.md'])
@@ -172,7 +172,7 @@ test('「放进 收件箱 ⌄」换个文件夹只管这一次：建进写作，
 
     // 下一次：回到收件箱
     await chev(page).click()
-    await expect(menu(page).locator('.ne-chip')).toHaveText('收件箱')
+    await expect(menu(page).locator('.fchip')).toHaveText('收件箱')
     await item(page, '新建文档').click()
     await expect.poll(() => mds(vault, '收件箱')).toEqual(['冰岛.md', '未命名.md'])
     await page.keyboard.type('收件箱里')
@@ -181,16 +181,16 @@ test('「放进 收件箱 ⌄」换个文件夹只管这一次：建进写作，
 
     // 挑了地方没建就收起：下一次也回规矩
     await chev(page).click()
-    await menu(page).locator('.ne-chip').click()
+    await menu(page).locator('.fchip').click()
     await page.getByRole('dialog', { name: '移到' }).getByRole('menuitem', { name: 'ecp' }).click()
-    await expect(menu(page).locator('.ne-chip')).toHaveText('ecp')
+    await expect(menu(page).locator('.fchip')).toHaveText('ecp')
     await page.keyboard.press('Escape')
     await expect(menu(page)).toHaveCount(0)
     await chev(page).click()
-    await expect(menu(page).locator('.ne-chip')).toHaveText('收件箱')
+    await expect(menu(page).locator('.fchip')).toHaveText('收件箱')
 
     // 白板临时挑了地方就建进那里
-    await menu(page).locator('.ne-chip').click()
+    await menu(page).locator('.fchip').click()
     await page.getByRole('dialog', { name: '移到' }).getByRole('menuitem', { name: '写作' }).click()
     await item(page, '新建白板').click()
     await expect(tabOn(page)).toHaveAttribute('data-path', /未命名白板\.md$/)
@@ -254,7 +254,7 @@ test('左栏「新建白板」和新建笔记放一处：没点文件夹进收�
     // 「+」菜单里的新建白板：同样进 ecp（菜单底下写着放进「ecp」）
     await treeItem(page, 'ecp').click()
     await chev(page).click()
-    await expect(menu(page).locator('.ne-chip')).toHaveText('ecp')
+    await expect(menu(page).locator('.fchip')).toHaveText('ecp')
     await item(page, '新建白板').click()
     await expect.poll(() => mds(vault, '课程/ecp')).toEqual(['a.md', '未命名白板 2.md', '未命名白板.md'].sort())
   } finally {

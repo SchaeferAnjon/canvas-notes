@@ -1,6 +1,7 @@
 import { composing } from './ime'
 import { jumpToChat } from '@cn/ai-chat/chat-jump'
 import { findCite, openCite } from './cite'
+import { AiAwayLayer } from './ai-act'
 import { Codicon, type CodiconName } from '@cn/design'
 import { askUnits, isBlankContent } from '@cn/format'
 import { PanelGuard } from './crash/Guard'
@@ -13,7 +14,9 @@ import { EngineLogo, useChatEngine } from './engine-logo'
 import { contextOf, useAiBridge } from './ai-bridge'
 import { DreamPanel } from './dream/DreamPanel'
 import { GrowthTab } from './growth/GrowthTab'
-import { setGrowth } from './growth/store'
+import { GrowthSide } from './growth/GrowthSide'
+import { TimelineTab } from './growth/TimelineTab'
+import { openGrowth as openGrowthAt, setGrowthHost } from './growth/store'
 import { PreviewOverlay, useDreamPreview } from './dream/preview'
 import { expectDreamChange } from './dream/own-change'
 import { dreamPaths, pendingOf, useDream } from './dream/useDream'
@@ -24,7 +27,8 @@ import { MaxButton, MaxHint } from './shell/MaxButton'
 import * as Dk from '../shared/dock'
 import { StatusBar } from './shell/StatusBar'
 import { NoticeFull } from './shell/NoticeFull'
-import { Toast, ToastHost } from '@cn/design/toast'
+import { setToastAt, showToast, Toast, ToastHost } from '@cn/design/toast'
+import { toastPane } from './shell/toast-pane'
 import { BellItem, logNotice, TranslateItem } from './shell/StatusExtras'
 import { OutlineView } from './shell/OutlineView'
 import { RelatedView } from './shell/RelatedView'
@@ -41,6 +45,11 @@ import { HistoryPanel } from './HistoryPanel'
 import { CompareTab, openFirstDream, useDreamWiring } from './dream/wire'
 import { getProposal } from './commands/proposals'
 import { OldImagesTab } from './dream/OldImages'
+import { markFigSeen, markVizSeen, openViz, useViz } from './dream/viz-new'
+import { useDreamNav } from './dream/nav'
+import { VizBar } from './dream/VizBar'
+import { paneAlert, PaneAlertBar } from './shell/PaneAlert'
+import { vizWhy } from './dream/VizCards'
 import type { DiffSource } from '../shared/diff'
 import { UpdateBarItem, useUpdateState } from './update'
 import { ListView } from './ListView'
@@ -99,7 +108,7 @@ import { keyDef } from '../shared/cmd-table'
 import type { OwnCommand } from '../shared/commands'
 import { aiCmdJson, aiCmdOf, tagsOf } from '../shared/ai-cmds'
 import { CmdEditorHost } from './commands/SaveCmd'
-import { useLocalAiCmds } from './commands/store'
+import { skillCmds, useLocalAiCmds, useSkills } from './commands/store'
 import { SaveReplyHost } from './replies/save-reply'
 import { Settings, type SettingsPage } from './Settings'
 import { applyLookAtStart, homeWinBg, useAppSettings } from './theme'
@@ -155,6 +164,7 @@ import { useAskJobs } from './video/ask-pending'
 import { VideoToast } from './video/VideoToast'
 import { VIDEO_FOLDER, videoAt } from '../shared/video'
 import { list, t as tNow, tv } from '../shared/i18n'
+import { nameOf } from '../shared/dream-rows'
 import { useT } from './i18n'
 import { ConflictFileDialog } from './conflict/ConflictDialog'
 import { noteOfInk } from '@cn/format'
@@ -447,7 +457,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       // 整理了顶级分类：摘在左边的「素材/微信读书」这一格现在是「阅读」
       let view = v
       for (const m of vault.organized ?? []) if (view && (view === `dir:${m.from}` || view.startsWith(`dir:${m.from}/`))) view = `dir:${m.to}${view.slice(4 + m.from.length)}`
-      return view === 'files' || view === 'todo' || view === 'calendar' || view === 'recent' || view === 'dream' || view === 'desks' || view === 'trash' || view?.startsWith('dir:') ? (view as SideView) : 'recent'
+      return view === 'files' || view === 'todo' || view === 'calendar' || view === 'recent' || view === 'dream' || view === 'growth' || view === 'desks' || view === 'trash' || view?.startsWith('dir:') ? (view as SideView) : 'recent'
     } catch {
       return 'recent'
     }
@@ -467,6 +477,8 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   const cmdCfg = useCmds()
   /** 只在这台 Mac 上的 AI 命令（task-9womr）：和库里的一样进 ⌘K「让AI做」、能设快捷键 */
   const localAiCmds = useLocalAiCmds()
+  // 技能（task-1n6dq）：开着的也在 ⌘K「让 AI 做」里，跑法和 / 菜单一样
+  useSkills()
   // 摘出来的那一格被拿下来了：左栏回到「文件」
   const shownView: SideView = leftView.startsWith('dir:') && !leftCfg.left.includes(leftView.slice(4)) ? 'files' : leftView
   const openLeft = (v: SideView) => {
@@ -519,10 +531,18 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   /** 方向 A：设置开成中间的一个标签，这个标签在前面时为 true */
   const [settingsFront, setSettingsFront] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  /**
+   * 后台做完的事（同步、拉取、打开库时的整理、更新、自动装插件、转视频）：底栏那一格一行字，几秒后消失，不弹在哪一栏里
+   * （偏好「提示按四类放」的「后台在跑的」，task-vv9nd）。同一时间底栏只说最新的一句；铃铛里照样记着
+   */
+  const sayBar = (text: string, o: { tone?: 'ok' | 'error' | 'warn' | 'info'; icon?: CodiconName | null; act?: { label: string; icon?: CodiconName; run(): void } } = {}) => {
+    logNotice(text)
+    showToast({ key: 'bar', at: 'bar', testId: 'toast-bar', text, nonce: Date.now(), ms: o.act ? 10_000 : 6000, ...(o.tone ? { tone: o.tone } : {}), ...(o.icon !== undefined ? { icon: o.icon } : {}), ...(o.act ? { actions: [{ label: o.act.label, ...(o.act.icon ? { icon: o.act.icon } : {}), run: o.act.run }] } : {}) })
+  }
   /** 打开库时整理了一次「一个 PDF 一篇笔记」：底栏左边一句，带「撤回」，关掉之前一直在 */
   const [tidy, setTidy] = useState(vault.tidied ?? null)
   useEffect(() => {
-    if (vault.tidyError) setNotice(tNow('整理「我的疑惑」和笔记失败：{err}', { err: vault.tidyError }))
+    if (vault.tidyError) sayBar(tNow('整理「我的疑惑」和笔记失败：{err}', { err: vault.tidyError }), { tone: 'error' })
   }, [])
   /** 提示后面带的「撤回」：只跟着那一句（别处换了提示就不显示） */
   /** noKey：⌘Z 不当成点「撤回」（关标签、收起一格的撤回：⌘Z 留给文档里撤字） */
@@ -558,7 +578,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   /** 提示前面的小图标（放回了：绿色对勾；说明：info）：也只跟着那一句（CN-108 小样） */
   /** tone、ms：冲突那句是警告样子、停 8 秒（conflict-say.ts 的 tellConflict，同白板那条） */
   const [noticeIcon, setNoticeIcon] = useState<{ text: string; icon: CodiconName; ok?: boolean; tone?: 'warn'; ms?: number } | null>(null)
-  /** 提示后面带的别的按钮（撤回失败后的「在历史里看」）：也只跟着那一句 */
+  /** 提示后面带的别的按钮（撤回失败后的「在历史中查看」）：也只跟着那一句 */
   const [noticeAct, setNoticeAct] = useState<{ text: string; label: string; icon: CodiconName; run(): void; cls?: string; tip?: string } | null>(null)
   /** 那句话后面的第二颗按钮（「这段已经剪过了 · 跳到那一处 · 再剪一份」） */
   const [noticeMore, setNoticeMore] = useState<{ text: string; label: string; icon: CodiconName; run(): void; cls?: string; tip?: string } | null>(null)
@@ -569,7 +589,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     setNoticeAct(t.act ? { text: t.text, label: t.act.label, icon: 'link-external', run: t.act.run } : null)
     setNoticeUndo(t.undo ? { text: t.text, run: t.undo } : null)
   }
-  /** 梦游撤不回：说原因，「撤回」换成「在历史里看」（打开右栏历史，那次收下在里面） */
+  /** 梦游撤不回：说原因，「撤回」换成「在历史中查看」（打开右栏历史，那次收下在里面） */
   const undoFailed = (e: unknown) => {
     const text = errText(e)
     setNotice(text)
@@ -583,6 +603,12 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   /** 当前栏（CN-98）：点哪一栏、焦点到哪一栏就是它；⌘W 关的是它里面的东西 */
   const [pane, setPaneState] = useState<Pane>('center')
   const paneNow = useRef<Pane>('center')
+  /**
+   * 用户最后在哪一栏动手（点了哪、按键时焦点在哪、点进了哪个网页）：不写位置的提示弹在这一栏底部（偏好「提示按四类放」，task-vv9nd）。
+   * 和 paneNow 不同的是软件自己挪焦点不算：右栏 AI 点「插进文档」会把焦点交给中间那篇，提示还是该在点它的右栏
+   */
+  const actPane = useRef<Pane>('center')
+  setToastAt(() => actPane.current)
   const setPane = (p: Pane) => {
     paneNow.current = p
     setPaneState(p)
@@ -590,11 +616,17 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   useEffect(() => {
     const on = (e: Event) => {
       const p = paneOf(e.target)
+      if (p && e.type !== 'focusin') actPane.current = p
+      // 点了提示上的按钮（撤销、打开）：算在那条提示所在的那一栏，接着说的一句（「已撤销」「撤不回」）还在那里
+      const at = e.type === 'pointerdown' && e.target instanceof Element ? e.target.closest<HTMLElement>('.cn-toasts[data-at]')?.dataset.at : undefined
+      if (at) actPane.current = at
       if (p && p !== paneNow.current) setPane(p)
     }
+    // 按键（⌘W、⌘K 里回车、快捷键）：算在按的那一刻焦点所在的栏
+    const onKey = () => void (actPane.current = paneNow.current)
     /** 点进了这个网页的正文：它所在的栏成当前栏；在中间分屏的一格里时那一格成当前格（⇧⌘F、⌘W 都跟着它） */
     const intoWeb = (w: Element) => {
-      on({ target: w } as unknown as Event)
+      on({ target: w, type: 'pointerdown' } as unknown as Event)
       // AI 默认操纵用户最后点进的那个网页（web/web-pages.ts）
       const wc = Number((w as HTMLElement).dataset.wc)
       if (Number.isFinite(wc)) touchWc(wc)
@@ -618,8 +650,16 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     })
     window.addEventListener('pointerdown', on, true)
     window.addEventListener('focusin', on, true)
+    window.addEventListener('keydown', onKey, true)
     window.addEventListener('blur', onBlur)
-    return () => (clearTimeout(t), offWeb(), window.removeEventListener('pointerdown', on, true), window.removeEventListener('focusin', on, true), window.removeEventListener('blur', onBlur))
+    return () => (
+      clearTimeout(t),
+      offWeb(),
+      window.removeEventListener('pointerdown', on, true),
+      window.removeEventListener('focusin', on, true),
+      window.removeEventListener('keydown', onKey, true),
+      window.removeEventListener('blur', onBlur)
+    )
   }, [])
   /** 竖条上点一格：看得见再点是收起，开着在后面是换到它，没开是开；开了的那一组成了当前栏 */
   const toggleView = (v: Dk.ViewId) => {
@@ -708,14 +748,14 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     try {
       const last = localStorage.getItem('cn.lastVersion')
       localStorage.setItem('cn.lastVersion', update.current)
-      if (last && last !== update.current) setNotice(tNow('已更新到 {v}', { v: update.current }))
+      if (last && last !== update.current) sayBar(tNow('已更新到 {v}', { v: update.current }))
     } catch {
       // 记不住就不说
     }
   }, [update?.current, update?.phase === 'off'])
   async function installUpdate() {
     await NoteDoc.saveAll()
-    if (!(await window.cn.installUpdate())) setNotice(tNow('新版本尚未下载完成'))
+    if (!(await window.cn.installUpdate())) sayBar(tNow('新版本尚未下载完成'), { tone: 'info' })
   }
 
   /** 让 AI 一打开就跑的命令（首页「让 AI 分一分」、⌘K 里的 AI 命令） */
@@ -780,10 +820,8 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
         const to = d.path
         setTabState((s) => ({ ...s, tabs: s.tabs.map((t) => (t.type === 'note' && t.path === from ? { ...t, path: to } : t)) }))
         refreshNotes()
-        const text = tNow('《{name}》无法写入：{why}。已另存为《{to}》，之后保存到该文件', { name: titleOf(from), why, to: titleOf(to) })
-        setNotice(text)
-        setNoticeUndo(null)
-        setNoticeAct({ text, ...openCopyAct(to) })
+        // 出错挡住这一篇的：说在那一篇顶上（task-vv9nd）；标签在后台时「打开」切过去
+        paneAlert(to, { tone: 'warn', text: tNow('《{name}》无法写入：{why}。已另存为《{to}》，之后保存到该文件', { name: titleOf(from), why, to: titleOf(to) }), act: openCopyAct(to) })
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
@@ -796,9 +834,8 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
         const text = stash
           ? tNow('「{name}」无法写入，内容仅在内存中：{why}。已备份到应用设置目录，请勿退出', { name: titleOf(d.path), why })
           : tNow('「{name}」无法写入，内容仅在内存中：{why}。备份也失败，请勿退出', { name: titleOf(d.path), why })
-        setNotice(text)
-        setNoticeUndo(null)
-        setNoticeAct(stash ? { text, label: tNow('在访达中显示'), icon: 'folder-opened', run: () => void window.cn.revealStash(stash) } : null)
+        // 出错挡住这一篇的：说在那一篇顶上，不自己消失（task-vv9nd）；底栏「N 篇无法写入」照旧
+        paneAlert(d.path, { tone: 'error', text, ...(stash ? { act: { label: tNow('在访达中显示'), icon: 'folder-opened', run: () => void window.cn.revealStash(stash) } } : {}) })
       }),
     [],
   )
@@ -832,8 +869,9 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   }, [notice])
   // 主进程要说的话（自动同步、打开库时先拉）：听上以后先把排着的取走
   useEffect(() => {
-    const off = ipcOn(window.cn.onMainNotice, 'cn.onMainNotice')((t) => setNotice(t))
-    void window.cn.takeNotices().then((list) => list.length && setNotice(list[list.length - 1]!))
+    // 后台的事：在底栏那一格说（task-vv9nd）
+    const off = ipcOn(window.cn.onMainNotice, 'cn.onMainNotice')((t) => sayBar(t, { icon: null }))
+    void window.cn.takeNotices().then((list) => list.length && sayBar(list[list.length - 1]!, { icon: null }))
     return off
   }, [])
   // 右栏网页里的下载（设置 › 网页和视频「下载放在」）：下好了说放哪、能在访达中显示；没下成说一句
@@ -857,21 +895,8 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   const actable = !!notice && noticeAct?.text === notice
   /** 手机请这台 Mac 打开全能模式的那一句（phone-wants.ts）：点「不要」「允许」之前不自己收；中间来了别的提示，那条收起后这句回来 */
   const [want, setWant] = useState<WantNotice | null>(null)
-  const wantText = want?.text ?? null
-  usePhoneWants((w) => {
-    setWant((old) => {
-      if (!w && old) setNotice((n) => (n === old.text ? null : n))
-      return w
-    })
-  })
-  useEffect(() => {
-    if (!want || (notice && notice !== want.text)) return
-    setNotice(want.text)
-    setNoticeUndo(null)
-    setNoticeIcon({ text: want.text, icon: 'device-mobile' })
-    setNoticeAct({ text: want.text, label: tNow('拒绝', { ctx: '手机要全能' }), icon: 'close', run: want.no, cls: 'toast-plain' })
-    setNoticeMore({ text: want.text, label: want.yes.label, icon: 'check', run: want.yes.run, cls: 'btn-primary toast-solid', ...(want.yes.tip ? { tip: want.yes.tip } : {}) })
-  }, [want, notice])
+  // 等你处理的：底栏左边常驻一块「全能模式请求 · 1」，点开是这句和「拒绝」「允许」，处理完才走（偏好「提示按四类放」，task-vv9nd）
+  usePhoneWants(setWant)
   /**
    * 大 GIF 提示转成视频（media/big-gif.ts，task-va5o6）：用这同一条提示条，带「不用」「转换」两颗（同上面手机那句的两颗）。
    * 中间来了别的提示（点「提交」后的「已提交」）：那条收起后这句回来；这句自己到时收起报 null（这次不算问过，下次打开再问）
@@ -903,27 +928,21 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
         gifAsk.current = { text, show, done, away: false }
         show()
       }),
-    say: (text, act) => {
-      setNotice(text)
-      setNoticeUndo(null)
-      setNoticeAct(act ? { text, label: act.label, icon: act.icon, run: act.run } : null)
-    },
+    // 正在转换、转好了、没转成：后台的事，底栏那一格说（task-vv9nd）
+    say: (text, act) => sayBar(text, { icon: null, ...(act ? { act } : {}) }),
   })
   // 第一次启动自动装的插件装上了（main/web/ext-bundled.ts）：「已安装「沉浸式翻译」、「Global Speed」」，「管理」开网页「⋯ › 插件」
   useExtAutoInstalled((names) => {
-    const text = tNow('已安装{names}', { names: list(names.map((name) => tNow('「{name}」', { name }))) })
-    setNotice(text)
-    setNoticeUndo(null)
-    setNoticeIcon({ text, icon: 'extensions' })
-    setNoticeAct({ text, label: tNow('管理', { ctx: '插件' }), icon: 'extensions', run: () => goPlace('web-extensions') })
+    // 后台装好的：底栏那一格说（task-vv9nd）
+    sayBar(tNow('已安装{names}', { names: list(names.map((name) => tNow('「{name}」', { name }))) }), { icon: 'extensions', act: { label: tNow('管理', { ctx: '插件' }), run: () => goPlace('web-extensions') } })
   })
   useEffect(() => {
-    if (!notice || noticeHover || noticeFull || notice === wantText) return
+    if (!notice || noticeHover || noticeFull) return
     // 这一句自己定了停多久的照它；带「撤回」的停 10 秒，别的 6 秒
     const own = noticeIcon?.text === notice ? noticeIcon.ms : undefined
     const t = setTimeout(() => setNotice(null), own ?? (undoable || actable ? 10_000 : 6000))
     return () => clearTimeout(t)
-  }, [notice, noticeHover, noticeFull, undoable, actable, wantText, noticeIcon])
+  }, [notice, noticeHover, noticeFull, undoable, actable, noticeIcon])
   const closeNoticeFull = useCallback(() => setNoticeFull(null), [])
   const runNoticeUndo = () => {
     noticeUndo?.run()
@@ -1043,8 +1062,8 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       dream.setReport(r)
       // 收下的：提示条上带「撤回」（一次反向提交，回到收下前的样子）
       const taken = undo ? r.items.find((i) => i.id === undo.id)?.taken : undefined
-      // 收下的：提示条还带「在历史里看」（task-m552v，demo 的收下提示）
-      if (taken) setNoticeAct({ text: done, label: '在历史中查看', icon: 'history', run: () => openView('history') })
+      // 收下的：提示条还带「在历史中查看」（task-m552v，demo 的收下提示）
+      if (taken) setNoticeAct({ text: done, label: tNow('在历史中查看'), icon: 'history', run: () => openView('history') })
       noticeWithUndo(
         done,
         taken
@@ -1072,16 +1091,23 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
    * 收下一条：提示条写收下了什么、带撤回。挪老图改的笔记正开着时写「梦游挪了图，链接已更新」，
    * 那篇编辑器不再另说「外部改动已经合并进来」（那句会把带撤回的提示顶掉，说的也不是外部）
    */
+  /** 提示条里条目的名字：长了截到 14 个字 */
+  const short = (s: string) => (s.length > 14 ? s.slice(0, 14) + '…' : s)
   function dreamTake(it: DreamItem) {
-    const base = dream.report?.base ?? 'main'
     const touched = dreamPaths([it])
     const open = [...NoteDoc.open].some((d) => touched.includes(d.path))
     expectDreamChange([it])
-    const text = it.oldImages ? (open ? '梦游已移动图片，链接已更新' : `旧图片已移动，已提交到 ${base}`) : it.commit ? `已收下「${it.title.length > 14 ? it.title.slice(0, 14) + '…' : it.title}」，已提交到 ${base}` : '已查看，未修改任何文件'
+    const name = short(nameOf(it))
+    // 提示条的字照梦游报告那一套（task-k0v8u 界面文字）：「已收下「x」」「已确认「x」」，后面带撤回
+    const text = it.oldImages ? (open ? tNow('梦游移动了图片，链接已更新') : tNow('已收下 · 图片已移到各篇的附件文件夹')) : it.commit ? tNow('已收下「{name}」', { name }) : tNow('已确认「{name}」', { name })
     // 编辑器里刚打、还没自动保存的字先存盘，和梦游的改动一起合（不然收下后那次保存把梦游改的当成「外面改了」，另出冲突副本）
-    return dreamAct(async () => (await NoteDoc.saveAll(), window.cn.dreamTake(it.id)), text, { id: it.id, done: it.oldImages ? '已撤销，旧图片已恢复到原处' : '已撤销，已恢复为待处理', touched })
+    return dreamAct(async () => (await NoteDoc.saveAll(), window.cn.dreamTake(it.id)), text, { id: it.id, done: tNow('已撤销'), touched })
   }
-  const dreamDrop = (it: DreamItem) => dreamAct(() => window.cn.dreamDrop(it.id), it.oldImages ? '已丢掉这一条，旧图片留在原处' : `已丢掉「${it.title.length > 14 ? it.title.slice(0, 14) + '…' : it.title}」，不会合并到 ${dream.report?.base ?? 'main'}`)
+  const dreamDrop = (it: DreamItem) =>
+    // 丢掉梦游做的可视化：那份 HTML 移到废纸篓（「最近删除」里能恢复，task-o45xb）
+    it.group === 'viz'
+      ? dreamAct(() => window.cn.dreamVizTrash(it.id), tNow('已移到废纸篓：{name}', { name: short(nameOf(it)) }))
+      : dreamAct(() => window.cn.dreamDrop(it.id), (it.group === 'clash' ? tNow('已忽略「{name}」', { name: short(nameOf(it)) }) : tNow('已丢掉「{name}」', { name: short(nameOf(it)) })))
   /** 对比标签（CN-48）：已经开着同一个就切过去；不然换掉还没固定的那个预览标签（斜体），都没有就新开一个 */
   const openDiff = useCallback((src: DiffSource, title: string) => {
     const same = (t: Tab) => t.type === 'diff' && JSON.stringify({ ...t.src, focus: undefined }) === JSON.stringify({ ...src, focus: undefined })
@@ -1187,6 +1213,22 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   const openCalendar = () => open((t) => t.type === 'calendar', () => ({ id: newId(), type: 'calendar' }))
   /** 生长图（task-h7oy8）：中间开「生长」标签（开着就换过去） */
   const openGrowth = () => (open((t) => t.type === 'growth', () => ({ id: newId(), type: 'growth' })), showCenter())
+  /** 一件事的时间线（task-k0v8u）：只开一个「时间线」标签，开着别的那件事就换成这件 */
+  const openTimelineTab = (tid: string, name: string) => {
+    setTabState((s) => {
+      const here = Sp.paneOf(splitNow.current, s.active)
+      const found = s.tabs.find((t) => t.type === 'timeline' && Sp.paneOf(splitNow.current, t.id) === here)
+      if (found) return { tabs: s.tabs.map((t) => (t.id === found.id ? { ...found, tid, name } : t)), active: found.id }
+      const t: Tab = { id: newId(), type: 'timeline', tid, name }
+      return { tabs: [...s.tabs, t], active: t.id }
+    })
+    showCenter()
+  }
+  // 别处（报告、词条页、底栏提示）开生长、开时间线走 growth/store 的 openGrowth / openTimeline：在这里挂上怎么开
+  useEffect(() => {
+    setGrowthHost({ left: () => (openLeft('growth'), setPane('left')), growthTab: openGrowth, timelineTab: openTimelineTab })
+    return () => setGrowthHost(null)
+  })
   /** 左栏「最近删掉的」点了一条：中间开「最近删掉的」标签看它删掉前的样子 */
   const showTrashItem = (it: TrashItem | 'orphans') => (pickTrash(it), open((t) => t.type === 'trash', () => ({ id: newId(), type: 'trash' })))
   const openArchive = () => open((t) => t.type === 'archive', () => ({ id: newId(), type: 'archive' }))
@@ -1533,6 +1575,19 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   const openLink = useCallback((target: string) => void findCite({ wiki: target }, activeNotePath.current ?? '').then((c) => openCite(c, 'open', target)), [])
 
   const activeTab = tabs.find((t) => t.id === active) ?? null
+  // 梦游做好的可视化（task-o45xb）：整页开着那份 HTML、中间开着报告里这一条，就算看过（几处提示一起消失）
+  const viz = useViz()
+  /** 图标栏「梦游报告」的小圆点：有没看过的才亮（新的可视化没打开过、别的条目没点开过；task-o45xb：以前有没处理的就一直亮，等于没提示） */
+  const dreamNav = useDreamNav()
+  const vizSeenBy = activeTab?.type === 'html' ? viz.all.find((v) => v.html === activeTab.path)?.item.id : activeTab?.type === 'diff' && activeTab.src.kind === 'dream' ? viz.all.find((v) => v.item.id === (activeTab.src as { id: string }).id)?.item.id : undefined
+  useEffect(() => {
+    if (vizSeenBy) markVizSeen(viz.report, vizSeenBy)
+  }, [vizSeenBy, viz.report])
+  // AI 对话出的图（task-009pm）：整页开着那份 HTML 就算看过，文件树的小圆点没了
+  const htmlOpen = activeTab?.type === 'html' ? activeTab.path : null
+  useEffect(() => {
+    if (htmlOpen) markFigSeen(htmlOpen)
+  }, [htmlOpen])
   // 右栏「相关」：库里笔记变了、梦游报告变了就重读；梦游给开着的这篇连了新的、还没看过时图标上一个小点
   const notesVersion = useMemo(() => notes.reduce((m, n) => Math.max(m, n.mtimeMs), 0) + notes.length, [notes])
   const dreamVersion = (dream.report?.items.filter((i) => i.state === 'taken').length ?? 0) + (dream.report?.finished ?? 0)
@@ -2392,6 +2447,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     C('home', 'home', () => openHome()),
     C('open-web', 'globe', () => openView('web')),
     C('dream-report', 'wand', () => openLeft('dream')),
+    C('growth', 'graph-scatter', () => openGrowthAt()),
     C('theme', 'symbol-color', () => openSettings('look')),
     C('edit-home', 'home', () => (openHome(), setHomeEditSeq((n) => n + 1))),
     // 文件夹首页一个个的：⌘K 没打字时收成一行「文件夹首页 › N 个」
@@ -2449,6 +2505,8 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     C('new-folder', 'new-folder', () => newFolderInTree()),
     C('tab-list', 'list-flat', () => tabMoreRef.current && setTabsMenu(tabMoreRef.current)),
     ...(activeTab?.type === 'note' ? [C('toggle-view', 'layout', () => void runLocal('toggle-view'))] : []),
+    // 白板看法开着时：整块白板的手写转成文字（DocBoardView 登记的跑法，task-276m4）
+    ...(activeTab?.type === 'note' && activeMode === 'board' ? [C('ink-text', 'case-sensitive', () => void runLocal('ink-text'))] : []),
     // 导图白板开着时（task-wuv05）：收起到第一层、全部展开（NoteTab 登记的跑法，mindmap/LayoutMenu.tsx）
     ...(activeNote && notes.find((n) => n.path === activeNote)?.board?.nodes !== undefined ? [C('mm-fold-all', 'collapse-all', () => void runLocal('mm-fold-all')), C('mm-unfold-all', 'expand-all', () => void runLocal('mm-unfold-all')), C('mm-export', 'export', () => void runLocal('mm-export'))] : []),
     C('keys-settings', 'record-keys', () => openSettings('keys')),
@@ -2465,6 +2523,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     // 自己加的（.canvas-notes/命令.json）
     ...cmdCfg.own.map(ownCommand),
     ...localAiCmds.map((c) => ownCommand(aiCmdJson(c))),
+    ...skillCmds().map((c) => ownCommand(aiCmdJson(c))),
   ]
   /** 现在的命令（快捷键按下时找它跑） */
   const commandsRef = useRef(commands)
@@ -2526,6 +2585,8 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
         return splitNow.current ? (goPane(1, true), true) : (toggleSplit(), true)
       case 'dream-report':
         return (toggleLeft('dream'), true)
+      case 'growth':
+        return (!sidebarHidden && shownView === 'growth' ? setSidebarHidden(true) : openGrowthAt(), true)
       case 'outline':
         return (toggleView('outline'), true)
       case 'related':
@@ -2590,9 +2651,12 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   async function commit() {
     try {
       const c = await window.cn.commit()
-      setNotice(c ? tNow('已提交：{subject}', { subject: c.subject }) : tNow('没有需要提交的改动'))
+      // 底栏「未提交」那一格当场写「已提交」，几秒后换回（不弹提示，task-vv9nd）；提交说明在铃铛里
+      const said = c ? tNow('已提交：{subject}', { subject: c.subject }) : tNow('没有需要提交的改动')
+      logNotice(said)
+      showToast({ key: 'git', at: 'inline', text: c ? tNow('已提交') : tNow('没有需要提交的改动'), full: said, nonce: Date.now(), ms: 4000 })
     } catch (e) {
-      setNotice(errText(e))
+      sayBar(errText(e), { tone: 'error' })
     }
     refreshGit()
   }
@@ -2600,11 +2664,12 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   async function sync() {
     try {
       const r = await window.cn.sync()
-      if (r.kind === 'no-remote') setNotice(tNow('此库没有远程仓库，无法同步。先用 git remote add 添加。'))
-      else if (r.conflicts.length) setNotice(tNow('已同步 · 冲突 · {n}', { n: new Set(r.conflicts.map((c) => (c.kind === 'ink' ? (noteOfInk(c.path) ?? c.path) : c.path))).size }))
+      // 同步是后台的事：结果在底栏那一格说；有冲突时底栏左边的「冲突 · N」常驻到处理完（task-vv9nd）
+      if (r.kind === 'no-remote') sayBar(tNow('此库没有远程仓库，无法同步。先用 git remote add 添加。'), { tone: 'warn' })
+      else if (r.conflicts.length) sayBar(tNow('已同步 · 冲突 · {n}', { n: new Set(r.conflicts.map((c) => (c.kind === 'ink' ? (noteOfInk(c.path) ?? c.path) : c.path))).size }), { tone: 'warn' })
       else {
         const n = r.pulled
-        setNotice(
+        sayBar(
           r.committed && n && r.pushed
             ? tNow('已提交本机改动，拉取 {n} 个提交，已推送', { n })
             : r.committed && n
@@ -2623,7 +2688,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
         )
       }
     } catch (e) {
-      setNotice(errText(e))
+      sayBar(errText(e), { tone: 'error' })
     }
     refreshGit()
     refreshNotes()
@@ -2769,7 +2834,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
 
   /** 梦游预览：左栏、全部笔记换成归类和改名以后的样子 */
   const pv = useDreamPreview(dream, notes, setNotice, undoFailed)
-  // 点了「在树里看」：左栏换到「文件」页，看改好以后的目录（spec 第 5 节）；点「回到报告」、esc 退出时回到梦游报告（task-m552v）
+  // 点了「在文件树中显示」：左栏换到「文件」页，看改好以后的目录（spec 第 5 节）；点「回到报告」、esc 退出时回到梦游报告（task-m552v）
   const pvLeft = useRef(false)
   useEffect(() => {
     if (pv.on) {
@@ -3129,6 +3194,8 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     },
     putOnLeft,
     takeOffLeft,
+    showInFiles,
+    vaultName: () => vault.name,
     async moveFolder(folder, parent) {
       try {
         await NoteDoc.saveAll()
@@ -3422,7 +3489,11 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       if (f) putOnLeft(f, before && before.slice(4))
     },
   }
-  const dreamItems: BarItem[] = [barItem('dream', t('梦游报告'), 'wand', { dot: pendingOf(dream.report) > 0, key: keyFor('dream-report') ?? undefined })]
+  // 「生长」在「梦游报告」正下方单独一格（task-k0v8u）：点了左栏是生长、中间开「生长」标签；亮着时再点收起左栏
+  const dreamItems: BarItem[] = [
+    barItem('dream', t('梦游报告'), 'wand', { dot: viz.fresh.length > 0 || !!dream.report?.items.some((i) => i.group !== 'viz' && i.state === 'pending' && !dreamNav.seen.has(i.id)), key: keyFor('dream-report') ?? undefined }),
+    barItem('growth', t('生长'), 'graph-scatter', { key: keyFor('growth') ?? undefined, onClick: () => (!sidebarHidden && shownView === 'growth' ? setSidebarHidden(true) : (openGrowthAt(), setPane('left'))) }),
+  ]
   // 「笔记」一直在最上面（右图标栏方向 A「原地变淡」）：读 PDF / HTML 时开关笔记标签（工作区方向 A：独立的标签，在哪由布局记着）；
   // 别的页变淡，点了说为什么；换页面五格一点都不挪。AI 只有右下角那一个入口（CN-22 方向 A）
   const notesOn = vis('note')
@@ -3666,10 +3737,10 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
           acting={dreamBusy}
           pv={pv}
           settings={settings.dream}
-          onOpenGrowth={openGrowth}
-          onOpenNote={(p) => openNote(p)}
         />
         )
+      ) : shownView === 'growth' ? (
+        !sidebarHidden && <GrowthSide onClose={() => setSidebarHidden(true)} />
       ) : shownView === 'desks' ? (
         !sidebarHidden && <DeskPanel />
       ) : shownView === 'todo' ? (
@@ -3862,9 +3933,13 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
           const p = Sp.paneOf(split, t.id)
           return (
           // 一个标签一格位置（中间栏分屏）：分着时 .p0 / .p1 摆到那一格，挪格只换样式、不重新挂（网页、PDF 不重新载入）
-          <div key={t.id} className={'cslot' + (split ? ` p${p}` : '')} data-pane={p} data-on={split && p === focusPane ? '' : undefined} hidden={!seen(t.id)} onPointerDownCapture={split ? () => goPane(p) : undefined} onFocusCapture={split ? () => goPane(p) : undefined}>
+          <div key={t.id} className={'cslot' + (split ? ` p${p}` : '')} data-pane={p} data-tab={t.id} data-on={split && p === focusPane ? '' : undefined} hidden={!seen(t.id)} onPointerDownCapture={split ? () => goPane(p) : undefined} onFocusCapture={split ? () => goPane(p) : undefined}>
           <ActsSlot.Provider value={p === 1 ? acts2El : actsEl}>
           <PaneFocus.Provider value={!split || p === focusPane}>
+          {/* 回到梦游做了可视化的那份 PDF、那篇笔记：顶上一行细条（task-o45xb） */}
+          {(t.type === 'pdf' || t.type === 'note') && <VizBar path={t.path} />}
+          {/* 出错挡住这一篇的（外面改了同一段、写不进去）：顶上一条，点 × 或按钮才走（task-vv9nd） */}
+          {'path' in t && <PaneAlertBar path={t.path} />}
           <PanelGuard area={`tab:${t.type}`} label={`「${tabName(t)}」`} shape="pane" hidden={!seen(t.id)}>
           {t.type === 'note' ? (
             <NoteTab
@@ -3956,6 +4031,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
               openDiff={openDiff}
               onShowReport={() => openLeft('dream')}
               onNotice={setNotice}
+              onAsk={pv.ask}
             />
           ) : t.type === 'html' ? (
             t.dream ? (
@@ -4061,12 +4137,10 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
                 tabId={t.id}
                 active={!settingsFront}
                 onOpen={(p) => openNote(p)}
-                onOpenReport={() => {
-                  setGrowth({ side: 'report' })
-                  openLeft('dream')
-                }}
               />
             )
+          ) : t.type === 'timeline' ? (
+            seen(t.id) && <TimelineTab key={t.id} tid={t.tid} active={!settingsFront} />
           ) : t.type === 'flist' ? (
             seen(t.id) && (
               <FolderListPage
@@ -4109,6 +4183,8 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
             />
           ) : null}
           </PanelGuard>
+          {/* AI 正在编辑的那篇没露着：当前这一格顶上「AI 正在编辑《…》」，文档、白板、PDF、首页一样（task-qxcub） */}
+          <AiAwayLayer path={'path' in t ? t.path : null} on={seen(t.id) && (!split || p === focusPane)} />
           </PaneFocus.Provider>
           </ActsSlot.Provider>
           </div>
@@ -4337,10 +4413,11 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
         onError={(text) => setNotice(text)}
       />
       <StatusBar
+        want={want}
         frame={frame}
         vaultName={vault.name}
         git={git}
-        jobs={[...(dream.running ? [{ id: 'dream', icon: 'wand' as const, ai: 'dream' as const, text: t('梦游在整理'), onClick: () => openLeft('dream') }] : []), ...askJobs.map((j) => ({ id: `ask-${j.id}`, icon: 'note' as const, ai: 'vision' as const, text: j.text })), ...(indexJob ? [indexJob] : []), ...ownJobs, ...pluginJobs]}
+        jobs={[...(dream.running ? [{ id: 'dream', icon: 'wand' as const, ai: 'dream' as const, text: t('梦游中…'), onClick: () => openLeft('dream') }] : []), ...askJobs.map((j) => ({ id: `ask-${j.id}`, icon: 'note' as const, ai: 'vision' as const, text: j.text })), ...(indexJob ? [indexJob] : []), ...ownJobs, ...pluginJobs]}
         previewing={pv.on}
         onCommit={commit}
         onSync={sync}
@@ -4348,6 +4425,14 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
         onOpen={(p) => openNote(p)}
         unsaved={unsaved}
         onRevealStash={(f) => void window.cn.revealStash(f)}
+        viz={{
+          list: viz.fresh.map((v) => ({ id: v.item.id, title: v.item.title, sub: vizWhy(v) })),
+          onOpen: (id) => {
+            const v = viz.fresh.find((x) => x.item.id === id)
+            if (v) openViz(viz.report, v)
+          },
+          onReport: () => openLeft('dream'),
+        }}
         onResolveConflict={(c) => {
           // 笔记、笔迹：打开那一篇，它的标签认领了换成解决页；别的文件（图片、PDF）：解决页放在一个窗里
           askResolve(c)
@@ -4411,9 +4496,13 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
         place={[
           // 设置开成弹窗时盖住了左栏：弹在设置的左栏最下面
           { side: '.set-back .set-nav' },
-          // 左栏最下面：让开「在「文件」中显示」那一行、「已选 N 个」那一条；收起时贴左图标栏右边、底栏上面
-          { side: 'aside.side', floor: '.s-loc, .ft-selbar, .s-warn', rail: 'nav.abar.left', bar: 'footer.status', title: 'header.titlebar' },
+          // 左栏最下面：让开「在「文件」中显示」那一行、「已选 N 个」那一条；收起时贴左图标栏右边、底栏上面。
+          // 梦游报告：也让开底部「已处理」那一组（组头和露在下半截的几行）和「统计 · 全部收下」那一行，收下后的提示不盖住刚收进去的那条（task-1wlgb）
+          { side: 'aside.side', floor: '.s-loc, .ft-selbar, .s-warn, .dream-panel .dfoot, .dream-panel [data-testid="dream-done-head"], .dream-panel .ddone', rail: 'nav.abar.left', bar: 'footer.status', title: 'header.titlebar' },
         ]}
+        // 中间栏、右栏一组：在那一块底部（task-vv9nd）；后台做完的事在底栏那一格
+        pane={toastPane}
+        barSlot="footer.status .toast-bar-slot"
       />
       <DocBigView />
     </div>
@@ -4498,6 +4587,8 @@ function tabName(t: Tab): string {
       return tNow('日历')
     case 'growth':
       return tNow('生长')
+    case 'timeline':
+      return tNow('时间线 · {name}', { name: t.name })
   }
 }
 
@@ -4526,6 +4617,7 @@ const TAB_ICON: Record<Exclude<Tab['type'], 'folder'>, CodiconName> = {
   todo: 'checklist',
   calendar: 'calendar',
   growth: 'graph-scatter',
+  timeline: 'history',
 }
 
 /** 标签在哪：A 的面包屑、B 的搜索框都用它 */
@@ -4566,7 +4658,9 @@ function locationOf(t: Tab): string[] {
     case 'calendar':
       return [tNow('日历')]
     case 'growth':
-      return [tNow('梦游报告'), tNow('生长')]
+      return [tNow('生长')]
+    case 'timeline':
+      return [tNow('生长'), t.name]
   }
 }
 

@@ -342,10 +342,10 @@ export const DONE = [
   // 生长图（task-h7oy8）
   'renderer/growth/GrowthTab.tsx',
   'renderer/growth/GrowthSide.tsx',
+  'renderer/growth/TimelineTab.tsx',
   'renderer/growth/dates.ts',
   'renderer/growth/draw.ts',
   // 梦游前后动画和生长图动效（设计页 154 版本 A）
-  'renderer/growth/DreamReplay.tsx',
   'renderer/growth/dream-scene.ts',
   'renderer/growth/dream-anim.ts',
   'renderer/growth/graph.ts',
@@ -359,6 +359,8 @@ export const DONE = [
  */
 export const DATA = [
   { file: 'shared/settings-index.ts', props: ['name', 'desc', 'grp', 'label'], arrays: ['SETTINGS_SECTIONS'] },
+  // 设置 › 梦游「检查冲突」那一行（task-k0v8u）
+  { file: 'shared/dream-settings.ts', props: ['name', 'desc'] },
   // 设置 › 个性化（task-9pkxa）：提示词的名字、「用于」的功能名，自定义指令「更改」里的功能名
   { file: 'shared/prompts.ts', props: ['name'], objects: ['USE_NAMES'] },
   { file: 'shared/personal.ts', objects: ['FEATURE_NAMES'] },

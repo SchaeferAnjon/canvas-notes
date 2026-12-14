@@ -6,6 +6,7 @@
  */
 import * as docOps from './doc-board-ops'
 import {
+  type BoardBox,
   appendBlock,
   attr,
   type BoardDoc,
@@ -40,7 +41,8 @@ export interface Size {
 }
 
 export interface BoardSummary {
-  cards: { id: string; text: string; x?: number; y?: number; w?: number; column?: string; color?: string }[]
+  /** inkFrom：手写转成文字转出来的卡，来自哪几组笔迹（组号，task-276m4） */
+  cards: { id: string; text: string; x?: number; y?: number; w?: number; column?: string; color?: string; inkFrom?: string[] }[]
   columns: { id: string; title: string; x: number; y: number; w: number; cards: string[]; fixed?: true }[]
   links: Link[]
   /** 还没放进卡片的段落（「未整理」） */
@@ -133,10 +135,11 @@ export interface NewCard {
   color?: string
 }
 
-export function addCard(text: string, card: NewCard, sizes: Record<string, Size> = {}): { text: string; id: string } {
+/** taken：白板上占着的地方（卡、列、手写，board-ink.ts takenOnBoard）：放在空白处的新卡让开它们（只管现在的白板写法） */
+export function addCard(text: string, card: NewCard, sizes: Record<string, Size> = {}, taken: readonly BoardBox[] = []): { text: string; id: string } {
   // 不翻：回给 AI 的工具结果（新的列是写进文件的列名）
   if (!card.text.trim()) throw new Error('卡片内容是空的')
-  if (docBoard(text)) return docOps.addCard(text, card)
+  if (docBoard(text)) return docOps.addCard(text, card, taken)
   const doc = parseBoard(text)
   const id = newId(doc)
   if (card.column) {

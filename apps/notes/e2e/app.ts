@@ -88,6 +88,23 @@ function seedVideoTools(userData: string, env: Record<string, string>) {
   writeFileSync(file, JSON.stringify({ ...raw, settings: { ...raw.settings, toolSites: [...sites, host] } }))
 }
 
+/**
+ * 界面进程里的更新死循环（task-b1xpz，用户 12-14「滚网页和 AI 对话时屏闪」）：React #185（一次更新里连着重画 50 层）、
+ * ResizeObserver 来回（量尺寸、改尺寸、又量）。出一次就记下，close() 时整条测试挂，全套都管。
+ * 测死循环本身的测试在 launch 的 env 里给 CN_E2E_LOOPS_OK: '1'
+ */
+const LOOP = /Minified React error #185|Maximum update depth exceeded|ResizeObserver loop/
+function watchLoops(page: Page, ok: boolean): string[] {
+  const seen: string[] = []
+  if (ok || process.env.CN_E2E_LOOPS_OK === '1') return seen
+  const take = (s: string) => {
+    if (LOOP.test(s) && seen.length < 5) seen.push(s.slice(0, 600))
+  }
+  page.on('console', (m) => take(m.text()))
+  page.on('pageerror', (e) => take(`${e.message}\n${e.stack ?? ''}`))
+  return seen
+}
+
 /** 建一个临时库（Git 仓库，文件都已提交），用它启动软件 */
 export async function launch(
   files: Record<string, Uint8Array | string>,
@@ -136,6 +153,7 @@ export async function launch(
     },
   })
   const page = await app.firstWindow()
+  const loops = watchLoops(page, env.CN_E2E_LOOPS_OK === '1')
   await expect(page.locator('.vault b')).toHaveText('测试库')
   // 库名画出来时，React 的 effect（⌘F、⌘, 这些快捷键的监听）可能还没挂上；机器忙时紧接着按的第一个快捷键会丢（十次里两三次）。
   // 等两帧再交给测试
@@ -200,6 +218,10 @@ export async function launch(
         proc.kill('SIGKILL')
         rmRoot(root)
         throw new Error(`软件 ${process.env.CN_E2E_QUIT_WAIT ?? 20} 秒没退出，退出走到：${log}；${where}`)
+      }
+      if (loops.length) {
+        if (!opts.keep) rmRoot(root)
+        throw new Error(`界面进程里出了更新死循环（task-b1xpz）：\n${loops.join('\n')}`)
       }
       if (opts.keep) return
       // 退出后 quit-fast 的 sh 还在记 quit-sh.log、大库删的时候系统还在写别的：删不干净就再试几次（rmRoot）
@@ -698,4 +720,20 @@ export async function watchShown(page: Page, selector: string) {
     /** 出现过没有 */
     seen: async () => (await log()).some((s) => s.text !== null),
   }
+}
+
+/**
+ * 这条提示弹在哪一栏、那一栏的框（偏好「提示按四类放」，task-vv9nd）：那一叠的 data-at 是 left 左栏、center 中间栏，别的是右栏一组的名字
+ */
+export async function toastPane(page: Page, toast: Locator): Promise<{ at: string; box: { x: number; y: number; width: number; height: number } }> {
+  const at = (await page.getByTestId('toast-stack').filter({ has: toast }).getAttribute('data-at'))!
+  const sel = at === 'left' ? 'aside.side' : at === 'center' ? '.win > main.center' : `.win section[data-group="${at}"]`
+  return { at, box: (await page.locator(sel).boundingBox())! }
+}
+
+/**
+ * 要点的那一处被一条提示盖着时等它收起（右栏网页底部的提示盖着网页最下面那一截，task-vv9nd）：人也是等它走了再点
+ */
+export async function clearOfToast(page: Page, x: number, y: number) {
+  await expect.poll(() => page.evaluate(({ x, y }) => !document.elementFromPoint(x, y)?.closest('.cn-toasts'), { x, y }), { timeout: 15_000 }).toBe(true)
 }

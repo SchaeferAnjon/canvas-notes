@@ -4,7 +4,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { launch, leftView, openNote, rail, type Running } from './app'
+import { launch, leftView, openNote, rail, toastPane, type Running } from './app'
 import { DREAM_VAULT } from './fixtures/dream'
 import { startFakeSoniox, type FakeSoniox } from './fixtures/fake-soniox'
 import { FAKE_NO_SUBS_ID, startFakeVideoSite } from './fixtures/fake-video'
@@ -283,23 +283,24 @@ test('全软件自己定了底色的按钮（黑色实心、梦游预览条、�
       await size(run, 1440, 900)
       // 梦游：收下一条 → 底部提示条带「撤回」
       await leftView(page, '梦游报告')
-      await panel.getByRole('button', { name: '现在梦游' }).click()
-      await expect(panel.getByTestId('dream-summary')).toContainText('整理了', { timeout: 60_000 })
-      await panel.getByTestId('dream-item').filter({ hasText: /^冰洞\s*从/ }).click()
-      await panel.getByTestId('dream-detail').getByRole('button', { name: '收下', exact: true }).click()
-      // 归类这条收下的提示也在底栏（task-m552v：不再有中间上浮的预览提示条），带「在历史里看」「撤回」
+      await panel.getByRole('button', { name: '立即梦游' }).click()
+      await expect(panel.getByTestId('dream-summary')).toContainText('修改', { timeout: 60_000 })
+      // 归类那一行（标题是新名字）：点了中间开它，收下在条目头右边（task-k0v8u：左栏不再有展开小卡）
+      await panel.locator('[data-testid="dream-item"][data-group="file"]').filter({ has: page.locator('.r1 .t', { hasText: /^冰洞$/ }) }).click()
+      await page.getByTestId('dream-head').getByRole('button', { name: '收下', exact: true }).click()
+      // 归类这条收下的提示也在底栏（task-m552v：不再有中间上浮的预览提示条），带「在历史中查看」「撤回」
       const pvToast = page.getByTestId('toast')
       await expect(pvToast.getByRole('button', { name: '撤销' })).toBeVisible()
       await expect(pvToast.getByRole('button', { name: '在历史中查看' })).toBeVisible()
       rows.push(...(await allButtonsReadableOnHover(page, pvToast, `${L.tag} 梦游提示`)))
       // 补双链那条走底栏里的提示（黑底，按钮自己是半透明灰底）
-      await panel.getByTestId('dream-item').filter({ hasText: /↔/ }).first().click()
-      await panel.getByTestId('dream-detail').getByRole('button', { name: '收下', exact: true }).click()
+      await panel.locator('[data-testid="dream-item"][data-group="link"]').first().click()
+      await page.getByTestId('dream-head').getByRole('button', { name: '收下', exact: true }).click()
       const toast = page.getByTestId('toast')
       await expect(toast.getByRole('button', { name: '撤销' })).toBeVisible()
       rows.push(...(await allButtonsReadableOnHover(page, toast, `${L.tag} 底栏提示`)))
-      // 预览条：跟 AI 说、丢掉、收下这 N 处、退出预览（「预览」改叫「在树里看」）
-      await panel.getByRole('button', { name: '在树里看' }).click()
+      // 预览条：跟 AI 说、丢掉、收下这 N 处、退出预览（「预览」改叫「在文件树中显示」）
+      await panel.getByRole('button', { name: '在文件树中显示' }).click()
       const bar = page.getByTestId('preview-bar')
       await expect(bar).toBeVisible()
       rows.push(...(await allButtonsReadableOnHover(page, bar, `${L.tag} 预览条`)))
@@ -335,39 +336,46 @@ test('梦游收下：状态条照 demo 一种写法「已收下 · 提交号 撤
     await size(run, 1100, 700)
     await openNote(page, '所思所想')
     await leftView(page, '梦游报告')
-    await panel.getByRole('button', { name: '现在梦游' }).click()
-    await expect(panel.getByTestId('dream-summary')).toContainText('整理了', { timeout: 60_000 })
-    const item = panel.getByTestId('dream-item').filter({ hasText: /^极光\s*从/ })
+    await panel.getByRole('button', { name: '立即梦游' }).click()
+    await expect(panel.getByTestId('dream-summary')).toContainText('修改', { timeout: 60_000 })
+    // 状态条在中间条目头右边（task-k0v8u：左栏不再有展开小卡）
+    const item = panel.locator('[data-testid="dream-item"][data-group="file"]').filter({ has: page.locator('.r1 .t', { hasText: /^极光$/ }) })
     await item.click()
-    await panel.getByTestId('dream-detail').getByRole('button', { name: '收下', exact: true }).click()
-    await expect(item).toContainText('已收下')
-    // 收下后往下走了一条：点回这一条看它的状态条
-    await item.click()
-    const state = panel.locator('.pv-state')
-    await expect(state.locator('code')).toHaveText(/^[0-9a-f]{7}$/)
-    await expect(state).toContainText('已收下 ·')
+    await page.getByTestId('dream-head').getByRole('button', { name: '收下', exact: true }).click()
+    // 收下的从左栏列表收走，进「已处理」
+    await expect(item).toHaveCount(0)
+    await expect(panel.getByTestId('dream-done-head')).toHaveText('已处理 · 1')
+    // 收下后往下走了一条：从「已处理」点回这一条看它的状态条
+    await panel.getByTestId('dream-done-head').click()
+    await panel.getByTestId('dream-done').getByRole('button', { name: '极光', exact: true }).click()
+    await expect(page.getByTestId('dream-head').locator('h1')).toHaveText('极光')
+    const state = page.getByTestId('dream-head').getByTestId('dream-state')
+    await expect(state.locator('code')).toHaveText(/^· [0-9a-f]{7}$/)
+    await expect(state).toContainText('已收下')
     const s1 = await state.evaluate((e) => {
       const r = e.getBoundingClientRect()
       const c = e.querySelector('code') as HTMLElement
       const cr = c.getBoundingClientRect()
-      const u = (e.querySelector('.pv-undo') as HTMLElement).getBoundingClientRect()
+      const u = (e.querySelector('.cn-undo') as HTMLElement).getBoundingClientRect()
       return { oneLine: Math.abs(cr.top - u.top) < 8, codeIn: cr.right <= r.right + 0.5, codeWhole: c.scrollWidth <= c.clientWidth, undoIn: u.right <= r.right + 0.5 }
     })
     console.log('状态条 默认宽', JSON.stringify(s1))
     expect(s1).toMatchObject({ oneLine: true, codeIn: true, codeWhole: true, undoIn: true })
     await shotWindow(run, 'r4-dream-state')
 
-    // 提示（左栏最下面，task-ga8e5）：开着历史（中间窄）时在左栏里，「在历史中查看」「撤销」都整个看得到
+    // 底部提示条：开着历史（中间窄）也是一行，「在历史中查看」「撤回」都整个看得到
     const toast = page.getByTestId('toast')
-    await panel.getByTestId('dream-item').filter({ hasText: /^冰洞\s*从/ }).click()
-    await panel.getByTestId('dream-detail').getByRole('button', { name: '收下', exact: true }).click()
+    await panel.locator('[data-testid="dream-item"][data-group="file"]').filter({ has: page.locator('.r1 .t', { hasText: /^冰洞$/ }) }).click()
+    await page.getByTestId('dream-head').getByRole('button', { name: '收下', exact: true }).click()
     await expect(toast).toContainText('已收下「冰洞」')
     await rail(page).getByRole('button', { name: '历史', exact: true }).click()
     await page.waitForTimeout(400)
     {
+      // 提示在点「收下」的那一栏里（中间的梦游对照，偏好「提示按四类放」，task-vv9nd；以前在左栏最下面），整个在那一栏里、按钮不被挤掉
       const t = (await toast.boundingBox())!
-      const side = (await page.locator('aside.side').boundingBox())!
-      expect(t.x >= side.x && t.x + t.width <= side.x + side.width && t.y + t.height <= side.y + side.height).toBe(true)
+      const { at, box: side } = await toastPane(page, toast)
+      expect(at).toBe('center')
+      expect(t.x >= side.x - 0.5 && t.x + t.width <= side.x + side.width + 0.5 && t.y + t.height <= side.y + side.height + 0.5).toBe(true)
     }
     await expect(toast.getByRole('button', { name: '在历史中查看' })).toBeInViewport({ ratio: 1 })
     await expect(toast.getByRole('button', { name: '撤销' })).toBeInViewport({ ratio: 1 })

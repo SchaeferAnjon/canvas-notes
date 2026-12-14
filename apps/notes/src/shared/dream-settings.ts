@@ -9,7 +9,7 @@ import type { EngineId } from './agent'
 import { JUDGE_DEFAULT, JUDGE_DEFAULTS } from './dream-judge'
 
 /** 梦游能做的事，一样一个开关 */
-export type DreamStep = 'file' | 'rename' | 'link' | 'week' | 'viz' | 'attach' | 'dup' | 'video' | 'broken'
+export type DreamStep = 'file' | 'rename' | 'link' | 'week' | 'viz' | 'attach' | 'dup' | 'video' | 'broken' | 'clash'
 
 export interface DreamSettings {
   /** 闲时自己梦游；关了只在点「现在梦游」时梦游 */
@@ -27,6 +27,8 @@ export interface DreamSettings {
   vizMax: number
   /** 一晚最多列几对可能重复 */
   dupMax: number
+  /** 一晚最多列几件冲突（task-k0v8u「检查冲突」） */
+  clashMax: number
   /**
    * 能动的顶级分类（收件箱是归类改名的来源，周记是写小结的地方，别的补双链）；存的是分类的身份（中文名），英文库里换成英文的文件夹名再比。
    * 别人的库（00-Inbox、PARA）照「这个库怎么分」（shared/vault-roles.ts）：角色对应的分类勾着，那个角色的文件夹就能动
@@ -50,13 +52,20 @@ export interface DreamJudge {
   effort: string
 }
 
-export const DREAM_STEPS: DreamStep[] = ['file', 'rename', 'link', 'week', 'viz', 'attach', 'dup', 'video', 'broken']
+export const DREAM_STEPS: DreamStep[] = ['file', 'rename', 'link', 'week', 'viz', 'attach', 'dup', 'video', 'broken', 'clash']
+
+/**
+ * 设置 › 梦游 里「检查冲突」那一行的字（task-k0v8u；界面线画这一行时用，按界面文字的规矩只写名词和动词）：
+ * 同一件事先后写了不一样的说法、旧说法有一处没跟着改时列出来，不改文件
+ */
+export const CLASH_STEP = { name: '检查冲突', desc: '同一件事前后说法不一致、旧说法未更新时列出，不改文件', icon: 'warning' } as const
 
 export const IDLE_CHOICES = [5, 10, 15, 30, 60] as const
 export const GAP_CHOICES = [6, 12, 20, 24, 48] as const
 export const LINK_CHOICES = [10, 30, 50, 100] as const
 export const VIZ_CHOICES = [1, 2, 3, 5] as const
 export const DUP_CHOICES = [10, 20, 50] as const
+export const CLASH_CHOICES = [3, 5, 10] as const
 export const CAP_CHOICES = [20, 50, 100, 200, 500, 1000] as const
 // Claude API（task-587os）：Key 用户判双链默认 Haiku 5.5 · Low、门槛 0.85；别家 Key、本机模型不拿来判
 export const JUDGE_ENGINES: EngineId[] = ['claude', 'codex', 'gemini', 'opencode', 'anthropic']
@@ -66,10 +75,11 @@ export const DEFAULT_DREAM: DreamSettings = {
   idleMinutes: 15,
   gapHours: 20,
   waitReport: true,
-  steps: { file: true, rename: true, link: true, week: true, viz: true, attach: true, dup: true, video: true, broken: true },
+  steps: { file: true, rename: true, link: true, week: true, viz: true, attach: true, dup: true, video: true, broken: true, clash: true },
   linkMax: 30,
   vizMax: 3,
   dupMax: 20,
+  clashMax: 5,
   // 收件箱、阅读（微信读书同步的书摘 2026-11-18 起在这里）、剪藏、周记；按分类表的先后
   folders: ['收件箱', '阅读', '剪藏', '周记'],
   autoTake: false,
@@ -100,6 +110,7 @@ export function normalizeDream(raw: unknown): DreamSettings {
     linkMax: pick(r.linkMax, LINK_CHOICES, d.linkMax as (typeof LINK_CHOICES)[number]),
     vizMax: pick(r.vizMax, VIZ_CHOICES, d.vizMax as (typeof VIZ_CHOICES)[number]),
     dupMax: pick(r.dupMax, DUP_CHOICES, d.dupMax as (typeof DUP_CHOICES)[number]),
+    clashMax: pick(r.clashMax, CLASH_CHOICES, d.clashMax as (typeof CLASH_CHOICES)[number]),
     folders,
     autoTake: bool(r.autoTake, d.autoTake),
     judge: normalizeJudge(r.judge),
@@ -164,6 +175,7 @@ export function dreamDoes(s: DreamSettings, lang: Lang = uiLang()): string {
   if (filesOn(s)) out.push(s.steps.file ? tIn(lang, '整理收件箱', { ctx: '梦游做的事' }) : tIn(lang, '重命名收件箱笔记', { ctx: '梦游做的事' }))
   if (s.steps.link && linkFolders(s).length) out.push(tIn(lang, '补双链', { ctx: '梦游做的事' }))
   if (s.steps.dup || s.steps.video) out.push(tIn(lang, '找重复', { ctx: '梦游做的事' }))
+  if (s.steps.clash) out.push(tIn(lang, '检查冲突', { ctx: '梦游做的事' }))
   if (weekOn(s)) out.push(tIn(lang, '写本周小结', { ctx: '梦游做的事' }))
   if (!out.length) {
     if (s.steps.viz) out.push(tIn(lang, '做可视化', { ctx: '梦游做的事' }))

@@ -1,5 +1,6 @@
 import { contentBlocks, imageEmbed, imageOnly, isVideoPath, resolveLink, splitImageAlt, toggleTask, type MdBlock } from '@cn/format'
 import { wireVideo } from './media/video-player'
+import { fitWrittenWidth } from './img-fit'
 import { parseTaskLine } from '@cn/tasks'
 import { syntaxTree } from '@codemirror/language'
 import { type EditorState, type Range, StateField, type Text } from '@codemirror/state'
@@ -12,6 +13,7 @@ import { isVizUrl, vizHost, VizWidget } from './viz-embed'
 import { parseCallout } from './callout'
 import { calloutFolded, toggleFold } from './fold-block'
 import { openPageLink } from './page-link'
+import { retakeCrop } from './reading/crop-fill'
 import { t as tNow } from '../shared/i18n'
 
 /** 图下面那行说明怎么显示：读 PDF、网页框一块问写进笔记的「我框的」（文件里照旧这么写，打开再保存不变）界面上写「框选截图」（2026-11-28 界面文字） */
@@ -172,22 +174,32 @@ const nameOfSrc = (src: string) => {
 }
 const vaultPathOfSrc = (src: string) => (src.startsWith('cn-file://vault/') ? src.slice('cn-file://vault/'.length).replace(/[?#].*$/, '').split('/').map(decodeURIComponent).join('/') : null)
 
-/** 看大图（PropsAttach.tsx 的 DocBigView 接 cn:big-view）：这一篇里画出来的全部图按先后排，从点的那一个看起 */
+/**
+ * 看大图（PropsAttach.tsx 的 DocBigView 接 cn:big-view）：一组图和视频的地址按先后排，从第 at 个看起，← → 切。
+ * 文档里点图（openBigView）、白板上双击图卡（DocBoardView）都走这一个（偏好「图片原比例最高400」：各处点开看大图同一个查看器）。
+ * from：从哪里点开的（它不在了大图跟着关）；back：关掉以后把焦点还回去
+ */
+export function showBigView(srcs: string[], at: number, from: Element, back?: () => void) {
+  if (!srcs.length) return
+  const items = srcs.map((src) => ({ path: vaultPathOfSrc(src) ?? nameOfSrc(src), src, ...(isVideoPath(src) ? { video: true } : {}) }))
+  window.dispatchEvent(new CustomEvent('cn:big-view', { detail: { items, at: Math.max(0, Math.min(at, items.length - 1)), from, ...(back ? { back } : {}) } }))
+}
+
+/** 文档里点图：这一篇里画出来的全部图按先后排，从点的那一个看起 */
 function openBigView(view: EditorView, from: number) {
-  const items: { path: string; src: string; video?: boolean }[] = []
+  const srcs: string[] = []
   let at = 0
   view.state.field(widgets).between(0, view.state.doc.length, (_f, _t, d) => {
     const w = d.spec.widget
     if (!(w instanceof ImageWidget)) return
-    if (w.from === from) at = items.length
-    items.push({ path: vaultPathOfSrc(w.src) ?? nameOfSrc(w.src), src: w.src, ...(isVideoPath(w.src) ? { video: true } : {}) })
+    if (w.from === from) at = srcs.length
+    srcs.push(w.src)
   })
-  if (!items.length) return
   // 关掉时光标放回点开时的那处（选中的那张图）：焦点还回来时页面上的选区落在图后面一行，编辑器读回来会差几个字
   const sel = view.state.selection
-  const back = () => view.dom.isConnected && (view.hasFocus || view.focus(), view.dispatch({ selection: sel }))
-  window.dispatchEvent(new CustomEvent('cn:big-view', { detail: { items, at, from: view.dom, back } }))
+  showBigView(srcs, at, view.dom, () => view.dom.isConnected && (view.hasFocus || view.focus(), view.dispatch({ selection: sel })))
 }
+
 
 class ImageWidget extends WidgetType {
   constructor(
@@ -217,10 +229,7 @@ class ImageWidget extends WidgetType {
     if (video) {
       const v = document.createElement('video')
       v.src = this.src
-      if (width) {
-        v.style.width = `${width}px`
-        v.style.maxWidth = '100%'
-      }
+      if (width) fitWrittenWidth(v, width)
       v.addEventListener('error', () => {
         fig.classList.add('broken')
         fig.textContent = tNow('视频打不开：{name}', { name: caption || nameOfSrc(this.src) })
@@ -233,22 +242,28 @@ class ImageWidget extends WidgetType {
     img.draggable = false
     // 视频不读成图（读了会报「图片打不开」把播放器换掉）
     if (!video) img.src = this.src
-    if (width) {
-      img.style.width = `${width}px`
-      img.style.maxWidth = '100%'
-    }
+    if (width) fitWrittenWidth(img, width)
     img.addEventListener('error', () => {
       fig.classList.add('broken')
-      fig.textContent = `图片打不开：${caption || (this.embed ? decodeURIComponent(new URL(this.src).pathname.slice(1)) : this.src)}`
+      // 「我框的」照界面的叫法写「框选截图」（DESIGN.md 界面文字：写进笔记的「我框的」界面显示「框选截图」）
+      fig.textContent = `图片打不开：${capShown(caption) || (this.embed ? decodeURIComponent(new URL(this.src).pathname.slice(1)) : this.src)}`
     })
     if (!video) fig.appendChild(img)
-    // 「我框的」图（PDF、网页、视频上框一块问记进来的）：照原图比例整张显示，不按普通图的 220 高裁（task-xickf：视频框的那张下面一截被裁掉）
+    // 「我框的」图（PDF、网页、视频上框一块问记进来的）：照原图比例整张显示，不受普通图的最高 400 限（task-xickf：视频框的那张下面一截被裁掉）
     const framed = !this.embed && /^((?:框选截图|我框的)(?: · 译文)?|整页)$/.test(caption.trim())
     if (framed) img.classList.add('framed')
-    // 课程笔记每段的关键画面（属性 type: course-note，图的说明是时间「01:23」）：整张显示，课件标题不被 220 高裁掉；只看显示，文件不改，旧笔记一样
+    // 课程笔记每段的关键画面（属性 type: course-note，图的说明是时间「01:23」）：整张显示，不受普通图的最高 400 限；只看显示，文件不改，旧笔记一样
     else if (!video && !this.embed && isKeyFrame(view.state.doc, caption)) img.classList.add('keyframe')
     // 配对笔记里那一段的「我框的」图：点图回到 PDF 那一页、框闪一下（task-yp8l7）；ParaRead 对照看法里框的译文那张写「我框的 · 译文」
     const back = framed ? cropBack(view.state.doc, this.from) : null
+    // 库里的图：悬停时写它存在哪（附件 / 未命名 3 / 截图 1.png），能在访达中显示（CN-40）
+    const rel = this.src.startsWith('cn-file://vault/') ? this.src.slice('cn-file://vault/'.length).split('/').map(decodeURIComponent).join('/') : null
+    // 打不开的「我框的」「整页」图（链接写了、库里没有那张图，ParaRead 0.2.7 写出过，task-up6cz）：后面一颗「重新截图」，
+    // 点了才照这一段页码链接里的框重截、写到链接指的那个文件（笔记的字不动）。译文那张画布笔记截不了，不给
+    if (back && rel && /^(?:我框的|整页)$/.test(caption.trim())) {
+      const href = back.href
+      img.addEventListener('error', () => fig.append(this.retakeButton(view, fig, href, rel)))
+    }
     if (back) {
       img.classList.add('jump')
       img.title = tNow('点击返回 PDF {label}', { label: back.label })
@@ -266,8 +281,6 @@ class ImageWidget extends WidgetType {
     // 图下面一行：左边说明，右边悬停时写它存在哪（不压在图上，task-xickf）
     const foot = document.createElement('div')
     foot.className = 'cm-image-foot'
-    // 库里的图：悬停时写它存在哪（附件 / 未命名 3 / 截图 1.png），能在访达中显示（CN-40）
-    const rel = this.src.startsWith('cn-file://vault/') ? this.src.slice('cn-file://vault/'.length).split('/').map(decodeURIComponent).join('/') : null
     // 说明（alt）写在图下面一行（DESIGN.v3 6.5）；没写说明时什么都不显示，悬停才出一行灰字「加说明…」，点了就地写
     const cap = document.createElement('div')
     cap.className = 'cm-image-cap' + (caption.trim() ? '' : ' add')
@@ -309,6 +322,32 @@ class ImageWidget extends WidgetType {
       view.dispatch({ selection: { anchor: this.start, head: end } })
     })
     return fig
+  }
+  /** 「重新截图」：点了照框重截、写进库，这一块换成画好的图；截不成在底栏说原因，按钮能再点 */
+  private retakeButton(view: EditorView, fig: HTMLElement, href: string, to: string): HTMLButtonElement {
+    const b = document.createElement('button')
+    b.type = 'button'
+    b.className = 'cm-image-retake'
+    b.textContent = tNow('重新截图')
+    b.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || b.disabled) return
+      e.preventDefault()
+      e.stopPropagation()
+      b.disabled = true
+      const host = view.state.facet(editorHost)
+      retakeCrop(host.path(), href, to).then(
+        () => {
+          const fresh = this.toDOM(view)
+          fig.className = fresh.className
+          fig.replaceChildren(...fresh.childNodes)
+        },
+        (err: Error) => {
+          b.disabled = false
+          host.notice(String(err.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
+        },
+      )
+    })
+    return b
   }
   /** 就地改说明：回车写进 ![说明](…)，Esc 不改；写着宽度（「|268」）的改的是前半，宽度留着 */
   private editCaption(view: EditorView, cap: HTMLElement) {

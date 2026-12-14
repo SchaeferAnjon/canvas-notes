@@ -45,6 +45,30 @@
 }
 .win > .side .rhead {
   height: 35px;
+  padding-right: 8px;
+}
+/*
+ * 左栏一行（.srow）、栏头灰字截断时的省略号：中文界面用中文字体的全角「…」，不用界面字体（SF）那个挤在一起的半角三点（复审 11-27）。
+ * 这个字体只管 U+2026 一个字，别的字照旧落到后面的界面字体
+ */
+@font-face {
+  font-family: 'cn-ellipsis';
+  src: local('PingFang SC'), local('PingFangSC-Regular'), local('Microsoft YaHei UI'), local('Noto Sans CJK SC');
+  unicode-range: U+2026;
+}
+:root:not([lang='en']) .win > .side .rhead > .meta {
+  font-family: 'cn-ellipsis', var(--sans);
+}
+/* 左栏窄（默认 252）时先截头上的时间这类灰字，名字和右端的关闭按钮不让（复审 11-27：「梦游报告 昨天 01:30到01:34」把关闭挤出去一半） */
+.win > .side .rhead > b,
+.win > .side .rhead > .ci,
+.win > .side .rhead > .iconbtn {
+  flex: none;
+}
+.win > .side .rhead > .meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .win.frame-b > .side .rhead {
   height: 38px;
@@ -457,6 +481,23 @@
 }
 .status .bi .ci {
   flex: none;
+}
+/* 后台做完的事那一格（task-vv9nd）：@cn/design 提示 at: 'bar' 画进来，一行字；没有时不占位 */
+.status .toast-bar-slot {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+  padding: 0 8px;
+}
+.status .toast-bar-slot:empty {
+  display: none;
+}
+/* 刚提交完：「已提交」前面一个绿色对勾 */
+.status .num .ok {
+  color: var(--green);
+  margin-right: 4px;
+  vertical-align: -2px;
 }
 /* 打开库时整理了一次（「我的疑惑」不再是文件、两篇笔记并成一篇）：一句话 + 「撤回」（--acc-t 500，像链接）+ 16 方的 ×（原型底栏左边 .si.msg） */
 .status .tidy-msg {

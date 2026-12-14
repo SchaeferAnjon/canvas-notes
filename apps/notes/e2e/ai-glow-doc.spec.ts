@@ -2,7 +2,7 @@
  * AI 改文档时文档栏也亮四边（2026-11-24 用户：「AI 操作文档的时候 我希望也有一个类似于白板那样的边儿」）：
  * 全能模式下 AI 跑命令直接写盘（不走软件的文档工具），改到正开着的那篇：
  * - 那一格四边一道光绕圈、顶上「AI 正在改这篇 · 停下 esc」，改的那一段竖线、字长出来照旧；
- * - 做完收成「✓ 改好了 · +N −M · 撤回」（和这次提交的加减行数一样），再淡掉；
+ * - 做完收成「✓ 已修改 N 处 · +N −M · 查看改动 · 撤销」（加减行数和这次提交一样，task-qxcub），留 8 秒再淡掉；
  * - 分屏两格各自：另一格开着的别的篇不亮，用户同时在那一格打字也不亮；
  * - 改一篇没开着的：哪一格都不亮，esc 也不被当成「停下」接走。
  * 一律无头（CN_E2E=1）、假 AI（CN_AI_FAKE=1，「跑命令写文件」照 Claude Code 用 Bash 跑 python 那样直接写盘），真打字、真按键。
@@ -37,7 +37,7 @@ async function send(page: Page, text: string) {
   await box.press('Enter')
 }
 
-test('全能模式跑命令写进开着的那篇：那一格四边亮、顶上「AI 正在编辑此笔记 · 停下 esc」，另一格不亮（用户在那里打字也不亮）；做完「改好了 · +N −0 · 撤销」再收掉；改没开着的那篇哪儿都不亮', async () => {
+test('全能模式跑命令写进开着的那篇：那一格四边亮、顶上「AI 正在编辑此笔记 · 停下 esc」，另一格不亮（用户在那里打字也不亮）；做完「已修改 1 处 · +N −0 · 查看改动 · 撤销」再收掉；改没开着的那篇哪儿都不亮', async () => {
   const gate = join(mkdtempSync(join(tmpdir(), 'cn-hold-')), '放行')
   const run = await launch(files, { CN_AI_FAKE: '1', CN_FAKE_HOLD: gate })
   const { page, vault } = run
@@ -90,25 +90,26 @@ test('全能模式跑命令写进开着的那篇：那一格四边亮、顶上�
     expect(gap).toBeGreaterThanOrEqual(0)
     await page.screenshot({ path: join(SHOTS, '1-改的时候.png') })
 
-    // 放行：这一轮答完、提交；顶上收成「✓ 改好了 · +N −0 · 撤回」，N 和这次提交一样
+    // 放行：这一轮答完、提交；顶上收成「✓ 已修改 1 处 · +N −0 · 查看改动 · 撤销」（task-qxcub，以前是「已修改 · +N −0」）
     writeFileSync(gate, '')
-    await expect(bar).toContainText(/已修改 · \+\d+ −0/, { timeout: 20_000 })
+    await expect(bar).toContainText('已修改 1 处', { timeout: 20_000 })
+    await expect(bar.getByTestId('ai-actbar-diff')).toHaveText('查看改动')
     await expect(bar.getByRole('button', { name: '撤销' })).toBeVisible()
     // 结束补包成 AI 块那一下不当 AI 又写了一回：已经显出来的字不再藏起来重长，「改好了」时字都在
     await expect(meet.locator('.cm-content')).toContainText('层数翻倍以后准确率还在涨', { timeout: 500 })
     await expect(meet.locator('.cm-callout-ai')).not.toHaveCount(0)
-    // 数字照改动卡上色：加的绿，是 0 的那一半淡
-    await expect(bar.locator('.n.add')).not.toHaveClass(/zero/)
-    await expect(bar.locator('.n.del')).toHaveClass(/zero/)
     await page.screenshot({ path: join(SHOTS, '2-改好了.png') })
     const [added, removed] = gitOut(vault, 'show', '--numstat', '--format=', 'HEAD', '--', '11.24 组会准备.md').split(/\s+/)
     expect(gitOut(vault, 'log', '-1', '--format=%s')).toMatch(/^AI：/)
-    await expect(bar).toContainText(`已修改 · +${added} −${removed}`)
+    await expect(bar).toContainText(`已修改 1 处 · +${added} −${removed}`)
     expect(Number(added)).toBeGreaterThanOrEqual(5)
+    // 数字照改动卡上色：加的绿，是 0 的那一半淡
+    await expect(bar.locator('.n.add')).not.toHaveClass(/zero/)
+    await expect(bar.locator('.n.del')).toHaveClass(/zero/)
     // 用户在《周报》打的字不进 AI 的提交
     expect(gitOut(vault, 'show', '--name-only', '--format=', 'HEAD')).not.toContain('周报.md')
-    // 再淡掉
-    await expect(meet.getByTestId('ai-act')).toHaveCount(0, { timeout: 5000 })
+    // 再淡掉（做完那条留 8 秒，能点「查看改动」、点着跳）
+    await expect(meet.getByTestId('ai-act')).toHaveCount(0, { timeout: 12_000 })
     await expect(week.getByTestId('ai-act')).toHaveCount(0)
     // 那一段的竖线也跟着收掉
     await expect(meet.getByTestId('ai-spot-line')).toHaveCount(0, { timeout: 3000 })

@@ -354,3 +354,64 @@
 .set .sa-row[data-row='pz-chain'] {
   grid-template-columns: auto minmax(0, 1fr);
 }
+
+/* 技能（task-1n6dq）：名字后面灰色等宽的正式名字；重名没挂出的黄底一条；版本历史一行 */
+.pz .pz-slug {
+  margin-left: 6px;
+  font: 12px var(--mono);
+  font-weight: 400;
+  color: var(--t3);
+}
+.pz .pz-sk-ic {
+  margin-right: 6px;
+  color: var(--t2);
+}
+.pz-conflict {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--yellow) 12%, transparent);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.pz-conflict > .codicon {
+  margin-top: 3px;
+  color: var(--yellow);
+}
+.pz-conflict .sa-btn {
+  margin-top: 6px;
+}
+.pz-ver .pz-vn {
+  flex: none;
+  width: 36px;
+  font: 12px var(--mono);
+  color: var(--t2);
+}
+.pz-ver .sa-cc {
+  gap: 6px;
+}
+.pz-verpre {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  max-height: 260px;
+  overflow: auto;
+  border-radius: 6px;
+  background: var(--fill);
+  font: 12px/1.6 var(--mono);
+  white-space: pre-wrap;
+}
+.sa-lnk.danger {
+  color: var(--red-t);
+}
+.pz .pz-desc {
+  width: 100%;
+  min-height: 64px;
+  resize: vertical;
+}
+.pz-ver .sa-txt {
+  flex: 1;
+  min-width: 0;
+}

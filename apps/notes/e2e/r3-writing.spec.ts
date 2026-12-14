@@ -418,7 +418,8 @@ test('外面改了正在改的同一段、又改了别的段：同一段留我�
     const bb = (await board.locator('.board-wrap').boundingBox())!
     await page.mouse.click(bb.x + bb.width - 60, bb.y + bb.height - 60)
     await expect(box).toHaveCount(0)
-    await expect(page.locator('.db-toast')).toContainText('并合并外部其他改动')
+    // 出错挡住这一篇的（同一段外面也改了）在那一篇顶上一条，不再是白板底部的提示（偏好「提示按四类放」，task-vv9nd）
+    await expect(page.getByTestId('pane-alert')).toContainText('并合并外部其他改动')
     await expect.poll(() => file('合并')).toBe(NOTE.replace('外面加的一段。', '外面加的一段。我的').replace('收尾一段。', '收尾一段。外面也改了收尾。'))
     await expect.poll(() => readdirSync(vault).filter((f) => f.startsWith('合并（冲突 ')).length).toBe(1)
 
@@ -428,7 +429,7 @@ test('外面改了正在改的同一段、又改了别的段：同一段留我�
     await page.keyboard.press('End')
     await page.keyboard.type('我的')
     writeFileSync(join(vault, '文档里.md'), NOTE.replace('# 合并', '# 文档里').replace('外面加的一段。', '外面加的一段，手机上补的。').replace('收尾一段。', '收尾一段。外面也改了收尾。'))
-    await expect(page.getByTestId('toast')).toContainText('并合并外部其他改动', { timeout: 10_000 })
+    await expect(page.getByTestId('pane-alert')).toContainText('并合并外部其他改动', { timeout: 10_000 })
     await waitSaved(page)
     expect(file('文档里')).toBe(NOTE.replace('# 合并', '# 文档里').replace('外面加的一段。', '外面加的一段。我的').replace('收尾一段。', '收尾一段。外面也改了收尾。'))
     expect(readdirSync(vault).filter((f) => f.startsWith('文档里（冲突 ')).length).toBe(1)

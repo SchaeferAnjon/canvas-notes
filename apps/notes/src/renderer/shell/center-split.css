@@ -6,6 +6,8 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
+  /* 「AI 正在编辑《…》」那一层（AiAwayLayer）按这一格摆；分屏时这一格是 absolute（下面 .p0 / .p1） */
+  position: relative;
 }
 /* 分成两格：两条标签条、两行面包屑、两格内容都按 --split（第一格占几成）摆，挪格只换样式不重新挂。
    --sp-th 标签条高（A 35、B 38），--sp-ch 面包屑高（A 24、B 没有） */

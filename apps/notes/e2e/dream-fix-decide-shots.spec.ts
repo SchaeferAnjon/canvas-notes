@@ -119,7 +119,7 @@ async function dreamed(): Promise<{ run: Running; page: Page; panel: Locator; dt
   const { page } = run
   const card = page.getByTestId('dream-card')
   await card.getByRole('button', { name: '立即梦游' }).click()
-  await expect(card.locator('h3')).toContainText('等你过目', { timeout: 60_000 })
+  await expect(card.getByTestId('dream-card-left')).toContainText('条待处理', { timeout: 60_000 })
   await card.getByRole('button', { name: '查看报告' }).click()
   const panel = page.getByRole('complementary', { name: '梦游报告' })
   const dtab = page.locator('[data-testid="dream-tab"]:not([hidden])')

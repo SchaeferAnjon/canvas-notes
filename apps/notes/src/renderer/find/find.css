@@ -120,11 +120,12 @@
   background: color-mix(in srgb, var(--acc) 30%, transparent);
   box-shadow: 0 0 0 1.5px var(--acc);
 }
-/* PDF、白板里找到的字（CSS 高亮，不改页面的 DOM） */
-::highlight(cn-find) {
+/* PDF、白板里找到的字（CSS 高亮，不改页面的 DOM）。只在找着的时候生效（dom-find.ts 给 <html> 加 .cn-finding）：
+   全局的 ::highlight 规则让页面上每个元素都多算一遍高亮样式（ParaRead task-dhekd 量过一页文字层 418 → 19 毫秒；task-b1xpz） */
+.cn-finding ::highlight(cn-find) {
   background-color: color-mix(in srgb, var(--acc) 22%, transparent);
 }
-::highlight(cn-find-cur) {
+.cn-finding ::highlight(cn-find-cur) {
   background-color: color-mix(in srgb, var(--acc) 45%, transparent);
 }
 /* 白板上跳到的那张卡闪一下（强调色外圈，约 2 秒后没了） */

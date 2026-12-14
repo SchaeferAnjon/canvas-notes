@@ -16,7 +16,8 @@ import { bodyOf, JUDGE_VERSION } from './dream-judge'
 export interface Ledger {
   version: 1
   /** 一对的结果：键是 pairKey */
-  pairs: Record<string, Judgement & { at: number }>
+  /** jt：给 AI 看的正文是哪一版清法（2 是 task-k0v8u 起留着带链接的短句）；没有是那以前判的 */
+  pairs: Record<string, Judgement & { at: number; jt?: number }>
   /** 判完的那篇当时的指纹（含判法版本） */
   done: Record<string, string>
   /** 一晚（nightOf）问了几次 AI、判了几篇 */
@@ -34,6 +35,24 @@ export interface Ledger {
   entries: { name: string; count: number; notes: string[]; night: string }[]
   /** 你说过不要建词条页的名字（小写） */
   entryNo: string[]
+  /**
+   * 检查冲突（task-k0v8u，dream-clash.ts）：每篇最近改过的笔记问过的那一问（key 是问的话的指纹，字一样就不再问）和找到的几件；
+   * clashNo 是点过「忽略」的那几句（几句原文的指纹），以后同样几句不再提；clashAt 是上次查到哪一刻
+   */
+  clash: Record<string, { key: string; at: number; found: ClashFound[] }>
+  clashNo: string[]
+  clashAt?: number
+  /** 排时间线（dream-timeline.ts）：每件事上次问的那一问的指纹（字一样、库里已有那条就不再问） */
+  timelines: Record<string, string>
+}
+
+/** 检查冲突找到的一件（核对过的）：几句在哪、原话，stale 是 lines 里没跟着改的那一句 */
+export interface ClashFound {
+  topic: string
+  change: string
+  say: string
+  lines: { path: string; line: number; text: string }[]
+  stale: number
 }
 
 export interface WikiDone {
@@ -45,11 +64,18 @@ export interface WikiDone {
     end: number
     text: string
     thing: string
-    links: { path: string; level: 'note' | 'heading' | 'block'; heading: string; passage: number; passageText: string; words: string; quote: string; confidence: number; reason: string }[]
+    links: { path: string; level: 'note' | 'heading' | 'block'; heading: string; passage: number; passageText: string; words: string; quote: string; confidence: number; reason: string; say?: string }[]
   }[]
 }
 
-export const emptyLedger = (): Ledger => ({ version: 1, pairs: {}, done: {}, nights: {}, rejected: [], kept: [], wiki: {}, entries: [], entryNo: [] })
+/** 「忽略」记住的那几句：几句原文（去掉标点空白）排好的指纹（task-k0v8u 检查冲突） */
+export const clashNoKey = (texts: string[]) =>
+  createHash('sha1')
+    .update(texts.map((t) => t.replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase()).sort().join('\0'))
+    .digest('hex')
+    .slice(0, 20)
+
+export const emptyLedger = (): Ledger => ({ version: 1, pairs: {}, done: {}, nights: {}, rejected: [], kept: [], wiki: {}, entries: [], entryNo: [], clash: {}, clashNo: [], timelines: {} })
 
 /** 一篇的指纹：只看正文，不算属性和末尾的「相关：」行（收下一条双链不会让这篇重判） */
 export function noteFp(text: string): string {

@@ -28,7 +28,7 @@ export interface FileEntry {
   note?: { path: string; asks: number; sent?: boolean }
   /** 附件（img、att）：多大，字节 */
   bytes?: number
-  /** HTML（可视化）：嵌着、链着它的那篇读 PDF 笔记（目录树里挂到那篇下面，task-m552v） */
+  /** HTML（可视化）：嵌着、链着它的那篇读 PDF 笔记（task-m552v），或嵌着它的普通笔记（AI 回答里的图，task-009pm）：目录树里挂到那篇下面 */
   vizOf?: string
   /**
    * 梦游分支上还没收下的可视化（task-m552v）：报告里那一条的身份。库里还没有这个文件，界面按报告补进来：

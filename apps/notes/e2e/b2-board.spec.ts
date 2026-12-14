@@ -75,11 +75,16 @@ test('AI 在白板上排卡片看得见：外圈、顶上提示条、AI 指针�
     const bar = board.getByTestId('ai-actbar')
     await expect(bar).toContainText('AI 正在整理这块白板')
     await expect(bar.getByRole('button', { name: /停止/ })).toContainText('esc')
-    // 居中在白板那一格上（右边一格收件箱不算：光和提示条只盖 AI 在动的白板）
-    const bb = (await board.locator('.db-area').boundingBox())!
+    // 在白板顶上那一排里、右上角那组左边剩下的地方居中（同那条说明，不压右上角按钮，task-qxcub；以前居中在整块白板上）
+    const free = await board.evaluate((b) => {
+      const top = b.querySelector('.db-top')!.getBoundingClientRect()
+      const corners = [...b.querySelectorAll('.db-top > .db-corner')].map((c) => c.getBoundingClientRect().left)
+      return { l: top.left, r: Math.min(top.right + 8, ...corners) - 8 }
+    })
     const barBox = (await bar.boundingBox())!
     expect(barBox.height).toBeCloseTo(32, 1)
-    expect(Math.abs(barBox.x + barBox.width / 2 - (bb.x + bb.width / 2))).toBeLessThan(2)
+    expect(Math.abs(barBox.x + barBox.width / 2 - (free.l + free.r) / 2)).toBeLessThan(2)
+    expect(barBox.x + barBox.width).toBeLessThanOrEqual(free.r + 0.5)
     // 3. AI 指针：出来、带「AI」小胶囊，指着刚加的卡
     const cursor = board.getByTestId('ai-cursor')
     await expect(cursor).toHaveClass(/\bon\b/)
@@ -421,9 +426,11 @@ test('文档切成的白板：工具板七样、顶上那条说明、右边一�
     await page.keyboard.press('Meta+Enter')
     await expect(docBoard(page).locator('.db-card.placed')).toContainText('记得带转换插头')
     await waitSaved(page)
-    expect(file()).toMatch(/\n<!-- card id=d1 x=\d+ y=\d+ -->\n记得带转换插头\n$/)
-    expect(file().replace(/\n<!-- card id=d1 x=\d+ y=\d+ -->\n记得带转换插头\n$/, '')).toBe(TRAVEL_NOTE.replace(/\n$/, '') + '\n')
-    await expect(hint).toContainText('1 张卡已离开所属节 · 文件中新增 1 行位置')
+    expect(file()).toMatch(/\n<!-- card id=d1 x=\d+ y=\d+ free=1 -->\n记得带转换插头\n$/)
+    expect(file().replace(/\n<!-- card id=d1 x=\d+ y=\d+ free=1 -->\n记得带转换插头\n$/, '')).toBe(TRAVEL_NOTE.replace(/\n$/, '') + '\n')
+    // 新放在空白处的卡生来不属于哪一节（位置行带 free=1）：顶上不出「离开所属节」（task-276m4，以前这里会出「1 张卡已离开所属节」）
+    await page.waitForTimeout(600)
+    await expect(docBoard(page).locator('.db-hint', { hasText: '离开所属节' })).toHaveCount(0)
     await expect(docBoard(page).locator('.db-card.placed .from')).toHaveCount(0)
     // 空着收起：什么都不写
     await pal.filter({ hasText: '卡片' }).click()
@@ -484,11 +491,11 @@ test('文档切成的白板：工具板七样、顶上那条说明、右边一�
     await waitSaved(page)
     expect(file()).toContain('## 花销\n\n| 项目 | 欧元 |')
 
-    // 摆回原样：位置行去掉
-    await hint.getByRole('button', { name: '摆回原样' }).click()
-    await expect(docBoard(page).locator('.db-card.placed')).toHaveCount(0)
-    await waitSaved(page)
-    expect(file()).not.toContain('<!-- card')
+    // 只有新放在空白处的那张、没有从哪一节里拖出去的：顶上不出「离开所属节 · 摆回原样」，那张卡照旧摆在那里
+    // （从一节里拖出去再摆回原样，r19-board-hint.spec.ts 那几条照旧测）
+    await expect(docBoard(page).locator('.db-hint', { hasText: '摆回原样' })).toHaveCount(0)
+    await expect(docBoard(page).locator('.db-card.placed')).toContainText('记得带转换插头')
+    expect(file()).toMatch(/<!-- card id=d1 x=\d+ y=\d+ free=1 -->\n记得带转换插头\n/)
     await page.screenshot({ path: 'test-results/b2-docboard-chrome.png' })
   } finally {
     await run.close()

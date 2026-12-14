@@ -378,6 +378,10 @@ button.bi[data-testid='git-changed']:disabled {
 .gdot.err {
   background: var(--red);
 }
+/* 新的、没看过的（梦游做好的可视化，task-o45xb）：强调色，同收件箱没看过的小圆点 */
+.gdot.acc {
+  background: var(--acc);
+}
 
 /* ---------- 还没打开库 ---------- */
 .welcome {
@@ -691,6 +695,31 @@ button.bi[data-testid='git-changed']:disabled {
   vertical-align: 2px;
   white-space: nowrap;
 }
+/* 词条页、周记（task-k0v8u，demo .entry h2 span、.tagc、.tag.chg）：<small>小字</small> 淡一号、12px，接在前面的字后面空 6；
+   原话后面的「已过时」黄色小标签、节头的「新」强调色小标签（live-preview.ts DocTag） */
+.doc.doc .cm-small {
+  margin-left: 6px;
+  white-space: nowrap;
+  font: 400 12px/1.5 var(--sans);
+  color: var(--t3);
+}
+.doc.doc .cm-doctag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 4px;
+  font: 400 11px/16px var(--sans);
+  vertical-align: 2px;
+  white-space: nowrap;
+}
+.doc.doc .cm-doctag-stale {
+  background: color-mix(in srgb, var(--yellow) 14%, transparent);
+  color: color-mix(in srgb, var(--yellow) 60%, var(--t1));
+}
+.doc.doc .cm-doctag-new {
+  background: var(--acc-soft);
+  color: color-mix(in srgb, var(--acc-t) 70%, var(--t1));
+}
 /* 白板用文档看法打开：列那一行（<!-- column … title=… -->，layout-lines.ts）画成和 ## 一样的小节标题（一列就是一节，偏好「白板先按节摆再自由」） */
 .doc.doc .cm-colhead {
   font: 600 19px/1.35 var(--sans);
@@ -761,11 +790,10 @@ button.bi[data-testid='git-changed']:disabled {
   text-decoration-color: currentColor;
   cursor: pointer;
 }
-/* 只读文档里的链接、双链、附件图片和 AI 回答里的引用一样能点（梦游对照 task-x7mk6、链接预览浮窗 task-nxz77；cite.tsx 的 citeClicks 挂 cn-cite-clicks）：
-   点一下出预览、⌘点打开，所以不用按 ⌘ 鼠标就变手；指着链接变强调色、双链底色深一点（同 a.cite） */
+/* 只读文档里的链接、双链和 AI 回答里的引用一样能点（梦游对照 task-x7mk6、链接预览浮窗 task-nxz77；cite.tsx 的 citeClicks 挂 cn-cite-clicks）：
+   点一下出预览、⌘点打开，所以不用按 ⌘ 鼠标就变手；指着链接变强调色、双链底色深一点（同 a.cite）。附件图片和文档里一样点一下看大图（放大镜指针） */
 .doc .cm-editor.cn-cite-clicks .cm-link,
-.doc .cm-editor.cn-cite-clicks .cm-wikilink,
-.doc .cm-editor.cn-cite-clicks .cm-image img {
+.doc .cm-editor.cn-cite-clicks .cm-wikilink {
   cursor: pointer;
 }
 .doc .cm-editor.cn-cite-clicks .cm-link:hover {
@@ -877,6 +905,29 @@ a.cite:hover {
   color: var(--acc-t);
   text-decoration-color: currentColor;
 }
+/* 出处号码（task-k0v8u 梦游界面重新设计，demo .cite）：梦游报告、词条页、周记、AI 一句末尾的 1 2 3；同 a.cite 一套点法（点一下出预览浮窗、⌘点打开） */
+a.cite.cite-n {
+  display: inline-grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  margin-left: 2px;
+  border-radius: 8px;
+  background: var(--acc-soft);
+  /* 半透明面板上也要 ≥ 4.5:1（task-k0v8u 设计复审：--acc-t 直接用只有 3.9:1） */
+  color: color-mix(in srgb, var(--acc-t) 70%, var(--t1));
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  vertical-align: 2px;
+  text-decoration: none;
+  font-variant-numeric: tabular-nums;
+}
+a.cite.cite-n:hover {
+  background: var(--acc);
+  color: var(--acc-on);
+}
 a.wl.cite,
 a.wl.cite:hover {
   color: var(--acc-t);
@@ -928,6 +979,15 @@ a.cite.miss .miss-ic {
   bottom: 0;
   width: 2px;
   background: var(--clip-bar);
+}
+/* 句末挂着出处号码的原话（词条页、周记，task-k0v8u，demo .q）：铺 --fill 底、右边圆角 8，上下各 8 */
+.doc.doc .cm-quote-src {
+  padding: 8px 14px 8px 16px !important;
+  background: var(--fill);
+  border-radius: 0 8px 8px 0;
+}
+.doc.doc .cm-quote-src::before {
+  background: var(--line2, var(--clip-bar));
 }
 /* 光标碰到的那一处露出来的记号：小一号、淡色 */
 .doc.doc .cm-mdmark {
@@ -3184,4 +3244,8 @@ main.center .doc.doc {
 .aicell .msgs .txt,
 .aicell .msgs .um {
   font-size: 14px;
+}
+/* 底栏「梦游可视化 · N」的列表（task-o45xb）：同冲突列表，宽一点，那一句「第3讲 线性映射 · 第 5 页 · 问 4 轮 · 仍未懂 1 次」一行放得下 */
+.cf-list.vz-pop {
+  width: 380px;
 }

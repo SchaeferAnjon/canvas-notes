@@ -34,6 +34,8 @@ export interface DistilledRule {
 export interface Distilled {
   /** AI 起的名字（4 到 8 个字、动词开头、不带空白）；没起是空串 */
   name: string
+  /** AI 起的英文正式名字（存成技能的文件夹名，task-1n6dq）；没起、不对是空串 */
+  slug: string
   rules: DistilledRule[]
   /** 说过、结果里看不出来、没算进去的话 */
   unused: string[]
@@ -58,7 +60,8 @@ export function distillPrompt(x: DistillInput): string {
 - unused：他说过、但结果里看不出来、没算进规矩的话（原话里的一段，比如「继续」）。
 - 不写「只改这一篇」这种改动范围的规矩（软件自己按提交看）。
 - name：给这条命令起个名字，4 到 8 个字，动词开头，不带空格，说做什么（比如「整理成通顺笔记」）。
-只输出 JSON：{"name":"…","rules":[{"rule":"…","evidence":"…","before":["…"],"after":["…"]}],"unused":["…"]}
+- slug：它的英文正式名字（存成技能文件夹用），只用小写英文、数字和连字符，最多 40 个字符（比如 tidy-into-notes）。
+只输出 JSON：{"name":"…","slug":"…","rules":[{"rule":"…","evidence":"…","before":["…"],"after":["…"]}],"unused":["…"]}
 
 他说的话（按先后）：
 ${asks || '（没有）'}
@@ -127,7 +130,8 @@ export function parseDistill(text: string, x: DistillInput): Distilled {
   if (scope) rules.push(scope)
   const unused = strs(o.unused, 6, 60).filter((u) => x.asks.some((a) => norm(a).includes(norm(u))))
   const name = typeof o.name === 'string' ? o.name.replace(/\s+/g, '').replace(/^\//, '').slice(0, 20) : ''
-  return { name, rules, unused }
+  const slug = typeof o.slug === 'string' && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(o.slug.trim()) && o.slug.trim().length <= 64 ? o.slug.trim() : ''
+  return { name, slug, rules, unused }
 }
 
 /** 这几轮的提交都只改了这一篇：加一条「只改这一篇」（依据在提交里） */
@@ -224,5 +228,5 @@ export function fakeDistill(prompt: string): string {
       if (m) unused.push(m[1]!.trim())
     }
   }
-  return '```json\n' + JSON.stringify({ name: '整理成通顺笔记', rules, unused }) + '\n```'
+  return '```json\n' + JSON.stringify({ name: '整理成通顺笔记', slug: 'tidy-into-notes', rules, unused }) + '\n```'
 }

@@ -54,7 +54,9 @@ test('这台 Mac 上 git 没有署名：打开库时软件给库设一个（系�
     await page.keyboard.type('下雪')
     await waitSaved(page)
     await palette(page, '立即提交')
-    await expect(toast(page)).toContainText('已提交：更新 1 个文件：日记')
+    // 提交不弹提示：底栏那一格当场写「已提交」（偏好「提示按四类放」，task-vv9nd）
+    await expect(page.getByTestId('git-committed')).toHaveText('已提交')
+    expect(vaultGit(vault, ['log', '-1', '--format=%s'])).toBe('更新 1 个文件：日记')
     expect(vaultGit(vault, ['status', '--porcelain'])).toBe('')
     expect(vaultGit(vault, ['log', '-1', '--format=%an <%ae>'])).toBe(`${full} <${email}>`)
 
@@ -402,7 +404,7 @@ test('梦游跑到一半 ⌘Q：留下的半截 dream/ 分支和临时检出，�
       const p2 = await app.firstWindow()
       const card = p2.getByTestId('dream-card')
       await card.getByRole('button', { name: '立即梦游' }).click()
-      await expect(card.locator('h3')).toHaveText(/^已整理 \d+ 处，待查看$/, { timeout: 30_000 })
+      await expect(card.getByTestId('dream-card-left')).toHaveText(/^\d+ 条待处理$/, { timeout: 30_000 })
       // 只剩这一次的分支，名字没加 -2；上次的临时检出清掉了
       expect(branches()).toEqual([branch])
       expect(worktrees()).toBeLessThanOrEqual(2)

@@ -120,6 +120,7 @@ export async function askSide(o: {
       place: { key: `file:${o.path}`, label: o.title },
       text: o.q,
       side: { id: sid, quote: o.quote, history, fresh: true, where: o.where },
+      figNote: o.path,
       context: withMentions({ tab: { type: 'note', title: o.title, path: o.path, mode: 'doc' }, web: { open: false, url: null } }, o.mentions ?? []),
       ...o.how.req,
       ...(pasted.length ? { pasted } : {}),

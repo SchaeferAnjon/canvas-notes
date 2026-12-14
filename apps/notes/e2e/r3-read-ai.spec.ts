@@ -297,8 +297,8 @@ async function recordToasts(page: Page) {
 
 async function dreamNow(page: Page) {
   await leftView(page, '梦游报告')
-  await dreamPanel(page).getByRole('button', { name: '现在梦游' }).click()
-  await expect(dreamPanel(page).getByTestId('dream-summary')).toContainText('整理了', { timeout: 60_000 })
+  await dreamPanel(page).getByRole('button', { name: '立即梦游' }).click()
+  await expect(dreamPanel(page).getByTestId('dream-summary')).toContainText('修改', { timeout: 60_000 })
 }
 
 test('梦游报告里收下归类那条、那篇正开着：标签跟过去，不说「在外面改名」；撤销的提交说明是中文「撤销梦游：…」', async () => {
@@ -309,11 +309,12 @@ test('梦游报告里收下归类那条、那篇正开着：标签跟过去，�
     const toasts = await recordToasts(page)
     await openNote(page, '极光')
     await dreamNow(page)
-    await dreamPanel(page).getByTestId('dream-item').filter({ hasText: /^极光\s*从/ }).click()
-    await dreamPanel(page).getByTestId('dream-detail').getByRole('button', { name: '收下', exact: true }).click()
-    // 收下的提示在底栏，带撤回（task-m552v：点一条是中间开它，不再开「在树里看」的预览条）
+    // 归类那一行：标题是新名字「极光」，第二行「收件箱 → …」；点了中间开它，收下在条目头右边（task-k0v8u）
+    await dreamPanel(page).locator('[data-testid="dream-item"][data-group="file"]').filter({ has: page.locator('.r1 .t', { hasText: /^极光$/ }) }).click()
+    await page.getByTestId('dream-head').getByRole('button', { name: '收下', exact: true }).click()
+    // 收下的提示在底栏，带撤回（task-m552v：点一条是中间开它，不再开「在文件树中显示」的预览条）
     const pv = toast(page)
-    await expect(pv).toContainText('已收下「极光」，已提交到 main')
+    await expect(pv).toContainText('已收下「极光」')
     await expect.poll(() => existsSync(join(vault, '收件箱/极光.md'))).toBe(false)
     // 标签跟到新地方（编辑器的「所在文件夹」不再是收件箱），几秒里没有「在外面」那句
     await expect.poll(async () => (await page.evaluate(() => [...document.querySelectorAll('.cm-editor')].length)) > 0).toBe(true)
@@ -346,9 +347,10 @@ test('收下挪老图后在图那一行改了字（给图写说明），点「�
   try {
     await openNote(page, 'Lecture05 笔记')
     await dreamNow(page)
+    // 挪老图那一条点开是中间「挪老图」的预览标签，收下在标签条右端（task-k0v8u：左栏不再有展开小卡）
     await dreamPanel(page).getByTestId('dream-item').filter({ hasText: /旧图片/ }).click()
-    await dreamPanel(page).getByTestId('dream-detail').getByRole('button', { name: '收下', exact: true }).click()
-    await expect(toast(page)).toContainText('梦游已移动图片，链接已更新')
+    await acts(page).getByRole('button', { name: '收下', exact: true }).click()
+    await expect(toast(page)).toContainText('梦游移动了图片，链接已更新')
     await expect.poll(() => readFileSync(note, 'utf8')).toContain('../../附件/课程/ecp/Lecture05%20笔记/image-1.png')
     // 点那一条中间开了它的预览（task-m552v）：回到那篇的标签
     await page.locator('[role="tab"][data-path="课程/ecp/Lecture05 笔记.md"]').click()
@@ -362,7 +364,7 @@ test('收下挪老图后在图那一行改了字（给图写说明），点「�
     await waitSaved(page)
     await expect.poll(() => readFileSync(note, 'utf8')).toContain('![这是比较静态的示意](../../附件/课程/ecp/Lecture05%20笔记/image-1.png)')
     await toast(page).getByRole('button', { name: '撤销' }).click()
-    await expect(toast(page)).toContainText('已撤销，旧图片已恢复到原处')
+    await expect(toast(page)).toContainText('已撤销')
     await expect.poll(() => existsSync(join(vault, '附件/image-1.png'))).toBe(true)
     await page.waitForTimeout(1500)
     await waitSaved(page)

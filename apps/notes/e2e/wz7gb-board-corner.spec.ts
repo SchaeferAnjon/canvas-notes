@@ -165,10 +165,10 @@ for (const f of ['a', 'b'] as const) {
       // 导图（自由白板）：右上角也是这两颗，标签条里没有
       await openBoard(page, '导图 11-15 21∶40')
       await expect(tabOn(page)).toContainText('导图 11-15')
-      await expect(pane(page).locator('.board:has(> [data-testid="board-corner"])')).toBeVisible()
+      await expect(pane(page).locator('.board:has(> .db-top > [data-testid="board-corner"])')).toBeVisible()
       await expect(corner(page)).toBeVisible()
       await expect(acts(page).getByTestId('board-zoom')).toHaveCount(0)
-      const mb = await box(pane(page).locator('.board:has(> [data-testid="board-corner"])'))
+      const mb = await box(pane(page).locator('.board:has(> .db-top > [data-testid="board-corner"])'))
       const mc = await box(corner(page))
       expect(Math.abs(mb.x + mb.width - 16 - (mc.x + mc.width))).toBeLessThan(1)
       expect(Math.abs(mc.y - (mb.y + 16))).toBeLessThan(1)

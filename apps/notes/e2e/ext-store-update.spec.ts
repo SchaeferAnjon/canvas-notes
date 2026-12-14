@@ -59,6 +59,8 @@ const web = (page: Page) => page.getByRole('complementary', { name: '网页' })
 const bar = (page: Page) => web(page).getByRole('toolbar', { name: '插件按钮' })
 const panel = (page: Page) => page.getByRole('dialog', { name: '插件' })
 const toast = (page: Page) => page.locator('.toast-cn')
+/** 后台自动装好那一句：底栏那一格（偏好「提示按四类放」，task-vv9nd） */
+const barToast = (page: Page) => page.getByTestId('toast-bar')
 const guest = <T = unknown>(page: Page, code: string) =>
   page.evaluate((c) => (document.querySelector('.right.web webview.on') as unknown as { executeJavaScript(c: string): Promise<unknown> }).executeJavaScript(c), code) as Promise<T>
 /** 插件面板用的那份列表（插件 id → 版本、开没开） */
@@ -108,7 +110,7 @@ async function start(userData: string, env: Record<string, string>): Promise<Run
 
 const bundledState = (userData: string) => JSON.parse(readFileSync(join(userData, 'web', 'extensions-bundled.json'), 'utf8')) as Record<string, { state: string; error?: string }>
 
-test('第一次启动自动装：两个都装上、开着、在网页栏，左栏底部「已安装 …」带「管理」；验签不过的那个不装；重开不重装；移除的不装回来', async () => {
+test('第一次启动自动装：两个都装上、开着、在网页栏，底栏「已安装 …」带「管理」；验签不过的那个不装；重开不重装；移除的不装回来', async () => {
   const tr = fakeExt('沉浸式翻译', '1.35.4', { heavy: true })
   const gs = fakeExt('Global Speed', '3.4.124')
   const bad = fakeExt('坏包', '1.0.0', { publisher: false })
@@ -121,11 +123,11 @@ test('第一次启动自动装：两个都装上、开着、在网页栏，左�
     try {
       await shotTone(run.page)
       await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1440, 900))
-      // 后台装好：左栏底部说一句，带「管理」
-      await expect(toast(run.page)).toContainText('已安装「沉浸式翻译」、「Global Speed」', { timeout: 30_000 })
-      const manage = toast(run.page).getByRole('button', { name: '管理' })
+      // 后台装好：底栏那一格说一句，带「管理」
+      await expect(barToast(run.page)).toContainText('已安装「沉浸式翻译」、「Global Speed」', { timeout: 30_000 })
+      const manage = barToast(run.page).getByRole('button', { name: '管理' })
       await expect(manage).toBeVisible()
-      await shotPart(toast(run.page), 'ext-bundled-toast')
+      await shotPart(barToast(run.page), 'ext-bundled-toast')
       await shotWindow(run, 'ext-bundled-window')
       expect(await exts(run.page)).toEqual({ 沉浸式翻译: '1.35.4', 'Global Speed': '3.4.124' })
       // 坏包：验签不过，没装，记着下次再装
@@ -174,7 +176,7 @@ test('第一次启动自动装：两个都装上、开着、在网页栏，左�
       await expect.poll(() => count(`/crx/${bad.id}`), { timeout: 30_000 }).toBe(1)
       await expect.poll(() => run.log.some((l) => l.includes('[ext-bundled] 装上 0 个')), { timeout: 10_000 }).toBe(true)
       expect(count(`/crx/${tr.id}`) + count(`/crx/${gs.id}`)).toBe(0)
-      await expect(toast(run.page).filter({ hasText: '已安装' })).toHaveCount(0)
+      await expect(barToast(run.page).filter({ hasText: '已安装' })).toHaveCount(0)
       // 用户在插件面板里移除 Global Speed
       await go(run.page, `${base}/plain`)
       await webMore(run.page, '插件')
@@ -217,14 +219,14 @@ test('第一次启动没网：不报错，各自记着没装上；联网后再�
       expect(bundledState(userData)[tr.id]).toMatchObject({ state: 'failed', error: expect.stringContaining('net::ERR_CONNECTION_REFUSED') })
       expect(bundledState(userData)[gs.id]!.state).toBe('failed')
       // 不弹错
-      await expect(toast(run.page)).toHaveCount(0)
+      await expect(barToast(run.page)).toHaveCount(0)
       expect(await exts(run.page)).toEqual({})
     } finally {
       await run.close()
     }
     run = await start(userData, { CN_CRX_URL: `${base}/crx/{id}`, CN_EXT_BUNDLED: `${tr.id},${gs.id}` })
     try {
-      await expect(toast(run.page)).toContainText('已安装「沉浸式翻译」、「Global Speed」', { timeout: 30_000 })
+      await expect(barToast(run.page)).toContainText('已安装「沉浸式翻译」、「Global Speed」', { timeout: 30_000 })
       expect(await exts(run.page)).toEqual({ 沉浸式翻译: '1.35.4', 'Global Speed': '3.4.124' })
     } finally {
       await run.close()

@@ -6,6 +6,7 @@
  */
 import { HIDDEN_KEYS, readProps } from '@cn/format'
 import { previewOf, titleOf } from './layout'
+import { SAY_RULE } from './dream-say'
 import { DEST_ROLES, missingCategoryRows, NEW_OK_ROLES, type Role, roleZh, rowOf, type RoleRow } from './vault-roles'
 
 /** 新建的一层文件夹名：不能点开头、不带 / \ : * ? " < > |，最长 40 个字 */
@@ -123,6 +124,8 @@ export interface FilePlan {
   why: string
   /** 去处是新建的一层（报告里标出来） */
   fresh?: boolean
+  /** AI 的一句短话（task-k0v8u 梦游报告右边那一句；没给不写） */
+  say?: string
 }
 
 /** 拿不准、留在收件箱的一条和为什么 */
@@ -185,7 +188,8 @@ ${placesText(places)}
 ${name}
 - 准确第一：拿不准放哪的，folder 写 null，why 写为什么拿不准（如「像课程笔记，但看不出是哪门课」），这条留在收件箱等人定。
 - why 用一句话说为什么放这里${mode === 'move' ? '' : '、为什么叫这个名字'}。
-只输出一个 JSON 代码块，每条都要列：[{"path": "${inboxOf(entries)}/…", "folder": "<上面的一个文件夹>", "name": ${mode === 'move' ? 'null' : '"新名字或 null"'}, "why": "…"}]
+- ${SAY_RULE.replace('（如「就是这篇」「这一节专讲它」）', '（如「和《周末菜单》同类」「课程笔记 · 名字补全」）')}
+只输出一个 JSON 代码块，每条都要列：[{"path": "${inboxOf(entries)}/…", "folder": "<上面的一个文件夹>", "name": ${mode === 'move' ? 'null' : '"新名字或 null"'}, "why": "…", "say": "…"}]
 
 ${listed(entries)}`
 }
@@ -288,7 +292,8 @@ export function parsePlan(reply: string, inbox: readonly string[], o: { places: 
     if (!validFolder(folder, o.places)) continue
     seen.add(x.path)
     const name = cleanName(x.name)
-    out.push({ path: x.path, folder, name: name && name !== baseName(x.path) ? name : null, why, ...(o.places.some((p) => p.folder === folder) ? {} : { fresh: true }) })
+    const say = typeof x.say === 'string' && x.say.trim() ? x.say.trim().slice(0, 80) : null
+    out.push({ path: x.path, folder, name: name && name !== baseName(x.path) ? name : null, why, ...(o.places.some((p) => p.folder === folder) ? {} : { fresh: true }), ...(say ? { say } : {}) })
   }
   return out
 }

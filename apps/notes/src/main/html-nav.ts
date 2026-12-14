@@ -8,7 +8,7 @@
  * - 滚：place 'third' 那一段的顶停在可视区上方三分之一（中间栏，同读 PDF 跳到段），'top' 停在顶上留 12（悬停浮窗），'none' 不滚（只闪）。
  * - 闪：一块淡底 + 左边 2px 强调色竖线（颜色外面给，同文档里跳过去闪的那道）；flash 'blink' 1.6 秒后 0.4 秒淡出，'hold' 一直亮着（浮窗里）。
  * ifShown：那一段不在页面可视区里就不闪、不滚，报「hidden」（悬停时不在屏上的改弹浮窗，task-rl73y 第 1 件）。带 id0 的回一句 { cnNavReply: id0, r: 'shown' | 'hidden' | 'miss' }。
- * 找到的那块在 window.__cnNav 里记一笔（e2e 读）。Esc 报给外面（焦点在页面里时软件收不到按键，悬停浮窗靠它收）。
+ * 找到的那块在 window.__cnNav 里记一笔（e2e 读）。Esc 报给外面改由每一页都加的 peek-keys.ts 的 KEYS 报（task-qeodu）。
  */
 const NAV_JS = `(()=>{
 const N=s=>(s||'').replace(/[\\s_-]+/g,'').toLowerCase();
@@ -35,7 +35,6 @@ window.__cnNav={text:N(m.textContent).slice(0,80),tag:m.tagName,block:els.length
 if(q.flash!=='hold'){const k=mark;timers.push(setTimeout(()=>{k.style.opacity='0'},1600),setTimeout(()=>{if(mark===k)clear()},2000))}return true}
 addEventListener('scroll',place,true);addEventListener('resize',place);
 addEventListener('message',e=>{if(e.source!==parent)return;const q=e.data&&e.data.cnNav;if(!q)return;const reply=r=>q.id0!==undefined&&parent.postMessage({cnNavReply:q.id0,r},'*');let n=0;const t=()=>{const m=find(q);if(m)return reply(go(q,m)?'shown':'hidden');if(++n<15)setTimeout(t,100);else{clear();window.__cnNav={miss:true};reply('miss')}};t()});
-addEventListener('keydown',e=>{if(e.key==='Escape')parent.postMessage({cnEsc:1},'*')});
 })()`
 
 export const NAV = Buffer.from(`<script>${NAV_JS}</script>`)

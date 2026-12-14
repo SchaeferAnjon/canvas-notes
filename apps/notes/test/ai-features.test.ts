@@ -181,3 +181,19 @@ describe('输入框底行三颗：这个对话这一问用的（CN-91 方向 C�
     }
   })
 })
+
+describe('手写转成文字用哪家（task-276m4，识别评估 41mg：Sonnet 这一档）', () => {
+  const ink = (x: unknown) => resolvePick(normalizePrefs(x), 'ink')
+  it('没选：默认是 Claude Code（Opus）也用 Sonnet；Claude API 用它的 Sonnet；OpenAI 照默认；不能看图的（Codex、本机模型）用 Claude Code 的 Sonnet', () => {
+    expect(ink({ default: { engine: 'claude', model: 'claude-opus-5-5' } })).toEqual({ engine: 'claude', model: 'sonnet' })
+    expect(ink({ default: { engine: 'anthropic', model: 'claude-opus-5-5' } })).toEqual({ engine: 'anthropic', model: 'claude-sonnet-5-5' })
+    expect(ink({ default: { engine: 'openai', model: 'gpt-x' } })).toEqual({ engine: 'openai', model: 'gpt-x' })
+    expect(ink({ default: { engine: 'codex' } })).toEqual({ engine: 'claude', model: 'sonnet' })
+    expect(ink({ default: { engine: 'ollama', model: 'qwen3-vl:4b' } })).toEqual({ engine: 'claude', model: 'sonnet' })
+  })
+  it('选了本机模型（Ollama、LM Studio 的看图模型）：照选的；选了不能看图的：换成 Claude Code 的 Sonnet', () => {
+    expect(ink({ default: { engine: 'claude' }, features: { ink: { engine: 'ollama', model: 'qwen3-vl:4b' } } })).toEqual({ engine: 'ollama', model: 'qwen3-vl:4b' })
+    expect(ink({ default: { engine: 'claude' }, features: { ink: { engine: 'lmstudio', model: 'qwen3-vl-4b-instruct' } } })).toEqual({ engine: 'lmstudio', model: 'qwen3-vl-4b-instruct' })
+    expect(ink({ default: { engine: 'claude' }, features: { ink: { engine: 'gemini' } } })).toEqual({ engine: 'claude', model: 'sonnet' })
+  })
+})

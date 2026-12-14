@@ -1,0 +1,763 @@
+/*
+ * 梦游报告照收件箱排（task-k0v8u，demo proto.html#dir=b）：左栏一行一条（.dprog .dsum2 .dnote1 .dr-grp .drow .ddoneh .ddone .dfoot）、
+ * 中间一次看一条（.dr-head .dr-body .dlbl .dsec .ddl .dq .dai .dvs .dmove .dr-chip .dpage .dfold .dwhole .dedit .dqrow .dqh）。
+ * 间距、字号、颜色、圆角逐处照 demo 的 .prog .sum .note1 .grp .row .doneh .drow .dr-head .dr-body .lbl .sec .dl .q .ai .vs .move .chip .entry .page .fold .whole .edit .qrow .qh
+ */
+
+/* ---------- 符号（demo .sym） ---------- */
+.dsym {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 14px;
+  color: var(--t3);
+  font-weight: 500;
+  line-height: 1;
+}
+.dsym.warn {
+  color: var(--yellow);
+}
+.dsym.ok {
+  color: var(--green);
+}
+.dsym.acc {
+  color: var(--acc-t);
+}
+
+/* 强调色的字按钮（demo .link）：在生长图中查看、确认、统计、查看日志、时间线、并排打开 */
+.dlink {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--acc-t);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.dlink:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.dlink:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* ---------- 左栏 ---------- */
+.dream-panel .dlist {
+  padding: 10px 8px 16px;
+  scroll-padding-bottom: 16px;
+}
+.dream-panel .dprog {
+  padding: 2px 6px 0;
+}
+.dream-panel .dprog .l {
+  font-size: 12px;
+  color: var(--t2);
+}
+.dream-panel .dprog .l b {
+  color: var(--t1);
+  font-weight: 500;
+}
+.dream-panel .dprog .l .dsym {
+  margin: 0 1px 0 6px;
+}
+.dream-panel .dprog .cells {
+  display: flex;
+  gap: 3px;
+  margin-top: 7px;
+}
+.dream-panel .dprog .cells button {
+  flex: 1;
+  min-width: 0;
+  height: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: var(--fill2);
+  cursor: pointer;
+}
+.dream-panel .dprog .cells button.seen {
+  background: var(--line2);
+}
+.dream-panel .dprog .cells button.taken {
+  background: var(--green);
+}
+.dream-panel .dprog .cells button.dropped {
+  background: color-mix(in srgb, var(--t3) 55%, transparent);
+}
+.dream-panel .dprog .cells button.cur {
+  outline: 1.5px solid var(--acc-ring);
+  outline-offset: 2px;
+}
+/* 几十条时一格不到 8 宽（DreamPanel 量）：格子挨着连成一根条（配色同格子），两头圆；现在这条换成条上一个小点 */
+.dream-panel .dprog .cells.bar {
+  position: relative;
+  gap: 0;
+}
+.dream-panel .dprog .cells.bar button {
+  border-radius: 0;
+}
+.dream-panel .dprog .cells.bar button:first-child {
+  border-radius: 3px 0 0 3px;
+}
+.dream-panel .dprog .cells.bar button:last-of-type {
+  border-radius: 0 3px 3px 0;
+}
+.dream-panel .dprog .cells.bar button.cur {
+  outline: 0;
+}
+.dream-panel .dprog .cells.bar .dot {
+  position: absolute;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--acc);
+  box-shadow: 0 0 0 2px var(--side);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.dream-panel .dsum2 {
+  margin: 12px 6px 4px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--t2);
+}
+.dream-panel .dsum2 b {
+  color: var(--t1);
+  font-weight: 500;
+}
+.dream-panel .dsum2 .dlink {
+  display: flex;
+  margin-top: 0;
+}
+.dream-panel .dsum2.dall {
+  margin-top: 22px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.dream-panel .dnote1 {
+  margin: 6px 6px 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--t2);
+}
+.dream-panel .dnote1 .dlink {
+  margin-left: auto;
+  flex: none;
+}
+.dream-panel .dr-grp {
+  margin: 18px 6px 4px;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--t3);
+}
+.dream-panel .dr-grp > .dsym {
+  margin-right: 2px;
+  align-self: center;
+}
+.dream-panel .dr-grp > span.num {
+  font-weight: 400;
+}
+.dream-panel .dr-grp .why {
+  margin-left: auto;
+  font-size: 11.5px;
+  font-weight: 400;
+}
+.dream-panel .srow .r2.err {
+  color: var(--red);
+}
+.dt2 .dq mark {
+  padding: 0 1px;
+  border-radius: 3px;
+  background: var(--acc-soft);
+  color: inherit;
+}
+.dream-panel .ddoneh {
+  margin: 18px 6px 4px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  color: var(--t3);
+  cursor: pointer;
+}
+.dream-panel .ddoneh:hover {
+  color: var(--t1);
+}
+.dream-panel .ddone {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+  color: var(--t3);
+}
+.dream-panel .ddone .n {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dream-panel .ddone .n:hover {
+  color: var(--t1);
+}
+.dream-panel .ddone .btn {
+  height: 22px;
+  margin-left: auto;
+  padding: 0 6px;
+  font-size: 11.5px;
+}
+.dream-panel .dfoot {
+  height: 48px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px 0 14px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--t3);
+}
+.dream-panel .dfoot .dstat {
+  color: var(--t3);
+}
+.dream-panel .dfoot .dstat:hover,
+.dream-panel .dfoot .dstat.on {
+  color: var(--t1);
+  text-decoration: none;
+}
+.dream-panel .dfoot .btn {
+  margin-left: auto;
+}
+
+/* 统计弹层（现有的弹层 .shell-menu，底色同全软件的弹层）：demo .pop 的 h5 和 ul */
+.shell-menu.dstats {
+  width: 320px;
+  padding: 12px 14px;
+  font-size: 12.5px;
+  color: var(--t2);
+}
+.shell-menu.dstats h5 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--t3);
+}
+.shell-menu.dstats ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.shell-menu.dstats li {
+  display: flex;
+  gap: 8px;
+  padding: 3px 0;
+}
+.shell-menu.dstats li b {
+  min-width: 3.6em;
+  text-align: right;
+  font-weight: 500;
+  color: var(--t1);
+}
+.shell-menu.dstats ul.notes {
+  margin-top: 6px;
+}
+.shell-menu.dstats ul.notes li {
+  align-items: baseline;
+}
+.shell-menu.dstats > .dlink {
+  margin-top: 8px;
+}
+
+/* ---------- 中间：一次看一条 ---------- */
+.dt2 .dt-view {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  position: relative;
+}
+/*
+ * 条目头在滚的那一层（.dt-view）外面、上面，不吸顶：放在里面吸顶时，磨砂的岛里 --win 是透明的，正文、「完整差异」、并排 / 合一滚上去从它底下透出来，
+ * 对照两列抬头（z-index 3）还压在它上面，可视化那几组的抬头又和它一起贴在 top 0（task-1wlgb 修对照重叠）
+ */
+.dt2 .dr-head {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 14px 28px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--win);
+}
+.dt2 .dr-head .dr-hl {
+  min-width: 0;
+}
+.dt2 .dr-head .k {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--t3);
+}
+.dt2 .dr-head .k .iconbtn {
+  width: 26px;
+  height: 26px;
+}
+.dt2 .dr-head .k .iconbtn:disabled {
+  opacity: 0.35;
+}
+.dt2 .dr-head h1 {
+  margin: 4px 0 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.dt2 .dr-head .acts2 {
+  flex: none;
+  margin-left: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+.dt2 .dr-head .hint {
+  font-size: 11.5px;
+  color: var(--t3);
+}
+.dt2 .dr-head .done {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--green);
+}
+.dt2 .dr-head .done.drop {
+  color: var(--t3);
+}
+.dt2 .dr-head .done code {
+  font-size: 12px;
+  color: inherit;
+}
+.dt2 .dr-body {
+  max-width: 760px;
+  padding: 22px 28px 60px;
+}
+.dt2 .dsec {
+  margin-bottom: 26px;
+}
+.dt2 .dlbl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: var(--t3);
+}
+.dt2 .dlbl a.cite {
+  color: inherit;
+  text-decoration: none;
+}
+.dt2 .dlbl a.cite:hover b {
+  color: var(--acc-t);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.dt2 .dlbl b {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 500;
+  color: var(--t2);
+}
+/* 改前改后两行（demo .dl） */
+.dt2 .ddl {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 15px;
+  line-height: 1.75;
+}
+.dt2 .ddl > div {
+  position: relative;
+  padding: 6px 12px 6px 30px;
+}
+.dt2 .ddl > div::before {
+  position: absolute;
+  left: 11px;
+  top: 7px;
+  color: var(--t3);
+  font: 12px/1.75 var(--mono, ui-monospace, Menlo, monospace);
+}
+.dt2 .ddl .old {
+  background: color-mix(in srgb, var(--red) 8%, transparent);
+}
+.dt2 .ddl .old::before {
+  content: '−';
+}
+.dt2 .ddl .new {
+  background: color-mix(in srgb, var(--green) 9%, transparent);
+}
+.dt2 .ddl .new::before {
+  content: '+';
+}
+.dt2 .ddl .new u {
+  padding: 0 1px;
+  border-bottom: 1px solid var(--acc);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--green) 22%, transparent);
+  color: var(--acc-t);
+  text-decoration: none;
+}
+/* 原话（demo .q） */
+.dt2 .dq {
+  padding: 8px 14px;
+  border-left: 2px solid var(--line2);
+  border-radius: 0 8px 8px 0;
+  background: var(--fill);
+  font-size: 15px;
+  line-height: 1.75;
+}
+.dt2 .dq.acc {
+  border-left-color: var(--acc);
+}
+.dt2 .dq.old {
+  color: var(--t2);
+}
+.dt2 .dq + .dq {
+  margin-top: 8px;
+}
+.dt2 .dq.newq {
+  box-shadow: 0 0 0 2px var(--acc-ring);
+}
+.dt2 .dq .src {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--t3);
+}
+/* AI 一句（demo .ai） */
+.dt2 .dai {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13.5px;
+  color: var(--t2);
+}
+.dt2 .dai .spk {
+  margin-right: 6px;
+  vertical-align: -2px;
+  color: var(--t3);
+}
+.dt2 .dai .who {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--t3);
+}
+.dt2 .dsec > .dlink.ask {
+  margin-top: 8px;
+  gap: 4px;
+  color: var(--t2);
+}
+/* 「完整差异」折起来（demo .fold .whole），点开是历史那一套对比 */
+.dt2 .dfold {
+  margin-top: 8px;
+}
+.dt2 .dfold .dsum-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--acc-t);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+/* 点开以后：这一行和下面的差异一样宽（整宽），右端是并排 / 合一、上一处 / 下一处 */
+.dt2 .dfold-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+.dt2 .dfold-h.open {
+  width: calc(100cqw - 56px);
+}
+.dt2 .dfold-h .dtools {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.dt2 .dfold-h .dtools .seg {
+  height: 24px;
+}
+.dt2 .dwhole {
+  margin-top: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.dt2 .dwhole .dv-diff {
+  border: 0;
+}
+/* 归类那条的「完整差异」：这条改的文件一排、文件条、对照（历史那一套） */
+.dt2 .dwhole-files {
+  margin-top: 10px;
+}
+/*
+ * 「完整差异」里的对照自己滚（同历史的对比标签那一格）：最高到窗口高减去条目头和上面几行，长文（三千多行）在这一格里滚，
+ * 编辑器按这一格算看得见的那一截，滚动顺、上一处 / 下一处跳得准。
+ * 差异头（并排 / 合一、上一处 / 下一处）在这一格上面：这一格整个露出来时差异头也在条目头下面看得见
+ * （标题栏、标签条、面包屑、底栏约 130，条目头约 90，差异头 34；归类那条还多一行文件条约 46）
+ */
+.dt2 .dwhole {
+  max-height: calc(100vh - 264px);
+  overflow: auto;
+}
+.dt2 .dwhole-files .dt-diffbox {
+  max-height: calc(100vh - 312px);
+  overflow: auto;
+}
+/*
+ * 「完整差异」点开用中间一条的整宽（正文那一栏 760 宽，并排时一栏只有三百多宽，长段落折得多，两栏同一行会差一两 px；
+ * 整宽时和历史的对比标签一样宽、对得齐）。宽度按中间一条的宽算（容器查询），左右各留正文那 28 的边
+ */
+.dt2 .dt-view {
+  container-type: inline-size;
+}
+.dt2 .dwhole,
+.dt2 .dwhole-files {
+  width: calc(100cqw - 56px);
+}
+.dt2 .dwhole-files .dt-files,
+.dt2 .dwhole-files .dt-fbar {
+  padding-left: 0;
+  padding-right: 0;
+}
+/* 冲突（demo .qh .edit .qrow） */
+.dt2 .dqh {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 12px 0 4px 2px;
+  font-size: 12px;
+  color: var(--t3);
+}
+.dt2 .dqh b {
+  font-weight: 500;
+  color: var(--t2);
+}
+.dt2 .dqh + .dq {
+  margin-top: 0;
+}
+.dt2 .dedit {
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--acc);
+  border-radius: 6px;
+  outline: none;
+  background: var(--win);
+  color: var(--t1);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.7;
+}
+.dt2 .dqrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+/* 重复两栏（demo .vs） */
+.dt2 .dvs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.dt2 .dvs .col {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.dt2 .dvs h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.dt2 .dvs h4 > svg {
+  flex: none;
+  color: var(--t3);
+}
+.dt2 .dvs h4 .dir {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--t3);
+}
+.dt2 .dvs p {
+  margin: 6px 0;
+  font-size: 14px;
+  line-height: 1.7;
+}
+.dt2 .dvs p.same {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--acc-soft);
+}
+/* 移动到（demo .move .chip） */
+.dt2 .dmove {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.dt2 .dr-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--fill);
+  color: var(--t2);
+  font: inherit;
+  font-size: 13px;
+}
+.dt2 .dr-chip.pick {
+  border-color: var(--acc-ring);
+  background: var(--acc-soft);
+  color: var(--acc-t);
+  font-weight: 500;
+  cursor: pointer;
+}
+.dt2 .dr-chip.pick:hover:not(.static),
+.dt2 .dr-chip.pick.open {
+  border-color: var(--acc);
+}
+.dt2 .dr-chip.pick.static {
+  cursor: default;
+}
+.dt2 .dr-chip s {
+  color: var(--t3);
+}
+.dt2 input.dr-chip.din {
+  outline: none;
+  border-color: var(--acc);
+  cursor: text;
+}
+/* 词条预览、周记（demo .page.entry） */
+.dt2 .dpage {
+  padding: 14px 20px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+.dt2 .dpage .pt {
+  margin: 2px 0 4px;
+  font-size: 20px;
+  font-weight: 600;
+}
+.dt2 .dpage h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 18px 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.dt2 .dpage h2 span {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--t3);
+}
+.dt2 .dpage h2 .tag.chg {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--acc-soft);
+  color: var(--acc-t);
+  font-size: 10.5px;
+}
+.dt2 .dpage .tagc {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--yellow) 14%, transparent);
+  color: color-mix(in srgb, var(--yellow) 78%, var(--t1));
+  font-size: 11px;
+  vertical-align: 2px;
+}
+.dt2 .dpage .dp {
+  margin: 6px 0;
+  font-size: 15px;
+  line-height: 1.75;
+}
+.dt2 .dpage .dlegend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: 10px;
+  font-size: 11.5px;
+  color: var(--t3);
+}
+.dt2 .dpage .dlegend .dsym + .dlink {
+  margin-left: -10px;
+}
+/* demo 没画的几组：对比放进同一个正文框 */
+.dt2 .dt-diffbox {
+  /* 不裁（overflow 不是 visible 时编辑器把它当滚动框，按它算看得见的那一截，长文只画头几屏） */
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin-bottom: 26px;
+}
+.dt2 .dr-body > .dt-files,
+.dt2 .dr-body > .dt-fbar {
+  margin: 0 0 10px;
+  padding-left: 0;
+  padding-right: 0;
+}
+@media (max-width: 760px) {
+  .dt2 .dr-head {
+    flex-direction: column;
+    padding: 12px 16px;
+  }
+  .dt2 .dr-head .acts2 {
+    margin-left: 0;
+    align-items: flex-start;
+  }
+  .dt2 .dr-body {
+    padding: 18px 16px 40px;
+  }
+  .dt2 .dvs {
+    grid-template-columns: 1fr;
+  }
+}

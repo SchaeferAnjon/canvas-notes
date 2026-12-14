@@ -3,19 +3,18 @@
  * 写上「新建」两个字、和小箭头之间一道竖线，一眼看得出是两颗）：
  * 点「+ 新建」= 新建文档（和 ⌘N、左栏头上的「新建笔记」同一个 newNote）；小箭头、按住「+ 新建」半秒、右键出同一份菜单：
  * 新建文档 / 新建白板 / 新建数据库 / 新建文件夹 / 从模板…（模板还没做，灰着）。菜单底「放进 收件箱 ⌄」临时换地方，只管这一次（菜单收起就回规矩）；
- * 挑文件夹用和「移到…」同一个 MovePicker（选文件夹统一用它）。
+ * 挑文件夹用和「移到…」同一个 MovePicker（选文件夹统一用它），胶囊是共用的 FolderChip（AI 记笔记「新建笔记…」也用它）。
  * 放哪不在这里算：where() 是 App 的 newNoteWhere（设置 › 文件和附件「新笔记放哪」），folderWhere() 是左栏「文件」头上「新建文件夹」的规矩
  * （点过的文件夹、开着的文件所在的文件夹、最外层；用户 11-27「这里需要能够新建文件夹」），建东西都调 App 交进来的那几个函数。
  */
-import { Codicon, type CodiconName } from '@cn/design'
+import { Codicon } from '@cn/design'
 import { useEffect, useRef, useState } from 'react'
 import { useKeys } from '../keys'
 import { focusSoon } from '../focus-hold'
 import { useT } from '../i18n'
-import { MovePicker } from '../files/move-pick'
+import { FolderChip, folderIcon as iconOf, folderShort as nameOf } from '../files/move-pick'
 import { useNewNoteBusy } from '../new-note-hold'
 import { folderLabel } from '../vault-name'
-import { INBOX } from '../../shared/layout'
 import { Popover } from './Shell'
 import './new-entry.css'
 
@@ -35,10 +34,6 @@ export interface NewEntryActions {
 /** 按住「+」多久出菜单 */
 const HOLD_MS = 500
 
-/** 文件夹在胶囊、提示上写什么：最后一节；库本身写库名 */
-const nameOf = (folder: string) => folderLabel(folder).split('/').pop()!
-const iconOf = (folder: string): CodiconName => (folder === INBOX ? 'inbox' : folder === '' ? 'root-folder' : 'folder')
-
 export function NewEntry(props: NewEntryActions) {
   const t = useT()
   const K = useKeys()
@@ -50,10 +45,8 @@ export function NewEntry(props: NewEntryActions) {
   /** 悬停提示：指上去那一刻按规矩算（目录树点了别的文件夹不一定让标题栏重画） */
   const [tipWhere, setTipWhere] = useState(() => props.where())
   const hold = useRef<{ timer: number; fired: boolean } | null>(null)
-  /** 「放进 ⌄」点开的挑文件夹弹层贴着的那颗胶囊；开着时菜单不因为点在弹层里而收起 */
-  const [chip, setChip] = useState<HTMLElement | null>(null)
+  /** 「位置」胶囊的挑文件夹弹层开着：菜单不因为点在弹层里而收起 */
   const picking = useRef(false)
-  picking.current = chip !== null
 
   const show = () => {
     setPicked(null)
@@ -62,7 +55,7 @@ export function NewEntry(props: NewEntryActions) {
   const close = () => {
     setOpen(false)
     setPicked(null)
-    setChip(null)
+    picking.current = false
   }
   /** 菜单里点一项：先收菜单，再建（临时挑的地方只这一次） */
   const run = (make: (folder?: string) => void, folder: string | null) => {
@@ -135,17 +128,16 @@ export function NewEntry(props: NewEntryActions) {
             onBase={() => run(props.newBase, picked)}
             folder={picked ?? props.folderWhere()}
             onFolder={() => run(props.newFolder, picked)}
-            onPick={(el) => setChip((c) => (c ? null : el))}
-            picking={chip !== null}
+            onPick={setPicked}
+            onPicking={(v) => (picking.current = v)}
           />
         </Popover>
       )}
-      {open && chip && <MovePicker paths={[]} dirs={[]} head={t('选择文件夹…')} anchor={chip} onPick={(f) => setPicked(f)} onClose={() => setChip(null)} />}
     </span>
   )
 }
 
-function NewMenu(props: { where: string; folder: string; keys: { note: string | null; board: string | null }; onNote(): void; onBoard(): void; onBase(): void; onFolder(): void; onPick(at: HTMLElement): void; picking: boolean }) {
+function NewMenu(props: { where: string; folder: string; keys: { note: string | null; board: string | null }; onNote(): void; onBoard(): void; onBase(): void; onFolder(): void; onPick(folder: string): void; onPicking(open: boolean): void }) {
   const t = useT()
   const list = useRef<HTMLDivElement>(null)
   // 开着就停在第一项（效果图上「新建文档」是亮的），回车就建。弹层先藏着量好位置才露出来，藏着时 focus 不上：一帧帧等到 focus 上为止（最多 30 帧）
@@ -192,17 +184,7 @@ function NewMenu(props: { where: string; folder: string; keys: { note: string | 
       <div className="ms" />
       <div className="ne-foot">
         <span>{t('位置')}</span>
-        <button className="ne-chip" aria-label={t('移到「{name}」', { name: nameOf(props.where) })} title={folderLabel(props.where)}
-          aria-expanded={props.picking}
-          // 小框开着时再点胶囊是收起：别让小框的「点外面就收」先收、这一下又打开
-          onMouseDown={(e) => props.picking && e.stopPropagation()}
-          onClick={(e) => props.onPick(e.currentTarget.querySelector<HTMLElement>('.ne-pick-at')!)}
-        >
-          <i className="ne-pick-at" aria-hidden="true" />
-          <Codicon name={iconOf(props.where)} size={13} />
-          <span className="truncate">{nameOf(props.where)}</span>
-          <Codicon name="chevron-down" size={11} />
-        </button>
+        <FolderChip folder={props.where} gap={10} onChange={props.onPick} onOpen={props.onPicking} />
       </div>
     </div>
   )

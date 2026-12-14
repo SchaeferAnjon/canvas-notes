@@ -47,35 +47,35 @@ describe('自带的命令', () => {
 })
 
 describe('/ 菜单分组（照小样的点击记录）', () => {
-  it('文档里：我的命令｜这一篇｜整个库，一共 12 条，第一条是我的命令', () => {
+  it('文档里：技能｜这一篇｜整个库，一共 12 条，第一条是自己的技能', () => {
     const g = slashGroups({ here: 'doc', q: '', mine: [mine], slash: emptySlash() })
-    expect(names(g)).toBe('我的命令｜这一篇｜整个库')
+    expect(names(g)).toBe('技能｜这一篇｜整个库')
     expect(count(g)).toBe(12)
     expect(g[0]!.items[0]!.name).toBe('整理成通顺笔记')
     expect(g[1]!.items.map((x) => x.name)).toEqual(['截图转成文字', '补双链', '出几道自测题', '拆成白板卡片', '总结这块白板', '翻译'])
     expect(g[2]!.items.map((x) => x.name)).toEqual(['写这周的周记', '整理收件箱', '剪藏这一页', '找重复', '现在梦游'])
   })
-  it('白板 12 条，我的命令在此处不可用时写一行原因', () => {
+  it('白板 12 条，技能在此处不可用时写一行原因', () => {
     const g = slashGroups({ here: 'board', q: '', mine: [mine], slash: emptySlash() })
-    expect(names(g)).toBe('我的命令｜这块白板｜整个库')
+    expect(names(g)).toBe('技能｜这块白板｜整个库')
     expect(count(g)).toBe(12)
     expect(g[0]!.ph).toBe('「整理成通顺笔记」在此处不可用：仅适用于文档')
   })
   it('PDF 9 条、视频 8 条、书摘 11 条', () => {
     const pdf = slashGroups({ here: 'pdf', q: '', mine: [mine], slash: emptySlash() })
-    expect(names(pdf)).toBe('我的命令｜这份 PDF｜整个库')
+    expect(names(pdf)).toBe('技能｜这份 PDF｜整个库')
     expect(count(pdf)).toBe(9)
     const video = slashGroups({ here: 'video', q: '', mine: [mine], slash: emptySlash() })
-    expect(names(video)).toBe('我的命令｜这个视频｜整个库')
+    expect(names(video)).toBe('技能｜这个视频｜整个库')
     expect(count(video)).toBe(8)
     const book = slashGroups({ here: 'book', q: '', mine: [mine], slash: emptySlash() })
-    expect(names(book)).toBe('我的命令｜这本书的书摘｜整个库')
+    expect(names(book)).toBe('技能｜这本书的书摘｜整个库')
     expect(count(book)).toBe(11)
     expect(book[0]!.items[0]!.name).toBe('整理成通顺笔记')
   })
-  it('尚无命令：我的命令写「在 AI 对话中点「存储为命令」…」', () => {
+  it('尚无技能：写「在 AI 回答的 ⋯ 中点「存储为技能…」…」（和我的命令合成一套，task-1n6dq）', () => {
     const g = slashGroups({ here: 'doc', q: '', mine: [], slash: emptySlash() })
-    expect(g[0]!.ph).toBe('尚无命令：在 AI 对话中点「存储为命令」后显示在此处')
+    expect(g[0]!.ph).toBe('尚无技能：在 AI 回答的 ⋯ 中点「存储为技能…」，或对 AI 说「保存为技能」')
     expect(count(g)).toBe(11)
   })
   it('打「周」只剩整个库那一条，不写灰字', () => {

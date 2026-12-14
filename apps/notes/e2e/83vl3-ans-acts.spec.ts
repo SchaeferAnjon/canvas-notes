@@ -1,6 +1,6 @@
 // AI 回答下面一排「拷贝 · 插进文档 · ⋯」（task-83vl3 第 3 条，用户：「每次回答完之后，我觉得应该有复制、插入文档或者其他的操作」；
 // 「引用再问」task-bppvn 拿掉了，选一句引用在 bppvn-quote-sentence.spec.ts）。
-// 真点：拷贝进剪贴板的是整条回答的 md；插入到文档插在光标处（没点进过文档接在末尾），文件里多出来回答原文 + 一行出处和链回对话，
+// 真点：拷贝进剪贴板的是整条回答的 md；插入到文档插在光标处（没点进过文档接在末尾），文件里多出来问的那句、回答原文 + 一行出处和链回对话（task-ryaxt），
 // 打开再保存文件不变；点那条链接 AI 格回到那段对话、那条回答。无头、假 AI、临时库。
 import { expect, test, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
@@ -66,14 +66,14 @@ test('拷贝、插进文档（光标处）：剪贴板、输入框、文件里�
     await page.keyboard.press('End')
     await first.hover()
     await row1.getByRole('button', { name: '插进文档' }).hover()
-    await expect(page.getByTestId('tooltip')).toContainText('插到《学习笔记》光标处写成 AI 块，块头链回这段对话')
+    await expect(page.getByTestId('tooltip')).toContainText('插到《学习笔记》光标处带上提问，AI 块链回这段对话')
     await row1.getByRole('button', { name: '插进文档' }).click()
     await expect(page.getByText('已插入《学习笔记》')).toBeVisible()
     const id = await first.getAttribute('data-msg')
     const link = `[回到 AI 对话](canvas-notes://chat?key=${encodeURIComponent('file:学习笔记.md')}&msg=${id})`
-    // 文件里是一个 [!ai] 提示块：块头谁答的 + 链回对话，块里每行「> 」是回答原文（空行写「>」）
+    // 文件里是问的那句（小标题，task-ryaxt）加一个 [!ai] 提示块：块头谁答的 + 链回对话，块里每行「> 」是回答原文（空行写「>」）
     const quoted = WIDE_ANSWER.split('\n').map((l) => (l.trim() ? `> ${l}` : '>')).join('\n')
-    const want = `# 学习笔记\n\n第一段。\n\n> [!ai] AI 回答 · Claude Code · Opus 5.5 · ${link}\n${quoted}\n\n第二段。\n`
+    const want = `# 学习笔记\n\n第一段。\n\n### 给我一段宽内容\n\n> [!ai] AI 回答 · Claude Code · Opus 5.5 · ${link}\n${quoted}\n\n第二段。\n`
     const file = join(vault, '学习笔记.md')
     // 插完光标落在下面新的空段落（文件里那一行空着）；存盘后去掉多出的那个空段落比
     await expect.poll(() => readFileSync(file, 'utf8').replace(/\n{3,}/g, '\n\n'), { timeout: 10_000 }).toBe(want)

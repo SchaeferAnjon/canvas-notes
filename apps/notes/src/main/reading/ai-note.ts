@@ -7,7 +7,7 @@
  * 写笔记照外部改动交给开着的编辑器合并（note:changed），和读 PDF 记一段那条路一样；同一篇排队写（queued）。
  */
 import * as git from '@cn/git'
-import { appendAsk, type AskMat, askUnits, attachDirFor, decodeNote, newReadingNote, parseReadingNote, removeAsk, renderAsk, setProp, sideRefs, sideUnderAsk } from '@cn/format'
+import { appendAsk, type AskMat, askUnits, attachmentDir, decodeNote, newReadingNote, parseReadingNote, removeAsk, renderAsk, setProp, sideRefs, sideUnderAsk } from '@cn/format'
 import { existsSync } from 'node:fs'
 import { atomicCopy, atomicWrite } from '@cn/atomic'
 import { PASTED_NAME } from '../../shared/materials'
@@ -90,7 +90,15 @@ export function setupAiNote(d: AiNoteDeps) {
     if (!a || typeof a.key !== 'string' || typeof a.msg !== 'number' || typeof a.q !== 'string' || typeof a.a !== 'string' || !req.place || typeof req.place.heading !== 'string') throw new Error(t('记笔记的参数不对'))
     const files = (Array.isArray(req.files) ? req.files : []).filter((f): f is string => typeof f === 'string')
     for (const f of files) d.vault().abs(f)
-    // 别处的 AI 对话带的图（贴的、网页上框的、拖进来的）还在 pasted/ 里（路径就是文件名）：拷进库里「附件/<那篇>/」
+    // 图先进库、写成了再写链接（task-ryaxt，同 task-up6cz 那条规矩）：文件不在的那张不写，个数交回去让界面说一句
+    let missing = 0
+    // 框的图（读 PDF 框的那块、视频那一帧）已经存在库里：不在的不写链接
+    if (a.crop && !existsSync(d.vault().abs(a.crop.path))) {
+      delete a.crop
+      missing++
+    }
+    // 别处的 AI 对话带的图（贴的、网页上框的、拖进来的）还在 pasted/ 里（路径就是文件名）：拷进这篇的附件文件夹「附件/<笔记路径>/」
+    //（库的附件规矩 attachmentDir，挪笔记时跟着走；task-009pm 以前用的是 PDF 的 attachDirFor「附件/<笔记名>/」，那样写的老链接照旧打得开、老文件不挪）
     if (a.mats?.some((m) => m.kind === 'image' && PASTED_NAME.test(m.path))) {
       const mats: AskMat[] = []
       for (const m of a.mats) {
@@ -98,15 +106,23 @@ export function setupAiNote(d: AiNoteDeps) {
           mats.push(m)
           continue
         }
-        const rel = `${attachDirFor(note)}/${m.path.slice(0, 8)}.${m.path.endsWith('.jpg') ? 'jpg' : 'png'}`
+        const rel = `${attachmentDir(note)}/${m.path.slice(0, 8)}.${m.path.endsWith('.jpg') ? 'jpg' : 'png'}`
         const abs = d.vault().abs(rel)
         if (!existsSync(abs)) {
+          // 贴的图已经清掉了：这张不写，也不留空的附件文件夹
+          if (!existsSync(pastedPath(m.path))) {
+            missing++
+            continue
+          }
           try {
             await mkdir(dirname(abs), { recursive: true })
             await atomicCopy(pastedPath(m.path), abs)
           } catch (e) {
             // 贴的图已经清掉了：这张不写
-            if ((e as NodeJS.ErrnoException).code === 'ENOENT') continue
+            if ((e as NodeJS.ErrnoException).code === 'ENOENT') {
+              missing++
+              continue
+            }
             throw e
           }
         }
@@ -118,7 +134,7 @@ export function setupAiNote(d: AiNoteDeps) {
     // 旁支（右栏 AI 对话、读 PDF / 网页 / 视频的都一样，task-63npl、task-f4tbd）：挂在被问那条 AI 回答块下面写成 [!side] 块，
     // 笔记里照右栏的样子展开；直接写，同外部改动交给开着的编辑器合并。被问那条回答不在这篇里时不写、报出来（界面先记那条回答）。
     // 以前读 PDF 那套写成「#### 旁支：…」一节，旧笔记照旧认，新的不再这样写
-    if (a.side) {
+    if (a.side && !req.insert) {
       const cur = await peek(note)
       if (cur === null || sideUnderAsk(cur, note, a) === null) throw new Error(t('被问的那条回答不在《{name}》里，旁支没记', { name: stem(note) }))
       await commitUserPending([note])
@@ -127,11 +143,11 @@ export function setupAiNote(d: AiNoteDeps) {
       // 不翻：提交说明（写进 Git）
       return { note, had: false, commit: await commit([note, ...files], `笔记：${stem(note)} · ${short(req.subject ?? a.q)}`) }
     }
-    // 写进那篇本身的（网页、视频、文档）：只拼好那几行交回，界面插在光标处或接在末尾再提交
-    if (req.inline) {
-      const cur = (await peek(note)) ?? ''
-      if (askUnits(cur, note).some((u) => u.ask.key === a.key && u.ask.msg === a.msg)) return { note, had: true, commit: null }
-      return { note, had: false, commit: null, md: renderAsk(a, note), files }
+    // 写进那篇本身的（网页、视频、文档）、插进文档：只拼好那几行交回，界面插在光标处或接在末尾再提交；
+    // 插进文档是用户点的，这篇里记过同一条也照样拼
+    if (req.inline || req.insert) {
+      if (!req.insert && askUnits((await peek(note)) ?? '', note).some((u) => u.ask.key === a.key && u.ask.msg === a.msg)) return { note, had: true, commit: null }
+      return { note, had: false, commit: null, md: renderAsk(a, note), files, ...(missing ? { missing } : {}) }
     }
     await commitUserPending([note])
     let had = false

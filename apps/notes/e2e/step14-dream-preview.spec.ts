@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { gitStatus, launch, pane, rail, tabOn, leftView } from './app'
 
 // 梦游里的归类和改名 + 预览（task-xfrgu 第 2 段，设计稿 design-mindmap 方向 B 第 7、8 节）：
-// 现在梦游 → 报告里「归类和改名」按去处分组 → 在树里看（以前叫「预览」，task-m552v 改名；左栏换成改好后的样子，挪来的标「新」，收件箱留影子）
+// 现在梦游 → 报告里「归类和改名」按去处分组 → 在文件树中显示（以前叫「预览」，task-m552v 改名；左栏换成改好后的样子，挪来的标「新」，收件箱留影子）
 // → 跟 AI 说哪里不对、重做 → 逐条丢掉再撤回 → 收下这 N 处（一次提交）→ 撤回；大批量按去处收起。
 // AI 用假引擎（CN_AI_FAKE=1，main/ai.ts 的 fakeFiling / fakeRedo）。
 
@@ -35,12 +35,16 @@ const panel = (page: Page) => page.getByRole('complementary', { name: '梦游报
 const side = (page: Page) => page.locator('aside.side')
 const bar = (page: Page) => page.getByTestId('preview-bar')
 const toast = (page: Page) => page.getByTestId('preview-toast')
+/** 左栏梦游报告里归类那几行（task-k0v8u 照收件箱排：一行一条，不再按去处分小组） */
+const fileRows = (page: Page) => panel(page).locator('[data-testid="dream-item"][data-group="file"]')
+const fileHead = (page: Page) => panel(page).getByTestId('dream-group').filter({ hasText: '归类' })
+const rowNamed = (page: Page, name: string) => fileRows(page).filter({ has: page.locator('.r1 .t', { hasText: new RegExp(`^${name}$`) }) })
 
 async function dreamNow(page: Page) {
   await leftView(page, '梦游报告')
-  await panel(page).getByRole('button', { name: '现在梦游' }).click()
+  await panel(page).getByRole('button', { name: '立即梦游' }).click()
   // 补双链要 AI 一篇篇判（task-h7oy8），40 条的库机器忙时要一分多钟
-  await expect(panel(page).getByTestId('dream-summary')).toContainText('收下才合进main', { timeout: 120_000 })
+  await expect(panel(page).getByTestId('dream-summary')).toContainText('修改', { timeout: 120_000 })
 }
 
 for (const tone of ['light', 'dark'] as const) {
@@ -50,28 +54,30 @@ for (const tone of ['light', 'dark'] as const) {
     const read = (p: string) => readFileSync(join(vault, p), 'utf8')
     try {
       await dreamNow(page)
-      // 报告：归类和改名按去处分组，拿不准的留着
-      const file = panel(page).getByRole('region', { name: '归类和重命名' })
-      await expect(file.locator('.dg')).toHaveText('归类和重命名2 条在树里看')
-      await expect(file.locator('.dsub')).toHaveText(['课程/线性代数1 条', '生活1 条'])
-      await expect(file.getByTestId('dream-item')).toHaveText(['第3讲 线性代数 导图从收件箱移来 · 原名「导图 11-15 21∶40」', '周末去花市买从收件箱移来 · 原名「一条速记」'])
-      await expect(file.locator('.dstay')).toHaveText('收件箱 · 拿不准的1条留着不动，等你自己定')
-      // 点开一条：中间开它（task-m552v）：为什么在条目头上，挪到哪、改名在挪动那一块；左栏小卡只留第几条、改了几个文件；收下不再是主按钮
-      await file.getByTestId('dream-item').first().click()
-      const detail = panel(page).getByTestId('dream-detail')
-      await expect(detail.locator('.pv-k')).toHaveText(/^归类和重命名 · 第 1 条，共 3 条 · 已修改 \d+ 个文件$/)
+      // 报告（task-k0v8u 照收件箱排）：「→ 归类 · 2」一行一条，第二行「收件箱 → 去处 · 重命名」；拿不准、留着的几篇记在统计弹层「未归类」
+      await expect(fileHead(page)).toHaveText('→归类· 2在文件树中显示')
+      await expect(fileRows(page).locator('.r1 .t')).toHaveText(['第3讲 线性代数 导图', '周末去花市买'])
+      await expect(fileRows(page).locator('.r2')).toHaveText(['收件箱 → 课程/线性代数 · 重命名', '收件箱 → 生活 · 重命名'])
+      await panel(page).getByTestId('dream-stats').click()
+      await expect(page.getByTestId('dream-stats-pop')).toContainText('1 篇未归类')
+      await page.keyboard.press('Escape')
+      // 点开一条：中间一次看一条：头上「归类 · i/3」，AI 一句，「移动到」去处胶囊和新名字；收下不是实心主按钮
+      await fileRows(page).first().click()
       const center = page.locator('[data-testid="dream-tab"]:not([hidden])')
-      await expect(center.getByTestId('dream-why')).toHaveText('属性里写着课程「线性代数」、第3讲，移到这门课。')
-      await expect(center.getByTestId('dream-move')).toContainText('收件箱/导图 11-15 21∶40→课程/线性代数/第3讲 线性代数 导图')
-      await expect(detail.getByRole('button', { name: '收下' })).not.toHaveClass(/btn-primary/)
+      await expect(center.getByTestId('dream-k')).toHaveText(/^→归类 · \d\/3$/)
+      const say = (await page.evaluate(() => window.cn.dreamReport()))!.items.find((i) => i.move?.from === '收件箱/导图 11-15 21∶40.md')!.say
+      if (say) await expect(center.getByTestId('dream-ai')).toContainText(say)
+      else await expect(center.getByTestId('dream-ai')).toContainText('属性里写着课程「线性代数」、第3讲，移到这门课')
+      await expect(center.getByTestId('dream-move')).toHaveText('收件箱/→课程/线性代数/导图 11-15 21∶40→第3讲 线性代数 导图')
+      await expect(center.getByTestId('dream-head').locator('[data-act="accept"]')).not.toHaveClass(/solid/)
       await expect(panel(page).locator('.btn-primary')).toHaveCount(0)
       // main 上什么都没动
       expect(gitStatus(vault)).toBe('')
       expect(read('收件箱/导图 11-15 21∶40.md')).toBe(MAP)
       await shot(page, `dream-report-${tone}`)
 
-      // 在树里看：左栏换成改好后的样子
-      await file.getByRole('button', { name: '在树里看' }).click()
+      // 在文件树中显示：左栏换成改好后的样子
+      await fileHead(page).getByRole('button', { name: '在文件树中显示' }).click()
       await expect(bar(page)).toContainText('正在预览梦游的整理 · 2 处移动和重命名')
       await expect(bar(page).getByRole('button', { name: '收下这 2 处' })).toHaveClass(/btn-primary/)
       // 点「预览」左栏换到「文件」页；「最近」页里也是改好后的样子
@@ -123,9 +129,10 @@ for (const tone of ['light', 'dark'] as const) {
       await expect(bar(page)).toContainText('AI 正在按你的要求重做 · 「速记放 写作 下面」')
       await expect(toast(page)).toContainText('已重做 · 1 处有变化，标为「已按要求修改」', { timeout: 15_000 })
       await leftView(page, '梦游报告')
-      await expect(file.locator('.dsub')).toHaveText(['课程/线性代数1 条', '写作1 条'])
-      const flower = file.getByTestId('dream-item').filter({ hasText: '原名「一条速记」' })
-      await expect(flower.locator('.tag-acc')).toHaveText('已按要求修改')
+      const flower = rowNamed(page, '周末去花市买')
+      await expect(flower.locator('.r2')).toHaveText('收件箱 → 写作 · 重命名')
+      // 「按你说的改了」：新左栏一行只有标题和去处，重做记在报告里（这一条的 redo 是你说的那句）
+      await expect.poll(async () => (await page.evaluate(() => window.cn.dreamReport()))!.items.find((i) => i.move?.from === '收件箱/一条速记.md')!.redo).toBe('速记放 写作 下面')
       await leftView(page, '最近')
       await expect(side(page).getByRole('group', { name: '收件箱 · 已移走' }).locator('.pv-ghost')).toHaveText(['一条速记移到写作', '导图 11-15 21∶40移到线性代数'])
       await shot(page, `dream-redone-${tone}`)
@@ -136,11 +143,14 @@ for (const tone of ['light', 'dark'] as const) {
       await flowerRow.getByRole('button', { name: '丢掉这一处' }).click()
       await expect(toast(page)).toContainText('已丢掉 1 处 · 收件箱保持原样')
       await leftView(page, '梦游报告')
-      await expect(flower).toContainText('已丢掉')
+      // 丢掉的从列表收走，进「已处理 · 1」
+      await expect(flower).toHaveCount(0)
+      await expect(panel(page).getByTestId('dream-done-head')).toHaveText('已处理 · 1')
       await expect(bar(page)).toContainText('1 处移动和重命名')
       await toast(page).getByRole('button', { name: '撤销' }).click()
       await expect(toast(page)).toContainText('已撤销 · 已恢复为待处理')
       await expect(bar(page)).toContainText('2 处移动和重命名')
+      await expect(flower).toHaveCount(1)
 
       // 收下这 2 处：一次提交；文件挪好、改好名，复习.md 里的双链跟着换；预览自己退出
       const before = Number(git(vault, 'rev-list', '--count', 'HEAD').trim())
@@ -165,9 +175,10 @@ for (const tone of ['light', 'dark'] as const) {
       expect(existsSync(join(vault, NEW_MAP))).toBe(false)
       expect(gitStatus(vault)).toBe('')
       await leftView(page, '梦游报告')
-      await expect(file.getByTestId('dream-item').filter({ hasText: '已收下' })).toHaveCount(0)
-      // 又能在树里看，esc 退出、回到报告
-      await file.getByRole('button', { name: '在树里看' }).click()
+      // 撤回以后两条又回到列表（未处理）
+      await expect(fileRows(page)).toHaveCount(2)
+      // 又能在文件树中显示，esc 退出、回到报告
+      await fileHead(page).getByRole('button', { name: '在文件树中显示' }).click()
       await expect(bar(page)).toBeVisible()
       await page.keyboard.press('Escape')
       await expect(bar(page)).toHaveCount(0)
@@ -179,7 +190,7 @@ for (const tone of ['light', 'dark'] as const) {
   })
 }
 
-test('大批量：40 条按去处分组、默认收起，组里只露 5 条和搜索；收下这组是一次提交', async () => {
+test('大批量：40 条一行一条列在「归类」组里；在文件树中显示；收下是一次提交', async () => {
   const files: Record<string, string> = { '生活/已有.md': '# 已有\n' }
   for (let i = 1; i <= 30; i++) files[`收件箱/备忘 ${i}.md`] = `房租第${i}期交了，记一下。\n`
   for (let i = 1; i <= 10; i++) files[`收件箱/剪 ${i}.md`] = `极光第${i}晚：云量低于三成就出门。\n`
@@ -187,19 +198,14 @@ test('大批量：40 条按去处分组、默认收起，组里只露 5 条和�
   const { page, vault } = run
   try {
     await dreamNow(page)
-    const file = panel(page).getByRole('region', { name: '归类和重命名' })
-    await expect(file.locator('.dg')).toHaveText('归类和重命名40 条 · 2 组在树里看')
-    const groups = file.getByTestId('dream-bulk')
-    await expect(groups.locator('.dbulk-h .tx')).toHaveText(['生活30 条移入 · 重命名 30 个', '剪藏/旅行10 条移入 · 重命名 0 个'])
-    // 默认收起：一条都不铺开
-    await expect(file.getByTestId('dream-item')).toHaveCount(0)
-    await groups.first().locator('.dbulk-h').click()
-    await expect(groups.first().locator('.dbulk-r')).toHaveCount(5)
-    await expect(groups.first().locator('.dbulk-more')).toContainText('还有 25 条')
-    await groups.first().getByRole('textbox', { name: '在此组中搜索' }).fill('备忘 7')
-    await expect(groups.first().locator('.dbulk-r')).toHaveText([/原名 备忘 7$/])
-    await groups.first().getByRole('textbox', { name: '在此组中搜索' }).fill('')
-    await file.getByRole('button', { name: '在树里看' }).click()
+    // task-k0v8u 照收件箱排：不再按去处分小组、收起和组里搜索，40 条一行一条（按去处排在一起：生活 30 条在前、剪藏/旅行 10 条在后）
+    await expect(fileHead(page)).toHaveText('→归类· 40在文件树中显示')
+    await expect(fileRows(page)).toHaveCount(40)
+    await expect(fileRows(page).filter({ hasText: '收件箱 → 生活 · 重命名' })).toHaveCount(30)
+    await expect(fileRows(page).filter({ hasText: '收件箱 → 剪藏/旅行' })).toHaveCount(10)
+    await expect(fileRows(page).first().locator('.r2')).toHaveText('收件箱 → 生活 · 重命名')
+    await expect(fileRows(page).last().locator('.r2')).toHaveText('收件箱 → 剪藏/旅行')
+    await fileHead(page).getByRole('button', { name: '在文件树中显示' }).click()
     await expect(bar(page)).toContainText('40 条，分到 2 个文件夹')
     await expect(bar(page).getByRole('button', { name: '收下全部' })).toBeVisible()
     // 点「预览」左栏换到「文件」页；「最近」页里也是改好后的样子
@@ -211,29 +217,30 @@ test('大批量：40 条按去处分组、默认收起，组里只露 5 条和�
     await shot(page, 'dream-bulk-light')
 
     const before = Number(git(vault, 'rev-list', '--count', 'HEAD').trim())
-    // 回到左栏的梦游报告页收下一组
-    await leftView(page, '梦游报告')
-    await groups.nth(1).getByRole('button', { name: '收下这组', exact: true }).click()
-    // 开库 15 秒后搜索进程在后台换 bge-m3 重建索引（测试里是假下载 + 真建），和收下抢 CPU：机器忙时收下 10 处要十来秒
-    await expect(toast(page)).toContainText('已收下 10 处，已提交到 main', { timeout: 30_000 })
+    // 新左栏没有「收下这组」：预览条上「收下全部」，40 处一次提交
+    // 开库 15 秒后搜索进程在后台换 bge-m3 重建索引（测试里是假下载 + 真建），和收下抢 CPU：机器忙时收下要十来秒
+    await bar(page).getByRole('button', { name: '收下全部' }).click()
+    await expect(toast(page)).toContainText('已收下 40 处，已提交到 main', { timeout: 30_000 })
     expect(Number(git(vault, 'rev-list', '--count', 'HEAD').trim())).toBe(before + 1)
     expect(existsSync(join(vault, '剪藏/旅行/剪 7.md'))).toBe(true)
-    expect(existsSync(join(vault, '收件箱/备忘 7.md'))).toBe(true)
-    await expect(bar(page)).toContainText('30 条，分到 1 个文件夹')
+    expect(existsSync(join(vault, '收件箱/备忘 7.md'))).toBe(false)
+    await expect(bar(page)).toHaveCount(0)
+    await leftView(page, '梦游报告')
+    await expect(fileRows(page)).toHaveCount(0)
     expect(gitStatus(vault)).toBe('')
   } finally {
     await run.close()
   }
 })
 
-test('收件箱堆了 30 条：点「在树里看」后第一处「新」滚进左栏视野，不用自己往下翻', async () => {
+test('收件箱堆了 30 条：点「在文件树中显示」后第一处「新」滚进左栏视野，不用自己往下翻', async () => {
   const many = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`收件箱/说不好的 ${String(i + 1).padStart(2, '0')}.md`, `---\ncreated: 2026-11-15 20:30\n---\n一句说不好放哪的话 ${i + 1}。\n`]))
   const run = await launch({ ...VAULT, ...many }, { CN_AI_FAKE: '1' })
   const { page } = run
   try {
     await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 887))
     await dreamNow(page)
-    await panel(page).getByRole('region', { name: '归类和重命名' }).getByRole('button', { name: '在树里看' }).click()
+    await fileHead(page).getByRole('button', { name: '在文件树中显示' }).click()
     await expect(bar(page)).toBeVisible()
     const files = page.getByRole('complementary', { name: '文件' })
     const moved = files.locator('.ft-row', { hasText: '第3讲 线性代数 导图' })

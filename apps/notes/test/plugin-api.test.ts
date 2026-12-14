@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { METHODS } from '@cn/plugin-api/methods'
+import { encodePoints } from '@cn/format'
 
 vi.mock('electron', () => ({ ipcMain: { handle: () => undefined }, shell: {} }))
 
@@ -128,6 +129,25 @@ describe('插件公开接口（主进程）', () => {
     const after = (await api.call(who, 'board.get', ['计划.md'])) as { cards: { text: string; column: string | null }[] }
     expect(after.cards.map((c) => c.text)).toContain('租四驱车')
     expect(lastMsg(root)).toBe('插件「网页高亮」：往白板《计划》加一张卡')
+  })
+
+  it('白板上全是散着的卡、插件不给列：新卡放在空白处，让开手写和别的卡（和 AI 加卡同一个 takenOnBoard → clearSpot，task-03bb7）', async () => {
+    // 最下面那张卡在 (420, 300)，本来放在它下面 200 那一行 (420, 500)；那一行 400–900 写着一行手写
+    const line = encodePoints(Array.from({ length: 5 }, (_, i) => ({ x: i * 125, y: 0, w: 4, f: 0.5, t: i * 0.01, az: 0, al: Math.PI / 2, h: 4, o: 1 })))
+    const ink = ['{"ink":1}', '{"g":"g1","x":400,"y":510}', JSON.stringify({ id: 's1', g: 'g1', pen: 'pen', c: '#1d2421', p: line })].join('\n') + '\n'
+    const board = '---\ntype: board\n---\n# 旅行\n\n<!-- card id=a x=420 y=300 -->\n出发前先定住处\n\n<!-- card id=b x=60 y=80 -->\n冰岛环岛十天\n'
+    const { root, api } = setup({ '旅行.md': board, '附件/旅行/笔迹.ink': ink })
+    await api.call(who, 'board.addCard', ['旅行.md', { text: '订机票' }])
+    const m = /<!-- card id=d1 x=(\d+) y=(\d+) free=1 -->\n订机票\n$/.exec(readFileSync(join(root, '旅行.md'), 'utf8'))!
+    // 那一行手写 400–900（takenOnBoard 按笔画点算），跳到它右边再空 22
+    expect([Number(m[1]), Number(m[2])]).toEqual([900 + 22, 500])
+  })
+
+  it('白板上没有手写：插件加卡照旧放在最下面那张下面 200', async () => {
+    const board = '---\ntype: board\n---\n# 旅行\n\n<!-- card id=a x=420 y=300 -->\n出发前先定住处\n'
+    const { root, api } = setup({ '旅行.md': board })
+    await api.call(who, 'board.addCard', ['旅行.md', { text: '订机票' }])
+    expect(readFileSync(join(root, '旅行.md'), 'utf8')).toMatch(/<!-- card id=d1 x=420 y=500 free=1 -->\n订机票\n$/)
   })
 
   it('底栏一项、后台的事、说一句、中间开一篇：交给界面画；停用以后它的后台事拿掉', async () => {

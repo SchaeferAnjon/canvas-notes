@@ -28,6 +28,11 @@
  * - 只记编号的一行 `<!-- card id=a2 -->`：列里的卡是连线的一头、或者是 AI 总结的（ai=日期）时留着，卡不离开列；
  * - 列也能摆在自己的位置：标题前面一行 `<!-- column id=c1 x=… y=… -->`（旧白板转过来的，board-convert.ts）；
  * - 一段字下一行紧跟着（中间没空行）的列表、引文、代码和它一张卡（`**待办**` 下面的待办）。
+ * - 生来就在空白处的卡（工具板、右键新放的、粘贴的、拖进来的、AI 放的、手写转成的，appendFree）位置行带 `free=1`：它不属于哪一节，
+ *   不算「离开了自己那一节」（leftSection，顶上那条「N 张卡已离开所属节 · 摆回原样」只数真从一节里拖出去的）。从列里拖出来、拖回列里、
+ *   摆回原样以后它就是那一节的卡了，这一项去掉。
+ * - 手写转成文字的卡（ink-text.ts，task-276m4）：位置行上多一项 `ink-from=组号,组号`（来自哪几组笔迹），只选了一组里几笔时再加 `ink-strokes=笔号,…`；
+ *   和别的认不出的属性一样读进 attrs、写回带上。
  */
 import { askColumns, askUnits as noteAsks, type AskUnit } from './ai-note'
 import { contentBlocks, type MdBlock } from './blocks'
@@ -878,7 +883,8 @@ export function moveUnit(text: string, unit: DocUnit, column: DocColumn, before:
   if (target >= s.from && target <= s.to) return text
   const { rest, piece } = cut(text, s.from, s.to)
   let body = piece
-  if (unit.place) body = (keepsId(text, unit.place.id, unit.attrs) ? tagLine(unit.place.id, unit.attrs) + '\n' : '') + text.slice(unit.from, unit.to)
+  // 放进一节：不再是「生来在空白处」的
+  if (unit.place) body = (keepsId(text, unit.place.id, noFree(unit.attrs)) ? tagLine(unit.place.id, noFree(unit.attrs)) + '\n' : '') + text.slice(unit.from, unit.to)
   // 拿掉以后插入点往前挪了多少
   const removed = text.length - rest.length
   const pos = target > s.to ? target - removed : target
@@ -908,7 +914,8 @@ export function placeUnit(text: string, unit: DocUnit, x: number, y: number, id?
   // 问过 AI 那一列里的一张（问、回答、旁支、补的字）：位置行插进去会落在那一问中间、当正文画出来（AI「挪到空白处」就这样多插过两行）
   if (unit.ask && unit.ask.part !== 'group' && unit.ask.part !== 'marks' && !unit.place && !unit.tag) throw new Error('「问过 AI」列中的卡片跟随所属的提问，不能单独移到空白处；可移动的是空白处和普通列中的卡片')
   if (unit.place) return text.slice(0, unit.place.from) + placeLine(unit.place.id, x, y, unit.attrs) + text.slice(unit.place.to)
-  if (unit.tag) return text.slice(0, unit.tag.from) + placeLine(unit.tag.id, x, y, unit.attrs) + text.slice(unit.tag.to)
+  // 从一节里拖出来：生来在空白处的那一项去掉（它现在是从这一节里拖出来的）
+  if (unit.tag) return text.slice(0, unit.tag.from) + placeLine(unit.tag.id, x, y, noFree(unit.attrs)) + text.slice(unit.tag.to)
   const fresh = id && !usedIds(text).has(id) ? id : freshId(text)
   return text.slice(0, unit.from) + placeLine(fresh, x, y) + '\n' + text.slice(unit.from)
 }
@@ -916,7 +923,9 @@ export function placeUnit(text: string, unit: DocUnit, x: number, y: number, id?
 /** 拖回列里原来的位置：只去掉位置行（编号要留着的换成只记编号的一行） */
 export function unplaceUnit(text: string, unit: DocUnit): string {
   if (!unit.place) return text
-  if (keepsId(text, unit.place.id, unit.attrs)) return text.slice(0, unit.place.from) + tagLine(unit.place.id, unit.attrs) + text.slice(unit.place.to)
+  // 回到那一节里：不再是「生来在空白处」的
+  const attrs = noFree(unit.attrs)
+  if (keepsId(text, unit.place.id, attrs)) return text.slice(0, unit.place.from) + tagLine(unit.place.id, attrs) + text.slice(unit.place.to)
   let end = unit.place.to
   if (text[end] === '\n') end++
   return text.slice(0, unit.place.from) + text.slice(end)
@@ -929,7 +938,7 @@ export function resetLayout(text: string): string {
     if (kind === 'column') return ''
     const a = lineAttrs(src)
     if (num(a.x) === null || num(a.y) === null) return all
-    const extra = extraOf(a)
+    const extra = noFree(extraOf(a))
     return a.id && (wired.has(a.id) || extra) ? tagLine(a.id, extra) + '\n' : ''
   })
 }
@@ -948,7 +957,8 @@ export function removeUnit(text: string, unit: DocUnit): string {
 /** 复制一份：紧跟在它后面（摆在空白处的往右下错开 24，换一个新编号） */
 export function duplicateUnit(text: string, unit: DocUnit): string {
   const body = text.slice(unit.from, unit.to)
-  const piece = unit.place ? placeLine(freshId(text), unit.place.x + 24, unit.place.y + 24) + '\n' + body : body
+  // 生来在空白处的卡复制出来的也是（不算离开所属节）
+  const piece = unit.place ? placeLine(freshId(text), unit.place.x + 24, unit.place.y + 24, unit.attrs?.[FREE] === '1' ? { [FREE]: '1' } : undefined) + '\n' + body : body
   return insertBlock(text, unit.to, piece)
 }
 
@@ -1034,6 +1044,25 @@ export function insertInColumn(text: string, column: DocColumn, before: DocUnit 
   return insertBlock(text, before ? span(before).from : column.end, piece)
 }
 
+/** 生来就在空白处的卡位置行上那一项（见文件头） */
+export const FREE = 'free'
+const noFree = (a: Record<string, string> | undefined): Record<string, string> | undefined => {
+  if (!a || !(FREE in a)) return a
+  const { [FREE]: _f, ...rest } = a
+  void _f
+  return Object.keys(rest).length ? rest : undefined
+}
+/**
+ * 这张摆在空白处的卡离开了它那一节：在一节里（不是开头没有节的那一组）、而且不是生来就在空白处的（free=1）；
+ * 便签（note=，装饰抽屉拖出来的，ink-decor.ts addNote）也是生来在空白处的（它的写法 iPad 对照过，不另加 free）
+ */
+export const leftSection = (u: DocBoard['placed'][number]): boolean => u.section !== null && u.attrs?.[FREE] !== '1' && !u.attrs?.note
+
+/** 新放在空白处的一张卡（工具板、右键、粘贴、拖进来、AI、手写转成文字）：appendPlaced，位置行带 free=1（见文件头） */
+export function appendFree(text: string, body: string, x: number, y: number, attrs?: Record<string, string>): string {
+  return appendPlaced(text, body, x, y, { [FREE]: '1', ...noFree(attrs) })
+}
+
 /** 新的一张卡放在空白处：加在文末，前面一行位置（和拖到空白处的卡一样，只管它这一张）；attrs：行上别的属性（ai=日期） */
 export function appendPlaced(text: string, body: string, x: number, y: number, attrs?: Record<string, string>): string {
   const piece = body.trim()
@@ -1106,7 +1135,7 @@ export function moveUnits(text: string, units: readonly DocUnit[], column: DocCo
     const i = cards.findIndex((c) => span(c).from === span(to!).from)
     to = cards.slice(i + 1).find((c) => !moving.has(span(c).from)) ?? null
   }
-  const bodies = list.map((u) => (u.place ? (keepsId(text, u.place.id, u.attrs) ? tagLine(u.place.id, u.attrs) + '\n' : '') + text.slice(u.from, u.to) : text.slice(span(u).from, u.to)))
+  const bodies = list.map((u) => (u.place ? (keepsId(text, u.place.id, noFree(u.attrs)) ? tagLine(u.place.id, noFree(u.attrs)) + '\n' : '') + text.slice(u.from, u.to) : text.slice(span(u).from, u.to)))
   const { rest, at } = cutUnits(text, list, to ? span(to).from : column.end)
   return insertBlock(rest, at, bodies.join('\n\n'))
 }
@@ -1371,4 +1400,55 @@ export function flowPastInk(cols: readonly { w: number; h: number }[], at: { x: 
     x += c.w + gap
   }
   return out
+}
+
+/** 新卡（就地写字那张）先按多高找空处：上下内边距 14、一行字、「保存」那一行，约 86（草稿卡最矮 73），多留一点长高；iPad BoardMetrics.newCardH 同一个数 */
+export const BOARD_NEW_CARD_H = 96
+
+/**
+ * 新卡放在白板上哪儿（2026-12-14 用户定：放在当前画面里不压手写、也不压别的卡的空处；画面里找不到空处时放到手写外沿，界面把画面挪过去）。
+ * Mac 白板（DocBoardView 各建卡入口、AI 加卡）和 iPad（CanvasCore DocBoard.swift 的 clearSpot，task-v1wkc）同一套，
+ * 两边结果逐条对照（apps/apple/test/ink-clear-fixtures.test.ts 导出、InkClearParityTests.swift 比）。
+ * 让开的规矩就是一排的列让开手写那一条（flowPastInk）：碰到占着的（手写、卡、列）就跳到它右边、再空一个列间距，上下也空一个列间距。
+ * size：新卡多大；near：本来要放的左上角；view：画面里能放的那一块（白板坐标，已让开工具板）；taken：占着的。
+ * 先在 near 那一行从 near 往右找，再从画面左边往右找；这一行放不下就换一行：占着的东西上沿外、下沿外那几行，离 near 近的先试（一样近先往下）。
+ * 画面里都放不下（view 给空框就是不在画面里找）：放在 near 那一行、跳过挨着的所有占着的东西的右边，inView 是 false。
+ * alt：near 那里不空时、往别处找之前先试的另一处，只认它原地空着（手写转成文字：贴着那块手写右边不行就贴着下边，inkCardFrom）；
+ * 画面放得下卡时 near、alt 都要整张在画面里才算
+ */
+export function clearSpot(
+  size: { w: number; h: number },
+  near: { x: number; y: number },
+  view: BoardBox,
+  taken: readonly BoardBox[],
+  gap: number = BOARD_COL_GAP,
+  alt?: { x: number; y: number },
+): { x: number; y: number; inView: boolean } {
+  const { w, h } = size
+  const maxX = view.x + view.w - w
+  const maxY = view.y + view.h - h
+  const fits = maxX >= view.x && maxY >= view.y
+  if (alt) {
+    const open = (p: { x: number; y: number }) => (!fits || (p.x >= view.x && p.x <= maxX && p.y >= view.y && p.y <= maxY)) && flowPastInk([{ w, h }], p, taken, gap)[0] === p.x
+    for (const p of [near, alt]) if (open(p)) return { x: p.x, y: p.y, inView: fits }
+  }
+  if (fits) {
+    const px = Math.min(Math.max(near.x, view.x), maxX)
+    const py = Math.min(Math.max(near.y, view.y), maxY)
+    // 只跟画面附近的比（大白板几百张卡、几千笔，一行只跳附近那几块）
+    const close = taken.filter((b) => b.x < view.x + view.w + gap && b.x + b.w > view.x - gap && b.y < view.y + view.h + gap && b.y + b.h > view.y - gap)
+    const ys = new Set([py, view.y])
+    for (const b of close) {
+      ys.add(b.y + b.h + gap)
+      ys.add(b.y - gap - h)
+    }
+    const rows = [...ys].filter((y) => y >= view.y && y <= maxY).sort((a, b) => Math.abs(a - py) - Math.abs(b - py) || b - a)
+    for (const y of rows) {
+      for (const x0 of [px, view.x]) {
+        const x = flowPastInk([{ w, h }], { x: x0, y }, close, gap)[0]!
+        if (x <= maxX) return { x, y, inView: true }
+      }
+    }
+  }
+  return { x: flowPastInk([{ w, h }], near, taken, gap)[0]!, y: near.y, inView: false }
 }

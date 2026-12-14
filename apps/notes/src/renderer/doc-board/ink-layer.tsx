@@ -4,7 +4,8 @@
  *   挂在卡上的组跟着那张卡画（每次画的时候量那张卡的位置：拖卡、列里上面插了一段、列宽 400、推开都跟着），卡看不见（收起的列、删了）就不画；
  *   深色主题照 PencilKit 反亮度（darkInk）。
  * - 改（Mac 第一版只改不写，用户定）：点一笔选中它那一组（⇧ 点加减一组）；空白处按住拖是框选，碰到的笔和卡一起选上；
- *   按住选中的笔拖是挪；操作条「已选N笔 · 颜色 ▾ ｜ 删除」；⌫ 删、Esc 取消。每一下写一次笔迹文件、提交一次，⌘Z 撤回（和白板别的动作同一串）。
+ *   按住选中的笔拖是挪；操作条「已选N笔 · 颜色 ▾ · 转成文字 ｜ 删除」（转成文字 task-276m4，DocBoardView 做）；⌫ 删、Esc 取消。
+ *   每一下写一次笔迹文件、提交一次，⌘Z 撤回（和白板别的动作同一串）。
  *   鼠标在空白处拖永远是框选，不会写出笔来。
  */
 import { trackDrag } from '@cn/design/drag-end'
@@ -65,6 +66,16 @@ export interface InkLayerProps {
   /** 这块白板在前台 */
   active: boolean
   focus(): void
+  /** 「转成文字」（task-276m4）：选着的这几笔交给白板转成一张文字卡 */
+  toText(ids: string[]): void
+}
+
+/** 手写转成文字要的：哪几组、只选了一组里几笔时是哪几笔、那几组的原点（白板坐标，挂卡的跟着卡真实的位置）、占的地方 */
+export interface InkPick {
+  groups: string[]
+  strokes: string[]
+  origins: Record<string, Pt>
+  box: { x: number; y: number; w: number; h: number }
 }
 
 export interface InkLayer {
@@ -90,6 +101,22 @@ export interface InkLayer {
    * on：只拍挂在这几张卡上的（卡的编号）；不给是整块白板的。一笔都没有交回 null
    */
   snapshot(on?: ReadonlySet<string>): { mime: 'image/png'; base64: string } | null
+  /** 这几笔转成文字要交的（组、笔、原点、占的地方）；一笔都画不出来（卡收起了、删了）是 null */
+  pick(ids: Iterable<string>): InkPick | null
+  /** 每一笔在白板上占的地方和它的组（整块白板转成文字时分块用，@cn/format inkBlocks） */
+  pieces(): { group: string; box: { x: number; y: number; w: number; h: number } }[]
+  /** 这几组（ink-from）现在还在的那几笔；strokes 给了只要这几笔 */
+  strokesOf(groups: readonly string[], strokes?: readonly string[]): string[]
+  /** 选中这几笔，选中框闪一下（点卡片上的笔形标记回到原笔迹） */
+  select(ids: readonly string[], flash?: boolean): void
+  /** 右键点在笔上：选中它那一组（点在选着的笔上时选着的不变），交回选着的；没点在笔上是 null */
+  pickAt(cx: number, cy: number): string[] | null
+  /** 改这几笔的颜色（右键菜单「颜色 ›」） */
+  recolor(c: string, ids: Iterable<string>): void
+  /** 删除这几笔（右键菜单「删除」） */
+  remove(ids: Iterable<string>): void
+  /** 笔迹颜色那几颗（右键菜单「颜色 ›」）：这几笔能用的颜色、名字、是不是现在的颜色 */
+  colorChoices(ids: Iterable<string>): { c: string; name: string; on: boolean }[]
 }
 
 /** 两种颜色（#rrggbb）差不多吗：RGB 各通道差的平均不到 24 */
@@ -181,6 +208,9 @@ export function useInkLayer(p: InkLayerProps): InkLayer {
   /** 拖着选中的笔：挪了多少（白板坐标），画的时候加上 */
   const [drag, setDrag] = useState<Pt | null>(null)
   const [colors, setColors] = useState<PopAnchor | null>(null)
+  /** 选中框闪一下（点卡片上的笔形标记回到原笔迹）：闪的时候量好的框（窗口坐标）和一个号（再点一次重新闪） */
+  const [flashBox, setFlashBox] = useState<{ n: number; left: number; top: number; width: number; height: number } | null>(null)
+  const wantFlash = useRef(false)
   const [up, setUp] = useState(true)
   const canvas = useRef<HTMLCanvasElement>(null)
   const pRef = useRef(p)
@@ -323,7 +353,26 @@ export function useInkLayer(p: InkLayerProps): InkLayer {
       ctx.stroke()
       ctx.setLineDash([])
       selBox.current = { left: wr.left + l, top: wr.top + tp, right: wr.left + r, bottom: wr.top + b }
+      if (wantFlash.current) {
+        wantFlash.current = false
+        const n = Date.now()
+        setFlashBox({ n, left: wr.left - ar.left + l, top: wr.top - ar.top + tp, width: r - l, height: b - tp })
+      }
     } else selBox.current = null
+    // 正在改字的那张卡：笔迹在这块按卡的圆角挖空，底下的手写不透上来（卡是实底、玻璃主题半透明都一样；iPad BoardInkLayer 同样挖空，task-03bb7）；
+    // 连卡外那圈 4 的改字光圈（.db-card.editing 的 box-shadow）一起挖，光圈完整；卡打着字长高了跟着重画（下面的 ResizeObserver）
+    const ed = plane.querySelector<HTMLElement>('.db-card.editing')
+    if (ed) {
+      const r = ed.getBoundingClientRect()
+      const ring = 4 * s
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      ctx.globalCompositeOperation = 'destination-out'
+      ctx.beginPath()
+      ctx.roundRect(r.left - wr.left - ring, r.top - wr.top - ring, r.width + 2 * ring, r.height + 2 * ring, (parseFloat(getComputedStyle(ed).borderTopLeftRadius) || 0) * s + ring)
+      ctx.fill()
+      ctx.globalCompositeOperation = 'source-over'
+      wantWatch.add(ed)
+    }
     // 挂着笔的卡（和它的列）长高了、挪了：重画
     if (!ro.current) ro.current = new ResizeObserver(() => schedule())
     for (const el of watched.current) if (!wantWatch.has(el)) ro.current.unobserve(el)
@@ -431,8 +480,8 @@ export function useInkLayer(p: InkLayerProps): InkLayer {
     // 拖着挪笔迹是小操作：不出提示（2026-11-25 偏好「小操作不弹成功提示」），⌘Z 照样撤回
     save(moveInk(docRef.current, ids, dx, dy, { now: now() }), '', `笔迹：移动 ${n} 笔`) // 不翻：提交说明
   }
-  const recolor = (c: string) => {
-    const ids = [...sel].filter((id) => {
+  const recolor = (c: string, from: Iterable<string> = sel) => {
+    const ids = [...from].filter((id) => {
       const s = strokes.find((x) => x.id === id)
       if (!s) return false
       const hl = (HIGHLIGHT_COLORS as readonly string[]).includes(c)
@@ -565,6 +614,7 @@ export function useInkLayer(p: InkLayerProps): InkLayer {
   const node = (
     <>
       <canvas ref={canvas} className="db-ink" aria-hidden data-testid="db-ink" data-strokes={strokes.length} />
+      {flashBox && <div key={flashBox.n} className="db-ink-flash" data-testid="ink-flash" style={{ left: flashBox.left, top: flashBox.top, width: flashBox.width, height: flashBox.height }} onAnimationEnd={() => setFlashBox(null)} />}
       {sel.size > 0 && p.active && (
         <SelBar
           count={p.cards ? t('已选 {n} 笔 · {m} 张卡', { n: sel.size, m: p.cards }) : t('已选 {n} 笔', { n: sel.size })}
@@ -573,10 +623,12 @@ export function useInkLayer(p: InkLayerProps): InkLayer {
               ? []
               : [
                   { k: 'color', label: t('颜色'), ...(same ? { dot: shownColor(same, dark) } : { icon: 'symbol-color' as const }), menu: true, tip: t('改这几笔的颜色') },
+                  // 手写转成文字（task-276m4）：排在颜色后面、删除前面，原来两颗的位置不动；窄了先收颜色，它留字
+                  ...(p.cards ? [] : [{ k: 'text', label: t('转成文字'), icon: 'case-sensitive' as const, keep: true as const, tip: t('所选笔迹转成一张文字卡片') }]),
                   { k: 'delete', label: t('删除'), icon: 'trash', red: true, sep: true, tip: p.cards ? t('删除所选笔迹和卡片') : t('删除所选笔迹'), keys: '⌫' },
                 ]
           }
-          foldOrder={[]}
+          foldOrder={['color']}
           label={t('选中的笔迹')}
           testid="ink-selbar"
           hidden={p.hidden || !!drag}
@@ -586,12 +638,17 @@ export function useInkLayer(p: InkLayerProps): InkLayer {
             const area = p.wrap.current?.parentElement
             if (!area || !p.wrap.current?.checkVisibility()) return null
             const a = area.getBoundingClientRect()
-            return { sel: selBox.current, area: { left: a.left, top: a.top, right: a.right, bottom: a.bottom }, avoid: topRowBoxes(area) }
+            // 左边的工具板：操作条不压着它（设计稿 A 的浅色图压住了「子白板」那一项），这一格从它右边算起
+            const pal = area.querySelector<HTMLElement>(':scope > .bpal')?.getBoundingClientRect()
+            return { sel: selBox.current, area: { left: pal && pal.width ? Math.max(a.left, pal.right) : a.left, top: a.top, right: a.right, bottom: a.bottom }, avoid: topRowBoxes(area) }
           }}
           onAct={(k, el) => {
             if (k === 'delete') {
               remove(sel)
               if (p.cards) p.removeCards()
+            } else if (k === 'text') {
+              setColors(null)
+              p.toText([...sel])
             } else if (k === 'color') {
               // 操作条在选区上面：浮层往上开，不盖住要改的那几笔
               setUp(el.closest<HTMLElement>('.selbar')?.dataset.below !== '1')
@@ -649,7 +706,70 @@ export function useInkLayer(p: InkLayerProps): InkLayer {
     return { mime: 'image/png', base64: cv.toDataURL('image/png').replace(/^data:image\/png;base64,/, '') }
   }
 
-  return { text, latest: () => textRef.current, doc, sel, node, down, marquee, clear, key, restore, write: save, snapshot }
+  /** 一笔在白板上的原点和形状（画不出来的是 null） */
+  const placed = (st: InkStroke, cards: Map<string, Pt | null>) => {
+    const g = groups.get(st.g)
+    const o = g && placeOf(g, cards)
+    const geom = o && geomOf(st)
+    return o && geom ? { g: g!, o, geom } : null
+  }
+  const pick = (ids: Iterable<string>): InkPick | null => {
+    const want = new Set(ids)
+    const cards = new Map<string, Pt | null>()
+    const got = strokes.filter((s) => want.has(s.id)).map((s) => ({ s, at: placed(s, cards) })).filter((x) => x.at)
+    if (!got.length) return null
+    const gs = [...new Set(got.map((x) => x.s.g))]
+    // 一组的笔全选着就记组；只选了一组里的几笔再记笔号
+    const partial = gs.some((g) => (byGroup.get(g) ?? []).some((s) => !want.has(s.id)))
+    const x0 = Math.min(...got.map((x) => x.at!.o.x + x.at!.geom.box[0]))
+    const y0 = Math.min(...got.map((x) => x.at!.o.y + x.at!.geom.box[1]))
+    const x1 = Math.max(...got.map((x) => x.at!.o.x + x.at!.geom.box[2]))
+    const y1 = Math.max(...got.map((x) => x.at!.o.y + x.at!.geom.box[3]))
+    const origins: Record<string, Pt> = {}
+    for (const x of got) origins[x.s.g] = placeOf(x.at!.g, cards)!
+    return { groups: gs, strokes: partial ? got.map((x) => x.s.id) : [], origins, box: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } }
+  }
+  const pieces = () => {
+    const cards = new Map<string, Pt | null>()
+    return strokes.flatMap((s) => {
+      const at = placed(s, cards)
+      if (!at) return []
+      const [x0, y0, x1, y1] = at.geom.box
+      return [{ group: s.g, box: { x: at.o.x + x0, y: at.o.y + y0, w: x1 - x0, h: y1 - y0 } }]
+    })
+  }
+  const strokesOf = (gs: readonly string[], only?: readonly string[]) => {
+    const want = new Set(gs)
+    const keep = only?.length ? new Set(only) : null
+    return strokes.filter((s) => want.has(s.g) && (!keep || keep.has(s.id))).map((s) => s.id)
+  }
+  const select = (ids: readonly string[], flash = false) => {
+    setColors(null)
+    setSel(new Set(ids))
+    p.onPick()
+    if (flash) {
+      wantFlash.current = true
+      schedule()
+    }
+  }
+  const pickAt = (cx: number, cy: number): string[] | null => {
+    const hit = hitAt(cx, cy)
+    if (!hit) return null
+    if (sel.has(hit.id)) return [...sel]
+    const grp = groupOf(hit)
+    setSel(new Set(grp))
+    p.onPick()
+    setColors(null)
+    return grp
+  }
+  const colorChoices = (ids: Iterable<string>) => {
+    const want = new Set(ids)
+    const ps = strokes.filter((s) => want.has(s.id))
+    const one = ps.length && ps.every((s) => inkColor(s.c) === inkColor(ps[0]!.c)) ? inkColor(ps[0]!.c) : null
+    return [...(ps.some((s) => s.pen !== 'marker') ? INK_COLORS : []), ...(ps.some((s) => s.pen === 'marker') ? HIGHLIGHT_COLORS : [])].map((c) => ({ c, name: names[c] ?? c, on: one === c }))
+  }
+
+  return { text, latest: () => textRef.current, doc, sel, node, down, marquee, clear, key, restore, write: save, snapshot, pick, pieces, strokesOf, select, pickAt, recolor, remove, colorChoices }
 }
 
 /** 颜色小浮层：点外面（网页里也算）、Esc、窗口失焦收起（公共的 useDismiss）；浮层和选中条上那颗颜色按钮算里面 */

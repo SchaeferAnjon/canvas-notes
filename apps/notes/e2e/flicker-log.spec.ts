@@ -39,7 +39,8 @@ async function openWeb(page: Page, url: string) {
 
 test('闪烁记录：0 宽来回、主题来回、整块重挂、网页挪动重挂、网页重载、网页进程没了，各记一行带时间；连着 20 次只记一行；平常操作不记', async () => {
   test.setTimeout(120_000)
-  const run = await launch({ '小论文计划.md': '# 小论文计划\n\n第一节写背景。\n' }, { CN_AI_FAKE: '1' })
+  // 下面故意让中间栏 0 宽，标签条的观察器会报一次 ResizeObserver loop（要它记进闪烁记录），launch 的死循环守门不管
+  const run = await launch({ '小论文计划.md': '# 小论文计划\n\n第一节写背景。\n' }, { CN_AI_FAKE: '1', CN_E2E_LOOPS_OK: '1' })
   const { page, app } = run
   try {
     // 平常用：打开笔记、开 AI 问一句、开网页、开关菜单：一行都没有
@@ -101,8 +102,10 @@ test('闪烁记录：0 宽来回、主题来回、整块重挂、网页挪动重
     await expect.poll(() => flickerLines(run).find((l) => l.includes(' remount '))).toMatch(/\[flicker\] remount div\.dview（web 栏） 整块卸下又挂上$/)
     await expect.poll(() => flickerLines(run).find((l) => l.includes('webview-reattach')), { timeout: 15_000 }).toMatch(/\[flicker\] webview-reattach 网页 127\.0\.0\.1:\d+ 在页面里被移动，网页被拆掉，要从头载入$/)
 
+    // 中间栏一下 0 宽：标签条的观察器量完切「动作只留图标」，标签那一截又变宽，Chromium 报 ResizeObserver loop，记一行是哪个观察器（task-b1xpz）
+    expect(flickerLines(run).find((l) => l.includes('ro-loop'))).toMatch(/\[flicker\] ro-loop \S+@index-[\w-]+\.js:\d+ ×\d+/)
     // 一共就这几行，没有别的
-    expect(flickerLines(run).map((l) => l.split(' ')[3])).toEqual(['zero-width', 'theme-flip', 'reload', 'render-gone', 'remount', 'webview-reattach'])
+    expect(flickerLines(run).map((l) => l.split(' ')[3])).toEqual(['ro-loop', 'zero-width', 'theme-flip', 'reload', 'render-gone', 'remount', 'webview-reattach'])
   } finally {
     await run.close()
   }

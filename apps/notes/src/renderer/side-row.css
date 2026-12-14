@@ -1,0 +1,102 @@
+/*
+ * 左栏一行一条（task-k0v8u，demo .row）：梦游报告的每一条、生长 › 梦游记录的每一晚、生长 › 时间线的每一件事共用这一套（同一功能一套样式）。
+ * 第一行 .r1：.t 标题（加粗、放不下省略）、.to「→ 链到哪」（淡字）、.st 右端的状态 / 个数、.unread 没看过的强调色小圆点；第二行 .r2 一句（12 号、--t2）。
+ * 选中 .on：淡底 + 左边一道 2 宽的强调色竖线
+ * 窄的时候（左栏默认 252）：先截「→ 去向」（截到 --to-min，梦游报告的 Row 量出来写上），再截标题；标题保不住 10 个字时去向挪到第二行行首（.r2 .to，Row 量了决定）。
+ * 截断的省略号用中文的全角「…」（cn-ellipsis 只管 U+2026 一个字，定义在 shell/shell.css；别的字照旧是界面字体）
+ */
+.srow {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 7px 10px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--t1);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+:root:not([lang='en']) .srow {
+  font-family: 'cn-ellipsis', var(--sans);
+}
+.srow:hover {
+  background: var(--fill);
+}
+.srow.on {
+  background: var(--fill2);
+}
+.srow.on::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 9px;
+  bottom: 9px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--acc);
+}
+.srow .r1 {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.srow .r1 .t {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+/* 有去向时标题不缩（Row 给它 flex-shrink: 0 和最宽多少），去向先缩，缩到 --to-min 停 */
+.srow .r1 .to {
+  flex: 0 1 auto;
+  min-width: var(--to-min, 0);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--t3);
+}
+.srow .to::before {
+  content: '→ ';
+}
+/* 挪到第二行行首的去向：和第一行那个一样的淡字，后面接原句 */
+.srow .r2 .to {
+  margin-right: 6px;
+  color: var(--t3);
+}
+.srow .r1 .st {
+  flex: none;
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--t3);
+}
+.srow .r1 .unread {
+  flex: none;
+  align-self: center;
+  width: 6px;
+  height: 6px;
+  margin-left: auto;
+  border-radius: 999px;
+  background: var(--acc);
+}
+.srow .r2 {
+  display: block;
+  margin-top: 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--t2);
+}
+.srow .r2 mark {
+  padding: 0 1px;
+  border-radius: 3px;
+  background: var(--acc-soft);
+  color: inherit;
+}

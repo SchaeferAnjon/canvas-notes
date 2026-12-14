@@ -10,22 +10,24 @@ const mv = (id: string, to: string) => it_(id, 'file', { move: { from: `收件�
 const items = [it_('a', 'attach'), mv('f1', '剪藏/旅行/f1.md'), mv('f2', '写作/f2.md'), mv('f3', '剪藏/旅行/f3.md'), it_('v', 'viz', { files: ['课程/x.html', '课程/x 笔记.md'] }), it_('l', 'link', { files: ['收件箱/f1.md'] }), it_('d', 'dup', { commit: null })]
 
 describe('梦游报告的先后（task-m552v）', () => {
-  it('归类和改名在最上：按去处分组（条数多的组在前），再是别的几组照报告的先后', () => {
-    expect(displayOrder(items).map((i) => i.id)).toEqual(['f1', 'f3', 'f2', 'a', 'v', 'l', 'd'])
-    expect(indexOf(items, 'v')).toBe(4)
+  it('按组排（task-k0v8u 照收件箱：冲突、词条、双链、归类、附件、重复……；task-o45xb 可视化排最上面）；归类那组里按去处分（条数多的在前）', () => {
+    expect(displayOrder(items).map((i) => i.id)).toEqual(['v', 'l', 'f1', 'f3', 'f2', 'a', 'd'])
+    expect(indexOf(items, 'v')).toBe(0)
     expect(indexOf(items, 'x')).toBe(-1)
   })
 
   it('J / K 换条：到头了不绕回', () => {
     expect(stepFrom(items, 'f1', 1)?.id).toBe('f3')
-    expect(stepFrom(items, 'f1', -1)).toBeNull()
+    expect(stepFrom(items, 'f1', -1)?.id).toBe('l')
+    expect(stepFrom(items, 'l', -1)?.id).toBe('v')
+    expect(stepFrom(items, 'v', -1)).toBeNull()
     expect(stepFrom(items, 'd', 1)).toBeNull()
   })
 
   it('收下后往下走一条没处理的；下面都处理完了才绕回上面', () => {
-    expect(nextPending(items, 'v')?.id).toBe('l')
-    const done = items.map((i) => (['l', 'd'].includes(i.id) ? { ...i, state: 'taken' as const } : i))
-    expect(nextPending(done, 'v')?.id).toBe('f1')
+    expect(nextPending(items, 'a')?.id).toBe('d')
+    const done = items.map((i) => (['d'].includes(i.id) ? { ...i, state: 'taken' as const } : i))
+    expect(nextPending(done, 'a')?.id).toBe('v')
     expect(nextPending(items.map((i) => ({ ...i, state: 'dropped' as const })), 'v')).toBeNull()
   })
 

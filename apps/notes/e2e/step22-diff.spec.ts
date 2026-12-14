@@ -190,38 +190,38 @@ test('CN-57/63 + task-m552v 梦游报告：每处改动一行人话（不再铺�
     await shotTone(page)
     await leftView(page, '梦游报告')
     const panel = page.getByRole('complementary', { name: '梦游报告' })
-    await panel.getByRole('button', { name: '现在梦游' }).click()
-    await expect(panel.getByTestId('dream-summary')).toContainText('整理了', { timeout: 30_000 })
+    await panel.getByRole('button', { name: '立即梦游' }).click()
+    await expect(panel.getByTestId('dream-summary')).toContainText('修改', { timeout: 30_000 })
     const branch = (await page.evaluate(() => window.cn.dreamReport()))!.branch
     const dt = page.locator('[data-testid="dream-tab"]:not([hidden])')
 
-    await panel.getByTestId('dream-item').filter({ hasText: '↔ [[极光预报]]' }).click()
-    const detail = panel.getByTestId('dream-detail')
-    const change = detail.getByTestId('dream-change')
-    await expect(change.locator('.tx > span')).toHaveText('极光：末尾加了一行 相关：[[极光预报]]')
-    await expect(change.locator('.p')).toHaveText('收件箱')
-    // 侧栏里没有源码：没有 ---、by: 梦游、加减号
-    await expect(detail).not.toContainText('by: 梦游')
-    await expect(detail.locator('.dl')).toHaveCount(0)
-    await change.click()
+    // task-k0v8u 照收件箱：左栏一行「极光 → 极光预报」，第二行是原句；左栏不再铺任何改动（没有小卡、没有源码）
+    const row = panel.locator('[data-testid="dream-item"][data-group="link"]').filter({ has: page.locator('.r1 .to', { hasText: '极光预报' }) }).filter({ has: page.locator('.r1 .t', { hasText: /^极光$/ }) })
+    await row.click()
+    await expect(panel).not.toContainText('by: 梦游')
+    await expect(panel.getByTestId('dream-detail')).toHaveCount(0)
     await expect(tabOn(page)).toHaveText('梦游 · 极光')
-    await expect(dt.locator('.dv-cols')).toHaveText(`现在的 · main收下后 · ${branch}`)
-    await expect(page.getByTestId('tab-acts').getByTestId('page-note')).toHaveText('梦游 · 还没收下')
+    // 中间：「极光 · 第 N 行」+ 加的那一行（一句人话的位置），整篇对照折在「完整差异」里，点开是历史那一套（默认并排）：左列现在的 · main、右列收下后
+    await expect(dt.getByTestId('dream-own-at')).toHaveText('极光')
+    await expect(dt.getByTestId('dream-own')).toHaveText('相关：极光预报')
+    await expect(dt.getByTestId('dream-own').locator('.old')).toHaveCount(0)
+    await dt.getByTestId('dream-whole').click()
+    await expect(dt.getByTestId('dream-whole-diff').locator('.dv-cols')).toHaveText(`现在的 · main收下后 · ${branch}`)
+    await expect(page.getByTestId('tab-acts').getByTestId('page-note')).toHaveText('未处理')
     await shotWindow(run, 'cn57-dream-diff')
 
-    // 周记：新建的 md，照历史只有一列这一版全文（文档样子；2026-11-24 起对照就是历史那一套）
-    await panel.getByTestId('dream-item').filter({ hasText: '周记' }).click()
-    await expect(detail.getByTestId('dream-change')).toContainText('新建 周记/')
-    await detail.getByTestId('dream-change').click()
-    await expect(dt.locator('.dv-cols')).toHaveText('这一版全文')
-    await expect(dt.locator('.cm-line', { hasText: '这周主要在准备冰岛自驾' })).toBeVisible()
-    // 换掉的是同一个预览标签
+    // 周记：新建的那一篇，中间「＋ 新建 周记/…」，下面一页画建好的样子（同一个预览标签换内容）
+    await panel.locator('[data-testid="dream-item"][data-group="week"]').click()
+    await expect(dt.getByTestId('dream-body')).toContainText('新建周记/')
+    await expect(dt.getByTestId('dream-week')).toBeVisible()
     await expect(page.locator('[data-testid="dream-tab"]')).toHaveCount(1)
 
-    // 可能重复：两篇并排
-    await panel.getByTestId('dream-item').filter({ hasText: '相似度' }).click()
-    await expect(dt.getByTestId('dream-cols').locator('b')).toHaveText(['巴黎深度漫游指南', '巴黎自由行全景指南'])
-    await expect(dt.locator('.dv-mark').first()).toBeVisible()
+    // 可能重复：两篇并排，一样的句子淡底
+    await panel.locator('[data-testid="dream-item"][data-group="dup"]').click()
+    // 两栏的先后照报告里的两篇（收件箱那篇放左）
+    await expect(dt.getByTestId('dream-dup').locator('h4 .truncate:not(.dir)')).toHaveCount(2)
+    expect((await dt.getByTestId('dream-dup').locator('h4 .truncate:not(.dir)').allTextContents()).sort()).toEqual(['巴黎深度漫游指南', '巴黎自由行全景指南'].sort())
+    await expect(dt.getByTestId('dream-dup').locator('p.same').first()).toBeVisible()
   } finally {
     await run.close()
   }

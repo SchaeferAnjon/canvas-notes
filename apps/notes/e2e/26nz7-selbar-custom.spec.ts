@@ -276,7 +276,7 @@ test('设置 › 选中工具栏：自己的那颗看得到、能改；拖着排
 
     // 从我的命令里挑：条上满了进 ⋯；放上以后网页、PDF、HTML、文档都有它
     await dlg(page).getByRole('button', { name: '从命令添加…' }).click()
-    const pick = dlg(page).getByRole('menu', { name: '从我的命令里挑' })
+    const pick = dlg(page).getByRole('menu', { name: '从技能里挑' })
     await expect(pick).toContainText('已在 ⋯ 里')
     await expect(pick).toContainText('存在库里 · 文档')
     await pick.getByRole('button', { name: '添加到工具栏' }).click()

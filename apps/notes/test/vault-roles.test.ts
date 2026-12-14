@@ -206,7 +206,9 @@ describe('用：归类只挑已有文件夹、补双链补在哪、日记不连�
     expect(roleTicked(rows, [...ticked], '40-Clippings/b.md')).toBe('剪藏')
     expect(roleTicked(rows, [...ticked], '30-Courses/c/d.md')).toBeNull()
     expect(roleTicked(rows, [...ticked, '课程'], '30-Courses/c/d.md')).toBe('课程')
-    expect(roleTicked(rows, [...ticked], '10-Journal/2026-01-01.md')).toBeNull()
+    // 日记跟着周记那个分类（task-k0v8u：demo 里双链落在日记里）；周记没勾就不动日记
+    expect(roleTicked(rows, [...ticked], '10-Journal/2026-01-01.md')).toBe('周记')
+    expect(roleTicked(rows, ['收件箱', '阅读', '剪藏'], '10-Journal/2026-01-01.md')).toBeNull()
     expect(roleOf(rows, '10-Journal/2026-01-01.md')).toBe('journal')
     expect(skipPair('journal', 'journal')).toBe(true)
     expect(skipPair('journal', 'weekly')).toBe(true)

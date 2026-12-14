@@ -664,6 +664,39 @@
   margin-left: auto;
   gap: 4px;
 }
+/* 划线那一行下面的笔记（HlNote，task-8nwdq）：左边一道 2px --line2 竖线（同引用块），12 起缩进，正文照右栏回答排（.md-ans）、13/1.6；
+   太长截 4 行（13 × 1.6 × 4 ≈ 84）、底边 20 渐隐，「展开」「收起」12 --t3 */
+.reading-notes .hln {
+  margin-top: 6px;
+  padding-left: 10px;
+  border-left: 2px solid var(--line2);
+}
+.reading-notes .hln-b .md {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--t2);
+}
+.reading-notes .hln-b.cut {
+  max-height: 84px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 20px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 20px), transparent);
+}
+.reading-notes .hln-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: 12px/1.5 var(--sans);
+  color: var(--t3);
+  cursor: pointer;
+}
+.reading-notes .hln-more:hover {
+  color: var(--t1);
+}
 /* 问题段里划成「看不懂」的那一问：「看不懂」小标 500 + 原文 400 红色波浪线 */
 .reading-notes .qs.cf {
   align-items: center;

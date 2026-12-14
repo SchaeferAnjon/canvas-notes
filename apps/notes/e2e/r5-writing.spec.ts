@@ -63,7 +63,7 @@ test('白板上改卡时外面改了同一张卡：存下时留我的版本，�
       await expect.poll(copies).toHaveLength(1)
       expect(read(run, `写作/${copies()[0]}`)).toContain(`\n十二月外面${how}\n`)
       // 白板自己的提示（左栏最下面；标签还开着；关标签、退出时存回去的才是软件的提示）
-      await expect(page.locator('.db-toast', { hasText: '《写作计划》' })).toContainText(`《写作计划》的同一段在外部被修改：已保留本地版本，外部版本已存为《${copies()[0]!.replace(/\.md$/, '')}》`)
+      await expect(page.getByTestId('pane-alert')).toContainText(`《写作计划》的同一段在外部被修改：已保留本地版本，外部版本已存为《${copies()[0]!.replace(/\.md$/, '')}》`)
     }
 
     // 外面改的是别的卡：两边都留住，说一句合在一起了

@@ -105,13 +105,15 @@ test('梦游对照里：⌘ 悬停和左键点同一个链接弹的是同一个�
   try {
     const card = page.getByTestId('dream-card')
     await card.getByRole('button', { name: '立即梦游' }).click()
-    await expect(card.locator('h3')).toContainText('待查看', { timeout: 60_000 })
+    await expect(card.getByTestId('dream-card-left')).toContainText('条待处理', { timeout: 60_000 })
     await card.getByRole('button', { name: '查看报告' }).click()
     const panel = page.getByRole('complementary', { name: '梦游报告' })
 
     // ---- 一、悬停：浮窗贴着链接，淡底条和标题、下面那一行严丝合缝 ----
-    await panel.getByTestId('dream-item').filter({ hasText: '↔ [[极光预报]]' }).click()
-    const link = dtab(page).locator('.cm-merge-b .cm-wikilink', { hasText: '数据形状' })
+    // 双链一条（你那篇 → 极光预报）：中间「完整差异」点开是历史那一套对比，链接照样能点
+    await panel.locator('[data-testid="dream-item"][data-group="link"]').filter({ has: page.locator('.to', { hasText: /^极光预报$/ }) }).first().click()
+    await dtab(page).getByTestId('dream-whole').click()
+    const link = dtab(page).getByTestId('dream-whole-diff').locator('.cm-wikilink', { hasText: '数据形状' }).first()
     await expect(link).toBeVisible({ timeout: 10_000 })
     await page.waitForTimeout(1200)
     await link.hover()
@@ -140,32 +142,31 @@ test('梦游对照里：⌘ 悬停和左键点同一个链接弹的是同一个�
 
     // ---- 三、失效链接一组：五种写法都报，库里有的、行内代码里的不报 ----
     await page.keyboard.press('Escape')
-    const broken = panel.getByTestId('dream-item').filter({ hasText: '冰岛地理' })
+    const broken = panel.locator('[data-testid="dream-item"][data-group="broken"]').filter({ hasText: '冰岛地理' })
     await expect(broken).toHaveCount(1)
-    await expect(panel).toContainText('失效链接')
+    await expect(panel.getByTestId('dream-group').filter({ hasText: '失效链接' })).toContainText('· 1')
+    // 每一处（第几行、链接原样、名字）记在报告里：五种写法都报，库里有的、行内代码里的不报
+    const links = (await page.evaluate(() => window.cn.dreamReport()))!.items.find((i) => i.group === 'broken')!.broken!
+    expect(links.map((l) => l.name)).toEqual(['Geography of Iceland', '没写的那篇', '也没有', '还是没有', '없는 노트'.normalize('NFC')])
+    expect(links[0]).toMatchObject({ line: 3, text: '![[Geography of Iceland]]' })
+    expect(JSON.stringify(links)).not.toContain('极光预报')
+    expect(JSON.stringify(links)).not.toContain('行内代码里的不算')
     await broken.click()
-    const rows = panel.getByTestId('dream-detail').getByTestId('dream-change')
-    await expect(rows).toHaveCount(5)
-    await expect(rows.nth(0)).toContainText('![[Geography of Iceland]]')
-    await expect(rows.nth(0)).toContainText('第 3 行')
-    await expect(rows.nth(1)).toContainText('没写的那篇')
-    await expect(rows.nth(2)).toContainText('也没有')
-    await expect(rows.nth(3)).toContainText('还是没有')
-    await expect(rows.nth(4)).toContainText('없는 노트'.normalize('NFC'))
-    await expect(panel.getByTestId('dream-detail')).not.toContainText('极光预报')
-    await expect(panel.getByTestId('dream-detail')).not.toContainText('行内代码里的不算')
-    // 中间：整篇，失效链接那几行铺淡底，只是提醒（「知道了」）
+    // 中间：整篇，失效链接那几行铺淡底，只是提醒（只有「确认」）；AI 那一句说几处找不到
     const view = dtab(page).getByTestId('dream-broken')
     await expect(view).toBeVisible()
     await expect(view.locator('.cm-line.dv-mark')).toHaveCount(3)
-    await expect(dtab(page).getByTestId('dream-head')).toContainText('5 处链接找不到对应的笔记或附件')
+    await expect(dtab(page).getByTestId('dream-head').getByTestId('dream-k')).toContainText('失效链接 · ')
+    await expect(dtab(page).getByTestId('dream-ai')).toContainText('5 处链接找不到对应的笔记或附件')
     // 失效链接左键点开：同一个浮窗，写「库里没找到这一篇」
     await view.locator('.cm-wikilink[data-target="没写的那篇"]').first().click()
     await expect(layer(page, 0)).toContainText('库中未找到此笔记')
     await expect(oldCard(page)).toHaveCount(0)
     await blank(page)
-    await dtab(page).getByTestId('dream-head').getByRole('button', { name: '好' }).click()
-    await expect(broken).toContainText('已查看')
+    await expect(dtab(page).getByTestId('dream-change-bar').locator('[data-act="reject"]')).toHaveCount(0)
+    await dtab(page).getByTestId('dream-head').getByRole('button', { name: '确认' }).click()
+    await expect(broken).toHaveCount(0)
+    await expect(panel.getByTestId('dream-done-head')).toContainText('已处理')
   } finally {
     await run.close()
   }

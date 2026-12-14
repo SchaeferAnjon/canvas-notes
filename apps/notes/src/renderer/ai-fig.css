@@ -27,7 +27,8 @@
 .md-fig:hover .fb,
 .md-fig:focus-within .fb,
 .md-fig.hot .fb,
-.md-fig.code .fb {
+.md-fig.code .fb,
+.md-fig.small .fb {
   opacity: 1;
   border-bottom-color: var(--line);
 }
@@ -114,4 +115,40 @@
   color: var(--t1);
   font: 12px/1.5 var(--sans);
   white-space: nowrap;
+}
+/* 图名后面：存在哪个文件夹（task-009pm），淡一级的字，悬停同按钮的底；放不下先缩它（比图名缩得快，最窄剩图标） */
+.md-fig .where {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 24px;
+  flex: 0 6 auto;
+  height: 24px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  color: var(--t3);
+}
+.md-fig .where:hover {
+  background: var(--fill2);
+  color: var(--t1);
+}
+.md-fig .where .wn {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 有存在哪那一颗时：图名不让（最宽一半多一点），先缩文件夹名 */
+.md-fig .fb:has(.where) .grip {
+  flex-shrink: 0;
+  max-width: 55%;
+}
+/* 缩到看不清（task-yd3nd，ai-fig.tsx 的 MIN_TEXT）：图头一直露着，图名后面淡一级写缩成了百分之几（同 .where 的字色），右边出「在中间打开」 */
+.md-fig .zoom {
+  flex: none;
+  padding: 0 4px;
+  color: var(--t3);
+  font-variant-numeric: tabular-nums;
 }

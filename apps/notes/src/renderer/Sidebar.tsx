@@ -31,7 +31,7 @@ import { catName } from '../shared/categories'
  * 分隔线下面是摘到活动栏的文件夹，各占一格（dir:<文件夹>）：都是它自己那一枝目录树（2026-11-18 方向 A「活动栏平铺」：
  * 收件箱、课程这些顶级分类也一样），底下一行「在「文件」里看位置」。梦游报告由 App 直接放 DreamPanel。
  */
-export type SideView = 'files' | 'todo' | 'calendar' | 'recent' | 'dream' | 'desks' | 'trash' | `dir:${string}`
+export type SideView = 'files' | 'todo' | 'calendar' | 'recent' | 'dream' | 'growth' | 'desks' | 'trash' | `dir:${string}`
 /** 课程、收件箱这两格的文件夹：照这个库磁盘上的名字（英文库是 Courses、Inbox，跟着开着的库换） */
 export let COURSES = catName('课程')
 export let INBOX_DIR = catName('收件箱')
@@ -40,7 +40,7 @@ onVaultLang(() => {
   INBOX_DIR = catName('收件箱')
 })
 /** 一格的名字：摘出来的文件夹照磁盘上的名字，不翻 */
-export const viewName = (v: SideView) => (v === 'files' ? t('文件') : v === 'todo' ? t('待办') : v === 'calendar' ? t('日历') : v === 'recent' ? t('最近') : v === 'dream' ? t('梦游报告') : v === 'desks' ? t('书桌') : v === 'trash' ? t('最近删除') : v.slice(4).split('/').pop()!)
+export const viewName = (v: SideView) => (v === 'files' ? t('文件') : v === 'todo' ? t('待办') : v === 'calendar' ? t('日历') : v === 'recent' ? t('最近') : v === 'dream' ? t('梦游报告') : v === 'growth' ? t('生长') : v === 'desks' ? t('书桌') : v === 'trash' ? t('最近删除') : v.slice(4).split('/').pop()!)
 
 const EN_MONTH = { now: new Intl.DateTimeFormat('en-US', { month: 'long' }), old: new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' }) }
 
@@ -56,7 +56,7 @@ export function recentLabel(g: Pick<RecentGroup, 'key' | 'label'>): string {
 }
 
 export function Sidebar(props: {
-  view: Exclude<SideView, 'dream' | 'desks' | 'todo' | 'calendar'>
+  view: Exclude<SideView, 'dream' | 'growth' | 'desks' | 'todo' | 'calendar'>
   notes: NoteFile[]
   pins: string[]
   archiveDays: ArchiveDays

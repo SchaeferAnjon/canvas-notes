@@ -407,7 +407,7 @@ export function Popover(props: {
   }, [props.anchor])
   // 点外面（白板画布、编辑器、网页里也算）、Esc、窗口失焦都关（公共的 useDismiss）；点 anchor 是它自己的开关。
   // Esc 让里面的输入框先处理（移到…的筛选框、选项改名这些自己管 Esc），没人管才关。
-  // anchor 是按钮里摆位置用的一小块时（新建菜单「放进 ⌄」里的 .ne-pick-at），整颗按钮都算里面：再点它是收起
+  // anchor 是按钮里摆位置用的一小块时（以前新建菜单「放进 ⌄」里的摆位置小块），整颗按钮都算里面：再点它是收起
   useDismiss(true, [ref, props.anchor, props.anchor.closest('button')], () => props.onClose(), { esc: 'late' })
   // 挂到 body 上：底栏（B 有磨砂）会给 fixed 的子元素另起坐标，弹层就跑出窗口
   return createPortal(

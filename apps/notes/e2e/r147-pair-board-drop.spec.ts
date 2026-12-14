@@ -36,9 +36,10 @@ async function toBoard(page: Page) {
   await acts(page).getByRole('tab', { name: '白板' }).click()
   await expect(board(page)).toBeVisible()
 }
-/** 文件里只有 d1 那一行和 MD 不同（换成别的坐标） */
+/** 文件里只有这一张的位置行和 base 不同（换成别的坐标） */
 const onlyLine = (text: string, id: string, base: string) => {
-  const re = new RegExp(`<!-- card id=${id} x=(\\d+) y=(\\d+) -->`)
+  // 新放在空白处的卡（收件箱拖进来的 d2）位置行带 free=1（task-276m4），挪的时候跟着留着
+  const re = new RegExp(`<!-- card id=${id} x=(\\d+) y=(\\d+)( free=1)? -->`)
   const m = re.exec(text)
   expect(m).not.toBeNull()
   expect(text.replace(re, '@')).toBe(base.replace(re, '@'))
@@ -89,7 +90,7 @@ test('配对笔记白板：拖进来的卡是嵌入卡、能拖，文件只改�
     await waitSaved(page)
     const withD2 = read(run)
     expect(withD2.startsWith(after1.replace(/\n+$/, ''))).toBe(true)
-    expect(withD2.slice(after1.replace(/\n+$/, '').length)).toMatch(/^\n\n<!-- card id=d2 x=\d+ y=\d+ -->\n鱼群恢复要十年。\n$/)
+    expect(withD2.slice(after1.replace(/\n+$/, '').length)).toMatch(/^\n\n<!-- card id=d2 x=\d+ y=\d+ free=1 -->\n鱼群恢复要十年。\n$/)
     await expect(board(page)).not.toContainText('<!--')
     // 收起收件箱，再拖 d2：只改它那一行
     await page.keyboard.press('Escape')

@@ -68,7 +68,9 @@ test('别人的分类法：没确认时照猜的整理、报告提示；改角�
     await expect(dlg.getByRole('group', { name: '梦游可修改的文件夹' })).toContainText('00-Inbox · 归类、重命名、补双链')
     await expect(dlg).not.toContainText('库里别的文件夹')
     // 别人的库：只列这个库里有对应文件夹的分类（没有「阅读」「周记」文件夹就不出），说一句别的角色梦游只往里放
-    await expect(dlg.getByRole('group', { name: '梦游可修改的文件夹' }).locator('label b')).toHaveText(['收件箱', '课程', '剪藏'])
+    // 日记（10-Journal）跟着「周记」那个分类（task-k0v8u 底层：日记里的句子也能补双链）
+    await expect(dlg.getByRole('group', { name: '梦游可修改的文件夹' }).locator('label b')).toHaveText(['收件箱', '课程', '剪藏', '周记'])
+    await expect(dlg.getByRole('group', { name: '梦游可修改的文件夹' }).locator('label', { hasText: '周记' })).toContainText('10-Journal')
     await expect(dlg.getByTestId('dream-folders-foreign')).toBeVisible()
 
     // 2. 没确认就梦游：照猜的整理
@@ -78,7 +80,7 @@ test('别人的分类法：没确认时照猜的整理、报告提示；改角�
     await expect(dialog(page)).toHaveCount(0)
     const panel = page.getByRole('complementary', { name: '梦游报告' })
     const hint = panel.getByTestId('dream-roles-hint')
-    await expect(hint).toContainText('这次照猜的分法整理：5 个文件夹的角色尚未确认。')
+    await expect(hint).toContainText('5 个文件夹角色未确认')
     const report = (await page.evaluate(() => window.cn.dreamReport()))!
     const moves = report.items.filter((i) => i.group === 'file').map((i) => i.move)
     // 线代作业进已有的那门课；极光是剪来的，进剪藏下面新开的一层（标出来）；README 不挪；想法拿不准留着、写了为什么
@@ -87,11 +89,14 @@ test('别人的分类法：没确认时照猜的整理、报告提示；改角�
     expect(report.items.find((i) => i.move?.to === '40-Clippings/旅行/极光.md')!.sub).toContain('新建文件夹')
     expect(report.stay).toBe(1)
     expect(report.stayWhy).toEqual([{ path: '00-Inbox/想法.md', why: '看不出是哪一类' }])
-    await expect(panel.getByTestId('dream-stay-why')).toContainText('想法看不出是哪一类')
+    // 留在收件箱的几篇（task-k0v8u 起在「统计」弹层：N 篇未归类）
+    await panel.getByTestId('dream-stats').click()
+    await expect(page.getByTestId('dream-stats-pop')).toContainText('1 篇未归类')
+    await page.keyboard.press('Escape')
     await shot(page, 'report-hint.png')
 
     // 3. 点提示里的按钮：翻到设置 › 梦游「这个库怎么分」；把 90-杂物 改成归档、确认
-    await hint.getByRole('button', { name: '确认库结构' }).click()
+    await hint.getByRole('button', { name: '确认' }).click()
     await expect(roleRow(page, '90-杂物')).toBeVisible()
     await roleRow(page, '90-杂物').getByRole('combobox').selectOption('archive')
     await expect(dlg.getByTestId('dream-roles-status')).toContainText('有未保存的更改')

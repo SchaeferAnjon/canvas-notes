@@ -415,13 +415,13 @@ test('复制、删除、⋯：复制是这三段 md 原文；删除可撤销；�
     await expect.poll(() => card(page, 'f1').locator('.db-part').count()).toBe(0)
     await expect.poll(() => file(run)).toBe(BOARD)
 
-    // 复制一份：文末多这三段，各带一行位置（右下错开 24），选中的换成新的三张
+    // 复制一份：文末多这三段，各带一行位置（右下错开 24，生来在空白处带 free=1，task-276m4），选中的换成新的三张
     await pickThree(page)
     await bar(page).getByRole('button', { name: '更多' }).click()
     await more.getByRole('menuitem', { name: '复制' }).click()
     await waitSaved(page)
     expect(file(run).startsWith(BOARD)).toBe(true)
-    expect(file(run).slice(BOARD.length)).toBe('\n<!-- card id=d1 x=64 y=444 -->\n[[导图 11-22 17:51]]\n\n<!-- card id=d2 x=374 y=494 -->\n> 从翻译应用到自动驾驶汽车，机器学习是我们使用的一些最重要的技术。\n—— [developers.google.com](https://developers.google.com/machine-learning)\n\n<!-- card id=d3 x=704 y=544 -->\n范数：向量有多大。L2 是各元素平方和再开方，L1 是各元素绝对值之和。\n')
+    expect(file(run).slice(BOARD.length)).toBe('\n<!-- card id=d1 x=64 y=444 free=1 -->\n[[导图 11-22 17:51]]\n\n<!-- card id=d2 x=374 y=494 free=1 -->\n> 从翻译应用到自动驾驶汽车，机器学习是我们使用的一些最重要的技术。\n—— [developers.google.com](https://developers.google.com/machine-learning)\n\n<!-- card id=d3 x=704 y=544 free=1 -->\n范数：向量有多大。L2 是各元素平方和再开方，L1 是各元素绝对值之和。\n')
     await expect.poll(() => selIds(page)).toEqual(['d1', 'd2', 'd3'])
     await page.keyboard.press('Meta+z')
     await waitSaved(page)

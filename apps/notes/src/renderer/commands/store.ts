@@ -4,8 +4,9 @@
  */
 import { useEffect, useSyncExternalStore } from 'react'
 import { type AiCmd, aiCmdJson, aiCmdOf, type SlashConfig } from '../../shared/ai-cmds'
+import { skillAiCmd, skillOfCmd, type SkillFile, type SkillInfo } from '../../shared/skills'
 import { addOwn, type CmdConfig, deleteOwn, type OwnCommand, updateOwn } from '../../shared/commands'
-import { updateCmds, useCmds } from '../search/cmd-store'
+import { cmdConfig, updateCmds, useCmds } from '../search/cmd-store'
 
 let local: AiCmd[] = []
 let loaded = false
@@ -42,6 +43,36 @@ function useLocal(): AiCmd[] {
   return local
 }
 
+// ---------------------------------------------------------------- 技能（task-1n6dq）：库里 .claude/skills，和「我的命令」合成一套
+let skills: SkillInfo[] = []
+let skillsLoaded = false
+async function loadSkills() {
+  if (skillsLoaded) return
+  skillsLoaded = true
+  window.cn.skills.onChanged((list) => {
+    skills = list
+    emit()
+  })
+  skills = await window.cn.skills.list()
+  emit()
+}
+
+/** 技能（关掉的也在，设置里要列） */
+export function useSkills(): SkillInfo[] {
+  useSyncExternalStore(
+    (cb) => {
+      subs.add(cb)
+      return () => subs.delete(cb)
+    },
+    () => version,
+  )
+  useEffect(() => void loadSkills(), [])
+  return skills
+}
+export const skillsNow = () => skills
+/** 开着的技能当成自己的命令（/ 菜单、⌘K、选中小条都认） */
+export const skillCmds = (): AiCmd[] => skills.filter((x) => x.skill.enabled).map((x) => skillAiCmd(x.skill))
+
 /** 库里那份里的 AI 命令 */
 export const vaultAiCmds = (cfg: CmdConfig): AiCmd[] => cfg.own.flatMap((o) => aiCmdOf(o, 'vault') ?? [])
 
@@ -49,7 +80,11 @@ export const vaultAiCmds = (cfg: CmdConfig): AiCmd[] => cfg.own.flatMap((o) => a
 export function useAiCmds(): { mine: AiCmd[]; slash: SlashConfig } {
   const cfg = useCmds()
   const loc = useLocal()
-  return { mine: [...vaultAiCmds(cfg), ...loc], slash: cfg.slash }
+  useEffect(() => void loadSkills(), [])
+  const sk = skillCmds()
+  const ids = new Set(sk.map((c) => c.id))
+  // 旧命令改成技能以后编号不变：命令.json 里同一个编号的那条不再列（还没拿掉的那一会儿不重复）
+  return { mine: [...sk, ...vaultAiCmds(cfg).filter((c) => !ids.has(c.id)), ...loc], slash: cfg.slash }
 }
 
 /** 只在这台 Mac 上的那几条（App 交给 ⌘K 的命令表） */
@@ -69,8 +104,23 @@ async function setLocal(list: AiCmd[]) {
 /** 新命令的编号（own- 开头，⌘K、快捷键、/ 菜单顺序都认它） */
 export const newCmdId = () => `own-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
+/**
+ * 存成技能（task-1n6dq）：写进库里 .claude/skills/<slug>/SKILL.md（一次提交）；原来是命令.json 里的旧命令就从那里拿掉（编号不变，
+ * / 菜单的藏起、顺序、选中小条照旧认它）；改了名字（slug）的文件夹挪过去、全局技能文件夹里的链接跟着换。返回那次提交（撤销用）
+ */
+export async function saveSkill(c: AiCmd, o: { slug: string; description: string; files?: SkillFile[]; checks?: string[]; run?: 'chat' | 'cmd' }): Promise<string | null> {
+  const before = skills.find((x) => x.skill.meta.id === c.id)?.skill ?? null
+  const skill = skillOfCmd(c, { ...o, base: before, files: o.files ? o.files.map((f) => ({ path: f.path })) : undefined })
+  const { hash } = await window.cn.skills.save(skill, before?.slug ?? null, o.files?.filter((f) => f.content !== undefined))
+  if (cmdConfig().own.some((x) => x.id === c.id)) await updateCmds((cfg) => ({ ...cfg, own: cfg.own.filter((x) => x.id !== c.id) }))
+  if (local.some((x) => x.id === c.id)) await setLocal(local.filter((x) => x.id !== c.id))
+  return hash
+}
+
 /** 存一条（新的或改过的）：库里的放进 ⌘K「让AI做」那一组；换了存在哪的，原来那份里的拿掉 */
 export async function saveAiCmd(c: AiCmd): Promise<void> {
+  // 技能：写回它自己的 SKILL.md（选中小条、快捷回复里改了设置也一样）
+  if (c.skill) return void (await saveSkill(c, { slug: c.skill.slug, description: c.skill.description }))
   const inVault = (cfg: CmdConfig) => cfg.own.some((o) => o.id === c.id)
   const inLocal = local.some((x) => x.id === c.id)
   if (c.store === 'vault') {
@@ -87,6 +137,10 @@ export async function saveAiCmd(c: AiCmd): Promise<void> {
 
 /** 删掉一条（连同它在 ⌘K 哪组、别名、快捷键、/ 菜单的藏起和顺序）；返回撤回要用的 */
 export async function deleteAiCmd(c: AiCmd): Promise<() => Promise<void>> {
+  if (c.skill) {
+    const { hash } = await window.cn.skills.remove(c.skill.slug)
+    return async () => void (hash && (await window.cn.skills.undo(hash)))
+  }
   if (c.store === 'local') {
     const before = local
     await setLocal(local.filter((x) => x.id !== c.id))

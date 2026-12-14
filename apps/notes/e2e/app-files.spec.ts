@@ -101,17 +101,20 @@ test('收件箱里的 .首页.json、. 开头的笔记、.obsidian/ 里的：梦
   try {
     const panel = page.getByRole('complementary', { name: '梦游报告' })
     await leftView(page, '梦游报告')
-    await panel.getByRole('button', { name: '现在梦游' }).click()
-    await expect(panel.getByTestId('dream-summary')).toContainText('收下才合进main', { timeout: 120_000 })
-    const file = panel.getByRole('region', { name: '归类和重命名' })
-    await expect(file.getByTestId('dream-item')).toHaveCount(2)
+    await panel.getByRole('button', { name: '立即梦游' }).click()
+    await expect(panel.getByTestId('dream-summary')).toContainText('修改', { timeout: 120_000 })
+    const file = panel.locator('[data-testid="dream-item"][data-group="file"]')
+    await expect(file).toHaveCount(2)
     await shot(run, '4-梦游报告')
     await expect(panel).not.toContainText('首页')
     await expect(panel).not.toContainText('极光草稿')
     await expect(panel).not.toContainText('极光模板')
     // 拿不准、留着不动的：一条都没有（以前 .首页.json 送给 AI、AI 判「留着」，列在这里等用户定）
-    await expect(file.locator('.dstay')).toHaveCount(0)
-    await expect(panel.getByTestId('dream-stay-why')).toHaveCount(0)
+    expect((await page.evaluate(() => window.cn.dreamReport()))!.stay ?? 0).toBe(0)
+    await panel.getByTestId('dream-stats').click()
+    await expect(page.getByTestId('dream-stats-pop')).toContainText('AI 调用')
+    await expect(page.getByTestId('dream-stats-pop')).not.toContainText('未归类')
+    await page.keyboard.press('Escape')
 
     // ⌘F：搜「KP 指数」只有收件箱里那篇
     await page.keyboard.press('Meta+f')

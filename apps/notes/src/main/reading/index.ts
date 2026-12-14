@@ -51,6 +51,7 @@ import type { AskEvent, AskRequest, AskResult, PdfFile, ReadingMsg, ReadingSide,
 import type { NoteAppendResult, NoteAskRequest } from '../../shared/ai-note'
 import { withoutEffort } from '@cn/ai-engines/shared'
 import { chatRun, engine, featureLabel, langTail, modeLine, modelOpt, omniOn, readingLater, runAgentTurn, vaultNotes } from '../agent'
+import { figDirLine } from '../agent/modes'
 import { checkMentions, mentionLine } from '../agent/context'
 import { fixLinks } from '../agent/links'
 import { E2E } from '../test-mode'
@@ -394,6 +395,25 @@ export function setupReading(deps: ReadingDeps) {
     return files.length
   })
 
+  /**
+   * 重新截图（task-up6cz）：配对笔记里「我框的」图打不开（链接写了、库里没有那张图，ParaRead 0.2.7 写出过这种），
+   * 用户点了图上的「重新截图」，界面照这一段页码链接里的框截一张，这里写到链接指的那个文件（笔记的字不动），提交一次。
+   * 只写进这份 PDF 的附件文件夹、只写还没有的文件；回写了没有
+   */
+  ipcMain.handle('reading:crop-retake', async (_e, pdf: unknown, to: unknown, png: unknown) => {
+    const p = needPdf(pdf)
+    const v = needVault()
+    if (typeof to !== 'string' || !to.startsWith(`${attachOf(p)}/`) || !/\.png$/i.test(to) || to.split('/').some((s) => s === '..' || s === '')) throw new Error(t('截图不对'))
+    if (!(png instanceof Uint8Array) || !png.length || png.length > 20 * 1024 * 1024) throw new Error(t('截图不对'))
+    if (existsSync(v.abs(to))) return false
+    await mkdir(dirname(v.abs(to)), { recursive: true })
+    await atomicWrite(v.abs(to), png)
+    // 不翻：提交说明
+    await git.commitPaths(v.root, [to], `笔记：${stemOf(p)} 重新截图`)
+    send('files:changed')
+    return true
+  })
+
   /** 贴进来的截图（pasted/ 里的名字）认出的字：界面拿去 PDF 里找是哪一页（shared/locate.ts） */
   ipcMain.handle('reading:ocr', (_e, name: unknown) => {
     if (typeof name !== 'string' || !PASTED_NAME.test(name)) throw new Error(t('粘贴的图不对'))
@@ -520,7 +540,7 @@ export function setupReading(deps: ReadingDeps) {
           // 开头一行是现在开没开全能模式（系统提示在一个会话里定死了，开关随时会换）
           // 【库里的笔记】（task-3e53q）：提到库里的东西照这里的路径写成链接；读的这份 PDF 列在最前面
           // 输入框里 @ 点名的那几篇（同 AI 对话那一句）
-          prompt: `${modeLine(omni, req.engine, v.root, req.text)}\n${await vaultNotes(v.root, isWeb(pdf) ? null : { tab: { path: pdf } }, req.text)}${mentions.length ? `\n${mentionLine(mentions)}` : ''}\n\n${prompt}${langTail(req.text)}`,
+          prompt: `${modeLine(omni, req.engine, v.root, req.text)}\n${figDirLine(isWeb(pdf) ? (req.thread.note ?? null) : notePathFor(pdf))}\n${await vaultNotes(v.root, isWeb(pdf) ? null : { tab: { path: pdf } }, req.text)}${mentions.length ? `\n${mentionLine(mentions)}` : ''}\n\n${prompt}${langTail(req.text)}`,
           // 讲透（CN-89）：附在 Claude Code 自己的系统提示后面；用户在终端里给 Claude Code 写的规矩文件（CLAUDE.md）不读了（task-9pkxa 已定 8），
           // 他写给画布笔记 AI 的话走设置 › 个性化的自定义指令；effort 默认 High（chatRun）
           system: tutorSystem(),
@@ -629,6 +649,7 @@ export function setupReading(deps: ReadingDeps) {
         place: { heading: req.place.heading, ...(req.place.page ? { page: req.place.page } : {}), ...(old ? { after: old.id } : {}) },
         ...(req.create ? { create: req.create } : {}),
         ...(req.inline ? { inline: true } : {}),
+        ...(req.insert ? { insert: true } : {}),
         files,
         ...(req.pages ? { pages: req.pages } : {}),
       })

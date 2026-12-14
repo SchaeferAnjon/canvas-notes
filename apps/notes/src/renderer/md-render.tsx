@@ -6,10 +6,12 @@ import { autoLinkProps, type CiteScope, useCiteRun } from './cite-names'
 import { EngineLogo } from './engine-logo'
 import { useVaultFiles } from './files/store'
 import { MathBlock, MathInline } from './reading/math'
+import { fitWrittenWidth } from './img-fit'
 import { AiFig, codeFigTitle } from './ai-fig'
 import { type FigLang, isFig } from '../shared/ai-fig'
 import { ScrollX } from './scroll-x'
 import { t as tNow } from '../shared/i18n'
+import { citeNumberOf } from '../shared/wiki-entry'
 
 /** 和第 from 行之前那个折叠块配对的 </details> 在第几行（里面套着的折叠块数着开、关跳过）；没有是 -1 */
 function detailsClose(lines: string[], from: number): number {
@@ -74,8 +76,11 @@ export function Attached({ wr, children, hooked, clamp }: { wr: boolean; childre
  * 不给时正文里的图只留说明文字（卡片里放大图会把卡片撑得很长）
  */
 export type ImgSrc = (url: string, embed: boolean) => string
-export function Markdown(p: { text: string; math?: boolean; cites?: CiteScope; img?: ImgSrc }) {
-  return p.cites ? <CitedMarkdown {...p} cites={p.cites} /> : <MarkdownBody text={p.text} math={p.math ?? true} {...(p.img ? { img: p.img } : {})} />
+/**
+ * ans：不认链接、但照 AI 回答那一套排（段距、标题、公式，.md-ans）：读 PDF 里 ParaRead 的划线笔记卡（task-8nwdq，多是 AI 讲解存下的，和右栏回答一个排法）
+ */
+export function Markdown(p: { text: string; math?: boolean; cites?: CiteScope; img?: ImgSrc; ans?: boolean }) {
+  return p.cites ? <CitedMarkdown {...p} cites={p.cites} /> : <MarkdownBody text={p.text} math={p.math ?? true} {...(p.img ? { img: p.img } : {})} {...(p.ans ? { ans: true } : {})} />
 }
 
 /**
@@ -98,13 +103,13 @@ let auto: { run: CiteRun; conv: string; miss?: boolean } | null = null
 /** 正在画的这一段要不要画图（同 auto：画的时候放上、画完拿掉） */
 let imgSrc: ImgSrc | null = null
 
-function MarkdownBody(p: { text: string; math: boolean; cites?: CiteScope; auto?: { run: CiteRun; conv: string; miss?: boolean }; img?: ImgSrc }) {
+function MarkdownBody(p: { text: string; math: boolean; cites?: CiteScope; auto?: { run: CiteRun; conv: string; miss?: boolean }; img?: ImgSrc; ans?: boolean }) {
   const outer = auto
   const outerImg = imgSrc
   auto = p.auto ?? null
   imgSrc = p.img ?? null
   try {
-    return markdownBody(p.text, p.math, p.cites)
+    return markdownBody(p.text, p.math, p.cites, p.ans ?? !!p.cites)
   } finally {
     auto = outer
     imgSrc = outerImg
@@ -122,7 +127,7 @@ function bare<T>(f: () => T): T {
   }
 }
 
-function markdownBody(text: string, math: boolean, cites: CiteScope | undefined) {
+function markdownBody(text: string, math: boolean, cites: CiteScope | undefined, ans = !!cites) {
   const lines = text.replace(/\r\n/g, '\n').split('\n')
   const out: ReactNode[] = []
   // 套在里面的折叠块、提示块（另画一个 <Markdown>）也照样画图
@@ -336,7 +341,7 @@ function markdownBody(text: string, math: boolean, cites: CiteScope | undefined)
     )
   }
   // AI 的回答（带 cites 的）另带 md-ans：段距、标题、公式那一套排版（@cn/ai-chat chat.css，task-5rk3i）；白板卡、导出那些用户自己的字不吃
-  return <div className={cites ? 'md md-ans' : 'md'}>{out}</div>
+  return <div className={ans ? 'md md-ans' : 'md'}>{out}</div>
 }
 
 const isRow = (l: string) => /^\s*\|.*\|\s*$/.test(l)
@@ -404,8 +409,10 @@ function linkNode(lk: MdLink, key: string): ReactNode {
       </a>
     )
   const miss = missing({ href })
+  // 出处号码 [1](笔记.md#L9)（词条页、周记，task-k0v8u）：圆角小号码，点法同别的引用
+  const num = !lk.image && citeNumberOf(`[${lk.text}](${href})`)
   return (
-    <a key={key} className={`cite${miss ? ' miss' : ''}`} data-href={href}>
+    <a key={key} className={`cite${num ? ' cite-n' : ''}${miss ? ' miss' : ''}`} data-href={href}>
       {lk.text}
       {miss && <MissIcon />}
     </a>
@@ -486,7 +493,9 @@ export function inline(s: string, keyBase: string | number = '', math = true): R
       const w = /^\d+$/.test(embed[2] ?? '') ? Number(embed[2]) : undefined
       const src = imgSrc!(embed[1]!.trim(), true)
       // ![[片段.mp4]]：导出 PDF 时印第一帧（task-va5o6）
-      out.push(isVideoPath(src) ? <video key={key} className="md-img" src={src} preload="auto" muted playsInline {...(w ? { width: w } : {})} /> : <img key={key} className="md-img" src={src} alt={w ? '' : (embed[2] ?? '')} {...(w ? { width: w } : {})} />)
+      // 写了宽的照写的宽，很高的竖图被最高卡住时宽跟着缩（和文档里同一个，img-fit.ts）
+      const fit = w ? (el: HTMLImageElement | HTMLVideoElement | null) => void (el && fitWrittenWidth(el, w)) : undefined
+      out.push(isVideoPath(src) ? <video key={key} className="md-img" src={src} preload="auto" muted playsInline ref={fit} /> : <img key={key} className="md-img" src={src} alt={w ? '' : (embed[2] ?? '')} ref={fit} />)
       p += embed[0].length
       continue
     }

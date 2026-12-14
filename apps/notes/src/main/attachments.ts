@@ -16,7 +16,9 @@ import { EXT_SCHEME } from '../shared/bookmarkkeeper'
 import { blob } from './diff'
 import type { Vault } from './vault'
 import { atomicCopy } from '@cn/atomic'
+import { FIT, WHOLE } from './html-fit'
 import { NAV } from './html-nav'
+import { KEYS } from './peek-keys'
 
 export const ATTACHMENTS = '附件'
 export const IMAGE_EXT: string[] = [...IMAGE_EXTS]
@@ -70,13 +72,6 @@ export function registerFileScheme() {
 export const HTML_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:"
 
 /**
- * 嵌在笔记里、梦游对照里的可视化（地址带 ?fit，task-m552v）：末尾加一小段脚本，把这一页有多高报给外面，
- * 外面的 iframe 跟着变高（renderer/viz-embed.ts fitFrame），图不再被截在 260 高的框里、要在里面再滚一层。文件本身不动
- */
-const FIT = Buffer.from(
-  "<script>(()=>{let l=0;const r=()=>{const h=Math.ceil(document.documentElement.getBoundingClientRect().height);if(h&&h!==l){l=h;parent.postMessage({cnFit:h},'*')}};addEventListener('load',r);new ResizeObserver(r).observe(document.documentElement)})()</script>",
-)
-/**
  * 软件的主题送进小框（task-5rk3i，?theme=<JSON>）：AI 画的图、笔记里嵌的可视化只写 var(--cn-text) 这类颜色，值是软件这一刻的主题；
  * 再把这一页的 color-scheme 定成和软件一样（深色主题里小框不再垫一大块白底：页面和外面的 color-scheme 不一样时浏览器给它铺不透明的底）。
  * 加在 <head> 最前面（页面自己的脚本跑之前就有颜色）；之后换主题外面 postMessage({ cnTheme }) 进来再换（renderer/reading/html-frame.ts）。
@@ -125,14 +120,14 @@ function followTone(body: Buffer, theme: string | null): Buffer {
 /** 页面里提到 katex（调用全局的 katex 排公式，FIG_RULE）：软件自带的 KaTeX 整段写进 <head>（katex-inline.ts，小框规则不变） */
 const usesKatex = (body: Buffer) => /\bkatex\b/i.test(body.toString('latin1'))
 
-/** 页面里加的脚本：?theme 主题、用到时的 KaTeX（<head> 最前面），?fit 报高度、?nav 到那一段（html-nav.ts）（末尾） */
+/** 页面里加的脚本：?theme 主题、用到时的 KaTeX（<head> 最前面），?fit、?nav 时 SVG 的字出了画布扩画布、?fit 报高度和缩小、?nav 到那一段（html-fit.ts、html-nav.ts）、⌘ 和 Esc 报给外面（peek-keys.ts，每一页都加）（末尾） */
 type Tail = { fit: boolean; nav: boolean; theme: string | null }
 const htmlRes = async (raw: Uint8Array, tail: Tail) => {
   const body = followTone(Buffer.from(raw), tail.theme)
   const head = [themeJs(tail.theme), usesKatex(body) ? (await import('./katex-inline')).KATEX_HEAD : null].filter((x): x is Buffer => !!x)
   const at = head.length ? headAt(body) : 0
   const parts = head.length ? [body.subarray(0, at), ...head, body.subarray(at)] : [body]
-  return new Response(new Uint8Array(Buffer.concat([...parts, ...(tail.fit ? [FIT] : []), ...(tail.nav ? [NAV] : [])])), {
+  return new Response(new Uint8Array(Buffer.concat([...parts, ...(tail.fit || tail.nav ? [WHOLE] : []), ...(tail.fit ? [FIT] : []), ...(tail.nav ? [NAV] : []), KEYS])), {
     headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': HTML_CSP },
   })
 }

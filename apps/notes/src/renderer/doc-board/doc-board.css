@@ -290,6 +290,11 @@
 .db-lead {
   margin-bottom: 8px;
 }
+/* 图卡上面带着冒号那句（「截图如下：」+ 一张图）：图卡没有内边距，这句照文字卡的内边距（上、左右同 .db-card 的 14/16），图紧接着 */
+.db-card.fc-media > .db-lead {
+  margin: 0;
+  padding: 14px 16px 8px;
+}
 
 /* 卡头一行：小图标 + 种类或名字 + 右边的数 */
 .db-card .kh {
@@ -1013,21 +1018,22 @@ a.db-ask-page:hover {
   color: var(--t3);
 }
 
-/* 图、图集 */
+/* 图、图集。图卡和文档里的图同一条（偏好「图片原比例最高400」）：按原比例、不裁、不放大小图、最高 --img-max（editor-blocks.css）；
+   竖长的图在卡里居中、两边空着（128 页：以前一律 150 高、按中间裁，横长的公式图左右被切掉） */
 .db-img {
   margin: 0;
 }
 .db-img img {
   display: block;
   max-width: 100%;
-  max-height: 260px;
+  max-height: var(--img-max);
   margin: 0 auto;
 }
-/* 本地视频卡（task-va5o6，DESIGN.v3 6.5「视频」）：和图卡一样按原比例、最高 260、不裁；当动图放的（没声音、≤ 60 秒）自己循环播，鼠标停在上面才出控制条 */
+/* 本地视频卡（task-va5o6，DESIGN.v3 6.5「视频」）：和图卡同一条；当动图放的（没声音、≤ 60 秒）自己循环播，鼠标停在上面才出控制条 */
 .db-img .db-vid {
   display: block;
   max-width: 100%;
-  max-height: 260px;
+  max-height: var(--img-max);
   margin: 0 auto;
 }
 .db-card.full .db-img .db-vid {
@@ -1044,7 +1050,7 @@ a.db-ask-page:hover {
   font-size: 12px;
   color: var(--t3);
 }
-/* 图卡按图的比例放、最高 260、不裁（128 页：以前一律 150 高、按中间裁，横长的公式图左右被切掉）；竖长的图居中、两边空着 */
+/* 看全文（放大看那张卡）里图高到窗口七成、最多 720 */
 .db-card.full .db-img img {
   max-height: min(70vh, 720px);
 }
@@ -1718,11 +1724,8 @@ a.db-ask-page:hover {
 .db-top > .db-hint + .db-corner {
   margin-left: 0;
 }
-.board > .db-corner {
-  position: absolute;
-  top: 16px;
-  right: 16px;
-  z-index: 5;
+/* 导图那种自由白板：右上角那组也放在顶上那一排（.db-top）右端，离右 16、离顶 16 不变；圆角、阴影照它的工具板 */
+.board > .db-top > .db-corner {
   border-radius: 14px;
   box-shadow: var(--shadow);
 }
@@ -2458,4 +2461,102 @@ a.db-ask-src:hover {
 .ink-sw.on {
   outline: 2px solid var(--acc-ring);
   outline-offset: 2px;
+}
+
+/* ---- 手写转成文字（task-276m4，设计稿 手写转文字 方向 A「选中就转」） ---- */
+/* 转出来的卡右上角的笔形标记：22 见方、圆角 6、离边 9，edit 14 --t3，悬停 --fill2 底、--t1；正文右边让出 22 */
+.db-card.hw {
+  padding-right: 38px;
+}
+.db-card .hw-mark {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  width: 22px;
+  height: 22px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--t3);
+  cursor: pointer;
+}
+.db-card .hw-mark:hover {
+  background: var(--fill2);
+  color: var(--t1);
+}
+.db-card .hw-mark:focus-visible {
+  outline: 2px solid var(--acc-ring);
+  outline-offset: 1px;
+}
+/* 转换中那张卡：loading 14 转圈 +「正在转换…」13 --t2，右边 × 22 见方、圆角 6、--t3，悬停 --fill2、--t1；
+   底、阴影、圆角是空白处的卡那一套（--card、--shadow、--r-card） */
+.db-card.ink-job {
+  cursor: default;
+  user-select: none;
+}
+.db-card.ink-job.wait {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--t2);
+}
+.db-card.ink-job.wait .ink-job-t {
+  flex: 1;
+  min-width: 0;
+}
+.db-card.ink-job .ink-job-x {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: -4px -6px -4px 0;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--t3);
+  cursor: pointer;
+}
+.db-card.ink-job .ink-job-x:hover {
+  background: var(--fill2);
+  color: var(--t1);
+}
+/* 出错：卡里就是 AI 对话出错那一块（@cn/ai-chat AiError），「移除」是无边灰字的小按钮，排在它那排按钮后面 */
+.db-card.ink-job.err .aierr {
+  margin: 0;
+}
+.db-card.ink-job .ink-job-rm {
+  border-color: transparent;
+  background: transparent;
+  color: var(--t2);
+}
+.db-card.ink-job .ink-job-rm:hover {
+  background: var(--fill2);
+  color: var(--t1);
+}
+/* 点笔形标记回到原笔迹：选中框照「刚放下的卡」闪一圈强调色（db-landed 的外圈，2.2 秒），框的位置和选中虚线框一样（四周空 6、圆角 8） */
+.db-ink-flash {
+  position: absolute;
+  z-index: 4;
+  border-radius: 8px;
+  pointer-events: none;
+  animation: db-ink-flash 2.2s ease-out forwards;
+}
+@keyframes db-ink-flash {
+  0%,
+  80% {
+    box-shadow: 0 0 0 2px var(--acc), 0 0 0 6px var(--acc-soft);
+  }
+  100% {
+    box-shadow: 0 0 0 2px transparent, 0 0 0 6px transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .db-ink-flash {
+    animation-duration: 1.2s;
+  }
 }

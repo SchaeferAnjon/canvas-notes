@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { OLD_BOARDS } from '../../../packages/format/test/fixtures'
 import { acts, gitStatus, inboxPop, launch, leftView, pane, tabOn, waitSaved } from './app'
 import { board, col, FILES, openBoard } from './fixtures/board-doc'
-import { armMenus, menuLabels, openedMenu, pickMenu, setClipboard } from './menu'
+import { armMenus, enabledOf, menuLabels, openedMenu, pickMenu, setClipboard } from './menu'
 
 async function dragTo(page: Page, from: { x: number; y: number }, to: { x: number; y: number }) {
   await page.mouse.move(from.x, from.y)
@@ -114,7 +114,8 @@ test('收件箱弹窗：速记拖进一列插进那一节（那篇移到废纸�
     await expect(board(page).locator('.db-card.placed[data-face="clipnote"]')).toBeVisible()
     await expect(board(page).locator('.db-card.placed[data-face="clipnote"]')).toContainText('en.wikipedia.org')
     await waitSaved(page)
-    expect(file()).toMatch(/<!-- card id=d1 x=\d+ y=\d+ -->\n!\[\[Geography of Iceland\]\]\n$/)
+    // 生来在空白处的卡位置行带 free=1（task-276m4 起，不算「离开所属节」）
+    expect(file()).toMatch(/<!-- card id=d1 x=\d+ y=\d+ free=1 -->\n!\[\[Geography of Iceland\]\]\n$/)
     await expect.poll(() => readdirSafe(join(vault, '剪藏/冰岛十天环岛'))).toContain('Geography of Iceland.md')
     // 撤回（点在弹窗外面，弹窗收起）：卡没了，那篇回到收件箱
     await page.locator('.db-toast').getByRole('button', { name: '撤销' }).click()
@@ -474,10 +475,14 @@ test('右键：卡片「复制」「从列里拿出来」「删除」、选两�
     await setClipboard(run, '冰岛的路况看 umferdin.is')
     const w = (await board(page).locator('.board-wrap').boundingBox())!
     await page.mouse.click(w.x + 420, w.y + 620, { button: 'right' })
-    expect(menuLabels(await openedMenu(run))).toEqual(['新卡片', '新待办', '新列', '新子白板', '拍导图', '粘贴'])
+    // 「手写转成文字」（task-276m4）排在「粘贴」前面，这块白板没有手写时灰着
+    const blank = await openedMenu(run)
+    expect(menuLabels(blank)).toEqual(['新卡片', '新待办', '新列', '新子白板', '拍导图', '手写转成文字', '粘贴'])
+    expect(enabledOf(blank, '手写转成文字')).toBe(false)
     await pickMenu(run, '粘贴')
     await expect(board(page).locator('.db-card.placed', { hasText: 'umferdin.is' })).toBeVisible()
-    await expect.poll(() => file()).toMatch(/<!-- card id=d\d x=\d+ y=\d+ -->\n冰岛的路况看 umferdin\.is\n$/)
+    // 粘贴出来的卡生来在空白处：位置行带 free=1（task-276m4）
+    await expect.poll(() => file()).toMatch(/<!-- card id=d\d x=\d+ y=\d+ free=1 -->\n冰岛的路况看 umferdin\.is\n$/)
   } finally {
     await run.close()
   }

@@ -14,6 +14,7 @@ import { sharedRun } from './shared-run'
 import { createHash } from 'node:crypto'
 import * as git from '@cn/git'
 import { type FileWhere, locateFile } from '../shared/locate-file'
+import { figEmbeds } from '../shared/ai-fig'
 
 const SKIP_DIRS = new Set(['node_modules'])
 const IMAGE = /\.(png|jpe?g|gif|webp|svg|heic|bmp|avif)$/i
@@ -101,9 +102,30 @@ export async function listEntries(root: string): Promise<FileEntry[]> {
     const p = parseProgress(prop(text.slice(0, 4096), '进度'))
     if (p) f.progress = p
   }
+  // 普通笔记里嵌着的图（记笔记、插进文档、拖进笔记写的 ![可视化 · …](x.html)，task-009pm）：同一个文件夹里的挂到那篇下面。
+  // 只读旁边有没主的 .html 的那几个文件夹里的笔记，读过的按修改时间记着
+  const loose = new Set(out.filter((f) => f.kind === 'html' && !f.note && !vizOf.has(f.path) && !f.path.startsWith(ATTACHMENTS_DIR + '/')).map((f) => f.path))
+  if (loose.size) {
+    const dirs = new Set([...loose].map(dirOf))
+    for (const f of out.filter((x) => x.kind === 'md' && dirs.has(dirOf(x.path))).sort((a, b) => (a.path < b.path ? -1 : 1))) {
+      const ck = join(root, f.path)
+      let hit = embedCache.get(ck)
+      if (!hit || hit.mtimeMs !== f.mtimeMs) {
+        const bytes = await readFile(join(root, f.path)).catch(gone)
+        if (!bytes) continue
+        hit = { mtimeMs: f.mtimeMs, figs: figEmbeds(decodeNote(bytes).text, f.path) }
+        embedCache.set(ck, hit)
+      }
+      for (const p of hit.figs) if (loose.has(p) && !vizOf.has(p)) vizOf.set(p, f.path)
+    }
+  }
   for (const f of out) if (f.kind === 'html' && vizOf.has(f.path) && vizOf.get(f.path) !== f.note?.path) f.vizOf = vizOf.get(f.path)
   return out
 }
+
+const dirOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '')
+/** 笔记里嵌着哪几张图（figEmbeds）：路径 → 读的时候的修改时间和结果（列文件每次都要，不重读没改过的） */
+const embedCache = new Map<string, { mtimeMs: number; figs: string[] }>()
 
 /** 读 PDF 时记的完整对话（.canvas-notes/对话/ 里的 md，库里的路径）；没有这个文件夹是空的 */
 async function convoNotes(root: string): Promise<string[]> {

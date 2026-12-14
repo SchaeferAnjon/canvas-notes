@@ -55,11 +55,11 @@ test('① 「+ 新建」带字、和小箭头分开；菜单里「新建文件�
 
     // 菜单底下「放进」临时挑了「写作」：文件夹建在写作里
     await chev(page).click()
-    await menu(page).locator('.ne-chip').click()
+    await menu(page).locator('.fchip').click()
     const picker = page.getByRole('dialog', { name: '移到' })
     await expect(picker).toBeVisible()
     await picker.getByRole('menuitem', { name: '写作' }).click()
-    await expect(menu(page).locator('.ne-chip')).toHaveText('写作')
+    await expect(menu(page).locator('.fchip')).toHaveText('写作')
     await expect(menu(page).getByRole('menuitem', { name: /新建文件夹/ })).toHaveText(/新建文件夹\s*写作/)
     await menu(page).getByRole('menuitem', { name: /新建文件夹/ }).click()
     await expect(page.locator('aside.side .ft-new input')).toBeFocused()

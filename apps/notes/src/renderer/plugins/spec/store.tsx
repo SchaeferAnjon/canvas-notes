@@ -35,7 +35,8 @@ function onUi(m: PluginUiMessage) {
     if (m.finished) next.delete(`${m.plugin}/${m.id}`)
     else next.set(`${m.plugin}/${m.id}`, { plugin: m.plugin, name: m.name, id: m.id, title: m.title, done: m.done, total: m.total, ...(m.text ? { text: m.text } : {}) })
     tasks = next
-    if (m.finished && m.text) showToast({ key: `plugin-${m.plugin}`, tone: 'ok', text: m.text, nonce: Date.now() })
+    // 插件后台做完的事：底栏那一格（task-vv9nd）
+    if (m.finished && m.text) showToast({ key: `plugin-${m.plugin}`, at: 'bar', tone: 'ok', text: m.text, nonce: Date.now() })
   } else if (m.kind === 'notice') showToast({ key: 'plugin-notice', text: m.text, nonce: Date.now() })
   else if (m.kind === 'open-note') centerNow()?.open(m.path)
   else if (m.kind === 'open-url') {
@@ -50,7 +51,8 @@ function wire() {
   wired = true
   window.cnPluginSpec.onRows((r) => ((rows = r), emit()))
   window.cnPluginSpec.onUi(onUi)
-  window.cnPluginSpec.onNotice((text) => showToast({ key: 'plugin-spec', tone: 'warn', text, nonce: Date.now(), testId: 'plugin-spec-notice' }))
+  // 插件规范检查出的问题（后台读插件时）：底栏那一格（task-vv9nd）
+  window.cnPluginSpec.onNotice((text) => showToast({ key: 'plugin-spec', at: 'bar', tone: 'warn', text, nonce: Date.now(), testId: 'plugin-spec-notice' }))
   void window.cnPluginSpec.rows().then((r) => ((rows = r), emit()))
 }
 

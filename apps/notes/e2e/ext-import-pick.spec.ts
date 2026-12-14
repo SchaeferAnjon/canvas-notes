@@ -247,22 +247,18 @@ test('以前全导进来的库：新版第一次打开提示占用资源较多�
     const hint = page.getByTestId('ext-heavy-hint')
     await expect(hint).toBeVisible({ timeout: 20_000 })
     await expect(hint).toContainText('已导入 4 个扩展程序，其中 1 个占用资源较多')
-    // 在左栏最下面（共用的弹出提示）
-    const side = (await page.getByRole('complementary', { name: '最近' }).boundingBox())!
-    const hb = (await hint.boundingBox())!
-    expect(hb.x).toBeGreaterThanOrEqual(side.x)
-    expect(hb.x + hb.width).toBeLessThanOrEqual(side.x + side.width + 1)
-    expect(hb.y).toBeGreaterThan(side.y + side.height / 2)
+    // 等你处理的：在底栏那一格（偏好「提示按四类放」，task-vv9nd）
+    await expect(page.locator('footer.status').getByTestId('ext-heavy-hint')).toBeVisible()
     // 不自己收起
     await page.waitForTimeout(9000)
     await expect(hint).toBeVisible()
     expect(await wake(run, ids.block!)).toBe(true)
     await page.getByTestId('ext-heavy-off').click()
-    await expect(page.locator('.cn-toast').filter({ hasText: '已停用 1 个扩展程序' })).toBeVisible()
+    await expect(page.getByTestId('toast-bar').filter({ hasText: '已停用 1 个扩展程序' })).toBeVisible()
     await expect.poll(async () => (await runtime(run)).loaded.sort()).toEqual([ids.words!, ids.hl!, ids.proxy!].sort())
     await expect.poll(async () => (await runtime(run)).workers, { timeout: 15_000 }).not.toContain(ids.block!)
     // 撤销：开回来
-    await page.locator('.cn-toast').filter({ hasText: '已停用 1 个扩展程序' }).getByRole('button', { name: '撤销' }).click()
+    await page.getByTestId('toast-bar').filter({ hasText: '已停用 1 个扩展程序' }).getByRole('button', { name: '撤销' }).click()
     await expect.poll(async () => (await runtime(run)).loaded).toContain(ids.block!)
     // 再停用一次，重开软件：还关着，不再提示
     await go(page, `${base}/a`)

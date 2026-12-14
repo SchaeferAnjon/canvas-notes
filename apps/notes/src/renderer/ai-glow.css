@@ -23,6 +23,23 @@
   z-index: 4;
   transition: opacity 0.4s ease;
 }
+/* 点「AI 正在编辑此笔记」跳过来的那一处（task-qxcub）：竖线从上往下长出来（0.5 秒），光走一趟，再停成实线淡掉 */
+.doc .cm-ai-bar.jump {
+  animation: ai-bar-grow 0.5s cubic-bezier(0.3, 0.8, 0.25, 1);
+}
+@keyframes ai-bar-grow {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .doc .cm-ai-bar.jump {
+    animation: none;
+  }
+}
 .doc .cm-ai-bar.solid {
   background: var(--acc);
 }
@@ -41,8 +58,10 @@
   will-change: transform;
   background: linear-gradient(transparent, color-mix(in srgb, var(--glow) 70%, transparent) 70%, var(--glow));
 }
-/* 白板卡里 AI 新写的字一点点长出来（ai-card-grow.ts）：还没显的字透明，卡的大小、白板的布局不动 */
-::highlight(cn-ai-grow) {
+/* 白板卡里 AI 新写的字一点点长出来（ai-card-grow.ts）：还没显的字透明，卡的大小、白板的布局不动。
+   只在正长着字的卡（.cn-growing）里生效：全局的 ::highlight 规则让每个元素都多算一遍高亮样式（task-b1xpz） */
+.cn-growing::highlight(cn-ai-grow),
+.cn-growing ::highlight(cn-ai-grow) {
   color: transparent;
   text-decoration-color: transparent;
 }

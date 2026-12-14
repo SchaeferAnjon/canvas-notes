@@ -28,6 +28,8 @@ export interface Judgement {
   why: string
   quoteA: string
   quoteB: string
+  /** AI 的一句短话（task-k0v8u；以前判过的没有） */
+  say?: string
 }
 
 /** 一对判完以后梦游怎么处理 */
@@ -62,8 +64,22 @@ const LINK = /!?\[\[([^\]|#^]+)(?:[#^][^\]|]*)?(?:\|([^\]]*))?\]\]/g
 const LINK_SECTION = /^#{1,6}\s*(?:\d+[.、]\s*)?(?:[^\p{L}\p{N}]\s*)?(related|相关|see also|siblings|同层|parent|父笔记|children|子笔记|cross-?ref|关联|与.{0,20}的关系|延伸阅读|backlinks?|反向链接|链接|导航|上一篇|下一篇|prev|next)/iu
 
 /**
+ * 只有链接的行（「相关：[[a]]、[[b]]」「- [[X]]」「[[A]] · [[B]]」「见 [[x]]」）：去掉链接、标点和「相关 / 另见 / 见」以后剩不到 3 个字。
+ * task-k0v8u 以前照评测脚本按「剩不到 12 个字」去掉，日记、短笔记里带链接的短句（「照 [[酸面包配方]] 烤了第一炉，底有点糊。」）
+ * 整行被去掉，给 AI 看的正文只剩标题，AI 只好答「A 没有内容，定不了」，拿不准一律进待定（真 AI 在 dream205 上一晚 20 条待定的根因）
+ */
+export function linkOnly(line: string): boolean {
+  if (!/\[\[/.test(line)) return false
+  return line.replace(LINK, '').replace(/[^\p{L}\p{N}]+/gu, '').replace(/^(相关|另见|参见|参考|见|seealso|related)/i, '').length < 3
+}
+
+/** 以前的判法（剩不到 12 个字就整行去掉）会去掉、现在留着的那种行：有这种行的笔记，这一版之前判过的结果是照少了几行的正文判的 */
+const oldLinkOnly = (line: string) => /\[\[/.test(line) && !linkOnly(line) && line.replace(LINK, '').replace(/[\s\-*+>|·•,，、:：;；()（）[\]【】—–]+/g, '').replace(/^相关/, '').length < 12
+export const lostLines = (raw: string) => bodyOf(raw.replace(/^\uFEFF/, '')).split(/\r?\n/).some(oldLinkOnly)
+
+/**
  * 给 AI 看、拿来核对原话的正文（照评测脚本 eval/dream-real/vault.ts 的 cleanText，判法在真库上量的就是这样清过的字）：
- * 去掉属性、链接列表那几节、几乎只有链接的行（「相关：[[…]]」也在里面）、注释、图、网址，[[名字]] 换成名字
+ * 去掉属性、链接列表那几节、只有链接的行（「相关：[[…]]」也在里面，见 linkOnly）、注释、图、网址，[[名字]] 换成名字
  */
 export function judgeText(raw: string): string {
   const out: string[] = []
@@ -78,7 +94,7 @@ export function judgeText(raw: string): string {
       skip = LINK_SECTION.test(line) ? level : 0
       if (skip) continue
     } else if (skip) continue
-    if ([...line.matchAll(LINK)].length && line.replace(LINK, '').replace(/[\s\-*+>|·•,，、:：;；()（）[\]【】—–]+/g, '').replace(/^相关/, '').length < 12) continue
+    if (linkOnly(line)) continue
     out.push(line)
   }
   return out
@@ -120,7 +136,7 @@ export const isJudgePrompt = (prompt: string) => /^下面是一篇笔记 A 和 \
 export function parseJudge(reply: string, a: string, ids: string[]): Judgement[] {
   const got = parseJudgements(reply, ids.length)
   if (!got.length && ids.length) throw new Error('AI 没给出能读的判断')
-  return got.map((j) => ({ a, b: ids[j.index]!, level: LEVEL_OF[j.kind], confidence: j.confidence, why: j.reason.trim().slice(0, 200), quoteA: j.quoteA.trim(), quoteB: j.quoteB.trim() }))
+  return got.map((j) => ({ a, b: ids[j.index]!, level: LEVEL_OF[j.kind], confidence: j.confidence, why: j.reason.trim().slice(0, 200), quoteA: j.quoteA.trim(), quoteB: j.quoteB.trim(), ...(j.say ? { say: j.say } : {}) }))
 }
 
 /** 原话真在原文里（不管空白和标点，至少 6 个字） */
@@ -148,15 +164,30 @@ function verdictAt(j: Judgement, aText: string, bText: string, existing: boolean
   }
   const a = judgeText(aText)
   const b = judgeText(bText)
+  // 拿不准：AI 说看不出内容、原文太短定不了的，或者有一篇真的只剩标题，不进待定（算判过没提，task-k0v8u）
+  if (j.level === 'unsure' && (NO_CONTENT.test(j.why) || NO_CONTENT.test(j.say ?? '') || thin(a) || thin(b))) return 'skip'
   if (j.level === 'same-content') {
     if (!quoteFound(j.quoteA, a) || !quoteFound(j.quoteB, b)) return 'void'
     return j.confidence >= pass ? 'dup' : j.confidence >= UNSURE ? 'unsure' : 'skip'
   }
-  const d = linkDecision({ index: 0, kind: KIND_OF[j.level], reason: j.why, quoteA: j.quoteA, quoteB: j.quoteB, confidence: j.confidence }, a, b, pass)
+  const d = linkDecision({ index: 0, kind: KIND_OF[j.level], reason: j.why, quoteA: j.quoteA, quoteB: j.quoteB, confidence: j.confidence, say: j.say ?? '' }, a, b, pass)
   if (d === 'link') return 'link'
   if (d === 'ask') return 'unsure'
   // 同一主题、把握够却抄不出原话：作废（和不提分开数）
   return j.level === 'same-topic' && j.confidence >= UNSURE && (!quoteFound(j.quoteA, a) || !quoteFound(j.quoteB, b)) ? 'void' : 'skip'
+}
+
+/** AI 说看不出内容：「A 没有内容」「正文为空」「原文太短」「看不出讲什么」 */
+const NO_CONTENT = /(没有|没|无)(内容|正文)|(正文|原文|内容)(为空|是空的|太短|太少|不足|很少)|看不出(内容|讲什么|写了什么)|(只有|只剩)标题/
+/** 去掉标题以后不到 6 个字 */
+const thin = (t: string) => t.split('\n').filter((l) => !/^#{1,6}\s/.test(l)).join('').replace(/[^\p{L}\p{N}]+/gu, '').length < 6
+
+/**
+ * 以前判过的这一对要不要重判（task-k0v8u）：两篇里有以前的判法去掉、现在留着的行，又是这一版之前判的（没有 jt）。
+ * 只重判这几对，不加 JUDGE_VERSION（加了整库重判、白花额度）；重判以后记 jt: 2，不再重判
+ */
+export function needsRejudge(j: { jt?: number }, aRaw: string, bRaw: string): boolean {
+  return !j.jt && (lostLines(aRaw) || lostLines(bRaw))
 }
 
 /** 一档的中文名（报告里写） */
@@ -181,6 +212,8 @@ export function fakeJudge(prompt: string): string {
   const blocks = [...prompt.matchAll(/^=== (A|B\d+) ===\n标题：(.+)\n正文：\n([\s\S]*?)(?=\n\n=== B\d+ ===|(?![\s\S]))/gm)].map((m) => ({ id: m[1]!, title: m[2]!, text: m[3]! }))
   const a = blocks.find((b) => b.id === 'A')
   if (!a) return '```json\n[]\n```'
+  // 梦游界面重新设计的样本库（e2e/fixtures/dream205.ts）：demo 里的双链都是原地变成链接的（Wiki 那一步），补双链这一路一对都不提
+  const demo = /城市热岛综述|酸面包配方|小论文计划|动词变位/.test(prompt)
   const said = new Map<string, [Level, number]>()
   for (const m of a.text.matchAll(/测试判断：([^）)]+)/g))
     for (const part of m[1]!.split(/[；;]/)) {
@@ -218,7 +251,7 @@ export function fakeJudge(prompt: string): string {
       const names = (t: string) => new Set([...t.matchAll(/(?<=[a-z,;] )([A-Z][a-z]{3,})/g)].map((m) => m[1]!))
       const na = names(a.text)
       const topic = shared - en >= 3 || [...names(b.text)].filter((w) => na.has(w)).length >= 2
-      const [level, confidence] = pick ?? (same ? ['same-content', 0.9] : topic ? ['same-topic', 0.9] : ['unrelated', 0.9])
+      const [level, confidence] = pick ?? (demo ? ['unrelated', 0.9] : same ? ['same-content', 0.9] : topic ? ['same-topic', 0.9] : ['unrelated', 0.9])
       const quotes = level === 'same-topic' || level === 'same-content' || level === 'unsure'
       return {
         b: Number(b.id.slice(1)),
@@ -227,6 +260,7 @@ export function fakeJudge(prompt: string): string {
         quote_a: quotes ? first(a.text) : '',
         quote_b: quotes ? first(b.text) : '',
         confidence,
+        say: level === 'unsure' ? '可能只是随口一提' : level === 'same-content' ? '大半是同一段内容' : level === 'same-topic' ? '讲的是同一件事' : '讲的是别的事',
       }
     })
   return '```json\n' + JSON.stringify(pairs) + '\n```'

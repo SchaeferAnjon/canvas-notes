@@ -34,6 +34,7 @@ import { t } from '../shared/i18n'
 import { missingAlert } from './missing-links'
 import { BoardFind } from './find/BoardFind'
 import { ChangeBlock, FilePath } from './ai-change'
+import { jumpToAiEdit } from './ai-jump'
 import { Greeting, type Quick, QuickRow } from './ai-quick'
 import { AiInput, MatMsg, sendText, useComposer, useConvPick } from '@cn/ai-chat/composer'
 import { MentionText } from '@cn/ai-chat/mention'
@@ -63,7 +64,7 @@ import { WEB_PAGE_SAID, type WebSeen } from '../shared/web-pages'
 import { type FolderSug, fileInPrompt, folderSugs, folderSumPrompt, newTarget, parseFileIn, skeleton, sumTargets } from './folder-ai'
 import { useKnownFiles } from './files/store'
 import { composing } from './ime'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { AgentContext, StoredMsg, ToolStep } from '../shared/agent'
 import { imageNames, type Material } from '../shared/materials'
 import type { CommitInfo, DuplicatePair, NoteFile } from '../shared/api'
@@ -76,6 +77,9 @@ import { videoOfPage } from './video/store'
 import { vaultFiles } from './files/store'
 import { boardSelection } from './doc-board/selection'
 import { openCmdEditor } from './commands/editor'
+import { sayToSkill, skillBody, skillMd, skillTurnPrompt } from '../shared/skills'
+import { skillsNow } from './commands/store'
+import type { SubAgent } from '@cn/ai-engines/shared'
 import { onRunIn, takeRun } from './commands/handoff'
 import { addProposal, removeProposal } from './commands/proposals'
 import { failed, type RunEnv, runBookThemes, runLinks, runOcr, runOwn, runPlan, runQuiz, runSplit, runTodo, runVideoKeys, runVideoText, runWeek } from './commands/run'
@@ -106,9 +110,11 @@ import type { NoteDoc, ViewMode } from './note-doc'
 import type { Tab } from './tabs'
 import { type NoteKind, type NoteTarget } from '../shared/ai-note'
 import { safeName } from '../shared/file-name'
+import { folderOfPath } from '../shared/files'
 import { setNoteSwitch, useNoteSwitch } from './ai-note-switch'
 import { NotedLine, recItem } from './ai-note-ui'
-import { askable, forgetNoted, mainAsk, notable, noteOne, refreshNoted, unnote, useNoted } from './ai-note-chat'
+import { askable, forgetNoted, insertLines, mainAsk, notable, noteOne, refreshNoted, unnote, useNoted } from './ai-note-chat'
+import { FigNote } from './ai-fig'
 import { pageClipped, pageDestAsk, showAskIn, webNoteTo } from './web-notes/flow'
 import { rightPage } from './read-along/store'
 import { folderLabel as dirLabel } from './vault-name'
@@ -380,15 +386,28 @@ export function AiPanel(props: AiPanelProps) {
     refreshNoted(place.key, notePaths).catch((e: unknown) => console.error('认记过的问失败', e))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [place.key, loaded, notePathsSig])
-  /** 没开东西时「收件箱新建一篇」：收件箱里「和 AI 聊：<头一问>」（还没问是对话名），撞名加「 2」 */
-  const inboxTarget = (): NoteTarget => {
+  /** 「新建笔记…」先填的名字：「和 AI 聊：<头一问>」（还没问是对话名） */
+  const freshTitle = (): string => {
     const first = msgs.find((m) => m.role === 'user' && m.text?.trim())?.text?.replace(/\s+/g, ' ').trim()
     const name = noteName((first ?? place.label).replace(/[？?。！!，,、；;：:]+$/u, ''), 16)
-    const title = safeName(`和 AI 聊：${name}`) // 不翻：文件名
+    return `和 AI 聊：${name}` // 不翻：文件名
+  }
+  /** 「新建笔记…」默认放哪（task-ger8k）：中间开着的这篇旁边；中间不是文件就这段对话关联的文件夹（关联的是一篇就那篇旁边）；都没有是收件箱 */
+  const freshFolder = (): string => {
+    const tab = props.tab
+    if (tab?.type === 'note' || tab?.type === 'pdf' || tab?.type === 'html') return folderOfPath(tab.path)
+    if (place.key.startsWith('folder:')) return place.key.slice(7)
+    if (place.key.startsWith('file:')) return folderOfPath(place.key.slice(5))
+    return INBOX
+  }
+  /** 在 folder 里新建名叫 title 的那篇：文件名去掉 / \ : 这些，撞名加「 2」；第一条回答记进去时才写出来 */
+  const newNoteTarget = (folder: string, title: string): NoteTarget => {
+    const base = safeName(title)
     const have = new Set(props.notes.map((n) => n.path))
-    let path = `${INBOX}/${title}.md`
-    for (let n = 2; have.has(path); n++) path = `${INBOX}/${title} ${n}.md`
-    return { path, create: { title: titleOf(path) } }
+    const at = (n: number) => `${folder ? folder + '/' : ''}${base}${n > 1 ? ` ${n}` : ''}.md`
+    let n = 1
+    while (have.has(at(n))) n++
+    return { path: at(n), create: { title: titleOf(at(n)) } }
   }
   /** 前面答完了、能记、还没记的几问（主对话的回答编号，按先后） */
   const unnotedMain = () => msgs.flatMap((m, i) => (notable(m) && askable(msgs[i - 1]) && !noted.has(m.id) ? [m.id] : []))
@@ -749,9 +768,33 @@ export function AiPanel(props: AiPanelProps) {
     return fillReply(sayOf(cmd), { answer: i >= 0 ? (msgs[i]!.text ?? '') : '', question: q }) || cmd.name
   }
 
+  /**
+   * 存储为技能（task-1n6dq）：回答「⋯」（到这一条为止）、子 Agent 那一行「⋯」、对话里说「存成技能」——拿这段对话交给 AI 起草，
+   * 开「存储为命令」那同一张表（kind: skill），预览、改名字和说明，点了保存才写
+   */
+  function openSkillSave(o: { upTo?: number; agent?: SubAgent; name?: string }) {
+    const upto = o.upTo === undefined ? msgs : msgs.slice(0, o.upTo + 1)
+    const asks = upto.filter((m) => m.role === 'user' && m.text).map((m) => m.text!)
+    const answers = upto
+      .filter((m) => m.role === 'ai' && m.text)
+      .slice(-6)
+      .map((m) => m.text!)
+    openCmdEditor({
+      kind: 'skill',
+      source: { asks, answers, ...(o.agent ? { agent: { name: o.agent.name, prompt: '', files: o.agent.result?.paths ?? [] } } : {}), ...(o.name ? { name: o.name } : {}) },
+      from: { ...(o.agent ? { agent: o.agent.name } : {}), place: { key: place.key, label: place.label } },
+      who: cp.label,
+      engine,
+      pick: { engine, ...cp.req },
+      ...(notePath ? { example: { title: titleOf(notePath), folder: notePath.includes('/') ? notePath.slice(0, notePath.lastIndexOf('/')) : '' } } : {}),
+    })
+  }
+
   /** / 菜单里点了自己的命令（和自带的重名时也认得是哪一条） */
   async function runOwnCmd(cmd: AiCmd) {
     if (C.busyAt(place.key)) return
+    // 交给 AI 对话做的技能（子 Agent 做出来的那种）：和在输入框里打 /名字 一样
+    if (cmd.skill?.run === 'chat') return void run('/' + cmd.name)
     if (cmd.reply) return void run(replyText(cmd))
     push({ id: newMsgId(), role: 'user', text: '/' + cmd.name })
     const id = newMsgId()
@@ -802,6 +845,12 @@ export function AiPanel(props: AiPanelProps) {
       setInput('')
       return
     }
+    // 对话里说「把这个存成技能」「做成技能叫…」「保存这个做法」：不交给 AI，开存储为技能那张表（偏好「说一句就能存成技能」）
+    const say = mats.length ? null : sayToSkill(text)
+    if (say) {
+      setInput('')
+      return openSkillSave(say.name ? { name: say.name } : {})
+    }
     // 「/名字」是一颗快捷回复（⌘K、快捷键跑它也走这里）：发它那句
     const replyName = /^\/(\S+)$/.exec(text)?.[1]
     const replyCmd = replyName && !mats.length && !COMMANDS.some((c) => c.name === replyName) ? mine.find((m) => m.name === replyName && m.reply) : undefined
@@ -835,6 +884,9 @@ export function AiPanel(props: AiPanelProps) {
       const fresh = cmd ? RUNNERS[cmd] : undefined
       if (fresh) return await fresh(runEnv(id))
       const mineCmd = cmd && !COMMANDS.some((c) => c.name === cmd) ? mine.find((m) => m.name === cmd) : undefined
+      // 交给 AI 对话做的技能：照 SKILL.md 正文做这一轮（全能模式下能写文件、跑代码）；名字后面补的话一起给
+      const sk = mineCmd?.skill?.run === 'chat' ? skillsNow().find((x) => x.skill.meta.id === mineCmd.id)?.skill : undefined
+      if (mineCmd && sk) return await agentTurn(id, skillTurnPrompt({ name: sk.name, slug: sk.slug, body: skillBody(skillMd(sk)), root: '.', extra: text.slice(cmd!.length + 1).trim(), note: notePath ?? null }), [], `/${sk.name}`)
       if (mineCmd) return await runOwn(runEnv(id), mineCmd, { web: !!(props.webOpen && props.webUrl) })
       // 不是现成的命令：去掉斜杠，当成一句话交给 AI 去做
       if (cmd && !COMMANDS.some((c) => c.name === cmd)) return await agentTurn(id, text.slice(1))
@@ -1035,6 +1087,7 @@ export function AiPanel(props: AiPanelProps) {
         ...cp.req,
         ...(pasted.length ? { pasted } : {}),
         ...(mats.length ? { mats } : {}),
+        ...(target ? { figNote: target.path } : {}),
       })
       C.patch(id, (m) => ({
         ...m,
@@ -1277,7 +1330,7 @@ export function AiPanel(props: AiPanelProps) {
    */
   async function sendSide(id: string, text: string, mats: Material[], mentions: Mention[] = []) {
     // 和笔记里展开的同一条旁支共用一套（side/chat-side.ts）：问答进同一条，两边一起变
-    await askChatSide({ place: { key: place.key, label: place.label }, id, text, mats, mentions, engine, by: cp.label, req: cp.req, context: props.context(namedRef.current), noteAt: sideNoteOn ? target : null, newId: newMsgId, onChanged: props.onChanged })
+    await askChatSide({ place: { key: place.key, label: place.label }, id, text, mats, mentions, engine, by: cp.label, req: cp.req, context: props.context(namedRef.current), noteAt: sideNoteOn ? target : null, figNote: target?.path ?? null, newId: newMsgId, onChanged: props.onChanged })
   }
 
   /** 旁支里发一句：旁支在答时照主对话那一套（task-irkps）：能立即发送就插进去，不能、带材料、刚好答完就排在这条旁支的队里（side:<编号>） */
@@ -1487,6 +1540,8 @@ export function AiPanel(props: AiPanelProps) {
       {/* 手机全能模式：手机经这台 Mac 问的那一问在等手机点头时，顶上说一声 */}
       <PhoneWaiting />
       {/* 对话目录（task-3e53q「三、b」）：问过一问就在右边贴边出一列短横线；包一层好让它贴着这一格的右边 */}
+      {/* 回答里的图「保存到库」「在中间打开」存在这段对话挂着的那篇旁边（task-009pm）；没挂笔记的进「AI 图」 */}
+      <FigNote.Provider value={target?.path ?? null}>
       <div ref={msgsBox} className={'msgs-box' + (asked ? ' toc' : '')}>
       {/* 在这段对话里找（⇧⌘F）：问过的、答过的每一条，跳到那一处的字 */}
       <BoardFind root={() => cell.current} host={() => msgsBox.current} cards=".um-wrap, .am" on={!props.hidden && !empty} owner="ai" placeholder={t('在对话中查找')} toText />
@@ -1531,12 +1586,13 @@ export function AiPanel(props: AiPanelProps) {
               <UserMsgActs text={m.text ?? ''} place="chat" />
             </div>
           ) : (
-            <div key={m.id} className="am" data-testid="ai-msg" data-msg={m.id} data-engine={m.engine} data-src="AI 的回答" aria-busy={m.pending || undefined} onContextMenu={(e) => !m.pending && onMessageMenu(e, m.text ?? '', { ...(m.by ? { by: m.by } : {}), key: place.key, msg: m.id })}>
+            <div key={m.id} className="am" data-testid="ai-msg" data-msg={m.id} data-engine={m.engine} data-src="AI 的回答" aria-busy={m.pending || undefined} onContextMenu={(e) => !m.pending && onMessageMenu(e, m.text ?? '', { ...(m.by ? { by: m.by } : {}), key: place.key, msg: m.id, ask: (note) => insertLines(place.key, m.id, note) })}>
               {/* 回答头（@cn/ai-chat 的 AnswerHead，和读 PDF、ParaRead 同一份）：读了什么 · 谁答的 · 这次用了自己的几段指令、几条记忆（点开看；以前存的单子也只留自己的，ownUsed） */}
               <AnswerHead {...(m.read ? { read: m.read } : {})} {...(m.by ? { by: m.by } : {})} used={m.used ? ownUsed(m.used.rows) : null} onUsed={openUsed} />
               {/* 步骤行，中间插着 AI 干活时立即发送的那几句（task-irkps：发送中 → 第 N 步后） */}
+              {/* 改了一篇笔记的那一步（「修改《进度与计划》」）：点了跳到改的那一处，和文档顶上那条同一个跳法（task-qxcub） */}
               {withMids(m.steps, m.mids, (s) => (
-                <StepRow key={s.id} s={s} />
+                <StepRow key={s.id} s={s} {...(s.edit && s.status === 'ok' && /\.md$/i.test(s.paths?.[0] ?? '') ? { onOpen: () => void jumpToAiEdit(s.paths![0]!, 'start', { turn: m.id, commit: m.change?.commit.hash ?? null }) } : {})} />
               ))}
               {m.pending && !m.text && !m.steps?.length && !m.dupProgress && (
                 <div className="thinking">{queued?.id === m.id ? t('排队第 {n} 个，前面的回答完成后自动开始…', { n: queued.n }) : m.engine ? `${engines.find((e) => e.id === m.engine)?.label ?? ''}正在想…` : '正在想…'}</div>
@@ -1561,7 +1617,9 @@ export function AiPanel(props: AiPanelProps) {
                     {...(m.by ? { by: m.by } : {})}
                     chatKey={place.key}
                     msg={m.id}
+                    ask={(note) => insertLines(place.key, m.id, note)}
                     noteItem={noteItemFor(m.id)}
+                    menu={[{ id: 'skill', icon: 'symbol-event', label: t('存储为技能…'), tip: t('照到这条为止的做法起草一个技能'), onClick: () => openSkillSave({ upTo: i }) }]}
                     last={i === lastAnswer}
                     host={{
                       place: 'chat',
@@ -1691,13 +1749,13 @@ export function AiPanel(props: AiPanelProps) {
               <div className="savedcard" data-testid="cmd-saved">
                 <div className="t">
                   <Codicon name="pass" size={16} />
-                  {`已保存为 /${savedCmd.name}`}
+                  {savedCmd.skill ? `已保存为技能 /${savedCmd.name}` : `已保存为 /${savedCmd.name}`}
                 </div>
                 <div className="s">{withKeys(`${tagsOf(savedCmd).map((t) => t[0]).join(' · ')}。在 / 菜单和 {k:search} 的「让 AI 做」中，输入 / 试试。`)}</div>
               </div>
               <div className="saverow">
                 <Codicon name="symbol-event" size={14} />
-                还想改这条命令？
+                {savedCmd.skill ? '还想改这个技能？' : '还想改这条命令？'}
                 <button className="btn btn-sm" onClick={() => openSave(savedCmd)}>
                   <Codicon name="edit" size={14} />
                   再改一次
@@ -1710,7 +1768,7 @@ export function AiPanel(props: AiPanelProps) {
               调出满意的样子了？
               <button className="btn btn-sm" onClick={() => openSave()}>
                 <Codicon name="save" size={14} />
-                存储为命令
+                存储为技能
               </button>
             </div>
           ))}
@@ -1731,6 +1789,7 @@ export function AiPanel(props: AiPanelProps) {
       {asked && <ChatToc list={list} sides={tocSides} openSide={openSide?.id ?? null} onSide={(id) => C.showSide(place.key, id)} />}
       <NewBelow f={fol} />
       </div>
+      </FigNote.Provider>
       {/* 回答里选一句：同一个小框（task-4edsc，方向 A）：「引用 ⌘↵」（⇧⌘L 也行，task-bppvn）成为输入框顶上那一排的一块，「问这句 ↵」就地开一条旁支 */}
       <AskBox
         list={list}
@@ -1849,6 +1908,7 @@ export function AiPanel(props: AiPanelProps) {
               onOpen={props.onOpen}
               canOpen={(p) => !p.startsWith('/')}
               onClear={() => void window.cn.aiAgentsClear(place.key)}
+              more={(a) => [{ id: 'skill', icon: 'symbol-event', label: t('存储为技能…'), tip: t('照这个子 Agent 的做法起草一个技能'), onClick: () => openSkillSave({ agent: a }) }]}
             />
           ) : null
         }
@@ -1866,7 +1926,8 @@ export function AiPanel(props: AiPanelProps) {
           anchor={noteMenu.anchor}
           doc={noteDoc}
           current={noteDoc ? target : (noteTo ?? null)}
-          inbox={noteDoc ? null : inboxTarget()}
+          fresh={{ title: freshTitle(), folder: freshFolder() }}
+          newTarget={newNoteTarget}
           hint={noteDoc ? t('阅读文档时的默认：记录关、旁支关。更改后下次照此设置。') : t('以后在{place}对话时，每次打开「记笔记」都先询问。', { place: place.label })}
           notes={props.notes.map((n) => n.path).filter((p) => /\.md$/i.test(p))}
           onPick={pickNoteTarget}
@@ -1894,7 +1955,12 @@ const byScore = (pairs: DuplicatePair[]) => pairs.sort((x, y) => y.score - x.sco
  * 回答原文（md 照排）。问过的那几句（旁支）：答完以后在画好的字上划虚线、插小标（@cn/ai-chat 的 side/marks.ts）；
  * 有小标时字一变 .txt 整块换掉（key），React 不去动改过的节点；答着的时候不划
  */
-function AnswerText(p: { text: string; marks?: Mark[]; live: boolean; cites: CiteScope }) {
+/**
+ * 字、小标、在不在答、认链接的范围都没变就不重画（task-b1xpz）：边答边出字时整个面板一帧重画一次，
+ * 以前前面答完的几十条回答也每帧重新排一遍 md 和公式，长对话里一帧就几十毫秒
+ */
+const AnswerText = memo(AnswerTextBody, (a, b) => a.text === b.text && a.live === b.live && a.cites.conv === b.cites.conv && (a.cites.touched ?? []).join('\n') === (b.cites.touched ?? []).join('\n') && JSON.stringify(a.marks ?? []) === JSON.stringify(b.marks ?? []))
+function AnswerTextBody(p: { text: string; marks?: Mark[]; live: boolean; cites: CiteScope }) {
   const txt = useRef<HTMLDivElement>(null)
   const key = JSON.stringify(p.marks ?? [])
   // 认出来的链接变了（task-3e53q）：有小标时也整块换掉

@@ -26,16 +26,18 @@ import type { Vault } from '../vault'
 import { recheckCommit } from '../git-retry'
 import { type Advert, advertise } from './advertise'
 import { askMode, fullNo, YES } from './danger'
-import { buildPrompt, formulasLine, foundLine, historyText, imagesLine, mentionsLine, where } from './prompt'
+import { buildPrompt, formulasLine, foundLine, historyText, imagesLine, type MobileAsk, mentionsLine, where } from './prompt'
 import { b64u, CODE_TTL_MS, isLocalAddress, pairLink, PROTO_VERSION } from './protocol'
 import { LABELS } from '@cn/ai-engines'
-import { isCli } from '@cn/ai-engines/shared'
+import { canInterject, isCli } from '@cn/ai-engines/shared'
 import { encodeQr, qrSvgPath } from './qr'
 import { type MobileServer, startMobileServer } from './server'
 import { MobileStore } from './store'
 import { vaultTools } from './vault-tools'
-// 设置 › 个性化的自定义指令（存在库里）：Mac 这一路每一问都带上（和右栏 AI 一样），也告诉 iPad，云端那一路照样带
-import { customFor, promptNow } from '../personal'
+// 设置 › 个性化（存在库里）：Mac 这一路每一问最前面带自定义指令、文件夹指令、记忆（和右栏 AI 同一个 personalHead），答完把用了哪几样告诉手机（回答头）；
+// 自定义指令也在「在吗」里告诉 iPad（旧的 iPad 云端那一路带它，新的 iPad 自己读库里同一份）
+import { customFor, personalHead, promptNow } from '../personal'
+import { USE_NAMES } from '../../shared/prompts'
 
 export interface MobileAiDeps {
   win(): BrowserWindow | null
@@ -73,6 +75,9 @@ function lanAddresses(): string[] {
     for (const a of list ?? []) if (a.family === 'IPv4' && !a.internal && isLocalAddress(a.address)) out.push(a.address)
   return out.slice(0, 3)
 }
+
+/** 他在看的那一篇（PDF、笔记）在库里的路径：文件夹指令从它往上找；网页、什么都没开是 null */
+const srcPath = (q: MobileAsk): string | null => (q.source && q.source.kind !== 'web' ? q.source.path : null)
 
 export function registerMobileAi(deps: MobileAiDeps) {
   const store = new MobileStore(
@@ -190,7 +195,11 @@ export function registerMobileAi(deps: MobileAiDeps) {
           meta: (q, dev, addr) => {
             const p = chatPick()
             const m = askMode({ kind: q.kind, ...(q.mode ? { mode: q.mode } : {}), omni: omniOn(), addr, deviceKind: dev.kind, ...(dev.noFull ? { noFull: true } : {}), vault: !!deps.vault(), engine: p.engine, engineLabel: LABELS[p.engine] })
-            return { engine: p.engine, label: chatLabel(), ...m }
+            // 立即发送（task-irkps，iPad 跟 Mac task-iyrl6）：这一问有步骤（全能模式，或只读时给了读库工具，同下面 ask 里的 lent）、这家能插话才能；
+            // 这家本身做不到（Gemini）写它的名字，手机问框上写「Gemini 仅支持排队」
+            const tools = m.mode === 'full' || ((q.kind === 'chat' || q.kind === 'ask') && !!deps.vault() && p.engine !== 'codex')
+            const only = canInterject(p.engine, { tools: true }) ? null : LABELS[p.engine]
+            return { engine: p.engine, label: chatLabel(), ...m, ...(canInterject(p.engine, { tools }) ? { steer: true } : {}), ...(only ? { only } : {}) }
           },
           async undo(dev, commit) {
             const v = deps.vault()
@@ -221,6 +230,8 @@ export function registerMobileAi(deps: MobileAiDeps) {
               const r = await runPhoneTurn({
                 key,
                 text: q.text,
+                path: srcPath(q),
+                inbox: io.inbox,
                 history: historyText(q.history),
                 where: [foundLine(q) ?? where(q.source), mentionsLine(q), imagesLine(q), formulasLine(q)].filter(Boolean).join('\n'),
                 device: q.device ?? io.device.kind,
@@ -243,13 +254,15 @@ export function registerMobileAi(deps: MobileAiDeps) {
               const pushed = r.commit ? await deps.pushNow() : false
               if (files.length) io.changed({ commit: r.commit?.hash ?? null, files, pushed, ...(r.failed ? { failed: r.failed.failed } : {}) })
               if (r.error && !signal.aborted) throw new Error(r.error)
-              return
+              return r.used ? { used: r.used } : undefined
             }
             const p = chatPick()
             // 读库工具：AI 对话、选一段问，库开着，引擎不是 Codex（它的 app-server 和右栏共用一个进程，MCP 换了要重起进程，会断右栏正在答的）
             const lent = (q.kind === 'chat' || q.kind === 'ask') && deps.vault() && p.engine !== 'codex' ? await tools.lend() : null
-            // 自定义指令、讲解的写法都用 Mac 自己库里的（设置 › 个性化；讲解的写法只接在讲解那一路，buildPrompt 管）
-            const built = buildPrompt({ ...q, note: customFor(q.kind === 'chat' || q.kind === 'cmd' ? (q.kind === 'cmd' ? 'cmd' : 'chat') : 'pdf'), explain: promptNow('explain') }, { vault: !!lent })
+            // 设置 › 个性化都用 Mac 自己库里的（task-iyrl6）：自定义指令、文件夹指令（从他在看的那一篇往上找）、记忆放在最前面（personalHead，和右栏同一个）；
+            // 讲解的写法、出图只接在讲解那一路（buildPrompt 管），改过的才记进回答头。/ 命令的话 iPad 拼好了，不加
+            const head = q.kind === 'cmd' ? null : personalHead(q.kind === 'chat' ? 'chat' : 'pdf', srcPath(q), { usesLabel: q.kind === 'chat' ? '' : USE_NAMES.phone })
+            const built = buildPrompt({ ...q, ...(head ? { personal: head.text } : {}), explain: [promptNow('explain'), promptNow('fig')].filter(Boolean).join('\n\n') }, { vault: !!lent })
             try {
               await engine(p.engine).run({
                 prompt: built.prompt,
@@ -260,12 +273,15 @@ export function registerMobileAi(deps: MobileAiDeps) {
                 onText,
                 ...chatRun(p.engine, {}),
                 ...(lent ? { mcp: lent.mcp } : {}),
+                // 手机立即发送的话（meta 说了 steer 才有收件箱；给了读库工具这一问才有步骤、插得进去）
+                ...(lent && io.inbox ? { inbox: io.inbox } : {}),
                 ...(images.length ? { images } : {}),
               })
             } finally {
               lent?.done()
               for (const i of images) rmSync(i.path, { force: true })
             }
+            return head ? { used: head.used } : undefined
           },
           agents: (dev, act) => phoneAgents(`phone:${dev.id}`, act),
           log,

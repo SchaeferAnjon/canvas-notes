@@ -5,7 +5,7 @@
  */
 import { useSyncExternalStore } from 'react'
 import { type AskMat, type NoteAsk, PREREQ, webSrc } from '@cn/format'
-import type { NoteTarget } from '../shared/ai-note'
+import type { NoteAppendResult, NoteTarget } from '../shared/ai-note'
 import { type Material, PASTED_NAME } from '../shared/materials'
 import { fragmentUrl } from '../shared/web-link'
 import { writeAskInto } from './web-notes/flow'
@@ -140,6 +140,18 @@ export function sideAsk(key: string, msg: number): NoteAsk | null {
   }
 }
 
+/** 回答里的图（```svg、```html，task-5rk3i）：先存成库里的 .html，回答原来的位置写一行嵌入 */
+const withFigs = async (ask: NoteAsk, note: string): Promise<NoteAsk> => (figBlocks(ask.a).length ? { ...ask, a: await figsInline(ask.a, note) } : ask)
+
+/**
+ * 插进文档（回答下面那排、右键，task-ryaxt）：主对话这条回答连同问的那句、引用、图拼成写进 note 的那几行，
+ * 和记笔记写进那篇本身是同一条路（主进程把图拷进库、renderAsk）；问的那句拿不到（/ 命令、命令的结果）是 null
+ */
+export async function insertLines(key: string, msg: number, note: string): Promise<NoteAppendResult | null> {
+  const ask = mainAsk(key, msg)
+  return ask ? window.cnReading.noteAppend({ note, ask: await withFigs(ask, note), place: { heading: '' }, insert: true }) : null
+}
+
 /** 记一问（主对话或旁支的这条回答）进 to，在 heading 那一节（to.inline 的写进那篇本身：光标处或末尾）；写不成写在这一条下面 */
 export function noteOne(key: string, msg: number, to: NoteTarget, heading: string): Promise<void> {
   return queued(key, async () => {
@@ -150,8 +162,7 @@ export function noteOne(key: string, msg: number, to: NoteTarget, heading: strin
     // 写进那篇本身的（光标处或末尾）照旧在那里，只带标签
     const loose = ask.pre && !ask.side && !to.inline && !ask.mats?.length
     try {
-      // 回答里的图（task-5rk3i）：先存成库里的 .html，回答原来的位置写一行嵌入
-      if (figBlocks(ask.a).length) ask = { ...ask, a: await figsInline(ask.a, to.path) }
+      ask = await withFigs(ask, to.path)
       const r = await window.cnReading.noteAppend({ note: to.path, ask, place: { heading: loose ? PREREQ : heading }, ...(to.create ? { create: to.create } : {}), ...(to.inline ? { inline: true } : {}), ...(ask.side ? { under: true } : {}) })
       // 写进那篇本身的（看着的文档、网页上引了一段问的记进剪藏那篇）：插在光标处或接在末尾、提交
       if (r.md !== undefined) await writeAskInto(r.note, r.md, { files: r.files ?? [], subject: ask.q })

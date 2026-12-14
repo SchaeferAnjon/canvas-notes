@@ -8,10 +8,13 @@ import {
   BOARD_COL_GAP,
   BOARD_COL_W,
   boardRows,
+  type BoardBox,
+  clearSpot,
   flowPastInk,
   freeInkBoxes,
+  inkSourceOf,
   pushApart,
-  appendPlaced,
+  appendFree,
   type DocBoard,
   type DocColumn,
   type DocUnit,
@@ -83,6 +86,12 @@ function flowAt(b: DocBoard, path: string, ink: string): Map<DocColumn, { x: num
   return out
 }
 
+/** 手写转成文字转出来的卡：AI 看得到它来自哪几组笔迹（board_list 的 ink.regions 里那一块也标着转成了哪张卡） */
+const inkFrom = (u: DocUnit) => {
+  const src = inkSourceOf(u.attrs)
+  return src ? { inkFrom: src.groups } : {}
+}
+
 /**
  * path：这篇的路径（配对笔记一排排到底）；ink：它的笔迹文件全文（有手写时一排的列让开手写，和白板上画的一样，task-w9cyx）
  */
@@ -101,27 +110,44 @@ export function summarize(text: string, o: { path?: string; ink?: string } = {})
     const id = c.title ?? '开头'
     // 不翻：回给 AI 的工具结果（新的列是写进文件的列名）
     if (c.head || cards.length) out.columns.push({ id, title: c.title ?? '（开头没有列名的一组）', x, y: c.place?.y ?? at!.y, w: COL_W, cards: cards.map((u) => keys.get(u)!), ...(c.ask ? { fixed: true as const } : {}) })
-    for (const u of cards) out.cards.push({ id: keys.get(u)!, text: u.text, column: id })
+    for (const u of cards) out.cards.push({ id: keys.get(u)!, text: u.text, column: id, ...inkFrom(u) })
   })
-  for (const u of b.placed) out.cards.push({ id: keys.get(u)!, text: u.text, x: shown.get('u:' + u.place!.id) ?? u.place!.x, y: u.place!.y, w: COL_W })
+  for (const u of b.placed) out.cards.push({ id: keys.get(u)!, text: u.text, x: shown.get('u:' + u.place!.id) ?? u.place!.x, y: u.place!.y, w: COL_W, ...inkFrom(u) })
   return out
 }
 
-/** 加一张卡：给 column（列名）就插进那一节末尾；给坐标就放在空白处（文末带一行位置）；都不给就加在文末那一节 */
-export function addCard(text: string, card: NewCard): { text: string; id: string } {
+/**
+ * AI 加的卡放在空白处的哪儿：和白板上新建卡同一个规矩（@cn/format clearSpot，task-03bb7「新卡不压手写、不压别的卡」），
+ * 照它给的那一行，压着手写、别的卡、列就往右挪到空处。主进程不知道用户的画面在哪，画面给空框（不在画面里找）。
+ * taken：白板上占着的（board-ink.ts takenOnBoard：卡和列按字数估的位置、手写）
+ */
+function freeSpot(body: string, near: { x: number; y: number }, taken: readonly BoardBox[]): { x: number; y: number } {
+  const s = clearSpot({ w: COL_W, h: estimateHeight(body, COL_W) }, near, { x: 0, y: 0, w: 0, h: 0 }, taken)
+  return { x: Math.max(0, Math.round(s.x)), y: Math.max(0, Math.round(s.y)) }
+}
+
+/**
+ * 加一张卡：给 column（列名）就插进那一节末尾；给坐标就放在空白处（文末带一行位置）；都不给就加在文末那一节。
+ * 放在空白处的（给了坐标、白板上只有散着的卡）让开 taken 里占着的（freeSpot）
+ */
+export function addCard(text: string, card: NewCard, taken: readonly BoardBox[] = []): { text: string; id: string } {
   // 不翻：回给 AI 的工具结果（新的列是写进文件的列名）
   if (!card.text.trim()) throw new Error('卡片内容是空的')
   const b = splitDoc(text)
   let next: string
   if (card.column) next = insertInColumn(text, column(b, card.column), null, card.text)
-  else if (card.x !== undefined && card.y !== undefined) next = appendPlaced(text, card.text, card.x, card.y)
+  else if (card.x !== undefined && card.y !== undefined) {
+    const p = freeSpot(card.text, { x: card.x, y: card.y }, taken)
+    next = appendFree(text, card.text, p.x, p.y)
+  }
   else {
     const last = [...b.columns].reverse().find((c) => !c.ask && (c.head || !b.placed.length))
     if (last) next = insertInColumn(text, last, null, card.text)
     else if (b.placed.length) {
       // 白板上只有散着的卡（没分节）：新卡也放在空白处，摆在最下面那张的下面（排整齐时一起排）
       const low = b.placed.reduce((m, u) => (u.place!.y > m.place!.y ? u : m))
-      next = appendPlaced(text, card.text, low.place!.x, low.place!.y + 200)
+      const p = freeSpot(card.text, { x: low.place!.x, y: low.place!.y + 200 }, taken)
+      next = appendFree(text, card.text, p.x, p.y)
     } else next = text.replace(/\n*$/, '\n\n') + card.text.trim() + '\n'
   }
   return { text: next, id: idOf(next, card.text) }

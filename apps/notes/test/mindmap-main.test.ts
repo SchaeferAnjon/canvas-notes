@@ -15,7 +15,37 @@ const dir = mkdtempSync(join(tmpdir(), 'cn-photo-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 describe('让 Claude Code 看照片', () => {
-  it('图和话放在一条 stream-json 用户消息里；不给工具', async () => {
+  const ask = (o: { model?: string; onText?: (d: string) => void } = {}) =>
+    askWithImage({
+      exe: process.execPath,
+      prefix: [fixture('fake-claude-vision.mjs')],
+      cwd: dir,
+      system: '系统',
+      prompt: '认这张照片里的思维导图。',
+      image: { mime: 'image/jpeg', base64: Buffer.from([1, 2, 3, 4]).toString('base64') },
+      signal: new AbortController().signal,
+      ...o,
+    })
+
+  it('Sonnet、Haiku 不垫（claudeNeedsPrime：量过不漏），图和话就是第一条用户消息', async () => {
+    for (const model of ['sonnet', 'claude-haiku-5-5']) expect(JSON.parse(await ask({ model }))).toMatchObject({ primed: 0, forked: false })
+    // Opus 从垫好的底分出去（task-42rth）：这一问的进程里不垫，一次请求就答
+    expect(JSON.parse(await ask({ model: 'opus' }))).toMatchObject({ primed: 0, forked: true })
+  })
+
+  it('正文和 AI 对话同一份拼法（ClaudeText）：开头漏出来的档位标记边给的、交出去的都没有', async () => {
+    process.env.FAKE_VISION_STREAM = '<thinking_|mode>auto</thinking_mode>|中心主题：|压力检测'
+    try {
+      let shown = ''
+      const answer = await ask({ model: 'sonnet', onText: (d) => (shown += d) })
+      expect(answer).toBe('中心主题：压力检测')
+      expect(shown).toBe('中心主题：压力检测')
+    } finally {
+      delete process.env.FAKE_VISION_STREAM
+    }
+  })
+
+  it('默认模型（Opus）从垫好的底分出去（claude-prime.ts，task-42rth），图和话在一条 stream-json 用户消息里；不给工具', async () => {
     const answer = await askWithImage({
       exe: process.execPath,
       prefix: [fixture('fake-claude-vision.mjs')],
@@ -25,7 +55,7 @@ describe('让 Claude Code 看照片', () => {
       image: { mime: 'image/jpeg', base64: Buffer.from([1, 2, 3, 4]).toString('base64') },
       signal: new AbortController().signal,
     })
-    expect(JSON.parse(answer)).toEqual({ inputFormat: 'stream-json', tools: '', role: 'user', image: 'image', mime: 'image/jpeg', bytes: 4, prompt: '认这张照片里的思维导图。' })
+    expect(JSON.parse(answer)).toEqual({ inputFormat: 'stream-json', tools: '', role: 'user', image: 'image', mime: 'image/jpeg', bytes: 4, prompt: '认这张照片里的思维导图。', primed: 0, forked: true })
   })
 
   it('停下、超时', async () => {

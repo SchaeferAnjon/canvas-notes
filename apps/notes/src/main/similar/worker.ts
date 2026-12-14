@@ -160,7 +160,7 @@ else {
     void (async () => {
       try {
         const value =
-          job.t === 'links' ? linkCandidates(job.texts, job.loose) : job.t === 'ranked' ? linkRanked(job.texts, job.loose, job.k) : job.t === 'wiki' ? findHits(job.texts, job.asks) : await duplicates(job.docs, (p) => process.parentPort.postMessage({ t: 'progress', ...p }))
+          job.t === 'links' ? linkCandidates(job.texts, job.loose) : job.t === 'ranked' ? linkRanked(job.texts, job.loose, job.k) : job.t === 'wiki' ? findHits(job.texts, job.asks, job.all) : await duplicates(job.docs, (p) => process.parentPort.postMessage({ t: 'progress', ...p }))
         process.parentPort.postMessage({ ok: true, value })
       } catch (err) {
         process.parentPort.postMessage({ ok: false, error: String((err as Error).stack ?? err) })

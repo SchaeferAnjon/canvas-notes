@@ -40,9 +40,9 @@ for (const n of [200, 2000]) {
     const run = await launch({}, {}, prepareSynth(n))
     const { page } = run
     try {
-      await leftView(page, '梦游报告')
       await startCount(page)
-      await page.getByTestId('dream-seg-growth').click()
+      // 图标栏「生长」（task-k0v8u 起在「梦游报告」正下方单独一格）
+      await leftView(page, '生长')
       await expect(tabOn(page)).toContainText('生长')
       const canvas = page.getByTestId('growth-canvas')
       await expect(canvas).toHaveAttribute('data-playing', '1', { timeout: 120_000 })

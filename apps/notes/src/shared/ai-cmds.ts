@@ -300,6 +300,8 @@ export interface AiCmd {
    * 点了替你发的那句是 prompt（{这条回答} 这些空），没有 prompt 的（从我的命令里挑的）照勾着的规矩
    */
   reply?: { where: ReplyPlace[]; out: ReplyOut }
+  /** 这条是技能（task-1n6dq，和「我的命令」合成一套）：存在库里 .claude/skills/<slug>/SKILL.md，不在命令.json */
+  skill?: { slug: string; run: 'chat' | 'cmd'; version: number; enabled: boolean; description: string }
 }
 
 // 不翻：键，画的地方 t(n, { ctx: '在哪能用' })
@@ -507,7 +509,7 @@ export function normalizeSlash(raw: unknown): SlashConfig {
 }
 
 const itemOfBuiltin = (b: Builtin): SlashItem => ({ id: b.id, name: b.name, desc: b.desc, tags: b.tags, ...(b.icon ? { icon: b.icon } : {}), builtin: b })
-export const itemOfMine = (c: AiCmd): SlashItem => ({ id: c.id, name: c.name, desc: c.desc, tags: tagsOf(c), mine: c })
+export const itemOfMine = (c: AiCmd): SlashItem => ({ id: c.id, name: c.name, desc: c.desc, tags: c.skill?.run === 'chat' ? [] : tagsOf(c), mine: c })
 
 /** 按换过的顺序排：排过的在前（照排的先后），没排过的照原来的先后接在后面 */
 export function ordered<T extends { id: string }>(items: readonly T[], order: readonly string[]): T[] {
@@ -542,15 +544,15 @@ export function slashGroups(o: { here: Ctx; also?: readonly Ctx[]; q: string; mi
   let ph: string | undefined
   if (!q && !mine.length) {
     const shown = o.mine.filter((c) => !hidden.has(c.id))
-    if (!o.mine.length) ph = t('尚无命令：在 AI 对话中点「存储为命令」后显示在此处')
+    if (!o.mine.length) ph = t('尚无技能：在 AI 回答的 ⋯ 中点「存储为技能…」，或对 AI 说「保存为技能」')
     else if (shown.length === 1 && !usable.length) ph = t('「{name}」在此处不可用：仅适用于{where}', { name: shown[0]!.name, where: whereText(shown[0]!.where) || t('别处') })
-    else if (shown.length > 1 && !usable.length) ph = t('{n} 条命令在此处均不可用：仅适用于{where}', { n: shown.length, where: whereText([...new Set(shown.flatMap((c) => c.where))]) })
+    else if (shown.length > 1 && !usable.length) ph = t('{n} 个技能在此处均不可用：仅适用于{where}', { n: shown.length, where: whereText([...new Set(shown.flatMap((c) => c.where))]) })
   }
   const title = ctxTitle(o.here)
   const here = title ? ordered(BUILTINS.filter((b) => !b.lib && b.ctx.includes(o.here) && !hidden.has(b.id) && hit(b.name)).map(itemOfBuiltin), o.slash.order) : []
   const lib = ordered(BUILTINS.filter((b) => b.lib && !hidden.has(b.id) && hit(b.name)).map(itemOfBuiltin), o.slash.order)
   const groups: SlashGroup[] = [
-    { key: 'mine', title: t('我的命令'), items: mine, ...(ph ? { ph } : {}) },
+    { key: 'mine', title: t('技能'), items: mine, ...(ph ? { ph } : {}) },
     { key: 'here', title: title ?? '', items: here },
     { key: 'lib', title: t('整个库'), items: lib },
   ]
@@ -624,7 +626,7 @@ export interface Impact {
 export const draftName = (title: string) => `${title}：整理稿` // 不翻：写进库里的文件名
 
 export function impactOf(m: ImpactInput): Impact {
-  const name = m.name.trim() || t('我的命令', { ctx: '名字' })
+  const name = m.name.trim() || t('新技能')
   const w = m.write
   const places: string[] = []
   if (m.where.includes('doc')) places.push(t('文档里打 /'))

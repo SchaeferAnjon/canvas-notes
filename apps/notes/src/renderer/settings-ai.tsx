@@ -8,7 +8,7 @@
 import { openPluginSettings } from './plugins/settings-page'
 import { useEffect, useRef, useState } from 'react'
 import { type EngineId, type EngineInfo, PARALLEL_DEFAULT, PARALLEL_MAX } from '../shared/agent'
-import { type AiFeature, type AiPick, type AiPrefs, CLAUDE_DEFAULT, DEFAULT_EFFORT, findModel, pickLabel } from '@cn/ai-engines/shared'
+import { type AiFeature, type AiPick, type AiPrefs, CLAUDE_DEFAULT, canReadInk, DEFAULT_EFFORT, findModel, pickLabel, resolvePick } from '@cn/ai-engines/shared'
 import type { AiPrefsView } from '../shared/api'
 import { ENGINES as TR_ENGINES, normalizeTranslate, type TranslateSettings, type TrEngineId } from '@cn/plugin-api/translate'
 import { AiPicker, engineFamily, type Family, type PickerValue } from '@cn/ai-chat/ai-picker'
@@ -30,6 +30,7 @@ const ROWS: { f: AiFeature | 'translate'; row: string }[] = [
   { f: 'chat', row: 'fChat' },
   { f: 'dream', row: 'fDream' },
   { f: 'vision', row: 'fVision' },
+  { f: 'ink', row: 'fInk' },
   { f: 'translate', row: 'fTrans' },
   { f: 'quick', row: 'fQuick' },
 ]
@@ -149,9 +150,11 @@ export function AiSettingsPage(props: SettingsProps) {
     const own = prefs.features[f] ?? null
     // 看图问：Claude（Claude Code、Claude API）、GPT 能看图（task-587os）；不能看图的不列
     const onlyClaude = f === 'vision'
-    const canFollow = !onlyClaude || canSeeImages(def.engine)
+    // 手写转成文字（task-276m4）：没选时不跟默认，用 Claude 的 Sonnet（resolvePick 的 inkPick）；能选能看图的几家和本机模型
+    const ink = f === 'ink'
+    const canFollow = !ink && (!onlyClaude || canSeeImages(def.engine))
     // 看图问不跟默认（默认不是 Claude Code）时用 Claude Code 的默认模型
-    const shown = own ?? (canFollow ? null : { engine: 'claude' as EngineId, model: CLAUDE_DEFAULT })
+    const shown = own ?? (ink ? resolvePick(prefs, 'ink') : canFollow ? null : { engine: 'claude' as EngineId, model: CLAUDE_DEFAULT })
     const value = valueOf(shown)
     // AI 对话没选过档是 High（照它实际用的写），别的没选过是命令行自己的默认档
     if (f === 'chat' && shown && !shown.effort && (shown.engine === 'claude' || shown.engine === 'codex')) value.effort = DEFAULT_EFFORT
@@ -162,7 +165,7 @@ export function AiSettingsPage(props: SettingsProps) {
         familyMenu={t('{name}使用的引擎', { name })}
         familyHead={t('{name}使用的引擎', { name })}
         label={name}
-        families={onlyClaude ? families.filter((x) => canSeeImages(x.id as EngineId)) : f === 'dream' ? families.filter((x) => !isLocal(x.id)) : families}
+        families={onlyClaude ? families.filter((x) => canSeeImages(x.id as EngineId)) : ink ? families.filter((x) => canReadInk(x.id as EngineId)) : f === 'dream' ? families.filter((x) => !isLocal(x.id)) : families}
         lead={canFollow ? { label: t('默认'), sub: labelOf(def), logo: def.engine } : null}
         value={value}
         unsetEffort={f === 'chat' ? null : unset}

@@ -40,7 +40,7 @@ export const GROUPS: readonly { id: BuiltinGroup; name: string }[] = [
 export const DEFAULT_ITEMS: Readonly<Record<Exclude<BuiltinGroup, 'recent'>, readonly string[]>> = {
   pin: ['new-note', 'ask-ai', 'goto'],
   desks: ['save-desk'],
-  go: ['home', 'inbox', 'folders', 'recent', 'open-web', 'dream-report', 'archive'],
+  go: ['home', 'inbox', 'folders', 'recent', 'open-web', 'dream-report', 'growth', 'archive'],
   new: ['new-board', 'new-course', 'new-folder', 'capture', 'import'],
   ai: ['tidy-inbox', 'sum-board', 'article', 'cards-pdf', 'cards-course', 'dream-now'],
   web: ['clip-page', 'pair-web', 'translate', 'bookmarks', 'web-new-tab'],
