@@ -105,7 +105,7 @@ function onSynced(p: { path: string; title: string; added: { text: string; chapt
 
 /**
  * 主进程要合并书摘（CN-130）：这篇开着（哪个标签都算）就在编辑器里合——只插新的那几段、改开头的两个数，
- * 光标、正在打的字都不动，不进撤销；存好盘再回话。开着时只有这里写这篇（主进程等着，不自己写）；
+ * 光标跟着它自己那一行（停在新划线要插的空行上也不落进划线里，task-5pgcm）、正在打的字不动，不进撤销；存好盘再回话。开着时只有这里写这篇（主进程等着，不自己写）；
  * 没开着回 open: false，主进程自己写文件；合不了回 open: true，这次不同步
  */
 async function onMerge(p: { id: number; path: string; input: BookSync; hold?: number }) {

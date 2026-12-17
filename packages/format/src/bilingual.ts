@@ -52,8 +52,8 @@ export function translatable<T extends Pick<PdfBlock, 'kind' | 'text'>>(blocks: 
 
 // ---------------------------------------------------------------- 存成双语笔记
 
-/** 双语笔记里的一块：字（原文 + 译文，译文没有时只写原文）或一张图（网页上的原图） */
-export type BiNoteBlock = { kind: 'heading' | 'text'; text: string; tr: string | null } | { kind: 'formula' | 'figure'; path: string; caption?: string }
+/** 双语笔记里的一块：字（原文 + 译文，译文没有时只写原文）、一张图（网页上的原图）、写成 LaTeX 的公式 */
+export type BiNoteBlock = { kind: 'heading' | 'text'; text: string; tr: string | null } | { kind: 'formula'; tex: string } | { kind: 'formula' | 'figure'; path: string; caption?: string }
 
 export interface BiNotePage {
   blocks: BiNoteBlock[]
@@ -81,7 +81,7 @@ export function webBiNotePath(title: string): string {
 
 /**
  * 双语笔记：属性（类型 双语、来源网址、日期）+ 一级标题 + 回到网页的链接。
- * 每段原文写成引用、紧跟译文；标题写译文、下一行引用原文；公式和图是网页上的原图。
+ * 每段原文写成引用、紧跟译文；标题写译文、下一行引用原文；公式和图是网页上的原图，网页上没有图的公式写成 $$ LaTeX $$。
  */
 export function bilingualNote(input: BiNoteInput): string {
   const { note, source } = input
@@ -97,6 +97,8 @@ export function bilingualNote(input: BiNoteInput): string {
       out.push('')
       if ('path' in b) {
         out.push(`![${(b.caption ?? (b.kind === 'formula' ? '公式' : '图')).replace(/[[\]]/g, '')}](${/^https?:/i.test(b.path) ? b.path : linkFrom(note, b.path)})`)
+      } else if ('tex' in b) {
+        out.push(`$$\n${oneLine(b.tex)}\n$$`)
       } else if (b.kind === 'heading') {
         out.push(`### ${oneLine(b.tr ?? b.text)}`)
         if (b.tr) out.push('', quote(b.text))

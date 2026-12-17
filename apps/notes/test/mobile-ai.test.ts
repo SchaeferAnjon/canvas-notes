@@ -147,7 +147,10 @@ describe('拼给 AI 的话', () => {
     expect(checkAsk({ kind: 'chat', text: '你好' })).toEqual({ kind: 'chat', text: '你好' })
     expect(() => checkAsk({ kind: 'rm', text: 'x' })).toThrow()
     expect(() => checkAsk({ kind: 'chat', text: '   ' })).toThrow()
-    expect(() => checkAsk({ kind: 'chat', text: 'x'.repeat(20_001) })).toThrow()
+    expect(() => checkAsk({ kind: 'chat', text: 'x'.repeat(120_001) })).toThrow()
+    // 照技能做的那一问带着整份 SKILL.md（task-ivhmb）：两万字以上照收
+    expect(checkAsk({ kind: 'chat', text: 'x'.repeat(60_000) }).text).toHaveLength(60_000)
+    expect(() => checkAsk({ kind: 'cmd', text: 'x'.repeat(120_001) })).toThrow()
     expect(() => checkAsk({ kind: 'explain', text: '', source: { kind: 'pdf', title: 'a', path: 'a.pdf', page: 0, pages: 1 } })).toThrow()
     expect(() => checkAsk({ kind: 'explain', text: '', source: { kind: 'web', title: 'a', url: 'file:///etc/passwd' } })).toThrow()
     expect(() => checkAsk({ kind: 'chat', text: 'x', history: [{ role: 'system', text: 'x' }] })).toThrow()
@@ -392,6 +395,25 @@ describe('服务真起来：配对、在吗、问一问（假的 AI）', () => {
     // 撤回：只认这台设备改的那一次
     expect(await undo(p, 'abc1234')).toMatchObject({ t: 'ok', commit: 'def5678' })
     await expect(undo(p, 'fff9999')).rejects.toMatchObject({ status: 409 })
+  })
+
+  test('手机全能模式：改一篇的那一步带着改的是哪一篇，AI 问的选择题带着选项送到手机；选择题不用点头，这一问照常答完', async () => {
+    const choices = [{ question: '课件做几格？', header: '格数', options: ['6 格', '9 格'] }]
+    const s = await start({
+      full: async (_q, onText, io) => {
+        io.step({ id: 'e1', label: '修改《甲》', status: 'ok', path: '课程/甲.md' })
+        io.step({ id: 'q1', label: '等你回答：课件做几格？', status: 'ask', choices })
+        onText('先问你一件事。')
+      },
+    })
+    const p = await pairWith(s.link, s.base, '小手机', 'iPhone')
+    const frames = await ask(p, { kind: 'chat', text: '做课件', mode: 'full' })
+    const steps = frames.filter((f) => f.t === 'step')
+    expect(steps[0]).toMatchObject({ label: '修改《甲》', path: '课程/甲.md' })
+    expect(steps[1]).toMatchObject({ status: 'ask', choices })
+    expect(steps[1]).not.toHaveProperty('yes')
+    expect(s.waits.flat()).toEqual([])
+    expect(frames.at(-1)).toMatchObject({ t: 'done' })
   })
 
   test('手机全能模式：点「不要」就不做；两分钟（这里缩成 300 毫秒）没回当「不要」；过时的点头不认；没配对的点不了头', async () => {

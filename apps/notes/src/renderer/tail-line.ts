@@ -62,6 +62,12 @@ export function provisionalRange(state: EditorState): { from: number; to: number
   return onlyTyped(state.doc.sliceString(p.from)) ? { from: p.from, to: state.doc.length } : null
 }
 
+/** 文末暂时的那一段（还没打正文）从哪起、那一行的行首在哪；没有是 null */
+export const tailSpan = (state: EditorState): Pending | null => (provisionalRange(state) ? state.field(tailPending) : null)
+
+/** 别处写的字合进来以后（merge-in.ts）：文末暂时的那一段跟到新的文末 */
+export const moveTail = (to: Pending) => setPending.of(to)
+
 /** 文末只在屏上的空块从第几行起（暂时的、还没打正文时）；没有是 0 */
 function screenLines(state: EditorState): number {
   if (!provisionalRange(state)) return 0
@@ -382,6 +388,8 @@ const tailDeco = StateField.define<DecorationSet>({
 const keepProvisional = EditorState.transactionExtender.of((tr) => {
   const p = tr.startState.field(tailPending)
   if (!p || !tr.docChanged || tr.annotation(provisional) || !provisionalRange(tr.startState)) return null
+  // 别处写的字合进来（merge-in.ts）：前面那些是正文，要存盘
+  if (tr.effects.some((e) => e.is(setPending))) return null
   let inside = true
   tr.changes.iterChangedRanges((fromA) => {
     if (fromA < p.from) inside = false
@@ -436,7 +444,9 @@ class TailView {
       // 那一行是块和块之间的空，不停光标，改成在文末新起一段，光标和灰字在同一行（task-ys1rr）
       // 最后一个块藏着收尾、后面没有换行，光标走过它停在文件最末尾；文件本来以空行结尾、光标落在灰字那一行：也一样
       const atEnd = (s: EditorState) => attachedLastLine(s) || pastHiddenEnd(s) || onSlot(s)
-      if (u.selectionSet && !u.docChanged && u.view.hasFocus && !u.view.composing && atEnd(u.state)) queueMicrotask(() => {
+      // 失焦时文末那一行收掉了，光标留在这里；焦点回来（不是点进来的，光标没动）直接打字也要在新的一段，不粘到上一块（task-5pgcm）
+      const back = (s: EditorState) => u.focusChanged && (attachedLastLine(s) || pastHiddenEnd(s))
+      if ((u.selectionSet ? atEnd(u.state) : back(u.state)) && !u.docChanged && u.view.hasFocus && !u.view.composing) queueMicrotask(() => {
         if (atEnd(this.view.state) && !screenLines(this.view.state)) openTail(this.view)
       })
       return

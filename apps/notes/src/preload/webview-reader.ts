@@ -1,98 +1,18 @@
 /**
  * 右栏网页预加载（隔离环境）里给「读」用的两件事：
- * 1. 阅读视图：界面要正文时，用 Readability 抽正文，拆成一块块（标题、段落、列表项、公式、图），交给中间栏的对照读（spec 2.4）。
+ * 1. 阅读视图：界面要正文时，抽正文（reader-page.ts，和 iPad 同一份），交给中间栏的对照读（spec 2.4）。
  * 2. 框一块问：按住 ⌘ 在网页上拖一个框（和 PDF 一样），松手后把框的位置、框里的字、上面的小标题和网址交给界面（spec 3「网页上问」）。
  *    框画在 shadow DOM 里，网页的样式碰不到；框旁边的工具栏在界面那边画（web/WebBoxBar.tsx，和 PDF、HTML 同一个，照设置 › 选中小条的表，task-4y6p0）。
  *    焦点在网页里时 ↵ 讲解一下、⌘↵ 引用、esc 取消照旧在这里认。
  */
-import { Readability } from '@mozilla/readability'
 import { ipcRenderer } from 'electron'
-import type { ReaderBlock, ReaderPage, WebBox } from '../shared/web-reader'
+import type { WebBox } from '../shared/web-reader'
 import { isPageKey } from './page-keys'
 import { headAbove } from './webview-head'
 import { openPageTrCard, TR_CARD_HOST } from './tr-card'
-import { fixLazyImages, stripNoise } from './webview-page'
+import { norm, readerPage } from './reader-page'
 
 // ---------------------------------------------------------------- 阅读视图
-
-const norm = (s: string) => s.replace(/\s+/g, ' ').trim()
-
-/** 公式：MathML、KaTeX、MathJax，维基百科的 <math> 后备图 */
-function formulaOf(el: Element): ReaderBlock | null {
-  const img = el.querySelector('img.mwe-math-fallback-image-display, img.mwe-math-fallback-image-inline, img')
-  const alt = el.querySelector('annotation[encoding="application/x-tex"]')?.textContent ?? img?.getAttribute('alt') ?? el.textContent ?? ''
-  const src = img?.getAttribute('src')
-  return { kind: 'formula', text: norm(alt), ...(src ? { src: new URL(src, document.baseURI).href } : {}) }
-}
-
-const MATH = '.mwe-math-element, math, .katex-display, .MathJax_Display, mjx-container[display="true"]'
-
-/**
- * Readability 会把只有公式的小容器（维基百科的 <dl><dd>）当杂物删掉：先把块级公式换成一段
- * 一段「⟦公式 图片网址⟧ 公式的字」（Readability 会去掉属性，只好写在字里），它当正文留着，拆块时再认回公式
- */
-function keepMath(doc: Document) {
-  for (const el of Array.from(doc.querySelectorAll(MATH))) {
-    const block = el.querySelector('.mwe-math-fallback-image-display') || el.matches('.katex-display, .MathJax_Display, mjx-container[display="true"]') || (el.tagName === 'MATH' && el.getAttribute('display') === 'block')
-    if (!block || !el.isConnected) continue
-    const f = formulaOf(el)
-    if (!f) continue
-    const p = doc.createElement('p')
-    p.textContent = `⟦公式 ${f.src ?? ''}⟧ ${f.text || '公式'}`
-    el.replaceWith(p)
-  }
-}
-
-function walk(node: Element, out: ReaderBlock[]) {
-  for (const el of Array.from(node.children)) {
-    const tag = el.tagName
-    const math = /^(P|DD|DIV|LI|DL)$/.test(tag) ? /^\s*⟦公式 ([^⟧]*)⟧\s*([\s\S]*)$/.exec(el.textContent ?? '') : null
-    if (math) {
-      out.push({ kind: 'formula', text: norm(math[2]!), ...(math[1] ? { src: math[1] } : {}) })
-    } else if (el.matches(MATH) && (tag !== 'MATH' || el.getAttribute('display') === 'block' || !el.parentElement?.closest('p, li'))) {
-      const f = formulaOf(el)
-      if (f) out.push(f)
-    } else if (/^H[1-6]$/.test(tag)) {
-      const t = norm(el.textContent ?? '')
-      if (t) out.push({ kind: 'heading', text: t })
-    } else if (tag === 'P' || tag === 'LI' || tag === 'BLOCKQUOTE' || tag === 'DD' || tag === 'DT' || tag === 'FIGCAPTION') {
-      // 段落里夹着的块级公式单独拿出来
-      const display = el.querySelector('.mwe-math-element:has(.mwe-math-fallback-image-display), .katex-display, mjx-container[display="true"]')
-      const t = norm(el.textContent ?? '')
-      if (display && t.length < 2 + norm(display.textContent ?? '').length) {
-        const f = formulaOf(display)
-        if (f) out.push(f)
-      } else if (t) out.push({ kind: 'text', text: t })
-      if (tag === 'LI' && el.querySelector('ul, ol')) walk(el.querySelector('ul, ol')!, out)
-    } else if (tag === 'IMG') {
-      const src = el.getAttribute('src')
-      if (src && !src.startsWith('data:')) out.push({ kind: 'figure', text: norm(el.getAttribute('alt') ?? ''), src: new URL(src, document.baseURI).href })
-    } else if (tag === 'PRE' || tag === 'TABLE') {
-      // 代码和表格不翻译，原样当一段字放着（不送去翻）
-      const t = (el.textContent ?? '').trim()
-      if (t) out.push({ kind: 'formula', text: t.slice(0, 2000) })
-    } else walk(el, out)
-  }
-}
-
-function readerPage(): ReaderPage {
-  const clone = document.cloneNode(true) as Document
-  for (const o of Array.from(clone.querySelectorAll('cn-orig'))) o.replaceWith(...Array.from(o.childNodes))
-  for (const t of Array.from(clone.querySelectorAll('cn-tr'))) t.remove()
-  fixLazyImages(clone)
-  stripNoise(clone)
-  keepMath(clone)
-  const article = new Readability<Node>(clone, { charThreshold: 200, serializer: (n) => n }).parse()
-  const root = (article?.content as Element | null | undefined) ?? clone.querySelector('main, article, [role=main]') ?? clone.body
-  const blocks: ReaderBlock[] = []
-  if (root) walk(root, blocks)
-  return {
-    url: location.href,
-    title: norm(article?.title || document.title || location.hostname),
-    site: location.hostname.replace(/^www\./, ''),
-    blocks: blocks.slice(0, 3000),
-  }
-}
 
 ipcRenderer.on('cn:reader', (_e, id: number) => {
   try {

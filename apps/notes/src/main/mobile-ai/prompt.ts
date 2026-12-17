@@ -240,11 +240,11 @@ function buildBase(a: MobileAsk): BuiltPrompt {
 const str = (x: unknown, max: number): x is string => typeof x === 'string' && x.length <= max
 const opt = (x: unknown, max: number) => x === undefined || str(x, max)
 
-/** iPad 送来的一问：形状、长度不对的不收（抛错，回 400） */
+/** iPad 送来的一问：形状、长度不对的不收（抛错，回 400）。AI 对话的一问里会带整份 SKILL.md（照技能做，task-ivhmb），和 / 命令一样放宽 */
 export function checkAsk(x: unknown): MobileAsk {
   const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>
   const bad = () => new Error('请求不对')
-  if (!['chat', 'explain', 'translate', 'ask', 'cmd'].includes(o.kind as string) || !str(o.text, o.kind === 'cmd' ? 120_000 : 20_000)) throw bad()
+  if (!['chat', 'explain', 'translate', 'ask', 'cmd'].includes(o.kind as string) || !str(o.text, o.kind === 'cmd' || o.kind === 'chat' ? 120_000 : 20_000)) throw bad()
   // 圈的那一块截图：PNG 的 base64，最多约 4.5 MB
   if (o.image !== undefined && (!str(o.image, 6_000_000) || !/^[A-Za-z0-9+/]+=*$/.test(o.image as string))) throw bad()
   if (!opt(o.quote, 20_000) || !opt(o.note, 4000) || !opt(o.device, 40) || (o.lang !== undefined && o.lang !== 'zh' && o.lang !== 'en')) throw bad()

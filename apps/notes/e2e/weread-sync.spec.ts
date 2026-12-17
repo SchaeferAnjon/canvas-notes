@@ -166,13 +166,56 @@ test('CN-130 打着字还没存时划线：正在打的字不丢、没有冲突�
     await waitSaved(page)
     const md = read(vault, bookPath)
     expect(md).toContain('边读边写的一句话，正在打还没停')
-    expect(md.split(`> ${PARAS[2]!.slice(0, 12)}`).length).toBe(2)
+    expect(md.split(`> ${PARAS[2]!.slice(0, 12)}`).length, md).toBe(2)
     expect(conflicts(vault)).toEqual([])
     await expect(page.getByTestId('toast').filter({ hasText: '冲突' })).toHaveCount(0)
   } finally {
     await run.close()
   }
 })
+
+/** 中间那篇编辑器里的原文，光标处是 ‸ */
+const marked = (page: Page) =>
+  pane(page)
+    .locator('.cm-editor')
+    .evaluate((el) => {
+      const { cnText: t, cnSel } = el as unknown as { cnText: string; cnSel: { head: number } }
+      return t.slice(0, cnSel.head) + '‸' + t.slice(cnSel.head)
+    })
+
+/**
+ * task-5pgcm：合并晚 1.5 秒进来，这时光标已经停在书摘文末的空行上、一个字还没打。以前新划线正好插在光标处，光标落进「> 」后面，
+ * 接着打的字写进了引文中间（「> 边读边写的一句话努力是有代价的」）：书摘里先有了这条划线，存盘后找不到了，也没有冲突副本。
+ * away：光标在书摘最后，人在右栏网页里划线，焦点回来直接打字（不点）
+ */
+for (const how of ['⌘End 后直接打字', '⌘End 后先按回车再打字', '焦点在网页里，回来直接打字'] as const)
+  test(`CN-130 光标停在书摘文末空行上时新划线同步进来（${how}）：打的字在划线下面新的一段，划线一字不动`, async () => {
+    const run = await launch({ 'a.md': '# a\n' }, { ...env(), CN_WEREAD_MERGE_HOLD_MS: '1500' })
+    const { page, vault } = run
+    const quote = `> ${PARAS[2]!.slice(0, 12)}`
+    const away = how === '焦点在网页里，回来直接打字'
+    try {
+      await login(run)
+      await openBook(run)
+      if (away) await caretToEnd(page)
+      await highlight(page, 'p2', 12)
+      if (!away) await caretToEnd(page)
+      expect(await marked(page)).not.toContain(quote)
+      await expect.poll(() => read(vault, bookPath), { timeout: 10_000 }).toContain(quote)
+      // 合进来以后光标在划线下面，文末那几行空行只在屏上，不存进文件
+      expect((await marked(page)).split('‸')[0]).toContain(quote)
+      expect(read(vault, bookPath)).toMatch(new RegExp(`\\n\\n${quote}\\n$`))
+      if (away) await pane(page).locator('.cm-content').focus()
+      if (how === '⌘End 后先按回车再打字') await page.keyboard.press('Enter')
+      await page.keyboard.type('边读边写的一句话，正在打还没停', { delay: 30 })
+      await waitSaved(page)
+      const md = read(vault, bookPath)
+      expect(md.slice(md.indexOf(quote))).toMatch(new RegExp(`^${quote}\\n\\n+边读边写的一句话，正在打还没停\\n+$`))
+      expect(conflicts(vault)).toEqual([])
+    } finally {
+      await run.close()
+    }
+  })
 
 /**
  * 界面忙（合并请求 hold 毫秒后才处理），这段时间里一直边打边存：书摘一旦有了这条划线就不再丢、打的字都在、没有冲突副本。

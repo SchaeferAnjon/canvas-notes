@@ -6,6 +6,8 @@ export interface ReaderBlock {
   text: string
   /** 公式、图的图片网址 */
   src?: string
+  /** 网页上没有图的公式：它的 LaTeX 原文（维基百科、KaTeX、MathJax），照它排出来 */
+  tex?: string
 }
 
 export interface ReaderPage {

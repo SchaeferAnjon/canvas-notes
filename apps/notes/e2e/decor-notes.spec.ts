@@ -96,8 +96,8 @@ test('便签：抽屉拖出来马上打字、空着不写；换纸色、摆正�
     expect(f.md().trimEnd()).toBe(BOARD.trimEnd())
     await page.keyboard.press('Meta+z')
     await expect.poll(f.md).toBe(before)
-    // 再撤两下（摆正、纸色）、再一下（放便签）：回到原样
-    await page.keyboard.press('Meta+z')
+    // 再撤两下（摆正、纸色）、再一下（放便签）：回到原样。放下时歪的角度是随机的，正好 0 度时「摆正」没有东西可改，少一步撤销
+    if (rot !== 0) await page.keyboard.press('Meta+z')
     await page.keyboard.press('Meta+z')
     await expect.poll(f.md).toBe(md1)
     await page.keyboard.press('Meta+z')

@@ -42,6 +42,7 @@ export function WebReadTab(props: { url: string; title: string; active: boolean;
                 text: b.text,
                 // 公式、代码、表格、图：不送去翻
                 ...(b.kind === 'formula' || b.kind === 'figure' ? { fixed: b.kind } : {}),
+                ...(b.tex ? { tex: b.tex } : {}),
                 ...(b.src ? { crop: () => Promise.resolve(b.src!) } : {}),
               })),
             },
@@ -86,7 +87,9 @@ export function WebReadTab(props: { url: string; title: string; active: boolean;
               b.kind === 'figure' || b.kind === 'formula'
                 ? b.src
                   ? [{ kind: b.kind, url: b.src }]
-                  : []
+                  : b.kind === 'formula' && b.tex
+                    ? [{ kind: 'formula', tex: b.tex }]
+                    : []
                 : [{ kind: b.kind, text: b.text, tr: tr[hashOf(b.text)]?.text ?? null }],
             ),
           },

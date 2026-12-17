@@ -1,6 +1,6 @@
 import { history, redo, undo } from '@codemirror/commands'
 import { isKey } from './keys'
-import { Compartment, EditorState, type Extension, Prec, type Text, Transaction } from '@codemirror/state'
+import { Compartment, EditorState, type Extension, Prec, type Text, Transaction, type TransactionSpec } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import { reconcile, textChanges } from '@cn/format'
 import type { OpenedNote } from '../shared/api'
@@ -24,6 +24,7 @@ import { markEditedOnType } from './ai-mark'
 import { docImageDrop } from './web/doc-image-drop'
 import { askPending } from './video/ask-pending'
 import { summaryRetry } from './video/summary-retry'
+import { mergeIn, selectionFor } from './merge-in'
 import { provisional, provisionalRange } from './tail-line'
 import { appSettings } from './settings-store'
 import { noteDocRef } from './note-doc-ref'
@@ -368,16 +369,21 @@ export class NoteDoc {
     for (const d of NoteDoc.open) if (d !== this && d.path === this.path && !d.destroyed) d.takeMirror(this.diskText)
   }
 
+  /** 别处写的字合进来（外部改动、另一格编辑器、插件同步）：只走这一个入口（merge-in.ts）；next 是整篇要存盘的字 */
+  mergeIn(next: string, how: Pick<TransactionSpec, 'annotations' | 'userEvent'>) {
+    const spec = mergeIn(this.view.state, next)
+    if (spec) this.view.dispatch({ ...spec, ...how })
+  }
+
   private takeMirror(text: string) {
-    const changes = textChanges(this.text, text)
-    if (changes.length) this.view.dispatch({ changes, annotations: [Transaction.remote.of(true), Transaction.addToHistory.of(false)] })
+    this.mergeIn(text, { annotations: [Transaction.remote.of(true), Transaction.addToHistory.of(false)] })
   }
 
   /** 白板上的操作：整篇换成 text，只改有差别的地方，能用 ⌘Z 撤销 */
   setText(text: string) {
     if (this.readOnly) return
     const changes = textChanges(this.text, text)
-    if (changes.length) this.view.dispatch({ changes, userEvent: 'board' })
+    if (changes.length) this.view.dispatch({ changes, ...selectionFor(this.view.state, changes), userEvent: 'board' })
   }
 
   undo() {
@@ -439,7 +445,7 @@ export class NoteDoc {
   }
 
   /** 要存盘的字：文末那一行点进去还没打正文时暂时加的换行不算（tail-line.ts），打开再保存文件不变 */
-  private get diskText(): string {
+  get diskText(): string {
     const t = this.text
     const r = provisionalRange(this.view.state)
     return r ? t.slice(0, r.from) + t.slice(r.to) : t
@@ -553,7 +559,7 @@ export class NoteDoc {
 
   /** 把磁盘上的 remote 和编辑器里的对账；返回之后还要不要写回 */
   private async reconcile(remote: string): Promise<boolean> {
-    const local = this.text
+    const local = this.diskText
     const r = reconcile(this.base, local, remote)
     if (r.kind === 'none') {
       if (remote === local) this.base = remote
@@ -564,21 +570,14 @@ export class NoteDoc {
     const marks = [Transaction.remote.of(true), Transaction.addToHistory.of(false), ...(ai !== null && this.view.dom.offsetParent ? [aiWroteNote.of(ai)] : [])]
     if (r.kind === 'update') {
       this.base = remote
-      this.view.dispatch({
-        changes: textChanges(local, r.text),
-        annotations: marks,
-      })
+      this.mergeIn(r.text, { annotations: marks })
       if (r.merged && !((ownChange.get(this.path) ?? 0) > Date.now())) this.events.onNotice(sayMerged(this.path))
-      return this.text !== this.base
+      return this.diskText !== this.base
     }
     this.base = remote
     // 同一处留编辑器里的字；外面在别处改的照样合进来（以前整篇留编辑器的，别处的外部改动只在冲突副本里）
     const others = r.text !== local
-    if (others)
-      this.view.dispatch({
-        changes: textChanges(local, r.text),
-        annotations: marks,
-      })
+    if (others) this.mergeIn(r.text, { annotations: marks })
     // 存副本失败照实说原因（以前异常一路抛上去：存盘时撞上的当成「原文件写不进去」另存一篇，收到外部改动时没人说）
     let copy: string | null = null
     let said: string

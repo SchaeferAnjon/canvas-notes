@@ -20,6 +20,9 @@ AI 对话框的界面那一层，画布笔记、ParaRead 和 MeetCaption（2026-
 | `./steps` | `StepRow` | AI 动手的一步 |
 | `./turns` | `UserTurn` `AnswerTurn` | 你发的那句、AI 的回答（回答头、步骤、正在想、正文） |
 | `./answer-bar` | `AnswerBar` `AbMenu` `fitBar` `ChangeBar` `UndoButton` 和类型 | 回答下面那排、收不收改动（以前在 `@cn/design`） |
+| `./ask` | `AskRisk` `AskChoice` `AskStep` `askOf` | AI 停下来等用户的那一步（要点头的、选择题）：类型和「停在哪一步」，纯的，主进程也引 |
+| `./ask-bar` | `AskBar` | 等用户时回答下面那排：选择题每个选项一颗按钮，要点头的「拒绝 · 允许…」；点了 `onAnswer(字)`，宿主照平常那样发出去。画布笔记、画布今日右栏用（2026-12-17 从画布笔记搬来，task-hamet）；MeetCaption 自己接着 `ChangeBar` |
+| `./info-bar` | `InfoBar` `ConfigChanged` `useConfigChanged` | 问框正上方一条提示：「配置已更改 · 新对话起生效」（画布笔记、画布今日）；`InfoBar` 是底子，画布笔记的「模型已改为跟随…」也用它 |
 | `./side/AskBox` | `AskBox` `AskBoxView` `highlightBottom` | 回答里选中一句的小框（问这句 · 引用） |
 | `./side/SideInline` | `SideInline` `SideView` `SideMsgView` `SideInlineProps` | 旁支就地展开的那一块 |
 | `./side/host` | `useSideHost` `placeHost` `showSide` `blockOf` | 旁支挂在被问那句所在的那一段后面 |
@@ -90,7 +93,7 @@ setAiChatHost(ui, chat)
 ## 样子
 
 - `chat.css` 不跟着组件引：宿主自己引一次（画布笔记 `main.tsx` 紧跟 `app.css`，MeetCaption `chat/index.jsx`，ParaRead `main.tsx`）。画布今日、画布订阅有自己的 `.msgs`，不引它。别的软件的回答正文（marked、react-markdown 出来的）在 `renderMarkdown` 里包一层 `.cn-md`，就和画布笔记的正文一个样子。
-- 包里的 css（`composer.css`、`mention.css`、`ai-picker.css`、`ai-error.css`、`chat-toc.css`、`steps.css`、`turns.css`、`answer-bar.css`、`greeting.css`、`side/side-inline.css`）跟着组件引进来。回答下面那排给 `className="ans-acts"` 就是画布笔记那样「最新那条一直露、之前的悬停才露」（`answer-bar.css`）。只用 `THEME_VARS` 里的 73 个变量；画布笔记的短名字（`--t2`、`--acc`、`--line2`……）都带默认值 `var(--t2, var(--text-2))`，ParaRead 不定义也照它自己的颜色画（`test/theme-vars.test.ts` 查）。
+- 包里的 css（`composer.css`、`mention.css`、`ai-picker.css`、`ai-error.css`、`chat-toc.css`、`steps.css`、`turns.css`、`answer-bar.css`、`ask-bar.css`、`info-bar.css`、`greeting.css`、`side/side-inline.css`）跟着组件引进来。回答下面那排给 `className="ans-acts"` 就是画布笔记那样「最新那条一直露、之前的悬停才露」（`answer-bar.css`）。只用 `THEME_VARS` 里的 73 个变量；画布笔记的短名字（`--t2`、`--acc`、`--line2`……）都带默认值 `var(--t2, var(--text-2))`，ParaRead 不定义也照它自己的颜色画（`test/theme-vars.test.ts` 查）。
 - 读 PDF 那一套（气泡里的图、问的那句、分隔行 `.daysep`、闪一下）挂在 `.reading-ai` 下面：ParaRead 的对话那一格带 `reading-ai` 和 `ai` 两个 class。
 - 组件还用到宿主的几样全局样子：按钮 `.btn .btn-xs .btn-sm`、`.lnk`、`.truncate`、转圈 `.spin`（`@keyframes spin`）、弹层出来 `@keyframes blk-in`、悬停提示读 `data-tip` / `data-side`（画布笔记的提示层）。ParaRead 那边同名的照旧，没有的补上。
 

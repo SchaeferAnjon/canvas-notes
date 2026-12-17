@@ -80,3 +80,34 @@ test('没在改的时候外部改了：编辑器直接换成新的，不写回',
     await run.close()
   }
 })
+
+// task-5pgcm：AI、同步、别的软件往这篇里加一段，正好加在光标停着的空行上；以前接着打的字写进了新加的那一段里
+for (const [where, remote, want] of [
+  ['文末空行', BASE + '\n> 外面加的一句\n', BASE + '\n> 外面加的一句\n\n接着打的字\n'],
+  ['两段中间的空块', BASE.replace('第二段。\n\n', '第二段。\n\n> 外面加的一句\n\n\n'), BASE.replace('第二段。\n\n', '第二段。\n\n> 外面加的一句\n\n接着打的字\n\n')],
+] as const)
+  test(`光标停在${where}上，外部正好在这里加了一段：加的那段一字不动，打的字是下面新的一段`, async () => {
+    const run = await launch({ '旅行.md': BASE })
+    const { page, vault } = run
+    const file = join(vault, '旅行.md')
+    try {
+      await openNote(page, '旅行')
+      if (where === '文末空行') {
+        await pane(page).locator('.cm-content').click()
+        await page.keyboard.press('Meta+End')
+      } else {
+        await pane(page).locator('.cm-line', { hasText: '第二段。' }).click()
+        await page.keyboard.press('End')
+        await page.keyboard.press('Enter')
+        await waitSaved(page)
+      }
+      writeFileSync(file, remote)
+      await expect.poll(() => editorText(page)).toContain('外面加的一句')
+      await page.keyboard.type('接着打的字', { delay: 30 })
+      await waitSaved(page)
+      expect(readFileSync(file, 'utf8')).toBe(want)
+      expect(readdirSync(vault).filter((f) => f.startsWith('旅行（冲突 '))).toEqual([])
+    } finally {
+      await run.close()
+    }
+  })

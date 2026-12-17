@@ -1,0 +1,7 @@
+/* 问框上方「配置已更改 · 新对话起生效」（task-yt3kj）：样子照子 Agent 条收起时那一行（subagents.css），不能点开 */
+.sagents.cfg-note .sag-sum {
+  cursor: default;
+}
+.sagents.cfg-note .sag-sum > svg:first-child {
+  color: var(--acc, var(--accent));
+}

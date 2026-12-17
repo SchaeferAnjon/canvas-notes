@@ -238,7 +238,9 @@ export async function writeImport(o: {
         title: c.rel.slice(c.rel.lastIndexOf('/') + 1),
         async run() {
           await atomicCopy(c.src, join(root, c.rel), { noSync: true })
-          bytes += (await stat(join(root, c.rel))).size
+          // 先等到大小再加：写成 bytes += (await …) 会先读旧的 bytes，8 个一起写时互相盖掉
+          const { size } = await stat(join(root, c.rel))
+          bytes += size
           attachments++
         },
       })),

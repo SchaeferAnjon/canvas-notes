@@ -46,7 +46,7 @@ export const PERSONAL: Table = {
   '从对话中生成记忆': 'Generate memory from chats',
   '记住敏感话题': 'Remember sensitive topics',
   '{n} 条 · 最近一条：{when}': (p) => `${count(p.n, 'memory', 'memories')} · latest: ${p.when}`,
-  '还没有记忆': 'No memories yet',
+  '尚无记忆': 'No memories yet',
   '管理': 'Manage',
   '已导入 {n} 条记忆': (p) => `Imported ${count(p.n, 'memory', 'memories')}`,
   '没有新的记忆': 'No new memories',

@@ -24,6 +24,8 @@ export function setupBilingual(deps: { vault(): Vault | null; send(ch: string, .
       for (const b of p.blocks ?? []) {
         if ((b.kind === 'formula' || b.kind === 'figure') && 'url' in b && typeof b.url === 'string' && /^https?:/i.test(b.url)) {
           blocks.push({ kind: b.kind, path: b.url })
+        } else if (b.kind === 'formula' && 'tex' in b && typeof b.tex === 'string' && b.tex.trim()) {
+          blocks.push({ kind: 'formula', tex: b.tex })
         } else if ((b.kind === 'heading' || b.kind === 'text') && 'text' in b && typeof b.text === 'string') {
           blocks.push({ kind: b.kind, text: b.text, tr: typeof b.tr === 'string' ? b.tr : null })
         }

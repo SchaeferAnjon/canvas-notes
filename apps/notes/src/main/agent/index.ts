@@ -30,12 +30,12 @@ import { ALL_IDS, API_DEFAULT, type CliId, isApi, isCli, isLocal, KEY_JUDGE, KEY
 import { cancelClaudeLogin, claudeLoggedIn, installClaudeCode, loginClaudeCode } from './cc-setup'
 import { installCli, InstallFailed } from './cli-install'
 import { aiErrorCode, BROKEN, NOT_LOGGED_IN } from '../../shared/ai-errors'
-import { createInbox, engineConfigStamp, type HostInbox, lastLine, PERMISSION_TOOL, runProc, stampChanged } from '@cn/ai-engines'
+import { type ConfigStamp, createInbox, engineConfigStamp, type HostInbox, lastLine, PERMISSION_TOOL, runProc, stampChanged } from '@cn/ai-engines'
 import { canInterject, canInterjectImages } from '@cn/ai-engines/shared'
 import { imageNames } from '@cn/ai-chat/materials'
 import { apiKey, apiKeyTail, bundledOpencode, initSources, localFound, probeAll, removeKey, setKey, sourceModels, sourceReady } from './sources'
 import { BRAND } from '../../shared/brand'
-import { t } from '../../shared/i18n'
+import { t, tIn } from '../../shared/i18n'
 import { BOLD_RULE, MATH_RULE, PRE_MARK } from '../../shared/reading'
 import { CITE_FIND, CITE_RULE, notesLine } from '../../shared/cite-rule'
 import { listEntries } from '../files'
@@ -939,8 +939,8 @@ const vaultMoveGate =
     return `这一步没做：${from.map((p) => `「${p}」`).join('、')}在库里，库里的文件和文件夹要用 note_move 挪（别的笔记里的链接、读 PDF 笔记、读到哪、置顶跟着改，用户能一键撤销），不要用 mv、git mv。照同样的从哪挪进哪个文件夹调 note_move；要挪的多就把整张清单一次写进 moves。`
   }
 
-/** 回答下面「拒绝」那颗按钮发的话（AiPanel 的 askBar） */
-const rejectSaid = () => t('拒绝', { ctx: '等点头' })
+/** 回答下面「拒绝」那颗按钮发的话（@cn/ai-chat 的 AskBar），中英都认：画布今日借这一套跑，按钮跟它自己的界面语言 */
+const isReject = (said: string) => (['zh', 'en'] as const).some((l) => said.trim() === tIn(l, '拒绝', { ctx: '等点头' }))
 
 /** 我们的工具要碰的手写、图片（路径不对、不在了交给工具自己报错，这里不管） */
 async function contentHitOf(name: string, args: Record<string, unknown>): Promise<ContentHit | null> {
@@ -1704,8 +1704,8 @@ export async function runAgentTurn(o: {
   const v = needVault()
   const eng = host?.engine?.(o.engine) ?? engine(o.engine)
   askRound = o.id
-  // 发出了第一问：迁移那一次的提示不再出（task-yt3kj）
-  if (store.modelNotice()) store.modelNoticeDone(false)
+  // 发出了第一问：迁移那一次的提示不再出（task-yt3kj）。别的软件借这一套跑（画布今日）时不算：提示在画布笔记右栏，用户还没看到（task-hamet）
+  if (!host && store.modelNotice()) store.modelNoticeDone(false)
   const t: Turn = { noRemind: NO_REMIND_RE.test(o.subject), id: o.id, engine: o.engine, touched: new Map(), checked: new Set(), acts: new Set(), whole: new Set(), webLit: new Set(), linked: new Set(), docs: new Map(), boardTools: 0, tally: noTally(), signal: o.ac.signal, omni: o.omni, own: new Set(), external: new Set(), moved: new Map(), movedN: 0, named: new Set(), shell: false, before: new Set(), wrote: false, emit: o.emit, ...(o.aiWrote ? { aiWrote: o.aiWrote } : {}), ...(o.confirm ? { confirm: o.confirm } : {}), trail: [], startedAt: Date.now(), remembered: [], ...(o.personal?.from ? { from: o.personal.from } : {}) }
   let outcome: EngineOutcome | null = null
   let error: string | undefined
@@ -1741,7 +1741,7 @@ export async function runAgentTurn(o: {
     /** Mac 上要先问的那几步（删、整篇覆盖有手写、图片的笔记）：步骤行画成「等你点头」，回答下面出两颗按钮 */
     const asks = new Map<string, ContentHit>()
     // 用户点了「拒绝」：问过的都忘掉（AI 下一轮再来还得再问）
-    if (o.subject.trim() === rejectSaid()) forgetAsked()
+    if (isReject(o.subject)) forgetAsked()
     const tk = token.token
     // 跟着这台电脑走（task-yt3kj）：库里没有库规则就建一份（单独提交一次；用户改过的不动）
     const follow = followUser()
@@ -1963,9 +1963,7 @@ async function runTurn(req: TurnRequest): Promise<TurnResult> {
     }
     const wrote = wroteFor(req.engine, req, place, req.id)
     // 跟着这台电脑走（task-yt3kj）：库规则先建好，再记这段对话开的时候的配置戳（以后变了问框上方提示「新对话起生效」）
-    const follow = followUser()
-    if (follow) await ensureVaultRules(v.root)
-    const stamp = follow && isCli(req.engine) ? engineConfigStamp(req.engine, v.root) : null
+    const stamp = await cfgStampNow(req.engine, v.root)
     const system = agentSystem(req.engine, req.engine === 'claude' ? '' : await vaultRulesNow(v.root))
     const sv = systemVersion(AGENT_VERSION, system)
     const r = await runAgentTurn({
@@ -2007,11 +2005,18 @@ async function runTurn(req: TurnRequest): Promise<TurnResult> {
   }
 }
 
+/** 这一问之前的配置戳（问完记进这段对话，store.setCfg）；先把库规则建好再算，不然刚建的那份会被当成用户改的。没跟着这台电脑走、不是命令行是 null */
+export async function cfgStampNow(engine: EngineId, root: string): Promise<ConfigStamp | null> {
+  if (!followUser()) return null
+  await ensureVaultRules(root)
+  return isCli(engine) ? engineConfigStamp(engine, root) : null
+}
+
 /**
  * 这段对话（这一家命令行的那个会话）开的时候以后，用户改了哪几个配置文件（规矩和它 @ 引用的、库规则、技能、子 Agent、设置、MCP）：
  * 只 stat，不读大文件（@cn/ai-engines user-config.ts）。没跟着这台电脑走、这段还没开会话、没改过：空
  */
-function configChanged(place: unknown, engine: unknown): string[] {
+export function configChanged(place: unknown, engine: unknown): string[] {
   const v = deps?.vault()
   const p = placeOf(place)
   if (!v || !p || !followUser()) return []
@@ -2080,7 +2085,7 @@ export async function runPhoneTurn(o: {
   device: string
   signal: AbortSignal
   onText(delta: string): void
-  onStep(s: { id: string; label: string; code?: string; status: 'run' | 'ok' | 'err' | 'ask'; detail?: string }): void
+  onStep(s: { id: string; label: string; code?: string; status: 'run' | 'ok' | 'err' | 'ask'; detail?: string; path?: string; choices?: AskChoice[] }): void
   confirm: PhoneConfirm
   /** 一起给的图（圈的那一块、贴进来的、公式截图；where 里说了第几张是什么） */
   images?: EngineImage[]
@@ -2108,7 +2113,7 @@ export async function runPhoneTurn(o: {
       subject: `${o.text} · 从${o.device}`,
       emit: (e) => {
         if (e.type !== 'tool') return
-        o.onStep({ id: e.id, label: e.label, ...(e.code ? { code: e.code } : {}), status: e.status, ...(e.detail ? { detail: e.detail } : {}) })
+        o.onStep({ id: e.id, label: e.label, ...(e.code ? { code: e.code } : {}), status: e.status, ...(e.detail ? { detail: e.detail } : {}), ...(e.edit && e.paths?.[0] ? { path: e.paths[0] } : {}), ...(e.choices?.length ? { choices: e.choices } : {}) })
       },
       aiWrote: wrote,
       confirm: o.confirm,

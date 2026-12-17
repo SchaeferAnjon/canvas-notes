@@ -26,6 +26,7 @@ export function articleHtml(): string {
   <dl><dd><span class="mwe-math-element"><img class="mwe-math-fallback-image-display" src="/math.png" alt="x' = x cos t - y sin t" style="width:180px;height:24px"></span></dd></dl>
   <h2 id="h2">Properties</h2>
   <p id="p3">${ARTICLE.p3}</p>
+  <p><math class="mwe-math-element mwe-math-element-block" display="block" xmlns="http://www.w3.org/1998/Math/MathML" typeof="mw:Extension/math" data-mw='{"name":"math","attrs":{"display":"block"},"body":{"extsrc":"R = \\\\begin{bmatrix}\\\\cos t &amp; -\\\\sin t \\\\\\\\ \\\\sin t &amp; \\\\cos t \\\\end{bmatrix}"}}'><mrow><mi>R</mi><mo>=</mo><mi>cos</mi><mi>t</mi></mrow></math></p>
   <figure><img src="/fig.png" alt="Rotation of a vector" style="width:200px;height:120px"></figure>
   <pre>R = [[cos t, -sin t], [sin t, cos t]]</pre>
   </article></main></body></html>`
@@ -77,6 +78,8 @@ test('网页阅读视图：翻译小窗「阅读视图」开成中间栏标签�
     // 导航、页眉不进来；公式是图、代码原样、图是图，都不翻
     await expect(flow.locator('.fb', { hasText: 'Main page' })).toHaveCount(0)
     await expect(flow.locator('.fc.formula img')).toHaveAttribute('src', `${base}/math.png`)
+    // 维基百科现在的公式：只有 MathML，照它的 LaTeX 排出来
+    await expect(flow.locator('.fc.formula .mblock .katex-display')).toHaveCount(1)
     await expect(flow.locator('.fc.formula pre')).toHaveText('R = [[cos t, -sin t], [sin t, cos t]]')
     await expect(flow.locator('.fc.figure img')).toHaveAttribute('src', `${base}/fig.png`)
     await expect(pane.getByTestId('bi-status')).toHaveText('译文 4/4 段')
@@ -96,6 +99,7 @@ test('网页阅读视图：翻译小窗「阅读视图」开成中间栏标签�
     expect(md).toContain(`[回到网页](${base}/wiki/Rotation_matrix)`)
     expect(md).toContain(`> ${ARTICLE.p1}\n\n译文：${ARTICLE.p1.slice(0, 40).trim()}`)
     expect(md).toContain(`![公式](${base}/math.png)`)
+    expect(md).toContain('\n\n$$\nR = \\begin{bmatrix}\\cos t & -\\sin t \\\\ \\sin t & \\cos t \\end{bmatrix}\n$$\n')
     expect(execFileSync('git', ['-C', vault, 'log', '-1', '--format=%s'], { encoding: 'utf8' }).trim()).toBe('双语笔记：Rotation matrix - Wikipedia 双语')
 
     // 回到网页：右栏打开原网页

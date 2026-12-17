@@ -3,6 +3,7 @@
  * 只有 AI 是假的（照着问的话一小段一小段吐固定的字）。不碰 Electron，apps/apple/scripts/fake-mac-ai.mjs 打包了跑。
  * 测试从旁边的控制端口摆布它：
  *   GET  /link          一个新的配对链接（新的配对码）
+ *   POST /reset         下面这些设置全回到默认、服务开着（每条测试开头按一次）
  *   POST /offline       关掉服务、撤掉 Bonjour（演 Mac 睡着了）    POST /online  再开（同一个端口）
  *   POST /slow?ms=6000  回第一帧前等这么久（演 Mac 在、但两秒没回话） POST /fast  不等
  *   POST /answer-ms?ms=400  每一小段字之间等多久（默认 30；演答得慢，几段对话同时在答）
@@ -24,7 +25,7 @@
  *   POST /used?on=1  答完报这一问用了用户自己的什么（自定义指令 1 条、文件夹指令 1 条、记忆 2 条，回答头「指令 2 · 记忆 2」）  POST /used?on=0  不报
  * 手机全能模式的假 AI：AI 对话里按全能模式问时，「删掉「甲.md」」先报一步、在手机上等点头（可以：删了、报改了哪些文件；不要：没删），
  * 「在「甲.md」末尾加上「…」」报一步改、改了哪些文件；「派子 Agent：名字」派一个后台子 Agent（task-wejy8：答着时发一帧 agents，
- * 「派出去了」就答完；过 /agent-ms 毫秒做完，主 Agent 自己接着说的那一轮攒着等 POST /v1/agents 来拿）；别的照常答，开头写「（全能模式）」。等点头最多 CN_FAKE_CONFIRM_MS 毫秒（默认两分钟）
+ * 「派出去了」就答完；过 /agent-ms 毫秒做完，主 Agent 自己接着说的那一轮攒着等 POST /v1/agents 来拿）；「问我选一个格数」问两道选择题就停（AskUserQuestion 那一步，带选项）、「自己用技能「lab-courseware」」报一步「使用技能」；别的照常答，开头写「（全能模式）」。等点头最多 CN_FAKE_CONFIRM_MS 毫秒（默认两分钟）
  * 环境变量：CN_FAKE_MAC_NAME（Bonjour 和配对里的名字）、CN_FAKE_MAC_PORT、CN_FAKE_MAC_CONTROL（控制端口）；起好后打印一行 READY <端口> <控制端口>
  */
 import { randomBytes } from 'node:crypto'
@@ -47,7 +48,8 @@ let code: { code: Buffer; expires: number } | null = null
 let delay = 0
 let answerMs = 30
 let omni = false
-let confirmMs = Number(process.env.CN_FAKE_CONFIRM_MS || 120_000)
+const CONFIRM_MS = Number(process.env.CN_FAKE_CONFIRM_MS || 120_000)
+let confirmMs = CONFIRM_MS
 let noFull = false
 let vault = true
 let engine = 'claude'
@@ -166,7 +168,8 @@ const sayOut = async (text: string, onText: (d: string) => void, signal: AbortSi
 
 /** 手机全能模式的假 AI（见开头） */
 // ---------- 假的后台子 Agent（task-wejy8，字段照 @cn/ai-engines/shared 的 SubAgent） ----------
-let agentMs = 3000
+const AGENT_MS = 3000
+let agentMs = AGENT_MS
 let agentSeq = 0
 const fakeAgents = new Map<string, SubAgentRecord[]>()
 const fakeReplies = new Map<string, { id: number; text: string; done: boolean }[]>()
@@ -230,12 +233,29 @@ async function fullAnswer(q: MobileAsk, onText: (d: string) => void, signal: Abo
     return
   }
   if (/^在「[^」]*」末尾加上「/.test(q.text) && a) {
-    io.step({ id: 'e1', label: `改${title(a)}`, status: 'run' })
+    // 旧的 Mac（POST /old）步骤里不带改的是哪一篇
+    const at = old ? {} : { path: a }
+    io.step({ id: 'e1', label: `修改${title(a)}`, status: 'run', ...at })
     await new Promise((r) => setTimeout(r, 200))
-    io.step({ id: 'e1', label: `改${title(a)}`, status: 'ok' })
+    io.step({ id: 'e1', label: `修改${title(a)}`, status: 'ok', ...at })
     await sayOut(`在${title(a)}末尾加上了「${b ?? ''}」。`, onText, signal)
     io.changed({ commit: hash(), files: [{ path: a, kind: '改' }] })
     return
+  }
+  if (q.text === '问我选一个格数') {
+    io.step({ id: 'q1', label: '提问', status: 'run' })
+    const choices = [
+      { question: '课件做几格？', header: '格数', options: ['6 格', '9 格'] },
+      { question: '代码要不要能直接运行？', header: '代码', options: ['能运行', '只看不运行'] },
+    ]
+    io.step({ id: 'q1', label: '等你回答：课件做几格？', status: 'ask', ...(old ? {} : { choices }) })
+    return sayOut('先问你两件事，选好了我就开始做。', onText, signal, io)
+  }
+  const self = /^自己用技能「([^」]+)」/.exec(q.text)
+  if (self) {
+    io.step({ id: 'sk1', label: `使用技能「${self[1]}」`, status: 'run' })
+    io.step({ id: 'sk1', label: `使用技能「${self[1]}」`, status: 'ok' })
+    return sayOut('照技能做好了。', onText, signal, io)
   }
   await sayOut(`（全能模式）Mac 上的假 AI 回答：${q.text.slice(0, 20)}。`, onText, signal, io)
 }
@@ -308,6 +328,23 @@ const control = createServer((req, res) => {
     }
     if (url.pathname === '/offline') return (await down(), ok({ offline: true }))
     if (url.pathname === '/online') return (server || (await up()), ok({ online: true }))
+    // 每条测试开头按一次：上一条挂了时（XCTest 当场中断，defer 不跑）留下的设置都回到默认，不连累下一条
+    if (url.pathname === '/reset') {
+      delay = 0
+      answerMs = 30
+      omni = false
+      confirmMs = CONFIRM_MS
+      noFull = false
+      vault = true
+      engine = 'claude'
+      notLan = false
+      old = false
+      vizMark = false
+      reportUsed = false
+      agentMs = AGENT_MS
+      if (!server) await up()
+      return ok({ reset: true })
+    }
     if (url.pathname === '/slow') return ((delay = Number(url.searchParams.get('ms') ?? 6000)), ok({ delay }))
     if (url.pathname === '/fast') return ((delay = 0), ok({ delay }))
     if (url.pathname === '/answer-ms') return ((answerMs = Number(url.searchParams.get('ms') ?? 30)), ok({ answerMs }))

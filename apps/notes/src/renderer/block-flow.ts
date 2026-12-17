@@ -185,7 +185,7 @@ const gapFilter = EditorState.transactionFilter.of((tr) => {
  */
 const settleAfterInsert = EditorState.transactionFilter.of((tr) => {
   if (!tr.docChanged || tr.annotation(hiddenOk)) return tr
-  if (!(tr.isUserEvent('input.clip') || tr.isUserEvent('input.drop') || tr.isUserEvent('input.paste') || tr.annotation(Transaction.remote))) return tr
+  if (!(tr.isUserEvent('input.clip') || tr.isUserEvent('input.drop') || tr.isUserEvent('input.paste') || tr.isUserEvent('input.sync') || tr.annotation(Transaction.remote))) return tr
   const state = tr.state
   if (state.selection.ranges.length > 1 || !state.selection.main.empty) return tr
   const doc = state.doc

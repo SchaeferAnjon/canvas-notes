@@ -79,7 +79,7 @@ function page(bvid: string): string {
       : ''
   const manifests = season ? SEASON.eps.map((x) => ({ bvid: x.bvid, aid: x.aid, cid: x.cid, p: 1, title: x.title })) : v.pages.map((x, i) => ({ bvid, aid: v.aid, cid: x.cid, p: i + 1, title: v.title }))
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${v.title}_哔哩哔哩_bilibili</title>
-  <style>body{margin:0;font:14px/1.6 -apple-system,"PingFang SC",sans-serif;background:#fff;color:#18191c}.wrap{display:flex;gap:16px;padding:12px 16px}.left{flex:1;min-width:0}
+  <style>body{margin:0;font:14px/1.6 "PingFang SC",-apple-system,sans-serif;background:#fff;color:#18191c}.wrap{display:flex;gap:16px;padding:12px 16px}.left{flex:1;min-width:0}
   h1{font-size:17px;margin:0 0 8px}video{width:100%;aspect-ratio:16/9;background:#000;display:block;border-radius:6px}.right-container{width:300px;flex:none}
   .video-pod{border-radius:6px;background:#f1f2f3;padding:10px}.video-pod .head{font-weight:600;margin-bottom:6px}.simple-base-item{padding:4px 6px;border-radius:4px;cursor:pointer;font-size:13px}
   .simple-base-item.active{color:#00aeec}.duration{display:none}@media (max-width:560px){.right-container{display:none}}</style></head>

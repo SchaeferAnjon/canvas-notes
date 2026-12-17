@@ -99,7 +99,7 @@ test('个性化页四组都点一遍：自定义指令「更改」用于哪几�
     await d.getByTestId('pz-back').click()
     // 记忆：管理进列表、回来
     await d.getByTestId('pz-mem-manage').click()
-    await expect(d.getByTestId('pz-memory-page')).toContainText('还没有记忆')
+    await expect(d.getByTestId('pz-memory-page')).toContainText('尚无记忆')
     await d.getByTestId('pz-back').click()
     // 选择文件夹…：挑库里的「课程/机器学习」，进它的文件夹指令页
     await run.app.evaluate(({ dialog }, p) => {
@@ -377,7 +377,7 @@ test('外面改了（iPad 同步下来、别的编辑器）：设置页当场跟
   const { page, vault } = run
   try {
     await openPersonal(page)
-    await expect(row(page, 'memManage')).toContainText('还没有记忆')
+    await expect(row(page, 'memManage')).toContainText('尚无记忆')
     mkdirSync(join(vault, '.canvas-notes/AI'), { recursive: true })
     writeFileSync(join(vault, '.canvas-notes/AI/记忆.md'), '- iPad 上记的一条 <!-- 2026-12-12 · iPad 上的对话 -->\n')
     await expect(row(page, 'memManage')).toContainText('1 条', { timeout: 10_000 })

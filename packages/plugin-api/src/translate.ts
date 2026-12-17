@@ -351,6 +351,14 @@ export interface TrPageState {
 /** 「网页本身是英文」里用的叫法 */
 export const LANG_ZH: Record<string, string> = { zh: '中文', en: '英文', ja: '日文', ko: '韩文', fr: '法文', de: '德文', es: '西班牙文', ru: '俄文' }
 
+/** 阅读视图工具条「英文 → 中文」：原文的语言按字认（汉字比拉丁字母多是中文），译文是设置里的 */
+export function langsLine(sample: string, target: string): string {
+  const han = (sample.match(/[一-鿿]/g) ?? []).length
+  const latin = (sample.match(/[A-Za-z]/g) ?? []).length
+  const from = han > latin ? '中文' : latin ? '英文' : '原文'
+  return `${from} → ${LANG_ZH[primary(target)] ?? langName(target)}`
+}
+
 type CliId = 'claude' | 'codex' | 'gemini' | 'opencode'
 
 /** 怎么登录（失败说明块里展开的那句）；cmd 是「复制」复制的命令 */

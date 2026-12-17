@@ -54,7 +54,7 @@ function page(id: string, o: { ad?: number; noTracks?: boolean; list?: string | 
         : []
   const pr = { videoDetails: { videoId: id, title: id === FAKE_VIDEO_ID ? 'Linear transformations and matrices' : id === FAKE_ZH_ID ? '两国关系三十年' : 'A video without subtitles', author: '3Blue1Brown', lengthSeconds: '24' }, captions: { playerCaptionsTracklistRenderer: { captionTracks: tracks } } }
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${pr.videoDetails.title} - YouTube</title>
-  <style>body{margin:0;font:14px/1.5 -apple-system,sans-serif;background:#fff;color:#0f0f0f}#movie_player{position:relative;width:100%;aspect-ratio:16/9;background:#000}
+  <style>body{margin:0;font:14px/1.5 "PingFang SC",-apple-system,sans-serif;background:#fff;color:#0f0f0f}#movie_player{position:relative;width:100%;aspect-ratio:16/9;background:#000}
   video{width:100%;height:100%;display:block}.ytp-caption-window-container{position:absolute;left:0;right:0;bottom:60px;text-align:center;color:#ff0;font-size:20px}
   ytd-comment-view-model,#author,#content-text{display:block}
   h1{font-size:18px;margin:12px 16px 4px}.ch{margin:0 16px;color:#606060}</style></head>

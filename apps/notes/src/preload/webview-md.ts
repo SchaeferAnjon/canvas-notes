@@ -3,7 +3,7 @@
  * 「代码块或公式是没有办法选中的 所以它剪藏的时候就会 miss 掉」）：
  * - 公式读源 TeX：MathJax 3 读 assistive MathML 里的 TeX 注解，读不到时用主世界里 MathJax.startup.document 记着的原文
  *   （tagMathJax 先写到容器的 data-cn-tex 上）；MathJax 2 读旁边的 <script type="math/tex">（「; mode=display」是块级）；
- *   KaTeX 读 .katex 里的注解；都没有时退回 MathML 的字，不留空。行内写 `$…$`，块级单独几行 `$$ … $$`。
+ *   KaTeX 读 .katex 里的注解；维基百科（2026 年起公式只有 MathML，没有图和注解）读 <math data-mw> 里的原文；都没有时退回 MathML 的字，不留空。行内写 `$…$`，块级单独几行 `$$ … $$`。
  * - 代码块读 <pre> 的字，语言从 class（language-x、highlight-x）认，写成围栏；d2l 那种几个页签的只带看得见的那个。
  * - 选区碰到公式、代码块：整块带上（不管选区停在它中间还是旁边的字上）。
  * - Sphinx（d2l）的式号「(2.3.7)」是公式旁边单独一个 span.eqno：不单独写一行，写进那个公式的 `\tag{2.3.7}`（文档里照样画在右边）。
@@ -37,19 +37,56 @@ export function mj2Script(el: Element): HTMLScriptElement | null {
   return n instanceof HTMLScriptElement && /^math\/tex/i.test(n.type) ? n : null
 }
 
+/**
+ * 维基百科的公式：<math data-mw='{"body":{"extsrc":"TeX"}}'>。MathML 画不好的浏览器（iPad 的）里网站自己换成 MathJax 画的图，
+ * 原来那个 <math> 藏在图前面一个 span.mwe-math-mathml-a11y 里
+ */
+const WIKI_HIDDEN = '.mwe-math-mathml-a11y'
+function wikiTex(root: Element): Tex | null {
+  const prev = root.previousElementSibling
+  const el = root.matches('math[data-mw]') ? root : (root.querySelector('math[data-mw]') ?? (prev?.matches(WIKI_HIDDEN) ? prev.querySelector('math[data-mw]') : null))
+  if (!el) return null
+  let tex: unknown
+  try {
+    tex = (JSON.parse(el.getAttribute('data-mw') ?? '') as { body?: { extsrc?: unknown } } | null)?.body?.extsrc
+  } catch {
+    return null // 别的网站也可能写 data-mw，不是这种样子的不认
+  }
+  return typeof tex === 'string' && tex.trim() ? { tex: tex.trim(), display: el.getAttribute('display') === 'block' } : null
+}
+
+/** 克隆里把维基百科换上去的图拿掉，藏着的 <math> 放回来（整页剪藏、阅读视图先做） */
+export function restoreWikiMath(clone: Document) {
+  for (const box of Array.from(clone.querySelectorAll(WIKI_HIDDEN))) {
+    const math = box.querySelector('math')
+    if (!math) continue
+    if (box.nextElementSibling?.matches('mjx-container')) box.nextElementSibling.remove()
+    box.replaceWith(math)
+  }
+}
+
 /** 一个公式的源 TeX；读不到 TeX 时退回 MathML 的字 */
 export function texOf(root: Element): Tex | null {
+  const tex = sourceTex(root)
+  if (tex) return tex
+  const mml = root.matches('math') ? root : root.querySelector('math')
+  const text = (mml ?? root).textContent?.replace(/\s+/g, ' ').trim() ?? ''
+  return text ? { tex: text, display: isDisplay(root) || mml?.getAttribute('display') === 'block' } : null
+}
+
+const isDisplay = (root: Element) => root.getAttribute('display') === 'true' || root.getAttribute('data-cn-display') === '1' || root.classList.contains('katex-display') || root.classList.contains('MathJax_Display')
+
+/** 网页里写着的源 TeX；没有是 null */
+export function sourceTex(root: Element): Tex | null {
   const tagged = root.getAttribute('data-cn-tex') ?? root.getAttribute('data-latex')
-  const displayAttr = root.getAttribute('display') === 'true' || root.getAttribute('data-cn-display') === '1' || root.classList.contains('katex-display') || root.classList.contains('MathJax_Display')
+  const displayAttr = isDisplay(root)
   if (tagged) return { tex: tagged.trim(), display: displayAttr }
   if (root instanceof HTMLScriptElement) return { tex: (root.textContent ?? '').trim(), display: /mode=display/i.test(root.type) }
   const s = mj2Script(root)
   if (s) return { tex: (s.textContent ?? '').trim(), display: /mode=display/i.test(s.type) || root.classList.contains('MathJax_Display') }
   const ann = root.querySelector(TEX)
   if (ann?.textContent?.trim()) return { tex: ann.textContent.trim(), display: displayAttr || root.querySelector('math[display="block"]') !== null }
-  const mml = root.matches('math') ? root : root.querySelector('math')
-  const text = (mml ?? root).textContent?.replace(/\s+/g, ' ').trim() ?? ''
-  return text ? { tex: text, display: displayAttr || mml?.getAttribute('display') === 'block' } : null
+  return wikiTex(root)
 }
 
 /** Sphinx 的式号：公式外面那一层（div.math）里单独的 span.eqno，「(2.3.7)¶」读成「2.3.7」；没有是 null */
@@ -173,6 +210,7 @@ export function rangeToMd(range: Range, skipTr: boolean, flat = false): string {
 
 /** 整页剪藏的克隆里：公式换成写好 TeX 的小块（Turndown 的 cnTex 规则写成 $…$），看不见的页签拿掉 */
 export function prepareMath(live: Document, clone: Document) {
+  restoreWikiMath(clone)
   // 页签里没显示的那个：克隆里量不出样式，先在原网页上量好记下
   const hide: string[] = []
   live.querySelectorAll('pre, .mdl-tabs__panel, [role=tabpanel]').forEach((el, i) => {

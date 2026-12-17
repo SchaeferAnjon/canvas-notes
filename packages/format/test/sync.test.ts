@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyChanges, clockStamp, conflictCopyName, merge3, merge3Fine, reconcile, textChanges } from '../src'
+import { applyChanges, clockStamp, conflictCopyName, merge3, merge3Fine, reconcile, selectionAfter, textChanges } from '../src'
 
 // 规矩 2：正在编辑时外部改动进来，正在打的字不丢；冲突的那一版另存一份冲突副本。
 describe('外部改动不丢正在打的字', () => {
@@ -100,6 +100,33 @@ describe('textChanges：只动改了的地方', () => {
       for (let k = 1; k < cs.length; k++) expect(cs[k]!.from).toBeGreaterThanOrEqual(cs[k - 1]!.to)
     }
   }
+})
+
+describe('selectionAfter：合进别处写的字以后光标跟着自己那一行（task-5pgcm）', () => {
+  /** a 里 ‸ 是光标，换成 b 以后光标在哪（也用 ‸ 标出来） */
+  const go = (a: string, b: string) => {
+    const at = a.indexOf('‸')
+    const was = a.replace('‸', '')
+    const { from } = selectionAfter(was, textChanges(was, b), at)
+    return b.slice(0, from) + '‸' + b.slice(from)
+  }
+  it('新的一段插在光标停着的空行上：光标到它下面的空行，上面隔着一行', () => {
+    expect(go('甲\n\n‸\n', '甲\n\n> 引\n\n\n')).toBe('甲\n\n> 引\n\n‸\n')
+    expect(go('甲\n\n‸\n\n乙\n', '甲\n\n> 引\n\n\n\n乙\n')).toBe('甲\n\n> 引\n\n‸\n\n乙\n')
+  })
+  it('新的一段插在这一行前面：光标还在这一行开头；插在行尾后面：光标留在行尾', () => {
+    expect(go('甲\n\n‸乙\n', '甲\n\n> 引\n\n乙\n')).toBe('甲\n\n> 引\n\n‸乙\n')
+    expect(go('甲\n\n乙‸', '甲\n\n乙\n\n> 引')).toBe('甲\n\n乙‸\n\n> 引')
+  })
+  it('同一行里光标处插进几个字（另一格编辑器在打字）：光标留在前面', () => {
+    expect(go('甲‸乙\n', '甲丙乙\n')).toBe('甲‸丙乙\n')
+  })
+  it('选着字：还是选着那几个字，插在前后的都不算进去', () => {
+    const a = '甲\n\n乙乙\n\n丙\n'
+    const b = '甲\n\n> 引\n\n乙乙\n\n> 引\n\n丙\n'
+    const r = selectionAfter(a, textChanges(a, b), 3, 5)
+    expect(b.slice(r.from, r.to)).toBe('乙乙')
+  })
 })
 
 describe('merge3Fine：同一行两边改的不是同一处，按字合并', () => {

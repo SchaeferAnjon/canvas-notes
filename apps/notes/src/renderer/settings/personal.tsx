@@ -289,7 +289,7 @@ function MainPage(props: { snap: PersonalSnapshot; reload(): Promise<void>; onSu
             }}
           />
         </Row>
-        <Row id="memManage" desc={snap.memories.length ? t('{n} 条 · 最近一条：{when}', { n: snap.memories.length, when: lastMem?.date ? dayText(lastMem.date) : '' }) : t('还没有记忆')}>
+        <Row id="memManage" desc={snap.memories.length ? t('{n} 条 · 最近一条：{when}', { n: snap.memories.length, when: lastMem?.date ? dayText(lastMem.date) : '' }) : t('尚无记忆')}>
           <button type="button" className="sa-btn" data-testid="pz-mem-manage" onClick={() => props.onSub('memory')}>
             {t('管理')}
           </button>
@@ -773,7 +773,7 @@ function MemoryPage(props: { snap: PersonalSnapshot; reload(): Promise<void>; on
         {!shown.length && !adding && (
           <div className="sa-row info">
             <div className="sa-txt">
-              <div className="sa-ds">{q.trim() ? t('没有找到') : t('还没有记忆')}</div>
+              <div className="sa-ds">{q.trim() ? t('没有找到') : t('尚无记忆')}</div>
             </div>
           </div>
         )}

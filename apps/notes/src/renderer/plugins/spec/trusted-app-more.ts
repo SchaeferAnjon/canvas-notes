@@ -5,7 +5,6 @@
  */
 import type { AppContext, PluginLogo } from '@cn/plugin-api/app'
 import type { BelowCard, EditorDoc, TextRange } from '@cn/plugin-api'
-import { textChanges } from '@cn/format'
 import { Transaction } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { trAskText } from '../../../shared/tr-card'
@@ -59,7 +58,7 @@ function wrap(d: NoteDoc): EditorDoc {
       return d.path
     },
     get text() {
-      return d.text
+      return d.diskText
     },
     get readOnly() {
       return d.readOnly
@@ -71,9 +70,8 @@ function wrap(d: NoteDoc): EditorDoc {
       return r
     },
     sync(next) {
-      const before = d.text
-      if (next === before) return
-      d.view.dispatch({ changes: textChanges(before, next), annotations: Transaction.addToHistory.of(false), userEvent: 'input.sync' })
+      if (next === d.diskText) return
+      d.mergeIn(next, { annotations: Transaction.addToHistory.of(false), userEvent: 'input.sync' })
       dropStaleCaret(d.view)
     },
     save: () => d.save(),

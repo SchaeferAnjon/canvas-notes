@@ -5,7 +5,7 @@
  */
 import { blockHash } from '@cn/format'
 import { useSyncExternalStore } from 'react'
-import { errorTitle, langName, LANG_ZH, primary, type TrError } from '@cn/plugin-api/translate'
+import { errorTitle, langsLine as langsOf, type TrError } from '@cn/plugin-api/translate'
 import { translateBlocks, trSettings as settingsNow } from '../../plugins/services'
 
 export interface Tr {
@@ -58,15 +58,7 @@ export const hashOf = (text: string) => blockHash(text)
 export const trOf = (key: string) => src(key).tr
 
 /** 「英文 → 中文」：原文的语言按字认，译文是设置里的 */
-export function langsLine(sample: string): string {
-  const target = settingsNow().target
-  const t = langName(target)
-  const zhT = LANG_ZH[primary(target)] ?? t
-  const han = (sample.match(/[一-鿿]/g) ?? []).length
-  const latin = (sample.match(/[A-Za-z]/g) ?? []).length
-  const from = han > latin ? '中文' : latin ? '英文' : '原文'
-  return `${from} → ${zhT}`
-}
+export const langsLine = (sample: string): string => langsOf(sample, settingsNow().target)
 
 /** 正在翻的请求：同一段不重复要 */
 const inflight = new Map<string, Set<string>>()

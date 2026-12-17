@@ -3,6 +3,7 @@
 import type { Material } from './materials'
 import type { Mention } from '@cn/ai-chat/mentions'
 import type { AnswerUsed, Remembered } from '@cn/ai-chat/host'
+import type { AskChoice, AskRisk } from '@cn/ai-chat/ask'
 import type { ActLines, ActTally } from './ai-act'
 import type { AiCommitFailed, CommitInfo } from './api'
 import type { NoteTarget } from './ai-note'
@@ -63,21 +64,8 @@ export type AiLater =
   | { kind: 'start'; key: string; label: string; id: number; engine: EngineId }
   | { kind: 'end'; key: string; label: string; id: number; text: string; error?: string; commit?: CommitInfo; kinds?: Record<string, string> }
 
-/**
- * 要先问用户的那几下：网页上提交表单、登录、付款、上传文件；删除、整篇替换有手写、图片的笔记（task-7e7ls，agent/content-gate.ts）
- */
-export type WebRisk = 'submit' | 'login' | 'pay' | 'upload' | 'delete' | 'replace'
-/**
- * 要先问用户的那一下是什么：上面那几样，或者 AI 一轮要挪 6 样以上（move，task-6uzxt）；
- * 跟着这台电脑走时（task-yt3kj）Claude Code 自己的权限设置要问的那一步（tool），AI 问用户的选择题（question，AskUserQuestion）
- */
-export type AskRisk = WebRisk | 'move' | 'tool' | 'question'
-/** AI 问用户的一道选择题（AskUserQuestion）：题目、短标题、几个选项（选项的 label） */
-export interface AskChoice {
-  question: string
-  header?: string
-  options: string[]
-}
+/** 要先问用户的那几下、AI 问用户的选择题：类型在 @cn/ai-chat/ask（画布今日右栏也用，task-hamet） */
+export type { AskChoice, AskRisk, WebRisk } from '@cn/ai-chat/ask'
 
 export interface ToolStep {
   id: string

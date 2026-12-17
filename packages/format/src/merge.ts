@@ -150,6 +150,39 @@ function trim(c: TextChange, a: string): TextChange {
   return { from, to, insert }
 }
 
+/**
+ * 别处写的字（外部改动、另一格编辑器、同步来的划线）按 textChanges 合进 a 以后，选区 [from, to] 挪到哪：跟着它自己那一行走。
+ * 整行插在光标所在行的前面时，光标不能留在原来的位置：那里已经是新插进来的那一行，接着打的字会写进它里面
+ * （task-5pgcm：光标停在文末空行上，新划线正好插在这里，打的字进了引文中间，划线不再是原文）。
+ * 光标那一行是空行、上面紧挨着新插进来的字：下面还有空行就再往下一行，打的字不和它连成一段。
+ */
+export function selectionAfter(a: string, changes: TextChange[], from: number, to = from): { from: number; to: number } {
+  /** push：正好插在 pos 上的字，光标要不要到它后面 */
+  const map = (pos: number, push: (c: TextChange) => boolean) => {
+    let delta = 0
+    for (const c of changes) {
+      if (c.from > pos || (c.from === pos && !(c.to === pos && push(c)))) break
+      if (c.to > pos) return c.from + delta
+      delta += c.insert.length - (c.to - c.from)
+    }
+    return pos + delta
+  }
+  // 选着字：选中的还是原来那几个字，两头插进来的都不算进去（不然一打字把它们也换掉）
+  if (from < to) {
+    const start = map(from, () => true)
+    return { from: start, to: Math.max(start, map(to, () => false)) }
+  }
+  const lineStart = from === 0 || a[from - 1] === '\n'
+  const wholeLines = (c: TextChange) => lineStart && c.insert.endsWith('\n')
+  let at = map(from, wholeLines)
+  const pushed = changes.some((c) => c.from === from && c.to === from && wholeLines(c))
+  if (pushed && a.slice(from).split('\n', 1)[0] === '') {
+    const b = applyChanges(a, changes)
+    if (at > 1 && b[at - 2] !== '\n' && b[at] === '\n' && (b[at + 1] === '\n' || at + 1 === b.length)) at++
+  }
+  return { from: at, to: at }
+}
+
 export function applyChanges(a: string, changes: TextChange[]): string {
   let out = ''
   let pos = 0

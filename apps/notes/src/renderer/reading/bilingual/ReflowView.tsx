@@ -6,6 +6,7 @@
 import { Codicon } from '@cn/design'
 import { biKind, type BiKind, type PdfBlock, translatable } from '@cn/format'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { MathBlock } from '../math'
 import { hashOf, request, toggleOrig, useBi } from './store'
 import './bilingual.css'
 
@@ -17,6 +18,8 @@ export interface FlowBlock {
   crop?: () => Promise<string>
   /** 定死是公式 / 图（网页里抽出来的公式、代码、表格），不按字猜 */
   fixed?: 'formula' | 'figure'
+  /** 公式的 LaTeX 原文（网页上没有图）：照文档里的公式排 */
+  tex?: string
 }
 
 export const kindOf = (b: FlowBlock): BiKind => b.fixed ?? biKind(b)
@@ -126,7 +129,7 @@ function TrLine({ tr }: { tr: { state: string; text?: string; error?: string } |
   )
 }
 
-/** 公式、图：网页上的原图（看得到才取） */
+/** 公式、图：网页上的原图（看得到才取）；网页上没有图的公式照 LaTeX 排 */
 function CropBlock({ b, kind, show }: { b: FlowBlock; kind: BiKind; show: boolean }) {
   const [url, setUrl] = useState<string | null>(null)
   const [err, setErr] = useState(false)
@@ -143,7 +146,7 @@ function CropBlock({ b, kind, show }: { b: FlowBlock; kind: BiKind; show: boolea
   }, [show, url, b])
   return (
     <figure className={'fc ' + kind} data-block={b.id}>
-      <div className={'fci' + (b.crop ? '' : ' raw')}>{!b.crop ? <pre>{b.text}</pre> : url ? <img src={url} alt={kind === 'formula' ? '公式' : '图'} /> : err ? <span>这块没裁出来</span> : <span className="ph" />}</div>
+      <div className={'fci' + (b.crop ? '' : ' raw')}>{!b.crop && b.tex ? <MathBlock latex={b.tex} /> : !b.crop ? <pre>{b.text}</pre> : url ? <img src={url} alt={kind === 'formula' ? '公式' : '图'} /> : err ? <span>这块没裁出来</span> : <span className="ph" />}</div>
       <figcaption>{b.fixed ? '公式、代码和图不翻译' : '公式和图不翻译，照原页裁下来'}</figcaption>
     </figure>
   )

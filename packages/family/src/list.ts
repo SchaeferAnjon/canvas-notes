@@ -22,7 +22,7 @@ export const BUILTIN: FamilyList = {
     {
       id: 'canvas-today',
       name: { zh: '画布今日', en: 'Canvas Today' },
-      one: { zh: '笔记中的「- [ ]」即待办：今天、日历、四象限视图，按时在 Mac 上提醒。', en: 'A task is a “- [ ]” line in your notes: today, calendar, four quadrants, and reminders on your Mac.' },
+      one: { zh: '笔记中的「- [ ]」即待办：今天、日历、四象限视图，按时提醒。', en: 'A task is a “- [ ]” line in your notes: today, calendar, four quadrants, and timely reminders.' },
       icon: 'canvas-today.png',
       download: 'https://canvas-note.us-cloud.uk/#today',
       mac: { bundleIds: ['com.jiazonghan.canvastoday'], scheme: 'canvas-today' },

@@ -19,6 +19,7 @@ import { checkAsk, type MobileAsk } from './prompt'
 import type { FullNo } from './danger'
 import type { SubAgent } from '@cn/ai-engines/shared'
 import { createInbox, type HostInbox } from '@cn/ai-engines/inbox'
+import type { AskChoice } from '@cn/ai-chat/ask'
 import type { AnswerUsed } from '@cn/ai-chat/host'
 import {
   b64u,
@@ -78,6 +79,10 @@ export interface StepOut {
   status: 'run' | 'ok' | 'err' | 'ask'
   detail?: string
   yes?: string
+  /** 改一篇笔记的那一步：改的是哪一篇（库里的路径） */
+  path?: string
+  /** AI 问用户的选择题（这一步没做，等用户下一句回） */
+  choices?: AskChoice[]
 }
 
 /** 答一问时能往手机那边送的东西 */

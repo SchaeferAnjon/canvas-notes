@@ -1,0 +1,18 @@
+/* AI 问的选择题（AskUserQuestion，task-yt3kj）：每个选项一颗快捷回复样子的按钮（.cn-ab-reply，answer-bar.css），几道题各一行 */
+.ai-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0 2px;
+}
+.ai-choice-q {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.ai-choice-h {
+  font-size: 12px;
+  color: var(--t2, var(--text-2));
+  margin-right: 2px;
+}

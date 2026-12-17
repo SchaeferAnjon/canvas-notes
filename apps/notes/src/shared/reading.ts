@@ -428,12 +428,12 @@ export interface CnReadingApi extends CnAiNoteApi {
   commit(paths: string[], message: string): Promise<CommitInfo | null>
 }
 
-/** 网页阅读视图存成双语笔记：每块字带译文，公式和图是网页上的图的网址 */
+/** 网页阅读视图存成双语笔记：每块字带译文，公式和图是网页上的图的网址，网页上没有图的公式是 LaTeX 原文 */
 export interface BilingualSaveRequest {
   web: { url: string; title: string }
   langs?: string
   pages: {
-    blocks: ({ kind: 'heading' | 'text'; text: string; tr: string | null } | { kind: 'formula' | 'figure'; url: string })[]
+    blocks: ({ kind: 'heading' | 'text'; text: string; tr: string | null } | { kind: 'formula' | 'figure'; url: string } | { kind: 'formula'; tex: string })[]
   }[]
 }
 

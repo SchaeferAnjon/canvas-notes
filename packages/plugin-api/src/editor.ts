@@ -23,14 +23,14 @@ export interface BelowCard {
 /** 一篇开着的文档 */
 export interface EditorDoc {
   readonly path: string
-  /** 现在编辑器里的字（可能还没存盘） */
+  /** 现在编辑器里要存盘的字（可能还没存）；文末只在屏上的空行不算 */
   readonly text: string
   readonly readOnly: boolean
   /** 编辑器有没有焦点 */
   focused(): boolean
   /** 在光标处插一段（插成单独一块）；focus: false 不抢焦点、光标留在原处 */
   insertAtCursor(md: string, opts?: { focus?: boolean }): TextRange
-  /** 整篇换成 next：只改不同的那几处，不进撤销（后台同步来的），光标和正在打的字不动 */
+  /** 整篇换成 next：只改不同的那几处，不进撤销（后台同步来的），光标跟着它自己那一行、不落进新插进来的字里 */
   sync(next: string): void
   /** 存盘 */
   save(): Promise<void>

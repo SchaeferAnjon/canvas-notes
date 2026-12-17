@@ -18,6 +18,11 @@ export * from './turns'
 export * from './used'
 // 回答下面那排、收不收改动
 export * from './answer-bar'
+// AI 停下来等用户：选择题的选项、拒绝 · 允许（画布笔记、画布今日右栏）
+export * from './ask'
+export * from './ask-bar'
+// 问框正上方一条提示：配置已更改 · 新对话起生效
+export * from './info-bar'
 // 旁支：选中一句的小框、就地展开的那一块、挂在哪、名字、问过那句的虚线和小标
 export * from './side/AskBox'
 export * from './side/SideInline'

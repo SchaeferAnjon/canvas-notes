@@ -5,7 +5,8 @@
 //   update 跑「更新」时：{ to: 新版本, then: 换完以后改哪些字段, fail: 失败时的原话 }；missing 没有了的 app-server 方法（codex）
 //   loggedIn: false 演没登录（claude，首次问AI引导登录）：-p 照 2.1.332 的原话回「Not logged in · Please run /login」，
 //   auth status 报 loggedIn false；auth login 照真的调 $BROWSER 开授权页，loginMs 后（默认 300）记成登好了；loginFail 登录失败的原话
-// 每次被调都在 <家>.log 里记一行参数（测试看软件真跑了什么）。
+// 每次被调都在 <家>.log 里记一行参数（测试看软件真跑了什么）；claude 收到的每一问的全文记在 claude.said.log（一行一个 JSON 字符串），
+// 点头以后真做了的那一步记在 claude.done.log（task-hamet：点「拒绝」时这里不该多一行）。
 import { spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
@@ -151,11 +152,15 @@ function claude() {
   // 跟着这台电脑走（task-yt3kj）：要用户点头的那一步、问用户的选择题，照真的 Claude Code 交给 --permission-prompt-tool 那个 MCP 工具，
   // 照它回的 allow / deny 做或不做（工具结果出错时带上它给的原因）
   let permSeq = 0
+  const QS = [
+    { question: '课件做几格？', header: '格数', options: [{ label: '6 格', description: '' }, { label: '9 格', description: '' }], multiSelect: false },
+    { question: '讲到多深？', header: '深度', options: [{ label: '只讲用法', description: '' }, { label: '连公式一起讲', description: '' }], multiSelect: false },
+  ]
   const permAsk = async (text, uuid) => {
     const id = `perm-${process.pid}-${++permSeq}`
-    const question = /问我选一个/.test(text)
+    const question = /问我选一个|问我两道题/.test(text)
     const tool = question ? 'AskUserQuestion' : 'Bash'
-    const input = question ? { questions: [{ question: '课件做几格？', header: '格数', options: [{ label: '6 格', description: '' }, { label: '9 格', description: '' }], multiSelect: false }] } : { command: 'git push origin main', description: '推送到课程仓库' }
+    const input = question ? { questions: /问我两道题/.test(text) ? QS : QS.slice(0, 1) } : { command: 'git push origin main', description: '推送到课程仓库' }
     const name = flagOf('--permission-prompt-tool').replace(/^mcp__canvas__/, '')
     let verdict = { behavior: 'deny', message: '没问成' }
     try {
@@ -168,6 +173,7 @@ function claude() {
     out({ type: 'system', subtype: 'init', session_id: session, model })
     out({ type: 'assistant', session_id: session, parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id, name: tool, input }] } })
     const ok = verdict.behavior === 'allow'
+    if (ok && !question && dir) appendFileSync(join(dir, 'claude.done.log'), `${input.command}\n`)
     out({ type: 'user', session_id: session, parent_tool_use_id: null, message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: !ok, content: ok ? '已推送' : verdict.message }] } })
     const said = question ? (ok ? '好。' : '题目在右栏，你选一个。') : ok ? '推送好了。' : '要推送到课程仓库吗？'
     out({ type: 'assistant', session_id: session, message: { content: [{ type: 'text', text: said }] } })
@@ -188,7 +194,8 @@ function claude() {
       else if (m.type === 'user') {
         const c = m.message?.content
         const text = typeof c === 'string' ? c : (c ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('')
-        if (/推送到课程仓库|问我选一个|用户说：\n允许\n/.test(text) && flagOf('--permission-prompt-tool')) void permAsk(/用户说：\n允许\n/.test(text) ? '推送到课程仓库' : text, m.uuid)
+        if (dir) appendFileSync(join(dir, 'claude.said.log'), JSON.stringify(text) + '\n')
+        if (/推送到课程仓库|问我选一个|问我两道题|用户说：\n允许\n/.test(text) && flagOf('--permission-prompt-tool')) void permAsk(/用户说：\n允许\n/.test(text) ? '推送到课程仓库' : text, m.uuid)
         else if (/命令：起草技能/.test(text) || (!agents.spawn(text, m.uuid, process.cwd()) && !agents.hang(text, m.uuid))) answer(text, m.uuid)
       }
     })

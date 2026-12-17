@@ -18,6 +18,7 @@
  *   旧回答挪不到新一问上）。签名钥匙、请求钥匙、回答钥匙都从设备钥匙用 HKDF 分出来。
  *   时间差两分钟以上、nonce 五分钟内用过、签名不对、设备没配对过：一律 401，不说是哪一样不对。
  */
+import type { AskChoice } from '@cn/ai-chat/ask'
 import type { AnswerUsed } from '@cn/ai-chat/host'
 import type { SubAgent } from '@cn/ai-engines/shared'
 import { createCipheriv, createDecipheriv, createHash, createHmac, createPrivateKey, createPublicKey, diffieHellman, generateKeyPairSync, hkdfSync, type KeyObject, randomBytes, timingSafeEqual } from 'node:crypto'
@@ -196,9 +197,12 @@ export type Frame =
   | { t: 'text'; i: number; d: string }
   /**
    * 全能模式的一步（和 Mac 右栏的步骤行同一个说法）：run 在做、ok 做完、err 没做成（detail 是原因）、ask 在等手机点头（yes 是「可以，删除」那颗的字）。
-   * 同一个 id 的后一帧换掉前一帧
+   * 同一个 id 的后一帧换掉前一帧。
+   * path（task-ivhmb）：改一篇笔记的那一步改的是哪一篇（库里的路径），手机点这一行打开它。
+   * choices（task-ivhmb）：AI 问用户的选择题（AskUserQuestion，status 是 ask、没有 yes），每个选项手机画一颗按钮，点了等于回一句；
+   * 旧的 Mac 都不带（手机照旧只写步骤行），旧的手机不认、当没有
    */
-  | { t: 'step'; i: number; id: string; label: string; code?: string; status: 'run' | 'ok' | 'err' | 'ask'; detail?: string; yes?: string }
+  | { t: 'step'; i: number; id: string; label: string; code?: string; status: 'run' | 'ok' | 'err' | 'ask'; detail?: string; yes?: string; path?: string; choices?: AskChoice[] }
   /**
    * 这一轮改了的库里文件、提交成的那一次（撤回就是撤这一次）；提交没成时 failed 是原因。
    * pushed：Mac 已经把这一次推上远程了（iPad 收到马上拉一次）；false 是没推成（没远程、没网），照旧等下一次同步（task-urq7b）

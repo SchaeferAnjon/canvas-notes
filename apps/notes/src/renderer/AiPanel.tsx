@@ -14,6 +14,9 @@ import { fillReply } from '../shared/replies'
 import { withoutVizMark } from '../shared/reading'
 import { ownUsed } from '../shared/personal'
 import { type AbMenuItem, ChangeBar, UndoButton } from '@cn/ai-chat/answer-bar'
+import { askOf } from '@cn/ai-chat/ask'
+import { AskBar } from '@cn/ai-chat/ask-bar'
+import { ConfigChanged, InfoBar, useConfigChanged } from '@cn/ai-chat/info-bar'
 import { jumpDone, jumpToChat, useChatJump } from '@cn/ai-chat/chat-jump'
 import { newMsgId } from './msg-id'
 import { feedDone, setDraft, useFeed } from './ai-web-stay'
@@ -290,21 +293,7 @@ export function AiPanel(props: AiPanelProps) {
   const engines = cp.engines
   // 这段对话开的时候以后，这台电脑上这一家（Claude Code、Codex、Gemini、OpenCode）的配置（规矩、库规则、技能、子 Agent、设置、MCP）改了哪几个（task-yt3kj）：
   // 换段对话、答完一问、窗口回到前台时问一次，开着时每 15 秒问一次（主进程只 stat 文件）。关掉的那一次改动不再提示，又改了再出
-  const [cfgFiles, setCfgFiles] = useState<string[]>([])
-  const [cfgSeen, setCfgSeen] = useState('')
-  useEffect(() => {
-    let live = true
-    const check = () => void window.cn.aiCfgChanged({ key: place.key, label: place.label }, engine).then((f) => live && setCfgFiles(f), () => undefined)
-    check()
-    const id = setInterval(check, 15_000)
-    window.addEventListener('focus', check)
-    return () => {
-      live = false
-      clearInterval(id)
-      window.removeEventListener('focus', check)
-    }
-  }, [place.key, place.label, running, engine])
-  const cfgNote = cfgFiles.length > 0 && cfgFiles.join('\n') !== cfgSeen
+  const cfg = useConfigChanged(() => window.cn.aiCfgChanged({ key: place.key, label: place.label }, engine), [place.key, place.label, running, engine])
   // 升级时把存着的「Opus 5.5 · High」改成了「默认」（task-yt3kj）：问框上方提示一次，能撤销；关了、发出第一问以后不再出
   const [modelNote, setModelNote] = useState(false)
   useEffect(() => {
@@ -1423,35 +1412,13 @@ export function AiPanel(props: AiPanelProps) {
   }
 
   /**
-   * AI 停下等用户点头（网页上提交、登录、付款、上传；删除、整篇替换有手写、图片的笔记，task-7e7ls；一轮挪 6 样以上，task-6uzxt；偏好「等点头给两颗按钮」）：最后那条回答下面那排换成「不要 · 可以，上传」，
-   * 点了等于回一句（「可以，…」AI 接着做那一步，「不要」AI 不做、说一声）；自己打字回照旧。用户回过话、正在答时不出
+   * AI 停下等用户点头（网页上提交、登录、付款、上传；删除、整篇替换有手写、图片的笔记，task-7e7ls；一轮挪 6 样以上，task-6uzxt；偏好「等点头给两颗按钮」）：最后那条回答下面那排换成「拒绝 · 允许上传」，
+   * AI 问的选择题换成几颗选项（@cn/ai-chat 的 AskBar，画布今日右栏同一份）。点了等于回一句（「允许…」AI 接着做那一步，「拒绝」AI 不做、说一声）；自己打字回照旧。用户回过话、正在答时不出
    */
   function askBar(m: C.Msg, i: number) {
     if (i !== msgs.length - 1 || m.pending || m.live || running !== null) return null
-    const asked = m.steps?.findLast((s) => s.status === 'ask')
-    const risk = asked?.risk
-    if (!risk) return null
-    // AI 问的选择题（AskUserQuestion，跟着这台电脑走，task-yt3kj）：每个选项一颗按钮，样子照回答下面的快捷回复；点了等于回一句
-    if (risk === 'question') {
-      const qs = asked.choices ?? []
-      return (
-        <div className="ai-choices" data-testid="ai-ask-choices">
-          {qs.map((q, qi) => (
-            <div key={qi} className="ai-choice-q" role="group" aria-label={q.header ?? q.question}>
-              {qs.length > 1 && <span className="ai-choice-h">{q.header ?? q.question}</span>}
-              {q.options.map((o) => (
-                <button key={o} type="button" className="cn-ab-btn cn-ab-reply" data-testid="ai-choice" onClick={() => void run(qs.length > 1 ? `${q.header ?? q.question}：${o}` : o)}>
-                  {o}
-                </button>
-              ))}
-            </div>
-          ))}
-        </div>
-      )
-    }
-    const yes = { submit: t('允许提交'), login: t('允许登录'), pay: t('允许付款'), upload: t('允许上传'), delete: t('允许删除'), replace: t('允许替换'), move: t('允许移动'), tool: t('允许') }[risk]
-    const no = t('拒绝', { ctx: '等点头' })
-    return <ChangeBar testId="ai-ask-bar" solid reject={{ label: no, onClick: () => void run(no) }} accept={{ label: yes, onClick: () => void run(yes) }} />
+    const ask = askOf(m.steps)
+    return ask && <AskBar ask={ask} onAnswer={(text) => void run(text)} />
   }
 
   /** Claude Code 没登录、没装、装了运行不了（首次问AI引导登录）的那一轮：回答处换成引导卡 */
@@ -2073,7 +2040,7 @@ export function AiPanel(props: AiPanelProps) {
         onStop={stop}
         // 输入框正上方：这段对话派出去的子 Agent（task-wejy8）；没有就不出。重新运行：照原来的话再问主 Agent 一次（答着时排队）
         agents={
-          ((cfgNote || modelNote) && !openSide) || (agents.length > 0 && !openSide) ? (
+          ((cfg.files.length > 0 || modelNote) && !openSide) || (agents.length > 0 && !openSide) ? (
             <>
             {modelNote && !openSide && (
               <InfoBar
@@ -2084,17 +2051,7 @@ export function AiPanel(props: AiPanelProps) {
                 closeId="ai-model-close"
               />
             )}
-            {cfgNote && !openSide && (
-              <InfoBar
-                testId="ai-cfg-changed"
-                title={cfgFiles.join('\n')}
-                text={t('配置已更改')}
-                lead={t('新对话起生效')}
-                act={{ label: t('新对话'), testId: 'ai-cfg-new', disabled: running !== null, onClick: newChat }}
-                onClose={() => setCfgSeen(cfgFiles.join('\n'))}
-                closeId="ai-cfg-close"
-              />
-            )}
+            {cfg.files.length > 0 && !openSide && <ConfigChanged files={cfg.files} busy={running !== null} onNew={newChat} onClose={cfg.close} />}
             {agents.length > 0 && !openSide && (
             <SubAgentBar
               agents={agents}
@@ -2194,34 +2151,3 @@ function hostOf(url: string) {
 }
 
 const errText = (e: unknown) => String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
-
-/**
- * 问框正上方一条提示（样子同子 Agent 那一条）：「配置已更改 · 新对话起生效」、升级后「模型已改为跟随 Claude Code 设置」（task-yt3kj）。
- * 前面信息图标和字，右边一个动作、一个关闭
- */
-function InfoBar(p: { testId: string; title?: string; text: string; lead?: string; act: { label: string; testId: string; disabled?: boolean; onClick(): void }; onClose(): void; closeId: string }) {
-  return (
-    <div className="sagents cfg-note" data-testid={p.testId} data-state="info" {...(p.title ? { title: p.title } : {})}>
-      <div className="sag-head">
-        <span className="sag-sum">
-          <Codicon name="info" size={12} />
-          <span className="sag-hd">{p.text}</span>
-          {p.lead && (
-            <>
-              <span className="sag-dot" aria-hidden="true">
-                ·
-              </span>
-              <span className="sag-lead">{p.lead}</span>
-            </>
-          )}
-        </span>
-        <button className="sag-act" data-testid={p.act.testId} disabled={p.act.disabled} onClick={p.act.onClick}>
-          {p.act.label}
-        </button>
-        <button className="sag-ib" data-testid={p.closeId} aria-label={t('关闭')} data-tip={t('关闭')} onClick={p.onClose}>
-          <Codicon name="close" size={12} />
-        </button>
-      </div>
-    </div>
-  )
-}

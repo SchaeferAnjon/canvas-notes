@@ -1,5 +1,7 @@
 // 测试模式最先载入：CN_E2E_NOW 换的钟要在别的模块取「现在」之前换好（test-mode.ts）
 import { clockArgs, E2E, guardScreen, quitLog } from './test-mode'
+// Intel 包靠 Rosetta 转译跑时让 V8 少编机器码：越早越好，排在别的模块前面
+import './rosetta'
 import { app, autoUpdater as nativeUpdater, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeTheme, session, shell, systemPreferences } from 'electron'
 import { registerFeedsWidget } from './feeds-widget'
 import { execFileSync } from 'node:child_process'
