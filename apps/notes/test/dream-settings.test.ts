@@ -26,7 +26,7 @@ describe('梦游的设置', () => {
       gapHours: 20,
       waitReport: true,
       // task-k0v8u：检查冲突默认开，一晚最多 5 件
-      steps: { file: true, rename: true, link: true, week: true, viz: true, attach: true, dup: true, video: true, broken: true, clash: true },
+      steps: { file: true, rename: true, link: true, week: true, viz: true, attach: true, dup: true, video: true, broken: true, clash: true, skill: true },
       linkMax: 30,
       vizMax: 3,
       dupMax: 20,

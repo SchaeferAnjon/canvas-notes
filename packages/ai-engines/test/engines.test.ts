@@ -393,7 +393,8 @@ describe('全能模式三家每一步过 beforeTool', () => {
   }
 
   it('Gemini：给了 beforeTool 起 --approval-mode default（不带策略文件），每一步来问；不让的 reject、真没做；不给照旧 yolo、不问', async () => {
-    expect(geminiArgs('ask', 'p')).toEqual(['--acp', '--approval-mode', 'default', '--allowed-mcp-server-names', 'canvas'])
+    // 画布笔记 AI 对话的全能模式跟着这台电脑走（task-yt3kj）：用户自己配的 MCP 照接，不再只许 canvas
+    expect(geminiArgs('ask', 'p')).toEqual(['--acp', '--approval-mode', 'default'])
     expect(acpMode({ omni: true, beforeTool: async () => null })).toBe('ask')
     expect(acpMode({ omni: true })).toBe('omni')
     expect(acpMode({ omni: false, beforeTool: async () => null })).toBe('locked')

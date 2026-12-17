@@ -44,6 +44,11 @@ test('读 PDF 拖选：拖到段尾空白、标题上方空白、页面外，只
     await openUrl(run, `canvas-notes://open?file=${encodeURIComponent('论文/样本.pdf')}&page=2`)
     await expect(page2(page).locator('canvas[data-ready="1"]')).toBeAttached({ timeout: 15_000 })
     await expect.poll(() => page2(page).locator('.textLayer').textContent(), { timeout: 15_000 }).toContain('Between two refreshes')
+    // 带 page=2 打开：软件平滑滚到第 2 页（页面上沿停在离视口顶 80 处，约半秒）。等它滚到再动手，不然字层先画好时，
+    // 下面 scrollIntoView 刚滚好的位置被这段还没滚完的动画接着滚走，按下去的地方落到窗口外，一个字也没选上（task-v48ke）
+    await expect
+      .poll(() => page2(page).evaluate((el) => Math.round(el.getBoundingClientRect().top - el.closest('.pdfv')!.getBoundingClientRect().top)))
+      .toBe(80)
 
     const cases: { name: string; from: string; end: string; to: (g: Awaited<ReturnType<typeof geo>>) => { x: number; y: number } }[] = [
       // 段尾那一行「and raise when it runs low.」右边 60 像素（还在左栏里）

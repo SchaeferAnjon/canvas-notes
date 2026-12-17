@@ -123,6 +123,8 @@ export interface AppActions {
   absPath(rel: string): string
   /** 中间开「最近删掉的」（目录树最底下那一行，task-5yp97） */
   openTrash(): void
+  /** 对比标签「恢复此版本」（task-uqgdc）：确认后这一个文件换成那次提交后的样子，提示「已恢复」带撤销；历史里那次标出来 */
+  restoreVersion(hash: string, path: string): Promise<void>
 }
 
 let current: AppActions | null = null

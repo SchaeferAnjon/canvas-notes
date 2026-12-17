@@ -717,6 +717,25 @@ export function fakeEngine(id: EngineId): Engine {
         }
         return { text, session: `fake-${id}` }
       }
+      // 照技能做的一轮（task-1n6dq 第二期，shared/skills.ts 的 skillTurnPrompt）：「补充：」里是库里的笔记工具那句就照做（做出一份文件），
+      // 回答说清对象是哪一篇（测右键「使用技能」交的是那一篇）
+      const skillTurn = /^照技能「([^」]+)」做这件事/.exec(said)
+      if (skillTurn) {
+        const on = /\n对象：《([^》]+)》/.exec(said)?.[1]
+        const extra = /\n补充：([\s\S]*)$/.exec(said)?.[1]?.trim() ?? ''
+        const did = extra ? await vaultCommand(extra, call).catch((e: Error) => `没做成：${e.message}`) : null
+        await say(`照技能「${skillTurn[1]}」做好了${on ? `，对象《${on}》` : ''}${did ? `：${did}` : ''}。`)
+        return { text, session: `fake-${id}` }
+      }
+      // AI 自己调了技能（Claude Code 的 Skill 那一步）：「自己用技能「lab-courseware」…」
+      const selfSkill = /^自己用技能「([^」]+)」/.exec(said)
+      if (selfSkill) {
+        r.onStep?.({ id: 'sk1', tool: 'Skill', input: { skill: selfSkill[1] }, status: 'run' })
+        r.onStep?.({ id: 'sk1', tool: 'Skill', input: { skill: selfSkill[1] }, status: 'ok' })
+        const did = await vaultCommand(said.replace(/^自己用技能「[^」]+」[，,]?/, ''), call).catch((e: Error) => `没做成：${e.message}`)
+        await say(`用技能「${selfSkill[1]}」做好了${did ? `：${did}` : ''}。`)
+        return { text, session: `fake-${id}` }
+      }
       let toAsk: [string, Record<string, unknown>] | null = null
       const did = await vaultCommand(said, async (name, args) => {
         const out = await call(name, args)

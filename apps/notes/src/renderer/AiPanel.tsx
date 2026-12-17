@@ -5,7 +5,7 @@ import { Codicon, type CodiconName } from '@cn/design'
 import { onMessageMenu } from './ctx/message-menu'
 import { app } from './ctx/actions'
 import { fmValue, hasOldLayout, isMindmap, resetLayout, splitDoc } from '@cn/format'
-import { type CiteScope, touchedOf, useCiteSig } from './cite-names'
+import { type CiteScope, touchedOf, useCiteWatch } from './cite-names'
 import { Markdown } from './md-render'
 import { AnswerRow } from './answer-row'
 import { UserMsgActs } from './replies/save-reply'
@@ -56,7 +56,8 @@ import { midSendable, midsDone, withMids } from '@cn/ai-chat/mid'
 import { canInterject, canInterjectImages } from '@cn/ai-engines/shared'
 import { chatSideSteer, chatSideWays, steerCan, steerInto, takePending } from './ai-steer'
 import { useAgents } from './ai-agents'
-import { applyMarks, flashMark, groupMark, type Mark, sideGroups } from '@cn/ai-chat/side/marks'
+import { flashMark, groupMark, type Mark, sideGroups } from '@cn/ai-chat/side/marks'
+import { Marked } from '@cn/ai-chat/side/marked'
 import * as C from './ai-chats'
 import { folderCount, HANDS, type Place, seenOf } from './ai-place'
 import * as R from './reading/store'
@@ -122,6 +123,9 @@ import { NoteTip, TargetMenu } from './ai-note-target'
 import { anchorOf, type PopAnchor } from './pop-place'
 import { ipcOn } from './crash/ipc'
 import { focusSoon } from './focus-hold'
+import { defaultSkillOf, useFolderSkills, useSkillAsk } from './skill-use/store'
+import { FeedbackCard, SkillEditCard } from './skill-use/improve'
+import { improvePrompt, type MsgSkill, parseImprove, type SkillEdit, type SkillHow, skillTag } from '../shared/skill-use'
 
 type Msg = C.Msg
 type Action = NonNullable<Msg['actions']>[number]
@@ -248,7 +252,7 @@ export function AiPanel(props: AiPanelProps) {
   useEffect(() => {
     if (running !== null || !asks.length || C.busyAt(place.key)) return
     const a = C.takeAsk(place.key)
-    if (a) void run(a.text, a.mats)
+    if (a) void run(a.text, a.mats, { queued: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [running, asks.length, place.key])
   /** 排着队时「去看看」去的那一段：最早开始答的 */
@@ -284,6 +288,32 @@ export function AiPanel(props: AiPanelProps) {
   }, [cp.none])
   const engine = cp.pick.engine
   const engines = cp.engines
+  // 这段对话开的时候以后，这台电脑上这一家（Claude Code、Codex、Gemini、OpenCode）的配置（规矩、库规则、技能、子 Agent、设置、MCP）改了哪几个（task-yt3kj）：
+  // 换段对话、答完一问、窗口回到前台时问一次，开着时每 15 秒问一次（主进程只 stat 文件）。关掉的那一次改动不再提示，又改了再出
+  const [cfgFiles, setCfgFiles] = useState<string[]>([])
+  const [cfgSeen, setCfgSeen] = useState('')
+  useEffect(() => {
+    let live = true
+    const check = () => void window.cn.aiCfgChanged({ key: place.key, label: place.label }, engine).then((f) => live && setCfgFiles(f), () => undefined)
+    check()
+    const id = setInterval(check, 15_000)
+    window.addEventListener('focus', check)
+    return () => {
+      live = false
+      clearInterval(id)
+      window.removeEventListener('focus', check)
+    }
+  }, [place.key, place.label, running, engine])
+  const cfgNote = cfgFiles.length > 0 && cfgFiles.join('\n') !== cfgSeen
+  // 升级时把存着的「Opus 5.5 · High」改成了「默认」（task-yt3kj）：问框上方提示一次，能撤销；关了、发出第一问以后不再出
+  const [modelNote, setModelNote] = useState(false)
+  useEffect(() => {
+    let live = true
+    void window.cn.aiModelNotice().then((v) => live && setModelNote(v), () => undefined)
+    return () => {
+      live = false
+    }
+  }, [running])
   /**
    * 这段对话里 @ 点名过的文档（发出去以后一直在「看得到」里、每一轮都交给 AI，开新对话清掉）；
    * 输入框里还没发的那几颗胶囊在 c.mentions。轮里读 ref：发出去的那一刻 state 还没画到
@@ -525,6 +555,29 @@ export function AiPanel(props: AiPanelProps) {
     if (feed.ask) showNote(t('已放入输入框，按 ↵ 提问'))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [feed?.seq, place.key, loaded, props.hidden])
+  // 文件树右键「使用技能 ›」（task-1n6dq 第二期）：问框里放好「/技能 @这一篇」，等回车；交给命令跑的技能先打开那一篇
+  const skAsk = useSkillAsk()
+  const skAskSeq = useRef(0)
+  useEffect(() => {
+    if (!skAsk || skAsk.seq === skAskSeq.current || !loaded) return
+    skAskSeq.current = skAsk.seq
+    const cmd = mine.find((m) => m.skill && m.name === skAsk.name)
+    if (cmd?.skill?.run === 'cmd') {
+      props.onOpen(skAsk.path)
+      c.setText(`/${skAsk.name} `)
+      return
+    }
+    const head = `/${skAsk.name} @`
+    const name = skAsk.path.split('/').pop()!
+    const m = atItems('').find((x) => x.path === skAsk.path) ?? {
+      path: skAsk.path,
+      title: name.replace(/\.(md|pdf|html?)$/i, ''),
+      kind: /\.pdf$/i.test(name) ? ('pdf' as const) : /\.html?$/i.test(name) ? ('html' as const) : ('doc' as const),
+    }
+    c.setText(head)
+    c.mention({ path: m.path, title: m.title, kind: m.kind }, head.length - 1, head.length)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [skAsk?.seq, loaded])
   const ranSeq = useRef(0)
   useEffect(() => {
     const a = props.autoRun
@@ -548,6 +601,9 @@ export function AiPanel(props: AiPanelProps) {
   const webCtx: Ctx | null = props.webOpen && props.webUrl ? (videoOfPage(props.webUrl) ? 'video' : 'web') : null
   const pageCtx: Ctx = notePath ? (isBoard ? 'board' : props.digest ? 'book' : 'doc') : folder !== null ? 'folder' : 'none'
   const { mine, slash: slashCfg } = useAiCmds()
+  // 这个文件夹的默认技能（task-1n6dq 第二期）：/ 菜单排第一；没开文档时照「关联的文件夹」那一页
+  useFolderSkills()
+  const folderSkill = defaultSkillOf(notePath ?? (folder ? `${folder}/x` : null))
   /** 自己的命令里在这里能用、没藏起的（输入框上面那排小按钮竖线后面那几颗） */
   const mineHere = mine.filter((m) => !slashCfg.hidden.includes(m.id) && whereCtx(m.where).some((x) => x === pageCtx || x === webCtx))
   const sl = useSlash({
@@ -559,6 +615,7 @@ export function AiPanel(props: AiPanelProps) {
     onClose: () => setInput(''),
     onEdit: (cmd) => openCmdEditor({ kind: 'edit', cmd, who: cp.label, engine, pick: { engine, ...cp.req } }),
     onCopy: (builtin) => openCmdEditor({ kind: 'copy', builtin, who: cp.label, engine, pick: { engine, ...cp.req } }),
+    def: folderSkill?.slug ?? null,
   })
   /**
    * @ 候选（@文档胶囊）：各处同一份（at-items.ts）；这段对话里已经点过的不再列。/ 菜单开着时没有
@@ -833,7 +890,9 @@ export function AiPanel(props: AiPanelProps) {
   }
 
   /** mats：这一句带的材料（输入框顶上那一排，多段引用方向 B）；「再问一次」这些只带字 */
-  async function run(raw: string, mats: Material[] = [], o: { ready?: boolean } = {}) {
+  async function run(raw: string, mats: Material[] = [], o: { ready?: boolean; queued?: boolean } = {}) {
+    // 排着的那句自己轮到（queued）：输入框里正打着的下一句留着（以前一起清掉，task-v48ke）
+    const wipe = () => void (o.queued || setInput(''))
     // 只贴了图、字里除了编号没别的字：问「这张图讲的是什么」（同读 PDF，CN-24）
     const text = sendText(raw, mats)
     if ((!text && !mats.length) || C.busyAt(place.key)) return
@@ -842,31 +901,34 @@ export function AiPanel(props: AiPanelProps) {
     if (cp.none && !o.ready) {
       setSetup(true)
       if (text) setPendingAsk(text)
-      setInput('')
+      wipe()
       return
     }
     // 对话里说「把这个存成技能」「做成技能叫…」「保存这个做法」：不交给 AI，开存储为技能那张表（偏好「说一句就能存成技能」）
     const say = mats.length ? null : sayToSkill(text)
     if (say) {
-      setInput('')
+      wipe()
       return openSkillSave(say.name ? { name: say.name } : {})
     }
     // 「/名字」是一颗快捷回复（⌘K、快捷键跑它也走这里）：发它那句
     const replyName = /^\/(\S+)$/.exec(text)?.[1]
     const replyCmd = replyName && !mats.length && !COMMANDS.some((c) => c.name === replyName) ? mine.find((m) => m.name === replyName && m.reply) : undefined
-    if (replyCmd) return run(replyText(replyCmd))
+    if (replyCmd) return run(replyText(replyCmd), [], o)
     // / 命令只看字：材料留在输入框里
     const cmdLine = /^\//.test(text)
     const own = cmdLine ? [] : mats
+    // 交给 AI 对话做的技能（「/实验课件 @线性回归 笔记」，右键「使用技能」放好的那句）：@ 的那篇就是对象
+    const cmd0 = /^\/(\S+)/.exec(text)?.[1]
+    const skillLine = !!cmd0 && !COMMANDS.some((x) => x.name === cmd0) && mine.some((m) => m.name === cmd0 && m.skill?.run === 'chat')
     // 输入框里的那几颗胶囊（发的是输入框里的字时）：记在问的这条上（消息里照样画成胶囊），并进这段对话点名过的
-    const named = !cmdLine && raw === c.text ? c.mentions : []
+    const named = (!cmdLine || skillLine) && !o.queued && raw === c.text ? c.mentions : []
     if (named.length) {
       const all = [...namedRef.current, ...named.map((m) => m.path).filter((p) => !namedRef.current.includes(p))]
       namedRef.current = all
       setMentions(all)
     }
-    if (own.length) c.clear()
-    else setInput('')
+    if (own.length && !o.queued) c.clear()
+    else wipe()
     // 记笔记按发问这一刻的开关算（/ 命令不记）：开着就把记进哪篇记在问的这条上，答完照它写
     // 带着网页上引的一段、框的一块（偏好「引用留在当前对话」进了这段对话的）：网页的「记笔记」开着、定了记进哪篇时写进剪藏那篇
     const webUrl = own.find((m) => m.url && /^https?:/i.test(m.url))?.url
@@ -886,7 +948,16 @@ export function AiPanel(props: AiPanelProps) {
       const mineCmd = cmd && !COMMANDS.some((c) => c.name === cmd) ? mine.find((m) => m.name === cmd) : undefined
       // 交给 AI 对话做的技能：照 SKILL.md 正文做这一轮（全能模式下能写文件、跑代码）；名字后面补的话一起给
       const sk = mineCmd?.skill?.run === 'chat' ? skillsNow().find((x) => x.skill.meta.id === mineCmd.id)?.skill : undefined
-      if (mineCmd && sk) return await agentTurn(id, skillTurnPrompt({ name: sk.name, slug: sk.slug, body: skillBody(skillMd(sk)), root: '.', extra: text.slice(cmd!.length + 1).trim(), note: notePath ?? null }), [], `/${sk.name}`)
+      if (mineCmd && sk) {
+        const on = named[0]?.path ?? notePath ?? null
+        return await agentTurn(id, skillTurnPrompt({ name: sk.name, slug: sk.slug, body: skillBody(skillMd(sk)), root: '.', extra: text.slice(cmd!.length + 1).trim(), note: on }), [], `/${sk.name}`, {
+          slug: sk.slug,
+          name: sk.name,
+          version: sk.version,
+          how: named.length ? 'menu' : 'slash',
+          where: on,
+        })
+      }
       if (mineCmd) return await runOwn(runEnv(id), mineCmd, { web: !!(props.webOpen && props.webUrl) })
       // 不是现成的命令：去掉斜杠，当成一句话交给 AI 去做
       if (cmd && !COMMANDS.some((c) => c.name === cmd)) return await agentTurn(id, text.slice(1))
@@ -1066,9 +1137,10 @@ export function AiPanel(props: AiPanelProps) {
   }
 
   /** 直接说的话：交给选好的引擎，它能用工具操纵网页、白板、文档；mats 是带的材料（字里的 ①② 照旧，后面按同一套编号列出每块，图叫「图②」，图一起附上） */
-  async function agentTurn(id: number, text: string, mats: Material[] = [], subject?: string) {
-    // 回答头上写全「Claude Code · Opus 5.5 · High」：这个对话这一问用的
-    patch(id, { live: true, engine, text: '', by: cp.label })
+  async function agentTurn(id: number, text: string, mats: Material[] = [], subject?: string, sk?: MsgSkill & { how: SkillHow; where: string | null }) {
+    // 回答头上写全「Claude Code · Opus 5.5 · High」：这个对话这一问用的；照技能做的写「技能 实验课件 v3」
+    patch(id, { live: true, engine, text: '', by: cp.label, ...(sk ? { skill: { slug: sk.slug, name: sk.name, version: sk.version } } : {}) })
+    const key = place.key
     const ctx = {
       ...props.context(namedRef.current),
       ...(picked ? { picked: { count: picked.items.length, files: pickList } } : {}),
@@ -1108,10 +1180,93 @@ export function AiPanel(props: AiPanelProps) {
         // 这一问带了什么（回答头「指令 N · 记忆 N」）、AI 记下的（「已记住」）
         ...(r.used ? { used: r.used } : {}),
         ...(r.remembered?.length ? { remembered: r.remembered } : {}),
+        // 回答头上那一行换成 Claude Code 实际用的模型（跟着这台电脑走，task-yt3kj）
+        ...(r.by ? { by: r.by } : {}),
       }))
       if (r.commit || r.failed) props.onChanged()
+      // 记一次用技能（task-1n6dq 第二期）：/ 菜单、右键交的那个；没点名、AI 自己调了技能（Claude Code 的 Skill 那一步）也算
+      const used = sk ?? autoSkill(C.chatOf(key).msgs.find((x) => x.id === id)?.steps, notePath)
+      if (used && !r.error)
+        void window.cnSkillUse
+          .record({ slug: used.slug, name: used.name, version: used.version, where: used.where, by: r.by ?? cp.label, how: used.how, out: r.commit?.files.map((f) => f.path) ?? r.failed?.paths ?? [], ...(r.commit ? { commit: r.commit.hash } : {}), chat: { key, msg: id } })
+          .then(
+            (u) => C.patch(id, (m) => ({ ...m, skill: { slug: used.slug, name: used.name, version: used.version, use: u.id } })),
+            (e: unknown) => showNote(t('未能记录这次技能使用：{err}', { err: errText(e) })),
+          )
     } finally {
       patch(id, { live: false })
+    }
+  }
+
+  // ---------- 改进技能…（task-1n6dq 第二期，设计页第 3 节） ----------
+  /** 哪条回答下面开着「这次哪里不好？」那张小卡 */
+  const [fbAt, setFbAt] = useState<number | null>(null)
+  /** 正在收下、丢掉、恢复的那张改动卡 */
+  const [skBusy, setSkBusy] = useState<number | null>(null)
+
+  /** 用户说了这次哪里不好：交给 AI 只改技能（不动这次的产出），出一张改动卡，收下才进库 */
+  async function improveSkill(at: C.Msg, feedback: string) {
+    setFbAt(null)
+    const ms = at.skill!
+    const skill = skillsNow().find((x) => x.skill.slug === ms.slug)?.skill
+    const id = newMsgId()
+    push({ id, role: 'ai', pending: true, by: cp.label, skill: { slug: ms.slug, name: ms.name, version: skill?.version ?? ms.version } })
+    if (!skill) return patch(id, { pending: false, error: t('库里已经没有技能「{name}」', { name: ms.name }) })
+    if (ms.use) void window.cnSkillUse.feedback(ms.use, feedback)
+    try {
+      const files = await window.cnSkillUse.files(skill.slug)
+      const got = parseImprove(await askAi(id, improvePrompt({ skill, feedback, files, ...(at.text ? { answer: at.text } : {}) }), false), skill, files)
+      const edit: SkillEdit = {
+        slug: skill.slug,
+        name: skill.name,
+        from: skill.version,
+        to: got.next.version,
+        say: got.say,
+        feedback,
+        // 对照只比内容：版本那一行两边写成一样的（卡上按钮已经写了记为第几版），+1 −1 是真改的那几行
+        before: skillMd({ ...skill, version: got.next.version }),
+        after: skillMd(got.next),
+        next: got.next,
+        files: got.files.map((f) => ({ path: f.path, before: files.find((x) => x.path === f.path)?.content ?? '', after: f.content ?? '' })),
+        state: 'open',
+        ...(ms.use ? { use: ms.use } : {}),
+      }
+      patch(id, { pending: false, text: t('{say}。下次使用「{name}」时生效，已生成的文件不变。', { say: got.say.replace(/[。.]$/, ''), name: skill.name }), skillEdit: edit })
+    } catch (e) {
+      patch(id, { pending: false, error: errText(e) })
+    }
+  }
+
+  async function skillEditAct(m: C.Msg, act: 'take' | 'drop' | 'restore') {
+    const e = m.skillEdit!
+    setSkBusy(m.id)
+    try {
+      if (act === 'drop') return void C.patch(m.id, (x) => ({ ...x, skillEdit: { ...e, state: 'dropped' } }))
+      if (act === 'take') {
+        const r = await window.cnSkillUse.improve(e.next, e.files.map((f) => ({ path: f.path, content: f.after })))
+        C.patch(m.id, (x) => ({ ...x, skillEdit: { ...e, state: 'taken', ...(r.hash ? { hash: r.hash } : {}) } }))
+        if (e.use) void window.cnSkillUse.feedback(e.use, e.feedback, e.to)
+        // 底部一行带撤销：撤的是这次提交（还原），卡回到没收下
+        const say = t('技能「{name}」已更新为 v{n}', { name: e.name, n: e.to })
+        if (r.hash)
+          app().noticeUndo(say, async () => {
+            await window.cn.skills.undo(r.hash!)
+            C.patch(m.id, (x) => ({ ...x, skillEdit: { ...e, state: 'open' } }))
+            if (e.use) void window.cnSkillUse.feedback(e.use, e.feedback)
+          })
+        else showNote(say)
+        return
+      }
+      // 恢复 vN-1：版本历史里那一版的内容再提交一次（记成新的一版，原来几版都在；和详情页「恢复此版本」同一条）
+      const was = (await window.cn.skills.history(e.slug)).find((h) => h.version === e.from && !h.gone)
+      if (!was) throw new Error(t('版本历史里找不到 v{n}', { n: e.from }))
+      const r = await window.cn.skills.restore(e.slug, was.hash)
+      C.patch(m.id, (x) => ({ ...x, skillEdit: { ...e, restored: r.version } }))
+      showNote(t('技能「{name}」已恢复到 v{from}（记为 v{n}）', { name: e.name, from: e.from, n: r.version }))
+    } catch (err) {
+      showNote(errText(err))
+    } finally {
+      setSkBusy(null)
     }
   }
 
@@ -1273,9 +1428,28 @@ export function AiPanel(props: AiPanelProps) {
    */
   function askBar(m: C.Msg, i: number) {
     if (i !== msgs.length - 1 || m.pending || m.live || running !== null) return null
-    const risk = m.steps?.findLast((s) => s.status === 'ask')?.risk
+    const asked = m.steps?.findLast((s) => s.status === 'ask')
+    const risk = asked?.risk
     if (!risk) return null
-    const yes = { submit: t('允许提交'), login: t('允许登录'), pay: t('允许付款'), upload: t('允许上传'), delete: t('允许删除'), replace: t('允许替换'), move: t('允许移动') }[risk]
+    // AI 问的选择题（AskUserQuestion，跟着这台电脑走，task-yt3kj）：每个选项一颗按钮，样子照回答下面的快捷回复；点了等于回一句
+    if (risk === 'question') {
+      const qs = asked.choices ?? []
+      return (
+        <div className="ai-choices" data-testid="ai-ask-choices">
+          {qs.map((q, qi) => (
+            <div key={qi} className="ai-choice-q" role="group" aria-label={q.header ?? q.question}>
+              {qs.length > 1 && <span className="ai-choice-h">{q.header ?? q.question}</span>}
+              {q.options.map((o) => (
+                <button key={o} type="button" className="cn-ab-btn cn-ab-reply" data-testid="ai-choice" onClick={() => void run(qs.length > 1 ? `${q.header ?? q.question}：${o}` : o)}>
+                  {o}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+      )
+    }
+    const yes = { submit: t('允许提交'), login: t('允许登录'), pay: t('允许付款'), upload: t('允许上传'), delete: t('允许删除'), replace: t('允许替换'), move: t('允许移动'), tool: t('允许') }[risk]
     const no = t('拒绝', { ctx: '等点头' })
     return <ChangeBar testId="ai-ask-bar" solid reject={{ label: no, onClick: () => void run(no) }} accept={{ label: yes, onClick: () => void run(yes) }} />
   }
@@ -1588,7 +1762,7 @@ export function AiPanel(props: AiPanelProps) {
           ) : (
             <div key={m.id} className="am" data-testid="ai-msg" data-msg={m.id} data-engine={m.engine} data-src="AI 的回答" aria-busy={m.pending || undefined} onContextMenu={(e) => !m.pending && onMessageMenu(e, m.text ?? '', { ...(m.by ? { by: m.by } : {}), key: place.key, msg: m.id, ask: (note) => insertLines(place.key, m.id, note) })}>
               {/* 回答头（@cn/ai-chat 的 AnswerHead，和读 PDF、ParaRead 同一份）：读了什么 · 谁答的 · 这次用了自己的几段指令、几条记忆（点开看；以前存的单子也只留自己的，ownUsed） */}
-              <AnswerHead {...(m.read ? { read: m.read } : {})} {...(m.by ? { by: m.by } : {})} used={m.used ? ownUsed(m.used.rows) : null} onUsed={openUsed} />
+              <AnswerHead {...(m.read ? { read: m.read } : {})} {...(m.by ? { by: m.by } : {})} used={m.used ? ownUsed(m.used.rows) : null} skill={m.skill ? { slug: m.skill.slug, label: skillTag(m.skill.name, m.skill.version) } : null} onUsed={openUsed} />
               {/* 步骤行，中间插着 AI 干活时立即发送的那几句（task-irkps：发送中 → 第 N 步后） */}
               {/* 改了一篇笔记的那一步（「修改《进度与计划》」）：点了跳到改的那一处，和文档顶上那条同一个跳法（task-qxcub） */}
               {withMids(m.steps, m.mids, (s) => (
@@ -1611,9 +1785,12 @@ export function AiPanel(props: AiPanelProps) {
               {m.error && cutOf(m, false).cut && errorOf(m, i)}
               {/* 回答下面一排：拷贝 · 插进文档 · ⋯（task-83vl3；task-bppvn 拿掉了「引用再问」）；命令的结果（带按钮、改动块、找重复、归档）不出；AI 等点头时换成「不要 · 可以，…」 */}
               {askBar(m, i) ??
-                (plainAnswer(m) && (
+                ((plainAnswer(m) || skillAnswer(m)) && (
                   <AnswerRow
                     md={withoutVizMark(m.text!).text}
+                    {...(skillAnswer(m)
+                      ? { pre: [{ id: 'skill-improve', label: t('改进技能…'), icon: 'thumbsdown', tip: t('说一句这次哪里不好，AI 只改技能「{name}」，这一次做好的不动', { name: m.skill!.name }), disabled: running !== null, onClick: () => setFbAt(m.id) }] }
+                      : {})}
                     {...(m.by ? { by: m.by } : {})}
                     chatKey={place.key}
                     msg={m.id}
@@ -1736,6 +1913,8 @@ export function AiPanel(props: AiPanelProps) {
                   ))}
                 </div>
               )}
+              {fbAt === m.id && m.skill && <FeedbackCard name={m.skill.name} onCancel={() => setFbAt(null)} onSend={(text) => void improveSkill(m, text)} />}
+              {m.skillEdit && <SkillEditCard edit={m.skillEdit} busy={skBusy === m.id} onTake={() => void skillEditAct(m, 'take')} onDrop={() => void skillEditAct(m, 'drop')} onRestore={() => void skillEditAct(m, 'restore')} />}
               {m.change && <ChangeBlock change={m.change} onRevert={() => void revert(m.id, m.change!)} onHistory={props.onShowHistory} onOpen={props.onOpen} />}
               {/* 记进笔记的这一问：「✓ 已记进《…》 · 撤回」（正在记、没记成也在这一行） */}
               {noted.get(m.id) && <NotedLine s={noted.get(m.id)!} onUndo={() => void unnote(place.key, m.id)} onOpen={() => showAskIn(noted.get(m.id)!.note, m.id)} />}
@@ -1857,7 +2036,7 @@ export function AiPanel(props: AiPanelProps) {
       {noteTip && !pasteNote && <NoteTip text={noteTip.text} {...(noteTip.ok ? { ok: true } : {})} {...(noteTip.acts ? { acts: noteTip.acts } : {})} />}
       <AiInput
         c={c}
-        placeholder={cp.none ? t('输入消息，/ 命令，@ 引用笔记') : t('向 {name} 提问，/ 命令，@ 引用笔记', { name: engines.find((e) => e.id === engine)?.label ?? 'Claude Code' })}
+        placeholder={cp.none ? t('输入消息，/ 技能和命令，@ 引用笔记') : t('向 {name} 提问，/ 技能和命令，@ 引用笔记', { name: engines.find((e) => e.id === engine)?.label ?? 'Claude Code' })}
         hint={t('↵ 发送')}
         picks={cp.picks}
         // 开着旁支时缩成一行灰字（方向 A：不和旁支的输入框摞着），点它收起旁支、回到这里；全能模式那行一起藏起来
@@ -1894,7 +2073,29 @@ export function AiPanel(props: AiPanelProps) {
         onStop={stop}
         // 输入框正上方：这段对话派出去的子 Agent（task-wejy8）；没有就不出。重新运行：照原来的话再问主 Agent 一次（答着时排队）
         agents={
-          agents.length > 0 && !openSide ? (
+          ((cfgNote || modelNote) && !openSide) || (agents.length > 0 && !openSide) ? (
+            <>
+            {modelNote && !openSide && (
+              <InfoBar
+                testId="ai-model-notice"
+                text={t('模型已改为跟随 Claude Code 设置')}
+                act={{ label: t('撤销'), testId: 'ai-model-undo', onClick: () => void window.cn.aiModelNoticeDone(true).then(() => setModelNote(false)) }}
+                onClose={() => void window.cn.aiModelNoticeDone(false).then(() => setModelNote(false))}
+                closeId="ai-model-close"
+              />
+            )}
+            {cfgNote && !openSide && (
+              <InfoBar
+                testId="ai-cfg-changed"
+                title={cfgFiles.join('\n')}
+                text={t('配置已更改')}
+                lead={t('新对话起生效')}
+                act={{ label: t('新对话'), testId: 'ai-cfg-new', disabled: running !== null, onClick: newChat }}
+                onClose={() => setCfgSeen(cfgFiles.join('\n'))}
+                closeId="ai-cfg-close"
+              />
+            )}
+            {agents.length > 0 && !openSide && (
             <SubAgentBar
               agents={agents}
               onStop={(id) => void window.cn.aiAgentStop(place.key, id)}
@@ -1910,6 +2111,8 @@ export function AiPanel(props: AiPanelProps) {
               onClear={() => void window.cn.aiAgentsClear(place.key)}
               more={(a) => [{ id: 'skill', icon: 'symbol-event', label: t('存储为技能…'), tip: t('照这个子 Agent 的做法起草一个技能'), onClick: () => openSkillSave({ agent: a }) }]}
             />
+            )}
+            </>
           ) : null
         }
         onKeyDown={onKey}
@@ -1946,6 +2149,18 @@ const DUP_PAGE = 50
 const sideQuote = (md: string) => (md.replace(/[#>*_`|-]/g, ' ').trim().split(/\n|(?<=[。！？.!?])/)[0] ?? '').trim().slice(0, 40)
 
 const plainAnswer = (m: C.Msg) => m.role === 'ai' && !m.pending && !m.live && !!m.text?.trim() && !m.actions?.length && !m.change && !m.dups && !m.moves && !m.dream && !m.draft
+/** 照技能做的回答（task-1n6dq 第二期）：改了文件也给下面那一排，多一颗「改进技能…」 */
+const skillAnswer = (m: C.Msg) => m.role === 'ai' && !!m.skill && !m.skillEdit && !m.pending && !m.live && !!m.text?.trim() && !m.actions?.length
+
+/** AI 自己调了技能（Claude Code 的 Skill 那一步，步骤写「使用技能「lab-courseware」」）：认出是库里哪个技能 */
+function autoSkill(steps: C.Msg['steps'], where: string | null): (MsgSkill & { how: SkillHow; where: string | null }) | null {
+  // 不翻、ui-text-keep：main/agent/tools.ts 写的步骤名
+  const hit = steps?.map((s) => /^使用技能「(.+)」$/.exec(s.label)?.[1]).find(Boolean)
+  if (!hit) return null
+  const k = hit.replace(/^.*:/, '')
+  const s = skillsNow().find((x) => x.skill.slug === k || x.skill.name === k)?.skill
+  return s ? { slug: s.slug, name: s.name, version: s.version, how: 'auto', where } : null
+}
 
 /** 找重复的一对对：像的在前 */
 const byScore = (pairs: DuplicatePair[]) => pairs.sort((x, y) => y.score - x.score || x.a.localeCompare(y.a) || x.b.localeCompare(y.b))
@@ -1953,7 +2168,7 @@ const byScore = (pairs: DuplicatePair[]) => pairs.sort((x, y) => y.score - x.sco
 
 /**
  * 回答原文（md 照排）。问过的那几句（旁支）：答完以后在画好的字上划虚线、插小标（@cn/ai-chat 的 side/marks.ts）；
- * 有小标时字一变 .txt 整块换掉（key），React 不去动改过的节点；答着的时候不划
+ * 字、认出来的链接一变先退再划，.txt 整块不换（Marked，task-s7umc：回答里的图不重新加载）；答着的时候不划
  */
 /**
  * 字、小标、在不在答、认链接的范围都没变就不重画（task-b1xpz）：边答边出字时整个面板一帧重画一次，
@@ -1961,20 +2176,12 @@ const byScore = (pairs: DuplicatePair[]) => pairs.sort((x, y) => y.score - x.sco
  */
 const AnswerText = memo(AnswerTextBody, (a, b) => a.text === b.text && a.live === b.live && a.cites.conv === b.cites.conv && (a.cites.touched ?? []).join('\n') === (b.cites.touched ?? []).join('\n') && JSON.stringify(a.marks ?? []) === JSON.stringify(b.marks ?? []))
 function AnswerTextBody(p: { text: string; marks?: Mark[]; live: boolean; cites: CiteScope }) {
-  const txt = useRef<HTMLDivElement>(null)
-  const key = JSON.stringify(p.marks ?? [])
-  // 认出来的链接变了（task-3e53q）：有小标时也整块换掉
-  const sig = useCiteSig(p.cites.conv)
-  useLayoutEffect(() => {
-    if (!txt.current || !p.marks?.length || p.live) return
-    return applyMarks(txt.current, p.marks)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, p.text, p.live, sig])
+  const citeWatch = useCiteWatch(p.cites.conv)
   return (
-    <div className="txt" key={p.marks?.length ? p.text + sig : 'txt'} ref={txt}>
+    <Marked className="txt" marks={p.live ? null : p.marks} watch={[p.text, (p.cites.touched ?? []).join('\n'), ...citeWatch]}>
       {/* 模型偶尔把工具调用写成了字（task-ne7cw）：成段的不显示，存的还是原文 */}
       <Markdown text={hideToolMarkup(withoutVizMark(p.text).text, p.live)} math cites={p.cites} />
-    </div>
+    </Marked>
   )
 }
 
@@ -1987,3 +2194,34 @@ function hostOf(url: string) {
 }
 
 const errText = (e: unknown) => String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+
+/**
+ * 问框正上方一条提示（样子同子 Agent 那一条）：「配置已更改 · 新对话起生效」、升级后「模型已改为跟随 Claude Code 设置」（task-yt3kj）。
+ * 前面信息图标和字，右边一个动作、一个关闭
+ */
+function InfoBar(p: { testId: string; title?: string; text: string; lead?: string; act: { label: string; testId: string; disabled?: boolean; onClick(): void }; onClose(): void; closeId: string }) {
+  return (
+    <div className="sagents cfg-note" data-testid={p.testId} data-state="info" {...(p.title ? { title: p.title } : {})}>
+      <div className="sag-head">
+        <span className="sag-sum">
+          <Codicon name="info" size={12} />
+          <span className="sag-hd">{p.text}</span>
+          {p.lead && (
+            <>
+              <span className="sag-dot" aria-hidden="true">
+                ·
+              </span>
+              <span className="sag-lead">{p.lead}</span>
+            </>
+          )}
+        </span>
+        <button className="sag-act" data-testid={p.act.testId} disabled={p.act.disabled} onClick={p.act.onClick}>
+          {p.act.label}
+        </button>
+        <button className="sag-ib" data-testid={p.closeId} aria-label={t('关闭')} data-tip={t('关闭')} onClick={p.onClose}>
+          <Codicon name="close" size={12} />
+        </button>
+      </div>
+    </div>
+  )
+}

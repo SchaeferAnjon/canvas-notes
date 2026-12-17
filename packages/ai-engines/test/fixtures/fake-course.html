@@ -1,0 +1,112 @@
+<!doctype html>
+<!-- 假 Claude Code 的子 Agent 照技能做的课件（task-1n6dq 课件桥），e2e 也拿它当课件：两个占位换成 <head> 里的属性和 templates/bridge.js 的全文。
+     内容照设计页原型 proto/course.html（线性回归三步）。 -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{{HEAD}}
+<title>线性回归实验课件</title>
+<style>
+:root{--bg:#fbfcfb;--card:#fff;--t1:#17211c;--t2:#4b5b53;--t3:#71817a;--line:rgba(20,60,40,.12);--fill:rgba(20,90,60,.06);--acc:#12805a;--acc-soft:rgba(18,128,90,.1);--code:#f4f7f5;--warn:#a86b00}
+@media (prefers-color-scheme:dark){:root{--bg:#262d31;--card:#2f383d;--t1:#e2d9c2;--t2:#b0bab2;--t3:#99a29b;--line:rgba(211,198,170,.12);--fill:rgba(211,198,170,.07);--acc:#a7c080;--acc-soft:rgba(167,192,128,.15);--code:#283034;--warn:#dbbc7f}}
+:root[data-tone=light]{--bg:#fbfcfb;--card:#fff;--t1:#17211c;--t2:#4b5b53;--t3:#71817a;--line:rgba(20,60,40,.12);--fill:rgba(20,90,60,.06);--acc:#12805a;--acc-soft:rgba(18,128,90,.1);--code:#f4f7f5;--warn:#a86b00}
+:root[data-tone=dark]{--bg:#262d31;--card:#2f383d;--t1:#e2d9c2;--t2:#b0bab2;--t3:#99a29b;--line:rgba(211,198,170,.12);--fill:rgba(211,198,170,.07);--acc:#a7c080;--acc-soft:rgba(167,192,128,.15);--code:#283034;--warn:#dbbc7f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--t1);font:14px/1.7 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+main{max-width:860px;margin:0 auto;padding:26px 22px 60px}
+h1{font:600 22px/1.4 "Songti SC",Georgia,serif;margin:0 0 4px}
+.sub{color:var(--t3);font-size:12px;margin:0 0 18px}
+.steps{display:flex;gap:6px;margin:0 0 18px;flex-wrap:wrap}
+.steps a{font-size:12px;padding:2px 10px;border-radius:12px;background:var(--fill);color:var(--t2);text-decoration:none}
+.steps a.on{background:var(--acc-soft);color:var(--acc)}
+.step{background:var(--card);border-radius:10px;box-shadow:0 0 0 1px var(--line);padding:14px 16px;margin:0 0 14px}
+.step h2{font-size:15px;margin:0 0 8px;display:flex;gap:8px;align-items:baseline}
+.step h2 .n{font-size:12px;color:var(--t3);font-weight:500}
+.pair{display:grid;grid-template-columns:1.1fr 1fr;gap:14px}
+@media (max-width:640px){.pair{grid-template-columns:1fr}}
+pre{margin:0;background:var(--code);border-radius:8px;padding:10px 12px;font:12.5px/1.6 "SF Mono",Menlo,monospace;overflow:auto;white-space:pre}
+.plain{font-size:13.5px;color:var(--t2)}
+.plain p{margin:0 0 6px}
+.term{border-bottom:1px dashed var(--t3);cursor:help;position:relative}
+.term:hover::after{content:attr(data-tip);position:absolute;left:0;top:1.7em;z-index:5;width:220px;background:var(--t1);color:var(--bg);font-size:12px;line-height:1.5;padding:6px 8px;border-radius:6px}
+.guess{margin-top:10px;padding:10px 12px;border-radius:8px;background:var(--fill)}
+.guess b{font-size:12.5px}
+.opts{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.opts button,.run,.hint,.ask-btn{font:12.5px -apple-system,"PingFang SC",sans-serif;border:1px solid var(--line);background:var(--card);color:var(--t1);border-radius:6px;padding:3px 10px;cursor:pointer}
+.opts button.pick{border-color:var(--acc);color:var(--acc)}
+.out{display:none;margin-top:6px;font:12.5px/1.6 "SF Mono",Menlo,monospace;color:var(--t2)}
+.out.on{display:block}
+.ran{font-size:11px;color:var(--t3);margin-top:6px}
+.ran::before{content:"✓ ";color:var(--acc)}
+.hints{margin-top:8px;font-size:12.5px;color:var(--t2)}
+.hints .h{display:none;margin:4px 0 0}.hints .h.on{display:block}
+.foot{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
+.ask-btn{display:inline-flex;align-items:center;gap:5px}
+.ask-btn svg{width:13px;height:13px}
+.askbox{display:none;margin-top:8px}
+.askbox.on{display:flex;gap:6px}
+.askbox textarea{flex:1;font:13px/1.5 -apple-system,"PingFang SC",sans-serif;border:1px solid var(--line);border-radius:6px;padding:6px 8px;background:var(--bg);color:var(--t1);resize:none;height:52px}
+.askbox button{align-self:flex-end;font:12.5px -apple-system,"PingFang SC",sans-serif;border:0;border-radius:6px;padding:4px 12px;background:var(--t1);color:var(--bg);cursor:pointer}
+.said{font-size:12px;color:var(--t3)}
+</style>
+</head>
+<body>
+<main>
+<h1>线性回归：从一堆点到一条线</h1>
+<p class="sub">实验课件 · 3 步 · 每格代码已在 Python 3.12（numpy 2.1）里运行过</p>
+<nav class="steps"><a href="#s1" class="on">1 读数据</a><a href="#s2">2 先猜再跑</a><a href="#s3">3 自己算斜率</a></nav>
+
+<section class="step" id="s1" data-step="1" data-title="读数据">
+<h2><span class="n">第 1 步</span>读数据</h2>
+<div class="pair">
+<pre>import numpy as np
+x = np.array([1, 2, 3, 4, 5])      # 学习小时
+y = np.array([52, 58, 65, 70, 78])  # 考试分数
+print(x.mean(), y.mean())</pre>
+<div class="plain"><p>五个同学，每人记下学了几个小时、考了几分。</p><p>先算两个<span class="term" data-tip="把所有数加起来再除以个数。">平均数</span>：平均学 3 小时，平均考 64.6 分。后面那条线一定穿过这个点。</p></div>
+</div>
+<div class="ran">输出 3.0 64.6</div>
+<div class="foot" data-ask></div>
+</section>
+
+<section class="step" id="s2" data-step="2" data-title="先猜再跑">
+<h2><span class="n">第 2 步</span>先猜再跑</h2>
+<div class="pair">
+<pre>k, b = np.polyfit(x, y, 1)
+print(round(k, 1), round(b, 1))</pre>
+<div class="plain"><p><span class="term" data-tip="用一条直线去贴近一堆点，让所有点到线的竖直距离的平方加起来最小。">最小二乘</span>会找出一条最贴近这五个点的线：分数 = k × 小时 + b。</p><p>k 是<span class="term" data-tip="x 每多 1，y 平均多多少。">斜率</span>：多学一小时，平均多几分。</p></div>
+</div>
+<div class="guess"><b>先猜：k 大概是多少？</b>
+<div class="opts"><button>2</button><button>6.4</button><button>12</button></div>
+<button class="run">运行</button>
+<div class="out">6.4 45.4　　猜 6.4 的对了：多学一小时，平均多 6.4 分。</div>
+</div>
+<div class="foot" data-ask></div>
+</section>
+
+<section class="step" id="s3" data-step="3" data-title="自己算斜率">
+<h2><span class="n">第 3 步</span>自己算斜率</h2>
+<div class="pair">
+<pre>dx = x - x.mean()
+dy = y - y.mean()
+k = (dx * dy).sum() / ______
+print(k)</pre>
+<div class="plain"><p>不用 polyfit，自己补上空格，算出和第 2 步一样的 k。</p></div>
+</div>
+<div class="hints"><button class="hint">提示 1</button>
+<p class="h">分母只跟 x 有关。</p><p class="h">是 dx 自己乘自己，再加起来。</p><p class="h">答案：(dx * dx).sum()</p></div>
+<div class="foot" data-ask></div>
+</section>
+</main>
+<script>
+document.querySelectorAll('.opts button').forEach(b=>b.onclick=()=>{b.parentNode.querySelectorAll('button').forEach(x=>x.classList.remove('pick'));b.classList.add('pick')});
+document.querySelectorAll('.run').forEach(b=>b.onclick=()=>b.parentNode.querySelector('.out').classList.add('on'));
+document.querySelectorAll('.hint').forEach(b=>{let i=0;b.onclick=()=>{const hs=b.parentNode.querySelectorAll('.h');if(i<hs.length)hs[i++].classList.add('on');b.textContent=i<hs.length?'提示 '+(i+1):'没有更多提示'}});
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)document.querySelectorAll('.steps a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+e.target.id))}),{rootMargin:'-30% 0px -60% 0px'});
+document.querySelectorAll('.step').forEach(s=>io.observe(s));
+const tone=new URLSearchParams(location.search).get('tone');if(tone)document.documentElement.dataset.tone=tone;
+</script>
+{{BRIDGE}}
+</body>
+</html>

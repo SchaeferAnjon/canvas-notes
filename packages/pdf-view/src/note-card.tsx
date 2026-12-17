@@ -320,10 +320,12 @@ function NoteCard<H extends NoteHit>(p: {
   }, [draft])
   const on = !!acts && acts.on(hit)
   const copyText = on ? acts!.copyText({ ...hit, note: shown }) : ''
+  // 真写进剪贴板以后才写「已拷贝」（同 AI 回答里图的「拷贝」）：以前点下去当场就变，字还在路上，这时去贴是剪贴板里原来的东西（task-v48ke）
   const copy = (): void => {
-    void navigator.clipboard.writeText(copyText)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1500)
+    void navigator.clipboard.writeText(copyText).then(() => {
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+    })
   }
   const done = async (): Promise<void> => {
     if (draft === null || !acts?.save) return

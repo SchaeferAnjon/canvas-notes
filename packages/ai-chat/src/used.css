@@ -8,6 +8,21 @@
   align-items: center;
   gap: 2px;
 }
+.am .read > .used-skw {
+  /* 技能那颗不让：窄了先省略前面的「Claude Code · …」，版本号留着 */
+  flex: 0 0 auto;
+  max-width: 60%;
+  min-width: 0;
+}
+.used-sk {
+  min-width: 0;
+  max-width: 100%;
+}
+.used-skt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .used {
   display: inline-flex;
   align-items: center;

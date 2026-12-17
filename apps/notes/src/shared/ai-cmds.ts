@@ -21,7 +21,7 @@ export type BarOut = 'note' | 'answer'
 /** 写到哪：改这一篇、新建放在旁边、新建进收件箱、只回答 */
 export type Write = 'inplace' | 'beside' | 'inbox' | 'answer'
 /** 小标签：w 是改（黄底），nw 是新建（绿底），没有是灰底（只回答、只列出来、说明） */
-export type TagKind = 'w' | 'nw'
+export type TagKind = 'w' | 'nw' | 'def'
 export type Tag = readonly [string, TagKind?]
 
 export interface Builtin {
@@ -528,7 +528,7 @@ export function ordered<T extends { id: string }>(items: readonly T[], order: re
  * 一组空了不画，「我的命令」空着时写一行为什么（还没存过、在这里用不了）。q 是打的字（去掉 /），打了字只留名字对得上的，不写那行灰字。
  * here：这一篇那一组按它列；also：别的也算「在这里」的（右栏开着网页、视频时，「在哪能用」选了网页的命令也能用）
  */
-export function slashGroups(o: { here: Ctx; also?: readonly Ctx[]; q: string; mine: readonly AiCmd[]; slash: SlashConfig }): SlashGroup[] {
+export function slashGroups(o: { here: Ctx; also?: readonly Ctx[]; q: string; mine: readonly AiCmd[]; slash: SlashConfig; def?: string | null }): SlashGroup[] {
   const q = o.q.trim()
   const lower = q.toLowerCase()
   const hit = (name: string) => {
@@ -541,6 +541,13 @@ export function slashGroups(o: { here: Ctx; also?: readonly Ctx[]; q: string; mi
   const active = new Set<Ctx>([o.here, ...(o.also ?? [])])
   const usable = o.mine.filter((c) => usableIn(c, active))
   const mine = ordered(usable.filter((c) => !hidden.has(c.id) && hit(c.name)).map(itemOfMine), o.slash.order)
+  // 这个文件夹的默认技能（task-1n6dq 第二期，def 是技能的 slug）：排第一，带小标「默认」
+  const d = o.def ? mine.findIndex((x) => x.mine?.skill?.slug === o.def) : -1
+  if (d >= 0) {
+    const [x] = mine.splice(d, 1)
+    // 不翻：小标的键，画的时候 t()
+    mine.unshift({ ...x!, tags: [['默认', 'def'], ...x!.tags] })
+  }
   let ph: string | undefined
   if (!q && !mine.length) {
     const shown = o.mine.filter((c) => !hidden.has(c.id))

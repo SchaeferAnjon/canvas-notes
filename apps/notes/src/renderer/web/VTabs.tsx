@@ -561,9 +561,11 @@ function GroupEditor(props: { group: TabGroupView | null; anchor(): HTMLElement 
     if (placed) input.current?.focus()
   }, [placed])
   useDismiss(true, [ref], props.onClose, { esc: 'late' })
-  // 组被取消了（插件、别处）：关掉
+  // 组被取消了（插件、别处）：关掉。刚建的组可能比列表先到一步：还没见过它时等着，不算被取消
+  const seen = useRef(false)
   useEffect(() => {
-    if (!g) props.onClose()
+    if (g) seen.current = true
+    else if (seen.current) props.onClose()
   }, [g])
   if (!g) return null
   const save = (title: string) => void window.cnWeb.tabGroup({ op: 'update', id: g.id, title })

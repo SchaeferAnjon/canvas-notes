@@ -157,7 +157,8 @@ describe('两种模式怎么告诉 AI（2026-11-19，全能模式默认开）', 
 
   it('每条消息开头的【模式】：开着说能做什么、工作目录是库；关着说做不了什么、怎么打开', () => {
     const on = modeLine(true, 'claude', '/库')
-    expect(on.split('\n')[0]).toBe('【模式】全能模式开着：和在终端里用 Claude Code 一样，能读写这台 Mac 上的文件、跑命令、上网、开子 Agent，不用先问；工作目录是库（/库）。挪库里的文件和文件夹用 note_move，不用 mv。' + BG_AGENT_RULE + INK_RULE)
+    // 跟着这台电脑走（task-yt3kj）：权限照用户自己的设置，要点头的那一步软件在右栏问
+    expect(on.split('\n')[0]).toBe('【模式】全能模式开着：和在终端里用 Claude Code 一样，能读写这台 Mac 上的文件、跑命令、上网、开子 Agent，照用户自己的权限设置，要他点头的那一步软件会在右栏问；工作目录是库（/库）。挪库里的文件和文件夹用 note_move，不用 mv。' + BG_AGENT_RULE + INK_RULE)
     // 手写在哪（task-7e7ls）：两种模式都说
     expect(modeLine(false, 'codex', '/库').split('\n')[0]).toContain('笔迹.ink')
     // 派子 Agent 放后台（task-wejy8）只说给 Claude Code

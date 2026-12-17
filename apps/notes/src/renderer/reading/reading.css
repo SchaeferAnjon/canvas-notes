@@ -971,3 +971,53 @@
   background: var(--solid);
   opacity: 0.88;
 }
+
+/* 课件桥（task-1n6dq 第二期）：不是技能做的网页要用三样能力，页顶问一次「拒绝 / 允许」（原型 技能联动/proto/app.html .perm） */
+.htmlpane .bridgeperm {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 12px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--pop);
+  box-shadow: var(--shadow-up);
+  font-size: 13px;
+  color: var(--t1);
+}
+.htmlpane .bridgeperm > .codicon {
+  flex: none;
+  color: var(--t2);
+}
+.htmlpane .bridgeperm .x {
+  flex: 1;
+  min-width: 0;
+}
+.htmlpane .bridgeperm small {
+  display: block;
+  font-size: 12px;
+  color: var(--t2);
+}
+.htmlpane .bridgeperm .pb {
+  flex: none;
+  height: 24px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 6px;
+  border: 1px solid var(--line2);
+  background: var(--card);
+  color: var(--t1);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.htmlpane .bridgeperm .pb.solid {
+  background: var(--solid);
+  border-color: var(--solid);
+  color: var(--solid-t);
+}

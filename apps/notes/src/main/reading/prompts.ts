@@ -73,8 +73,9 @@ export function askPrompt(o: {
   web?: { url: string; title: string; text?: string; t?: number; answer?: string }
   /** 视频「接着问」：那一秒前后的字幕（右栏开着这个视频、有字幕时） */
   subs?: string
-  /** 来源是库里的一份 HTML（可视化） */
+  /** 来源是库里的一份 HTML（可视化）；课件桥问的给库里的路径 */
   html?: boolean
+  htmlPath?: string
   /** 这一问材料里带着图（贴截图问的那一问；接着问的只打字的不算） */
   shot?: boolean
   /** 附上的公式截图是哪几块（@cn/format 的 formulaImagesNote；文字层里公式是拆散的，以图为准） */
@@ -102,6 +103,13 @@ export function askPrompt(o: {
   }
   if (o.html) {
     out.push(`他在看一个网页做的可视化「${o.pdfName}」，这是它的字：\n<page>\n${o.pageText || '（没有能读的字）'}\n</page>`)
+    // 课件桥（task-1n6dq 第二期）：在课件哪一步的卡片上点的「问 AI」，那一步的标题和内容是引文①
+    const b = o.thread.bridge
+    if (b) {
+      out.push(`他在课件第 ${b.n} 步「${b.title}」的卡片上点了「问 AI」（课件文件：${o.htmlPath ?? o.pdfName}）。先照这一步回答，这一步的字：\n<step>\n${b.text || b.title}\n</step>`)
+      out.push(`他说：${o.question}`)
+      return out.join('\n\n')
+    }
     out.push(`${o.hasImage ? '他在上面框了一块，就是附上的图。' : '这是他接着刚才那处在追问。'}\n他说：${o.question}`)
     return out.join('\n\n')
   }

@@ -124,7 +124,10 @@ for (const [skin, frame] of LOOKS) {
       // ⑧ 历史里看刚收下的那次
       await page.keyboard.press('Meta+y')
       const hist = page.getByRole('complementary', { name: '历史' })
-      await hist.locator('.commit, [data-testid="commit"]').filter({ hasText: '梦游：做了可视化' }).first().click()
+      // 历史那一行去掉了「梦游：」前缀，谁改的在第二行（task-uqgdc）
+      const row = hist.getByTestId('history-commit').filter({ has: page.locator('.when', { hasText: '梦游' }) }).filter({ has: page.locator('.subj', { hasText: '做了可视化' }) }).first()
+      // 最新那次一打开历史就是展开的，再点一下是收起：没展开才点
+      if (!(await row.evaluate((el) => el.classList.contains('open')))) await row.locator('.ch').click()
       await hist.getByText(NOTE.split('/').pop()!).first().click()
       await expect(t.getByTestId('dream-hist')).toBeVisible()
       await shot(run, `09-history-${tag}`)

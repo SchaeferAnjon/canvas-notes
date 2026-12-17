@@ -22,6 +22,8 @@ import { setupPersonal, watchPersonal, withCustom } from './personal'
 import { ask } from './ai'
 import { registerAiCmds, vaultImages } from './ai-cmds'
 import { registerSkills } from './skills'
+import { onSkillsChanged, registerSkillUse } from './skill-use'
+import { registerCourseBridge } from './course-bridge'
 import { registerAttachments, registerFileScheme } from './attachments'
 import { setupPasted } from './pasted'
 import { registerSlides } from './slides'
@@ -144,6 +146,7 @@ let win: BrowserWindow | null = null
 let vault: Vault | null = null
 /** 技能（task-1n6dq）：打开库时查一遍全局文件夹里的链接 */
 let skillsMain: ReturnType<typeof registerSkills> | null = null
+let skillUse: ReturnType<typeof registerSkillUse> | null = null
 /** 主窗口第一次该显示了（主题套上、画过一帧）：不急的开库杂事（查技能链接）等到这时再做，不和开软件抢 */
 let markShown = () => {}
 const firstShown = new Promise<void>((r) => (markShown = r))
@@ -1054,7 +1057,12 @@ function registerIpc() {
   registerAiCmds({ vault: needVault, userData: app.getPath('userData') })
   // 技能（task-1n6dq）：库里 .claude/skills，挂到全局技能文件夹；打开库时查一遍链接
   skillsMain = registerSkills({ vault: needVault, userData: app.getPath('userData'), send: (ch, ...a) => win?.webContents.send(ch, ...a) })
+  // 用技能和越用越好（task-1n6dq 第二期）：使用记录、改进技能、默认技能、Claude Code 里已有的
+  onSkillsChanged(() => skillsMain?.changed() ?? Promise.resolve())
+  skillUse = registerSkillUse({ vault: needVault, userData: app.getPath('userData'), trash: process.env.CN_TRASH_DIR ? testTrash(process.env.CN_TRASH_DIR) : (abs) => shell.trashItem(abs), win: () => win })
   if (vault) skillsOpened()
+  // 课件桥（task-1n6dq 第二期）：库里 HTML 课件能用的三样、读所在文件夹
+  registerCourseBridge({ vault: needVault, send: (ch, ...a) => win?.webContents.send(ch, ...a) })
   registerRestore(needVault, () => win?.webContents.send('files:changed'))
   registerTrash(needVault, () => win?.webContents.send('files:changed'))
   registerBoard(needVault, () => win?.webContents.send('files:changed'))
@@ -1245,6 +1253,12 @@ app.whenReady().then(async () => {
     send: (ch, ...args) => win?.webContents.send(ch, ...args),
     // 丢掉可视化：走文件树删 HTML 那一条路
     trashFiles: trashVaultFiles,
+    // 技能可以这样改（task-1n6dq 第二期）
+    skills: {
+      dreamInput: (root) => skillUse?.dreamInput(root) ?? Promise.resolve({ uses: [], spent: [] }),
+      spend: (root, ids, on) => skillUse?.spend(root, ids, on) ?? Promise.resolve(),
+      changed: () => skillsMain?.changed() ?? Promise.resolve(),
+    },
     // 收下、撤回时 git 挪文件、改字：和写笔记排同一个队，挪完开着的那篇跟到新路径、拿新内容重载（单条、一组、全部收下都走这里）
     exclusive: (f) => (vault ? vault.exclusive(f) : f()),
     async followMoves(moves, edits) {

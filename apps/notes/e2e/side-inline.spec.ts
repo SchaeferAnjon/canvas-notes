@@ -335,7 +335,7 @@ test('AI 对话：回答里选一句也能「问这句」，就地展开、主�
     const s = sideIn(ai)
     await expect(s).toBeVisible()
     await expect(txt.locator('.asked.on')).toHaveText('周三开始每天早上跑步，三次都坚持下来了。')
-    await expectSlim(ai, '向 Claude Code 提问，/ 命令，@ 引用笔记')
+    await expectSlim(ai, '向 Claude Code 提问，/ 技能和命令，@ 引用笔记')
     await expect(s.getByTestId('side-msg').last()).toContainText('旁支，从 fake-claude 分叉', { timeout: 15_000 })
     await expect(s.locator('.acts [data-act]')).toHaveText(['拷贝', '插进文档', ''])
     await expect(s.locator('.rec')).toHaveText('随此对话保存，不写入笔记')

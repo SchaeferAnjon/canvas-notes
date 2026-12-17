@@ -28,7 +28,7 @@ import { useDismiss } from '@cn/design/dismiss'
 import { destNow } from './actions'
 import { ClipMenu } from '../web/ClipMenu'
 import { useTargets } from '../web-notes/target'
-import { askCardNow, askCardQuestion, type AskCardState, findAskBlock, chatInAiTab, closeAskCard, dropFailedTurn, goToSaved, setAskCtx, stopAskCard, useAskCard, type VisionPick } from './ask-card'
+import { askCardNow, askCardQuestion, canAsk, type AskCardState, findAskBlock, chatInAiTab, closeAskCard, dropFailedTurn, goToSaved, setAskCtx, stopAskCard, useAskCard, type VisionPick } from './ask-card'
 import { AnswerRow } from '../answer-row'
 import { FigNote } from '../ai-fig'
 import { videoParentNow } from './note-parent'
@@ -191,10 +191,11 @@ function Card({ c, pageUrl }: { c: AskCardState; pageUrl: string }) {
    */
   const [queued, setQueued] = useState<string[]>([])
   useEffect(() => {
-    if (asking || !queued.length || !vision.pick) return
+    if (asking || !queued.length || !vision.pick || !canAsk()) return
     const [next, ...rest] = queued
     setQueued(rest)
-    ask(next!)
+    // 自己轮到的：输入框里正打着的下一句、光标都不动（以前清掉输入框、焦点交给视频，打到一半的那句就丢了，task-v48ke）
+    void askCardQuestion(next!, vision.pick, pageUrl, [], false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asking, queued.length])
   const giveBack = (items: string[]) => {
@@ -210,14 +211,17 @@ function Card({ c, pageUrl }: { c: AskCardState; pageUrl: string }) {
   }
   const ask = (text: string) => {
     if (!vision.pick) return
+    // 输入框里打的这一句才带 @ 点名的、发出去才清掉输入框（点建议、再问一次问的是别的话，打着的字留着）
+    const typed = text === q
     if (asking) {
       if (!text.trim()) return
-      box.clear()
+      if (typed) box.clear()
       return setQueued((x) => [...x, text.trim()])
     }
-    // 输入框里打的这一句才带 @ 点名的（点建议、再问一次问的是别的话）
-    const named = text === q ? box.mentions : []
-    box.clear()
+    // 发不出去（视频那一页换走了）：字留在输入框
+    if (!canAsk()) return
+    const named = typed ? box.mentions : []
+    if (typed) box.clear()
     input.current?.blur()
     void askCardQuestion(text, vision.pick, pageUrl, named)
   }

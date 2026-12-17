@@ -328,7 +328,8 @@ export interface PersonalSnapshot {
   custom: string
   prompts: PersonalPrompt[]
   memories: Memory[]
-  folders: { folder: string; text: string; on: boolean }[]
+  /** skill：这个文件夹的默认技能（.AI 指令.md 开头「技能: …」，task-1n6dq 第二期）；text 是开头那几行下面的正文 */
+  folders: { folder: string; text: string; on: boolean; skill?: string }[]
 }
 
 export interface PersonalApi {
@@ -339,6 +340,8 @@ export interface PersonalApi {
   setPrompt(id: string, text: string | null): Promise<void>
   /** 「默认有更新」看过了，留着自己改的 */
   keepPrompt(id: string): Promise<void>
+  /** 库规则（task-yt3kj）：在哪、全文、状态；不跟着这台电脑走时（测试实例用真家目录）给 null */
+  vaultRules(): Promise<{ path: string; text: string; state: 'missing' | 'current' | 'old' | 'modified'; stale: boolean } | null>
   memAdd(text: string): Promise<Memory>
   /** text 为 null：删掉 */
   memEdit(id: string, text: string | null): Promise<void>
@@ -349,6 +352,8 @@ export interface PersonalApi {
   memExport(): Promise<string | null>
   folderSet(folder: string, text: string): Promise<void>
   folderDel(folder: string): Promise<void>
+  /** 文件夹的默认技能（null 拿掉） */
+  folderSkill(folder: string, slug: string | null): Promise<void>
   /** 挑的文件夹（相对库根）；取消是 null */
   folderPick(): Promise<string | null>
   reveal(): Promise<void>

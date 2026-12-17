@@ -33,7 +33,11 @@ async function open(root: string, vault: string, tag: string) {
   await expect(page.locator('.vault b')).toHaveText('测试库')
   return { app, page, userData, at, openMs: Date.now() - at }
 }
-const mainLog = (userData: string) => (existsSync(join(userData, 'logs', 'main.log')) ? readFileSync(join(userData, 'logs', 'main.log'), 'utf8') : '')
+/** 连换下来的 main.1.log… 一起读：全套跨过半夜时，软件的「今天」（测试钟）和文件的真日期不是同一天，日志会换文件 */
+const mainLog = (userData: string) => {
+  const d = join(userData, 'logs')
+  return existsSync(d) ? readdirSync(d).filter((f) => /^main(\.\d+)?\.log$/.test(f)).map((f) => readFileSync(join(d, f), 'utf8')).join('') : ''
+}
 const records = (vault: string) => {
   const f = join(vault, '.canvas-notes', '回收', '记录.txt')
   return existsSync(f) ? readFileSync(f, 'utf8').split('\n').filter(Boolean) : []

@@ -171,6 +171,8 @@ test('文档里：⌘E 切白板、F2 改名、⌘W 关标签；加粗、斜体�
     await undo()
     // 选了字按 ⌘K 是加链接，搜索不出来
     await select()
+    // 剪贴板里是网址时会直接用它，先放一句普通的字
+    await run.app.evaluate(({ clipboard }) => clipboard.writeText('普通的字'))
     await page.keyboard.press('Meta+k')
     await expect.poll(() => editorText(page)).toContain('[还没写完的一段。](')
     await expect(palette(page)).toHaveCount(0)

@@ -5,6 +5,7 @@
 import { pastAsk } from '@cn/format'
 import { NoteDoc } from '../note-doc'
 import { appendBlock } from '../../shared/append'
+import { placeUnder } from '../../shared/course-bridge'
 
 export interface Wrote {
   path: string
@@ -44,13 +45,15 @@ export async function noteText(path: string): Promise<string> {
 /**
  * 写进 path：cursor（中间看得见这篇）插在光标处，不然接在末尾；focus：插完光标回到那篇（剪藏是，问答不是：回答是后来才到的）
  */
-export async function writeInto(path: string, md: string, o: { cursor: boolean; focus?: boolean }): Promise<Wrote> {
+export async function writeInto(path: string, md: string, o: { cursor: boolean; focus?: boolean; under?: string }): Promise<Wrote> {
+  // under：记在标题写着它的那一节末尾（课件桥那一步对应的地方），笔记里没有那一节接在末尾
+  const join = (text: string) => (o.under ? (placeUnder(text, o.under, md) ?? appendBlock(text, md)) : appendBlock(text, md))
   const d = openDoc(path)
   if (d) {
     const before = d.text
     // 光标还停在刚记进去的一问末尾（或在一问里面）：插到这一问和它的旁支后面，不把旁支和它那一问隔开
     if (o.cursor) d.insertAtCursor(md, { focus: o.focus === true, at: pastAsk })
-    else d.setText(appendBlock(before, md))
+    else d.setText(join(before))
     const add = addedOf(before, d.text)
     await d.save()
     return {
@@ -72,7 +75,7 @@ export async function writeInto(path: string, md: string, o: { cursor: boolean; 
   for (let i = 0; i < 2; i++) {
     const note = await window.cn.readNote(path)
     if (note.readOnly) throw new Error(`《${path.split('/').pop()?.replace(/\.md$/i, '')}》是只读的，记不进去`)
-    const next = appendBlock(note.text, md)
+    const next = join(note.text)
     const r = await window.cn.writeNote(path, next, note.text)
     if (!r.ok) continue
     const add = addedOf(note.text, next)

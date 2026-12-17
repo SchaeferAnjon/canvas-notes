@@ -30,6 +30,11 @@ import { claudePrime } from './claude-prime'
  * 用户在设置里关的 autoMemoryEnabled 也读不到。关掉它：记忆只走软件自己那一套（库里的 .canvas-notes/AI/记忆.md，设置 › 个性化能看能删）
  */
 export const CLAUDE_ENV: Record<string, string> = { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }
+/**
+ * 跟着这台电脑走（EngineRun.userConfig，task-yt3kj）时不关自动记忆，照用户设置里的 autoMemoryEnabled；
+ * 另给 CN_HOST=canvas-notes：用户的钩子、规矩想分清「这是画布笔记右栏」时自己认（软件不替用户裁规矩）
+ */
+export const claudeEnv = (r: { userConfig?: boolean }): Record<string, string> => (r.userConfig ? { CN_HOST: 'canvas-notes' } : CLAUDE_ENV)
 import { t } from './shared/i18n'
 
 /** 我们 MCP 服务在命令行里的名字（工具叫 mcp__canvas__…） */
@@ -61,6 +66,9 @@ interface ClaudeLine {
   prompt?: string
   status?: string
   summary?: string
+  // system/init：这一段实际用的模型（跟着这台电脑走时没传 --model，回答头写它报的，task-yt3kj）；有的版本也报档
+  model?: string
+  effort?: string
   // system/api_retry（连不上 API、命令行自己在重试）
   attempt?: number
   max_retries?: number
@@ -132,6 +140,8 @@ export interface ClaudeProcOpts {
   stream?: boolean
   /** 新的一段对话（没有 --resume）：第一问先垫一句、真正的那一问放第二轮（claude-prime.ts，task-42rth）；要 stream */
   prime?: boolean
+  /** 多给的环境变量（claudeEnv）；不给是 CLAUDE_ENV */
+  env?: Record<string, string>
   /** 进程退出以后收拾（MCP 配置文件、写文件前问的小服务） */
   cleanup(): void
   hooks: GateHooks
@@ -146,6 +156,8 @@ export class ClaudeProc {
   readonly live: boolean
   readonly stream: boolean
   session?: string
+  /** init 里报的实际模型、档（EngineOutcome.model、effort） */
+  ran: { model?: string; effort?: string } = {}
   model?: string
   readonly mcpToken?: string
   readonly sig: string
@@ -183,7 +195,7 @@ export class ClaudeProc {
     this.hooks = o.hooks
     this.sig = o.sig
     if (o.mcpToken) this.mcpToken = o.mcpToken
-    this.child = spawn(o.exe, o.args, { cwd: o.cwd, env: cliEnv(CLAUDE_ENV), stdio: ['pipe', 'pipe', 'pipe'] })
+    this.child = spawn(o.exe, o.args, { cwd: o.cwd, env: cliEnv(o.env ?? CLAUDE_ENV), stdio: ['pipe', 'pipe', 'pipe'] })
     this.child.stdout!.setEncoding('utf8')
     this.child.stdout!.on('data', (d: string) => {
       this.buf += d
@@ -251,6 +263,7 @@ export class ClaudeProc {
       // 换了模型：常驻进程里换（control_request set_model，2.1.340 核过）
       this.control({ subtype: 'set_model', model: r.model })
       this.model = r.model
+      this.ran = { ...this.ran, model: r.model }
     }
     return new Promise<EngineOutcome>((resolve, reject) => {
       const uuid = randomUUID()
@@ -457,6 +470,11 @@ export class ClaudeProc {
   }
 
   private onSystem(m: ClaudeLine) {
+    if (m.subtype === 'init') {
+      if (typeof m.model === 'string' && m.model) this.ran = { ...this.ran, model: m.model }
+      if (typeof m.effort === 'string' && m.effort) this.ran = { ...this.ran, effort: m.effort }
+      return
+    }
     if (m.subtype === 'task_started') {
       // 只记主 Agent 派的子 Agent（不记后台命令、子 Agent 再派的）
       if (m.task_type !== 'local_agent' || m.parent_task_id || !m.task_id) return
@@ -566,7 +584,7 @@ export class ClaudeProc {
         return round.reject(tagSession(new Error(why ? t('Claude Code 未完成回答：{reason}（{why}）', { reason, why }) : t('Claude Code 未完成回答：{reason}', { reason })), this.session))
       }
       if (!round.streamed && round.result) round.r.onText(round.result)
-      round.resolve({ text: round.streamed ? round.parse.final().trim() : (round.result ?? ''), ...(this.session ? { session: this.session } : {}) })
+      round.resolve({ text: round.streamed ? round.parse.final().trim() : (round.result ?? ''), ...(this.session ? { session: this.session } : {}), ...this.ran })
     })
   }
 
@@ -609,7 +627,7 @@ export class ClaudeProc {
           return round.reject(tagSession(new Error(code ? (why ? t('Claude Code 已退出（{code}）：{why}', { code, why }) : t('Claude Code 已退出（{code}）', { code })) : t('Claude Code 没有返回回答。请确认本机 Claude Code 已登录（在终端运行 claude）。')), this.session))
         }
         if (!round.streamed && round.result) round.r.onText(round.result)
-        round.resolve({ text: round.streamed ? round.parse.final().trim() : (round.result ?? ''), ...(this.session ? { session: this.session } : {}) })
+        round.resolve({ text: round.streamed ? round.parse.final().trim() : (round.result ?? ''), ...(this.session ? { session: this.session } : {}), ...this.ran })
       })
     }
     const a = this.auto

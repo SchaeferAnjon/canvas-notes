@@ -203,7 +203,11 @@ const keysOf = (h: ContentHit) => h.notes.map((n) => `${h.kind}|${n.path}`)
  * confirmed：我们的工具要 AI 带上（同网页那几下）；命令行自己的一步没有这个参数，照问过没有算
  */
 export function passAsked(turn: number, hit: ContentHit, confirmed = true): boolean {
-  const keys = keysOf(hit)
+  return passAskedKeys(turn, keysOf(hit), confirmed)
+}
+
+/** 同上，按给的键记（跟着这台电脑走时 Claude Code 权限设置要问的那一步：工具名加参数的指纹，agent/index.ts permissionPrompt） */
+export function passAskedKeys(turn: number, keys: string[], confirmed = true): boolean {
   const now = Date.now()
   const ok = confirmed && keys.every((k) => {
     const a = asked.get(k)

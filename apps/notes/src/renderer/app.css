@@ -1427,6 +1427,36 @@ a.cite.miss .miss-ic {
 .commit .files {
   padding: 4px 0 8px 22px;
 }
+/* 历史按天分组（task-uqgdc，iPad 历史设计稿第 3 件）：组名贴在顶上，右边几次；第二组起上面一道线 */
+.hday-h {
+  position: sticky;
+  top: -8px;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 32px;
+  margin: 0;
+  padding: 0 14px;
+  background: var(--pop);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--t3);
+}
+.hday + .hday .hday-h {
+  border-top: 1px solid var(--line);
+}
+/* 第二行：前面谁的小图标，「你 · Mac」字重一点；AI、梦游、自动化改的深一号 */
+.commit .when .wi {
+  vertical-align: -2px;
+  margin-right: 4px;
+}
+.commit .when b {
+  font-weight: 500;
+}
+.commit .when.by {
+  color: var(--t2);
+}
 /* 历史最上面「还没提交的改动」（不是一次提交，不算 .commit）：虚线圆点，右边「现在提交」 */
 .hist-pending {
   display: flex;

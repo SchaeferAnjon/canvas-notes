@@ -471,6 +471,7 @@ export const SHELL: Table = {
   // ---------- 文件夹首页卡里拖走一份、「移到…」（App.tsx moveItem，task-r00en） ----------
   '已在「{folder}」中': 'Already in “{folder}”',
   '已将「{name}」及其笔记、{n} 个可视化移到「{folder}」': (p) => `Moved “${p.name}” with its notes and ${count(p.n, 'visualization')} to “${p.folder}”`,
+  '已将「{name}」及其 {n} 个可视化移到「{folder}」': (p) => `Moved “${p.name}” with its ${count(p.n, 'visualization')} to “${p.folder}”`,
   '已将「{name}」及其笔记移到「{folder}」': 'Moved “{name}” with its notes to “{folder}”',
   '已将「{name}」移到「{folder}」': 'Moved “{name}” to “{folder}”',
 

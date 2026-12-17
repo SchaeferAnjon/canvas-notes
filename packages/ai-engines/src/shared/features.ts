@@ -150,27 +150,33 @@ export function modelsOf(engine: EngineId, pulled: ModelOption[] = []): ModelOpt
 /**
  * 这一问真正用的模型和那一档（CN-91）：没给模型用这家的默认；给的那一档这个模型不认，就用它自己的默认档，再不认用 High，再不认用第一档。
  * Claude Code、Codex 没选过档时是 High；Gemini、OpenCode 只有这个模型有那一档、而且选过才带（OpenCode 不选就是它自己的默认档）。
- * 主进程（effectivePick）和输入框底行（convPick）用同一套
+ * own（宿主跟着这台电脑走，task-yt3kj）：Claude Code 没选模型、档时都不填，用 Claude Code 自己设置里的；没选的模型写成空串 ''
+ * （问框写「默认」、pickReq 传空串、主进程不传 --model）。主进程（effectivePick）和输入框底行（convPick）用同一套
  */
-export function fitPick(engine: EngineId, models: ModelOption[], want: { model?: string; effort?: string }): AiPick {
+export function fitPick(engine: EngineId, models: ModelOption[], want: { model?: string; effort?: string }, opts: { own?: boolean } = {}): AiPick {
+  const own = !!opts.own && engine === 'claude'
   let model = want.model ?? ''
-  if (engine === 'claude') model ||= CLAUDE_DEFAULT
+  if (engine === 'claude' && !own) model ||= CLAUDE_DEFAULT
   // API Key、本机模型没有「这家自己的默认模型」：没选用列表里第一个（接上时把推荐的排在第一）
   if (isApi(engine) || isLocal(engine)) model ||= models[0]?.id ?? ''
+  /** 带不带模型：Claude Code 用它自己的默认时带着空串（认得出是「默认」，不是没定） */
+  const withModel = model || own ? { model } : {}
   const option = findModel(models, model)
   if (!hasEffort(engine)) {
     const effort = want.effort && option?.efforts.some((e) => e.id === want.effort) ? want.effort : undefined
-    return { engine, ...(model ? { model } : {}), ...(effort ? { effort } : {}) }
+    return { engine, ...withModel, ...(effort ? { effort } : {}) }
   }
   const efforts = option?.efforts ?? (engine === 'claude' ? CLAUDE_EFFORTS : engine === 'anthropic' ? API_EFFORTS : [])
   // 拉到的这个模型明说不认 effort（Claude Code 的 Haiku 4.5）：不带
-  if (option && !efforts.length && models.some((m) => m.efforts.length)) return { engine, ...(model ? { model } : {}) }
+  if (option && !efforts.length && models.some((m) => m.efforts.length)) return { engine, ...withModel }
+  // 跟着这台电脑走：Claude Code 没选档时不填 High，用 Claude Code 自己设置里的（问框写「默认」）
+  if (own && !want.effort) return { engine, ...withModel }
   let effort = want.effort ?? DEFAULT_EFFORT
   if (efforts.length && !efforts.some((e) => e.id === effort)) {
     const fallback = [option?.defaultEffort, DEFAULT_EFFORT].find((x) => x && efforts.some((e) => e.id === x))
     effort = fallback ?? efforts[0]!.id
   }
-  return { engine, ...(model ? { model } : {}), effort }
+  return { engine, ...withModel, effort }
 }
 
 /** 交给主进程的这一问的模型和 effort（ai:turn、reading:ask）：模型空串是这家自己的默认模型 */
@@ -180,15 +186,17 @@ export const pickReq = (p: AiPick): { model?: string; effort?: string } => ({ mo
  * 一个对话这一问用的（CN-91 方向 C）：哪家跟设置 › AI「AI 对话」那一行（chat，ai:engines 给的）；
  * 这个对话自己选过这一家的模型、effort（own，记在这个对话里）就用自己的，没选过、选的是别家的用那一行的
  */
-export function convPick(engines: EngineInfo[], chat: AiPick, own?: AiPick | null): AiPick {
+export function convPick(engines: EngineInfo[], chat: AiPick, own?: AiPick | null, follow = false): AiPick {
   const id = chat.engine
   const models = engines.find((e) => e.id === id)?.models ?? modelsOf(id)
   const mine = own && own.engine === id ? own : null
-  return fitPick(id, models, { model: mine?.model ?? chat.model, effort: mine?.effort ?? chat.effort })
+  // follow：宿主跟着这台电脑走（画布笔记 ai:engines 的 follow，task-yt3kj），Claude Code 没选的模型、档用它自己的
+  return fitPick(id, models, { model: mine?.model ?? chat.model, effort: mine?.effort ?? chat.effort }, { own: follow })
 }
 
 /** 从没设过时：都跟默认，只有小活用 Claude Code 的 Haiku（快、便宜，一次问很多遍） */
-export const INITIAL_PREFS: AiPrefs = { default: { engine: 'claude', model: CLAUDE_DEFAULT }, features: { quick: { engine: 'claude', model: 'haiku' } } }
+// 默认那家不写模型（task-yt3kj）：不跟着这台电脑走时 fitPick 补上 CLAUDE_DEFAULT，跟着走时用 Claude Code 自己的默认
+export const INITIAL_PREFS: AiPrefs = { default: { engine: 'claude' }, features: { quick: { engine: 'claude', model: 'haiku' } } }
 
 const isEngine = isEngineId
 
@@ -202,7 +210,6 @@ export function normalizePick(x: unknown): AiPick | null {
   if (!isEngine(o.engine)) return null
   const model = typeof o.model === 'string' && o.model.trim() && MODEL_ID.test(o.model.trim()) ? o.model.trim() : undefined
   const effort = typeof o.effort === 'string' && /^[a-z]{1,20}$/.test(o.effort) && ((o.engine !== 'claude' && o.engine !== 'anthropic') || CLAUDE_EFFORTS.some((e) => e.id === o.effort)) ? o.effort : undefined
-  if (o.engine === 'claude') return { engine: 'claude', model: model ?? CLAUDE_DEFAULT, ...(effort ? { effort } : {}) }
   return { engine: o.engine, ...(model ? { model } : {}), ...(effort ? { effort } : {}) }
 }
 
@@ -250,7 +257,14 @@ function inkPick(def: AiPick, own: AiPick | undefined): AiPick {
 
 /** 模型的名字：拉到的列表里的（「Sonnet 5.5」），列表里没有时 Claude Code 用自带的叫法，再没有写型号本身 */
 export function modelLabel(engine: EngineId, id: string, models: readonly ModelOption[] = []): string {
-  return findModel(models, id)?.label ?? (engine === 'claude' ? CLAUDE_MODELS.find((x) => x.id === id)?.label : undefined) ?? id
+  return findModel(models, id)?.label ?? (engine === 'claude' ? (CLAUDE_MODELS.find((x) => x.id === id)?.label ?? claudeIdLabel(id)) : undefined) ?? id
+}
+
+/** Claude Code 报的完整型号（init 里的 claude-haiku-5-5、claude-opus-5-5[1m]）写成「Haiku 5.5」；认不出的给 undefined（照写型号） */
+function claudeIdLabel(id: string): string | undefined {
+  const m = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(\[1m\])?$/.exec(id)
+  if (!m) return undefined
+  return `${m[1]!.charAt(0).toUpperCase()}${m[1]!.slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ''}${m[4] ? ' (1M)' : ''}`
 }
 
 /**
@@ -259,7 +273,8 @@ export function modelLabel(engine: EngineId, id: string, models: readonly ModelO
  */
 export function pickLabel(p: AiPick, models: readonly ModelOption[] = []): string {
   const parts = [ENGINE_LABEL[p.engine]]
-  if (p.engine === 'claude') parts.push(modelLabel('claude', p.model ?? CLAUDE_DEFAULT, models))
+  // 模型是空串：用 Claude Code 自己的默认（跟着这台电脑走，task-yt3kj），不猜是哪个
+  if (p.engine === 'claude') parts.push(p.model === '' ? '默认' : modelLabel('claude', p.model ?? CLAUDE_DEFAULT, models))
   else if (p.model) parts.push(modelLabel(p.engine, p.model, p.engine === 'anthropic' && !models.length ? ANTHROPIC_MODELS : models))
   if (p.effort && (hasEffort(p.engine) || findModel(models, p.model ?? '')?.efforts.some((e) => e.id === p.effort))) parts.push(effortOption(p.effort).label)
   return parts.join(' · ')

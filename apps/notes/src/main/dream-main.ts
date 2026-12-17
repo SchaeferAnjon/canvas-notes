@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto'
 import { appendFile, mkdir, readFile, rm, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { DreamItem, DreamReport } from '../shared/api'
+import type { SkillUse } from '../shared/skill-use'
 import { ask } from './ai'
 import { chatRun, featureLabel, ownPick } from './agent'
 import { pickLabel } from '@cn/ai-engines/shared'
@@ -112,6 +113,8 @@ export function setupDream(o: {
   passages?: import('./dream-wiki').WikiVec
   /** 库里的 PDF、HTML 移到废纸篓（文件树删文件那一条路，当场一次删除提交）：丢掉可视化时用（task-o45xb） */
   trashFiles?(paths: string[]): Promise<unknown>
+  /** 技能可以这样改（task-1n6dq 第二期，main/skill-use.ts）：使用记录；收下、丢掉一条建议后那几次记成用过 */
+  skills?: { dreamInput(root: string): Promise<{ uses: SkillUse[]; spent: string[] }>; spend(root: string, ids: readonly string[], on: boolean): Promise<unknown>; changed(): Promise<unknown> }
 }) {
   // 报告里还没收下的可视化：从梦游分支上读出来预览（只给报告里列着的文件）
   setDreamHtml(async (rel) => {
@@ -187,6 +190,7 @@ export function setupDream(o: {
           onStep: (n, info) => o.send('dream:step', n, info),
           // 「几篇有改动」从上一次梦游开始算
           ...(old ? { since: new Date(old.started) } : {}),
+          ...(o.skills && settings.steps.skill ? { skills: await o.skills.dreamInput(root) } : {}),
           now: dreamNow(),
         })
       } catch (e) {
@@ -258,6 +262,10 @@ export function setupDream(o: {
 
   /** 这次点了什么：丢掉的那一对以后不再提、复查点了留着的不再查（判断进度里）；拿不准、补双链、复查的选择记进评测集 */
   async function remember(root: string, before: Map<string, DreamItem['state']>, r: DreamReport) {
+    // 技能那几条（task-1n6dq 第二期）：收下、丢掉了，依据记成用过（同一批不再提）；撤回了放回去。收下改了库里的技能，设置里跟上
+    const skillDone = r.items.filter((it) => it.skill && before.get(it.id) !== it.state)
+    for (const it of skillDone) await o.skills?.spend(root, it.skill!.uses, it.state !== 'pending')
+    if (skillDone.length) await o.skills?.changed()
     for (const it of r.items) {
       const was = before.get(it.id)
       if ((it.group === 'entry' || it.group === 'clash') && was !== it.state) {

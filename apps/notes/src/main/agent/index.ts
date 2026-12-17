@@ -17,8 +17,9 @@ import { readFile, rename } from 'node:fs/promises'
 import { basename, isAbsolute, join, resolve, sep } from 'node:path'
 import { type AiWrote, aiWroteHead, blockKeys, chatLink, decodeNote, encodeNote, wrapInsert, wrapNewBlocks } from '@cn/format'
 import * as git from '@cn/git'
+import { createHash } from 'node:crypto'
 import { type ActTally, actScope, noTally } from '../../shared/ai-act'
-import { type AgentContext, type AiAct, type AiActArea, type AiEvent, type BridgeOp, type ChatSide, type EngineId, type EngineInfo, PARALLEL_MAX, type SideTurnRequest, type StoredMsg, type TurnRequest, type TurnResult } from '../../shared/agent'
+import { type AgentContext, type AiAct, type AiActArea, type AiEvent, type AskChoice, type AskRisk, type BridgeOp, type ChatSide, type EngineId, type EngineInfo, PARALLEL_MAX, type SideTurnRequest, type StoredMsg, type TurnRequest, type TurnResult } from '../../shared/agent'
 import type { AiCommitFailed, CommitInfo } from '../../shared/api'
 import { commitErrorText } from '../../shared/git-errors'
 import { type AiFeature, type AiPick, type AiPrefs, CLAUDE_DEFAULT, FEATURES, fitPick, MODEL_ID, type ModelOption, pickLabel, resolvePick, type SubAgent } from '@cn/ai-engines/shared'
@@ -29,7 +30,7 @@ import { ALL_IDS, API_DEFAULT, type CliId, isApi, isCli, isLocal, KEY_JUDGE, KEY
 import { cancelClaudeLogin, claudeLoggedIn, installClaudeCode, loginClaudeCode } from './cc-setup'
 import { installCli, InstallFailed } from './cli-install'
 import { aiErrorCode, BROKEN, NOT_LOGGED_IN } from '../../shared/ai-errors'
-import { createInbox, type HostInbox, lastLine, runProc } from '@cn/ai-engines'
+import { createInbox, engineConfigStamp, type HostInbox, lastLine, PERMISSION_TOOL, runProc, stampChanged } from '@cn/ai-engines'
 import { canInterject, canInterjectImages } from '@cn/ai-engines/shared'
 import { imageNames } from '@cn/ai-chat/materials'
 import { apiKey, apiKeyTail, bundledOpencode, initSources, localFound, probeAll, removeKey, setKey, sourceModels, sourceReady } from './sources'
@@ -55,7 +56,10 @@ import { cardPerPara, type MoveAsk, runTool, stepLabel, stepPaths, type ToolHost
 import { pageFor, WEB_PAGE_SAID, type WebPageId, type WebSeen } from '../../shared/web-pages'
 import * as vops from './vault-ops'
 import { aiBlockLine, figDirLine, langTail, modeLine, NO_REMIND_RE } from './modes'
-import { AI_BLOCK_RULE, EXPLAIN_RULE, FIG_RULE, MODES_RULE, TODO_REMIND_RULE, withRules } from '../../shared/prompts'
+import { AI_BLOCK_RULE, EXPLAIN_RULE, FIG_RULE, MODES_FOLLOW_RULE, MODES_RULE, TODO_REMIND_RULE, withRules } from '../../shared/prompts'
+import { VAULT_RULES_PATH, vaultRulesText } from '../../shared/vault-rules'
+import { ensureVaultRules, vaultRulesNow } from '../vault-rules'
+import { followUser } from './follow'
 import { systemVersion } from './version'
 export { systemVersion } from './version'
 import { memoryRule } from '../../shared/personal'
@@ -69,7 +73,7 @@ import { clipMarkdown } from '../../shared/layout'
 import { atomicWrite, ChangedOutsideError, type FileStamp, readStamped } from '@cn/atomic'
 import { remindNewTimed } from '@cn/tasks'
 import { contentStepGate, type StepConfirm, stepGate } from './step-gate'
-import { type ContentHit, forgetAsked, hitAsk, hitLabel, passAsked, toolHit } from './content-gate'
+import { type ContentHit, forgetAsked, hitAsk, hitLabel, passAsked, passAskedKeys, toolHit } from './content-gate'
 import { inkBlocksToRead, inkReader, readInkTextAs } from '../ink-text'
 import { takenOnBoard } from './board-ink'
 import { contentWithInk } from '../note-content'
@@ -120,10 +124,41 @@ ${CITE_FIND}`,
 
 export const AGENT_SYSTEM = agentSystemWith(EXPLAIN_RULE, FIG_RULE)
 
-/** 现在生效的那一份（每一问现取：设置 › 个性化改了、关了下一问就用上） */
-export function agentSystem(): string {
+/**
+ * 跟着这台电脑走时附加在 Claude Code 自己系统提示后面的那一段（task-yt3kj）：只留右栏专用的（你在哪、canvas 工具、两种模式、
+ * 派子 Agent、记忆、讲解和出图这两段能改的默认）。库里文件的格式和安全挪进库规则（shared/vault-rules.ts，Claude Code 自己读
+ * 库里的 .claude/rules/canvas-notes.md）；说话方式照用户自己的规矩，这里不写
+ */
+export const agentAppendWith = (explain: string, fig: string, memory = '') =>
+  withRules(
+    // ui-text-keep：写给 AI 的提示词，不在界面上
+    `你现在在 ${BRAND.name} 笔记软件的右栏里回答：你写的字显示在右栏，用户在问他笔记里的事。工作目录是他的库（普通 md 文件），库里文件的格式和安全照库规则（${VAULT_RULES_PATH}）。用户自己的规矩照常适用；其中写给终端里干活的部分（开任务、写交付页这些），照它本来的条件判断，不因为在这里就多做。
+
+你能直接操作这个软件（canvas 这组工具）：
+- 笔记和文件夹（note_*、folder_create）：新建、改写或在末尾加一段、改名、删到废纸篓、新建文件夹；note_move 把库里任何文件挪进别的文件夹（链接跟着改），整理时把整张清单一次传进去。
+- 网页（web_*）：在右栏的内置浏览器里打开网址、读页面、点击、输入、滚动、剪进收件箱。
+- 白板（board_*）：列出卡片和列、加卡片、改卡片、挪位置、放进列、连线、排整齐。改之前先 board_list 拿到 id。
+- 文档（doc_*）：读当前文档、在光标处插入、替换选中的字。
+- notes_list、note_read 看库里有哪些笔记，读一篇。
+用户在看网页就用 web_*，在白板上就用 board_*，在文档里就用 doc_*；每条消息开头写着用户现在在看什么。
+
+${MODES_FOLLOW_RULE}
+- 他问的这一问要讲的主要不是他正在看的网页、视频、文档本身写了什么，而是读懂它要的、它外面的基础知识，在回答最后单独一行写 ${PRE_MARK}；讲眼前这份内容本身的、帮他整理和改笔记的都不写。
+${memory ? `${memory}\n` : ''}
+${CITE_FIND}`,
+    explain,
+    fig,
+  )
+
+/**
+ * 现在生效的那一份（每一问现取：设置 › 个性化改了、关了下一问就用上）。跟着这台电脑走（follow.ts）时：Claude Code 只附加 agentAppendWith，
+ * 库规则它自己读；读不到库里 .claude/rules 的几家（Codex、Gemini、OpenCode、API）把库规则正文放在前面，同一份文件
+ */
+export function agentSystem(engine: EngineId = 'claude', rules = ''): string {
   const s = personalSettings().memory
-  return agentSystemWith(promptNow('explain'), promptNow('fig'), memoryRule(s))
+  if (!followUser()) return agentSystemWith(promptNow('explain'), promptNow('fig'), memoryRule(s))
+  const own = agentAppendWith(promptNow('explain'), promptNow('fig'), memoryRule(s))
+  return engine === 'claude' || !rules ? own : `${vaultRulesText(rules)}\n${own}`
 }
 
 
@@ -973,7 +1008,66 @@ function mcpSpecs(): ToolSpec[] {
   const plugins = host?.keep ? [] : pluginTools().map(({ name, description, inputSchema }) => ({ name, description, inputSchema }))
   // 记忆的三个工具（设置 › 个性化的开关管着有没有）：画布笔记自己用时才有
   const memory = host?.keep ? [] : memorySpecs()
-  return [...ours, ...plugins, ...memory, ...(host?.extra?.specs.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) ?? [])]
+  return [...ours, ...plugins, ...memory, PERMISSION_SPEC, ...(host?.extra?.specs.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) ?? [])]
+}
+
+/** Claude Code 的 --permission-prompt-tool 指向它（@cn/ai-engines PERMISSION_TOOL）：AI 自己不调 */
+const PERMISSION_SPEC: ToolSpec = {
+  name: PERMISSION_TOOL,
+  // ui-text-keep：写给 AI 的工具说明
+  description: '内部用：Claude Code 的权限确认，由命令行自己调用。不要直接调用这个工具。',
+  inputSchema: { type: 'object', properties: { tool_name: { type: 'string' }, input: { type: 'object' }, tool_use_id: { type: 'string' } }, required: ['tool_name', 'input'] },
+}
+
+/**
+ * Claude Code 交给我们、要用户点头的那几步（permission_prompt，跟着这台电脑走，task-yt3kj）：命令行那一步的 tool_use id → 怎么画。
+ * 按 id 记、不挂在哪一轮上：常驻进程（后台子 Agent 在跑）里接着问的那一问，MCP 令牌还是第一问的，那一轮早答完了；
+ * 命令行报这一步没做（err）时，正在答的那一轮的步骤行画成「等你点头」（runAgentTurn 的 onStep）
+ */
+const permAsks = new Map<string, { label: string; code?: string; risk: AskRisk; choices?: AskChoice[] }>()
+/** 最近开始的那一问的编号：问过的那一步要等用户回过话（下一问）才放行，常驻进程里的几问也分得清 */
+let askRound = 0
+
+const permAnswer = (o: { behavior: 'allow'; updatedInput: Record<string, unknown> } | { behavior: 'deny'; message: string }) => ({ text: JSON.stringify(o) })
+
+/**
+ * Claude Code 要用户点头的那一步（跟着这台电脑走时用户自己的权限设置要问的，task-yt3kj）。照右栏现有的「等你点头」那一套
+ * （content-gate.ts，Mac 上不卡住这一轮）：第一次回「没做、先问用户」，步骤行画成「等你点头」、回答下面「拒绝 · 允许」，
+ * 用户点「允许」（等于回一句）以后的下一轮同一步放行。手机全能模式（给了 confirm）当场在手机上点头。
+ * AskUserQuestion（AI 问用户的选择题）：题目和选项画在回答下面，点一个等于回一句；这一轮先停下
+ */
+async function permissionPrompt(t: Turn, args: Record<string, unknown>): Promise<{ text: string }> {
+  const tool = typeof args.tool_name === 'string' ? args.tool_name : ''
+  const input = (args.input && typeof args.input === 'object' ? args.input : {}) as Record<string, unknown>
+  const id = typeof args.tool_use_id === 'string' ? args.tool_use_id : ''
+  const root = needVault().root
+  if (tool === 'AskUserQuestion') {
+    const qs = Array.isArray(input.questions) ? (input.questions as Record<string, unknown>[]) : []
+    const choices: AskChoice[] = qs
+      .map((q) => ({
+        question: String(q.question ?? ''),
+        ...(typeof q.header === 'string' && q.header ? { header: q.header } : {}),
+        options: (Array.isArray(q.options) ? (q.options as Record<string, unknown>[]) : []).map((o) => String(o.label ?? '')).filter(Boolean),
+      }))
+      .filter((q) => q.question && q.options.length)
+    if (id) permAsks.set(id, { label: choices[0]?.question ?? tool, risk: 'question', choices })
+    // ui-text-keep：回给 AI 的工具结果
+    return permAnswer({ behavior: 'deny', message: '题目和选项已经显示在右栏，用户会在下一条消息里回答。这一轮先停下，不要替用户选，也不要再问一遍。' })
+  }
+  // 跑命令：问的时候一定写出那一行命令（平时步骤行有中文说明就只写说明）
+  const cmd = tool === 'Bash' && typeof input.command === 'string' ? input.command.replace(/\s+/g, ' ').trim() : ''
+  // 不翻：步骤行（和别的步骤行一样是中文）
+  const shown = cmd ? { label: '运行命令', code: cmd.length > 80 ? `${cmd.slice(0, 79)}…` : cmd } : stepLabel(tool, input, root)
+  if (t.confirm) {
+    const ok = await t.confirm({ id: `${t.id}-${id}`, label: `等你点头：${shown.label}`, ...(shown.code ? { code: shown.code } : {}), kind: 'outside' })
+    // ui-text-keep：回给 AI 的工具结果
+    return ok ? permAnswer({ behavior: 'allow', updatedInput: input }) : permAnswer({ behavior: 'deny', message: noText() })
+  }
+  const key = `perm|${tool}|${createHash('sha1').update(JSON.stringify(input)).digest('hex')}`
+  if (passAskedKeys(askRound, [key])) return permAnswer({ behavior: 'allow', updatedInput: input })
+  if (id) permAsks.set(id, { label: shown.label, ...(shown.code ? { code: shown.code } : {}), risk: 'tool' })
+  // ui-text-keep：回给 AI 的工具结果
+  return permAnswer({ behavior: 'deny', message: `这一步要用户点头（他在 Claude Code 的权限设置里没放行）：${shown.label}${shown.code ? ` ${shown.code}` : ''}。先在对话里问他一句要不要做，然后停下等回话；他说允许以后，再做同一步。他说不要就别做，也别换别的办法绕过去。` })
 }
 
 async function ensureMcp(): Promise<McpServer> {
@@ -983,6 +1077,7 @@ async function ensureMcp(): Promise<McpServer> {
       tools: mcpSpecs,
       async call(name, args, token) {
         const t = turnOf(token)
+        if (name === PERMISSION_TOOL) return permissionPrompt(t, args)
         // 宿主自己的工具（画布今日的 today_*）：只发步骤行，别的照宿主做
         const own = host?.extra?.specs.find((x) => x.name === name)
         if (own) {
@@ -1608,6 +1703,9 @@ export async function runAgentTurn(o: {
 }): Promise<AgentTurnResult> {
   const v = needVault()
   const eng = host?.engine?.(o.engine) ?? engine(o.engine)
+  askRound = o.id
+  // 发出了第一问：迁移那一次的提示不再出（task-yt3kj）
+  if (store.modelNotice()) store.modelNoticeDone(false)
   const t: Turn = { noRemind: NO_REMIND_RE.test(o.subject), id: o.id, engine: o.engine, touched: new Map(), checked: new Set(), acts: new Set(), whole: new Set(), webLit: new Set(), linked: new Set(), docs: new Map(), boardTools: 0, tally: noTally(), signal: o.ac.signal, omni: o.omni, own: new Set(), external: new Set(), moved: new Map(), movedN: 0, named: new Set(), shell: false, before: new Set(), wrote: false, emit: o.emit, ...(o.aiWrote ? { aiWrote: o.aiWrote } : {}), ...(o.confirm ? { confirm: o.confirm } : {}), trail: [], startedAt: Date.now(), remembered: [], ...(o.personal?.from ? { from: o.personal.from } : {}) }
   let outcome: EngineOutcome | null = null
   let error: string | undefined
@@ -1631,7 +1729,8 @@ export async function runAgentTurn(o: {
     const server = await ensureMcp()
     // 这段对话的常驻进程还开着（后台子 Agent 在跑）：这一问写进它，MCP 令牌接着用它起的时候那一个
     // 只有权限、档没变时这一问才会写进常驻进程（全能模式关了、换了档另起一个，拿新令牌）
-    const liveToken = o.run.session ? eng.live?.(o.run.session, { omni: o.omni, ...(o.run.effort ? { effort: o.run.effort } : {}), ...(o.run.appendSystem ? { appendSystem: true } : {}), mcp: { url: '', token: '', tools: [] } })?.token : undefined
+    // 跟着这台电脑走时还要模型一样（claudeSig，task-yt3kj）
+    const liveToken = o.run.session ? eng.live?.(o.run.session, { omni: o.omni, ...(o.run.effort ? { effort: o.run.effort } : {}), ...(o.run.appendSystem ? { appendSystem: true } : {}), mcp: { url: '', token: '', tools: [] }, ...(followUser() ? { userConfig: true, ...(o.run.model ? { model: o.run.model } : {}) } : {}) })?.token : undefined
     token = liveToken ? { token: liveToken, own: true } : tokenFor(server, o.engine)
     if (token.own) byToken.set(token.token, t)
     // 设置 › 个性化：自定义指令、文件夹指令、记忆放在这一问的最前面（AI 对话、读 PDF、手机都走这里）；回答头「指令 N · 记忆 N」照它
@@ -1644,9 +1743,13 @@ export async function runAgentTurn(o: {
     // 用户点了「拒绝」：问过的都忘掉（AI 下一轮再来还得再问）
     if (o.subject.trim() === rejectSaid()) forgetAsked()
     const tk = token.token
+    // 跟着这台电脑走（task-yt3kj）：库里没有库规则就建一份（单独提交一次；用户改过的不动）
+    const follow = followUser()
+    if (follow) await ensureVaultRules(v.root)
     outcome = await eng.run({
       ...o.run,
       ...(head.text ? { prompt: `${head.text}${o.run.prompt}` } : {}),
+      ...(follow ? { userConfig: true } : {}),
       cwd: v.root,
       mcp: { url: server.url, token: token.token, tools: mcpSpecs().map((x) => x.name) },
       omni: o.omni,
@@ -1673,6 +1776,14 @@ export async function runAgentTurn(o: {
         const detail = st.status === 'err' && (denied.has(`${t.id}-${st.id}`) || st.detail?.includes(noText().slice(0, 12))) ? '没点头' : st.detail
         const ask = st.status === 'err' ? asks.get(`${t.id}-${st.id}`) : undefined
         if (ask) return o.emit({ ...cliStep(`${t.id}-${st.id}`, st, v.root), label: `等你点头：${hitLabel(ask)}`, status: 'ask', risk: ask.kind })
+        // Claude Code 自己的权限设置要问的那一步、AI 问用户的选择题（跟着这台电脑走，permissionPrompt）
+        const perm = st.status === 'err' ? permAsks.get(st.id) : undefined
+        if (perm) {
+          permAsks.delete(st.id)
+          const base = cliStep(`${t.id}-${st.id}`, st, v.root)
+          // 不翻：步骤行（和别的步骤行一样是中文）
+          return o.emit({ ...base, label: perm.risk === 'question' ? `等你回答：${perm.label}` : `等你点头：${perm.label}`, ...(perm.code ? { code: perm.code } : {}), status: 'ask', risk: perm.risk, ...(perm.choices ? { choices: perm.choices } : {}) })
+        }
         o.emit(cliStep(`${t.id}-${st.id}`, { ...st, ...(detail ? { detail } : {}) }, v.root))
       },
       // 后台子 Agent（Claude Code 全能模式）：清单记在这段对话上，做完以后主 Agent 自己接着说的那一轮写进这段对话；
@@ -1851,7 +1962,11 @@ async function runTurn(req: TurnRequest): Promise<TurnResult> {
       return { text: '', commit: null, kinds: {}, error: String((e as Error).message ?? e) }
     }
     const wrote = wroteFor(req.engine, req, place, req.id)
-    const system = agentSystem()
+    // 跟着这台电脑走（task-yt3kj）：库规则先建好，再记这段对话开的时候的配置戳（以后变了问框上方提示「新对话起生效」）
+    const follow = followUser()
+    if (follow) await ensureVaultRules(v.root)
+    const stamp = follow && isCli(req.engine) ? engineConfigStamp(req.engine, v.root) : null
+    const system = agentSystem(req.engine, req.engine === 'claude' ? '' : await vaultRulesNow(v.root))
     const sv = systemVersion(AGENT_VERSION, system)
     const r = await runAgentTurn({
       id: req.id,
@@ -1883,11 +1998,29 @@ async function runTurn(req: TurnRequest): Promise<TurnResult> {
     // 没答完也记下会话号：「接着做」、接着问都接着这个会话，不开新会话（以前只记答完的，停下以后下一问从头开、只补几句之前聊过的）
     const session = r.outcome?.session ?? r.session
     if (place && session) store.setSession(v.root, place.key, req.engine, session, sv)
-    return { text, commit: r.commit, kinds: r.kinds, ...(r.error ? { error: r.error } : {}), ...(r.failed ? { failed: r.failed } : {}), ...(r.only ? { only: r.only } : {}), ...(r.moved ? { moved: r.moved } : {}), ...(r.missing ? { missing: r.missing } : {}), ...(r.used ? { used: r.used } : {}), ...(r.remembered ? { remembered: r.remembered } : {}) }
+    if (place && session && stamp) store.setCfg(v.root, place.key, req.engine, stamp)
+    const by = ranBy(req.engine, r.outcome, picked)
+    return { text, commit: r.commit, kinds: r.kinds, ...(r.error ? { error: r.error } : {}), ...(r.failed ? { failed: r.failed } : {}), ...(r.only ? { only: r.only } : {}), ...(r.moved ? { moved: r.moved } : {}), ...(r.missing ? { missing: r.missing } : {}), ...(r.used ? { used: r.used } : {}), ...(r.remembered ? { remembered: r.remembered } : {}), ...(by ? { by } : {}) }
   } finally {
     busyPlaces.delete(busyKey)
     turns.delete(req.id)
   }
+}
+
+/**
+ * 这段对话（这一家命令行的那个会话）开的时候以后，用户改了哪几个配置文件（规矩和它 @ 引用的、库规则、技能、子 Agent、设置、MCP）：
+ * 只 stat，不读大文件（@cn/ai-engines user-config.ts）。没跟着这台电脑走、这段还没开会话、没改过：空
+ */
+function configChanged(place: unknown, engine: unknown): string[] {
+  const v = deps?.vault()
+  const p = placeOf(place)
+  if (!v || !p || !followUser()) return []
+  const was = isCli(engine) ? store.chat(v.root, p.key).cfg?.[engine] : undefined
+  if (!isCli(engine) || !was) return []
+  const now = engineConfigStamp(engine, v.root)
+  if (now.key === was.key) return []
+  const home = homedir()
+  return stampChanged(was.files, now.files).map((f) => (f.startsWith(v.root + '/') ? f.slice(v.root.length + 1) : f.startsWith(home + '/') ? `~/${f.slice(home.length + 1)}` : f))
 }
 
 /** 搜以前的对话（chats_search）：问的和答的里每个词都打中的那几轮，新的在前，最多 5 段 */
@@ -1986,7 +2119,7 @@ export async function runPhoneTurn(o: {
         ...chatRun(engineId, {}),
         // ui-text-keep：写给 AI 的提示词，不在界面上
         prompt: `${modeLine(true, engineId, v.root, o.text)}\n${aiBlockLine(aiWroteHead(wrote))}\n【在哪】他在${o.device}上问你（经这台 Mac 转过来）。${o.where ? `\n${o.where}` : ''}\n${await vaultNotes(v.root, null, o.text)}\n\n用户说：\n${o.text}${langTail(o.text)}`,
-        system: `${agentSystem()}\n\n${PHONE_RULE}`,
+        system: `${agentSystem(engineId, engineId === 'claude' ? '' : await vaultRulesNow(needVault().root))}\n\n${PHONE_RULE}`,
         ...(o.history ? { history: o.history } : {}),
         ...(o.images?.length ? { images: o.images } : {}),
         onText: o.onText,
@@ -2013,7 +2146,7 @@ export async function vaultNotes(root: string, c: { tab?: { path?: string }; rec
  */
 function wroteFor(engine: EngineId, req: { model?: unknown }, place: { key: string } | null, msg: number): AiWrote {
   const p = effectivePick(engine, typeof req.model === 'string' ? { model: req.model } : {})
-  return { by: pickLabel({ engine, ...(p.model ? { model: p.model } : {}) }, modelsFor(engine)), ...(place ? { link: chatLink(place.key, msg) } : {}) }
+  return { by: pickLabel({ engine, ...(p.model !== undefined ? { model: p.model } : {}) }, modelsFor(engine)), ...(place ? { link: chatLink(place.key, msg) } : {}) }
 }
 
 /**
@@ -2041,7 +2174,7 @@ async function runSideTurn(req: SideTurnRequest): Promise<TurnResult> {
       return { text: '', commit: null, kinds: {}, error: String((e as Error).message ?? e) }
     }
     const mine = store.sideSession(v.root, place.key, side.id, req.engine)
-    const system = agentSystem()
+    const system = agentSystem(req.engine, req.engine === 'claude' ? '' : await vaultRulesNow(v.root))
     const base = side.fresh ? undefined : store.session(v.root, place.key, req.engine, systemVersion(AGENT_VERSION, system))
     const omni = store.omni()
     // 旁支里写进笔记的也包成 [!ai] 块；不带「回到对话」（旁支的问答不在对话列表里，没有一条能滚到）
@@ -2074,7 +2207,8 @@ async function runSideTurn(req: SideTurnRequest): Promise<TurnResult> {
     text = (await fixLinks(v.root, '', (r.outcome?.text || text).replace(/\n{3,}/g, '\n\n'))).text
     const session = r.outcome?.session ?? r.session
     if (session && session !== base) store.setSideSession(v.root, place.key, side.id, req.engine, session)
-    return { text, commit: r.commit, kinds: r.kinds, ...(r.error ? { error: r.error } : {}), ...(r.failed ? { failed: r.failed } : {}), ...(r.only ? { only: r.only } : {}), ...(r.moved ? { moved: r.moved } : {}), ...(r.missing ? { missing: r.missing } : {}), ...(r.used ? { used: r.used } : {}), ...(r.remembered ? { remembered: r.remembered } : {}) }
+    const by = ranBy(req.engine, r.outcome, picked)
+    return { text, commit: r.commit, kinds: r.kinds, ...(r.error ? { error: r.error } : {}), ...(r.failed ? { failed: r.failed } : {}), ...(r.only ? { only: r.only } : {}), ...(r.moved ? { moved: r.moved } : {}), ...(r.missing ? { missing: r.missing } : {}), ...(r.used ? { used: r.used } : {}), ...(r.remembered ? { remembered: r.remembered } : {}), ...(by ? { by } : {}) }
   } finally {
     turns.delete(req.id)
   }
@@ -2107,6 +2241,9 @@ export function modelOpt(feature: AiFeature, id: EngineId): { model?: string; ef
   const p = pickFor(feature)
   const own = p.engine === id ? p : store.prefs().default.engine === id ? store.prefs().default : null
   const m = own?.model
+  // 跟着这台电脑走（task-yt3kj）：AI 对话（默认那家）选的是 Claude Code「默认」，翻译、梦游、/ 命令这些跟着它也不传 --model（空串）。
+  // 它们照旧不读用户的设置（--setting-sources=），所以用的是 Claude Code 账户自己的默认模型，不是用户 settings.json 里的 model
+  if (!m && id === 'claude' && own && followUser()) return { model: '', ...(own.effort ? { effort: own.effort } : {}) }
   return {
     ...(m ? { model: m === CLAUDE_DEFAULT && process.env.CN_AI_MODEL ? process.env.CN_AI_MODEL : m } : {}),
     ...(own?.effort ? { effort: own.effort } : {}),
@@ -2123,11 +2260,11 @@ const modelsFor = (id: EngineId): ModelOption[] => engines.models(id)
  * 这一问真正用的哪家、哪个模型、哪一档（CN-91）：请求里带了就用请求的（输入框底行选的，只管这个对话），没带用「AI 对话」那一行的，
  * effort 没设过是 High；这个模型不认这一档（Codex 每个模型那几档不一样）就用它自己的默认档；Gemini、OpenCode 只有哪家
  */
-function effectivePick(id: EngineId, req: { model?: string; effort?: string } = {}): AiPick {
+function effectivePick(id: EngineId, req: { model?: string; effort?: string } = {}, own = followUser()): AiPick {
   const p = pickFor('chat')
   const def = store.prefs().default
-  const own: AiPick = p.engine === id ? p : def.engine === id ? def : { engine: id }
-  return fitPick(id, modelsFor(id), { model: req.model ?? own.model, effort: req.effort ?? own.effort })
+  const mine: AiPick = p.engine === id ? p : def.engine === id ? def : { engine: id }
+  return fitPick(id, modelsFor(id), { model: req.model ?? mine.model, effort: req.effort ?? mine.effort }, { own })
 }
 
 /** 「AI 对话」这一行现在选的：哪家、哪个模型、想多久（effort 没设过是 High；Gemini、OpenCode 没有 effort） */
@@ -2140,7 +2277,17 @@ export const chatPick = (): AiPick => effectivePick(pickFor('chat').engine)
 export function columnPick(own: { engine: string; model?: string; effort?: string } | null): { pick: AiPick; by: string } {
   const engine = own && IDS.includes(own.engine as EngineId) ? (own.engine as EngineId) : null
   const p = engine ? effectivePick(engine, { ...(own?.model ? { model: own.model } : {}), ...(own?.effort ? { effort: own.effort } : {}) }) : chatPick()
-  return { pick: p, by: pickLabel({ engine: p.engine, ...(p.model ? { model: p.model } : {}) }, modelsFor(p.engine)) }
+  return { pick: p, by: pickLabel({ engine: p.engine, ...(p.model !== undefined ? { model: p.model } : {}) }, modelsFor(p.engine)) }
+}
+
+/**
+ * 答完以后回答头上那一行（跟着这台电脑走，task-yt3kj）：Claude Code 实际用的模型（stream-json init 里报的），读不到写「默认」，不猜；
+ * 档：命令行报了写它，没报写这一问选了的，没选不写（Claude Code 2.1.347 的 init 不报档）。不跟着走、别的几家不给（照旧用发问时那一行）
+ */
+export function ranBy(engine: EngineId, ran: EngineOutcome | null | undefined, asked: { model?: string; effort?: string }): string | undefined {
+  if (engine !== 'claude' || !followUser()) return undefined
+  const effort = ran?.effort ?? asked.effort
+  return pickLabel({ engine, model: ran?.model ?? asked.model ?? '', ...(effort ? { effort } : {}) }, modelsFor(engine))
 }
 
 /** 「Claude Code · Opus 5.5 · High」：AI 对话、读 PDF 回答头上那行（CN-91） */
@@ -2153,6 +2300,7 @@ export const chatLabel = () => {
 export function chatRun(id: EngineId, req: { model?: unknown; effort?: unknown }): { model?: string; effort?: string } {
   if (req.model !== undefined && (typeof req.model !== 'string' || !MODEL_ID.test(req.model))) throw new Error('AI 参数不对')
   if (req.effort !== undefined && (typeof req.effort !== 'string' || !/^[a-z]{1,20}$/.test(req.effort))) throw new Error('AI 参数不对')
+  // 跟着这台电脑走（task-yt3kj）：Claude Code 没选档就不传 --effort，用它自己设置里的
   const p = effectivePick(id, { ...(typeof req.model === 'string' ? { model: req.model } : {}), ...(typeof req.effort === 'string' ? { effort: req.effort } : {}) })
   const model = p.model === CLAUDE_DEFAULT && process.env.CN_AI_MODEL ? process.env.CN_AI_MODEL : p.model
   return { ...(model ? { model } : {}), ...(p.effort ? { effort: p.effort } : {}) }
@@ -2176,7 +2324,8 @@ export const visionModel = () => modelOpt('vision', 'claude').model
 /** 各功能用的「Claude Code · Opus 5.5」（界面上写是哪个模型做的，CN-54） */
 export const featureLabel = (feature: AiFeature) => {
   const p = pickFor(feature)
-  return pickLabel(p, modelsFor(p.engine))
+  // 跟着这台电脑走、没选模型：写「默认」（modelOpt 不传 --model），不写猜的 Opus
+  return pickLabel(p.engine === 'claude' && !p.model && followUser() ? { ...p, model: '' } : p, modelsFor(p.engine))
 }
 
 /** 用这个功能选好的引擎问一次，不给工具；onText 边生成边给（/ 命令是 AI 对话，梦游是梦游） */
@@ -2407,7 +2556,7 @@ const LOCAL_ORDER = IDS.filter(isLocal)
 
 function aiPrefsView() {
   const prefs = store.prefs()
-  return { prefs, labels: Object.fromEntries(FEATURES.map((f) => [f, featureLabel(f)])) as Record<AiFeature, string>, engines: engineInfo(), uses: usesOf(prefs, installed) }
+  return { prefs, labels: Object.fromEntries(FEATURES.map((f) => [f, featureLabel(f)])) as Record<AiFeature, string>, engines: engineInfo(), uses: usesOf(prefs, installed), follow: followUser() }
 }
 
 /** 这次开着软件看过要不要找回的库 */
@@ -2484,6 +2633,8 @@ export const storedCustom = () => store.prompt()
 export function registerAgent(d: AgentDeps) {
   deps = d
   store = new AgentStore(join(app.getPath('userData'), 'ai'))
+  // 没选模型用 Claude Code 自己的默认（task-yt3kj）：升级到这一版时存着的「Opus 5.5 · High」改成「默认」，只做一次
+  if (followUser()) store.migrateModelDefault()
   // 记忆的「搜以前的对话」：这个库里存着的 AI 对话（含收起来的几段）
   setChatsSearch((q) => searchStoredChats(q))
   initSources(join(app.getPath('userData'), 'ai'))
@@ -2497,7 +2648,7 @@ export function registerAgent(d: AgentDeps) {
   ipcMain.handle('ai:engines', async (_e, again?: unknown) => {
     if (again === true) await findAgain()
     const chat = chatPick()
-    return { engines: engineInfo(), current: chat.engine, label: chatLabel(), chat, omni: store.omni(), none: noAi(), intro: store.introSeen() }
+    return { engines: engineInfo(), current: chat.engine, label: chatLabel(), chat, omni: store.omni(), none: noAi(), intro: store.introSeen(), follow: followUser() }
   })
   // API Key、本机模型（task-587os）：填 Key（先验，认了才存进钥匙串）、删 Key、再找一遍本机模型、接上一家（设成默认）
   ipcMain.handle('ai:key:set', async (_e, id: unknown, key: unknown) => {
@@ -2617,6 +2768,14 @@ export function registerAgent(d: AgentDeps) {
     return aiPrefsView()
   })
   ipcMain.handle('ai:turn', (_e, req: TurnRequest) => runTurn(req))
+  // 这段对话开的时候以后，这台电脑上的 Claude Code 配置改了哪几个文件（task-yt3kj）：问框上方「配置已更改 · 新对话起生效」
+  ipcMain.handle('ai:cfg:changed', (_e, place: unknown, engine: unknown) => configChanged(place, engine))
+  // 迁移那一次的提示（store.migrateModelDefault）：要不要出；关闭、撤销（换回迁移前那一份，各处的选择器跟着换）
+  ipcMain.handle('ai:model-notice', () => followUser() && store.modelNotice())
+  ipcMain.handle('ai:model-notice:done', (_e, undo: unknown) => {
+    store.modelNoticeDone(undo === true)
+    send('ai:prefs:changed')
+  })
   ipcMain.handle('ai:turn:stop', (_e, id: number) => turns.get(id)?.abort())
   ipcMain.handle('ai:turn:interject', (_e, id: unknown, mid: unknown) => interject(id, mid))
   // 后台子 Agent（task-wejy8）：key 是对话那一段（AI 对话的地方、读 PDF 的 reading:<路径>）

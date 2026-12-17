@@ -7,8 +7,8 @@
 //   auth status 报 loggedIn false；auth login 照真的调 $BROWSER 开授权页，loginMs 后（默认 300）记成登好了；loginFail 登录失败的原话
 // 每次被调都在 <家>.log 里记一行参数（测试看软件真跑了什么）。
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fakeAgents } from './fake-claude-agents.mjs'
 import { answerPrime, isPrime } from './fake-prime.mjs'
@@ -42,7 +42,7 @@ function update() {
 }
 
 // ---------------------------------------------------------------- claude
-const CLAUDE_FLAGS = ['-p, --print', '--output-format <format>', '--input-format <format>', '--verbose', '--include-partial-messages', '--model <model>', '--append-system-prompt <prompt>', '--system-prompt <prompt>', '--setting-sources <sources>', '--settings <file-or-json>', '--strict-mcp-config', '--permission-mode <mode>', '--disallowedTools, --disallowed-tools <tools...>', '--allowedTools, --allowed-tools <tools...>', '--mcp-config <configs...>', '--tools <tools...>', '--no-session-persistence', '--effort <level>', '-r, --resume [value]', '--fork-session', '-v, --version', '-h, --help']
+const CLAUDE_FLAGS = ['-p, --print', '--output-format <format>', '--input-format <format>', '--verbose', '--include-partial-messages', '--model <model>', '--append-system-prompt <prompt>', '--system-prompt <prompt>', '--setting-sources <sources>', '--settings <file-or-json>', '--strict-mcp-config', '--permission-mode <mode>', '--permission-prompt-tool <tool>', '--disallowedTools, --disallowed-tools <tools...>', '--allowedTools, --allowed-tools <tools...>', '--mcp-config <configs...>', '--tools <tools...>', '--no-session-persistence', '--effort <level>', '-r, --resume [value]', '--fork-session', '-v, --version', '-h, --help']
 const MODES = ['acceptEdits', 'auto', 'bypassPermissions', 'manual', 'dontAsk', 'plan']
 const LEVELS = ['low', 'medium', 'high', 'xhigh', 'max']
 const CLAUDE_MODELS = [
@@ -77,11 +77,44 @@ function claude() {
   }
   const effort = flagOf('--effort')
   if (effort && !LEVELS.includes(effort)) process.stderr.write(`Warning: Unknown --effort value '${effort}' — ignoring it and using the default effort. Valid values: ${LEVELS.join(', ')}.\n`)
-  const model = flagOf('--model') ?? 'default'
+  // 没给 --model：照真的 Claude Code 用「账户的默认模型」，init 里报出来（state.defaultModel，不给是 Sonnet 5.5；测回答头写实际的，task-yt3kj）
+  const model = flagOf('--model') ?? state.defaultModel ?? 'claude-sonnet-5-5'
   const session = flagOf('--resume') ?? `fake-${process.pid}`
+  // 照 Claude Code 的规矩看得到用户的哪些配置（task-yt3kj）：带 --setting-sources= 时都看不到；--strict-mcp-config 时只有给的 MCP
+  const seen = (() => {
+    const src = argv.find((a) => a.startsWith('--setting-sources'))
+    const list = src === undefined ? ['user', 'project', 'local'] : (src.includes('=') ? src.split('=')[1] : flagOf('--setting-sources') ?? '').split(',').filter(Boolean)
+    const home = process.env.HOME ?? ''
+    const conf = process.env.CLAUDE_CONFIG_DIR || join(home, '.claude')
+    const names = (dir, md) => (existsSync(dir) ? readdirSync(dir).filter((n) => !n.startsWith('.') && (!md || n.endsWith('.md'))).map((n) => n.replace(/\.md$/, '')).sort() : [])
+    const rules = []
+    const chain = (f, depth = 0) => {
+      if (depth > 5 || !existsSync(f)) return
+      const text = readFileSync(f, 'utf8')
+      for (const line of text.split('\n')) {
+        if (/^规矩[:：]/.test(line)) rules.push(line)
+        const m = /(?:^|\s)@(\S+)/.exec(line)
+        if (m && !line.trim().startsWith('`')) chain(m[1].startsWith('~/') ? join(home, m[1].slice(2)) : isAbsolute(m[1]) ? m[1] : resolve(dirname(f), m[1]), depth + 1)
+      }
+    }
+    const user = list.includes('user')
+    const project = list.includes('project')
+    if (user) chain(join(conf, 'CLAUDE.md'))
+    if (project) for (const n of names(join(process.cwd(), '.claude', 'rules'), true)) chain(join(process.cwd(), '.claude', 'rules', `${n}.md`))
+    const skills = [...(user ? names(join(conf, 'skills')) : []), ...(project ? names(join(process.cwd(), '.claude', 'skills')) : [])]
+    const agents = [...(user ? names(join(conf, 'agents'), true) : []), ...(project ? names(join(process.cwd(), '.claude', 'agents'), true) : [])]
+    let mcp = []
+    try {
+      if (!argv.includes('--strict-mcp-config')) mcp = Object.keys(JSON.parse(readFileSync(join(home, '.claude.json'), 'utf8')).mcpServers ?? {})
+    } catch {
+      mcp = []
+    }
+    if (flagOf('--mcp-config')) mcp.push('canvas')
+    return { rules, skills, agents, mcp }
+  })()
   const answer = (prompt, uuid) => {
     if (state.silent) return
-    out({ type: 'system', subtype: 'init', session_id: session, model })
+    out({ type: 'system', subtype: 'init', session_id: session, model, skills: seen.skills, agents: seen.agents, mcp_servers: seen.mcp.map((name) => ({ name, status: 'connected' })) })
     if (state.loggedIn === false) {
       // 2.1.332 没登录时的样子：一条合成的 assistant（error authentication_failed）+ is_error 的 result，退出码 1
       const said = 'Not logged in · Please run /login'
@@ -105,13 +138,40 @@ function claude() {
           files: [{ path: 'templates/course.html', content: '<!doctype html>\n<title>{{标题}}</title>\n' }],
         })
       : null
-    const text = draft ?? (/只回一个字/.test(`${flagOf('--system-prompt') ?? ''}${prompt}`) ? '好' : `这是假 Claude Code ${version} 的回答（模型 ${model}，effort ${effort ?? '没给'}）。`)
+    // 「你能用哪些技能」：照上面看得到的报（测跟着这台电脑走）
+    const lists = /你能用哪些技能/.test(prompt) ? `技能：${seen.skills.join('、') || '没有'}；子 Agent：${seen.agents.join('、') || '没有'}；MCP：${seen.mcp.join('、') || '没有'}；${seen.rules.join('；') || '规矩：没有'}` : null
+    const text = draft ?? lists ?? (/只回一个字/.test(`${flagOf('--system-prompt') ?? ''}${prompt}`) ? '好' : `这是假 Claude Code ${version} 的回答（模型 ${model}，effort ${effort ?? '没给'}）。`)
     if (state.noStream) out({ type: 'assistant', session_id: session, message: { content: [{ type: 'text', text }] } })
     else {
       out({ type: 'stream_event', session_id: session, event: { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } } })
       for (const part of text.match(/.{1,6}/gsu) ?? []) out({ type: 'stream_event', session_id: session, event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: part } } })
     }
     out({ type: 'result', subtype: 'success', is_error: false, result: text, session_id: session, ...(uuid ? { user_message_uuids: [uuid] } : {}) })
+  }
+  // 跟着这台电脑走（task-yt3kj）：要用户点头的那一步、问用户的选择题，照真的 Claude Code 交给 --permission-prompt-tool 那个 MCP 工具，
+  // 照它回的 allow / deny 做或不做（工具结果出错时带上它给的原因）
+  let permSeq = 0
+  const permAsk = async (text, uuid) => {
+    const id = `perm-${process.pid}-${++permSeq}`
+    const question = /问我选一个/.test(text)
+    const tool = question ? 'AskUserQuestion' : 'Bash'
+    const input = question ? { questions: [{ question: '课件做几格？', header: '格数', options: [{ label: '6 格', description: '' }, { label: '9 格', description: '' }], multiSelect: false }] } : { command: 'git push origin main', description: '推送到课程仓库' }
+    const name = flagOf('--permission-prompt-tool').replace(/^mcp__canvas__/, '')
+    let verdict = { behavior: 'deny', message: '没问成' }
+    try {
+      const server = JSON.parse(readFileSync(flagOf('--mcp-config'), 'utf8')).mcpServers.canvas
+      const r = await fetch(server.url, { method: 'POST', headers: { 'content-type': 'application/json', ...server.headers }, body: JSON.stringify({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name, arguments: { tool_name: tool, input, tool_use_id: id } } }) })
+      verdict = JSON.parse((await r.json()).result.content[0].text)
+    } catch (e) {
+      verdict = { behavior: 'deny', message: `出错：${e.message}` }
+    }
+    out({ type: 'system', subtype: 'init', session_id: session, model })
+    out({ type: 'assistant', session_id: session, parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id, name: tool, input }] } })
+    const ok = verdict.behavior === 'allow'
+    out({ type: 'user', session_id: session, parent_tool_use_id: null, message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: !ok, content: ok ? '已推送' : verdict.message }] } })
+    const said = question ? (ok ? '好。' : '题目在右栏，你选一个。') : ok ? '推送好了。' : '要推送到课程仓库吗？'
+    out({ type: 'assistant', session_id: session, message: { content: [{ type: 'text', text: said }] } })
+    out({ type: 'result', subtype: 'success', is_error: false, result: said, session_id: session, ...(uuid ? { user_message_uuids: [uuid] } : {}) })
   }
   if (flagOf('--input-format') === 'stream-json') {
     // 控制请求 initialize：报有哪些模型（不调模型）；一条用户消息答一次，标准输入开着就接着等下一条（全能模式一段对话一个常驻进程，task-wejy8）；
@@ -128,7 +188,8 @@ function claude() {
       else if (m.type === 'user') {
         const c = m.message?.content
         const text = typeof c === 'string' ? c : (c ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('')
-        if (/命令：起草技能/.test(text) || (!agents.spawn(text, m.uuid, process.cwd()) && !agents.hang(text, m.uuid))) answer(text, m.uuid)
+        if (/推送到课程仓库|问我选一个|用户说：\n允许\n/.test(text) && flagOf('--permission-prompt-tool')) void permAsk(/用户说：\n允许\n/.test(text) ? '推送到课程仓库' : text, m.uuid)
+        else if (/命令：起草技能/.test(text) || (!agents.spawn(text, m.uuid, process.cwd()) && !agents.hang(text, m.uuid))) answer(text, m.uuid)
       }
     })
     rl.on('close', () => void agents.drain().then(() => process.exit(process.exitCode ?? 0)))

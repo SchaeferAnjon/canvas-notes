@@ -361,6 +361,39 @@ test('右键菜单：每一项都点一次', async () => {
   }
 })
 
+test('新建组时分组列表晚到一拍：「编辑组」小窗照样弹出来，能起名', async () => {
+  const run = await start()
+  const { page } = run
+  try {
+    await seed(page, 3)
+    await armMenus(run)
+    // 主进程先回了新组的编号、分组列表晚 200 毫秒才送到界面（机器忙时会这样）
+    await run.app.evaluate(({ BrowserWindow }) => {
+      for (const w of BrowserWindow.getAllWindows()) {
+        const send = w.webContents.send.bind(w.webContents)
+        w.webContents.send = (ch: string, ...a: unknown[]) => (ch === 'web:tab-groups' ? void setTimeout(() => send(ch, ...a), 200) : send(ch, ...a))
+      }
+    })
+    await hoverOpen(page)
+    await tabNamed(page, '冬季自驾路线').first().click({ button: 'right' })
+    await openedMenu(run)
+    await pickMenu(run, '将标签页添加到新组')
+    const editor = page.getByRole('dialog', { name: '编辑组' })
+    await expect(editor).toBeVisible()
+    await editor.getByRole('textbox', { name: '组名' }).fill('出行')
+    await page.keyboard.press('Enter')
+    await expect(editor).toHaveCount(0)
+    await expect(strip(page).getByRole('button', { name: '标签页分组 出行' })).toBeVisible()
+    // 组真被取消了：开着的小窗跟着关
+    await strip(page).getByRole('button', { name: '标签页分组 出行' }).click({ button: 'right' })
+    await expect(editor).toBeVisible()
+    await editor.getByRole('menuitem', { name: '取消分组' }).click()
+    await expect(editor).toHaveCount(0)
+  } finally {
+    await run.close()
+  }
+})
+
 test('拖动排序：落点一道强调色横线，顺序真的变了；收起时也能拖；重开软件还是这个顺序', async () => {
   let run = await start()
   try {

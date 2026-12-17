@@ -106,6 +106,12 @@ function watchLoops(page: Page, ok: boolean): string[] {
 }
 
 /** 建一个临时库（Git 仓库，文件都已提交），用它启动软件 */
+/**
+ * 起测试实例时给的环境：这一个进程的环境去掉 CLAUDE_CONFIG_DIR（从别的 Claude Code 会话里起测试时环境里带着那个会话的
+ * Claude Code 配置目录，是真的）。测试里的 Claude Code 只读临时家目录里造的配置（task-yt3kj 跟着这台电脑走；要用就在 env 里自己给）
+ */
+export const testEnv = (): NodeJS.ProcessEnv => Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'CLAUDE_CONFIG_DIR'))
+
 export async function launch(
   files: Record<string, Uint8Array | string>,
   env: Record<string, string> = {},
@@ -140,7 +146,9 @@ export async function launch(
     // CN_E2E_ARGS：额外的 Chromium 开关（真网站的测试用 --disable-blink-features=AutomationControlled，网站才不当它是自动化）
     args: [...(process.env.CN_E2E_ARGS?.split(' ').filter(Boolean) ?? []), ...(process.env.CN_PKG ? [] : [process.env.CN_E2E_MAIN ?? join(__dirname, '../out/main/index.js')])],
     env: {
-      ...process.env,
+      // 从别的 Claude Code 会话里起测试时，环境里带着那个会话的 Claude Code 配置目录（CLAUDE_CONFIG_DIR，是真的）：去掉，
+      // 测试里的 Claude Code 只读临时家目录里造的配置（task-yt3kj 跟着这台电脑走；要用就在 env 里自己给）
+      ...testEnv(),
       CN_VAULT: vault,
       CN_USER_DATA: userData,
       // 测试实例：窗口放到屏幕外、全局快捷键换成一个没人用的、不碰辅助功能权限、不往真的废纸篓里放

@@ -219,5 +219,16 @@ export async function diffOf(root: string, src: DiffSource, report: DreamReport 
     f.now = cur && (await exists(root, cur)) ? cur : null
     if (!f.now && f.status === 'new' && it.state === 'pending') f.branch = true
   }
-  return { note: `梦游 · ${it.state === 'pending' ? '未收下' : it.state === 'taken' ? '已收下' : '已丢掉'}`, left: `现在的 · ${report.base}`, right: `收下后 · ${report.branch}`, files, rev: tip }
+  // 技能那条（task-1n6dq 第二期）：两列写版本「现在的 · v3」「收下后 · v4」；对照只比内容，开头的版本号两边写成一样的（抬头已经写了第几版）
+  if (it.skill)
+    for (const f of files) {
+      const ver = /^ {2}version: .*$/m
+      const to = typeof f.after === 'string' ? ver.exec(f.after)?.[0] : undefined
+      if (typeof f.before !== 'string' || !to || !ver.test(f.before) || ver.exec(f.before)![0] === to) continue
+      f.before = f.before.replace(ver, to)
+      f.added = Math.max(0, f.added - 1)
+      f.removed = Math.max(0, f.removed - 1)
+    }
+  const [left, right] = it.skill ? [`现在的 · v${it.skill.from}`, `收下后 · v${it.skill.to}`] : [`现在的 · ${report.base}`, `收下后 · ${report.branch}`]
+  return { note: `梦游 · ${it.state === 'pending' ? '未收下' : it.state === 'taken' ? '已收下' : '已丢掉'}`, left, right, files, rev: tip }
 }

@@ -748,9 +748,10 @@ if (typeof window !== 'undefined')
   })
 
 /** 写进那篇：中间看得见这篇插在光标处（剪藏把光标交回那篇），不然接在末尾 */
-function put(path: string, md: string, clip: boolean): Promise<Wrote> {
-  const cursor = path === H().center()
-  return writeInto(path, md, { cursor, focus: clip && cursor })
+/** under：课件桥那一步对应的地方（那一节末尾），不插在光标处 */
+function put(path: string, md: string, clip: boolean, under?: string): Promise<Wrote> {
+  const cursor = !under && path === H().center()
+  return writeInto(path, md, { cursor, focus: clip && cursor, ...(under ? { under } : {}) })
 }
 
 /** 在网页那一处的 AI 输入框里回车（框一块以后、接着问）：还没配对先问一次（选择框）；取消返回 false（这一问不发） */
@@ -805,8 +806,8 @@ export async function unpairSite(url: string) {
  * 看着的文档的问答写进它自己（AiPanel）。md 是主进程拼好的那几行（@cn/format renderAsk：问的那句、引用带回到网页那段的来源、图、AI 回答框）。
  * 中间看得见那篇时插在光标处，不然接在末尾（同剪藏，write.ts）；一问一次提交；写在末尾时底栏说一句，带「在笔记里看」
  */
-export async function writeAskInto(note: string, md: string, o: { files: string[]; subject: string }): Promise<void> {
-  const wrote = await put(note, md.trimEnd(), false)
+export async function writeAskInto(note: string, md: string, o: { files: string[]; subject: string; under?: string }): Promise<void> {
+  const wrote = await put(note, md.trimEnd(), false, o.under)
   noteTime(note, md)
   notesChanged()
   const title = titleOf(note)
@@ -815,7 +816,8 @@ export async function writeAskInto(note: string, md: string, o: { files: string[
   await window.cnReading.commit([note, ...o.files], `笔记：${title} · ${[...q].length > 40 ? [...q].slice(0, 40).join('') + '…' : q}`)
   if (!host) return
   H().refresh()
-  if (wrote.where === 'end') H().notice(t('记进《{title}》末尾', { title }), H().notesShown() ? undefined : { act: { label: t('在笔记中查看'), icon: 'note', run: () => H().showNote(note, md.split('\n')[0]) } })
+  // 课件桥那一问（under）的提示由读 PDF 那边说（带撤销）
+  if (wrote.where === 'end' && !o.under) H().notice(t('记进《{title}》末尾', { title }), H().notesShown() ? undefined : { act: { label: t('在笔记中查看'), icon: 'note', run: () => H().showNote(note, md.split('\n')[0]) } })
 }
 
 // 记了一问、撤回了一问：右栏「笔记」那几条重读

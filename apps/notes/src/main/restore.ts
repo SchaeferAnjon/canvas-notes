@@ -7,7 +7,7 @@
  * - 撤回「放回」：再做一次反向提交（git revert），又回到删掉的样子。
  */
 import * as git from '@cn/git'
-import { ipcMain } from 'electron'
+import { BrowserWindow, dialog, ipcMain } from 'electron'
 import { mkdir, stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { type LeftConfig, leftJson, LEFT_FILE, normalizeLeft } from '../shared/left'
@@ -19,6 +19,9 @@ import { changeLeft } from './left'
 import { changePins } from './pins'
 import { recheckCommit } from './git-retry'
 import { atomicWrite } from '@cn/atomic'
+import { commitWho } from '../shared/commit-who'
+import { when } from '../shared/when'
+import { titleOf } from '../shared/layout'
 
 const HASH = /^[0-9a-f]{7,40}$/
 const dirOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '')
@@ -201,11 +204,45 @@ export async function undoRestore(v: Vault, commit: string): Promise<void> {
   await recheckCommit(v, await git.revert(v.root, commit))
 }
 
+/**
+ * 对比标签「恢复此版本」（task-uqgdc，iPad 历史设计稿第 3、5 件：Mac 跟着加）：这一个文件换成那次提交后的样子，单独提交一次，
+ * 别的文件一个字不动；之后的历史不改写，撤销是再一次反向提交（undoRestore）。iPad 那份是 History/HistoryModel.swift 的 restore。
+ * ask：先弹确认框（测试模式里换成记下来、直接点第一个按钮），点了「取消」返回 null
+ */
+export async function restoreVersion(v: Vault, hash: string, path: string, ask: (message: string, detail: string) => Promise<boolean>): Promise<{ commit: string } | null> {
+  if (typeof hash !== 'string' || !HASH.test(hash)) throw new Error('提交号不对')
+  if (typeof path !== 'string' || !path || path.startsWith('/') || path.split('/').includes('..')) throw new Error('路径不对')
+  const b = await blob(v.root, hash, path)
+  if (!b) throw new Error(`那次提交里没有 ${path}`)
+  const name = /\.md$/i.test(path) ? titleOf(path) : path.slice(path.lastIndexOf('/') + 1)
+  const [date, author, subject] = (await git.git(v.root, ['log', '-1', '--format=%aI%x1f%an%x1f%s', hash])).trim().split('\x1f') as [string, string, string]
+  const w = commitWho(subject, author)
+  const who = `${{ you: '你', 'ai-chat': 'AI', dream: '梦游', automation: '自动化' }[w.by]} · ${w.device === 'Mac' ? '本机' : w.device}`
+  const later = (await git.git(v.root, ['log', '--format=%H', `${hash}..HEAD`, '--', path])).split('\n').filter(Boolean).length
+  const dirty = (await git.git(v.root, ['status', '--porcelain', '--', path])).trim() !== ''
+  const after = later && dirty ? `之后对这个文件的 ${later} 次修改和未提交的修改会被替换。` : later ? `之后对这个文件的 ${later} 次修改会被替换。` : dirty ? '未提交的修改会被替换。' : ''
+  if (!(await ask(`将「${name}」恢复到此版本？`, `恢复为 ${when(Date.parse(date), { time: true })}（${who}）提交后的样子。${after}恢复会记为一次新的提交，可以撤销；其他文件不受影响。`))) return null
+  await mkdir(dirname(v.abs(path)), { recursive: true })
+  await atomicWrite(v.abs(path), b)
+  const commit = await git.commitPaths(v.root, [path], `恢复：${path}（${hash.slice(0, 7)} 那一版）`)
+  if (!commit) throw new Error(`「${name}」已是此版本`)
+  return { commit }
+}
+
 export function registerRestore(getVault: () => Vault, changed: () => void) {
   ipcMain.handle('git:restorable', (_e, hash: unknown) => restorable(getVault(), hash as string))
   ipcMain.handle('git:restore', async (_e, hash: unknown, only?: unknown) => {
     const r = await restoreDeleted(getVault(), hash as string, only as string[] | undefined)
     changed()
+    return r
+  })
+  ipcMain.handle('git:restore-version', async (_e, hash: unknown, path: unknown) => {
+    const r = await restoreVersion(getVault(), hash as string, path as string, async (message, detail) => {
+      const opts = { type: 'question' as const, message, detail, buttons: ['恢复', '取消'], defaultId: 0, cancelId: 1 }
+      const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+      return (win ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts)).response === 0
+    })
+    if (r) changed()
     return r
   })
   ipcMain.handle('git:restore-undo', async (_e, commit: unknown) => {

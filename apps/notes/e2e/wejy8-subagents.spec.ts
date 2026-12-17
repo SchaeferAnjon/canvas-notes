@@ -7,7 +7,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import electronPath from 'electron'
-import { editorText, launch, openAi, openNote, pane, type Running, waitSaved, sendButton } from './app'
+import { editorText, launch, openAi, openNote, pane, type Running, sendButton, testEnv, waitSaved } from './app'
 import { shotPart, shotTone, shotWindow } from './shots'
 import { LECTURE } from './fixtures/pdf'
 
@@ -304,7 +304,8 @@ test('子 Agent 在跑时关掉全能模式再问「在库里新建一篇」：�
     expect(runs.length).toBe(2)
     const last = runs.at(-1)!
     expect(last[last.indexOf('--permission-mode') + 1]).toBe('dontAsk')
-    expect(last[last.indexOf('--tools') + 1]).toBe('Read,Glob,Grep')
+    // 跟着这台电脑走（task-yt3kj，假家目录）：关着时也读用户的技能（只读的几样加 Skill）
+    expect(last[last.indexOf('--tools') + 1]).toBe('Read,Glob,Grep,Skill')
     expect(last).toContain('--resume')
     expect(await bar(page).getAttribute('data-state')).toBe('run')
     // 子 Agent 照派它时的权限跑完、报一条
@@ -344,7 +345,7 @@ async function reopen(run: Running, env: Record<string, string>): Promise<{ page
   const app = await electron.launch({
     executablePath: electronPath as unknown as string,
     args: [join(__dirname, '../out/main/index.js')],
-    env: { ...process.env, CN_VAULT: run.vault, CN_USER_DATA: run.userData, CN_E2E: '1', CN_NO_AX: '1', CN_QUICK_KEY: 'Alt+Command+Shift+F19', CN_TRASH_DIR: run.trash, CN_ICLOUD_CONTAINER: join(root, 'icloud'), ...env },
+    env: { ...testEnv(), CN_VAULT: run.vault, CN_USER_DATA: run.userData, CN_E2E: '1', CN_NO_AX: '1', CN_QUICK_KEY: 'Alt+Command+Shift+F19', CN_TRASH_DIR: run.trash, CN_ICLOUD_CONTAINER: join(root, 'icloud'), ...env },
   })
   const page = await app.firstWindow()
   await expect(page.locator('.vault b')).toHaveText('测试库')

@@ -199,7 +199,9 @@ describe('设置里的叫法和挑选', () => {
   it('旧设置照读，新的家也认', () => {
     expect(normalizePick({ engine: 'anthropic', model: 'claude-haiku-5-5', effort: 'low' })).toEqual({ engine: 'anthropic', model: 'claude-haiku-5-5', effort: 'low' })
     expect(normalizePick({ engine: 'nope' })).toBeNull()
-    expect(normalizePick({ engine: 'claude' })).toEqual({ engine: 'claude', model: 'claude-opus-5-5' })
+    // 没写模型的 Claude Code 不补 Opus（task-yt3kj）：跟着这台电脑走时用 Claude Code 自己的默认，不跟着走时 fitPick 补
+    expect(normalizePick({ engine: 'claude' })).toEqual({ engine: 'claude' })
+    expect(fitPick('claude', modelsOf('claude'), {})).toMatchObject({ engine: 'claude', model: 'claude-opus-5-5' })
   })
   it('没选模型：Claude API 用 Sonnet 5.5（列表第一）', () => {
     expect(fitPick('anthropic', modelsOf('anthropic'), {})).toEqual({ engine: 'anthropic', model: 'claude-sonnet-5-5', effort: 'high' })

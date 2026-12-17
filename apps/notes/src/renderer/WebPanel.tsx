@@ -1,3 +1,4 @@
+import { typingIn } from './typing'
 import { noteWebWc, touchWeb } from './web/web-pages'
 import { WebCover } from './feynman/cover'
 import { WebFind } from './find/WebFind'
@@ -812,9 +813,10 @@ export function WebPanel(props: {
         const el = id ? views.current.get(id) : undefined
         if (!el) return
         el.focus()
-        // 焦点本来就在网页里时，点软件里的按钮会让网页失焦（按下时焦点退回 body），这时 focus() 是空操作：点完再交回一次
+        // 焦点本来就在网页里时，点软件里的按钮会让网页失焦（按下时焦点退回 body），这时 focus() 是空操作：点完再交回一次。
+        // 这中间用户点进了输入框就不交：不然接着打的字落到网页上（task-v48ke）
         setTimeout(() => {
-          if (document.activeElement !== el) el.focus()
+          if (document.activeElement !== el && !typingIn(document.activeElement)) el.focus()
         }, 0)
       },
     })

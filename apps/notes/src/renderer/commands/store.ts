@@ -108,7 +108,7 @@ export const newCmdId = () => `own-${Date.now().toString(36)}${Math.random().toS
  * 存成技能（task-1n6dq）：写进库里 .claude/skills/<slug>/SKILL.md（一次提交）；原来是命令.json 里的旧命令就从那里拿掉（编号不变，
  * / 菜单的藏起、顺序、选中小条照旧认它）；改了名字（slug）的文件夹挪过去、全局技能文件夹里的链接跟着换。返回那次提交（撤销用）
  */
-export async function saveSkill(c: AiCmd, o: { slug: string; description: string; files?: SkillFile[]; checks?: string[]; run?: 'chat' | 'cmd' }): Promise<string | null> {
+export async function saveSkill(c: AiCmd, o: { slug: string; description: string; files?: SkillFile[]; checks?: string[]; run?: 'chat' | 'cmd'; bridge?: boolean }): Promise<string | null> {
   const before = skills.find((x) => x.skill.meta.id === c.id)?.skill ?? null
   const skill = skillOfCmd(c, { ...o, base: before, files: o.files ? o.files.map((f) => ({ path: f.path })) : undefined })
   const { hash } = await window.cn.skills.save(skill, before?.slug ?? null, o.files?.filter((f) => f.content !== undefined))

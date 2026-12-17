@@ -71,3 +71,12 @@ export function dueText(day: string, time: string | null, nowMs = Date.now(), la
   else text = dateText(date.getTime(), nowMs, lang)
   return time ? `${text} ${time}` : text
 }
+
+/** 历史里一天的组名（commit-who.ts、iPad 那份 HistoryText.swift）：今天、昨天、这一周里的写「今天 · 11月25日」「周一 · 11月23日」，再往前只写「11月16日」（日子的写法照 when.ts） */
+export function dayTitle(ms: number, nowMs = Date.now(), lang: Lang = uiLang()): string {
+  const date = dateText(ms, nowMs, lang)
+  const rel = when(ms, { now: nowMs, lang })
+  // 今天的 when 只写钟点（「22:58」）
+  if (/\d:\d\d/.test(rel)) return `${tIn(lang, '今天')} · ${date}`
+  return rel === date ? date : `${rel} · ${date}`
+}

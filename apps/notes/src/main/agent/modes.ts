@@ -8,6 +8,7 @@ import { LABELS } from '@cn/ai-engines'
 import { BG_AGENT_RULE } from '@cn/ai-engines/shared'
 import { answerLine } from '../../shared/answer-lang'
 import { figHome } from '../../shared/ai-fig'
+import { followUser } from './follow'
 
 /** 两种模式都写进系统提示的那一段在提示词登记表里（shared/prompts.ts 的 MODES_RULE，设置 › 个性化「全能模式」只能查看） */
 export { AI_BLOCK_RULE, MODES_RULE, TODO_REMIND_RULE } from '../../shared/prompts'
@@ -18,11 +19,12 @@ export { AI_BLOCK_RULE, MODES_RULE, TODO_REMIND_RULE } from '../../shared/prompt
  * said 是用户自己打的那句话，由 answer-lang 看字定用哪种语言
  */
 export function modeLine(omni: boolean, engine: EngineId, root: string, said?: string): string {
+  const follow = followUser()
   const mode = omni
     // ui-text-keep：写给 AI 的提示词，不在界面上
-    ? `【模式】全能模式开着：和在终端里用 ${LABELS[engine]} 一样，能读写这台 Mac 上的文件、跑命令、上网、开子 Agent，不用先问；工作目录是库（${root}）。挪库里的文件和文件夹用 note_move，不用 mv。${engine === 'claude' ? BG_AGENT_RULE : ''}`
+    ? `【模式】全能模式开着：和在终端里用 ${LABELS[engine]} 一样，能读写这台 Mac 上的文件、跑命令、上网、开子 Agent，${follow ? '照用户自己的权限设置，要他点头的那一步软件会在右栏问' : '不用先问'}；工作目录是库（${root}）。挪库里的文件和文件夹用 note_move，不用 mv。${engine === 'claude' ? BG_AGENT_RULE : ''}`
     // ui-text-keep：写给 AI 的提示词，不在界面上
-    : '【模式】全能模式关着：只在库里动手（canvas 这组工具：新建、改写、改名、挪动、删笔记，建文件夹，白板、文档、右栏网页）；看库外的文件、跑命令、上网搜都做不了，用户要这些就请他在 AI 输入框下面打开「全能模式」，不要建议改命令行的权限设置。'
+    : '【模式】全能模式关着：只在库里动手（canvas 这组工具：新建、改写、改名、挪动、删笔记，建文件夹，白板、文档、右栏网页）；看库外的文件、跑命令、上网搜都做不了，用户要这些就请他在 AI 输入框下面打开「全能模式」。'
   return `${mode}${INK_RULE}\n${answerLine(said)}`
 }
 

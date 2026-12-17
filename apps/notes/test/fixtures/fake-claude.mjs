@@ -87,7 +87,8 @@ async function main(prompt, uuid) {
   }
   // --fork-session：从 resume 那个会话分叉，另起一个会话号
   const session = resume ? (has('--fork-session') ? `${resume}-fork` : resume) : 'c-new'
-  out({ type: 'system', subtype: 'init', session_id: session, tools: (flag('--tools') ?? '').split(',').filter(Boolean) })
+  // 没给 --model 时照真的报账户默认的那个（测回答头写 init 里的模型，task-yt3kj）
+  out({ type: 'system', subtype: 'init', session_id: session, model: flag('--model') ?? 'claude-haiku-5-5', tools: (flag('--tools') ?? '').split(',').filter(Boolean) })
   if (prompt.includes('等着')) {
     if (process.env.FAKE_CLAUDE_PIDFILE) writeFileSync(process.env.FAKE_CLAUDE_PIDFILE, String(process.pid))
     setInterval(() => undefined, 1000)

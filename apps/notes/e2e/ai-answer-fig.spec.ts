@@ -202,8 +202,8 @@ test('预览框的四颗按钮：查看代码、拷贝、保存到库（存进�
     // 拷贝：剪贴板里是这段代码
     await fig.getByRole('button', { name: '拷贝' }).click()
     await expect(fig.getByRole('button', { name: '已拷贝' })).toBeVisible()
-    const clip = await run.app.evaluate(({ clipboard }) => clipboard.readText())
-    expect(clip.trim()).toBe(FIG_HTML)
+    // 读剪贴板要等：按钮变「已拷贝」时字还在从页面送到系统剪贴板的路上（Chromium 的 writeText 送出去就算完，系统剪贴板晚 1 到 7 毫秒才有，task-v48ke）
+    await expect.poll(async () => (await run.app.evaluate(({ clipboard }) => clipboard.readText())).trim()).toBe(FIG_HTML)
     // 保存到库：挨着中间开着的那篇存成「SVM 的马路.html」，属性写进 <head>，提交
     await fig.getByRole('button', { name: '保存到库' }).click()
     const file = join(vault, '机器学习/SVM 的马路.html')

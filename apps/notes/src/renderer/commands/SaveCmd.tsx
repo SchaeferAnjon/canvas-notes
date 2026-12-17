@@ -24,6 +24,9 @@ import { type Draft, draftPrompt, parseDraft, skillDir, type SkillFile, skillMd,
 import { rich, useLang, useT } from '../i18n'
 import { list, t as tNow } from '../../shared/i18n'
 import './save-cmd.css'
+import { Toggle } from '@cn/design/settings'
+import { BRIDGE_TEMPLATE } from '../../shared/course-bridge'
+import BRIDGE_JS from '../../shared/bridge.js?raw'
 import { putOnBar } from '../sel-bar/run'
 import { zoneOf } from '../../shared/sel-bar'
 import { answerSelOn, setAnswerSel } from '../../shared/replies'
@@ -101,6 +104,12 @@ function CmdEditor(props: { init: CmdEditorInit; here: string | null; onNotice(t
   const [checks, setChecks] = useState<string[]>(baseSkill?.checks ?? [])
   const [files, setFiles] = useState<SkillFile[]>([])
   const [runMode, setRunMode] = useState<'chat' | 'cmd'>(base?.skill?.run ?? (skillInit ? 'chat' : 'cmd'))
+  /**
+   * 课件桥（task-1n6dq 第二期）：它做的 HTML 在画布笔记里能问 AI、记录到笔记、读所在的文件夹。
+   * 没拨过时：改已有的技能照它原来的；新存的带着 HTML 模板（做网页、课件的）默认开，别的默认关
+   */
+  const [bridgeSet, setBridge] = useState<boolean | null>(null)
+  const bridge = bridgeSet ?? (baseSkill ? !!baseSkill.meta.bridge : files.some((f) => /\.html?$/i.test(f.path)))
   const [tab, setTab] = useState('SKILL.md')
   /** 选中小条（task-26nz7）：不放 / 收进 ⋯ / 放上条；改的那条已经在表里的照它现在在哪 */
   const barAt = (() => {
@@ -253,7 +262,10 @@ function CmdEditor(props: { init: CmdEditorInit; here: string | null; onNotice(t
       if (store === 'vault') {
         // 何时用没写：拿勾着的步骤拼一句（Claude Code 靠它判断什么时候用）
         const description = desc.trim() || `${clean}：${kept.filter((r) => !r.off).map((r) => r.t).join('；')}`.slice(0, 1024)
-        await saveSkill(cmd, { slug: slugNow, description, checks, run: runMode, ...(files.length ? { files } : {}) })
+        // 课件桥开着：技能文件夹里放一份 templates/bridge.js（SKILL.md 末尾「课件桥」那一节让 AI 原样放进课件）
+        const on = runMode === 'chat' && bridge
+        const all = on && !files.some((f) => f.path === BRIDGE_TEMPLATE) && !baseSkill?.files.some((f) => f.path === BRIDGE_TEMPLATE) ? [...files, { path: BRIDGE_TEMPLATE, content: BRIDGE_JS }] : files
+        await saveSkill(cmd, { slug: slugNow, description, checks, run: runMode, bridge: on, ...(all.length ? { files: all } : {}) })
       } else await saveAiCmd(cmd)
       if (bar !== barAt) await putOnBar(cmd, bar === 'none' ? null : bar)
       if (sel !== selAt) await updateCmds((x) => ({ ...x, answerSel: setAnswerSel(x.answerSel, cmd.id, sel) }))
@@ -312,10 +324,12 @@ function CmdEditor(props: { init: CmdEditorInit; here: string | null; onNotice(t
 
   /** 预览页左边：SKILL.md（照现在填的随时变）和带的文件 */
   const previewCmd: AiCmd = { id: base?.id ?? 'preview', name: clean || shown, rules: rules.map((r) => ({ t: r.t, ...(r.e ? { e: r.e } : {}), ...(r.off ? { off: true } : {}) })), where, write, store: 'vault', desc: '' }
-  const previewMd = skillMd(skillOfCmd(previewCmd, { slug: slugNow, description: desc, base: baseSkill, checks, run: runMode, files: files.map((f) => ({ path: f.path })) }))
-  const tabs = ['SKILL.md', ...files.map((f) => f.path)]
+  const bridgeOn = runMode === 'chat' && bridge
+  const shownFiles = bridgeOn && !files.some((f) => f.path === BRIDGE_TEMPLATE) && !baseSkill?.files.some((f) => f.path === BRIDGE_TEMPLATE) ? [...files, { path: BRIDGE_TEMPLATE, content: BRIDGE_JS }] : files
+  const previewMd = skillMd(skillOfCmd(previewCmd, { slug: slugNow, description: desc, base: baseSkill, checks, run: runMode, bridge: bridgeOn, files: shownFiles.map((f) => ({ path: f.path })) }))
+  const tabs = ['SKILL.md', ...shownFiles.map((f) => f.path)]
   // 画布笔记自己记的那一行（JSON）不给人看：写进文件照样有
-  const tabText = tab === 'SKILL.md' ? previewMd.split('\n').filter((l) => !l.startsWith('  canvas-notes:')).join('\n') : (files.find((f) => f.path === tab)?.content ?? '')
+  const tabText = tab === 'SKILL.md' ? previewMd.split('\n').filter((l) => !l.startsWith('  canvas-notes:')).join('\n') : (shownFiles.find((f) => f.path === tab)?.content ?? '')
 
   const ruleList = (
     <Rules
@@ -408,7 +422,7 @@ function CmdEditor(props: { init: CmdEditorInit; here: string | null; onNotice(t
                   <AddRule step full={rules.length >= MAX_RULES} onAdd={(t) => setRules((rs) => [...rs, ruleOf({ t })])} />
                 </>
               )}
-              <HowForm name={name} where={where} write={write} store={store} onName={(v) => ((nameTouched.current = true), setName(v))} onWhere={setWhere} onWrite={setWrite} onStore={setStore} bar={bar} onBar={setBar} sel={sel} onSel={setSel} skill={{ slug, ph: slugNow, onSlug: (v) => ((slugTouched.current = true), setSlug(v)), desc, onDesc: setDesc, chat: runMode === 'chat', fixedStore: true }} />
+              <HowForm name={name} where={where} write={write} store={store} onName={(v) => ((nameTouched.current = true), setName(v))} onWhere={setWhere} onWrite={setWrite} onStore={setStore} bar={bar} onBar={setBar} sel={sel} onSel={setSel} skill={{ slug, ph: slugNow, onSlug: (v) => ((slugTouched.current = true), setSlug(v)), desc, onDesc: setDesc, chat: runMode === 'chat', fixedStore: true, bridge: { on: bridge, set: setBridge } }} />
             </section>
           </div>
         ) : chat ? (
@@ -471,12 +485,12 @@ function CmdEditor(props: { init: CmdEditorInit; here: string | null; onNotice(t
               <AddRule full={rules.length >= MAX_RULES} onAdd={(t) => setRules((rs) => [...rs, ruleOf({ t })])} />
             </section>
             <section className="sc-rc solo">
-              <HowForm name={name} where={where} write={write} store={store} onName={setName} onWhere={setWhere} onWrite={setWrite} onStore={setStore} bar={bar} onBar={setBar} sel={sel} onSel={setSel} skill={store === 'vault' ? { slug, ph: slugNow, onSlug: (v) => ((slugTouched.current = true), setSlug(v)), desc, onDesc: setDesc, chat: runMode === 'chat' } : undefined} />
+              <HowForm name={name} where={where} write={write} store={store} onName={setName} onWhere={setWhere} onWrite={setWrite} onStore={setStore} bar={bar} onBar={setBar} sel={sel} onSel={setSel} skill={store === 'vault' ? { slug, ph: slugNow, onSlug: (v) => ((slugTouched.current = true), setSlug(v)), desc, onDesc: setDesc, chat: runMode === 'chat', bridge: { on: bridge, set: setBridge } } : undefined} />
             </section>
           </div>
         )}
         {runMode === 'chat' && store === 'vault' ? (
-          <SkillImpact slug={slugNow} files={files.map((f) => f.path)} name={clean || shown} />
+          <SkillImpact slug={slugNow} files={shownFiles.map((f) => f.path)} name={clean || shown} />
         ) : (
         <Impact m={store === 'vault' ? { ...m, store: t('库里的 {dir}/，跟 Git 走，换台 Mac 也在', { dir: skillDir(slugNow) }) } : m} example={ex.title} name={shown} engine={init.engine} ready={ready} />
         )}
@@ -871,7 +885,7 @@ function HowForm(p: {
   sel: boolean
   onSel(v: boolean): void
   /** 存成技能（存在库里的都是）：正式名字、何时用；chat 是交给 AI 对话做的（写到哪、选中工具栏不适用）；fixedStore 只能存在库里 */
-  skill?: { slug: string; ph: string; onSlug(v: string): void; desc: string; onDesc(v: string): void; chat: boolean; fixedStore?: boolean }
+  skill?: { slug: string; ph: string; onSlug(v: string): void; desc: string; onDesc(v: string): void; chat: boolean; fixedStore?: boolean; bridge?: { on: boolean; set(v: boolean): void } }
 }) {
   const t = useT()
   const dup = sameAsBuiltin(cleanName(p.name))
@@ -934,6 +948,15 @@ function HowForm(p: {
           </button>}
         </div>
       </div>
+      {sk?.chat && sk.bridge && (
+        <div className="sc-frow" data-testid="skill-bridge">
+          <label id="sc-l-bridge">{t('课件桥')}</label>
+          <div className="ctl sc-tg">
+            <span className="sc-hint">{t('问 AI · 记录到笔记 · 读所在的文件夹')}</span>
+            <Toggle on={sk.bridge.on} label={t('课件桥')} onChange={sk.bridge.set} />
+          </div>
+        </div>
+      )}
       {!sk?.chat && (
       <div className="sc-frow">
         <label id="sc-l-write">{t('写到哪')}</label>

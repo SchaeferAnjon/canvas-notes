@@ -70,9 +70,9 @@ test('设置 › 梦游：关掉补双链和做可视化，点「立即梦游」
     await expect(dlg.getByTestId('dream-set-now')).toContainText('尚未梦游')
     // 默认：每样都开着，文件夹勾着 收件箱、阅读、剪藏、周记，改完先预览
     const steps = dlg.getByRole('list', { name: '梦游任务' }).getByRole('listitem')
-    // task-k0v8u 多了「检查冲突」一行（底层的 CLASH_STEP，带一晚最多几件）
-    await expect(steps).toHaveCount(10)
-    await expect(steps.locator('.hd b')).toHaveText(['归类收件箱笔记', '重命名', '补双链', '写本周小结', '生成 HTML 可视化', '将旧图片移到各笔记的附件文件夹', '提示疑似重复', '提醒同一个视频记散在多篇', '查找失效链接', '检查冲突'])
+    // task-k0v8u 多了「检查冲突」一行（底层的 CLASH_STEP，带一晚最多几件）；task-1n6dq 第二期多了「技能可以这样改」
+    await expect(steps).toHaveCount(11)
+    await expect(steps.locator('.hd b')).toHaveText(['归类收件箱笔记', '重命名', '补双链', '写本周小结', '生成 HTML 可视化', '将旧图片移到各笔记的附件文件夹', '提示疑似重复', '提醒同一个视频记散在多篇', '查找失效链接', '检查冲突', '技能可以这样改'])
     await expect(dlg.locator('[data-step="clash"] .eff')).toHaveText(['仅提示'])
     // 不说「你写的正文一个字不动」：只有标了「改正文」的几样动正文，下面一段写清各动哪一处
     await expect(dlg).not.toContainText('正文一个字不动')
@@ -84,7 +84,7 @@ test('设置 › 梦游：关掉补双链和做可视化，点「立即梦游」
     await expect(dlg.locator('[data-step="link"] .eff')).toHaveText(['改正文'])
     await expect(dlg.locator('[data-step="viz"] .eff')).toHaveText(['新建文件', '改正文'])
     await expect(dlg.locator('[data-step="dup"] .eff')).toHaveText(['仅提示'])
-    for (const name of ['自动梦游', '等待上一份报告处理完', '归类收件箱笔记', '重命名', '补双链', '写本周小结', '生成 HTML 可视化', '将旧图片移到各笔记的附件文件夹', '提示疑似重复', '提醒同一个视频记散在多篇', '查找失效链接', '检查冲突'])
+    for (const name of ['自动梦游', '等待上一份报告处理完', '归类收件箱笔记', '重命名', '补双链', '写本周小结', '生成 HTML 可视化', '将旧图片移到各笔记的附件文件夹', '提示疑似重复', '提醒同一个视频记散在多篇', '查找失效链接', '检查冲突', '技能可以这样改'])
       await expect(sw(page, name)).toHaveAttribute('aria-checked', 'true')
     await expect(dlg.getByLabel('空闲时间')).toHaveValue('15')
     await expect(dlg.getByLabel('最短间隔')).toHaveValue('20')

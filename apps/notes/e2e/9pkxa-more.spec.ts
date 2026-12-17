@@ -149,12 +149,21 @@ async function vizCount(page: Page, row: Locator): Promise<number> {
 async function figDrawn(fig: Locator) {
   const el = fig.getByTestId('ai-fig-frame')
   await expect(el).toHaveAttribute('sandbox', 'allow-scripts')
-  const h = await el.elementHandle()
-  let fr: Awaited<ReturnType<NonNullable<typeof h>['contentFrame']>> = null
-  await expect.poll(async () => !!(fr = await h!.contentFrame()) && (await fr.url()).startsWith('cn-file://'), { timeout: 10_000 }).toBe(true)
-  await fr!.waitForLoadState()
-  await expect(fr!.locator('svg')).toBeVisible()
-  await expect(fr!.locator('text').filter({ hasText: 'R 的第 1 列' })).toBeVisible()
+  // 小框答完以后还会重新挂上一次：回答从「正在出字」换成能选句开旁支的那一种时。所以每一轮都重新找小框，不攥着头一回拿到的那个
+  // （攥着的那个被换下来以后 contentFrame 是空的、或者里面永远等不到 svg，task-v48ke）。
+  // 记进笔记把图存进库、库里多一个文件时以前也整块重画一次，task-s7umc 起不再换（测试里另外断言）
+  await expect
+    .poll(
+      async () => {
+        const fr = await (await el.elementHandle({ timeout: 2000 }).catch(() => null))?.contentFrame()
+        if (!fr || !fr.url().startsWith('cn-file://')) return 'no frame'
+        const svg = await fr.locator('svg').isVisible().catch(() => false)
+        const text = await fr.locator('text').filter({ hasText: 'R 的第 1 列' }).isVisible().catch(() => false)
+        return svg && text ? 'drawn' : 'not drawn'
+      },
+      { timeout: 20_000 },
+    )
+    .toBe('drawn')
 }
 
 test('读 PDF：回答里已经画出图时不出「做个可视化」，没图的照旧出、点了真做出来', async () => {
@@ -211,6 +220,16 @@ async function boxAsk(page: Page) {
   await page.mouse.move(wv.x + 200, wv.y + 120, { steps: 6 })
   await page.mouse.up()
   await expect(card(page)).toBeVisible()
+}
+
+/**
+ * 问框第一问：这个视频还没配对、「记笔记」开着时先问记到哪（小菜单），选「保存到当前笔记」；已经配过的不问、直接答。
+ * 等菜单和答完那一排谁先出来，不能只看一眼：菜单晚一点出来时一眼看不到，第一问就一直等着选（task-v48ke，同 irkps-interject）
+ */
+async function pickDestIfAsked(page: Page) {
+  const menu = page.getByTestId('clip-ask')
+  await expect(menu.or(card(page).getByTestId('ak-ans-acts')).first()).toBeVisible({ timeout: 20_000 })
+  if (await menu.isVisible()) await menu.getByRole('menuitem', { name: /保存到当前笔记/ }).click()
 }
 
 async function openVideo(page: Page) {
@@ -278,6 +297,13 @@ test('视频框一块问：AI 收到讲解的写法和出图；回答里的图�
     await expect(fig).toHaveAttribute('data-title', '旋转把基向量转到哪')
     await expect(second.locator('.md-code')).toHaveCount(0)
     await expect(second).not.toContainText('<svg')
+    // 答完（换成能选句开旁支的那一种）以后的那个小框马上打个记号：答完约 0.8 秒记进笔记把图存进库（库里多一个文件），
+    // 以后还是它，不整块重画（task-s7umc）
+    const saved0 = await fig.getByTestId('ai-fig-frame').evaluate((el) => {
+      el.setAttribute('data-s7umc', 'kept')
+      return el.closest('[data-testid=ai-fig]')!.getAttribute('data-saved')
+    })
+    console.log('打记号时图存进库没有', saved0)
     await figDrawn(fig)
     await page.waitForTimeout(800)
     const hs = await page.evaluate(() => {
@@ -308,6 +334,10 @@ test('视频框一块问：AI 收到讲解的写法和出图；回答里的图�
     expect(read(vault, VNOTE)).not.toContain('<svg')
     expect(readdirSync(vault)).toContain('旋转把基向量转到哪.html')
     expect(read(vault, '旋转把基向量转到哪.html')).toContain('R 的第 1 列')
+    // 存进库了（图头上写着存在哪），库里的文件列表也跟上了：小框还是打了记号的那个
+    await expect(fig).toHaveAttribute('data-saved', '旋转把基向量转到哪.html', { timeout: 15_000 })
+    await page.waitForTimeout(1500)
+    await expect(second.locator('[data-testid=ai-fig-frame][data-s7umc=kept]')).toHaveCount(1)
 
     // 个性化里关掉「讲解的写法」：下一问收不到它，出图还在
     await page.keyboard.press('Escape')
@@ -394,7 +424,7 @@ test('回答里的 SVG 最宽到自己的画布宽：视频问框、笔记里嵌
     const input = card(page).getByRole('textbox', { name: '想问什么' })
     await input.fill(ASK_FIT)
     await input.press('Enter')
-    if (await page.getByTestId('clip-ask').isVisible().catch(() => false)) await page.getByTestId('clip-ask').getByRole('menuitem', { name: /保存到当前笔记/ }).click()
+    await pickDestIfAsked(page)
     await expect(card(page).getByTestId('ak-ans-acts')).toBeVisible({ timeout: 20_000 })
     const vfig = card(page).getByTestId('ak-answer').first().getByTestId('ai-fig')
     await expect(vfig).toBeVisible({ timeout: 20_000 })
@@ -469,7 +499,7 @@ test('交付图：视频问框和 AI 对话里同一张图', async () => {
       const input = card(page).getByRole('textbox', { name: '想问什么' })
       await input.fill(VIDEO_FIG)
       await input.press('Enter')
-      if (await page.getByTestId('clip-ask').isVisible().catch(() => false)) await page.getByTestId('clip-ask').getByRole('menuitem', { name: /保存到当前笔记/ }).click()
+      await pickDestIfAsked(page)
       await expect(card(page).getByTestId('ak-ans-acts')).toBeVisible({ timeout: 20_000 })
       const fig = card(page).getByTestId('ak-answer').first().getByTestId('ai-fig')
       await expect(fig).toBeVisible({ timeout: 20_000 })

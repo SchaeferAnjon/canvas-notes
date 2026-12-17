@@ -7,7 +7,7 @@
  *   下面是宿主交的（出错、回答下面那排、记进笔记的进度）。.am[data-msg] 和 data-src 是选中一句（AskBox）、旁支挂在哪（side/host）认的。
  * 样子在 turns.css；读 PDF 那一套（气泡里的图、问的那句、闪一下）挂在 .reading-ai 下面，ParaRead 的对话那一格也带这个 class。
  */
-import type { ReactNode, Ref } from 'react'
+import type { ReactNode } from 'react'
 import { MatMsg } from './composer'
 import { Icon, useChat, useUi } from './context'
 import type { AnswerUsed, Remembered, StepView } from './host'
@@ -17,6 +17,8 @@ import type { Mention } from './mentions'
 import { StepRow } from './steps'
 import { type Mid, withMids } from './mid'
 import { AnswerHead, RememberedLine } from './used'
+import { Marked } from './side/marked'
+import type { Mark } from './side/marks'
 import './turns.css'
 
 export interface UserTurnProps {
@@ -108,9 +110,10 @@ export interface AnswerTurnProps {
   text?: string
   /** 这段对话的键（宿主的 renderMarkdown 用） */
   conv: string
-  /** 正文那一块：宿主要在画好的字上动手（划问过的那句）时拿它；有小标时整块换掉用 txtKey */
-  txtRef?: Ref<HTMLDivElement>
-  txtKey?: string
+  /** 正文上问过的那几句（旁支的虚线和小标，side/marked.tsx）；答着的时候给 null */
+  marks?: readonly Mark[] | null
+  /** 宿主画正文（renderMarkdown）时跟着变的那几样（认链接用的库里文件、设置……）：变了先退掉划的再划，正文整块不换 */
+  watch?: readonly unknown[]
   onContextMenu?(e: React.MouseEvent<HTMLElement>): void
   /** 扩展点：回答头、步骤、「正在想…」和正文之间宿主自己画的（ParaRead：「已思考（用时 3 秒）」那一行，点开看想了什么） */
   before?: ReactNode
@@ -137,9 +140,9 @@ export function AnswerTurn(p: AnswerTurnProps) {
       {p.thinking && <div className="thinking">{p.thinking}</div>}
       {p.before}
       {p.text && (
-        <div className="txt md" key={p.txtKey ?? 'txt'} ref={p.txtRef}>
+        <Marked className="txt md" marks={p.marks} watch={[p.text, ...(p.watch ?? [])]}>
           {chat.renderMarkdown(p.text, { conv: p.conv, ...(p.steps ? { steps: p.steps } : {}) })}
-        </div>
+        </Marked>
       )}
       {p.remembered?.length ? <RememberedLine items={p.remembered} onUndo={(id) => p.onRememberedUndo?.(id)} onManage={() => p.onRememberedManage?.()} /> : null}
       {p.children}

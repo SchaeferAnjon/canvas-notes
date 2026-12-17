@@ -4,6 +4,7 @@
  * CN_AI_FAKE=1 时不调模型，按命令给固定的回答（端到端测试用）。
  */
 import { fakeDraft } from '../shared/skills'
+import { fakeImprove, fakeSkillDream } from '../shared/skill-use'
 import { appendFileSync } from 'node:fs'
 import type { EngineId } from '../shared/agent'
 import type { AiFeature } from '@cn/ai-engines/shared'
@@ -111,7 +112,7 @@ async function askOnce(system: string, prompt: string, signal: AbortSignal, onTe
       onText(out)
       return out
     }
-    let out = fakeCmdAnswer(prompt) ?? (/^命令：提炼规矩/.test(prompt) ? fakeDistill(prompt) : /^命令：起草技能/.test(prompt) ? fakeDraft(prompt) : fake(prompt))
+    let out = fakeCmdAnswer(prompt) ?? (/^命令：提炼规矩/.test(prompt) ? fakeDistill(prompt) : /^命令：起草技能/.test(prompt) ? fakeDraft(prompt) : /^命令：改进技能/.test(prompt) ? fakeImprove(prompt) : /^命令：技能可以这样改/.test(prompt) ? fakeSkillDream(prompt) : fake(prompt))
     // 测试看输入框选的模型和想多久真的交到了引擎这一层（task-0fhyo）：照引擎真会拿到的说出来
     if (process.env.CN_FAKE_SAY_PICK === '1' && w.pick) {
       const r = chatRun(w.pick.engine, w.pick)

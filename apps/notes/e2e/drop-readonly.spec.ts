@@ -156,7 +156,8 @@ test('拖进只读 / 普通 / 带隔离标记的 PDF 都收进课程、能打开
     await expect(page.getByTestId('toast-full-text')).toHaveText(full)
     await page.getByTestId('toast-copy').click()
     await expect(page.getByTestId('toast-copy')).toHaveText('已拷贝')
-    expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(full)
+    // 读剪贴板要等：按钮变「已拷贝」时字还在从页面送到系统剪贴板的路上（Chromium 的 writeText 送出去就算完，系统剪贴板晚 1 到 7 毫秒才有，task-v48ke）
+    await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(full)
     await page.screenshot({ path: join(process.env.CN_SHOT_DIR ?? tmpdir(), 'drop-readonly-toast-full.png') })
     // 开着时不自己消失
     await page.waitForTimeout(6500)

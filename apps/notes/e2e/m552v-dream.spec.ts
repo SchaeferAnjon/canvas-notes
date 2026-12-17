@@ -530,7 +530,12 @@ test('17 历史里看收下的那次：和梦游报告里同一个样子，顶�
     const head = git(run.vault, 'rev-parse', '--short=7', 'HEAD').trim()
     await page.keyboard.press('Meta+y')
     const hist = page.getByRole('complementary', { name: '历史' })
-    await hist.locator('.commit, [data-testid="commit"]').filter({ hasText: '梦游：做了可视化' }).first().click()
+    // 历史那一行去掉「梦游：」前缀，谁改的写在第二行「梦游 · 本机」（task-uqgdc 设计稿第 3 件「Mac 一起改」）；悬停看全的还是 git 里的原话
+    const row = hist.getByTestId('history-commit').filter({ has: page.locator('.when', { hasText: '梦游 · 本机' }) }).filter({ has: page.locator('.subj', { hasText: '做了可视化' }) }).first()
+    await expect(row.locator('.subj')).toHaveText(new RegExp(`^做了可视化「${VIZ_TITLE}」（`))
+    await expect(row.locator('.subj')).toHaveAttribute('title', new RegExp(`^梦游：做了可视化「${VIZ_TITLE}」（`))
+    // 最新那次一打开历史就是展开的，再点一下是收起：没展开才点（同 step22-diff 的 commitFiles）
+    if (!(await row.evaluate((el) => el.classList.contains('open')))) await row.locator('.ch').click()
     await hist.getByText('YitingWei_2026_C72_BST-GATNet_driver_stress_EMBC 笔记.md').first().click()
     const t = dtab(page)
     await expect(t.getByTestId('dream-hist')).toContainText(`历史 · 梦游：做了可视化「${VIZ_TITLE}」`)

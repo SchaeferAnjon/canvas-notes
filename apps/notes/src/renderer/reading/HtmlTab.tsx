@@ -29,6 +29,8 @@ import { cmdById, cmdOut, cmdText, openBarSettings } from '../sel-bar/run'
 import { comboOf } from '../../shared/cmd-keys'
 import { t as tNow } from '../../shared/i18n'
 import { followTheme, HTML_SANDBOX, keepHome, navUrl, themeUrl, vaultUrl } from './html-frame'
+import { type BridgeStatus, capOf, pageMsg, stepSrc } from '../../shared/course-bridge'
+import { vaultName, vaultRoot } from '../vault-name'
 
 const stem = (p: string) => (p.split('/').pop() ?? p).replace(/\.[^.]+$/, '')
 const errText = (e: unknown) => String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
@@ -77,6 +79,18 @@ export function HtmlTab(props: { path: string; active: boolean; onAsk(): void; o
   const capRef = useRef<HTMLDivElement>(null)
   const r = R.useReading(path)!
   const canAsk = !props.dream
+  /** 课件桥（task-1n6dq 第二期）：页面说过「hi」才有；能用哪几样、对应哪篇笔记（why 是 ask 时页顶问「允许 / 拒绝」） */
+  const [bridge, setBridge] = useState<BridgeStatus | null>(null)
+  /** 点了「允许 / 拒绝」：条先收起（记进库、提交要一会儿），没记上再露出来 */
+  const [deciding, setDeciding] = useState(false)
+  /** 同一份，给消息监听和「允许 / 拒绝」用（不等重画） */
+  const bridgeRef = useRef<BridgeStatus | null>(null)
+  const putBridge = (s: BridgeStatus | null) => {
+    bridgeRef.current = s
+    setBridge(s)
+  }
+  const metaRef = useRef(meta)
+  metaRef.current = meta
 
   // 标题和属性从文件的 <title>、<meta name="类型"> 里读（主进程读字，不跑它的脚本）；字给 AI 看
   useEffect(() => {
@@ -92,6 +106,78 @@ export function HtmlTab(props: { path: string; active: boolean; onAsk(): void; o
       () => setMeta({}),
     )
   }, [path, seq, props.dream, props.by])
+
+  // 课件桥：页面里的 bridge.js 说「hi」时告诉它能用哪几样（hello）；问 AI、读文件照能力办，没给的一律回 error（同插件授权）。
+  // 只认这个小框发来的（e.source），换了小框（重新载入）重新等它说 hi
+  useEffect(() => {
+    putBridge(null)
+    if (!props.active || !canAsk) return
+    let live = true
+    const win = () => frameRef.current?.contentWindow ?? null
+    const post = (m: object) => win()?.postMessage(m, '*')
+    const hello = (s: BridgeStatus) => {
+      putBridge(s)
+      const root = vaultRoot()
+      post({ cn: 'hello', caps: s.caps, file: root ? `${root}/${path}` : path })
+      // 已经记录过的那几问：卡片上接着写「已记录到《…》」
+      if (s.note) for (const card of R.notedCards(path)) post({ cn: 'noted', card, note: s.note.split('/').pop()!.replace(/\.md$/i, '') })
+    }
+    const onMsg = (e: MessageEvent) => {
+      if (!e.source || e.source !== win()) return
+      const m = pageMsg(e.data)
+      if (!m) return
+      const no = (what: string, id?: number) => post({ cn: 'error', ...(id !== undefined ? { id } : {}), message: what })
+      if (m.cn === 'hi') {
+        void window.cnBridge.status(path).then((s) => live && hello(s), (err) => props.onNotice(errText(err)))
+        return
+      }
+      if (m.cn === 'bad') return no(`unknown: ${m.what}`, m.id)
+      const cap = capOf(m)
+      const st = bridgeRef.current
+      if (!st || !cap || !st.caps.includes(cap)) return no(`no ${cap ?? m.cn}`, m.cn === 'read' ? m.id : undefined)
+      if (m.cn === 'ask') {
+        const course = metaRef.current.title ?? stem(path)
+        const src = stepSrc(course, m.n, m.title)
+        props.onAsk()
+        void R.send(path, m.q, [], {
+          // 问的那句下面挂「课件 · 第 N 步「标题」」（引文那一行的样子）；那一步的字跟着这一处交给 AI（prompts.ts）
+          mats: [{ kind: 'quote', text: src, src: '' }],
+          bridge: { card: m.card, n: m.n, title: m.title, ...(m.text ? { text: m.text } : {}), ...(st.note && st.caps.includes('note') ? { note: st.note } : {}) },
+        })
+      } else if (m.cn === 'read') {
+        const id = m.id
+        void window.cnBridge.read(path, m.name).then((data) => post({ cn: 'file', id, data }), (err) => no(errText(err), id))
+      }
+    }
+    // 记录到笔记 / 撤销：告诉课件那张卡片
+    const onNoted = (e: Event) => {
+      const d = (e as CustomEvent<R.BridgeNote>).detail
+      if (d.pdf === path) post({ cn: 'noted', card: d.card, note: d.note })
+    }
+    window.addEventListener('message', onMsg)
+    window.addEventListener(R.BRIDGE_NOTE, onNoted)
+    return () => {
+      live = false
+      window.removeEventListener('message', onMsg)
+      window.removeEventListener(R.BRIDGE_NOTE, onNoted)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path, props.active, seq, canAsk])
+
+  /** 页顶「允许 / 拒绝」：记进库里，告诉页面现在能用哪几样 */
+  async function decide(allow: boolean) {
+    setDeciding(true)
+    try {
+      const s = await window.cnBridge.decide(path, allow)
+      putBridge(s)
+      const root = vaultRoot()
+      frameRef.current?.contentWindow?.postMessage({ cn: 'hello', caps: s.caps, file: root ? `${root}/${path}` : path }, '*')
+    } catch (err) {
+      props.onNotice(errText(err))
+    } finally {
+      setDeciding(false)
+    }
+  }
 
   // 标签关了：排着的那一问不发、不记笔记（正在答的照常答完）
   useEffect(() => () => void (canAsk && R.closed(path)), [path, canAsk])
@@ -332,6 +418,23 @@ export function HtmlTab(props: { path: string; active: boolean; onAsk(): void; o
       </TabActs>
       <div className="htmlbody" ref={body}>
         {props.active && <iframe key={seq} ref={frameRef} title={meta.title ?? stem(path)} src={frameSrc} sandbox={HTML_SANDBOX} data-testid="html-frame" />}
+        {bridge?.why === 'ask' && !deciding && (
+          <div className="bridgeperm" role="alert" data-testid="bridge-perm">
+            <Codicon name="plug" size={16} />
+            <div className="x">
+              <b>{tNow('这个网页想用画布笔记的 3 项能力')}</b>
+              <small>
+                {tNow('问 AI（会用你的 AI 额度） · 记录到笔记 · 读它所在的「{folder}」文件夹。来源：不是由你的技能生成', { folder: bridge.folder ? bridge.folder.split('/').join(' / ') : vaultName() })}
+              </small>
+            </div>
+            <button type="button" className="pb" onClick={() => void decide(false)}>
+              {tNow('拒绝', { ctx: '等点头' })}
+            </button>
+            <button type="button" className="pb solid" onClick={() => void decide(true)}>
+              {tNow('允许')}
+            </button>
+          </div>
+        )}
         <div className={'htmlframe' + (layer ? ' on' : '')} data-testid="html-frame-layer" onPointerDown={layer ? onDown : undefined}>
           {framing && !drag && <span className="hint">拖出一个框询问 AI · esc 取消</span>}
           {box && (

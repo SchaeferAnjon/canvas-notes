@@ -443,12 +443,19 @@ async function bubbleFull(run: Running) {
   await menu(run, '放大')
   const chip = web(page).getByTestId('web-zoom')
   await expect(chip).toBeVisible()
-  // 按键弹出来的小框先自己收（1.5 秒），再点放大镜点开。光看「现在没有小框」不够：界面忙时小框还没弹，点放大镜正好把随后弹的那个关掉
   await expect.poll(pct.texts).toContain('110%')
-  await expect(page.getByRole('dialog', { name: '缩放' })).toBeHidden({ timeout: 4000 })
   const star = web(page).locator('.wrow1 .addr .star')
   expect((await chip.boundingBox())!.x).toBeLessThan((await star.boundingBox())!.x)
-  await chip.click()
+  // 按键弹出来的小框还开着时点放大镜：小框留着，过了 1.5 秒也不自己收（task-v48ke：以前点的那一下正赶上它，就把它关了）。
+  // 「还开着」和点放在页面里同一下做，查完到点之间它不会正好自己收；机器忙、已经收了的照常点开
+  const hit = await chip.evaluate((btn) => {
+    const open = !!document.querySelector('[role="dialog"][aria-label="缩放"]')
+    if (open) (btn as HTMLButtonElement).click()
+    return open
+  })
+  if (!hit) await chip.click()
+  console.log(hit ? '点放大镜时按键弹出的小框还开着' : '点放大镜时小框已经自己收了')
+  await page.waitForTimeout(2000)
   await expect(page.getByRole('dialog', { name: '缩放' })).toBeVisible()
   await shotWindow(run, 'zoom-110-bubble-full')
   await page.getByRole('dialog', { name: '缩放' }).getByRole('button', { name: '重置' }).click()

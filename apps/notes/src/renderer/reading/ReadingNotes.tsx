@@ -18,7 +18,8 @@ import { openCards, openSpot, unsentOf, useAskedRequest, useCardsView } from './
 import { when } from '../../shared/when'
 import { Markdown } from '../md-render'
 import { MatRows } from '@cn/ai-chat/composer'
-import { applyMarks, type Mark } from '@cn/ai-chat/side/marks'
+import { type Mark } from '@cn/ai-chat/side/marks'
+import { Marked } from '@cn/ai-chat/side/marked'
 import * as R from './store'
 import { useLang, useT } from '../i18n'
 
@@ -626,17 +627,10 @@ function QBar(p: { t: AskTurn; k: string; grow: boolean; mark?: ReactNode }) {
 
 /** 回答原文：照排（标题、列表、表格、公式）；marks 是这一问的回答里问过的那几句（虚线 + 小标） */
 function Answer(p: { a: string; marks?: Mark[] }) {
-  const ref = useRef<HTMLDivElement>(null)
-  const key = JSON.stringify(p.marks ?? [])
-  useLayoutEffect(() => {
-    if (!ref.current || !p.marks?.length) return
-    return applyMarks(ref.current, p.marks)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, p.a])
   return (
-    <div className="txt md" key={p.a} ref={ref}>
+    <Marked className="txt md" marks={p.marks} watch={[p.a]}>
       <Markdown text={p.a} math />
-    </div>
+    </Marked>
   )
 }
 

@@ -35,24 +35,31 @@ const ROWS: { f: AiFeature | 'translate'; row: string }[] = [
   { f: 'quick', row: 'fQuick' },
 ]
 
+/** 跟着这台电脑走时 Claude Code 没选模型、档：选择器写「默认」，旁注「Claude Code 设置」（task-yt3kj，同问框） */
+const followUnset = (t: ReturnType<typeof useT>) => ({ label: t('默认'), note: t('Claude Code 设置') })
+/** 「Claude Code · 默认」：跟着这台电脑走时没选模型的写默认，不写猜的 Opus */
+const followLabel = (p: AiPick, follow: boolean): AiPick => (follow && p.engine === 'claude' && !p.model ? { ...p, model: '' } : p)
+
 export const valueOf = (p: AiPick | null | undefined): PickerValue => (p ? { family: p.engine, model: p.model ?? '', ...(p.effort ? { effort: p.effort } : {}) } : { family: null })
 
 /**
- * 选择器上点了一下以后的那一家那个模型那一档：换了家从这家的默认模型开始（Claude Code 是 Opus），换了模型时那一档这个模型不认就不带
+ * 选择器上点了一下以后的那一家那个模型那一档：换了家从这家的默认模型开始（Claude Code 是 Opus），换了模型时那一档这个模型不认就不带。
+ * follow（跟着这台电脑走，task-yt3kj）：Claude Code 的默认是不写模型（用它自己设置里的），模型菜单里的「默认」就是不写
  */
-export function nextPick(cur: AiPick | null, engines: EngineInfo[], ch: { family?: string; model?: string; effort?: string | null }): AiPick {
+export function nextPick(cur: AiPick | null, engines: EngineInfo[], ch: { family?: string; model?: string; effort?: string | null }, follow = false): AiPick {
+  const claudeDef: AiPick = follow ? { engine: 'claude' } : { engine: 'claude', model: CLAUDE_DEFAULT }
   if (ch.family !== undefined) {
     if (cur?.engine === ch.family) return cur
-    if (ch.family === 'claude') return { engine: 'claude', model: CLAUDE_DEFAULT }
+    if (ch.family === 'claude') return claudeDef
     // API Key、本机模型没有「这家自己的默认模型」：换到它时用它列表里第一个（接上时推荐的排在第一）
     const first = engines.find((e) => e.id === ch.family)?.models[0]?.id
     return isApi(ch.family) || isLocal(ch.family) ? { engine: ch.family, ...(first ? { model: first } : {}) } : { engine: ch.family as EngineId }
   }
-  const base = cur ?? { engine: 'claude' as EngineId, model: CLAUDE_DEFAULT }
+  const base = cur ?? claudeDef
   if (ch.model !== undefined) {
     const models = engines.find((e) => e.id === base.engine)?.models ?? []
     const keep = base.effort && findModel(models, ch.model)?.efforts.some((x) => x.id === base.effort)
-    return { engine: base.engine, ...(ch.model ? { model: ch.model } : base.engine === 'claude' ? { model: CLAUDE_DEFAULT } : {}), ...(keep ? { effort: base.effort } : {}) }
+    return { engine: base.engine, ...(ch.model ? { model: ch.model } : base.engine === 'claude' && !follow ? { model: CLAUDE_DEFAULT } : {}), ...(keep ? { effort: base.effort } : {}) }
   }
   const { effort: _old, ...rest } = base
   void _old
@@ -71,8 +78,8 @@ export function AiFeaturePick(props: { feature: AiFeature; name: string; onNotic
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   if (!v) return null
-  const { prefs, engines } = v
-  const labelOf = (p: AiPick) => pickLabel(p, engines.find((e) => e.id === p.engine)?.models ?? [])
+  const { prefs, engines, follow } = v
+  const labelOf = (p: AiPick) => pickLabel(followLabel(p, follow), engines.find((e) => e.id === p.engine)?.models ?? [])
   const own = prefs.features[props.feature] ?? null
   const set = (p: AiPick | null) => {
     const before = prefs
@@ -94,10 +101,11 @@ export function AiFeaturePick(props: { feature: AiFeature; name: string; onNotic
       families={engines.map(engineFamily)}
       lead={{ label: t('默认'), sub: labelOf(prefs.default), logo: prefs.default.engine }}
       value={valueOf(own)}
+      {...(follow && own?.engine === 'claude' ? { unsetModel: followUnset(t) } : {})}
       unsetEffort={{ label: t('默认'), note: t('不指定，用它自己的') }}
-      onFamily={(id) => set(id === null ? null : nextPick(own, engines, { family: id }))}
-      onModel={(m) => set(nextPick(own, engines, { model: m }))}
-      onEffort={(e) => set(nextPick(own, engines, { effort: e }))}
+      onFamily={(id) => set(id === null ? null : nextPick(own, engines, { family: id }, follow))}
+      onModel={(m) => set(nextPick(own, engines, { model: m }, follow))}
+      onEffort={(e) => set(nextPick(own, engines, { effort: e }, follow))}
     />
   )
 }
@@ -125,10 +133,10 @@ export function AiSettingsPage(props: SettingsProps) {
     return ipcOn(window.cn.onAiPrefsChanged, 'cn.onAiPrefsChanged')(load)
   }, [])
   if (!v) return null
-  const { prefs, engines } = v
+  const { prefs, engines, follow } = v
   const save = (p: AiPrefs) => window.cn.aiSetPrefs(p).then(setV, (e) => props.onNotice(errText(e)))
   const modelsOf = (id: EngineId) => engines.find((e) => e.id === id)?.models ?? []
-  const labelOf = (p: AiPick) => pickLabel(p, modelsOf(p.engine))
+  const labelOf = (p: AiPick) => pickLabel(followLabel(p, follow), modelsOf(p.engine))
   /** 改了一行：马上存，底下提示条说改成了什么、带「撤回」 */
   const commit = (next: AiPrefs, name: string, shown: string) => {
     const before = prefs
@@ -156,8 +164,9 @@ export function AiSettingsPage(props: SettingsProps) {
     // 看图问不跟默认（默认不是 Claude Code）时用 Claude Code 的默认模型
     const shown = own ?? (ink ? resolvePick(prefs, 'ink') : canFollow ? null : { engine: 'claude' as EngineId, model: CLAUDE_DEFAULT })
     const value = valueOf(shown)
-    // AI 对话没选过档是 High（照它实际用的写），别的没选过是命令行自己的默认档
-    if (f === 'chat' && shown && !shown.effort && (shown.engine === 'claude' || shown.engine === 'codex')) value.effort = DEFAULT_EFFORT
+    // AI 对话没选过档是 High（照它实际用的写），别的没选过是命令行自己的默认档；跟着这台电脑走时 Claude Code 没选档用它自己的
+    const ownCc = follow && shown?.engine === 'claude'
+    if (f === 'chat' && shown && !shown.effort && !ownCc && (shown.engine === 'claude' || shown.engine === 'codex')) value.effort = DEFAULT_EFFORT
     return (
       <AiPicker
         look="box"
@@ -168,10 +177,11 @@ export function AiSettingsPage(props: SettingsProps) {
         families={onlyClaude ? families.filter((x) => canSeeImages(x.id as EngineId)) : ink ? families.filter((x) => canReadInk(x.id as EngineId)) : f === 'dream' ? families.filter((x) => !isLocal(x.id)) : families}
         lead={canFollow ? { label: t('默认'), sub: labelOf(def), logo: def.engine } : null}
         value={value}
-        unsetEffort={f === 'chat' ? null : unset}
-        onFamily={(id) => setFeature(f, name, id === null ? null : nextPick(shown, engines, { family: id }))}
-        onModel={(m) => setFeature(f, name, nextPick(shown, engines, { model: m }))}
-        onEffort={(e) => setFeature(f, name, nextPick(shown, engines, { effort: e }))}
+        {...(ownCc ? { unsetModel: followUnset(t) } : {})}
+        unsetEffort={f === 'chat' ? (ownCc ? followUnset(t) : null) : unset}
+        onFamily={(id) => setFeature(f, name, id === null ? null : nextPick(shown, engines, { family: id }, follow))}
+        onModel={(m) => setFeature(f, name, nextPick(shown, engines, { model: m }, follow))}
+        onEffort={(e) => setFeature(f, name, nextPick(shown, engines, { effort: e }, follow))}
       />
     )
   }
@@ -254,10 +264,11 @@ export function AiSettingsPage(props: SettingsProps) {
           label={t('默认')}
           families={families}
           value={valueOf(def)}
-          unsetEffort={{ label: t('默认'), note: t('AI 对话里是 High') }}
-          onFamily={(id) => id && commit({ ...prefs, default: nextPick(def, engines, { family: id }) }, t('默认'), labelOf(nextPick(def, engines, { family: id })))}
-          onModel={(m) => commit({ ...prefs, default: nextPick(def, engines, { model: m }) }, t('默认'), labelOf(nextPick(def, engines, { model: m })))}
-          onEffort={(e) => commit({ ...prefs, default: nextPick(def, engines, { effort: e }) }, t('默认'), labelOf(nextPick(def, engines, { effort: e })))}
+          {...(follow && def.engine === 'claude' ? { unsetModel: followUnset(t) } : {})}
+          unsetEffort={follow && def.engine === 'claude' ? followUnset(t) : { label: t('默认'), note: t('AI 对话里是 High') }}
+          onFamily={(id) => id && commit({ ...prefs, default: nextPick(def, engines, { family: id }, follow) }, t('默认'), labelOf(nextPick(def, engines, { family: id }, follow)))}
+          onModel={(m) => commit({ ...prefs, default: nextPick(def, engines, { model: m }, follow) }, t('默认'), labelOf(nextPick(def, engines, { model: m }, follow)))}
+          onEffort={(e) => commit({ ...prefs, default: nextPick(def, engines, { effort: e }, follow) }, t('默认'), labelOf(nextPick(def, engines, { effort: e }, follow)))}
         />
       </div>
 

@@ -23,6 +23,7 @@ import { ActBtn, PageNote, TabActs } from '../shell/TabActs'
 import { proposalDiff, useProposal } from '../commands/proposals'
 import { sectionNames } from '../../shared/cmd-run'
 import { blockChanges } from './blocks'
+import { app } from '../ctx/actions'
 import { LINE_DIFF } from './line-diff'
 import { deletedAsDoc } from './deleted-doc'
 import './diff.css'
@@ -239,7 +240,7 @@ export function DiffTab(props: {
         {res &&
           !('error' in res) &&
           res.files.map((f) => (
-            <FileSection key={f.path + (f.from ?? '')} f={f} res={res} look={look} layout={shown} dream={src.kind === 'dream'} onOpen={props.onOpen} onPreviewHtml={props.onPreviewHtml} />
+            <FileSection key={f.path + (f.from ?? '')} f={f} res={res} look={look} layout={shown} dream={src.kind === 'dream'} restore={src.kind === 'commit' ? src.hash : undefined} onOpen={props.onOpen} onPreviewHtml={props.onPreviewHtml} />
           ))}
       </div>
       {/*
@@ -269,7 +270,17 @@ export function DiffTab(props: {
 /** 先给你看里少了整节那一条：「比原文少了3节，命令中未要求删除，请先确认再决定：广播、自动微分、线性回归回顾」 */
 const warnLine = (lost: readonly string[]) => `比原文少 ${lost.length} 节，命令中未要求删除，请先确认再决定：${sectionNames(lost)}`
 
-function FileSection(props: { f: DiffEntry; res: DiffResult; look: Look; layout: Layout; dream: boolean; onOpen(path: string): void; onPreviewHtml(path: string, dream: boolean): void }) {
+function FileSection(props: {
+  f: DiffEntry
+  res: DiffResult
+  look: Look
+  layout: Layout
+  dream: boolean
+  /** 历史里一次提交的对比：文件条右边「恢复此版本」（task-uqgdc，iPad 历史设计稿第 3、5 件），这次提交的号 */
+  restore?: string | undefined
+  onOpen(path: string): void
+  onPreviewHtml(path: string, dream: boolean): void
+}) {
   const { f } = props
   const [open, setOpen] = useState(true)
   const text = f.kind === 'md' || f.kind === 'text'
@@ -298,6 +309,12 @@ function FileSection(props: { f: DiffEntry; res: DiffResult; look: Look; layout:
           <Codicon name="go-to-file" size={14} />
           打开这篇
         </button>
+        {props.restore && f.status !== 'deleted' && (
+          <button className="btn btn-sm" data-testid="diff-restore" onClick={() => void app().restoreVersion(props.restore!, f.path)}>
+            <Codicon name="discard" size={14} />
+            {t('恢复此版本')}
+          </button>
+        )}
       </header>
       {open && oneLine && (
         <div className="dv-one">

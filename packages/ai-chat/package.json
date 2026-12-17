@@ -31,6 +31,7 @@
     "./side/host": "./src/side/host.ts",
     "./side/name": "./src/side/name.ts",
     "./side/marks": "./src/side/marks.ts",
+    "./side/marked": "./src/side/marked.tsx",
     "./use-dismiss": "./src/use-dismiss.ts",
     "./chat-jump": "./src/chat-jump.ts",
     "./follow": "./src/follow.tsx",

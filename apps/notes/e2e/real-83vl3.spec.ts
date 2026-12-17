@@ -73,6 +73,7 @@ test('真 AI：长行内代码、宽表、长代码块的回答不整条横滑�
 
     const row = msg.getByTestId('ai-ans-acts')
     await row.getByRole('button', { name: '拷贝' }).click()
+    await expect.poll(() => clipboardText(run)).toContain('torch.tensor(inputs.to_numpy(dtype=float))')
     const clip = await clipboardText(run)
     expect(clip).toContain('torch.tensor(inputs.to_numpy(dtype=float))')
     expect(clip).toContain('|')

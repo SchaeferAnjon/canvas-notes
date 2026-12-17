@@ -73,6 +73,8 @@ export interface AiPickerProps {
   families: Family[]
   lead?: FamilyLead | null
   value: PickerValue
+  /** 没选模型（空串）时按钮上写什么、菜单第一项「默认」（Claude Code 跟着这台电脑走时，task-yt3kj）；不给：照旧用列表第一个 */
+  unsetModel?: { label: string; note: string } | null
   /** 没选档时按钮上写什么、菜单里有没有「默认档」：设置里有（不指定就用它自己的）；输入框里 Claude Code、Codex 一直有一档 */
   unsetEffort?: { label: string; note: string } | null
   /** effort 菜单最下面一句（输入框里：只管这个对话…） */
@@ -131,7 +133,9 @@ export function AiPicker(p: AiPickerProps) {
   const [open, setOpen] = useState<Which | null>(null)
   const famBtn = useRef<HTMLButtonElement>(null)
   const fam = p.value.family === null ? null : (p.families.find((f) => f.id === p.value.family) ?? null)
-  const models = fam?.models ?? []
+  // 「默认」那一项（unsetModel）排在最前面，id 是空串（同 Codex 的「Codex 默认模型」），档用这家第一个模型的
+  const listed = fam?.models ?? []
+  const models = p.unsetModel && listed.length && !listed.some((m) => m.id === '') ? [{ id: '', label: p.unsetModel.label, efforts: listed[0]!.efforts }, ...listed] : listed
   const model = fam ? (findModel(models, p.value.model ?? '') ?? (p.value.model ? undefined : models[0])) : undefined
   // 选的模型不在拉到的列表里（设置里存的是具体型号、命令行换了别名指向）：Claude Code 的模型都认那五档
   const efforts = model?.efforts ?? (fam?.id === 'claude' ? CLAUDE_EFFORTS : [])
@@ -210,7 +214,7 @@ export function AiPicker(p: AiPickerProps) {
         className="mdl"
         width={models.some((m) => m.group) ? 300 : 280}
         menuLabel={t('模型')}
-        menu={<ModelMenu family={fam!} value={model?.id ?? p.value.model ?? ''} current={model ? null : modelLabel} close={close} onModel={p.onModel} />}
+        menu={<ModelMenu family={{ ...fam!, models }} value={model?.id ?? p.value.model ?? ''} current={model ? null : modelLabel} {...(p.unsetModel ? { unsetNote: p.unsetModel.note } : {})} close={close} onModel={p.onModel} />}
       >
         <span className="lb">{modelLabel}</span>
       </PickBtn>,
@@ -454,7 +458,7 @@ function FamilyMenu(p: AiPickerProps & { current: string | null; close(): void }
 const DEFAULT_KEY = '(默认)' // 不翻：React 的 key，不显示
 
 /** 模型这一列：头「Claude Code的模型」、多于 12 个时顶上一个找模型的框、按分组（OpenCode 按服务商）列，底下一句什么时候拉的 */
-function ModelMenu(p: { family: Family; value: string; /** 选着的不在拉到的列表里：它的名字（放在第一行打勾，右边写「这次没拉到」） */ current: string | null; close(): void; onModel(id: string): void }) {
+function ModelMenu(p: { family: Family; value: string; /** 选着的不在拉到的列表里：它的名字（放在第一行打勾，右边写「这次没拉到」） */ current: string | null; /** 「默认」那一项右边写的（unsetModel） */ unsetNote?: string; close(): void; onModel(id: string): void }) {
   const { t } = useUi()
   const [q, setQ] = useState('')
   const find = useRef<HTMLInputElement>(null)
@@ -488,6 +492,7 @@ function ModelMenu(p: { family: Family; value: string; /** 选着的不在拉到
               <button className="it" role="menuitemradio" aria-checked={m.id === p.value} title={m.id || undefined} onClick={() => (p.close(), p.onModel(m.id))}>
                 <span className="ck">{m.id === p.value && <Icon name="check" size={14} />}</span>
                 <span className="nm">{m.label}</span>
+                {m.id === '' && p.unsetNote && <span className="r">{p.unsetNote}</span>}
               </button>
             </div>
           )

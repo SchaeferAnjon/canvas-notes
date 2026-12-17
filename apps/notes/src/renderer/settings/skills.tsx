@@ -10,6 +10,8 @@ import type { AiPick, EngineInfo } from '@cn/ai-engines/shared'
 import { useEffect, useState } from 'react'
 import { type AiCmd } from '../../shared/ai-cmds'
 import { type Skill, type SkillInfo, skillAiCmd, skillPath } from '../../shared/skills'
+import { BRIDGE_TEMPLATE, withBridgeSection } from '../../shared/course-bridge'
+import BRIDGE_JS from '../../shared/bridge.js?raw'
 import { t as tNow } from '../../shared/i18n'
 import { when } from '../../shared/when'
 import { useT } from '../i18n'
@@ -17,6 +19,9 @@ import { openCmdEditor } from '../commands/editor'
 import { deleteAiCmd, useAiCmds, useSkills } from '../commands/store'
 import { Row, useSaid } from './ui'
 import { Back, DetailHead } from './personal'
+import { dayOf, type ExternalSkill, useLine } from '../../shared/skill-use'
+import { foldersOf, useFolderSkills, useSkillUses } from '../skill-use/store'
+import { withoutEffort } from '@cn/ai-engines/shared'
 
 const errText = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
@@ -39,11 +44,13 @@ export function SkillsGroup(props: { onOpen(slug: string): void }) {
   const who = useWho()
   // 还没改成技能的旧命令（命令.json 里的、只在这台 Mac 的）：同一组里列出来，点了在那张表里改，存在库里的就存成技能
   const legacy = mine.filter((c) => !c.skill)
+  // 每个技能「使用 12 次 · 上次：昨天 · 改进过 1 次」（task-1n6dq 第二期，使用记录在软件设置目录，不进库）
+  const uses = useSkillUses()
   return (
     <>
       <div className="sa-grph">
         <span>{t('技能')}</span>
-        <small className="pz-small">{t('打 / 时列出，AI 照着做；存在库里 .claude/skills，跟 Git 同步到 iPad')}</small>
+        <small className="pz-small">{t('打 /、右键「使用技能」时用，AI 照着做；存在库里 .claude/skills，跟 Git 同步到 iPad')}</small>
       </div>
       <div className="sa-card" role="group" aria-label={t('技能')} data-row="skills">
         {skills.map(({ skill: s, link }) => (
@@ -68,6 +75,7 @@ export function SkillsGroup(props: { onOpen(slug: string): void }) {
               <div className="sa-ds pz-one">{s.description}</div>
             </div>
             <div className="sa-cc">
+              {useLine(uses.filter((u) => u.slug === s.slug)) && <span className="pz-meta-r" data-testid="pz-skill-uses">{useLine(uses.filter((u) => u.slug === s.slug))}</span>}
               <Toggle
                 on={s.enabled}
                 label={tNow('启用{name}', { name: s.name })}
@@ -119,6 +127,8 @@ export function SkillPage(props: { slug: string; onBack(): void }) {
   const [desc, setDesc] = useState(s?.description ?? '')
   const [hist, setHist] = useState<Awaited<ReturnType<typeof window.cn.skills.history>>>([])
   const [shown, setShown] = useState<{ hash: string; text: string } | null>(null)
+  const uses = useSkillUses()
+  useFolderSkills()
   useEffect(() => setDesc(s?.description ?? ''), [s?.description])
   useEffect(() => {
     if (!s) return
@@ -133,12 +143,26 @@ export function SkillPage(props: { slug: string; onBack(): void }) {
     )
   }
   const cmd: AiCmd = skillAiCmd(s)
+  const mineUses = uses.filter((u) => u.slug === s.slug)
+  const defs = foldersOf(s.slug)
   const saveDesc = async () => {
     const d = desc.trim()
     if (!d || d === s.description.trim()) return
     try {
       await window.cn.skills.save({ ...s, description: d, version: s.version + 1 }, s.slug)
       said.ok(tNow('已保存 · 技能「{name}」记为 v{n}', { name: s.name, n: s.version + 1 }))
+    } catch (e) {
+      said.say(errText(e))
+    }
+  }
+  /** 课件桥（task-1n6dq 第二期）：开着的技能文件夹里放一份 templates/bridge.js，SKILL.md 末尾多「课件桥」那一节；记一版 */
+  const setBridge = async (on: boolean) => {
+    const v = s.version + 1
+    const next: Skill = { ...s, version: v, rest: withBridgeSection(s.rest, on, { slug: s.slug, name: s.name, version: v }), meta: { ...s.meta, ...(on ? { bridge: true as const } : { bridge: undefined }) } }
+    const add = on && !s.files.some((f) => f.path === BRIDGE_TEMPLATE) ? [{ path: BRIDGE_TEMPLATE, content: BRIDGE_JS }] : undefined
+    try {
+      const r = await window.cn.skills.save(next, s.slug, add)
+      said.ok(on ? tNow('已开启「{name}」的课件桥 · 记为 v{n}', { name: s.name, n: v }) : tNow('已关闭「{name}」的课件桥 · 记为 v{n}', { name: s.name, n: v }), r.hash ? () => void window.cn.skills.undo(r.hash!) : undefined)
     } catch (e) {
       said.say(errText(e))
     }
@@ -214,10 +238,54 @@ export function SkillPage(props: { slug: string; onBack(): void }) {
             {t('在访达中显示')}
           </button>
         </Row>
+        {defs.length > 0 && <Row id="skillDefault" label={t('默认用在')} desc={t('{folders}（在文件夹指令中设置）', { folders: defs.map((f) => f.split('/').join(' / ')).join('、') })} />}
         <Row id="skillLink" label={t('在其他项目中也能用')} desc={info.link === 'taken' ? t('已有同名技能，未挂出') : t('在全局技能文件夹添加指向库里这一份的链接，VS Code 和终端里在别的项目也能用 /{slug}', { slug: s.slug })}>
           <Toggle on={info.link !== 'off'} label={t('在其他项目中也能用')} onChange={(on) => void link(on)} />
         </Row>
+        {s.meta.run === 'chat' && (
+          <Row id="skillBridge" label={t('课件桥')} desc={t('问 AI · 记录到笔记 · 读所在的文件夹')}>
+            <Toggle on={!!s.meta.bridge} label={t('课件桥')} onChange={(on) => void setBridge(on)} />
+          </Row>
+        )}
       </div>
+      {mineUses.length > 0 && (
+        <>
+          <div className="sa-grph">
+            <span>{t('用过')}</span>
+            <small className="pz-small">{t('存在本机，不在库里')}</small>
+          </div>
+          <div className="sa-card" role="group" aria-label={t('用过')} data-testid="pz-skill-uses-list">
+            {mineUses.slice(0, 20).map((u) => {
+              const on = u.where ?? u.out[0] ?? null
+              return (
+                <div key={u.id} className="sa-row pz-use" data-testid="pz-skill-use">
+                  <div className="sa-txt">
+                    <div className="sa-lb">
+                      {dayOf(u.at, Date.now(), true)}
+                      {on && ` · ${on.split('/').pop()}`}
+                    </div>
+                    <div className="sa-ds pz-one">
+                      {u.feedback ? (
+                        <>
+                          <Codicon name="thumbsdown" size={12} className="pz-fb-ic" />
+                          {u.feedback.text}
+                          {u.feedback.version ? ` → ${t('已改进为 v{n}', { n: u.feedback.version })}` : ''}
+                        </>
+                      ) : (
+                        t('未反馈')
+                      )}
+                      {u.edited && ` · ${t('之后你手动改过')}`}
+                    </div>
+                  </div>
+                  <div className="sa-cc">
+                    <span className="pz-meta-r">{withoutEffort(u.by)}</span>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </>
+      )}
       <div className="sa-grph">
         <span>{t('版本历史')}</span>
         <small className="pz-small">{t('每次修改是库里的一次提交')}</small>
@@ -254,5 +322,57 @@ export function SkillPage(props: { slug: string; onBack(): void }) {
         </button>
       </p>
     </div>
+  )
+}
+
+/**
+ * 「Claude Code 里已有的」（设计页第 2 节）：全局技能文件夹里不是画布笔记挂的那几个，只读；「导入到库…」拷进库、原处换成指向库里的链接。
+ * 和库里同名的写清 Claude Code 里用的是哪一份
+ */
+export function ExternalGroup() {
+  const t = useT()
+  const said = useSaid()
+  const skills = useSkills()
+  const [list, setList] = useState<ExternalSkill[] | null>(null)
+  const load = () => void window.cnSkillUse.external().then(setList, (e: unknown) => said.say(errText(e)))
+  useEffect(load, [skills.length])
+  if (!list?.length) return null
+  const nameOf = (slug: string) => skills.find((x) => x.skill.slug === slug)?.skill.name ?? slug
+  const take = async (x: ExternalSkill) => {
+    try {
+      const r = await window.cnSkillUse.importSkill(x.name)
+      if (r.canceled) return
+      load()
+      said.ok(tNow('已导入「{name}」到库', { name: x.name }), r.hash ? () => void window.cn.skills.undo(r.hash!).then(load) : undefined)
+    } catch (e) {
+      said.say(errText(e))
+    }
+  }
+  return (
+    <>
+      <div className="sa-grph">
+        <span>{t('Claude Code 里已有的')}</span>
+        <small className="pz-small">{t('~/.claude/skills 里你自己放的，画布笔记只读，不改')}</small>
+      </div>
+      <div className="sa-card" role="group" aria-label={t('Claude Code 里已有的')} data-row="skillsExternal">
+        {list.map((x) => (
+          <div key={x.name} className="sa-row" data-testid="pz-skill-ext" data-name={x.name}>
+            <div className="sa-txt">
+              <div className="sa-lb">
+                <Codicon name="symbol-event" size={14} className="pz-sk-ic ext" />
+                {x.name}
+                {x.same && <span className="pz-tag warn">{t('重名')}</span>}
+              </div>
+              <div className="sa-ds pz-one">{x.same ? t('和库里的「{name}」同名：Claude Code 里用的是这一份', { name: nameOf(x.name) }) : x.description || t('只在 Claude Code 里；画布笔记的 / 菜单不列')}</div>
+            </div>
+            <div className="sa-cc">
+              <button type="button" className="sa-btn" data-testid="pz-skill-import" disabled={x.same} onClick={() => void take(x)}>
+                {t('导入到库…')}
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </>
   )
 }

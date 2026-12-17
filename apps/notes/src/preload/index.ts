@@ -1,6 +1,7 @@
 // 测试模式的钟最先换好（CN_E2E_NOW，test-clock.ts）
 import './test-clock'
 import type { CnFigApi } from '../shared/ai-fig'
+import type { CnBridgeApi } from '../shared/course-bridge'
 import './lang'
 import type { CnFeedsApi } from '../shared/feeds-widget'
 import { contextBridge, ipcRenderer } from 'electron'
@@ -16,6 +17,7 @@ import { searchApi } from './search'
 import type { CnFilesApi } from '../shared/files'
 import type { CnAttachApi } from '../shared/attach'
 import type { CnGifApi, GifOffer } from '../shared/big-gif'
+import type { CnSkillUseApi } from '../shared/skill-use'
 import { videoApi } from './video-api'
 import { webApi } from './web'
 import { menuApi } from './ctx-menu'
@@ -169,6 +171,7 @@ const api: CnApi = {
   restorable: (hash) => ipcRenderer.invoke('git:restorable', hash),
   restoreDeleted: (hash, only) => ipcRenderer.invoke('git:restore', hash, only),
   undoRestore: (commit) => ipcRenderer.invoke('git:restore-undo', commit),
+  restoreVersion: (hash, path) => ipcRenderer.invoke('git:restore-version', hash, path),
   pickImage: (note) => ipcRenderer.invoke('attach:pickImage', note),
   settings: () => ipcRenderer.invoke('settings:get'),
   quickState: () => ipcRenderer.invoke('quick:state'),
@@ -290,6 +293,7 @@ const api: CnApi = {
     setSettings: (patch) => ipcRenderer.invoke('personal:setSettings', patch),
     setPrompt: (id, text) => ipcRenderer.invoke('personal:setPrompt', id, text),
     keepPrompt: (id) => ipcRenderer.invoke('personal:keepPrompt', id),
+    vaultRules: () => ipcRenderer.invoke('personal:vaultRules'),
     memAdd: (text) => ipcRenderer.invoke('personal:memAdd', text),
     memEdit: (id, text) => ipcRenderer.invoke('personal:memEdit', id, text),
     memClear: () => ipcRenderer.invoke('personal:memClear'),
@@ -297,6 +301,7 @@ const api: CnApi = {
     memExport: () => ipcRenderer.invoke('personal:memExport'),
     folderSet: (folder, text) => ipcRenderer.invoke('personal:folderSet', folder, text),
     folderDel: (folder) => ipcRenderer.invoke('personal:folderDel', folder),
+    folderSkill: (folder, slug) => ipcRenderer.invoke('personal:folderSkill', folder, slug),
     folderPick: () => ipcRenderer.invoke('personal:folderPick'),
     reveal: () => ipcRenderer.invoke('personal:reveal'),
     onChanged: (cb) => {
@@ -356,6 +361,9 @@ const api: CnApi = {
   aiAgentStop: (key, id) => ipcRenderer.invoke('ai:agents:stop', key, id),
   aiAgentRerun: (key, id) => ipcRenderer.invoke('ai:agents:rerun', key, id),
   aiAgentsClear: (key) => ipcRenderer.invoke('ai:agents:clear', key),
+  aiCfgChanged: (place, engine) => ipcRenderer.invoke('ai:cfg:changed', place, engine),
+  aiModelNotice: () => ipcRenderer.invoke('ai:model-notice'),
+  aiModelNoticeDone: (undo) => ipcRenderer.invoke('ai:model-notice:done', undo),
   aiLaterStop: (key) => ipcRenderer.invoke('ai:later:stop', key),
   onAiAgents(cb) {
     const h = (_e: unknown, key: string, list: Parameters<typeof cb>[1]) => cb(key, list)
@@ -487,6 +495,12 @@ contextBridge.exposeInMainWorld('cnFig', {
     return () => ipcRenderer.removeListener('fig:new', h)
   },
 } satisfies CnFigApi)
+// 课件桥（task-1n6dq 第二期，main/course-bridge.ts）
+contextBridge.exposeInMainWorld('cnBridge', {
+  status: (html) => ipcRenderer.invoke('bridge:status', html),
+  decide: (html, allow) => ipcRenderer.invoke('bridge:decide', html, allow),
+  read: (html, name) => ipcRenderer.invoke('bridge:read', html, name),
+} satisfies CnBridgeApi)
 contextBridge.exposeInMainWorld('cnGif', {
   offers: () => ipcRenderer.invoke('gif:offers'),
   onOffer(cb) {
@@ -499,3 +513,14 @@ contextBridge.exposeInMainWorld('cnGif', {
   skip: (path) => ipcRenderer.invoke('gif:skip', path),
   swap: (path, mp4) => ipcRenderer.invoke('gif:swap', path, mp4),
 } satisfies CnGifApi)
+// 用技能和越用越好（task-1n6dq 第二期，main/skill-use.ts）
+contextBridge.exposeInMainWorld('cnSkillUse', {
+  record: (u) => ipcRenderer.invoke('skillUse:record', u),
+  list: (slug) => ipcRenderer.invoke('skillUse:list', slug),
+  feedback: (id, text, version) => ipcRenderer.invoke('skillUse:feedback', id, text, version),
+  files: (slug) => ipcRenderer.invoke('skillUse:files', slug),
+  improve: (next, files) => ipcRenderer.invoke('skillUse:improve', next, files),
+  folderSkill: (path) => ipcRenderer.invoke('skillUse:folderSkill', path),
+  external: () => ipcRenderer.invoke('skills:external'),
+  importSkill: (name) => ipcRenderer.invoke('skills:import', name),
+} satisfies CnSkillUseApi)

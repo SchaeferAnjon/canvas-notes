@@ -136,6 +136,8 @@ export interface CommitInfo {
   hash: string
   date: string
   subject: string
+  /** 署名：历史里认是哪台设备改的（shared/commit-who.ts）；AI 回答里的提交卡等别处给的可能没有 */
+  author?: string
   /**
    * exists：这个路径现在库里还有文件（历史面板右键「打开」能不能点）；internal：是软件自己的文件（主进程照 @cn/git 的 isInternalPath 标，
    * 界面不另写名单、也引不了 @cn/git）。两样都只有 history() 给
@@ -568,6 +570,11 @@ export interface CnApi {
   restoreDeleted(hash: string, only?: string[]): Promise<RestoreResult>
   /** 撤回「放回」那次 */
   undoRestore(commit: string): Promise<void>
+  /**
+   * 对比标签「恢复此版本」（task-uqgdc）：先弹系统确认框（恢复成哪个时候、谁改后的样子、之后几次修改会被替换），
+   * 点了「恢复」把这一个文件换成那次提交后的样子、单独提交一次「恢复：<路径>（<号> 那一版）」；取消返回 null。撤销用 undoRestore
+   */
+  restoreVersion(hash: string, path: string): Promise<{ commit: string } | null>
   /** 某次提交里某个文件改了什么；exists：这个文件现在还在不在 */
   /** 选一张图片拷进这篇笔记的附件文件夹（`附件/<笔记路径>/`），返回库里的相对路径；取消返回 null */
   pickImage(note?: string): Promise<string | null>
@@ -655,7 +662,7 @@ export interface CnApi {
    * none：这台 Mac 上一个能用的都没有（没命令行、没 Key、本机模型没开），AI 栏第一次打开就是三选一卡（task-587os）；
    * intro：第一次开 AI、第一次梦游前那一句说明看过没有
    */
-  aiEngines(again?: boolean): Promise<{ engines: EngineInfo[]; current: EngineId; label: string; chat: AiPick; omni: boolean; none: boolean; intro: { ai: boolean; dream: boolean } }>
+  aiEngines(again?: boolean): Promise<{ engines: EngineInfo[]; current: EngineId; label: string; chat: AiPick; omni: boolean; none: boolean; intro: { ai: boolean; dream: boolean }; /** 跟着这台电脑走（task-yt3kj）：Claude Code 没选的模型、档用它自己的 */ follow: boolean }>
   /** 填一把 API Key：先验（列模型，不花钱），认了才存进钥匙串；不认回一句人话 */
   aiKeySet(id: ApiId, key: string): Promise<{ ok: true; models: ModelOption[] } | { ok: false; error: string }>
   aiKeyRemove(id: ApiId): Promise<void>
@@ -758,6 +765,12 @@ export interface CnApi {
   aiAgentRerun(key: string, id: string): Promise<string | null>
   /** 收起子 Agent 条：做完、中断的拿掉 */
   aiAgentsClear(key: string): Promise<void>
+  /** 这段对话开的时候以后，这台电脑上这一家（Claude Code、Codex、Gemini、OpenCode）的配置改了哪几个文件（task-yt3kj）；没改是空 */
+  aiCfgChanged(place: { key: string; label: string }, engine: EngineId): Promise<string[]>
+  /** 升级时把存着的「Opus 5.5 · High」改成了「默认」，问框上方提示还要出（task-yt3kj） */
+  aiModelNotice(): Promise<boolean>
+  /** 提示关了；undo：撤销，换回迁移前那一份 */
+  aiModelNoticeDone(undo: boolean): Promise<void>
   /** 停下子 Agent 做完以后主 Agent 自己接着说的那一轮 */
   aiLaterStop(key: string): Promise<boolean>
   /** 子 Agent 清单变了（哪段对话、现在的全部） */
@@ -856,7 +869,7 @@ export interface DuplicatePair {
 /** unsure：AI 拿不准的一对（把握 0.5 到 0.75），你来定连不连；recheck：已经收下的旧「相关：」行复查下来判成不相关，建议去掉（task-h7oy8） */
 /** broken：一篇里指着库里没有的东西的链接（失效链接，只是提醒，main/dream-broken.ts） */
 /** clash：冲突（task-k0v8u「检查冲突」）：同一件事先后写了不一样的说法，旧说法有一处没跟着改；只是提醒，没有提交，「编辑」改那句、「忽略」记住这几句不再提 */
-export type DreamGroup = 'attach' | 'file' | 'viz' | 'link' | 'unsure' | 'recheck' | 'dup' | 'broken' | 'week' | 'alias' | 'entry' | 'clash'
+export type DreamGroup = 'attach' | 'file' | 'viz' | 'link' | 'unsure' | 'recheck' | 'dup' | 'broken' | 'week' | 'alias' | 'entry' | 'clash' | 'skill'
 
 /**
  * 一句原话在哪（task-k0v8u）：哪篇（相对路径）、第几行（1 起）、那一句（逐字，软件核对过）、
@@ -959,6 +972,11 @@ export interface DreamItem {
   }
   /** 建议给这篇加别名（D1）：这几个写法在别的笔记里指的都是它 */
   alias?: { path: string; names: string[] }
+  /**
+   * 技能可以这样改（task-1n6dq 第二期，main/dream-skill.ts）：哪个技能、现在第几版、收下后第几版；uses 是依据（使用记录里那几次，
+   * 收下、丢掉后记成用过，同一批不再提）
+   */
+  skill?: { slug: string; name: string; from: number; to: number; uses: string[] }
   /** 失效链接（broken 组）：这篇里每一处，第几行（1 起）、链接原样、指着的名字 */
   broken?: { line: number; text: string; name: string }[]
   /**
@@ -1184,6 +1202,8 @@ export interface AiPrefsView {
   engines: EngineInfo[]
   /** 各功能实际用的那家（AI 图标画它的标志，shared/ai-logo.ts） */
   uses: Record<AiFeature, EngineId>
+  /** 跟着这台电脑走（task-yt3kj）：Claude Code 没选的模型、档用它自己设置里的，选择器写「默认」 */
+  follow: boolean
 }
 
 /** 哪都写不进去、字只在内存里的一篇：stash 是软件设置目录里的备份（备份也没写进去是 null） */

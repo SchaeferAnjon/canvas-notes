@@ -13,6 +13,8 @@ import { existsSync, type FSWatcher, readdirSync, readFileSync, statSync, watch 
 import { mkdir, unlink } from 'node:fs/promises'
 import { dirname, join, relative, sep } from 'node:path'
 import { atomicWrite } from '@cn/atomic'
+import { ensureVaultRules, vaultRulesView } from './vault-rules'
+import { followUser } from './agent/follow'
 import type { AnswerUsed } from '@cn/ai-chat/host'
 import { AI_DIR, PROMPTS, type PromptDef, promptDef, promptPath, textHash } from '../shared/prompts'
 import {
@@ -45,7 +47,9 @@ import {
   parseMemories,
   SETTINGS_PATH,
 } from '../shared/personal'
-import { t } from '../shared/i18n'
+import { t, tv } from '../shared/i18n'
+import { folderSkillLine, folderSkillOf, withFolderSkill, withFolderText } from '../shared/skill-use'
+import { parseSkillMd, skillPath, slugProblem } from '../shared/skills'
 
 export interface PersonalDeps {
   root(): string | null
@@ -169,10 +173,27 @@ export function folderRules(path: string | null | undefined): { folder: string; 
   const out: { folder: string; text: string }[] = []
   for (const f of folderChain(path)) {
     if (off[f] === false) continue
-    const text = (readRel(folderFile(f)) ?? '').trim()
+    // 开头「技能: …」那几行不交给 AI（默认技能另起一段，folderSkillFor）
+    const text = folderSkillOf(readRel(folderFile(f)) ?? '').text.trim()
     if (text) out.push({ folder: f, text })
   }
   return out
+}
+
+/**
+ * 这一篇往上最近一层设了默认技能的文件夹（task-1n6dq 第二期）：文件夹指令关着的那一层不算；技能不在库里、关着的不算。
+ * 默认技能存在 .AI 指令.md 开头（「技能: lab-courseware」），跟着文件夹走
+ */
+export function folderSkillFor(path: string | null | undefined): { folder: string; slug: string; name: string; description: string; version: number } | null {
+  const off = personalSettings().folders
+  for (const f of folderChain(path).reverse()) {
+    if (off[f] === false) continue
+    const slug = folderSkillOf(readRel(folderFile(f)) ?? '').skill
+    if (!slug || slugProblem(slug)) continue
+    const s = parseSkillMd(slug, readRel(skillPath(slug)) ?? '')
+    if (s?.enabled) return { folder: f, slug, name: s.name, description: s.description, version: s.version }
+  }
+  return null
 }
 
 
@@ -191,7 +212,15 @@ export function personalHead(feature: Feature, path: string | null | undefined, 
     if (own !== null) prompts.push({ id: p.id, name: p.name, own })
   }
   const memories = o.memory !== false && s.memory.gen ? memoriesNow().slice(-MEMORY_MAX).map((m) => m.text) : []
-  return headOf({ custom: customFor(feature), folders: folderRules(path), prompts, memories })
+  const head = headOf({ custom: customFor(feature), folders: folderRules(path), prompts, memories })
+  // 文件夹的默认技能（task-1n6dq 第二期）：AI 对话、读 PDF 在这个文件夹里问时带上一段「默认用哪个技能」，单子里那个文件夹那一行多写一句
+  const sk = feature === 'chat' || feature === 'pdf' ? folderSkillFor(path) : null
+  if (!sk) return head
+  const line = t('默认技能：{name}', { name: sk.name })
+  const key = `folder:${sk.folder}`
+  const row = head.used.rows.find((r) => r.key === key)
+  const rows = row ? head.used.rows.map((r) => (r === row ? { ...r, lines: [...r.lines, line] } : r)) : [...head.used.rows.filter((r) => r.kind !== 'memory'), { kind: 'folder' as const, key, name: sk.folder.split('/').join(' / '), lines: [line] }, ...head.used.rows.filter((r) => r.kind === 'memory')]
+  return { text: [head.text, folderSkillLine(sk.folder, sk.name, skillPath(sk.slug), sk.description)].filter(Boolean).join('\n'), used: { ...head.used, rules: row ? head.used.rules : head.used.rules + 1, rows } }
 }
 
 // ---------- 记忆的写 ----------
@@ -267,7 +296,8 @@ export function folderList(): { folder: string; text: string; on: boolean }[] {
       else if (e.isFile() && e.name === FOLDER_FILE) {
         const folder = relative(r, dir).split(sep).join('/')
         if (!folder) continue
-        out.push({ folder, text: readRel(folderFile(folder)) ?? '', on: off[folder] !== false })
+        const raw = folderSkillOf(readRel(folderFile(folder)) ?? '')
+        out.push({ folder, text: raw.text, on: off[folder] !== false, ...(raw.skill ? { skill: raw.skill } : {}) })
       }
     }
   }
@@ -389,6 +419,13 @@ export function bindPersonal(d: PersonalDeps) {
 export function setupPersonal(d: PersonalDeps) {
   bindPersonal(d)
   ipcMain.handle('personal:get', () => (watchPersonal(), snapshot()))
+  // 库规则（task-yt3kj）：跟着这台电脑走时才有（和右栏 AI 一样）；库里还没有就先建
+  ipcMain.handle('personal:vaultRules', async () => {
+    const root = d.root()
+    if (!root || !followUser()) return null
+    await ensureVaultRules(root)
+    return vaultRulesView(root)
+  })
   ipcMain.handle('personal:setCustom', async (_e, text: unknown) => {
     await writeRel(CUSTOM_PATH, str(text))
   })
@@ -448,12 +485,30 @@ export function setupPersonal(d: PersonalDeps) {
     return r.filePath
   })
   ipcMain.handle('personal:folderSet', async (_e, folder: unknown, text: unknown) => {
-    await writeRel(folderFile(okFolder(folder)), str(text))
+    // 开头「技能: …」那几行一字不动（设置页里改的是正文）
+    const rel = folderFile(okFolder(folder))
+    await writeRel(rel, withFolderText(readRel(rel) ?? '', str(text)))
+    changed()
+  })
+  // 文件夹的默认技能（task-1n6dq 第二期）：写在 .AI 指令.md 开头，正文不动；null 拿掉（只剩开头那几行时整个文件去掉）
+  ipcMain.handle('personal:folderSkill', async (_e, folder: unknown, slug: unknown) => {
+    const f = okFolder(folder)
+    if (slug !== null && (typeof slug !== 'string' || slugProblem(slug))) throw new Error(t('技能名不对'))
+    const rel = folderFile(f)
+    const before = readRel(rel)
+    // 不翻：写进文件的键，跟库语言（中文库写「技能」）
+    const next = withFolderSkill(before ?? '', slug as string | null, tv('技能') === '技能' ? '技能' : 'skill')
+    if (next === (before ?? '')) return
+    if (!next && before !== null) await removeRel(rel)
+    else if (next) await writeRel(rel, next)
     changed()
   })
   ipcMain.handle('personal:folderDel', async (_e, folder: unknown) => {
     const f = okFolder(folder)
-    await removeRel(folderFile(f))
+    // 设了默认技能的：只去掉正文，开头那几行留着
+    const raw = readRel(folderFile(f))
+    if (raw !== null && folderSkillOf(raw).skill) await writeRel(folderFile(f), withFolderText(raw, ''))
+    else await removeRel(folderFile(f))
     await patchSettings((s) => folderDropped(s, f))
     changed()
   })

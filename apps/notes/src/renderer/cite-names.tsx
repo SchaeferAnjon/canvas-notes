@@ -105,14 +105,16 @@ export function useCiteRun(scope: CiteScope): () => CiteRun {
 }
 
 /**
- * 认出来的链接会变（设置改了、点了「不是这篇」、库里的文件变了）的指纹：回答上划了旁支小标（@cn/ai-chat 的 side/marks.ts 改过 DOM）时，
- * 外面拿它当 key 整块换掉，React 不去动被改过的节点
+ * 认出来的链接跟着变的那几样（库里的文件、库根、设置、点过「不是这篇」的、文件列好没有）：回答上划了旁支小标时交给 @cn/ai-chat 的 Marked 当 watch，
+ * 有一样变了它先把划的退回去、React 改完再划（task-s7umc；以前拿库里文件个数当 key 整块换，图跟着重新加载）。
+ * 和 useCiteRun、CitedMarkdown 订阅的是同几样：一变两边在同一次更新里重画
  */
-export function useCiteSig(conv: string): string {
-  const { files } = useVaultFiles()
+export function useCiteWatch(conv: string): readonly unknown[] {
+  const { files, loaded } = useVaultFiles()
+  const r = useRoot()
   const prefs = usePrefs((s) => s.cite)
   const rejected = useNo()[conv]
-  return `${prefs.names ? 1 : 0}|${prefs.skip.join('\n')}|${(rejected ?? []).join('\n')}|${files.length}`
+  return [files, loaded, r, prefs, rejected]
 }
 
 /** 这条回答上面那串步骤里读过、写过的库里文件 */

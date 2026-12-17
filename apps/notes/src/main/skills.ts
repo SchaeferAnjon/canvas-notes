@@ -70,6 +70,17 @@ export async function readSkills(vault: Vault): Promise<Skill[]> {
   return out.sort((a, b) => a.name.localeCompare(b.name, 'zh'))
 }
 
+/** 课件桥（第二期 A 路）：这个技能在库里、保存时开着「课件桥」就是它（它做的课件打开就能用三样），不然是 null */
+export async function bridgeSkill(vault: Vault, slug: string): Promise<Skill | null> {
+  if (slugProblem(slug)) return null
+  const text = await readFile(vault.abs(`${skillDir(slug)}/${SKILL_FILE}`), 'utf8').catch((e: NodeJS.ErrnoException) => {
+    if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return null
+    throw e
+  })
+  const s = text === null ? null : parseSkillMd(slug, text)
+  return s?.meta.bridge ? s : null
+}
+
 /** 「在其他项目中也能用」关掉的那几个，按库记在这台 Mac 上（全局技能文件夹是每台 Mac 自己的） */
 export class LinkPrefs {
   constructor(private file: string) {}
@@ -286,6 +297,8 @@ export function registerSkills(d: { vault(): Vault; userData: string; send(ch: s
   })
 
   return {
+    /** 库里的技能变了（第二期「改进技能」收下、导入、梦游建议收下）：通知界面、摆链接 */
+    changed,
     /** 打开库时：查一遍链接（库里没了的清掉，该有的建上） */
     opened: () => void changed().catch((e) => console.error('技能链接查不了', e)),
   }

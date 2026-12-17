@@ -17,6 +17,9 @@ import { t } from '../../shared/i18n'
 import { exportItems } from '../export-doc'
 import { notePathFor } from '@cn/format'
 import { vaultFiles } from '../files/store'
+import { skillsNow } from '../commands/store'
+import { askWithSkill, defaultSkillOf } from '../skill-use/store'
+import type { Where } from '../../shared/ai-cmds'
 
 const folderOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '')
 const nameOf = (p: string) => p.split('/').pop()!
@@ -59,6 +62,8 @@ export function fileMenu(path: string, on: { rename?(): void; note?: string; pai
     pdfNote !== null && { label: pdfNote ? t('在白板中打开笔记') : t('新建笔记并在白板中打开'), run: () => void a.openNoteBoard(path) },
     paired && { label: t('只打开笔记，网页不跟着开'), run: () => a.openNoteOnly(path) },
     '-',
+    skillMenu(path),
+    '-',
     paired ? { label: t('解除和网页的配对'), run: () => a.unpairWeb(path) } : md && page && { label: t('和右栏这个网页配成一对…'), run: () => a.pairWeb(path) },
     '-',
     md && on.rename && { label: t('重命名'), run: () => on.rename!() },
@@ -76,6 +81,32 @@ export function fileMenu(path: string, on: { rename?(): void; note?: string; pai
     '-',
     { label: t('移到废纸篓'), run: () => a.trash(path) },
   ]
+}
+
+/**
+ * 「使用技能 ›」（task-1n6dq 第二期，设计页第 4 节）：笔记、PDF、HTML 上列出在这种文件上能用的技能（存储时选的「在哪能用」），
+ * 这个文件夹的默认技能排第一、写「（默认）」（同访达「打开方式」）；最下面「管理技能…」。选了右栏 AI 打开，问框里放好「/技能 @这一篇」等回车。
+ * 没有能用的技能时不出这一项
+ */
+function skillMenu(path: string): MenuEntry {
+  const kind: Where[] | null = /\.md$/i.test(path) ? ['doc', 'board'] : /\.pdf$/i.test(path) ? ['pdf'] : /\.html?$/i.test(path) ? ['html'] : null
+  if (!kind) return null
+  const def = defaultSkillOf(path)?.slug
+  const list = skillsNow()
+    .map((x) => x.skill)
+    .filter((s) => s.enabled && (!s.meta.where.length || s.meta.where.some((w) => kind.includes(w))))
+    .sort((a, b) => Number(b.slug === def) - Number(a.slug === def))
+  if (!list.length) return null
+  const name = /\.md$/i.test(path) ? titleOf(path) : nameOf(path)
+  return {
+    label: t('使用技能'),
+    submenu: [
+      { label: t('用在《{name}》上', { name }), enabled: false, run: () => undefined },
+      ...list.map((s) => ({ label: s.slug === def ? t('{name}（默认）', { name: s.name }) : s.name, run: () => (askWithSkill(s.name, path), app().runAi()) })),
+      '-',
+      { label: t('管理技能…'), run: () => openUsed('personal') },
+    ],
+  }
 }
 
 /**

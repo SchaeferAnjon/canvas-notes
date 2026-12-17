@@ -1,0 +1,85 @@
+/* 「改进技能…」（task-1n6dq 第二期，原型 feedback 场景）：回答下面就地一张小卡；AI 改好的技能用 AI 改动卡（.aichg）那一套 */
+.skfb {
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--line2);
+  border-radius: 12px;
+  background: var(--card);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+}
+.skfb .hd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.skfb .hd .sp {
+  flex: 1;
+}
+.skfb .ib {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--t2);
+}
+.skfb .ib:hover {
+  background: var(--fill2);
+  color: var(--t1);
+}
+.skfb textarea.input {
+  min-height: 52px;
+  padding: 6px 8px;
+  resize: none;
+  font: 13px/1.5 var(--sans);
+}
+.skfb .acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+/* 改动卡：头一行就是文件行（技能名 · SKILL.md +1 −1），收起时下面一句 AI 说改了什么 */
+.aichg.skedit .frb .tot {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: auto;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.aichg.skedit .frb .add {
+  color: var(--green);
+}
+.aichg.skedit .frb .del {
+  color: var(--red);
+}
+.aichg.skedit .fr {
+  font-weight: 500;
+  font-size: 13px;
+}
+.skacts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 4px 2px;
+}
+.skacts .done {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--t2);
+}
+.skacts .lnk {
+  color: var(--acc-t, var(--accent));
+  text-decoration: none;
+  cursor: pointer;
+}
+.skacts .lnk:hover {
+  text-decoration: underline;
+}

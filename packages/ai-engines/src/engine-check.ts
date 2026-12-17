@@ -73,6 +73,8 @@ function claudeSets(cfg: string): { args: string[]; scope: Scope }[] {
     { args: claudeArgs({ system: 'x', mcp, model: 'haiku', effort: 'low' }, undefined, cfg), scope: 'chat' },
     { args: claudeArgs({ system: 'x', mcp, model: 'haiku', effort: 'low', omni: true }, undefined, cfg), scope: 'chat' },
     { args: claudeArgs({ system: 'x', appendSystem: true, mcp, model: 'haiku', effort: 'low', images: img, fork: true, omni: true }, UUID, cfg), scope: 'chat' },
+    // 跟着这台电脑走（task-yt3kj）的那一组：只为查参数认不认，查的时候照样不读用户的配置、不接用户的 MCP（不跑他的钩子）
+    { args: [...claudeArgs({ system: 'x', mcp, model: 'haiku', effort: 'low', omni: true, userConfig: true }, undefined, cfg), '--setting-sources=', '--strict-mcp-config'], scope: 'chat' },
     { args: claudeArgs({ system: 'x', model: 'haiku', keepSession: true }), scope: 'quick' },
     { args: claudeArgs({ system: 'x', model: 'haiku' }), scope: 'quick' },
     { args: claudeArgs({ system: 'x', readOnly: true }), scope: 'quick' },

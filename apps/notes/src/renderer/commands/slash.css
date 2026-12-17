@@ -111,6 +111,10 @@
   background: color-mix(in srgb, var(--yellow) 14%, transparent);
   color: var(--yellow);
 }
+/* 这个文件夹的默认技能（task-1n6dq 第二期）：小标前面一个文件夹图标 */
+.slash .it .tg span.def {
+  gap: 3px;
+}
 .slash .it .tg span.nw {
   background: color-mix(in srgb, var(--green) 14%, transparent);
   color: var(--green);

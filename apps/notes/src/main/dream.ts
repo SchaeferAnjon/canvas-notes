@@ -24,6 +24,8 @@ import { ensureBlocks, type WikiFind, wikiLinks, type WikiVec } from './dream-wi
 export { DreamInterrupted } from './dream-links'
 import { oldImagesOnBranch } from './dream-attach'
 import { makeDreamViz } from './dream-viz'
+import { skillDream } from './dream-skill'
+import type { SkillUse } from '../shared/skill-use'
 import { brokenInVault, brokenItem } from './dream-broken'
 import { movedText, relinkText } from './dream-file'
 import { FILE_BATCH, type FileMode, type FileStay, inboxEntry, parsePlan, placesOf, planInBatches, redoPrompt, targetOf, type FilePlan } from '../shared/filing'
@@ -96,6 +98,8 @@ export interface DreamOptions {
   onStep?: (n: number, info?: DreamStepInfo) => void
   /** 「几篇有改动」从什么时候算：上一次梦游开始的时候；不给算最近 7 天 */
   since?: Date
+  /** 技能可以这样改（task-1n6dq 第二期）：这个库的使用记录和用过的依据（软件设置目录里的）；不给不做 */
+  skills?: { uses: SkillUse[]; spent: string[] }
 }
 
 /** since 以来 rev 上的提交改过的笔记有几篇（只数 notes 里的） */
@@ -551,6 +555,9 @@ export async function runDream(o: DreamOptions): Promise<DreamReport> {
 
     // 5b. 可视化：今天卡得最久的几处（挪动之前做，挂的是笔记现在的路径）。例外：挂在课程里读 PDF 的笔记上，提交前核对只动了那两个文件
     if (set.steps.viz) for (const it of await makeDreamViz({ wt, texts, ask, now, max: set.vizMax, notes: report.notes, commit: check, ...(o.by ? { by: o.by } : {}) })) add('viz', it)
+    // 5c. 技能可以这样改（task-1n6dq 第二期）：用户事后手改技能产出的地方，起草一版技能。例外：只动那个技能的 SKILL.md，提交前核对
+    if (set.steps.skill && o.skills?.uses.length)
+      for (const it of await skillDream({ wt, uses: o.skills.uses, spent: o.skills.spent, ask, system: dreamSystem(), ...(o.by ? { by: o.by } : {}), commit: check, notes: report.notes })) add('skill', it)
 
     o.onStep?.(3, { ...report.scan, clashes: report.items.filter((i) => i.group === 'clash').length })
     // 6. 归类和改名（挪动放最后：前面补双链改的是挪动前的路径）。两个开关各管一样：只挪不改名、只在原处改名
@@ -652,7 +659,7 @@ export async function runDream(o: DreamOptions): Promise<DreamReport> {
   const unsureLeft = queued.waiting
 
   // 列表按设计稿分组：归类和改名、双链、重复、小结；cherry-pick 按提交顺序
-  const order: DreamGroup[] = ['clash', 'attach', 'file', 'viz', 'link', 'unsure', 'recheck', 'alias', 'entry', 'dup', 'broken', 'week']
+  const order: DreamGroup[] = ['clash', 'attach', 'file', 'viz', 'skill', 'link', 'unsure', 'recheck', 'alias', 'entry', 'dup', 'broken', 'week']
   report.items.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group))
   report.finished = started + (Date.now() - t0)
   // 统计弹层（task-k0v8u）：问 AI 几次（按模型）、用时、已排除几对、引用校验失败几处、跳过几篇、说明截短几条

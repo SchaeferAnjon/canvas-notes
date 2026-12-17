@@ -25,6 +25,8 @@ import { VAULT } from './en/vault'
 import { AI } from './en/ai'
 import { COMMANDS } from './en/commands'
 import { SKILLS } from './en/skills'
+import { SKILL_USE } from './en/skill-use'
+import { FOLLOW } from './en/follow'
 import { SIDE } from './en/side'
 import { READING } from './en/reading'
 import { AGENT } from './en/agent'
@@ -83,6 +85,8 @@ export const EN_PARTS: Readonly<Record<string, Table>> = {
   commands: COMMANDS,
   // 技能（task-1n6dq）
   skills: SKILLS,
+  skillUse: SKILL_USE,
+  follow: FOLLOW,
   side: SIDE,
   reading: READING,
   agent: AGENT,

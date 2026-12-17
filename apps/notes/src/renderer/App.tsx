@@ -1951,8 +1951,9 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
   const notedRef = useRef<(d: Reading.Noted) => void>(() => undefined)
   notedRef.current = (d) => {
     setNotice(d.text)
-    setNoticeUndo(null)
-    if (vis('note') && readingPdf === d.pdf) return setNoticeAct(null)
+    // 课件桥记进课件对应的那篇：带「撤销」（记的不是这份的 AI 笔记，不给「在笔记中查看」）
+    setNoticeUndo(d.undo ? { text: d.text, run: d.undo } : null)
+    if (d.undo || (vis('note') && readingPdf === d.pdf)) return setNoticeAct(null)
     setNoticeAct({
       text: d.text,
       label: tNow('在笔记中查看'),
@@ -2170,7 +2171,9 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       const note = r.moves.some((m, i) => i > 0 && /\.md$/i.test(m.to))
       const viz = r.moves.filter((m, i) => i > 0 && !/\.md$/i.test(m.to)).length
       const text = viz
-        ? t('已将「{name}」及其笔记、{n} 个可视化移到「{folder}」', { name, n: viz, folder: where })
+        ? note
+          ? t('已将「{name}」及其笔记、{n} 个可视化移到「{folder}」', { name, n: viz, folder: where })
+          : t('已将「{name}」及其 {n} 个可视化移到「{folder}」', { name, n: viz, folder: where })
         : note
           ? t('已将「{name}」及其笔记移到「{folder}」', { name, folder: where })
           : t('已将「{name}」移到「{folder}」', { name, folder: where })
@@ -2294,6 +2297,35 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     } catch (e) {
       setNotice(errText(e))
       return null
+    }
+  }
+
+  /** 历史里刚恢复的那次（左边一道强调色竖线）：对比标签「恢复此版本」恢复以后交给历史栏（task-uqgdc） */
+  const [histFresh, setHistFresh] = useState<string | null>(null)
+
+  /** 对比标签「恢复此版本」（task-uqgdc，iPad 历史设计稿第 3、5 件）：主进程先弹确认框，恢复成那一版是一次新的提交，底栏「撤销」再反向提交一次 */
+  async function restoreVersion(hash: string, path: string) {
+    try {
+      await NoteDoc.saveAll()
+      const r = await window.cn.restoreVersion(hash, path)
+      if (!r) return
+      refreshNotes()
+      refreshGit()
+      setHistFresh(r.commit)
+      const name = /\.md$/i.test(path) ? titleOf(path) : path.split('/').pop()!
+      const text = tNow('已恢复「{name}」', { name })
+      setNotice(text)
+      setNoticeIcon({ text, icon: 'check', ok: true })
+      setNoticeUndo({
+        text,
+        run: () =>
+          void window.cn.undoRestore(r.commit).then(
+            () => (setHistFresh(null), refreshNotes(), refreshGit(), setNotice(tNow('已撤销恢复'))),
+            (e) => setNotice(errText(e)),
+          ),
+      })
+    } catch (e) {
+      setNotice(errText(e))
     }
   }
 
@@ -3226,6 +3258,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
     },
     absPath: (rel) => vault.path + '/' + rel,
     openTrash,
+    restoreVersion,
     openFolderHome: (f) => openFolder(f),
     openFolderHere(folder) {
       setTabState((s) => {
@@ -4333,7 +4366,7 @@ function Desk({ vault, onSwitchVault }: { vault: VaultInfo; onSwitchVault(v: Vau
       </div>
       <div className="dview" data-view="history" data-testid="dview-history" hidden={!vis('history')}>
         <PanelGuard area="history" label="历史">
-        {historyOpen && <HistoryPanel version={gitVersion} changes={git?.changes ?? []} autoMinutes={git?.autoCommitMinutes ?? 0} onCommit={commit} onClose={() => closeView('history')} onOpenDiff={openDiff} onRestore={restoreFromHistory} onNotice={setNotice} />}
+        {historyOpen && <HistoryPanel version={gitVersion} changes={git?.changes ?? []} autoMinutes={git?.autoCommitMinutes ?? 0} onCommit={commit} onClose={() => closeView('history')} onOpenDiff={openDiff} onRestore={restoreFromHistory} onNotice={setNotice} fresh={histFresh} />}
         </PanelGuard>
       </div>
       <div className="dview" data-view="web" data-testid="dview-web" hidden={!vis('web')}>

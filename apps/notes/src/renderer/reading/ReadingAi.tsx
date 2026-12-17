@@ -19,7 +19,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { type ReadingMsg, withoutVizMark } from '../../shared/reading'
 import { ownUsed } from '../../shared/personal'
-import { useCiteSig } from '../cite-names'
+import { touchedOf, useCiteWatch } from '../cite-names'
 import { AiError } from '@cn/ai-chat/ai-error'
 import { openEnginePick } from '@cn/ai-chat/ai-picker'
 import { aiErrorCode } from '../../shared/ai-errors'
@@ -44,7 +44,7 @@ import { app } from '../ctx/actions'
 import { readKey, readLabel } from '../ai-place'
 import { setDraft } from '../ai-web-stay'
 import { fmtTime } from '../../shared/video'
-import { applyMarks, flashMark, groupMark, type Mark, sideGroups } from '@cn/ai-chat/side/marks'
+import { flashMark, groupMark, type Mark, sideGroups } from '@cn/ai-chat/side/marks'
 import { AskBox } from '@cn/ai-chat/side/AskBox'
 import { showSide as revealSide, useSideHost } from '@cn/ai-chat/side/host'
 import { SideInline } from '@cn/ai-chat/side/SideInline'
@@ -67,7 +67,7 @@ import { ensureBeforeSend, pickTarget, showAskIn } from '../web-notes/flow'
 import { useTargets } from '../web-notes/target'
 import { setNoteSwitch, useNoteSwitch } from '../ai-note-switch'
 import { type NotedState, NotedLine, NoteTargetMenu, type NoteTargetItem, NoteTip, type NoteTipState, recItem } from '../ai-note-ui'
-import type { AbMenuItem } from '@cn/ai-chat/answer-bar'
+import type { AbAct, AbMenuItem } from '@cn/ai-chat/answer-bar'
 import type { PopAnchor } from '../pop-place'
 import { focusSoon } from '../focus-hold'
 
@@ -590,12 +590,30 @@ export function ReadingAi(props: {
     }
   }
   /** 「已记进《…》」点了：PDF 的笔记在右栏「笔记」里看；网页、视频的在中间打开那篇、定位到这一问，右栏网页不动 */
-  const openNote = (m: ReadingMsg) => (m.notePath && R.isWebSrc(pdf) ? showAskIn(m.notePath, m.id) : props.onShowNote(m.thread))
+  const openNote = (m: ReadingMsg) => (m.notePath && (R.isWebSrc(pdf) || bridgeOf(m)) ? showAskIn(m.notePath, m.id) : props.onShowNote(m.thread))
   /** ⋯ 最前面那一项：记了的「从《…》拿掉」，没记的「记进《…》」（开关关着也能单记这一条） */
   const noteItemOf = (m: ReadingMsg): AbMenuItem | null => {
     if (isCmdTurn(m) || m.note === 'writing') return null
     if (m.note === 'done') return m.notePath ? { id: 'unnote', icon: 'note', label: tNow('从《{name}》移除', { name: noteName(titleOf(m.notePath), 12) }), tip: tNow('仅移除已记录的这一问（含其旁支）'), onClick: () => void undoNote(m.id) } : null
+    // 课件桥问的那一处：记进课件对应的那篇（没有对应的那篇、没给「记录到笔记」这项能力的不给）
+    const bt = bridgeOf(m)
+    if (bt) return bt.note ? { id: 'note', icon: 'note', label: tNow('记录到《{name}》', { name: noteName(titleOf(bt.note), 12) }), tip: tNow('只把这一条记进去'), onClick: () => void R.noteAsk(pdf, m.id) } : null
     return targetName ? { id: 'note', icon: 'note', label: tNow('记录到《{name}》', { name: noteName(targetName, 12) }), tip: tNow('只把这一条记进去'), onClick: () => void R.noteAsk(pdf, m.id) } : null
+  }
+  /** 课件桥问的那一处（课件卡片上点「问 AI」）：note 是能记录到的那篇 */
+  const bridgeOf = (m: ReadingMsg) => {
+    const th = r.state.threads.find((t) => t.id === m.thread)
+    return th?.bridge ? { ...th.bridge, note: th.note } : null
+  }
+  /**
+   * 课件桥那一问的回答下面那排（原型 proto/app.html）：没记是「记录到笔记」，记了换成「✓ 已记录到《…》」（点了在那篇里定位到这一问）；
+   * 记着的时候、出错时照旧是下面那行（正在记进笔记…、为什么没记上）
+   */
+  const noteActOf = (m: ReadingMsg): AbAct | null => {
+    const bt = m.role === 'ai' && !m.error && m.text.trim() ? bridgeOf(m) : null
+    if (!bt?.note) return null
+    if (m.note === 'done' && m.notePath) return { id: 'noted', icon: 'pass', label: tNow('已记录到《{name}》', { name: titleOf(m.notePath) }), tip: tNow('在笔记中查看'), onClick: () => openNote(m) }
+    return m.note ? null : { id: 'note', icon: 'note', label: tNow('记录到笔记'), tip: tNow('记录到《{name}》第 {n} 步那一节', { name: titleOf(bt.note), n: bt.n }), onClick: () => void R.noteAsk(pdf, m.id) }
   }
   /** 开着的那条旁支记不记：单拨过照它，没拨过跟「旁支」开关 */
   const openSideOn = open ? (open.note ?? sw.side) : false
@@ -700,7 +718,7 @@ export function ReadingAi(props: {
               marks={marks.get(m.id)}
               engine={{ id: m.engine ?? engine, label: engines.find((e) => e.id === (m.engine ?? engine))?.label }}
               onShowNote={() => props.onShowNote(m.thread)}
-              {...(R.isWebSrc(pdf)
+              {...(R.isWebSrc(pdf) || bridgeOf(m)
                 ? {}
                 : {
                     onShowNotes: () => {
@@ -711,9 +729,12 @@ export function ReadingAi(props: {
               onRevert={() => void R.revertChange(pdf, m.id).catch((e: unknown) => props.onNotice(String((e as Error).message ?? e)))}
               onViz={() => void R.makeViz(pdf, m.id)}
               onOpenHtml={props.onOpenHtml}
-              noted={m.role === 'ai' ? notedOf(m) : null}
+              // 课件桥那一问记好了的写在那排里（noteActOf），不再多一行
+              noted={m.role === 'ai' && !(m.note === 'done' && m.notePath && bridgeOf(m)) ? notedOf(m) : null}
               {...(m.notePath ? { onUndoNote: () => void undoNote(m.id), onOpenNote: () => openNote(m) } : m.note === 'done' ? { onOpenNote: () => openNote(m) } : {})}
               noteItem={m.role === 'ai' ? noteItemOf(m) : null}
+              noteAct={noteActOf(m)}
+              bridged={!!bridgeOf(m)}
               {...(m.role === 'ai' ? moveOf(m) : {})}
             />
           )
@@ -913,6 +934,10 @@ function Msg(p: {
   onOpenNote?(): void
   /** ⋯ 最前面：记进《…》/ 从《…》拿掉 */
   noteItem: AbMenuItem | null
+  /** 课件桥那一问：「记录到笔记」露在那排里 */
+  noteAct?: AbAct | null
+  /** 课件桥问的（读的是课件那一步，不是第几页） */
+  bridged?: boolean
   /** 贴截图问的、没认出是哪一页（或照正看着的那页定的）：「放到第 N 页」挪到中间正看着的那页（0.5.9） */
   move?: { lost: boolean; pre?: boolean; from: number; page: number; onMove(): void }
 }) {
@@ -922,17 +947,8 @@ function Msg(p: {
   const code = m.error && p.engine.id === 'claude' && p.ask ? aiErrorCode(m.error) : null
   const login = code === 'not-logged-in' ? 'login' : code === 'not-installed' ? 'install' : code === 'broken' ? 'repair' : null
   const proposal = useProposal(m.proposal ?? null)
-  // 问过的那几句：答完以后在画好的字上划虚线、插小标（marks.ts）；有小标时字一变 .txt 整块换掉（key），React 不去动改过的节点；
-  // 没有小标时不换（答着时每来一段字都整块重画，回答里的表格、公式会一闪一闪地换成新的节点）
-  const txt = useRef<HTMLDivElement>(null)
-  const marksKey = JSON.stringify(p.marks ?? [])
-  // 认出来的链接变了（task-3e53q）：有小标时也整块换掉
-  const sig = useCiteSig(p.conv)
-  useLayoutEffect(() => {
-    if (!txt.current || !p.marks?.length || p.running) return
-    return applyMarks(txt.current, p.marks)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [marksKey, m.text, p.running, sig])
+  // 问过的那几句：答完以后在画好的字上划虚线、插小标（@cn/ai-chat 的 Marked）；字、认出来的链接一变先退再划，正文整块不换（task-s7umc）
+  const citeWatch = useCiteWatch(p.conv)
   return (
     <>
       {p.sep && <div className="daysep">{p.sep}</div>}
@@ -960,7 +976,7 @@ function Msg(p: {
           testId="reading-msg"
           onContextMenu={(e) => m.text && onMessageMenu(e, withoutVizMark(m.text).text, { ...(m.by ? { by: m.by } : {}), key: p.chatKey, msg: m.id, ask: (note) => R.insertLines(p.pdf, m.id, note) })}
           // 出错的那条不写「✓ 读了第几页」：没答出来，下面红字说为什么
-          head={m.text && !m.error && m.read ? { read: m.read, ok: m.page !== 0, ...(m.by ? { by: m.by } : {}) } : null}
+          head={m.text && !m.error && m.read ? { read: m.read, ok: m.page !== 0 || !!p.bridged, ...(m.by ? { by: m.by } : {}) } : null}
           // 这一问带了自己的什么（「指令 N · 记忆 N」，点开看；以前存的单子也只留自己的，ownUsed）、AI 记下的（「已记住：…… 撤销 · 管理」）：和 AI 对话同一份（@cn/ai-chat used.tsx）
           used={m.text && !m.error && m.used ? ownUsed(m.used.rows) : null}
           onUsed={openUsed}
@@ -973,8 +989,8 @@ function Msg(p: {
           thinking={!m.text && !m.error && !m.cant && !m.steps?.length ? '正在想…' : null}
           {...(m.text ? { text: m.text } : {})}
           conv={p.conv}
-          txtRef={txt}
-          txtKey={p.marks?.length ? m.text + sig : 'txt'}
+          marks={p.running ? null : p.marks}
+          watch={[touchedOf(m.steps).join('\n'), ...citeWatch]}
         >
           {m.cant && <AiError raw={m.cant} own />}
           {m.error &&
@@ -1021,6 +1037,7 @@ function Msg(p: {
               }}
               menu={p.onShowNotes ? [{ id: 'note', icon: 'note', label: tNow('在笔记中查看'), onClick: p.onShowNotes }] : []}
               noteItem={p.noteItem}
+              {...(p.noteAct ? { noteAct: p.noteAct } : {})}
               testId="reading-ans-acts"
             />
           )}

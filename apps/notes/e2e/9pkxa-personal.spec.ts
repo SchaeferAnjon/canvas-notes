@@ -303,7 +303,7 @@ test('文件夹指令：写在「课程/机器学习」上，在它下面的笔�
   }
 })
 
-test('读 PDF：不再读写给终端的规矩文件（Claude Code 带的是 --setting-sources=），自定义指令照样带上；Claude Code 自己的自动记忆关着', async () => {
+test('读 PDF（测试实例用真家目录，照旧隔离；跟着这台电脑走见 yt3kj-follow-user）：不读写给终端的规矩文件（Claude Code 带的是 --setting-sources=），自定义指令照样带上；Claude Code 自己的自动记忆关着', async () => {
   const t = setup()
   const run = await launch(files, { CN_AI_FAKE: '1', CN_FAKE_TURN_LOG: t.log }, (v) => {
     writeFileSync(join(v, '课程/.AI 指令.md'), '课程总的说法。\n')

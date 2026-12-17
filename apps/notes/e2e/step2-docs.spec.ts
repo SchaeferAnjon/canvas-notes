@@ -155,7 +155,9 @@ test('Git 底栏：看改了哪些文件、提交、本周加一、历史里看�
     await gitAct(page, '历史')
     const hist = page.getByRole('complementary', { name: '历史' })
     await expect(hist.locator('.commit')).toHaveCount(2)
-    await expect(hist.locator('.commit').first()).toContainText('更新 1 个文件：甲')
+    // 历史里只改一个文件的写成「更新《甲》」，第二行「你 · 本机」（iPad 历史设计稿第 3 件「Mac 一起改」，task-uqgdc）；git 里的说明照旧是上面那句
+    await expect(hist.locator('.commit').first().locator('.subj')).toHaveText('更新《甲》')
+    await expect(hist.locator('.commit').first().locator('.when')).toContainText('你 · 本机')
     await expect(hist.locator('.commit.open .fr')).toContainText('甲.md')
     // ⌘End 落在文末那一行，打的字新起一段（task-ys1rr 文档块照 Notion）：文件成了「甲\n\n加一行\n」，空行加正文两行
     expect(readFileSync(join(vault, '甲.md'), 'utf8')).toBe('甲\n\n加一行\n')

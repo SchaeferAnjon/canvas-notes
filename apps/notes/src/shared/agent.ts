@@ -46,7 +46,7 @@ export interface AgentContext {
 
 export type AiEvent =
   | { type: 'text'; delta: string }
-  | { type: 'tool'; id: string; label: string; code?: string; status: 'run' | 'ok' | 'err' | 'ask'; risk?: AskRisk; detail?: string; paths?: string[]; edit?: true }
+  | { type: 'tool'; id: string; label: string; code?: string; status: 'run' | 'ok' | 'err' | 'ask'; risk?: AskRisk; detail?: string; paths?: string[]; edit?: true; choices?: AskChoice[] }
   | MidEvent
 
 /**
@@ -67,8 +67,17 @@ export type AiLater =
  * 要先问用户的那几下：网页上提交表单、登录、付款、上传文件；删除、整篇替换有手写、图片的笔记（task-7e7ls，agent/content-gate.ts）
  */
 export type WebRisk = 'submit' | 'login' | 'pay' | 'upload' | 'delete' | 'replace'
-/** 要先问用户的那一下是什么：上面那几样，或者 AI 一轮要挪 6 样以上（move，task-6uzxt） */
-export type AskRisk = WebRisk | 'move'
+/**
+ * 要先问用户的那一下是什么：上面那几样，或者 AI 一轮要挪 6 样以上（move，task-6uzxt）；
+ * 跟着这台电脑走时（task-yt3kj）Claude Code 自己的权限设置要问的那一步（tool），AI 问用户的选择题（question，AskUserQuestion）
+ */
+export type AskRisk = WebRisk | 'move' | 'tool' | 'question'
+/** AI 问用户的一道选择题（AskUserQuestion）：题目、短标题、几个选项（选项的 label） */
+export interface AskChoice {
+  question: string
+  header?: string
+  options: string[]
+}
 
 export interface ToolStep {
   id: string
@@ -79,6 +88,8 @@ export interface ToolStep {
   status: 'run' | 'ok' | 'err' | 'ask'
   /** ask 的那一下是什么：回答下面换成「拒绝 · 允许<动作>」两颗按钮 */
   risk?: AskRisk
+  /** risk 是 question 时：那几道题和选项（右栏照它画几颗按钮，点了等于回一句） */
+  choices?: AskChoice[]
   detail?: string
   /** 这一步读过、写过、搜到的库里文件（相对库根）：回答里光写了它们的名字也认成链接（task-3e53q） */
   paths?: string[]
@@ -137,6 +148,8 @@ export interface TurnResult {
   used?: AnswerUsed
   /** 这一轮 AI 记下的记忆：回答下面「已记住：……」 */
   remembered?: Remembered[]
+  /** 答完以后回答头上那一行：Claude Code 实际用的模型（跟着这台电脑走，task-yt3kj，agent/index.ts ranBy）；不给照旧 */
+  by?: string
 }
 
 /** 存在软件设置目录里的一条消息（不进库） */
@@ -187,6 +200,10 @@ export interface StoredMsg {
   alert?: string
   /** 问的那条：发问那一刻「记笔记」（旁支里是「旁支」）开着，答完记进这篇（AI 对话记笔记开关，shared/ai-note.ts） */
   noteAt?: NoteTarget
+  /** 照哪个技能做的（task-1n6dq 第二期）：回答头「技能 实验课件 v3」、快捷回复「改进技能…」 */
+  skill?: import('./skill-use').MsgSkill
+  /** 「改进技能…」AI 改好的那一版（改动卡，收下前不进库） */
+  skillEdit?: import('./skill-use').SkillEdit
 }
 
 /**

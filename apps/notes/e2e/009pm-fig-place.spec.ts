@@ -281,9 +281,12 @@ test('读 PDF：「保存到库」存在这份 PDF 的笔记旁边；以前存�
     // 读 PDF 默认开着记笔记：答完记进配对笔记时图已经存了（「保存到库」打勾灰着）；还没记完就自己点「保存到库」。两条路存到同一处
     await fig.hover({ position: { x: 120, y: 12 } })
     const btn = fig.getByRole('button', { name: '保存到库' })
-    if ((await btn.getAttribute('aria-disabled')) !== 'true') await btn.click()
     const path = `课程/线代/${FIG}`
-    await expect(fig).toHaveAttribute('data-saved', path)
+    // 看一眼还亮着、点下去时笔记正好记完，按钮就灰了：没存上才再点一次
+    await expect(async () => {
+      if ((await fig.getAttribute('data-saved')) === null) await btn.click({ timeout: 1000 })
+      await expect(fig).toHaveAttribute('data-saved', path, { timeout: 1000 })
+    }).toPass({ timeout: 20_000 })
     await expect.poll(() => existsSync(join(vault, path))).toBe(true)
     expect(existsSync(join(vault, '收件箱', FIG))).toBe(false)
     await whereShownAndReveals(page, fig, path, '线代')

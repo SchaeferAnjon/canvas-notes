@@ -9,6 +9,7 @@
 import type { AiCmd, AiRule, BarOut, Where, Write } from './ai-cmds'
 import type { ReplyOut, ReplyPlace } from './replies'
 import { t } from './i18n'
+import { withBridgeSection } from './course-bridge'
 
 /** 技能都在库里这个文件夹下面，一个技能一个子文件夹（名字就是技能的正式名字） */
 export const SKILLS_DIR = '.claude/skills'
@@ -49,6 +50,8 @@ export interface SkillMeta {
   off?: string[]
   /** 有勾掉的时：所有规矩原来的先后（勾掉的回到原来的位置） */
   order?: string[]
+  /** 课件桥（第二期 A 路，shared/course-bridge.ts）：它做的 HTML 在画布笔记里打开就能问 AI、记录到笔记、读所在的文件夹 */
+  bridge?: true
 }
 
 export interface Skill {
@@ -194,6 +197,7 @@ export function parseSkillMd(slug: string, text: string, files: SkillFile[] = []
       ...(cn.evidence ? { evidence: cn.evidence } : {}),
       ...(cn.off?.length ? { off: cn.off } : {}),
       ...(cn.order?.length ? { order: cn.order } : {}),
+      ...(cn.bridge === true ? { bridge: true as const } : {}),
     },
     extra,
   }
@@ -260,20 +264,23 @@ export function firstSentence(s: string): string {
 }
 
 /** 一条命令（新的、改过的）写成技能：步骤是勾着的规矩，依据、勾掉的、在哪能用这些进 metadata；base 是原来那份技能（留着检查标准、文件、别的几节） */
-export function skillOfCmd(c: AiCmd, o: { slug: string; description: string; base?: Skill | null; run?: SkillRun; checks?: string[]; files?: SkillFile[] }): Skill {
+export function skillOfCmd(c: AiCmd, o: { slug: string; description: string; base?: Skill | null; run?: SkillRun; checks?: string[]; files?: SkillFile[]; bridge?: boolean }): Skill {
   const kept = c.rules.filter((r) => r.t.trim())
   const evidence = Object.fromEntries(kept.filter((r) => r.e).map((r) => [r.t.trim(), r.e!]))
   const off = kept.filter((r) => r.off).map((r) => r.t.trim())
   const b = o.base
+  const version = b ? b.version + 1 : 1
+  // 课件桥：没说就照原来那份；开着的正文末尾那一节跟着名字、版本换
+  const bridge = o.bridge ?? !!b?.meta.bridge
   return {
     slug: o.slug,
     name: c.name,
     description: o.description,
-    version: b ? b.version + 1 : 1,
+    version,
     enabled: b?.enabled ?? true,
     steps: kept.filter((r) => !r.off).map((r) => r.t.trim()),
     checks: o.checks ?? b?.checks ?? [],
-    rest: b?.rest ?? [],
+    rest: withBridgeSection(b?.rest ?? [], bridge, { slug: o.slug, name: c.name, version }),
     files: o.files ?? b?.files ?? [],
     meta: {
       id: c.id,
@@ -286,6 +293,7 @@ export function skillOfCmd(c: AiCmd, o: { slug: string; description: string; bas
       ...(c.from ? { from: c.from } : {}),
       ...(Object.keys(evidence).length ? { evidence } : {}),
       ...(off.length ? { off, order: kept.map((r) => r.t.trim()) } : {}),
+      ...(bridge ? { bridge: true as const } : {}),
     },
     extra: b?.extra ?? [],
   }

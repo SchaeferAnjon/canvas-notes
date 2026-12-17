@@ -50,7 +50,7 @@ import { titleOf } from '../../shared/layout'
 import type { AskEvent, AskRequest, AskResult, PdfFile, ReadingMsg, ReadingSide, ReadingState, ReadingThread, VizRequest, VizResult } from '../../shared/reading'
 import type { NoteAppendResult, NoteAskRequest } from '../../shared/ai-note'
 import { withoutEffort } from '@cn/ai-engines/shared'
-import { chatRun, engine, featureLabel, langTail, modeLine, modelOpt, omniOn, readingLater, runAgentTurn, vaultNotes } from '../agent'
+import { chatRun, engine, featureLabel, langTail, modeLine, modelOpt, omniOn, ranBy, readingLater, runAgentTurn, vaultNotes } from '../agent'
 import { figDirLine } from '../agent/modes'
 import { checkMentions, mentionLine } from '../agent/context'
 import { fixLinks } from '../agent/links'
@@ -505,7 +505,7 @@ export function setupReading(deps: ReadingDeps) {
         pdfName: isWeb(pdf) ? (req.thread.web?.title ?? '网页') : stemOf(pdf), // 不翻：给 AI 的话
         ...(req.thread.web ? { web: req.thread.web } : {}),
         ...(req.thread.web?.t !== undefined ? { subs: subsAround(req.thread.web.url, req.thread.web.t) } : {}),
-        ...(/\.html?$/i.test(pdf) ? { html: true } : {}),
+        ...(/\.html?$/i.test(pdf) ? { html: true, htmlPath: pdf } : {}),
         page: req.thread.page,
         pages: req.pages,
         pageText: req.pageText,
@@ -570,7 +570,8 @@ export function setupReading(deps: ReadingDeps) {
       writeJson(sessionsPath(pdf), next)
       // 回答里的库内链接改成 [[双链]]（和 AI 对话同一个函数，task-r79us）；这一问写进笔记、库里找不到的链接带回去标在回答下面
       const answer = (await fixLinks(needVault().root, '', (r.text || text).replace(/\n{3,}/g, '\n\n'))).text
-      return { text: answer, ...(turn.error ? { error: turn.error } : {}), ...done, ...(turn.missing?.length ? { missing: turn.missing } : {}), ...(turn.used ? { used: turn.used } : {}), ...(turn.remembered ? { remembered: turn.remembered } : {}) }
+      const by = ranBy(req.engine, r, chatRun(req.engine, req))
+      return { text: answer, ...(turn.error ? { error: turn.error } : {}), ...done, ...(turn.missing?.length ? { missing: turn.missing } : {}), ...(turn.used ? { used: turn.used } : {}), ...(turn.remembered ? { remembered: turn.remembered } : {}), ...(by ? { by } : {}) }
     } catch (e) {
       return { text, error: (e as Error).name === 'AbortError' || ac.signal.aborted ? t('已停止') : String((e as Error).message ?? e) }
     } finally {

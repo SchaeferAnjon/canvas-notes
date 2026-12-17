@@ -415,3 +415,37 @@
   flex: 1;
   min-width: 0;
 }
+
+/* 库规则全文（task-yt3kj）：只能查看，等宽小字，最高 320 在里面滚 */
+.pz-rules {
+  margin: 0;
+  width: 100%;
+  max-height: 320px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font: 12px/1.6 var(--mono, ui-monospace, monospace);
+  color: var(--t2);
+}
+
+/* 用技能（task-1n6dq 第二期）：行右边一句灰字（「使用 12 次 · 上次：昨天」「默认技能：实验课件」「Claude Code · Opus 5.5」），放不下省略 */
+.pz .pz-meta-r {
+  min-width: 0;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--t3);
+  font-variant-numeric: tabular-nums;
+}
+.pz .sa-cc:has(> .pz-meta-r) {
+  gap: 10px;
+}
+.pz .pz-fb-ic {
+  margin-right: 4px;
+  vertical-align: -2px;
+}
+/* Claude Code 里已有的：灰图标（不是画布笔记管的） */
+.pz .pz-sk-ic.ext {
+  color: var(--t3);
+}

@@ -1011,6 +1011,8 @@ export interface Commit {
   hash: string
   date: string
   subject: string
+  /** 署名（手机版是「名字（iPad）」：历史里认是哪台改的，apps/notes/src/shared/commit-who.ts） */
+  author: string
   files: { path: string; added: number; removed: number }[]
 }
 
@@ -1043,7 +1045,7 @@ export async function log(dir: string, limit = 50, rev?: string, paths?: readonl
   if (rev !== undefined && !/^[0-9a-f]{7,40}$/.test(rev)) throw new Error('提交号不对')
   let out: string
   try {
-    out = await git(dir, ['log', `-n${limit}`, '--format=%x1e%H%x1f%aI%x1f%s', '--numstat', '-z', ...(rev ? [rev] : []), ...(paths ? ['--', ...paths] : [])])
+    out = await git(dir, ['log', `-n${limit}`, '--format=%x1e%H%x1f%aI%x1f%an%x1f%s', '--numstat', '-z', ...(rev ? [rev] : []), ...(paths ? ['--', ...paths] : [])])
   } catch (e) {
     // 还没有任何提交
     if (e instanceof GitError && /does not have any commits|bad default revision/.test(e.stderr)) return []
@@ -1055,7 +1057,8 @@ export async function log(dir: string, limit = 50, rev?: string, paths?: readonl
     // 用了 -z 之后头一行以 \0 结尾
     const nl = rec.search(/[\0\n]/)
     const head = nl === -1 ? rec : rec.slice(0, nl)
-    const [hash, date, subject] = head.split('\x1f') as [string, string, string]
+    const [hash, date, author, ...said] = head.split('\x1f') as [string, string, string, ...string[]]
+    const subject = said.join('\x1f')
     const files: Commit['files'] = []
     const rest = nl === -1 ? '' : rec.slice(nl + 1)
     const parts = rest.split('\0')
@@ -1070,7 +1073,7 @@ export async function log(dir: string, limit = 50, rev?: string, paths?: readonl
       }
       if (path) files.push({ path, added: m[1] === '-' ? 0 : Number(m[1]), removed: m[2] === '-' ? 0 : Number(m[2]) })
     }
-    commits.push({ hash, date, subject, files })
+    commits.push({ hash, date, subject, author, files })
   }
   return commits
 }

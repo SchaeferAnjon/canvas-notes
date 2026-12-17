@@ -352,8 +352,7 @@ test('复制、删除、⋯：复制是这三段 md 原文；删除可撤销；�
     await pickThree(page)
     await bar(page).getByRole('button', { name: '拷贝' }).click()
     await expect(page.locator('.db-toast')).toContainText('已拷贝 3 张：粘贴到文档为 3 段原文，粘贴到白板为 3 张卡片')
-    const copied = await run.app.evaluate(({ clipboard }) => clipboard.readText())
-    expect(copied).toBe('[[导图 11-22 17:51]]\n\n> 从翻译应用到自动驾驶汽车，机器学习是我们使用的一些最重要的技术。\n—— [developers.google.com](https://developers.google.com/machine-learning)\n\n范数：向量有多大。L2 是各元素平方和再开方，L1 是各元素绝对值之和。')
+    await expect.poll(() => run.app.evaluate(({ clipboard }) => clipboard.readText())).toBe('[[导图 11-22 17:51]]\n\n> 从翻译应用到自动驾驶汽车，机器学习是我们使用的一些最重要的技术。\n—— [developers.google.com](https://developers.google.com/machine-learning)\n\n范数：向量有多大。L2 是各元素平方和再开方，L1 是各元素绝对值之和。')
     expect(file(run)).toBe(BOARD)
 
     // 删除：这三段一起删；撤回回来

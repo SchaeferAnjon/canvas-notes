@@ -370,7 +370,11 @@ test.describe('视频框一块问', () => {
       await expect(card).toBeVisible()
       const input = card.getByRole('textbox', { name: '想问什么' })
       await input.press('Enter')
-      if (await page.getByTestId('clip-ask').isVisible().catch(() => false)) await page.getByTestId('clip-ask').getByRole('menuitem', { name: /保存到当前笔记/ }).click()
+      // 这篇还没和视频配对、「记笔记」开着：第一问发出去以前一定先问记到哪（小菜单，出来时焦点在它身上）。等它出来再选。
+      // 选完软件还要写配对、再把焦点交给视频；下面马上往输入框里打字，焦点不许被抢走（v48ke-queue-lost.spec.ts 专门卡这一下）
+      await expect(page.getByTestId('clip-ask')).toBeVisible()
+      await page.getByTestId('clip-ask').getByRole('menuitem', { name: /保存到当前笔记/ }).click()
+      await expect(page.getByTestId('clip-ask')).toBeHidden()
       await expect(card.getByTestId('ak-wait')).toBeVisible({ timeout: 15_000 })
       await expect(card.getByTestId('ai-runbar')).toHaveText('↵排队')
       await input.fill('再讲讲第二个向量')

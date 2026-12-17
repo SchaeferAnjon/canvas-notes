@@ -63,6 +63,7 @@ test('设置 › AI：默认和五个功能都是先选家、再选模型、再�
     await expect(menu(page, '默认引擎')).toHaveCount(0)
     await expect(dialog(page)).toBeVisible()
     // 默认那一行的另两段：模型、想多久
+    // 测试实例用真家目录：不跟着这台电脑走，没选模型照旧是 Opus 5.5（跟着走时写「默认」，见 yt3kj-follow-user）
     await expect(dialog(page).getByTestId('ai-default-pick-model')).toHaveText('Opus 5.5')
     // 默认没选过档：写「默认档」（AI 对话里是 High，梦游这些用命令行自己的）
     await expect(dialog(page).getByTestId('ai-default-pick-effort')).toHaveText('默认')
@@ -168,11 +169,13 @@ test('模型列表从命令行自动拉：假 Claude Code 报的模型名进菜�
     await expect.poll(() => labels('codex'), { timeout: 15_000 }).toEqual(['Codex 默认模型', 'GPT-7 Nova'])
     expect(fake.log('claude').some((a) => a.includes('--input-format') && a.includes('stream-json'))).toBe(true)
 
+    // 设置里存着 claude-opus-5-5（以前选过的）
+    await page.evaluate(() => window.cn.aiSetPrefs({ default: { engine: 'claude', model: 'claude-opus-5-5' }, features: {} }))
     await openNote(page, '随手记')
     await openAi(page)
     await chat(page).getByTestId('ai-model').click()
-    // 选着的（设置里存的 claude-opus-5-5）不在这次拉到的里：放在第一行打勾，写「这次没拉到」
-    await expect(menu(page, '模型').locator('.nm')).toHaveText(['Opus 5.5', 'Opus 9', 'Sonnet 9', 'Haiku 9'])
+    // 选着的不在这次拉到的里：放在第一行打勾，写「这次没拉到」；跟着这台电脑走，第二行是 Claude Code 自己的「默认」
+    await expect(menu(page, '模型').locator('.nm')).toHaveText(['Opus 5.5', '默认', 'Opus 9', 'Sonnet 9', 'Haiku 9'])
     await expect(menu(page, '模型').getByRole('menuitemradio').first()).toHaveAttribute('aria-checked', 'true')
     await expect(menu(page, '模型').getByRole('menuitemradio').first()).toContainText('获取失败')
     await expect(menu(page, '模型')).toContainText('刚刚获取')

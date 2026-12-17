@@ -117,6 +117,8 @@ test('新笔记开好了、「未命名」全选着按 ⌘K：是搜索，不加
     await page.keyboard.press('End')
     await page.keyboard.press('Shift+Home')
     await expect.poll(() => page.evaluate(() => getSelection()?.toString())).toBe('未命名')
+    // 加链接会用剪贴板里的网址（这时写成整条链接，方括号收起来）；先放一句普通的字，不看这台机器上原来拷了什么
+    await run.app.evaluate(({ clipboard }) => clipboard.writeText('普通的字'))
     await page.keyboard.press('Meta+k')
     await expect(cm).toContainText('[未命名](')
     await expect(page.getByRole('dialog', { name: BOX.k.dialog })).toHaveCount(0)

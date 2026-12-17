@@ -22,7 +22,7 @@ test('输入框：右键有撤销到全选；剪切、粘贴真的改了输入�
     expect(enabledOf(m, '剪切')).toBe(true)
     await pickMenu(run, '剪切')
     await expect(box).toHaveValue('')
-    expect(await clipboardText(run)).toBe('整理一下这页')
+    await expect.poll(() => clipboardText(run)).toBe('整理一下这页')
 
     await box.click({ button: 'right' })
     expect(enabledOf(await openedMenu(run), '剪切')).toBe(false)

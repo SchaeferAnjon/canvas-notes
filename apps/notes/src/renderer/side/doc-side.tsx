@@ -870,7 +870,7 @@ class AskPlugin implements PluginValue {
       const link = chatOk(v.state, blk, st.chat)
       const ai = window.cn.aiEngines()
       void Promise.all([ai, window.cn.aiChatPick(link ? link.key : `file:${v.state.facet(editorHost).path()}`)]).then(([e, own]) => {
-        const pick = convPick(e.engines, e.chat, own)
+        const pick = convPick(e.engines, e.chat, own, e.follow)
         const how = { engine: pick.engine, req: hasEffort(pick.engine) ? { model: pick.model ?? '', ...(pick.effort ? { effort: pick.effort } : {}) } : {}, label: e.engines.find((x) => x.id === pick.engine)?.label ?? '' }
         if (link) void sendChat(v, open, undefined, link, question, [], how)
         else void send(v, open, question, [], how)

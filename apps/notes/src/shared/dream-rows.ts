@@ -14,7 +14,7 @@ import { t } from './i18n'
 import { titleOf } from './layout'
 
 /** 左栏从上到下的组（demo ORDER；demo 没画的几组排在中间，「待定」照 demo 放最后）；可视化排最上面、画成卡片（task-o45xb） */
-export const ORDER: DreamGroup[] = ['viz', 'clash', 'entry', 'link', 'file', 'attach', 'dup', 'week', 'alias', 'recheck', 'broken', 'unsure']
+export const ORDER: DreamGroup[] = ['viz', 'skill', 'clash', 'entry', 'link', 'file', 'attach', 'dup', 'week', 'alias', 'recheck', 'broken', 'unsure']
 
 /** 组名（名词，设计页「界面文字」） */
 export const groupName = (g: DreamGroup): string =>
@@ -31,6 +31,7 @@ export const groupName = (g: DreamGroup): string =>
     recheck: t('复查'),
     broken: t('失效链接'),
     unsure: t('待定'),
+    skill: t('技能'),
   })[g]
 
 /**
@@ -39,7 +40,7 @@ export const groupName = (g: DreamGroup): string =>
  */
 export interface Sym {
   glyph?: string
-  icon?: 'warning' | 'link' | 'question' | 'tag' | 'circle-slash' | 'check' | 'close' | 'history' | 'arrow-down'
+  icon?: 'warning' | 'link' | 'question' | 'tag' | 'circle-slash' | 'check' | 'close' | 'history' | 'arrow-down' | 'symbol-event'
   tone?: 'warn' | 'acc' | 'ok'
 }
 export const GSYM: Record<DreamGroup, Sym> = {
@@ -55,6 +56,7 @@ export const GSYM: Record<DreamGroup, Sym> = {
   recheck: { glyph: '−' },
   broken: { icon: 'circle-slash' },
   unsure: { icon: 'question' },
+  skill: { icon: 'symbol-event', tone: 'acc' },
 }
 
 /** 提醒类（demo 的 clash、dup、entry，加上没有提交的失效链接这些）：中间不写快捷键提示，顶上算进「提醒 N」。词条夜里起草好了也有提交，照旧算提醒 */

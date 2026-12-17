@@ -17,4 +17,8 @@ describe('importsOf', () => {
   it('字符串里的 /* 不吃掉后面的 import', () => {
     expect(importsOf(["const glob = 'packages/*/test'", "import c from './c'", "const end = '*/'"].join('\n'))).toEqual(['./c'])
   })
+
+  it("别的东西的 .import('…') 不算：系统脚本里的 ObjC.import('Vision')（0.3.17 画布今日导出把 Vision 当成包停住）", () => {
+    expect(importsOf(["const SCRIPT = `ObjC.import('Vision')`", "const d = await import('./d')"].join('\n'))).toEqual(['./d'])
+  })
 })

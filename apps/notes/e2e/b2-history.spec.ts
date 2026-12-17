@@ -114,7 +114,7 @@ test('CN-116 + CN-108：删了课程文件夹、又改了左栏；历史只列�
     await expect(toast(page).locator('.cn-toast-ic')).toHaveCount(1)
     await expect(toast(page)).toHaveAttribute('data-tone', 'ok')
     await expect(commits(page).first()).toHaveClass(/\bnew\b/)
-    await expect(commits(page).first().locator('.subj')).toHaveText('恢复：课程/ecp/我的疑惑.md')
+    await expect(commits(page).first().locator('.subj')).toHaveText('恢复《我的疑惑》')
     await toast(page).getByRole('button', { name: '撤销' }).click()
     await expect.poll(() => has('课程/ecp/我的疑惑.md')).toBe(false)
     await expect(toast(page)).toHaveText('已撤销，恢复为删除后的状态')

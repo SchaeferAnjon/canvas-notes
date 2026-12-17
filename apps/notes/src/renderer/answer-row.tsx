@@ -110,11 +110,15 @@ export function AnswerRow(p: {
   menu?: AbMenuItem[]
   /** ⋯ 最前面：记进《…》/ 从《…》拿掉（只管这一条，AI 对话记笔记开关）；「存进收件箱」照旧在最后一组 */
   noteItem?: AbMenuItem | null
+  /** 课件桥那一问的回答（task-1n6dq 第二期）：「记录到笔记」露在拷贝后面（原型 proto/app.html），插进文档收进 ⋯ */
+  noteAct?: AbAct | null
   /** 不给快捷回复（命令结果、出错那条） */
   noReplies?: boolean
   /** 挤了先把快捷回复收进 ⋯、功能按钮照样带字（旁支、视频问框） */
   keepLabels?: boolean
   testId?: string
+  /** 快捷回复最前面宿主自己加的（照技能做的回答「改进技能…」，task-1n6dq 第二期） */
+  pre?: AbReply[]
 }) {
   const t = useT()
   const root = useRef<HTMLDivElement>(null)
@@ -150,9 +154,11 @@ export function AnswerRow(p: {
       onClick: () => void insertAnswer({ md: p.md, ...(by ? { by } : {}), ...(p.chatKey ? { key: p.chatKey } : {}), ...(p.msg !== undefined ? { msg: p.msg } : {}), ...(p.ask ? { ask: p.ask } : {}) }),
     },
   ]
+  // 课件桥那一问：拷贝 · 记录到笔记（插进文档收进 ⋯ 最前面）
+  const insert = p.noteAct ? acts.splice(1, 1, p.noteAct)[0]! : null
   // ⋯ 里：记进《…》/ 从《…》拿掉（只管这一条）· 宿主加的几样（在笔记里看、插进主对话…）· 拷贝为 Markdown ｜ 放不下的快捷回复 ｜ 调整这一排… ｜ 存进收件箱
   // （用户 r100「这放到收件箱 我感觉没什么用」：挪到最后一组）
-  const head: AbMenuItem[] = p.noteItem ? [p.noteItem] : []
+  const head: AbMenuItem[] = [...(insert ? [insert as AbMenuItem] : []), ...(p.noteItem ? [p.noteItem] : [])]
   // 「存储为技能…」（task-1n6dq）排在拷贝为 Markdown 下面
   const host = (p.menu ?? []).filter((x) => x.id !== 'skill')
   const menu: AbMenuItem[] = [...host, { id: 'copy-md', icon: 'markdown', label: t('拷贝为 Markdown'), onClick: () => void copy(p.md.trim()) }, ...(p.menu ?? []).filter((x) => x.id === 'skill')]
@@ -176,7 +182,7 @@ export function AnswerRow(p: {
       },
     ]
   }
-  const on = p.noReplies ? [] : view.on.flatMap(reply)
+  const on = [...(p.pre ?? []), ...(p.noReplies ? [] : view.on.flatMap(reply))]
   const more = p.noReplies ? [] : view.more.flatMap(reply)
 
   return (
@@ -192,7 +198,7 @@ export function AnswerRow(p: {
         logo={logo}
         text={{ more: t('这条回答还能做什么'), moreTip: t('更多'), moreReplies: t('快捷回复（这一排放不下的）') }}
         on={p.last}
-        {...(p.keepLabels ? { keepLabels: true } : {})}
+        {...(p.keepLabels || p.noteAct ? { keepLabels: true } : {})}
         className="ans-acts"
         testId={p.testId ?? 'ai-ans-acts'}
       />

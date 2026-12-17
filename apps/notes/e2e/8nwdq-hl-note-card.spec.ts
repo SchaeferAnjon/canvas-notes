@@ -191,7 +191,8 @@ test('读 PDF 里 ParaRead 的划线笔记：停上去出整条、点开、卡�
     // 「拷贝」拷整条笔记
     await card(page).getByRole('button', { name: '拷贝' }).click()
     await expect(card(page).getByRole('button', { name: '已拷贝' })).toBeVisible()
-    expect(await run.app.evaluate(({ clipboard }) => clipboard.readText())).toBe(BODY.trim())
+    // 读剪贴板要等：按钮变「已拷贝」时字还在从页面送到系统剪贴板的路上（Chromium 的 writeText 送出去就算完，系统剪贴板晚 1 到 7 毫秒才有，task-v48ke）
+    await expect.poll(() => run.app.evaluate(({ clipboard }) => clipboard.readText())).toBe(BODY.trim())
     // 移开收起
     await page.mouse.move(20, 450, { steps: 4 })
     await expect(card(page)).toBeHidden({ timeout: 2000 })

@@ -6,7 +6,9 @@ import type { CommitInfo } from '../shared/api'
 import type { DiffSource } from '../shared/diff'
 import { titleOf } from '../shared/layout'
 import { autoCommitLabel } from '../shared/appearance'
-import { when } from '../shared/when'
+import { clock, dayTitle } from '../shared/when'
+import { type CommitBy, commitWho, dayGroups, historyRows } from '../shared/commit-who'
+import type { CodiconName } from '@cn/design'
 import { fileIcon } from './Palette'
 import { Popover } from './shell/Shell'
 import { setHideInternal, useHideInternal } from './history-hide'
@@ -16,19 +18,11 @@ import { useT } from './i18n'
 const internal = (f: { internal?: boolean }) => !!f.internal
 const isKeep = (p: string) => /(^|\/)\.gitkeep$/.test(p)
 
-type Row = CommitInfo['files'][number] & { kind: 'mine' | 'folder' | 'gear' }
+/** 一次提交里列哪些文件（shared/commit-who.ts 的 historyRows，iPad 那份照搬）：设置文件也列出来时，设置文件带齿轮、灰一点 */
+const rowsOf = (c: CommitInfo, hide: boolean) => historyRows(c.files, hide)
 
-/**
- * 一次提交里列哪些文件：藏着设置文件时只列用户自己的；只建了空文件夹那次（只有 .gitkeep）列成「课程/ecpc/」一行。
- * 设置文件也列出来时，设置文件带齿轮、灰一点
- */
-function rowsOf(c: CommitInfo, hide: boolean): Row[] {
-  const rows: Row[] = c.files.map((f) => ({ ...f, kind: isKeep(f.path) ? 'folder' : internal(f) ? 'gear' : 'mine' }))
-  // 自己的文件在前，文件夹、设置文件排在后面（git 按路径排，.canvas-notes 会跑到最前）
-  if (!hide) return [...rows.filter((r) => r.kind === 'mine'), ...rows.filter((r) => r.kind === 'folder'), ...rows.filter((r) => r.kind === 'gear')]
-  const mine = rows.filter((r) => r.kind === 'mine')
-  return mine.length ? mine : rows.filter((r) => r.kind === 'folder')
-}
+/** 第二行前面的小图标：你、AI、梦游、自动化（iPad 历史同一套） */
+const WHO_ICON: Record<CommitBy, CodiconName> = { you: 'account', 'ai-chat': 'sparkle', dream: 'wand', automation: 'robot' }
 
 /**
  * 右栏「历史」：每次提交改了哪些文件（CN-46 / 48）。侧栏只列文件，自己不画 diff：
@@ -47,8 +41,11 @@ export function HistoryPanel(props: {
   /** 放回那次删掉的文件（only：只放这几篇）；成功回放回那次的提交号 */
   onRestore(hash: string, only?: string[]): Promise<string | null>
   onNotice(text: string): void
+  /** 对比标签里「恢复此版本」刚恢复的那次（App 交进来，左边一道强调色竖线） */
+  fresh?: string | null
 }) {
   const t = useT()
+  const whoName: Record<CommitBy, string> = { you: t('你'), 'ai-chat': 'AI', dream: t('梦游'), automation: t('自动化') }
   const [commits, setCommits] = useState<CommitInfo[] | null>(null)
   const [committing, setCommitting] = useState(false)
   const [openHash, setOpenHash] = useState<string | null>(null)
@@ -60,6 +57,12 @@ export function HistoryPanel(props: {
   const [fresh, setFresh] = useState<string | null>(null)
   /** 上次读到的最新一次：有新提交时才换展开的那次（别处的改动让列表重读时，展开着的不动） */
   const head = useRef<string | null | undefined>(undefined)
+  // 对比标签里恢复了一篇：那次标出来；撤销以后收掉
+  useEffect(() => {
+    if (props.fresh === undefined) return
+    setFresh(props.fresh)
+    if (props.fresh) head.current = props.fresh
+  }, [props.fresh])
 
   useEffect(() => {
     let live = true
@@ -165,8 +168,18 @@ export function HistoryPanel(props: {
           </div>
         )}
         {commits?.length === 0 && !props.changes.length && <p className="list-empty">{t('尚无提交。')}</p>}
-        {commits?.map((c, i) => {
+        {/* 按天分组（iPad 历史设计稿第 3 件：Mac 跟着改）：组名「今天 · 11月25日」，右边「4 次」 */}
+        {commits &&
+          dayGroups(commits.map((c) => Date.parse(c.date))).map((g) => (
+            <section key={g.start} className="hday" aria-label={dayTitle(g.day)}>
+              <h4 className="hday-h" data-testid="history-day">
+                <span>{dayTitle(g.day)}</span>
+                <span>{t('{n} 次', { ctx: '历史', n: g.count })}</span>
+              </h4>
+        {commits.slice(g.start, g.start + g.count).map((c, k) => {
+          const i = g.start + k
           const rows = rowsOf(c, hide)
+          const who = commitWho(c.subject, c.author ?? '')
           const gear = !hide && c.files.length > 0 && c.files.every((f) => internal(f) && !isKeep(f.path))
           return (
             <div
@@ -193,9 +206,16 @@ export function HistoryPanel(props: {
             >
               <button className="ch" onClick={() => setOpenHash(openHash === c.hash ? null : c.hash)}>
                 <i className={'cdot' + (i === 0 ? ' head' : '')} />
-                <span className="subj">{c.subject}</span>
-                <span className="when">
-                  {when(Date.parse(c.date), { time: true })} · <code>{short(c.hash)}</code>
+                <span className="subj" title={c.subject}>
+                  {who.text}
+                </span>
+                {/* 第二行：谁 · 在哪台 · 钟点 · 提交号 · 几个文件（「你 · Mac」「AI · 本机」，iPad 历史设计稿第 2 件） */}
+                <span className={'when' + (who.by === 'you' ? '' : ' by')}>
+                  <Codicon name={WHO_ICON[who.by]} size={12} className="wi" />
+                  <b>
+                    {whoName[who.by]} · {who.device === 'Mac' ? t('本机') : who.device}
+                  </b>{' '}
+                  · {clock(Date.parse(c.date))} · <code>{short(c.hash)}</code>
                   {rows.length ? ' · ' + t('{n} 个文件', { n: rows.length }) : ''}
                 </span>
               </button>
@@ -249,6 +269,8 @@ export function HistoryPanel(props: {
             </div>
           )
         })}
+            </section>
+          ))}
       </div>
     </aside>
   )

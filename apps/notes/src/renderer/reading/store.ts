@@ -17,6 +17,7 @@ import { imageNames, type Material, PASTED_NAME, shiftMarks } from '../../shared
 import { blocksRect, locateShot } from '../../shared/locate'
 import { type AskResult, type ReadingChat, type ReadingLater, type ReadingMsg, type ReadingSide, type ReadingState, type ReadingThread, readLine, withoutVizMark } from '../../shared/reading'
 import { titleOf } from '../../shared/layout'
+import { t } from '../../shared/i18n'
 import { fmtTime, timeUrl, videoAt } from '../../shared/video'
 import { videoOfPage } from '../video/store'
 import { pageText, pdfDoc, renderCrop } from './pdf'
@@ -82,7 +83,12 @@ export interface Queued {
   thread?: string
   /** 输入框里 @ 点名的文档 */
   mentions?: Mention[]
+  /** 课件桥问的（HtmlTab）：新开一处，记在哪张卡片上；note 是能记录到的那篇 */
+  bridge?: BridgeAt
 }
+
+/** 课件桥问的那一问：卡片、第几步、标题；note 是课件对应的那篇（能力里有「记录到笔记」才给） */
+export type BridgeAt = NonNullable<ReadingThread['bridge']> & { note?: string }
 
 export interface Reading {
   pdf: string
@@ -247,7 +253,7 @@ export function setPick(pdf: string, pick: AiPick) {
  */
 async function pickNow(pdf: string): Promise<{ pick: AiPick; by: string; req: { model?: string; effort?: string } }> {
   const ai = await window.cn.aiEngines()
-  const pick = convPick(ai.engines, ai.chat, get(pdf).state.pick)
+  const pick = convPick(ai.engines, ai.chat, get(pdf).state.pick, ai.follow)
   engineNow = pick.engine
   const models = ai.engines.find((e) => e.id === pick.engine)?.models
   return { pick, by: pickLabel(pick, models), req: pickReq(pick) }
@@ -268,7 +274,8 @@ export function kindOf(src: string, th?: { web?: { t?: number } } | null): Extra
 export interface NoteParents {
   now(kind: 'web' | 'video', url: string): string | null
   ask(kind: 'web' | 'video', url: string, title: string): Promise<string | null>
-  put(note: string, md: string, o: { files: string[]; subject: string; src: string }): Promise<void>
+  /** under：记在标题写着它的那一节末尾（课件桥那一步对应的地方），没有那一节接在末尾 */
+  put(note: string, md: string, o: { files: string[]; subject: string; src: string; under?: string }): Promise<void>
 }
 let parents: NoteParents | null = null
 export const setNoteParents = (p: NoteParents | null) => void (parents = p)
@@ -276,6 +283,8 @@ export const setNoteParents = (p: NoteParents | null) => void (parents = p)
 /** 这一处记进哪篇（库里的路径）、还没有时怎么建；还没定是 null。th：哪一处（视频问框带过来的记进问框那篇） */
 export function noteTargetNow(src: string, th?: ReadingThread | null): { note: string; create?: NoteAppendRequest['create']; inline?: true } | null {
   const kind = kindOf(src, th)
+  // 课件桥问的：记进课件对应的那篇本身（那一步对应的地方，见 noteAsk）
+  if (kind === 'pdf' && th?.bridge && th.note) return { note: th.note, inline: true }
   if (kind === 'pdf') return { note: get(src).note.path, create: { pdf: src } }
   const note = th?.note ?? parents?.now(kind, th?.web?.url ?? src.slice(4)) ?? null
   return note ? { note, inline: true } : null
@@ -653,23 +662,25 @@ export async function cropOf(pdf: string, page: number, rect?: Rect) {
  * 发出去：有框好的那块就新开一处；没有就接着上一处追问（还没问过、上一处在别的页时，问的是正在看的这一页；o.thread 点明接着哪一处）。
  * 回答出来以后在后台记进笔记，不让人等。
  */
-export async function send(pdf: string, text: string, pasted: string[] = [], o: { page?: number; mats?: Material[]; thread?: string; mentions?: Mention[] } = {}) {
+export async function send(pdf: string, text: string, pasted: string[] = [], o: { page?: number; mats?: Material[]; thread?: string; mentions?: Mention[]; bridge?: BridgeAt; queued?: boolean } = {}) {
   const r = get(pdf)
   const mats = o.mats ?? []
   const mentions = o.mentions ?? []
   if (!text.trim() && !mats.length) return
   if (r.running !== null) {
     // 还在答上一问：排在队尾，答完依次发（CN-28/30）。点浮条按钮、输入框回车、⌘↵ 都走这里
-    update(pdf, (x) => ({ queued: [...x.queued, { text: text.trim(), pasted, ...(o.page ? { page: o.page } : {}), ...(mats.length ? { mats } : {}), ...(o.thread ? { thread: o.thread } : {}), ...(mentions.length ? { mentions } : {}) }] }))
+    update(pdf, (x) => ({ queued: [...x.queued, { text: text.trim(), pasted, ...(o.page ? { page: o.page } : {}), ...(mats.length ? { mats } : {}), ...(o.thread ? { thread: o.thread } : {}), ...(mentions.length ? { mentions } : {}), ...(o.bridge ? { bridge: o.bridge } : {}) }] }))
     return
   }
   // 一开始就记下「在发了」（不等建对话、存截图那几步）：连点两下第二下进不来；
   // 输入框清掉预填的字；待问区清空，晚到的截图不再放回去
   const aiId = nextSeq()
-  const p = r.pending
-  update(pdf, (x) => ({ running: aiId, sent: x.sent + 1, pending: null }))
+  // 课件桥问的（课件卡片上点的）不带框着的那块，那块留着
+  const p = o.bridge ? null : r.pending
+  // 排着的那句自己轮到（queued、没带框着的那块）：不算用户刚发了一问，开着的旁支不收起（里面打到一半的字会跟着没了，task-v48ke）
+  update(pdf, (x) => ({ running: aiId, sent: x.sent + (o.queued && !p ? 0 : 1), ...(o.bridge ? {} : { pending: null }) }))
   try {
-    await ask(pdf, aiId, p, text, pasted, mats, o.thread, mentions)
+    await ask(pdf, aiId, p, text, pasted, mats, o.thread, mentions, o.bridge)
   } finally {
     if (p?.url) URL.revokeObjectURL(p.url)
     update(pdf, () => ({ running: null }))
@@ -683,7 +694,7 @@ function sendQueued(pdf: string) {
   if (!q) return
   update(pdf, () => ({ queued: rest }))
   if (q.page) void sendWithPage(pdf, q)
-  else void send(pdf, q.text, q.pasted, { ...(q.mats ? { mats: q.mats } : {}), ...(q.thread ? { thread: q.thread } : {}), ...(q.mentions ? { mentions: q.mentions } : {}) })
+  else void send(pdf, q.text, q.pasted, { queued: true, ...(q.mats ? { mats: q.mats } : {}), ...(q.thread ? { thread: q.thread } : {}), ...(q.mentions ? { mentions: q.mentions } : {}), ...(q.bridge ? { bridge: q.bridge } : {}) })
 }
 
 /** 这份 PDF 的对话在子 Agent 条里认的 key（主进程 readingLater 同一个写法） */
@@ -732,7 +743,7 @@ async function sendWithPage(pdf: string, q: Queued) {
 }
 
 /** at：点明接着哪一处（send 的 o.thread） */
-async function ask(pdf: string, aiId: number, p: Pending | null, text: string, pasted: string[], mats: Material[], at?: string, mentions: Mention[] = []) {
+async function ask(pdf: string, aiId: number, p: Pending | null, text: string, pasted: string[], mats: Material[], at?: string, mentions: Mention[] = [], bridge?: BridgeAt) {
   const r = get(pdf)
   const now = Date.now()
   // 谁来答、模型、effort：这份 PDF 的对话选的（没选过用「AI 对话」那一行），回答头上写全
@@ -768,6 +779,10 @@ async function ask(pdf: string, aiId: number, p: Pending | null, text: string, p
     thread = { id, page: p.page, ...(p.rect ? { rect: p.rect } : {}), ...(p.quote ? { quote: p.quote } : {}), ...(image && !p.image ? { crop: image, ...(p.w ? { cropW: p.w } : {}) } : {}), ...(p.web ? { web: p.web } : {}), createdAt: now, ...(p.cmd ? { cmd: p.cmd } : {}), ...(p.noNote ? { noNote: true as const } : {}) }
     // 网页那边的框和工具条收起来
     if (p.web && /^https?:/i.test(p.web.url)) clearWebBox(webHost()?.view() ?? null)
+  } else if (bridge) {
+    // 课件卡片上问的（课件桥）：每问一次新开一处，记着是哪张卡片；答完不自动记（noNote），点「记录到笔记」才记进课件对应的那篇
+    const { note, ...at } = bridge
+    thread = { id: await window.cnReading.newThread(pdf, 0), page: 0, createdAt: now, bridge: at, noNote: true, ...(note ? { note } : {}) }
   } else {
     thread = r.state.threads.find((t) => t.id === (at ?? r.activeThread))
     // 没框没选（task-wejy8）：上一处在别的页（翻走了），不接着它问，在正在看的这一页新开一处（点明接着哪一处的照它）。
@@ -879,6 +894,29 @@ export interface Noted {
   thread: string
   text: string
   quote?: string
+  /** 课件桥记进课件对应的那篇（记的不是这份的 AI 笔记）：提示带「撤销」，不带「在笔记中查看」 */
+  undo?: () => void
+}
+
+/**
+ * 课件桥问的那一问记进了（note 是那篇的名字）或移除了（null）：HtmlTab 听这个，告诉课件那张卡片（「已记录到《…》」）
+ */
+export const BRIDGE_NOTE = 'cn:reading-bridge-note'
+export interface BridgeNote {
+  pdf: string
+  card: string
+  note: string | null
+}
+/** 课件桥问过、记录到笔记了的那几张卡片（课件重新载入后卡片上接着写「已记录到《…》」） */
+export function notedCards(pdf: string): string[] {
+  const r = get(pdf)
+  const cards = new Set<string>()
+  for (const th of r.state.threads) if (th.bridge && r.state.msgs.some((m) => m.thread === th.id && m.role === 'ai' && m.notePath)) cards.add(th.bridge.card)
+  return [...cards]
+}
+function bridgeNoted(pdf: string, th: ReadingThread, note: string, undo: () => void) {
+  window.dispatchEvent(new CustomEvent<Noted>(NOTED, { detail: { pdf, thread: th.id, text: t('已记录到《{name}》', { name: titleOf(note) }), undo } }))
+  window.dispatchEvent(new CustomEvent<BridgeNote>(BRIDGE_NOTE, { detail: { pdf, card: th.bridge!.card, note: titleOf(note) } }))
 }
 function told(pdf: string, th: ReadingThread, side?: { quote: string; ask?: string }) {
   const at = th.page > 0 ? `第 ${th.page} 页` : th.found === 'none' ? `「${UNPLACED}」` : ''
@@ -892,7 +930,8 @@ function changeOf(res: AskResult): Partial<ReadingMsg> {
   // 这一问写进笔记、库里找不到的链接：回答下面一行（同 AI 对话，task-r79us）
   const alert = missingAlert(res.missing)
   // 这一问带了什么（回答头「指令 N · 记忆 N」）、AI 记下的（「已记住」）
-  const more = { ...(alert ? { alert } : {}), ...(res.used ? { used: res.used } : {}), ...(res.remembered?.length ? { remembered: res.remembered } : {}) }
+  // 回答头上那一行换成 Claude Code 实际用的模型（跟着这台电脑走，task-yt3kj）
+  const more = { ...(alert ? { alert } : {}), ...(res.used ? { used: res.used } : {}), ...(res.remembered?.length ? { remembered: res.remembered } : {}), ...(res.by ? { by: res.by } : {}) }
   if (res.commit) return { change: { commit: res.commit, kinds: res.kinds ?? {}, ...(res.moved ? { moved: res.moved } : {}) }, ...more }
   if (res.failed) return { warn: `已修改，提交失败：${res.failed.failed}`, ...more }
   return more
@@ -1318,6 +1357,8 @@ export function stop(pdf: string) {
  * 贴截图问的（how）：「看的是第 3 页（按截图认出）」「看的是第 3 页（你正看着的这页）」「没认出截图是哪一页」
  */
 function readOf(th: ReadingThread, answer: string, sections: AskSection[] = [], how?: ReadingThread['found']): string {
+  // 课件桥问的：读的是课件那一步（不是第几页）
+  if (th.bridge) return t('读了第 {n} 步「{title}」', { n: th.bridge.n, title: th.bridge.title })
   if (th.web?.t !== undefined) return `接着${fmtTime(th.web.t)}那一问`
   if (th.web && /^https?:/i.test(th.web.url)) return `读了网页这一段${th.page > 0 ? ` · 对上第 ${th.page} 页` : ''}`
   if (th.web) return `看了框的这一块`
@@ -1455,10 +1496,14 @@ export async function noteAsk(pdf: string, aiId: number, sideId?: string): Promi
     // 写进那篇本身的（网页、视频）：拼好的那几行插进去（光标处或末尾）、提交
     if (res.md !== undefined) {
       if (!parents) throw new Error('记笔记还没准备好')
-      await parents.put(res.note, res.md, { files: res.files ?? [], subject, src: pdf })
+      // 课件桥问的：记在那一步对应的地方（笔记里标题写着这一步标题的那一节末尾）
+      await parents.put(res.note, res.md, { files: res.files ?? [], subject, src: pdf, ...(th.bridge && !side ? { under: th.bridge.title } : {}) })
     }
     patchNote(pdf, aiId, sideId, { note: 'done', notePath: res.note })
-    if (!isWebSrc(pdf)) {
+    if (th.bridge && th.note && !side) {
+      // 课件桥：课件卡片上跟着写「已记录到《…》」，底部提示带撤销（记的不是这份课件的 AI 笔记，不开「笔记」标签）
+      if (!res.had) bridgeNoted(pdf, th, res.note, () => void unnoteAsk(pdf, aiId))
+    } else if (!isWebSrc(pdf)) {
       await reloadNote(pdf)
       update(pdf, () => ({ fresh: true }))
       if (!res.had) told(pdf, th, side ? { quote: side.quote, ...(parent ? { ask: parent } : {}) } : undefined)
@@ -1547,6 +1592,9 @@ export async function unnoteAsk(pdf: string, aiId: number, sideId?: string): Pro
   patchNote(pdf, aiId, sideId, { note: undefined, notePath: undefined })
   // 主对话那一问拿掉时它的旁支一起拿掉了（removeAsk）：那几条也回到没记
   if (!sideId) for (const s of sidesOf(get(pdf)).filter((x) => x.msg === aiId)) for (const x of s.msgs) if (x.notePath === note) patchSideMsg(pdf, s.id, x.id, () => ({ note: undefined, notePath: undefined }))
+  // 课件桥问的：课件那张卡片上的「已记录到《…》」去掉
+  const bt = sideId ? undefined : r.state.threads.find((x) => x.id === m.thread)?.bridge
+  if (bt) window.dispatchEvent(new CustomEvent<BridgeNote>(BRIDGE_NOTE, { detail: { pdf, card: bt.card, note: null } }))
   if (!isWebSrc(pdf)) await reloadNote(pdf)
   window.dispatchEvent(new CustomEvent(NOTE_WRITTEN, { detail: note }))
 }
@@ -1559,6 +1607,8 @@ async function syncNoted(pdf: string) {
   const r = get(pdf)
   const key = readKey(pdf)
   const all = [...r.state.msgs, ...sidesOf(r).flatMap((s) => s.msgs)]
+  // 从去问到回来，这段时间里刚记好的、刚撤回的、新加的那几条这次不动：问到的是以前的样子，下一次核对自然对上（task-2fej8）
+  const was = new Map(all.map((m) => [m.id, m.notePath]))
   const paths = new Set(all.flatMap((m) => (m.notePath ? [m.notePath] : [])))
   const tg = noteTargetNow(pdf)
   if (tg) paths.add(tg.note)
@@ -1566,6 +1616,7 @@ async function syncNoted(pdf: string) {
   for (const p of paths) for (const id of await window.cnReading.noteHas(p, key)) has.set(id, p)
   const fix = (m: ReadingMsg): Partial<ReadingMsg> | null => {
     if (m.role !== 'ai' || m.note === 'writing') return null
+    if (!was.has(m.id) || was.get(m.id) !== m.notePath) return null
     const at = has.get(m.id)
     if (at) return m.note === 'done' && m.notePath === at ? null : { note: 'done', notePath: at, noteError: undefined }
     return m.notePath ? { note: undefined, notePath: undefined } : null

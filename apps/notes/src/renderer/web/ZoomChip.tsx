@@ -61,7 +61,9 @@ export function ZoomChip(props: { id: number | undefined; zoom: { factor: number
         data-side="below"
         aria-haspopup="dialog"
         aria-expanded={!!open}
-        onClick={() => setOpen(open ? null : 'click')}
+        // 按键弹出来、正等着自己收的小框：点放大镜是要用它，留着、不再自己收（照 Chrome：点开的不自己收）。
+        // 以前一律当开关，点的那一下正赶上自动弹出的小框就把它关了，用户看着是点了没反应（task-v48ke）
+        onClick={() => setOpen(open === 'click' ? null : 'click')}
       >
         <Codicon name={factor > 1 ? 'zoom-in' : 'zoom-out'} size={14} />
       </button>

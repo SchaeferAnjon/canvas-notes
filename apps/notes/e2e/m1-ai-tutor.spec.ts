@@ -97,7 +97,7 @@ function script(p: string, body: string) {
   chmodSync(p, 0o755)
 }
 
-test('CN-89：读 PDF 问一句，起的 claude 带 --append-system-prompt（读 PDF 那几条）、不读用户设置、关掉 hooks、--effort high；讲法改过的旧会话不再接着聊；全能模式（默认开，2026-11-19）下读 PDF 和 AI 对话都给我们的工具、bypassPermissions，AI 对话一个用户设置都不读', async () => {
+test('CN-89：读 PDF 问一句，起的 claude 带 --append-system-prompt（读 PDF 那几条）；讲法改过的旧会话不再接着聊；跟着这台电脑走（task-yt3kj，假家目录）：读 PDF 和 AI 对话都不挡用户的设置、MCP、权限，没选档不传 --effort，要点头的交给 permission_prompt', async () => {
   const home = mkdtempSync(join(tmpdir(), 'cn-e2e-home-'))
   const argvFile = join(home, 'claude-argv.jsonl')
   script(join(home, '.local/bin/claude'), `exec "${process.execPath}" "${join(__dirname, '../test/fixtures/fake-claude.mjs')}" "$@"`)
@@ -126,7 +126,9 @@ test('CN-89：读 PDF 问一句，起的 claude 带 --append-system-prompt（读
     await box.press('Enter')
     const msg = ai(page).getByTestId('reading-msg').last()
     await expect(msg.locator('.txt')).toContainText('附加系统提示 你在 Canvas Notes 里陪一个人读 PDF 课件。', { timeout: 20_000 })
-    await expect(msg.locator('.read:not(.tstep)')).toContainText('Claude Code · Opus 5.5 · High')
+    // 没选模型、档：用 Claude Code 自己设置里的；回答头写 init 里报的实际模型（假的 claude 报 Haiku 5.5），不写档（task-yt3kj）
+    await expect(msg.locator('.read:not(.tstep)')).toContainText('Claude Code · Haiku 5.5')
+    await expect(msg.locator('.read:not(.tstep)')).not.toContainText('High')
 
     // 读 PDF 那条：系统提示是讲解的那几条（AI 对话那条在全能模式下也是附在后面的，按开头认）
     const tutorOf = (a: string[]) => (at(a, '--append-system-prompt') ?? '').startsWith('你在 Canvas Notes 里陪一个人读 PDF 课件')
@@ -135,16 +137,17 @@ test('CN-89：读 PDF 问一句，起的 claude 带 --append-system-prompt（读
     const t = tutor[0]!
     expect(at(t, '--append-system-prompt')).toMatch(/^你在 Canvas Notes 里陪一个人读 PDF 课件。[\s\S]*公式用 LaTeX：行内写 \$…\$，\$ 里面紧贴公式、开头结尾都不留空格[\s\S]*单独一行的写 \$\$…\$\$。/)
     expect(t).not.toContain('--system-prompt')
-    // 不读用户写给终端的设置（CLAUDE.md，task-9pkxa 已定 8），写给画布笔记 AI 的话走设置 › 个性化
-    expect(t).toContain('--setting-sources=')
-    expect(t).not.toContain('user')
-    expect(JSON.parse(at(t, '--settings')!)).toEqual({ disableAllHooks: true })
-    expect(t).toContain('--strict-mcp-config')
-    expect(at(t, '--effort')).toBe('high')
-    expect(at(t, '--model')).toBe('claude-opus-5-5')
-    // 全能模式（默认开）：读 PDF 也能动手：接我们的 MCP，不停下来问，自带工具全给
+    // 跟着这台电脑走（task-yt3kj）：用户的规矩、设置、MCP 照读（不传 --setting-sources、--strict-mcp-config），钩子不关，没选档不传
+    expect(t.some((a) => a.startsWith('--setting-sources'))).toBe(false)
+    expect(t).not.toContain('--strict-mcp-config')
+    expect(t).not.toContain('--settings')
+    expect(t).not.toContain('--effort')
+    expect(t).not.toContain('--model')
+    // 全能模式（默认开）：读 PDF 也能动手：我们的 MCP 加进去；权限照用户的设置，要点头的那一步交给我们的 permission_prompt
     expect(t).toContain('--mcp-config')
-    expect(at(t, '--permission-mode')).toBe('bypassPermissions')
+    expect(t).not.toContain('--permission-mode')
+    expect(at(t, '--permission-prompt-tool')).toBe('mcp__canvas__permission_prompt')
+    expect(t.join(' ')).not.toContain('AskUserQuestion')
     expect(t).not.toContain('--tools')
     // 旧讲法的会话没接着聊（开了新的，全文和最近几轮补在话里）：新对话是从垫好的底分出去的（task-42rth，--resume 底 --fork-session），不是旧会话
     expect(t).not.toContain('old-tutor')
@@ -160,7 +163,7 @@ test('CN-89：读 PDF 问一句，起的 claude 带 --append-system-prompt（读
     expect(again).toHaveLength(2)
     expect(at(again[1]!, '--resume')).toBe('c-new')
 
-    // 别处的 AI 对话（同一格，AI 开着就还开着）：全能模式下系统提示附在 Claude Code 自己的后面、一个设置都不读、给我们的工具；effort 也是 High
+    // 别处的 AI 对话（同一格，AI 开着就还开着）：全能模式下系统提示附在 Claude Code 自己的后面、用户的设置照读、给我们的工具；没选档不传
     await openNote(page, '随手记')
     await openAi(page)
     // 刚才那段问过：换页留着（AI 对话绑页面），点头上那颗切到这一页的 AI
@@ -168,16 +171,17 @@ test('CN-89：读 PDF 问一句，起的 claude 带 --append-system-prompt（读
     const float = page.getByRole('complementary', { name: 'AI 对话' })
     await float.getByRole('textbox', { name: '问 AI' }).fill('你好')
     await float.getByRole('textbox', { name: '问 AI' }).press('Enter')
-    await expect(float.getByTestId('ai-msg').last().locator('.txt')).toContainText('设置 不读', { timeout: 20_000 })
-    const agent = calls().find((a) => (at(a, '--append-system-prompt') ?? '').startsWith('你是 Canvas Notes 笔记软件里的助手'))!
-    expect(agent).toContain('--setting-sources=')
+    await expect(float.getByTestId('ai-msg').last().locator('.txt')).toContainText('设置 读 全部', { timeout: 20_000 })
+    const agent = calls().find((a) => (at(a, '--append-system-prompt') ?? '').startsWith('你现在在 Canvas Notes 笔记软件的右栏里回答'))!
+    expect(agent.some((a) => a.startsWith('--setting-sources'))).toBe(false)
     expect(agent).not.toContain('--system-prompt')
     // --settings 只带我们自己的写文件排队钩子（2026-11-24 不同的 AI 对话能同时跑：同一文件同一时间只让一段写，走 PreToolUse 钩子），不是用户的设置
     expect(Object.keys(JSON.parse(at(agent, '--settings')!))).toEqual(['hooks'])
     expect(at(agent, '--settings')).toContain('http://127.0.0.1:')
-    expect(at(agent, '--permission-mode')).toBe('bypassPermissions')
+    expect(agent).not.toContain('--permission-mode')
     expect(agent).toContain('--mcp-config')
-    expect(at(agent, '--effort')).toBe('high')
+    expect(agent).not.toContain('--strict-mcp-config')
+    expect(agent).not.toContain('--effort')
   } finally {
     await run.close()
     rmSync(home, { recursive: true, force: true })

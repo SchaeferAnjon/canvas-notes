@@ -36,6 +36,7 @@ export const GROUPS: Record<DreamGroup, string> = {
   alias: t('建议加的别名'),
   entry: t('可以建的词条页'),
   clash: t('冲突'),
+  skill: t('技能可以这样改'),
 }
 
 /**

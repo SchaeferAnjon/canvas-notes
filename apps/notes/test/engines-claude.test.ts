@@ -32,7 +32,7 @@ describe('Claude Code 引擎（claude -p 命令行）', () => {
   const claude = (env: Record<string, string> = {}) => {
     const e = claudeEngine(process.execPath, [fixture('fake-claude.mjs')])
     return {
-      async run(o: { session?: string; history?: string; tools?: boolean; prompt?: string; signal?: AbortSignal; images?: EngineImage[]; keepSession?: boolean; effort?: string; appendSystem?: boolean; fork?: boolean; omni?: boolean; onStep?(s: EngineStep): void } = {}) {
+      async run(o: { session?: string; history?: string; tools?: boolean; prompt?: string; signal?: AbortSignal; images?: EngineImage[]; keepSession?: boolean; effort?: string; appendSystem?: boolean; fork?: boolean; omni?: boolean; userConfig?: boolean; onStep?(s: EngineStep): void } = {}) {
         const saved = { ...process.env }
         Object.assign(process.env, env)
         const deltas: string[] = []
@@ -50,6 +50,7 @@ describe('Claude Code 引擎（claude -p 命令行）', () => {
             appendSystem: o.appendSystem,
             fork: o.fork,
             omni: o.omni,
+            ...(o.userConfig ? { userConfig: true } : {}),
             onStep: o.onStep,
             signal: o.signal ?? new AbortController().signal,
             onText: (d) => deltas.push(d),
@@ -229,7 +230,7 @@ describe('Claude Code 引擎（claude -p 命令行）', () => {
     expect(() => process.kill(pid, 0)).toThrow()
   })
 
-  it('全能模式（AI 对话）：bypassPermissions 不停下来问，自带工具全给（只拿掉问人的 AskUserQuestion），系统提示附在 Claude Code 自己的后面，一个用户设置都不读，MCP 只接我们的，不限轮数', async () => {
+  it('全能模式（AI 对话，不跟着这台电脑走：测试实例用真家目录）：bypassPermissions 不停下来问，自带工具全给（只拿掉问人的 AskUserQuestion），系统提示附在 Claude Code 自己的后面，一个用户设置都不读，MCP 只接我们的，不限轮数', async () => {
     const args = claudeArgs({ system: '动手的', omni: true, mcp: { url: 'http://x/mcp', token: 't', tools: ['notes_list'] } }, undefined, '/tmp/m.json')
     const at = (f: string) => args[args.indexOf(f) + 1]
     expect(at('--permission-mode')).toBe('bypassPermissions')
@@ -251,7 +252,18 @@ describe('Claude Code 引擎（claude -p 命令行）', () => {
     expect(r.text).toContain('自动记忆 关；')
   })
 
-  it('全能模式（读 PDF）：不读用户写给终端的设置（task-9pkxa）、关掉 hooks，再放开权限；全能关着的读 PDF 也接我们的 MCP（库里新建、改名、挪、删），只读翻库里', async () => {
+  it('跟着这台电脑走（画布笔记 AI 对话，task-yt3kj）：用户的设置、MCP、权限、自动记忆照用，不禁 AskUserQuestion；我们的 MCP 加进去照样调得到', async () => {
+    const r = await claude().run({ omni: true, userConfig: true })
+    expect(r.text).toContain('调工具 两张卡片；')
+    expect(r.text).toContain('禁止 undefined；权限 undefined；设置 读 全部；只接我们的 MCP 否；')
+    expect(r.text).toContain('附加系统提示 系统提示：做个好助手；')
+    expect(r.text).toContain('effort 没给；')
+    expect(r.text).toContain('自动记忆 开；')
+    // 没选模型不传 --model；init 里报的实际模型（假的 claude 报账户默认 Haiku 5.5）交回去，回答头写它（task-yt3kj）
+    expect(r.model).toBe('claude-haiku-5-5')
+  })
+
+  it('全能模式（读 PDF，不跟着这台电脑走）：不读用户写给终端的设置（task-9pkxa）、关掉 hooks，再放开权限；全能关着的读 PDF 也接我们的 MCP（库里新建、改名、挪、删），只读翻库里', async () => {
     const mcp = { url: 'http://x/mcp', token: 't', tools: ['note_create'] }
     const omni = claudeArgs({ system: '讲解的', appendSystem: true, keepSession: true, omni: true, mcp }, undefined, '/tmp/m.json')
     const at = (a: string[], f: string) => a[a.indexOf(f) + 1]

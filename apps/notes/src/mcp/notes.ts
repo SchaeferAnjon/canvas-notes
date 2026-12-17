@@ -8,6 +8,7 @@ import { git } from '@cn/git'
 import { addDays, scanTasks } from '@cn/tasks'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { basename, join, normalize, sep } from 'node:path'
+import { byOf, type CommitBy } from '../shared/commit-who'
 
 /** 库里的笔记，从哪读（软件的缓存，或直接读文件） */
 export interface NoteSource {
@@ -385,7 +386,7 @@ export interface RecentItem {
   title: string
   modified: string
   /** 谁改的：you 你自己、ai-chat 画布笔记里的 AI、dream 梦游、automation 自动化；还没提交的算你 */
-  by: 'you' | 'ai-chat' | 'dream' | 'automation'
+  by: CommitBy
   /** 最近一次提交（还没提交是 null） */
   commit: string | null
   /** 那次提交的说明 */
@@ -393,12 +394,8 @@ export interface RecentItem {
   uncommitted?: boolean
 }
 
-export function byOf(subject: string): RecentItem['by'] {
-  if (/^AI：/.test(subject)) return 'ai-chat'
-  if (/^(梦游：|收下梦游|撤回梦游|撤销梦游)/.test(subject)) return 'dream' // 「撤回梦游」是 2026-12-09 以前的写法
-  if (/^(撤回|撤销)?自动化「/.test(subject)) return 'automation'
-  return 'you'
-}
+/** 谁改的：和历史里那一行同一套认法（shared/commit-who.ts） */
+export { byOf }
 
 export async function listRecent(src: NoteSource, o: { days: number; folder?: string; limit: number; now?: number }): Promise<RecentItem[]> {
   const since = (o.now ?? Date.now()) - o.days * 86_400_000

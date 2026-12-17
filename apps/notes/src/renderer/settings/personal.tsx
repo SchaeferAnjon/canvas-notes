@@ -16,7 +16,8 @@ import { composing } from '../ime'
 import { folderLook } from '../files/left-store'
 import { Group, Row, useSaid } from './ui'
 import './personal.css'
-import { SkillPage, SkillsGroup } from './skills'
+import { ExternalGroup, SkillPage, SkillsGroup } from './skills'
+import { useSkills } from '../commands/store'
 
 export type PersonalSub = null | 'memory' | `prompt:${string}` | `folder:${string}` | `skill:${string}`
 
@@ -99,8 +100,21 @@ function MainPage(props: { snap: PersonalSnapshot; reload(): Promise<void>; onSu
   const edits = snap.prompts.filter((p) => p.kind === 'edit')
   const formats = snap.prompts.filter((p) => p.kind === 'format')
   const internals = snap.prompts.filter((p) => p.kind === 'internal')
+  // 文件夹那一行右边「默认技能：实验课件」（task-1n6dq 第二期）：库里没了的写原来的英文名
+  const skills = useSkills()
+  const skillName = (slug: string) => skills.find((x) => x.skill.slug === slug)?.skill.name ?? slug
   const [fmtOpen, setFmtOpen] = useState(false)
   const [intOpen, setIntOpen] = useState(false)
+  // 库规则（task-yt3kj）：库里 .claude/rules/canvas-notes.md，只能查看；跟着这台电脑走时才有
+  const [rules, setRules] = useState<Awaited<ReturnType<typeof window.cn.personal.vaultRules>>>(null)
+  const [rulesOpen, setRulesOpen] = useState(false)
+  useEffect(() => {
+    let live = true
+    void window.cn.personal.vaultRules().then((r) => live && setRules(r), () => undefined)
+    return () => {
+      live = false
+    }
+  }, [])
   const setSettings = async (patch: Parameters<typeof window.cn.personal.setSettings>[0]) => {
     await window.cn.personal.setSettings(patch)
     await props.reload()
@@ -156,6 +170,36 @@ function MainPage(props: { snap: PersonalSnapshot; reload(): Promise<void>; onSu
             </div>
           </div>
         ))}
+        {rules && (
+          <div
+            className="sa-row pz-click"
+            data-row="vaultRules"
+            role="button"
+            tabIndex={0}
+            aria-expanded={rulesOpen}
+            data-testid="pz-rules"
+            onClick={() => setRulesOpen(!rulesOpen)}
+            onKeyDown={(e) => e.key === 'Enter' && setRulesOpen(!rulesOpen)}
+          >
+            <div className="sa-txt">
+              <div className="sa-lb">
+                <Codicon name="lock" size={13} />
+                {t('库规则')}
+                {rules.state === 'modified' && <span className="pz-tag mod">{t('已修改')}</span>}
+                {rules.stale && <span className="pz-tag warn">{t('默认有更新')}</span>}
+              </div>
+              <div className="sa-ds">{tNow('{path} · 只能查看', { path: rules.path })}</div>
+            </div>
+            <div className="sa-cc">
+              <Codicon name={rulesOpen ? 'chevron-up' : 'chevron-down'} size={14} className="pz-chev" />
+            </div>
+          </div>
+        )}
+        {rules && rulesOpen && (
+          <div className="sa-row pz-sm" data-testid="pz-rules-text">
+            <pre className="pz-rules">{rules.text}</pre>
+          </div>
+        )}
         <div
           className="sa-row pz-click"
           data-row="promptFmt"
@@ -279,6 +323,7 @@ function MainPage(props: { snap: PersonalSnapshot; reload(): Promise<void>; onSu
       </Group>
 
       <SkillsGroup onOpen={(slug) => props.onSub(`skill:${slug}`)} />
+      <ExternalGroup />
 
       <div className="sa-grph">
         <span>{t('文件夹指令')}</span>
@@ -304,6 +349,7 @@ function MainPage(props: { snap: PersonalSnapshot; reload(): Promise<void>; onSu
               <div className="sa-ds pz-one">{f.text.split('\n').find((l) => l.trim()) ?? ''}</div>
             </div>
             <div className="sa-cc">
+              {f.skill && <span className="pz-meta-r">{t('默认技能：{name}', { name: skillName(f.skill) })}</span>}
               <Toggle
                 on={f.on}
                 label={tNow('启用{name}', { name: slash(f.folder) })}
@@ -807,6 +853,46 @@ function MemEdit(props: { initial: string; onDone(text: string | null): void }) 
 
 // ---------------------------------------------------------------- 文件夹指令
 
+/**
+ * 文件夹的默认技能（task-1n6dq 第二期，设计页第 4 节）：下拉选一个；存在 .AI 指令.md 开头（「技能: lab-courseware」），挪文件夹跟着走。
+ * 在这个文件夹里打 / 排第一、右键「使用技能」排第一、AI 在这里干活时先想到它；不会自己跑
+ */
+function FolderSkillRow(p: { folder: string; slug: string | null; reload(): Promise<void> }) {
+  const t = useT()
+  const said = useSaid()
+  const skills = useSkills().filter((x) => x.skill.enabled || x.skill.slug === p.slug)
+  const name = (slug: string | null) => (slug ? (skills.find((x) => x.skill.slug === slug)?.skill.name ?? slug) : t('不设置'))
+  const set = async (slug: string | null) => {
+    await window.cn.personal.folderSkill(p.folder, slug)
+    await p.reload()
+  }
+  return (
+    <Row id="pz-folder-skill" label={t('默认技能')} desc={t('在这个文件夹里打 / 和右键「使用技能」时排在第一个')}>
+      <select
+        className="sa-sel"
+        aria-label={t('默认技能')}
+        data-testid="pz-folder-skill"
+        value={p.slug ?? ''}
+        onChange={(e) => {
+          const was = p.slug
+          const v = e.currentTarget.value || null
+          void set(v).then(
+            () => said.saved(tNow('「{folder}」的默认技能改为「{name}」', { folder: slash(p.folder), name: name(v) }), () => void set(was)),
+            (err: unknown) => said.say(String((err as Error).message ?? err).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')),
+          )
+        }}
+      >
+        <option value="">{t('不设置')}</option>
+        {skills.map((x) => (
+          <option key={x.skill.slug} value={x.skill.slug}>
+            {x.skill.name}
+          </option>
+        ))}
+      </select>
+    </Row>
+  )
+}
+
 function FolderPage(props: { folder: string; snap: PersonalSnapshot; reload(): Promise<void>; onBack(): void }) {
   const t = useT()
   const said = useSaid()
@@ -870,6 +956,7 @@ function FolderPage(props: { folder: string; snap: PersonalSnapshot; reload(): P
             </div>
           </div>
         </div>
+        <FolderSkillRow folder={folder} slug={f?.skill ?? null} reload={props.reload} />
         {f && (
           <Row id="pz-folder-del" label={t('删除文件夹指令')} desc={t('只删除这段指令，文件夹和笔记不变')}>
             <button

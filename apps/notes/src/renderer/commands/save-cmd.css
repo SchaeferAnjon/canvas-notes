@@ -1050,3 +1050,12 @@ textarea.sc-in {
 .sc-frow:has(> .ctl.col) > label {
   line-height: 28px;
 }
+/* 课件桥（task-1n6dq 第二期）：说明在左、开关在右（原型 技能联动/proto/app.html .tr2） */
+.sc-frow .ctl.sc-tg {
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sc-frow .ctl.sc-tg .sw-toggle {
+  flex: none;
+}

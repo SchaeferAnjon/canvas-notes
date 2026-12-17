@@ -9,7 +9,7 @@ import type { EngineId } from './agent'
 import { JUDGE_DEFAULT, JUDGE_DEFAULTS } from './dream-judge'
 
 /** 梦游能做的事，一样一个开关 */
-export type DreamStep = 'file' | 'rename' | 'link' | 'week' | 'viz' | 'attach' | 'dup' | 'video' | 'broken' | 'clash'
+export type DreamStep = 'file' | 'rename' | 'link' | 'week' | 'viz' | 'attach' | 'dup' | 'video' | 'broken' | 'clash' | 'skill'
 
 export interface DreamSettings {
   /** 闲时自己梦游；关了只在点「现在梦游」时梦游 */
@@ -52,7 +52,7 @@ export interface DreamJudge {
   effort: string
 }
 
-export const DREAM_STEPS: DreamStep[] = ['file', 'rename', 'link', 'week', 'viz', 'attach', 'dup', 'video', 'broken', 'clash']
+export const DREAM_STEPS: DreamStep[] = ['file', 'rename', 'link', 'week', 'viz', 'attach', 'dup', 'video', 'broken', 'clash', 'skill']
 
 /**
  * 设置 › 梦游 里「检查冲突」那一行的字（task-k0v8u；界面线画这一行时用，按界面文字的规矩只写名词和动词）：
@@ -75,7 +75,7 @@ export const DEFAULT_DREAM: DreamSettings = {
   idleMinutes: 15,
   gapHours: 20,
   waitReport: true,
-  steps: { file: true, rename: true, link: true, week: true, viz: true, attach: true, dup: true, video: true, broken: true, clash: true },
+  steps: { file: true, rename: true, link: true, week: true, viz: true, attach: true, dup: true, video: true, broken: true, clash: true, skill: true },
   linkMax: 30,
   vizMax: 3,
   dupMax: 20,

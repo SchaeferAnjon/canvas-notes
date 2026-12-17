@@ -123,10 +123,10 @@ test('课件封面真拖到左栏「ml」：经过亮、停 0.6 秒展开；松�
 
     // 撤回：原样挪回 ecp
     await toast(page).getByRole('button', { name: '撤销' }).click()
-    await expect.poll(() => existsSync(join(vault, '课程/ecp/Lecture03.pdf'))).toBe(true)
-    expect(existsSync(join(vault, '课程/ecp/Lecture03 笔记.md'))).toBe(true)
+    for (const p of ['课程/ecp/Lecture03.pdf', '课程/ecp/Lecture03 笔记.md', '课程/ecp/能耗.html']) await expect.poll(() => existsSync(join(vault, p)), p).toBe(true)
     expect(existsSync(join(vault, '课程/ml/能耗.html'))).toBe(false)
-    expect(read(vault, '复习.md')).toBe(VAULT['复习.md'])
+    // 文件挪回以后再改链接（隔二十来毫秒），等它改完
+    await expect.poll(() => read(vault, '复习.md')).toBe(VAULT['复习.md'])
     await expect(covers(page).locator('.nm .truncate')).toHaveText(['Lecture03'])
     await expect.poll(() => gitStatus(vault)).toBe('')
     expect(commits(vault)).toBe(n0 + 2)
@@ -136,7 +136,8 @@ test('课件封面真拖到左栏「ml」：经过亮、停 0.6 秒展开；松�
 })
 
 test('「笔记和导图」里的一篇拖到标签条上「ml」首页的标签：那个标签亮，松手挪进 ml；双链跟着改', async () => {
-  const run = await launch(VAULT)
+  // 这篇笔记底下带一张图：跟着一起走
+  const run = await launch({ ...VAULT, '课程/ecp/讲义.md': `${VAULT['课程/ecp/讲义.md']}\n\n![可视化 · 讲义的图](讲义的图.html)\n`, '课程/ecp/讲义的图.html': '<!doctype html><title>讲义的图</title><h1>讲义的图</h1>\n' })
   const { page, vault } = run
   try {
     // 先开 ml 的首页（另一个标签），再回到 ecp
@@ -173,7 +174,9 @@ test('「笔记和导图」里的一篇拖到标签条上「ml」首页的标签
     await expect(mlTab).not.toHaveClass(/\bdrop\b/)
     await expect.poll(() => existsSync(join(vault, '课程/ml/讲义.md'))).toBe(true)
     expect(existsSync(join(vault, '课程/ecp/讲义.md'))).toBe(false)
-    await expect(toast(page)).toContainText('已将「讲义」移到「课程/ml」')
+    // 挪的就是一篇笔记，跟着走的只有图：不说「及其笔记」
+    await expect(toast(page)).toContainText('已将「讲义」及其 1 个可视化移到「课程/ml」')
+    expect(existsSync(join(vault, '课程/ml/讲义的图.html'))).toBe(true)
     await expect.poll(() => read(vault, '复习.md')).toContain('[[课程/ml/讲义]]')
     await expect.poll(() => gitStatus(vault)).toBe('')
   } finally {

@@ -33,6 +33,8 @@ export interface SlashOpts {
   /** 改自己的命令、复制一份自带的再改：开「存成命令」那张表 */
   onEdit(cmd: AiCmd): void
   onCopy(b: Builtin): void
+  /** 这个文件夹的默认技能（slug）：排第一、带小标「默认」（task-1n6dq 第二期） */
+  def?: string | null
 }
 
 /** 列表定死的高（小样 392，和原来 8 条一样高）、底下那一行的高 */
@@ -71,7 +73,7 @@ export function useSlash(o: SlashOpts): { open: boolean; items: SlashItem[]; onK
     if (shut !== null && shut !== o.text) setShut(null)
   }, [o.text])
   const q = m?.[1] ?? ''
-  const groups = open ? slashGroups({ here: o.here, also: o.also ?? [], q, mine, slash }) : []
+  const groups = open ? slashGroups({ here: o.here, also: o.also ?? [], q, mine, slash, def: o.def ?? null }) : []
   const items = groups.flatMap((g) => g.items)
   const hidden = open && !q ? hiddenHere({ here: o.here, also: o.also ?? [], mine, slash }) : []
   const [sel, setSel] = useState(0)
@@ -219,6 +221,7 @@ export function useSlash(o: SlashOpts): { open: boolean; items: SlashItem[]; onK
                         <span className="tg">
                           {it.tags.map(([tag, c]) => (
                             <span key={tag} className={c ?? ''}>
+                              {c === 'def' && <Codicon name="folder" size={11} />}
                               {t(tag)}
                             </span>
                           ))}

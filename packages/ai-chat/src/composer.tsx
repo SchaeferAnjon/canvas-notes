@@ -1195,6 +1195,8 @@ export interface PicksProps {
   /** null：不指定这一档（OpenCode 的模型不选就是它自己的默认档） */
   onEffort(id: string | null): void
   onNotice(text: string): void
+  /** Claude Code 不指定模型、档时用它自己设置里的（宿主跟着这台电脑走，task-yt3kj）：模型和档的菜单各多一项「默认」 */
+  own?: boolean
 }
 
 /**
@@ -1208,7 +1210,7 @@ export function useConvPick<P extends ChatPick = ChatPick, E extends ChatEngine 
     let live = true
     const load = () =>
       void chat.aiEngines().then((r) => {
-        if (live) setAi({ engines: r.engines, chat: r.chat, omni: r.omni, none: r.none, intro: r.intro })
+        if (live) setAi({ engines: r.engines, chat: r.chat, omni: r.omni, none: r.none, intro: r.intro, ...(r.follow ? { follow: true } : {}) })
       })
     load()
     // 设置 › AI 里改了「AI 对话」、引擎菜单换了家、「指定位置」找到了：马上跟着换
@@ -1220,7 +1222,7 @@ export function useConvPick<P extends ChatPick = ChatPick, E extends ChatEngine 
   }, [chat])
   const engines = (ai?.engines ?? []) as E[]
   // 画布笔记那十家照 @cn/ai-engines 的规矩配模型和档；宿主自己多出来的那一家（ParaRead）也走同一套，认不出的名字下面另写
-  const pick = convPick(engines as EngineInfo[], (ai?.chat ?? { engine: 'claude', model: CLAUDE_DEFAULT, effort: DEFAULT_EFFORT }) as AiPick, own as AiPick | null | undefined) as ChatPick as P
+  const pick = convPick(engines as EngineInfo[], (ai?.chat ?? { engine: 'claude', model: CLAUDE_DEFAULT, effort: DEFAULT_EFFORT }) as AiPick, own as AiPick | null | undefined, !!ai?.follow) as ChatPick as P
   const info = engines.find((e) => e.id === pick.engine)
   // 全能模式：没读到之前当开着（默认开）；点了先在这里换过来，主进程记好以后各处的 AI 面板再要一次
   const omniOn = ai?.omni ?? true
@@ -1254,6 +1256,7 @@ export function useConvPick<P extends ChatPick = ChatPick, E extends ChatEngine 
       onModel: (id: string) => setOwn({ engine: pick.engine, model: id, ...(pick.effort ? { effort: pick.effort } : {}) } as P),
       onEffort: (id: string | null) => setOwn({ engine: pick.engine, model: pick.model ?? '', ...(id ? { effort: id } : {}) } as P),
       onNotice,
+      own: !!ai?.follow,
     } satisfies PicksProps,
   }
 }
@@ -1301,7 +1304,14 @@ export function AiPicks(p: PicksProps) {
       value={{ family: p.pick.engine, model: p.pick.model ?? '', ...(p.pick.effort ? { effort: p.pick.effort } : {}) }}
       // Claude Code、Codex 一直有一档（没选是 High）；OpenCode 的模型不选就是它自己的默认档
       // 宿主多出来的那一家（ParaRead 设置里那家）一直有一档，没有「它自己的默认档」
-      unsetEffort={hasEffort(p.pick.engine as EngineId) || !isEngineId(p.pick.engine) ? null : { label: t('默认'), note: t('单独设置') }}
+      {...(p.own && p.pick.engine === 'claude' ? { unsetModel: { label: t('默认'), note: t('Claude Code 设置') } } : {})}
+      unsetEffort={
+        p.own && p.pick.engine === 'claude'
+          ? { label: t('默认'), note: t('Claude Code 设置') }
+          : hasEffort(p.pick.engine as EngineId) || !isEngineId(p.pick.engine)
+            ? null
+            : { label: t('默认'), note: t('单独设置') }
+      }
       effortFoot={t('仅当前对话；默认值在设置 › AI › AI 对话')}
       hideFamily={p.engine === false}
       onFamily={(id) => id && p.onEngine(id)}
@@ -1368,7 +1378,7 @@ export function MatRows(p: { rows: readonly MatRow[]; className?: string; onBack
   return (
     <div className={'mat-rows' + (p.className ? ' ' + p.className : '')}>
       {p.rows.map((m, i) => (
-        <div key={i} className="fni" data-tip={m.kind === 'quote' ? t('{src}：{text}', { src: m.src, text: m.text }) : m.src} data-side="below-left">
+        <div key={i} className="fni" data-tip={m.kind === 'quote' ? (m.src ? t('{src}：{text}', { src: m.src, text: m.text }) : m.text) : m.src} data-side="below-left">
           <span className="fn">{i + 1}</span>
           {m.kind === 'image' ? (
             <>
@@ -1386,9 +1396,9 @@ export function MatRows(p: { rows: readonly MatRow[]; className?: string; onBack
                     <span className="ar">{' ↩'}</span>
                   </button>
                 </>
-              ) : (
+              ) : m.src ? (
                 <span className="fs">{`· ${m.src}`}</span>
-              )}
+              ) : null}
             </>
           )}
         </div>

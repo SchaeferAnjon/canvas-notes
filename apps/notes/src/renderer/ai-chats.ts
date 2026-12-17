@@ -168,7 +168,7 @@ function listen() {
       const i = steps.findIndex((s) => s.id === e.id)
       // 读过的文件（task-3e53q）：开始和做完各报一次，有一次报了就留着
       const paths = e.paths ?? steps[i]?.paths
-      const step: ToolStep = { id: e.id, label: e.label, ...(e.code ? { code: e.code } : {}), status: e.status, ...(e.risk ? { risk: e.risk } : {}), ...(e.detail ? { detail: e.detail } : {}), ...(paths?.length ? { paths } : {}), ...(e.edit || steps[i]?.edit ? { edit: true as const } : {}) }
+      const step: ToolStep = { id: e.id, label: e.label, ...(e.code ? { code: e.code } : {}), status: e.status, ...(e.risk ? { risk: e.risk } : {}), ...(e.choices?.length ? { choices: e.choices } : {}), ...(e.detail ? { detail: e.detail } : {}), ...(paths?.length ? { paths } : {}), ...(e.edit || steps[i]?.edit ? { edit: true as const } : {}) }
       if (i === -1) steps.push(step)
       else steps[i] = step
       return { ...m, steps }

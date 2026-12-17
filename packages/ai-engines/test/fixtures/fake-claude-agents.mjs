@@ -8,6 +8,31 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
+/**
+ * 照技能做课件（画布笔记课件桥，task-1n6dq）：话里带着技能正文（<skill name="…">，从 / 菜单选的技能交给 AI 这一轮），技能开着课件桥
+ * （SKILL.md 里有「## 课件桥」那一节、文件夹里有 templates/bridge.js）时，照那一节写：<head> 里类型、来源、哪个技能做的，末尾原样放 bridge.js（内容是 fake-course.html）；
+ * 不是这样的话是 null（照旧写一页小 HTML）
+ */
+function courseOf(prompt, cwd, name) {
+  const slug = /<skill name="([a-z0-9-]+)">/.exec(prompt)?.[1]
+  if (!slug) return null
+  let bridge
+  let md
+  try {
+    bridge = readFileSync(join(cwd, '.claude/skills', slug, 'templates/bridge.js'), 'utf8')
+    md = readFileSync(join(cwd, '.claude/skills', slug, 'SKILL.md'), 'utf8')
+  } catch {
+    return null
+  }
+  if (!/^## 课件桥$/m.test(md)) return null
+  const version = /^\s*version:\s*"?(\d+)/m.exec(md)?.[1] ?? '1'
+  const kind = /^\s*display-name:\s*"?([^"\n]+)/m.exec(md)?.[1] ?? name
+  const note = /对象：《([^》]+)》/.exec(prompt)?.[1]
+  const head = [`<meta name="类型" content="${kind}">`, ...(note ? [`<meta name="来源" content="[[${note.split('/').pop().replace(/\.md$/i, '')}]]">`] : []), `<meta name="canvas-notes-skill" content="${slug}@${version}">`].join('\n')
+  const page = readFileSync(new URL('./fake-course.html', import.meta.url), 'utf8')
+  return page.replace('{{HEAD}}', () => head).replace('{{BRIDGE}}', () => `<script>\n${bridge}</script>`)
+}
+
 export function fakeAgents(out, session, mcpConfig) {
   /** 调一次我们 MCP 的工具（和真的一样带着配置文件里的令牌），返回结果的字 */
   const callTool = async (name, args) => {
@@ -77,7 +102,7 @@ export function fakeAgents(out, session, mcpConfig) {
         const abs = join(cwd, file)
         out({ type: 'assistant', session_id: session(), parent_tool_use_id: tool, message: { content: [{ type: 'tool_use', id: `${tool}-w`, name: 'Write', input: { file_path: abs, content: '…' } }] } })
         mkdirSync(dirname(abs), { recursive: true })
-        writeFileSync(abs, file.endsWith('.md') ? `# ${name}\n\n子 Agent 写的。\n` : `<!doctype html><title>${name}</title><h1>${name}</h1>\n`)
+        writeFileSync(abs, file.endsWith('.md') ? `# ${name}\n\n子 Agent 写的。\n` : (courseOf(prompt, cwd, name) ?? `<!doctype html><title>${name}</title><h1>${name}</h1>\n`))
       }, Math.min(400, ms / 2))
       // 跑到一半（这一问早答完了）调一次我们的工具
       if (useTool)

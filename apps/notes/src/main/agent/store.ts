@@ -35,6 +35,11 @@ export interface PlaceChat {
    * （--system-prompt-snapshot），版本对不上的会话不再接着聊，开新的、补上最近几轮
    */
   sv?: Partial<Record<EngineId, number>>
+  /**
+   * 每家的会话开的时候这台电脑上的配置戳（跟着这台电脑走，task-yt3kj，@cn/ai-engines user-config.ts）：以后戳变了，
+   * 问框上方出「配置已更改 · 新对话起生效」；正在进行的这段不强行换（和终端里一样）
+   */
+  cfg?: Partial<Record<EngineId, { key: string; files: Record<string, string> }>>
   /** 这段对话里开的旁支（task-4edsc，方向 A「就地展开」）：问答和主对话分开存，不往主对话里加 */
   sides?: ChatSide[]
   /** 旁支自己的会话号：旁支编号 → 每家的会话（第一问从主对话分叉来的；新对话时和主对话的一起清掉） */
@@ -81,6 +86,24 @@ const olderOf = (c: PlaceChat): OlderChat => ({
 /** 这个地方换成一段空的（名字、库、地方留着；收起来的几段调用的人自己给） */
 const empty = (c: PlaceChat): PlaceChat => ({ vault: c.vault, place: c.place, label: c.label, msgs: [], sessions: {}, at: c.at })
 
+/** 以前没选模型时自动填的那个（Opus 5.5，迁移时认它） */
+const OLD_DEFAULT_MODEL = CLAUDE_DEFAULT
+
+/**
+ * 撤销时换回的那一组：明写着 Opus 5.5 · High（以前档没写就是 High；这一版起没写档是 Claude Code 自己的默认，所以撤销时写明）
+ */
+const OPUS_HIGH = { engine: 'claude', model: OLD_DEFAULT_MODEL, effort: 'high' } as const
+
+/** settings.json 里那一次迁移的记录（migrateModelDefault） */
+interface ModelDefaultMigration {
+  at: number
+  /** 撤销时换回的（OPUS_HIGH） */
+  before?: unknown
+  /** 右栏问框上方的提示还要出 */
+  notice?: boolean
+  undone?: number
+}
+
 export class AgentStore {
   constructor(private dir: string) {}
 
@@ -116,6 +139,39 @@ export class AgentStore {
     this.write('settings.json', { ...this.read<object>('settings.json', {}), engine: n.default.engine, prefs: n })
   }
 
+  /**
+   * 没选模型用 Claude Code 自己的默认（task-yt3kj，用户定 A）那一次迁移：升级到这一版时，设置里默认那家存着的正好是
+   * 「Claude Code · Opus 5.5 · High」（以前没选时自动填的；档没写也是 High），改成「默认」（不写模型、档），跟着默认的各功能一起跟过去；
+   * 迁移前的那一份记下来，右栏问框上方提示一次、能撤销。做过一次（迁了、没迁、新装）就记标记，以后不再碰，用户再选什么都不动。
+   * 存的不是正好这一组的（Sonnet、Opus 加别的档、别家）不动；新装的（还没存过设置）不迁、不提示
+   */
+  migrateModelDefault(): void {
+    const s = this.read<{ prefs?: { default?: unknown }; modelDefault?: ModelDefaultMigration }>('settings.json', {})
+    if (s.modelDefault) return
+    const before = s.prefs ? normalizePick(s.prefs.default) : null
+    const raw = (s.prefs?.default ?? {}) as { model?: unknown; effort?: unknown }
+    const opusHigh = before?.engine === 'claude' && (raw.model === undefined || raw.model === OLD_DEFAULT_MODEL) && (raw.effort === undefined || raw.effort === 'high')
+    if (!s.prefs || !before || !opusHigh) return this.write('settings.json', { ...s, modelDefault: { at: Date.now() } satisfies ModelDefaultMigration })
+    const n = normalizePrefs({ ...s.prefs, default: { engine: 'claude' } })
+    this.write('settings.json', { ...s, engine: n.default.engine, prefs: n, modelDefault: { at: Date.now(), before: OPUS_HIGH, notice: true } satisfies ModelDefaultMigration })
+  }
+
+  /** 迁移过、提示还没关（右栏问框上方「模型已改为跟随 Claude Code 设置」） */
+  modelNotice(): boolean {
+    return this.read<{ modelDefault?: ModelDefaultMigration }>('settings.json', {}).modelDefault?.notice === true
+  }
+
+  /** 提示关了（点了关闭、发出了第一问）；undo：撤销，默认那家换回迁移前存的那一份 */
+  modelNoticeDone(undo: boolean) {
+    const s = this.read<{ prefs?: object; modelDefault?: ModelDefaultMigration }>('settings.json', {})
+    const m = s.modelDefault
+    if (!m?.notice) return
+    const next = { ...s, modelDefault: { ...m, notice: false, ...(undo ? { undone: Date.now() } : {}) } }
+    if (!undo || m.before === undefined) return this.write('settings.json', next)
+    const n = normalizePrefs({ ...s.prefs, default: m.before })
+    this.write('settings.json', { ...next, engine: n.default.engine, prefs: n })
+  }
+
   /** 用户在引擎菜单「装在别处？指定位置…」选的命令行（CN-87），找命令时排第一 */
   cliPaths(): Partial<Record<CliId, string>> {
     const c = this.read<{ cli?: unknown }>('settings.json', {}).cli
@@ -146,7 +202,8 @@ export class AgentStore {
     if (resolvePick(p, 'chat').engine === e) return
     const features = { ...p.features }
     if (p.default.engine === e) delete features.chat
-    else features.chat = e === 'claude' ? { engine: e, model: CLAUDE_DEFAULT } : { engine: e }
+    // Claude Code 不写模型（task-yt3kj）：跟着这台电脑走时用它自己的默认，不跟着走时 fitPick 补 Opus 5.5
+    else features.chat = { engine: e }
     this.setPrefs({ ...p, features })
   }
 
@@ -304,7 +361,16 @@ export class AgentStore {
   /** version：这个会话开的时候用的系统提示版本 */
   setSession(vault: string, place: string, engine: EngineId, session: string | undefined, version?: number) {
     const c = this.chat(vault, place)
-    this.write(this.placeFile(vault, place), { ...c, sessions: { ...c.sessions, [engine]: session }, sv: { ...c.sv, [engine]: version } })
+    // 换了一个会话（新开、版本对不上重开）：开的时候的配置戳跟着换（调用的人随后 setCfg）
+    const cfg = c.sessions[engine] && c.sessions[engine] !== session ? Object.fromEntries(Object.entries(c.cfg ?? {}).filter(([k]) => k !== engine)) : c.cfg
+    this.write(this.placeFile(vault, place), { ...c, sessions: { ...c.sessions, [engine]: session }, sv: { ...c.sv, [engine]: version }, ...(cfg ? { cfg } : {}) })
+  }
+
+  /** 这家新开的会话记下开的时候的配置戳（已有的不改） */
+  setCfg(vault: string, place: string, engine: EngineId, stamp: { key: string; files: Record<string, string> }) {
+    const c = this.chat(vault, place)
+    if (c.cfg?.[engine]) return
+    this.write(this.placeFile(vault, place), { ...c, cfg: { ...c.cfg, [engine]: stamp } })
   }
 
   /** 这个地方这家接着聊的会话号：系统提示版本对得上才给 */

@@ -44,8 +44,10 @@ export interface ReadingThread {
    * none 没定位（page 0，记进笔记「没定位的问答」一节，回答下面给「放到第 N 页」）；moved 没定准、用户「放到第 N 页」挪过来的（笔记里不写来源行）
    */
   found?: 'ocr' | 'view' | 'none' | 'moved'
-  /** 视频问框带过来的那一处（adoptVideoQa）：问框记进的那篇 AI 笔记，在这里接着问的也记进它 */
+  /** 视频问框带过来的那一处（adoptVideoQa）：问框记进的那篇 AI 笔记，在这里接着问的也记进它；课件桥问的：课件对应的那篇（能力里有「记录到笔记」时） */
   note?: string
+  /** 课件桥（task-1n6dq 第二期）：在课件哪张卡片上问的（卡片的 id、第几步、那一步的标题、那一步的字，给 AI 看） */
+  bridge?: { card: string; n: number; title: string; text?: string }
 }
 
 export interface ReadingMsg {
@@ -220,6 +222,8 @@ export interface AskResult {
   used?: AnswerUsed
   /** 这一轮 AI 记下的记忆：回答下面「已记住：……」 */
   remembered?: Remembered[]
+  /** 答完以后回答头上那一行（同 TurnResult.by） */
+  by?: string
 }
 
 /** 边答边给：字，和动手的每一步（同 AI 对话的 AiEvent） */

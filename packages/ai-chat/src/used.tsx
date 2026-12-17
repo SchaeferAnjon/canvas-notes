@@ -24,14 +24,16 @@ export interface AnswerHeadProps {
   logo?: ReactNode
   /** 这次回答用了用户自己的什么；没有（或一样都没带）不画「指令 · 记忆」 */
   used?: AnswerUsed | null
-  /** 小卡里点了一行（row.key）或「在设置中打开」（'personal'） */
+  /** 小卡里点了一行（row.key）或「在设置中打开」（'personal'）；点了技能那颗是 skill:<slug> */
   onUsed?(key: string): void
+  /** 这次照哪个技能做的（画布笔记技能第二期）：回答头最后写「技能 实验课件 v3」，点了去设置里那个技能 */
+  skill?: { slug: string; label: string } | null
 }
 
 /** 回答上面那一行 */
 export function AnswerHead(p: AnswerHeadProps) {
   const has = !!p.used && (p.used.rules > 0 || p.used.memories > 0)
-  if (!p.read && !p.by && !has) return null
+  if (!p.read && !p.by && !has && !p.skill) return null
   return (
     <div className="read">
       {p.read && <Icon name={p.icon ?? 'check'} size={12} {...(p.ok ? { className: 'ok' } : {})} />}
@@ -44,7 +46,21 @@ export function AnswerHead(p: AnswerHeadProps) {
         </span>
       )}
       {has && <UsedChip used={p.used!} lead={!!(p.read || p.by)} {...(p.onUsed ? { onUsed: p.onUsed } : {})} />}
+      {p.skill && <SkillChip slug={p.skill.slug} label={p.skill.label} lead={!!(p.read || p.by || has)} {...(p.onUsed ? { onUsed: p.onUsed } : {})} />}
     </div>
+  )
+}
+
+/** 「· 技能 实验课件 v3」：放不下时省略；点了去设置里那个技能 */
+function SkillChip(p: { slug: string; label: string; lead: boolean; onUsed?(key: string): void }) {
+  return (
+    <span className="used-wrap used-skw">
+      {p.lead && <span className="used-dot">·</span>}
+      <button type="button" className="used used-sk" data-testid="ai-used-skill" title={p.label} onClick={() => p.onUsed?.(`skill:${p.slug}`)}>
+        <Icon name="symbol-event" size={12} />
+        <span className="used-skt">{p.label}</span>
+      </button>
+    </span>
   )
 }
 

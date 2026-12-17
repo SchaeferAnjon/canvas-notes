@@ -26,8 +26,9 @@ import { cliEnv, findCli, INSTALL_HINT } from './cli'
 import { t } from './shared/i18n'
 import { RpcProcess } from './jsonrpc'
 import { type AcpCall, codexGate, geminiGate, type GateStep, opencodeGate, passGate } from './gate-map'
-import { CLAUDE_ENV, ClaudeProc, firstLine, type GateHooks, MCP_NAME } from './claude-proc'
+import { claudeEnv, ClaudeProc, firstLine, type GateHooks, MCP_NAME } from './claude-proc'
 import { baseGone, ClaudeBases, claudeNeedsPrime, primeBase } from './claude-prime'
+import { claudeConfigStamp, engineConfigStamp } from './user-config'
 
 export { MCP_NAME }
 
@@ -74,6 +75,13 @@ export interface EngineRun {
    * 画布笔记开着全能模式时总给 mcp
    */
   omni?: boolean
+  /**
+   * 跟着这台电脑走（task-yt3kj，方案 1）：照用这台电脑上用户自己的 Claude Code 配置（规矩、设置、MCP、技能、子 Agent、钩子、自动记忆），
+   * 画布笔记只附加，不挡：不传 --setting-sources（三种来源照常读）、不传 --strict-mcp-config（我们的 MCP 加进去）、全能模式不盖权限
+   * （要点头的那一步经 --permission-prompt-tool 交给我们的 MCP 工具，右栏问）、不禁 AskUserQuestion、系统提示一律附加、没选模型和档就不传。
+   * 画布笔记的 AI 对话、读 PDF 的问答给；/ 命令、翻译、梦游这些软件自己的活和 ParaRead 不给，照旧隔离。测试实例（家目录是真的）也不给
+   */
+  userConfig?: boolean
   /** 这家命令行自己的工具（不是我们 MCP 的）开始、做完：对话里的步骤行（全能模式下跑命令、写文件、上网搜这些） */
   onStep?(s: EngineStep): void
   /**
@@ -181,6 +189,9 @@ export interface EngineImage {
 export interface EngineOutcome {
   text: string
   session?: string
+  /** 命令行报的这一段实际用的模型、档（Claude Code 的 stream-json init，跟着这台电脑走时回答头写它，task-yt3kj）；没报不给 */
+  model?: string
+  effort?: string
 }
 
 export interface Engine {
@@ -192,7 +203,7 @@ export interface Engine {
    * 这个会话有常驻的进程（后台子 Agent 在跑），给了 r 时还要它的权限、档和 r 一样（下一问会写进它）；
    * token 是它起的时候给我们 MCP 的令牌（下一问接着用这个，进程退出才收回）
    */
-  live?(session: string, r?: Pick<EngineRun, 'omni' | 'effort' | 'appendSystem' | 'mcp' | 'readOnly'>): { token?: string } | null
+  live?(session: string, r?: Pick<EngineRun, 'omni' | 'effort' | 'appendSystem' | 'mcp' | 'readOnly' | 'userConfig' | 'model'>): { token?: string } | null
   /** 停掉这个会话里的一个子 Agent；停不了（进程没了、已经不在跑了）返回 false */
   stopAgent?(session: string, id: string): boolean
   /** 停下这个会话里主 Agent 自己接着说的那一轮（子 Agent 做完以后的报告），子 Agent 不停 */
@@ -233,6 +244,8 @@ const CLAUDE_READ_TOOLS = ['Read', 'Glob', 'Grep']
 const CLAUDE_DENIED = ['Bash', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'WebFetch', 'WebSearch', 'Task']
 /** 全能模式只拿掉问人的那个：软件里没有地方答它的选择题（要问就写在回答里） */
 const CLAUDE_OMNI_DENIED = ['AskUserQuestion']
+/** 跟着这台电脑走时，Claude Code 要用户点头（权限设置里没放行的那一步、AskUserQuestion）交给我们 MCP 的这个工具（--permission-prompt-tool） */
+export const PERMISSION_TOOL = 'permission_prompt'
 /** Claude Code 自己的、不是在动手的那几步（真跑见过 ToolSearch：用 MCP 工具前先把工具说明拿进来），不报成步骤行 */
 const CLAUDE_QUIET = new Set(['ToolSearch'])
 
@@ -251,14 +264,16 @@ const claudeBases = new ClaudeBases()
 const VOLATILE = new Set(['--mcp-config', '--settings', '--effort', '--resume'])
 const stableArgs = (args: readonly string[]): string[] => args.map((a, i) => (i > 0 && VOLATILE.has(args[i - 1]!) ? '*' : a))
 
-export function claudeArgs(r: Pick<EngineRun, 'system' | 'appendSystem' | 'mcp' | 'model' | 'effort' | 'images' | 'keepSession' | 'readOnly' | 'fork' | 'omni'>, resume?: string, mcpConfig?: string, gate?: string): string[] {
+export function claudeArgs(r: Pick<EngineRun, 'system' | 'appendSystem' | 'mcp' | 'model' | 'effort' | 'images' | 'keepSession' | 'readOnly' | 'fork' | 'omni' | 'userConfig'>, resume?: string, mcpConfig?: string, gate?: string): string[] {
   const omni = !!r.omni && (!r.mcp || !!mcpConfig)
+  if (r.userConfig) return userArgs(r, omni, resume, mcpConfig, gate)
   const args = [
     '-p',
     '--output-format', 'stream-json',
     '--verbose',
     '--include-partial-messages',
-    '--model', r.model ?? CLAUDE_MODEL,
+    // 空串：不传，用 Claude Code 自己的默认（跟着这台电脑走时，AI 对话选「默认」，翻译、梦游这些跟着它，task-yt3kj）
+    ...(r.model === '' ? [] : ['--model', r.model ?? CLAUDE_MODEL]),
     ...(r.appendSystem
       ? // 读 PDF 讲解：留 Claude Code 自己的系统提示，读 PDF 那几条附在后面；一个用户设置都不读（task-9pkxa 已定 8：终端里的 CLAUDE.md
         // 是写给写代码的 AI 的，用户写给画布笔记 AI 的话走设置 › 个性化的自定义指令），hooks 关掉
@@ -295,6 +310,40 @@ export function claudeArgs(r: Pick<EngineRun, 'system' | 'appendSystem' | 'mcp' 
   if (r.images?.length) args.push('--input-format', 'stream-json')
   if (resume) args.push('--resume', resume)
   // 旁支：从这个会话分叉，另起一个会话号（原来的会话不动）
+  if (resume && r.fork) args.push('--fork-session')
+  return args
+}
+
+/**
+ * 跟着这台电脑走时的参数（EngineRun.userConfig，task-yt3kj）：用户自己的配置照常读，画布笔记只附加。
+ * - 系统提示一律 --append-system-prompt（全能模式关着也不整个换掉）；
+ * - 不传 --setting-sources、--strict-mcp-config：用户、项目（库里的 CLAUDE.md、.claude/rules 里的库规则、.claude/skills）、本地三种照读，
+ *   我们的 MCP 用 --mcp-config 加进去，和用户的 MCP 并存；
+ * - 全能模式不传 --permission-mode：照用户设置里的 defaultMode；要点头的那一步（和 AskUserQuestion）经 --permission-prompt-tool
+ *   交给我们 MCP 的 permission_prompt，右栏照「等你点头」那一行问。写文件前的钩子照旧（--settings 和用户的设置合并，钩子并起来）；
+ * - 全能模式关着是用户在画布笔记里点的「只在库里动手」：照旧 dontAsk、只给只读的几样和我们的工具，MCP 只接我们的
+ *   （用户设置里放行的别的 MCP 工具在这时也不该动手）；用户的规矩、技能照读；
+ * - 没在画布笔记里选模型、想多久就不传 --model、--effort，用 Claude Code 自己的设置
+ */
+function userArgs(r: Pick<EngineRun, 'system' | 'mcp' | 'model' | 'effort' | 'images' | 'keepSession' | 'readOnly' | 'fork'>, omni: boolean, resume?: string, mcpConfig?: string, gate?: string): string[] {
+  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages']
+  if (r.model) args.push('--model', r.model)
+  args.push('--append-system-prompt', r.system)
+  if (gate) args.push('--settings', gate)
+  if (omni) {
+    if (r.mcp && mcpConfig) args.push('--mcp-config', mcpConfig, '--permission-prompt-tool', `mcp__${MCP_NAME}__${PERMISSION_TOOL}`)
+  } else if (r.mcp && mcpConfig) {
+    const ours = r.mcp.tools.filter((t) => t !== PERMISSION_TOOL).map((t) => `mcp__${MCP_NAME}__${t}`)
+    args.push('--strict-mcp-config', '--permission-mode', 'dontAsk', '--disallowedTools', CLAUDE_DENIED.join(','), '--tools', [...CLAUDE_READ_TOOLS, 'Skill'].join(','), '--mcp-config', mcpConfig, '--allowedTools', ours.join(','), '--max-turns', '40')
+  } else if (r.readOnly) {
+    args.push('--permission-mode', 'dontAsk', '--tools', CLAUDE_READ_TOOLS.join(','), '--allowedTools', CLAUDE_READ_TOOLS.join(','), '--max-turns', '30', '--no-session-persistence')
+  } else {
+    args.push('--tools', '', '--max-turns', '1')
+    if (!r.keepSession) args.push('--no-session-persistence')
+  }
+  if (r.effort) args.push('--effort', r.effort)
+  if (r.images?.length) args.push('--input-format', 'stream-json')
+  if (resume) args.push('--resume', resume)
   if (resume && r.fork) args.push('--fork-session')
   return args
 }
@@ -391,7 +440,9 @@ export async function writeGate(before?: (path: string) => Promise<void>, tool?:
  * 常驻进程起的时候定死的那几样：全能模式、想多久、附在 Claude Code 自己的系统提示后面还是整个换掉、接不接我们的 MCP。
  * 下一问的不一样（用户关了全能模式、换了档）就不进这个进程：另起一个照新参数的接着同一段会话，旧的只留给还在跑的子 Agent
  */
-export const claudeSig = (r: Pick<EngineRun, 'omni' | 'effort' | 'appendSystem' | 'mcp' | 'readOnly'>) => JSON.stringify([!!r.omni && !r.readOnly, r.effort ?? '', !!r.appendSystem, !!r.mcp])
+// 跟着这台电脑走时模型也算进来（task-yt3kj）：没选模型起的进程没有 --model，换成选了的、或从选了的换回「默认」，都另起一个照新参数的
+export const claudeSig = (r: Pick<EngineRun, 'omni' | 'effort' | 'appendSystem' | 'mcp' | 'readOnly' | 'userConfig' | 'model'>) =>
+  JSON.stringify([!!r.omni && !r.readOnly, r.effort ?? '', !!r.appendSystem, !!r.mcp, !!r.userConfig, ...(r.userConfig ? [r.model ?? ''] : [])])
 
 /** command、prefix 只在测试里给（假的 claude） */
 export function claudeEngine(command?: string, prefix: string[] = []): Engine {
@@ -456,9 +507,13 @@ export function claudeEngine(command?: string, prefix: string[] = []): Engine {
         const fresh = [...prefix, ...claudeArgs(r, resume, config?.path, gate?.settings), ...replay]
         // 新的一段对话、会漏的模型（Opus，claudeNeedsPrime）：从垫好的底分出去（claude-prime.ts，task-42rth），一次请求就答；
         // 底按这一问的参数垫（同样的系统提示词、工具），一个模型、一份系统提示词、一个工作目录每天一个
-        const leaky = !resume && claudeNeedsPrime(r.model ?? CLAUDE_MODEL)
-        if (leaky && useBase) baseKey = ClaudeBases.key(['engine', r.model ?? CLAUDE_MODEL, r.system, r.cwd, ...stableArgs(fresh)])
-        const base = leaky && useBase && baseKey ? await claudeBases.get(baseKey, () => primeBase(exe, fresh, r.cwd, cliEnv(CLAUDE_ENV))) : null
+        // 没给模型：跟着这台电脑走、或给了空串（软件自己的活跟着「默认」）时不传 --model，用 Claude Code 自己的默认；
+        // 垫不垫照 claudeNeedsPrime 对没写名字的规矩（照垫）
+        const model = r.model ?? (r.userConfig ? '' : CLAUDE_MODEL)
+        const leaky = !resume && claudeNeedsPrime(model)
+        // 跟着这台电脑走：底里冻着垫底那一刻的规矩、技能、设置、MCP，这些文件（连同 @ 引用的）任何一个改了就换一个底（user-config.ts）
+        if (leaky && useBase) baseKey = ClaudeBases.key(['engine', model, r.system, r.cwd, ...stableArgs(fresh), ...(r.userConfig ? [claudeConfigStamp(r.cwd).key] : [])])
+        const base = leaky && useBase && baseKey ? await claudeBases.get(baseKey, () => primeBase(exe, fresh, r.cwd, cliEnv(claudeEnv(r)))) : null
         const args = base ? [...prefix, ...claudeArgs({ ...r, fork: true }, base, config?.path, gate?.settings), ...replay] : fresh
         // 底垫不成：第一问当场先垫一句，要用 stream-json 起
         const prime = leaky && !base
@@ -474,6 +529,7 @@ export function claudeEngine(command?: string, prefix: string[] = []): Engine {
           prime,
           sig,
           hooks,
+          env: claudeEnv(r),
           ...(r.model ? { model: r.model } : {}),
           ...(r.mcp ? { mcpToken: r.mcp.token } : {}),
           cleanup: () => {
@@ -588,6 +644,9 @@ export function codexEngine(command?: string, prefix: string[] = []): Engine {
   let proc: RpcProcess | null = null
   let starting: Promise<RpcProcess> | null = null
   let mcpKey = ''
+  /** 跟着这台电脑走（task-yt3kj）：这个进程起的时候用户 Codex 配置的戳（engineConfigStamp）；正在答的几问 */
+  let cfgKey = ''
+  let busy = 0
   const live = new Set<string>()
   /** 正在答、给了 beforeTool 的那几个线程：审批请求按 threadId 找到这一问 */
   const gates = new Map<string, { ask: NonNullable<EngineRun['beforeTool']>; root: string }>()
@@ -608,10 +667,11 @@ export function codexEngine(command?: string, prefix: string[] = []): Engine {
     return d
   }
 
-  async function ensure(cwd: string, mcp: EngineRun['mcp'], omni: boolean): Promise<RpcProcess> {
+  async function ensure(cwd: string, mcp: EngineRun['mcp'], omni: boolean, user = false): Promise<RpcProcess> {
     // 全能模式开关换了：进程按新参数重起（关掉的功能是进程级的）；线程在磁盘上，接着 thread/resume
-    const key = `${mcp ? `${mcp.url} ${mcp.token}` : ''}|${omni ? 'omni' : 'locked'}`
-    const sameMode = mcpKey.endsWith(`|${omni ? 'omni' : 'locked'}`)
+    const mode = `${user ? 'user-' : ''}${omni ? 'omni' : 'locked'}`
+    const key = `${mcp ? `${mcp.url} ${mcp.token}` : ''}|${mode}`
+    const sameMode = mcpKey.endsWith(`|${mode}`)
     // 只聊天（不给 MCP）时，同一种模式下已经开着的进程直接用
     if (proc && !proc.closed && (key === mcpKey || (!mcp && sameMode))) return proc
     if (starting && key === mcpKey && !proc?.closed) return starting
@@ -619,12 +679,16 @@ export function codexEngine(command?: string, prefix: string[] = []): Engine {
     proc = null
     live.clear()
     mcpKey = key
+    cfgKey = user ? engineConfigStamp('codex', cwd).key : ''
     starting = (async () => {
       // 只接我们的 MCP（不带用户自己配的那些）；我们的工具不用再批（approvalPolicy=never 时要批的会被直接拒掉）
-      const servers = mcp
-        ? `mcp_servers={${MCP_NAME}={url="${mcp.url}",bearer_token_env_var="CN_MCP_TOKEN",default_tools_approval_mode="approve"}}`
-        : 'mcp_servers={}'
-      const args = [...prefix, 'app-server', '-c', servers, ...(omni ? [] : CODEX_LOCKED)]
+      // 跟着这台电脑走（userConfig，task-yt3kj）：用户 ~/.codex/config.toml 里的 MCP 照留，我们的按键一项项加进去（不写整张表）
+      const servers = user
+        ? mcp
+          ? [`mcp_servers.${MCP_NAME}.url="${mcp.url}"`, `mcp_servers.${MCP_NAME}.bearer_token_env_var="CN_MCP_TOKEN"`, `mcp_servers.${MCP_NAME}.default_tools_approval_mode="approve"`]
+          : []
+        : [mcp ? `mcp_servers={${MCP_NAME}={url="${mcp.url}",bearer_token_env_var="CN_MCP_TOKEN",default_tools_approval_mode="approve"}}` : 'mcp_servers={}']
+      const args = [...prefix, 'app-server', ...servers.flatMap((x) => ['-c', x]), ...(omni ? [] : CODEX_LOCKED)]
       if (process.env.CN_CODEX_MODEL) args.push('-c', `model="${process.env.CN_CODEX_MODEL}"`)
       const p = new RpcProcess(command ?? need('codex'), args, { cwd, env: cliEnv(mcp ? { CN_MCP_TOKEN: mcp.token } : {}) }, false)
       // 改文件的审批请求只带 itemId，改哪些文件在它前面那条 item/started 里：先记下来（同一个进程的消息按先后到）
@@ -665,7 +729,27 @@ export function codexEngine(command?: string, prefix: string[] = []): Engine {
     label: LABELS.codex,
     dispose: () => proc?.close(),
     async run(r) {
-      const p = await ensure(r.cwd, r.mcp, !!r.omni)
+      // 跟着这台电脑走（task-yt3kj）：Codex 的配置（config.toml、AGENTS.md、技能）在进程起的时候读，一个进程管好几段对话；
+      // 开新对话时用户改过配置、又没有别的在答，就换一个进程，新对话用上新的（正在进行的对话不打断）
+      if (r.userConfig && !r.session && busy === 0 && proc && !proc.closed && cfgKey && cfgKey !== engineConfigStamp('codex', r.cwd).key) {
+        proc.close()
+        proc = null
+        starting = null
+        live.clear()
+        mcpKey = ''
+      }
+      busy++
+      try {
+        return await runOne(r)
+      } finally {
+        busy--
+      }
+    },
+  }
+
+  async function runOne(r: EngineRun): Promise<EngineOutcome> {
+    {
+      const p = await ensure(r.cwd, r.mcp, !!r.omni, !!r.userConfig)
       const model = r.model || (process.env.CN_CODEX_MODEL ? undefined : await defaultModel(p))
       const opts = { ...codexThreadOpts(r), ...(model ? { model } : {}) }
       let threadId: string | undefined
@@ -798,7 +882,7 @@ export function codexEngine(command?: string, prefix: string[] = []): Engine {
       }
       if (r.signal.aborted) throw tagSession(aborted(), threadId)
       return { text: text.trim(), session: threadId }
-    },
+    }
   }
 }
 
@@ -953,6 +1037,8 @@ export const acpMode = (r: Pick<EngineRun, 'omni' | 'beforeTool'>): AcpMode => (
 /** 一种模式的那个进程和它的会话 */
 interface AcpSlot {
   proc: RpcProcess | null
+  /** 跟着这台电脑走（task-yt3kj）：这个进程起的时候用户这家配置的戳（engineConfigStamp）；不跟着走是空 */
+  cfg?: string
   ready: Promise<RpcProcess> | null
   live: Set<string>
   /** 每个会话的模型、effort 现在是什么、怎么换 */
@@ -1021,7 +1107,7 @@ export function acpEngine(o: AcpOptions): Engine {
     st.now = { ...st.now, effort }
   }
 
-  async function ensure(cwd: string, mode: AcpMode): Promise<RpcProcess> {
+  async function ensure(cwd: string, mode: AcpMode, user = false): Promise<RpcProcess> {
     const s = slotOf(mode)
     // 换了模式：别的模式的进程这会儿没在答就关掉（照旧一家一个进程，会话跟着进程没了，下一问开新会话、补上最近几轮）；
     // 在答的不打断（Mac 右栏正答着、手机来一问要点头的，两个进程各答各的）
@@ -1031,6 +1117,7 @@ export function acpEngine(o: AcpOptions): Engine {
     s.live.clear()
     s.modelStates.clear()
     s.calls.clear()
+    s.cfg = user ? engineConfigStamp(o.id, cwd).key : ''
     const ready: Promise<RpcProcess> = (async () => {
       const args = o.args(cwd, mode)
       const p = new RpcProcess(o.command ?? need(o.id), args, { cwd, env: cliEnv(o.env?.(mode) ?? {}) })
@@ -1088,9 +1175,12 @@ export function acpEngine(o: AcpOptions): Engine {
       if (o.loggedIn && !o.loggedIn()) throw new Error(o.loginHint)
       const mode = acpMode(r)
       const s = slotOf(mode)
+      // 跟着这台电脑走（task-yt3kj）：这家的配置（GEMINI.md、AGENTS.md、settings、opencode.json、技能）在进程起的时候读，一个进程管好几段对话；
+      // 开新对话时用户改过配置、又没有别的在答，就换一个进程，新对话用上新的（正在进行的对话不打断）
+      if (r.userConfig && !r.session && s.busy === 0 && (s.proc || s.ready) && s.cfg && s.cfg !== engineConfigStamp(o.id, r.cwd).key) closeSlot(s)
       s.busy++
       try {
-        const p = await ensure(r.cwd, mode)
+        const p = await ensure(r.cwd, mode, !!r.userConfig)
         // 旁支：ACP 没有分叉，开新会话（history 是那一轮的问答，放在第一问前面）
         let sessionId = r.session && s.live.has(r.session) && !r.fork ? r.session : undefined
         const fresh = !sessionId
@@ -1221,7 +1311,9 @@ denyMessage = "全能模式关着：只能用 canvas 这组工具在库里动手
  * 关着（locked）default 再加上面的策略文件（要批的来问我们、我们拒绝）
  */
 export function geminiArgs(mode: AcpMode, policy: string): string[] {
-  return ['--acp', '--approval-mode', mode === 'omni' ? 'yolo' : 'default', '--allowed-mcp-server-names', MCP_NAME, ...(mode === 'locked' ? ['--policy', policy] : [])]
+  // 画布笔记 AI 对话的全能模式（ask：Mac 右栏、手机）跟着这台电脑走（task-yt3kj）：用户 ~/.gemini/settings.json 里的 MCP 照接；
+  // 关着、不问的那一路（omni，软件自己的活）照旧只接我们的
+  return ['--acp', '--approval-mode', mode === 'omni' ? 'yolo' : 'default', ...(mode === 'ask' ? [] : ['--allowed-mcp-server-names', MCP_NAME]), ...(mode === 'locked' ? ['--policy', policy] : [])]
 }
 
 /**

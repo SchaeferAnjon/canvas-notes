@@ -54,10 +54,12 @@ test('拷贝、插进文档（光标处）：剪贴板、输入框、文件里�
     // 拷贝：显示出来的字（和右键「拷贝」一样，task-eavzx 叫法表），按钮变「已拷贝」；原文在 ⋯ 里「拷贝为 Markdown」
     await row1.getByRole('button', { name: '拷贝' }).click()
     await expect(row1.getByRole('button', { name: '已拷贝' })).toBeVisible()
-    expect(await clipboardText(run)).toBe((await first.locator('.txt').innerText()).trim())
+    // 读剪贴板要等：按钮变「已拷贝」时字还在从页面送到系统剪贴板的路上（Chromium 的 writeText 送出去就算完，系统剪贴板晚 1 到 7 毫秒才有，task-v48ke）
+    const said = (await first.locator('.txt').innerText()).trim()
+    await expect.poll(() => clipboardText(run)).toBe(said)
     await row1.getByRole('button', { name: '这条回答还能做什么' }).click()
     await page.getByRole('menu', { name: '这条回答还能做什么' }).getByRole('menuitem', { name: '拷贝为 Markdown' }).click()
-    expect(await clipboardText(run)).toBe(WIDE_ANSWER)
+    await expect.poll(() => clipboardText(run)).toBe(WIDE_ANSWER)
     await expect(row1.getByRole('button', { name: '拷贝' })).toBeVisible({ timeout: 3000 })
 
     // 插进文档：先在文档「第一段。」末尾点一下放光标，再点按钮
@@ -168,7 +170,7 @@ test('中间没开文档时「插进文档」变淡、点了不插，悬停说�
     expect(readFileSync(join(vault, '学习笔记.md'), 'utf8')).toBe(NOTE)
     // 拷贝照样能用
     await row.getByRole('button', { name: '拷贝' }).click()
-    expect(await clipboardText(run)).toBe('这周主要在赶第5讲的作业，注意力机制那部分花了两个晚上才弄懂。\n\n周三开始每天早上跑步，三次都坚持下来了。\n\n下周要把论文计划的第一节写完，并约导师见一面。')
+    await expect.poll(() => clipboardText(run)).toBe('这周主要在赶第5讲的作业，注意力机制那部分花了两个晚上才弄懂。\n\n周三开始每天早上跑步，三次都坚持下来了。\n\n下周要把论文计划的第一节写完，并约导师见一面。')
   } finally {
     await run.close()
   }

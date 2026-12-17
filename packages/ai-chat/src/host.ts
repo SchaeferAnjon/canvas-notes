@@ -43,6 +43,8 @@ export const ICON_NAMES = [
   'account', 'book', 'folder', 'lightbulb', 'pass-filled',
   // AI 干活时立即发送（task-irkps）：只能排队那一行的 info、插进对话那一句读到以后的 insert
   'info', 'insert',
+  // 回答头「技能 实验课件 v3」（画布笔记技能第二期，used.tsx）
+  'symbol-event',
 ] as const
 export type IconName = (typeof ICON_NAMES)[number]
 
@@ -85,6 +87,8 @@ export interface ChatAiState {
   /** 一家都没接上（底行写「还没接AI」，全能开关灰着） */
   none: boolean
   intro: { ai: boolean }
+  /** 宿主跟着这台电脑走（画布笔记，task-yt3kj）：Claude Code 没选的模型、档用它自己设置里的，问框写「默认」；不给是 false（ParaRead） */
+  follow?: boolean
 }
 
 /** AI 动手的一步（StepRow 画的）：在做转圈、做完绿勾、出错红叉跟原因、要先问用户的黄色问号 */
