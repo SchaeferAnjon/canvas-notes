@@ -1,6 +1,7 @@
 /**
  * 设置 › 对外接口（task-av5t8）的对照截图：只在给了 CN_SHOTS 时截（目录）。窗口 1440 × 887（和原型 46 页一样），天青、深湖各一组：
- * 关着、开着（Claude Code 装上并真调过、Codex 找到没装、ParaRead 装着没接上）、翻到底、调用记录。调用是照配置真拉起小程序调的。
+ * 关着、开着（Claude Code 装上、改成读和写并真调过、命令行工具装上、Codex 找到没装、ParaRead 装着没接上）、翻到底、调用记录。调用是照配置真拉起小程序调的。
+ * task-4wcw1：和原型 img/mcp.jpg 并排的那张是 mcp-on（命令行工具那一行、Claude Code 的「读和写」）。
  */
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
@@ -33,9 +34,14 @@ for (const [skin, tone] of [
       writeFileSync(join(home, '.local/bin', c), '#!/bin/sh\necho 1.0.0\n')
       chmodSync(join(home, '.local/bin', c), 0o755)
     }
+    // 命令行工具：软件里那一份（开发时没有，CN_CLI_SOURCE 指一个假的）；登录 shell 的 PATH 里有 ~/.local/bin（原型里「已安装」后面没有提示）
+    const cliSrc = join(home, 'Canvas Notes.app/Contents/Resources/bin/canvas-today')
+    mkdirSync(join(cliSrc, '..'), { recursive: true })
+    writeFileSync(cliSrc, '#!/bin/sh\n', { mode: 0o755 })
+    writeFileSync(join(home, '.zprofile'), 'export PATH="$HOME/.local/bin:$PATH"\n')
     const installed = join(home, 'installed.json')
     writeFileSync(installed, JSON.stringify({ pararead: '0.1.5' }))
-    const run = await launch(FILES, { HOME: home, CN_CLI_HOME_ONLY: '1', CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', CN_FAMILY_INSTALLED_FILE: installed })
+    const run = await launch(FILES, { HOME: home, CN_CLI_HOME_ONLY: '1', CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', CN_FAMILY_INSTALLED_FILE: installed, CN_CLI_SOURCE: cliSrc })
     const { page } = run
     const shot = async (name: string) => {
       await page.mouse.move(0, 0)
@@ -55,9 +61,13 @@ for (const [skin, tone] of [
       await row(page, 'mcpOn').getByRole('switch').click()
       await row(page, 'mcp-claude-code').getByRole('button', { name: '安装' }).click()
       await row(page, 'mcp-claude-code').getByText('已安装').waitFor()
+      await row(page, 'mcp-claude-code').getByRole('combobox').selectOption('read_write')
+      await row(page, 'mcpCli').getByRole('button', { name: '安装' }).click()
+      await row(page, 'mcpCli').getByRole('button', { name: '移除' }).waitFor()
       const e = JSON.parse(readFileSync(join(home, '.claude.json'), 'utf8')).mcpServers['canvas-notes'] as { command: string; args: string[]; env: Record<string, string> }
       const c = new Client({ name: 'shots', version: '0' })
-      await c.connect(new StdioClientTransport({ command: e.command, args: e.args, env: { PATH: process.env.PATH ?? '', ...e.env } }))
+      // 待办那几个交给画布今日：家目录是临时的，拉起画布今日那一下什么都不做（不碰这台 Mac 上装着的画布今日）
+      await c.connect(new StdioClientTransport({ command: e.command, args: e.args, env: { PATH: process.env.PATH ?? '', HOME: home, CT_LAUNCH: 'true', CT_LAUNCH_WAIT_MS: '200', ...e.env } }))
       for (const [name, args] of [
         ['search_notes', { query: '海德堡' }],
         ['read_note', { path: '旅行/36-Travel-MOC.md', outline_only: true }],

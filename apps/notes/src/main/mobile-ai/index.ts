@@ -17,6 +17,14 @@ import { randomBytes } from 'node:crypto'
 import { hostname, networkInterfaces } from 'node:os'
 import { join } from 'node:path'
 import type { MobileAiState, MobileAiWant } from '../../shared/mobile-ai'
+import type { AiChange, AiCommitFailed, CommitInfo, DreamReport } from '../../shared/api'
+import { system as cmdSystem } from '../../shared/cmd-lib'
+import { ask as askAi } from '../ai'
+import { weekInfo } from '../ai-cmds'
+import { rolesOfVault } from '../dream-roles'
+import { readAll } from '../duplicates'
+import { duplicatesWithProgress } from '../similar'
+import { type LibDeps, LIB_CMDS, runLib } from './lib'
 import { logLine } from '../crash-log'
 import { t } from '../../shared/i18n'
 import * as git from '@cn/git'
@@ -36,7 +44,7 @@ import { MobileStore } from './store'
 import { vaultTools } from './vault-tools'
 // 设置 › 个性化（存在库里）：Mac 这一路每一问最前面带自定义指令、文件夹指令、记忆（和右栏 AI 同一个 personalHead），答完把用了哪几样告诉手机（回答头）；
 // 自定义指令也在「在吗」里告诉 iPad（旧的 iPad 云端那一路带它，新的 iPad 自己读库里同一份）
-import { customFor, personalHead, promptNow } from '../personal'
+import { customFor, personalHead, promptNow, withCustom } from '../personal'
 import { USE_NAMES } from '../../shared/prompts'
 
 export interface MobileAiDeps {
@@ -47,6 +55,10 @@ export interface MobileAiDeps {
    * （task-urq7b 规则文件第七节：不等定时同步，免得 iPad 上开着的那篇各存各的）。没远程、没网、推失败给 false
    */
   pushNow(): Promise<boolean>
+  /** AI 改动写进库、一次提交（和右栏 AI 的 ai:change 同一个）：手机交给这台跑的整个库的命令用（lib.ts） */
+  applyChange(change: AiChange): Promise<CommitInfo | AiCommitFailed | null>
+  /** 现在梦游（和菜单栏「立即梦游」同一个） */
+  dreamNow(): Promise<DreamReport>
 }
 
 /** 记进 main.log（每次来问按哪种答、为什么只读），也打到控制台 */
@@ -139,6 +151,35 @@ export function registerMobileAi(deps: MobileAiDeps) {
     code = { code: randomBytes(16), expires: Date.now() + CODE_TTL_MS }
   }
 
+  /** 整个库的命令要用的（lib.ts）：库、AI（和右栏 / 命令同一个系统提示、同一家）、提交、梦游、找重复、这周的事 */
+  const libDeps = (): LibDeps => {
+    const v = deps.vault()
+    if (!v) throw new Error('Mac 上的画布笔记未打开库')
+    return {
+      notes: async () => (await v.list()).map((n) => n.path),
+      read: async (p) => (await v.read(p)).text,
+      ask: (prompt, signal) => askAi(withCustom(cmdSystem(), 'cmd'), prompt, signal),
+      roles: async () => (await rolesOfVault(v.root)).rows,
+      apply: async (c) => {
+        const r = await deps.applyChange(c)
+        deps.win()?.webContents.send('files:changed')
+        return r
+      },
+      dream: deps.dreamNow,
+      duplicates: async (signal) => {
+        const run = duplicatesWithProgress(await readAll(v.root, (await v.list()).map((n) => n.path)), () => {})
+        const stop = () => run.stop()
+        signal.addEventListener('abort', stop)
+        try {
+          return await run.done
+        } finally {
+          signal.removeEventListener('abort', stop)
+        }
+      },
+      week: () => weekInfo(v),
+    }
+  }
+
   async function start() {
     if (server) return
     try {
@@ -162,7 +203,7 @@ export function registerMobileAi(deps: MobileAiDeps) {
           hello: (dev, addr) => {
             const p = chatPick()
             const no = fullNo({ addr, ...(dev.noFull ? { noFull: true } : {}), vault: !!deps.vault(), engine: p.engine })
-            return { engine: p.engine, label: chatLabel(), vault: !!deps.vault(), note: customFor('chat'), omni: omniOn(), full: !dev.noFull, no }
+            return { engine: p.engine, label: chatLabel(), vault: !!deps.vault(), note: customFor('chat'), omni: omniOn(), full: !dev.noFull, no, lib: LIB_CMDS }
           },
           wantFull: (dev, why) => {
             const p = chatPick()
@@ -217,6 +258,14 @@ export function registerMobileAi(deps: MobileAiDeps) {
             deps.win()?.webContents.send('mobileAi:waiting', waiting)
           },
           async ask(q, onText, signal, io) {
+            // 整个库的命令（lib.ts）：和右栏 AI 打这几条同一套；改了的提交马上推上去，手机收到「改了」就拉，提交号记下（手机上能撤回）
+            if (q.kind === 'lib') {
+              let pending: Promise<void> = Promise.resolve()
+              const r = await runLib(q, onText, signal, { ...io, changed: (c) => void (pending = (c.commit ? deps.pushNow() : Promise.resolve(false)).then((pushed) => io.changed({ ...c, pushed }))) }, libDeps())
+              await pending
+              if (r.commit) phoneCommits.set(io.device.id, (phoneCommits.get(io.device.id) ?? new Set<string>()).add(r.commit))
+              return undefined
+            }
             // 圈的那一块截图、贴进来的图、原文公式那几块的截图（按这个先后，话里说的第几张照它）：各存成这一问自己的临时文件（Codex 要文件路径），答完删掉
             const images = [...(q.image ? [q.image] : []), ...(q.images ?? []), ...(q.formulas ?? []).map((f) => f.image)].map((data) => {
               const path = join(app.getPath('temp'), `cn-mobile-ai-${randomBytes(6).toString('hex')}.png`)

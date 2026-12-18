@@ -9,7 +9,7 @@ import { addDays, addMinutes, minutesOf } from './dates'
 import { newTaskLine, setDone } from './edit'
 import { appendLines } from './file'
 import { cleanTitle, parseDue, prioFromEK, type RemAlarm, type RemItem, UNTITLED } from './mirror'
-import { monFirst } from './recur'
+import { monFirst, parseRepeat } from './recur'
 import { ALL_DAY_AT, formatRemind } from './remind'
 
 /** EventKit 的重复规则（EKRecurrenceRule 照搬成数据） */
@@ -85,6 +85,46 @@ export function repeatFromRule(r: RecurRule): string | null {
       if (days.length || md.length || r.months?.length || n !== 1) return null
       return '每年'
   }
+}
+
+/**
+ * 🔁 写成系统的重复规则（用户 12-18 选「交给系统重复」）：每天、每 N 天、工作日、每周（几）、每 N 周、每月（N 日）、每 N 个月、每年。
+ * 「（做完后）」系统没有，返回 null（只放下一次那一条，照旧由我们放下一条）；认不出的也是 null。和 repeatFromRule 互为反过来
+ */
+export function ruleOf(repeat: string | null | undefined): RecurRule | null {
+  const r = repeat ? parseRepeat(repeat) : null
+  if (!r || r.afterDone) return null
+  const every = r.every > 1 ? r.every : 1
+  switch (r.kind) {
+    case 'day':
+      return { freq: 'daily', interval: every }
+    case 'workday':
+      return { freq: 'weekly', interval: 1, days: [1, 2, 3, 4, 5].map((d) => ({ day: d + 1, week: 0 })) }
+    case 'week':
+      return { freq: 'weekly', interval: every }
+    case 'weekdays':
+      return { freq: 'weekly', interval: 1, days: r.days!.map((d) => ({ day: d + 1, week: 0 })) }
+    case 'month':
+      return { freq: 'monthly', interval: every }
+    case 'monthday':
+      return { freq: 'monthly', interval: 1, monthDays: [r.monthday!] }
+    case 'year':
+      return { freq: 'yearly', interval: every }
+  }
+}
+
+/** 比两组规则是不是一回事（小助手读回来的空数组、null、结束条件不算差别；星期几按顺序排） */
+export function ruleKey(rules: readonly RecurRule[] | null | undefined): string {
+  return JSON.stringify(
+    (rules ?? []).map((r) => ({
+      f: r.freq,
+      i: r.interval > 1 ? r.interval : 1,
+      d: (r.days ?? []).map((d) => `${d.week}:${d.day}`).sort(),
+      m: [...(r.monthDays ?? [])].sort(),
+      y: [...(r.months ?? [])].sort(),
+      s: [...(r.setPositions ?? [])].sort(),
+    })),
+  )
 }
 
 /** 原来的重复用中文说出来（对不上时写进备注） */
@@ -204,13 +244,18 @@ function quoteLines(notes: string | null, extra: string[]): string[] {
 
 /**
  * 在提醒事项「画布今日」列表里直接新建的那一条写成库里的一行（加下面缩进的备注），照导入的写法：标题、📅 日子钟点、
- * 🔔（照闹钟换算，没闹钟不写）、优先级、备注；一定带 🆔（id，claimId 算的）。不搬重复（镜像的小助手读不到规则）；
+ * 🔔（照闹钟换算，没闹钟不写）、🔁（照重复规则，对不上的写进备注）、优先级、备注；一定带 🆔（id，claimId 算的）；
  * 提醒事项那条自己的网址写进备注（链接那一格要换成我们的），标题不动（认领时不让提醒事项里的标题变）
  */
 export function claimLines(r: RemItem, id: string): string[] {
   const rem = remindFromAlarms(r.due ? parseDue(r.due) : null, r.alarms)
-  const line = newTaskLine({ title: cleanTitle(r.title) || UNTITLED, date: rem.date, time: rem.time, remind: rem.remind, prio: prioFromEK(r.priority), id })
-  return [line, ...quoteLines(r.notes, [...(r.url ? [`[链接](${safeUrl(r.url)})`] : []), ...rem.notes])]
+  // Siri 说的「每天」：照重复规则写 🔁（12-18 起小助手 fetch 带规则）；对不上的写进备注
+  const rule = r.rules?.[0]
+  const repeat = rule ? repeatFromRule(rule) : null
+  // ui-text-keep：写进任务备注的说明（iPad 版 Mirror 同一份输出）
+  const extra = rule && !repeat ? [`原来的重复：${describeRule(rule)}`] : []
+  const line = newTaskLine({ title: cleanTitle(r.title) || UNTITLED, date: rem.date, time: rem.time, remind: rem.remind, repeat, prio: prioFromEK(r.priority), id })
+  return [line, ...quoteLines(r.notes, [...(r.url ? [`[链接](${safeUrl(r.url)})`] : []), ...rem.notes, ...extra])]
 }
 
 /** 搬的先后：没做完的在前（有日子的按日子、钟点，没日子的在后，再按建的先后），已完成的在最后（按勾掉的先后） */

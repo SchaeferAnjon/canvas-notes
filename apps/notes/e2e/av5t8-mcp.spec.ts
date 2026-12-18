@@ -49,7 +49,7 @@ const claudeEntry = (): Entry => JSON.parse(readFileSync(join(home, '.claude.jso
 
 /** 照配置里那一段拉起小程序，连上 */
 async function connect(e: Entry, extra: Record<string, string> = {}): Promise<Client> {
-  const t = new StdioClientTransport({ command: e.command, args: e.args, env: { PATH: process.env.PATH ?? '', HOME: home, ...e.env, ...extra }, stderr: 'pipe' })
+  const t = new StdioClientTransport({ command: e.command, args: e.args, env: { PATH: process.env.PATH ?? '', HOME: home, CT_LAUNCH: 'true', CT_LAUNCH_WAIT_MS: '200', ...e.env, ...extra }, stderr: 'pipe' })
   const c = new Client({ name: 'e2e', version: '0' })
   await c.connect(t)
   return c
@@ -95,7 +95,10 @@ test('总开关默认关；打开后有 socket；Claude Code、Codex 一键装�
     await expect(toast(page)).toContainText('已安装：已写入')
     await expect(cc).toContainText('已安装 · 未使用')
     await expect(cc.getByRole('combobox', { name: 'Claude Code能做到哪' })).toHaveValue('read')
-    await expect(cc.getByRole('combobox', { name: 'Claude Code能做到哪' }).locator('option[value="write"]')).toBeDisabled()
+    // 读和写（task-4wcw1）：能选了，写进 mcp.json；画布今日的待办由它管，笔记照旧只读
+    await cc.getByRole('combobox', { name: 'Claude Code能做到哪' }).selectOption('read_write')
+    await expect.poll(() => JSON.parse(readFileSync(join(run.userData, 'mcp.json'), 'utf8')).clients['claude-code'].level).toBe('read_write')
+    await expect(page.getByTestId('settings-toast')).toContainText('Claude Code可以添加、更改、完成和删除待办；删除前先问你')
     const entry = claudeEntry()
     expect(entry.env.CN_MCP_KEY).toMatch(/^[\w-]{43}$/)
     expect(entry.env.CN_USER_DATA).toBe(run.userData)
@@ -115,7 +118,8 @@ test('总开关默认关；打开后有 socket；Claude Code、Codex 一键装�
     try {
       expect(c.getServerVersion()?.name).toBe('canvas-notes')
       const { tools } = await c.listTools()
-      expect(tools.map((t) => t.name)).toEqual(['search_notes', 'read_note', 'list_recent', 'list_tasks', 'list_vaults', 'open_note'])
+      // 笔记的 6 个，加画布今日的 10 个（task-4wcw1；list_tasks 本来就有，由画布今日那份接手）
+      expect(tools.map((t) => t.name)).toEqual(['search_notes', 'read_note', 'list_recent', 'list_tasks', 'list_vaults', 'open_note', 'today_status', 'get_agenda', 'add_tasks', 'add_event', 'update_item', 'complete_task', 'snooze_reminder', 'check_in_habit', 'delete_items', 'undo_change'])
 
       const s = await call(c, 'search_notes', { query: '海德堡' })
       expect(s.isError).toBe(false)
@@ -127,8 +131,9 @@ test('总开关默认关；打开后有 socket；Claude Code、Codex 一键装�
 
       const rec = await call(c, 'list_recent', {})
       expect((rec.structuredContent!.notes as { path: string }[]).length).toBe(3)
+      // 画布今日没开着（测试里拉起那一下什么都不做）：小程序自己读库里的待办，和命令 canvas-today 同一份
       const tasks = await call(c, 'list_tasks', { range: 'overdue' })
-      expect((tasks.structuredContent!.tasks as { text: string }[]).map((x) => x.text)).toEqual(['交 EML 作业'])
+      expect((tasks.structuredContent!.items as { title: string }[]).map((x) => x.title)).toEqual(['交 EML 作业'])
       const v = await call(c, 'list_vaults')
       expect(v.structuredContent).toEqual({ vaults: [{ name: '测试库', path: run.vault, open: true }], app_running: true })
 

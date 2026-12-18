@@ -681,6 +681,7 @@ node scripts/e2e/speaker-edit.mjs [截图文件夹]     # 端到端：字幕记�
 node scripts/e2e/screenrec-snip.mjs              # 端到端：录屏时主窗口能被截图软件截到、字幕条照旧挡（问系统：Mac kCGWindowSharingState，Windows GetWindowDisplayAffinity）；录屏截画面跳过主窗口那块（造的 4 分钟录屏 8 页截 8 张）
 node scripts/e2e/lang-switch.mjs [截图文件夹]      # 端到端：放完一段日语换回英语，字幕几秒内跟上（say 造的声音，Soniox 是本机假的，照真课那样停住；E2E_ROOT=<修前的源码> 跑对照）。真 Soniox 上量用 scripts/asr-bench/lang-switch.mjs，会上传录音、要 Key，先问用户
 node scripts/e2e/screenrec-echo.mjs              # 端到端：录屏的声音里对方的话只有一遍（造的外放回声、戴耳机两种，真点「录屏」录 20 秒，ffmpeg 取音轨去卷积量第二遍）
+node --test test/early-events.test.js            # 准备好之前收到 activate、second-instance、深链（开机随登录启动时点 Dock）：不报错、只出一个主窗口（单元测试里也跑；打好的包经调试口注入，0.6.17 的包 4 条都挂）
 # 上面这些都能测装好的打包版：MEETCAPTION_E2E_APP=<MeetCaption.exe 或 .app/Contents/MacOS/MeetCaption>（Windows 真机就这么测）
 node test/ai-eval/run.mjs --engine deepseek        # AI 测试集 30 题打分（问 AI、AI 回答、听不清）：deepseek 读 MeetCaption 设置里的 Key（不打印），claude-code 用本机 Claude Code，fake 离线；判分默认本机 Claude Code；加 --ask agent 问 AI 那 14 题走新路
 node test/ai-eval/latency.mjs --engine deepseek    # AI 回答出字快慢：两段出和一次答完轮流跑

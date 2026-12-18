@@ -36,6 +36,8 @@ export interface CalEvent {
   allDay: boolean
   start: string
   end: string
+  /** 笔记里的日程行（画布今日，同步到「画布今日」日历的）：不加小锁、不写「只读」 */
+  editable?: boolean
 }
 
 /** 还没定下来的块：虚线框（AI 排的，收下才写进库） */

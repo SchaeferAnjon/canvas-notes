@@ -23,21 +23,8 @@ export const pendingOf = (r: DreamReport | null) => r?.items.filter((i) => i.sta
 /** 梦游这几条收下、撤回时要改、要挪的文件：挪动的两头、挪老图时改了链接的笔记 */
 export const dreamPaths = (items: DreamItem[]) => items.flatMap((i) => [...i.files, ...(i.move ? [i.move.from, i.move.to] : []), ...(i.oldImages?.moves.map((m) => m.note) ?? [])])
 
-export const GROUPS: Record<DreamGroup, string> = {
-  attach: '附件',
-  file: '归类和重命名',
-  viz: '可视化',
-  link: '补上的双链',
-  unsure: t('待确认'),
-  recheck: t('旧「相关：」复查'),
-  dup: '可能重复',
-  broken: t('失效链接'),
-  week: '本周小结',
-  alias: t('建议加的别名'),
-  entry: t('可以建的词条页'),
-  clash: t('冲突'),
-  skill: t('技能可以这样改'),
-}
+// 梦游报告的组名（主进程给手机报「现在梦游」时也用，在 shared/cmd-lib.ts）
+export { GROUPS } from '../../shared/cmd-lib'
 
 /**
  * 梦游的时间：「昨夜 02:40到03:18」「今天 14:03到14:05」「周四 02:40到03:18」（「到」两边不手打空格，间距交给 autospace）；

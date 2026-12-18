@@ -17,8 +17,9 @@ import { BOLD_RULE, MATH_RULE, PRE_MARK, VIZ_MARK } from '../../shared/reading'
 import { CITE_RULE } from '../../shared/cite-rule'
 import { customLine } from '../../shared/personal'
 import { withRules } from '../../shared/prompts'
+import { isLibCmd } from './lib'
 
-export type AskKind = 'chat' | 'explain' | 'translate' | 'ask' | 'cmd'
+export type AskKind = 'chat' | 'explain' | 'translate' | 'ask' | 'cmd' | 'lib'
 
 export type AskSource =
   | { kind: 'pdf'; title: string; path: string; page: number; pages: number; pageText?: string }
@@ -33,7 +34,8 @@ export interface AskTurn {
 export interface MobileAsk {
   /**
    * chat：AI 对话里问；explain：讲解一下；translate：翻译 + 讲一讲；ask：选中一段以后自己打的问题；
-   * cmd：/ 命令（text 是 iPad 照 shared/cmd-run.ts 拼好的整段话：AI 只给要加什么，字由 iPad 拼进笔记、先给他看、点「好」才写）
+   * cmd：/ 命令（text 是 iPad 照 shared/cmd-run.ts 拼好的整段话：AI 只给要加什么，字由 iPad 拼进笔记、先给他看、点「好」才写）；
+   * lib：整个库的命令交给 Mac 跑（text 是命令名「整理收件箱」，lib.ts；写成文章带 source 那一篇）。只有「在吗」报了 lib 的 Mac 认，旧的 Mac 回 400
    */
   kind: AskKind
   /** 自己打的话（chat、ask）；explain、translate 不看它 */
@@ -244,7 +246,8 @@ const opt = (x: unknown, max: number) => x === undefined || str(x, max)
 export function checkAsk(x: unknown): MobileAsk {
   const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>
   const bad = () => new Error('请求不对')
-  if (!['chat', 'explain', 'translate', 'ask', 'cmd'].includes(o.kind as string) || !str(o.text, o.kind === 'cmd' || o.kind === 'chat' ? 120_000 : 20_000)) throw bad()
+  if (!['chat', 'explain', 'translate', 'ask', 'cmd', 'lib'].includes(o.kind as string) || !str(o.text, o.kind === 'cmd' || o.kind === 'chat' ? 120_000 : 20_000)) throw bad()
+  if (o.kind === 'lib' && !isLibCmd(o.text)) throw bad()
   // 圈的那一块截图：PNG 的 base64，最多约 4.5 MB
   if (o.image !== undefined && (!str(o.image, 6_000_000) || !/^[A-Za-z0-9+/]+=*$/.test(o.image as string))) throw bad()
   if (!opt(o.quote, 20_000) || !opt(o.note, 4000) || !opt(o.device, 40) || (o.lang !== undefined && o.lang !== 'zh' && o.lang !== 'en')) throw bad()

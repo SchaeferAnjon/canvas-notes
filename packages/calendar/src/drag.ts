@@ -19,7 +19,8 @@ export interface DragHandlers {
   /** 按下、没挪、松开（不在勾选框、按钮、输入框上） */
   click?(key: string): void
   /** 拖了只读的系统日程 */
-  readonly?(): void
+  /** 拖了一个日程（id 是它的 data-ev） */
+  readonly?(id: string): void
   /** 右键 data-drag 的那一条 */
   menu?(key: string): void
   /** 这一条多长（分钟）：拖到周看法的格子上时那个虚线框画多高；不给是一小时 */
@@ -43,8 +44,9 @@ export function useDragDrop(h: DragHandlers): void {
     const down = (e: PointerEvent) => {
       if (e.button !== 0) return
       const el = e.target as HTMLElement
-      if (el.closest('[data-ev]')) {
-        d = { key: null, ev: true, x: e.clientX, y: e.clientY, moved: false }
+      const evEl = el.closest<HTMLElement>('[data-ev]')
+      if (evEl) {
+        d = { key: evEl.dataset.ev ?? null, ev: true, x: e.clientX, y: e.clientY, moved: false }
         follow(e)
         return
       }
@@ -115,7 +117,7 @@ export function useDragDrop(h: DragHandlers): void {
       clear()
       document.querySelectorAll('.cal-lift').forEach((el) => el.classList.remove('cal-lift'))
       if (x.ev) {
-        if (x.moved) ref.current.readonly?.()
+        if (x.moved) ref.current.readonly?.(x.key ?? '')
         return
       }
       if (!x.moved) {

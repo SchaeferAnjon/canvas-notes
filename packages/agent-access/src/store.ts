@@ -1,14 +1,16 @@
 /**
- * 对外接口（task-av5t8，方案 46-对外开放MCP）的两份本机记录，都在软件设置目录（userData），不进库、不同步：
- * - mcp.json：总开关、每家一把钥匙（{ on, clients: { claude-code: { key, level, at } } }）；
+ * 对外接口（task-av5t8，方案 46-对外开放MCP；task-4wcw1 起画布今日共用）的两份本机记录，都在画布笔记的设置目录，不进库、不同步：
+ * - mcp.json：总开关、每家一把钥匙和权限（{ on, clients: { claude-code: { key, level, at } }, cli: { level } }）；
  * - mcp-calls/<年-月>.jsonl：调用记录，一次一行（谁、什么时候、调了什么、回了多少字）。
- * 软件开着时由软件读写；软件没开着时小程序（stdio.ts）照样读这两份：认钥匙、记一行。纯 Node，不碰 Electron。
+ * 画布笔记、画布今日开着时由它们读写；都没开着时小程序 canvas-notes-mcp、命令 canvas-today 照样读这两份：认钥匙、记一行。
+ * 没装画布笔记时用画布今日的设置目录（accessDir）。纯 Node，不碰 Electron。
  */
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { appendFileSync, chmodSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { MCP_CLIENTS, type McpCall, type McpClientId, type McpLevel } from '../shared/mcp'
+import { existsSync } from 'node:fs'
+import { CLI_CALLER, type CallerId, MCP_CLIENTS, type McpCall, type McpClientId, type McpLevel } from './types'
 
 /** 装好的软件的设置目录；测试和多开用 CN_USER_DATA（和 main/index.ts 同一个规矩） */
 export const userDataDir = (env: NodeJS.ProcessEnv = process.env): string => env.CN_USER_DATA || join(homedir(), 'Library/Application Support/canvas-notes')
@@ -17,10 +19,10 @@ export const userDataDir = (env: NodeJS.ProcessEnv = process.env): string => env
  * 小程序和软件之间的本机 socket：设置目录里的 mcp.sock。macOS 的 socket 路径最长 104 字节，
  * 设置目录太深（测试的临时目录）时放进这个账号自己的临时目录，名字按设置目录算，两边算出来一样
  */
-export function socketPath(userData: string): string {
-  const p = join(userData, 'mcp.sock')
+export function socketPath(userData: string, name: 'mcp' | 'today' = 'mcp'): string {
+  const p = join(userData, `${name}.sock`)
   if (Buffer.byteLength(p) < 100) return p
-  return join(tmpdir(), `cn-mcp-${createHash('sha1').update(userData).digest('hex').slice(0, 12)}.sock`)
+  return join(tmpdir(), `cn-${name}-${createHash('sha1').update(userData).digest('hex').slice(0, 12)}.sock`)
 }
 
 export interface McpClientEntry {
@@ -33,6 +35,20 @@ export interface McpClientEntry {
 export interface McpFile {
   on: boolean
   clients: Partial<Record<McpClientId, McpClientEntry>>
+  /** 命令 canvas-today 那一行（装上时在同一行选权限） */
+  cli?: { level: McpLevel }
+}
+
+/** 对外接口的设置目录：画布笔记的；没装画布笔记（设置目录不在）时用画布今日的 */
+export const accessDir = (notesDir: string | null, todayDir: string): string => (notesDir && existsSync(notesDir) ? notesDir : todayDir)
+
+const levelOf = (v: unknown): McpLevel => (v === 'read_write' ? 'read_write' : 'read')
+
+/** 这一家能做到哪：MCP 按钥匙认出的那家；命令行自报的那家有钥匙就照它，没有照命令行那一行 */
+export function levelFor(f: McpFile, who: CallerId, via: 'mcp' | 'cli'): McpLevel {
+  const c = who === CLI_CALLER ? undefined : f.clients[who]
+  if (c) return c.level
+  return via === 'cli' ? (f.cli?.level ?? 'read') : 'read'
 }
 
 const stateFile = (userData: string) => join(userData, 'mcp.json')
@@ -50,9 +66,9 @@ export function readMcpFile(userData: string): McpFile {
   const clients: McpFile['clients'] = {}
   for (const id of MCP_CLIENTS) {
     const c = v.clients?.[id]
-    if (c && typeof c.key === 'string' && c.key.length >= 32) clients[id] = { key: c.key, level: 'read', at: typeof c.at === 'number' ? c.at : 0 }
+    if (c && typeof c.key === 'string' && c.key.length >= 32) clients[id] = { key: c.key, level: levelOf(c.level), at: typeof c.at === 'number' ? c.at : 0 }
   }
-  return { on: v.on === true, clients }
+  return { on: v.on === true, clients, ...(v.cli ? { cli: { level: levelOf(v.cli.level) } } : {}) }
 }
 
 /** 写 mcp.json：先写临时文件再换名，权限 600（钥匙在里面） */
@@ -95,7 +111,7 @@ export function appendCall(userData: string, c: McpCall): void {
 }
 
 /** 最近 days 天的记录，新的在前；读不出的行跳过（写到一半断电的那一行） */
-export function readCalls(userData: string, o: { since: number; client?: McpClientId | null; limit?: number }): McpCall[] {
+export function readCalls(userData: string, o: { since: number; client?: CallerId | null; limit?: number }): McpCall[] {
   let files: string[]
   try {
     files = readdirSync(callsDir(userData)).filter((f) => /^\d{4}-\d{2}\.jsonl$/.test(f))

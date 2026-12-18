@@ -1,7 +1,7 @@
 {
   "name": "@cn/notes",
   "productName": "Canvas Notes",
-  "version": "0.5.28",
+  "version": "0.5.29",
   "private": true,
   "main": "out/main/index.js",
   "scripts": {
@@ -13,6 +13,8 @@
   },
   "devDependencies": {
     "@babel/parser": "7.29.14",
+    "@cn/agent-access": "workspace:*",
+    "@cn/tasks-vault": "workspace:*",
     "@cn/ai-chat": "workspace:*",
     "@cn/ai-engines": "workspace:*",
     "@cn/atomic": "workspace:*",

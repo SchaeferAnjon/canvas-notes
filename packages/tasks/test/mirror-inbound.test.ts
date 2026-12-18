@@ -20,6 +20,8 @@ import {
   withUserNotes,
 } from '../src/mirror'
 import { claimLines } from '../src/rem-import'
+import { parseTaskLine } from '../src/line'
+import { trashBlock } from '../src/trash'
 
 const NOTE = (path: string, line: number) => `canvas-notes://open?file=${encodeURIComponent(path)}&line=${line}`
 const INBOX = '收件箱/待办.md'
@@ -79,6 +81,12 @@ function sync(w: World, mac: Mac, now = T0 + 120_000, remindAll = false) {
   const p = planMirror({ tasks: sources(w.text), items: w.items, base: mac.base, now, noteUrl: NOTE, remindAll, today: TODAY })
   let n = 0
   w.text = applyWriteBacks(w.text, p.writeBack, TODAY, () => `nx${n++}abc`.slice(0, 6)).text
+  // 提醒事项里删了（主进程连「最近删除」一起写）
+  for (const t of p.writeBack) {
+    if (t.op !== 'trash') continue
+    const at = w.text.split('\n').findIndex((l) => parseTaskLine(l)?.id === t.id)
+    if (at >= 0) w.text = trashBlock(w.text, at, { path: INBOX, at: '2026-11-24T10:00:00', by: 'reminders', device: 'MacBook' }).text
+  }
   for (const u of p.update) w.items = w.items.map((x) => (x.rid === u.rid ? patchItem(x, u.patch, now) : x))
   const gone = new Set(p.remove.map((r) => r.rid))
   w.items = w.items.filter((x) => !gone.has(x.rid))
@@ -118,11 +126,15 @@ describe('写成库里的一行（照导入的写法）', () => {
 })
 
 describe('🆔 照那一条算（两台 Mac 算出来一样）', () => {
-  it('六个小写字母或数字；同一条每次一样；建立时间、标题、到期、备注不同就不同', () => {
-    const a = claimId(rem())
+  it('六个小写字母或数字；照外部编号算（几台设备一样），取不到用建立时间；不看标题、到期、备注（Siri 加完马上改名还是同一个）', () => {
+    const a = claimId(rem({ external: 'EXT-1' }))
     expect(a).toMatch(/^[a-z0-9]{6}$/)
-    expect(claimId(rem({ rid: 'another-mac-rid' }))).toBe(a)
-    expect(new Set([a, claimId(rem({ created: T0 + 1 })), claimId(rem({ title: '买面包' })), claimId(rem({ due: '2026-11-25' })), claimId(rem({ notes: '两盒' }))]).size).toBe(5)
+    expect(claimId(rem({ external: 'EXT-1', rid: 'another-mac-rid', created: T0 + 5 }))).toBe(a)
+    expect(claimId(rem({ external: 'EXT-1', title: '买面包', due: '2026-11-25', notes: '两盒' }))).toBe(a)
+    expect(claimId(rem({ external: 'EXT-2' }))).not.toBe(a)
+    const c = claimId(rem())
+    expect(claimId(rem({ title: '买面包', rid: 'x' }))).toBe(c)
+    expect(claimId(rem({ created: T0 + 1 }))).not.toBe(c)
   })
   it('没有建立时间的拿 rid 算（不会把两条同名的算成一条）', () => {
     expect(claimId(rem({ created: 0, rid: 'x1' }))).not.toBe(claimId(rem({ created: 0, rid: 'x2' })))
@@ -196,26 +208,22 @@ describe('认领以后照两边同步', () => {
     expect(w.items).toEqual([])
     expect(mac.base[id]).toBeUndefined()
   })
-  it('在提醒事项里删掉（没有 🔔 的）：库里那一行原样留着，不提示、不再镜像', () => {
-    const w = world([rem()])
-    const mac: Mac = { base: {} }
-    sync(w, mac)
-    const before = w.text
-    w.items = []
-    const p = sync(w, mac)
-    expect(w.text).toBe(before)
-    expect(p.notices).toEqual([])
-    expect(p.create).toEqual([])
-    expect(Object.keys(mac.base)).toEqual([])
-  })
-  it('带闹钟的在提醒事项里删掉：和镜像出去的一样只去掉 🔔、提示一次', () => {
-    const w = world([rem({ due: '2026-11-25 15:00', alarms: [{ offset: 0 }] })])
-    const mac: Mac = { base: {} }
-    sync(w, mac)
-    w.items = []
-    const p = sync(w, mac)
-    expect(p.notices.map((n) => n.kind)).toEqual(['deleted'])
-    expect(w.text).toMatch(/- \[ \] 买牛奶 📅 2026-11-25 15:00 🆔 [a-z0-9]{6}\n/)
+  it('在提醒事项里删掉（没有 🔔 的也一样）：隔一分钟两次都不在，库里那一行删掉，提示一次、不再镜像', () => {
+    for (const r of [rem(), rem({ due: '2026-11-25 15:00', alarms: [{ offset: 0 }] })]) {
+      const w = world([r])
+      const mac: Mac = { base: {} }
+      sync(w, mac)
+      const before = w.text
+      w.items = []
+      const p1 = sync(w, mac, T0 + 120_000)
+      expect(w.text).toBe(before)
+      expect(p1.notices).toEqual([])
+      const p2 = sync(w, mac, T0 + 200_000)
+      expect(p2.notices.map((n) => n.kind)).toEqual(['deleted'])
+      expect(w.text).toBe('# 待办\n\n- [ ] 交水电费 📅 2026-11-30\n')
+      expect(p2.create).toEqual([])
+      expect(Object.keys(mac.base)).toEqual([])
+    }
   })
 })
 

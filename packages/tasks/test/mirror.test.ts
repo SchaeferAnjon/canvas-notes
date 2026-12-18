@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { nextId } from '../src/recur'
+import { fixedId, withUserNotes } from '../src/mirror'
 import {
   alarmOf,
   applyWriteBacks,
@@ -66,7 +67,17 @@ describe('提醒事项里那一条长什么样（7-item）', () => {
       alarms: [{ offset: -3600 }],
       url: 'canvas-today://task/a1b2c3',
       notes: '来自《小论文计划》· 写作 · 子任务 0/4\ncanvas-notes://open?file=%E5%86%99%E4%BD%9C%2F%E5%B0%8F%E8%AE%BA%E6%96%87%E8%AE%A1%E5%88%92.md&line=8\ncanvas-today://task/a1b2c3',
+      rules: [],
     })
+  })
+  it('重复写成系统的规则（做完后的、没日子的不写）；子任务备注第一行写「属于：父任务」', () => {
+    expect(mirrorFields(src({ repeat: '每天' }), NOTE).rules).toEqual([{ freq: 'daily', interval: 1 }])
+    expect(mirrorFields(src({ repeat: '每周一、五' }), NOTE).rules).toEqual([{ freq: 'weekly', interval: 1, days: [{ day: 2, week: 0 }, { day: 6, week: 0 }] }])
+    expect(mirrorFields(src({ repeat: '每3天（做完后）' }), NOTE).rules).toEqual([])
+    expect(mirrorFields(src({ repeat: '每天', date: null }), NOTE).rules).toEqual([])
+    const sub = mirrorFields(src({ isSub: true, parent: '准备组会' }), NOTE)
+    expect(sub.notes.split('\n')[0]).toBe('属于：准备组会')
+    expect(withUserNotes('我自己写的\n' + sub.notes, mirrorFields(src(), NOTE).notes)).toBe('我自己写的\n' + mirrorFields(src(), NOTE).notes)
   })
   it('没有子任务不写「子任务」；根目录的笔记不写文件夹；几层文件夹用 › 连', () => {
     expect(mirrorFields(src(), NOTE).notes.split('\n')[0]).toBe('来自《小论文计划》· 写作')
@@ -116,7 +127,7 @@ describe('提醒事项里那一条长什么样（7-item）', () => {
 })
 
 describe('同步：我们这边新建、改、勾掉、删掉都同步过去', () => {
-  it('新的带提醒的待办：在提醒事项里建一条；没有 🆔 的先给它一个（不建）；子任务、没日子、提醒认不出的不镜像', () => {
+  it('新的带提醒的待办：在提醒事项里建一条；没有 🆔 的先给它一个固定的（不建）；子任务自己有提醒的也建；没日子、提醒认不出的不镜像', () => {
     const a = src()
     const noId = src({ id: null, title: '买票' })
     const sub = src({ id: 'sub001', isSub: true })
@@ -124,8 +135,11 @@ describe('同步：我们这边新建、改、勾掉、删掉都同步过去', (
     const bad = src({ id: 'bad001', remind: '看情况' })
     const noRemind = src({ id: 'nor001', remind: null })
     const p = plan([a, noId, sub, noDate, bad, noRemind], [], {})
-    expect(p.create).toEqual([{ id: 'a1b2c3', fields: mirrorFields(a, NOTE) }])
-    expect(p.writeBack).toEqual([{ op: 'assignId', path: noId.path, line: noId.line, title: '买票' }])
+    expect(p.create).toEqual([
+      { id: 'a1b2c3', fields: mirrorFields(a, NOTE) },
+      { id: 'sub001', fields: mirrorFields(sub, NOTE) },
+    ])
+    expect(p.writeBack).toEqual([{ op: 'assignId', path: noId.path, line: noId.line, title: '买票', id: fixedId(noId.path, '买票', noId.date) }])
     expect(p.update).toEqual([])
     expect(p.remove).toEqual([])
   })
@@ -162,10 +176,12 @@ describe('同步：我们这边新建、改、勾掉、删掉都同步过去', (
     expect(p.remove).toEqual([{ id: 'a1b2c3', rid: 'r-a1b2c3' }])
     expect(p.base.get('a1b2c3')).toBeNull()
   })
-  it('库里去掉了 🔔（或成了子任务）：提醒事项里删掉那一条，以后本机也不响', () => {
+  it('库里去掉了 🔔：提醒事项里删掉那一条，以后本机也不响；成了子任务、自己还有 🔔：接着镜像，备注写属于哪条', () => {
     const was = src()
     expect(plan([src({ remind: null })], [item(was)], { a1b2c3: base(was) }).remove).toEqual([{ id: 'a1b2c3', rid: 'r-a1b2c3' }])
-    expect(plan([src({ isSub: true })], [item(was)], { a1b2c3: base(was) }).remove).toEqual([{ id: 'a1b2c3', rid: 'r-a1b2c3' }])
+    const sub = plan([src({ isSub: true, parent: '写论文' })], [item(was)], { a1b2c3: base(was) })
+    expect(sub.remove).toEqual([])
+    expect(sub.update[0]!.patch.notes!.split('\n')[0]).toBe('属于：写论文')
   })
   it('镜像过的去掉了 📅：那一条留着、不带到期和闹钟（不当成去掉提醒）', () => {
     const was = src()
@@ -221,13 +237,26 @@ describe('同步：在提醒事项里勾掉、改时间、改标题写回库里�
     const p = plan([s], [item(s, { title: '新名字', completed: true, completedAt: '2026-11-23T08:00', modified: T0 + 90_000 })], { a1b2c3: base(s) })
     expect(p.writeBack.map((w) => w.op)).toEqual(['title', 'tick'])
   })
-  it('在提醒事项里删掉那条：库里这一条不删，只去掉 🔔，提示一次', () => {
+  it('在提醒事项里删掉那条：头一次不见先记下，隔一分钟还不在才删库里那一行（进最近删除），提示一次', () => {
     const s = src()
-    const p = plan([s], [], { a1b2c3: base(s) })
-    expect(p.writeBack).toEqual([{ op: 'unremind', id: 'a1b2c3', path: s.path, line: s.line, title: '交论文初稿' }])
-    expect(p.notices).toEqual([{ kind: 'deleted', id: 'a1b2c3', title: '交论文初稿' }])
-    expect(p.base.get('a1b2c3')).toBeNull()
-    expect(p.mirrored).toEqual([])
+    const p1 = plan([s], [], { a1b2c3: base(s) })
+    expect(p1.writeBack).toEqual([])
+    expect(p1.notices).toEqual([])
+    const b1 = p1.base.get('a1b2c3')!
+    expect(b1.missing).toBe(T0 + 120_000)
+    expect(p1.mirrored).toEqual(['a1b2c3'])
+    // 不到一分钟：还等
+    expect(plan([s], [], { a1b2c3: b1 }, T0 + 150_000).writeBack).toEqual([])
+    // 又出现了（iCloud 晚到）：照常同步，不删
+    const back = plan([s], [item(s)], { a1b2c3: b1 }, T0 + 150_000)
+    expect(back.writeBack).toEqual([])
+    expect(back.base.get('a1b2c3')!.missing).toBeUndefined()
+    // 隔一分钟两次都不在：删
+    const p2 = plan([s], [], { a1b2c3: b1 }, T0 + 180_000)
+    expect(p2.writeBack).toEqual([{ op: 'trash', id: 'a1b2c3', path: s.path, line: s.line, title: '交论文初稿' }])
+    expect(p2.notices).toEqual([{ kind: 'deleted', id: 'a1b2c3', title: '交论文初稿' }])
+    expect(p2.base.get('a1b2c3')).toBeNull()
+    expect(p2.mirrored).toEqual([])
   })
   it('删掉的是已经勾掉的那条（提醒事项里清掉做完的）：库里什么都不改', () => {
     const d = src({ done: true })
@@ -278,6 +307,8 @@ describe('两台设备各镜像出一份：靠 🆔 认出、留先建的', () =
     const other = item(s, { rid: 'r-other', created: T0 + 1_000 })
     const p = plan([s], [mine, other], { a1b2c3: base(s, { rid: 'r-mine' }) })
     expect(p.remove).toEqual([{ id: 'a1b2c3', rid: 'r-mine' }])
+    // 另一台记着的是 r-other：删的也是 r-mine（两台删同一条，收敛）
+    expect(plan([s], [mine, other], { a1b2c3: base(s, { rid: 'r-other' }) }).remove).toEqual([{ id: 'a1b2c3', rid: 'r-mine' }])
     expect(p.base.get('a1b2c3')!.rid).toBe('r-other')
     expect(p.create).toEqual([])
   })
@@ -390,9 +421,9 @@ describe('提醒所有带钟点的待办（remindAll，默认开）', () => {
     expect(run([src()], [], {}).create[0]!.fields.alarms).toEqual([{ offset: -3600 }])
     expect(run([bare({ time: null })], [], {}).create).toEqual([])
     const p = run([bare({ id: null })], [], {})
-    expect(p.writeBack).toEqual([{ op: 'assignId', path: '写作/小论文计划.md', line: 7, title: '交论文初稿' }])
+    expect(p.writeBack).toEqual([{ op: 'assignId', path: '写作/小论文计划.md', line: 7, title: '交论文初稿', id: fixedId('写作/小论文计划.md', '交论文初稿', '2026-11-23') }])
     const out = applyWriteBacks('# 计划\n\n- [ ] 交论文初稿 📅 2026-11-23 15:00\n', [{ ...p.writeBack[0]!, line: 2 } as never], '2026-11-23', () => 'n1')
-    expect(out.text).toBe('# 计划\n\n- [ ] 交论文初稿 📅 2026-11-23 15:00 🆔 n1\n')
+    expect(out.text).toBe(`# 计划\n\n- [ ] 交论文初稿 📅 2026-11-23 15:00 🆔 ${fixedId('写作/小论文计划.md', '交论文初稿', '2026-11-23')}\n`)
   })
   it('没 🔔 的只新镜像今天和以后的（多年前没勾的不塞进提醒事项）；写了 🔔 的不限', () => {
     expect(run([bare({ date: '2026-11-22' })], [], {}).create).toEqual([])
@@ -406,16 +437,16 @@ describe('提醒所有带钟点的待办（remindAll，默认开）', () => {
     expect(p.remove).toEqual([{ id: 'a1b2c3', rid: 'r-a1b2c3' }])
     expect(p.mirrored).toEqual(['c1'])
   })
-  it('没 🔔 的在提醒事项里删掉了：库里不改（没有 🔔 可去）、记 off、不再建、本机也不响（算在 mirrored 里）', () => {
+  it('没 🔔 的在提醒事项里删掉了：和写了 🔔 的一样，隔一分钟两次都不在就删库里那一行', () => {
     const a = bare()
     const aFull = { ...a, remind: '准时' }
-    const p = run([a], [], { a1b2c3: base(aFull) })
-    expect(p.writeBack).toEqual([])
-    expect(p.notices).toEqual([])
+    const p = run([a], [], { a1b2c3: base(aFull, { missing: NOW - 60_000 }) })
+    expect(p.writeBack).toEqual([{ op: 'trash', id: 'a1b2c3', path: a.path, line: a.line, title: a.title }])
     expect(p.create).toEqual([])
-    const off = p.base.get('a1b2c3')!
-    expect(off.off).toBe(true)
-    expect(p.mirrored).toEqual(['a1b2c3'])
+  })
+  it('12-18 以前记下的 off（没 🔔 的在提醒事项里删了）照旧：不再建、本机也不响（算在 mirrored 里）', () => {
+    const a = bare()
+    const off: MirrorBase = { ...base({ ...a, remind: '准时' }), rid: '', off: true }
     // 下一次同步：还是不建
     const p2 = run([a], [], { a1b2c3: off })
     expect(p2.create).toEqual([])
@@ -438,7 +469,7 @@ describe('提醒所有带钟点的待办（remindAll，默认开）', () => {
       offs['o' + i] = { ...base({ ...t, remind: '准时' }), rid: '', off: true }
     }
     const c = src({ id: 'c1' })
-    const p = run([...tasks, c], [], { ...offs, c1: base(c) })
+    const p = run([...tasks, c], [], { ...offs, c1: base(c, { missing: NOW - 60_000 }) })
     expect(p.notices).toEqual([{ kind: 'deleted', id: 'c1', title: '交论文初稿' }])
     expect(p.create).toEqual([])
   })

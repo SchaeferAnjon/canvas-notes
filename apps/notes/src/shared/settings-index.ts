@@ -46,7 +46,7 @@ export const SETTINGS_PAGES: SettingsPageInfo[] = [
   // 个性化（task-9pkxa 方向 A）：自定义指令、软件自带的提示词、记忆、文件夹指令一页管齐，都存在库里
   { id: 'personal', name: '个性化', icon: 'account', sec: 'AI', desc: '自定义指令、提示词和记忆' },
   // 对外接口（task-av5t8，方案 46-对外开放MCP）：这台 Mac 上别的 AI 经 MCP 连进来
-  { id: 'mcp', name: '对外接口', icon: 'arrow-swap', sec: 'AI', desc: '允许本机其他 AI 搜索、读取笔记，并在画布笔记中打开' },
+  { id: 'mcp', name: '对外接口', icon: 'arrow-swap', sec: 'AI', desc: '允许本机其他 AI 读取笔记、管理待办和日程' },
   { id: 'dream', name: '梦游', icon: 'wand', sec: 'AI', desc: '空闲时整理库' },
   { id: 'auto', name: '自动化', icon: 'symbol-event', sec: 'AI', desc: '定时或按条件运行的规则' },
   // 选中小条（task-26nz7）：网页、PDF、HTML 里选了字弹出的那一条
@@ -274,6 +274,7 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
   { id: 'folderAdd', pg: 'personal', grp: '文件夹指令', label: '添加文件夹指令', desc: '也可以在文件树里右键文件夹 ›「文件夹指令…」', kw: '文件夹指令 添加 选择文件夹' },
   // ---------- 对外接口（task-av5t8）：放在软件家族后面，搜「ParaRead」「家族」时家族那页排前面 ----------
   { id: 'mcpOn', pg: 'mcp', grp: '开关', label: '允许其他 AI 连接', desc: '仅限本机程序，不开放网络端口', kw: 'MCP 对外接口 Claude Code Codex 连接 接口 外部 AI' },
+  { id: 'mcpCli', pg: 'mcp', grp: '开关', label: '命令行工具', desc: 'canvas-today：在终端里读写待办和日程', kw: 'canvas-today CLI 命令行 终端 terminal skill 用法说明' },
   { id: 'mcp-claude-code', pg: 'mcp', grp: 'AI 应用', label: 'Claude Code', kw: 'MCP 装上 claude mcp add 配置' },
   { id: 'mcp-claude-desktop', pg: 'mcp', grp: 'AI 应用', label: 'Claude 桌面版', kw: 'MCP Claude Desktop 拷贝配置 claude_desktop_config' },
   { id: 'mcp-codex', pg: 'mcp', grp: 'AI 应用', label: 'Codex', kw: 'MCP 装上 codex mcp add 配置' },

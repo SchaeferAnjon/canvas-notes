@@ -7,11 +7,11 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, wri
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { configSnippet, installedKey, install, jsonInstall, tomlWith, tomlWithout, uninstall } from '../src/mcp/install'
+import { configSnippet, installedKey, install, jsonInstall, tomlWith, tomlWithout, uninstall } from '@cn/agent-access/install'
 import { dirSource, findSection, outlineOf, READ_LIMIT } from '../src/mcp/notes'
-import { appendCall, briefArgs, clientOfKey, newKey, readCalls, readMcpFile, socketPath, vaultsOf, writeMcpFile } from '../src/mcp/store'
+import { appendCall, briefArgs, clientOfKey, newKey, readCalls, readMcpFile, socketPath, vaultsOf, writeMcpFile } from '@cn/agent-access/store'
 import { NOTE_NOTICE, runTool, TOOL_DEFS, type ToolHost } from '../src/mcp/tools'
-import { callWire, notListening, serveWire } from '../src/mcp/wire'
+import { callWire, notListening, serveWire } from '@cn/agent-access/wire'
 
 let root = ''
 let vault = ''
@@ -178,15 +178,23 @@ describe('list_recent、list_tasks、list_vaults、open_note', () => {
     expect(notes.find((n) => n.path === '旅行/36-Travel-MOC.md')).toMatchObject({ by: 'you', message: '样本' })
   })
 
-  it('list_tasks：今天、这周、过期、全部；做完的默认不列；行号从 1 数', async () => {
-    const week = await run('list_tasks', {})
-    expect(week.structured).toMatchObject({ today: '2026-11-23', overdue: 1 })
-    expect((week.structured!.tasks as { text: string; line: number; path: string }[]).map((t) => [t.text, t.line])).toEqual([['订海德堡的车票', 5]])
+  // task-4wcw1：和画布今日、命令 canvas-today 同一份（@cn/tasks-vault listItems），返回 items（title、note、line）；原来的参数照旧认
+  it('list_tasks：今天、这周、过期、全部；做完的默认不列；行号从 1 数；原来的参数照旧认', async () => {
+    type Item = { title: string; line: number; note: string; date?: string }
+    const items = (r: Awaited<ReturnType<typeof run>>) => r.structured!.items as Item[]
+    const week = await run('list_tasks', { range: 'week' })
+    expect(week.structured).toMatchObject({ ok: true, today: '2026-11-23', source: 'note' })
+    expect(items(week).map((t) => [t.title, t.line, t.note])).toEqual([['订海德堡的车票', 5, '旅行/海德堡.md']])
     const over = await run('list_tasks', { range: 'overdue' })
-    expect((over.structured!.tasks as { text: string }[]).map((t) => t.text)).toEqual(['交 EML 作业'])
+    expect(items(over).map((t) => t.title)).toEqual(['交 EML 作业'])
+    // 不写 range 是今天（含逾期），和画布今日一样
+    expect(items(await run('list_tasks', {})).map((t) => t.title)).toEqual(['交 EML 作业'])
     const all = await run('list_tasks', { range: 'all', include_done: true })
-    expect((all.structured!.tasks as { text: string }[]).map((t) => t.text)).toEqual(['查天气', '交 EML 作业', '订海德堡的车票', '没写日子的一条'])
-    expect((await run('list_tasks', { range: 'tomorrow' })).isError).toBe(true)
+    expect(items(all).map((t) => t.title)).toEqual(['查天气', '交 EML 作业', '订海德堡的车票', '没写日子的一条'])
+    expect(items(await run('list_tasks', { range: 'all', folder: '旅行', limit: 2 })).length).toBe(2)
+    expect((await run('list_tasks', { range: 'someday' })).isError).toBe(true)
+    // 说明里写时间的样子和真的一样（⏰ 不是时间，规格第 1 节）
+    expect(TOOL_DEFS.find((t) => t.name === 'list_tasks')!.description).not.toContain('⏰')
   })
 
   it('list_vaults：开过的库、哪个开着、软件开没开', async () => {

@@ -22,7 +22,13 @@ export const JUST_MS = 2000
 export const stillListed = (t: { done: boolean; cancelled: boolean; key: string }, just?: ReadonlySet<string>) => (!t.done && !t.cancelled) || (t.done && !!just?.has(t.key))
 
 const collator = new Intl.Collator('zh-Hans-CN', { numeric: true })
-const byPlace = (a: Place, b: Place) => a.path.localeCompare(b.path) || a.line - b.line
+
+/**
+ * 两条同一时间、在不同笔记里的待办谁在前：照路径，排序规则定死英文，不跟这台 Mac 的系统语言走
+ * （不写语言时中文系统「收件箱」排在「写作」前、英文系统反过来，「明天」只露两条时露哪条就看机器；iPhone、iPad 的 TodoKit.lc 也是英文）
+ */
+export const comparePath = (a: string, b: string) => a.localeCompare(b, 'en')
+export const byPlace = (a: Place, b: Place) => comparePath(a.path, b.path) || a.line - b.line
 
 /** 没做完的先后：有日子的照日子、钟点在前，没写日子的在后，再照文件里的先后 */
 export const byWhenThenNone = <T extends Place & { date: string | null; time: string | null }>(a: T, b: T) =>

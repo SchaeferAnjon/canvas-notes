@@ -217,9 +217,10 @@ export type Frame =
   | { t: 'error'; i: number; message: string }
   /**
    * omni：Mac 右栏现在开没开全能模式（手机默认跟它）；full：这台设备能不能用全能模式（Mac 设置里能单独关）；
-   * no：这台设备现在要全能模式会被挡在哪一道（没挡不带；和真问时同一个判断）。旧的 Mac 三样都不带（手机写「Mac 上的画布笔记太旧」）
+   * no：这台设备现在要全能模式会被挡在哪一道（没挡不带；和真问时同一个判断）。旧的 Mac 三样都不带（手机写「Mac 上的画布笔记太旧」）。
+   * lib：这台 Mac 替手机跑的整个库的命令（命令名，lib.ts 的 LIB_CMDS，task-y4jsc）；旧的 Mac 不带，手机上这几条变灰写「Mac 上的画布笔记版本过旧」
    */
-  | { t: 'hello'; i: number; mac: string; engine: string; label: string; vault: boolean; note: string; omni?: boolean; full?: boolean; no?: FullNo }
+  | { t: 'hello'; i: number; mac: string; engine: string; label: string; vault: boolean; note: string; omni?: boolean; full?: boolean; no?: FullNo; lib?: string[] }
   /**
    * 后台子 Agent（task-wejy8，字段照共通文件 @cn/ai-engines/shared 的 SubAgent：id、name、startedAt、endedAt?、step?、status run|ok|err|cut、
    * result?{label,paths?}）。答一问时清单变了就发一帧（这台设备的全部）；POST /v1/agents 的回话也是这一帧，另带：

@@ -11,7 +11,8 @@
  * 搜索、梦游、监听都不当笔记），Git 由 packages/git 写进 .git/info/exclude 的 TEMP_GLOB 忽略。
  * 崩溃留下的临时文件下次打开库时 sweepTemps 挪进 `.canvas-notes/回收/`，不直接删。
  */
-import { accessSync, chmodSync, closeSync, constants, copyFileSync, fchmodSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, realpathSync, renameSync, statSync, type Stats, unlinkSync, utimesSync, writeSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { accessSync, chmodSync, closeSync, constants, copyFileSync, fchmodSync, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmdirSync, statSync, type Stats, unlinkSync, utimesSync, writeFileSync, writeSync } from 'node:fs'
 import { access, chmod, copyFile, link, lstat, mkdir, open, readdir, readFile, realpath, rename, stat, unlink, utimes } from 'node:fs/promises'
 import { basename, dirname, join, relative, sep } from 'node:path'
 
@@ -110,6 +111,26 @@ export async function readStamped(path: string): Promise<{ bytes: Buffer; stamp:
   }
 }
 
+/** readStamped 的同步版 */
+export function readStampedSync(path: string): { bytes: Buffer; stamp: FileStamp } | null {
+  let fd: number
+  try {
+    fd = openSync(path, 'r')
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null
+    throw e
+  }
+  try {
+    const st = fstatSync(fd)
+    return { bytes: readFileSync(fd), stamp: stampOf(st) }
+  } finally {
+    closeSync(fd)
+  }
+}
+
+/** 撞上别处同时在写（盘上的不是读时那一份，或等不到锁）：读改写的人重读再来 */
+export const isWriteClash = (e: unknown): boolean => e instanceof ChangedOutsideError || e instanceof LockTimeoutError
+
 const isENOENT = (e: unknown) => (e as NodeJS.ErrnoException).code === 'ENOENT'
 /** 文件夹 fsync 在有的文件系统（网络盘、exFAT）上不支持：只有这几种报错可以不管，文件本身已经 fsync 过 */
 const DIR_SYNC_UNSUPPORTED = new Set(['EINVAL', 'ENOTSUP', 'EISDIR', 'EPERM', 'EBADF'])
@@ -202,14 +223,137 @@ function keepBirthSync(tmp: string, cur: Stats) {
   utimesSync(tmp, now, now)
 }
 
+// ---------- 写文件的短锁（task-d0gjb） ----------
+/**
+ * 「再比一眼」和「改名」之间要锁住：不锁时两个程序（画布笔记、画布今日、命令 canvas-today）同时读到同一份，各比一眼都没变，
+ * 先后改名，先换上去的那一份被后一份盖掉，悄悄丢一条（实测两个程序连着各加 200 条丢 26 到 43 条）。
+ * 锁是一个文件夹 `<锁目录>/<路径的哈希>`（mkdir 本身是原子的「有了就失败」），里面一个 owner 文件写着进程号；
+ * 拿不到每 5 毫秒再试，最多 2 秒；超过 5 秒的锁当残留，核对写它的进程已经不在了才清。锁目录不放进库（应用启动时 setLockDir，
+ * 用画布笔记的设置目录 locks/，几个程序共用一处）；没设锁目录时不锁（只有一个程序写的地方，比如单元测试）
+ */
+let lockDir: string | null = process.env.CN_LOCK_DIR || null
+const LOCK_RETRY_MS = 5
+const LOCK_WAIT_MS = 2_000
+const LOCK_STALE_MS = 5_000
+
+/** 写文件的锁放哪（null：不锁）。应用启动时设；环境变量 CN_LOCK_DIR 给了的话是默认值 */
+export function setLockDir(dir: string | null): void {
+  lockDir = dir
+}
+export const getLockDir = (): string | null => lockDir
+
+/** 等了 2 秒还拿不到锁：什么都没写（临时文件已拿掉），调用的人照「外面改过」重试或报错 */
+export class LockTimeoutError extends Error {
+  readonly code = 'ELOCKED'
+  readonly path: string
+  constructor(path: string) {
+    super(`等不到写文件的锁：${path}`)
+    this.path = path
+  }
+}
+
+const lockPathOf = (dir: string, target: string) => join(dir, createHash('sha1').update(target).digest('hex'))
+
+/** 这把锁是不是残留：放了超过 5 秒，并且写它的进程已经不在（读不到进程号也算） */
+function staleLock(p: string): boolean {
+  let st: Stats
+  try {
+    st = statSync(p)
+  } catch (e) {
+    if (isENOENT(e)) return false
+    throw e
+  }
+  if (Date.now() - st.mtimeMs < LOCK_STALE_MS) return false
+  let pid = NaN
+  try {
+    pid = Number(readFileSync(join(p, 'owner'), 'utf8').split(' ')[0])
+  } catch (e) {
+    if (!isENOENT(e)) throw e
+  }
+  return !(Number.isInteger(pid) && pid > 0 && processAlive(pid))
+}
+
+function dropLock(p: string) {
+  try {
+    unlinkSync(join(p, 'owner'))
+  } catch (e) {
+    if (!isENOENT(e)) throw e
+  }
+  try {
+    rmdirSync(p)
+  } catch (e) {
+    if (!isENOENT(e)) throw e
+  }
+}
+
+/** 试一次拿锁：拿到了返回 true；有人拿着返回 false（残留的先清掉再试） */
+function tryLock(p: string): boolean {
+  try {
+    mkdirSync(p)
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code
+    if (code === 'ENOENT') {
+      mkdirSync(dirname(p), { recursive: true })
+      return tryLock(p)
+    }
+    if (code !== 'EEXIST') throw e
+    if (!staleLock(p)) return false
+    dropLock(p)
+    return tryLock(p)
+  }
+  writeFileSync(join(p, 'owner'), `${process.pid} ${new Date().toISOString()}\n`)
+  return true
+}
+
+async function withLock<T>(target: string, f: () => Promise<T>): Promise<T> {
+  if (!lockDir) return f()
+  const p = lockPathOf(lockDir, target)
+  const until = Date.now() + LOCK_WAIT_MS
+  while (!tryLock(p)) {
+    if (Date.now() > until) throw new LockTimeoutError(target)
+    await new Promise((r) => setTimeout(r, LOCK_RETRY_MS))
+  }
+  try {
+    return await f()
+  } finally {
+    dropLock(p)
+  }
+}
+
+const sleepSync = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+
+function withLockSync<T>(target: string, f: () => T): T {
+  if (!lockDir) return f()
+  const p = lockPathOf(lockDir, target)
+  const until = Date.now() + LOCK_WAIT_MS
+  while (!tryLock(p)) {
+    if (Date.now() > until) throw new LockTimeoutError(target)
+    sleepSync(LOCK_RETRY_MS)
+  }
+  try {
+    return f()
+  } finally {
+    dropLock(p)
+  }
+}
+
 async function place(tmp: string, target: string, o: AtomicOptions) {
   if (o.expect !== undefined) {
-    const now = await stat(target).catch((e: unknown) => {
-      if (isENOENT(e)) return null
-      throw e
+    const want = o.expect
+    // 比一眼和改名之间锁住，别的程序这一会儿换不上去
+    return withLock(target, async () => {
+      const now = await stat(target).catch((e: unknown) => {
+        if (isENOENT(e)) return null
+        throw e
+      })
+      if (!sameStamp(now, want)) throw new ChangedOutsideError(target)
+      return placeUnchecked(tmp, target, o)
     })
-    if (!sameStamp(now, o.expect)) throw new ChangedOutsideError(target)
   }
+  return placeUnchecked(tmp, target, o)
+}
+
+async function placeUnchecked(tmp: string, target: string, o: AtomicOptions) {
   if (!o.exclusive) return rename(tmp, target)
   try {
     // link 是原子的「有了就失败」：两个程序同时建同一个名字，只有一个成功
@@ -224,14 +368,22 @@ async function place(tmp: string, target: string, o: AtomicOptions) {
 
 function placeSync(tmp: string, target: string, o: AtomicOptions) {
   if (o.expect !== undefined) {
-    let now: Stats | null = null
-    try {
-      now = statSync(target)
-    } catch (e) {
-      if (!isENOENT(e)) throw e
-    }
-    if (!sameStamp(now, o.expect)) throw new ChangedOutsideError(target)
+    const want = o.expect
+    return withLockSync(target, () => {
+      let now: Stats | null = null
+      try {
+        now = statSync(target)
+      } catch (e) {
+        if (!isENOENT(e)) throw e
+      }
+      if (!sameStamp(now, want)) throw new ChangedOutsideError(target)
+      placeUncheckedSync(tmp, target, o)
+    })
   }
+  placeUncheckedSync(tmp, target, o)
+}
+
+function placeUncheckedSync(tmp: string, target: string, o: AtomicOptions) {
   if (!o.exclusive) return renameSync(tmp, target)
   try {
     linkSync(tmp, target)

@@ -6,12 +6,14 @@
  *   只换这一节的几行，别的字一个不动。
  * - Claude 桌面版：这一批只认（配置里有没有、钥匙对不对），一键装（.mcpb）在下一批；界面上给「拷贝配置」。
  * - ParaRead、MeetCaption：接上时在设置目录 mcp-clients/<id>.json 写一份现成的接法（{ mcpServers: … }，权限 600），它们拉起 AI 时交过去。
+ * - 命令 canvas-today：~/.local/bin 里建一个链接指着软件带的那份，连同 Claude Code、Codex 的用法说明（SKILL.md）；移除时都拿掉。
  * 配置文件坏了（不是 JSON）照实报错，不覆盖。
  */
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmdirSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { MCP_SERVER_NAME, type McpClientId, type McpLaunch } from '../shared/mcp'
+import { SKILL_NAME, skillText } from './skill'
+import { MCP_SERVER_NAME, type McpClientId, type McpLaunch } from './types'
 
 export interface ConfigEnv {
   home: string
@@ -188,4 +190,64 @@ export function uninstall(id: McpClientId, e: ConfigEnv, userData: string) {
   else if (id === 'pararead' || id === 'meetcaption') {
     if (existsSync(p)) unlinkSync(p)
   } else jsonRemove(p)
+}
+
+// ---------- 命令 canvas-today（task-4wcw1 第 1、3 节） ----------
+
+/** 链接放哪：~/.local/bin/canvas-today */
+export const cliLinkPath = (e: ConfigEnv) => join(e.home, '.local', 'bin', 'canvas-today')
+
+/** 用法说明放哪：Claude Code 的 skills（设了 CLAUDE_CONFIG_DIR 时是那里的）、Codex 读的 ~/.agents/skills */
+export function skillPaths(e: ConfigEnv): { as: 'claude-code' | 'codex'; path: string }[] {
+  return [
+    { as: 'claude-code', path: join(e.claudeConfigDir ?? join(e.home, '.claude'), 'skills', SKILL_NAME, 'SKILL.md') },
+    { as: 'codex', path: join(e.home, '.agents', 'skills', SKILL_NAME, 'SKILL.md') },
+  ]
+}
+
+/** 链接现在指着哪（没有是 null；是个普通文件也算「别处」） */
+function linkTarget(p: string): string | null {
+  let st
+  try {
+    st = lstatSync(p)
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
+    throw err
+  }
+  return st.isSymbolicLink() ? readlinkSync(p) : p
+}
+
+/** 装没装：链接指着 source（这个软件带的那份）才算；指着别处的写出来 */
+export function cliState(e: ConfigEnv, source: string | null): { installed: boolean; path: string; elsewhere?: string } {
+  const path = cliLinkPath(e)
+  const t = linkTarget(path)
+  if (!t) return { installed: false, path }
+  if (source && t === source) return { installed: true, path }
+  // 两个软件都带一份：另一个软件装的也算装上了（同一份命令）
+  if (/\/Contents\/Resources\/bin\/canvas-today$/.test(t) && existsSync(t)) return { installed: true, path }
+  return { installed: false, path, elsewhere: t }
+}
+
+/** 装上：建链接（原来指着别的 canvas-today 的换掉；是别的普通文件不动、报错），写两份用法说明 */
+export function cliInstall(e: ConfigEnv, source: string): void {
+  const path = cliLinkPath(e)
+  const t = linkTarget(path)
+  if (t && t === path) throw new Error(`${path} already exists and is not a link; not touching it`)
+  mkdirSync(dirname(path), { recursive: true })
+  if (t) unlinkSync(path)
+  symlinkSync(source, path)
+  for (const s of skillPaths(e)) writeKeeping(s.path, skillText(s.as))
+}
+
+/** 移除：拿掉链接（只拿是链接的）和两份用法说明（只拿我们写的那个文件夹） */
+export function cliRemove(e: ConfigEnv): void {
+  const path = cliLinkPath(e)
+  const t = linkTarget(path)
+  if (t && t !== path) unlinkSync(path)
+  for (const s of skillPaths(e)) {
+    if (!existsSync(s.path)) continue
+    unlinkSync(s.path)
+    const dir = dirname(s.path)
+    if (!readdirSync(dir).length) rmdirSync(dir)
+  }
 }

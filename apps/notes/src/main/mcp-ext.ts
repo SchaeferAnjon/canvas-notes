@@ -1,5 +1,5 @@
 /**
- * 设置 › 对外接口的主进程这半（task-av5t8，方案 46-对外开放MCP 第一批）：
+ * 设置 › 对外接口的主进程这半（task-av5t8，方案 46-对外开放MCP 第一批；task-4wcw1 起设置页那半在 @cn/agent-access/settings，画布今日同一份）：
  * - 总开关开着时听本机 socket（设置目录里的 mcp.sock，权限 600），小程序 canvas-notes-mcp 把各家 AI 的调用交过来；
  *   关着时没有 socket 文件。按钥匙认是哪家（mcp.json），跑工具（mcp/tools.ts，用库的全文缓存和意思索引），记调用记录。
  * - 每家一行：Claude Code、Codex「装上」写进它们的 MCP 配置；Claude 桌面版、别的 AI「拷贝配置」；ParaRead、MeetCaption「接上」写一份接法。
@@ -11,12 +11,13 @@ import { app, type BrowserWindow, clipboard, ipcMain } from 'electron'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
-import { configEnv, configPath, configSnippet, install, installedKey, uninstall } from '../mcp/install'
+import { configEnv } from '@cn/agent-access/install'
+import { accessSettings, foundOf, registerAccessIpc } from '@cn/agent-access/settings'
+import { appendCall, briefArgs, clientOfKey, readMcpFile, socketPath, userDataDir } from '@cn/agent-access/store'
+import type { McpCall, McpClientId, McpLaunch } from '@cn/agent-access/types'
+import { serveWire, type WireRequest, type WireResult } from '@cn/agent-access/wire'
 import type { NoteSource } from '../mcp/notes'
-import { appendCall, briefArgs, clientOfKey, newKey, readCalls, readMcpFile, socketPath, userDataDir, writeMcpFile } from '../mcp/store'
 import { runTool, type ToolHost } from '../mcp/tools'
-import { serveWire, type WireRequest, type WireResult } from '../mcp/wire'
-import { MCP_CLIENTS, type McpCall, type McpClientId, type McpLaunch, type McpRow, type McpView } from '../shared/mcp'
 import type { MeaningHit, SearchStatus } from '../shared/search'
 import { findCli } from '@cn/ai-engines'
 import { E2E } from './test-mode'
@@ -36,7 +37,12 @@ export interface McpExtDeps {
   meaningStatus(): SearchStatus
   /** 软件家族装了哪些（ParaRead、MeetCaption 那两行） */
   familyInstalled(): Promise<Installed>
+  /** ~/.local/bin 在不在用户 shell 的 PATH 里（设置 › 对外接口「命令行工具」那一行） */
+  onPath(): boolean | null
 }
+
+/** 本软件带的那份 canvas-today：装好的软件里是 Resources/bin/canvas-today，开发时没有 */
+export const cliSource = (): string | null => (app.isPackaged ? join(process.resourcesPath, 'bin', 'canvas-today') : process.env.CN_CLI_SOURCE || null)
 
 const OFF = 'Canvas Notes’ connection for other AI apps is turned off. Ask the user to turn it on in Canvas Notes › Settings › External access (对外接口).'
 const BAD_KEY = 'Canvas Notes does not recognize this key (it was disconnected or replaced). Ask the user to install this app again in Canvas Notes › Settings › External access (对外接口).'
@@ -46,13 +52,6 @@ export function launchOf(userData: string): McpLaunch {
   const env: Record<string, string> = userData === userDataDir({}) ? {} : { CN_USER_DATA: userData }
   if (app.isPackaged) return { command: join(process.resourcesPath, 'bin', 'canvas-notes-mcp'), args: [], env }
   return { command: process.execPath, args: [join(__dirname, 'mcp-stdio.js')], env: { ELECTRON_RUN_AS_NODE: '1', ...env } }
-}
-
-/** 这家在不在这台 Mac 上（命令行、App）；测试模式只看临时家目录 */
-function appFound(name: string): boolean {
-  const home = homedir()
-  const roots = process.env.CN_CLI_HOME_ONLY === '1' ? [join(home, 'Applications')] : ['/Applications', join(home, 'Applications')]
-  return roots.some((r) => existsSync(join(r, name)))
 }
 
 export function setupMcpExt(d: McpExtDeps) {
@@ -131,106 +130,24 @@ export function setupMcpExt(d: McpExtDeps) {
     await w?.close()
   }
 
-  // ---------- 设置页 ----------
+  // ---------- 设置页（@cn/agent-access/settings，画布今日同一份） ----------
 
-  const env = () => configEnv()
-  const found = async (id: McpClientId, fam: Installed): Promise<{ found: boolean; version?: string }> => {
-    switch (id) {
-      case 'claude-code':
-        return { found: !!findCli('claude') }
-      case 'codex':
-        return { found: !!findCli('codex') }
-      case 'claude-desktop':
-        return { found: appFound('Claude.app') }
-      case 'pararead':
-      case 'meetcaption': {
-        const hit = fam[id]
-        return hit ? { found: true, version: hit.version ?? undefined } : { found: false }
-      }
-      case 'other':
-        return { found: true }
-    }
-  }
-
-  const view = async (): Promise<McpView> => {
-    const f = readMcpFile(userData)
-    const since = Date.now() - 7 * 86_400_000
-    const calls = readCalls(userData, { since })
-    const fam = await d.familyInstalled()
-    const rows: McpRow[] = []
-    for (const id of MCP_CLIENTS) {
-      const key = f.clients[id]?.key
-      const mine = calls.filter((c) => c.client === id)
-      const inConfig = installedKey(id, env(), userData)
-      rows.push({
-        id,
-        keyed: !!key,
-        installed: id === 'other' ? !!key : !!key && inConfig === key,
-        ...(await found(id, fam)),
-        ...(configPath(id, env(), userData) ? { configPath: configPath(id, env(), userData)! } : {}),
-        lastUsed: mine[0]?.at ?? null,
-        calls7: mine.length,
-      })
-    }
-    return { on: f.on, rows, calls7: calls.length, failed7: calls.filter((c) => !c.ok).length }
-  }
-
-  const needId = (id: unknown): McpClientId => {
-    if (typeof id !== 'string' || !(MCP_CLIENTS as readonly string[]).includes(id)) throw new Error('不认识这一家')
-    return id as McpClientId
-  }
-
-  ipcMain.handle('mcp:get', () => view())
-  ipcMain.handle('mcp:recheck', () => view())
-  ipcMain.handle('mcp:setOn', async (_e, on: unknown) => {
-    if (typeof on !== 'boolean') throw new Error('开关的参数不对')
-    writeMcpFile(userData, { ...readMcpFile(userData), on })
-    if (on) await start()
-    else await stop()
-    return view()
-  })
-  ipcMain.handle('mcp:install', async (_e, raw: unknown) => {
-    const id = needId(raw)
-    if (id === 'claude-desktop' || id === 'other') throw new Error('这一家用「拷贝配置」')
-    const f = readMcpFile(userData)
-    const key = newKey()
-    install(id, env(), userData, launchOf(userData), key)
-    writeMcpFile(userData, { ...f, clients: { ...f.clients, [id]: { key, level: 'read', at: Date.now() } } })
-    return view()
-  })
-  ipcMain.handle('mcp:remove', async (_e, raw: unknown) => {
-    const id = needId(raw)
-    uninstall(id, env(), userData)
-    const f = readMcpFile(userData)
-    const clients = { ...f.clients }
-    delete clients[id]
-    writeMcpFile(userData, { ...f, clients })
-    return view()
-  })
-  ipcMain.handle('mcp:copyConfig', async (_e, raw: unknown) => {
-    const id = needId(raw)
-    const f = readMcpFile(userData)
-    let key = f.clients[id]?.key
-    if (!key) {
-      key = newKey()
-      writeMcpFile(userData, { ...f, clients: { ...f.clients, [id]: { key, level: 'read', at: Date.now() } } })
-    }
-    const text = configSnippet(launchOf(userData), key)
-    if (E2E) (globalThis as unknown as { cnScreen?: string[] }).cnScreen?.push(`拷贝配置 ${id}`)
+  const found = foundOf({ findCli: (id) => findCli(id), family: d.familyInstalled, home: homedir(), homeOnly: process.env.CN_CLI_HOME_ONLY === '1' })
+  const copy = (text: string, what: string) => {
+    if (E2E) (globalThis as unknown as { cnScreen?: string[] }).cnScreen?.push(what)
     else clipboard.writeText(text)
-    return text
+  }
+  const settings = accessSettings({
+    dir: userData,
+    env: () => configEnv(),
+    launch: () => launchOf(userData),
+    found,
+    cliSource,
+    onPath: d.onPath,
+    copy: (text, id) => copy(text, `拷贝配置 ${id}`),
+    onSwitch: (on) => (on ? start() : stop()),
   })
-  ipcMain.handle('mcp:copyText', (_e, text: unknown) => {
-    if (typeof text !== 'string' || text.length > 4000) throw new Error('参数不对')
-    if (E2E) (globalThis as unknown as { cnScreen?: string[] }).cnScreen?.push(`拷贝 ${text}`)
-    else clipboard.writeText(text)
-  })
-  ipcMain.handle('mcp:calls', (_e, q: unknown) => {
-    const o = (q ?? {}) as { days?: unknown; client?: unknown }
-    const days = typeof o.days === 'number' && o.days > 0 && o.days <= 366 ? o.days : 7
-    const client = o.client === undefined ? undefined : o.client === null ? null : needId(o.client)
-    return readCalls(userData, { since: Date.now() - days * 86_400_000, client, limit: 500 })
-  })
+  registerAccessIpc(ipcMain, settings, (text) => copy(text, `拷贝 ${text}`))
 
   app.on('will-quit', () => void stop())
 

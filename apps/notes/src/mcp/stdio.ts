@@ -8,6 +8,9 @@
  * 2. 连不上（画布笔记没开着）：读设置目录里的 mcp.json 认钥匙、看总开关，读的工具直接读库里的文件、自己记一行；
  *    open_note 在后台拉起画布笔记，最多等 15 秒连上再交过去。
  * 钥匙从环境变量 CN_MCP_KEY 来（装上时写进各家配置）；设置目录默认 ~/Library/Application Support/canvas-notes，CN_USER_DATA 能换。
+ *
+ * 待办和日程的 11 个工具（task-4wcw1，@cn/agent-access/today-tools）交给画布今日：和命令 canvas-today 同一份 today-client
+ * （连 today.sock → 在后台拉起画布今日 → 自己读写），同一个请求回同一个 JSON。list_tasks 也走这条。
  */
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
@@ -17,9 +20,11 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { createConnection } from 'node:net'
 import { basename, join } from 'node:path'
 import { dirSource } from './notes'
-import { appendCall, briefArgs, clientOfKey, readMcpFile, socketPath, userDataDir, vaultsOf } from './store'
+import { appendCall, briefArgs, clientOfKey, readMcpFile, socketPath, userDataDir, vaultsOf } from '@cn/agent-access/store'
+import { callToday, defaultClientEnv, mcpResult } from '@cn/agent-access/today-client'
+import { TODAY_INSTRUCTIONS, TODAY_TOOL_DEFS, todayToolOf } from '@cn/agent-access/today-tools'
+import { callWire, notListening, type WireResult } from '@cn/agent-access/wire'
 import { isToolName, runTool, SERVER_INSTRUCTIONS, TOOL_DEFS, type ToolOutcome } from './tools'
-import { callWire, notListening, type WireResult } from './wire'
 import { useBundledGit } from '../main/bundled-git'
 
 // 装好的软件里这份在 Resources/app.asar/out/main：读库时的 git 用安装包里那份（main/bundled-git.ts）
@@ -76,8 +81,12 @@ async function waitUp(ms: number): Promise<boolean> {
   return false
 }
 
+const bundle = /^(.*?\.app)\/Contents\/Resources\//.exec(__dirname)?.[1] ?? null
+
 async function call(name: string, args: Record<string, unknown>): Promise<CallToolResult> {
   if (!key) return fail(NO_KEY)
+  const today = todayToolOf(name)
+  if (today) return mcpResult(await callToday({ tool: today.action, args, via: 'mcp', key }, defaultClientEnv(version, bundle))) as CallToolResult
   if (!isToolName(name)) return fail(`No tool named ${name}. Tools: ${TOOL_DEFS.map((t) => t.name).join(', ')}`)
   try {
     return result(await callWire(sock, { id: ++seq, key, tool: name, args }))
@@ -112,8 +121,10 @@ async function call(name: string, args: Record<string, unknown>): Promise<CallTo
   return result(out)
 }
 
-const server = new Server({ name: 'canvas-notes', title: 'Canvas Notes', version }, { capabilities: { tools: { listChanged: false } }, instructions: SERVER_INSTRUCTIONS })
-server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOL_DEFS }))
+// 笔记的 6 个（list_tasks 的定义本来就是画布今日那份）加画布今日的另外 10 个
+const TOOLS = [...TOOL_DEFS, ...TODAY_TOOL_DEFS.filter((t) => !TOOL_DEFS.some((n) => n.name === t.name)).map(({ action: _a, ...t }) => t)]
+const server = new Server({ name: 'canvas-notes', title: 'Canvas Notes', version }, { capabilities: { tools: { listChanged: false } }, instructions: `${SERVER_INSTRUCTIONS} ${TODAY_INSTRUCTIONS}` })
+server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }))
 server.setRequestHandler(CallToolRequestSchema, async (req) => call(req.params.name, (req.params.arguments ?? {}) as Record<string, unknown>))
 
 void server.connect(new StdioServerTransport())

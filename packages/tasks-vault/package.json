@@ -1,0 +1,25 @@
+{
+  "name": "@cn/tasks-vault",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "待办和日程的读写核心：索引、认行改行、习惯、提交、空闲时间。画布今日、命令 canvas-today、MCP 工具共用；不依赖 Electron",
+  "exports": {
+    ".": "./src/index.ts",
+    "./types": "./src/types.ts",
+    "./notes": "./src/notes.ts",
+    "./free": "./src/free.ts",
+    "./feeds-link": "./src/feeds-link.ts",
+    "./mc-link": "./src/mc-link.ts",
+    "./agent/tools": "./src/agent/tools.ts",
+    "./agent/errors": "./src/agent/errors.ts",
+    "./agent/undo-log": "./src/agent/undo-log.ts",
+    "./agent/local": "./src/agent/local.ts"
+  },
+  "dependencies": {
+    "@cn/atomic": "workspace:*",
+    "@cn/format": "workspace:*",
+    "@cn/git": "workspace:*",
+    "@cn/tasks": "workspace:*"
+  }
+}

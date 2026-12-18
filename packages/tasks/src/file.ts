@@ -72,7 +72,8 @@ function level(l: string): { depth: number; body: string } {
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*#*[ \t]*$/
 
 /** 每一行是不是正文（不在属性、代码块里） */
-function bodyMask(lines: string[]): boolean[] {
+/** 每一行算不算正文（开头的属性区、代码块里的不算）：扫待办、扫日程行（@cn/tasks-vault TaskVault.events）共用 */
+export function bodyMask(lines: string[]): boolean[] {
   const ok = new Array<boolean>(lines.length).fill(true)
   let i = 0
   if (lines.length > 1 && content(lines, 0).trimEnd() === '---') {

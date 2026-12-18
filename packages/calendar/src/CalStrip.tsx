@@ -99,7 +99,7 @@ export function CalStrip({ lang, mode, anchor, today, items, events = [], picked
             const its = items.filter((x) => x.date === d).sort(byTime)
             const lines = [
               ...evs.map(({ ev, time }) => (
-                <div key={'e' + ev.id} className="cal-sev" style={{ '--ec': ev.color } as CSSProperties} data-ev={ev.id} title={T.readonly} onClick={evClick(ev)}>
+                <div key={'e' + ev.id} className="cal-sev" style={{ '--ec': ev.color } as CSSProperties} data-ev={ev.id} title={ev.editable ? ev.calendar : T.readonly} onClick={evClick(ev)}>
                   {time && <span className="num">{time}</span>}
                   {time ? ` ${ev.title}` : ev.title}
                 </div>

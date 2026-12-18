@@ -11,7 +11,7 @@ import { dirname, extname, join, resolve } from 'node:path'
 import * as git from '@cn/git'
 import { inkId, isStateFile, noteOfInk } from '@cn/format'
 import { conflictDetail, DEVICE, listConflicts, mergeOldStateCopies, resolveConflict, setThisDevice } from './sync-conflicts'
-import type { Activity, AiAskOpts, AiChange, AiCommitFailed, BackupState, GitState, StrandedNote, VaultInfo } from '../shared/api'
+import type { Activity, AiAskOpts, AiChange, AiCommitFailed, BackupState, CommitInfo, GitState, StrandedNote, VaultInfo } from '../shared/api'
 import { activeSkin, type AppSettings, skinOf } from '../shared/appearance'
 import { themeCss, themeInfo, type ThemeFile } from '../shared/vscode-theme'
 import { isExtUrl } from '../shared/bookmarkkeeper'
@@ -67,7 +67,7 @@ import { registerAttachClean } from './attach-usage'
 import { readPins, repin } from './pins'
 import { setupQuick } from './quick'
 import { capQuitWait, disableSlowFeatures, skipWindowRestore } from '@cn/quit-fast'
-import { stopProbes } from '@cn/ai-engines'
+import { loadShellPath, stopProbes } from '@cn/ai-engines'
 import { logLine, RollingLog, shareLog } from './crash-log'
 import { logIpcErrors, revealLogs, setupCrashLog, watchWebFlicker, watchWindow } from './crash-watch'
 import { Updater } from './updater'
@@ -82,6 +82,7 @@ import { moveReadingState, setupReading } from './reading'
 import { setupAiFig } from './ai-fig'
 import { reopenSearch, rescanSearch, searchMeaning, searchPassages, searchRelated, searchStatus, searchVault, setupSearch } from './search'
 import { setupMcpExt } from './mcp-ext'
+import { localBinOnPath } from '@cn/agent-access/settings'
 import { setupChromeExt } from './chrome-ext'
 import { registerFiles } from './files'
 import { registerTodo } from './todo'
@@ -104,7 +105,7 @@ import { t } from '../shared/i18n'
 import { warnLargeFiles } from './large-files'
 import { registerBigGifs } from './big-gif'
 import { onImageSaved } from './web/save-image'
-import { RECYCLE_DIR, atomicCopySync, atomicWriteSync, sweepTemps } from '@cn/atomic'
+import { RECYCLE_DIR, atomicCopySync, atomicWriteSync, setLockDir, sweepTemps } from '@cn/atomic'
 import { useBundledGit } from './bundled-git'
 
 // 打包好的软件只用安装包里的 git（main/bundled-git.ts）；要在任何 git 调用、起子进程之前
@@ -122,6 +123,8 @@ const webviewPreload = () => join(__dirname, '../preload/webview.js')
 
 // 设置目录固定叫 canvas-notes（工作名时代就是它）：显示名换了，用户的设置、AI 对话、网页登录不搬家。测试和多开时用自己的
 app.setPath('userData', process.env.CN_USER_DATA || join(app.getPath('appData'), 'canvas-notes'))
+// 写文件的短锁放设置目录 locks/（画布今日、命令 canvas-today 用同一处，task-d0gjb）；测试给 CN_LOCK_DIR 让几个程序对上
+setLockDir(process.env.CN_LOCK_DIR || join(app.getPath('userData'), 'locks'))
 registerFileScheme()
 // 界面语言：交给浏览器内核要在 app ready 之前（main/lang.ts）
 startLang()
@@ -146,6 +149,10 @@ skipWindowRestore(systemPreferences)
 
 let win: BrowserWindow | null = null
 let vault: Vault | null = null
+/** AI 改动写进库、一次提交（setupIpc 里接上；ai:change 和手机交给这台跑的整个库的命令都用它） */
+let aiChange: (change: AiChange) => Promise<CommitInfo | AiCommitFailed | null> = async () => {
+  throw new Error('还没准备好')
+}
 /** 技能（task-1n6dq）：打开库时查一遍全局文件夹里的链接 */
 let skillsMain: ReturnType<typeof registerSkills> | null = null
 let skillUse: ReturnType<typeof registerSkillUse> | null = null
@@ -792,7 +799,9 @@ function registerIpc() {
     }
   })
   ipcMain.handle('ai:stop', (_e, id: number) => asking.get(id)?.abort())
-  ipcMain.handle('ai:change', async (_e, change: AiChange) => {
+  ipcMain.handle('ai:change', (_e, change: AiChange) => aiChange(change))
+  /** AI 改动写进库、一次提交（右栏 AI 的 / 命令，手机交给这台跑的整个库的命令也用它，mobile-ai/lib.ts） */
+  aiChange = async (change: AiChange) => {
     const v = needVault()
     const writes = Array.isArray(change?.writes) ? change.writes : []
     const moves = Array.isArray(change?.moves) ? change.moves : []
@@ -856,7 +865,7 @@ function registerIpc() {
     if (!hash) return null
     // 照提交号取（不是取最新的一次）：同一会儿视频条存字幕全文、自动提交也在提交，取最新的会把别人的那次当成 AI 这次
     return (await git.log(v.root, 1, hash))[0] ?? null
-  })
+  }
   ipcMain.handle('ai:commit', async (_e, paths: string[], message: string) => {
     const v = needVault()
     if (!Array.isArray(paths) || paths.some((p) => typeof p !== 'string') || typeof message !== 'string' || !message.trim()) throw new Error('AI 提交参数不对')
@@ -1343,6 +1352,8 @@ app.whenReady().then(async () => {
   registerMobileAi({
     vault: () => vault,
     win: () => win,
+    applyChange: (c) => aiChange(c),
+    dreamNow: () => dreams.dreamNow(),
     // iPad 让这台的 AI 改了笔记：这一轮提交完马上推（不看「只在我点时」），推上去了 iPad 收到就拉（task-urq7b 规则第七节）
     pushNow: async () => {
       const root = vault?.root
@@ -1354,6 +1365,9 @@ app.whenReady().then(async () => {
     },
   })
   // 设置 › 对外接口（task-av5t8）：别的 AI 经小程序 canvas-notes-mcp 连进来读笔记、在这里打开某篇
+  // 命令行工具那一行要知道 ~/.local/bin 在不在用户 shell 的 PATH 里（登录 shell 取一次，和找 claude、codex 命令同一份）
+  let shellDirs: string[] | null = null
+  void loadShellPath().then((d) => (shellDirs = d))
   const mcpExt = setupMcpExt({
     userData: app.getPath('userData'),
     vault: () => vault,
@@ -1364,6 +1378,7 @@ app.whenReady().then(async () => {
     meaning: searchMeaning,
     meaningStatus: searchStatus,
     familyInstalled: () => family!.installed(),
+    onPath: () => localBinOnPath(shellDirs, app.getPath('home')),
   })
   void mcpExt.open().catch((e: unknown) => console.error('对外接口没起来', e))
   // 官方 Chrome 扩展程序连回来的本机口（task-katl3）

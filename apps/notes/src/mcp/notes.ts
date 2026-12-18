@@ -5,7 +5,6 @@
  */
 import { decodeNote, readProps } from '@cn/format'
 import { git } from '@cn/git'
-import { addDays, scanTasks } from '@cn/tasks'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { basename, join, normalize, sep } from 'node:path'
 import { byOf, type CommitBy } from '../shared/commit-who'
@@ -437,48 +436,7 @@ export async function listRecent(src: NoteSource, o: { days: number; folder?: st
   })
 }
 
-// ---------- 待办 ----------
-
-export type TaskRange = 'today' | 'week' | 'overdue' | 'all'
-
-export interface TaskItem {
-  text: string
-  due: string | null
-  time: string | null
-  repeat: string | null
-  done: boolean
-  path: string
-  line: number
-  /** 上面最近的标题 */
-  section: string
-}
+// ---------- 待办（列待办在 @cn/tasks-vault 的 listItems，tools.ts 直接调） ----------
 
 /** 这台 Mac 上的今天（YYYY-MM-DD） */
 export const localToday = (now = new Date()) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-
-/**
- * 库里每篇的「- [ ]」（@cn/tasks 的 scanTasks，和画布今日同一种写法）。
- * today：今天到期；week：今天起 7 天内到期；overdue：过了日子还没做；all：全部（没写日子的也在）。取消了的不列。
- */
-export async function listTasks(src: NoteSource, o: { range: TaskRange; includeDone: boolean; folder?: string; today: string; limit: number }): Promise<{ tasks: TaskItem[]; total: number; overdue: number }> {
-  const folder = o.folder ? o.folder.replace(/^\/+|\/+$/g, '') + '/' : ''
-  const end = addDays(o.today, 6)
-  const out: TaskItem[] = []
-  let overdue = 0
-  for (const [path, text] of await src.texts()) {
-    if (folder && !path.startsWith(folder)) continue
-    if (!text.includes('[')) continue
-    for (const t of scanTasks(text)) {
-      const k = t.task
-      if (k.cancelled) continue
-      const due = k.date
-      if (!k.done && due && due < o.today) overdue++
-      if (k.done && !o.includeDone) continue
-      const fits = o.range === 'all' || (due !== null && (o.range === 'today' ? due === o.today : o.range === 'week' ? due >= o.today && due <= end : due < o.today && !k.done))
-      if (!fits) continue
-      out.push({ text: k.title.trim(), due, time: k.time, repeat: k.repeat, done: k.done, path, line: t.line + 1, section: t.heading?.text ?? '' })
-    }
-  }
-  out.sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999') || (a.time ?? '99').localeCompare(b.time ?? '99') || a.path.localeCompare(b.path) || a.line - b.line)
-  return { tasks: out.slice(0, o.limit), total: out.length, overdue }
-}

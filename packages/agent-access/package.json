@@ -1,0 +1,32 @@
+{
+  "name": "@cn/agent-access",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "对外接口：总开关、每家一把钥匙和权限、调用记录、装进各家配置、本机 socket 协议、命令 canvas-today。画布笔记、画布今日共用；不依赖 Electron（./types 界面也能用）",
+  "exports": {
+    "./types": "./src/types.ts",
+    "./store": "./src/store.ts",
+    "./wire": "./src/wire.ts",
+    "./install": "./src/install.ts",
+    "./today-client": "./src/today-client.ts",
+    "./today-server": "./src/today-server.ts",
+    "./today-tools": "./src/today-tools.ts",
+    "./cli": "./src/cli.ts",
+    "./settings": "./src/settings.ts",
+    "./preload": "./src/preload.ts",
+    "./skill": "./src/skill.ts",
+    "./ui": "./src/ui.tsx"
+  },
+  "dependencies": {
+    "@cn/design": "workspace:*",
+    "@cn/tasks-vault": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "react": "^19.3.1"
+  }
+}

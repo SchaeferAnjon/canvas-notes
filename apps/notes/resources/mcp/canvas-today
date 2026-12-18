@@ -1,0 +1,18 @@
+#!/bin/sh
+# 命令 canvas-today（task-4wcw1）：读写画布今日的待办和日程。画布笔记、画布今日各带一份，放在 <App>.app/Contents/Resources/bin/；
+# 设置 › 对外接口「命令行工具 › 安装」在 ~/.local/bin 建一个链接指着它。用软件自带的 Electron 当 Node 跑 app.asar 里的 out/main/canvas-today.js。
+# 经链接运行时先找到真身（$0 是 ~/.local/bin/canvas-today）。
+self="$0"
+while [ -L "$self" ]; do
+  link="$(readlink "$self")"
+  case "$link" in
+    /*) self="$link" ;;
+    *) self="$(dirname "$self")/$link" ;;
+  esac
+done
+here="$(cd "$(dirname "$self")" && pwd)"
+contents="$(dirname "$(dirname "$here")")"
+for exe in "$contents"/MacOS/*; do
+  [ -f "$exe" ] && [ -x "$exe" ] && break
+done
+ELECTRON_RUN_AS_NODE=1 exec "$exe" "$contents/Resources/app.asar/out/main/canvas-today.js" "$@"

@@ -83,7 +83,7 @@ export function WeekGrid({ lang, days, today, nowMin, items, events = [], ghosts
           {days.map((d) => (
             <div key={d} data-drop={`allday:${d}`}>
               {eventsOn(events, d).allDay.map((e) => (
-                <div key={e.id} className="cal-chip ev" data-ev={e.id} style={{ '--c': e.color } as CSSProperties} title={`${e.title} · ${e.calendar} · ${T.readonly}`}>
+                <div key={e.id} className="cal-chip ev" data-ev={e.id} style={{ '--c': e.color } as CSSProperties} title={e.editable ? `${e.title} · ${e.calendar}` : `${e.title} · ${e.calendar} · ${T.readonly}`}>
                   {e.title}
                 </div>
               ))}
@@ -171,11 +171,11 @@ function DayColumn({ lang, d, today, nowMin, items, events, ghosts, sel, onResiz
           className="cal-blk ev"
           data-ev={s.ev.id}
           style={{ ...colStyle(px(s.from), px(s.to - s.from) - 2, cols.get(`e:${s.ev.id}`)), '--c': s.ev.color } as CSSProperties}
-          title={`${s.ev.title}\n${eventTime(s)}–${hhmm(s.to % 1440)} · ${s.ev.calendar} · ${T.readonly}`}
+          title={`${s.ev.title}\n${eventTime(s)}–${hhmm(s.to % 1440)} · ${s.ev.calendar}${s.ev.editable ? '' : ` · ${T.readonly}`}`}
         >
           <div className="bt">{s.ev.title}</div>
           <div className="bm">
-            <Codicon name="lock" size={10} />
+            {!s.ev.editable && <Codicon name="lock" size={10} />}
             <span className="bmt">{`${eventTime(s)} · ${s.ev.calendar}`}</span>
           </div>
         </div>

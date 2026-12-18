@@ -72,6 +72,8 @@
   /* 勾选框没勾时的那圈边（task-gr4sx，用户嫌半透明面板上白色实心方框太硬，「按照推荐来」）：框不铺底、透出面板，只留这圈细边。
      正文色按每套的 --cb-k 透明：叠在什么底上都跟着变，十套主题在 B 极光 / 冰洞 / 不用图 / A 上对框里框外的底色都 ≥ 3:1
      （非文字元素；画布笔记、画布今日的 e2e/gr4sx-checkbox.spec.ts 逐像素量）。画布今日 .cb、画布笔记待办 .td-cb、文档里的 .cm-taskbox 共用；悬停换 --t2。
+     深色四套（松林、可可、墨、石墨）2026-12-18 各加 5 到 7 个百分点（task-4wcw1）：截出来的极光图像素随屏幕变，测试机那块屏上可可在 B 极光只有 2.89；
+     加完以后这四套在两台机器上最差都在 3.3 以上（测试机可可 B 极光 3.37），留出换屏的余量；仍比悬停的 --t2 暗。
      设置 › 外观「面板透明度」往透那边拉 n 格（--isle-n，@cn/design/glass；50 以下、没这个设置时是 0，100 是 12），边每格再实 0.5%：拉到最透时浅色在极光图上也有 3:1 */
   --cb-line: color-mix(in srgb, var(--t1) calc(var(--cb-k, 55%) + max(0, var(--isle-n, 0)) * 0.5%), transparent);
   /* ⏫ 没勾的黄框：--yellow 往正文色靠 --cb-hi-k（设计复审：浅色在冰洞图上 --yellow 只有 2.96:1）；浅色靠 20%，深色五套 0% 不动（本来就 ≥ 3.7）；
@@ -524,7 +526,7 @@
   --isle-k: 82%;
   /* 面板透明度拉到 100 只再透 5 个百分点（77%；浓渐变上不再透）：松林的字和侧栏底本来就只有 6.6 到 6.9，再透左栏正文比实底差 0.3 以上（bug 一组量的） */
   --isle-far: 5%;
-  --cb-k: 60%;
+  --cb-k: 65%;
   --cb-hi-k: 0%;
   --green: #a7c080;
   --yellow: #dbbc7f;
@@ -677,7 +679,7 @@
   --shadow-up: 0 0 0 1px color-mix(in srgb, var(--t3) 60%, transparent), 0 24px 56px -12px rgba(0, 0, 0, 0.65);
   --glass: rgba(38, 32, 32, 0.84);
   --isle-k: 82%;
-  --cb-k: 45%;
+  --cb-k: 52%;
   --cb-hi-k: 0%;
   --green: #adda78;
   --yellow: #f9cc6c;
@@ -750,7 +752,7 @@
   --shadow-up: 0 0 0 1px color-mix(in srgb, var(--t3) 60%, transparent), 0 24px 56px -12px rgba(0, 0, 0, 0.85);
   --glass: rgba(11, 14, 20, 0.84);
   --isle-k: 82%;
-  --cb-k: 45%;
+  --cb-k: 50%;
   --cb-hi-k: 0%;
   --green: #aad94c;
   --yellow: #e6b450;
@@ -822,7 +824,7 @@
   --shadow-up: 0 0 0 1px color-mix(in srgb, var(--t3) 60%, transparent), 0 24px 56px -12px rgba(0, 0, 0, 0.8);
   --glass: rgba(28, 25, 23, 0.84);
   --isle-k: 82%;
-  --cb-k: 40%;
+  --cb-k: 46%;
   --cb-hi-k: 0%;
   --green: #0ca34c;
   --yellow: #ff8904;

@@ -1,8 +1,8 @@
 /**
  * Mac 上给 iPhone / iPad 的 AI 服务（task-wwqf0）：只在局域网，HTTP，规矩见 protocol.ts。
  *   POST /v1/pair    扫码配对（设置里开着、配对码没过期才认）
- *   GET  /v1/hello   签名的「在吗」：回 Mac 的名字、正在用哪家、开没开库
- *   POST /v1/ask     签名 + 封好的一问：先回一帧 meta（iPad 认这一帧算 Mac 回话了，两秒内），再一帧一帧回字，最后 done / error
+ *   GET  /v1/hello   签名的「在吗」：回 Mac 的名字、正在用哪家、开没开库、替手机跑哪几条整个库的命令（lib）
+ *   POST /v1/ask     签名 + 封好的一问（kind 'lib' 是整个库的命令交给 Mac 跑，lib.ts）：先回一帧 meta（iPad 认这一帧算 Mac 回话了，两秒内），再一帧一帧回字，最后 done / error
  *                    全能模式（手机全能模式）中间还有 step（步骤行；status ask 是在等手机点头）、changed（改了哪些文件、提交成哪一次）
  *   POST /v1/confirm 签名 + 封好的 { ask: 那一问的 nonce, id: 那一步, ok }：手机点了「可以，…」或「不要」；两分钟没来当「不要」
  *   POST /v1/undo    签名 + 封好的 { commit }：撤回这台设备这一问改的那一次提交
@@ -117,7 +117,7 @@ export interface ServerDeps {
   /** 配对码用掉了 */
   codeUsed(): void
   /** 「在吗」的回答；omni 是 Mac 右栏开没开全能模式，full 是这台设备能不能用全能模式，no 是这台从这个地址要全能模式会被挡在哪一道 */
-  hello(dev: Device, addr: string | undefined): EngineMeta & { vault: boolean; note: string; omni?: boolean; full?: boolean; no?: FullNo | null }
+  hello(dev: Device, addr: string | undefined): EngineMeta & { vault: boolean; note: string; omni?: boolean; full?: boolean; no?: FullNo | null; lib?: readonly string[] }
   /** 这一问用哪家、按哪种答（先回给 iPad，再开始答） */
   meta(req: MobileAsk, dev: Device, addr: string | undefined): AskMeta
   /** 答一问：边答边 onText；停下时 signal 断开。答完给 used（这一问带了用户自己的什么，回答头「指令 N · 记忆 N」），done 那一帧带上 */
@@ -257,7 +257,7 @@ export function startMobileServer(deps: ServerDeps, port = 0): Promise<MobileSer
     const { dev, nonce } = auth(req, 'GET', '/v1/hello', Buffer.alloc(0))
     const me = deps.identity()
     const h = deps.hello(dev, req.socket.remoteAddress)
-    const frame: Frame = { t: 'hello', i: 0, mac: me.name, engine: h.engine, label: h.label, vault: h.vault, note: h.note, ...(h.omni !== undefined ? { omni: h.omni } : {}), ...(h.full !== undefined ? { full: h.full } : {}), ...(h.no ? { no: h.no } : {}) }
+    const frame: Frame = { t: 'hello', i: 0, mac: me.name, engine: h.engine, label: h.label, vault: h.vault, note: h.note, ...(h.omni !== undefined ? { omni: h.omni } : {}), ...(h.full !== undefined ? { full: h.full } : {}), ...(h.no ? { no: h.no } : {}), ...(h.lib?.length ? { lib: [...h.lib] } : {}) }
     log(`${dev.kind}「${dev.name}」问了在吗（${h.no ? `全能模式挡在 ${h.no}` : '能用全能模式'}，地址 ${req.socket.remoteAddress ?? '?'}）`)
     const line = seal(sessionKeys(dev.secret).res, JSON.stringify(frame), nonce) + '\n'
     res.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store', 'content-length': Buffer.byteLength(line) })

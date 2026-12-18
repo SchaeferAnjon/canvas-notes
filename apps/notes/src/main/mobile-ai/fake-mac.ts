@@ -22,6 +22,8 @@
  *   POST /agent-ms?ms=3000  后台子 Agent 跑多久做完（默认 3000）    POST /agent-cut  在跑的子 Agent 全记成中断了（演 Mac 上的软件退出过）
  *   立即发送（task-iyrl6）：AI 对话这一家能插话时（claude 等，/engine?id=gemini 只能排队）meta 带 steer，答着时手机 POST /v1/interject 的一句
  *   在吐下一小段字之前读到（回一帧 mid），回答里接一段「读到了：那句话」；GET /mids 收到过的几句（[{ id, text }]）
+ *   整个库的命令（lib.ts，task-y4jsc）：「在吗」报 lib（POST /old 时不报，演旧的 Mac）；手机打了交过来，跑的是真 Mac 同一份 runLib，
+ *   库、AI、提交是假的（FAKE_LIB）：收件箱两条，整理收件箱归到「生活」「课程/线代」，点了「同意，移过去」记下来；GET /applied 是写进库的那几次（AiChange）
  *   POST /used?on=1  答完报这一问用了用户自己的什么（自定义指令 1 条、文件夹指令 1 条、记忆 2 条，回答头「指令 2 · 记忆 2」）  POST /used?on=0  不报
  * 手机全能模式的假 AI：AI 对话里按全能模式问时，「删掉「甲.md」」先报一步、在手机上等点头（可以：删了、报改了哪些文件；不要：没删），
  * 「在「甲.md」末尾加上「…」」报一步改、改了哪些文件；「派子 Agent：名字」派一个后台子 Agent（task-wejy8：答着时发一帧 agents，
@@ -38,6 +40,8 @@ import type { AnswerUsed } from '@cn/ai-chat/host'
 import type { MobileAsk } from './prompt'
 import { b64u, newKeyPair, pairLink, PROTO_VERSION } from './protocol'
 import { type AskIO, type Device, type MobileServer, startMobileServer } from './server'
+import { type LibDeps, LIB_CMDS, runLib } from './lib'
+import type { AiChange, DreamReport } from '../../shared/api'
 
 const name = process.env.CN_FAKE_MAC_NAME || `CN-e2e-${process.pid}`
 const id = b64u(randomBytes(9))
@@ -74,6 +78,33 @@ const label = () => (engine === 'claude' ? '假 AI · Opus 5.5' : `${LABELS[engi
 let commits = 0
 const confirms: { label: string; ok: boolean }[] = []
 const undone: string[] = []
+const applied: AiChange[] = []
+
+/** 假 Mac 的库和 AI（整个库的命令用）：收件箱两条、课程和生活各一篇；AI 照提示词的头一行给固定的回答 */
+const FAKE_LIB: LibDeps = {
+  notes: async () => ['收件箱/冰岛签证.md', '收件箱/线代作业.md', '课程/线代/线性代数 第3讲.md', '生活/冰岛旅游.md', '写作/去冰岛之前.md'],
+  read: async (p) => `# ${p.split('/').pop()!.replace(/\.md$/, '')}\n\n${p.includes('冰岛') ? '冰岛签证要提前一个月办。' : '第 3 讲的作业：线性映射。'}\n`,
+  ask: async (prompt) => {
+    if (prompt.startsWith('命令：归类和改名'))
+      return '```json\n' + JSON.stringify([
+        { path: '收件箱/冰岛签证.md', folder: '生活', name: null, why: '冰岛旅行的事', say: '和《冰岛旅游》同类' },
+        { path: '收件箱/线代作业.md', folder: '课程/线代', name: null, why: '线代第 3 讲的作业', say: '课程笔记' },
+      ]) + '\n```'
+    if (prompt.startsWith('命令：写这周的周记')) return '## 做了什么\n\n- 读完线代第 3 讲\n\n## 下周想做什么\n\n- 办冰岛签证'
+    if (prompt.startsWith('命令：写成文章')) return '# 冰岛行程\n\n## 出发前\n\n先办签证，再订车。'
+    return 'Mac 上的假 AI。'
+  },
+  roles: async () => [],
+  apply: async (c) => {
+    applied.push(c)
+    const files = [...(c.writes ?? []).map((w) => ({ path: w.path, kind: w.create ? '新' : '改' })), ...(c.moves ?? []).map((m) => ({ path: `${m.toFolder}/${m.from.split('/').pop()}`, kind: '移动' }))]
+    return { hash: `${'1234abcd'.repeat(4)}${String(applied.length).padStart(8, '0')}`, date: new Date().toISOString(), subject: `AI：${c.message}`, files } as never
+  },
+  dream: async () => ({ branch: 'dream/12-18', base: 'main', baseCommit: '', started: 0, finished: 0, trigger: 'manual', items: [{ group: 'file' }, { group: 'file' }, { group: 'link' }], notes: [], closed: false }) as unknown as DreamReport,
+  duplicates: async () => [{ a: '生活/冰岛旅游.md', b: '写作/去冰岛之前.md', score: 0.82, why: '都讲冰岛几月去' }],
+  week: async () => ({ week: '2026-W51', from: '2026-12-14', to: '2026-12-20', notes: [{ path: '课程/线代/线性代数 第3讲.md', title: '线性代数 第3讲', excerpt: '线性映射' }], books: [], had: null }),
+}
+
 let server: MobileServer | null = null
 let advert: Advert | null = null
 let port = Number(process.env.CN_FAKE_MAC_PORT || 0)
@@ -91,6 +122,15 @@ function answer(q: MobileAsk): string {
   const m = q.mentions?.length ? `\n\n收到点名：${q.mentions.map((x) => `${x.title}${x.text ? '（带正文）' : ''}`).join('、')}` : ''
   return answerText(q) + m + g + f
 }
+
+/** iPad 补齐清单 20 的 UI 测试（task-y4jsc）：问「链接」答一段带双链（链到一节、带别名）、PDF 那一页的链接、一张图（点过图再长按链接也要出预览） */
+export const FAKE_LINK_ANSWER = `行程看 [[冰岛旅游#第二天 · 黄金圈]]，出发前的事在 [[去冰岛之前|那篇清单]] 里。
+
+\`\`\`svg
+<svg viewBox="0 0 240 80" role="img"><title>冰岛 · 路线</title><rect x="0" y="0" width="240" height="80" style="fill:var(--cn-fill)"/><line x1="20" y1="60" x2="220" y2="20" style="stroke:var(--cn-acc);stroke-width:3"/></svg>
+\`\`\`
+
+- 矩阵乘法见 [第 3 页](课程/线代/Linear%20transformations.pdf#page=3)`
 
 /** iPad 补齐第二批 7 条的 UI 测试：AI 对话里问「排版」答一段带小标题、表格、公式、两张图（一张静态 SVG、一张能拖的 HTML）的 */
 export const FAKE_LOOK_ANSWER = `先说结论：**路宽**由 $\\|w\\|$ 决定，$C$ 越大越不肯放过错点。
@@ -136,6 +176,7 @@ function answerText(q: MobileAsk): string {
   const where = q.source?.kind === 'pdf' ? `第 ${q.source.page} 页` : ''
   if (q.kind === 'cmd' && q.text.startsWith('你帮一个正在读课件的人做一个能拖能点的小可视化网页')) return FAKE_VIZ_PAGE
   if (q.kind === 'chat' && q.text.includes('排版')) return FAKE_LOOK_ANSWER
+  if (q.kind === 'chat' && q.text.includes('链接')) return FAKE_LINK_ANSWER
   if (q.kind === 'cmd') {
     const cmd = /^命令：(\S+)/.exec(q.text)?.[1] ?? ''
     return fakeCmdAnswer(q.text) ?? (cmd === '总结' ? 'Mac 上的假 AI 总结：第一句。第二句。第三句。' : cmd === '翻译' ? 'Mac 上的假 AI 译文：Grid lines stay straight.' : `Mac 上的假 AI 跑了「${cmd}」。`)
@@ -272,7 +313,7 @@ async function up() {
       hello: (_dev, addr) => {
         const base = { engine, label: label(), vault, note: '' }
         if (old) return base
-        return { ...base, omni, full: !noFull, no: fullNo({ addr: notLan ? '8.8.8.8' : addr, ...(noFull ? { noFull: true } : {}), vault, engine }) }
+        return { ...base, lib: LIB_CMDS, omni, full: !noFull, no: fullNo({ addr: notLan ? '8.8.8.8' : addr, ...(noFull ? { noFull: true } : {}), vault, engine }) }
       },
       meta: (q, dev, addr) => {
         if (old) return { engine, label: label(), mode: 'read' }
@@ -297,6 +338,8 @@ async function up() {
       },
       async ask(q, onText, signal, io) {
         asked.push(q)
+        // 和真 Mac 一样边跑边出字（去处列出来、再等点头）
+        if (q.kind === 'lib') return (await runLib(q, onText, signal, io, FAKE_LIB), undefined)
         if (io.mode === 'full') await fullAnswer(q, onText, signal, io)
         else await sayOut(answer(q), onText, signal, io)
         return reportUsed && q.kind !== 'cmd' ? { used: USED } : undefined
@@ -342,6 +385,7 @@ const control = createServer((req, res) => {
       vizMark = false
       reportUsed = false
       agentMs = AGENT_MS
+      applied.length = 0
       if (!server) await up()
       return ok({ reset: true })
     }
@@ -351,6 +395,7 @@ const control = createServer((req, res) => {
     if (url.pathname === '/asked') return ok(asked)
     if (url.pathname === '/confirms') return ok(confirms)
     if (url.pathname === '/undone') return ok(undone)
+    if (url.pathname === '/applied') return ok(applied)
     if (url.pathname === '/nofull') return ((noFull = true), ok({ noFull }))
     if (url.pathname === '/full') return ((noFull = false), ok({ noFull }))
     if (url.pathname === '/omni') return ((omni = url.searchParams.get('on') !== '0'), ok({ omni }))

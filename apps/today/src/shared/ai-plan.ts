@@ -3,6 +3,7 @@
  * 问一次、不给工具；先给人看（详情里的框、日历里的虚线框），收下才写进库里。
  */
 import { type ISODate, minutesOf } from '@cn/tasks'
+import { type Busy, DAY_FROM, DAY_TO, DEFAULT_LEN, hm, overlap, type SchedCandidate, type Slot } from '@cn/tasks-vault/free'
 
 // ---------- 拆成小步 ----------
 
@@ -69,40 +70,13 @@ export function parseSteps(text: string, existing: string[] = []): string[] {
 
 // ---------- 排进空着的时间 ----------
 
-/** 一天里能排的钟点（照原型 08:00 到 21:00） */
-export const DAY_FROM = 8 * 60
-export const DAY_TO = 21 * 60
-export const DEFAULT_LEN = 60
-
-export interface SchedCandidate {
-  key: string
-  title: string
-  date: ISODate
-  /** 3 高 2 中 1 低 0 没设 */
-  prio: number
-}
-
-/** 占着的一段（日程、有钟点的待办）：哪天、从几点到几点（分钟） */
-export interface Busy {
-  date: ISODate
-  from: number
-  to: number
-  title: string
-}
-
-export interface Slot {
-  key: string
-  date: ISODate
-  time: string
-  minutes: number
-}
+// 一天里能排的钟点、占着的时间、照原型的排法：读写核心 @cn/tasks-vault/free 那一份（命令 canvas-today 的 agenda 也用）
+export { type Busy, DAY_FROM, DAY_TO, DEFAULT_LEN, freeSlots, type SchedCandidate, type Slot } from '@cn/tasks-vault/free'
 
 export const SCHED_SYSTEM = `你帮一个人把今天、明天还没定钟点的待办排进空着的时间。
 只回一个 JSON 数组，每项 {"key": "照抄给你的 key", "time": "HH:MM", "minutes": 一件事要多少分钟（30 到 120）}，日子不改。
 不能和占着的时间（日程、已经有钟点的待办）重叠，彼此也不重叠；都在 08:00 到 21:00 之间；今天的不早于「现在」；排不下的就不排。
 先排重要的（优先级高的）；一件事一般 60 分钟，看名字估。不加别的话。`
-
-const hm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 
 export function schedulePrompt(now: { date: ISODate; time: string }, cands: SchedCandidate[], busy: Busy[]): string {
   const days = [...new Set(cands.map((c) => c.date))].sort()
@@ -117,8 +91,6 @@ export function schedulePrompt(now: { date: ISODate; time: string }, cands: Sche
     }),
   ].join('\n')
 }
-
-const overlap = (a: { from: number; to: number }, b: { from: number; to: number }) => a.from < b.to && b.from < a.to
 
 /**
  * AI 排的查一遍：key 要是给它的那几条、日子就是那一条自己的、钟点在 08:00–21:00 里、今天的不早于现在、
@@ -144,21 +116,6 @@ export function fitSchedule(answer: string, cands: SchedCandidate[], busy: Busy[
     if (taken.some((b) => b.date === c.date && overlap(b, span))) continue
     taken.push({ date: c.date, ...span, title: c.title })
     out.push({ key: c.key, date: c.date, time: o.time, minutes: len })
-  }
-  return out
-}
-
-/** 照原型 freeSlots 的排法（测试用的假 AI 照它答）：今天从现在往后取整到半点再加半小时、明天从 9 点，一件 60 分钟，避开占着的 */
-export function freeSlots(cands: SchedCandidate[], busy: Busy[], now: { date: ISODate; time: string }): Slot[] {
-  const out: Slot[] = []
-  const taken: Busy[] = [...busy]
-  for (const c of [...cands].sort((a, b) => b.prio - a.prio).slice(0, 4)) {
-    let s = c.date === now.date ? Math.ceil(minutesOf(now.time) / 30) * 30 + 30 : 9 * 60
-    s = Math.max(s, DAY_FROM)
-    while (taken.some((b) => b.date === c.date && overlap(b, { from: s, to: s + DEFAULT_LEN }))) s += 30
-    if (s + DEFAULT_LEN > DAY_TO) continue
-    taken.push({ date: c.date, from: s, to: s + DEFAULT_LEN, title: c.title })
-    out.push({ key: c.key, date: c.date, time: hm(s), minutes: DEFAULT_LEN })
   }
   return out
 }

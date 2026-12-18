@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { atomicAppend, atomicWrite } from '@cn/atomic'
+import { atomicAppend, atomicWrite, isWriteClash, readStamped } from '@cn/atomic'
 import { aiBlock, SUMMARY_LABEL } from '@cn/format'
 import { commitPaths } from '@cn/git'
 import type { FeedsCore, MarkScope } from '../api'
@@ -762,7 +762,15 @@ export async function openFeeds(o: OpenFeedsOptions): Promise<FeedsCore> {
         }
         await Promise.all(Array.from({ length: Math.min(4, urls.length) }, worker))
         if (saved.size) {
-          await atomicWrite(join(root, path), replaceImages(text, path, saved))
+          // 下图的这几秒里用户可能已经在画布笔记里改了这篇：盘上还是刚写的那份才换成本地图，否则留网址，不盖掉用户的字
+          const cur = await readStamped(join(root, path))
+          if (cur && cur.bytes.toString('utf8') === text) {
+            try {
+              await atomicWrite(join(root, path), replaceImages(text, path, saved), { expect: cur.stamp })
+            } catch (e) {
+              if (!isWriteClash(e)) throw e
+            }
+          }
           files.push(...new Set(saved.values()))
         }
       }
@@ -778,19 +786,31 @@ export async function openFeeds(o: OpenFeedsOptions): Promise<FeedsCore> {
       if (!path || !vault) return null
       const root = vault
       const abs = join(root, path)
-      let text = await readFile(abs, 'utf8')
       let added = 0
-      if (add.highlights) {
-        const r = addHighlights(text, store.highlights(articleId))
-        text = r.text
-        added += r.added
+      // 这篇在画布笔记里可能正开着在改：带上读时的样子写，盘上变了重读再来（task-d0gjb）
+      for (let tries = 0; ; tries++) {
+        const got = await readStamped(abs)
+        if (!got) throw Object.assign(new Error(`没有这篇：${path}`), { code: 'ENOENT' })
+        let text = got.bytes.toString('utf8')
+        added = 0
+        if (add.highlights) {
+          const r = addHighlights(text, store.highlights(articleId))
+          text = r.text
+          added += r.added
+        }
+        if (add.text?.trim()) {
+          text = text.replace(/\s*$/, '') + '\n\n' + add.text.trim() + '\n'
+          added++
+        }
+        if (!added) return { path, added, commit: null }
+        try {
+          await atomicWrite(abs, text, { expect: got.stamp })
+          break
+        } catch (e) {
+          if (!isWriteClash(e) || tries >= 4) throw e
+          await new Promise((r) => setTimeout(r, Math.random() * 10 * (tries + 1)))
+        }
       }
-      if (add.text?.trim()) {
-        text = text.replace(/\s*$/, '') + '\n\n' + add.text.trim() + '\n'
-        added++
-      }
-      if (!added) return { path, added, commit: null }
-      await atomicWrite(abs, text)
       const title = store.article(articleId)?.title ?? path
       const hash = commit ? await commit(root, [path], add.message ?? `补进画布笔记：${title.slice(0, 60)}`) : null
       return { path, added, commit: hash }

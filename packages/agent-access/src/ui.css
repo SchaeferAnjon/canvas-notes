@@ -1,4 +1,4 @@
-/* 设置 › 对外接口（task-av5t8，原型 46-对外开放MCP img/08、09） */
+/* 设置 › 对外接口（task-av5t8，原型 46-对外开放MCP img/08、09；task-4wcw1 起画布笔记、画布今日共用，原型 img/mcp.jpg） */
 
 /* 页头和第一张表之间留 16（别的页是页头、组名、表） */
 .mcp-set > .sa-card:first-child {
@@ -10,16 +10,26 @@
   color: var(--t3);
 }
 
-/* 各家 AI：右边一列放「只读」下拉和一颗按钮，比 220 宽，按内容走 */
-.mcp-set .mcp-cl .sa-row {
+/* 各家 AI、命令行工具：右边一列放「只读」下拉和一颗按钮，比 220 宽，按内容走 */
+.mcp-set .mcp-cl .sa-row,
+.mcp-set [data-row='mcpCli'] {
   grid-template-columns: minmax(0, 1fr) auto;
 }
-.mcp-set .mcp-cl select.sa-sel {
+.mcp-set .mcp-cl select.sa-sel,
+.mcp-set [data-row='mcpCli'] select.sa-sel {
   width: 132px;
 }
-.mcp-set .mcp-cl .sa-btn {
+.mcp-set .mcp-cl .sa-btn,
+.mcp-set [data-row='mcpCli'] .sa-btn {
   min-width: 76px;
   justify-content: center;
+}
+/* 命令名用等宽（原型 img/mcp.jpg「canvas-today · 已安装」） */
+.mcp-set code.mcp-cmd {
+  font: 12px var(--mono);
+  background: none;
+  padding: 0;
+  color: var(--t2);
 }
 .mcp-set .mcp-cl .sa-ds {
   overflow-wrap: anywhere;

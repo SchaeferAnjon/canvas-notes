@@ -45,7 +45,7 @@ export function MonthGrid({ lang, month, today, items, events = [], sel = null, 
     }
   }, [pop])
   const evChip = (ev: CalEvent, time: string | null) => (
-    <div key={ev.id} className="cal-chip mad ev" data-ev={ev.id} style={{ '--c': ev.color } as CSSProperties} title={`${ev.title} · ${ev.calendar} · ${T.readonly}`}>
+    <div key={ev.id} className="cal-chip mad ev" data-ev={ev.id} style={{ '--c': ev.color } as CSSProperties} title={ev.editable ? `${ev.title} · ${ev.calendar}` : `${ev.title} · ${ev.calendar} · ${T.readonly}`}>
       <span className="nm">{ev.title}</span>
       {time && <span className="tm">{time}</span>}
     </div>

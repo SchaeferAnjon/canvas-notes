@@ -1,14 +1,20 @@
 /**
- * 对外接口（task-av5t8）：界面、主进程（main/mcp-ext.ts）、小程序（mcp/stdio.ts）都用的名字和形状。
- * preload 暴露成 window.cnMcp，界面 renderer/settings/mcp.tsx。
+ * 对外接口（task-av5t8；task-4wcw1 起画布今日也用）：两个软件的设置页、主进程、小程序 canvas-notes-mcp、命令 canvas-today
+ * 都用的名字和形状。只有类型和常量，界面也能引。画布笔记 preload 暴露成 window.cnMcp，画布今日同一套。
  */
 
 /** 每家一把钥匙。claude-desktop、other 这一批只「拷贝配置」；pararead、meetcaption 接上时写一份接法给它们读 */
 export const MCP_CLIENTS = ['claude-code', 'claude-desktop', 'codex', 'pararead', 'meetcaption', 'other'] as const
 export type McpClientId = (typeof MCP_CLIENTS)[number]
 
-/** 给到哪一档：第一批只有只读（写入、动作在下一批） */
-export type McpLevel = 'read'
+/** 给到哪一档：只读；读和写（画布今日的加、改、勾、删……）。新装的默认只读 */
+export type McpLevel = 'read' | 'read_write'
+export const MCP_LEVELS: readonly McpLevel[] = ['read', 'read_write']
+
+/** 命令 canvas-today 不带 --as 时记成这个（「命令行」），权限照命令行工具那一行 */
+export const CLI_CALLER = 'cli'
+/** 谁调的：按钥匙认的那家；命令行自报的（--as claude-code）也是这几个；不带 --as 是 cli */
+export type CallerId = McpClientId | typeof CLI_CALLER
 
 /** 各家的名字（专有名，不翻） */
 export const MCP_CLIENT_NAMES: Record<McpClientId, string> = {
@@ -29,8 +35,10 @@ export type McpToolName = (typeof MCP_TOOL_NAMES)[number]
 /** 调用记录的一行（userData/mcp-calls/<年-月>.jsonl） */
 export interface McpCall {
   at: number
-  /** 按钥匙认的哪家；钥匙不对是 null */
-  client: McpClientId | null
+  /** 按钥匙认的哪家（命令行是自报的、不带 --as 是 cli）；钥匙不对是 null */
+  client: CallerId | null
+  /** 经哪条路来的：MCP 工具、命令 canvas-today（没写是 MCP） */
+  via?: 'mcp' | 'cli'
   tool: string
   /** 参数（长的截短，记录里看得懂就行） */
   args: Record<string, unknown>
@@ -46,6 +54,11 @@ export interface McpCall {
   error?: string
   /** 画布笔记没开着，小程序直接读的文件 */
   offline?: boolean
+  /** 写入的动作：撤销编号、改了几条（不记标题全文） */
+  undo?: string
+  count?: number
+  /** 出错时的错误代码（画布今日的动作，见 @cn/tasks-vault/agent/errors） */
+  code?: string
 }
 
 /** 起小程序的那一段（写进各家配置） */
@@ -70,11 +83,26 @@ export interface McpRow {
   /** 最近 7 天：上次用、调了几次 */
   lastUsed: number | null
   calls7: number
+  /** 给到哪一档（没有钥匙的是只读） */
+  level: McpLevel
+}
+
+/** 命令 canvas-today 装没装（~/.local/bin 里那个链接指着本软件带的那份） */
+export interface CliView {
+  installed: boolean
+  /** 链接放在哪（~/.local/bin/canvas-today） */
+  path: string
+  /** 链接在，但指着别处（另一个软件装的、挪走了的） */
+  elsewhere?: string
+  /** ~/.local/bin 不在 PATH 里：装了也要写全路径 */
+  notOnPath?: boolean
+  level: McpLevel
 }
 
 export interface McpView {
   on: boolean
   rows: McpRow[]
+  cli: CliView
   /** 最近 7 天一共几次、几次没成 */
   calls7: number
   failed7: number
@@ -82,7 +110,7 @@ export interface McpView {
 
 export interface McpCallsQuery {
   days: number
-  client?: McpClientId | null
+  client?: CallerId | null
 }
 
 export interface CnMcpApi {
@@ -92,6 +120,11 @@ export interface CnMcpApi {
   install(id: McpClientId): Promise<McpView>
   /** 作废钥匙、从配置里拿掉 */
   remove(id: McpClientId): Promise<McpView>
+  /** 改这家的权限：只读、读和写 */
+  setLevel(id: McpClientId | typeof CLI_CALLER, level: McpLevel): Promise<McpView>
+  /** 装上、移除命令 canvas-today（连同 Claude Code、Codex 的用法说明） */
+  cliInstall(): Promise<McpView>
+  cliRemove(): Promise<McpView>
   /** 拷贝配置（没有钥匙先发一把）：回拷进剪贴板的那段 */
   copyConfig(id: McpClientId): Promise<string>
   /** 拷一段字（自动化的深链）；测试模式里只记下来 */

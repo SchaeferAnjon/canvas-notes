@@ -7,6 +7,7 @@
     "@cn/ai-engines": "workspace:*",
     "@cn/atomic": "workspace:*",
     "@cn/tasks": "workspace:*",
+    "@cn/tasks-vault": "workspace:*",
     "electron": "^45.3.2"
   }
 }

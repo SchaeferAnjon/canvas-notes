@@ -19,7 +19,7 @@ const { parse } = require('@babel/parser')
 export const APP = join(dirname(fileURLToPath(import.meta.url)), '..')
 const SRC = join(APP, 'src')
 /** 画布笔记用到的共用包、照规范写的自带插件（apps/notes/plugins）：字由画布笔记的表翻，和 src 一起扫，路径写成相对 src 的 ../../../packages/…、../plugins/… */
-const PKG_SRCS = [...['ai-engines', 'ai-chat'].map((p) => join(APP, '..', '..', 'packages', p, 'src')), join(APP, 'plugins')]
+const PKG_SRCS = [...['ai-engines', 'ai-chat', 'agent-access'].map((p) => join(APP, '..', '..', 'packages', p, 'src')), join(APP, 'plugins')]
 export const ZH_FILE = join(SRC, 'shared', 'i18n', 'zh.ts')
 
 const HAN = /\p{Script=Han}/u
@@ -34,6 +34,8 @@ const ID_CALLS = new Set(['catName', 'underCat', 'isChildOf'])
  * 抽完的文件（按批加）：这些文件里中文只能在 t() 里，或者在标了「不翻」的地方。路径相对 apps/notes/src
  */
 export const DONE = [
+  // 对外接口的设置页（task-4wcw1，两个软件共用）
+  '../../../packages/agent-access/src/ui.tsx',
   // 没装 Claude Code 时的 AI（task-587os）
   'renderer/ai-setup.tsx',
   'renderer/settings-sources.tsx',

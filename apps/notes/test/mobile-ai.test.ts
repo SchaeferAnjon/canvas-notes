@@ -262,7 +262,7 @@ describe('服务真起来：配对、在吗、问一问（假的 AI）', () => {
       seen: () => undefined,
       code: () => code,
       codeUsed: () => (code = null),
-      hello: (dev, addr) => ({ engine: mac.engine, label: 'Claude Code · Opus 5.5', vault: mac.vault, note: '先说结论', omni: false, full: !dev.noFull, no: fullNo({ addr, ...(dev.noFull ? { noFull: true } : {}), vault: mac.vault, engine: mac.engine }) }),
+      hello: (dev, addr) => ({ engine: mac.engine, label: 'Claude Code · Opus 5.5', vault: mac.vault, note: '先说结论', omni: false, lib: ['整理收件箱', '找重复'], full: !dev.noFull, no: fullNo({ addr, ...(dev.noFull ? { noFull: true } : {}), vault: mac.vault, engine: mac.engine }) }),
       wantFull: (dev, why) => {
         if (why === 'device' ? !dev.noFull : mac.engine === 'claude') return 'already'
         wants.push(`${dev.name}:${why}`)
@@ -300,6 +300,8 @@ describe('服务真起来：配对、在吗、问一问（假的 AI）', () => {
     expect(s.devices.map((d) => [d.name, d.kind])).toEqual([['一飞冲天', 'iPad']])
     const h = await hello(p)
     expect(h).toMatchObject({ t: 'hello', mac: '测试 Mac', label: 'Claude Code · Opus 5.5', vault: true, note: '先说结论' })
+    // 这台替手机跑的整个库的命令（task-y4jsc）：hello 那头给了就带上；没给（旧的 Mac）不带这一项
+    expect(h).toMatchObject({ lib: ['整理收件箱', '找重复'] })
     const frames = await ask(p, { kind: 'chat', text: '你好' })
     expect(frames.map((f) => f.t)).toEqual(['meta', 'text', 'text', 'text', 'done'])
     expect(frames[0]).toMatchObject({ mac: '测试 Mac', engine: 'claude', label: 'Claude Code · Opus 5.5' })

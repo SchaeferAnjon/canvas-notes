@@ -1,4 +1,4 @@
-import type { CnMcpApi } from '../../shared/mcp'
+import type { CnMcpApi } from '@cn/agent-access/types'
 
 declare global {
   interface Window {
