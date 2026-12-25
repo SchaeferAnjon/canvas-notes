@@ -101,8 +101,8 @@ test('CN-89：读 PDF 问一句，起的 claude 带 --append-system-prompt（读
   const home = mkdtempSync(join(tmpdir(), 'cn-e2e-home-'))
   const argvFile = join(home, 'claude-argv.jsonl')
   script(join(home, '.local/bin/claude'), `exec "${process.execPath}" "${join(__dirname, '../test/fixtures/fake-claude.mjs')}" "$@"`)
-  // 这台 Mac 上真装着的 codex、gemini、opencode 不让它找到（不起真的）：同名的坏命令行排在前面
-  for (const c of ['codex', 'gemini', 'opencode']) script(join(home, '.local/bin', c), 'exit 1')
+  // 这台 Mac 上真装着的 codex、agy、opencode 不让它找到（不起真的）：同名的坏命令行排在前面
+  for (const c of ['codex', 'agy', 'opencode']) script(join(home, '.local/bin', c), 'exit 1')
   // 登录 shell 只给临时家目录和系统目录
   script(join(home, 'shell'), 'PATH="$HOME/.local/bin:/usr/bin:/bin"; export PATH\nexec /bin/sh -c "$2"')
   const run = await launch({ '随手记.md': '# 随手记\n\n一段字。\n', [PDF]: LECTURE }, { HOME: home, ZDOTDIR: home, SHELL: join(home, 'shell'), PATH: '/usr/bin:/bin', FAKE_CLAUDE_ARGV: argvFile })

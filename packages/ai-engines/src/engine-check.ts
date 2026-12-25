@@ -273,12 +273,13 @@ async function checkGemini(exe: string): Promise<CheckResult> {
   const problems: EngineProblem[] = []
   const help = await runProc(exe, ['--help'], { timeoutMs: 30_000 })
   if (help.error) return { problems, note: t('无法运行：{error}', { error: help.error }), partial: true }
-  const text = help.stdout + help.stderr
-  const flags = new Set([...geminiArgs('omni', 'p'), ...geminiArgs('locked', 'p')].filter((a) => a.startsWith('--')))
+  if (!/\bacp\b/.test(help.stdout + help.stderr)) add(problems, { kind: 'method', what: 'agy acp', scope: 'all' })
+  const acpHelp = await runProc(exe, ['acp', '--help'], { timeoutMs: 30_000 })
+  if (acpHelp.error) return { problems, note: t('无法运行：{error}', { error: acpHelp.error }), partial: true }
+  const text = acpHelp.stdout + acpHelp.stderr
+  const flags = new Set([...geminiArgs('omni'), ...geminiArgs('locked')].filter((a) => a.startsWith('--')))
   for (const f of flags) if (!inHelp(text, f)) add(problems, { kind: 'flag', what: f, scope: 'all' })
-  const modeLine = text.split('\n').find((l) => inHelp(l, '--approval-mode')) ?? ''
-  if (inHelp(text, '--approval-mode')) for (const v of ['yolo', 'default']) if (!modeLine.includes(`"${v}"`) && !modeLine.includes(` ${v} `) && !modeLine.includes(`${v} (`)) add(problems, { kind: 'value', what: `--approval-mode ${v}`, scope: 'all' })
-  const note = await checkAcp(exe, ['--acp'], problems)
+  const note = await checkAcp(exe, ['acp'], problems)
   return { problems, ...(note ? { note, partial: true } : {}) }
 }
 

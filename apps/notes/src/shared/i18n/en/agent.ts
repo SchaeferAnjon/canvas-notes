@@ -60,7 +60,7 @@ export const AGENT: Table = {
   '{name} 无法切换推理强度 {effort}：{error}': '{name} couldn’t switch to effort {effort}: {error}',
   '失败': 'Failed',
   '{name} 拒绝回答': '{name} refused to answer',
-  'Gemini 未登录：在终端运行 gemini，选「Log in with Google」，或设置 GEMINI_API_KEY': 'Gemini isn’t signed in. Run gemini once in Terminal and choose “Log in with Google”, or set GEMINI_API_KEY',
+  'Gemini 未登录：在终端运行 agy login 登录，或设置 GEMINI_API_KEY': 'Gemini isn’t signed in. Run agy login in Terminal, or set GEMINI_API_KEY',
   'OpenCode 未登录：在终端运行 opencode auth login': 'OpenCode isn’t signed in. Run opencode auth login in Terminal',
   '{name} 已退出（{code}）：{why}': '{name} exited ({code}): {why}',
   '{name} 已退出（{code}）': '{name} exited ({code})',
@@ -73,8 +73,8 @@ export const AGENT: Table = {
   '未找到 claude 命令。安装 Claude Code：curl -fsSL https://claude.ai/install.sh | bash，然后在终端运行 claude 登录。':
     'The claude command wasn’t found. Install Claude Code with curl -fsSL https://claude.ai/install.sh | bash, then run claude once in Terminal to sign in.',
   '未找到 codex 命令。安装 Codex：brew install codex 或 npm i -g @openai/codex，然后运行 codex 登录。': 'The codex command wasn’t found. Install Codex with brew install codex or npm i -g @openai/codex, then run codex once to sign in.',
-  '未找到 gemini 命令。安装 Gemini CLI：brew install gemini-cli 或 npm i -g @google/gemini-cli，然后运行 gemini 登录。':
-    'The gemini command wasn’t found. Install Gemini CLI with brew install gemini-cli or npm i -g @google/gemini-cli, then run gemini once to sign in.',
+  '未找到 agy 命令。安装 Antigravity CLI：curl -fsSL https://antigravity.google/cli/install.sh | bash，然后运行 agy 登录。':
+    'The agy command wasn’t found. Install Antigravity CLI with curl -fsSL https://antigravity.google/cli/install.sh | bash, then run agy once to sign in.',
   '未找到 opencode 命令。安装 OpenCode：brew install opencode 或 curl -fsSL https://opencode.ai/install | bash。': 'The opencode command wasn’t found. Install OpenCode with brew install opencode or curl -fsSL https://opencode.ai/install | bash.',
   '在 {app} 中找到': 'Found in {app}',
   '{path} 不存在': '{path} is gone',
@@ -111,7 +111,6 @@ export const AGENT: Table = {
   '发布服务器返回 {status}': 'The release server returned {status}',
   '无法读取版本号': 'Couldn’t read the version number',
   '随 {app} 一起更新': 'Updates with {app}',
-  '无法识别 {dir} 中 gemini 的安装方式：请在终端用原安装方式更新': 'Can’t tell how gemini in {dir} was installed; update it in Terminal the same way',
   '无法运行 {cmd}：{error}': '{cmd} won’t run: {error}',
   '{cmd} 10 分钟未完成': '{cmd} didn’t finish in 10 minutes',
   '{cmd} 退出码 {code}': '{cmd} exit code {code}',

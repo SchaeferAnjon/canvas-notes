@@ -84,7 +84,13 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
       chunk(sid, await gate(sid))
       return send({ id: m.id, result: { stopReason: 'end_turn' } })
     }
-    const ours = await ask('session/request_permission', { sessionId: sid, toolCall: { toolCallId: 't1', title: 'board_add_card (canvas MCP Server)' }, options })
+    const ours = await ask('session/request_permission', {
+      sessionId: sid,
+      toolCall: process.env.FAKE_ACP_AGY_MCP
+        ? { toolCallId: 't1', name: 'call_mcp_tool', kind: 'execute', title: 'MCP Tool notes_list', rawInput: { ServerName: 'canvas', ToolName: 'notes_list', Arguments: {} } }
+        : { toolCallId: 't1', title: 'board_add_card (canvas MCP Server)' },
+      options,
+    })
     const theirs = await ask('session/request_permission', { sessionId: sid, toolCall: { toolCallId: 't2', title: 'WriteFile 笔记.md', kind: 'edit' }, options })
     // 全能模式的步骤（FAKE_ACP_STEPS=1）：跑命令（做完）、读文件（失败）、调我们的 MCP（不该报成步骤）
     if (process.env.FAKE_ACP_STEPS) {
@@ -110,11 +116,13 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
   }
 })
 
-/** 这一步按起进程时的设置是问、直接做还是不做（gemini 看 --approval-mode，opencode 看 permission，后写的赢） */
+/** 这一步按起进程时的设置是问、直接做还是不做（agy 看 --dangerously-skip-permissions，旧 gemini 看 --approval-mode，opencode 看 permission） */
 function policy(kind) {
   const argv = process.argv.slice(2)
+  if (argv.includes('--dangerously-skip-permissions')) return 'allow'
   const i = argv.indexOf('--approval-mode')
   if (i >= 0) return argv[i + 1] === 'yolo' ? 'allow' : 'ask'
+  if (argv[0] === 'acp' && !argv.includes('--cwd')) return 'ask'
   const perm = JSON.parse(process.env.OPENCODE_CONFIG_CONTENT ?? '{}').permission ?? {}
   const key = { execute: 'bash', edit: 'edit', fetch: 'webfetch' }[kind] ?? kind
   return perm[key] ?? perm['*'] ?? 'allow'

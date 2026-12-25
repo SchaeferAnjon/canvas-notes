@@ -35,7 +35,7 @@ function home(bins: Record<string, string>, states: Record<string, object> = {})
   mkdirSync(state)
   mkdirSync(rec)
   const fakeBody = (name: string) => `exec "${process.execPath}" "${FAKE}" ${name} "$@"`
-  const bin = (name: string) => join(h, name === 'opencode' ? '.opencode/bin' : '.local/bin', name)
+  const bin = (name: string) => join(h, name === 'opencode' ? '.opencode/bin' : '.local/bin', name === 'gemini' ? 'agy' : name)
   for (const [name, body] of Object.entries(bins)) script(bin(name), body === 'fake' ? fakeBody(name) : body)
   for (const [name, st] of Object.entries(states)) writeFileSync(join(state, `${name}.json`), JSON.stringify(st))
   // 记录器：记一行「家 \t 装法 \t 命令」，再跑测试给这一家的片段（装好：写一个能用的假命令行；装不上：报错退出）
@@ -220,15 +220,18 @@ test('A6：设置 › AI 命令行工具：没装的「安装」、不可用的�
     await expect(cli(page, 'opencode').locator('.aipk-cli-log')).toContainText('curl: (6) Could not resolve host: opencode.ai')
     await expect(cli(page, 'opencode').locator('.aipk-cli-log')).toContainText('$ curl -fsSL https://opencode.ai/install | bash')
 
-    // Gemini CLI：家里没有 npm、brew，说先装 Node.js（不跑任何命令）
+    // Gemini（Antigravity CLI agy）：跑官方安装脚本，装好后读出版本
+    f.fixes('gemini')
     await cli(page, 'gemini').getByTestId('cli-install-gemini').click()
-    await expect(cli(page, 'gemini').getByTestId('cli-desc-gemini')).toContainText('安装失败：Gemini CLI 需要 Node.js：在 nodejs.org 安装后点「安装」', { timeout: 15_000 })
+    await expect(cli(page, 'gemini').getByTestId('cli-desc-gemini')).toContainText('1.6.3', { timeout: 45_000 })
+    await expect(page.getByText('已安装Gemini')).toBeVisible()
 
     // 记录器收到的：每家官方的命令，都不带 sudo
     expect(f.calls()).toEqual([
       ['claude', 'install', 'curl -fsSL https://claude.ai/install.sh | bash'],
       ['codex', 'repair', 'curl -fsSL https://chatgpt.com/codex/install.sh | sh'],
       ['opencode', 'install', 'curl -fsSL https://opencode.ai/install | bash'],
+      ['gemini', 'install', 'curl -fsSL https://antigravity.google/cli/install.sh | bash'],
     ])
   } finally {
     await run.close()
@@ -236,16 +239,16 @@ test('A6：设置 › AI 命令行工具：没装的「安装」、不可用的�
   }
 })
 
-test('A6：Gemini CLI 家里有 npm：装到 ~/.local（npm install -g --prefix ~/.local），不碰要 sudo 的全局目录', async () => {
-  const f = home({ npm: 'echo npm' })
+test('A6：Gemini（Antigravity CLI agy）装完仍未找到时报错', async () => {
+  const f = home({})
   const run = await launch(files, f.env)
   const { page } = run
   try {
     await openAiSettings(page)
     await cli(page, 'gemini').getByTestId('cli-install-gemini').click()
-    // 记录器没把 gemini 装上：装完还是没找到
-    await expect(cli(page, 'gemini').getByTestId('cli-desc-gemini')).toContainText('安装失败：安装后仍未找到 gemini', { timeout: 15_000 })
-    expect(f.calls()).toEqual([['gemini', 'install', 'npm install -g --prefix ~/.local @google/gemini-cli@latest']])
+    // 记录器没把 agy 装上：装完还是没找到
+    await expect(cli(page, 'gemini').getByTestId('cli-desc-gemini')).toContainText('安装失败：安装后仍未找到 agy', { timeout: 15_000 })
+    expect(f.calls()).toEqual([['gemini', 'install', 'curl -fsSL https://antigravity.google/cli/install.sh | bash']])
   } finally {
     await run.close()
     f.done()

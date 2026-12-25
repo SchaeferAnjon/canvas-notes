@@ -5,8 +5,7 @@
  * - Codex：curl -fsSL https://chatgpt.com/codex/install.sh | sh（Codex CLI 文档的独立安装，装到 ~/.local/bin/codex）
  * - OpenCode：curl -fsSL https://opencode.ai/install | bash（1.x 那一线的安装脚本，装到 ~/.opencode/bin；2.x 换成了 opencode.ai/v2/install，
  *   我们核过的是 1.x，engine-health 的 VERIFIED）
- * - Gemini CLI：官方只有 npm 和 Homebrew（github.com/google-gemini/gemini-cli）：有 npm 用 npm install -g --prefix ~/.local @google/gemini-cli@latest
- *   （命令落在 ~/.local/bin/gemini，不碰要 sudo 的全局目录），没有 npm 有 Homebrew 用 brew install gemini-cli，都没有就说先装 Node.js
+ * - Antigravity CLI（agy）：curl -fsSL https://antigravity.google/cli/install.sh | bash（装到 ~/.local/bin/agy，以后自己更新）
  * 修复 = 照它现在的装法再装一遍：Homebrew 装的 brew reinstall，npm 装的用同一个 npm 再装一遍最新的，别的跑官方安装脚本。
  * 测试实例（CN_E2E=1）不真装：给了 CN_CLI_INSTALL_RECORDER（测试写的小脚本）就跑它，参数是 家、install|repair、本来要跑的那条命令；
  * 没给时 Claude Code 照旧演几行（CN_CC_FAKE=ok|fail），别的家不装。
@@ -24,9 +23,10 @@ export type InstallMode = 'install' | 'repair'
 export type InstallPlan = { cmd: string; args: string[]; text: string } | { none: string }
 
 /** 官方安装脚本（原样写给人看的那一行） */
-export const INSTALL_SCRIPT: Record<Exclude<CliId, 'gemini'>, string> = {
+export const INSTALL_SCRIPT: Record<CliId, string> = {
   claude: 'curl -fsSL https://claude.ai/install.sh | bash',
   codex: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh',
+  gemini: 'curl -fsSL https://antigravity.google/cli/install.sh | bash',
   opencode: 'curl -fsSL https://opencode.ai/install | bash',
 }
 
@@ -74,20 +74,13 @@ export function installPlan(id: CliId, found?: string | null): InstallPlan {
   }
   // npm 全局装的：用同一个前缀里的 npm 再装一遍最新的
   const prefix = /^(.*)\/lib\/node_modules\//.exec(where)?.[1]
-  if (prefix) {
+  const pkg = NPM_PACKAGE[id]
+  if (prefix && pkg) {
     const npm = executable(join(prefix, 'bin', 'npm')) ? join(prefix, 'bin', 'npm') : (tool('npm') ?? 'npm')
-    const args = ['install', '-g', '--prefix', prefix, `${NPM_PACKAGE[id]}@latest`]
-    return { cmd: npm, args, text: `npm install -g ${NPM_PACKAGE[id]}@latest` }
+    const args = ['install', '-g', '--prefix', prefix, `${pkg}@latest`]
+    return { cmd: npm, args, text: `npm install -g ${pkg}@latest` }
   }
-  if (id !== 'gemini') return sh(INSTALL_SCRIPT[id])
-  const npm = tool('npm')
-  if (npm) {
-    const local = join(homedir(), '.local')
-    return { cmd: npm, args: ['install', '-g', '--prefix', local, '@google/gemini-cli@latest'], text: 'npm install -g --prefix ~/.local @google/gemini-cli@latest' }
-  }
-  const brew = tool('brew')
-  if (brew) return { cmd: brew, args: ['install', 'gemini-cli'], text: 'brew install gemini-cli' }
-  return { none: t('Gemini CLI 需要 Node.js：在 nodejs.org 安装后点「安装」') }
+  return sh(INSTALL_SCRIPT[id])
 }
 
 /** 装没装上：一句人话（给界面）+ 输出的最后几十行（「看详情」） */

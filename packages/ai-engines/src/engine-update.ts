@@ -3,19 +3,18 @@
  * 新版本从官方发布的地方读（不跑它的更新命令）：
  * - Claude Code 原生安装（~/.local/share/claude/versions 下）：downloads.claude.ai/claude-code-releases/latest（它的安装脚本用的同一处）；
  *   npm 装的：registry.npmjs.org/@anthropic-ai/claude-code/latest
- * - Codex：registry.npmjs.org/@openai/codex/latest；Gemini CLI：@google/gemini-cli；OpenCode：opencode-ai（1.x 这一线，`opencode upgrade` 不跨到 2）
- * 「更新」跑它官方的更新方式：`claude update`、`codex update`（它自己按装法挑命令）、`opencode upgrade`、
- * Gemini CLI 没有自己的更新命令：npm 装的 `npm install -g @google/gemini-cli@latest`，Homebrew 装的 `brew upgrade gemini-cli`。
- * 测试实例（CN_E2E=1）不连网：给了 CN_NPM_REGISTRY / CN_CLAUDE_DIST（本机的假服务）才查
+ * - Codex：registry.npmjs.org/@openai/codex/latest；Antigravity CLI（agy）：antigravity.google/api/releases.json（latest.cli.version）；
+ *   OpenCode：opencode-ai（1.x 这一线，`opencode upgrade` 不跨到 2）
+ * 「更新」跑它官方的更新方式：`claude update`、`codex update`（它自己按装法挑命令）、`agy update`、`opencode upgrade`。
+ * 测试实例（CN_E2E=1）不连网：给了 CN_NPM_REGISTRY / CN_CLAUDE_DIST / CN_AGY_RELEASES（本机的假服务）才查
  */
-import { existsSync, realpathSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { realpathSync } from 'node:fs'
 import { t } from './shared/i18n'
 import type { CliId as EngineId } from './shared'
 import { parseVersion } from './shared'
 import { lastLine, runProc } from './engine-proc'
 
-export const NPM_PACKAGE: Record<EngineId, string> = { claude: '@anthropic-ai/claude-code', codex: '@openai/codex', gemini: '@google/gemini-cli', opencode: 'opencode-ai' }
+export const NPM_PACKAGE: Partial<Record<EngineId, string>> = { claude: '@anthropic-ai/claude-code', codex: '@openai/codex', opencode: 'opencode-ai' }
 
 const real = (p: string) => {
   try {
@@ -29,11 +28,12 @@ const real = (p: string) => {
 const claudeNative = (path: string) => /\/\.local\/share\/claude\/versions\/|\/\.claude\/local\//.test(real(path))
 
 /** 测试实例不连网（只连给了的本机假服务） */
-const offline = () => process.env.CN_E2E === '1' && !process.env.CN_NPM_REGISTRY && !process.env.CN_CLAUDE_DIST
+const offline = () => process.env.CN_E2E === '1' && !process.env.CN_NPM_REGISTRY && !process.env.CN_CLAUDE_DIST && !process.env.CN_AGY_RELEASES
 
 /** 去哪读新版本 */
 export function latestUrl(id: EngineId, path: string): { url: string; text: boolean } {
   if (id === 'claude' && claudeNative(path)) return { url: `${process.env.CN_CLAUDE_DIST ?? 'https://downloads.claude.ai/claude-code-releases'}/latest`, text: true }
+  if (id === 'gemini') return { url: process.env.CN_AGY_RELEASES ?? 'https://antigravity.google/api/releases.json', text: false }
   const reg = process.env.CN_NPM_REGISTRY ?? 'https://registry.npmjs.org'
   return { url: `${reg}/${NPM_PACKAGE[id]}/latest`, text: false }
 }
@@ -50,19 +50,17 @@ export async function latestVersion(id: EngineId, path: string): Promise<string>
   }
   if (!res.ok) throw new Error(t('发布服务器返回 {status}', { status: res.status }))
   const body = await res.text()
-  const v = text ? parseVersion(body.trim()) : parseVersion(String((JSON.parse(body) as { version?: unknown }).version ?? ''))
+  const raw = text
+    ? body.trim()
+    : id === 'gemini'
+      ? String((JSON.parse(body) as { latest?: { cli?: { version?: unknown } } }).latest?.cli?.version ?? '')
+      : String((JSON.parse(body) as { version?: unknown }).version ?? '')
+  const v = parseVersion(raw)
   if (!v) throw new Error(t('无法读取版本号'))
   return v
 }
 
 export type UpdatePlan = { cmd: string; args: string[]; text: string } | { none: string }
-
-/** npm 全局装的（<前缀>/lib/node_modules/<包>）：用同一个前缀里的 npm；找不到就用 PATH 上的 */
-function npmOf(path: string): string {
-  const m = /^(.*)\/lib\/node_modules\//.exec(real(path))
-  const npm = m ? join(m[1]!, 'bin', 'npm') : ''
-  return npm && existsSync(npm) ? npm : 'npm'
-}
 
 /** 这一家怎么更新（照它装在哪认装法） */
 export function updatePlan(id: EngineId, path: string): UpdatePlan {
@@ -70,14 +68,8 @@ export function updatePlan(id: EngineId, path: string): UpdatePlan {
   if (app) return { none: t('随 {app} 一起更新', { app }) }
   if (id === 'claude') return { cmd: path, args: ['update'], text: 'claude update' }
   if (id === 'codex') return { cmd: path, args: ['update'], text: 'codex update' }
-  if (id === 'opencode') return { cmd: path, args: ['upgrade'], text: 'opencode upgrade' }
-  const where = real(path)
-  if (/\/Cellar\/gemini-cli\//.test(where)) {
-    const brew = ['/opt/homebrew/bin/brew', '/usr/local/bin/brew'].find((b) => existsSync(b)) ?? 'brew'
-    return { cmd: brew, args: ['upgrade', 'gemini-cli'], text: 'brew upgrade gemini-cli' }
-  }
-  if (/\/node_modules\/@google\/gemini-cli\//.test(where)) return { cmd: npmOf(path), args: ['install', '-g', '@google/gemini-cli@latest'], text: 'npm install -g @google/gemini-cli@latest' }
-  return { none: t('无法识别 {dir} 中 gemini 的安装方式：请在终端用原安装方式更新', { dir: dirname(path) }) }
+  if (id === 'gemini') return { cmd: path, args: ['update'], text: 'agy update' }
+  return { cmd: path, args: ['upgrade'], text: 'opencode upgrade' }
 }
 
 /** 跑更新（最多 10 分钟）；成没成看退出码，没成带它最后一句原话 */

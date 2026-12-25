@@ -3,7 +3,7 @@
  * - Claude Code：claude -p --output-format stream-json（只聊天一轮一个进程，--resume 接着聊；全能模式一段对话一个常驻进程，
  *   后台子 Agent 跑完为止，见 claude-proc.ts）
  * - Codex：codex app-server（JSON-RPC，一行一条）
- * - Gemini CLI：gemini --acp；OpenCode：opencode acp（都是 ACP）
+ * - Gemini（Antigravity CLI）：agy acp；OpenCode：opencode acp（都是 ACP）
  * 两种模式（2026-11-19 用户要的，默认全能）：
  * - 全能模式开着（EngineRun.omni）：和用户在终端里用这家命令行一样能干：读写这台 Mac 上的文件、跑命令、上网、开子 Agent，不停下来问
  *   （软件里没法弹命令行自己的权限确认）。我们的 MCP 工具照样给；AI 自己改了库里的文件，这一轮结束由 agent/index.ts 一起提交。
@@ -956,16 +956,16 @@ const OURS = /canvas|board_|web_|doc_|note_|notes_list|folder_|list_recent|searc
 
 /** ACP 的 tool_call 换成一步（kind 照 ACP 规范：read、edit、delete、move、search、execute、think、fetch、other）；我们 MCP 的、想的那几步不算 */
 export function acpStep(u: { toolCallId?: string; title?: string; kind?: string; rawInput?: unknown; locations?: { path?: string }[] }): Omit<EngineStep, 'status'> | null {
-  if (!u.toolCallId || u.kind === 'think' || OURS.test(u.title ?? '')) return null
   const raw = (u.rawInput && typeof u.rawInput === 'object' ? u.rawInput : {}) as Record<string, unknown>
+  if (!u.toolCallId || u.kind === 'think' || raw.ServerName === MCP_NAME || OURS.test(u.title ?? '')) return null
   const str = (...v: unknown[]) => String(v.find((x) => typeof x === 'string' && x) ?? '')
-  const path = str(u.locations?.[0]?.path, raw.file_path, raw.filePath, raw.path, raw.absolute_path)
+  const path = str(u.locations?.[0]?.path, raw.file_path, raw.filePath, raw.path, raw.Path, raw.absolute_path)
   const all = (u.locations ?? []).flatMap((l) => (typeof l.path === 'string' && l.path ? [l.path] : []))
   const paths = all.length > 1 ? { paths: all } : {}
   const id = u.toolCallId
   switch (u.kind) {
     case 'execute':
-      return { id, tool: 'Bash', input: { command: str(raw.command, u.title) } }
+      return { id, tool: 'Bash', input: { command: str(raw.command, raw.CommandLine, u.title) } }
     case 'read':
       return { id, tool: 'Read', input: { file_path: path || str(u.title) } }
     case 'edit':
@@ -1141,7 +1141,10 @@ export function acpEngine(o: AcpOptions): Engine {
         const call = (params.toolCall ?? {}) as AcpCall
         const options = (params.options ?? []) as { optionId: string; kind: string }[]
         // 我们的工具放行；AI 自己改文件、跑命令：关着一律拒绝，全能模式放行（ask 模式先按这一问的 beforeTool 判）
-        const ours = !ACTING.has(call.kind ?? '') && OURS.test(`${call.title ?? ''}`)
+        // agy acp 调我们 MCP 时报 name='call_mcp_tool'、kind='execute'、rawInput.ServerName='canvas'：按 ServerName 认出是我们自己的 MCP
+        const rawIn = (call.rawInput && typeof call.rawInput === 'object' ? call.rawInput : {}) as Record<string, unknown>
+        const isOurMcp = rawIn.ServerName === MCP_NAME && (call.name === 'call_mcp_tool' || /^MCP Tool\b/i.test(`${call.title ?? ''}`))
+        const ours = isOurMcp || (!ACTING.has(call.kind ?? '') && OURS.test(`${call.title ?? ''}`))
         const gate = mode === 'ask' ? s.gates.get(String(params.sessionId)) : undefined
         const allow = ours || (mode !== 'locked' && (!gate || (await passGate([gateOf(call, call.toolCallId ? s.calls.get(call.toolCallId) : undefined, gate.root)], gate.ask, call.toolCallId))))
         const pick = options.find((x) => x.kind === (allow ? 'allow_once' : 'reject_once')) ?? options.find((x) => x.kind.startsWith(allow ? 'allow' : 'reject'))
@@ -1294,26 +1297,11 @@ export function acpEngine(o: AcpOptions): Engine {
 }
 
 /**
- * 全能模式关着时给 Gemini 的策略文件（gemini --policy，0.64.0 核过，写法见 geminicli.com 的 Policy engine）：跑命令、写文件、改文件、
- * 上网、子 Agent 一律拒绝，被拒的工具不进它的工具单（读、搜库里的文件照样能用，Gemini 的文件工具只认工作目录，也就是库）
+ * agy acp（Antigravity CLI 1.6.3 核过）的参数：全能模式不问（omni）加 --dangerously-skip-permissions（所有工具不问就用）；
+ * 全能每步来问（ask）和关着（locked）走默认权限模式：发 session/request_permission，我们在回调里按 beforeTool 判或拒绝非我们 MCP 的工具
  */
-// 不翻：交给 Gemini 的规则（给 AI 的话）
-export const GEMINI_POLICY = `[[rule]]
-toolName = ["run_shell_command", "write_file", "replace", "web_fetch", "google_web_search", "invoke_agent"]
-decision = "deny"
-priority = 900
-denyMessage = "全能模式关着：只能用 canvas 这组工具在库里动手。要更多请用户在 AI 输入框下面打开「全能模式」"
-`
-
-/**
- * gemini --acp 的参数（gemini --help，0.64.0 核过）：MCP 只接我们的。全能模式不问（omni）--approval-mode yolo（所有工具不问就用，同 --yolo）；
- * 全能每步来问（ask）default：跑命令、写文件、改文件、上网读网页都先发 session/request_permission，我们按 beforeTool 判；
- * 关着（locked）default 再加上面的策略文件（要批的来问我们、我们拒绝）
- */
-export function geminiArgs(mode: AcpMode, policy: string): string[] {
-  // 画布笔记 AI 对话的全能模式（ask：Mac 右栏、手机）跟着这台电脑走（task-yt3kj）：用户 ~/.gemini/settings.json 里的 MCP 照接；
-  // 关着、不问的那一路（omni，软件自己的活）照旧只接我们的
-  return ['--acp', '--approval-mode', mode === 'omni' ? 'yolo' : 'default', ...(mode === 'ask' ? [] : ['--allowed-mcp-server-names', MCP_NAME]), ...(mode === 'locked' ? ['--policy', policy] : [])]
+export function geminiArgs(mode: AcpMode): string[] {
+  return ['acp', ...(mode === 'omni' ? ['--dangerously-skip-permissions'] : [])]
 }
 
 /**
@@ -1330,41 +1318,23 @@ export function opencodeConfig(mode: AcpMode): string {
   return JSON.stringify({ permission })
 }
 
-/** 关着时给 Gemini 的策略文件：起进程时写进一个新的临时文件夹，这个进程退出就删它那一份（换模式重起时新旧两份不互相删） */
-function geminiPolicyFile(): string {
-  const path = join(mkdtempSync(join(tmpdir(), 'cn-gemini-')), 'policy.toml')
-  writeFileSync(path, GEMINI_POLICY)
-  return path
-}
-
 export const geminiEngine = () =>
   acpEngine({
     id: 'gemini',
-    // 只接我们的 MCP；全能模式不问就用（给了 beforeTool 时每步来问）；关着 AI 想改文件、跑命令会来问，我们拒绝（策略文件先把它们拿掉）
-    args: (_cwd, mode) => geminiArgs(mode, mode === 'locked' ? geminiPolicyFile() : ''),
-    cleanup: (args) => {
-      const policy = args[args.indexOf('--policy') + 1]
-      if (args.includes('--policy') && policy) rmSync(dirname(policy), { recursive: true, force: true })
-    },
+    // 全能模式不问就用（给了 beforeTool 时每步来问）；关着 AI 想改文件、跑命令会来问，我们拒绝，只放行我们的 MCP
+    args: (_cwd, mode) => geminiArgs(mode),
     // 用到时才取（跟界面语言）
     get loginHint() {
-      return t('Gemini 未登录：在终端运行 gemini，选「Log in with Google」，或设置 GEMINI_API_KEY')
+      return t('Gemini 未登录：在终端运行 agy login 登录，或设置 GEMINI_API_KEY')
     },
-    // 没登录时 gemini --acp 要等一分钟才报错，先看有没有登录凭据
     loggedIn: () => geminiLoggedIn(),
   })
 
-/** Gemini 有没有登录凭据（只看有没有，不读内容）：没登录时 gemini --acp 开会话要等一分钟才报错，拉模型、问之前先看这个 */
+/** Antigravity CLI（agy）有没有登录凭据（只看有没有，不读内容）：拉模型、问之前先看这个 */
 export function geminiLoggedIn(env: NodeJS.ProcessEnv = process.env): boolean {
-  if (env.GEMINI_API_KEY || env.GOOGLE_API_KEY || env.GOOGLE_GENAI_USE_VERTEXAI || env.GOOGLE_CLOUD_PROJECT) return true
-  const dir = join(env.HOME || homedir(), '.gemini')
-  if (existsSync(join(dir, 'oauth_creds.json'))) return true
-  try {
-    const settings = JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8')) as { security?: { auth?: { selectedType?: string } }; selectedAuthType?: string }
-    return !!(settings.security?.auth?.selectedType || settings.selectedAuthType)
-  } catch {
-    return false
-  }
+  if (env.GEMINI_API_KEY || env.GOOGLE_API_KEY || env.GOOGLE_GENAI_USE_VERTEXAI || env.GOOGLE_CLOUD_PROJECT || env.AGY_ADC_AUTH) return true
+  const home = env.HOME || homedir()
+  return existsSync(join(home, '.gemini', 'antigravity-cli', 'antigravity-oauth-token'))
 }
 
 export const opencodeEngine = () =>

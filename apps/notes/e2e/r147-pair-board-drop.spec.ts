@@ -126,7 +126,7 @@ test('右栏 AI 挪卡（假 claude 走我们的 MCP）：空白处那张挪好�
   test.setTimeout(120_000)
   const home = mkdtempSync(join(tmpdir(), 'cn-e2e-home-'))
   script(join(home, '.local/bin/claude'), `exec "${process.execPath}" "${join(__dirname, '../test/fixtures/fake-claude.mjs')}" "$@"`)
-  for (const c of ['codex', 'gemini', 'opencode']) script(join(home, '.local/bin', c), 'exit 1')
+  for (const c of ['codex', 'agy', 'opencode']) script(join(home, '.local/bin', c), 'exit 1')
   script(join(home, 'shell'), 'PATH="$HOME/.local/bin:/usr/bin:/bin"; export PATH\nexec /bin/sh -c "$2"')
   // 走假 claude 命令行：整套用 CN_AI_FAKE=1 跑时也关掉软件里的假回答（不然直接答「这是测试回答」，假 claude 根本没被叫到）
   const run = await launch(FILES, { HOME: home, ZDOTDIR: home, SHELL: join(home, 'shell'), PATH: '/usr/bin:/bin', CN_AI_FAKE: '' })

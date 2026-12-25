@@ -100,7 +100,7 @@ test('别人的插件放在右键菜单、选中工具条上的项真点得到�
   test.setTimeout(120_000)
   const home = mkdtempSync(join(tmpdir(), 'cn-e2e-home-'))
   script(join(home, '.local/bin/claude'), `exec "${process.execPath}" "${join(__dirname, '../test/fixtures/fake-claude.mjs')}" "$@"`)
-  for (const c of ['codex', 'gemini', 'opencode']) script(join(home, '.local/bin', c), 'exit 1')
+  for (const c of ['codex', 'agy', 'opencode']) script(join(home, '.local/bin', c), 'exit 1')
   script(join(home, 'shell'), 'PATH="$HOME/.local/bin:/usr/bin:/bin"; export PATH\nexec /bin/sh -c "$2"')
   const argvFile = join(home, 'claude-argv.jsonl')
   const r = await launch({ '探针笔记.md': '# 探针笔记\n\n配对用的一篇。\n' }, { HOME: home, ZDOTDIR: home, SHELL: join(home, 'shell'), PATH: '/usr/bin:/bin', FAKE_CLAUDE_ARGV: argvFile })

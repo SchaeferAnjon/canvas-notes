@@ -45,7 +45,7 @@ function engineOf(id: Engine3): Engine {
       : acpEngine({
           id,
           command: process.execPath,
-          args: (cwd, mode) => [join(FIX, 'fake-acp.mjs'), ...(id === 'gemini' ? geminiArgs(mode, '/tmp/p.toml') : ['acp', '--cwd', cwd])],
+          args: (cwd, mode) => [join(FIX, 'fake-acp.mjs'), ...(id === 'gemini' ? geminiArgs(mode) : ['acp', '--cwd', cwd])],
           env: (mode): Record<string, string> => (id === 'opencode' ? { OPENCODE_CONFIG_CONTENT: opencodeConfig(mode) } : {}),
           loginHint: '去登录',
         })

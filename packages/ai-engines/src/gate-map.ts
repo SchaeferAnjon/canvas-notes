@@ -116,6 +116,7 @@ export function codexGate(method: string, params: Obj, item: Obj | undefined, ro
 /** ACP 的 toolCall（session/request_permission 里的，和它前面 session/update 里同一个 toolCallId 的） */
 export interface AcpCall {
   toolCallId?: string
+  name?: string
   title?: string
   kind?: string
   rawInput?: unknown
@@ -131,24 +132,27 @@ function acpOther(call: AcpCall, known: AcpCall | undefined): GateStep {
   const at = paths(call).length ? paths(call) : paths(known)
   if (call.kind === 'delete' && at.length) return { tool: 'Bash', input: { command: `rm ${at.map(shellQuote).join(' ')}` } }
   if (call.kind === 'move' && at.length) return { tool: 'Bash', input: { command: `mv ${at.map(shellQuote).join(' ')}` } }
-  if (call.kind === 'fetch') return { tool: 'WebFetch', input: { url: str(obj(call.rawInput).url, call.title) } }
+  if (call.kind === 'fetch') return { tool: 'WebFetch', input: { url: str(obj(call.rawInput).url, obj(call.rawInput).Url, call.title) } }
   return { tool: str(call.kind, call.title) || 'other', input: obj(call.rawInput) }
 }
 
 /**
- * Gemini（0.64.0）的一个权限请求。跑命令：title 是整行命令，content 里「[in 目录]」是它给的 dir_path（相对的照库），
- * 「[current working directory 目录]」是它自己的工作目录（就是库）。改文件：diff 的 path（_meta.kind add 是新建）
+ * Gemini / Antigravity CLI（agy 1.6.3）的一个权限请求。
+ * agy acp：run_command 带 rawInput.CommandLine（和 title），write_file / edit_file 带 locations / rawInput.Path / Target / Replacement；
+ * 也兼容旧版 gemini --acp 的「[in 目录]」与 diff.path 写法
  */
 export function geminiGate(call: AcpCall, known: AcpCall | undefined, root: string): GateStep {
+  const raw = { ...obj(known?.rawInput), ...obj(call.rawInput) }
   if (call.kind === 'execute') {
     const said = (Array.isArray(call.content) ? (call.content as Obj[]) : []).map((x) => str(obj(x.content).text)).join('\n')
-    const dir = /\[(?:in|current working directory) ([^\]\n]+)\]/.exec(said)?.[1] ?? ''
-    return { tool: 'Bash', input: { command: inDir(str(obj(call.rawInput).command, call.title, known?.title), dir, root) } }
+    const dir = str(raw.cwd, raw.Cwd) || (/\[(?:in|current working directory) ([^\]\n]+)\]/.exec(said)?.[1] ?? '')
+    return { tool: 'Bash', input: { command: inDir(str(raw.command, raw.CommandLine, call.title, known?.title), dir, root) } }
   }
   if (call.kind === 'edit') {
     const d = diffs(call)[0]
-    const path = str(d?.path, paths(call)[0], paths(known)[0])
-    return fileStep(obj(d?._meta).kind === 'add' ? 'add' : 'update', path, null, { old: d?.oldText, new: d?.newText })
+    const path = str(d?.path, paths(call)[0], paths(known)[0], raw.Path, raw.path, raw.file_path)
+    const isAdd = obj(d?._meta).kind === 'add' || call.name === 'write_file'
+    return fileStep(isAdd ? 'add' : 'update', path, null, { old: d?.oldText ?? raw.Target, new: d?.newText ?? raw.Replacement })
   }
   return acpOther(call, known)
 }

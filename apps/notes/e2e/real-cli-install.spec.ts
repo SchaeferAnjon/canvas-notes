@@ -15,13 +15,14 @@ const cli = (page: Page, id: string) => dialog(page).getByRole('group', { name: 
 const SCRIPTS: Record<string, { url: string; has: RegExp }> = {
   claude: { url: 'https://claude.ai/install.sh', has: /downloads\.claude\.ai/ },
   codex: { url: 'https://chatgpt.com/codex/install.sh', has: /openai\/codex/ },
+  gemini: { url: 'https://antigravity.google/cli/install.sh', has: /antigravity/i },
   opencode: { url: 'https://opencode.ai/install', has: /anomalyco\/opencode|\.opencode\/bin/ },
 }
 
 test('装着的「检查更新」真去读新版本；没装的只核官方安装脚本和下载地址', async () => {
   test.setTimeout(180_000)
   // 测试实例默认不连网：给出官方发布的地方（同 real-engines.spec.ts）
-  const run = await launch({ '随手记.md': '# 随手记\n' }, { CN_ENGINE_WATCH: '1', CN_NPM_REGISTRY: 'https://registry.npmjs.org', CN_CLAUDE_DIST: 'https://downloads.claude.ai/claude-code-releases' })
+  const run = await launch({ '随手记.md': '# 随手记\n' }, { CN_ENGINE_WATCH: '1', CN_NPM_REGISTRY: 'https://registry.npmjs.org', CN_CLAUDE_DIST: 'https://downloads.claude.ai/claude-code-releases', CN_AGY_RELEASES: 'https://antigravity.google/api/releases.json' })
   const { page } = run
   try {
     await page.keyboard.press('Meta+,')
@@ -50,10 +51,10 @@ test('装着的「检查更新」真去读新版本；没装的只核官方安�
         expect(await res.text()).toMatch(s.has)
       }
     }
-    // Gemini CLI 走 npm：包在、要的 Node 版本
-    const g = (await (await fetch('https://registry.npmjs.org/@google/gemini-cli/latest', { signal: AbortSignal.timeout(15_000) })).json()) as { version: string; engines?: { node?: string } }
-    console.log(`[gemini] npm 上最新 ${g.version}，要 Node ${g.engines?.node}`)
-    expect(g.version).toMatch(/^\d+\.\d+\.\d+/)
+    // Antigravity CLI（agy）发布接口：能读出 latest.cli.version
+    const g = (await (await fetch('https://antigravity.google/api/releases.json', { signal: AbortSignal.timeout(15_000) })).json()) as { latest?: { cli?: { version?: string } } }
+    console.log(`[gemini] Antigravity CLI 最新 ${g.latest?.cli?.version}`)
+    expect(g.latest?.cli?.version).toMatch(/^\d+\.\d+\.\d+/)
   } finally {
     await run.close()
   }
