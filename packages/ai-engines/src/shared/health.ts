@@ -9,7 +9,7 @@ import { list, t } from './i18n'
  * 我们照它的 --help 和真跑核过的版本（engines.ts 里那些参数就是照这几个版本写的）。装着的是别的版本时后台自查一次；
  * 核过的版本也跑一遍不花钱的自查，只是不再真问一个字
  */
-export const VERIFIED: Record<EngineId, string> = { claude: '2.1.330', codex: '0.163.0', gemini: '0.64.0', opencode: '1.19.3' }
+export const VERIFIED: Record<EngineId, string> = { claude: '2.1.330', codex: '0.163.0', gemini: '1.6.3', opencode: '1.19.3' }
 
 /**
  * 自查查出来的一处不对：

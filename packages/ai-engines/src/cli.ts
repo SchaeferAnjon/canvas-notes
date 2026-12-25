@@ -18,7 +18,7 @@ import type { CliId as EngineId } from './shared'
 import { t } from './shared/i18n'
 import { killProbe, spawnProbe } from './probe'
 
-export const COMMAND: Record<EngineId, string> = { claude: 'claude', codex: 'codex', gemini: 'gemini', opencode: 'opencode' }
+export const COMMAND: Record<EngineId, string> = { claude: 'claude', codex: 'codex', gemini: 'agy', opencode: 'opencode' }
 
 /** 没装时怎么装（用到时才取，跟界面语言） */
 export const INSTALL_HINT: Record<EngineId, string> = {
@@ -29,7 +29,7 @@ export const INSTALL_HINT: Record<EngineId, string> = {
     return t('未找到 codex 命令。安装 Codex：brew install codex 或 npm i -g @openai/codex，然后运行 codex 登录。')
   },
   get gemini() {
-    return t('未找到 gemini 命令。安装 Gemini CLI：brew install gemini-cli 或 npm i -g @google/gemini-cli，然后运行 gemini 登录。')
+    return t('未找到 agy 命令。安装 Antigravity CLI：curl -fsSL https://antigravity.google/cli/install.sh | bash，然后运行 agy 登录。')
   },
   get opencode() {
     return t('未找到 opencode 命令。安装 OpenCode：brew install opencode 或 curl -fsSL https://opencode.ai/install | bash。')

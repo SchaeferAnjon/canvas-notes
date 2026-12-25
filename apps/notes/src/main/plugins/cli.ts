@@ -5,11 +5,11 @@
  * CN_TR_FAKE_FAIL 让某个命令行回一句错（claude=Not logged in · Please run /login;codex=…）。
  */
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { appendFileSync, mkdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { CliId as EngineId } from '@cn/ai-engines/shared'
-import { claudeEngine, codexEngine, type Engine, findCli, geminiEngine, opencodeEngine } from '@cn/ai-engines'
+import { claudeEngine, codexEngine, type Engine, findCli, geminiEngine, geminiLoggedIn, opencodeEngine } from '@cn/ai-engines'
 import type { CliBackend } from './host'
 import { fakeAnswer } from './cli-fake'
 
@@ -42,17 +42,8 @@ export function loggedIn(id: EngineId, env: NodeJS.ProcessEnv = process.env): bo
     }
     case 'codex':
       return !!env.OPENAI_API_KEY || nonEmptyFile(join(env.CODEX_HOME || join(home, '.codex'), 'auth.json'))
-    case 'gemini': {
-      if (env.GEMINI_API_KEY || env.GOOGLE_API_KEY || env.GOOGLE_GENAI_USE_VERTEXAI || env.GOOGLE_CLOUD_PROJECT) return true
-      const dir = join(home, '.gemini')
-      if (existsSync(join(dir, 'oauth_creds.json'))) return true
-      try {
-        const s = JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8')) as { security?: { auth?: { selectedType?: string } }; selectedAuthType?: string }
-        return !!(s.security?.auth?.selectedType || s.selectedAuthType)
-      } catch {
-        return false
-      }
-    }
+    case 'gemini':
+      return geminiLoggedIn(env)
     case 'opencode':
       // OpenCode 不登录也有自带的免费模型能用；真不能用时问一次就知道，自动模式会换下一个
       return true

@@ -24,7 +24,7 @@ const state = (() => {
     return {}
   }
 })()
-const version = state.version ?? { claude: '2.1.330', codex: '0.163.0', gemini: '0.64.0', opencode: '1.19.3' }[name]
+const version = state.version ?? { claude: '2.1.330', codex: '0.163.0', gemini: '1.6.3', opencode: '1.19.3' }[name]
 if (dir) appendFileSync(join(dir, `${name}.log`), JSON.stringify(argv) + '\n')
 const out = (m) => process.stdout.write(JSON.stringify(m) + '\n')
 const say = (s) => process.stdout.write(s + '\n')
@@ -287,15 +287,25 @@ async function codex() {
   await import('./fake-codex.mjs')
 }
 
-// ---------------------------------------------------------------- gemini、opencode（ACP）
+// ---------------------------------------------------------------- gemini（Antigravity CLI agy）、opencode（ACP）
 async function gemini() {
   if (argv[0] === '--version' || argv[0] === '-v') return say(version)
-  if (argv[0] === '--help' || argv[0] === '-h') {
+  if (argv[0] === 'update') return update()
+  if (argv[0] === 'acp' && argv[1] === '--help') {
     const unknown = new Set(state.unknown ?? [])
-    for (const f of ['-m, --model', '--approval-mode  [choices: "default", "auto_edit", "yolo", "plan"]', '--policy', '--acp', '--allowed-mcp-server-names']) if (!f.split(/[ ,]+/).some((x) => unknown.has(x))) say(`  ${f}`)
+    say('Usage: antigravity acp [flags]\n\nFlags:')
+    for (const f of ['--dangerously-skip-permissions', '--sandbox', '--stdio']) if (!unknown.has(f)) say(`  ${f}`)
     return
   }
-  if (argv.includes('--acp')) return import('./fake-acp.mjs')
+  if (argv[0] === '--help' || argv[0] === '-h') {
+    const unknown = new Set(state.unknown ?? [])
+    say('Available subcommands:')
+    if (!unknown.has('acp')) say('  acp             Start the Agent Client Protocol (ACP) stdio server')
+    say('  login           Sign in to your account')
+    say('  update          Update CLI')
+    return
+  }
+  if (argv[0] === 'acp') return import('./fake-acp.mjs')
   return fail('不认这个用法')
 }
 

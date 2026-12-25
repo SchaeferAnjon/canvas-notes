@@ -89,7 +89,7 @@ test('CN-87：测试模式的假命令行能演「没找到」「不可用」（
     expect(engines.map((e) => [e.id, e.path, e.where, e.broken ?? ''])).toEqual([
       ['claude', '/fake/claude', '~/.local/bin', ''],
       ['codex', null, '未找到', ''],
-      ['gemini', null, '/opt/homebrew/bin', '运行 gemini --version 出错（退出码 1）：测试用的坏命令行'],
+      ['gemini', null, '/opt/homebrew/bin', '运行 agy --version 出错（退出码 1）：测试用的坏命令行'],
       ['opencode', '/fake/opencode', '~/.opencode/bin', ''],
     ])
     expect(engines[1]!.hint).toContain('未找到 codex 命令')

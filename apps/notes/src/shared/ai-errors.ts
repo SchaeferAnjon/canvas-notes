@@ -71,7 +71,7 @@ export interface AiErrorView {
 }
 
 /** 引擎的登录命令（没登录时告诉人在终端里跑什么） */
-const LOGIN: Record<string, string> = { claude: 'claude', codex: 'codex login', gemini: 'gemini', opencode: 'opencode auth login' }
+const LOGIN: Record<string, string> = { claude: 'claude', codex: 'codex login', gemini: 'agy login', opencode: 'opencode auth login' }
 const VENDOR: Record<string, string> = { claude: 'Claude', codex: 'OpenAI', gemini: 'Gemini', opencode: 'OpenCode' }
 
 /** 我们自己写的中文短话（「先打开一块白板」「没答完（软件关了）」）原样显示，不用再收起原话 */

@@ -207,8 +207,11 @@ export function engineConfigStamp(engine: CliId, cwd: string, env: NodeJS.Proces
     c.skills(join(cwd, '.agents', 'skills'))
   } else if (engine === 'gemini') {
     const conf = join(home, '.gemini')
+    c.add(join(conf, 'antigravity-cli', 'settings.json'))
     c.add(join(conf, 'settings.json'))
     c.memory(join(conf, 'GEMINI.md'))
+    c.skills(join(conf, 'antigravity', 'skills'))
+    c.skills(join(home, '.agents', 'skills'))
     for (const n of listDir(join(conf, 'commands'))) c.add(join(conf, 'commands', n))
     for (const n of listDir(join(conf, 'extensions'))) c.add(join(conf, 'extensions', n, 'gemini-extension.json'))
     c.upward(cwd, ['GEMINI.md'])

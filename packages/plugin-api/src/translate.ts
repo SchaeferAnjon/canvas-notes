@@ -365,7 +365,7 @@ type CliId = 'claude' | 'codex' | 'gemini' | 'opencode'
 export const HOW_LOGIN: Record<CliId, { text: string; cmd: string }> = {
   claude: { text: '打开「终端」，输入 claude 并回车，按提示在浏览器中登录；返回后点「全部重试」。', cmd: 'claude' },
   codex: { text: '打开「终端」，输入 codex login 并回车，按提示在浏览器中登录；返回后点「全部重试」。', cmd: 'codex login' },
-  gemini: { text: '打开「终端」，输入 gemini 并回车，选择「Log in with Google」；返回后点「全部重试」。', cmd: 'gemini' },
+  gemini: { text: '打开「终端」，输入 agy login 并回车，按提示在浏览器中登录；返回后点「全部重试」。', cmd: 'agy login' },
   opencode: { text: '打开「终端」，输入 opencode auth login 并回车，按提示登录；返回后点「全部重试」。', cmd: 'opencode auth login' },
 }
 
@@ -373,7 +373,7 @@ export const HOW_LOGIN: Record<CliId, { text: string; cmd: string }> = {
 export const HOW_INSTALL: Record<CliId, { text: string; cmd: string }> = {
   claude: { text: '打开「终端」运行下面这行，安装后再运行一次 claude 登录。', cmd: 'curl -fsSL https://claude.ai/install.sh | bash' },
   codex: { text: '打开「终端」运行下面这行，安装后运行 codex login 登录。', cmd: 'npm i -g @openai/codex' },
-  gemini: { text: '打开「终端」运行下面这行，安装后运行一次 gemini 登录。', cmd: 'npm i -g @google/gemini-cli' },
+  gemini: { text: '打开「终端」运行下面这行，安装后再运行一次 agy login 登录。', cmd: 'curl -fsSL https://antigravity.google/cli/install.sh | bash' },
   opencode: { text: '打开「终端」运行下面这行，安装后运行 opencode auth login。', cmd: 'curl -fsSL https://opencode.ai/install | bash' },
 }
 

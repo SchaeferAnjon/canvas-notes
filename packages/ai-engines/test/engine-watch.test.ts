@@ -112,8 +112,16 @@ describe('拉模型（engine-models.ts）', () => {
     expect(await opencodeModels(exe)).toEqual([{ id: 'kimi/kimi-k3', label: 'Kimi K3', efforts: [effortOption('high')], group: 'kimi' }])
   })
 
-  it('ACP 开会话回的模型：新写法 configOptions（OpenCode）、旧写法 models（Gemini），auto / default 不算一项', () => {
+  it('ACP 开会话回的模型：新写法 configOptions（带 thought_level 时补上几档 effort）、旧写法 models，auto / default 不算一项', () => {
     expect(acpModelOptions({ configOptions: [{ id: 'model', category: 'model', options: [{ value: 'zai/glm-5', name: 'Z.AI/GLM-5' }, { value: 'default' }] }] })).toEqual([{ id: 'zai/glm-5', label: 'Z.AI/GLM-5', efforts: [] }])
+    expect(
+      acpModelOptions({
+        configOptions: [
+          { id: 'model', category: 'model', options: [{ value: 'gemini-4-neon', name: 'Gemini Neon' }] },
+          { id: 'thought_level', category: 'thought_level', options: [{ value: 'low', name: 'Low' }, { value: 'high', name: 'High' }] },
+        ],
+      }),
+    ).toEqual([{ id: 'gemini-4-neon', label: 'Gemini Neon', efforts: [effortOption('low'), effortOption('high')] }])
     expect(acpModelOptions({ models: { currentModelId: 'auto', availableModels: [{ modelId: 'auto', name: 'Auto' }, { modelId: 'gemini-3-pro-preview', name: 'Gemini 3 Pro' }] } })).toEqual([{ id: 'gemini-3-pro-preview', label: 'Gemini 3 Pro', efforts: [] }])
     expect(acpModelOptions({})).toEqual([])
   })
@@ -206,13 +214,13 @@ describe('自查（engine-check.ts）', () => {
     expect(await checkEngine('codex', fakeCli('codex'), { probe: false })).toEqual({ problems: [] })
   })
 
-  it('Gemini：--help 里少了我们给的参数、ACP 握手协议版本变了', async () => {
+  it('Gemini（agy acp）：acp --help 里少了我们给的参数、ACP 握手协议版本变了', async () => {
     expect(await checkEngine('gemini', fakeCli('gemini'), { probe: false })).toEqual({ problems: [] })
-    const exe = fakeCli('gemini', { unknown: ['--policy'] })
+    const exe = fakeCli('gemini', { unknown: ['--dangerously-skip-permissions'] })
     process.env.FAKE_ACP_PROTOCOL = '2'
     try {
       expect((await checkEngine('gemini', exe, { probe: false })).problems).toEqual([
-        { kind: 'flag', what: '--policy', scope: 'all' },
+        { kind: 'flag', what: '--dangerously-skip-permissions', scope: 'all' },
         { kind: 'format', what: 'ACP 协议版本 2', scope: 'all' },
       ])
     } finally {
@@ -222,24 +230,21 @@ describe('自查（engine-check.ts）', () => {
 })
 
 describe('新版本和更新（engine-update.ts）', () => {
-  it('去哪读新版本：Claude Code 原生安装读它的发布地址，别的读 npm', () => {
+  it('去哪读新版本：Claude Code 原生安装读它的发布地址，Gemini（agy）读 antigravity.google/api/releases.json，别的读 npm', () => {
     const native = join(base, 'home/.local/share/claude/versions/2.1.330')
     mkdirSync(dirname(native), { recursive: true })
     writeFileSync(native, '')
     expect(latestUrl('claude', native).url).toMatch(/claude-code-releases\/latest$/)
     expect(latestUrl('codex', '/opt/homebrew/bin/codex').url).toMatch(/\/@openai\/codex\/latest$/)
+    expect(latestUrl('gemini', '/opt/homebrew/bin/agy').url).toBe('https://antigravity.google/api/releases.json')
     expect(latestUrl('opencode', '/x/opencode').url).toMatch(/\/opencode-ai\/latest$/)
   })
 
-  it('怎么更新：claude update、codex update、opencode upgrade；App 包里带的跟着 App 更新；Gemini 照装法用 npm 或 brew', () => {
+  it('怎么更新：claude update、codex update、agy update、opencode upgrade；App 包里带的跟着 App 更新', () => {
     expect(updatePlan('claude', '/u/.local/bin/claude')).toMatchObject({ args: ['update'], text: 'claude update' })
     expect(updatePlan('codex', '/opt/homebrew/bin/codex')).toMatchObject({ args: ['update'], text: 'codex update' })
     expect(updatePlan('codex', '/Applications/ChatGPT.app/Contents/Resources/codex')).toEqual({ none: '随 ChatGPT.app 一起更新' })
+    expect(updatePlan('gemini', '/opt/homebrew/bin/agy')).toMatchObject({ args: ['update'], text: 'agy update' })
     expect(updatePlan('opencode', '/x/opencode')).toMatchObject({ args: ['upgrade'], text: 'opencode upgrade' })
-    const npmGemini = join(base, 'prefix/lib/node_modules/@google/gemini-cli/bundle/gemini.js')
-    mkdirSync(dirname(npmGemini), { recursive: true })
-    writeFileSync(npmGemini, '')
-    expect(updatePlan('gemini', npmGemini)).toMatchObject({ args: ['install', '-g', '@google/gemini-cli@latest'], text: 'npm install -g @google/gemini-cli@latest' })
-    expect(updatePlan('gemini', '/somewhere/gemini')).toHaveProperty('none')
   })
 })

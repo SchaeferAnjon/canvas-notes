@@ -278,7 +278,7 @@ export const ZH: readonly string[] = [
   // ../../../packages/ai-engines/src/cli.ts
   '未找到 claude 命令。安装 Claude Code：curl -fsSL https://claude.ai/install.sh | bash，然后在终端运行 claude 登录。',
   '未找到 codex 命令。安装 Codex：brew install codex 或 npm i -g @openai/codex，然后运行 codex 登录。',
-  '未找到 gemini 命令。安装 Gemini CLI：brew install gemini-cli 或 npm i -g @google/gemini-cli，然后运行 gemini 登录。',
+  '未找到 agy 命令。安装 Antigravity CLI：curl -fsSL https://antigravity.google/cli/install.sh | bash，然后运行 agy 登录。',
   '未找到 opencode 命令。安装 OpenCode：brew install opencode 或 curl -fsSL https://opencode.ai/install | bash。',
   '在 {app} 中找到',
   '{path} 不存在',
@@ -334,7 +334,6 @@ export const ZH: readonly string[] = [
   '发布服务器返回 {status}',
   '无法读取版本号',
   '随 {app} 一起更新',
-  '无法识别 {dir} 中 gemini 的安装方式：请在终端用原安装方式更新',
   '{cmd} 10 分钟未完成',
   '{cmd} 退出码 {code}',
   // ../../../packages/ai-engines/src/engine-watch.ts
@@ -352,7 +351,7 @@ export const ZH: readonly string[] = [
   '{name} 无法切换到模型 {model}：{error}',
   '{name} 无法切换推理强度 {effort}：{error}',
   '失败',
-  'Gemini 未登录：在终端运行 gemini，选「Log in with Google」，或设置 GEMINI_API_KEY',
+  'Gemini 未登录：在终端运行 agy login 登录，或设置 GEMINI_API_KEY',
   'OpenCode 未登录：在终端运行 opencode auth login',
   // ../../../packages/ai-engines/src/jsonrpc.ts
   '{name} 已退出（{code}）：{why}',
@@ -985,7 +984,6 @@ export const ZH: readonly string[] = [
   '未找到 claude：请先安装再登录',
   '无法启动 {name}：{error}',
   // main/agent/cli-install.ts
-  'Gemini CLI 需要 Node.js：在 nodejs.org 安装后点「安装」',
   '无法连接下载服务器，检查网络后重试',
   '没有写入安装文件夹的权限',
   '磁盘已满',

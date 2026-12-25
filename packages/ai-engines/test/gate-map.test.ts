@@ -66,6 +66,12 @@ describe('换成 stepDanger 认的那一步', () => {
     ])
   })
 
+  it('Antigravity CLI（agy acp 1.6.3）：run_command 的 CommandLine、write_file / edit_file 的 Path / Target / Replacement 都认', () => {
+    expect(geminiGate({ name: 'run_command', kind: 'execute', title: 'rm junk.txt', rawInput: { CommandLine: 'rm junk.txt' } }, undefined, ROOT)).toEqual({ tool: 'Bash', input: { command: 'rm junk.txt' } })
+    expect(geminiGate({ name: 'write_file', kind: 'edit', title: 'File note.md', locations: [{ path: `${ROOT}/note.md` }], rawInput: { Path: `${ROOT}/note.md`, Content: 'hi' } }, undefined, ROOT)).toEqual({ tool: 'Write', input: { file_path: `${ROOT}/note.md` } })
+    expect(geminiGate({ name: 'edit_file', kind: 'edit', title: 'File a.txt', locations: [{ path: `${ROOT}/a.txt` }], rawInput: { Path: `${ROOT}/a.txt`, Target: 'a\n', Replacement: 'b\n' } }, undefined, ROOT)).toEqual({ tool: 'Edit', input: { file_path: `${ROOT}/a.txt`, old_string: 'a\n', new_string: 'b\n' } })
+  })
+
   it('ACP 的删、挪写成 rm、mv', () => {
     expect(geminiGate({ kind: 'delete', locations: [{ path: `${ROOT}/a.md` }] }, undefined, ROOT)).toEqual({ tool: 'Bash', input: { command: `rm ${ROOT}/a.md` } })
     expect(opencodeGate({ kind: 'move', locations: [{ path: `${ROOT}/a.md` }, { path: `${OUT}/a.md` }] }, undefined, ROOT)).toEqual({ tool: 'Bash', input: { command: `mv ${ROOT}/a.md ${OUT}/a.md` } })

@@ -141,12 +141,16 @@ export async function opencodeModels(exe: string): Promise<ModelOption[]> {
   return list
 }
 
-/** ACP session/new 回的模型：新写法 configOptions（类别 model），旧写法 models.availableModels（Gemini CLI 还在用） */
+/** ACP session/new 回的模型：新写法 configOptions（类别 model，连同 thought_level 的几档），旧写法 models.availableModels */
 export function acpModelOptions(r: { models?: unknown; configOptions?: unknown }): ModelOption[] {
   const skip = new Set(['', 'auto', 'default'])
-  const conf = Array.isArray(r.configOptions) ? (r.configOptions as { category?: unknown; options?: unknown }[]).find((o) => o?.category === 'model') : undefined
-  if (conf && Array.isArray(conf.options))
-    return (conf.options as { value?: unknown; name?: unknown }[]).flatMap((o) => (typeof o?.value === 'string' && !skip.has(o.value) ? [{ id: o.value, label: typeof o.name === 'string' && o.name ? o.name : o.value, efforts: [] }] : []))
+  const opts = Array.isArray(r.configOptions) ? (r.configOptions as { category?: unknown; options?: unknown }[]) : []
+  const conf = opts.find((o) => o?.category === 'model')
+  if (conf && Array.isArray(conf.options)) {
+    const thought = opts.find((o) => o?.category === 'thought_level')
+    const efforts = Array.isArray(thought?.options) ? effortsOf((thought.options as { value?: unknown }[]).map((o) => o?.value)) : []
+    return (conf.options as { value?: unknown; name?: unknown }[]).flatMap((o) => (typeof o?.value === 'string' && !skip.has(o.value) ? [{ id: o.value, label: typeof o.name === 'string' && o.name ? o.name : o.value, efforts }] : []))
+  }
   const avail = (r.models as { availableModels?: unknown } | undefined)?.availableModels
   if (!Array.isArray(avail)) return []
   return (avail as { modelId?: unknown; name?: unknown }[]).flatMap((m) => (typeof m?.modelId === 'string' && !skip.has(m.modelId) ? [{ id: m.modelId, label: typeof m.name === 'string' && m.name ? m.name : m.modelId, efforts: [] }] : []))
@@ -165,10 +169,10 @@ export async function acpHandshake(exe: string, args: string[], o: { session?: s
   }
 }
 
-/** Gemini CLI 的模型：登录了才开得了会话，没登录直接说 */
+/** Antigravity CLI（agy）的模型：登录了才开得了会话，没登录直接说 */
 export async function geminiModels(exe: string): Promise<ModelOption[]> {
   if (!geminiLoggedIn()) throw new Error(t('Gemini 未登录'))
-  const { session } = await acpHandshake(exe, ['--acp'], { session: homedir() })
+  const { session } = await acpHandshake(exe, ['acp'], { session: homedir() })
   const list = acpModelOptions(session ?? {})
   if (!list.length) throw new Error(t('Gemini 开始会话时未返回模型'))
   return list

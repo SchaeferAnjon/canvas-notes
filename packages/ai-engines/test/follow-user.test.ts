@@ -49,10 +49,10 @@ describe('跟着这台电脑走：Claude Code 的参数', () => {
     expect(claudeEnv({ userConfig: true })).toEqual({ CN_HOST: 'canvas-notes' })
     expect(claudeEnv({})).toEqual({ CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' })
   })
-  it('Gemini：画布笔记 AI 对话的全能模式（ask）不再只许我们的 MCP；关着、软件自己的活照旧只许', () => {
-    expect(geminiArgs('ask', '')).not.toContain('--allowed-mcp-server-names')
-    expect(geminiArgs('locked', '/p')).toContain('--allowed-mcp-server-names')
-    expect(geminiArgs('omni', '')).toContain('--allowed-mcp-server-names')
+  it('Gemini（agy acp）：omni 传 --dangerously-skip-permissions，ask / locked 走默认权限（不传 --dangerously-skip-permissions）', () => {
+    expect(geminiArgs('ask')).toEqual(['acp'])
+    expect(geminiArgs('locked')).toEqual(['acp'])
+    expect(geminiArgs('omni')).toEqual(['acp', '--dangerously-skip-permissions'])
   })
 })
 

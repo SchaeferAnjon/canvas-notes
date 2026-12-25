@@ -28,28 +28,21 @@ function exe(p: string) {
   chmodSync(p, 0o755)
 }
 
-it('没装：Claude Code、Codex、OpenCode 跑各自官方的安装脚本（2026-11-25 官方文档），都不带 sudo', () => {
+it('没装：Claude Code、Codex、Gemini（Antigravity CLI）、OpenCode 跑各自官方的安装脚本，都不带 sudo', () => {
   expect(installPlan('claude')).toEqual({ cmd: '/bin/bash', args: ['-c', 'curl -fsSL https://claude.ai/install.sh | bash'], text: 'curl -fsSL https://claude.ai/install.sh | bash' })
   expect(installPlan('codex')).toMatchObject({ text: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh' })
+  expect(installPlan('gemini')).toEqual({ cmd: '/bin/bash', args: ['-c', 'curl -fsSL https://antigravity.google/cli/install.sh | bash'], text: 'curl -fsSL https://antigravity.google/cli/install.sh | bash' })
   expect(installPlan('opencode')).toMatchObject({ text: 'curl -fsSL https://opencode.ai/install | bash' })
   for (const line of Object.values(INSTALL_SCRIPT)) expect(line).not.toMatch(/sudo/)
 })
 
-it('Gemini CLI：有 npm 装到 ~/.local；没 npm 有 brew 用 brew；都没有说先装 Node.js', () => {
-  expect(installPlan('gemini')).toEqual({ none: 'Gemini CLI 需要 Node.js：在 nodejs.org 安装后点「安装」' })
-  exe(join(home, '.local/bin/brew'))
-  expect(installPlan('gemini')).toEqual({ cmd: join(home, '.local/bin/brew'), args: ['install', 'gemini-cli'], text: 'brew install gemini-cli' })
-  exe(join(home, '.local/bin/npm'))
-  expect(installPlan('gemini')).toEqual({ cmd: join(home, '.local/bin/npm'), args: ['install', '-g', '--prefix', join(home, '.local'), '@google/gemini-cli@latest'], text: 'npm install -g --prefix ~/.local @google/gemini-cli@latest' })
-})
-
 it('修复照它现在的装法：Homebrew 装的 brew reinstall（formula、cask），npm 装的用同一个前缀的 npm 再装最新的，别的跑官方脚本', () => {
-  // Homebrew formula：/opt/homebrew/bin/gemini → ../Cellar/gemini-cli/…
-  const cellar = join(home, 'brew/Cellar/gemini-cli/0.64.0/bin/gemini')
-  exe(cellar)
+  // Homebrew cask：/opt/homebrew/bin/agy → /opt/homebrew/Caskroom/antigravity-cli/…
+  const agyCask = join(home, 'brew/Caskroom/antigravity-cli/1.6.3/.homebrew-command-wrappers/agy')
+  exe(agyCask)
   mkdirSync(join(home, 'brew/bin'), { recursive: true })
-  symlinkSync(cellar, join(home, 'brew/bin/gemini'))
-  expect(installPlan('gemini', join(home, 'brew/bin/gemini'))).toMatchObject({ args: ['reinstall', 'gemini-cli'], text: 'brew reinstall gemini-cli' })
+  symlinkSync(agyCask, join(home, 'brew/bin/agy'))
+  expect(installPlan('gemini', join(home, 'brew/bin/agy'))).toMatchObject({ args: ['reinstall', '--cask', 'antigravity-cli'], text: 'brew reinstall --cask antigravity-cli' })
   // Homebrew cask
   const cask = join(home, 'brew/Caskroom/codex/0.163.0/codex')
   exe(cask)
@@ -59,9 +52,11 @@ it('修复照它现在的装法：Homebrew 装的 brew reinstall（formula、cas
   exe(npmBin)
   exe(join(home, 'node/bin/npm'))
   expect(installPlan('codex', npmBin)).toEqual({ cmd: join(home, 'node/bin/npm'), args: ['install', '-g', '--prefix', join(home, 'node'), '@openai/codex@latest'], text: 'npm install -g @openai/codex@latest' })
-  // 原生安装的（~/.local/bin/claude）：官方脚本
+  // 原生安装的（~/.local/bin/claude、~/.local/bin/agy）：官方脚本
   exe(join(home, '.local/bin/claude'))
   expect(installPlan('claude', join(home, '.local/bin/claude'))).toMatchObject({ text: 'curl -fsSL https://claude.ai/install.sh | bash' })
+  exe(join(home, '.local/bin/agy'))
+  expect(installPlan('gemini', join(home, '.local/bin/agy'))).toMatchObject({ text: 'curl -fsSL https://antigravity.google/cli/install.sh | bash' })
 })
 
 it('主进程看过命令行以后的记号：「【运行不了】」认成装了运行不了（去设置点修复，原话留着），「【没登录】」认成没登录', () => {

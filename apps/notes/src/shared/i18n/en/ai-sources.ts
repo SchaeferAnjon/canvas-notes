@@ -141,7 +141,6 @@ export const AI_SOURCES: Table = {
   '无法运行 {name}：{why}': '{name} won’t run: {why}',
   '已安装，但仍无法运行：{why}': 'Installed, but it still won’t run: {why}',
   '安装后仍未找到 {cmd}': 'Installed, but {cmd} still can’t be found',
-  'Gemini CLI 需要 Node.js：在 nodejs.org 安装后点「安装」': 'Gemini CLI needs Node.js. Install Node.js from nodejs.org, then click “Install”',
   '没有写入安装文件夹的权限': 'No permission to write to the install folder',
   '磁盘已满': 'The disk is full',
   '{cmd} 运行失败（退出码 {code}）': '{cmd} failed (exit code {code})',

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 // ACP（Gemini、OpenCode）和 Codex 的引擎；Claude Code 的接着画布笔记的 MCP 服务测，在 apps/notes/test/engines-claude.test.ts
-import { acpEngine, acpMode, claudeArgs, CODEX_LOCKED, codexEngine, codexModelList, type Engine, type EngineRun, type EngineStep, GEMINI_POLICY, geminiArgs, OPENCODE_ASK, opencodeConfig } from '../src/engines'
+import { acpEngine, acpMode, claudeArgs, CODEX_LOCKED, codexEngine, codexModelList, type Engine, type EngineRun, type EngineStep, geminiArgs, geminiLoggedIn, OPENCODE_ASK, opencodeConfig } from '../src/engines'
 
 const cwd = mkdtempSync(join(tmpdir(), 'cn-engine-'))
 const opened: Engine[] = []
@@ -68,7 +68,7 @@ describe('ACP 引擎（Gemini、OpenCode 的接法）', () => {
         acpEngine({
           id: o.id,
           command: process.execPath,
-          args: (_cwd, mode) => [fixture('fake-acp.mjs'), ...(o.id === 'gemini' ? geminiArgs(mode, '/tmp/p.toml') : ['acp', '--cwd', cwd])],
+          args: (_cwd, mode) => [fixture('fake-acp.mjs'), ...(o.id === 'gemini' ? geminiArgs(mode) : ['acp', '--cwd', cwd])],
           env: (mode): Record<string, string> => (o.id === 'opencode' ? { OPENCODE_CONFIG_CONTENT: opencodeConfig(mode) } : {}),
           loginHint: '去登录',
         })
@@ -80,15 +80,28 @@ describe('ACP 引擎（Gemini、OpenCode 的接法）', () => {
     }
   }
 
-  it('全能模式：Gemini --approval-mode yolo；它自己要写文件、跑命令也放行；关着时 default + 策略文件拒掉跑命令、写文件、上网、子 Agent，只放行我们的工具', async () => {
+  it('全能模式：Gemini（agy acp）加 --dangerously-skip-permissions；它自己要写文件、跑命令也放行；关着时走默认权限，拒绝它自己写文件、只放行我们的 MCP（含 agy 的 call_mcp_tool）', async () => {
     const on = await acpRun({ id: 'gemini', omni: true, env: { FAKE_ACP_ARGS: '1' } })
     expect(on.text).toContain('我们的工具 a1；它自己写文件 a1；')
-    expect(on.text).toContain('参数 --acp --approval-mode yolo --allowed-mcp-server-names canvas；')
-    const off = await acpRun({ id: 'gemini', omni: false, env: { FAKE_ACP_ARGS: '1' } })
+    expect(on.text).toContain('参数 acp --dangerously-skip-permissions；')
+    const off = await acpRun({ id: 'gemini', omni: false, env: { FAKE_ACP_ARGS: '1', FAKE_ACP_AGY_MCP: '1' } })
     expect(off.text).toContain('我们的工具 a1；它自己写文件 r1；')
-    expect(off.text).toContain('参数 --acp --approval-mode default --allowed-mcp-server-names canvas --policy /tmp/p.toml；')
-    for (const t of ['run_shell_command', 'write_file', 'replace', 'web_fetch', 'google_web_search', 'invoke_agent']) expect(GEMINI_POLICY).toContain(`"${t}"`)
-    expect(GEMINI_POLICY).toContain('decision = "deny"')
+    expect(off.text).toContain('参数 acp；')
+  })
+
+  it('geminiLoggedIn：认 ~/.gemini/antigravity-cli/antigravity-oauth-token 和环境变量', () => {
+    const h = mkdtempSync(join(tmpdir(), 'cn-agy-auth-'))
+    try {
+      expect(geminiLoggedIn({ HOME: h })).toBe(false)
+      expect(geminiLoggedIn({ HOME: h, GEMINI_API_KEY: 'k' })).toBe(true)
+      expect(geminiLoggedIn({ HOME: h, AGY_ADC_AUTH: '1' })).toBe(true)
+      const dir = join(h, '.gemini', 'antigravity-cli')
+      execFileSync('mkdir', ['-p', dir])
+      writeFileSync(join(dir, 'antigravity-oauth-token'), 'tok')
+      expect(geminiLoggedIn({ HOME: h })).toBe(true)
+    } finally {
+      rmSync(h, { recursive: true, force: true })
+    }
   })
 
   it('全能模式：OpenCode 的权限全放开（「*」: allow）；关着时改文件、跑命令、上网、库外、子 Agent 都拒', async () => {
@@ -99,11 +112,11 @@ describe('ACP 引擎（Gemini、OpenCode 的接法）', () => {
     expect(on.text).toContain(`设置 ${opencodeConfig('omni')}`)
   })
 
-  it('全能模式不给 mcp（ParaRead）：Gemini 照样 yolo、它自己写文件放行，只是不接 MCP；OpenCode 权限全放开', async () => {
+  it('全能模式不给 mcp（ParaRead）：Gemini 照样 --dangerously-skip-permissions、它自己写文件放行，只是不接 MCP；OpenCode 权限全放开', async () => {
     const g = await acpRun({ id: 'gemini', omni: true, noMcp: true, env: { FAKE_ACP_ARGS: '1' } })
     expect(g.text).toContain('MCP ；')
     expect(g.text).toContain('它自己写文件 a1；')
-    expect(g.text).toContain('参数 --acp --approval-mode yolo')
+    expect(g.text).toContain('参数 acp --dangerously-skip-permissions')
     const oc = await acpRun({ id: 'opencode', omni: true, noMcp: true, env: { FAKE_ACP_ARGS: '1' } })
     expect(oc.text).toContain('MCP ；')
     expect(oc.text).toContain('它自己写文件 a1；')
@@ -111,14 +124,14 @@ describe('ACP 引擎（Gemini、OpenCode 的接法）', () => {
     // 全能关着、不给 mcp：照旧拒掉它自己写文件
     const off = await acpRun({ id: 'gemini', omni: false, noMcp: true, env: { FAKE_ACP_ARGS: '1' } })
     expect(off.text).toContain('它自己写文件 r1；')
-    expect(off.text).toContain('--approval-mode default')
+    expect(off.text).toContain('参数 acp；')
   })
 
   it('换了模式：ACP 进程按新参数重起（会话换新的，最近几轮补在前面）', async () => {
     const first = await acpRun({ id: 'gemini', omni: true, env: { FAKE_ACP_ARGS: '1' } })
-    expect(first.text).toContain('--approval-mode yolo')
+    expect(first.text).toContain('--dangerously-skip-permissions')
     const again = await acpRun({ id: 'gemini', omni: false, env: { FAKE_ACP_ARGS: '1' }, engine: first.engine })
-    expect(again.text).toContain('--approval-mode default')
+    expect(again.text).not.toContain('--dangerously-skip-permissions')
     expect(again.text).toContain('开头是系统提示 是')
   })
 
@@ -381,7 +394,7 @@ describe('全能模式三家每一步过 beforeTool', () => {
       acpEngine({
         id,
         command: process.execPath,
-        args: (dir, mode) => [fixture('fake-acp.mjs'), ...(id === 'gemini' ? geminiArgs(mode, '/tmp/p.toml') : ['acp', '--cwd', dir])],
+        args: (dir, mode) => [fixture('fake-acp.mjs'), ...(id === 'gemini' ? geminiArgs(mode) : ['acp', '--cwd', dir])],
         env: (mode): Record<string, string> => (id === 'opencode' ? { OPENCODE_CONFIG_CONTENT: opencodeConfig(mode) } : {}),
         loginHint: '去登录',
       })
@@ -392,9 +405,9 @@ describe('全能模式三家每一步过 beforeTool', () => {
     return { ...r, engine: e }
   }
 
-  it('Gemini：给了 beforeTool 起 --approval-mode default（不带策略文件），每一步来问；不让的 reject、真没做；不给照旧 yolo、不问', async () => {
-    // 画布笔记 AI 对话的全能模式跟着这台电脑走（task-yt3kj）：用户自己配的 MCP 照接，不再只许 canvas
-    expect(geminiArgs('ask', 'p')).toEqual(['--acp', '--approval-mode', 'default'])
+  it('Gemini：给了 beforeTool 起 acp（不带 --dangerously-skip-permissions），每一步来问；不让的 reject、真没做；不给照旧加 --dangerously-skip-permissions、不问', async () => {
+    expect(geminiArgs('ask')).toEqual(['acp'])
+    expect(geminiArgs('omni')).toEqual(['acp', '--dangerously-skip-permissions'])
     expect(acpMode({ omni: true, beforeTool: async () => null })).toBe('ask')
     expect(acpMode({ omni: true })).toBe('omni')
     expect(acpMode({ omni: false, beforeTool: async () => null })).toBe('locked')
@@ -437,7 +450,7 @@ describe('全能模式三家每一步过 beforeTool', () => {
   it('我们 MCP 的工具照旧放行、不经 beforeTool；它自己改文件的那一步经 beforeTool', async () => {
     const v = vault()
     const g = strict()
-    const e = acpEngine({ id: 'gemini', command: process.execPath, args: (_c, mode) => [fixture('fake-acp.mjs'), ...geminiArgs(mode, '/tmp/p.toml')], loginHint: '去登录' })
+    const e = acpEngine({ id: 'gemini', command: process.execPath, args: (_c, mode) => [fixture('fake-acp.mjs'), ...geminiArgs(mode)], loginHint: '去登录' })
     opened.push(e)
     // 没给 FAKE_ACP_GATE：fake-acp 照旧先问我们的 board_add_card，再问它自己写文件（标题「WriteFile 笔记.md」，kind edit）
     const r = await e.run({ prompt: '做', system: '系统', cwd: v.dir, mcp, omni: true, beforeTool: g.fn, signal: new AbortController().signal, onText: () => undefined })
@@ -446,7 +459,7 @@ describe('全能模式三家每一步过 beforeTool', () => {
   })
 
   it('换模式时在答的进程不关：手机那一问停着等点头时 Mac 上来一问，两个进程各答各的（ACP 一种模式一个进程）', async () => {
-    const e = acpEngine({ id: 'gemini', command: process.execPath, args: (_c, mode) => [fixture('fake-acp.mjs'), ...geminiArgs(mode, '/tmp/p.toml')], loginHint: '去登录' })
+    const e = acpEngine({ id: 'gemini', command: process.execPath, args: (_c, mode) => [fixture('fake-acp.mjs'), ...geminiArgs(mode)], loginHint: '去登录' })
     opened.push(e)
     const v = vault()
     let release: () => void = () => undefined
