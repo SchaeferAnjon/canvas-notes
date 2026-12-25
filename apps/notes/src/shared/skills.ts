@@ -10,6 +10,7 @@ import type { AiCmd, AiRule, BarOut, Where, Write } from './ai-cmds'
 import type { ReplyOut, ReplyPlace } from './replies'
 import { t } from './i18n'
 import { withBridgeSection } from './course-bridge'
+import type { SkillSource } from './skill-source'
 
 /** 技能都在库里这个文件夹下面，一个技能一个子文件夹（名字就是技能的正式名字） */
 export const SKILLS_DIR = '.claude/skills'
@@ -302,31 +303,66 @@ export function skillOfCmd(c: AiCmd, o: { slug: string; description: string; bas
 // ---------------------------------------------------------------- 说一句就存
 
 /**
- * 对话里说「把这个存成技能」「做成技能叫实验课件」「保存这个做法」：不交给 AI，开「存储为技能」那张表（偏好「说一句就能存成技能」）。
- * 认出来给 { name }（说了叫什么就是它，没说是空串）；不是这个意思是 null。只认这句话本身是在要存（问「技能是什么」不算）
+ * 对话里说「把这个存成技能」「做成技能叫实验课件」「把这个 notebook 创建成 skill」「保存这个做法」：不交给 AI 聊，照说的那一份起草、
+ * 开「存储为技能」那张表（偏好「说一句就能存成技能」）。认出来给 { name }（说了叫什么就是它，没说是空串）；不是这个意思是 null。
+ * 只认这句话本身是在要存（问「技能是什么」「怎么存成技能」不算；「可以把这个存成技能吗？」是在要存）。「这个」指什么见 skill-source.ts
  */
 // 不翻：认用户说的话，中英都认
-const SAY = /(存成|存为|存储为|保存为|保存成|做成|变成|转成|沉淀成|save (?:this |it )?as an?|make (?:this |it )?(?:into )?an?|turn (?:this |it )?into an?)\s*(?:一个|个)?\s*(?:技能|skill)/i
+const THING = '(?:一个|个|一份)?\\s*(?:(?:叫做?|名为)[^，。,\\s]{1,20}的)?\\s*(?:新的?|我的|自己的|可复用的?)?\\s*(?:Claude(?:\\s*Code)?\\s*(?:的\\s*)?)?(?:技能|skills?)(?!\\s*(?:树|图|表|清单|列表|点|卡|包|迁移|对比|分析|介绍|说明|文档|培训|学习|水平))'
+// ui-text-keep：认用户说的话，不在界面上
+const SAY = new RegExp(`(?:(?:存|存储|保存|做|变|转|改|写|弄|整理|沉淀|创建|新建|建|生成|制作|封装|打包)(?:成|为)|save (?:this |it )?as|(?:make|turn|convert) (?:it|(?:this|that|the)\\b[^,.;]{0,80}?) (?:in)?to|make (?:this |it ))\\s*(?:an?\\s+)?(?:new\\s+)?${THING}`, 'i')
 const SAY2 = /(?:保存|存下|记住|save|keep)\s*(?:这个|这套|这次的?|this)\s*(?:做法|流程|方法|workflow|approach|recipe)/i
-const ASKING = /[?？]\s*$|^(?:什么|怎么|如何|为什么|what|how|why)\b/i
+const SAY3 = new RegExp(`(?:创建|新建|建|做|写|生成|制作|create|make|write|build)\\s*(?:一个|个|一份|an?\\s)\\s*(?:new\\s+)?${THING}`, 'i')
+const ASKING = /^(?:什么|怎么|怎样|如何|为什么|what|how|why)\b|^(?:什么|怎么|怎样|如何|为什么)|(?:是什么|什么是|怎么|怎样|如何|为什么|how (?:to|do))/i
+/** 问号结尾也算在要存的：客气地请（「可以把…吗？」） */
+const PLEASE = /把|将|帮我|给我|请|can you|could you|please/i
+const NAMED = /(?:叫做?|名字叫|命名为|取名|named|called)\s*[「“"']?([^「」“”"'，。,.\s]{1,30})/i
+
+/** 「存成技能」这几个字从哪里开始；没有是 -1 */
+const sayAt = (s: string) => (SAY.exec(s) ?? SAY2.exec(s) ?? SAY3.exec(s))?.index ?? -1
 
 export function sayToSkill(text: string): { name: string } | null {
   const s = text.trim()
-  if (!s || s.startsWith('/') || s.length > 120 || ASKING.test(s)) return null
-  if (!SAY.test(s) && !SAY2.test(s)) return null
-  const name = /(?:叫做?|名字叫|命名为|取名|named|called)\s*[「“"']?([^「」“”"'，。,.\s]{1,30})/i.exec(s)?.[1] ?? ''
-  return { name }
+  if (!s || s.startsWith('/') || s.length > 240 || ASKING.test(s) || (/[?？]\s*$/.test(s) && !PLEASE.test(s))) return null
+  const at = sayAt(s)
+  if (at < 0) return null
+  // 名字只在「存成技能」这几个字里和后面找：前面「名字叫 a.ipynb 的那份」说的是文件
+  return { name: NAMED.exec(s.slice(at))?.[1]?.replace(/的?(?:技能|skill)?[吧吗呢啊?？]*$/i, '') ?? '' }
 }
+
+/**
+ * 这句话里说「这个」是什么的那一截，认照什么起草时只看它：「把这个 notebook 创建成 skill，步骤写细一点」只看前半句，
+ * 后面的要求、起的名字（「叫论文三问」）不算在指文件。前半句没指着什么的（「保存这个做法」「创建一个 skill，用来把…」）看整句，名字去掉
+ */
+export function sayRef(text: string): string {
+  const s = text.trim()
+  const at = Math.max(0, sayAt(s))
+  const before = s.slice(0, at)
+  const lead = before.replace(/帮我|给我|麻烦|请|可以|能不能|能|你|我|想要?|please|can you|could you/gi, '').replace(/[\s，。,.]+/g, '')
+  if (lead && !/^[把将]$/.test(lead)) return before
+  const rest = before + s.slice(at).replace(NAMED, '')
+  return SAY.test(s) || SAY2.test(s) ? rest : rest.replace(/[把将]/g, '')
+}
+
+/** 这句话去掉「存成技能」、名字和客气话还剩什么：什么都不剩的（「创建一个 skill」）没法照着起草 */
+export const sayLeft = (text: string) =>
+  text
+    .replace(NAMED, '')
+    .replace(SAY, '')
+    .replace(SAY2, '')
+    .replace(SAY3, '')
+    .replace(/帮我|给我|麻烦|请|可以|能不能|能|你|我|吗|吧|把|将|想要?|please|can you|could you|for me/gi, '')
+    .replace(/[\s，。,.!！?？；;：:]+/g, '')
 
 // ---------------------------------------------------------------- 起草
 
 export interface DraftInput {
-  /** 这段对话里用户说的话（按先后） */
-  asks: string[]
-  /** AI 的回答（最后几段） */
-  answers: string[]
-  /** 从子 Agent 那一行存的：它叫什么、派它时说的话、它写了哪些文件 */
-  agent?: { name: string; prompt: string; files: string[] }
+  /** 照什么起草：一份文件、对话里相关的几轮、引用的材料，或者只照用户这句话（skill-source.ts 认的） */
+  source: SkillSource
+  /** 用户要存技能时说的那句（里面可能还有要求）；从「⋯」点的没有 */
+  say?: string
+  /** 从子 Agent 那一行存的：它叫什么、它写了哪些文件 */
+  agent?: { name: string; files: string[] }
   /** 用户说了叫什么 */
   name?: string
 }
@@ -343,28 +379,47 @@ export interface Draft {
 export const DRAFT_MAX = 16_000
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n) + '\n…（后面没给）' : s)
 
+/** 给 AI 的那一段：只有认出来的那一份，对话里别的话题不带 */
+function sourceText(x: DraftInput): { lead: string; body: string } {
+  const s = x.source
+  if (s.kind === 'file')
+    return {
+      // ui-text-keep：写给 AI 的提示词，不在界面上
+      lead: `用户指着${s.files.length > 1 ? '这几份文件' : `文件「${s.files[0]!.name}」`}，要把它的做法存成一个技能：以后换一个题目、换一份材料，一句话就能照同样的做法、同样的编排再做出一份。只照文件里真有的内容起草，文件里没有的不要编。`,
+      body: s.files.map((f) => `<file path="${f.path}">\n${f.text}\n</file>${f.cut ? '\n（文件太长，后面没给）' : ''}`).join('\n\n'),
+    }
+  if (s.kind === 'mats')
+    return {
+      // ui-text-keep：写给 AI 的提示词，不在界面上
+      lead: '用户引用了下面这几段，要照它们存成一个技能，以后一句话就能照样再做一次。只照这几段起草。',
+      body: s.items.map((m) => `<quote from="${m.src}">\n${cut(m.text, DRAFT_MAX)}\n</quote>`).join('\n\n'),
+    }
+  if (s.kind === 'say') return { lead: '用户要从头写一个技能，要做什么都在他说的那句话里。照那句话起草。', body: '' }
+  // 太长时每轮的回答各留一截，最后一轮不会被挤掉
+  const each = Math.max(1200, Math.floor(DRAFT_MAX / Math.max(1, s.rounds.length)))
+  return {
+    // ui-text-keep：写给 AI 的提示词，不在界面上
+    lead: '用户在一段对话里让 AI 做成了一件满意的事，想把这次的做法存成一个技能，以后一句话就能照样再做一次。下面是对话里讲这件事的几轮，只照它们起草。',
+    body: s.rounds.map((r) => `<round>\n用户：${cut(r.ask.trim(), 4000)}\nAI：${cut(r.answer.trim(), each)}\n</round>`).join('\n'),
+  }
+}
+
 export function draftPrompt(x: DraftInput): string {
-  const asks = x.asks.map((a, i) => `${i + 1}. ${a.replace(/\s+/g, ' ').trim()}`).join('\n')
-  const answers = cut(x.answers.join('\n\n---\n\n'), DRAFT_MAX)
-  const agent = x.agent ? `\n子 Agent「${x.agent.name}」：派它时说的话是：\n${cut(x.agent.prompt, 4000)}\n它写了这些文件：${x.agent.files.join('、') || '（没有）'}\n` : ''
+  const { lead, body } = sourceText(x)
+  const agent = x.agent ? `\n做这件事的是子 Agent「${x.agent.name}」，它写了这些文件：${x.agent.files.join('、') || '（没有）'}\n` : ''
   // ui-text-keep：写给 AI 的提示词，不在界面上
   return `命令：起草技能
 
-用户在一段对话里让 AI 做成了一件满意的事，想把这次的做法存成一个技能，以后一句话就能照样再做一次（技能是 Claude Code 官方格式的 SKILL.md 文件夹）。
-下面是他说过的话、AI 的回答${x.agent ? '和子 Agent 做的事' : ''}。请照这次的做法起草这个技能：
+${lead}技能是 Claude Code 官方格式的 SKILL.md 文件夹。
+${x.say ? `用户说的那句：「${x.say}」（里面有要求的照做）\n` : ''}请照这次的做法起草这个技能：
 - name：中文名，2 到 8 个字，说做出来的是什么（比如「实验课件」）${x.name ? `；用户说了叫「${x.name}」，就用它` : ''}。
 - slug：英文正式名字，只用小写英文、数字和连字符，最多 40 个字符，不含 claude、anthropic（比如 lab-courseware）。
 - description：一两句话，先说做什么，再说什么时候用（用户会怎么说、对什么文件用），不超过 300 字。
-- steps：照这次的做法写 3 到 8 步，每步一句能照着做的话；不写这一次特有的内容（这篇的标题、人名）；每步带依据 e，一句话说这次哪里是这么做的。
+- steps：照这次的做法写 3 到 8 步，每步一句能照着做的话；不写这一次特有的内容（这篇的标题、人名）；每步带依据 e，一句话说下面给的内容里哪里是这么做的。
 - checks：做完怎么检查，1 到 4 条。
 - files：这次用到、以后还要用的模板或脚本（没有就空数组）；path 是相对技能文件夹的路径（templates/、scripts/、references/ 下面），content 是全文。
 只输出一个 JSON：{"name":"…","slug":"…","description":"…","steps":[{"t":"…","e":"…"}],"checks":["…"],"files":[{"path":"…","content":"…"}]}
-
-他说过的话：
-${asks || '（没有）'}
-${agent}
-AI 的回答：
-${answers || '（没有）'}`
+${agent}${body ? `\n${body}` : ''}`
 }
 
 /** 读 AI 的回答：JSON 坏了、没有步骤时抛错（界面写「没起草成」，能再试一次） */

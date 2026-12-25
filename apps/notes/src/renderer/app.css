@@ -2489,6 +2489,7 @@ a.cite.miss .miss-ic {
 }
 .am .acts {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin-top: 8px;
 }

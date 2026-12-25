@@ -20,7 +20,7 @@ import { isKey, keyFor, withKeys } from '../keys'
 import { type CmdEditorInit, onCmdEditor } from './editor'
 import { compact, evidence, foldRanges, type Place, placesOf, sameLines, setSpot, tidyDiff } from './evidence'
 import { newCmdId, saveAiCmd, saveSkill, skillsNow } from './store'
-import { type Draft, draftPrompt, parseDraft, skillDir, type SkillFile, skillMd, skillOfCmd, slugOf, slugProblem } from '../../shared/skills'
+import { type Draft, type DraftInput, draftPrompt, parseDraft, skillDir, type SkillFile, skillMd, skillOfCmd, slugOf, slugProblem } from '../../shared/skills'
 import { rich, useLang, useT } from '../i18n'
 import { list, t as tNow } from '../../shared/i18n'
 import './save-cmd.css'
@@ -78,6 +78,16 @@ export function CmdEditorHost(props: { onNotice(text: string): void; here: strin
   return <CmdEditor key={open.seq} init={open.init} here={props.here} onNotice={props.onNotice} onClose={() => setOpen(null)} />
 }
 
+/** 抬头第二行：照什么起草的 */
+function sourceSub(x: DraftInput | null): string {
+  const s = x?.source
+  if (!s) return tNow('照这条回答起草，保存前可以改')
+  if (s.kind === 'file') return tNow('照「{name}」起草，保存前可以改', { name: s.files.map((f) => f.name).join('」「') })
+  if (s.kind === 'mats') return tNow('照引用的内容起草，保存前可以改')
+  if (s.kind === 'say') return tNow('照你说的要求起草，保存前可以改')
+  return s.whole ? tNow('照整段对话起草，保存前可以改') : tNow('照对话里相关的 {n} 轮起草，保存前可以改', { n: s.rounds.length })
+}
+
 function CmdEditor(props: { init: CmdEditorInit; here: string | null; onNotice(text: string): void; onClose(): void }) {
   const t = useT()
   const lang = useLang()
@@ -88,6 +98,8 @@ function CmdEditor(props: { init: CmdEditorInit; here: string | null; onNotice(t
   const copyOf = init.kind === 'copy' ? init.builtin : null
   /** 存储为技能（回答、子 Agent、说一句）：AI 照这段对话起草（task-1n6dq） */
   const skillInit: SkillInit | null = init.kind === 'skill' ? init : null
+  /** 照什么起草：开表时已经认好的，或者开了再认（从回答的「⋯」存） */
+  const [draftInput, setDraftInput] = useState<DraftInput | null>(skillInit && typeof skillInit.input !== 'function' ? skillInit.input : null)
   /** 改的那一条原来就是技能：它的检查标准、文件、别的几节照留 */
   const baseSkill = base?.skill ? (skillsNow().find((x) => x.skill.meta.id === base.id)?.skill ?? null) : null
 
@@ -195,11 +207,14 @@ function CmdEditor(props: { init: CmdEditorInit; here: string | null; onNotice(t
     const id = Date.now() + Math.floor(Math.random() * 1000)
     setPhase('loading')
     void (async () => {
-      const key = JSON.stringify(skillInit.source)
+      const input = draftInput ?? (await (skillInit.input as () => Promise<DraftInput>)())
+      if (!live) return
+      setDraftInput(input)
+      const key = JSON.stringify(input)
       if (tries > 0) drafted.delete(key)
       let d = drafted.get(key)
       if (!d) {
-        d = parseDraft(await window.cn.aiAsk(id, system(), draftPrompt(skillInit.source), { pick: skillInit.pick }), skillInit.source)
+        d = parseDraft(await window.cn.aiAsk(id, system(), draftPrompt(input), { pick: skillInit.pick }), input)
         drafted.set(key, d)
       }
       if (!live) return
@@ -313,7 +328,7 @@ function CmdEditor(props: { init: CmdEditorInit; here: string | null; onNotice(t
   const sub = skillInit
     ? skillInit.from.agent
       ? t('照子 Agent「{name}」这次的做法起草，保存前可以改', { name: skillInit.from.agent })
-      : t('照这段对话的做法起草，保存前可以改')
+      : sourceSub(draftInput)
     : chat
     ? t('根据「{title}」{n} 轮之前和当前的内容，推断所需的规则', { title: chat.title, n: chat.rounds })
     : init.kind === 'new'
@@ -407,7 +422,7 @@ function CmdEditor(props: { init: CmdEditorInit; here: string | null; onNotice(t
               {phase === 'loading' ? (
                 <div className="sc-wait">
                   <Codicon name="loading" size={14} className="spin" />
-                  {t('正在照这段对话起草…')}
+                  {t('正在起草…')}
                 </div>
               ) : typeof phase === 'object' ? (
                 <div className="sc-wait err">

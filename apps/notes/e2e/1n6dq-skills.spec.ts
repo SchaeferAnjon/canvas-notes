@@ -141,9 +141,11 @@ test('子 Agent 做完 →「⋯ › 存储为技能…」→ 起草、改名、
     await expect(sendButton(chat(page))).toBeVisible({ timeout: 30_000 })
 
     // 说一句就存：开同一张表，用说的名字；文件夹名和已有的撞了拦住，改了才能存
+    // 「这个」对得上好几个时先问 AI 是哪几轮（task-xk4yl），这里让它认出第 1 轮
+    writeFileSync(join(fake.home, 'fake-state/claude.pick.json'), JSON.stringify({ sure: true, pick: ['R1'] }))
     await ask(page, '把这个存成技能叫论文三问')
     await expect(d).toBeVisible()
-    await expect(d.locator('.sc-head .st')).toHaveText('照这段对话的做法起草，保存前可以改')
+    await expect(d.locator('.sc-head .st')).toHaveText('照对话里相关的 1 轮起草，保存前可以改')
     await expect(d.locator('.sc-rule')).toHaveCount(3, { timeout: 30_000 })
     await expect(d.getByRole('textbox', { name: '名字' })).toHaveValue('论文三问')
     await expect(d.locator('.sc-foot .lt')).toHaveText('库里已有技能「lab-courseware」')
@@ -152,8 +154,9 @@ test('子 Agent 做完 →「⋯ › 存储为技能…」→ 起草、改名、
     await expect(d).toHaveCount(0)
     await expect.poll(() => existsSync(skillFile(run, 'paper-three'))).toBe(true)
     await expect.poll(() => linkOf(fake.global, 'paper-three')).toBe(join(run.vault, '.claude/skills/paper-three'))
-    // 那句话没交给 AI
-    await expect(chat(page).locator('.um').filter({ hasText: '把这个存成技能叫论文三问' })).toHaveCount(0)
+    // 那句话留在对话里，没当成一问交给 AI 聊
+    await expect(chat(page).locator('.um').filter({ hasText: '把这个存成技能叫论文三问' })).toHaveCount(1)
+    await expect(chat(page).getByTestId('ai-msg').last()).toContainText('照对话里相关的 1 轮起草技能')
   } finally {
     await run.close()
   }

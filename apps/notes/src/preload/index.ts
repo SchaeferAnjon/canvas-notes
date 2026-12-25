@@ -312,6 +312,8 @@ const api: CnApi = {
   },
   skills: {
     list: () => ipcRenderer.invoke('skills:list'),
+    sources: (paths) => ipcRenderer.invoke('skills:sources', paths),
+    source: (path) => ipcRenderer.invoke('skills:source', path),
     save: (skill, prev, files) => ipcRenderer.invoke('skills:save', skill, prev, files),
     remove: (slug) => ipcRenderer.invoke('skills:delete', slug),
     undo: (hash) => ipcRenderer.invoke('skills:undo', hash),

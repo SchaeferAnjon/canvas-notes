@@ -434,6 +434,10 @@ export interface CnApi {
   /** 技能（task-1n6dq）：库里 .claude/skills，挂进全局技能文件夹（main/skills.ts） */
   skills: {
     list(): Promise<import('./skills').SkillInfo[]>
+    /** 照什么起草（skill-source.ts）：这几条路径里盘上真有的（库里的相对路径、库外的整条路径都行） */
+    sources(paths: string[]): Promise<string[]>
+    /** 一份文件读成字，交给 AI 起草 */
+    source(path: string): Promise<{ path: string; name: string; text: string; cut?: boolean }>
     /** 保存（新建、修改、改名：prev 是改名前的名字）；files 是这次要写的模板、脚本 */
     save(skill: import('./skills').Skill, prev: string | null, files?: import('./skills').SkillFile[]): Promise<{ hash: string | null }>
     remove(slug: string): Promise<{ hash: string | null }>

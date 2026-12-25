@@ -24,6 +24,7 @@ import { setupPersonal, watchPersonal, withCustom } from './personal'
 import { ask } from './ai'
 import { registerAiCmds, vaultImages } from './ai-cmds'
 import { registerSkills } from './skills'
+import { registerSkillSource } from './skill-source'
 import { onSkillsChanged, registerSkillUse } from './skill-use'
 import { registerCourseBridge } from './course-bridge'
 import { registerAttachments, registerFileScheme } from './attachments'
@@ -1069,6 +1070,7 @@ function registerIpc() {
   // 技能（task-1n6dq）：库里 .claude/skills，挂到全局技能文件夹；打开库时查一遍链接
   skillsMain = registerSkills({ vault: needVault, userData: app.getPath('userData'), send: (ch, ...a) => win?.webContents.send(ch, ...a) })
   // 用技能和越用越好（task-1n6dq 第二期）：使用记录、改进技能、默认技能、Claude Code 里已有的
+  registerSkillSource({ vault: needVault })
   onSkillsChanged(() => skillsMain?.changed() ?? Promise.resolve())
   skillUse = registerSkillUse({ vault: needVault, userData: app.getPath('userData'), trash: process.env.CN_TRASH_DIR ? testTrash(process.env.CN_TRASH_DIR) : (abs) => shell.trashItem(abs), win: () => win })
   if (vault) skillsOpened()

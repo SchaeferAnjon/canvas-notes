@@ -102,8 +102,14 @@ test('总开关默认关；打开后有 socket；Claude Code、Codex 一键装�
     const entry = claudeEntry()
     expect(entry.env.CN_MCP_KEY).toMatch(/^[\w-]{43}$/)
     expect(entry.env.CN_USER_DATA).toBe(run.userData)
-    expect(entry.env.ELECTRON_RUN_AS_NODE).toBe('1')
-    expect(entry.args[0]).toMatch(/out\/main\/mcp-stdio\.js$/)
+    // 打好的包（CN_PKG）写包里的启动脚本 bin/canvas-notes-mcp，它自己带 ELECTRON_RUN_AS_NODE；从源码跑写 Electron 加 out/main/mcp-stdio.js
+    if (process.env.CN_PKG) {
+      expect(entry.command).toBe(join(process.env.CN_PKG, 'Contents/Resources/bin/canvas-notes-mcp'))
+      expect(entry.args).toEqual([])
+    } else {
+      expect(entry.env.ELECTRON_RUN_AS_NODE).toBe('1')
+      expect(entry.args[0]).toMatch(/out\/main\/mcp-stdio\.js$/)
+    }
     expect(statSync(join(home, '.claude.json')).mode & 0o777).toBe(0o600)
 
     // Codex：装上 → ~/.codex/config.toml

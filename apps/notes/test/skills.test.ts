@@ -4,7 +4,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readlinkSync, rmSync, sy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { draftPrompt, fakeDraft, parseDraft, parseSkillMd, sayToSkill, skillAiCmd, skillMd, skillOfCmd, slugOf, slugProblem, type Skill } from '../src/shared/skills'
+import { type DraftInput, draftPrompt, fakeDraft, parseDraft, parseSkillMd, sayToSkill, skillAiCmd, skillMd, skillOfCmd, slugOf, slugProblem, type Skill } from '../src/shared/skills'
 
 vi.mock('electron', () => ({ ipcMain: { handle: () => undefined }, shell: {} }))
 const { syncLinks, LinkPrefs } = await import('../src/main/skills')
@@ -93,12 +93,21 @@ describe('说一句就存', () => {
     ['帮我把这次的做法保存成一个技能', ''],
     ['保存这个做法', ''],
     ['save this as a skill called lab', 'lab'],
+    ['把这个 Jupyter notebook 创建成 skill', ''],
+    ['把这个给我创建成 skill？', ''],
+    ['可以把这个创建为技能吗？', ''],
+    ['把它建成一个新的技能', ''],
+    ['帮我把这篇新建成 Claude 技能', ''],
+    ['帮我创建一个 skill，用来整理论文', ''],
+    ['存成一个叫论文三问的技能', '论文三问'],
+    ['turn this notebook into a skill', ''],
   ])('「%s」认得出（叫「%s」）', (said, name) => expect(sayToSkill(said)).toEqual({ name }))
-  it.each(['技能是什么？', '怎么存成技能？', '/存成技能', '这一段讲的是技能迁移', '把这篇存进收件箱'])('「%s」不算', (said) => expect(sayToSkill(said)).toBeNull())
+  it.each(['技能是什么？', '怎么存成技能？', '/存成技能', '这一段讲的是技能迁移', '把这篇存进收件箱', '把这篇做成技能树', '帮我写一个技能清单', '怎么把这个创建成 skill？', '这个 skill 是什么？'])('「%s」不算', (said) => expect(sayToSkill(said)).toBeNull())
 })
 
 describe('起草', () => {
-  const input = { asks: ['派个子 Agent 把这篇做成实验课件'], answers: ['做好了'], agent: { name: '实验课件 · 线性回归', prompt: '', files: ['课程/线性回归实验课件.html'] } }
+  const input: DraftInput = { source: { kind: 'rounds', rounds: [{ ask: '派个子 Agent 把这篇做成实验课件', answer: '做好了' }] }, agent: { name: '实验课件 · 线性回归', files: ['课程/线性回归实验课件.html'] } }
+  const none: DraftInput = { source: { kind: 'say' }, say: '创建一个 skill' }
   it('提示里有对话、子 Agent 和要的 JSON', () => {
     const p = draftPrompt(input)
     expect(p.startsWith('命令：起草技能')).toBe(true)
@@ -114,14 +123,14 @@ describe('起草', () => {
     expect(d.files.map((f) => f.path)).toEqual(['templates/course.html'])
   })
   it('用户说了叫什么就用它；正式名字不合规范的换掉；危险路径的文件拿掉', () => {
-    const d = parseDraft(JSON.stringify({ name: 'x', slug: 'Bad Slug', description: 'd', steps: ['a'], files: [{ path: '../x', content: 'y' }, { path: 'SKILL.md', content: 'z' }] }), { asks: [], answers: [], name: '我的课件' })
+    const d = parseDraft(JSON.stringify({ name: 'x', slug: 'Bad Slug', description: 'd', steps: ['a'], files: [{ path: '../x', content: 'y' }, { path: 'SKILL.md', content: 'z' }] }), { ...none, name: '我的课件' })
     expect(d.name).toBe('我的课件')
     expect(d.slug).toBe('bad-slug')
     expect(d.files).toEqual([])
   })
   it('没有步骤、不是 JSON：抛错（界面写起草失败、能再试一次）', () => {
-    expect(() => parseDraft('{"name":"a","steps":[]}', { asks: [], answers: [] })).toThrow()
-    expect(() => parseDraft('不行', { asks: [], answers: [] })).toThrow()
+    expect(() => parseDraft('{"name":"a","steps":[]}', none)).toThrow()
+    expect(() => parseDraft('不行', none)).toThrow()
   })
 })
 

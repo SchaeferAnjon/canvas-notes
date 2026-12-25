@@ -33,9 +33,10 @@ export type CmdEditorInit =
       edit?: AiCmd
     })
   | (Base & {
-      /** 存储为技能（task-1n6dq）：回答「⋯」、子 Agent 那一行「⋯」、对话里说「存成技能」——AI 照这段对话起草，预览页里改了再存 */
+      /** 存储为技能（task-1n6dq）：回答「⋯」、子 Agent 那一行「⋯」、对话里说「存成技能」——AI 只照认出来的那一份起草，预览页里改了再存 */
       kind: 'skill'
-      source: DraftInput
+      /** 照什么起草、用户那句话（shared/skill-source.ts 认的）；从一条回答的「⋯」存时开了表再认相关的几轮，是个函数 */
+      input: DraftInput | (() => Promise<DraftInput>)
       /** 从哪里存的（第二行写「照子 Agent「…」这次的做法起草」或「照这段对话起草」） */
       from: { agent?: string; place?: { key: string; label: string } }
       example?: { title: string; folder: string }

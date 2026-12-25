@@ -81,7 +81,8 @@ import { videoOfPage } from './video/store'
 import { vaultFiles } from './files/store'
 import { boardSelection } from './doc-board/selection'
 import { openCmdEditor } from './commands/editor'
-import { sayToSkill, skillBody, skillMd, skillTurnPrompt } from '../shared/skills'
+import { baseOf, type Candidate, candidatesOf, decide, goneOf, matItems, namedFiles, NEAR_ROUNDS, parsePick, pickPrompt, readSaid, type Round, roundsOf, type SkillSource, sourceName } from '../shared/skill-source'
+import { type DraftInput, sayLeft, sayRef, sayToSkill, skillBody, skillMd, skillTurnPrompt } from '../shared/skills'
 import { skillsNow } from './commands/store'
 import type { SubAgent } from '@cn/ai-engines/shared'
 import { onRunIn, takeRun } from './commands/handoff'
@@ -815,24 +816,139 @@ export function AiPanel(props: AiPanelProps) {
   }
 
   /**
-   * 存储为技能（task-1n6dq）：回答「⋯」（到这一条为止）、子 Agent 那一行「⋯」、对话里说「存成技能」——拿这段对话交给 AI 起草，
-   * 开「存储为命令」那同一张表（kind: skill），预览、改名字和说明，点了保存才写
+   * 存储为技能（task-1n6dq）：回答「⋯」、子 Agent 那一行「⋯」、对话里说「存成技能」——开「存储为命令」那同一张表（kind: skill），
+   * 预览、改名字和说明，点了保存才写。照什么起草先认出来（shared/skill-source.ts，task-xk4yl），只把那一份交给 AI，
+   * 对话里别的话题不带
    */
-  function openSkillSave(o: { upTo?: number; agent?: SubAgent; name?: string }) {
-    const upto = o.upTo === undefined ? msgs : msgs.slice(0, o.upTo + 1)
-    const asks = upto.filter((m) => m.role === 'user' && m.text).map((m) => m.text!)
-    const answers = upto
-      .filter((m) => m.role === 'ai' && m.text)
-      .slice(-6)
-      .map((m) => m.text!)
+  function openSkillSheet(input: DraftInput | (() => Promise<DraftInput>), agent?: string) {
     openCmdEditor({
       kind: 'skill',
-      source: { asks, answers, ...(o.agent ? { agent: { name: o.agent.name, prompt: '', files: o.agent.result?.paths ?? [] } } : {}), ...(o.name ? { name: o.name } : {}) },
-      from: { ...(o.agent ? { agent: o.agent.name } : {}), place: { key: place.key, label: place.label } },
+      input,
+      from: { ...(agent ? { agent } : {}), place: { key: place.key, label: place.label } },
       who: cp.label,
       engine,
       pick: { engine, ...cp.req },
       ...(notePath ? { example: { title: titleOf(notePath), folder: notePath.includes('/') ? notePath.slice(0, notePath.lastIndexOf('/')) : '' } } : {}),
+    })
+  }
+
+  const vaultPaths = () => [...new Set([...props.notes.map((n) => n.path), ...vaultFiles().map((f) => f.path)])]
+  /** 要存技能的那几句本身（和下面那条）不算对话里的一轮 */
+  const skillRounds = (list: readonly Msg[]): Round[] => roundsOf(list, (ask) => !!sayToSkill(ask), vaultPaths())
+  const roundsSource = (rounds: readonly Round[], at: readonly number[]): SkillSource => ({ kind: 'rounds', rounds: at.map((i) => ({ ask: rounds[i]!.ask, answer: rounds[i]!.answer })) })
+  const fileSource = async (paths: readonly string[]): Promise<SkillSource> => ({ kind: 'file', files: await Promise.all(paths.map((p) => window.cn.skills.source(p))) })
+
+  /** 从一条回答的「⋯」存：点的那一轮，加上前面和它是同一件事的几轮；认不出来就只照那一轮 */
+  function skillFromAnswer(i: number) {
+    const rounds = skillRounds(msgs.slice(0, i + 1))
+    const last = rounds.length - 1
+    if (last < 0) return
+    openSkillSheet(async () => {
+      if (!last) return { source: roundsSource(rounds, [0]) }
+      const among = rounds.map((_r, n): Candidate => ({ id: `R${n + 1}`, kind: 'round', round: n })).slice(-NEAR_ROUNDS)
+      const got = parsePick(await window.cn.aiAsk(newMsgId(), system(), pickPrompt({ say: '', rounds, among, anchor: `R${last + 1}` }), { pick: { engine, ...cp.req } }), among)
+      const more = got.sure ? among.flatMap((c) => (c.kind === 'round' && got.ids.includes(c.id) ? [c.round] : [])) : []
+      return { source: roundsSource(rounds, [...new Set([...more, last])].sort((x, y) => x - y)) }
+    })
+  }
+
+  /** 从子 Agent 那一行存：派它的那一轮（它开工前最近的一问） */
+  function skillFromAgent(a: SubAgent) {
+    const before = msgs.filter((m) => m.time === undefined || m.time <= a.startedAt || m.role === 'ai')
+    const asked = before.findLast((m) => m.role === 'user' && m.time !== undefined && m.time <= a.startedAt && !!m.text && !sayToSkill(m.text))
+    const k = asked ? msgs.indexOf(asked) : -1
+    const rounds = k >= 0 ? skillRounds(msgs.slice(k, k + 2)) : []
+    openSkillSheet({
+      source: { kind: 'rounds', rounds: rounds.length ? [{ ask: rounds[0]!.ask, answer: rounds[0]!.answer }] : [{ ask: a.name, answer: a.result?.label ?? '' }] },
+      agent: { name: a.name, files: a.result?.paths ?? [] },
+    }, a.name)
+  }
+
+  /** 对话里说「把这个…创建成 skill」：认出「这个」是哪一份再起草；认不准在对话里问，不猜 */
+  async function skillFromSaying(say: string, name: string, mats: Material[], at: { path: string; title: string; kind: string }[]) {
+    const rounds = skillRounds(msgs)
+    push({ id: newMsgId(), role: 'user', text: say, ...(mats.length ? { mats } : {}), ...(at.length ? { mentions: at as Msg['mentions'] } : {}) })
+    const id = newMsgId()
+    push({ id, role: 'ai', pending: true })
+    const go = (source: SkillSource, what: string) => {
+      patch(id, { pending: false, text: undefined, actions: [], done: what })
+      openSkillSheet({ source, say, ...(name ? { name } : {}) })
+    }
+    const useFiles = async (paths: string[]) => go(await fileSource(paths), t('照「{name}」起草技能', { name: paths.map(sourceName).join('」「') }))
+    const useRounds = (idx: number[]) => go(roundsSource(rounds, idx), t('照对话里相关的 {n} 轮起草技能', { n: idx.length }))
+    const useIds = (cands: readonly Candidate[], ids: readonly string[]) => {
+      const hit = cands.filter((c) => ids.includes(c.id))
+      const files = hit.flatMap((c) => (c.kind === 'file' ? [c.path] : []))
+      return files.length ? useFiles(files) : useRounds(hit.flatMap((c) => (c.kind === 'round' ? [c.round] : [])))
+    }
+    try {
+      const quoted = matItems(mats)
+      if (quoted.length) return go({ kind: 'mats', items: quoted }, t('照引用的内容起草技能'))
+      const open = props.tab && 'path' in props.tab ? props.tab.path : null
+      const talked = [...new Set(rounds.flatMap((r) => r.files))]
+      const seen = new Set(await window.cn.skills.sources([...talked, ...(open ? [open] : [])]))
+      // 写了名字的：先对照谈过的（盘上还在的）、开着的、库里的文件
+      const named = at.length ? at.map((m) => [m.path]) : namedFiles(sayRef(say), [...new Set([...[...talked].reverse().filter((p) => seen.has(p)), ...(open ? [open] : []), ...vaultPaths()])])
+      const exists = new Set([...seen, ...(await window.cn.skills.sources(named.flat()))])
+      const cands = candidatesOf({ rounds, open, exists })
+      const pickOf = async (among: readonly Candidate[], what: string) => {
+        patch(id, { pending: true, text: undefined, actions: [], read: t('正在确认要照哪一份起草…') })
+        const got = parsePick(await window.cn.aiAsk(id, system(), pickPrompt({ say: what, rounds, among }), { pick: { engine, ...cp.req } }), among)
+        patch(id, { read: undefined })
+        return got
+      }
+      // 点了「刚才对话里的做法」：再认是哪几轮；还是说不准就一轮一颗让用户点
+      const talk = async () => {
+        const turns = cands.filter((c) => c.kind === 'round')
+        const got = turns.length > 1 ? await pickOf(turns, '把刚才对话里的做法存成技能') : { sure: true, ids: turns.map((c) => c.id) } // 不翻：交给 AI 的话
+        return got.sure ? useIds(cands, got.ids) : askSource(id, turns, false, (c) => useIds(cands, [c.id]))
+      }
+      const ask = (among: readonly Candidate[], none: boolean) => askSource(id, among, none, (c) => useIds(cands, [c.id]), talk)
+      if (named.length) {
+        const ok = named.map((paths) => paths.filter((p) => exists.has(p)))
+        // 写了名字的那份找不到：问，不拿别的顶上；一个名字对得上几份：列出来问
+        if (ok.some((paths) => !paths.length)) return ask(cands, true)
+        // 一处一处问清楚，都只剩一条了才起草
+        const settle = (left: string[][]): Promise<void> | void => {
+          const k = left.findIndex((paths) => paths.length > 1)
+          if (k < 0) return useFiles([...new Set(left.flat())])
+          return askSource(id, left[k]!.map((path, i): Candidate => ({ id: `F${i + 1}`, kind: 'file', path })), false, (c) => (c.kind === 'file' ? settle(left.map((paths, i) => (i === k ? [c.path] : paths))) : undefined))
+        }
+        return await settle(ok)
+      }
+      const v = decide(readSaid(sayRef(say)), cands, sayLeft(say), goneOf(rounds, exists))
+      if (v.do === 'use') return await useIds(cands, v.ids)
+      if (v.do === 'whole') return go({ ...(roundsSource(rounds, rounds.map((_r, i) => i)) as Extract<SkillSource, { kind: 'rounds' }>), whole: true }, t('照整段对话起草技能'))
+      if (v.do === 'say') return go({ kind: 'say' }, t('照你说的要求起草技能'))
+      if (v.do === 'ask') return ask(v.among, !!v.none)
+      const got = await pickOf(v.among, say)
+      if (got.sure) return await useIds(cands, got.ids)
+      const maybe = v.among.filter((c) => got.ids.includes(c.id))
+      return ask(maybe.length > 1 ? maybe : v.among, false)
+    } catch (e) {
+      patch(id, { pending: false, read: undefined, error: errText(e) })
+    }
+  }
+
+  /**
+   * 认不准：对话里列出几个让用户点。文件一份一颗（最多 4 份），对话并成一颗「刚才对话里的做法」（点了再认是哪几轮）；
+   * 只有对话能选时一轮一颗（最近 4 轮）
+   */
+  function askSource(id: number, among: readonly Candidate[], none: boolean, use: (c: Candidate) => Promise<void> | void, talk?: () => Promise<void>) {
+    const rounds = skillRounds(msgs)
+    const files = among.flatMap((c) => (c.kind === 'file' ? [c] : [])).slice(0, 4)
+    const turns = among.flatMap((c) => (c.kind === 'round' ? [c] : []))
+    const same = (p: string) => files.filter((c) => sourceName(c.path) === sourceName(p)).length > 1
+    const short = (q: string) => (q.length > 18 ? q.slice(0, 18) + '…' : q)
+    const list = [
+      ...files.map((c) => ({ label: same(c.path) ? c.path : sourceName(c.path), run: () => use(c) })),
+      ...(files.length && talk ? (turns.length ? [{ label: t('刚才对话里的做法'), run: talk }] : []) : turns.slice(-4).reverse().map((c) => ({ label: t('对话：{ask}', { ask: short(rounds[c.round]!.ask.replace(/\s+/g, ' ').trim()) }), run: () => use(c) }))),
+    ]
+    patch(id, {
+      pending: false,
+      read: undefined,
+      text: none ? t('未找到所指的文件。用 @ 选择库中的文件，或写出文件的完整路径。') + (list.length ? '\n\n' + t('也可以从以下内容中选择：') : '') : list.length ? t('要照哪一份起草技能？') : t('说明技能要做什么，或用 @ 选择一个文件。'),
+      actions: list,
     })
   }
 
@@ -894,10 +1010,13 @@ export function AiPanel(props: AiPanelProps) {
       return
     }
     // 对话里说「把这个存成技能」「做成技能叫…」「保存这个做法」：不交给 AI，开存储为技能那张表（偏好「说一句就能存成技能」）
-    const say = mats.length ? null : sayToSkill(text)
+    // 「这个」是哪一份先认出来（task-xk4yl）；只带了图的照旧交给 AI（图读不成字）
+    const say = mats.length && !matItems(mats).length ? null : sayToSkill(text)
     if (say) {
-      wipe()
-      return openSkillSave(say.name ? { name: say.name } : {})
+      const at = o.queued || raw !== c.text ? [] : c.mentions
+      if (mats.length && !o.queued) c.clear()
+      else wipe()
+      return void (await skillFromSaying(text, say.name, mats, at))
     }
     // 「/名字」是一颗快捷回复（⌘K、快捷键跑它也走这里）：发它那句
     const replyName = /^\/(\S+)$/.exec(text)?.[1]
@@ -1763,7 +1882,7 @@ export function AiPanel(props: AiPanelProps) {
                     msg={m.id}
                     ask={(note) => insertLines(place.key, m.id, note)}
                     noteItem={noteItemFor(m.id)}
-                    menu={[{ id: 'skill', icon: 'symbol-event', label: t('存储为技能…'), tip: t('照到这条为止的做法起草一个技能'), onClick: () => openSkillSave({ upTo: i }) }]}
+                    menu={[{ id: 'skill', icon: 'symbol-event', label: t('存储为技能…'), tip: t('照到这条为止的做法起草一个技能'), onClick: () => skillFromAnswer(i) }]}
                     last={i === lastAnswer}
                     host={{
                       place: 'chat',
@@ -2066,7 +2185,7 @@ export function AiPanel(props: AiPanelProps) {
               onOpen={props.onOpen}
               canOpen={(p) => !p.startsWith('/')}
               onClear={() => void window.cn.aiAgentsClear(place.key)}
-              more={(a) => [{ id: 'skill', icon: 'symbol-event', label: t('存储为技能…'), tip: t('照这个子 Agent 的做法起草一个技能'), onClick: () => openSkillSave({ agent: a }) }]}
+              more={(a) => [{ id: 'skill', icon: 'symbol-event', label: t('存储为技能…'), tip: t('照这个子 Agent 的做法起草一个技能'), onClick: () => skillFromAgent(a) }]}
             />
             )}
             </>
